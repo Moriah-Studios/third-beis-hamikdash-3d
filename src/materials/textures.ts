@@ -119,7 +119,7 @@ export function applyBoxUV(
     a.fromBufferAttribute(p, i);
     b.fromBufferAttribute(p, i + 1);
     c.fromBufferAttribute(p, i + 2);
-    const n = b.clone().sub(a).cross(c.clone().sub(a));
+    const n = b.sub(a).cross(c.sub(a));
     const ax = Math.abs(n.x);
     const ay = Math.abs(n.y);
     const az = Math.abs(n.z);
@@ -1357,7 +1357,45 @@ const RECIPES: Record<MaterialName, Recipe> = {
   evenHaShtiyah: { size: 1024, bump: 26, cavity: 1.2, painter: shtiyahPainter },
 };
 
-/** Create the library. Textures are built the first time a material is read, then cached. */
+// Terrain takes material references during engine construction, before the
+// photos arrive. Defer painting until a map is actually read. Assigning a
+// photograph first replaces each accessor without running its painter.
+const mapSlots = {
+  map: 'map', normalMap: 'normalMap', aoMap: 'orm', roughnessMap: 'orm', metalnessMap: 'orm',
+} as const;
+
+function deferMaps(material: THREE.MeshStandardMaterial, recipe: Recipe, anisotropy: number): void {
+  let maps: MapSet | undefined;
+  for (const [slot, channel] of Object.entries(mapSlots)) {
+    Object.defineProperty(material, slot, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        maps ??= buildMaps(recipe.painter(), {
+          width: recipe.size, height: recipe.height, bump: recipe.bump, cavity: recipe.cavity, anisotropy,
+        });
+        material[slot as keyof typeof mapSlots] = maps[channel];
+        return maps[channel];
+      },
+      set(value: THREE.Texture | null) {
+        Object.defineProperty(material, slot, { value, writable: true, enumerable: true, configurable: true });
+      },
+    });
+  }
+}
+
+/** Release existing maps without forcing unused procedural maps to be painted. */
+export function disposeMaps(material: THREE.MeshStandardMaterial): void {
+  const textures = new Set<THREE.Texture>();
+  for (const slot of Object.keys(mapSlots)) {
+    // A deferred accessor has no value and has never been uploaded.
+    const texture = Object.getOwnPropertyDescriptor(material, slot)?.value;
+    if (texture) textures.add(texture);
+  }
+  for (const texture of textures) texture.dispose();
+}
+
+/** Create the library. Textures are built the first time a map is read, then cached. */
 export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLibrary {
   const anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   const base = new Map<MaterialName, THREE.MeshStandardMaterial>();
@@ -1367,16 +1405,8 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     const cached = base.get(name);
     if (cached) return cached;
     const recipe = RECIPES[name];
-    const maps = buildMaps(recipe.painter(), {
-      width: recipe.size, height: recipe.height, bump: recipe.bump, cavity: recipe.cavity, anisotropy,
-    });
     const params: THREE.MeshPhysicalMaterialParameters = {
       name,
-      map: maps.map,
-      normalMap: maps.normalMap,
-      aoMap: maps.orm,
-      roughnessMap: maps.orm,
-      metalnessMap: maps.orm,
       roughness: 1,
       metalness: 1,
       ...recipe.params,
@@ -1384,6 +1414,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     const material = recipe.physical
       ? new THREE.MeshPhysicalMaterial(params)
       : new THREE.MeshStandardMaterial(params);
+    deferMaps(material, recipe, anisotropy);
     if (recipe.macro) addMacroVariation(material, ...recipe.macro);
     material.userData.tileMeters = TILE_METERS[name];
     base.set(name, material);
@@ -1391,9 +1422,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
   };
 
   const disposeMaterial = (m: THREE.MeshStandardMaterial) => {
-    m.map?.dispose();
-    m.normalMap?.dispose();
-    m.roughnessMap?.dispose();
+    disposeMaps(m);
     m.dispose();
   };
 
@@ -1418,7 +1447,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
       tiles.set(key, material);
       return material;
     },
-    prewarm(names: readonly MaterialName[] = MATERIAL_NAMES) { for (const name of names) get(name); },
+    prewarm(names: readonly MaterialName[] = MATERIAL_NAMES) { for (const name of names) void get(name).map; },
     dispose() {
       for (const m of tiles.values()) disposeMaterial(m);
       for (const m of base.values()) disposeMaterial(m);
