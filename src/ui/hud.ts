@@ -11,7 +11,7 @@
  * from `actions.state` and asks for changes through `actions`.
  */
 import {
-  AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATE, HAR_HABAYIS,
+  AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, GATE, HAR_HABAYIS,
   HEICHAL, INNER_GATES, KEVESH, KIYOR, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH,
   MIZBEACH_HAZAHAV, ARON, OUTER_CHAMBERS, OUTER_GATES, BUDGET_EW, PARTITION, POI_LIST, SHULCHAN, SPRING, ULAM,
   amah, meters,
@@ -21,21 +21,21 @@ import { TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, TempleEraId } from '../data/eras';
 import { CHAPTER_HE, POI_HE } from '../data/i18n';
 import type { Lang } from '../data/i18n';
-import { AVODAH_SEQUENCES } from '../data/sequences';
-import type { SequenceId } from '../data/sequences';
+import { getSequenceForEra } from '../data/sequences';
+import type { AvodahSequence, SequenceId } from '../data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { CHAPTER_SOURCES, SOURCE_ENTRIES, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
-import type { CinematicFlythrough, LightingChoice } from '../cinematic/flythrough';
+import type { CinematicFlythrough, FilmChapter, LightingChoice } from '../cinematic/flythrough';
 import { TempleMinimap } from './minimap';
 import { FeedbackModal } from './feedbackModal';
 import type { FeedbackContext } from './feedbackModal';
 import {
-  avodahPanel, bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, shittosPanel, sourceDetail, sourceRows,
-  stageBody, t, tourRows,
+  SHARED_READINGS, avodahPanel, bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, scopePills,
+  sharedReadingView, shittosPanel, sourceDetail, sourceRows, sourceView, stageBody, t, tourRows,
 } from './sourcesView';
-import type { CategoryFilter } from './sourcesView';
+import type { CategoryFilter, EraScope } from './sourcesView';
 
 export type HudMode = 'full' | 'cinema' | 'hidden';
 export const HUD_MODES: readonly HudMode[] = ['full', 'cinema', 'hidden'];
@@ -64,8 +64,9 @@ export interface HudActions {
   refresh(): void;
   exportGLB(): Promise<ArrayBuffer>;
   setLanguage(lang: Lang): void;
-  /** Show an era. With `fly`, go to its overview. */
+  /** Show an era. With `fly`, go to its overview. A sequence that is open goes on there. */
   setEra(era: TempleEraId, fly: boolean): void;
+  /** Change readings. One that concerns only the plan of Bayis Shlishi brings that era into view. */
   setShittah(options: Partial<ShittahOptions>): void;
   startSequence(id: SequenceId, stage: number, playing: boolean): void;
   playSequence(playing: boolean): void;
@@ -165,6 +166,19 @@ const ICONS = {
   next: icon('<path d="M7.5 4.5 13 10l-5.5 5.5"/>'),
 };
 
+/** The words of a chapter, which the films of the earlier eras keep in another form than that of Bayis Shlishi. */
+function chapterWords(chapter: FilmChapter, lang: Lang): Omit<CardContent, 'key'> {
+  if ('en' in chapter) {
+    const { [lang]: text, he } = chapter;
+    return { title: text.title, hebrew: he.title, dimension: text.dimension, caption: text.subtitle, source: text.citation };
+  }
+  const he = CHAPTER_HE[chapter.id]!;
+  return lang === 'he'
+    ? { title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle ?? '', source: he.citation }
+    : { title: chapter.title, hebrew: chapter.hebrew, dimension: DIMENSIONS[chapter.id] ?? '', caption: chapter.caption, source: CHAPTER_SOURCES[chapter.id] ?? chapter.source };
+}
+
+/** What depends on the era is left empty here. `syncEra` fills it. */
 function template(lang: Lang): string {
   const w = (key: string): string => escapeHtml(t(lang, key));
   const [unit, precinct] = t(lang, 'scale').split(' · ');
@@ -178,10 +192,10 @@ function template(lang: Lang): string {
 
 <header class="hud-top hud-panel">
   <div class="hud-brand">
-    <span class="hud-brand-he" lang="he" dir="rtl">${w('brandHebrew')}</span>
-    ${lang === 'en' ? `<span class="hud-brand-en">${w('title')}</span>` : ''}
+    <span class="hud-brand-he" data-ref="brandHebrew" lang="he" dir="rtl"></span>
+    ${lang === 'en' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
   </div>
-  <span class="hud-scale"><span>${unit}</span> <i>·</i> <span>${precinct}</span></span>
+  <span class="hud-scale"><span>${unit}</span> <i>·</i> <span data-ref="precinct">${precinct}</span></span>
   <div class="hud-segment hud-modes" role="group" aria-label="${w('cameraMode')}">
     <button type="button" data-ref="modeFilm">${w('film')}</button>
     <button type="button" data-ref="modeExplore">${w('explore')}</button>
@@ -239,14 +253,12 @@ function template(lang: Lang): string {
     <button type="button" class="hud-play" data-ref="play" aria-label="${w('play')}"></button>
     <span class="hud-time" data-ref="time"></span>
     <div class="hud-scrub">
-      <input type="range" data-ref="scrub" min="0" max="${FLYTHROUGH_SECONDS}" step="0.01" value="0" aria-label="${w('filmTime')}" />
-      ${FLYTHROUGH_CHAPTERS.slice(1).map((c) => `<i style="inset-inline-start:${(c.start / FLYTHROUGH_SECONDS) * 100}%"></i>`).join('')}
+      <input type="range" data-ref="scrub" min="0" max="0" step="0.01" value="0" aria-label="${w('filmTime')}" />
+      <span data-ref="marks" style="display:contents"></span>
     </div>
-    <span class="hud-time">${clock(FLYTHROUGH_SECONDS)}</span>
+    <span class="hud-time" data-ref="end"></span>
   </div>
-  <nav class="hud-chapters" aria-label="${w('chapters')}">
-    ${FLYTHROUGH_CHAPTERS.map((c) => `<button type="button" data-chapter="${c.id}" title="${lang === 'he' ? CHAPTER_HE[c.id]!.title : c.title}">${w(c.id)}</button>`).join('')}
-  </nav>
+  <nav class="hud-chapters" data-ref="chapters" aria-label="${w('chapters')}"></nav>
 </footer>
 
 <aside class="hud-drawer hud-panel" data-ref="drawer" data-view="tour" aria-label="${w('guideLabel')}" inert>
@@ -256,10 +268,11 @@ function template(lang: Lang): string {
     </div>
     <button type="button" class="hud-button hud-icon" data-ref="inspectorClose" title="${w('close')}" aria-label="${w('closeInspector')}">${ICONS.close}</button>
   </header>
-  <ol class="src-tour">${tourRows(lang, DIMENSIONS)}</ol>
+  <ol class="src-tour" data-ref="tour"></ol>
   <div class="src-catalog">
     <div class="src-filter">
       <input type="search" data-ref="sourceSearch" placeholder="${w('searchPlaceholder')}" aria-label="${w('searchLabel')}" autocomplete="off" spellcheck="false" />
+      <div class="src-pills" data-ref="sourceScope" role="group" aria-label="${w('eraFilter')}"></div>
       <div class="src-pills" data-ref="sourcePills" role="group" aria-label="${w('category')}"></div>
       <ul class="src-key" aria-label="${w('certaintyKey')}">${certaintyKey(lang)}</ul>
       <p class="src-count" data-ref="sourceCount" role="status"></p>
@@ -272,7 +285,7 @@ function template(lang: Lang): string {
   </div>
   <div class="src-panel" data-panel="shittos">${shittosPanel(lang)}</div>
   <div class="src-panel" data-panel="eras">${erasPanel(lang)}</div>
-  <div class="src-panel" data-panel="avodah">${avodahPanel(lang)}</div>
+  <div class="src-panel" data-panel="avodah" data-ref="avodah"></div>
 </aside>
 
 <p class="hud-tip" data-ref="tip" aria-hidden="true" hidden>
@@ -302,6 +315,7 @@ export class TempleHUD {
   /** The list that is open, or that a source card returns to. */
   private tab: DrawerTab = 'tour';
   private category: CategoryFilter = 'all';
+  private scope: EraScope = 'all';
   private shownSource: string | null = null;
   private focus: Focus | null = null;
   private exporting = false;
@@ -413,6 +427,8 @@ export class TempleHUD {
   sync(): void {
     const { film, lang } = this;
     const { state } = this.actions;
+    // First, because the timeline and the lists below belong to the era.
+    if (this.changed('era', state.era)) this.syncEra();
     const time = film.time;
     const chapter = film.getCurrentChapter();
 
@@ -421,9 +437,9 @@ export class TempleHUD {
     const value = time.toFixed(2);
     if (scrub.value !== value) {
       scrub.value = value;
-      scrub.style.setProperty('--progress', `${(time / FLYTHROUGH_SECONDS) * 100}%`);
+      scrub.style.setProperty('--progress', `${(time / film.duration) * 100}%`);
     }
-    if (this.changed('state', `${film.playing}|${film.mode}|${film.walking}|${film.canWalk}|${film.lighting}|${chapter.id}|${film.activePoi}`)) {
+    if (this.changed('state', `${state.era}|${film.playing}|${film.mode}|${film.walking}|${film.lighting}|${chapter.id}|${film.activePoi}`)) {
       const play = this.ref<HTMLButtonElement>('play');
       play.classList.toggle('is-playing', film.playing);
       play.setAttribute('aria-label', t(lang, film.playing ? 'pause' : 'play'));
@@ -431,8 +447,6 @@ export class TempleHUD {
       this.ref('modeExplore').setAttribute('aria-pressed', String(film.mode === 'explore'));
       for (const walk of this.element.querySelectorAll<HTMLButtonElement>('[data-walk]')) {
         walk.setAttribute('aria-pressed', String(film.walking));
-        walk.disabled = !film.canWalk;
-        walk.title = t(lang, film.canWalk ? 'walkHint' : 'walkAway');
       }
       this.write('help', t(lang, film.walking ? 'walkHelp' : 'help'));
       this.ref<HTMLSelectElement>('lighting').value = film.lighting;
@@ -460,7 +474,6 @@ export class TempleHUD {
       sound.title = label;
       sound.querySelector('.hud-icon-label')!.textContent = label;
     }
-    if (this.changed('era', state.era)) this.syncEra();
     if (this.changed('shittah', JSON.stringify(state.shittah))) this.syncShittah();
     this.syncStage();
     this.syncCard();
@@ -493,8 +506,30 @@ export class TempleHUD {
   }
 
   private syncEra(): void {
+    const { lang, film } = this;
     const { era } = this.actions.state;
+    const third = era === 'bayis_shlishi';
     this.element.dataset.era = era;
+    this.write('brandHebrew', third ? t(lang, 'brandHebrew') : TEMPLE_ERA_MAP[era].he.name);
+    if (lang === 'en') this.write('brandTitle', third ? t(lang, 'title') : TEMPLE_ERA_MAP[era].en.name);
+    // The mount of 500 amos is that of Bayis Sheni and Bayis Shlishi.
+    this.ref('precinct').hidden = era === 'mishkan' || era === 'bayis_rishon';
+
+    const { chapters, duration } = film;
+    this.ref<HTMLInputElement>('scrub').max = String(duration);
+    this.ref('scrub').style.setProperty('--progress', `${(film.time / duration) * 100}%`);
+    this.ref('marks').innerHTML = chapters.slice(1).map((c) => `<i style="inset-inline-start:${(c.start / duration) * 100}%"></i>`).join('');
+    this.write('end', clock(duration));
+    this.ref('chapters').innerHTML = chapters.map((c) => {
+      const { title } = chapterWords(c, lang);
+      // The chapters of Bayis Shlishi have short names for the pills.
+      return `<button type="button" data-chapter="${c.id}" title="${escapeHtml(title)}">${escapeHtml('en' in c ? title : t(lang, c.id))}</button>`;
+    }).join('');
+    this.ref('chapters').scrollLeft = 0;
+
+    this.ref('tour').innerHTML = tourRows(lang, DIMENSIONS, era);
+    this.ref('avodah').innerHTML = avodahPanel(lang, era);
+    this.listSources();
     this.ref('eraDetail').innerHTML = eraDetail(era, this.lang);
     for (const card of this.element.querySelectorAll<HTMLElement>('[data-era].choice')) card.setAttribute('aria-pressed', String(card.dataset.era === era));
     for (const cell of this.element.querySelectorAll<HTMLElement>('[data-column]')) cell.classList.toggle('is-current', cell.dataset.column === era);
@@ -516,14 +551,14 @@ export class TempleHUD {
   private syncStage(): void {
     const { sequence } = this.actions.state;
     const panel = this.ref('stage');
-    if (this.changed('stage', sequence ? `${sequence.id}|${sequence.stage}` : '')) {
+    if (this.changed('stage', sequence ? `${this.actions.state.era}|${sequence.id}|${sequence.stage}` : this.actions.state.era)) {
       panel.hidden = !sequence;
       this.element.classList.toggle('has-stage', sequence !== null);
       for (const row of this.element.querySelectorAll<HTMLElement>('[data-stage]')) {
         row.classList.toggle('is-current', row.dataset.sequence === sequence?.id && Number(row.dataset.stage) === sequence?.stage);
       }
       if (sequence) {
-        const { stages, [this.lang]: text } = AVODAH_SEQUENCES[sequence.id];
+        const { stages, [this.lang]: text } = this.sequenceOf(sequence.id);
         this.write('stageCount', `${text.title} · ${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)}`);
         const body = this.ref('stageBody');
         body.innerHTML = stageBody(stages[sequence.stage]!, this.lang);
@@ -554,7 +589,7 @@ export class TempleHUD {
     if (sequence) {
       // In the full interface the stage has a card of its own.
       if (this.currentMode !== 'cinema') return { content: null, opacity: 0 };
-      const stage = AVODAH_SEQUENCES[sequence.id].stages[sequence.stage]!;
+      const stage = this.sequenceOf(sequence.id).stages[sequence.stage]!;
       const text = stage[lang];
       return {
         content: {
@@ -566,14 +601,11 @@ export class TempleHUD {
     }
     if (film.mode === 'cinematic') {
       const chapter = film.getCurrentChapter();
-      const he = CHAPTER_HE[chapter.id]!;
-      const content: CardContent = lang === 'he'
-        ? { key: chapter.id, title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle ?? '', source: he.citation }
-        : { key: chapter.id, title: chapter.title, hebrew: chapter.hebrew, dimension: DIMENSIONS[chapter.id] ?? '', caption: chapter.caption, source: CHAPTER_SOURCES[chapter.id] ?? chapter.source };
+      const content: CardContent = { key: `${this.actions.state.era}:${chapter.id}`, ...chapterWords(chapter, lang) };
       let opacity = 1;
       // While paused in the full interface the card stays readable.
       if (this.currentMode === 'cinema' || film.playing) {
-        const fade = Math.min(0.9, chapter.duration * 0.22);
+        const fade = Math.min(0.9, (chapter.end - chapter.start) * 0.22);
         const now = film.time;
         opacity = ramp(chapter.start + 0.15, chapter.start + 0.15 + fade, now)
           * (1 - ramp(chapter.end - 0.1 - fade, chapter.end - 0.1, now));
@@ -654,10 +686,15 @@ export class TempleHUD {
     }
     choose('lighting', (value) => this.film.setLighting(value as LightingChoice));
     choose('quality', (value) => this.actions.setQuality(value as Quality));
-    for (const pill of this.element.querySelectorAll<HTMLElement>('[data-chapter]')) {
-      const chapter = FLYTHROUGH_CHAPTERS.find((c) => c.id === pill.dataset.chapter)!;
-      click(pill, () => this.film.seek(chapter.start === 0 ? 0 : chapter.start + 0.2));
-    }
+    // The pills change with the era, so their row listens for them.
+    this.ref('chapters').addEventListener('click', (event) => {
+      const pill = (event.target as Element).closest<HTMLElement>('[data-chapter]');
+      const chapter = this.film.chapters.find((c) => c.id === pill?.dataset.chapter);
+      if (!pill || !chapter) return;
+      this.film.seek(chapter.start === 0 ? 0 : chapter.start + 0.2);
+      if (event.detail > 0) pill.blur();
+      this.actions.refresh();
+    }, { signal });
     this.bindDrawer(signal);
     this.bindStage(signal);
     this.bindPad(signal);
@@ -698,7 +735,7 @@ export class TempleHUD {
   /** Returns false for a button that has a listener of its own. */
   private pressInDrawer(button: HTMLElement): boolean {
     const { actions } = this;
-    const { source, tab, category, fly, poi, preset, shittah, shittahView, era, highlight, sequence } = button.dataset;
+    const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence } = button.dataset;
     if (source) {
       this.openSource(source);
       // The catalog also shows the thing itself. The tour has its own button for the camera.
@@ -708,11 +745,14 @@ export class TempleHUD {
     } else if (category) {
       this.category = category as CategoryFilter;
       this.listSources();
+    } else if (scope) {
+      this.scope = scope as EraScope;
+      this.listSources();
     } else if (fly) {
       this.flyToSource(fly);
       this.makeRoom();
     } else if (poi) {
-      this.enterThirdTemple();
+      this.enterEra('bayis_shlishi');
       this.film.flyToPoi(poi);
       this.makeRoom();
     } else if (preset) {
@@ -723,15 +763,18 @@ export class TempleHUD {
       const control = SHITTAH_CONTROLS.find((c) => c.key === shittah)!;
       this.applyShittah({ [control.key]: control.values[Number(button.dataset.option)] } as Partial<ShittahOptions>);
     } else if (shittahView) {
-      this.enterThirdTemple();
+      actions.playSequence(false);
       this.viewControl(shittahView);
       this.makeRoom();
     } else if (era) {
       actions.setEra(era as TempleEraId, true);
-      this.setFocus(`era:${era}`, (lang) => {
-        const { [lang]: text, he } = TEMPLE_ERA_MAP[era as TempleEraId];
-        return { title: text.name, hebrew: he.name, dimension: text.subtitle, caption: text.summary, source: text.period };
-      });
+      // An open sequence goes on in the new era, and its stage has a card of its own.
+      if (!actions.state.sequence) {
+        this.setFocus(`era:${era}`, (lang) => {
+          const { [lang]: text, he } = TEMPLE_ERA_MAP[era as TempleEraId];
+          return { title: text.name, hebrew: he.name, dimension: text.subtitle, caption: text.summary, source: text.period };
+        });
+      }
       this.makeRoom();
     } else if (highlight) {
       const view = TEMPLE_ERA_MAP[actions.state.era].highlights.find((h) => h.id === highlight)!;
@@ -834,23 +877,36 @@ export class TempleHUD {
     this.focus = { key, serial: this.film.viewSerial, content };
   }
 
-  /** The tour and the sources describe Bayis Shlishi. A guided sequence waits while the viewer looks around. */
-  private enterThirdTemple(): void {
+  /** The stages of a sequence as they were in the era in view. */
+  private sequenceOf(id: SequenceId): AvodahSequence { return getSequenceForEra(id, this.actions.state.era); }
+
+  /** Go to the era of what will be shown. A guided sequence waits while the viewer looks around. */
+  private enterEra(era: TempleEraId): void {
     this.actions.playSequence(false);
-    if (this.actions.state.era !== 'bayis_shlishi') this.actions.setEra('bayis_shlishi', false);
+    if (this.actions.state.era !== era) this.actions.setEra(era, false);
   }
 
+  /** Stay in the era in view when the thing stands there too. Otherwise go to the era of the source. */
   private flyToSource(id: string): void {
-    const { focusAmos, poiId } = SOURCE_MAP[id]!;
+    const { focusAmos, poiId, era = 'bayis_shlishi' } = SOURCE_MAP[id]!;
+    const here = sourceView(id, this.actions.state.era);
+    if (here) {
+      this.actions.playSequence(false);
+      this.flyTo(here);
+      return;
+    }
     if (!focusAmos && !poiId) return;
-    this.enterThirdTemple();
+    this.enterEra(era);
     if (focusAmos) this.flyTo(focusAmos);
     else this.film.flyToPoi(poiId!);
   }
 
+  /** Look at the matter in dispute: in the era in view if it has it, otherwise in Bayis Shlishi. */
   private viewControl(key: string): void {
     const control = SHITTAH_CONTROLS.find((c) => c.key === key)!;
-    this.flyTo(control.focusAmos);
+    const here = sharedReadingView(key, this.actions.state.era);
+    if (!here) this.enterEra('bayis_shlishi');
+    this.flyTo(here ?? control.focusAmos);
     this.setFocus(`shittah:${key}:${this.actions.state.shittah[control.key]}`, (lang) => {
       const second = control.values[1] === this.actions.state.shittah[control.key];
       const option = (from: Lang) => (second ? control[from].optionB : control[from].optionA);
@@ -862,11 +918,13 @@ export class TempleHUD {
   }
 
   private applyShittah(options: Partial<ShittahOptions>): void {
-    const before = this.actions.state;
-    const changes = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== before.shittah[key]);
+    const { state } = this.actions;
+    const { era, shittah } = state;
+    const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
     this.actions.setShittah(options);
+    const cause = changed.find(({ key }) => !SHARED_READINGS.includes(key));
     // Coming from an earlier era, the old viewpoint means nothing here: look at the matter in dispute.
-    if (before.era !== 'bayis_shlishi') this.viewControl((changes[0] ?? SHITTAH_CONTROLS[0]!).key);
+    if (state.era !== era && cause && !state.sequence) this.viewControl(cause.key);
     // A view that is explained by a card keeps its card in step.
     else if (this.focus?.serial === this.film.viewSerial && this.focus.key.startsWith('shittah:')) this.written.delete('card');
   }
@@ -875,7 +933,7 @@ export class TempleHUD {
     const { sequence } = this.actions.state;
     if (!sequence) return;
     const stage = sequence.stage + by;
-    if (stage < 0 || stage >= AVODAH_SEQUENCES[sequence.id].stages.length) return;
+    if (stage < 0 || stage >= this.sequenceOf(sequence.id).stages.length) return;
     this.actions.startSequence(sequence.id, stage, sequence.playing);
   }
 
@@ -891,14 +949,16 @@ export class TempleHUD {
 
   private listSources(): void {
     const query = this.ref<HTMLInputElement>('sourceSearch').value;
-    const found = findSources(query, this.category);
+    const { era } = this.actions.state;
+    const found = findSources(query, this.category, this.scope, era);
     const list = this.ref('sourceList');
     list.innerHTML = sourceRows(found, this.lang);
     list.scrollTop = 0;
     this.write('sourceCount', found.length
       ? t(this.lang, 'sourceCount', found.length, SOURCE_ENTRIES.length)
       : t(this.lang, 'noResults'));
-    this.ref('sourcePills').innerHTML = categoryPills(this.lang, this.category);
+    this.ref('sourceScope').innerHTML = scopePills(this.lang, this.scope, era);
+    this.ref('sourcePills').innerHTML = categoryPills(this.lang, this.category, this.scope, era);
   }
 
   private showTab(tab: DrawerTab): void {
@@ -1044,7 +1104,7 @@ export class TempleHUD {
         return `${text.title}: ${option.label}`;
       })].join(' · ');
     const { sequence } = state;
-    const stage = sequence ? AVODAH_SEQUENCES[sequence.id] : null;
+    const stage = sequence ? this.sequenceOf(sequence.id) : null;
     const reading = this.drawerOpen && this.ref('drawer').dataset.view === 'detail' ? this.shownSource : null;
     const entry = reading && Object.hasOwn(SOURCE_MAP, reading) ? SOURCE_MAP[reading]! : null;
     return {
@@ -1070,6 +1130,8 @@ export class TempleHUD {
     this.exporting = true;
     const button = this.ref<HTMLButtonElement>('export');
     button.disabled = true;
+    const { era } = this.actions.state;
+    const name = era === 'bayis_shlishi' ? 'third-beis-hamikdash' : era.replace('_', '-');
     this.toast(t(this.lang, 'exporting'), 0);
     try {
       // Let the message paint before the exporter occupies the main thread.
@@ -1078,10 +1140,10 @@ export class TempleHUD {
       const url = URL.createObjectURL(new Blob([buffer], { type: 'model/gltf-binary' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'third-beis-hamikdash.glb';
+      link.download = `${name}.glb`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      this.toast(t(this.lang, 'exported', (buffer.byteLength / 1048576).toFixed(1)), 5000);
+      this.toast(t(this.lang, 'exported', (buffer.byteLength / 1048576).toFixed(1)).replace('third-beis-hamikdash', name), 5000);
     } catch (error) {
       console.error(error);
       // The text of an error is in English, so the Hebrew page leaves it to the console.

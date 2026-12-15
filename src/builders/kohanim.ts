@@ -10,11 +10,14 @@
  * Local space: metres, feet on y = 0, forward = +Z, the figure's LEFT = +X.
  *
  * Geometry is cached by pose, variant and detail level, and shared between
- * figures. Each figure has two detail levels behind a THREE.LOD.
+ * figures. Each figure has four detail levels behind a THREE.LOD. In each, all
+ * parts of one material are one mesh on a common set of joints, so a man close
+ * by takes about eight draw calls and a man far away one. His shadow is cast by
+ * one plain mesh.
  */
 import * as THREE from 'three';
 import { tagSource } from '../engine/sourceTags';
-import { simplifyGeometry } from '../engine/visibility';
+import { markShadowOnly } from '../engine/visibility';
 import { AMAH, ETZBA, KEVESH, KOHANIM_STATIONS, meters } from '../data/dimensions';
 import type { Activity, Garment } from '../data/dimensions';
 import type { MaterialLibrary } from '../materials/textures';
@@ -100,6 +103,8 @@ interface GridOptions {
   closed?: boolean;
   /** For open sheets: the side that faces outwards. */
   outward?: V3;
+  /** Unit normals to use in place of those of the surface. */
+  normal?: (i: number, j: number, out: V3) => V3;
 }
 
 /** Collects smooth-shaded surfaces and writes them out as one geometry. */
@@ -115,6 +120,8 @@ export class Sculpt {
   rigid: number[] | null = null;
   /** Multiplies every vertex colour added from now on. */
   tint: RGB = WHITE;
+  /** Rows of the dome at the end of a tube. */
+  domeRows = 3;
 
   constructor(morphTargets = 0) {
     this.morph = Array.from({ length: morphTargets }, () => []);
@@ -200,6 +207,9 @@ export class Sculpt {
       const l = sign / (Math.hypot(nor[k]!, nor[k + 1]!, nor[k + 2]!) || 1);
       nor[k]! *= l; nor[k + 1]! *= l; nor[k + 2]! *= l;
     }
+    if (options.normal) {
+      for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) options.normal(i, j, e1).toArray(nor, (base + i * w + j) * 3);
+    }
     for (let i = 0; i < rows; i++) {
       for (let j = 0; j < cols; j++) {
         const a = base + i * w + j;
@@ -219,7 +229,7 @@ export class Sculpt {
   } = {}): this {
     const n = path.length;
     const frames = transportFrames(path);
-    const cap = 3;
+    const cap = this.domeRows;
     const pre = options.domeStart ? cap : 1;
     const post = options.domeEnd ? cap : 1;
     const rows = n - 1 + pre + post;
@@ -370,6 +380,34 @@ export class Sculpt {
     return this;
   }
 
+  /** The triangles without those that a pole or a closed end has folded to a line. */
+  private solid(): number[] {
+    const { pos, idx } = this;
+    const same = (a: number, b: number): boolean =>
+      Math.abs(pos[a * 3]! - pos[b * 3]!) + Math.abs(pos[a * 3 + 1]! - pos[b * 3 + 1]!) + Math.abs(pos[a * 3 + 2]! - pos[b * 3 + 2]!) < 1e-8;
+    const out: number[] = [];
+    for (let i = 0; i < idx.length; i += 3) {
+      const [a, b, c] = [idx[i]!, idx[i + 1]!, idx[i + 2]!];
+      if (!same(a, b) && !same(b, c) && !same(a, c)) out.push(a, b, c);
+    }
+    return out;
+  }
+
+  /** The smallest rounded grain: eight triangles with smooth normals. */
+  bead(x: number, y: number, z: number, radius: number, color: RGB = WHITE): this {
+    const base = this.pos.length / 3;
+    for (const [nx, ny, nz] of [[0, 1, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, -1, 0]] as const) {
+      this.push({ x: x + nx * radius, y: y + ny * radius, z: z + nz * radius, u: 0.5, v: 0.5, r: color[0], g: color[1], b: color[2], a: 1, m: null });
+      this.nor.splice(-3, 3, nx, ny, nz);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = base + 1 + k;
+      const b = base + 1 + ((k + 1) % 4);
+      this.idx.push(base, b, a, base + 5, a, b);
+    }
+    return this;
+  }
+
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -380,7 +418,7 @@ export class Sculpt {
     } else {
       g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     }
-    g.setIndex(this.idx);
+    g.setIndex(this.solid());
     if (this.morph.length) {
       g.morphAttributes.position = this.morph.map((m) => new THREE.Float32BufferAttribute(m, 3));
       g.morphTargetsRelative = true;
@@ -424,27 +462,39 @@ export function spline(points: readonly V3[], steps: number): V3[] {
 // Level of detail
 // ---------------------------------------------------------------------------
 
+/** 0 = face to face, 1 = a few steps away, 2 = across a court, 3 = far away. */
+type Tier = 0 | 1 | 2 | 3;
 interface Detail {
-  readonly id: 'near' | 'far';
+  readonly tier: Tier;
   readonly headCols: number; readonly headRows: number;
   readonly robeCols: number; readonly robeRows: number;
   readonly sleeveCols: number; readonly sleeveRows: number;
+  /** Sides of a finger or toe. */
   readonly digit: number;
+  /** Sides of a turned vessel. */
   readonly round: number;
+  /** Corners of a band around the body or the head. */
   readonly wrap: number;
 }
+const HERO: Detail = {
+  tier: 0, headCols: 60, headRows: 54, robeCols: 112, robeRows: 22, sleeveCols: 18, sleeveRows: 22, digit: 6, round: 24, wrap: 40,
+};
 const NEAR: Detail = {
-  id: 'near', headCols: 112, headRows: 104, robeCols: 176, robeRows: 60, sleeveCols: 32, sleeveRows: 44,
-  digit: 12, round: 32, wrap: 84,
+  tier: 1, headCols: 34, headRows: 30, robeCols: 72, robeRows: 11, sleeveCols: 11, sleeveRows: 14, digit: 4, round: 14, wrap: 24,
+};
+const MID: Detail = {
+  tier: 2, headCols: 14, headRows: 14, robeCols: 30, robeRows: 7, sleeveCols: 6, sleeveRows: 7, digit: 3, round: 10, wrap: 10,
 };
 const FAR: Detail = {
-  id: 'far', headCols: 48, headRows: 40, robeCols: 96, robeRows: 26, sleeveCols: 16, sleeveRows: 20,
-  digit: 6, round: 14, wrap: 36,
+  tier: 3, headCols: 8, headRows: 8, robeCols: 16, robeRows: 5, sleeveCols: 5, sleeveRows: 4, digit: 3, round: 6, wrap: 8,
 };
-/** Metres from the camera at which a figure changes from NEAR to FAR. */
-const LOD_DISTANCE = 9;
-/** Beyond each distance, corners of FAR within one cell merge. A cell is then at most two pixels of a 1080-line frame. */
-const REMOTE: readonly { distance: number; cell: number }[] = [{ distance: 22, cell: 0.026 }, { distance: 60, cell: 0.07 }];
+/** The constant that belongs to a detail level. */
+const by = (detail: Detail, hero: number, near: number, mid: number, far: number): number => [hero, near, mid, far][detail.tier]!;
+/**
+ * Metres from the camera at which each detail level begins. In a 1080-line frame a man is
+ * 790 pixels tall where NEAR begins, 230 where MID does and 80 where FAR does.
+ */
+const LEVELS: readonly (readonly [detail: Detail, distance: number])[] = [[HERO, 0], [NEAR, 2.6], [MID, 9], [FAR, 25]];
 /** Parts thinner than the grain of the shadow map. */
 /** Torah source entries for the garments that have one of their own, by mesh name. */
 const GARMENT_SOURCES: Readonly<Record<string, string>> = {
@@ -722,8 +772,9 @@ function createSculptedHeadGeometry(scan: FaceScan, detail: Detail, skin: SkinTi
   }, { closed: true });
 
   // Ears. The scan shows each ear opened out flat, so a relief disc fits it directly.
-  const rings = detail.id === 'near' ? 12 : 5;
-  const spokes = detail.id === 'near' ? 40 : 16;
+  if (detail.tier === 3) return sculpt.build();
+  const rings = by(detail, 7, 4, 2, 0);
+  const spokes = by(detail, 20, 12, 7, 0);
   for (const side of [-1, 1]) {
     for (const back of [false, true]) {
       sculpt.grid(rings, spokes, (i, j, o) => {
@@ -761,8 +812,8 @@ function createSculptedHeadGeometry(scan: FaceScan, detail: Detail, skin: SkinTi
 /** Two glossy eyes. They carry the iris from the scan and bulge between the lids. */
 function createEyeGeometry(scan: FaceScan, detail: Detail): THREE.BufferGeometry {
   const sculpt = new Sculpt();
-  const rings = detail.id === 'near' ? 8 : 3;
-  const spokes = detail.id === 'near' ? 28 : 12;
+  const rings = by(detail, 4, 3, 2, 1);
+  const spokes = by(detail, 18, 12, 6, 4);
   for (const side of [-1, 1]) {
     sculpt.grid(rings, spokes, (i, j, o) => {
       const r = (i / rings) * 1.06;
@@ -859,18 +910,19 @@ interface BeardLayers {
 
 /** Nested shells of hair, strand cards over them, and the peyos. Drawn from the inside outwards. */
 function createBeardLayers(style: BeardStyle, swell: number, detail: Detail): BeardLayers {
-  const near = detail.id === 'near';
   const rand = randomFrom(style.seed);
   const p = new THREE.Vector3();
-  const rows = near ? 18 : 7;
-  const cols = near ? 64 : 20;
+  const rows = by(detail, 9, 5, 3, 2);
+  const cols = by(detail, 34, 18, 10, 6);
   // One repeat of the strand map covers about 85 mm of jaw.
   const perRadian = 0.98;
 
+  // Fewer cards than hairs: they shade each other less than a full beard does, so their tone makes up for it.
+  const shadow = by(detail, 0.8, 0.74, 1, 1);
   // The elder's beard is silver at the chin and darker beside it, as in his photograph.
   const toneAt = (phi: number): number => {
     const a = Math.abs(phi) + 0.05 * Math.sin(phi * 23);
-    return style.silver ? 1.55 + 0.6 * bell(a, 0.1, 0.24) - 0.12 * bell(a, 0.54, 0.12) : 1.9;
+    return shadow * (style.silver ? 1.55 + 0.6 * bell(a, 0.1, 0.24) - 0.12 * bell(a, 0.54, 0.12) : 1.9);
   };
   // His photographed stubble is mostly grey. The new hair starts in that grey and darkens on the way down.
   const greyAt = (s: number): number => (style.silver ? 1 + 1.15 * (1 - smoothstep(s, 0.04, 0.62)) : 1);
@@ -898,7 +950,14 @@ function createBeardLayers(style: BeardStyle, swell: number, detail: Detail): Be
       o.r = k * coolR;
       o.g = k * coolG;
       o.b = k * coolB;
-    }, { outward: v3(0, 0, 1) });
+    }, {
+      outward: v3(0, 0, 1),
+      // The same soft normals as the strand cards, so that the gaps between few cards do not show.
+      normal: (i, j, out) => {
+        beardPoint(style, swell, lerp(-BEARD_SPREAD, BEARD_SPREAD, j / cols), lerp(from, reach, i / rows), depth, out);
+        return out.set(out.x * 1.05, 0.012 - 0.03 * (i / rows), out.z).normalize();
+      },
+    });
   };
 
   const core = new Sculpt();
@@ -910,7 +969,7 @@ function createBeardLayers(style: BeardStyle, swell: number, detail: Detail): Be
 
   // Strand cards: narrow, slightly turned pieces at mixed depths. They give the mass its parallax.
   const card = (target: Sculpt, phi0: number, s0: number, s1: number, depth: number, width: number, tone: number): void => {
-    const steps = near ? 8 : 4;
+    const steps = by(detail, 4, 3, 2, 2);
     const drift = -phi0 * 0.16 + (rand() - 0.5) * 0.18;
     const curl = 0.012 + 0.03 * rand();
     const phase = rand() * TAU;
@@ -932,19 +991,21 @@ function createBeardLayers(style: BeardStyle, swell: number, detail: Detail): Be
         return [grey * coolR, grey * coolG, grey * coolB];
       }, u, u + (width * perRadian) / 0.083, 0, 1, thin(phi0));
   };
-  const cards = near ? 300 : 0;
+  // Fewer and broader cards cover the same area.
+  const cards = by(detail, 130, 34, 0, 0);
+  const broad = by(detail, 1.35, 1.7, 1, 1);
   for (let i = 0; i < cards; i++) {
     const phi = (rand() * 2 - 1) * 1.28;
     const hang = beardHang(phi);
     // Upper cards lie over the jaw, lower ones start inside the mass and reach the tip.
     const s0 = 0.46 * rand() * hang;
     const s1 = Math.min(1.04, s0 + lerp(0.55, 0.98, rand()));
-    card(wisps, phi, s0, s1, lerp(0.5, 1, i / cards) + rand() * 0.12, 0.008 + 0.008 * rand(), 0.84 + 0.3 * rand());
+    card(wisps, phi, s0, s1, lerp(0.5, 1, i / cards) + rand() * 0.12, (0.008 + 0.008 * rand()) * broad, 0.84 + 0.3 * rand());
   }
 
   const flyaways = new Sculpt();
   shell(flyaways, 1, 0, 1.03, 0.81, (s) => lerp(0.85, 1.08, smoothstep(s, 0.1, 0.8)));
-  for (let i = 0; i < (near ? 46 : 0); i++) {
+  for (let i = 0; i < by(detail, 26, 8, 0, 0); i++) {
     const phi = (rand() + rand() - 1) * 1.05;
     card(flyaways, phi, 0.25 + 0.3 * rand(), 1.02 + 0.06 * rand(), 1.05 + 0.22 * rand(), 0.009 + 0.006 * rand(), 0.95 + 0.25 * rand());
   }
@@ -952,8 +1013,8 @@ function createBeardLayers(style: BeardStyle, swell: number, detail: Detail): Be
   // Peyos: a few thin, loosely waved strands that leave the turban beside the ear and melt into the sideburn.
   const peyosLength = 0.05 + 0.25 * style.length;
   for (const side of [-1, 1]) {
-    for (let k = 0; k < (near ? 4 : 2); k++) {
-      const steps = near ? 18 : 6;
+    for (let k = 0; k < by(detail, 4, 2, 1, 0); k++) {
+      const steps = by(detail, 10, 5, 3, 1);
       const phi = side * (1.5 - 0.01 * k);
       const length = peyosLength * (0.82 + 0.18 * rand());
       const path: V3[] = [];
@@ -1215,19 +1276,19 @@ const GRIP_OUT = 0.027;
  */
 function createHandGeometry(pose: HandPose, mirror: boolean, detail: Detail, forearm: readonly V3[], tone: RGB): THREE.BufferGeometry {
   const sculpt = new Sculpt();
+  sculpt.domeRows = by(detail, 2, 1, 1, 1);
   sculpt.tint = tone;
   const shape = HANDS[pose];
-  const near = detail.id === 'near';
   const m = mirror ? -1 : 1;
   const flip = (p: V3): V3 => p.set(p.x * m, p.y, p.z);
 
   const halfW = curve([[-0.012, 0.021], [0, 0.0262], [0.02, 0.031], [0.045, 0.0385], [0.07, 0.0415], [0.086, 0.0405], [0.097, 0.033]]);
   const halfH = curve([[-0.012, 0.0165], [0, 0.0192], [0.02, 0.0188], [0.045, 0.0165], [0.07, 0.0142], [0.086, 0.0118], [0.097, 0.0068]]);
-  sculpt.tube(forearm, (t, a) => lerp(0.0295, 0.0222, t) * (1 + 0.14 * Math.cos(a) ** 2), near ? 24 : 10, {
-    domeEnd: true, uv: (t, a) => skinUV(a / Math.PI, 1 + t * 0.5),
+  sculpt.tube(forearm, (t, a) => lerp(0.0295, 0.0222, t) * (1 + 0.14 * Math.cos(a) ** 2), by(detail, 12, 8, 5, 4), {
+    domeEnd: detail.tier < 2, uv: (t, a) => skinUV(a / Math.PI, 1 + t * 0.5),
   });
-  const rows = near ? 22 : 10;
-  const cols = near ? 28 : 12;
+  const rows = by(detail, 12, 7, 5, 4);
+  const cols = by(detail, 16, 9, 6, 4);
   sculpt.grid(rows, cols, (i, j, o) => {
     const end = i === rows || i === 0;
     const z = i === 0 ? -0.014 : end ? 0.1 : lerp(-0.012, 0.097, (i - 1) / (rows - 2));
@@ -1270,7 +1331,7 @@ function createHandGeometry(pose: HandPose, mirror: boolean, detail: Detail, for
     });
     const path: V3[] = [start.clone().addScaledVector(dir0, -0.014)];
     const swell: number[] = [1.02];
-    const steps = near ? 4 : 2;
+    const steps = by(detail, 3, 2, 1, 1);
     for (let k = 0; k < lengths.length; k++) {
       for (let s = k ? 1 : 0; s <= steps; s++) {
         const f = s / steps;
@@ -1298,7 +1359,7 @@ function createHandGeometry(pose: HandPose, mirror: boolean, detail: Detail, for
         return [root, root * (1 - 0.06 * tip), root * (1 - 0.07 * tip)];
       },
     });
-    if (!near) return;
+    if (detail.tier > 0) return;
     // Nail.
     const last = dirs[dirs.length - 1]!;
     const back = new THREE.Vector3().crossVectors(last, bendAxis).normalize();
@@ -1308,12 +1369,14 @@ function createHandGeometry(pose: HandPose, mirror: boolean, detail: Detail, for
       wide.clone().multiplyScalar(radius * 0.6), back.clone().multiplyScalar(radius * 0.17), last.clone().multiplyScalar(0.0066),
     ).setPosition(centre);
     if (mirror) place4.premultiply(new THREE.Matrix4().makeScale(-1, 1, 1));
-    sculpt.blob(place4, 10, [1.2, 1.14, 1.12], skinUV(0.5, 0.6));
+    sculpt.blob(place4, 6, [1.2, 1.14, 1.12], skinUV(0.5, 0.6));
   };
 
   const base: readonly (readonly [number, number, number])[] = [[0.0295, 0.0005, 0.088], [0.0098, 0.0016, 0.0935], [-0.0102, 0.001, 0.0895], [-0.0288, -0.0008, 0.0795]];
   const lengths = [[0.041, 0.026, 0.021], [0.046, 0.0295, 0.0225], [0.0425, 0.0275, 0.0222], [0.033, 0.0195, 0.0195]];
   const radii = [0.0094, 0.0097, 0.0091, 0.0079];
+  // Far away the open hand is one shape.
+  if (detail.tier === 3) return sculpt.build();
   for (let f = 0; f < 4; f++) {
     const fan = shape.fan[f]!;
     const dir = v3(Math.sin(fan), 0, Math.cos(fan));
@@ -1331,7 +1394,6 @@ function createHandGeometry(pose: HandPose, mirror: boolean, detail: Detail, for
  * `shinBack` moves the top of the shin back, in metres, so it stays inside the robe of a man who bends.
  */
 function sculptFoot(sculpt: Sculpt, detail: Detail, mirror: boolean, place4: THREE.Matrix4, shinBack = 0): void {
-  const near = detail.id === 'near';
   const m = mirror ? -1 : 1;
   const q = new THREE.Vector3();
   const write = (o: Vertex, x: number, y: number, z: number): void => {
@@ -1340,8 +1402,8 @@ function sculptFoot(sculpt: Sculpt, detail: Detail, mirror: boolean, place4: THR
   };
   const halfW = curve([[-0.066, 0], [-0.062, 0.017], [-0.045, 0.0285], [-0.02, 0.0315], [0.02, 0.0335], [0.06, 0.0385], [0.1, 0.0455], [0.13, 0.048], [0.15, 0.045], [0.163, 0.034], [0.17, 0]]);
   const top = curve([[-0.066, 0.02], [-0.06, 0.04], [-0.045, 0.062], [-0.02, 0.082], [0.02, 0.083], [0.05, 0.068], [0.09, 0.05], [0.125, 0.034], [0.15, 0.0235], [0.17, 0.012]]);
-  const rows = near ? 26 : 11;
-  const cols = near ? 24 : 12;
+  const rows = by(detail, 12, 8, 5, 4);
+  const cols = by(detail, 14, 9, 6, 4);
   sculpt.grid(rows, cols, (i, j, o) => {
     const z = lerp(-0.066, 0.17, 0.5 - 0.5 * Math.cos((i / rows) * Math.PI));
     const a = (j / cols) * TAU;
@@ -1360,7 +1422,8 @@ function sculptFoot(sculpt: Sculpt, detail: Detail, mirror: boolean, place4: THR
     const k = c < -0.3 ? 0.6 : 0.97;
     o.r = k; o.g = k * 0.985; o.b = k * 0.97;
   }, { closed: true });
-  const shin = near ? 9 : 4;
+  const shin = by(detail, 3, 2, 1, 1);
+  if (detail.tier === 3) return;
   sculpt.grid(shin, cols, (i, j, o) => {
     const f = i / shin;
     const y = lerp(0.045, 0.34, f);
@@ -1372,10 +1435,11 @@ function sculptFoot(sculpt: Sculpt, detail: Detail, mirror: boolean, place4: THR
     const k = lerp(0.95, 0.45, f);
     o.r = k; o.g = k * 0.985; o.b = k * 0.97;
   }, { closed: true });
+  if (detail.tier > 1) return;
   // Ankle bones: the inner one sits higher and further forward.
   const uv = skinUV(0.4, 0.5);
   for (const [x, y, z] of [[-0.0315, 0.083, -0.004], [0.0325, 0.072, -0.012]] as const) {
-    sculpt.blob(new THREE.Matrix4().multiplyMatrices(place4, place(x * m, y, z, 0.0085, 0.0125, 0.0115)), near ? 12 : 6, [0.97, 0.955, 0.94], uv);
+    sculpt.blob(new THREE.Matrix4().multiplyMatrices(place4, place(x * m, y, z, 0.0085, 0.0125, 0.0115)), 6, [0.97, 0.955, 0.94], uv);
   }
   const toes: readonly (readonly [x: number, z: number, length: number, r: number, out: number])[] = [
     [-0.033, 0.143, 0.046, 0.0128, 0.06], [-0.0085, 0.15, 0.041, 0.0088, 0.0], [0.0085, 0.146, 0.036, 0.0083, -0.02],
@@ -1383,7 +1447,7 @@ function sculptFoot(sculpt: Sculpt, detail: Detail, mirror: boolean, place4: THR
   ];
   for (const [x, z, length, r, out] of toes) {
     const path: V3[] = [];
-    const n = near ? 7 : 3;
+    const n = by(detail, 3, 2, 1, 1);
     for (let i = 0; i <= n; i++) {
       const f = i / n;
       path.push(v3((x - out * length * f) * m, r * (1.12 + 0.75 * (1 - f) ** 1.6 + 0.25 * Math.sin(f * Math.PI)), z - 0.016 + (length + 0.016 - r) * f).applyMatrix4(place4));
@@ -1392,8 +1456,8 @@ function sculptFoot(sculpt: Sculpt, detail: Detail, mirror: boolean, place4: THR
       domeEnd: true, uv: (t, a) => skinUV(a / Math.PI + x * 30, t * 0.5),
       color: (t) => { const k = 0.78 + 0.22 * smoothstep(t, 0.1, 0.5); return [k, k * 0.96, k * 0.94]; },
     });
-    if (near) {
-      sculpt.blob(new THREE.Matrix4().multiplyMatrices(place4, place((x - out * length * 0.9) * m, r * 1.98, z + length - r * 1.35, r * 0.6, r * 0.14, r * 0.58)), 8, [1.12, 1.03, 1], skinUV(0.5, 0.6));
+    if (detail.tier === 0) {
+      sculpt.blob(new THREE.Matrix4().multiplyMatrices(place4, place((x - out * length * 0.9) * m, r * 1.98, z + length - r * 1.35, r * 0.6, r * 0.14, r * 0.58)), 6, [1.12, 1.03, 1], skinUV(0.5, 0.6));
     }
   }
 }
@@ -1489,6 +1553,8 @@ class Posture {
     }
   }
 
+  get folds(): boolean { return this.lean > 0.6; }
+
   angle(y: number): number { return this.lean * smoothstep(y, HIP_Y - 0.06, this.hinge); }
 
   apply(p: V3): V3 {
@@ -1582,10 +1648,17 @@ function drapeSheet(sculpt: Sculpt, o: SheetOptions): void {
   const [t0, t1] = o.theta ?? [-Math.PI, Math.PI];
   const closed = !o.theta;
   const heights = Array.from({ length: rows + 1 }, (_, i) => lerp(o.from, o.to, (i / rows) ** 0.9));
-  for (const e of o.edges ?? []) heights.push(e + 0.0004, e - 0.0004);
+  for (const e of o.detail.tier < 3 ? o.edges ?? [] : []) heights.push(e + 0.0004, e - 0.0004);
+  // A man who folds at the hips needs more rows there to bend round.
+  if (o.posture.folds && o.detail.tier < 3) {
+    for (const h of [...heights]) {
+      const next = h - (o.from - o.to) / rows;
+      if (h < 1.2 && h > 0.72) for (let k = 1; k < 3; k++) heights.push(lerp(h, next, k / 3));
+    }
+  }
   heights.sort((a, b) => b - a);
   const turned = o.turnHem ?? true;
-  const extra = turned ? 3 : 0;
+  const extra = turned && o.detail.tier < 2 ? 3 : 0;
   const p = new THREE.Vector3();
   sculpt.grid(heights.length - 1 + extra, cols, (i, j, v) => {
     const theta = lerp(t0, t1, j / cols);
@@ -1659,7 +1732,7 @@ function drapeSleeve(sculpt: Sculpt, arm: ArmPath, o: SleeveOptions): void {
   const dir = new THREE.Vector3();
   const cuff = o.cuff;
   const cuffRow = Math.round(n * 0.94);
-  const rows = n + 3 + (cuff ? 1 : 0);
+  const rows = n + by(o.detail, 3, 2, 1, 0) + (cuff ? 1 : 0);
   sculpt.grid(rows, cols, (row, j, v) => {
     // A coloured cuff needs a doubled row, so its edge is sharp.
     let i = row;
@@ -1707,15 +1780,17 @@ function wrapAvnet(sculpt: Sculpt, o: {
   under?: boolean;
 }): void {
   const p = new THREE.Vector3();
-  const near = o.detail.id === 'near';
+  const { tier } = o.detail;
   const cols = o.detail.wrap;
-  const layers = 6;
+  // Far away the windings are one band.
+  const layers = tier < 3 ? 6 : 1;
   const raise = o.out ?? 0;
-  const rows = near ? 8 : 4;
-  for (let k = 0; k < layers; k++) {
-    const mid = lerp(1.078, 1.186, k / (layers - 1));
+  const rows = by(o.detail, 5, 3, 2, 2);
+  // Under a Me'il only the hanging ends come into sight.
+  for (let k = 0; k < (o.under ? 0 : layers); k++) {
+    const mid = layers > 1 ? lerp(1.078, 1.186, k / (layers - 1)) : 1.132;
     const tilt = (k % 2 ? 1 : -1) * (0.0055 + 0.002 * Math.sin(k * 2.1 + o.seed));
-    const half = 0.0172;
+    const half = layers > 1 ? 0.0172 : 0.07;
     const lift = 0.0075 + (k % 2 ? 0.0035 : 0) + raise;
     sculpt.grid(rows, cols, (i, j, v) => {
       const s = (i / rows) * 2 - 1;
@@ -1738,8 +1813,8 @@ function wrapAvnet(sculpt: Sculpt, o: {
   const knot = o.posture.apply(v3(0.035, 1.12, torsoZ(0.035, 1.12, true, 0.022 + raise)));
   if (!o.under) {
     // The sash passes over itself once, as a folded loop.
-    const loop = near ? 20 : 8;
-    const fold = near ? 12 : 5;
+    const loop = by(o.detail, 12, 7, 4, 2);
+    const fold = by(o.detail, 8, 4, 2, 1);
     sculpt.grid(loop, fold, (i, j, v) => {
       const f = (i / loop) * 2 - 1;
       const c = (j / fold) * 2 - 1;
@@ -1756,8 +1831,8 @@ function wrapAvnet(sculpt: Sculpt, o: {
   // Hanging ends.
   o.ends.forEach((bottom, e) => {
     const x0 = 0.02 + e * 0.038;
-    const lengthRows = near ? 34 : 14;
-    const across = near ? 12 : 5;
+    const lengthRows = by(o.detail, 18, 10, 6, 2);
+    const across = by(o.detail, 7, 4, 2, 1);
     const width = 0.052;
     const top = 1.125;
     const at = (f: number, c: number, out: V3): number => {
@@ -1789,26 +1864,28 @@ function wrapAvnet(sculpt: Sculpt, o: {
       v.r = v.g = v.b = shade;
     }, { outward: v3(0, 0, 1) });
     // Fringe.
-    const cords = near ? 15 : 6;
+    const cords = by(o.detail, 15, 9, 4, 0);
+    const knots = tier < 1 ? 3 : 1;
+    const strands = tier < 1 ? 4 : 3;
     for (let k = 0; k < cords; k++) {
       const c = ((k + 0.5) / cords) * 2 - 1;
       const root = new THREE.Vector3();
       at(1, c, root);
       const path: V3[] = [];
-      for (let i = 0; i <= 3; i++) {
-        const f = i / 3;
+      for (let i = 0; i <= knots; i++) {
+        const f = i / knots;
         path.push(v3(root.x + Math.sin(k * 3.7) * 0.004 * f, root.y + 0.003 - 0.052 * f, root.z + Math.cos(k * 2.3) * 0.003 * f));
       }
       const tone = [0.08, 0.245, 0.43, 0.6][k % 4]!;
       const morph = clothMorph(Math.atan2(x0, 0.14), bottom, o.walking);
       const before = path[0]!;
-      sculpt.grid(3, 4, (i, j, v) => {
-        const a = (j / 4) * TAU;
+      sculpt.grid(knots, strands, (i, j, v) => {
+        const a = (j / strands) * TAU;
         const q = path[i]!;
-        const r = 0.00185 * (1 - 0.35 * (i / 3));
+        const r = 0.00185 * (15 / cords) ** 0.5 * (1 - 0.35 * (i / knots));
         v.x = q.x + Math.cos(a) * r; v.y = q.y; v.z = q.z + Math.sin(a) * r;
-        v.u = before.x * 5; v.v = tone + 0.004 * i; v.m = morph;
-        v.r = v.g = v.b = 0.95 - 0.15 * (i / 3);
+        v.u = before.x * 5; v.v = tone + 0.012 * (i / knots); v.m = morph;
+        v.r = v.g = v.b = 0.95 - 0.15 * (i / knots);
       }, { closed: true });
     }
   });
@@ -1847,9 +1924,10 @@ const MITZNEFES: TurbanStyle = {
 
 /** Overlapping linen windings that climb the head, each with its own folds. */
 function wrapTurban(sculpt: Sculpt, style: TurbanStyle, detail: Detail, accent?: RGB, tint: RGB = WHITE): void {
-  const near = detail.id === 'near';
   const cols = detail.wrap;
-  const rows = near ? 10 : 5;
+  const rows = by(detail, 8, 3, 2, 0);
+  const capRows = by(detail, 4, 3, 3, 5);
+  const far = detail.tier === 3;
   const centreZ = -0.0075;
   const surface = (theta: number, h: number, out: number, v: Vertex): void => {
     v.x = Math.sin(theta) * (style.side(h) + out);
@@ -1857,16 +1935,16 @@ function wrapTurban(sculpt: Sculpt, style: TurbanStyle, detail: Detail, accent?:
     v.z = centreZ + Math.cos(theta) * (style.deep(h) + out);
   };
   // Cap underneath, so no gap between windings shows through.
-  sculpt.grid(near ? 14 : 7, cols, (i, j, v) => {
-    const h = lerp(style.from - 0.012, style.top, i / (near ? 14 : 7));
+  sculpt.grid(capRows, cols, (i, j, v) => {
+    const h = lerp(style.from - 0.012, style.top, i / capRows);
     const theta = (j / cols) * TAU - Math.PI;
-    surface(theta, h, i === (near ? 14 : 7) ? 0 : -0.001, v);
+    surface(theta, h, i === capRows ? 0 : far ? style.puff : -0.001, v);
     v.y -= 0.05 * ((1 - Math.cos(theta)) / 2) * smoothstep(style.top - h, 0, 0.12);
     v.u = (theta / TAU) * 5; v.v = h / 0.11;
-    const k = lerp(0.62, 0.9, i / (near ? 14 : 7));
+    const k = far ? 0.9 : lerp(0.62, 0.9, i / capRows);
     v.r = tint[0] * k; v.g = tint[1] * k * 0.98; v.b = tint[2] * k * 0.95;
   }, { closed: true });
-  for (let k = 0; k < style.bands; k++) {
+  for (let k = 0; k < (far ? 0 : style.bands); k++) {
     const f = k / (style.bands - 1);
     const mid = lerp(style.from, style.top - 0.017, f);
     const accented = accent !== undefined && k === 2;
@@ -1934,9 +2012,8 @@ function setStone(gems: Sculpt, gold: Sculpt, stone: { x: number; y: number; cut
   const v0 = px(stone.y);
   const at = (a: number, r: number, h: number): V3 => centre.clone()
     .addScaledVector(right, Math.cos(a) * r * halfW).addScaledVector(up, Math.sin(a) * r * halfH).addScaledVector(normal, h);
-  const near = detail.id === 'near';
   if (stone.cut === 'faceted') {
-    const n = near ? 16 : 8;
+    const n = by(detail, 16, 10, 6, 4);
     const corner = (k: number, r: number, h: number, half: number): [V3, number, number] => {
       const a = ((k + half) / n) * TAU;
       return [at(a, r, h), u0 + Math.cos(a) * r * STONE_W, v0 + Math.sin(a) * r * STONE_H];
@@ -1951,8 +2028,8 @@ function setStone(gems: Sculpt, gold: Sculpt, stone: { x: number; y: number; cut
     }
     gems.facets(list, centre.clone().addScaledVector(normal, -halfW));
   } else {
-    const rings = near ? 8 : 4;
-    const spokes = near ? 28 : 12;
+    const rings = by(detail, 5, 3, 2, 1);
+    const spokes = by(detail, 18, 12, 6, 4);
     gems.grid(rings, spokes, (i, j, o) => {
       const r = Math.sin((i / rings) * (Math.PI / 2));
       const a = (j / spokes) * TAU;
@@ -1968,17 +2045,18 @@ function setStone(gems: Sculpt, gold: Sculpt, stone: { x: number; y: number; cut
       const a = (k / segments) * TAU;
       return at(a, 1, h).addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r);
     });
-    gold.tube(path, () => wire, near ? 8 : 4);
+    gold.tube(path, () => wire, by(detail, 4, 3, 3, 3));
   };
-  const seg = near ? 36 : 14;
+  if (detail.tier === 3) return;
+  const seg = by(detail, 16, 10, 6, 0);
   loop(0.0008, rise * 0.3, 0.0016, seg);
-  loop(0.0042, rise * 0.08, 0.0012, seg);
-  if (near) {
-    const beads = 24;
+  if (detail.tier < 2) loop(0.0042, rise * 0.08, 0.0012, seg);
+  if (detail.tier === 0) {
+    const beads = 20;
     for (let k = 0; k < beads; k++) {
       const a = (k / beads) * TAU;
       const p = at(a, 1, rise * 0.22).addScaledVector(right, Math.cos(a) * 0.0027).addScaledVector(up, Math.sin(a) * 0.0027);
-      gold.blob(place(p.x, p.y, p.z, 0.00115), 6);
+      gold.bead(p.x, p.y, p.z, 0.0013);
     }
   }
 }
@@ -1986,16 +2064,28 @@ function setStone(gems: Sculpt, gold: Sculpt, stone: { x: number; y: number; cut
 /** Two gold wires twisted together. */
 function braidedChain(gold: Sculpt, path: readonly V3[], detail: Detail): void {
   const curve3 = new THREE.CatmullRomCurve3([...path]);
-  const steps = detail.id === 'near' ? 64 : 12;
+  const steps = by(detail, 36, 24, 4, 0);
+  // From across a court the braid is one wire.
+  if (detail.tier > 1) {
+    if (steps) gold.tube(curve3.getSpacedPoints(steps), () => 0.003, 3);
+    return;
+  }
   const points = curve3.getSpacedPoints(steps);
   const frames = transportFrames(points);
   for (const start of [0, TAU / 3, (TAU / 3) * 2]) {
     gold.tube(points.map((p, i) => {
       const a = start + (i / steps) * TAU * 6;
       return p.clone().addScaledVector(frames[i]!.side, Math.cos(a) * 0.0017).addScaledVector(frames[i]!.up, Math.sin(a) * 0.0017);
-    }), () => 0.0014, detail.id === 'near' ? 6 : 3);
+    }), () => 0.0014, by(detail, 4, 3, 3, 3));
   }
 }
+
+/** Profiles of a golden bell and of a pomegranate, [radius, height] in metres. */
+type Profile = readonly (readonly [number, number])[];
+const BELL: Profile = [[0, 0.0175], [0.0032, 0.0145], [0.0059, 0.0095], [0.0068, 0.004], [0.0086, 0], [0.0058, 0.005], [0, 0.0125]];
+const BELL_FAR: Profile = [[0, 0.0175], [0.0086, 0]];
+const RIMON: Profile = [[0, 0], [0.0074, 0.003], [0.0101, 0.0095], [0.0074, 0.0163], [0.0028, 0.0195], [0.0038, 0.0224]];
+const RIMON_FAR: Profile = [[0, 0], [0.0101, 0.0098], [0.002, 0.0222]];
 
 interface Regalia {
   /** Wires, rings and chains of the Ephod. */
@@ -2020,7 +2110,9 @@ interface Regalia {
 
 /** Me'il, Ephod and Choshen, built upright. The caller bends them into the pose. */
 function buildRegalia(detail: Detail, seed: number): Regalia {
-  const near = detail.id === 'near';
+  const { tier } = detail;
+  /** Sides of a gold wire. */
+  const wireSides = by(detail, 5, 4, 3, 3);
   const gold = new Sculpt(3);
   const binding = new Sculpt(3);
   const settings = new Sculpt(3);
@@ -2038,7 +2130,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   drapeSheet(techeiles, { ...common, from: 1.466, to: MEIL_HEM, out: meilOut, rows: Math.round(detail.robeRows * 0.8) });
   const rim = (y: number, out: number, wire: number, target: Sculpt): void => {
     const n = detail.wrap;
-    target.tube(Array.from({ length: n + 1 }, (_, k) => garmentPoint((k / n) * TAU, y, out, new THREE.Vector3())), () => wire, near ? 8 : 4);
+    target.tube(Array.from({ length: n + 1 }, (_, k) => garmentPoint((k / n) * TAU, y, out, new THREE.Vector3())), () => wire, wireSides);
   };
   rim(1.4665, meilOut(1.4665) - 0.001, 0.0032, binding);
   rim(1.461, meilOut(1.461) + 0.0012, 0.0018, binding);
@@ -2058,15 +2150,21 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
         bells.rigid = m;
         const low = p.y - drop;
         const at = place(p.x, low - 0.02 * size, p.z);
-        bells.turned([[0.0004, 0.0175], [0.0018, 0.0168], [0.0032, 0.0145], [0.0052, 0.0118], [0.0062, 0.008], [0.0068, 0.004], [0.0084, 0.0008], [0.0086, 0], [0.0074, 0.0006], [0.0058, 0.005], [0.0002, 0.0125]].map(([r, y]) => [r! * size, y! * size] as const), near ? 16 : 7, at);
-        bells.blob(place(p.x, low - 0.0205 * size, p.z, 0.0023 * size), near ? 8 : 5);
-        if (near) bells.tube([v3(p.x, low - 0.0035 * size, p.z), v3(p.x, p.y + 0.0015, p.z)], () => 0.0011, 5);
+        bells.turned((tier < 2 ? BELL : BELL_FAR).map(([r, y]) => [r * size, y * size] as const), by(detail, 8, 5, 3, 3), at);
+        if (tier < 2) {
+          bells.bead(p.x, low - 0.0205 * size, p.z, 0.0025 * size);
+          // The loop it hangs from.
+          bells.grid(1, 3, (i, j, v) => {
+            const a = (j / 3) * TAU;
+            v.x = p.x + Math.cos(a) * 0.0012; v.y = i ? p.y + 0.0015 : low - 0.0035 * size; v.z = p.z + Math.sin(a) * 0.0012;
+          }, { closed: true });
+        }
       } else {
         rimonim.rigid = m;
         const colours = [TECHEILES, ARGAMAN, TOLAAS];
-        const sides = near ? 18 : 9;
+        const sides = by(detail, 10, 6, 4, 3);
         const turn = k * 0.7;
-        rimonim.turned([[0, 0], [0.0052, 0.0012], [0.0088, 0.005], [0.0101, 0.0098], [0.0088, 0.0146], [0.0052, 0.018], [0.0028, 0.0195], [0.0036, 0.0222], [0.0005, 0.0205]].map(([r, y]) => [r! * size, y! * size] as const),
+        rimonim.turned((tier < 2 ? RIMON : RIMON_FAR).map(([r, y]) => [r * size, y * size] as const),
           sides, place(p.x, p.y - 0.0225 * size, p.z), {
             color: (i, a) => {
               const c = colours[euclideanModulo(Math.floor(((a + turn) / TAU) * 6 + i * 0.34), 3)]!;
@@ -2078,8 +2176,10 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     }
     return [bells, rimonim];
   };
-  const [bells72, rimonim72] = hem(72, 0.82, 0.0165);
-  const [bells36, rimonim36] = hem(36, 1, 0);
+  // From far away the hem is smaller than a pixel.
+  const none = (): [bells: Sculpt, rimonim: Sculpt] => [new Sculpt(3), new Sculpt(3)];
+  const [bells72, rimonim72] = tier < 3 ? hem(72, 0.82, 0.0165) : none();
+  const [bells36, rimonim36] = tier < 3 ? hem(36, 1, 0) : none();
 
   // Ephod: an apron over the back and hips, open in front.
   const weave = (theta: number, y: number): readonly [number, number] => [y / 0.16, (theta * 0.185) / 0.16];
@@ -2089,45 +2189,45 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     ...common, ...skirt, out: ephodOut, theta: [open, TAU - open], uv: weave,
     rows: Math.round(detail.robeRows * 0.6), cols: Math.round(detail.robeCols * 0.75),
   });
-  for (const side of [-1, 1]) {
-    const n = near ? 30 : 10;
+  if (tier < 3) for (const side of [-1, 1]) {
+    const n = by(detail, 10, 8, 4, 0);
     gold.tube(Array.from({ length: n + 1 }, (_, k) => {
       const y = lerp(skirt.from, skirt.to, k / n);
       return garmentPoint(side * open, y, pleats(side * open, y, seed).out + ephodOut(y) - 0.001, new THREE.Vector3());
-    }), () => 0.0024, near ? 8 : 4);
+    }), () => 0.0024, wireSides);
   }
-  {
+  if (tier < 3) {
     const n = Math.round(detail.robeCols * 0.75);
     gold.tube(Array.from({ length: n + 1 }, (_, k) => {
       const theta = lerp(open, TAU - open, k / n);
       return garmentPoint(theta, skirt.to, pleats(theta, skirt.to, seed).out + ephodOut(skirt.to) - 0.002, new THREE.Vector3());
-    }), () => 0.0024, near ? 8 : 4);
+    }), () => 0.0024, wireSides);
   }
   // Back panel that carries the shoulder straps.
   const panel = 0.82;
   drapeSheet(ephod, {
     ...common, from: 1.345, to: 1.12, out: (y) => ephodOut(y) + 0.003, theta: [Math.PI - panel, Math.PI + panel], uv: weave,
-    rows: near ? 16 : 6, cols: near ? 40 : 14, fold: 0.6,
+    rows: by(detail, 5, 4, 2, 1), cols: by(detail, 20, 16, 6, 3), fold: 0.6,
   });
 
-  for (const side of [-1, 1]) {
-    const n = near ? 12 : 5;
+  if (tier < 2) for (const side of [-1, 1]) {
+    const n = by(detail, 5, 4, 0, 0);
     gold.tube(Array.from({ length: n + 1 }, (_, k) => {
       const y = lerp(1.345, 1.13, k / n);
       const theta = Math.PI + side * panel;
       return garmentPoint(theta, y, pleats(theta, y, seed).out * 0.6 + ephodOut(y) + 0.002, new THREE.Vector3());
-    }), () => 0.0021, near ? 8 : 4);
+    }), () => 0.0021, wireSides);
   }
-  {
-    const n = near ? 40 : 14;
+  if (tier < 2) {
+    const n = by(detail, 18, 14, 0, 0);
     gold.tube(Array.from({ length: n + 1 }, (_, k) => {
       const theta = Math.PI + lerp(-panel, panel, k / n);
       return garmentPoint(theta, 1.345, pleats(theta, 1.345, seed).out * 0.6 + ephodOut(1.345) + 0.002, new THREE.Vector3());
-    }), () => 0.0021, near ? 8 : 4);
+    }), () => 0.0021, wireSides);
   }
 
   // Cheshev: the woven waistband, one piece with the Ephod.
-  const bandRows = near ? 8 : 4;
+  const bandRows = by(detail, 4, 3, 2, 1);
   ephod.grid(bandRows, detail.wrap, (i, j, v) => {
     const s = (i / bandRows) * 2 - 1;
     const theta = (j / detail.wrap) * TAU - Math.PI;
@@ -2137,7 +2237,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     v.u = (theta * 0.185) / 0.14; v.v = y / 0.14;
     v.m = clothMorph(theta, y, false);
   }, { closed: true });
-  for (const y of [1.0905, 1.1395]) rim(y, 0.0385, 0.0021, gold);
+  if (tier < 3) for (const y of [1.0905, 1.1395]) rim(y, 0.0385, 0.0021, gold);
 
   // Kesefos: shoulder straps from the back panel, over the shoulder, to the Choshen.
   const strapOut = 0.0305;
@@ -2159,16 +2259,16 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   };
   for (const side of [-1, 1]) {
     const centre = side * 0.112;
-    const n = near ? 34 : 12;
-    const w = near ? 8 : 3;
+    const n = by(detail, 16, 12, 6, 3);
+    const w = by(detail, 4, 3, 1, 1);
     ephod.grid(n, w, (i, j, v) => {
       const c = (j / w) * 2 - 1;
       strapPoint(centre + c * 0.026, (i / n) * 2 - 1, 0.003 * Math.sqrt(1 - c ** 4), p);
       v.x = p.x; v.y = p.y; v.z = p.z;
       v.u = (c * 0.026) / 0.17; v.v = ((i / n) * 0.34) / 0.17;
     }, { outward: v3(0, 1, 0) });
-    for (const c of [-1, 1]) {
-      gold.tube(Array.from({ length: n + 1 }, (_, i) => strapPoint(centre + c * 0.026, (i / n) * 2 - 1, 0.001, new THREE.Vector3())), () => 0.0019, near ? 8 : 4);
+    if (tier < 2) for (const c of [-1, 1]) {
+      gold.tube(Array.from({ length: n + 1 }, (_, i) => strapPoint(centre + c * 0.026, (i / n) * 2 - 1, 0.001, new THREE.Vector3())), () => 0.0019, wireSides);
     }
 
     // Shoham stone in its setting, on top of the shoulder.
@@ -2184,8 +2284,9 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     const hook = seat.clone().addScaledVector(up, -0.02).addScaledVector(normal, 0.001);
     braidedChain(gold, [hook, hook.clone().lerp(corner, 0.5).add(v3(0, 0.002, 0.009)), corner], detail);
     const ring = (c: V3, r: number): void => {
-      const s = near ? 18 : 8;
-      gold.tube(Array.from({ length: s + 1 }, (_, k) => c.clone().add(v3(Math.cos((k / s) * TAU) * r, Math.sin((k / s) * TAU) * r, 0))), () => 0.0015, near ? 7 : 4);
+      if (tier > 1) return;
+      const s = by(detail, 12, 9, 0, 0);
+      gold.tube(Array.from({ length: s + 1 }, (_, k) => c.clone().add(v3(Math.cos((k / s) * TAU) * r, Math.sin((k / s) * TAU) * r, 0))), () => 0.0015, wireSides);
     };
     ring(corner.clone().add(v3(0, 0, 0.001)), 0.0062);
     // Lower ring, tied to the Ephod with a cord of Techeiles.
@@ -2194,10 +2295,10 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     ring(low, 0.0062);
     const tie = v3(side * 0.158, 1.126, torsoZ(side * 0.158, 1.126, true, 0.044));
     ring(tie, 0.0055);
-    for (const bow of [0.004, -0.004]) {
-      wool.tube(spline([low, low.clone().lerp(tie, 0.5).add(v3(0, bow - 0.004, 0.007)), tie], near ? 16 : 5), () => 0.0019, near ? 7 : 4, { color: () => mul(TECHEILES, 1.4) });
+    if (tier < 3) for (const bow of tier < 2 ? [0.004, -0.004] : [0]) {
+      wool.tube(spline([low, low.clone().lerp(tie, 0.5).add(v3(0, bow - 0.004, 0.007)), tie], by(detail, 8, 6, 2, 1)), () => 0.0019, wireSides, { color: () => mul(TECHEILES, 1.4) });
     }
-    wool.tube(spline([tie, tie.clone().add(v3(side * 0.004, -0.02, 0.006)), tie.clone().add(v3(side * 0.001, -0.05, 0.004))], near ? 10 : 4), () => 0.0019, near ? 7 : 4, { color: () => mul(TECHEILES, 1.4) });
+    if (tier < 2) wool.tube(spline([tie, tie.clone().add(v3(side * 0.004, -0.02, 0.006)), tie.clone().add(v3(side * 0.001, -0.05, 0.004))], by(detail, 5, 4, 1, 1)), () => 0.0019, wireSides, { color: () => mul(TECHEILES, 1.4) });
   }
 
   // Choshen: folded double, slightly curved over the heart.
@@ -2207,7 +2308,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     const y = CHOSHEN_Y + b * size;
     return out.set(x, y, choshenZ(y) - x * x * 1.15 + lift);
   };
-  const cells = near ? 24 : 8;
+  const cells = by(detail, 10, 8, 4, 2);
   choshen.grid(cells, cells, (i, j, v) => {
     const a = j / cells - 0.5;
     const b = 0.5 - i / cells;
@@ -2228,16 +2329,16 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   }, { closed: true });
   const border = (inset: number, lift: number, wire: number): void => {
     const path: V3[] = [];
-    const n = near ? 14 : 5;
+    const n = by(detail, 7, 5, 2, 1);
     const h = 0.5 - inset;
     for (const [x0, y0, x1, y1] of [[-h, h, h, h], [h, h, h, -h], [h, -h, -h, -h], [-h, -h, -h, h]] as const) {
       for (let k = 0; k < n; k++) path.push(face(lerp(x0, x1, k / n), lerp(y0, y1, k / n), lift, new THREE.Vector3()));
     }
     path.push(path[0]!.clone());
-    settings.tube(path, () => wire, near ? 8 : 4);
+    settings.tube(path, () => wire, wireSides);
   };
-  border(0.004, 0.0008, 0.0022);
-  border(0.1, 0.0004, 0.001);
+  if (tier < 3) border(0.004, 0.0008, 0.0022);
+  if (tier < 2) border(0.1, 0.0004, 0.001);
   for (const stone of STONES) {
     const a = stone.x / 1024 - 0.5;
     const b = px(stone.y) - 0.5;
@@ -2254,7 +2355,7 @@ const TZITZ_SPAN = 1.42;
 const TZITZ_LOW = 0.0285;
 /** Two etzba'os high, from ear to ear. */
 function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.BufferGeometry; ties: THREE.BufferGeometry } {
-  const near = detail.id === 'near';
+  const { tier } = detail;
   const plate = new Sculpt();
   const trim = new Sculpt();
   const ties = new Sculpt();
@@ -2268,21 +2369,21 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
     return p.set(x + (Math.sin(phi) * out) / l, h, z + (Math.cos(phi) * out) / l);
   };
   const p = new THREE.Vector3();
-  const cols = near ? 56 : 18;
-  const rows = near ? 8 : 3;
+  const cols = by(detail, 30, 22, 8, 4);
+  const rows = by(detail, 4, 3, 1, 1);
   plate.grid(rows, cols, (i, j, v) => {
     const phi = lerp(-TZITZ_SPAN, TZITZ_SPAN, j / cols);
     onBrow(phi, lerp(high, TZITZ_LOW, i / rows), 0.0048, p);
     v.x = p.x; v.y = p.y; v.z = p.z; v.u = j / cols; v.v = 1 - i / rows;
   }, { outward: v3(0, 0, 1) });
   const path: V3[] = [];
-  const n = near ? 48 : 16;
+  const n = by(detail, 26, 18, 8, 4);
   for (let k = 0; k <= n; k++) path.push(onBrow(lerp(-TZITZ_SPAN, TZITZ_SPAN, k / n), high, 0.0044, new THREE.Vector3()));
   for (let k = 0; k <= n; k++) path.push(onBrow(lerp(TZITZ_SPAN, -TZITZ_SPAN, k / n), TZITZ_LOW, 0.0044, new THREE.Vector3()));
   path.push(path[0]!.clone());
-  trim.tube(path, () => 0.0013, near ? 8 : 4);
+  if (tier < 2) trim.tube(path, () => 0.0013, by(detail, 5, 4, 3, 3));
   for (const side of [-1, 1]) {
-    const rows2 = near ? 26 : 8;
+    const rows2 = by(detail, 14, 10, 5, 3);
     const end = onBrow(side * TZITZ_SPAN, (high + TZITZ_LOW) / 2, 0.004, new THREE.Vector3());
     const points = spline([
       end, v3(side * 0.086, 0.04, -0.03), v3(side * 0.068, 0.02, -0.084), v3(side * 0.016, -0.002, -0.117),
@@ -2373,12 +2474,44 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
 type PropMaterial = 'gold' | 'silver' | 'wood' | 'bronze' | 'matte' | 'ember';
 type Props = Partial<Record<PropMaterial, Sculpt>>;
 
+/** Corners of a profile that matter, for a tolerance in metres (Douglas and Peucker). */
+function outline(profile: Profile, tolerance: number): number[] {
+  const keep = (from: number, to: number): number[] => {
+    const [ax, ay] = profile[from]!;
+    const [bx, by_] = profile[to]!;
+    const length = Math.hypot(bx - ax, by_ - ay);
+    let far = -1;
+    let best = tolerance;
+    for (let i = from + 1; i < to; i++) {
+      const [x, y] = profile[i]!;
+      const d = length < 1e-6 ? Math.hypot(x - ax, y - ay) : Math.abs((bx - ax) * (y - ay) - (by_ - ay) * (x - ax)) / length;
+      if (d > best) { best = d; far = i; }
+    }
+    return far < 0 ? [] : [...keep(from, far), far, ...keep(far, to)];
+  };
+  return [0, ...keep(0, profile.length - 1), profile.length - 1];
+}
+
 class PropKit {
   readonly parts: Props = {};
   constructor(readonly detail: Detail) {}
-  of(material: PropMaterial): Sculpt { return (this.parts[material] ??= new Sculpt()); }
-  get near(): boolean { return this.detail.id === 'near'; }
+  of(material: PropMaterial): Sculpt {
+    const sculpt = (this.parts[material] ??= new Sculpt());
+    sculpt.domeRows = this.by(2, 2, 1, 1);
+    return sculpt;
+  }
+  by(hero: number, near: number, mid: number, far: number): number { return by(this.detail, hero, near, mid, far); }
+  /** Corners along a bent rod, and sides around it. */
+  get steps(): number { return this.by(14, 12, 5, 3); }
+  get rod(): number { return this.by(8, 7, 4, 3); }
+  get wire(): number { return this.by(5, 4, 3, 3); }
   get sides(): number { return this.detail.round; }
+
+  /** A turned vessel, without the corners of its profile that this detail level cannot show. */
+  turned(material: PropMaterial, profile: Profile, at: THREE.Matrix4, radius?: (corner: number, angle: number) => number): void {
+    const kept = outline(profile, this.by(0.0004, 0.0008, 0.004, 0.012));
+    this.of(material).turned(kept.map((i) => profile[i]!), this.sides, at, radius && { radius: (i, a) => radius(kept[i]!, a) });
+  }
 }
 
 /** A heap of grains: incense, frankincense or embers. */
@@ -2386,11 +2519,12 @@ function heap(kit: PropKit, at: V3, radius: number, height: number, colour: RGB,
   const rand = randomFrom(seed);
   const sides = kit.sides;
   const rough = Array.from({ length: 64 }, () => rand());
-  kit.of('matte').turned(Array.from({ length: 7 }, (_, i) => {
-    const f = i / 6;
+  const top = kit.by(6, 6, 2, 1);
+  kit.of('matte').turned(Array.from({ length: top + 1 }, (_, i) => {
+    const f = i / top;
     return [radius * f, height * (1 - f ** 1.7)] as const;
   }), sides, place(at.x, at.y, at.z), {
-    radius: (i, a) => 1 + (i < 6 ? 0.1 : 0) * (rough[(i * 11 + Math.round((a / TAU) * sides) % sides) % 64]! - 0.5),
+    radius: (i, a) => 1 + (i < top ? 0.1 : 0) * (rough[(i * 11 + Math.round((a / TAU) * sides) % sides) % 64]! - 0.5),
     color: (i, a) => mul(colour, 0.6 + 0.7 * rough[(i * 7 + (Math.round((a / TAU) * sides) % sides) * 3) % 64]!),
   });
 }
@@ -2398,7 +2532,7 @@ function heap(kit: PropKit, at: V3, radius: number, height: number, colour: RGB,
 /** Live coals from the altar: glowing lumps among others that have burnt dark. */
 function liveCoals(kit: PropKit, at: V3, radius: number): void {
   const rand = randomFrom(31);
-  const n = kit.near ? 46 : 18;
+  const n = kit.by(46, 40, 16, 8);
   for (let i = 0; i < n; i++) {
     const r = radius * Math.sqrt((i + 0.5) / n) * 0.9;
     const a = i * 2.4;
@@ -2407,40 +2541,40 @@ function liveCoals(kit: PropKit, at: V3, radius: number): void {
       .scale(v3(size, size * (0.65 + 0.3 * rand()), size * (0.8 + 0.4 * rand())))
       .setPosition(at.x + Math.cos(a) * r, at.y + radius * 0.2 * (1 - (r / radius) ** 2) + 0.006 * rand(), at.z + Math.sin(a) * r);
     const k = 0.5 + 0.8 * rand();
-    if (i % 3) kit.of('ember').blob(lump, kit.near ? 7 : 5, [0.5 * k, 0.16 * k, 0.06 * k]);
-    else kit.of('matte').blob(lump, kit.near ? 7 : 5, [0.07 * k, 0.05 * k, 0.045 * k]);
+    if (i % 3) kit.of('ember').blob(lump, kit.by(6, 5, 4, 3), [0.5 * k, 0.16 * k, 0.06 * k]);
+    else kit.of('matte').blob(lump, kit.by(6, 5, 4, 3), [0.07 * k, 0.05 * k, 0.045 * k]);
   }
 }
 
 /** Kaf: a golden ladle heaped with finely ground Ketores. */
 function ketoresLadle(kit: PropKit, bowl: V3, end: V3): void {
   const gold = kit.of('gold');
-  gold.turned([[0, -0.03], [0.02, -0.029], [0.04, -0.02], [0.053, -0.002], [0.057, 0.014], [0.0605, 0.017], [0.0595, 0.0195], [0.055, 0.017], [0.05, -0.001], [0.037, -0.016], [0, -0.024]], kit.sides, place(bowl.x, bowl.y, bowl.z));
+  kit.turned('gold', [[0, -0.03], [0.02, -0.029], [0.04, -0.02], [0.053, -0.002], [0.057, 0.014], [0.0605, 0.017], [0.0595, 0.0195], [0.055, 0.017], [0.05, -0.001], [0.037, -0.016], [0, -0.024]], place(bowl.x, bowl.y, bowl.z));
   const rim = v3(0, 0.012, -0.056).add(bowl);
-  gold.tube(spline([rim, rim.clone().lerp(end, 0.2).add(v3(0, 0.007, 0)), rim.clone().lerp(end, 0.6), end], kit.near ? 24 : 7),
-    (t) => 0.0068 + 0.0018 * bell(t, 0.03, 0.07) + 0.0014 * bell(t, 0.26, 0.02) + 0.0042 * bell(t, 1, 0.045), kit.near ? 12 : 6, { domeEnd: true });
+  gold.tube(spline([rim, rim.clone().lerp(end, 0.2).add(v3(0, 0.007, 0)), rim.clone().lerp(end, 0.6), end], kit.steps),
+    (t) => 0.0068 + 0.0018 * bell(t, 0.03, 0.07) + 0.0014 * bell(t, 0.26, 0.02) + 0.0042 * bell(t, 1, 0.045), kit.rod, { domeEnd: true });
   heap(kit, v3(bowl.x, bowl.y + 0.009, bowl.z), 0.051, 0.027, [0.34, 0.19, 0.095], 12);
 }
 
 /** Golden fire-pan with a long handle. The pan is at `pan`, the handle runs back to `end`. */
 function machtah(kit: PropKit, pan: V3, end: V3, live = false): void {
   const gold = kit.of('gold');
-  gold.turned([[0, 0], [0.05, 0.001], [0.07, 0.006], [0.079, 0.018], [0.083, 0.038], [0.0895, 0.0425], [0.0895, 0.0455], [0.084, 0.0465], [0.079, 0.042], [0.0745, 0.02], [0.066, 0.009], [0, 0.005]], kit.sides, place(pan.x, pan.y - 0.022, pan.z));
+  kit.turned('gold', [[0, 0], [0.05, 0.001], [0.07, 0.006], [0.079, 0.018], [0.083, 0.038], [0.0895, 0.0425], [0.0895, 0.0455], [0.084, 0.0465], [0.079, 0.042], [0.0745, 0.02], [0.066, 0.009], [0, 0.005]], place(pan.x, pan.y - 0.022, pan.z));
   const rim = v3(0, 0.012, -0.08).add(pan);
-  gold.tube(spline([rim, rim.clone().lerp(end, 0.12).add(v3(0, 0.006, 0)), rim.clone().lerp(end, 0.5), end], kit.near ? 28 : 8),
-    (t) => 0.0085 + 0.002 * bell(t, 0.02, 0.06) + 0.0016 * bell(t, 0.2, 0.015) + 0.0016 * bell(t, 0.24, 0.015) + 0.0045 * bell(t, 1, 0.035), kit.near ? 14 : 7, { domeEnd: true });
+  gold.tube(spline([rim, rim.clone().lerp(end, 0.12).add(v3(0, 0.006, 0)), rim.clone().lerp(end, 0.5), end], kit.steps),
+    (t) => 0.0085 + 0.002 * bell(t, 0.02, 0.06) + 0.0016 * bell(t, 0.2, 0.015) + 0.0016 * bell(t, 0.24, 0.015) + 0.0045 * bell(t, 1, 0.035), kit.rod, { domeEnd: true });
   if (live) liveCoals(kit, v3(pan.x, pan.y - 0.002, pan.z), 0.076);
   else heap(kit, v3(pan.x, pan.y + 0.0, pan.z), 0.074, 0.026, [0.2, 0.085, 0.035], 4);
 }
 
 /** A bowl with a pointed base, so it cannot be set down while the blood service lasts. Pesachim 64a. */
 function mizrak(kit: PropKit, at: V3, material: 'gold' | 'silver'): void {
-  kit.of(material).turned([
+  kit.turned(material, [
     [0, -0.092], [0.006, -0.088], [0.017, -0.076], [0.04, -0.056], [0.066, -0.03], [0.083, -0.002], [0.091, 0.026], [0.0955, 0.036],
     [0.0975, 0.0385], [0.096, 0.041], [0.0925, 0.039], [0.0875, 0.026], [0.079, -0.002], [0.062, -0.028], [0.036, -0.052], [0, -0.07],
-  ], kit.sides, place(at.x, at.y, at.z), { radius: (i, a) => (i > 1 && i < 6 ? 1 + 0.022 * Math.cos(a * 16) : 1) });
+  ], place(at.x, at.y, at.z), (i, a) => (kit.detail.tier < 2 && i > 1 && i < 6 ? 1 + 0.022 * Math.cos(a * 16) : 1));
   const ring = Array.from({ length: kit.sides + 1 }, (_, k) => v3(at.x + Math.cos((k / kit.sides) * TAU) * 0.0905, at.y + 0.018, at.z + Math.sin((k / kit.sides) * TAU) * 0.0905));
-  kit.of(material).tube(ring, () => 0.0022, kit.near ? 8 : 4);
+  kit.of(material).tube(ring, () => 0.0022, kit.wire);
 }
 
 /** Split, barked logs of clean wood. */
@@ -2448,13 +2582,13 @@ function firewood(kit: PropKit, at: V3): void {
   const wood = kit.of('wood');
   const rand = randomFrom(77);
   for (const [dy, dz, r, length, yaw] of [[0, 0.036, 0.033, 0.6, 0.03], [0.002, -0.036, 0.035, 0.56, -0.04], [0.058, 0.002, 0.032, 0.62, 0.02], [0.056, 0.066, 0.026, 0.5, -0.07]] as const) {
-    const n = kit.near ? 14 : 5;
+    const n = kit.by(8, 7, 2, 1);
     const phase = rand() * 9;
     const path = Array.from({ length: n + 1 }, (_, i) => {
       const x = (i / n - 0.5) * length;
       return v3(at.x + x, at.y + dy + 0.005 * Math.sin(x * 9 + phase), at.z + dz + yaw * x + 0.004 * Math.sin(x * 13 + phase));
     });
-    wood.tube(path, (t, a) => r * (1 - 0.16 * smoothstep(Math.cos(a - phase), 0.5, 1) + 0.035 * Math.sin(a * 5 + t * 6 + phase) + 0.02 * Math.sin(a * 11 + phase)), kit.near ? 20 : 8, {
+    wood.tube(path, (t, a) => r * (1 - 0.16 * smoothstep(Math.cos(a - phase), 0.5, 1) + 0.035 * Math.sin(a * 5 + t * 6 + phase) + 0.02 * Math.sin(a * 11 + phase)), kit.by(16, 14, 6, 4), {
       uv: (t, a) => [(a / TAU) * 0.12 + phase * 0.1, (t * length) / 1.4],
     });
   }
@@ -2463,37 +2597,37 @@ function firewood(kit: PropKit, at: V3): void {
 /** Long bronze rake for the embers. */
 function emberRake(kit: PropKit, top: V3, dir: V3, length: number): void {
   const end = top.clone().addScaledVector(dir, length);
-  kit.of('wood').tube(Array.from({ length: 9 }, (_, i) => top.clone().lerp(end, i / 8)), (t) => 0.0135 + 0.0012 * Math.sin(t * 23), kit.near ? 12 : 6, { domeStart: true });
+  kit.of('wood').tube(Array.from({ length: 9 }, (_, i) => top.clone().lerp(end, i / 8)), (t) => 0.0135 + 0.0012 * Math.sin(t * 23), kit.rod, { domeStart: true });
   const bronze = kit.of('bronze');
   const side = new THREE.Vector3().crossVectors(dir, v3(0, 1, 0)).normalize();
   const down = new THREE.Vector3().crossVectors(side, dir).normalize();
-  bronze.tube([end.clone().addScaledVector(dir, -0.09), end.clone().addScaledVector(dir, 0.02)], () => 0.0175, kit.near ? 12 : 6);
-  bronze.tube([end.clone().addScaledVector(side, -0.11), end.clone(), end.clone().addScaledVector(side, 0.11)], () => 0.01, kit.near ? 10 : 5, { domeStart: true, domeEnd: true });
+  bronze.tube([end.clone().addScaledVector(dir, -0.09), end.clone().addScaledVector(dir, 0.02)], () => 0.0175, kit.rod);
+  bronze.tube([end.clone().addScaledVector(side, -0.11), end.clone(), end.clone().addScaledVector(side, 0.11)], () => 0.01, kit.rod, { domeStart: true, domeEnd: true });
   for (let k = -3; k <= 3; k++) {
     const root = end.clone().addScaledVector(side, k * 0.034);
     const mid = root.clone().addScaledVector(dir, 0.05).addScaledVector(down, -0.004);
-    bronze.tube(spline([root, mid, mid.clone().addScaledVector(dir, 0.035).addScaledVector(down, -0.035)], 6), (t) => 0.0062 * (1 - 0.65 * t), kit.near ? 8 : 4, { domeEnd: true });
+    bronze.tube(spline([root, mid, mid.clone().addScaledVector(dir, 0.035).addScaledVector(down, -0.035)], 6), (t) => 0.0062 * (1 - 0.65 * t), kit.wire, { domeEnd: true });
   }
 }
 
 /** Beaten silver trumpet. The mouthpiece is at `mouth`. */
 function chatzotzrah(kit: PropKit, mouth: V3, dir: V3): void {
   const length = AMAH;
-  kit.of('silver').turned([
+  kit.turned('silver', [
     [0.0012, 0.006], [0.0055, 0], [0.0098, 0.0015], [0.0105, 0.006], [0.0075, 0.018], [0.0062, 0.03], [0.0064, 0.11], [0.0092, 0.114], [0.0092, 0.121], [0.0066, 0.125],
     [0.0076, 0.25], [0.0108, 0.254], [0.0108, 0.262], [0.008, 0.266], [0.0105, 0.35], [0.0165, 0.405], [0.0255, 0.44], [0.0385, 0.465], [0.0475, 0.477], [0.0485, 0.48], [0.047, 0.4815],
     [0.037, 0.468], [0.0235, 0.441], [0.0145, 0.405], [0.008, 0.35], [0.0005, 0.3],
-  ].map(([r, y]) => [r!, (y! / 0.48) * length] as const), kit.sides, along(mouth, dir));
+  ].map(([r, y]) => [r!, (y! / 0.48) * length] as const), along(mouth, dir));
 }
 
 /** Small spouted oil jug, tipped towards +X or −X by `tilt`. */
 function oilJug(kit: PropKit, at: V3, yaw: number, tilt: number): void {
   const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt, yaw, 0, 'YXZ')).setPosition(at);
   const gold = kit.of('gold');
-  gold.turned([[0, -0.06], [0.023, -0.06], [0.024, -0.055], [0.016, -0.05], [0.031, -0.035], [0.042, -0.008], [0.04, 0.016], [0.026, 0.038], [0.0155, 0.05], [0.0145, 0.062], [0.0195, 0.073], [0.0185, 0.0745], [0.0125, 0.062], [0.012, 0.05], [0, 0.045]], kit.sides, m);
+  kit.turned('gold', [[0, -0.06], [0.023, -0.06], [0.024, -0.055], [0.016, -0.05], [0.031, -0.035], [0.042, -0.008], [0.04, 0.016], [0.026, 0.038], [0.0155, 0.05], [0.0145, 0.062], [0.0195, 0.073], [0.0185, 0.0745], [0.0125, 0.062], [0.012, 0.05], [0, 0.045]], m);
   const local = (list: readonly (readonly [number, number, number])[]): V3[] => list.map((q) => v3(...q).applyMatrix4(m));
-  gold.tube(spline(local([[0, 0.0, 0.036], [0, 0.018, 0.058], [0, 0.046, 0.07], [0, 0.058, 0.084]]), kit.near ? 14 : 5), (t) => 0.0088 - 0.0048 * t, kit.near ? 12 : 6);
-  gold.tube(spline(local([[0, 0.06, -0.015], [0, 0.066, -0.04], [0, 0.04, -0.062], [0, 0.0, -0.06], [0, -0.016, -0.038]]), kit.near ? 20 : 7), () => 0.0046, kit.near ? 10 : 5);
+  gold.tube(spline(local([[0, 0.0, 0.036], [0, 0.018, 0.058], [0, 0.046, 0.07], [0, 0.058, 0.084]]), kit.by(8, 7, 3, 2)), (t) => 0.0088 - 0.0048 * t, kit.rod);
+  gold.tube(spline(local([[0, 0.06, -0.015], [0, 0.066, -0.04], [0, 0.04, -0.062], [0, 0.0, -0.06], [0, -0.016, -0.038]]), kit.by(12, 10, 5, 3)), () => 0.0046, kit.rod);
 }
 
 /** Melkachayim: spring tongs for the wicks. */
@@ -2503,14 +2637,14 @@ function wickTongs(kit: PropKit, tip: V3, back: V3): void {
   const total = tip.distanceTo(back);
   for (const s of [-1, 1]) {
     const at = (f: number, w: number): V3 => back.clone().addScaledVector(dir, total * f).addScaledVector(side, s * w);
-    kit.of('gold').tube(spline([at(0, 0), at(0.06, 0.009), at(0.45, 0.0125), at(0.85, 0.008), at(1, 0.0018)], kit.near ? 22 : 7), (t) => 0.0034 + 0.0012 * bell(t, 0.96, 0.06), kit.near ? 8 : 4, { domeEnd: true });
+    kit.of('gold').tube(spline([at(0, 0), at(0.06, 0.009), at(0.45, 0.0125), at(0.85, 0.008), at(1, 0.0018)], kit.by(12, 10, 5, 3)), (t) => 0.0034 + 0.0012 * bell(t, 0.96, 0.06), kit.wire, { domeEnd: true });
   }
-  kit.of('gold').blob(place(back.x, back.y, back.z, 0.0075), kit.near ? 12 : 6);
+  kit.of('gold').blob(place(back.x, back.y, back.z, 0.0075), kit.rod);
 }
 
 /** Bazich: a small bowl of frankincense for the Shulchan. */
 function bazich(kit: PropKit, at: V3): void {
-  kit.of('gold').turned([[0, -0.036], [0.026, -0.036], [0.027, -0.032], [0.017, -0.027], [0.04, -0.012], [0.054, 0.01], [0.058, 0.026], [0.061, 0.029], [0.0595, 0.031], [0.0555, 0.027], [0.05, 0.01], [0, -0.008]], kit.sides, place(at.x, at.y, at.z));
+  kit.turned('gold', [[0, -0.036], [0.026, -0.036], [0.027, -0.032], [0.017, -0.027], [0.04, -0.012], [0.054, 0.01], [0.058, 0.026], [0.061, 0.029], [0.0595, 0.031], [0.0555, 0.027], [0.05, 0.01], [0, -0.008]], place(at.x, at.y, at.z));
   heap(kit, v3(at.x, at.y + 0.008, at.z), 0.05, 0.023, [0.72, 0.62, 0.42], 9);
 }
 
@@ -2525,8 +2659,8 @@ function harp(kit: PropKit, shape: HarpShape, m: THREE.Matrix4): void {
   const { height, half, strings, box } = shape;
   const at = (x: number, y: number, z: number): V3 => v3(x, y, z).applyMatrix4(m);
   // Sound box: a hollowed, round-backed body with a gold face.
-  const rows = kit.near ? 18 : 8;
-  const cols = kit.near ? 36 : 14;
+  const rows = kit.by(12, 11, 6, 4);
+  const cols = kit.by(22, 20, 8, 6);
   const outline = curve([[0, 0], [0.03, half * 0.52], [0.18, half * 0.84], [0.5, half * 0.97], [0.82, half * 0.86], [0.97, half * 0.52], [1, 0]]);
   wood.grid(rows, cols, (i, j, v) => {
     const f = i / rows;
@@ -2536,13 +2670,13 @@ function harp(kit: PropKit, shape: HarpShape, m: THREE.Matrix4): void {
     v.x = p.x; v.y = p.y; v.z = p.z; v.u = Math.sin(a) * 0.16; v.v = f * 0.2 + (c > 0 ? 0 : 0.3);
   }, { closed: true });
   const rim = (inset: number, z: number, wire: number): V3[] => {
-    const n = kit.near ? 48 : 18;
+    const n = kit.by(32, 28, 10, 6);
     const path = Array.from({ length: n + 1 }, (_, k) => {
       const a = (k / n) * TAU;
       const f = 0.5 - 0.5 * Math.cos(a);
       return at(Math.sign(Math.sin(a)) * outline(clamp(f, 0.004, 0.996)) * inset, lerp(0.5, f, inset) * box * 1.4, z);
     });
-    gold.tube(path, () => wire, kit.near ? 8 : 4);
+    gold.tube(path, () => wire, kit.wire);
     return path;
   };
   rim(0.98, 0.0115, 0.0034);
@@ -2552,18 +2686,18 @@ function harp(kit: PropKit, shape: HarpShape, m: THREE.Matrix4): void {
     const path = spline([
       at(s * half * 0.62, box * 1.02, 0), at(s * half * 0.93, height * 0.4, 0.002), at(s * half * 0.83, height * 0.62, 0.004),
       at(s * half * 0.9, height * 0.84, 0), at(s * half * 1.06, height * 0.97, -0.012), at(s * half * 1.16, height * 1.0, -0.03),
-    ], kit.near ? 36 : 12);
-    gold.tube(path, (t) => 0.0112 - 0.0035 * t + 0.0028 * (bell(t, 0.1, 0.018) + bell(t, 0.14, 0.018) + bell(t, 0.52, 0.02) + bell(t, 0.82, 0.018)) + 0.0045 * bell(t, 1, 0.04), kit.near ? 14 : 6, { domeEnd: true });
+    ], kit.by(20, 18, 7, 4));
+    gold.tube(path, (t) => 0.0112 - 0.0035 * t + 0.0028 * (bell(t, 0.1, 0.018) + bell(t, 0.14, 0.018) + bell(t, 0.52, 0.02) + bell(t, 0.82, 0.018)) + 0.0045 * bell(t, 1, 0.04), kit.by(10, 8, 4, 3), { domeEnd: true });
   }
   const yokeY = height * 0.885;
-  gold.tube([at(-half * 1.08, yokeY - 0.008, 0.004), at(0, yokeY, 0.006), at(half * 1.08, yokeY + 0.008, 0.004)], (t) => 0.0078 + 0.003 * (bell(t, 0, 0.04) + bell(t, 1, 0.04)), kit.near ? 14 : 6, { domeStart: true, domeEnd: true });
+  gold.tube([at(-half * 1.08, yokeY - 0.008, 0.004), at(0, yokeY, 0.006), at(half * 1.08, yokeY + 0.008, 0.004)], (t) => 0.0078 + 0.003 * (bell(t, 0, 0.04) + bell(t, 1, 0.04)), kit.by(10, 8, 4, 3), { domeStart: true, domeEnd: true });
   const bridgeY = box * 0.52;
-  gold.tube([at(-half * 0.56, bridgeY, 0.021), at(half * 0.56, bridgeY, 0.021)], () => 0.0042, kit.near ? 8 : 4, { domeStart: true, domeEnd: true });
-  for (let k = 0; k < strings; k++) {
+  gold.tube([at(-half * 0.56, bridgeY, 0.021), at(half * 0.56, bridgeY, 0.021)], () => 0.0042, kit.wire, { domeStart: true, domeEnd: true });
+  if (kit.detail.tier < 3) for (let k = 0; k < strings; k++) {
     const x = (k / (strings - 1)) * 2 - 1;
     const top = at(x * half * 0.68, yokeY + x * 0.006, 0.012);
-    kit.of('matte').tube([top, at(x * half * 0.5, bridgeY, 0.0245)], () => 0.0009, 4, { color: () => [0.82, 0.74, 0.55] });
-    if (kit.near) gold.tube([at(x * half * 0.68, yokeY + x * 0.006 + 0.016, 0.004), at(x * half * 0.68, yokeY + x * 0.006 - 0.004, 0.008)], () => 0.0024, 6, { domeStart: true });
+    kit.of('matte').tube([top, at(x * half * 0.5, bridgeY, 0.0245)], () => 0.0009, 3, { color: () => [0.82, 0.74, 0.55] });
+    if (kit.detail.tier < 2) gold.tube([at(x * half * 0.68, yokeY + x * 0.006 + 0.016, 0.004), at(x * half * 0.68, yokeY + x * 0.006 - 0.004, 0.008)], () => 0.0024, 4, { domeStart: true });
   }
 }
 
@@ -2802,6 +2936,17 @@ function handBasis(h: Hold, isLeft: boolean): { matrix: THREE.Matrix4; palm: V3;
   return { matrix: new THREE.Matrix4().makeBasis(x, y, z), palm: y.clone().negate(), forward: z };
 }
 
+/** The path of one arm in body space, and how its hand lies at the end of it. */
+function armOf(hold: Hold, isLeft: boolean, posture: Posture, garment: Garb, steps: number): ArmPath & { readonly matrix: THREE.Matrix4 } {
+  const shoulderOut = garment === 'kohen_gadol' ? 0.004 : 0;
+  const shoulder = posture.apply(v3((isLeft ? 1 : -1) * (SHOULDER.x + shoulderOut), SHOULDER.y, SHOULDER.z));
+  const { matrix, palm, forward } = handBasis(hold, isLeft);
+  const wristTarget = hold.grips
+    ? hold.at.clone().addScaledVector(forward, -GRIP_FORWARD).addScaledVector(palm, -GRIP_OUT)
+    : hold.at;
+  return { ...reach(shoulder, wristTarget, hold.pole, steps), matrix };
+}
+
 // ---------------------------------------------------------------------------
 // Materials
 // ---------------------------------------------------------------------------
@@ -2976,26 +3121,204 @@ type Role = { readonly garment: Garb; readonly activity: Pose };
 /** Names of the two groups with the bells and pomegranates on every Me'il. */
 export const MEIL_HEMS = { rambam_72: 'meil_hem_rambam_72', rashi_36: 'meil_hem_rashi_36' } as const;
 
-interface Rig {
-  readonly root: THREE.Group;
-  readonly head: THREE.Group;
-  readonly arms: THREE.Group;
-  readonly armR: THREE.Group;
-  readonly armL: THREE.Group;
+/** The moving joints of one man. All his detail levels hang on the same joints. */
+interface Skeleton {
+  readonly root: THREE.Object3D;
+  readonly head: THREE.Object3D;
+  readonly arms: THREE.Object3D;
+  readonly armR: THREE.Object3D;
+  readonly armL: THREE.Object3D;
   readonly handR: THREE.Object3D;
   readonly handL: THREE.Object3D;
-  /** Cloth meshes with shared morph targets. */
-  readonly cloth: THREE.Mesh[];
-  readonly footR: THREE.Group | null;
-  readonly footL: THREE.Group | null;
+  readonly footR: THREE.Object3D | null;
+  readonly footL: THREE.Object3D | null;
+  readonly skin: THREE.Skeleton;
+  /** Cloth movement, shared by every garment of every level. */
+  readonly cloth: number[];
+}
+
+/** Joints that carry geometry. The numbers are the bone indices of the vertices. */
+const JOINTS = ['body', 'skull', 'arms', 'armR', 'armL', 'handR', 'handL', 'footR', 'footL'] as const;
+type Joint = (typeof JOINTS)[number];
+
+/** One sculpted part before parts of one material are joined. It stands in the space of its joint. */
+interface Piece {
+  readonly name: string;
+  readonly joint: Joint;
+  readonly geometry: THREE.BufferGeometry;
+  readonly material: THREE.Material;
+  /** Torah source entry, when it is not that of the whole figure. */
+  readonly source?: string;
+  /** One of the two readings of the hem, see MEIL_HEMS. */
+  readonly hem?: string;
 }
 
 /** Rise per metre of the Kevesh. */
 const RAMP_SLOPE = (KEVESH.head[1] - KEVESH.foot[1]) / (KEVESH.foot[2] - KEVESH.head[2]);
 const RAMP_PITCH = Math.atan(RAMP_SLOPE);
 
+// ---------------------------------------------------------------------------
+// Joining
+// ---------------------------------------------------------------------------
+
+/** Which triangles of a joined mesh belong to which source entry. */
+interface PartRange { readonly end: number; readonly source: string | undefined }
+
+/**
+ * Join parts into one geometry that one draw call can show. Each vertex follows one joint rigidly,
+ * so the parts move exactly as they did apart. Parts without cloth movement get empty targets.
+ */
+function join(pieces: readonly Piece[], restOf: (joint: Joint) => THREE.Matrix4, paint?: (piece: Piece) => Float32Array): THREE.BufferGeometry {
+  const count = pieces.reduce((n, { geometry }) => n + geometry.getAttribute('position').count, 0);
+  const corners = pieces.reduce((n, { geometry }) => n + geometry.index!.count, 0);
+  const targets = Math.max(...pieces.map(({ geometry }) => geometry.morphAttributes.position?.length ?? 0));
+  const channels = paint || pieces.some(({ geometry }) => geometry.getAttribute('color').itemSize === 4) ? 4 : 3;
+  const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  const uv = new Float32Array(count * 2);
+  const color = new Float32Array(count * channels);
+  const bone = new Uint8Array(count * 4);
+  const weight = new Uint8Array(count * 4);
+  const morphs = Array.from({ length: targets }, () => new Float32Array(count * 3));
+  const index = count < 65536 ? new Uint16Array(corners) : new Uint32Array(corners);
+  const ranges: PartRange[] = [];
+  const bounds = new THREE.Box3();
+  const box = new THREE.Box3();
+  let v = 0;
+  let k = 0;
+  for (const piece of pieces) {
+    const { geometry } = piece;
+    const n = geometry.getAttribute('position').count;
+    position.set(geometry.getAttribute('position').array as Float32Array, v * 3);
+    normal.set(geometry.getAttribute('normal').array as Float32Array, v * 3);
+    uv.set(geometry.getAttribute('uv').array as Float32Array, v * 2);
+    const painted = paint?.(piece);
+    const own = geometry.getAttribute('color');
+    if (painted) color.set(painted, v * 4);
+    else if (own.itemSize === channels) color.set(own.array as Float32Array, v * channels);
+    else for (let i = 0; i < n; i++) color.set([own.getX(i), own.getY(i), own.getZ(i), 1], (v + i) * 4);
+    const joint = JOINTS.indexOf(piece.joint);
+    for (let i = v; i < v + n; i++) { bone[i * 4] = joint; weight[i * 4] = 255; }
+    geometry.morphAttributes.position?.forEach((target, t) => morphs[t]!.set(target.array as Float32Array, v * 3));
+    const corner = geometry.index!;
+    for (let i = 0; i < corner.count; i++) index[k++] = corner.getX(i) + v;
+    v += n;
+    const last = ranges[ranges.length - 1];
+    if (last && last.source === piece.source) ranges.pop();
+    ranges.push({ end: k / 3, source: piece.source });
+    geometry.computeBoundingBox();
+    bounds.union(box.copy(geometry.boundingBox!).applyMatrix4(restOf(piece.joint)));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  if (!paint) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(color, channels));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  if (targets) {
+    g.morphAttributes.position = morphs.map((m) => new THREE.BufferAttribute(m, 3));
+    g.morphTargetsRelative = true;
+  }
+  // Measured once in the pose at rest, with room for every gesture.
+  g.boundingBox = bounds.expandByScalar(0.25);
+  g.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+  g.userData.ranges = ranges;
+  return g;
+}
+
+/**
+ * One material of one man. A pointer ray finds the source entry of the garment it hits: the mesh takes
+ * the tag of the part under the nearest hit, and without one the tag of the group above it counts.
+ */
+class FigureMesh extends THREE.SkinnedMesh {
+  constructor(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, skeleton: Skeleton) {
+    super(geometry, material);
+    this.name = name;
+    this.bind(skeleton.skin, new THREE.Matrix4());
+    // three would walk over every vertex to measure a skinned mesh.
+    this.boundingBox = geometry.boundingBox!.clone();
+    this.boundingSphere = geometry.boundingSphere!.clone();
+    if (this.morphTargetInfluences) this.morphTargetInfluences = skeleton.cloth;
+    this.matrixAutoUpdate = false;
+    this.receiveShadow = true;
+  }
+
+  override raycast(raycaster: THREE.Raycaster, hits: THREE.Intersection[]): void {
+    const first = hits.length;
+    super.raycast(raycaster, hits);
+    let nearest: THREE.Intersection | null = null;
+    for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+    if (!nearest) return;
+    const face = nearest.faceIndex ?? 0;
+    const source = (this.geometry.userData.ranges as PartRange[]).find(({ end }) => face < end)?.source;
+    if (source) tagSource(this, source);
+    else delete this.userData.sourceId;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Figures far away
+// ---------------------------------------------------------------------------
+
+/** How a surface answers light once its maps are too small to see. Stored as the opacity of the vertex colour. */
+const MATTE = 0;
+const CLOTH = 0.5;
+const METAL = 1;
+
+/** Colours of a texture, softened to what a distant pixel sees. */
+function softColours(map: THREE.Texture, size = 64): (u: number, v: number, out: THREE.Color) => THREE.Color {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = 'high';
+  const raw = map.image as { data?: Uint8Array; width: number; height: number };
+  if (raw.data) {
+    const source = document.createElement('canvas');
+    source.width = raw.width;
+    source.height = raw.height;
+    source.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(raw.data), raw.width, raw.height), 0, 0);
+    ctx.drawImage(source, 0, 0, size, size);
+  } else ctx.drawImage(map.image as CanvasImageSource, 0, 0, size, size);
+  const { data } = ctx.getImageData(0, 0, size, size);
+  return (u, v, out) => {
+    const x = Math.floor(euclideanModulo(u * map.repeat.x, 1) * size) % size;
+    const y = Math.floor(euclideanModulo(1 - v * map.repeat.y, 1) * size) % size;
+    const at = (y * size + x) * 4;
+    return out.setRGB(data[at]! / 255, data[at + 1]! / 255, data[at + 2]! / 255, map.colorSpace === THREE.SRGBColorSpace ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace);
+  };
+}
+
+/** One material for a whole man far away: skin, linen, wool and gold differ by vertex colour alone. */
+function createDistantMaterial(): THREE.MeshPhysicalMaterial {
+  const material = new THREE.MeshPhysicalMaterial({
+    name: 'distant-figure', vertexColors: true, metalness: 1, roughness: 1, side: THREE.DoubleSide,
+    sheen: 0.65, sheenRoughness: 0.72, sheenColor: new THREE.Color(0xffffff),
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <metalnessmap_fragment>', /* glsl */ `#include <metalnessmap_fragment>
+        float figureMetal = smoothstep(0.75, 1.0, vColor.a);
+        metalnessFactor = figureMetal;
+        roughnessFactor = mix(0.82, 0.3, figureMetal);`)
+      .replace('#include <lights_physical_fragment>', /* glsl */ `#include <lights_physical_fragment>
+        material.sheenColor *= 1.0 - abs(vColor.a * 2.0 - 1.0);`);
+  };
+  material.customProgramCacheKey = () => 'kohanim-distant';
+  return material;
+}
+
+/**
+ * A single caster for a whole man. It is in the shadow pass alone, see VisibilitySet. It writes
+ * nothing to a picture, so it stays out of sight even where no visibility set hides it.
+ */
+const CASTER = new THREE.MeshBasicMaterial({ name: 'figure-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+
 class FigureWorkshop {
   private readonly cache = new Map<string, THREE.BufferGeometry>();
+  private readonly distant = createDistantMaterial();
+  private readonly colours = new Map<THREE.Texture, ReturnType<typeof softColours>>();
   constructor(private readonly wardrobe: Wardrobe) {}
 
   private make(key: string, build: () => THREE.BufferGeometry): THREE.BufferGeometry {
@@ -3008,8 +3331,152 @@ class FigureWorkshop {
     return g;
   }
 
-  /** `cell` above 0 merges corners of the built parts, for figures far away. */
-  rig(station: Role, variant: number, look: Look, detail: Detail, cell = 0): Rig {
+  /** Colours of a part as its material would show them from far away, with the kind of surface as opacity. */
+  private paint({ geometry, material, name }: Piece): Float32Array {
+    const m = material as THREE.MeshPhysicalMaterial;
+    const own = geometry.getAttribute('color');
+    const uv = geometry.getAttribute('uv');
+    const kind = m.metalness > 0.5 || name.startsWith('Tzitz') ? METAL : /^(Kesones|Robe|Sleeve|Migbaas|Mitznefes|Turban)/.test(name) ? CLOTH : MATTE;
+    let soft = m.map ? this.colours.get(m.map) : undefined;
+    if (m.map && !soft) this.colours.set(m.map, (soft = softColours(m.map)));
+    const out = new Float32Array(own.count * 4);
+    const c = new THREE.Color();
+    const lit = m.vertexColors;
+    for (let i = 0; i < own.count; i++) {
+      if (soft) soft(uv.getX(i), uv.getY(i), c); else c.setRGB(1, 1, 1);
+      c.multiply(m.color);
+      out[i * 4] = c.r * (lit ? own.getX(i) : 1);
+      out[i * 4 + 1] = c.g * (lit ? own.getY(i) : 1);
+      out[i * 4 + 2] = c.b * (lit ? own.getZ(i) : 1);
+      out[i * 4 + 3] = kind;
+    }
+    return out;
+  }
+
+  /** The joints of a man at rest, with his own breadth of head. */
+  skeleton(station: Role, variant: number, look: Look): Skeleton {
+    const spec = poseFor(station.activity, station.garment, variant);
+    const posture = new Posture(spec.body);
+    const walking = station.activity === 'ascending_ramp';
+    const joint = (parent: THREE.Object3D | null, name: string): THREE.Bone => {
+      const b = new THREE.Bone();
+      b.name = `joint: ${name}`;
+      parent?.add(b);
+      return b;
+    };
+    const root = joint(null, 'root');
+    const body = joint(root, 'body');
+    body.rotation.y = spec.turn ?? 0;
+    body.position.set(spec.shift?.[0] ?? 0, 0, spec.shift?.[1] ?? 0);
+    const head = joint(body, 'head');
+    head.position.copy(posture.apply(v3(0, NECK_PIVOT_Y, 0)));
+    head.rotation.order = 'YXZ';
+    head.rotation.x = spec.headPitch;
+    const skull = joint(head, 'skull');
+    skull.position.set(0, EYE_ABOVE_PIVOT, 0.012);
+    skull.scale.set(...look.build);
+
+    // Geometry of the arms stays in body space. Each arm turns about its shoulder.
+    const arms = joint(body, 'both arms');
+    const chest = posture.apply(v3(0, 1.36, 0));
+    arms.position.copy(chest);
+    const inArms = joint(arms, 'arms');
+    inArms.position.copy(chest).negate();
+    const buildArm = (hold: Hold, isLeft: boolean): { group: THREE.Bone; inner: THREE.Bone; hand: THREE.Bone } => {
+      const side = isLeft ? 'L' : 'R';
+      const { shoulder, wrist, matrix } = armOf(hold, isLeft, posture, station.garment, HERO.sleeveRows);
+      const group = joint(inArms, `shoulder ${side}`);
+      group.position.copy(shoulder);
+      const inner = joint(group, `arm ${side}`);
+      inner.position.copy(shoulder).negate();
+      const anchor = joint(inner, `wrist ${side}`);
+      anchor.position.copy(wrist);
+      anchor.quaternion.setFromRotationMatrix(matrix);
+      return { group, inner, hand: joint(anchor, `hand ${side}`) };
+    };
+    const right = buildArm(spec.right, false);
+    const left = buildArm(spec.left, true);
+
+    const foot = (mirror: boolean): THREE.Bone => {
+      const g = joint(body, mirror ? 'foot R' : 'foot L');
+      const [x, z] = mirror ? spec.feet.right : spec.feet.left;
+      g.position.set(x, z * RAMP_SLOPE, z);
+      g.rotation.x = -RAMP_PITCH;
+      return g;
+    };
+    const footR = walking ? foot(true) : null;
+    const footL = walking ? foot(false) : null;
+
+    const bones: Readonly<Record<Joint, THREE.Bone>> = {
+      body, skull, arms: inArms, armR: right.inner, armL: left.inner, handR: right.hand, handL: left.hand, footR: footR ?? body, footL: footL ?? body,
+    };
+    // Parts stand in the space of their joint, so the joints need no inverse of the pose at rest.
+    const skin = new THREE.Skeleton(JOINTS.map((name) => bones[name]), JOINTS.map(() => new THREE.Matrix4()));
+    return {
+      root, head, arms, armR: right.group, armL: left.group, handR: right.hand, handL: left.hand, footR, footL, skin,
+      cloth: new Array<number>(walking ? 5 : 3).fill(0),
+    };
+  }
+
+  /** One detail level of a man: one mesh for each material, and one caster for his shadow. */
+  level(station: Role, variant: number, look: Look, detail: Detail, skeleton: Skeleton): THREE.Group {
+    const { pieces, id } = this.pieces(station, variant, look, detail);
+    const group = new THREE.Group();
+    const key = `${id}|${look.scan}|${look.beard}`;
+    skeleton.root.updateMatrixWorld(true);
+    const toRoot = new THREE.Matrix4().copy(skeleton.root.matrixWorld).invert();
+    const restOf = (joint: Joint): THREE.Matrix4 => toRoot.clone().multiply(skeleton.skin.bones[JOINTS.indexOf(joint)]!.matrixWorld);
+
+    if (detail.tier === 3) {
+      const geometry = this.make(`${key}|${look.skin.name}`, () => join(pieces, restOf, (piece) => this.paint(piece)));
+      const mesh = new FigureMesh('Figure', geometry, this.distant, skeleton);
+      mesh.castShadow = true;
+      group.add(mesh);
+      return group;
+    }
+
+    const sets = new Map<string, Piece[]>();
+    for (const piece of pieces) {
+      const set = `${piece.hem ?? ''}|${piece.material.uuid}`;
+      const list = sets.get(set);
+      if (list) list.push(piece); else sets.set(set, [piece]);
+    }
+    const hems = new Map<string, THREE.Group>();
+    let strands: THREE.Sphere | null = null;
+    for (const list of sets.values()) {
+      const { material, hem, name } = list[0]!;
+      let parent = group;
+      if (hem) {
+        parent = hems.get(hem) ?? new THREE.Group();
+        if (!hems.has(hem)) {
+          // One of the two hems shows at a time. See shittahVisuals.ts.
+          parent.name = hem;
+          parent.visible = hem === MEIL_HEMS.rambam_72;
+          hems.set(hem, parent);
+          group.add(parent);
+        }
+      }
+      // The name leads to the geometry: the same parts of the same man are joined once.
+      const geometry = this.make(`${key}|${hem ?? ''}|${list.map((p) => p.name).join('+')}`, () => join(list, restOf));
+      const mesh = new FigureMesh(list.length > 1 ? `${name} and more` : name, geometry, material, skeleton);
+      // Equal depth keeps blended strands in their order, and still lets smoke and flames sort in front.
+      if (material.transparent) mesh.boundingSphere = (strands ??= mesh.boundingSphere!);
+      parent.add(mesh);
+    }
+
+    // One texel of the shadow map covers 3 to 12 cm, so the outline of the coarsest level is exact enough.
+    const { pieces: solid, id: solidId } = this.pieces(station, variant, look, FAR);
+    const caster = new FigureMesh('Shadow', this.make(`shadow|${solidId}|${look.scan}|${look.beard}`, () =>
+      join(solid.filter(({ name }) => !CASTS_NOTHING.test(name)), restOf)), CASTER, skeleton);
+    caster.castShadow = true;
+    caster.receiveShadow = false;
+    markShadowOnly(caster);
+    group.add(caster);
+    return group;
+  }
+
+  /** The sculpted parts of a man at one detail level. `id` tells levels, poses and garments apart. */
+  private pieces(station: Role, variant: number, look: Look, detail: Detail): { pieces: readonly Piece[]; id: string } {
     const { garment, activity } = station;
     const { wardrobe: w } = this;
     const lavan = garment === 'kohen_gadol_lavan';
@@ -3021,34 +3488,24 @@ class FigureWorkshop {
     const seed = variant % 2;
     const harpKind = activity === 'levite_harp' && variant % 4 === 3 ? 'nevel' : '';
     const armVariant = activity === 'altar_fire' ? variant % 3 === 1 ? 'rake' : 'logs' : walking || activity === 'carrying_mizrak' ? `${variant % 2}` : harpKind;
-    const id = `${garment}|${activity}|${armVariant}|${detail.id}`;
+    const id = `${garment}|${activity}|${armVariant}|${seed}|${detail.tier}`;
+    const known = `${id}|${look.scan}|${look.beard}|${look.skin.name}`;
+    const have = this.known.get(known);
+    if (have) return { pieces: have, id };
     const posture = new Posture(spec.body);
-
-    const root = new THREE.Group();
-    const body = new THREE.Group();
-    body.rotation.y = spec.turn ?? 0;
-    body.position.set(spec.shift?.[0] ?? 0, 0, spec.shift?.[1] ?? 0);
-    root.add(body);
-    const cloth: THREE.Mesh[] = [];
-    const add = (parent: THREE.Object3D, name: string, full: THREE.BufferGeometry, material: THREE.Material, isCloth = false): THREE.Mesh => {
-      const geometry = cell ? this.make(`${full.name}|${cell}`, () => simplifyGeometry(full, cell)) : full;
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.name = name;
-      const source = GARMENT_SOURCES[name];
-      if (source) tagSource(mesh, source);
-      mesh.castShadow = !CASTS_NOTHING.test(name);
-      mesh.receiveShadow = true;
-      parent.add(mesh);
-      if (isCloth) cloth.push(mesh);
-      return mesh;
+    const pieces: Piece[] = [];
+    this.known.set(known, pieces);
+    const add = (joint: Joint, name: string, geometry: THREE.BufferGeometry, material: THREE.Material, extra?: { source?: string; hem?: string }): void => {
+      if (geometry.index!.count) pieces.push({ joint, name, geometry, material, source: GARMENT_SOURCES[name], ...extra });
     };
+    const { tier } = detail;
 
     // Robe.
     const linen = levi ? w.leviLinen : lavan ? w.lavan : w.linen;
     const blue = mul(linear(0x2b5c96), 1.1);
     const border = (y: number): RGB => (levi && ((y < 0.135 && y > 0.1) || (y < 0.088 && y > 0.074) || y > 1.4625) ? blue : WHITE);
     const targets = walking ? 5 : 3;
-    add(body, levi ? 'Robe' : 'Kesones', this.make(`robe|${id}|${seed}`, () => {
+    add('body', levi ? 'Robe' : 'Kesones', this.make(`robe|${id}`, () => {
       const sculpt = new Sculpt(targets);
       const base = { posture, detail, seed, walking, slope };
       if (gadol) {
@@ -3062,18 +3519,18 @@ class FigureWorkshop {
         drapeSheet(sculpt, { ...base, from: 1.478, to: 0.05, tint: border, edges: levi ? [0.135, 0.1, 0.088, 0.074, 1.4625] : [] });
       }
       return sculpt.build();
-    }), linen, true);
+    }), linen);
 
     // Sash.
     const sashKind = levi ? 'levi' : 'avnet';
-    add(body, levi ? 'Sash' : 'Avnet', this.make(`sash|${id}|${seed}`, () => {
+    add('body', levi ? 'Sash' : 'Avnet', this.make(`sash|${id}`, () => {
       const sculpt = new Sculpt(targets);
       const bent = activity === 'kiyor_washing';
       wrapAvnet(sculpt, {
         posture, detail, seed, walking, slope, under: gadol, ends: bent ? [0.82, 0.86] : levi ? [0.74, 0.8] : [0.3, 0.36],
       });
       return sculpt.build();
-    }), sashKind === 'levi' ? w.leviSash : lavan ? w.lavan : w.avnet, true);
+    }), sashKind === 'levi' ? w.leviSash : lavan ? w.lavan : w.avnet);
 
     if (gadol) {
       const part = (name: keyof Regalia): THREE.BufferGeometry => this.make(`regalia-${name}|${id}`, () => {
@@ -3089,83 +3546,66 @@ class FigureWorkshop {
         this.cache.delete(`pending|regalia-${name}|${id}`);
         return own;
       });
-      add(body, 'Meil', part('techeiles'), w.techeiles, true);
-      add(body, 'Ephod', part('ephod'), w.ephod, true);
-      add(body, 'Choshen', part('choshen'), w.choshen);
-      add(body, 'Choshen stones', part('gems'), w.gem);
-      add(body, 'Choshen settings', part('settings'), w.props.gold, true);
-      add(body, 'Shoham stones', part('shoham'), w.gem);
-      add(body, 'Ephod rings and chains', part('gold'), w.props.gold, true);
-      add(body, 'Meil binding', part('binding'), w.props.gold, true);
-      add(body, 'Techeiles cords', part('wool'), w.wool, true);
-      // One of the two hems shows at a time. See shittahVisuals.ts.
-      for (const [name, bells, rimonim] of [[MEIL_HEMS.rambam_72, 'bells72', 'rimonim72'], [MEIL_HEMS.rashi_36, 'bells36', 'rimonim36']] as const) {
-        const hem = new THREE.Group();
-        hem.name = name;
-        hem.visible = name === MEIL_HEMS.rambam_72;
-        body.add(hem);
-        add(hem, 'Paamonim', part(bells), w.props.gold, true);
-        add(hem, 'Rimonim', part(rimonim), w.wool, true);
+      add('body', 'Meil', part('techeiles'), w.techeiles);
+      add('body', 'Ephod', part('ephod'), w.ephod);
+      add('body', 'Choshen', part('choshen'), w.choshen);
+      add('body', 'Choshen stones', part('gems'), w.gem);
+      add('body', 'Choshen settings', part('settings'), w.props.gold);
+      add('body', 'Shoham stones', part('shoham'), w.gem);
+      add('body', 'Ephod rings and chains', part('gold'), w.props.gold);
+      add('body', 'Meil binding', part('binding'), w.props.gold);
+      add('body', 'Techeiles cords', part('wool'), w.wool);
+      for (const [hem, bells, rimonim] of [[MEIL_HEMS.rambam_72, 'bells72', 'rimonim72'], [MEIL_HEMS.rashi_36, 'bells36', 'rimonim36']] as const) {
+        add('body', 'Paamonim', part(bells), w.props.gold, { hem });
+        add('body', 'Rimonim', part(rimonim), w.wool, { hem });
       }
     }
 
     // Head.
     const pivot = posture.apply(v3(0, NECK_PIVOT_Y, 0));
-    const head = new THREE.Group();
-    head.name = 'Head';
-    head.position.copy(pivot);
-    head.rotation.order = 'YXZ';
-    body.add(head);
-    const skull = new THREE.Group();
-    skull.position.set(0, EYE_ABOVE_PIVOT, 0.012);
-    skull.scale.set(...look.build);
-    head.add(skull);
     const scan = SCANS[look.scan];
     const limb = w.tone[look.scan](...skinUV(0.5, 0.5));
-    add(skull, 'Face', this.make(`face|${look.scan}|${detail.id}`, () => createSculptedHeadGeometry(scan, detail, w.tone[look.scan])), look.skin);
-    add(skull, 'Eyes', this.make(`eyes|${look.scan}|${detail.id}`, () => createEyeGeometry(scan, detail)), w.eye[look.scan]);
+    add('skull', 'Face', this.make(`face|${look.scan}|${tier}`, () => createSculptedHeadGeometry(scan, detail, w.tone[look.scan])), look.skin);
+    // The gloss of an eye needs its own material. Across a court the same photograph on the skin is enough.
+    if (tier < 3) add('skull', 'Eyes', this.make(`eyes|${look.scan}|${tier}`, () => createEyeGeometry(scan, detail)), tier < 2 ? w.eye[look.scan] : look.skin);
     const hair = (part: keyof BeardLayers): THREE.BufferGeometry => {
-      const key = `beard|${look.beard}|${look.scan}|${detail.id}`;
+      const key = `beard|${look.beard}|${look.scan}|${tier}`;
       if (!this.cache.has(`${key}|${part}`)) {
         const layers = createBeardLayers(BEARDS[look.beard]!, scan.swell, detail);
         for (const name of Object.keys(layers) as (keyof BeardLayers)[]) this.make(`${key}|${name}`, () => layers[name]);
       }
       return this.cache.get(`${key}|${part}`)!;
     };
-    // Far away the photographed beard and the core are all that a pixel can hold.
-    const parts = cell ? (['core'] as const) : (['core', 'wisps', 'flyaways'] as const);
-    // Equal depth keeps them in this order, and still lets smoke and flames sort in front.
-    for (const part of parts) {
-      const mesh = new THREE.Mesh(hair(part), w.hair[look.scan][part]);
-      mesh.name = `Beard ${part}`;
-      mesh.castShadow = part === 'core';
-      mesh.receiveShadow = true;
-      skull.add(mesh);
+    // The strands blend over each other from the inside outwards, so their meshes come in this order.
+    // Across a court all layers take the solid core material, which needs no blending.
+    for (const part of tier < 3 ? (['core', 'wisps', 'flyaways'] as const) : (['core'] as const)) {
+      add('skull', `Beard ${part}`, hair(part), w.hair[look.scan][tier < 2 ? part : 'core']);
     }
     const style = gadol || lavan ? MITZNEFES : levi ? LEVI_TURBAN : MIGBAAS;
-    add(skull, gadol || lavan ? 'Mitznefes' : levi ? 'Turban' : 'Migbaas', this.make(`turban|${garment}|${detail.id}`, () => {
+    add('skull', gadol || lavan ? 'Mitznefes' : levi ? 'Turban' : 'Migbaas', this.make(`turban|${garment}|${tier}`, () => {
       const sculpt = new Sculpt();
       wrapTurban(sculpt, style, detail, levi ? blue : undefined);
       return sculpt.build();
     }), linen);
     if (gadol) {
       const tzitz = buildTzitz(detail);
-      add(skull, 'Tzitz', this.make(`tzitz|${detail.id}`, () => tzitz.plate), w.tzitz);
-      add(skull, 'Tzitz rim', this.make(`tzitz-rim|${detail.id}`, () => tzitz.trim), w.props.gold);
-      add(skull, 'Tzitz ribbons', this.make(`tzitz-ties|${detail.id}`, () => tzitz.ties), w.wool);
+      add('skull', 'Tzitz', this.make(`tzitz|${tier}`, () => tzitz.plate), w.tzitz);
+      add('skull', 'Tzitz rim', this.make(`tzitz-rim|${tier}`, () => tzitz.trim), w.props.gold);
+      add('skull', 'Tzitz ribbons', this.make(`tzitz-ties|${tier}`, () => tzitz.ties), w.wool);
     }
 
     // Neck, and feet when they stand still.
-    add(body, 'Neck and feet', this.make(`skin|${look.scan}|${id}`, () => {
+    add('body', 'Neck and feet', this.make(`skin|${look.scan}|${id}`, () => {
       const sculpt = new Sculpt();
+      sculpt.domeRows = by(detail, 2, 2, 1, 1);
       const turnHead = new THREE.Matrix4().makeRotationX(spec.headPitch);
       const up = (y: number, z: number): V3 => v3(0, y, z).applyMatrix4(turnHead).add(pivot);
-      const path = spline([posture.apply(v3(0, 1.39, -0.016)), posture.apply(v3(0, 1.46, -0.01)), up(-0.012, -0.006), up(0.035, 0.0)], detail.id === 'near' ? 16 : 6);
+      const path = spline([posture.apply(v3(0, 1.39, -0.016)), posture.apply(v3(0, 1.46, -0.01)), up(-0.012, -0.006), up(0.035, 0.0)], by(detail, 8, 5, 3, 2));
       sculpt.tube(path, (t, a) => {
         // Two cords run from behind the ears to the collar bones.
         const cord = 0.0035 * Math.exp(-(((Math.abs(Math.cos(a)) - lerp(0.35, 0.85, t)) / 0.22) ** 2)) * Math.max(0, Math.sin(a));
         return lerp(0.0605, 0.0535, t) * (1 + 0.05 * Math.sin(a)) + cord;
-      }, detail.id === 'near' ? 32 : 12, {
+      }, by(detail, 20, 12, 7, 5), {
         // The same clean skin as the hands. The tint gives it the tone of the nape above.
         uv: (t, a) => skinUV((a / Math.PI) * 3, t * 1.5),
         color: (t, a) => {
@@ -3183,88 +3623,51 @@ class FigureWorkshop {
       }
       return sculpt.build();
     }), look.skin);
-    let footR: THREE.Group | null = null;
-    let footL: THREE.Group | null = null;
     if (walking) {
-      const foot = (mirror: boolean): THREE.Group => {
-        const g = new THREE.Group();
-        const [x, z] = mirror ? spec.feet.right : spec.feet.left;
-        g.position.set(x, z * RAMP_SLOPE, z);
-        g.rotation.x = -RAMP_PITCH;
-        add(g, 'Foot', this.make(`foot|${look.scan}|${mirror}|${detail.id}`, () => {
+      for (const mirror of [true, false]) {
+        add(mirror ? 'footR' : 'footL', 'Foot', this.make(`foot|${look.scan}|${mirror}|${tier}`, () => {
           const sculpt = new Sculpt();
+          sculpt.domeRows = by(detail, 2, 2, 1, 1);
           sculpt.tint = limb;
           sculptFoot(sculpt, detail, mirror, new THREE.Matrix4());
           return sculpt.build();
         }), look.skin);
-        body.add(g);
-        return g;
-      };
-      footR = foot(true);
-      footL = foot(false);
+      }
     }
 
-    // Arms. Geometry stays in body space. Each arm group turns about its shoulder.
-    const arms = new THREE.Group();
-    const chest = posture.apply(v3(0, 1.36, 0));
-    arms.position.copy(chest);
-    body.add(arms);
-    const inArms = new THREE.Group();
-    inArms.position.copy(chest).negate();
-    arms.add(inArms);
-    const shoulderOut = gadol ? 0.004 : 0;
-    const buildArm = (hold: Hold, isLeft: boolean): { group: THREE.Group; inner: THREE.Group; hand: THREE.Object3D } => {
-      const shoulder = posture.apply(v3((isLeft ? 1 : -1) * (SHOULDER.x + shoulderOut), SHOULDER.y, SHOULDER.z));
-      const { matrix, palm, forward } = handBasis(hold, isLeft);
-      const wristTarget = hold.grips
-        ? hold.at.clone().addScaledVector(forward, -GRIP_FORWARD).addScaledVector(palm, -GRIP_OUT)
-        : hold.at;
-      const arm = reach(shoulder, wristTarget, hold.pole, detail.sleeveRows);
-      const group = new THREE.Group();
-      group.position.copy(shoulder);
-      const inner = new THREE.Group();
-      inner.position.copy(shoulder).negate();
-      group.add(inner);
-      inArms.add(group);
+    // Arms.
+    for (const isLeft of [false, true]) {
+      const hold = isLeft ? spec.left : spec.right;
+      const arm = armOf(hold, isLeft, posture, garment, detail.sleeveRows);
       const side = isLeft ? 'L' : 'R';
-      add(inner, `Sleeve ${side}`, this.make(`sleeve|${side}|${id}`, () => {
+      add(isLeft ? 'armL' : 'armR', `Sleeve ${side}`, this.make(`sleeve|${side}|${id}`, () => {
         const sculpt = new Sculpt();
         drapeSleeve(sculpt, arm, { detail, seed: isLeft ? 1.3 : 4.1, cuff: levi ? blue : undefined, wide: levi ? 1.2 : 1 });
         return sculpt.build();
       }), linen);
       if (gadol) {
         // Bound armhole of the Me'il, around the top of the sleeve.
-        add(inner, `Meil armhole ${side}`, this.make(`armhole|${side}|${id}`, () => {
+        add(isLeft ? 'armL' : 'armR', `Meil armhole ${side}`, this.make(`armhole|${side}|${id}`, () => {
           const sculpt = new Sculpt();
-          const n = detail.sleeveRows;
-          const points = arm.points.slice(0, Math.ceil(n * 0.19) + 1);
+          // It ends at the same height on the arm in every detail level.
+          const full = armOf(hold, isLeft, posture, garment, 44).points;
+          const rows = by(detail, 6, 4, 2, 1);
+          const points = Array.from({ length: rows + 1 }, (_, i) => full[Math.round((i / rows) * 9)]!);
           sculpt.tube(points, (t, a) => 0.069 + 0.0055 * smoothstep(t, 0, 0.5) + 0.001 * Math.sin(a * 6 + t * 5) + 0.002 * bell(t, 1, 0.1), detail.sleeveCols, {
             uv: (t, a) => [(a / TAU) * 2, t], color: (t) => grey(0.75 + 0.25 * t),
           });
           return sculpt.build();
         }), w.techeiles);
       }
-      const anchor = new THREE.Group();
-      anchor.position.copy(arm.wrist);
-      anchor.quaternion.setFromRotationMatrix(matrix);
-      inner.add(anchor);
-      const hand = add(anchor, `Hand ${side}`, this.make(`hand|${look.scan}|${side}|${id}`, () => {
-        const toHand = new THREE.Matrix4().compose(arm.wrist, anchor.quaternion, v3(1, 1, 1)).invert();
-        const bare = arm.points.slice(-Math.max(3, Math.round(detail.sleeveRows * 0.16))).map((q) => q.clone().applyMatrix4(toHand));
+      add(isLeft ? 'handL' : 'handR', `Hand ${side}`, this.make(`hand|${look.scan}|${side}|${id}`, () => {
+        const toHand = new THREE.Matrix4().compose(arm.wrist, new THREE.Quaternion().setFromRotationMatrix(arm.matrix), v3(1, 1, 1)).invert();
+        const bare = arm.points.slice(-Math.max(by(detail, 3, 3, 2, 2), Math.round(detail.sleeveRows * 0.16))).map((q) => q.clone().applyMatrix4(toHand));
         return createHandGeometry(hold.hand, isLeft, detail, bare, limb);
       }), look.skin);
-      return { group, inner, hand };
-    };
-    const right = buildArm(spec.right, false);
-    const left = buildArm(spec.left, true);
+    }
 
     const carry = (name: string, carrier: PoseSpec['carrier'], build: (kit: PropKit) => void): void => {
-      const parent = { arms: inArms, right: right.inner, left: left.inner, body }[carrier];
-      const g = new THREE.Group();
-      g.name = name;
-      g.userData.heldProp = true;
-      tagSource(g, ACTIVITY_SOURCES[activity]);
-      parent.add(g);
+      const joint = ({ arms: 'arms', right: 'armR', left: 'armL', body: 'body' } as const)[carrier];
       let kit: PropKit | null = null;
       const parts = (): Props => {
         if (!kit) { kit = new PropKit(detail); build(kit); }
@@ -3273,15 +3676,17 @@ class FigureWorkshop {
       const listKey = `prop|${name}|${id}`;
       const names = (this.propParts.get(listKey) ?? Object.keys(parts())) as PropMaterial[];
       this.propParts.set(listKey, names);
-      for (const m of names) add(g, `${name} (${m})`, this.make(`${listKey}|${m}`, () => parts()[m]!.build()), w.props[m]);
+      for (const m of names) {
+        add(joint, `${name} (${m})`, this.make(`${listKey}|${m}`, () => parts()[m]!.build()), w.props[m], { source: ACTIVITY_SOURCES[activity] });
+      }
     };
     if (spec.props) carry(spec.props.name, spec.carrier, spec.props.build);
     if (spec.second) carry(spec.second.name, spec.second.carrier, spec.second.build);
 
-    head.rotation.x = spec.headPitch;
-    return { root, head, arms, armR: right.group, armL: left.group, handR: right.hand, handL: left.hand, cloth, footR, footL };
+    return { pieces, id };
   }
 
+  private readonly known = new Map<string, readonly Piece[]>();
   private readonly propParts = new Map<string, readonly string[]>();
 }
 
@@ -3291,7 +3696,7 @@ class FigureWorkshop {
 
 interface Figure {
   readonly activity: Pose;
-  readonly rigs: readonly Rig[];
+  readonly skeleton: Skeleton;
   readonly phase: number;
   readonly headPitch: number;
   readonly joint: boolean;
@@ -3448,34 +3853,28 @@ function animate(f: Figure, t: number): void {
       break;
   }
 
-  for (const r of f.rigs) {
-    r.root.rotation.set(bodyPitch, 0, bodyRoll);
-    r.root.position.y = bodyY;
-    r.head.rotation.set(pitch, yaw, roll);
-    r.arms.rotation.set(armsPitch, armsYaw, 0);
-    r.armR.rotation.set(armR, armRYaw, 0);
-    r.armL.rotation.set(armL, 0, 0);
-    r.handR.rotation.set(handRPitch, handRYaw, 0);
-    r.handL.rotation.set(handLPitch, 0, 0);
-    for (const mesh of r.cloth) {
-      const m = mesh.morphTargetInfluences!;
-      m[SWAY_X] = swayX;
-      m[SWAY_Z] = swayZ;
-      m[BREATH] = breath;
-      if (m.length > STRIDE_R) {
-        m[STRIDE_L] = strideL;
-        m[STRIDE_R] = strideR;
-      }
-    }
-    if (r.footL && r.footR) {
-      poseFoot(r.footL, footAngle, bodyY);
-      poseFoot(r.footR, footAngle + Math.PI, bodyY);
-    }
+  const r = f.skeleton;
+  r.root.rotation.set(bodyPitch, 0, bodyRoll);
+  r.root.position.y = bodyY;
+  r.head.rotation.set(pitch, yaw, roll);
+  r.arms.rotation.set(armsPitch, armsYaw, 0);
+  r.armR.rotation.set(armR, armRYaw, 0);
+  r.armL.rotation.set(armL, 0, 0);
+  r.handR.rotation.set(handRPitch, handRYaw, 0);
+  r.handL.rotation.set(handLPitch, 0, 0);
+  r.cloth[SWAY_X] = swayX;
+  r.cloth[SWAY_Z] = swayZ;
+  r.cloth[BREATH] = breath;
+  if (r.footL && r.footR) {
+    r.cloth[STRIDE_L] = strideL;
+    r.cloth[STRIDE_R] = strideR;
+    poseFoot(r.footL, footAngle, bodyY);
+    poseFoot(r.footR, footAngle + Math.PI, bodyY);
   }
 }
 
 /** Walking foot: flat and moving back while it carries weight, lifted while it swings forward. */
-function poseFoot(foot: THREE.Group, angle: number, bodyY: number): void {
+function poseFoot(foot: THREE.Object3D, angle: number, bodyY: number): void {
   const z = STRIDE_UNIT * Math.sin(angle) + 0.012;
   const swing = Math.max(0, Math.cos(angle));
   foot.position.z = z;
@@ -3512,16 +3911,14 @@ function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: L
   figure.scale.setScalar(height / MODEL_HEIGHT);
   const lod = new THREE.LOD();
   lod.name = 'body';
-  const near = workshop.rig(role, variant, look, NEAR);
-  const far = workshop.rig(role, variant, look, FAR);
-  const remote = REMOTE.map(({ cell }) => workshop.rig(role, variant, look, FAR, cell));
+  const skeleton = workshop.skeleton(role, variant, look);
   // No hysteresis: the level depends on the camera alone, so every seek draws the same frame.
-  lod.addLevel(near.root, 0);
-  lod.addLevel(far.root, LOD_DISTANCE);
-  remote.forEach((rig, i) => lod.addLevel(rig.root, REMOTE[i]!.distance));
-  figure.add(lod);
+  for (const [detail, distance] of LEVELS) {
+    lod.addLevel(workshop.level(role, variant, look, detail, skeleton), distance);
+  }
+  figure.add(lod, skeleton.root);
   const spec = poseFor(role.activity, role.garment, variant);
-  return { figure, motion: { activity: role.activity, rigs: [near, far, ...remote], phase, headPitch: spec.headPitch, joint: spec.joint } };
+  return { figure, motion: { activity: role.activity, skeleton, phase, headPitch: spec.headPitch, joint: spec.joint } };
 }
 
 const gadolLook = (wardrobe: Wardrobe): Look => ({ scan: 'gadol', skin: wardrobe.skin.gadol[0]!, beard: 'gadol', build: [1, 1, 1] });
