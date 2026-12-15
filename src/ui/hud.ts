@@ -29,8 +29,10 @@ import { CHAPTER_SOURCES, SOURCE_ENTRIES, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
 import type { CinematicFlythrough, LightingChoice } from '../cinematic/flythrough';
 import { TempleMinimap } from './minimap';
+import { FeedbackModal } from './feedbackModal';
+import type { FeedbackContext } from './feedbackModal';
 import {
-  avodahPanel, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, shittosPanel, sourceDetail, sourceRows,
+  avodahPanel, bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, shittosPanel, sourceDetail, sourceRows,
   stageBody, t, tourRows,
 } from './sourcesView';
 import type { CategoryFilter } from './sourcesView';
@@ -153,6 +155,7 @@ const icon = (path: string): string =>
   `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const ICONS = {
   sound: icon('<path d="M3 8v4h3l4 3.5v-11L6 8z"/><path class="wave" d="M13 7.2a4 4 0 0 1 0 5.6M15.3 5a7 7 0 0 1 0 10"/><path class="mute" d="m13.2 8 4 4m0-4-4 4"/>'),
+  feedback: icon('<path d="M4 4.5h12v8H9.2L6 15.8v-3.3H4z"/><path d="M7.2 7.6h5.6M7.2 9.9h3.4"/>'),
   share: icon('<path d="M8.4 11.6a3 3 0 0 0 4.3 0l3-3a3 3 0 0 0-4.3-4.3l-1 1M11.6 8.4a3 3 0 0 0-4.3 0l-3 3a3 3 0 0 0 4.3 4.3l1-1"/>'),
   export: icon('<path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M3.5 13v3.5h13V13"/>'),
   hud: icon('<path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/>'),
@@ -194,6 +197,7 @@ function template(lang: Lang): string {
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
     ${iconButton('sound', 'soundOff')}
     ${iconButton('share', 'share')}
+    ${iconButton('feedback', 'feedback', 'feedbackHint')}
     ${iconButton('export', 'export')}
     ${iconButton('hud', 'hud', 'hudHint')}
   </div>
@@ -289,6 +293,7 @@ export class TempleHUD {
   private readonly film: CinematicFlythrough;
   private readonly actions: HudActions;
   private readonly minimap: TempleMinimap;
+  private readonly feedback: FeedbackModal;
   private listeners = new AbortController();
   private readonly written = new Map<string, string>();
   private lang: Lang;
@@ -317,6 +322,8 @@ export class TempleHUD {
     });
     // On a phone the map starts folded, so that it does not cover the scene.
     if (window.innerWidth < NARROW) this.minimap.element.querySelector('button')!.click();
+    this.feedback = new FeedbackModal(() => this.feedbackContext());
+    this.feedback.setLanguage(options.lang);
     this.draw();
     this.setMode(options.mode);
   }
@@ -328,6 +335,7 @@ export class TempleHUD {
     this.element.dataset.mode = mode;
     this.minimap.setVisible(mode === 'full');
     if (mode !== 'full') {
+      this.feedback.close();
       this.setDrawer(false);
       this.setMore(false);
       this.showTip(null, 0, 0);
@@ -355,6 +363,7 @@ export class TempleHUD {
     this.setWide(wide);
     this.setDrawer(this.drawerOpen);
     this.syncTabs();
+    this.feedback.setLanguage(lang);
     this.sync();
   }
 
@@ -461,6 +470,7 @@ export class TempleHUD {
     this.listeners.abort();
     window.clearTimeout(this.toastTimer);
     this.minimap.dispose();
+    this.feedback.dispose();
     this.element.remove();
   }
 
@@ -476,6 +486,8 @@ export class TempleHUD {
     for (const node of this.element.querySelectorAll<HTMLElement>('[data-ref]')) this.refs.set(node.dataset.ref!, node);
     this.minimap.setLanguage(this.lang);
     this.element.insertBefore(this.minimap.element, this.ref('drawer'));
+    // The window of the reporter lives in the root, so that the cinema and hidden modes cover it too.
+    this.element.appendChild(this.feedback.element);
     this.bind();
     this.listSources();
   }
@@ -635,6 +647,7 @@ export class TempleHUD {
     click(this.ref('hud'), () => this.cycle());
     click(this.ref('export'), () => void this.download());
     click(this.ref('share'), () => void this.share());
+    click(this.ref('feedback'), () => this.openFeedback());
     click(this.ref('sound'), () => void this.sound());
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-lang]')) {
       click(button, () => this.actions.setLanguage(button.dataset.lang as Lang));
@@ -660,6 +673,9 @@ export class TempleHUD {
   }
 
   private bindDrawer(signal: AbortSignal): void {
+    bindReportLinks(this.ref('sourceDetail'), () => this.lang, (sourceId, title) => {
+      this.openFeedback({ category: 'torah', sourceId, sourceTitle: title });
+    }, signal);
     this.ref('drawer').addEventListener('click', (event) => {
       const button = (event.target as Element).closest<HTMLElement>('button');
       if (!button || !this.pressInDrawer(button)) return;
@@ -1013,6 +1029,40 @@ export class TempleHUD {
       window.history.replaceState(null, '', url);
       this.toast(t(this.lang, 'copyFailed'), 6000);
     }
+  }
+
+  /** What the reporter knows of the scene. Read when the window opens, and again when the language changes. */
+  private feedbackContext(): FeedbackContext {
+    const { lang } = this;
+    const { state } = this.actions;
+    const preset = SHITTAH_PRESETS.find(({ options }) => SHITTAH_CONTROLS.every(({ key }) => options[key] === state.shittah[key]));
+    const shittahSummary = preset ? preset[lang].name : [t(lang, 'custom'), ...SHITTAH_CONTROLS
+      .filter(({ key }) => state.shittah[key] !== DEFAULT_SHITTAH[key])
+      .map((control) => {
+        const text = control[lang];
+        const option = control.values[1] === state.shittah[control.key] ? text.optionB : text.optionA;
+        return `${text.title}: ${option.label}`;
+      })].join(' · ');
+    const { sequence } = state;
+    const stage = sequence ? AVODAH_SEQUENCES[sequence.id] : null;
+    const reading = this.drawerOpen && this.ref('drawer').dataset.view === 'detail' ? this.shownSource : null;
+    const entry = reading && Object.hasOwn(SOURCE_MAP, reading) ? SOURCE_MAP[reading]! : null;
+    return {
+      shareUrl: this.actions.shareUrl(),
+      era: TEMPLE_ERA_MAP[state.era][lang].name,
+      shittahSummary,
+      sequenceSummary: sequence && stage ? `${stage[lang].title} · ${t(lang, 'stageOf', sequence.stage + 1, stage.stages.length)}` : '',
+      quality: t(lang, state.quality),
+      lang,
+      sourceId: entry ? entry.id : null,
+      sourceTitle: entry ? (lang === 'he' ? entry.titleHe : entry.titleEn) : null,
+    };
+  }
+
+  private openFeedback(prefill?: Parameters<FeedbackModal['open']>[0]): void {
+    this.setMore(false);
+    this.showTip(null, 0, 0);
+    this.feedback.open(prefill);
   }
 
   private async download(): Promise<void> {

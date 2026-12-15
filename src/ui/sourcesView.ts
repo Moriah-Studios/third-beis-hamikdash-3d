@@ -13,7 +13,7 @@ import type { Lang, LocalizedSourceEntry } from '../data/i18n';
 import { AVODAH_SEQUENCES } from '../data/sequences';
 import type { SequenceId, SequenceStage } from '../data/sequences';
 import { SHITTAH_CONTROLS, SHITTAH_PRESETS } from '../data/shittos';
-import { SOURCE_CATEGORIES, SOURCE_ENTRIES } from '../data/sources';
+import { SOURCE_CATEGORIES, SOURCE_ENTRIES, SOURCE_MAP } from '../data/sources';
 import type { SourceCategory, SourceEntry, TorahCitation } from '../data/sources';
 
 export type CategoryFilter = SourceCategory | 'all';
@@ -59,6 +59,9 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   autoPlay: ['Play automatically', 'מעבר אוטומטי'], autoPause: ['Pause', 'השהיה'],
   prevStage: ['Previous stage', 'השלב הקודם'], nextStage: ['Next stage', 'השלב הבא'],
   openSources: ['Sources of this stage', 'מקורות לשלב זה'],
+  feedback: ['Feedback', 'משוב'],
+  feedbackHint: ['Feedback, issues & suggestions', 'משוב, תקלות והצעות'],
+  reportDetail: ['Report an issue or suggestion for this detail', 'דיווח על טעות או הצעה לפרט זה'],
 };
 
 const WORDS: Readonly<Record<Lang, Readonly<Record<string, string>>>> = {
@@ -228,7 +231,24 @@ export function sourceDetail(e: SourceEntry, lang: Lang): string {
     <aside class="src-callout">
       <h4>${escapeHtml(t(lang, 'reconciliation'))}</h4>
       <p>${say(lang, text.reconciliation)}</p>
-    </aside>` : ''}`;
+    </aside>` : ''}
+    <p class="src-report-row"><button type="button" class="src-report" data-report="${e.id}">${escapeHtml(t(lang, 'reportDetail'))}</button></p>`;
+}
+
+/**
+ * Make the report link of a source card work. One listener on the container serves every card drawn into it.
+ * `onReportDetail` gets the id of the entry and its title in the language of the page.
+ */
+export function bindReportLinks(
+  container: HTMLElement, getLang: () => Lang, onReportDetail: ((sourceId: string, title: string) => void) | undefined, signal: AbortSignal,
+): void {
+  container.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLElement>('[data-report]');
+    const id = button?.dataset.report;
+    if (!onReportDetail || !id || !Object.hasOwn(SOURCE_MAP, id)) return;
+    const entry = SOURCE_MAP[id]!;
+    onReportDetail(id, getLang() === 'he' ? entry.titleHe : entry.titleEn);
+  }, { signal });
 }
 
 /** The full source entry behind each point of interest of the tour. */
