@@ -15,12 +15,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  AMAH, ARON, BEIS_HAMITBACHAYIM, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, HEICHAL, KEVESH, KIYOR, LEVELS,
+  AMAH, ARON, BEIS_HAMITBACHAYIM, CAMERA_KEYS, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, HEICHAL, KEVESH, KIYOR, LEVELS,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, PARTITION, POI_LIST, SHULCHAN, ULAM, ULAM_TABLES,
-  WALL_COLLIDERS, meters, rampY, sampleFlythrough,
+  WALL_COLLIDERS, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, Span, Vec3 } from '../data/dimensions';
-import { ERA_FILMS, ERA_LAYOUT, sampleEraFilm } from '../data/eras';
+import { ERA_FILMS, ERA_LAYOUT } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
 import type { ShittahOptions } from '../data/shittos';
 import type { TempleEngine, TimeOfDay } from '../engine/scene';
@@ -111,7 +111,10 @@ function lensAt(t: number): number {
 
 export function lightingAt(seconds: number, era: TempleEraId = 'bayis_shlishi'): TimeOfDay {
   const t = clampTime(seconds, era);
-  if (era !== 'bayis_shlishi') return sampleEraFilm(era, t).lighting ?? 'tamid_morning';
+  if (era !== 'bayis_shlishi') {
+    const { keys } = ERA_FILMS[era];
+    return keys[keyIndex(era, t)]!.lighting ?? 'tamid_morning';
+  }
   let preset: TimeOfDay = 'tamid_morning';
   for (const cue of LIGHT_CUES) if (t >= cue.at) preset = cue.preset;
   return preset;
@@ -122,12 +125,12 @@ function dipAt(t: number, era: TempleEraId): number {
   let factor = 1;
   if (era !== 'bayis_shlishi') {
     const { keys } = ERA_FILMS[era];
-    keys.forEach((key, i) => {
-      if (!i) return;
+    for (let i = 1; i < keys.length; i++) {
+      const key = keys[i]!;
       const away = Math.abs(t - key.t);
       if (key.cut) factor *= 1 - 0.75 * (1 - smooth(0, 0.35, away));
       else if (key.lighting !== keys[i - 1]!.lighting) factor *= 1 - 0.4 * (1 - smooth(0, 0.9, away));
-    });
+    }
     return factor;
   }
   for (const cue of LIGHT_CUES) {
@@ -136,31 +139,96 @@ function dipAt(t: number, era: TempleEraId): number {
   return factor;
 }
 
-/**
- * The film camera at `seconds`. `float` adds a gentle handheld micro-motion of
- * up to 0.04 m and a little lens breathing, both driven by film time.
- */
-export function filmPose(seconds: number, float = true, era: TempleEraId = 'bayis_shlishi'): CameraPose {
-  if (era !== 'bayis_shlishi') return eraFilmPose(era, seconds, float);
-  const t = clampTime(seconds);
-  // Narrow the window at both ends, so the first and last frames match their keys.
-  const taper = Math.min(1, t, FLYTHROUGH_SECONDS - t);
-  const position = [0, 0, 0];
-  const target = [0, 0, 0];
-  for (const [offset, weight] of DAMPING) {
-    const sample = sampleFlythrough(t + offset * taper);
+type Triple = [number, number, number];
+interface PoseBuffer { position: Triple; target: Triple; fov: number }
+const poseBuffer = (): PoseBuffer => ({ position: [0, 0, 0], target: [0, 0, 0], fov: 0 });
+
+// The monotone Hermite tangents used by sampleFlythrough depend only on the keys.
+// Compute them once instead of constructing five interpolators per frame.
+function tangents(field: 'position' | 'lookAt'): Triple[] {
+  return CAMERA_KEYS.map((_, j) => {
+    const out: Triple = [0, 0, 0];
     for (let axis = 0; axis < 3; axis++) {
-      position[axis]! += sample.position[axis]! * weight * AMAH;
-      target[axis]! += sample.lookAt[axis]! * weight * AMAH;
+      const slope = (n: number) => {
+        const a = CAMERA_KEYS[n]!, b = CAMERA_KEYS[n + 1]!;
+        return (b[field][axis]! - a[field][axis]!) / (b.time - a.time);
+      };
+      if (j === 0 || j === CAMERA_KEYS.length - 1) out[axis] = slope(j === 0 ? 0 : j - 1);
+      else {
+        const l = slope(j - 1), r = slope(j);
+        out[axis] = l * r <= 0 ? 0 : (2 * l * r) / (l + r);
+      }
+    }
+    return out;
+  });
+}
+const POSITION_SLOPES = tangents('position');
+const TARGET_SLOPES = tangents('lookAt');
+
+function accumulate(out: Triple, a: Vec3, b: Vec3, ease: number, weight: number,
+  slopes?: Triple[], i = 0, dt = 0, u = 0): void {
+  for (let k = 0; k < 3; k++) {
+    let value = a[k]! + ease * (b[k]! - a[k]!);
+    if (slopes) value += dt * u * (1 - u) * ((1 - u) * slopes[i]![k]! - u * slopes[i + 1]![k]!);
+    out[k]! += value * weight * AMAH;
+  }
+}
+
+function keyIndex(era: EarlierEra, t: number): number {
+  const { keys } = ERA_FILMS[era];
+  let i = 0;
+  while (i + 1 < keys.length && keys[i + 1]!.t <= t) i++;
+  return i;
+}
+
+/** Public samples are independent. The rig reuses its own buffer. */
+export function filmPose(seconds: number, float = true, era: TempleEraId = 'bayis_shlishi'): CameraPose {
+  return samplePose(poseBuffer(), seconds, float, era);
+}
+
+function samplePose(out: PoseBuffer, seconds: number, float: boolean, era: TempleEraId): PoseBuffer {
+  const t = clampTime(seconds, era);
+  const { position, target } = out;
+  position.fill(0);
+  target.fill(0);
+  let fov = 0;
+  let from = 0, to = filmDuration(era);
+  if (era !== 'bayis_shlishi') {
+    for (const key of ERA_FILMS[era].keys) {
+      if (!key.cut) continue;
+      if (key.t > t) { to = key.t; break; }
+      from = key.t;
     }
   }
-  for (const retake of RETAKES) {
+  // Narrow the sample window at both ends of a shot. Never look across a cut.
+  const taper = Math.min(1, t - from, to - t);
+  for (const [offset, weight] of DAMPING) {
+    const at = t + offset * taper;
+    if (era === 'bayis_shlishi') {
+      let i = 0;
+      while (i + 2 < CAMERA_KEYS.length && CAMERA_KEYS[i + 1]!.time < at) i++;
+      const a = CAMERA_KEYS[i]!, b = CAMERA_KEYS[i + 1]!;
+      const dt = b.time - a.time, u = (at - a.time) / dt;
+      const ease = u * u * (3 - 2 * u);
+      accumulate(position, a.position, b.position, ease, weight, POSITION_SLOPES, i, dt, u);
+      accumulate(target, a.lookAt, b.lookAt, ease, weight, TARGET_SLOPES, i, dt, u);
+    } else {
+      const { keys } = ERA_FILMS[era];
+      const i = keyIndex(era, at);
+      const a = keys[i]!, b = keys[i + 1] ?? a;
+      const ease = b === a || b.cut ? 0 : smooth(a.t, b.t, at);
+      accumulate(position, a.pos, b.pos, ease, weight);
+      accumulate(target, a.target, b.target, ease, weight);
+      const lens = a.fov ?? 55;
+      fov += (lens + ((b.fov ?? 55) - lens) * ease) * weight;
+    }
+  }
+  for (const retake of era === 'bayis_shlishi' ? RETAKES : ERA_RETAKES[era]) {
     const weight = 1 - smooth(0, retake.half, Math.abs(t - retake.at));
     for (let axis = 0; axis < 3; axis++) position[axis]! += retake.offset[axis]! * weight * AMAH;
   }
-  let fov = lensAt(t);
-  if (float) fov += handheld(t, position);
-  return { position: position as unknown as Vec3, target: target as unknown as Vec3, fov };
+  out.fov = (era === 'bayis_shlishi' ? lensAt(t) : fov) + (float ? handheld(t, position) : 0);
+  return out;
 }
 
 /** Moves a camera position in metres a little, as if it were held by hand. Returns the change of the lens. */
@@ -182,32 +250,6 @@ const ERA_RETAKES: Readonly<Record<EarlierEra, typeof RETAKES>> = {
   bayis_sheni: [{ at: 51.4, half: 1.5, offset: [0, 0.4, 1.8] }],
 };
 
-/** The film camera of an earlier era. The same steadycam, but it never looks across a cut. */
-function eraFilmPose(era: EarlierEra, seconds: number, float: boolean): CameraPose {
-  const t = clampTime(seconds, era);
-  const { duration, keys } = ERA_FILMS[era];
-  const from = keys.reduce((at, key) => (key.cut && key.t <= t ? key.t : at), 0);
-  const to = keys.find((key) => key.cut && key.t > t)?.t ?? duration;
-  // Narrow the window at both ends of a shot.
-  const taper = Math.min(1, t - from, to - t);
-  const position = [0, 0, 0];
-  const target = [0, 0, 0];
-  let fov = 0;
-  for (const [offset, weight] of DAMPING) {
-    const sample = sampleEraFilm(era, t + offset * taper);
-    for (let axis = 0; axis < 3; axis++) {
-      position[axis]! += sample.pos[axis]! * weight * AMAH;
-      target[axis]! += sample.target[axis]! * weight * AMAH;
-    }
-    fov += (sample.fov ?? 55) * weight;
-  }
-  for (const retake of ERA_RETAKES[era]) {
-    const weight = 1 - smooth(0, retake.half, Math.abs(t - retake.at));
-    for (let axis = 0; axis < 3; axis++) position[axis]! += retake.offset[axis]! * weight * AMAH;
-  }
-  if (float) fov += handheld(t, position);
-  return { position: position as unknown as Vec3, target: target as unknown as Vec3, fov };
-}
 
 /** The chapters of the film of an era, in order. */
 export const filmChapters = (era: TempleEraId = 'bayis_shlishi'): readonly FilmChapter[] =>
@@ -282,14 +324,16 @@ const INTERIORS: Readonly<Record<TempleEraId, Interior>> = {
   bayis_shlishi: { west: [-142, -136], east: [-50, -68], side: [13, 10], floor: [7, 9], roof: [51, 47] },
 };
 
+function within([outside, inside]: Span, at: number): number {
+  return outside < inside ? smooth(outside, inside, at) : 1 - smooth(inside, outside, at);
+}
+
 /** 0 under open sky, 1 deep inside the House of that era. */
 export function interiorAmount(position: THREE.Vector3Like, era: TempleEraId = 'bayis_shlishi'): number {
   const x = position.x / AMAH;
   const y = position.y / AMAH;
   const z = Math.abs(position.z / AMAH);
   const { west, east, side, floor, roof } = INTERIORS[era];
-  const within = ([outside, inside]: Span, at: number): number =>
-    (outside < inside ? smooth(outside, inside, at) : 1 - smooth(inside, outside, at));
   return within(west, x) * within(east, x) * within(side, z) * within(floor, y) * within(roof, y);
 }
 
@@ -579,9 +623,23 @@ function sheniGround(): Solid[] {
   for (const plane of [-236, -226]) stoa('x', plane, 216, middle);
   for (const plane of [206, 216, 226, 236]) stoa('x', plane, 216, (u) => Math.abs(Math.abs(u) - 20) < 8);
   const gx = (nz.x0 + nz.x1) / 2;
+  // Sha'arei Chuldah. The landing starts at the outer wall. Each pair of
+  // half-amah drops has one short tread and one long one (gateSteps).
+  const steps: Solid[] = [slab(-48, 48, 250, 256, 0)];
+  let edge = 256;
+  for (let i = 1; i <= 6; i++) {
+    const next = edge + (i % 2 ? 1.1 : 2.1);
+    steps.push(slab(-48, 48, edge, next, -i / 2));
+    edge = next;
+  }
+  for (const side of [-49, 49]) steps.push(body(side - 1, side + 1, 250, edge + 1, LEVELS.approach, 1.3));
   return [
+    ...steps,
     mount(0), slab(-175, 176, -80.5, 80.5, 0.05),
-    ...enclosure(-244, 244, -244, 244, 6, 0, 12, { e: [{ a: -5, b: 5, to: 10 }], w: [{ a: -5, b: 5, to: 10 }], n: [{ a: -5, b: 5, to: 10 }], s: [{ a: -25, b: -15, to: 10 }, { a: 15, b: 25, to: 10 }] }),
+    ...enclosure(-244, 244, -244, 244, 6, 0, 12, { e: [{ a: -5, b: 5, to: 10 }], w: [{ a: -5, b: 5, to: 10 }], n: [{ a: -5, b: 5, to: 10 }], s: [
+      { a: -27, b: -21, to: 8 }, { a: -19, b: -13, to: 8 },
+      { a: 11, b: 16, to: 8 }, { a: 17.5, b: 22.5, to: 8 }, { a: 24, b: 29, to: 8 },
+    ] }),
     ...columns, ...soregSides(),
     // The twelve steps of the Chel run round the walls on all sides.
     {
@@ -602,6 +660,9 @@ function sheniGround(): Solid[] {
     slab(14, nz.x0, -out, out, yisrael), slope('x', 14, 10, yisrael, court, -half, half), slab(w0, 10, -out, out, court),
     ...wall('z', -half, half, w0, az.x0, 0, 46), ...wall('x', w0, az.x1, -out, -half, 0, 46),
     ...wall('x', w0, az.x1, half, out, 0, 46, [{ a: -119.2, b: -100.8 }]),
+    // The chambers of Pinchas HaMalbish and Osei Chavitin open towards the central passage.
+    ...room(az.x1 - 8, az.x1, -25, -13, lv.yisrael, 11, 's'),
+    ...room(az.x1 - 8, az.x1, 13, 25, lv.yisrael, 11, 'n'),
     // The six chambers, the benches of the Sanhedrin and the well.
     ...[-160, -140, -120].flatMap((x) => room(x, x + 20, -half, -half + 12, lv.kohanim, 12, 's')),
     ...[-160, -140].flatMap((x) => room(x, x + 20, half - 12, half, lv.kohanim, 12, 'n')), ...room(-120, -100, half - 12, half + 9, lv.kohanim, 12, 'n'),
@@ -650,7 +711,9 @@ export function groundElevationAt(x: number, z: number, era: TempleEraId = 'bayi
 }
 
 
+const FOOT_PROBES = [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const;
 class WalkGround {
+  private readonly next: Triple = [0, 0, 0];
   private era: TempleEraId = 'bayis_shlishi';
   private from: ShittahOptions['keveshDirection'] = 'south';
   private solids: readonly Solid[] = groundOf('bayis_shlishi', 'south');
@@ -684,7 +747,7 @@ class WalkGround {
   floor(x: number, z: number, feet: number): number {
     let best: number = LEVELS.approach;
     // A few points, so that the hairline gap between the Kevesh and the altar is not a chasm.
-    for (const [dx, dz] of [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const) {
+    for (const [dx, dz] of FOOT_PROBES) {
       for (const solid of this.solids) {
         if (solid.noFloor || x + dx < solid.x[0] || x + dx > solid.x[1] || z + dz < solid.z[0] || z + dz > solid.z[1]) continue;
         const top = solid.top(x + dx, z + dz);
@@ -695,13 +758,20 @@ class WalkGround {
   }
 
   /** One small step, sliding along walls. Returns where the walker ends up. */
-  step([x, feet, z]: Vec3, dx: number, dz: number): Vec3 {
-    for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]] as const) {
+  step(at: Vec3, dx: number, dz: number): Vec3 {
+    const [x, feet, z] = at;
+    for (let i = 0; i < 3; i++) {
+      const mx = i === 2 ? 0 : dx, mz = i === 1 ? 0 : dz;
       if (!mx && !mz) continue;
       const to = this.floor(x + mx, z + mz, feet);
-      if (to >= feet - DROP && !this.blocked(x + mx, z + mz, to)) return [x + mx, to, z + mz];
+      if (to >= feet - DROP && !this.blocked(x + mx, z + mz, to)) {
+        this.next[0] = x + mx;
+        this.next[1] = to;
+        this.next[2] = z + mz;
+        return this.next;
+      }
     }
-    return [x, feet, z];
+    return at;
   }
 
   /** The nearest place to stand, as feet. A floor just below `eye` comes before the ground level. */
@@ -815,6 +885,10 @@ export class CinematicFlythrough {
   private readonly bloomBase = { strength: 0, threshold: 0 };
   private era: TempleEraId = 'bayis_shlishi';
   private readonly ground = new WalkGround();
+  private readonly pose = poseBuffer();
+  private readonly position = new THREE.Vector3();
+  private readonly target = new THREE.Vector3();
+  private readonly rotation = new THREE.Euler(0, 0, 0, 'YXZ');
   private isWalking = false;
   /** Feet of the walker, in amos. */
   private feet: Vec3 = EAST_GATE.bayis_shlishi;
@@ -931,7 +1005,7 @@ export class CinematicFlythrough {
     this.isPlaying = false;
     this.poiId = null;
     this.serial++;
-    const pose = filmPose(this.currentTime, false, this.era);
+    const pose = samplePose(this.pose, this.currentTime, false, this.era);
     this.controls.target.set(...pose.target);
     this.controls.enabled = true;
     this.controls.update();
@@ -972,6 +1046,7 @@ export class CinematicFlythrough {
     if (era === this.era) return;
     this.era = era;
     this.ground.setEra(era);
+    this.engine.visibility.setEra(era);
     this.currentTime = 0;
     // The shadow map follows the rooms of the new era.
     this.shadowFocused = false;
@@ -1052,14 +1127,13 @@ export class CinematicFlythrough {
     this.eyeHeight = feet[1] + EYE;
     this.yaw = Math.atan2(-forward.x, -forward.z);
     this.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)), -0.35, 0.35);
-    const { position, target } = this.walkView();
-    this.startFlight(position, target);
+    this.walkView();
+    this.startFlight(this.position.toArray(), this.target.toArray());
   }
 
-  private walkView(): { position: Vec3; target: Vec3 } {
-    const position = new THREE.Vector3(this.feet[0], this.eyeHeight, this.feet[2]).multiplyScalar(AMAH);
-    const target = new THREE.Vector3(0, 0, -3).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')).add(position);
-    return { position: position.toArray(), target: target.toArray() };
+  private walkView(): void {
+    this.position.set(this.feet[0], this.eyeHeight, this.feet[2]).multiplyScalar(AMAH);
+    this.target.set(0, 0, -3).applyEuler(this.rotation.set(this.pitch, this.yaw, 0, 'YXZ')).add(this.position);
   }
 
   private startFlight(position: Vec3, target: Vec3, fov?: number): void {
@@ -1175,7 +1249,7 @@ export class CinematicFlythrough {
   }
 
   private applyFilm(): void {
-    const pose = filmPose(this.currentTime, true, this.era);
+    const pose = samplePose(this.pose, this.currentTime, true, this.era);
     const camera = this.engine.camera;
     camera.position.set(...pose.position);
     camera.lookAt(...pose.target);
@@ -1244,7 +1318,7 @@ export class CinematicFlythrough {
     if (focus !== this.shadowFocused) {
       this.shadowFocused = focus;
       const [centre, reach] = INDOOR_SHADOW[this.era];
-      if (focus) this.engine.focusShadow(new THREE.Vector3(...meters(centre)), reach * AMAH);
+      if (focus) this.engine.focusShadow(this.position.fromArray(centre).multiplyScalar(AMAH), reach * AMAH);
       else this.engine.focusShadow();
     }
   }
@@ -1263,10 +1337,10 @@ export class CinematicFlythrough {
       }
     } else {
       const e = p * p * p * (p * (p * 6 - 15) + 10);
-      const position = flight.fromPosition.clone().lerp(flight.toPosition, e);
+      const position = this.position.lerpVectors(flight.fromPosition, flight.toPosition, e);
       // Rise over walls and roofs on long flights.
       position.y += Math.sin(Math.PI * e) * Math.min(24, flight.fromPosition.distanceTo(flight.toPosition) * 0.22);
-      this.place(position, flight.fromTarget.clone().lerp(flight.toTarget, e));
+      this.place(position, this.target.lerpVectors(flight.fromTarget, flight.toTarget, e));
       this.fixedFov = THREE.MathUtils.lerp(flight.fromFov, flight.toFov, e);
     }
     if (p >= 1) {
@@ -1324,8 +1398,8 @@ export class CinematicFlythrough {
       for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, dx, dz);
     }
     this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, this.feet[1] + EYE, 12, dt);
-    const { position, target } = this.walkView();
-    this.place(new THREE.Vector3(...position), new THREE.Vector3(...target));
+    this.walkView();
+    this.place(this.position, this.target);
   }
 
   private moveByKeys(dt: number): void {
@@ -1337,8 +1411,8 @@ export class CinematicFlythrough {
     this.serial++;
     this.fixedFov = null;
     const camera = this.engine.camera;
-    const forward = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
-    const right = new THREE.Vector3().crossVectors(forward, UP);
+    const forward = camera.getWorldDirection(this.position).setY(0).normalize();
+    const right = this.target.crossVectors(forward, UP);
     const move = forward.multiplyScalar(ahead).addScaledVector(right, side).addScaledVector(UP, rise).clampLength(0, 1);
     const distance = camera.position.distanceTo(this.controls.target);
     const base = interiorAmount(camera.position, this.era) > 0.5 ? 4 : THREE.MathUtils.clamp(distance * 0.9, 5, 60);

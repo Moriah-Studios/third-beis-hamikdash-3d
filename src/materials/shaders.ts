@@ -48,6 +48,79 @@ export type AnimatedMaterial<M extends THREE.Material> = M & {
 
 type Uniforms = Record<string, THREE.IUniform>;
 
+const lightRange = new THREE.Sphere();
+
+/** A lamp just outside the frame can still illuminate a visible surface. */
+export function animationVisible(object: THREE.Object3D, frustum: THREE.Frustum, light?: THREE.PointLight | null): boolean {
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) if (!at.visible) return false;
+  if (light?.visible) {
+    lightRange.radius = light.distance;
+    light.getWorldPosition(lightRange.center);
+    if (!light.distance || frustum.intersectsSphere(lightRange)) return true;
+  }
+  if ((object as THREE.Mesh).isMesh) {
+    if (!object.layers.mask) return false;
+    object.updateWorldMatrix(true, false);
+    return !object.frustumCulled || frustum.intersectsObject(object);
+  }
+  if (light === undefined) return true; // Module root. Its effects test their own meshes.
+  for (const child of object.children) {
+    if (child.visible && !(child as THREE.Light).isLight && animationVisible(child, frustum, null)) return true;
+  }
+  return false;
+}
+
+// Builders group many effects behind one update callback. Bind demand to the
+// actual rendered meshes (including batched lamps and shared water materials).
+const owners = new WeakMap<THREE.Material, AnimationDemand>();
+class AnimationDemand {
+  readonly meshes: THREE.Mesh[] = [];
+  frustum?: THREE.Frustum;
+  private requested = 0;
+  private pending = false;
+
+  // Three selects LOD children after the visibility pass. A receiver that
+  // just became visible must have the right time on its first draw, too.
+  private readonly flush = (): void => {
+    if (!this.pending) return;
+    this.pending = false;
+    this.apply(this.requested);
+  };
+
+  constructor(source: THREE.Object3D | THREE.Material, private readonly apply: (elapsed: number) => void) {
+    const own = (material: THREE.Material): void => {
+      owners.set(material, this);
+      material.onBeforeRender = this.flush;
+    };
+    if (source instanceof THREE.Material) own(source);
+    else source.traverse((o) => {
+      const mat = (o as THREE.Mesh).material;
+      if (mat && !Array.isArray(mat)) own(mat);
+    });
+  }
+
+  update(elapsed: number, light?: THREE.PointLight | null): void {
+    this.requested = elapsed;
+    this.pending = true;
+    if (this.active(light)) this.flush();
+  }
+
+  private active(light?: THREE.PointLight | null): boolean {
+    if (!this.frustum) return true;
+    for (const mesh of this.meshes) {
+      if (mesh.layers.mask && animationVisible(mesh, this.frustum)) return true;
+    }
+    return !!light && animationVisible(light, this.frustum, light);
+  }
+}
+
+export function bindAnimation(mesh: THREE.Mesh, frustum: THREE.Frustum): void {
+  const demand = owners.get(mesh.material as THREE.Material);
+  if (!demand) return;
+  demand.frustum = frustum;
+  if (!demand.meshes.includes(mesh)) demand.meshes.push(mesh);
+}
+
 /** Small seeded generator (mulberry32). Never use Math.random in this project. */
 export function seededRandom(seed: number): () => number {
   let a = seed >>> 0;
@@ -973,13 +1046,14 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
   const candela = 115 * scale * scale;
   let glow = 1;
 
+  const demand = new AnimationDemand(object, (elapsed) => {
+    uTime.value = elapsed;
+    if (light) light.intensity = candela * glow * uIntensity.value * flicker(elapsed, seed, 0.16);
+  });
   const effect: AnimatedEffect = {
     object,
     light,
-    update(elapsed) {
-      uTime.value = elapsed;
-      if (light) light.intensity = candela * glow * uIntensity.value * flicker(elapsed, seed, 0.16);
-    },
+    update(elapsed) { demand.update(elapsed, light); },
     setIntensity(value) { uIntensity.value = Math.max(0, value); },
     setAtmosphere(s) {
       uSunDirection.value.copy(s.sunDirection);
@@ -1182,15 +1256,17 @@ export function createKetoresIncenseSystem(options: KetoresOptions = {}): Animat
   motes.renderOrder = 23;
   object.add(motes);
 
+  const demand = new AnimationDemand(object, (elapsed) => { uTime.value = elapsed; });
+  const warmGlow = new THREE.Color(1.5, 1.28, 0.95);
   return {
     object,
     light: null,
-    update(elapsed) { uTime.value = elapsed; },
+    update(elapsed) { demand.update(elapsed); },
     setIntensity(value) { uIntensity.value = Math.max(0, value); },
     setAtmosphere(s) {
       uSunDirection.value.copy(s.sunDirection);
       // Indoors the smoke is lit by lamps and by shafts of sun.
-      uGlow.value.setRGB(0.72, 0.55, 0.33).lerp(new THREE.Color(1.5, 1.28, 0.95), s.beamStrength);
+      uGlow.value.setRGB(0.72, 0.55, 0.33).lerp(warmGlow, s.beamStrength);
     },
     dispose() { disposeObject(object); },
   };
@@ -1335,14 +1411,15 @@ export function createMenorahFlame(scale = 1, options: MenorahFlameOptions = {})
   }
   let glow = 1;
 
+  const demand = new AnimationDemand(object, (elapsed) => {
+    uTime.value = elapsed;
+    uFlicker.value = flicker(elapsed, seed, 0.12);
+    if (light) light.intensity = 2.4 * scale * scale * glow * uIntensity.value * uFlicker.value;
+  });
   const effect: AnimatedEffect = {
     object,
     light,
-    update(elapsed) {
-      uTime.value = elapsed;
-      uFlicker.value = flicker(elapsed, seed, 0.12);
-      if (light) light.intensity = 2.4 * scale * scale * glow * uIntensity.value * uFlicker.value;
-    },
+    update(elapsed) { demand.update(elapsed, light); },
     setIntensity(value) { uIntensity.value = Math.max(0, value); },
     setAtmosphere(s) {
       // The lamps burn in a closed hall, so daylight outside dims them only a little to the eye.
@@ -1465,8 +1542,9 @@ export function createPropheticWaterMaterial(
         diffuseColor.a = clamp(mix(uTbClarity, 0.97, tbFresnel) + tbCrest * uTbFoam, 0.0, 1.0);`);
   };
   material.customProgramCacheKey = () => `tb-water-${mapping}`;
+  const demand = new AnimationDemand(material, (elapsed) => { uniforms.uTbTime.value = elapsed; });
   return Object.assign(material, {
-    update(elapsed: number) { uniforms.uTbTime.value = elapsed; },
+    update(elapsed: number) { demand.update(elapsed); },
   });
 }
 
@@ -1540,8 +1618,9 @@ export function createVolumetricSunbeamMaterial(
         ${FRAGMENT_OUTPUT}
       }`,
   });
+  const demand = new AnimationDemand(material, (elapsed) => { material.uniforms.uTime!.value = elapsed; });
   return Object.assign(material, {
-    update(elapsed: number) { material.uniforms.uTime!.value = elapsed; },
+    update(elapsed: number) { demand.update(elapsed); },
   });
 }
 

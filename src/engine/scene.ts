@@ -18,7 +18,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  GLSL_NOISE, GLSL_WORLD_POSITION, createSunbeamGeometry, createVolumetricSunbeamMaterial, seededRandom,
+  GLSL_NOISE, GLSL_WORLD_POSITION, animationVisible, createSunbeamGeometry, createVolumetricSunbeamMaterial, seededRandom,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV, createMaterialLibrary } from '../materials/textures';
@@ -1322,15 +1322,23 @@ export class TempleEngine {
   private readonly skyUniforms = createSkyUniforms();
   private readonly sky: ReturnType<typeof createSkyDome>;
   private readonly pmrem: THREE.PMREMGenerator;
-  private readonly environments = new Map<string, THREE.WebGLRenderTarget>();
+  private readonly environments = new Map<string | number, THREE.WebGLRenderTarget>();
   private readonly effects = new Set<AnimatedEffect>();
   private readonly lightListeners = new Set<(state: AtmosphereState) => void>();
-  private readonly animated = new Set<{ update(elapsed: number): void }>();
+  private readonly animated = new Set<{
+    update(elapsed: number): void;
+    group?: THREE.Object3D;
+    object?: THREE.Object3D;
+    eraGroup?: THREE.Object3D;
+    getEra?: () => string;
+    updateForCamera?: unknown;
+  }>();
   private readonly beams = new Set<Beam>();
   private readonly output: OutputPass;
   private readonly eye = new THREE.Vector3();
   private readonly shadowView = new THREE.Matrix4();
   private readonly shadowSeen = new THREE.Box3();
+  private readonly shadowCrop = new THREE.Box3();
   /** The light and the region for which the shadow map was last drawn. */
   private readonly drawnSun = new THREE.Vector3();
   private readonly drawnBox = new THREE.Box3();
@@ -1391,6 +1399,7 @@ export class TempleEngine {
 
     this.visibility = new VisibilitySet(this.scene, this.renderer);
     this.visibility.exact = isCapture();
+    this.visibility.fitShadow = (region) => this.fitShadow(region);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.materials = createMaterialLibrary(this.renderer);
     this.terrain = options.terrain === false
@@ -1459,14 +1468,14 @@ export class TempleEngine {
   blendTimeOfDay(from: TimeOfDay, to: TimeOfDay, amount: number): void {
     const steps = 16;
     const step = Math.round(amount * steps);
-    const key = step === 0 ? from : step === steps ? to : `${from}>${to}:${step}`;
+    const key = step === 0 ? from : step === steps ? to : (TIMES_OF_DAY.indexOf(from) * TIMES_OF_DAY.length + TIMES_OF_DAY.indexOf(to)) * steps + step;
     this.preset = amount < 0.5 ? from : to;
     // Bake from the exact step, so that frames drawn in any order match.
     if (!this.environments.has(key)) this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], step / steps, this.mixedLight), key);
     this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], amount, this.mixedLight), key);
   }
 
-  private applyPreset(p: Preset, environment: string): void {
+  private applyPreset(p: Preset, environment: string | number): void {
     this.light = p;
     const u = this.skyUniforms;
     bearingVector(p.bearing, p.elevation, u.uSunDirection.value);
@@ -1486,7 +1495,7 @@ export class TempleEngine {
 
     this.sun.color.setRGB(...p.sunColor);
     this.sun.intensity = p.sunIntensity;
-    this.fitShadow();
+    this.placeSun();
 
     const fog = this.scene.fog as THREE.FogExp2;
     const haze = fog.color.copy(u.uHorizonAnti.value).lerp(u.uHorizonSun.value, 0.3);
@@ -1555,6 +1564,9 @@ export class TempleEngine {
   /** Call `update(elapsed)` on anything else each frame: water materials, moving figures. */
   addAnimated<T extends { update(elapsed: number): void }>(item: T): T {
     this.animated.add(item);
+    const controller = item as { group?: THREE.Group; getEra?: unknown; eraGroup?: THREE.Group };
+    if (controller.getEra && controller.group) this.visibility.watchChildren(controller.group);
+    if (controller.eraGroup) this.visibility.watchChildren(controller.eraGroup);
     return item;
   }
 
@@ -1613,14 +1625,12 @@ export class TempleEngine {
     beam.mesh.name = 'sunbeam';
     beam.mesh.renderOrder = 30;
     this.beams.add(beam);
-    this.animated.add(beam.mesh.material);
     this.scene.add(beam.mesh);
     this.applyBeam(beam);
     return {
       object: beam.mesh,
       remove: () => {
         this.beams.delete(beam);
-        this.animated.delete(beam.mesh.material);
         beam.mesh.removeFromParent();
         beam.mesh.geometry.dispose();
         beam.mesh.material.dispose();
@@ -1649,43 +1659,51 @@ export class TempleEngine {
       this.shadowBox.min.set(-PLATFORM_HALF - 4, APPROACH_LEVEL, -PLATFORM_HALF - 4);
       this.shadowBox.max.set(PLATFORM_HALF + 4, 109 * AMAH + 1, PLATFORM_HALF + 4);
     }
-    this.fitShadow();
+    this.placeSun();
   }
 
-  /** Fit the shadow camera tightly around the shadow box as the light sees it. */
-  private fitShadow(): void {
+  /** Keep the light's orientation independent of camera motion. */
+  private placeSun(): void {
     const direction = this.skyUniforms.uSunDirection.value;
+    if (this.drawnSun.equals(direction) && this.drawnBox.equals(this.shadowBox)) return;
+    this.drawnSun.copy(direction);
+    this.drawnBox.copy(this.shadowBox);
+    this.visibility.shadowBounds.copy(this.shadowBox);
     const center = this.shadowBox.getCenter(this.sun.target.position);
     this.sun.position.copy(center).addScaledVector(direction, 420);
     this.sun.target.updateMatrixWorld();
     this.sun.updateMatrixWorld();
-    const view = this.shadowView.lookAt(this.sun.position, center, UP).setPosition(this.sun.position).invert();
-    const seen = this.shadowSeen.copy(this.shadowBox).applyMatrix4(view);
-    const cam = this.sun.shadow.camera;
-    cam.left = seen.min.x;
-    cam.right = seen.max.x;
-    cam.bottom = seen.min.y;
-    cam.top = seen.max.y;
-    // Casters between the box and the light still count, so keep the near plane close to the light.
-    cam.near = 1;
-    cam.far = -seen.min.z + 5;
-    cam.updateProjectionMatrix();
-    this.checkShadow();
+    this.shadowView.lookAt(this.sun.position, center, UP).setPosition(this.sun.position).invert();
+    this.shadowSeen.copy(this.shadowBox).applyMatrix4(this.shadowView);
+    this.visibility.invalidateShadows();
+    this.fitShadow(this.shadowBox);
   }
 
-  /**
-   * Ask for a new shadow map when the light or the region has moved. The map in use keeps its own
-   * matrix, so in a live view a shift too small to notice may wait: a tenth of a degree, or 3 m.
-   */
-  private checkShadow(): void {
-    const { drawnSun, drawnBox, shadowBox } = this;
-    const direction = this.skyUniforms.uSunDirection.value;
-    const { exact } = this.visibility;
-    const shift = Math.max(drawnBox.min.distanceTo(shadowBox.min), drawnBox.max.distanceTo(shadowBox.max));
-    if (shift <= (exact ? 0 : 3) && drawnSun.distanceToSquared(direction) <= (exact ? 0 : 3e-6)) return;
-    drawnSun.copy(direction);
-    drawnBox.copy(shadowBox);
-    this.visibility.invalidateShadows();
+  /** Quantize the crop in light space. Leave space for the PCF taps and for
+   * walking. Keep upstream casters between the receivers and the sun. */
+  private fitShadow(region: THREE.Box3): number {
+    const { camera, mapSize } = this.sun.shadow;
+    const full = this.shadowSeen;
+    const crop = this.shadowCrop.copy(region).applyMatrix4(this.shadowView);
+    const span = Math.max(crop.max.x - crop.min.x, crop.max.y - crop.min.y);
+    const grid = span < 36 ? 2 : span < 100 ? 6 : 12;
+    const pad = grid * 0.5;
+    const left = Math.max(full.min.x, grid * Math.floor((crop.min.x - pad) / grid));
+    const right = Math.min(full.max.x, grid * Math.ceil((crop.max.x + pad) / grid));
+    const bottom = Math.max(full.min.y, grid * Math.floor((crop.min.y - pad) / grid));
+    const top = Math.min(full.max.y, grid * Math.ceil((crop.max.y + pad) / grid));
+    const far = -full.min.z + 5;
+    if (camera.left !== left || camera.right !== right || camera.top !== top || camera.bottom !== bottom || camera.far !== far) {
+      camera.left = left;
+      camera.right = right;
+      camera.bottom = bottom;
+      camera.top = top;
+      camera.near = 1;
+      camera.far = far;
+      camera.updateProjectionMatrix();
+      this.visibility.invalidateShadows();
+    }
+    return Math.max(right - left, top - bottom) / mapSize.x;
   }
 
   /**
@@ -1694,8 +1712,25 @@ export class TempleEngine {
    */
   update(_dt: number, elapsed: number): void {
     this.skyUniforms.uTime.value = elapsed;
-    for (const effect of this.effects) effect.update(elapsed);
-    for (const item of this.animated) item.update(elapsed);
+    // Pose sources are also used by earlier eras, even when the original
+    // figures are hidden. Keep them current for exports and shadow planning.
+    for (const item of this.animated) if (item.updateForCamera || item.eraGroup) item.update(elapsed);
+  }
+
+  private animateVisible(elapsed: number): void {
+    const { frustum } = this.visibility;
+    for (const effect of this.effects) {
+      if (animationVisible(effect.object, frustum, effect.light)) effect.update(elapsed);
+    }
+    for (const item of this.animated) {
+      if (item.updateForCamera || item.eraGroup || item.getEra?.() === 'bayis_shlishi') continue;
+      const root = item.group ?? item.object;
+      if (root && !animationVisible(root, frustum)) continue;
+      item.update(elapsed);
+    }
+    for (const { mesh } of this.beams) {
+      if (animationVisible(mesh, frustum)) mesh.material.update(elapsed);
+    }
   }
 
   render(): void {
@@ -1720,6 +1755,7 @@ export class TempleEngine {
     const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
     this.renderer.shadowMap.needsUpdate = this.visibility.update(
       cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
+    this.animateVisible(this.skyUniforms.uTime.value);
     // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
     if (stereo || this.qualityPreset === 'low') this.renderer.render(this.scene, cam);
     else this.composer.render(0);
