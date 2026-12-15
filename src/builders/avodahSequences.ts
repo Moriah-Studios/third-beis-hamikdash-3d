@@ -6,7 +6,7 @@
  * whole rig is hidden and the model is as it was. The rig adds no lights: a change in their number
  * would make three compile every material again. The coals shine by emission.
  *
- * Each of the four eras has its own scene. That of the Third Beis HaMikdash stands in `group`. The
+ * Each of the six eras has its own scene. That of the Third Beis HaMikdash stands in `group`. The
  * others are built when they are first shown, in `eraGroup`, and share figures and offerings with it.
  *
  * Places are in amos: +X east, -Z north, +Y up. Sculpted parts are in metres.
@@ -30,7 +30,7 @@ import { box, createWorkshop, crown, frame, oval, ring, turned } from './sacredV
 export interface AvodahSequenceController {
   /** The scene in the Third Beis HaMikdash. */
   group: THREE.Group;
-  /** The scenes in the three earlier eras. The rooms of the Third House do not apply to them. */
+  /** The scenes in the five earlier eras. The rooms of the Third House do not apply to them. */
   eraGroup: THREE.Group;
   /** Show the scene of one stage, in the present era or in `era`. */
   apply: (state: SequenceSceneState, era?: TempleEraId) => void;
@@ -801,10 +801,15 @@ type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 /** What differs in the earlier eras. The priest's places come from `getEraKohenGadolSpotAmos`. */
 const SITES: Readonly<Record<EarlierEra, { room: HolyRoom; thread: ThreadPlace | null }>> = {
   mishkan: { room: { low: [-129, 0.04, -5], high: [-119, 10.3, 5] }, thread: null },
+  // The ceiling of cloth sags to 9½ amos between walls of stone.
+  shiloh: { room: { low: [-129, 0.04, -5], high: [-119, 9.6, 5] }, thread: null },
   bayis_rishon: { room: { low: [-133.8, 0.08, -9.8], high: [-114.5, 20, 9.8] }, thread: null },
+  bayis_sheni_ezra: { room: { low: [-133.8, 22.08, -9.8], high: [-114, 42, 9.8] }, thread: null },
   // The doorway of this Ulam is 20 wide and 40 high, and its floor is at 22. Middos 3:7.
   bayis_sheni: { room: { low: [-133.8, 22.08, -9.8], high: [-114, 42, 9.8] }, thread: { jamb: 10.75, front: -50.18, hook: 34.6 } },
 };
+/** In both phases of Bayis Sheni there was no Aron, so the pan stood on the bare stone. Yoma 5:2. */
+const WITHOUT_ARON: readonly EarlierEra[] = ['bayis_sheni_ezra', 'bayis_sheni'];
 /** Where the pan stands on the Even HaShtiyah of Bayis Sheni, three etzba'os above the floor. */
 const PAN_ON_STONE: Vec3 = [-123.5, 22 + 3 / 24, 0];
 /** The hand that holds the pan, in metres from the feet of the figure with the pose `ketores_lifnim`. */
@@ -813,7 +818,7 @@ const PAN_IN_HAND = v3(-0.115, 1.13, 0.6);
 /** Is in the shadow map and nowhere else. The Third model does this through `engine/visibility.ts`. */
 const CASTER = new THREE.MeshBasicMaterial({ name: 'sequence-figure-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 
-/** One of the four eras, with everything that a stage can show there. */
+/** One of the six eras, with everything that a stage can show there. */
 interface Scene {
   figureFor: (state: SequenceSceneState) => BuiltKohanim | null;
   bull: THREE.Object3D;
@@ -922,7 +927,7 @@ export function buildAvodahSequences(
     const cast = new Map<string, BuiltKohanim>();
     const stageOf = ({ sequenceId, stageIndex }: SequenceSceneState): string =>
       (sequenceId ? getSequenceForEra(sequenceId, era).stages[stageIndex]?.id ?? '' : '');
-    const onStone = (state: SequenceSceneState): boolean => era === 'bayis_sheni' && PAN_STAGES.includes(stageOf(state));
+    const onStone = (state: SequenceSceneState): boolean => WITHOUT_ARON.includes(era) && PAN_STAGES.includes(stageOf(state));
     const poseOf = (state: SequenceSceneState): Pose => {
       const { kohenGadolSpot: spot } = state;
       if (spot === 'default_heichal') return 'incense_offering';
@@ -958,7 +963,7 @@ export function buildAvodahSequences(
     const lots: Vec3 = [lx - 1.75, ly, lz];
     let source: Vec3;
     let stonePan: THREE.Object3D | null = null;
-    if (era === 'bayis_sheni') {
+    if (WITHOUT_ARON.includes(era)) {
       stonePan = buildMachtah(materials);
       stonePan.position.set(...meters(PAN_ON_STONE));
       stonePan.visible = false;

@@ -31,10 +31,12 @@ export const SHARED_READINGS: readonly (keyof ShittahOptions)[] = ['menorahBranc
 type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 
 const lamps = (pos: EraCamera['pos'], target: EraCamera['target']): EraCamera => ({ pos, target, fov: 50 });
-/** From the west, because the Kohen who tends the lamps stands on the east of them. */
+/** From the side that is free of the Kohen who tends the lamps: the east at Shiloh and before Herod, and the west in the others. */
 const LAMP_VIEWS: Readonly<Record<EarlierEra, EraCamera>> = {
   mishkan: lamps([-111.4, 2.7, 0.3], [-108, 1.9, 2.9]),
+  shiloh: lamps([-104.6, 2.7, 0.3], [-108, 1.9, 2.9]),
   bayis_rishon: lamps([-98.8, 3.2, 3], [-95, 2, 7.6]),
+  bayis_sheni_ezra: lamps([-96, 25.2, 3], [-100, 24.1, 7.5]),
   bayis_sheni: lamps([-104, 25.2, 3], [-100, 24.1, 7.5]),
 };
 /** From his left, with the hem, the Choshen and the Tzitz in view. He faces west. */
@@ -53,6 +55,10 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
   return key === 'menorahBranches' ? LAMP_VIEWS[era] : key === 'meilBells' ? hemView(era) : null;
 }
 
+/** One camera for each group of sources. */
+const viewsOf = (rows: readonly (readonly [ids: readonly string[], pos: EraCamera['pos'], target: EraCamera['target']])[]): Readonly<Record<string, EraCamera>> =>
+  Object.fromEntries(rows.flatMap(([ids, pos, target]) => ids.map((id) => [id, { pos, target, fov: 50 }])));
+
 const KOHEN_GADOL_SOURCES: readonly string[] = ['kohen_gadol', 'choshen_mishpat', 'ephod', 'tzitz', 'meil', 'avodah_ketores'];
 const LAMP_SOURCES: readonly string[] = ['menorah', 'avodah_menorah'];
 /** General sources by the highlight of the era that shows their subject. The Menorah and the Kohen Gadol have views of their own. */
@@ -62,11 +68,19 @@ const SHARED_SOURCES: Readonly<Record<EarlierEra, Readonly<Record<string, readon
     'mishkan-aron': ['aron_habris'],
     'mishkan-altar-kiyor': ['mizbeach_haolah', 'kiyor', 'avodah_mizbeach', 'avodah_ramp', 'avodah_kiyor', 'kohen_hedyot'],
   },
+  shiloh: {
+    'shiloh-aron': ['aron_habris'],
+  },
   bayis_rishon: {
     'rishon-yachin-boaz': ['yachin_boaz'],
     'rishon-altar': ['mizbeach_haolah', 'avodah_mizbeach', 'avodah_ramp', 'kohen_hedyot'],
     'rishon-heichal': ['shulchan', 'mizbeach_hazahav', 'avodah_shulchan'],
     'rishon-cheruvim': ['aron_habris', 'solomon_cheruvim', 'even_hashtiyah'],
+  },
+  bayis_sheni_ezra: {
+    'ezra-sixty': ['herod_vs_ezra_renovation'],
+    'ezra-altar': ['mizbeach_haolah', 'kevesh', 'avodah_mizbeach', 'avodah_ramp', 'kohen_hedyot'],
+    'ezra-stone': ['even_hashtiyah', 'sheni_empty_devir'],
   },
   bayis_sheni: {
     'sheni-nikanor': ['leviim_choir', 'musical_instruments', 'corinthian_bronze'],
@@ -77,14 +91,41 @@ const SHARED_SOURCES: Readonly<Record<EarlierEra, Readonly<Record<string, readon
     'sheni-kodesh-hakodashim': ['even_hashtiyah'],
   },
 };
+/** Vessels and places of the two eras whose highlights show other things. */
+const VESSEL_VIEWS: Readonly<Partial<Record<EarlierEra, Readonly<Record<string, EraCamera>>>>> = {
+  shiloh: viewsOf([
+    [['mishkan_bronze_altar', 'mizbeach_haolah', 'avodah_mizbeach', 'avodah_ramp', 'kohen_hedyot'], [-50.5, 9, 11], [-59, 2.4, 1]],
+    [['kiyor', 'avodah_kiyor'], [-75.4, 5.4, 5.2], [-80, 1.5, 0]],
+    [['shulchan', 'avodah_shulchan'], [-104.6, 3.4, 0.6], [-108, 1.5, -3]],
+    [['mizbeach_hazahav'], [-111.6, 3.6, 2.2], [-115.2, 1.6, 0]],
+    [['avodah_birchas_kohanim'], [-84, 4.6, -1], [-97, 2.6, -2]],
+    [['avodah_guards'], [-25, 4.6, 0], [-34, 2, 1]],
+    [['paroches', 'four_sacred_dyes'], [-107.6, 5.2, 0.5], [-119, 4.8, 0]],
+  ]),
+  bayis_sheni_ezra: viewsOf([
+    [['kiyor', 'avodah_kiyor'], [-28, 21.6, 13], [-34.5, 18, 7]],
+    [['shulchan', 'avodah_shulchan'], [-95.6, 26, -3.2], [-100, 23.9, -7.5]],
+    [['mizbeach_hazahav'], [-90.6, 25.8, 3.6], [-95, 23.6, 0]],
+    [['paroches'], [-91, 29, 3], [-113, 33, 0]],
+    [['beis_hamitbachayim'], [8, 31, -20], [-13, 18, -38]],
+    [['leviim_choir', 'musical_instruments'], [4.2, 20.4, 8], [10.5, 17.8, 14.5]],
+    [['avodah_birchas_kohanim'], [-37, 27, 0], [-49, 23, 0]],
+    [['avodah_guards'], [148, 11, 1], [160, 8.5, 5]],
+  ]),
+};
+
 /** The source card behind each highlight of an era. */
 const HIGHLIGHT_SOURCE: Readonly<Record<string, string>> = {
   'mishkan-courtyard': 'mishkan_courtyard_pillars', 'mishkan-boards': 'mishkan_kerashim_coverings',
   'mishkan-coverings': 'mishkan_kerashim_coverings', 'mishkan-kodesh': 'menorah', 'mishkan-aron': 'aron_habris',
   'mishkan-altar-kiyor': 'mishkan_bronze_altar',
+  'shiloh-walls': 'shiloh_stone_walls_curtains', 'shiloh-doorpost': 'shiloh_doorpost_eli', 'shiloh-court': 'shiloh_kodashim_kalim',
+  'shiloh-aron': 'aron_habris',
   'rishon-yachin-boaz': 'yachin_boaz', 'rishon-yam': 'rishon_yam_shel_shlomo', 'rishon-altar': 'rishon_bronze_altar',
   'rishon-mechonos': 'rishon_ten_mechonot', 'rishon-heichal': 'rishon_ten_menoros_shulchanos',
   'rishon-cheruvim': 'solomon_cheruvim', 'rishon-yatzia': 'rishon_sanctuary_yatzia',
+  'ezra-sixty': 'ezra_sixty_sanctuary', 'ezra-timber': 'ezra_stone_timber_courses', 'ezra-altar': 'ezra_altar_expansion',
+  'ezra-menorah': 'ezra_hasmonean_menorah', 'ezra-stone': 'sheni_empty_devir',
   'sheni-soreg': 'sheni_soreg_chel', 'sheni-nashim': 'sheni_ezras_nashim', 'sheni-nikanor': 'sheni_nikanor_fifteen_steps',
   'sheni-azarah': 'sheni_azarah_six_chambers', 'sheni-kiyor': 'kiyor', 'sheni-facade': 'golden_vine',
   'sheni-lion': 'sheni_lion_sanctuary', 'sheni-heichal': 'paroches', 'sheni-kodesh-hakodashim': 'sheni_empty_devir',
@@ -95,17 +136,19 @@ for (const [era, views] of Object.entries(SHARED_SOURCES)) {
     for (const id of ids) if (!Object.hasOwn(SOURCE_MAP, id)) throw new Error(`No source "${id}"`);
   }
 }
-for (const id of Object.values(HIGHLIGHT_SOURCE)) if (!Object.hasOwn(SOURCE_MAP, id)) throw new Error(`No source "${id}"`);
+for (const id of [...Object.values(HIGHLIGHT_SOURCE), ...Object.values(VESSEL_VIEWS).flatMap((views) => Object.keys(views))]) if (!Object.hasOwn(SOURCE_MAP, id)) throw new Error(`No source "${id}"`);
 
 /** The camera for a source in the era in view. Null when its subject stands in another era. */
 export function sourceView(id: string, era: TempleEraId): EraCamera | null {
   const entry = SOURCE_MAP[id]!;
   if ((entry.era ?? 'bayis_shlishi') === era) return entry.focusAmos ?? null;
-  if (entry.era || era === 'bayis_shlishi') return null;
+  if (era === 'bayis_shlishi') return null;
+  // A source of one era can also speak of another: the altar of the Mishkan stood at Shiloh too.
+  const highlight = Object.entries(SHARED_SOURCES[era]).find(([, ids]) => ids.includes(id))?.[0];
+  if (highlight) return TEMPLE_ERA_MAP[era].highlights.find((h) => h.id === highlight)!.cameraAmos;
   if (LAMP_SOURCES.includes(id)) return LAMP_VIEWS[era];
   if (KOHEN_GADOL_SOURCES.includes(id)) return kohenGadolView(era);
-  const highlight = Object.entries(SHARED_SOURCES[era]).find(([, ids]) => ids.includes(id))?.[0];
-  return highlight ? TEMPLE_ERA_MAP[era].highlights.find((h) => h.id === highlight)!.cameraAmos : null;
+  return VESSEL_VIEWS[era]?.[id] ?? null;
 }
 
 /** True when the source speaks of something that stands in that era. */
@@ -121,10 +164,9 @@ const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceEntry): boo
 const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   langEn: ['EN', 'אנגלית'],
   tabTour: ['Tour', 'סיור'], tabSources: ['Sources', 'מקורות'], tabShittos: ['Shittos', 'שיטות'],
-  tabEras: ['4 Eras', 'ארבע תקופות'], tabAvodah: ['Avodah', 'עבודה'],
+  tabAvodah: ['Avodah', 'עבודה'],
   guide: ['Guide', 'מדריך'], guideLabel: ['Guide to the Beis HaMikdash', 'מדריך בית המקדש'],
   shittosTabHint: ['Compare opinions live in the model', 'השוואת השיטות בדגם'],
-  erasTabHint: ['Mishkan, Bayis Rishon, Bayis Sheni and Bayis Shlishi', 'המשכן, בית ראשון, בית שני ובית שלישי'],
   avodahTabHint: ['Yom Kippur and the daily Tamid, stage by stage', 'יום הכיפורים וקרבן התמיד, שלב אחר שלב'],
   walk: ['Walk', 'הליכה'], walkHint: ['Walk at eye level, 1.65 m (F)', 'הליכה בגובה העיניים, 1.65 מ׳ (כ)'],
   walkHelp: ['Walking at eye level · W A S D or arrows to walk · drag to look · Shift faster · F to fly',
@@ -139,9 +181,8 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   copyFailed: ['The link could not be copied. It is now in the address bar.', 'לא ניתן להעתיק את הקישור. הוא מופיע בשורת הכתובת.'],
   viewIn3d: ['View in 3D', 'הצגה בתלת־ממד'],
   certaintyKey: ['How certain is it?', 'מידת הוודאות'],
-  erasTitle: ['Four Eras on One Ground', 'ארבע תקופות במקום אחד'],
-  erasNote: ['Choose an era to see it in the model. Every era stands on the same place and to the same scale.',
-    'בחרו תקופה כדי לראותה בדגם. כל התקופות מוצגות באותו מקום ובאותו קנה מידה.'],
+  erasNote: ['Choose an era to see it in the model. Each is shown on the same spot and to the same scale, although the Mishkan and Shiloh stood elsewhere.',
+    'בחרו תקופה כדי לראותה בדגם. כולן מוצגות באותו מקום ובאותו קנה מידה, אף שהמשכן ושילה עמדו במקומות אחרים.'],
   highlights: ['Highlights', 'עיקרי התקופה'],
   measures: ['Measures and layout', 'מידות ומבנה'],
   footprint: ['Footprint', 'שטח'], sanctuarySize: ['Sanctuary', 'המבנה'], altarSize: ['Altar', 'המזבח'],
@@ -157,7 +198,6 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   feedbackHint: ['Feedback, issues & suggestions', 'משוב, תקלות והצעות'],
   eraFilter: ['Sources by era', 'מקורות לפי תקופה'],
   scopeCurrent: ['Current Era', 'התקופה הנוכחית'], scopeAll: ['All {0}', 'כל {0} המקורות'],
-  inEveryEra: ['Shown in all four eras', 'מוצג בכל ארבע התקופות'],
   inThirdOnly: ['Shown in Bayis Shlishi', 'מוצג בבית השלישי'],
   reportDetail: ['Report an issue or suggestion for this detail', 'דיווח על טעות או הצעה לפרט זה'],
 };
@@ -443,7 +483,7 @@ export const shittosPanel = (lang: Lang): string => `
   }).join('')}`;
 
 // ---------------------------------------------------------------------------
-// Four eras
+// Six eras
 // ---------------------------------------------------------------------------
 
 const ERA_FACTS: readonly (keyof EraText & string)[] = ['footprint', 'sanctuarySize', 'altarSize', 'laver', 'aronStatus', 'courtyardLayout'];

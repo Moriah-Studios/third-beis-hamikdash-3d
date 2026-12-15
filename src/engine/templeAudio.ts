@@ -115,27 +115,31 @@ function channelDistance(x: number, y: number, z: number) {
 
 const waterPoints: Record<TempleEraId, Vec3> = {
   mishkan: ERA_LAYOUT.mishkan.kiyor,
+  shiloh: ERA_LAYOUT.shiloh.kiyor,
   bayis_rishon: ERA_LAYOUT.bayis_rishon.sea,
-  bayis_sheni: [-34.5, ERA_LAYOUT.bayis_sheni.levels.kohanim, 7],
+  bayis_sheni_ezra: ERA_LAYOUT.bayis_sheni_ezra.kiyor,
+  bayis_sheni: ERA_LAYOUT.bayis_sheni.kiyor,
   bayis_shlishi: KIYOR.position,
 }
 
 const wing = DUCHAN.wings[1]
 const duchanX = (wing.x[0] + wing.x[1]) / 2
 const duchanZ = (wing.z[0] + wing.z[1]) / 2
+const tentPlan = (era: TempleEraId) => era === 'mishkan' || era === 'shiloh'
+const secondHouse = (era: TempleEraId) => era === 'bayis_sheni_ezra' || era === 'bayis_sheni'
 const falloff = (distance: number, radius: number) => 1 / (1 + (distance / radius) ** 2)
 
 // The host may supply a cutaway-aware override. Otherwise, keep a camera
 // flying above the roof outdoors even when it crosses the rooms on the map.
 function inSanctuary(era: TempleEraId, x: number, y: number, z: number) {
-  if (era === 'mishkan') {
+  if (tentPlan(era)) {
     const { tent } = ERA_LAYOUT.mishkan
     return x >= tent.x0 && x <= tent.x1 && Math.abs(z) <= tent.halfWidth && y >= 0 && y <= tent.height
   }
   const hall = HEICHAL.interior, inner = KODESH_HAKODASHIM.interior
-  const east = era === 'bayis_rishon' ? -74 : era === 'bayis_sheni' ? -73 : hall.x[1]
-  const floor = era === 'bayis_rishon' ? 0 : era === 'bayis_sheni' ? ERA_LAYOUT.bayis_sheni.levels.ulam : hall.y[0]
-  const height = x <= inner.x[1] ? 20 : era === 'bayis_rishon' ? ERA_LAYOUT.bayis_rishon.house.height : 40
+  const east = era === 'bayis_rishon' ? -74 : secondHouse(era) ? -73 : hall.x[1]
+  const floor = era === 'bayis_rishon' ? 0 : secondHouse(era) ? ERA_LAYOUT.bayis_sheni.levels.ulam : hall.y[0]
+  const height = era === 'bayis_sheni_ezra' ? 30 : x <= inner.x[1] ? 20 : era === 'bayis_rishon' ? ERA_LAYOUT.bayis_rishon.house.height : 40
   return x >= inner.x[0] && x <= east && Math.abs(z) <= hall.z[1] && y >= floor && y <= floor + height
 }
 
@@ -195,17 +199,16 @@ export class TempleAudio {
     this.nextMix = now + 1 / 30
     const x = cameraMeters.x / AMAH, y = cameraMeters.y / AMAH, z = cameraMeters.z / AMAH
     if (![x, y, z].every(Number.isFinite)) return
-    const era = opts.era === 'mishkan' || opts.era === 'bayis_rishon' || opts.era === 'bayis_sheni'
-      ? opts.era : 'bayis_shlishi'
+    const era = opts.era && Object.hasOwn(waterPoints, opts.era) ? opts.era as TempleEraId : 'bayis_shlishi'
     const [ax, ay, az] = ERA_LAYOUT[era].altar
-    const fireHeight = era === 'mishkan' ? 3 : era === 'bayis_rishon' ? 10
+    const fireHeight = tentPlan(era) ? 3 : era === 'bayis_rishon' ? 10
       : MIZBEACH_HAOLAH.topY - MIZBEACH_HAOLAH.position[1]
-    const fire = falloff(Math.hypot(x - ax, y - ay - fireHeight, z - az), era === 'mishkan' ? 10 : 28)
+    const fire = falloff(Math.hypot(x - ax, y - ay - fireHeight, z - az), tentPlan(era) ? 10 : 28)
     const [wx, wy, wz] = waterPoints[era]
     let waterDistance = Math.hypot(x - wx, y - wy, z - wz)
     if (era === 'bayis_shlishi') waterDistance = Math.min(waterDistance, channelDistance(x, y, z))
     const platform = era === 'bayis_shlishi' ? duchanX : 12
-    const music = era === 'mishkan' ? 0 : falloff(Math.hypot(x - platform, y - ay, Math.abs(z) - duchanZ), 24)
+    const music = tentPlan(era) ? 0 : falloff(Math.hypot(x - platform, y - ay, Math.abs(z) - duchanZ), 24)
     const inside = opts.insideSanctuary ?? inSanctuary(era, x, y, z)
     const open = inside ? 0.055 : 1
     mix.wind.gain.setTargetAtTime(0.105 * open, now, 0.65)
