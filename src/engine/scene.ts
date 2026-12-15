@@ -1,0 +1,1357 @@
+/**
+ * Rendering engine, sky, light presets, post-processing and the hills around
+ * the Temple Mount.
+ *
+ * World convention (same as src/data/dimensions.ts, but in metres):
+ *   +X east, -X west, -Z north, +Z south, +Y up.
+ *   The origin is the centre of the 500 × 500 amah platform; its floor is y = 0.
+ *
+ * Determinism: the picture depends only on `elapsed`, the preset and the
+ * camera. Nothing reads the clock and nothing is integrated between frames.
+ */
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  GLSL_NOISE, GLSL_WORLD_POSITION, createSunbeamGeometry, createVolumetricSunbeamMaterial, seededRandom,
+} from '../materials/shaders';
+import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
+import { applyBoxUV, createMaterialLibrary } from '../materials/textures';
+import type { MaterialLibrary } from '../materials/textures';
+import { VisibilitySet, detailLevels, simplifyGeometry } from './visibility';
+
+/** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
+const AMAH = 0.48;
+/** Half of the 500-amah platform: 120 m. */
+export const PLATFORM_HALF = 250 * AMAH;
+/** Paved terrace outside the outer wall, at the foot of the seven gate steps. */
+export const APPROACH_LEVEL = -3.5 * AMAH;
+const APRON_WIDTH = 14;
+const SKY_RADIUS = 6000;
+const TERRAIN_RADIUS = 4600;
+
+/**
+ * A light out of range, or a surface in full shadow, adds exactly zero. Skip the
+ * BRDF there: the House holds fifteen lamps and fires with short ranges.
+ */
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
+  'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );',
+  `if ( directLight.color.r + directLight.color.g + directLight.color.b > 0.0 ) {
+      RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+    }`);
+
+/**
+ * Multisampling shades the centre of a pixel even when a thin triangle covers only
+ * its edge, so vertex colours there are extrapolated, to values in the thousands or
+ * below zero. Bloom spreads one such pixel into a flash. Vertex tones in this model
+ * stay under 8, and no lit surface needs more than 64.
+ */
+THREE.ShaderChunk.color_fragment = THREE.ShaderChunk.color_fragment
+  .replace('diffuseColor *= vColor;', 'diffuseColor *= clamp( vColor, 0.0, 8.0 );')
+  .replace('diffuseColor.rgb *= vColor;', 'diffuseColor.rgb *= clamp( vColor, 0.0, 8.0 );');
+THREE.ShaderChunk.opaque_fragment = `
+bvec3 tbValid = lessThan( abs( outgoingLight ), vec3( 1e6 ) );
+outgoingLight = all( tbValid ) ? clamp( outgoingLight, 0.0, 64.0 ) : vec3( 0.0 );
+diffuseColor.a = clamp( diffuseColor.a, 0.0, 1.0 );
+${THREE.ShaderChunk.opaque_fragment}`;
+
+// ---------------------------------------------------------------------------
+// Time-of-day presets
+// ---------------------------------------------------------------------------
+
+export type TimeOfDay = 'tamid_morning' | 'midday' | 'tamid_afternoon' | 'twilight';
+export const TIMES_OF_DAY: readonly TimeOfDay[] = ['tamid_morning', 'midday', 'tamid_afternoon', 'twilight'];
+
+type LinearRGB = readonly [number, number, number];
+
+interface Preset {
+  /** Compass bearing of the sun or moon: 90 = east, 180 = south, 270 = west. */
+  bearing: number;
+  /** Degrees above the horizon. */
+  elevation: number;
+  sunColor: LinearRGB;
+  sunIntensity: number;
+  /** Bearing of the brightest part of the horizon. Differs from the light only at dusk. */
+  glowBearing: number;
+  glowElevation: number;
+  zenith: LinearRGB;
+  middle: LinearRGB;
+  horizonSun: LinearRGB;
+  horizonAnti: LinearRGB;
+  glow: LinearRGB;
+  discRadiance: number;
+  discSize: number;
+  moon: number;
+  stars: number;
+  clouds: number;
+  cloudLit: LinearRGB;
+  cloudShade: LinearRGB;
+  fogDensity: number;
+  hemisphere: number;
+  environment: number;
+  exposure: number;
+  bloom: number;
+  bloomThreshold: number;
+  beams: number;
+  lampGlow: number;
+}
+
+const PRESETS: Record<TimeOfDay, Preset> = {
+  // Low sun above Har HaZeisim, almost on the axis of the eastern gates. At 14°
+  // it clears the inner gate and reaches through the Heichal doorway.
+  tamid_morning: {
+    bearing: 92, elevation: 14, sunColor: [1.0, 0.74, 0.46], sunIntensity: 4.6,
+    glowBearing: 92, glowElevation: 9,
+    zenith: [0.085, 0.185, 0.44], middle: [0.30, 0.40, 0.56],
+    horizonSun: [1.25, 0.80, 0.44], horizonAnti: [0.50, 0.45, 0.50],
+    glow: [1.5, 0.86, 0.38], discRadiance: 34, discSize: 0.0135, moon: 0, stars: 0,
+    clouds: 0.75, cloudLit: [1.55, 1.05, 0.68], cloudShade: [0.50, 0.44, 0.52],
+    fogDensity: 0.00042, hemisphere: 0.28, environment: 0.95, exposure: 0.80,
+    bloom: 0.26, bloomThreshold: 2.3, beams: 1.0, lampGlow: 0.35,
+  },
+  midday: {
+    bearing: 172, elevation: 62, sunColor: [1.0, 0.95, 0.86], sunIntensity: 4.2,
+    glowBearing: 172, glowElevation: 62,
+    zenith: [0.055, 0.17, 0.48], middle: [0.17, 0.36, 0.70],
+    horizonSun: [0.66, 0.76, 0.86], horizonAnti: [0.60, 0.72, 0.85],
+    glow: [0.55, 0.52, 0.44], discRadiance: 40, discSize: 0.0105, moon: 0, stars: 0,
+    clouds: 0.55, cloudLit: [1.35, 1.35, 1.35], cloudShade: [0.66, 0.72, 0.80],
+    fogDensity: 0.00032, hemisphere: 0.25, environment: 0.85, exposure: 0.66,
+    bloom: 0.16, bloomThreshold: 2.8, beams: 0.3, lampGlow: 0.25,
+  },
+  // Half past the eighth hour, when the afternoon Tamid is brought: sun in the south-west.
+  tamid_afternoon: {
+    bearing: 236, elevation: 21, sunColor: [1.0, 0.64, 0.33], sunIntensity: 4.9,
+    glowBearing: 240, glowElevation: 15,
+    zenith: [0.075, 0.15, 0.36], middle: [0.36, 0.38, 0.46],
+    horizonSun: [1.30, 0.72, 0.32], horizonAnti: [0.54, 0.42, 0.43],
+    glow: [1.45, 0.72, 0.26], discRadiance: 32, discSize: 0.0135, moon: 0, stars: 0,
+    clouds: 0.9, cloudLit: [1.65, 0.95, 0.50], cloudShade: [0.46, 0.36, 0.42],
+    fogDensity: 0.00045, hemisphere: 0.30, environment: 1.0, exposure: 0.80,
+    bloom: 0.28, bloomThreshold: 2.3, beams: 0.85, lampGlow: 0.45,
+  },
+  // Full moon rising in the east, last light in the west.
+  twilight: {
+    bearing: 100, elevation: 24, sunColor: [0.50, 0.63, 1.0], sunIntensity: 0.42,
+    glowBearing: 268, glowElevation: 1,
+    zenith: [0.0075, 0.0125, 0.046], middle: [0.022, 0.030, 0.085],
+    horizonSun: [0.34, 0.135, 0.075], horizonAnti: [0.035, 0.038, 0.085],
+    glow: [0.30, 0.105, 0.05], discRadiance: 2.0, discSize: 0.014, moon: 1, stars: 1,
+    clouds: 0.5, cloudLit: [0.13, 0.085, 0.10], cloudShade: [0.016, 0.018, 0.045],
+    fogDensity: 0.00042, hemisphere: 0.05, environment: 1.0, exposure: 1.35,
+    bloom: 0.42, bloomThreshold: 1.35, beams: 0.0, lampGlow: 1.0,
+  },
+};
+
+/**
+ * A moment between two presets. The colours and levels mix. The light itself
+ * fades out at its own place before the next one rises at its place, so no
+ * shadow ever slides across the courts.
+ */
+function mixPresets(a: Preset, b: Preset, amount: number): Preset {
+  const color = (x: LinearRGB, y: LinearRGB): LinearRGB => [lerp(x[0], y[0], amount), lerp(x[1], y[1], amount), lerp(x[2], y[2], amount)];
+  const near = amount < 0.5 ? a : b;
+  const light = THREE.MathUtils.smoothstep(Math.abs(amount - 0.5) * 2, 0, 1);
+  return {
+    ...near,
+    sunIntensity: near.sunIntensity * light, discRadiance: near.discRadiance * light,
+    zenith: color(a.zenith, b.zenith), middle: color(a.middle, b.middle),
+    horizonSun: color(a.horizonSun, b.horizonSun), horizonAnti: color(a.horizonAnti, b.horizonAnti), glow: color(a.glow, b.glow),
+    clouds: lerp(a.clouds, b.clouds, amount), cloudLit: color(a.cloudLit, b.cloudLit), cloudShade: color(a.cloudShade, b.cloudShade),
+    stars: lerp(a.stars, b.stars, amount), fogDensity: lerp(a.fogDensity, b.fogDensity, amount),
+    hemisphere: lerp(a.hemisphere, b.hemisphere, amount), environment: lerp(a.environment, b.environment, amount),
+    // Exposure is a ratio, so it moves in equal steps of light.
+    exposure: a.exposure * (b.exposure / a.exposure) ** amount,
+    bloom: lerp(a.bloom, b.bloom, amount), bloomThreshold: lerp(a.bloomThreshold, b.bloomThreshold, amount),
+    beams: lerp(a.beams, b.beams, Math.min(1, amount * 4)), lampGlow: lerp(a.lampGlow, b.lampGlow, amount),
+    // The glow of the horizon stays in the west from afternoon to dusk.
+    glowBearing: lerp(a.glowBearing, b.glowBearing, amount), glowElevation: lerp(a.glowElevation, b.glowElevation, amount),
+  };
+}
+
+/** Unit vector for a compass bearing and an elevation, both in degrees. */
+function bearingVector(bearing: number, elevation: number, out = new THREE.Vector3()): THREE.Vector3 {
+  const b = THREE.MathUtils.degToRad(bearing);
+  const e = THREE.MathUtils.degToRad(elevation);
+  return out.set(Math.sin(b) * Math.cos(e), Math.sin(e), -Math.cos(b) * Math.cos(e));
+}
+
+// ---------------------------------------------------------------------------
+// Sky
+// ---------------------------------------------------------------------------
+
+interface SkyUniforms extends Record<string, THREE.IUniform> {
+  uTime: { value: number };
+  uSunDirection: { value: THREE.Vector3 };
+  uGlowDirection: { value: THREE.Vector3 };
+  uSunRadiance: { value: THREE.Color };
+  uZenith: { value: THREE.Color };
+  uMiddle: { value: THREE.Color };
+  uHorizonSun: { value: THREE.Color };
+  uHorizonAnti: { value: THREE.Color };
+  uGlow: { value: THREE.Color };
+  uCloudLit: { value: THREE.Color };
+  uCloudShade: { value: THREE.Color };
+  /** x: radiance, y: angular radius, z: moon amount. */
+  uDisc: { value: THREE.Vector3 };
+  uClouds: { value: number };
+  uStars: { value: number };
+}
+
+function createSkyUniforms(): SkyUniforms {
+  const color = () => ({ value: new THREE.Color() });
+  return {
+    uTime: { value: 0 },
+    uSunDirection: { value: new THREE.Vector3(1, 0, 0) },
+    uGlowDirection: { value: new THREE.Vector3(1, 0, 0) },
+    uSunRadiance: color(), uZenith: color(), uMiddle: color(),
+    uHorizonSun: color(), uHorizonAnti: color(), uGlow: color(),
+    uCloudLit: color(), uCloudShade: color(),
+    uDisc: { value: new THREE.Vector3() },
+    uClouds: { value: 0 },
+    uStars: { value: 0 },
+  };
+}
+
+/** Horizon colour. Sky and distance haze share it, so hills fade into the sky without a line. */
+const GLSL_HORIZON = /* glsl */ `
+uniform vec3 uGlowDirection;
+uniform vec3 uHorizonSun;
+uniform vec3 uHorizonAnti;
+vec3 tbHorizon(vec3 d) {
+  float g = dot(normalize(d.xz + vec2(1e-5)), normalize(uGlowDirection.xz + vec2(1e-5)));
+  return mix(uHorizonAnti, uHorizonSun, pow(g * 0.5 + 0.5, 3.5));
+}
+`;
+
+const SKY_FRAGMENT = /* glsl */ `
+varying vec3 vDirection;
+uniform float uTime;
+uniform vec3 uSunDirection;
+uniform vec3 uZenith, uMiddle, uGlow, uCloudLit, uCloudShade;
+uniform vec3 uDisc;
+uniform float uClouds, uStars;
+${GLSL_NOISE}
+${GLSL_HORIZON}
+float hg(float c, float g) {
+  return (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5));
+}
+vec3 starField(vec3 d) {
+  vec3 total = vec3(0.0);
+  for (int layer = 0; layer < 2; layer++) {
+    float scale = layer == 0 ? 90.0 : 170.0;
+    vec3 p = d * scale;
+    vec3 c = floor(p);
+    float h = tbHash13(c + float(layer) * 57.0);
+    if (h > 0.972) {
+      vec3 o = vec3(tbHash13(c + 11.0), tbHash13(c + 23.0), tbHash13(c + 37.0)) * 0.6 + 0.2;
+      float r = length(p - c - o);
+      float mag = pow(tbHash13(c + 71.0), 5.0);
+      float twinkle = 0.75 + 0.25 * sin(uTime * (1.5 + 4.0 * tbHash13(c + 5.0)) + h * 900.0);
+      vec3 tint = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.86, 0.68), tbHash13(c + 91.0));
+      total += tint * (0.16 + 2.6 * mag) * twinkle * (1.0 - smoothstep(0.02, 0.13 + 0.07 * mag, r));
+    }
+  }
+  return total;
+}
+void main() {
+  vec3 d = normalize(vDirection);
+  float e = max(d.y, 0.0);
+  float cosSun = dot(d, uSunDirection);
+  float cosGlow = dot(d, uGlowDirection);
+  // Rayleigh-like falloff: air mass thins quickly above the horizon.
+  vec3 horizon = tbHorizon(d);
+  vec3 col = mix(horizon, uMiddle, 1.0 - exp(-e * 7.5));
+  col = mix(col, uZenith, 1.0 - exp(-e * e * 4.2 - e * 0.75));
+  // Mie-like forward glow.
+  float mie = hg(cosGlow, 0.76) * 1.5 + hg(cosGlow, 0.35) * 0.9;
+  col += uGlow * mie * exp(-e * 1.4);
+
+  // High cirrus, stretched along the wind and projected on a flat layer.
+  if (uClouds > 0.0 && d.y > 0.015) {
+    vec2 p = d.xz / (d.y + 0.16);
+    p = mat2(0.92, 0.39, -0.39, 0.92) * p + vec2(uTime * 0.0016, uTime * 0.0005);
+    float warp = tbFbm2(p * 0.9 + 3.0);
+    float wisps = tbFbm2(vec2(p.x * 0.85, p.y * 3.3) + warp * 1.9);
+    float patches = smoothstep(0.40, 0.70, tbFbm2(p * 0.55 + 21.0));
+    float density = smoothstep(0.46, 0.82, wisps) * patches * uClouds;
+    density *= smoothstep(0.015, 0.20, d.y);
+    float thin = 0.35 + 0.65 * pow(max(cosGlow, 0.0), 2.0);
+    vec3 cloud = mix(uCloudShade, uCloudLit, clamp(thin * (1.25 - density * 0.6), 0.0, 1.0));
+    col = mix(col, cloud, clamp(density, 0.0, 0.85));
+  }
+  if (uStars > 0.0) {
+    col += starField(d) * uStars * smoothstep(0.03, 0.32, d.y);
+  }
+
+  float angle = acos(clamp(cosSun, -1.0, 1.0));
+  if (uDisc.x > 0.0) {
+    float disc = 1.0 - smoothstep(uDisc.y * 0.90, uDisc.y, angle);
+    vec3 discColor = vec3(1.0, 0.86, 0.62);
+    if (uDisc.z > 0.0) {
+      // Moon: grey maria on a pale face, with a soft halo.
+      vec3 side = normalize(cross(uSunDirection, vec3(0.0, 1.0, 0.0)));
+      vec3 top = cross(side, uSunDirection);
+      vec2 m = vec2(dot(d, side), dot(d, top)) / uDisc.y;
+      float maria = smoothstep(0.42, 0.66, tbFbm2(m * 1.7 + 4.2));
+      discColor = mix(vec3(1.0, 0.96, 0.86), vec3(0.56, 0.57, 0.60), maria * 0.75);
+      col += vec3(0.11, 0.13, 0.19) * exp(-angle * 11.0);
+    }
+    col = mix(col, discColor * uDisc.x, disc);
+  }
+  // Below the horizon the dome shows plain haze.
+  col = mix(horizon, col, smoothstep(-0.02, 0.012, d.y));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+function createSkyDome(uniforms: SkyUniforms, radius: number): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 48, 32),
+    new THREE.ShaderMaterial({
+      name: 'sky-dome',
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: false,
+      fog: false,
+      uniforms,
+      vertexShader: /* glsl */ `
+        varying vec3 vDirection;
+        void main() {
+          vDirection = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: SKY_FRAGMENT,
+    }));
+  dome.name = 'sky';
+  dome.renderOrder = -1000;
+  dome.frustumCulled = false;
+  return dome;
+}
+
+/**
+ * Bake image-based light for one preset: the sky above, and a sunlit
+ * limestone court below, so metal reflects warm stone and not a black floor.
+ */
+function bakeEnvironment(pmrem: THREE.PMREMGenerator, sky: SkyUniforms): THREE.WebGLRenderTarget {
+  const uniforms: SkyUniforms = { ...sky, uDisc: { value: new THREE.Vector3(0, 1, 0) }, uTime: { value: 0 } };
+  const scene = new THREE.Scene();
+  const dome = createSkyDome(uniforms, 400);
+  scene.add(dome);
+  const stone = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vP;
+      varying vec3 vN;
+      void main() {
+        vP = (modelMatrix * vec4(position, 1.0)).xyz;
+        vN = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vP;
+      varying vec3 vN;
+      uniform vec3 uSunDirection, uSunRadiance, uMiddle, uZenith;
+      ${GLSL_NOISE}
+      ${GLSL_HORIZON}
+      void main() {
+        vec3 n = normalize(vN);
+        if (dot(n, vP) > 0.0) n = -n;
+        vec3 albedo = vec3(0.74, 0.62, 0.45) * (0.82 + 0.36 * tbNoise3(floor(vP * 0.7)));
+        vec3 ambient = mix(uMiddle, 0.5 * (uHorizonSun + uHorizonAnti), 0.5) * 0.75;
+        vec3 light = uSunRadiance * max(dot(n, uSunDirection), 0.0) * 0.3183 + ambient;
+        gl_FragColor = vec4(albedo * light, 1.0);
+      }`,
+  });
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(380, 48), stone);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -3;
+  scene.add(floor);
+  // Court walls: low enough to keep the sky open, with gaps that add contrast.
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.2;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(17, i % 3 === 0 ? 17 : 10, 2), stone);
+    wall.position.set(Math.cos(a) * 36, i % 3 === 0 ? 5.5 : 2, Math.sin(a) * 36);
+    wall.rotation.y = -a + Math.PI / 2;
+    scene.add(wall);
+  }
+  const target = pmrem.fromScene(scene, 0.015, 0.1, 1000);
+  scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+  stone.dispose();
+  dome.material.dispose();
+  return target;
+}
+
+// ---------------------------------------------------------------------------
+// Terrain
+// ---------------------------------------------------------------------------
+
+function hash2(x: number, y: number): number {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = Math.imul(h ^ (h >>> 16), 2246822519);
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
+function valueNoise(x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy);
+  const b = hash2(ix + 1, iy);
+  const c = hash2(ix, iy + 1);
+  const d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * u + (c - a + (a - b + d - c) * u) * v;
+}
+/** Fractal noise, about -1..1. */
+function fbm(x: number, y: number, octaves: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  for (let i = 0; i < octaves; i++) {
+    sum += amp * (valueNoise(x, y) * 2 - 1);
+    const nx = (0.8 * x - 0.6 * y) * 2.03 + 19.1;
+    y = (0.6 * x + 0.8 * y) * 2.03 + 7.7;
+    x = nx;
+    amp *= 0.5;
+  }
+  return sum;
+}
+
+/** Smooth curve through [distance, height] points. */
+function curve(points: readonly (readonly [number, number])[]): (x: number) => number {
+  const n = points.length;
+  const slope = points.map((_, i) => {
+    const a = points[Math.max(0, i - 1)]!;
+    const b = points[Math.min(n - 1, i + 1)]!;
+    const p = points[i]!;
+    // Flat at peaks and valley floors, so the curve never overshoots.
+    if (i > 0 && i < n - 1 && (p[1] - a[1]) * (b[1] - p[1]) <= 0) return 0;
+    return (b[1] - a[1]) / (b[0] - a[0]);
+  });
+  return (x) => {
+    if (x <= points[0]![0]) return points[0]![1];
+    if (x >= points[n - 1]![0]) return points[n - 1]![1];
+    let i = 0;
+    while (x > points[i + 1]![0]) i++;
+    const [x0, y0] = points[i]!;
+    const [x1, y1] = points[i + 1]!;
+    const w = x1 - x0;
+    const t = (x - x0) / w;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return y0 * (2 * t3 - 3 * t2 + 1) + slope[i]! * w * (t3 - 2 * t2 + t)
+      + y1 * (3 * t2 - 2 * t3) + slope[i + 1]! * w * (t3 - t2);
+  };
+}
+
+// Ground height along each axis, measured from the platform floor. The shape
+// follows the real site: Kidron about 60 m below the mount to the east, Har
+// HaZeisim about 75 m above it, the shallow central valley to the west, the
+// Hinnom junction to the south, and higher ridges to the north.
+const EAST = curve([[120, -22], [165, -36], [245, -64], [290, -62], [430, -22], [600, 34], [790, 76], [930, 70], [1300, 12], [1900, -10], [2700, 30], [4600, 60]]);
+const WEST = curve([[120, -9], [160, -14], [225, -24], [300, -19], [470, 10], [680, 33], [1000, 26], [1500, 52], [2300, 64], [4600, 120]]);
+const SOUTH = curve([[120, -18], [190, -30], [340, -56], [520, -76], [640, -70], [900, -18], [1250, 36], [1700, 22], [2500, 62], [4600, 90]]);
+const NORTH = curve([[120, -9], [165, -14], [240, -15], [420, 6], [700, 24], [1050, 20], [1500, 74], [2300, 66], [4600, 120]]);
+
+/** Ground height in metres at any point outside the platform. */
+export function terrainHeightAt(x: number, z: number): number {
+  // A rounded square distance, so the valleys wrap the corners of the platform.
+  const s = Math.pow(x * x * x * x + z * z * z * z, 0.25);
+  const r2 = x * x + z * z || 1;
+  const ew = (x * x) / r2;
+  const base = ew * (x >= 0 ? EAST(s) : WEST(s)) + (1 - ew) * (z >= 0 ? SOUTH(s) : NORTH(s));
+  const far = THREE.MathUtils.smoothstep(s, 180, 1100);
+  const hills = fbm(x * 0.0021 + 5.2, z * 0.0021 - 3.1, 4) * lerp(3, 42, far);
+  const knolls = fbm(x * 0.011 + 1.7, z * 0.011 + 8.3, 3) * lerp(1.6, 7, far);
+  return Math.min(base + hills + knolls, s < 175 ? -6 : Infinity);
+}
+function lerp(a: number, b: number, t: number): number { return a + (b - a) * t; }
+
+/** Replace three's flat fog with haze that matches the sky behind each pixel. */
+function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: SkyUniforms): void {
+  shader.uniforms.uGlowDirection = sky.uGlowDirection;
+  shader.uniforms.uHorizonSun = sky.uHorizonSun;
+  shader.uniforms.uHorizonAnti = sky.uHorizonAnti;
+  shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', /* glsl */ `
+    #ifdef USE_FOG
+      vec3 tbRay = vTbWorld - cameraPosition;
+      float tbDist = length(tbRay);
+      float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, tbHorizon(tbRay / tbDist), tbHaze);
+    #endif`);
+}
+
+function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ name: 'jerusalem-ground', color: 0xffffff, roughness: 0.96, metalness: 0 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
+        vTbWorld = tbWorld4.xyz;\nvTbNormal = normal;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;\n${GLSL_NOISE}\n${GLSL_HORIZON}`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        vec3 tbN = normalize(vTbNormal);
+        vec2 tbP = vTbWorld.xz;
+        float tbSlope = 1.0 - tbN.y;
+        float tbBroad = tbFbm2(tbP * 0.0105);
+        float tbMid = tbFbm2(tbP * 0.065 + 40.0);
+        float tbFine = tbFbm2(tbP * 0.62 + 7.0);
+        vec3 tbSoil = mix(vec3(0.30, 0.185, 0.105), vec3(0.40, 0.30, 0.19), tbMid);
+        vec3 tbGrass = mix(vec3(0.30, 0.265, 0.125), vec3(0.135, 0.165, 0.065), smoothstep(0.35, 0.7, tbBroad));
+        vec3 tbRock = mix(vec3(0.46, 0.39, 0.29), vec3(0.70, 0.63, 0.50), tbFine);
+        vec3 tbCol = mix(tbSoil, tbGrass, smoothstep(0.36, 0.62, tbMid * 0.6 + tbFine * 0.4));
+        // Bare limestone on steep ground and in scattered outcrops.
+        float tbBare = smoothstep(0.10, 0.30, tbSlope + (tbMid - 0.5) * 0.28);
+        tbBare = max(tbBare, smoothstep(0.60, 0.72, tbFbm2(tbP * 0.030 + 90.0)) * 0.8);
+        tbCol = mix(tbCol, tbRock, tbBare * smoothstep(0.25, 0.6, tbFine + 0.15));
+
+        // Dry-stone terraces follow the contour lines.
+        float tbLevel = vTbWorld.y / 3.4 + (tbBroad - 0.5) * 1.1;
+        float tbAA = fwidth(tbLevel);
+        float tbStep = fract(tbLevel);
+        float tbWallBand = smoothstep(0.0, 0.03 + tbAA, tbStep) * (1.0 - smoothstep(0.24, 0.27 + tbAA, tbStep));
+        float tbTerraced = smoothstep(0.012, 0.035, tbSlope) * (1.0 - smoothstep(0.30, 0.42, tbSlope));
+        tbTerraced *= smoothstep(0.34, 0.50, tbFbm2(tbP * 0.0042 + 12.0)) * (1.0 - smoothstep(0.35, 0.9, tbAA));
+        float tbStones = 0.62 + 0.55 * tbNoise2(vec2(dot(tbP, vec2(0.8, 0.6)) * 1.7, vTbWorld.y * 3.6));
+        float tbWall = tbWallBand * tbTerraced;
+        tbCol = mix(tbCol, vec3(0.60, 0.53, 0.41) * tbStones, tbWall * 0.88);
+        tbCol *= 1.0 - 0.45 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
+        diffuseColor.rgb = tbCol * (0.78 + 0.44 * tbFine);`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        vec2 tbE = vec2(0.35, 0.0);
+        float tbG0 = tbFbm2(tbP * 0.5);
+        vec2 tbG = vec2(tbFbm2((tbP + tbE.xy) * 0.5) - tbG0, tbFbm2((tbP + tbE.yx) * 0.5) - tbG0);
+        vec3 tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 2.6);
+        // A terrace wall faces downhill.
+        vec3 tbDown = normalize(vec3(tbN.x, 0.16, tbN.z) + 1e-5);
+        tbNw = normalize(mix(tbNw, tbDown, tbWall * 0.75));
+        normal = normalize((viewMatrix * vec4(tbNw, 0.0)).xyz);`);
+    useAerialHaze(shader, sky);
+  };
+  material.customProgramCacheKey = () => 'tb-ground';
+  return material;
+}
+
+/** Shared by trees (with ragged leaf edges) and rocks. */
+function createFoliageMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ name: 'hillside-detail', vertexColors: true, roughness: 0.9, metalness: 0 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aLeaf;\nvarying float vLeaf;\nvarying vec3 vTbWorld;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
+        vTbWorld = tbWorld4.xyz;\nvLeaf = aLeaf;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vLeaf;\nvarying vec3 vTbWorld;\n${GLSL_NOISE}\n${GLSL_HORIZON}`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        float tbLeafNoise = tbNoise3(vTbWorld * 5.5) * 0.6 + tbNoise3(vTbWorld * 13.0) * 0.4;
+        diffuseColor.rgb *= mix(0.8 + 0.4 * tbLeafNoise, 0.38 + 1.15 * tbLeafNoise, vLeaf);`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        if (vLeaf > 0.5) {
+          float tbRim = abs(dot(normal, normalize(vViewPosition)));
+          if (tbLeafNoise * 0.85 + 0.12 > tbRim + 0.42) discard;
+          vec3 tbJit = vec3(tbNoise3(vTbWorld * 7.0), tbNoise3(vTbWorld * 7.0 + 19.0), tbNoise3(vTbWorld * 7.0 + 41.0)) - 0.5;
+          normal = normalize(normal + tbJit * 1.5);
+        }`);
+    useAerialHaze(shader, sky);
+  };
+  material.customProgramCacheKey = () => 'tb-foliage';
+  return material;
+}
+
+type Vec3Tuple = readonly [number, number, number];
+
+/** Set a flat colour with baked shade from bottom to top, and the leaf flag. */
+function tint(g: THREE.BufferGeometry, low: Vec3Tuple, high: Vec3Tuple, leaf: number): THREE.BufferGeometry {
+  const src = g.index ? g.toNonIndexed() : g;
+  src.deleteAttribute('uv');
+  src.computeBoundingBox();
+  const box = src.boundingBox!;
+  const p = src.getAttribute('position');
+  const colors = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const t = (p.getY(i) - box.min.y) / Math.max(1e-6, box.max.y - box.min.y);
+    for (let k = 0; k < 3; k++) colors[i * 3 + k] = lerp(low[k]!, high[k]!, t);
+  }
+  src.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  src.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(p.count).fill(leaf), 1));
+  return src;
+}
+
+/** Push vertices along their direction from the centre by smooth noise. */
+function roughen(g: THREE.BufferGeometry, amount: number, frequency: number, seed: number): THREE.BufferGeometry {
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const k = 1 + amount * (fbm(x * frequency + seed + z * 0.7, y * frequency + z * frequency * 0.9, 2) * 1.6);
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  return g;
+}
+function smoothNormalsFromCentre(g: THREE.BufferGeometry, cy: number): void {
+  const p = g.getAttribute('position');
+  const n = new Float32Array(p.count * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.set(p.getX(i), (p.getY(i) - cy) * 1.1, p.getZ(i)).normalize();
+    n.set([v.x, v.y, v.z], i * 3);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+}
+
+function oliveGeometry(detail: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const blobs: [number, number, number, number][] = detail > 0
+    ? [[0, 3.5, 0, 1.75], [1.35, 3.0, 0.4, 1.3], [-1.2, 3.1, -0.55, 1.35], [0.2, 2.95, 1.35, 1.2], [-0.3, 3.2, -1.4, 1.2]]
+    : [[0, 3.3, 0, 2.2], [1.1, 2.9, 0.5, 1.4], [-1.0, 3.0, -0.7, 1.5]];
+  blobs.forEach(([x, y, z, r], i) => {
+    const g = new THREE.IcosahedronGeometry(1, detail);
+    roughen(g, 0.34, 1.6, i * 3.7 + 1);
+    smoothNormalsFromCentre(g, 0);
+    g.scale(r, r * 0.76, r);
+    g.translate(x, y, z);
+    parts.push(tint(g, [0.060, 0.072, 0.040], [0.235, 0.265, 0.160], 1));
+  });
+  const trunk = new THREE.CylinderGeometry(0.20, 0.46, 2.6, detail > 0 ? 8 : 5, detail > 0 ? 3 : 1);
+  roughen(trunk, 0.22, 1.9, 8);
+  trunk.translate(0, 1.2, 0);
+  trunk.computeVertexNormals();
+  parts.push(tint(trunk, [0.12, 0.092, 0.068], [0.21, 0.17, 0.13], 0));
+  return mergeGeometries(parts)!;
+}
+
+function cypressGeometry(detail: number): THREE.BufferGeometry {
+  const rows = detail > 0 ? 9 : 5;
+  const points = Array.from({ length: rows + 1 }, (_, i) => {
+    const t = i / rows;
+    return new THREE.Vector2(Math.max(0.02, 1.12 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.62)), 0.75) * (1 - t * 0.42)), 0.7 + t * 10.5);
+  });
+  const body = new THREE.LatheGeometry(points, detail > 0 ? 12 : 6);
+  const p = body.getAttribute('position');
+  const segments = detail > 0 ? 12 : 6;
+  for (let i = 0; i < p.count; i++) {
+    // First and last columns share a seed, so the lathe seam stays closed.
+    const column = Math.floor(i / (rows + 1)) % segments;
+    const k = 0.80 + 0.42 * hash2(column + 3, (i % (rows + 1)) + 11);
+    p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+  }
+  body.computeVertexNormals();
+  const trunk = new THREE.CylinderGeometry(0.14, 0.22, 1.4, 6, 1);
+  trunk.translate(0, 0.5, 0);
+  return mergeGeometries([
+    tint(body, [0.030, 0.045, 0.024], [0.085, 0.125, 0.058], 1),
+    tint(trunk, [0.12, 0.085, 0.06], [0.16, 0.12, 0.085], 0),
+  ])!;
+}
+
+function rockGeometry(level: number): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, level);
+  roughen(g, 0.55, 1.15, 21);
+  g.scale(1.25, 0.62, 0.95);
+  g.computeVertexNormals();
+  return tint(g, [0.34, 0.28, 0.20], [0.66, 0.59, 0.46], 0);
+}
+
+export interface JerusalemTerrainOptions {
+  /** Pave the 240 m platform just below y = 0. Default true. */
+  deck?: boolean;
+  /** Low wall along the edge of the approach terrace. Default true. */
+  parapet?: boolean;
+  /** 0..1 share of trees and rocks. Lower it on slow machines. Default 1. */
+  vegetation?: number;
+  /** Return true where no tree or rock may stand, for example along the river. */
+  keepClear?: (x: number, z: number) => boolean;
+}
+
+export interface JerusalemTerrain {
+  readonly group: THREE.Group;
+  heightAt(x: number, z: number): number;
+  dispose(): void;
+}
+
+/**
+ * Har HaMoriah with its retaining walls, the Kidron valley, Har HaZeisim and
+ * hills on every side out to 4.6 km. The haze hides the outer edge.
+ */
+export function buildJerusalemTerrain(
+  materials: MaterialLibrary, sky: SkyUniforms, options: JerusalemTerrainOptions = {},
+): JerusalemTerrain {
+  const { deck = true, parapet = true, vegetation = 1, keepClear } = options;
+  const group = new THREE.Group();
+  group.name = 'jerusalem-terrain';
+  const owned: { dispose(): void }[] = [];
+  const own = <T extends { dispose(): void }>(item: T): T => { owned.push(item); return item; };
+
+  // Polar grid: rings get wider with distance, so detail stays near the mount.
+  const around = 432;
+  const rings = 192;
+  const inner = 112;
+  const positions = new Float32Array(around * (rings + 1) * 3);
+  for (let r = 0, o = 0; r <= rings; r++) {
+    const radius = inner * Math.pow(TERRAIN_RADIUS / inner, r / rings);
+    for (let a = 0; a < around; a++) {
+      const angle = (a / around) * Math.PI * 2;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      positions[o++] = x;
+      positions[o++] = terrainHeightAt(x, z);
+      positions[o++] = z;
+    }
+  }
+  const index = new Uint32Array(around * rings * 6);
+  for (let r = 0, o = 0; r < rings; r++) {
+    for (let a = 0; a < around; a++) {
+      const b = (a + 1) % around;
+      const i0 = r * around + a;
+      const i1 = r * around + b;
+      const i2 = i0 + around;
+      const i3 = i1 + around;
+      index[o++] = i0; index[o++] = i1; index[o++] = i2;
+      index[o++] = i1; index[o++] = i3; index[o++] = i2;
+    }
+  }
+  const whole = new THREE.BufferGeometry();
+  whole.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  whole.setIndex(new THREE.BufferAttribute(index, 1));
+  whole.computeVertexNormals();
+  const normals = whole.getAttribute('normal').array as Float32Array;
+  // Cut into tiles, so that a view draws only the hills in front of it. All tiles share their edges.
+  const ground = own(createGroundMaterial(sky));
+  const [tileA, tileR] = [36, 48];
+  for (let r0 = 0; r0 < rings; r0 += tileR) {
+    for (let a0 = 0; a0 < around; a0 += tileA) {
+      const p = new Float32Array((tileA + 1) * (tileR + 1) * 3);
+      const n = new Float32Array(p.length);
+      const tris: number[] = [];
+      for (let r = 0, o = 0; r <= tileR; r++) {
+        for (let a = 0; a <= tileA; a++, o += 3) {
+          const from = ((r0 + r) * around + ((a0 + a) % around)) * 3;
+          p.set(positions.subarray(from, from + 3), o);
+          n.set(normals.subarray(from, from + 3), o);
+          if (r === tileR || a === tileA) continue;
+          const i = o / 3;
+          tris.push(i, i + 1, i + tileA + 1, i + 1, i + tileA + 2, i + tileA + 1);
+        }
+      }
+      const g = own(new THREE.BufferGeometry());
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+      g.setIndex(tris);
+      const tile = new THREE.Mesh(g, ground);
+      tile.name = 'ground';
+      tile.receiveShadow = true;
+      group.add(tile);
+    }
+  }
+  whole.dispose();
+
+  // Retaining walls: stacked stages, each 0.3 m wider than the one above.
+  const stage = 4.8;
+  const outer = PLATFORM_HALF + APRON_WIDTH;
+  let lowest = 0;
+  for (let t = -outer; t <= outer; t += 6) {
+    lowest = Math.min(lowest, terrainHeightAt(outer, t), terrainHeightAt(-outer, t), terrainHeightAt(t, outer), terrainHeightAt(t, -outer));
+  }
+  const stone = materials.jerusalemLimestone;
+  const blockTile: [number, number] = [7.2, 7.2]; // courses of 1.2 m, larger than in the buildings
+  const stages = Math.ceil((APPROACH_LEVEL - lowest) / stage) + 1;
+  const wallParts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < stages; i++) {
+    const half = outer + i * 0.3;
+    const g = new THREE.BoxGeometry(half * 2, stage, half * 2);
+    g.translate(0, APPROACH_LEVEL - stage * (i + 0.5) - 0.02, 0);
+    wallParts.push(applyBoxUV(g, blockTile));
+  }
+  // The short face between the terrace and the platform floor.
+  const riser = new THREE.BoxGeometry(PLATFORM_HALF * 2, -APPROACH_LEVEL, PLATFORM_HALF * 2);
+  riser.translate(0, APPROACH_LEVEL / 2 - 0.04, 0);
+  wallParts.push(applyBoxUV(riser, blockTile));
+  if (parapet) {
+    for (const s of [-1, 1]) {
+      for (const along of ['x', 'z'] as const) {
+        const long = outer * 2;
+        for (const [w, h, y] of [[0.7, 0.95, 0.475], [0.95, 0.2, 1.05]] as const) {
+          const g = along === 'x' ? new THREE.BoxGeometry(long, h, w) : new THREE.BoxGeometry(w, h, long - 1.9);
+          const at = s * (outer - 0.5);
+          g.translate(along === 'x' ? 0 : at, APPROACH_LEVEL + y, along === 'x' ? at : 0);
+          wallParts.push(applyBoxUV(g, blockTile));
+        }
+      }
+    }
+  }
+  const walls = new THREE.Mesh(own(mergeGeometries(wallParts)!), stone);
+  walls.name = 'retaining-walls';
+  walls.castShadow = true;
+  walls.receiveShadow = true;
+  group.add(walls);
+
+  const pave = (half: number, y: number, name: string) => {
+    const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);
+    g.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(own(applyBoxUV(g, 4.8)), materials.courtyardPavement);
+    mesh.position.y = y;
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  pave(outer - 0.1, APPROACH_LEVEL, 'approach-terrace');
+  if (deck) pave(PLATFORM_HALF, -0.02, 'platform-deck');
+
+  // Trees and rocks, placed by seeded rejection sampling.
+  const detail = own(createFoliageMaterial(sky));
+  const rand = seededRandom(770);
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  /** `shapes` are versions from fine to coarse with their error in metres. `cell` is the size of one culled patch. */
+  const scatter = (
+    name: string, cell: number, shapes: readonly (readonly [THREE.BufferGeometry, number])[], wanted: number, minR: number, maxR: number,
+    density: (x: number, z: number, h: number, s: number) => number,
+    place: (o: THREE.Object3D, c: THREE.Color) => void, sink: number,
+  ) => {
+    const target = Math.round(wanted * vegetation);
+    for (const [geometry] of shapes) own(geometry);
+    const patches = new Map<string, { matrix: THREE.Matrix4; color: THREE.Color }[]>();
+    let n = 0;
+    for (let tries = 0; n < target && tries < target * 60; tries++) {
+      const r = Math.sqrt(lerp(minR * minR, maxR * maxR, rand()));
+      const a = rand() * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const roll = rand();
+      if (Math.max(Math.abs(x), Math.abs(z)) < outer + 9) continue;
+      if (keepClear?.(x, z)) continue;
+      const h = terrainHeightAt(x, z);
+      if (roll > density(x, z, h, r)) continue;
+      dummy.position.set(x, h - sink, z);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      place(dummy, color);
+      dummy.updateMatrix();
+      const key = `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+      if (!patches.has(key)) patches.set(key, []);
+      patches.get(key)!.push({ matrix: dummy.matrix.clone(), color: color.clone() });
+      n++;
+    }
+    for (const patch of patches.values()) {
+      const versions = shapes.map(([geometry]) => {
+        const mesh = new THREE.InstancedMesh(geometry, detail, patch.length);
+        patch.forEach((item, i) => {
+          mesh.setMatrixAt(i, item.matrix);
+          mesh.setColorAt(i, item.color);
+        });
+        mesh.name = name;
+        mesh.computeBoundingSphere();
+        owned.push(mesh);
+        return mesh;
+      });
+      group.add(detailLevels(versions, shapes.map(([, error]) => error)));
+    }
+  };
+  // Groves cover the western face of Har HaZeisim. Elsewhere trees stand in patches.
+  const grove = (x: number, z: number) => {
+    const east = THREE.MathUtils.smoothstep(x, 250, 340) * (1 - THREE.MathUtils.smoothstep(Math.abs(z) - x * 0.75, 0, 160));
+    const patch = THREE.MathUtils.smoothstep(fbm(x * 0.006 + 2, z * 0.006 + 9, 3), 0.02, 0.32);
+    return Math.max(east * (0.45 + 0.55 * patch), patch * 0.55);
+  };
+  const olive = (o: THREE.Object3D, c: THREE.Color) => {
+    const s = 0.75 + rand() * 0.75;
+    o.scale.set(s * (0.9 + rand() * 0.25), s * (0.85 + rand() * 0.3), s * (0.9 + rand() * 0.25));
+    const k = 0.8 + rand() * 0.4;
+    c.setRGB(k * (0.94 + rand() * 0.14), k, k * (0.92 + rand() * 0.2));
+  };
+  const cypress = (o: THREE.Object3D, c: THREE.Color) => {
+    const s = 0.65 + rand() * 0.75;
+    o.scale.set(s * (0.85 + rand() * 0.3), s * (0.85 + rand() * 0.4), s * (0.85 + rand() * 0.3));
+    c.setScalar(0.8 + rand() * 0.4);
+  };
+  const rock = (o: THREE.Object3D, c: THREE.Color) => {
+    const s = 0.5 + Math.pow(rand(), 3) * 3.4;
+    o.scale.set(s * (0.7 + rand() * 0.7), s * (0.5 + rand() * 0.7), s * (0.7 + rand() * 0.7));
+    o.rotation.x = (rand() - 0.5) * 0.5;
+    o.rotation.z = (rand() - 0.5) * 0.5;
+    c.setScalar(0.82 + rand() * 0.3);
+  };
+  const copse = (x: number, z: number) => THREE.MathUtils.smoothstep(fbm(x * 0.009 + 31, z * 0.009 - 4, 3), 0.05, 0.3);
+  const [olive1, olive0] = [oliveGeometry(1), oliveGeometry(0)];
+  const [cypress1, cypress0] = [cypressGeometry(1), cypressGeometry(0)];
+  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34]], 1500, 145, 620, grove, olive, 0.25);
+  scatter('olives-far', 500, [[olive0, 0], [simplifyGeometry(olive0, 1.7), 0.75]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25);
+  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28]], 380, 145, 620, (x, z) => copse(x, z) * 0.8 + 0.03, cypress, 0.3);
+  scatter('cypress-far', 500, [[cypress0, 0]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3);
+  scatter('outcrops', 200, [[rockGeometry(2), 0], [rockGeometry(1), 0.1], [rockGeometry(0), 0.26]], 2200, 143, 1250,
+    (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12);
+
+  return {
+    group,
+    heightAt: terrainHeightAt,
+    dispose() {
+      group.removeFromParent();
+      for (const item of owned) item.dispose();
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Light shafts
+// ---------------------------------------------------------------------------
+
+export interface WindowBeamOptions {
+  /** Centre of the window opening, in world metres. */
+  position: THREE.Vector3Like;
+  /** Horizontal direction from the window into the room. */
+  inward: THREE.Vector3Like;
+  /** Opening size in metres. Default 1.4 × 3.8, the Heichal clerestory. */
+  width?: number;
+  height?: number;
+  /** Length of the visible shaft in metres. Default 17. */
+  length?: number;
+  /** Default 0.32. */
+  strength?: number;
+}
+
+export interface SunbeamHandle {
+  readonly object: THREE.Mesh;
+  remove(): void;
+}
+
+interface Beam {
+  mesh: THREE.Mesh<THREE.BufferGeometry, ReturnType<typeof createVolumetricSunbeamMaterial>>;
+  strength: number;
+  aim(sun: THREE.Vector3): number;
+}
+
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+// ---------------------------------------------------------------------------
+// Engine
+// ---------------------------------------------------------------------------
+
+export interface TempleEngineOptions {
+  /** Element that receives the canvas. Default document.body. */
+  container?: HTMLElement;
+  timeOfDay?: TimeOfDay;
+  /** Vertical field of view in degrees. Default 42. */
+  fov?: number;
+  /** Default min(devicePixelRatio, 2). Use 1 for frame capture. */
+  pixelRatio?: number;
+  /** 2048 to 4096. Default 4096. */
+  shadowMapSize?: number;
+  /** Multisampling in the composer. Default 4. */
+  samples?: number;
+  /** Pass false to leave the hills out, for example while testing one object. */
+  terrain?: JerusalemTerrainOptions | false;
+  /** Wide shafts over the Azarah. Default true. */
+  azarahBeams?: boolean;
+}
+
+export class TempleEngine {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly composer: EffectComposer;
+  readonly bloom: UnrealBloomPass;
+  readonly materials: MaterialLibrary;
+  /** The sun, or the moon at twilight. */
+  readonly sun: THREE.DirectionalLight;
+  readonly hemisphere: THREE.HemisphereLight;
+  readonly terrain: JerusalemTerrain | null;
+  /** Decides what each frame has to draw. Add every static or bounded group to it. */
+  readonly visibility: VisibilitySet;
+  /** Current light facts. Effects added with `addEffect` receive these. */
+  readonly atmosphere: AtmosphereState = {
+    sunDirection: new THREE.Vector3(1, 0, 0),
+    sunRadiance: new THREE.Color(),
+    ambientRadiance: new THREE.Color(),
+    beamStrength: 0,
+    lampGlow: 1,
+  };
+
+  private readonly container: HTMLElement;
+  private readonly fixedPixelRatio: number | undefined;
+  private readonly skyUniforms = createSkyUniforms();
+  private readonly sky: ReturnType<typeof createSkyDome>;
+  private readonly pmrem: THREE.PMREMGenerator;
+  private readonly environments = new Map<string, THREE.WebGLRenderTarget>();
+  private readonly effects = new Set<AnimatedEffect>();
+  private readonly lightListeners = new Set<(state: AtmosphereState) => void>();
+  private readonly animated = new Set<{ update(elapsed: number): void }>();
+  private readonly beams = new Set<Beam>();
+  private readonly output: OutputPass;
+  private readonly shadowBox = new THREE.Box3(
+    new THREE.Vector3(-PLATFORM_HALF - 4, APPROACH_LEVEL, -PLATFORM_HALF - 4),
+    new THREE.Vector3(PLATFORM_HALF + 4, 109 * AMAH + 1, PLATFORM_HALF + 4));
+  private preset: TimeOfDay = 'tamid_morning';
+  /** The light in use: a preset, or a mix of two. */
+  private light: Preset = PRESETS.tamid_morning;
+  private interior = 0;
+  private disposed = false;
+
+  constructor(options: TempleEngineOptions = {}) {
+    const { container = document.body, timeOfDay = 'tamid_morning', fov = 42, shadowMapSize = 4096, samples = 4 } = options;
+    this.container = container;
+    this.fixedPixelRatio = options.pixelRatio;
+
+    this.renderer = new THREE.WebGLRenderer({
+      // The composer does the multisampling. The canvas only receives the finished picture.
+      antialias: false,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    // three r187 removed PCFSoftShadowMap. PCFShadowMap is now the soft filter.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.setClearColor(0x0b0a0d, 1);
+    this.renderer.domElement.style.display = 'block';
+    container.appendChild(this.renderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(fov, 16 / 9, 0.1, 12000);
+    this.camera.position.set(150, 46, 96);
+    this.camera.lookAt(-20, 14, 0);
+
+    this.scene.fog = new THREE.FogExp2(0xffffff, 0.0004);
+    this.sky = createSkyDome(this.skyUniforms, SKY_RADIUS);
+    this.scene.add(this.sky);
+
+    this.sun = new THREE.DirectionalLight(0xffffff, 1);
+    this.sun.castShadow = true;
+    const size = Math.min(shadowMapSize, this.renderer.capabilities.maxTextureSize);
+    this.sun.shadow.mapSize.set(size, size);
+    this.sun.shadow.bias = -0.00025;
+    this.sun.shadow.normalBias = 0.06;
+    this.sun.shadow.radius = 2.2;
+    this.scene.add(this.sun, this.sun.target);
+    this.hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 0.2);
+    this.scene.add(this.hemisphere);
+
+    this.visibility = new VisibilitySet(this.scene, this.renderer);
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.materials = createMaterialLibrary(this.renderer);
+    this.terrain = options.terrain === false
+      ? null
+      : buildJerusalemTerrain(this.materials, this.skyUniforms, options.terrain);
+    if (this.terrain) {
+      this.scene.add(this.terrain.group);
+      this.visibility.add(this.terrain.group);
+    }
+    if (options.azarahBeams ?? true) this.addAzarahBeams();
+
+    const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
+    // Ease in above the threshold, so highlights do not pop while the camera moves.
+    (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
+    this.composer.addPass(this.bloom);
+    this.output = new OutputPass();
+    this.composer.addPass(this.output);
+
+    this.setTimeOfDay(timeOfDay);
+    this.resize();
+    this.update(0, 0);
+  }
+
+  get timeOfDay(): TimeOfDay { return this.preset; }
+
+  setTimeOfDay(name: TimeOfDay): void {
+    this.preset = name;
+    this.applyPreset(PRESETS[name], name);
+  }
+
+  /** The light between two presets, 0..1. Reflections follow in fine steps, each baked once. */
+  blendTimeOfDay(from: TimeOfDay, to: TimeOfDay, amount: number): void {
+    const steps = 16;
+    const step = Math.round(amount * steps);
+    const key = step === 0 ? from : step === steps ? to : `${from}>${to}:${step}`;
+    this.preset = amount < 0.5 ? from : to;
+    // Bake from the exact step, so that frames drawn in any order match.
+    if (!this.environments.has(key)) this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], step / steps), key);
+    this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], amount), key);
+  }
+
+  private applyPreset(p: Preset, environment: string): void {
+    this.light = p;
+    const u = this.skyUniforms;
+    bearingVector(p.bearing, p.elevation, u.uSunDirection.value);
+    bearingVector(p.glowBearing, p.glowElevation, u.uGlowDirection.value);
+    u.uSunRadiance.value.setRGB(...p.sunColor).multiplyScalar(p.sunIntensity);
+    u.uZenith.value.setRGB(...p.zenith);
+    u.uMiddle.value.setRGB(...p.middle);
+    u.uHorizonSun.value.setRGB(...p.horizonSun);
+    u.uHorizonAnti.value.setRGB(...p.horizonAnti);
+    u.uGlow.value.setRGB(...p.glow);
+    u.uCloudLit.value.setRGB(...p.cloudLit);
+    u.uCloudShade.value.setRGB(...p.cloudShade);
+    u.uDisc.value.set(p.discRadiance, p.discSize, p.moon);
+    u.uClouds.value = p.clouds;
+    u.uStars.value = p.stars;
+
+    this.sun.color.setRGB(...p.sunColor);
+    this.sun.intensity = p.sunIntensity;
+    this.fitShadow();
+
+    const haze = u.uHorizonAnti.value.clone().lerp(u.uHorizonSun.value, 0.3);
+    const fog = this.scene.fog as THREE.FogExp2;
+    fog.color.copy(haze);
+    fog.density = p.fogDensity;
+    this.hemisphere.color.copy(u.uMiddle.value).lerp(haze, 0.4);
+    this.hemisphere.groundColor.setRGB(0.74, 0.62, 0.45).multiply(haze);
+
+    let env = this.environments.get(environment);
+    if (!env) {
+      const time = u.uTime.value;
+      u.uTime.value = 0;
+      env = bakeEnvironment(this.pmrem, u);
+      u.uTime.value = time;
+      this.environments.set(environment, env);
+    }
+    this.scene.environment = env.texture;
+
+    this.bloom.strength = p.bloom;
+    this.bloom.threshold = p.bloomThreshold;
+
+    const a = this.atmosphere;
+    a.sunDirection.copy(u.uSunDirection.value);
+    a.sunRadiance.copy(u.uSunRadiance.value);
+    a.ambientRadiance.copy(u.uMiddle.value).lerp(haze, 0.5);
+    a.beamStrength = p.beams;
+    a.lampGlow = p.lampGlow;
+    for (const effect of this.effects) effect.setAtmosphere(a);
+    for (const listener of this.lightListeners) listener(a);
+    for (const beam of this.beams) this.applyBeam(beam);
+    this.setInterior(this.interior);
+  }
+
+  /**
+   * Adjust for a camera inside a building. Sky light does not pass through
+   * walls, but image-based light ignores them. 1 lowers it and opens the
+   * exposure. Animate 0..1 as the camera crosses a doorway.
+   */
+  setInterior(amount: number): void {
+    this.interior = THREE.MathUtils.clamp(amount, 0, 1);
+    const p = this.light;
+    const dim = lerp(1, 0.34, this.interior);
+    this.scene.environmentIntensity = p.environment * dim;
+    this.hemisphere.intensity = p.hemisphere * dim;
+    this.renderer.toneMappingExposure = p.exposure * lerp(1, 1.3, this.interior);
+  }
+
+  /** Add a fire, flame or incense effect to the scene and keep it in step with time and light. */
+  addEffect<T extends AnimatedEffect>(effect: T, parent: THREE.Object3D = this.scene): T {
+    this.effects.add(effect);
+    effect.setAtmosphere(this.atmosphere);
+    parent.add(effect.object);
+    return effect;
+  }
+
+  /** Tell `listener` the light of the hour, now and at every change. */
+  onAtmosphere(listener: (state: AtmosphereState) => void): void {
+    this.lightListeners.add(listener);
+    listener(this.atmosphere);
+  }
+
+  removeEffect(effect: AnimatedEffect): void {
+    this.effects.delete(effect);
+    effect.dispose();
+  }
+
+  /** Call `update(elapsed)` on anything else each frame: water materials, moving figures. */
+  addAnimated<T extends { update(elapsed: number): void }>(item: T): T {
+    this.animated.add(item);
+    return item;
+  }
+
+  removeAnimated(item: { update(elapsed: number): void }): void { this.animated.delete(item); }
+
+  /**
+   * Shaft of light from one high window (chalonei shekufim atumim). It leans
+   * with the sun but always enters the room and falls, even when the sun is
+   * not on that side: those shafts are weaker, as light from open sky is.
+   */
+  addWindowBeam(options: WindowBeamOptions): SunbeamHandle {
+    const { position, inward, width = 1.4, height = 3.8, length = 17, strength = 0.32 } = options;
+    const into = new THREE.Vector3(inward.x, 0, inward.z).normalize();
+    const mesh = new THREE.Mesh(
+      createSunbeamGeometry(length, height * 0.5, height * 0.78, width / height),
+      createVolumetricSunbeamMaterial({ strength, softness: 1.9, dust: 0.75 }));
+    mesh.position.set(position.x, position.y, position.z);
+    mesh.material.uniforms.uSeed!.value = position.x * 0.37 + position.z * 0.11;
+    const direction = new THREE.Vector3();
+    return this.registerBeam({
+      mesh, strength,
+      aim: (sun) => {
+        direction.copy(into).multiplyScalar(0.85).addScaledVector(sun, -0.5).addScaledVector(DOWN, 0.42);
+        // Keep at least a little inward travel, so the shaft never grazes the wall.
+        const inwardPart = direction.dot(into);
+        if (inwardPart < 0.35) direction.addScaledVector(into, 0.35 - inwardPart);
+        mesh.quaternion.setFromUnitVectors(DOWN, direction.normalize());
+        return 0.5 + 0.5 * Math.max(0, -sun.dot(into));
+      },
+    });
+  }
+
+  private addAzarahBeams(): void {
+    const rand = seededRandom(310);
+    for (let i = 0; i < 6; i++) {
+      const length = 105 + rand() * 40;
+      const radius = 3.2 + rand() * 4;
+      const mesh = new THREE.Mesh(
+        createSunbeamGeometry(length, radius * 0.6, radius * 1.5),
+        createVolumetricSunbeamMaterial({ softness: 3.4, dust: 0.6 }));
+      mesh.material.uniforms.uSeed!.value = i * 1.7;
+      const foot = new THREE.Vector3(lerp(-26, 30, rand()), 2, lerp(-24, 24, (i + rand() * 0.7) / 6));
+      this.registerBeam({
+        mesh, strength: 0.042 + rand() * 0.03,
+        aim: (sun) => {
+          mesh.position.copy(foot).addScaledVector(sun, length);
+          mesh.quaternion.setFromUnitVectors(DOWN, sun.clone().negate());
+          return 1;
+        },
+      });
+    }
+  }
+
+  private registerBeam(beam: Beam): SunbeamHandle {
+    beam.mesh.name = 'sunbeam';
+    beam.mesh.renderOrder = 30;
+    this.beams.add(beam);
+    this.animated.add(beam.mesh.material);
+    this.scene.add(beam.mesh);
+    this.applyBeam(beam);
+    return {
+      object: beam.mesh,
+      remove: () => {
+        this.beams.delete(beam);
+        this.animated.delete(beam.mesh.material);
+        beam.mesh.removeFromParent();
+        beam.mesh.geometry.dispose();
+        beam.mesh.material.dispose();
+      },
+    };
+  }
+
+  private applyBeam(beam: Beam): void {
+    const p = this.light;
+    const facing = beam.aim(this.skyUniforms.uSunDirection.value);
+    const u = beam.mesh.material.uniforms;
+    u.uStrength!.value = beam.strength * p.beams * facing;
+    (u.uColor!.value as THREE.Color).setRGB(...p.sunColor).multiplyScalar(2.4);
+    beam.mesh.visible = p.beams > 0;
+  }
+
+  /**
+   * Limit shadows to a smaller region for close shots, which makes them
+   * sharper. Call without arguments to cover the whole platform again.
+   */
+  focusShadow(center?: THREE.Vector3Like, radius = 40): void {
+    if (center) {
+      this.shadowBox.min.set(center.x - radius, Math.max(center.y - radius, APPROACH_LEVEL), center.z - radius);
+      this.shadowBox.max.set(center.x + radius, center.y + radius, center.z + radius);
+    } else {
+      this.shadowBox.min.set(-PLATFORM_HALF - 4, APPROACH_LEVEL, -PLATFORM_HALF - 4);
+      this.shadowBox.max.set(PLATFORM_HALF + 4, 109 * AMAH + 1, PLATFORM_HALF + 4);
+    }
+    this.fitShadow();
+  }
+
+  /** Fit the shadow camera tightly around the shadow box as the light sees it. */
+  private fitShadow(): void {
+    const direction = this.skyUniforms.uSunDirection.value;
+    const center = this.shadowBox.getCenter(new THREE.Vector3());
+    this.sun.target.position.copy(center);
+    this.sun.position.copy(center).addScaledVector(direction, 420);
+    this.sun.target.updateMatrixWorld();
+    this.sun.updateMatrixWorld();
+    const view = new THREE.Matrix4().lookAt(this.sun.position, center, new THREE.Vector3(0, 1, 0))
+      .setPosition(this.sun.position).invert();
+    const seen = this.shadowBox.clone().applyMatrix4(view);
+    const cam = this.sun.shadow.camera;
+    cam.left = seen.min.x;
+    cam.right = seen.max.x;
+    cam.bottom = seen.min.y;
+    cam.top = seen.max.y;
+    // Casters between the box and the light still count, so keep the near plane close to the light.
+    cam.near = 1;
+    cam.far = -seen.min.z + 5;
+    cam.updateProjectionMatrix();
+  }
+
+  /**
+   * Set every animation to the absolute time `elapsed`, in seconds. `dt` is
+   * accepted for callers with an interactive loop; the picture does not use it.
+   */
+  update(_dt: number, elapsed: number): void {
+    this.skyUniforms.uTime.value = elapsed;
+    for (const effect of this.effects) effect.update(elapsed);
+    for (const item of this.animated) item.update(elapsed);
+  }
+
+  render(): void {
+    if (this.disposed) return;
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const eye = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
+    this.sky.position.copy(eye);
+    // Distant shots need depth precision more than they need a close near plane.
+    const away = Math.max(
+      Math.abs(eye.x) - PLATFORM_HALF, Math.abs(eye.z) - PLATFORM_HALF, eye.y - 109 * AMAH, 0);
+    const near = THREE.MathUtils.clamp(0.08 + away * 0.03, 0.08, 1.2);
+    if (Math.abs(near - cam.near) > 1e-4) {
+      cam.near = near;
+      cam.updateProjectionMatrix();
+    }
+    const shadow = this.sun.shadow.camera;
+    const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
+    this.visibility.update(cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
+    this.composer.render(0);
+  }
+
+  /** Fit the container, or set an exact size such as 1920 × 1080 for capture. */
+  resize(width?: number, height?: number): void {
+    const w = Math.max(1, Math.round(width ?? (this.container.clientWidth || window.innerWidth)));
+    const h = Math.max(1, Math.round(height ?? (this.container.clientHeight || window.innerHeight)));
+    const ratio = this.fixedPixelRatio ?? Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h);
+    this.composer.setPixelRatio(ratio);
+    this.composer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const effect of this.effects) effect.dispose();
+    for (const beam of this.beams) {
+      beam.mesh.geometry.dispose();
+      beam.mesh.material.dispose();
+    }
+    this.effects.clear();
+    this.animated.clear();
+    this.beams.clear();
+    this.terrain?.dispose();
+    this.materials.dispose();
+    for (const env of this.environments.values()) env.dispose();
+    this.environments.clear();
+    this.pmrem.dispose();
+    this.sky.geometry.dispose();
+    this.sky.material.dispose();
+    this.sun.shadow.dispose();
+    this.bloom.dispose();
+    this.output.dispose();
+    this.composer.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

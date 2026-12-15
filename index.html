@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0a0d" />
+    <meta name="description" content="A cinematic three-dimensional view of the Third Beis HaMikdash." />
+    <title>The Third Beis HaMikdash</title>
+    <link rel="icon" href="data:," />
+    <!-- Applies before the stylesheet arrives, so the page never flashes white. -->
+    <style>html, body { margin: 0; background: #0b0a0d; color: #f3ead6; }</style>
+    <link rel="stylesheet" href="./src/styles/base.css" />
+  </head>
+  <body>
+    <main id="app" aria-label="Three-dimensional view of the Beis HaMikdash"></main>
+    <div id="ui"></div>
+    <!-- Add the class "is-ready" to <body> to fade this out. -->
+    <div id="loader" role="status" aria-live="polite">
+      <p class="hebrew" lang="he" dir="rtl">בית המקדש השלישי</p>
+      <h1>The Third Beis HaMikdash</h1>
+      <p class="status" id="loader-status">Preparing the view…</p>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

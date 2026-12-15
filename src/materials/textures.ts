@@ -1,0 +1,1433 @@
+/**
+ * Procedural PBR materials.
+ *
+ * Every map is computed from seeded periodic noise and Canvas2D drawings, so
+ * there are no image files to load and every texture repeats without seams.
+ * For each material one height field drives the normal map, the cavity
+ * occlusion and part of the roughness, which keeps the three consistent.
+ *
+ * Maps: `map` (sRGB albedo), `normalMap` (linear), and one packed linear
+ * texture with R = occlusion, G = roughness, B = metalness. Roughness and
+ * metalness are stored as absolute values, so `material.roughness` and
+ * `material.metalness` stay at 1 and act as multipliers.
+ *
+ * Texture scale: 1 UV unit = one tile. `TILE_METERS` gives the real size of a
+ * tile. Call `applyBoxUV(geometry, TILE_METERS.jerusalemLimestone)` on a mesh
+ * and its blocks come out at the right size.
+ */
+import * as THREE from 'three';
+import { GLSL_NOISE, GLSL_WORLD_POSITION, seededRandom } from './shaders';
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+export interface MaterialLibrary {
+  /** Creamy-white polished marble with fine calcite veins. */
+  readonly avneiShish: THREE.MeshStandardMaterial;
+  /** Blue-grey sea-veined marble. Sukkah 51b. */
+  readonly avneiKachal: THREE.MeshStandardMaterial;
+  /** Green-tinted veined marble. Sukkah 51b. */
+  readonly avneiMarmora: THREE.MeshStandardMaterial;
+  /** Alternating projecting and recessed courses of all three marbles. Sukkah 51b, Bava Basra 4a. */
+  readonly marbleWaveWall: THREE.MeshStandardMaterial;
+  /** Dressed ashlar blocks with drafted margins. */
+  readonly jerusalemLimestone: THREE.MeshStandardMaterial;
+  /** Ritzpah: octagon slabs with small blue-grey squares. */
+  readonly courtyardPavement: THREE.MeshStandardMaterial;
+  /** Rounded unhewn stones under lime whitewash. Middos 3:4. */
+  readonly altarWhitewash: THREE.MeshStandardMaterial;
+  /** Red line around the Mizbeach. Middos 3:1. */
+  readonly chutHaSikra: THREE.MeshStandardMaterial;
+  readonly pureGold: THREE.MeshStandardMaterial;
+  /** Cheruvim and palms in gold relief. Yechezkel 41:18–25. */
+  readonly goldCheruvimRelief: THREE.MeshStandardMaterial;
+  /** Nechoshes mutz'hav. Yoma 38a. */
+  readonly corinthianBronze: THREE.MeshStandardMaterial;
+  readonly lebanonCedar: THREE.MeshStandardMaterial;
+  /** One whole curtain: map UV 0..1 across the full Paroches, not per metre. */
+  readonly parochesTapestry: THREE.MeshPhysicalMaterial;
+  readonly tashbetzLinen: THREE.MeshPhysicalMaterial;
+  readonly avnetFabric: THREE.MeshPhysicalMaterial;
+  readonly meilTecheiles: THREE.MeshPhysicalMaterial;
+  readonly ephodFabric: THREE.MeshPhysicalMaterial;
+  readonly silverVessel: THREE.MeshStandardMaterial;
+  readonly evenHaShtiyah: THREE.MeshStandardMaterial;
+  /**
+   * A copy of a library material with its own repeat count. It shares the GPU
+   * image data. The library owns the copy and returns the same one for the
+   * same arguments.
+   */
+  tiled(name: MaterialName, repeatU: number, repeatV: number): THREE.MeshStandardMaterial;
+  /** Build textures now instead of on first use. Builds all when `names` is omitted. */
+  prewarm(names?: readonly MaterialName[]): void;
+  dispose(): void;
+}
+
+export const MATERIAL_NAMES = [
+  'avneiShish', 'avneiKachal', 'avneiMarmora', 'marbleWaveWall', 'jerusalemLimestone',
+  'courtyardPavement', 'altarWhitewash', 'chutHaSikra', 'pureGold', 'goldCheruvimRelief',
+  'corinthianBronze', 'lebanonCedar', 'parochesTapestry', 'tashbetzLinen', 'avnetFabric',
+  'meilTecheiles', 'ephodFabric', 'silverVessel', 'evenHaShtiyah',
+] as const;
+export type MaterialName = (typeof MATERIAL_NAMES)[number];
+
+/** Real width and height of one texture tile, in metres. */
+export const TILE_METERS: Readonly<Record<MaterialName, readonly [u: number, v: number]>> = {
+  avneiShish: [3, 3],
+  avneiKachal: [3, 3],
+  avneiMarmora: [3, 3],
+  marbleWaveWall: [5.76, 5.76], // 6 courses of 2 amos
+  jerusalemLimestone: [4.8, 4.8], // 6 courses
+  courtyardPavement: [4.8, 4.8], // 4 × 4 slabs
+  altarWhitewash: [2.4, 2.4],
+  chutHaSikra: [1, 1],
+  pureGold: [0.6, 0.6],
+  goldCheruvimRelief: [2.88, 2.88],
+  corinthianBronze: [0.8, 0.8],
+  lebanonCedar: [1.92, 1.92],
+  parochesTapestry: [9.6, 19.2], // the whole curtain, 20 × 40 amos
+  tashbetzLinen: [0.16, 0.16],
+  avnetFabric: [0.16, 0.16],
+  meilTecheiles: [0.16, 0.16],
+  ephodFabric: [0.12, 0.12],
+  silverVessel: [0.6, 0.6],
+  evenHaShtiyah: [2, 2],
+};
+
+/**
+ * Give a geometry box-projected UVs measured in metres: each triangle is
+ * projected along the main axis of its normal. Vertical faces keep V upwards.
+ * Returns a non-indexed geometry, because corners need different UVs per face.
+ * Bake rotation and scale into the geometry first. `offset` moves the pattern,
+ * so separate pieces of one wall can line up.
+ */
+export function applyBoxUV(
+  geometry: THREE.BufferGeometry,
+  tile: number | readonly [number, number],
+  offset: readonly [x: number, y: number, z: number] = [0, 0, 0],
+): THREE.BufferGeometry {
+  const [tu, tv] = typeof tile === 'number' ? [tile, tile] : tile;
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  const p = g.getAttribute('position');
+  const uv = new Float32Array(p.count * 2);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, i + 1);
+    c.fromBufferAttribute(p, i + 2);
+    const n = b.clone().sub(a).cross(c.clone().sub(a));
+    const ax = Math.abs(n.x);
+    const ay = Math.abs(n.y);
+    const az = Math.abs(n.z);
+    for (let k = 0; k < 3; k++) {
+      const x = p.getX(i + k) + offset[0];
+      const y = p.getY(i + k) + offset[1];
+      const z = p.getZ(i + k) + offset[2];
+      let u: number;
+      let v: number;
+      if (ay >= ax && ay >= az) { u = x; v = -z * Math.sign(n.y || 1); }
+      else if (ax >= az) { u = -z * Math.sign(n.x); v = y; }
+      else { u = x * Math.sign(n.z); v = y; }
+      uv[(i + k) * 2] = u / tu;
+      uv[(i + k) * 2 + 1] = v / tv;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+/**
+ * Break up visible repetition on large surfaces with slow brightness and
+ * warmth changes taken from world position. Safe on any standard material.
+ */
+export function addMacroVariation(
+  material: THREE.MeshStandardMaterial, amount = 0.12, metres = 11,
+): void {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTbMacro = { value: new THREE.Vector2(amount, 1 / metres) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTbMacro;')
+      .replace('#include <begin_vertex>',
+        `#include <begin_vertex>\n${GLSL_WORLD_POSITION}\nvTbMacro = tbWorld4.xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>',
+        `#include <common>\nvarying vec3 vTbMacro;\nuniform vec2 uTbMacro;\n${GLSL_NOISE}`)
+      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+        float tbM = tbFbm3(vTbMacro * uTbMacro.y) - 0.5;
+        float tbM2 = tbNoise3(vTbMacro * uTbMacro.y * 0.37 + 31.0) - 0.5;
+        diffuseColor.rgb *= 1.0 + tbM * 2.0 * uTbMacro.x;
+        diffuseColor.rgb *= 1.0 + vec3(0.5, 0.0, -0.8) * tbM2 * uTbMacro.x;`);
+  };
+  material.customProgramCacheKey = () => 'tb-macro';
+}
+
+// ---------------------------------------------------------------------------
+// Periodic noise
+// ---------------------------------------------------------------------------
+
+const BANK = 512;
+
+function periodicPerlin(seed: number, period: number): (x: number, y: number) => number {
+  const rand = seededRandom(seed);
+  const gx = new Float32Array(period * period);
+  const gy = new Float32Array(period * period);
+  for (let i = 0; i < gx.length; i++) {
+    const a = rand() * Math.PI * 2;
+    gx[i] = Math.cos(a);
+    gy[i] = Math.sin(a);
+  }
+  return (x, y) => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const fx = x - xi;
+    const fy = y - yi;
+    const x0 = xi % period;
+    const y0 = yi % period;
+    const x1 = (x0 + 1) % period;
+    const y1 = (y0 + 1) % period;
+    const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+    const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+    const i00 = y0 * period + x0;
+    const i10 = y0 * period + x1;
+    const i01 = y1 * period + x0;
+    const i11 = y1 * period + x1;
+    const a = gx[i00]! * fx + gy[i00]! * fy;
+    const b = gx[i10]! * (fx - 1) + gy[i10]! * fy;
+    const c = gx[i01]! * fx + gy[i01]! * (fy - 1);
+    const d = gx[i11]! * (fx - 1) + gy[i11]! * (fy - 1);
+    return (a + (b - a) * u + (c - a + (a - b + d - c) * u) * v) * 1.5;
+  };
+}
+
+/** Bake octaves into a wrapping table, normalised to 0..1 with a mean near 0.5. */
+function bakeFbm(seed: number, base: number, octaves: number, gain = 0.5): Float32Array {
+  const out = new Float32Array(BANK * BANK);
+  let amp = 1;
+  let total = 0;
+  for (let o = 0; o < octaves; o++) {
+    const period = base << o;
+    const noise = periodicPerlin(seed + o * 101, period);
+    for (let y = 0; y < BANK; y++) {
+      for (let x = 0; x < BANK; x++) {
+        out[y * BANK + x]! += amp * noise((x / BANK) * period, (y / BANK) * period);
+      }
+    }
+    total += amp * amp;
+    amp *= gain;
+  }
+  // Scale by the expected spread, not by the rare extremes.
+  const k = 0.5 / (Math.sqrt(total) * 1.05);
+  for (let i = 0; i < out.length; i++) out[i] = clamp(0.5 + out[i]! * k);
+  return out;
+}
+
+interface NoiseBank {
+  /** Broad clouds: 4 cells per tile. */
+  low: Float32Array;
+  /** A second independent broad field. */
+  low2: Float32Array;
+  /** Medium detail: 16 cells per tile. */
+  mid: Float32Array;
+  /** Fine detail: 64 cells per tile. */
+  high: Float32Array;
+  /** Per-texel white noise. */
+  grain: Float32Array;
+}
+
+let sharedBank: NoiseBank | null = null;
+function noiseBank(): NoiseBank {
+  if (!sharedBank) {
+    const rand = seededRandom(4242);
+    sharedBank = {
+      low: bakeFbm(11, 4, 6),
+      low2: bakeFbm(211, 3, 6),
+      mid: bakeFbm(503, 16, 4),
+      high: bakeFbm(907, 64, 3, 0.6),
+      grain: Float32Array.from({ length: BANK * BANK }, () => rand()),
+    };
+  }
+  return sharedBank;
+}
+
+/** Bilinear wrapped lookup. Any integer multiple of u and v keeps the tile seamless. */
+function tap(table: Float32Array, u: number, v: number): number {
+  const x = (u - Math.floor(u)) * BANK;
+  const y = (v - Math.floor(v)) * BANK;
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const fx = x - xi;
+  const fy = y - yi;
+  const x0 = xi & (BANK - 1);
+  const y0 = yi & (BANK - 1);
+  const x1 = (x0 + 1) & (BANK - 1);
+  const y1 = (y0 + 1) & (BANK - 1);
+  const a = table[y0 * BANK + x0]!;
+  const b = table[y0 * BANK + x1]!;
+  const c = table[y1 * BANK + x0]!;
+  const d = table[y1 * BANK + x1]!;
+  return a + (b - a) * fx + (c - a + (a - b + d - c) * fx) * fy;
+}
+
+// ---------------------------------------------------------------------------
+// Small maths helpers
+// ---------------------------------------------------------------------------
+
+type RGB = readonly [number, number, number];
+
+function clamp(x: number, lo = 0, hi = 1): number { return x < lo ? lo : x > hi ? hi : x; }
+function lerp(a: number, b: number, t: number): number { return a + (b - a) * t; }
+function smooth(a: number, b: number, x: number): number {
+  const t = clamp((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+}
+function frac(x: number): number { return x - Math.floor(x); }
+function hex(value: string): RGB {
+  const n = parseInt(value.slice(1), 16);
+  return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+/** Repeatable 0..1 value for a pair of integers. */
+function cell(x: number, y: number, seed: number): number {
+  let h = Math.imul(x + 374761, 668265263) ^ Math.imul(y + 144665, 2147483647) ^ Math.imul(seed + 1, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// ---------------------------------------------------------------------------
+// Map builder
+// ---------------------------------------------------------------------------
+
+interface Texel {
+  r: number; g: number; b: number;
+  /** Height, roughly 0..1. */
+  h: number;
+  rough: number;
+  metal: number;
+}
+function setColor(t: Texel, c: RGB, k = 1): void { t.r = c[0] * k; t.g = c[1] * k; t.b = c[2] * k; }
+function mixColor(t: Texel, c: RGB, a: number): void {
+  t.r += (c[0] - t.r) * a;
+  t.g += (c[1] - t.g) * a;
+  t.b += (c[2] - t.b) * a;
+}
+function scaleColor(t: Texel, k: number): void { t.r *= k; t.g *= k; t.b *= k; }
+
+type Painter = (u: number, v: number, out: Texel) => void;
+
+interface MapSet { map: THREE.DataTexture; normalMap: THREE.DataTexture; orm: THREE.DataTexture }
+
+interface MapOptions {
+  width: number;
+  height?: number;
+  /** Normal strength, as height change multiplied by this per texel at 1024 px. */
+  bump: number;
+  /** Cavity darkening strength. */
+  cavity?: number;
+  anisotropy: number;
+}
+
+/** Separable wrapping box blur, two passes. */
+function blur(src: Float32Array, w: number, h: number, radius: number): Float32Array {
+  let a = src.slice();
+  let b = new Float32Array(src.length);
+  const r = Math.max(1, Math.round(radius));
+  const norm = 1 / (2 * r + 1);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < h; y++) {
+      let sum = 0;
+      for (let k = -r; k <= r; k++) sum += a[y * w + ((k + w) % w)]!;
+      for (let x = 0; x < w; x++) {
+        b[y * w + x] = sum * norm;
+        sum += a[y * w + ((x + r + 1) % w)]! - a[y * w + ((x - r + w) % w)]!;
+      }
+    }
+    [a, b] = [b, a];
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let k = -r; k <= r; k++) sum += a[((k + h) % h) * w + x]!;
+      for (let y = 0; y < h; y++) {
+        b[y * w + x] = sum * norm;
+        sum += a[((y + r + 1) % h) * w + x]! - a[((y - r + h) % h) * w + x]!;
+      }
+    }
+    [a, b] = [b, a];
+  }
+  return a;
+}
+
+function dataTexture(data: Uint8Array<ArrayBuffer>, w: number, h: number, srgb: boolean, aniso: number): THREE.DataTexture {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = aniso;
+  t.needsUpdate = true;
+  return t;
+}
+
+function buildMaps(paint: Painter, options: MapOptions): MapSet {
+  const w = options.width;
+  const h = options.height ?? w;
+  const n = w * h;
+  const albedo = new Uint8Array(n * 4);
+  const normal = new Uint8Array(n * 4);
+  const orm = new Uint8Array(n * 4);
+  const field = new Float32Array(n);
+  const t: Texel = { r: 0, g: 0, b: 0, h: 0, rough: 0.5, metal: 0 };
+  for (let y = 0, i = 0; y < h; y++) {
+    const v = (y + 0.5) / h;
+    for (let x = 0; x < w; x++, i++) {
+      t.metal = 0;
+      paint((x + 0.5) / w, v, t);
+      field[i] = t.h;
+      const o = i * 4;
+      albedo[o] = clamp(t.r) * 255 + 0.5;
+      albedo[o + 1] = clamp(t.g) * 255 + 0.5;
+      albedo[o + 2] = clamp(t.b) * 255 + 0.5;
+      albedo[o + 3] = 255;
+      orm[o + 1] = clamp(t.rough, 0.03, 1) * 255 + 0.5;
+      orm[o + 2] = clamp(t.metal) * 255 + 0.5;
+      orm[o + 3] = 255;
+    }
+  }
+  const near = blur(field, w, h, w / 200);
+  const wide = blur(field, w, h, w / 60);
+  const cavity = options.cavity ?? 1;
+  const sx = options.bump * (w / 1024) * 0.5;
+  const sy = options.bump * (h / 1024) * 0.5;
+  for (let y = 0, i = 0; y < h; y++) {
+    const up = ((y + 1) % h) * w;
+    const down = ((y - 1 + h) % h) * w;
+    for (let x = 0; x < w; x++, i++) {
+      const dx = (field[y * w + ((x + 1) % w)]! - field[y * w + ((x - 1 + w) % w)]!) * sx;
+      const dy = (field[up + x]! - field[down + x]!) * sy;
+      const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      const o = i * 4;
+      normal[o] = (-dx * inv * 0.5 + 0.5) * 255 + 0.5;
+      normal[o + 1] = (-dy * inv * 0.5 + 0.5) * 255 + 0.5;
+      normal[o + 2] = (inv * 0.5 + 0.5) * 255 + 0.5;
+      normal[o + 3] = 255;
+      const hollow = Math.max(0, near[i]! - field[i]!) * 2.2 + Math.max(0, wide[i]! - field[i]!) * 1.3;
+      orm[o] = clamp(1 - hollow * cavity, 0.25, 1) * 255 + 0.5;
+    }
+  }
+  return {
+    map: dataTexture(albedo, w, h, true, options.anisotropy),
+    normalMap: dataTexture(normal, w, h, false, options.anisotropy),
+    orm: dataTexture(orm, w, h, false, options.anisotropy),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Canvas drawings
+// ---------------------------------------------------------------------------
+
+interface Drawing { data: Uint8ClampedArray; w: number; h: number }
+
+function draw(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): Drawing {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Canvas2D is not available');
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  paint(ctx);
+  return { data: ctx.getImageData(0, 0, w, h).data, w, h };
+}
+
+/** One channel as 0..1, flipped so that row 0 is the bottom of the drawing. */
+function channel(d: Drawing, index: number): Float32Array {
+  const out = new Float32Array(d.w * d.h);
+  for (let y = 0; y < d.h; y++) {
+    const src = (d.h - 1 - y) * d.w;
+    for (let x = 0; x < d.w; x++) out[y * d.w + x] = d.data[(src + x) * 4 + index]! / 255;
+  }
+  return out;
+}
+
+/** Shape colours for a figure. Relief uses white on black; the tapestry uses thread colours. */
+interface FigureStyle { fill: string; robe: string; line: string; skin: string; lineWidth: number }
+
+/**
+ * One keruv with two faces, as in Yechezkel 41:19: a human face towards the
+ * palm on one side and a young lion's face towards the palm on the other.
+ * `x` is the centre, `base` the feet, `s` the total height.
+ */
+function drawKeruv(ctx: CanvasRenderingContext2D, x: number, base: number, s: number, style: FigureStyle): void {
+  ctx.save();
+  ctx.translate(x, base);
+  ctx.scale(s, s);
+  const lw = style.lineWidth / s;
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = style.line;
+
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    // Upper wing: long feathers sweep out and up from the shoulder.
+    for (let i = 8; i >= 0; i--) {
+      const f = i / 8;
+      const a = lerp(-1.42, 0.42, f);
+      const len = lerp(0.40, 0.25, f) * (1 + 0.16 * Math.sin(f * Math.PI));
+      const ex = 0.10 + Math.cos(a) * len * 0.92;
+      const ey = -0.67 + Math.sin(a) * len;
+      const nx = -Math.sin(a) * 0.036;
+      const ny = Math.cos(a) * 0.036;
+      ctx.fillStyle = style.fill;
+      ctx.beginPath();
+      ctx.moveTo(0.055, -0.67);
+      ctx.quadraticCurveTo((0.1 + ex) / 2 - nx * 1.6, (-0.67 + ey) / 2 - ny * 1.6, ex, ey);
+      ctx.quadraticCurveTo((0.1 + ex) / 2 + nx * 1.6, (-0.67 + ey) / 2 + ny * 1.6, 0.055, -0.60);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Short covert feathers over the wing joint.
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < 5; i++) {
+        const a = lerp(-1.3, 0.35, i / 4);
+        const d = 0.17 - row * 0.045;
+        ctx.beginPath();
+        ctx.ellipse(0.075 + Math.cos(a) * d, -0.655 + Math.sin(a) * d, 0.036, 0.02, a, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    // Lower wing folds down over the body.
+    for (let i = 0; i < 5; i++) {
+      const f = i / 4;
+      ctx.beginPath();
+      ctx.moveTo(0.06, -0.60);
+      ctx.quadraticCurveTo(0.19 - f * 0.05, -0.42, 0.155 - f * 0.085, -0.12 - f * 0.05);
+      ctx.quadraticCurveTo(0.075 - f * 0.03, -0.35, 0.045, -0.56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Robe with folds.
+  ctx.fillStyle = style.robe;
+  ctx.beginPath();
+  ctx.moveTo(-0.062, -0.66);
+  ctx.quadraticCurveTo(-0.06, -0.38, -0.105, -0.015);
+  ctx.quadraticCurveTo(0, 0.012, 0.105, -0.015);
+  ctx.quadraticCurveTo(0.06, -0.38, 0.062, -0.66);
+  ctx.quadraticCurveTo(0, -0.72, -0.062, -0.66);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  for (const k of [-0.62, -0.22, 0.22, 0.62]) {
+    ctx.beginPath();
+    ctx.moveTo(k * 0.05, -0.44);
+    ctx.quadraticCurveTo(k * 0.07, -0.2, k * 0.14, -0.03);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-0.06, -0.47);
+  ctx.quadraticCurveTo(0, -0.445, 0.06, -0.47);
+  ctx.stroke();
+
+  // Lion's mane behind the head, on the right-hand side.
+  ctx.fillStyle = style.fill;
+  for (let i = 0; i < 9; i++) {
+    const a = lerp(-1.9, 1.75, i / 8);
+    ctx.beginPath();
+    ctx.ellipse(0.018 + Math.cos(a) * 0.05, -0.765 + Math.sin(a) * 0.062, 0.028, 0.016, a, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Head: human profile to the left, lion's muzzle to the right.
+  ctx.fillStyle = style.skin;
+  ctx.beginPath();
+  ctx.moveTo(0, -0.835);
+  ctx.quadraticCurveTo(-0.045, -0.832, -0.05, -0.788);
+  ctx.lineTo(-0.063, -0.762);
+  ctx.lineTo(-0.05, -0.755);
+  ctx.lineTo(-0.052, -0.738);
+  ctx.lineTo(-0.045, -0.715);
+  ctx.quadraticCurveTo(-0.02, -0.695, 0, -0.69);
+  ctx.quadraticCurveTo(0.035, -0.695, 0.052, -0.712);
+  ctx.lineTo(0.078, -0.722);
+  ctx.lineTo(0.084, -0.752);
+  ctx.lineTo(0.05, -0.778);
+  ctx.quadraticCurveTo(0.045, -0.832, 0, -0.835);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = style.line;
+  for (const ex of [-0.032, 0.034]) {
+    ctx.beginPath();
+    ctx.ellipse(ex, -0.777, 0.008, 0.005, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Timorah: a date palm with a scaled trunk, arching fronds and fruit. */
+function drawPalm(ctx: CanvasRenderingContext2D, x: number, base: number, s: number, style: FigureStyle): void {
+  ctx.save();
+  ctx.translate(x, base);
+  ctx.scale(s, s);
+  ctx.lineWidth = style.lineWidth / s;
+  ctx.strokeStyle = style.line;
+  ctx.fillStyle = style.fill;
+  const segments = 13;
+  for (let i = 0; i < segments; i++) {
+    const y0 = -i * (0.62 / segments);
+    const w0 = lerp(0.056, 0.034, i / segments);
+    ctx.beginPath();
+    ctx.moveTo(-w0 * 0.75, y0);
+    ctx.lineTo(-w0 * 1.15, y0 - 0.048);
+    ctx.quadraticCurveTo(0, y0 - 0.070, w0 * 1.15, y0 - 0.048);
+    ctx.lineTo(w0 * 0.75, y0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    for (let f = 0; f < 5; f++) {
+      const a = lerp(-1.45, 0.55, f / 4);
+      const len = lerp(0.36, 0.30, f / 4);
+      const ex = Math.cos(a) * len * 0.80;
+      const ey = -0.66 + Math.sin(a) * len + 0.05 * f * 0.4;
+      const mx = ex * 0.5 + 0.05;
+      const my = -0.66 + (ey + 0.66) * 0.5 - 0.09;
+      for (let i = 1; i <= 11; i++) {
+        const t = i / 11;
+        const px = 2 * (1 - t) * t * mx + t * t * ex;
+        const py = (1 - t) * (1 - t) * -0.66 + 2 * (1 - t) * t * my + t * t * ey;
+        const tx = 2 * (1 - t) * mx + 2 * t * (ex - mx);
+        const ty = 2 * (1 - t) * (my + 0.66) + 2 * t * (ey - my);
+        const dir = Math.atan2(ty, tx);
+        const leaf = 0.062 * (1 - 0.55 * t) * Math.min(1, t * 4);
+        for (const k of [-1, 1]) {
+          const la = dir + k * 0.85;
+          ctx.beginPath();
+          ctx.ellipse(px + Math.cos(la) * leaf * 0.8, py + Math.sin(la) * leaf * 0.8, leaf, 0.0105, la, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.beginPath();
+      ctx.moveTo(0, -0.66);
+      ctx.quadraticCurveTo(mx, my, ex, ey);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 10; i++) {
+      ctx.beginPath();
+      ctx.arc(0.062 + ((i * 7) % 4) * 0.015, -0.60 + Math.floor(i / 3) * 0.026, 0.0125, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawRosette(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, centre: string, line: string): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = line;
+  ctx.lineWidth = Math.max(1, r * 0.07);
+  for (let ring = 0; ring < 2; ring++) {
+    const len = r * (ring === 0 ? 1 : 0.6);
+    ctx.fillStyle = fill;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + ring * (Math.PI / 8);
+      ctx.beginPath();
+      ctx.ellipse(Math.cos(a) * len * 0.56, Math.sin(a) * len * 0.56, len * 0.44, len * 0.23, a, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = centre;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.19, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Painters
+// ---------------------------------------------------------------------------
+
+/** Thin, wandering vein lines. Returns 0..1. `k` must be an integer. */
+function vein(n: NoiseBank, u: number, v: number, k: number, sharp: number, warp: number, ox: number): number {
+  const wu = tap(n.low2, u + ox, v + ox * 1.7) - 0.5;
+  const wv = tap(n.low, u * 2 + ox * 2.1, v * 2) - 0.5;
+  const f = tap(n.low, u * k + wu * warp + ox, v * k + wv * warp + ox * 0.37);
+  return Math.pow(1 - Math.min(1, Math.abs(f - 0.5) * 2), sharp);
+}
+
+interface Marble { base: RGB; cloud: RGB; vein: RGB; pale: RGB; veinAmount: number; cloudAmount: number }
+const SHISH: Marble = {
+  base: hex('#F3EDE1'), cloud: hex('#E7DDCB'), vein: hex('#B9AA93'), pale: hex('#FCF9F2'), veinAmount: 0.5, cloudAmount: 0.6,
+};
+const KACHAL: Marble = {
+  base: hex('#7D94A6'), cloud: hex('#566F86'), vein: hex('#DCE6EA'), pale: hex('#A9BCC8'), veinAmount: 0.62, cloudAmount: 0.85,
+};
+const MARMORA: Marble = {
+  base: hex('#A5BCA6'), cloud: hex('#7C9C86'), vein: hex('#E9F0E2'), pale: hex('#C6D6C2'), veinAmount: 0.6, cloudAmount: 0.8,
+};
+
+function paintMarble(n: NoiseBank, m: Marble, u: number, v: number, t: Texel, ox: number): void {
+  const cloud = tap(n.low, u + ox, v * 2 + ox * 0.6);
+  const cloud2 = tap(n.low2, u * 2 + ox * 1.3, v * 3 + ox);
+  setColor(t, m.base);
+  mixColor(t, m.cloud, smooth(0.38, 0.85, cloud) * m.cloudAmount);
+  mixColor(t, m.pale, smooth(0.5, 0.85, cloud2) * 0.6);
+  const broad = vein(n, u, v, 1, 13, 0.35, ox + 0.13);
+  const fine = vein(n, u, v, 2, 24, 0.28, ox + 0.57);
+  const hair = vein(n, u, v, 3, 34, 0.22, ox + 0.81);
+  const presence = smooth(0.35, 0.65, tap(n.low2, u + ox * 3, v + 0.3));
+  const total = clamp(broad * 0.55 * (0.4 + presence) + fine * 0.6 * presence + hair * 0.4);
+  mixColor(t, m.vein, total * m.veinAmount);
+  const grain = tap(n.high, u * 3, v * 3) - 0.5;
+  scaleColor(t, 1 + grain * 0.035);
+  t.h = 0.5 + grain * 0.015 - total * 0.02;
+  t.rough = 0.23 + (cloud - 0.5) * 0.08 + total * 0.06 + grain * 0.04;
+}
+
+function marblePainter(m: Marble, ox: number): Painter {
+  const n = noiseBank();
+  return (u, v, t) => paintMarble(n, m, u, v, t, ox);
+}
+
+/** Edge profile of a block: 0 in the joint, 1 on the face. Distances in tile units. */
+function blockEdge(d: number, joint: number, bevel: number): number { return smooth(joint, joint + bevel, d); }
+
+interface Course { cuts: number[] }
+function makeCourses(rows: number, min: number, max: number, seed: number): Course[] {
+  const rand = seededRandom(seed);
+  return Array.from({ length: rows }, () => {
+    const count = min + Math.floor(rand() * (max - min + 1));
+    const shift = rand();
+    const widths = Array.from({ length: count }, () => 0.75 + rand() * 0.5);
+    const total = widths.reduce((a, b) => a + b, 0);
+    let at = shift;
+    return { cuts: widths.map((w) => { const c = frac(at); at += w / total; return c; }).sort((a, b) => a - b) };
+  });
+}
+/** Distance to the nearest vertical joint, and the block index, with wrap-around. */
+function blockAt(course: Course, u: number): { d: number; id: number; left: number } {
+  const cuts = course.cuts;
+  let id = cuts.length - 1;
+  for (let i = 0; i < cuts.length; i++) if (u >= cuts[i]!) id = i;
+  if (u < cuts[0]!) id = cuts.length - 1;
+  const left = frac(u - cuts[id]!);
+  const right = frac(cuts[(id + 1) % cuts.length]! - u);
+  return { d: Math.min(left, right), id, left };
+}
+
+function marbleWaveWallPainter(): Painter {
+  const n = noiseBank();
+  const rows = 6;
+  const courses = makeCourses(rows, 3, 3, 71);
+  const order = [SHISH, KACHAL, MARMORA];
+  return (u, v, t) => {
+    const row = Math.min(rows - 1, Math.floor(v * rows));
+    const fy = v * rows - row;
+    const block = blockAt(courses[row]!, u);
+    const ox = cell(block.id, row, 5) * 7;
+    // Veins run in long horizontal swells, so each course looks like moving water.
+    const swell = Math.sin(u * Math.PI * 4 + row * 1.9) * 0.022 + Math.sin(u * Math.PI * 10 + row * 4.1) * 0.007;
+    paintMarble(n, order[row % 3]!, u, v + swell, t, ox);
+    const flow = Math.pow(1 - Math.abs(tap(n.low, u * 2 + ox, (v + swell * 2.2) * 7 + ox) - 0.5) * 2, 9);
+    mixColor(t, order[row % 3]!.vein, flow * 0.3);
+    scaleColor(t, 0.95 + cell(block.id, row, 9) * 0.09);
+    // One course stands out, the next stands back (Sukkah 51b).
+    const out = row % 2 === 0 ? 1 : 0;
+    const dy = Math.min(fy, 1 - fy) / rows;
+    const edge = blockEdge(Math.min(block.d, dy), 0.0007, 0.0045);
+    // The face of each course is slightly rounded, like the back of a wave.
+    const round = Math.sin(fy * Math.PI);
+    t.h = t.h * 0.4 + 0.16 + edge * 0.10 + out * 0.30 * smooth(0, 0.05, fy) * smooth(0, 0.05, 1 - fy) + round * 0.16;
+    const joint = 1 - smooth(0.0005, 0.0016, Math.min(block.d, dy));
+    mixColor(t, [0.46, 0.45, 0.42], joint * 0.5);
+    // Recessed courses sit in the shadow of the one above.
+    if (!out) scaleColor(t, 1 - 0.17 * smooth(0.82, 1, fy));
+    t.rough = lerp(t.rough, 0.75, joint);
+  };
+}
+
+function limestonePainter(): Painter {
+  const n = noiseBank();
+  const rows = 6;
+  const courses = makeCourses(rows, 2, 4, 1948);
+  const warm = hex('#E3D0A9');
+  const cream = hex('#EFE3C8');
+  const honey = hex('#CFB380');
+  const grey = hex('#CBC2AE');
+  return (u, v, t) => {
+    const row = Math.min(rows - 1, Math.floor(v * rows));
+    const fy = v * rows - row;
+    const block = blockAt(courses[row]!, u);
+    const id = cell(block.id, row, 3);
+    const tone = cell(block.id, row, 8);
+    const dy = Math.min(fy, 1 - fy) / rows;
+    const wobble = (tap(n.mid, u * 2, v * 2) - 0.5) * 0.0022;
+    const d = Math.min(block.d, dy) + wobble;
+    const face = blockEdge(d, 0.0016, 0.0028);
+    const boss = smooth(0.0135, 0.0185, d); // raised centre inside the drafted margin
+    const ox = id * 5;
+    const cloud = tap(n.low, u * 2 + ox, v * 2 + ox);
+    const mid = tap(n.mid, u * 2 + ox, v * 2);
+    const fine = tap(n.high, u * 3, v * 3);
+    setColor(t, cream);
+    mixColor(t, warm, 0.25 + 0.6 * tone);
+    mixColor(t, honey, smooth(0.5, 0.9, cloud) * 0.5 * id);
+    mixColor(t, grey, smooth(0.55, 0.9, tap(n.low2, u + ox, v * 3)) * 0.45);
+    // Fossil pits and quarry grain.
+    const pit = smooth(0.70, 0.86, tap(n.mid, u * 5 + ox, v * 5 + 0.2));
+    scaleColor(t, 0.93 + tone * 0.11 + (mid - 0.5) * 0.12 + (fine - 0.5) * 0.10);
+    mixColor(t, [0.60, 0.50, 0.36], pit * 0.38);
+    // Comb-tool strokes on the margin only.
+    const comb = boss < 0.5 ? (tap(n.grain, u * 2, v * 2) - 0.5) * 0.05 : 0;
+    const joint = 1 - smooth(0.0006, 0.0026, d);
+    mixColor(t, [0.44, 0.37, 0.27], joint * 0.72);
+    // Rain streaks below each joint.
+    const streak = smooth(0.55, 0.8, tap(n.mid, u * 3, v * 0 + row * 0.17)) * smooth(0.4, 1, fy);
+    scaleColor(t, 1 - streak * 0.09);
+    t.h = 0.12 + face * 0.42 + boss * 0.22 + (mid - 0.5) * 0.16 * boss + (fine - 0.5) * 0.06 + comb - pit * 0.10;
+    t.rough = clamp(0.80 + (fine - 0.5) * 0.16 + joint * 0.1 - boss * 0.04, 0, 1);
+  };
+}
+
+function pavementPainter(): Painter {
+  const n = noiseBank();
+  const cells = 4;
+  const creams: RGB[] = [hex('#EFE8D8'), hex('#E6D9BE'), hex('#F3EEE3'), hex('#DFD2B9')];
+  const blue = hex('#9FB0BA');
+  return (u, v, t) => {
+    const gx = u * cells;
+    const gy = v * cells;
+    const cx = Math.floor(gx);
+    const cy = Math.floor(gy);
+    const fx = gx - cx - 0.5;
+    const fy = gy - cy - 0.5;
+    const ax = Math.abs(fx);
+    const ay = Math.abs(fy);
+    // Octagon: cut each square's corner along ax + ay = k.
+    const k = 0.70;
+    const diag = (k - ax - ay) * Math.SQRT1_2;
+    const inOct = diag > 0;
+    const dEdge = inOct ? Math.min(0.5 - ax, 0.5 - ay, diag) : -diag;
+    let sx = cx;
+    let sy = cy;
+    if (!inOct) { sx = Math.round(gx) % cells; sy = Math.round(gy) % cells; }
+    const id = cell(sx, sy, inOct ? 21 : 22);
+    const ox = id * 9;
+    const cloud = tap(n.low, u * 2 + ox, v * 2 + ox * 0.5);
+    const mid = tap(n.mid, u * 2 + ox, v * 2);
+    const fine = tap(n.high, u * 3, v * 3);
+    if (inOct) setColor(t, creams[Math.floor(cell(sx, sy, 23) * 4) & 3]!);
+    else setColor(t, blue);
+    const veins = vein(n, u, v, 2, 22, 0.25, ox);
+    mixColor(t, inOct ? [0.70, 0.64, 0.53] : [0.86, 0.90, 0.92], veins * 0.28);
+    scaleColor(t, 0.95 + id * 0.07 + (cloud - 0.5) * 0.14 + (fine - 0.5) * 0.05);
+    const wob = (mid - 0.5) * 0.006;
+    const face = smooth(0.006, 0.022, dEdge + wob);
+    const joint = 1 - smooth(0.004, 0.012, dEdge + wob);
+    mixColor(t, [0.56, 0.51, 0.43], joint * 0.8);
+    t.h = 0.35 + face * 0.28 + id * 0.05 + (mid - 0.5) * 0.06 + (fine - 0.5) * 0.02;
+    // Worn smooth in the middle of a slab, rougher at the edges.
+    t.rough = 0.42 + (cloud - 0.5) * 0.18 + (1 - smooth(0.02, 0.16, dEdge)) * 0.12 + joint * 0.4 + (fine - 0.5) * 0.1;
+  };
+}
+
+function whitewashPainter(): Painter {
+  const n = noiseBank();
+  const cells = 7;
+  return (u, v, t) => {
+    const wu = u * cells + (tap(n.low, u * 2, v * 2) - 0.5) * 0.8;
+    const wv = v * cells * 1.25;
+    const rows = Math.round(cells * 1.25 - 0.75); // 8 rows
+    const y = (wv / (cells * 1.25)) * rows + (tap(n.low2, u * 2, v * 2) - 0.5) * 0.6;
+    const ix = Math.floor(wu);
+    const iy = Math.floor(y);
+    let f1 = 9;
+    let f2 = 9;
+    let id = 0;
+    for (let j = -1; j <= 1; j++) {
+      for (let i = -1; i <= 1; i++) {
+        const qx = ((ix + i) % cells + cells) % cells;
+        const qy = ((iy + j) % rows + rows) % rows;
+        const dx = ix + i + 0.15 + 0.7 * cell(qx, qy, 31) - wu;
+        const dy = iy + j + 0.15 + 0.7 * cell(qx, qy, 32) - y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < f1) { f2 = f1; f1 = d; id = cell(qx, qy, 33); } else if (d < f2) f2 = d;
+      }
+    }
+    const gap = f2 - f1;
+    const stone = smooth(0.0, 0.34, gap);
+    const dome = Math.sqrt(clamp(1 - f1 * f1 * 1.25));
+    const mid = tap(n.mid, u * 2, v * 2);
+    const fine = tap(n.high, u * 2, v * 2);
+    // Brushed lime: faint strokes running along the wall.
+    const brush = tap(n.mid, u, v * 4 + 0.3);
+    setColor(t, [0.965, 0.958, 0.935]);
+    scaleColor(t, 0.965 + id * 0.025 + (brush - 0.5) * 0.06 + (fine - 0.5) * 0.04);
+    mixColor(t, [0.80, 0.76, 0.69], (1 - smooth(0.0, 0.14, gap)) * 0.42);
+    const worn = smooth(0.72, 0.92, tap(n.low, u * 3, v * 3));
+    mixColor(t, [0.83, 0.78, 0.68], worn * 0.3);
+    t.h = 0.1 + stone * 0.42 + dome * stone * 0.40 + (mid - 0.5) * 0.12 + (fine - 0.5) * 0.05 + (brush - 0.5) * 0.04;
+    t.rough = 0.90 + (fine - 0.5) * 0.12;
+  };
+}
+
+function sikraPainter(): Painter {
+  const n = noiseBank();
+  const red = hex('#B51D24');
+  return (u, v, t) => {
+    const brush = tap(n.mid, u, v * 4);
+    const mid = tap(n.mid, u * 2, v * 2);
+    const fine = tap(n.high, u * 2, v * 2);
+    setColor(t, red, 1 + (brush - 0.5) * 0.32 + (fine - 0.5) * 0.16);
+    mixColor(t, [0.80, 0.22, 0.17], smooth(0.6, 0.9, mid) * 0.35);
+    mixColor(t, [0.46, 0.06, 0.08], smooth(0.6, 0.9, 1 - brush) * 0.4);
+    t.h = 0.5 + (brush - 0.5) * 0.35 + (mid - 0.5) * 0.3 + (fine - 0.5) * 0.12;
+    t.rough = 0.78 + (fine - 0.5) * 0.2;
+  };
+}
+
+/** Overlapping shallow hammer marks. `cells` marks per tile side. */
+function hammer(u: number, v: number, cells: number, seed: number): number {
+  const x = u * cells;
+  const y = v * cells;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  let f1 = 9;
+  for (let j = -1; j <= 1; j++) {
+    for (let i = -1; i <= 1; i++) {
+      const qx = ((ix + i) % cells + cells) % cells;
+      const qy = ((iy + j) % cells + cells) % cells;
+      const dx = ix + i + cell(qx, qy, seed) - x;
+      const dy = iy + j + cell(qx, qy, seed + 1) - y;
+      f1 = Math.min(f1, dx * dx + dy * dy);
+    }
+  }
+  return Math.min(1, f1);
+}
+
+function metalPainter(color: RGB, patina: RGB, o: {
+  metal: number; rough: number; cells: number; dent: number; patinaAmount: number; seed: number;
+}): Painter {
+  const n = noiseBank();
+  return (u, v, t) => {
+    const marks = hammer(u, v, o.cells, o.seed);
+    const cloud = tap(n.low, u * 2 + o.seed, v * 2);
+    const mid = tap(n.mid, u * 2, v * 2 + o.seed * 0.3);
+    const fine = tap(n.high, u * 2, v * 2);
+    const scratch = tap(n.high, u, v * 6) - 0.5;
+    setColor(t, color, 0.97 + (cloud - 0.5) * 0.08 + marks * 0.03);
+    mixColor(t, patina, smooth(0.55, 0.95, cloud * 0.7 + mid * 0.4) * o.patinaAmount);
+    t.h = 0.5 + marks * o.dent + (mid - 0.5) * 0.05 + (fine - 0.5) * 0.012;
+    t.rough = o.rough + (cloud - 0.5) * 0.10 + (mid - 0.5) * 0.07 + scratch * 0.05 + o.patinaAmount * 0.12 * smooth(0.6, 0.95, cloud);
+    t.metal = o.metal;
+  };
+}
+
+function reliefPainter(size: number): Painter {
+  const n = noiseBank();
+  const style: FigureStyle = { fill: '#e6e6e6', robe: '#ffffff', line: '#4a4a4a', skin: '#ffffff', lineWidth: size / 320 };
+  const d = draw(size, size, (ctx) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, size, size);
+    const band = size * 0.105;
+    for (const y of [0, size - band]) {
+      // Raised border strips with rosettes between them.
+      ctx.fillStyle = '#9a9a9a';
+      ctx.fillRect(0, y + band * 0.04, size, band * 0.11);
+      ctx.fillRect(0, y + band * 0.85, size, band * 0.11);
+      for (let i = 0; i < 8; i++) {
+        drawRosette(ctx, ((i + 0.5) / 8) * size, y + band * 0.5, band * 0.31, '#d8d8d8', '#ffffff', '#383838');
+        ctx.fillStyle = '#bdbdbd';
+        ctx.beginPath();
+        ctx.arc((i / 8) * size, y + band * 0.5, band * 0.085, 0, Math.PI * 2);
+        ctx.fill();
+        if (i === 0) {
+          ctx.beginPath();
+          ctx.arc(size, y + band * 0.5, band * 0.085, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    const base = size * 0.865;
+    const tall = size * 0.75;
+    drawKeruv(ctx, size * 0.27, base, tall, style);
+    // The palm sits across the seam, so the repeat reads keruv, palm, keruv, palm.
+    drawPalm(ctx, size * 0.77, base, tall, style);
+    ctx.fillStyle = '#8a8a8a';
+    ctx.fillRect(0, base, size, size * 0.011);
+  });
+  const mask = channel(d, 0);
+  const soft = blur(mask, size, size, size / 420);
+  const pillow = blur(mask, size, size, size / 70);
+  const gold = hex('#F0C04A');
+  const deep = hex('#B57A1E');
+  return (u, v, t) => {
+    const i = Math.min(size - 1, Math.floor(v * size)) * size + Math.min(size - 1, Math.floor(u * size));
+    const s = soft[i]!;
+    const p = pillow[i]!;
+    const marks = hammer(u, v, 46, 61);
+    const mid = tap(n.mid, u * 2, v * 2);
+    const relief = s * 0.46 + p * 0.46 * smooth(0.05, 0.5, s);
+    t.h = relief + (1 - smooth(0, 0.25, s)) * marks * 0.045 + (mid - 0.5) * 0.02;
+    setColor(t, gold);
+    // Darker tone collects in the ground and the engraved lines.
+    const recess = 1 - smooth(0.05, 0.65, s);
+    mixColor(t, deep, recess * 0.5);
+    scaleColor(t, 0.97 + (mid - 0.5) * 0.1);
+    t.rough = lerp(0.20, 0.40, recess) + (mid - 0.5) * 0.09;
+    t.metal = 0.94;
+  };
+}
+
+function cedarPainter(): Painter {
+  const n = noiseBank();
+  const light = hex('#A5633A');
+  const dark = hex('#5A2E18');
+  const red = hex('#8A4526');
+  const planks = 4;
+  return (u, v, t) => {
+    const p = Math.min(planks - 1, Math.floor(u * planks));
+    const fu = u * planks - p;
+    const ox = cell(p, 0, 41) * 5;
+    // Grain runs up the plank; broad noise bends the rings into cathedral arches.
+    const bend = tap(n.low, u + ox, v + ox) - 0.5;
+    const ring = frac(fu * 5 + bend * 3.6 + Math.round(ox * 3));
+    const late = Math.pow(ring, 2.6) * (1 - smooth(0.93, 1, ring));
+    const fibre = tap(n.high, u * 6 + ox, v);
+    const pores = smooth(0.68, 0.85, tap(n.high, u * 8 + ox, v * 1 + 0.4));
+    setColor(t, light);
+    mixColor(t, red, 0.35 + bend * 0.6);
+    mixColor(t, dark, late * 0.62);
+    scaleColor(t, 0.9 + cell(p, 0, 42) * 0.16 + (fibre - 0.5) * 0.22);
+    mixColor(t, dark, pores * 0.35);
+    const du = Math.min(fu, 1 - fu) / planks;
+    // Carved panels: a bead, then a recessed field with a raised centre.
+    const pv = frac(v * 2);
+    const dv = Math.min(pv, 1 - pv) / 2;
+    const inset = Math.min(du - 0.030, dv - 0.036);
+    const groove = Math.exp(-Math.pow(inset / 0.0042, 2)) + 0.7 * Math.exp(-Math.pow((inset - 0.017) / 0.0034, 2));
+    const field = smooth(0.0, 0.010, inset) * 0.14;
+    const seam = 1 - smooth(0.0006, 0.0024, du);
+    t.h = 0.62 - field - groove * 0.20 - seam * 0.4 - late * 0.035 + (fibre - 0.5) * 0.05 - pores * 0.04;
+    scaleColor(t, 1 - groove * 0.30 - seam * 0.5);
+    t.rough = 0.52 + late * 0.08 + (fibre - 0.5) * 0.16 + seam * 0.3;
+  };
+}
+
+/** Over-and-under thread relief. Returns height 0..1 and which thread is on top. */
+function weave(u: number, v: number, threads: number, threadsV = threads): { h: number; warp: boolean } {
+  const x = u * threads;
+  const y = v * threadsV;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix - 0.5;
+  const fy = y - iy - 0.5;
+  const warp = ((ix + iy) & 1) === 0;
+  const across = warp ? fx : fy;
+  const along = warp ? fy : fx;
+  const round = Math.sqrt(clamp(1 - across * across * 3.6));
+  return { h: round * (0.62 + 0.38 * Math.cos(along * Math.PI)), warp };
+}
+
+const TECHEILES = hex('#1A4B8C');
+const ARGAMAN = hex('#6B1D5E');
+const SHANI = hex('#A81C24');
+const SHESH = hex('#F6F3EA');
+const THREAD_GOLD = hex('#E2B24A');
+
+function parochesPainter(w: number, h: number): Painter {
+  const n = noiseBank();
+  const css = { t: '#1A4B8C', a: '#6B1D5E', s: '#A81C24', l: '#F6F3EA', g: '#E2B24A', dark: '#12294f' };
+  const d = draw(w, h, (ctx) => {
+    ctx.fillStyle = css.t;
+    ctx.fillRect(0, 0, w, h);
+    // Nested borders, outermost first.
+    const u = w / 100;
+    const frame = (inset: number, width: number, color: string) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width * u;
+      ctx.lineJoin = 'miter';
+      ctx.strokeRect((inset + width / 2) * u, (inset + width / 2) * u, w - (inset * 2 + width) * u, h - (inset * 2 + width) * u);
+      ctx.lineJoin = 'round';
+    };
+    frame(0, 2.2, css.l);
+    frame(2.2, 1.0, css.g);
+    frame(3.2, 7.2, css.s);
+    frame(10.4, 0.8, css.g);
+    frame(11.2, 3.6, css.a);
+    frame(14.8, 0.8, css.g);
+    frame(15.6, 1.2, css.l);
+
+    // Diamond chain in the scarlet border.
+    const alongFrame = (inset: number, step: number, item: (x: number, y: number, i: number) => void) => {
+      const x0 = inset * u;
+      const x1 = w - inset * u;
+      const y0 = inset * u;
+      const y1 = h - inset * u;
+      const nx = Math.round((x1 - x0) / (step * u));
+      const ny = Math.round((y1 - y0) / (step * u));
+      for (let i = 0; i <= nx; i++) {
+        item(lerp(x0, x1, i / nx), y0, i);
+        item(lerp(x0, x1, i / nx), y1, i);
+      }
+      for (let i = 1; i < ny; i++) {
+        item(x0, lerp(y0, y1, i / ny), i);
+        item(x1, lerp(y0, y1, i / ny), i);
+      }
+    };
+    const diamond = (x: number, y: number, r: number, fill: string) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+      ctx.fill();
+    };
+    alongFrame(6.8, 5.8, (x, y, i) => {
+      if (i % 2 === 0) drawRosette(ctx, x, y, 2.9 * u, css.g, css.l, '#5e1015');
+      else { diamond(x, y, 2.4 * u, css.l); diamond(x, y, 1.6 * u, css.t); diamond(x, y, 0.7 * u, css.g); }
+    });
+    alongFrame(13, 2.9, (x, y, i) => diamond(x, y, 1.15 * u, i % 2 === 0 ? css.g : css.l));
+
+    // Field: three registers of facing keruvim and palms, parted by bands.
+    const left = 16.8 * u;
+    const right = w - left;
+    const top = 16.8 * u;
+    const bottom = h - top;
+    const grounds = [css.t, css.a, css.t];
+    const registers = grounds.length;
+    const rh = (bottom - top) / registers;
+    const gold: FigureStyle = { fill: css.g, robe: css.l, line: '#3a2208', skin: '#f0cf85', lineWidth: 0.26 * u };
+    const palm: FigureStyle = { fill: '#d9a53c', robe: css.l, line: '#3a2208', skin: css.l, lineWidth: 0.22 * u };
+    for (let r = 0; r < registers; r++) {
+      const y = top + r * rh;
+      ctx.fillStyle = grounds[r]!;
+      ctx.fillRect(left, y, right - left, rh);
+      // A quiet lattice behind the figures.
+      ctx.strokeStyle = r === 1 ? 'rgba(168,28,36,0.55)' : 'rgba(107,29,94,0.65)';
+      ctx.lineWidth = 0.35 * u;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, y, right - left, rh);
+      ctx.clip();
+      for (let k = -40; k < 80; k++) {
+        ctx.beginPath();
+        ctx.moveTo(left + k * 4 * u, y);
+        ctx.lineTo(left + k * 4 * u + rh, y + rh);
+        ctx.moveTo(left + k * 4 * u, y + rh);
+        ctx.lineTo(left + k * 4 * u + rh, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+      const base = y + rh * 0.885;
+      const tall = rh * 0.83;
+      drawPalm(ctx, w / 2, base, tall * 0.92, palm);
+      drawKeruv(ctx, left + (right - left) * 0.245, base, tall, gold);
+      drawKeruv(ctx, left + (right - left) * 0.755, base, tall, gold);
+      if (r < registers - 1) {
+        const by = y + rh;
+        for (const [off, size, color] of [[-2.4, 4.8, css.s], [-2.4, 0.6, css.g], [1.8, 0.6, css.g]] as const) {
+          ctx.fillStyle = color;
+          ctx.fillRect(left, by + off * u, right - left, size * u);
+        }
+        for (let i = 0; i < 16; i++) diamond(left + ((i + 0.5) / 16) * (right - left), by, 1.2 * u, i % 2 ? css.l : css.g);
+      }
+    }
+  });
+  const R = channel(d, 0);
+  const G = channel(d, 1);
+  const B = channel(d, 2);
+  // Gold thread is yellow: red well above blue, green in between.
+  const goldMask = new Float32Array(R.length);
+  for (let i = 0; i < R.length; i++) {
+    goldMask[i] = smooth(0.25, 0.45, R[i]! - B[i]!) * smooth(0.45, 0.6, G[i]!);
+  }
+  const raised = blur(goldMask, w, h, w / 360);
+  return (u, v, t) => {
+    // Each stitch takes one colour, so edges step along the threads.
+    const tx = 340;
+    const ty = 680;
+    const su = (Math.floor(u * tx) + 0.5) / tx;
+    const sv = (Math.floor(v * ty) + 0.5) / ty;
+    const i = Math.floor(v * h) * w + Math.floor(u * w);
+    const j = Math.floor(sv * h) * w + Math.floor(su * w);
+    const th = weave(u, v, tx, ty);
+    const r = lerp(R[i]!, R[j]!, 0.55);
+    const g = lerp(G[i]!, G[j]!, 0.55);
+    const b = lerp(B[i]!, B[j]!, 0.55);
+    const shade = 0.76 + th.h * 0.28 + (cell(Math.floor(u * tx), Math.floor(v * ty), 51) - 0.5) * 0.10;
+    const slub = 1 + (tap(n.mid, u * 4, v) - 0.5) * 0.10;
+    t.r = r * shade * slub;
+    t.g = g * shade * slub;
+    t.b = b * shade * slub;
+    const gold = goldMask[i]!;
+    t.h = th.h * 0.28 + raised[i]! * 0.5;
+    t.metal = gold * 0.72;
+    t.rough = lerp(0.88, 0.40, gold);
+  };
+}
+
+function tashbetzPainter(): Painter {
+  const n = noiseBank();
+  const boxes = 8;
+  return (u, v, t) => {
+    // Box check: small squares, each woven as a sunken setting with a raised rim.
+    const x = frac(u * boxes) - 0.5;
+    const y = frac(v * boxes) - 0.5;
+    const d = 0.5 - Math.max(Math.abs(x), Math.abs(y));
+    const rim = smooth(0, 0.08, d) * (1 - smooth(0.12, 0.22, d));
+    const bowl = smooth(0.15, 0.5, d);
+    const alt = (Math.floor(u * boxes) + Math.floor(v * boxes)) & 1;
+    const th = weave(u, v, 96);
+    const fine = tap(n.high, u * 2, v * 2) - 0.5;
+    setColor(t, [0.965, 0.955, 0.925]);
+    scaleColor(t, 0.90 + th.h * 0.09 + rim * 0.035 - bowl * (alt ? 0.075 : 0.035) - (1 - smooth(0, 0.07, d)) * 0.10 + fine * 0.03);
+    t.h = 0.3 + rim * 0.34 - bowl * 0.12 + th.h * 0.16;
+    t.rough = 0.90 + fine * 0.08;
+  };
+}
+
+function avnetPainter(): Painter {
+  const n = noiseBank();
+  return (u, v, t) => {
+    const th = weave(u, v, 112);
+    const fine = tap(n.high, u * 2, v * 2) - 0.5;
+    // One repeat along V: linen, techeiles, linen, argaman, linen, tolaas shani.
+    const band = frac(v * 2) * 6;
+    const k = Math.floor(band);
+    const f = band - k;
+    const color = [SHESH, TECHEILES, SHESH, ARGAMAN, SHESH, SHANI][k]!;
+    setColor(t, color);
+    const zig = Math.abs(frac(u * 14 + (k % 2) * 0.5) - 0.5) * 2;
+    if (k % 2 === 1) {
+      // White chevron embroidery inside every coloured band.
+      const line = 1 - smooth(0.06, 0.13, Math.abs(f - 0.28 - zig * 0.44));
+      mixColor(t, SHESH, line * 0.9);
+    } else {
+      const bead = 1 - smooth(0.12, 0.19, Math.hypot(frac(u * 28) - 0.5, (f - 0.5) * 1.1));
+      mixColor(t, [TECHEILES, ARGAMAN, SHANI][(k / 2 + Math.floor(u * 28)) % 3]!, bead * 0.85);
+    }
+    const seam = 1 - smooth(0, 0.07, Math.min(f, 1 - f));
+    scaleColor(t, 0.80 + th.h * 0.22 - seam * 0.10 + fine * 0.05);
+    t.h = 0.3 + th.h * 0.24 + (k % 2) * 0.12 * (1 - seam);
+    t.rough = 0.86 + fine * 0.08;
+  };
+}
+
+function meilPainter(): Painter {
+  const n = noiseBank();
+  return (u, v, t) => {
+    // Wool twill: diagonal ribs with soft fibres.
+    const rib = Math.abs(frac(u * 44 + v * 44) - 0.5) * 2;
+    const th = weave(u, v, 88);
+    const fuzz = tap(n.high, u * 2, v * 2) - 0.5;
+    const cloud = tap(n.low, u * 2, v * 2) - 0.5;
+    setColor(t, TECHEILES, 0.86 + rib * 0.18 + th.h * 0.08 + fuzz * 0.20 + cloud * 0.10);
+    mixColor(t, [0.20, 0.42, 0.68], smooth(0.1, 0.4, fuzz) * 0.25);
+    t.h = 0.3 + rib * 0.26 + th.h * 0.14 + fuzz * 0.12;
+    t.rough = 0.93 + fuzz * 0.08;
+  };
+}
+
+function ephodPainter(): Painter {
+  const n = noiseBank();
+  const threads = 72;
+  const colors = [TECHEILES, ARGAMAN, SHANI, SHESH];
+  return (u, v, t) => {
+    const th = weave(u, v, threads);
+    const ix = Math.floor(u * threads);
+    const iy = Math.floor(v * threads);
+    const fine = tap(n.high, u * 2, v * 2) - 0.5;
+    // Four coloured bands in a stepped lattice. Gold runs beside every colour (Yoma 72a).
+    const step = Math.abs(((ix + 6) % 12) - 6);
+    const k = Math.floor((((iy + step) % 24) + 24) % 24 / 6);
+    const gold = th.warp ? ix % 3 === 0 : iy % 3 === 0;
+    const edge = (iy + step) % 6 === 0;
+    const isGold = gold || edge;
+    setColor(t, isGold ? THREAD_GOLD : colors[k]!);
+    scaleColor(t, 0.74 + th.h * 0.30 + fine * 0.08);
+    t.h = 0.25 + th.h * 0.34 + (isGold ? 0.08 : 0);
+    t.metal = isGold ? 0.85 : 0;
+    t.rough = isGold ? 0.34 + fine * 0.1 : 0.84;
+  };
+}
+
+function shtiyahPainter(): Painter {
+  const n = noiseBank();
+  const base = hex('#A89B86');
+  const ochre = hex('#8E7553');
+  const ash = hex('#CFC6B4');
+  const dark = hex('#4E463B');
+  return (u, v, t) => {
+    const big = tap(n.low, u, v);
+    const layer = tap(n.low2, u, v * 3);
+    const mid = tap(n.mid, u * 2, v * 2);
+    const fine = tap(n.high, u * 2, v * 2);
+    const crack = vein(n, u, v, 1, 46, 0.35, 0.21);
+    const crack2 = vein(n, u, v, 2, 60, 0.25, 0.67) * smooth(0.45, 0.7, big);
+    const pit = smooth(0.68, 0.85, tap(n.mid, u * 4, v * 4));
+    setColor(t, base);
+    mixColor(t, ochre, smooth(0.45, 0.85, layer) * 0.55);
+    mixColor(t, ash, smooth(0.5, 0.85, big) * 0.5);
+    // Dark and pale mineral grains.
+    scaleColor(t, 0.90 + (fine - 0.5) * 0.34 + (mid - 0.5) * 0.30);
+    mixColor(t, dark, clamp(crack * 0.85 + crack2 * 0.7 + pit * 0.3));
+    t.h = 0.25 + big * 0.5 + (layer - 0.5) * 0.3 + (mid - 0.5) * 0.28 + (fine - 0.5) * 0.10 - crack * 0.34 - crack2 * 0.22 - pit * 0.10;
+    t.rough = 0.86 + (fine - 0.5) * 0.2 - smooth(0.6, 0.9, big) * 0.16;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Factory
+// ---------------------------------------------------------------------------
+
+interface Recipe {
+  size: number;
+  height?: number;
+  bump: number;
+  cavity?: number;
+  painter: () => Painter;
+  /** Extra material settings. */
+  params?: THREE.MeshPhysicalMaterialParameters;
+  physical?: boolean;
+  macro?: [amount: number, metres: number];
+}
+
+const cloth = (sheen: RGB, amount: number): THREE.MeshPhysicalMaterialParameters => ({
+  side: THREE.DoubleSide,
+  sheen: amount,
+  sheenRoughness: 0.55,
+  sheenColor: new THREE.Color().setRGB(sheen[0], sheen[1], sheen[2], THREE.SRGBColorSpace),
+});
+
+const RECIPES: Record<MaterialName, Recipe> = {
+  avneiShish: { size: 1024, bump: 9, painter: () => marblePainter(SHISH, 0.11), macro: [0.05, 9] },
+  avneiKachal: { size: 1024, bump: 9, painter: () => marblePainter(KACHAL, 1.37), macro: [0.10, 9] },
+  avneiMarmora: { size: 1024, bump: 9, painter: () => marblePainter(MARMORA, 2.73), macro: [0.10, 9] },
+  marbleWaveWall: { size: 1024, bump: 10, cavity: 1.1, painter: marbleWaveWallPainter, macro: [0.08, 14] },
+  jerusalemLimestone: { size: 1024, bump: 7, cavity: 1.1, painter: limestonePainter, macro: [0.15, 13] },
+  courtyardPavement: { size: 1024, bump: 7, cavity: 1.0, painter: pavementPainter, macro: [0.11, 16] },
+  altarWhitewash: { size: 1024, bump: 15, cavity: 0.65, painter: whitewashPainter, macro: [0.05, 5] },
+  chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
+  pureGold: {
+    size: 512, bump: 2.6, cavity: 0.2,
+    painter: () => metalPainter(hex('#F0C04A'), hex('#D69A32'), {
+      metal: 0.94, rough: 0.22, cells: 26, dent: 0.5, patinaAmount: 0.2, seed: 61,
+    }),
+  },
+  goldCheruvimRelief: { size: 1024, bump: 24, cavity: 0.9, painter: () => reliefPainter(1024) },
+  corinthianBronze: {
+    size: 512, bump: 4, cavity: 0.3,
+    painter: () => metalPainter(hex('#D49448'), hex('#96592A'), {
+      metal: 0.92, rough: 0.27, cells: 20, dent: 0.55, patinaAmount: 0.55, seed: 67,
+    }),
+  },
+  lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4] },
+  parochesTapestry: {
+    size: 1024, height: 2048, bump: 5, cavity: 0.5, painter: () => parochesPainter(1024, 2048),
+    physical: true, params: cloth([0.55, 0.50, 0.62], 0.35),
+  },
+  tashbetzLinen: { size: 512, bump: 9, cavity: 0.7, painter: tashbetzPainter, physical: true, params: cloth([1, 0.98, 0.94], 0.25) },
+  avnetFabric: { size: 512, bump: 9, cavity: 0.7, painter: avnetPainter, physical: true, params: cloth([0.9, 0.85, 0.9], 0.25) },
+  meilTecheiles: { size: 512, bump: 9, cavity: 0.7, painter: meilPainter, physical: true, params: cloth([0.35, 0.55, 0.9], 0.6) },
+  ephodFabric: { size: 512, bump: 9, cavity: 0.7, painter: ephodPainter, physical: true, params: cloth([0.95, 0.8, 0.55], 0.25) },
+  silverVessel: {
+    size: 512, bump: 1.6, cavity: 0.2,
+    painter: () => metalPainter(hex('#E8ECF0'), hex('#B9BEC6'), {
+      metal: 0.95, rough: 0.16, cells: 26, dent: 0.4, patinaAmount: 0.3, seed: 73,
+    }),
+  },
+  evenHaShtiyah: { size: 1024, bump: 26, cavity: 1.2, painter: shtiyahPainter },
+};
+
+/** Create the library. Textures are built the first time a material is read, then cached. */
+export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLibrary {
+  const anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+  const base = new Map<MaterialName, THREE.MeshStandardMaterial>();
+  const tiles = new Map<string, THREE.MeshStandardMaterial>();
+
+  const get = (name: MaterialName): THREE.MeshStandardMaterial => {
+    const cached = base.get(name);
+    if (cached) return cached;
+    const recipe = RECIPES[name];
+    const maps = buildMaps(recipe.painter(), {
+      width: recipe.size, height: recipe.height, bump: recipe.bump, cavity: recipe.cavity, anisotropy,
+    });
+    const params: THREE.MeshPhysicalMaterialParameters = {
+      name,
+      map: maps.map,
+      normalMap: maps.normalMap,
+      aoMap: maps.orm,
+      roughnessMap: maps.orm,
+      metalnessMap: maps.orm,
+      roughness: 1,
+      metalness: 1,
+      ...recipe.params,
+    };
+    const material = recipe.physical
+      ? new THREE.MeshPhysicalMaterial(params)
+      : new THREE.MeshStandardMaterial(params);
+    if (recipe.macro) addMacroVariation(material, ...recipe.macro);
+    material.userData.tileMeters = TILE_METERS[name];
+    base.set(name, material);
+    return material;
+  };
+
+  const disposeMaterial = (m: THREE.MeshStandardMaterial) => {
+    m.map?.dispose();
+    m.normalMap?.dispose();
+    m.roughnessMap?.dispose();
+    m.dispose();
+  };
+
+  const library = {
+    tiled(name: MaterialName, repeatU: number, repeatV: number) {
+      const key = `${name}|${repeatU}|${repeatV}`;
+      const cached = tiles.get(key);
+      if (cached) return cached;
+      const source = get(name);
+      const material = source.clone();
+      const again = <T extends THREE.Texture>(t: T): T => {
+        const c = t.clone();
+        c.repeat.set(repeatU, repeatV);
+        return c;
+      };
+      material.map = again(source.map!);
+      material.normalMap = again(source.normalMap!);
+      const orm = again(source.roughnessMap!);
+      material.aoMap = material.roughnessMap = material.metalnessMap = orm;
+      const macro = RECIPES[name].macro;
+      if (macro) addMacroVariation(material, ...macro);
+      tiles.set(key, material);
+      return material;
+    },
+    prewarm(names: readonly MaterialName[] = MATERIAL_NAMES) { for (const name of names) get(name); },
+    dispose() {
+      for (const m of tiles.values()) disposeMaterial(m);
+      for (const m of base.values()) disposeMaterial(m);
+      tiles.clear();
+      base.clear();
+    },
+  };
+  for (const name of MATERIAL_NAMES) {
+    Object.defineProperty(library, name, { enumerable: true, get: () => get(name) });
+  }
+  return library as unknown as MaterialLibrary;
+}
