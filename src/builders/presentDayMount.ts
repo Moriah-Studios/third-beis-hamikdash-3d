@@ -1,7 +1,10 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AMAH, AZARAH, HAR_HABAYIS, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
+import { terrainHeightAt } from '../engine/scene'
 import { tagSource } from '../engine/sourceTags'
+import { GLSL_NOISE } from '../materials/shaders'
 
 export type PresentDayMode = 'off' | 'overlay' | 'present_only'
 
@@ -17,22 +20,36 @@ export interface PresentDayLandmark {
   cameraAmos: { pos: Vec3; target: Vec3; fov?: number }
 }
 
-// The straightened Esri tile is 640 m square. Register the visible octagon
-// (midpoint of its opposing roof edges) to the model stone, 31.77808 N,
-// 35.23539 E. The roof is offset from the nominal tile centre (768, 768).
-// Pixel columns run east and rows south. No further rotation or stretching.
+// Survey of the straightened orthophoto: 560 m across 2048 pixels. Columns run
+// east and rows run south. The octagon's centre is the model stone, 31.77808 N,
+// 35.23539 E, so plan offsets below are metres from Even HaShtiyah.
 const [stoneX] = ERA_LAYOUT.sacredPoint
-const span = 640, pixels = 1536, metresPerPixel = span / pixels
-const anchorU = 739, anchorV = 784
-const lower = -4, plaza = -23
-type Point = readonly [number, number]
+const originX = stoneX * AMAH
+const span = 560, pixels = 2048, metresPerPixel = span / pixels
+const anchorU = 980, anchorV = 1047.5
+type Point = readonly [x: number, z: number]
 const photo = (u: number, v: number): Point => [(u - anchorU) * metresPerPixel, (v - anchorV) * metresPerPixel]
-const nw = photo(464, 229), ne = photo(1224, 241)
-const sw = photo(496, 1387), se = photo(1164, 1366)
-const wilson = photo(494, 990)
-const perimeter = [nw, wilson, sw, se, ne]
-const terrace = [photo(590, 533), photo(611, 936), photo(923, 933), photo(973, 548)] as const
-const goldenGate = photo(1205, 600)
+
+// World heights in metres. The esplanade lies just below the approach terrace
+// of the model, so the opaque Temple platform covers it without any blending.
+const esplanade = -2
+const terrace = esplanade + 3.5
+const plaza = esplanade - 16.8
+const foundation = -64
+
+const nw = photo(563, 170), ne = photo(1704, 217), se = photo(1638, 1931), sw = photo(613, 1956)
+const bend = photo(607, 1440)
+const perimeter = [nw, ne, se, sw, bend]
+// The western stair is cut into the raised court.
+const raisedCourt = [
+  photo(767, 678), photo(1335, 686), photo(1257, 1278), photo(782, 1278),
+  photo(771, 1098), photo(842, 1098), photo(842, 1040), photo(770, 1040),
+]
+const prayerCourt = [
+  photo(304, 1452), photo(607.2, 1452), photo(609.7, 1670), photo(492, 1660),
+  photo(452, 1668), photo(436, 1748), photo(308, 1748),
+]
+const goldenGate = photo(1683, 765)
 
 function view([x, z]: Point, y: number, [dx, dy, dz]: Vec3, fov: number) {
   const target: Vec3 = [stoneX + x / AMAH, y / AMAH, z / AMAH]
@@ -53,7 +70,7 @@ export const PRESENT_DAY_LANDMARKS: readonly PresentDayLandmark[] = [
       detail: 'רחבת התפילה נמצאת למרגלות קיר התמך המערבי. קשת וילסון ניצבת בקצה הצפוני של הרחבה.',
       distanceNote: 'אורך הכותל כארבע מאות שמונים ושמונה מטרים. רק חלק ממנו פונה לרחבת התפילה.',
     },
-    cameraAmos: view(photo(495, 1056), -12, [-7, 2.6, 3], 39),
+    cameraAmos: view(photo(612, 1522), plaza + 11, [-58, 1, 33], 52),
   },
   {
     id: 'even-hashtiyah',
@@ -67,7 +84,7 @@ export const PRESENT_DAY_LANDMARKS: readonly PresentDayLandmark[] = [
       detail: 'בשחזור זה מרכז המבנה המתומן ומרכז קודש הקודשים חופפים מעל אבן השתייה. הזיהוי משוער.',
       distanceNote: 'האבן נמצאת מאה ועשרים וארבע אמות ממערב לנקודת הראשית של הדגם.',
     },
-    cameraAmos: view(photo(anchorU, anchorV), 8, [32, 96, 46], 48),
+    cameraAmos: view(photo(anchorU, anchorV), terrace + 13, [52, 62, 84], 46),
   },
   {
     id: 'huldah',
@@ -81,7 +98,7 @@ export const PRESENT_DAY_LANDMARKS: readonly PresentDayLandmark[] = [
       detail: 'מדרגות רחבות עולות אל שערי חולדה החסומים. מעבר לפינה הדרומית מערבית בולטות מן הכותל אבני הבסיס של קשת רובינסון.',
       distanceNote: 'אורך הכותל הדרומי כמאתיים ושמונים מטרים.',
     },
-    cameraAmos: view(photo(672, 1360), -12, [-112, 93, 139], 53),
+    cameraAmos: view(photo(800, 1940), -21, [-112, 46, 138], 50),
   },
   {
     id: 'golden-gate',
@@ -95,7 +112,7 @@ export const PRESENT_DAY_LANDMARKS: readonly PresentDayLandmark[] = [
       detail: 'שני פתחים מקושתים וחתומים נראים בכותל המזרחי מצפון לקו העובר דרך אבן השתייה.',
       distanceNote: 'אורך הכותל המזרחי כארבע מאות ושבעים מטרים.',
     },
-    cameraAmos: view(goldenGate, 0, [41, 8, 13], 44),
+    cameraAmos: view(goldenGate, 0, [62, 16, 30], 44),
   },
   {
     id: 'mount-comparison',
@@ -109,7 +126,7 @@ export const PRESENT_DAY_LANDMARKS: readonly PresentDayLandmark[] = [
       detail: 'קווי הזהב מסמנים את הריבוע בדגם. כאשר מצמידים את שתי התכניות לפי אבן השתייה, צלעו המזרחית של הריבוע סמוכה לכותל המזרחי של ימינו.',
       distanceNote: 'לפי אמה של ארבעים ושמונה סנטימטרים, אורך כל צלע חמש מאות אמה, שהן מאתיים וארבעים מטרים.',
     },
-    cameraAmos: view(photo(840, 805), 0, [0, 606, 22], 51),
+    cameraAmos: view(photo(1085, 1070), 0, [0, 640, 18], 50),
   },
 ]
 
@@ -123,382 +140,1146 @@ export interface PresentDayMountController {
   dispose(): void
 }
 
-function geometry(positions: number[]) {
-  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-}
+// ---------------------------------------------------------------------------
+// Static geometry
+// ---------------------------------------------------------------------------
 
-// Bake static primitives into one unindexed triangle stream per finish. Skip
-// UVs, material groups and interior triangulation lines in the blueprint.
-class Batch {
-  private positions: number[] = []
-  private frame = new THREE.Matrix4()
+/** How the shared stone shader lays its courses. */
+const HERODIAN = 0, ASHLAR = 1, DRESSED = 2
+const LIMESTONE = 0xe2d2b0, PALE = 0xf0e6cf, SHADE = 0x2c241b
+
+/** Bakes primitives into one flat-shaded stream. UVs are metres on each face. */
+class Masonry {
+  private readonly position: number[] = []
+  private readonly normal: number[] = []
+  private readonly uv: number[] = []
+  private readonly color: number[] = []
+  private readonly course: number[] = []
+  private readonly frame = new THREE.Matrix4()
+  private readonly tint = new THREE.Color(1, 1, 1)
+  private kind = DRESSED
+
+  use(kind: number, color: number) {
+    this.kind = kind
+    this.tint.setHex(color)
+    return this
+  }
 
   orient(x = 0, z = 0, yaw = 0) {
     this.frame.makeRotationY(yaw).setPosition(x, 0, z)
+    return this
   }
 
-  add(shape: THREE.BufferGeometry, x: number, y: number, z: number, yaw = 0) {
+  add(shape: THREE.BufferGeometry, x = 0, y = 0, z = 0, yaw = 0) {
     shape.rotateY(yaw).translate(x, y, z).applyMatrix4(this.frame)
     const p = shape.getAttribute('position'), index = shape.index
-    for (let i = 0; i < (index?.count ?? p.count); i++) {
-      const j = index ? index.getX(i) : i
-      this.positions.push(p.getX(j), p.getY(j), p.getZ(j))
+    const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const
+    const n = new THREE.Vector3(), edge = new THREE.Vector3()
+    for (let i = 0; i < (index?.count ?? p.count); i += 3) {
+      corners.forEach((corner, k) => corner.fromBufferAttribute(p, index ? index.getX(i + k) : i + k))
+      const [a, b, c] = corners
+      n.subVectors(c, b).cross(edge.subVectors(a, b)).normalize()
+      const flat = Math.abs(n.y) > 0.75, run = Math.hypot(n.x, n.z) || 1
+      for (const corner of corners) {
+        this.position.push(corner.x, corner.y, corner.z)
+        this.normal.push(n.x, n.y, n.z)
+        this.uv.push(flat ? corner.x : (corner.x * n.z - corner.z * n.x) / run, flat ? corner.z : corner.y)
+        this.color.push(this.tint.r, this.tint.g, this.tint.b)
+        this.course.push(this.kind)
+      }
     }
     shape.dispose()
+    return this
   }
 
-  box(x: number, base: number, z: number, width: number, height: number, depth: number) {
-    this.add(new THREE.BoxGeometry(width, height, depth), x, base + height / 2, z)
+  box(x: number, base: number, z: number, width: number, height: number, depth: number, yaw = 0) {
+    return this.add(new THREE.BoxGeometry(width, height, depth), x, base + height / 2, z, yaw)
   }
 
-  // A real opening through the spandrel, including the soffit.
-  arch(x: number, spring: number, z: number, radius: number, depth: number, yaw = 0) {
-    const r = radius + 0.28
+  /** A vertical face that looks to the right of a run from a to b. */
+  face([ax, az]: Point, [bx, bz]: Point, low: number, high: number, lowB = low, highB = high) {
+    const quad = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([
+      ax, low, az, bx, lowB, bz, bx, highB, bz, ax, low, az, bx, highB, bz, ax, high, az,
+    ], 3))
+    return this.add(quad)
+  }
+
+  /** Spandrel and soffit of a round arch. The opening stays open. */
+  arch(x: number, spring: number, z: number, radius: number, depth: number, yaw = 0, rise = radius + 0.5, curve = 6) {
     const section = new THREE.Shape()
-    section.moveTo(-r, 0)
-    section.lineTo(-radius, 0)
-    section.absarc(0, 0, radius, Math.PI, 0, true)
-    section.lineTo(r, 0)
-    section.lineTo(r, r)
-    section.lineTo(-r, r)
-    section.closePath()
-    const arch = new THREE.ExtrudeGeometry(section, { depth, bevelEnabled: false, curveSegments: 5 })
-    this.add(arch.translate(0, 0, -depth / 2), x, spring, z, yaw)
+    const r = radius + 0.02
+    section.moveTo(-r, 0).lineTo(-radius, 0).absarc(0, 0, radius, Math.PI, 0, true).lineTo(r, 0).lineTo(r, rise).lineTo(-r, rise)
+    const arch = new THREE.ExtrudeGeometry(section, { depth, bevelEnabled: false, curveSegments: curve })
+    return this.add(arch.translate(0, 0, -depth / 2), x, spring, z, yaw)
+  }
+
+  /** A flat arched panel that faces +Z in its own frame: a door, or a window. */
+  panel(x: number, base: number, z: number, width: number, height: number, yaw = 0) {
+    const r = width / 2
+    const shape = new THREE.Shape()
+    shape.moveTo(-r, 0).lineTo(r, 0).lineTo(r, height - r).absarc(0, height - r, r, 0, Math.PI, false)
+    return this.add(new THREE.ShapeGeometry(shape, 5), x, base, z, yaw)
   }
 
   finish() {
-    const mesh = geometry(this.positions)
-    mesh.computeVertexNormals()
-    return mesh
+    return new THREE.BufferGeometry()
+      .setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
+      .setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3))
+      .setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
+      .setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3))
+      .setAttribute('course', new THREE.Float32BufferAttribute(this.course, 1))
   }
 }
 
-// A rounded, rectangular fade leaves the southern excavations and all four
-// corners of the Mount fully covered. Alpha maps sample the green channel.
-function feather() {
+const bearing = ([ax, az]: Point, [bx, bz]: Point) => -Math.atan2(bz - az, bx - ax)
+const between = ([ax, az]: Point, [bx, bz]: Point, t: number): Point => [ax + (bx - ax) * t, az + (bz - az) * t]
+const distance = ([ax, az]: Point, [bx, bz]: Point) => Math.hypot(bx - ax, bz - az)
+
+/** Paint a smooth primitive and drop its UVs, ready to merge. */
+function painted(shape: THREE.BufferGeometry, color: number) {
+  const solid = shape.index ? shape.toNonIndexed() : shape
+  if (solid !== shape) shape.dispose()
+  const tint = new THREE.Color(color), count = solid.getAttribute('position').count
+  solid.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => tint.toArray()).flat(), 3))
+  solid.deleteAttribute('uv')
+  return solid
+}
+
+function merge(shapes: THREE.BufferGeometry[]) {
+  const whole = mergeGeometries(shapes)
+  for (const shape of shapes) shape.dispose()
+  if (!whole) throw new Error('Present-day Mount: parts with different attributes')
+  return whole
+}
+
+/** Slightly stilted and pointed, like the timber shells of both buildings. */
+function domeShell(radius: number, rise: number, around = 40) {
+  const profile = [[1, 0], [1.035, 0.09], [1.03, 0.21], [0.985, 0.36], [0.895, 0.52], [0.75, 0.68], [0.55, 0.82], [0.31, 0.93], [0.1, 0.985], [0, 1]]
+  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r! * radius, y! * rise)), around)
+}
+
+// ---------------------------------------------------------------------------
+// Photographs and finishes
+// ---------------------------------------------------------------------------
+
+// The photograph shows roofs and their shadows lying on the ground. Roofs move
+// to a corner of the sheet that no court uses, and paving from the same courts
+// covers the places where the buildings stand in three dimensions.
+const roofStore = { u: 873, v: 1645, width: 195, height: 306 }
+
+/** One colour of stone, so that nothing is black while a photograph loads. */
+function plainTexture(color: string) {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 512
+  canvas.width = canvas.height = 1
   const ctx = canvas.getContext('2d')!
-  const data = ctx.createImageData(canvas.width, canvas.height)
-  for (let y = 0; y < canvas.height; y++) {
-    for (let x = 0; x < canvas.width; x++) {
-      const u = (x + 0.5) / canvas.width, v = (y + 0.5) / canvas.height
-      const radial = Math.hypot(u - 0.5, v - 0.5)
-      const edge = Math.min(u, 1 - u, v, 1 - v)
-      const opacity = THREE.MathUtils.smoothstep(edge, 0, 0.075) *
-        (1 - THREE.MathUtils.smoothstep(radial, 0.48, 0.63))
-      const i = (y * canvas.width + x) * 4
-      data.data[i + 1] = Math.round(255 * opacity)
-      data.data[i + 3] = 255
-    }
-  }
-  ctx.putImageData(data, 0, 0)
-  return new THREE.CanvasTexture(canvas)
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, 1, 1)
+  const texture: THREE.Texture = new THREE.CanvasTexture(canvas)
+  return texture
 }
 
-function photographs(group: THREE.Group) {
-  const loader = new THREE.TextureLoader().setPath(`${import.meta.env.BASE_URL}textures/`)
-  function load(name: string) {
-    const texture = loader.load(name)
-    texture.colorSpace = THREE.SRGBColorSpace
-    texture.anisotropy = 8
-    return texture
-  }
-  const aerial = load('har-habayis-today-aerial.webp')
-  const blocks = load('kotel-stones.webp')
-  blocks.wrapS = blocks.wrapT = THREE.RepeatWrapping
-  const mask = feather()
-  mask.offset.set(0.5 - anchorU / pixels, anchorV / pixels - 0.5)
-  const outside = new THREE.MeshBasicMaterial({
-    map: aerial, alphaMap: mask, transparent: true, depthWrite: false, depthTest: false, fog: false,
-  })
-  const inside = new THREE.MeshBasicMaterial({ map: aerial, transparent: true, depthWrite: false, fog: false })
-  // Split the horizontal orthophoto at the retaining walls. Both levels
-  // sample identical world-space UVs, with no duplicate photo below the deck.
-  const path = (points: Point[]) => points.map(([x, z]) => new THREE.Vector2(x, -z))
-  function layer(shape: THREE.Shape, y: number, material: THREE.MeshBasicMaterial, order: number) {
-    const geo = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2)
-    const pos = geo.getAttribute('position'), uv = geo.getAttribute('uv')
-    for (let i = 0; i < pos.count; i++) {
-      uv.setXY(i, pos.getX(i) / span + anchorU / pixels, 1 - anchorV / pixels - pos.getZ(i) / span)
+function retouch(image: CanvasImageSource) {
+  const sheet = document.createElement('canvas')
+  sheet.width = sheet.height = pixels
+  const ctx = sheet.getContext('2d')!
+  ctx.drawImage(image, 0, 0, pixels, pixels)
+  const { u, v, width, height } = roofStore
+  ctx.drawImage(image, u, v, width, height, 0, 0, width, height)
+  const brush = document.createElement('canvas')
+  function patch(su: number, sv: number, w: number, h: number, du: number, dv: number, mirror = false) {
+    brush.width = w
+    brush.height = h
+    const tip = brush.getContext('2d')!
+    if (mirror) tip.setTransform(1, 0, 0, -1, 0, h)
+    tip.drawImage(image, su, sv, w, h, 0, 0, w, h)
+    tip.resetTransform()
+    tip.globalCompositeOperation = 'destination-in'
+    for (const [x, y, size] of [[w, 0, w], [0, h, h]] as const) {
+      const soft = tip.createLinearGradient(0, 0, x, y), edge = Math.min(0.3, 14 / size)
+      soft.addColorStop(0, 'transparent')
+      soft.addColorStop(edge, '#000')
+      soft.addColorStop(1 - edge, '#000')
+      soft.addColorStop(1, 'transparent')
+      tip.fillStyle = soft
+      tip.fillRect(0, 0, w, h)
     }
-    const mesh = new THREE.Mesh(geo, material)
-    mesh.position.y = y
-    mesh.name = 'Jerusalem orthophoto'
-    mesh.renderOrder = order
-    group.add(mesh)
+    ctx.drawImage(brush, du, dv)
   }
-  const h = span / 2
-  const surround = new THREE.Shape(path([[-h, -h], [h, -h], [h, h], [-h, h]]))
-  surround.holes.push(new THREE.Path(path(perimeter)))
-  layer(surround, plaza, outside, -3)
-  layer(new THREE.Shape(path(perimeter)), lower, inside, -2)
-  return { outside, inside, blocks, textures: [aerial, blocks, mask] }
+  // The octagon, its shadow, and the small domed pavilion beside it.
+  patch(1045, 692, 225, 160, 872, 815)
+  patch(1045, 692, 225, 160, 872, 945, true)
+  patch(1045, 692, 225, 160, 872, 1000)
+  patch(1168, 860, 78, 124, 1088, 962)
+  // The temporary bridge and its shadow across the prayer court.
+  patch(1045, 692, 200, 150, 418, 1532)
+  patch(1045, 692, 200, 110, 418, 1584, true)
+  patch(1060, 700, 70, 60, 364, 1544)
+  // The southern hall and the shadow along its northern front.
+  for (let row = 0; row < 3; row++) patch(1290, 1712, 232, 150, 858, 1574 + row * 122, row === 1)
+  return sheet
 }
 
-function architecture(group: THREE.Group, blocks: THREE.Texture) {
-  const stone = new Batch(), glass = new Batch(), trim = new Batch()
-  const outline: number[] = []
-  const stairways = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), 8 * 20 + 2 * 30)
-  const matrix = new THREE.Matrix4()
-  let step = 0
-  const faces: number[] = [], uvs: number[] = [], joints: number[] = []
-  // Local +Z faces out. Stagger the planar UVs and vary course lengths to
-  // avoid a grid of identical seams. The photographed joint is at u = 0.71.
-  function wall([x, z]: Point, [tx, tz]: Point) {
-    const length = Math.hypot(tx - x, tz - z)
-    const yaw = -Math.atan2(tz - z, tx - x)
-    for (const batch of [stone, trim, glass]) batch.orient(x, z, yaw)
-    const at = (u: number, y: number): Vec3 => [x + u * Math.cos(yaw), y, z - u * Math.sin(yaw)]
-    const top = lower + 3, courses = 20, rise = (top - plaza) / courses
-    trim.box(length / 2, top, -0.3, length, 0.36, 1.2)
-    for (let row = 0; row < courses; row++) {
-      const y = plaza + row * rise, next = y + rise
-      const shift = (row * 0.47) % 1, tile = 2.8 + 0.35 * Math.sin(row * 2)
-      const end = length / tile + shift
-      faces.push(...at(0, y), ...at(length, y), ...at(length, next),
-        ...at(0, y), ...at(length, next), ...at(0, next))
-      uvs.push(shift, 0, end, 0, end, 1, shift, 0, end, 1, shift, 1)
-      joints.push(...at(0, y), ...at(length, y))
-      for (let u = ((1.71 - shift) % 1) * tile; u < length; u += tile) {
-        joints.push(...at(u, y), ...at(u, next))
+/** Lays real stones in courses. One closely photographed block covers each stone. */
+function stoneMaterial(map: THREE.Texture) {
+  const material = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.93, metalness: 0 })
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float course;\nflat varying float vCourse;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCourse = course;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        flat varying float vCourse;
+        ${GLSL_NOISE}
+        float pdHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      .replace('#include <map_fragment>', /* glsl */ `
+        vec2 pdP = vMapUv;
+        vec2 pdDx = dFdx(pdP), pdDy = dFdy(pdP);
+        float pdPixel = max(length(pdDx), length(pdDy));
+        vec2 pdTilt = vec2(0.0);
+        vec3 pdStone;
+        if (vCourse > 1.5) {
+          vec3 grain = textureGrad(map, vec2(0.78, 0.2) + fract(pdP * 0.31) * vec2(0.19, 0.7), pdDx * 0.1, pdDy * 0.1).rgb;
+          pdStone = vec3(mix(1.0, dot(grain, vec3(0.333)) / 0.30, 0.22));
+        } else {
+          // Great drafted blocks below, then smaller repairs up to the parapet.
+          float h = pdP.y - float(${plaza.toFixed(2)});
+          vec2 size = vec2(1.15, 0.58);
+          float base = 0.0;
+          bool great = false;
+          if (vCourse < 0.5) {
+            if (h < 9.8) { size = vec2(3.5, 1.4); great = true; }
+            else if (h < 13.4) { size = vec2(1.9, 0.9); base = 9.8; }
+            else { size = vec2(0.95, 0.5); base = 13.4; }
+          }
+          float row = floor((h - base) / size.y);
+          float y = h - base - row * size.y;
+          float seed = row + base * 17.0 + vCourse * 91.0;
+          float x = pdP.x / size.x + pdHash(vec2(seed, 3.0)) * 9.0;
+          float i = floor(x);
+          float a = i + 0.5 * (pdHash(vec2(i, seed)) - 0.5);
+          float b = i + 1.0 + 0.5 * (pdHash(vec2(i + 1.0, seed)) - 0.5);
+          if (x < a) { i -= 1.0; b = a; a = i + 0.5 * (pdHash(vec2(i, seed)) - 0.5); }
+          else if (x >= b) { i += 1.0; a = b; b = i + 1.0 + 0.5 * (pdHash(vec2(i + 1.0, seed)) - 0.5); }
+          float w = (b - a) * size.x;
+          x = (x - a) * size.x;
+          vec3 r = vec3(pdHash(vec2(i, seed + 0.3)), pdHash(vec2(i, seed + 5.7)), pdHash(vec2(i, seed + 9.1)));
+          // Stay clear of the open joint in the photograph, at 0.69 to 0.76.
+          float left = great ? 0.02 : 0.775, room = great ? 0.66 : 0.205;
+          float k = min(0.145, room / w);
+          vec2 at = vec2(left + (room - w * k) * r.x + x * k, 0.09 + (0.88 - size.y * k) * r.y + y * k);
+          vec3 photo = textureGrad(map, at, pdDx * k, pdDy * k).rgb;
+          float dx = min(x, w - x), dy = min(y, size.y - y), d = min(dx, dy);
+          float gap = great ? 0.022 : 0.016;
+          float seam = (1.0 - smoothstep(gap, gap + 0.012 + pdPixel, d)) * min(1.0, 2.6 * gap / pdPixel);
+          pdStone = photo * mix(0.84, 1.16, r.z) * mix(vec3(1.04, 1.0, 0.93), vec3(0.97, 1.0, 1.06), r.x);
+          if (great) {
+            // Chiselled margins around a raised face.
+            float near = 1.0 - smoothstep(0.03, 0.12, pdPixel);
+            float margin = (1.0 - smoothstep(0.11, 0.13 + pdPixel, d)) * near;
+            pdStone = mix(pdStone, vec3(dot(photo, vec3(0.333))) * vec3(1.32, 1.14, 0.89), margin * 0.5);
+            vec2 outward = dx < dy ? vec2(x < w * 0.5 ? -1.0 : 1.0, 0.0) : vec2(0.0, y < size.y * 0.5 ? -1.0 : 1.0);
+            pdTilt = outward * smoothstep(0.1, 0.13, d) * (1.0 - smoothstep(0.15, 0.2, d)) * 0.75 * near;
+          }
+          if (vCourse > 0.5) pdStone = vec3(dot(pdStone, vec3(0.333)) / 0.27);
+          else {
+            // Weathered gold over the pale bed of the stone.
+            float tone = dot(pdStone, vec3(0.3, 0.5, 0.2));
+            pdStone = mix(pdStone, tone * vec3(1.2, 1.0, 0.72), 0.45) * 1.66 + vec3(0.095, 0.082, 0.058);
+          }
+          pdStone *= 1.0 - 0.7 * seam;
+          // Caper bushes root in the joints above the great courses.
+          if (vCourse < 0.5 && h > 6.0 && h < 16.0) {
+            vec2 plot = vec2(9.0, 3.3), cell = floor(vec2(pdP.x, h) / plot);
+            vec2 root = (cell + 0.25 + 0.5 * vec2(pdHash(cell + 4.1), pdHash(cell + 8.3))) * plot;
+            vec2 away = (vec2(pdP.x, h) - root) / (vec2(0.95, 0.8) * mix(0.55, 1.5, pdHash(cell + 6.9)));
+            float leaf = tbNoise2(pdP * 5.0) * 0.6 + tbNoise2(pdP * 13.0) * 0.4;
+            float bush = step(0.66, pdHash(cell + 2.7)) * smoothstep(0.0, 0.12 + pdPixel, 1.0 - length(away) - (leaf - 0.35) * 1.1);
+            bush *= 1.0 - smoothstep(0.14, 0.36, pdPixel);
+            pdStone = mix(pdStone, vec3(0.16, 0.2, 0.075) * (0.35 + 1.4 * leaf), bush);
+          }
+        }
+        diffuseColor.rgb *= pdStone;`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        if (pdTilt != vec2(0.0)) {
+          vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          normal = normalize(normal + normalize(cross(up, normal)) * pdTilt.x + up * pdTilt.y);
+        }`)
+  }
+  material.customProgramCacheKey = () => 'present-day-stone'
+  return material
+}
+
+/** The photograph, with stone slabs where the eye comes closer than its pixels. */
+function courtMaterial(map: THREE.Texture) {
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 })
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+      // Open the deep shade of the photograph and hold back its sunlit paving.
+      diffuseColor.rgb = pow(sampledDiffuseColor.rgb, vec3(0.80, 0.82, 0.86)) * vec3(0.80, 0.765, 0.70);
+      vec2 pdP = vMapUv * ${span.toFixed(1)};
+      float pdPixel = max(length(dFdx(pdP)), length(dFdy(pdP)));
+      // Judge closeness by the finer axis, because a low eye stretches the other one.
+      float pdNear = 1.0 - smoothstep(0.10, 0.28, min(length(dFdx(pdP)), length(dFdy(pdP))));
+      if (pdNear > 0.0) {
+        // Visitors and stains blur into smudges at this range, so let the paving's own tone lead.
+        vec3 pdCalm = pow(textureLod(map, vMapUv, 5.5).rgb, vec3(0.80, 0.82, 0.86)) * vec3(0.80, 0.765, 0.70);
+        float pdPaved = pdNear * smoothstep(0.26, 0.42, dot(pdCalm, vec3(0.333)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, pdCalm, pdPaved * 0.9);
+        float row = floor(pdP.y / 0.62);
+        vec2 cell = vec2(pdP.x / 1.05 + 0.37 * row, pdP.y / 0.62);
+        vec2 inCell = fract(cell);
+        vec2 gap = min(inCell, 1.0 - inCell) * vec2(1.05, 0.62);
+        float tone = fract(sin(dot(floor(cell), vec2(12.9898, 78.233))) * 43758.5453);
+        float seam = (1.0 - smoothstep(0.012, 0.03 + pdPixel, min(gap.x, gap.y))) * (1.0 - smoothstep(0.12, 0.45, pdPixel));
+        diffuseColor.rgb *= 1.0 + pdPaved * ((tone - 0.5) * 0.16 - seam * 0.26);
+      }`)
+  }
+  material.customProgramCacheKey = () => 'present-day-court'
+  return material
+}
+
+/** Marble below, glazed tile above, and a strip for the drum along the top. */
+function facadeTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1024
+  const ctx = canvas.getContext('2d')!
+  let seed = 7
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const rect = (color: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = color
+    ctx.fillRect(x, y, w, h)
+  }
+  function tiles(x: number, y: number, w: number, h: number, cell: number, colors: readonly string[]) {
+    for (let j = 0; j * cell < h; j++) {
+      for (let i = 0; i * cell < w; i++) {
+        const cx = x + (i + 0.5) * cell, cy = y + (j + 0.5) * cell
+        ctx.fillStyle = colors[(i + j) % colors.length]!
+        ctx.beginPath()
+        ctx.moveTo(cx, cy - cell * 0.46)
+        ctx.lineTo(cx + cell * 0.46, cy)
+        ctx.lineTo(cx, cy + cell * 0.46)
+        ctx.lineTo(cx - cell * 0.46, cy)
+        ctx.fill()
       }
     }
-    // Project measured feature centres onto this wall's local course.
-    return ([px, pz]: Point) => (px - x) * Math.cos(yaw) - (pz - z) * Math.sin(yaw)
   }
-
-  wall(nw, wilson)
-  const west = wall(wilson, sw)
-  const prayer = [wilson, photo(295, 990), photo(295, 1319), photo(379, 1319),
-    photo(392, 1172), photo(441, 1124), photo(495, 1116)]
-  function court(corners: readonly Point[], y: number) {
-    corners.forEach(([x, z], i) => {
-      const [tx, tz] = corners[(i + 1) % corners.length]!
-      outline.push(x, y, z, tx, y, tz)
-    })
+  function arched(x: number, y: number, w: number, h: number) {
+    ctx.beginPath()
+    ctx.moveTo(x - w / 2, y)
+    ctx.lineTo(x - w / 2, y - h + w / 2)
+    ctx.arc(x, y - h + w / 2, w / 2, Math.PI, 0)
+    ctx.lineTo(x + w / 2, y)
+    ctx.closePath()
   }
-  court(prayer, plaza + 0.05)
-  court(terrace, 0)
-  court(perimeter, lower + 3.4)
-  stone.box(0, plaza, 15.7, 15, 9, 3)
-  stone.arch(0, -14, 7.6, 6.5, 15, Math.PI / 2)
-  stone.box(0, -7.22, 9, 15, 1.3, 16)
-  const robinson = west(photo(496, 1338))
-  for (let i = 0; i < 4; i++) {
-    const reach = 0.9 + i * 0.72
-    trim.box(robinson, -15 + i * 0.95, reach / 2, 15, 0.95, reach)
+  function window(x: number, y: number, w: number, h: number) {
+    arched(x, y, w + 22, h + 11)
+    ctx.fillStyle = '#e9e2cb'
+    ctx.fill()
+    arched(x, y, w + 12, h + 6)
+    ctx.fillStyle = '#1d7f93'
+    ctx.fill()
+    arched(x, y, w, h)
+    ctx.fillStyle = '#0a1c3c'
+    ctx.fill()
+    ctx.save()
+    ctx.clip()
+    tiles(x - w / 2, y - h, w, h, 10, ['#2b5c8e', '#12305c'])
+    ctx.restore()
   }
-
-  const south = wall(sw, se)
-  const southFrame = new THREE.Matrix4().makeRotationY(-Math.atan2(se[1] - sw[1], se[0] - sw[0]))
-    .setPosition(sw[0], 0, sw[1])
-  for (const [centre, count] of [[south(photo(693, 1381)), 2], [south(photo(868, 1375)), 3]]) {
-    for (let i = 0; i < count; i++) {
-      const x = centre + (i - (count - 1) / 2) * 5.6
-      glass.box(x, -17, 0.24, 5, 6, 0.32)
-      trim.arch(x, -11, 0.5, 2.5, 0.75)
+  // One side of the octagon, 20.6 m by 12 m, stands on row 1023.
+  rect('#12397a', 0, 400, 1024, 624)
+  tiles(0, 400, 1024, 344, 14, ['#1d57a6', '#0e2f6b', '#2c83ab', '#143f86'])
+  rect('#0b2558', 0, 400, 1024, 58)
+  tiles(0, 410, 1024, 38, 19, ['#e8e3cf', '#2f93a8'])
+  rect('#d9c48a', 0, 456, 1024, 5)
+  for (let i = 0; i < 7; i++) window(80 + i * 144, 722, 74, 224)
+  rect('#e6dcc3', 0, 738, 1024, 14)
+  // Book-matched grey and cream marble in tall panels.
+  rect('#d8cfbc', 0, 752, 1024, 272)
+  for (let i = 0; i < 14; i++) {
+    const x = 8 + i * 72.6
+    rect(i % 3 === 1 ? '#b9b3a6' : '#e7dfce', x, 766, 60, 214)
+    ctx.strokeStyle = i % 3 === 1 ? '#8b887f' : '#c2b69e'
+    for (let k = 0; k < 9; k++) {
+      ctx.lineWidth = 0.6 + random() * 1.6
+      ctx.beginPath()
+      const y = 776 + k * 22
+      ctx.moveTo(x, y + random() * 14)
+      ctx.quadraticCurveTo(x + 30, y - 16 + random() * 26, x + 60, y + random() * 14)
+      ctx.stroke()
     }
-    for (let i = 0; i < 30; i++) {
-      const run = i % 2 ? 0.44 : 0.96
-      const start = Math.floor(i / 2) * 1.4 + (i % 2 ? 0.96 : 0)
-      const width = count === 2 ? 65 : 23, height = 6 - i * 0.2
-      matrix.makeScale(width, height, run).setPosition(centre, plaza + height / 2, start + run / 2)
-      stairways.setMatrixAt(step++, matrix.premultiply(southFrame))
-      if (i % 5 === 0) {
-        for (const side of [-1, 1]) {
-          const point = new THREE.Vector3(centre + side * width / 2, plaza + height, start + run).applyMatrix4(southFrame)
-          outline.push(point.x, point.y, point.z)
+  }
+  rect('#a89c85', 0, 988, 1024, 36)
+  for (const x of [0, 1010]) rect('#e6dcc3', x, 400, 14, 624)
+  // A quarter of the drum, in row 0 to 380.
+  rect('#134488', 0, 0, 1024, 392)
+  tiles(0, 0, 1024, 392, 16, ['#1a5fa9', '#0f3575', '#39a0ac', '#17498f'])
+  rect('#0b2558', 0, 0, 1024, 70)
+  tiles(0, 12, 1024, 46, 23, ['#e8e3cf', '#3fa5ad'])
+  rect('#e0c477', 0, 70, 1024, 7)
+  for (let i = 0; i < 4; i++) window(128 + i * 256, 356, 108, 244)
+  rect('#e0c477', 0, 372, 1024, 20)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.wrapS = THREE.RepeatWrapping
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 8
+  return texture
+}
+
+/**
+ * Clear glass with a bright rim. The second pass draws only what the Temple
+ * hides, and it fades as the eye sinks below the esplanade, so that a visitor in
+ * the plaza does not see the dome through the Kotel.
+ */
+function glassMaterial(hidden: boolean) {
+  const strength = { value: 1 }
+  const material = new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, fog: false,
+    depthFunc: hidden ? THREE.GreaterDepth : THREE.LessEqualDepth,
+  })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uStrength = strength
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPdNormal;\nvarying vec3 vPdEye;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvPdNormal = normalMatrix * normal;\nvPdEye = -mvPosition.xyz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uStrength;\nvarying vec3 vPdNormal;\nvarying vec3 vPdEye;')
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        float pdFace = abs(dot(normalize(vPdNormal), normalize(vPdEye)));
+        float pdRim = pow(1.0 - pdFace, 2.4);
+        outgoingLight = mix(outgoingLight * 1.25, outgoingLight * 2.4 + 0.1, pdRim);
+        diffuseColor.a = uStrength * (0.2 + 0.75 * pdRim);
+        #include <opaque_fragment>`)
+  }
+  material.customProgramCacheKey = () => 'present-day-glass'
+  return { material, strength }
+}
+
+/** 0 for an eye below the esplanade, 1 once it is well above. */
+const overview = (camera: THREE.Camera) =>
+  THREE.MathUtils.smoothstep(camera.matrixWorld.elements[13]!, esplanade + 3, esplanade + 26)
+
+// ---------------------------------------------------------------------------
+// The courts
+// ---------------------------------------------------------------------------
+
+const groundAt = (x: number, z: number) => terrainHeightAt(x + originX, z) + 1.1
+/** The prayer court falls gently away from the wall. */
+const prayerLevel = (x: number) => plaza - 2.4 * THREE.MathUtils.clamp((bend[0] - x) / 84, 0, 1)
+
+class Court {
+  private readonly position: number[] = []
+  private readonly uv: number[] = []
+
+  private push(x: number, y: number, z: number, du = 0, dv = 0) {
+    this.position.push(x, y, z)
+    this.uv.push((x / metresPerPixel + anchorU + du) / pixels, 1 - (z / metresPerPixel + anchorV + dv) / pixels)
+  }
+
+  polygon(points: readonly Point[], level: (x: number, z: number) => number) {
+    const contour = points.map(([x, z]) => new THREE.Vector2(x, z))
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(contour, [])) {
+      const corners = [contour[a!]!, contour[b!]!, contour[c!]!]
+      const up = (corners[1]!.x - corners[0]!.x) * (corners[2]!.y - corners[0]!.y) - (corners[1]!.y - corners[0]!.y) * (corners[2]!.x - corners[0]!.x)
+      if (up > 0) corners.reverse()
+      for (const { x, y } of corners) this.push(x, level(x, y), y)
+    }
+  }
+
+  /** A patch between four corners, NW, NE, SE, SW, that follows the hillside. */
+  drape([a, b, c, d]: readonly [Point, Point, Point, Point], nx: number, nz: number) {
+    const at = (i: number, j: number) => between(between(a, b, i / nx), between(d, c, i / nx), j / nz)
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const [p, q, r, s] = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]
+        for (const [x, z] of [p, q, r, p, r, s]) this.push(x, groundAt(x, z), z)
+      }
+    }
+  }
+
+  /** A roof from the photograph. The heights are west, ridge and east. */
+  roof(west: number, ridge: number, east: number, north: number, south: number, heights: Vec3, stored = false) {
+    const [du, dv] = stored ? [-roofStore.u, -roofStore.v] : [0, 0]
+    const [w, m, e, y0, y1, y2] = [photo(west, 0)[0], photo(ridge, 0)[0], photo(east, 0)[0], ...heights]
+    const [n, s] = [photo(0, north)[1], photo(0, south)[1]]
+    const quad = (x0: number, h0: number, x1: number, h1: number) => {
+      for (const [x, y, z] of [[x0, h0, n], [x0, h0, s], [x1, h1, s], [x0, h0, n], [x1, h1, s], [x1, h1, n]] as const) this.push(x, y, z, du, dv)
+    }
+    if (ridge > west) quad(w, y0, m, y1)
+    if (east > ridge) quad(m, y1, e, y2)
+  }
+
+  finish() {
+    const shape = new THREE.BufferGeometry()
+      .setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
+      .setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
+    shape.computeVertexNormals()
+    return shape
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The buildings
+// ---------------------------------------------------------------------------
+
+function retainingWalls(stone: Masonry) {
+  const top = esplanade + 1.5
+  function wall(a: Point, b: Point, battlements: readonly [number, number]) {
+    const length = distance(a, b)
+    stone.orient().use(HERODIAN, 0xffffff).face(b, a, foundation, top)
+    stone.orient(a[0], a[1], bearing(a, b))
+    // The frame runs along the wall with the Mount on its +Z side.
+    stone.use(ASHLAR, LIMESTONE).box(length / 2, esplanade - 0.3, 0.85, length, 1.8, 1.5)
+    stone.use(DRESSED, PALE).box(length / 2, top, 0.7, length + 0.4, 0.28, 2)
+    for (let u = battlements[0] * length + 1; u < battlements[1] * length; u += 3.1) stone.box(u, top + 0.28, 0.35, 1.6, 1, 0.7)
+  }
+  wall(nw, ne, [0, 0])
+  wall(ne, se, [0.02, 0.99])
+  wall(se, sw, [0, 0.36])
+  wall(sw, bend, [0, 0])
+  wall(bend, nw, [0, 0])
+  stone.orient()
+}
+
+function westernWall(stone: Masonry) {
+  const yaw = bearing(sw, bend)
+  const along = (v: number): Point => between(sw, bend, (1956 - v) / (1956 - 1440))
+  // Here +X runs north along the wall and +Z runs into the Mount, so the plaza is at -Z.
+  // Wilson's Arch springs from the wall at the northern end of the prayer court.
+  const [wx, wz] = along(1428)
+  stone.orient(wx, wz, yaw).use(ASHLAR, LIMESTONE)
+  stone.box(0, plaza - 14, -15, 14, 23.5, 3).box(0, plaza + 9.4, -8, 14, 1.9, 17)
+  stone.use(DRESSED, PALE).arch(0, plaza + 2.6, -6.8, 6.6, 14, Math.PI / 2, 6.9, 12)
+  stone.box(0, plaza + 11.3, -8, 14.6, 0.4, 17.6).box(0.3, plaza - 12, -7, 13.4, 13.5, 14).box(0, plaza - 12, -7, 14.6, 12.75, 14)
+  stone.use(DRESSED, SHADE).box(6.6, plaza, -7, 0.4, 9.4, 13.6)
+  // A low arcade closes the court on the north.
+  stone.orient(...photo(304, 1451), bearing(photo(304, 1451), photo(607, 1451))).use(ASHLAR, LIMESTONE)
+  for (let i = 0; i < 7; i++) {
+    const u = 5.5 + i * 9
+    stone.box(u - 4.5, plaza - 9, -1.2, 1.6, 15, 2.4).arch(u, plaza + 1.4, -1.2, 3.7, 2.4, 0, 4.6)
+  }
+  stone.box(64, plaza - 9, -1.2, 2.5, 15, 2.4)
+  stone.use(DRESSED, SHADE).box(33, plaza - 5, -3.2, 64, 11, 0.4)
+  stone.use(DRESSED, PALE).box(32.5, plaza + 6, -1.3, 66, 0.4, 3.2)
+  // Robinson's Arch: the courses that still project near the southwest corner.
+  const [rx, rz] = along(1885)
+  stone.orient(rx, rz, yaw).use(DRESSED, 0xdccba6)
+  for (let i = 0; i < 4; i++) stone.box(0, esplanade - 12.5 + i * 1.1, -(0.5 + i * 0.75), 15.2, 1.1, 1 + i * 1.5)
+  // The divider of the prayer area.
+  const [mx, mz] = along(1561)
+  stone.orient(mx, mz, yaw).use(DRESSED, 0xe9dfc8).box(0, plaza - 1, -17, 0.22, 2.7, 33)
+  for (let i = 0; i < 9; i++) stone.box(0, plaza - 1, -0.8 - i * 4.05, 0.42, 2.95, 0.3)
+  stone.orient()
+}
+
+function southernSteps(stone: Masonry) {
+  const yaw = bearing(sw, se), length = distance(sw, se)
+  const gate = (x: number, arches: number, width: number) => {
+    const u = (x - sw[0]) / Math.cos(yaw)
+    const [px, pz] = between(sw, se, u / length)
+    const landing = groundAt(px, pz + 12) + 6.5
+    stone.orient(px, pz, yaw)
+    for (let i = 0; i < arches; i++) {
+      const at = (i - (arches - 1) / 2) * 5.4
+      stone.use(ASHLAR, 0xc9b68f).panel(at, landing, 0.06, 4.4, 7.4)
+      stone.use(DRESSED, PALE).arch(at, landing + 5.2, 0.3, 2.2, 0.7, 0, 2.7)
+      for (const side of [-2.45, 2.45]) stone.box(at + side, landing, 0.3, 0.5, 7.9, 0.7)
+    }
+    // Broad treads alternate with narrow ones, as they do on the site.
+    let z = 0
+    for (let i = 0; i < 16; i++) {
+      const tread = i % 2 ? 0.8 : 1.5
+      stone.use(DRESSED, 0xddcda9).box(0, landing - 16, z + tread / 2, width, 16 - i * 0.44, tread)
+      z += tread
+    }
+  }
+  gate(12, 2, 62)
+  gate(86, 3, 24)
+  stone.orient()
+}
+
+function gateOfMercy(stone: Masonry) {
+  const yaw = bearing(ne, se)
+  const t = (goldenGate[1] - ne[1]) / (se[1] - ne[1])
+  const [x, z] = between(ne, se, t)
+  // +Z points into the Mount. The doors face east, at -Z.
+  stone.orient(x, z, yaw)
+  stone.use(ASHLAR, LIMESTONE).box(0, esplanade - 12, 8, 18.6, 18, 25)
+  stone.use(DRESSED, PALE).box(0, esplanade + 6, 8, 19.4, 0.5, 25.8)
+  for (let i = 0; i < 6; i++) stone.box(-8 + i * 3.2, esplanade + 6.5, -4.2, 1.7, 1.1, 0.8)
+  for (const side of [-4.2, 4.2]) {
+    stone.use(ASHLAR, 0xb9a57d).panel(side, esplanade - 8.6, -4.55, 6.2, 11, Math.PI)
+    stone.use(DRESSED, PALE).arch(side, esplanade - 0.7, -4.85, 3.1, 0.9, 0, 4.1, 12)
+    for (const edge of [-3.5, 3.5]) stone.box(side + edge, esplanade - 8.6, -4.85, 0.8, 8, 0.9)
+    // Two low domes stand on the roof of the gatehouse.
+    stone.use(DRESSED, LIMESTONE).add(new THREE.SphereGeometry(3.4, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2), side, esplanade + 6.4, 10)
+  }
+  stone.orient()
+}
+
+/** A low kerb around both lower courts, with a retaining face down to the hill. */
+function lowerKerbs(stone: Masonry) {
+  function kerb(a: Point, b: Point, level: (x: number, z: number) => number, depth: number) {
+    const steps = Math.max(1, Math.ceil(distance(a, b) / 14))
+    for (let i = 0; i < steps; i++) {
+      const p = between(a, b, i / steps), q = between(a, b, (i + 1) / steps)
+      const [yp, yq] = [level(...p), level(...q)]
+      stone.orient().use(ASHLAR, LIMESTONE).face(q, p, yq - depth, yq + 0.55, yp - depth, yp + 0.55)
+      const run = distance(p, q), slope = Math.atan2(yq - yp, run)
+      stone.orient(p[0], p[1], bearing(p, q)).use(DRESSED, PALE)
+        .add(new THREE.BoxGeometry(run / Math.cos(slope) + 0.1, 0.6, 0.9).rotateZ(slope), run / 2, (yp + yq) / 2 + 0.4, 0.4)
+    }
+  }
+  for (let i = 2; i < prayerCourt.length; i++) kerb(prayerCourt[i]!, prayerCourt[(i + 1) % prayerCourt.length]!, prayerLevel, 26)
+  const edge = [photo(1636, 1931.5), photo(1590, 2042), photo(440, 2042), photo(440, 1957), photo(486, 1700), photo(610, 1692)]
+  for (let i = 0; i + 1 < edge.length; i++) kerb(edge[i]!, edge[i + 1]!, groundAt, 5)
+}
+
+/** The raised court: retaining face, coping, eight stairs and their arcades. */
+function innerCourt(stone: Masonry) {
+  raisedCourt.forEach((a, i) => {
+    const b = raisedCourt[(i + 1) % raisedCourt.length]!
+    stone.orient().use(ASHLAR, LIMESTONE).face(b, a, esplanade - 0.2, terrace + 0.02)
+    const length = distance(a, b)
+    stone.orient(a[0], a[1], bearing(a, b)).use(DRESSED, PALE).box(length / 2, terrace - 0.22, 0.3, length, 0.4, 0.9)
+  })
+  function stair([x, z]: Point, yaw: number, bays: number, run: number, inset = 0) {
+    const bay = 3.5, width = bays * bay + 1
+    // +Z runs down and away from the court.
+    stone.orient(x, z, yaw)
+    const steps = 9
+    for (let i = 0; i < steps; i++) {
+      const drop = ((i + 1) * 3.5) / (steps + 1)
+      stone.use(DRESSED, i % 2 ? 0xdccdab : PALE).box(0, esplanade - 0.1, ((i + 0.5) * run) / steps, width, 3.6 - drop, run / steps)
+    }
+    stone.use(DRESSED, PALE)
+    for (let i = 0; i <= bays; i++) {
+      const u = (i - bays / 2) * bay
+      const pier = i === 0 || i === bays
+      stone.box(u, terrace, -0.8 - inset, pier ? 1.05 : 0.5, 4.2, pier ? 1.1 : 0.5)
+      if (!pier) stone.box(u, terrace + 3.8, -0.8 - inset, 0.8, 0.4, 0.8)
+      if (i < bays) stone.arch(u + bay / 2, terrace + 4.2, -0.8 - inset, 1.42, 0.95, 0, 2.1, 7)
+    }
+    for (let i = 1; i < bays; i++) stone.box((i - bays / 2) * bay, terrace + 4.2, -0.8 - inset, 0.7, 2.1, 0.95)
+    stone.use(ASHLAR, LIMESTONE).box(0, terrace + 6.3, -0.8 - inset, width + 0.1, 0.75, 1)
+    stone.use(DRESSED, PALE).box(0, terrace + 7.05, -0.8 - inset, width + 0.7, 0.3, 1.5)
+  }
+  const [north, south, east, west] = [Math.PI, 0, Math.PI / 2, -Math.PI / 2]
+  stair(photo(1002, 681), north, 3, 10)
+  stair(photo(1157, 683), north, 3, 10)
+  stair(photo(1002, 1278), south, 4, 9)
+  stair(photo(1152, 1278), south, 3, 9)
+  stair(photo(1287, 1048), east, 5, 11)
+  stair(photo(842, 1069), west, 4, 19)
+  stair(photo(768, 720), west, 3, 8)
+  stair(photo(778, 1200), west, 3, 8)
+  stone.orient()
+}
+
+const porchYaw = [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const
+const pavilion = photo(1127, 1042)
+const hallDome = photo(964, 1916)
+
+function sanctuaryStone(stone: Masonry) {
+  // Plinth and four porches of the octagon.
+  stone.orient().use(DRESSED, PALE).add(new THREE.CylinderGeometry(27.6, 27.9, 0.5, 8), 0, terrace + 0.2, 0, Math.PI / 8)
+  for (const yaw of porchYaw) {
+    stone.orient(0, 0, yaw)
+    stone.use(DRESSED, PALE).box(0, terrace, 26, 9, 5.6, 2.6).box(0, terrace + 5.6, 26, 9.8, 0.4, 3.4)
+    stone.use(DRESSED, 0x23506a).panel(0, terrace + 0.3, 27.34, 3.4, 4.9)
+  }
+  // Columns of the small pavilion to the east.
+  stone.orient(...pavilion).use(DRESSED, PALE)
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2
+    stone.box(Math.cos(a) * 6.6, terrace, Math.sin(a) * 6.6, 0.45, 4.6, 0.45)
+  }
+  stone.orient()
+}
+
+const hall = { west: 873, nave: 918, ridge: 963, aisle: 1008, east: 1063, north: 1651, south: 1949, low: 10.5, eave: 13, high: 18 }
+
+function southernHall(stone: Masonry, roofs: Court) {
+  const { west, nave, ridge, aisle, east, north, south, low, eave, high } = hall
+  const g = esplanade
+  const block = (u0: number, u1: number, v0: number, v1: number, h0: number, h1 = h0) => {
+    const [a, b, c, d] = [photo(u0, v0), photo(u1, v0), photo(u1, v1), photo(u0, v1)]
+    stone.orient().use(ASHLAR, LIMESTONE)
+    stone.face(b, a, g - 0.3, g + h1, g - 0.3, g + h0).face(c, b, g - 0.3, g + h1)
+    stone.face(d, c, g - 0.3, g + h0, g - 0.3, g + h1).face(a, d, g - 0.3, g + h0)
+  }
+  block(west, nave, north, south, low)
+  block(nave, ridge, 1685, south, eave, high)
+  block(ridge, aisle, 1685, south, high, eave)
+  block(aisle, east, 1685, south, low + 1, low)
+  block(nave, 1080, north, 1688, low)
+  roofs.roof(west, nave, nave, north, south, [g + low, g + low, g + low], true)
+  roofs.roof(nave, ridge, aisle, 1685, south, [g + eave, g + high, g + eave], true)
+  roofs.roof(aisle, east, east, 1685, south, [g + low + 1, g + low, g + low], true)
+  roofs.roof(nave, 1068, 1068, north, 1688, [g + low, g + low, g + low], true)
+  // Lower ranges along the southwest corner.
+  for (const [u0, u1, v0, v1, h] of [[616, 871, 1880, 1951, 7], [641, 692, 1679, 1880, 6.5], [1063, 1272, 1880, 1941, 5]] as const) {
+    block(u0, u1, v0, v1, h)
+    roofs.roof(u0, u1, u1, v0, v1, [g + h, g + h, g + h])
+  }
+  // Seven bays along the northern front. The middle one is taller.
+  const [x0, z0] = photo(west, north), width = photo(1080, 0)[0] - x0, bay = width / 7
+  stone.orient(x0, z0)
+  for (let i = 0; i < 7; i++) {
+    const u = (i + 0.5) * bay, tall = i === 3 ? 1.6 : 0
+    stone.use(DRESSED, SHADE).panel(u, g, -0.08, 5.4, 7.2 + tall, Math.PI)
+    stone.use(DRESSED, PALE).arch(u, g + 4.5 + tall, -0.7, 2.7, 1.5, 0, 3.5, 8)
+    for (const side of [-3.1, 3.1]) stone.box(u + side, g, -0.7, 0.8, 8 + tall, 1.5)
+  }
+  stone.box(width / 2, g + low, 0, width + 0.8, 0.6, 2.4)
+  for (let i = 0; i < 22; i++) stone.box(1.2 + (i * (width - 2.4)) / 21, g + low + 0.6, -0.6, 1.3, 0.9, 0.7)
+  // Clerestory and side windows.
+  for (let i = 0; i < 7; i++) {
+    const z = photo(0, 1715 + i * 33)[1]
+    stone.orient().use(DRESSED, SHADE)
+    stone.panel(photo(east, 0)[0] + 0.06, g + 4, z, 2.4, 4.6, Math.PI / 2)
+    stone.panel(photo(west, 0)[0] - 0.06, g + 4, z, 2.4, 4.6, -Math.PI / 2)
+  }
+}
+
+/** Surfaces of the domed buildings that are not masonry. */
+function domedParts() {
+  const tile: THREE.BufferGeometry[] = [], gold: THREE.BufferGeometry[] = [], lead: THREE.BufferGeometry[] = []
+  const t = terrace
+  function band(radiusTop: number, radius: number, base: number, height: number, sides: number, repeat: number, v0: number, v1: number, [x, z]: Point = [0, 0], turn = 0) {
+    const side = new THREE.CylinderGeometry(radiusTop, radius, height, sides, 1, true).toNonIndexed()
+    const uv = side.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * repeat, v0 + uv.getY(i) * (v1 - v0))
+    if (sides <= 11) side.computeVertexNormals()
+    tile.push(side.rotateY(turn).translate(x, base + height / 2, z))
+  }
+  const split = 400 / 1024
+  band(26.9, 26.9, t + 0.4, 12, 8, 8, 0, 1 - split, undefined, Math.PI / 8)
+  band(11.9, 11.9, t + 13.4, 7, 40, 4, 1 - 386 / 1024, 1)
+  band(6.2, 6.2, t + 5, 1.5, 11, 4, 1 - 76 / 1024, 1, pavilion)
+  band(3.5, 3.5, t + 7.4, 2.4, 11, 3, 1 - 360 / 1024, 1, pavilion)
+
+  const sheet = 0x9aa4a6
+  lead.push(
+    painted(new THREE.CylinderGeometry(12, 26.1, 2.6, 8, 1, true).toNonIndexed().rotateY(Math.PI / 8).translate(0, t + 13.4, 0), sheet),
+    painted(new THREE.RingGeometry(25.7, 27.05, 8, 1, Math.PI / 8).rotateX(-Math.PI / 2).translate(0, t + 12.5, 0), 0xe8dec4),
+    painted(new THREE.CylinderGeometry(27.05, 27.05, 0.4, 8, 1, true).rotateY(Math.PI / 8).translate(0, t + 12.3, 0), 0xe8dec4),
+    painted(new THREE.CylinderGeometry(3.6, 6.9, 1.4, 22, 1, true).translate(pavilion[0], t + 7.1, pavilion[1]), sheet),
+    painted(domeShell(3.6, 3.6, 22).translate(pavilion[0], t + 9.8, pavilion[1]), sheet),
+    painted(new THREE.CylinderGeometry(6.9, 7.1, 5, 28, 1, true).translate(hallDome[0], esplanade + 17, hallDome[1]), LIMESTONE),
+    painted(domeShell(6.9, 8.6, 32).translate(hallDome[0], esplanade + 19.5, hallDome[1]), 0x8c9499),
+    painted(domeShell(3.1, 3.2, 18).translate(photo(666, 0)[0], esplanade + 6.5, photo(0, 1768)[1]), 0x8c9499),
+  )
+  const crown = t + 34.4
+  gold.push(
+    painted(domeShell(11.9, 14, 48).translate(0, t + 20.5, 0), 0xffffff),
+    painted(new THREE.CylinderGeometry(12.3, 12.1, 0.55, 40).translate(0, t + 20.35, 0), 0xffffff),
+    painted(new THREE.CylinderGeometry(0.16, 0.3, 2.6, 6).translate(0, crown + 1.1, 0), 0xffffff),
+    painted(new THREE.SphereGeometry(0.55, 10, 6).translate(0, crown + 0.7, 0), 0xffffff),
+    painted(new THREE.SphereGeometry(0.38, 8, 5).translate(0, crown + 1.7, 0), 0xffffff),
+    painted(new THREE.TorusGeometry(0.85, 0.16, 5, 16, Math.PI * 1.6).rotateZ(Math.PI * 0.7).translate(0, crown + 3.2, 0), 0xffffff),
+    painted(new THREE.CylinderGeometry(0.08, 0.14, 2, 5).translate(hallDome[0], esplanade + 29, hallDome[1]), 0xffffff),
+  )
+  return { tile: merge(tile), gold: merge(gold), lead: merge(lead) }
+}
+
+/** Clean silhouettes for the overlay, with the lines that describe them. */
+function silhouettes() {
+  const t = terrace, g = esplanade
+  const gold = 0xffc247, pearl = 0xffe3ad
+  const shells: THREE.BufferGeometry[] = []
+  const strokes: number[] = [], tints: number[] = []
+  const color = new THREE.Color()
+  function line(points: readonly Vec3[], tint: number, closed = false) {
+    color.setHex(tint)
+    for (let i = 0; i + (closed ? 0 : 1) < points.length; i++) {
+      strokes.push(...points[i]!, ...points[(i + 1) % points.length]!)
+      const [r, g, b] = [color.r * 2.4, color.g * 2.4, color.b * 2.4]
+      tints.push(r, g, b, r, g, b)
+    }
+  }
+  const ring = (radius: number, y: number, sides: number, [x, z]: Point = [0, 0], turn = 0): Vec3[] =>
+    Array.from({ length: sides }, (_, i) => {
+      const a = turn + (i / sides) * Math.PI * 2
+      return [x + Math.cos(a) * radius, y, z + Math.sin(a) * radius]
+    })
+  const eighth = Math.PI / 8
+  const prism = (radius: number, top: number, base: number, height: number) => {
+    const side = new THREE.CylinderGeometry(top, radius, height, 8, 1, true).rotateY(eighth).toNonIndexed()
+    side.computeVertexNormals()
+    return side.translate(0, base + height / 2, 0)
+  }
+  shells.push(
+    painted(prism(26.9, 26.9, t, 12.4), gold),
+    painted(prism(26.9, 12, t + 12.4, 2), gold),
+    painted(new THREE.CylinderGeometry(11.9, 11.9, 6.2, 40, 1, true).translate(0, t + 17.4, 0), gold),
+    painted(domeShell(11.9, 14, 48).translate(0, t + 20.5, 0), gold),
+  )
+  const [low, high] = [ring(26.9, t, 8, undefined, eighth), ring(26.9, t + 12.4, 8, undefined, eighth)]
+  line(low, gold, true)
+  line(high, gold, true)
+  low.forEach((corner, i) => line([corner, high[i]!], gold))
+  line(ring(12, t + 14.4, 40), gold, true)
+  line(ring(12.1, t + 20.5, 40), gold, true)
+  const top = t + 34.5
+  line([[0, top, 0], [0, top + 2.4, 0]], gold)
+  line(Array.from({ length: 13 }, (_, i): Vec3 => {
+    const a = Math.PI * (0.7 + (i / 12) * 1.6)
+    return [Math.cos(a) * 1.1, top + 3.4 + Math.sin(a) * 1.1, 0]
+  }), gold)
+
+  // The southern hall in pearl, quieter than the octagon.
+  const { west, nave, ridge, aisle, east, north, south, low: side, eave, high: peak } = hall
+  const [z0, z1] = [photo(0, north)[1], photo(0, south)[1]]
+  const section: [number, number][] = [[west, 0], [west, side], [nave, side], [nave, eave], [ridge, peak], [aisle, eave], [aisle, side + 1], [east, side], [east, 0]]
+  const outline = section.map(([u, y]): [number, number] => [photo(u, 0)[0], g + y])
+  const profile = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)))
+  shells.push(painted(new THREE.ExtrudeGeometry(profile, { depth: z1 - z0, bevelEnabled: false }).translate(0, 0, z0), pearl))
+  for (const z of [z0, z1]) line(outline.map(([x, y]): Vec3 => [x, y, z]), pearl, true)
+  for (const [x, y] of outline) line([[x, y, z0], [x, y, z1]], pearl)
+  const width = photo(east, 0)[0] - photo(west, 0)[0]
+  for (let i = 0; i < 7; i++) {
+    const x = photo(west, 0)[0] + ((i + 0.5) * width) / 7, r = 2.7
+    line([[x - r, g, z0], ...Array.from({ length: 9 }, (_, k): Vec3 => {
+      const a = Math.PI * (1 - k / 8)
+      return [x + Math.cos(a) * r, g + 4.6 + Math.sin(a) * r, z0]
+    }), [x + r, g, z0]], pearl)
+  }
+  shells.push(painted(domeShell(6.9, 8.6, 32).translate(hallDome[0], g + 18.5, hallDome[1]), pearl))
+  line(ring(7, g + 18.5, 32, hallDome), pearl, true)
+  // Edges of the Mount and of the prayer court.
+  line(perimeter.map(([x, z]): Vec3 => [x, g + 1.85, z]), pearl, true)
+  line(prayerCourt.map(([x, z]): Vec3 => [x, prayerLevel(x) + 0.8, z]), pearl, true)
+  const lines = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(strokes, 3))
+    .setAttribute('color', new THREE.Float32BufferAttribute(tints, 3))
+  return { glass: merge(shells), lines }
+}
+
+/** Breaks the plain crowns into leaves with noise, at the rim and in the light. */
+function foliageMaterial() {
+  const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide })
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPdLeaf;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vPdLeaf = (instanceMatrix * vec4(position, 1.0)).xyz;
+        transformed *= 1.0 + 0.08 * sin(dot(vPdLeaf, vec3(1.7, 2.3, 1.3)));`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vPdLeaf;\n${GLSL_NOISE}`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        float pdLeaf = tbNoise3(vPdLeaf * 2.6) * 0.5 + tbNoise3(vPdLeaf * 7.0) * 0.5;
+        diffuseColor.rgb *= 0.35 + 1.35 * pdLeaf;`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        if (pdLeaf * 0.9 + 0.08 > abs(dot(normal, normalize(vViewPosition))) + 0.36) discard;
+        normal = normalize(normal + 1.5 * (vec3(tbNoise3(vPdLeaf * 4.0), tbNoise3(vPdLeaf * 4.0 + 19.0), tbNoise3(vPdLeaf * 4.0 + 41.0)) - 0.5));`)
+  }
+  material.customProgramCacheKey = () => 'present-day-leaves'
+  return material
+}
+
+/**
+ * The trees and rocks of the open hillside also grow where today's courts stand.
+ * Fold those instances away while the overlay is on. Their shared material keeps
+ * its own shader, and its buffers stay with the terrain.
+ */
+function clearHillside(scene: THREE.Object3D) {
+  const shown = { value: 0 }
+  const found = new Set<THREE.Material>()
+  scene.traverse((part) => {
+    if (part instanceof THREE.InstancedMesh && part.material instanceof THREE.MeshStandardMaterial && part.material.name === 'hillside-detail') found.add(part.material)
+  })
+  const box = (a: Point, b: Point) => `pdInside(pdAt, vec4(${[a[0] + originX, a[1], b[0] + originX, b[1]].map((n) => n.toFixed(1)).join(', ')}))`
+  const areas = [
+    box(photo(560, 165), photo(1708, 1960)), box(photo(290, 1436), photo(620, 1760)), box(photo(428, 1680), photo(1645, 2052)),
+  ].join(' || ')
+  const undo = [...found].map((material) => {
+    const { onBeforeCompile, customProgramCacheKey } = material
+    const key = customProgramCacheKey.call(material)
+    material.onBeforeCompile = (shader, renderer) => {
+      onBeforeCompile.call(material, shader, renderer)
+      shader.uniforms.uPdClear = shown
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          uniform float uPdClear;
+          bool pdInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z && p.y < b.w; }`)
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          #ifdef USE_INSTANCING
+            vec2 pdAt = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
+            if (uPdClear > 0.5 && (${areas})) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+          #endif`)
+    }
+    material.customProgramCacheKey = () => `${key} present-day`
+    material.needsUpdate = true
+    return () => {
+      material.onBeforeCompile = onBeforeCompile
+      material.customProgramCacheKey = customProgramCacheKey
+      material.needsUpdate = true
+    }
+  })
+  return { shown, restore: () => undo.forEach((step) => step()) }
+}
+
+/** Olive crowns where the photograph shows green, in the colours that it has there. */
+function plantGroves(group: THREE.Group, sheet: HTMLCanvasElement) {
+  const size = 512, small = document.createElement('canvas')
+  small.width = small.height = size
+  const ctx = small.getContext('2d', { willReadFrequently: true })!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(sheet, 0, 0, size, size)
+  const { data } = ctx.getImageData(0, 0, size, size)
+  const shrink = size / pixels
+  const inside = ([x, z]: Point, polygon: readonly Point[], margin: number) => polygon.every((a, i) => {
+    const b = polygon[(i + 1) % polygon.length]!
+    return ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / distance(a, b) > margin
+  })
+  const trees: { at: Point; tint: THREE.Color; size: number; lean: number }[] = []
+  let seed = 11
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const court = raisedCourt.slice(0, 4)
+  for (let v = 190; v < 1900; v += 24) {
+    for (let u = 580; u < 1690; u += 24) {
+      const pu = u + random() * 18, pv = v + random() * 18, at = photo(pu, pv)
+      if (!inside(at, perimeter, 4) || inside(at, court, -9)) continue
+      const i = (Math.floor(pv * shrink) * size + Math.floor(pu * shrink)) * 4
+      const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!]
+      if (g < r * 1.03 || g < b * 1.12 || g > 135 || g < 34) continue
+      const tint = new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace)
+      tint.lerp(new THREE.Color(0x5d6b3c), 0.55).multiplyScalar(0.9 + random() * 0.35)
+      trees.push({ at, tint, size: 2.5 + random() * 1.5, lean: random() * Math.PI })
+    }
+  }
+  // An even thinning keeps the spread of the groves.
+  const limit = 205, every = Math.max(1, trees.length / limit)
+  const kept = Array.from({ length: Math.min(limit, trees.length) }, (_, i) => trees[Math.floor(i * every)]!)
+  const crown = (r: number, x: number, y: number, z: number) => {
+    const ball = new THREE.IcosahedronGeometry(r, 0)
+    ball.setAttribute('normal', ball.getAttribute('position').clone())
+    ball.normalizeNormals()
+    return ball.scale(1, 0.8, 1).translate(x, y, z)
+  }
+  const leaves = merge([crown(1, 0, 1.15, 0), crown(0.74, 0.6, 1.55, 0.35)])
+  const groves = new THREE.InstancedMesh(leaves, foliageMaterial(), kept.length)
+  const pose = new THREE.Object3D()
+  kept.forEach(({ at: [x, z], tint, size: s, lean }, i) => {
+    pose.position.set(x, esplanade - 0.4, z)
+    pose.rotation.set(0, lean, 0)
+    pose.scale.set(s, s * 1.15, s)
+    pose.updateMatrix()
+    groves.setMatrixAt(i, pose.matrix)
+    groves.setColorAt(i, tint)
+  })
+  groves.name = 'Olive groves'
+  groves.receiveShadow = true
+  group.add(groves)
+  return groves
+}
+
+// ---------------------------------------------------------------------------
+// The measured squares of the Mikdash
+// ---------------------------------------------------------------------------
+
+/** Each outline is a bright ribbon with a soft glow and a short curtain of light. */
+function footprint(era: TempleEraId, mode: PresentDayMode) {
+  const position: number[] = [], color: number[] = []
+  const onToday = mode === 'present_only'
+  function rect(west: number, east: number, halfWidth: number, floor: number, width: number) {
+    const x0 = (west - stoneX) * AMAH, x1 = (east - stoneX) * AMAH, half = halfWidth * AMAH
+    const y = floor + 0.35
+    const loop = (grow: number, rise: number): Vec3[] => [
+      [x0 - grow, y + rise, -half - grow], [x1 + grow, y + rise, -half - grow],
+      [x1 + grow, y + rise, half + grow], [x0 - grow, y + rise, half + grow],
+    ]
+    const strip = (inner: Vec3[], outer: Vec3[], a: number, b: number) => {
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4
+        for (const [p, alpha] of [[inner[i]!, a], [outer[i]!, b], [outer[j]!, b], [inner[i]!, a], [outer[j]!, b], [inner[j]!, a]] as const) {
+          position.push(...p)
+          // The core is nearly white and the glow is amber.
+          color.push(3.4, 1.5 + 0.5 * alpha, 0.2 + 0.25 * alpha, alpha)
         }
       }
     }
+    strip(loop(-width, 0), loop(width, 0), 1, 1)
+    strip(loop(width, 0), loop(width * 5, 0), 0.4, 0)
+    strip(loop(-width, 0), loop(-width * 5, 0), 0.4, 0)
+    strip(loop(0, 0), loop(0, width * 4), 0.22, 0)
   }
-  const east = wall(se, ne)
-  const gate = east(goldenGate)
-  stone.box(gate, -14, 1.8, 20, 17, 8)
-  trim.box(gate, 3, 1.8, 21, 0.65, 9)
-  for (const x of [gate - 4.1, gate + 4.1]) {
-    glass.box(x, -13, 5.89, 7.4, 8, 0.25)
-    trim.arch(x, -5, 6.1, 3.7, 1)
-    for (const dx of [-3.85, 3.85]) trim.box(x + dx, -13, 6.12, 0.48, 8, 0.85)
-  }
-  wall(ne, nw)
-  const limestone = new THREE.MeshBasicMaterial({ map: blocks, transparent: true, fog: false })
-  const wallMesh = new THREE.Mesh(geometry(faces).setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)), limestone)
-  wallMesh.name = 'Retaining walls · Kotel limestone'
-  wallMesh.renderOrder = -1
-  group.add(wallMesh)
-  const mortar = new THREE.LineBasicMaterial({ color: 0x49362a, transparent: true, depthWrite: false })
-  group.add(new THREE.LineSegments(geometry(joints), mortar))
-  for (const batch of [stone, glass, trim]) batch.orient()
-
-  const raised = new THREE.Shape(terrace.map(([x, z]) => new THREE.Vector2(x, -z)))
-  stone.add(new THREE.ExtrudeGeometry(raised, { depth: -lower, bevelEnabled: false }).rotateX(-Math.PI / 2), 0, lower, 0)
-  // Three western, two northern, two southern and one eastern staircase.
-  function staircase(x: number, z: number, yaw: number, bays: number) {
-    const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z)
-    for (let i = 0; i < 20; i++) {
-      const height = 4 - i * 0.2
-      matrix.makeScale(bays * 3.56 + 1, height, 0.47).setPosition(0, lower + height / 2, 0.235 + i * 0.47)
-      stairways.setMatrixAt(step++, matrix.premultiply(frame))
-    }
-    trim.orient(x, z, yaw)
-    for (let i = 0; i <= bays; i++) {
-      const u = (i - bays / 2) * 3.56
-      trim.box(u, 0, -0.5, 0.56, 3.4, 0.85)
-      trim.box(u, 3.4, -0.5, 0.88, 0.38, 1)
-      if (i < bays) trim.arch(u + 1.78, 3.78, -0.5, 1.5, 0.9)
-    }
-  }
-  function approaches([x, z]: Point, [tx, tz]: Point, bays: number, ...fractions: number[]) {
-    const yaw = -Math.atan2(tz - z, tx - x)
-    for (const t of fractions) staircase(x + t * (tx - x), z + t * (tz - z), yaw, bays)
-  }
-  const [a, b, c, d] = terrace
-  approaches(a, b, 3, 0.08, 0.63, 0.94)
-  approaches(d, a, 3, 0.43, 0.83)
-  approaches(b, c, 4, 0.44, 0.78)
-  approaches(c, d, 5, 0.38)
-  trim.orient()
-
-  // Octagonal perimeter, shallow roof, drum, dome and finial.
-  const sanctuary = new Batch()
-  function dome(batch: Batch, z: number, y: number, radius: number, rise: number) {
-    const cap = new THREE.SphereGeometry(radius, 32, 10, 0, 2 * Math.PI, 0, Math.PI / 2)
-    batch.add(cap.scale(1, rise / radius, 1), 0, y, z)
-    batch.add(new THREE.ConeGeometry(0.28, 2.6, 8), 0, y + rise + 1.28, z)
-  }
-  sanctuary.add(new THREE.CylinderGeometry(26.875, 26.875, 12, 8), 0, 6, 0, Math.PI / 8)
-  sanctuary.add(new THREE.CylinderGeometry(11, 27, 4, 8), 0, 14, 0, Math.PI / 8)
-  sanctuary.add(new THREE.CylinderGeometry(10.65, 10.65, 6, 32), 0, 19, 0)
-  dome(sanctuary, 0, 22, 10.22, 13.4)
-  // Seven bays along the north front of the southern hall.
-  const [hallX, hallZ] = photo(737, 1280)
-  for (const batch of [glass, trim]) batch.orient(hallX, hallZ)
-  glass.box(0, lower, 0, 58, 12, 81)
-  glass.box(0, 8, 0, 11, 3, 81)
-  for (let i = -3; i <= 3; i++) {
-    trim.arch(i * 8, 2, -42, 3.72, 3)
-    trim.box(i * 8 - 4, lower, -42, 0.6, 6, 3)
-  }
-  trim.box(28, lower, -42, 0.6, 6, 3)
-  glass.add(new THREE.CylinderGeometry(8.6, 8.6, 5, 24), 0, 13.5, 29)
-  dome(glass, 29, 16, 8.6, 8.8)
-
-  const surfaces: THREE.MeshLambertMaterial[] = []
-  function install(batch: Batch, name: string, color: number, threshold = 25, strokes = outline) {
-    const material = new THREE.MeshLambertMaterial({ color, transparent: true, depthWrite: false })
-    surfaces.push(material)
-    const mesh = new THREE.Mesh(batch.finish(), material)
-    mesh.name = name
-    const edges = new THREE.EdgesGeometry(mesh.geometry, threshold)
-    const positions = edges.getAttribute('position')
-    for (let i = 0; i < positions.count; i++) strokes.push(positions.getX(i), positions.getY(i), positions.getZ(i))
-    edges.dispose()
-    group.add(mesh)
-    return mesh
-  }
-  install(stone, 'Excavations and courts', 0x94adbf)
-  install(glass, 'Southern hall and sealed gates', 0x567996)
-  install(trim, 'Arcades and dressed stone', 0xd4deea)
-  const octagon: number[] = []
-  tagSource(install(sanctuary, 'Octagon above the Foundation Stone', 0xd4a955, 10, octagon), 'even_hashtiyah')
-  const gilding = new THREE.LineBasicMaterial({ color: 0xffc35a, transparent: true, depthWrite: false, fog: false })
-  const ribs = new THREE.LineSegments(geometry(octagon), gilding)
-  ribs.renderOrder = 2
-  group.add(ribs)
-  stairways.name = 'Southern steps and eight terrace approaches'
-  stairways.material.color.setHex(0xb4c8da)
-  stairways.material.transparent = true
-  stairways.material.depthWrite = false
-  surfaces.push(stairways.material)
-  group.add(stairways)
-  const ink = new THREE.LineBasicMaterial({ color: 0xbbe6ff, transparent: true, depthWrite: false })
-  const edges = new THREE.LineSegments(geometry(outline), ink)
-  edges.renderOrder = 2
-  group.add(edges)
-  return { surfaces, ink, gilding, limestone, mortar }
-}
-
-// Keep all plan guides on one datum, independent of the modern terrace.
-function footprint(era: TempleEraId) {
-  const lines: number[] = [], glow: number[] = []
-  function segment(x: number, z: number, tx: number, tz: number) {
-    const y = 0.08
-    lines.push(x, y, z, tx, y, tz)
-    const dx = x === tx ? 0.78 : 0, dz = z === tz ? 0.78 : 0
-    glow.push(x - dx, y, z - dz, x + dx, y, z + dz, tx + dx, y, tz + dz,
-      x - dx, y, z - dz, tx + dx, y, tz + dz, tx - dx, y, tz - dz)
-  }
-  function rect(west: number, east: number, halfWidth: number) {
-    const x0 = (west - stoneX) * AMAH, x1 = (east - stoneX) * AMAH, half = halfWidth * AMAH
-    for (const sign of [-1, 1]) {
-      const z = sign * half
-      const x = sign < 0 ? x0 : x1
-      segment(x, -half, x, half)
-      segment(x0, z, x1, z)
-    }
-  }
-  const tent = era === 'mishkan' || era === 'shiloh'
   const layout = ERA_LAYOUT[era]
-  rect(-HAR_HABAYIS.half, HAR_HABAYIS.half, HAR_HABAYIS.half)
-  if ('courtyard' in layout) rect(layout.courtyard.x0, layout.courtyard.x1, layout.courtyard.z1)
-  else if ('azarah' in layout) rect(layout.azarah.x0, layout.azarah.x1, layout.azarah.halfWidth)
-  else if ('innerCourt' in layout) rect(layout.innerCourt.x0, layout.innerCourt.x1, layout.innerCourt.z1)
-  else rect(...AZARAH.floor.x, AZARAH.floor.z[1])
-  const [ax] = layout.altar
+  const tent = era === 'mishkan' || era === 'shiloh'
+  const storeys = 'levels' in layout ? layout.levels : undefined
+  // Over today's Mount the outlines follow its paving. In the overlay each one
+  // lies on the floor of its own court in the model.
+  const level = (amos: number) => (onToday ? terrace : amos * AMAH)
+  const courtLevel = level(storeys?.yisrael ?? ('azarahLevel' in layout ? layout.azarahLevel : 0))
+  const houseLevel = level(storeys?.ulam ?? (era === 'bayis_shlishi' ? KODESH_HAKODASHIM.center[1] : 0))
+  rect(-HAR_HABAYIS.half, HAR_HABAYIS.half, HAR_HABAYIS.half, onToday ? esplanade : 0, 0.7)
+  if ('courtyard' in layout) rect(layout.courtyard.x0, layout.courtyard.x1, layout.courtyard.z1, courtLevel, 0.34)
+  else if ('azarah' in layout) rect(layout.azarah.x0, layout.azarah.x1, layout.azarah.halfWidth, courtLevel, 0.34)
+  else if ('innerCourt' in layout) rect(layout.innerCourt.x0, layout.innerCourt.x1, layout.innerCourt.z1, courtLevel, 0.34)
+  else rect(...AZARAH.floor.x, AZARAH.floor.z[1], courtLevel, 0.34)
+  const [ax, altarFloor] = layout.altar
   const r = tent ? 2.5 : era === 'bayis_rishon' ? 10 : MIZBEACH_HAOLAH.widths[0] / 2
-  rect(ax - r, ax + r, r)
-  if (tent) rect(stoneX - 5, stoneX + 5, 5)
-  else rect(...KODESH_HAKODASHIM.interior.x, KODESH_HAKODASHIM.interior.z[1])
+  rect(ax - r, ax + r, r, level(altarFloor), 0.26)
+  if (tent) rect(stoneX - 5, stoneX + 5, 5, houseLevel, 0.2)
+  else rect(...KODESH_HAKODASHIM.interior.x, KODESH_HAKODASHIM.interior.z[1], houseLevel, 0.26)
   const anchor = KODESH_HAKODASHIM.evenHashtiyah
-  rect(...anchor.x, anchor.z[1])
-  return { lines: geometry(lines), glow: geometry(glow) }
+  rect(...anchor.x, anchor.z[1], houseLevel, 0.12)
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('color', new THREE.Float32BufferAttribute(color, 4))
 }
+
+// ---------------------------------------------------------------------------
+// Controller
+// ---------------------------------------------------------------------------
 
 export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[]): PresentDayMountController {
   const group = tagSource(new THREE.Group(), 'har_habayis')
   group.name = 'Present-day Har HaBayis'
   group.visible = false
+  // One datum for every era: the terrain and the platform of the model do not move either.
+  group.position.set(originX, 0, 0)
   const hidden = new Map<THREE.Object3D, boolean>()
   let mode: PresentDayMode = 'off'
   let opacity = 0.35
   let disposed = false
 
   function construct() {
-    const photos = photographs(group)
-    const architectureMaterials = architecture(group, photos.blocks)
-    // Draw last so the sanctuary footprint remains legible under the dome.
-    const gold = { transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }
-    const line = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ ...gold, color: 0xffea88 }))
-    const halo = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
-      ...gold, color: 0xf18c05, side: THREE.DoubleSide, forceSinglePass: true,
-    }))
-    halo.renderOrder = 3
-    line.renderOrder = 4
-    group.add(halo, line)
-    return { ...photos, ...architectureMaterials, line, halo, era: undefined as TempleEraId | undefined }
+    const textures: THREE.Texture[] = []
+    // The realistic Mount and the glass one share the walls and the courts.
+    const today = new THREE.Group(), overlay = new THREE.Group()
+    const dome = tagSource(new THREE.Group(), 'even_hashtiyah')
+    dome.name = 'Octagon above the Foundation Stone'
+    today.add(dome)
+    group.add(today, overlay)
+    const path = `${import.meta.env.BASE_URL}textures/`
+    const blocks = plainTexture('#b9a282'), aerial = plainTexture('#e6dcc6')
+    for (const texture of [blocks, aerial]) {
+      texture.colorSpace = THREE.SRGBColorSpace
+      texture.anisotropy = 8
+      textures.push(texture)
+    }
+    blocks.wrapS = blocks.wrapT = THREE.RepeatWrapping
+    const stone = stoneMaterial(blocks), court = courtMaterial(aerial)
+    const add = (parent: THREE.Object3D, shape: THREE.BufferGeometry, material: THREE.Material, name: string, shadows = true) => {
+      const mesh = new THREE.Mesh(shape, material)
+      mesh.name = name
+      mesh.castShadow = shadows
+      mesh.receiveShadow = shadows
+      parent.add(mesh)
+      return mesh
+    }
+
+    const outer = new Masonry()
+    retainingWalls(outer)
+    westernWall(outer)
+    southernSteps(outer)
+    gateOfMercy(outer)
+    lowerKerbs(outer)
+    const walls = add(group, outer.finish(), stone, 'Herodian walls, arches and gates')
+    walls.renderOrder = 1
+
+    const courts = new Court()
+    courts.polygon(perimeter, () => esplanade)
+    courts.polygon(prayerCourt, prayerLevel)
+    courts.drape([photo(440, 1957), photo(1636, 1931.5), photo(1590, 2042), photo(440, 2042)], 60, 5)
+    courts.drape([photo(486, 1700), photo(611, 1692), photo(613, 1957), photo(440, 1957)], 7, 14)
+    const ground = add(group, courts.finish(), court, 'Esplanade, prayer court and southern excavations')
+    ground.castShadow = false
+    ground.renderOrder = 2
+
+    const inner = new Masonry(), raised = new Court()
+    raised.polygon(raisedCourt, () => terrace)
+    innerCourt(inner)
+    sanctuaryStone(inner)
+    southernHall(inner, raised)
+    add(today, inner.finish(), stone, 'Raised court, arcades and southern hall')
+    add(today, raised.finish(), court, 'Raised court paving and roofs')
+
+    const facade = facadeTexture()
+    textures.push(facade)
+    const { tile, gold, lead } = domedParts()
+    add(dome, tile, new THREE.MeshStandardMaterial({ map: facade, roughness: 0.42, metalness: 0.05 }), 'Marble and glazed tile')
+    add(dome, gold, new THREE.MeshStandardMaterial({ color: 0xffc650, metalness: 0.85, roughness: 0.25 }), 'Gilded dome')
+    add(today, lead, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.5 }), 'Lead roofs')
+
+    const front = glassMaterial(false), behind = glassMaterial(true)
+    const { glass, lines } = silhouettes()
+    const ink = () => new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false })
+    const line = new THREE.LineSegments(lines, ink()), faint = new THREE.LineSegments(lines, ink())
+    faint.material.depthFunc = THREE.GreaterDepth
+    const clear = add(overlay, glass, front.material, 'Glass silhouettes', false)
+    const veiled = add(overlay, glass, behind.material, 'Glass silhouettes within the Temple', false)
+    overlay.add(line, faint)
+    ;[veiled, clear, faint, line].forEach((part, i) => { part.renderOrder = 4 + i })
+
+    const light = () => new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true,
+    })
+    const ribbon = new THREE.Mesh(new THREE.BufferGeometry(), light()), ghost = new THREE.Mesh(ribbon.geometry, light())
+    ghost.material.depthFunc = THREE.GreaterDepth
+    ghost.renderOrder = 8
+    ribbon.renderOrder = 9
+    group.add(ghost, ribbon)
+
+    // What a Temple wall hides stays faintly visible from above, never from the plaza.
+    const base = { veiled: 1, faint: 1, ghost: 1 }
+    veiled.onBeforeRender = (_renderer, _scene, camera) => { behind.strength.value = base.veiled * overview(camera) }
+    faint.onBeforeRender = (_renderer, _scene, camera) => { faint.material.opacity = base.faint * overview(camera) }
+    ghost.onBeforeRender = (_renderer, _scene, camera) => { ghost.material.opacity = base.ghost * overview(camera) }
+
+    const fetchPhoto = (name: string, use: (image: HTMLImageElement) => void) => {
+      new THREE.ImageLoader().setPath(path).load(name, (image) => {
+        if (!disposed) use(image)
+      }, undefined, () => console.warn(`Present-day Mount: ${name} did not load`))
+    }
+    // A texture that changes size needs new storage on the GPU.
+    const show = (texture: THREE.Texture, image: HTMLImageElement | HTMLCanvasElement) => {
+      texture.dispose()
+      texture.image = image
+      texture.needsUpdate = true
+    }
+    fetchPhoto('kotel-stones.webp', (image) => show(blocks, image))
+    fetchPhoto('har-habayis-today-aerial.webp', (image) => {
+      const sheet = retouch(image)
+      show(aerial, sheet)
+      plantGroves(today, sheet)
+    })
+    return { textures, today, overlay, stone, court, front, line, ribbon, ghost, base, drawn: '' }
   }
   let model: ReturnType<typeof construct> | undefined
+  let hillside: ReturnType<typeof clearHillside> | undefined
 
   function style() {
     if (!model) return
-    const todayOnly = mode === 'present_only'
-    const alpha = todayOnly ? 1 : opacity
-    model.outside.opacity = model.inside.opacity = model.limestone.opacity = alpha
-    model.inside.depthWrite = model.limestone.depthWrite = todayOnly
-    // The surrounding hills predate the plaza. Replace their depth at the
-    // exposed face so features behind the Kotel cannot show through it.
-    model.limestone.depthFunc = todayOnly ? THREE.AlwaysDepth : THREE.LessEqualDepth
-    model.gilding.depthTest = todayOnly
-    model.gilding.opacity = Math.min(0.85, alpha * 1.8)
-    model.mortar.opacity = alpha * 0.32
-    for (const material of model.surfaces) material.opacity = alpha * 0.24
-    model.ink.color.setHex(todayOnly ? 0x213b56 : 0x91c8ef)
-    model.ink.opacity = alpha * 0.54
-    // The comparison should survive even when the slider reaches zero.
-    model.line.material.opacity = 1
-    model.halo.material.opacity = 0.86
+    const { today, overlay, stone, court, front, line, ribbon, base } = model
+    const solid = mode === 'present_only'
+    today.visible = solid
+    overlay.visible = !solid
+    const alpha = solid ? 1 : opacity
+    for (const material of [stone, court]) {
+      // Translucent walls still write depth, so only their nearest face shows.
+      if (material.transparent === solid) {
+        material.transparent = !solid
+        material.polygonOffset = !solid
+        material.polygonOffsetFactor = material.polygonOffsetUnits = 2
+        material.needsUpdate = true
+      }
+    }
+    // The default, 0.35, is already four fifths solid. The rest of the slider
+    // runs on to opaque, and its first third fades today's Mount out evenly.
+    const strength = alpha < 0.35 ? (alpha / 0.35) * 0.8 : 0.8 + ((alpha - 0.35) / 0.65) * 0.2
+    stone.opacity = court.opacity = strength
+    // At zero they would still write depth, so leave them out of the frame.
+    stone.visible = court.visible = strength > 0.01
+    front.strength.value = strength * 0.95
+    base.veiled = strength * 0.9
+    line.material.opacity = strength
+    base.faint = strength * 0.7
+    // The measured squares stay legible even when the slider reaches zero.
+    ribbon.material.opacity = 1
+    base.ghost = solid ? 0.42 : 0.5
   }
 
   function restore() {
@@ -508,11 +1289,6 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
 
   function setEra(era: TempleEraId) {
     if (disposed) return
-    const layout = ERA_LAYOUT[era]
-    // Early models use the thin paving beneath the Ark as the common datum.
-    const floor = 'levels' in layout ? layout.levels.ulam :
-      era === 'bayis_shlishi' ? KODESH_HAKODASHIM.center[1] : era === 'bayis_rishon' ? 0.08 : 0.04
-    group.position.set(stoneX * AMAH, floor * AMAH, 0)
     if (mode === 'present_only') {
       const active = new Set(getActiveTempleRoots())
       for (const [root, visible] of hidden) {
@@ -526,13 +1302,11 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
         root.visible = false
       }
     } else restore()
-    if (!model || model.era === era || mode === 'off') return
-    const next = footprint(era)
-    model.line.geometry.dispose()
-    model.halo.geometry.dispose()
-    model.line.geometry = next.lines
-    model.halo.geometry = next.glow
-    model.era = era
+    const drawn = `${era} ${mode}`
+    if (!model || model.drawn === drawn || mode === 'off') return
+    model.ribbon.geometry.dispose()
+    model.ribbon.geometry = model.ghost.geometry = footprint(era, mode)
+    model.drawn = drawn
   }
 
   return {
@@ -548,7 +1322,11 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
       if (disposed) return
       mode = next
       group.visible = mode !== 'off'
-      if (group.visible) model ??= construct()
+      if (group.visible) {
+        model ??= construct()
+        if (group.parent) hillside ??= clearHillside(group.parent)
+      }
+      if (hillside) hillside.shown.value = group.visible ? 1 : 0
       setEra(era)
       style()
     },
@@ -557,16 +1335,17 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
       disposed = true
       mode = 'off'
       restore()
+      hillside?.restore()
       group.visible = false
       group.removeFromParent()
       for (const texture of model?.textures ?? []) texture.dispose()
-      for (const child of group.children) {
-        if (child instanceof THREE.InstancedMesh) child.dispose()
-        if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
-          child.geometry.dispose()
-          child.material.dispose()
+      group.traverse((part) => {
+        if (part instanceof THREE.InstancedMesh) part.dispose()
+        if (part instanceof THREE.Mesh || part instanceof THREE.LineSegments) {
+          part.geometry.dispose()
+          part.material.dispose()
         }
-      }
+      })
       group.clear()
       model = undefined
     },
