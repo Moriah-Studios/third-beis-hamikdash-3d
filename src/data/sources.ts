@@ -1,3 +1,4 @@
+import type { CertaintyLevel } from './certainty'
 import type { TempleEraId } from './eras'
 
 /** Textual evidence and model choices for the Explorer. Coordinates are in amos. */
@@ -14,6 +15,15 @@ export interface SourceSubDetail {
   hebrew?: string
   dimension?: string
   citations: readonly TorahCitation[]
+}
+
+/** The Hebrew of an entry that carries its own. The title is in `titleHe`. */
+export interface SourceHebrew {
+  dimension?: string
+  summary: string
+  citations: readonly TorahCitation[]
+  subDetails?: readonly SourceSubDetail[]
+  reconciliation?: string
 }
 
 export interface SourceEntry {
@@ -33,6 +43,9 @@ export interface SourceEntry {
     target: readonly [number, number, number]
     fov?: number
   }
+  /** Set together on the entries of BILINGUAL_ENTRIES. The others have these words in i18n.ts and certainty.ts. */
+  hebrew?: SourceHebrew
+  certainty?: { level: CertaintyLevel; en: string; he: string }
 }
 
 export const SOURCE_CATEGORIES: readonly { id: SourceCategory; label: string; hebrew: string }[] = [
@@ -100,6 +113,7 @@ const sash = detail('Avnet · embroidered sash', [
   vessels('8:1–2', 'Describes the ordinary sash and the corresponding sash among the gold garments.'),
 ])
 
+/** The entries whose Hebrew is in i18n.ts. Their ids, citations and details must match it one for one. */
 export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'har_habayis', category: 'architecture', titleEn: 'Har HaBayis · Temple Mount', titleHe: 'הר הבית',
@@ -1296,8 +1310,625 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
 ]
 
+// ---------------------------------------------------------------------------
+// Entries with their own Hebrew
+// ---------------------------------------------------------------------------
+// src/data/i18n.ts holds the Hebrew of SOURCE_ENTRIES, and it stops the app when an id, a citation or a detail has no
+// match there. The entries below carry both languages side by side, so they stand in a list of their own.
+
+type Two = readonly [en: string, he: string]
+interface Passage { readonly en: TorahCitation; readonly he: TorahCitation }
+interface TwoDetail { readonly en: SourceSubDetail; readonly he: SourceSubDetail }
+
+/** A sefer by its name in both languages. The Hebrew reference says ע״א and ע״ב. The drawer turns the numbers into letters. */
+const sefer = (...[work, workHe]: Two) => (ref: string, note: string, noteHe: string): Passage => ({
+  en: { work, ref, note },
+  he: { work: workHe, ref: ref.replace(/(\d)a/g, '$1 ע״א').replace(/(\d)b/g, '$1 ע״ב'), note: noteHe },
+})
+const shemos = sefer('Shmos', 'שמות')
+const melachim = sefer('Melachim I', 'מלכים א׳')
+const divrei = sefer('Divrei HaYamim II', 'דברי הימים ב׳')
+const yechezkel = sefer('Yechezkel', 'יחזקאל')
+const ezra = sefer('Ezra', 'עזרא')
+const chaggai = sefer('Chaggai', 'חגי')
+const mMiddos = sefer('Mishnah Middos', 'משנה מדות')
+const mTamid = sefer('Mishnah Tamid', 'משנה תמיד')
+const mYoma = sefer('Mishnah Yoma', 'משנה יומא')
+const mShekalim = sefer('Mishnah Shekalim', 'משנה שקלים')
+const mMenachos = sefer('Mishnah Menachos', 'משנה מנחות')
+const gYoma = sefer('Bavli Yoma', 'בבלי יומא')
+const gMenachos = sefer('Bavli Menachos', 'בבלי מנחות')
+const gZevachim = sefer('Bavli Zevachim', 'בבלי זבחים')
+const gSukkah = sefer('Bavli Sukkah', 'בבלי סוכה')
+const habechirah = sefer('Rambam, Hilchos Beis HaBechirah', 'רמב״ם הלכות בית הבחירה')
+const temidin = sefer('Rambam, Hilchos Temidin UMusafin', 'רמב״ם הלכות תמידין ומוספין')
+const antiquities = sefer('Josephus, Antiquities', 'יוסף בן מתתיהו, קדמוניות היהודים')
+
+const point = (label: Two, passages: readonly Passage[], dimension?: Two): TwoDetail => ({
+  en: { label: label[0], dimension: dimension?.[0], citations: passages.map(({ en }) => en) },
+  he: { label: label[1], dimension: dimension?.[1], citations: passages.map(({ he }) => he) },
+})
+
+interface TwoEntry {
+  id: string
+  era?: TempleEraId
+  category: SourceCategory
+  title: Two
+  dimension?: Two
+  summary: Two
+  passages: readonly Passage[]
+  details?: readonly TwoDetail[]
+  reconciliation?: Two
+  /** How certain it is, and why. The entries of i18n.ts have theirs in certainty.ts. */
+  certainty: readonly [level: CertaintyLevel, en: string, he: string]
+  focusAmos: Focus
+}
+const inBoth = ({ id, era, category, title, dimension, summary, passages, details, reconciliation, certainty, focusAmos }: TwoEntry): SourceEntry => ({
+  ...(era ? { era } : {}), id, category, titleEn: title[0], titleHe: title[1], focusAmos,
+  dimension: dimension?.[0], summary: summary[0], reconciliation: reconciliation?.[0],
+  citations: passages.map(({ en }) => en), subDetails: details?.map(({ en }) => en),
+  certainty: { level: certainty[0], en: certainty[1], he: certainty[2] },
+  hebrew: {
+    dimension: dimension?.[1], summary: summary[1], reconciliation: reconciliation?.[1],
+    citations: passages.map(({ he }) => he), subDetails: details?.map(({ he }) => he),
+  },
+})
+
+const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
+  // The altar and its ramps. They stand in the plan of the Third House and in both models of the Second.
+  {
+    id: 'keveshim_ktanim', category: 'vessels',
+    title: ['Keveshim Ktanim · the two side ramps', 'שני הכבשים הקטנים'],
+    dimension: ['Each 1 amah wide in the model · 0.48 m', 'בדגם רוחב כל כבש קטן אמה אחת'],
+    summary: [
+      'Two narrow ramps of solid stone leave the great Kevesh. The western one leads down to the Yesod and the eastern one rises to the Sovev. Neither touches the altar.',
+      'שני כבשים צרים בנויים אבן יוצאים מן הכבש הגדול. המערבי מוביל אל היסוד והמזרחי עולה אל הסובב. אף אחד מהם אינו נוגע במזבח.',
+    ],
+    passages: [
+      gZevachim('62b', 'Rav Yehudah describes two small ramps that turn to the Yesod and to the Sovev, a hair’s breadth away from the altar.',
+        'רב יהודה מתאר שני כבשים קטנים שבהם פונים ליסוד ולסובב, והם מובדלים מן המזבח מלוא נימא.'),
+      sefer('Rashi on Zevachim', 'רש״י על זבחים')('62b', 'Places the ramp of the Sovev on the east of the Kevesh and the ramp of the Yesod on its west.',
+        'הכבש הפונה לסובב יוצא במזרחו של הכבש, והכבש הפונה ליסוד יוצא במערבו.'),
+      mMiddos('3:3', 'Gives the great ramp on the south, thirty-two amos by sixteen.', 'הכבש הגדול בדרום המזבח, אורכו שלושים ושתיים אמה ורוחבו שש עשרה.'),
+      habechirah('2:13–14', 'Describes the great ramp, the small gap before the altar and the two ramps that branch from it.',
+        'מידות הכבש הגדול, האוויר המפסיק בינו למזבח ושני הכבשים הקטנים היוצאים ממנו.'),
+    ],
+    details: [
+      point(['The way to the Yesod', 'הדרך אל היסוד'], [gZevachim('62b', 'This ramp leads to the base of the altar.', 'בכבש זה פונים אל יסוד המזבח.')]),
+      point(['The way to the Sovev', 'הדרך אל הסובב'], [gZevachim('62b', 'This ramp leads to the ledge that runs round the altar.', 'בכבש זה פונים אל הסובב המקיף את המזבח.')]),
+    ],
+    reconciliation: [
+      'The sources give no width for the small ramps and do not say where along the Kevesh they begin. The model makes them one amah wide and lets the western one leave the Kevesh lower down.',
+      'במקורות לא נמסר רוחב הכבשים הקטנים ולא מקום יציאתם לאורך הכבש. בדגם רוחבם אמה, והמערבי יוצא ממקום נמוך יותר.',
+    ],
+    certainty: ['explicit', 'The Gemara and the Rambam state that there were two small ramps and where each one led. Their width is a model choice.',
+      'הגמרא והרמב״ם כותבים במפורש שהיו שני כבשים קטנים ולאן הוביל כל אחד. רוחבם נבחר לדגם.'],
+    focusAmos: view([0, 36, 43], [0, 5, 24], 58),
+  },
+  {
+    id: 'shitin', category: 'vessels',
+    title: ['Shitin · drains and the marble tablet', 'השיתין וטבלת השיש'],
+    dimension: ['Marble tablet 1 × 1 amah · 0.48 × 0.48 m', 'טבלת השיש אמה על אמה'],
+    summary: [
+      'Two openings pierce the southwest corner of the Yesod. Blood poured on the western and southern base runs through them to the channel and out to the Kidron. On the floor below, a marble tablet with a ring covers the way down to the Shis.',
+      'שני נקבים בקרן דרומית מערבית של היסוד. הדם הניתן על יסוד מערבי ועל יסוד דרומי יורד בהם אל האמה ויוצא לנחל קדרון. ברצפה שמתחתם טבלת שיש וטבעת קבועה בה, ושם יורדים לשית.',
+    ],
+    passages: [
+      mMiddos('3:2', 'Compares the two openings to thin nostrils and follows the blood to the channel and the Kidron.',
+        'שני נקבים כמין שני חוטמין דקין, והדמים מתערבים באמה ויוצאים לנחל קדרון.'),
+      mMiddos('3:3', 'Describes the place of one amah by one amah, its marble tablet and its ring, where they went down to clean the Shis.',
+        'מקום אמה על אמה וטבלה של שיש וטבעת קבועה בה, ובו יורדים לשית ומנקים אותו.'),
+      gSukkah('49a', 'Rabbi Yochanan says that the Shitin were made in the six days of Creation and go down to the deep.',
+        'לדברי רבי יוחנן השיתין נבראו מששת ימי בראשית והם מחוללים ויורדים עד התהום.'),
+      gSukkah('49b', 'Reish Lakish says that the Shitin were stopped up while wine was poured on the altar.',
+        'לדברי ריש לקיש פוקקים את השיתין בזמן שמנסכים יין על גבי המזבח.'),
+      habechirah('2:11–12', 'Uses the name Shitin for the two openings and describes the tablet below them.',
+        'הרמב״ם קורא לשני הנקבים שיתין ומתאר את הטבלה שברצפה.'),
+    ],
+    reconciliation: [
+      'The Mishnah speaks of the blood and the Gemara of the wine. The openings, the tablet and the ring are in the model. The shaft and the channel below the floor are not.',
+      'המשנה עוסקת בדמים והגמרא ביין הנסכים. בדגם נראים הנקבים, הטבלה והטבעת. החלל והאמה שמתחת לרצפה אינם מוצגים.',
+    ],
+    certainty: ['explicit', 'The Mishnah gives the corner, the two openings and the tablet. The marble plate round the openings is the artist’s addition.',
+      'במשנה מפורשים מקום הקרן, שני הנקבים והטבלה. לוח השיש סביב הנקבים הוא תוספת האמן.'],
+    focusAmos: view([-22.5, 8.6, 20.5], [-15.8, 4.7, 15.5], 42),
+  },
+  {
+    id: 'ravuvah', category: 'vessels',
+    title: ['Ravuvah · the niche in the Kevesh', 'הרבובה שבכבש'],
+    dimension: ['1 × 1 amah in the Rambam · 0.48 × 0.48 m', 'לרמב״ם אמה על אמה'],
+    summary: [
+      'A niche opens in the western side of the Kevesh. Bird sin offerings that became unfit were put there.',
+      'חלון פתוח בצדו המערבי של הכבש. שם היו נותנים את פסולי חטאת העוף.',
+    ],
+    passages: [
+      mMiddos('3:3', 'Names the Ravuvah on the west of the ramp and gives its use.', 'רבובה הייתה לכבש במערבו, ושם נותנים פסולי חטאת העוף.'),
+      habechirah('2:14', 'Gives an opening of one amah by one amah. The offerings stayed there until their form changed and were then taken to be burned.',
+        'חלון אמה על אמה. הפסולים נשארים שם עד שתעבר צורתם ויוצאים לבית השריפה.'),
+    ],
+    reconciliation: [
+      'The niche in the model is about two amos wide and high, so that it can be seen from the court.',
+      'בדגם רוחב החלון וגובהו כשתי אמות, כדי שייראה מן העזרה.',
+    ],
+    certainty: ['explicit', 'The Mishnah gives its name, side and use, and the Rambam its size. The model enlarges it.',
+      'במשנה מפורשים שמה, מקומה ושימושה, וברמב״ם מידתה. בדגם היא הוגדלה.'],
+    focusAmos: view([-12.8, 7.6, 22.4], [-8, 6, 24], 46),
+  },
+
+  // The House.
+  {
+    id: 'two_faced_cheruvim', category: 'architecture',
+    title: ['Two-faced Cheruvim and palms', 'כרובים בעלי שני פנים ותמורות'],
+    summary: [
+      'A palm stands between every two Cheruvim. Each Cheruv turns the face of a man to the palm on one side and the face of a young lion to the palm on the other.',
+      'תמורה עומדת בין כרוב לכרוב. לכל כרוב שני פנים, פני אדם אל התמורה מצד אחד ופני כפיר אל התמורה מן הצד השני.',
+    ],
+    passages: [
+      yechezkel('41:18', 'A palm is between one Cheruv and the next, and each Cheruv has two faces.', 'תמורה בין כרוב לכרוב, ושנים פנים לכרוב.'),
+      yechezkel('41:19', 'The face of a man looks to the palm on one side and the face of a young lion to the palm on the other.',
+        'פני אדם אל התמורה מפו ופני כפיר אל התמורה מפו.'),
+      yechezkel('41:20, 25', 'The figures reach from the floor to above the doorway and appear on the doors as well.',
+        'הכרובים והתמרים עשויים מהארץ עד מעל הפתח, וגם על דלתות ההיכל.'),
+      yechezkel('1:10', 'The living creatures of the Chariot have four faces, among them a man and a lion.', 'לחיות המרכבה ארבעה פנים, ובהם פני אדם ופני אריה.'),
+      melachim('6:29', 'Shlomo carved Cheruvim, palms and open flowers round the walls of his House.', 'שלמה קלע על קירות הבית כרובים ותמרות ופטורי ציצים.'),
+    ],
+    reconciliation: [
+      'The robe, the folded hands, the hanging wings and the line where the two faces meet are the artist’s design.',
+      'הגלימה, הידיים השלובות, הכנפיים השמוטות וקו החיבור בין שני הפנים הם מעשה האמן.',
+    ],
+    certainty: ['explicit', 'Yechezkel states the two faces and the order of palms and Cheruvim. The posture and dress are artistic.',
+      'ביחזקאל מפורשים שני הפנים וסדר הכרובים והתמורות. התנוחה והלבוש הם מעשה האמן.'],
+    focusAmos: view([-91, 18.5, -3], [-92.5, 21, 10], 56),
+  },
+  {
+    id: 'amaltraos_klonsaos', era: 'bayis_sheni', category: 'architecture',
+    title: ['Amaltra’os and Klonsa’os · lintels and cedar ties', 'אמלתראות וכלונסות של ארז'],
+    dimension: ['Five lintels · 22 to 30 amos long', 'חמש אמלתראות · מ־22 עד 30 אמה'],
+    summary: [
+      'Five beams lie over the doorway of the Ulam, with a course of stones between each two. Each beam passes the one below it by an amah at either end. Cedar ties joined the wall of the Heichal to the wall of the Ulam so that it would not lean.',
+      'חמש קורות מונחות על פתח האולם, ונדבך של אבנים בין כל שתיים. כל קורה עודפת על זו שתחתיה אמה מכאן ואמה מכאן. כלונסות של ארז חיברו את כותל ההיכל לכותל האולם כדי שלא יבעט.',
+    ],
+    passages: [
+      mMiddos('3:7', 'Gives a doorway forty amos high and twenty wide. The lowest beam passes it by an amah on each side and the highest measures thirty amos.',
+        'גובה הפתח ארבעים אמה ורוחבו עשרים. התחתונה עודפת על הפתח אמה מזה ואמה מזה, והעליונה שלושים אמה.'),
+      mMiddos('3:8', 'Describes cedar poles fixed from the wall of the Heichal to the wall of the Ulam, and gold chains by which young Kohanim climbed to see the crowns.',
+        'כלונסות של ארז קבועות מכותלו של היכל לכותלו של אולם, ושרשרות של זהב שבהן פרחי כהונה עולים ורואים את העטרות.'),
+      habechirah('4:8', 'Repeats the five lintels and adds that this doorway had no doors.', 'מביא את חמש הקורות ומוסיף שלא היו לפתח האולם שערים.'),
+      sefer('Zecharyah', 'זכריה')('6:14', 'The crowns are kept as a memorial in the House.', 'העטרות נשמרות לזיכרון בהיכל.'),
+    ],
+    reconciliation: [
+      'The Mishnah names the wood of the lintels “milas”. The model shows cedar. The ties inside the Ulam are not modelled.',
+      'במשנה הקורות הן של מילת, ובדגם הן נראות כארז. הכלונסות שבתוך האולם אינן מוצגות.',
+    ],
+    certainty: ['explicit', 'The Mishnah gives the number of the beams and their overhang, and the purpose of the ties.',
+      'במשנה מפורשים מניין הקורות ומידת העודף, וגם תפקיד הכלונסות.'],
+    focusAmos: view([-12, 60, 17], [-51, 65, 0], 50),
+  },
+  {
+    id: 'lechem_hapanim', category: 'vessels',
+    title: ['Lechem HaPanim · folded loaves, Senifim and Kanim', 'לחם הפנים, סניפים וקנים'],
+    dimension: ['12 loaves · 4 Senifim · 28 Kanim', '12 חלות · 4 סניפים · 28 קנים'],
+    summary: [
+      'Each loaf has a flat base and two upright walls, like the letter U. Forked golden Senifim hold the two stacks. Between the loaves lie golden Kanim, each half of a hollow reed, so that air can pass.',
+      'לכל חלה תחתית שטוחה ושני דפנות זקופים, כמין תיבה פרוצה. סניפי זהב מפוצלים בראשיהם תומכים בשתי המערכות. בין החלות מונחים קני זהב, כל אחד כחצי קנה חלול, כדי שתהא הרוח מנשבת ביניהן.',
+    ],
+    passages: [
+      shemos('25:29–30', 'Lists the vessels of the table and commands that the bread always be before Hashem.', 'כלי השולחן ומצוות לחם הפנים לפני ה׳ תמיד.'),
+      mMenachos('11:4–5', 'Gives a loaf ten tefachim long and five wide, with horns of seven fingers, and a dispute over the size of the fold.',
+        'אורך החלה עשרה טפחים ורוחבה חמישה, קרנותיה שבע אצבעות, ונחלקו בשיעור הכפל.'),
+      mMenachos('11:6', 'Counts four Senifim and twenty-eight Kanim, half for each stack.', 'ארבעה סניפים ועשרים ושמונה קנים, מחצית לכל סדר.'),
+      temidin('5:2, 9', 'Arranges six loaves in each stack and describes how both ends are folded up.', 'שש חלות בכל מערכה, וכופלים את היוצא מכאן ומכאן.'),
+    ],
+    details: [
+      point(['The shape of the loaf', 'צורת החלה'], [
+        gMenachos('94b', 'Rabbi Chanina compares the loaf to an open box and Rabbi Yochanan to a rocking ship. The model follows the open box.',
+          'לרבי חנינא כמין תיבה פרוצה ולרבי יוחנן כמין ספינה רוקדת. בדגם נבחרה תיבה פרוצה.'),
+      ]),
+      point(['Four Senifim with forked heads', 'ארבעה סניפים מפוצלים בראשיהם'], [
+        gMenachos('94b', 'The Senifim stand on the table if the loaf is like a ship and on the floor if it is like a box.',
+          'לדברי האומר ספינה רוקדת הסניפים מונחים על השולחן, ולדברי האומר תיבה פרוצה על גבי קרקע.'),
+        habechirah('3:13', 'Two Senifim support each stack.', 'שני סניפים לכל סדר.'),
+      ], ['On the table in the model', 'בדגם הם עומדים על השולחן']),
+      point(['Twenty-eight split Kanim', 'עשרים ושמונה קנים'], [
+        gMenachos('97a', 'Four loaves need three Kanim each. The top loaf needs two, and the lowest lies on the table itself.',
+          'ארבע חלות צריכות שלושה שלושה קנים. העליונה צריכה שניים, והתחתונה מונחת על טהרו של שולחן.'),
+        habechirah('3:14–15', 'Counts fourteen Kanim for each stack in the same way.', 'ארבעה עשר קנים לכל מערכה באותו סדר.'),
+      ], ['3 + 3 + 3 + 3 + 2 in each stack', 'בכל מערכה שלושה, שלושה, שלושה, שלושה ושניים']),
+      point(['Placing the Kanim', 'סידור הקנים ונטילתם'], [
+        temidin('5:11', 'The Kanim are taken out before Shabbos and put back on Sunday, because this work does not override Shabbos.',
+          'סידור הקנים ונטילתם אינם דוחים את השבת. מוציאים אותם מערב שבת ומחזירים אותם באחד בשבת.'),
+      ]),
+      point(['The exchange on Shabbos', 'החלפת הלחם בשבת'], [
+        mMenachos('11:7', 'Four Kohanim bring in and four take out, so that the table is never without bread.',
+          'ארבעה נכנסים וארבעה מוציאים, אלו מושכים ואלו מניחים, וטפחו של זה כנגד טפחו של זה.'),
+      ]),
+    ],
+    reconciliation: [
+      'The Gemara ties the place of the Senifim to the shape of the loaf. The model joins the open box to Senifim that stand on the table, so that both can be seen.',
+      'בגמרא מקום הסניפים תלוי בצורת הלחם. בדגם חוברו תיבה פרוצה וסניפים העומדים על השולחן, כדי ששניהם ייראו.',
+    ],
+    certainty: ['locked', 'The number of the parts is explicit. The shape of the loaf follows Rabbi Chanina in a dispute with Rabbi Yochanan.',
+      'מניין החלקים מפורש. צורת החלה הולכת אחר רבי חנינא במחלוקתו עם רבי יוחנן.'],
+    focusAmos: view([-96, 12.3, -4.6], [-99, 11.4, -7.5], 42),
+  },
+
+  // The earlier eras.
+  {
+    id: 'mishkan_roof_drapery', era: 'mishkan', category: 'materials',
+    title: ['The four layers over the Mishkan', 'ארבע שכבות הכיסוי של המשכן'],
+    dimension: ['10 woven curtains of 28 × 4 amos · 11 of goat hair, 30 × 4', '10 יריעות של 28 על 4 אמות · 11 יריעות עזים של 30 על 4'],
+    summary: [
+      'The woven curtains with their Cheruvim lie innermost. Goat hair covers them and hangs lower at the sides. Red-dyed ram skins and Tachash skins lie on top.',
+      'יריעות המשכן ובהן כרובים הן השכבה הפנימית. מעליהן יריעות עזים, והן יורדות מהן בצדדים. עורות אילים מאדמים ועורות תחשים מונחים מלמעלה.',
+    ],
+    passages: [
+      shemos('26:1–6', 'Ten curtains of linen, techeiles, argaman and scarlet are joined by fifty gold clasps.', 'עשר יריעות שש משזר ותכלת וארגמן ותולעת שני, וחמישים קרסי זהב.'),
+      shemos('26:7–13', 'Eleven curtains of goat hair are joined by fifty copper clasps. The sixth is doubled over the front and half a curtain hangs at the back.',
+        'עשתי עשרה יריעות עזים וחמישים קרסי נחושת. השישית נכפלת אל מול פני האוהל, וחצי יריעה תלויה מאחור.'),
+      shemos('26:14', 'A cover of red-dyed ram skins and a cover of Tachash skins lie above.', 'מכסה עורות אילים מאדמים ומכסה עורות תחשים מלמעלה.'),
+      sefer('Rashi on Shmos', 'רש״י על שמות')('26:13–14', 'The goat hair protects the finer cloth. The upper covers lie on the roof alone, thirty amos by ten.',
+        'יריעות העזים חסות על היריעות היפות. המכסאות העליונים מכסים את הגג בלבד, שלושים על עשר.'),
+      sefer('Bavli Shabbos', 'בבלי שבת')('28a', 'The Sages dispute whether the ram and Tachash skins were two covers or one.', 'נחלקו אם עורות האילים ועורות התחשים היו שני מכסאות או מכסה אחד.'),
+    ],
+    details: [
+      point(['Yeri’os HaMishkan · woven curtains', 'יריעות המשכן'], [shemos('26:1–6', 'The weave shows Cheruvim, the work of a skilled weaver.', 'כרובים מעשה חושב.')],
+        ['Ten of 28 × 4 amos', 'עשר יריעות של 28 על 4 אמות']),
+      point(['Yeri’os Izim · goat hair', 'יריעות עזים'], [shemos('26:7–13', 'They form the tent over the Mishkan and hang an amah lower on each side.', 'הן לאוהל על המשכן, ועודפות אמה מזה ואמה מזה.')],
+        ['Eleven of 30 × 4 amos', 'אחת עשרה יריעות של 30 על 4 אמות']),
+      point(['Oros Eilim Me’adamim · red-dyed ram skins', 'עורות אילים מאדמים'], [shemos('26:14', 'This is the cover of the tent.', 'מכסה לאוהל.')]),
+      point(['Oros Techashim · Tachash skins', 'עורות תחשים'], [shemos('26:14', 'This cover lies above the others.', 'מכסה עורות תחשים מלמעלה.')]),
+    ],
+    reconciliation: [
+      'The model shows four separate layers and draws them back in steps at the west, so that each can be seen.',
+      'בדגם ארבע שכבות נפרדות, ובמערב הן מוסטות במדרגות כדי שכל אחת תיראה.',
+    ],
+    certainty: ['explicit', 'The Torah gives the materials, the order and the size of the curtains. Showing the skins as two covers follows one side of a dispute.',
+      'בתורה מפורשים החומרים, הסדר ומידות היריעות. הצגת העורות כשני מכסאות הולכת אחר אחת הדעות.'],
+    focusAmos: view([-150, 18, 14], [-131.6, 6.5, 1], 55),
+  },
+  {
+    id: 'rishon_yachin_boaz', era: 'bayis_rishon', category: 'architecture',
+    title: ['Yachin and Boaz before Shlomo’s House', 'יכין ובועז לפני בית שלמה'],
+    dimension: ['Shaft 18 amos · circumference 12 · capital 5', 'גובה העמוד 18 אמה · היקפו 12 · גובה הכותרת 5'],
+    summary: [
+      'Two hollow bronze columns stand before the Ulam. Nets, chains and rows of pomegranates cover the capitals, which open like lilies. Yachin is on the right and Boaz on the left.',
+      'שני עמודי נחושת נבובים עומדים לפני האולם. שבכות, שרשרות וטורי רימונים מכסים את הכותרות, והן פתוחות כמעשה שושן. יכין מימין ובועז משמאל.',
+    ],
+    passages: [
+      melachim('7:15–22', 'Gives the height, the circumference, the capitals, the nets and the names.', 'קומת העמודים והיקפם, הכותרות, השבכות והשמות.'),
+      melachim('7:41–42', 'Counts four hundred pomegranates for the two nets.', 'ארבע מאות רימונים לשתי השבכות.'),
+      divrei('3:15–17', 'Gives thirty-five amos of length for the pillars and names the right and the left.', 'אורך העמודים שלושים וחמש אמות, ושמותיהם לימין ולשמאל.'),
+      sefer('Yirmiyahu', 'ירמיהו')('52:21–23', 'Says that the columns were hollow, with metal four fingers thick.', 'העמודים נבובים ועוביים ארבע אצבעות.'),
+    ],
+    reconciliation: [
+      'Melachim gives eighteen amos for each column and Divrei HaYamim gives thirty-five for “two columns”. The model uses eighteen.',
+      'במלכים שמונה עשרה אמה לכל עמוד, ובדברי הימים שלושים וחמש אמות לשני העמודים. בדגם גובה כל עמוד שמונה עשרה.',
+    ],
+    certainty: ['explicit', 'Melachim gives the measures and the ornament. The exact weave of the nets is the artist’s design.',
+      'המידות והעיטורים מפורשים במלכים. צורת השבכות המדויקת היא מעשה האמן.'],
+    focusAmos: view([-20, 16, 38], [-55, 14, 0], 55),
+  },
+  {
+    id: 'ezra_foundation_tears_joy', era: 'bayis_sheni_ezra', category: 'architecture',
+    title: ['Tears and joy at the founding of the House', 'בכי ושמחה בייסוד הבית'],
+    dimension: ['60 amos high and 60 wide by the decree', 'לפי הצו 60 אמה לגובה ו־60 לרוחב'],
+    summary: [
+      'When the builders laid the foundation, the Kohanim blew trumpets and the Levi’im sang. Old men who remembered the first House wept aloud. Chaggai later promised that the glory of this House would be greater than that of the first.',
+      'כשיסדו הבונים את ההיכל עמדו הכהנים בחצוצרות והלויים במצלתיים. הזקנים שראו את הבית הראשון בכו בקול גדול. לימים ניבא חגי שכבוד הבית הזה יהיה גדול מן הראשון.',
+    ],
+    passages: [
+      ezra('3:10–13', 'The sound of joy could not be told apart from the sound of weeping.', 'אין העם מכירים קול תרועת השמחה לקול בכי העם.'),
+      ezra('6:3–4', 'Koresh allows a House sixty amos high and sixty wide, with three courses of great stones and one of timber.',
+        'צו כורש על בית שרומו שישים אמה ורוחבו שישים, שלושה נדבכי אבן ונדבך עץ.'),
+      chaggai('2:3–9', 'The prophet asks who remembers the first House and foretells the glory of the last.', 'מי בכם הנשאר אשר ראה את הבית הזה בכבודו הראשון, והבטחת כבוד הבית האחרון.'),
+      sefer('Bavli Bava Basra', 'בבלי בבא בתרא')('3a–3b', 'One opinion explains the greater glory as the building and the other as the years it stood.', 'נחלקו אם גדולת הבית האחרון היא בבניין או בשנים.'),
+      gYoma('21b', 'Lists five things that the second House lacked, among them the Aron and the fire from Heaven.', 'חמישה דברים חסרו במקדש שני, ובהם הארון והאש.'),
+    ],
+    reconciliation: [
+      'The model shows the House when it was complete. Cedar logs and dressed stones south of it recall the years of building.',
+      'בדגם מוצג הבית בבניינו הגמור. גזעי ארז ואבנים מסותתות מדרום לו מזכירים את שנות הבנייה.',
+    ],
+    certainty: ['explicit', 'Ezra and Chaggai record these events. The look of the House beyond its height and breadth is a reconstruction.',
+      'המאורעות מפורשים בעזרא ובחגי. מראה הבית, מלבד גובהו ורוחבו, משוחזר.'],
+    focusAmos: view([22, 37, 34], [-53, 44, 0], 55),
+  },
+
+  // The gates and chambers of the Second House after Herod.
+  {
+    id: 'sheni_chuldah_gates', era: 'bayis_sheni', category: 'architecture',
+    title: ['Sha’arei Chuldah and the southern steps', 'שערי חולדה והמעלות הדרומיות'],
+    dimension: ['Two gates · the Rambam gives 10 × 20 amos for each', 'שני שערים · לרמב״ם 10 על 20 אמה לכל שער'],
+    summary: [
+      'Two gates open in the southern wall, for going in and for going out. Broad steps rise to them, and behind each one a vaulted passage leads up to Har HaBayis.',
+      'שני שערים פתוחים בכותל הדרומי ומשמשים לכניסה וליציאה. מעלות רחבות עולות אליהם, ומאחורי כל שער עולה מעבר מקומר אל הר הבית.',
+    ],
+    passages: [
+      mMiddos('1:3', 'Counts the two gates of Chuldah on the south among the five gates of Har HaBayis.', 'שני שערי חולדה מן הדרום נמנים עם חמשת שערי הר הבית.'),
+      mMiddos('2:2', 'People came in on the right, went round and left on the left. A mourner went round the other way and was comforted.',
+        'נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל. אבל מקיף לשמאל, והרואים מנחמים אותו.'),
+      habechirah('5:2', 'Gives every gate of Har HaBayis a width of ten amos, a height of twenty and doors.', 'רוחב כל שער עשר אמות וגובהו עשרים, ויש לו דלתות.'),
+    ],
+    details: [
+      point(['The western, double gate', 'השער המערבי הכפול'], [mMiddos('1:3', 'The Mishnah calls both gates by one name and does not count their arches.', 'המשנה קוראת לשני השערים בשם אחד ואינה מונה את פתחיהם.')],
+        ['Two arches in the model', 'שני פתחים מקומרים בדגם']),
+      point(['The eastern, triple gate', 'השער המזרחי המשולש'], [mMiddos('1:3', 'Both gates served for going in and for going out.', 'שני השערים משמשים כניסה ויציאה.')],
+        ['Three arches in the model', 'שלושה פתחים מקומרים בדגם']),
+    ],
+    reconciliation: [
+      'The double and triple arches, and the steps with narrow and wide treads in turn, follow the remains at the southern wall. The Mishnah does not describe them.',
+      'הפתח הכפול, הפתח המשולש והמעלות הצרות והרחבות לסירוגין נעשו לפי השרידים שבכותל הדרומי. אין להם תיאור במשנה.',
+    ],
+    certainty: ['explicit', 'The Mishnah gives two gates in the south and their use. The arches and the steps follow the remains at the site.',
+      'במשנה מפורשים שני השערים בדרום ושימושם. הקשתות והמעלות נעשו לפי השרידים במקום.'],
+    focusAmos: view([5, 15, 309], [0, 6, 251], 43),
+  },
+  {
+    id: 'sheni_kiponus_gate', era: 'bayis_sheni', category: 'architecture',
+    title: ['Sha’ar Kiponus · the western gate', 'שער קיפונוס במערב'],
+    dimension: ['10 × 20 amos in the Rambam', 'לרמב״ם 10 על 20 אמה'],
+    summary: [
+      'Kiponus is the one western gate that the Mishnah names. A bridge on arches brings visitors across the valley from the upper city.',
+      'קיפונוס הוא השער היחיד במערב שהמשנה מזכירה. גשר על קשתות מביא את הבאים מעבר לגיא מן העיר העליונה.',
+    ],
+    passages: [
+      mMiddos('1:3', 'Names Kiponus in the west, used for going in and for going out.', 'קיפונוס מן המערב, משמש כניסה ויציאה.'),
+      mMiddos('1:1', 'Levi’im kept watch at night at each of the five gates of Har HaBayis.', 'הלויים שומרים בלילה על חמשת שערי הר הבית.'),
+      habechirah('5:2', 'Counts one gate in the west.', 'אחד מן המערב.'),
+      antiquities('15.11.5', 'Describes four western gates, one of them leading to the palace by a passage over the valley.', 'מתאר ארבעה שערים במערב, ומאחד מהם מעבר אל הארמון מעל הגיא.'),
+    ],
+    reconciliation: [
+      'The gate and its place in the middle of the wall follow the Mishnah and the plan. The bridge follows Josephus.',
+      'השער מובא לפי המשנה, ומקומו באמצע הכותל נקבע בתכנית. הגשר מובא לפי תיאורו של יוסף בן מתתיהו.',
+    ],
+    certainty: ['reconstruction', 'The Mishnah gives the name, the side and the use. Its place along the wall and the bridge are reconstructed.',
+      'במשנה מפורשים השם, הרוח והשימוש. מקום השער לאורך הכותל והגשר משוחזרים.'],
+    focusAmos: view([-302, 24, 36], [-252, 7, 0], 50),
+  },
+  {
+    id: 'sheni_tadi_gate', era: 'bayis_sheni', category: 'architecture',
+    title: ['Sha’ar Tadi · two leaning stones', 'שער טדי ושתי אבניו המוטות'],
+    summary: [
+      'The northern gate has no lintel. Two great stones lean on each other above the opening. The Mishnah says that this gate was not used.',
+      'לשער הצפוני אין משקוף. שתי אבנים גדולות מוטות זו על גב זו מעל הפתח. לפי המשנה לא היה השער משמש כלום.',
+    ],
+    passages: [
+      mMiddos('1:3', 'Names Tadi in the north and says that it had no use.', 'טדי מן הצפון, לא היה משמש כלום.'),
+      mMiddos('2:3', 'Every gate had a lintel except Tadi, where two stones leaned one upon the other.', 'לכל השערים היו שקופות חוץ משער טדי, שהיו שם שתי אבנים מוטות זו על גב זו.'),
+      mMiddos('1:9', 'Rabbi Eliezer ben Yaakov says that a Kohen who became impure at night went out through Tadi.', 'לדברי רבי אליעזר בן יעקב, כהן שאירע בו קרי יוצא והולך לו בטדי.'),
+    ],
+    reconciliation: [
+      'The first statement and that of Rabbi Eliezer ben Yaakov differ over its use. The model shows the opening clear, and its measures are the artist’s.',
+      'דברי המשנה ודברי רבי אליעזר בן יעקב נבדלים בשאלת שימושו של השער. בדגם הפתח פנוי, ומידותיו נבחרו בידי האמן.',
+    ],
+    certainty: ['explicit', 'The Mishnah describes the two leaning stones. Their size and angle are reconstructed.', 'שתי האבנים המוטות מפורשות במשנה. גודלן ושיפוען משוחזרים.'],
+    focusAmos: view([15, 13, -294], [0, 9, -250], 46),
+  },
+  {
+    id: 'sheni_shushan_gate', era: 'bayis_sheni', category: 'architecture',
+    title: ['Sha’ar Shushan and the low eastern wall', 'שער שושן והכותל המזרחי הנמוך'],
+    summary: [
+      'A relief of the city of Shushan marks the eastern gate. The eastern wall is lower than the others. From Har HaMishchah the Kohen who burned the Parah Adumah looked over it to the doorway of the Heichal.',
+      'צורת שושן הבירה נראית על השער המזרחי. הכותל המזרחי נמוך משאר הכתלים. הכהן השורף את הפרה עמד בהר המשחה וראה מעליו את פתחו של היכל.',
+    ],
+    passages: [
+      mMiddos('1:3', 'Shushan was pictured on the eastern gate. The Kohen Gadol, the Parah and its helpers went out through it to Har HaMishchah.',
+        'שער המזרחי, עליו שושן הבירה צורה, שבו כהן גדול השורף את הפרה ופרה וכל מסעדיה יוצאים להר המשחה.'),
+      mMiddos('2:4', 'All the walls were high except the eastern one, so that the Kohen could see the doorway of the Heichal when he sprinkled the blood.',
+        'כל הכתלים היו גבוהים חוץ מכותל המזרחי, כדי שיהא הכהן רואה בפתחו של היכל בשעת הזיית הדם.'),
+      sefer('Mishnah Parah', 'משנה פרה')('3:6', 'A ramp of arches upon arches led from Har HaBayis to Har HaMishchah, to keep away the impurity of a hidden grave.',
+        'כבש מהר הבית להר המשחה, כיפין על גבי כיפין, מפני קבר התהום.'),
+      gMenachos('98a', 'One opinion says that the picture reminded people where they had come from. The other says that it kept the fear of the king upon them.',
+        'חד אמר כדי שידעו מהיכן באו, וחד אמר כדי שתהא אימת מלכות עליהם.'),
+      gYoma('16a', 'Uses the line of sight to learn the heights of the floor, the gates and the steps.', 'מקו הראייה לומדת הגמרא על גובה הרצפה, השערים והמעלות.'),
+    ],
+    reconciliation: [
+      'The lower wall is from Middos 2:4. Its height in the model, 6.4 amos, and the drawing of the city are the artist’s.',
+      'הכותל הנמוך מפורש במידות ב, ד. גובהו בדגם, 6.4 אמות, וציור העיר הם מעשה האמן.',
+    ],
+    certainty: ['explicit', 'The Mishnah states the picture, the low wall and the reason for it. The height and the drawing are reconstructed.',
+      'במשנה מפורשים הצורה, הכותל הנמוך וטעמו. הגובה והציור משוחזרים.'],
+    focusAmos: view([291, 17, 25], [250, 9, 0], 48),
+  },
+  {
+    id: 'sheni_nikanor_doors', era: 'bayis_sheni', category: 'architecture',
+    title: ['The doors of Nikanor and the two Pishpeshin', 'דלתות ניקנור ושני הפשפשין'],
+    dimension: ['Gate 10 × 20 amos · two small doors beside it', 'השער 10 על 20 אמה · שני פשפשין בצדיו'],
+    summary: [
+      'The bronze doors kept their metal when the other gates were plated with gold, because a miracle was done with them. A small door opens in the wall on each side of the gate.',
+      'דלתות הנחושת לא הוחלפו כששאר השערים צופו זהב, מפני שנעשו בהן נסים. בכותל שמשני צדי השער פתוח פשפש קטן מכאן ומכאן.',
+    ],
+    passages: [
+      gYoma('38a', 'In a storm one door was thrown into the sea, and Nikanor held the other. The sea grew calm, and the lost door came up at the harbour of Akko.',
+        'בשעת סערה הטילו דלת אחת לים וניקנור כרך את עצמו בחברתה. הים נח מזעפו, והדלת שבה ועלתה בנמלה של עכו.'),
+      mYoma('3:10', 'Nikanor is remembered with praise for the miracles done with his doors.', 'ניקנור נעשו נסים לדלתותיו והיו מזכירים אותו לשבח.'),
+      mMiddos('2:3', 'Gives two reasons for leaving these doors unplated, the miracle and the shine of their bronze.', 'מפני שנעשה בהן נס, ויש אומרים מפני שנחושתן מצהיב.'),
+      mMiddos('2:6', 'Counts two small doors, one on its right and one on its left.', 'שני פשפשין היו לו, אחד מימינו ואחד משמאלו.'),
+      habechirah('5:5', 'Says that the gate was plated with bronze that looked like gold, and calls it the Upper Gate.', 'השער מצופה נחושת דומה לזהב, והוא הנקרא שער העליון.'),
+    ],
+    details: [
+      point(['The metal of the doors', 'מתכת הדלתות'], [
+        gYoma('38a', 'Rabbi Eliezer ben Yaakov names a special bronze that shone like gold. “Corinthian” is a common reading of that name.',
+          'לדברי רבי אליעזר בן יעקב הייתה נחושת קלוניתא ומאירה כשל זהב. יש המזהים אותה עם הנחושת הקורינתית.'),
+      ]),
+      point(['The sanctity of the gateway', 'קדושת חלל השער'], [
+        sefer('Bavli Pesachim', 'בבלי פסחים')('85b', 'The gateway itself was not sanctified, because those healed of Tzara’as stood there and put in their thumbs.',
+          'חלל השער לא נתקדש, מפני שמצורעים עומדים שם ומכניסים בהונות ידם.'),
+      ]),
+    ],
+    reconciliation: [
+      'The small doors are eight amos high and three wide in the model. The Mishnah gives no size.',
+      'בדגם גובה הפשפשין שמונה אמות ורוחבם שלוש. במשנה לא נמסרה מידתם.',
+    ],
+    certainty: ['explicit', 'The Mishnah and the Gemara describe the doors, the miracle and the two small doors. The reliefs on them are artistic.',
+      'הדלתות, הנס ושני הפשפשין מפורשים במשנה ובגמרא. התבליטים הם מעשה האמן.'],
+    focusAmos: view([55, 19, 9], [28, 19, 0], 56),
+  },
+  {
+    id: 'sheni_nikanor_chambers', era: 'bayis_sheni', category: 'architecture',
+    title: ['The chambers of Pinchas and of the Chavitin', 'לשכת פנחס המלביש ולשכת עושי חביתין'],
+    summary: [
+      'Two chambers stand beside the gate of Nikanor. In one, Pinchas kept the garments of the Kohanim. In the other they made the Chavitin, the daily meal offering of the Kohen Gadol.',
+      'שתי לשכות עומדות ליד שער ניקנור. באחת שמר פנחס המלביש את בגדי הכהונה. בשנייה עשו את החביתין, מנחת הכהן הגדול בכל יום.',
+    ],
+    passages: [
+      mMiddos('1:4', 'Places one chamber on the right of the gate and one on its left, and names both.', 'שתי לשכות היו לו, אחת מימינו ואחת משמאלו, לשכת פנחס המלביש ולשכת עושי חביתין.'),
+      mShekalim('5:1', 'Lists Pinchas among the officers, in charge of the clothing.', 'פנחס על המלבוש, אחד מן הממונים שבמקדש.'),
+      mTamid('1:3', 'Before dawn the Kohanim met at this chamber and set the bakers of the Chavitin to work.', 'לפני אור הבוקר הגיעו הכהנים למקום בית עושי חביתין והעמידו אותם לעשות חביתין.'),
+      sefer('Vayikra', 'ויקרא')('6:13–15', 'Commands the offering, half in the morning and half in the evening, made on a pan with oil.', 'מחציתה בבוקר ומחציתה בערב, על מחבת בשמן תיעשה.'),
+      habechirah('5:17', 'Places Pinchas on the right of the eastern gate and the makers of the Chavitin on its left.', 'לשכת פנחס מימין שער המזרח ולשכת עושי חביתין משמאלו.'),
+    ],
+    reconciliation: [
+      'The model reads right and left from the side of one who enters facing west. Pinchas is therefore on the north and the Chavitin are on the south.',
+      'בדגם הימין והשמאל הם של הנכנס ופניו למערב. לכן לשכת פנחס בצפון ולשכת עושי חביתין בדרום.',
+    ],
+    certainty: ['locked', 'The Mishnah names both chambers. Which side is called right is a choice of the model.', 'שתי הלשכות מפורשות במשנה. קביעת צד ימין היא הכרעה בדגם.'],
+    focusAmos: view([6, 24, 0], [21, 17, -13], 58),
+  },
+  {
+    id: 'sheni_levite_vaults', era: 'bayis_sheni', category: 'architecture',
+    title: ['The stores of the Levi’im below Ezras Yisrael', 'לשכות כלי השיר שתחת עזרת ישראל'],
+    summary: [
+      'Chambers lie under Ezras Yisrael and open into Ezras Nashim. The Levi’im kept their harps, lyres and cymbals there, close to the fifteen steps.',
+      'לשכות היו תחת עזרת ישראל ופתוחות לעזרת הנשים. שם נתנו הלויים כינורות, נבלים ומצלתיים, סמוך לחמש עשרה המעלות.',
+    ],
+    passages: [
+      mMiddos('2:6', 'Describes the chambers, their openings and the instruments kept in them.', 'לשכות תחת עזרת ישראל ופתוחות לעזרת הנשים, ששם הלויים נותנים כינורות ונבלים ומצלתיים וכל כלי שיר.'),
+      sefer('Mishnah Sukkah', 'משנה סוכה')('5:4', 'At Simchas Beis HaSho’evah the Levi’im played on the fifteen steps with instruments beyond number.',
+        'בשמחת בית השואבה עמדו הלויים בכלי שיר בלא מספר על חמש עשרה המעלות.'),
+      sefer('Mishnah Arachin', 'משנה ערכין')('2:3, 5', 'Gives the least and the greatest number of instruments for the daily song.', 'המניין הפחות והמניין הגדול של כלי השיר.'),
+    ],
+    reconciliation: [
+      'The floor of Ezras Yisrael is seven and a half amos above Ezras Nashim. The model shows two doorways on each side of the steps. The Mishnah gives no number.',
+      'רצפת עזרת ישראל גבוהה מעזרת נשים שבע אמות ומחצה. בדגם שני פתחים מכל צד של המעלות. במשנה לא נמסר מניינם.',
+    ],
+    certainty: ['explicit', 'The Mishnah states where the chambers were and what they held. The number of the doorways is a reconstruction.',
+      'מקום הלשכות ושימושן מפורשים במשנה. מניין הפתחים משוחזר.'],
+    focusAmos: view([47, 12, 21], [28, 9, 20.5], 50),
+  },
+  {
+    id: 'sheni_beis_hamoked', era: 'bayis_sheni', category: 'architecture',
+    title: ['Beis HaMoked · the domed hall of the fire', 'בית המוקד'],
+    dimension: ['24 amos wide in the model', 'בדגם רוחבו 24 אמה'],
+    summary: [
+      'A large domed hall stands at the northern wall, partly within the Azarah and partly outside it. A fire kept the Kohanim of the night watch warm. The elders slept on stone ledges with the keys of the Azarah in their hands.',
+      'בית גדול בנוי כיפה עומד בכותל הצפוני, מקצתו בתוך העזרה ומקצתו מחוצה לה. אש המדורה חיממה את הכהנים השומרים בלילה. זקני בית אב ישנו על רובדי אבן ומפתחות העזרה בידם.',
+    ],
+    passages: [
+      mMiddos('1:5', 'Names Beis HaMoked as the third of the northern gates.', 'בית המוקד הוא השלישי בשערי הצפון.'),
+      mMiddos('1:7', 'Describes one gate to the Chel and one to the Azarah, with a small door in the second.', 'שני שערים, אחד פתוח לחיל ואחד לעזרה, ולזה שלעזרה פשפש קטן.'),
+      mMiddos('1:8–9', 'Describes the dome, the stone ledges and the marble tablet under which the keys hung.', 'הכיפה, רובדי האבן וטבלת השיש שתחתיה תלויים המפתחות.'),
+      mTamid('1:1–3', 'Follows the night watch until the Kohanim enter the Azarah with two torches.', 'משמר הלילה עד כניסת הכהנים לעזרה ושתי אבוקות בידם.'),
+      habechirah('5:9–10', 'Places the hall on the north, between the Azarah and the Chel, and lists its four chambers.', 'מקומו בצפון בין העזרה לחיל, וארבע לשכותיו.'),
+    ],
+    details: [
+      point(['Southwest · the lambs', 'מערבית דרומית · טלאי קרבן'], [mMiddos('1:6', 'Lambs for the offerings were kept here.', 'לשכת טלאי קרבן.')]),
+      point(['Southeast · the showbread', 'דרומית מזרחית · לחם הפנים'], [mMiddos('1:6', 'The Lechem HaPanim was made here.', 'לשכת עושי לחם הפנים.')]),
+      point(['Northeast · the hidden altar stones', 'מזרחית צפונית · אבני המזבח'], [mMiddos('1:6', 'The Chashmona’im hid the stones that the Greek kings had defiled.', 'שם גנזו בני חשמונאי את אבני המזבח ששקצום מלכי יוון.')]),
+      point(['Northwest · the way to the bath', 'צפונית מערבית · הירידה לטבילה'], [mMiddos('1:6', 'Steps led down from here to Beis HaTevilah.', 'בה יורדים לבית הטבילה.')]),
+    ],
+    reconciliation: [
+      'A row of stones marked where the holy part ended. The size of the hall, the drum and the windows of the dome are reconstructed.',
+      'ראשי פספסין הבדילו בין קודש לחול. מידות הבית, התוף וחלונות הכיפה משוחזרים.',
+    ],
+    certainty: ['explicit', 'The Mishnah describes the dome, the ledges, both gates and the four chambers. It gives no measures.',
+      'במשנה מפורשים הכיפה, הרובדים, שני השערים וארבע הלשכות. מידות הבית לא נמסרו.'],
+    focusAmos: view([-34, 76, -126], [-80, 47, -68], 52),
+  },
+  {
+    id: 'sheni_beis_hatevilah', era: 'bayis_sheni', category: 'architecture',
+    title: ['The places of immersion', 'בתי הטבילה שבמקדש'],
+    summary: [
+      'On Yom Kippur the Kohen Gadol immersed five times. The first was above Sha’ar HaMayim, next to his chamber. The other four were on the roof of Beis HaParvah. The Kohanim of the watch had a bath below the Birah.',
+      'ביום הכיפורים טבל הכהן הגדול חמש טבילות. הראשונה על גבי שער המים, בצד לשכתו. ארבע האחרות היו על גג בית הפרווה. לכהני המשמר היה בית טבילה שהגיעו אליו במסיבה תחת הבירה.',
+    ],
+    passages: [
+      mYoma('3:3–4', 'Counts five immersions. A linen sheet was spread between him and the people.', 'חמש טבילות ועשרה קידושין, ופרסו סדין של בוץ בינו לבין העם.'),
+      gYoma('31a', 'Places the first immersion in the unsanctified area above Sha’ar HaMayim.', 'הראשונה הייתה בחול על גבי שער המים ובצד לשכתו.'),
+      mMiddos('5:3', 'Places the bath of the Kohen Gadol on the roof of Lishkas HaParvah.', 'על גג לשכת הפרווה היה בית הטבילה לכהן גדול ביום הכיפורים.'),
+      mMiddos('1:9', 'A Kohen who became impure at night went through a lit passage below the Birah to Beis HaTevilah.', 'כהן שאירע בו קרי הולך במסיבה תחת הבירה, והנרות דולקים מכאן ומכאן, עד בית הטבילה.'),
+      mTamid('1:1', 'Adds that a fire burned there, where he warmed himself after immersing.', 'מדורה הייתה שם, ונתחמם כנגדה לאחר שטבל.'),
+    ],
+    details: [
+      point(['Above Sha’ar HaMayim', 'על גבי שער המים'], [gYoma('31a', 'Abaye infers that the spring of Eitam rises twenty-three amos above the floor of the Azarah.', 'אביי לומד מכאן שעין עיטם גבוה מקרקע העזרה עשרים ושלוש אמות.')]),
+      point(['On the roof of HaParvah', 'על גג בית הפרווה'], [mYoma('3:6', 'Here he changed from the gold garments to the white ones.', 'כאן החליף הכהן הגדול את בגדי הזהב בבגדי לבן.')]),
+      point(['Below the Birah', 'תחת הבירה'], [mMiddos('1:6', 'The way down began in the northwest chamber of Beis HaMoked.', 'הירידה מן הלשכה הצפונית מערבית שבבית המוקד.')]),
+    ],
+    reconciliation: [
+      'The model shows the baths above Sha’ar HaMayim and on the roof of HaParvah. The passage below the Birah is not modelled.',
+      'בדגם נראים הטבילה שעל גבי שער המים והטבילה שעל גג הפרווה. המסיבה שתחת הבירה אינה מוצגת.',
+    ],
+    certainty: ['explicit', 'The Mishnah and the Gemara place all three baths. The small domed building over the gate is a reconstruction.',
+      'מקום שלוש הטבילות מפורש במשנה ובגמרא. הבניין הקטן שעל השער משוחזר.'],
+    focusAmos: view([-40, 63, 41], [-20, 50, 69], 46),
+  },
+] as const satisfies readonly TwoEntry[]).map(inBoth)
+
+/** More details for entries of SOURCE_ENTRIES. The drawer shows them after the details that the entry has of its own. */
+export const SOURCE_ADDENDA: Readonly<Record<string, readonly TwoDetail[]>> = {
+  golden_vine: [
+    point(['Three hundred Kohanim', 'שלוש מאות כהנים'], [
+      mMiddos('3:8', 'Rabbi Elazar son of Rabbi Tzadok tells that three hundred Kohanim were once appointed for the vine.', 'רבי אלעזר ברבי צדוק מספר שנמנו עליה שלוש מאות כהנים.'),
+      sefer('Bavli Chullin', 'בבלי חולין')('90b', 'Shmuel counts this among three sayings in which the Sages spoke in exaggeration.', 'שמואל מונה זאת בין שלושה מקומות שבהם דיברו חכמים לשון הוואי.'),
+    ]),
+  ],
+  shiloh_stone_walls_curtains: [
+    point(['Called a house and a Mishkan', 'נקראת בית ונקראת משכן'], [
+      sefer('Shmuel I', 'שמואל א׳')('1:24', 'Calls the place “the House of Hashem at Shiloh”, for its walls of stone.', 'ותביאהו בית ה׳ שילו, על שם כותלי האבן.'),
+      sefer('Tehillim', 'תהילים')('78:60', 'Calls it “the Mishkan of Shiloh”, for its curtains.', 'ויטוש משכן שילו, על שם היריעות.'),
+      gZevachim('118a', 'Joins the two verses. There was no ceiling, but stones below and curtains above.', 'הגמרא מיישבת את שני הכתובים. לא הייתה שם תקרה, אלא אבנים מלמטה ויריעות מלמעלה.'),
+    ]),
+    point(['From Gilgal to Shiloh', 'מן הגלגל לשילה'], [
+      habechirah('1:2', 'The Mishkan stood at Gilgal for fourteen years and at Shiloh for three hundred and sixty-nine.', 'המשכן עמד בגלגל ארבע עשרה שנה ובשילה שלוש מאות שישים ותשע.'),
+    ], ['369 years', '369 שנה']),
+  ],
+  rishon_yam_shel_shlomo: [
+    point(['Twelve oxen in four groups', 'שנים עשר בקר בארבע קבוצות'], [
+      melachim('7:25', 'Three face north, three west, three south and three east, with their hindquarters inward.', 'שלושה פונים צפונה, שלושה ימה, שלושה נגבה ושלושה מזרחה, וכל אחוריהם ביתה.'),
+    ]),
+    point(['Two thousand bas or three thousand', 'אלפיים בת או שלושת אלפים'], [
+      melachim('7:26', 'Gives two thousand bas.', 'אלפיים בת יכיל.'),
+      divrei('4:5', 'Gives three thousand bas.', 'מחזיק בתים שלושת אלפים יכיל.'),
+      sefer('Bavli Eruvin', 'בבלי עירובין')('14b', 'Explains the larger number as a dry measure that is heaped above the rim.', 'המניין הגדול הוא במידת היבש, הנמדדת בגודש.'),
+    ]),
+    point(['Square below and round above', 'מרובע מלמטה ועגול מלמעלה'], [
+      sefer('Bavli Eruvin', 'בבלי עירובין')('14b', 'Rami bar Yechezkel taught that the lower three amos were square and the upper two round. The model is round all the way down.',
+        'רמי בר יחזקאל שונה ששלוש אמות תחתונות היו מרובעות ושתיים עליונות עגולות. בדגם הים עגול כולו.'),
+    ]),
+  ],
+  rishon_ten_mechonot: [
+    point(['Lions, oxen and Cheruvim', 'אריות, בקר וכרובים'], [
+      melachim('7:28–29, 36', 'Describes the panels between the frames and the palms on the plates above.', 'המסגרות שבין השלבים, והתמורות שעל הלוחות.'),
+    ]),
+    point(['Chariot wheels', 'אופני מרכבה'], [
+      melachim('7:32–33', 'Each wheel is an amah and a half high and made like the wheel of a chariot.', 'קומת האופן אמה וחצי, ומעשהו כמעשה אופן המרכבה.'),
+    ], ['1½ amos high', 'גובה כל אופן אמה וחצי']),
+    point(['Ten lavers for rinsing', 'עשרה כיורות להדחה'], [
+      divrei('4:6', 'The parts of the Olah were rinsed in the lavers, and the Kohanim washed in the Sea.', 'את מעשה העולה ידיחו בהם, והים לרחצה לכהנים.'),
+    ], ['40 bas each', '40 בת לכל כיור']),
+  ],
+  ezra_sixty_sanctuary: [
+    point(['Completion and dedication', 'השלמת הבית וחנוכתו'], [
+      ezra('6:15–18', 'The House was finished on the third of Adar in the sixth year of Daryavesh, and all Yisrael dedicated it with joy.', 'הבית נשלם בשלושה באדר בשנת שש לדריוש, וישראל עשו את חנוכתו בשמחה.'),
+    ]),
+    point(['Built on the plan of Shlomo', 'בניין כבניין שלמה'], [
+      habechirah('1:4', 'Those who built in the days of Ezra followed the House of Shlomo, with some of what is explained in Yechezkel.', 'בימי עזרא בנוהו כבניין שלמה ומעין הדברים המפורשים ביחזקאל.'),
+    ]),
+  ],
+  avodah_guards: [
+    point(['The three posts of the Kohanim', 'שלושה מקומות שמירה לכהנים'], [
+      mMiddos('1:1', 'The Kohanim kept watch in Beis Avtinas, in Beis HaNitzotz and in Beis HaMoked.', 'הכהנים שומרים בבית אבטינס, בבית הניצוץ ובבית המוקד.'),
+      mMiddos('1:2', 'The man of Har HaBayis went round with torches and struck a guard whom he found asleep.', 'איש הר הבית מחזר על המשמרות ואבוקות לפניו, וחובט במקלו את מי שנמצא ישן.'),
+    ]),
+  ],
+}
+
+/** Every source of the drawer: the entries with their Hebrew in i18n.ts, and those that carry it themselves. */
+export const SOURCE_LIBRARY: readonly SourceEntry[] = [...SOURCE_ENTRIES, ...BILINGUAL_ENTRIES]
+
 export const SOURCE_MAP: Readonly<Record<string, SourceEntry>> =
-  Object.fromEntries(SOURCE_ENTRIES.map(entry => [entry.id, entry]))
+  Object.fromEntries(SOURCE_LIBRARY.map(entry => [entry.id, entry]))
+if (Object.keys(SOURCE_MAP).length !== SOURCE_LIBRARY.length) throw new Error('Two sources share an id')
+for (const id of Object.keys(SOURCE_ADDENDA)) if (!Object.hasOwn(SOURCE_MAP, id)) throw new Error(`No source "${id}"`)
 
 // Keys mirror FLYTHROUGH_CHAPTERS. Keep lower thirds shorter than the Inspector notes.
 export const CHAPTER_SOURCES: Readonly<Record<string, string>> = {
