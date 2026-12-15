@@ -1167,22 +1167,8 @@ const QUALITY: Record<QualityPreset, Quality> = {
   ultra: { pixelRatio: 2, shadowMap: 4096, bloom: true, contactSamples: 16 },
 };
 
-/**
- * The preset for this machine when nobody has asked for one. Contact shade is for graphics cards of
- * desktop class. A processor, as in headless capture, a phone or an old integrated chip leaves it out
- * and keeps the bloom.
- */
-function suitedQuality(renderer: THREE.WebGLRenderer): QualityPreset {
-  const gl = renderer.getContext();
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
-  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  const software = /swiftshader|llvmpipe|softpipe|software|basic render/i;
-  const mobile = /adreno|\bmali\b|powervr|videocore|vivante|tegra|xclipse|immortalis|apple a\d+ /i;
-  const old = /intel.*(\bhd graphics\b|\bgma\b|\buhd graphics 6\d\d\b)|radeon.*\br[2-5] graphics|geforce (mx ?\d|gt ?\d{3}\b|[789]\d{2}m)/i;
-  // Safari names every chip "Apple GPU", so there the touch screen tells a phone or tablet from a Mac.
-  const handheld = /apple gpu/i.test(name) && navigator.maxTouchPoints > 1;
-  return handheld || software.test(name) || mobile.test(name) || old.test(name) ? 'medium' : 'high';
-}
+/** Default preset when no `?q=` query parameter or explicit option is provided. */
+const DEFAULT_QUALITY: QualityPreset = 'low';
 
 /** Frame capture drives the engine moment by moment, and each moment must always look the same. */
 const isCapture = (): boolean => new URLSearchParams(window.location.search).get('deterministic') === '1';
@@ -1205,7 +1191,7 @@ export interface TempleEngineOptions {
   fov?: number;
   /** Default devicePixelRatio. The quality preset sets an upper limit. Use 1 for frame capture. */
   pixelRatio?: number;
-  /** Default `?q=` in the address, or else 'high' on a desktop graphics card and 'medium' elsewhere. */
+  /** Default `?q=` in the address, or else 'low'. */
   quality?: QualityPreset;
   /** Multisampling in the composer. Default 4. */
   samples?: number;
@@ -1272,11 +1258,11 @@ export class TempleEngine {
     const { container = document.body, timeOfDay = 'tamid_morning', fov = 42, samples = 4 } = options;
     this.container = container;
     this.fixedPixelRatio = options.pixelRatio;
-    const asked = options.quality ?? requestedQuality();
+    const initialQuality = options.quality ?? requestedQuality() ?? DEFAULT_QUALITY;
 
     this.renderer = new THREE.WebGLRenderer({
       // The composer does the multisampling. The canvas needs its own only when 'low' draws straight to it.
-      antialias: asked === 'low',
+      antialias: initialQuality === 'low',
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
@@ -1340,7 +1326,7 @@ export class TempleEngine {
     this.composer.addPass(this.output);
 
     this.setTimeOfDay(timeOfDay);
-    this.qualityPreset = asked ?? suitedQuality(this.renderer);
+    this.qualityPreset = initialQuality;
     this.setQuality(this.qualityPreset);
     this.update(0, 0);
   }
