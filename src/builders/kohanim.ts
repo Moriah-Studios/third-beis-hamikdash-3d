@@ -13,6 +13,7 @@
  * figures. Each figure has two detail levels behind a THREE.LOD.
  */
 import * as THREE from 'three';
+import { tagSource } from '../engine/sourceTags';
 import { simplifyGeometry } from '../engine/visibility';
 import { AMAH, ETZBA, KEVESH, KOHANIM_STATIONS, meters } from '../data/dimensions';
 import type { Activity, Garment, Station } from '../data/dimensions';
@@ -445,7 +446,50 @@ const LOD_DISTANCE = 9;
 /** Beyond each distance, corners of FAR within one cell merge. A cell is then at most two pixels of a 1080-line frame. */
 const REMOTE: readonly { distance: number; cell: number }[] = [{ distance: 22, cell: 0.026 }, { distance: 60, cell: 0.07 }];
 /** Parts thinner than the grain of the shadow map. */
-const CASTS_NOTHING = /^(Eyes|Tzitz|Choshen|Avnet knot|Paamonim|Rimonim|Meil armhole)/;
+/** Torah source entries for the garments that have one of their own, by mesh name. */
+const GARMENT_SOURCES: Readonly<Record<string, string>> = {
+  Choshen: 'choshen_mishpat',
+  'Choshen stones': 'choshen_mishpat',
+  'Choshen settings': 'choshen_mishpat',
+  Tzitz: 'tzitz',
+  'Tzitz rim': 'tzitz',
+  'Tzitz ribbons': 'tzitz',
+  Ephod: 'ephod',
+  'Ephod rings and chains': 'ephod',
+  'Shoham stones': 'ephod',
+  Meil: 'meil',
+  Paamonim: 'meil',
+  'Meil armhole L': 'meil',
+  'Meil armhole R': 'meil',
+  'Rimonim and cords': 'meil',
+};
+
+/** Torah source entry for what a figure holds or does. His garments have their own. */
+const ACTIVITY_SOURCES: Readonly<Record<Activity, string>> = {
+  incense_offering: 'avodah_ketores',
+  menorah_tending: 'avodah_menorah',
+  shulchan_service: 'avodah_shulchan',
+  altar_fire: 'avodah_mizbeach',
+  ascending_ramp: 'avodah_ramp',
+  kiyor_washing: 'avodah_kiyor',
+  trumpet_blowing: 'avodah_chatzotzros',
+  carrying_mizrak: 'avodah_mizrak',
+  levite_harp: 'musical_instruments',
+  birchas_kohanim: 'avodah_birchas_kohanim',
+  gate_guard: 'avodah_guards',
+};
+
+/**
+ * Men whose hands are empty have nothing to carry the entry of their task, so it
+ * belongs to the whole figure. The others open the entry for their garments.
+ */
+const FIGURE_SOURCES: Partial<Readonly<Record<Activity, string>>> = {
+  kiyor_washing: 'avodah_kiyor',
+  birchas_kohanim: 'avodah_birchas_kohanim',
+  gate_guard: 'avodah_guards',
+};
+
+const CASTS_NOTHING = /^(Eyes|Tzitz|Choshen|Shoham|Ephod rings|Avnet knot|Paamonim|Rimonim|Meil armhole)/;
 
 // ---------------------------------------------------------------------------
 // The head
@@ -1928,13 +1972,30 @@ function braidedChain(gold: Sculpt, path: readonly V3[], detail: Detail): void {
   }
 }
 
-interface Regalia { gold: Sculpt; gems: Sculpt; ephod: Sculpt; choshen: Sculpt; techeiles: Sculpt; wool: Sculpt }
+interface Regalia {
+  /** Wires, rings and chains of the Ephod. */
+  gold: Sculpt;
+  /** Bells and neck binding of the Me'il. */
+  bells: Sculpt;
+  /** Borders and stone settings of the Choshen. */
+  settings: Sculpt;
+  gems: Sculpt;
+  /** The two stones on the shoulders. */
+  shoham: Sculpt;
+  ephod: Sculpt;
+  choshen: Sculpt;
+  techeiles: Sculpt;
+  wool: Sculpt;
+}
 
 /** Me'il, Ephod and Choshen, built upright. The caller bends them into the pose. */
 function buildRegalia(detail: Detail, seed: number): Regalia {
   const near = detail.id === 'near';
   const gold = new Sculpt(3);
+  const bells = new Sculpt(3);
+  const settings = new Sculpt(3);
   const gems = new Sculpt();
+  const shoham = new Sculpt();
   const ephod = new Sculpt(3);
   const choshen = new Sculpt();
   const techeiles = new Sculpt(3);
@@ -1949,8 +2010,8 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     const n = detail.wrap;
     target.tube(Array.from({ length: n + 1 }, (_, k) => garmentPoint((k / n) * TAU, y, out, new THREE.Vector3())), () => wire, near ? 8 : 4);
   };
-  rim(1.4665, meilOut(1.4665) - 0.001, 0.0032, gold);
-  rim(1.461, meilOut(1.461) + 0.0012, 0.0018, gold);
+  rim(1.4665, meilOut(1.4665) - 0.001, 0.0032, bells);
+  rim(1.461, meilOut(1.461) + 0.0012, 0.0018, bells);
 
   // Golden bells and woven pomegranates, alternating around the hem.
   const pairs = 36;
@@ -1961,11 +2022,11 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     p.y += 0.014 * Math.cos(theta) * (1 - smoothstep(MEIL_HEM, 0.03, 0.35));
     const m = clothMorph(theta, MEIL_HEM, false);
     if (k % 2 === 0) {
-      gold.rigid = m;
+      bells.rigid = m;
       const at = place(p.x, p.y - 0.02, p.z);
-      gold.turned([[0.0004, 0.0175], [0.0018, 0.0168], [0.0032, 0.0145], [0.0052, 0.0118], [0.0062, 0.008], [0.0068, 0.004], [0.0084, 0.0008], [0.0086, 0], [0.0074, 0.0006], [0.0058, 0.005], [0.0002, 0.0125]].map(([r, y]) => [r!, y!] as const), near ? 16 : 7, at);
-      gold.blob(place(p.x, p.y - 0.0205, p.z, 0.0023), near ? 8 : 5);
-      if (near) gold.tube([v3(p.x, p.y - 0.0035, p.z), v3(p.x, p.y + 0.0015, p.z)], () => 0.0011, 5);
+      bells.turned([[0.0004, 0.0175], [0.0018, 0.0168], [0.0032, 0.0145], [0.0052, 0.0118], [0.0062, 0.008], [0.0068, 0.004], [0.0084, 0.0008], [0.0086, 0], [0.0074, 0.0006], [0.0058, 0.005], [0.0002, 0.0125]].map(([r, y]) => [r!, y!] as const), near ? 16 : 7, at);
+      bells.blob(place(p.x, p.y - 0.0205, p.z, 0.0023), near ? 8 : 5);
+      if (near) bells.tube([v3(p.x, p.y - 0.0035, p.z), v3(p.x, p.y + 0.0015, p.z)], () => 0.0011, 5);
     } else {
       wool.rigid = m;
       const colours = [TECHEILES, ARGAMAN, TOLAAS];
@@ -1981,7 +2042,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
         });
     }
   }
-  gold.rigid = null;
+  bells.rigid = null;
   wool.rigid = null;
 
   // Ephod: an apron over the back and hips, open in front.
@@ -2079,7 +2140,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     const normal = v3(side * 0.3, 0.86, 0.5).normalize();
     const right = v3(1, 0, 0).addScaledVector(normal, -normal.x).normalize();
     const up = new THREE.Vector3().crossVectors(normal, right);
-    setStone(gems, gold, STONES[10]!, { centre: seat, right, up, normal, halfW: 0.0215, halfH: 0.0165, rise: 0.0085 }, detail);
+    setStone(shoham, gold, STONES[10]!, { centre: seat, right, up, normal, halfW: 0.0215, halfH: 0.0165, rise: 0.0085 }, detail);
 
     // Braided chain from the setting to the upper ring of the Choshen.
     const corner = v3(side * (CHOSHEN_SIZE / 2 - 0.008), CHOSHEN_Y + CHOSHEN_SIZE / 2 - 0.004, 0);
@@ -2137,7 +2198,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
       for (let k = 0; k < n; k++) path.push(face(lerp(x0, x1, k / n), lerp(y0, y1, k / n), lift, new THREE.Vector3()));
     }
     path.push(path[0]!.clone());
-    gold.tube(path, () => wire, near ? 8 : 4);
+    settings.tube(path, () => wire, near ? 8 : 4);
   };
   border(0.004, 0.0008, 0.0022);
   border(0.1, 0.0004, 0.001);
@@ -2148,9 +2209,9 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     const normal = v3(2 * 1.15 * a * size, 0.05, 1).normalize();
     const right = v3(1, 0, -normal.x).normalize();
     const up = new THREE.Vector3().crossVectors(normal, right);
-    setStone(gems, gold, stone, { centre, right, up, normal, halfW: STONE_W * size, halfH: STONE_H * size, rise: 0.0062 }, detail);
+    setStone(gems, settings, stone, { centre, right, up, normal, halfW: STONE_W * size, halfH: STONE_H * size, rise: 0.0062 }, detail);
   }
-  return { gold, gems, ephod, choshen, techeiles, wool };
+  return { gold, bells, settings, gems, shoham, ephod, choshen, techeiles, wool };
 }
 
 const TZITZ_SPAN = 1.42;
@@ -2853,6 +2914,8 @@ class FigureWorkshop {
       const geometry = cell ? this.make(`${full.name}|${cell}`, () => simplifyGeometry(full, cell)) : full;
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = name;
+      const source = GARMENT_SOURCES[name];
+      if (source) tagSource(mesh, source);
       mesh.castShadow = !CASTS_NOTHING.test(name);
       mesh.receiveShadow = true;
       parent.add(mesh);
@@ -2909,8 +2972,11 @@ class FigureWorkshop {
       add(body, 'Meil', part('techeiles'), w.techeiles, true);
       add(body, 'Ephod', part('ephod'), w.ephod, true);
       add(body, 'Choshen', part('choshen'), w.choshen);
-      add(body, 'Choshen and Shoham stones', part('gems'), w.gem);
-      add(body, 'Paamonim, settings and chains', part('gold'), w.props.gold, true);
+      add(body, 'Choshen stones', part('gems'), w.gem);
+      add(body, 'Choshen settings', part('settings'), w.props.gold, true);
+      add(body, 'Shoham stones', part('shoham'), w.gem);
+      add(body, 'Ephod rings and chains', part('gold'), w.props.gold, true);
+      add(body, 'Paamonim', part('bells'), w.props.gold, true);
       add(body, 'Rimonim and cords', part('wool'), w.wool, true);
     }
 
@@ -3068,6 +3134,7 @@ class FigureWorkshop {
       const g = new THREE.Group();
       g.name = name;
       g.userData.heldProp = true;
+      tagSource(g, ACTIVITY_SOURCES[activity]);
       parent.add(g);
       let kit: PropKit | null = null;
       const parts = (): Props => {
@@ -3299,6 +3366,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     const figure = new THREE.Group();
     figure.name = station.id;
     figure.userData = { station: station.id, activity: station.activity, garment: station.garment };
+    tagSource(figure, gadol ? 'kohen_gadol' : FIGURE_SOURCES[station.activity] ?? (station.garment === 'levi' ? 'leviim_choir' : 'kohen_hedyot'));
     figure.position.set(...meters(station.position));
     figure.rotation.y = station.facing;
     const own = randomFrom(index + 101)();

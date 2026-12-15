@@ -17,12 +17,15 @@ import { buildSacredVessels } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough } from './cinematic/flythrough';
 import { AMAH, FLYTHROUGH_SECONDS, HEICHAL, WATER_PATH, amah } from './data/dimensions';
+import { SOURCE_MAP } from './data/sources';
 import { TIMES_OF_DAY, TempleEngine } from './engine/scene';
+import { SourcePicker } from './engine/sourcePicker';
 import { onlyFullDetail } from './engine/visibility';
 import type { TimeOfDay } from './engine/scene';
 import { loadPhotorealisticTextures } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
 import type { HudMode } from './ui/hud';
+import { SceneInspector } from './ui/sceneInspector';
 
 export interface TempleAppApi {
   /** Resolves when textures, geometry, lighting and fonts are ready and one frame is drawn. */
@@ -41,6 +44,8 @@ export interface TempleAppApi {
   getStats(): { triangles: number; calls: number; chapter: string };
   /** Binary glTF of the architecture, vessels and kohanim (no terrain or sky). Metres, Y up. */
   exportGLB(): Promise<ArrayBuffer>;
+  /** Open the source card of an entry in src/data/sources.ts. False for an unknown id, or when the HUD is not 'full'. */
+  openSource?(id: string): boolean;
 }
 
 declare global {
@@ -64,6 +69,7 @@ interface Temple {
   renderFrame(): void;
   getStats: TempleAppApi['getStats'];
   exportGLB(): Promise<ArrayBuffer>;
+  openSource(id: string): boolean;
 }
 
 function status(message: string): Promise<void> {
@@ -287,6 +293,21 @@ async function boot(): Promise<Temple> {
     scope: params.get('letterbox') === 'scope',
   });
 
+  // The hills are in the list so that they hide what stands behind them.
+  const picker = new SourcePicker([...modules.map((module) => module.group), ...(engine.terrain ? [engine.terrain.group] : [])], engine.camera);
+  const inspector = new SceneInspector({
+    canvas: engine.renderer.domElement,
+    picker,
+    active: () => hud.mode === 'full' && !film.flying && exporting === null,
+    hover: (id, x, y) => hud.showTip(id ? SOURCE_MAP[id]! : null, x, y),
+    open: (id) => {
+      film.pause();
+      hud.openSource(id);
+      refresh();
+    },
+  });
+  const lastView = new THREE.Matrix4();
+
   const resize = () => {
     engine.resize();
     film.refresh();
@@ -324,6 +345,10 @@ async function boot(): Promise<Temple> {
       film.update(dt);
       settle();
       draw();
+      if (!lastView.equals(engine.camera.matrixWorld)) {
+        lastView.copy(engine.camera.matrixWorld);
+        inspector.viewMoved();
+      }
     });
   }
 
@@ -350,6 +375,7 @@ async function boot(): Promise<Temple> {
       chapter: film.getCurrentChapter().id,
     }),
     exportGLB,
+    openSource: (id) => hud.openSource(id),
   };
 }
 
@@ -381,4 +407,5 @@ window.__TEMPLE_APP__ = {
   renderFrame: () => built().renderFrame(),
   getStats: () => built().getStats(),
   exportGLB: () => built().exportGLB(),
+  openSource: (id) => built().openSource(id),
 };

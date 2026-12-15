@@ -21,6 +21,7 @@ import {
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV, createMaterialLibrary } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
+import { tagSource } from './sourceTags';
 import { VisibilitySet, detailLevels, simplifyGeometry } from './visibility';
 
 /** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
@@ -791,6 +792,7 @@ export function buildJerusalemTerrain(
   }
   const walls = new THREE.Mesh(own(mergeGeometries(wallParts)!), stone);
   walls.name = 'retaining-walls';
+  tagSource(walls, 'jerusalem_limestone');
   walls.castShadow = true;
   walls.receiveShadow = true;
   group.add(walls);
@@ -801,6 +803,7 @@ export function buildJerusalemTerrain(
     const mesh = new THREE.Mesh(own(applyBoxUV(g, 4.8)), materials.courtyardPavement);
     mesh.position.y = y;
     mesh.name = name;
+    tagSource(mesh, 'har_habayis');
     mesh.receiveShadow = true;
     group.add(mesh);
   };

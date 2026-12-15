@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  AMAH, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, POI_LIST, meters, sampleFlythrough,
+  AMAH, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, HEICHAL, PARTITION, POI_LIST, meters, sampleFlythrough,
 } from '../data/dimensions';
 import type { FlythroughChapter, Vec3 } from '../data/dimensions';
 import type { TempleEngine, TimeOfDay } from '../engine/scene';
@@ -215,11 +215,20 @@ interface Flight {
   fromTarget: THREE.Vector3;
   toPosition: THREE.Vector3;
   toTarget: THREE.Vector3;
+  fromFov: number;
+  toFov: number;
+  /** Hand the lens back to the automatic setting on arrival. */
+  autoFov: boolean;
   progress: number;
   duration: number;
   /** Fade through dark instead of flying, when a straight path would cross walls. */
   cut: boolean;
 }
+
+/** Walls between the rooms of the House, in world metres along x. */
+const PARTITION_X = [HEICHAL.doorway, PARTITION.bounds].map(({ x }) => ((x[0] + x[1]) / 2) * AMAH);
+/** Below this distance, in metres, two views in one room are joined by a flight and not a cut. */
+const ROOM_FLIGHT = 8;
 
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -273,6 +282,8 @@ export class CinematicFlythrough {
   get time(): number { return this.currentTime; }
   get playing(): boolean { return this.isPlaying; }
   get mode(): CameraMode { return this.currentMode; }
+  /** True while the camera is on its way to a view. */
+  get flying(): boolean { return this.flight !== null; }
   /** The point of interest last flown to, in explore mode. */
   get activePoi(): string | null { return this.poiId; }
   get lighting(): LightingChoice { return this.manualLighting ?? 'auto'; }
@@ -333,30 +344,42 @@ export class CinematicFlythrough {
   flyToPoi(poiId: string): boolean {
     const view = poiView(poiId);
     if (!view || !POI_LIST.some((p) => p.id === poiId)) return false;
-    this.setMode('explore');
+    this.flyTo(view.position, view.target);
     this.poiId = poiId;
-    this.fixedFov = null;
+    return true;
+  }
+
+  /** Fly to a view in world metres. Without `fov` the lens follows the place. Pauses the film and enters explore mode. */
+  flyTo(position: Vec3, target: Vec3, fov?: number): void {
+    this.setMode('explore');
+    this.poiId = null;
     const camera = this.engine.camera;
-    const toPosition = new THREE.Vector3(...view.position);
-    const toTarget = new THREE.Vector3(...view.target);
+    const toPosition = new THREE.Vector3(...position);
+    const toTarget = new THREE.Vector3(...target);
+    const lens = this.fixedFov ?? this.roomFov();
     if (this.deterministic) {
       this.flight = null;
+      this.fixedFov = fov ?? null;
       this.place(toPosition, toTarget);
       this.applyExplore(1);
-      return true;
+      return;
     }
     const distance = camera.position.distanceTo(toPosition);
+    const [from, to] = [interiorAmount(camera.position), interiorAmount(toPosition)];
+    const sameRoom = from > 0.98 && to > 0.98 && distance < ROOM_FLIGHT && !PARTITION_X.some((x) => (camera.position.x - x) * (toPosition.x - x) < 0);
     this.controls.enabled = false;
     this.flight = {
       fromPosition: camera.position.clone(),
       fromTarget: this.controls.target.clone(),
       toPosition,
       toTarget,
+      fromFov: lens,
+      toFov: fov ?? this.roomFov(toPosition),
+      autoFov: fov === undefined,
       progress: 0,
       duration: THREE.MathUtils.clamp(distance / 45, 1.4, 3.2),
-      cut: interiorAmount(camera.position) > 0.02 || interiorAmount(toPosition) > 0.02,
+      cut: !sameRoom && (from > 0.02 || to > 0.02),
     };
-    return true;
   }
 
   /** Hold an exact camera, in world metres. Pauses the film and enters explore mode. */
@@ -431,8 +454,13 @@ export class CinematicFlythrough {
   }
 
   private applyExplore(exposureFactor: number): void {
-    this.setFov(this.fixedFov ?? THREE.MathUtils.lerp(46, 56, interiorAmount(this.engine.camera.position)));
+    this.setFov(this.fixedFov ?? this.roomFov());
     this.applySurroundings(exposureFactor);
+  }
+
+  /** The automatic lens: wider inside the House. */
+  private roomFov(position = this.engine.camera.position): number {
+    return THREE.MathUtils.lerp(46, 56, interiorAmount(position));
   }
 
   private setFov(fov: number): void {
@@ -494,16 +522,21 @@ export class CinematicFlythrough {
     let factor = 1;
     if (flight.cut) {
       factor = Math.max(0.02, Math.abs(1 - 2 * p));
-      if (p >= 0.5) this.place(flight.toPosition, flight.toTarget);
+      if (p >= 0.5) {
+        this.place(flight.toPosition, flight.toTarget);
+        this.fixedFov = flight.toFov;
+      }
     } else {
       const e = p * p * p * (p * (p * 6 - 15) + 10);
       const position = flight.fromPosition.clone().lerp(flight.toPosition, e);
       // Rise over walls and roofs on long flights.
       position.y += Math.sin(Math.PI * e) * Math.min(24, flight.fromPosition.distanceTo(flight.toPosition) * 0.22);
       this.place(position, flight.fromTarget.clone().lerp(flight.toTarget, e));
+      this.fixedFov = THREE.MathUtils.lerp(flight.fromFov, flight.toFov, e);
     }
     if (p >= 1) {
       this.flight = null;
+      if (flight.autoFov) this.fixedFov = null;
       this.controls.enabled = true;
     }
     return factor;
@@ -513,6 +546,8 @@ export class CinematicFlythrough {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest?.('input, select, textarea')) return;
+    // In the film, S belongs to the HUD, which opens the sources. In explore mode it walks back.
+    if (event.code === 'KeyS' && this.currentMode === 'cinematic') return;
     const shift = event.code === 'ShiftLeft' || event.code === 'ShiftRight';
     if (!shift && !MOVE_KEYS.has(event.code)) return;
     this.keys.add(event.code);
