@@ -4,12 +4,15 @@
  *
  * Every function below works in amos, in the axes of `data/dimensions.ts`.
  * `Kit.add` is the only place that converts to metres. A kit collects the parts
- * of one area, merges them into one mesh per material, and draws repeated
- * ornaments with instancing, so a whole area costs only a few draw calls.
+ * of one area and merges them into one mesh for each material and each entry in
+ * the sources. It draws repeated ornaments with instancing, and one plain
+ * stand-in throws the shadows of the whole area. So an area costs a few draw
+ * calls, and a click still finds the right entry.
  *
  * Not built here: the altar, the ramp, the vessels, the tables and the people.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   AMAH, AZARAH, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, GIZRAH, GOLDEN_VINE, HEICHAL,
   INNER_WALLS, KODESH_HAKODASHIM, KOHANIM_CHAMBERS, LISHKOS_HAKODESH, NORTH_GATE_SERVICE,
@@ -18,7 +21,7 @@ import {
 import type { Bounds } from '../data/dimensions';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import { detailLevels, indexGeometry, simplifyGeometry } from '../engine/visibility';
+import { detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
   createPropheticWaterMaterial, createSunbeamGeometry, createVolumetricSunbeamMaterial, seededRandom,
 } from '../materials/shaders';
@@ -41,6 +44,7 @@ const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 /** Centres of `n` equal bays between a and b. */
 const bays = (a: number, b: number, n: number): number[] => range(n).map((i) => a + ((b - a) * (i + 0.5)) / n);
 const lerp = THREE.MathUtils.lerp;
+const DEG = THREE.MathUtils.DEG2RAD;
 
 // ---------------------------------------------------------------------------
 // Materials
@@ -49,7 +53,7 @@ const lerp = THREE.MathUtils.lerp;
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
 export type Mat =
   | 'limestone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
-  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'paroches' | 'dark' | 'ember';
+  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inCarved' | 'paroches' | 'dark' | 'ember';
 
 interface Palette {
   get(mat: Mat): THREE.Material;
@@ -107,21 +111,31 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
   marmora: 'avneiMarmora', pave: 'courtyardPavement', gold: 'pureGold', relief: 'goldCheruvimRelief', bronze: 'corinthianBronze',
   cedar: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry',
   inShish: 'avneiShish', inKachal: 'avneiKachal', inWave: 'marbleWaveWall', inGold: 'pureGold', inFloor: 'pureGold', inBronze: 'corinthianBronze',
-  inRelief: 'goldCheruvimRelief', inCedar: 'lebanonCedar',
+  inRelief: 'goldCheruvimRelief', inCedar: 'lebanonCedar', inCarved: 'pureGold',
 };
 /**
  * Changes to the copies that this module makes. The sun rises on the axis of
  * the House, so polished metal and white stone that face east would burn out.
- * `shade` multiplies the colour, `rough` replaces the roughness factor. The
- * three wave entries are the courses of Sukkah 51b, told apart in strong light.
+ * `shade` multiplies the colour, `rough` replaces the roughness factor.
  */
-const FINISH: Partial<Record<Mat, { shade?: number | P3; rough?: number }>> = {
+const FINISH: Partial<Record<Mat, { shade?: number; rough?: number }>> = {
   limestone: { shade: 0.82 }, wave: { shade: 0.8, rough: 0.5 },
-  wavePale: { shade: [0.78, 0.71, 0.6], rough: 0.5 }, waveBlue: { shade: [0.45, 0.57, 0.72], rough: 0.5 },
-  waveGreen: { shade: [0.49, 0.65, 0.54], rough: 0.5 },
   shish: { shade: 0.72, rough: 2 }, marmora: { shade: 0.85, rough: 1.8 }, kachal: { rough: 1.7 }, gold: { rough: 1.6 },
-  relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.8, rough: 1.3 }, inGold: { rough: 1.15 }, inFloor: { shade: 0.85, rough: 1.25 },
+  relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.8, rough: 1.3 }, inGold: { rough: 1.15 }, inFloor: { shade: 0.85, rough: 1.25 }, inCarved: { rough: 1.2 },
 };
+/**
+ * The three courses of Sukkah 51b, told apart in strong light. They are cut from one marble, so they
+ * share its material and carry their tint in the corners of the mesh. One draw then covers all three.
+ */
+const TINT: Partial<Record<Mat, { of: Mat; tint: P3 }>> = {
+  wavePale: { of: 'wave', tint: [0.975, 0.888, 0.75] },
+  waveBlue: { of: 'wave', tint: [0.563, 0.713, 0.9] },
+  waveGreen: { of: 'wave', tint: [0.613, 0.813, 0.675] },
+};
+/** 'dark' beside limestone is this tint of it: the deep shade in a window or a hearth. */
+const SHADE: P3 = [0.016, 0.012, 0.008];
+/** The materials that read a tint. Every mesh of theirs must carry one. */
+const TINTED: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'inCarved']);
 /** One relief register is a quarter of its tile. At this size it is 3 amos high. */
 const RELIEF_TILE = 12 * AMAH;
 
@@ -137,7 +151,7 @@ function createPalette(library: MaterialLibrary): Palette {
     copy.metalnessMap = source.metalnessMap;
     copy.roughness = rough ?? source.roughness;
     copy.metalness = source.metalness;
-    copy.color.copy(source.color).multiply(new THREE.Color(...(typeof shade === 'number' ? [shade, shade, shade] as const : shade)));
+    copy.color.copy(source.color).multiplyScalar(shade);
     copy.needsUpdate = true;
   };
   const make = (mat: Mat): THREE.Material => {
@@ -151,10 +165,11 @@ function createPalette(library: MaterialLibrary): Palette {
     const indoors = mat.startsWith('in');
     if (!indoors && !FINISH[mat]) return source;
     const copy = source.clone();
-    copy.name = `${source.name} (${indoors ? 'room' : 'masonry'})`;
+    copy.name = `${source.name} (${mat === 'inCarved' ? 'carved' : indoors ? 'room' : 'masonry'})`;
+    copy.vertexColors = TINTED.has(mat);
     if (indoors) {
       copy.envMap = goldenRoom();
-      copy.envMapIntensity = { inGold: 0.62, inFloor: 0.7, inBronze: 0.95, inRelief: 0.85, inCedar: 0.6 }[mat as string] ?? 0.55;
+      copy.envMapIntensity = { inGold: 0.62, inFloor: 0.7, inBronze: 0.95, inRelief: 0.85, inCedar: 0.6, inCarved: 0.85 }[mat as string] ?? 0.55;
     } else {
       // Material.clone drops the shader patch that breaks up visible repetition.
       copy.onBeforeCompile = source.onBeforeCompile;
@@ -193,6 +208,8 @@ interface AddOptions {
   tile?: readonly [number, number];
   /** Moves the pattern, in amos. Use it to start a course or register at a given height. */
   from?: P3;
+  /** Versions for a distance, finest first. `error` is how far each strays from the full shape, in amos. */
+  coarse?: readonly { geometry: THREE.BufferGeometry; error: number }[];
 }
 interface Opening { a: P2; y: P2; arch?: boolean }
 interface PutOptions { ry?: number; s?: number | P3; matrix?: THREE.Matrix4 }
@@ -201,12 +218,39 @@ interface OrnamentPart {
   geometry: THREE.BufferGeometry;
   /** Versions for a distance, finest first. `error` is how far each strays from the full shape, in amos at scale 1. */
   coarse?: { geometry: THREE.BufferGeometry; error: number }[];
+  /** From this error on, in amos at scale 1, nothing is drawn. For ornaments that shrink to a speck. */
+  gone?: number;
+  /**
+   * 'batch' adds its plainest version to the shadow of the area. A number lets it throw its own shadow
+   * for as long as this width, in amos, covers a pixel. Without either it throws none.
+   */
+  shadow?: 'batch' | number;
+  /** For carved work that faces +Z: hollows narrower than this, in amos at scale 1, are darkened. */
+  patina?: number;
 }
-interface Bucket { position: Float32Array[]; normal: Float32Array[]; uv: Float32Array[]; count: number }
+/** Corners in metres, three for each triangle. */
+interface Shape { position: Float32Array; normal: Float32Array; uv: Float32Array }
+/** One part of a batch: its full shape and then any coarser ones, with their errors in metres. */
+interface Part { shapes: Shape[]; errors: number[]; tint?: P3; casts: boolean }
 /** The parts of a kit that share one entry in the Torah sources. */
-interface Section { buckets: Map<Mat, Bucket>; placed: Map<string, THREE.Matrix4[]> }
-/** Large areas are cut into cells of this size in metres, so that a view draws only the cells that it sees. */
-const CELL = 24;
+interface Section { parts: Map<Mat, Part[]>; placed: Map<string, THREE.Matrix4[]> }
+
+/** A crowd of ornaments or a shadow with more triangles than this is cut in two, so that a view needs only the near half in full. */
+const SECTOR = 60000;
+/** Parts with a smaller radius than this, in metres, throw no shadow: studs, sills and small mouldings. */
+const TINY = 0.35;
+/** Nor do parts thinner than this, in metres. Their shadow would be finer than the shadow map. */
+const THIN = 0.15;
+/** A width that is always below a pixel. It tells the engine that a mesh never needs a place in the shadow map. */
+const NO_SHADOW = 1e-6;
+/** The earlier Temples copy these parts. A stand-in would stay behind, so they throw their own shadows. */
+const LENT: ReadonlySet<string> = new Set(['heichal_doors', 'golden_vine', 'even_hashtiyah']);
+/** Two faces closer than this, in metres, touch. */
+const FLUSH = 5e-4;
+/** Side of a cell in the table of solid blocks, in metres. */
+const CELL = 6;
+/** Throws a shadow and is not in the picture. */
+const CASTER = new THREE.MeshBasicMaterial({ name: 'architecture shadow', colorWrite: false, depthWrite: false });
 
 /** Geometry from loose triangles. Closed solids are turned so that they face outwards. */
 function fromTriangles(points: number[], closed: boolean): THREE.BufferGeometry {
@@ -233,13 +277,68 @@ function fromTriangles(points: number[], closed: boolean): THREE.BufferGeometry 
   return g;
 }
 
-/** Ornaments too small to show in the shadow map. Leaving them out halves their cost. */
-const SMALL = new Set(['spike', 'rosette', 'rosetteIn', 'boss', 'bossGold', 'bossIn', 'ring', 'ringGold', 'ringIn', 'grape', 'leaf', 'pomegranate', 'curtainRing']);
+/**
+ * The solid blocks of an area. Walls are built up from blocks, with mouldings and pilasters let
+ * into them, so many faces lie inside another block or flat against it. Nobody can ever see those.
+ */
+class Solids {
+  private readonly cells = new Map<string, number[][]>();
+
+  /** `block` is the lowest corner and then the highest one, in metres. */
+  add(block: number[]): void {
+    const [x0, , z0, x1, , z1] = block.map((v) => Math.floor(v / CELL)) as [number, number, number, number, number, number];
+    for (let x = x0; x <= x1; x++) {
+      for (let z = z0; z <= z1; z++) {
+        const key = `${x},${z}`;
+        const list = this.cells.get(key);
+        if (list) list.push(block);
+        else this.cells.set(key, [block]);
+      }
+    }
+  }
+
+  /** A shape without its buried triangles. */
+  bare(shape: Shape): Shape {
+    const { position, normal, uv } = shape;
+    const open = range(position.length / 9).filter((i) => !this.buries(position, i * 9));
+    if (open.length * 9 === position.length) return shape;
+    const pick = (from: Float32Array, size: number): Float32Array => {
+      const to = new Float32Array(open.length * size);
+      open.forEach((i, at) => to.set(from.subarray(i * size, (i + 1) * size), at * size));
+      return to;
+    };
+    return { position: pick(position, 9), normal: pick(normal, 9), uv: pick(uv, 6) };
+  }
+
+  private buries(p: Float32Array, o: number): boolean {
+    const cell = (k: number) => Math.floor((p[o + k]! + p[o + 3 + k]! + p[o + 6 + k]!) / 3 / CELL);
+    return this.cells.get(`${cell(0)},${cell(2)}`)?.some((block) => {
+      for (let k = 0; k < 3; k++) {
+        const [a, b, c] = [p[o + k]!, p[o + 3 + k]!, p[o + 6 + k]!];
+        const low = Math.min(a, b, c);
+        const high = Math.max(a, b, c);
+        if (low < block[k]! - FLUSH || high > block[k + 3]! + FLUSH) return false;
+        // In the skin of the block: a face that looks outwards shows, one that looks inwards does not.
+        const skin = low > block[k + 3]! - FLUSH ? 1 : high < block[k]! + FLUSH ? -1 : 0;
+        if (skin === 0) continue;
+        const [u, v] = [(k + 1) % 3, (k + 2) % 3];
+        const facing = (p[o + 3 + u]! - p[o + u]!) * (p[o + 6 + v]! - p[o + v]!) - (p[o + 3 + v]! - p[o + v]!) * (p[o + 6 + u]! - p[o + u]!);
+        if (facing * skin > 0) return false;
+      }
+      return true;
+    }) ?? false;
+  }
+}
 
 export class Kit {
   readonly group = new THREE.Group();
   private readonly sections = new Map<string, Section>();
+  private readonly solids = new Solids();
+  /** Outlines for the shadow of the whole area. */
+  private readonly shadows: Float32Array[] = [];
   private frame: THREE.Matrix4 | null = null;
+  private part = '';
+  private silent = false;
 
   constructor(
     name: string,
@@ -262,8 +361,24 @@ export class Kit {
 
   private section(): Section {
     let section = this.sections.get(this.source);
-    if (!section) this.sections.set(this.source, (section = { buckets: new Map(), placed: new Map() }));
+    if (!section) this.sections.set(this.source, (section = { parts: new Map(), placed: new Map() }));
     return section;
+  }
+
+  /** Ornaments placed in `fn` are drawn apart from others of their kind. A view beside one wing then keeps the other wings plain. */
+  wing(name: string, fn: () => void): void {
+    const before = this.part;
+    this.part = name;
+    fn();
+    this.part = before;
+  }
+
+  /** What `fn` builds throws no shadow. For ceilings and for whatever lies within a wall. */
+  quiet(fn: () => void): void {
+    const before = this.silent;
+    this.silent = true;
+    fn();
+    this.silent = before;
   }
 
   /** Build `fn` in a local frame: `origin` in amos, turned by `ry` about the vertical. */
@@ -276,18 +391,33 @@ export class Kit {
   }
 
   add(mat: Mat, geometry: THREE.BufferGeometry, options: AddOptions = {}): void {
-    let g = geometry.index ? geometry.toNonIndexed() : geometry;
-    if (this.frame) g.applyMatrix4(this.frame);
-    g.scale(AMAH, AMAH, AMAH);
-    if (!options.ownUV) {
-      const [x, y, z] = options.from ?? [0, 0, 0];
-      g = applyBoxUV(g, options.tile ?? this.palette.tile(mat), [-x * AMAH, -y * AMAH, -z * AMAH]);
+    const { ownUV = false, tile = this.palette.tile(mat), from: [x, y, z] = [0, 0, 0], coarse = [] } = options;
+    const shapes = [geometry, ...coarse.map((c) => c.geometry)].map((source) => {
+      let g = source.index ? source.toNonIndexed() : source;
+      if (this.frame) g.applyMatrix4(this.frame);
+      g.scale(AMAH, AMAH, AMAH);
+      if (!ownUV) g = applyBoxUV(g, tile, [-x * AMAH, -y * AMAH, -z * AMAH]);
+      return shapeOf(g);
+    });
+    const { of, tint } = TINT[mat] ?? { of: mat, tint: undefined };
+    const { parts } = this.section();
+    const casts = !this.silent && mat !== 'dark' && mat !== 'ember' && !LENT.has(this.source) && throwsShadow(shapes.at(-1)!.position);
+    const part: Part = { shapes, errors: [0, ...coarse.map((c) => c.error * AMAH)], tint, casts };
+    const list = parts.get(of);
+    if (list) list.push(part);
+    else parts.set(of, [part]);
+  }
+
+  /** Note a block that is solid, so that nothing inside it is drawn. */
+  private solid(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
+    const block = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+    if (this.frame) {
+      // Turned by anything but right angles it is no longer a block along the axes.
+      const along = Math.abs(this.frame.elements[0]!);
+      if (along > 1e-6 && along < 1 - 1e-6) return;
+      block.applyMatrix4(this.frame);
     }
-    const { buckets } = this.section();
-    let bucket = buckets.get(mat);
-    if (!bucket) buckets.set(mat, (bucket = { position: [], normal: [], uv: [], count: 0 }));
-    for (const key of ['position', 'normal', 'uv'] as const) bucket[key].push(g.getAttribute(key).array as Float32Array);
-    bucket.count += g.getAttribute('position').count;
+    this.solids.add([...block.min.toArray(), ...block.max.toArray()].map((v) => v * AMAH));
   }
 
   /** Axis-aligned block. */
@@ -296,6 +426,7 @@ export class Kit {
     const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
     g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     this.add(mat, g, o);
+    this.solid(x0, x1, y0, y1, z0, z1);
   }
 
   bounds(mat: Mat, { x, y, z }: Bounds, o?: AddOptions): void { this.box(mat, ...x, ...y, ...z, o); }
@@ -420,6 +551,10 @@ export class Kit {
    * at `outer` narrows by `inset` towards `inner`. A dark pane closes blind windows.
    */
   splay(mat: Mat, axis: Axis, a: P2, y: P2, outer: number, inner: number, inset: P2, pane: Mat | null): void {
+    this.quiet(() => this.reveal(mat, axis, a, y, outer, inner, inset, pane));
+  }
+
+  private reveal(mat: Mat, axis: Axis, a: P2, y: P2, outer: number, inner: number, inset: P2, pane: Mat | null): void {
     const at = (u: number, v: number, t: number): P3 => (axis === 'x' ? [u, v, t] : [t, v, u]);
     const corners = (t: number, du: number, dv: number): P3[] => [
       at(a[0] + du, y[0] + dv, t), at(a[1] - du, y[0] + dv, t), at(a[1] - du, y[1] - dv, t), at(a[0] + du, y[1] - dv, t)];
@@ -474,6 +609,8 @@ export class Kit {
   parapet(mat: Mat, [x0, x1, z0, z1]: readonly [number, number, number, number], y: number, wall: number, merlon: number, thickness = 0.9): void {
     const t = thickness;
     this.ring(mat, [x0, x1, z0, z1], y, [[0, 0], [0, wall], [-t, wall], [-t, 0]]);
+    for (const [z, out] of [[z0, t], [z1, -t]] as const) this.solid(x0, x1, y, y + wall, Math.min(z, z + out), Math.max(z, z + out));
+    for (const [x, out] of [[x0, t], [x1, -t]] as const) this.solid(Math.min(x, x + out), Math.max(x, x + out), y, y + wall, z0, z1);
     for (const [z, out] of [[z0, 1], [z1, -1]] as const) this.crenels(mat, 'x', [x0, x1], z + (out * t) / 2, t * 0.9, y + wall, merlon);
     for (const [x, out] of [[x0, 1], [x1, -1]] as const) this.crenels(mat, 'z', [z0 + t, z1 - t], x + (out * t) / 2, t * 0.9, y + wall, merlon);
   }
@@ -494,19 +631,24 @@ export class Kit {
       at(m, 0.6, y + height + 0.1, y + height + 0.35, 0.6);
     }
     const h = height - 0.75;
-    for (let i = 0; i < n; i++) {
-      const count = Math.max(1, Math.round((step - 1) / 0.95));
-      for (const m of bays(a[0] + i * step + 0.5, a[0] + (i + 1) * step - 0.5, count)) {
-        this.put('baluster', axis === 'x' ? [m, y + 0.35, centre] : [centre, y + 0.35, m], { s: [1, h, 1] });
+    // Each side of a building is a wing of its own, so that no crowd stands around the rooms.
+    this.wing(`${axis}${Math.sign(centre)}`, () => {
+      for (let i = 0; i < n; i++) {
+        const count = Math.max(1, Math.round((step - 1) / 0.95));
+        for (const m of bays(a[0] + i * step + 0.5, a[0] + (i + 1) * step - 0.5, count)) {
+          this.put('baluster', axis === 'x' ? [m, y + 0.35, centre] : [centre, y + 0.35, m], { s: [1, h, 1] });
+        }
       }
-    }
+    });
   }
 
   /**
    * Coffered ceiling seen from below. Beams hang from `panel` down to `beam`.
    * A gold rosette fills each coffer.
    */
-  coffers(mat: Mat, trim: Mat, [x0, x1, z0, z1]: readonly [number, number, number, number], beam: number, panel: number, nx: number, nz: number, width = 0.8): void {
+  coffers(...args: Parameters<Kit['ceiling']>): void { this.quiet(() => this.ceiling(...args)); }
+
+  private ceiling(mat: Mat, trim: Mat, [x0, x1, z0, z1]: readonly [number, number, number, number], beam: number, panel: number, nx: number, nz: number, width = 0.8): void {
     const toward: P3 = [(x0 + x1) / 2, beam - 5, (z0 + z1) / 2];
     this.quad(mat, [[x0, panel, z0], [x1, panel, z0], [x1, panel, z1], [x0, panel, z1]], toward);
     const dx = (x1 - x0) / nx;
@@ -537,96 +679,194 @@ export class Kit {
   }
 
   /** Place one instance of a repeated ornament. */
-  put(name: string, p: P3, { ry = 0, s = 1, matrix }: PutOptions = {}): void {
-    const scale = typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s);
-    const m = matrix ? matrix.clone() : new THREE.Matrix4().makeRotationY(ry).setPosition(...p);
-    m.scale(scale);
+  put(name: string, p: P3, options: PutOptions = {}): void {
+    const m = standing(p, options);
     if (this.frame) m.premultiply(this.frame);
     const e = m.elements;
     m.setPosition(e[12]! * AMAH, e[13]! * AMAH, e[14]! * AMAH);
     const { placed } = this.section();
-    const list = placed.get(name);
+    const key = `${name}|${this.part}`;
+    const list = placed.get(key);
     if (list) list.push(m);
-    else placed.set(name, [m]);
+    else placed.set(key, [m]);
+  }
+
+  /** Make an ornament one with the stone or metal that it sits on. For a few large ones this is cheaper than a draw of their own. */
+  fix(mat: Mat, geometry: THREE.BufferGeometry, p: P3, options: PutOptions = {}): void {
+    this.add(mat, geometry.applyMatrix4(standing(p, options)), { ownUV: true });
   }
 
   finish(): THREE.Group {
-    const shade = (mesh: THREE.Mesh, name: string, mat: Mat, casts = true): THREE.Mesh => {
+    const made: THREE.Mesh[] = [];
+    const dress = (mesh: THREE.Mesh, name: string, width: number): THREE.Mesh => {
       mesh.name = `${this.group.name}: ${name}`;
-      mesh.castShadow = casts && mat !== 'dark' && mat !== 'ember';
+      mesh.castShadow = width > NO_SHADOW;
       mesh.receiveShadow = true;
+      if (width !== Infinity) mesh.userData.shadowWidth = width;
+      made.push(mesh);
       return mesh;
     };
-    for (const [source, { buckets, placed }] of this.sections) {
+    for (const [source, { parts, placed }] of this.sections) {
       let parent = this.group;
       if (source !== this.source) {
         parent = new THREE.Group();
         parent.name = `${this.group.name}: ${source}`;
         this.group.add(tagSource(parent, source));
       }
-      for (const [mat, bucket] of buckets) {
-        for (const g of cutIntoCells(bucket)) parent.add(shade(new THREE.Mesh(g, this.palette.get(mat)), mat, mat));
+      for (const [mat, list] of parts) {
+        // The shadow keeps its buried faces too. They close the seams that its coarse map would leave open.
+        for (const { casts, shapes } of list) if (casts) this.shadows.push(shapes.at(-1)!.position);
+        // Parts that are lent to the earlier Temples keep every face, because the walls around them stay here.
+        if (LENT.has(source)) continue;
+        for (const part of list) part.shapes = part.shapes.map((shape) => this.solids.bare(shape));
+        const open = list.filter((part) => part.shapes[0]!.position.length > 0);
+        if (open.length) parts.set(mat, open);
+        else parts.delete(mat);
       }
-      for (const [name, matrices] of placed) {
-        const cells = new Map<string, THREE.Matrix4[]>();
-        for (const m of matrices) {
-          const key = [12, 13, 14].map((k) => Math.floor(m.elements[k]! / CELL)).join();
-          const list = cells.get(key);
-          if (list) list.push(m);
-          else cells.set(key, [m]);
-        }
-        for (const cell of cells.values()) {
-          const size = Math.max(...cell.map((m) => m.getMaxScaleOnAxis()));
-          for (const { mat, geometry, coarse = [] } of this.ornaments(name)) {
-            const version = (g: THREE.BufferGeometry): THREE.Mesh => {
-              const mesh = new THREE.InstancedMesh(g, this.palette.get(mat), cell.length);
-              cell.forEach((m, i) => mesh.setMatrixAt(i, m));
+      const dark = parts.get('dark');
+      const stone = parts.get('limestone');
+      if (dark && stone) {
+        for (const part of dark) stone.push({ ...part, tint: SHADE });
+        parts.delete('dark');
+      }
+      for (const [mat, list] of parts) {
+        const levels = range(Math.max(...list.map((part) => part.shapes.length)));
+        const versions = levels.map((k) => dress(
+          new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k), this.palette.get(mat)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
+        // A batch strays from its full shape by as much as the part that strays most.
+        const errors = levels.map((k) => Math.max(...list.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
+        parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+      }
+      for (const [key, matrices] of placed) {
+        const name = key.slice(0, key.indexOf('|'));
+        const ornament = this.ornaments(name);
+        const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
+        for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m))) {
+          const size = Math.max(...crowd.map((m) => m.getMaxScaleOnAxis()));
+          for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
+            const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
+            const version = (g: THREE.BufferGeometry, count = crowd.length): THREE.Mesh => {
+              const mesh = new THREE.InstancedMesh(g, this.palette.get(mat), count);
+              for (let i = 0; i < count; i++) mesh.setMatrixAt(i, crowd[i]!);
               mesh.computeBoundingSphere();
-              return shade(mesh, name, mat, !SMALL.has(name));
+              return dress(mesh, name, width);
             };
             const versions = [version(geometry), ...coarse.map((c) => version(c.geometry))];
-            parent.add(coarse.length ? detailLevels(versions, [0, ...coarse.map((c) => c.error * size * AMAH)]) : versions[0]!);
+            const errors = [0, ...coarse.map((c) => c.error * size * AMAH)];
+            const plainest = (coarse.at(-1)?.geometry ?? geometry);
+            if (gone) {
+              // Without instances there is nothing to draw.
+              const none = version(plainest, 0);
+              none.visible = false;
+              versions.push(none);
+              errors.push(gone * size * AMAH);
+            }
+            if (shadow === 'batch') for (const m of crowd) this.shadows.push(shapeOf(plainest.toNonIndexed().applyMatrix4(m)).position);
+            parent.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
           }
         }
       }
     }
     this.sections.clear();
+    if (made.length === 1) {
+      // One mesh is its own stand-in.
+      const [mesh] = made as [THREE.Mesh];
+      mesh.castShadow = true;
+      delete mesh.userData.shadowWidth;
+      return this.group;
+    }
+    for (const outlines of sectors(this.shadows, (p) => p.length / 9, (p) => boundsOf(p).getCenter(new THREE.Vector3()))) {
+      const caster = new THREE.Mesh(outline(outlines), CASTER);
+      caster.name = `${this.group.name}: shadow`;
+      caster.castShadow = true;
+      markShadowOnly(caster);
+      this.group.add(caster);
+    }
+    this.shadows.length = 0;
     return this.group;
   }
 }
 
-/** Merge the parts of one material: one geometry, or one for each cell when the area is rich in detail. */
-function cutIntoCells(bucket: Bucket): THREE.BufferGeometry[] {
-  const groups = new Map<string, number[]>();
-  bucket.position.forEach((p, i) => {
-    let key = '';
-    if (bucket.count > 18000) {
-      const low = [Infinity, Infinity, Infinity];
-      const high = [-Infinity, -Infinity, -Infinity];
-      for (let o = 0; o < p.length; o++) {
-        low[o % 3] = Math.min(low[o % 3]!, p[o]!);
-        high[o % 3] = Math.max(high[o % 3]!, p[o]!);
-      }
-      const long = low.some((v, k) => high[k]! - v > CELL);
-      key = long ? 'long' : low.map((v, k) => Math.floor((v + high[k]!) / 2 / CELL)).join();
+/** Where an ornament stands, in amos. */
+function standing(p: P3, { ry = 0, s = 1, matrix }: PutOptions): THREE.Matrix4 {
+  const m = matrix ? matrix.clone() : new THREE.Matrix4().makeRotationY(ry).setPosition(...p);
+  return m.scale(typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s));
+}
+
+const triangles = ({ index, attributes }: THREE.BufferGeometry): number => (index ?? attributes.position!).count / 3;
+
+const shapeOf = (g: THREE.BufferGeometry): Shape => ({
+  position: g.getAttribute('position').array as Float32Array,
+  normal: g.getAttribute('normal').array as Float32Array,
+  uv: g.getAttribute('uv').array as Float32Array,
+});
+
+/** Put shapes one after another into a single geometry. */
+function stack(shapes: readonly Shape[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) {
+    const all = new Float32Array(shapes.reduce((n, shape) => n + shape[key].length, 0));
+    let o = 0;
+    for (const shape of shapes) {
+      all.set(shape[key], o);
+      o += shape[key].length;
     }
-    const list = groups.get(key);
-    if (list) list.push(i);
-    else groups.set(key, [i]);
-  });
-  return [...groups.values()].map((parts) => {
-    const g = new THREE.BufferGeometry();
-    for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) {
-      const all = new Float32Array(parts.reduce((n, i) => n + bucket[key][i]!.length, 0));
-      let o = 0;
-      for (const i of parts) {
-        all.set(bucket[key][i]!, o);
-        o += bucket[key][i]!.length;
-      }
-      g.setAttribute(key, new THREE.BufferAttribute(all, size));
-    }
-    return indexGeometry(g);
-  });
+    g.setAttribute(key, new THREE.BufferAttribute(all, size));
+  }
+  return g;
+}
+
+/** One geometry from one version of every part. Parts without that version give their last one. */
+const join = (parts: readonly Part[], level: number): THREE.BufferGeometry =>
+  indexGeometry(stack(parts.map(({ shapes }) => shapes[Math.min(level, shapes.length - 1)]!)));
+
+/** The same, with the tint of each part in its corners. */
+function joinTinted(parts: readonly Part[], level: number): THREE.BufferGeometry {
+  const alike = new Map<P3 | undefined, Part[]>();
+  for (const part of parts) {
+    const list = alike.get(part.tint);
+    if (list) list.push(part);
+    else alike.set(part.tint, [part]);
+  }
+  return mergeGeometries([...alike].map(([tint = [1, 1, 1], list]) => {
+    const g = join(list, level);
+    const corner = [...tint.map((v) => Math.round(v * 255)), 255];
+    const color = new Uint8Array(g.getAttribute('position').count * 4).map((_, i) => corner[i % 4]!);
+    return g.setAttribute('color', new THREE.BufferAttribute(color, 4, true));
+  }))!;
+}
+
+/** Corners alone. The shadow map needs neither normals nor UVs. */
+function outline(parts: readonly Float32Array[]): THREE.BufferGeometry {
+  const g = indexGeometry(stack(parts.map((position) => (
+    { position, normal: new Float32Array(position.length), uv: new Float32Array((position.length / 3) * 2) }))));
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  return g;
+}
+
+const boundsOf = (position: Float32Array): THREE.Box3 => new THREE.Box3().setFromArray(position);
+
+function throwsShadow(position: Float32Array): boolean {
+  const { x, y, z } = boundsOf(position).getSize(new THREE.Vector3());
+  return Math.min(x, y, z) >= THIN && Math.hypot(x, y, z) / 2 >= TINY;
+}
+
+/** Cut a crowd across its longest side until no part is heavier than a sector. */
+function sectors<T>(items: T[], weigh: (item: T) => number, locate: (item: T) => THREE.Vector3): T[][] {
+  const all = items.map((item) => ({ item, weight: weigh(item), at: locate(item) }));
+  const cut = (list: typeof all): T[][] => {
+    const total = list.reduce((n, { weight }) => n + weight, 0);
+    if (total <= SECTOR || list.length < 2) return [list.map(({ item }) => item)];
+    const { x, y, z } = new THREE.Box3().setFromPoints(list.map(({ at }) => at)).getSize(new THREE.Vector3());
+    const axis = x >= y && x >= z ? 'x' : z >= y ? 'z' : 'y';
+    const sorted = [...list].sort((a, b) => a.at[axis] - b.at[axis]);
+    let half = 0;
+    let middle = 0;
+    while (middle < sorted.length - 1 && half < total / 2) half += sorted[middle++]!.weight;
+    return [...cut(sorted.slice(0, middle)), ...cut(sorted.slice(middle))];
+  };
+  return cut(all);
 }
 
 /** Points of an arc, from angle a0 to a1. Angle 0 is along +a and 90° is up. */
@@ -726,20 +966,58 @@ function blade(path: (t: number) => P3, width: (t: number) => number, side: (t: 
   return points;
 }
 
-const merge = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
-  const g = new THREE.BufferGeometry();
-  for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) {
-    const values = parts.map((p) => p.getAttribute(key).array as Float32Array);
-    const all = new Float32Array(values.reduce((n, v) => n + v.length, 0));
-    let o = 0;
-    for (const v of values) {
-      all.set(v, o);
-      o += v.length;
+const merge = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => stack(parts.map(shapeOf));
+
+/** A curved face. `point` gives the place for u to the right and v upwards, both from 0 to 1. Light runs smoothly over it. */
+function sheet(across: number, along: number, point: (u: number, v: number) => P3): THREE.BufferGeometry {
+  const position: number[] = [];
+  const index: number[] = [];
+  for (let j = 0; j <= along; j++) {
+    for (let i = 0; i <= across; i++) {
+      position.push(...point(i / across, j / along));
+      if (i === 0 || j === 0) continue;
+      const above = position.length / 3 - 1;
+      const below = above - across - 1;
+      index.push(below - 1, below, above, below - 1, above, above - 1);
     }
-    g.setAttribute(key, new THREE.BufferAttribute(all, size));
   }
-  return g;
-};
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
+/** The front half of a turned body, for a relief. `depth` presses it towards the wall. The profile runs upwards. */
+const halfTurned = (profile: readonly P2[], across: number, depth: number): THREE.BufferGeometry =>
+  sheet(across, profile.length - 1, (u, v) => {
+    const [r, y] = profile[Math.round(v * (profile.length - 1))]!;
+    const a = (u - 0.5) * Math.PI;
+    return [Math.sin(a) * r, y, Math.cos(a) * r * depth];
+  });
+
+/** A round bead that looks smooth with twenty faces. `open` leaves out the faces that lie against the wall. */
+function bead([x, y, z]: P3, radii: number | P3, open = false, detail = 0): THREE.BufferGeometry {
+  const [a, b, c] = typeof radii === 'number' ? [radii, radii, radii] : radii;
+  // Seen with a corner in front, the outline has ten sides.
+  const ball = new THREE.IcosahedronGeometry(1, detail).rotateX(Math.atan(2 / (1 + Math.sqrt(5)))).getAttribute('position').array;
+  const kept: number[] = [];
+  for (let i = 0; i < ball.length; i += 9) {
+    if (!open || ball[i + 2]! + ball[i + 5]! + ball[i + 8]! > -1.2) kept.push(...ball.slice(i, i + 9));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(kept, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(kept, 3));
+  return g.scale(a, b, c).translate(x, y, z);
+}
+
+/** Loose triangles that all look to +Z. */
+function facets(corners: readonly (readonly [P3, P3, P3])[]): THREE.BufferGeometry {
+  return fromTriangles(corners.flatMap(([a, b, c]) => {
+    const turn = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    return (turn >= 0 ? [a, b, c] : [a, c, b]).flat();
+  }), false);
+}
 
 /**
  * Column 10 amos high with a shaft radius of 1 at the foot. Scale it to fit.
@@ -767,11 +1045,11 @@ function columnShape(gilded: boolean, detail: 0 | 1 | 2): THREE.BufferGeometry[]
         const r = 0.88 + reach * t * t;
         const y = 8.74 + high * Math.sin(Math.min(1, t * 1.12) * Math.PI * 0.56);
         return [c * r, y, s * r];
-      }, (t) => 0.27 * Math.sin(Math.PI * (0.22 + t * 0.74)), () => [-s, 0, c], [c, 0.25, s], 0.09, detail ? 2 : 3));
+      }, (t) => 0.27 * Math.sin(Math.PI * (0.22 + t * 0.74)), () => [-s, 0, c], [c, 0.25, s], 0.09, detail || !turn ? 2 : 3));
     }
   }
   const foliage = leaves.length ? [boxed(fromTriangles(leaves, false))] : [];
-  const shaft = detail < 2 ? flutedShaft(1, 0.95, 8.55, 16, 0.1, 0.84, detail ? 2 : 4, detail ? 1 : 3) : flutedShaft(0.95, 0.95, 8.55, 10, 0, 0.84, 1, 1);
+  const shaft = detail < 2 ? flutedShaft(1, 0.95, 8.55, 16, 0.1, 0.84, detail ? 2 : 4, detail ? 1 : 2) : flutedShaft(0.95, 0.95, 8.55, 10, 0, 0.84, 1, 1);
   const foot = [block(1.4, 0, 0.28), base];
   const head = [bell, ...foliage, block(1.3, 9.68, 9.8), block(1.42, 9.8, 10)];
   return gilded ? [merge([...foot, shaft]), merge(head)] : [merge([...foot, shaft, ...head])];
@@ -779,113 +1057,478 @@ function columnShape(gilded: boolean, detail: 0 | 1 | 2): THREE.BufferGeometry[]
 function columnParts(gilded: boolean): OrnamentPart[] {
   const [full, plain, outline] = ([0, 1, 2] as const).map((detail) => columnShape(gilded, detail)) as [THREE.BufferGeometry[], THREE.BufferGeometry[], THREE.BufferGeometry[]];
   return full.map((geometry, i) => ({
-    mat: i ? 'gold' : 'shish', geometry, coarse: [{ geometry: plain[i]!, error: 0.055 }, { geometry: outline[i]!, error: 0.16 }],
+    mat: i ? 'gold' : 'shish', geometry, coarse: [{ geometry: plain[i]!, error: 0.055 }, { geometry: outline[i]!, error: 0.16 }], shadow: 'batch',
   }));
 }
 
-/** Palm tree in relief (timorah): 10 high, about 4 wide and 0.3 deep, facing +Z. Yechezkel 40:16, 41:18. */
+/**
+ * Palm tree in relief (timorah): 10 high, about 4 wide and 0.4 deep, facing +Z. Yechezkel 40:16, 41:18.
+ * The stem carries the stumps of old fronds in rings, each frond is cut into leaflets, and two
+ * bunches of dates hang under the crown.
+ */
 function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const half = (r0: number, r1: number, y0: number, y1: number, depth: number) => {
-    const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, [10, 6, 4][detail]!, 1, detail > 0, -Math.PI / 2, Math.PI);
-    g.scale(1, 1, depth / Math.max(r0, r1));
-    g.translate(0, (y0 + y1) / 2, 0);
-    return g.toNonIndexed();
-  };
-  parts.push(half(0.95, 0.95, 0, 0.35, 0.28), half(0.75, 0.6, 0.35, 0.7, 0.24));
-  const rings = detail ? 1 : 11;
-  if (detail) parts.push(half(0.42, 0.33, 0.7, 6.7, 0.24));
-  else for (const i of range(rings)) {
-    const y = 0.7 + (i * 6) / rings;
-    const r = lerp(0.46, 0.34, i / rings);
-    parts.push(half(r * 0.82, r, y, y + 6 / rings, 0.24));
+  const around = [6, 4, 2][detail]!;
+  parts.push(halfTurned(detail < 2 ? [[1, 0], [0.96, 0.24], [0.72, 0.42], [0.5, 0.8]] : [[0.95, 0], [0.5, 0.8]], around, 0.36));
+  if (detail) parts.push(halfTurned([[0.5, 0.7], [0.36, 6.9]], around, 0.6));
+  else {
+    const rings = 10;
+    const radius = (i: number) => lerp(0.5, 0.36, i / rings);
+    for (const i of range(rings)) {
+      const [y0, y1] = [lerp(0.7, 6.7, i / rings), lerp(0.7, 6.7, (i + 1) / rings)];
+      parts.push(halfTurned([[radius(i) * 0.82, y0], [radius(i) * 1.06, y1]], around, 0.6));
+      parts.push(halfTurned([[radius(i) * 1.06, y1], [radius(i) * 0.8, y1 + 0.03]], around, 0.6));
+    }
   }
-  const fronds: number[] = [];
+  const leaves: (readonly [P3, P3, P3])[] = [];
   const count = 11;
   for (const i of range(count)) {
-    const lean = ((i / (count - 1)) * 2 - 1) * 1.95;
-    const long = 2.9 - Math.abs(lean) * 0.28;
-    const path = (t: number): P3 => {
-      const a = lean * (0.62 + 0.5 * t);
-      return [Math.sin(a) * long * t * 0.78, 6.75 + Math.cos(a) * long * t * 1.02, 0.05 + 0.1 * Math.sin(Math.PI * t)];
+    const lean = ((i / (count - 1)) * 2 - 1) * 2;
+    const long = 3 - Math.abs(lean) * 0.22;
+    // The middle fronds lie in front. All of them bow out from the wall and back to it.
+    const front = 0.2 - Math.abs(lean) * 0.045;
+    const rib = (t: number): P3 => {
+      const a = lean * (0.55 + 0.55 * t);
+      return [Math.sin(a) * long * t * 0.8, 6.7 + Math.cos(a) * long * t * 1.02, front + 0.16 * Math.sin(Math.PI * (0.15 + t * 0.85))];
     };
-    const across = (t: number): P3 => {
-      const p = path(Math.max(0, t - 0.04));
-      const q = path(Math.min(1, t + 0.04));
-      const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-      return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l, 0];
+    const edge = (t: number, reach: number): P3 => {
+      const p = rib(Math.max(0, t - 0.05));
+      const q = rib(t + 0.05);
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const at = rib(t);
+      return [at[0] + ((q[1] - p[1]) / l) * reach, at[1] - ((q[0] - p[0]) / l) * reach, at[2] - 0.13];
     };
-    fronds.push(...blade(path, (t) => 0.3 * Math.pow(Math.sin(Math.PI * (0.1 + 0.88 * t)), 0.8), across, [0, 0, 1], 0.13, [6, 3, 2][detail]!));
+    const width = (t: number) => 0.44 * Math.pow(Math.sin(Math.PI * (0.14 + 0.82 * t)), 0.75);
+    const steps = [10, 3, 2][detail]!;
+    for (const k of range(steps)) {
+      const t0 = 0.1 + (0.9 * k) / steps;
+      const t1 = 0.1 + (0.9 * (k + 1)) / steps;
+      for (const s of signs) {
+        // A leaflet points along the frond and reaches past the root of the next one.
+        if (detail === 0) leaves.push([rib(t0), edge(Math.min(1.05, t1 + 0.09), s * width(lerp(t0, t1, 0.6))), rib(t1)]);
+        else {
+          const [a, b] = [edge(t0, s * width(t0) * 0.82), edge(t1, s * width(t1) * 0.82)];
+          leaves.push([rib(t0), a, b], [rib(t0), b, rib(t1)]);
+        }
+      }
+    }
   }
-  parts.push(fromTriangles(fronds, false));
-  // Two bunches of dates.
+  parts.push(facets(leaves), bead([0, 6.8, 0.08], [0.42, 0.34, 0.26], true));
   for (const s of signs) {
-    for (const [dx, dy, r] of [[0.5, 6.15, 0.24], [0.72, 6.35, 0.2], [0.42, 5.82, 0.2], [0.68, 5.95, 0.2], [0.56, 5.6, 0.15]] as const) {
-      const g = detail ? new THREE.OctahedronGeometry(r * 1.1, 0) : new THREE.SphereGeometry(r, 7, 5);
-      g.scale(1, 1, 0.8);
-      g.translate(dx * s, dy, 0.06);
-      parts.push(g.index ? g.toNonIndexed() : g);
+    if (detail === 0) parts.push(facets([[[s * 0.2, 6.75, 0.24], [s * 0.62, 6.5, 0.2], [s * 0.3, 6.6, 0.24]]]));
+    for (const [x, y, r] of detail === 2 ? [[0.6, 6.0, 0.36]] as const
+      : [[0.52, 6.34, 0.19], [0.78, 6.24, 0.17], [0.42, 6.02, 0.18], [0.68, 5.94, 0.19], [0.9, 5.98, 0.14], [0.52, 5.68, 0.16], [0.74, 5.64, 0.14]] as const) {
+      if (detail) parts.push(facets([[[s * (x - r), y, 0.1], [s * x, y + r * 1.2, 0.1], [s * x, y, 0.1 + r]], [[s * x, y + r * 1.2, 0.1], [s * (x + r), y, 0.1], [s * x, y, 0.1 + r]],
+        [[s * (x + r), y, 0.1], [s * x, y - r * 1.2, 0.1], [s * x, y, 0.1 + r]], [[s * x, y - r * 1.2, 0.1], [s * (x - r), y, 0.1], [s * x, y, 0.1 + r]]]));
+      else parts.push(bead([s * x, y, 0.16], [r, r * 1.2, r * 0.85], true));
     }
   }
   for (const g of parts) applyBoxUV(g, 6);
   return merge(parts);
 }
 
-/** Round flower, radius 1, facing +Z. */
-function rosetteGeometry(n = 32): THREE.BufferGeometry {
-  const rings: P2[] = [[0, 0.3], [0.2, 0.26], [0.24, 0.12], [0.5, 0.26], [0.82, 0.2], [1, 0.02]];
-  const points: number[] = [];
-  const at = (r: P2, i: number, ring: number): P3 => {
-    const a = (i / n) * Math.PI * 2;
-    const petal = ring > 2 ? Math.pow(Math.abs(Math.cos(a * 4)), 0.45) : 1;
-    const k = ring === 5 ? 0.72 + 0.28 * petal : 1;
-    return [Math.cos(a) * r[0] * k, Math.sin(a) * r[0] * k, r[1] * (ring > 2 ? 0.35 + 0.65 * petal : 1)];
-  };
-  for (let j = 0; j + 1 < rings.length; j++) {
-    for (let i = 0; i < n; i++) {
-      const a = at(rings[j]!, i, j);
-      const b = at(rings[j + 1]!, i, j + 1);
-      const c = at(rings[j + 1]!, i + 1, j + 1);
-      const d = at(rings[j]!, i + 1, j);
-      if (j > 0) points.push(...a, ...c, ...d);
-      points.push(...a, ...b, ...c);
+type Facet = readonly [P3, P3, P3];
+
+/** The hammered texture of the gold at its own size, in amos. */
+const GOLD_TILE = TILE_METERS.pureGold[0] / AMAH;
+/** Colour of carved gold in a hollow and on a ridge. */
+const [HOLLOW, RIDGE] = [[0.3, 0.14, 0.04], [1, 0.96, 0.88]] as const;
+
+/**
+ * Browns the hollows of a relief that faces +Z, as on old gold. The light in the rooms comes from all
+ * sides, so without this the carving would hardly show. A corner is in a hollow when it lies below the
+ * mean height around it, within `reach`.
+ */
+function patina(g: THREE.BufferGeometry, reach: number): void {
+  const position = g.getAttribute('position');
+  const normal = g.getAttribute('normal');
+  const { min, max } = boundsOf(position.array as Float32Array);
+  const cell = reach / 4;
+  const pad = 6;
+  const nx = Math.ceil((max.x - min.x) / cell) + pad * 2;
+  const ny = Math.ceil((max.y - min.y) / cell) + pad * 2;
+  const column = (i: number) => (position.getX(i) - min.x) / cell + pad;
+  const row = (i: number) => (position.getY(i) - min.y) / cell + pad;
+  // The height of the front on a grid.
+  let field = new Float32Array(nx * ny).fill(min.z);
+  for (let t = 0; t < (g.index ?? position).count; t += 3) {
+    const corners = [t, t + 1, t + 2].map((i) => g.index?.getX(i) ?? i);
+    const [ax, bx, cx] = corners.map(column) as [number, number, number];
+    const [ay, by, cy] = corners.map(row) as [number, number, number];
+    const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (Math.abs(area) < 1e-9) continue;
+    for (let y = Math.ceil(Math.min(ay, by, cy)); y <= Math.max(ay, by, cy); y++) {
+      for (let x = Math.ceil(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx); x++) {
+        const a = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area;
+        const b = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / area;
+        if (a < 0 || b < 0 || a + b > 1) continue;
+        const high = a * position.getZ(corners[0]!) + b * position.getZ(corners[1]!) + (1 - a - b) * position.getZ(corners[2]!);
+        field[y * nx + x] = Math.max(field[y * nx + x]!, high);
+      }
     }
   }
-  return applyBoxUV(fromTriangles(points, false), 1.2);
+  // Its mean over the neighbourhood, along the rows and then along the columns.
+  for (const [dx, dy] of [[1, 0], [0, 1], [1, 0], [0, 1]] as const) {
+    const mean = new Float32Array(nx * ny);
+    for (let y = 0; y < ny; y++) {
+      for (let x = 0; x < nx; x++) {
+        for (let k = -2; k <= 2; k++) mean[y * nx + x]! += field[THREE.MathUtils.clamp(y + k * dy, 0, ny - 1) * nx + THREE.MathUtils.clamp(x + k * dx, 0, nx - 1)]! / 5;
+      }
+    }
+    field = mean;
+  }
+  const colour = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const depth = (position.getZ(i) - field[Math.round(row(i)) * nx + Math.round(column(i))]!) / reach;
+    const open = THREE.MathUtils.smoothstep(depth, -0.4, 0.3) * lerp(0.55, 1, Math.max(0, normal.getZ(i)));
+    for (const k of range(3)) colour[i * 3 + k] = lerp(HOLLOW[k]!, RIDGE[k]!, open);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colour, 3));
 }
 
-/** Vine leaf with five lobes, radius about 1, hanging down and facing +Z. */
-function vineLeafGeometry(): THREE.BufferGeometry {
-  const rim: P2[] = [[0, 0.22], [0.5, 0.5], [0.42, 0.14], [1, 0.02], [0.52, -0.3], [0.62, -0.78], [0.22, -0.66], [0, -1.15]];
-  const outline: P2[] = [...rim, ...rim.slice(1, -1).reverse().map(([x, y]) => [-x, y] as const)];
-  const points: number[] = [];
-  const bend = ([x, y]: P2): P3 => [x, y, -0.22 * (x * x + y * y * 0.5)];
-  const heart: P3 = [0, -0.12, 0.14];
-  outline.forEach((p, i) => {
-    const a = bend(p);
-    const b = bend(outline[(i + 1) % outline.length]!);
-    points.push(...heart, ...b, ...a, ...heart, ...a, ...b);
-  });
-  return applyBoxUV(fromTriangles(points, false), 1.2);
+/**
+ * A feather or a lock of hair: a blade from `root` to `tip` with a raised rib. It bends to its left by
+ * `bow`, and its right edge lies `rise / 2` higher than the left one, so that a row of them overlaps like tiles.
+ */
+function plume(root: P3, tip: P3, width: number, bow: number, steps: number, rise: number): Facet[] {
+  const [dx, dy] = [tip[0] - root[0], tip[1] - root[1]];
+  const l = Math.hypot(dx, dy);
+  const left: P2 = [-dy / l, dx / l];
+  const at = (q: number, across: number, up: number): P3 => {
+    const k = bow * Math.sin(Math.PI * q) + across;
+    return [lerp(root[0], tip[0], q) + left[0] * k, lerp(root[1], tip[1], q) + left[1] * k, lerp(root[2], tip[2], q) + up];
+  };
+  const half = (q: number) => width * Math.sin(Math.PI * (0.24 + 0.6 * q));
+  const out: Facet[] = [];
+  for (const i of range(steps)) {
+    const [a, b] = [(i / steps) * 0.84, ((i + 1) / steps) * 0.84];
+    for (const s of signs) {
+      const low = s > 0 ? 0 : rise / 2;
+      const [p, q] = [at(a, s * half(a), low), at(b, s * half(b), low)];
+      out.push([at(a, 0, rise), p, q], [at(a, 0, rise), q, at(b, 0, rise)]);
+      if (i === steps - 1) out.push([at(b, 0, rise), q, at(1, 0, rise * 0.4)]);
+    }
+  }
+  return out;
 }
+
+/** A limb of a relief: a tube along a path, left open towards the wall. There is one radius for each point. */
+function limb(points: readonly P3[], radii: readonly number[], around: number, along: number): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const viewer = new THREE.Vector3(0, 0, 1);
+  return sheet(around, along, (u, v) => {
+    const onwards = curve.getTangent(v);
+    const side = onwards.clone().cross(viewer).normalize();
+    const a = (u - 0.5) * Math.PI * 1.15;
+    const i = Math.min(radii.length - 2, Math.floor(v * (radii.length - 1)));
+    const r = lerp(radii[i]!, radii[i + 1]!, v * (radii.length - 1) - i);
+    return curve.getPoint(v).addScaledVector(side, Math.sin(a) * r)
+      .addScaledVector(side.clone().cross(onwards), Math.cos(a) * r).toArray() as [number, number, number];
+  });
+}
+
+/** Outline of one head with two faces, from the crown anticlockwise: the man looks to -X and the young lion to +X. */
+const FACES: readonly P2[] = [
+  [0, 0.8], [-0.2, 0.79], [-0.38, 0.71], [-0.5, 0.57], [-0.555, 0.4], [-0.57, 0.26], [-0.525, 0.16], [-0.575, 0.06], [-0.65, -0.06], [-0.735, -0.155], [-0.7, -0.215],
+  [-0.6, -0.235], [-0.585, -0.29], [-0.635, -0.345], [-0.585, -0.385], [-0.62, -0.44], [-0.565, -0.505], [-0.6, -0.6], [-0.54, -0.71], [-0.36, -0.75], [-0.12, -0.8],
+  [0.16, -0.82], [0.44, -0.76], [0.64, -0.72], [0.8, -0.66], [0.9, -0.56], [0.89, -0.45], [0.82, -0.39], [0.95, -0.35], [1.02, -0.25], [0.99, -0.15], [1.05, -0.12],
+  [1.08, -0.03], [1, 0.06], [0.85, 0.13], [0.7, 0.2], [0.63, 0.31], [0.57, 0.44], [0.45, 0.58], [0.28, 0.7], [0.12, 0.78]];
+/** What is worked out of that head: centre, width, height and how far it stands out. Below zero it is cut in. */
+const FEATURES: readonly (readonly [x: number, y: number, w: number, h: number, out: number])[] = [
+  [-0.38, 0.11, 0.11, 0.09, -0.13], [-0.42, 0.28, 0.15, 0.055, 0.06], [-0.32, -0.14, 0.14, 0.12, 0.07], [-0.61, -0.16, 0.055, 0.05, 0.07], [-0.47, -0.375, 0.1, 0.035, -0.07],
+  [0.54, 0.12, 0.1, 0.08, -0.13], [0.5, 0.28, 0.15, 0.06, 0.08], [0.88, -0.2, 0.13, 0.12, 0.16], [0.44, -0.26, 0.18, 0.16, 0.07], [0.76, -0.385, 0.2, 0.035, -0.12], [0.8, -0.54, 0.12, 0.08, 0.08]];
+const HEAD = { x: 0.06, y: 0, height: 0.56 } as const;
+
+/** How far the head stands out at a point: a dome inside the outline, with the features worked into it. */
+function headRelief(x: number, y: number): number {
+  const [dx, dy] = [x - HEAD.x, y - HEAD.y];
+  let share = 1;
+  for (const i of FACES.keys()) {
+    const [ax, ay, bx, by] = [FACES[i]![0] - HEAD.x, FACES[i]![1] - HEAD.y, FACES[(i + 1) % FACES.length]![0] - HEAD.x, FACES[(i + 1) % FACES.length]![1] - HEAD.y];
+    const area = ax * by - ay * bx;
+    const [p, q] = [(dx * by - dy * bx) / area, (ax * dy - ay * dx) / area];
+    // Inside the wedge between two corners of the outline, the rim is where the shares add up to one.
+    if (p >= 0 && q >= 0) share = Math.min(1, p + q);
+  }
+  const dome = HEAD.height * Math.sqrt(1 - share ** 2.6);
+  return FEATURES.reduce((sum, [fx, fy, w, h, out]) => sum + out * Math.exp(-(((x - fx) / w) ** 2) - ((y - fy) / h) ** 2) * Math.min(1, (1 - share) * 6), dome);
+}
+
+function headGeometry(detail: 0 | 1 | 2): THREE.BufferGeometry {
+  const rim = FACES.filter((_, i) => i % (detail + 1) === 0);
+  const n = rim.length;
+  const shares = [[1, 0.93, 0.8, 0.62, 0.36], [1, 0.8, 0.45], [1, 0.6]][detail]!;
+  const position = [...shares.flatMap((share) => rim.flatMap(([x, y]) => {
+    const p: P2 = [lerp(HEAD.x, x, share), lerp(HEAD.y, y, share)];
+    return [...p, headRelief(...p)];
+  })), HEAD.x, HEAD.y, HEAD.height];
+  const index: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    shares.forEach((_, k) => {
+      const [a, b] = [k * n + i, k * n + j];
+      if (k === shares.length - 1) index.push(a, b, shares.length * n);
+      else index.push(a, b, b + n, a, b + n, a + n);
+    });
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
+/** The hair of the man falls to his shoulder. The mane of the lion stands around his face in two rows of tufts. */
+function hairAndMane(): THREE.BufferGeometry[] {
+  // The wall side of the figure stands out as far as the chest, where the hair hangs below the head.
+  const under = (x: number, y: number) => Math.max(headRelief(x, y), lerp(0.1, 0.36, THREE.MathUtils.smoothstep(-y, 0.3, 0.85)));
+  const along = (line: readonly P2[], v: number): P2 => {
+    const i = Math.min(line.length - 2, Math.floor(v * (line.length - 1)));
+    const t = v * (line.length - 1) - i;
+    return [lerp(line[i]![0], line[i + 1]![0], t), lerp(line[i]![1], line[i + 1]![1], t)];
+  };
+  const brow: readonly P2[] = [[-0.5, -1.1], [-0.36, -0.78], [-0.21, -0.42], [-0.17, -0.08], [-0.21, 0.22], [-0.35, 0.46], [-0.46, 0.66], [-0.2, 0.86]];
+  const nape: readonly P2[] = [[0.1, -1.24], [0.13, -0.8], [0.17, -0.42], [0.19, -0.08], [0.21, 0.22], [0.26, 0.46], [0.3, 0.66], [0.2, 0.88]];
+  const strands = 12;
+  const hair = sheet(strands, 7, (u, v) => {
+    const [a, b] = [along(brow, v), along(nape, v)];
+    const [x, y] = [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
+    const ridge = Math.round(u * strands) % 2;
+    // The ends curl: the last row hangs a little lower on the ridges.
+    return [x, y - (v < 0.02 ? ridge * 0.07 : 0), under(x, y) * (v > 0.98 ? 0.6 : 1) + (u === 0 ? 0.015 : 0.05 + ridge * 0.05)];
+  });
+  const mane = (tufts: number, from: number, to: number, inner: number, outer: number, raise: number) =>
+    sheet(tufts * 2, 3, (u, v) => {
+      const ridge = Math.round(u * tufts * 2) % 2;
+      const a = lerp(to, from, u);
+      const r = lerp(inner, outer - (1 - ridge) * 0.15, v);
+      // Each tuft bends downwards a little towards its tip.
+      const turn = a + 0.16 * v * v;
+      const [x, y] = [0.64 + Math.cos(turn) * r, -0.06 + Math.sin(turn) * r * 1.18];
+      return [x, y, under(x, y) + raise * Math.min(1, v * 3) + ridge * 0.09 * Math.sin(Math.PI * (0.1 + v * 0.7)) - (v === 1 ? 0.05 : 0)];
+    });
+  return [hair, mane(11, 1.62, 4.9, 0.4, 0.86, 0.1), mane(9, 1.74, 4.78, 0.31, 0.62, 0.17)];
+}
+
+/**
+ * Cheruv of the wall reliefs: 9 high, about 5 wide and 1 deep, facing +Z. "Two faces to a cheruv: the face
+ * of a man towards the palm on one side, and the face of a young lion towards the palm on the other side"
+ * (Yechezkel 41:18–19). The robe, the folded hands and the hanging wings are the model's choice.
+ */
+function cheruvGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const feathers: Facet[] = [];
+  const full = detail === 0;
+
+  // Robe: pleats that deepen towards the hem, a border, a belt and its two ends.
+  const folds = [14, 8, 4][detail]!;
+  const waist = 4.7;
+  const robe = (y: number) => lerp(lerp(1.14, 0.9, Math.min(1, y / 2.6)), 0.66, THREE.MathUtils.smoothstep(y, 2, waist));
+  const bulk = 0.62;
+  parts.push(sheet(folds, full ? 4 : 1, (u, v) => {
+    const y = lerp(0.3, waist, v);
+    const a = (u - 0.5) * Math.PI;
+    const ridge = detail < 2 && Math.round(u * folds) % 2 ? -1 : 1;
+    const r = robe(y) * (1 + ridge * lerp(0.075, 0.015, v));
+    return [Math.sin(a) * r, y, Math.cos(a) * r * bulk];
+  }));
+  // Chest and shoulders.
+  const chest = (y: number) => lerp(lerp(0.64, 1, THREE.MathUtils.smoothstep(y, waist, 6.3)), 0.36, THREE.MathUtils.smoothstep(y, 6.45, 7.2));
+  parts.push(sheet(full ? 8 : 4, full ? 4 : 2, (u, v) => {
+    const y = lerp(waist, 7.2, v);
+    const a = (u - 0.5) * Math.PI;
+    return [Math.sin(a) * chest(y), y, Math.cos(a) * chest(y) * 0.56];
+  }));
+  if (full) {
+    parts.push(halfTurned([[robe(0.3) * 1.07, 0.28], [robe(0.6) * 1.08, 0.62]], 10, bulk));
+    parts.push(halfTurned([[0.7, 4.42], [0.75, 4.5], [0.75, 4.86], [0.69, 4.94]], 6, 0.66));
+    for (const s of signs) {
+      parts.push(bead([s * 0.36, 0.2, 0.66], [0.25, 0.17, 0.32], true));
+      const ends = [4.5, 3.6, 2.7, 1.9].map((y): P3 => [s * 0.13 + (4.5 - y) * s * 0.05, y, robe(y) * bulk * 1.08 + 0.05]);
+      for (const i of range(3)) {
+        const [a, b] = [ends[i]!, ends[i + 1]!];
+        const w = 0.1 + i * 0.012;
+        feathers.push([[a[0] - w, a[1], a[2] - 0.04], [a[0] + w, a[1], a[2]], [b[0] + w, b[1], b[2]]], [[a[0] - w, a[1], a[2] - 0.04], [b[0] + w, b[1], b[2]], [b[0] - w, b[1], b[2] - 0.04]]);
+      }
+      // Crossed border of the robe over the chest.
+      const border = [7.02, 6.3, 5.6, 4.9].map((y, i): P3 => {
+        const x = s * lerp(0.42, -0.1, i / 3);
+        return [x, y, Math.sqrt(Math.max(0, 1 - (x / chest(y)) ** 2)) * chest(y) * 0.56 + (s > 0 ? 0.07 : 0.04)];
+      });
+      for (const i of range(3)) {
+        const [a, b] = [border[i]!, border[i + 1]!];
+        feathers.push([[a[0] - 0.1, a[1], a[2] - 0.02], [a[0] + 0.1, a[1], a[2] - 0.02], [b[0] + 0.1, b[1], b[2] - 0.02]], [[a[0] - 0.1, a[1], a[2] - 0.02], [b[0] + 0.1, b[1], b[2] - 0.02], [b[0] - 0.1, b[1], b[2] - 0.02]]);
+      }
+    }
+  }
+  // Sleeves and folded hands.
+  if (detail < 2) {
+    for (const s of signs) {
+      parts.push(limb([[s * 0.88, 6.62, 0.12], [s * 1.14, 5.85, 0.3], [s * 1.02, 5.14, 0.52], [s * 0.6, 5.2, 0.74], [s * 0.26, 5.42, 0.82]],
+        [0.28, 0.32, 0.3, 0.33, 0.42], full ? 5 : 3, full ? 6 : 3));
+      if (full) parts.push(bead([s * 0.1, 5.52, 0.98], [0.22, 0.15, 0.16], true));
+    }
+  }
+
+  // One head with two faces.
+  const up = 8.2;
+  const scale = 1.25;
+  const onHead = (g: THREE.BufferGeometry) => parts.push(g.scale(scale, scale, scale).translate(0, up, 0.1));
+  parts.push(halfTurned([[0.44, 6.95], [0.36, 7.6]], full ? 5 : 2, 0.9));
+  onHead(headGeometry(detail));
+  if (full) {
+    for (const g of hairAndMane()) onHead(g);
+    // Brows, lids, lips and eyes: first the man, then the lion. Each stroke lies on the face from one point to the other.
+    const strokes: Facet[] = [];
+    for (const [a, b, width, bow, rise] of [
+      [[-0.54, 0.17], [-0.2, 0.17], 0.05, 0.07, 0.09], [[-0.51, 0.1], [-0.27, 0.07], 0.028, 0.06, 0.06], [[-0.62, -0.335], [-0.42, -0.365], 0.035, 0.02, 0.06], [[-0.6, -0.44], [-0.42, -0.41], 0.04, -0.02, 0.06],
+      [[0.4, 0.2], [0.76, 0.13], 0.06, 0.06, 0.1], [[0.46, 0.1], [0.7, 0.06], 0.03, 0.06, 0.07], [[0.72, -0.35], [1, -0.28], 0.04, -0.03, 0.07], [[0.72, -0.43], [0.88, -0.45], 0.04, -0.02, 0.06],
+    ] as const) {
+      const on = ([x, y]: P2): P3 => [x, y, headRelief(x, y) + 0.01];
+      strokes.push(...plume(on(a), on(b), width, bow, 2, rise));
+    }
+    onHead(facets(strokes));
+    for (const [x, y, w] of [[-0.4, 0.075, 0.085], [0.58, 0.06, 0.08]] as const) onHead(bead([x, y, headRelief(x, y) + 0.02], [w, 0.048, 0.06], true));
+    onHead(bead([-0.61, -0.17, 0.2], [0.065, 0.045, 0.1], true));
+    onHead(bead([0.38, 0.52, 0.42], [0.11, 0.15, 0.12], true));
+    onHead(bead([0.99, -0.05, 0.08], [0.085, 0.08, 0.18], true));
+  }
+
+  // Wings: long quills, two rows of coverts over them, and the arm of the wing along the top.
+  const arm: P3[] = [[0.62, 6.35, 0.1], [1.12, 6.95, 0.16], [1.66, 7.72, 0.18], [2.06, 7.82, 0.14], [2.26, 7.2, 0.08]];
+  const bone = new THREE.CatmullRomCurve3(arm.map((p) => new THREE.Vector3(...p)));
+  for (const s of signs) {
+    const row = (count: number, from: number, to: number, tip: (t: number) => P2, width: number, base: number, rise: number, steps: number, bow: number) => {
+      for (const i of range(count)) {
+        const t = count > 1 ? i / (count - 1) : 0.5;
+        const p = bone.getPoint(lerp(from, to, t));
+        const [x, y] = tip(t);
+        feathers.push(...plume([s * p.x, p.y - 0.05, base], [s * x, y, base * 0.5], width, s * bow * t, steps, rise));
+      }
+    };
+    const quills = [11, 6, 3][detail]!;
+    row(quills, 0.06, 1, (t) => [lerp(0.92, 1.98, t ** 0.9), lerp(4.2, 0.75, t ** 0.72)], (1.9 / quills) * 0.78, 0.02, 0.1, [2, 1, 1][detail]!, 0.2);
+    if (detail < 2) row([9, 4][detail]!, 0.1, 0.98, (t) => [lerp(0.98, 2.3, t), lerp(5.2, 4.5, t) + Math.sin(t * Math.PI) * 0.45], full ? 0.17 : 0.33, 0.13, 0.1, 1, 0.12);
+    if (full) row(8, 0.16, 0.95, (t) => [lerp(1.0, 2.28, t), lerp(5.8, 5.9, t) + Math.sin(t * Math.PI) * 0.55], 0.18, 0.22, 0.09, 1, 0.06);
+    if (detail < 2) parts.push(limb(arm.map(([x, y, z]): P3 => [s * x, y, z + 0.1]), [0.2, 0.24, 0.24, 0.2, 0.1], full ? 3 : 2, full ? 6 : 3));
+  }
+  parts.push(facets(feathers));
+  for (const g of parts) applyBoxUV(g, GOLD_TILE);
+  return merge(parts);
+}
+
+/** Open flower with eight petals, radius 1, facing +Z. Each petal has a raised rib and a tip that turns back to the wall. */
+function rosetteGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
+  const petals: (readonly [P3, P3, P3])[] = [];
+  const at = (a: number, r: number, z: number): P3 => [Math.cos(a) * r, Math.sin(a) * r, z];
+  for (const i of range(8)) {
+    const a = (i / 8) * Math.PI * 2;
+    if (detail === 2) {
+      petals.push([at(a - Math.PI / 8, 0.72, 0.04), at(a, 1, 0.04), [0, 0, 0.3]], [at(a, 1, 0.04), at(a + Math.PI / 8, 0.72, 0.04), [0, 0, 0.3]]);
+      continue;
+    }
+    const heart = at(a, 0.2, 0.12);
+    const crest = at(a, 0.64, 0.3);
+    const tip = at(a, 1, 0.05);
+    for (const s of signs) {
+      const root = at(a + s * 0.36, 0.24, 0.06);
+      const broad = at(a + s * 0.34, 0.7, 0.1);
+      const shoulder = at(a + s * 0.2, 0.93, 0.05);
+      if (detail) petals.push([heart, broad, crest], [crest, broad, tip]);
+      else petals.push([heart, root, crest], [root, broad, crest], [crest, broad, shoulder], [crest, shoulder, tip]);
+    }
+    if (detail === 0) {
+      // A pointed sepal shows between two petals.
+      const b = a + Math.PI / 8;
+      petals.push([at(b - 0.16, 0.6, 0.02), at(b, 0.94, 0.03), at(b, 0.5, 0.1)], [at(b, 0.94, 0.03), at(b + 0.16, 0.6, 0.02), at(b, 0.5, 0.1)]);
+    }
+  }
+  const parts = [facets(petals)];
+  if (detail < 2) parts.push(bead([0, 0, 0.14], [0.25, 0.25, 0.2], true));
+  return merge(parts.map((g) => applyBoxUV(g, 1.2)));
+}
+
+/** Vine leaf, radius about 1, hanging down and facing +Z. It has five toothed lobes, and each is folded along its vein. */
+function vineLeafGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
+  // One half of the rim from the tip upwards: the angle in degrees and the radius. Every third corner is the tip of a lobe or a notch.
+  const rim: readonly P2[] = [[0, 1.18], [13, 0.9], [25, 0.94], [36, 0.66], [49, 0.9], [63, 1.08], [78, 0.84], [90, 0.6], [107, 0.82], [124, 0.9], [143, 0.66], [163, 0.42]];
+  const at = (turn: number, r: number, z: number): P3 => [Math.sin(turn * DEG) * r, -Math.cos(turn * DEG) * r, z];
+  const heart: P3 = [0, 0.04, 0.08];
+  const out: Facet[] = [];
+  for (const s of signs) {
+    const edge = rim.map(([turn, r]) => at(s * turn, r, -0.1 * r * r));
+    if (detail) {
+      const kept = detail === 1 ? [0, 3, 5, 7, 9, 11] : [0, 5, 9];
+      for (const i of range(kept.length - 1)) out.push([heart, edge[kept[i]!]!, edge[kept[i + 1]!]!]);
+      continue;
+    }
+    // Veins stand out half way to the tips, and the blade sinks between them.
+    const fold = ([[0, 0.6, 0.17], [36, 0.36, 0], [63, 0.56, 0.15], [90, 0.34, 0], [124, 0.46, 0.12], [163, 0.24, 0]] as const).map(([turn, r, z]) => at(s * turn, r, z));
+    for (const i of range(5)) out.push([heart, fold[i]!, fold[i + 1]!]);
+    for (const [i, from, to] of [[0, 0, 2], [1, 2, 4], [2, 4, 6], [3, 6, 8], [4, 8, 10], [5, 10, 11]] as const) {
+      for (let k = from; k < to; k++) out.push([fold[i]!, edge[k]!, edge[k + 1]!]);
+      if (i < 5) out.push([fold[i]!, edge[to]!, fold[i + 1]!]);
+    }
+  }
+  return applyBoxUV(facets(out), 1.2);
+}
+
+/** Bunch of grapes, about 1 wide and 1.5 high, hanging from its stalk. It has only the half that faces +Z. */
+function grapesGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
+  if (detail === 2) return applyBoxUV(halfTurned([[0.05, -1.5], [0.26, -1.1], [0.43, -0.5], [0.42, -0.2], [0.12, -0.03]], 4, 1), 1.2);
+  const size = 0.13;
+  const berries: [P3, number][] = [];
+  for (const j of range(8)) {
+    const t = j / 8;
+    const reach = 0.4 * Math.sin(Math.PI * Math.min(1, 0.3 + t * 0.5)) * (1 - t * 0.74);
+    const gap = (size * 1.72) / Math.max(reach, size);
+    const n = Math.min(8 - j, Math.floor(3.6 / gap) + (j % 2));
+    for (const i of range(n)) {
+      const own = Math.sin(i * 12.9 + j * 4.7);
+      const a = (i - (n - 1) / 2) * gap + own * 0.06;
+      berries.push([[Math.sin(a) * reach, -0.17 - j * size * 1.42 + own * 0.015, Math.cos(a) * reach], size * (1 + own * 0.07)]);
+    }
+  }
+  // A small side bunch, as a vine often grows it.
+  for (const [x, y, z] of [[0.42, -0.2, 0.14], [0.55, -0.31, 0.06], [0.5, -0.45, 0.16], [0.6, -0.5, 0.02], [0.53, -0.63, 0.08]] as const) berries.push([[x, y, z], size * 0.9]);
+  const round = ([[x, y, z], r]: [P3, number]): Facet[] => {
+    const rim = range(4).map((k): P3 => [x + Math.cos((k + 0.5) * Math.PI / 2) * r * 1.2, y + Math.sin((k + 0.5) * Math.PI / 2) * r * 1.2, z]);
+    return rim.map((p, k): Facet => [p, rim[(k + 1) % 4]!, [x, y, z + r * 1.1]]);
+  };
+  const parts = detail ? [facets(berries.flatMap(round))] : berries.map(([p, r]) => bead(p, r, true));
+  // Between the berries one sees the inner ones, not the wall.
+  if (!detail) parts.push(halfTurned([[0.1, -1.2], [0.28, -0.6], [0.3, -0.2]], 3, 0.8));
+  return merge(parts.map((g) => applyBoxUV(g, 1.2)));
+}
+
+/** Studs and rosettes are drawn until their whole width, 2 at scale 1, is about a pixel and a half. */
+const SPECK = 1.3;
 
 function createOrnaments(): (name: string) => OrnamentPart[] {
   const palms = ([0, 1, 2] as const).map((detail) => palmGeometry(detail));
   const palm = (mat: Mat): OrnamentPart => ({
-    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.075 }, { geometry: palms[2]!.clone(), error: 0.17 }],
+    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.075 }, { geometry: palms[2]!.clone(), error: 0.17 }], shadow: 0.3,
   });
+  /** Carved gold for the rooms, finest first. Each version after the first comes with its error. */
+  const carved = (hollow: number, geometry: THREE.BufferGeometry, ...coarse: [THREE.BufferGeometry, number][]): OrnamentPart[] => [{
+    mat: 'inCarved', geometry, coarse: coarse.map(([g, error]) => ({ geometry: g, error })), patina: hollow,
+  }];
   const rosette = (mat: Mat): OrnamentPart => ({
-    mat, geometry: rosetteGeometry(), coarse: [{ geometry: rosetteGeometry(16), error: 0.09 }, { geometry: rosetteGeometry(8), error: 0.28 }],
+    mat, geometry: rosetteGeometry(), coarse: [{ geometry: rosetteGeometry(1), error: 0.07 }, { geometry: rosetteGeometry(2), error: 0.22 }],
+    gone: SPECK,
   });
   /** Coarser copies made by merging corners. */
   const merging = (mat: Mat, geometry: THREE.BufferGeometry, ...cells: number[]): OrnamentPart => ({
     mat, geometry, coarse: cells.map((cell) => ({ geometry: simplifyGeometry(geometry, cell), error: cell * 0.7 })),
+    gone: SPECK,
   });
   const makers: Record<string, () => OrnamentPart[]> = {
     column: () => columnParts(false),
     columnGilt: () => columnParts(true),
     palm: () => [palm('shish')],
     palmGold: () => [palm('gold')],
+    palmIn: () => carved(0.35, applyBoxUV(palms[0]!.clone(), GOLD_TILE), [palms[1]!.clone(), 0.075], [palms[2]!.clone(), 0.17]),
+    cheruvIn: () => carved(0.3, cheruvGeometry(), [cheruvGeometry(1), 0.1], [cheruvGeometry(2), 0.3]),
     baluster: () => [{
       mat: 'shish',
       geometry: lathe([[0.26, 0], [0.26, 0.08], [0.15, 0.12], [0.17, 0.2], [0.27, 0.36], [0.24, 0.5], [0.13, 0.72], [0.12, 0.84], [0.2, 0.9], [0.24, 0.94], [0.24, 1]], 9, 0.4, 0.3),
@@ -893,7 +1536,10 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
         { geometry: lathe([[0.26, 0.04], [0.15, 0.12], [0.27, 0.38], [0.125, 0.78], [0.24, 0.95]], 6, 0.4, 0.3), error: 0.035 },
         { geometry: lathe([[0.2, 0], [0.24, 0.38], [0.14, 0.8], [0.2, 1]], 4, 0.4, 0.3), error: 0.085 },
       ],
+      shadow: 0.3,
     }],
+    // The metal bar between two door leaves, 1 × 1 × 1. Its height sets its scale.
+    strip: () => [{ mat: 'bronze', geometry: applyBoxUV(new THREE.BoxGeometry(1, 1, 1), 6), gone: 0.02 }],
     // Kal'ei orev: a foot, a short stem and a sharp blade, 1 amah high.
     spike: () => [{
       mat: 'gold',
@@ -908,8 +1554,8 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     ring: () => [merging('bronze', doorRing(), 0.14, 0.3)],
     ringGold: () => [merging('gold', doorRing(), 0.14, 0.3)],
     ringIn: () => [merging('inGold', doorRing(), 0.14, 0.3)],
-    grape: () => [{ mat: 'inGold', geometry: new THREE.IcosahedronGeometry(1, 1), coarse: [{ geometry: new THREE.IcosahedronGeometry(1.08, 0), error: 0.2 }] }],
-    leaf: () => [{ mat: 'inGold', geometry: vineLeafGeometry() }],
+    leaf: () => carved(0.3, vineLeafGeometry(), [vineLeafGeometry(1), 0.1], [vineLeafGeometry(2), 0.3]),
+    grapes: () => carved(0.17, grapesGeometry(), [grapesGeometry(1), 0.045], [grapesGeometry(2), 0.13]),
     pomegranate: () => [{
       mat: 'inBronze',
       geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 10),
@@ -920,8 +1566,9 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
       mat: 'bronze',
       geometry: lathe([[0, 0.05], [0.6, 0.1], [0.95, 0.45], [1, 0.85], [0.86, 1.15], [1.02, 1.3], [0.94, 1.32], [0.78, 1.15], [0.9, 0.85], [0, 0.5]], 18),
       coarse: [{ geometry: lathe([[0, 0.05], [0.85, 0.3], [1, 0.85], [0.86, 1.15], [1.0, 1.31], [0.8, 1.1], [0, 0.5]], 9), error: 0.08 }],
+      shadow: 0.6,
     }],
-    boulder: () => [{ mat: 'rock', geometry: boulderGeometry(2), coarse: [{ geometry: boulderGeometry(1), error: 0.06 }, { geometry: boulderGeometry(0), error: 0.18 }] }],
+    boulder: () => [{ mat: 'rock', geometry: boulderGeometry(2), coarse: [{ geometry: boulderGeometry(1), error: 0.06 }, { geometry: boulderGeometry(0), error: 0.18 }], shadow: 1 }],
   };
   const made = new Map<string, OrnamentPart[]>();
   return (name) => {
@@ -932,6 +1579,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
         for (const version of [part, ...part.coarse ?? []]) {
           version.geometry.scale(AMAH, AMAH, AMAH);
           version.geometry = indexGeometry(version.geometry);
+          if (part.patina) patina(version.geometry, part.patina * AMAH);
         }
       }
       made.set(name, parts);
@@ -1152,7 +1800,9 @@ function facade(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number, o
     if (isDoor) {
       const p = (u: number, v: number): P3 => (axis === 'x' ? [u, v, back + out * 0.08] : [back + out * 0.08, v, u]);
       kit.quad('cedar', [p(l, hole.y[0]), p(r, hole.y[0]), p(r, hole.y[1]), p(l, hole.y[1])], axis === 'x' ? [c, hole.y[0], face] : [face, hole.y[0], c]);
-      kit.slab('bronze', axis, [c - 0.06, c + 0.06], [hole.y[0], hole.y[1] - 0.2], [back + out * 0.06, back + out * 0.2]);
+      const tall = hole.y[1] - hole.y[0] - 0.2;
+      const bar = back + out * 0.13;
+      kit.put('strip', axis === 'x' ? [c, hole.y[0] + tall / 2, bar] : [bar, hole.y[0] + tall / 2, c], { s: axis === 'x' ? [0.12, tall, 0.14] : [0.14, tall, 0.12] });
     } else {
       kit.splay(mat, axis, hole.a, hole.y, face, back + out * 0.1, [w * 0.22, w * 0.2], 'dark');
       kit.slab(trim, axis, [l - w * 0.2, r + w * 0.2], [hole.y[0] - 0.34, hole.y[0]], proud(0.32));
@@ -1427,7 +2077,7 @@ function buildGate(kit: Kit, gate: Gate): void {
         kit.slab('kachal', 'z', side(s, 8.35, 9.95), [2.4, 8.6], [x, x + out * 0.08]);
         kit.archivolt('shish', 'z', s * 9.15, 8.6, 0.8, 0.28, t);
         kit.plate('kachal', 'z', arc(s * 9.15, 8.6, 0.8, 0, Math.PI), out > 0 ? [x, x + 0.08] : [x - 0.08, x]);
-        kit.put('rosette', [x + out * 0.02, 12.4, s * 9.15], { ry: look('z', out), s: 0.95 });
+        kit.fix('gold', rosetteGeometry(), [x + out * 0.02, 12.4, s * 9.15], { ry: look('z', out), s: 0.95 });
         kit.put('palm', [x + out * 0.08, 2.6, s * 9.15], { ry: look('z', out), s: [0.34, 0.62, 0.8] });
       }
     }
@@ -1451,7 +2101,7 @@ function buildGate(kit: Kit, gate: Gate): void {
       kit.prism('limestone', [[0, -drop - 0.3], [0, 0.7], [0.8, 0.7], [n - 0.4, -drop + 1.2], [n + 0.9, -drop + 1.2], [n + 0.9, -drop - 0.3]], t[0], t[1], (a, b, z) => [a, b, z]);
       const c = side(s, 4.95, 6.65);
       kit.prism('shish', [[0.02, 0.7], [0.02, 1], [0.9, 1], [n - 0.4, -drop + 1.5], [n + 1.05, -drop + 1.5], [n + 1.05, -drop + 1.2], [n - 0.4, -drop + 1.2], [0.8, 0.7]], c[0], c[1], (a, b, z) => [a, b, z]);
-      kit.put('bossGold', [n + 0.25, -drop + 1.5, s * 5.8], { matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(n + 0.25, -drop + 1.5, s * 5.8), s: [0.55, 0.55, 0.9] });
+      kit.fix('gold', bossGeometry().rotateX(-Math.PI / 2), [n + 0.25, -drop + 1.5, s * 5.8], { s: [0.55, 0.9, 0.55] });
     }
   });
 }
@@ -1507,10 +2157,11 @@ function buildOuterCourt(kit: Kit): void {
     for (const b of OUTER_CHAMBERS) {
       const height = b.y[1] - b.y[0];
       if (b.x[0] === 218) {
-        kit.within([b.x[0], b.y[0], (b.z[0] + b.z[1]) / 2], -Math.PI / 2, () => portico(kit, b.z[1] - b.z[0], b.x[1] - b.x[0], height, 6, 5));
+        kit.wing('east', () => kit.within([b.x[0], b.y[0], (b.z[0] + b.z[1]) / 2], -Math.PI / 2, () => portico(kit, b.z[1] - b.z[0], b.x[1] - b.x[0], height, 6, 5)));
       } else {
         const north = b.z[1] < 0;
-        kit.within([(b.x[0] + b.x[1]) / 2, b.y[0], north ? b.z[1] : b.z[0]], north ? 0 : Math.PI, () => portico(kit, b.x[1] - b.x[0], b.z[1] - b.z[0], height, 6, 5));
+        kit.wing(north ? 'north' : 'south', () => kit.within([(b.x[0] + b.x[1]) / 2, b.y[0], north ? b.z[1] : b.z[0]], north ? 0 : Math.PI,
+          () => portico(kit, b.x[1] - b.x[0], b.z[1] - b.z[0], height, 6, 5)));
       }
     }
   });
@@ -1640,68 +2291,66 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
 // Lishkos HaKodesh, Gizrah and the western building
 // ---------------------------------------------------------------------------
 
-function buildLishkos(kit: Kit): void {
-  for (const { side: name, walk, stories, kitchen } of LISHKOS_HAKODESH) {
-    const s = name === 'north' ? -1 : 1;
-    const toWalk = s > 0 ? ('south' as const) : ('north' as const);
-    const away = s > 0 ? ('north' as const) : ('south' as const);
-    kit.bounds('pave', walk);
-    for (const e of signs) kit.box('kachal', -150, -50, 0, 0.16, ...side(s, e < 0 ? 70 : 79.3, e < 0 ? 70.7 : 80));
+function buildLishkos(kit: Kit, { side: name, walk, stories, kitchen }: (typeof LISHKOS_HAKODESH)[number]): void {
+  const s = name === 'north' ? -1 : 1;
+  const toWalk = s > 0 ? ('south' as const) : ('north' as const);
+  const away = s > 0 ? ('north' as const) : ('south' as const);
+  kit.bounds('pave', walk);
+  for (const e of signs) kit.box('kachal', -150, -50, 0, 0.16, ...side(s, e < 0 ? 70 : 79.3, e < 0 ? 70.7 : 80));
 
-    stories.forEach((story, level) => {
-      story.forEach((b, row) => {
-        const rect: Rect = [...b.x, ...b.z];
-        const [y0, y1] = b.y;
-        const long = row === 0 ? 12 : 6;
-        // Row 0 stands by the House and looks out to the walk; row 1 looks back at it and out to the court.
-        const inwardFace = row === 0 ? toWalk : away;
-        const outwardFace = row === 0 ? away : toWalk;
-        block(kit, rect, y0, y1, {
-          sides: { [inwardFace]: long, [outwardFace]: long, east: 3, west: 3 },
-          window: { w: 2, h: 3.4, sill: 2.4, arch: level === 2 },
-          door: level === 0 ? { on: inwardFace, bay: row === 0 ? 5 : 2, w: 3, h: 5.6 } : undefined,
-          mat: level === 1 ? 'wave' : 'limestone',
-          base: level === 0,
-        });
-        kit.ring('shish', rect, y1 - 1.1, cornice(1.1, 0.5));
-        const out = row === 0 ? s : -s;
-        const face = row === 0 ? (s > 0 ? b.z[1] : b.z[0]) : (s > 0 ? b.z[0] : b.z[1]);
-        // "Three storeys, and no pillars like the pillars of the courtyards" (42:6): the upper
-        // storeys step back instead, and their galleries stay bare. The ground floor has flat bands only.
-        for (let i = 0; level === 0 && i <= long; i++) {
-          const x = THREE.MathUtils.clamp(lerp(b.x[0], b.x[1], i / long), b.x[0] + 0.8, b.x[1] - 0.8);
-          kit.pilaster('shish', 'x', x, 1.3, [y0 + 1.1, y1 - 1.1], face, out, 0.35);
-        }
-        if (level < 2) {
-          // Open gallery (atik) on the set-back of the next storey.
-          const ledge: P2 = [face - out * 2.1, face];
-          kit.slab('shish', 'x', [b.x[0], b.x[1]], [y1 - 0.05, y1 + 0.02], ledge);
-          kit.balustrade('shish', 'x', [b.x[0] + 0.1, b.x[1] - 0.1], face - out * 0.5, y1 + 0.02, 2.2, 8.3);
-        } else {
-          kit.box('pave', b.x[0] + 0.6, b.x[1] - 0.6, y1 - 0.1, y1 + 0.1, b.z[0] + 0.6, b.z[1] - 0.6);
-          kit.parapet('limestone', rect, y1, 0.9, 1.1);
-        }
+  stories.forEach((story, level) => {
+    story.forEach((b, row) => {
+      const rect: Rect = [...b.x, ...b.z];
+      const [y0, y1] = b.y;
+      const long = row === 0 ? 12 : 6;
+      // Row 0 stands by the House and looks out to the walk; row 1 looks back at it and out to the court.
+      const inwardFace = row === 0 ? toWalk : away;
+      const outwardFace = row === 0 ? away : toWalk;
+      block(kit, rect, y0, y1, {
+        sides: { [inwardFace]: long, [outwardFace]: long, east: 3, west: 3 },
+        window: { w: 2, h: 3.4, sill: 2.4, arch: level === 2 },
+        door: level === 0 ? { on: inwardFace, bay: row === 0 ? 5 : 2, w: 3, h: 5.6 } : undefined,
+        mat: level === 1 ? 'wave' : 'limestone',
+        base: level === 0,
       });
-    });
-
-    kit.about('priestly_kitchens', () => {
-      // Cooking house of the Kohanim on the western side (46:19–20).
-      const rect: Rect = [...kitchen.x, ...kitchen.z];
-      block(kit, rect, 0, 13, {
-        sides: { [toWalk]: 6, [away]: 6, east: 4, west: 4 },
-        window: { w: 2.2, h: 3.6, sill: 4.4, arch: true },
-        door: { on: toWalk, bay: 2, w: 3.6, h: 6.8 },
-        pilaster: 1.4,
-        roof: { cornice: 1.2, out: 0.6, wall: 0.4, merlon: 0.6 },
-      });
-      for (const x of [-182, -170, -158]) {
-        const z = side(s, 68, 72);
-        kit.box('limestone', x - 1.6, x + 1.6, 12.8, 17.4, ...z);
-        kit.ring('shish', [x - 1.6, x + 1.6, ...z], 16.5, cornice(0.9, 0.4));
-        kit.box('dark', x - 1, x + 1, 17.4, 17.43, z[0] + 0.7, z[1] - 0.7);
+      kit.ring('shish', rect, y1 - 1.1, cornice(1.1, 0.5));
+      const out = row === 0 ? s : -s;
+      const face = row === 0 ? (s > 0 ? b.z[1] : b.z[0]) : (s > 0 ? b.z[0] : b.z[1]);
+      // "Three storeys, and no pillars like the pillars of the courtyards" (42:6): the upper
+      // storeys step back instead, and their galleries stay bare. The ground floor has flat bands only.
+      for (let i = 0; level === 0 && i <= long; i++) {
+        const x = THREE.MathUtils.clamp(lerp(b.x[0], b.x[1], i / long), b.x[0] + 0.8, b.x[1] - 0.8);
+        kit.pilaster('shish', 'x', x, 1.3, [y0 + 1.1, y1 - 1.1], face, out, 0.35);
+      }
+      if (level < 2) {
+        // Open gallery (atik) on the set-back of the next storey.
+        const ledge: P2 = [face - out * 2.1, face];
+        kit.slab('shish', 'x', [b.x[0], b.x[1]], [y1 - 0.05, y1 + 0.02], ledge);
+        kit.balustrade('shish', 'x', [b.x[0] + 0.1, b.x[1] - 0.1], face - out * 0.5, y1 + 0.02, 2.2, 8.3);
+      } else {
+        kit.box('pave', b.x[0] + 0.6, b.x[1] - 0.6, y1 - 0.1, y1 + 0.1, b.z[0] + 0.6, b.z[1] - 0.6);
+        kit.parapet('limestone', rect, y1, 0.9, 1.1);
       }
     });
-  }
+  });
+
+  kit.about('priestly_kitchens', () => {
+    // Cooking house of the Kohanim on the western side (46:19–20).
+    const rect: Rect = [...kitchen.x, ...kitchen.z];
+    block(kit, rect, 0, 13, {
+      sides: { [toWalk]: 6, [away]: 6, east: 4, west: 4 },
+      window: { w: 2.2, h: 3.6, sill: 4.4, arch: true },
+      door: { on: toWalk, bay: 2, w: 3.6, h: 6.8 },
+      pilaster: 1.4,
+      roof: { cornice: 1.2, out: 0.6, wall: 0.4, merlon: 0.6 },
+    });
+    for (const x of [-182, -170, -158]) {
+      const z = side(s, 68, 72);
+      kit.box('limestone', x - 1.6, x + 1.6, 12.8, 17.4, ...z);
+      kit.ring('shish', [x - 1.6, x + 1.6, ...z], 16.5, cornice(0.9, 0.4));
+      kit.box('dark', x - 1, x + 1, 17.4, 17.43, z[0] + 0.7, z[1] - 0.7);
+    }
+  });
 }
 
 function buildRear(kit: Kit): void {
@@ -2090,6 +2739,70 @@ function plateFloor(kit: Kit, [x0, x1, z0, z1]: Rect, nx: number, nz: number, ed
   }
 }
 
+/**
+ * Squared doorpost and lintel of the Heichal (Yechezkel 41:21): three steps and an outer bead that turn the
+ * upper corners in a mitre. `width` is the whole frame. It stands on `x` and looks towards `out`.
+ */
+function doorFrame(kit: Kit, x: number, out: number, width: number): void {
+  const [half, sill, head] = [HEICHAL.doorway.z[1], HEICHAL.doorway.y[0], HEICHAL.doorway.y[1]];
+  const foot = sill + 1.4;
+  // From the opening outwards: distance and depth, as shares of the width.
+  const profile: readonly P2[] = [[0, 0], [0, 0.1], [0.26, 0.1], [0.29, 0.17], [0.6, 0.17], [0.63, 0.24], [0.86, 0.24], [0.9, 0.31], [0.97, 0.31], [1, 0.27], [1, 0]];
+  const line = ([away, deep]: P2): P3[] => {
+    const [a, t] = [half + away * width, x + out * deep * width];
+    return [[t, foot, -a], [t, head + away * width, -a], [t, head + away * width, a], [t, foot, a]];
+  };
+  const points: number[] = [];
+  for (const i of range(profile.length - 1)) {
+    const [p, q] = [line(profile[i]!), line(profile[i + 1]!)];
+    for (const k of range(3)) {
+      const face: readonly P3[] = [p[k]!, q[k]!, q[k + 1]!, p[k]!, q[k + 1]!, p[k + 1]!];
+      points.push(...(out > 0 ? face : [...face].reverse()).flat());
+    }
+  }
+  kit.add('inGold', fromTriangles(points, false));
+  const at = (z: number, y: number, deep: number): P3 => [x + out * deep * width, y, z];
+  const ry = look('z', out);
+  for (const s of signs) {
+    kit.slab('inGold', 'z', side(s, half - 0.02, half + width), [sill, foot - 0.16], [x, x + out * width * 0.32]);
+    kit.slab('inGold', 'z', side(s, half - 0.02, half + width), [foot - 0.16, foot], [x, x + out * width * 0.37]);
+    // A block with an open flower closes each corner.
+    const c = width / 2;
+    kit.slab('inGold', 'z', side(s, half + 0.04, half + width * 0.98), [head + 0.04, head + width * 0.98], [x, x + out * width * 0.29]);
+    kit.fix('inGold', rosetteGeometry(), at(s * (half + c), head + c, 0.28), { ry, s: [width * 0.36, width * 0.36, 0.3] });
+  }
+  if (out < 0) return;
+  // Flowers along the lintel and pointed studs up the posts, on the middle step.
+  const middle = width * 0.445;
+  for (const z of bays(-half, half, 9)) kit.fix('inGold', rosetteGeometry(1), at(z, head + middle, 0.165), { ry, s: [0.2, 0.2, 0.22] });
+  const studs: Facet[] = [];
+  for (const s of signs) {
+    for (const y of bays(foot + 0.2, head - 0.2, 24)) {
+      const z = s * (half + middle);
+      const rim = ([[0, 0.17], [0.15, 0], [0, -0.17], [-0.15, 0]] as const).map(([a, b]): P3 => [z + a, y + b, 0]);
+      rim.forEach((p, k) => studs.push([p, rim[(k + 1) % 4]!, [z, y, 0.1]]));
+    }
+  }
+  kit.add('inGold', facets(studs).applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(...at(0, 0, 0.168))));
+}
+
+/**
+ * Cedar beam between the wall of the Heichal and the wall of the Ulam, "so that it should not lean"
+ * (Middos 3:8). It rests on stepped brackets and has three gilded bands.
+ */
+function tieBeam(kit: Kit, [x0, x1]: P2, y: number, z: number): void {
+  const [w, h, cut] = [0.45, 0.55, 0.15];
+  kit.prism('inCedar', [[-w, cut - h], [cut - w, -h], [w - cut, -h], [w, cut - h], [w, h - cut], [w - cut, h], [cut - w, h], [-w, h - cut]], x0, x1, (a, b, t) => [t, y + b, z + a]);
+  for (const [end, out] of [[x0, 1], [x1, -1]] as const) {
+    const from = (long: number): P2 => (out > 0 ? [end, end + long] : [end - long, end]);
+    kit.box('inCedar', ...from(1.7), y - h - 0.45, y - h, z - w * 0.8, z + w * 0.8);
+    kit.box('inCedar', ...from(0.9), y - h - 0.95, y - h - 0.45, z - w * 0.8, z + w * 0.8);
+    kit.box('inGold', ...from(1.78), y - h - 0.12, y - h + 0.02, z - w * 0.92, z + w * 0.92);
+    kit.box('inGold', ...from(0.98), y - h - 0.57, y - h - 0.43, z - w * 0.92, z + w * 0.92);
+  }
+  for (const x of [x0 + 2.2, (x0 + x1) / 2, x1 - 2.2]) kit.box('inGold', x - 0.17, x + 0.17, y - h - 0.05, y + h + 0.05, z - w - 0.05, z + w + 0.05);
+}
+
 function buildUlam(kit: Kit): void {
   const [x0, x1] = ULAM.interior.x;
   // Marble floor with the open stream. The water comes out from under the threshold (Yechezkel 47:1).
@@ -2116,14 +2829,12 @@ function buildUlam(kit: Kit): void {
   const [jamb0, jamb1] = HEICHAL.doorway.x;
   for (const s of signs) kit.box('inRelief', jamb0, jamb1, 8.4, 29, ...side(s, 5, 10.3), { from: [jamb1, 9, 0] });
   kit.box('inRelief', jamb0, jamb1, 29, 49.6, -10.3, 10.3, { from: [jamb1, 9, 0] });
-  for (const [x, out] of [[jamb1, 1], [jamb0, -1]] as const) {
-    const reach = out > 0 ? 0.35 : 0.12;
-    kit.about('heichal_doors', () => {
-      for (const s of signs) kit.slab('inGold', 'z', side(s, 5, 5.9), [9, 29.9], [x, x + out * reach]);
-      kit.slab('inGold', 'z', [-5, 5], [29, 29.9], [x, x + out * reach]);
-      kit.mould('inGold', 'z', [-6.3, 6.3], x, out, 29.9, cornice(0.7, out > 0 ? 0.5 : 0.6));
-    });
-  }
+  kit.about('heichal_doors', () => {
+    doorFrame(kit, jamb1, 1, 1.3);
+    kit.mould('inGold', 'z', [-6.3, 6.3], jamb1, 1, 29.95, cornice(0.65, 0.5));
+    doorFrame(kit, jamb0, -1, 0.9);
+    kit.mould('inGold', 'z', [-6.3, 6.3], jamb0, -1, 29.9, cornice(0.7, 0.6));
+  });
   kit.mould('inGold', 'z', [-10, 10], jamb1, 1, 45.9, cornice(2, 1));
   kit.box('inShish', jamb0, jamb1, 8.4, 9, -5, 5);
 
@@ -2138,7 +2849,10 @@ function buildUlam(kit: Kit): void {
     });
   });
 
-  kit.about('lebanon_cedar', () => kit.coffers('inCedar', 'inGold', [x0, x1, -10, 10], 47.9, 48.98, 4, 7, 0.7));
+  kit.about('lebanon_cedar', () => {
+    kit.coffers('inCedar', 'inGold', [x0, x1, -10, 10], 47.9, 48.98, 4, 7, 0.7);
+    for (const s of signs) for (const y of [36, 40.3, 44.6]) tieBeam(kit, [x0, x1], y, s * 8.6);
+  });
   kit.about('yachin_boaz', () => {
     for (const { position, name } of ULAM.pillars) buildPillar(kit, position, name === 'Yachin' ? 0 : 1);
   });
@@ -2193,70 +2907,93 @@ function buildPillar(kit: Kit, [px, py, pz]: P3, seed: number): void {
   });
 }
 
-/** Golden vine over the portal (Middos 3:8). It climbs two posts and spreads above the lintel. */
+/** Golden vine over the portal, trained over poles (Middos 3:8). It climbs two of them and spreads above the lintel. */
 function buildVine(kit: Kit): void {
   const [x, y] = GOLDEN_VINE.position;
   const half = GOLDEN_VINE.size[2] / 2;
+  const post = half + 0.9;
   const rand = seededRandom(3808);
-  const spot = (p: P3, size: number, tilt: number) => {
-    const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((rand() - 0.5) * 0.5, Math.PI / 2 + (rand() - 0.5) * 0.9, tilt, 'YXZ')).setPosition(...p);
-    kit.put('leaf', [0, 0, 0], { matrix: m, s: size });
-  };
-  const cluster = (p: P3, rows: number) => {
-    const r = 0.125;
-    for (let j = 0; j < rows; j++) {
-      const t = j / rows;
-      const R = 0.42 * Math.sin(Math.PI * Math.min(1, 0.3 + t * 0.5)) * (1 - t * 0.72);
-      const n = Math.max(1, Math.round((Math.PI * 2 * R) / (r * 1.7)));
-      for (let i = 0; i < n; i++) {
-        const a = ((i + (j % 2) / 2) / n) * Math.PI * 2;
-        kit.put('grape', [p[0] + Math.cos(a) * R * 0.8 + 0.06, p[1] - 0.15 - j * r * 1.55, p[2] + Math.sin(a) * R], { s: r * (0.92 + rand() * 0.16) });
-      }
-    }
-  };
+  const about = (middle: number, spread: number) => middle + (rand() - 0.5) * spread;
+  /** A leaf beside a stem. `turn` is the way that its tip points: 0 is down, and a positive turn is towards the north. */
+  const leaf = (p: P3, size: number, turn: number) => kit.put('leaf', [0, 0, 0], {
+    matrix: new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(about(0, 0.5), about(Math.PI / 2, 0.8), turn, 'YXZ')).setPosition(...p), s: size,
+  });
+  const grapes = (p: P3, size: number) => kit.put('grapes', p, { ry: about(Math.PI / 2, 0.7), s: about(size, 0.16) });
+
+  for (const high of [31.05, 33.55]) rod(kit, 'inCarved', [[x - 0.14, high, -post - 0.35], [x - 0.14, high, 0], [x - 0.14, high, post + 0.35]], 0.1, 2, 6);
   for (const s of signs) {
-    const post = s * (half + 0.9);
-    rod(kit, 'inGold', [[x, 9, post], [x, 18, post], [x, 33.4, post]], 0.16, 6, 10);
-    kit.box('inGold', x - 0.3, x + 0.3, 9, 9.5, post - 0.3, post + 0.3);
-    // Stem winding up the post.
-    const climb = range(41).map((i): P3 => {
-      const t = i / 40;
+    rod(kit, 'inCarved', [[x, 9, s * post], [x, 18, s * post], [x, 34, s * post]], 0.16, 4, 8);
+    kit.box('inCarved', x - 0.3, x + 0.3, 9, 9.5, s * post - 0.3, s * post + 0.3);
+    // Stem winding up the post, with a leaf at every half turn.
+    const climb = (t: number): P3 => {
       const a = t * Math.PI * 2 * 6 + (s > 0 ? 0 : Math.PI);
-      return [x + Math.cos(a) * 0.25, lerp(9.4, 31, t), post + Math.sin(a) * 0.27];
-    });
-    rod(kit, 'inGold', climb, 0.085, 180, 6);
-    for (let i = 6; i < 40; i += 2) {
-      const p = climb[i]!;
-      spot([x + 0.3, p[1], p[2] + (i % 4 ? 0.35 : -0.35)], 0.36 + rand() * 0.14, (i % 4 ? 1 : -1) * 0.7);
+      return [x + Math.cos(a) * 0.26, lerp(9.4, 31.4, t), s * post + Math.sin(a) * 0.28];
+    };
+    rod(kit, 'inCarved', range(37).map((i) => climb(i / 36)), 0.1, 84, 5);
+    for (const i of range(18)) {
+      const [, high, z] = climb((i + 1.5) / 20);
+      const k = i % 2 ? 1 : -1;
+      leaf([x + 0.34, high, z + k * 0.2], about(0.5, 0.12), -k * about(1.1, 0.5));
     }
-    cluster([x + 0.25, 22.4, post - s * 0.4], 6);
-    cluster([x + 0.25, 27, post + s * 0.35], 6);
+    grapes([x + 0.22, 23.2, s * (post - 0.45)], 0.95);
+    grapes([x + 0.22, 27.6, s * (post + 0.35)], 0.95);
   }
-  // Stems across the lintel, in three interwoven waves.
-  for (const [base, rise, waves, phase, thick] of [[31.1, 0.5, 2.5, 0, 0.15], [32.2, 0.55, 3, 1.9, 0.12], [33.2, 0.4, 2, 3.6, 0.1]] as const) {
-    const stem = range(37).map((i): P3 => {
-      const t = i / 36;
+  // Three stems weave across the lintel. Leaves stand on both sides of them and the bunches hang below.
+  for (const [base, rise, waves, phase, thick, bunches] of [[31.2, 0.4, 2.5, 0.4, 0.16, 9], [32.4, 0.5, 3, 1.9, 0.13, 6], [33.4, 0.35, 2, 3.6, 0.11, 0]] as const) {
+    const stem = (t: number): P3 => {
       const a = t * Math.PI * 2 * waves + phase;
-      return [x + 0.02 + Math.cos(a * 1.3) * 0.16, base + Math.sin(a) * rise + 0.5 * Math.sin(Math.PI * t), lerp(-half - 0.9, half + 0.9, t)];
-    });
-    rod(kit, 'inGold', stem, thick, 130, 7);
-    for (let i = 1; i < 36; i++) {
-      const p = stem[i]!;
-      for (const k of signs) if (rand() < 0.86) spot([p[0] + 0.14 + rand() * 0.14, p[1] + k * (0.22 + rand() * 0.3), p[2] + (rand() - 0.5) * 0.4], 0.36 + rand() * 0.2, k > 0 ? Math.PI * (0.8 + rand() * 0.4) : (rand() - 0.5) * 0.9);
-      if (i % 4 === 2) cluster([p[0] + 0.2, p[1] - 0.1, p[2]], 7);
+      return [x + 0.06 + Math.cos(a * 1.3) * 0.14, base + Math.sin(a) * rise + 0.4 * Math.sin(Math.PI * t), lerp(-post, post, t)];
+    };
+    rod(kit, 'inCarved', range(29).map((i) => stem(i / 28)), thick, 60, 6);
+    for (const i of range(30)) {
+      const [sx, sy, sz] = stem((i + 0.5) / 30);
+      const up = i % 2 === 0;
+      leaf([sx + about(0.24, 0.12), sy + (up ? 0.28 : -0.2), sz], about(0.54, 0.16), up ? Math.PI + about(0, 1.1) : about(0, 1.2));
+    }
+    for (const t of bays(0.04, 0.96, bunches)) {
+      const [sx, sy, sz] = stem(t);
+      grapes([sx + 0.22, sy - 0.05, sz], base < 32 ? 1.25 : 0.95);
     }
     // Curled tendrils.
-    for (let i = 3; i < 36; i += 6) {
-      const p = stem[i]!;
-      rod(kit, 'inGold', range(16).map((k): P3 => {
-        const a = k * 0.75;
-        const r = 0.3 * (1 - k / 18);
-        return [p[0] + 0.24, p[1] + 0.35 + Math.sin(a) * r, p[2] + 0.3 + Math.cos(a) * r];
-      }), 0.028, 40, 4);
+    for (const i of range(5)) {
+      const [sx, sy, sz] = stem((i + 0.35) / 5);
+      rod(kit, 'inCarved', range(13).map((k): P3 => {
+        const a = k * 0.85;
+        const r = 0.32 * (1 - k / 15);
+        return [sx + 0.26, sy + 0.4 + Math.sin(a) * r, sz + 0.3 + Math.cos(a) * r];
+      }), 0.035, 22, 3);
     }
   }
-  kit.mould('inGold', 'z', [-half - 1.5, half + 1.5], -66, 1, y + 5.6, fillet(0.5, 0.4));
+  kit.mould('inCarved', 'z', [-half - 1.5, half + 1.5], HEICHAL.doorway.x[1], 1, y + 5.6, fillet(0.5, 0.4));
 }
+
+/**
+ * The carved register of a room: cheruvim between the posts, and a palm on each post that has the width
+ * for one. "A palm between cheruv and cheruv" (Yechezkel 41:18). A post is its middle and half the width
+ * that its palm may take, or 0.
+ */
+function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2, face: number, out: number, shaft: number, frame: Mat): void {
+  const spot = (a: number, y: number, t: number): P3 => (axis === 'x' ? [a, y, face + out * t] : [face + out * t, y, a]);
+  const ry = look(axis, out);
+  const border = (mat: Mat, [a, b]: P2, [c, d]: P2, wide: number, deep: number) => {
+    const t: P2 = [face - out * 0.02, face + out * deep];
+    for (const u of [[a, a + wide], [b - wide, b]] as const) kit.slab(mat, axis, u, [c, d], t);
+    for (const v of [[c, c + wide], [d - wide, d]] as const) kit.slab(mat, axis, [a + wide, b - wide], v, t);
+  };
+  posts.forEach(([at, palm], i) => {
+    if (palm) kit.about('pure_gold_relief', () => kit.put('palmIn', spot(at, y0, shaft * 0.7), { ry, s: [palm / 2.31, (y1 - y0) / 11.2, 1] }));
+    const next = posts[i + 1];
+    if (!next) return;
+    const bay: P2 = [at + 0.5, next[0] - 0.5];
+    border(frame, bay, [y0, y1], 0.36, 0.16);
+    border('inGold', [bay[0] + 0.36, bay[1] - 0.36], [y0 + 0.36, y1 - 0.36], 0.09, 0.22);
+    const [left, right] = [at + Math.max(0.7, palm), next[0] - Math.max(0.7, next[1])];
+    kit.about('pure_gold_relief', () => kit.put('cheruvIn', spot((left + right) / 2, y0 + 0.4, 0), { ry, s: [Math.min(1, (right - left) / 4.85), (y1 - y0 - 1) / 9.2, 0.5] }));
+  });
+}
+
+/** The carved register of both rooms, between the middles of its two borders. */
+const CARVED: P2 = [15.3, 26.7];
 
 function buildHeichal(kit: Kit): void {
   const [x0, x1] = HEICHAL.interior.x;
@@ -2265,9 +3002,17 @@ function buildHeichal(kit: Kit): void {
   for (const s of signs) {
     const face = s * 10;
     const windows = HEICHAL.windows.filter((b) => Math.sign(b.z[0] + b.z[1]) === s);
-    // Gold relief from floor to ceiling: cheruvim and palms in registers 3 amos high (41:17–20).
+    // Gold relief in registers 3 amos high (41:17–20). One tall register of carved cedar stands between them
+    // at the height of the door. The wood is in the verse too: "from the ground up to the windows" (41:16).
     kit.about('pure_gold_relief', () => {
-      kit.wall('inRelief', 'x', [x0, x1], [8.4, 49.6], side(s, 10, 10.3), windows.map(({ x, y }) => ({ a: x, y })), { from: [x1, 9, 0] });
+      const registers = { from: [x1, 9, 0] } as const;
+      kit.slab('inRelief', 'x', [x0, x1], [8.4, CARVED[0]], side(s, 10, 10.3), registers);
+      kit.wall('inRelief', 'x', [x0, x1], [CARVED[1], 49.6], side(s, 10, 10.3), windows.map(({ x, y }) => ({ a: x, y })), registers);
+    });
+    const posts = [x0 + 0.7, ...range(4).map((i) => -104.5 + i * 8), x1 - 1.2];
+    kit.about('lebanon_cedar', () => {
+      kit.slab('inCedar', 'x', [x0, x1], CARVED, side(s, 10, 10.3), { from: [x0, CARVED[0], 0] });
+      carvedRegister(kit, 'x', posts.map((x, i): P2 => [x, i === 0 ? 0 : i === 5 ? 1.1 : 1.38]), [CARVED[0] + 0.3, CARVED[1] - 0.3], face, -s, 0.28, 'inCedar');
     });
     kit.about('clerestory_windows', () => {
       for (const { x, y } of windows) {
@@ -2279,13 +3024,11 @@ function buildHeichal(kit: Kit): void {
       }
     });
     kit.mould('inGold', 'x', [x0, x1 - 0.3], face, -s, 9, plinth(1.4, 0.34));
-    for (const y of [21, 33]) {
+    for (const y of [...CARVED, 33]) {
       kit.mould('inGold', 'x', [x0, x1], face, -s, y - 0.3, fillet(0.6, 0.24));
       for (const x of bays(x0, x1, 24)) kit.put('rosetteIn', [x, y, face - s * 0.22], { ry: look('x', -s), s: 0.26 });
     }
-    for (const x of [x0 + 0.7, ...range(4).map((i) => -104.5 + i * 8), x1 - 1.2]) {
-      kit.pilaster('inGold', 'x', x, 1.15, [10.3, 46.2], face, -s, 0.4);
-    }
+    for (const x of posts) kit.pilaster('inGold', 'x', x, 1.15, [10.3, 46.2], face, -s, 0.4);
   }
   for (const s of signs) kit.mould('inGold', 'z', side(s, 5.95, 10), x1, -1, 33 - 0.3, fillet(0.6, 0.24));
   kit.ring('inGold', rect, 46.2, inwards(cornice(2.1, 1.1)));
@@ -2310,16 +3053,19 @@ function buildDevir(kit: Kit): void {
   kit.box('inGold', p0, p1, 8.4, 9, -gap, gap);
 
   plateFloor(kit, rect, 8, 8, 'inFloor');
-  for (const s of signs) {
-    kit.slab('inRelief', 'x', [x0 - 0.3, x1], [8.4, ceiling], side(s, 10, 10.3), { from: [x1, 9, 0] });
-    kit.mould('inGold', 'x', [x0, x1], s * 10, -s, 9, plinth(1.2, 0.28));
-    kit.mould('inGold', 'x', [x0, x1], s * 10, -s, 20.7, fillet(0.6, 0.2));
-    for (const x of [x0 + 0.8, x0 + 4.6, x1 - 5.4, x1 - 1]) kit.pilaster('inGold', 'x', x, 1, [10.2, 26.6], s * 10, -s, 0.26);
+  // The same registers as in the Heichal, and here the carved one is gold too: "He overlaid it with pure gold" (I Melachim 6:20).
+  const posts = [-9.2, -3.27, 3.27, 9.2];
+  for (const [axis, middle, face, out] of [['x', (x0 + x1) / 2, -10, 1], ['x', (x0 + x1) / 2, 10, -1], ['z', 0, x0, 1]] as const) {
+    const along: P2 = [middle - 10.3, axis === 'x' ? x1 : middle + 10.3];
+    const through: P2 = [face, face - out * 0.3];
+    const room: P2 = [middle - 10, middle + 10];
+    kit.slab('inRelief', axis, along, [8.4, CARVED[0]], through, { from: axis === 'x' ? [x1, 9, 0] : [0, 9, 0] });
+    kit.slab('inFloor', axis, along, [CARVED[0], ceiling], through);
+    kit.mould('inGold', axis, room, face, out, 9, plinth(1.2, 0.28));
+    kit.mould('inGold', axis, room, face, out, CARVED[0] - 0.3, fillet(0.6, 0.2));
+    for (const a of posts) kit.pilaster('inGold', axis, middle + a, 1, [10.2, 26.6], face, out, 0.26);
+    carvedRegister(kit, axis, posts.map((a): P2 => [middle + a, Math.abs(a) < 5 ? 1.18 : 0]), [CARVED[0] + 0.3, 26.5], face, out, 0.18, 'inGold');
   }
-  kit.box('inRelief', x0 - 0.3, x0, 8.4, ceiling, -10.3, 10.3, { from: [0, 9, 0] });
-  kit.mould('inGold', 'z', [-10, 10], x0, 1, 9, plinth(1.2, 0.28));
-  kit.mould('inGold', 'z', [-10, 10], x0, 1, 20.7, fillet(0.6, 0.2));
-  for (const z of [-9.2, -4.6, 4.6, 9.2]) kit.pilaster('inGold', 'z', z, 1, [10.2, 26.6], x0, 1, 0.26);
   kit.ring('inGold', rect, 26.6, inwards(cornice(1.6, 0.8)));
   kit.coffers('inGold', 'inGold', rect, 28.15, ceiling - 0.02, 8, 8, 0.5);
 
@@ -2383,9 +3129,7 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
       : 3.3 * (1 - THREE.MathUtils.smoothstep(y, tie, 26.4));
     return drawn + 0.02;
   };
-  const nu = 132;
-  const nv = 56;
-  for (const s of signs) {
+  const cloth = (s: number, nu: number, nv: number): THREE.BufferGeometry => {
     const position: number[] = [];
     const uv: number[] = [];
     const index: number[] = [];
@@ -2417,7 +3161,14 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(index);
     g.computeVertexNormals();
-    kit.add('paroches', g, { ownUV: true });
+    return g;
+  };
+  for (const s of signs) {
+    // Each error is the widest gap to the true folds.
+    kit.add('paroches', cloth(s, 132, 28), {
+      ownUV: true,
+      coarse: ([[66, 14, 0.042], [44, 10, 0.092], [22, 7, 0.2]] as const).map(([nu, nv, error]) => ({ geometry: cloth(s, nu, nv), error })),
+    });
 
     // Gold cord that draws the half back, with its boss on the wall side.
     const cord = range(9).map((k): P3 => {
@@ -2520,29 +3271,25 @@ function buildStream(kit: Kit, group: THREE.Group): Updater[] {
   const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.1, clarity: 0.5 });
   const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.75, clarity: 0.62, shallowColor: '#b5ece8' });
   const river = createPropheticWaterMaterial({ scale: [1.1, 0.6], flow: [0, 1.5], ripple: 0.34, foam: 0.35, clarity: 0.74 });
-  const lay = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = `water: ${name}`;
-    tagSource(mesh, 'prophetic_spring');
-    mesh.receiveShadow = true;
-    mesh.renderOrder = 5;
-    group.add(mesh);
-  };
+  // Reaches that flow alike are one sheet. The eye meets the water once, so one pass shows both of its sides.
+  const sheets = [['still', calm], ['falling', rapid], ['river', river]] as const;
+  const laid = new Map<THREE.Material, THREE.BufferGeometry[]>(sheets.map(([, material]) => [material, []]));
+  const lay = (geometry: THREE.BufferGeometry, material: THREE.Material) => laid.get(material)!.push(geometry);
 
   // Through the Ulam, down the steps, across the Azarah and through the inner gate.
-  lay('Ulam', waterGeometry(rowsOf(reaches(-66, -50, () => 8.8))), calm);
-  lay('steps of the Ulam', waterGeometry(rowsOf(reaches(-50, -40, (x) => lerp(8.8, 3.86, (x + 50) / 10)))), rapid);
-  lay('Azarah', waterGeometry(rowsOf(reaches(-40, 100, (_, y) => Math.min(y, 3.86)))), calm);
-  lay('steps of the inner gate', waterGeometry(rowsOf(reaches(100, 108, (x) => lerp(3.8, COURT_WATER, (x - 100) / 8)))), rapid);
+  lay(waterGeometry(rowsOf(reaches(-66, -50, () => 8.8))), calm);
+  lay(waterGeometry(rowsOf(reaches(-50, -40, (x) => lerp(8.8, 3.86, (x + 50) / 10)))), rapid);
+  lay(waterGeometry(rowsOf(reaches(-40, 100, (_, y) => Math.min(y, 3.86)))), calm);
+  lay(waterGeometry(rowsOf(reaches(100, 108, (x) => lerp(3.8, COURT_WATER, (x - 100) / 8)))), rapid);
 
   // The engine paves the mount just below y = 0, so the court channel has kerbs instead of a cutting.
   const court = reaches(108, 250, () => COURT_WATER);
   raisedChannel(kit, court, 0);
-  lay('outer court', waterGeometry(rowsOf(court)), calm);
-  lay('steps of the outer gate', waterGeometry(rowsOf(reaches(250, 257, (x) => lerp(COURT_WATER, -3.5 + COURT_WATER, (x - 250) / 7)))), rapid);
+  lay(waterGeometry(rowsOf(court)), calm);
+  lay(waterGeometry(rowsOf(reaches(250, 257, (x) => lerp(COURT_WATER, -3.5 + COURT_WATER, (x - 250) / 7)))), rapid);
   const terrace = reaches(257, TERRACE_EDGE - 2.6, () => -3.5 + COURT_WATER);
   raisedChannel(kit, terrace, -3.5);
-  lay('terrace', waterGeometry(rowsOf(terrace)), calm);
+  lay(waterGeometry(rowsOf(terrace)), calm);
 
   // Sluice through the parapet of the terrace, then a fall down the retaining wall.
   const { z: zs } = terrace.at(-1)!;
@@ -2569,7 +3316,7 @@ function buildStream(kit: Kit, group: THREE.Group): Updater[] {
     const y = (brink - Math.max(0, drop)) / AMAH;
     return { north: [x, zs - half * (1 + Math.max(0, drop) * 0.012)], south: [x, zs + half * (1 + Math.max(0, drop) * 0.012)], y };
   });
-  lay('fall', waterGeometry(fall), rapid);
+  lay(waterGeometry(fall), rapid);
 
   // Down the slope along WATER_PATH, then south with the Kidron. The level follows the ground.
   const landing = fallX(brink - foot) / AMAH;
@@ -2589,7 +3336,7 @@ function buildStream(kit: Kit, group: THREE.Group): Updater[] {
   const end = rows.at(-1)!;
   const sink = (x: number, z: number) => THREE.MathUtils.smoothstep(
     Math.hypot(x / AMAH - (end.north[0] + end.south[0]) / 2, z / AMAH - (end.north[1] + end.south[1]) / 2), 0, 40);
-  lay('river', waterGeometry(rows, (x, z) => terrainHeightAt(x, z) + lerp(-0.6, 0.16, sink(x, z))), river);
+  lay(waterGeometry(rows, (x, z) => terrainHeightAt(x, z) + lerp(-0.6, 0.16, sink(x, z))), river);
 
   // Boulders at the foot of the fall and along both banks.
   const rand = seededRandom(4712);
@@ -2600,16 +3347,28 @@ function buildStream(kit: Kit, group: THREE.Group): Updater[] {
     stone(landing + rand() * 7 - 1, zs + s * (half + 0.9 + rand() * 3.4), 0.7 + rand() * 1.3);
   }
   for (let i = 6; i < n - 12; i++) {
-    for (const bank of ['north', 'south'] as const) {
-      if (rand() > 0.62) continue;
-      const row = rows[i]!;
-      const other = row[bank === 'north' ? 'south' : 'north'];
-      const p = row[bank];
-      const k = 0.06 + rand() * 0.22;
-      stone(p[0] + (p[0] - other[0]) * k, p[1] + (p[1] - other[1]) * k, 0.5 + rand() * rand() * 2);
-    }
+    kit.wing(`reach ${Math.floor((i * 4) / n)}`, () => {
+      for (const bank of ['north', 'south'] as const) {
+        if (rand() > 0.62) continue;
+        const row = rows[i]!;
+        const other = row[bank === 'north' ? 'south' : 'north'];
+        const p = row[bank];
+        const k = 0.06 + rand() * 0.22;
+        stone(p[0] + (p[0] - other[0]) * k, p[1] + (p[1] - other[1]) * k, 0.5 + rand() * rand() * 2);
+      }
+    });
   }
-  return [calm, rapid, river].map((m) => (elapsed) => m.update(elapsed));
+  for (const [name, material] of sheets) {
+    material.forceSinglePass = true;
+    const mesh = new THREE.Mesh(mergeGeometries(laid.get(material)!)!, material);
+    mesh.name = `water: ${name}`;
+    tagSource(mesh, 'prophetic_spring');
+    mesh.receiveShadow = true;
+    mesh.userData.shadowWidth = NO_SHADOW;
+    mesh.renderOrder = 5;
+    group.add(mesh);
+  }
+  return sheets.map(([, material]) => (elapsed) => material.update(elapsed));
 }
 
 // ---------------------------------------------------------------------------
@@ -2632,19 +3391,27 @@ function buildLight(group: THREE.Group): Updater[] {
   }
 
   const down = new THREE.Vector3(0, -1, 0);
-  const beams = HEICHAL.windows.map(({ x, y, z }) => {
-    const s = Math.sign(z[0] + z[1]);
+  // All shafts on one side run the same way, so they are one mesh. It stands at the first window of that side.
+  const beams = signs.map((s) => {
+    const windows = HEICHAL.windows.filter(({ z }) => Math.sign(z[0] + z[1]) === s);
+    const { x: first, y, z } = windows[0]!;
     const height = (y[1] - y[0]) * AMAH;
-    const geometry = createSunbeamGeometry(17, height * 0.44, height * 0.7, (x[1] - x[0]) / (y[1] - y[0]));
-    geometry.rotateY(Math.PI / 2); // the narrow side of the window lies along x
+    const turn = new THREE.Quaternion().setFromUnitVectors(down, new THREE.Vector3(-0.22, -0.82, -s * 0.56).normalize());
+    const back = turn.clone().invert();
+    const geometry = mergeGeometries(windows.map(({ x }) => {
+      const shaft = createSunbeamGeometry(17, height * 0.44, height * 0.7, (x[1] - x[0]) / (y[1] - y[0]));
+      shaft.rotateY(Math.PI / 2); // the narrow side of the window lies along x
+      return shaft.translate(...new THREE.Vector3((x[0] - first[0]) * AMAH, 0, 0).applyQuaternion(back).toArray());
+    }))!;
     const strength = s > 0 ? 0.055 : 0.03; // the sun stands in the south
     const material = createVolumetricSunbeamMaterial({ strength, softness: 1.9, dust: 0.75 });
-    material.uniforms.uSeed!.value = (x[0] + s * 7) * 0.31;
+    material.uniforms.uSeed!.value = s * 2.17;
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = 'sunbeam';
+    mesh.name = 'sunbeams';
+    mesh.userData.shadowWidth = NO_SHADOW;
     mesh.renderOrder = 30;
-    mesh.position.set(((x[0] + x[1]) / 2) * AMAH, ((y[0] + y[1]) / 2) * AMAH, s * 10.2 * AMAH);
-    mesh.quaternion.setFromUnitVectors(down, new THREE.Vector3(-0.22, -0.82, -s * 0.56).normalize());
+    mesh.position.set(((first[0] + first[1]) / 2) * AMAH, ((y[0] + y[1]) / 2) * AMAH, ((z[0] + z[1]) / 2 > 0 ? 1 : -1) * 10.2 * AMAH);
+    mesh.quaternion.copy(turn);
     group.add(mesh);
     return { mesh, material, strength };
   });
@@ -2694,16 +3461,22 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   const area: (...args: Parameters<AreaBuilder>) => void = (...args) => group.add(make(...args));
 
   area('Har HaBayis', 'outer_wall', buildMount);
-  for (const gate of GATES) area(`${gate.id} gate`, gate.inner ? 'inner_gates' : 'outer_gates', (kit) => buildGate(kit, gate));
-  area('wash room', 'north_inner_gate_porch', buildWashRoom);
+  // The outer gates stand a quarter of a kilometre apart, so each one is an area. The inner gates are always in view together.
+  for (const gate of GATES) if (!gate.inner) area(`${gate.id} gate`, 'outer_gates', (kit) => buildGate(kit, gate));
+  area('inner gates', 'inner_gates', (kit) => {
+    for (const gate of GATES) if (gate.inner) kit.wing(gate.id, () => buildGate(kit, gate));
+    kit.about('north_inner_gate_porch', () => buildWashRoom(kit));
+  });
   area('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt);
   area('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(-40, 50, (_, y) => y)));
-  area('Lishkos HaKodesh', 'lishkos_hakodesh', buildLishkos);
+  for (const row of LISHKOS_HAKODESH) area(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
   area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear);
-  area('stairs and terrace', 'taim_side_chambers', buildPlinthAndStairs);
   area('ulam_steps_10', 'ulam_steps', (kit) => buildUlamSteps(kit, ULAM.stairs.length));
-  area('front of the House', 'sanctuary_facade', buildFront);
-  area('body of the House', 'taim_side_chambers', buildBody);
+  area('the House', 'taim_side_chambers', (kit) => {
+    buildPlinthAndStairs(kit);
+    kit.about('sanctuary_facade', () => buildFront(kit));
+    buildBody(kit);
+  });
   area('Ulam', 'ulam', buildUlam);
   area('Heichal', 'heichal', buildHeichal);
   area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
