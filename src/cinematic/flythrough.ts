@@ -4,16 +4,22 @@
  * In cinematic mode the camera pose, lens, light preset, interior exposure and
  * transition dips are all pure functions of film time. Nothing is integrated
  * between frames, so `seek(t)` gives the same picture in any order.
- * Explore mode is interactive and integrates `dt`.
+ * Explore mode is interactive and integrates `dt`. It either flies freely round
+ * a target or walks: feet on the ground, eyes 1.65 m above it.
  *
  * Data in src/data/dimensions.ts is in amos; this file converts to metres once.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  AMAH, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, HEICHAL, PARTITION, POI_LIST, meters, sampleFlythrough,
+  AMAH, ARON, BEIS_HAMITBACHAYIM, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, HEICHAL, KEVESH, KIYOR, LEVELS,
+  MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, PARTITION, POI_LIST, SHULCHAN, ULAM, ULAM_TABLES,
+  WALL_COLLIDERS, meters, rampY, sampleFlythrough,
 } from '../data/dimensions';
-import type { FlythroughChapter, Vec3 } from '../data/dimensions';
+import type { Bounds, FlythroughChapter, Item, Span, Vec3 } from '../data/dimensions';
+import { ERA_LAYOUT } from '../data/eras';
+import type { TempleEraId } from '../data/eras';
+import type { ShittahOptions } from '../data/shittos';
 import type { TempleEngine, TimeOfDay } from '../engine/scene';
 
 export type CameraMode = 'cinematic' | 'explore';
@@ -190,13 +196,163 @@ export function poiView(id: string): { position: Vec3; target: Vec3 } | null {
 // Interior exposure, from the camera position alone
 // ---------------------------------------------------------------------------
 
-/** 0 under open sky, 1 deep inside the House. */
-export function interiorAmount(position: THREE.Vector3Like): number {
+interface Interior {
+  /** Edges in amos, each as [fully outside, fully inside]. */
+  west: Span; east: Span; side: Span; floor: Span; roof: Span;
+}
+
+const { tent } = ERA_LAYOUT.mishkan;
+const { house } = ERA_LAYOUT.bayis_rishon;
+const upper = ERA_LAYOUT.bayis_sheni.levels.ulam;
+const INTERIORS: Readonly<Record<TempleEraId, Interior>> = {
+  mishkan: { west: [tent.x0 - 1, tent.x0], east: [tent.x1 + 5, tent.x1 - 5], side: [tent.halfWidth + 1, tent.halfWidth], floor: [-1, 0], roof: [tent.height + 1, tent.height] },
+  bayis_rishon: { west: [-142, -136], east: [house.x1 + 8, house.x1 - 6], side: [13, 10], floor: [-1, 0], roof: [house.height + 2, house.height - 1] },
+  bayis_sheni: { west: [-142, -136], east: [-50, -68], side: [13, 10], floor: [upper - 2, upper], roof: [upper + 42, upper + 38] },
+  bayis_shlishi: { west: [-142, -136], east: [-50, -68], side: [13, 10], floor: [7, 9], roof: [51, 47] },
+};
+
+/** 0 under open sky, 1 deep inside the House of that era. */
+export function interiorAmount(position: THREE.Vector3Like, era: TempleEraId = 'bayis_shlishi'): number {
   const x = position.x / AMAH;
   const y = position.y / AMAH;
   const z = Math.abs(position.z / AMAH);
-  return (1 - smooth(-68, -50, x)) * smooth(-142, -136, x)
-    * (1 - smooth(10, 13, z)) * smooth(7, 9, y) * (1 - smooth(47, 51, y));
+  const { west, east, side, floor, roof } = INTERIORS[era];
+  const within = ([outside, inside]: Span, at: number): number =>
+    (outside < inside ? smooth(outside, inside, at) : 1 - smooth(inside, outside, at));
+  return within(west, x) * within(east, x) * within(side, z) * within(floor, y) * within(roof, y);
+}
+
+// ---------------------------------------------------------------------------
+// Ground for walking, in amos
+// ---------------------------------------------------------------------------
+
+/** Anything that stops a walker. `top` may slope. Vessels and fires are no floor: nobody stands on them. */
+interface Solid { x: Span; z: Span; base: number; top(x: number, z: number): number; noFloor?: boolean }
+
+/** Eyes of a man of medium height above his feet: 1.65 m. */
+const EYE = 1.65 / AMAH;
+/** Headroom that a walker needs. */
+const BODY = 3.8;
+/** Half the width that a walker needs. */
+const GIRTH = 0.55;
+/** The highest rise that counts as a step. The Yesod, at five tefachim, is higher. */
+const STEP = 0.7;
+/** The deepest drop that he takes. Deeper edges hold him back like a rail. */
+const DROP = 1.1;
+/** Nobody walks on a roof: the top of the altar is the highest floor. */
+const HIGHEST = MIZBEACH_HAOLAH.topY + 0.1;
+/** Half the width of the approach terrace, up to its parapet. */
+const TERRACE = 274;
+
+const flat = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1] });
+const around = ({ position: [x, y, z], size: [w, h, d] }: Item): Solid =>
+  ({ x: [x - w / 2, x + w / 2], z: [z - d / 2, z + d / 2], base: y, top: () => y + h, noFloor: true });
+
+/** A flight of steps as one even slope, so that the eye rises smoothly. The steps run from the foot to the head. */
+function flight(steps: readonly Bounds[]): Solid {
+  const [first, last] = [steps[0]!, steps[steps.length - 1]!];
+  const axis = first.x[0] === last.x[0] ? 'z' : 'x';
+  const up = last[axis][0] > first[axis][0];
+  const foot = first[axis][up ? 0 : 1];
+  const head = last[axis][up ? 1 : 0];
+  const [low, high] = [first.y[0], last.y[1]];
+  const span: Span = up ? [foot, head] : [head, foot];
+  return {
+    x: axis === 'x' ? span : first.x,
+    z: axis === 'z' ? span : first.z,
+    base: low,
+    top: (x, z) => low + ((high - low) * ((axis === 'x' ? x : z) - foot)) / (head - foot),
+  };
+}
+
+/** The Kevesh. It can also rise from the east, for the reading in src/data/shittos.ts. */
+function kevesh(from: ShittahOptions['keveshDirection']): Solid {
+  const along: Span = [KEVESH.head[2], KEVESH.foot[2]];
+  return from === 'south'
+    ? { x: [-KEVESH.width / 2, KEVESH.width / 2], z: along, base: LEVELS.inner, top: (_x, z) => rampY(z) }
+    : { x: along, z: [-5.8, 5.8], base: LEVELS.inner, top: (x) => rampY(x) };
+}
+
+const FLIGHTS: readonly (readonly Bounds[])[] = [...GATES.map((g) => g.steps), ULAM.stairs];
+const STEPS = new Set<Bounds>(FLIGHTS.flat());
+const FIXED: readonly Solid[] = [
+  // The platform itself, above the approach terrace.
+  flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
+  ...WALL_COLLIDERS.filter((b) => !STEPS.has(b)).map(flat),
+  ...FLIGHTS.map(flight),
+  ...[...MIZBEACH_HAOLAH.yesod, MIZBEACH_HAOLAH.sovev, MIZBEACH_HAOLAH.top, ...DUCHAN.wings, ...DUCHAN.steps, ...MENORAH.evenHamaalos].map(flat),
+  // The fires and the mound of ash, so that nobody walks into them.
+  ...MIZBEACH_HAOLAH.maarachos.map(({ position: [x, y, z], radius: r }): Solid =>
+    ({ x: [x - r, x + r], z: [z - r, z + r], base: y, top: () => y + 3, noFloor: true })),
+  ...[
+    ...MIZBEACH_HAOLAH.karnos, MIZBEACH_HAOLAH.tapuach, ...KEVESH.tables, ...BEIS_HAMITBACHAYIM.tables, ...BEIS_HAMITBACHAYIM.nanasim,
+    ...NORTH_GATE_SERVICE.tables, KIYOR, KIYOR.kano, KIYOR.muchni, ...ULAM_TABLES, MENORAH, SHULCHAN, MIZBEACH_HAZAHAV, ARON,
+  ].map((item) => around(item as Item)),
+];
+
+class WalkGround {
+  private solids: readonly Solid[] = [...FIXED, kevesh('south')];
+
+  setKevesh(from: ShittahOptions['keveshDirection']): void {
+    this.solids = [...FIXED, kevesh(from)];
+  }
+
+  /** True when a walker whose feet are at that height has no room there. */
+  blocked(x: number, z: number, feet: number): boolean {
+    if (Math.abs(x) > TERRACE || Math.abs(z) > TERRACE) return true;
+    for (let i = 0; i < 9; i++) {
+      const reach = i === 8 ? 0 : GIRTH;
+      const px = x + reach * Math.cos((i * Math.PI) / 4);
+      const pz = z + reach * Math.sin((i * Math.PI) / 4);
+      for (const solid of this.solids) {
+        if (px <= solid.x[0] || px >= solid.x[1] || pz <= solid.z[0] || pz >= solid.z[1]) continue;
+        if (solid.top(px, pz) > feet + STEP && solid.base < feet + BODY) return true;
+      }
+    }
+    return false;
+  }
+
+  /** The floor under a walker: the highest surface that he can step on from that height. */
+  floor(x: number, z: number, feet: number): number {
+    let best: number = LEVELS.approach;
+    // A few points, so that the hairline gap between the Kevesh and the altar is not a chasm.
+    for (const [dx, dz] of [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const) {
+      for (const solid of this.solids) {
+        if (solid.noFloor || x + dx < solid.x[0] || x + dx > solid.x[1] || z + dz < solid.z[0] || z + dz > solid.z[1]) continue;
+        const top = solid.top(x + dx, z + dz);
+        if (top <= feet + STEP && top > best) best = top;
+      }
+    }
+    return best;
+  }
+
+  /** One small step, sliding along walls. Returns where the walker ends up. */
+  step([x, feet, z]: Vec3, dx: number, dz: number): Vec3 {
+    for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]] as const) {
+      if (!mx && !mz) continue;
+      const to = this.floor(x + mx, z + mz, feet);
+      if (to >= feet - DROP && !this.blocked(x + mx, z + mz, to)) return [x + mx, to, z + mz];
+    }
+    return [x, feet, z];
+  }
+
+  /** The nearest place to stand, as feet. A floor just below `eye` comes before the ground level. */
+  stand(x: number, z: number, eye = -Infinity): Vec3 | null {
+    for (let ring = 0; ring <= 60; ring++) {
+      const points = ring ? Math.min(48, ring * 8) : 1;
+      for (let i = 0; i < points; i++) {
+        const angle = (i / points) * Math.PI * 2;
+        const [px, pz] = [x + ring * Math.cos(angle), z + ring * Math.sin(angle)];
+        const tops = [LEVELS.approach, ...this.solids
+          .filter((s) => !s.noFloor && px > s.x[0] && px < s.x[1] && pz > s.z[0] && pz < s.z[1]).map((s) => s.top(px, pz))]
+          .filter((top) => top <= HIGHEST && !this.blocked(px, pz, top)).sort((a, b) => a - b);
+        const near = tops.filter((top) => top < eye && top > eye - 8).pop();
+        const feet = near ?? tops[0];
+        if (feet !== undefined) return [px, feet, pz];
+      }
+    }
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -225,12 +381,22 @@ interface Flight {
   cut: boolean;
 }
 
+/** Analogue input of the touch pad, each from -1 to 1. */
+interface Stick { side: number; ahead: number }
+
 /** Walls between the rooms of the House, in world metres along x. */
 const PARTITION_X = [HEICHAL.doorway, PARTITION.bounds].map(({ x }) => ((x[0] + x[1]) / 2) * AMAH);
 /** Below this distance, in metres, two views in one room are joined by a flight and not a cut. */
 const ROOM_FLIGHT = 8;
 
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
+/** While walking, the arrows move and turn. */
+const WALK_KEYS = new Set([...MOVE_KEYS, 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+/** Metres per second on foot, and with Shift. */
+const WALK_SPEED = 3.4;
+const RUN_SPEED = 9;
+/** Where a walk begins when the camera is far from the Mount: before the steps of the eastern gate. */
+const EAST_GATE: Vec3 = [264, LEVELS.approach, 0];
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class CinematicFlythrough {
@@ -256,6 +422,19 @@ export class CinematicFlythrough {
   /** 0 by day, 1 at night, between the two at dusk. */
   private night = 0;
   private readonly bloomBase = { strength: 0, threshold: 0 };
+  private era: TempleEraId = 'bayis_shlishi';
+  private readonly ground = new WalkGround();
+  private isWalking = false;
+  /** Feet of the walker, in amos. */
+  private feet: Vec3 = EAST_GATE;
+  /** Height of his eyes, in amos. It follows the floor with a short delay. */
+  private eyeHeight = 0;
+  /** Where he looks, in radians. Zero is north, as for a three.js camera. */
+  private yaw = 0;
+  private pitch = 0;
+  private look: { id: number; x: number; y: number } | null = null;
+  private stick: Stick = { side: 0, ahead: 0 };
+  private serial = 0;
 
   constructor(engine: TempleEngine, options: FlythroughOptions = {}) {
     this.engine = engine;
@@ -275,6 +454,16 @@ export class CinematicFlythrough {
     window.addEventListener('keydown', (e) => this.onKey(e), { signal });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal });
     window.addEventListener('blur', () => this.keys.clear(), { signal });
+    const canvas = engine.renderer.domElement;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!this.isWalking || this.flight || this.look || e.button !== 0) return;
+      this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+    }, { signal });
+    canvas.addEventListener('pointermove', (e) => this.onLook(e), { signal });
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      canvas.addEventListener(type, (e) => { if (e.pointerId === this.look?.id) this.look = null; }, { signal });
+    }
 
     this.applyFilm();
   }
@@ -286,6 +475,20 @@ export class CinematicFlythrough {
   get flying(): boolean { return this.flight !== null; }
   /** The point of interest last flown to, in explore mode. */
   get activePoi(): string | null { return this.poiId; }
+  /** True while explore mode goes on foot. */
+  get walking(): boolean { return this.isWalking; }
+  /** False in the earlier eras, whose courts have no ground plan for a walker. */
+  get canWalk(): boolean { return this.era === 'bayis_shlishi'; }
+  /** Changes with every new view that was asked for, and when the viewer moves by key or pad. */
+  get viewSerial(): number { return this.serial; }
+  /** The view of explore mode in world metres. On the way to a view, the one that it goes to. */
+  get view(): { position: THREE.Vector3; target: THREE.Vector3 } {
+    return this.flight
+      ? { position: this.flight.toPosition, target: this.flight.toTarget }
+      : { position: this.engine.camera.position, target: this.controls.target };
+  }
+  /** The lens that a view asked for, or null when it follows the place. */
+  get heldFov(): number | null { return this.flight ? (this.flight.autoFov ? null : this.flight.toFov) : this.fixedFov; }
   get lighting(): LightingChoice { return this.manualLighting ?? 'auto'; }
   /** Time to give to `engine.update`, so flames and water follow the film. */
   get elapsed(): number { return this.currentTime + this.idle; }
@@ -323,6 +526,7 @@ export class CinematicFlythrough {
     this.currentMode = 'explore';
     this.isPlaying = false;
     this.poiId = null;
+    this.serial++;
     const pose = filmPose(this.currentTime, false);
     this.controls.target.set(...pose.target);
     this.controls.enabled = true;
@@ -352,7 +556,93 @@ export class CinematicFlythrough {
   /** Fly to a view in world metres. Without `fov` the lens follows the place. Pauses the film and enters explore mode. */
   flyTo(position: Vec3, target: Vec3, fov?: number): void {
     this.setMode('explore');
+    this.isWalking = false;
+    this.startFlight(position, target, fov);
+  }
+
+  /** The era that the scene shows. It decides where a camera counts as indoors. */
+  setEra(era: TempleEraId): void {
+    this.era = era;
+    if (!this.canWalk) this.setWalking(false);
+  }
+
+  /** Follow the side of the Kevesh that the scene shows. */
+  setKevesh(from: ShittahOptions['keveshDirection']): void {
+    this.ground.setKevesh(from);
+    if (this.isWalking) this.setWalking(true);
+  }
+
+  /** Go on foot, or fly freely again. Enters explore mode when walking begins. False where nobody can walk. */
+  setWalking(on: boolean): boolean {
+    if (!on) {
+      if (!this.isWalking) return true;
+      this.isWalking = false;
+      this.look = null;
+      this.flight = null;
+      this.controls.enabled = this.currentMode === 'explore';
+      this.controls.update();
+      this.applyExplore(1);
+      return true;
+    }
+    if (!this.canWalk) return false;
+    this.setMode('explore');
+    const { x, y, z } = this.engine.camera.position;
+    const away = Math.max(Math.abs(x), Math.abs(z)) / AMAH > TERRACE + 20;
+    const from: Vec3 = away ? EAST_GATE : [x / AMAH, 0, z / AMAH];
+    const forward = this.engine.camera.getWorldDirection(new THREE.Vector3());
+    if (away || Math.hypot(forward.x, forward.z) < 0.05) forward.set(-1, 0, 0);
+    this.walkTo(this.ground.stand(from[0], from[2], away ? undefined : y / AMAH) ?? EAST_GATE, forward);
+    return true;
+  }
+
+  /** Travel to a place on the map, in amos, and keep the direction of view. On foot, stay on foot. */
+  travelTo(xAmos: number, zAmos: number): void {
+    this.setMode('explore');
+    const camera = this.engine.camera;
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    const edge = TERRACE - 2;
+    const spot = this.canWalk ? this.ground.stand(THREE.MathUtils.clamp(xAmos, -edge, edge), THREE.MathUtils.clamp(zAmos, -edge, edge)) : null;
+    if (this.isWalking && spot) {
+      this.walkTo(spot, forward);
+      return;
+    }
+    // In the air, keep the height, but stay clear of the ground and come down to eye level for the rooms of the House.
+    const eye = new THREE.Vector3(xAmos * AMAH, 0, zAmos * AMAH);
+    const { floor, roof } = INTERIORS[this.era];
+    const indoors = interiorAmount({ ...eye, y: ((floor[1] + roof[1]) / 2) * AMAH }, this.era) > 0.5;
+    const ground = spot?.[1] ?? (this.era === 'bayis_sheni' ? ERA_LAYOUT.bayis_sheni.levels.kohanim : LEVELS.outer);
+    const level = indoors ? floor[1] + EYE : Math.max(ground + 5, camera.position.y / AMAH);
+    eye.y = level * AMAH;
+    if (indoors) forward.setY(THREE.MathUtils.clamp(forward.y, -0.2, 0.2)).normalize();
+    const target = eye.clone().addScaledVector(forward, THREE.MathUtils.clamp(camera.position.distanceTo(this.controls.target), 4, 60));
+    this.startFlight(eye.toArray(), target.toArray());
+  }
+
+  /** Input of the touch pad, each from -1 to 1. Zero for both when the thumb lets go. */
+  setStick(side: number, ahead: number): void {
+    this.stick = { side, ahead };
+  }
+
+  private walkTo(feet: Vec3, forward: THREE.Vector3): void {
+    this.isWalking = true;
+    this.feet = feet;
+    this.eyeHeight = feet[1] + EYE;
+    this.yaw = Math.atan2(-forward.x, -forward.z);
+    this.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)), -0.35, 0.35);
+    const { position, target } = this.walkView();
+    this.startFlight(position, target);
+  }
+
+  private walkView(): { position: Vec3; target: Vec3 } {
+    const position = new THREE.Vector3(this.feet[0], this.eyeHeight, this.feet[2]).multiplyScalar(AMAH);
+    const target = new THREE.Vector3(0, 0, -3).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')).add(position);
+    return { position: position.toArray(), target: target.toArray() };
+  }
+
+  private startFlight(position: Vec3, target: Vec3, fov?: number): void {
     this.poiId = null;
+    this.serial++;
+    this.look = null;
     const camera = this.engine.camera;
     const toPosition = new THREE.Vector3(...position);
     const toTarget = new THREE.Vector3(...target);
@@ -365,7 +655,7 @@ export class CinematicFlythrough {
       return;
     }
     const distance = camera.position.distanceTo(toPosition);
-    const [from, to] = [interiorAmount(camera.position), interiorAmount(toPosition)];
+    const [from, to] = [interiorAmount(camera.position, this.era), interiorAmount(toPosition, this.era)];
     const sameRoom = from > 0.98 && to > 0.98 && distance < ROOM_FLIGHT && !PARTITION_X.some((x) => (camera.position.x - x) * (toPosition.x - x) < 0);
     this.controls.enabled = false;
     this.flight = {
@@ -382,11 +672,24 @@ export class CinematicFlythrough {
     };
   }
 
+  /** End a flight at once, at its goal. */
+  land(): void {
+    if (!this.flight) return;
+    const { toPosition, toTarget, toFov, autoFov } = this.flight;
+    this.flight = null;
+    this.place(toPosition, toTarget);
+    this.fixedFov = autoFov ? null : toFov;
+    this.controls.enabled = !this.isWalking;
+    this.applyExplore(1);
+  }
+
   /** Hold an exact camera, in world metres. Pauses the film and enters explore mode. */
   setCamera(position: readonly [number, number, number], target: readonly [number, number, number], fov?: number): void {
     this.setMode('explore');
+    this.isWalking = false;
     this.flight = null;
     this.poiId = null;
+    this.serial++;
     this.fixedFov = fov ?? null;
     this.place(new THREE.Vector3(...position), new THREE.Vector3(...target));
     this.controls.enabled = true;
@@ -416,8 +719,12 @@ export class CinematicFlythrough {
       this.applyExplore(this.advanceFlight(this.flight, dt));
       return;
     }
-    this.moveByKeys(dt);
-    this.controls.update();
+    if (this.isWalking) {
+      this.walk(dt);
+    } else {
+      this.moveByKeys(dt);
+      this.controls.update();
+    }
     this.applyExplore(1);
   }
 
@@ -427,7 +734,10 @@ export class CinematicFlythrough {
   }
 
   private enterCinematic(): void {
+    if (this.currentMode !== 'cinematic') this.serial++;
     this.currentMode = 'cinematic';
+    this.isWalking = false;
+    this.look = null;
     this.controls.enabled = false;
     this.flight = null;
     this.poiId = null;
@@ -460,7 +770,8 @@ export class CinematicFlythrough {
 
   /** The automatic lens: wider inside the House. */
   private roomFov(position = this.engine.camera.position): number {
-    return THREE.MathUtils.lerp(46, 56, interiorAmount(position));
+    // On foot the lens is wide, as the eye takes in more than a film frame does.
+    return this.isWalking ? 60 : THREE.MathUtils.lerp(46, 56, interiorAmount(position, this.era));
   }
 
   private setFov(fov: number): void {
@@ -494,7 +805,7 @@ export class CinematicFlythrough {
   }
 
   private applySurroundings(exposureFactor: number): void {
-    const interior = interiorAmount(this.engine.camera.position);
+    const interior = interiorAmount(this.engine.camera.position, this.era);
     // `setInterior` rewrites the exposure, so the dip is applied after it.
     this.engine.setInterior(interior);
     // The grade. White marble clips in daylight, and the lamps and gold of the
@@ -537,7 +848,7 @@ export class CinematicFlythrough {
     if (p >= 1) {
       this.flight = null;
       if (flight.autoFov) this.fixedFov = null;
-      this.controls.enabled = true;
+      this.controls.enabled = !this.isWalking;
     }
     return factor;
   }
@@ -549,28 +860,65 @@ export class CinematicFlythrough {
     // In the film, S belongs to the HUD, which opens the sources. In explore mode it walks back.
     if (event.code === 'KeyS' && this.currentMode === 'cinematic') return;
     const shift = event.code === 'ShiftLeft' || event.code === 'ShiftRight';
-    if (!shift && !MOVE_KEYS.has(event.code)) return;
+    if (!shift && !(this.isWalking ? WALK_KEYS : MOVE_KEYS).has(event.code)) return;
+    if (event.code.startsWith('Arrow')) event.preventDefault();
     this.keys.add(event.code);
     if (!shift && !this.deterministic && this.currentMode === 'cinematic') this.setMode('explore');
   }
 
+  private axis(positive: string, negative: string): number {
+    return (this.keys.has(positive) ? 1 : 0) - (this.keys.has(negative) ? 1 : 0);
+  }
+
+  private get hurried(): boolean { return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'); }
+
+  private onLook(event: PointerEvent): void {
+    const { look } = this;
+    if (!look || event.pointerId !== look.id || !this.isWalking) return;
+    // The scene follows the finger, as if the viewer had hold of it.
+    const perPixel = (1.3 * THREE.MathUtils.degToRad(this.engine.camera.fov)) / this.engine.renderer.domElement.clientHeight;
+    this.yaw += (event.clientX - look.x) * perPixel;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + (event.clientY - look.y) * perPixel, -1.35, 1.35);
+    look.x = event.clientX;
+    look.y = event.clientY;
+  }
+
+  private walk(dt: number): void {
+    const ahead = THREE.MathUtils.clamp(this.axis('KeyW', 'KeyS') + this.axis('ArrowUp', 'ArrowDown') + this.stick.ahead, -1, 1);
+    const side = THREE.MathUtils.clamp(this.axis('KeyD', 'KeyA') + this.stick.side, -1, 1);
+    this.yaw += this.axis('ArrowLeft', 'ArrowRight') * 1.5 * dt;
+    const effort = Math.min(1, Math.hypot(ahead, side));
+    if (effort > 0) {
+      this.poiId = null;
+      this.serial++;
+      const turn = Math.atan2(side, ahead);
+      const way = ((this.hurried ? RUN_SPEED : WALK_SPEED) * effort * dt) / AMAH;
+      // Small steps, so that a slow frame cannot carry him through a wall.
+      const steps = Math.max(1, Math.ceil(way / 0.25));
+      const dx = (-Math.sin(this.yaw - turn) * way) / steps;
+      const dz = (-Math.cos(this.yaw - turn) * way) / steps;
+      for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, dx, dz);
+    }
+    this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, this.feet[1] + EYE, 12, dt);
+    const { position, target } = this.walkView();
+    this.place(new THREE.Vector3(...position), new THREE.Vector3(...target));
+  }
+
   private moveByKeys(dt: number): void {
-    const axis = (positive: string, negative: string) =>
-      (this.keys.has(positive) ? 1 : 0) - (this.keys.has(negative) ? 1 : 0);
-    const ahead = axis('KeyW', 'KeyS');
-    const side = axis('KeyD', 'KeyA');
-    const rise = axis('KeyE', 'KeyQ');
+    const ahead = this.axis('KeyW', 'KeyS') + this.stick.ahead;
+    const side = this.axis('KeyD', 'KeyA') + this.stick.side;
+    const rise = this.axis('KeyE', 'KeyQ');
     if (!ahead && !side && !rise) return;
     this.poiId = null;
+    this.serial++;
     this.fixedFov = null;
     const camera = this.engine.camera;
     const forward = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
     const right = new THREE.Vector3().crossVectors(forward, UP);
-    const move = forward.multiplyScalar(ahead).addScaledVector(right, side).addScaledVector(UP, rise).normalize();
+    const move = forward.multiplyScalar(ahead).addScaledVector(right, side).addScaledVector(UP, rise).clampLength(0, 1);
     const distance = camera.position.distanceTo(this.controls.target);
-    const base = interiorAmount(camera.position) > 0.5 ? 4 : THREE.MathUtils.clamp(distance * 0.9, 5, 60);
-    const fast = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 3 : 1;
-    move.multiplyScalar(base * fast * dt);
+    const base = interiorAmount(camera.position, this.era) > 0.5 ? 4 : THREE.MathUtils.clamp(distance * 0.9, 5, 60);
+    move.multiplyScalar(base * (this.hurried ? 3 : 1) * dt);
     camera.position.add(move);
     this.controls.target.add(move);
   }

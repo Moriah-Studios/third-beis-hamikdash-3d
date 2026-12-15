@@ -9,7 +9,7 @@ At dawn the camera looks west from Har HaZeisim. The two eastern gates line up w
 This Three.js model offers one way to study Yechezkel’s vision in three dimensions. The film has sixteen chapters with Hebrew and English titles. The [source catalog](docs/SOURCES_CATALOG.md) connects 68 features and activities to their texts, with 90 finer details and a [chapter index](docs/SOURCES_CATALOG.md#film).
 
 > **How to read the reconstruction**  
-> Rambam explains in [*Hilchos Beis HaBechirah* 1:4](https://www.sefaria.org/Mishneh_Torah,_The_Chosen_Temple.1.4) that parts of the future House remain obscure. The model distinguishes the prophet’s measurements, precedents from earlier sanctuaries and choices made for the film. It offers no ruling about construction, entry or the order of the avodah.
+> Rambam explains in *Hilchos Beis HaBechirah* 1:4 that parts of the future House remain obscure. The model distinguishes the prophet’s measurements, precedents from earlier sanctuaries and choices made for the film. It offers no ruling about construction, entry or the order of the avodah.
 
 ## Click-to-Inspect Torah Source Explorer
 
