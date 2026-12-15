@@ -20,14 +20,10 @@
  */
 import './styles/main.css';
 import * as THREE from 'three';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { buildAvodahSequences } from './builders/avodahSequences';
 import { buildKohanim } from './builders/kohanim';
 import { buildSacredVessels } from './builders/sacredVessels';
-import { buildShittahVisuals } from './builders/shittahVisuals';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
-import { buildTempleEras } from './builders/templeEras';
-import { CinematicFlythrough } from './cinematic/flythrough';
+import { CinematicFlythrough, lightingAt } from './cinematic/flythrough';
 import type { LightingChoice } from './cinematic/flythrough';
 import { AMAH, FLYTHROUGH_SECONDS, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from './data/eras';
@@ -60,8 +56,8 @@ export interface TempleAppApi {
   setCamera(pos: [number, number, number], target: [number, number, number], fov?: number): void;
   setLighting(preset: TimeOfDay): void;
   setHudMode(mode: HudMode): void;
-  /** Draw the current state synchronously. */
-  renderFrame(): void;
+  /** Draw synchronously unless a requested scene module is still loading. */
+  renderFrame(): void | Promise<void>;
   /** Counts for the last drawn frame, over all passes. `chapter` is the chapter id. */
   getStats(): { triangles: number; calls: number; chapter: string };
   /** Binary glTF of the architecture, vessels and kohanim (no terrain or sky). Metres, Y up. */
@@ -72,11 +68,11 @@ export interface TempleAppApi {
   openTab(tab: 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah'): boolean;
   setLanguage(lang: Lang): void;
   /** Show one of the four eras and go to its overview. */
-  setEra(era: TempleEraId): void;
+  setEra(era: TempleEraId): Promise<void>;
   /** Change some readings, or all of them by a preset. Returns to Bayis Shlishi. */
-  setShittah(options: Partial<ShittahOptions> | ShittahPresetId): void;
+  setShittah(options: Partial<ShittahOptions> | ShittahPresetId): Promise<void>;
   /** Show a stage of a sequence and hold it. The stage counts from 0. */
-  startSequence(id: SequenceId, stageIndex?: number): void;
+  startSequence(id: SequenceId, stageIndex?: number): Promise<void>;
   exitSequence(): void;
   setQuality(quality: QualityPreset): void;
   /** Go on foot or fly, in explore mode. False where nobody can walk. */
@@ -160,11 +156,9 @@ function writeShittah(options: ShittahOptions): string {
 
 type Temple = Required<Omit<TempleAppApi, 'ready' | 'duration'>>;
 
-function status(message: string): Promise<void> {
+function status(message: string): void {
   const node = document.getElementById('loader-status');
   if (node) node.textContent = message;
-  // A timer, not requestAnimationFrame: background and headless tabs throttle frames.
-  return new Promise((resolve) => window.setTimeout(resolve, 32));
 }
 
 /** No trees or rocks in the stream east of the mount. */
@@ -227,6 +221,7 @@ function sampledLike(canvas: HTMLCanvasElement, source: THREE.Texture): THREE.Ca
 
 /** Export the groups as binary glTF. Changes to the scene are undone afterwards. */
 async function exportModel(roots: THREE.Object3D[]): Promise<ArrayBuffer> {
+  const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
   const hidden: THREE.Object3D[] = [];
   const materials = new Set<THREE.Material>();
   const withTangents = new Set<THREE.Material>();
@@ -326,10 +321,26 @@ async function boot(): Promise<Temple> {
   const ui = document.getElementById('ui');
   if (!container || !ui) throw new Error('index.html must contain #app and #ui');
 
-  await status(t(lang, 'loadingMountain'));
+  const fonts = Promise.all([
+    document.fonts.load('500 16px "Cinzel Variable"'),
+    document.fonts.load('400 16px "Cormorant Garamond Variable"'),
+    document.fonts.load('italic 400 16px "Cormorant Garamond Variable"'),
+    document.fonts.load('400 16px "Inter Variable"'),
+    document.fonts.load('500 16px "Frank Ruhl Libre Variable"', 'בֵּית'),
+  ]);
+
+  // Start the engine and the flythrough under the same light, including deep links.
+  const asked = params.get('seq') ?? '';
+  const startId = Object.hasOwn(AVODAH_SEQUENCES, asked) ? asked as SequenceId : null;
+  const stageIndex = (id: SequenceId, index: number) =>
+    THREE.MathUtils.clamp(Math.trunc(index) || 0, 0, AVODAH_SEQUENCES[id].stages.length - 1);
+  const startStage = startId ? stageIndex(startId, Number(params.get('stage'))) : 0;
+  const firstLight = startId ? AVODAH_SEQUENCES[startId].stages[startStage].sceneState.lighting
+    : startLighting ?? lightingAt(startTime);
+  status(t(lang, 'loadingMountain'));
   const engine = new TempleEngine({
     container,
-    timeOfDay: startLighting ?? 'tamid_morning',
+    timeOfDay: firstLight,
     pixelRatio: deterministic ? 1 : undefined,
     terrain: { keepClear: inStream },
     // The engine reads `?q=` by itself. Phones and tablets start one step lower than desktops.
@@ -339,14 +350,14 @@ async function boot(): Promise<Temple> {
   // The terrain already uses the engine's library, so everything else shares it.
   const materials = engine.materials;
 
-  await status(t(lang, 'loadingMaterials'));
+  status(t(lang, 'loadingMaterials'));
   const skinMaps = await loadPhotorealisticTextures(materials, engine.renderer);
 
-  await status(t(lang, 'loadingHouse'));
+  status(t(lang, 'loadingHouse'));
   const architecture = buildTempleArchitecture(materials);
-  await status(t(lang, 'loadingVessels'));
+  status(t(lang, 'loadingVessels'));
   const vessels = buildSacredVessels(materials);
-  await status(t(lang, 'loadingKohanim'));
+  status(t(lang, 'loadingKohanim'));
   const kohanim = buildKohanim(materials, skinMaps);
   const modules = [architecture, vessels, kohanim];
   for (const module of modules) {
@@ -360,23 +371,10 @@ async function boot(): Promise<Temple> {
 
   // Readings, guided sequences and earlier Temples. At their defaults nothing differs from the plain model.
   const bases = { architecture: architecture.group, vessels: vessels.group, kohanim: kohanim.group };
-  const shittahVisuals = buildShittahVisuals(materials, bases);
-  const avodahSequences = buildAvodahSequences(materials, skinMaps, bases);
-  for (const extra of [shittahVisuals, avodahSequences]) {
-    engine.scene.add(extra.group);
-    engine.addAnimated(extra);
-    engine.visibility.add(extra.group);
-    engine.onAtmosphere((state) => extra.setAtmosphere?.(state));
-  }
-  const thirdTemple = [...modules.map((module) => module.group), shittahVisuals.group, avodahSequences.group, beams];
-  // Each earlier era is built when it is first shown.
-  const templeEras = buildTempleEras(materials, thirdTemple);
-  engine.scene.add(templeEras.group);
-  engine.addAnimated(templeEras);
-  engine.onAtmosphere((state) => templeEras.setAtmosphere(state));
-
-  const film = new CinematicFlythrough(engine, { deterministic, lighting: startLighting });
-
+  const thirdTemple = [...modules.map((module) => module.group), beams];
+  const modelRoots = [...thirdTemple];
+  const pickRoots = [...modelRoots, ...(engine.terrain ? [engine.terrain.group] : [])];
+  const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
   const audio = new TempleAudio();
 
   // ------------------------------------------------------------------------
@@ -388,11 +386,68 @@ async function boot(): Promise<Temple> {
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
   let sequence: { id: SequenceId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice } | null = null;
 
+  // Camera, HUD and share links change synchronously. A first import applies
+  // the *current* state, even if the viewer switched away while it loaded.
+  const pending = new Set<Promise<void>>();
+  function onDemand<T>(load: () => Promise<T>, apply: (controller: T) => void) {
+    let controller: T | undefined;
+    let loading: Promise<void> | undefined;
+    return (needed: boolean): void => {
+      if (controller) return apply(controller);
+      if (!needed || loading) return;
+      const task = load().then((loaded) => {
+        controller = loaded;
+        apply(loaded);
+      }).finally(() => {
+        pending.delete(task);
+        loading = undefined;
+      });
+      loading = task;
+      pending.add(task);
+    };
+  }
+
+  function attach<T extends {
+    group: THREE.Group;
+    update(elapsed: number): void;
+    setAtmosphere?: Parameters<TempleEngine['onAtmosphere']>[0];
+  }>(extra: T, third: boolean): T {
+    modelRoots.push(extra.group);
+    pickRoots.push(extra.group);
+    if (third) {
+      thirdTemple.push(extra.group);
+      extra.group.visible = era === 'bayis_shlishi';
+      engine.visibility.add(extra.group);
+    }
+    engine.scene.add(extra.group);
+    engine.addAnimated(extra);
+    engine.onAtmosphere((state) => extra.setAtmosphere?.(state));
+    return extra;
+  }
+
+  const syncEra = onDemand(
+    async () => attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple), false),
+    (controller) => controller.setEra(era),
+  );
+  const syncShittah = onDemand(
+    async () => attach((await import('./builders/shittahVisuals')).buildShittahVisuals(materials, bases), true),
+    (controller) => controller.apply(shittah),
+  );
+  const syncSequence = onDemand(
+    async () => attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, skinMaps, bases), true),
+    (controller) => {
+      if (!sequence) return controller.apply(DEFAULT_SEQUENCE_STATE);
+      const { id, stage } = sequence;
+      const { sceneState } = AVODAH_SEQUENCES[id].stages[stage];
+      controller.apply({ ...sceneState, active: true, sequenceId: id, stageIndex: stage });
+    },
+  );
+
   const setEra = (next: TempleEraId, fly: boolean): void => {
     if (next !== 'bayis_shlishi') exitSequence();
     if (next !== era) {
       era = next;
-      templeEras.setEra(next);
+      syncEra(next !== 'bayis_shlishi');
       film.setEra(next);
     }
     if (fly) {
@@ -404,35 +459,36 @@ async function boot(): Promise<Temple> {
   const setShittah = (options: Partial<ShittahOptions>): void => {
     const turned = options.keveshDirection !== undefined && options.keveshDirection !== shittah.keveshDirection;
     shittah = { ...shittah, ...options };
-    shittahVisuals.apply(shittah);
+    syncShittah(SHITTAH_CONTROLS.some(({ key }) => shittah[key] !== DEFAULT_SHITTAH[key]));
     if (turned) film.setKevesh(shittah.keveshDirection);
     setEra('bayis_shlishi', false);
   };
 
-  const startSequence = (id: SequenceId, index: number, playing: boolean): void => {
+  const startSequence = (
+    id: SequenceId, index: number, playing: boolean, lighting: LightingChoice = sequence?.lighting ?? film.lighting,
+  ): void => {
     const { stages } = AVODAH_SEQUENCES[id];
-    const stage = THREE.MathUtils.clamp(Math.trunc(index) || 0, 0, stages.length - 1);
+    const stage = stageIndex(id, index);
     const { sceneState, cameraAmos: { pos, target, fov } } = stages[stage]!;
     setEra('bayis_shlishi', false);
     film.pause();
-    const lighting = sequence?.lighting ?? film.lighting;
-    avodahSequences.apply({ ...sceneState, active: true, sequenceId: id, stageIndex: stage });
     film.flyTo(meters(pos), meters(target), fov);
     film.setLighting(sceneState.lighting);
     sequence = { id, stage, playing, seconds: 0, lighting };
+    syncSequence(true);
   };
 
   const exitSequence = (): void => {
     if (!sequence) return;
     const { lighting } = sequence;
     sequence = null;
-    avodahSequences.apply(DEFAULT_SEQUENCE_STATE);
+    syncSequence(false);
     film.setLighting(lighting);
   };
 
   /** Move a playing sequence on. The time of a stage starts when the camera has arrived. */
   const advanceSequence = (dt: number): void => {
-    if (!sequence?.playing || film.flying) return;
+    if (!sequence?.playing || film.flying || pending.size) return;
     const { stages } = AVODAH_SEQUENCES[sequence.id];
     const { durationSec } = stages[sequence.stage]!;
     sequence.seconds = Math.min(durationSec, sequence.seconds + dt);
@@ -519,16 +575,22 @@ async function boot(): Promise<Temple> {
   let exporting: Promise<ArrayBuffer> | null = null;
   const draw = () => {
     // The exporter borrows materials and hides effects; keep the last frame up.
-    if (exporting) return;
+    if (exporting || pending.size) return;
     engine.renderer.info.reset();
     engine.render();
   };
+  const settleScene = async (): Promise<void> => {
+    while (pending.size) await Promise.all(pending);
+    settle();
+  };
   const refresh = () => {
+    if (pending.size) return settleScene().then(draw);
     settle();
     draw();
   };
-  const exportGLB = () => {
-    const roots = [...thirdTemple, templeEras.group].filter((root) => root !== beams && root.visible);
+  const exportGLB = async () => {
+    if (pending.size) await settleScene();
+    const roots = modelRoots.filter((root) => root !== beams && root.visible);
     exporting ??= exportModel(roots).finally(() => {
       exporting = null;
     });
@@ -570,7 +632,7 @@ async function boot(): Promise<Temple> {
   });
 
   // The hills are in the list so that they hide what stands behind them.
-  const picker = new SourcePicker([...thirdTemple, templeEras.group, ...(engine.terrain ? [engine.terrain.group] : [])], engine.camera);
+  const picker = new SourcePicker(pickRoots, engine.camera);
   const inspector = new SceneInspector({
     canvas: engine.renderer.domElement,
     picker,
@@ -593,19 +655,15 @@ async function boot(): Promise<Temple> {
   window.addEventListener('resize', resize);
   engine.resize();
 
-  // Bake every light preset now, so no film cut stalls later.
-  await status(t(lang, 'loadingLight'));
-  for (const preset of TIMES_OF_DAY) {
-    engine.setTimeOfDay(preset);
-    await status(t(lang, 'loadingLight'));
-  }
+  status(t(lang, 'loadingLight'));
   film.seek(startTime);
+  if (!startId && !startLighting) film.setLighting('auto');
   // What the address asks for. The camera comes last, because the rest may move it.
   setShittah(readShittah(params.get('shittah') ?? ''));
   const startEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id ?? 'bayis_shlishi';
-  if (startEra !== 'bayis_shlishi') setEra(startEra, true);
-  const asked = params.get('seq') ?? '';
-  if (Object.hasOwn(AVODAH_SEQUENCES, asked)) startSequence(asked as SequenceId, Number(params.get('stage') ?? 0), false);
+  if (!startId && startEra !== 'bayis_shlishi') setEra(startEra, true);
+  if (startId) startSequence(startId, startStage, false, startLighting ?? 'auto');
+  await Promise.all(pending);
   film.land();
   const [at, look] = [point('at'), point('look')];
   if (at) {
@@ -617,14 +675,7 @@ async function boot(): Promise<Temple> {
     film.setWalking(true);
     film.land();
   }
-  await engine.renderer.compileAsync(engine.scene, engine.camera);
-  await Promise.all([
-    document.fonts.load('500 16px "Cinzel Variable"'),
-    document.fonts.load('400 16px "Cormorant Garamond Variable"'),
-    document.fonts.load('italic 400 16px "Cormorant Garamond Variable"'),
-    document.fonts.load('400 16px "Inter Variable"'),
-    document.fonts.load('500 16px "Frank Ruhl Libre Variable"', 'בֵּית'),
-  ]);
+  await fonts;
   await document.fonts.ready;
   refresh();
   document.body.classList.add('is-ready');
@@ -681,15 +732,15 @@ async function boot(): Promise<Temple> {
     },
     setEra(next) {
       setEra(next, true);
-      settle();
+      return settleScene();
     },
     setShittah(options) {
       setShittah(typeof options === 'string' ? readShittah(options) : options);
-      settle();
+      return settleScene();
     },
     startSequence(id, stageIndex = 0) {
       startSequence(id, stageIndex, false);
-      settle();
+      return settleScene();
     },
     exitSequence() {
       exitSequence();
@@ -722,7 +773,7 @@ const ready = boot().then(
     document.body.classList.add('is-failed');
     // The text of an error is in English, so the Hebrew page leaves it to the console.
     const reason = lang === 'en' ? `: ${error instanceof Error ? error.message : String(error)}` : '';
-    void status(t(lang, 'loadingFailed') + reason);
+    status(t(lang, 'loadingFailed') + reason);
     console.error(error);
     throw error;
   },

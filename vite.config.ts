@@ -11,5 +11,24 @@ export default defineConfig({
     outDir: 'dist',
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 1600,
+    rollupOptions: {
+      output: {
+        // Rolldown follows dependencies recursively in manualChunks. Let
+        // import() split the four optional entries so they stay off the
+        // preload list and cannot pull shared scene code into a lazy chunk.
+        manualChunks(id) {
+          if (id.includes('/node_modules/three/') && !id.endsWith('/GLTFExporter.js')) return 'three-vendor';
+        },
+        chunkFileNames({ name }) {
+          const lazy: Record<string, string> = {
+            GLTFExporter: 'gltf-exporter',
+            templeEras: 'eras',
+            shittahVisuals: 'shittos-3d',
+            avodahSequences: 'avodah-3d',
+          };
+          return `assets/${lazy[name] ?? '[name]'}-[hash].js`;
+        },
+      },
+    },
   },
 });

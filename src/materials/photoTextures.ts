@@ -17,7 +17,7 @@
  * maps stay in place.
  */
 import * as THREE from 'three';
-import type { MaterialLibrary } from './textures';
+import { disposeMaps, type MaterialLibrary, type MaterialName } from './textures';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -51,7 +51,7 @@ const FILES = {
 type PhotoName = keyof typeof FILES;
 
 /** Derived maps are never larger than this, which keeps start-up fast. */
-const DERIVED_SIZE = 512;
+const DERIVED_SIZE = 256;
 
 // ---------------------------------------------------------------------------
 // Reading pixels
@@ -93,10 +93,11 @@ function readPixels(texture: THREE.Texture): Pixels | null {
   }
 }
 
-function luminance({ data }: Pixels): Float32Array {
-  const out = new Float32Array(data.length / 4);
+function luminance({ data }: Pixels): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(data.length / 4);
   for (let i = 0, o = 0; i < out.length; i++, o += 4) {
-    out[i] = (data[o]! * 0.2126 + data[o + 1]! * 0.7152 + data[o + 2]! * 0.0722) / 255;
+    // Rec. 709, scaled to 16-bit integer coefficients.
+    out[i] = (13933 * data[o] + 46871 * data[o + 1] + 4732 * data[o + 2] + 32768) >>> 16;
   }
   return out;
 }
@@ -111,19 +112,19 @@ function neighbours(size: number, wrap: boolean, radius: number): Int32Array {
 }
 
 /** Separable box blur with a running sum. */
-function boxBlur(src: Float32Array, w: number, h: number, radius: number, wrapX: boolean, wrapY: boolean): Float32Array {
+function boxBlur(src: Uint8ClampedArray, w: number, h: number, radius: number, wrapX: boolean, wrapY: boolean): Float32Array {
   const xs = neighbours(w, wrapX, radius + 1);
   const ys = neighbours(h, wrapY, radius + 1);
   const at = radius + 1;
-  const norm = 1 / (radius * 2 + 1);
-  const mid = new Float32Array(src.length);
+  const norm = 1 / (radius * 2 + 1) ** 2;
+  const mid = new Uint16Array(src.length);
   const out = new Float32Array(src.length);
   for (let y = 0; y < h; y++) {
     const row = y * w;
     let sum = 0;
     for (let k = -radius; k <= radius; k++) sum += src[row + xs[k + at]!]!;
     for (let x = 0; x < w; x++) {
-      mid[row + x] = sum * norm;
+      mid[row + x] = sum;
       sum += src[row + xs[x + radius + 1 + at]!]! - src[row + xs[x - radius + at]!]!;
     }
   }
@@ -165,63 +166,6 @@ function linearTexture(data: Uint8ClampedArray<ArrayBuffer>, w: number, h: numbe
   return t;
 }
 
-const normalCache = new WeakMap<THREE.Texture, Map<number, THREE.CanvasTexture>>();
-
-/**
- * Tangent-space normal map from the brightness of an image: light areas stand
- * out and dark joints sink in. `strength` scales the slope. Results are cached
- * per texture. An image that cannot be read gives a flat normal map.
- */
-function normalFromAlbedo(tex: THREE.Texture, strength = 2.0): THREE.CanvasTexture {
-  const cached = normalCache.get(tex)?.get(strength);
-  if (cached) return cached;
-  const pixels = readPixels(tex);
-  let result: THREE.CanvasTexture;
-  if (!pixels) {
-    result = linearTexture(new Uint8ClampedArray([128, 128, 255, 255]), 1, 1, tex);
-  } else {
-    const { width: w, height: h } = pixels;
-    const wrapX = tex.wrapS !== THREE.ClampToEdgeWrapping;
-    const wrapY = tex.wrapT !== THREE.ClampToEdgeWrapping;
-    const lum = luminance(pixels);
-    const soft = boxBlur(lum, w, h, 1, wrapX, wrapY);
-    // Most of the slope comes from the softened image, so JPEG noise does not sparkle.
-    const height = new Float32Array(lum.length);
-    for (let i = 0; i < height.length; i++) height[i] = soft[i]! * 0.65 + lum[i]! * 0.35;
-    const xs = neighbours(w, wrapX, 1);
-    const ys = neighbours(h, wrapY, 1);
-    const out = new Uint8ClampedArray(w * h * 4);
-    // Image rows run downwards. With flipY they run against V, which flips the sign of the slope.
-    const signY = tex.flipY ? 1 : -1;
-    const gain = strength * (Math.max(w, h) / DERIVED_SIZE);
-    for (let y = 0, o = 0; y < h; y++) {
-      const up = ys[y]! * w;
-      const here = y * w;
-      const down = ys[y + 2]! * w;
-      for (let x = 0; x < w; x++, o += 4) {
-        const l = xs[x]!;
-        const r = xs[x + 2]!;
-        const gx = height[up + r]! + 2 * height[here + r]! + height[down + r]!
-          - height[up + l]! - 2 * height[here + l]! - height[down + l]!;
-        const gy = height[down + l]! + 2 * height[down + x]! + height[down + r]!
-          - height[up + l]! - 2 * height[up + x]! - height[up + r]!;
-        const nx = -gx * gain;
-        const ny = signY * gy * gain;
-        const k = 1 / Math.sqrt(nx * nx + ny * ny + 1);
-        out[o] = (nx * k * 0.5 + 0.5) * 255;
-        out[o + 1] = (ny * k * 0.5 + 0.5) * 255;
-        out[o + 2] = (k * 0.5 + 0.5) * 255;
-        out[o + 3] = 255;
-      }
-    }
-    result = linearTexture(out, w, h, tex);
-  }
-  let perTexture = normalCache.get(tex);
-  if (!perTexture) normalCache.set(tex, (perTexture = new Map()));
-  perTexture.set(strength, result);
-  return result;
-}
-
 interface SurfaceOptions {
   /** How much smoother the brightest parts are than the darkest, 0..1. */
   polish?: number;
@@ -231,37 +175,105 @@ interface SurfaceOptions {
   metal?: 'all' | 'thread' | 'none';
 }
 
-/** Packed occlusion, roughness and metalness from the same image. */
-function surfaceFromAlbedo(tex: THREE.Texture, options: SurfaceOptions): THREE.CanvasTexture | null {
+interface DerivedMaps {
+  // Keep the slopes so a second strength (e.g. garment linen) needs no new
+  // readback, blur or Sobel pass. Heights use 4 fractional bits.
+  slopes: Int16Array;
+  normals: Map<number, THREE.CanvasTexture>;
+  surface: THREE.CanvasTexture | null;
+  width: number;
+  height: number;
+}
+
+const derived = new WeakMap<THREE.Texture, DerivedMaps>();
+
+function encodeNormal(out: Uint8ClampedArray, o: number, x: number, y: number): void {
+  const k = 127.5 / Math.sqrt(x * x + y * y + 1);
+  out[o] = x * k + 127.5;
+  out[o + 1] = y * k + 127.5;
+  out[o + 2] = k + 127.5;
+  out[o + 3] = 255;
+}
+
+/** One readback and one shared output pass for the normal and packed surface. */
+function derive(tex: THREE.Texture, strength: number, options?: SurfaceOptions): DerivedMaps {
+  const cached = derived.get(tex);
+  if (cached) return cached;
   const pixels = readPixels(tex);
-  if (!pixels) return null;
-  const { polish = 0.2, cavity = 1.2, metal = 'none' } = options;
+  if (!pixels) {
+    const flat: DerivedMaps = { slopes: new Int16Array(2), normals: new Map(), surface: null, width: 1, height: 1 };
+    derived.set(tex, flat);
+    return flat;
+  }
+
   const { width: w, height: h, data } = pixels;
+  const { polish = 0.2, cavity = 1.2, metal = 'none' } = options ?? {};
   const wrapX = tex.wrapS !== THREE.ClampToEdgeWrapping;
   const wrapY = tex.wrapT !== THREE.ClampToEdgeWrapping;
   const lum = luminance(pixels);
-  const around = boxBlur(lum, w, h, Math.round(w / 48), wrapX, wrapY);
-  const out = new Uint8ClampedArray(w * h * 4);
-  for (let i = 0, o = 0; i < lum.length; i++, o += 4) {
-    const delta = lum[i]! - around[i]!;
-    const occlusion = 1 - Math.min(0.65, Math.max(0, -delta) * cavity * 2);
-    // Raised, worn areas are smoother. Hollows hold dust and stay rough.
-    let rough = 1 - polish * Math.min(1, Math.max(0, 0.5 + delta * 4));
-    let metalness = metal === 'all' ? 1 : 0;
-    if (metal === 'thread') {
-      const r = data[o]! / 255;
-      const g = data[o + 1]! / 255;
-      const b = data[o + 2]! / 255;
-      const gold = THREE.MathUtils.smoothstep(r - b, 0.14, 0.34) * THREE.MathUtils.smoothstep(g - b, 0.08, 0.22);
-      metalness = gold;
-      rough *= 1 - gold * 0.45;
+  // Downsampling the gold relief already filters its fine engraving. A
+  // second blur flattens the highlights at this resolution.
+  const soft = metal === 'all' ? lum : boxBlur(lum, w, h, 1, wrapX, wrapY);
+  const around = options && boxBlur(lum, w, h, Math.round(w / 48), wrapX, wrapY);
+  // Retain the original 65% smoothing to suppress high-frequency sparkle.
+  const height = new Uint16Array(w * h);
+  for (let i = 0; i < height.length; i++) height[i] = Math.round(16 * (soft[i] * 0.65 + lum[i] * 0.35));
+  const xs = neighbours(w, wrapX, 1);
+  const ys = neighbours(h, wrapY, 1);
+  const slopes = new Int16Array(w * h * 2);
+  const normal = new Uint8ClampedArray(w * h * 4);
+  const packed = options && new Uint8ClampedArray(normal.length);
+  const gain = strength * Math.max(w, h) / (DERIVED_SIZE * 255 * 16);
+  const signY = tex.flipY ? 1 : -1;
+  for (let y = 0, i = 0, o = 0; y < h; y++) {
+    const up = ys[y] * w;
+    const row = y * w;
+    const down = ys[y + 2] * w;
+    for (let x = 0; x < w; x++, i++, o += 4) {
+      const l = xs[x];
+      const r = xs[x + 2];
+      const nx = height[up + l] + 2 * height[row + l] + height[down + l]
+        - height[up + r] - 2 * height[row + r] - height[down + r];
+      const ny = signY * (height[down + l] + 2 * height[down + x] + height[down + r]
+        - height[up + l] - 2 * height[up + x] - height[up + r]);
+      slopes[i * 2] = nx;
+      slopes[i * 2 + 1] = ny;
+      encodeNormal(normal, o, nx * gain, ny * gain);
+      if (!packed || !around) continue;
+      const delta = (lum[i] - around[i]) / 255;
+      let rough = 1 - polish * Math.min(1, Math.max(0, 0.5 + delta * 4));
+      let metalness = metal === 'all' ? 1 : 0;
+      if (metal === 'thread') {
+        const b = data[o + 2];
+        metalness = THREE.MathUtils.smoothstep((data[o] - b) / 255, 0.14, 0.34)
+          * THREE.MathUtils.smoothstep((data[o + 1] - b) / 255, 0.08, 0.22);
+        rough *= 1 - metalness * 0.45;
+      }
+      packed[o] = 255 * (1 - Math.min(0.65, Math.max(0, -delta) * cavity * 2));
+      packed[o + 1] = rough * 255;
+      packed[o + 2] = metalness * 255;
+      packed[o + 3] = 255;
     }
-    out[o] = occlusion * 255;
-    out[o + 1] = rough * 255;
-    out[o + 2] = metalness * 255;
-    out[o + 3] = 255;
   }
-  return linearTexture(out, w, h, tex);
+  const normals = new Map([[strength, linearTexture(normal, w, h, tex)]]);
+  const surface = packed ? linearTexture(packed, w, h, tex) : null;
+  const result = { slopes, normals, surface, width: w, height: h };
+  derived.set(tex, result);
+  return result;
+}
+
+function normalFromAlbedo(tex: THREE.Texture, strength = 2): THREE.CanvasTexture {
+  const { normals, slopes, width, height } = derive(tex, strength);
+  const cached = normals.get(strength);
+  if (cached) return cached;
+  const gain = strength * Math.max(width, height) / (DERIVED_SIZE * 255 * 16);
+  const out = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < slopes.length; i += 2) {
+    encodeNormal(out, i * 2, slopes[i] * gain, slopes[i + 1] * gain);
+  }
+  const normal = linearTexture(out, width, height, tex);
+  normals.set(strength, normal);
+  return normal;
 }
 
 // ---------------------------------------------------------------------------
@@ -278,10 +290,10 @@ interface Upgrade extends SurfaceOptions {
 
 function upgrade(material: THREE.MeshStandardMaterial, photo: THREE.Texture | null, options: Upgrade): void {
   if (!photo) return;
-  const surface = surfaceFromAlbedo(photo, options);
+  const { surface } = derive(photo, options.strength, options);
   // Without a packed map the old one would multiply the new roughness, so keep the whole fallback.
   if (!surface) return;
-  const old = new Set([material.map, material.normalMap, material.aoMap, material.roughnessMap, material.metalnessMap]);
+  disposeMaps(material);
   material.map = photo;
   material.normalMap = normalFromAlbedo(photo, options.strength);
   material.normalScale.set(1, 1);
@@ -292,7 +304,6 @@ function upgrade(material: THREE.MeshStandardMaterial, photo: THREE.Texture | nu
   material.metalness = options.metalness ?? 0;
   material.color.setRGB(...(options.tint ?? [1, 1, 1]));
   material.needsUpdate = true;
-  for (const texture of old) texture?.dispose();
 }
 
 /** One flat colour, for a face whose photo is missing. */
@@ -321,7 +332,7 @@ export async function loadPhotorealisticTextures(
   const pictures = new Set<PhotoName>(['paroches', 'choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
 
   const load = async (name: PhotoName): Promise<[PhotoName, THREE.Texture | null]> => {
-    const url = `./textures/${FILES[name]}.jpg`;
+    const url = `./textures/${FILES[name]}.webp`;
     try {
       const t = await loader.loadAsync(url);
       t.name = FILES[name];
@@ -342,9 +353,9 @@ export async function loadPhotorealisticTextures(
     await Promise.all((Object.keys(FILES) as PhotoName[]).map(load)),
   ) as Record<PhotoName, THREE.Texture | null>;
 
-  const apply = (name: keyof MaterialLibrary & string, photo: PhotoName, options: Upgrade): void => {
+  const apply = (name: MaterialName, photo: PhotoName, options: Upgrade): void => {
     try {
-      upgrade(materials[name as 'marbleWaveWall'], photos[photo], options);
+      upgrade(materials[name], photos[photo], options);
     } catch (error) {
       console.warn(`Could not upgrade ${name}. The procedural version stays in use.`, error);
     }
@@ -352,7 +363,7 @@ export async function loadPhotorealisticTextures(
   apply('marbleWaveWall', 'marbleWave', { strength: 1.1, roughness: 0.26, polish: 0.3 });
   apply('jerusalemLimestone', 'limestone', { strength: 2.0, roughness: 0.78, polish: 0.15, cavity: 1.5 });
   apply('goldCheruvimRelief', 'goldRelief', {
-    strength: 3.2, roughness: 0.24, metalness: 0.9, metal: 'all', polish: 0.35, cavity: 1.6, tint: [1.5, 1.4, 1.15],
+    strength: 2.15, roughness: 0.24, metalness: 0.9, metal: 'all', polish: 0.35, cavity: 1.6, tint: [1.5, 1.4, 1.15],
   });
   apply('parochesTapestry', 'paroches', {
     strength: 1.2, roughness: 0.85, metalness: 0.45, metal: 'thread', polish: 0.1, cavity: 0.6, tint: [1.15, 1.12, 1.15],
