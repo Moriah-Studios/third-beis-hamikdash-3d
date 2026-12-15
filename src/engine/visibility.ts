@@ -18,7 +18,9 @@
  * What is in the frame depends only on the camera, the light and the frame size.
  */
 import * as THREE from 'three';
+import { bindAnimation } from '../materials/shaders';
 import { HEICHAL, KODESH_HAKODASHIM, PARTITION, ULAM, amah } from '../data/dimensions';
+import type { TempleEraId } from '../data/eras';
 import type { Bounds } from '../data/dimensions';
 
 // ---------------------------------------------------------------------------
@@ -185,6 +187,8 @@ interface Marks {
   worldBounds?: THREE.Box3;
   /** Width of the thinnest part that casts a shadow, in metres. Below a pixel it is left out. */
   shadowWidth?: number;
+  /** Opt a small silhouette into the sun pass even below the normal size limit. */
+  essentialShadow?: boolean;
 
   /** A plain stand-in that is drawn into the shadow map and nowhere else. */
   shadowOnly?: boolean;
@@ -265,10 +269,50 @@ const ROOMS = [EVERYWHERE, ULAM.interior, HEICHAL.interior, KODESH_HAKODASHIM.in
 const OUTDOORS = new THREE.Box3(new THREE.Vector3(amah(-56), -1e5, -1e5), new THREE.Vector3(1e5, 1e5, 1e5));
 /** Anything wholly within this box can be seen from outside only through an opening. */
 const INSIDE = new THREE.Box3(new THREE.Vector3(amah(-139.9), amah(8), amah(-10.7)), new THREE.Vector3(amah(-54.9), amah(49.8), amah(10.7)));
-const WINDOW_X = [Math.min(...HEICHAL.windows.map((w) => w.x[0])) - 1.2, Math.max(...HEICHAL.windows.map((w) => w.x[1])) + 1.2] as const;
-const WINDOW_Y = [HEICHAL.windows[0]!.y[0] - 1, HEICHAL.windows[0]!.y[1] + 1] as const;
+// Keep the narrow inside edge and the wider splayed outside edge separate.
+// A ray must clear both edges of the SAME window.
+const WINDOWS = HEICHAL.windows.slice(0, 5).map((w) => ({
+  inner: toBox(w), outer: toBox(w, [1.1, 0.9, 0]),
+}));
+const third = { rooms: ROOMS, portals: PORTALS, outside: OUTDOORS, inside: INSIDE, windows: WINDOWS };
+
+type House = typeof third;
+const span = (west: number, east: number, bottom: number, top: number, half: number) =>
+  toBox({ x: [west, east], y: [bottom, top], z: [-half, half] });
+
+/** Earlier houses have their own thresholds, curtain gaps and ceiling heights.
+ * Include jambs and linings in both neighbouring views at a crossing. */
+function house(west: number, floor: number, top: number, half: number, portals: THREE.Box3[],
+  hall = half, windows: House['windows'] = []): House {
+  const rooms = [EVERYWHERE];
+  for (let i = 0; i < portals.length; i++) {
+    const room = span(west, 0, floor, top, i === 0 ? hall : half);
+    room.max.x = portals[i]!.max.x;
+    if (portals[i + 1]) room.min.x = portals[i + 1]!.min.x;
+    rooms.push(room.expandByScalar(amah(1.5)));
+  }
+  const outside = EVERYWHERE.clone();
+  outside.min.x = portals[0]!.min.x - amah(1);
+  const inside = span(west, 0, floor, top, half);
+  inside.max.x = portals[0]!.min.x;
+  return { rooms, portals, outside, inside, windows };
+}
+
+const HOUSES: Record<TempleEraId, House> = {
+  bayis_shlishi: third,
+  mishkan: house(-129, 0, 10.35, 5, [span(-99, -98, 0, 10, 2.6), span(-119, -118.6, 0, 10, 1.85)]),
+  shiloh: house(-129, 0, 10, 5, [span(-99, -97, 0, 7.5, 2.7), span(-119, -118.6, 0, 10, 1.85)]),
+  bayis_rishon: house(-134, 0, 30, 10, [span(-74, -68, 0, 20, 5), span(-114, -112, 0, 10.4, 2.2)], 10,
+    Array.from({ length: 5 }, (_, i) => {
+      const inner = toBox({ x: [-111.5 + 8 * i, -108.5 + 8 * i], y: [20, 26], z: [-16, -10] });
+      return { inner, outer: inner };
+    })),
+  bayis_sheni_ezra: house(-134, 22, 52, 10, [span(-56, -51, 22, 46.6, 7), span(-73, -67, 22, 42, 5), span(-114, -113, 22, 52, 2.4)], 22),
+  bayis_sheni: house(-134, 22, 62, 10, [span(-56, -51, 22, 62, 10), span(-73, -67, 22, 42, 5), span(-114, -113, 22, 62, 2.4)], 45),
+};
 /** Lowest ground that the shadow map covers. */
 const SHADOW_FLOOR = amah(-4);
+const MOUNT = new THREE.Box3(new THREE.Vector3(-124, -2, -124), new THREE.Vector3(124, 56, 124));
 
 /** Light and sight reach a little past the edge of an opening. */
 const OPENING_SLACK = amah(0.6);
@@ -276,7 +320,8 @@ const OPENING_SLACK = amah(0.6);
 /** One part of the world in sight. It is bounded by the frustum and by some planes of the pool. */
 interface View {
   box: THREE.Box3;
-  /** Its number in ROOMS. */
+  receivers: THREE.Box3;
+  /** Its number in the active house. */
   room: number;
   from: number;
   to: number;
@@ -304,6 +349,7 @@ interface Item {
   readonly errors: readonly number[];
   readonly box: THREE.Box3;
   readonly shadowWidth: number;
+  casts: boolean;
   /** It moves within its box, and the box itself may be put elsewhere. */
   readonly moving: boolean;
   /** The object whose visibility stands for the item. */
@@ -331,13 +377,43 @@ const NEAR_SHADOW = 25;
 const SHADOW_INTERVAL = 4;
 /** A live view draws casters up to this far outside of what it needs, so that the map lasts while the camera moves. */
 const SHADOW_MARGIN = 12;
+const MIN_CASTER = 0.35;
+const instance = new THREE.Matrix4();
+const transform = new THREE.Matrix4();
+
+/** Restrict one axis at a time to the part that could lie on the positive
+ * side. Repeating this for all the planes gives a conservative receiver box. */
+function clip(box: THREE.Box3, plane: THREE.Plane): void {
+  const d = reach(plane, box) + 1e-5;
+  if (d < 0) { box.makeEmpty(); return; }
+  const { min, max } = box;
+  const { x, y, z } = plane.normal;
+  if (x > 0) min.x = Math.max(min.x, max.x - d / x);
+  if (x < 0) max.x = Math.min(max.x, min.x - d / x);
+  if (y > 0) min.y = Math.max(min.y, max.y - d / y);
+  if (y < 0) max.y = Math.min(max.y, min.y - d / y);
+  if (z > 0) min.z = Math.max(min.z, max.z - d / z);
+  if (z < 0) max.z = Math.min(max.z, min.z - d / z);
+}
 
 export class VisibilitySet {
   private readonly items: Item[] = [];
+  private readonly groups: { root: THREE.Object3D; items: Item[] }[] = [];
+  private readonly lazyGroups: THREE.Object3D[] = [];
+  private readonly stripped = new WeakSet<THREE.Mesh>();
+  private readonly mixed: { mesh: THREE.InstancedMesh; proxy: THREE.InstancedMesh }[] = [];
+  private house = third;
+  private readonly region = new THREE.Box3();
+  private readonly shell = new THREE.Box3();
+  private enclosed = false;
+  private windowLight = false;
+  /** The engine can refit its light before shadow LOD selection. */
+  fitShadow?: (receivers: THREE.Box3) => number;
+  readonly shadowBounds = MOUNT.clone();
   private readonly patches: PatchBatch[] = [];
   private readonly figures = new WeakMap<THREE.Object3D, Item>();
   private readonly roots = new Set<THREE.Object3D>();
-  private readonly frustum = new THREE.Frustum();
+  readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
   private readonly eye = new THREE.Vector3();
   private readonly sweep = new THREE.Vector3();
@@ -347,7 +423,7 @@ export class VisibilitySet {
   private planeCount = 0;
   private readonly ring = [0, 1, 2, 3].map(() => new THREE.Vector3());
   private readonly middle = new THREE.Vector3();
-  private readonly opening = new THREE.Box3();
+
   /** Frames since the shadow map was last drawn. */
   private age = 0;
   private stale = true;
@@ -374,45 +450,154 @@ export class VisibilitySet {
       const own = this.enabled && target === this.scene;
       if (own) this.showCasters();
       // `render` reads the shadow type from `this`.
-      draw.call(shadowMap, lights, target, camera);
-      if (own) this.showSeen();
+      try {
+        draw.call(shadowMap, lights, target, camera);
+      } finally {
+        if (own) {
+          for (const { mesh, proxy } of this.mixed) {
+            if (mesh.children.at(-1) === proxy) mesh.children.pop();
+          }
+          this.showSeen();
+        }
+      }
     };
+  }
+
+  setEra(era: TempleEraId): void {
+    if (this.house === HOUSES[era]) return;
+    this.house = HOUSES[era];
+    this.invalidateShadows();
+  }
+
+  /** Controllers append earlier models and service scenes on demand. */
+  watchChildren(group: THREE.Object3D): void {
+    this.lazyGroups.push(group);
+  }
+
+  /** Keep only visible roots in the hot loops. Builders retain ownership of
+   * visibility inside each root, including their automatic three.js LODs. */
+  private syncRoots(): void {
+    for (const parent of this.lazyGroups) {
+      for (const root of parent.children) {
+        if (!root.visible) continue;
+        if (!this.roots.has(root) && standing(root)) this.register(root, true);
+      }
+    }
+    let index = 0;
+    for (const { root, items: group } of this.groups) {
+      if (!standing(root) || !group.length) continue;
+      if (this.items[index] !== group[0] || this.items[index + group.length - 1] !== group[group.length - 1]) {
+        for (let i = 0; i < group.length; i++) this.items[index + i] = group[i]!;
+        this.stale = true;
+      }
+      index += group.length;
+    }
+    if (this.items.length !== index) this.stale = true;
+    this.items.length = index;
   }
 
   /** Take in everything below `root`. Static parts must already stand in their final place. */
   add(root: THREE.Object3D): void {
-    root.updateMatrixWorld(true);
+    if (!this.roots.has(root)) this.register(root, false);
+  }
+
+  private register(root: THREE.Object3D, earlier: boolean): void {
+    root.updateWorldMatrix(true, true);
     this.roots.add(root);
+    const group: Item[] = [];
+    this.groups.push({ root, items: group });
     this.stale = true;
     const collect = (object: THREE.Object3D): void => {
-      const { detailErrors, worldBounds } = marksOf(object);
+      const { detailErrors, worldBounds, shadowWidth } = marksOf(object);
       const batch = batches.get(object);
       if (batch) {
         this.patches.push(batch);
       } else if (worldBounds) {
-        this.put(object, [[]], [0], worldBounds, 0, true);
-        this.figures.set(object, this.items[this.items.length - 1]!);
+        const item = this.put(object, [[]], [0], worldBounds, 0, true);
+        group.push(item);
+        this.figures.set(object, item);
         this.refreshObject(object);
+      } else if (earlier && (object as THREE.LOD).isLOD) {
+        // All versions share a single demand decision. The renderer picks the
+        // actual child later, so never read the previous frame's LOD visibility.
+        const meshes: THREE.Object3D[] = [];
+        const box = new THREE.Box3();
+        object.traverse((o) => {
+          if (!(o as THREE.Mesh).isMesh) return;
+          meshes.push(o);
+          const m = o as THREE.SkinnedMesh;
+          if (m.isSkinnedMesh && m.boundingBox) box.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld));
+          else box.union(boundsOf(m));
+        });
+        if (meshes.length) group.push(this.put(object, [meshes], [0], box, 0, false, true));
       } else if (detailErrors) {
         const box = new THREE.Box3();
         for (const version of object.children) box.union(boundsOf(version as THREE.Mesh));
-        this.put(object, object.children.map((version) => [version]), detailErrors, box, marksOf(object.children[0]!).shadowWidth ?? Infinity);
+        group.push(this.put(object, object.children.map((version) => [version]), detailErrors, box, marksOf(object.children[0]!).shadowWidth ?? Infinity));
       } else {
-        if ((object as THREE.Mesh).isMesh) this.put(object, [[object]], [0], boundsOf(object as THREE.Mesh), marksOf(object).shadowWidth ?? Infinity);
+        if ((object as THREE.Mesh).isMesh) group.push(this.put(object, [[object]], [0], boundsOf(object as THREE.Mesh), shadowWidth ?? Infinity, false, earlier));
         for (const child of object.children) collect(child);
       }
     };
     collect(root);
+    if (earlier) root.addEventListener('childadded', ({ child }) => {
+      // A new reading (e.g. curved Menorah) can be built after the era.
+      child.updateWorldMatrix(true, true);
+      collect(child);
+      this.invalidateShadows();
+    });
+  }
+
+  /** A mixed batch keeps its original instance order and picking IDs. Its
+   * compact copy is attached only during the light pass, never for export. */
+  private eligible(mesh: THREE.Mesh): boolean {
+    bindAnimation(mesh, this.frustum);
+    if (!mesh.castShadow && !this.stripped.has(mesh)) return false;
+    const many = mesh as THREE.InstancedMesh;
+    if (many.isInstancedMesh) {
+      const previous = this.mixed.findIndex(({ mesh }) => mesh === many);
+      if (previous >= 0) this.mixed.splice(previous, 1)[0]!.proxy.dispose();
+    }
+    const { geometry, matrixWorld } = mesh;
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    const radius = geometry.boundingSphere!.radius;
+    let casts = marksOf(mesh).essentialShadow === true;
+    if (!casts && many.isInstancedMesh) {
+      let count = 0;
+      for (let i = 0; i < many.count; i++) {
+        many.getMatrixAt(i, instance);
+        if (radius * transform.multiplyMatrices(matrixWorld, instance).getMaxScaleOnAxis() >= MIN_CASTER) count++;
+      }
+      casts = count > 0;
+      if (casts && count < many.count) {
+        const proxy = new THREE.InstancedMesh(geometry, mesh.material, count);
+        proxy.castShadow = true;
+        proxy.customDepthMaterial = mesh.customDepthMaterial;
+        for (let i = 0, j = 0; i < many.count; i++) {
+          many.getMatrixAt(i, instance);
+          if (radius * transform.multiplyMatrices(matrixWorld, instance).getMaxScaleOnAxis() >= MIN_CASTER) proxy.setMatrixAt(j++, instance);
+        }
+        this.mixed.push({ mesh: many, proxy });
+      }
+    } else if (!casts) casts = radius * matrixWorld.getMaxScaleOnAxis() >= MIN_CASTER;
+    if (casts) this.stripped.delete(mesh);
+    else this.stripped.add(mesh);
+    mesh.castShadow = casts;
+    return casts;
   }
 
   /** Re-index just this moving figure after a LOD slot changes. Its world box stays live. */
   refreshObject(figure: THREE.Object3D): void {
     const item = this.figures.get(figure);
     if (!item) return;
+    figure.updateWorldMatrix(true, true);
+    item.casts = false;
     const meshes: THREE.Object3D[] = [];
     const casters: THREE.Object3D[] = [];
     figure.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) (marksOf(o).shadowOnly ? casters : meshes).push(o);
+      if (!(o as THREE.Mesh).isMesh) return;
+      if (this.eligible(o as THREE.Mesh)) item.casts = true;
+      (marksOf(o).shadowOnly ? casters : meshes).push(o);
     });
     item.levels = [meshes];
     item.casters = casters;
@@ -424,13 +609,15 @@ export class VisibilitySet {
   /** Draw the shadow map again in the next frame. Call it when the light, the covered region or the map has changed. */
   invalidateShadows(): void { this.stale = true; }
 
-  private put(anchor: THREE.Object3D, levels: Item['levels'], errors: readonly number[], box: THREE.Box3, shadowWidth: number, moving = false): void {
+  private put(anchor: THREE.Object3D, levels: Item['levels'], errors: readonly number[], box: THREE.Box3, shadowWidth: number, moving = false, earlier = false): Item {
     const alone = (o: THREE.Object3D): boolean => marksOf(o).shadowOnly === true;
-    this.items.push({
-      levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors, box,
-      inside: INSIDE.containsBox(box), rooms: moving ? ALL_ROOMS : roomsOf(levels, box), shadowWidth: shadowWidth || Infinity, moving, anchor,
+    let casts = false;
+    for (const level of levels) for (const mesh of level) if (this.eligible(mesh as THREE.Mesh)) casts = true;
+    return {
+      casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors, box,
+      inside: (earlier ? this.house.inside : INSIDE).containsBox(box), rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, box), shadowWidth: shadowWidth || Infinity, moving, anchor,
       seen: NONE, needed: NONE, planned: NONE, drawn: NONE, drawnAt: new THREE.Vector3(), drawnParts: 0,
-    });
+    };
   }
 
   // --- Rooms and openings ---------------------------------------------------
@@ -443,13 +630,28 @@ export class VisibilitySet {
 
   private view(box: THREE.Box3, room: number, from: number, open: boolean): void {
     const { views } = this;
-    if (views.length === this.viewCount) views.push({ box, room, from: 0, to: 0, open });
+    if (views.length === this.viewCount) views.push({ box, room, from: 0, to: 0, open, receivers: new THREE.Box3() });
     const view = views[this.viewCount++]!;
     view.box = box;
     view.room = room;
     view.from = from;
     view.to = this.planeCount;
     view.open = open;
+    // Looking out through a door, the indoor focus box ends well before
+    // the court. Receivers beyond it can still project onto the same texels.
+    const lookingOut = room === 0 && !open;
+    const zone = view.receivers.copy(box).intersect(lookingOut ? MOUNT : this.shadowBounds);
+    for (let pass = 0; pass < 3 && !zone.isEmpty(); pass++) {
+      for (const plane of this.frustum.planes) {
+        clip(zone, plane);
+        if (zone.isEmpty()) return;
+      }
+      for (let i = from; i < view.to; i++) {
+        clip(zone, this.planes[i]!);
+        if (zone.isEmpty()) return;
+      }
+    }
+    if (!zone.isEmpty()) this.region.union(lookingOut ? this.shadowBounds : zone);
   }
 
   /** Add the planes through the eye and the edges of a rectangle across `axis`. */
@@ -474,16 +676,17 @@ export class VisibilitySet {
   /** Follow the doorways from `room` towards the west (1) or the east (-1). */
   private follow(room: number, step: 1 | -1): void {
     const { eye } = this;
+    const { rooms, portals, outside } = this.house;
     const from = this.planeCount;
-    for (let next = room + step; next >= 0 && next < ROOMS.length; next += step) {
-      const portal = PORTALS[step > 0 ? next - 1 : next]!;
+    for (let next = room + step; next >= 0 && next < rooms.length; next += step) {
+      const portal = portals[step > 0 ? next - 1 : next]!;
       // Rooms lie to the west, so looking in from the east must come from the east.
       if (step > 0 && eye.x < portal.min.x) return;
       const clear = amah(0.4);
       if ((step > 0 ? eye.x - portal.min.x : portal.min.x - eye.x) > clear) this.through(portal, 'x', portal.min.x);
       if ((step > 0 ? eye.x - portal.max.x : portal.max.x - eye.x) > clear) this.through(portal, 'x', portal.max.x);
       if (!this.within(portal, from, this.planeCount, 0)) return;
-      this.view(next === 0 ? OUTDOORS : ROOMS[next]!, next, from, false);
+      this.view(next === 0 ? outside : rooms[next]!, next, from, false);
     }
   }
 
@@ -491,26 +694,27 @@ export class VisibilitySet {
   private look(): void {
     const { eye } = this;
     this.viewCount = this.planeCount = 0;
-    const { min, max } = ROOMS[1]!;
-    const indoors = eye.x < (PORTALS[0]!.min.x + PORTALS[0]!.max.x) / 2 && eye.x > ROOMS[3]!.min.x
-      && eye.y > min.y && eye.y < max.y && Math.abs(eye.z) < amah(10.3);
+    this.region.makeEmpty();
+    const { rooms, portals, windows, inside } = this.house;
     let room = 0;
-    if (indoors) {
-      room = 1;
-      while (room < 3 && eye.x < (PORTALS[room]!.min.x + PORTALS[room]!.max.x) / 2) room++;
+    if (eye.x > inside.min.x && eye.y > inside.min.y && eye.y < inside.max.y) {
+      for (const portal of portals) {
+        if (eye.x >= (portal.min.x + portal.max.x) / 2) break;
+        room++;
+      }
+      if (room && Math.abs(eye.z) > rooms[room]!.max.z - amah(this.house === third ? 4.1 : 1.5)) room = 0;
     }
-    this.view(ROOMS[room]!, room, 0, room === 0);
+    this.view(rooms[room]!, room, 0, room === 0);
     this.follow(room, 1);
     this.follow(room, -1);
-    // The high windows of the Heichal, for a camera above the courts.
-    if (room === 0 && Math.abs(eye.z) > amah(14.5)) {
+    const windowRoom = this.house === third ? 2 : 1;
+    for (const { inner, outer } of windows) {
+      if (room || Math.abs(eye.z) <= -outer.min.z) break;
       const side = Math.sign(eye.z);
       const from = this.planeCount;
-      this.opening.min.set(amah(WINDOW_X[0]), amah(WINDOW_Y[0]), 0);
-      this.opening.max.set(amah(WINDOW_X[1]), amah(WINDOW_Y[1]), 0);
-      this.through(this.opening, 'z', side * amah(10));
-      this.through(this.opening, 'z', side * amah(14));
-      this.view(ROOMS[2]!, 2, from, false);
+      this.through(inner, 'z', -side * inner.max.z);
+      this.through(outer, 'z', -side * outer.min.z);
+      if (this.within(rooms[windowRoom]!, from, this.planeCount, 0)) this.view(rooms[windowRoom]!, windowRoom, from, false);
     }
   }
 
@@ -539,13 +743,14 @@ export class VisibilitySet {
 
   private shadesView(view: View, box: THREE.Box3, margin: number): boolean {
     const { sweep } = this;
+    if (view.receivers.isEmpty()) return false;
     let from = 0;
     let to = 1;
     for (let k = 0; k < 3; k++) {
       const axis = k === 0 ? 'x' : k === 1 ? 'y' : 'z';
       const d = sweep[axis];
-      const low = view.box.min[axis] - box.max[axis] - margin;
-      const high = view.box.max[axis] - box.min[axis] + margin;
+      const low = view.receivers.min[axis] - box.max[axis] - margin;
+      const high = view.receivers.max[axis] - box.min[axis] + margin;
       if (Math.abs(d) < 1e-9) {
         if (low > 0 || high < 0) return false;
         continue;
@@ -554,35 +759,62 @@ export class VisibilitySet {
       to = Math.min(to, Math.max(low / d, high / d));
       if (from > to) return false;
     }
-    for (const plane of this.frustum.planes) if (!this.crosses(plane, box, from, to, margin)) return false;
-    for (let i = view.from; i < view.to; i++) if (!this.crosses(this.planes[i]!, box, from, to, margin)) return false;
+    // All planes must admit the SAME interval along the light ray.
+    for (let i = -6; i < view.to - view.from; i++) {
+      const plane = i < 0 ? this.frustum.planes[i + 6]! : this.planes[view.from + i]!;
+      const near = reach(plane, box) + margin;
+      const along = plane.normal.dot(sweep);
+      if (along > 0) from = Math.max(from, -near / along);
+      else if (along < 0) to = Math.min(to, -near / along);
+      else if (near < 0) return false;
+      if (from > to) return false;
+    }
     return true;
   }
 
-  private crosses(plane: THREE.Plane, box: THREE.Box3, from: number, to: number, margin: number): boolean {
-    const near = reach(plane, box);
-    const along = plane.normal.dot(this.sweep);
-    return Math.max(near + along * from, near + along * to) >= -margin;
+  /** Project a box onto one of the two faces of a clerestory window. */
+  private clears(box: THREE.Box3, sun: THREE.Vector3, face: THREE.Box3, z: number): boolean {
+    const { min, max } = box;
+    const a = (Math.sign(sun.z) * z - min.z) / sun.z;
+    const b = (Math.sign(sun.z) * z - max.z) / sun.z;
+    return max.y + sun.y * Math.max(a, b) >= face.min.y - OPENING_SLACK
+      && min.y + sun.y * Math.min(a, b) <= face.max.y + OPENING_SLACK
+      && max.x + Math.max(a * sun.x, b * sun.x) >= face.min.x - OPENING_SLACK
+      && min.x + Math.min(a * sun.x, b * sun.x) <= face.max.x + OPENING_SLACK;
   }
 
-  /**
-   * Whether the sun can shine on anything in the box through the doorways or the high windows. Where it
-   * cannot, the walls and the roof already shade the thing and all that stands behind it.
-   */
-  private sunlit({ min, max }: THREE.Box3, sun: THREE.Vector3): boolean {
-    // Through a side window. Only the Heichal has them.
-    if (Math.abs(sun.z) > 1e-4 && max.x > ROOMS[2]!.min.x) {
-      const wall = Math.sign(sun.z) * amah(10);
-      const near = Math.max(0, (wall - (sun.z > 0 ? max.z : min.z)) / sun.z);
-      const far = Math.max(0, (wall - (sun.z > 0 ? min.z : max.z)) / sun.z);
-      const x0 = Math.min(min.x + sun.x * near, min.x + sun.x * far);
-      const x1 = Math.max(max.x + sun.x * near, max.x + sun.x * far);
-      if (max.y + sun.y * far > amah(WINDOW_Y[0]) && min.y + sun.y * near < amah(WINDOW_Y[1])
-        && x1 > amah(WINDOW_X[0]) && x0 < amah(WINDOW_X[1])) return true;
+  private throughWindow(box: THREE.Box3, sun: THREE.Vector3): boolean {
+    if (!this.windowLight) return false;
+    for (const { inner, outer } of this.house.windows) {
+      if (this.clears(box, sun, inner, -inner.max.z) && this.clears(box, sun, outer, -outer.min.z)) return true;
     }
+    return false;
+  }
+
+  /** A caster east of the entrance must project through the aperture.
+   * Test both jambs, including the depth of the reveal. */
+  private throughEntry(box: THREE.Box3, sun: THREE.Vector3): boolean {
+    if (sun.x <= 0) return false;
+    const door = this.house.portals[0]!;
+    if (box.max.x < door.min.x) return false;
+    for (let i = 0; i < 2; i++) {
+      const x = i === 0 ? door.min.x : door.max.x;
+      const near = Math.max(0, (box.min.x - x) / sun.x);
+      const far = Math.max(0, (box.max.x - x) / sun.x);
+      if (box.min.y - far * sun.y > door.max.y + OPENING_SLACK) return false;
+      if (box.max.y - near * sun.y < door.min.y - OPENING_SLACK) return false;
+      if (box.min.z - Math.max(near * sun.z, far * sun.z) > door.max.z + OPENING_SLACK
+        || box.max.z - Math.min(near * sun.z, far * sun.z) < door.min.z - OPENING_SLACK) return false;
+    }
+    return true;
+  }
+
+  private sunlit(box: THREE.Box3, sun: THREE.Vector3): boolean {
+    if (this.throughWindow(box, sun)) return true;
+    const { min, max } = box;
     // From the east, through every doorway on the way.
     if (sun.x < 1e-4) return false;
-    for (const portal of PORTALS) {
+    for (const portal of this.house.portals) {
       const near = (portal.min.x - max.x) / sun.x;
       const far = (portal.max.x - min.x) / sun.x;
       if (near <= 0) continue;
@@ -609,6 +841,10 @@ export class VisibilitySet {
     const blur = Math.max(0, box.distanceToPoint(this.eye) - margin) * pixel;
     if (item.shadowWidth < blur) return NONE;
     if (item.inside && !this.sunlit(box, sun)) return NONE;
+    // A closed wall already shades the room. Keep the entire shell (including
+    // its roof), plus exterior casters aligned with a real opening.
+    if (this.enclosed && (item.rooms === 1 || !this.shell.intersectsBox(box))
+      && !this.throughWindow(box, sun) && !this.throughEntry(box, sun)) return NONE;
     const drop = Math.max(0, box.max.y - SHADOW_FLOOR) / Math.max(0.05, sun.y);
     this.sweep.copy(sun).multiplyScalar(-drop);
     if (!this.shades(box, margin)) return NONE;
@@ -624,7 +860,28 @@ export class VisibilitySet {
     const { items } = this;
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.eye.setFromMatrixPosition(camera.matrixWorld);
+    this.syncRoots();
     this.look();
+    this.enclosed = this.views[0]!.room !== 0 && this.views[this.viewCount - 1]!.room !== 0;
+    // All clerestory openings of a house have the same section. A grazing
+    // ray displaced beyond the splay cannot enter even a very large batch.
+    const window = this.house.windows[0];
+    this.windowLight = false;
+    if (window && Math.abs(sun.z) > 1e-4) {
+      const { inner, outer } = window;
+      const depth = (inner.max.z - outer.min.z) / Math.abs(sun.z);
+      this.windowLight = Math.abs(sun.x) * depth <= outer.max.x - inner.min.x + 2 * OPENING_SLACK
+        && sun.y * depth <= outer.max.y - inner.min.y + 2 * OPENING_SLACK;
+    }
+    if (this.enclosed) {
+      // Use one stable projection across connected rooms. Crossing a curtain
+      // should not evict an otherwise reusable map or shift its texel grid.
+      this.region.makeEmpty();
+      for (let i = 1; i < this.house.rooms.length; i++) this.region.union(this.house.rooms[i]!);
+      this.shell.copy(this.region).expandByScalar(amah(6));
+      this.region.intersect(this.shadowBounds);
+    }
+    if (this.fitShadow && !this.region.isEmpty()) shadowTexel = this.fitShadow(this.region);
     const pixel = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / height;
     // Ground, rocks and groves are entirely outdoors. Rewrite buffers only on a patch change.
     for (const batch of this.patches) {
@@ -651,9 +908,11 @@ export class VisibilitySet {
       const item = items[i]!;
       const { box } = item;
       const visible = standing(item.anchor);
-      if (item.moving) item.inside = INSIDE.containsBox(box);
-      item.seen = visible && this.seesBox(box, item.inside, item.rooms) ? this.levelFor(item, box.distanceToPoint(this.eye) * pixel) : NONE;
-      item.needed = visible ? this.casterLevel(item, sun, pixel, shadowTexel, 0) : NONE;
+      if (item.moving) item.inside = this.house.inside.containsBox(box);
+      // A non-casting effect can be switched on by its controller after this
+      // pass (e.g. daylight returning). Its mask records spatial demand only.
+      item.seen = (visible || !item.casts) && this.seesBox(box, item.inside, item.rooms) ? this.levelFor(item, box.distanceToPoint(this.eye) * pixel) : NONE;
+      item.needed = visible && item.casts ? this.casterLevel(item, sun, pixel, shadowTexel, 0) : NONE;
       if (item.drawn !== NONE && !visible) due = true;
       if (item.needed === NONE) continue;
       // A finer copy than needed is as good, but only the same copy gives the same pixels.
@@ -664,10 +923,11 @@ export class VisibilitySet {
     }
     this.showSeen();
     const others = this.othersInScene();
-    if (others !== this.others) due = true;
+    const strangersChanged = others !== this.others;
+    if (strangersChanged) due = true;
     this.others = others;
     // Whoever is not in the set moves unseen by it, so keep up with them in the same way.
-    if (due) this.findStrangers();
+    if (due && (this.stale || strangersChanged)) this.findStrangers();
     for (let i = 0; i < this.strangers.length && !close; i++) {
       const figure = this.strangers[i]!;
       close = standing(figure) && marksOf(figure).worldBounds!.distanceToPoint(this.eye) < NEAR_SHADOW;
@@ -678,8 +938,8 @@ export class VisibilitySet {
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i]!;
-      item.planned = this.exact || !standing(item.anchor)
-        ? item.needed : this.casterLevel(item, sun, pixel, shadowTexel, SHADOW_MARGIN);
+      item.planned = this.exact || !item.casts || !standing(item.anchor)
+        ? item.needed : this.casterLevel(item, sun, pixel, shadowTexel, this.views[0]!.room ? 0.6 : SHADOW_MARGIN);
       item.drawn = item.planned;
       if (!item.moving) continue;
       item.drawnAt.copy(item.box.min);
@@ -704,12 +964,13 @@ export class VisibilitySet {
   private findStrangers(): void {
     const { strangers } = this;
     strangers.length = 0;
-    const search = (object: THREE.Object3D): void => {
-      if (this.roots.has(object)) return;
-      if (marksOf(object).worldBounds) strangers.push(object);
-      else for (const child of object.children) search(child);
-    };
-    search(this.scene);
+    this.collectStrangers(this.scene);
+  }
+
+  private collectStrangers(object: THREE.Object3D): void {
+    if (!object.visible || this.roots.has(object)) return;
+    if (marksOf(object).worldBounds) this.strangers.push(object);
+    else for (const child of object.children) this.collectStrangers(child);
   }
 
   /** Draw what the camera sees and nothing else of the set. */
@@ -728,6 +989,12 @@ export class VisibilitySet {
       const { levels, casters, planned } = items[i]!;
       for (let k = 0; k < levels.length; k++) mask(levels[k]!, k === planned ? ON : OFF);
       mask(casters, planned === NONE ? OFF : ON);
+    }
+    for (const { mesh, proxy } of this.mixed) {
+      if (mesh.layers.mask !== ON || !standing(mesh)) continue;
+      mesh.layers.mask = OFF;
+      proxy.matrixWorld.copy(mesh.matrixWorld);
+      mesh.children.push(proxy);
     }
   }
 }

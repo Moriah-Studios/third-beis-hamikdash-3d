@@ -349,7 +349,10 @@ export class TempleHUD {
   private readonly minimap: TempleMinimap;
   private readonly feedback: FeedbackModal;
   private listeners = new AbortController();
-  private readonly written = new Map<string, string>();
+  private readonly written = new Map<string, unknown>();
+  private viewerX = NaN;
+  private viewerZ = NaN;
+  private viewerYaw = NaN;
   private lang: Lang;
   private currentMode: HudMode = 'full';
   private drawerOpen = false;
@@ -441,6 +444,10 @@ export class TempleHUD {
 
   /** Where the viewer is, in world metres, and where they face: radians about +Y with zero to the north. */
   setViewer(position: { x: number; y: number; z: number }, yaw: number): void {
+    if (position.x === this.viewerX && position.z === this.viewerZ && yaw === this.viewerYaw) return;
+    this.viewerX = position.x;
+    this.viewerZ = position.z;
+    this.viewerYaw = yaw;
     this.minimap.update(position, yaw);
   }
 
@@ -487,60 +494,70 @@ export class TempleHUD {
     const { film, lang } = this;
     const { state } = this.actions;
     // First, because the timeline and the lists below belong to the era.
-    if (this.changed('era', state.era)) this.syncEra();
+    const eraChanged = this.changed('era', state.era);
+    if (eraChanged) this.syncEra();
     if (this.changed('today', state.today)) {
       for (const button of this.element.querySelectorAll<HTMLElement>('[data-today]')) {
         button.setAttribute('aria-pressed', String(button.dataset.today === state.today));
       }
       this.ref('opacityRow').hidden = state.today !== 'overlay';
     }
-    const opacity = String(Math.round(state.todayOpacity * 100));
+    const opacity = Math.round(state.todayOpacity * 100);
     if (this.changed('todayOpacity', opacity)) {
-      this.ref<HTMLInputElement>('todayOpacity').value = opacity;
+      this.ref<HTMLInputElement>('todayOpacity').value = String(opacity);
       this.write('opacityValue', opacity + '%');
     }
     const time = film.time;
     const chapter = film.getCurrentChapter();
 
-    this.write('time', clock(time));
-    const scrub = this.ref<HTMLInputElement>('scrub');
-    const value = time.toFixed(2);
-    if (scrub.value !== value) {
-      scrub.value = value;
-      scrub.style.setProperty('--progress', `${(time / film.duration) * 100}%`);
+    if (this.changed('second', Math.floor(time))) this.write('time', clock(time));
+    const tick = Math.round(time * 100);
+    if (this.changed('tick', tick) || eraChanged) {
+      const scrub = this.ref<HTMLInputElement>('scrub');
+      if (scrub.valueAsNumber !== tick / 100) scrub.valueAsNumber = tick / 100;
+      scrub.style.setProperty('--progress', `${tick / film.duration}%`);
     }
-    if (this.changed('state', `${state.era}|${film.playing}|${film.mode}|${film.walking}|${film.lighting}|${chapter.id}|${film.activePoi}`)) {
+    if (this.changed('playing', film.playing)) {
       const play = this.ref<HTMLButtonElement>('play');
       play.classList.toggle('is-playing', film.playing);
       play.setAttribute('aria-label', t(lang, film.playing ? 'pause' : 'play'));
+    }
+    const modeChanged = this.changed('camera', film.mode);
+    if (modeChanged) {
+      this.element.dataset.camera = film.mode;
       this.ref('modeFilm').setAttribute('aria-pressed', String(film.mode === 'cinematic'));
       this.ref('modeExplore').setAttribute('aria-pressed', String(film.mode === 'explore'));
+    }
+    const walkingChanged = this.changed('walking', film.walking);
+    if (walkingChanged) {
       for (const walk of this.element.querySelectorAll<HTMLButtonElement>('[data-walk]')) {
         walk.setAttribute('aria-pressed', String(film.walking));
       }
       this.write('help', t(lang, film.walking ? 'walkHelp' : 'help'));
-      // The slim timeline of a phone has no row of chapters. It names the present one instead.
+    }
+    if (this.changed('lighting', film.lighting)) this.ref<HTMLSelectElement>('lighting').value = film.lighting;
+    if (this.changed('chapter', chapter) || modeChanged || walkingChanged || eraChanged) {
       this.write('chapterLabel', film.mode === 'cinematic'
         ? ('en' in chapter ? chapterWords(chapter, lang).title : t(lang, chapter.id))
         : t(lang, film.walking ? 'walk' : 'explore'));
-      this.ref<HTMLSelectElement>('lighting').value = film.lighting;
-      this.element.dataset.camera = film.mode;
       for (const pill of this.element.querySelectorAll<HTMLElement>('[data-chapter]')) {
         const current = film.mode === 'cinematic' && pill.dataset.chapter === chapter.id;
         pill.classList.toggle('is-current', current);
         if (current) {
           const nav = pill.parentElement!;
-          // From the middle of one to the middle of the other, which holds for both directions of writing.
-          const [a, b] = [pill.getBoundingClientRect(), nav.getBoundingClientRect()];
+          // From the middle of one to the middle of the other, in either writing direction.
+          const a = pill.getBoundingClientRect(), b = nav.getBoundingClientRect();
           nav.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2;
         }
       }
+    }
+    if (this.changed('poi', film.activePoi) || eraChanged) {
       for (const item of this.element.querySelectorAll<HTMLElement>('[data-poi]')) {
         item.classList.toggle('is-current', item.dataset.poi === film.activePoi);
       }
     }
-    if (this.changed('settings', `${state.quality}|${state.sound}`)) {
-      this.ref<HTMLSelectElement>('quality').value = state.quality;
+    if (this.changed('quality', state.quality)) this.ref<HTMLSelectElement>('quality').value = state.quality;
+    if (this.changed('sound', state.sound)) {
       const sound = this.ref('sound');
       const label = t(lang, state.sound ? 'soundOn' : 'soundOff');
       sound.setAttribute('aria-pressed', String(state.sound));
@@ -548,9 +565,10 @@ export class TempleHUD {
       sound.title = label;
       sound.querySelector('.hud-icon-label')!.textContent = label;
     }
-    if (this.changed('shittah', JSON.stringify(state.shittah))) this.syncShittah();
-    this.syncStage();
-    this.syncCard();
+    if (this.changed('shittah', state.shittah)) this.syncShittah();
+    const sequence = state.sequence;
+    this.syncStage(sequence, eraChanged);
+    this.syncCard(chapter, sequence);
   }
 
   dispose(): void {
@@ -593,7 +611,6 @@ export class TempleHUD {
 
     const { chapters, duration } = film;
     this.ref<HTMLInputElement>('scrub').max = String(duration);
-    this.ref('scrub').style.setProperty('--progress', `${(film.time / duration) * 100}%`);
     this.ref('marks').innerHTML = chapters.slice(1).map((c) => `<i style="inset-inline-start:${(c.start / duration) * 100}%"></i>`).join('');
     this.write('end', clock(duration));
     this.ref('chapters').innerHTML = chapters.map((c) => {
@@ -624,10 +641,10 @@ export class TempleHUD {
     }
   }
 
-  private syncStage(): void {
-    const { sequence } = this.actions.state;
+  private syncStage(sequence: SceneState['sequence'], eraChanged: boolean): void {
     const panel = this.ref('stage');
-    if (this.changed('stage', sequence ? `${this.actions.state.era}|${sequence.id}|${sequence.stage}` : this.actions.state.era)) {
+    const idChanged = this.changed('sequence', sequence?.id ?? null);
+    if (this.changed('stage', sequence?.stage ?? null) || eraChanged || idChanged) {
       panel.hidden = !sequence;
       this.element.classList.toggle('has-stage', sequence !== null);
       for (const row of this.element.querySelectorAll<HTMLElement>('[data-stage]')) {
@@ -649,77 +666,59 @@ export class TempleHUD {
       }
     }
     if (!sequence) return;
-    if (this.changed('stagePlaying', String(sequence.playing))) {
+    if (this.changed('stagePlaying', sequence.playing)) {
       const play = this.ref('stagePlay');
       play.classList.toggle('is-playing', sequence.playing);
       play.title = t(this.lang, sequence.playing ? 'autoPause' : 'autoPlay');
       play.setAttribute('aria-label', play.title);
     }
-    const progress = sequence.progress.toFixed(3);
-    if (this.changed('stageProgress', progress)) this.ref('stageDots').style.setProperty('--progress', `${Number(progress) * 100}%`);
+    const progress = Math.round(sequence.progress * 1000);
+    if (this.changed('stageProgress', progress)) this.ref('stageDots').style.setProperty('--progress', `${progress / 10}%`);
   }
 
-  private cardContent(): { content: CardContent | null; opacity: number } {
-    const { film, lang } = this;
-    const { sequence } = this.actions.state;
-    if (sequence) {
-      // In the full interface the stage has a card of its own.
-      if (this.currentMode !== 'cinema') return { content: null, opacity: 0 };
-      const stage = this.sequenceOf(sequence.id).stages[sequence.stage]!;
-      const text = stage[lang];
-      return {
-        content: {
-          key: `stage:${stage.id}`, title: text.title, hebrew: stage.he.title, dimension: text.subtitle, caption: text.narration,
-          source: text.citations.map((c) => `${c.work} ${c.ref}`).join(' · '),
-        },
-        opacity: 1,
-      };
+  private syncCard(chapter: FilmChapter, sequence: SceneState['sequence']): void {
+    const { film, lang, focus } = this;
+    const stage = sequence && this.currentMode === 'cinema' ? this.sequenceOf(sequence.id).stages[sequence.stage] : null;
+    const cinematic = !sequence && film.mode === 'cinematic';
+    const place = !sequence && !cinematic ? film.activePoi ?? (focus?.serial === film.viewSerial ? focus : null) : null;
+    const key = stage ?? (cinematic ? chapter : place);
+    let opacity = key ? 1 : 0;
+    if (cinematic && (this.currentMode === 'cinema' || film.playing)) {
+      const fade = Math.min(0.9, (chapter.end - chapter.start) * 0.22);
+      const now = film.time;
+      opacity = ramp(chapter.start + 0.15, chapter.start + 0.15 + fade, now)
+        * (1 - ramp(chapter.end - 0.1 - fade, chapter.end - 0.1, now));
     }
-    if (film.mode === 'cinematic') {
-      const chapter = film.getCurrentChapter();
-      const content: CardContent = { key: `${this.actions.state.era}:${chapter.id}`, ...chapterWords(chapter, lang) };
-      let opacity = 1;
-      // While paused in the full interface the card stays readable.
-      if (this.currentMode === 'cinema' || film.playing) {
-        const fade = Math.min(0.9, (chapter.end - chapter.start) * 0.22);
-        const now = film.time;
-        opacity = ramp(chapter.start + 0.15, chapter.start + 0.15 + fade, now)
-          * (1 - ramp(chapter.end - 0.1 - fade, chapter.end - 0.1, now));
-      }
-      return { content, opacity };
-    }
-    const poi = POI_LIST.find((p) => p.id === film.activePoi);
-    if (poi) {
-      const he = POI_HE[poi.id]!;
-      return {
-        content: lang === 'he'
-          ? { key: poi.id, title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle, source: he.citation }
-          : { key: poi.id, title: poi.title, hebrew: poi.hebrew, dimension: DIMENSIONS[poi.id] ?? '', caption: poi.caption, source: poi.source },
-        opacity: 1,
-      };
-    }
-    const { focus } = this;
-    if (focus && focus.serial === film.viewSerial) return { content: { key: focus.key, ...focus.content(lang) }, opacity: 1 };
-    return { content: null, opacity: 0 };
-  }
-
-  private syncCard(): void {
-    const { content, opacity } = this.cardContent();
-    const card = this.ref('card');
-    const shown = content ? opacity.toFixed(3) : '0.000';
+    const shown = Math.round(opacity * 1000);
     if (this.changed('opacity', shown)) {
-      card.style.opacity = shown;
-      card.style.transform = `translateY(${((1 - Number(shown)) * 0.8).toFixed(3)}vh)`;
-      card.style.visibility = Number(shown) === 0 ? 'hidden' : 'visible';
+      const card = this.ref('card');
+      card.style.opacity = String(shown / 1000);
+      card.style.transform = `translateY(${((1 - shown / 1000) * 0.8).toFixed(3)}vh)`;
+      if (this.changed('cardVisible', shown > 0)) card.style.visibility = shown === 0 ? 'hidden' : 'visible';
     }
-    if (content && this.changed('card', `${this.film.mode}:${content.key}`)) {
-      this.write('cardHebrew', content.hebrew);
-      // On a Hebrew page the Hebrew title is the title.
-      this.write('cardTitle', this.lang === 'he' ? '' : content.title);
-      this.write('cardDim', content.dimension);
-      this.write('cardCaption', content.caption);
-      this.write('cardSource', content.source);
-    }
+    if (!this.changed('card', key) || !key) return;
+    let content: Omit<CardContent, 'key'>;
+    if (stage) {
+      const text = stage[lang];
+      content = {
+        title: text.title, hebrew: stage.he.title, dimension: text.subtitle, caption: text.narration,
+        source: text.citations.map((c) => `${c.work} ${c.ref}`).join(' · '),
+      };
+    } else if (cinematic) content = chapterWords(chapter, lang);
+    else if (typeof place === 'string') {
+      const poi = POI_LIST.find((p) => p.id === place);
+      if (!poi) return;
+      const he = POI_HE[poi.id]!;
+      content = lang === 'he'
+        ? { title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle, source: he.citation }
+        : { title: poi.title, hebrew: poi.hebrew, dimension: DIMENSIONS[poi.id] ?? '', caption: poi.caption, source: poi.source };
+    } else if (place) content = place.content(lang);
+    else return;
+    this.write('cardHebrew', content.hebrew);
+    this.write('cardTitle', lang === 'he' ? '' : content.title);
+    this.write('cardDim', content.dimension);
+    this.write('cardCaption', content.caption);
+    this.write('cardSource', content.source);
   }
 
   private bind(): void {
@@ -1298,7 +1297,7 @@ export class TempleHUD {
     return this.refs.get(name) as T;
   }
 
-  private changed(key: string, value: string): boolean {
+  private changed(key: string, value: unknown): boolean {
     if (this.written.get(key) === value) return false;
     this.written.set(key, value);
     return true;
