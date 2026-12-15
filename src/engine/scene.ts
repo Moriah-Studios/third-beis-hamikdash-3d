@@ -1005,6 +1005,7 @@ interface Beam {
 }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 
 // ---------------------------------------------------------------------------
 // Contact shade
@@ -1110,6 +1111,46 @@ class ContactShadePass extends GTAOPass {
 export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra';
 export const QUALITY_PRESETS: readonly QualityPreset[] = ['low', 'medium', 'high', 'ultra'];
 
+/**
+ * 'low' tone maps each material by itself, straight to the canvas. Flames, smoke and sunbeams give
+ * their light already multiplied by how much they cover. Mapped like that, thin smoke comes out far
+ * too bright. So map the full light first, and take the share of it after that.
+ */
+const LIGHT_LAYER = 'TB_LIGHT_LAYER';
+THREE.ShaderChunk.tonemapping_fragment = /* glsl */ `
+#if defined( TONE_MAPPING ) && defined( ${LIGHT_LAYER} )
+  float tbShare = clamp(max(gl_FragColor.a, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b))), 1e-4, 1.0);
+  gl_FragColor.rgb = toneMapping(gl_FragColor.rgb / tbShare);
+#else
+${THREE.ShaderChunk.tonemapping_fragment}
+#endif
+`;
+THREE.ShaderChunk.colorspace_fragment += /* glsl */ `
+#if defined( TONE_MAPPING ) && defined( ${LIGHT_LAYER} )
+  gl_FragColor.rgb *= tbShare;
+#endif
+`;
+
+/**
+ * Weight of each blur of the bloom at half size, against its weight at full size. The blurs reach over 6, 20, 56,
+ * 144 and 352 pixels at full size, and over 12, 40, 112, 288 and 704 at half. Each one at full size is shared
+ * between the two at half size that lie around it.
+ */
+const HALF_BLOOM = [1.60, 1.12, 1.09, 1.07, 0.22] as const;
+
+/** Cheap enough for every frame, so that it also finds what was added a moment ago. */
+function markLightLayers(object: THREE.Object3D): void {
+  if (!object.visible) return;
+  const material = (object as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
+  if (material?.isShaderMaterial && material.blending === THREE.CustomBlending && material.blendSrc === THREE.OneFactor
+    && !(LIGHT_LAYER in material.defines)) {
+    material.defines[LIGHT_LAYER] = '';
+    material.needsUpdate = true;
+  }
+  const { children } = object;
+  for (let i = 0; i < children.length; i++) markLightLayers(children[i]!);
+}
+
 interface Quality {
   /** Upper limit. A screen with fewer pixels, or a fixed ratio, stays below it. */
   pixelRatio: number;
@@ -1126,13 +1167,25 @@ const QUALITY: Record<QualityPreset, Quality> = {
   ultra: { pixelRatio: 2, shadowMap: 4096, bloom: true, contactSamples: 16 },
 };
 
-/** True when the browser draws on the processor, as headless capture does. */
-function isSoftwareRenderer(renderer: THREE.WebGLRenderer): boolean {
+/**
+ * The preset for this machine when nobody has asked for one. Contact shade is for graphics cards of
+ * desktop class. A processor, as in headless capture, a phone or an old integrated chip leaves it out
+ * and keeps the bloom.
+ */
+function suitedQuality(renderer: THREE.WebGLRenderer): QualityPreset {
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+  const software = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+  const mobile = /adreno|\bmali\b|powervr|videocore|vivante|tegra|xclipse|immortalis|apple a\d+ /i;
+  const old = /intel.*(\bhd graphics\b|\bgma\b|\buhd graphics 6\d\d\b)|radeon.*\br[2-5] graphics|geforce (mx ?\d|gt ?\d{3}\b|[789]\d{2}m)/i;
+  // Safari names every chip "Apple GPU", so there the touch screen tells a phone or tablet from a Mac.
+  const handheld = /apple gpu/i.test(name) && navigator.maxTouchPoints > 1;
+  return handheld || software.test(name) || mobile.test(name) || old.test(name) ? 'medium' : 'high';
 }
+
+/** Frame capture drives the engine moment by moment, and each moment must always look the same. */
+const isCapture = (): boolean => new URLSearchParams(window.location.search).get('deterministic') === '1';
 
 /** The choice in the address, such as `?q=ultra`. */
 function requestedQuality(): QualityPreset | undefined {
@@ -1152,7 +1205,7 @@ export interface TempleEngineOptions {
   fov?: number;
   /** Default devicePixelRatio. The quality preset sets an upper limit. Use 1 for frame capture. */
   pixelRatio?: number;
-  /** Default `?q=` in the address, or else 'high' on a graphics card and 'medium' on a software renderer. */
+  /** Default `?q=` in the address, or else 'high' on a desktop graphics card and 'medium' elsewhere. */
   quality?: QualityPreset;
   /** Multisampling in the composer. Default 4. */
   samples?: number;
@@ -1197,6 +1250,12 @@ export class TempleEngine {
   private readonly animated = new Set<{ update(elapsed: number): void }>();
   private readonly beams = new Set<Beam>();
   private readonly output: OutputPass;
+  private readonly eye = new THREE.Vector3();
+  private readonly shadowView = new THREE.Matrix4();
+  private readonly shadowSeen = new THREE.Box3();
+  /** The light and the region for which the shadow map was last drawn. */
+  private readonly drawnSun = new THREE.Vector3();
+  private readonly drawnBox = new THREE.Box3();
   private readonly shadowBox = new THREE.Box3(
     new THREE.Vector3(-PLATFORM_HALF - 4, APPROACH_LEVEL, -PLATFORM_HALF - 4),
     new THREE.Vector3(PLATFORM_HALF + 4, 109 * AMAH + 1, PLATFORM_HALF + 4));
@@ -1213,10 +1272,11 @@ export class TempleEngine {
     const { container = document.body, timeOfDay = 'tamid_morning', fov = 42, samples = 4 } = options;
     this.container = container;
     this.fixedPixelRatio = options.pixelRatio;
+    const asked = options.quality ?? requestedQuality();
 
     this.renderer = new THREE.WebGLRenderer({
-      // The composer does the multisampling. The canvas only receives the finished picture.
-      antialias: false,
+      // The composer does the multisampling. The canvas needs its own only when 'low' draws straight to it.
+      antialias: asked === 'low',
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
@@ -1225,6 +1285,8 @@ export class TempleEngine {
     this.renderer.shadowMap.enabled = true;
     // three r187 removed PCFSoftShadowMap. PCFShadowMap is now the soft filter.
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // `render` asks for a new map when the last one no longer holds.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setClearColor(0x0b0a0d, 1);
     this.renderer.domElement.style.display = 'block';
     container.appendChild(this.renderer.domElement);
@@ -1247,6 +1309,7 @@ export class TempleEngine {
     this.scene.add(this.hemisphere);
 
     this.visibility = new VisibilitySet(this.scene, this.renderer);
+    this.visibility.exact = isCapture();
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.materials = createMaterialLibrary(this.renderer);
     this.terrain = options.terrain === false
@@ -1266,12 +1329,18 @@ export class TempleEngine {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
     // Ease in above the threshold, so highlights do not pop while the camera moves.
     (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
+    // A glow has no fine detail, so half of the resolution in each direction is enough.
+    const setBloomSize = this.bloom.setSize.bind(this.bloom);
+    this.bloom.setSize = (width, height) => setBloomSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
+    // At half the size each of its five blurs reaches twice as far across the picture. Share their weights out
+    // again, so that the halo keeps the width that it has at full size.
+    HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
     this.composer.addPass(this.bloom);
     this.output = new OutputPass();
     this.composer.addPass(this.output);
 
     this.setTimeOfDay(timeOfDay);
-    this.qualityPreset = options.quality ?? requestedQuality() ?? (isSoftwareRenderer(this.renderer) ? 'medium' : 'high');
+    this.qualityPreset = asked ?? suitedQuality(this.renderer);
     this.setQuality(this.qualityPreset);
     this.update(0, 0);
   }
@@ -1292,6 +1361,7 @@ export class TempleEngine {
       shadow.map?.dispose();
       shadow.map = null;
     }
+    this.visibility.invalidateShadows();
     this.bloom.enabled = q.bloom;
     this.contactShade.enabled = q.contactSamples > 0;
     if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
@@ -1438,6 +1508,7 @@ export class TempleEngine {
 
   private addAzarahBeams(): void {
     const rand = seededRandom(310);
+    const fall = new THREE.Vector3();
     for (let i = 0; i < 6; i++) {
       const length = 105 + rand() * 40;
       const radius = 3.2 + rand() * 4;
@@ -1450,7 +1521,7 @@ export class TempleEngine {
         mesh, strength: 0.042 + rand() * 0.03,
         aim: (sun) => {
           mesh.position.copy(foot).addScaledVector(sun, length);
-          mesh.quaternion.setFromUnitVectors(DOWN, sun.clone().negate());
+          mesh.quaternion.setFromUnitVectors(DOWN, fall.copy(sun).negate());
           return 1;
         },
       });
@@ -1503,14 +1574,12 @@ export class TempleEngine {
   /** Fit the shadow camera tightly around the shadow box as the light sees it. */
   private fitShadow(): void {
     const direction = this.skyUniforms.uSunDirection.value;
-    const center = this.shadowBox.getCenter(new THREE.Vector3());
-    this.sun.target.position.copy(center);
+    const center = this.shadowBox.getCenter(this.sun.target.position);
     this.sun.position.copy(center).addScaledVector(direction, 420);
     this.sun.target.updateMatrixWorld();
     this.sun.updateMatrixWorld();
-    const view = new THREE.Matrix4().lookAt(this.sun.position, center, new THREE.Vector3(0, 1, 0))
-      .setPosition(this.sun.position).invert();
-    const seen = this.shadowBox.clone().applyMatrix4(view);
+    const view = this.shadowView.lookAt(this.sun.position, center, UP).setPosition(this.sun.position).invert();
+    const seen = this.shadowSeen.copy(this.shadowBox).applyMatrix4(view);
     const cam = this.sun.shadow.camera;
     cam.left = seen.min.x;
     cam.right = seen.max.x;
@@ -1520,6 +1589,22 @@ export class TempleEngine {
     cam.near = 1;
     cam.far = -seen.min.z + 5;
     cam.updateProjectionMatrix();
+    this.checkShadow();
+  }
+
+  /**
+   * Ask for a new shadow map when the light or the region has moved. The map in use keeps its own
+   * matrix, so in a live view a shift too small to notice may wait: a tenth of a degree, or 3 m.
+   */
+  private checkShadow(): void {
+    const { drawnSun, drawnBox, shadowBox } = this;
+    const direction = this.skyUniforms.uSunDirection.value;
+    const { exact } = this.visibility;
+    const shift = Math.max(drawnBox.min.distanceTo(shadowBox.min), drawnBox.max.distanceTo(shadowBox.max));
+    if (shift <= (exact ? 0 : 3) && drawnSun.distanceToSquared(direction) <= (exact ? 0 : 3e-6)) return;
+    drawnSun.copy(direction);
+    drawnBox.copy(shadowBox);
+    this.visibility.invalidateShadows();
   }
 
   /**
@@ -1536,7 +1621,7 @@ export class TempleEngine {
     if (this.disposed) return;
     const cam = this.camera;
     cam.updateMatrixWorld();
-    const eye = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
+    const eye = this.eye.setFromMatrixPosition(cam.matrixWorld);
     this.sky.position.copy(eye);
     // Distant shots need depth precision more than they need a close near plane.
     const away = Math.max(
@@ -1548,8 +1633,13 @@ export class TempleEngine {
     }
     const shadow = this.sun.shadow.camera;
     const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
-    this.visibility.update(cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
-    this.composer.render(0);
+    this.renderer.shadowMap.needsUpdate = this.visibility.update(
+      cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
+    // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
+    if (this.qualityPreset === 'low') {
+      markLightLayers(this.scene);
+      this.renderer.render(this.scene, cam);
+    } else this.composer.render(0);
   }
 
   /** Fit the container, or set an exact size such as 1920 × 1080 for capture. */
@@ -1564,6 +1654,7 @@ export class TempleEngine {
     this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.visibility.invalidateShadows();
   }
 
   dispose(): void {

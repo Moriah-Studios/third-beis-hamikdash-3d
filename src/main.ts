@@ -2,14 +2,14 @@
  * Application bootstrap.
  *
  * URL parameters:
- *   ?hud=full|cinema|hidden   ?autoplay=0|1 (default 1)   ?t=<seconds>
+ *   ?hud=full|cinema|hidden   ?autoplay=0|1 (default 1)   ?t=<seconds in the film of the era>
  *   ?lighting=tamid_morning|midday|tamid_afternoon|twilight
  *   ?deterministic=1 (no animation loop; drive with seek() and renderFrame())
  *   ?letterbox=scope (2.35:1 bars in cinema mode)
  *   ?lang=en|he   ?q=low|medium|high|ultra   ?walk=1 (on foot, from the place in `at`)
- *   ?era=mishkan|bayis_rishon|bayis_sheni|bayis_shlishi
+ *   ?era=mishkan|bayis_rishon|bayis_sheni|bayis_shlishi (opens at its overview, or in its film with `t`)
  *   ?shittah=<preset id>, or <option>:<value> pairs with commas, or both (see src/data/shittos.ts)
- *   ?seq=yom_kippur|tamid   ?stage=<0-based stage>
+ *   ?seq=yom_kippur|tamid   ?stage=<0-based stage> (in the era of the address)
  *   ?at=x,y,z&look=x,y,z (camera and what it looks at, in world metres like setCamera)   ?fov=<degrees>
  *
  * The button "Share Link" writes these for the present view. This file owns the
@@ -23,14 +23,14 @@ import * as THREE from 'three';
 import { buildKohanim } from './builders/kohanim';
 import { buildSacredVessels } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
-import { CinematicFlythrough, lightingAt } from './cinematic/flythrough';
+import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
 import type { LightingChoice } from './cinematic/flythrough';
-import { AMAH, FLYTHROUGH_SECONDS, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
+import { AMAH, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from './data/eras';
 import type { TempleEraId } from './data/eras';
 import type { Lang } from './data/i18n';
-import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE } from './data/sequences';
-import type { SequenceId } from './data/sequences';
+import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
+import type { SequenceId, SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_MAP } from './data/sources';
@@ -43,13 +43,13 @@ import { loadPhotorealisticTextures } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
 import type { HudActions, HudMode } from './ui/hud';
 import { SceneInspector } from './ui/sceneInspector';
-import { t } from './ui/sourcesView';
+import { SHARED_READINGS, t } from './ui/sourcesView';
 
 export interface TempleAppApi {
   /** Resolves when textures, geometry, lighting and fonts are ready and one frame is drawn. */
   ready: Promise<void>;
-  /** Film length in seconds. */
-  duration: number;
+  /** Length in seconds of the film of the era in view. 90 in Bayis Shlishi. */
+  readonly duration: number;
   /** Move the film to a time and update the scene and HUD. Call renderFrame() to draw it. */
   seek(seconds: number): void;
   /** Hold an exact camera. World metres (1 amah = 0.48 m), +X east, -Z north, +Y up. */
@@ -67,11 +67,14 @@ export interface TempleAppApi {
   /** Open one list of the drawer. False when the HUD is not 'full'. */
   openTab(tab: 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah'): boolean;
   setLanguage(lang: Lang): void;
-  /** Show one of the four eras and go to its overview. */
+  /** Show one of the four eras. Goes to its overview, or to the same stage there when a sequence is open. */
   setEra(era: TempleEraId): Promise<void>;
-  /** Change some readings, or all of them by a preset. Returns to Bayis Shlishi. */
+  /**
+   * Change some readings, or all of them by a preset. The branches of the Menorah and the bells of the Me'il
+   * change in every era. Any other change returns to Bayis Shlishi.
+   */
   setShittah(options: Partial<ShittahOptions> | ShittahPresetId): Promise<void>;
-  /** Show a stage of a sequence and hold it. The stage counts from 0. */
+  /** Show a stage of a sequence in the era in view, and hold it. The stage counts from 0. */
   startSequence(id: SequenceId, stageIndex?: number): Promise<void>;
   exitSequence(): void;
   setQuality(quality: QualityPreset): void;
@@ -107,12 +110,15 @@ function storedLanguage(): string | null {
 
 let lang: Lang = (params.get('lang') ?? storedLanguage()) === 'he' ? 'he' : 'en';
 
+/** The name of the Beis HaMikdash in view. */
+const templeName = (era: TempleEraId): string => (era === 'bayis_shlishi' ? t(lang, 'title') : TEMPLE_ERA_MAP[era][lang].name);
+
 /** The parts of index.html that show or speak words. */
-function labelPage(): void {
+function labelPage(era: TempleEraId = 'bayis_shlishi'): void {
   const root = document.documentElement;
   root.lang = lang;
   root.dir = lang === 'he' ? 'rtl' : 'ltr';
-  document.title = t(lang, 'title');
+  document.title = templeName(era);
   document.querySelector('meta[name="description"]')?.setAttribute('content', t(lang, 'description'));
   document.getElementById('app')?.setAttribute('aria-label', t(lang, 'appLabel'));
   const title = document.querySelector<HTMLElement>('#loader h1');
@@ -154,7 +160,7 @@ function writeShittah(options: ShittahOptions): string {
   return preset?.id ?? changed.map(({ key }) => `${key}:${options[key]}`).join(',');
 }
 
-type Temple = Required<Omit<TempleAppApi, 'ready' | 'duration'>>;
+type Temple = Required<Omit<TempleAppApi, 'ready'>>;
 
 function status(message: string): void {
   const node = document.getElementById('loader-status');
@@ -332,11 +338,12 @@ async function boot(): Promise<Temple> {
   // Start the engine and the flythrough under the same light, including deep links.
   const asked = params.get('seq') ?? '';
   const startId = Object.hasOwn(AVODAH_SEQUENCES, asked) ? asked as SequenceId : null;
-  const stageIndex = (id: SequenceId, index: number) =>
-    THREE.MathUtils.clamp(Math.trunc(index) || 0, 0, AVODAH_SEQUENCES[id].stages.length - 1);
-  const startStage = startId ? stageIndex(startId, Number(params.get('stage'))) : 0;
-  const firstLight = startId ? AVODAH_SEQUENCES[startId].stages[startStage].sceneState.lighting
-    : startLighting ?? lightingAt(startTime);
+  const startEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id ?? 'bayis_shlishi';
+  const stageIndex = (id: SequenceId, index: number, inEra: TempleEraId) =>
+    THREE.MathUtils.clamp(Math.trunc(index) || 0, 0, getSequenceForEra(id, inEra).stages.length - 1);
+  const startStage = startId ? stageIndex(startId, Number(params.get('stage')), startEra) : 0;
+  const firstLight = startId ? getSequenceForEra(startId, startEra).stages[startStage]!.sceneState.lighting
+    : startLighting ?? lightingAt(startTime, startEra);
   status(t(lang, 'loadingMountain'));
   const engine = new TempleEngine({
     container,
@@ -385,6 +392,9 @@ async function boot(): Promise<Temple> {
   let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
   let sequence: { id: SequenceId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice } | null = null;
+  /** The stages as they were in the era in view. */
+  const stagesOf = (id: SequenceId): readonly SequenceStage[] => getSequenceForEra(id, era).stages;
+  const stageOf = ({ id, stage }: { id: SequenceId; stage: number }): SequenceStage => stagesOf(id)[stage]!;
 
   // Camera, HUD and share links change synchronously. A first import applies
   // the *current* state, even if the viewer switched away while it loaded.
@@ -392,12 +402,17 @@ async function boot(): Promise<Temple> {
   function onDemand<T>(load: () => Promise<T>, apply: (controller: T) => void) {
     let controller: T | undefined;
     let loading: Promise<void> | undefined;
+    const show = (loaded: T): void => {
+      apply(loaded);
+      // The engine watches the Third Temple only. What else comes or goes needs a new shadow map.
+      engine.visibility.invalidateShadows();
+    };
     return (needed: boolean): void => {
-      if (controller) return apply(controller);
+      if (controller) return show(controller);
       if (!needed || loading) return;
       const task = load().then((loaded) => {
         controller = loaded;
-        apply(loaded);
+        show(loaded);
       }).finally(() => {
         pending.delete(task);
         loading = undefined;
@@ -426,56 +441,79 @@ async function boot(): Promise<Temple> {
   }
 
   const syncEra = onDemand(
-    async () => attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple), false),
-    (controller) => controller.setEra(era),
+    async () => attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple, {
+      skinMaps, kohanimGroup: kohanim.group,
+    }), false),
+    (controller) => {
+      controller.applyShittah(shittah);
+      controller.setSequenceActive(sequence !== null);
+      controller.setEra(era);
+    },
   );
+  const inEarlierEra = (): boolean => era !== 'bayis_shlishi';
   const syncShittah = onDemand(
     async () => attach((await import('./builders/shittahVisuals')).buildShittahVisuals(materials, bases), true),
     (controller) => controller.apply(shittah),
   );
   const syncSequence = onDemand(
-    async () => attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, skinMaps, bases), true),
+    async () => {
+      const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, skinMaps, bases), true);
+      // The scenes of the earlier eras stand outside the rooms of the Third House, so the engine must not cull them by those.
+      engine.scene.add(service.eraGroup);
+      modelRoots.push(service.eraGroup);
+      pickRoots.push(service.eraGroup);
+      return service;
+    },
     (controller) => {
-      if (!sequence) return controller.apply(DEFAULT_SEQUENCE_STATE);
-      const { id, stage } = sequence;
-      const { sceneState } = AVODAH_SEQUENCES[id].stages[stage];
-      controller.apply({ ...sceneState, active: true, sequenceId: id, stageIndex: stage });
+      if (!sequence) return controller.apply(DEFAULT_SEQUENCE_STATE, era);
+      const { sceneState } = stageOf(sequence);
+      controller.apply({ ...sceneState, active: true, sequenceId: sequence.id, stageIndex: sequence.stage }, era);
     },
   );
 
+  /** A sequence that is open goes on in the new era, at the same stage. */
   const setEra = (next: TempleEraId, fly: boolean): void => {
-    if (next !== 'bayis_shlishi') exitSequence();
-    if (next !== era) {
+    const changed = next !== era;
+    if (changed) {
       era = next;
-      syncEra(next !== 'bayis_shlishi');
+      syncEra(inEarlierEra());
       film.setEra(next);
+      labelPage(next);
     }
-    if (fly) {
+    if (sequence && changed) {
+      startSequence(sequence.id, sequence.stage, sequence.playing);
+    } else if (fly) {
+      playSequence(false);
       const { pos, target, fov } = TEMPLE_ERA_MAP[next].overviewCameraAmos;
       film.flyTo(meters(pos), meters(target), fov);
     }
   };
 
-  const setShittah = (options: Partial<ShittahOptions>): void => {
+  const applyShittah = (options: Partial<ShittahOptions>): void => {
     const turned = options.keveshDirection !== undefined && options.keveshDirection !== shittah.keveshDirection;
     shittah = { ...shittah, ...options };
     syncShittah(SHITTAH_CONTROLS.some(({ key }) => shittah[key] !== DEFAULT_SHITTAH[key]));
+    syncEra(inEarlierEra());
     if (turned) film.setKevesh(shittah.keveshDirection);
-    setEra('bayis_shlishi', false);
+  };
+  const setShittah = (options: Partial<ShittahOptions>): void => {
+    const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
+    applyShittah(options);
+    if (changed.some(({ key }) => !SHARED_READINGS.includes(key))) setEra('bayis_shlishi', false);
   };
 
   const startSequence = (
     id: SequenceId, index: number, playing: boolean, lighting: LightingChoice = sequence?.lighting ?? film.lighting,
   ): void => {
-    const { stages } = AVODAH_SEQUENCES[id];
-    const stage = stageIndex(id, index);
-    const { sceneState, cameraAmos: { pos, target, fov } } = stages[stage]!;
-    setEra('bayis_shlishi', false);
+    const stage = stageIndex(id, index, era);
+    const { sceneState, cameraAmos: { pos, target, fov } } = stageOf({ id, stage });
+    const first = !sequence;
     film.pause();
     film.flyTo(meters(pos), meters(target), fov);
     film.setLighting(sceneState.lighting);
     sequence = { id, stage, playing, seconds: 0, lighting };
     syncSequence(true);
+    if (first) syncEra(inEarlierEra());
   };
 
   const exitSequence = (): void => {
@@ -483,24 +521,24 @@ async function boot(): Promise<Temple> {
     const { lighting } = sequence;
     sequence = null;
     syncSequence(false);
+    syncEra(inEarlierEra());
     film.setLighting(lighting);
   };
 
   /** Move a playing sequence on. The time of a stage starts when the camera has arrived. */
   const advanceSequence = (dt: number): void => {
     if (!sequence?.playing || film.flying || pending.size) return;
-    const { stages } = AVODAH_SEQUENCES[sequence.id];
-    const { durationSec } = stages[sequence.stage]!;
+    const { durationSec } = stageOf(sequence);
     sequence.seconds = Math.min(durationSec, sequence.seconds + dt);
     if (sequence.seconds < durationSec) return;
-    if (sequence.stage + 1 < stages.length) startSequence(sequence.id, sequence.stage + 1, true);
+    if (sequence.stage + 1 < stagesOf(sequence.id).length) startSequence(sequence.id, sequence.stage + 1, true);
     else sequence.playing = false;
   };
 
   /** True when the viewer has left the camera of the stage, by drag, key or a flight elsewhere. */
   const strayed = (): boolean => {
     if (!sequence) return false;
-    const { pos, target } = AVODAH_SEQUENCES[sequence.id].stages[sequence.stage]!.cameraAmos;
+    const { pos, target } = stageOf(sequence).cameraAmos;
     const [eye, aim] = [new THREE.Vector3(...meters(pos)), new THREE.Vector3(...meters(target))];
     const { position, target: look } = film.view;
     return position.distanceTo(eye) > 0.1 || look.clone().sub(position).angleTo(aim.sub(eye)) > 0.01;
@@ -509,8 +547,8 @@ async function boot(): Promise<Temple> {
   const playSequence = (playing: boolean): void => {
     if (!sequence || sequence.playing === playing) return;
     const { id, stage } = sequence;
-    const last = stage === AVODAH_SEQUENCES[id].stages.length - 1;
-    const over = sequence.seconds >= AVODAH_SEQUENCES[id].stages[stage]!.durationSec;
+    const last = stage === stagesOf(id).length - 1;
+    const over = sequence.seconds >= stageOf(sequence).durationSec;
     if (playing && last && over) startSequence(id, 0, true);
     // Back from a look around: return to the view of the stage.
     else if (playing && strayed()) startSequence(id, stage, true);
@@ -524,7 +562,7 @@ async function boot(): Promise<Temple> {
 
   const setLanguage = (next: Lang): void => {
     lang = next;
-    labelPage();
+    labelPage(era);
     hud.setLanguage(next);
   };
 
@@ -562,11 +600,8 @@ async function boot(): Promise<Temple> {
   const ahead = new THREE.Vector3();
   /** Bring animation and interface in step with the film, without drawing. */
   const settle = () => {
-    // The film shows Bayis Shlishi on an ordinary day, whichever way it was started.
-    if (film.mode === 'cinematic') {
-      exitSequence();
-      setEra('bayis_shlishi', false);
-    }
+    // Every film shows an ordinary day, whichever way it was started.
+    if (film.mode === 'cinematic') exitSequence();
     engine.update(0, film.elapsed);
     hud.sync();
     engine.camera.getWorldDirection(ahead);
@@ -576,6 +611,8 @@ async function boot(): Promise<Temple> {
   const draw = () => {
     // The exporter borrows materials and hides effects; keep the last frame up.
     if (exporting || pending.size) return;
+    // In frame capture the time may jump, and with it the fires and hands of the earlier eras.
+    if (deterministic && inEarlierEra()) engine.visibility.invalidateShadows();
     engine.renderer.info.reset();
     engine.render();
   };
@@ -603,7 +640,7 @@ async function boot(): Promise<Temple> {
       get sequence() {
         if (!sequence) return null;
         const { id, stage, playing, seconds } = sequence;
-        return { id, stage, playing, progress: seconds / AVODAH_SEQUENCES[id].stages[stage]!.durationSec };
+        return { id, stage, playing, progress: seconds / stageOf(sequence).durationSec };
       },
       get quality() { return engine.quality; },
       get sound() { return audio.isEnabled(); },
@@ -656,12 +693,13 @@ async function boot(): Promise<Temple> {
   engine.resize();
 
   status(t(lang, 'loadingLight'));
+  // What the address asks for: first the era, whose film the time belongs to. The camera comes last, because the rest may move it.
+  setEra(startEra, false);
   film.seek(startTime);
   if (!startId && !startLighting) film.setLighting('auto');
-  // What the address asks for. The camera comes last, because the rest may move it.
-  setShittah(readShittah(params.get('shittah') ?? ''));
-  const startEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id ?? 'bayis_shlishi';
-  if (!startId && startEra !== 'bayis_shlishi') setEra(startEra, true);
+  applyShittah(readShittah(params.get('shittah') ?? ''));
+  // An earlier era opens at its overview, unless the address names a moment of its film.
+  if (!startId && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
   if (startId) startSequence(startId, startStage, false, startLighting ?? 'auto');
   await Promise.all(pending);
   film.land();
@@ -690,7 +728,7 @@ async function boot(): Promise<Temple> {
       film.update(dt);
       advanceSequence(dt);
       settle();
-      const stage = sequence && AVODAH_SEQUENCES[sequence.id].stages[sequence.stage]!;
+      const stage = sequence && stageOf(sequence);
       // The sound rig gives the trumpet signal itself when a stage that has one begins.
       audio.update(engine.camera.position, { era, stageId: stage?.id ?? null });
       draw();
@@ -702,6 +740,7 @@ async function boot(): Promise<Temple> {
   }
 
   return {
+    get duration() { return film.duration; },
     seek(seconds) {
       film.seek(seconds);
       settle();
@@ -781,7 +820,8 @@ const ready = boot().then(
 
 window.__TEMPLE_APP__ = {
   ready,
-  duration: FLYTHROUGH_SECONDS,
+  // Before the scene is ready, the length of the film that the address opens.
+  get duration() { return temple?.duration ?? filmDuration(TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id); },
   seek: (seconds) => built().seek(seconds),
   setCamera: (pos, target, fov) => built().setCamera(pos, target, fov),
   setLighting: (preset) => built().setLighting(preset),

@@ -6,14 +6,19 @@
  * whole rig is hidden and the model is as it was. The rig adds no lights: a change in their number
  * would make three compile every material again. The coals shine by emission.
  *
+ * Each of the four eras has its own scene. That of the Third Beis HaMikdash stands in `group`. The
+ * others are built when they are first shown, in `eraGroup`, and share figures and offerings with it.
+ *
  * Places are in amos: +X east, -Z north, +Y up. Sculpted parts are in metres.
  */
 import * as THREE from 'three';
 import { AMAH, MIZBEACH_HAOLAH, ULAM, amah, meters } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
-import { DEFAULT_SEQUENCE_STATE } from '../data/sequences';
+import type { TempleEraId } from '../data/eras';
+import { DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getSequenceForEra } from '../data/sequences';
 import type { KohenGadolGarmentMode, KohenGadolPoseSpot, SequenceSceneState } from '../data/sequences';
 import { tagSource } from '../engine/sourceTags';
+import { onlyFullDetail } from '../engine/visibility';
 import { GLSL_NOISE, seededRandom } from '../materials/shaders';
 import type { AtmosphereState } from '../materials/shaders';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
@@ -23,9 +28,14 @@ import type { BuiltKohanim } from './kohanim';
 import { box, createWorkshop, crown, frame, oval, ring, turned } from './sacredVessels';
 
 export interface AvodahSequenceController {
+  /** The scene in the Third Beis HaMikdash. */
   group: THREE.Group;
-  /** Show the scene of one stage. */
-  apply: (state: SequenceSceneState) => void;
+  /** The scenes in the three earlier eras. The rooms of the Third House do not apply to them. */
+  eraGroup: THREE.Group;
+  /** Show the scene of one stage, in the present era or in `era`. */
+  apply: (state: SequenceSceneState, era?: TempleEraId) => void;
+  /** Move the present stage to another Beis HaMikdash. */
+  setEra: (era: TempleEraId) => void;
   update: (elapsed: number) => void;
   /** Light of the hour for the cloud of Ketores. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
@@ -509,17 +519,18 @@ function woolMaterial(materials: MaterialLibrary, name: string, vertexColors: bo
   });
 }
 
+/** Where the wool hangs: half the distance between its hooks, the plane before the wall, and the height of the hooks. */
+interface ThreadPlace { jamb: number; front: number; hook: number }
+
 /**
  * A broad strip of wool tied to both jambs of the Ulam. It hangs low in the opening of forty amos,
  * where everyone in the Azarah can see it.
  */
-function buildCrimsonThread(materials: MaterialLibrary): { group: THREE.Group; update: (elapsed: number) => void; whiten: (share: number) => void } {
+function buildCrimsonThread(materials: MaterialLibrary, { jamb, front, hook }: ThreadPlace): { group: THREE.Group; update: (elapsed: number) => void; whiten: (share: number) => void } {
   const group = tagSource(new THREE.Group(), 'four_sacred_dyes');
   group.name = 'lashon_shel_zehoris';
   const wool = woolMaterial(materials, 'lashon shel zehoris', false);
-  const jamb = ULAM.opening.z[1] + 0.75;
-  const front = ULAM.opening.x[1] + 0.82;
-  const [hook, dip, fall] = [21.6, 3.1, 7.4];
+  const [dip, fall] = [3.1, 7.4];
   interface Strip { mesh: THREE.Mesh; rows: number; cols: number; point: (u: number, v: number, t: number) => Vec3 }
   const strips: Strip[] = [];
   const add = (name: string, rows: number, cols: number, length: number, width: number, point: Strip['point']): void => {
@@ -534,7 +545,7 @@ function buildCrimsonThread(materials: MaterialLibrary): { group: THREE.Group; u
     strips.push({ mesh, rows, cols, point });
   };
   // Swag from jamb to jamb. Gathered at the hooks, it opens into soft folds between them.
-  add('swag', 120, 20, 16.6, 1.5, (u, v, t) => {
+  add('swag', 120, 20, 2 * jamb + 1.1, 1.5, (u, v, t) => {
     const s = u * 2 - 1;
     const open = Math.sqrt(Math.max(0, 1 - s ** 6));
     const breeze = Math.cos((s * Math.PI) / 2);
@@ -610,6 +621,7 @@ attribute vec4 aSeed;
 attribute float aKind;
 uniform float uTime;
 uniform vec3 uSource;
+uniform float uFloor;
 varying vec2 vUv;
 varying vec3 vWorld;
 varying float vSeed;
@@ -632,7 +644,7 @@ void main() {
     float t = uTime * mix(0.10, 0.19, aSeed.x) + aSeed.y * 40.0;
     centre += vec3(sin(t), 0.45 * sin(t * 1.31 + 1.7), cos(t * 0.83)) * mix(0.14, 0.34, aSeed.z);
     size *= 1.0 + 0.1 * sin(t * 1.7);
-    vWarm = 0.35 * (1.0 - smoothstep(4.6, 7.2, centre.y));
+    vWarm = 0.35 * (1.0 - smoothstep(0.28, 2.88, centre.y - uFloor));
   }
   vSeed = aSeed.w * 37.0;
   vec4 world = modelMatrix * vec4(centre, 1.0);
@@ -680,8 +692,11 @@ void main() {
 }
 `;
 
+/** The walls, the floor and the ceiling of the Kodesh HaKodashim, in amos. */
+interface HolyRoom { low: Vec3; high: Vec3 }
+
 /** A pillar of smoke from the fire-pan and a slow translucent cloud about the Aron. Every frame depends on `elapsed` alone. */
-function buildHolyCloud(source: Vec3): { group: THREE.Group; update: (elapsed: number) => void; setAtmosphere: (state: AtmosphereState) => void } {
+function buildHolyCloud(source: Vec3, { low, high }: HolyRoom): { group: THREE.Group; update: (elapsed: number) => void; setAtmosphere: (state: AtmosphereState) => void } {
   const group = new THREE.Group();
   group.name = 'holy_of_holies_incense';
   const rand = seededRandom(1613);
@@ -698,9 +713,9 @@ function buildHolyCloud(source: Vec3): { group: THREE.Group; update: (elapsed: n
       // A bank around the Aron and over the Kapores: thick at the sides, thin in the line of sight to the Cheruvim.
       const a = (i * 2.399963) % (Math.PI * 2);
       const ringed = 0.55 + 0.45 * Math.sqrt(rand());
-      puffs.push(...meters([-124.2 + Math.cos(a) * 2.3 * ringed, 9.7 + 4.1 * rand() ** 1.2, Math.sin(a) * 4.1 * ringed]), 1.1 + 0.85 * rand());
+      puffs.push(...meters([-124.2 + Math.cos(a) * 2.3 * ringed, low[1] + 0.7 + 4.1 * rand() ** 1.2, Math.sin(a) * 4.1 * ringed]), 1.1 + 0.85 * rand());
     } else {
-      puffs.push(...meters([-124 + (rand() - 0.5) * 9, 14.6 + 2.8 * rand(), (rand() - 0.5) * 12]), 1.9 + 1.1 * rand());
+      puffs.push(...meters([-124 + (rand() - 0.5) * 9, low[1] + 5.6 + 2.8 * rand(), (rand() - 0.5) * 12]), 1.9 + 1.1 * rand());
     }
   }
   const geometry = new THREE.InstancedBufferGeometry();
@@ -710,10 +725,11 @@ function buildHolyCloud(source: Vec3): { group: THREE.Group; update: (elapsed: n
   geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seeds), 4));
   geometry.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(kinds), 1));
   geometry.instanceCount = count;
-  geometry.boundingSphere = new THREE.Sphere(v3(...meters([-124, 13.5, 0])), amah(10));
+  geometry.boundingSphere = new THREE.Sphere(v3(...meters([-124, low[1] + 4.5, 0])), amah(10));
   const uniforms = {
-    uLow: { value: v3(...meters([-134, 9, -10])) },
-    uHigh: { value: v3(...meters([-114, 29, 10])) },
+    uLow: { value: v3(...meters(low)) },
+    uHigh: { value: v3(...meters(high)) },
+    uFloor: { value: amah(low[1]) },
     uTime: { value: 0 },
     uSource: { value: v3(...source) },
     uGlow: { value: new THREE.Color(1.25, 1.08, 0.8) },
@@ -727,7 +743,7 @@ function buildHolyCloud(source: Vec3): { group: THREE.Group; update: (elapsed: n
   cloud.renderOrder = 24;
   group.add(cloud);
   // It never leaves the room.
-  group.userData.worldBounds = new THREE.Box3(v3(...meters([-133.9, 9.1, -9.9])), v3(...meters([-114.1, 28.9, 9.9])));
+  group.userData.worldBounds = new THREE.Box3(v3(...meters([low[0] + 0.1, low[1] + 0.1, low[2] + 0.1])), v3(...meters([high[0] - 0.1, high[1] - 0.1, high[2] - 0.1])));
   return {
     group,
     update(elapsed) { uniforms.uTime.value = elapsed; },
@@ -736,13 +752,85 @@ function buildHolyCloud(source: Vec3): { group: THREE.Group; update: (elapsed: n
 }
 
 // ---------------------------------------------------------------------------
+// The golden fire-pan on the Even HaShtiyah. Yoma 5:2.
+// ---------------------------------------------------------------------------
+
+/** A pan with a long handle towards +X, full of live coals with Ketores on them. Its base is at the origin. */
+function buildMachtah(materials: MaterialLibrary): THREE.Group {
+  const pan = tagSource(new THREE.Group(), 'avodah_ketores');
+  pan.name = 'machtah_even_hashtiyah';
+  const gold = new Sculpt();
+  gold.turned([[0.001, 0.012], [0.05, 0.012], [0.056, 0], [0.066, 0.002], [0.07, 0.014], [0.1, 0.024], [0.122, 0.05], [0.128, 0.076], [0.136, 0.082], [0.135, 0.09], [0.126, 0.09], [0.119, 0.078], [0.112, 0.052], [0.092, 0.032], [0.001, 0.028]], 48, new THREE.Matrix4());
+  gold.tube(spline([v3(0.124, 0.066, 0), v3(0.2, 0.088, 0), v3(0.34, 0.092, 0), v3(0.47, 0.082, 0)], 26), (t, a) => (0.011 + 0.003 * Math.sin(t * Math.PI)) * (1 + 0.25 * Math.cos(a) ** 2), 12, { domeEnd: true });
+  for (const x of [0.185, 0.45]) gold.blob(place(x, x < 0.3 ? 0.086 : 0.084, 0, 0.01, 0.019, 0.019), 14);
+  // A foot near the end of the handle keeps the pan level.
+  gold.tube([v3(0.43, 0.084, 0), v3(0.434, 0.04, 0), v3(0.44, 0.002, 0)], (t) => 0.007 + 0.005 * t, 10);
+  const coals = new Sculpt();
+  const rand = seededRandom(502);
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.399963;
+    const r = 0.1 * Math.sqrt((i + 0.5) / 46);
+    const size = 0.013 + 0.009 * rand();
+    coals.blob(place(Math.cos(a) * r, 0.056 + 0.03 * (1 - r * 9) + 0.008 * rand(), Math.sin(a) * r, size, size * 0.75, size * (0.8 + 0.5 * rand())), 7);
+  }
+  const incense = new Sculpt();
+  for (let i = 0; i < 60; i++) {
+    const a = i * 2.4;
+    const r = 0.05 * Math.sqrt(i / 60);
+    incense.blob(place(Math.cos(a) * r, 0.098 - r * 0.35, Math.sin(a) * r, 0.006, 0.004, 0.006), 6);
+  }
+  for (const [name, sculpt, material] of [
+    ['gold', gold, materials.pureGold],
+    ['coals', coals, new THREE.MeshStandardMaterial({ name: 'machtah coals', color: 0x1c0d08, roughness: 0.95, emissive: 0xff4a12, emissiveIntensity: 1.5 })],
+    ['ketores', incense, new THREE.MeshStandardMaterial({ name: 'machtah ketores', color: 0x6b4a2c, roughness: 1 })],
+  ] as const) {
+    const mesh = new THREE.Mesh(sculpt.build(), material);
+    mesh.name = `machtah: ${name}`;
+    mesh.castShadow = mesh.receiveShadow = true;
+    pan.add(mesh);
+  }
+  return pan;
+}
+
+// ---------------------------------------------------------------------------
 // Controller
 // ---------------------------------------------------------------------------
+
+type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
+
+/** What differs in the earlier eras. The priest's places come from `getEraKohenGadolSpotAmos`. */
+const SITES: Readonly<Record<EarlierEra, { room: HolyRoom; thread: ThreadPlace | null }>> = {
+  mishkan: { room: { low: [-129, 0.04, -5], high: [-119, 10.3, 5] }, thread: null },
+  bayis_rishon: { room: { low: [-133.8, 0.08, -9.8], high: [-114.5, 20, 9.8] }, thread: null },
+  // The doorway of this Ulam is 20 wide and 40 high, and its floor is at 22. Middos 3:7.
+  bayis_sheni: { room: { low: [-133.8, 22.08, -9.8], high: [-114, 42, 9.8] }, thread: { jamb: 10.75, front: -50.18, hook: 34.6 } },
+};
+/** Where the pan stands on the Even HaShtiyah of Bayis Sheni, three etzba'os above the floor. */
+const PAN_ON_STONE: Vec3 = [-123.5, 22 + 3 / 24, 0];
+/** The hand that holds the pan, in metres from the feet of the figure with the pose `ketores_lifnim`. */
+const PAN_IN_HAND = v3(-0.115, 1.13, 0.6);
+
+/** Is in the shadow map and nowhere else. The Third model does this through `engine/visibility.ts`. */
+const CASTER = new THREE.MeshBasicMaterial({ name: 'sequence-figure-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+
+/** One of the four eras, with everything that a stage can show there. */
+interface Scene {
+  figureFor: (state: SequenceSceneState) => BuiltKohanim | null;
+  bull: THREE.Object3D;
+  goats: THREE.Object3D;
+  kalpi: THREE.Object3D;
+  cloud: ReturnType<typeof buildHolyCloud>;
+  thread: ReturnType<typeof buildCrimsonThread> | null;
+  /** The fire-pan on the bare stone, and the stages that show it there. */
+  pan: THREE.Object3D | null;
+}
+const PAN_STAGES = ['inner_ketores', 'hazaos'];
 
 /**
  * Named groups: `kohen_gadol_<garments>_<place>`, `par_kohen_gadol`, `seirei_yom_hakippurim`,
  * `kalpi_lottery`, `lashon_shel_zehoris` and `holy_of_holies_incense`. The Kohen Gadol of the Heichal
  * stays in `refs.kohanim`; only his body is hidden while he serves elsewhere. The lamp light on him stays, or goes with him indoors.
+ * In the earlier eras the rig shows the Kohen Gadol at every stage, also in the Heichal.
  */
 export function buildAvodahSequences(
   materials: MaterialLibrary,
@@ -751,6 +839,8 @@ export function buildAvodahSequences(
 ): AvodahSequenceController {
   const group = new THREE.Group();
   group.name = 'Avodah sequences';
+  const eraGroup = new THREE.Group();
+  eraGroup.name = 'Avodah sequences of the earlier eras';
   const main = refs.kohanim.children.find((o) => o.name === 'gadol');
   const body = main?.children.find((o) => o.name === 'body');
   if (!main || !body) throw new Error('The Kohen Gadol is missing from the Kohanim');
@@ -798,15 +888,117 @@ export function buildAvodahSequences(
     goats.add(goat);
   }
   const kalpi = buildKalpi(materials, wool);
-  const thread = buildCrimsonThread(materials);
+  const thread = buildCrimsonThread(materials, { jamb: ULAM.opening.z[1] + 0.75, front: ULAM.opening.x[1] + 0.82, hook: 21.6 });
   // The smoke starts at the fire-pan in his hand.
-  const pan = figureAt('bigdei_lavan', 'kodesh_hakodashim').group.localToWorld(v3(-0.115, 1.13, 0.6));
-  const cloud = buildHolyCloud([pan.x, pan.y, pan.z]);
+  const pan = figureAt('bigdei_lavan', 'kodesh_hakodashim').group.localToWorld(PAN_IN_HAND.clone());
+  const cloud = buildHolyCloud([pan.x, pan.y, pan.z], { low: [-134, 9, -10], high: [-114, 29, 10] });
+  const third: Scene = {
+    figureFor: ({ kohenGadolGarments: garments, kohenGadolSpot: spot }) => (garments === 'bigdei_zahav' && spot === 'default_heichal' ? null : figureAt(garments, spot)),
+    bull, goats, kalpi, cloud, thread, pan: null,
+  };
   const scenery = [bull, goats, kalpi, thread.group, cloud.group];
   for (const part of scenery) part.visible = false;
   group.add(...scenery);
 
+  // --- The earlier eras --------------------------------------------------------------------------
+  let atmosphere: AtmosphereState | null = null;
+
+  /** The same object in another place, in full detail. `at` is where its point `from` comes to, in amos. */
+  const copyTo = (part: THREE.Object3D, from: Vec3, at: Vec3, into: THREE.Object3D): THREE.Object3D => {
+    const copy = part.clone();
+    // The rooms of the Third House may have hidden the original just now.
+    copy.traverse((o) => { o.layers.set(0); o.visible = true; });
+    onlyFullDetail(copy);
+    copy.position.add(v3(...meters([at[0] - from[0], at[1] - from[1], at[2] - from[2]])));
+    copy.visible = false;
+    into.add(copy);
+    return copy;
+  };
+
+  const buildEra = (era: EarlierEra): Scene => {
+    const site = SITES[era];
+    const root = new THREE.Group();
+    root.name = `Avodah sequences: ${era}`;
+    const cast = new Map<string, BuiltKohanim>();
+    const stageOf = ({ sequenceId, stageIndex }: SequenceSceneState): string =>
+      (sequenceId ? getSequenceForEra(sequenceId, era).stages[stageIndex]?.id ?? '' : '');
+    const onStone = (state: SequenceSceneState): boolean => era === 'bayis_sheni' && PAN_STAGES.includes(stageOf(state));
+    const poseOf = (state: SequenceSceneState): Pose => {
+      const { kohenGadolSpot: spot } = state;
+      if (spot === 'default_heichal') return 'incense_offering';
+      // The pan stands on the stone, so his hands are free: first in prayer, then for the blood.
+      if (spot === 'kodesh_hakodashim' && onStone(state)) return stageOf(state) === 'hazaos' ? 'sprinkling' : 'prayer';
+      return SPOTS[spot].pose;
+    };
+    const figureFor = (state: SequenceSceneState): BuiltKohanim => {
+      const { kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
+      const pose = poseOf(state);
+      const key = `${garments}_${spot}_${pose}`;
+      let figure = cast.get(key);
+      if (!figure) {
+        figure = createKohenGadolFigure(materials, skinMaps, garments, pose);
+        const { pos, yaw } = getEraKohenGadolSpotAmos(spot, era);
+        figure.group.name = `kohen_gadol_${key}`;
+        figure.group.visible = false;
+        figure.group.position.set(...meters(pos));
+        figure.group.rotation.y = yaw;
+        figure.group.traverse((o) => {
+          if (!o.userData.shadowOnly) return;
+          (o as THREE.Mesh).material = CASTER;
+          o.raycast = () => undefined;
+        });
+        root.add(figure.group);
+        updateFigureBounds(figure.group);
+        cast.set(key, figure);
+      }
+      return figure;
+    };
+    const [bx, by, bz] = getEraKohenGadolSpotAmos('azarah_bull', era).pos;
+    const [lx, ly, lz] = getEraKohenGadolSpotAmos('lottery_north', era).pos;
+    const lots: Vec3 = [lx - 1.75, ly, lz];
+    let source: Vec3;
+    let stonePan: THREE.Object3D | null = null;
+    if (era === 'bayis_sheni') {
+      stonePan = buildMachtah(materials);
+      stonePan.position.set(...meters(PAN_ON_STONE));
+      stonePan.visible = false;
+      root.add(stonePan);
+      const [x, y, z] = meters(PAN_ON_STONE);
+      source = [x, y + 0.1, z];
+    } else {
+      const { pos, yaw } = getEraKohenGadolSpotAmos('kodesh_hakodashim', era);
+      source = PAN_IN_HAND.clone().applyAxisAngle(v3(0, 1, 0), yaw).add(v3(...meters(pos))).toArray();
+    }
+    const scene: Scene = {
+      figureFor,
+      bull: copyTo(bull, BULL, [bx - 1.13, by, bz - 2.2], root),
+      goats: copyTo(goats, KALPI, lots, root),
+      kalpi: copyTo(kalpi, KALPI, lots, root),
+      cloud: buildHolyCloud(source, site.room),
+      thread: site.thread && buildCrimsonThread(materials, site.thread),
+      pan: stonePan,
+    };
+    if (atmosphere) scene.cloud.setAtmosphere(atmosphere);
+    for (const part of [scene.cloud.group, scene.thread?.group]) {
+      if (!part) continue;
+      part.visible = false;
+      root.add(part);
+    }
+    eraGroup.add(root);
+    root.updateMatrixWorld(true);
+    return scene;
+  };
+
+  const scenes = new Map<TempleEraId, Scene>([['bayis_shlishi', third]]);
+  const sceneOf = (era: TempleEraId): Scene => {
+    let scene = scenes.get(era);
+    if (!scene) scenes.set(era, scene = buildEra(era as EarlierEra));
+    return scene;
+  };
+
   let current: SequenceSceneState = DEFAULT_SEQUENCE_STATE;
+  let present: TempleEraId = 'bayis_shlishi';
+  let scene = third;
   let shown: BuiltKohanim | null = null;
   let last = 0;
   /** When the wool began to turn. null = it has its final colour. */
@@ -821,7 +1013,8 @@ export function buildAvodahSequences(
         shown.group.traverse((o) => { if (o.name === name) o.visible = model.visible; });
       }
     }
-    if (thread.group.visible) thread.update(elapsed);
+    const { thread, cloud, bull, goats } = scene;
+    if (thread?.group.visible) thread.update(elapsed);
     if (cloud.group.visible) cloud.update(elapsed);
     // A calm breath, at most a few millimetres.
     if (bull.visible) bull.scale.x = 1 + 0.008 * Math.sin(elapsed * 1.5);
@@ -832,43 +1025,60 @@ export function buildAvodahSequences(
     if (turning !== null) {
       // A clock that stands still or runs back means a still picture, so the wool takes its final colour.
       const share = elapsed > last ? (elapsed - turning) / WHITENING : 1;
-      thread.whiten(smoothstep(share, 0, 1));
+      scene.thread?.whiten(smoothstep(share, 0, 1));
       if (share >= 1) turning = null;
     }
     last = elapsed;
     if (current.active) pose(elapsed);
   };
 
-  const apply = (state: SequenceSceneState): void => {
-    const before = current.active ? current.crimsonThread : 'none';
+  const apply = (state: SequenceSceneState, era: TempleEraId = present): void => {
+    const before = current.active && era === present ? current.crimsonThread : 'none';
     current = { ...state };
-    const { active, kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
+    const { active, kohenGadolSpot: spot } = state;
     if (shown) shown.group.visible = false;
-    shown = active && !(garments === 'bigdei_zahav' && spot === 'default_heichal') ? figureAt(garments, spot) : null;
-    body.visible = !shown;
+    if (era !== present) {
+      for (const part of [scene.bull, scene.goats, scene.kalpi, scene.pan, scene.cloud.group, scene.thread?.group]) if (part) part.visible = false;
+      present = era;
+    }
+    if (active || scenes.has(era)) scene = sceneOf(era);
+    shown = active ? scene.figureFor(state) : null;
+    const inThird = scene === third;
+    body.visible = !shown || !inThird;
     if (shown) {
       shown.group.visible = true;
-      if (spot === 'default_heichal' && !shown.group.position.equals(main.position)) {
+      if (inThird && spot === 'default_heichal' && !shown.group.position.equals(main.position)) {
         shown.group.position.copy(main.position);
         updateFigureBounds(shown.group);
       }
     }
     if (glow && glowHome) {
       glow.position.copy(glowHome);
-      if (shown && indoors.includes(spot)) main.worldToLocal(shown.group.localToWorld(glow.position));
+      if (shown && inThird && indoors.includes(spot)) main.worldToLocal(shown.group.localToWorld(glow.position));
     }
+    const { bull, goats, kalpi, cloud, thread, pan } = scene;
     bull.visible = active && state.showBullOfferings;
     kalpi.visible = active && state.kalpiLotteryVisible;
     goats.visible = bull.visible && kalpi.visible;
     cloud.group.visible = active && state.holyOfHoliesIncense;
+    if (pan) pan.visible = active && state.sequenceId !== null && PAN_STAGES.includes(getSequenceForEra(state.sequenceId, era).stages[state.stageIndex]?.id ?? '');
     const thread_ = active ? state.crimsonThread : 'none';
-    thread.group.visible = thread_ !== 'none';
-    if (thread_ !== before) {
-      // It turns before our eyes only when it was red a moment ago.
-      turning = thread_ === 'white' && before === 'red' ? last : null;
-      thread.whiten(thread_ === 'white' && turning === null ? 1 : 0);
+    if (thread) {
+      thread.group.visible = thread_ !== 'none';
+      if (thread_ !== before) {
+        // It turns before our eyes only when it was red a moment ago.
+        turning = thread_ === 'white' && before === 'red' ? last : null;
+        thread.whiten(thread_ === 'white' && turning === null ? 1 : 0);
+      }
     }
     if (active) pose(last);
   };
-  return { group, apply, update, setAtmosphere: cloud.setAtmosphere };
+  return {
+    group, eraGroup, apply, update,
+    setEra: (era) => { if (era !== present) apply(current, era); },
+    setAtmosphere(state) {
+      atmosphere = state;
+      for (const { cloud } of scenes.values()) cloud.setAtmosphere(state);
+    },
+  };
 }
