@@ -252,11 +252,17 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
   ctx.fillText(w, 8, center, 13)
 }
 
+/** Colour of the dot on the badge, by level of kedushah. Level 0 is outside every precinct. */
+const levelColors = ['#8d9199', '#6fb0d4', '#6fcf97', '#b9d968', '#e7c35c', '#f0a04b', '#e8704f', '#d9588f']
+const compassGlyph = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="m12.9 7.1-1.7 4.1-4.1 1.7 1.7-4.1z"/></svg>'
+
 export class TempleMinimap {
   readonly element = document.createElement('aside')
   private readonly canvas = document.createElement('canvas')
   private readonly plan = document.createElement('canvas')
   private readonly toggle = document.createElement('button')
+  private readonly label = document.createElement('span')
+  private readonly dot = document.createElement('i')
   private readonly pill = document.createElement('div')
   private readonly name = document.createElement('strong')
   private readonly rule = document.createElement('div')
@@ -286,10 +292,29 @@ export class TempleMinimap {
       .temple-minimap small { display:block; color:#c7b797; margin-top:4px; font-size:.88em }
       .temple-minimap[data-collapsed=true] { width:fit-content }
       .temple-minimap[data-collapsed=true] button { padding:4px 12px }
-      @media (max-height:550px) { .temple-minimap { bottom:12px; max-height:calc(100dvh - 24px); overflow:auto } }
+      .temple-minimap button { display:flex; align-items:center; justify-content:center; gap:7px }
+      .temple-minimap .mm-glyph { display:none; line-height:0 }
+      .temple-minimap .mm-dot { display:none; flex:none; width:9px; height:9px; border-radius:50%; background:var(--zone-color,#8d9199);
+        box-shadow:0 0 0 1.5px #0b0a0d, 0 0 0 2.5px #d8b37166 }
+      .temple-minimap[data-collapsed=true] .mm-dot { display:inline-block }
+      /* A phone folds the map into a round badge: a compass, and a dot in the colour of the precinct. */
+      .temple-minimap[data-compact=true] { max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain }
+      .temple-minimap[data-compact=true][data-collapsed=true] { width:42px; height:42px; border-radius:50%; overflow:visible;
+        background:#0b0a0dcc; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px) }
+      .temple-minimap[data-compact=true][data-collapsed=true] button { position:relative; width:42px; height:42px; min-height:42px;
+        padding:0; border-radius:50%; background:transparent }
+      .temple-minimap[data-compact=true][data-collapsed=true] .mm-glyph { display:block }
+      .temple-minimap[data-compact=true][data-collapsed=true] .mm-label { display:none }
+      .temple-minimap[data-compact=true][data-collapsed=true] .mm-dot { position:absolute; inset-block-end:5px; inset-inline-end:5px }
     `
     this.element.className = 'temple-minimap'
     this.toggle.type = 'button'
+    const glyph = document.createElement('span')
+    glyph.className = 'mm-glyph'
+    glyph.innerHTML = compassGlyph
+    this.label.className = 'mm-label'
+    this.dot.className = 'mm-dot'
+    this.toggle.append(glyph, this.label, this.dot)
     this.pill.className = 'kedushah-zone'
     this.pill.setAttribute('role', 'status')
     this.pill.append(this.name, this.rule, this.source)
@@ -302,12 +327,21 @@ export class TempleMinimap {
     this.setLanguage('en')
   }
 
-  private readonly collapse = () => {
-    this.collapsed = !this.collapsed
-    this.canvas.hidden = this.pill.hidden = this.collapsed
-    this.element.dataset.collapsed = String(this.collapsed)
+  private readonly collapse = () => this.setCollapsed(!this.collapsed)
+
+  /** Fold the map into its title bar, or open it. On a phone the folded map is a small round badge. */
+  setCollapsed(collapsed: boolean) {
+    this.collapsed = collapsed
+    this.canvas.hidden = this.pill.hidden = collapsed
+    this.element.dataset.collapsed = String(collapsed)
     this.caption()
     this.paint()
+  }
+
+  /** On a phone or small tablet the map starts folded to a badge. A larger screen gets it open. */
+  setCompact(compact: boolean) {
+    this.element.dataset.compact = String(compact)
+    this.setCollapsed(compact)
   }
 
   private readonly teleport = (event: MouseEvent) => {
@@ -329,7 +363,13 @@ export class TempleMinimap {
 
   private caption() {
     const hebrew = this.lang === 'he'
-    this.toggle.textContent = (hebrew ? 'מפת המקדש' : 'Temple map') + (this.collapsed ? '  ＋' : '  −')
+    const name = hebrew ? 'מפת המקדש' : 'Temple map'
+    this.label.textContent = name + (this.collapsed ? '  +' : '  −')
+    // The badge has no words, so its name says where the viewer stands.
+    const place = this.current ? this.current[this.lang].name : ''
+    const action = hebrew ? (this.collapsed ? 'לחצו להרחבה' : 'לחצו לכיווץ') : (this.collapsed ? 'tap to open' : 'tap to fold')
+    this.toggle.setAttribute('aria-label', [name, place, action].filter(Boolean).join(' · '))
+    this.toggle.title = this.toggle.getAttribute('aria-label')!
     this.toggle.setAttribute('aria-expanded', String(!this.collapsed))
     this.canvas.setAttribute('aria-label', hebrew ? 'לחצו במפה או השתמשו בחצים כדי לנוע' : 'Click the map or use arrow keys to travel')
   }
@@ -364,17 +404,21 @@ export class TempleMinimap {
   }
 
   private paint() {
-    if (this.element.hidden || this.collapsed) return
+    if (this.element.hidden) return
     const zone = getKedushahZone(this.x, this.z, this.era)
+    // The dot of the badge follows the viewer even while the map is folded.
     if (zone !== this.current) {
       this.current = zone
       const display = zone[this.lang]
       this.pill.dataset.zone = zone.id
       this.pill.dataset.level = String(zone.level)
+      this.element.style.setProperty('--zone-color', levelColors[zone.level] ?? levelColors[0]!)
       this.name.textContent = display.name
       this.rule.textContent = (this.lang === 'he' ? 'כניסה · ' : 'Entry · ') + display.entryRule
       this.source.textContent = display.source
+      this.caption()
     }
+    if (this.collapsed) return
     const pixels = Math.round(size * (window.devicePixelRatio || 1))
     const ctx = this.canvas.getContext('2d')
     if (!ctx) return
