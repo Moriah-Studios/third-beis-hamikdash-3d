@@ -511,9 +511,10 @@ export class TempleHUD {
     const third = era === 'bayis_shlishi';
     this.element.dataset.era = era;
     this.write('brandHebrew', third ? t(lang, 'brandHebrew') : TEMPLE_ERA_MAP[era].he.name);
-    if (lang === 'en') this.write('brandTitle', third ? t(lang, 'title') : TEMPLE_ERA_MAP[era].en.name);
+    // The bar is one row, so a long name goes without its second part in brackets. The eras tab has it in full.
+    if (lang === 'en') this.write('brandTitle', third ? t(lang, 'title') : TEMPLE_ERA_MAP[era].en.name.split(' (')[0]!);
     // The mount of 500 amos is that of Bayis Sheni and Bayis Shlishi.
-    this.ref('precinct').hidden = era === 'mishkan' || era === 'bayis_rishon';
+    this.ref('precinct').hidden = !['bayis_sheni', 'bayis_shlishi'].includes(era);
 
     const { chapters, duration } = film;
     this.ref<HTMLInputElement>('scrub').max = String(duration);
@@ -1131,7 +1132,7 @@ export class TempleHUD {
     const button = this.ref<HTMLButtonElement>('export');
     button.disabled = true;
     const { era } = this.actions.state;
-    const name = era === 'bayis_shlishi' ? 'third-beis-hamikdash' : era.replace('_', '-');
+    const name = era === 'bayis_shlishi' ? 'third-beis-hamikdash' : era.replaceAll('_', '-');
     this.toast(t(this.lang, 'exporting'), 0);
     try {
       // Let the message paint before the exporter occupies the main thread.

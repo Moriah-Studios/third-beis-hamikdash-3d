@@ -395,18 +395,31 @@ const { kohanim, ulam } = second.levels
 const gadol = KOHANIM_STATIONS.find(s => s.id === 'gadol')!
 const fire = MIZBEACH_HAOLAH.maarachos[0].position
 
+const mishkanSpots = {
+  default_heichal: standing(-113.7, 0.04),
+  azarah_bull: standing(-71, 0.04, -3),
+  lottery_north: standing(-49, 0.04, -10),
+  kodesh_hakodashim: standing(mishkan.aron[0] + 2.3, 0.04),
+  paroches_sprinkle: standing(mishkan.parochesX + 1.5, 0.04),
+  ulam_steps: standing(mishkan.tent.x1 + 2, 0.04, 0, east),
+  mizbeach_top: standing(mishkan.altar[0], 3.05, 2.35, Math.PI),
+}
+
+const secondTempleSpots = {
+  default_heichal: standing(-93.5, ulam + 0.08),
+  azarah_bull: standing(-33, kohanim + 0.04, -3),
+  lottery_north: standing(8, kohanim + 0.04, -22),
+  kodesh_hakodashim: standing(sacredPoint[0] + 2, ulam + 0.08),
+  paroches_sprinkle: standing(-110, ulam + 0.08),
+  ulam_steps: standing(second.heichalEast + 0.5, ulam, 0, east),
+  mizbeach_top: standing(second.altar[0] + 2, kohanim + 9, 13, Math.PI),
+}
+
 // Feet rest on the finished meshes in templeEras.ts, including the stone pavement
 // and thin gold floors above the structural levels. Yaw is from local +Z.
 const priestSpots: Record<TempleEraId, Record<KohenGadolPoseSpot, PriestSpot>> = {
-  mishkan: {
-    default_heichal: standing(-113.7, 0.04),
-    azarah_bull: standing(-71, 0.04, -3),
-    lottery_north: standing(-49, 0.04, -10),
-    kodesh_hakodashim: standing(mishkan.aron[0] + 2.3, 0.04),
-    paroches_sprinkle: standing(mishkan.parochesX + 1.5, 0.04),
-    ulam_steps: standing(mishkan.tent.x1 + 2, 0.04, 0, east),
-    mizbeach_top: standing(mishkan.altar[0], 3.05, 2.35, Math.PI),
-  },
+  mishkan: mishkanSpots,
+  shiloh: mishkanSpots,
   bayis_rishon: {
     default_heichal: standing(-109, 0.08),
     azarah_bull: standing(-38, 0.06, -3),
@@ -416,15 +429,8 @@ const priestSpots: Record<TempleEraId, Record<KohenGadolPoseSpot, PriestSpot>> =
     ulam_steps: standing(first.house.x1 + 9, 0.12, 0, east),
     mizbeach_top: standing(first.altar[0], 10.1, 9.2, Math.PI),
   },
-  bayis_sheni: {
-    default_heichal: standing(-93.5, ulam + 0.08),
-    azarah_bull: standing(-33, kohanim + 0.04, -3),
-    lottery_north: standing(8, kohanim + 0.04, -22),
-    kodesh_hakodashim: standing(sacredPoint[0] + 2, ulam + 0.08),
-    paroches_sprinkle: standing(-110, ulam + 0.08),
-    ulam_steps: standing(second.heichalEast + 0.5, ulam, 0, east),
-    mizbeach_top: standing(second.altar[0] + 2, kohanim + 9, 13, Math.PI),
-  },
+  bayis_sheni_ezra: secondTempleSpots,
+  bayis_sheni: secondTempleSpots,
   // Keep the existing Avodah cast and its altar-fire bearing for the main scene.
   bayis_shlishi: {
     default_heichal: { pos: gadol.position, yaw: gadol.facing },
@@ -441,7 +447,8 @@ export function getEraKohenGadolSpotAmos(spot: KohenGadolPoseSpot, era: TempleEr
   return priestSpots[era][spot]
 }
 
-const foundationStone: Vec3 = [sacredPoint[0], ulam + 3 / 24, 0]
+const isMishkanPlan = (era: EarlierEra) => era === 'mishkan' || era === 'shiloh'
+const foundationStone: Vec3 = second.stone
 
 // Frame the priest at chest height, except where the object of the rite is on
 // the floor. The altar, steps and veil are at different elevations in each era.
@@ -455,9 +462,9 @@ function serviceCameras(era: EarlierEra): Record<string, SequenceStage['cameraAm
   const [px, py, pz] = spots.paroches_sprinkle.pos
   const [bx, by, bz] = spots.azarah_bull.pos
   const [lx, ly, lz] = spots.lottery_north.pos
-  const tent = era === 'mishkan'
-  const sheni = era === 'bayis_sheni'
-  const [kx, ky, kz] = tent ? mishkan.kiyor : sheni ? second.kiyor : first.sea
+  const tent = isMishkanPlan(era)
+  const sheni = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
+  const [kx, ky, kz] = era === 'bayis_rishon' ? first.sea : ERA_LAYOUT[era].kiyor
   const [mx, mz] = tent ? [-108, 2.9] : sheni ? [-100, 7.5] : [-95, 7.6]
   const reach = tent ? 6 : 11
   const innerTarget: Vec3 = sheni ? foundationStone : [sacredPoint[0], dy + 1.8, 0]
@@ -482,7 +489,8 @@ function serviceCameras(era: EarlierEra): Record<string, SequenceStage['cameraAm
     shechitah: camera([ax + reach, by + reach, -tz - 3], [ax, by + 0.6, -tz - reach], 59),
     hatavas_haneiros: camera([mx + 5, hy + 4, tent ? -1 : 3], [mx, hy + 1.9, mz], 54),
     haktaras_haketores: camera([hx + 3, hy + 4, -3.6], [hx - 2.4, hy + 2, 0], 53),
-    birchas_kohanim: camera([ex + reach, ey + 3, 0], [ex, ey + 1.8, 0], 54),
+    // In a court without steps the Kohanim stand beside the doorway, so the view is wider.
+    birchas_kohanim: isMishkanPlan(era) ? camera([ex + 13, ey + 4.6, 0], [ex, ey + 2.6, 0], 54) : camera([ex + reach, ey + 3, 0], [ex, ey + 1.8, 0], 54),
     nisuch_hayayin: camera([ax - reach, ty + 6, tz + 7], [ax, ty, tz / 2], 58),
   }
 }
@@ -553,68 +561,137 @@ const earlierRites: Changes = {
   },
 }
 
-const changesByEra: Record<EarlierEra, Changes> = {
-  mishkan: {
-    ...earlierRites,
-    morning_tamid: {
-      en: { narration: 'After immersing and putting on the eight garments, the Kohen Gadol sanctifies his hands and feet. The morning Tamid opens the day at the 5 × 5 × 3-amah bronze altar.' },
-      he: { narration: 'לאחר הטבילה ולבישת שמונת הבגדים מקדש הכהן הגדול ידיים ורגליים. תמיד של שחר פותח את היום על מזבח הנחושת שמידותיו חמש על חמש על שלוש אמות.' },
+const mishkanRites: Changes = {
+  ...earlierRites,
+  morning_tamid: {
+    en: { narration: 'After immersing and putting on the eight garments, the Kohen Gadol sanctifies his hands and feet. The morning Tamid opens the day at the 5 × 5 × 3-amah bronze altar.' },
+    he: { narration: 'לאחר הטבילה ולבישת שמונת הבגדים מקדש הכהן הגדול ידיים ורגליים. תמיד של שחר פותח את היום על מזבח הנחושת שמידותיו חמש על חמש על שלוש אמות.' },
+  },
+  first_viduy: {
+    en: { subtitle: 'Between the Ohel Moed and the bronze altar' },
+    he: { subtitle: 'בין אוהל מועד למזבח הנחושת' },
+  },
+  inner_ketores: {
+    en: {
+      subtitle: 'Within the 10 × 10-amah Kodesh HaKodashim',
+      narration: 'The Kohen Gadol carries coals and incense beyond the single Paroches. He sets the pan between the poles of the Aron and adds the incense. Its cloud covers the Kapores.',
+      citations: [cite('Vayikra', '16:12–13', 'The cloud of incense.'), cite('Shmos', '26:31–34', 'The veil and the Aron.')],
     },
+    he: {
+      subtitle: 'קודש הקודשים במשכן, עשר על עשר אמות',
+      narration: 'הכהן הגדול נושא גחלים וקטורת אל מעבר לפרוכת היחידה. הוא מניח את המחתה בין בדי הארון ונותן את הקטורת על הגחלים. ענן הקטורת מכסה את הכפורת.',
+      citations: [cite('ויקרא', 'טז, יב–יג', 'ענן הקטורת.'), cite('שמות', 'כו, לא–לד', 'הפרוכת והארון.')],
+    },
+  },
+  kiddush_yadayim_veraglayim: {
+    en: {
+      subtitle: 'The copper Kiyor and its stand',
+      narration: 'Between the bronze altar and the Ohel Moed, Aharon and his sons wash hands and feet from the Kiyor before entering the Tent or serving at the altar.',
+      citations: [cite('Shmos', '30:18–21, 38:8', 'The basin, its stand and the mirrors used for the copper.')],
+    },
+    he: {
+      subtitle: 'כיור הנחושת וכנו',
+      narration: 'בין מזבח הנחושת לאוהל מועד רוחצים אהרן ובניו את ידיהם ואת רגליהם מן הכיור לפני הכניסה לאוהל או הגישה לעבודה במזבח.',
+      citations: [cite('שמות', 'ל, יח–כא וכן לח, ח', 'הכיור וכנו ומראות הצובאות שמהן נעשו.')],
+    },
+  },
+  hatavas_haneiros: {
+    en: { subtitle: 'The Menorah in the 10 × 20-amah Kodesh' },
+    he: { subtitle: 'המנורה בקודש שרוחבו עשר אמות ואורכו עשרים' },
+  },
+  birchas_kohanim: {
+    en: {
+      subtitle: 'Aharon and his sons',
+      narration: 'The priests lift their hands and bless Israel with the three verses entrusted to Aharon and his sons.',
+      citations: [cite('Bamidbar', '6:22–27', 'The words of the blessing.'), cite('Vayikra', '9:22', 'Aharon raises his hands.')],
+    },
+    he: {
+      subtitle: 'אהרן ובניו',
+      narration: 'הכהנים נושאים את כפיהם ומברכים את ישראל בשלושת הפסוקים שנמסרו לאהרן ולבניו.',
+      citations: [cite('במדבר', 'ו, כב–כז', 'נוסח הברכה.'), cite('ויקרא', 'ט, כב', 'אהרן נושא את ידיו.')],
+    },
+  },
+  nisuch_hayayin: {
+    en: {
+      title: 'The wine libation', subtitle: 'A quarter of a hin',
+      narration: 'Along with each lamb of the Tamid come fine flour mixed with oil and a libation of a quarter of a hin of wine.',
+      citations: [cite('Shmos', '29:38–42', 'The daily offering at the entrance of the Tent.')],
+    },
+    he: {
+      title: 'ניסוך היין', subtitle: 'רביעית ההין',
+      narration: 'עם כל כבש של התמיד מביאים סולת בלולה בשמן ורביעית ההין יין לנסך.',
+      citations: [cite('שמות', 'כט, לח–מב', 'עולת התמיד בפתח אוהל מועד.')],
+    },
+  },
+}
+
+const secondTempleRites: Changes = {
+  inner_ketores: {
+    en: {
+      subtitle: 'The golden Machtah on the Even HaShtiyah',
+      narration: 'With the Aron hidden, the Kohen Gadol passes between the two curtains and sets the golden Machtah of coals directly on the Even HaShtiyah. He adds the incense and the room fills with smoke.',
+      citations: [yoma('4:4, 5:1', 'The golden pan and the two curtains.'), yoma('5:2', 'He places the pan on the stone.'), cite('Bavli Yoma', '52b', 'Yoshiyahu hid the Aron.')],
+    },
+    he: {
+      subtitle: 'מחתת הזהב על אבן השתייה',
+      narration: 'משנגנז הארון עובר הכהן הגדול בין שתי הפרוכות ומניח את מחתת הזהב ובה הגחלים ישירות על אבן השתייה. הוא נותן קטורת על הגחלים והבית מתמלא עשן.',
+      citations: [yomaHe('ד, ד וכן ה, א', 'מחתת הזהב ושתי הפרוכות.'), yomaHe('ה, ב', 'הנחת המחתה על האבן.'), cite('בבלי יומא', 'נב ע״ב', 'יאשיהו גנז את הארון.')],
+    },
+  },
+  hazaos: {
+    sceneState: { kohenGadolSpot: 'kodesh_hakodashim' },
+    en: {
+      subtitle: 'Returning to the Even HaShtiyah',
+      narration: 'With the Aron hidden, the golden Machtah of coals stays where he placed it on the Even HaShtiyah. He returns with the bull’s blood, then the goat’s, sprinkling each once up and seven times down. The curtain and golden altar follow.',
+      citations: [yoma('5:2–6', 'The stone, the separate sprinklings and the mixed blood on the altar.')],
+    },
+    he: {
+      subtitle: 'בחזרה אל אבן השתייה',
+      narration: 'משנגנז הארון נשארת מחתת הזהב ובה הגחלים במקום שהניח אותה על אבן השתייה. הכהן הגדול חוזר עם דם הפר ואחר כך עם דם השעיר ומזה מכל אחד אחת למעלה ושבע למטה. אחר כך הוא מזה כנגד הפרוכת ונותן על מזבח הזהב.',
+      citations: [yomaHe('ה, ב–ו', 'אבן השתייה, ההזאות בנפרד ומתן הדמים המעורבים על המזבח.')],
+    },
+  },
+  kaf_machtah: {
+    en: { narration: 'In fresh white linen the Kohen Gadol returns through the double Paroches. He retrieves the incense spoon and lifts the golden Machtah from the Even HaShtiyah.' },
+    he: { narration: 'בבגדי לבן של בין הערביים שב הכהן הגדול ועובר בין שתי הפרוכות. הוא מוציא את כף הקטורת ונוטל את מחתת הזהב מעל אבן השתייה.' },
+  },
+}
+
+const changesByEra: Record<EarlierEra, Changes> = {
+  mishkan: mishkanRites,
+  shiloh: {
+    ...mishkanRites,
     first_viduy: {
-      en: { subtitle: 'Between the Ohel Moed and the bronze altar' },
-      he: { subtitle: 'בין אוהל מועד למזבח הנחושת' },
+      en: { subtitle: 'Between the doorway at Shiloh and the bronze altar' },
+      he: { subtitle: 'בין פתח משכן שילה למזבח הנחושת' },
     },
     inner_ketores: {
       en: {
-        subtitle: 'Within the 10 × 10-amah Kodesh HaKodashim',
-        narration: 'The Kohen Gadol carries coals and incense beyond the single Paroches. He sets the pan between the poles of the Aron and adds the incense. Its cloud covers the Kapores.',
-        citations: [cite('Vayikra', '16:12–13', 'The cloud of incense.'), cite('Shmos', '26:31–34', 'The veil and the Aron.')],
+        subtitle: 'Before the Aron HaBris at Shiloh',
+        narration: 'Under the curtains spanning Shiloh’s stone walls, the Kohen Gadol passes the Paroches. He sets the pan between the poles of the Aron HaBris. The incense cloud covers the Kapores.',
+        citations: [cite('Shmuel I', '3:3', 'The Aron at Shiloh.'), cite('Mishnah Zevachim', '14:6', 'Stone walls under curtains.'), cite('Vayikra', '16:12–13', 'The cloud over the Kapores.')],
       },
       he: {
-        subtitle: 'קודש הקודשים במשכן, עשר על עשר אמות',
-        narration: 'הכהן הגדול נושא גחלים וקטורת אל מעבר לפרוכת היחידה. הוא מניח את המחתה בין בדי הארון ונותן את הקטורת על הגחלים. ענן הקטורת מכסה את הכפורת.',
-        citations: [cite('ויקרא', 'טז, יב–יג', 'ענן הקטורת.'), cite('שמות', 'כו, לא–לד', 'הפרוכת והארון.')],
+        subtitle: 'לפני ארון הברית בשילה',
+        narration: 'תחת היריעות הפרוסות על כתלי האבן של משכן שילה עובר הכהן הגדול אל מעבר לפרוכת. הוא מניח את המחתה בין בדי ארון הברית וענן הקטורת מכסה את הכפורת.',
+        citations: [cite('שמואל א׳', 'ג, ג', 'הארון בשילה.'), cite('משנה זבחים', 'יד, ו', 'בית אבנים ויריעות מלמעלה.'), cite('ויקרא', 'טז, יב–יג', 'הענן שעל הכפורת.')],
       },
     },
     kiddush_yadayim_veraglayim: {
       en: {
-        subtitle: 'The copper Kiyor and its stand',
-        narration: 'Between the bronze altar and the Ohel Moed, Aharon and his sons wash hands and feet from the Kiyor before entering the Tent or serving at the altar.',
-        citations: [cite('Shmos', '30:18–21, 38:8', 'The basin, its stand and the mirrors used for the copper.')],
+        subtitle: 'The Kiyor in the court of Shiloh',
+        narration: 'Before approaching the altar or entering the stone sanctuary, the priests wash their hands and feet at the copper Kiyor between the altar and the doorway where Eli sat.',
+        citations: [cite('Shmos', '30:18–21', 'The Kiyor and washing before service.'), cite('Shmuel I', '1:9', 'Eli at the doorway.')],
       },
       he: {
-        subtitle: 'כיור הנחושת וכנו',
-        narration: 'בין מזבח הנחושת לאוהל מועד רוחצים אהרן ובניו את ידיהם ואת רגליהם מן הכיור לפני הכניסה לאוהל או הגישה לעבודה במזבח.',
-        citations: [cite('שמות', 'ל, יח–כא וכן לח, ח', 'הכיור וכנו ומראות הצובאות שמהן נעשו.')],
+        subtitle: 'הכיור בחצר משכן שילה',
+        narration: 'לפני הגישה למזבח או הכניסה לבית האבנים רוחצים הכהנים את ידיהם ואת רגליהם בכיור הנחושת שבין המזבח לפתח שבו ישב עלי.',
+        citations: [cite('שמות', 'ל, יח–כא', 'הכיור והרחצה לפני העבודה.'), cite('שמואל א׳', 'א, ט', 'עלי ליד הפתח.')],
       },
-    },
-    hatavas_haneiros: {
-      en: { subtitle: 'The Menorah in the 10 × 20-amah Kodesh' },
-      he: { subtitle: 'המנורה בקודש שרוחבו עשר אמות ואורכו עשרים' },
     },
     birchas_kohanim: {
-      en: {
-        subtitle: 'Aharon and his sons',
-        narration: 'The priests lift their hands and bless Israel with the three verses entrusted to Aharon and his sons.',
-        citations: [cite('Bamidbar', '6:22–27', 'The words of the blessing.'), cite('Vayikra', '9:22', 'Aharon raises his hands.')],
-      },
-      he: {
-        subtitle: 'אהרן ובניו',
-        narration: 'הכהנים נושאים את כפיהם ומברכים את ישראל בשלושת הפסוקים שנמסרו לאהרן ולבניו.',
-        citations: [cite('במדבר', 'ו, כב–כז', 'נוסח הברכה.'), cite('ויקרא', 'ט, כב', 'אהרן נושא את ידיו.')],
-      },
-    },
-    nisuch_hayayin: {
-      en: {
-        title: 'The wine libation', subtitle: 'A quarter of a hin',
-        narration: 'Along with each lamb of the Tamid come fine flour mixed with oil and a libation of a quarter of a hin of wine.',
-        citations: [cite('Shmos', '29:38–42', 'The daily offering at the entrance of the Tent.')],
-      },
-      he: {
-        title: 'ניסוך היין', subtitle: 'רביעית ההין',
-        narration: 'עם כל כבש של התמיד מביאים סולת בלולה בשמן ורביעית ההין יין לנסך.',
-        citations: [cite('שמות', 'כט, לח–מב', 'עולת התמיד בפתח אוהל מועד.')],
-      },
+      en: { ...mishkanRites.birchas_kohanim.en, subtitle: 'At the doorway of Shiloh' },
+      he: { ...mishkanRites.birchas_kohanim.he, subtitle: 'בפתח משכן שילה' },
     },
   },
   bayis_rishon: {
@@ -664,37 +741,47 @@ const changesByEra: Record<EarlierEra, Changes> = {
       he: { subtitle: 'לפני האולם', narration: 'הכהנים פונים אל העם ונושאים את כפיהם. את שלושת הפסוקים של ברכת כהנים הם אומרים כברכה אחת.' },
     },
   },
-  bayis_sheni: {
+  bayis_sheni_ezra: {
+    ...earlierRites,
+    ...secondTempleRites,
     inner_ketores: {
       en: {
-        subtitle: 'The golden Machtah on the Even HaShtiyah',
-        narration: 'With the Aron hidden, the Kohen Gadol passes between the two curtains and sets the golden Machtah of coals directly on the Even HaShtiyah. He adds the incense and the room fills with smoke.',
-        citations: [yoma('4:4, 5:1', 'The golden pan and the two curtains.'), yoma('5:2', 'He places the pan on the stone.'), cite('Bavli Yoma', '52b', 'Yoshiyahu hid the Aron.')],
+        subtitle: 'The empty Devir of Binyan Olei Bavel',
+        narration: 'The returnees rebuilt the House without the Aron. The Kohen Gadol sets the pan of coals on the Even HaShtiyah, three fingerbreadths above the floor, and adds the incense.',
+        citations: [yoma('5:2', 'The exposed stone and the pan.'), cite('Bavli Yoma', '21b', 'The Second Temple lacked the Aron.')],
       },
       he: {
-        subtitle: 'מחתת הזהב על אבן השתייה',
-        narration: 'משנגנז הארון עובר הכהן הגדול בין שתי הפרוכות ומניח את מחתת הזהב ובה הגחלים ישירות על אבן השתייה. הוא נותן קטורת על הגחלים והבית מתמלא עשן.',
-        citations: [yomaHe('ד, ד וכן ה, א', 'מחתת הזהב ושתי הפרוכות.'), yomaHe('ה, ב', 'הנחת המחתה על האבן.'), cite('בבלי יומא', 'נב ע״ב', 'יאשיהו גנז את הארון.')],
+        subtitle: 'הדביר הריק בבניין עולי בבל',
+        narration: 'עולי בבל בנו את הבית ללא הארון. הכהן הגדול מניח את מחתת הגחלים על אבן השתייה הבולטת שלוש אצבעות מעל הרצפה ונותן את הקטורת על הגחלים.',
+        citations: [yomaHe('ה, ב', 'האבן הגלויה והמחתה.'), cite('בבלי יומא', 'כא ע״ב', 'בבית שני חסר הארון.')],
       },
     },
-    hazaos: {
-      sceneState: { kohenGadolSpot: 'kodesh_hakodashim' },
+    kiddush_yadayim_veraglayim: {
       en: {
-        subtitle: 'Returning to the Even HaShtiyah',
-        narration: 'With the Aron hidden, the golden Machtah of coals stays where he placed it on the Even HaShtiyah. He returns with the bull’s blood, then the goat’s, sprinkling each once up and seven times down. The curtain and golden altar follow.',
-        citations: [yoma('5:2–6', 'The stone, the separate sprinklings and the mixed blood on the altar.')],
+        subtitle: 'The Kiyor of the returning exiles',
+        narration: 'Between the Ulam and the altar, each priest sanctifies his hands and feet with water from the Kiyor before beginning the Avodah.',
+        citations: [cite('Shmos', '30:18–21', 'Washing before service.'), cite('Mishnah Middos', '3:6', 'The position used for this reconstruction.')],
       },
       he: {
-        subtitle: 'בחזרה אל אבן השתייה',
-        narration: 'משנגנז הארון נשארת מחתת הזהב ובה הגחלים במקום שהניח אותה על אבן השתייה. הכהן הגדול חוזר עם דם הפר ואחר כך עם דם השעיר ומזה מכל אחד אחת למעלה ושבע למטה. אחר כך הוא מזה כנגד הפרוכת ונותן על מזבח הזהב.',
-        citations: [yomaHe('ה, ב–ו', 'אבן השתייה, ההזאות בנפרד ומתן הדמים המעורבים על המזבח.')],
+        subtitle: 'הכיור בעזרת עולי בבל',
+        narration: 'בין האולם למזבח מקדש כל כהן את ידיו ואת רגליו במי הכיור לפני תחילת העבודה.',
+        citations: [cite('שמות', 'ל, יח–כא', 'רחצה לפני העבודה.'), cite('משנה מידות', 'ג, ו', 'מקום הכיור שנבחר לשחזור.')],
       },
     },
-    kaf_machtah: {
-      en: { narration: 'In fresh white linen the Kohen Gadol returns through the double Paroches. He retrieves the incense spoon and lifts the golden Machtah from the Even HaShtiyah.' },
-      he: { narration: 'בבגדי לבן של בין הערביים שב הכהן הגדול ועובר בין שתי הפרוכות. הוא מוציא את כף הקטורת ונוטל את מחתת הזהב מעל אבן השתייה.' },
+    hatavas_haneiros: {
+      en: {
+        subtitle: 'The Hasmonean Menorah',
+        narration: 'The priest tends the lamps each morning. Generations after Zerubavel, the Hasmoneans began with tin-plated iron spits, then made a silver Menorah and finally a golden one.',
+        citations: [cite('Shmos', '30:7', 'Tending the lamps.'), cite('Bavli Menachos', '28b', 'The Hasmonean restoration.')],
+      },
+      he: {
+        subtitle: 'מנורת החשמונאים',
+        narration: 'הכהן מיטיב את הנרות בכל בוקר. דורות אחרי זרובבל עשו החשמונאים מנורה משפודי ברזל מחופים בדיל, אחר כך מכסף ולבסוף מזהב.',
+        citations: [cite('שמות', 'ל, ז', 'הטבת הנרות.'), cite('בבלי מנחות', 'כח ע״ב', 'חידוש המנורה בימי החשמונאים.')],
+      },
     },
   },
+  bayis_sheni: secondTempleRites,
 }
 
 function adaptSequence(sequenceId: SequenceId, era: EarlierEra): AvodahSequence {
@@ -702,7 +789,7 @@ function adaptSequence(sequenceId: SequenceId, era: EarlierEra): AvodahSequence 
   const cameras = serviceCameras(era)
   const temple = TEMPLE_ERA_MAP[era]
   const yomKippur = sequenceId === 'yom_kippur'
-  const tentMorning = !yomKippur && era === 'mishkan'
+  const tentMorning = !yomKippur && isMishkanPlan(era)
   return {
     ...sequence,
     en: {

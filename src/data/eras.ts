@@ -1,5 +1,5 @@
 /**
- * Four-era comparison data: Mishkan, Bayis Rishon, Bayis Sheni, Bayis Shlishi.
+ * Six sanctuaries, including Shiloh and both phases of Bayis Sheni.
  *
  * Coordinates follow `data/dimensions.ts`: amos, +X east, -Z north, +Y up, Even HaShtiyah at x = -124.
  * Every `he` string is pure Hebrew. Numbers are digits, units are Hebrew words (אמה, מ׳), and every
@@ -9,7 +9,13 @@
  * builder and the camera poses share, so the two cannot drift apart.
  */
 
-export type TempleEraId = 'mishkan' | 'bayis_rishon' | 'bayis_sheni' | 'bayis_shlishi'
+export type TempleEraId =
+  | 'mishkan'
+  | 'shiloh'
+  | 'bayis_rishon'
+  | 'bayis_sheni_ezra'
+  | 'bayis_sheni'
+  | 'bayis_shlishi'
 
 export interface EraCitation {
   work: string
@@ -86,16 +92,36 @@ const daf = (page: number, side: 'a' | 'b'): string => `${gem(page)} ${side === 
 // Shared layout. One table feeds both the 3D builder and the camera poses.
 // ---------------------------------------------------------------------------
 
+// Common display datum, independent of the historical site and floor elevation.
+const sacredPoint = [-124, 0, 0] as const
+const mishkanPlan = {
+  courtyard: { x0: -139, x1: -39, z0: -25, z1: 25 },
+  tent: { x0: -129, x1: -99, halfWidth: 5, height: 10 },
+  parochesX: -119,
+  aron: sacredPoint,
+  altar: [-59, 0, 0],
+  kiyor: [-80, 0, 0],
+} as const
+
+// Use the later court measurements as a scale reference for the early reconstruction.
+const secondTempleLevels = { chel: 0, nashim: 6, yisrael: 13.5, kohanim: 16, ulam: 22 } as const
+const secondTemplePlan = {
+  levels: secondTempleLevels,
+  stone: [sacredPoint[0], secondTempleLevels.ulam + 3 / 24, 0],
+  azarah: { x0: -162, x1: 25, halfWidth: 67.5 },
+  nashim: { x0: 28, x1: 163, halfWidth: 67.5 },
+  altar: [-13, 16, 0],
+  kiyor: [-34.5, 16, 7],
+  heichalEast: -51,
+} as const
+
 export const ERA_LAYOUT = {
-  /** Even HaShtiyah and the Aron stand at the same place in every era. */
-  sacredPoint: [-124, 0, 0],
-  mishkan: {
-    courtyard: { x0: -139, x1: -39, z0: -25, z1: 25 },
-    tent: { x0: -129, x1: -99, halfWidth: 5, height: 10 },
-    parochesX: -119,
-    aron: [-124, 0, 0],
-    altar: [-59, 0, 0],
-    kiyor: [-80, 0, 0],
+  sacredPoint,
+  mishkan: mishkanPlan,
+  shiloh: {
+    ...mishkanPlan,
+    doorpostX: mishkanPlan.tent.x1,
+    courtyardWallHeight: 5,
   },
   bayis_rishon: {
     innerCourt: { x0: -162, x1: 25, z0: -67.5, z1: 67.5 },
@@ -105,13 +131,13 @@ export const ERA_LAYOUT = {
     sea: [-38, 0, 46],
     pillarX: -55.5,
   },
+  bayis_sheni_ezra: {
+    ...secondTemplePlan,
+    house: { x0: -140, x1: secondTemplePlan.heichalEast, halfWidth: 30, height: 60 },
+    parochesX: -114,
+  },
   bayis_sheni: {
-    levels: { chel: 0, nashim: 6, yisrael: 13.5, kohanim: 16, ulam: 22 },
-    azarah: { x0: -162, x1: 25, halfWidth: 67.5 },
-    nashim: { x0: 28, x1: 163, halfWidth: 67.5 },
-    altar: [-13, 16, 0],
-    kiyor: [-34.5, 16, 7],
-    heichalEast: -51,
+    ...secondTemplePlan,
     soreg: { x0: -175, x1: 176, halfWidth: 80.5 },
   },
   bayis_shlishi: {
@@ -122,7 +148,7 @@ export const ERA_LAYOUT = {
 } as const
 
 // ---------------------------------------------------------------------------
-// The four eras
+// The six eras
 // ---------------------------------------------------------------------------
 
 const MISHKAN: TempleEraSpec = {
@@ -130,7 +156,7 @@ const MISHKAN: TempleEraSpec = {
   en: {
     name: 'Mishkan',
     subtitle: 'The Tabernacle in the Wilderness',
-    period: 'Erected on 1 Nissan 2449; it served in the Wilderness, Gilgal, Shiloh, Nov and Givon until the First Temple',
+    period: 'Erected on 1 Nissan 2449 in the wilderness. The portable Mishkan later stood at Gilgal before the move to Shiloh.',
     footprint: 'Courtyard 100 × 50 amos (48 × 24 m), closed by 5-amah linen hangings on 60 pillars. The Tent stands in its western half.',
     sanctuarySize: 'Ohel Moed 30 × 10 × 10 amos (14.4 × 4.8 × 4.8 m): Kodesh 20 × 10 and Kodesh HaKodashim 10 × 10. 48 gold-plated boards stand in 96 silver sockets under four coverings.',
     altarSize: 'Mizbeach HaNechoshes 5 × 5 × 3 amos (2.4 × 2.4 × 1.44 m): bronze-clad acacia, four horns, a bronze Machbar lattice and an earth ramp.',
@@ -149,7 +175,7 @@ const MISHKAN: TempleEraSpec = {
   he: {
     name: 'המשכן',
     subtitle: 'משכן עדות במדבר',
-    period: 'הוקם בא׳ בניסן בשנת 2449; שימש במדבר, בגלגל, בשילה, בנוב ובגבעון עד בניין בית ראשון',
+    period: 'הוקם במדבר בא׳ בניסן בשנת 2449. אחר כך עמד בגלגל עד המעבר לשילה.',
     footprint: 'חצר 100 על 50 אמה (48 על 24 מ׳), מוקפת קלעי שש בגובה 5 אמות על 60 עמודים. האוהל עומד בחציה המערבי.',
     sanctuarySize: 'אוהל מועד 30 על 10 על 10 אמות (14.4 על 4.8 על 4.8 מ׳): קודש 20 על 10 וקודש הקדשים 10 על 10. 48 קרשי עצי שטים מצופים זהב עומדים ב־96 אדני כסף, ומעליהם ארבעה כיסויים.',
     altarSize: 'מזבח הנחושת 5 על 5 על 3 אמות (2.4 על 2.4 על 1.44 מ׳): עצי שטים מצופים נחושת, ארבע קרנות, מכבר רשת נחושת וכבש עפר.',
@@ -250,6 +276,78 @@ const MISHKAN: TempleEraSpec = {
         citation: `שמות ${hv(27, 1, 8)}, ${hv(30, 18, 21)} • זבחים ${daf(62, 'a')}`,
       },
       cameraAmos: { pos: [-44, 7, 16], target: [-66, 2.5, -1], fov: 55 },
+    },
+  ],
+}
+
+const shiloh = ERA_LAYOUT.shiloh
+const ezra = ERA_LAYOUT.bayis_sheni_ezra
+
+const SHILOH: TempleEraSpec = {
+  id: 'shiloh',
+  en: {
+    name: 'Mishkan Shiloh',
+    subtitle: 'Beis Avanim · a stone house under the Yeri’os',
+    period: '369 years, from the move out of Gilgal until the days of Eli HaKohen',
+    footprint: 'The model retains the Mishkan’s 100 × 50-amah court and surrounds it with a low stone wall.',
+    sanctuarySize: 'The 30 × 10-amah plan follows the Mishkan. Dressed stone replaces the gilded Kerashim. Woven curtains and goat hair span the walls without a wood or stone ceiling.',
+    altarSize: 'Shown as a hollow bronze altar filled with stones, following Rabbi Nasan. The model uses the Mishkan’s 5 × 5 × 3 amos.',
+    laver: 'The copper Kiyor stands between the altar and the entrance to the sanctuary.',
+    aronStatus: 'The Aron HaBris stands behind the Paroches, under the curtains of the Mishkan.',
+    courtyardLayout: 'One court with an eastern gate. Kodashim Kalim and Maaser Sheni could be eaten wherever Shiloh was in sight.',
+    summary: 'Channah prayed near the doorway where Eli sat. Inside, the Menorah, Shulchan and Mizbeach HaZahav stand beneath the woven canopy.',
+    citations: [
+      { work: 'Shmuel I', ref: '1:9–13, 3:3, 4:4', note: 'Eli at the doorpost, Channah’s prayer and the Aron at Shiloh' },
+      { work: 'Zevachim', ref: '112b, 118a–b', note: 'Stone walls, curtains, the limit of sight and 369 years' },
+      { work: 'Megillah', ref: '10a', note: 'Eating within sight of Shiloh' },
+      { work: 'Rambam, Hilchos Beis HaBechirah', ref: '1:2', note: 'The move from Gilgal and the sanctuary without a ceiling' },
+      { work: 'Zevachim', ref: '61b', note: 'Stone and bronze accounts of the altar' },
+    ],
+  },
+  he: {
+    name: 'משכן שילה',
+    subtitle: 'בית אבנים ויריעות המשכן מעליו',
+    period: '369 שנה, מן המעבר מגלגל ועד ימי עלי הכהן',
+    footprint: 'בדגם חצר במידות חצר המשכן, 100 על 50 אמה, וסביבה חומת אבן נמוכה.',
+    sanctuarySize: 'אורך הבית בדגם 30 אמה ורוחבו 10 אמות כמידות המשכן. אבני גזית באו במקום הקרשים מצופי הזהב. יריעות המשכן ויריעות העזים נפרשו מעל הכתלים ללא תקרת עץ או אבן.',
+    altarSize: 'לשיטת רבי נתן היה המזבח של נחושת, חלול ומלא אבנים. מידותיו בדגם כמידות מזבח המשכן, 5 על 5 על 3 אמות.',
+    laver: 'כיור הנחושת עומד בין המזבח לפתח ההיכל.',
+    aronStatus: 'ארון הברית ניצב מעבר לפרוכת, תחת יריעות המשכן.',
+    courtyardLayout: 'חצר אחת ושערה במזרח. קודשים קלים ומעשר שני נאכלו בכל מקום שממנו נראתה שילה.',
+    summary: 'חנה התפללה ליד הפתח שבו ישב עלי. בתוך הבית עומדים המנורה, השולחן ומזבח הזהב תחת היריעות.',
+    citations: [
+      { work: 'שמואל א׳', ref: 'א׳:ט׳–י״ג, ג׳:ג׳, ד׳:ד׳', note: 'עלי ליד המזוזה, תפילת חנה והארון בשילה' },
+      { work: 'זבחים', ref: 'קי״ב ע״ב, קי״ח ע״א–ע״ב', note: 'בית אבנים, יריעות, דין כל הרואה ומניין שנות שילה' },
+      { work: 'מגילה', ref: 'י׳ ע״א', note: 'אכילה בכל הרואה' },
+      { work: 'רמב״ם הלכות בית הבחירה', ref: 'א׳:ב׳', note: 'המעבר מגלגל ובניין הבית בלא תקרה' },
+      { work: 'זבחים', ref: 'ס״א ע״ב', note: 'המחלוקת על מזבח האבן ומזבח הנחושת' },
+    ],
+  },
+  overviewCameraAmos: { pos: [-4, 47, 71], target: [-89, 3, 0], fov: 53 },
+  highlights: [
+    {
+      id: 'shiloh-walls',
+      en: { label: 'Stone beneath the curtains', detail: 'The walls stayed in place. Overhead, the Yeri’os of the Mishkan formed the entire roof.', citation: 'Zevachim 118a · Beis HaBechirah 1:2' },
+      he: { label: 'אבנים מתחת ליריעות', detail: 'הכתלים היו קבועים במקומם. יריעות המשכן לבדן כיסו את הבית מלמעלה.', citation: 'זבחים קי״ח ע״א · בית הבחירה א׳:ב׳' },
+      cameraAmos: { pos: [-88, 17, 27], target: [-113, 6, 3], fov: 53 },
+    },
+    {
+      id: 'shiloh-doorpost',
+      en: { label: 'Eli at the doorpost', detail: 'As Channah prayed silently, Eli watched her lips from his seat beside the doorpost of the Heichal.', citation: 'Shmuel I 1:9–13' },
+      he: { label: 'עלי על מזוזת ההיכל', detail: 'חנה דיברה על לבה ועלי הביט בשפתיה ממושבו ליד מזוזת ההיכל.', citation: 'שמואל א׳ א׳:ט׳–י״ג' },
+      cameraAmos: { pos: [-87, 5, 5], target: [shiloh.doorpostX, 4, 1], fov: 58 },
+    },
+    {
+      id: 'shiloh-court',
+      en: { label: 'Within sight of Shiloh', detail: 'The priests ate Kodshei Kodashim inside the court. Beyond the wall, the rule for Kodashim Kalim depended on the view back to Shiloh.', citation: 'Mishnah Zevachim 14:6 · Zevachim 118a' },
+      he: { label: 'בכל הרואה', detail: 'הכהנים אכלו קודשי קודשים בחצר. מחוץ לחצר הותרה אכילת קודשים קלים בכל מקום שממנו נראתה שילה.', citation: 'משנה זבחים י״ד:ו׳ · זבחים קי״ח ע״א' },
+      cameraAmos: { pos: [-28, 24, -35], target: shiloh.kiyor, fov: 59 },
+    },
+    {
+      id: 'shiloh-aron',
+      en: { label: 'The Aron at Shiloh', detail: 'The account of Shmuel’s call places the Aron in the sanctuary. Later it was carried out of Shiloh.', citation: 'Shmuel I 3:3, 4:4' },
+      he: { label: 'הארון בשילה', detail: 'בסיפור קריאת שמואל נאמר שארון האלוהים היה בהיכל. לימים הוציאו את הארון משילה.', citation: 'שמואל א׳ ג׳:ג׳, ד׳:ד׳' },
+      cameraAmos: { pos: [-120, 3.4, 1.3], target: [shiloh.aron[0], 1.8, 0], fov: 58 },
     },
   ],
 }
@@ -397,12 +495,89 @@ const RISHON: TempleEraSpec = {
   ],
 }
 
+const EZRA: TempleEraSpec = {
+  id: 'bayis_sheni_ezra',
+  en: {
+    name: 'Bayis Sheni · Pre-Herod (Binyan Olei Bavel)',
+    subtitle: 'Zerubavel, Ezra and the return from Bavel',
+    period: 'From the return to Jerusalem through the Hasmoneans, before Herod rebuilt the House. The model uses a schematic span of about 400 years. Avodah Zarah 9a counts 317 years before the Herodian dynasty.',
+    footprint: 'The model borrows the later court sizes of 187 × 135 and 135 × 135 amos. The extent of the early enclosure is uncertain.',
+    sanctuarySize: 'The decree in Ezra gives 60 amos of height and 60 of breadth (28.8 × 28.8 m). Three courses of great stones alternate with one of new timber.',
+    altarSize: 'The returnees extended the earlier 28 × 28-amah base to 32 × 32. The model shows whitewashed stones and a ramp on the south.',
+    laver: 'A simple Kiyor stands south of the axis between the altar and the Ulam.',
+    aronStatus: 'The Devir already lacked the Aron. The Even HaShtiyah rose three fingerbreadths above the floor.',
+    courtyardLayout: 'Plain walls enclose the Azarah and Ezras Nashim. The model omits Herod’s later retaining walls, Royal Stoa and marble colonnades.',
+    summary: 'The returnees restored the daily offerings before laying the foundations of the House. The model combines the early building with the later Hasmonean restoration of the golden Menorah.',
+    citations: [
+      { work: 'Ezra', ref: '3:2–7, 6:3–4', note: 'Offerings, cedar from Lebanon, dimensions and masonry' },
+      { work: 'Chaggai', ref: '2:3', note: 'Memories of the glory of the First House' },
+      { work: 'Rambam, Hilchos Beis HaBechirah', ref: '1:4, 2:3–4', note: 'The returnees used the earlier plan and elements of Yechezkel’s vision' },
+      { work: 'Zevachim', ref: '61b', note: 'The extension of the altar to the south and west' },
+      { work: 'Yoma', ref: '5:2', note: 'The stone in the absence of the Aron' },
+      { work: 'Menachos', ref: '28b', note: 'The Hasmonean Menorah' },
+    ],
+  },
+  he: {
+    name: 'בית שני · בנין עולי בבל',
+    subtitle: 'זרובבל, עזרא ושיבת ציון',
+    period: 'משיבת ציון ועד תום ימי החשמונאים, לפני חידוש הבית בידי הורדוס. בדגם הוקצו לתקופה כ־400 שנה. לפי מניין השנים בעבודה זרה ט׳ ע״א עברו 317 שנים עד מלכות בית הורדוס.',
+    footprint: 'העזרות בדגם בנויות לפי המידות המאוחרות, 187 על 135 אמה ו־135 על 135 אמה. היקף המתחם הקדום אינו ידוע בוודאות.',
+    sanctuarySize: 'בצו המובא בספר עזרא גובה הבית 60 אמה ורוחבו 60 אמה (28.8 על 28.8 מ׳). מעל כל שלושה נדבכי אבנים גדולות מונח נדבך עץ חדש.',
+    altarSize: 'עולי בבל הרחיבו את בסיס המזבח מ־28 על 28 אמה ל־32 על 32 אמה. בדגם אבנים מסוידות וכבש מדרום.',
+    laver: 'כיור פשוט עומד בין האולם למזבח, משוך מעט דרומה.',
+    aronStatus: 'כבר בימי עולי בבל לא היה ארון בדביר. אבן השתייה בלטה שלוש אצבעות מעל הרצפה.',
+    courtyardLayout: 'כתלים פשוטים מקיפים את העזרה ואת עזרת הנשים. חומות התמך, הסטיו המלכותי ושדרות עמודי השיש של הורדוס טרם נבנו.',
+    summary: 'עולי בבל חידשו את הקרבת התמיד עוד בטרם נוסד הבית. בדגם מוצגת במבנה הקדום גם מנורת הזהב שחידשו החשמונאים בדורות מאוחרים יותר.',
+    citations: [
+      { work: 'עזרא', ref: 'ג׳:ב׳–ז׳, ו׳:ג׳–ד׳', note: 'הקרבנות, ארזי הלבנון, מידות הבית ונדבכיו' },
+      { work: 'חגי', ref: 'ב׳:ג׳', note: 'זיכרון כבודו של הבית הראשון' },
+      { work: 'רמב״ם הלכות בית הבחירה', ref: 'א׳:ד׳, ב׳:ג׳–ד׳', note: 'עולי בבל שילבו בתבנית הבית הראשון פרטים מחזון יחזקאל' },
+      { work: 'זבחים', ref: 'ס״א ע״ב', note: 'הרחבת המזבח לדרום ולמערב' },
+      { work: 'יומא', ref: 'ה׳:ב׳', note: 'אבן השתייה בהיעדר הארון' },
+      { work: 'מנחות', ref: 'כ״ח ע״ב', note: 'מנורת החשמונאים' },
+    ],
+  },
+  overviewCameraAmos: { pos: [267, 145, 201], target: [-18, 22, 0], fov: 53 },
+  highlights: [
+    {
+      id: 'ezra-sixty',
+      en: { label: 'Before and after Herod', detail: 'Compare the height and front width of the two models. The pre-Herod House measures 60 × 60 amos and the post-Herod House 100 × 100.', citation: 'Ezra 6:3 · Middos 4:6–7 · Bava Basra 3b–4a' },
+      he: { label: 'לפני חידוש הבית ואחריו', detail: 'השוו את גובה הבית ואת רוחב חזיתו בשני הדגמים. בבניין עולי בבל 60 על 60 אמה ובבניין הורדוס 100 על 100 אמה.', citation: 'עזרא ו׳:ג׳ · מידות ד׳:ו׳–ז׳ · בבא בתרא ג׳ ע״ב–ד׳ ע״א' },
+      cameraAmos: { pos: [35, 52, -26], target: [ezra.heichalEast, 49, 0], fov: 54 },
+    },
+    {
+      id: 'ezra-timber',
+      en: { label: 'Cedar courses', detail: 'Follow the bands of cedar through the limestone. Ezra records the purchase of timber from Lebanon and the pattern of three stone courses to one of wood.', citation: 'Ezra 3:7, 6:4' },
+      he: { label: 'נדבכי הארז', detail: 'בין אבני הגיר נמשכים פסי ארז. בספר עזרא נזכרים קניית ארזי הלבנון וסדר הנדבכים, שלושה של אבן ואחד של עץ.', citation: 'עזרא ג׳:ז׳, ו׳:ד׳' },
+      cameraAmos: { pos: [-31, 40, 53], target: [-72, 42, 30], fov: 51 },
+    },
+    {
+      id: 'ezra-altar',
+      en: { label: 'The altar comes first', detail: 'The returnees offered the Tamid before the House was built. They added four amos along the south and west of the altar.', citation: 'Ezra 3:2–6 · Middos 3:1 · Zevachim 61b' },
+      he: { label: 'המזבח תחילה', detail: 'עולי בבל הקריבו את התמיד עוד בטרם נבנה הבית. הם הוסיפו למזבח ארבע אמות מדרום וארבע אמות ממערב.', citation: 'עזרא ג׳:ב׳–ו׳ · מידות ג׳:א׳ · זבחים ס״א ע״ב' },
+      cameraAmos: { pos: [13, 48, 38], target: ezra.altar, fov: 59 },
+    },
+    {
+      id: 'ezra-menorah',
+      en: { label: 'The Hasmonean Menorah', detail: 'The Sages recount how the Hasmoneans began with iron spits plated in tin. As funds grew, they made a silver Menorah and finally one of gold.', citation: 'Menachos 28b · Rosh Hashanah 24b' },
+      he: { label: 'מנורת החשמונאים', detail: 'לדברי חכמים, החשמונאים עשו תחילה מנורה משפודי ברזל מצופים בדיל. כשהעשירו עשו מנורת כסף ולבסוף מנורת זהב.', citation: 'מנחות כ״ח ע״ב · ראש השנה כ״ד ע״ב' },
+      cameraAmos: { pos: [-94, 26, 1], target: [-100, 24, 7.5], fov: 50 },
+    },
+    {
+      id: 'ezra-stone',
+      en: { label: 'The empty Devir', detail: 'On Yom Kippur the Kohen Gadol set the pan of coals on the exposed Even HaShtiyah.', citation: 'Yoma 5:2' },
+      he: { label: 'הדביר הריק', detail: 'ביום הכיפורים הניח הכהן הגדול את מחתת הגחלים על אבן השתייה הגלויה.', citation: 'יומא ה׳:ב׳' },
+      cameraAmos: { pos: [-117, 26, -3], target: ezra.stone, fov: 48 },
+    },
+  ],
+}
+
 const SHENI: TempleEraSpec = {
   id: 'bayis_sheni',
   en: {
-    name: 'Bayis Sheni',
+    name: 'Bayis Sheni · Post-Herod (Binyan Hordos)',
     subtitle: 'Herod’s Second Beis HaMikdash',
-    period: 'Dedicated in 3408; it stood 420 years until 3828 (Yoma 9a)',
+    period: 'From Herod’s rebuilding to the destruction in 3828. Yoma 9a counts 420 years for both phases together.',
     footprint: 'Har HaBayis 500 × 500 amos (240 × 240 m). The Azarah is 187 × 135 amos and the Ezras Nashim 135 × 135; a Soreg and a 10-amah Chel surround them.',
     sanctuarySize: 'Heichal 100 amos wide in front, 70 behind and 100 high (48 × 33.6 × 48 m): broad in front and narrow behind, like a lion. Interior Heichal 40 × 20 × 40 amos; Kodesh HaKodashim 20 × 20.',
     altarSize: 'Mizbeach HaOlah 32 × 32 amos at the base (15.4 m), rising about 10 amos, with a 24 × 24 amah pile. Its Kevesh on the south is 32 × 16 amos.',
@@ -419,9 +594,9 @@ const SHENI: TempleEraSpec = {
     ],
   },
   he: {
-    name: 'בית שני',
+    name: 'בית שני · בנין הורדוס',
     subtitle: 'בית המקדש שבנה הורדוס',
-    period: 'נחנך בשנת 3408; עמד 420 שנה עד שנת 3828 (יומא ט׳ ע״א)',
+    period: 'מחידוש הבית בידי הורדוס ועד החורבן בשנת 3828. מניין 420 השנים ביומא ט׳ ע״א כולל את שתי התקופות.',
     footprint: 'הר הבית 500 על 500 אמה (240 על 240 מ׳). העזרה 187 על 135 אמה ועזרת נשים 135 על 135; סורג וחיל של 10 אמות מקיפים אותן.',
     sanctuarySize: 'ההיכל רחב 100 אמה בחזית, 70 מאחור וגבוה 100 (48 על 33.6 על 48 מ׳): רחב מלפנים וצר מאחור, כמין ארי. פנים ההיכל 40 על 20 על 40 אמה; קודש הקדשים 20 על 20.',
     altarSize: 'מזבח העולה 32 על 32 אמה בבסיסו (15.4 מ׳), עולה כ־10 אמות, ומקום המערכה 24 על 24 אמה. הכבש בדרום 32 על 16 אמה.',
@@ -580,7 +755,7 @@ const SHLISHI: TempleEraSpec = {
     laver: 'The Kiyor with twelve spigots stands between the Ulam and the altar, a little to the south.',
     aronStatus: 'The reconstruction shows the Aron on the Even HaShtiyah. The Aron was hidden away in the days of King Yoshiyahu.',
     courtyardLayout: 'A 100-amah inner court, an outer court with thirty chambers, and three gates of 50 × 25 amos on the east, north and south.',
-    summary: 'The building described by Yechezkel, drawn to the full detail of this project. The other three eras can be compared with it on the same ground.',
+    summary: 'The building described by Yechezkel, drawn to the full detail of this project. The other five eras can be compared with it on the same ground.',
     citations: [
       { work: 'Yechezkel', ref: '40:1–48:35', note: 'Gates, courts, chambers, House, altar and the stream' },
       { work: 'Middos', ref: '3:1–3, 4:6–7', note: 'Altar plan and the 100-amah House' },
@@ -599,7 +774,7 @@ const SHLISHI: TempleEraSpec = {
     laver: 'הכיור ובו שנים עשר דדים עומד בין האולם למזבח, משוך כלפי דרום.',
     aronStatus: 'השחזור מציג את הארון על אבן השתיה. הארון נגנז בימי יאשיהו המלך.',
     courtyardLayout: 'עזרה פנימית של 100 אמה, חצר חיצונה ובה שלושים לשכות, ושלושה שערים של 50 על 25 אמה במזרח, בצפון ובדרום.',
-    summary: 'הבית שתיאר יחזקאל, מצויר בפירוט המלא של פרויקט זה. אפשר להשוות אליו את שלוש התקופות האחרות על אותה קרקע.',
+    summary: 'הבית שתיאר יחזקאל, מצויר בפירוט המלא של פרויקט זה. אפשר להשוות אליו את חמש התקופות האחרות על אותה קרקע.',
     citations: [
       { work: 'יחזקאל', ref: `${hv(40, 1)}–${hv(48, 35)}`, note: 'שערים, חצרות, לשכות, בית, מזבח והנחל' },
       { work: 'משנה מידות', ref: `${mm(3, 1)}–${mm(3, 3)}, ${mm(4, 6)}–${mm(4, 7)}`, note: 'תכנית המזבח והבית של 100 אמה' },
@@ -684,11 +859,13 @@ const SHLISHI: TempleEraSpec = {
   ],
 }
 
-export const TEMPLE_ERAS: readonly TempleEraSpec[] = [MISHKAN, RISHON, SHENI, SHLISHI]
+export const TEMPLE_ERAS: readonly TempleEraSpec[] = [MISHKAN, SHILOH, RISHON, EZRA, SHENI, SHLISHI]
 
 export const TEMPLE_ERA_MAP: Readonly<Record<TempleEraId, TempleEraSpec>> = {
   mishkan: MISHKAN,
+  shiloh: SHILOH,
   bayis_rishon: RISHON,
+  bayis_sheni_ezra: EZRA,
   bayis_sheni: SHENI,
   bayis_shlishi: SHLISHI,
 }
@@ -710,13 +887,13 @@ const row = (
   key: string,
   enLabel: string,
   heLabel: string,
-  cells: readonly [Cell, Cell, Cell, Cell],
+  [mishkan, shiloh, bayis_rishon, bayis_sheni_ezra, bayis_sheni, bayis_shlishi]: readonly [Cell, Cell, Cell, Cell, Cell, Cell],
   source: Cell,
 ): ComparisonRow => ({
   key,
   enLabel,
   heLabel,
-  values: { mishkan: cells[0], bayis_rishon: cells[1], bayis_sheni: cells[2], bayis_shlishi: cells[3] },
+  values: { mishkan, shiloh, bayis_rishon, bayis_sheni_ezra, bayis_sheni, bayis_shlishi },
   source,
 })
 
@@ -727,13 +904,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'שטח המתחם',
     [
       { en: 'Courtyard 100 × 50 amos (48 × 24 m)', he: 'חצר 100 על 50 אמה (48 על 24 מ׳)' },
+      { en: 'Stone enclosure shown at 100 × 50 amos', he: 'חומת אבן בהיקף חצר של 100 על 50 אמה בדגם' },
       { en: 'No size is given in the Tanach. An inner court of hewn stone and cedar, and a great court around it', he: 'אין מידה במקרא. חצר פנימית של גזית וארז, וחצר גדולה סביבה' },
+      { en: 'Early boundaries uncertain. The model uses the later court sizes', he: 'הגבולות הקדומים אינם ברורים. בדגם מידות העזרות המאוחרות' },
       { en: 'Har HaBayis 500 × 500 amos (240 m); Azarah 187 × 135; Ezras Nashim 135 × 135', he: 'הר הבית 500 על 500 אמה (240 מ׳); עזרה 187 על 135; עזרת נשים 135 על 135' },
       { en: 'Har HaBayis 500 × 500 amos (240 m); inner court 100 × 100', he: 'הר הבית 500 על 500 אמה (240 מ׳); עזרה פנימית 100 על 100' },
     ],
     {
-      en: 'Shemos 27:9–18 • I Melachim 6:36, 7:12 • Middos 2:1, 2:5, 5:1 • Yechezkel 42:20, 40:47',
-      he: `שמות ${hv(27, 9, 18)} • מלכים א ${hv(6, 36)}, ${hv(7, 12)} • משנה מידות ${mm(2, 1)}, ${mm(2, 5)}, ${mm(5, 1)} • יחזקאל ${hv(42, 20)}, ${hv(40, 47)}`,
+      en: 'Shemos 27:9–18 • I Melachim 6:36, 7:12 • Middos 2:1, 2:5, 5:1 • Yechezkel 42:20, 40:47 • Zevachim 14:6',
+      he: `שמות ${hv(27, 9, 18)} • מלכים א ${hv(6, 36)}, ${hv(7, 12)} • משנה מידות ${mm(2, 1)}, ${mm(2, 5)}, ${mm(5, 1)} • יחזקאל ${hv(42, 20)}, ${hv(40, 47)} • זבחים י״ד:ו׳`,
     },
   ),
   row(
@@ -742,13 +921,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'המבנה: פנים וגובה',
     [
       { en: '30 × 10 × 10 amos: Kodesh 20 × 10, Kodesh HaKodashim 10 × 10', he: '30 על 10 על 10 אמות: קודש 20 על 10, קודש הקדשים 10 על 10' },
+      { en: '30 × 10 × 10 amos on the Mishkan plan, with stone walls', he: '30 על 10 על 10 אמות לפי תבנית המשכן, בכתלי אבן' },
       { en: '60 × 20 × 30 amos: Heichal 40, Devir 20 × 20 × 20; Ulam 20 wide, 10 deep', he: '60 על 20 על 30 אמה: היכל 40, דביר 20 על 20 על 20; אולם רחב 20 ועמוק 10' },
+      { en: '60 × 60 amos in height and breadth, following the decree of Koresh', he: 'גובה 60 אמה ורוחב 60 אמה לפי צו כורש' },
       { en: '100 × 100 × 100 amos, broad in front (100) and narrow behind (70); Heichal inside 40 × 20 × 40', he: '100 על 100 על 100 אמה, רחב מלפנים (100) וצר מאחור (70); פנים ההיכל 40 על 20 על 40' },
       { en: '100 amos east to west, 100 high; Heichal 40 × 20; Kodesh HaKodashim 20 × 20 × 20', he: '100 אמה ממזרח למערב וגובה 100; היכל 40 על 20; קודש הקדשים 20 על 20 על 20' },
     ],
     {
-      en: 'Shemos 26:15–33 • I Melachim 6:2–3, 6:16–20 • Middos 4:6–7 • Yechezkel 41:1–4, 41:13',
-      he: `שמות ${hv(26, 15, 33)} • מלכים א ${hv(6, 2, 3)}, ${hv(6, 16, 20)} • משנה מידות ${mm(4, 6)}–${mm(4, 7)} • יחזקאל ${hv(41, 1, 4)}, ${hv(41, 13)}`,
+      en: 'Shemos 26:15–33 • I Melachim 6:2–3, 6:16–20 • Middos 4:6–7 • Yechezkel 41:1–4, 41:13 • Zevachim 118a • Ezra 6:3',
+      he: `שמות ${hv(26, 15, 33)} • מלכים א ${hv(6, 2, 3)}, ${hv(6, 16, 20)} • משנה מידות ${mm(4, 6)}–${mm(4, 7)} • יחזקאל ${hv(41, 1, 4)}, ${hv(41, 13)} • זבחים קי״ח ע״א • עזרא ו׳:ג׳`,
     },
   ),
   row(
@@ -757,13 +938,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'הפתח והעמודים',
     [
       { en: 'Masach on five acacia pillars in bronze sockets', he: 'מסך על חמישה עמודי שטים באדני נחושת' },
+      { en: 'Eli sat beside the doorpost. Wooden lintel on stone jambs in the model', he: 'עלי ישב ליד המזוזה. בדגם משקוף עץ על מזוזות אבן' },
       { en: 'Yachin and Boaz, 18 amos high with 5-amah capitals, before the Ulam', he: 'יכין ובעז, גובה 18 אמה וכותרות של 5 אמות, לפני האולם' },
+      { en: 'Plain entrance shown in stone and timber. Dimensions unknown', he: 'פתח פשוט מאבן ומעץ בדגם. מידותיו אינן ידועות' },
       { en: 'Ulam doorway 40 × 20 amos under five beams (Maltaros); golden vine', he: 'פתח האולם 40 על 20 אמה ומעליו חמש מלתראות; גפן של זהב' },
       { en: 'Ulam with two columns beside it; Yachin and Boaz drawn in this model', he: 'אולם ושני עמודים לצדו; בדגם מצוירים יכין ובעז' },
     ],
     {
-      en: 'Shemos 26:36–37 • I Melachim 7:15–22 • Middos 3:7–8 • Yechezkel 40:48–49',
-      he: `שמות ${hv(26, 36, 37)} • מלכים א ${hv(7, 15, 22)} • משנה מידות ${mm(3, 7)}–${mm(3, 8)} • יחזקאל ${hv(40, 48, 49)}`,
+      en: 'Shemos 26:36–37 • I Melachim 7:15–22 • Middos 3:7–8 • Yechezkel 40:48–49 • Shmuel I 1:9 • Ezra 6:4',
+      he: `שמות ${hv(26, 36, 37)} • מלכים א ${hv(7, 15, 22)} • משנה מידות ${mm(3, 7)}–${mm(3, 8)} • יחזקאל ${hv(40, 48, 49)} • שמואל א׳ א׳:ט׳ • עזרא ו׳:ד׳`,
     },
   ),
   row(
@@ -772,13 +955,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'חצר חיצונה ועזרת נשים',
     [
       { en: 'No separate court. The courtyard has one gate, a 20-amah Masach on the east', he: 'אין חצר נפרדת. לחצר שער אחד, מסך של 20 אמה במזרח' },
+      { en: 'One court. Kodashim Kalim could be eaten within sight of Shiloh', he: 'חצר אחת. קודשים קלים נאכלו בכל הרואה' },
       { en: 'Inner court and great court. No women’s court is described', he: 'חצר פנימית וחצר גדולה. עזרת נשים אינה מתוארת' },
+      { en: 'Walled Ezras Nashim shown before the addition of the Royal Stoa', he: 'עזרת נשים מוקפת חומה בדגם, לפני בניית הסטיו המלכותי' },
       { en: 'Ezras Nashim 135 × 135 amos, four unroofed chambers of 40 × 40, fifteen curved steps to Nikanor; Ezras Yisrael and Ezras Kohanim 11 amos each', he: 'עזרת נשים 135 על 135 אמה, ארבע לשכות בלא קירוי של 40 על 40, חמש עשרה מעלות מעוגלות לניקנור; עזרת ישראל ועזרת כהנים 11 אמות כל אחת' },
       { en: 'Outer court with thirty chambers; four corner courts of 40 × 30 amos', he: 'חצר חיצונה ובה שלושים לשכות; ארבע חצרות בפינות של 40 על 30 אמה' },
     ],
     {
-      en: 'Shemos 27:13–16 • II Divrei HaYamim 4:9 • Middos 2:5–6 • Yechezkel 40:17–19, 46:21–22',
-      he: `שמות ${hv(27, 13, 16)} • דברי הימים ב ${hv(4, 9)} • משנה מידות ${mm(2, 5)}–${mm(2, 6)} • יחזקאל ${hv(40, 17, 19)}, ${hv(46, 21, 22)}`,
+      en: 'Shemos 27:13–16 • II Divrei HaYamim 4:9 • Middos 2:5–6 • Yechezkel 40:17–19, 46:21–22 • Megillah 10a • Josephus, Antiquities 15.11.5',
+      he: `שמות ${hv(27, 13, 16)} • דברי הימים ב ${hv(4, 9)} • משנה מידות ${mm(2, 5)}–${mm(2, 6)} • יחזקאל ${hv(40, 17, 19)}, ${hv(46, 21, 22)} • מגילה י׳ ע״א • יוסף בן מתתיהו, קדמוניות היהודים ט״ו, י״א, ה׳`,
     },
   ),
   row(
@@ -787,13 +972,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'המזבח החיצון',
     [
       { en: '5 × 5 × 3 amos of acacia clad in bronze; four horns; Machbar lattice; earth ramp', he: '5 על 5 על 3 אמות מעצי שטים מצופים נחושת; ארבע קרנות; מכבר; כבש עפר' },
+      { en: '5 × 5 × 3 amos in the model. Bronze filled with stones according to Rabbi Nasan', he: 'בדגם 5 על 5 על 3 אמות. מזבח נחושת מלא אבנים לשיטת רבי נתן' },
       { en: '20 × 20 × 10 amos of bronze', he: '20 על 20 על 10 אמות מנחושת' },
+      { en: 'Whitewashed stone, enlarged from 28 × 28 to 32 × 32 amos, ramp to the south', he: 'אבנים מסוידות, הרחבה מ־28 על 28 ל־32 על 32 אמה וכבש מדרום' },
       { en: '32 × 32 amos at the base, about 10 amos high, 24 × 24 pile; whitewashed uncut stone; Kevesh 32 × 16', he: '32 על 32 אמה בבסיס, גובה כ־10 אמות, מערכה 24 על 24; אבני שלמות מסוידות; כבש 32 על 16' },
       { en: '32 × 32 amos at the base, about 8.8 amos high, on the Middos plan; Kevesh 32 × 16', he: '32 על 32 אמה בבסיס, גובה כ־8.8 אמות, לפי תכנית המשנה; כבש 32 על 16' },
     ],
     {
-      en: 'Shemos 27:1–8 • Zevachim 62a • II Divrei HaYamim 4:1 • Middos 3:1–4 • Zevachim 54a',
-      he: `שמות ${hv(27, 1, 8)} • זבחים ${daf(62, 'a')} • דברי הימים ב ${hv(4, 1)} • משנה מידות ${mm(3, 1)}–${mm(3, 4)} • זבחים ${daf(54, 'a')}`,
+      en: 'Shemos 27:1–8 • Zevachim 62a • II Divrei HaYamim 4:1 • Middos 3:1–4 • Zevachim 54a • Zevachim 61b • Ezra 3:2–3',
+      he: `שמות ${hv(27, 1, 8)} • זבחים ${daf(62, 'a')} • דברי הימים ב ${hv(4, 1)} • משנה מידות ${mm(3, 1)}–${mm(3, 4)} • זבחים ${daf(54, 'a')} • זבחים ס״א ע״ב • עזרא ג׳:ב׳–ג׳`,
     },
   ),
   row(
@@ -802,13 +989,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'הכיור והים',
     [
       { en: 'Copper Kiyor and Kano; no size is given', he: 'כיור וכנו מנחושת; אין מידה' },
+      { en: 'Copper Kiyor between the altar and the doorway', he: 'כיור נחושת בין המזבח לפתח' },
       { en: 'Yam Shel Shlomo, 10 amos across, 5 high, on 12 oxen; ten wheeled Mechonos of 4 × 4 × 3 amos', he: 'ים שלמה, רחבו 10 אמות, גובהו 5, על 12 בקר; עשר מכונות על גלגלים 4 על 4 על 3 אמות' },
+      { en: 'Plain Kiyor shown south of the centre line', he: 'בדגם כיור פשוט משוך דרומה' },
       { en: 'Kiyor with twelve spigots by Ben Katin; a Muchni lowers it into water', he: 'כיור של שנים עשר דדים מעשה בן קטין; מוכני מוריד אותו אל המים' },
       { en: 'Kiyor with twelve spigots, between the Ulam and the altar', he: 'כיור של שנים עשר דדים בין האולם למזבח' },
     ],
     {
-      en: 'Shemos 30:18–21 • I Melachim 7:23–39 • Middos 3:6 • Yoma 3:10',
-      he: `שמות ${hv(30, 18, 21)} • מלכים א ${hv(7, 23, 39)} • משנה מידות ${mm(3, 6)} • משנה יומא ${mm(3, 10)}`,
+      en: 'Shemos 30:18–21 • I Melachim 7:23–39 • Middos 3:6 • Yoma 3:10 • Beis HaBechirah 1:6',
+      he: `שמות ${hv(30, 18, 21)} • מלכים א ${hv(7, 23, 39)} • משנה מידות ${mm(3, 6)} • משנה יומא ${mm(3, 10)} • בית הבחירה א׳:ו׳`,
     },
   ),
   row(
@@ -817,13 +1006,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'מנורות ושולחנות',
     [
       { en: 'One Menorah of seven lamps, one Shulchan with twelve loaves, one golden altar', he: 'מנורה אחת של שבעה נרות, שולחן אחד ושתים עשרה חלות, ומזבח זהב' },
+      { en: 'The Mishkan’s Menorah, Shulchan and golden altar', he: 'מנורת המשכן, השולחן ומזבח הזהב' },
       { en: 'Ten Menoros (five and five) and ten Shulchanos, with the Menorah and Shulchan of Moshe', he: 'עשר מנורות (חמש וחמש) ועשרה שולחנות, וכן מנורת משה ושולחנו' },
+      { en: 'One table and one golden altar. The Hasmonean Menorah progressed from tin-plated iron to silver to gold', he: 'שולחן אחד ומזבח זהב אחד. מנורת החשמונאים נעשתה מברזל מצופה בדיל, אחר כך מכסף ולבסוף מזהב' },
       { en: 'One Menorah, one Shulchan and one golden altar', he: 'מנורה אחת, שולחן אחד ומזבח זהב' },
       { en: 'One Menorah of six straight branches, one Shulchan and one golden altar', he: 'מנורה אחת של ששה קנים ישרים, שולחן אחד ומזבח זהב' },
     ],
     {
-      en: 'Shemos 25:23–40, 30:1–10 • I Melachim 7:48–49 • II Divrei HaYamim 4:7–8 • Menachos 98b–99a • Middos 4:1',
-      he: `שמות ${hv(25, 23, 40)}, ${hv(30, 1, 10)} • מלכים א ${hv(7, 48, 49)} • דברי הימים ב ${hv(4, 7, 8)} • מנחות ${daf(98, 'b')}–${daf(99, 'a')} • משנה מידות ${mm(4, 1)}`,
+      en: 'Shemos 25:23–40, 30:1–10 • I Melachim 7:48–49 • II Divrei HaYamim 4:7–8 • Menachos 98b–99a • Middos 4:1 • Menachos 28b',
+      he: `שמות ${hv(25, 23, 40)}, ${hv(30, 1, 10)} • מלכים א ${hv(7, 48, 49)} • דברי הימים ב ${hv(4, 7, 8)} • מנחות ${daf(98, 'b')}–${daf(99, 'a')} • משנה מידות ${mm(4, 1)} • מנחות כ״ח ע״ב`,
     },
   ),
   row(
@@ -832,13 +1023,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'קודש הקדשים (ארון וכרובים)',
     [
       { en: 'Aron 2.5 × 1.5 × 1.5 amos with Kapores and two golden Cheruvim, behind a Paroches on four pillars', he: 'ארון אמתיים וחצי על אמה וחצי על אמה וחצי עם כפורת ושני כרובי זהב, מאחורי פרוכת על ארבעה עמודים' },
+      { en: 'Aron behind the Paroches in the stone sanctuary', he: 'ארון מעבר לפרוכת בבית האבנים' },
       { en: '20 × 20 × 20 amos, gold-plated. Aron under two 10-amah Cheruvim of olive wood', he: '20 על 20 על 20 אמה, מצופה זהב. ארון תחת שני כרובי עץ שמן של 10 אמות' },
+      { en: 'No Aron. The Even HaShtiyah rose three fingerbreadths above the floor', he: 'אין ארון. אבן השתייה בולטת שלוש אצבעות מעל הרצפה' },
       { en: 'Empty. Only the Even HaShtiyah, three finger-breadths high; two Paroches hang before it', he: 'ריק. רק אבן השתיה, גבוהה שלוש אצבעות; שתי פרוכות תלויות לפניה' },
       { en: 'Aron on the Even HaShtiyah in this reconstruction; 20 × 20 × 20 amos', he: 'ארון על אבן השתיה בשחזור זה; 20 על 20 על 20 אמה' },
     ],
     {
-      en: 'Shemos 25:10–22 • I Melachim 6:19–28, 8:6–7 • Yoma 5:2, 21b, 52b • Yechezkel 41:4',
-      he: `שמות ${hv(25, 10, 22)} • מלכים א ${hv(6, 19, 28)}, ${hv(8, 6, 7)} • יומא ${mm(5, 2)}, ${daf(21, 'b')}, ${daf(52, 'b')} • יחזקאל ${hv(41, 4)}`,
+      en: 'Shemos 25:10–22 • I Melachim 6:19–28, 8:6–7 • Yoma 5:2, 21b, 52b • Yechezkel 41:4 • Shmuel I 3:3',
+      he: `שמות ${hv(25, 10, 22)} • מלכים א ${hv(6, 19, 28)}, ${hv(8, 6, 7)} • יומא ${mm(5, 2)}, ${daf(21, 'b')}, ${daf(52, 'b')} • יחזקאל ${hv(41, 4)} • שמואל א׳ ג׳:ג׳`,
     },
   ),
   row(
@@ -847,13 +1040,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'תאים ויציע',
     [
       { en: 'None. The wall is a row of boards', he: 'אין. הכותל הוא שורת קרשים' },
+      { en: 'No side chambers specified for Shiloh', he: 'לא פורטו תאים בשילה' },
       { en: 'Yatzi’a in three storeys, each 5 amos high, 5, 6 and 7 amos wide, on ledges of the wall', he: 'יציע בשלוש קומות, גובה כל אחת 5 אמות ורחבן 5, 6 ו־7 אמות, על מגרעות בקיר' },
+      { en: 'The early chamber count is unknown', he: 'מניין התאים בבניין הקדום אינו ידוע' },
       { en: '38 Ta’im: 15 north, 15 south and 8 west, in three storeys', he: '38 תאים: 15 בצפון, 15 בדרום ו־8 במערב, בשלוש קומות' },
       { en: '33 Ta’im: three storeys of 11 rooms each, 4, 5 and 6 amos wide', he: '33 תאים: שלוש קומות של 11 חדרים כל אחת, ברוחב 4, 5 ו־6 אמות' },
     ],
     {
-      en: 'I Melachim 6:5–10 • Middos 4:3–4 • Yechezkel 41:5–11',
-      he: `מלכים א ${hv(6, 5, 10)} • משנה מידות ${mm(4, 3)}–${mm(4, 4)} • יחזקאל ${hv(41, 5, 11)}`,
+      en: 'I Melachim 6:5–10 • Middos 4:3–4 • Yechezkel 41:5–11 • Beis HaBechirah 1:2, 1:4',
+      he: `מלכים א ${hv(6, 5, 10)} • משנה מידות ${mm(4, 3)}–${mm(4, 4)} • יחזקאל ${hv(41, 5, 11)} • בית הבחירה א׳:ב׳, ד׳`,
     },
   ),
   row(
@@ -862,13 +1057,15 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'גג וכיסויים',
     [
       { en: 'Four coverings: Yeri’os with Cheruvim, goat-hair Izim, red ram skins, Tachash', he: 'ארבעה כיסויים: יריעות עם כרובים, יריעות עזים, עורות אילים מאדמים ותחשים' },
+      { en: 'Woven Yeri’os and goat hair over stone walls, without a rigid ceiling', he: 'יריעות המשכן ויריעות עזים מעל כתלי אבן ללא תקרה' },
       { en: 'Cedar beams and boards over the House', he: 'קורות ולוחות ארז על הבית' },
+      { en: 'Roof details uncertain. The walls have three courses of stone to one of timber', he: 'פרטי הגג אינם ידועים. בכתלים שלושה נדבכי אבן ונדבך עץ' },
       { en: 'Parapet of 3 amos and golden Kalei Orev spikes of 1 amah', he: 'מעקה של 3 אמות וכלה עורב של זהב בגובה אמה' },
       { en: 'Roof drawn as in the Middos plan, with parapet and spikes', he: 'גג לפי תכנית המשנה, עם מעקה וכלה עורב' },
     ],
     {
-      en: 'Shemos 26:1–14 • I Melachim 6:9 • Middos 4:6',
-      he: `שמות ${hv(26, 1, 14)} • מלכים א ${hv(6, 9)} • משנה מידות ${mm(4, 6)}`,
+      en: 'Shemos 26:1–14 • I Melachim 6:9 • Middos 4:6 • Zevachim 118a • Ezra 6:4',
+      he: `שמות ${hv(26, 1, 14)} • מלכים א ${hv(6, 9)} • משנה מידות ${mm(4, 6)} • זבחים קי״ח ע״א • עזרא ו׳:ד׳`,
     },
   ),
   row(
@@ -877,7 +1074,9 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     'מקורות עיקריים',
     [
       { en: 'Shemos 25–31, 35–40; Rashi; Ramban; Shabbos 98', he: `שמות ${gem(25)}–${gem(31)}, ${gem(35)}–${gem(40)}; רש״י; רמב״ן; שבת צ״ח` },
+      { en: 'Shmuel I 1–4, Zevachim 112b and 118a–b, Megillah 10a', he: 'שמואל א׳ א׳–ד׳, זבחים קי״ב ע״ב וקי״ח ע״א–ע״ב, מגילה י׳ ע״א' },
       { en: 'I Melachim 6–8; II Divrei HaYamim 3–4; Yirmiyahu 52', he: `מלכים א ${gem(6)}–${gem(8)}; דברי הימים ב ${gem(3)}–${gem(4)}; ירמיהו ${gem(52)}` },
+      { en: 'Ezra 3 and 6, Chaggai 2:3, Zevachim 61b, Menachos 28b', he: 'עזרא ג׳ ו־ו׳, חגי ב׳:ג׳, זבחים ס״א ע״ב, מנחות כ״ח ע״ב' },
       { en: 'Mishnah Middos 1–5; Mishnah Yoma 3 and 5; Rambam, Hilchos Beis HaBechirah', he: `משנה מידות ${gem(1)}–${gem(5)}; משנה יומא ${gem(3)} ו־${gem(5)}; רמב״ם הלכות בית הבחירה` },
       { en: 'Yechezkel 40–48; Middos 4:6–7; Rambam, Hilchos Beis HaBechirah', he: `יחזקאל ${gem(40)}–${gem(48)}; משנה מידות ${mm(4, 6)}–${mm(4, 7)}; רמב״ם הלכות בית הבחירה` },
     ],
@@ -974,6 +1173,46 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
         caption('לפני ארון העדות', 'שני כרובי זהב פורשים כנפיים על הכפורת.', 'קודש הקודשים 10 על 10 אמות', 'שמות כ״ה:י׳–כ״ב, כ״ו:ל״ג')),
     ],
   },
+  shiloh: {
+    era: 'shiloh', duration: 45,
+    keys: [
+      shot(0, [-9, 56, -68], [-90, 3, 0], 51),
+      shot(6, [-27, 28, -24], [-98, 4, 0], 59),
+      shot(7, [-45, 9, -9], shiloh.altar, 58, 'tamid_morning', true),
+      shot(11, [-55, 7, -11], [-61, 2, 0], 56),
+      shot(15, [-73, 5, -7], shiloh.kiyor, 50),
+      shot(16, [-84, 5, 7], [shiloh.doorpostX, 4, 2], 53, 'midday', true),
+      shot(22, [-92, 4, 1], [shiloh.doorpostX, 4, 3], 60, 'midday'),
+      shot(23, [-89, 11, 19], [-107, 6, 4], 55, 'midday', true),
+      shot(27, [-104, 16, 23], [-114, 7, 4], 56, 'midday'),
+      shot(30, [-117, 19, 16], [-117, 9, 1], 56, 'midday'),
+      shot(31, [-101, 4, 0], [-109, 2, 0], 64, 'midday', true),
+      shot(35, [-104, 3.7, -1], [-108, 2, 2.9], 57, 'midday'),
+      shot(38, [-111, 3.6, -1], [-116, 1.9, 0], 59, 'midday'),
+      shot(39, [-120, 4, -2], [stoneX, 1.9, 0], 57, 'tamid_afternoon', true),
+      shot(45, [-121, 2.6, 0.5], [stoneX, 1.9, 0], 60, 'tamid_afternoon'),
+    ],
+    chapters: [
+      chapter('shiloh-sight', 0, 7,
+        caption('In sight of Shiloh', 'Pilgrims could eat Kodashim Kalim wherever they could see Shiloh.', '369 years at Shiloh', 'Zevachim 118a–b · Megillah 10a'),
+        caption('בכל הרואה', 'עולי הרגל אכלו קודשים קלים בכל מקום שממנו ראו את שילה.', '369 שנה בשילה', 'זבחים קי״ח ע״א–ע״ב · מגילה י׳ ע״א')),
+      chapter('shiloh-altar', 7, 16,
+        caption('The altar and copper Kiyor', 'Rabbi Nasan describes a bronze altar filled with stones.', 'Shown at 5 × 5 × 3 amos', 'Zevachim 61b · Shmos 27:1, 30:18'),
+        caption('המזבח וכיור הנחושת', 'רבי נתן מתאר מזבח נחושת חלול ומלא אבנים.', 'בדגם 5 על 5 על 3 אמות', 'זבחים ס״א ע״ב · שמות כ״ז:א׳, ל׳:י״ח')),
+      chapter('shiloh-eli', 16, 23,
+        caption('Eli at the doorpost', 'Channah’s lips moved as she prayed in silence.', 'Entrance to the Heichal', 'Shmuel I 1:9–13'),
+        caption('עלי על מזוזת ההיכל', 'שפתיה של חנה נעו בתפילה וקולה לא נשמע.', 'פתח ההיכל', 'שמואל א׳ א׳:ט׳–י״ג')),
+      chapter('shiloh-canopy', 23, 31,
+        caption('A house beneath curtains', 'Woven cloth and goat hair stretch across the stone walls without a ceiling.', '30 × 10 amos in the model', 'Zevachim 118a · Beis HaBechirah 1:2'),
+        caption('בית מתחת ליריעות', 'יריעות המשכן ויריעות העזים פרוסות על כתלי האבן ללא תקרה.', 'בדגם 30 על 10 אמות', 'זבחים קי״ח ע״א · בית הבחירה א׳:ב׳')),
+      chapter('shiloh-vessels', 31, 39,
+        caption('The vessels of the Mishkan', 'The Menorah faces the Shulchan. The golden altar stands before the Paroches.', 'Kodesh shown at 20 × 10 amos', 'Shmos 26:35, 30:6'),
+        caption('כלי המשכן', 'המנורה מול השולחן ומזבח הזהב לפני הפרוכת.', 'הקודש בדגם 20 על 10 אמות', 'שמות כ״ו:ל״ה, ל׳:ו׳')),
+      chapter('shiloh-devir', 39, 45,
+        caption('The Aron HaBris', 'The Aron was here when Shmuel first heard the call.', 'Inner room shown at 10 × 10 amos', 'Shmuel I 3:3–4'),
+        caption('ארון הברית', 'כאן היה הארון כששמע שמואל לראשונה את הקריאה.', 'קודש הקודשים בדגם 10 על 10 אמות', 'שמואל א׳ ג׳:ג׳–ד׳')),
+    ],
+  },
   bayis_rishon: {
     era: 'bayis_rishon', duration: 55,
     keys: [
@@ -1017,6 +1256,53 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       chapter('rishon-twilight', 50, 55,
         caption('Twilight over Shlomo’s House', 'The Yatzi’a wraps around the House on three sides.', 'Three storeys · 5, 6 and 7 amos wide', 'I Melachim 6:5–10'),
         caption('בין הערביים בבית שלמה', 'היציע מקיף את הבית משלוש רוחותיו.', 'שלוש קומות ברוחב 5, 6 ו־7 אמות', 'מלכים א׳ ו׳:ה׳–י׳')),
+    ],
+  },
+  bayis_sheni_ezra: {
+    era: 'bayis_sheni_ezra', duration: 55,
+    keys: [
+      shot(0, [303, 162, 210], [-12, 19, 0], 53),
+      shot(7, [184, 83, 56], [14, 17, 0], 58),
+      shot(8, [138, 56, -22], [67, 9, 0], 62, 'tamid_morning', true),
+      shot(12, [81, 37, -14], [ezra.nashim.x0, 15, 0], 58),
+      shot(15, [45, 20, 0], [ezra.azarah.x1, 18, 0], 61),
+      shot(16, [14, 49, 42], ezra.altar, 60, 'midday', true),
+      shot(20, [-8, 40, 35], [-15, 21, 4], 62, 'midday'),
+      shot(23, [-27, 29, 24], ezra.kiyor, 55, 'midday'),
+      shot(24, [33, 55, -15], [ezra.heichalEast, 49, 0], 51, 'midday', true),
+      shot(28, [5, 58, 24], [ezra.heichalEast, 48, 0], 65, 'midday'),
+      shot(31, [-16, 44, 45], [ezra.heichalEast, 47, 19], 57, 'midday'),
+      shot(34, [-44, 39, 49], [-68, 38, 30], 54, 'midday'),
+      shot(35, [-83, 28, 0], [-100, 24, 2], 63, 'tamid_afternoon', true),
+      shot(39, [-92, 26, 0], [-100, 24, 7.5], 53, 'tamid_afternoon'),
+      shot(42, [-97, 25, 3], [-100, 24, 7.5], 56, 'tamid_afternoon'),
+      shot(43, [-116, 27, -3], ezra.stone, 50, 'tamid_afternoon', true),
+      shot(49, [-120, 24.5, 1], ezra.stone, 52, 'tamid_afternoon'),
+      shot(50, [48, 93, -95], [-77, 32, 0], 52, 'twilight', true),
+      shot(55, [171, 134, -187], [-38, 20, 0], 55, 'twilight'),
+    ],
+    chapters: [
+      chapter('ezra-return', 0, 8,
+        caption('Binyan Olei Bavel', 'Zerubavel and the returnees rebuild in Jerusalem.', 'The early Second Temple', 'Ezra 3:8 · Beis HaBechirah 1:4'),
+        caption('בניין עולי בבל', 'זרובבל ושבי ציון שבים לבנות בירושלים.', 'ראשית ימי בית שני', 'עזרא ג׳:ח׳ · בית הבחירה א׳:ד׳')),
+      chapter('ezra-courts', 8, 16,
+        caption('The eastern approach', 'The model borrows the later court plan for the walk from Ezras Nashim to the Azarah.', 'Two walled courts', 'Middos 2:5, 5:1'),
+        caption('הגישה ממזרח', 'הדרך מעזרת נשים לעזרה מוצגת לפי תכנית העזרות המאוחרת.', 'שתי חצרות מוקפות חומה', 'מידות ב׳:ה׳, ה׳:א׳')),
+      chapter('ezra-mizbeach', 16, 24,
+        caption('The Tamid resumes', 'The returnees built the altar before laying the foundations of the House.', '32 × 32 amos after enlargement', 'Ezra 3:2–6 · Zevachim 61b'),
+        caption('חידוש התמיד', 'עולי בבל בנו את המזבח עוד בטרם הניחו את יסודות הבית.', 'לאחר ההרחבה 32 על 32 אמה', 'עזרא ג׳:ב׳–ו׳ · זבחים ס״א ע״ב')),
+      chapter('ezra-masonry', 24, 35,
+        caption('Stone and cedar', 'One course of new timber follows three courses of great stones.', '60 amos high and 60 wide', 'Ezra 3:7, 6:3–4'),
+        caption('אבן וארז', 'מעל שלושה נדבכי אבנים גדולות בא נדבך אחד של עץ חדש.', 'גובה 60 אמה ורוחב 60 אמה', 'עזרא ג׳:ז׳, ו׳:ג׳–ד׳')),
+      chapter('ezra-lamps', 35, 43,
+        caption('The Hasmonean restoration', 'Tin-plated iron gave way to silver and finally to gold.', 'Seven lamps', 'Menachos 28b · Rosh Hashanah 24b'),
+        caption('חידוש המנורה בימי החשמונאים', 'תחילה ברזל מצופה בדיל, אחר כך כסף ולבסוף זהב.', 'שבעה נרות', 'מנחות כ״ח ע״ב · ראש השנה כ״ד ע״ב')),
+      chapter('ezra-devir', 43, 50,
+        caption('The Even HaShtiyah', 'In the absence of the Aron the Kohen Gadol sets the pan on the stone.', 'Three fingerbreadths above the floor', 'Yoma 5:2'),
+        caption('אבן השתייה', 'בהיעדר הארון מניח הכהן הגדול את המחתה על האבן.', 'שלוש אצבעות מעל הרצפה', 'יומא ה׳:ב׳')),
+      chapter('ezra-twilight', 50, 55,
+        caption('Before Herod', 'The marble facade and Royal Stoa belong to the later rebuilding.', '60 × 60 amos here, later 100 × 100', 'Ezra 6:3 · Middos 4:6–7 · Bava Basra 4a'),
+        caption('לפני הורדוס', 'חזית השיש והסטיו המלכותי נוספו בימי הורדוס.', 'כאן 60 על 60 אמה ולימים 100 על 100', 'עזרא ו׳:ג׳ · מידות ד׳:ו׳–ז׳ · בבא בתרא ד׳ ע״א')),
     ],
   },
   bayis_sheni: {

@@ -7,7 +7,7 @@
  * Explore mode is interactive and integrates `dt`. It either flies freely round
  * a target or walks: feet on the ground, eyes 1.65 m above it.
  *
- * Each of the three earlier eras has its own shorter film, from `ERA_FILMS` in src/data/eras.ts,
+ * Each of the five earlier eras has its own shorter film, from `ERA_FILMS` in src/data/eras.ts,
  * and its own ground plan for the walker.
  *
  * Data in src/data/dimensions.ts is in amos; this file converts to metres once.
@@ -176,7 +176,9 @@ type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 /** As `RETAKES`: pass beside the Kohen Gadol at the golden altar and clear of the incense, not through them. */
 const ERA_RETAKES: Readonly<Record<EarlierEra, typeof RETAKES>> = {
   mishkan: [{ at: 37.6, half: 1.3, offset: [0, 0.8, -1.3] }],
+  shiloh: [],
   bayis_rishon: [{ at: 42.4, half: 0.9, offset: [0, 0.4, 1.7] }],
+  bayis_sheni_ezra: [{ at: 40.2, half: 1.8, offset: [0, 0.6, 2.2] }],
   bayis_sheni: [{ at: 51.4, half: 1.5, offset: [0, 0.4, 1.8] }],
 };
 
@@ -268,10 +270,14 @@ interface Interior {
 
 const { tent } = ERA_LAYOUT.mishkan;
 const { house } = ERA_LAYOUT.bayis_rishon;
+const { house: early } = ERA_LAYOUT.bayis_sheni_ezra;
 const upper = ERA_LAYOUT.bayis_sheni.levels.ulam;
 const INTERIORS: Readonly<Record<TempleEraId, Interior>> = {
   mishkan: { west: [tent.x0 - 1, tent.x0], east: [tent.x1 + 5, tent.x1 - 5], side: [tent.halfWidth + 1, tent.halfWidth], floor: [-1, 0], roof: [tent.height + 1, tent.height] },
+  // Stone walls two amos thick, with cloth over them.
+  shiloh: { west: [tent.x0 - 2, tent.x0], east: [tent.x1 + 5, tent.x1 - 5], side: [tent.halfWidth + 2, tent.halfWidth], floor: [-1, 0], roof: [tent.height + 1, tent.height - 0.5] },
   bayis_rishon: { west: [-142, -136], east: [house.x1 + 8, house.x1 - 6], side: [13, 10], floor: [-1, 0], roof: [house.height + 2, house.height - 1] },
+  bayis_sheni_ezra: { west: [early.x0, -134], east: [early.x1 + 1, -68], side: [13, 10], floor: [upper - 2, upper], roof: [upper + 33, upper + 29] },
   bayis_sheni: { west: [-142, -136], east: [-50, -68], side: [13, 10], floor: [upper - 2, upper], roof: [upper + 42, upper + 38] },
   bayis_shlishi: { west: [-142, -136], east: [-50, -68], side: [13, 10], floor: [7, 9], roof: [51, 47] },
 };
@@ -306,7 +312,7 @@ const STEP = 0.7;
 const DROP = 1.1;
 /** Nobody walks on a roof: the top of the altar is the highest floor of every era. */
 const HIGHEST: Readonly<Record<TempleEraId, number>> = {
-  mishkan: 3.15, bayis_rishon: 10.2, bayis_sheni: 25.1, bayis_shlishi: MIZBEACH_HAOLAH.topY + 0.1,
+  mishkan: 3.15, shiloh: 3.15, bayis_rishon: 10.2, bayis_sheni_ezra: 25.1, bayis_sheni: 25.1, bayis_shlishi: MIZBEACH_HAOLAH.topY + 0.1,
 };
 /** Half the width of the approach terrace, up to its parapet. */
 const TERRACE = 274;
@@ -400,8 +406,20 @@ const enclosure = (
 /** The platform of the mount, above the approach terrace. */
 const mount = (y: number): Solid => ({ x: [-250, 250], z: [-250, 250], base: LEVELS.approach, top: () => y });
 
+/** The Paroches, the vessels, the altar and the Kiyor. They stand in the same places in the Mishkan and at Shiloh. */
+function vesselsOfMoshe(floor: number): Solid[] {
+  const { parochesX, aron, altar: [ax], kiyor } = ERA_LAYOUT.mishkan;
+  return [
+    ...[-1, 1].map((s) => body(parochesX - 0.4, parochesX + 0.6, Math.min(s * 1.45, s * 5), Math.max(s * 1.45, s * 5), floor, 9)),
+    body(-109, -107, 1.2, 4.6, floor, 3.4), body(-109.2, -106.8, -3.8, -2.2, floor, 2.5), body(-115.75, -114.65, -0.55, 0.55, floor, 2.2),
+    body(aron[0] - 0.9, aron[0] + 0.9, -1.4, 1.4, floor, 3),
+    slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 3.05), drum(ax, 0, 1.4, 3.05, 5), slope('z', 11.5, 2.5, 0.04, 3.05, ax - 1.4, ax + 1.4),
+    drum(kiyor[0], kiyor[2], 1.95, floor, 2.4), drum(ax + 4.9, -1.6, 1.1, floor, 0.9),
+  ];
+}
+
 function mishkanGround(): Solid[] {
-  const { courtyard: c, parochesX, aron, altar: [ax], kiyor } = ERA_LAYOUT.mishkan;
+  const { courtyard: c } = ERA_LAYOUT.mishkan;
   const floor = 0.04;
   return [
     mount(floor),
@@ -414,11 +432,30 @@ function mishkanGround(): Solid[] {
     // The five posts of the entrance stand two amos apart. A narrow outline lets the walker pass between them.
     ...[-4, -2, 0, 2, 4].map((z) => drum(tent.x1 + 0.5, z, 0.06, floor, 9)),
     ...[-1, 1].map((s) => body(tent.x1, tent.x1 + 1, Math.min(s * 2.6, s * 5), Math.max(s * 2.6, s * 5), floor, 9)),
-    ...[-1, 1].map((s) => body(parochesX - 0.4, parochesX + 0.6, Math.min(s * 1.45, s * 5), Math.max(s * 1.45, s * 5), floor, 9)),
-    body(-109, -107, 1.2, 4.6, floor, 3.4), body(-109.2, -106.8, -3.8, -2.2, floor, 2.5), body(-115.75, -114.65, -0.55, 0.55, floor, 2.2),
-    body(aron[0] - 0.9, aron[0] + 0.9, -1.4, 1.4, floor, 3),
-    slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 3.05), drum(ax, 0, 1.4, 3.05, 5), slope('z', 11.5, 2.5, 0.04, 3.05, ax - 1.4, ax + 1.4),
-    drum(kiyor[0], kiyor[2], 1.95, floor, 2.4), drum(ax + 4.9, -1.6, 1.1, floor, 0.9),
+    ...vesselsOfMoshe(floor),
+  ];
+}
+
+function shilohGround(): Solid[] {
+  const { courtyard: c, doorpostX: door } = ERA_LAYOUT.shiloh;
+  const floor = 0.04;
+  return [
+    mount(floor),
+    // The wall of the court, with the piers of its gate.
+    ...enclosure(c.x0, c.x1, c.z0, c.z1, 1.5, floor, 5.35, { e: [{ a: -5, b: 5 }] }),
+    ...[-6.5, 6.5].map((z) => body(c.x1 - 0.8, c.x1 + 2.3, z - 1.7, z + 1.7, floor, 8.3)),
+    ...[-7.5, 7.5].map((z) => body(c.x1 - 0.9, c.x1 - 0.6, z - 2.5, z + 2.5, floor, 6.3)),
+    // Tables and benches along the north.
+    ...[-92, -80, -68].flatMap((x) => [body(x - 2.4, x + 2.4, -21.2, -19.6, floor, 1.75), body(x - 2.4, x + 2.4, -23.1, -22.1, floor, 0.95), body(x - 2.4, x + 2.4, -18.7, -17.7, floor, 0.95)]),
+    // The House, with its leaves against the walls, the Masach and the seat of Eli.
+    ...enclosure(tent.x0, door, -tent.halfWidth, tent.halfWidth, 2, floor, 10, { e: [{ a: -2.7, b: 2.7, to: 7.5 }] }),
+    ...[-1, 1].flatMap((s) => [
+      body(door + 0.2, door + 0.9, Math.min(s * 1.75, s * 2.7), Math.max(s * 1.75, s * 2.7), floor, 7.5),
+      body(door - 2.7, door, Math.min(s * 2.4, s * 2.8), Math.max(s * 2.4, s * 2.8), floor, 7.5),
+      body(door + 2, door + 2.8, Math.min(s * 2.7, s * 4.1), Math.max(s * 2.7, s * 4.1), floor, 8),
+    ]),
+    body(door + 2.6, door + 5.3, 4, 6.3, floor, 3.6),
+    ...vesselsOfMoshe(floor),
   ];
 }
 
@@ -466,16 +503,73 @@ function soregSides(): Solid[] {
   });
 }
 
-function sheniGround(): Solid[] {
-  const { azarah: az, nashim: nz, levels: lv, heichalEast: east, altar: [ax, ay], kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni;
+/**
+ * The altar of 32 × 32 with its Yesod, its Sovev and its Kevesh, and the tables and posts in the north. Both phases of
+ * Bayis Sheni have them. `heaps` are the fires and the ash on the top, as [x, z, radius] from its middle.
+ */
+function secondTempleAltar([ax, ay]: Vec3, heaps: readonly Vec3[]): Solid[] {
+  // These parts stand as in the Third model.
+  const moved = (item: Item): Solid => around({ ...item, position: [item.position[0] + ax, item.position[1] + ay - LEVELS.inner, item.position[2]] });
+  return [
+    slab(ax - 16, ax + 16, -16, 16, ay + 0.85), slab(ax - 15, ax + 15, -15, 15, ay + 5.94), slab(ax - 14, ax + 14, -14, 14, ay + 9),
+    { ...kevesh('south'), x: [ax - KEVESH.width / 2, ax + KEVESH.width / 2], base: ay, top: (_x, z) => ay + ((rampY(z) - LEVELS.inner) * 9) / (MIZBEACH_HAOLAH.topY - LEVELS.inner) },
+    ...heaps.map(([x, z, r]) => drum(ax + x, z, r, ay + 9, 28)),
+    ...[-13.5, 13.5].flatMap((x) => [-13.5, 13.5].map((z) => body(ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, ay + 9, 26.2))),
+    ...[...KEVESH.tables, ...BEIS_HAMITBACHAYIM.tables, ...BEIS_HAMITBACHAYIM.nanasim].map((item) => moved(item as Item)),
+  ];
+}
+/** A chamber with a door in one of its long walls. */
+const room = (x0: number, x1: number, z0: number, z1: number, y: number, h: number, door: 'n' | 's'): Solid[] => {
+  const opening = [{ a: (x0 + x1) / 2 - 2, b: (x0 + x1) / 2 + 2, to: y + 9 }];
+  return enclosure(x0 + 0.8, x1 - 0.8, z0 + 0.8, z1 - 0.8, 0.8, y, y + h, door === 'n' ? { n: opening } : { s: opening });
+};
+
+function ezraGround(): Solid[] {
+  const { azarah: az, nashim: nz, levels: lv, house: h, altar, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni_ezra;
   const half = az.halfWidth;
   const out = half + 3;
   const [w0, w1] = [az.x0 - 3, nz.x1 + 3];
   const [nashim, yisrael, court, hall, floor] = [lv.nashim + 0.04, lv.yisrael + 0.04, lv.kohanim + 0.04, lv.ulam + 0.05, lv.ulam + 0.08];
-  const room = (x0: number, x1: number, z0: number, z1: number, y: number, h: number, door: 'n' | 's'): Solid[] => {
-    const opening = [{ a: (x0 + x1) / 2 - 2, b: (x0 + x1) / 2 + 2, to: y + 9 }];
-    return enclosure(x0 + 0.8, x1 - 0.8, z0 + 0.8, z1 - 0.8, 0.8, y, y + h, door === 'n' ? { n: opening } : { s: opening });
-  };
+  const [portico0, portico1] = [nz.x0 + 14, nz.x1 - 6];
+  return [
+    mount(0.04), slope('x', w1 + 6, w1, 0, nashim, -12, 12),
+    // Ezras Nashim with its gate, and the shelters along the north and the south.
+    slab(nz.x0, w1, -out, out, nashim),
+    ...[-1, 1].flatMap((s) => [
+      ...wall('x', nz.x0, w1, Math.min(s * half, s * out), Math.max(s * half, s * out), 0, 20),
+      ...Array.from({ length: 15 }, (_, i) => drum(portico0 + ((portico1 - portico0) * i) / 14, s * (half - 8), 0.65, nashim, 14.5)),
+      body(portico0, portico1, Math.min(s * (half - 1.1), s * half), Math.max(s * (half - 1.1), s * half), nashim, 7),
+      body(w1 - 5.4, w1 - 0.4, s * 4.8 - 0.2, s * 4.8 + 0.2, nashim, 18), body(nz.x0 - 5.4, nz.x0 - 0.4, s * 4.8 - 0.2, s * 4.8 + 0.2, yisrael, 25.5),
+    ]),
+    ...wall('z', -half, half, nz.x1, w1, 0, 20, [{ a: -5, b: 5, to: 18 }]),
+    slope('x', nz.x0 + 7.5, nz.x0, nashim, yisrael, -7.4, 7.4),
+    ...wall('z', -out, out, az.x1, nz.x0, 0, 29.5, [{ a: -5, b: 5, to: 25.5 }]),
+    slab(14, nz.x0, -out, out, yisrael), slope('x', 14, 10, yisrael, court, -half, half), slab(w0, 10, -out, out, court),
+    ...wall('z', -half, half, w0, az.x0, 0, 30), ...wall('x', w0, az.x1, -out, -half, 0, 30), ...wall('x', w0, az.x1, half, out, 0, 30),
+    ...[-158, -134].flatMap((x) => [...room(x, x + 20, -half, -half + 12, lv.kohanim, 10.6, 's'), ...room(x, x + 20, half - 12, half, lv.kohanim, 10.6, 'n')]),
+    ...secondTempleAltar(altar, [[2, 4.9, 4], [-1, -3.4, 2.2]]), drum(kx, kz, 2.2, ky, 18.8),
+    // Cedar and stone for the builders.
+    body(-74, -58, 51, 57.5, court, 19.5), body(-92.4, -81.6, 51.7, 56.3, court, 20.3),
+    // Twelve steps to the Ulam, and the rooms of the House.
+    slope('x', -39, h.x1, lv.kohanim, hall, -12, 12),
+    slab(-73, h.x1, -h.halfWidth, h.halfWidth, hall), slab(h.x0, -73, -h.halfWidth, h.halfWidth, floor),
+    ...wall('z', -30.6, 30.6, -56, h.x1, lv.kohanim, 76, [{ a: -7, b: 7, to: 46.6 }]),
+    ...[-1, 1].flatMap((s) => [
+      body(-73, -56, Math.min(s * 22, s * 30.6), Math.max(s * 22, s * 30.6), lv.kohanim, 76),
+      body(h.x0 - 0.6, -73, Math.min(s * 9.7, s * 30.6), Math.max(s * 9.7, s * 30.6), lv.kohanim, 76),
+    ]),
+    ...wall('z', -22, 22, -73, -67, lv.ulam, 76, [{ a: -5, b: 5, to: 42 }]), body(h.x0 - 0.6, -133.8, -10, 10, lv.kohanim, 76),
+    ...wall('z', -10, 10, -114.2, -112.8, lv.ulam, 52, [{ a: -2.2, b: 2.2 }]),
+    body(-101, -99, 5.9, 9.1, floor, 26), body(-103, -101.5, 6.4, 8.6, floor, 23), body(-101.2, -98.8, -8.3, -6.7, floor, 25), body(-95.55, -94.45, -0.55, 0.55, floor, 24.3),
+  ];
+}
+
+function sheniGround(): Solid[] {
+  const { azarah: az, nashim: nz, levels: lv, heichalEast: east, altar, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni;
+  const half = az.halfWidth;
+  const out = half + 3;
+  const [w0, w1] = [az.x0 - 3, nz.x1 + 3];
+  const [nashim, yisrael, court, hall, floor] = [lv.nashim + 0.04, lv.yisrael + 0.04, lv.kohanim + 0.04, lv.ulam + 0.05, lv.ulam + 0.08];
   const columns: Solid[] = [];
   const stoa = (axis: 'x' | 'z', plane: number, reach: number, open: (u: number) => boolean): void => {
     for (let u = -reach; u <= reach; u += 8) if (!open(u)) columns.push(axis === 'x' ? drum(u, plane, 1.2, 0, 18) : drum(plane, u, 1.2, 0, 18));
@@ -484,8 +578,6 @@ function sheniGround(): Solid[] {
   for (const plane of [-236, -226, 226, 236]) stoa('z', plane, 232, middle);
   for (const plane of [-236, -226]) stoa('x', plane, 216, middle);
   for (const plane of [206, 216, 226, 236]) stoa('x', plane, 216, (u) => Math.abs(Math.abs(u) - 20) < 8);
-  // The parts of the altar and of the place of slaughter that stand as in the Third model.
-  const moved = (item: Item): Solid => around({ ...item, position: [item.position[0] + ax, item.position[1] + ay - LEVELS.inner, item.position[2]] });
   const gx = (nz.x0 + nz.x1) / 2;
   return [
     mount(0), slab(-175, 176, -80.5, 80.5, 0.05),
@@ -503,7 +595,7 @@ function sheniGround(): Solid[] {
     ...[nz.x1 - 40, nz.x0].flatMap((x) => [...room(x, x + 40, -half, -half + 40, lv.nashim, 10.4, 's'), ...room(x, x + 40, half - 40, half, lv.nashim, 10.4, 'n')]),
     body(nz.x1 - 34, nz.x1 - 8, -half + 12, -half + 16.5, nashim, 9),
     // Half a round threshing floor of fifteen steps.
-    { x: [nz.x0, nz.x0 + 13.3], z: [-13.3, 13.3], base: 0, top: (x, z) => THREE.MathUtils.clamp(lv.yisrael + 6.25 - Math.hypot(x - nz.x0, z), nashim, lv.yisrael) },
+    { x: [nz.x0, nz.x0 + 13.71], z: [-13.71, 13.71], base: 0, top: (x, z) => THREE.MathUtils.clamp(lv.yisrael + 6.25 - Math.hypot(x - nz.x0, z), nashim, lv.yisrael) },
     // The gate of Nikanor, with its leaves against the passage, and Ezras Yisrael behind it.
     ...wall('z', -out, out, az.x1, nz.x0, 0, 35, [{ a: -5, b: 5, to: 33 }]),
     body(19.6, 24.6, 4.6, 5, yisrael, 33), body(19.6, 24.6, -5, -4.6, yisrael, 33),
@@ -516,12 +608,7 @@ function sheniGround(): Solid[] {
     slab(-120, -100, half, half + 9, court),
     { x: [-118.7, -101.3], z: [half, half + 8.7], base: court, noFloor: true, top: (x, z) => (Math.hypot(x + 110, z - half) > 5.1 ? court + 2 : -Infinity) },
     drum(-130, half - 6, 1.8, court, 21),
-    // The altar: Yesod, Sovev, the place of the fires, and the Kevesh.
-    slab(ax - 16, ax + 16, -16, 16, ay + 0.85), slab(ax - 15, ax + 15, -15, 15, ay + 5.94), slab(ax - 14, ax + 14, -14, 14, ay + 9),
-    { ...kevesh('south'), x: [ax - KEVESH.width / 2, ax + KEVESH.width / 2], base: ay, top: (_x, z) => ay + ((rampY(z) - LEVELS.inner) * 9) / (MIZBEACH_HAOLAH.topY - LEVELS.inner) },
-    drum(ax + 2, 6.6, 4, ay + 9, 28), drum(ax - 8, 8, 2, ay + 9, 28), drum(ax - 7, -7.4, 1.6, ay + 9, 28), drum(ax - 1, -1.5, 2.2, ay + 9, 27),
-    ...[-13.5, 13.5].flatMap((x) => [-13.5, 13.5].map((z) => body(ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, ay + 9, 26.2))),
-    ...[...KEVESH.tables, ...BEIS_HAMITBACHAYIM.tables, ...BEIS_HAMITBACHAYIM.nanasim].map((item) => moved(item as Item)),
+    ...secondTempleAltar(altar, [[2, 6.6, 4], [-8, 8, 2], [-7, -7.4, 1.6], [-1, -1.5, 2.2]]),
     drum(kx, kz, 2.3, ky, 19), body(kx - 3.4, kx - 2.6, kz - 1.8, kz + 1.8, ky, 19.5),
     // Twelve steps to the Ulam, and the rooms of the House.
     slope('x', -39, -51, lv.kohanim, hall, -12, 12),
@@ -535,7 +622,9 @@ function sheniGround(): Solid[] {
   ];
 }
 
-const ERA_GROUNDS: Readonly<Record<EarlierEra, () => Solid[]>> = { mishkan: mishkanGround, bayis_rishon: rishonGround, bayis_sheni: sheniGround };
+const ERA_GROUNDS: Readonly<Record<EarlierEra, () => Solid[]>> = {
+  mishkan: mishkanGround, shiloh: shilohGround, bayis_rishon: rishonGround, bayis_sheni_ezra: ezraGround, bayis_sheni: sheniGround,
+};
 const eraGrounds = new Map<EarlierEra, readonly Solid[]>();
 
 /** Everything that carries or stops a walker in an era. */
@@ -666,14 +755,18 @@ interface Stick { side: number; ahead: number }
 /** Walls between the rooms of the House, in world metres along x. */
 const PARTITION_X: Readonly<Record<TempleEraId, readonly number[]>> = {
   mishkan: [tent.x1 * AMAH, ERA_LAYOUT.mishkan.parochesX * AMAH],
+  shiloh: [(ERA_LAYOUT.shiloh.doorpostX + 1) * AMAH, ERA_LAYOUT.shiloh.parochesX * AMAH],
   bayis_rishon: [-71 * AMAH, -114 * AMAH],
+  bayis_sheni_ezra: [-70 * AMAH, -113.5 * AMAH],
   bayis_sheni: [-70 * AMAH, -113.5 * AMAH],
   bayis_shlishi: [HEICHAL.doorway, PARTITION.bounds].map(({ x }) => ((x[0] + x[1]) / 2) * AMAH),
 };
 /** Centre and reach of the close shadow map for the rooms of the House, in amos. */
 const INDOOR_SHADOW: Readonly<Record<TempleEraId, readonly [centre: Vec3, reach: number]>> = {
   mishkan: [[-113, 5, 0], 24],
+  shiloh: [[-113, 5, 0], 24],
   bayis_rishon: [[-98, 14, 0], 48],
+  bayis_sheni_ezra: [[-97, 33, 0], 48],
   bayis_sheni: [[-97, 33, 0], 52],
   bayis_shlishi: [[-96, 20, 0], 52],
 };
@@ -689,7 +782,9 @@ const RUN_SPEED = 9;
 /** Where a walk begins when the camera is far from the Mount: before the way in from the east. */
 const EAST_GATE: Readonly<Record<TempleEraId, Vec3>> = {
   mishkan: [-22, 0.04, 0],
+  shiloh: [-22, 0.04, 0],
   bayis_rishon: [100, 0, 0],
+  bayis_sheni_ezra: [200, 0.04, 0],
   // Straight before one of the thirteen breaches of the Soreg, see `soregBreaches`.
   bayis_sheni: [212, 0, -1.7],
   bayis_shlishi: [264, LEVELS.approach, 0],

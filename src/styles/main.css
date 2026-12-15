@@ -57,7 +57,9 @@ html[lang='he'] {
   border-radius: 3px;
   white-space: nowrap;
 }
-.hud-brand { display: grid; min-width: 0; }
+.hud-brand { display: grid; grid-template-columns: minmax(0, auto); min-width: 0; }
+.hud-brand > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.hud-top > .hud-segment { flex: none; }
 .hud-brand-he { justify-self: start; font: 500 1.16rem/1.15 var(--font-hebrew); color: var(--hud-gold); }
 .hud-brand-en { font: 500 0.66rem/1.35 var(--font-display); letter-spacing: 0.05em; }
 .hud-scale {
@@ -618,7 +620,7 @@ body.deterministic.is-ready #loader { display: none; }
 .hud:lang(he) .era-facts dt { font-size: 0.9rem; }
 
 .era-matrix { margin-top: 10px; max-height: 70vh; overflow: auto; border: 1px solid rgba(212, 175, 55, 0.3); border-radius: 3px; scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.45) transparent; }
-.era-matrix table { min-width: 900px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.era-matrix table { min-width: 1330px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .era-matrix :is(th, td) { padding: 9px 11px; border-bottom: 1px solid rgba(212, 175, 55, 0.16); text-align: start; vertical-align: top; }
 .era-matrix tr:last-child > * { border-bottom: 0; }
 .era-matrix td { font: 400 0.98rem/1.32 var(--font-serif); }
@@ -725,6 +727,12 @@ body.deterministic.is-ready #loader { display: none; }
   .hud-segment button { padding: 0 12px; }
 }
 
+/* The Hebrew names of both phases of Bayis Sheni are long. They come before the scale. */
+@media (max-width: 1399px) {
+  .hud:lang(he) .hud-scale { display: none; }
+  .hud:lang(he) .hud-modes { margin-inline-start: auto; }
+}
+
 @media (max-width: 1239px) {
   .hud .hud-more { display: inline-flex; }
   .hud-extras {
@@ -766,6 +774,8 @@ body.deterministic.is-ready #loader { display: none; }
 }
 
 @media (max-width: 519px) {
+  .era-matrix table { min-width: 1180px; }
+  .era-matrix :is(th, thead th):first-child { width: 112px; }
   .hud-brand-en { display: none; }
   .hud-brand { flex: none; }
   .hud-brand-he { width: 4.9em; font-size: 0.92rem; white-space: normal; }

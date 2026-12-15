@@ -7,7 +7,7 @@
  *   ?deterministic=1 (no animation loop; drive with seek() and renderFrame())
  *   ?letterbox=scope (2.35:1 bars in cinema mode)
  *   ?lang=en|he   ?q=low|medium|high|ultra   ?walk=1 (on foot, from the place in `at`)
- *   ?era=mishkan|bayis_rishon|bayis_sheni|bayis_shlishi (opens at its overview, or in its film with `t`)
+ *   ?era=mishkan|shiloh|bayis_rishon|bayis_sheni_ezra|bayis_sheni|bayis_shlishi (opens at its overview, or in its film with `t`)
  *   ?shittah=<preset id>, or <option>:<value> pairs with commas, or both (see src/data/shittos.ts)
  *   ?seq=yom_kippur|tamid   ?stage=<0-based stage> (in the era of the address)
  *   ?at=x,y,z&look=x,y,z (camera and what it looks at, in world metres like setCamera)   ?fov=<degrees>
@@ -67,7 +67,7 @@ export interface TempleAppApi {
   /** Open one list of the drawer. False when the HUD is not 'full'. */
   openTab(tab: 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah'): boolean;
   setLanguage(lang: Lang): void;
-  /** Show one of the four eras. Goes to its overview, or to the same stage there when a sequence is open. */
+  /** Show one of the six eras. Goes to its overview, or to the same stage there when a sequence is open. */
   setEra(era: TempleEraId): Promise<void>;
   /**
    * Change some readings, or all of them by a preset. The branches of the Menorah and the bells of the Me'il

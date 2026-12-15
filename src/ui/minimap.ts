@@ -65,7 +65,17 @@ const tent = zone('ohel_moed', 6, 'Ohel Moed', 'אוהל מועד',
   'Kohanim enter for service after washing hands and feet.', 'הכהנים נכנסים לעבודה לאחר רחיצת ידיים ורגליים.',
   'Shemos 30:19–21', 'שמות ל, יט–כא')
 
-const { mishkan, bayis_rishon: first, bayis_sheni: second } = ERA_LAYOUT
+const shilohCourt = zone('shiloh_courtyard', 4, 'Courtyard of Shiloh', 'חצר משכן שילה',
+  'Kodshei Kodashim are eaten within the court. Kodashim Kalim may be eaten wherever Shiloh can be seen.',
+  'קודשי קודשים נאכלים לפנים מן הקלעים. קודשים קלים ומעשר שני נאכלים בכל הרואה.',
+  'Zevachim 14:6', 'זבחים יד, ו')
+const shilohHouse = zone('shiloh_heichal', 6, 'Heichal of Shiloh', 'היכל שילה',
+  tent.en.entryRule, tent.he.entryRule, 'Shemos 30:19–21 · Shmuel I 1:9', 'שמות ל, יט–כא · שמואל א א, ט')
+const shilohTown = zone('shiloh_surroundings', 0, 'Around Shiloh', 'סביבות שילה',
+  'While the Mishkan stood here, offerings on private altars were forbidden.', 'כל ימי משכן שילה נאסרו הבמות.',
+  'Zevachim 14:6', 'זבחים יד, ו')
+
+const { mishkan, shiloh, bayis_rishon: first, bayis_sheni_ezra: early, bayis_sheni: second } = ERA_LAYOUT
 const half = HAR_HABAYIS.half
 const altarHalf = MIZBEACH_HAOLAH.widths[0] / 2
 type Plot = { x0: number; x1: number } & ({ z0: number; z1: number } | { halfWidth: number })
@@ -82,12 +92,26 @@ export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId =
     if (contains(mishkan.tent, x, z)) return x <= mishkan.parochesX ? devir : tent
     return contains(mishkan.courtyard, x, zAmos) ? courtyard : camp
   }
+  if (era === 'shiloh') {
+    // The walls stand outside the 30 × 10 amos, so the doorway belongs to the House.
+    if (x >= shiloh.tent.x0 && x <= shiloh.doorpostX + 2 && z <= shiloh.tent.halfWidth) return x <= shiloh.parochesX ? devir : shilohHouse
+    return contains(shiloh.courtyard, x, zAmos) ? shilohCourt : shilohTown
+  }
   if (Math.max(Math.abs(x), z) > half) return outside
   const inner = KODESH_HAKODASHIM.interior
   if (x >= inner.x[0] && x <= inner.x[1] && z <= inner.z[1]) return devir
-  const hallEast = era === 'bayis_rishon' ? -74 : era === 'bayis_sheni' ? -73 : HEICHAL.interior.x[1]
+  const hallEast = era === 'bayis_rishon' ? -74 : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? -73 : HEICHAL.interior.x[1]
   if (x > inner.x[1] && x <= hallEast && z <= HEICHAL.interior.z[1]) return heichal
 
+  if (era === 'bayis_sheni_ezra') {
+    // No Soreg and no Chel are known from these days, so the mount reaches to the walls.
+    if (x > hallEast && x <= early.heichalEast && z <= 22) return porch
+    if (contains(early.nashim, x, z)) return nashim
+    if (!contains(early.azarah, x, z)) return mount
+    if (x >= early.azarah.x1 - 11) return yisrael
+    if (x >= early.heichalEast && x < early.altar[0] - altarHalf && z <= early.house.halfWidth) return between
+    return azarah
+  }
   if (era === 'bayis_sheni') {
     if (x > hallEast && x <= second.heichalEast && z <= 45) return porch
     if (contains(second.nashim, x, z)) return nashim
@@ -115,15 +139,23 @@ export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId =
 
 const size = 168
 const center = size / 2
-const scale = (size - 32) / HAR_HABAYIS.size
+/** The part of the ground that the map shows: its middle in amos, and pixels for each amah. */
+interface Frame { x: number; z: number; scale: number }
+const mountFrame: Frame = { x: 0, z: 0, scale: (size - 32) / HAR_HABAYIS.size }
+/** The courts of the Mishkan and of Shiloh are only 100 × 50 amos, so their map shows them alone. */
+const courtFrame: Frame = { x: -86, z: 0, scale: (size - 32) / 124 }
+const frameOf = (era: TempleEraId): Frame => era === 'mishkan' || era === 'shiloh' ? courtFrame : mountFrame
 const gold = '#e7bf75'
 const water = '#74c6cb'
-const pixel = (a: number) => center + a * scale
 
 // Cache the static plan separately so the animation loop only paints the camera.
 function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
+  const frame = frameOf(era)
+  const { scale } = frame
+  const pixelX = (x: number) => center + (x - frame.x) * scale
+  const pixelZ = (z: number) => center + (z - frame.z) * scale
   const rect = (x0: number, x1: number, z0: number, z1: number, fill = '#3b3123', line = '#b49965') => {
-    const x = pixel(x0), y = pixel(z0), w = (x1 - x0) * scale, h = (z1 - z0) * scale
+    const x = pixelX(x0), y = pixelZ(z0), w = (x1 - x0) * scale, h = (z1 - z0) * scale
     ctx.fillStyle = fill
     ctx.fillRect(x, y, w, h)
     ctx.strokeStyle = line
@@ -137,22 +169,36 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
   ctx.fillStyle = '#0c0b0ff5'
   ctx.fillRect(0, 0, size, size)
   ctx.lineWidth = era === 'bayis_shlishi' ? HAR_HABAYIS.wallThickness * scale : 0.8
-  rect(-half, half, -half, half, '#171616', era === 'mishkan' ? '#494337' : '#9d8559')
+  if (frame === mountFrame) rect(-half, half, -half, half, '#171616', '#9d8559')
   ctx.lineWidth = 0.85
   const sanctuary = '#82663c'
   if (era === 'mishkan') {
     plot(mishkan.courtyard)
     plot(mishkan.tent, sanctuary)
     rect(mishkan.tent.x0, mishkan.parochesX, -5, 5, gold)
+  } else if (era === 'shiloh') {
+    // The thick stone walls of the House, with the doorway in the east.
+    const { tent: rooms, doorpostX } = shiloh
+    plot(shiloh.courtyard)
+    rect(rooms.x0 - 2, doorpostX + 2, -rooms.halfWidth - 2, rooms.halfWidth + 2, '#c9b48a')
+    plot(rooms, sanctuary)
+    rect(doorpostX, doorpostX + 2, -2.7, 2.7, sanctuary, sanctuary)
+    rect(rooms.x0, shiloh.parochesX, -rooms.halfWidth, rooms.halfWidth, gold)
   } else if (era === 'bayis_rishon') {
     plot(first.outerCourt, '#27231e')
     plot(first.innerCourt)
     plot(first.house, sanctuary)
     rect(first.house.x1, first.house.x1 + 10, -16, 16, sanctuary)
     ctx.beginPath()
-    ctx.arc(pixel(first.sea[0]), pixel(first.sea[2]), 2, 0, 2 * Math.PI)
+    ctx.arc(pixelX(first.sea[0]), pixelZ(first.sea[2]), 2, 0, 2 * Math.PI)
     ctx.fillStyle = water
     ctx.fill()
+  } else if (era === 'bayis_sheni_ezra') {
+    plot(early.nashim)
+    plot(early.azarah)
+    plot(early.house, '#8f7a55')
+    rect(-67, -56, -22, 22, sanctuary)
+    rect(-113, -73, -10, 10, sanctuary)
   } else if (era === 'bayis_sheni') {
     plot(second.soreg, '#28231c')
     plot(second.nashim)
@@ -175,19 +221,26 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
     rect(-66, -50, -50, 50, sanctuary)
     ctx.save()
     ctx.beginPath()
-    ctx.rect(pixel(-half), pixel(-half), HAR_HABAYIS.size * scale, HAR_HABAYIS.size * scale)
+    ctx.rect(pixelX(-half), pixelZ(-half), HAR_HABAYIS.size * scale, HAR_HABAYIS.size * scale)
     ctx.clip()
     ctx.beginPath()
-    for (const [x, , z] of WATER_PATH) ctx.lineTo(pixel(x), pixel(z))
+    for (const [x, , z] of WATER_PATH) ctx.lineTo(pixelX(x), pixelZ(z))
     ctx.strokeStyle = water
     ctx.lineWidth = 1.2
     ctx.stroke()
     ctx.restore()
   }
-  if (era !== 'mishkan') building(KODESH_HAKODASHIM.interior, gold)
+  if (era !== 'mishkan' && era !== 'shiloh') building(KODESH_HAKODASHIM.interior, gold)
   const [x, , z] = ERA_LAYOUT[era].altar
-  const radius = era === 'mishkan' ? 2.5 : era === 'bayis_rishon' ? 10 : altarHalf
+  const radius = era === 'mishkan' || era === 'shiloh' ? 2.5 : era === 'bayis_rishon' ? 10 : altarHalf
   rect(x - radius, x + radius, z - radius, z + radius, '#cb834a', '#f5d698')
+  if (era === 'mishkan' || era === 'shiloh' || era === 'bayis_sheni_ezra') {
+    const [kx, , kz] = ERA_LAYOUT[era].kiyor
+    ctx.beginPath()
+    ctx.arc(pixelX(kx), pixelZ(kz), 1.8, 0, 2 * Math.PI)
+    ctx.fillStyle = water
+    ctx.fill()
+  }
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.font = '600 10px system-ui'
@@ -260,8 +313,9 @@ export class TempleMinimap {
   private readonly teleport = (event: MouseEvent) => {
     const { clientWidth: width, clientHeight: height } = this.canvas
     if (!width || !height) return
-    this.onTeleport((event.offsetX * size / width - center) / scale,
-      (event.offsetY * size / height - center) / scale)
+    const frame = frameOf(this.era)
+    this.onTeleport(frame.x + (event.offsetX * size / width - center) / frame.scale,
+      frame.z + (event.offsetY * size / height - center) / frame.scale)
   }
 
   private readonly move = (event: KeyboardEvent) => {
@@ -335,8 +389,10 @@ export class TempleMinimap {
     ctx.clearRect(0, 0, size, size)
     ctx.drawImage(this.plan, 0, 0, size, size)
     ctx.save()
-    const fit = Math.min(scale, (center - 6) / Math.max(Math.abs(this.x), Math.abs(this.z), 1))
-    ctx.translate(center + this.x * fit, center + this.z * fit)
+    const frame = frameOf(this.era)
+    const [x, z] = [this.x - frame.x, this.z - frame.z]
+    const fit = Math.min(frame.scale, (center - 6) / Math.max(Math.abs(x), Math.abs(z), 1))
+    ctx.translate(center + x * fit, center + z * fit)
     ctx.rotate(-this.yaw - Math.PI / 2)
     const cone = ctx.createRadialGradient(0, 0, 0, 0, 0, 25)
     cone.addColorStop(0, '#ffe09bc9')

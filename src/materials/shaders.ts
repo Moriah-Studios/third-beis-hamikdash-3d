@@ -786,6 +786,8 @@ export interface AltarFireOptions {
   /** Add a real point light. Default true. */
   light?: boolean;
   seed?: number;
+  /** Fewer facets in the coals and the ash, for a fire that nobody sees from close by. */
+  lean?: boolean;
 }
 
 /**
@@ -796,7 +798,7 @@ export interface AltarFireOptions {
  * `object` on the altar top; the origin is the centre of the pyre's base.
  */
 export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {}): AnimatedEffect {
-  const { smokeHeight = 85, smoke = true, logs = true, light: withLight = true, seed = 5 } = options;
+  const { smokeHeight = 85, smoke = true, logs = true, light: withLight = true, seed = 5, lean = false } = options;
   const rand = seededRandom(seed * 7919 + 13);
   const object = new THREE.Group();
   object.name = 'altar-fire';
@@ -832,7 +834,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       mesh.castShadow = mesh.receiveShadow = true;
       fire.add(mesh);
     };
-    solid('ash bed', ashGeometry(0.21, seed, 40, 128), createHearthMaterial('ash', shared));
+    solid('ash bed', lean ? ashGeometry(0.21, seed, 24, 72) : ashGeometry(0.21, seed, 40, 128), createHearthMaterial('ash', shared));
 
     const matrix = new THREE.Matrix4();
     const turn = new THREE.Quaternion();
@@ -841,13 +843,14 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       g.applyMatrix4(matrix.compose(p, turn.setFromEuler(euler), new THREE.Vector3().setScalar(size)));
 
     // Glowing pieces half sunk in the ash, thickest under the wood.
-    const coals = Array.from({ length: 260 }, (_, i) => {
+    const pieces = lean ? 190 : 260;
+    const coals = Array.from({ length: pieces }, (_, i) => {
       const a = i * 2.39996 + rand() * 0.5;
-      const r = 1.12 * Math.pow((i + 0.5) / 260, 0.55);
+      const r = 1.12 * Math.pow((i + 0.5) / pieces, 0.55);
       const size = (0.010 + 0.046 * rand() ** 2.4) * (1.2 - 0.45 * r);
       euler.set(rand() * 6.3, rand() * 6.3, rand() * 6.3);
       const ground = 0.21 * Math.max(0, 1 - r * r) ** 1.15;
-      return place(coalGeometry(rand, 2), new THREE.Vector3(Math.cos(a) * r, ground + size * 0.22, Math.sin(a) * r), size);
+      return place(coalGeometry(rand, lean ? 1 : 2), new THREE.Vector3(Math.cos(a) * r, ground + size * 0.22, Math.sin(a) * r), size);
     });
     solid('coals', mergeGeometries(coals)!, createHearthMaterial('coal', shared));
 
@@ -1077,6 +1080,8 @@ export interface KetoresOptions {
   /** Size of the bed of coals, 1 for an altar one amah wide. The pieces keep their size. */
   spread?: number;
   seed?: number;
+  /** Fewer facets in the coals. */
+  lean?: boolean;
 }
 
 /**
@@ -1084,7 +1089,7 @@ export interface KetoresOptions {
  * Sized in metres for an altar 1 amah wide.
  */
 export function createKetoresIncenseSystem(options: KetoresOptions = {}): AnimatedEffect {
-  const { height = 4.2, spread = 1, seed = 3 } = options;
+  const { height = 4.2, spread = 1, seed = 3, lean = false } = options;
   const rand = seededRandom(seed * 104729 + 7);
   const object = new THREE.Group();
   object.name = 'ketores';
@@ -1117,7 +1122,7 @@ export function createKetoresIncenseSystem(options: KetoresOptions = {}): Animat
     const r = radius * (heaped ? 0.50 * Math.sqrt(rand()) : 0.92 * Math.sqrt((i + 0.5) / (count * 0.74)));
     const size = 0.0115 + 0.0130 * rand();
     turn.setFromEuler(new THREE.Euler(rand() * 6.3, rand() * 6.3, rand() * 6.3));
-    return coalGeometry(rand, 4).applyMatrix4(matrix.compose(
+    return coalGeometry(rand, lean ? 2 : 4).applyMatrix4(matrix.compose(
       new THREE.Vector3(Math.cos(a) * r, ground(r) + size * (heaped ? 1.5 : 0.42), Math.sin(a) * r), turn, new THREE.Vector3().setScalar(size)));
   });
   solid(mergeGeometries(pieces)!, createHearthMaterial('coal', hot, { frequency: 2.2, heat: 1.15 }));
