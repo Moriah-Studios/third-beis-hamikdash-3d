@@ -9,10 +9,14 @@ import {
   AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATE, HAR_HABAYIS,
   HEICHAL, INNER_GATES, KEVESH, KIYOR, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH,
   MIZBEACH_HAZAHAV, ARON, OUTER_CHAMBERS, OUTER_GATES, BUDGET_EW, PARTITION, POI_LIST, SHULCHAN, SPRING, ULAM,
-  AMAH, amah,
+  AMAH, amah, meters,
 } from '../data/dimensions';
 import type { Span } from '../data/dimensions';
+import { CHAPTER_SOURCES, SOURCE_ENTRIES, SOURCE_MAP } from '../data/sources';
+import type { SourceEntry } from '../data/sources';
 import type { CinematicFlythrough, LightingChoice } from '../cinematic/flythrough';
+import { categoryPills, findSources, sourceDetail, sourceRows } from './sourcesView';
+import type { CategoryFilter } from './sourcesView';
 
 export type HudMode = 'full' | 'cinema' | 'hidden';
 export const HUD_MODES: readonly HudMode[] = ['full', 'cinema', 'hidden'];
@@ -87,6 +91,11 @@ const ramp = (from: number, to: number, x: number): number => {
   return u * u * (3 - 2 * u);
 };
 
+type DrawerTab = 'tour' | 'sources';
+
+/** The full source entry behind each point of interest of the tour. */
+const POI_SOURCE = new Map(SOURCE_ENTRIES.flatMap((e) => (e.poiId ? [[e.poiId, e.id] as const] : [])));
+
 interface CardContent {
   key: string;
   title: string;
@@ -114,7 +123,8 @@ const TEMPLATE = `
       <button type="button" data-ref="modeFilm">Film</button>
       <button type="button" data-ref="modeExplore">Explore</button>
     </div>
-    <button type="button" class="hud-button" data-ref="inspectorToggle" aria-expanded="false">Inspector</button>
+    <button type="button" class="hud-button" data-ref="inspectorToggle" aria-expanded="false" title="Tour and points of interest (I)">Inspector</button>
+    <button type="button" class="hud-button" data-ref="sourcesToggle" aria-expanded="false" title="Torah sources for every detail (S in the film, / at any time)">Sources</button>
     <button type="button" class="hud-button hud-button-gold" data-ref="export">Export .glb</button>
     <button type="button" class="hud-button" data-ref="hudCycle" title="Change display (H)">HUD</button>
   </div>
@@ -128,7 +138,7 @@ const TEMPLATE = `
   <p class="hud-card-source" data-ref="cardSource"></p>
 </section>
 
-<p class="hud-help" data-ref="help">Drag to look · scroll to zoom · W A S D move · Q E down and up · Shift faster</p>
+<p class="hud-help" data-ref="help">Click any detail for its Torah sources · drag to look · scroll to zoom · W A S D move · Q E down and up · Shift faster</p>
 
 <footer class="hud-timeline hud-panel">
   <div class="hud-transport">
@@ -145,12 +155,16 @@ const TEMPLATE = `
   </nav>
 </footer>
 
-<aside class="hud-drawer hud-panel" data-ref="drawer" aria-label="Torah sources and vessel inspector" inert>
+<aside class="hud-drawer hud-panel" data-ref="drawer" data-view="tour" aria-label="Torah sources and vessel inspector" inert>
   <header>
     <h2>Torah Sources &amp; Vessel Inspector</h2>
     <button type="button" class="hud-button" data-ref="inspectorClose" aria-label="Close inspector">×</button>
   </header>
-  <ol>
+  <div class="src-tabs" role="group" aria-label="Inspector lists">
+    <button type="button" data-tab="tour" aria-pressed="true">Tour &amp; POIs</button>
+    <button type="button" data-tab="sources" aria-pressed="false">All Sources <span>${SOURCE_ENTRIES.length}</span></button>
+  </div>
+  <ol class="src-tour">
     ${POI_LIST.map((p) => `
       <li>
         <button type="button" data-poi="${p.id}">
@@ -160,9 +174,28 @@ const TEMPLATE = `
           <span class="hud-poi-caption">${p.caption}</span>
           <span class="hud-poi-source">${p.source}</span>
         </button>
+        ${POI_SOURCE.has(p.id) ? `<button type="button" class="src-more" data-source="${POI_SOURCE.get(p.id)}">View Full Torah Sources →</button>` : ''}
       </li>`).join('')}
   </ol>
+  <div class="src-catalog">
+    <div class="src-filter">
+      <input type="search" data-ref="sourceSearch" placeholder="Search details, sefarim or Hebrew…" aria-label="Search the sources" autocomplete="off" spellcheck="false" />
+      <div class="src-pills" role="group" aria-label="Category">${categoryPills()}</div>
+      <p class="src-count" data-ref="sourceCount" role="status"></p>
+    </div>
+    <ul data-ref="sourceList"></ul>
+  </div>
+  <div class="src-detail">
+    <button type="button" class="src-back" data-ref="sourceBack"></button>
+    <article data-ref="sourceDetail"></article>
+  </div>
 </aside>
+
+<p class="hud-tip" data-ref="tip" aria-hidden="true" hidden>
+  <span class="hud-tip-he" data-ref="tipHebrew" lang="he" dir="rtl"></span>
+  <span class="hud-tip-en" data-ref="tipTitle"></span>
+  <span class="hud-tip-hint">Click for Torah sources</span>
+</p>
 
 <p class="hud-toast" data-ref="toast" role="status"></p>
 `;
@@ -176,6 +209,10 @@ export class TempleHUD {
   private readonly written = new Map<string, string>();
   private currentMode: HudMode = 'full';
   private drawerOpen = false;
+  /** The list that is open, or that a source card returns to. */
+  private tab: DrawerTab = 'tour';
+  private category: CategoryFilter = 'all';
+  private shownSource: string | null = null;
   private exporting = false;
   private toastTimer = 0;
 
@@ -188,6 +225,7 @@ export class TempleHUD {
     root.appendChild(this.element);
     for (const node of this.element.querySelectorAll<HTMLElement>('[data-ref]')) this.refs.set(node.dataset.ref!, node);
     this.bind();
+    this.listSources();
     this.setMode(options.mode);
   }
 
@@ -196,8 +234,40 @@ export class TempleHUD {
   setMode(mode: HudMode): void {
     this.currentMode = mode;
     this.element.dataset.mode = mode;
-    if (mode !== 'full') this.setDrawer(false);
+    if (mode !== 'full') {
+      this.setDrawer(false);
+      this.showTip(null, 0, 0);
+    }
     this.sync();
+  }
+
+  /** Open the source card of an entry. False for an unknown id, or outside the full interface. */
+  openSource(id: string): boolean {
+    const entry = Object.hasOwn(SOURCE_MAP, id) ? SOURCE_MAP[id]! : null;
+    if (!entry || this.currentMode !== 'full') return false;
+    const article = this.ref('sourceDetail');
+    if (this.shownSource !== id) article.innerHTML = sourceDetail(entry);
+    this.shownSource = id;
+    this.ref('drawer').dataset.view = 'detail';
+    this.syncTabs();
+    this.showTip(null, 0, 0);
+    this.setDrawer(true);
+    article.parentElement!.scrollTop = 0;
+    article.querySelector<HTMLElement>('h3')!.focus({ preventScroll: true });
+    return true;
+  }
+
+  /** Name the thing under the pointer, at a point of the window. Null hides the label. */
+  showTip(entry: SourceEntry | null, x: number, y: number): void {
+    const tip = this.ref('tip');
+    tip.hidden = !entry || this.currentMode !== 'full';
+    if (tip.hidden) return;
+    this.write('tipHebrew', entry!.titleHe);
+    this.write('tipTitle', entry!.titleEn);
+    const { offsetWidth: w, offsetHeight: h } = tip;
+    const left = x + 18 + w > window.innerWidth - 8 ? x - 14 - w : x + 18;
+    const top = y + 20 + h > window.innerHeight - 8 ? y - 12 - h : y + 20;
+    tip.style.transform = `translate(${Math.max(8, Math.round(left))}px, ${Math.max(8, Math.round(top))}px)`;
   }
 
   /** Bring the interface in step with the film. Cheap enough for every frame. */
@@ -248,7 +318,7 @@ export class TempleHUD {
     let opacity = 1;
     if (film.mode === 'cinematic') {
       const chapter = film.getCurrentChapter();
-      content = { key: chapter.id, ...chapter };
+      content = { key: chapter.id, ...chapter, source: CHAPTER_SOURCES[chapter.id] ?? chapter.source };
       // While paused in the full interface the card stays readable.
       if (this.currentMode === 'cinema' || film.playing) {
         const fade = Math.min(0.9, chapter.duration * 0.22);
@@ -288,7 +358,8 @@ export class TempleHUD {
     click(this.ref('play'), () => this.film.toggle());
     click(this.ref('modeFilm'), () => this.film.setMode('cinematic'));
     click(this.ref('modeExplore'), () => this.film.setMode('explore'));
-    click(this.ref('inspectorToggle'), () => this.setDrawer(!this.drawerOpen));
+    click(this.ref('inspectorToggle'), () => this.toggleTab('tour'));
+    click(this.ref('sourcesToggle'), () => this.toggleTab('sources'));
     click(this.ref('inspectorClose'), () => this.setDrawer(false));
     click(this.ref('hudCycle'), () => this.cycle());
     click(this.ref('export'), () => void this.download());
@@ -302,6 +373,7 @@ export class TempleHUD {
         if (window.innerWidth < 720) this.setDrawer(false);
       });
     }
+    this.bindSources(signal);
     this.ref('scrub').addEventListener('input', () => {
       this.film.seek(Number(this.ref<HTMLInputElement>('scrub').value));
       this.actions.refresh();
@@ -314,13 +386,106 @@ export class TempleHUD {
     window.addEventListener('keydown', (e) => this.onKey(e), { signal });
   }
 
+  private bindSources(signal: AbortSignal): void {
+    this.ref('drawer').addEventListener('click', (event) => {
+      const button = (event.target as Element).closest<HTMLElement>('button');
+      if (!button) return;
+      const { source, tab, category, fly } = button.dataset;
+      if (source) {
+        this.openSource(source);
+        // The catalog also shows the thing itself. The tour has its own button for the camera.
+        if (button.classList.contains('src-row')) this.flyToSource(source);
+      } else if (tab) {
+        this.showTab(tab as DrawerTab);
+      } else if (category) {
+        this.category = category as CategoryFilter;
+        this.listSources();
+      } else if (fly) {
+        this.flyToSource(fly);
+      } else if ('expand' in button.dataset) {
+        const cards = [...this.ref('sourceDetail').querySelectorAll('details')];
+        const open = cards.some((card) => !card.open);
+        for (const card of cards) card.open = open;
+        button.textContent = open ? 'Collapse all' : 'Expand all';
+      } else if (button === this.ref('sourceBack')) {
+        this.showTab(this.tab);
+        // Return to the row that was open, for the keyboard and for the eye.
+        const row = this.ref('drawer').querySelector<HTMLElement>(`${this.tab === 'tour' ? '.src-more' : '.src-row'}[data-source="${this.shownSource}"]`);
+        row?.scrollIntoView({ block: 'nearest' });
+        row?.focus({ preventScroll: true });
+      } else {
+        return;
+      }
+      // As elsewhere: after a pointer click, Space and the arrows go back to the film.
+      if (event.detail > 0) button.blur();
+      this.actions.refresh();
+    }, { signal });
+    const search = this.ref<HTMLInputElement>('sourceSearch');
+    search.addEventListener('input', () => this.listSources(), { signal });
+    search.addEventListener('keydown', (event) => {
+      if (event.code !== 'Escape') return;
+      // The first Escape empties the field, the second leaves it.
+      if (search.value) search.value = '';
+      else search.blur();
+      event.preventDefault();
+      this.listSources();
+    }, { signal });
+  }
+
+  private flyToSource(id: string): void {
+    const { focusAmos, poiId } = SOURCE_MAP[id]!;
+    if (focusAmos) this.film.flyTo(meters(focusAmos.pos), meters(focusAmos.target), focusAmos.fov);
+    else if (poiId) this.film.flyToPoi(poiId);
+  }
+
+  private listSources(): void {
+    const query = this.ref<HTMLInputElement>('sourceSearch').value;
+    const found = findSources(query, this.category);
+    const list = this.ref('sourceList');
+    list.innerHTML = sourceRows(found);
+    list.scrollTop = 0;
+    this.write('sourceCount', found.length
+      ? `${found.length} of ${SOURCE_ENTRIES.length} entries`
+      : 'Nothing matches. Try another spelling, or choose All.');
+    for (const pill of this.element.querySelectorAll<HTMLElement>('[data-category]')) {
+      pill.setAttribute('aria-pressed', String(pill.dataset.category === this.category));
+    }
+  }
+
+  private showTab(tab: DrawerTab): void {
+    this.tab = tab;
+    this.ref('drawer').dataset.view = tab;
+    this.syncTabs();
+    this.setDrawer(true);
+  }
+
+  /** Close the drawer when this list is in view, otherwise bring the list up. */
+  private toggleTab(tab: DrawerTab): void {
+    if (this.drawerOpen && this.ref('drawer').dataset.view === tab) this.setDrawer(false);
+    else this.showTab(tab);
+  }
+
+  private syncTabs(): void {
+    const view = this.ref('drawer').dataset.view;
+    for (const button of this.element.querySelectorAll<HTMLElement>('[data-tab]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.tab === view));
+    }
+    this.write('sourceBack', this.tab === 'tour' ? '← Tour & POIs' : '← All Sources');
+    this.syncToggles();
+  }
+
+  private syncToggles(): void {
+    this.ref('inspectorToggle').setAttribute('aria-expanded', String(this.drawerOpen && this.tab === 'tour'));
+    this.ref('sourcesToggle').setAttribute('aria-expanded', String(this.drawerOpen && this.tab === 'sources'));
+  }
+
   private onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest?.('input, select, textarea')) return;
     if (event.code === 'Space') {
-      // A focused button keeps its own Space behaviour.
-      if (target?.closest?.('button')) return;
+      // A focused button or card keeps its own Space behaviour.
+      if (target?.closest?.('button, summary')) return;
       event.preventDefault();
       this.film.toggle();
     } else if (event.code === 'KeyH' && !event.repeat) {
@@ -328,7 +493,14 @@ export class TempleHUD {
     } else if (event.code === 'KeyC' && !event.repeat) {
       this.film.setMode(this.film.mode === 'cinematic' ? 'explore' : 'cinematic');
     } else if (event.code === 'KeyI' && !event.repeat && this.currentMode === 'full') {
-      this.setDrawer(!this.drawerOpen);
+      this.toggleTab('tour');
+    } else if (event.code === 'KeyS' && !event.repeat && this.currentMode === 'full' && this.film.mode === 'cinematic') {
+      // In explore mode S walks back, so there the slash does the same.
+      this.toggleTab('sources');
+    } else if (event.key === '/' && this.currentMode === 'full') {
+      event.preventDefault();
+      this.showTab('sources');
+      this.ref('sourceSearch').focus({ preventScroll: true });
     } else if (event.code === 'Escape') {
       this.setDrawer(false);
     } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
@@ -349,7 +521,7 @@ export class TempleHUD {
     this.drawerOpen = open;
     this.element.classList.toggle('has-drawer', open);
     this.ref('drawer').inert = !open;
-    this.ref('inspectorToggle').setAttribute('aria-expanded', String(open));
+    this.syncToggles();
   }
 
   private async download(): Promise<void> {

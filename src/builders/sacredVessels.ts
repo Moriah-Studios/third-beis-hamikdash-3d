@@ -23,6 +23,7 @@ import {
   type Item,
   type Vec3,
 } from '../data/dimensions';
+import { tagSource } from '../engine/sourceTags';
 import { detailLevels, simplifyGeometry } from '../engine/visibility';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
 import {
@@ -206,7 +207,8 @@ function batch(section: Group) {
 
 interface Workshop {
   m: MaterialLibrary;
-  section: (name: string, p?: Vec3) => Group;
+  /** A landmark of its own, linked to a Torah source entry. `batch` keeps the group and merges what is inside. */
+  section: (name: string, source: string, p?: Vec3) => Group;
   animate: (effect: { update(elapsed: number): void }) => void;
   effect: (effect: AnimatedEffect, p: Vec3, range: number) => void;
 }
@@ -461,7 +463,7 @@ function figure(g: Group, gold: Mat, height: number, yaw: number, bow: number) {
 function cheruvim({ m, section }: Workshop) {
   const gold = m.pureGold;
   for (const c of ARON.cheruvim) {
-    const g = section('Kapores cheruv', c.position);
+    const g = section('Kapores cheruv', 'aron_habris', c.position);
     const s = -Math.sign(c.position[2]);
     figure(g, gold, c.size[1], s > 0 ? 0 : Math.PI, 0.55);
     for (const k of sides) {
@@ -496,7 +498,7 @@ function cheruvim({ m, section }: Workshop) {
     }
   }
   for (const c of ARON.solomonCheruvim) {
-    const g = section('Olivewood cheruv', c.position);
+    const g = section('Olivewood cheruv', 'solomon_cheruvim', c.position);
     figure(g, gold, c.size[1], Math.PI / 2, 0);
     for (const target of c.wingTips) {
       const [dx, dy, dz] = vec(target).sub(vec(c.position)).toArray();
@@ -549,7 +551,7 @@ function cheruvim({ m, section }: Workshop) {
 function ark(w: Workshop) {
   const { m, section } = w;
   const gold = m.pureGold;
-  const g = section('Aron HaBris', ARON.position);
+  const g = section('Aron HaBris', 'aron_habris', ARON.position);
   const [x, y, z] = ARON.size;
   const acacia = m.lebanonCedar.clone();
   acacia.name = 'Acacia core';
@@ -570,13 +572,13 @@ function ark(w: Workshop) {
     ARON.poles[0].position[0] - ARON.position[0],
   );
   crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
-  const lid = section('Kapores', ARON.kapores.position);
+  const lid = section('Kapores', 'aron_habris', ARON.kapores.position);
   box(lid, gold, [0, hand / 2, 0], ARON.kapores.size, 0.026);
   frame(lid, gold, 0.11, x + 0.012, z + 0.012, 0.025, 0.018);
   cheruvim(w);
 
   // The chosen inside-scroll reading places the ledge beside the Luchos.
-  const contents = section('Luchos and Sefer Torah');
+  const contents = section('Luchos and Sefer Torah', 'aron_habris');
   for (const tablet of ARON.luchos) {
     const [a, b, c] = tablet.position;
     box(contents, m.jerusalemLimestone, [a, b + tablet.size[1] / 2, c], tablet.size, 0.014);
@@ -594,7 +596,7 @@ function ark(w: Workshop) {
       oval(scroll, gold, [a, 0.11, k * 0.55], [0.032, 0.032, 0.025]);
     }
   }
-  const jar = section('Tzintzenes HaMan', ARON.tzintzenesHaMan.position);
+  const jar = section('Tzintzenes HaMan', 'aron_habris', ARON.tzintzenesHaMan.position);
   turned(
     jar,
     gold,
@@ -630,7 +632,7 @@ function ark(w: Workshop) {
     ],
   );
   for (const s of sides) ring(jar, gold, [s * 0.241, 0.59, 0], 0.089, 0.014, 'z');
-  const staff = section('Mateh Aharon', ARON.matehAharon.position);
+  const staff = section('Mateh Aharon', 'aron_habris', ARON.matehAharon.position);
   const wood = finish(COLORS.olivewood),
     pink = finish(0xffd9d4);
   tube(
@@ -667,7 +669,7 @@ function scoop(g: Group, gold: Mat, length: number, width: number) {
 
 function menorah({ m, section, effect }: Workshop) {
   const gold = m.pureGold;
-  const g = section('Menorah', MENORAH.position);
+  const g = section('Menorah', 'menorah', MENORAH.position);
   const base = 3 * hand;
   around(g, 3, (leg) => {
     tube(
@@ -703,7 +705,7 @@ function menorah({ m, section, effect }: Workshop) {
     12,
   );
   rod(g, gold, [0, base, 0], [0, MENORAH.height, 0], 0.043, 0.033, 28);
-  const stems = section('Straight branches');
+  const stems = section('Straight branches', 'menorah');
   for (const arm of MENORAH.branches) {
     const stem = rod(stems, gold, arm.start, arm.end, 0.033, 0.026, 24);
     // Cut the diagonal's top end level with its lamp seat.
@@ -724,7 +726,7 @@ function menorah({ m, section, effect }: Workshop) {
     }
     return seat;
   }
-  const cups = section('Gevi’im');
+  const cups = section('Gevi’im', 'menorah');
   MENORAH.goblets.forEach((p, i) => {
     const cup = socket(cups, p, i - 4);
     if (!i) cup.scale.y = 0.53;
@@ -746,7 +748,7 @@ function menorah({ m, section, effect }: Workshop) {
       12,
     );
   });
-  const knobs = section('Kaftorim');
+  const knobs = section('Kaftorim', 'menorah');
   MENORAH.knops.forEach((p, i) => {
     const knob = socket(knobs, p, i - 5);
     const r = i < 5 ? 0.082 : 0.062;
@@ -754,7 +756,7 @@ function menorah({ m, section, effect }: Workshop) {
     oval(knob, gold, origin, [r, r, r], 24);
     ring(knob, gold, origin, r, 0.005);
   });
-  const flowers = section('Perachim');
+  const flowers = section('Perachim', 'menorah');
   MENORAH.flowers.forEach((p, i) => {
     const calyx = socket(flowers, p, i - 3);
     if (i === 0) calyx.scale.setScalar(1.54);
@@ -792,7 +794,7 @@ function menorah({ m, section, effect }: Workshop) {
   });
   const wick = finish(0x31201a);
   MENORAH.lamps.forEach((p, i) => {
-    const lamp = section('Ner ' + (i + 1), p);
+    const lamp = section('Ner ' + (i + 1), 'menorah', p);
     const dz = Math.sign(3 - i),
       dx = dz ? 0 : -1;
     lamp.rotation.y = Math.atan2(dx, dz);
@@ -844,7 +846,7 @@ function menorah({ m, section, effect }: Workshop) {
     effect(flame, [p[0] + dx * 0.18, p[1] + 0.178, p[2] + dz * 0.18], 3.4);
   });
 
-  const stairs = section('Even HaMa’alos');
+  const stairs = section('Even HaMa’alos', 'menorah');
   MENORAH.evenHamaalos.forEach((step) => slab(stairs, m.avneiShish, step, 0.014));
   const tongs = at(stairs, MENORAH.tongs.position);
   for (const s of sides) {
@@ -988,11 +990,11 @@ function crustMaterial() {
 
 function showbread({ m, section }: Workshop) {
   const gold = m.pureGold;
-  const g = table(section('Shulchan'), gold, SHULCHAN, true);
+  const g = table(section('Shulchan', 'shulchan'), gold, SHULCHAN, true);
   const [w, h, d] = SHULCHAN.size;
   crown(g, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
   poles(g, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
-  const stands = section('Senifim');
+  const stands = section('Senifim', 'shulchan');
   for (const { position, size } of SHULCHAN.senifim) {
     const stand = at(stands, position);
     rod(stand, gold, [0, -0.11, 0], [0, size[1], 0], size[0] / 2);
@@ -1017,7 +1019,7 @@ function showbread({ m, section }: Workshop) {
     }
     oval(stand, gold, [0, size[1] - 0.04, 0], [0.052, 0.04, 0.052]);
   }
-  const tubes = section('Kanim');
+  const tubes = section('Kanim', 'shulchan');
   for (const { position, size } of SHULCHAN.kanim) {
     const [x, y, z] = position;
     const shape = new THREE.Shape();
@@ -1030,7 +1032,7 @@ function showbread({ m, section }: Workshop) {
   }
   const bread = crustMaterial();
   const rng = seededRandom(183);
-  const loaves = section('Lechem HaPanim');
+  const loaves = section('Lechem HaPanim', 'shulchan');
   for (const { position, size } of SHULCHAN.loaves) {
     const [width, height, depth] = size;
     const b = depth / 2 - 0.016,
@@ -1076,7 +1078,7 @@ function showbread({ m, section }: Workshop) {
     mesh(loaves, bread, loaf, position);
   }
   const resin = finish(0xffefca, 0.49);
-  const bowls = section('Bazichei Levonah');
+  const bowls = section('Bazichei Levonah', 'shulchan');
   for (const { position } of SHULCHAN.bazichim) {
     const cup = at(bowls, position);
     turned(cup, gold, origin, [
@@ -1109,13 +1111,13 @@ function incense({ m, section, effect, animate }: Workshop) {
   const gold = m.pureGold;
   const a = MIZBEACH_HAZAHAV;
   const [w, h, d] = a.size;
-  const g = section('Mizbeach HaZahav', a.position);
+  const g = section('Mizbeach HaZahav', 'mizbeach_hazahav', a.position);
   box(g, gold, [0, (h - 0.055) / 2, 0], [w, h - 0.055, d], 0.021);
   panels(g, gold, w, h, d);
   for (const y of [0.054, 0.134, h - 0.145]) frame(g, gold, y, w + 0.064, d + 0.064, 0.079, 0.059);
   crown(g, gold, a.zerZahav.y - a.position[1] - 0.067, w + 0.025, d + 0.025, a.zerZahav.height);
   poles(g, gold, 0.379, 1.61, 0.586, 2.15, 0.044);
-  const hearth = section('Karnos and hearth');
+  const hearth = section('Karnos and hearth', 'mizbeach_hazahav');
   for (const p of a.horns) {
     const horn = at(hearth, p);
     const [x, y, z] = a.hornSize;
@@ -1188,7 +1190,7 @@ function incense({ m, section, effect, animate }: Workshop) {
 }
 
 function kevesh({ m, section }: Workshop) {
-  const g = section('Kevesh');
+  const g = section('Kevesh', 'kevesh');
   const lime = m.altarWhitewash;
   const { width, profile, foot, head } = KEVESH;
   // Extrude from east to west. The last course has a through-hole backed
@@ -1250,7 +1252,7 @@ function exteriorAltar(w: Workshop) {
   const { m, section, effect } = w;
   const a = MIZBEACH_HAOLAH;
   const lime = m.altarWhitewash;
-  const base = section('Yesod');
+  const base = section('Yesod', 'mizbeach_haolah');
   // The south-west return contains both drains. Cut through the entire stone.
   for (const bounds of a.yesod.slice(0, -1)) slab(base, lime, bounds);
   const sw = a.yesod[a.yesod.length - 1];
@@ -1276,7 +1278,7 @@ function exteriorAltar(w: Workshop) {
   const block = new THREE.ExtrudeGeometry(drain, { depth: sw.y[1] - sw.y[0], bevelEnabled: false });
   block.rotateX(-Math.PI / 2).translate(0, sw.y[0], 0);
   mesh(base, lime, mapped(block, lime, origin));
-  const tiers = section('Sovev and Makom HaMa’arachah');
+  const tiers = section('Sovev and Makom HaMa’arachah', 'mizbeach_haolah');
   slab(tiers, lime, a.sovev, 0.029);
   slab(tiers, lime, a.top, 0.023);
   frame(
@@ -1294,7 +1296,7 @@ function exteriorAltar(w: Workshop) {
     box(horn, lime, [0, 0.19, 0], [0.61, 0.38, 0.61]);
   }
   const ash = finish(COLORS.ash, 0.97);
-  const mound = section('Tapuach', a.tapuach.position);
+  const mound = section('Tapuach', 'mizbeach_haolah', a.tapuach.position);
   const ashRadius = a.tapuach.size[0] / 2 / (1 + fluteDepth);
   turned(
     mound,
@@ -1329,7 +1331,7 @@ function exteriorAltar(w: Workshop) {
     if (pillar) pillar.position.y = amah(a.smoke.origin[1] - position[1]);
     effect(fire, position, amah(radius * 6));
     // Fresh billets above the animated bed and four crossed layers of coals.
-    const wood = section('Ma’arachah ' + (i + 1), position);
+    const wood = section('Ma’arachah ' + (i + 1), 'mizbeach_haolah', position);
     for (const s of sides) {
       const z = s * radius * 0.32;
       rod(
@@ -1348,7 +1350,7 @@ function exteriorAltar(w: Workshop) {
 
 function basin({ m, section, animate }: Workshop) {
   const bronze = m.corinthianBronze;
-  const stand = section('Kano', KIYOR.kano.position);
+  const stand = section('Kano', 'kiyor', KIYOR.kano.position);
   turned(
     stand,
     bronze,
@@ -1379,7 +1381,7 @@ function basin({ m, section, animate }: Workshop) {
     [0.92, 0.83],
   ])
     ring(stand, bronze, [0, y, 0], r, 0.043);
-  const bowl = section('Kiyor', KIYOR.position);
+  const bowl = section('Kiyor', 'kiyor', KIYOR.position);
   turned(
     bowl,
     bronze,
@@ -1465,7 +1467,7 @@ function basin({ m, section, animate }: Workshop) {
     96,
   );
   mesh(stand, pool, new THREE.RingGeometry(2.108, 2.575, 96).rotateX(-Math.PI / 2), [0, 0.124, 0]);
-  const taps = section('Dadim');
+  const taps = section('Dadim', 'kiyor');
   for (const p of KIYOR.spigots) {
     const tap = at(taps, p);
     tap.rotation.y = Math.atan2(p[0] - KIYOR.position[0], p[2] - KIYOR.position[2]);
@@ -1485,7 +1487,7 @@ function basin({ m, section, animate }: Workshop) {
     tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
     for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);
   }
-  const wheel = section('Muchni', KIYOR.muchni.position);
+  const wheel = section('Muchni', 'kiyor', KIYOR.muchni.position);
   const r = KIYOR.muchni.size[1] / 2;
   ring(wheel, bronze, [0, r, 0], r - 0.085, 0.085, 'x');
   ring(wheel, bronze, [0, r, 0], r - 0.24, 0.039, 'x');
@@ -1527,14 +1529,14 @@ function basin({ m, section, animate }: Workshop) {
 function serviceAreas({ m, section }: Workshop) {
   const bronze = m.corinthianBronze;
   const marble = m.avneiShish;
-  const rings = section('Taba’os');
+  const rings = section('Taba’os', 'beis_hamitbachayim');
   for (const { position, size } of BEIS_HAMITBACHAYIM.rings) {
     const socket = at(rings, position);
     ring(socket, bronze, [0, size[1] / 2, 0], (size[0] - size[1]) / 2, size[1] / 2);
     box(socket, bronze, [0, 0.042, -0.386], [0.26, 0.084, 0.226], 0.018);
     rod(socket, bronze, [-0.125, 0.086, -0.42], [0.125, 0.086, -0.42], 0.064);
   }
-  const posts = section('Nanasim and Ankalios');
+  const posts = section('Nanasim and Ankalios', 'beis_hamitbachayim');
   function hook(parent: Group, p: Vec3, length: number, angle = 0) {
     const fitting = at(parent, p);
     fitting.rotation.y = angle;
@@ -1566,23 +1568,23 @@ function serviceAreas({ m, section }: Workshop) {
       for (const dx of [-0.18, 0, 0.18]) hook(posts, [p[0] + dx, p[1], p[2] + 0.06], 0.254);
     }
   }
-  const washing = section('Rinsing tables');
+  const washing = section('Rinsing tables', 'beis_hamitbachayim');
   for (const item of BEIS_HAMITBACHAYIM.tables) table(washing, marble, item, false, true);
-  const gate = section('North inner gate service');
+  const gate = section('North inner gate service', 'north_inner_gate_porch');
   for (const item of NORTH_GATE_SERVICE.tables) table(gate, m.jerusalemLimestone, item, false, true);
   for (const p of NORTH_GATE_SERVICE.hooks) {
     const s = Math.sign(p[0]);
     box(gate, bronze, [p[0] + s * 0.047, p[1], p[2]], [0.105, 0.25, 0.28], 0.023);
     hook(gate, p, NORTH_GATE_SERVICE.hookLength, (-s * Math.PI) / 2);
   }
-  const porch = section('Ulam bread tables');
+  const porch = section('Ulam bread tables', 'ulam_tables');
   for (const item of ULAM_TABLES) table(porch, item.material === 'gold' ? m.pureGold : marble, item, true);
 }
 
 function serviceVessels({ m, section }: Workshop) {
   const silver = m.silverVessel,
     gold = m.pureGold;
-  const tables = section('Kevesh offering tables');
+  const tables = section('Kevesh offering tables', 'kevesh');
   for (const item of KEVESH.tables) table(tables, item.material === 'silver' ? silver : m.avneiShish, item, true);
   function mizrak(g: Group, mat: Mat, p: Vec3, scale: number) {
     const cup = at(g, p);
@@ -1623,16 +1625,18 @@ function serviceVessels({ m, section }: Workshop) {
       20,
     );
   }
-  for (const item of INSTRUMENTS.mizrakim) mizrak(tables, silver, item.position, 1);
+  // Five of the 93 service vessels rest on the silver table.
+  const inService = section('Vessels in service', 'service_vessels_93');
+  for (const item of INSTRUMENTS.mizrakim) mizrak(inService, silver, item.position, 1);
   const [x, y, z] = KEVESH.tables[1].position;
   const top = y + KEVESH.tables[1].size[1];
-  mizrak(tables, gold, [x, top, z], 0.52);
-  for (const s of sides) scoop(at(tables, [x + s * 0.92, top, z]), gold, 0.816, 0.133);
+  mizrak(inService, gold, [x, top, z], 0.52);
+  for (const s of sides) scoop(at(inService, [x + s * 0.92, top, z]), gold, 0.816, 0.133);
 
   // Five in service, 88 stored. This display along the southern frontage
   // of the northern chamber is a staging choice, outside the central aisle.
   const chamber = KOHANIM_CHAMBERS[0];
-  const shelf = section('Lishkas HaKeilim', [mid(...chamber.x), chamber.y[0], chamber.z[1] + 0.5]);
+  const shelf = section('Lishkas HaKeilim', 'service_vessels_93', [mid(...chamber.x), chamber.y[0], chamber.z[1] + 0.5]);
   for (const a of [-8.8, 0, 8.8]) box(shelf, m.lebanonCedar, [a, 2, 0], [0.127, 4, 0.836], 0.02);
   for (let level = 0; level < 4; level++) {
     const h = 0.47 + 0.963 * level;
@@ -1671,7 +1675,7 @@ function music({ m, section }: Workshop) {
   const gold = m.pureGold,
     cedar = m.lebanonCedar;
   // The Levi’im and the Kohanim hold the harps, lyres and silver trumpets. See kohanim.ts.
-  const rake = section('Magrefah', INSTRUMENTS.magrefah.position);
+  const rake = section('Magrefah', 'magrefah', INSTRUMENTS.magrefah.position);
   const bronze = m.corinthianBronze;
   box(rake, bronze, [0, 0.099, 0.195], [2, 0.198, 0.557], 0.039);
   rod(rake, cedar, [0, 0.081, 0.151], [0, 0.081, -0.5], 0.061);
@@ -1696,7 +1700,7 @@ function music({ m, section }: Workshop) {
   const horn = finish(0xbd9466, 0.38);
   horn.side = THREE.DoubleSide;
   for (const s of sides) {
-    const shofar = section('Shofar', [36.3, 5.5, s * 18.8]);
+    const shofar = section('Shofar', 'musical_instruments', [36.3, 5.5, s * 18.8]);
     const curve = new THREE.CatmullRomCurve3(
       [
         [-0.73, 0.053, 0],
@@ -1737,7 +1741,7 @@ export function buildSacredVessels(materials: MaterialLibrary): BuiltVessels {
   const effects: AnimatedEffect[] = [];
   const workshop: Workshop = {
     m: materials,
-    section: (name, p = origin) => at(solids, p, name),
+    section: (name, source, p = origin) => tagSource(at(solids, p, name), source),
     animate: (animation) => updates.push(animation),
     effect(fx, p, range) {
       // The shader factories already work in metres, including their lights.
