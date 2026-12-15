@@ -24,6 +24,7 @@ import { getEraKohenGadolSpotAmos } from '../data/sequences';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { tagSource } from '../engine/sourceTags';
+import { simplifyGeometry } from '../engine/visibility';
 import { loadEraTextures } from '../materials/photoTextures';
 import { addMacroVariation, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
@@ -399,6 +400,8 @@ const isMesh = (o: THREE.Object3D): o is THREE.Mesh => (o as THREE.Mesh).isMesh 
 
 /** Width of one pixel at a distance of one metre, for a frame of about 1000 lines. */
 const PIXEL = 0.0009;
+/** The same for a row of equal vessels, where the eye does not rest on one. */
+const ROW_PIXEL = 0.0022;
 
 /** The same mesh in another place. Geometry, material and instance matrices are shared. */
 function copyMesh(from: THREE.Mesh): THREE.Mesh {
@@ -429,25 +432,43 @@ function centreOf(mesh: THREE.Mesh): THREE.Vector3 {
   return mesh.geometry.boundingBox!.getCenter(new THREE.Vector3());
 }
 
-/** A house without windows, from x0 to x1, in amos. Each of its gaps is a drawn curtain that fills the house, `open` amos free on both sides of the middle. */
-interface Screens { x0: number; x1: number; half: number; top: number; gaps: readonly { x: number; open: number }[] }
-
-const FIRE_WOOD = 'altar-fire wood';
+/**
+ * A house from x0 to x1, in amos. Each of its gaps is a doorway or a drawn curtain that fills the house, `open` amos free
+ * on both sides of the middle and up to `top`. The gap with the greatest x is the only way in. With `windows`, what
+ * belongs to the rooms themselves is always drawn.
+ */
+interface Screens { x0: number; x1: number; half: number; top: number; gaps: readonly { x: number; open: number; top?: number }[]; windows?: boolean }
 
 /** So far from everything that every part shows its coarsest level. */
 const FAR_AWAY = new THREE.PerspectiveCamera();
 FAR_AWAY.matrixWorld.makeTranslation(1e7, 0, 0);
 
+/** Versions of one thing, from fine to coarse. The distance counts from its box, so a long row keeps its detail while the eye is beside any part of it. */
+class Detail extends THREE.LOD {
+  private readonly reach = new THREE.Box3();
+  private readonly eye = new THREE.Vector3();
+
+  override update(camera: THREE.Camera): void {
+    const { levels, reach, eye } = this;
+    if (reach.isEmpty()) reach.setFromObject(levels[0]!.object);
+    const distance = reach.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld));
+    let shown = 0;
+    while (shown + 1 < levels.length && distance >= levels[shown + 1]!.distance) shown++;
+    for (let i = 0; i < levels.length; i++) levels[i]!.object.visible = i === shown;
+  }
+}
+
 /**
- * Parts show their coarsest level while a wall or a curtain hides them, or while they are out of the picture. This holds
- * for the parts in the house, and for all parts when the camera is in it. Sun reaches the house only through the doorway,
- * and the coarsest level throws nearly the same shadow. The wood on the altar has a heap for its shadow, so it follows
- * the picture everywhere.
+ * Parts in the house are not drawn while its walls stand between them and the eye. They show their coarsest level while a
+ * curtain hides them, or while they are out of the picture. When the camera is in the house, this holds for all parts.
+ * Sun reaches the house only through the doorway, and the coarsest level throws nearly the same shadow.
  */
-function screenParts(root: THREE.Object3D, { x0, x1, half, top, gaps }: Screens): void {
+function screenParts(root: THREE.Object3D, screens: Screens): void {
+  const { x0, x1, half, top, gaps } = screens;
   const eye = new THREE.Vector3();
   const [view, toClip] = [new THREE.Frustum(), new THREE.Matrix4()];
   const within = (q: THREE.Vector3): boolean => q.x > x0 && q.x < x1 && Math.abs(q.z) < half && q.y < top;
+  const door = Math.max(...gaps.map(({ x }) => x));
   root.updateWorldMatrix(true, true);
   root.traverse((o) => {
     const lod = o as THREE.LOD;
@@ -456,18 +477,208 @@ function screenParts(root: THREE.Object3D, { x0, x1, half, top, gaps }: Screens)
     const p = box.getCenter(new THREE.Vector3()).divideScalar(AMAH);
     // Some room to spare, since the test follows one line to the middle of the part.
     const reach = box.getSize(new THREE.Vector3()).length() / 2 / AMAH + 0.3;
-    const housed = within(p);
+    // The whole of it: bars and carts on both sides of the house have their middle in the house too.
+    const housed = withinScreens(box, screens);
     const ball = new THREE.Sphere(p.clone().multiplyScalar(AMAH), reach * AMAH);
+    const choose = lod.update.bind(lod);
     lod.update = (camera) => {
       eye.setFromMatrixPosition(camera.matrixWorld).divideScalar(AMAH);
-      const indoors = housed || within(eye);
-      const hidden = (indoors && gaps.some(({ x, open }) => {
+      const inside = within(eye);
+      const indoors = housed || inside;
+      const covered = indoors && gaps.some(({ x, open, top: lintel = Infinity }) => {
         const along = (x - eye.x) / (p.x - eye.x);
-        return along > 0 && along < 1 && Math.abs(eye.z + (p.z - eye.z) * along) > open + reach * along;
-      })) || ((indoors || lod.name === FIRE_WOOD) && !view.setFromProjectionMatrix(toClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth).intersectsSphere(ball));
-      THREE.LOD.prototype.update.call(lod, hidden ? FAR_AWAY : camera);
+        if (along <= 0 || along >= 1) return false;
+        const slack = reach * along;
+        return Math.abs(eye.z + (p.z - eye.z) * along) > open + slack || eye.y + (p.y - eye.y) * along > lintel + slack;
+      });
+      if (housed && !inside && (covered || eye.x <= door)) {
+        for (const { object } of lod.levels) object.visible = false;
+        return;
+      }
+      if (lod.levels.length === 1) lod.levels[0]!.object.visible = true;
+      const hidden = covered
+        || (indoors && !view.setFromProjectionMatrix(toClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth).intersectsSphere(ball));
+      choose(hidden ? FAR_AWAY : camera);
     };
   });
+}
+
+/** Sides of the cells, in metres, in which the corners of a coarser copy merge. */
+const CELLS = [0.016, 0.035, 0.065, 0.088, 0.12, 0.24] as const;
+/** How far a copy strays from the first on most of its surface, as a part of its cell. */
+const STRAY = 0.45;
+/** The shadow map cannot hold detail finer than this, in metres. */
+const SHADOW_CELL = 0.088;
+
+/**
+ * How a batch saves detail. `far` are plainer shapes, each from a distance in metres, and `shadow` is the shape that throws
+ * the shadow of all of them. `patch` is the side in amos of the parts that choose for themselves.
+ */
+interface Plan { far?: readonly { shape: THREE.BufferGeometry; from: number }[]; shadow?: THREE.BufferGeometry; patch?: number }
+const plans = new WeakMap<THREE.Mesh, Plan>();
+
+/** Throws a shadow and is not in the picture. */
+const PROXY = new THREE.MeshBasicMaterial({ name: 'era-shadow', colorWrite: false, depthWrite: false });
+/** The same for curtains and sheets, which have no back of their own. */
+const PROXY_SHEET = new THREE.MeshBasicMaterial({ name: 'era-sheet-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+
+/** Throws the shadow of `shape` from each of the places, in the stead of `like`. It leaves the picture itself before anything is drawn. */
+function shadowOf(shape: THREE.BufferGeometry, places: readonly THREE.Matrix4[] | THREE.InstancedBufferAttribute, like?: THREE.Mesh): THREE.InstancedMesh {
+  const shared = places instanceof THREE.InstancedBufferAttribute;
+  const count = shared ? places.count : places.length;
+  const sheet = like && [like.material].flat().some(({ side }) => side === THREE.DoubleSide);
+  const caster = new THREE.InstancedMesh(shape, sheet ? PROXY_SHEET : PROXY, shared ? 0 : count);
+  if (shared) caster.instanceMatrix = places;
+  else places.forEach((m, i) => caster.setMatrixAt(i, m));
+  caster.count = count;
+  caster.computeBoundingSphere();
+  caster.name = 'era-shadow';
+  caster.castShadow = true;
+  caster.raycast = () => undefined;
+  caster.userData.shadowOnly = true;
+  // The shadow map is drawn first, with all of them. Then the renderer passes over a batch of none.
+  caster.onBeforeRender = () => { caster.count = 0; };
+  caster.onAfterRender = () => { caster.count = count; };
+  return caster;
+}
+
+const mid3 = (a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 => a.clone().add(b).multiplyScalar(0.5);
+const trianglesOf = ({ index, attributes }: THREE.BufferGeometry): number => (index ?? attributes.position!).count / 3;
+
+const plainerShapes = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
+
+/** A plainer copy of a shape of the Third model, whose corners merge in cells of that size. Copies of the same thing share it. */
+function plainer(shape: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  let known = plainerShapes.get(shape);
+  if (!known) plainerShapes.set(shape, known = new Map());
+  let copy = known.get(cell);
+  if (!copy) known.set(cell, copy = simplifyGeometry(shape, cell));
+  return copy;
+}
+
+/** The same mesh in the same place, in another shape. */
+function reshaped(from: THREE.Mesh, shape: THREE.BufferGeometry): THREE.Mesh {
+  const to = copyMesh(from);
+  to.geometry = shape;
+  if ((to as THREE.InstancedMesh).isInstancedMesh) (to as THREE.InstancedMesh).computeBoundingSphere();
+  to.position.copy(from.position);
+  to.quaternion.copy(from.quaternion);
+  to.scale.copy(from.scale);
+  return to;
+}
+
+/** The instances of a batch by the part of the ground on which they stand. */
+function patchesOf(mesh: THREE.InstancedMesh, side: number): THREE.InstancedMesh[] {
+  const places = new Map<string, THREE.Matrix4[]>();
+  for (let i = 0; i < mesh.count; i++) {
+    const m = new THREE.Matrix4();
+    mesh.getMatrixAt(i, m);
+    const key = `${Math.floor(m.elements[12]! / side)},${Math.floor(m.elements[14]! / side)}`;
+    const list = places.get(key);
+    if (list) list.push(m);
+    else places.set(key, [m]);
+  }
+  return [...places.values()].map((list) => {
+    const part = new THREE.InstancedMesh(mesh.geometry, mesh.material, list.length);
+    list.forEach((m, i) => part.setMatrixAt(i, m));
+    part.computeBoundingSphere();
+    part.name = mesh.name;
+    part.castShadow = mesh.castShadow;
+    part.receiveShadow = mesh.receiveShadow;
+    return part;
+  });
+}
+
+/**
+ * Give every rich mesh below `root` coarser copies for a distance, at which they stray by less than a pixel. Where the
+ * fine one throws a shadow, a coarse one does it instead. With `screens`, whatever stands in the house can be left out too.
+ * Parts that have their levels already stay as they are.
+ */
+function lighten(root: THREE.Object3D, screens: Screens | null): void {
+  root.updateWorldMatrix(true, true);
+  const found: THREE.Mesh[] = [];
+  const search = (o: THREE.Object3D): void => {
+    if ((o as THREE.LOD).isLOD || (o as THREE.Bone).isBone || (o as THREE.SkinnedMesh).isSkinnedMesh || marksOf(o).shadowOnly) return;
+    if (isMesh(o)) found.push(o);
+    o.children.forEach(search);
+  };
+  search(root);
+  const box = new THREE.Box3();
+  for (const mesh of found) {
+    const many = mesh as THREE.InstancedMesh;
+    const count = many.isInstancedMesh ? many.count : 1;
+    const { geometry } = mesh;
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    const { far, shadow, patch } = plans.get(mesh) ?? {};
+    const plainest = Math.round(trianglesOf(geometry) * count);
+    const copies: { shape: THREE.BufferGeometry; cell: number; from: number }[] = [];
+    if (far) copies.push(...far.map((copy) => ({ ...copy, cell: SHADOW_CELL })));
+    // Attributes of the instances have no place in a copy.
+    else if (plainest >= 2400 && material.isMeshStandardMaterial && !Object.values(geometry.attributes).some((a) => (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute)) {
+      const size = new THREE.Vector3();
+      let unit = 1;
+      if (many.isInstancedMesh) {
+        const m = new THREE.Matrix4();
+        unit = 0;
+        for (let i = 0; i < count; i++) { many.getMatrixAt(i, m); unit = Math.max(unit, m.getMaxScaleOnAxis()); }
+      }
+      size.setFromMatrixScale(mesh.matrixWorld);
+      unit *= Math.max(size.x, size.y, size.z);
+      let last = trianglesOf(geometry);
+      for (const cell of CELLS) {
+        if (last * count < 900) break;
+        const shape = simplifyGeometry(geometry, cell / unit);
+        if (trianglesOf(shape) > last * 0.66) continue;
+        last = trianglesOf(shape);
+        if (last) copies.push({ shape, cell, from: (cell * STRAY) / PIXEL });
+      }
+    }
+    const inRooms = screens && !(screens.windows && mesh.name.startsWith('era-')) && withinScreens(box.setFromObject(mesh), screens);
+    if (!copies.length && !inRooms) continue;
+
+    const parent = mesh.parent!;
+    const at = parent.children.indexOf(mesh);
+    const casts = mesh.castShadow;
+    const heavy = shadow ?? (copies.find(({ cell }) => cell >= SHADOW_CELL) ?? copies.at(-1))?.shape;
+    /** One batch at its finest or at copy `n`, with the shape that throws its shadow. */
+    const version = (whole: THREE.Mesh, n: number): THREE.Object3D => {
+      const own = n < 0 ? whole : reshaped(whole, copies[n]!.shape);
+      const shown = n < 0 ? geometry : copies[n]!.shape;
+      if (!casts || !heavy || (trianglesOf(shown) - trianglesOf(heavy)) * count < 1500) return own;
+      const caster = shadowOf(heavy, (whole as THREE.InstancedMesh).isInstancedMesh ? (whole as THREE.InstancedMesh).instanceMatrix : [new THREE.Matrix4()], whole);
+      caster.position.copy(whole.position);
+      caster.quaternion.copy(whole.quaternion);
+      caster.scale.copy(whole.scale);
+      own.castShadow = false;
+      return new THREE.Group().add(own, caster);
+    };
+    const levels = (whole: THREE.Mesh): Detail => {
+      const lod = new Detail();
+      // The copies come first, since the fine one gives up its shadow.
+      const coarse = copies.map((_, n) => version(whole, n));
+      lod.addLevel(version(whole, -1), 0);
+      coarse.forEach((copy, n) => lod.addLevel(copy, copies[n]!.from));
+      return lod;
+    };
+    let lod: Detail;
+    if (patch && many.isInstancedMesh && copies.length) {
+      lod = new Detail();
+      lod.addLevel(new THREE.Group().add(...patchesOf(many, patch).map(levels)), 0);
+      lod.addLevel(version(mesh, copies.length - 1), copies.at(-1)!.from);
+      parent.remove(mesh);
+    } else lod = levels(mesh);
+    lod.name = mesh.name;
+    const { sourceId } = marksOf(mesh);
+    if (sourceId) lod.userData.sourceId = sourceId;
+    parent.add(lod);
+    // In the place of the mesh, so that the order of drawing stays.
+    parent.children.splice(at, 0, parent.children.pop()!);
+  }
+}
+
+/** Whether a box in metres lies in the house. */
+function withinScreens({ min, max }: THREE.Box3, { x0, x1, half, top }: Screens): boolean {
+  return min.x > x0 * AMAH && max.x < x1 * AMAH && min.z > -half * AMAH && max.z < half * AMAH && max.y < top * AMAH;
 }
 
 /** A copy of a part with all its detail levels. The camera distance picks the level, at which its error is below a pixel. */
@@ -480,11 +691,53 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
     const lod = new THREE.LOD();
     const centre = centreOf(from.children[0] as THREE.Mesh);
     lod.position.copy(centre);
+    const stretch = from.getWorldScale(new THREE.Vector3());
+    const unit = scale * Math.max(stretch.x, stretch.y, stretch.z);
     from.children.forEach((version, i) => {
-      const copy = copyMesh(version as THREE.Mesh);
+      const mesh = version as THREE.Mesh;
+      const copy = copyMesh(mesh);
       copy.position.copy(centre).negate();
       lod.addLevel(copy, (detailErrors[i]! * scale) / PIXEL);
+      // A large statue has its next level far away. Plainer copies fill the gap.
+      const next = detailErrors[i + 1];
+      if (next === undefined || (mesh as THREE.InstancedMesh).isInstancedMesh || trianglesOf(mesh.geometry) < 6000) return;
+      let last = trianglesOf(mesh.geometry);
+      for (const cell of CELLS) {
+        if (cell * STRAY <= detailErrors[i]! * scale || cell * STRAY * 1.5 >= next * scale) continue;
+        const shape = plainer(mesh.geometry, cell / unit);
+        if (trianglesOf(shape) > last * 0.66) continue;
+        last = trianglesOf(shape);
+        const between = reshaped(mesh, shape);
+        between.position.copy(centre).negate();
+        lod.addLevel(between, (cell * STRAY) / PIXEL);
+      }
     });
+    // The Third model is seen from nearer. Small things in great numbers, such as the grapes of the vine, get a last plain shape.
+    const last = from.children.at(-1) as THREE.InstancedMesh;
+    if (last.isInstancedMesh && trianglesOf(last.geometry) * last.count > 4000) {
+      if (!last.geometry.boundingBox) last.geometry.computeBoundingBox();
+      const { min, max } = last.geometry.boundingBox!;
+      const [middle, size] = [mid3(min, max), max.clone().sub(min)];
+      const shape = new THREE.OctahedronGeometry(0.58).scale(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z);
+      if (trianglesOf(shape) < trianglesOf(last.geometry)) {
+        const plain = reshaped(last, shape);
+        plain.position.copy(centre).negate();
+        lod.addLevel(plain, Math.max(50, (detailErrors.at(-1)! * scale) / PIXEL + 1));
+      }
+    }
+    // As in `lighten`, a plainer level throws the shadow of the rich ones.
+    const caster = lod.levels.find(({ distance }) => distance >= (SHADOW_CELL * STRAY) / PIXEL)?.object as THREE.InstancedMesh | undefined;
+    if (caster) for (const level of lod.levels) {
+      const own = level.object as THREE.InstancedMesh;
+      const spared = (trianglesOf(own.geometry) - trianglesOf(caster.geometry)) * (own.isInstancedMesh ? own.count : 1);
+      if (own === caster || !own.castShadow || spared < 1500) continue;
+      const shadow = shadowOf(caster.geometry, caster.isInstancedMesh ? caster.instanceMatrix : [new THREE.Matrix4()], own);
+      shadow.position.copy(own.position);
+      own.castShadow = false;
+      level.object = new THREE.Group();
+      lod.remove(own);
+      lod.add(level.object.add(own, shadow));
+    }
     to = lod;
   } else {
     to = isMesh(from) ? copyMesh(from) : new THREE.Group();
@@ -508,6 +761,36 @@ const CASTER = new THREE.MeshBasicMaterial({ name: 'era-figure-shadow', colorWri
 function settleCaster(mesh: THREE.Mesh): void {
   mesh.material = CASTER;
   mesh.raycast = () => undefined;
+}
+
+/** Beyond these distances in metres a man is less than 57, 35 and 22 pixels tall, and the corners of his body merge in these cells. */
+const DISTANT_MEN = [{ from: 34, cell: 0.025 }, { from: 58, cell: 0.05 }, { from: 92, cell: 0.1 }] as const;
+const distantMen = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
+/** What throws the shadow of a man at that distance: a robe, shoulders and a head, 1.75 m high. */
+const MAN_SHADOW = new THREE.LatheGeometry([[0.27, 0], [0.2, 1.0], [0.25, 1.36], [0.1, 1.5], [0.11, 1.72], [0, 1.75]].map(([r, h]) => new THREE.Vector2(r, h)), 6);
+
+/** The body of a man for a great distance. The pointer finds one garment on all of it. */
+function distantMan(geometry: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const known = distantMen.get(geometry) ?? new Map<number, THREE.BufferGeometry>();
+  distantMen.set(geometry, known);
+  let shape = known.get(cell);
+  if (shape) return shape;
+  shape = simplifyGeometry(geometry, cell);
+  const [from, to] = [geometry.getAttribute('skinWeight') as THREE.BufferAttribute, shape.getAttribute('skinWeight') as THREE.BufferAttribute];
+  // The copy holds the weights as they are stored, so it needs the mark that says how to read them.
+  if (from.normalized) to.array.forEach((weight, i) => { to.array[i] = weight / (from.array instanceof Uint16Array ? 65535 : 255); });
+  type Range = { end: number; source?: string };
+  let start = 0;
+  let widest = { size: 0, source: undefined as string | undefined };
+  for (const { end, source } of (geometry.userData.ranges ?? []) as Range[]) {
+    if (end - start > widest.size) widest = { size: end - start, source };
+    start = end;
+  }
+  shape.userData.ranges = [{ end: Infinity, source: widest.source }] satisfies Range[];
+  shape.boundingBox = geometry.boundingBox;
+  shape.boundingSphere = geometry.boundingSphere;
+  known.set(cell, shape);
+  return shape;
 }
 
 /** A copied man, with the joints that follow those of the man he was copied from. */
@@ -567,6 +850,16 @@ function copyFigure(from: THREE.Object3D): Double {
     const lod = new THREE.LOD();
     lod.name = body.name;
     for (const { object, distance } of body.levels) lod.addLevel(copyLevel(object), distance);
+    // The Third model has no people as far from the eye as these.
+    for (const { from: distance, cell } of DISTANT_MEN) {
+      const far = copyLevel(body.levels.at(-1)!.object);
+      far.traverse((o) => {
+        if (!isMesh(o)) return;
+        o.geometry = distantMan(o.geometry, cell);
+        o.castShadow = false;
+      });
+      lod.addLevel(new THREE.Group().add(far, shadowOf(MAN_SHADOW, [new THREE.Matrix4()])), distance);
+    }
     group.add(lod);
   }
   return { group, joints: [...twin] };
@@ -643,6 +936,73 @@ interface BuiltEra {
   kohenGadol: THREE.Group | null;
 }
 
+/** Scale of the flames on the lampstands. */
+const FLAME = 0.86;
+/** The wick of a lamp in amos, with the seed and the lean of its flame. */
+interface Flame { p: V3; seed: number; lean: readonly [number, number] }
+
+/** All flames of an era in two draws, one for the flames and one for their glow. Each still has its own flicker and lean. */
+function flameBatch(flames: readonly Flame[]): AnimatedEffect {
+  const effect = createMenorahFlame(FLAME);
+  const [body, halo] = effect.object.children[0]!.children as [THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>];
+  const size = effect.object.children[0]!.scale.x;
+  const patch = (text: string, swaps: readonly (readonly [string, string])[]): string => swaps.reduce((code, [from, to]) => {
+    if (!code.includes(from)) throw new Error(`The shader of the lamps has no "${from}"`);
+    return code.replaceAll(from, to);
+  }, text);
+  body.material.vertexShader = patch(body.material.vertexShader, [
+    ['uniform float uSeed;', 'attribute float aSeed;'], ['uniform vec2 uTilt;', 'attribute vec2 aTilt;'],
+    ['uSeed', 'aSeed'], ['uTilt', 'aTilt'], ['modelViewMatrix', 'modelViewMatrix * instanceMatrix'],
+  ]);
+  // The same flicker as `createMenorahFlame` gives to one lamp.
+  halo.material.uniforms.uTime = body.material.uniforms.uTime!;
+  halo.material.vertexShader = patch(halo.material.vertexShader, [
+    ['uniform float uSize;', 'uniform float uSize;\nuniform float uTime;\nattribute float aSeed;\nvarying float vFlicker;'],
+    ['void main() {', `void main() {
+  float s = aSeed * 12.9898;
+  vFlicker = 1.0 + 0.12 * (0.5 * sin(uTime * 7.3 + s) + 0.3 * sin(uTime * 13.7 + s * 1.7) + 0.2 * sin(uTime * 23.1 + s * 2.3));`],
+    ['modelViewMatrix', 'modelViewMatrix * instanceMatrix'], ['length(modelMatrix[1].xyz)', 'length((modelMatrix * instanceMatrix)[1].xyz)'],
+  ]);
+  halo.material.fragmentShader = patch(halo.material.fragmentShader, [['uniform float uFlicker;', 'varying float vFlicker;'], ['uFlicker', 'vFlicker']]);
+
+  const seeds = new THREE.InstancedBufferAttribute(Float32Array.from(flames, ({ seed }) => seed), 1);
+  const tilts = new THREE.InstancedBufferAttribute(Float32Array.from(flames.flatMap(({ lean }) => lean)), 2);
+  const places = flames.map(({ p }) => mx([p[0] * AMAH, p[1] * AMAH, p[2] * AMAH], [0, 0, 0], [size, size, size]));
+  const many = ({ geometry, material, renderOrder }: THREE.Mesh, name: string): THREE.InstancedMesh => {
+    geometry.setAttribute('aSeed', seeds);
+    geometry.setAttribute('aTilt', tilts);
+    const mesh = new THREE.InstancedMesh(geometry, material, places.length);
+    places.forEach((place, i) => mesh.setMatrixAt(i, place));
+    mesh.computeBoundingSphere();
+    mesh.renderOrder = renderOrder;
+    mesh.name = name;
+    return mesh;
+  };
+  const near = many(body, 'lamp flames');
+  // Fewer rings and sides of the flame, over the same corners.
+  const { heightSegments, sides } = { heightSegments: 22, sides: 20 };
+  const ring = heightSegments + 1;
+  const through = (across: number, heights: readonly number[]): THREE.BufferGeometry => {
+    const plain = new THREE.BufferGeometry();
+    for (const [key, attribute] of Object.entries(body.geometry.attributes)) plain.setAttribute(key, attribute);
+    plain.setIndex(range(sides / across).flatMap((i) => heights.slice(1).flatMap((to, j) => {
+      const [side, next] = [i * across * ring, (i + 1) * across * ring];
+      const from = heights[j]!;
+      return [side + from, next + from, side + to, next + to, side + to, next + from];
+    })));
+    return plain;
+  };
+  const lod = new Detail();
+  lod.name = 'lamp flames';
+  lod.addLevel(near, 0);
+  lod.addLevel(reshaped(near, through(2, [0, 2, 4, 7, 10, 14, 18, heightSegments])), 3.5);
+  lod.addLevel(reshaped(near, through(4, [0, 3, 6, 10, 14, 18, heightSegments])), 13);
+  const object = new THREE.Group();
+  object.name = 'lamps';
+  object.add(lod, many(halo, 'glow of the lamps'));
+  return { ...effect, object, light: null };
+}
+
 /** Where a copy stands, in amos: the point that its anchor comes to. */
 interface Spot { at: V3; yaw?: number }
 
@@ -657,6 +1017,7 @@ class Workshop {
   private readonly updates: { update(elapsed: number): void }[] = [];
   private readonly joints: Double['joints'][number][] = [];
   private readonly lampstands: { spots: readonly Spot[]; source: string }[] = [];
+  private readonly flames: Flame[] = [];
   /** Lampstands with straight branches, and those with round ones once they were asked for. */
   private readonly straight = new THREE.Group();
   private round: THREE.Group | null = null;
@@ -710,18 +1071,12 @@ class Workshop {
     const { smokeHeight, seed, range = 0 } = options;
     const effect = this.fx(createAltarFireSystem(AMAH * radius, { smokeHeight, smoke: smokeHeight !== undefined, logs: true, lean: true, light: range > 0, seed }), p, AMAH * range);
     const { source } = this.kit;
-    const solids: THREE.Object3D[] = [];
+    const solids: THREE.Mesh[] = [];
     effect.object.traverse((o) => { if (isMesh(o) && !(o.material as THREE.Material).transparent) solids.push(tagSource(o, source)); });
-    if (!this.screens || !solids.length) return;
-    // The wood and the coals go away while nobody can see them, and a plain heap keeps their shadow. See `screenParts`.
-    const lod = new THREE.LOD();
-    lod.name = FIRE_WOOD;
-    solids[0]!.parent!.add(lod);
-    lod.addLevel(new THREE.Group().add(...solids), 0);
-    const heap = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 0.9, 10).translate(0, 0.45, 0));
-    heap.castShadow = true;
-    settleCaster(heap);
-    lod.addLevel(heap, 1e5);
+    if (!solids.length) return;
+    // A plain heap throws the shadow of the wood, the ash and the coals.
+    for (const solid of solids) solid.castShadow = false;
+    solids[0]!.parent!.add(shadowOf(new THREE.CylinderGeometry(0.55, 0.75, 0.9, 10).translate(0, 0.45, 0), [new THREE.Matrix4()]));
   }
 
   /** One shared water surface for every basin of the era. */
@@ -763,32 +1118,37 @@ class Workshop {
   }
 
   /**
-   * One copy for each spot, drawn together. They all show one level of detail, the coarsest with an
-   * error of at most `error` metres.
+   * One copy for each spot, drawn together in pairs. Each pair picks its level of detail by its distance, and the
+   * finest is the coarsest with an error of at most `error` metres. They stand in a closed room and throw no sunlit shadows.
    */
   row(parts: readonly THREE.Object3D[], anchor: V3, spots: readonly Spot[], error: number, source: string, into = this.group): void {
     const toOrigin = new THREE.Matrix4().makeTranslation(-anchor[0] * AMAH, -anchor[1] * AMAH, -anchor[2] * AMAH);
     const places = spots.map(({ at, yaw = 0 }) => mx([at[0] * AMAH, at[1] * AMAH, at[2] * AMAH], [0, yaw, 0]));
-    const draw = (mesh: THREE.Mesh): void => {
+    const runs = range(Math.ceil(places.length / 2)).map((i) => places.slice(i * 2, i * 2 + 2));
+    const draw = (mesh: THREE.Mesh, run: readonly THREE.Matrix4[]): THREE.InstancedMesh => {
       const own = toOrigin.clone().multiply(mesh.matrixWorld);
-      const many = new THREE.InstancedMesh(mesh.geometry, mesh.material, places.length);
-      places.forEach((place, i) => many.setMatrixAt(i, place.clone().multiply(own)));
+      const many = new THREE.InstancedMesh(mesh.geometry, mesh.material, run.length);
+      run.forEach((place, i) => many.setMatrixAt(i, place.clone().multiply(own)));
       many.computeBoundingSphere();
       many.name = `row: ${mesh.name}`;
-      many.castShadow = mesh.castShadow;
       many.receiveShadow = true;
-      into.add(tagSource(many, source));
+      return tagSource(many, source);
     };
     const visit = (part: THREE.Object3D): void => {
       const { detailErrors, shadowOnly } = marksOf(part);
       if (shadowOnly) return;
       if (detailErrors) {
-        let level = 0;
-        while (level + 1 < detailErrors.length && detailErrors[level + 1]! <= error) level++;
-        draw(part.children[level] as THREE.Mesh);
+        let finest = 0;
+        while (finest + 1 < detailErrors.length && detailErrors[finest + 1]! <= error) finest++;
+        for (const run of runs) {
+          const lod = new Detail();
+          lod.name = `row: ${part.name}`;
+          for (let i = finest; i < detailErrors.length; i++) lod.addLevel(draw(part.children[i] as THREE.Mesh, run), i === finest ? 0 : detailErrors[i]! / ROW_PIXEL);
+          into.add(lod);
+        }
         return;
       }
-      if (isMesh(part)) draw(part);
+      if (isMesh(part)) into.add(draw(part, places));
       part.children.forEach(visit);
     };
     for (const part of parts) {
@@ -810,8 +1170,13 @@ class Workshop {
           at[1] + lamp[1] - MENORAH.position[1] + 0.178,
           at[2] + lamp[2] - MENORAH.position[2] + dz * 0.18,
         ];
-        const light = i === 3 && lit.includes(n);
-        this.fx(createMenorahFlame(0.86, { seed: 3 + n * 7 + i, light, lean: [dx * 0.12, dz * 0.12] }), p, light ? AMAH * 12 : 0);
+        const seed = 3 + n * 7 + i;
+        this.flames.push({ p, seed, lean: [dx * 0.12, dz * 0.12] });
+        if (i !== 3 || !lit.includes(n)) return;
+        // Only the light of this one. Its flame is drawn with all others, see `flameBatch`.
+        const effect = createMenorahFlame(FLAME, { seed, light: true });
+        for (const child of [...effect.object.children]) if (child !== effect.light) effect.object.remove(child);
+        this.fx(effect, p, AMAH * 12);
       });
     });
   }
@@ -855,7 +1220,7 @@ class Workshop {
       this.round.name = 'era_menorah_curved';
       for (const { spots, source } of this.lampstands) this.standLamps(this.round, this.store.curvedMenorah, spots, source);
       this.group.add(this.round);
-      this.round.updateMatrixWorld(true);
+      lighten(this.round, this.screens);
       if (this.screens) screenParts(this.round, this.screens);
     }
     this.straight.visible = !curved;
@@ -868,6 +1233,13 @@ class Workshop {
   finish(): BuiltEra {
     this.kit.flush();
     this.solids.scale.setScalar(AMAH);
+    if (this.flames.length) {
+      const lamps = flameBatch(this.flames);
+      this.group.add(lamps.object);
+      this.effects.push(lamps);
+      this.updates.push(lamps);
+    }
+    lighten(this.group, this.screens);
     if (this.screens) screenParts(this.group, this.screens);
     return {
       group: this.group,
@@ -886,16 +1258,22 @@ class Workshop {
   }
 }
 
+/** Studs, rings and bells below this size, in metres, throw no shadow. It would be less than a texel of the shadow map. */
+const SMALL = 0.35;
+
 /** A matrix-instanced batch, in amos. */
-function batch(w: Workshop, mat: THREE.Material, geo: THREE.BufferGeometry, matrices: readonly THREE.Matrix4[], name: string): THREE.InstancedMesh | null {
+function batch(w: Workshop, mat: THREE.Material, geo: THREE.BufferGeometry, matrices: readonly THREE.Matrix4[], name: string, plan?: Plan): THREE.InstancedMesh | null {
   if (!matrices.length) return null;
   const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
   matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
   mesh.name = name;
-  mesh.castShadow = true;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const size = geo.boundingBox!.getSize(new THREE.Vector3()).multiply(new THREE.Vector3().setFromMatrixScale(matrices[0]!));
+  mesh.castShadow = Math.max(size.x, size.y, size.z) * AMAH >= SMALL;
   mesh.receiveShadow = true;
+  if (plan) plans.set(mesh, plan);
   if (w.kit.source) tagSource(mesh, w.kit.source);
   w.solids.add(mesh);
   return mesh;
@@ -995,18 +1373,30 @@ function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: numb
   }
 }
 
-/** A piece made once and shown in many places: one instanced mesh for each material. */
-function repeated(w: Workshop, name: string, matrices: readonly THREE.Matrix4[], build: (add: (mat: THREE.Material, geo: THREE.BufferGeometry) => void) => void): void {
-  const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  build((mat, geo) => {
-    const tile = mat.userData.tileMeters as readonly [number, number] | undefined;
-    const g = tile ? applyBoxUV(geo, [tile[0] / AMAH, tile[1] / AMAH]) : geo.index ? geo.toNonIndexed() : geo;
-    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
-    const list = parts.get(mat);
-    if (list) list.push(g);
-    else parts.set(mat, [g]);
-  });
-  for (const [mat, list] of parts) batch(w, mat, mergeGeometries(list, false)!, matrices, `${name}: ${mat.name}`);
+/** A stud or a knop from afar, with the radius `r`. */
+const farKnop = (r: number): THREE.BufferGeometry => new THREE.OctahedronGeometry(r * 1.12);
+
+type Assemble = (add: (mat: THREE.Material, geo: THREE.BufferGeometry) => void) => void;
+
+/** A piece made once and shown in many places: one instanced mesh for each material. `far` builds a plainer one, for `from` metres and more. For `patch` see `Plan`. */
+function repeated(w: Workshop, name: string, matrices: readonly THREE.Matrix4[], build: Assemble, far?: { from: number; build: Assemble }, patch?: number): void {
+  const shapes = (assemble: Assemble): Map<THREE.Material, THREE.BufferGeometry> => {
+    const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    assemble((mat, geo) => {
+      const tile = mat.userData.tileMeters as readonly [number, number] | undefined;
+      const g = tile ? applyBoxUV(geo, [tile[0] / AMAH, tile[1] / AMAH]) : geo.index ? geo.toNonIndexed() : geo;
+      for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+      const list = parts.get(mat);
+      if (list) list.push(g);
+      else parts.set(mat, [g]);
+    });
+    return new Map([...parts].map(([mat, list]) => [mat, mergeGeometries(list, false)!]));
+  };
+  const plain = far && shapes(far.build);
+  for (const [mat, shape] of shapes(build)) {
+    const other = plain?.get(mat);
+    batch(w, mat, shape, matrices, `${name}: ${mat.name}`, { patch, far: other && [{ shape: other, from: far!.from }] });
+  }
 }
 
 const block = (w: number, h: number, d: number, x = 0, y = 0, z = 0): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -1064,6 +1454,9 @@ function ropeGeometry(turns: number, steps = 6, sides = 4): THREE.BufferGeometry
   }
   return rope.build().scale(1, 1 / long, 1);
 }
+
+/** The same rope from afar: six sides that taper a little towards the peg. */
+const plainRope = (): THREE.BufferGeometry => new THREE.CylinderGeometry(1, 0.85, 1, 6, 1, true).toNonIndexed();
 
 /** Pillars cased in gold with golden hooks, which carry the Masach or the Paroches. Shemos 26:32, 26:37. */
 function poles(w: Workshop, zs: readonly number[], x: number, socket: THREE.Material): void {
@@ -1197,7 +1590,17 @@ function buildMishkan(store: Store): BuiltEra {
       const hook = new Sculpt();
       hook.tube(spline([v3(0, 4.74, -0.26), v3(0, 4.76, -0.42), v3(0, 4.68, -0.5), v3(0, 4.58, -0.46)], 10), () => 0.035, 6, { domeEnd: true });
       add(m.silver, hook.build());
-    });
+    }, {
+      from: 20,
+      build: (add) => {
+        const turned = (pts: Profile): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 8);
+        add(m.cedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 8, 1, true).translate(0, 2.6, 0));
+        add(m.bronze, block(1.0, 0.22, 1.0, 0, 0.11));
+        add(m.bronze, turned([[0.46, 0.22], [0.36, 0.42], [0.3, 0.54]]));
+        add(m.silver, turned([[0.25, 4.5], [0.32, 4.57], [0.27, 4.64], [0.37, 4.94], [0.001, 5.06]]));
+        for (const h of [1.2, 2.45, 3.7]) add(m.silver, new THREE.CylinderGeometry(0.3, 0.3, 0.13, 8, 1, true).translate(0, h + 0.065, 0));
+      },
+    }, 24);
     // Two cords for each pillar, inside and outside, to copper pegs in the ground.
     const cords: THREE.Matrix4[] = [];
     const pegs: THREE.Matrix4[] = [];
@@ -1212,12 +1615,13 @@ function buildMishkan(store: Store): BuiltEra {
         pegs.push(mx(end, [d[1] * side * 0.35, 0, -d[0] * side * 0.35]));
       }
     }
-    batch(w, m.rope, ropeGeometry(16, 4, 3), cords, 'courtyard-cords');
+    // The twisted strands show from a few steps away. Beyond that a cord is a plain thin line.
+    batch(w, m.rope, ropeGeometry(16, 4, 3), cords, 'courtyard-cords', { far: [{ shape: plainRope(), from: 7 }], patch: 20 });
     const peg = new Sculpt();
     peg.tube([v3(0, -0.25, 0), v3(0, 0.2, 0), v3(0, 0.46, 0)], (t) => 0.035 + 0.03 * t, 8, { domeEnd: true });
     peg.blob(place(0, 0.48, 0, 0.11, 0.05, 0.11), 10);
     peg.tube(range(13).map((i) => v3(Math.cos((i / 12) * TAU) * 0.075, 0.33 + 0.012 * Math.sin(i), Math.sin((i / 12) * TAU) * 0.075)), () => 0.026, 5);
-    batch(w, m.bronze, peg.build(), pegs, 'courtyard-pegs');
+    batch(w, m.bronze, peg.build(), pegs, 'courtyard-pegs', { patch: 24 });
     // Hangings of twisted linen. They sag a little between the hooks and end above the sand.
     const hang = (axis: 'x' | 'z', a0: number, a1: number, c: number): void => {
       const sheet = new Sculpt();
@@ -1289,7 +1693,7 @@ function buildMishkan(store: Store): BuiltEra {
       add(m.silver, block(0.72, 0.2, 1.34, 0, 0.1));
       add(m.silver, block(0.66, 0.15, 1.2, 0, 0.275));
     });
-    batch(w, m.gold, new THREE.TorusGeometry(0.15, 0.04, 7, 16), rings, 'gold-rings');
+    batch(w, m.gold, new THREE.TorusGeometry(0.15, 0.04, 7, 16), rings, 'gold-rings', { patch: 8 });
     const bar = (axis: 'x' | 'z', a0: number, a1: number, y: number, c: number): void => {
       const [from, to]: [V3, V3] = axis === 'x' ? [[a0, y, c], [a1, y, c]] : [[c, y, a0], [c, y, a1]];
       k.rod(m.gold, from, to, 0.12, 10);
@@ -1372,6 +1776,8 @@ function buildMishkan(store: Store): BuiltEra {
     poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, m.silver);
     drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 1.75, { depth: 0.34 });
   });
+
+  w.screens = { x0: tentW - 1, x1: tentE + 0.7, half: 5.1, top: by1, gaps: [{ x: L.parochesX + 0.36, open: 1.75 }, { x: tentE + 0.72, open: 2.4 }] };
 
   // --- Vessels of the Kodesh and the Aron ---------------------------------------------------
   aron(w, [L.aron[0], 0.04, L.aron[2]]);
@@ -1635,7 +2041,7 @@ function buildShiloh(store: Store): BuiltEra {
       ties.push(link([x, H - 4.65, s * (wz + 0.75)], [x, 3.3, s * (wz + 0.16)], 0.035));
       rings.push(mx([x, 3.2, s * (wz + 0.12)]));
     }
-    batch(w, m.rope, ropeGeometry(8, 4, 3), ties, 'shiloh-cords');
+    batch(w, m.rope, ropeGeometry(8, 4, 3), ties, 'shiloh-cords', { far: [{ shape: plainRope(), from: 7 }], patch: 20 });
     batch(w, m.bronze, new THREE.TorusGeometry(0.14, 0.035, 6, 14), rings, 'shiloh-rings');
   });
 
@@ -1824,7 +2230,7 @@ function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
       oxen.push(mx([cx + Math.cos(a) * 3.75, y0, cz + Math.sin(a) * 3.75], [0, -((q * Math.PI) / 2 + i * 0.15), 0]));
     }
   }
-  batch(w, m.bronze, oxGeometry(), oxen, 'yam-oxen');
+  batch(w, m.bronze, oxGeometry(), oxen, 'yam-oxen', { patch: 6 });
   // A hand's breadth thick, 10 amos across and 5 high. The brim opens like the flower of a lily.
   const petals = 24;
   const bowl: Profile = [
@@ -1865,7 +2271,7 @@ function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
   });
   batch(w, m.bronze, sepal.build(), around(petals, 4.97, 6.62, 0.5), 'yam-sepals');
   // Two rows of knops (Peka'im), ten in each amah of the circumference of 30. I Melachim 7:24.
-  batch(w, m.bronze, new THREE.SphereGeometry(0.055, 5, 4).scale(1, 1.25, 1), [...around(300, 5.02, 6.18), ...around(300, 5.02, 5.96, 0.5)], 'yam-knops');
+  batch(w, m.bronze, new THREE.SphereGeometry(0.055, 5, 4).scale(1, 1.25, 1), [...around(300, 5.02, 6.18), ...around(300, 5.02, 5.96, 0.5)], 'yam-knops', { far: [{ shape: farKnop(0.055), from: 9 }] });
   for (const y of [5.82, 6.32]) k.add(m.bronze, new THREE.TorusGeometry(5.01, 0.045, 6, 96).rotateX(Math.PI / 2).translate(cx, y0 + y, cz), false);
   w.basin(cx, y0 + 7.35, cz, 4.88);
   // Four spouts, between the groups of oxen.
@@ -1970,7 +2376,7 @@ function mechonos(w: Workshop, places: readonly { at: V3; yaw: number }[]): void
     spout.tube(spline([v3(0, 3.4, 1.6), v3(0, 3.36, 2.0), v3(0, 3.0, 2.34), v3(0, 2.2, 2.42), v3(0, 1.72, 2.44)], 18), (t) => 0.1 - 0.035 * t, 10);
     spout.blob(place(0, 3.5, 1.98, 0.05, 0.1, 0.07), 8);
     bronze(spout.build());
-  });
+  }, undefined, 8);
   const pool = new THREE.CircleGeometry(1.78, 36).rotateX(-Math.PI / 2);
   batch(w, w.water, pool, places.map(({ at }) => mx([at[0], at[1] + 3.84, at[2]])), 'mechonah-water');
 }
@@ -2177,6 +2583,7 @@ function buildRishon(store: Store): BuiltEra {
   // All lamps stand in the south and all tables in the north, with those of Moshe in the middle
   // and five on each side of them. Menachos 98b–99a.
   const placeOf = (i: number): number => -95 + 2.8 * (i - 5);
+  w.screens = { x0: hx0, x1: hx1, half: 10.5, top: H, gaps: [{ x: -113.1, open: 2.1, top: 10.4 }, { x: -71, open: 5, top: 20 }], windows: true };
   const others = range(11).filter((i) => i !== 5);
   w.menorahs([{ at: [placeOf(5), floor, 7.6] }], 'menorah', [0]);
   w.menorahs(others.map((i) => ({ at: [placeOf(i), floor, 7.6] })), 'rishon_ten_menoros_shulchanos', [1, 8]);
@@ -2220,7 +2627,7 @@ function buildRishon(store: Store): BuiltEra {
         }
       }
     }
-    batch(w, m.bronze, new THREE.SphereGeometry(0.075, 8, 6), studs, 'altar-rivets');
+    batch(w, m.bronze, new THREE.SphereGeometry(0.075, 8, 6), studs, 'altar-rivets', { far: [{ shape: farKnop(0.075), from: 12 }] });
     horns(w, m.bronze, ax - 9.2, ax + 9.2, 10, -9.2, 9.2, 1.7, 0.6);
     k.prismZY(m.limestone, ax - 4, ax + 4, [[10, 0], [10, 10], [40, 0]]);
     for (const s of signs) k.prismZY(m.limestone, ax + s * 4.25 - 0.25, ax + s * 4.25 + 0.25, [[10, 0], [10, 10.35], [10.6, 10.35], [41.6, 0]]);
@@ -2510,6 +2917,7 @@ function buildEzra(store: Store): BuiltEra {
       k.rod(m.gold, [x, ceiling - 1.2, -9.8], [x, ceiling - 1.2, 9.8], 0.12, 12);
     }
   });
+  w.screens = { x0: H.x0, x1: H.x1, half: 23, top: ceiling + 1, gaps: [{ x: -113.5, open: 2.3 }, { x: -70, open: 5, top: U + 20 }, { x: -53.5, open: door.half, top: door.top }] };
   w.menorahs([{ at: [-100, floor, 7.5] }], 'ezra_hasmonean_menorah', [0]);
   // The stone with three steps stands on the west, so that the Menorah is clear to see from the door.
   w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5], yaw: Math.PI });
@@ -2541,7 +2949,11 @@ function buildEzra(store: Store): BuiltEra {
 /** The nearest level of a row of columns: rows of columns and a roof, as in a stoa along the wall of Har HaBayis. */
 function stoas(w: Workshop): void {
   const { kit: k, m } = w;
-  const colGeo = columnGeometry(18, 0.85, 9);
+  const [fluted, plan] = [dressed(w, flutedColumn(18, 0.85)), {
+    far: [{ shape: dressed(w, plainColumn(18, 0.85)), from: 34 }, { shape: dressed(w, plainColumn(18, 0.85, true)), from: 62 }],
+    shadow: new THREE.CylinderGeometry(0.95, 1.05, 18, 6, 1, true).translate(0, 9, 0).toNonIndexed(),
+    patch: 120,
+  }];
   const cols: THREE.Matrix4[] = [];
   const row = (axis: 'x' | 'z', c: number, from: number, to: number, skip: (u: number) => boolean, height: number): void => {
     for (let u = from; u <= to; u += 8) {
@@ -2550,11 +2962,12 @@ function stoas(w: Workshop): void {
     }
   };
   const gate = (u: number): boolean => Math.abs(u) < 8;
-  // East and west stoas, 22 amos deep, 18 high.
+  // East and west stoas, 22 amos deep. The western one is 18 high, and the eastern one keeps low behind its low wall.
   for (const s of signs) {
-    row('z', s * 226, -232, 232, gate, 18);
-    row('z', s * 236, -232, 232, gate, 18);
-    for (const [a, b] of [[-240, -7], [7, 240]]) k.slab(m.cedar, s < 0 ? -244 : 222, s < 0 ? -222 : 244, 18, 19, a, b);
+    const high = s < 0 ? 18 : 12;
+    row('z', s * 226, -232, 232, gate, high);
+    row('z', s * 236, -232, 232, gate, high);
+    for (const [a, b] of [[-240, -7], [7, 240]]) k.slab(m.cedar, s < 0 ? -244 : 222, s < 0 ? -222 : 244, high, high + 1, a, b);
   }
   // North stoa. The Tadi gate is in the middle.
   row('x', -226, -216, 216, gate, 18);
@@ -2562,11 +2975,11 @@ function stoas(w: Workshop): void {
   for (const [a, b] of [[-222, -7], [7, 222]]) k.slab(m.cedar, a, b, 18, 19, -244, -222);
   // South stoa: four rows, taller, with the two Huldah gates left open.
   const south = (u: number): boolean => Math.abs(Math.abs(u) - 20) < 8;
-  batch(w, m.limestone, colGeo, cols.splice(0), 'stoa-columns');
+  batch(w, m.limestone, fluted, cols.splice(0), 'stoa-columns', plan);
   w.about('herod_vs_ezra_renovation', () => {
     for (const z of [206, 216, 226, 236]) row('x', z, -216, 216, south, 26);
     for (const [a, b] of [[-222, -28], [-12, 12], [28, 222]]) k.slab(m.cedar, a, b, 26, 27, 204, 244);
-    batch(w, m.limestone, colGeo, cols, 'royal-stoa-columns');
+    batch(w, m.limestone, fluted, cols, 'royal-stoa-columns', plan);
   });
 }
 
@@ -2612,7 +3025,9 @@ function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number): voi
     }
     at += len;
   }
-  batch(w, m.limestone, new THREE.BoxGeometry(0.06, Math.hypot(1.2, H), 0.06), bars, 'soreg-lattice');
+  batch(w, m.limestone, new THREE.BoxGeometry(0.06, Math.hypot(1.2, H), 0.06), bars, 'soreg-lattice', {
+    far: [{ shape: new THREE.CylinderGeometry(0.037, 0.037, Math.hypot(1.2, H), 3, 1, true).toNonIndexed(), from: 22 }], patch: 60,
+  })!.castShadow = false; // 3 cm thick, less than a texel of the shadow map
   batch(w, m.limestone, new THREE.BoxGeometry(0.28, H + 0.1, 0.28), posts, 'soreg-posts');
 }
 
@@ -2625,6 +3040,40 @@ function columnGeometry(h: number, r: number, sides = 16): THREE.BufferGeometry 
   const shaft = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), sides).toNonIndexed();
   const abacus = block(r * 3, r * 0.36, r * 3, 0, h - r * 0.18).toNonIndexed();
   return mergeGeometries([shaft, abacus], false)!;
+}
+
+/** Stone courses of the right size on a column. A lathe alone would draw one image over its whole height. */
+const dressed = (w: Workshop, column: THREE.BufferGeometry): THREE.BufferGeometry => {
+  const [across, up] = w.m.limestone.userData.tileMeters as readonly [number, number];
+  return applyBoxUV(column, [across / AMAH, up / AMAH]);
+};
+
+/** The same column from afar: eight sides with smooth normals, a base, a shaft that tapers, and a capital. From `farther` the base and the capital are one flare each. */
+function plainColumn(h: number, r: number, farther = false): THREE.BufferGeometry {
+  if (farther) {
+    const pts = [[r * 1.3, 0], [r, r * 1.2], [r * 0.9, h - r * 1.5], [r * 1.5, h]] as const;
+    return new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 8).toNonIndexed();
+  }
+  const shaft = new THREE.LatheGeometry([[r * 1.42, 0], [r * 1.02, r], [r * 0.88, h - r * 1.3], [r * 1.4, h - r * 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 8).toNonIndexed();
+  const abacus = block(r * 3, r * 0.36, r * 3, 0, h - r * 0.18).toNonIndexed();
+  return mergeGeometries([shaft, abacus], false)!;
+}
+
+/** A column of the stoas, with sixteen flutes between its base and its capital. */
+function flutedColumn(h: number, r: number): THREE.BufferGeometry {
+  const body = columnGeometry(h, r, 12);
+  const [foot, neck] = [r * 1.25, h - r * 1.5];
+  const flutes = new Sculpt();
+  flutes.grid(2, 32, (i, j, o) => {
+    const [t, a] = [i / 2, (j / 32) * TAU];
+    const wide = (r * (1 - 0.12 * t)) * (j % 2 ? 0.96 : 1.05);
+    o.x = Math.cos(a) * wide;
+    o.y = foot + (neck - foot) * t;
+    o.z = Math.sin(a) * wide;
+  }, { closed: true });
+  const shaft = flutes.build().toNonIndexed();
+  for (const key of Object.keys(shaft.attributes)) if (!['position', 'normal', 'uv'].includes(key)) shaft.deleteAttribute(key);
+  return mergeGeometries([body, shaft], false)!;
 }
 
 /**
@@ -2731,10 +3180,11 @@ function galleries(w: Workshop, x0: number, x1: number, half: number, floor: num
     for (let u = 0.35; u < length; u += 0.7) { const p = at(u, deep + 0.06); balusters.push(mx([p[0], y + 0.58, p[2]])); }
     for (let u = 0.6; u < length; u += 2) { const p = at(u, deep / 2 + 0.2); joists.push(mx([p[0], y - 0.08, p[2]], [0, yaw, 0])); }
   }
-  batch(w, m.limestone, columnGeometry(11.25, 0.5), columns, 'gallery-columns');
+  batch(w, m.limestone, dressed(w, columnGeometry(11.25, 0.5)), columns, 'gallery-columns', { far: [{ shape: dressed(w, plainColumn(11.25, 0.5)), from: 26 }, { shape: dressed(w, plainColumn(11.25, 0.5, true)), from: 50 }], patch: 60 });
   const baluster = new THREE.LatheGeometry([[0.05, 0], [0.085, 0.12], [0.05, 0.3], [0.095, 0.62], [0.05, 1.0], [0.08, 1.25], [0.05, 1.38]].map(([r, h]) => new THREE.Vector2(r, h)), 7);
-  batch(w, m.cedar, baluster, balusters, 'gallery-balusters');
-  batch(w, m.cedar, block(0.36, 0.36, deep + 0.7), joists, 'gallery-joists');
+  batch(w, m.cedar, baluster, balusters, 'gallery-balusters', { far: [{ shape: new THREE.CylinderGeometry(0.07, 0.07, 1.38, 3, 1, true).translate(0, 0.69, 0).toNonIndexed(), from: 18 }], patch: 60 });
+  // The floor above them shades them already.
+  batch(w, m.cedar, block(0.36, 0.36, deep + 0.7), joists, 'gallery-joists')!.castShadow = false;
 }
 
 /** Lishkas HaGazis: the Sanhedrin sat "like half of a round threshing floor", so that each saw the others. Sanhedrin 4:3. */
@@ -2789,10 +3239,637 @@ function golahWell(w: Workshop, x: number, y: number, z: number, water: THREE.Ma
   for (const e of signs) k.rod(m.cedar, [x, hub, z + 2.9], [x + e * 0.75, hub, z + 2.9], 0.06, 6);
   // Rope round the axle, and a bucket above the water.
   for (let i = 0; i < 7; i++) k.add(m.rope, new THREE.TorusGeometry(0.18, 0.05, 6, 16).translate(x, hub, z + 0.8 + i * 0.1), false);
-  k.add(m.rope, ropeGeometry(16).applyMatrix4(link([x + 0.2, y + 2.6, z + 0.75], [x + 0.2, hub, z + 0.85], 0.045)), false);
+  k.add(m.rope, ropeGeometry(8, 4, 3).applyMatrix4(link([x + 0.2, y + 2.6, z + 0.75], [x + 0.2, hub, z + 0.85], 0.045)), false);
   k.lathe(m.cedar, x + 0.2, y + 1.7, z + 0.75, [[0.001, 0], [0.3, 0], [0.38, 0.62], [0.33, 0.62], [0.27, 0.06], [0.001, 0.06]], 16);
   for (const h of [0.12, 0.46]) k.add(m.bronze, new THREE.TorusGeometry(0.33 + h * 0.08, 0.025, 5, 20).rotateX(Math.PI / 2).translate(x + 0.2, y + 1.7 + h, z + 0.75), false);
   k.add(m.bronze, new THREE.TorusGeometry(0.34, 0.025, 6, 16, Math.PI).translate(x + 0.2, y + 2.3, z + 0.75), false);
+}
+
+// --- Gates and chambers of Middos, chapters 1 and 2 ---------------------------------------------
+
+type UV = readonly [number, number];
+/** An arched or square opening: middle, half width, height of the springing (or of the lintel), and the rise of its head. */
+interface Bay { c: number; r: number; spring: number }
+
+/** The outline of a wall from `from` to `to`, with arched openings in it that stand on its foot `y0`. */
+function archedOutline(from: number, to: number, y0: number, y1: number, bays: readonly Bay[]): THREE.Shape {
+  const shape = new THREE.Shape().moveTo(from, y0);
+  for (const { c, r, spring } of bays) {
+    shape.lineTo(c - r, y0);
+    if (spring > y0) shape.lineTo(c - r, spring);
+    shape.absarc(c, spring, r, Math.PI, 0, true);
+    if (spring > y0) shape.lineTo(c + r, y0);
+  }
+  return shape.lineTo(to, y0).lineTo(to, y1).lineTo(from, y1).closePath();
+}
+
+/** The half ring of an archivolt. */
+function archRing(c: number, spring: number, r0: number, r1: number): THREE.Shape {
+  const shape = new THREE.Shape();
+  shape.absarc(c, spring, r1, 0, Math.PI, false);
+  shape.absarc(c, spring, r0, Math.PI, 0, true);
+  return shape.closePath();
+}
+
+const polygon = (pts: readonly UV[]): THREE.Shape => new THREE.Shape(pts.map(([u, y]) => new THREE.Vector2(u, y)));
+
+/**
+ * Work on the face of a wall: `u` runs along it, `y` up, and `d` out of it towards the one who comes. `at` is the foot
+ * of the middle of the gate, and `yaw` turns the face from the south to its own side.
+ */
+class Face {
+  private readonly place: THREE.Matrix4;
+
+  constructor(private readonly kit: Kit, at: V3, yaw: number) { this.place = mx(at, [0, yaw, 0]); }
+
+  add(mat: THREE.Material, geo: THREE.BufferGeometry, uv = true): void { this.kit.add(mat, geo.applyMatrix4(this.place), uv); }
+
+  box(mat: THREE.Material, u0: number, u1: number, y0: number, y1: number, d0: number, d1: number, uv = true): void {
+    this.add(mat, block(u1 - u0, y1 - y0, d1 - d0, mid(u0, u1), mid(y0, y1), mid(d0, d1)), uv);
+  }
+
+  /** A flat shape with the depth from d0 to d1. Half a circle has `2 * steps` sides. */
+  cut(mat: THREE.Material, shape: THREE.Shape, d0: number, d1: number, steps = 7): void {
+    this.add(mat, new THREE.ExtrudeGeometry(shape, { depth: d1 - d0, bevelEnabled: false, curveSegments: steps }).translate(0, 0, d0));
+  }
+
+  /** A moulding on both sides of the middle: it juts out `d` on the face and at both ends. */
+  course(mat: THREE.Material, half: number, y0: number, y1: number, back: number, front: number, d: number): void {
+    this.box(mat, -half - d, half + d, y0, y1, back - d, front + d);
+  }
+
+  /** A flat pier with a base and a capital. */
+  pilaster(mat: THREE.Material, u: number, half: number, y0: number, y1: number, d0: number, d: number): void {
+    this.box(mat, u - half, u + half, y0, y1, d0, d0 + d);
+    this.box(mat, u - half - 0.2, u + half + 0.2, y0, y0 + 0.9, d0, d0 + d + 0.2);
+    this.box(mat, u - half - 0.14, u + half + 0.14, y1 - 1.5, y1 - 1.25, d0, d0 + d + 0.12);
+    this.box(mat, u - half - 0.28, u + half + 0.28, y1 - 0.6, y1, d0, d0 + d + 0.28);
+  }
+}
+
+/** Carving and furniture that is drawn only while the eye is within `reach` metres of it. From there on, it is a few pixels wide. */
+function fine(w: Workshop, name: string, reach: number, build: (kit: Kit) => void): void {
+  const near = new THREE.Group();
+  const kit = new Kit(near);
+  kit.about(w.kit.source, () => build(kit));
+  kit.flush();
+  for (const part of near.children) part.castShadow = false;
+  const lod = new Detail();
+  lod.name = name;
+  lod.addLevel(near, 0);
+  lod.addLevel(new THREE.Group(), reach);
+  w.solids.add(lod);
+}
+
+/** Voussoirs: grooves between the stones of an arch, and a keystone. */
+function carvedArch(f: Face, stone: THREE.Material, { c, r, spring }: Bay, front: number, wide: number): void {
+  for (const [a, b, d] of [[0.12, 0.34, 0.16], [wide - 0.42, wide - 0.1, 0.24], [wide * 0.46, wide * 0.56, 0.12]] as const) f.cut(stone, archRing(c, spring, r + a, r + b), front, front + d, 12);
+  // Beads along the middle of the ring.
+  const beads = Math.round((Math.PI * (r + wide * 0.7)) / 0.62);
+  for (let i = 0; i <= beads; i++) {
+    const a = (i / beads) * Math.PI;
+    const ring = r + wide * 0.71;
+    f.add(stone, new THREE.OctahedronGeometry(0.15).scale(1, 1, 0.8).translate(c + Math.cos(a) * ring, spring + Math.sin(a) * ring, front + 0.05));
+  }
+  f.cut(stone, polygon([[c - 0.34, spring + r - 0.08], [c + 0.34, spring + r - 0.08], [c + 0.56, spring + r + wide + 0.12], [c - 0.56, spring + r + wide + 0.12]]), front, front + 0.46);
+}
+
+/** A row of carved rosettes between small triglyphs, as on the stones of the Herodian walls. */
+function carvedFrieze(f: Face, stone: THREE.Material, half: number, y0: number, y1: number, front: number): void {
+  const n = Math.round(half / 1.5);
+  const [y, r] = [mid(y0, y1), (y1 - y0) * 0.36];
+  for (let i = -n; i <= n; i++) {
+    const u = (i * half * 0.94) / n;
+    if ((i + n) % 2) {
+      f.add(stone, new THREE.TorusGeometry(r, 0.07, 5, 16).translate(u, y, front + 0.04));
+      for (let p = 0; p < 6; p++) {
+        const a = (p / 6) * TAU;
+        f.add(stone, new THREE.OctahedronGeometry(1).scale(r * 0.4, r * 0.17, 0.1).rotateZ(a).translate(u + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5, front + 0.03));
+      }
+    } else for (const e of [-0.28, 0, 0.28]) f.box(stone, u + e - 0.09, u + e + 0.09, y0 + 0.12, y1 - 0.12, front, front + 0.13);
+  }
+}
+
+/** Steps that go down from the gate to the ground outside, 3½ amos below. `tread` gives the width of each. */
+function gateSteps(f: Face, stone: THREE.Material, half: number, from: number, landing: number, tread: (i: number) => number): number {
+  let d = from + landing;
+  f.box(stone, -half, half, -3.5, 0, from, d);
+  for (let i = 1; i <= 6; i++) {
+    const next = d + tread(i);
+    f.box(stone, -half, half, -3.5, -0.5 * i, d, next);
+    d = next;
+  }
+  return d;
+}
+
+/** Outer face of the wall of Har HaBayis, counted from its inner face. */
+const MOUNT_WALL = 6;
+
+/**
+ * One of the two gates of Chuldah: a stone portal with arches that are `wide` across their stones, and the vaulted passage behind it that brings the one
+ * who comes out on the plaza, beyond the Royal Stoa. Middos 1:3.
+ */
+function chuldahGate(w: Workshop, x: number, bays: readonly Bay[], half: number, wide: number): void {
+  const { kit: k, m } = w;
+  const at: V3 = [x, 0, 244];
+  const f = new Face(k, at, SOUTH);
+  const [back, front, top] = [-0.5, MOUNT_WALL + 1.2, 17.4];
+  const spring = bays[0]!.spring;
+  const r = bays[0]!.r;
+  f.cut(m.limestone, archedOutline(-11, 11, 0, top, bays), back, front);
+  for (const bay of bays) f.cut(m.shish, archRing(bay.c, spring, bay.r, bay.r + wide), front, front + 0.3);
+  const piers = bays.slice(1).map((bay, i) => mid(bay.c - bay.r, bays[i]!.c + bays[i]!.r));
+  const flank = half + wide + 0.72;
+  for (const u of [-flank, flank]) f.pilaster(m.shish, u, 0.65, 0, 12.6, front, 0.55);
+  // The piers between the arches carry half columns up to the springing.
+  for (const u of piers) f.pilaster(m.shish, u, 0.62, 0, spring + 0.3, front, 0.45);
+  f.course(m.shish, 11, 12.6, 13.4, back, front, 0.35);
+  f.course(m.shish, 11, 15.3, 16, back, front, 0.6);
+  f.course(m.shish, 11, 16, 16.4, back, front, 0.95);
+  f.course(m.shish, 11, top, top + 0.5, back, front, 0.2);
+  // --- The passage: two side walls, piers between the bays, and one barrel vault over each bay.
+  const inner = -44;
+  const side = half + 1.4;
+  for (const s of signs) {
+    const [a, b] = s < 0 ? [-side, -half] : [half, side];
+    // The nave of the stoa goes through the passage here.
+    f.box(m.limestone, a, b, 0, spring, -18.8, back);
+    f.box(m.limestone, a, b, 0, spring, inner, -27.2);
+  }
+  for (const u of piers) for (let d = -6; d > inner; d -= 9) {
+    if (d < -19 && d > -27) continue;
+    f.box(m.limestone, u - 0.6, u + 0.6, 0, spring - 0.6, d - 1, d + 1);
+    f.box(m.shish, u - (bays.length > 2 ? 0.75 : 0.98), u + (bays.length > 2 ? 0.75 : 0.98), spring - 0.6, spring, d - 1.3, d + 1.3);
+  }
+  const vault = bays.map((bay) => ({ ...bay, spring }));
+  f.cut(m.limestone, archedOutline(-side, side, spring, spring + r + 1.8, vault), inner, back);
+  // Architrave of the openings to the stoa.
+  for (const s of signs) f.box(m.shish, s * side - 0.25, s * side + 0.25, spring - 0.7, spring, -27.4, -18.6);
+  // --- The way out on the plaza: an arched front, and low walls along the last of the ascent.
+  f.cut(m.shish, archedOutline(-side - 0.5, side + 0.5, 0, spring + r + 2.4, bays), inner - 1.4, inner);
+  f.course(m.shish, side + 0.5, spring + r + 2.4, spring + r + 3, inner - 1.4, inner, 0.35);
+  for (const s of signs) {
+    const [a, b] = s < 0 ? [-side - 0.3, -half - 0.2] : [half + 0.2, side + 0.3];
+    k.prismZY(m.limestone, x + a, x + b, [[244 + inner - 1.4, 0], [244 + inner - 1.4, 5.2], [244 + inner - 16, 1.7], [244 + inner - 16, 0]]);
+    f.box(m.shish, a - 0.15, b + 0.15, 0, 2.3, inner - 17.4, inner - 16);
+  }
+  fine(w, 'chuldah-carving', 75, (kit) => {
+    const g = new Face(kit, at, SOUTH);
+    for (const bay of bays) {
+      carvedArch(g, m.shish, bay, front + 0.28, wide);
+      for (const s of signs) g.box(m.shish, bay.c + s * (bay.r + 0.3) - 0.5, bay.c + s * (bay.r + 0.3) + 0.5, spring - 0.45, spring, front, front + 0.62);
+    }
+    carvedFrieze(g, m.shish, 10.6, 13.4, 15.3, front);
+    for (let i = 0; i < 24; i++) g.box(m.shish, -11 + i * 0.94, -10.6 + i * 0.94, 14.95, 15.3, front, front + 0.5);
+    // The ribs of the vaults.
+    for (let d = -6; d > inner; d -= 9) for (const bay of bays) g.cut(m.shish, archRing(bay.c, spring, bay.r - 0.22, bay.r), d - 0.6, d + 0.6, 10);
+  });
+}
+
+/** Ma'alos Har HaBayis: the broad steps before the two gates of Chuldah, with narrow and wide treads in turn. */
+function southernSteps(w: Workshop): void {
+  const { kit: k, m } = w;
+  const f = new Face(k, [0, 0, 244], SOUTH);
+  const end = gateSteps(f, m.limestone, 48, MOUNT_WALL, 6, (i) => (i % 2 ? 1.1 : 2.1));
+  for (const s of signs) {
+    f.box(m.limestone, s * 49 - 1, s * 49 + 1, -3.5, 0.9, MOUNT_WALL, end + 0.8);
+    f.box(m.shish, s * 49 - 1.2, s * 49 + 1.2, 0.9, 1.3, MOUNT_WALL, end + 1);
+  }
+}
+
+/** The gate of Kiponus in the west, and the bridge on arches that brings the one who comes over the valley. Middos 1:3. */
+function kiponusGate(w: Workshop): void {
+  const { kit: k, m } = w;
+  const at: V3 = [-244, 0, 0];
+  const f = new Face(k, at, WEST);
+  const [back, front, top] = [-0.5, MOUNT_WALL + 1.5, 21];
+  const bay: Bay = { c: 0, r: 5, spring: 9 };
+  f.cut(m.limestone, archedOutline(-10.5, 10.5, 0, top, [bay]), back, front, 10);
+  for (const [lo, hi, d] of [[front, front + 0.3, 1], [back - 0.3, back, 1]] as const) f.cut(m.shish, archRing(0, bay.spring, 5, 5 + d), lo, hi, 10);
+  for (const s of signs) {
+    f.pilaster(m.shish, s * 8.2, 0.9, 0, 15.4, front, 0.6);
+    f.box(m.shish, s * 5.7 - 0.75, s * 5.7 + 0.75, 8.5, 9, back - 0.4, front + 0.45);
+  }
+  f.course(m.shish, 10.5, 15.4, 16.3, back, front, 0.4);
+  f.course(m.shish, 10.5, 18.2, 19.1, back, front, 0.8);
+  f.course(m.shish, 10.5, top, top + 0.5, back, front, 0.25);
+  // --- The bridge. A solid causeway as far as the edge of the terrace, then arches to the hill in the west.
+  const half = 7;
+  f.box(m.limestone, -half, half, -3.5, -0.5, MOUNT_WALL, 37);
+  const [pitch, span, start, count] = [25.5, 9.5, 37, 21];
+  const deckEnd = start + pitch * count;
+  f.box(m.pave, -half, half, -0.5, 0, MOUNT_WALL, deckEnd + 14);
+  for (const s of signs) {
+    f.box(m.limestone, s * (half - 0.45) - 0.45, s * (half - 0.45) + 0.45, 0, 2.2, front, deckEnd + 14);
+    f.box(m.shish, s * (half - 0.45) - 0.6, s * (half - 0.45) + 0.6, 2.2, 2.55, front, deckEnd + 14);
+  }
+  // Each arch spans 19 amos between piers that go down to the rock.
+  const arch = new THREE.ExtrudeGeometry(archedOutline(-pitch / 2, pitch / 2, -56, -0.5, [{ c: 0, r: span, spring: -13 }]), { depth: half * 2, bevelEnabled: false, curveSegments: 7 })
+    .translate(0, 0, -half);
+  batch(w, m.limestone, applyBoxUV(arch, [m.limestone.userData.tileMeters[0] / AMAH, m.limestone.userData.tileMeters[1] / AMAH]), range(count).map((i) => mx([-244 - start - pitch * (i + 0.5), 0, 0])), 'kiponus-bridge');
+  fine(w, 'kiponus-carving', 80, (kit) => {
+    const g = new Face(kit, at, WEST);
+    carvedArch(g, m.shish, bay, front + 0.28, 1);
+    carvedFrieze(g, m.shish, 10.2, 16.3, 18.2, front);
+    // A string course and the stones of the first arches of the bridge.
+    for (let i = 0; i < 5; i++) for (const s of signs) {
+      const ring = new THREE.ExtrudeGeometry(archRing(0, -13, span, span + 1.1), { depth: 0.3, bevelEnabled: false, curveSegments: 12 });
+      kit.add(m.shish, ring.translate(-244 - start - pitch * (i + 0.5), 0, s > 0 ? half : -half - 0.3));
+    }
+    for (let d = start; d < start + 5 * pitch; d += 5.1) for (const s of signs) g.box(m.shish, s * half - 0.35, s * half + 0.35, -1.2, -0.5, d, d + 0.8);
+  });
+}
+
+/** The gate of Tadi in the north. It has no lintel: two great stones lean on each other above it. Middos 2:3. */
+function tadiGate(w: Workshop): void {
+  const { kit: k, m } = w;
+  const at: V3 = [0, 0, -244];
+  const f = new Face(k, at, NORTH);
+  const [back, front] = [-0.4, MOUNT_WALL + 0.4];
+  const [peak, seat] = [14.8, 9.9];
+  // The wall follows the two stones in a point.
+  f.cut(m.limestone, polygon([[-9.5, 0], [-5.3, 0], [-5.3, 10.2], [0, peak + 0.5], [5.3, 10.2], [5.3, 0], [9.5, 0], [9.5, 13.4], [0, 22], [-9.5, 13.4]]), back, front);
+  const lean = Math.atan2(peak - seat, 5.1);
+  const thick = 2.7;
+  for (const s of signs) {
+    const [foot, rise] = [6.4, peak - 6.4 * Math.tan(lean)];
+    const slab: UV[] = [[s * 0.04, peak], [s * foot, rise], [s * (foot + thick * Math.sin(lean)), rise + thick * Math.cos(lean)], [s * 0.04, peak + thick / Math.cos(lean)]];
+    f.cut(m.shish, polygon(slab), back - 0.7, front + 0.9);
+    // Plain jambs under them.
+    f.box(m.shish, s * 5.75 - 0.75, s * 5.75 + 0.75, 0, 9.4, back - 0.3, front + 0.45);
+    f.box(m.shish, s * 5.75 - 0.95, s * 5.75 + 0.95, 0, 0.9, back - 0.45, front + 0.65);
+    // Coping on the slopes of the wall.
+    const [a, b] = [Math.atan2(8.6, 9.5), Math.hypot(8.6, 9.5)];
+    f.add(m.shish, block(b + 0.5, 0.55, front - back + 0.7).rotateZ(-s * a).translate(s * 4.85, 17.95, mid(back, front)));
+  }
+  gateSteps(f, m.limestone, 9.5, MOUNT_WALL, 4.5, () => 1.3);
+  fine(w, 'tadi-stones', 60, (kit) => {
+    const g = new Face(kit, at, NORTH);
+    // Drafted margins: a raised field on each of the two stones, on both sides of the gate.
+    for (const s of signs) for (const d of [back - 0.82, front + 0.88] as const) {
+      const [u, y] = [s * 3.75, peak - 3.75 * Math.tan(lean) + thick / 2 / Math.cos(lean) + 0.1];
+      g.add(m.shish, block(6.6, thick - 0.9, 0.2).rotateZ(-s * lean).translate(u, y, d));
+    }
+  });
+}
+
+/** The city of Shushan in relief, 18 amos wide and 4 high: its wall, its gate, terraces and the palace with its columns, between palms. */
+function shushanRelief(f: Face, stone: THREE.Material, y: number, d: number, out: 1 | -1, carved: boolean): void {
+  const relief = (u0: number, u1: number, lo: number, hi: number, depth: number): void =>
+    f.box(stone, u0, u1, y + lo, y + hi, Math.min(d, d + out * depth), Math.max(d, d + out * depth));
+  if (!carved) {
+    relief(-6.4, 6.4, 0, 1.15, 0.3);
+    relief(-3.6, 3.6, 1.15, 2.1, 0.24);
+    relief(-2.1, 2.1, 2.1, 3.5, 0.34);
+    for (const u of [-6.4, -4.1, 4.1, 6.4]) relief(u - 0.6, u + 0.6, 0, 2.5, 0.42);
+    return;
+  }
+  const battlement = (u0: number, u1: number, lo: number, depth: number): void => {
+    const n = Math.max(2, Math.round((u1 - u0) / 0.5));
+    for (let i = 0; i < n; i++) relief(u0 + ((i + 0.2) * (u1 - u0)) / n, u0 + ((i + 0.8) * (u1 - u0)) / n, lo, lo + 0.22, depth);
+  };
+  battlement(-3.5, -0.8, 1.15, 0.3);
+  battlement(0.8, 3.5, 1.15, 0.3);
+  for (const u of [-6.4, -4.1, 4.1, 6.4]) {
+    battlement(u - 0.65, u + 0.65, 2.5, 0.44);
+    relief(u - 0.7, u + 0.7, 2.32, 2.46, 0.5);
+    for (const h of [0.7, 1.5]) relief(u - 0.13, u + 0.13, h, h + 0.45, 0.5);
+  }
+  // The palace: six columns, a stepped roof, and a gate below it.
+  for (let i = 0; i < 6; i++) relief(-1.95 + i * 0.78 - 0.1, -1.95 + i * 0.78 + 0.1, 2.15, 3.2, 0.5);
+  relief(-2.3, 2.3, 3.2, 3.5, 0.52);
+  relief(-1.5, 1.5, 3.5, 3.72, 0.4);
+  const ring = new THREE.ExtrudeGeometry(archRing(0, y + 0.6, 0.5, 0.75), { depth: 0.14, bevelEnabled: false, curveSegments: 8 });
+  f.add(stone, ring.translate(0, 0, out > 0 ? d + 0.28 : d - 0.42));
+  for (const s of signs) relief(s * 0.625 - 0.125, s * 0.625 + 0.125, 0, 0.6, 0.42);
+  // Palms on both sides of the city, and the river before it.
+  for (const u of [-8.3, -7.6, 7.6, 8.3]) {
+    relief(u - 0.07, u + 0.07, 0.2, 1.9, 0.2);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 6) * Math.PI;
+      f.add(stone, new THREE.OctahedronGeometry(1).scale(0.42, 0.08, 0.09).rotateZ(a).translate(u + Math.cos(a) * 0.34, y + 1.95 + Math.sin(a) * 0.28, d + out * 0.14));
+    }
+  }
+  for (let i = 0; i < 30; i++) relief(-8.8 + i * 0.6, -8.8 + i * 0.6 + 0.42, i % 2 ? 0.02 : 0.1, i % 2 ? 0.1 : 0.18, 0.46);
+}
+
+/** The gate of Shushan in the east, with the picture of Shushan HaBirah above it. Middos 1:3. */
+function shushanGate(w: Workshop): void {
+  const { kit: k, m } = w;
+  const at: V3 = [244, 0, 0];
+  const f = new Face(k, at, EAST);
+  const [back, front, half] = [-0.4, MOUNT_WALL + 0.9, 10];
+  f.cut(m.limestone, polygon([[-half, 0], [-5, 0], [-5, 10], [5, 10], [5, 0], [half, 0], [half, 17], [-half, 17]]), back, front);
+  for (const s of signs) {
+    f.pilaster(m.shish, s * 8.4, 0.8, 0, 11.8, front, 0.5);
+    f.box(m.shish, s * 5.5 - 0.5, s * 5.5 + 0.5, 0, 10, front, front + 0.4);
+    f.box(m.shish, s * 5.5 - 0.5, s * 5.5 + 0.5, 0, 10, back - 0.4, back);
+  }
+  f.box(m.shish, -6.3, 6.3, 10, 11.5, front, front + 0.5);
+  f.box(m.shish, -6.3, 6.3, 10, 11.5, back - 0.5, back);
+  f.course(m.shish, half, 11.8, 12.4, back, front, 0.3);
+  f.course(m.shish, half, 16.5, 17.3, back, front, 0.6);
+  f.course(m.shish, half, 17.3, 17.7, back, front, 0.9);
+  // The picture stands on a darker field, so that it is seen from the plaza and from Har HaZeisim.
+  for (const [d, out] of [[front, 1], [back, -1]] as const) {
+    f.box(m.ashlar, -9.4, 9.4, 12.4, 16.5, Math.min(d, d + out * 0.06), Math.max(d, d + out * 0.06));
+    shushanRelief(f, m.shish, 12.45, d + out * 0.06, out, false);
+  }
+  gateSteps(f, m.limestone, 10, MOUNT_WALL, 4.5, () => 1.3);
+  fine(w, 'shushan-relief', 70, (kit) => {
+    const g = new Face(kit, at, EAST);
+    for (const [d, out] of [[front, 1], [back, -1]] as const) shushanRelief(g, m.shish, 12.45, d + out * 0.06, out, true);
+  });
+}
+
+/** What stands beside the gate of Nikanor: two small doors in its wall, two chambers, and the stores of the Levi'im below. Middos 1:4, 2:6. */
+const NIKANOR = {
+  /** The two pishpeshin: from the middle line to each edge, and their height. */
+  wicket: { a: 8.6, b: 11.6, h: 8 },
+  /** Doorways under Ezras Yisrael, by the middle of each. */
+  vaults: [17.5, 23.5], vaultHalf: 1.9, vaultHeight: 6,
+} as const;
+
+/** The wall between Ezras Nashim and Ezras Yisrael with all its openings, cut from one piece, so that no light shines through a joint. */
+function nikanorWall(f: Face, mat: THREE.Material, half: number, top: number, thick: number, nashim: number, yisrael: number): void {
+  const { wicket: { a, b, h }, vaults, vaultHalf, vaultHeight } = NIKANOR;
+  const wall = polygon([[-half, 0], [half, 0], [half, top], [-half, top]]);
+  wall.holes.push(new THREE.Path([[-5, yisrael], [-5, yisrael + 20], [5, yisrael + 20], [5, yisrael]].map(([u, y]) => new THREE.Vector2(u, y))));
+  const doorway = (c: number, r: number, y0: number, height: number): void => {
+    const hole = new THREE.Path().moveTo(c - r, y0);
+    hole.lineTo(c - r, y0 + height - r);
+    hole.absarc(c, y0 + height - r, r, Math.PI, 0, true);
+    hole.lineTo(c + r, y0);
+    wall.holes.push(hole);
+  };
+  for (const s of signs) {
+    doorway(s * mid(a, b), (b - a) / 2, yisrael, h);
+    for (const z of vaults) doorway(s * z, vaultHalf, nashim, vaultHeight);
+  }
+  f.cut(mat, wall, 0, thick, 8);
+}
+
+function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim: number, yisrael: number, top: number): void {
+  const { kit: k, m } = w;
+  const { wicket: { a, b, h }, vaults, vaultHalf: vh, vaultHeight } = NIKANOR;
+  const thick = x1 - x0;
+  // Faces towards Ezras Nashim. `u` runs to the north, so the north is on its positive side.
+  const high = new Face(k, [x0, yisrael, 0], EAST);
+  const low = new Face(k, [x0, nashim, 0], EAST);
+  const c = mid(a, b);
+  const r = (b - a) / 2;
+  nikanorWall(new Face(k, [x0, 0, 0], EAST), m.limestone, half, top, thick, nashim, yisrael);
+  for (const s of signs) {
+    const u = s * c;
+    for (const [d0, d1] of [[thick, thick + 0.35], [-0.35, 0]] as const) {
+      for (const e of signs) high.box(m.shish, u + e * (r + 0.3) - 0.3, u + e * (r + 0.3) + 0.3, 0, h - r, d0, d1);
+      high.cut(m.shish, archRing(u, h - r, r, r + 0.6), d0, d1, 8);
+    }
+    // The door of bronze on cedar stands in the middle of the wall, closed but for a hand.
+    high.box(m.bronze, u - r, u + r, 0.02, h - r, 1.1, 1.35);
+    const round = new THREE.Shape().moveTo(u - r, h - r);
+    round.absarc(u, h - r, r, Math.PI, 0, true);
+    high.cut(m.bronze, round.closePath(), 1.1, 1.35, 6);
+    // A landing on corbels leads from the top step of the fifteen to the small door.
+    high.box(m.shish, Math.min(s * 5, s * 12.4), Math.max(s * 5, s * 12.4), -0.6, 0.02, thick, thick + 1.25);
+    for (const z of [8, 10, 12]) high.box(m.limestone, s * z - 0.25, s * z + 0.25, -1.4, -0.6, thick, thick + 0.9);
+    // The stores under Ezras Yisrael open into Ezras Nashim.
+    for (const z of vaults) {
+      const v = s * z;
+      for (const e of signs) low.box(m.shish, v + e * (vh + 0.35) - 0.35, v + e * (vh + 0.35) + 0.35, 0, vaultHeight - vh, thick, thick + 0.4);
+      low.cut(m.shish, archRing(v, vaultHeight - vh, vh, vh + 0.7), thick, thick + 0.4, 8);
+      low.box(m.dark, v - vh, v + vh, 0, vaultHeight, 0, 0.06);
+      // One leaf of cedar stands open against the side of the doorway.
+      low.box(m.cedar, v + s * vh - (s > 0 ? 0.2 : 0), v + s * vh + (s > 0 ? 0 : 0.2), 0.03, vaultHeight - vh, 0.5, thick - 0.2);
+    }
+  }
+  fine(w, 'nikanor-doors', 55, (kit) => {
+    const [g, under] = [new Face(kit, [x0, yisrael, 0], EAST), new Face(kit, [x0, nashim, 0], EAST)];
+    for (const s of signs) {
+      const u = s * c;
+      for (const [face, out] of [[1.35, 1], [1.1, -1]] as const) {
+        const raise = (a0: number, b0: number, lo: number, hi: number, d: number): void => g.box(m.bronze, a0, b0, lo, hi, Math.min(face, face + out * d), Math.max(face, face + out * d));
+        for (const y of [0.3, 2.4, 4.4, 6.3]) raise(u - r, u + r, y, y + 0.3, 0.1);
+        for (const e of [-1, 0, 1]) raise(u + e * 1.32 - 0.12, u + e * 1.32 + 0.12, 0.1, h - r, 0.08);
+        for (const y of [0.45, 2.55, 4.55, 6.45]) for (let i = 0; i < 6; i++) g.add(m.bronze, new THREE.SphereGeometry(0.1, 6, 4).translate(u - 1.2 + i * 0.48, y, face + out * 0.1), false);
+        g.add(m.bronze, new THREE.TorusGeometry(0.24, 0.045, 6, 16).translate(u - s * 0.75, 3.6, face + out * 0.14), false);
+      }
+      for (const z of vaults) {
+        const v = s * z;
+        // A shelf with the harps, and lyres that lean below it.
+        under.box(m.cedar, v - vh, v + vh, 2.5, 2.66, 0.06, 1.1);
+        for (const e of signs) lyre(under, m.cedar, m.gold, v + e * 0.8, 2.66, 0.55, 0.85);
+        lyre(under, m.cedar, m.gold, v - s * 0.5, 0.05, 0.8, 1.15);
+        under.box(m.bronze, v - s * 0.5 + 0.9 * -s, v - s * 0.5 + 0.9 * -s + 0.16, 0.05, 2.3, 0.7, 0.86);
+        under.cut(m.shish, archRing(v, vaultHeight - vh, vh + 0.2, vh + 0.45), thick + 0.4, thick + 0.52, 8);
+      }
+    }
+  });
+}
+
+/** A kinor of cedar with golden strings, `size` amos high, that stands at (u, y). */
+function lyre(f: Face, wood: THREE.Material, strings: THREE.Material, u: number, y: number, d: number, size: number): void {
+  f.box(wood, u - 0.36 * size, u + 0.36 * size, y, y + 0.36 * size, d - 0.12, d + 0.12);
+  for (const e of signs) f.add(wood, new THREE.TorusGeometry(0.62 * size, 0.05 * size, 5, 8, 1.05).rotateZ(e > 0 ? -0.35 : Math.PI - 0.7).translate(u - e * 0.16 * size, y + 0.52 * size, d), false);
+  f.add(wood, new THREE.CylinderGeometry(0.05 * size, 0.05 * size, 1.15 * size, 6).rotateZ(Math.PI / 2).translate(u, y + size * 1.05, d), false);
+  for (let i = -2; i <= 2; i++) f.box(strings, u + i * 0.11 * size - 0.012, u + i * 0.11 * size + 0.012, y + 0.3 * size, y + 1.05 * size, d + 0.1, d + 0.124, false);
+}
+
+/** The chamber of Pinchas, who dressed the Kohanim, and that of those who made the Chavitin. Middos 1:4. */
+function nikanorChambers(w: Workshop, x0: number, x1: number, y: number): void {
+  const { m } = w;
+  chamber(w, x0, x1, -25, -13, y, 11, 's');
+  chamber(w, x0, x1, 13, 25, y, 11, 'n');
+  fine(w, 'nikanor-chambers', 45, (kit) => {
+    const c = mid(x0, x1);
+    // Pinchas: a wardrobe with folded garments, and tunics on a rail.
+    kit.slab(m.cedar, c - 2.6, c + 2.6, y, y + 6.4, -24.2, -22.8);
+    for (let shelf = 0; shelf < 4; shelf++) {
+      const lo = y + 0.5 + shelf * 1.45;
+      kit.slab(m.dark, c - 2.4, c + 2.4, lo, lo + 1.2, -22.82, -22.76);
+      for (let i = 0; i < 5; i++) {
+        kit.slab(m.linen, c - 2.2 + i * 0.92, c - 1.55 + i * 0.92, lo, lo + 0.42, -23, -22.35);
+        if ((i + shelf) % 2) kit.slab([m.wool, m.linen, m.tapestry][i % 3]!, c - 2.15 + i * 0.92, c - 1.6 + i * 0.92, lo + 0.42, lo + 0.62, -22.95, -22.4);
+      }
+    }
+    for (const s of signs) {
+      const x = c + s * 2.7;
+      kit.rod(m.cedar, [x, y + 4.4, -21.6], [x, y + 4.4, -15.4], 0.08);
+      for (let i = 0; i < 6; i++) kit.slab(m.linen, x - 0.45, x + 0.45, y + 1.2, y + 4.3, -21.1 + i * 1.0, -20.82 + i * 1.0);
+    }
+    // Chavitin: the hearth with its flat pan, the table, and the twelve cakes of the day.
+    kit.slab(m.limestone, c - 2.4, c + 2.4, y, y + 2, 22.4, 24.2);
+    kit.slab(m.dark, c - 1, c + 1, y + 0.3, y + 1.3, 22.36, 22.42);
+    kit.slab(EMBERS, c - 0.8, c + 0.8, y + 0.3, y + 0.42, 22.3, 22.38, false);
+    kit.lathe(m.bronze, c, y + 2, 23.3, [[0.001, 0.05], [0.95, 0.05], [1.02, 0.24], [1.08, 0.24], [1, 0], [0.001, 0]], 20);
+    kit.slab(m.shish, c - 2.9, c - 1.4, y + 1.7, y + 1.95, 15.6, 20.4);
+    for (const z of [16, 20]) kit.slab(m.shish, c - 2.6, c - 1.7, y, y + 1.7, z - 0.25, z + 0.25);
+    for (let i = 0; i < 12; i++) kit.cyl(m.bread, c - 2.5 + (i % 2) * 0.7, y + 1.95, 16.1 + Math.floor(i / 2) * 0.76, 0.29, 0.12, 10);
+    kit.lathe(m.bronze, c + 2.2, y, 17, [[0.001, 0], [0.4, 0], [0.62, 0.7], [0.35, 1.3], [0.42, 1.5]], 14);
+  });
+}
+
+/** A dome on a drum, with a ring of small windows below it and a stone knob on top. */
+function dome(w: Workshop, x: number, y: number, z: number, r: number, drum: number, rise: number, windows: number, seg = 32): void {
+  const { kit: k, m } = w;
+  k.cyl(m.shish, x, y, z, r + 0.5, 0.7, seg);
+  k.cyl(m.limestone, x, y + 0.7, z, r, drum - 1.4, seg);
+  k.cyl(m.shish, x, y + drum - 0.7, z, r + 0.55, 0.7, seg);
+  const curve: UV[] = range(9).map((i) => [Math.cos((i / 8) * (Math.PI / 2)) * (r + 0.1), Math.sin((i / 8) * (Math.PI / 2)) * rise]);
+  k.lathe(m.shish, x, y + drum, z, curve, seg, true);
+  k.lathe(m.shish, x, y + drum + rise - 0.1, z, [[r * 0.13, 0], [r * 0.1, r * 0.08], [r * 0.05, r * 0.1], [r * 0.085, r * 0.19], [0, r * 0.28]], 12);
+  for (let i = 0; i < windows; i++) {
+    const a = ((i + 0.5) / windows) * TAU;
+    k.add(m.dark, block(0.9, drum - 2.6, 0.16, 0, 0, r * Math.cos(Math.PI / seg) + 0.04).rotateY(a).translate(x, y + drum / 2, z));
+  }
+}
+
+/** A warm shine that is added to what is behind it: full in the middle of each disc, and nothing at its edge. */
+const GLOW = new THREE.MeshBasicMaterial({ name: 'era-hearth-glow', color: '#ff8a3a', vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+
+/** Coals that glow by themselves. */
+const EMBERS = new THREE.MeshStandardMaterial({ name: 'era-embers', color: '#31140a', emissive: '#ff5a14', emissiveIntensity: 1.6, roughness: 1 });
+
+function glowDisc(radius: number, strength: number): THREE.BufferGeometry {
+  const disc = new THREE.RingGeometry(0, radius, 22, 4);
+  const at = disc.getAttribute('position');
+  const colours = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) colours.fill(strength * (1 - Math.min(1, Math.hypot(at.getX(i), at.getY(i)) / radius)) ** 2, i * 3, i * 3 + 3);
+  disc.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  return disc;
+}
+
+/** Where Beis HaMoked stands: half within the Azarah and half outside, at the westernmost of the northern gates. */
+const MOKED = { x: -80, x0: -92, x1: -68, outer: 79.4, inner: 57 } as const;
+
+/**
+ * Beis HaMoked, the great domed chamber of the fire, where the Kohanim slept on stone ledges round the wall. Four small
+ * chambers open into it, and a row of stones marks where the holy half ends. Middos 1:6-8, Tamid 1:1.
+ */
+function beisHaMoked(w: Workshop, wall: number, floor: number): void {
+  const { kit: k, m } = w;
+  const { x, x0, x1 } = MOKED;
+  const [z0, z1] = [-MOKED.outer, -MOKED.inner];
+  const [t, top] = [2.2, 50];
+  const f = new Face(k, [x, floor, z1], SOUTH);
+  const gate: Bay = { c: 0, r: 5, spring: 13 };
+  // Foundation, three plain walls, and the front to the Azarah with its gate.
+  k.slab(m.limestone, x0, x1, 0, floor, z0, z1);
+  k.slab(m.limestone, x0, x1, floor, top, z0, z0 + t);
+  for (const [a, b] of [[x0, x0 + t], [x1 - t, x1]] as const) k.slab(m.limestone, a, b, floor, top, z0 + t, z1 - t);
+  f.cut(m.limestone, archedOutline(-12, 12, 0, top - floor, [gate]), -t, 0, 10);
+  f.cut(m.shish, archRing(0, gate.spring, 5, 6.1), 0, 0.35, 12);
+  for (const s of signs) {
+    f.box(m.shish, s * 5.55 - 0.55, s * 5.55 + 0.55, 0, gate.spring, 0, 0.35);
+    f.box(m.shish, s * 5.55 - 0.75, s * 5.55 + 0.75, gate.spring - 0.6, gate.spring, 0, 0.55);
+    for (const [z, d] of [[z1, 0.35], [z0, -0.35]] as const) k.slab(m.shish, x + s * 11 - 1, x + s * 11 + 1, z === z1 ? floor : 0, top - 1.4, Math.min(z, z + d), Math.max(z, z + d));
+  }
+  k.slab(m.pave, x0 + t, x1 - t, floor, floor + 0.05, z0 + t, z1 - t);
+  k.slab(m.pave, x - 5, x + 5, floor, floor + 0.05, z1 - t, z1);
+  // The gate to the Chel in the north.
+  const north = new Face(k, [x, 0.05, z0], NORTH);
+  north.box(m.cedar, -4, 4, 0, 15, 0, 0.15);
+  for (const y of [1.2, 5, 8.8, 12.6]) north.box(m.bronze, -4, 4, y, y + 0.5, 0.15, 0.22);
+  for (const s of signs) north.box(m.shish, s * 4.7 - 0.7, s * 4.7 + 0.7, 0, 15, 0, 0.5);
+  north.box(m.shish, -6, 6, 15, 16.6, 0, 0.6);
+  north.box(m.dark, -0.06, 0.06, 0, 15, 0.14, 0.17);
+  // Cornice, the square base of the dome, and the dome.
+  const belt = (y0: number, y1: number, d: number): void => k.slab(m.shish, x0 - d, x1 + d, y0, y1, z0 - d, z1 + d);
+  belt(top - 1.4, top - 0.6, 0.4);
+  belt(top - 0.6, top + 0.2, 0.85);
+  const middle = mid(z0, z1);
+  dome(w, x, top + 0.2, middle, 10.2, 4.4, 9.6, 12);
+  k.slab(m.limestone, x0 + t, x1 - t, top - 8, top - 1.4, z0 + t, z1 - t); // the ceiling
+  // The fire in the middle of the house: a round hearth with embers.
+  const hearth: V3 = [x, floor + 0.05, middle];
+  k.lathe(m.limestone, ...hearth, [[2.5, 0], [2.5, 0.8], [2.35, 1], [1.9, 1], [1.8, 0.65], [0.001, 0.65]], 20, true);
+  const embers = new THREE.Mesh(new THREE.SphereGeometry(1.8, 14, 4, 0, TAU, 0, Math.PI / 2).scale(1, 0.34, 1).translate(hearth[0], hearth[1] + 0.6, hearth[2]), EMBERS);
+  tagSource(embers, k.source);
+  const glow = new THREE.Mesh(mergeGeometries([
+    glowDisc(8.6, 0.5).rotateX(-Math.PI / 2).translate(x, floor + 0.12, middle),
+    glowDisc(9, 0.34).translate(x, floor + 5, z0 + t + 0.12),
+    glowDisc(8, 0.2).rotateY(Math.PI / 2).translate(x0 + t + 0.12, floor + 5, middle),
+    glowDisc(8, 0.2).rotateY(-Math.PI / 2).translate(x1 - t - 0.12, floor + 5, middle),
+    glowDisc(3.4, 0.5).translate(x, floor + 2.6, middle),
+  ], false)!, GLOW);
+  glow.raycast = () => undefined;
+  embers.name = 'moked-embers';
+  glow.name = 'moked-glow';
+  w.solids.add(embers, glow);
+  // The wall of the Azarah meets the house on both sides, with its coping.
+  k.slab(m.shish, x0 - 0.3, x0, wall, wall + 0.9, -70.8, -67.2);
+  k.slab(m.shish, x1, x1 + 0.3, wall, wall + 0.9, -70.8, -67.2);
+  fine(w, 'moked-rooms', 70, (kit) => {
+    const y = floor + 0.05;
+    const [a, b, c, d] = [x0 + t, x1 - t, z0 + t, z1 - t];
+    // Stone ledges along the walls, on which the elders of the watch slept. Their bedding lies on them.
+    for (const [e, n] of [[a, a + 1.7], [b - 1.7, b]] as const) {
+      kit.slab(m.limestone, e, n, y, y + 0.8, middle - 3, middle + 3);
+      for (const z of [-1.7, 1.2]) kit.slab(m.linen, e + 0.25, n - 0.2, y + 0.8, y + 0.98, middle + z - 0.9, middle + z + 0.9);
+    }
+    kit.slab(m.limestone, x - 5, x + 5, y, y + 0.8, c, c + 1.7);
+    kit.slab(m.limestone, x - 5, x + 5, y + 0.8, y + 1.6, c, c + 0.8);
+    // Four small chambers, two on each side.
+    for (const s of signs) for (const z of [c + 3.2, d - 3.2]) {
+      const g = new Face(kit, [s < 0 ? a : b, y, z], s < 0 ? EAST : WEST);
+      g.box(m.cedar, -1.4, 1.4, 0, 6, 0, 0.14);
+      for (const e of signs) g.box(m.shish, e * 1.75 - 0.35, e * 1.75 + 0.35, 0, 6, 0, 0.35);
+      g.box(m.shish, -2.4, 2.4, 6, 6.9, 0, 0.42);
+      g.add(m.bronze, new THREE.TorusGeometry(0.22, 0.045, 6, 14).translate(0.85, 3, 0.2), false);
+    }
+    // Heads of stone in a row, between the holy and the common. The line is that of the wall of the Azarah.
+    for (let i = 0; i < 24; i++) kit.slab(i % 2 ? m.marmora : m.shish, a + 0.2 + i * 0.8, a + 0.75 + i * 0.8, y, y + 0.04, -67.75, -67.2);
+    // Two leaves of cedar with gold stand open in the passage.
+    for (const s of signs) {
+      const [e, n] = s < 0 ? [x - 5, x - 4.75] : [x + 4.75, x + 5];
+      kit.slab(m.cedar, e, n, y, y + 12.6, z1 - t - 4.6, z1 - 0.2);
+      for (const h of [0.4, 4.4, 8.4, 12]) kit.slab(m.gold, s < 0 ? n : e - 0.08, s < 0 ? n + 0.08 : e, y + h, y + h + 0.25, z1 - t - 4.5, z1 - 0.3);
+    }
+    const front = new Face(kit, [x, floor, z1], SOUTH);
+    carvedArch(front, m.shish, gate, 0.33, 1.1);
+    carvedFrieze(front, m.shish, 11.4, 29.4, 31.6, 0);
+    for (const h of [29, 31.6]) front.box(m.shish, -12, 12, h, h + 0.4, 0, 0.3);
+    // Logs beside the hearth.
+    const rng = seededRandom(613);
+    for (let i = 0; i < 9; i++) kit.rod(m.cedar, [x + 3.6, y + 0.25 + Math.floor(i / 4) * 0.46, middle - 1 + (i % 4) * 0.5], [x + 6 + rng() * 0.5, y + 0.25 + Math.floor(i / 4) * 0.46, middle - 1 + (i % 4) * 0.5], 0.22, 7);
+    for (let i = 0; i < 5; i++) {
+      const q = (i / 5) * TAU;
+      kit.rod(m.cedar, [x + Math.cos(q) * 1.5, y + 0.85, middle + Math.sin(q) * 1.5], [x - Math.cos(q) * 0.3, y + 1.75, middle - Math.sin(q) * 0.3], 0.17, 7);
+    }
+  });
+}
+
+/** The house of immersion on the roof of the Water Gate, where the Kohen Gadol bathes first on Yom Kippur. Middos 1:4, Yoma 3:3. */
+function beisHaTevilah(w: Workshop, x: number, y: number, z: number): void {
+  const { kit: k, m } = w;
+  const [half, deep, h, t] = [5.4, 4.8, 7.6, 0.7];
+  const [x0, x1, z0, z1] = [x - half, x + half, z - deep, z + deep];
+  k.slab(m.limestone, x0, x1, y - 1, y, z0, z1);
+  for (const u of [-4.4, -1.5, 1.5, 4.4]) for (const s of signs) k.slab(m.shish, x + u - 0.35, x + u + 0.35, y - 2.1, y - 1, s < 0 ? z0 + 0.3 : z + 1.8, s < 0 ? z - 1.8 : z1 - 0.3);
+  // An arched doorway on the wall in the west, and an arched window over the water to the Azarah.
+  const window: Bay = { c: 0.8, r: 1.6, spring: 4.2 };
+  const north = new Face(k, [x, y, z0], NORTH);
+  const west = new Face(k, [x0, y, z], WEST);
+  north.cut(m.limestone, archedOutline(-half, half, 1.5, h, [{ ...window, c: -2.4 }, { ...window, c: 2.4 }]), -t, 0);
+  north.box(m.limestone, -half, half, 0, 1.5, -t, 0);
+  west.cut(m.limestone, archedOutline(-deep + t, deep - t, 0, h, [{ c: 0, r: 1.5, spring: 4.4 }]), -t, 0);
+  west.cut(m.shish, archRing(0, 4.4, 1.5, 2), 0, 0.2);
+  for (const c of [-2.4, 2.4]) north.cut(m.shish, archRing(c, window.spring, window.r, window.r + 0.45), 0, 0.2);
+  k.slab(m.limestone, x0, x1, y, y + h, z1 - t, z1);
+  k.slab(m.limestone, x1 - t, x1, y, y + h, z0 + t, z1 - t);
+  k.slab(m.shish, x0 - 0.35, x1 + 0.35, y + h, y + h + 0.7, z0 - 0.35, z1 + 0.35);
+  dome(w, x, y + h + 0.7, z, 3.9, 2.9, 3.5, 0, 24);
+  // The bath, with a rim of marble and steps into the water.
+  const [bx0, bx1, bz0, bz1] = [x - 1.6, x + 4.2, z - 2.8, z + 2.8];
+  k.ring(m.shish, bx0, bx1, bz0, bz1, 0.35, y, y + 1.5);
+  k.add(w.water, new THREE.PlaneGeometry(bx1 - bx0, bz1 - bz0).rotateX(-Math.PI / 2).translate(mid(bx0, bx1), y + 1.2, z), false);
+  fine(w, 'tevilah-linen', 45, (kit) => {
+    // A sheet of linen hangs between him and the people. Yoma 3:4.
+    kit.rod(m.cedar, [x - 2.6, y + 4.6, z0 + t], [x - 2.6, y + 4.6, z1 - t], 0.07);
+    kit.slab(m.linen, x - 2.64, x - 2.56, y + 0.9, y + 4.56, z + 0.4, z + 3.6);
+    for (let i = 0; i < 3; i++) kit.slab(m.shish, x - 2.0 - i * 0.4, x - 1.95, y, y + 1.2 - i * 0.4, z - 2.6, z - 1);
+    for (let i = 0; i < 3; i++) kit.slab(m.linen, x + 0.2 + i * 1.3, x + 1.1 + i * 1.3, y + 1.5, y + 1.75, bz1, bz1 + 0.35);
+  });
 }
 
 function buildSheni(store: Store): BuiltEra {
@@ -2812,16 +3889,25 @@ function buildSheni(store: Store): BuiltEra {
   const court = lv.kohanim + 0.04;
 
   // --- Har HaBayis: wall, five gates, stoas ---------------------------------------------------
-  const gateHole = (c: number): Hole => ({ a: c - 5, b: c + 5, y0: 0, y1: 10 });
   w.about('har_habayis', () => {
-    k.ring(m.limestone, -244, 244, -244, 244, 6, 0, 12, {
-      e: [gateHole(0)], // Shushan
-      w: [gateHole(0)], // Kiponus
-      n: [gateHole(0)], // Tadi
-      s: [gateHole(-20), gateHole(20)], // the two Huldah gates
-    });
-    k.ring(m.shish, -243.7, 243.7, -243.7, 243.7, 6.6, 12, 12.9);
+    // Each gate brings its own piece of the wall. `half` is half its width. The wall reaches a little into it, so that no light comes through the joint.
+    const gap = (c: number, half: number): Hole => ({ a: c - half + 0.1, b: c + half - 0.1, y0: 0, y1: 99 });
+    // The wall in the east is low, so that the Kohen who burns the Parah on Har HaZeisim sees the doorway of the Heichal above it. Middos 2:4.
+    const low = 6.4;
+    for (const [mat, jut, y0, y1, east0, east1] of [[m.limestone, 0, 0, 12, 0, low], [m.shish, 0.3, 12, 12.9, low, low + 0.8]] as const) {
+      const [a, b] = [244 - jut, 250 + jut];
+      k.wall(mat, 'x', -b, b, -b, -a, y0, y1, [gap(0, 9.5)]); // Tadi
+      k.wall(mat, 'x', -b, b, a, b, y0, y1, [gap(-20, 11), gap(20, 11)]); // the two gates of Chuldah
+      k.wall(mat, 'z', -a, a, -b, -a, y0, y1, [gap(0, 10.5)]); // Kiponus
+      k.wall(mat, 'z', -a, a, a, b, east0, east1, [gap(0, 10)]); // Shushan
+    }
     stoas(w);
+    chuldahGate(w, -20, [{ c: -4, r: 3, spring: 8 }, { c: 4, r: 3, spring: 8 }], 7, 0.95);
+    chuldahGate(w, 20, [{ c: -6.5, r: 2.5, spring: 8 }, { c: 0, r: 2.5, spring: 8 }, { c: 6.5, r: 2.5, spring: 8 }], 9, 0.62);
+    southernSteps(w);
+    kiponusGate(w);
+    tadiGate(w);
+    shushanGate(w);
   });
 
   // --- Chel, steps and Soreg ----------------------------------------------------------------
@@ -2863,7 +3949,9 @@ function buildSheni(store: Store): BuiltEra {
         logs.push(mx([px, lv.nashim + 0.35 + row * 0.54, -HALF + 14 + rng() * 0.5], [Math.PI / 2, 0, rng() * 0.08], [0.28 + rng() * 0.05, 3.6 + rng() * 0.5, 0.28 + rng() * 0.05]));
       }
     }
-    batch(w, m.cedar, new THREE.CylinderGeometry(1, 1.06, 1, 9), logs, 'etzim-logs');
+    batch(w, m.cedar, new THREE.CylinderGeometry(1, 1.06, 1, 9), logs, 'etzim-logs', { far: [{ shape: new THREE.CylinderGeometry(1, 1.06, 1, 5).toNonIndexed(), from: 34 }] })!.castShadow = false;
+    // Each pile throws the shadow of one block.
+    w.solids.add(shadowOf(block(4.4, 2.2, 3.8), range(4).map((pile) => mx([nz.x1 - 31 + pile * 6.4, lv.nashim + 1.1, -HALF + 14.25]))));
     galleries(w, nz.x0 + 0.4, nz.x1, HALF, lv.nashim);
   });
   for (const s of signs) w.person(`usher-${s}`, [nz.x1 - 3.4, lv.nashim + 0.04, s * 7.4], WEST);
@@ -2872,8 +3960,8 @@ function buildSheni(store: Store): BuiltEra {
   w.about('sheni_nikanor_fifteen_steps', () => {
     for (let i = 1; i <= 15; i++) {
       const r = 6 + 0.5 * (15 - i);
-      k.add(m.shish, new THREE.CylinderGeometry(r, r, 0.5 * i - 0.1, 72, 1, false, 0, Math.PI).translate(nz.x0, lv.nashim + 0.25 * i - 0.05, 0));
-      k.add(m.marmora, new THREE.CylinderGeometry(r + 0.05, r + 0.05, 0.1, 72, 1, false, 0, Math.PI).translate(nz.x0, lv.nashim + 0.5 * i - 0.05, 0));
+      k.add(m.shish, new THREE.CylinderGeometry(r, r, 0.5 * i - 0.1, 48, 1, false, 0, Math.PI).translate(nz.x0, lv.nashim + 0.25 * i - 0.05, 0));
+      k.add(m.marmora, new THREE.CylinderGeometry(r + 0.05, r + 0.05, 0.1, 48, 1, false, 0, Math.PI).translate(nz.x0, lv.nashim + 0.5 * i - 0.05, 0));
     }
   });
   // The Levi'im of Simchas Beis HaSho'evah, with harps, on both sides of the way up.
@@ -2894,16 +3982,17 @@ function buildSheni(store: Store): BuiltEra {
   w.about('azarah', () => {
     k.slab(m.limestone, az.x0 - T, 10, 0, lv.kohanim, -HALF - T, HALF + T);
     k.slab(m.pave, az.x0, 10, lv.kohanim, court, -HALF, HALF);
-    k.slab(m.limestone, 14, nz.x0, 0, lv.yisrael, -HALF - T, HALF + T);
+    k.slab(m.limestone, 14, az.x1, 0, lv.yisrael, -HALF - T, HALF + T);
     k.slab(m.pave, 14, az.x1, lv.yisrael, lv.yisrael + 0.04, -HALF, HALF);
     k.slab(m.shish, az.x1, nz.x0, lv.yisrael, lv.yisrael + 0.02, -5, 5);
     k.wall(m.limestone, 'z', -HALF, HALF, az.x0 - T, az.x0, 0, wallTop);
-    k.wall(m.limestone, 'x', az.x0 - T, az.x1, -HALF - T, -HALF, 0, wallTop);
+    const moked: Hole = { a: MOKED.x0 + 0.1, b: MOKED.x1 - 0.1, y0: 0, y1: 999 };
+    k.wall(m.limestone, 'x', az.x0 - T, az.x1, -HALF - T, -HALF, 0, wallTop, [moked]);
     // The wall is left open where Lishkas HaGazis passes through it.
     k.wall(m.limestone, 'x', az.x0 - T, az.x1, HALF, HALF + T, 0, wallTop, [{ a: -119.2, b: -100.8, y0: lv.kohanim, y1: 999 }]);
     for (const s of signs) {
       const [za, zb] = s < 0 ? [-HALF - T - 0.3, -HALF + 0.3] : [HALF - 0.3, HALF + T + 0.3];
-      k.wall(m.shish, 'x', az.x0 - T - 0.3, az.x1, za, zb, wallTop, wallTop + 0.9, s > 0 ? [{ a: -119.2, b: -100.8, y0: 0, y1: 999 }] : []);
+      k.wall(m.shish, 'x', az.x0 - T - 0.3, az.x1, za, zb, wallTop, wallTop + 0.9, [s > 0 ? { a: -119.2, b: -100.8, y0: 0, y1: 999 } : moked]);
     }
     k.slab(m.shish, az.x0 - T - 0.3, az.x0 + 0.3, wallTop, wallTop + 0.9, -HALF + 0.3, HALF - 0.3);
   });
@@ -2916,6 +4005,7 @@ function buildSheni(store: Store): BuiltEra {
     const studs: THREE.Matrix4[] = [];
     for (const s of signs) {
       for (const x of [-80, -50, -20]) {
+        if (s < 0 && x === MOKED.x) continue; // Beis HaMoked has its own gate
         const zf = s * HALF;
         const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
           k.slab(mat, a, b, court + lo, court + hi, Math.min(zf, zf - s * d), Math.max(zf, zf - s * d));
@@ -2936,7 +4026,7 @@ function buildSheni(store: Store): BuiltEra {
         out(m.gold, x - 5.7, x + 5.7, 20, 20.5, 0.9);
       }
     }
-    batch(w, m.gold, new THREE.SphereGeometry(0.14, 8, 6), studs, 'azarah-gate-studs');
+    batch(w, m.gold, new THREE.SphereGeometry(0.14, 8, 6), studs, 'azarah-gate-studs', { far: [{ shape: farKnop(0.14), from: 16 }] });
   });
   // --- The gate of Nikanor, whose doors stayed of Corinthian bronze. Middos 2:3, Yoma 38a ------
   w.about('corinthian_bronze', () => {
@@ -2954,9 +4044,12 @@ function buildSheni(store: Store): BuiltEra {
     openLeaves(w, m.bronze, az.x1 - 0.4, y, 5, 20, m.nikanor);
   });
   w.about('sheni_nikanor_fifteen_steps', () => {
-    k.wall(m.limestone, 'z', -HALF - T, HALF + T, az.x1, nz.x0, 0, eastTop, [{ a: -5, b: 5, y0: lv.yisrael, y1: lv.yisrael + 20 }]);
     k.wall(m.shish, 'z', -HALF - T, HALF + T, az.x1 - 0.3, nz.x0 + 0.3, eastTop, eastTop + 0.8, []);
+    nikanorDoors(w, az.x1, nz.x0, HALF + T, lv.nashim, lv.yisrael, eastTop);
+    nikanorChambers(w, az.x1 - 8, az.x1, lv.yisrael);
   });
+  w.about('avodah_guards', () => beisHaMoked(w, wallTop, lv.kohanim));
+  w.about('inner_gates', () => beisHaTevilah(w, -20, wallTop + 0.9, HALF + T / 2));
 
   // --- Six chambers: HaMelach, HaParvah, HaMedichin in the north; HaEtz, HaGolah, HaGazis in the south
   const cy = lv.kohanim;
@@ -3113,6 +4206,7 @@ function buildSheni(store: Store): BuiltEra {
     }
   });
   // --- Heichal furnishings ---------------------------------------------------------------------
+  w.screens = { x0: -151, x1: E - 0.1, half: 45.1, top: lowerTop + 0.1, gaps: [{ x: -113.5, open: 2.3 }, { x: -70, open: 5, top: U + 20 }, { x: -53.5, open: 10, top: lowerTop }] };
   w.menorahs([{ at: [-100, floor, 7.5] }], 'menorah', [0]);
   w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5] });
   shulchan(w, [-100, floor, -7.5]);
