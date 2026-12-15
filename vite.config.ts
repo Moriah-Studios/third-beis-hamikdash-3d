@@ -13,11 +13,15 @@ export default defineConfig({
     chunkSizeWarningLimit: 1600,
     rollupOptions: {
       output: {
-        // Rolldown follows dependencies recursively in manualChunks. Let
-        // import() split the four optional entries so they stay off the
-        // preload list and cannot pull shared scene code into a lazy chunk.
-        manualChunks(id) {
-          if (id.includes('/node_modules/three/') && !id.endsWith('/GLTFExporter.js')) return 'three-vendor';
+        // Rolldown's manualChunks equivalent. Keep shared dimensions and era
+        // data out of the optional chunks so neither is preloaded at boot.
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: 'three-vendor', test: /\/node_modules\/three\/(?!.*\/GLTFExporter\.js$)/ },
+            { name: 'present-day', test: /\/src\/builders\/presentDayMount\.ts$/ },
+            { name: 'vr-xr', test: /\/src\/engine\/vrController\.ts$/ },
+          ],
         },
         chunkFileNames({ name }) {
           const lazy: Record<string, string> = {

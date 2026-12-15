@@ -106,6 +106,9 @@ html[lang='he'] {
 .hud-icon { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .hud .hud-icon { min-width: 32px; padding: 0 7px; }
 .hud-icon-label { display: none; }
+@media (min-width: 1400px) {
+  [data-ref='vr'] .hud-icon-label { display: inline; }
+}
 [data-ref='sound'] .wave, [data-ref='sound'][aria-pressed='true'] .mute { display: none; }
 [data-ref='sound'][aria-pressed='true'] .wave { display: inline; }
 [dir='rtl'] :is([data-ref='stagePrev'], [data-ref='stageNext'], [data-ref='sound']) svg { transform: scaleX(-1); }
@@ -550,6 +553,8 @@ html[lang='he'] {
   z-index: 4;
   top: 70px;
   left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 24px);
   margin: 0;
   padding: 7px 16px;
   border: 1px solid var(--hud-hair);
@@ -615,6 +620,24 @@ body.deterministic.is-ready #loader { display: none; }
 .hud .dispute .hud-button { min-height: 28px; }
 .choice-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 
+.today-card {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 10px;
+  background: rgba(212, 175, 55, 0.055);
+  border: 1px solid var(--hud-hair);
+  border-radius: 10px;
+}
+.today-card .hud-segment { border-radius: 999px; }
+.today-card .hud-segment button { flex: 1 1 auto; min-height: 34px; }
+.today-opacity { display: flex; align-items: center; gap: 10px; font-size: 0.78rem; }
+.today-opacity input { flex: 1; min-width: 0; height: 28px; margin: 0; accent-color: var(--hud-gold); cursor: pointer; }
+.today-opacity span { min-width: 5ch; text-align: end; font-variant-numeric: tabular-nums; color: var(--hud-gold); }
+.hud:lang(he) .today-opacity { font-size: 0.95rem; }
+.today-landmarks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.hud .today-landmarks .hud-button { padding: 4px 6px; line-height: 1.25; border-radius: 6px; white-space: normal; text-wrap: balance; }
+.today-landmarks button:last-child { grid-column: 1 / -1; }
 .era-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-top: 12px; }
 .src-panel .era-period { margin-top: 14px; font-size: 0.76rem; line-height: 1.45; color: var(--hud-dim); }
 .hud:lang(he) .era-period { font-size: 0.92rem; }
@@ -1059,6 +1082,8 @@ body.deterministic.is-ready #loader { display: none; }
   .src-detail article { padding: 10px 14px 20px; }
   .src-title-he { font-size: 1.6rem; }
   .src-panel { padding: 8px 14px 20px; }
+  .today-card { gap: 6px; }
+  .hud .today-card button { min-height: 40px; }
   .era-cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
   .era-matrix { max-height: none; }
   .hud .hud-stage .stage-citations { font-size: 0.9rem; }
