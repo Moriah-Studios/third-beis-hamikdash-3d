@@ -926,6 +926,21 @@ body.deterministic.is-ready #loader { display: none; }
 .fb-status[data-kind='ok'] { color: #a9d9a0; }
 .fb-status[data-kind='error'] { color: #f0a08f; }
 .fb-note { margin: 0; font-size: 0.72rem; line-height: 1.5; color: var(--hud-dim); }
+/* Spam trap: out of sight and out of reach for people, there for bots to fill. */
+.fb-hp { position: absolute !important; inset-inline-start: -9999px; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+/* Contact is a plain text field like the others. */
+.fb-field input[name='contact'] { text-overflow: ellipsis; }
+/* The copy button stands out when sending is not possible. */
+.hud .fb-secondary.is-nudged { background: rgba(212, 175, 55, 0.2); box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.45); color: var(--hud-ivory); }
+.hud .fb-button:disabled { opacity: 0.65; cursor: progress; }
+/* Thank-you state */
+.fb-thanks { display: grid; justify-items: center; gap: 12px; padding: 34px 24px calc(30px + env(safe-area-inset-bottom)); text-align: center; }
+.fb-thanks-mark { color: var(--hud-gold); }
+.fb-thanks-title { margin: 0; font: 500 1.24rem/1.35 var(--font-display); color: var(--hud-ivory); }
+.fb-thanks-body { margin: 0 0 8px; max-width: 34em; font: 400 1.04rem/1.45 var(--font-serif); color: var(--hud-dim); }
+.fb-thanks .fb-button { flex: none; min-width: 160px; }
+.fb-modal:lang(he) .fb-thanks-title { font-family: var(--font-hebrew); font-size: 1.3rem; }
+.fb-modal:lang(he) .fb-thanks-body { font-family: var(--font-hebrew); font-size: 1.1rem; }
 
 /* A link under the last paragraph of each source card. */
 .src-report-row { margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid rgba(212, 175, 55, 0.18); }

@@ -1,9 +1,11 @@
 /**
- * Feedback, issue and suggestion reporter. English and Hebrew, no backend.
+ * Feedback, issue and suggestion reporter. English and Hebrew.
  *
- * The report is plain Markdown. It leaves the page in one of two ways: a new
- * GitHub issue that is filled in already, or the clipboard. Nothing is sent from
- * here, and the reader reviews the text before anything is posted.
+ * The visitor writes a report and presses one button. The page sends it to the
+ * site's own feedback endpoint (`/api/feedback`, or `VITE_FEEDBACK_ENDPOINT`),
+ * which files it privately. The visitor sees only a thank-you. When the
+ * endpoint is not reachable from the host, the same report can be copied as
+ * plain Markdown instead.
  *
  * Every word is written once for each language. In Hebrew no Latin letter is
  * shown in the interface or written into the report text. The only Latin text
@@ -35,8 +37,8 @@ const WORDS = {
   heading: ['Feedback, Issues & Suggestions', 'משוב, דיווח על תקלות והצעות'],
   kicker: ['Third Beis HaMikdash', 'בית המקדש השלישי'],
   lede: [
-    'Help us make the model more accurate and more beautiful. Nothing is sent from this page. You read the report first, then choose where it goes.',
-    'עזרו לנו לדייק את הדגם ולשפר אותו. דבר אינו נשלח מהדף הזה. קודם קוראים את הדיווח, ואחר כך בוחרים לאן לשלוח אותו.',
+    'Help us make the model more accurate and more beautiful. Your report goes straight to the team. No account is needed.',
+    'עזרו לנו לדייק את הדגם ולשפר אותו. הדיווח מגיע ישירות אל הצוות, ואין צורך בחשבון.',
   ],
   close: ['Close', 'סגירה'],
   type: ['Type of report', 'סוג הפנייה'],
@@ -81,21 +83,42 @@ const WORDS = {
   sequence: ['Sequence', 'סדר עבודה'],
   quality: ['Quality', 'איכות'],
   detail: ['Detail', 'פרט'],
-  submit: ['Submit via GitHub Issues', 'פתיחת פנייה בגיטהאב'],
+  contact: ['Contact', 'פרטי קשר'],
+  contactPlaceholder: ['Name or email (optional)', 'שם או דוא״ל (אופציונלי)'],
+  submit: ['Send Feedback', 'שליחת משוב'],
+  sending: ['Sending...', 'שולח...'],
   copy: ['Copy Report', 'העתקת הדיווח'],
   note: [
-    'GitHub opens in a new tab with the report filled in. A free GitHub account is needed to post it.',
-    'גיטהאב ייפתח בלשונית חדשה והדיווח יהיה מולא מראש. לפרסום נדרש חשבון גיטהאב חינמי.',
+    'Your report is sent privately to the project team. Your contact details are used only to reply to you.',
+    'הדיווח נשלח באופן פרטי לצוות הפרויקט. פרטי הקשר ישמשו רק כדי להשיב לכם.',
   ],
   copied: ['Copied to clipboard', 'הדיווח הועתק ללוח'],
-  copyFailed: ['Copying is not available here. Use “Submit via GitHub Issues” instead.', 'ההעתקה אינה זמינה כאן. אפשר להשתמש בפתיחת פנייה בגיטהאב.'],
-  opening: ['Opening GitHub in a new tab…', 'גיטהאב נפתח בלשונית חדשה…'],
+  copyFailed: ['Copying is not available here. Please select the text of your report and copy it by hand.', 'ההעתקה אינה זמינה כאן. אפשר לסמן את הטקסט של הדיווח ולהעתיק אותו ידנית.'],
+  unavailable: [
+    'Direct submission isn’t available from this host yet — you can copy your formatted report below.',
+    'שליחה ישירה אינה זמינה משרת זה כעת — ניתן להעתיק את הדיווח המלא למטה.',
+  ],
+  rateLimited: [
+    'Too many reports were sent from this connection. Please wait a few minutes, or copy your report below.',
+    'נשלחו יותר מדי דיווחים מהחיבור הזה. נא להמתין כמה דקות, או להעתיק את הדיווח למטה.',
+  ],
+  sendFailed: [
+    'We could not send your report right now. Please try again in a moment, or copy your report below.',
+    'לא הצלחנו לשלוח את הדיווח כעת. נא לנסות שוב בעוד רגע, או להעתיק את הדיווח למטה.',
+  ],
+  thanksTitle: ['Thank you! Your feedback has been received.', 'תודה! המשוב שלך התקבל.'],
+  thanksBody: [
+    'Every report helps make the model more accurate. We read each one with care.',
+    'כל דיווח עוזר לדייק את הדגם. אנו קוראים כל דיווח בעיון.',
+  ],
+  done: ['Done', 'סגירה'],
   // Report text
   rTitle: ['Title', 'כותרת'],
   rCategory: ['Category', 'סוג הפנייה'],
   rDescription: ['Description', 'תיאור'],
   rSource: ['Torah source (mareh makom)', 'מראה מקום'],
   rDetail: ['Detail', 'פרט'],
+  rContact: ['Contact', 'פרטי קשר'],
   rView: ['3D view', 'זווית התלת־ממד'],
   rViewOpen: ['Open this exact view', 'פתיחת הזווית המדויקת'],
   rContext: ['Scene', 'מצב התצוגה'],
@@ -103,10 +126,6 @@ const WORDS = {
   rViewport: ['Viewport', 'גודל החלון'],
   rBrowser: ['Browser', 'דפדפן'],
   rNone: ['No description was written.', 'לא נכתב תיאור.'],
-  rClipped: [
-    '… (shortened to fit the link. Use “Copy Report” for the full text.)',
-    '… (קוצר בגלל מגבלת אורך הקישור. להעתקת הטקסט המלא השתמשו ב״העתקת הדיווח״.)',
-  ],
   tagTorah: ['Torah accuracy', 'דיוק תורני'],
   tagVisual: ['Visual', 'נראות'],
   tagBug: ['Bug', 'תקלה'],
@@ -121,20 +140,23 @@ for (const [key, pair] of Object.entries(WORDS)) {
 
 const word = (lang: Lang, key: Key): string => WORDS[key][lang === 'he' ? 1 : 0];
 
-const CATEGORIES: readonly { id: FeedbackCategory; label: Key; hint: Key; tag: Key; github: string }[] = [
-  { id: 'torah', label: 'torah', hint: 'torahHint', tag: 'tagTorah', github: 'torah-accuracy' },
-  { id: 'visual', label: 'visual', hint: 'visualHint', tag: 'tagVisual', github: 'visual-realism' },
-  { id: 'bug', label: 'bug', hint: 'bugHint', tag: 'tagBug', github: 'bug' },
-  { id: 'suggestion', label: 'suggestion', hint: 'suggestionHint', tag: 'tagSuggestion', github: 'enhancement' },
+const CATEGORIES: readonly { id: FeedbackCategory; label: Key; hint: Key; tag: Key }[] = [
+  { id: 'torah', label: 'torah', hint: 'torahHint', tag: 'tagTorah' },
+  { id: 'visual', label: 'visual', hint: 'visualHint', tag: 'tagVisual' },
+  { id: 'bug', label: 'bug', hint: 'bugHint', tag: 'tagBug' },
+  { id: 'suggestion', label: 'suggestion', hint: 'suggestionHint', tag: 'tagSuggestion' },
 ];
 
 /** Categories in which the source field is the most useful one. */
 const SOURCE_FEATURED: readonly FeedbackCategory[] = ['torah', 'suggestion'];
 
-const ISSUES_URL = 'https://github.com/shliachtx/third-beis-hamikdash-3d/issues/new';
-/** Browsers and GitHub accept far more, but long links fail in chat apps and proxies. */
-const MAX_URL_LENGTH = 7000;
+/** Where the report goes. A separate host can be set at build time. */
+const ENDPOINT = (import.meta.env.VITE_FEEDBACK_ENDPOINT as string | undefined) || '/api/feedback';
+/** A slow or silent endpoint ends here, and the visitor is offered the copy instead. */
+const SEND_TIMEOUT_MS = 15000;
 const MAX_TITLE = 120;
+const MAX_DETAILS = 4000;
+const MAX_CONTACT = 160;
 const MAX_SOURCE = 300;
 const MAX_LINK = 1500;
 const MAX_AGENT = 180;
@@ -156,6 +178,7 @@ let instances = 0;
 
 type Status = { kind: 'ok' | 'error'; key: Key } | null;
 
+/** The honeypot field is for bots only, so it is never part of the keyboard loop. */
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href]';
 
 export class FeedbackModal {
@@ -167,7 +190,9 @@ export class FeedbackModal {
   private opened = false;
   private rendered = false;
   private category: FeedbackCategory = 'torah';
-  private values = { title: '', details: '', source: '' };
+  private values = { title: '', details: '', source: '', contact: '' };
+  private sending = false;
+  private sent = false;
   private attach = true;
   private snapshot: FeedbackContext | null = null;
   private subject: { id: string; title: string } | null = null;
@@ -197,7 +222,7 @@ export class FeedbackModal {
         this.close();
       } else if (event.key === 'Tab') {
         event.preventDefault();
-        this.field('title').focus();
+        this.focusFirst();
       }
     }, { signal, capture: true });
   }
@@ -225,6 +250,8 @@ export class FeedbackModal {
     this.subject = prefill.sourceId ? { id: prefill.sourceId, title: prefill.sourceTitle ?? '' }
       : context.sourceId ? { id: context.sourceId, title: context.sourceTitle ?? '' } : null;
     this.titleMissing = false;
+    // A report that was sent starts over. One that failed keeps the visitor's words.
+    this.sent = false;
     this.setStatus(null);
     this.render();
     if (!this.opened) {
@@ -236,7 +263,7 @@ export class FeedbackModal {
     this.element.hidden = false;
     window.cancelAnimationFrame(this.openFrame);
     this.openFrame = window.requestAnimationFrame(() => this.element.classList.add('is-open'));
-    this.field('title').focus({ preventScroll: true });
+    this.focusFirst();
   }
 
   close(): void {
@@ -273,8 +300,7 @@ export class FeedbackModal {
     const featured = SOURCE_FEATURED.includes(this.category);
     this.element.lang = lang;
     this.element.dir = lang === 'he' ? 'rtl' : 'ltr';
-    this.element.innerHTML = `
-<section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-lede">
+    const head = `
   <header class="fb-head">
     <div>
       <p class="fb-kicker">${w('kicker')}</p>
@@ -283,7 +309,24 @@ export class FeedbackModal {
     <button type="button" class="fb-close" data-fb="close" title="${w('close')}" aria-label="${w('close')}">
       <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
     </button>
-  </header>
+  </header>`;
+    if (this.sent) {
+      this.element.innerHTML = `
+<section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-thanks">${head}
+  <div class="fb-thanks" id="${uid}-thanks" role="status">
+    <svg class="fb-thanks-mark" viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="m15 25 6 6 12-14"/></svg>
+    <p class="fb-thanks-title">${w('thanksTitle')}</p>
+    <p class="fb-thanks-body">${w('thanksBody')}</p>
+    <button type="button" class="fb-button fb-primary" data-fb="done">${w('done')}</button>
+  </div>
+</section>`;
+      this.rendered = true;
+      this.element.querySelector('[data-fb="close"]')!.addEventListener('click', () => this.close());
+      this.element.querySelector('[data-fb="done"]')!.addEventListener('click', () => this.close());
+      return;
+    }
+    this.element.innerHTML = `
+<section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-lede">${head}
   <form class="fb-form" novalidate>
     <p class="fb-lede" id="${uid}-lede">${w('lede')}</p>
 
@@ -315,6 +358,16 @@ export class FeedbackModal {
         placeholder="${w('sourcePlaceholder')}" value="${escapeHtml(this.values.source)}" />
     </div>
 
+    <div class="fb-field">
+      <label for="${uid}-contact">${w('contact')} <small>${w('optional')}</small></label>
+      <input id="${uid}-contact" name="contact" type="text" dir="auto" maxlength="${MAX_CONTACT}" autocomplete="off"
+        placeholder="${w('contactPlaceholder')}" value="${escapeHtml(this.values.contact)}" />
+    </div>
+
+    <div class="fb-hp" aria-hidden="true">
+      <input name="website" type="text" tabindex="-1" autocomplete="off" />
+    </div>
+
     <p class="fb-subject" data-fb="subject" hidden></p>
 
     <div class="fb-attach">
@@ -323,7 +376,7 @@ export class FeedbackModal {
     </div>
 
     <div class="fb-actions">
-      <button type="submit" class="fb-button fb-primary" data-fb="submit">${w('submit')}</button>
+      <button type="submit" class="fb-button fb-primary" data-fb="submit"></button>
       <button type="button" class="fb-button fb-secondary" data-fb="copy">${w('copy')}</button>
     </div>
     <p class="fb-status" data-fb="status" role="status" aria-live="polite"></p>
@@ -336,6 +389,7 @@ export class FeedbackModal {
     this.syncSubject();
     this.syncPreview();
     this.syncTitle();
+    this.syncSending();
     this.syncStatus();
   }
 
@@ -343,11 +397,11 @@ export class FeedbackModal {
     const form = this.element.querySelector('form')!;
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      this.submit();
+      void this.submit();
     });
     form.addEventListener('input', (event) => {
       const target = event.target as HTMLInputElement | HTMLTextAreaElement;
-      if (target.name === 'title' || target.name === 'details' || target.name === 'source') {
+      if (target.name === 'title' || target.name === 'details' || target.name === 'source' || target.name === 'contact') {
         this.values[target.name] = target.value;
         if (target.name === 'title' && this.titleMissing && target.value.trim()) {
           this.titleMissing = false;
@@ -377,6 +431,12 @@ export class FeedbackModal {
 
   private field(name: string): HTMLInputElement {
     return this.element.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+  }
+
+  /** The title field, or the first button once the thank-you is shown. */
+  private focusFirst(): void {
+    const target = this.element.querySelector<HTMLElement>('[name="title"]') ?? this.element.querySelector<HTMLElement>('[data-fb="done"]');
+    target?.focus({ preventScroll: true });
   }
 
   private node(name: string): HTMLElement {
@@ -455,30 +515,40 @@ export class FeedbackModal {
     if (!node) return;
     node.textContent = this.status ? word(this.lang, this.status.key) : '';
     node.dataset.kind = this.status?.kind ?? '';
+    // When sending is not possible, the copy button is the way forward.
+    this.element.querySelector('[data-fb="copy"]')?.classList.toggle('is-nudged', this.status?.kind === 'error' && this.status.key !== 'copyFailed');
+  }
+
+  private syncSending(): void {
+    const button = this.element.querySelector<HTMLButtonElement>('[data-fb="submit"]');
+    if (!button) return;
+    button.disabled = this.sending;
+    button.setAttribute('aria-busy', String(this.sending));
+    button.textContent = word(this.lang, this.sending ? 'sending' : 'submit');
   }
 
   // ------------------------------------------------------------------------
   // Report
   // ------------------------------------------------------------------------
 
-  /** The Markdown of the report. `limit` caps the description, for the length of a link. */
-  private body(limit = Infinity, lean = false): { text: string; clipped: boolean } {
+  /** The Markdown of the report, for the copy button. */
+  private body(): string {
     const { lang } = this;
     const w = (key: Key): string => word(lang, key);
     const entry = CATEGORIES.find((c) => c.id === this.category)!;
     const description = clean(this.values.details).trim();
-    const clipped = description.length > limit;
-    const shown = clipped ? `${cut(description, limit).replace(/…$/, '')}\n\n${w('rClipped')}` : description;
     const source = oneLine(this.values.source, MAX_SOURCE);
     const subject = this.subjectNow();
     const snapshot = this.snapshot;
-    const lines: string[] = [`### ${w('rCategory')}`, w(entry.label), '', `### ${w('rDescription')}`, shown || w('rNone')];
+    const lines: string[] = [`### ${w('rCategory')}`, w(entry.label), '', `### ${w('rDescription')}`, description || w('rNone')];
     if (source) lines.push('', `### ${w('rSource')}`, source);
+    const contact = oneLine(this.values.contact, MAX_CONTACT);
+    if (contact) lines.push('', `### ${w('rContact')}`, contact);
     if (subject) lines.push('', `### ${w('rDetail')}`, `${subject.title ? `${oneLine(subject.title, MAX_FIELD)} ` : ''}(${code(subject.id)})`);
     if (this.attach && snapshot) {
       lines.push('', `### ${w('rView')}`, `${w('rViewOpen')}:`, cut(snapshot.shareUrl, MAX_LINK));
     }
-    if (this.attach && snapshot && !lean) {
+    if (this.attach && snapshot) {
       const scene = this.attachments();
       if (scene.length) lines.push('', `### ${w('rContext')}`, ...scene.map(([label, value]) => `- ${label}: ${value}`));
       const agent = oneLine(navigator.userAgent, MAX_AGENT);
@@ -486,30 +556,12 @@ export class FeedbackModal {
         `- ${w('rViewport')}: ${code(`${window.innerWidth}×${window.innerHeight}`)}`,
         `- ${w('rBrowser')}: ${code(agent)}`);
     }
-    return { text: lines.join('\n'), clipped };
+    return lines.join('\n');
   }
 
   private heading(): string {
     const entry = CATEGORIES.find((c) => c.id === this.category)!;
     return `[${word(this.lang, entry.tag)}] ${oneLine(this.values.title, MAX_TITLE)}`;
-  }
-
-  /** The address of the new issue, with the description cut as far as the link needs. */
-  private issueUrl(): string {
-    const { github } = CATEGORIES.find((c) => c.id === this.category)!;
-    const make = (limit: number, lean = false): string => {
-      const { text } = this.body(limit, lean);
-      return `${ISSUES_URL}?title=${encodeURIComponent(this.heading())}&labels=${encodeURIComponent(github)}&body=${encodeURIComponent(text)}`;
-    };
-    let limit = clean(this.values.details).length;
-    let url = make(limit);
-    while (url.length > MAX_URL_LENGTH && limit > 0) {
-      // Characters outside of ASCII take up to nine characters in the link. Shrink by what is over.
-      limit = Math.max(0, Math.floor(limit * Math.min(0.85, (MAX_URL_LENGTH / url.length) * 0.95)) - 8);
-      url = make(limit);
-    }
-    // Last resort, so that the cap always holds: the scene and browser lines go, the view link stays.
-    return url.length > MAX_URL_LENGTH ? make(limit, true) : url;
   }
 
   private titleOk(): boolean {
@@ -520,15 +572,83 @@ export class FeedbackModal {
     return false;
   }
 
-  private submit(): void {
-    if (!this.titleOk()) return;
-    window.open(this.issueUrl(), '_blank', 'noopener,noreferrer');
-    this.setStatus({ kind: 'ok', key: 'opening' }, 6000);
+  /** What the endpoint receives. The honeypot field is sent as it is, so that the endpoint can spot bots. */
+  private payload(): Record<string, unknown> {
+    const { snapshot } = this;
+    const subject = this.subjectNow();
+    const text = (value: string, max: number): string => cut(clean(value).trim(), max);
+    const data: Record<string, unknown> = {
+      title: oneLine(this.values.title, MAX_TITLE),
+      details: text(this.values.details, MAX_DETAILS),
+      category: this.category,
+      torahSource: oneLine(this.values.source, MAX_SOURCE),
+      contact: oneLine(this.values.contact, MAX_CONTACT),
+      website: this.field('website').value,
+    };
+    if (this.attach && snapshot) {
+      data.context = {
+        shareUrl: cut(snapshot.shareUrl, MAX_LINK),
+        era: oneLine(snapshot.era, MAX_FIELD),
+        shittahSummary: oneLine(snapshot.shittahSummary, MAX_FIELD),
+        sequenceSummary: oneLine(snapshot.sequenceSummary, MAX_FIELD),
+        quality: oneLine(snapshot.quality, MAX_FIELD),
+        lang: this.lang,
+        ...(subject ? { sourceId: subject.id, sourceTitle: oneLine(subject.title, MAX_FIELD) } : {}),
+        viewport: `${window.innerWidth}×${window.innerHeight}`,
+      };
+    }
+    return data;
+  }
+
+  private async submit(): Promise<void> {
+    if (this.sending || !this.titleOk()) return;
+    this.sending = true;
+    this.setStatus(null);
+    this.syncSending();
+    const outcome = await this.post(this.payload());
+    this.sending = false;
+    if (outcome === 'ok') {
+      this.values = { title: '', details: '', source: '', contact: '' };
+      this.sent = true;
+      this.setStatus(null);
+      if (this.opened) {
+        this.render();
+        this.focusFirst();
+      }
+      return;
+    }
+    // The words of the visitor stay, so that nothing is lost.
+    this.setStatus({ kind: 'error', key: outcome === 'rate' ? 'rateLimited' : outcome === 'failed' ? 'sendFailed' : 'unavailable' });
+    this.syncSending();
+  }
+
+  /** `unavailable`: no endpoint on this host or no network. `rate`: too many reports. `failed`: the endpoint had a problem. */
+  private async post(data: Record<string, unknown>): Promise<'ok' | 'unavailable' | 'rate' | 'failed'> {
+    const abort = new AbortController();
+    const timer = window.setTimeout(() => abort.abort(), SEND_TIMEOUT_MS);
+    try {
+      const response = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+        signal: abort.signal,
+      });
+      if (response.status === 429) return 'rate';
+      if ([404, 405, 501, 503].includes(response.status)) return 'unavailable';
+      const reply = (await response.json().catch(() => null)) as { ok?: unknown } | null;
+      if (response.ok && reply?.ok === true) return 'ok';
+      // A page that is not a JSON answer comes from a host without the endpoint.
+      return reply ? 'failed' : 'unavailable';
+    } catch {
+      return 'unavailable';
+    } finally {
+      window.clearTimeout(timer);
+    }
   }
 
   private async copy(): Promise<void> {
     if (!this.titleOk()) return;
-    const text = `# ${this.heading()}\n\n${this.body().text}\n`;
+    const text = `# ${this.heading()}\n\n${this.body()}\n`;
     const button = this.node('copy');
     const done = await copyText(text, button);
     this.setStatus(done ? { kind: 'ok', key: 'copied' } : { kind: 'error', key: 'copyFailed' }, done ? 4000 : 8000);
@@ -547,7 +667,7 @@ export class FeedbackModal {
       return;
     }
     if (event.key !== 'Tab') return;
-    const items = [...this.element.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => !node.closest('[hidden]'));
+    const items = [...this.element.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => !node.closest('[hidden], .fb-hp'));
     if (!items.length) return;
     const first = items[0]!;
     const last = items[items.length - 1]!;
