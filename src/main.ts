@@ -350,8 +350,8 @@ async function boot(): Promise<Temple> {
     timeOfDay: firstLight,
     pixelRatio: deterministic ? 1 : undefined,
     terrain: { keepClear: inStream },
-    // The engine reads `?q=` by itself. Phones and tablets start one step lower than desktops.
-    quality: !params.has('q') && !deterministic && window.matchMedia('(pointer: coarse)').matches ? 'medium' : undefined,
+    // The engine reads `?q=` by itself and defaults to 'low'.
+    quality: undefined,
   });
   engine.renderer.info.autoReset = false;
   // The terrain already uses the engine's library, so everything else shares it.
