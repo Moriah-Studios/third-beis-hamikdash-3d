@@ -1,21 +1,31 @@
-# בֵּית הַמִּקְדָּשׁ הַשְּׁלִישִׁי — The Third Beis HaMikdash (3D Model & Cinematic Fly-Through)
+# בֵּית הַמִּקְדָּשׁ — The Beis HaMikdash in 3D (Six Sanctuaries & Cinematic Fly-Through)
 
-[**Explore the interactive model**](https://shliachtx.github.io/third-beis-hamikdash-3d/) · [**Torah sources catalog**](docs/SOURCES_CATALOG.md) · [**Architectural study**](docs/TORAH_SPEC.md) · [**90-second film (MP4)**](media/third-beis-hamikdash-flythrough.mp4)
+[**Live App: mikdash.farbreng.org**](https://mikdash.farbreng.org) · [**Torah sources catalog**](docs/SOURCES_CATALOG.md) · [**Architectural study**](docs/TORAH_SPEC.md) · [**90-second film (MP4)**](media/third-beis-hamikdash-flythrough.mp4)
 
-[![Dawn over Har HaBayis from the Mount of Olives, looking west across the Kidron Valley](docs/renders/01-dawn-mount-of-olives.png)](https://shliachtx.github.io/third-beis-hamikdash-3d/)
+[![Dawn over Har HaBayis from the Mount of Olives, looking west across the Kidron Valley](docs/renders/01-dawn-mount-of-olives.png)](https://mikdash.farbreng.org)
 
 At dawn the camera looks west from Har HaZeisim. The two eastern gates line up with the altar, the porch and the doors of the Heichal. On the return journey, follow the water in the opposite direction. It emerges beneath the threshold, passes **south of the altar** and flows east toward the Kidron Valley ([Yechezkel 40:23, 47:1–2](docs/SOURCES_CATALOG.md#prophetic_spring)). The valley and camera path are scenic choices.
 
-This Three.js model offers one way to study Yechezkel’s vision in three dimensions. The film has sixteen chapters with Hebrew and English titles. The [source catalog](docs/SOURCES_CATALOG.md) connects 68 features and activities to their texts, with 90 finer details and a [chapter index](docs/SOURCES_CATALOG.md#film).
+This interactive Three.js reconstruction lets you fly, walk, or step in VR through **all six Sanctuary iterations** — from the wilderness *Mishkan* and *Mishkan Shiloh* through *Bayis Rishon*, *Bayis Sheni* (both *Binyan Olei Bavel* and Herod's renovation), and *Bayis Shlishi* (*Yechezkel* 40–48) — complete with **108 bilingual English & pure-Hebrew (RTL) Torah sources**, **7 Halachic *Shittos* toggles**, **Today's *Har HaBayis* real-photo superimposition**, and **guided *Avodah* & festival sequences**.
 
 > **How to read the reconstruction**  
 > Rambam explains in *Hilchos Beis HaBechirah* 1:4 that parts of the future House remain obscure. The model distinguishes the prophet’s measurements, precedents from earlier sanctuaries and choices made for the film. It offers no ruling about construction, entry or the order of the avodah.
 
+## Key Capabilities
+
+- **Six Sanctuary Iterations & Side-by-Side Comparison:** Switch live between the **Mishkan** (Wilderness Tabernacle), **Mishkan Shiloh** (stone walls beneath woven curtains, *Zevachim* 118a), **Bayis Rishon** (Solomon's Temple with *Yachin & Boaz*, *Yam Shel Shlomo* on 12 oxen, and 10 bronze *Mechonot*), **Bayis Sheni · Pre-Herod** (*Binyan Olei Bavel*, *Ezra* 6:3), **Bayis Sheni · Post-Herod** (*Maseches Middos* with *Sha'arei Chuldah*, *Kiponus*, *Tadi*, *Shushan*, *Nikanor* & twin *Pishpeshin*, *Beis HaMoked*, *Beis HaTevilah*, and Royal Stoa), and **Bayis Shlishi** (*Yechezkel* 40–48) — with a 6-column comparison matrix and 6 custom interactive minimaps with **Azarah close-up zoom**.
+- **Today's *Har HaBayis* Superimposition:** Toggle **Today Only** or translucent **Overlay** mode to compare any Sanctuary directly against present-day Jerusalem using clipped Zoom-19 aerial orthophotography and real Western Wall (*Kotel*) masonry anchored to the *Even HaShtiyah* — including the Dome of the Rock, Al-Aqsa, 8 *Qanatir* arcades, Wilson's Arch, Robinson's Arch, Golden Gate, and the excavated Southern Steps with the sealed Double & Triple *Sha'arei Chuldah*.
+- **Seven Halachic *Shittos* in 3D:** Compare live 3D architectural readings across *Rashi*, *Tosafos Yom Tov / Tiferes Yisrael*, *Vilna Gaon*, *Rambam*, *Radak*, *Metzudos*, and *Malbim* (including South vs. East *Kevesh*, *Kodesh HaKodashim* height, *Paroches* vs. *Amah Traksin*, *Beis HaChalifos*, and *Lishkos* layouts).
+- **108 Bilingual Torah Sources (English & 100% Pure Hebrew RTL):** Click any structure, gate, vessel, or priestly figure to inspect its primary citations (*Tanach*, *Mishnah*, *Gemara*, *Rambam*, *Rashi*, *Radak*, *Metzudos*, *Malbim*, *Gra*) and filter across all 6 eras.
+- **First-Person Walk Mode, Mobile UX & WebXR VR:** Walk at human eye height across every court, gatehouse, the Southern Steps & *Sha'arei Chuldah*, and up the solid 1-amah *Kevesh* side ramps onto the *Yesod* and *Sovev*; explore cleanly on phones/tablets with frosted bottom sheets and a compact 42 px Kedushah compass chip; or enter true 1:1 scale **WebXR VR** on Meta Quest, Apple Vision Pro, and PCVR headsets.
+- **Guided *Avodah* & Procedural Soundscapes:** Step through the daily *Tamid*, *Yom Kippur* *Avodah*, and major Beis HaMikdash festivals with era-aware camera choreography and synthesized Web Audio.
+- **Fast Loading & Graphics Scaling:** Defaults to crisp `low` quality with native MSAA (`medium`, `high`, and `ultra` selectable), lazy-loaded chunks and WebP textures, static architecture batching (`953 → 208` draw calls), lazy Kohanim LOD hydration (`118.9 → 2.1 MiB`), and 6-era portal & sub-0.35 m shadow culling.
+
 ## Click-to-Inspect Torah Source Explorer
 
-In **Explore**, select a feature to read its Hebrew and English names, measurements where available, and the passages behind it. Browse the Sources Encyclopedia by category and choose **Fly to Detail** to frame a subject. A single entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
+In **Explore**, select a feature to read its Hebrew and English names, measurements where available, and the passages behind it. Browse the **108-entry Sources Encyclopedia** by category or Sanctuary era and choose **Fly to Detail** to frame a subject. A single entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
 
-The [source data](src/data/sources.ts) also covers the 18 original points of interest and all 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the same references with links to the texts. It also covers hidden contents such as the tablets inside the Ark.
+The [source data](src/data/sources.ts) covers all 108 architectural, vessel, garment, gate, and historical-era entries plus all 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
 
 ## Visual gallery
 
@@ -178,7 +188,7 @@ The scene combines different times of day and week. During the incense offering 
 | **Lighting** | Choose Morning Tamid, Midday, Afternoon Tamid or Twilight. Film light (auto) follows the timeline |
 | **Export .glb** | Download the architecture, vessels and figures as binary glTF in metres, Y up. The sky, terrain, particles and shader effects are omitted |
 
-Try [the Menorah at 53 seconds](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=53&autoplay=0). Press **I** and choose the table of showbread to compare the two sides of the sanctuary.
+Try [the Menorah at 53 seconds](https://mikdash.farbreng.org/?t=53&autoplay=0). Press **I** and choose the table of showbread to compare the two sides of the sanctuary.
 
 ## Quick Start & Rendering Commands
 
@@ -250,6 +260,6 @@ Failed renders leave their frames in place. An ordinary successful run removes i
 
 ### Publish
 
-Select **GitHub Actions** as the repository’s Pages source. On pushes to `main`, the [Pages workflow](.github/workflows/deploy-pages.yml) installs locked dependencies, type-checks and builds the viewer, then deploys `dist/`. Vite’s relative asset paths support the repository subdirectory.
+The live site is hosted on **Cloudflare Workers** at **[https://mikdash.farbreng.org](https://mikdash.farbreng.org)** using [wrangler.jsonc](wrangler.jsonc) and [worker/index.ts](worker/index.ts) (which serves the Vite static bundle in `dist/` and handles the `/api/feedback` endpoint). Every push to `main` triggers an automatic Cloudflare Workers build (`npm run build`). A GitHub Pages mirror workflow is also defined in [deploy-pages.yml](.github/workflows/deploy-pages.yml).
 
 Generate the README media separately. Git ignores the scratch folders `renders/`, `frames/` and `out/` at the top of the repository. It does not ignore `docs/renders/`, so add the gallery with `git add docs/renders`. The MP4 link expects the movie at its repository path. If publishing a large master as a release asset, update that link to the release URL.
