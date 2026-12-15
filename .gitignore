@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.vite/
+*.local
+*.log
+.DS_Store
+
+# Scratch renders at the top level. docs/renders/ and media/ are kept.
+/renders/
+/frames/
+/out/
+
+# Agent scratch
+.task/
+.harness/

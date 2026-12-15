@@ -1,0 +1,26 @@
+{
+  "name": "third-beis-hamikdash",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cinematic Three.js reconstruction of the Third Beis HaMikdash",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/cinzel": "^5.3.1",
+    "@fontsource-variable/cormorant-garamond": "^5.3.1",
+    "@fontsource-variable/frank-ruhl-libre": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "ffmpeg-static": "^5.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}

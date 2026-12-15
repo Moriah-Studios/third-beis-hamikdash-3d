@@ -1,0 +1,179 @@
+# בית המקדש השלישי · The Third Beis HaMikdash
+
+## What the model represents
+
+This is one internally dimensioned interpretation of Yechezkel’s vision for a teaching film. [Rambam, Beis HaBechirah 1:4](https://www.chabad.org/library/article_cdo/aid/1007194/jewish/Beis-Habechirah-Chapter-1.htm) explicitly identifies the limits of our knowledge. Yechezkel describes the future House, leaves parts unexplained, and the builders in Ezra’s time combined elements of the vision with Solomon’s plan. Neither an exhaustive future blueprint nor a ruling on construction, access or service follows from that passage.
+
+Read each dimension in one of three ways.
+
+* **Vision** means a measure or relation in [Yechezkel 40–48](https://www.sefaria.org/Ezekiel.40). Chapters 40–42 describe the precinct, 43 the altar and return of glory, 44–46 the gates, service and land, 47 the water and borders, and 48 the division of the land and city. The camera never equates the city gates with the six precinct gates.
+* **Precedent** means the Mishkan, Solomon’s Temple, Second Temple practice or an identified commentator supplies a detail. Beis HaBechirah 1–6 covers the building, altar, furnishings, House, courts and level changes. Klei HaMikdash 1–10 covers sacred materials, service, personnel, vessels and garments.
+* **Model** means a choice needed to draw the scene. Unless a source specifically measures them, all absolute coordinates, heights, finishes, internal subdivisions, poses, clearances and timings fall here. Source fields in [dimensions.ts](../src/data/dimensions.ts) refer to the object or practice. They do not authenticate every mesh parameter.
+
+## Survey datum and arithmetic
+
+One standard amah (a) = 6 tefachim = 24 etzbaos = **0.48 m** by the requested R. Chaim Naeh convention. One tefach = 0.08 m and one etzba = 0.02 m. A measured reed of six standard amos is 2.88 m in the scene. This is a chosen metric conversion. Ancient unit identification is a separate question.
+
+Right-handed [X,Y,Z] has east toward Har HaZeisim at +X, west toward the Devir at −X, up at +Y, north at −Z and south at +Z. The origin is on the outer pavement datum directly below the altar centre. All API distances, coordinates and sizes use amos. Apply `amah(n)` or `meters([x,y,z])` once at the world boundary. The metric equivalent of every signed coordinate is that component × 0.48. An `Item` starts at the middle of its bottom face, with size in X,Y,Z order. Bounds have increasing endpoints. Abutting solids share a face. Never render a site reservation, clear interior, collider and its component meshes as separate opaque solids.
+
+[Yechezkel 45:2](https://www.sefaria.org/Ezekiel.45.2) and [Middos 2:1](https://www.sefaria.org/Mishnah_Middot.2.1) inform the 500 a / 240 m square. The reed readings of 42:16–20 could imply a much larger perimeter. We use the commissioned 500 **amos** and leave the surrounding open land of 45:2 outside this budget. The mount is not a survey of the extant platform.
+
+### East to west through Z = 0
+
+| Element | X faces a | X faces m | Depth a / m |
+|---|---:|---:|---:|
+| Outer east gate | 250 → 200 | 120 → 96 | 50 / 24 |
+| Outer court | 200 → 100 | 96 → 48 | 100 / 48 |
+| Inner east gate | 100 → 50 | 48 → 24 | 50 / 24 |
+| Azarah | 50 → −50 | 24 → −24 | 100 / 48 |
+| House, foundation included | −50 → −150 | −24 → −72 | 100 / 48 |
+| Western clear yard, Gizrah | −150 → −170 | −72 → −81.6 | 20 / 9.6 |
+| Binyan Achorai | −170 → −250 | −81.6 → −120 | 80 / 38.4 |
+| **Total** | **250 → −250** | **120 → −120** | **500 / 240** |
+
+50 + 100 + 50 + 100 + 100 + 20 + 80 = **500**. West margin = **0**. Adding a freestanding perimeter strip would require 506 a / 242.88 m. The western building therefore sits **on** the boundary masonry. Its floor is Y = 6 a / 2.88 m. The perimeter occupies X −250…−244 a below it and a plinth fills −244…−170 a. Above that course, 5 a / 2.4 m walls enclose 70 × 90 a / 33.6 × 43.2 m at X −245…−175 and Z ±45 a. Overall footprint 80 × 100 a / 38.4 × 48 m. The rear roof at Y 36 a / 17.28 m and this shared foundation are model choices. [Yechezkel 41:12–15](https://www.chabad.org/library/bible_cdo/aid/16139/showrashi/true) supports the dimensions. Rashi’s identification of the structure and Gizrah differs from treating them as an independent building and open yard.
+
+### South to north through X = 0
+
+| Element | Z faces a | Z faces m | Depth a / m |
+|---|---:|---:|---:|
+| Outer south gate | 250 → 200 | 120 → 96 | 50 / 24 |
+| South court | 200 → 100 | 96 → 48 | 100 / 48 |
+| Inner south gate | 100 → 50 | 48 → 24 | 50 / 24 |
+| Azarah | 50 → −50 | 24 → −24 | 100 / 48 |
+| Inner north gate | −50 → −100 | −24 → −48 | 50 / 24 |
+| North court | −100 → −200 | −48 → −96 | 100 / 48 |
+| Outer north gate | −200 → −250 | −96 → −120 | 50 / 24 |
+
+50 + 100 + 50 + 100 + 50 + 100 + 50 = **500 a / 240 m**. The two tables are independent centreline budgets. A stair flight, platform or altar occupies space **within** a zone. The court measurement runs between gate faces, including the inner approach steps.
+
+### Gates, retaining walls and levels
+
+| Surface | Y a / m | Rise a / m | Basis |
+|---|---:|---:|---|
+| Approach outside mount | −3.5 / −1.68 | — | Model datum |
+| Outer pavement | 0 / 0 | 7 × 0.5 / 1.68 total | 40:22,26 applied to east too |
+| Inner court and gate | 4 / 1.92 | 8 × 0.5 / 1.92 total | 40:31,34,37 |
+| House floor | 9 / 4.32 | 10 × 0.5 / 2.40 total | Chosen Greek reading of 40:49 |
+
+The [Hebrew text and Rashi on 40:49](https://www.chabad.org/library/bible_cdo/aid/16138/showrashi/true) give 11 a / 5.28 m porch depth and mention steps without numbering them in the verse. Rashi cites twelve steps, as in [Middos 3:6](https://www.sefaria.org/Mishnah_Middot.3.6) and the Second Temple sequence in Beis HaBechirah 6. Twelve half-amah risers here would reach Y 10 a / 4.8 m. The [Greek variant](https://tips.translation.bible/tip_verse/ezek-4049/) gives ten steps and a different porch depth. We select **ten risers and eleven amos depth** independently. The ten-step reading is not attributed to Tosefos Yom Tov. His discussion of integrating the vision with Middos and his reference to *Tzuras HaBayis* §12 in [Tosefos Yom Tov on Shekalim 6:3](https://www.sefaria.org/Tosafot_Yom_Tov_on_Mishnah_Shekalim.6.3) are relevant to omitting a western gate.
+
+* [40:5–37](https://www.chabad.org/library/bible_cdo/aid/16138/showrashi/true) gives a one-reed perimeter section. Outer faces at ±250 a / ±120 m and inner faces at ±244 a / ±117.12 m define 6 a / 2.88 m thickness. Y 0…6 a is visible above the inner pavement. Backfill or retaining masonry reaches the lower exterior grade. Use `OUTER_FOUNDATIONS` and `GATE_FOUNDATIONS` for this zone. Perimeter segments stop at gate cheeks, which replace those sections. The west wall owns its two corners.
+* Each gate is 50 × 25 a / 24 × 12 m. The model uses a 10 × 20 a / 4.8 × 9.6 m clear opening and a roof top 25 a / 12 m above its floor. The gatehouse has three 6 × 6 a / 2.88 × 2.88 m guardrooms per flank. Cut their voids from the cheeks at inward distances 6–12, 17–23 and 28–34 a. Exterior steps run 1 a / 0.48 m each. Preserve the entire centre aisle. The 60-amah measurement in 40:14 has disputed application and is not assigned to the roof.
+* The 30 chambers form ten per gated side on the raised Ritzpah. Four corner kitchens measure 30 X × 40 Z a / 14.4 × 19.2 m ([46:21–24](https://www.chabad.org/library/bible_cdo/aid/16144/showrashi/true)). North and south sacred chamber plots each occupy 100 × 50 a / 48 × 24 m. Three receding storeys flank a walk 10 a / 4.8 m wide. A western cooking block is assigned to each side by symmetry. [42:1–14](https://www.sefaria.org/Ezekiel.42) and 46:19–20 leave the exact mirrored arrangement open.
+* [40:38–47](https://www.sefaria.org/Ezekiel.40.38-47) gives the gate washing area, tables and hooks, two priestly rooms and the 100 a / 48 m square. The two rooms sit beside the north and east gates facing south and west. The eight gate tables are a separate display from the eight marble tables north of the altar. The four expressly measured stone tables in 40:42 supply a repeated 1.5 × 1.5 × 1 a / 0.72 × 0.72 × 0.48 m module. The text allows other ways of relating the groups.
+
+## Section through the House
+
+[Yechezkel 40:48–41:26 with Rashi](https://www.chabad.org/library/bible_cdo/aid/16139/showrashi/true) and [Middos 4:6–7](https://www.sefaria.org/Mishnah_Middot.4.6) inform the following lower-storey section. Rashi on 41:13 counts the full foundation breadth to close the hundred.
+
+| Element | X east → west a | Depth a / m | N–S clear extent or opening a / m |
+|---|---:|---:|---|
+| Front wall | −50 → −55 | 5 / 2.4 | opening ±7 / ±3.36 |
+| Ulam | −55 → −66 | 11 / 5.28 | ±10 / ±4.8 |
+| Heichal jambs | −66 → −72 | 6 / 2.88 | opening ±5 / ±2.4 |
+| Kodesh | −72 → −112 | 40 / 19.2 | ±10 / ±4.8 |
+| Partition | −112 → −114 | 2 / 0.96 | opening ±3 / ±1.44 |
+| Kodesh HaKodashim | −114 → −134 | 20 / 9.6 | ±10 / ±4.8 |
+| West wall | −134 → −140 | 6 / 2.88 | across rear of Devir |
+| Rear cell | −140 → −144 | 4 / 1.92 | ±10 / ±4.8 |
+| Rear foundation | −144 → −150 | 6 / 2.88 | above ground 5 / 2.4 thick |
+
+**5 + 11 + 6 + 40 + 2 + 20 + 6 + 4 + 6 = 100 a / 48 m.** The exposed west wall ends at −149 a, one amah inside its footing. The Devir centre at (−124,9,0) a = (−59.52,4.32,0) m is the floor datum of the Even HaShtiyah. Its half-amah projection is 0.24 m ([Yoma 5:2](https://www.sefaria.org/Mishnah_Yoma.5.2)). The exact centre follows the commission. The stone’s historical location and footprint cannot be recovered from that Mishnah alone.
+
+The monumental face is 100 a / 48 m wide and rises 100 a / 48 m above the floor to Y 109 a / 52.32 m. This adapts the overall Middos envelope. The Kodesh ceiling is Y 49 a / 23.52 m. The Devir ceiling at Y 29 a / 13.92 m completes the 20 a / 9.6 m cube of [I Melachim 6:20](https://www.sefaria.org/I_Kings.6.20). The clerestory is Y 37–45 a / 17.76–21.6 m. Cut the windows through the upper side walls. The outer mass in the collision model reserves the wings and upper storeys. It is not a prescription to bury the windows.
+
+Yachin south and Boaz north follow the right and left convention looking out eastward, with 18 a / 8.64 m shafts, 12 a / 5.76 m circumference and 5 a / 2.4 m capitals ([I Melachim 7:15–22](https://www.sefaria.org/I_Kings.7.15-22), II Divrei HaYamim 3:17). Open cedar door leaves with gold, palms and cherubim fold alongside the doorway. The golden vine belongs over it (Middos 3:8). The two-amah partition follows 41:3 instead of the Second Temple’s one-amah uncertainty. The four-colour textile borrows from Shemos 26:31–33. The opening between gathered panels is a film device.
+
+### Side chambers
+
+The [commentaries on 41:6](https://he.wikisource.org/wiki/קטגוריה:יחזקאל_מא_ו) preserve different readings. Rashi gives five cells north, five south and one west per floor. Malbim additionally discusses paired subdivisions. The model counts eleven primary rooms per floor, **33 total**, and omits extra subdivisions. Radak and Metzudas David compare the ledges with Solomon’s construction. [I Melachim 6:5–6](https://www.sefaria.org/I_Kings.6.5-6) supplies the widening principle. Here 41:5 starts the rooms at 4 a rather than Solomon’s 5 a.
+
+The wall recedes from 6 to 5 to 4 a / 2.88 to 2.40 to 1.92 m. Clear widths grow from 4 to 5 to 6 a / 1.92 to 2.40 to 2.88 m. The inner wall and cell together remain 10 a / 4.8 m. Side cells reach |Z| 20 a. Outer skins reach 25 a and the Munach gallery reaches 30 a. Each tier rises 7 a / 3.36 m including a 1 a / 0.48 m floor zone. The five lateral 12 a / 5.76 m bays use 2 a / 0.96 m intervening partitions to stay behind the porch. Rashi’s larger division of the longitudinal run is not imposed on this allocation. Use `TAIM.rooms` as clear spaces and reserve the rest of the band for returns, partitions and access.
+
+## Keilim and service areas
+
+Positions below are base centres unless otherwise specified. The exported children of `KEILIM` carry the individual positions and component sizes. Array entries representing ornament points or fire centres have no implied solid volume.
+
+| Assembly | Anchor a | Anchor m | Design and evidence |
+|---|---|---|---|
+| Aron HaBris | (−124,9.5,0) | (−59.52,4.56,0) | 2.5 N–S × 1.5 E–W × 1.5 high a / 1.2 × 0.72 × 0.72 m. Gold over acacia. One-tefach Kapores, two integral Cheruvim and poles. [Shemos 25:10–22](https://www.sefaria.org/Exodus.25.10-22), 37:1–9, Sukkah 5a |
+| Solomon’s Cheruvim | (−126,9,±5) | (−60.48,4.32,±2.4) | Two olivewood figures clad in gold. Each stands 10 a / 4.8 m high, with two 5 a / 2.4 m wings. Inner tips meet, outer tips reach walls. [I Melachim 6:23–28](https://www.sefaria.org/I_Kings.6.23-28) |
+| Menorah | (−99,9,7.5) | (−47.52,4.32,3.6) | Hammered gold, 18 tefachim = 3 a / 1.44 m to lamp seats. Seven lamps, 22 goblets, 11 knops, nine flowers. Three-step stone, tongs and scoop. Shemos 25:31–40, 37:17–24, Menachos 28b–29a, Tamid 3:9 |
+| Shulchan | (−99,9,−7.5) | (−47.52,4.32,−3.6) | Gold over acacia, 2 × 1 × 1.5 a / 0.96 × 0.48 × 0.72 m. Long axis east–west. Four forked supports, two stacks of six, two frankincense cups. Shemos 25:23–30, Vayikra 24:5–9, Menachos 11 |
+| Incense altar | (−95,9,0) | (−45.6,4.32,0) | Gold over acacia, 1 × 1 × 2 a / 0.48 × 0.48 × 0.96 m, four horns, gold rim, coals and aromatic smoke. [Shemos 30:1–10](https://www.sefaria.org/Exodus.30.1-10), Yoma 33b |
+| Outer altar | (0,4,0) | (0,1.92,0) | Whole stones with a lime finish. See the separate altar section below. |
+| Kiyor and Kano | (−29,5,7) basin | (−13.92,2.4,3.36) | Bronze stand from Y 4 a / 1.92 m. Twelve taps and a Muchni represented by a wheel. Shemos 30:18–21, 38:8, [Yoma 3:10](https://www.sefaria.org/Mishnah_Yoma.3.10), 37a |
+| Ulam bread tables | (−63,9,−7), (−61,9,7) | (−30.24,4.32,−3.36), (−29.28,4.32,3.36) | Fresh loaves on marble to the northwest, removed loaves on gold to the southeast. The material/service sequence comes from Menachos 11:7 and Beis HaBechirah 3:16. The compass positions are staged. |
+
+**Ark contents and associated relics.** The model chooses the inside-scroll reading of [Bava Basra 14a](https://www.sefaria.org/Bava_Batra.14a), beside the two Luchos. The manna jar and Aharon’s staff stand separately alongside the stone. [Yoma 52b](https://www.sefaria.org/Yoma.52b) and [Beis HaBechirah 4:1](https://www.chabad.org/library/article_cdo/aid/1007197/jewish/Beit-Habechirah-Chapter-4.htm) discuss concealment. A visible restored Ark with both sets of Cheruvim is an interpretive composite. The finish of the tablets, staff, scroll covering and jar and the display positions are artistic choices.
+
+**Light and bread.** The lamp branches are straight segments following the [Rambam drawing tradition and R. Avraham’s description](https://www.chabad.org/therebbe/article_cdo/aid/148170/jewish/The-Design-of-the-Menorah.htm) associated with Peirush HaMishnayos Menachos 3:7. The ornament arrangement follows [Beis HaBechirah 3:1–16](https://www.chabad.org/library/article_cdo/aid/1007196/jewish/Beit-Habechirah-Chapter-3.htm). Branch spread and exact ornament centres are model choices. Each stack of U-profile bread has 3 + 3 + 3 + 3 + 2 = 14 half-tubes between loaves, 28 total. The eastern offset of the incense altar is 4 a / 1.92 m. We use the Torah’s golden altar as the familiar service vessel. The wooden, table-like object of 41:22 measures 3 a high by 2 a long / 1.44 by 0.96 m and poses an identification problem. Its measurements are not applied to the gold altar.
+
+### Mizbeach HaOlah and Kevesh
+
+[Yechezkel 43:13–17 with Rashi](https://www.chabad.org/library/bible_cdo/aid/16141/showrashi/true), [Middos 3:1–5](https://www.sefaria.org/Mishnah_Middot.3) and [Beis HaBechirah 2:5–15](https://www.chabad.org/library/article_cdo/aid/1007195/jewish/Beit-Habechirah-Chapter-2.htm) need a measurement convention. Reading 12 a from centre to each side produces a 24 a / 11.52 m nominal fire area. The requested horizontal plan uses the whole-amah labels in Middos. Rambam measures setbacks with five-tefach units, giving actual upper widths of 30 a + 2 tefachim / 14.56 m and 28 a + 4 tefachim / 13.76 m. `rambamWidths` preserves those alternatives. The rendered plan uses 30 and 28 and **does not claim simultaneous exact compliance with both width systems**. The vertical profile follows Rambam’s handbreadths.
+
+| Face | Nominal width a / m | Above court in tefachim | Absolute Y a / m |
+|---|---:|---:|---:|
+| Yesod top | 32 / 15.36 | 5 | 4⅚ / 2.32 |
+| Chut HaSikra centre | 30 / 14.40 | 29 | 8⅚ / 4.24 |
+| Sovev top | 30 / 14.40 | 35 | 9⅚ / 4.72 |
+| Hearth deck | 28 / 13.44 | 53 | 12⅚ / 6.16 |
+| Four hollow horns, each | 1 / 0.48 | 58 | 13⅔ / 6.56 |
+
+* The Yesod projects along the whole north and west and returns just 1 a / 0.48 m along east and south. Do not draw a square slab with a little southeast notch. Two Shitin openings lie in the southwest. Keep their drainage separate from the prophetic water.
+* Three wood arrangements, a central Tapuach and a vertical smoke column borrow from Tamid 2, Yoma 45a, [Avos 5:5](https://www.sefaria.org/Pirkei_Avot.5.5) and Yoma 21b. Fire radii and the third location serve the film.
+* The southern ramp projects 32 × 16 a / 15.36 × 7.68 m horizontally. Its main ascent runs from Z 46.04 to 14.04 a / 22.0992 to 6.7392 m. The 0.04 a / 19.2 mm gap visualises separation. Its sloped underside clears the ledge. Extrude `KEVESH.profile` across X ±8 a. `rampY(z)` places feet on its inclined face. Two narrow branches reach the Yesod and Sovev. Two tables stand west of both ramps at X −18 a / −8.64 m, marble for portions and silver for vessels.
+* North of the altar the 24 rings use four rows of six. Eight marble tables and eight low pillars with cedar caps and hook levels follow Middos 3:5 and Tamid 3:5. The grid spacing and the model’s orientation of the rows are choices.
+* The split Duchan leaves the central aisle open. Six Kinoros and two Nevalim are held by the eight visible musicians. Two silver Chatzotzros belong to priests. Mizrakim rest on the silver table. The Magrefah between the altar and porch marks Tamid 5:6. Its exact form is uncertain. This is a sample of performers, without asserting a full Levitical complement (Arachin 2:5–6, Klei HaMikdash 3).
+
+## Surface schedule
+
+Hex values are sRGB art direction. Use shallow alternating course offsets within the wall envelope, catching highlights without reducing clear openings. [Sukkah 51b](https://www.sefaria.org/Sukkah.51b) and [Bava Basra 4a](https://www.sefaria.org/Bava_Batra.4a) preserve variant descriptions of Herod’s marble and the wave-like effect of the courses. The film selects the three-stone version. Exact mineral names and colours remain uncertain.
+
+| Material | sRGB | Use and precedent |
+|---|---|---|
+| Shish, Kachal, Marmora | #A9BFB6 · #587D98 · #FAF5E9 | Green-grey, blue-grey and pale stone courses, relief 0.08 a / 38.4 mm |
+| Limestone | #E7DCC5 | Pale dressed stone and altar finish, Beis HaBechirah 1:13–15 |
+| Gold, silver | #F4C458 · #CED8DF | Vessels, doors, trumpet metal, Shemos 25–30 and Bamidbar 10:2 |
+| Bronze | #B87943 | Pillars, basin and eastern doors. The Corinthian-bronze look adapts the exceptional copper alloy tradition of [Yoma 38a](https://www.sefaria.org/Yoma.38a) concerning Nicanor’s doors from Alexandria. The gates are not identified historically. |
+| Cedar, olivewood, acacia | #905234 · #BD9157 · #985B37 | Carved panels, large figures, vessel cores, I Melachim 6 and Shemos 25 |
+| Techeles, Argaman, Tolaas Shani, linen | #234CA4 · #783474 · #B42238 · #FFF8E8 | Paroches and embroidery, Shemos 26:31, 28, 36:35, 39 |
+| Water, ash, coals, flame, bread | #86D9DD · #A4998B · #492C27 · #FF9B28 · #D49B54 | Cinematic colours for Yechezkel 47, Tamid 2 and Vayikra 24 |
+
+## Water, people and cinematography
+
+[Yechezkel 47:1–12 and Rashi](https://www.chabad.org/library/bible_cdo/aid/16145/jewish/Chapter-47.htm) place the source below the threshold on the right, flowing east south of the altar. `WATER_PATH` is a 20-point world polyline from (−69,8.9,3) a / (−33.12,4.272,1.44) m to (425,−52,26) a / (204,−24.96,12.48) m. Carve its bed through the plinth, steps and paving. Conceal the stretch under the porch and the crossing beneath the ramp and side ramps at Z 20 a / 9.6 m. The centreline then returns to Z 3 a / 1.44 m inside both east gate passages. The culverts and Kidron terrain are model choices. The distant stages of increasing depth in 47:3–5 lie beyond the camera’s local terrain.
+
+`KOHANIM_STATIONS` has 25 ordinary priests, one Kohen Gadol and ten Levi’im including eight musicians. Rotate around Y in radians from local +Z. North = π, south = 0, east = π/2 and west = −π/2. [Klei HaMikdash 8–10](https://www.chabad.org/library/article_cdo/aid/1008233/jewish/Klei-Hamikdash-Chapter-8.htm) informs the four and eight garments. The Levi’im’s clothing is illustrative. Poses combine different moments for teaching. In an actual incense service others withdraw (Tamid 6:3). No figure crosses the Paroches. The gold garments depict ordinary incense service, distinct from the special white garments of Vayikra 16.
+
+The virtual camera can see through open doors and a gathered curtain. [44:1–3 and Rashi](https://www.chabad.org/library/bible_cdo/aid/16142/showrashi/true) discuss a closed eastern gate, interpreted in Middos 4:2 as the southern wicket of the Heichal. The inner east gate also has opening times in 46:1. Neither the cinematic route nor the staged activities describe permission to enter sacred areas.
+
+Use `sampleFlythrough(seconds)` on the **global** route for both position and look target. The 58 timed knots yield a continuous cubic Hermite curve with no component overshoot. Restarting the spline at chapter boundaries or fitting a different curve invalidates the check. `FLYTHROUGH_CHAPTERS` carries the bilingual captions and citations. `POI_LIST` supplies 18 interactive anchors, some of which deliberately indicate an object’s interior.
+
+| Seconds | View |
+|---|---|
+| 0–8 | Dawn across the Kidron Valley |
+| 8–15 | Descent and east gate |
+| 15–18 | Outer pavement |
+| 18–23 | Inner gate and court |
+| 23–31 | Fire, ramp and ascending priests |
+| 31–39 | Basin and northern service area |
+| 39–45 | Ulam steps and pillars |
+| 45–50 | Incense and the Kohen Gadol |
+| 50–59 | Lampstand and bread |
+| 59–68 | Curtain, Ark and Cheruvim |
+| 68–85.5 | Turn east and follow the spring |
+| 85.5–90 | Twilight orbit |
+
+### Verification and limits
+
+Run from the repository root with Node supporting TypeScript stripping and the local TypeScript compiler.
+
+```sh
+node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --noUnusedLocals --noUnusedParameters --noEmit --skipLibCheck --target ES2022 --module ESNext src/data/dimensions.ts
+node --input-type=module -e "import {validateBlueprint} from './src/data/dimensions.ts'; const issues=validateBlueprint(240); console.log(issues); process.exitCode=Number(issues.length>0)"
+```
+
+An empty list means the centreline budgets close, tested plots have no volume overlaps, station envelopes clear each other and the listed solids, and 21,601 poses pass at 240 Hz. Camera and target use a clearance box with half-width 0.25 a / 0.12 m against architecture. The eye also checks equipment, the main and side ramps and people. Targets may point at objects. Standing envelopes use half-width 0.44 a / 0.2112 m and height 3.7 a / 1.776 m. Checks concern the exported layout. They cannot certify final triangles, animated limbs, shader displacement, sightline occlusion or a renderer’s near plane. Keep the camera near plane small enough for that clearance and verify again after mesh integration.
