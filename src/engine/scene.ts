@@ -24,7 +24,7 @@ import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV, createMaterialLibrary } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
 import { tagSource } from './sourceTags';
-import { VisibilitySet, detailLevels, simplifyGeometry } from './visibility';
+import { VisibilitySet, registerPatches, simplifyGeometry } from './visibility';
 
 /** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
 const AMAH = 0.48;
@@ -68,7 +68,7 @@ ${THREE.ShaderChunk.opaque_fragment}`;
 export type TimeOfDay = 'tamid_morning' | 'midday' | 'tamid_afternoon' | 'twilight';
 export const TIMES_OF_DAY: readonly TimeOfDay[] = ['tamid_morning', 'midday', 'tamid_afternoon', 'twilight'];
 
-type LinearRGB = readonly [number, number, number];
+type LinearRGB = [number, number, number];
 
 interface Preset {
   /** Compass bearing of the sun or moon: 90 = east, 180 = south, 270 = west. */
@@ -152,31 +152,33 @@ const PRESETS: Record<TimeOfDay, Preset> = {
   },
 };
 
+const SKY_COLORS = ['zenith', 'middle', 'horizonSun', 'horizonAnti', 'glow', 'cloudLit', 'cloudShade', 'mistColor'] as const;
+const LIGHT_LEVELS = ['glowBearing', 'glowElevation', 'clouds', 'stars', 'fogDensity', 'mist', 'hemisphere', 'environment', 'bloom', 'bloomThreshold', 'lampGlow'] as const;
+
 /**
  * A moment between two presets. The colours and levels mix. The light itself
  * fades out at its own place before the next one rises at its place, so no
  * shadow ever slides across the courts.
  */
-function mixPresets(a: Preset, b: Preset, amount: number): Preset {
-  const color = (x: LinearRGB, y: LinearRGB): LinearRGB => [lerp(x[0], y[0], amount), lerp(x[1], y[1], amount), lerp(x[2], y[2], amount)];
+function mixPresets(a: Preset, b: Preset, amount: number, out: Preset): Preset {
   const near = amount < 0.5 ? a : b;
   const light = THREE.MathUtils.smoothstep(Math.abs(amount - 0.5) * 2, 0, 1);
-  return {
-    ...near,
-    sunIntensity: near.sunIntensity * light, discRadiance: near.discRadiance * light,
-    zenith: color(a.zenith, b.zenith), middle: color(a.middle, b.middle),
-    horizonSun: color(a.horizonSun, b.horizonSun), horizonAnti: color(a.horizonAnti, b.horizonAnti), glow: color(a.glow, b.glow),
-    clouds: lerp(a.clouds, b.clouds, amount), cloudLit: color(a.cloudLit, b.cloudLit), cloudShade: color(a.cloudShade, b.cloudShade),
-    stars: lerp(a.stars, b.stars, amount), fogDensity: lerp(a.fogDensity, b.fogDensity, amount),
-    mist: lerp(a.mist, b.mist, amount), mistColor: color(a.mistColor, b.mistColor),
-    hemisphere: lerp(a.hemisphere, b.hemisphere, amount), environment: lerp(a.environment, b.environment, amount),
-    // Exposure is a ratio, so it moves in equal steps of light.
-    exposure: a.exposure * (b.exposure / a.exposure) ** amount,
-    bloom: lerp(a.bloom, b.bloom, amount), bloomThreshold: lerp(a.bloomThreshold, b.bloomThreshold, amount),
-    beams: lerp(a.beams, b.beams, Math.min(1, amount * 4)), lampGlow: lerp(a.lampGlow, b.lampGlow, amount),
-    // The glow of the horizon stays in the west from afternoon to dusk.
-    glowBearing: lerp(a.glowBearing, b.glowBearing, amount), glowElevation: lerp(a.glowElevation, b.glowElevation, amount),
-  };
+  out.bearing = near.bearing;
+  out.elevation = near.elevation;
+  out.sunColor = near.sunColor;
+  out.discSize = near.discSize;
+  out.moon = near.moon;
+  out.sunIntensity = near.sunIntensity * light;
+  out.discRadiance = near.discRadiance * light;
+  for (const key of SKY_COLORS) {
+    const color = out[key];
+    for (let i = 0; i < 3; i++) color[i] = lerp(a[key][i]!, b[key][i]!, amount);
+  }
+  for (const key of LIGHT_LEVELS) out[key] = lerp(a[key], b[key], amount);
+  // Exposure is a ratio, so it moves in equal steps of light.
+  out.exposure = a.exposure * (b.exposure / a.exposure) ** amount;
+  out.beams = lerp(a.beams, b.beams, Math.min(1, amount * 4));
+  return out;
 }
 
 /** Unit vector for a compass bearing and an elevation, both in degrees. */
@@ -794,36 +796,47 @@ export function buildJerusalemTerrain(
   whole.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   whole.setIndex(new THREE.BufferAttribute(index, 1));
   whole.computeVertexNormals();
-  const normals = whole.getAttribute('normal').array as Float32Array;
-  // Cut into tiles, so that a view draws only the hills in front of it. All tiles share their edges.
-  const ground = own(createGroundMaterial(sky));
+  // Keep the original 48 visibility boxes, but gather their indices into one draw.
+  // The normals above came from the entire grid, including both sides of every seam.
+  const ground = new THREE.Mesh(own(whole), own(createGroundMaterial(sky)));
+  ground.name = 'ground';
+  ground.receiveShadow = true;
+  group.add(ground);
   const [tileA, tileR] = [36, 48];
+  const tiles: Uint32Array[] = [];
+  const tileBounds: { box: THREE.Box3; spheres: THREE.Sphere[] }[] = [];
+  const point = new THREE.Vector3();
   for (let r0 = 0; r0 < rings; r0 += tileR) {
     for (let a0 = 0; a0 < around; a0 += tileA) {
-      const p = new Float32Array((tileA + 1) * (tileR + 1) * 3);
-      const n = new Float32Array(p.length);
-      const tris: number[] = [];
-      for (let r = 0, o = 0; r <= tileR; r++) {
-        for (let a = 0; a <= tileA; a++, o += 3) {
-          const from = ((r0 + r) * around + ((a0 + a) % around)) * 3;
-          p.set(positions.subarray(from, from + 3), o);
-          n.set(normals.subarray(from, from + 3), o);
-          if (r === tileR || a === tileA) continue;
-          const i = o / 3;
-          tris.push(i, i + 1, i + tileA + 1, i + 1, i + tileA + 2, i + tileA + 1);
+      const box = new THREE.Box3();
+      const tile = new Uint32Array(tileA * tileR * 6);
+      for (let r = 0; r <= tileR; r++) {
+        const start = ((r0 + r) * around + a0) * 6;
+        if (r < tileR) tile.set(index.subarray(start, start + tileA * 6), r * tileA * 6);
+        for (let a = 0; a <= tileA; a++) {
+          box.expandByPoint(point.fromArray(positions, ((r0 + r) * around + (a0 + a) % around) * 3));
         }
       }
-      const g = own(new THREE.BufferGeometry());
-      g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
-      g.setIndex(tris);
-      const tile = new THREE.Mesh(g, ground);
-      tile.name = 'ground';
-      tile.receiveShadow = true;
-      group.add(tile);
+      tiles.push(tile);
+      const sphere = new THREE.Sphere(box.getCenter(new THREE.Vector3()), 0);
+      let radiusSq = 0;
+      for (const i of tile) radiusSq = Math.max(radiusSq, sphere.center.distanceToSquared(point.fromArray(positions, i * 3)));
+      sphere.radius = Math.sqrt(radiusSq);
+      tileBounds.push({ box, spheres: [sphere] });
     }
   }
-  whole.dispose();
+  whole.index!.setUsage(THREE.DynamicDrawUsage);
+  registerPatches(ground, tileBounds, [0], (levels) => {
+    let count = 0;
+    for (let i = 0; i < tiles.length; i++) {
+      if (levels[i]! < 0) continue;
+      index.set(tiles[i]!, count);
+      count += tiles[i]!.length;
+    }
+    whole.setDrawRange(0, count);
+    ground.visible = count > 0;
+    whole.index!.needsUpdate = true;
+  });
 
   // Retaining walls: stacked stages, each 0.3 m wider than the one above.
   const stage = 4.8;
@@ -913,20 +926,73 @@ export function buildJerusalemTerrain(
       patches.get(key)!.push({ matrix: dummy.matrix.clone(), color: color.clone() });
       n++;
     }
+    if (!n) return;
+    const grove = new THREE.Group();
+    grove.name = name;
+    group.add(grove);
+    // Each shape has one draw buffer. Keep an immutable source in patch order so
+    // camera changes only copy contiguous runs of matrices and colours.
+    const versions = shapes.map(([geometry], level) => {
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+      const mesh = own(new THREE.InstancedMesh(geometry, detail, n));
+      mesh.name = name;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      mesh.visible = level === 0;
+      grove.add(mesh);
+      return mesh;
+    });
+    const matrices = new Float32Array(n * 16);
+    const colors = new Float32Array(n * 3);
+    const ranges: { matrices: Float32Array; colors: Float32Array }[] = [];
+    const bounds: { box: THREE.Box3; spheres: THREE.Sphere[] }[] = [];
+    const local = new THREE.Box3();
+    const sphere = new THREE.Sphere();
+    let offset = 0;
     for (const patch of patches.values()) {
-      const versions = shapes.map(([geometry]) => {
-        const mesh = new THREE.InstancedMesh(geometry, detail, patch.length);
-        patch.forEach((item, i) => {
-          mesh.setMatrixAt(i, item.matrix);
-          mesh.setColorAt(i, item.color);
-        });
-        mesh.name = name;
-        mesh.computeBoundingSphere();
-        owned.push(mesh);
-        return mesh;
-      });
-      group.add(detailLevels(versions, shapes.map(([, error]) => error)));
+      const box = new THREE.Box3();
+      const start = offset;
+      const spheres = shapes.map(() => new THREE.Sphere());
+      for (const item of patch) {
+        item.matrix.toArray(matrices, offset * 16);
+        item.color.toArray(colors, offset * 3);
+        // Float32 transforms match the instance attributes used by three.
+        dummy.matrix.fromArray(matrices, offset * 16);
+        for (let i = 0; i < shapes.length; i++) {
+          const geometry = shapes[i]![0];
+          box.union(local.copy(geometry.boundingBox!).applyMatrix4(dummy.matrix));
+          spheres[i]!.union(sphere.copy(geometry.boundingSphere!).applyMatrix4(dummy.matrix));
+        }
+        offset++;
+      }
+      bounds.push({ box, spheres });
+      ranges.push({ matrices: matrices.subarray(start * 16, offset * 16), colors: colors.subarray(start * 3, offset * 3) });
     }
+    for (const mesh of versions) {
+      mesh.instanceMatrix.array.set(matrices);
+      mesh.instanceColor!.array.set(colors);
+      // Keep conservative bounds even when only a subset is in the draw buffer.
+      mesh.computeBoundingBox();
+      mesh.computeBoundingSphere();
+    }
+    registerPatches(grove, bounds, shapes.map(([, error]) => error), (levels) => {
+      for (const mesh of versions) mesh.count = 0;
+      for (let i = 0; i < levels.length; i++) {
+        const mesh = versions[levels[i]!];
+        if (!mesh) continue;
+        const range = ranges[i]!;
+        mesh.instanceMatrix.array.set(range.matrices, mesh.count * 16);
+        mesh.instanceColor!.array.set(range.colors, mesh.count * 3);
+        mesh.count += range.colors.length / 3;
+      }
+      for (const mesh of versions) {
+        mesh.visible = mesh.count > 0;
+        if (!mesh.visible) continue;
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.instanceColor!.needsUpdate = true;
+      }
+    });
   };
   // Groves cover the western face of Har HaZeisim. Elsewhere trees stand in patches.
   const grove = (x: number, z: number) => {
@@ -1138,9 +1204,14 @@ THREE.ShaderChunk.colorspace_fragment += /* glsl */ `
  */
 const HALF_BLOOM = [1.60, 1.12, 1.09, 1.07, 0.22] as const;
 
-/** Cheap enough for every frame, so that it also finds what was added a moment ago. */
+/** Follow insertions, including lazy modules added under a hidden era. No per-frame scene walk. */
+function onChildAdded({ child }: { child: THREE.Object3D }): void {
+  markLightLayers(child);
+}
+
 function markLightLayers(object: THREE.Object3D): void {
-  if (!object.visible) return;
+  if (object.hasEventListener('childadded', onChildAdded)) return;
+  object.addEventListener('childadded', onChildAdded);
   const material = (object as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
   if (material?.isShaderMaterial && material.blending === THREE.CustomBlending && material.blendSrc === THREE.OneFactor
     && !(LIGHT_LAYER in material.defines)) {
@@ -1248,6 +1319,7 @@ export class TempleEngine {
   private preset: TimeOfDay = 'tamid_morning';
   /** The light in use: a preset, or a mix of two. */
   private light: Preset = PRESETS.tamid_morning;
+  private readonly mixedLight = structuredClone(PRESETS.tamid_morning);
   private interior = 0;
   private qualityPreset: QualityPreset;
   /** The last size asked for, so that a change of quality keeps it. */
@@ -1338,6 +1410,7 @@ export class TempleEngine {
   /** Trade picture quality for speed. Takes effect in the next frame and may be called at any time. */
   setQuality(preset: QualityPreset): void {
     this.qualityPreset = preset;
+    if (preset === 'low') markLightLayers(this.scene);
     const q = QUALITY[preset];
     const { shadow } = this.sun;
     const size = Math.min(q.shadowMap, this.renderer.capabilities.maxTextureSize);
@@ -1366,8 +1439,8 @@ export class TempleEngine {
     const key = step === 0 ? from : step === steps ? to : `${from}>${to}:${step}`;
     this.preset = amount < 0.5 ? from : to;
     // Bake from the exact step, so that frames drawn in any order match.
-    if (!this.environments.has(key)) this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], step / steps), key);
-    this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], amount), key);
+    if (!this.environments.has(key)) this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], step / steps, this.mixedLight), key);
+    this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], amount, this.mixedLight), key);
   }
 
   private applyPreset(p: Preset, environment: string): void {
@@ -1392,9 +1465,8 @@ export class TempleEngine {
     this.sun.intensity = p.sunIntensity;
     this.fitShadow();
 
-    const haze = u.uHorizonAnti.value.clone().lerp(u.uHorizonSun.value, 0.3);
     const fog = this.scene.fog as THREE.FogExp2;
-    fog.color.copy(haze);
+    const haze = fog.color.copy(u.uHorizonAnti.value).lerp(u.uHorizonSun.value, 0.3);
     fog.density = p.fogDensity;
     this.hemisphere.color.copy(u.uMiddle.value).lerp(haze, 0.4);
     this.hemisphere.groundColor.setRGB(0.74, 0.62, 0.45).multiply(haze);
@@ -1622,10 +1694,8 @@ export class TempleEngine {
     this.renderer.shadowMap.needsUpdate = this.visibility.update(
       cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
     // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
-    if (this.qualityPreset === 'low') {
-      markLightLayers(this.scene);
-      this.renderer.render(this.scene, cam);
-    } else this.composer.render(0);
+    if (this.qualityPreset === 'low') this.renderer.render(this.scene, cam);
+    else this.composer.render(0);
   }
 
   /** Fit the container, or set an exact size such as 1920 × 1080 for capture. */

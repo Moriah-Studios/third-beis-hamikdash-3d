@@ -581,8 +581,9 @@ const SKIN_TONE = linear(0xcb9b7e);
 /** Tint that brings the photograph around (u, v) to `SKIN_TONE`. It keeps the pores and evens out the shading. */
 type SkinTint = (u: number, v: number) => RGB;
 
-function measureSkin(map: THREE.Texture): SkinTint {
-  const n = 48;
+const SKIN_CELLS = 48;
+function measureSkin(map: THREE.Texture): Float64Array {
+  const n = SKIN_CELLS;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = n;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -590,18 +591,26 @@ function measureSkin(map: THREE.Texture): SkinTint {
   ctx.drawImage(map.image as CanvasImageSource, 0, 0, n, n);
   const { data } = ctx.getImageData(0, 0, n, n);
   const c = new THREE.Color();
-  const cells = Array.from({ length: n * n }, (_, i): RGB => {
+  const cells = new Float64Array(n * n * 3);
+  for (let i = 0; i < n * n; i++) {
     c.setRGB(data[i * 4]! / 255, data[i * 4 + 1]! / 255, data[i * 4 + 2]! / 255, THREE.SRGBColorSpace);
-    return [c.r, c.g, c.b];
-  });
+    c.toArray(cells, i * 3);
+  }
+  return cells;
+}
+
+function skinTint(cells: Float64Array): SkinTint {
+  const n = SKIN_CELLS;
   return (u, v) => {
     const x = clamp(u * n - 0.5, 0, n - 1.001);
     const y = clamp((1 - v) * n - 0.5, 0, n - 1.001);
     const i = Math.floor(x);
     const j = Math.floor(y);
+    const at = (j * n + i) * 3;
+    const next = at + n * 3;
     const channel = (k: 0 | 1 | 2): number => SKIN_TONE[k] / Math.max(0.02, lerp(
-      lerp(cells[j * n + i]![k], cells[j * n + i + 1]![k], x - i),
-      lerp(cells[(j + 1) * n + i]![k], cells[(j + 1) * n + i + 1]![k], x - i), y - j));
+      lerp(cells[at + k]!, cells[at + 3 + k]!, x - i),
+      lerp(cells[next + k]!, cells[next + 3 + k]!, x - i), y - j));
     return [channel(0), channel(1), channel(2)];
   };
 }
@@ -2960,7 +2969,7 @@ interface HairSet {
 
 interface Wardrobe {
   readonly skin: Readonly<Record<ScanName, readonly THREE.Material[]>>;
-  readonly tone: Readonly<Record<ScanName, SkinTint>>;
+  readonly tone: Readonly<Record<ScanName, Float64Array>>;
   readonly eye: Readonly<Record<ScanName, THREE.Material>>;
   readonly hair: Readonly<Record<ScanName, HairSet>>;
   readonly linen: THREE.Material;
@@ -3133,6 +3142,7 @@ interface Skeleton {
   readonly footR: THREE.Object3D | null;
   readonly footL: THREE.Object3D | null;
   readonly skin: THREE.Skeleton;
+  readonly rest: readonly THREE.Matrix4[];
   /** Cloth movement, shared by every garment of every level. */
   readonly cloth: number[];
 }
@@ -3141,12 +3151,14 @@ interface Skeleton {
 const JOINTS = ['body', 'skull', 'arms', 'armR', 'armL', 'handR', 'handL', 'footR', 'footL'] as const;
 type Joint = (typeof JOINTS)[number];
 
+type Surface = keyof Omit<Wardrobe, 'tone' | 'hair' | 'props'> | keyof HairSet | PropMaterial;
+
 /** One sculpted part before parts of one material are joined. It stands in the space of its joint. */
 interface Piece {
   readonly name: string;
   readonly joint: Joint;
   readonly geometry: THREE.BufferGeometry;
-  readonly material: THREE.Material;
+  readonly material: Surface;
   /** Torah source entry, when it is not that of the whole figure. */
   readonly source?: string;
   /** One of the two readings of the hem, see MEIL_HEMS. */
@@ -3321,6 +3333,16 @@ class FigureWorkshop {
   private readonly colours = new Map<THREE.Texture, ReturnType<typeof softColours>>();
   constructor(private readonly wardrobe: Wardrobe) {}
 
+  private material(key: Surface, look: Look): THREE.Material {
+    if (key === 'skin') return look.skin;
+    if (key === 'eye') return this.wardrobe.eye[look.scan];
+    if (key === 'core' || key === 'wisps' || key === 'flyaways') return this.wardrobe.hair[look.scan][key];
+    if (key === 'gold' || key === 'silver' || key === 'wood' || key === 'bronze' || key === 'matte' || key === 'ember') {
+      return this.wardrobe.props[key];
+    }
+    return this.wardrobe[key];
+  }
+
   private make(key: string, build: () => THREE.BufferGeometry): THREE.BufferGeometry {
     let g = this.cache.get(key);
     if (!g) {
@@ -3332,8 +3354,8 @@ class FigureWorkshop {
   }
 
   /** Colours of a part as its material would show them from far away, with the kind of surface as opacity. */
-  private paint({ geometry, material, name }: Piece): Float32Array {
-    const m = material as THREE.MeshPhysicalMaterial;
+  private paint({ geometry, material, name }: Piece, look: Look): Float32Array {
+    const m = this.material(material, look) as THREE.MeshPhysicalMaterial;
     const own = geometry.getAttribute('color');
     const uv = geometry.getAttribute('uv');
     const kind = m.metalness > 0.5 || name.startsWith('Tzitz') ? METAL : /^(Kesones|Robe|Sleeve|Migbaas|Mitznefes|Turban)/.test(name) ? CLOTH : MATTE;
@@ -3412,73 +3434,146 @@ class FigureWorkshop {
     };
     // Parts stand in the space of their joint, so the joints need no inverse of the pose at rest.
     const skin = new THREE.Skeleton(JOINTS.map((name) => bones[name]), JOINTS.map(() => new THREE.Matrix4()));
+    root.updateMatrixWorld(true);
     return {
+      rest: skin.bones.map((bone) => bone.matrixWorld.clone()),
       root, head, arms, armR: right.group, armL: left.group, handR: right.hand, handL: left.hand, footR, footL, skin,
       cloth: new Array<number>(walking ? 5 : 3).fill(0),
     };
   }
 
-  /** One detail level of a man: one mesh for each material, and one caster for his shadow. */
-  level(station: Role, variant: number, look: Look, detail: Detail, skeleton: Skeleton): THREE.Group {
-    const { pieces, id } = this.pieces(station, variant, look, detail);
-    const group = new THREE.Group();
-    const key = `${id}|${look.scan}|${look.beard}`;
-    skeleton.root.updateMatrixWorld(true);
-    const toRoot = new THREE.Matrix4().copy(skeleton.root.matrixWorld).invert();
-    const restOf = (joint: Joint): THREE.Matrix4 => toRoot.clone().multiply(skeleton.skin.bones[JOINTS.indexOf(joint)]!.matrixWorld);
+  /** Only joined buffers survive a build. A template never owns bones or cloth weights. */
+  private readonly templates = new Map<string, readonly GarmentMesh[]>();
 
-    if (detail.tier === 3) {
-      const geometry = this.make(`${key}|${look.skin.name}`, () => join(pieces, restOf, (piece) => this.paint(piece)));
-      const mesh = new FigureMesh('Figure', geometry, this.distant, skeleton);
-      mesh.castShadow = true;
-      group.add(mesh);
-      return group;
-    }
-
-    const sets = new Map<string, Piece[]>();
-    for (const piece of pieces) {
-      const set = `${piece.hem ?? ''}|${piece.material.uuid}`;
-      const list = sets.get(set);
-      if (list) list.push(piece); else sets.set(set, [piece]);
-    }
-    const hems = new Map<string, THREE.Group>();
-    let strands: THREE.Sphere | null = null;
-    for (const list of sets.values()) {
-      const { material, hem, name } = list[0]!;
-      let parent = group;
-      if (hem) {
-        parent = hems.get(hem) ?? new THREE.Group();
-        if (!hems.has(hem)) {
-          // One of the two hems shows at a time. See shittahVisuals.ts.
-          parent.name = hem;
-          parent.visible = hem === MEIL_HEMS.rambam_72;
-          hems.set(hem, parent);
-          group.add(parent);
-        }
-      }
-      // The name leads to the geometry: the same parts of the same man are joined once.
-      const geometry = this.make(`${key}|${hem ?? ''}|${list.map((p) => p.name).join('+')}`, () => join(list, restOf));
-      const mesh = new FigureMesh(list.length > 1 ? `${name} and more` : name, geometry, material, skeleton);
-      // Equal depth keeps blended strands in their order, and still lets smoke and flames sort in front.
-      if (material.transparent) mesh.boundingSphere = (strands ??= mesh.boundingSphere!);
-      parent.add(mesh);
-    }
-
-    // One texel of the shadow map covers 3 to 12 cm, so the outline of the coarsest level is exact enough.
-    const { pieces: solid, id: solidId } = this.pieces(station, variant, look, FAR);
-    const caster = new FigureMesh('Shadow', this.make(`shadow|${solidId}|${look.scan}|${look.beard}`, () =>
-      join(solid.filter(({ name }) => !CASTS_NOTHING.test(name)), restOf)), CASTER, skeleton);
-    caster.castShadow = true;
-    caster.receiveShadow = false;
-    markShadowOnly(caster);
-    group.add(caster);
-    return group;
+  key(role: Role, variant: number, look: Look, detail: Detail): string {
+    return `${poseKey(role, variant, detail)}|${look.scan}|${look.beard}${detail === FAR ? '|' + look.skin.name : ''}`;
   }
 
-  /** The sculpted parts of a man at one detail level. `id` tells levels, poses and garments apart. */
-  private pieces(station: Role, variant: number, look: Look, detail: Detail): { pieces: readonly Piece[]; id: string } {
+  has(key: string): boolean { return this.templates.has(key); }
+
+  job(station: Role, variant: number, look: Look, detail: Detail): SculptJob {
+    return { station, variant, scan: look.scan, beard: look.beard, detail, cells: this.wardrobe.tone[look.scan] };
+  }
+
+  level(job: SculptJob, look: Look, skeleton: Skeleton, parts?: readonly Piece[] | Sculptor): readonly GarmentMesh[] {
+    const { station, variant, detail } = job;
+    const key = this.key(station, variant, look, detail);
+    const existing = this.templates.get(key);
+    if (existing) return existing;
+    const pieces = parts instanceof Sculptor ? parts.pieces(job) : parts ?? new Sculptor().pieces(job);
+    const restOf = (joint: Joint): THREE.Matrix4 => skeleton.rest[JOINTS.indexOf(joint)]!;
+    const result: GarmentMesh[] = [];
+    if (detail === FAR) {
+      const geometry = this.make(key, () => join(pieces, restOf, (piece) => this.paint(piece, look)));
+      result.push({ name: 'Figure', geometry, material: 'distant' });
+      // The finer tiers cast the original simplified silhouette. Share FAR's
+      // vertices, joint weights and morphs, filtering only the index buffer.
+      const shadow = this.make('shadow|' + key, () => {
+        const proxy = new THREE.BufferGeometry();
+        for (const attr of ['position', 'skinIndex', 'skinWeight']) proxy.setAttribute(attr, geometry.getAttribute(attr));
+        proxy.morphAttributes = geometry.morphAttributes;
+        proxy.morphTargetsRelative = true;
+        const indices = geometry.index!.array;
+        const solid: number[] = [];
+        let start = 0;
+        for (const piece of pieces) {
+          const end = start + piece.geometry.index!.count;
+          if (!CASTS_NOTHING.test(piece.name)) for (let i = start; i < end; i++) solid.push(indices[i]!);
+          start = end;
+        }
+        proxy.setIndex(solid);
+        proxy.boundingBox = geometry.boundingBox;
+        proxy.boundingSphere = geometry.boundingSphere;
+        return proxy;
+      });
+      result.push({ name: 'Shadow', geometry: shadow, material: 'shadow' });
+    } else {
+      const sets = new Map<string, Piece[]>();
+      for (const piece of pieces) {
+        const set = `${piece.hem ?? ''}|${piece.material}`;
+        const list = sets.get(set);
+        if (list) list.push(piece); else sets.set(set, [piece]);
+      }
+      for (const [set, list] of sets) {
+        const { material, hem, name } = list[0]!;
+        // A different beard or skin tone need not duplicate the same joined robe.
+        const names = list.map(({ joint, geometry }) => joint + ':' + geometry.name).join('+');
+        const geometry = this.make(`${poseKey(station, variant, detail)}|${set}|${names}`, () => join(list, restOf));
+        result.push({ name: list.length > 1 ? `${name} and more` : name, geometry, material, hem });
+      }
+    }
+    this.templates.set(key, result);
+    return result;
+  }
+
+  /** Give each stable slot its own meshes. Sharing an Object3D between levels would break LOD.update. */
+  fill(slot: THREE.Object3D, parts: readonly GarmentMesh[], shadow: GarmentMesh, look: Look, skeleton: Skeleton): void {
+    // The sequence controller holds these groups by reference, even before the first close view.
+    for (const child of slot.children.slice()) {
+      if (child instanceof FigureMesh) slot.remove(child);
+      else child.clear();
+    }
+    let strands: THREE.Sphere | undefined;
+    const add = ({ material, name, geometry, hem }: GarmentMesh): void => {
+      const m = material === 'distant' ? this.distant : material === 'shadow' ? CASTER : this.material(material, look);
+      const mesh = new FigureMesh(name, geometry, m, skeleton);
+      if (m.transparent) mesh.boundingSphere = (strands ??= mesh.boundingSphere!);
+      if (material === 'distant' || material === 'shadow') mesh.castShadow = true;
+      if (material === 'shadow') {
+        mesh.receiveShadow = false;
+        markShadowOnly(mesh);
+      }
+      (hem ? slot.getObjectByName(hem)! : slot).add(mesh);
+    };
+    if (parts[0]!.material === 'distant') add(parts[0]!);
+    else {
+      for (const part of parts) add(part);
+      add(shadow);
+    }
+  }
+}
+
+interface GarmentMesh {
+  name: string;
+  geometry: THREE.BufferGeometry;
+  material: Surface | 'distant' | 'shadow';
+  hem?: string;
+}
+
+interface SculptJob {
+  station: Role;
+  variant: number;
+  scan: ScanName;
+  beard: string;
+  detail: Detail;
+  cells: Float64Array;
+}
+
+function poseKey({ garment, activity }: Role, variant: number, detail: Detail): string {
+  const harpKind = activity === 'levite_harp' && variant % 4 === 3 ? 'nevel' : '';
+  const arms = activity === 'altar_fire' ? variant % 3 === 1 ? 'rake' : 'logs'
+    : activity === 'ascending_ramp' || activity === 'carrying_mizrak' ? `${variant % 2}` : harpKind;
+  return `${garment}|${activity}|${arms}|${variant % 2}|${detail.tier}`;
+}
+
+/** Temporary parts live for one job or one synchronous batch. No DOM objects are needed. */
+class Sculptor {
+  private readonly cache = new Map<string, THREE.BufferGeometry>();
+
+  private make(key: string, build: () => THREE.BufferGeometry): THREE.BufferGeometry {
+    let part = this.cache.get(key);
+    if (!part) {
+      part = build();
+      part.name = key;
+      this.cache.set(key, part);
+    }
+    return part;
+  }
+
+  pieces(job: SculptJob): readonly Piece[] {
+    const { station, variant, detail } = job;
     const { garment, activity } = station;
-    const { wardrobe: w } = this;
+    const tone = skinTint(job.cells);
     const lavan = garment === 'kohen_gadol_lavan';
     const gadol = garment === 'kohen_gadol';
     const levi = garment === 'levi';
@@ -3486,22 +3581,16 @@ class FigureWorkshop {
     const walking = activity === 'ascending_ramp';
     const slope = walking ? RAMP_SLOPE : 0;
     const seed = variant % 2;
-    const harpKind = activity === 'levite_harp' && variant % 4 === 3 ? 'nevel' : '';
-    const armVariant = activity === 'altar_fire' ? variant % 3 === 1 ? 'rake' : 'logs' : walking || activity === 'carrying_mizrak' ? `${variant % 2}` : harpKind;
-    const id = `${garment}|${activity}|${armVariant}|${seed}|${detail.tier}`;
-    const known = `${id}|${look.scan}|${look.beard}|${look.skin.name}`;
-    const have = this.known.get(known);
-    if (have) return { pieces: have, id };
+    const id = poseKey(station, variant, detail);
     const posture = new Posture(spec.body);
     const pieces: Piece[] = [];
-    this.known.set(known, pieces);
-    const add = (joint: Joint, name: string, geometry: THREE.BufferGeometry, material: THREE.Material, extra?: { source?: string; hem?: string }): void => {
+    const add = (joint: Joint, name: string, geometry: THREE.BufferGeometry, material: Surface, extra?: { source?: string; hem?: string }): void => {
       if (geometry.index!.count) pieces.push({ joint, name, geometry, material, source: GARMENT_SOURCES[name], ...extra });
     };
     const { tier } = detail;
 
     // Robe.
-    const linen = levi ? w.leviLinen : lavan ? w.lavan : w.linen;
+    const linen = levi ? 'leviLinen' : lavan ? 'lavan' : 'linen';
     const blue = mul(linear(0x2b5c96), 1.1);
     const border = (y: number): RGB => (levi && ((y < 0.135 && y > 0.1) || (y < 0.088 && y > 0.074) || y > 1.4625) ? blue : WHITE);
     const targets = walking ? 5 : 3;
@@ -3530,7 +3619,7 @@ class FigureWorkshop {
         posture, detail, seed, walking, slope, under: gadol, ends: bent ? [0.82, 0.86] : levi ? [0.74, 0.8] : [0.3, 0.36],
       });
       return sculpt.build();
-    }), sashKind === 'levi' ? w.leviSash : lavan ? w.lavan : w.avnet);
+    }), sashKind === 'levi' ? 'leviSash' : lavan ? 'lavan' : 'avnet');
 
     if (gadol) {
       const part = (name: keyof Regalia): THREE.BufferGeometry => this.make(`regalia-${name}|${id}`, () => {
@@ -3546,32 +3635,32 @@ class FigureWorkshop {
         this.cache.delete(`pending|regalia-${name}|${id}`);
         return own;
       });
-      add('body', 'Meil', part('techeiles'), w.techeiles);
-      add('body', 'Ephod', part('ephod'), w.ephod);
-      add('body', 'Choshen', part('choshen'), w.choshen);
-      add('body', 'Choshen stones', part('gems'), w.gem);
-      add('body', 'Choshen settings', part('settings'), w.props.gold);
-      add('body', 'Shoham stones', part('shoham'), w.gem);
-      add('body', 'Ephod rings and chains', part('gold'), w.props.gold);
-      add('body', 'Meil binding', part('binding'), w.props.gold);
-      add('body', 'Techeiles cords', part('wool'), w.wool);
+      add('body', 'Meil', part('techeiles'), 'techeiles');
+      add('body', 'Ephod', part('ephod'), 'ephod');
+      add('body', 'Choshen', part('choshen'), 'choshen');
+      add('body', 'Choshen stones', part('gems'), 'gem');
+      add('body', 'Choshen settings', part('settings'), 'gold');
+      add('body', 'Shoham stones', part('shoham'), 'gem');
+      add('body', 'Ephod rings and chains', part('gold'), 'gold');
+      add('body', 'Meil binding', part('binding'), 'gold');
+      add('body', 'Techeiles cords', part('wool'), 'wool');
       for (const [hem, bells, rimonim] of [[MEIL_HEMS.rambam_72, 'bells72', 'rimonim72'], [MEIL_HEMS.rashi_36, 'bells36', 'rimonim36']] as const) {
-        add('body', 'Paamonim', part(bells), w.props.gold, { hem });
-        add('body', 'Rimonim', part(rimonim), w.wool, { hem });
+        add('body', 'Paamonim', part(bells), 'gold', { hem });
+        add('body', 'Rimonim', part(rimonim), 'wool', { hem });
       }
     }
 
     // Head.
     const pivot = posture.apply(v3(0, NECK_PIVOT_Y, 0));
-    const scan = SCANS[look.scan];
-    const limb = w.tone[look.scan](...skinUV(0.5, 0.5));
-    add('skull', 'Face', this.make(`face|${look.scan}|${tier}`, () => createSculptedHeadGeometry(scan, detail, w.tone[look.scan])), look.skin);
+    const scan = SCANS[job.scan];
+    const limb = tone(...skinUV(0.5, 0.5));
+    add('skull', 'Face', this.make(`face|${job.scan}|${tier}`, () => createSculptedHeadGeometry(scan, detail, tone)), 'skin');
     // The gloss of an eye needs its own material. Across a court the same photograph on the skin is enough.
-    if (tier < 3) add('skull', 'Eyes', this.make(`eyes|${look.scan}|${tier}`, () => createEyeGeometry(scan, detail)), tier < 2 ? w.eye[look.scan] : look.skin);
+    if (tier < 3) add('skull', 'Eyes', this.make(`eyes|${job.scan}|${tier}`, () => createEyeGeometry(scan, detail)), tier < 2 ? 'eye' : 'skin');
     const hair = (part: keyof BeardLayers): THREE.BufferGeometry => {
-      const key = `beard|${look.beard}|${look.scan}|${tier}`;
+      const key = `beard|${job.beard}|${job.scan}|${tier}`;
       if (!this.cache.has(`${key}|${part}`)) {
-        const layers = createBeardLayers(BEARDS[look.beard]!, scan.swell, detail);
+        const layers = createBeardLayers(BEARDS[job.beard]!, scan.swell, detail);
         for (const name of Object.keys(layers) as (keyof BeardLayers)[]) this.make(`${key}|${name}`, () => layers[name]);
       }
       return this.cache.get(`${key}|${part}`)!;
@@ -3579,7 +3668,7 @@ class FigureWorkshop {
     // The strands blend over each other from the inside outwards, so their meshes come in this order.
     // Across a court all layers take the solid core material, which needs no blending.
     for (const part of tier < 3 ? (['core', 'wisps', 'flyaways'] as const) : (['core'] as const)) {
-      add('skull', `Beard ${part}`, hair(part), w.hair[look.scan][tier < 2 ? part : 'core']);
+      add('skull', `Beard ${part}`, hair(part), tier < 2 ? part : 'core');
     }
     const style = gadol || lavan ? MITZNEFES : levi ? LEVI_TURBAN : MIGBAAS;
     add('skull', gadol || lavan ? 'Mitznefes' : levi ? 'Turban' : 'Migbaas', this.make(`turban|${garment}|${tier}`, () => {
@@ -3589,13 +3678,13 @@ class FigureWorkshop {
     }), linen);
     if (gadol) {
       const tzitz = buildTzitz(detail);
-      add('skull', 'Tzitz', this.make(`tzitz|${tier}`, () => tzitz.plate), w.tzitz);
-      add('skull', 'Tzitz rim', this.make(`tzitz-rim|${tier}`, () => tzitz.trim), w.props.gold);
-      add('skull', 'Tzitz ribbons', this.make(`tzitz-ties|${tier}`, () => tzitz.ties), w.wool);
+      add('skull', 'Tzitz', this.make(`tzitz|${tier}`, () => tzitz.plate), 'tzitz');
+      add('skull', 'Tzitz rim', this.make(`tzitz-rim|${tier}`, () => tzitz.trim), 'gold');
+      add('skull', 'Tzitz ribbons', this.make(`tzitz-ties|${tier}`, () => tzitz.ties), 'wool');
     }
 
     // Neck, and feet when they stand still.
-    add('body', 'Neck and feet', this.make(`skin|${look.scan}|${id}`, () => {
+    add('body', 'Neck and feet', this.make(`skin|${job.scan}|${id}`, () => {
       const sculpt = new Sculpt();
       sculpt.domeRows = by(detail, 2, 2, 1, 1);
       const turnHead = new THREE.Matrix4().makeRotationX(spec.headPitch);
@@ -3610,7 +3699,7 @@ class FigureWorkshop {
         uv: (t, a) => skinUV((a / Math.PI) * 3, t * 1.5),
         color: (t, a) => {
           const k = lerp(0.82, 0.92, smoothstep(t, 0, 0.5)) - 0.1 * smoothstep(t, 0.65, 1);
-          const tint = w.tone[look.scan](...skinUV((a / Math.PI) * 3, t * 1.5));
+          const tint = tone(...skinUV((a / Math.PI) * 3, t * 1.5));
           return [k * tint[0], k * 0.99 * tint[1], k * 0.98 * tint[2]];
         },
       });
@@ -3622,16 +3711,16 @@ class FigureWorkshop {
         }
       }
       return sculpt.build();
-    }), look.skin);
+    }), 'skin');
     if (walking) {
       for (const mirror of [true, false]) {
-        add(mirror ? 'footR' : 'footL', 'Foot', this.make(`foot|${look.scan}|${mirror}|${tier}`, () => {
+        add(mirror ? 'footR' : 'footL', 'Foot', this.make(`foot|${job.scan}|${mirror}|${tier}`, () => {
           const sculpt = new Sculpt();
           sculpt.domeRows = by(detail, 2, 2, 1, 1);
           sculpt.tint = limb;
           sculptFoot(sculpt, detail, mirror, new THREE.Matrix4());
           return sculpt.build();
-        }), look.skin);
+        }), 'skin');
       }
     }
 
@@ -3657,13 +3746,13 @@ class FigureWorkshop {
             uv: (t, a) => [(a / TAU) * 2, t], color: (t) => grey(0.75 + 0.25 * t),
           });
           return sculpt.build();
-        }), w.techeiles);
+        }), 'techeiles');
       }
-      add(isLeft ? 'handL' : 'handR', `Hand ${side}`, this.make(`hand|${look.scan}|${side}|${id}`, () => {
+      add(isLeft ? 'handL' : 'handR', `Hand ${side}`, this.make(`hand|${job.scan}|${side}|${id}`, () => {
         const toHand = new THREE.Matrix4().compose(arm.wrist, new THREE.Quaternion().setFromRotationMatrix(arm.matrix), v3(1, 1, 1)).invert();
         const bare = arm.points.slice(-Math.max(by(detail, 3, 3, 2, 2), Math.round(detail.sleeveRows * 0.16))).map((q) => q.clone().applyMatrix4(toHand));
         return createHandGeometry(hold.hand, isLeft, detail, bare, limb);
-      }), look.skin);
+      }), 'skin');
     }
 
     const carry = (name: string, carrier: PoseSpec['carrier'], build: (kit: PropKit) => void): void => {
@@ -3674,20 +3763,51 @@ class FigureWorkshop {
         return kit.parts;
       };
       const listKey = `prop|${name}|${id}`;
-      const names = (this.propParts.get(listKey) ?? Object.keys(parts())) as PropMaterial[];
-      this.propParts.set(listKey, names);
+      const names = Object.keys(parts()) as PropMaterial[];
       for (const m of names) {
-        add(joint, `${name} (${m})`, this.make(`${listKey}|${m}`, () => parts()[m]!.build()), w.props[m], { source: ACTIVITY_SOURCES[activity] });
+        add(joint, `${name} (${m})`, this.make(`${listKey}|${m}`, () => parts()[m]!.build()), m, { source: ACTIVITY_SOURCES[activity] });
       }
     };
     if (spec.props) carry(spec.props.name, spec.carrier, spec.props.build);
     if (spec.second) carry(spec.second.name, spec.second.carrier, spec.second.build);
 
-    return { pieces, id };
+    return pieces;
   }
+}
 
-  private readonly known = new Map<string, readonly Piece[]>();
-  private readonly propParts = new Map<string, readonly string[]>();
+// Only typed arrays cross the worker boundary. The main thread owns the
+// materials, rest transforms, skeleton and the cache of final joined meshes.
+function packPiece({ geometry, ...part }: Piece) {
+  const attributes = Object.entries(geometry.attributes).map(([name, a]) => ({ name, array: a.array, size: a.itemSize }));
+  const morphs = geometry.morphAttributes.position?.map((a) => a.array) ?? [];
+  return { ...part, key: geometry.name, attributes, morphs, index: geometry.index!.array };
+}
+type PackedPiece = ReturnType<typeof packPiece>;
+
+function unpackPiece({ key, attributes, morphs, index, ...part }: PackedPiece): Piece {
+  const geometry = new THREE.BufferGeometry();
+  geometry.name = key;
+  for (const a of attributes) geometry.setAttribute(a.name, new THREE.BufferAttribute(a.array, a.size));
+  if (morphs.length) {
+    geometry.morphAttributes.position = morphs.map((array) => new THREE.BufferAttribute(array, 3));
+    geometry.morphTargetsRelative = true;
+  }
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  return { ...part, geometry };
+}
+
+// Vite also bundles this module as the dedicated sculpting worker.
+if (typeof document === 'undefined' && typeof self !== 'undefined') {
+  self.onmessage = ({ data }: MessageEvent<SculptJob>) => {
+    const parts = new Sculptor().pieces(data).map(packPiece);
+    const buffers = new Set<Transferable>();
+    for (const part of parts) {
+      for (const a of part.attributes) buffers.add(a.array.buffer);
+      for (const a of part.morphs) buffers.add(a.buffer);
+      buffers.add(part.index.buffer);
+    }
+    self.postMessage(parts, { transfer: [...buffers] });
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -3905,20 +4025,61 @@ function workshopFor(materials: MaterialLibrary, skinMaps: PhotorealisticSkinMap
   return shared;
 }
 
-/** All detail levels of one man at his full height, with the description of his movement. */
-function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: Look, height: number, phase: number): { figure: THREE.Group; motion: Figure } {
+interface StationFigure {
+  figure: THREE.Group;
+  motion: Figure;
+  lod: THREE.LOD;
+  role: Role;
+  variant: number;
+  look: Look;
+  shadow: GarmentMesh;
+  finest: number;
+}
+
+function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: Look, height: number, phase: number, batch?: Sculptor): StationFigure {
   const figure = new THREE.Group();
   figure.scale.setScalar(height / MODEL_HEIGHT);
   const lod = new THREE.LOD();
   lod.name = 'body';
   const skeleton = workshop.skeleton(role, variant, look);
-  // No hysteresis: the level depends on the camera alone, so every seek draws the same frame.
+  const far = workshop.level(workshop.job(role, variant, look, FAR), look, skeleton, batch);
+  const shadow = far[1]!;
+  // Distinct slots keep THREE.LOD, ray picking and copies for earlier eras valid
+  // throughout a flight. At first all four reference the same FAR buffers.
   for (const [detail, distance] of LEVELS) {
-    lod.addLevel(workshop.level(role, variant, look, detail, skeleton), distance);
+    const slot = new THREE.Group();
+    if (role.garment === 'kohen_gadol' && detail !== FAR) {
+      for (const name of Object.values(MEIL_HEMS)) {
+        const hem = new THREE.Group();
+        hem.name = name;
+        hem.visible = name === MEIL_HEMS.rambam_72;
+        slot.add(hem);
+      }
+    }
+    workshop.fill(slot, far, shadow, look, skeleton);
+    slot.visible = detail === FAR;
+    lod.addLevel(slot, distance);
   }
   figure.add(lod, skeleton.root);
   const spec = poseFor(role.activity, role.garment, variant);
-  return { figure, motion: { activity: role.activity, skeleton, phase, headPitch: spec.headPitch, joint: spec.joint } };
+  const motion = { activity: role.activity, skeleton, phase, headPitch: spec.headPitch, joint: spec.joint };
+  return { figure, motion, lod, role, variant, look, shadow, finest: FAR.tier };
+}
+
+/** Fill coarsest first. Every finer slot remains usable while its own geometry is on the way. */
+function hydrate(workshop: FigureWorkshop, station: StationFigure, target: number, parts?: readonly Piece[]): void {
+  const { role, variant, look, motion, lod, shadow } = station;
+  for (let i = station.finest - 1; i >= target; i--) {
+    const detail = LEVELS[i]![0];
+    const level = workshop.level(workshop.job(role, variant, look, detail), look, motion.skeleton, parts);
+    // In a synchronous jump skip the fallback copies that the next iteration would replace.
+    const last = i === target ? 0 : i;
+    for (let k = i; k >= last; k--) {
+      workshop.fill(lod.levels[k]!.object, level, shadow, look, motion.skeleton);
+    }
+  }
+  station.finest = target;
+  updateFigureBounds(station.figure);
 }
 
 const gadolLook = (wardrobe: Wardrobe): Look => ({ scan: 'gadol', skin: wardrobe.skin.gadol[0]!, beard: 'gadol', build: [1, 1, 1] });
@@ -3943,7 +4104,9 @@ export function createKohenGadolFigure(
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
   const garment: Garb = mode === 'bigdei_zahav' ? 'kohen_gadol' : 'kohen_gadol_lavan';
   // Variant 1 of the altar fire holds the rake. All other poses of his have one form.
-  const { figure, motion } = assemble(workshop, { garment, activity: pose }, pose === 'altar_fire' ? 1 : 0, gadolLook(wardrobe), KOHEN_GADOL_HEIGHT, 0);
+  const station = assemble(workshop, { garment, activity: pose }, pose === 'altar_fire' ? 1 : 0, gadolLook(wardrobe), KOHEN_GADOL_HEIGHT, 0);
+  hydrate(workshop, station, HERO.tier);
+  const { figure, motion } = station;
   figure.name = `kohen_gadol_${mode}_${pose}`;
   tagSource(figure, 'kohen_gadol');
   const update = (elapsed: number): void => animate(motion, elapsed);
@@ -3951,18 +4114,29 @@ export function createKohenGadolFigure(
   return { group: figure, update };
 }
 
+interface StationCast extends BuiltKohanim {
+  onHydrated?: (figure: THREE.Group) => void;
+  createWorker?: () => Worker;
+  updateForCamera(camera: THREE.Camera, options?: { immediate?: boolean }): void;
+  hydrateAtCamera(camera: THREE.Camera): void;
+  hydrateAll(): void;
+}
+
 /**
  * Each figure is a child of the group, named after its station: 'gadol', 'ramp-0'… Its detail levels
  * are in a child called 'body', apart from the lamp light that falls on the Kohen Gadol.
  */
-export function buildKohanim(materials: MaterialLibrary, skinMaps: PhotorealisticSkinMaps): BuiltKohanim {
+export function buildKohanim(materials: MaterialLibrary, skinMaps: PhotorealisticSkinMaps): StationCast {
   const group = new THREE.Group();
   group.name = 'Kohanim and Leviim';
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
-  const figures: Figure[] = [];
+  const figures: StationFigure[] = [];
   const seen = new Map<Activity, number>();
   const beards = ['full', 'medium', 'short', 'medium', 'full'] as const;
 
+  // Reuse the common faces and garments within the FAR pass, then let all
+  // intermediate parts go. Neither the workshop nor the cast retains this batch.
+  const farBatch = new Sculptor();
   KOHANIM_STATIONS.forEach((station, index) => {
     const variant = seen.get(station.activity) ?? 0;
     seen.set(station.activity, variant + 1);
@@ -3979,8 +4153,9 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
 
     const own = randomFrom(index + 101)();
     const height = gadol ? KOHEN_GADOL_HEIGHT : KOHEN_HEIGHT * (0.985 + 0.03 * own);
-    const { figure, motion } = assemble(workshop, station, variant, look, height, index * 2.399963);
-    figures.push(motion);
+    const built = assemble(workshop, station, variant, look, height, index * 2.399963, farBatch);
+    figures.push(built);
+    const { figure } = built;
     figure.name = station.id;
     figure.userData = { station: station.id, activity: station.activity, garment: station.garment };
     tagSource(figure, gadol ? 'kohen_gadol' : FIGURE_SOURCES[station.activity] ?? (station.garment === 'levi' ? 'leviim_choir' : 'kohen_hedyot'));
@@ -3997,11 +4172,85 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   });
 
   const update = (elapsed: number): void => {
-    for (const figure of figures) animate(figure, elapsed);
+    for (const figure of figures) animate(figure.motion, elapsed);
   };
   update(0);
   // The culling needs a box that holds each figure in every pose.
   group.updateMatrixWorld(true);
   for (const figure of group.children) updateFigureBounds(figure);
-  return { group, update };
+  const eye = new THREE.Vector3();
+  const position = new THREE.Vector3();
+  const install = (station: StationFigure, target: number, pieces?: readonly Piece[]): void => {
+    if (target >= station.finest) return;
+    hydrate(workshop, station, target, pieces);
+    cast.onHydrated?.(station.figure);
+  };
+
+  // Only one sculpt is in flight. Choose again from the current camera on
+  // each frame, so a long jump never leaves a queue of obsolete work.
+  let worker: Worker | undefined;
+  let active: StationFigure | undefined;
+  let completed: PackedPiece[] | undefined;
+  const stop = (): void => {
+    worker?.terminate();
+    worker = active = completed = undefined;
+  };
+  const failed = (): void => {
+    stop();
+    cast.createWorker = undefined;
+  };
+  const cast: StationCast = {
+    group, update,
+    hydrateAll() {
+      stop();
+      for (const station of figures) install(station, HERO.tier);
+    },
+    hydrateAtCamera(camera) { cast.updateForCamera(camera, { immediate: true }); },
+    updateForCamera(camera, options) {
+      if (!group.visible) {
+        if (worker) stop();
+        return;
+      }
+      const immediate = options?.immediate;
+      camera.getWorldPosition(eye);
+      const zoom = (camera as THREE.PerspectiveCamera).zoom || 1;
+      let nearest: StationFigure | undefined;
+      let best = Infinity;
+      for (const station of figures) {
+        if (!station.finest || !station.figure.visible || !station.lod.visible) continue;
+        const d = eye.distanceToSquared(position.setFromMatrixPosition(station.figure.matrixWorld)) / (zoom * zoom);
+        const target = d <= 4.5 * 4.5 ? HERO.tier : d <= 12 * 12 ? NEAR.tier : d <= 30 * 30 ? MID.tier : FAR.tier;
+        if (target >= station.finest) continue;
+        if (immediate) install(station, target);
+        else if (d < best) { nearest = station; best = d; }
+      }
+      if (immediate) {
+        if (active) stop();
+        return;
+      }
+      if (active && completed) {
+        if (nearest) install(active, active.finest - 1, completed.map(unpackPiece));
+        active = completed = undefined;
+        return;
+      }
+      if (active || !nearest) return;
+      const { role, variant, look, finest } = nearest;
+      const detail = LEVELS[finest - 1]![0];
+      if (cast.createWorker && !workshop.has(workshop.key(role, variant, look, detail))) {
+        try {
+          if (!worker) {
+            worker = cast.createWorker();
+            worker.onerror = failed;
+            worker.onmessage = ({ data }: MessageEvent<PackedPiece[]>) => { completed = data; };
+          }
+          active = nearest;
+          worker.postMessage(workshop.job(role, variant, look, detail));
+          return;
+        } catch { failed(); }
+      }
+      // Cached templates, and one level per frame where workers are unavailable.
+      install(nearest, detail.tier);
+    },
+  };
+  return cast;
 }

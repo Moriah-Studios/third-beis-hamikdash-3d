@@ -206,16 +206,45 @@ export function markShadowOnly(mesh: THREE.Mesh): void {
   marksOf(mesh).shadowOnly = true;
 }
 
+/** A non-casting landscape batch still has a world box and a detail decision per patch. */
+interface Patch {
+  box: THREE.Box3;
+  spheres: readonly THREE.Sphere[];
+}
+
+interface PatchBatch {
+  patches: readonly Patch[];
+  errors: readonly number[];
+  levels: Int8Array;
+  compact(levels: Int8Array): void;
+}
+const batches = new WeakMap<THREE.Object3D, PatchBatch>();
+
+export function registerPatches(root: THREE.Object3D, patches: readonly Patch[], errors: readonly number[], compact: PatchBatch['compact']): void {
+  batches.set(root, { patches, errors, levels: new Int8Array(patches.length).fill(-2), compact });
+}
+
 /** Hide coarse copies, for exports. Returns a function that shows them again. */
 export function onlyFullDetail(root: THREE.Object3D): () => void {
   const hidden: THREE.Object3D[] = [];
+  const shown: THREE.Object3D[] = [];
   root.traverse((object) => {
     if (marksOf(object).shadowOnly && object.visible) hidden.push(object);
+    if (object instanceof THREE.LOD) {
+      for (const [index, { object: level }] of object.levels.entries()) {
+        if (index === 0 && !level.visible) shown.push(level);
+        if (index > 0 && level.visible) hidden.push(level);
+      }
+    }
     if (!marksOf(object).detailErrors) return;
     for (const copy of object.children.slice(1)) if (copy.visible) hidden.push(copy);
   });
   for (const copy of hidden) copy.visible = false;
-  return () => { for (const copy of hidden) copy.visible = true; };
+  for (const copy of shown) copy.visible = true;
+  return () => {
+    for (const copy of hidden) copy.visible = true;
+    for (const copy of shown) copy.visible = false;
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -269,9 +298,9 @@ function reach({ normal, constant }: THREE.Plane, { min, max }: THREE.Box3): num
 
 interface Item {
   /** Meshes by detail level. Only one level is drawn. */
-  readonly levels: readonly (readonly THREE.Object3D[])[];
+  levels: readonly (readonly THREE.Object3D[])[];
   /** Stand-ins that are drawn into the shadow map alone. */
-  readonly casters: readonly THREE.Object3D[];
+  casters: readonly THREE.Object3D[];
   readonly errors: readonly number[];
   readonly box: THREE.Box3;
   readonly shadowWidth: number;
@@ -305,6 +334,8 @@ const SHADOW_MARGIN = 12;
 
 export class VisibilitySet {
   private readonly items: Item[] = [];
+  private readonly patches: PatchBatch[] = [];
+  private readonly figures = new WeakMap<THREE.Object3D, Item>();
   private readonly roots = new Set<THREE.Object3D>();
   private readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
@@ -355,10 +386,13 @@ export class VisibilitySet {
     this.stale = true;
     const collect = (object: THREE.Object3D): void => {
       const { detailErrors, worldBounds } = marksOf(object);
-      if (worldBounds) {
-        const meshes: THREE.Object3D[] = [];
-        object.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o); });
-        this.put(object, [meshes], [0], worldBounds, 0, true);
+      const batch = batches.get(object);
+      if (batch) {
+        this.patches.push(batch);
+      } else if (worldBounds) {
+        this.put(object, [[]], [0], worldBounds, 0, true);
+        this.figures.set(object, this.items[this.items.length - 1]!);
+        this.refreshObject(object);
       } else if (detailErrors) {
         const box = new THREE.Box3();
         for (const version of object.children) box.union(boundsOf(version as THREE.Mesh));
@@ -369,6 +403,22 @@ export class VisibilitySet {
       }
     };
     collect(root);
+  }
+
+  /** Re-index just this moving figure after a LOD slot changes. Its world box stays live. */
+  refreshObject(figure: THREE.Object3D): void {
+    const item = this.figures.get(figure);
+    if (!item) return;
+    const meshes: THREE.Object3D[] = [];
+    const casters: THREE.Object3D[] = [];
+    figure.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) (marksOf(o).shadowOnly ? casters : meshes).push(o);
+    });
+    item.levels = [meshes];
+    item.casters = casters;
+    mask(meshes, item.seen === NONE ? OFF : ON);
+    mask(casters, OFF);
+    this.invalidateShadows();
   }
 
   /** Draw the shadow map again in the next frame. Call it when the light, the covered region or the map has changed. */
@@ -471,12 +521,12 @@ export class VisibilitySet {
     return true;
   }
 
-  private sees(item: Item): boolean {
+  private seesBox(box: THREE.Box3, inside: boolean, rooms: number): boolean {
     for (let i = 0; i < this.viewCount; i++) {
       const view = this.views[i]!;
-      if (view.open && item.inside) continue;
-      if (!(item.rooms & (1 << view.room))) continue;
-      if (view.box.intersectsBox(item.box) && this.within(item.box, view.from, view.to, 0)) return true;
+      if (view.open && inside) continue;
+      if (!(rooms & (1 << view.room))) continue;
+      if (view.box.intersectsBox(box) && this.within(box, view.from, view.to, 0)) return true;
     }
     return false;
   }
@@ -547,7 +597,7 @@ export class VisibilitySet {
   // --- The frame ------------------------------------------------------------
 
   /** The detail level whose error stays below `limit` metres. */
-  private levelFor({ errors }: Item, limit: number): number {
+  private levelFor({ errors }: Pick<Item, 'errors'>, limit: number): number {
     let level = 0;
     while (level + 1 < errors.length && errors[level + 1]! <= limit) level++;
     return level;
@@ -572,15 +622,29 @@ export class VisibilitySet {
    */
   update(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, shadowTexel: number, height: number): boolean {
     const { items } = this;
+    this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
+    this.look();
+    const pixel = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / height;
+    // Ground, rocks and groves are entirely outdoors. Rewrite buffers only on a patch change.
+    for (const batch of this.patches) {
+      let changed = false;
+      for (let i = 0; i < batch.patches.length; i++) {
+        const { box, spheres } = batch.patches[i]!;
+        let level = !this.enabled ? 0 : this.seesBox(box, false, 1) ? this.levelFor(batch, box.distanceToPoint(this.eye) * pixel) : NONE;
+        // This was three's second test when each patch had its own draw.
+        if (level !== NONE && !this.frustum.intersectsSphere(spheres[level]!)) level = NONE;
+        if (batch.levels[i] === level) continue;
+        batch.levels[i] = level;
+        changed = true;
+      }
+      if (changed) batch.compact(batch.levels);
+    }
     if (!this.enabled) {
       for (const item of items) { item.seen = 0; item.planned = 0; }
       this.showSeen();
       return true;
     }
-    this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    this.eye.setFromMatrixPosition(camera.matrixWorld);
-    this.look();
-    const pixel = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / height;
     let due = this.stale;
     let close = false;
     for (let i = 0; i < items.length; i++) {
@@ -588,7 +652,7 @@ export class VisibilitySet {
       const { box } = item;
       const visible = standing(item.anchor);
       if (item.moving) item.inside = INSIDE.containsBox(box);
-      item.seen = visible && this.sees(item) ? this.levelFor(item, box.distanceToPoint(this.eye) * pixel) : NONE;
+      item.seen = visible && this.seesBox(box, item.inside, item.rooms) ? this.levelFor(item, box.distanceToPoint(this.eye) * pixel) : NONE;
       item.needed = visible ? this.casterLevel(item, sun, pixel, shadowTexel, 0) : NONE;
       if (item.drawn !== NONE && !visible) due = true;
       if (item.needed === NONE) continue;

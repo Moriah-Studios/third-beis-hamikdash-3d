@@ -39,6 +39,8 @@ import { SourcePicker } from './engine/sourcePicker';
 import { TempleAudio } from './engine/templeAudio';
 import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
+import { prepareMarbles } from './materials/textures';
+import MarbleWorker from './materials/textures?worker&inline';
 import { loadPhotorealisticTextures } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
 import type { HudActions, HudMode } from './ui/hud';
@@ -345,6 +347,8 @@ async function boot(): Promise<Temple> {
   const firstLight = startId ? getSequenceForEra(startId, startEra).stages[startStage]!.sceneState.lighting
     : startLighting ?? lightingAt(startTime, startEra);
   status(t(lang, 'loadingMountain'));
+  // Start painting before WebGL setup. The inline worker needs no separate fetch.
+  const attachMarbles = prepareMarbles(() => new MarbleWorker());
   const engine = new TempleEngine({
     container,
     timeOfDay: firstLight,
@@ -358,6 +362,7 @@ async function boot(): Promise<Temple> {
   const materials = engine.materials;
 
   status(t(lang, 'loadingMaterials'));
+  const marbles = attachMarbles(materials, engine.renderer);
   const skinMaps = await loadPhotorealisticTextures(materials, engine.renderer);
 
   status(t(lang, 'loadingHouse'));
@@ -366,6 +371,10 @@ async function boot(): Promise<Temple> {
   const vessels = buildSacredVessels(materials);
   status(t(lang, 'loadingKohanim'));
   const kohanim = buildKohanim(materials, skinMaps);
+  kohanim.onHydrated = (figure) => engine.visibility.refreshObject(figure);
+  if (!deterministic && typeof Worker !== 'undefined') {
+    kohanim.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
+  }
   const modules = [architecture, vessels, kohanim];
   for (const module of modules) {
     engine.scene.add(module.group);
@@ -608,11 +617,14 @@ async function boot(): Promise<Temple> {
     hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
   };
   let exporting: Promise<ArrayBuffer> | null = null;
-  const draw = () => {
+  const exactDetail = { immediate: true };
+  const liveDetail = { immediate: false };
+  const draw = (immediate = deterministic) => {
     // The exporter borrows materials and hides effects; keep the last frame up.
     if (exporting || pending.size) return;
     // In frame capture the time may jump, and with it the fires and hands of the earlier eras.
     if (deterministic && inEarlierEra()) engine.visibility.invalidateShadows();
+    kohanim.updateForCamera(engine.camera, immediate ? exactDetail : liveDetail);
     engine.renderer.info.reset();
     engine.render();
   };
@@ -621,12 +633,13 @@ async function boot(): Promise<Temple> {
     settle();
   };
   const refresh = () => {
-    if (pending.size) return settleScene().then(draw);
+    if (pending.size) return settleScene().then(() => draw(true));
     settle();
-    draw();
+    draw(true);
   };
   const exportGLB = async () => {
     if (pending.size) await settleScene();
+    kohanim.hydrateAll();
     const roots = modelRoots.filter((root) => root !== beams && root.visible);
     exporting ??= exportModel(roots).finally(() => {
       exporting = null;
@@ -713,6 +726,7 @@ async function boot(): Promise<Temple> {
     film.setWalking(true);
     film.land();
   }
+  await marbles;
   await fonts;
   await document.fonts.ready;
   refresh();
@@ -744,6 +758,7 @@ async function boot(): Promise<Temple> {
     seek(seconds) {
       film.seek(seconds);
       settle();
+      if (deterministic) kohanim.hydrateAtCamera(engine.camera);
     },
     setCamera(pos, target, fov) {
       film.setCamera(pos, target, fov);
