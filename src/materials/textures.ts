@@ -171,7 +171,8 @@ export function addMacroVariation(
 
 const BANK = 512;
 
-function periodicPerlin(seed: number, period: number): (x: number, y: number) => number {
+/** The grid is regular. Compute the lattice offsets and quintic weights once per axis. */
+function addOctave(out: Float32Array, seed: number, period: number, amplitude: number): void {
   const rand = seededRandom(seed);
   const gx = new Float32Array(period * period);
   const gy = new Float32Array(period * period);
@@ -180,27 +181,32 @@ function periodicPerlin(seed: number, period: number): (x: number, y: number) =>
     gx[i] = Math.cos(a);
     gy[i] = Math.sin(a);
   }
-  return (x, y) => {
-    const xi = Math.floor(x);
-    const yi = Math.floor(y);
-    const fx = x - xi;
-    const fy = y - yi;
-    const x0 = xi % period;
-    const y0 = yi % period;
-    const x1 = (x0 + 1) % period;
-    const y1 = (y0 + 1) % period;
-    const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
-    const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
-    const i00 = y0 * period + x0;
-    const i10 = y0 * period + x1;
-    const i01 = y1 * period + x0;
-    const i11 = y1 * period + x1;
-    const a = gx[i00]! * fx + gy[i00]! * fy;
-    const b = gx[i10]! * (fx - 1) + gy[i10]! * fy;
-    const c = gx[i01]! * fx + gy[i01]! * (fy - 1);
-    const d = gx[i11]! * (fx - 1) + gy[i11]! * (fy - 1);
-    return (a + (b - a) * u + (c - a + (a - b + d - c) * u) * v) * 1.5;
-  };
+  const cell = new Uint16Array(BANK);
+  const next = new Uint16Array(BANK);
+  const delta = new Float64Array(BANK);
+  const ease = new Float64Array(BANK);
+  for (let i = 0; i < BANK; i++) {
+    const x = i * period / BANK;
+    const f = x - Math.floor(x);
+    cell[i] = Math.floor(x);
+    next[i] = (cell[i]! + 1) % period;
+    delta[i] = f;
+    ease[i] = f * f * f * (f * (f * 6 - 15) + 10);
+  }
+  for (let y = 0, i = 0; y < BANK; y++) {
+    const row = cell[y]! * period, above = next[y]! * period;
+    const fy = delta[y]!, v = ease[y]!;
+    for (let x = 0; x < BANK; x++, i++) {
+      const fx = delta[x]!, u = ease[x]!;
+      const i00 = row + cell[x]!, i10 = row + next[x]!;
+      const i01 = above + cell[x]!, i11 = above + next[x]!;
+      const a = gx[i00]! * fx + gy[i00]! * fy;
+      const b = gx[i10]! * (fx - 1) + gy[i10]! * fy;
+      const c = gx[i01]! * fx + gy[i01]! * (fy - 1);
+      const d = gx[i11]! * (fx - 1) + gy[i11]! * (fy - 1);
+      out[i]! += amplitude * ((a + (b - a) * u + (c - a + (a - b + d - c) * u) * v) * 1.5);
+    }
+  }
 }
 
 /** Bake octaves into a wrapping table, normalised to 0..1 with a mean near 0.5. */
@@ -210,12 +216,7 @@ function bakeFbm(seed: number, base: number, octaves: number, gain = 0.5): Float
   let total = 0;
   for (let o = 0; o < octaves; o++) {
     const period = base << o;
-    const noise = periodicPerlin(seed + o * 101, period);
-    for (let y = 0; y < BANK; y++) {
-      for (let x = 0; x < BANK; x++) {
-        out[y * BANK + x]! += amp * noise((x / BANK) * period, (y / BANK) * period);
-      }
-    }
+    addOctave(out, seed + o * 101, period, amp);
     total += amp * amp;
     amp *= gain;
   }
@@ -255,8 +256,8 @@ function noiseBank(): NoiseBank {
 
 /** Bilinear wrapped lookup. Any integer multiple of u and v keeps the tile seamless. */
 function tap(table: Float32Array, u: number, v: number): number {
-  const x = (u - Math.floor(u)) * BANK;
-  const y = (v - Math.floor(v)) * BANK;
+  const x = u * BANK;
+  const y = v * BANK;
   const xi = Math.floor(x);
   const yi = Math.floor(y);
   const fx = x - xi;
@@ -332,34 +333,40 @@ interface MapOptions {
 
 /** Separable wrapping box blur, two passes. */
 function blur(src: Float32Array, w: number, h: number, radius: number): Float32Array {
-  let a = src.slice();
-  let b = new Float32Array(src.length);
+  const a = src.slice();
+  const b = new Float32Array(src.length);
   const r = Math.max(1, Math.round(radius));
   const norm = 1 / (2 * r + 1);
+  // All recipe dimensions are powers of two. Advance the vertical windows
+  // together to keep reads and writes contiguous even for 1024-wide maps.
+  const sums = new Float64Array(w);
   for (let pass = 0; pass < 2; pass++) {
-    for (let y = 0; y < h; y++) {
+    for (let row = 0; row < a.length; row += w) {
       let sum = 0;
-      for (let k = -r; k <= r; k++) sum += a[y * w + ((k + w) % w)]!;
+      for (let k = -r; k <= r; k++) sum += a[row + (k & (w - 1))]!;
       for (let x = 0; x < w; x++) {
-        b[y * w + x] = sum * norm;
-        sum += a[y * w + ((x + r + 1) % w)]! - a[y * w + ((x - r + w) % w)]!;
+        b[row + x] = sum * norm;
+        sum += a[row + ((x + r + 1) & (w - 1))]! - a[row + ((x - r) & (w - 1))]!;
       }
     }
-    [a, b] = [b, a];
-    for (let x = 0; x < w; x++) {
-      let sum = 0;
-      for (let k = -r; k <= r; k++) sum += a[((k + h) % h) * w + x]!;
-      for (let y = 0; y < h; y++) {
-        b[y * w + x] = sum * norm;
-        sum += a[((y + r + 1) % h) * w + x]! - a[((y - r + h) % h) * w + x]!;
+    sums.fill(0);
+    for (let k = -r; k <= r; k++) {
+      const row = (k & (h - 1)) * w;
+      for (let x = 0; x < w; x++) sums[x]! += b[row + x]!;
+    }
+    for (let y = 0, i = 0; y < h; y++) {
+      const enter = ((y + r + 1) & (h - 1)) * w;
+      const leave = ((y - r) & (h - 1)) * w;
+      for (let x = 0; x < w; x++, i++) {
+        a[i] = sums[x]! * norm;
+        sums[x]! += b[enter + x]! - b[leave + x]!;
       }
     }
-    [a, b] = [b, a];
   }
   return a;
 }
 
-function dataTexture(data: Uint8Array<ArrayBuffer>, w: number, h: number, srgb: boolean, aniso: number): THREE.DataTexture {
+function dataTexture(data: Uint8Array<ArrayBuffer> | null, w: number, h: number, srgb: boolean, aniso: number): THREE.DataTexture {
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -667,7 +674,15 @@ function vein(n: NoiseBank, u: number, v: number, k: number, sharp: number, warp
   const wu = tap(n.low2, u + ox, v + ox * 1.7) - 0.5;
   const wv = tap(n.low, u * 2 + ox * 2.1, v * 2) - 0.5;
   const f = tap(n.low, u * k + wu * warp + ox, v * k + wv * warp + ox * 0.37);
-  return Math.pow(1 - Math.min(1, Math.abs(f - 0.5) * 2), sharp);
+  const t = 1 - Math.min(1, Math.abs(f - 0.5) * 2);
+  // The three marble exponents are integers. Repeated squaring preserves
+  // the fine strands without a transcendental power for every sample.
+  const t2 = t * t, t4 = t2 * t2, t8 = t4 * t4;
+  if (sharp === 13) return t8 * t4 * t;
+  const t16 = t8 * t8;
+  if (sharp === 24) return t16 * t8;
+  if (sharp === 34) return t16 * t16 * t2;
+  return Math.pow(t, sharp);
 }
 
 interface Marble { base: RGB; cloud: RGB; vein: RGB; pale: RGB; veinAmount: number; cloudAmount: number }
@@ -1356,6 +1371,62 @@ const RECIPES: Record<MaterialName, Recipe> = {
   },
   evenHaShtiyah: { size: 1024, bump: 26, cavity: 1.2, painter: shtiyahPainter },
 };
+
+const MARBLES = ['avneiShish', 'avneiKachal', 'avneiMarmora'] as const;
+function paintMarbles() {
+  return MARBLES.map((name) => {
+    const recipe = RECIPES[name];
+    const maps = buildMaps(recipe.painter(), { width: recipe.size, bump: recipe.bump, anisotropy: 1 });
+    return [maps.map.image.data!, maps.normalMap.image.data!, maps.orm.image.data!] as const;
+  });
+}
+
+// A single worker shares one noise bank across all three stones. Transfer the
+// nine full-resolution buffers directly, without canvas conversion or readback.
+if (typeof document === 'undefined' && typeof self !== 'undefined') {
+  self.onmessage = () => {
+    const pixels = paintMarbles();
+    self.postMessage(pixels, { transfer: pixels.flat().map((a) => a.buffer) });
+  };
+}
+
+/** Begin painting independently of WebGL. Without workers the deferred map
+ * getters on the library continue to work as usual. */
+export function prepareMarbles(create: () => Worker) {
+  let worker: Worker;
+  try { worker = create(); }
+  catch { return () => Promise.resolve(); }
+  const pixels = new Promise<ReturnType<typeof paintMarbles> | null>((resolve) => {
+    worker.onmessage = ({ data }) => resolve(data);
+    worker.onerror = worker.onmessageerror = () => resolve(null);
+    worker.postMessage(null);
+  }).finally(() => worker.terminate());
+  return (materials: MaterialLibrary, renderer: THREE.WebGLRenderer) => attachMarbles(materials, renderer, pixels);
+}
+
+/** Builders can clone the textures immediately. They share their Source,
+ * so only the first draw needs to wait for the completed pixels. */
+async function attachMarbles(
+  materials: MaterialLibrary, renderer: THREE.WebGLRenderer, pixels: Promise<ReturnType<typeof paintMarbles> | null>,
+): Promise<void> {
+  const anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+  const targets = MARBLES.map((name) => {
+    const material = materials[name];
+    const { size } = RECIPES[name];
+    const color = dataTexture(null, size, size, true, anisotropy);
+    const normal = dataTexture(null, size, size, false, anisotropy);
+    const orm = dataTexture(null, size, size, false, anisotropy);
+    material.map = color;
+    material.normalMap = normal;
+    material.aoMap = material.roughnessMap = material.metalnessMap = orm;
+    return [color, normal, orm];
+  });
+  const result = await pixels ?? paintMarbles();
+  targets.forEach((maps, i) => maps.forEach((map, k) => {
+    map.image.data = result[i]![k]!;
+    map.needsUpdate = true;
+  }));
+}
 
 // Terrain takes material references during engine construction, before the
 // photos arrive. Defer painting until a map is actually read. Assigning a
