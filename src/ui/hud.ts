@@ -160,6 +160,7 @@ const ICONS = {
   share: icon('<path d="M8.4 11.6a3 3 0 0 0 4.3 0l3-3a3 3 0 0 0-4.3-4.3l-1 1M11.6 8.4a3 3 0 0 0-4.3 0l-3 3a3 3 0 0 0 4.3 4.3l1-1"/>'),
   export: icon('<path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M3.5 13v3.5h13V13"/>'),
   hud: icon('<path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/>'),
+  eye: icon('<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.2"/>'),
   more: icon('<path d="M4 6h12M4 10h12M4 14h12"/>'),
   close: icon('<path d="m5 5 10 10M15 5 5 15"/>'),
   prev: icon('<path d="M12.5 4.5 7 10l5.5 5.5"/>'),
@@ -196,6 +197,7 @@ function template(lang: Lang): string {
     ${lang === 'en' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
   </div>
   <span class="hud-scale"><span>${unit}</span> <i>·</i> <span data-ref="precinct">${precinct}</span></span>
+  <div class="hud-menu" data-ref="menu" id="hud-menu">
   <div class="hud-segment hud-modes" role="group" aria-label="${w('cameraMode')}">
     <button type="button" data-ref="modeFilm">${w('film')}</button>
     <button type="button" data-ref="modeExplore">${w('explore')}</button>
@@ -219,7 +221,9 @@ function template(lang: Lang): string {
     <button type="button" data-lang="he" lang="he" aria-pressed="${lang === 'he'}">${w('hebrew')}</button>
     <button type="button" data-lang="en" aria-pressed="${lang === 'en'}">${w('langEn')}</button>
   </div>
-  <button type="button" class="hud-button hud-icon hud-more" data-ref="more" aria-expanded="false" title="${w('more')}" aria-label="${w('more')}">${ICONS.more}</button>
+  </div>
+  <button type="button" class="hud-button hud-icon hud-quick" data-ref="hudQuick" title="${w('hideUi')}" aria-label="${w('hideUi')}">${ICONS.eye}</button>
+  <button type="button" class="hud-button hud-icon hud-more" data-ref="more" aria-expanded="false" aria-controls="hud-menu" title="${w('menu')}" aria-label="${w('menu')}">${ICONS.more}</button>
 </header>
 
 <section class="hud-card" data-ref="card" aria-live="polite">
@@ -251,6 +255,7 @@ function template(lang: Lang): string {
 <footer class="hud-timeline hud-panel">
   <div class="hud-transport">
     <button type="button" class="hud-play" data-ref="play" aria-label="${w('play')}"></button>
+    <span class="hud-chapter-label" data-ref="chapterLabel"></span>
     <span class="hud-time" data-ref="time"></span>
     <div class="hud-scrub">
       <input type="range" data-ref="scrub" min="0" max="0" step="0.01" value="0" aria-label="${w('filmTime')}" />
@@ -262,6 +267,7 @@ function template(lang: Lang): string {
 </footer>
 
 <aside class="hud-drawer hud-panel" data-ref="drawer" data-view="tour" aria-label="${w('guideLabel')}" inert>
+  <button type="button" class="hud-sheet-handle" data-ref="sheetHandle" aria-expanded="false" aria-label="${w('expandPanel')}" title="${w('expandPanel')}"></button>
   <header>
     <div class="src-tabs" role="group" aria-label="${w('inspectorLists')}">
       ${TABS.map(({ id, label }) => `<button type="button" data-tab="${id}" aria-pressed="false">${w(label)}${id === 'sources' ? ` <span>${SOURCE_ENTRIES.length}</span>` : ''}</button>`).join('')}
@@ -294,11 +300,19 @@ function template(lang: Lang): string {
   <span class="hud-tip-hint">${w('tipHint')}</span>
 </p>
 
+<button type="button" class="hud-restore" data-ref="restore" title="${w('showUi')}" aria-label="${w('showUi')}">${ICONS.eye}</button>
+
 <p class="hud-toast" data-ref="toast" role="status"></p>
 `;
 }
 
 const NARROW = 860;
+/** Phones and tablets: a narrow window, or a touch screen that is short because it lies on its side. main.css has the same query. */
+const COMPACT_QUERY = '(max-width: 820px), (max-height: 500px) and (pointer: coarse)';
+/** A tap on the scene opens the card of a vessel in this time after the finger came down. */
+const TAP_WINDOW_MS = 1500;
+type SheetSize = 'peek' | 'normal' | 'tall';
+type SheetDock = 'bottom' | 'top';
 
 export class TempleHUD {
   private readonly element: HTMLDivElement;
@@ -320,6 +334,21 @@ export class TempleHUD {
   private focus: Focus | null = null;
   private exporting = false;
   private toastTimer = 0;
+  /** True on a phone or a small tablet, where the drawer is a sheet at the foot of the screen. */
+  private readonly compact = window.matchMedia(COMPACT_QUERY);
+  private sheet: SheetSize = 'normal';
+  private dock: SheetDock = 'bottom';
+  /** Where the next opening of the drawer puts the sheet. Set by a tap on a vessel in the scene. */
+  private placement: { size: SheetSize; dock: SheetDock } | null = null;
+  private lastTap: { y: number; scene: boolean; at: number } | null = null;
+  private readonly onCompactChange = (): void => {
+    this.minimap.setCompact(this.compact.matches);
+    this.setMore(false);
+    this.placement = null;
+    this.sheet = 'normal';
+    this.dock = 'bottom';
+    this.syncSheet();
+  };
 
   constructor(root: HTMLElement, film: CinematicFlythrough, actions: HudActions, options: HudOptions) {
     this.film = film;
@@ -334,11 +363,13 @@ export class TempleHUD {
       this.film.travelTo(x, z);
       this.actions.refresh();
     });
-    // On a phone the map starts folded, so that it does not cover the scene.
-    if (window.innerWidth < NARROW) this.minimap.element.querySelector('button')!.click();
+    // On a phone the map starts as a small badge, so that it does not cover the scene.
+    this.minimap.setCompact(this.compact.matches);
+    this.compact.addEventListener('change', this.onCompactChange);
     this.feedback = new FeedbackModal(() => this.feedbackContext());
     this.feedback.setLanguage(options.lang);
     this.draw();
+    this.syncSheet();
     this.setMode(options.mode);
   }
 
@@ -397,6 +428,7 @@ export class TempleHUD {
     this.ref('drawer').dataset.view = 'detail';
     this.syncTabs();
     this.showTip(null, 0, 0);
+    this.placeSheetForTap();
     this.setDrawer(true);
     article.parentElement!.scrollTop = 0;
     article.querySelector<HTMLElement>('h3')!.focus({ preventScroll: true });
@@ -449,6 +481,10 @@ export class TempleHUD {
         walk.setAttribute('aria-pressed', String(film.walking));
       }
       this.write('help', t(lang, film.walking ? 'walkHelp' : 'help'));
+      // The slim timeline of a phone has no row of chapters. It names the present one instead.
+      this.write('chapterLabel', film.mode === 'cinematic'
+        ? ('en' in chapter ? chapterWords(chapter, lang).title : t(lang, chapter.id))
+        : t(lang, film.walking ? 'walk' : 'explore'));
       this.ref<HTMLSelectElement>('lighting').value = film.lighting;
       this.element.dataset.camera = film.mode;
       for (const pill of this.element.querySelectorAll<HTMLElement>('[data-chapter]')) {
@@ -481,6 +517,7 @@ export class TempleHUD {
 
   dispose(): void {
     this.listeners.abort();
+    this.compact.removeEventListener('change', this.onCompactChange);
     window.clearTimeout(this.toastTimer);
     this.minimap.dispose();
     this.feedback.dispose();
@@ -658,6 +695,7 @@ export class TempleHUD {
     const choose = (name: string, run: (value: string) => void) => this.ref(name).addEventListener('change', () => {
       run(this.ref<HTMLSelectElement>(name).value);
       this.ref(name).blur();
+      if (this.compact.matches) this.setMore(false);
       this.actions.refresh();
     }, { signal });
 
@@ -678,6 +716,17 @@ export class TempleHUD {
     click(this.ref('inspectorClose'), () => this.setDrawer(false));
     click(this.ref('more'), () => this.setMore(!this.element.classList.contains('has-more')));
     click(this.ref('hud'), () => this.cycle());
+    // On a phone the eye hides everything at once, and the small eye that stays brings it back.
+    click(this.ref('hudQuick'), () => this.setMode('hidden'));
+    click(this.ref('restore'), () => this.setMode('full'));
+    // Any choice in the menu of a phone closes it, so that the scene is in view again.
+    this.ref('menu').addEventListener('click', (event) => {
+      if (this.compact.matches && (event.target as Element).closest('button')) this.setMore(false);
+    }, { signal });
+    this.ref('sheetHandle').addEventListener('click', () => {
+      this.sheet = this.sheet === 'tall' ? 'normal' : 'tall';
+      this.syncSheet();
+    }, { signal });
     click(this.ref('export'), () => void this.download());
     click(this.ref('share'), () => void this.share());
     click(this.ref('feedback'), () => this.openFeedback());
@@ -706,7 +755,10 @@ export class TempleHUD {
     window.addEventListener('keydown', (e) => this.onKey(e), { signal });
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') this.element.classList.add('has-touch');
-      if (!(e.target as Element).closest?.('.hud-extras, .hud-more')) this.setMore(false);
+      const target = e.target as Element;
+      this.lastTap = { y: e.clientY, scene: !target.closest?.('.hud'), at: performance.now() };
+      // On a phone the whole menu is one sheet. Otherwise only the folded controls are.
+      if (!target.closest?.(this.compact.matches ? '.hud-menu, .hud-more' : '.hud-extras, .hud-more')) this.setMore(false);
     }, { signal, capture: true });
   }
 
@@ -790,7 +842,7 @@ export class TempleHUD {
       const { stage } = button.dataset;
       actions.startSequence(sequence as SequenceId, Number(stage ?? 0), stage === undefined);
       // The card of the stage takes over.
-      if (window.innerWidth < 1080) this.setDrawer(false);
+      if (window.innerWidth < 1080 || this.compact.matches) this.setDrawer(false);
     } else if ('widen' in button.dataset) {
       this.setWide(!this.ref('drawer').classList.contains('is-wide'));
     } else if ('expand' in button.dataset) {
@@ -940,7 +992,7 @@ export class TempleHUD {
 
   /** On a small screen the drawer covers the scene, so it closes when the camera sets off. */
   private makeRoom(): void {
-    if (window.innerWidth < NARROW) this.setDrawer(false);
+    if (window.innerWidth < NARROW || this.compact.matches) this.setDrawer(false);
     this.setWide(false);
   }
 
@@ -1004,11 +1056,35 @@ export class TempleHUD {
   }
 
   private setDrawer(open: boolean): void {
+    // A sheet opens at its usual size, unless a tap on a vessel chose a place that leaves the vessel in view.
+    if (open && (!this.drawerOpen || this.placement)) {
+      this.sheet = this.placement?.size ?? 'normal';
+      this.dock = this.placement?.dock ?? 'bottom';
+    }
+    this.placement = null;
     this.drawerOpen = open;
     this.element.classList.toggle('has-drawer', open);
     this.ref('drawer').inert = !open;
     if (open) this.setMore(false);
+    this.syncSheet();
     this.syncToggles();
+  }
+
+  /** After a tap on a vessel on a phone, the card takes the half of the screen that the finger was not on. */
+  private placeSheetForTap(): void {
+    const { lastTap } = this;
+    if (!this.compact.matches || !lastTap?.scene || performance.now() - lastTap.at > TAP_WINDOW_MS) return;
+    this.placement = { size: 'peek', dock: lastTap.y > window.innerHeight * 0.5 ? 'top' : 'bottom' };
+  }
+
+  private syncSheet(): void {
+    this.element.dataset.sheet = this.sheet;
+    this.element.classList.toggle('sheet-top', this.dock === 'top');
+    const handle = this.ref('sheetHandle');
+    const label = t(this.lang, this.sheet === 'tall' ? 'shrinkPanel' : 'expandPanel');
+    handle.setAttribute('aria-expanded', String(this.sheet === 'tall'));
+    handle.setAttribute('aria-label', label);
+    handle.title = label;
   }
 
   /** The lighting, quality, sound, share and export controls, which fold away on narrow screens. */
