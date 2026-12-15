@@ -873,6 +873,16 @@ export class CinematicFlythrough {
   get walking(): boolean { return this.isWalking; }
   /** Every era has a ground plan for the walker. */
   get canWalk(): boolean { return true; }
+  /** Query the active walker's floor in world metres without moving the camera. */
+  getFloorHeight(x: number, z: number, y: number): number | null {
+    const px = x / AMAH, pz = z / AMAH;
+    if (Math.abs(px) > TERRACE || Math.abs(pz) > TERRACE) {
+      return this.engine.terrain?.heightAt(x, z) ?? null;
+    }
+    // An aerial starting camera must not make rooftops into walkable floors.
+    const feet = this.ground.floor(px, pz, Math.min(y / AMAH, HIGHEST[this.era] - STEP));
+    return this.ground.blocked(px, pz, feet) ? null : feet * AMAH;
+  }
   /** Changes with every new view that was asked for, and when the viewer moves by key or pad. */
   get viewSerial(): number { return this.serial; }
   /** The view of explore mode in world metres. On the way to a view, the one that it goes to. */

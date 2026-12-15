@@ -748,6 +748,7 @@ export interface JerusalemTerrainOptions {
 export interface JerusalemTerrain {
   readonly group: THREE.Group;
   heightAt(x: number, z: number): number;
+  setPlatformVisible(visible: boolean): void;
   dispose(): void;
 }
 
@@ -878,6 +879,8 @@ export function buildJerusalemTerrain(
   walls.castShadow = true;
   walls.receiveShadow = true;
   group.add(walls);
+  const platform: THREE.Mesh[] = [walls];
+  let underlyingHill: THREE.Mesh | undefined;
 
   const pave = (half: number, y: number, name: string) => {
     const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);
@@ -888,6 +891,7 @@ export function buildJerusalemTerrain(
     tagSource(mesh, 'har_habayis');
     mesh.receiveShadow = true;
     group.add(mesh);
+    platform.push(mesh);
   };
   pave(outer - 0.1, APPROACH_LEVEL, 'approach-terrace');
   if (deck) pave(PLATFORM_HALF, -0.02, 'platform-deck');
@@ -1034,6 +1038,23 @@ export function buildJerusalemTerrain(
   return {
     group,
     heightAt: terrainHeightAt,
+    setPlatformVisible(visible) {
+      for (const mesh of platform) mesh.visible = visible;
+      // Today's eastern wall sits inside the opening in the terrain grid.
+      // Complete its inner ring only when the historical platform is removed.
+      if (!visible && !underlyingHill) {
+        const disk = own(new THREE.CircleGeometry(inner, around).rotateX(-Math.PI / 2));
+        const vertices = disk.getAttribute('position');
+        for (let i = 0; i < vertices.count; i++) {
+          vertices.setY(i, terrainHeightAt(vertices.getX(i), vertices.getZ(i)));
+        }
+        disk.computeVertexNormals();
+        underlyingHill = new THREE.Mesh(disk, ground.material);
+        underlyingHill.receiveShadow = true;
+        group.add(underlyingHill);
+      }
+      if (underlyingHill) underlyingHill.visible = !visible;
+    },
     dispose() {
       group.removeFromParent();
       for (const item of owned) item.dispose();
@@ -1339,6 +1360,8 @@ export class TempleEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // Update the headset pose before our visibility pass, once per stereo frame.
+    this.renderer.xr.cameraAutoUpdate = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     // three r187 removed PCFSoftShadowMap. PCFShadowMap is now the soft filter.
@@ -1678,14 +1701,18 @@ export class TempleEngine {
   render(): void {
     if (this.disposed) return;
     const cam = this.camera;
-    cam.updateMatrixWorld();
+    const stereo = this.renderer.xr.isPresenting;
+    if (stereo) {
+      cam.near = 0.08;
+      this.renderer.xr.updateCamera(cam);
+    } else cam.updateMatrixWorld();
     const eye = this.eye.setFromMatrixPosition(cam.matrixWorld);
     this.sky.position.copy(eye);
     // Distant shots need depth precision more than they need a close near plane.
     const away = Math.max(
       Math.abs(eye.x) - PLATFORM_HALF, Math.abs(eye.z) - PLATFORM_HALF, eye.y - 109 * AMAH, 0);
     const near = THREE.MathUtils.clamp(0.08 + away * 0.03, 0.08, 1.2);
-    if (Math.abs(near - cam.near) > 1e-4) {
+    if (!stereo && Math.abs(near - cam.near) > 1e-4) {
       cam.near = near;
       cam.updateProjectionMatrix();
     }
@@ -1694,12 +1721,13 @@ export class TempleEngine {
     this.renderer.shadowMap.needsUpdate = this.visibility.update(
       cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
     // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
-    if (this.qualityPreset === 'low') this.renderer.render(this.scene, cam);
+    if (stereo || this.qualityPreset === 'low') this.renderer.render(this.scene, cam);
     else this.composer.render(0);
   }
 
   /** Fit the container, or set an exact size such as 1920 × 1080 for capture. */
   resize(width?: number, height?: number): void {
+    if (this.renderer.xr.isPresenting) return;
     this.fixedSize = [width, height];
     const w = Math.max(1, Math.round(width ?? (this.container.clientWidth || window.innerWidth)));
     const h = Math.max(1, Math.round(height ?? (this.container.clientHeight || window.innerHeight)));

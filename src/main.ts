@@ -8,6 +8,7 @@
  *   ?letterbox=scope (2.35:1 bars in cinema mode)
  *   ?lang=en|he   ?q=low|medium|high|ultra   ?walk=1 (on foot, from the place in `at`)
  *   ?era=mishkan|shiloh|bayis_rishon|bayis_sheni_ezra|bayis_sheni|bayis_shlishi (opens at its overview, or in its film with `t`)
+ *   ?today=overlay|present_only   ?todayOpacity=0..1
  *   ?shittah=<preset id>, or <option>:<value> pairs with commas, or both (see src/data/shittos.ts)
  *   ?seq=yom_kippur|tamid   ?stage=<0-based stage> (in the era of the address)
  *   ?at=x,y,z&look=x,y,z (camera and what it looks at, in world metres like setCamera)   ?fov=<degrees>
@@ -21,6 +22,7 @@
 import './styles/main.css';
 import * as THREE from 'three';
 import { buildKohanim } from './builders/kohanim';
+import type { PresentDayMode, PresentDayMountController } from './builders/presentDayMount';
 import { buildSacredVessels } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
@@ -37,6 +39,7 @@ import { SOURCE_MAP } from './data/sources';
 import { TIMES_OF_DAY, TempleEngine } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import { TempleAudio } from './engine/templeAudio';
+import type { VRController } from './engine/vrController';
 import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
 import { prepareMarbles } from './materials/textures';
@@ -71,6 +74,8 @@ export interface TempleAppApi {
   setLanguage(lang: Lang): void;
   /** Show one of the six eras. Goes to its overview, or to the same stage there when a sequence is open. */
   setEra(era: TempleEraId): Promise<void>;
+  /** Compare today's Mount with the current era. Opacity ranges from 0 to 1. */
+  setPresentDay(mode: PresentDayMode, opacity?: number): Promise<void>;
   /**
    * Change some readings, or all of them by a preset. The branches of the Menorah and the bells of the Me'il
    * change in every era. Any other change returns to Bayis Shlishi.
@@ -376,20 +381,24 @@ async function boot(): Promise<Temple> {
     kohanim.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
   }
   const modules = [architecture, vessels, kohanim];
+  // The era builders own visibility inside this group. Hiding their common
+  // parent also covers eras and sequence figures loaded while it is hidden.
+  const temples = new THREE.Group();
+  engine.scene.add(temples);
   for (const module of modules) {
-    engine.scene.add(module.group);
+    temples.add(module.group);
     engine.addAnimated(module);
     engine.visibility.add(module.group);
   }
   engine.onAtmosphere((state) => vessels.setAtmosphere?.(state));
   const beams = addHeichalBeams(engine, architecture.group);
-  engine.scene.add(beams);
+  temples.add(beams);
 
   // Readings, guided sequences and earlier Temples. At their defaults nothing differs from the plain model.
   const bases = { architecture: architecture.group, vessels: vessels.group, kohanim: kohanim.group };
   const thirdTemple = [...modules.map((module) => module.group), beams];
   const modelRoots = [...thirdTemple];
-  const pickRoots = [...modelRoots, ...(engine.terrain ? [engine.terrain.group] : [])];
+  const pickRoots = [temples, ...(engine.terrain ? [engine.terrain.group] : [])];
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
   const audio = new TempleAudio();
 
@@ -437,13 +446,12 @@ async function boot(): Promise<Temple> {
     setAtmosphere?: Parameters<TempleEngine['onAtmosphere']>[0];
   }>(extra: T, third: boolean): T {
     modelRoots.push(extra.group);
-    pickRoots.push(extra.group);
     if (third) {
       thirdTemple.push(extra.group);
       extra.group.visible = era === 'bayis_shlishi';
       engine.visibility.add(extra.group);
     }
-    engine.scene.add(extra.group);
+    temples.add(extra.group);
     engine.addAnimated(extra);
     engine.onAtmosphere((state) => extra.setAtmosphere?.(state));
     return extra;
@@ -468,9 +476,8 @@ async function boot(): Promise<Temple> {
     async () => {
       const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, skinMaps, bases), true);
       // The scenes of the earlier eras stand outside the rooms of the Third House, so the engine must not cull them by those.
-      engine.scene.add(service.eraGroup);
+      temples.add(service.eraGroup);
       modelRoots.push(service.eraGroup);
-      pickRoots.push(service.eraGroup);
       return service;
     },
     (controller) => {
@@ -480,12 +487,61 @@ async function boot(): Promise<Temple> {
     },
   );
 
+  let today: PresentDayMode = 'off';
+  let todayOpacity = 0.35;
+  let presentDay: PresentDayMountController | undefined;
+  let jump: { id: string; serial: number } | undefined;
+  const syncToday = onDemand(
+    async () => {
+      const { buildPresentDayMount, PRESENT_DAY_LANDMARKS } = await import('./builders/presentDayMount');
+      presentDay = buildPresentDayMount(() => [temples]);
+      engine.scene.add(presentDay.group);
+      pickRoots.push(presentDay.group);
+      return { mount: presentDay, landmarks: PRESENT_DAY_LANDMARKS };
+    },
+    ({ mount, landmarks }) => {
+      if (mount.getMode() !== today) {
+        mount.setMode(today, era);
+        engine.terrain?.setPlatformVisible(today !== 'present_only');
+        // The dome and the sanctuary occupy the same space. Keep the dome
+        // legible through the roof without drawing every wall through it.
+        const dome = mount.group.children.find((part) => part.userData.sourceId === 'even_hashtiyah');
+        if (dome instanceof THREE.Mesh) {
+          dome.material.depthTest = today !== 'overlay';
+          dome.renderOrder = 1;
+        }
+      }
+      if (mount.getOpacity() !== todayOpacity) mount.setOpacity(todayOpacity);
+      if (jump && jump.serial === film.viewSerial && today !== 'off') {
+        const landmark = jump.id;
+        const view = landmarks.find(({ id }) => id === landmark);
+        if (view) {
+          const { pos, target, fov } = view.cameraAmos;
+          film.flyTo(meters(pos), meters(target), fov);
+        }
+      }
+      jump = undefined;
+    },
+  );
+  const setPresentDay = (mode: PresentDayMode, opacity = todayOpacity): void => {
+    today = mode === 'overlay' || mode === 'present_only' ? mode : 'off';
+    if (Number.isFinite(opacity)) todayOpacity = THREE.MathUtils.clamp(opacity, 0, 1);
+    if (today === 'off') jump = undefined;
+    if (!jump && presentDay?.getMode() === today) {
+      // Moving the slider does not change casters or require a new shadow map.
+      presentDay.setOpacity(todayOpacity);
+      return;
+    }
+    syncToday(today !== 'off');
+  };
+
   /** A sequence that is open goes on in the new era, at the same stage. */
   const setEra = (next: TempleEraId, fly: boolean): void => {
     const changed = next !== era;
     if (changed) {
       era = next;
       syncEra(inEarlierEra());
+      presentDay?.setEra(era);
       film.setEra(next);
       labelPage(next);
     }
@@ -580,6 +636,10 @@ async function boot(): Promise<Temple> {
     const query = new URLSearchParams({ lang });
     const numbers = (v: THREE.Vector3): string => v.toArray().map((n) => String(Math.round(n * 100) / 100)).join(',');
     if (era !== 'bayis_shlishi') query.set('era', era);
+    if (today !== 'off') {
+      query.set('today', today);
+      query.set('todayOpacity', String(todayOpacity));
+    }
     const readings = writeShittah(shittah);
     if (readings) query.set('shittah', readings);
     if (sequence) {
@@ -624,7 +684,7 @@ async function boot(): Promise<Temple> {
     if (exporting || pending.size) return;
     // In frame capture the time may jump, and with it the fires and hands of the earlier eras.
     if (deterministic && inEarlierEra()) engine.visibility.invalidateShadows();
-    kohanim.updateForCamera(engine.camera, immediate ? exactDetail : liveDetail);
+    if (temples.visible) kohanim.updateForCamera(engine.camera, immediate ? exactDetail : liveDetail);
     engine.renderer.info.reset();
     engine.render();
   };
@@ -646,9 +706,35 @@ async function boot(): Promise<Temple> {
     });
     return exporting;
   };
+  let vr: VRController | undefined;
+  let vrElapsed = 0;
+  const enterVR = async (): Promise<boolean> => {
+    if (!navigator.xr) return false;
+    if (!vr) {
+      const { createVRController } = await import('./engine/vrController');
+      vr ??= createVRController({
+        renderer: engine.renderer, scene: engine.scene, camera: engine.camera,
+        // The rig samples the desktop eye on entry and restores the camera on exit.
+        getFloorHeight: (x, z, y) => film.getFloorHeight(x, z, y),
+        onSessionChange(active) {
+          ui.hidden = active;
+          if (active) {
+            film.pause();
+            playSequence(false);
+            vrElapsed = film.elapsed;
+          } else {
+            resize();
+          }
+        },
+      });
+    }
+    return vr.enterVR();
+  };
   const actions: HudActions = {
     state: {
       get era() { return era; },
+      get today() { return today; },
+      get todayOpacity() { return todayOpacity; },
       get shittah() { return shittah; },
       get sequence() {
         if (!sequence) return null;
@@ -659,6 +745,12 @@ async function boot(): Promise<Temple> {
       get sound() { return audio.isEnabled(); },
     },
     refresh, exportGLB, setEra, setShittah, startSequence, playSequence, exitSequence, setQuality, shareUrl,
+    enterVR, setPresentDay,
+    visitLandmark(id) {
+      playSequence(false);
+      jump = { id, serial: film.viewSerial };
+      setPresentDay(today === 'off' ? 'overlay' : today);
+    },
     setLanguage(next) {
       setLanguage(next);
       try {
@@ -686,7 +778,7 @@ async function boot(): Promise<Temple> {
   const inspector = new SceneInspector({
     canvas: engine.renderer.domElement,
     picker,
-    active: () => hud.mode === 'full' && !film.flying && exporting === null,
+    active: () => !vr?.isPresenting && hud.mode === 'full' && !film.flying && exporting === null,
     hover: (id, x, y) => hud.showTip(id ? SOURCE_MAP[id]! : null, x, y),
     open: (id) => {
       film.pause();
@@ -698,6 +790,7 @@ async function boot(): Promise<Temple> {
   const lastView = new THREE.Matrix4();
 
   const resize = () => {
+    if (engine.renderer.xr.isPresenting) return;
     engine.resize();
     film.refresh();
     refresh();
@@ -714,6 +807,10 @@ async function boot(): Promise<Temple> {
   // An earlier era opens at its overview, unless the address names a moment of its film.
   if (!startId && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
   if (startId) startSequence(startId, startStage, false, startLighting ?? 'auto');
+  const initialToday = params.get('today');
+  if (initialToday === 'overlay' || initialToday === 'present_only') {
+    setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
+  }
   await Promise.all(pending);
   film.land();
   const [at, look] = [point('at'), point('look')];
@@ -739,14 +836,23 @@ async function boot(): Promise<Temple> {
       // Clamp long gaps, so a background tab does not skip part of the film.
       const dt = last === null ? 0 : Math.min(0.25, Math.max(0, (now - last) / 1000));
       last = now;
-      film.update(dt);
-      advanceSequence(dt);
-      settle();
+      if (vr?.isPresenting) {
+        // The headset owns the camera. Let flames and water keep moving
+        // without the film or orbit controls writing a desktop pose.
+        vr.update(dt);
+        vrElapsed += dt;
+        engine.update(dt, vrElapsed);
+      } else {
+        film.update(dt);
+        advanceSequence(dt);
+        settle();
+      }
       const stage = sequence && stageOf(sequence);
       // The sound rig gives the trumpet signal itself when a stage that has one begins.
-      audio.update(engine.camera.position, { era, stageId: stage?.id ?? null });
+      const listener = vr?.isPresenting ? engine.camera.getWorldPosition(ahead) : engine.camera.position;
+      audio.update(listener, { era, stageId: stage?.id ?? null });
       draw();
-      if (!lastView.equals(engine.camera.matrixWorld)) {
+      if (!vr?.isPresenting && !lastView.equals(engine.camera.matrixWorld)) {
         lastView.copy(engine.camera.matrixWorld);
         inspector.viewMoved();
       }
@@ -786,6 +892,10 @@ async function boot(): Promise<Temple> {
     },
     setEra(next) {
       setEra(next, true);
+      return settleScene();
+    },
+    setPresentDay(mode, opacity) {
+      setPresentDay(mode, opacity);
       return settleScene();
     },
     setShittah(options) {
@@ -848,6 +958,7 @@ window.__TEMPLE_APP__ = {
   openTab: (tab) => built().openTab(tab),
   setLanguage: (next) => built().setLanguage(next),
   setEra: (era) => built().setEra(era),
+  setPresentDay: (mode, opacity) => built().setPresentDay(mode, opacity),
   setShittah: (options) => built().setShittah(options),
   startSequence: (id, stageIndex) => built().startSequence(id, stageIndex),
   exitSequence: () => built().exitSequence(),

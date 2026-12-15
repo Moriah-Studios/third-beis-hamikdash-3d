@@ -17,6 +17,7 @@ import {
   amah, meters,
 } from '../data/dimensions';
 import type { Span } from '../data/dimensions';
+import type { PresentDayMode } from '../builders/presentDayMount';
 import { TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, TempleEraId } from '../data/eras';
 import { CHAPTER_HE, POI_HE } from '../data/i18n';
@@ -45,6 +46,8 @@ export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high', 'ultra'];
 /** What the scene shows. main.ts owns it. */
 export interface SceneState {
   readonly era: TempleEraId;
+  readonly today: PresentDayMode;
+  readonly todayOpacity: number;
   readonly shittah: Readonly<ShittahOptions>;
   readonly sequence: {
     readonly id: SequenceId;
@@ -66,6 +69,9 @@ export interface HudActions {
   setLanguage(lang: Lang): void;
   /** Show an era. With `fly`, go to its overview. A sequence that is open goes on there. */
   setEra(era: TempleEraId, fly: boolean): void;
+  setPresentDay(mode: PresentDayMode, opacity?: number): void;
+  visitLandmark(id: string): void;
+  enterVR(): Promise<boolean>;
   /** Change readings. One that concerns only the plan of Bayis Shlishi brings that era into view. */
   setShittah(options: Partial<ShittahOptions>): void;
   startSequence(id: SequenceId, stage: number, playing: boolean): void;
@@ -155,6 +161,7 @@ interface Focus { key: string; serial: number; content(lang: Lang): Omit<CardCon
 const icon = (path: string): string =>
   `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const ICONS = {
+  vr: icon('<path d="M2 6.5Q2 5 4 5h12q2 0 2 1.5v7q0 1.5-2 1.5h-2.5L11 12.5H9L6.5 15H4q-2 0-2-1.5z"/><circle cx="6" cy="9.5" r="1.4"/><circle cx="14" cy="9.5" r="1.4"/>'),
   sound: icon('<path d="M3 8v4h3l4 3.5v-11L6 8z"/><path class="wave" d="M13 7.2a4 4 0 0 1 0 5.6M15.3 5a7 7 0 0 1 0 10"/><path class="mute" d="m13.2 8 4 4m0-4-4 4"/>'),
   feedback: icon('<path d="M4 4.5h12v8H9.2L6 15.8v-3.3H4z"/><path d="M7.2 7.6h5.6M7.2 9.9h3.4"/>'),
   share: icon('<path d="M8.4 11.6a3 3 0 0 0 4.3 0l3-3a3 3 0 0 0-4.3-4.3l-1 1M11.6 8.4a3 3 0 0 0-4.3 0l-3 3a3 3 0 0 0 4.3 4.3l1-1"/>'),
@@ -212,6 +219,7 @@ function template(lang: Lang): string {
     <select class="hud-select" data-ref="lighting" aria-label="${w('lighting')}" title="${w('lighting')}">${options(LIGHTING)}</select>
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
     ${iconButton('sound', 'soundOff')}
+    ${iconButton('vr', 'vr', 'vrHint')}
     ${iconButton('share', 'share')}
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
     ${iconButton('export', 'export')}
@@ -290,7 +298,26 @@ function template(lang: Lang): string {
     <article data-ref="sourceDetail"></article>
   </div>
   <div class="src-panel" data-panel="shittos">${shittosPanel(lang)}</div>
-  <div class="src-panel" data-panel="eras">${erasPanel(lang)}</div>
+  <div class="src-panel" data-panel="eras">
+    <section class="today-card" aria-label="${w('todayTitle')}">
+      <h3>${w('todayTitle')}</h3>
+      <div class="hud-segment" role="group" aria-label="${w('todayTitle')}">
+        <button type="button" data-today="off">${w('todayOff')}</button>
+        <button type="button" data-today="overlay">${w('todayOverlay')}</button>
+        <button type="button" data-today="present_only">${w('todayOnly')}</button>
+      </div>
+      <label class="today-opacity" data-ref="opacityRow" hidden>
+        ${w('todayOpacity')}
+        <input data-ref="todayOpacity" type="range" min="0" max="100" step="1" />
+        <span data-ref="opacityValue"></span>
+      </label>
+      <div class="today-landmarks">
+        ${['kotel', 'even-hashtiyah', 'huldah', 'golden-gate', 'mount-comparison'].map((id) =>
+          `<button class="hud-button" type="button" data-landmark="${id}">${w(id)}</button>`).join('')}
+      </div>
+    </section>
+    ${erasPanel(lang)}
+  </div>
   <div class="src-panel" data-panel="avodah" data-ref="avodah"></div>
 </aside>
 
@@ -461,6 +488,17 @@ export class TempleHUD {
     const { state } = this.actions;
     // First, because the timeline and the lists below belong to the era.
     if (this.changed('era', state.era)) this.syncEra();
+    if (this.changed('today', state.today)) {
+      for (const button of this.element.querySelectorAll<HTMLElement>('[data-today]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.today === state.today));
+      }
+      this.ref('opacityRow').hidden = state.today !== 'overlay';
+    }
+    const opacity = String(Math.round(state.todayOpacity * 100));
+    if (this.changed('todayOpacity', opacity)) {
+      this.ref<HTMLInputElement>('todayOpacity').value = opacity;
+      this.write('opacityValue', opacity + '%');
+    }
     const time = film.time;
     const chapter = film.getCurrentChapter();
 
@@ -731,6 +769,11 @@ export class TempleHUD {
     click(this.ref('share'), () => void this.share());
     click(this.ref('feedback'), () => this.openFeedback());
     click(this.ref('sound'), () => void this.sound());
+    click(this.ref('vr'), async () => {
+      this.setMore(false);
+      const entered = await this.actions.enterVR().catch(() => false);
+      if (!entered) this.toast(t(this.lang, 'vrUnavailable'), 5000);
+    });
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-lang]')) {
       click(button, () => this.actions.setLanguage(button.dataset.lang as Lang));
     }
@@ -763,6 +806,11 @@ export class TempleHUD {
   }
 
   private bindDrawer(signal: AbortSignal): void {
+    const opacity = this.ref<HTMLInputElement>('todayOpacity');
+    opacity.addEventListener('input', () => {
+      this.actions.setPresentDay('overlay', opacity.valueAsNumber / 100);
+      this.actions.refresh();
+    }, { signal });
     bindReportLinks(this.ref('sourceDetail'), () => this.lang, (sourceId, title) => {
       this.openFeedback({ category: 'torah', sourceId, sourceTitle: title });
     }, signal);
@@ -818,6 +866,11 @@ export class TempleHUD {
     } else if (shittahView) {
       actions.playSequence(false);
       this.viewControl(shittahView);
+      this.makeRoom();
+    } else if (button.dataset.today) {
+      actions.setPresentDay(button.dataset.today as PresentDayMode);
+    } else if (button.dataset.landmark) {
+      actions.visitLandmark(button.dataset.landmark);
       this.makeRoom();
     } else if (era) {
       actions.setEra(era as TempleEraId, true);
