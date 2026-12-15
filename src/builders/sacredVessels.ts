@@ -1,21 +1,24 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   AMAH,
   TEFACH,
   ARON,
   BEIS_HAMITBACHAYIM,
   COLORS,
+  HEICHAL,
   INSTRUMENTS,
   KEVESH,
   KIYOR,
+  KODESH_HAKODASHIM,
   KOHANIM_CHAMBERS,
   MENORAH,
   MIZBEACH_HAOLAH,
   MIZBEACH_HAZAHAV,
   NORTH_GATE_SERVICE,
   SHULCHAN,
+  ULAM,
   ULAM_TABLES,
   amah,
   meters,
@@ -47,7 +50,8 @@ export interface BuiltVessels {
 
 type Group = THREE.Group;
 type Mat = THREE.Material;
-type Profile = readonly (readonly [number, number])[];
+/** Radius and height of each point. In chased gold a third number below 1 browns the hollows. */
+type Profile = readonly (readonly [r: number, y: number, light?: number])[];
 const sides = [-1, 1];
 const tau = 2 * Math.PI;
 const hand = TEFACH / AMAH;
@@ -117,7 +121,7 @@ export function tube(parent: Group, mat: Mat, path: Vec3[], r: number, steps = 1
 }
 
 export function ring(parent: Group, mat: Mat, p: Vec3, r: number, wire: number, axis: 'x' | 'y' | 'z' = 'y') {
-  const part = mesh(parent, mat, new THREE.TorusGeometry(r, wire, 8, r > 0.8 ? 64 : 24), p);
+  const part = mesh(parent, mat, new THREE.TorusGeometry(r, wire, wire < 0.03 ? 6 : 8, r > 0.8 ? 64 : r > 0.1 ? 24 : 16), p);
   if (axis === 'x') part.rotateY(Math.PI / 2);
   if (axis === 'y') part.rotateX(Math.PI / 2);
   return part;
@@ -145,6 +149,22 @@ function radialNormals(g: THREE.BufferGeometry, segments: number, lathe = false)
   }
 }
 
+/** A tube whose radius changes on the way, from f = 0 to f = 1. */
+function tapered(curve: THREE.Curve<THREE.Vector3>, steps: number, around: number, radius: (f: number) => number) {
+  const thick = Math.max(radius(0), radius(1));
+  const g = new THREE.TubeGeometry(curve, steps, thick, around);
+  const pos = g.getAttribute('position');
+  const p = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const f = Math.floor(i / (around + 1)) / steps;
+    const center = curve.getPointAt(f);
+    p.fromBufferAttribute(pos, i).sub(center).multiplyScalar(radius(f) / thick).add(center);
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  radialNormals(g, around);
+  return g;
+}
+
 // Radial fluting follows the profile itself, so even shallow chasing catches the light.
 export function turned(parent: Group, mat: Mat, p: Vec3, profile: Profile, segments = 48, flutes = 0) {
   const g = new THREE.LatheGeometry(
@@ -162,6 +182,66 @@ export function turned(parent: Group, mat: Mat, p: Vec3, profile: Profile, segme
     radialNormals(g, segments, true);
   }
   return mesh(parent, mat, g, p);
+}
+
+/** Each library has one gold whose vertex colours hold the brown tone that stays in the hollows of chased work. */
+const chasedGolds = new WeakMap<MaterialLibrary, THREE.MeshStandardMaterial>();
+function chasedGold(m: MaterialLibrary): THREE.MeshStandardMaterial {
+  let gold = chasedGolds.get(m);
+  if (!gold) {
+    gold = m.pureGold.clone();
+    gold.name = 'Chased gold';
+    gold.vertexColors = true;
+    gold.envMap = goldenRoom();
+    gold.envMapIntensity = 0.65;
+    chasedGolds.set(m, gold);
+  }
+  return gold;
+}
+
+/** Set the tone of every corner: 1 is bright gold, and 0 is the bottom of a hollow. */
+function tone(g: THREE.BufferGeometry, light: (i: number) => number) {
+  const count = g.getAttribute('position').count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) colors.set([0.36, 0.17, 0.05].map((dark) => dark + (1 - dark) * light(i)), i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+
+/**
+ * A turned body in chased gold. A point that stands twice in the profile makes a sharp edge there.
+ * `press` gives each point its place after the punches, from its angle to +Z, its radius and its height.
+ */
+function chased(
+  profile: Profile,
+  segments: number,
+  press?: (angle: number, r: number, y: number) => readonly [r: number, y: number],
+) {
+  const g = new THREE.LatheGeometry(
+    profile.map(([r, y]) => new THREE.Vector2(r, y)),
+    segments,
+  );
+  const n = profile.length;
+  if (press) {
+    const pos = g.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const turn = (tau * Math.floor(i / n)) / segments;
+      const [r, y] = press(turn > Math.PI ? turn - tau : turn, profile[i % n]![0], profile[i % n]![1]);
+      pos.setXYZ(i, r * Math.sin(turn), y, r * Math.cos(turn));
+    }
+    radialNormals(g, segments, true);
+  }
+  // Leave out the triangles without a surface, at the axis and between the two points of a sharp edge.
+  const flat = (a: number, b: number) =>
+    a % n !== b % n ? Math.hypot(profile[a % n]![0] - profile[b % n]![0], profile[a % n]![1] - profile[b % n]![1]) < 1e-6 : profile[a % n]![0] < 1e-6;
+  const index = g.index!;
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (!flat(a, b) && !flat(b, c) && !flat(c, a)) kept.push(a, b, c);
+  }
+  g.setIndex(kept);
+  return tone(g, (i) => profile[i % n]![2] ?? 1);
 }
 
 function around(parent: Group, count: number, make: (node: Group, i: number) => void) {
@@ -182,13 +262,14 @@ function tagSolids(fx: AnimatedEffect, source: string) {
 // Copies of a batch for a distance: corners within each cell merge. Cells are in the
 // units of the mesh, and `unit` is the length of one in metres.
 // Keep a copy only when it saves at least a third of the previous one.
-function coarser(full: THREE.Mesh, unit = AMAH, cells = [0.012, 0.03, 0.07, 0.15, 0.32]) {
+// `times` is how often the mesh is drawn at once.
+function coarser(full: THREE.Mesh, unit = AMAH, cells = [0.012, 0.03, 0.07, 0.15, 0.32], times = 1) {
   const list: { copy: THREE.Mesh; error: number }[] = [];
   // Feathers are thin. Their two faces merge early, so the copies have to wait for a greater distance.
   const thin = full.name === 'Beaten gold' ? 2.2 : 0.6;
   let last = full.geometry.index!.count;
   for (const cell of cells) {
-    if (last < 2400) break;
+    if (last * times < 2400) break;
     const geometry = simplifyGeometry(full.geometry, cell);
     if (geometry.index!.count > last * 0.66) continue;
     last = geometry.index!.count;
@@ -218,41 +299,103 @@ function lighten(fx: AnimatedEffect, unit: number, cells: number[], casters: rea
 
 // Bake small fittings into material batches within each landmark, retaining
 // independent frustum culling between rooms. Each part owns its geometry.
-function batch(section: Group, versions?: Versions) {
+function batch(section: Group, m: MaterialLibrary, versions?: Versions) {
   if (versions) {
     // One material, worked more than once. The last version also gives the copies for a greater distance.
-    const solids = versions.groups.map((group) => bake(group, section)[0]!);
+    const solids = versions.groups.map((group) => bake(group, section, m)[0]!);
     section.clear();
     section.add(...solids);
     const coarse = coarser(solids.at(-1)!).filter((c) => c.error > versions.errors.at(-1)!);
     section.add(detailLevels([...solids, ...coarse.map((c) => c.copy)], [...versions.errors, ...coarse.map((c) => c.error)]));
     return;
   }
-  for (const full of bake(section, section)) {
+  const show = (versions: THREE.Mesh[], errors: number[]) =>
+    section.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+  for (const full of bake(section, section, m)) {
     const mat = full.material as Mat;
     const coarse = mat instanceof THREE.MeshStandardMaterial && !mat.transparent ? coarser(full) : [];
-    if (coarse.length) section.add(detailLevels([full, ...coarse.map((c) => c.copy)], [0, ...coarse.map((c) => c.error)]));
+    show([full, ...coarse.map((c) => c.copy)], [0, ...coarse.map((c) => c.error)]);
+  }
+  for (const { one, places, tints } of crowds.get(section) ?? []) {
+    for (const full of bake(one, one, m)) {
+      const coarse = coarser(full, AMAH, undefined, places.length);
+      const versions = [full, ...coarse.map((c) => c.copy)].map((part) => {
+        const many = new THREE.InstancedMesh(part.geometry, part.material, places.length);
+        places.forEach((place, i) => many.setMatrixAt(i, place));
+        tints?.forEach((tint, i) => many.setColorAt(i, tint));
+        many.computeBoundingSphere();
+        Object.assign(many, { name: part.name, castShadow: part.castShadow, receiveShadow: true, userData: { ...part.userData } });
+        return many;
+      });
+      show(versions, [0, ...coarse.map((c) => c.error)]);
+    }
   }
 }
 
+/** One thing that stands in many places. `batch` draws all its copies at once, with one call for each of its materials. */
+interface Crowd {
+  readonly one: Group;
+  readonly places: readonly THREE.Matrix4[];
+  /** A colour for each copy, over that of the material. */
+  readonly tints?: readonly THREE.Color[];
+}
+const crowds = new WeakMap<Group, Crowd[]>();
+
+/** Build one thing about the origin, and set a copy of it at each of `places`, in the amos of the section. */
+function crowd(section: Group, places: readonly THREE.Matrix4[], build: (one: Group) => void, tints?: readonly THREE.Color[]) {
+  const one = new THREE.Group();
+  one.name = section.name;
+  build(one);
+  crowds.set(section, [...(crowds.get(section) ?? []), { one, places, tints }]);
+}
+
+/** A place for a copy: where it stands, its turn about the vertical and its size. */
+const place = (p: Vec3, turn = 0, size = 1) =>
+  new THREE.Matrix4().compose(vec(p), new THREE.Quaternion().setFromAxisAngle(up, turn), new THREE.Vector3(size, size, size));
+
+/** How wide a shadow a part throws: the second side of its box, or the thickness of a ring or a tube. */
+function shadowWidth(part: THREE.Mesh, scale: number): number {
+  const g: THREE.BufferGeometry = part.geometry;
+  if (g instanceof THREE.TorusGeometry) return 2 * g.parameters.tube * scale;
+  if (g instanceof THREE.TubeGeometry) return 2 * g.parameters.radius * scale;
+  g.computeBoundingBox();
+  return g.boundingBox!.getSize(new THREE.Vector3()).toArray().sort((a, b) => a - b)[1]! * scale;
+}
+
+/** Whether something stands in the rooms of the House. */
+function housed({ elements }: THREE.Matrix4) {
+  const [x, z] = [elements[12]!, elements[14]!];
+  return x > KODESH_HAKODASHIM.interior.x[0] && x < ULAM.interior.x[1] && Math.abs(z) < HEICHAL.interior.z[1];
+}
+
 /** Merge what `from` holds into one mesh per material, and put those in `section` in its place. */
-function bake(from: Group, section: Group): THREE.Mesh[] {
+function bake(from: Group, section: Group, m: MaterialLibrary): THREE.Mesh[] {
   const bins = new Map<Mat, THREE.BufferGeometry[]>();
+  const widths = new Map<Mat, number>();
   section.updateMatrixWorld(true);
   const inverse = section.matrixWorld.clone().invert();
   const matrix = new THREE.Matrix4();
   from.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return;
     const g: THREE.BufferGeometry = part.geometry;
-    g.applyMatrix4(matrix.multiplyMatrices(inverse, part.matrixWorld));
+    // Gold in the House mirrors the golden walls around it, and not the open sky.
+    const mat: Mat = part.material === m.pureGold && housed(part.matrixWorld) ? chasedGold(m) : part.material;
+    matrix.multiplyMatrices(inverse, part.matrixWorld);
+    widths.set(mat, Math.max(widths.get(mat) ?? 0, shadowWidth(part, matrix.getMaxScaleOnAxis())));
+    g.applyMatrix4(matrix);
+    // All parts of one batch need the same attributes.
+    if (!mat.vertexColors) g.deleteAttribute('color');
+    else if (!g.getAttribute('color')) tone(g, () => 1);
     if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
-    if (!bins.has(part.material)) bins.set(part.material, []);
-    bins.get(part.material)!.push(g);
+    if (!bins.has(mat)) bins.set(mat, []);
+    bins.get(mat)!.push(g);
   });
   from.clear();
   return [...bins].map(([mat, parts]) => {
     const full = mesh(section, mat, parts.length === 1 ? parts[0]! : mergeGeometries(parts));
     full.name = mat.name || section.name;
+    // From where the widest shadow in the batch is less than a pixel wide, the view leaves them all out.
+    full.userData.shadowWidth = widths.get(mat)! * AMAH;
     return full;
   });
 }
@@ -296,7 +439,7 @@ export function crown(g: Group, gold: Mat, y: number, w: number, d: number, h: n
       for (let i = 0; i < count; i++) {
         const u = span * ((i + 0.5) / count - 0.5);
         const p: Vec3 = across ? [u, y + h * 0.73, s * (d / 2 - 0.01)] : [s * (w / 2 - 0.01), y + h * 0.73, u];
-        oval(g, gold, p, [h * 0.29, h * 0.27, h * 0.29], 8);
+        relief(g, gold, p, [h * 0.29, h * 0.27, h * 0.29], 'y');
       }
     }
   }
@@ -312,8 +455,9 @@ export function panels(g: Group, gold: Mat, w: number, h: number, d: number) {
       const width = (span - 0.1) / count;
       for (let j = 0; j < count; j++) {
         const field = at(face, [(j - (count - 1) / 2) * width, 0, 0]);
-        box(field, gold, origin, [width - 0.036, h - 0.26, 0.053], 0.024);
-        box(field, gold, [0, 0, 0.022], [width - 0.104, h - 0.34, 0.038], 0.018);
+        // In chased gold the ground is browner than the rosette and the leaves that stand on it.
+        tone(box(field, gold, origin, [width - 0.036, h - 0.26, 0.053], 0.024).geometry, () => 0.3);
+        tone(box(field, gold, [0, 0, 0.022], [width - 0.104, h - 0.34, 0.038], 0.018).geometry, () => 0.55);
         const r = width * 0.23;
         ring(field, gold, [0, 0, 0.044], r, 0.012, 'z');
         const rosette = at(field, [0, 0, 0.045]);
@@ -1092,13 +1236,124 @@ function ark(w: Workshop) {
   }
 }
 
-function scoop(g: Group, gold: Mat, length: number, width: number) {
+/** A coal pan. `edge` is the bevel of its sheets, which the many on the shelves do without. */
+function scoop(g: Group, gold: Mat, length: number, width: number, edge = 0.006) {
   const l = length * 0.44;
-  box(g, gold, [0, 0.012, (l - length) / 2], [width, 0.024, l], 0.009);
-  for (const s of sides) box(g, gold, [s * (width / 2 - 0.008), 0.044, (l - length) / 2], [0.016, 0.088, l], 0.006);
-  box(g, gold, [0, 0.044, l - length / 2], [width, 0.088, 0.018], 0.005);
+  box(g, gold, [0, 0.012, (l - length) / 2], [width, 0.024, l], edge && 0.009);
+  for (const s of sides) box(g, gold, [s * (width / 2 - 0.008), 0.044, (l - length) / 2], [0.016, 0.088, l], edge);
+  box(g, gold, [0, 0.044, l - length / 2], [width, 0.088, 0.018], edge && 0.005);
   rod(g, gold, [0, 0.044, l - length / 2], [0, 0.044, length / 2], 0.021, 0.016);
   ring(g, gold, [0, 0.044, length / 2 - 0.022], 0.024, 0.008);
+}
+
+/** Wall of a goblet, from its mouth (t = 0) to its foot: radius and height. */
+function gobletWall(t: number): [number, number] {
+  const [a, b, c] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
+  return [0.079 * a + 0.054 * b + 0.039 * c, -0.034 * a - 0.006 * b + 0.031 * c];
+}
+
+/**
+ * A goblet (gevia) like the cups of Alexandria, with a wide mouth and a narrow foot (Menachos 28b). The mouth is
+ * below, as in the drawing of the Rambam that the straight branches follow. Six almonds stand out of the wall
+ * (meshukadim, Shemos 25:33).
+ */
+function gobletGeometry() {
+  const wall = [0, 0.33, 0.67, 1].map((t) => [...gobletWall(t), 0.42] as const);
+  const cup = chased(
+    [
+      [0.03, -0.034, 0],
+      [0.073, -0.046, 0.5],
+      [0.085, -0.046],
+      [0.085, -0.046],
+      [0.087, -0.038],
+      [0.08, -0.035, 0.6],
+      ...wall,
+      [0.047, 0.035],
+      [0.048, 0.044],
+      [0.03, 0.048, 0.6],
+    ],
+    18,
+  );
+  const [position, light, index]: [number[], number[], number[]] = [[], [], []];
+  const rows = 6;
+  for (let i = 0; i < 6; i++) {
+    const first = light.length;
+    // One point at either tip, and between them rows of three.
+    const point = (row: number, n: number) => first + (row === 0 ? 0 : 3 * row - 2 + (row === rows ? 0 : n));
+    for (let j = 0; j <= rows; j++) {
+      // Round towards the mouth and pointed towards the foot.
+      const tip = j === 0 || j === rows;
+      const swell = tip ? 0 : Math.sin(Math.PI * (j / rows) ** 0.72);
+      const [r, y] = gobletWall(0.04 + (0.94 * j) / rows);
+      for (const side of tip ? [0] : [-1, 0, 1]) {
+        const angle = (tau * i) / 6 + side * 0.47 * swell ** 0.8;
+        const out = side ? r - 0.002 : r - 0.002 + 0.019 * swell ** 0.7;
+        position.push(out * Math.sin(angle), y, out * Math.cos(angle));
+        light.push(side || tip ? 0.35 : 1);
+      }
+      for (const n of [0, 1]) {
+        if (j < rows - 1) index.push(point(j, n), point(j + 1, n + 1), point(j + 1, n));
+        if (j && j < rows) index.push(point(j, n), point(j, n + 1), point(j + 1, n + 1));
+      }
+    }
+  }
+  const almonds = new THREE.BufferGeometry();
+  almonds.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  almonds.setAttribute('uv', new THREE.Float32BufferAttribute(position.flatMap((_, i) => (i % 3 ? [] : [position[i]! * 4, position[i + 1]! * 4])), 2));
+  almonds.setIndex(index);
+  almonds.computeVertexNormals();
+  return mergeGeometries([cup, tone(almonds, (i) => light[i]!)]);
+}
+
+/** A knop (kaftor): a smooth egg between two collars, like the apples of Crete (Menachos 28b). */
+function knopGeometry() {
+  const half = [
+    [0.034, 0.108, 0.5],
+    [0.05, 0.104],
+    [0.052, 0.094],
+    [0.044, 0.087, 0.3],
+  ] as const;
+  const egg = Array.from({ length: 7 }, (_, i) => {
+    const a = ((i - 3) / 3) * 0.98;
+    return [0.082 * Math.cos(a), 0.1 * Math.sin(a), Math.abs(i - 3) === 3 ? 0.45 : 1] as const;
+  });
+  return chased([...half.map(([r, y, light = 1]) => [r, -y, light] as const), ...egg, ...[...half].reverse()], 18);
+}
+
+/** A flower (perach): a bowl whose lip is folded outwards (Beis HaBechirah 3:9), with the five petals of the almond. */
+function flowerGeometry() {
+  const petals = 5;
+  return chased(
+    [
+      [0.03, -0.054, 0.5],
+      [0.048, -0.05],
+      [0.05, -0.04],
+      [0.041, -0.034, 0.3],
+      [0.053, -0.016, 0.8],
+      [0.06, 0.006, 0.6],
+      [0.074, 0.02, 0.3],
+      [0.102, 0.022, 0.7],
+      [0.113, 0.027],
+      [0.101, 0.038],
+      [0.077, 0.038, 0.85],
+      [0.055, 0.022, 0.3],
+      [0.03, 0.012, 0],
+    ],
+    petals * 6,
+    (angle, r, y) => {
+      const petal = Math.abs(Math.cos((petals / 2) * angle)) ** 0.5;
+      const lip = ease(0.05, 0.11, r) * ease(-0.02, 0.02, y);
+      // Deep notches divide the lip, and a crease runs on from each of them down the bowl.
+      return [r * (1 - (0.4 * lip + 0.13 * ease(-0.034, -0.01, y)) * (1 - petal)), y - 0.01 * lip * (1 - petal)];
+    },
+  );
+}
+
+/** How a lamp is pinched into a spout towards +Z, where the wick lies. */
+function spout(angle: number, r: number, y: number): [number, number] {
+  const share = ease(0.05, 0.125, y);
+  const beak = bell(angle, 0.27) * share;
+  return [r * (1 + 0.36 * beak - 0.07 * share * bell(Math.abs(angle) - 0.62, 0.26)), y + 0.01 * beak];
 }
 
 /** One pair of branches for each entry of MENORAH.branches, as a path from the knop on the shaft to the seat of its lamp. */
@@ -1106,7 +1361,7 @@ export type BranchPath = (arm: { start: Vec3; end: Vec3 }) => THREE.Curve<THREE.
 
 /** The lampstand with its lamps. Without `path` the branches are straight, as the Rambam drew them. */
 export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPath) {
-  const gold = m.pureGold;
+  const gold = chasedGold(m);
   const bent = path && MENORAH.branches.map(path);
   // Cast from one piece of gold (Shemos 25:36), and drawn as one.
   const menorah = section('Menorah', 'menorah');
@@ -1123,48 +1378,40 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
         [0, 0.062, 0.32],
       ],
       0.061,
+      8,
     );
-    oval(leg, gold, [0, 0.068, 0.316], [0.085, 0.062, 0.071]);
-    for (const i of [-1, 0, 1]) oval(leg, gold, [0.043 * i, 0.032, 0.361], [0.026, 0.032, 0.038]);
+    oval(leg, gold, [0, 0.068, 0.316], [0.085, 0.062, 0.071], 10);
+    for (const i of [-1, 0, 1]) oval(leg, gold, [0.043 * i, 0.032, 0.361], [0.026, 0.032, 0.038], 8);
   });
-  turned(
+  mesh(
     g,
     gold,
-    origin,
-    [
-      [0, 0.14],
-      [0.175, 0.164],
-      [0.24, 0.223],
-      [0.25, 0.252],
-      [0.178, 0.31],
-      [0.092, 0.363],
-      [0.064, 0.45],
-      [0.049, base],
-      [0, base],
-    ],
-    72,
-    12,
+    chased(
+      [
+        [0, 0.14, 0],
+        [0.175, 0.164, 0.3],
+        [0.24, 0.213],
+        [0.257, 0.232],
+        [0.25, 0.25],
+        [0.232, 0.258, 0.35],
+        [0.178, 0.31],
+        [0.112, 0.35],
+        [0.084, 0.372, 0.3],
+        [0.07, 0.45],
+        [0.049, base],
+      ],
+      48,
+      // Twelve ribs run down the bell of the base.
+      (angle, r, y) => [r * (1 + 0.06 * ease(0.25, 0.3, y) * ease(0.45, 0.34, y) * Math.cos(12 * angle)), y],
+    ),
   );
-  rod(g, gold, [0, base, 0], [0, MENORAH.height, 0], 0.043, 0.033, 28);
+  rod(g, gold, [0, base, 0], [0, MENORAH.height, 0], 0.043, 0.033, 18);
   const stems = at(menorah, origin);
   for (const curve of bent ?? []) {
-    const steps = 72;
-    const geo = new THREE.TubeGeometry(curve, steps, 1, 20);
-    const pos = geo.getAttribute('position');
-    const p = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      const f = Math.floor(i / 21) / steps;
-      const center = curve.getPointAt(f);
-      p.fromBufferAttribute(pos, i)
-        .sub(center)
-        .multiplyScalar(0.033 - 0.007 * f)
-        .add(center);
-      pos.setXYZ(i, p.x, p.y, p.z);
-    }
-    mesh(stems, gold, geo);
+    mesh(stems, gold, tapered(curve, 32, 12, (f) => 0.033 - 0.007 * f));
   }
   for (const arm of bent ? [] : MENORAH.branches) {
-    const stem = rod(stems, gold, arm.start, arm.end, 0.033, 0.026, 24);
+    const stem = rod(stems, gold, arm.start, arm.end, 0.033, 0.026, 14);
     // Cut the diagonal's top end level with its lamp seat.
     const pos = stem.geometry.getAttribute('position');
     const angle = Math.atan2(arm.end[2] - arm.start[2], arm.end[1] - arm.start[1]);
@@ -1190,58 +1437,30 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
   }
   // Gevi’im
   const cups = at(menorah, origin);
+  const gevia = gobletGeometry();
   MENORAH.goblets.forEach((p, i) => {
     const cup = socket(cups, p, i - 4, [0.46, 0.58, 0.7]);
     if (!i) cup.scale.y = 0.53;
-    turned(
-      cup,
-      gold,
-      origin,
-      [
-        [0.028, -0.046],
-        [0.078, -0.046],
-        [0.082, -0.037],
-        [0.078, -0.03],
-        [0.061, -0.009],
-        [0.047, 0.025],
-        [0.04, 0.048],
-        [0.025, 0.048],
-      ],
-      48,
-      12,
-    );
+    mesh(cup, gold, gevia.clone());
   });
   // Kaftorim
   const knobs = at(menorah, origin);
+  const kaftor = knopGeometry();
   MENORAH.knops.forEach((p, i) => {
     const knob = socket(knobs, p, i - 5, [0.81]);
-    const r = i < 5 ? 0.082 : 0.062;
-    if (!i) knob.scale.y = 0.39;
-    oval(knob, gold, origin, [r, r, r], 24);
-    ring(knob, gold, origin, r, 0.005);
+    // The first and the last of the shaft lie close between a goblet and a flower.
+    if (i >= 5) knob.scale.setScalar(0.76);
+    else knob.scale.y = [0.39, 1, 1, 1, 0.56][i]!;
+    mesh(knob, gold, kaftor.clone());
   });
   // Perachim
   const flowers = at(menorah, origin);
+  const perach = flowerGeometry();
   MENORAH.flowers.forEach((p, i) => {
     const calyx = socket(flowers, p, i - 3, [0.92]);
     if (i === 0) calyx.scale.setScalar(1.54);
     if (i === 1) calyx.scale.y = 0.4;
-    turned(
-      calyx,
-      gold,
-      origin,
-      [
-        [0.031, -0.054],
-        [0.056, -0.025],
-        [0.065, 0.014],
-        [0.032, 0.032],
-      ],
-      24,
-    );
-    around(calyx, 6, (petal) => {
-      oval(petal, gold, [0, 0.006, 0.059], [0.029, 0.066, 0.014]).rotateX(0.62);
-      oval(petal, gold, [0, 0.057, 0.093], [0.02, 0.031, 0.01]).rotateX(1.16);
-    });
+    mesh(calyx, gold, perach.clone());
     // Fit the tilted petals under the horizontal seat without moving their centres.
     if (i >= 2) {
       const reach = new THREE.Box3().setFromObject(calyx, true).max.y - calyx.position.y;
@@ -1249,64 +1468,75 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
       calyx.scale.setScalar(Math.min(1, clearance / reach));
     }
   });
+  // Clear olive oil (shemen zayis zach, Shemos 27:20). The gold of the bowl shows through it.
   const oil = new THREE.MeshPhysicalMaterial({
-    color: 0xffb329,
+    name: 'Olive oil',
+    color: 0x9a6410,
     transparent: true,
-    opacity: 0.81,
-    roughness: 0.085,
+    opacity: 0.58,
+    roughness: 0.05,
     clearcoat: 1,
+    clearcoatRoughness: 0.03,
     ior: 1.47,
+    envMap: goldenRoom(),
+    envMapIntensity: 0.9,
   });
-  const wick = finish(0x31201a);
+  const linen = finish(0xffffff, 0.95);
+  linen.name = 'Linen wick';
+  linen.vertexColors = true;
+  const bowl = chased(
+    [
+      [0, -0.022, 0.4],
+      [0.07, -0.022, 0.6],
+      [0.082, -0.012],
+      [0.077, 0.012, 0.45],
+      [0.083, 0.024, 0.8],
+      [0.124, 0.046],
+      [0.146, 0.086],
+      [0.149, 0.107, 0.6],
+      [0.158, 0.113],
+      [0.158, 0.124],
+      [0.148, 0.128],
+      [0.137, 0.12],
+      [0.133, 0.1, 0.7],
+      [0.098, 0.05, 0.4],
+      [0, 0.042, 0.35],
+    ],
+    30,
+    spout,
+  );
   MENORAH.lamps.forEach((p, i) => {
     const lamp = at(menorah, p);
     const dz = Math.sign(3 - i),
       dx = dz ? 0 : -1;
     lamp.rotation.y = Math.atan2(dx, dz);
-    turned(
-      lamp,
-      gold,
-      origin,
+    mesh(lamp, gold, bowl.clone());
+    const surface = new THREE.CircleGeometry(0.1335, 30, Math.PI / 2).rotateX(-Math.PI / 2);
+    const pos = surface.getAttribute('position');
+    for (let k = 1; k < pos.count; k++) {
+      const angle = Math.atan2(pos.getX(k), pos.getZ(k));
+      const [r] = spout(angle, 0.1335, 0.102);
+      pos.setXYZ(k, r * Math.sin(angle), 0, r * Math.cos(angle));
+    }
+    mesh(lamp, oil, surface, [0, 0.102, 0]);
+    // The wick rises from the oil, lies in the spout and is charred at the flame.
+    const path = new THREE.CatmullRomCurve3(
       [
-        [0, -0.022],
-        [0.073, -0.022],
-        [0.082, 0],
-        [0.082, 0.019],
-        [0.128, 0.046],
-        [0.149, 0.096],
-        [0.15, 0.123],
-        [0.139, 0.124],
-        [0.131, 0.077],
-        [0.083, 0.041],
-        [0, 0.041],
-      ],
-      56,
+        [0, 0.07, 0.012],
+        [0, 0.111, 0.084],
+        [0, 0.143, 0.156],
+        [0, 0.18, 0.181],
+      ].map((q) => new THREE.Vector3(...q)),
     );
-    ring(lamp, gold, [0, 0.119, 0], 0.147, 0.009);
-    oval(lamp, oil, [0, 0.103, 0], [0.138, 0.012, 0.138], 24);
-    for (const s of sides)
-      tube(
-        lamp,
-        gold,
-        [
-          [s * 0.063, 0.08, 0.105],
-          [s * 0.042, 0.109, 0.158],
-          [s * 0.015, 0.14, 0.186],
-        ],
-        0.018,
-        10,
-      );
-    tube(
-      lamp,
-      wick,
-      [
-        [0, 0.109, 0.06],
-        [0, 0.138, 0.14],
-        [0, 0.178, 0.18],
-      ],
-      0.011,
-      10,
-    );
+    const wick = new THREE.TubeGeometry(path, 8, 0.0135, 6);
+    const burnt = wick.getAttribute('position');
+    const colors: number[] = [];
+    for (let k = 0; k < burnt.count; k++) {
+      const pale = 1 - ease(0.132, 0.163, burnt.getY(k));
+      colors.push(0.03 + 0.72 * pale, 0.022 + 0.62 * pale, 0.018 + 0.44 * pale);
+    }
+    wick.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    mesh(lamp, linen, wick);
     const flame = createMenorahFlame(0.86, { seed: i + 1, light: true, lean: [dx * 0.12, dz * 0.12] });
     effect(flame, [p[0] + dx * 0.18, p[1] + 0.178, p[2] + dz * 0.18], 3.4);
   });
@@ -1314,7 +1544,7 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
 
 /** The stone with three steps in front of the Menorah, and the tools that rest on it. */
 function menorahSteps({ m, section }: Workshop) {
-  const gold = m.pureGold;
+  const gold = chasedGold(m);
   const stairs = section('Even HaMa’alos', 'menorah');
   MENORAH.evenHamaalos.forEach((step) => slab(stairs, m.avneiShish, step, 0.014));
   const tongs = at(stairs, MENORAH.tongs.position);
@@ -1415,7 +1645,7 @@ function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, drain =
             [0.1, top - 0.16],
             [0, top - 0.16],
           ],
-          24,
+          18,
         );
       } else {
         box(g, mat, [foot[0], (top - 0.16) / 2, foot[2]], [0.229, top - 0.16, 0.229], 0.018);
@@ -1436,9 +1666,9 @@ function crustMaterial() {
       const u = (x * tau) / n,
         v = (y * tau) / n;
       const grain = Math.sin(7 * u + 1.8 * Math.cos(5 * v)) * Math.cos(11 * v + 1.4 * Math.sin(4 * u));
-      const pit = rng() < 0.049 ? rng() * 0.47 : 0;
-      const toast = 0.13 + 0.105 * grain + 0.1 * (rng() - 0.5) + pit;
-      data.set([255 - 67 * toast, 255 - 186 * toast, 255 - 237 * toast, 255], 4 * (x + y * n));
+      const pit = rng() < 0.03 ? rng() * 0.4 : 0;
+      const toast = Math.max(0, 0.13 + 0.105 * grain + 0.1 * (rng() - 0.5));
+      data.set([255 - 60 * toast - 300 * pit, 255 - 130 * toast - 280 * pit, 255 - 180 * toast - 200 * pit, 255], 4 * (x + y * n));
     }
   const crust = new THREE.DataTexture(data, n, n);
   crust.wrapS = crust.wrapT = THREE.RepeatWrapping;
@@ -1448,8 +1678,7 @@ function crustMaterial() {
   crust.needsUpdate = true;
   return new THREE.MeshStandardMaterial({
     name: 'Baked crust',
-    color: COLORS.bread,
-    roughness: 0.75,
+    roughness: 0.72,
     vertexColors: true,
     map: crust,
     bumpMap: crust,
@@ -1457,120 +1686,173 @@ function crustMaterial() {
   });
 }
 
+/** Soften the facets of an extruded shape that meet at less than `crease` radians. */
+const softened = (g: THREE.BufferGeometry, crease: number) => mergeVertices(toCreasedNormals(g, crease), 1e-5);
+
+/**
+ * One loaf, with the dough folded up at both ends like an open box (Menachos 94b). `seed` gives each its own
+ * blisters. The crust is golden brown, deepest along the rims and below, and the inside stays pale.
+ */
+function loafGeometry([width, height, depth]: Vec3, seed: number) {
+  const round = 0.018;
+  const [b, top] = [depth / 2 - round, height - 2 * round];
+  const [wall, floor, outer, inner] = [0.044, 0.044, 0.1, 0.07];
+  const shape = new THREE.Shape();
+  shape.moveTo(-b, outer).absarc(outer - b, outer, outer, Math.PI, 1.5 * Math.PI, false);
+  shape.lineTo(-0.12, 0).lineTo(0.12, 0).lineTo(b - outer, 0).absarc(b - outer, outer, outer, 1.5 * Math.PI, tau, false);
+  shape.lineTo(b, top - 0.08).lineTo(b, top - wall / 2).absarc(b - wall / 2, top - wall / 2, wall / 2, 0, Math.PI, false);
+  shape.lineTo(b - wall, floor + inner).absarc(b - wall - inner, floor + inner, inner, tau, 1.5 * Math.PI, true);
+  shape.lineTo(0.12, floor).lineTo(-0.12, floor).lineTo(wall + inner - b, floor);
+  shape.absarc(wall + inner - b, floor + inner, inner, 1.5 * Math.PI, Math.PI, true).lineTo(wall - b, top - wall / 2);
+  shape.absarc(wall / 2 - b, top - wall / 2, wall / 2, 0, Math.PI, false).lineTo(-b, top - 0.08).closePath();
+  const loaf = new THREE.ExtrudeGeometry(shape, {
+    depth: width - 2 * round,
+    steps: 6,
+    curveSegments: 2,
+    bevelSegments: 2,
+    bevelThickness: round,
+    bevelSize: round,
+  });
+  loaf.translate(0, round, round - width / 2).rotateY(Math.PI / 2);
+  const pos = loaf.getAttribute('position');
+  const uv = loaf.getAttribute('uv');
+  const colors = new Float32Array(pos.count * 3);
+  // Chosen in the orange lamplight of the Heichal and in the whiter light of the earlier eras, which borrow these loaves.
+  const [dough, crust, gilt, toast] = [0xfdeab2, 0xeec778, 0xe3a02c, 0x92581c].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color];
+  const tint = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const blister = Math.sin(17 * x + seed) * Math.cos(21 * z + 13 * y + seed) + 0.5 * Math.cos(41 * x - 37 * z + 2 * seed);
+    const within = y > floor + round && Math.abs(z) < b - wall + 0.4 * round && Math.abs(x) < width / 2 - round;
+    const rim = ease(height - 0.07, height - 0.012, y);
+    const heel = ease(0.09, 0.01, y) * ease(b - 0.2, b - 0.04, Math.abs(z)) + 0.6 * ease(width / 2 - 0.05, width / 2, Math.abs(x));
+    tint.lerpColors(dough, crust, clamp01((within ? 0.1 : 0.9) + 0.2 * blister)).lerp(gilt, rim);
+    tint.lerp(toast, clamp01((within ? 0 : 0.16) + 0.1 * blister + 0.3 * heel)).toArray(colors, i * 3);
+    uv.setXY(i, uv.getX(i) + seed, uv.getY(i) + seed * 0.39);
+    pos.setY(i, y + 0.009 * blister * Math.sin((Math.PI * y) / height));
+  }
+  loaf.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return softened(loaf, 1);
+}
+
 function showbread({ m, section }: Workshop) {
-  const gold = m.pureGold;
+  const gold = chasedGold(m);
   const g = table(section('Shulchan', 'shulchan'), gold, SHULCHAN, true);
   const [w, h, d] = SHULCHAN.size;
   crown(g, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
   poles(g, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
+  // Four uprights, forked at each course (Mishnah Menachos 11:6). Every fork ends in two prongs that hold a reed.
   const stands = section('Senifim', 'shulchan');
   for (const { position, size } of SHULCHAN.senifim) {
     const stand = at(stands, position);
-    rod(stand, gold, [0, -0.11, 0], [0, size[1], 0], size[0] / 2);
-    const s = Math.sign(position[2] - SHULCHAN.position[2]);
-    for (let i = 0; i < 5; i++) {
-      const y = 1 / 3 + i * 0.4;
+    const [r, high] = [size[0] / 2, size[1]];
+    const courses = Array.from({ length: 5 }, (_, i) => 1 / 3 + i * 0.4);
+    mesh(
+      stand,
+      gold,
+      chased(
+        [
+          [0, -0.24],
+          [0.04, -0.222],
+          [0.05, -0.19],
+          [0.034, -0.155, 0.4],
+          [r, -0.14],
+          ...courses.flatMap((y) => [[r, y - 0.215, 0.5], [0.057, y - 0.205], [0.057, y - 0.178], [r, y - 0.168, 0.5]] as const),
+          [r, high - 0.12, 0.6],
+          [0.054, high - 0.108],
+          [0.034, high - 0.086, 0.3],
+          [0.054, high - 0.044],
+          [0.034, high - 0.006],
+          [0, high],
+        ],
+        9,
+      ),
+    );
+    courses.forEach((y, i) => {
       const spread = i === 4 ? 0.14 : 0.28;
-      for (const k of sides)
-        tube(
-          stand,
-          gold,
+      for (const k of sides) {
+        const arm = new THREE.CatmullRomCurve3(
           [
-            [0, y - 0.19, 0],
-            [k * spread * 0.62, y - 0.13, 0],
-            [k * spread, y - 0.018, 0],
-            [k * spread, y + 0.016, -s * 0.058],
-          ],
-          0.018,
-          10,
+            [k * 0.03, y - 0.19, 0],
+            [k * spread * 0.6, y - 0.158, 0],
+            [k * spread, y - 0.07, 0],
+            [k * spread, y - 0.014, 0],
+          ].map((p) => new THREE.Vector3(...p)),
         );
-      rod(stand, gold, [-spread, y, 0], [spread, y, 0], 0.017);
-    }
-    oval(stand, gold, [0, size[1] - 0.04, 0], [0.052, 0.04, 0.052]);
+        mesh(stand, gold, new THREE.TubeGeometry(arm, 5, 0.017, 5));
+        const prongs = new THREE.CatmullRomCurve3(
+          [
+            [-0.052, 0.085],
+            [-0.044, 0.03],
+            [0, -0.014],
+            [0.044, 0.03],
+            [0.052, 0.085],
+          ].map(([x, up]) => new THREE.Vector3(k * spread + x!, y + up!, 0)),
+        );
+        mesh(stand, gold, new THREE.TubeGeometry(prongs, 7, 0.0115, 4));
+      }
+    });
   }
+  // Hollow reeds, split in half. They let the air pass between the loaves: three under each loaf, but two
+  // under the top one and none under the lowest, which lies on the table (Menachos 97a).
   const tubes = section('Kanim', 'shulchan');
   for (const { position, size } of SHULCHAN.kanim) {
     const [x, y, z] = position;
+    const across = Math.abs(Math.abs(x - SHULCHAN.position[0]) - 0.55);
+    // The outer ones reach past the loaves and lie in the forks. The one in the middle ends at the uprights.
+    const length = across > 0.1 ? 1.22 : size[2] + 0.03;
     const shape = new THREE.Shape();
-    shape.absarc(0, 0, 0.03, Math.PI, tau, false);
-    shape.absarc(0, 0, 0.023, tau, Math.PI, true);
+    shape.absarc(0, 0, size[0] / 2, Math.PI, tau, false);
+    shape.absarc(0, 0, size[0] / 2 - 0.008, tau, Math.PI, true);
     shape.closePath();
-    const channel = new THREE.ExtrudeGeometry(shape, { depth: size[2], bevelEnabled: false, curveSegments: 8 });
-    channel.scale(1, size[1] / 0.03, 1);
-    mesh(tubes, gold, channel, [x, y + size[1], z - size[2] / 2]);
+    const channel = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, curveSegments: 4 });
+    channel.scale(1, size[1] / (size[0] / 2), 1);
+    mesh(tubes, gold, softened(channel, 0.9), [x, y + size[1], z - length / 2]);
   }
   const bread = crustMaterial();
   const rng = seededRandom(183);
   const loaves = section('Lechem HaPanim', 'shulchan');
-  for (const { position, size } of SHULCHAN.loaves) {
-    const [width, height, depth] = size;
-    const b = depth / 2 - 0.016,
-      t = height - 0.032;
-    const shape = new THREE.Shape();
-    shape.moveTo(-b, t);
-    shape.lineTo(-b, 0.082).quadraticCurveTo(-b, 0, -b + 0.098, 0);
-    shape.lineTo(b - 0.098, 0).quadraticCurveTo(b, 0, b, 0.082);
-    shape
-      .lineTo(b, t)
-      .lineTo(b - 0.066, t)
-      .lineTo(b - 0.073, 0.156);
-    shape.quadraticCurveTo(b - 0.081, 0.074, b - 0.19, 0.074).lineTo(-b + 0.19, 0.074);
-    shape
-      .quadraticCurveTo(-b + 0.081, 0.074, -b + 0.073, 0.156)
-      .lineTo(-b + 0.066, t)
-      .closePath();
-    const loaf = new THREE.ExtrudeGeometry(shape, {
-      depth: width - 0.032,
-      steps: 12,
-      curveSegments: 8,
-      bevelSegments: 3,
-      bevelThickness: 0.016,
-      bevelSize: 0.016,
-    });
-    loaf.translate(0, 0.016, -width / 2 + 0.016).rotateY(Math.PI / 2);
-    const pos = loaf.getAttribute('position');
-    const uv = loaf.getAttribute('uv');
-    const colors = [];
-    const seed = rng() * tau;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i),
-        y = pos.getY(i),
-        z = pos.getZ(i);
-      const fleck = Math.sin(27 * x + seed) * Math.cos(31 * z + 17 * y) + 0.36 * Math.cos(81 * x - 57 * z + seed);
-      const crust = Math.min(1, y / height + 0.18 * fleck);
-      uv.setXY(i, uv.getX(i) + seed, uv.getY(i) + seed * 0.39);
-      pos.setY(i, y + 0.008 * fleck * Math.sin((Math.PI * y) / height));
-      colors.push(1.12 - 0.32 * crust, 1.04 - 0.58 * crust, 0.9 - 0.55 * crust);
-    }
-    loaf.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    loaf.computeVertexNormals();
-    mesh(loaves, bread, loaf, position);
-  }
-  const resin = finish(0xffefca, 0.49);
+  for (const { position, size } of SHULCHAN.loaves) mesh(loaves, bread, loafGeometry(size, rng() * tau), position);
+  // Frankincense: a heap of white tears of resin in each of the two bowls (Vayikra 24:7).
+  const resin = new THREE.MeshStandardMaterial({ name: 'Frankincense', color: 0xfff6e4, roughness: 0.42, flatShading: true });
   const bowls = section('Bazichei Levonah', 'shulchan');
   for (const { position } of SHULCHAN.bazichim) {
     const cup = at(bowls, position);
-    turned(cup, gold, origin, [
-      [0, 0],
-      [0.078, 0],
-      [0.075, 0.023],
-      [0.036, 0.045],
-      [0.035, 0.089],
-      [0.081, 0.14],
-      [0.09, 0.235],
-      [0.078, 0.25],
-      [0.073, 0.216],
-      [0, 0.19],
-    ]);
+    mesh(
+      cup,
+      gold,
+      chased(
+        [
+          [0, 0, 0.5],
+          [0.07, 0, 0.7],
+          [0.077, 0.01],
+          [0.07, 0.023],
+          [0.034, 0.042, 0.5],
+          [0.03, 0.066, 0.7],
+          [0.043, 0.074],
+          [0.034, 0.084, 0.4],
+          [0.066, 0.11],
+          [0.086, 0.152],
+          [0.085, 0.19, 0.7],
+          [0.092, 0.197],
+          [0.092, 0.208],
+          [0.083, 0.212],
+          [0.076, 0.19, 0.5],
+          [0, 0.18, 0.3],
+        ],
+        22,
+      ),
+    );
+    const heap = (r: number) => 0.2 + 0.088 * (1 - (r / 0.08) ** 1.6);
+    mesh(cup, resin, new THREE.ConeGeometry(0.076, 0.07, 10, 1, true), [0, 0.228, 0]);
     for (let i = 0; i < 36; i++) {
-      const r = 0.068 * Math.sqrt(i / 36),
+      const r = 0.074 * Math.sqrt(i / 36),
         a = 2.4 * i;
-      oval(
-        cup,
-        resin,
-        [r * Math.cos(a), 0.257 - r * 0.38 + rng() * 0.016, r * Math.sin(a)],
-        [0.014, 0.017, 0.015],
-        8,
+      const grain = 0.0145 + 0.008 * rng();
+      mesh(cup, resin, new THREE.IcosahedronGeometry(grain, 0).scale(1, 1.25, 0.9), [r * Math.cos(a), heap(r) - 0.006 * rng(), r * Math.sin(a)]).rotation.set(
+        rng() * 6,
+        rng() * 6,
+        rng() * 6,
       );
     }
   }
@@ -1785,18 +2067,46 @@ function exteriorAltar(w: Workshop) {
     .lineTo(sw.x[1], -sw.z[1])
     .lineTo(sw.x[0], -sw.z[1])
     .closePath();
-  const shadow = finish(0x261f1c);
+  // Two openings like thin nostrils drain the blood into the channel below (Middos 3:2). Each lies in a
+  // shallow funnel, and both in one plate of blue marble, which is level with the stone but for a low rim.
+  const dark = finish(0x261f1c);
+  const marble = m.avneiKachal;
+  const [plateX, plateZ] = [a.shitin[0][0], mid(a.shitin[0][2], a.shitin[1][2])];
+  const plate = new THREE.Shape();
+  plate.moveTo(-0.33, -0.48).lineTo(0.33, -0.48).lineTo(0.33, 0.48).lineTo(-0.33, 0.48).closePath();
   for (const [x, y, z] of a.shitin) {
     const hole = new THREE.Path();
     hole.absarc(x, -z, 0.185, 0, tau, false);
     drain.holes.push(hole);
-    rod(base, shadow, [x, y - 0.36, z], [x, y - 0.35, z], 0.185);
-    ring(base, m.avneiShish, [x, y, z], 0.188, 0.033);
-    for (let j = -2; j <= 2; j++) {
-      const length = 2 * Math.sqrt(0.19 ** 2 - (j * 0.062) ** 2);
-      box(base, m.avneiShish, [x, y - 0.009, z + j * 0.062], [length, 0.049, 0.03], 0.007);
-    }
+    const opening = new THREE.Path();
+    opening.absarc(x - plateX, plateZ - z, 0.2, 0, tau, false);
+    plate.holes.push(opening);
+    rod(base, dark, [x, y - 0.075, z], [x, y - 0.062, z], 0.15, 0.15, 24);
+    turned(
+      base,
+      marble,
+      [x, y, z],
+      [
+        [0.216, 0.03],
+        [0.213, 0.052],
+        [0.2, 0.06],
+        [0.184, 0.05],
+        [0.152, 0.008],
+        [0.134, -0.064],
+      ],
+      24,
+    );
   }
+  const cover = new THREE.ExtrudeGeometry(plate, { depth: 0.032, bevelEnabled: false, curveSegments: 12 });
+  cover.rotateX(-Math.PI / 2);
+  const plateAt: Vec3 = [plateX, a.shitin[0][1], plateZ];
+  mesh(base, marble, mapped(cover, marble, plateAt), plateAt);
+  // On the floor below that corner lies a marble tablet of one amah by one amah. By its ring they lift it
+  // to go down and clean the shis (Middos 3:3).
+  const tablet: Vec3 = [sw.x[0] - 0.62, sw.y[0], plateZ];
+  box(base, marble, [tablet[0], tablet[1] + 0.02, tablet[2]], [1, 0.06, 1], 0.016);
+  ring(base, dark, [tablet[0], tablet[1] + 0.07, tablet[2]], 0.15, 0.023);
+  box(base, dark, [tablet[0] - 0.15, tablet[1] + 0.065, tablet[2]], [0.07, 0.07, 0.11], 0.014);
   const block = new THREE.ExtrudeGeometry(drain, { depth: sw.y[1] - sw.y[0], bevelEnabled: false });
   block.rotateX(-Math.PI / 2).translate(0, sw.y[0], 0);
   mesh(base, lime, mapped(block, lime, origin));
@@ -1828,7 +2138,7 @@ function exteriorAltar(w: Workshop) {
     const angle = i * 2.4 + rng();
     const y = a.tapuach.size[1] * heapProfile(r / (a.tapuach.size[0] * 0.475)) - 0.02;
     const size = 0.018 + 0.062 * rng() * rng();
-    mesh(mound, i % 3 ? crumb : flake, new THREE.IcosahedronGeometry(size, 1).scale(1, 0.55 + 0.3 * rng(), 0.6 + 0.4 * rng()), [
+    mesh(mound, i % 3 ? crumb : flake, new THREE.IcosahedronGeometry(size, 0).scale(1, 0.55 + 0.3 * rng(), 0.6 + 0.4 * rng()), [
       r * Math.cos(angle), y + size * 0.2, r * Math.sin(angle),
     ]).rotation.set(rng() * 6, rng() * 6, 0);
   }
@@ -1926,9 +2236,9 @@ function basin({ m, section, animate }: Workshop) {
         [0, 0.965, 1.748],
       ],
       0.033,
-      12,
+      8,
     );
-    oval(rib, bronze, [0, 1.435, 1.845], [0.068, 0.108, 0.029]).rotateZ(0.51);
+    oval(rib, bronze, [0, 1.435, 1.845], [0.068, 0.108, 0.029], 8).rotateZ(0.51);
   });
   const pool = createPropheticWaterMaterial({
     mapping: 'world',
@@ -1966,21 +2276,24 @@ function basin({ m, section, animate }: Workshop) {
   );
   mesh(stand, pool, new THREE.RingGeometry(2.108, 2.575, 96).rotateX(-Math.PI / 2), [0, 0.124, 0]);
   const taps = section('Dadim', 'kiyor');
+  const facing = (p: Vec3) => Math.atan2(p[0] - KIYOR.position[0], p[2] - KIYOR.position[2]);
+  crowd(taps, KIYOR.spigots.map((p) => place(p, facing(p))), (tap) => {
+    // Cast lion escutcheon and curved spout. The outlet is exactly the datum.
+    oval(tap, bronze, [0, 0.209, -0.522], [0.204, 0.241, 0.12], 16);
+    for (const s of sides) {
+      oval(tap, bronze, [s * 0.123, 0.36, -0.497], [0.083, 0.082, 0.06], 8);
+      oval(tap, bronze, [s * 0.075, 0.263, -0.413], [0.042, 0.022, 0.019], 6).rotateZ(-s * 0.32);
+      oval(tap, bronze, [s * 0.061, 0.162, -0.414], [0.082, 0.067, 0.056], 8);
+    }
+    oval(tap, bronze, [0, 0.208, -0.36], [0.061, 0.047, 0.034], 8);
+    tube(tap, bronze, [[0, 0.124, -0.49], [0, 0.122, -0.184], [0, 0.099, -0.034], origin], 0.069, 9);
+    ring(tap, bronze, [0, 0.014, 0], 0.066, 0.018);
+    rod(tap, bronze, [0, 0.151, -0.206], [0, 0.291, -0.206], 0.032, 0.032, 8);
+    rod(tap, bronze, [-0.116, 0.291, -0.206], [0.116, 0.291, -0.206], 0.026, 0.026, 8);
+  });
   for (const p of KIYOR.spigots) {
     const tap = at(taps, p);
-    tap.rotation.y = Math.atan2(p[0] - KIYOR.position[0], p[2] - KIYOR.position[2]);
-    // Cast lion escutcheon and curved spout. The outlet is exactly the datum.
-    oval(tap, bronze, [0, 0.209, -0.522], [0.204, 0.241, 0.12], 20);
-    for (const s of sides) {
-      oval(tap, bronze, [s * 0.123, 0.36, -0.497], [0.083, 0.082, 0.06]);
-      oval(tap, bronze, [s * 0.075, 0.263, -0.413], [0.042, 0.022, 0.019]).rotateZ(-s * 0.32);
-      oval(tap, bronze, [s * 0.061, 0.162, -0.414], [0.082, 0.067, 0.056]);
-    }
-    oval(tap, bronze, [0, 0.208, -0.36], [0.061, 0.047, 0.034]);
-    tube(tap, bronze, [[0, 0.124, -0.49], [0, 0.122, -0.184], [0, 0.099, -0.034], origin], 0.069);
-    ring(tap, bronze, [0, 0.014, 0], 0.066, 0.018);
-    rod(tap, bronze, [0, 0.151, -0.206], [0, 0.291, -0.206], 0.032);
-    rod(tap, bronze, [-0.116, 0.291, -0.206], [0.116, 0.291, -0.206], 0.026);
+    tap.rotation.y = facing(p);
     const drop = p[1] - KIYOR.kano.position[1] - 0.124;
     tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
     for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);
@@ -2027,53 +2340,67 @@ function basin({ m, section, animate }: Workshop) {
 function serviceAreas({ m, section }: Workshop) {
   const bronze = m.corinthianBronze;
   const marble = m.avneiShish;
+  const iron = new THREE.MeshStandardMaterial({ name: 'Wrought iron', color: 0x504c4a, metalness: 0.82, roughness: 0.48 });
   const rings = section('Taba’os', 'beis_hamitbachayim');
-  for (const { position, size } of BEIS_HAMITBACHAYIM.rings) {
-    const socket = at(rings, position);
+  crowd(rings, BEIS_HAMITBACHAYIM.rings.map(({ position }) => place(position)), (socket) => {
+    const { size } = BEIS_HAMITBACHAYIM.rings[0]!;
+    // A ring that turns on a pin, between two lugs on a plate that is let into the floor.
     ring(socket, bronze, [0, size[1] / 2, 0], (size[0] - size[1]) / 2, size[1] / 2);
-    box(socket, bronze, [0, 0.042, -0.386], [0.26, 0.084, 0.226], 0.018);
-    rod(socket, bronze, [-0.125, 0.086, -0.42], [0.125, 0.086, -0.42], 0.064);
-  }
-  const posts = section('Nanasim and Ankalios', 'beis_hamitbachayim');
-  function hook(parent: Group, p: Vec3, length: number, angle = 0) {
+    box(socket, bronze, [0, 0.012, -0.43], [0.46, 0.036, 0.3], 0.01);
+    for (const s of sides) box(socket, bronze, [s * 0.125, 0.075, -0.43], [0.07, 0.15, 0.2], 0.02);
+    rod(socket, bronze, [-0.19, 0.086, -0.43], [0.19, 0.086, -0.43], 0.04, 0.04, 8);
+  });
+  /** A hook that comes out of a plate towards +Z, bends down and ends in a point. `size` is its length in amos. */
+  function hook(parent: Group, mat: Mat, p: Vec3, size: number, angle = 0) {
     const fitting = at(parent, p);
     fitting.rotation.y = angle;
-    fitting.scale.setScalar(length);
-    ring(fitting, bronze, origin, 0.22, 0.091, 'z');
-    tube(
-      fitting,
-      bronze,
+    fitting.scale.setScalar(size);
+    const bend = new THREE.CatmullRomCurve3(
       [
         [0, 0, -0.28],
-        [0, 0, 0.39],
-        [0, -0.78, 0.58],
-        [0, -0.9, 1.01],
-        [0, -0.45, 1.16],
-      ],
-      0.094,
-      12,
+        [0, 0.03, 0.39],
+        [0, -0.62, 0.52],
+        [0, -0.95, 0.86],
+        [0, -0.72, 1.16],
+        [0, -0.38, 1.2],
+      ].map((q) => new THREE.Vector3(...q)),
     );
+    mesh(fitting, mat, tapered(bend, 12, 6, (f) => 0.115 * Math.min(1, 4.5 * (1 - f)) ** 0.8));
+    relief(fitting, mat, [0, 0.02, -0.02], [0.24, 0.24, 0.16], 'z');
   }
-  for (const post of BEIS_HAMITBACHAYIM.nanasim) {
-    const pier = at(posts, post.position);
-    const [x, h, z] = post.size;
+  const posts = section('Nanasim and Ankalios', 'beis_hamitbachayim');
+  crowd(posts, BEIS_HAMITBACHAYIM.nanasim.map(({ position }) => place(position)), (pier) => {
+    const [post] = BEIS_HAMITBACHAYIM.nanasim;
+    const [x, h, z] = post!.size;
+    // Low pillars of stone with squares of cedar on them, and three rows of iron hooks in each (Middos 3:5).
     box(pier, marble, [0, (h - 0.39) / 2, 0], [x, h - 0.39, z], 0.045);
     box(pier, marble, [0, 0.16, 0], [x + 0.13, 0.32, z + 0.13], 0.026);
+    box(pier, marble, [0, h - 0.44, 0], [x + 0.1, 0.1, z + 0.1], 0.03);
     box(pier, m.lebanonCedar, [0, h - 0.2, 0], [x + 0.24, 0.4, z + 0.24], 0.038);
-    for (const y of [h - 0.32, h - 0.084]) frame(pier, bronze, y, x + 0.275, z + 0.275, 0.04, 0.034);
-    for (const p of post.hooks) {
-      box(posts, bronze, p, [0.57, 0.15, 0.108], 0.018);
-      for (const dx of [-0.18, 0, 0.18]) hook(posts, [p[0] + dx, p[1], p[2] + 0.06], 0.254);
+    for (const y of [h - 0.33, h - 0.07]) {
+      for (const s of sides) {
+        box(pier, iron, [0, y, s * (z / 2 + 0.128)], [x + 0.28, 0.045, 0.024]);
+        box(pier, iron, [s * (x / 2 + 0.128), y, 0], [0.024, 0.045, z + 0.28]);
+      }
     }
-  }
+    for (const p of post!.hooks) {
+      const [dx, dy, dz] = vec(p).sub(vec(post!.position)).toArray();
+      box(pier, iron, [dx, dy, dz - 0.02], [0.6, 0.14, 0.06], 0.014);
+      for (const side of [-0.2, 0, 0.2]) hook(pier, iron, [dx + side, dy, dz + 0.02], 0.27);
+    }
+  });
+  // Marble tables between the posts, for the flaying (Middos 3:5) and the rinsing (Shekalim 6:4).
+  // A raised rim, open at one place, drains each.
   const washing = section('Rinsing tables', 'beis_hamitbachayim');
-  for (const item of BEIS_HAMITBACHAYIM.tables) table(washing, marble, item, false, true);
+  crowd(washing, BEIS_HAMITBACHAYIM.tables.map(({ position }) => place(position)), (one) =>
+    table(one, marble, { ...BEIS_HAMITBACHAYIM.tables[0]!, position: origin }, false, true),
+  );
   const gate = section('North inner gate service', 'north_inner_gate_porch');
   for (const item of NORTH_GATE_SERVICE.tables) table(gate, m.jerusalemLimestone, item, false, true);
   for (const p of NORTH_GATE_SERVICE.hooks) {
     const s = Math.sign(p[0]);
     box(gate, bronze, [p[0] + s * 0.047, p[1], p[2]], [0.105, 0.25, 0.28], 0.023);
-    hook(gate, p, NORTH_GATE_SERVICE.hookLength, (-s * Math.PI) / 2);
+    hook(gate, bronze, p, NORTH_GATE_SERVICE.hookLength, (-s * Math.PI) / 2);
   }
   const porch = section('Ulam bread tables', 'ulam_tables');
   for (const item of ULAM_TABLES) table(porch, item.material === 'gold' ? m.pureGold : marble, item, true);
@@ -2083,7 +2410,30 @@ function serviceVessels({ m, section }: Workshop) {
   const silver = m.silverVessel,
     gold = m.pureGold;
   const tables = section('Kevesh offering tables', 'kevesh');
-  for (const item of KEVESH.tables) table(tables, item.material === 'silver' ? silver : m.avneiShish, item, true);
+  // One of marble for the limbs and one of silver for the vessels of the service (Shekalim 6:4).
+  for (const item of KEVESH.tables) {
+    const precious = item.material === 'silver';
+    const g = table(tables, precious ? silver : m.avneiShish, item, true);
+    if (precious) continue;
+    // Bronze binds the edge of the marble and shoes its feet.
+    const [w, h, d] = item.size;
+    frame(g, m.corinthianBronze, h - 0.081, w + 0.028, d + 0.028, 0.05, 0.03);
+    for (const i of sides)
+      for (const j of sides)
+        turned(
+          g,
+          m.corinthianBronze,
+          [i * (w / 2 - 0.132), 0, j * (d / 2 - 0.132)],
+          [
+            [0.122, 0],
+            [0.126, 0.03],
+            [0.116, 0.056],
+            [0.094, 0.078],
+            [0.07, 0.1],
+          ],
+          14,
+        );
+  }
   function mizrak(g: Group, mat: Mat, p: Vec3, scale: number) {
     const cup = at(g, p);
     cup.scale.setScalar(scale);
@@ -2097,16 +2447,17 @@ function serviceVessels({ m, section }: Workshop) {
         [0.16, 0.123],
         [0.293, 0.229],
         [0.359, 0.325],
-        [0.375, 0.397],
+        [0.366, 0.36],
+        [0.378, 0.368],
+        [0.378, 0.394],
         [0.351, 0.4],
         [0.338, 0.33],
         [0.276, 0.248],
         [0.141, 0.14],
         [0, 0.041],
       ],
-      32,
+      20,
     );
-    ring(cup, mat, [0, 0.368, 0], 0.36, 0.011);
     // A cradle supports the pointed base while the vessel is at rest.
     turned(
       cup,
@@ -2120,7 +2471,7 @@ function serviceVessels({ m, section }: Workshop) {
         [0.124, 0.102],
         [0.194, 0],
       ],
-      20,
+      12,
     );
   }
   // Five of the 93 service vessels rest on the silver table.
@@ -2140,33 +2491,41 @@ function serviceVessels({ m, section }: Workshop) {
     const h = 0.47 + 0.963 * level;
     box(shelf, m.lebanonCedar, [0, h - 0.062, 0], [17.85, 0.124, 0.942], 0.017);
     box(shelf, m.corinthianBronze, [0, h - 0.057, 0.475], [17.85, 0.034, 0.017]);
-    for (let col = 0; col < 22; col++) {
-      const a = (col - 10.5) * 0.784;
-      const metal = (col + level) % 3 === 0 ? gold : silver;
-      if (level === 0 || level === 2) mizrak(shelf, metal, [a, h, 0], level ? 0.81 : 0.92);
-      else if (level === 1) scoop(at(shelf, [a, h, 0]), metal, 0.782, 0.361);
-      else
-        turned(
-          shelf,
-          metal,
-          [a, h, 0],
-          [
-            [0, 0],
-            [0.209, 0],
-            [0.219, 0.051],
-            [0.092, 0.135],
-            [0.078, 0.25],
-            [0.212, 0.334],
-            [0.267, 0.536],
-            [0.241, 0.543],
-            [0.197, 0.352],
-            [0, 0.31],
-          ],
-          24,
-          6,
-        );
-    }
   }
+  // Each kind is drawn once for all its places. Every third vessel is of gold, which here is a tint over the silver.
+  const [pale, golden] = [new THREE.Color(1, 1, 1), new THREE.Color(1.05, 0.66, 0.2)];
+  const stored = (levels: readonly (readonly [level: number, size: number])[], build: (one: Group) => void) => {
+    const spots = levels.flatMap(([level, size]) => Array.from({ length: 22 }, (_, col) => ({ level, size, col })));
+    crowd(
+      shelf,
+      spots.map(({ level, size, col }) => place([(col - 10.5) * 0.784, 0.47 + 0.963 * level, 0], 0, size)),
+      build,
+      spots.map(({ level, col }) => ((col + level) % 3 === 0 ? golden : pale)),
+    );
+  };
+  stored([[0, 0.92], [2, 0.81]], (one) => mizrak(one, silver, origin, 1));
+  stored([[1, 1]], (one) => scoop(one, silver, 0.782, 0.361, 0));
+  stored([[3, 1]], (one) =>
+    turned(
+      one,
+      silver,
+      origin,
+      [
+        [0, 0],
+        [0.209, 0],
+        [0.219, 0.051],
+        [0.092, 0.135],
+        [0.078, 0.25],
+        [0.212, 0.334],
+        [0.267, 0.536],
+        [0.241, 0.543],
+        [0.197, 0.352],
+        [0, 0.31],
+      ],
+      18,
+      6,
+    ),
+  );
 }
 
 function music({ m, section }: Workshop) {
@@ -2208,17 +2567,7 @@ function music({ m, section }: Workshop) {
         [0.598, 0.217, -0.246],
       ].map((p) => new THREE.Vector3(...p)),
     );
-    const geo = new THREE.TubeGeometry(curve, 40, 1, 16);
-    const pos = geo.getAttribute('position');
-    const p = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      const f = Math.floor(i / 17) / 40;
-      const center = curve.getPointAt(f);
-      const r = (0.034 + 0.132 * f * f) * (1 + 0.051 * Math.cos(f * 98));
-      p.fromBufferAttribute(pos, i).sub(center).multiplyScalar(r).add(center);
-      pos.setXYZ(i, p.x, p.y, p.z);
-    }
-    radialNormals(geo, 16);
+    const geo = tapered(curve, 40, 16, (f) => (0.034 + 0.132 * f * f) * (1 + 0.051 * Math.cos(f * 98)));
     // It lies on the platform, turned so that the court sees it from the side.
     shofar.rotation.set(0, s * 0.7, 0);
     geo.computeBoundingBox();
@@ -2276,7 +2625,7 @@ export function createWorkshop(materials: MaterialLibrary, name: string): { work
   return {
     workshop,
     finish() {
-      for (const section of sections) batch(section, worked.get(section));
+      for (const section of sections) batch(section, materials, worked.get(section));
       solids.scale.setScalar(AMAH);
       return {
         group,
