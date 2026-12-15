@@ -1,3 +1,5 @@
+import type { TempleEraId } from './eras'
+
 /** Textual evidence and model choices for the Explorer. Coordinates are in amos. */
 export type SourceCategory = 'architecture' | 'materials' | 'vessels' | 'garments' | 'avodah'
 
@@ -15,6 +17,7 @@ export interface SourceSubDetail {
 }
 
 export interface SourceEntry {
+  era?: TempleEraId
   id: string
   category: SourceCategory
   titleHe: string
@@ -45,6 +48,8 @@ const book = (work: string) => (ref: string, note: string) => cite(work, ref, no
 const vision = book('Yechezkel')
 const ex = book('Shmos')
 const kings = book('Melachim I')
+const chronicles = book('Divrei HaYamim II')
+const yoma = book('Mishnah Yoma')
 const middos = book('Mishnah Middos')
 const tamid = book('Mishnah Tamid')
 const house = book('Rambam, Hilchos Beis HaBechirah')
@@ -1029,6 +1034,160 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       vessels('3:2', 'Also assigns gate duties to Levites.'),
     ],
     reconciliation: 'Four daytime figures illustrate the roles. They do not reproduce all twenty-four night stations.',
+  },
+  {
+    id: 'mishkan_courtyard_pillars', era: 'mishkan', category: 'architecture',
+    titleEn: 'Chatzer HaMishkan · pillars and hangings', titleHe: 'עמודי חצר המשכן וקלעיה',
+    dimension: '100 × 50 amos · 60 pillars · 20-amah Masach', focusAmos: view([-19, 13, 13], [-49, 3, 0], 55),
+    summary: 'Fine linen Kela’im hang from pillars set in bronze sockets, with silver hooks and bands. On the east, two fifteen-amah wings frame the embroidered Masach.',
+    citations: [
+      ex('27:9–19', 'Twenty pillars line each long side and ten stand at the west.'),
+      ex('38:9–20', 'At the east end, three pillars on either side flank the four of the gate.'),
+    ],
+  },
+  {
+    id: 'mishkan_kerashim_coverings', era: 'mishkan', category: 'materials',
+    titleEn: 'Ohel Moed · Kerashim and coverings', titleHe: 'קרשי המשכן ויריעותיו',
+    dimension: '30 × 10 × 10 amos · 48 boards · 96 silver sockets', focusAmos: view([-93, 16, 22], [-113, 7, 5], 55),
+    summary: 'Gold covers both the acacia boards and their Berichim. Above them lie the woven Cheruvim, goat-hair Yeri’os Izim, red-dyed ram skins and the outer Tachash covering.',
+    citations: [
+      ex('26:1–14', 'Fifty gold Kersim join the two sets of inner curtains and fifty copper clasps join the goat-hair curtains.'),
+      ex('26:15–30', 'Twenty boards on each long side and eight at the west each have two silver sockets. The middle bar runs end to end.'),
+    ],
+  },
+  {
+    id: 'mishkan_bronze_altar', era: 'mishkan', category: 'vessels',
+    titleEn: 'Mizbeach HaNechoshes · the portable altar', titleHe: 'מזבח הנחושת במשכן',
+    dimension: '5 × 5 × 3 amos · four horns', focusAmos: view([-50, 6, 8], [-59, 2, 0], 55),
+    summary: 'Four horns rise from the bronze-clad acacia frame. The copper Machbar forms a lattice beneath the ledge. Copper rings receive the copper-clad carrying poles.',
+    citations: [
+      ex('27:1–8', 'The hollow altar travels on two poles. The grating reaches halfway up.'),
+      bavli('Zevachim', '59b', 'Rabbi Yehudah reads three amos as the full height. Rabbi Yose counts them above the ledge.'),
+      bavli('Zevachim', '62b', 'The ascent to the altar is on its southern side.'),
+    ],
+    reconciliation: 'The earthen ramp shows how a priest could ascend without steps. The source specifies the direction of ascent and leaves the surface unspecified.',
+  },
+  {
+    id: 'rishon_sanctuary_yatzia', era: 'bayis_rishon', category: 'architecture',
+    titleEn: 'Shlomo’s House · Ulam and Yatzi’a', titleHe: 'בית שלמה המלך והיציע',
+    dimension: '60 × 20 × 30 amos · Ulam 10 deep × 20 wide', focusAmos: view([-42, 39, -59], [-92, 13, -11], 55),
+    summary: 'The side chambers widen from five to six to seven amos as the wall steps back. The ledges carry the cedar beams of three storeys without cutting into the wall of the House.',
+    citations: [
+      kings('6:2–10', 'The Ulam spans the width of the House. Each storey of the Yatzi’a rises five amos.'),
+      kings('6:36', 'Three courses of hewn stone and one course of cedar beams form the inner court wall.'),
+    ],
+  },
+  {
+    id: 'rishon_ten_menoros_shulchanos', era: 'bayis_rishon', category: 'vessels',
+    titleEn: 'Ten golden Menoros and ten Shulchanos', titleHe: 'עשר מנורות זהב ועשרה שולחנות',
+    dimension: '10 Menoros · 10 tables · groups of five', focusAmos: view([-76, 7, 0], [-98, 2, 0], 55),
+    summary: 'Shlomo added ten golden lampstands and ten golden tables to the Heichal. Divrei HaYamim describes five to the right and five to the left of each kind.',
+    citations: [
+      kings('7:48–49', 'The account names the golden table for the showbread and the lampstands before the Devir.'),
+      chronicles('4:7–8, 19', 'The text counts both sets of ten and names the golden tables for the bread.'),
+      bavli('Menachos', '98b–99a', 'The Gemara measures right and left from Moshe’s vessels, keeping the tables north and the lamps south.'),
+    ],
+    reconciliation: 'The model illustrates the two groups of five. The Sages also disagree about which lamps were lit and which tables bore the bread.',
+  },
+  {
+    id: 'rishon_yam_shel_shlomo', era: 'bayis_rishon', category: 'vessels',
+    titleEn: 'Yam Shel Shlomo · the molten Sea', titleHe: 'ים של שלמה',
+    dimension: '10 amos across · 5 high · 12 bronze oxen', focusAmos: view([-23, 9, 56], [-38, 5, 46], 55),
+    summary: 'The bronze basin flares like a lily at its rim. Beneath it, four groups of three oxen face outward toward the four directions, their hindquarters turned inward.',
+    citations: [
+      kings('7:23–26', 'A line of thirty amos encircles the Sea. Its wall is a handbreadth thick.'),
+      bavli('Eruvin', '14a–14b', 'The discussion relates the circumference to the diameter and examines how the basin held its stated volume.'),
+      chronicles('4:6', 'The Sea serves the priests for washing.'),
+    ],
+  },
+  {
+    id: 'rishon_ten_mechonot', era: 'bayis_rishon', category: 'vessels',
+    titleEn: 'Ten wheeled Mechonot', titleHe: 'עשר המכונות לכיורות',
+    dimension: '4 × 4 × 3 amos each · four wheels per stand', focusAmos: view([-28, 9, 34], [-48, 3, 28], 55),
+    summary: 'Each bronze stand carries a laver on four cast wheels. Lions, oxen and Cheruvim adorn the panels between the uprights. Five stands flank the House on the north and five on the south.',
+    citations: [
+      kings('7:27–37', 'The wheel hubs, spokes and rims were cast. The ten stands shared one pattern.'),
+      kings('7:38–39', 'Each basin held forty bath. The Sea stood to the southeast.'),
+    ],
+  },
+  {
+    id: 'rishon_bronze_altar', era: 'bayis_rishon', category: 'vessels',
+    titleEn: 'Shlomo’s great bronze altar', titleHe: 'מזבח הנחושת של שלמה',
+    dimension: '20 × 20 × 10 amos', focusAmos: view([12, 21, 22], [-13, 7, 0], 55),
+    summary: 'Divrei HaYamim describes a square bronze altar in front of the House. Its stated width is twice its height.',
+    citations: [
+      chronicles('4:1', 'Twenty amos long, twenty wide and ten high.'),
+      bavli('Zevachim', '61b', 'The Gemara discusses the fire in Shlomo’s time and the later enlargement to the south and west.'),
+      middos('3:1', 'Rabbi Yose distinguishes the earlier twenty-amah fire area from the larger base.'),
+    ],
+    reconciliation: 'In the account of Rabbi Yose, adding four amos on the south and west extended a base of twenty-eight amos to thirty-two.',
+  },
+  {
+    id: 'sheni_soreg_chel', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'Soreg and Chel', titleHe: 'הסורג והחיל',
+    dimension: '10 tefachim high · Chel 10 amos wide · 12 steps', focusAmos: view([193, 10, 22], [172, 2, 10], 55),
+    summary: 'Inside the Soreg, twelve steps lead up across the Chel. The steps rise half an amah and run half an amah. The pierced stone lattice is a reconstruction.',
+    citations: [
+      middos('2:3', 'The Mishnah recalls thirteen breaches in the Soreg and the thirteen bows instituted when they were repaired.'),
+      house('5:3', 'The Rambam describes the Chel as a rampart ten amos high.'),
+    ],
+    reconciliation: 'Here the twelve half-amah rises lift the court six amos above the surrounding pavement.',
+  },
+  {
+    id: 'sheni_ezras_nashim', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'Ezras Nashim · four open chambers', titleHe: 'עזרת נשים וארבע לשכותיה',
+    dimension: '135 × 135 amos · four chambers of 40 × 40', focusAmos: view([147, 114, 35], [95, 6, 0], 55),
+    summary: 'The unroofed chambers are HaNezirim in the southeast, HaEtzim in the northeast, HaMetzora’im in the northwest and Beis Shemanim in the southwest. Women watched the festivities from a raised gallery.',
+    citations: [
+      middos('2:5', 'The Mishnah gives the dimensions and uses of the four corners. Abba Shaul names the chamber of wine and oil.'),
+      bavli('Sukkah', '51b', 'The Tikkun Gadol placed women above and men below during Simchas Beis HaShoevah.'),
+    ],
+  },
+  {
+    id: 'sheni_nikanor_fifteen_steps', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'Fifteen steps to Shaar Nikanor', titleHe: 'חמש עשרה המעלות ושער ניקנור',
+    dimension: '15 curved steps · gate 10 wide × 20 high', focusAmos: view([60, 17, 9], [29, 15, 0], 55),
+    summary: 'Fifteen steps shaped like half a threshing floor rise to the bronze gate. The Levi’im played here at Simchas Beis HaShoevah, recalling the fifteen psalms of Shir HaMa’alos.',
+    citations: [
+      middos('2:5–6', 'The steps join Ezras Nashim to Ezras Yisrael. Instruments were kept below the latter court.'),
+      bavli('Yoma', '38a', 'The doors survived a storm on their voyage from Alexandria. One account praises their gleaming bronze.'),
+      bavli('Sukkah', '51b', 'The Levi’im stood with their instruments on the fifteen steps.'),
+      house('5:5', 'The gate measured ten by twenty amos and its bronze resembled gold.'),
+    ],
+  },
+  {
+    id: 'sheni_azarah_six_chambers', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'Six chambers of the Azarah', titleHe: 'שש לשכות העזרה',
+    dimension: 'Three north · three south', focusAmos: view([-90, 46, 52], [-116, 22, 61], 55),
+    summary: 'HaMelach, HaParvah and HaMedichin served for salt, salting hides and washing entrails on the north. HaEtz, HaGolah and HaGazis stood on the south. The Great Sanhedrin sat in Lishkas HaGazis.',
+    citations: [
+      middos('5:3–4', 'The Kohen Gadol immersed on the roof of HaParvah. Water was drawn from the well in HaGolah.'),
+      house('5:17', 'The Rambam reverses the sides and seats the Sanhedrin in the unsanctified half of HaGazis.'),
+    ],
+    reconciliation: 'The model places the Sanhedrin chamber across the boundary of the Azarah to show its two parts.',
+  },
+  {
+    id: 'sheni_lion_sanctuary', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'Herod’s marble sanctuary · the lion of Middos', titleHe: 'היכל הורדוס בדמות ארי',
+    dimension: '100 amos high · front 100 wide · rear 70 wide', focusAmos: view([-1, 147, 144], [-96, 60, 0], 55),
+    summary: 'The Ulam extends fifteen amos beyond the body of the House on either side. Seen from above, the broad front and narrower rear suggest the shoulders and flanks of a lion.',
+    citations: [
+      middos('4:6–7', 'The Mishnah totals the height and compares the plan to a lion.'),
+      house('4:5–7', 'The measurements distinguish the main body from the wider Ulam.'),
+      bavli('Sukkah', '51b', 'The projecting and recessed courses of marble gave the appearance of waves.'),
+    ],
+  },
+  {
+    id: 'sheni_empty_devir', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'The empty Devir · Even HaShtiyah', titleHe: 'הדביר הריק ואבן השתייה',
+    dimension: '20 × 20 amos · stone raised 3 etzba’os', focusAmos: view([-118, 25, 2], [-124, 22.125, 0], 55),
+    summary: 'Beyond the double Paroches the Aron was absent. On Yom Kippur the Kohen Gadol set the golden pan of coals directly on the Even HaShtiyah, three fingerbreadths above the floor.',
+    citations: [
+      yoma('4:4, 5:1', 'He carries the coals in the same golden pan with which he scooped them.'),
+      yoma('5:2', 'After the Aron was removed, he set the pan on the stone.'),
+      bavli('Yoma', '52b', 'A tradition attributes the concealment of the Aron to King Yoshiyahu.'),
+      house('4:1–2', 'The Rambam records the hiding place and explains the two curtains a cubit apart.'),
+    ],
   },
 ]
 
