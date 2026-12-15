@@ -4,9 +4,9 @@
  * and in Hebrew none of them returns a Latin letter.
  */
 import { CERTAINTY_META, getSourceCertainty } from '../data/certainty';
-import type { CertaintyLevel } from '../data/certainty';
+import type { CertaintyInfo, CertaintyLevel } from '../data/certainty';
 import { POI_LIST } from '../data/dimensions';
-import { ERA_COMPARISON_ROWS, TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
+import { ERA_COMPARISON_ROWS, ERA_LAYOUT, TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, EraText, TempleEraId } from '../data/eras';
 import { POI_HE, UI_STRINGS, getLocalizedSource } from '../data/i18n';
 import type { Lang, LocalizedSourceEntry } from '../data/i18n';
@@ -14,12 +14,35 @@ import { AVODAH_SEQUENCES, getEraKohenGadolSpotAmos, getSequenceForEra } from '.
 import type { SequenceId, SequenceStage } from '../data/sequences';
 import { SHITTAH_CONTROLS, SHITTAH_PRESETS } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import { SOURCE_CATEGORIES, SOURCE_ENTRIES, SOURCE_MAP } from '../data/sources';
+import { SOURCE_ADDENDA, SOURCE_CATEGORIES, SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
 import type { SourceCategory, SourceEntry, TorahCitation } from '../data/sources';
 
 export type CategoryFilter = SourceCategory | 'all';
-/** The sources of the era in view, or all of them. */
-export type EraScope = 'current' | 'all';
+/** The sources of the era in view, those of one named era, or all of them. */
+export type EraScope = 'current' | 'all' | TempleEraId;
+
+// ---------------------------------------------------------------------------
+// The text of a source in one language
+// ---------------------------------------------------------------------------
+
+/** An entry with its own Hebrew gives both languages itself. i18n.ts has the Hebrew of the others. The addenda come last. */
+function localise(e: SourceEntry, lang: Lang): LocalizedSourceEntry {
+  const text: LocalizedSourceEntry = !e.hebrew ? getLocalizedSource(e.id, lang)
+    : lang === 'he' ? { title: e.titleHe, ...e.hebrew } : { ...e, title: e.titleEn };
+  const more = SOURCE_ADDENDA[e.id];
+  return more ? { ...text, subDetails: [...(text.subDetails ?? []), ...more.map((d) => d[lang])] } : text;
+}
+const TEXTS: Readonly<Record<Lang, ReadonlyMap<string, LocalizedSourceEntry>>> = {
+  en: new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'en')])),
+  he: new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'he')])),
+};
+
+function certaintyOf(e: SourceEntry): CertaintyInfo {
+  if (!e.certainty) return getSourceCertainty(e.id);
+  const { level, en, he } = e.certainty;
+  const { [level]: { en: { label }, he: { label: labelHe } } } = CERTAINTY_META;
+  return { level, en: { label, reason: en }, he: { label: labelHe, reason: he } };
+}
 
 // ---------------------------------------------------------------------------
 // What an earlier era shares with the others
@@ -91,11 +114,18 @@ const SHARED_SOURCES: Readonly<Record<EarlierEra, Readonly<Record<string, readon
     'sheni-kodesh-hakodashim': ['even_hashtiyah'],
   },
 };
-/** Vessels and places of the two eras whose highlights show other things. */
+/** Vessels and places that no highlight of their era shows closely enough. */
 const VESSEL_VIEWS: Readonly<Partial<Record<EarlierEra, Readonly<Record<string, EraCamera>>>>> = {
+  mishkan: viewsOf([
+    [['lechem_hapanim'], [-105, 3.2, 0.2], [-108, 2.3, -3]],
+  ]),
+  bayis_rishon: viewsOf([
+    [['lechem_hapanim'], [-98.8, 3.8, -3], [-95, 2.8, -7.6]],
+  ]),
   shiloh: viewsOf([
     [['mishkan_bronze_altar', 'mizbeach_haolah', 'avodah_mizbeach', 'avodah_ramp', 'kohen_hedyot'], [-50.5, 9, 11], [-59, 2.4, 1]],
     [['kiyor', 'avodah_kiyor'], [-75.4, 5.4, 5.2], [-80, 1.5, 0]],
+    [['lechem_hapanim'], [-104.8, 3.8, 0.5], [-108, 2.7, -3]],
     [['shulchan', 'avodah_shulchan'], [-104.6, 3.4, 0.6], [-108, 1.5, -3]],
     [['mizbeach_hazahav'], [-111.6, 3.6, 2.2], [-115.2, 1.6, 0]],
     [['avodah_birchas_kohanim'], [-84, 4.6, -1], [-97, 2.6, -2]],
@@ -111,22 +141,30 @@ const VESSEL_VIEWS: Readonly<Partial<Record<EarlierEra, Readonly<Record<string, 
     [['leviim_choir', 'musical_instruments'], [4.2, 20.4, 8], [10.5, 17.8, 14.5]],
     [['avodah_birchas_kohanim'], [-37, 27, 0], [-49, 23, 0]],
     [['avodah_guards'], [148, 11, 1], [160, 8.5, 5]],
+    [['lechem_hapanim'], [-97, 24.8, -4.6], [-100, 23.9, -7.5]],
+  ]),
+  bayis_sheni: viewsOf([
+    [['lechem_hapanim'], [-97, 24.8, -4.6], [-100, 23.9, -7.5]],
   ]),
 };
+/** The altar of the Second House is that of the Third, 13 amos west and 12 amos higher, so a camera moves with it. */
+const ALTAR_PARTS: readonly string[] = ['keveshim_ktanim', 'shitin', 'ravuvah'];
+const ALTAR_SHIFT = ERA_LAYOUT.bayis_sheni.altar.map((at, axis) => at - ERA_LAYOUT.bayis_shlishi.altar[axis]!) as [number, number, number];
+const beside = ([x, y, z]: EraCamera['pos']): EraCamera['pos'] => [x + ALTAR_SHIFT[0], y + ALTAR_SHIFT[1], z + ALTAR_SHIFT[2]];
 
 /** The source card behind each highlight of an era. */
 const HIGHLIGHT_SOURCE: Readonly<Record<string, string>> = {
   'mishkan-courtyard': 'mishkan_courtyard_pillars', 'mishkan-boards': 'mishkan_kerashim_coverings',
-  'mishkan-coverings': 'mishkan_kerashim_coverings', 'mishkan-kodesh': 'menorah', 'mishkan-aron': 'aron_habris',
+  'mishkan-coverings': 'mishkan_roof_drapery', 'mishkan-kodesh': 'menorah', 'mishkan-aron': 'aron_habris',
   'mishkan-altar-kiyor': 'mishkan_bronze_altar',
   'shiloh-walls': 'shiloh_stone_walls_curtains', 'shiloh-doorpost': 'shiloh_doorpost_eli', 'shiloh-court': 'shiloh_kodashim_kalim',
   'shiloh-aron': 'aron_habris',
-  'rishon-yachin-boaz': 'yachin_boaz', 'rishon-yam': 'rishon_yam_shel_shlomo', 'rishon-altar': 'rishon_bronze_altar',
+  'rishon-yachin-boaz': 'rishon_yachin_boaz', 'rishon-yam': 'rishon_yam_shel_shlomo', 'rishon-altar': 'rishon_bronze_altar',
   'rishon-mechonos': 'rishon_ten_mechonot', 'rishon-heichal': 'rishon_ten_menoros_shulchanos',
   'rishon-cheruvim': 'solomon_cheruvim', 'rishon-yatzia': 'rishon_sanctuary_yatzia',
   'ezra-sixty': 'ezra_sixty_sanctuary', 'ezra-timber': 'ezra_stone_timber_courses', 'ezra-altar': 'ezra_altar_expansion',
   'ezra-menorah': 'ezra_hasmonean_menorah', 'ezra-stone': 'sheni_empty_devir',
-  'sheni-soreg': 'sheni_soreg_chel', 'sheni-nashim': 'sheni_ezras_nashim', 'sheni-nikanor': 'sheni_nikanor_fifteen_steps',
+  'sheni-chuldah': 'sheni_chuldah_gates', 'sheni-soreg': 'sheni_soreg_chel', 'sheni-nashim': 'sheni_ezras_nashim', 'sheni-nikanor': 'sheni_nikanor_fifteen_steps',
   'sheni-azarah': 'sheni_azarah_six_chambers', 'sheni-kiyor': 'kiyor', 'sheni-facade': 'golden_vine',
   'sheni-lion': 'sheni_lion_sanctuary', 'sheni-heichal': 'paroches', 'sheni-kodesh-hakodashim': 'sheni_empty_devir',
 };
@@ -148,13 +186,18 @@ export function sourceView(id: string, era: TempleEraId): EraCamera | null {
   if (highlight) return TEMPLE_ERA_MAP[era].highlights.find((h) => h.id === highlight)!.cameraAmos;
   if (LAMP_SOURCES.includes(id)) return LAMP_VIEWS[era];
   if (KOHEN_GADOL_SOURCES.includes(id)) return kohenGadolView(era);
+  if ((era === 'bayis_sheni' || era === 'bayis_sheni_ezra') && ALTAR_PARTS.includes(id)) {
+    const { pos, target, fov } = entry.focusAmos!;
+    return { pos: beside(pos), target: beside(target), fov: fov ?? 50 };
+  }
   return VESSEL_VIEWS[era]?.[id] ?? null;
 }
 
 /** True when the source speaks of something that stands in that era. */
 const belongsTo = (entry: SourceEntry, era: TempleEraId): boolean =>
   (entry.era ?? 'bayis_shlishi') === era || sourceView(entry.id, era) !== null;
-const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceEntry): boolean => scope === 'all' || belongsTo(entry, era);
+const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceEntry): boolean =>
+  scope === 'all' || belongsTo(entry, scope === 'current' ? era : scope);
 
 // ---------------------------------------------------------------------------
 // Words
@@ -201,6 +244,10 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   feedbackHint: ['Feedback, issues & suggestions', 'משוב, תקלות והצעות'],
   eraFilter: ['Sources by era', 'מקורות לפי תקופה'],
   scopeCurrent: ['Current Era', 'התקופה הנוכחית'], scopeAll: ['All {0}', 'כל {0} המקורות'],
+  // The number of all the sources stands on the pill of `scopeAll`, so this line gives only those in the list.
+  sourceCount: ['Sources shown: {0}', 'מקורות ברשימה: {0}'],
+  eraMishkan: ['Mishkan', 'המשכן'], eraShiloh: ['Shiloh', 'שילה'], eraRishon: ['Bayis Rishon', 'בית ראשון'],
+  eraOleiBavel: ['Olei Bavel', 'עולי בבל'], eraSheni: ['Bayis Sheni', 'בית שני'], eraShlishi: ['Bayis Shlishi', 'בית שלישי'],
   inThirdOnly: ['Shown in Bayis Shlishi', 'מוצג בבית השלישי'],
   reportDetail: ['Report an issue or suggestion for this detail', 'דיווח על טעות או הצעה לפרט זה'],
 };
@@ -263,14 +310,19 @@ const entryText = (e: LocalizedSourceEntry): string => [
 ].filter(Boolean).join(' ');
 
 /** One index for both languages, so that either kind of query works on either page. */
-const INDEX: readonly { entry: SourceEntry; text: string }[] = SOURCE_ENTRIES.map((entry) => ({
-  entry,
-  text: fold([
-    entryText(getLocalizedSource(entry.id, 'en')), entryText(getLocalizedSource(entry.id, 'he')),
-    ...[...entry.citations, ...(entry.subDetails ?? []).flatMap((d) => d.citations)].map((c) => hebrewRef(c.ref)),
-    ...(entry.subDetails ?? []).map((d) => d.hebrew ?? ''), t('en', entry.category), t('he', entry.category),
-  ].join(' ')),
-}));
+const INDEX: readonly { entry: SourceEntry; text: string }[] = SOURCE_LIBRARY.map((entry) => {
+  const english = TEXTS.en.get(entry.id)!;
+  const hebrew = TEXTS.he.get(entry.id)!;
+  return {
+    entry,
+    text: fold([
+      entryText(english), entryText(hebrew),
+      ...[english, hebrew].flatMap((e) => [...e.citations, ...(e.subDetails ?? []).flatMap((d) => d.citations)]).map((c) => hebrewRef(c.ref)),
+      ...(entry.subDetails ?? []).map((d) => d.hebrew ?? ''), t('en', entry.category), t('he', entry.category),
+      ...(entry.era ? [TEMPLE_ERA_MAP[entry.era].en.name, TEMPLE_ERA_MAP[entry.era].he.name] : []),
+    ].join(' ')),
+  };
+});
 
 /**
  * Entries that hold every word of the query, in the order of the catalog. Those of the earlier era in view come first,
@@ -280,7 +332,8 @@ export function findSources(query: string, category: CategoryFilter, scope: EraS
   const words = fold(query).split(/\s+/).filter(Boolean);
   const matches = INDEX.filter(({ entry, text }) =>
     (category === 'all' || entry.category === category) && inScope(scope, era)(entry) && words.every((w) => text.includes(w))).map(({ entry }) => entry);
-  const found = [...matches.filter((e) => e.era === era), ...matches.filter((e) => e.era !== era)];
+  const first = scope === 'current' || scope === 'all' ? era : scope;
+  const found = [...matches.filter((e) => e.era === first), ...matches.filter((e) => e.era !== first)];
   if (!words.length) return found;
   const inTitle = (e: SourceEntry): boolean => words.every((w) => fold(`${e.titleEn} ${e.titleHe}`).includes(w));
   return [...found.filter(inTitle), ...found.filter((e) => !inTitle(e))];
@@ -290,12 +343,19 @@ export function findSources(query: string, category: CategoryFilter, scope: EraS
 // Torah sources
 // ---------------------------------------------------------------------------
 
-const scopeSize = (scope: EraScope, era: TempleEraId): number => SOURCE_ENTRIES.filter(inScope(scope, era)).length;
+const scopeSize = (scope: EraScope, era: TempleEraId): number => SOURCE_LIBRARY.filter(inScope(scope, era)).length;
 
-/** The quick filter by era. */
+/** Short names for the pills of the six eras, in order of time. */
+const ERA_PILLS: readonly (readonly [era: TempleEraId, word: string])[] = [
+  ['mishkan', 'eraMishkan'], ['shiloh', 'eraShiloh'], ['bayis_rishon', 'eraRishon'],
+  ['bayis_sheni_ezra', 'eraOleiBavel'], ['bayis_sheni', 'eraSheni'], ['bayis_shlishi', 'eraShlishi'],
+];
+
+/** The quick filter by era: the era in view, all of them, or one that the reader names. */
 export const scopePills = (lang: Lang, chosen: EraScope, era: TempleEraId): string => `
   <button type="button" data-scope="current" aria-pressed="${chosen === 'current'}" title="${escapeHtml(TEMPLE_ERA_MAP[era][lang].name)}">${t(lang, 'scopeCurrent')} <span>${scopeSize('current', era)}</span></button>
-  <button type="button" data-scope="all" aria-pressed="${chosen === 'all'}">${t(lang, 'scopeAll', SOURCE_ENTRIES.length)}</button>`;
+  <button type="button" data-scope="all" aria-pressed="${chosen === 'all'}">${t(lang, 'scopeAll', SOURCE_LIBRARY.length)}</button>${ERA_PILLS.map(([id, word]) => `
+  <button type="button" data-scope="${id}" aria-pressed="${chosen === id}" title="${escapeHtml(TEMPLE_ERA_MAP[id][lang].name)}">${t(lang, word)} <span>${scopeSize(id, era)}</span></button>`).join('')}`;
 
 /** The name of the era, beside a source that belongs to an earlier one. */
 const eraBadge = (e: SourceEntry, lang: Lang): string => (e.era
@@ -303,7 +363,7 @@ const eraBadge = (e: SourceEntry, lang: Lang): string => (e.era
   : '');
 
 export const categoryPills = (lang: Lang, chosen: CategoryFilter, scope: EraScope, era: TempleEraId): string => {
-  const entries = SOURCE_ENTRIES.filter(inScope(scope, era));
+  const entries = SOURCE_LIBRARY.filter(inScope(scope, era));
   const pill = (id: CategoryFilter, count: number): string =>
     `<button type="button" data-category="${id}" aria-pressed="${id === chosen}">${escapeHtml(t(lang, id))} <span>${count}</span></button>`;
   return pill('all', entries.length)
@@ -320,7 +380,8 @@ export const certaintyKey = (lang: Lang): string => (Object.keys(CERTAINTY_META)
 
 export function sourceRows(entries: readonly SourceEntry[], lang: Lang): string {
   return entries.map((e) => {
-    const { level, [lang]: certainty } = getSourceCertainty(e.id);
+    const { level, [lang]: certainty } = certaintyOf(e);
+    const details = TEXTS[lang].get(e.id)!.subDetails?.length ?? 0;
     return `
     <li>
       <button type="button" class="src-row" data-source="${e.id}">
@@ -328,7 +389,7 @@ export function sourceRows(entries: readonly SourceEntry[], lang: Lang): string 
         <span class="src-row-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
         <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}<span class="src-row-certainty" title="${escapeHtml(certainty.reason)}">${dot(level)}${escapeHtml(certainty.label)}</span>
           · ${escapeHtml(t(lang, e.category))} · ${counted(lang, e.citations.length, 'source', 'sourcePlural')}${
-          e.subDetails ? ` · ${counted(lang, e.subDetails.length, 'detail', 'details')}` : ''}</span>
+          details ? ` · ${counted(lang, details, 'detail', 'details')}` : ''}</span>
       </button>
     </li>`;
   }).join('');
@@ -346,11 +407,14 @@ const citations = (list: readonly TorahCitation[], lang: Lang): string => `
 const OPEN_CARDS = 4;
 
 export function sourceDetail(e: SourceEntry, lang: Lang): string {
-  const text = getLocalizedSource(e.id, lang);
-  const { level, [lang]: certainty } = getSourceCertainty(e.id);
+  const text = TEXTS[lang].get(e.id)!;
+  const { level, [lang]: certainty } = certaintyOf(e);
   const details = text.subDetails ?? [];
+  // The Hebrew name beside an English label. The entries of i18n.ts give one only for some of their details.
+  const named = (i: number): string | undefined => (i < (e.subDetails?.length ?? 0) && !e.hebrew
+    ? e.subDetails![i]!.hebrew : TEXTS.he.get(e.id)!.subDetails![i]!.label);
   const subDetail = (d: (typeof details)[number], i: number): string => {
-    const hebrew = lang === 'en' ? e.subDetails![i]!.hebrew : undefined;
+    const hebrew = lang === 'en' ? named(i) : undefined;
     return `
   <details class="src-sub"${details.length <= OPEN_CARDS ? ' open' : ''}>
     <summary>
@@ -410,7 +474,7 @@ export function bindReportLinks(
 }
 
 /** The full source entry behind each point of interest of the tour. */
-const POI_SOURCE = new Map(SOURCE_ENTRIES.flatMap((e) => (e.poiId ? [[e.poiId, e.id] as const] : [])));
+const POI_SOURCE = new Map(SOURCE_LIBRARY.flatMap((e) => (e.poiId ? [[e.poiId, e.id] as const] : [])));
 
 /** The tour of an earlier era goes by its highlights. The empty `data-poi` gives the rows the look of the tour. */
 const highlightRows = (lang: Lang, era: EarlierEra): string => TEMPLE_ERA_MAP[era].highlights.map((h) => `

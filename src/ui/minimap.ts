@@ -1,6 +1,6 @@
 import {
   AMAH, AZARAH, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, HAR_HABAYIS, HEICHAL,
-  KODESH_HAKODASHIM, LISHKOS_HAKODESH, MIZBEACH_HAOLAH, RITZPAH, SANCTUARY, ULAM, WATER_PATH,
+  KEVESH, KIYOR, KODESH_HAKODASHIM, LISHKOS_HAKODESH, MIZBEACH_HAOLAH, RITZPAH, SANCTUARY, ULAM, WATER_PATH,
   type Bounds,
 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
@@ -85,6 +85,9 @@ function contains(area: Plot, x: number, z: number): boolean {
     ? Math.abs(z) <= area.halfWidth : z >= area.z0 && z <= area.z1)
 }
 
+/** The gateway of Nikanor was left without the sanctity of the Azarah, for the sake of the metzora'im. Pesachim 85b. */
+const inNikanor = (x: number, z: number): boolean => x > second.azarah.x1 && x < second.nashim.x0 && z <= second.nashim.halfWidth
+
 export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId = 'bayis_shlishi'): KedushahZone {
   const x = xAmos
   const z = Math.abs(zAmos)
@@ -106,7 +109,7 @@ export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId =
   if (era === 'bayis_sheni_ezra') {
     // No Soreg and no Chel are known from these days, so the mount reaches to the walls.
     if (x > hallEast && x <= early.heichalEast && z <= 22) return porch
-    if (contains(early.nashim, x, z)) return nashim
+    if (contains(early.nashim, x, z) || inNikanor(x, z)) return nashim
     if (!contains(early.azarah, x, z)) return mount
     if (x >= early.azarah.x1 - 11) return yisrael
     if (x >= early.heichalEast && x < early.altar[0] - altarHalf && z <= early.house.halfWidth) return between
@@ -114,7 +117,7 @@ export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId =
   }
   if (era === 'bayis_sheni') {
     if (x > hallEast && x <= second.heichalEast && z <= 45) return porch
-    if (contains(second.nashim, x, z)) return nashim
+    if (contains(second.nashim, x, z) || inNikanor(x, z)) return nashim
     if (!contains(second.azarah, x, z)) return contains(second.soreg, x, z) ? chel : mount
     if (x >= second.azarah.x1 - 11) return yisrael
     if (x >= second.heichalEast && x < second.altar[0] - altarHalf && z <= 50) return between
@@ -144,13 +147,103 @@ interface Frame { x: number; z: number; scale: number }
 const mountFrame: Frame = { x: 0, z: 0, scale: (size - 32) / HAR_HABAYIS.size }
 /** The courts of the Mishkan and of Shiloh are only 100 × 50 amos, so their map shows them alone. */
 const courtFrame: Frame = { x: -86, z: 0, scale: (size - 32) / 124 }
-const frameOf = (era: TempleEraId): Frame => era === 'mishkan' || era === 'shiloh' ? courtFrame : mountFrame
+/** From the western wall of the Azarah to the steps of Nikanor, for the Jerusalem eras: two and a half times as large. */
+const closeFrame: Frame = { x: -61, z: 0, scale: (size - 32) / 210 }
+const isTent = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh'
+const frameOf = (era: TempleEraId, close: boolean): Frame => isTent(era) ? courtFrame : close ? closeFrame : mountFrame
+
+/**
+ * A place with a name on the map, in amos. A gate has an opening of `width` amos, which one passes along `along`.
+ * The centres and widths are those of the builders in src/builders. Most come from ERA_LAYOUT and dimensions.ts.
+ */
+interface Place { en: string; he: string; x: number; z: number; gate?: { along: 'x' | 'z'; width: number } }
+const place = (en: string, he: string, x: number, z: number): Place => ({ en, he, x, z })
+const gate = (en: string, he: string, along: 'x' | 'z', x: number, z: number, width = 10): Place => ({ en, he, x, z, gate: { along, width } })
+const outerX = 247 // the middle of the wall of Har HaBayis, which runs from 244 to 250
+const courtWall = second.azarah.halfWidth + 1.5
+const nikanorX = (second.azarah.x1 + second.nashim.x0) / 2
+const nashimEast = second.nashim.x1 + 1.5
+const nashimX = (second.nashim.x0 + second.nashim.x1) / 2
+const vessels = (era: Exclude<TempleEraId, 'bayis_shlishi' | 'bayis_rishon'>): Place[] => [
+  place('Mizbeach', 'המזבח', ERA_LAYOUT[era].altar[0], ERA_LAYOUT[era].altar[2]),
+  place('Kiyor', 'הכיור', ERA_LAYOUT[era].kiyor[0], ERA_LAYOUT[era].kiyor[2]),
+]
+const gateNames: Readonly<Record<string, readonly [string, string]>> = {
+  'outer-east': ['Outer east gate', 'שער החצר החיצונה במזרח'], 'outer-north': ['Outer north gate', 'שער החצר החיצונה בצפון'],
+  'outer-south': ['Outer south gate', 'שער החצר החיצונה בדרום'], 'inner-east': ['Inner east gate', 'שער החצר הפנימית במזרח'],
+  'inner-north': ['Inner north gate', 'שער החצר הפנימית בצפון'], 'inner-south': ['Inner south gate', 'שער החצר הפנימית בדרום'],
+}
+/** The ten Mechonos stand in two rows of five. */
+const mechonos = [-1, 1].flatMap((side) => [-100, -85, -70, -55, -40].map((x) => [x, side * 28] as const))
+const moked = { x0: -92, x1: -68, z0: -79.4, z1: -57 }
+/** Where each arch of the two gates of Chuldah stands: two in the west and three in the east. */
+const chuldahArches = { west: [-24, -16], east: [13.5, 20, 26.5] }
+
+export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
+  mishkan: [
+    gate('Gate of the courtyard', 'שער החצר', 'x', mishkan.courtyard.x1, 0, 20),
+    gate('Entrance of the Ohel Moed', 'פתח אוהל מועד', 'x', mishkan.tent.x1, 0),
+    ...vessels('mishkan'),
+  ],
+  shiloh: [
+    gate('Gate of the courtyard', 'שער החצר', 'x', shiloh.courtyard.x1, 0),
+    gate('Doorway of the House', 'פתח הבית', 'x', shiloh.doorpostX + 1, 0, 5.4),
+    ...vessels('shiloh'),
+  ],
+  bayis_rishon: [
+    gate('Gate of the great court', 'שער החצר הגדולה', 'x', first.outerCourt.x1, 0, 16),
+    gate('Gate of the inner court', 'שער החצר הפנימית', 'x', first.innerCourt.x1, 0),
+    place('Mizbeach', 'המזבח', first.altar[0], first.altar[2]),
+    place('Yam Shel Shlomo', 'ים של שלמה', first.sea[0], first.sea[2]),
+    place('Yachin', 'יכין', first.pillarX, 7.6), place('Boaz', 'בועז', first.pillarX, -7.6),
+    place('Mechonos · north', 'המכונות בצפון', -70, -28), place('Mechonos · south', 'המכונות בדרום', -70, 28),
+  ],
+  bayis_sheni_ezra: [
+    gate('East gate of the Azarah', 'שער המזרח של העזרה', 'x', nikanorX, 0),
+    gate('East gate of Ezras Nashim', 'השער המזרחי של עזרת נשים', 'x', nashimEast, 0),
+    ...[-1, 1].flatMap((side) => [-64, -14].map((x) =>
+      gate(side < 0 ? 'North gate of the Azarah' : 'South gate of the Azarah', side < 0 ? 'שער צפוני בעזרה' : 'שער דרומי בעזרה', 'z', x, side * courtWall))),
+    ...vessels('bayis_sheni_ezra'),
+  ],
+  bayis_sheni: [
+    gate('Sha’arei Chuldah · west', 'שערי חולדה · המערבי', 'z', chuldahArches.west[0]!, outerX, 6),
+    gate('Sha’arei Chuldah · east', 'שערי חולדה · המזרחי', 'z', chuldahArches.east[1]!, outerX, 5),
+    gate('Sha’ar Kiponus', 'שער קיפונוס', 'x', -outerX, 0),
+    gate('Sha’ar Tadi', 'שער טדי', 'z', 0, -outerX, 10.6),
+    gate('Sha’ar Shushan', 'שער שושן', 'x', outerX, 0),
+    gate('East gate of Ezras Nashim', 'השער המזרחי של עזרת נשים', 'x', nashimEast, 0),
+    gate('North gate of Ezras Nashim', 'השער הצפוני של עזרת נשים', 'z', nashimX, -courtWall),
+    gate('South gate of Ezras Nashim', 'השער הדרומי של עזרת נשים', 'z', nashimX, courtWall),
+    gate('Sha’ar Nikanor', 'שער ניקנור', 'x', nikanorX, 0),
+    gate('Sha’ar HaNitzotz', 'שער הניצוץ', 'z', -20, -courtWall), gate('Sha’ar HaKorban', 'שער הקרבן', 'z', -50, -courtWall),
+    gate('Sha’ar HaMayim', 'שער המים', 'z', -20, courtWall), gate('Sha’ar HaBechoros', 'שער הבכורות', 'z', -50, courtWall),
+    gate('Sha’ar HaDelek', 'שער הדלק', 'z', -80, courtWall),
+    place('Beis HaMoked', 'בית המוקד', (moked.x0 + moked.x1) / 2, (moked.z0 + moked.z1) / 2),
+    place('Lishkas HaGazis', 'לשכת הגזית', -110, 66),
+    place('Lishkas Pinchas HaMalbish', 'לשכת פנחס המלביש', 21, -19), place('Lishkas Osei Chavitin', 'לשכת עושי חביתין', 21, 19),
+    ...vessels('bayis_sheni'),
+  ],
+  bayis_shlishi: [
+    ...GATES.map(({ id, side, center: [x, , z] }) => gate(...gateNames[id]!, side === 'east' ? 'x' : 'z', x, z)),
+    place('Mizbeach', 'המזבח', 0, 0),
+    place('Kiyor', 'הכיור', KIYOR.position[0], KIYOR.position[2]),
+  ],
+}
+
+/** The great ramp south of each altar: half its width, and where it runs along Z. */
+const RAMPS: Readonly<Record<TempleEraId, readonly [halfWidth: number, head: number, foot: number]>> = {
+  mishkan: [2, 2.5, 11.5], shiloh: [2, 2.5, 11.5], bayis_rishon: [4.5, 10, 40],
+  bayis_sheni_ezra: [8, 14, 46], bayis_sheni: [8, 14, 46], bayis_shlishi: [8, 14, 46],
+}
+const snapPixels = 4
 const gold = '#e7bf75'
 const water = '#74c6cb'
 
 // Cache the static plan separately so the animation loop only paints the camera.
-function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
-  const frame = frameOf(era)
+function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, close: boolean) {
+  const frame = frameOf(era, close)
+  // Anything of an amah or two is thinner than a pixel on the map of the whole mount.
+  const detailed = frame !== mountFrame
   const { scale } = frame
   const pixelX = (x: number) => center + (x - frame.x) * scale
   const pixelZ = (z: number) => center + (z - frame.z) * scale
@@ -166,10 +259,36 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
     if ('halfWidth' in p) rect(p.x0, p.x1, -p.halfWidth, p.halfWidth, fill)
     else rect(p.x0, p.x1, p.z0, p.z1, fill)
   }
+  /** A plain block, wide enough to be seen at any scale. */
+  const mark = (x0: number, x1: number, z0: number, z1: number, fill: string, least = 1) => {
+    const w = Math.max((x1 - x0) * scale, least), h = Math.max((z1 - z0) * scale, least)
+    ctx.fillStyle = fill
+    ctx.fillRect(pixelX((x0 + x1) / 2) - w / 2, pixelZ((z0 + z1) / 2) - h / 2, w, h)
+  }
+  const disc = (x: number, z: number, r: number, fill: string, least = 1.5) => {
+    ctx.beginPath()
+    ctx.arc(pixelX(x), pixelZ(z), Math.max(r * scale, least), 0, 2 * Math.PI)
+    ctx.fillStyle = fill
+    ctx.fill()
+  }
+  const line = (points: readonly (readonly [x: number, z: number])[], color: string, width: number) => {
+    ctx.beginPath()
+    for (const [x, z] of points) ctx.lineTo(pixelX(x), pixelZ(z))
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.stroke()
+  }
   ctx.fillStyle = '#0c0b0ff5'
   ctx.fillRect(0, 0, size, size)
+  ctx.save()
+  if (frame === closeFrame) {
+    // The margin stays free for the four letters.
+    ctx.beginPath()
+    ctx.rect(15, 15, size - 30, size - 30)
+    ctx.clip()
+  }
   ctx.lineWidth = era === 'bayis_shlishi' ? HAR_HABAYIS.wallThickness * scale : 0.8
-  if (frame === mountFrame) rect(-half, half, -half, half, '#171616', '#9d8559')
+  if (!isTent(era)) rect(-half, half, -half, half, '#171616', '#9d8559')
   ctx.lineWidth = 0.85
   const sanctuary = '#82663c'
   if (era === 'mishkan') {
@@ -189,20 +308,43 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
     plot(first.innerCourt)
     plot(first.house, sanctuary)
     rect(first.house.x1, first.house.x1 + 10, -16, 16, sanctuary)
-    ctx.beginPath()
-    ctx.arc(pixelX(first.sea[0]), pixelZ(first.sea[2]), 2, 0, 2 * Math.PI)
-    ctx.fillStyle = water
-    ctx.fill()
+    disc(first.sea[0], first.sea[2], 5, water)
+    for (const [x, z] of mechonos) disc(x, z, 2, '#b87943', 0.8)
+    if (detailed) for (const side of [-1, 1]) disc(first.pillarX, side * 7.6, 1.9, '#d99a5b')
   } else if (era === 'bayis_sheni_ezra') {
     plot(early.nashim)
     plot(early.azarah)
+    if (detailed) line([[early.azarah.x1 - 11, -67.5], [early.azarah.x1 - 11, 67.5]], '#8d7850', 0.8)
     plot(early.house, '#8f7a55')
     rect(-67, -56, -22, 22, sanctuary)
     rect(-113, -73, -10, 10, sanctuary)
   } else if (era === 'bayis_sheni') {
+    // Outside the wall: the southern steps and the western bridge.
+    mark(-48, 48, 250, 265.6, '#5c4c33')
+    mark(-266, -250, -7, 7, '#5c4c33')
     plot(second.soreg, '#28231c')
     plot(second.nashim)
     plot(second.azarah)
+    for (const x of [second.nashim.x0, second.nashim.x1 - 40]) for (const z of [-67.5, 27.5]) rect(x, x + 40, z, z + 40, '#463a28')
+    rect(moked.x0, moked.x1, moked.z0, moked.z1, '#8a6a3c')
+    if (detailed) {
+      disc((moked.x0 + moked.x1) / 2, (moked.z0 + moked.z1) / 2, 9, '#b08a4c')
+      for (const x of [-160, -140, -120]) {
+        rect(x, x + 20, -67.5, -55.5, '#54452d')
+        rect(x, x + 20, 55.5, x === -120 ? 76.5 : 67.5, '#54452d')
+      }
+      // Ezras Yisrael ends at the Duchan. Beside the gate of Nikanor are the two chambers and the two Pishpeshin.
+      line([[second.azarah.x1 - 11, -67.5], [second.azarah.x1 - 11, 67.5]], '#8d7850', 0.8)
+      for (const side of [-1, 1]) {
+        rect(17, 25, side < 0 ? -25 : 13, side < 0 ? -13 : 25, '#6d5a3a')
+        mark(25, 28, side * 10.1 - 1.5, side * 10.1 + 1.5, '#f3dfae', 1.6)
+      }
+    }
+    // The fifteen steps are half a circle, with the round side to the east.
+    ctx.beginPath()
+    ctx.arc(pixelX(second.nashim.x0), pixelZ(0), 13 * scale, -Math.PI / 2, Math.PI / 2)
+    ctx.fillStyle = '#a58d5f'
+    ctx.fill()
     rect(-151, -73, -35, 35, sanctuary)
     rect(-73, second.heichalEast, -50, 50, sanctuary)
   } else {
@@ -232,15 +374,28 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
   }
   if (era !== 'mishkan' && era !== 'shiloh') building(KODESH_HAKODASHIM.interior, gold)
   const [x, , z] = ERA_LAYOUT[era].altar
-  const radius = era === 'mishkan' || era === 'shiloh' ? 2.5 : era === 'bayis_rishon' ? 10 : altarHalf
+  const radius = isTent(era) ? 2.5 : era === 'bayis_rishon' ? 10 : altarHalf
+  const [rampHalf, head, foot] = RAMPS[era]
+  mark(x - rampHalf, x + rampHalf, z + head, z + foot, '#b9a27a')
   rect(x - radius, x + radius, z - radius, z + radius, '#cb834a', '#f5d698')
-  if (era === 'mishkan' || era === 'shiloh' || era === 'bayis_sheni_ezra') {
-    const [kx, , kz] = ERA_LAYOUT[era].kiyor
-    ctx.beginPath()
-    ctx.arc(pixelX(kx), pixelZ(kz), 1.8, 0, 2 * Math.PI)
-    ctx.fillStyle = water
-    ctx.fill()
+  if (detailed && radius === altarHalf) {
+    for (const { foot: [fx, , fz], head: [hx, , hz] } of KEVESH.sideRamps) line([[x + fx, z + fz], [x + hx, z + hz]], '#f3dfae', 1)
   }
+  if (era !== 'bayis_rishon') {
+    const [kx, kz] = era === 'bayis_shlishi' ? [KIYOR.position[0], KIYOR.position[2]] : [ERA_LAYOUT[era].kiyor[0], ERA_LAYOUT[era].kiyor[2]]
+    disc(kx, kz, isTent(era) ? 1.6 : 2, water)
+  }
+  for (const { x: gx, z: gz, gate: opening } of MAP_PLACES[era]) {
+    if (!opening) continue
+    const [w, depth] = [opening.width / 2, 1.5]
+    if (opening.along === 'x') mark(gx - depth, gx + depth, gz - w, gz + w, '#f3dfae', 2.2)
+    else mark(gx - w, gx + w, gz - depth, gz + depth, '#f3dfae', 2.2)
+  }
+  if (era === 'bayis_sheni') {
+    // The other arches of the two gates of Chuldah.
+    for (const arch of [...chuldahArches.west.slice(1), chuldahArches.east[0]!, chuldahArches.east[2]!]) mark(arch - 2.5, arch + 2.5, 244, 250, '#f3dfae')
+  }
+  ctx.restore()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.font = '600 10px system-ui'
@@ -256,12 +411,16 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
 const levelColors = ['#8d9199', '#6fb0d4', '#6fcf97', '#b9d968', '#e7c35c', '#f0a04b', '#e8704f', '#d9588f']
 const compassGlyph = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="m12.9 7.1-1.7 4.1-4.1 1.7 1.7-4.1z"/></svg>'
 
+/** A magnifying glass, with a plus to come closer or a minus to see all. */
+const magnifier = (close: boolean): string => `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m12.7 12.7 4 4M6.2 8.5h4.6${close ? '' : 'M8.5 6.2v4.6'}"/></svg>`
+
 export class TempleMinimap {
   readonly element = document.createElement('aside')
   private readonly canvas = document.createElement('canvas')
   private readonly plan = document.createElement('canvas')
   private readonly toggle = document.createElement('button')
   private readonly label = document.createElement('span')
+  private readonly zoom = document.createElement('button')
   private readonly dot = document.createElement('i')
   private readonly pill = document.createElement('div')
   private readonly name = document.createElement('strong')
@@ -270,6 +429,9 @@ export class TempleMinimap {
   private lang: Lang = 'en'
   private era: TempleEraId = 'bayis_shlishi'
   private collapsed = false
+  private close = false
+  /** The place under the pointer, or the gate that was just chosen. */
+  private named?: { at: Place; until: number }
   private current?: KedushahZone
   private x = 0
   private z = 0
@@ -293,6 +455,10 @@ export class TempleMinimap {
       .temple-minimap[data-collapsed=true] { width:fit-content }
       .temple-minimap[data-collapsed=true] button { padding:4px 12px }
       .temple-minimap button { display:flex; align-items:center; justify-content:center; gap:7px }
+      .temple-minimap [hidden] { display:none !important }
+      .temple-minimap .mm-bar { display:flex }
+      .temple-minimap .mm-toggle { flex:1; min-width:0 }
+      .temple-minimap .mm-zoom { flex:none; width:38px; padding:0; border-inline-start:1px solid #d8b37133 }
       .temple-minimap .mm-glyph { display:none; line-height:0 }
       .temple-minimap .mm-dot { display:none; flex:none; width:9px; height:9px; border-radius:50%; background:var(--zone-color,#8d9199);
         box-shadow:0 0 0 1.5px #0b0a0d, 0 0 0 2.5px #d8b37166 }
@@ -314,15 +480,24 @@ export class TempleMinimap {
     glyph.innerHTML = compassGlyph
     this.label.className = 'mm-label'
     this.dot.className = 'mm-dot'
+    this.toggle.className = 'mm-toggle'
     this.toggle.append(glyph, this.label, this.dot)
+    this.zoom.type = 'button'
+    this.zoom.className = 'mm-zoom'
+    const bar = document.createElement('div')
+    bar.className = 'mm-bar'
+    bar.append(this.toggle, this.zoom)
     this.pill.className = 'kedushah-zone'
     this.pill.setAttribute('role', 'status')
     this.pill.append(this.name, this.rule, this.source)
     this.canvas.tabIndex = 0
     this.canvas.setAttribute('role', 'button')
-    this.element.append(style, this.toggle, this.canvas, this.pill)
+    this.element.append(style, bar, this.canvas, this.pill)
     this.toggle.addEventListener('click', this.collapse)
+    this.zoom.addEventListener('click', this.magnify)
     this.canvas.addEventListener('click', this.teleport)
+    this.canvas.addEventListener('pointermove', this.point)
+    this.canvas.addEventListener('pointerleave', this.unpoint)
     this.canvas.addEventListener('keydown', this.move)
     this.setLanguage('en')
   }
@@ -344,12 +519,52 @@ export class TempleMinimap {
     this.setCollapsed(compact)
   }
 
-  private readonly teleport = (event: MouseEvent) => {
+  /** Show the courts alone, or all of Har HaBayis. */
+  private readonly magnify = () => {
+    this.close = !this.close
+    this.named = undefined
+    this.plan.width = 0
+    this.caption()
+    this.paint()
+  }
+
+  /** The place in amos under the pointer, and the named place that it points at. */
+  private locate(event: MouseEvent): { x: number; z: number; near?: Place } | undefined {
     const { clientWidth: width, clientHeight: height } = this.canvas
-    if (!width || !height) return
-    const frame = frameOf(this.era)
-    this.onTeleport(frame.x + (event.offsetX * size / width - center) / frame.scale,
-      frame.z + (event.offsetY * size / height - center) / frame.scale)
+    if (!width || !height) return undefined
+    const { x: middleX, z: middleZ, scale } = frameOf(this.era, this.close)
+    const x = middleX + (event.offsetX * size / width - center) / scale
+    const z = middleZ + (event.offsetY * size / height - center) / scale
+    let near: Place | undefined
+    let least = snapPixels / scale
+    for (const at of MAP_PLACES[this.era]) {
+      const away = Math.hypot(at.x - x, at.z - z)
+      if (away <= least) [near, least] = [at, away]
+    }
+    return { x, z, near }
+  }
+
+  private readonly point = (event: PointerEvent) => {
+    const near = this.locate(event)?.near
+    if (near === this.named?.at && this.named?.until === Infinity) return
+    this.named = near && { at: near, until: Infinity }
+    this.paint()
+  }
+
+  private readonly unpoint = () => {
+    this.named = undefined
+    this.paint()
+  }
+
+  /** A click goes to the place under it. One pixel covers several amos, so a click beside a gate goes to the middle of its opening. */
+  private readonly teleport = (event: MouseEvent) => {
+    const spot = this.locate(event)
+    if (!spot) return
+    const { near } = spot
+    // A finger does not hover, so the name stays for a moment after the tap.
+    if (near) this.named = { at: near, until: performance.now() + 2500 }
+    const { x, z } = near?.gate ? near : spot
+    this.onTeleport(x, z)
   }
 
   private readonly move = (event: KeyboardEvent) => {
@@ -371,6 +586,10 @@ export class TempleMinimap {
     this.toggle.setAttribute('aria-label', [name, place, action].filter(Boolean).join(' · '))
     this.toggle.title = this.toggle.getAttribute('aria-label')!
     this.toggle.setAttribute('aria-expanded', String(!this.collapsed))
+    this.zoom.hidden = this.collapsed || isTent(this.era)
+    this.zoom.innerHTML = magnifier(this.close)
+    this.zoom.title = this.close ? (hebrew ? 'הצגת כל הר הבית' : 'Show all of Har HaBayis') : (hebrew ? 'הצגת העזרה מקרוב' : 'Show the Azarah up close')
+    this.zoom.setAttribute('aria-label', this.zoom.title)
     this.canvas.setAttribute('aria-label', hebrew ? 'לחצו במפה או השתמשו בחצים כדי לנוע' : 'Click the map or use arrow keys to travel')
   }
 
@@ -386,7 +605,9 @@ export class TempleMinimap {
   setEra(era: TempleEraId) {
     if (this.era === era) return
     this.era = era
+    this.named = undefined
     this.plan.width = 0
+    this.caption()
     this.paint()
   }
 
@@ -427,13 +648,13 @@ export class TempleMinimap {
       const plan = this.plan.getContext('2d')
       if (!plan) return
       plan.scale(pixels / size, pixels / size)
-      drawPlan(plan, this.era, this.lang)
+      drawPlan(plan, this.era, this.lang, this.close)
       ctx.scale(pixels / size, pixels / size)
     }
     ctx.clearRect(0, 0, size, size)
     ctx.drawImage(this.plan, 0, 0, size, size)
     ctx.save()
-    const frame = frameOf(this.era)
+    const frame = frameOf(this.era, this.close)
     const [x, z] = [this.x - frame.x, this.z - frame.z]
     const fit = Math.min(frame.scale, (center - 6) / Math.max(Math.abs(x), Math.abs(z), 1))
     ctx.translate(center + x * fit, center + z * fit)
@@ -456,11 +677,34 @@ export class TempleMinimap {
     ctx.strokeStyle = '#59370d'
     ctx.stroke()
     ctx.restore()
+    if (this.named && performance.now() > this.named.until) this.named = undefined
+    if (this.named) this.nameTag(ctx, this.named.at, frame)
+  }
+
+  /** A ring round the place, and its name at the foot of the map, or at the head when the place is at the foot. */
+  private nameTag(ctx: CanvasRenderingContext2D, at: Place, frame: Frame) {
+    const [x, y] = [center + (at.x - frame.x) * frame.scale, center + (at.z - frame.z) * frame.scale]
+    ctx.beginPath()
+    ctx.arc(x, y, 5, 0, 2 * Math.PI)
+    ctx.strokeStyle = '#fff1b0'
+    ctx.lineWidth = 1.2
+    ctx.stroke()
+    const top = y > size - 34 ? 0 : size - 17
+    ctx.fillStyle = '#0b0a0df0'
+    ctx.fillRect(0, top, size, 17)
+    ctx.font = this.lang === 'he' ? '600 12px system-ui' : '600 11px system-ui'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#f0cb88'
+    ctx.fillText(at[this.lang], center, top + 9, size - 8)
   }
 
   dispose() {
     this.toggle.removeEventListener('click', this.collapse)
+    this.zoom.removeEventListener('click', this.magnify)
     this.canvas.removeEventListener('click', this.teleport)
+    this.canvas.removeEventListener('pointermove', this.point)
+    this.canvas.removeEventListener('pointerleave', this.unpoint)
     this.canvas.removeEventListener('keydown', this.move)
     this.element.remove()
     this.canvas.width = this.plan.width = 0
