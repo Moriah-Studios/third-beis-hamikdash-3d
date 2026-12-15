@@ -11,7 +11,9 @@
  */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -91,6 +93,9 @@ interface Preset {
   cloudLit: LinearRGB;
   cloudShade: LinearRGB;
   fogDensity: number;
+  /** Mist that lies in the valleys: its density at the valley floor, per metre, and its colour. */
+  mist: number;
+  mistColor: LinearRGB;
   hemisphere: number;
   environment: number;
   exposure: number;
@@ -110,7 +115,7 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     horizonSun: [1.25, 0.80, 0.44], horizonAnti: [0.50, 0.45, 0.50],
     glow: [1.5, 0.86, 0.38], discRadiance: 34, discSize: 0.0135, moon: 0, stars: 0,
     clouds: 0.75, cloudLit: [1.55, 1.05, 0.68], cloudShade: [0.50, 0.44, 0.52],
-    fogDensity: 0.00042, hemisphere: 0.28, environment: 0.95, exposure: 0.80,
+    fogDensity: 0.00042, mist: 0.0050, mistColor: [1.20, 0.82, 0.47], hemisphere: 0.28, environment: 0.95, exposure: 0.80,
     bloom: 0.26, bloomThreshold: 2.3, beams: 1.0, lampGlow: 0.35,
   },
   midday: {
@@ -120,7 +125,7 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     horizonSun: [0.66, 0.76, 0.86], horizonAnti: [0.60, 0.72, 0.85],
     glow: [0.55, 0.52, 0.44], discRadiance: 40, discSize: 0.0105, moon: 0, stars: 0,
     clouds: 0.55, cloudLit: [1.35, 1.35, 1.35], cloudShade: [0.66, 0.72, 0.80],
-    fogDensity: 0.00032, hemisphere: 0.25, environment: 0.85, exposure: 0.66,
+    fogDensity: 0.00032, mist: 0.0004, mistColor: [0.74, 0.78, 0.80], hemisphere: 0.25, environment: 0.85, exposure: 0.66,
     bloom: 0.16, bloomThreshold: 2.8, beams: 0.3, lampGlow: 0.25,
   },
   // Half past the eighth hour, when the afternoon Tamid is brought: sun in the south-west.
@@ -131,7 +136,7 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     horizonSun: [1.30, 0.72, 0.32], horizonAnti: [0.54, 0.42, 0.43],
     glow: [1.45, 0.72, 0.26], discRadiance: 32, discSize: 0.0135, moon: 0, stars: 0,
     clouds: 0.9, cloudLit: [1.65, 0.95, 0.50], cloudShade: [0.46, 0.36, 0.42],
-    fogDensity: 0.00045, hemisphere: 0.30, environment: 1.0, exposure: 0.80,
+    fogDensity: 0.00045, mist: 0.0030, mistColor: [1.12, 0.72, 0.42], hemisphere: 0.30, environment: 1.0, exposure: 0.80,
     bloom: 0.28, bloomThreshold: 2.3, beams: 0.85, lampGlow: 0.45,
   },
   // Full moon rising in the east, last light in the west.
@@ -141,8 +146,8 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     zenith: [0.0075, 0.0125, 0.046], middle: [0.022, 0.030, 0.085],
     horizonSun: [0.34, 0.135, 0.075], horizonAnti: [0.035, 0.038, 0.085],
     glow: [0.30, 0.105, 0.05], discRadiance: 2.0, discSize: 0.014, moon: 1, stars: 1,
-    clouds: 0.5, cloudLit: [0.13, 0.085, 0.10], cloudShade: [0.016, 0.018, 0.045],
-    fogDensity: 0.00042, hemisphere: 0.05, environment: 1.0, exposure: 1.35,
+    clouds: 0.62, cloudLit: [0.36, 0.135, 0.085], cloudShade: [0.018, 0.019, 0.045],
+    fogDensity: 0.00042, mist: 0.0030, mistColor: [0.075, 0.058, 0.092], hemisphere: 0.05, environment: 1.0, exposure: 1.35,
     bloom: 0.42, bloomThreshold: 1.35, beams: 0.0, lampGlow: 1.0,
   },
 };
@@ -163,6 +168,7 @@ function mixPresets(a: Preset, b: Preset, amount: number): Preset {
     horizonSun: color(a.horizonSun, b.horizonSun), horizonAnti: color(a.horizonAnti, b.horizonAnti), glow: color(a.glow, b.glow),
     clouds: lerp(a.clouds, b.clouds, amount), cloudLit: color(a.cloudLit, b.cloudLit), cloudShade: color(a.cloudShade, b.cloudShade),
     stars: lerp(a.stars, b.stars, amount), fogDensity: lerp(a.fogDensity, b.fogDensity, amount),
+    mist: lerp(a.mist, b.mist, amount), mistColor: color(a.mistColor, b.mistColor),
     hemisphere: lerp(a.hemisphere, b.hemisphere, amount), environment: lerp(a.environment, b.environment, amount),
     // Exposure is a ratio, so it moves in equal steps of light.
     exposure: a.exposure * (b.exposure / a.exposure) ** amount,
@@ -200,6 +206,8 @@ interface SkyUniforms extends Record<string, THREE.IUniform> {
   uDisc: { value: THREE.Vector3 };
   uClouds: { value: number };
   uStars: { value: number };
+  /** Linear colour of the valley mist, and its density at the valley floor. */
+  uMist: { value: THREE.Vector4 };
 }
 
 function createSkyUniforms(): SkyUniforms {
@@ -214,6 +222,7 @@ function createSkyUniforms(): SkyUniforms {
     uDisc: { value: new THREE.Vector3() },
     uClouds: { value: 0 },
     uStars: { value: 0 },
+    uMist: { value: new THREE.Vector4() },
   };
 }
 
@@ -271,18 +280,39 @@ void main() {
   float mie = hg(cosGlow, 0.76) * 1.5 + hg(cosGlow, 0.35) * 0.9;
   col += uGlow * mie * exp(-e * 1.4);
 
-  // High cirrus, stretched along the wind and projected on a flat layer.
-  if (uClouds > 0.0 && d.y > 0.015) {
-    vec2 p = d.xz / (d.y + 0.16);
-    p = mat2(0.92, 0.39, -0.39, 0.92) * p + vec2(uTime * 0.0016, uTime * 0.0005);
+  // Two decks on flat layers: cirrus drawn out along the wind, and small cumulus under it.
+  if (uClouds > 0.0 && d.y > 0.012) {
+    // The sunward direction in the plane of the clouds. A cloud is bright on that side.
+    vec2 sunward = normalize(uGlowDirection.xz + vec2(1e-4)) / (0.35 + abs(uGlowDirection.y) * 2.0);
+    float back = 0.5 + 0.5 * cosGlow;
+    float silver = pow(max(cosGlow, 0.0), 10.0);
+
+    mat2 wind = mat2(0.92, 0.39, -0.39, 0.92);
+    vec2 p = wind * (d.xz / (d.y + 0.16)) + vec2(uTime * 0.0016, uTime * 0.0005);
     float warp = tbFbm2(p * 0.9 + 3.0);
     float wisps = tbFbm2(vec2(p.x * 0.85, p.y * 3.3) + warp * 1.9);
-    float patches = smoothstep(0.40, 0.70, tbFbm2(p * 0.55 + 21.0));
-    float density = smoothstep(0.46, 0.82, wisps) * patches * uClouds;
-    density *= smoothstep(0.015, 0.20, d.y);
-    float thin = 0.35 + 0.65 * pow(max(cosGlow, 0.0), 2.0);
-    vec3 cloud = mix(uCloudShade, uCloudLit, clamp(thin * (1.25 - density * 0.6), 0.0, 1.0));
-    col = mix(col, cloud, clamp(density, 0.0, 0.85));
+    // Fine hairs inside the sheets, sheared away from the broad drift.
+    float hair = tbFbm2(vec2(p.x * 2.1 + p.y * 1.3, p.y * 13.0) + warp * 3.4);
+    float patches = smoothstep(0.36, 0.68, tbFbm2(p * 0.55 + 21.0));
+    float density = smoothstep(0.42, 0.84, wisps * 0.80 + hair * 0.24) * patches * uClouds;
+    density *= smoothstep(0.012, 0.20, d.y);
+    // Ice is thin enough to glow all over in low sun, most of all towards it.
+    float lit = clamp((0.46 + 0.54 * back * back) * (1.2 - density * 0.45) + (hair - 0.5) * 0.35, 0.0, 1.0);
+    col = mix(col, mix(uCloudShade, uCloudLit, lit) * (1.0 + silver * 0.7), clamp(density * 0.9, 0.0, 0.82));
+
+    vec2 q = wind * (d.xz / (d.y + 0.07)) * 0.62 + vec2(uTime * 0.0030, uTime * 0.0011);
+    float field = smoothstep(0.44, 0.66, tbFbm2(q * 0.34 + 57.0));
+    if (field > 0.0) {
+      float puff = tbFbm2(q * 1.55 + warp * 0.35);
+      float toSun = tbFbm2((q + sunward * 0.16) * 1.55 + warp * 0.35);
+      float heap = smoothstep(0.50, 0.72, puff) * field * min(uClouds * 1.15, 1.0);
+      heap *= smoothstep(0.02, 0.10, d.y) * (1.0 - smoothstep(0.34, 0.62, d.y));
+      float shade = clamp(0.50 + (puff - toSun) * 3.4 + 0.26 * back, 0.0, 1.0);
+      vec3 body = mix(uCloudShade * 1.06, uCloudLit, shade) * (1.0 + silver * (1.0 - heap) * 1.2);
+      col = mix(col, body, clamp(heap * 0.86, 0.0, 0.86));
+    }
+    // Air in front of the lowest clouds.
+    col = mix(col, horizon, (1.0 - smoothstep(0.012, 0.16, d.y)) * 0.45);
   }
   if (uStars > 0.0) {
     col += starField(d) * uStars * smoothstep(0.03, 0.32, d.y);
@@ -476,17 +506,44 @@ export function terrainHeightAt(x: number, z: number): number {
 }
 function lerp(a: number, b: number, t: number): number { return a + (b - a) * t; }
 
-/** Replace three's flat fog with haze that matches the sky behind each pixel. */
+/** Height where the valley mist has the density of `uMist.w`, and how fast it thins upwards, in metres. */
+const MIST_FLOOR = -58;
+const MIST_DEPTH = 21;
+
+/**
+ * Replace three's flat fog with haze that matches the sky behind each pixel, and
+ * with mist that lies in the valleys. The mist thins with height, so the mount
+ * stands clear of it. Only the hills use this: the courts stay sharp.
+ */
 function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: SkyUniforms): void {
   shader.uniforms.uGlowDirection = sky.uGlowDirection;
   shader.uniforms.uHorizonSun = sky.uHorizonSun;
   shader.uniforms.uHorizonAnti = sky.uHorizonAnti;
-  shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', /* glsl */ `
+  shader.uniforms.uMist = sky.uMist;
+  shader.uniforms.uMistTime = sky.uTime;
+  shader.fragmentShader = shader.fragmentShader
+    .replace('void main() {', 'uniform vec4 uMist;\nuniform float uMistTime;\nvoid main() {')
+    .replace('#include <fog_fragment>', /* glsl */ `
     #ifdef USE_FOG
       vec3 tbRay = vTbWorld - cameraPosition;
       float tbDist = length(tbRay);
+      vec3 tbDir = tbRay / tbDist;
       float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, tbHorizon(tbRay / tbDist), tbHaze);
+      // Exact amount of an exponential layer between the eye and the ground.
+      float tbEye = exp(-max(cameraPosition.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
+      float tbEnd = exp(-max(vTbWorld.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
+      float tbFall = tbRay.y / ${MIST_DEPTH.toFixed(1)};
+      float tbDepth = tbDist * (abs(tbFall) < 0.01 ? tbEnd : (tbEye - tbEnd) / tbFall);
+      // Slow drifting banks, and more light where the ray looks towards the glow.
+      float tbBank = 0.45 + 1.1 * tbFbm2(vTbWorld.xz * 0.0046 + vec2(uMistTime * 0.0035, uMistTime * 0.0012));
+      float tbMist = 1.0 - exp(-uMist.w * max(tbDepth, 0.0) * tbBank);
+      vec3 tbAir = tbHorizon(tbDir);
+      float tbToGlow = pow(max(dot(normalize(tbDir.xz), normalize(uGlowDirection.xz)), 0.0), 3.0);
+      vec3 tbGold = uMist.rgb * (0.62 + 0.55 * tbToGlow);
+      // Far off, the mist takes the colour of the horizon, so the last hills still melt into the sky.
+      tbGold = mix(tbGold, tbAir, smoothstep(900.0, 3600.0, tbDist));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, tbGold, min(tbMist, 0.80));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, tbAir, tbHaze);
     #endif`);
 }
 
@@ -505,9 +562,14 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
         float tbSlope = 1.0 - tbN.y;
         float tbBroad = tbFbm2(tbP * 0.0105);
         float tbMid = tbFbm2(tbP * 0.065 + 40.0);
-        float tbFine = tbFbm2(tbP * 0.62 + 7.0);
-        vec3 tbSoil = mix(vec3(0.30, 0.185, 0.105), vec3(0.40, 0.30, 0.19), tbMid);
-        vec3 tbGrass = mix(vec3(0.30, 0.265, 0.125), vec3(0.135, 0.165, 0.065), smoothstep(0.35, 0.7, tbBroad));
+        // Noise finer than a pixel only flickers. Fade it to its mean before that.
+        float tbPixel = max(length(dFdx(tbP)), length(dFdy(tbP)));
+        float tbNear = 1.0 - smoothstep(0.5, 2.6, tbPixel);
+        float tbFine = mix(0.5, tbFbm2(tbP * 0.62 + 7.0), tbNear);
+        // Ochre terra rossa, dry straw and sage scrub.
+        vec3 tbSoil = mix(vec3(0.335, 0.235, 0.140), vec3(0.455, 0.365, 0.235), tbMid);
+        vec3 tbGrass = mix(vec3(0.365, 0.330, 0.180), vec3(0.165, 0.198, 0.092), smoothstep(0.35, 0.7, tbBroad));
+        tbGrass = mix(tbGrass, vec3(0.300, 0.312, 0.222), smoothstep(0.42, 0.72, tbFbm2(tbP * 0.019 + 63.0)) * 0.6);
         vec3 tbRock = mix(vec3(0.46, 0.39, 0.29), vec3(0.70, 0.63, 0.50), tbFine);
         vec3 tbCol = mix(tbSoil, tbGrass, smoothstep(0.36, 0.62, tbMid * 0.6 + tbFine * 0.4));
         // Bare limestone on steep ground and in scattered outcrops.
@@ -524,14 +586,14 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
         tbTerraced *= smoothstep(0.34, 0.50, tbFbm2(tbP * 0.0042 + 12.0)) * (1.0 - smoothstep(0.35, 0.9, tbAA));
         float tbStones = 0.62 + 0.55 * tbNoise2(vec2(dot(tbP, vec2(0.8, 0.6)) * 1.7, vTbWorld.y * 3.6));
         float tbWall = tbWallBand * tbTerraced;
-        tbCol = mix(tbCol, vec3(0.60, 0.53, 0.41) * tbStones, tbWall * 0.88);
+        tbCol = mix(tbCol, vec3(0.64, 0.54, 0.39) * tbStones, tbWall * 0.88);
         tbCol *= 1.0 - 0.45 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
         diffuseColor.rgb = tbCol * (0.78 + 0.44 * tbFine);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         vec2 tbE = vec2(0.35, 0.0);
         float tbG0 = tbFbm2(tbP * 0.5);
         vec2 tbG = vec2(tbFbm2((tbP + tbE.xy) * 0.5) - tbG0, tbFbm2((tbP + tbE.yx) * 0.5) - tbG0);
-        vec3 tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 2.6);
+        vec3 tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 2.6 * tbNear);
         // A terrace wall faces downhill.
         vec3 tbDown = normalize(vec3(tbN.x, 0.16, tbN.z) + 1e-5);
         tbNw = normalize(mix(tbNw, tbDown, tbWall * 0.75));
@@ -554,7 +616,14 @@ function createFoliageMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
       .replace('#include <common>', `#include <common>\nvarying float vLeaf;\nvarying vec3 vTbWorld;\n${GLSL_NOISE}\n${GLSL_HORIZON}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         float tbLeafNoise = tbNoise3(vTbWorld * 5.5) * 0.6 + tbNoise3(vTbWorld * 13.0) * 0.4;
-        diffuseColor.rgb *= mix(0.8 + 0.4 * tbLeafNoise, 0.38 + 1.15 * tbLeafNoise, vLeaf);`)
+        // Leaves merge with distance: less contrast, and the pale light that passes between them.
+        float tbFarLeaf = smoothstep(120.0, 900.0, distance(vTbWorld, cameraPosition));
+        float tbLeafTone = mix(tbLeafNoise, 0.56, tbFarLeaf * 0.7);
+        diffuseColor.rgb *= mix(0.8 + 0.4 * tbLeafTone, 0.38 + 1.15 * tbLeafTone, vLeaf);
+        // The silver underside of some of the leaves.
+        float tbSilver = smoothstep(0.50, 0.72, tbNoise3(vTbWorld * 3.1 + 7.0)) * (1.0 - 0.5 * tbFarLeaf);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.42, 1.46, 1.26), vLeaf * tbSilver * 0.55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + vec3(0.018, 0.016, 0.010), tbFarLeaf * vLeaf);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         if (vLeaf > 0.5) {
           float tbRim = abs(dot(normal, normalize(vViewPosition)));
@@ -621,7 +690,7 @@ function oliveGeometry(detail: number): THREE.BufferGeometry {
     smoothNormalsFromCentre(g, 0);
     g.scale(r, r * 0.76, r);
     g.translate(x, y, z);
-    parts.push(tint(g, [0.060, 0.072, 0.040], [0.235, 0.265, 0.160], 1));
+    parts.push(tint(g, [0.070, 0.082, 0.050], [0.255, 0.284, 0.184], 1));
   });
   const trunk = new THREE.CylinderGeometry(0.20, 0.46, 2.6, detail > 0 ? 8 : 5, detail > 0 ? 3 : 1);
   roughen(trunk, 0.22, 1.9, 8);
@@ -650,7 +719,7 @@ function cypressGeometry(detail: number): THREE.BufferGeometry {
   const trunk = new THREE.CylinderGeometry(0.14, 0.22, 1.4, 6, 1);
   trunk.translate(0, 0.5, 0);
   return mergeGeometries([
-    tint(body, [0.030, 0.045, 0.024], [0.085, 0.125, 0.058], 1),
+    tint(body, [0.042, 0.055, 0.032], [0.118, 0.148, 0.080], 1),
     tint(trunk, [0.12, 0.085, 0.06], [0.16, 0.12, 0.085], 0),
   ])!;
 }
@@ -868,13 +937,16 @@ export function buildJerusalemTerrain(
   const olive = (o: THREE.Object3D, c: THREE.Color) => {
     const s = 0.75 + rand() * 0.75;
     o.scale.set(s * (0.9 + rand() * 0.25), s * (0.85 + rand() * 0.3), s * (0.9 + rand() * 0.25));
-    const k = 0.8 + rand() * 0.4;
-    c.setRGB(k * (0.94 + rand() * 0.14), k, k * (0.92 + rand() * 0.2));
+    const k = 0.76 + rand() * 0.5;
+    const [dry, silver] = [rand(), rand()];
+    // From warm yellow-green through sage to silver.
+    c.setRGB(k * (0.90 + dry * 0.32), k * (0.97 + dry * 0.05), k * (0.80 + silver * 0.46 - dry * 0.12));
   };
   const cypress = (o: THREE.Object3D, c: THREE.Color) => {
     const s = 0.65 + rand() * 0.75;
     o.scale.set(s * (0.85 + rand() * 0.3), s * (0.85 + rand() * 0.4), s * (0.85 + rand() * 0.3));
-    c.setScalar(0.8 + rand() * 0.4);
+    const k = rand();
+    c.setRGB(0.78 + k * 0.62, 0.82 + k * 0.46, 0.80 + k * 0.30);
   };
   const rock = (o: THREE.Object3D, c: THREE.Color) => {
     const s = 0.5 + Math.pow(rand(), 3) * 3.4;
@@ -935,6 +1007,140 @@ interface Beam {
 const DOWN = new THREE.Vector3(0, -1, 0);
 
 // ---------------------------------------------------------------------------
+// Contact shade
+// ---------------------------------------------------------------------------
+
+/** Where contact shade is worked out: the mount and its terrace, up to the roof of the House. */
+const CONTACT_BOX = new THREE.Box3(
+  new THREE.Vector3(-PLATFORM_HALF - APRON_WIDTH, APPROACH_LEVEL - 1, -PLATFORM_HALF - APRON_WIDTH),
+  new THREE.Vector3(PLATFORM_HALF + APRON_WIDTH, 112 * AMAH, PLATFORM_HALF + APRON_WIDTH));
+
+/**
+ * Ground-truth ambient occlusion, fitted to this scene:
+ *  - Fire, smoke, water, light shafts and the sky cast none. They are left out of the depth picture.
+ *  - The shade dims sky light, not the sun or a flame, so bright pixels keep more of their light.
+ *  - The noise is seeded, so the same moment always gives the same picture.
+ */
+class ContactShadePass extends GTAOPass {
+  private readonly shade = new THREE.ShaderMaterial({
+    name: 'contact-shade',
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.NoBlending,
+    uniforms: { tDiffuse: { value: null }, tShade: { value: null }, uAmount: { value: 1 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse, tShade;
+      uniform float uAmount;
+      void main() {
+        vec4 c = texture2D(tDiffuse, vUv);
+        float ao = texture2D(tShade, vUv).r;
+        float light = dot(max(c.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
+        float k = uAmount * (1.0 - 0.45 * smoothstep(0.35, 1.2, light)) * (1.0 - smoothstep(1.2, 2.6, light));
+        // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
+        vec3 shade = mix(vec3(1.0), pow(vec3(ao), vec3(0.90, 1.0, 1.08)), k);
+        gl_FragColor = vec4(c.rgb * shade, c.a);
+      }`,
+  });
+  private readonly screen = new FullScreenQuad(this.shade);
+  private readonly hidden: THREE.Object3D[] = [];
+
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    super(scene, camera, 16, 16);
+    this.output = GTAOPass.OUTPUT.Off;
+    this.normalMaterial.side = THREE.DoubleSide;
+    this.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.5, thickness: 1, distanceFallOff: 1, scale: 1.1, samples: 12 });
+    this.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.4, rings: 2, samples: 12 });
+    this.setSceneClipBox(CONTACT_BOX);
+    const rand = seededRandom(9041);
+    const size = 64;
+    const noise = new THREE.DataTexture(
+      Uint8Array.from({ length: size * size * 4 }, () => rand() * 256), size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+    noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+    noise.needsUpdate = true;
+    this.pdNoiseTexture.dispose();
+    this.pdNoiseTexture = noise;
+    this.pdMaterial.uniforms.tNoise!.value = noise;
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget,
+    deltaTime: number, maskActive: boolean,
+  ): void {
+    const { hidden } = this;
+    this.scene.traverseVisible((object) => {
+      const material = (object as THREE.Mesh).material;
+      if (!material) return;
+      const first = Array.isArray(material) ? material[0] : material;
+      if (first && (first.transparent || !first.depthWrite)) hidden.push(object);
+    });
+    for (const object of hidden) object.visible = false;
+    // The sun's shadow map of this frame is ready. Do not draw it again for the depth picture.
+    const { autoUpdate, needsUpdate } = renderer.shadowMap;
+    renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
+    try {
+      super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+    } finally {
+      renderer.shadowMap.autoUpdate = autoUpdate;
+      renderer.shadowMap.needsUpdate = needsUpdate;
+      for (const object of hidden) object.visible = true;
+      hidden.length = 0;
+    }
+    this.shade.uniforms.tDiffuse!.value = readBuffer.texture;
+    this.shade.uniforms.tShade!.value = this.gtaoMap;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.screen.render(renderer);
+  }
+
+  override dispose(): void {
+    super.dispose();
+    this.gtaoMaterial.dispose();
+    this.shade.dispose();
+    this.screen.dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Picture quality
+// ---------------------------------------------------------------------------
+
+export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra';
+export const QUALITY_PRESETS: readonly QualityPreset[] = ['low', 'medium', 'high', 'ultra'];
+
+interface Quality {
+  /** Upper limit. A screen with fewer pixels, or a fixed ratio, stays below it. */
+  pixelRatio: number;
+  shadowMap: number;
+  bloom: boolean;
+  /** Samples per pixel for contact shade. 0 turns it off. */
+  contactSamples: number;
+}
+
+const QUALITY: Record<QualityPreset, Quality> = {
+  low: { pixelRatio: 1, shadowMap: 1024, bloom: false, contactSamples: 0 },
+  medium: { pixelRatio: 1.25, shadowMap: 2048, bloom: true, contactSamples: 0 },
+  high: { pixelRatio: 1.5, shadowMap: 3072, bloom: true, contactSamples: 12 },
+  ultra: { pixelRatio: 2, shadowMap: 4096, bloom: true, contactSamples: 16 },
+};
+
+/** True when the browser draws on the processor, as headless capture does. */
+function isSoftwareRenderer(renderer: THREE.WebGLRenderer): boolean {
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+}
+
+/** The choice in the address, such as `?q=ultra`. */
+function requestedQuality(): QualityPreset | undefined {
+  const q = new URLSearchParams(window.location.search).get('q');
+  return QUALITY_PRESETS.find((name) => name === q);
+}
+
+// ---------------------------------------------------------------------------
 // Engine
 // ---------------------------------------------------------------------------
 
@@ -944,10 +1150,10 @@ export interface TempleEngineOptions {
   timeOfDay?: TimeOfDay;
   /** Vertical field of view in degrees. Default 42. */
   fov?: number;
-  /** Default min(devicePixelRatio, 2). Use 1 for frame capture. */
+  /** Default devicePixelRatio. The quality preset sets an upper limit. Use 1 for frame capture. */
   pixelRatio?: number;
-  /** 2048 to 4096. Default 4096. */
-  shadowMapSize?: number;
+  /** Default `?q=` in the address, or else 'high' on a graphics card and 'medium' on a software renderer. */
+  quality?: QualityPreset;
   /** Multisampling in the composer. Default 4. */
   samples?: number;
   /** Pass false to leave the hills out, for example while testing one object. */
@@ -962,6 +1168,8 @@ export class TempleEngine {
   readonly camera: THREE.PerspectiveCamera;
   readonly composer: EffectComposer;
   readonly bloom: UnrealBloomPass;
+  /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets. */
+  readonly contactShade: GTAOPass;
   readonly materials: MaterialLibrary;
   /** The sun, or the moon at twilight. */
   readonly sun: THREE.DirectionalLight;
@@ -996,10 +1204,13 @@ export class TempleEngine {
   /** The light in use: a preset, or a mix of two. */
   private light: Preset = PRESETS.tamid_morning;
   private interior = 0;
+  private qualityPreset: QualityPreset;
+  /** The last size asked for, so that a change of quality keeps it. */
+  private fixedSize: [width?: number, height?: number] = [];
   private disposed = false;
 
   constructor(options: TempleEngineOptions = {}) {
-    const { container = document.body, timeOfDay = 'tamid_morning', fov = 42, shadowMapSize = 4096, samples = 4 } = options;
+    const { container = document.body, timeOfDay = 'tamid_morning', fov = 42, samples = 4 } = options;
     this.container = container;
     this.fixedPixelRatio = options.pixelRatio;
 
@@ -1028,8 +1239,6 @@ export class TempleEngine {
 
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     this.sun.castShadow = true;
-    const size = Math.min(shadowMapSize, this.renderer.capabilities.maxTextureSize);
-    this.sun.shadow.mapSize.set(size, size);
     this.sun.shadow.bias = -0.00025;
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.radius = 2.2;
@@ -1052,6 +1261,8 @@ export class TempleEngine {
     const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples });
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.contactShade = new ContactShadePass(this.scene, this.camera);
+    this.composer.addPass(this.contactShade);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
     // Ease in above the threshold, so highlights do not pop while the camera moves.
     (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
@@ -1060,11 +1271,32 @@ export class TempleEngine {
     this.composer.addPass(this.output);
 
     this.setTimeOfDay(timeOfDay);
-    this.resize();
+    this.qualityPreset = options.quality ?? requestedQuality() ?? (isSoftwareRenderer(this.renderer) ? 'medium' : 'high');
+    this.setQuality(this.qualityPreset);
     this.update(0, 0);
   }
 
   get timeOfDay(): TimeOfDay { return this.preset; }
+
+  get quality(): QualityPreset { return this.qualityPreset; }
+
+  /** Trade picture quality for speed. Takes effect in the next frame and may be called at any time. */
+  setQuality(preset: QualityPreset): void {
+    this.qualityPreset = preset;
+    const q = QUALITY[preset];
+    const { shadow } = this.sun;
+    const size = Math.min(q.shadowMap, this.renderer.capabilities.maxTextureSize);
+    if (shadow.mapSize.x !== size) {
+      shadow.mapSize.set(size, size);
+      // three makes a new map of the right size in the next frame.
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
+    this.bloom.enabled = q.bloom;
+    this.contactShade.enabled = q.contactSamples > 0;
+    if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
+    this.resize(...this.fixedSize);
+  }
 
   setTimeOfDay(name: TimeOfDay): void {
     this.preset = name;
@@ -1098,6 +1330,7 @@ export class TempleEngine {
     u.uDisc.value.set(p.discRadiance, p.discSize, p.moon);
     u.uClouds.value = p.clouds;
     u.uStars.value = p.stars;
+    u.uMist.value.set(...p.mistColor, p.mist);
 
     this.sun.color.setRGB(...p.sunColor);
     this.sun.intensity = p.sunIntensity;
@@ -1321,9 +1554,10 @@ export class TempleEngine {
 
   /** Fit the container, or set an exact size such as 1920 × 1080 for capture. */
   resize(width?: number, height?: number): void {
+    this.fixedSize = [width, height];
     const w = Math.max(1, Math.round(width ?? (this.container.clientWidth || window.innerWidth)));
     const h = Math.max(1, Math.round(height ?? (this.container.clientHeight || window.innerHeight)));
-    const ratio = this.fixedPixelRatio ?? Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), QUALITY[this.qualityPreset].pixelRatio);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(ratio);
@@ -1351,6 +1585,7 @@ export class TempleEngine {
     this.sky.geometry.dispose();
     this.sky.material.dispose();
     this.sun.shadow.dispose();
+    this.contactShade.dispose();
     this.bloom.dispose();
     this.output.dispose();
     this.composer.dispose();

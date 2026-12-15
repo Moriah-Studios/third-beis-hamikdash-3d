@@ -1,0 +1,368 @@
+import {
+  AMAH, AZARAH, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, HAR_HABAYIS, HEICHAL,
+  KODESH_HAKODASHIM, LISHKOS_HAKODESH, MIZBEACH_HAOLAH, RITZPAH, SANCTUARY, ULAM, WATER_PATH,
+  type Bounds,
+} from '../data/dimensions'
+import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
+import type { Lang } from '../data/i18n'
+
+export interface KedushahZone {
+  id: string
+  level: number
+  en: { name: string; entryRule: string; source: string }
+  he: { name: string; entryRule: string; source: string }
+}
+
+// The eight display levels group some precincts. The text gives the distinct
+// restriction for each area, for study of the model rather than practical use.
+function zone(id: string, level: number, en: string, he: string, rule: string, hebrewRule: string,
+  source: string, hebrewSource: string): KedushahZone {
+  return { id, level, en: { name: en, entryRule: rule, source }, he: { name: he, entryRule: hebrewRule, source: hebrewSource } }
+}
+
+const outside = zone('outside', 0, 'Outside Har HaBayis', 'מחוץ להר הבית',
+  'Beyond the Mount, its entry rules do not apply.', 'מחוץ להר אין חלים דיני הכניסה להר הבית.',
+  'Keilim 1:6–8', 'כלים א, ו–ח')
+const mount = zone('har_habayis', 1, 'Har HaBayis', 'הר הבית',
+  'A zav, zavah, niddah or yoledes may not enter.', 'זבים, זבות, נידות ויולדות אינם נכנסים.',
+  'Keilim 1:8 · Rambam 7:15', 'כלים א, ח · בית הבחירה ז, טו')
+const outer = zone('outer_court', 2, 'Ezras HaChitzonah', 'החצר החיצונה',
+  'The people enter to worship on the appointed days.', 'העם נכנס להשתחוות במועדים.',
+  'Yechezkel 46:2–3, 9', 'יחזקאל מו, ב–ג, ט')
+const greatCourt = zone('great_court', 2, 'Great Court', 'החצר הגדולה',
+  'The assembly gathers before the House for worship.', 'הקהל נאסף לפני הבית לתפילה.',
+  'I Melachim 7:12, 8:14–22', 'מלכים א ז, יב · ח, יד–כב')
+const chel = zone('chel', 2, 'Chel', 'החיל',
+  'Non-Jews and those impure through the dead may not enter.', 'גויים וטמאי מת אינם נכנסים לחיל.',
+  'Keilim 1:8 · Rambam 7:16', 'כלים א, ח · בית הבחירה ז, טז')
+const nashim = zone('ezras_nashim', 2, 'Ezras Nashim', 'עזרת נשים',
+  'After immersion, a tevul yom must wait until sunset.', 'טבול יום ממתין עד שקיעת החמה.',
+  'Keilim 1:8 · Rambam 7:17', 'כלים א, ח · בית הבחירה ז, יז')
+const yisrael = zone('ezras_yisrael', 3, 'Ezras Yisrael', 'עזרת ישראל',
+  'Purification must include any required offerings.', 'אין מחוסר כיפורים נכנס עד שיביא את קרבנותיו.',
+  'Keilim 1:8 · Rambam 7:18', 'כלים א, ח · בית הבחירה ז, יח')
+const azarah = zone('azarah', 4, 'Azarah', 'העזרה',
+  'Kohanim, and Israelites when needed for their offerings.', 'כהנים וישראל לצורך עבודת קרבנותיהם.',
+  'Keilim 1:8 · Rambam 7:19', 'כלים א, ח · בית הבחירה ז, יט')
+const between = zone('bein_haulam_velamizbeach', 5, 'Bein HaUlam VeLaMizbeach', 'בין האולם ולמזבח',
+  'Fit Kohanim with trimmed hair and untorn garments.', 'כהנים ללא מום, שאינם פרועי ראש או קרועי בגדים.',
+  'Keilim 1:9 · Rambam 7:20', 'כלים א, ט · בית הבחירה ז, כ')
+const porch = zone('ulam', 5, 'Ulam', 'אולם',
+  between.en.entryRule, between.he.entryRule, between.en.source, between.he.source)
+const heichal = zone('heichal', 6, 'Heichal', 'היכל',
+  'Serving Kohanim after sanctifying hands and feet.', 'כהנים לעבודה לאחר קידוש ידיים ורגליים.',
+  'Keilim 1:9 · Rambam 7:21', 'כלים א, ט · בית הבחירה ז, כא')
+const devir = zone('kodesh_hakodashim', 7, 'Kodesh HaKodashim', 'קודש הקדשים',
+  'Only the Kohen Gadol during the Yom Kippur service.', 'הכהן הגדול בלבד ביום הכיפורים בשעת העבודה.',
+  'Keilim 1:9 · Rambam BHB 7:22', 'כלים א, ט · בית הבחירה ז, כב')
+const camp = zone('camp', 0, 'Outside the Mishkan', 'מחוץ למשכן',
+  'The courtyard begins at the entrance to the enclosure.', 'מחנה שכינה מתחיל בפתח חצר אוהל מועד.',
+  'Rambam 7:11', 'בית הבחירה ז, יא')
+const courtyard = zone('mishkan_courtyard', 4, 'Mishkan courtyard', 'חצר המשכן',
+  'Kohanim serve here. Those bringing offerings approach in purity.', 'הכהנים עובדים בחצר ומביאי הקרבנות ניגשים בטהרה.',
+  'Vayikra 1:3–5 · Rambam 7:11', 'ויקרא א, ג–ה · בית הבחירה ז, יא')
+const tent = zone('ohel_moed', 6, 'Ohel Moed', 'אוהל מועד',
+  'Kohanim enter for service after washing hands and feet.', 'הכהנים נכנסים לעבודה לאחר רחיצת ידיים ורגליים.',
+  'Shemos 30:19–21', 'שמות ל, יט–כא')
+
+const { mishkan, bayis_rishon: first, bayis_sheni: second } = ERA_LAYOUT
+const half = HAR_HABAYIS.half
+const altarHalf = MIZBEACH_HAOLAH.widths[0] / 2
+type Plot = { x0: number; x1: number } & ({ z0: number; z1: number } | { halfWidth: number })
+
+function contains(area: Plot, x: number, z: number): boolean {
+  return x >= area.x0 && x <= area.x1 && ('halfWidth' in area
+    ? Math.abs(z) <= area.halfWidth : z >= area.z0 && z <= area.z1)
+}
+
+export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId = 'bayis_shlishi'): KedushahZone {
+  const x = xAmos
+  const z = Math.abs(zAmos)
+  if (era === 'mishkan') {
+    if (contains(mishkan.tent, x, z)) return x <= mishkan.parochesX ? devir : tent
+    return contains(mishkan.courtyard, x, zAmos) ? courtyard : camp
+  }
+  if (Math.max(Math.abs(x), z) > half) return outside
+  const inner = KODESH_HAKODASHIM.interior
+  if (x >= inner.x[0] && x <= inner.x[1] && z <= inner.z[1]) return devir
+  const hallEast = era === 'bayis_rishon' ? -74 : era === 'bayis_sheni' ? -73 : HEICHAL.interior.x[1]
+  if (x > inner.x[1] && x <= hallEast && z <= HEICHAL.interior.z[1]) return heichal
+
+  if (era === 'bayis_sheni') {
+    if (x > hallEast && x <= second.heichalEast && z <= 45) return porch
+    if (contains(second.nashim, x, z)) return nashim
+    if (!contains(second.azarah, x, z)) return contains(second.soreg, x, z) ? chel : mount
+    if (x >= second.azarah.x1 - 11) return yisrael
+    if (x >= second.heichalEast && x < second.altar[0] - altarHalf && z <= 50) return between
+    return azarah
+  }
+  if (era === 'bayis_rishon') {
+    if (!contains(first.outerCourt, x, zAmos)) return mount
+    if (!contains(first.innerCourt, x, zAmos)) return greatCourt
+    if (x > hallEast && x <= first.house.x1 + 10 && z <= 10) return porch
+    if (x >= first.house.x1 + 10 && x < first.altar[0] - 10 && z <= first.house.halfWidth) return between
+    return azarah
+  }
+  if (x > hallEast && x <= ULAM.facade.x[1] && z <= ULAM.interior.z[1]) return porch
+  if (Math.max(Math.abs(x), z) <= AZARAH.size / 2) {
+    if (x < -altarHalf) return between
+    // For the prophetic plan the model uses the Duchan as the visual divider.
+    return x > DUCHAN.wings[0].x[1] ? yisrael : azarah
+  }
+  if (x >= SANCTUARY.bounds.x[0] && x < ULAM.facade.x[1] && z <= SANCTUARY.bounds.z[1]) return azarah
+  return Math.max(Math.abs(x), z) <= RITZPAH[0].x[0] ? outer : mount
+}
+
+const size = 168
+const center = size / 2
+const scale = (size - 32) / HAR_HABAYIS.size
+const gold = '#e7bf75'
+const water = '#74c6cb'
+const pixel = (a: number) => center + a * scale
+
+// Cache the static plan separately so the animation loop only paints the camera.
+function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang) {
+  const rect = (x0: number, x1: number, z0: number, z1: number, fill = '#3b3123', line = '#b49965') => {
+    const x = pixel(x0), y = pixel(z0), w = (x1 - x0) * scale, h = (z1 - z0) * scale
+    ctx.fillStyle = fill
+    ctx.fillRect(x, y, w, h)
+    ctx.strokeStyle = line
+    ctx.strokeRect(x, y, w, h)
+  }
+  const building = ({ x, z }: Bounds, fill?: string) => rect(x[0], x[1], z[0], z[1], fill)
+  const plot = (p: Plot, fill?: string) => {
+    if ('halfWidth' in p) rect(p.x0, p.x1, -p.halfWidth, p.halfWidth, fill)
+    else rect(p.x0, p.x1, p.z0, p.z1, fill)
+  }
+  ctx.fillStyle = '#0c0b0ff5'
+  ctx.fillRect(0, 0, size, size)
+  ctx.lineWidth = era === 'bayis_shlishi' ? HAR_HABAYIS.wallThickness * scale : 0.8
+  rect(-half, half, -half, half, '#171616', era === 'mishkan' ? '#494337' : '#9d8559')
+  ctx.lineWidth = 0.85
+  const sanctuary = '#82663c'
+  if (era === 'mishkan') {
+    plot(mishkan.courtyard)
+    plot(mishkan.tent, sanctuary)
+    rect(mishkan.tent.x0, mishkan.parochesX, -5, 5, gold)
+  } else if (era === 'bayis_rishon') {
+    plot(first.outerCourt, '#27231e')
+    plot(first.innerCourt)
+    plot(first.house, sanctuary)
+    rect(first.house.x1, first.house.x1 + 10, -16, 16, sanctuary)
+    ctx.beginPath()
+    ctx.arc(pixel(first.sea[0]), pixel(first.sea[2]), 2, 0, 2 * Math.PI)
+    ctx.fillStyle = water
+    ctx.fill()
+  } else if (era === 'bayis_sheni') {
+    plot(second.soreg, '#28231c')
+    plot(second.nashim)
+    plot(second.azarah)
+    rect(-151, -73, -35, 35, sanctuary)
+    rect(-73, second.heichalEast, -50, 50, sanctuary)
+  } else {
+    for (const yard of CORNER_KITCHENS) building(yard)
+    for (const gate of GATES) {
+      building(gate.bounds, '#675337')
+      building(gate.passage, '#201b16')
+    }
+    building(AZARAH.floor)
+    building(BINYAN_ACHORAI.bounds)
+    for (const rooms of LISHKOS_HAKODESH) {
+      for (const room of rooms.stories[0]) building(room)
+    }
+    building(SANCTUARY.bounds, '#29231c')
+    rect(-150, -66, -25, 25, sanctuary)
+    rect(-66, -50, -50, 50, sanctuary)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(pixel(-half), pixel(-half), HAR_HABAYIS.size * scale, HAR_HABAYIS.size * scale)
+    ctx.clip()
+    ctx.beginPath()
+    for (const [x, , z] of WATER_PATH) ctx.lineTo(pixel(x), pixel(z))
+    ctx.strokeStyle = water
+    ctx.lineWidth = 1.2
+    ctx.stroke()
+    ctx.restore()
+  }
+  if (era !== 'mishkan') building(KODESH_HAKODASHIM.interior, gold)
+  const [x, , z] = ERA_LAYOUT[era].altar
+  const radius = era === 'mishkan' ? 2.5 : era === 'bayis_rishon' ? 10 : altarHalf
+  rect(x - radius, x + radius, z - radius, z + radius, '#cb834a', '#f5d698')
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = '600 10px system-ui'
+  ctx.fillStyle = gold
+  const [n, e, s, w] = lang === 'he' ? ['צ', 'מז', 'ד', 'מע'] : ['N', 'E', 'S', 'W']
+  ctx.fillText(n, center, 8)
+  ctx.fillText(e, size - 8, center, 13)
+  ctx.fillText(s, center, size - 8)
+  ctx.fillText(w, 8, center, 13)
+}
+
+export class TempleMinimap {
+  readonly element = document.createElement('aside')
+  private readonly canvas = document.createElement('canvas')
+  private readonly plan = document.createElement('canvas')
+  private readonly toggle = document.createElement('button')
+  private readonly pill = document.createElement('div')
+  private readonly name = document.createElement('strong')
+  private readonly rule = document.createElement('div')
+  private readonly source = document.createElement('small')
+  private lang: Lang = 'en'
+  private era: TempleEraId = 'bayis_shlishi'
+  private collapsed = false
+  private current?: KedushahZone
+  private x = 0
+  private z = 0
+  private yaw = 0
+
+  constructor(private readonly onTeleport: (xAmos: number, zAmos: number) => void) {
+    const style = document.createElement('style')
+    style.textContent = `
+      .temple-minimap { position:absolute; left:var(--hud-edge,12px); bottom:112px; width:170px;
+        color:#f3ead6; background:#0b0a0de8; border:1px solid #d8b37166; border-radius:12px;
+        box-shadow:0 6px 24px #0004; overflow:hidden; pointer-events:auto; font:12px/1.4 var(--font-ui,system-ui) }
+      .temple-minimap:lang(he) { font:14px/1.35 var(--font-hebrew,serif) }
+      .temple-minimap button { border:0; background:#d8b3710d; color:#e7bf75; width:100%; min-height:30px;
+        cursor:pointer; font:inherit; font-weight:600; letter-spacing:.04em }
+      .temple-minimap button:hover { background:#d8b37120 }
+      .temple-minimap :focus-visible { outline:2px solid #e7bf75; outline-offset:-2px }
+      .temple-minimap canvas:not([hidden]) { display:block; width:168px; height:168px; cursor:crosshair }
+      .temple-minimap .kedushah-zone { border-top:1px solid #d8b37155; padding:8px 9px; text-align:center; text-wrap:pretty }
+      .temple-minimap strong { display:block; color:#f0cb88; line-height:1.3; margin-bottom:4px; overflow-wrap:anywhere }
+      .temple-minimap small { display:block; color:#c7b797; margin-top:4px; font-size:.88em }
+      .temple-minimap[data-collapsed=true] { width:fit-content }
+      .temple-minimap[data-collapsed=true] button { padding:4px 12px }
+      @media (max-height:550px) { .temple-minimap { bottom:12px; max-height:calc(100dvh - 24px); overflow:auto } }
+    `
+    this.element.className = 'temple-minimap'
+    this.toggle.type = 'button'
+    this.pill.className = 'kedushah-zone'
+    this.pill.setAttribute('role', 'status')
+    this.pill.append(this.name, this.rule, this.source)
+    this.canvas.tabIndex = 0
+    this.canvas.setAttribute('role', 'button')
+    this.element.append(style, this.toggle, this.canvas, this.pill)
+    this.toggle.addEventListener('click', this.collapse)
+    this.canvas.addEventListener('click', this.teleport)
+    this.canvas.addEventListener('keydown', this.move)
+    this.setLanguage('en')
+  }
+
+  private readonly collapse = () => {
+    this.collapsed = !this.collapsed
+    this.canvas.hidden = this.pill.hidden = this.collapsed
+    this.element.dataset.collapsed = String(this.collapsed)
+    this.caption()
+    this.paint()
+  }
+
+  private readonly teleport = (event: MouseEvent) => {
+    const { clientWidth: width, clientHeight: height } = this.canvas
+    if (!width || !height) return
+    this.onTeleport((event.offsetX * size / width - center) / scale,
+      (event.offsetY * size / height - center) / scale)
+  }
+
+  private readonly move = (event: KeyboardEvent) => {
+    const dx = Number(event.key === 'ArrowRight') - Number(event.key === 'ArrowLeft')
+    const dz = Number(event.key === 'ArrowDown') - Number(event.key === 'ArrowUp')
+    if (!dx && !dz) return
+    event.preventDefault()
+    event.stopPropagation()
+    this.onTeleport(this.x + dx * 5, this.z + dz * 5)
+  }
+
+  private caption() {
+    const hebrew = this.lang === 'he'
+    this.toggle.textContent = (hebrew ? 'מפת המקדש' : 'Temple map') + (this.collapsed ? '  ＋' : '  −')
+    this.toggle.setAttribute('aria-expanded', String(!this.collapsed))
+    this.canvas.setAttribute('aria-label', hebrew ? 'לחצו במפה או השתמשו בחצים כדי לנוע' : 'Click the map or use arrow keys to travel')
+  }
+
+  setLanguage(lang: Lang) {
+    this.lang = this.element.lang = lang
+    this.element.dir = lang === 'he' ? 'rtl' : 'ltr'
+    this.caption()
+    this.current = undefined
+    this.plan.width = 0
+    this.paint()
+  }
+
+  setEra(era: TempleEraId) {
+    if (this.era === era) return
+    this.era = era
+    this.plan.width = 0
+    this.paint()
+  }
+
+  setVisible(visible: boolean) {
+    this.element.hidden = !visible
+    if (visible) this.paint()
+  }
+
+  /** Three.js camera yaw about +Y, with zero facing north (−Z). */
+  update(cameraMeters: { x: number; y: number; z: number }, yawRad: number) {
+    this.x = cameraMeters.x / AMAH
+    this.z = cameraMeters.z / AMAH
+    this.yaw = yawRad
+    this.paint()
+  }
+
+  private paint() {
+    if (this.element.hidden || this.collapsed) return
+    const zone = getKedushahZone(this.x, this.z, this.era)
+    if (zone !== this.current) {
+      this.current = zone
+      const display = zone[this.lang]
+      this.pill.dataset.zone = zone.id
+      this.pill.dataset.level = String(zone.level)
+      this.name.textContent = display.name
+      this.rule.textContent = (this.lang === 'he' ? 'כניסה · ' : 'Entry · ') + display.entryRule
+      this.source.textContent = display.source
+    }
+    const pixels = Math.round(size * (window.devicePixelRatio || 1))
+    const ctx = this.canvas.getContext('2d')
+    if (!ctx) return
+    if (this.plan.width !== pixels) {
+      this.canvas.width = this.canvas.height = this.plan.width = this.plan.height = pixels
+      const plan = this.plan.getContext('2d')
+      if (!plan) return
+      plan.scale(pixels / size, pixels / size)
+      drawPlan(plan, this.era, this.lang)
+      ctx.scale(pixels / size, pixels / size)
+    }
+    ctx.clearRect(0, 0, size, size)
+    ctx.drawImage(this.plan, 0, 0, size, size)
+    ctx.save()
+    const fit = Math.min(scale, (center - 6) / Math.max(Math.abs(this.x), Math.abs(this.z), 1))
+    ctx.translate(center + this.x * fit, center + this.z * fit)
+    ctx.rotate(-this.yaw - Math.PI / 2)
+    const cone = ctx.createRadialGradient(0, 0, 0, 0, 0, 25)
+    cone.addColorStop(0, '#ffe09bc9')
+    cone.addColorStop(1, '#e2b65a10')
+    ctx.fillStyle = cone
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.arc(0, 0, 25, -0.5, 0.5)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.arc(0, 0, 3.3, 0, Math.PI * 2)
+    ctx.shadowColor = gold
+    ctx.shadowBlur = 8 * pixels / size
+    ctx.fillStyle = '#fff1b0'
+    ctx.fill()
+    ctx.lineWidth = 1.3
+    ctx.strokeStyle = '#59370d'
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  dispose() {
+    this.toggle.removeEventListener('click', this.collapse)
+    this.canvas.removeEventListener('click', this.teleport)
+    this.canvas.removeEventListener('keydown', this.move)
+    this.element.remove()
+    this.canvas.width = this.plan.width = 0
+  }
+}

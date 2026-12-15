@@ -47,7 +47,7 @@ const lerp = THREE.MathUtils.lerp;
 // ---------------------------------------------------------------------------
 
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
-type Mat =
+export type Mat =
   | 'limestone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
   | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'paroches' | 'dark' | 'ember';
 
@@ -58,8 +58,12 @@ interface Palette {
   sync(): void;
 }
 
-/** A soft picture of a lamp-lit golden room, used only for reflections. */
-function roomEnvironment(): THREE.DataTexture {
+let room: THREE.DataTexture | null = null;
+
+/** A soft picture of a lamp-lit golden room, used only for reflections. Everyone shares one copy. */
+export const goldenRoom = (): THREE.DataTexture => (room ??= paintRoom());
+
+function paintRoom(): THREE.DataTexture {
   const w = 256;
   const h = 128;
   const data = new Uint16Array(w * h * 4);
@@ -124,7 +128,6 @@ const RELIEF_TILE = 12 * AMAH;
 function createPalette(library: MaterialLibrary): Palette {
   const made = new Map<Mat, THREE.Material>();
   const linked: { mat: Mat; copy: THREE.MeshStandardMaterial; source: THREE.MeshStandardMaterial }[] = [];
-  let room: THREE.DataTexture | null = null;
   const inherit = (mat: Mat, copy: THREE.MeshStandardMaterial, source: THREE.MeshStandardMaterial) => {
     const { shade = 1, rough } = FINISH[mat] ?? {};
     copy.map = source.map;
@@ -150,8 +153,7 @@ function createPalette(library: MaterialLibrary): Palette {
     const copy = source.clone();
     copy.name = `${source.name} (${indoors ? 'room' : 'masonry'})`;
     if (indoors) {
-      room ??= roomEnvironment();
-      copy.envMap = room;
+      copy.envMap = goldenRoom();
       copy.envMapIntensity = { inGold: 0.62, inFloor: 0.7, inBronze: 0.95, inRelief: 0.85, inCedar: 0.6 }[mat as string] ?? 0.55;
     } else {
       // Material.clone drops the shader patch that breaks up visible repetition.
@@ -234,7 +236,7 @@ function fromTriangles(points: number[], closed: boolean): THREE.BufferGeometry 
 /** Ornaments too small to show in the shadow map. Leaving them out halves their cost. */
 const SMALL = new Set(['spike', 'rosette', 'rosetteIn', 'boss', 'bossGold', 'bossIn', 'ring', 'ringGold', 'ringIn', 'grape', 'leaf', 'pomegranate', 'curtainRing']);
 
-class Kit {
+export class Kit {
   readonly group = new THREE.Group();
   private readonly sections = new Map<string, Section>();
   private frame: THREE.Matrix4 | null = null;
@@ -639,10 +641,10 @@ function arc(ca: number, cy: number, r: number, a0: number, a1: number, n = 14):
 const look = (axis: Axis, out: number): number => (axis === 'x' ? (out > 0 ? 0 : Math.PI) : (out * Math.PI) / 2);
 
 // Moulding profiles: [depth, height], from the wall outwards. A small negative depth sinks them in.
-const cornice = (h: number, d: number): P2[] => [
+export const cornice = (h: number, d: number): P2[] => [
   [-0.05, 0], [d * 0.16, 0], [d * 0.16, h * 0.18], [d * 0.3, h * 0.26], [d * 0.36, h * 0.4], [d * 0.62, h * 0.55],
   [d * 0.68, h * 0.62], [d, h * 0.66], [d, h * 0.88], [d * 0.9, h], [-0.05, h]];
-const plinth = (h: number, d: number): P2[] => [
+export const plinth = (h: number, d: number): P2[] => [
   [-0.05, 0], [d, 0], [d, h * 0.5], [d * 0.86, h * 0.56], [d * 0.8, h * 0.7], [d * 0.5, h * 0.8], [d * 0.36, h * 0.86],
   [d * 0.36, h], [-0.05, h]];
 const fillet = (h: number, d: number): P2[] => [
@@ -1772,11 +1774,8 @@ function buildPlinthAndStairs(kit: Kit): void {
     kit.box('kachal', b.x[0], b.x[1], top, top + 0.16, ...side(s, 29.4, 30));
   }
 
+  // The steps themselves are an area of their own, 'ulam_steps_10'. See buildUlamSteps.
   kit.about('ulam_steps', () => {
-    // Ten broad steps, with the stream running down a slot in them.
-    for (const b of ULAM.stairs) {
-      step(kit, 'shish', b.x[0], b.x[1], b.y[0], b.y[1], [[b.z[0], STAIR_SLOT[0] - STRING_WIDTH / 2], [STAIR_SLOT[1] + STRING_WIDTH / 2, b.z[1]]]);
-    }
     // A straight string on each bank covers the ends of the steps. Without it their teeth
     // throw a saw-edged shadow on the water.
     const string: P2[] = [[-50, 8], [-50, 9.1], [-49.04, 9.1], [-39.9, 4.53], [-39.9, 3.2]];
@@ -1795,6 +1794,20 @@ function buildPlinthAndStairs(kit: Kit): void {
       kit.mould('shish', 'x', [-50, -39.4], s * 14.3, s, 4, plinth(0.8, 0.2));
     }
   });
+}
+
+/**
+ * `count` broad steps from the Azarah to the Ulam, with the stream running down a slot in them.
+ * Any number fills the same run and rise, so the strings, the cheek walls and the water fit them all.
+ */
+export function buildUlamSteps(kit: Kit, count: number): void {
+  const { x: [, east], y: [foot], z } = ULAM.stairs[0]!;
+  const { x: [west], y: [, head] } = ULAM.stairs.at(-1)!;
+  const run = (east - west) / count;
+  for (const i of range(count)) {
+    step(kit, 'shish', east - (i + 1) * run, east - i * run, foot, foot + ((i + 1) * (head - foot)) / count,
+      [[z[0], STAIR_SLOT[0] - STRING_WIDTH / 2], [STAIR_SLOT[1] + STRING_WIDTH / 2, z[1]]]);
+  }
 }
 
 /** The hundred-amah front with the Ulam behind it. */
@@ -2655,16 +2668,30 @@ function buildLight(group: THREE.Group): Updater[] {
 // Assembly
 // ---------------------------------------------------------------------------
 
+type AreaBuilder = (name: string, source: string, build: (kit: Kit) => void) => THREE.Group;
+/** Kits for later additions, by the group that they belong to. They share its palette and ornaments. */
+const areaBuilders = new WeakMap<THREE.Group, AreaBuilder>();
+
+/** Build one more area in the stone and metal of `architecture`. The caller adds the result to the scene. */
+export function buildArea(architecture: THREE.Group, ...area: Parameters<AreaBuilder>): THREE.Group {
+  const build = areaBuilders.get(architecture);
+  if (!build) throw new Error('buildArea needs the group of buildTempleArchitecture');
+  return build(...area);
+}
+
+/** The group 'ulam_steps_10' can be hidden for another shittah. */
 export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule {
   const group = new THREE.Group();
   group.name = 'temple-architecture';
   const palette = createPalette(materials);
   const ornaments = createOrnaments();
-  const area = (name: string, source: string, build: (kit: Kit) => void) => {
+  const make: AreaBuilder = (name, source, build) => {
     const kit = new Kit(name, source, palette, ornaments);
     build(kit);
-    group.add(kit.finish());
+    return kit.finish();
   };
+  areaBuilders.set(group, make);
+  const area: (...args: Parameters<AreaBuilder>) => void = (...args) => group.add(make(...args));
 
   area('Har HaBayis', 'outer_wall', buildMount);
   for (const gate of GATES) area(`${gate.id} gate`, gate.inner ? 'inner_gates' : 'outer_gates', (kit) => buildGate(kit, gate));
@@ -2674,6 +2701,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   area('Lishkos HaKodesh', 'lishkos_hakodesh', buildLishkos);
   area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear);
   area('stairs and terrace', 'taim_side_chambers', buildPlinthAndStairs);
+  area('ulam_steps_10', 'ulam_steps', (kit) => buildUlamSteps(kit, ULAM.stairs.length));
   area('front of the House', 'sanctuary_facade', buildFront);
   area('body of the House', 'taim_side_chambers', buildBody);
   area('Ulam', 'ulam', buildUlam);

@@ -6,26 +6,48 @@
  *   ?lighting=tamid_morning|midday|tamid_afternoon|twilight
  *   ?deterministic=1 (no animation loop; drive with seek() and renderFrame())
  *   ?letterbox=scope (2.35:1 bars in cinema mode)
+ *   ?lang=en|he   ?q=low|medium|high|ultra   ?walk=1 (on foot, from the place in `at`)
+ *   ?era=mishkan|bayis_rishon|bayis_sheni|bayis_shlishi
+ *   ?shittah=<preset id>, or <option>:<value> pairs with commas, or both (see src/data/shittos.ts)
+ *   ?seq=yom_kippur|tamid   ?stage=<0-based stage>
+ *   ?at=x,y,z&look=x,y,z (camera and what it looks at, in world metres like setCamera)   ?fov=<degrees>
+ *
+ * The button "Share Link" writes these for the present view. This file owns the
+ * state they describe. The HUD, the address and the automation all go through
+ * the same few functions in `boot`.
  *
  * Automation: window.__TEMPLE_APP__ (see TempleAppApi).
  */
 import './styles/main.css';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { buildAvodahSequences } from './builders/avodahSequences';
 import { buildKohanim } from './builders/kohanim';
 import { buildSacredVessels } from './builders/sacredVessels';
+import { buildShittahVisuals } from './builders/shittahVisuals';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
+import { buildTempleEras } from './builders/templeEras';
 import { CinematicFlythrough } from './cinematic/flythrough';
-import { AMAH, FLYTHROUGH_SECONDS, HEICHAL, WATER_PATH, amah } from './data/dimensions';
+import type { LightingChoice } from './cinematic/flythrough';
+import { AMAH, FLYTHROUGH_SECONDS, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
+import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from './data/eras';
+import type { TempleEraId } from './data/eras';
+import type { Lang } from './data/i18n';
+import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE } from './data/sequences';
+import type { SequenceId } from './data/sequences';
+import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from './data/shittos';
+import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_MAP } from './data/sources';
 import { TIMES_OF_DAY, TempleEngine } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
+import { TempleAudio } from './engine/templeAudio';
 import { onlyFullDetail } from './engine/visibility';
-import type { TimeOfDay } from './engine/scene';
+import type { QualityPreset, TimeOfDay } from './engine/scene';
 import { loadPhotorealisticTextures } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
-import type { HudMode } from './ui/hud';
+import type { HudActions, HudMode } from './ui/hud';
 import { SceneInspector } from './ui/sceneInspector';
+import { t } from './ui/sourcesView';
 
 export interface TempleAppApi {
   /** Resolves when textures, geometry, lighting and fonts are ready and one frame is drawn. */
@@ -46,6 +68,21 @@ export interface TempleAppApi {
   exportGLB(): Promise<ArrayBuffer>;
   /** Open the source card of an entry in src/data/sources.ts. False for an unknown id, or when the HUD is not 'full'. */
   openSource?(id: string): boolean;
+  /** Open one list of the drawer. False when the HUD is not 'full'. */
+  openTab(tab: 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah'): boolean;
+  setLanguage(lang: Lang): void;
+  /** Show one of the four eras and go to its overview. */
+  setEra(era: TempleEraId): void;
+  /** Change some readings, or all of them by a preset. Returns to Bayis Shlishi. */
+  setShittah(options: Partial<ShittahOptions> | ShittahPresetId): void;
+  /** Show a stage of a sequence and hold it. The stage counts from 0. */
+  startSequence(id: SequenceId, stageIndex?: number): void;
+  exitSequence(): void;
+  setQuality(quality: QualityPreset): void;
+  /** Go on foot or fly, in explore mode. False where nobody can walk. */
+  setWalking(on: boolean): boolean;
+  /** The link that "Share Link" copies. */
+  getShareUrl(): string;
 }
 
 declare global {
@@ -61,16 +98,67 @@ const startTime = Number(params.get('t') ?? 0) || 0;
 const startLighting = TIMES_OF_DAY.find((name) => name === params.get('lighting')) ?? null;
 const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?? 'full';
 
-interface Temple {
-  seek(seconds: number): void;
-  setCamera: TempleAppApi['setCamera'];
-  setLighting(preset: TimeOfDay): void;
-  setHudMode(mode: HudMode): void;
-  renderFrame(): void;
-  getStats: TempleAppApi['getStats'];
-  exportGLB(): Promise<ArrayBuffer>;
-  openSource(id: string): boolean;
+const LANGUAGE_KEY = 'beis-hamikdash:language';
+
+/** Storage can be closed to the page, for example in a private window. */
+function storedLanguage(): string | null {
+  try {
+    return window.localStorage.getItem(LANGUAGE_KEY);
+  } catch {
+    return null;
+  }
 }
+
+let lang: Lang = (params.get('lang') ?? storedLanguage()) === 'he' ? 'he' : 'en';
+
+/** The parts of index.html that show or speak words. */
+function labelPage(): void {
+  const root = document.documentElement;
+  root.lang = lang;
+  root.dir = lang === 'he' ? 'rtl' : 'ltr';
+  document.title = t(lang, 'title');
+  document.querySelector('meta[name="description"]')?.setAttribute('content', t(lang, 'description'));
+  document.getElementById('app')?.setAttribute('aria-label', t(lang, 'appLabel'));
+  const title = document.querySelector<HTMLElement>('#loader h1');
+  if (title) {
+    // The line above it already has the name in Hebrew.
+    title.hidden = lang === 'he';
+    title.textContent = t(lang, 'title');
+  }
+}
+labelPage();
+
+/** Three numbers such as `12,3.5,-8`, or null. */
+function point(name: string): [number, number, number] | null {
+  const values = (params.get(name) ?? '').split(',').map((value) => (value.trim() ? Number(value) : NaN));
+  return values.length === 3 && values.every(Number.isFinite) ? (values as [number, number, number]) : null;
+}
+
+/** A preset id, single choices such as `ulamSteps:12`, or a preset followed by choices. What it does not know, it skips. */
+function readShittah(text: string): Partial<ShittahOptions> {
+  const chosen: Record<string, unknown> = {};
+  for (const part of text.split(',')) {
+    const [key, value] = part.split(':');
+    const preset = SHITTAH_PRESETS.find(({ id }) => id === key);
+    const control = SHITTAH_CONTROLS.find((c) => c.key === key);
+    if (preset) Object.assign(chosen, preset.options);
+    else if (control) {
+      const option = control.values.find((v) => String(v) === value);
+      if (option !== undefined) chosen[control.key] = option;
+    }
+  }
+  return chosen as Partial<ShittahOptions>;
+}
+
+/** The shortest text that `readShittah` turns back into these options. Empty for the defaults. */
+function writeShittah(options: ShittahOptions): string {
+  const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== DEFAULT_SHITTAH[key]);
+  if (!changed.length) return '';
+  const preset = SHITTAH_PRESETS.find((p) => SHITTAH_CONTROLS.every(({ key }) => p.options[key] === options[key]));
+  return preset?.id ?? changed.map(({ key }) => `${key}:${options[key]}`).join(',');
+}
+
+type Temple = Required<Omit<TempleAppApi, 'ready' | 'duration'>>;
 
 function status(message: string): Promise<void> {
   const node = document.getElementById('loader-status');
@@ -202,7 +290,9 @@ async function exportModel(roots: THREE.Object3D[]): Promise<ArrayBuffer> {
  * Shafts from the high Heichal windows, unless the architecture already has
  * light shafts of its own in that hall.
  */
-function addHeichalBeams(engine: TempleEngine, architecture: THREE.Object3D): void {
+function addHeichalBeams(engine: TempleEngine, architecture: THREE.Object3D): THREE.Group {
+  const beams = new THREE.Group();
+  beams.name = 'Heichal window beams';
   const [west, east] = HEICHAL.interior.x;
   const at = new THREE.Vector3();
   let present = false;
@@ -213,10 +303,10 @@ function addHeichalBeams(engine: TempleEngine, architecture: THREE.Object3D): vo
     object.getWorldPosition(at);
     if (at.x >= amah(west) && at.x <= amah(east) && Math.abs(at.z) <= amah(14)) present = true;
   });
-  if (present) return;
+  if (present) return beams;
   for (const { x, y, z } of HEICHAL.windows) {
     const side = Math.sign(z[0] + z[1]);
-    engine.addWindowBeam({
+    const beam = engine.addWindowBeam({
       // Centre of the opening on the inner face of the wall.
       position: {
         x: amah((x[0] + x[1]) / 2),
@@ -225,7 +315,9 @@ function addHeichalBeams(engine: TempleEngine, architecture: THREE.Object3D): vo
       },
       inward: { x: 0, y: 0, z: -side },
     });
+    beams.add(beam.object);
   }
+  return beams;
 }
 
 async function boot(): Promise<Temple> {
@@ -234,25 +326,27 @@ async function boot(): Promise<Temple> {
   const ui = document.getElementById('ui');
   if (!container || !ui) throw new Error('index.html must contain #app and #ui');
 
-  await status('Raising the mountain and the sky…');
+  await status(t(lang, 'loadingMountain'));
   const engine = new TempleEngine({
     container,
     timeOfDay: startLighting ?? 'tamid_morning',
     pixelRatio: deterministic ? 1 : undefined,
     terrain: { keepClear: inStream },
+    // The engine reads `?q=` by itself. Phones and tablets start one step lower than desktops.
+    quality: !params.has('q') && !deterministic && window.matchMedia('(pointer: coarse)').matches ? 'medium' : undefined,
   });
   engine.renderer.info.autoReset = false;
   // The terrain already uses the engine's library, so everything else shares it.
   const materials = engine.materials;
 
-  await status('Preparing stone, gold and linen…');
+  await status(t(lang, 'loadingMaterials'));
   const skinMaps = await loadPhotorealisticTextures(materials, engine.renderer);
 
-  await status('Building the House…');
+  await status(t(lang, 'loadingHouse'));
   const architecture = buildTempleArchitecture(materials);
-  await status('Setting the sacred vessels…');
+  await status(t(lang, 'loadingVessels'));
   const vessels = buildSacredVessels(materials);
-  await status('The Kohanim take their places…');
+  await status(t(lang, 'loadingKohanim'));
   const kohanim = buildKohanim(materials, skinMaps);
   const modules = [architecture, vessels, kohanim];
   for (const module of modules) {
@@ -261,15 +355,166 @@ async function boot(): Promise<Temple> {
     engine.visibility.add(module.group);
   }
   engine.onAtmosphere((state) => vessels.setAtmosphere?.(state));
+  const beams = addHeichalBeams(engine, architecture.group);
+  engine.scene.add(beams);
 
-  addHeichalBeams(engine, architecture.group);
+  // Readings, guided sequences and earlier Temples. At their defaults nothing differs from the plain model.
+  const bases = { architecture: architecture.group, vessels: vessels.group, kohanim: kohanim.group };
+  const shittahVisuals = buildShittahVisuals(materials, bases);
+  const avodahSequences = buildAvodahSequences(materials, skinMaps, bases);
+  for (const extra of [shittahVisuals, avodahSequences]) {
+    engine.scene.add(extra.group);
+    engine.addAnimated(extra);
+    engine.visibility.add(extra.group);
+    engine.onAtmosphere((state) => extra.setAtmosphere?.(state));
+  }
+  const thirdTemple = [...modules.map((module) => module.group), shittahVisuals.group, avodahSequences.group, beams];
+  // Each earlier era is built when it is first shown.
+  const templeEras = buildTempleEras(materials, thirdTemple);
+  engine.scene.add(templeEras.group);
+  engine.addAnimated(templeEras);
+  engine.onAtmosphere((state) => templeEras.setAtmosphere(state));
 
   const film = new CinematicFlythrough(engine, { deterministic, lighting: startLighting });
 
+  const audio = new TempleAudio();
+
+  // ------------------------------------------------------------------------
+  // State of the scene. Every change goes through the functions below.
+  // ------------------------------------------------------------------------
+
+  let era: TempleEraId = 'bayis_shlishi';
+  let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
+  /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
+  let sequence: { id: SequenceId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice } | null = null;
+
+  const setEra = (next: TempleEraId, fly: boolean): void => {
+    if (next !== 'bayis_shlishi') exitSequence();
+    if (next !== era) {
+      era = next;
+      templeEras.setEra(next);
+      film.setEra(next);
+    }
+    if (fly) {
+      const { pos, target, fov } = TEMPLE_ERA_MAP[next].overviewCameraAmos;
+      film.flyTo(meters(pos), meters(target), fov);
+    }
+  };
+
+  const setShittah = (options: Partial<ShittahOptions>): void => {
+    const turned = options.keveshDirection !== undefined && options.keveshDirection !== shittah.keveshDirection;
+    shittah = { ...shittah, ...options };
+    shittahVisuals.apply(shittah);
+    if (turned) film.setKevesh(shittah.keveshDirection);
+    setEra('bayis_shlishi', false);
+  };
+
+  const startSequence = (id: SequenceId, index: number, playing: boolean): void => {
+    const { stages } = AVODAH_SEQUENCES[id];
+    const stage = THREE.MathUtils.clamp(Math.trunc(index) || 0, 0, stages.length - 1);
+    const { sceneState, cameraAmos: { pos, target, fov } } = stages[stage]!;
+    setEra('bayis_shlishi', false);
+    film.pause();
+    const lighting = sequence?.lighting ?? film.lighting;
+    avodahSequences.apply({ ...sceneState, active: true, sequenceId: id, stageIndex: stage });
+    film.flyTo(meters(pos), meters(target), fov);
+    film.setLighting(sceneState.lighting);
+    sequence = { id, stage, playing, seconds: 0, lighting };
+  };
+
+  const exitSequence = (): void => {
+    if (!sequence) return;
+    const { lighting } = sequence;
+    sequence = null;
+    avodahSequences.apply(DEFAULT_SEQUENCE_STATE);
+    film.setLighting(lighting);
+  };
+
+  /** Move a playing sequence on. The time of a stage starts when the camera has arrived. */
+  const advanceSequence = (dt: number): void => {
+    if (!sequence?.playing || film.flying) return;
+    const { stages } = AVODAH_SEQUENCES[sequence.id];
+    const { durationSec } = stages[sequence.stage]!;
+    sequence.seconds = Math.min(durationSec, sequence.seconds + dt);
+    if (sequence.seconds < durationSec) return;
+    if (sequence.stage + 1 < stages.length) startSequence(sequence.id, sequence.stage + 1, true);
+    else sequence.playing = false;
+  };
+
+  /** True when the viewer has left the camera of the stage, by drag, key or a flight elsewhere. */
+  const strayed = (): boolean => {
+    if (!sequence) return false;
+    const { pos, target } = AVODAH_SEQUENCES[sequence.id].stages[sequence.stage]!.cameraAmos;
+    const [eye, aim] = [new THREE.Vector3(...meters(pos)), new THREE.Vector3(...meters(target))];
+    const { position, target: look } = film.view;
+    return position.distanceTo(eye) > 0.1 || look.clone().sub(position).angleTo(aim.sub(eye)) > 0.01;
+  };
+
+  const playSequence = (playing: boolean): void => {
+    if (!sequence || sequence.playing === playing) return;
+    const { id, stage } = sequence;
+    const last = stage === AVODAH_SEQUENCES[id].stages.length - 1;
+    const over = sequence.seconds >= AVODAH_SEQUENCES[id].stages[stage]!.durationSec;
+    if (playing && last && over) startSequence(id, 0, true);
+    // Back from a look around: return to the view of the stage.
+    else if (playing && strayed()) startSequence(id, stage, true);
+    else sequence.playing = playing;
+  };
+
+  const setQuality = (quality: QualityPreset): void => {
+    engine.setQuality(quality);
+    film.refresh();
+  };
+
+  const setLanguage = (next: Lang): void => {
+    lang = next;
+    labelPage();
+    hud.setLanguage(next);
+  };
+
+  /** A link that opens the present view. Film time, or the exact camera in explore mode. */
+  const shareUrl = (): string => {
+    const query = new URLSearchParams({ lang });
+    const numbers = (v: THREE.Vector3): string => v.toArray().map((n) => String(Math.round(n * 100) / 100)).join(',');
+    if (era !== 'bayis_shlishi') query.set('era', era);
+    const readings = writeShittah(shittah);
+    if (readings) query.set('shittah', readings);
+    if (sequence) {
+      query.set('seq', sequence.id);
+      query.set('stage', String(sequence.stage));
+    } else if (film.lighting !== 'auto') {
+      query.set('lighting', film.lighting);
+    }
+    if (film.mode === 'cinematic') {
+      query.set('t', String(Math.round(film.time * 10) / 10));
+      if (!film.playing) query.set('autoplay', '0');
+    } else if (!sequence || strayed()) {
+      const { position, target: look } = film.view;
+      query.set('at', numbers(position));
+      query.set('look', numbers(look));
+      if (film.walking) query.set('walk', '1');
+      else if (film.heldFov !== null) query.set('fov', String(Math.round(film.heldFov * 10) / 10));
+      // Film light depends on the film time, which explore mode keeps.
+      if (film.lighting === 'auto' && film.time > 0) query.set('t', String(Math.round(film.time * 10) / 10));
+    }
+    query.set('q', engine.quality);
+    // Commas and colons are allowed in a query, and the link stays readable with them.
+    const text = query.toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
+    return `${window.location.origin}${window.location.pathname}?${text}`;
+  };
+
+  const ahead = new THREE.Vector3();
   /** Bring animation and interface in step with the film, without drawing. */
   const settle = () => {
+    // The film shows Bayis Shlishi on an ordinary day, whichever way it was started.
+    if (film.mode === 'cinematic') {
+      exitSequence();
+      setEra('bayis_shlishi', false);
+    }
     engine.update(0, film.elapsed);
     hud.sync();
+    engine.camera.getWorldDirection(ahead);
+    hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
   };
   let exporting: Promise<ArrayBuffer> | null = null;
   const draw = () => {
@@ -283,18 +528,49 @@ async function boot(): Promise<Temple> {
     draw();
   };
   const exportGLB = () => {
-    exporting ??= exportModel(modules.map((module) => module.group)).finally(() => {
+    const roots = [...thirdTemple, templeEras.group].filter((root) => root !== beams && root.visible);
+    exporting ??= exportModel(roots).finally(() => {
       exporting = null;
     });
     return exporting;
   };
-  const hud = new TempleHUD(ui, film, { refresh, exportGLB }, {
+  const actions: HudActions = {
+    state: {
+      get era() { return era; },
+      get shittah() { return shittah; },
+      get sequence() {
+        if (!sequence) return null;
+        const { id, stage, playing, seconds } = sequence;
+        return { id, stage, playing, progress: seconds / AVODAH_SEQUENCES[id].stages[stage]!.durationSec };
+      },
+      get quality() { return engine.quality; },
+      get sound() { return audio.isEnabled(); },
+    },
+    refresh, exportGLB, setEra, setShittah, startSequence, playSequence, exitSequence, setQuality, shareUrl,
+    setLanguage(next) {
+      setLanguage(next);
+      try {
+        window.localStorage.setItem(LANGUAGE_KEY, next);
+      } catch {
+        // Without storage the choice lasts until the page is closed.
+      }
+      // Otherwise the address would undo the choice at the next reload.
+      if (params.has('lang')) {
+        const here = new URL(window.location.href);
+        here.searchParams.set('lang', next);
+        window.history.replaceState(null, '', here);
+      }
+    },
+    toggleSound: () => audio.toggle(),
+  };
+  const hud = new TempleHUD(ui, film, actions, {
     mode: startHud,
+    lang,
     scope: params.get('letterbox') === 'scope',
   });
 
   // The hills are in the list so that they hide what stands behind them.
-  const picker = new SourcePicker([...modules.map((module) => module.group), ...(engine.terrain ? [engine.terrain.group] : [])], engine.camera);
+  const picker = new SourcePicker([...thirdTemple, templeEras.group, ...(engine.terrain ? [engine.terrain.group] : [])], engine.camera);
   const inspector = new SceneInspector({
     canvas: engine.renderer.domElement,
     picker,
@@ -302,6 +578,7 @@ async function boot(): Promise<Temple> {
     hover: (id, x, y) => hud.showTip(id ? SOURCE_MAP[id]! : null, x, y),
     open: (id) => {
       film.pause();
+      playSequence(false);
       hud.openSource(id);
       refresh();
     },
@@ -317,12 +594,29 @@ async function boot(): Promise<Temple> {
   engine.resize();
 
   // Bake every light preset now, so no film cut stalls later.
-  await status('Lighting the morning…');
+  await status(t(lang, 'loadingLight'));
   for (const preset of TIMES_OF_DAY) {
     engine.setTimeOfDay(preset);
-    await status('Lighting the morning…');
+    await status(t(lang, 'loadingLight'));
   }
   film.seek(startTime);
+  // What the address asks for. The camera comes last, because the rest may move it.
+  setShittah(readShittah(params.get('shittah') ?? ''));
+  const startEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id ?? 'bayis_shlishi';
+  if (startEra !== 'bayis_shlishi') setEra(startEra, true);
+  const asked = params.get('seq') ?? '';
+  if (Object.hasOwn(AVODAH_SEQUENCES, asked)) startSequence(asked as SequenceId, Number(params.get('stage') ?? 0), false);
+  film.land();
+  const [at, look] = [point('at'), point('look')];
+  if (at) {
+    const held = params.has('fov') ? THREE.MathUtils.clamp(Number(params.get('fov')) || 46, 15, 100) : undefined;
+    // Without a point to look at, look west, towards the House.
+    film.setCamera(at, look ?? [at[0] - 10, at[1], at[2]], held);
+  }
+  if (params.get('walk') === '1') {
+    film.setWalking(true);
+    film.land();
+  }
   await engine.renderer.compileAsync(engine.scene, engine.camera);
   await Promise.all([
     document.fonts.load('500 16px "Cinzel Variable"'),
@@ -336,14 +630,18 @@ async function boot(): Promise<Temple> {
   document.body.classList.add('is-ready');
 
   if (!deterministic) {
-    if (autoplay) film.play();
+    if (autoplay && film.mode === 'cinematic') film.play();
     let last: number | null = null;
     engine.renderer.setAnimationLoop((now: number) => {
       // Clamp long gaps, so a background tab does not skip part of the film.
       const dt = last === null ? 0 : Math.min(0.25, Math.max(0, (now - last) / 1000));
       last = now;
       film.update(dt);
+      advanceSequence(dt);
       settle();
+      const stage = sequence && AVODAH_SEQUENCES[sequence.id].stages[sequence.stage]!;
+      // The sound rig gives the trumpet signal itself when a stage that has one begins.
+      audio.update(engine.camera.position, { era, stageId: stage?.id ?? null });
       draw();
       if (!lastView.equals(engine.camera.matrixWorld)) {
         lastView.copy(engine.camera.matrixWorld);
@@ -376,6 +674,37 @@ async function boot(): Promise<Temple> {
     }),
     exportGLB,
     openSource: (id) => hud.openSource(id),
+    openTab: (tab) => hud.openTab(tab),
+    setLanguage(next) {
+      setLanguage(next);
+      settle();
+    },
+    setEra(next) {
+      setEra(next, true);
+      settle();
+    },
+    setShittah(options) {
+      setShittah(typeof options === 'string' ? readShittah(options) : options);
+      settle();
+    },
+    startSequence(id, stageIndex = 0) {
+      startSequence(id, stageIndex, false);
+      settle();
+    },
+    exitSequence() {
+      exitSequence();
+      settle();
+    },
+    setQuality(quality) {
+      setQuality(quality);
+      settle();
+    },
+    setWalking(on) {
+      const done = film.setWalking(on);
+      settle();
+      return done;
+    },
+    getShareUrl: shareUrl,
   };
 }
 
@@ -391,7 +720,9 @@ const ready = boot().then(
   },
   (error: unknown) => {
     document.body.classList.add('is-failed');
-    void status(`The view could not load: ${error instanceof Error ? error.message : String(error)}`);
+    // The text of an error is in English, so the Hebrew page leaves it to the console.
+    const reason = lang === 'en' ? `: ${error instanceof Error ? error.message : String(error)}` : '';
+    void status(t(lang, 'loadingFailed') + reason);
     console.error(error);
     throw error;
   },
@@ -408,4 +739,13 @@ window.__TEMPLE_APP__ = {
   getStats: () => built().getStats(),
   exportGLB: () => built().exportGLB(),
   openSource: (id) => built().openSource(id),
+  openTab: (tab) => built().openTab(tab),
+  setLanguage: (next) => built().setLanguage(next),
+  setEra: (era) => built().setEra(era),
+  setShittah: (options) => built().setShittah(options),
+  startSequence: (id, stageIndex) => built().startSequence(id, stageIndex),
+  exitSequence: () => built().exitSequence(),
+  setQuality: (quality) => built().setQuality(quality),
+  setWalking: (on) => built().setWalking(on),
+  getShareUrl: () => built().getShareUrl(),
 };

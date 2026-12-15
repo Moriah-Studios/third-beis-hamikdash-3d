@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { tagSource } from '../engine/sourceTags';
 import { simplifyGeometry } from '../engine/visibility';
 import { AMAH, ETZBA, KEVESH, KOHANIM_STATIONS, meters } from '../data/dimensions';
-import type { Activity, Garment, Station } from '../data/dimensions';
+import type { Activity, Garment } from '../data/dimensions';
 import type { MaterialLibrary } from '../materials/textures';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 
@@ -45,7 +45,7 @@ const linear = (hex: number): RGB => {
 };
 
 /** Deterministic random numbers (mulberry32). */
-function randomFrom(seed: number): () => number {
+export function randomFrom(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -56,7 +56,7 @@ function randomFrom(seed: number): () => number {
 }
 
 /** Smooth curve through sorted [x, y] points (Hermite with limited slopes, so it never overshoots). */
-function curve(points: readonly (readonly [number, number])[]): (x: number) => number {
+export function curve(points: readonly (readonly [number, number])[]): (x: number) => number {
   const p = [...points].sort((a, b) => a[0] - b[0]);
   const n = p.length;
   const d = p.slice(1).map((q, i) => (q[1] - p[i]![1]) / (q[0] - p[i]![0]));
@@ -103,7 +103,7 @@ interface GridOptions {
 }
 
 /** Collects smooth-shaded surfaces and writes them out as one geometry. */
-class Sculpt {
+export class Sculpt {
   private readonly pos: number[] = [];
   private readonly nor: number[] = [];
   private readonly uvs: number[] = [];
@@ -407,7 +407,7 @@ function transportFrames(path: readonly V3[]): Frame[] {
   return out;
 }
 
-const place = (x: number, y: number, z: number, sx = 1, sy = sx, sz = sx): THREE.Matrix4 =>
+export const place = (x: number, y: number, z: number, sx = 1, sy = sx, sz = sx): THREE.Matrix4 =>
   new THREE.Matrix4().makeScale(sx, sy, sz).setPosition(x, y, z);
 
 /** Matrix whose Y axis points along `dir`. */
@@ -416,7 +416,7 @@ function along(origin: V3, dir: V3, scale = 1): THREE.Matrix4 {
   return new THREE.Matrix4().compose(origin, q, v3(scale, scale, scale));
 }
 
-function spline(points: readonly V3[], steps: number): V3[] {
+export function spline(points: readonly V3[], steps: number): V3[] {
   return new THREE.CatmullRomCurve3([...points], false, 'centripetal').getPoints(steps);
 }
 
@@ -458,14 +458,34 @@ const GARMENT_SOURCES: Readonly<Record<string, string>> = {
   'Ephod rings and chains': 'ephod',
   'Shoham stones': 'ephod',
   Meil: 'meil',
+  'Meil binding': 'meil',
   Paamonim: 'meil',
+  Rimonim: 'meil',
   'Meil armhole L': 'meil',
   'Meil armhole R': 'meil',
-  'Rimonim and cords': 'meil',
+  'Techeiles cords': 'choshen_mishpat',
 };
 
+/** Service of the Kohen Gadol on Yom Kippur. He has no station in the blueprint for it. */
+export type YomKippurPose =
+  /** Both hands pressed on the head of the offering, for Semicha and Viduy. */
+  | 'viduy'
+  /** Hands spread to heaven at the height of the shoulders. */
+  | 'prayer'
+  /** The fire-pan in his right hand and the ladle of Ketores in his left. Yoma 5:1. */
+  | 'ketores_lifnim'
+  /** The basin in his left hand and the first finger of his right hand stretched out. Yoma 5:3–4. */
+  | 'sprinkling';
+type Pose = Activity | YomKippurPose;
+/** The four white garments replace the eight of gold. Vayikra 16:4. */
+type Garb = Garment | 'kohen_gadol_lavan';
+
 /** Torah source entry for what a figure holds or does. His garments have their own. */
-const ACTIVITY_SOURCES: Readonly<Record<Activity, string>> = {
+const ACTIVITY_SOURCES: Readonly<Record<Pose, string>> = {
+  viduy: 'kohen_gadol',
+  prayer: 'kohen_gadol',
+  ketores_lifnim: 'avodah_ketores',
+  sprinkling: 'avodah_mizrak',
   incense_offering: 'avodah_ketores',
   menorah_tending: 'avodah_menorah',
   shulchan_service: 'avodah_shulchan',
@@ -489,7 +509,7 @@ const FIGURE_SOURCES: Partial<Readonly<Record<Activity, string>>> = {
   gate_guard: 'avodah_guards',
 };
 
-const CASTS_NOTHING = /^(Eyes|Tzitz|Choshen|Shoham|Ephod rings|Avnet knot|Paamonim|Rimonim|Meil armhole)/;
+const CASTS_NOTHING = /^(Eyes|Tzitz|Choshen|Shoham|Ephod rings|Avnet knot|Paamonim|Rimonim|Techeiles cords|Meil armhole|Meil binding)/;
 
 // ---------------------------------------------------------------------------
 // The head
@@ -1143,7 +1163,7 @@ function normalFromHeight(height: Float32Array, w: number, h: number, strength: 
 const mirrored = (x: number): number => Math.abs(euclideanModulo(x + 1, 2) - 1);
 const skinUV = (a: number, b: number): readonly [number, number] => [0.025 + 0.135 * mirrored(a), 0.1 + 0.17 * mirrored(b)];
 
-type HandPose = 'relaxed' | 'grip' | 'support' | 'blessing' | 'pluck' | 'rest';
+type HandPose = 'relaxed' | 'grip' | 'support' | 'blessing' | 'pluck' | 'rest' | 'finger';
 interface HandShape {
   /** Bend at the three joints of index, middle, ring and little finger. */
   readonly bend: readonly (readonly [number, number, number])[];
@@ -1177,6 +1197,11 @@ const HANDS: Readonly<Record<HandPose, HandShape>> = {
   rest: {
     bend: [[0.16, 0.2, 0.12], [0.18, 0.22, 0.13], [0.2, 0.24, 0.14], [0.24, 0.26, 0.15]],
     fan: [0.05, 0.01, -0.03, -0.08], thumb: [0.66, -0.2, 0.72], thumbBend: 0.15,
+  },
+  // The first finger sprinkles and the others stay folded.
+  finger: {
+    bend: [[0.05, 0.08, 0.05], [0.95, 1.25, 0.7], [1.05, 1.32, 0.75], [1.1, 1.3, 0.75]],
+    fan: [0.02, 0, -0.03, -0.06], thumb: [0.44, -0.66, 0.6], thumbBend: 0.5,
   },
 };
 /** Where a held shaft crosses the hand: forward of the wrist, and out from the palm. */
@@ -1975,8 +2000,13 @@ function braidedChain(gold: Sculpt, path: readonly V3[], detail: Detail): void {
 interface Regalia {
   /** Wires, rings and chains of the Ephod. */
   gold: Sculpt;
-  /** Bells and neck binding of the Me'il. */
-  bells: Sculpt;
+  /** Neck binding of the Me'il. */
+  binding: Sculpt;
+  /** Both readings of the hem. Zevachim 88b. */
+  bells72: Sculpt;
+  rimonim72: Sculpt;
+  bells36: Sculpt;
+  rimonim36: Sculpt;
   /** Borders and stone settings of the Choshen. */
   settings: Sculpt;
   gems: Sculpt;
@@ -1992,7 +2022,7 @@ interface Regalia {
 function buildRegalia(detail: Detail, seed: number): Regalia {
   const near = detail.id === 'near';
   const gold = new Sculpt(3);
-  const bells = new Sculpt(3);
+  const binding = new Sculpt(3);
   const settings = new Sculpt(3);
   const gems = new Sculpt();
   const shoham = new Sculpt();
@@ -2010,40 +2040,46 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     const n = detail.wrap;
     target.tube(Array.from({ length: n + 1 }, (_, k) => garmentPoint((k / n) * TAU, y, out, new THREE.Vector3())), () => wire, near ? 8 : 4);
   };
-  rim(1.4665, meilOut(1.4665) - 0.001, 0.0032, bells);
-  rim(1.461, meilOut(1.461) + 0.0012, 0.0018, bells);
+  rim(1.4665, meilOut(1.4665) - 0.001, 0.0032, binding);
+  rim(1.461, meilOut(1.461) + 0.0012, 0.0018, binding);
 
-  // Golden bells and woven pomegranates, alternating around the hem.
-  const pairs = 36;
-  for (let k = 0; k < pairs * 2; k++) {
-    const theta = (k / (pairs * 2)) * TAU;
-    const d = pleats(theta, MEIL_HEM, seed);
-    garmentPoint(theta, MEIL_HEM, d.out + meilOut(MEIL_HEM), p);
-    p.y += 0.014 * Math.cos(theta) * (1 - smoothstep(MEIL_HEM, 0.03, 0.35));
-    const m = clothMorph(theta, MEIL_HEM, false);
-    if (k % 2 === 0) {
-      bells.rigid = m;
-      const at = place(p.x, p.y - 0.02, p.z);
-      bells.turned([[0.0004, 0.0175], [0.0018, 0.0168], [0.0032, 0.0145], [0.0052, 0.0118], [0.0062, 0.008], [0.0068, 0.004], [0.0084, 0.0008], [0.0086, 0], [0.0074, 0.0006], [0.0058, 0.005], [0.0002, 0.0125]].map(([r, y]) => [r!, y!] as const), near ? 16 : 7, at);
-      bells.blob(place(p.x, p.y - 0.0205, p.z, 0.0023), near ? 8 : 5);
-      if (near) bells.tube([v3(p.x, p.y - 0.0035, p.z), v3(p.x, p.y + 0.0015, p.z)], () => 0.0011, 5);
-    } else {
-      wool.rigid = m;
-      const colours = [TECHEILES, ARGAMAN, TOLAAS];
-      const sides = near ? 18 : 9;
-      const turn = k * 0.7;
-      wool.turned([[0, 0], [0.0052, 0.0012], [0.0088, 0.005], [0.0101, 0.0098], [0.0088, 0.0146], [0.0052, 0.018], [0.0028, 0.0195], [0.0036, 0.0222], [0.0005, 0.0205]].map(([r, y]) => [r!, y!] as const),
-        sides, place(p.x, p.y - 0.0225, p.z), {
-          color: (i, a) => {
-            const c = colours[euclideanModulo(Math.floor(((a + turn) / TAU) * 6 + i * 0.34), 3)]!;
-            return mul(c, 1.25 - 0.3 * (i % 2));
-          },
-          radius: (_, a) => 1 + 0.06 * Math.cos(a * 6 + turn),
-        });
+  // Golden bells and woven pomegranates, alternating around the hem. `size` is relative to a hem
+  // of 36 pairs. `drop` hangs the bells on longer loops, below and between the fruits.
+  const hem = (pairs: number, size: number, drop: number): [bells: Sculpt, rimonim: Sculpt] => {
+    const bells = new Sculpt(3);
+    const rimonim = new Sculpt(3);
+    for (let k = 0; k < pairs * 2; k++) {
+      const theta = (k / (pairs * 2)) * TAU;
+      const d = pleats(theta, MEIL_HEM, seed);
+      garmentPoint(theta, MEIL_HEM, d.out + meilOut(MEIL_HEM), p);
+      p.y += 0.014 * Math.cos(theta) * (1 - smoothstep(MEIL_HEM, 0.03, 0.35));
+      const m = clothMorph(theta, MEIL_HEM, false);
+      if (k % 2 === 0) {
+        bells.rigid = m;
+        const low = p.y - drop;
+        const at = place(p.x, low - 0.02 * size, p.z);
+        bells.turned([[0.0004, 0.0175], [0.0018, 0.0168], [0.0032, 0.0145], [0.0052, 0.0118], [0.0062, 0.008], [0.0068, 0.004], [0.0084, 0.0008], [0.0086, 0], [0.0074, 0.0006], [0.0058, 0.005], [0.0002, 0.0125]].map(([r, y]) => [r! * size, y! * size] as const), near ? 16 : 7, at);
+        bells.blob(place(p.x, low - 0.0205 * size, p.z, 0.0023 * size), near ? 8 : 5);
+        if (near) bells.tube([v3(p.x, low - 0.0035 * size, p.z), v3(p.x, p.y + 0.0015, p.z)], () => 0.0011, 5);
+      } else {
+        rimonim.rigid = m;
+        const colours = [TECHEILES, ARGAMAN, TOLAAS];
+        const sides = near ? 18 : 9;
+        const turn = k * 0.7;
+        rimonim.turned([[0, 0], [0.0052, 0.0012], [0.0088, 0.005], [0.0101, 0.0098], [0.0088, 0.0146], [0.0052, 0.018], [0.0028, 0.0195], [0.0036, 0.0222], [0.0005, 0.0205]].map(([r, y]) => [r! * size, y! * size] as const),
+          sides, place(p.x, p.y - 0.0225 * size, p.z), {
+            color: (i, a) => {
+              const c = colours[euclideanModulo(Math.floor(((a + turn) / TAU) * 6 + i * 0.34), 3)]!;
+              return mul(c, 1.25 - 0.3 * (i % 2));
+            },
+            radius: (_, a) => 1 + 0.06 * Math.cos(a * 6 + turn),
+          });
+      }
     }
-  }
-  bells.rigid = null;
-  wool.rigid = null;
+    return [bells, rimonim];
+  };
+  const [bells72, rimonim72] = hem(72, 0.82, 0.0165);
+  const [bells36, rimonim36] = hem(36, 1, 0);
 
   // Ephod: an apron over the back and hips, open in front.
   const weave = (theta: number, y: number): readonly [number, number] => [y / 0.16, (theta * 0.185) / 0.16];
@@ -2211,7 +2247,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     const up = new THREE.Vector3().crossVectors(normal, right);
     setStone(gems, settings, stone, { centre, right, up, normal, halfW: STONE_W * size, halfH: STONE_H * size, rise: 0.0062 }, detail);
   }
-  return { gold, bells, settings, gems, shoham, ephod, choshen, techeiles, wool };
+  return { gold, binding, bells72, rimonim72, bells36, rimonim36, settings, gems, shoham, ephod, choshen, techeiles, wool };
 }
 
 const TZITZ_SPAN = 1.42;
@@ -2334,7 +2370,7 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
 // Things the figures hold
 // ---------------------------------------------------------------------------
 
-type PropMaterial = 'gold' | 'silver' | 'wood' | 'bronze' | 'matte';
+type PropMaterial = 'gold' | 'silver' | 'wood' | 'bronze' | 'matte' | 'ember';
 type Props = Partial<Record<PropMaterial, Sculpt>>;
 
 class PropKit {
@@ -2359,14 +2395,42 @@ function heap(kit: PropKit, at: V3, radius: number, height: number, colour: RGB,
   });
 }
 
+/** Live coals from the altar: glowing lumps among others that have burnt dark. */
+function liveCoals(kit: PropKit, at: V3, radius: number): void {
+  const rand = randomFrom(31);
+  const n = kit.near ? 46 : 18;
+  for (let i = 0; i < n; i++) {
+    const r = radius * Math.sqrt((i + 0.5) / n) * 0.9;
+    const a = i * 2.4;
+    const size = radius * (0.15 + 0.08 * rand());
+    const lump = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3))
+      .scale(v3(size, size * (0.65 + 0.3 * rand()), size * (0.8 + 0.4 * rand())))
+      .setPosition(at.x + Math.cos(a) * r, at.y + radius * 0.2 * (1 - (r / radius) ** 2) + 0.006 * rand(), at.z + Math.sin(a) * r);
+    const k = 0.5 + 0.8 * rand();
+    if (i % 3) kit.of('ember').blob(lump, kit.near ? 7 : 5, [0.5 * k, 0.16 * k, 0.06 * k]);
+    else kit.of('matte').blob(lump, kit.near ? 7 : 5, [0.07 * k, 0.05 * k, 0.045 * k]);
+  }
+}
+
+/** Kaf: a golden ladle heaped with finely ground Ketores. */
+function ketoresLadle(kit: PropKit, bowl: V3, end: V3): void {
+  const gold = kit.of('gold');
+  gold.turned([[0, -0.03], [0.02, -0.029], [0.04, -0.02], [0.053, -0.002], [0.057, 0.014], [0.0605, 0.017], [0.0595, 0.0195], [0.055, 0.017], [0.05, -0.001], [0.037, -0.016], [0, -0.024]], kit.sides, place(bowl.x, bowl.y, bowl.z));
+  const rim = v3(0, 0.012, -0.056).add(bowl);
+  gold.tube(spline([rim, rim.clone().lerp(end, 0.2).add(v3(0, 0.007, 0)), rim.clone().lerp(end, 0.6), end], kit.near ? 24 : 7),
+    (t) => 0.0068 + 0.0018 * bell(t, 0.03, 0.07) + 0.0014 * bell(t, 0.26, 0.02) + 0.0042 * bell(t, 1, 0.045), kit.near ? 12 : 6, { domeEnd: true });
+  heap(kit, v3(bowl.x, bowl.y + 0.009, bowl.z), 0.051, 0.027, [0.34, 0.19, 0.095], 12);
+}
+
 /** Golden fire-pan with a long handle. The pan is at `pan`, the handle runs back to `end`. */
-function machtah(kit: PropKit, pan: V3, end: V3): void {
+function machtah(kit: PropKit, pan: V3, end: V3, live = false): void {
   const gold = kit.of('gold');
   gold.turned([[0, 0], [0.05, 0.001], [0.07, 0.006], [0.079, 0.018], [0.083, 0.038], [0.0895, 0.0425], [0.0895, 0.0455], [0.084, 0.0465], [0.079, 0.042], [0.0745, 0.02], [0.066, 0.009], [0, 0.005]], kit.sides, place(pan.x, pan.y - 0.022, pan.z));
   const rim = v3(0, 0.012, -0.08).add(pan);
   gold.tube(spline([rim, rim.clone().lerp(end, 0.12).add(v3(0, 0.006, 0)), rim.clone().lerp(end, 0.5), end], kit.near ? 28 : 8),
     (t) => 0.0085 + 0.002 * bell(t, 0.02, 0.06) + 0.0016 * bell(t, 0.2, 0.015) + 0.0016 * bell(t, 0.24, 0.015) + 0.0045 * bell(t, 1, 0.035), kit.near ? 14 : 7, { domeEnd: true });
-  heap(kit, v3(pan.x, pan.y + 0.0, pan.z), 0.074, 0.026, [0.2, 0.085, 0.035], 4);
+  if (live) liveCoals(kit, v3(pan.x, pan.y - 0.002, pan.z), 0.076);
+  else heap(kit, v3(pan.x, pan.y + 0.0, pan.z), 0.074, 0.026, [0.2, 0.085, 0.035], 4);
 }
 
 /** A bowl with a pointed base, so it cannot be set down while the blood service lasts. Pesachim 64a. */
@@ -2562,8 +2626,42 @@ function lipsAt(posture: Posture, pitch: number): V3 {
   return pivot.add(v3(0, EYE_ABOVE_PIVOT - 0.0672, 0.012 + 0.0985).applyAxisAngle(v3(1, 0, 0), pitch));
 }
 
-function poseFor(activity: Activity, garment: Garment, variant: number): PoseSpec {
+function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
   switch (activity) {
+    case 'viduy': {
+      const right: Hold = { at: v3(-0.092, 1.215, 0.415), forward: v3(0.16, -0.3, 0.94), thumb: v3(1, 0.05, -0.15), hand: 'rest', pole: v3(-0.85, -0.5, -0.2) };
+      return { body: { lean: 0.17 }, headPitch: 0.2, feet: STANCE, joint: true, carrier: 'body', right, left: mirrorHold(right) };
+    }
+    case 'prayer': {
+      // Palms up. The Kohen Gadol does not lift his hands above the Tzitz. Tamid 7:2.
+      const right: Hold = { at: v3(-0.262, 1.285, 0.285), forward: v3(0.02, 0.62, 0.78), thumb: v3(-1, 0.12, 0.05), hand: 'support', pole: v3(-0.35, -1, -0.25) };
+      return { body: { lean: 0 }, headPitch: -0.12, feet: STANCE, joint: false, carrier: 'body', right, left: mirrorHold(right) };
+    }
+    case 'ketores_lifnim': {
+      const pan = v3(-0.115, 1.085, 0.6);
+      const panEnd = v3(-0.165, 1.05, 0.215);
+      const bowl = v3(0.135, 1.135, 0.455);
+      const bowlEnd = v3(0.18, 1.1, 0.205);
+      const hold = (tip: V3, end: V3, f: number, s: number): Hold => ({
+        at: tip.clone().lerp(end, f), forward: v3(-s * 0.86, 0.12, 0.35), thumb: tip.clone().sub(end).normalize(), hand: 'grip',
+        pole: v3(s * 0.75, -0.35, -0.55), grips: true,
+      });
+      return {
+        body: { lean: 0.05 }, headPitch: 0.16, feet: STANCE, joint: false, carrier: 'right',
+        right: hold(pan, panEnd, 0.6, -1), left: hold(bowl, bowlEnd, 0.6, 1),
+        props: { name: 'Machtah with live coals', build: (kit) => machtah(kit, pan, panEnd, true) },
+        second: { name: 'Kaf with Ketores', carrier: 'left', build: (kit) => ketoresLadle(kit, bowl, bowlEnd) },
+      };
+    }
+    case 'sprinkling': {
+      const bowl = v3(0.125, 1.11, 0.3);
+      return {
+        body: { lean: 0.06 }, headPitch: 0.12, feet: { left: [0.1, -0.05, 0.18], right: [-0.1, 0.06, -0.08] }, joint: false, carrier: 'left',
+        right: { at: v3(-0.175, 1.245, 0.43), forward: v3(0.1, -0.05, 0.99), thumb: v3(0.9, 0.35, 0), hand: 'finger', pole: v3(-0.7, -0.75, -0.1) },
+        left: { at: v3(0.19, 1.052, 0.205), forward: v3(-0.5, 0.1, 0.86), thumb: v3(0.75, 0.66, 0.2), hand: 'support', pole: v3(0.75, -0.4, -0.5) },
+        props: { name: 'Mizrak', build: (kit) => mizrak(kit, bowl, 'gold') },
+      };
+    }
     case 'incense_offering': {
       // The golden altar is 0.48 m ahead and 0.96 m high. The pan is held over its near edge.
       const pan = v3(0, 1.075, 0.585);
@@ -2600,10 +2698,13 @@ function poseFor(activity: Activity, garment: Garment, variant: number): PoseSpe
     case 'altar_fire': {
       if (variant % 3 === 1) {
         const dir = v3(0.12, -0.78, 0.74).normalize();
-        const top = v3(-0.115, 1.385, 0.1);
+        // The Ephod and Choshen need more room in front of the chest.
+        const top = v3(-0.115, 1.385, garment === 'kohen_gadol' ? 0.175 : 0.1);
         const hold = (d: number): V3 => top.clone().addScaledVector(dir, d);
         return {
-          body: { lean: 0.2 }, headPitch: 0.4, feet: { left: [0.11, 0.07, 0.15], right: [-0.12, -0.08, -0.35] }, joint: true, carrier: 'arms',
+          body: { lean: 0.2 }, headPitch: 0.4, joint: true, carrier: 'arms',
+          // His Kesones is cut closer under the Me'il, so he takes a shorter step.
+          feet: { left: [0.11, 0.07, 0.15], right: [-0.12, -0.08, garment === 'kohen_gadol' ? -0.14 : -0.35] },
           right: { at: hold(0.14), forward: v3(0.75, 0.3, 0.25), thumb: dir, hand: 'grip', pole: ELBOW_OUT, grips: true },
           left: { at: hold(0.46), forward: v3(-0.8, 0.05, 0.2), thumb: dir, hand: 'grip', pole: v3(0.75, -0.3, -0.3), grips: true },
           props: { name: 'Magreifah', build: (kit) => emberRake(kit, top, dir, 1.5) },
@@ -2718,6 +2819,8 @@ interface Wardrobe {
   readonly eye: Readonly<Record<ScanName, THREE.Material>>;
   readonly hair: Readonly<Record<ScanName, HairSet>>;
   readonly linen: THREE.Material;
+  /** Bleached linen of the Bigdei Lavan. */
+  readonly lavan: THREE.Material;
   readonly leviLinen: THREE.Material;
   readonly avnet: THREE.Material;
   readonly leviSash: THREE.Material;
@@ -2795,6 +2898,14 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     name, color, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
     roughness: 0.84, sheen: 0.65, sheenRoughness: 0.72, sheenColor: new THREE.Color(0xffffff),
   });
+  // Linen of Pelusium and India, washed to a pure white (Yoma 3:7). The photograph is cream, so a slightly cool tint clears it.
+  const lavan = (): THREE.Material => {
+    const m = linen('bigdei-lavan', 0xffffff) as THREE.MeshPhysicalMaterial;
+    m.color.setRGB(1.08, 1.09, 1.12);
+    m.sheen = 0.9;
+    m.roughness = 0.78;
+    return m;
+  };
   // The library's weave gives the wool its thread relief. The colour is pure Techeiles.
   const weave = materials.meilTecheiles;
   // The library weave, toned so that gold does not outweigh the blue, purple and scarlet at a distance.
@@ -2814,6 +2925,7 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       young: hairSet('young', '#130e0b', [['#1f1712', 38], ['#2b1f18', 34], ['#3a2a20', 22], ['#4c3728', 6]], 0x846650),
     },
     linen: linen('kesones', 0xfffcf4),
+    lavan: lavan(),
     leviLinen: linen('levi-robe', 0xf7ead0),
     avnet: physical({
       name: 'avnet', color: 0xe6e2ea, map: maps.avnetEmbroidery, normalMap: maps.normalFromAlbedo(maps.avnetEmbroidery, 1.8), side: THREE.DoubleSide,
@@ -2841,6 +2953,7 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       wood: materials.lebanonCedar,
       bronze: materials.corinthianBronze,
       matte: physical({ name: 'grains', roughness: 0.9 }),
+      ember: physical({ name: 'live-coals', roughness: 0.9, emissive: 0xff4a12, emissiveIntensity: 1.5 }),
     },
   };
 }
@@ -2856,6 +2969,12 @@ interface Look {
   /** Breadth, height and depth of the head, so no two men share one face. */
   readonly build: readonly [number, number, number];
 }
+
+/** What the workshop needs to know of a man to build him. */
+type Role = { readonly garment: Garb; readonly activity: Pose };
+
+/** Names of the two groups with the bells and pomegranates on every Me'il. */
+export const MEIL_HEMS = { rambam_72: 'meil_hem_rambam_72', rashi_36: 'meil_hem_rashi_36' } as const;
 
 interface Rig {
   readonly root: THREE.Group;
@@ -2890,9 +3009,10 @@ class FigureWorkshop {
   }
 
   /** `cell` above 0 merges corners of the built parts, for figures far away. */
-  rig(station: Station, variant: number, look: Look, detail: Detail, cell = 0): Rig {
+  rig(station: Role, variant: number, look: Look, detail: Detail, cell = 0): Rig {
     const { garment, activity } = station;
     const { wardrobe: w } = this;
+    const lavan = garment === 'kohen_gadol_lavan';
     const gadol = garment === 'kohen_gadol';
     const levi = garment === 'levi';
     const spec = poseFor(activity, garment, variant);
@@ -2924,7 +3044,7 @@ class FigureWorkshop {
     };
 
     // Robe.
-    const linen = levi ? w.leviLinen : w.linen;
+    const linen = levi ? w.leviLinen : lavan ? w.lavan : w.linen;
     const blue = mul(linear(0x2b5c96), 1.1);
     const border = (y: number): RGB => (levi && ((y < 0.135 && y > 0.1) || (y < 0.088 && y > 0.074) || y > 1.4625) ? blue : WHITE);
     const targets = walking ? 5 : 3;
@@ -2953,7 +3073,7 @@ class FigureWorkshop {
         posture, detail, seed, walking, slope, under: gadol, ends: bent ? [0.82, 0.86] : levi ? [0.74, 0.8] : [0.3, 0.36],
       });
       return sculpt.build();
-    }), sashKind === 'levi' ? w.leviSash : w.avnet, true);
+    }), sashKind === 'levi' ? w.leviSash : lavan ? w.lavan : w.avnet, true);
 
     if (gadol) {
       const part = (name: keyof Regalia): THREE.BufferGeometry => this.make(`regalia-${name}|${id}`, () => {
@@ -2976,8 +3096,17 @@ class FigureWorkshop {
       add(body, 'Choshen settings', part('settings'), w.props.gold, true);
       add(body, 'Shoham stones', part('shoham'), w.gem);
       add(body, 'Ephod rings and chains', part('gold'), w.props.gold, true);
-      add(body, 'Paamonim', part('bells'), w.props.gold, true);
-      add(body, 'Rimonim and cords', part('wool'), w.wool, true);
+      add(body, 'Meil binding', part('binding'), w.props.gold, true);
+      add(body, 'Techeiles cords', part('wool'), w.wool, true);
+      // One of the two hems shows at a time. See shittahVisuals.ts.
+      for (const [name, bells, rimonim] of [[MEIL_HEMS.rambam_72, 'bells72', 'rimonim72'], [MEIL_HEMS.rashi_36, 'bells36', 'rimonim36']] as const) {
+        const hem = new THREE.Group();
+        hem.name = name;
+        hem.visible = name === MEIL_HEMS.rambam_72;
+        body.add(hem);
+        add(hem, 'Paamonim', part(bells), w.props.gold, true);
+        add(hem, 'Rimonim', part(rimonim), w.wool, true);
+      }
     }
 
     // Head.
@@ -3013,8 +3142,8 @@ class FigureWorkshop {
       mesh.receiveShadow = true;
       skull.add(mesh);
     }
-    const style = gadol ? MITZNEFES : levi ? LEVI_TURBAN : MIGBAAS;
-    add(skull, gadol ? 'Mitznefes' : levi ? 'Turban' : 'Migbaas', this.make(`turban|${garment}|${detail.id}`, () => {
+    const style = gadol || lavan ? MITZNEFES : levi ? LEVI_TURBAN : MIGBAAS;
+    add(skull, gadol || lavan ? 'Mitznefes' : levi ? 'Turban' : 'Migbaas', this.make(`turban|${garment}|${detail.id}`, () => {
       const sculpt = new Sculpt();
       wrapTurban(sculpt, style, detail, levi ? blue : undefined);
       return sculpt.build();
@@ -3161,7 +3290,7 @@ class FigureWorkshop {
 // ---------------------------------------------------------------------------
 
 interface Figure {
-  readonly activity: Activity;
+  readonly activity: Pose;
   readonly rigs: readonly Rig[];
   readonly phase: number;
   readonly headPitch: number;
@@ -3286,6 +3415,32 @@ function animate(f: Figure, t: number): void {
       bodyRoll += 0.008 * Math.sin(beat * 0.5);
       break;
     }
+    case 'viduy':
+      // The hands keep their weight on the head of the animal.
+      armsPitch = 0;
+      bodyPitch = 0;
+      bodyRoll = 0;
+      yaw *= 0.3;
+      pitch += 0.05 * gesture(t, 11, 0.2, 0.5);
+      break;
+    case 'prayer':
+      armR = 0.02 * drift(t, 0.45, p);
+      armL = armR;
+      yaw *= 0.4;
+      pitch -= 0.05 * gesture(t, 14, 0.3, 0.5);
+      break;
+    case 'ketores_lifnim':
+      armsPitch += -0.014 * (0.5 + 0.5 * Math.sin(t * 0.4 + p));
+      yaw *= 0.3;
+      break;
+    case 'sprinkling': {
+      // One upward stroke and seven downward. Yoma 5:3.
+      const stroke = gesture(t, 2.6, p, 0.55);
+      armR = -0.1 * stroke;
+      handRPitch = -0.28 * stroke;
+      yaw *= 0.3;
+      break;
+    }
     case 'birchas_kohanim':
       armR = 0.012 * drift(t, 0.5, p);
       armL = armR;
@@ -3340,11 +3495,73 @@ const KOHEN_GADOL_HEIGHT = 1.78;
 /** Crown of the head in model space. */
 const MODEL_HEIGHT = NECK_PIVOT_Y + EYE_ABOVE_PIVOT + HEAD_TOP;
 
+/** One workshop for each material library, so that every figure shares its textures and its cached geometry. */
+const workshops = new WeakMap<MaterialLibrary, { wardrobe: Wardrobe; workshop: FigureWorkshop }>();
+function workshopFor(materials: MaterialLibrary, skinMaps: PhotorealisticSkinMaps): { wardrobe: Wardrobe; workshop: FigureWorkshop } {
+  let shared = workshops.get(materials);
+  if (!shared) {
+    const wardrobe = createWardrobe(materials, skinMaps);
+    workshops.set(materials, (shared = { wardrobe, workshop: new FigureWorkshop(wardrobe) }));
+  }
+  return shared;
+}
+
+/** All detail levels of one man at his full height, with the description of his movement. */
+function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: Look, height: number, phase: number): { figure: THREE.Group; motion: Figure } {
+  const figure = new THREE.Group();
+  figure.scale.setScalar(height / MODEL_HEIGHT);
+  const lod = new THREE.LOD();
+  lod.name = 'body';
+  const near = workshop.rig(role, variant, look, NEAR);
+  const far = workshop.rig(role, variant, look, FAR);
+  const remote = REMOTE.map(({ cell }) => workshop.rig(role, variant, look, FAR, cell));
+  // No hysteresis: the level depends on the camera alone, so every seek draws the same frame.
+  lod.addLevel(near.root, 0);
+  lod.addLevel(far.root, LOD_DISTANCE);
+  remote.forEach((rig, i) => lod.addLevel(rig.root, REMOTE[i]!.distance));
+  figure.add(lod);
+  const spec = poseFor(role.activity, role.garment, variant);
+  return { figure, motion: { activity: role.activity, rigs: [near, far, ...remote], phase, headPitch: spec.headPitch, joint: spec.joint } };
+}
+
+const gadolLook = (wardrobe: Wardrobe): Look => ({ scan: 'gadol', skin: wardrobe.skin.gadol[0]!, beard: 'gadol', build: [1, 1, 1] });
+
+/** Measure the box that the culling and the pointer use. Call it again after a figure has moved. */
+export function updateFigureBounds(figure: THREE.Object3D): void {
+  figure.updateWorldMatrix(true, true);
+  // The culling keeps a reference to the box, so it is changed in place.
+  const box = (figure.userData.worldBounds ??= new THREE.Box3()) as THREE.Box3;
+  box.setFromObject(figure).expandByScalar(0.3);
+}
+
+/**
+ * The same Kohen Gadol as in the Heichal, for another place and time: the sculpted head, beard, hands
+ * and feet are shared. `bigdei_zahav` has the eight golden garments. `bigdei_lavan` has the four
+ * white ones alone: Kesones, Avnet and Mitznefes of bleached linen, over the breeches.
+ * Feet on y = 0, forward = +Z. Place and turn `group`, then call `updateFigureBounds`.
+ */
+export function createKohenGadolFigure(
+  materials: MaterialLibrary, skinMaps: PhotorealisticSkinMaps, mode: 'bigdei_zahav' | 'bigdei_lavan', pose: Pose = 'incense_offering',
+): BuiltKohanim {
+  const { wardrobe, workshop } = workshopFor(materials, skinMaps);
+  const garment: Garb = mode === 'bigdei_zahav' ? 'kohen_gadol' : 'kohen_gadol_lavan';
+  // Variant 1 of the altar fire holds the rake. All other poses of his have one form.
+  const { figure, motion } = assemble(workshop, { garment, activity: pose }, pose === 'altar_fire' ? 1 : 0, gadolLook(wardrobe), KOHEN_GADOL_HEIGHT, 0);
+  figure.name = `kohen_gadol_${mode}_${pose}`;
+  tagSource(figure, 'kohen_gadol');
+  const update = (elapsed: number): void => animate(motion, elapsed);
+  update(0);
+  return { group: figure, update };
+}
+
+/**
+ * Each figure is a child of the group, named after its station: 'gadol', 'ramp-0'… Its detail levels
+ * are in a child called 'body', apart from the lamp light that falls on the Kohen Gadol.
+ */
 export function buildKohanim(materials: MaterialLibrary, skinMaps: PhotorealisticSkinMaps): BuiltKohanim {
   const group = new THREE.Group();
   group.name = 'Kohanim and Leviim';
-  const wardrobe = createWardrobe(materials, skinMaps);
-  const workshop = new FigureWorkshop(wardrobe);
+  const { wardrobe, workshop } = workshopFor(materials, skinMaps);
   const figures: Figure[] = [];
   const seen = new Map<Activity, number>();
   const beards = ['full', 'medium', 'short', 'medium', 'full'] as const;
@@ -3356,32 +3573,22 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     const scan: ScanName = gadol ? 'gadol' : index % 2 ? 'kohen' : 'young';
     const tones = wardrobe.skin[scan];
     const trait = randomFrom(index * 31 + 7);
-    const look: Look = {
+    const look: Look = gadol ? gadolLook(wardrobe) : {
       scan,
       skin: tones[Math.floor(index / 2) % tones.length]!,
-      beard: gadol ? 'gadol' : beards[index % beards.length]!,
-      build: gadol || station.activity === 'trumpet_blowing' ? [1, 1, 1] : [0.955 + 0.09 * trait(), 0.975 + 0.055 * trait(), 0.97 + 0.07 * trait()],
+      beard: beards[index % beards.length]!,
+      build: station.activity === 'trumpet_blowing' ? [1, 1, 1] : [0.955 + 0.09 * trait(), 0.975 + 0.055 * trait(), 0.97 + 0.07 * trait()],
     };
 
-    const figure = new THREE.Group();
+    const own = randomFrom(index + 101)();
+    const height = gadol ? KOHEN_GADOL_HEIGHT : KOHEN_HEIGHT * (0.985 + 0.03 * own);
+    const { figure, motion } = assemble(workshop, station, variant, look, height, index * 2.399963);
+    figures.push(motion);
     figure.name = station.id;
     figure.userData = { station: station.id, activity: station.activity, garment: station.garment };
     tagSource(figure, gadol ? 'kohen_gadol' : FIGURE_SOURCES[station.activity] ?? (station.garment === 'levi' ? 'leviim_choir' : 'kohen_hedyot'));
     figure.position.set(...meters(station.position));
     figure.rotation.y = station.facing;
-    const own = randomFrom(index + 101)();
-    const height = gadol ? KOHEN_GADOL_HEIGHT : KOHEN_HEIGHT * (0.985 + 0.03 * own);
-    figure.scale.setScalar(height / MODEL_HEIGHT);
-
-    const lod = new THREE.LOD();
-    const near = workshop.rig(station, variant, look, NEAR);
-    const far = workshop.rig(station, variant, look, FAR);
-    const remote = REMOTE.map(({ cell }) => workshop.rig(station, variant, look, FAR, cell));
-    // No hysteresis: the level depends on the camera alone, so every seek draws the same frame.
-    lod.addLevel(near.root, 0);
-    lod.addLevel(far.root, LOD_DISTANCE);
-    remote.forEach((rig, i) => lod.addLevel(rig.root, REMOTE[i]!.distance));
-    figure.add(lod);
     if (gadol) {
       // The doors are behind him. The lamps of the Menorah, ahead on his left, light his face and the Choshen.
       const glow = new THREE.PointLight(MENORAH_GLOW.color, MENORAH_GLOW.power, MENORAH_GLOW.reach, 2);
@@ -3390,9 +3597,6 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       figure.add(glow);
     }
     group.add(figure);
-
-    const spec = poseFor(station.activity, station.garment, variant);
-    figures.push({ activity: station.activity, rigs: [near, far, ...remote], phase: index * 2.399963, headPitch: spec.headPitch, joint: spec.joint });
   });
 
   const update = (elapsed: number): void => {
@@ -3401,8 +3605,6 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   update(0);
   // The culling needs a box that holds each figure in every pose.
   group.updateMatrixWorld(true);
-  for (const figure of group.children) {
-    figure.userData.worldBounds = new THREE.Box3().setFromObject(figure).expandByScalar(0.3);
-  }
+  for (const figure of group.children) updateFigureBounds(figure);
   return { group, update };
 }

@@ -4,31 +4,80 @@
  *
  * The title card's opacity is computed from film time, not from CSS
  * transitions, so captured frames are repeatable.
+ *
+ * The interface is written once for each language: `setLanguage` draws it anew,
+ * so no word of the other language can be left behind. What the scene shows
+ * (era, shittah, sequence, quality, sound) belongs to main.ts. The HUD reads it
+ * from `actions.state` and asks for changes through `actions`.
  */
 import {
   AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATE, HAR_HABAYIS,
   HEICHAL, INNER_GATES, KEVESH, KIYOR, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH,
   MIZBEACH_HAZAHAV, ARON, OUTER_CHAMBERS, OUTER_GATES, BUDGET_EW, PARTITION, POI_LIST, SHULCHAN, SPRING, ULAM,
-  AMAH, amah, meters,
+  amah, meters,
 } from '../data/dimensions';
 import type { Span } from '../data/dimensions';
+import { TEMPLE_ERA_MAP } from '../data/eras';
+import type { EraCamera, TempleEraId } from '../data/eras';
+import { CHAPTER_HE, POI_HE } from '../data/i18n';
+import type { Lang } from '../data/i18n';
+import { AVODAH_SEQUENCES } from '../data/sequences';
+import type { SequenceId } from '../data/sequences';
+import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from '../data/shittos';
+import type { ShittahOptions } from '../data/shittos';
 import { CHAPTER_SOURCES, SOURCE_ENTRIES, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
 import type { CinematicFlythrough, LightingChoice } from '../cinematic/flythrough';
-import { categoryPills, findSources, sourceDetail, sourceRows } from './sourcesView';
+import { TempleMinimap } from './minimap';
+import {
+  avodahPanel, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, shittosPanel, sourceDetail, sourceRows,
+  stageBody, t, tourRows,
+} from './sourcesView';
 import type { CategoryFilter } from './sourcesView';
 
 export type HudMode = 'full' | 'cinema' | 'hidden';
 export const HUD_MODES: readonly HudMode[] = ['full', 'cinema', 'hidden'];
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high', 'ultra'];
+
+/** What the scene shows. main.ts owns it. */
+export interface SceneState {
+  readonly era: TempleEraId;
+  readonly shittah: Readonly<ShittahOptions>;
+  readonly sequence: {
+    readonly id: SequenceId;
+    readonly stage: number;
+    /** Moves on by itself when the time of the stage is over. */
+    readonly playing: boolean;
+    /** Share of the stage that has passed, 0..1. */
+    readonly progress: number;
+  } | null;
+  readonly quality: Quality;
+  readonly sound: boolean;
+}
 
 export interface HudActions {
+  readonly state: SceneState;
   /** Redraw after the user changed something. */
   refresh(): void;
   exportGLB(): Promise<ArrayBuffer>;
+  setLanguage(lang: Lang): void;
+  /** Show an era. With `fly`, go to its overview. */
+  setEra(era: TempleEraId, fly: boolean): void;
+  setShittah(options: Partial<ShittahOptions>): void;
+  startSequence(id: SequenceId, stage: number, playing: boolean): void;
+  playSequence(playing: boolean): void;
+  exitSequence(): void;
+  setQuality(quality: Quality): void;
+  /** Resolves to true when sound plays. */
+  toggleSound(): Promise<boolean>;
+  /** A link that opens the present view again. */
+  shareUrl(): string;
 }
 
 export interface HudOptions {
   mode: HudMode;
+  lang: Lang;
   /** 2.35:1 letterbox in cinema mode, instead of thin bars. */
   scope?: boolean;
 }
@@ -69,19 +118,7 @@ const DIMENSIONS: Record<string, string> = {
   skyline: `Precinct ${size(HAR_HABAYIS.size, HAR_HABAYIS.size)}`,
 };
 
-const CHAPTER_NAV: Record<string, string> = {
-  mount: 'Dawn', outer: 'East Gate', court: 'Outer Court', inner: 'Azarah', altar: 'Altar', basin: 'Basin', rings: 'North Azarah',
-  ulam: 'Ulam', heichal: 'Heichal', menorah: 'Menorah', incense: 'Kohen Gadol', table: 'Shulchan', ark: 'Ark',
-  doors: 'Doors', water: 'Water', skyline: 'Twilight',
-};
-
-const LIGHTING_LABELS: readonly (readonly [LightingChoice, string])[] = [
-  ['auto', 'Film light (auto)'],
-  ['tamid_morning', 'Morning Tamid'],
-  ['midday', 'Midday'],
-  ['tamid_afternoon', 'Afternoon Tamid'],
-  ['twilight', 'Twilight'],
-];
+const LIGHTING: readonly LightingChoice[] = ['auto', 'tamid_morning', 'midday', 'tamid_afternoon', 'twilight'];
 
 const clock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -91,43 +128,80 @@ const ramp = (from: number, to: number, x: number): number => {
   return u * u * (3 - 2 * u);
 };
 
-type DrawerTab = 'tour' | 'sources';
-
-/** The full source entry behind each point of interest of the tour. */
-const POI_SOURCE = new Map(SOURCE_ENTRIES.flatMap((e) => (e.poiId ? [[e.poiId, e.id] as const] : [])));
+type DrawerTab = 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah';
+const TABS: readonly { id: DrawerTab; label: string; hint: string }[] = [
+  { id: 'tour', label: 'tabTour', hint: 'inspectorHint' },
+  { id: 'sources', label: 'tabSources', hint: 'sourcesHint' },
+  { id: 'shittos', label: 'tabShittos', hint: 'shittosTabHint' },
+  { id: 'eras', label: 'tabEras', hint: 'erasTabHint' },
+  { id: 'avodah', label: 'tabAvodah', hint: 'avodahTabHint' },
+];
 
 interface CardContent {
   key: string;
   title: string;
   hebrew: string;
+  dimension: string;
   caption: string;
   source: string;
 }
 
-const TEMPLATE = `
+/** Words for the card over the scene, in either language, while the view stays as it was left. */
+interface Focus { key: string; serial: number; content(lang: Lang): Omit<CardContent, 'key'> }
+
+const icon = (path: string): string =>
+  `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+const ICONS = {
+  sound: icon('<path d="M3 8v4h3l4 3.5v-11L6 8z"/><path class="wave" d="M13 7.2a4 4 0 0 1 0 5.6M15.3 5a7 7 0 0 1 0 10"/><path class="mute" d="m13.2 8 4 4m0-4-4 4"/>'),
+  share: icon('<path d="M8.4 11.6a3 3 0 0 0 4.3 0l3-3a3 3 0 0 0-4.3-4.3l-1 1M11.6 8.4a3 3 0 0 0-4.3 0l-3 3a3 3 0 0 0 4.3 4.3l1-1"/>'),
+  export: icon('<path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M3.5 13v3.5h13V13"/>'),
+  hud: icon('<path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/>'),
+  more: icon('<path d="M4 6h12M4 10h12M4 14h12"/>'),
+  close: icon('<path d="m5 5 10 10M15 5 5 15"/>'),
+  prev: icon('<path d="M12.5 4.5 7 10l5.5 5.5"/>'),
+  next: icon('<path d="M7.5 4.5 13 10l-5.5 5.5"/>'),
+};
+
+function template(lang: Lang): string {
+  const w = (key: string): string => escapeHtml(t(lang, key));
+  const [unit, precinct] = t(lang, 'scale').split(' · ');
+  const options = (values: readonly string[]): string => values.map((v) => `<option value="${v}">${w(v)}</option>`).join('');
+  const iconButton = (ref: keyof typeof ICONS, label: string, hint = label): string =>
+    `<button type="button" class="hud-button hud-icon" data-ref="${ref}" title="${w(hint)}" aria-label="${w(label)}">${ICONS[ref]}<span class="hud-icon-label">${w(label)}</span></button>`;
+  return `
 <div class="hud-vignette" aria-hidden="true"></div>
 <div class="hud-bar hud-bar-top" aria-hidden="true"></div>
 <div class="hud-bar hud-bar-bottom" aria-hidden="true"></div>
 
 <header class="hud-top hud-panel">
   <div class="hud-brand">
-    <span class="hud-brand-he" lang="he" dir="rtl">בֵּית הַמִּקְדָּשׁ הַשְּׁלִישִׁי</span>
-    <span class="hud-brand-en">The Third Beis HaMikdash</span>
+    <span class="hud-brand-he" lang="he" dir="rtl">${w('brandHebrew')}</span>
+    ${lang === 'en' ? `<span class="hud-brand-en">${w('title')}</span>` : ''}
   </div>
-  <span class="hud-scale">1 Amah = ${AMAH} m · ${HAR_HABAYIS.size} × ${HAR_HABAYIS.size} Amos</span>
-  <div class="hud-tools">
-    <select class="hud-select" data-ref="lighting" aria-label="Lighting preset">
-      ${LIGHTING_LABELS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
-    </select>
-    <div class="hud-segment" role="group" aria-label="Camera mode">
-      <button type="button" data-ref="modeFilm">Film</button>
-      <button type="button" data-ref="modeExplore">Explore</button>
-    </div>
-    <button type="button" class="hud-button" data-ref="inspectorToggle" aria-expanded="false" title="Tour and points of interest (I)">Inspector</button>
-    <button type="button" class="hud-button" data-ref="sourcesToggle" aria-expanded="false" title="Torah sources for every detail (S in the film, / at any time)">Sources</button>
-    <button type="button" class="hud-button hud-button-gold" data-ref="export">Export .glb</button>
-    <button type="button" class="hud-button" data-ref="hudCycle" title="Change display (H)">HUD</button>
+  <span class="hud-scale"><span>${unit}</span> <i>·</i> <span>${precinct}</span></span>
+  <div class="hud-segment hud-modes" role="group" aria-label="${w('cameraMode')}">
+    <button type="button" data-ref="modeFilm">${w('film')}</button>
+    <button type="button" data-ref="modeExplore">${w('explore')}</button>
+    <button type="button" data-walk data-ref="walk" title="${w('walkHint')}">${w('walk')}</button>
   </div>
+  <div class="hud-segment hud-tabs" role="group" aria-label="${w('guideLabel')}">
+    ${TABS.map(({ id, label, hint }) => `<button type="button" data-open="${id}" aria-expanded="false" title="${w(hint)}">${w(label)}</button>`).join('')}
+  </div>
+  <button type="button" class="hud-button hud-guide" data-ref="guide" aria-expanded="false">${w('guide')}</button>
+  <div class="hud-extras" data-ref="extras">
+    <button type="button" class="hud-button hud-walk" data-walk title="${w('walkHint')}">${w('walk')}</button>
+    <select class="hud-select" data-ref="lighting" aria-label="${w('lighting')}" title="${w('lighting')}">${options(LIGHTING)}</select>
+    <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
+    ${iconButton('sound', 'soundOff')}
+    ${iconButton('share', 'share')}
+    ${iconButton('export', 'export')}
+    ${iconButton('hud', 'hud', 'hudHint')}
+  </div>
+  <div class="hud-segment hud-lang" role="group" aria-label="${w('language')}">
+    <button type="button" data-lang="he" lang="he" aria-pressed="${lang === 'he'}">${w('hebrew')}</button>
+    <button type="button" data-lang="en" aria-pressed="${lang === 'en'}">${w('langEn')}</button>
+  </div>
+  <button type="button" class="hud-button hud-icon hud-more" data-ref="more" aria-expanded="false" title="${w('more')}" aria-label="${w('more')}">${ICONS.more}</button>
 </header>
 
 <section class="hud-card" data-ref="card" aria-live="polite">
@@ -138,49 +212,52 @@ const TEMPLATE = `
   <p class="hud-card-source" data-ref="cardSource"></p>
 </section>
 
-<p class="hud-help" data-ref="help">Click any detail for its Torah sources · drag to look · scroll to zoom · W A S D move · Q E down and up · Shift faster</p>
+<section class="hud-stage hud-panel" data-ref="stage" aria-label="${w('avodahTitle')}" hidden>
+  <header>
+    <p data-ref="stageCount"></p>
+    <button type="button" class="hud-button" data-ref="stageExit">${w('exitSequence')}</button>
+  </header>
+  <div class="stage-body" data-ref="stageBody" aria-live="polite"></div>
+  <footer>
+    <button type="button" class="hud-button hud-icon" data-ref="stagePrev" title="${w('prevStage')}" aria-label="${w('prevStage')}">${ICONS.prev}</button>
+    <button type="button" class="hud-play" data-ref="stagePlay"></button>
+    <button type="button" class="hud-button hud-icon" data-ref="stageNext" title="${w('nextStage')}" aria-label="${w('nextStage')}">${ICONS.next}</button>
+    <div class="stage-dots" data-ref="stageDots"></div>
+  </footer>
+</section>
+
+<p class="hud-help" data-ref="help"></p>
+
+<div class="hud-pad" data-ref="pad" role="application" aria-label="${w('movePad')}"><i data-ref="padKnob"></i></div>
 
 <footer class="hud-timeline hud-panel">
   <div class="hud-transport">
-    <button type="button" class="hud-play" data-ref="play" aria-label="Play"></button>
+    <button type="button" class="hud-play" data-ref="play" aria-label="${w('play')}"></button>
     <span class="hud-time" data-ref="time"></span>
     <div class="hud-scrub">
-      <input type="range" data-ref="scrub" min="0" max="${FLYTHROUGH_SECONDS}" step="0.01" value="0" aria-label="Film time" />
-      ${FLYTHROUGH_CHAPTERS.slice(1).map((c) => `<i style="left:${(c.start / FLYTHROUGH_SECONDS) * 100}%"></i>`).join('')}
+      <input type="range" data-ref="scrub" min="0" max="${FLYTHROUGH_SECONDS}" step="0.01" value="0" aria-label="${w('filmTime')}" />
+      ${FLYTHROUGH_CHAPTERS.slice(1).map((c) => `<i style="inset-inline-start:${(c.start / FLYTHROUGH_SECONDS) * 100}%"></i>`).join('')}
     </div>
     <span class="hud-time">${clock(FLYTHROUGH_SECONDS)}</span>
   </div>
-  <nav class="hud-chapters" aria-label="Chapters">
-    ${FLYTHROUGH_CHAPTERS.map((c) => `<button type="button" data-chapter="${c.id}" title="${c.title}">${CHAPTER_NAV[c.id] ?? c.title}</button>`).join('')}
+  <nav class="hud-chapters" aria-label="${w('chapters')}">
+    ${FLYTHROUGH_CHAPTERS.map((c) => `<button type="button" data-chapter="${c.id}" title="${lang === 'he' ? CHAPTER_HE[c.id]!.title : c.title}">${w(c.id)}</button>`).join('')}
   </nav>
 </footer>
 
-<aside class="hud-drawer hud-panel" data-ref="drawer" data-view="tour" aria-label="Torah sources and vessel inspector" inert>
+<aside class="hud-drawer hud-panel" data-ref="drawer" data-view="tour" aria-label="${w('guideLabel')}" inert>
   <header>
-    <h2>Torah Sources &amp; Vessel Inspector</h2>
-    <button type="button" class="hud-button" data-ref="inspectorClose" aria-label="Close inspector">×</button>
+    <div class="src-tabs" role="group" aria-label="${w('inspectorLists')}">
+      ${TABS.map(({ id, label }) => `<button type="button" data-tab="${id}" aria-pressed="false">${w(label)}${id === 'sources' ? ` <span>${SOURCE_ENTRIES.length}</span>` : ''}</button>`).join('')}
+    </div>
+    <button type="button" class="hud-button hud-icon" data-ref="inspectorClose" title="${w('close')}" aria-label="${w('closeInspector')}">${ICONS.close}</button>
   </header>
-  <div class="src-tabs" role="group" aria-label="Inspector lists">
-    <button type="button" data-tab="tour" aria-pressed="true">Tour &amp; POIs</button>
-    <button type="button" data-tab="sources" aria-pressed="false">All Sources <span>${SOURCE_ENTRIES.length}</span></button>
-  </div>
-  <ol class="src-tour">
-    ${POI_LIST.map((p) => `
-      <li>
-        <button type="button" data-poi="${p.id}">
-          <span class="hud-poi-he" lang="he" dir="rtl">${p.hebrew}</span>
-          <span class="hud-poi-title">${p.title}</span>
-          <span class="hud-poi-dim">${DIMENSIONS[p.id] ?? ''}</span>
-          <span class="hud-poi-caption">${p.caption}</span>
-          <span class="hud-poi-source">${p.source}</span>
-        </button>
-        ${POI_SOURCE.has(p.id) ? `<button type="button" class="src-more" data-source="${POI_SOURCE.get(p.id)}">View Full Torah Sources →</button>` : ''}
-      </li>`).join('')}
-  </ol>
+  <ol class="src-tour">${tourRows(lang, DIMENSIONS)}</ol>
   <div class="src-catalog">
     <div class="src-filter">
-      <input type="search" data-ref="sourceSearch" placeholder="Search details, sefarim or Hebrew…" aria-label="Search the sources" autocomplete="off" spellcheck="false" />
-      <div class="src-pills" role="group" aria-label="Category">${categoryPills()}</div>
+      <input type="search" data-ref="sourceSearch" placeholder="${w('searchPlaceholder')}" aria-label="${w('searchLabel')}" autocomplete="off" spellcheck="false" />
+      <div class="src-pills" data-ref="sourcePills" role="group" aria-label="${w('category')}"></div>
+      <ul class="src-key" aria-label="${w('certaintyKey')}">${certaintyKey(lang)}</ul>
       <p class="src-count" data-ref="sourceCount" role="status"></p>
     </div>
     <ul data-ref="sourceList"></ul>
@@ -189,43 +266,58 @@ const TEMPLATE = `
     <button type="button" class="src-back" data-ref="sourceBack"></button>
     <article data-ref="sourceDetail"></article>
   </div>
+  <div class="src-panel" data-panel="shittos">${shittosPanel(lang)}</div>
+  <div class="src-panel" data-panel="eras">${erasPanel(lang)}</div>
+  <div class="src-panel" data-panel="avodah">${avodahPanel(lang)}</div>
 </aside>
 
 <p class="hud-tip" data-ref="tip" aria-hidden="true" hidden>
   <span class="hud-tip-he" data-ref="tipHebrew" lang="he" dir="rtl"></span>
   <span class="hud-tip-en" data-ref="tipTitle"></span>
-  <span class="hud-tip-hint">Click for Torah sources</span>
+  <span class="hud-tip-hint">${w('tipHint')}</span>
 </p>
 
 <p class="hud-toast" data-ref="toast" role="status"></p>
 `;
+}
+
+const NARROW = 860;
 
 export class TempleHUD {
   private readonly element: HTMLDivElement;
   private readonly refs = new Map<string, HTMLElement>();
   private readonly film: CinematicFlythrough;
   private readonly actions: HudActions;
-  private readonly listeners = new AbortController();
+  private readonly minimap: TempleMinimap;
+  private listeners = new AbortController();
   private readonly written = new Map<string, string>();
+  private lang: Lang;
   private currentMode: HudMode = 'full';
   private drawerOpen = false;
   /** The list that is open, or that a source card returns to. */
   private tab: DrawerTab = 'tour';
   private category: CategoryFilter = 'all';
   private shownSource: string | null = null;
+  private focus: Focus | null = null;
   private exporting = false;
   private toastTimer = 0;
 
   constructor(root: HTMLElement, film: CinematicFlythrough, actions: HudActions, options: HudOptions) {
     this.film = film;
     this.actions = actions;
+    this.lang = options.lang;
     this.element = document.createElement('div');
     this.element.className = options.scope ? 'hud hud-scope' : 'hud';
-    this.element.innerHTML = TEMPLATE;
+    if (window.matchMedia('(pointer: coarse)').matches) this.element.classList.add('has-touch');
     root.appendChild(this.element);
-    for (const node of this.element.querySelectorAll<HTMLElement>('[data-ref]')) this.refs.set(node.dataset.ref!, node);
-    this.bind();
-    this.listSources();
+    this.minimap = new TempleMinimap((x, z) => {
+      this.actions.playSequence(false);
+      this.film.travelTo(x, z);
+      this.actions.refresh();
+    });
+    // On a phone the map starts folded, so that it does not cover the scene.
+    if (window.innerWidth < NARROW) this.minimap.element.querySelector('button')!.click();
+    this.draw();
     this.setMode(options.mode);
   }
 
@@ -234,11 +326,41 @@ export class TempleHUD {
   setMode(mode: HudMode): void {
     this.currentMode = mode;
     this.element.dataset.mode = mode;
+    this.minimap.setVisible(mode === 'full');
     if (mode !== 'full') {
       this.setDrawer(false);
+      this.setMore(false);
       this.showTip(null, 0, 0);
     }
     this.sync();
+  }
+
+  /** Write the interface anew in that language. What was open stays open. */
+  setLanguage(lang: Lang): void {
+    if (lang === this.lang) return;
+    const { view } = this.ref('drawer').dataset;
+    const wide = this.ref('drawer').classList.contains('is-wide');
+    const query = this.ref<HTMLInputElement>('sourceSearch').value;
+    const opened = [...this.ref('sourceDetail').querySelectorAll('details')].map((card) => card.open);
+    this.lang = lang;
+    this.draw();
+    this.ref<HTMLInputElement>('sourceSearch').value = query;
+    this.listSources();
+    if (this.shownSource) {
+      this.ref('sourceDetail').innerHTML = sourceDetail(SOURCE_MAP[this.shownSource]!, lang);
+      this.ref('sourceDetail').querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
+      this.syncExpand();
+    }
+    this.ref('drawer').dataset.view = view;
+    this.setWide(wide);
+    this.setDrawer(this.drawerOpen);
+    this.syncTabs();
+    this.sync();
+  }
+
+  /** Where the viewer is, in world metres, and where they face: radians about +Y with zero to the north. */
+  setViewer(position: { x: number; y: number; z: number }, yaw: number): void {
+    this.minimap.update(position, yaw);
   }
 
   /** Open the source card of an entry. False for an unknown id, or outside the full interface. */
@@ -246,8 +368,9 @@ export class TempleHUD {
     const entry = Object.hasOwn(SOURCE_MAP, id) ? SOURCE_MAP[id]! : null;
     if (!entry || this.currentMode !== 'full') return false;
     const article = this.ref('sourceDetail');
-    if (this.shownSource !== id) article.innerHTML = sourceDetail(entry);
+    if (this.shownSource !== id) article.innerHTML = sourceDetail(entry, this.lang);
     this.shownSource = id;
+    if (this.tab !== 'tour') this.tab = 'sources';
     this.ref('drawer').dataset.view = 'detail';
     this.syncTabs();
     this.showTip(null, 0, 0);
@@ -257,22 +380,30 @@ export class TempleHUD {
     return true;
   }
 
+  /** Bring up one list of the drawer. False outside the full interface. */
+  openTab(tab: DrawerTab): boolean {
+    if (this.currentMode !== 'full') return false;
+    this.showTab(tab);
+    return true;
+  }
+
   /** Name the thing under the pointer, at a point of the window. Null hides the label. */
   showTip(entry: SourceEntry | null, x: number, y: number): void {
     const tip = this.ref('tip');
     tip.hidden = !entry || this.currentMode !== 'full';
     if (tip.hidden) return;
     this.write('tipHebrew', entry!.titleHe);
-    this.write('tipTitle', entry!.titleEn);
+    this.write('tipTitle', this.lang === 'en' ? entry!.titleEn : '');
     const { offsetWidth: w, offsetHeight: h } = tip;
     const left = x + 18 + w > window.innerWidth - 8 ? x - 14 - w : x + 18;
     const top = y + 20 + h > window.innerHeight - 8 ? y - 12 - h : y + 20;
     tip.style.transform = `translate(${Math.max(8, Math.round(left))}px, ${Math.max(8, Math.round(top))}px)`;
   }
 
-  /** Bring the interface in step with the film. Cheap enough for every frame. */
+  /** Bring the interface in step with the film and the scene. Cheap enough for every frame. */
   sync(): void {
-    const film = this.film;
+    const { film, lang } = this;
+    const { state } = this.actions;
     const time = film.time;
     const chapter = film.getCurrentChapter();
 
@@ -283,12 +414,18 @@ export class TempleHUD {
       scrub.value = value;
       scrub.style.setProperty('--progress', `${(time / FLYTHROUGH_SECONDS) * 100}%`);
     }
-    if (this.changed('state', `${film.playing}|${film.mode}|${film.lighting}|${chapter.id}|${film.activePoi}`)) {
+    if (this.changed('state', `${film.playing}|${film.mode}|${film.walking}|${film.canWalk}|${film.lighting}|${chapter.id}|${film.activePoi}`)) {
       const play = this.ref<HTMLButtonElement>('play');
       play.classList.toggle('is-playing', film.playing);
-      play.setAttribute('aria-label', film.playing ? 'Pause' : 'Play');
+      play.setAttribute('aria-label', t(lang, film.playing ? 'pause' : 'play'));
       this.ref('modeFilm').setAttribute('aria-pressed', String(film.mode === 'cinematic'));
       this.ref('modeExplore').setAttribute('aria-pressed', String(film.mode === 'explore'));
+      for (const walk of this.element.querySelectorAll<HTMLButtonElement>('[data-walk]')) {
+        walk.setAttribute('aria-pressed', String(film.walking));
+        walk.disabled = !film.canWalk;
+        walk.title = t(lang, film.canWalk ? 'walkHint' : 'walkAway');
+      }
+      this.write('help', t(lang, film.walking ? 'walkHelp' : 'help'));
       this.ref<HTMLSelectElement>('lighting').value = film.lighting;
       this.element.dataset.camera = film.mode;
       for (const pill of this.element.querySelectorAll<HTMLElement>('[data-chapter]')) {
@@ -296,40 +433,158 @@ export class TempleHUD {
         pill.classList.toggle('is-current', current);
         if (current) {
           const nav = pill.parentElement!;
-          nav.scrollLeft = pill.offsetLeft - (nav.clientWidth - pill.offsetWidth) / 2;
+          // From the middle of one to the middle of the other, which holds for both directions of writing.
+          const [a, b] = [pill.getBoundingClientRect(), nav.getBoundingClientRect()];
+          nav.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2;
         }
       }
       for (const item of this.element.querySelectorAll<HTMLElement>('[data-poi]')) {
         item.classList.toggle('is-current', item.dataset.poi === film.activePoi);
       }
     }
+    if (this.changed('settings', `${state.quality}|${state.sound}`)) {
+      this.ref<HTMLSelectElement>('quality').value = state.quality;
+      const sound = this.ref('sound');
+      const label = t(lang, state.sound ? 'soundOn' : 'soundOff');
+      sound.setAttribute('aria-pressed', String(state.sound));
+      sound.setAttribute('aria-label', label);
+      sound.title = label;
+      sound.querySelector('.hud-icon-label')!.textContent = label;
+    }
+    if (this.changed('era', state.era)) this.syncEra();
+    if (this.changed('shittah', JSON.stringify(state.shittah))) this.syncShittah();
+    this.syncStage();
     this.syncCard();
   }
 
   dispose(): void {
     this.listeners.abort();
     window.clearTimeout(this.toastTimer);
+    this.minimap.dispose();
     this.element.remove();
   }
 
-  private syncCard(): void {
-    const film = this.film;
-    let content: CardContent | null = null;
-    let opacity = 1;
+  /** Fill the root in the present language and listen to it. */
+  private draw(): void {
+    this.listeners.abort();
+    this.listeners = new AbortController();
+    this.element.lang = this.lang;
+    this.element.dir = this.lang === 'he' ? 'rtl' : 'ltr';
+    this.element.innerHTML = template(this.lang);
+    this.refs.clear();
+    this.written.clear();
+    for (const node of this.element.querySelectorAll<HTMLElement>('[data-ref]')) this.refs.set(node.dataset.ref!, node);
+    this.minimap.setLanguage(this.lang);
+    this.element.insertBefore(this.minimap.element, this.ref('drawer'));
+    this.bind();
+    this.listSources();
+  }
+
+  private syncEra(): void {
+    const { era } = this.actions.state;
+    this.element.dataset.era = era;
+    this.ref('eraDetail').innerHTML = eraDetail(era, this.lang);
+    for (const card of this.element.querySelectorAll<HTMLElement>('[data-era].choice')) card.setAttribute('aria-pressed', String(card.dataset.era === era));
+    for (const cell of this.element.querySelectorAll<HTMLElement>('[data-column]')) cell.classList.toggle('is-current', cell.dataset.column === era);
+    this.minimap.setEra(era);
+  }
+
+  private syncShittah(): void {
+    const { shittah } = this.actions.state;
+    const preset = SHITTAH_PRESETS.find(({ options }) => SHITTAH_CONTROLS.every(({ key }) => options[key] === shittah[key]));
+    for (const card of this.element.querySelectorAll<HTMLElement>('[data-preset]')) card.setAttribute('aria-pressed', String(card.dataset.preset === preset?.id));
+    this.ref('shittahCustom').hidden = preset !== undefined;
+    for (const { key, values } of SHITTAH_CONTROLS) {
+      this.element.querySelectorAll<HTMLElement>(`[data-shittah="${key}"]`).forEach((card, i) => {
+        card.setAttribute('aria-pressed', String(values[i] === shittah[key]));
+      });
+    }
+  }
+
+  private syncStage(): void {
+    const { sequence } = this.actions.state;
+    const panel = this.ref('stage');
+    if (this.changed('stage', sequence ? `${sequence.id}|${sequence.stage}` : '')) {
+      panel.hidden = !sequence;
+      this.element.classList.toggle('has-stage', sequence !== null);
+      for (const row of this.element.querySelectorAll<HTMLElement>('[data-stage]')) {
+        row.classList.toggle('is-current', row.dataset.sequence === sequence?.id && Number(row.dataset.stage) === sequence?.stage);
+      }
+      if (sequence) {
+        const { stages, [this.lang]: text } = AVODAH_SEQUENCES[sequence.id];
+        this.write('stageCount', `${text.title} · ${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)}`);
+        const body = this.ref('stageBody');
+        body.innerHTML = stageBody(stages[sequence.stage]!, this.lang);
+        body.scrollTop = 0;
+        this.ref('stageDots').innerHTML = stages.map((stage, i) => {
+          const name = escapeHtml(stage[this.lang].title);
+          const place = i < sequence.stage ? ' class="is-past"' : i === sequence.stage ? ' aria-current="step"' : '';
+          return `<button type="button" data-dot="${i}" title="${name}" aria-label="${name}"${place}></button>`;
+        }).join('');
+        this.ref<HTMLButtonElement>('stagePrev').disabled = sequence.stage === 0;
+        this.ref<HTMLButtonElement>('stageNext').disabled = sequence.stage === stages.length - 1;
+      }
+    }
+    if (!sequence) return;
+    if (this.changed('stagePlaying', String(sequence.playing))) {
+      const play = this.ref('stagePlay');
+      play.classList.toggle('is-playing', sequence.playing);
+      play.title = t(this.lang, sequence.playing ? 'autoPause' : 'autoPlay');
+      play.setAttribute('aria-label', play.title);
+    }
+    const progress = sequence.progress.toFixed(3);
+    if (this.changed('stageProgress', progress)) this.ref('stageDots').style.setProperty('--progress', `${Number(progress) * 100}%`);
+  }
+
+  private cardContent(): { content: CardContent | null; opacity: number } {
+    const { film, lang } = this;
+    const { sequence } = this.actions.state;
+    if (sequence) {
+      // In the full interface the stage has a card of its own.
+      if (this.currentMode !== 'cinema') return { content: null, opacity: 0 };
+      const stage = AVODAH_SEQUENCES[sequence.id].stages[sequence.stage]!;
+      const text = stage[lang];
+      return {
+        content: {
+          key: `stage:${stage.id}`, title: text.title, hebrew: stage.he.title, dimension: text.subtitle, caption: text.narration,
+          source: text.citations.map((c) => `${c.work} ${c.ref}`).join(' · '),
+        },
+        opacity: 1,
+      };
+    }
     if (film.mode === 'cinematic') {
       const chapter = film.getCurrentChapter();
-      content = { key: chapter.id, ...chapter, source: CHAPTER_SOURCES[chapter.id] ?? chapter.source };
+      const he = CHAPTER_HE[chapter.id]!;
+      const content: CardContent = lang === 'he'
+        ? { key: chapter.id, title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle ?? '', source: he.citation }
+        : { key: chapter.id, title: chapter.title, hebrew: chapter.hebrew, dimension: DIMENSIONS[chapter.id] ?? '', caption: chapter.caption, source: CHAPTER_SOURCES[chapter.id] ?? chapter.source };
+      let opacity = 1;
       // While paused in the full interface the card stays readable.
       if (this.currentMode === 'cinema' || film.playing) {
         const fade = Math.min(0.9, chapter.duration * 0.22);
-        const t = film.time;
-        opacity = ramp(chapter.start + 0.15, chapter.start + 0.15 + fade, t)
-          * (1 - ramp(chapter.end - 0.1 - fade, chapter.end - 0.1, t));
+        const now = film.time;
+        opacity = ramp(chapter.start + 0.15, chapter.start + 0.15 + fade, now)
+          * (1 - ramp(chapter.end - 0.1 - fade, chapter.end - 0.1, now));
       }
-    } else {
-      const poi = POI_LIST.find((p) => p.id === film.activePoi);
-      if (poi) content = { ...poi, key: poi.id };
+      return { content, opacity };
     }
+    const poi = POI_LIST.find((p) => p.id === film.activePoi);
+    if (poi) {
+      const he = POI_HE[poi.id]!;
+      return {
+        content: lang === 'he'
+          ? { key: poi.id, title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle, source: he.citation }
+          : { key: poi.id, title: poi.title, hebrew: poi.hebrew, dimension: DIMENSIONS[poi.id] ?? '', caption: poi.caption, source: poi.source },
+        opacity: 1,
+      };
+    }
+    const { focus } = this;
+    if (focus && focus.serial === film.viewSerial) return { content: { key: focus.key, ...focus.content(lang) }, opacity: 1 };
+    return { content: null, opacity: 0 };
+  }
+
+  private syncCard(): void {
+    const { content, opacity } = this.cardContent();
     const card = this.ref('card');
     const shown = content ? opacity.toFixed(3) : '0.000';
     if (this.changed('opacity', shown)) {
@@ -337,10 +592,11 @@ export class TempleHUD {
       card.style.transform = `translateY(${((1 - Number(shown)) * 0.8).toFixed(3)}vh)`;
       card.style.visibility = Number(shown) === 0 ? 'hidden' : 'visible';
     }
-    if (content && this.changed('card', `${film.mode}:${content.key}`)) {
+    if (content && this.changed('card', `${this.film.mode}:${content.key}`)) {
       this.write('cardHebrew', content.hebrew);
-      this.write('cardTitle', content.title);
-      this.write('cardDim', DIMENSIONS[content.key] ?? '');
+      // On a Hebrew page the Hebrew title is the title.
+      this.write('cardTitle', this.lang === 'he' ? '' : content.title);
+      this.write('cardDim', content.dimension);
       this.write('cardCaption', content.caption);
       this.write('cardSource', content.source);
     }
@@ -354,68 +610,59 @@ export class TempleHUD {
       if ((event as MouseEvent).detail > 0) (node as HTMLElement).blur();
       this.actions.refresh();
     }, { signal });
+    const choose = (name: string, run: (value: string) => void) => this.ref(name).addEventListener('change', () => {
+      run(this.ref<HTMLSelectElement>(name).value);
+      this.ref(name).blur();
+      this.actions.refresh();
+    }, { signal });
 
     click(this.ref('play'), () => this.film.toggle());
     click(this.ref('modeFilm'), () => this.film.setMode('cinematic'));
     click(this.ref('modeExplore'), () => this.film.setMode('explore'));
-    click(this.ref('inspectorToggle'), () => this.toggleTab('tour'));
-    click(this.ref('sourcesToggle'), () => this.toggleTab('sources'));
+    for (const walk of this.element.querySelectorAll('[data-walk]')) {
+      click(walk, () => {
+        this.film.setWalking(!this.film.walking);
+        this.element.classList.remove('has-more');
+        this.ref('more').setAttribute('aria-expanded', 'false');
+      });
+    }
+    for (const button of this.element.querySelectorAll<HTMLElement>('[data-open]')) {
+      click(button, () => this.toggleTab(button.dataset.open as DrawerTab));
+    }
+    click(this.ref('guide'), () => (this.drawerOpen ? this.setDrawer(false) : this.showTab(this.tab)));
     click(this.ref('inspectorClose'), () => this.setDrawer(false));
-    click(this.ref('hudCycle'), () => this.cycle());
+    click(this.ref('more'), () => this.setMore(!this.element.classList.contains('has-more')));
+    click(this.ref('hud'), () => this.cycle());
     click(this.ref('export'), () => void this.download());
+    click(this.ref('share'), () => void this.share());
+    click(this.ref('sound'), () => void this.sound());
+    for (const button of this.element.querySelectorAll<HTMLElement>('[data-lang]')) {
+      click(button, () => this.actions.setLanguage(button.dataset.lang as Lang));
+    }
+    choose('lighting', (value) => this.film.setLighting(value as LightingChoice));
+    choose('quality', (value) => this.actions.setQuality(value as Quality));
     for (const pill of this.element.querySelectorAll<HTMLElement>('[data-chapter]')) {
       const chapter = FLYTHROUGH_CHAPTERS.find((c) => c.id === pill.dataset.chapter)!;
       click(pill, () => this.film.seek(chapter.start === 0 ? 0 : chapter.start + 0.2));
     }
-    for (const item of this.element.querySelectorAll<HTMLElement>('[data-poi]')) {
-      click(item, () => {
-        this.film.flyToPoi(item.dataset.poi!);
-        if (window.innerWidth < 720) this.setDrawer(false);
-      });
-    }
-    this.bindSources(signal);
+    this.bindDrawer(signal);
+    this.bindStage(signal);
+    this.bindPad(signal);
     this.ref('scrub').addEventListener('input', () => {
       this.film.seek(Number(this.ref<HTMLInputElement>('scrub').value));
       this.actions.refresh();
     }, { signal });
-    this.ref('lighting').addEventListener('change', () => {
-      this.film.setLighting(this.ref<HTMLSelectElement>('lighting').value as LightingChoice);
-      this.ref('lighting').blur();
-      this.actions.refresh();
-    }, { signal });
     window.addEventListener('keydown', (e) => this.onKey(e), { signal });
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') this.element.classList.add('has-touch');
+      if (!(e.target as Element).closest?.('.hud-extras, .hud-more')) this.setMore(false);
+    }, { signal, capture: true });
   }
 
-  private bindSources(signal: AbortSignal): void {
+  private bindDrawer(signal: AbortSignal): void {
     this.ref('drawer').addEventListener('click', (event) => {
       const button = (event.target as Element).closest<HTMLElement>('button');
-      if (!button) return;
-      const { source, tab, category, fly } = button.dataset;
-      if (source) {
-        this.openSource(source);
-        // The catalog also shows the thing itself. The tour has its own button for the camera.
-        if (button.classList.contains('src-row')) this.flyToSource(source);
-      } else if (tab) {
-        this.showTab(tab as DrawerTab);
-      } else if (category) {
-        this.category = category as CategoryFilter;
-        this.listSources();
-      } else if (fly) {
-        this.flyToSource(fly);
-      } else if ('expand' in button.dataset) {
-        const cards = [...this.ref('sourceDetail').querySelectorAll('details')];
-        const open = cards.some((card) => !card.open);
-        for (const card of cards) card.open = open;
-        button.textContent = open ? 'Collapse all' : 'Expand all';
-      } else if (button === this.ref('sourceBack')) {
-        this.showTab(this.tab);
-        // Return to the row that was open, for the keyboard and for the eye.
-        const row = this.ref('drawer').querySelector<HTMLElement>(`${this.tab === 'tour' ? '.src-more' : '.src-row'}[data-source="${this.shownSource}"]`);
-        row?.scrollIntoView({ block: 'nearest' });
-        row?.focus({ preventScroll: true });
-      } else {
-        return;
-      }
+      if (!button || !this.pressInDrawer(button)) return;
       // As elsewhere: after a pointer click, Space and the arrows go back to the film.
       if (event.detail > 0) button.blur();
       this.actions.refresh();
@@ -432,24 +679,210 @@ export class TempleHUD {
     }, { signal });
   }
 
+  /** Returns false for a button that has a listener of its own. */
+  private pressInDrawer(button: HTMLElement): boolean {
+    const { actions } = this;
+    const { source, tab, category, fly, poi, preset, shittah, shittahView, era, highlight, sequence } = button.dataset;
+    if (source) {
+      this.openSource(source);
+      // The catalog also shows the thing itself. The tour has its own button for the camera.
+      if (button.classList.contains('src-row')) this.flyToSource(source);
+    } else if (tab) {
+      this.showTab(tab as DrawerTab);
+    } else if (category) {
+      this.category = category as CategoryFilter;
+      this.listSources();
+    } else if (fly) {
+      this.flyToSource(fly);
+      this.makeRoom();
+    } else if (poi) {
+      this.enterThirdTemple();
+      this.film.flyToPoi(poi);
+      this.makeRoom();
+    } else if (preset) {
+      this.applyShittah(SHITTAH_PRESETS.find((p) => p.id === preset)!.options);
+    } else if ('shittahReset' in button.dataset) {
+      this.applyShittah(DEFAULT_SHITTAH);
+    } else if (shittah) {
+      const control = SHITTAH_CONTROLS.find((c) => c.key === shittah)!;
+      this.applyShittah({ [control.key]: control.values[Number(button.dataset.option)] } as Partial<ShittahOptions>);
+    } else if (shittahView) {
+      this.enterThirdTemple();
+      this.viewControl(shittahView);
+      this.makeRoom();
+    } else if (era) {
+      actions.setEra(era as TempleEraId, true);
+      this.setFocus(`era:${era}`, (lang) => {
+        const { [lang]: text, he } = TEMPLE_ERA_MAP[era as TempleEraId];
+        return { title: text.name, hebrew: he.name, dimension: text.subtitle, caption: text.summary, source: text.period };
+      });
+      this.makeRoom();
+    } else if (highlight) {
+      const view = TEMPLE_ERA_MAP[actions.state.era].highlights.find((h) => h.id === highlight)!;
+      actions.playSequence(false);
+      this.flyTo(view.cameraAmos);
+      this.setFocus(`highlight:${highlight}`, (lang) => {
+        const { [lang]: text, he } = view;
+        return { title: text.label, hebrew: he.label, dimension: '', caption: text.detail, source: text.citation };
+      });
+      this.makeRoom();
+    } else if (sequence) {
+      const { stage } = button.dataset;
+      actions.startSequence(sequence as SequenceId, Number(stage ?? 0), stage === undefined);
+      // The card of the stage takes over.
+      if (window.innerWidth < 1080) this.setDrawer(false);
+    } else if ('widen' in button.dataset) {
+      this.setWide(!this.ref('drawer').classList.contains('is-wide'));
+    } else if ('expand' in button.dataset) {
+      const cards = [...this.ref('sourceDetail').querySelectorAll('details')];
+      const open = cards.some((card) => !card.open);
+      for (const card of cards) card.open = open;
+      this.syncExpand();
+    } else if (button === this.ref('sourceBack')) {
+      const from = this.shownSource;
+      this.showTab(this.tab);
+      // Return to the row that was open, for the keyboard and for the eye.
+      const row = this.ref('drawer').querySelector<HTMLElement>(`${this.tab === 'tour' ? '.src-more' : '.src-row'}[data-source="${from}"]`);
+      row?.scrollIntoView({ block: 'nearest' });
+      row?.focus({ preventScroll: true });
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  private bindStage(signal: AbortSignal): void {
+    const { actions } = this;
+    this.ref('stage').addEventListener('click', (event) => {
+      const button = (event.target as Element).closest<HTMLElement>('button');
+      const { sequence } = actions.state;
+      if (!button || !sequence) return;
+      const { ref, dot } = button.dataset;
+      if (dot) this.goToStage(Number(dot) - sequence.stage);
+      else if (ref === 'stagePrev') this.goToStage(-1);
+      else if (ref === 'stageNext') this.goToStage(1);
+      else if (ref === 'stagePlay') actions.playSequence(!sequence.playing);
+      else if (ref === 'stageExit') actions.exitSequence();
+      else return;
+      if (event.detail > 0) button.blur();
+      actions.refresh();
+    }, { signal });
+  }
+
+  /** The pad under the left thumb. It moves the viewer in both ways of exploring. */
+  private bindPad(signal: AbortSignal): void {
+    const pad = this.ref('pad');
+    const knob = this.ref('padKnob');
+    let held: number | null = null;
+    const steer = (event: PointerEvent): void => {
+      const box = pad.getBoundingClientRect();
+      const reach = box.width / 2;
+      let x = (event.clientX - box.left - reach) / reach;
+      let y = (event.clientY - box.top - reach) / reach;
+      const far = Math.max(1, Math.hypot(x, y));
+      x /= far;
+      y /= far;
+      knob.style.transform = `translate(${(x * reach * 0.62).toFixed(1)}px, ${(y * reach * 0.62).toFixed(1)}px)`;
+      // A resting thumb is never quite still.
+      const still = Math.hypot(x, y) < 0.14;
+      this.film.setStick(still ? 0 : x, still ? 0 : -y);
+    };
+    const release = (event: PointerEvent): void => {
+      if (event.pointerId !== held) return;
+      held = null;
+      knob.style.transform = '';
+      this.film.setStick(0, 0);
+    };
+    pad.addEventListener('pointerdown', (event) => {
+      if (held !== null) return;
+      held = event.pointerId;
+      pad.setPointerCapture(held);
+      event.preventDefault();
+      steer(event);
+    }, { signal });
+    pad.addEventListener('pointermove', (event) => { if (event.pointerId === held) steer(event); }, { signal });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pad.addEventListener(type, release, { signal });
+    this.film.setStick(0, 0);
+  }
+
+  // ------------------------------------------------------------------------
+  // Places and choices
+  // ------------------------------------------------------------------------
+
+  private flyTo({ pos, target, fov }: EraCamera): void {
+    this.film.flyTo(meters(pos), meters(target), fov);
+  }
+
+  /** Explain the view that was just asked for, until the viewer moves on. */
+  private setFocus(key: string, content: Focus['content']): void {
+    this.focus = { key, serial: this.film.viewSerial, content };
+  }
+
+  /** The tour and the sources describe Bayis Shlishi. A guided sequence waits while the viewer looks around. */
+  private enterThirdTemple(): void {
+    this.actions.playSequence(false);
+    if (this.actions.state.era !== 'bayis_shlishi') this.actions.setEra('bayis_shlishi', false);
+  }
+
   private flyToSource(id: string): void {
     const { focusAmos, poiId } = SOURCE_MAP[id]!;
-    if (focusAmos) this.film.flyTo(meters(focusAmos.pos), meters(focusAmos.target), focusAmos.fov);
-    else if (poiId) this.film.flyToPoi(poiId);
+    if (!focusAmos && !poiId) return;
+    this.enterThirdTemple();
+    if (focusAmos) this.flyTo(focusAmos);
+    else this.film.flyToPoi(poiId!);
   }
+
+  private viewControl(key: string): void {
+    const control = SHITTAH_CONTROLS.find((c) => c.key === key)!;
+    this.flyTo(control.focusAmos);
+    this.setFocus(`shittah:${key}:${this.actions.state.shittah[control.key]}`, (lang) => {
+      const second = control.values[1] === this.actions.state.shittah[control.key];
+      const option = (from: Lang) => (second ? control[from].optionB : control[from].optionA);
+      return {
+        title: `${control[lang].title} · ${option(lang).label}`, hebrew: `${control.he.title} · ${option('he').label}`,
+        dimension: '', caption: option(lang).description, source: option(lang).citation,
+      };
+    });
+  }
+
+  private applyShittah(options: Partial<ShittahOptions>): void {
+    const before = this.actions.state;
+    const changes = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== before.shittah[key]);
+    this.actions.setShittah(options);
+    // Coming from an earlier era, the old viewpoint means nothing here: look at the matter in dispute.
+    if (before.era !== 'bayis_shlishi') this.viewControl((changes[0] ?? SHITTAH_CONTROLS[0]!).key);
+    // A view that is explained by a card keeps its card in step.
+    else if (this.focus?.serial === this.film.viewSerial && this.focus.key.startsWith('shittah:')) this.written.delete('card');
+  }
+
+  private goToStage(by: number): void {
+    const { sequence } = this.actions.state;
+    if (!sequence) return;
+    const stage = sequence.stage + by;
+    if (stage < 0 || stage >= AVODAH_SEQUENCES[sequence.id].stages.length) return;
+    this.actions.startSequence(sequence.id, stage, sequence.playing);
+  }
+
+  /** On a small screen the drawer covers the scene, so it closes when the camera sets off. */
+  private makeRoom(): void {
+    if (window.innerWidth < NARROW) this.setDrawer(false);
+    this.setWide(false);
+  }
+
+  // ------------------------------------------------------------------------
+  // Drawer
+  // ------------------------------------------------------------------------
 
   private listSources(): void {
     const query = this.ref<HTMLInputElement>('sourceSearch').value;
     const found = findSources(query, this.category);
     const list = this.ref('sourceList');
-    list.innerHTML = sourceRows(found);
+    list.innerHTML = sourceRows(found, this.lang);
     list.scrollTop = 0;
     this.write('sourceCount', found.length
-      ? `${found.length} of ${SOURCE_ENTRIES.length} entries`
-      : 'Nothing matches. Try another spelling, or choose All.');
-    for (const pill of this.element.querySelectorAll<HTMLElement>('[data-category]')) {
-      pill.setAttribute('aria-pressed', String(pill.dataset.category === this.category));
-    }
+      ? t(this.lang, 'sourceCount', found.length, SOURCE_ENTRIES.length)
+      : t(this.lang, 'noResults'));
+    this.ref('sourcePills').innerHTML = categoryPills(this.lang, this.category);
   }
 
   private showTab(tab: DrawerTab): void {
@@ -470,46 +903,88 @@ export class TempleHUD {
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-tab]')) {
       button.setAttribute('aria-pressed', String(button.dataset.tab === view));
     }
-    this.write('sourceBack', this.tab === 'tour' ? '← Tour & POIs' : '← All Sources');
+    this.write('sourceBack', t(this.lang, this.tab === 'tour' ? 'backTour' : 'backSources'));
     this.syncToggles();
   }
 
   private syncToggles(): void {
-    this.ref('inspectorToggle').setAttribute('aria-expanded', String(this.drawerOpen && this.tab === 'tour'));
-    this.ref('sourcesToggle').setAttribute('aria-expanded', String(this.drawerOpen && this.tab === 'sources'));
+    for (const button of this.element.querySelectorAll<HTMLElement>('[data-open]')) {
+      button.setAttribute('aria-expanded', String(this.drawerOpen && this.tab === button.dataset.open));
+    }
+    this.ref('guide').setAttribute('aria-expanded', String(this.drawerOpen));
+  }
+
+  private syncExpand(): void {
+    const button = this.ref('sourceDetail').querySelector('[data-expand]');
+    const closed = [...this.ref('sourceDetail').querySelectorAll('details')].some((card) => !card.open);
+    if (button) button.textContent = t(this.lang, closed ? 'expandAll' : 'collapseAll');
+  }
+
+  private setWide(wide: boolean): void {
+    this.ref('drawer').classList.toggle('is-wide', wide);
+    this.element.classList.toggle('has-wide-drawer', wide);
+    this.ref('drawer').querySelector('[data-widen]')!.textContent = t(this.lang, wide ? 'narrow' : 'widen');
+  }
+
+  private setDrawer(open: boolean): void {
+    this.drawerOpen = open;
+    this.element.classList.toggle('has-drawer', open);
+    this.ref('drawer').inert = !open;
+    if (open) this.setMore(false);
+    this.syncToggles();
+  }
+
+  /** The lighting, quality, sound, share and export controls, which fold away on narrow screens. */
+  private setMore(open: boolean): void {
+    this.element.classList.toggle('has-more', open);
+    this.ref('more').setAttribute('aria-expanded', String(open));
   }
 
   private onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest?.('input, select, textarea')) return;
+    const full = this.currentMode === 'full';
+    const { film, actions } = this;
+    const { sequence } = actions.state;
     if (event.code === 'Space') {
       // A focused button or card keeps its own Space behaviour.
       if (target?.closest?.('button, summary')) return;
       event.preventDefault();
-      this.film.toggle();
+      if (sequence) actions.playSequence(!sequence.playing);
+      else film.toggle();
     } else if (event.code === 'KeyH' && !event.repeat) {
       this.cycle();
     } else if (event.code === 'KeyC' && !event.repeat) {
-      this.film.setMode(this.film.mode === 'cinematic' ? 'explore' : 'cinematic');
-    } else if (event.code === 'KeyI' && !event.repeat && this.currentMode === 'full') {
+      film.setMode(film.mode === 'cinematic' ? 'explore' : 'cinematic');
+    } else if (event.code === 'KeyF' && !event.repeat && film.mode === 'explore') {
+      film.setWalking(!film.walking);
+    } else if (event.code === 'KeyI' && !event.repeat && full) {
       this.toggleTab('tour');
-    } else if (event.code === 'KeyS' && !event.repeat && this.currentMode === 'full' && this.film.mode === 'cinematic') {
+    } else if (event.code === 'KeyS' && !event.repeat && full && film.mode === 'cinematic') {
       // In explore mode S walks back, so there the slash does the same.
       this.toggleTab('sources');
-    } else if (event.key === '/' && this.currentMode === 'full') {
+    } else if ((event.code === 'Slash' || (event.key === '/' && event.code !== 'KeyQ')) && full) {
+      // On a Hebrew keyboard the Q key, which goes down, also writes a slash.
       event.preventDefault();
       this.showTab('sources');
       this.ref('sourceSearch').focus({ preventScroll: true });
     } else if (event.code === 'Escape') {
-      this.setDrawer(false);
+      if (this.drawerOpen) this.setDrawer(false);
+      else if (sequence) actions.exitSequence();
+      this.setMore(false);
     } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+      // On foot the arrows belong to the walker.
+      if (film.walking) return;
       event.preventDefault();
-      this.film.seek(this.film.time + (event.code === 'ArrowRight' ? 5 : -5));
+      // The film and the stages run in the direction of writing.
+      const on = (event.code === 'ArrowRight') === (this.lang === 'en') ? 1 : -1;
+      if (sequence) this.goToStage(on);
+      else film.seek(film.time + on * 5);
     } else {
       return;
     }
-    this.actions.refresh();
+    actions.refresh();
   }
 
   private cycle(): void {
@@ -517,11 +992,27 @@ export class TempleHUD {
     if (this.currentMode !== 'full') (document.activeElement as HTMLElement | null)?.blur();
   }
 
-  private setDrawer(open: boolean): void {
-    this.drawerOpen = open;
-    this.element.classList.toggle('has-drawer', open);
-    this.ref('drawer').inert = !open;
-    this.syncToggles();
+  // ------------------------------------------------------------------------
+  // Sound, sharing and export
+  // ------------------------------------------------------------------------
+
+  private async sound(): Promise<void> {
+    const wanted = !this.actions.state.sound;
+    const plays = await this.actions.toggleSound();
+    if (wanted && !plays) this.toast(t(this.lang, 'soundFailed'), 4000);
+    this.actions.refresh();
+  }
+
+  private async share(): Promise<void> {
+    const url = this.actions.shareUrl();
+    try {
+      await navigator.clipboard.writeText(url);
+      this.toast(t(this.lang, 'copied'), 2400);
+    } catch {
+      // Without the right to use the clipboard, the address bar holds the link.
+      window.history.replaceState(null, '', url);
+      this.toast(t(this.lang, 'copyFailed'), 6000);
+    }
   }
 
   private async download(): Promise<void> {
@@ -529,7 +1020,7 @@ export class TempleHUD {
     this.exporting = true;
     const button = this.ref<HTMLButtonElement>('export');
     button.disabled = true;
-    this.toast('Building the .glb model…', 0);
+    this.toast(t(this.lang, 'exporting'), 0);
     try {
       // Let the message paint before the exporter occupies the main thread.
       await new Promise((resolve) => window.setTimeout(resolve, 60));
@@ -540,13 +1031,16 @@ export class TempleHUD {
       link.download = 'third-beis-hamikdash.glb';
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      this.toast(`Saved third-beis-hamikdash.glb (${(buffer.byteLength / 1048576).toFixed(1)} MB)`, 5000);
+      this.toast(t(this.lang, 'exported', (buffer.byteLength / 1048576).toFixed(1)), 5000);
     } catch (error) {
       console.error(error);
-      this.toast(`Export failed: ${error instanceof Error ? error.message : String(error)}`, 8000);
+      // The text of an error is in English, so the Hebrew page leaves it to the console.
+      const reason = this.lang === 'en' ? `: ${error instanceof Error ? error.message : String(error)}` : '';
+      this.toast(t(this.lang, 'exportFailed') + reason, 8000);
     } finally {
       this.exporting = false;
-      button.disabled = false;
+      // The language may have changed in the meantime, and the button with it.
+      this.ref<HTMLButtonElement>('export').disabled = false;
     }
   }
 
@@ -555,7 +1049,7 @@ export class TempleHUD {
     toast.textContent = message;
     toast.classList.add('is-shown');
     window.clearTimeout(this.toastTimer);
-    if (forMs > 0) this.toastTimer = window.setTimeout(() => toast.classList.remove('is-shown'), forMs);
+    if (forMs > 0) this.toastTimer = window.setTimeout(() => this.ref('toast').classList.remove('is-shown'), forMs);
   }
 
   private ref<T extends HTMLElement = HTMLElement>(name: string): T {
