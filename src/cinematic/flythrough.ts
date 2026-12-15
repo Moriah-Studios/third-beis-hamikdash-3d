@@ -348,8 +348,8 @@ interface Solid { x: Span; z: Span; base: number; top(x: number, z: number): num
 const EYE = 1.65 / AMAH;
 /** Headroom that a walker needs. */
 const BODY = 3.8;
-/** Half the width that a walker needs. */
-const GIRTH = 0.55;
+/** Half the width that a walker needs. Narrow enough to walk the 1-amah side ramps, Sovev and Yesod ledges. */
+const GIRTH = 0.38;
 /** The highest rise that counts as a step. The Yesod, at five tefachim, is higher. */
 const STEP = 0.7;
 /** The deepest drop that he takes. Deeper edges hold him back like a rail. */
@@ -382,12 +382,85 @@ function flight(steps: readonly Bounds[]): Solid {
   };
 }
 
-/** The Kevesh. It can also rise from the east, for the reading in src/data/shittos.ts. */
-function kevesh(from: ShittahOptions['keveshDirection']): Solid {
+/**
+ * An angled auxiliary masonry side ramp (Kevesh Katan) branching off the main Kevesh.
+ * Runs primarily along `axis` ('z' for the southern Kevesh, 'x' for the eastern Kevesh) while
+ * shearing laterally from `foot` to `head`. Includes a small seamless apron into the main Kevesh edge.
+ */
+function sideRampSolid(
+  foot: Vec3,
+  head: Vec3,
+  width: number,
+  base: number,
+  axis: 'z' | 'x' = 'z',
+  junctionPad = 0.35,
+): Solid {
+  const half = width / 2 + 0.15;
+  if (axis === 'z') {
+    const zMin = Math.min(foot[2], head[2]);
+    const zMax = Math.max(foot[2], head[2]) + 1.35;
+    const xMin = Math.min(foot[0], head[0]) - half - junctionPad;
+    const xMax = Math.max(foot[0], head[0]) + half + junctionPad;
+    const sideSign = Math.sign(head[0] - foot[0]);
+    const run = foot[2] - head[2];
+    return {
+      x: [xMin, xMax],
+      z: [zMin, zMax],
+      base,
+      top(x, z) {
+        if (z <= foot[2]) {
+          const t = THREE.MathUtils.clamp((foot[2] - z) / run, 0, 1);
+          const cx = foot[0] + (head[0] - foot[0]) * t;
+          if (Math.abs(x - cx) > half + (t < 0.08 ? junctionPad : 0)) return -Infinity;
+          return foot[1] + (head[1] - foot[1]) * t;
+        }
+        // Seamless tapered junction landing connecting smoothly into the main Kevesh.
+        const f = THREE.MathUtils.clamp((z - foot[2]) / 1.35, 0, 1);
+        const cx = foot[0] - sideSign * (width * 0.35 * f);
+        if (Math.abs(x - cx) > half + junctionPad) return -Infinity;
+        return foot[1] - ((foot[1] - base) * (z - foot[2])) / Math.max(1, KEVESH.foot[2] - foot[2]);
+      },
+    };
+  }
+  // East-facing Kevesh: ramp runs along X from foot[0] toward head[0], shearing in Z.
+  const xMin = Math.min(foot[0], head[0]);
+  const xMax = Math.max(foot[0], head[0]) + 1.35;
+  const zMin = Math.min(foot[2], head[2]) - half - junctionPad;
+  const zMax = Math.max(foot[2], head[2]) + half + junctionPad;
+  const run = foot[0] - head[0];
+  return {
+    x: [xMin, xMax],
+    z: [zMin, zMax],
+    base,
+    top(x, z) {
+      if (x <= foot[0]) {
+        const t = THREE.MathUtils.clamp((foot[0] - x) / run, 0, 1);
+        const cz = foot[2] + (head[2] - foot[2]) * t;
+        if (Math.abs(z - cz) > half + (t < 0.08 ? junctionPad : 0)) return -Infinity;
+        return foot[1] + (head[1] - foot[1]) * t;
+      }
+      const f = THREE.MathUtils.clamp((x - foot[0]) / 1.35, 0, 1);
+      const cz = foot[2] + width * 0.35 * f;
+      if (Math.abs(z - cz) > half + junctionPad) return -Infinity;
+      return foot[1] - ((foot[1] - base) * (x - foot[0])) / Math.max(1, KEVESH.foot[2] - foot[0]);
+    },
+  };
+}
+
+/** The Kevesh and its auxiliary side ramps (Yesod and Sovev). Can also rise from the east per Yechezkel 43:17. */
+function kevesh(from: ShittahOptions['keveshDirection']): readonly Solid[] {
   const along: Span = [KEVESH.head[2], KEVESH.foot[2]];
-  return from === 'south'
-    ? { x: [-KEVESH.width / 2, KEVESH.width / 2], z: along, base: LEVELS.inner, top: (_x, z) => rampY(z) }
-    : { x: along, z: [-5.8, 5.8], base: LEVELS.inner, top: (x) => rampY(x) };
+  if (from === 'south') {
+    return [
+      { x: [-KEVESH.width / 2, KEVESH.width / 2], z: along, base: LEVELS.inner, top: (_x, z) => rampY(z) },
+      ...KEVESH.sideRamps.map((r) => sideRampSolid(r.foot, r.head, r.width, LEVELS.inner, 'z')),
+    ];
+  }
+  // East Kevesh (width 11.6): rotateY(+PI/2) maps local (x, y, z) -> world (z, y, -x).
+  return [
+    { x: along, z: [-5.8, 5.8], base: LEVELS.inner, top: (x) => rampY(x) },
+    sideRampSolid([30, rampY(30), -6.25], [15.04, 4 + 35 / 6, -9.2], 0.9, LEVELS.inner, 'x'),
+  ];
 }
 
 const FLIGHTS: readonly (readonly Bounds[])[] = [...GATES.map((g) => g.steps), ULAM.stairs];
@@ -552,11 +625,23 @@ function soregSides(): Solid[] {
  * Bayis Sheni have them. `heaps` are the fires and the ash on the top, as [x, z, radius] from its middle.
  */
 function secondTempleAltar([ax, ay]: Vec3, heaps: readonly Vec3[]): Solid[] {
-  // These parts stand as in the Third model.
+  // These parts stand as in the Third model, scaled to Bayis Sheni's 9-amah altar height.
+  const scaleY = 9 / (MIZBEACH_HAOLAH.topY - LEVELS.inner);
+  const toY = (y: number) => ay + (y - LEVELS.inner) * scaleY;
   const moved = (item: Item): Solid => around({ ...item, position: [item.position[0] + ax, item.position[1] + ay - LEVELS.inner, item.position[2]] });
+  const mainSouth = kevesh('south')[0]!;
   return [
     slab(ax - 16, ax + 16, -16, 16, ay + 0.85), slab(ax - 15, ax + 15, -15, 15, ay + 5.94), slab(ax - 14, ax + 14, -14, 14, ay + 9),
-    { ...kevesh('south'), x: [ax - KEVESH.width / 2, ax + KEVESH.width / 2], base: ay, top: (_x, z) => ay + ((rampY(z) - LEVELS.inner) * 9) / (MIZBEACH_HAOLAH.topY - LEVELS.inner) },
+    { ...mainSouth, x: [ax - KEVESH.width / 2, ax + KEVESH.width / 2], base: ay, top: (_x, z) => toY(rampY(z)) },
+    ...KEVESH.sideRamps.map((r) =>
+      sideRampSolid(
+        [r.foot[0] + ax, toY(r.foot[1]), r.foot[2]],
+        [r.head[0] + ax, toY(r.head[1]), r.head[2]],
+        r.width,
+        ay,
+        'z',
+      ),
+    ),
     ...heaps.map(([x, z, r]) => drum(ax + x, z, r, ay + 9, 28)),
     ...[-13.5, 13.5].flatMap((x) => [-13.5, 13.5].map((z) => body(ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, ay + 9, 26.2))),
     ...[...KEVESH.tables, ...BEIS_HAMITBACHAYIM.tables, ...BEIS_HAMITBACHAYIM.nanasim].map((item) => moved(item as Item)),
@@ -690,7 +775,7 @@ const eraGrounds = new Map<EarlierEra, readonly Solid[]>();
 
 /** Everything that carries or stops a walker in an era. */
 function groundOf(era: TempleEraId, from: ShittahOptions['keveshDirection'] = 'south'): readonly Solid[] {
-  if (era === 'bayis_shlishi') return [...FIXED, kevesh(from)];
+  if (era === 'bayis_shlishi') return [...FIXED, ...kevesh(from)];
   let solids = eraGrounds.get(era);
   if (!solids) eraGrounds.set(era, solids = ERA_GROUNDS[era]());
   return solids;

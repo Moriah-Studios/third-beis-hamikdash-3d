@@ -393,8 +393,10 @@ export const KEVESH = {
     [15 + rampGap, 4],
   ],
   sideRamps: [
-    { to: 'yesod', foot: pt(-8.45, rampY(39), 39), head: pt(-15.5, 4 + t(5), 16 + rampGap), width: 0.9 },
-    { to: 'sovev', foot: pt(8.45, rampY(30), 30), head: pt(12, 4 + t(35), 15 + rampGap), width: 0.9 },
+    // Two 1-amah-wide auxiliary masonry ramps (Zevachim 62b; Rambam Beis HaBechirah 2:13):
+    // west ramp branches near Yesod level to the SW Yesod; east ramp branches higher to the SE Sovev.
+    { to: 'yesod', foot: pt(-8.5, rampY(43.2), 43.2), head: pt(-15.5, 4 + t(5), 16 + rampGap), width: 1 },
+    { to: 'sovev', foot: pt(8.5, rampY(30), 30), head: pt(12.5, 4 + t(35), 15 + rampGap), width: 1 },
   ],
   tables: [
     item(pt(-18, 4, 24), pt(2, 1.5, 1), 'marmora', altarSource),

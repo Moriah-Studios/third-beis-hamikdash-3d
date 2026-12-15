@@ -1985,27 +1985,42 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
   for (const s of sides) {
     const x = s * (width / 2 - 0.072);
     const rise = head[1] - foot[1];
-    const curb = box(
-      g,
-      lime,
-      [x, mid(head[1], foot[1]) + 0.042, mid(head[2], foot[2])],
-      [0.142, 0.094, Math.hypot(KEVESH.length, rise) - 0.032],
-      0.014,
-    );
-    curb.rotateX(Math.atan2(rise, KEVESH.length));
+    const slopeAngle = Math.atan2(rise, KEVESH.length);
+    // Leave clean walkways through the edge curb wherever a side ramp branches off this edge.
+    const gaps = form.sideRamps
+      .filter((r) => Math.sign(r.foot[0]) === s)
+      .map((r): [number, number] => [r.foot[2] - 1.15, r.foot[2] + 1.15])
+      .sort((a, b) => a[0] - b[0]);
+    const spans: [number, number][] = [];
+    let zStart = head[2] + 0.016;
+    const zEnd = foot[2] - 0.016;
+    for (const [g0, g1] of gaps) {
+      if (g0 > zStart + 0.2) spans.push([zStart, Math.min(g0, zEnd)]);
+      zStart = Math.max(zStart, g1);
+    }
+    if (zStart < zEnd - 0.2) spans.push([zStart, zEnd]);
+    for (const [z0, z1] of spans) {
+      const y0 = foot[1] + ((foot[2] - z0) * rise) / KEVESH.length;
+      const y1 = foot[1] + ((foot[2] - z1) * rise) / KEVESH.length;
+      const segLen = Math.hypot(z1 - z0, y0 - y1);
+      const curb = box(g, lime, [x, mid(y0, y1) + 0.042, mid(z0, z1)], [0.142, 0.094, segLen], 0.014);
+      curb.rotateX(slopeAngle);
+    }
   }
   for (const ramp of form.sideRamps) {
     const a = vec(ramp.foot),
       b = vec(ramp.head);
     const delta = b.clone().sub(a);
     const run = -delta.z;
+    const baseRel = foot[1] - a.y;
     const branch = at(g, ramp.foot);
+    // Solid whitewashed masonry ramp resting flush on the Azarah floor (Zevachim 62b; Rambam Beis HaBechirah 2:13).
     const incline = new THREE.Shape();
     incline
       .moveTo(0, 0)
       .lineTo(run, delta.y)
-      .lineTo(run, delta.y - 0.21)
-      .lineTo(0, -0.21)
+      .lineTo(run, baseRel)
+      .lineTo(0, baseRel)
       .closePath();
     const geo = new THREE.ExtrudeGeometry(incline, { depth: ramp.width, bevelEnabled: false });
     // Shear across X so the entire landing, including its corners, ends
@@ -2015,11 +2030,25 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
     for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) - (delta.x * pos.getZ(i)) / run);
     geo.computeVertexNormals();
     mesh(branch, lime, mapped(geo, lime, origin));
-    for (let i = 1; i <= 5; i++) {
-      const f = i / 6,
-        h = a.y + delta.y * f - foot[1] - 0.19;
-      box(branch, lime, [delta.x * f, foot[1] + h / 2 - a.y, -run * f], [ramp.width * 0.76, h, 0.51], 0.022);
+    // Solid masonry junction wedge filling the triangle where the angled side ramp meets the main Kevesh.
+    const sideSign = Math.sign(ramp.foot[0]);
+    const junction = new THREE.Shape();
+    junction
+      .moveTo(0, 0)
+      .lineTo(-1.35, ((foot[1] + ((foot[2] - (ramp.foot[2] + 1.35)) * (head[1] - foot[1])) / KEVESH.length) - a.y))
+      .lineTo(-1.35, baseRel)
+      .lineTo(0, baseRel)
+      .closePath();
+    const jGeo = new THREE.ExtrudeGeometry(junction, { depth: ramp.width, bevelEnabled: false });
+    jGeo.rotateY(Math.PI / 2).translate(-ramp.width / 2, 0, 0);
+    const jPos = jGeo.getAttribute('position');
+    for (let i = 0; i < jPos.count; i++) {
+      // Taper cleanly back into the main Kevesh side wall at z = +1.35.
+      const f = Math.min(1, Math.max(0, jPos.getZ(i) / 1.35));
+      jPos.setX(i, jPos.getX(i) - sideSign * ramp.width * 0.5 * f);
     }
+    jGeo.computeVertexNormals();
+    mesh(branch, lime, mapped(jGeo, lime, origin));
   }
 }
 
