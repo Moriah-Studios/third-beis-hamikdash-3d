@@ -24,7 +24,8 @@ import { getEraKohenGadolSpotAmos } from '../data/sequences';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { tagSource } from '../engine/sourceTags';
-import { applyBoxUV } from '../materials/textures';
+import { loadEraTextures } from '../materials/photoTextures';
+import { addMacroVariation, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import {
   createAltarFireSystem,
@@ -126,6 +127,15 @@ interface Mats {
   /** Separate dressed stones, with the joints modelled and not painted. */
   ashlar: THREE.Material;
   flagstone: THREE.Material;
+  /** The Yeri'os with their woven Cheruvim. Needs the UVs of `YERIAH`. */
+  yerios: THREE.Material;
+  /** Cast bronze with bands of Peka'im and lilies, for the work of Chiram and for the gate of Nikanor. Needs the UVs of `onRelief` or `reliefLathe`. */
+  bronzeRelief: THREE.Material;
+  nikanor: THREE.Material;
+  /** A wall of hand-dressed Judean stone in courses of one amah. */
+  judean: THREE.Material;
+  /** The same stone for `Masonry`, where each block shows one stone of the photograph. */
+  judeanBlock: THREE.Material;
   gridGold: THREE.MeshBasicMaterial;
 }
 
@@ -162,12 +172,55 @@ function tinted(lib: MaterialLibrary, from: MaterialName, name: string, color: s
   return material;
 }
 
+/** A copy that shares the maps of `from` until its photograph is there. The material of the library itself never changes. */
+function stand<T extends THREE.MeshStandardMaterial>(from: T, name: string): T {
+  const material = from.clone();
+  material.name = name;
+  delete material.userData.tileMeters;
+  return material;
+}
+
+/** The photograph of Judean stone has 10 courses of 5 stones. From the bottom, every second course is shifted by half a stone. */
+const PHOTO_STONES = { across: 5, up: 10 } as const;
+
+/** Each instance moves the photograph by its own `aStone`, so that it shows another stone. */
+function pickStones(material: THREE.MeshStandardMaterial): void {
+  const slots = [['USE_MAP', 'vMapUv'], ['USE_NORMALMAP', 'vNormalMapUv'], ['USE_AOMAP', 'vAoMapUv'], ['USE_ROUGHNESSMAP', 'vRoughnessMapUv'], ['USE_METALNESSMAP', 'vMetalnessMapUv']];
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aStone;')
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\n${slots.map(([flag, uv]) => `#ifdef ${flag}\n${uv} += aStone;\n#endif`).join('\n')}`);
+  };
+  material.customProgramCacheKey = () => 'era-judean-block';
+}
+
 function makeMats(lib: MaterialLibrary): Mats {
   const ashlar = tinted(lib, 'altarWhitewash', 'era-ashlar', '#e2c394', 0.93);
   ashlar.normalMap = lib.evenHaShtiyah.normalMap;
   ashlar.normalScale.set(0.45, 0.45);
+  const yerios = stand(lib.parochesTapestry, 'era-yerios');
+  const bronzeRelief = stand(lib.corinthianBronze, 'era-bronze-relief');
+  const nikanor = stand(lib.corinthianBronze, 'era-nikanor-bronze');
+  const judean = stand(lib.jerusalemLimestone, 'era-judean-ashlar');
+  judean.userData.tileMeters = [10 * AMAH, 10 * AMAH];
+  addMacroVariation(judean, 0.1, 9);
+  const judeanBlock = stand(ashlar, 'era-judean-block');
+  pickStones(judeanBlock);
+  // Nothing waits for this. The eras show at once, and each photograph takes its place when it comes.
+  void loadEraTextures([
+    { material: yerios, photo: 'yerios' },
+    { material: bronzeRelief, photo: 'bronzeRelief', tint: [2.1, 1.65, 1.2] },
+    { material: nikanor, photo: 'bronzeRelief', tint: [2.6, 2.1, 1.3] },
+    { material: judean, photo: 'judeanAshlar', tint: [0.94, 0.86, 0.74] },
+    { material: judeanBlock, photo: 'judeanAshlar', tint: [0.94, 0.86, 0.74] },
+  ], Math.min(8, lib.jerusalemLimestone.map?.anisotropy ?? 1));
   return {
     ashlar,
+    yerios,
+    bronzeRelief,
+    nikanor,
+    judean,
+    judeanBlock,
     flagstone: tinted(lib, 'courtyardPavement', 'era-flagstone', '#e6cda0', 0.83),
     gold: lib.pureGold,
     relief: lib.goldCheruvimRelief,
@@ -958,6 +1011,40 @@ function repeated(w: Workshop, name: string, matrices: readonly THREE.Matrix4[],
 
 const block = (w: number, h: number, d: number, x = 0, y = 0, z = 0): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
+/**
+ * Width in amos of one tile of the Yeri'os. It holds two Cheruvim side by side and two above each other, so each has
+ * one Yeri'ah of 4 amos. Multiples of 4 amos from the origin fall between them.
+ */
+const YERIAH = 8;
+
+/**
+ * The relief of bronze, projected on flat faces. One tile is `size` amos wide. It has four bands of Peka'im and
+ * lilies, at every quarter of its height, and eight of each side by side. A band is 0.14 of `size` high, and one has
+ * its middle at the height of `origin`.
+ */
+const onRelief = (geo: THREE.BufferGeometry, size: number, [x, y, z]: V3): THREE.BufferGeometry => applyBoxUV(geo, size, [-x, -y, -z]);
+
+/** Distance along a profile from its first point to each of its points. */
+function reachOf(pts: Profile): number[] {
+  let sum = 0;
+  return pts.map(([r, h], i) => (sum += i ? Math.hypot(r - pts[i - 1]![0], h - pts[i - 1]![1]) : 0));
+}
+
+/** V of the relief along a profile: a tile is `size` amos high, and a band has its middle at point `at`. */
+function bandsAlong(pts: Profile, size: number, at: number): number[] {
+  const reach = reachOf(pts);
+  return reach.map((s) => (s - reach[at]!) / size);
+}
+
+/** A solid of revolution with the relief round it, `tiles` times. Its motifs keep their shape where the radius is that of point `at`. */
+function reliefLathe(pts: Profile, seg: number, tiles: number, at: number): THREE.BufferGeometry {
+  const g = new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
+  const v = bandsAlong(pts, (TAU * pts[at]![0]) / tiles, at);
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * tiles, v[i % pts.length]!);
+  return g;
+}
+
 // ---------------------------------------------------------------------------
 // ERA 1: THE MISHKAN
 // ---------------------------------------------------------------------------
@@ -1004,7 +1091,8 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
     k.slab(m.bronze, ax - 2.6, ax + 2.6, 2.9, 3.05, az - 2.6, az + 2.6);
     k.ring(m.bronze, ax - 2.55, ax + 2.55, az - 2.55, az + 2.55, 0.09, 2.74, 2.9);
     // Machbar: a copper net below the ledge, halfway up the altar, with a ring at each corner. Shemos 27:4–5.
-    const net = new THREE.CylinderGeometry(1, 1, 1, 5);
+    const net = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
+    const knots: THREE.Matrix4[] = [];
     const wires: THREE.Matrix4[] = [];
     const cells = 12;
     const [n0, n1] = [0.28, 1.46];
@@ -1019,19 +1107,29 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
           let [ya, yb] = [n0, n1];
           if (a < -2.5) { ya = n0 + ((-2.5 - a) / run) * (n1 - n0); a = -2.5; }
           if (b > 2.5) { yb = n0 + ((2.5 - (b - run)) / run) * (n1 - n0); b = 2.5; }
-          wires.push(turn.clone().multiply(link([lean * a, ya, 2.6], [lean * b, yb, 2.6], 0.022)));
+          wires.push(turn.clone().multiply(link([lean * a, ya, 2.6], [lean * b, yb, 2.6], 0.024)));
         }
+      }
+      // A cast knot where two wires cross, on the lowest, the middle and the highest row of crossings.
+      for (const row of [1, 3, 5]) for (let i = 0; i < cells; i++) {
+        knots.push(turn.clone().multiply(mx([-2.5 + ((i + 0.5) * 5) / cells, n0 + (row / 6) * (n1 - n0), 2.62], [0, 0, Math.PI / 4], [1, 1, 0.6])));
       }
       for (const y of [n0, n1]) wires.push(turn.clone().multiply(link([-2.6, y, 2.6], [2.6, y, 2.6], 0.045)));
     }
     batch(w, m.bronze, net, wires, 'machbar');
+    batch(w, m.bronze, new THREE.OctahedronGeometry(0.058), knots, 'machbar-knots');
+    // Straps hold the net at the four corners.
+    for (const x of signs) for (const z of signs) k.slab(m.bronze, ax + x * 2.6 - 0.07, ax + x * 2.6 + 0.07, n0 - 0.08, n1 + 0.04, az + z * 2.6 - 0.07, az + z * 2.6 + 0.07);
     horns(w, m.bronze, ax - 2.32, ax + 2.32, 3.03, az - 2.32, az + 2.32, 0.62, 0.2);
     for (const s of signs) {
       // The staves, cased in copper, rest in the rings.
       k.rod(m.bronze, [ax + s * 2.82, 1.28, az - 3.6], [ax + s * 2.82, 1.28, az + 3.6], 0.08, 10);
       for (const e of signs) {
         k.sph(m.bronze, ax + s * 2.82, 1.28, az + e * 3.6, 0.11, 10);
-        k.add(m.bronze, new THREE.TorusGeometry(0.14, 0.04, 8, 20).translate(ax + s * 2.82, 1.28, az + e * 2.2), false);
+        // The four rings (Taba'os) on the corners of the net, each on a plate with a lug. Shemos 27:4.
+        k.add(m.bronze, new THREE.TorusGeometry(0.155, 0.05, 6, 16).translate(ax + s * 2.82, 1.28, az + e * 2.2), false);
+        k.slab(m.bronze, Math.min(ax + s * 2.58, ax + s * 2.66), Math.max(ax + s * 2.58, ax + s * 2.66), 1.0, 1.46, az + e * 2.2 - 0.2, az + e * 2.2 + 0.2);
+        k.slab(m.bronze, Math.min(ax + s * 2.64, ax + s * 2.72), Math.max(ax + s * 2.64, ax + s * 2.72), 1.2, 1.36, az + e * 2.2 - 0.08, az + e * 2.2 + 0.08);
       }
     }
     if (ramp === 'stone') {
@@ -1209,7 +1307,7 @@ function buildMishkan(store: Store): BuiltEra {
     // --- The four coverings, drawn back in steps at the rear --------------------------------
     const th = 0.12;
     const layers = [
-      { mat: m.tapestry, sideBottom: [8.2, 1.0], backBottom: 1.0, west: 0 },
+      { mat: m.yerios, sideBottom: [8.2, 1.0], backBottom: 1.0, west: 0 },
       { mat: m.goat, sideBottom: [8.7, 0.15], backBottom: 4.3, west: 0.2 },
       { mat: m.ram, sideBottom: [9.2, 0.15], backBottom: 6.9, west: 1.4 },
       { mat: m.tachash, sideBottom: [9.7, 0.15], backBottom: 8.9, west: 2.6 },
@@ -1220,13 +1318,19 @@ function buildMishkan(store: Store): BuiltEra {
       const xe = tentE + 0.3 - 0.35 * i + (i === 1 ? 0.4 : 0);
       const xw = tentW - 1.5 - o - th;
       const wz = 6 + o;
-      k.slab(layer.mat, xw + layer.west, xe, top0, top0 + th, -(wz + th), wz + th, i === 0);
+      // Each Yeri'ah of 4 amos has its own row of Cheruvim. They stand on the hem and look up to the roof.
+      const sheet = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, hem = y0): void => {
+        const geo = block(x1 - x0, y1 - y0, z1 - z0, mid(x0, x1), mid(y0, y1), mid(z0, z1));
+        k.add(layer.mat, i ? geo : applyBoxUV(geo, YERIAH, [-tentE, -hem, 0]), false);
+      };
+      sheet(xw + layer.west, xe, top0, top0 + th, -(wz + th), wz + th);
       // South side is rolled back so that the boards show; the north side hangs to the ground.
-      k.slab(layer.mat, xw + layer.west, xe, layer.sideBottom[0], top0, wz, wz + th, i === 0);
-      k.slab(layer.mat, xw + layer.west, xe, layer.sideBottom[1], top0, -(wz + th), -wz, i === 0);
-      k.slab(layer.mat, xw, xw + th, layer.backBottom, top0 + th, -(wz + th), wz + th, i === 0);
+      sheet(xw + layer.west, xe, layer.sideBottom[0], top0, wz, wz + th);
+      sheet(xw + layer.west, xe, layer.sideBottom[1], top0, -(wz + th), -wz);
+      sheet(xw, xw + th, layer.backBottom, top0 + th, -(wz + th), wz + th);
       // The roll along the southern edge.
-      k.rod(layer.mat, [xw + layer.west, layer.sideBottom[0], wz + th + 0.05], [xe, layer.sideBottom[0], wz + th + 0.05], 0.13, 10);
+      const roll = new THREE.CylinderGeometry(0.13, 0.13, xe - xw - layer.west, 10).rotateZ(Math.PI / 2).translate(mid(xw + layer.west, xe), layer.sideBottom[0], wz + th + 0.05);
+      k.add(layer.mat, i ? roll : applyBoxUV(roll, YERIAH), false);
       // Seams of the skins, each sewn from many hides.
       if (i >= 2) for (let x = xw + layer.west + 2.2; x < xe - 1; x += 2.6) k.slab(layer.mat, x, x + 0.1, layer.sideBottom[0], top0 + th + 0.035, wz + th, wz + th + 0.035, false);
       if (i === 3) {
@@ -1240,8 +1344,11 @@ function buildMishkan(store: Store): BuiltEra {
     // The ten Yeri'os, each 4 amos wide, sewn in two sets of five. Fifty loops of Techeiles on each
     // set meet in fifty golden clasps (Kersim) above the Paroches. Shemos 26:1–6, 26:33.
     const ceiling = by1 - 0.02;
-    // Within, they show the woven Cheruvim: three pictures of 10 × 10 amos from the doorway to the west.
-    for (let i = 0; i < 3; i++) k.add(m.tapestry, new THREE.PlaneGeometry(10, 10).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(tentW + 5 + i * 10, ceiling - 0.005, 0), false);
+    // Within, each Yeri'ah shows its row of Cheruvim, upright for those who come in and look up to the west.
+    const woven = new THREE.PlaneGeometry(10, tentE - tentW).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(mid(tentW, tentE), ceiling - 0.005, 0);
+    const [at, uv] = [woven.getAttribute('position'), woven.getAttribute('uv')];
+    for (let i = 0; i < at.count; i++) uv.setXY(i, -at.getZ(i) / YERIAH, (at.getX(i) - tentE) / YERIAH);
+    k.add(m.yerios, woven, false);
     for (let i = 1; i < 8; i++) {
       const x = tentE - 4 * i;
       if (Math.abs(x - L.parochesX) > 0.5) k.slab(m.wool, x - 0.035, x + 0.035, ceiling - 0.02, ceiling, -5, 5, false);
@@ -1341,8 +1448,16 @@ class Masonry {
     const draft = 0.07;
     const outline = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector2(x! * (long / 2 - draft), y! * (high / 2 - draft))));
     const stone = new THREE.ExtrudeGeometry(outline, { depth: deep - 2 * draft, bevelThickness: draft, bevelSize: draft, bevelSegments: 1 }).translate(0, 0, draft - deep / 2);
-    const tile = this.mat.userData.tileMeters as readonly [number, number];
-    const mesh = batch(this.w, this.mat, applyBoxUV(stone, [tile[0] / AMAH, tile[1] / AMAH]), this.places, name);
+    // One stone of the photograph fills the face of the block, and its painted edge lies on the draft.
+    const photo = this.mat === this.w.m.judeanBlock;
+    const { across, up } = PHOTO_STONES;
+    const tile = photo ? [long * across * AMAH, high * up * AMAH] as const : this.mat.userData.tileMeters as readonly [number, number];
+    const faced = applyBoxUV(stone, [tile[0] / AMAH, tile[1] / AMAH], photo ? [long / 2, high / 2, long / 2] : undefined);
+    if (photo) {
+      const picks = this.places.map(() => [Math.floor(this.rand() * across), Math.floor(this.rand() * up)] as const);
+      faced.setAttribute('aStone', new THREE.InstancedBufferAttribute(new Float32Array(picks.flatMap(([i, j]) => [(i + (j % 2) / 2) / across, j / up])), 2));
+    }
+    const mesh = batch(this.w, this.mat, faced, this.places, name);
     if (!mesh) return;
     const shade = new THREE.Color();
     this.places.forEach((_, i) => {
@@ -1383,26 +1498,21 @@ function ashlarRing(
 // ERA 2: MISHKAN SHILOH
 // ---------------------------------------------------------------------------
 
-/** 0 to 1 and back again for every second unit of t. */
-const mirrored = (t: number): number => 1 - Math.abs((t % 2) - 1);
-
 /**
  * A cloth over the House. It sags between the two long walls, which carry it, and hangs down outside them.
  * Over the end walls it lies level. `out` is its distance from the middle where it passes the wall, `drop` how far it hangs. Its short ends are free.
  */
-function canopy(w: Workshop, mat: THREE.Material, x0: number, x1: number, top: number, out: number, drop: number, sag: number, seed: number): void {
+function canopy(w: Workshop, mat: THREE.Material, x0: number, x1: number, top: number, out: number, drop: number, sag: number, seed: number, cols = 72): void {
   const half = spline([
     v3(0, top - sag, 0), v3(0, top - sag * 0.72, out * 0.4), v3(0, top - 0.02, out - 0.8), v3(0, top, out - 0.25),
     v3(0, top - 0.2, out), v3(0, top - drop * 0.55, out + 0.1), v3(0, top - drop, out + 0.16),
   ], 20);
   const line = [...half.map((p) => v3(0, p.y, -p.z)).reverse(), ...half.slice(1)];
-  const [rows, cols] = [line.length - 1, 72];
+  const rows = line.length - 1;
   const sheet = new Sculpt();
-  // The woven picture stands four times along the cloth, each time the other way round. Its foot is at the hem, and its
-  // middle where the cloth passes the wall. The picture has edges and does not repeat by itself.
+  // Outside, the woven Cheruvim stand on the hem, one to every 4 amos. Over the room they are upright for those who look
+  // up to the west, as in the Mishkan. The weave turns above the wall, between stone and goat hair, where no one sees it.
   const reach = half.map((_, i) => half.slice(1, i + 1).reduce((sum, p, n) => sum + p.distanceTo(half[n]!), 0));
-  const bend = reach[half.findIndex((p) => p.z >= out - 0.3)]!;
-  const weave = reach.map((s) => (s < bend ? 1 - (0.5 * s) / bend : 0.5 * (1 - (s - bend) / (reach.at(-1)! - bend))));
   sheet.grid(rows, cols, (i, j, o) => {
     const x = x0 + ((x1 - x0) * j) / cols;
     const p = line[i]!;
@@ -1413,8 +1523,9 @@ function canopy(w: Workshop, mat: THREE.Material, x0: number, x1: number, top: n
     const level = 1 - THREE.MathUtils.smoothstep(Math.min(x - x0, x1 - x), 1.5, 5);
     o.y = p.y + (1 - hang) * level * (top - p.y) * (Math.abs(p.z) < out - 0.3 ? 1 : 0) + hang * 0.22 * Math.abs(Math.sin(((x - x0) * Math.PI) / 4)) - (1 - hang) * 0.05 * Math.sin(x * 1.3) ** 2;
     o.z = p.z + Math.sign(p.z) * hang * (0.16 + 0.13 * fold);
-    o.u = mirrored((4 * j) / cols);
-    o.v = weave[Math.abs(i - rows / 2)]!;
+    const within = Math.abs(p.z) < out - 1.5;
+    o.u = (within ? -p.z : Math.sign(p.z) * (x - x0)) / YERIAH;
+    o.v = (within ? x - x0 : reach.at(-1)! - reach[Math.abs(i - rows / 2)]!) / YERIAH;
   }, { outward: v3(0, 1, 0) });
   w.kit.add(mat, sheet.build(), false);
 }
@@ -1427,8 +1538,8 @@ function hanging(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: nu
     o.x = x + toward * (0.1 + (1 - v) * 0.12 * Math.sin(z * 3.1 + seed));
     o.y = y0 + (y1 - y0) * v + (1 - v) * 0.2 * Math.abs(Math.sin((z * Math.PI) / 3.5));
     o.z = z;
-    o.u = mirrored((2 * j) / 48);
-    o.v = v / 2;
+    o.u = (-toward * z) / YERIAH;
+    o.v = ((y1 - y0) * v) / YERIAH;
   }, { outward: v3(toward, 0, 0) });
   w.kit.add(mat, sheet.build(), false);
 }
@@ -1454,8 +1565,8 @@ function buildShiloh(store: Store): BuiltEra {
     const t = 1.5;
     const wallH = L.courtyardWallHeight;
     const gate: Hole[] = [{ a: -8, b: 8, y0: 0, y1: 99 }];
-    const stones = new Masonry(w, m.ashlar, [2.6, 1, t], 611);
-    ashlarRing(stones, k, m.limestone, cx0 - t, cx1 + t, cz0 - t, cz1 + t, t, courses(0, wallH, 5), { e: gate });
+    const stones = new Masonry(w, m.judeanBlock, [2.2, 1, t], 611);
+    ashlarRing(stones, k, m.judean, cx0 - t, cx1 + t, cz0 - t, cz1 + t, t, courses(0, wallH, 5), { e: gate });
     // A coping that throws the rain off.
     k.ring(m.ashlar, cx0 + 0.2, cx1 - 0.2, cz0 + 0.2, cz1 - 0.2, t + 0.4, wallH, wallH + 0.35, { e: gate });
     // The gate in the east: two piers, a beam of cedar over them, and its leaves open against the piers.
@@ -1466,11 +1577,11 @@ function buildShiloh(store: Store): BuiltEra {
         if (i % 2) stones.course('z', a, b, px0, px1, row);
         else for (const [c0, c1] of [[a, mid(a, b)], [mid(a, b), b]] as const) stones.course('x', px0, px1, c0, c1, row);
       });
-      k.slab(m.limestone, px0 + 0.06, px1 - 0.06, 0, 7.5, a + 0.06, b - 0.06);
+      k.slab(m.judean, px0 + 0.06, px1 - 0.06, 0, 7.5, a + 0.06, b - 0.06);
       k.slab(m.ashlar, px0 - 0.25, px1 + 0.25, 7.5, 8, a - 0.25, b + 0.25);
       k.slab(m.ashlar, px0 - 0.12, px1 + 0.12, 8, 8.3, a - 0.12, b + 0.12);
     }
-    stones.finish('shiloh-court-stones');
+    stones.finish('shiloh-court-stones', 0.07);
     k.slab(m.cedar, px0 + 0.5, px1 - 0.5, 6.5, 7.4, -5, 5);
     // Its leaves are swung right back against the piers, clear of the way in.
     for (const s of signs) {
@@ -1495,9 +1606,9 @@ function buildShiloh(store: Store): BuiltEra {
   // --- The House: walls of dressed stone and no roof but the curtains ------------------------
   w.about('shiloh_stone_walls_curtains', () => {
     k.slab(m.flagstone, tx0, wx1, 0, floor + 0.001, -half, half);
-    const stones = new Masonry(w, m.ashlar, [2.5, 1.25, T], 118);
-    ashlarRing(stones, k, m.limestone, wx0, wx1, -wz, wz, T, courses(0, H, 8), { e: [{ a: -door.half, b: door.half, y0: 0, y1: door.top }] });
-    stones.finish('shiloh-house-stones', 0.13);
+    const stones = new Masonry(w, m.judeanBlock, [2.5, 1.25, T], 118);
+    ashlarRing(stones, k, m.judean, wx0, wx1, -wz, wz, T, courses(0, H, 8), { e: [{ a: -door.half, b: door.half, y0: 0, y1: door.top }] });
+    stones.finish('shiloh-house-stones', 0.07);
     // A plinth round the foot and a cornice round the head, which carries the cloth clear of the wall.
     const gap: Hole[] = [{ a: -door.half - 1.1, b: door.half + 1.1, y0: 0, y1: 99 }];
     k.ring(m.ashlar, wx0 + 0.1, wx1 - 0.1, -wz + 0.1, wz - 0.1, 0.45, 0, 0.7, { e: gap });
@@ -1511,16 +1622,17 @@ function buildShiloh(store: Store): BuiltEra {
     // is above the walls. Rambam, Beis HaBechirah 1:2.
     const [x0, x1] = [wx0 - 0.5, wx1 + 0.35];
     const top = H + 0.55;
-    canopy(w, m.tapestry, x0, x1, top, wz + 0.5, 4.6, 0.32, 2);
-    canopy(w, m.goat, x0 - 0.1, x1 + 0.1, top + 0.12, wz + 0.68, 2.4, 0.3, 5);
-    hanging(w, m.tapestry, wx0 - 0.5, H - 4.2, top, wz + 0.5, -1, 1);
-    hanging(w, m.goat, wx0 - 0.72, H - 2.1, top + 0.12, wz + 0.7, -1, 4);
+    // The Yeri'os show 3 amos below the goat hair, the height of a whole Cheruv.
+    canopy(w, m.yerios, x0, x1, top, wz + 0.5, 5, 0.32, 2);
+    canopy(w, m.goat, x0 - 0.1, x1 + 0.1, top + 0.12, wz + 0.68, 2, 0.3, 5, 56);
+    hanging(w, m.yerios, wx0 - 0.5, H - 4.6, top, wz + 0.5, -1, 1);
+    hanging(w, m.goat, wx0 - 0.72, H - 1.7, top + 0.12, wz + 0.7, -1, 4);
     // The sixth curtain of the goat hair is doubled over the front. Shemos 26:9.
     hanging(w, m.goat, wx1 + 0.45, H - 1.1, top + 0.12, wz + 0.7, 1, 3);
     // Cords hold the hem down to copper rings in the wall.
     const [ties, rings]: [THREE.Matrix4[], THREE.Matrix4[]] = [[], []];
     for (const s of signs) for (let x = x0 + 2; x < x1; x += 4) {
-      ties.push(link([x, H - 4.25, s * (wz + 0.75)], [x, 3.3, s * (wz + 0.16)], 0.035));
+      ties.push(link([x, H - 4.65, s * (wz + 0.75)], [x, 3.3, s * (wz + 0.16)], 0.035));
       rings.push(mx([x, 3.2, s * (wz + 0.12)]));
     }
     batch(w, m.rope, ropeGeometry(8, 4, 3), ties, 'shiloh-cords');
@@ -1539,6 +1651,11 @@ function buildShiloh(store: Store): BuiltEra {
       jamb(d - 0.05, d + 1.35, wx1 + 0.72, 0, 0.9);
       jamb(d - 0.02, d + 1.28, wx1 + 0.64, 0.9, 1.1);
       jamb(d - 0.05, d + 1.35, wx1 + 0.68, top - 0.5, top);
+      // The reveal between the fillets and the doors is one dressed stone, with a bead of cedar and a shoe of bronze.
+      jamb(d - 0.06, d + 0.02, wx1 + 0.1, 0, top);
+      k.slab(m.ashlar, east + 0.02, wx1, floor, top, Math.min(s * (d - 0.06), s * (d + 0.02)), Math.max(s * (d - 0.06), s * (d + 0.02)));
+      jamb(d + 0.36, d + 0.44, wx1 + 0.24, 1.1, top - 0.5, m.cedar);
+      for (const [lo, hi] of [[1.1, 1.28], [top - 0.68, top - 0.5]] as const) jamb(d - 0.08, d + 0.42, wx1 + 0.22, lo, hi, m.bronze);
       // Rosettes carved on the middle fillet.
       const petals = new Sculpt();
       for (const y of range(5).map((i) => 1.9 + i * 1.1)) {
@@ -1560,6 +1677,8 @@ function buildShiloh(store: Store): BuiltEra {
     }
     k.slab(m.cedar, wx1 - 1.9, wx1 + 0.6, top, top + 0.75, -d - 1.6, d + 1.6);
     k.slab(m.ashlar, wx1 - 0.3, wx1 + 0.8, top + 0.75, top + 1.05, -d - 1.8, d + 1.8);
+    // Bands of bronze round the beam of cedar.
+    for (const z of [-d - 1.2, -1.3, 1.3, d + 1.2]) k.slab(m.bronze, wx1 - 0.3, wx1 + 0.64, top - 0.03, top + 0.74, z - 0.13, z + 0.13);
     k.slab(m.ashlar, east, wx1 + 0.5, floor, floor + 0.06, -d, d);
 
     // The seat: a plain chair with a high back, of stone below and cedar above, facing the court.
@@ -1570,12 +1689,18 @@ function buildShiloh(store: Store): BuiltEra {
     k.slab(m.cedar, sx - 0.95, sx - 0.75, 1.28, 3.3, sz - 0.8, sz + 0.8);
     for (const z of [-0.86, 0.86]) {
       k.slab(m.cedar, sx - 1, sx - 0.72, 1.28, 3.55, sz + z - 0.11, sz + z + 0.11);
-      k.sph(m.cedar, sx - 0.86, 3.66, sz + z, 0.16, 10, 1, true);
+      k.sph(m.bronze, sx - 0.86, 3.68, sz + z, 0.15, 8);
+      k.slab(m.bronze, sx - 1.02, sx - 0.7, 3.48, 3.56, sz + z - 0.13, sz + z + 0.13);
+      k.slab(m.bronze, sx + 0.43, sx + 0.67, 1.28, 1.36, sz + z - 0.12, sz + z + 0.12);
       k.slab(m.cedar, sx + 0.45, sx + 0.65, 1.28, 2, sz + z - 0.1, sz + z + 0.1);
       k.slab(m.cedar, sx - 0.85, sx + 0.75, 2, 2.14, sz + z - 0.14, sz + z + 0.14);
     }
     k.slab(m.cedar, sx - 0.98, sx - 0.72, 3.1, 3.36, sz - 0.8, sz + 0.8);
     k.slab(m.wool, sx - 0.7, sx + 0.66, 1.28, 1.4, sz - 0.72, sz + 0.72, false);
+    // The back is a raised frame round a panel, and a strip of bronze runs along the front of the seat.
+    for (const z of [-0.6, 0.6]) k.slab(m.cedar, sx - 0.76, sx - 0.69, 1.4, 3.1, sz + z - 0.1, sz + z + 0.1);
+    k.slab(m.cedar, sx - 0.76, sx - 0.69, 2.2, 2.36, sz - 0.5, sz + 0.5);
+    k.slab(m.bronze, sx + 0.74, sx + 0.78, 1.16, 1.24, sz - 0.84, sz + 0.84);
   });
   w.about('paroches', () => {
     // The Masach of the doorway, and the Paroches on its four pillars in silver sockets.
@@ -1632,41 +1757,60 @@ function beamedWall(w: Workshop, x0: number, x1: number, z0: number, z1: number,
 /** A cast ox, about 4 amos from rump to muzzle, looking along +X. */
 function oxGeometry(): THREE.BufferGeometry {
   const ox = new Sculpt();
-  // Trunk: rump, loin, barrel, shoulder. Half width and half height change along the back.
+  // Trunk: rump, loin, barrel, and the hump above the shoulders. Half width and half height change along the back.
   const trunk = [
-    [-1.66, 2.12, 0.02, 0.02], [-1.6, 2.12, 0.3, 0.34], [-1.36, 2.1, 0.56, 0.6], [-0.95, 2.02, 0.64, 0.7], [-0.4, 1.94, 0.66, 0.74],
-    [0.2, 1.93, 0.68, 0.79], [0.7, 2.0, 0.66, 0.84], [1.08, 2.06, 0.54, 0.76], [1.36, 2.08, 0.34, 0.52], [1.5, 2.08, 0.02, 0.02],
+    [-1.68, 2.14, 0.02, 0.02], [-1.62, 2.14, 0.3, 0.34], [-1.36, 2.12, 0.54, 0.58], [-0.95, 2.04, 0.6, 0.68], [-0.4, 1.94, 0.62, 0.74],
+    [0.2, 1.95, 0.66, 0.8], [0.62, 2.06, 0.64, 0.86], [1.0, 2.14, 0.54, 0.78], [1.32, 2.16, 0.36, 0.54], [1.46, 2.16, 0.02, 0.02],
   ] as const;
-  ox.grid(trunk.length - 1, 22, (i, j, o) => {
+  ox.grid(trunk.length - 1, 18, (i, j, o) => {
     const [x, y, hw, hh] = trunk[i]!;
-    const a = (j / 22) * TAU;
+    const a = (j / 18) * TAU;
     // The belly is round and the back is narrow.
     const s = Math.sin(a);
     o.x = x;
     o.y = y + s * hh * (s > 0 ? 1 : 0.94);
     o.z = Math.cos(a) * hw * (s > 0 ? 1 - 0.28 * s * s : 1);
   }, { closed: true });
-  // Neck and head in one sweep, with the brow, the cheeks and a broad muzzle.
-  const neck = spline([v3(0.95, 2.2, 0), v3(1.42, 2.5, 0), v3(1.84, 2.74, 0), v3(2.12, 2.6, 0), v3(2.36, 2.3, 0), v3(2.5, 2.08, 0)], 18);
-  const thick = [0.62, 0.58, 0.52, 0.47, 0.42, 0.39, 0.37, 0.37, 0.38, 0.37, 0.34, 0.31, 0.27, 0.245, 0.235, 0.24, 0.245, 0.22];
-  ox.tube(neck, (t, a) => thick[Math.round(t * 17)]! * (1 - 0.12 * Math.abs(Math.cos(a)) * t), 16, { domeEnd: true });
-  // Dewlap below the neck.
-  ox.tube(spline([v3(1.12, 1.5, 0), v3(1.5, 1.72, 0), v3(1.86, 2.14, 0)], 8), (t) => 0.16 * Math.sin(Math.PI * (0.12 + 0.8 * t)), 8, { domeStart: true, domeEnd: true });
+  // The neck rises out of the shoulders, deep and narrow, and ends inside the skull.
+  ox.tube(spline([v3(0.72, 2.2, 0), v3(1.2, 2.42, 0), v3(1.62, 2.72, 0), v3(1.9, 2.84, 0)], 7), (t, a) => (0.64 - 0.3 * t) * (1 - 0.2 * Math.abs(Math.cos(a))), 12, { domeStart: true, domeEnd: true });
+  // Dewlap, from the throat to the breast.
+  ox.tube(spline([v3(1.0, 1.42, 0), v3(1.42, 1.7, 0), v3(1.78, 2.28, 0)], 6), (t, a) => 0.2 * Math.sin(Math.PI * (0.15 + 0.75 * t)) * (1 - 0.45 * Math.abs(Math.cos(a))), 8, { domeStart: true, domeEnd: true });
+  // Skull: broad and flat between the horns, narrow below the eyes, and wide again at the muzzle.
+  const [poll, down, across] = [v3(1.82, 2.98, 0), v3(0.72, -0.7, 0).normalize(), v3(0.7, 0.72, 0).normalize()];
+  const skull = [[-0.08, 0.02, 0.02], [-0.05, 0.2, 0.17], [0.12, 0.28, 0.26], [0.32, 0.29, 0.28], [0.52, 0.22, 0.25], [0.74, 0.18, 0.21], [0.9, 0.21, 0.2], [1.02, 0.2, 0.17], [1.07, 0.12, 0.1], [1.08, 0.01, 0.01]] as const;
+  ox.grid(skull.length - 1, 12, (i, j, o) => {
+    const [along, hw, hh] = skull[i]!;
+    const a = (j / 12) * TAU;
+    const [c, q] = [Math.cos(a), Math.sin(a)];
+    // Between a circle and a square, so that the forehead and the cheeks are planes.
+    const square = Math.pow(Math.abs(c) ** 3 + Math.abs(q) ** 3, -1 / 3);
+    o.x = poll.x + down.x * along + across.x * q * square * hh - 0.16 * across.x;
+    o.y = poll.y + down.y * along + across.y * q * square * hh - 0.16 * across.y;
+    o.z = c * square * hw;
+  }, { closed: true });
+  const onFace = (along: number, out: number): readonly [number, number] => [poll.x + down.x * along + across.x * out, poll.y + down.y * along + across.y * out];
   for (const s of signs) {
+    // Masses of the haunch and the shoulder, from which the legs grow.
+    ox.blob(place(-1.06, 1.9, s * 0.36, 0.5, 0.64, 0.31), 12);
+    ox.blob(place(0.8, 1.86, s * 0.36, 0.4, 0.7, 0.32), 12);
     // Hind legs bend at the hock, front legs are straight. Each ends in a hoof.
-    ox.tube(spline([v3(-1.12, 1.95, s * 0.4), v3(-1.02, 1.4, s * 0.46), v3(-1.32, 0.88, s * 0.43), v3(-1.2, 0.42, s * 0.42), v3(-1.16, 0.16, s * 0.42)], 14),
-      (t) => 0.4 * Math.exp(-t * 2.6) + 0.1 + (t > 0.5 && t < 0.62 ? 0.03 : 0), 10);
-    ox.tube(spline([v3(0.86, 1.8, s * 0.4), v3(0.94, 1.2, s * 0.42), v3(0.92, 0.72, s * 0.41), v3(0.95, 0.16, s * 0.41)], 12),
-      (t) => 0.3 * Math.exp(-t * 2.8) + 0.105 + (t > 0.58 && t < 0.7 ? 0.03 : 0), 10);
-    for (const x of [-1.14, 0.97]) ox.turned([[0.17, 0], [0.16, 0.08], [0.12, 0.2], [0.001, 0.22]], 10, place(x, 0, s * (x < 0 ? 0.42 : 0.41)));
-    // Horns: out, forward and up.
-    ox.tube(spline([v3(1.84, 2.98, s * 0.18), v3(1.88, 3.06, s * 0.44), v3(2.0, 3.24, s * 0.6), v3(2.06, 3.5, s * 0.5)], 12), (t) => 0.095 * (1 - t) + 0.012, 8, { domeEnd: true });
-    ox.blob(place(1.74, 2.86, s * 0.48, 0.08, 0.1, 0.22), 10); // ear
-    ox.blob(place(2.16, 2.68, s * 0.31, 0.07, 0.055, 0.045), 8); // eye
-    ox.blob(place(2.17, 2.75, s * 0.29, 0.11, 0.035, 0.07), 8); // brow
-    ox.blob(place(2.55, 2.1, s * 0.11, 0.035, 0.045, 0.04), 6); // nostril
+    ox.tube(spline([v3(-1.1, 1.7, s * 0.43), v3(-1.0, 1.3, s * 0.45), v3(-1.32, 0.86, s * 0.43), v3(-1.2, 0.42, s * 0.42), v3(-1.16, 0.14, s * 0.42)], 10),
+      (t) => 0.27 * Math.exp(-t * 3) + 0.105 + (t > 0.45 && t < 0.65 ? 0.025 : 0), 8, { domeStart: true });
+    ox.tube(spline([v3(0.84, 1.6, s * 0.42), v3(0.92, 1.15, s * 0.42), v3(0.91, 0.7, s * 0.41), v3(0.95, 0.14, s * 0.41)], 9),
+      (t) => 0.2 * Math.exp(-t * 3) + 0.11 + (t > 0.5 && t < 0.7 ? 0.03 : 0), 8, { domeStart: true });
+    for (const x of [-1.14, 0.97]) ox.turned([[0.18, 0], [0.165, 0.1], [0.12, 0.22], [0.001, 0.24]], 8, place(x, 0, s * (x < 0 ? 0.42 : 0.41)));
+    // Horns: out from the poll, then forward and up.
+    ox.tube(spline([v3(1.72, 2.98, s * 0.14), v3(1.74, 3.06, s * 0.46), v3(1.88, 3.24, s * 0.7), v3(2.04, 3.56, s * 0.66)], 9), (t) => 0.115 * (1 - t) ** 0.8 + 0.012, 8, { domeEnd: true });
+    const [ex, ey] = onFace(0.14, -0.14);
+    ox.blob(place(ex, ey, s * 0.43, 0.07, 0.1, 0.2), 8); // ear
+    const [vx, vy] = onFace(0.36, 0.0);
+    ox.blob(place(vx, vy, s * 0.285, 0.065, 0.055, 0.045), 8); // eye
+    const [bx, by] = onFace(0.28, 0.08);
+    ox.blob(place(bx, by, s * 0.25, 0.12, 0.05, 0.07), 8); // brow
+    const [nx, ny] = onFace(1.02, -0.04);
+    ox.blob(place(nx, ny, s * 0.11, 0.05, 0.05, 0.045), 6); // nostril
   }
-  ox.tube(spline([v3(-1.58, 2.34, 0), v3(-1.78, 2.1, 0.03), v3(-1.76, 1.5, 0.06), v3(-1.74, 1.04, 0.04)], 12), (t) => (t < 0.72 ? 0.055 : 0.055 + 0.1 * Math.sin(((t - 0.72) / 0.28) * Math.PI)), 7, { domeEnd: true });
+  ox.tube(spline([v3(-1.58, 2.36, 0), v3(-1.8, 2.1, 0.03), v3(-1.78, 1.5, 0.06), v3(-1.76, 1.0, 0.04)], 10), (t) => (t < 0.72 ? 0.055 : 0.055 + 0.1 * Math.sin(((t - 0.72) / 0.28) * Math.PI)), 6, { domeEnd: true });
   return ox.build();
 }
 
@@ -1687,6 +1831,11 @@ function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
     [0.001, 2.86], [1.6, 2.88], [2.8, 2.98], [3.75, 3.2], [4.42, 3.62], [4.82, 4.25], [4.98, 5.0], [5.0, 5.9], [5.0, 6.7], [5.04, 7.2], [5.14, 7.55], [5.32, 7.85], [5.56, 8.08], [5.78, 8.2],
     [5.8, 8.26], [5.7, 8.24], [5.46, 8.12], [5.2, 7.86], [5.0, 7.55], [4.88, 7.1], [4.84, 6.0], [4.82, 5.0], [4.6, 4.2], [3.6, 3.5], [0.001, 3.3],
   ];
+  // Cast bands of Peka'im and lilies go round the belly, below the two modelled rows of knops.
+  const tiles = 4;
+  const size = (TAU * 5) / tiles;
+  // Above them, the brim and the inside go to and fro over the plain bronze between two bands.
+  const bands = bandsAlong(bowl, size, 6).map((v) => v - 0.15 / size).map((v) => (v < 0.17 ? v : 0.08 + 0.09 * Math.abs((((v - 0.17) / 0.09) % 2) - 1)));
   const sea = new Sculpt();
   sea.grid(bowl.length - 1, petals * 6, (i, j, o) => {
     const a = (j / (petals * 6)) * TAU;
@@ -1697,8 +1846,10 @@ function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
     o.x = cx + Math.cos(a) * rr;
     o.y = y0 + h + lip * (leaf * 0.32 - 0.12);
     o.z = cz + Math.sin(a) * rr;
+    o.u = (-j / (petals * 6)) * tiles;
+    o.v = bands[i]!;
   }, { closed: true });
-  k.add(m.bronze, sea.build(), false);
+  k.add(m.bronzeRelief, sea.build(), false);
   // Sepals below the brim, one behind each joint of two petals.
   const sepal = new Sculpt();
   sepal.grid(10, 6, (i, j, o) => {
@@ -1770,6 +1921,7 @@ function mechonos(w: Workshop, places: readonly { at: V3; yaw: number }[]): void
   const turned = (pts: Profile, seg: number): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
   repeated(w, 'mechonah', places.map(({ at, yaw }) => mx(at, [0, yaw, 0])), (add) => {
     const bronze = (g: THREE.BufferGeometry): void => add(m.bronze, g);
+    const cast = (g: THREE.BufferGeometry): void => add(m.bronzeRelief, g);
     for (const sx of signs) {
       for (const sz of signs) {
         // Corner post with a moulded foot and a shoulder that carries the basin.
@@ -1782,10 +1934,11 @@ function mechonos(w: Workshop, places: readonly { at: V3; yaw: number }[]): void
     }
     for (let f = 0; f < 4; f++) {
       const face = (g: THREE.BufferGeometry): void => bronze(g.rotateY((f * Math.PI) / 2));
-      face(block(3.4, 0.2, 0.2, 0, 2.55, 1.86)); // frame (Shelabim)
-      face(block(3.4, 0.2, 0.2, 0, 0.95, 1.86));
+      // Frame (Shelabim): one band of Peka'im and lilies on each rail.
+      for (const y of [2.53, 0.95]) cast(onRelief(block(3.4, 0.28, 0.2, 0, y, 1.86), 2, [0, y, 0]).rotateY((f * Math.PI) / 2));
       for (const x of [-0.5, 0.5]) face(block(0.1, 1.4, 0.12, x, 1.75, 1.84));
-      face(block(3.4, 1.42, 0.08, 0, 1.75, 1.74)); // panel (Misgeros)
+      // Panel (Misgeros): the animals stand on its plain middle, between the edges of two bands.
+      cast(onRelief(block(3.4, 1.42, 0.08, 0, 1.75, 1.74), 9, [0, 2.945, 0]).rotateY((f * Math.PI) / 2));
       face(relief.clone().translate(0, 1.82, 1.79));
       // Hanging wreaths (Loyos) below the animals.
       for (const x of [-0.98, 0, 0.98]) {
@@ -1809,9 +1962,9 @@ function mechonos(w: Workshop, places: readonly { at: V3; yaw: number }[]): void
     }
     // The basin (Kiyor), 4 amos across, on a round collar (Koseres), with one long spout.
     bronze(turned([[1.3, 2.78], [1.2, 2.9], [0.92, 3.0], [0.86, 3.1], [1.0, 3.18]], 40));
-    bronze(turned([
+    cast(reliefLathe([
       [0.001, 3.06], [0.9, 3.1], [1.45, 3.28], [1.78, 3.56], [1.88, 3.82], [1.99, 3.92], [2.0, 4.0], [1.93, 4.0], [1.8, 3.9], [1.74, 3.7], [1.4, 3.42], [0.001, 3.26],
-    ], 48));
+    ], 48, 4, 3));
     bronze(new THREE.TorusGeometry(1.84, 0.045, 6, 48).rotateX(Math.PI / 2).translate(0, 3.74, 0));
     const spout = new Sculpt();
     spout.tube(spline([v3(0, 3.4, 1.6), v3(0, 3.36, 2.0), v3(0, 3.0, 2.34), v3(0, 2.2, 2.42), v3(0, 1.72, 2.44)], 18), (t) => 0.1 - 0.035 * t, 10);
@@ -1820,6 +1973,79 @@ function mechonos(w: Workshop, places: readonly { at: V3; yaw: number }[]): void
   });
   const pool = new THREE.CircleGeometry(1.78, 36).rotateX(-Math.PI / 2);
   batch(w, w.water, pool, places.map(({ at }) => mx([at[0], at[1] + 3.84, at[2]])), 'mechonah-water');
+}
+
+/**
+ * Yachin and Boaz, all of bronze: a shaft 18 amos high and 12 round, and a capital of 5 amos with its bowl, its net,
+ * two rows of a hundred pomegranates, and the work of lilies. I Melachim 7:15–22, 7:41–42.
+ */
+function yachinBoaz(w: Workshop, places: readonly V3[]): void {
+  const { m } = w;
+  const at = places.map((p) => mx(p));
+  const R = 6 / Math.PI;
+  const H = 18;
+  const bowl: Profile = [
+    [1.72, H - 0.02], [1.8, H + 0.25], [2.12, H + 0.7], [2.34, H + 1.25], [2.36, H + 1.65], [2.2, H + 2.1], [1.92, H + 2.45], [1.62, H + 2.7], [1.5, H + 3.1], [1.6, H + 4], [1.78, H + 4.7], [0.001, H + 4.72],
+  ];
+  repeated(w, 'yachin-boaz', at, (add) => {
+    const turned = (pts: Profile, seg = 40): void => add(m.bronze, new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg));
+    add(m.bronze, block(4.3, 0.5, 4.3, 0, 0.25));
+    add(m.bronze, block(4.05, 0.5, 4.05, 0, 0.75));
+    turned([[2.02, 1], [2.14, 1.1], [2.16, 1.25], [2.08, 1.4], [1.95, 1.46], [1.95, 1.56], [2.03, 1.64], [2.03, 1.78], [1.93, 1.88], [R, 1.96]]);
+    // One picture goes round the shaft, so its bands are 1.7 amos high and 3 amos apart.
+    add(m.bronzeRelief, reliefLathe([[R, 1.94], [R * 1.012, 6], [R, 11], [R * 0.95, 15], [R * 0.9, H - 0.68]], 40, 1, 0));
+    turned([[R * 0.9, H - 0.7], [1.9, H - 0.6], [1.98, H - 0.46], [1.9, H - 0.32], [1.78, H - 0.28], [1.78, H - 0.18], [1.88, H - 0.1], [1.72, H]]);
+    add(m.bronzeRelief, reliefLathe(bowl, 40, 2, 4));
+    // Net (Sevachah): chains crossed over the bowl, between two cords.
+    const net = new Sculpt();
+    const radius = (h: number): number => {
+      const i = Math.max(1, bowl.findIndex(([, y]) => y >= h));
+      const [[r0, y0], [r1, y1]] = [bowl[i - 1]!, bowl[i]!];
+      return r0 + ((r1 - r0) * (h - y0)) / (y1 - y0);
+    };
+    const [lo, hi] = [H + 0.42, H + 2.4];
+    for (const turn of signs) for (let i = 0; i < 18; i++) {
+      net.tube(range(7).map((q) => {
+        const h = lo + ((hi - lo) * q) / 6;
+        const a = (i / 18 + (turn * q) / 54) * TAU;
+        return v3(Math.cos(a) * (radius(h) + 0.04), h, Math.sin(a) * (radius(h) + 0.04));
+      }), () => 0.045, 4);
+    }
+    add(m.bronze, net.build());
+    for (const h of [lo, hi]) add(m.bronze, new THREE.TorusGeometry(radius(h) + 0.04, 0.07, 6, 40).rotateX(Math.PI / 2).translate(0, h, 0));
+    // Seven festoons of chain to each capital. I Melachim 7:17.
+    const chains = new Sculpt();
+    for (let i = 0; i < 7; i++) {
+      chains.tube(range(9).map((q) => {
+        const a = ((i + q / 8) / 7) * TAU;
+        return v3(Math.cos(a) * 2.02, H - 0.42 - 0.75 * Math.sin((q / 8) * Math.PI), Math.sin(a) * 2.02);
+      }), () => 0.05, 5);
+    }
+    add(m.bronze, chains.build());
+    // Lilies (Maaseh Shoshan): two rings of petals that open outwards.
+    const lily = new Sculpt();
+    for (const [base, high, out, phase] of [[2.62, 2.0, 0.85, 0], [2.75, 2.25, 0.5, 0.5]] as const) for (let n = 0; n < 10; n++) {
+      const a = ((n + phase) / 10) * TAU;
+      const [c, d] = [Math.cos(a), Math.sin(a)];
+      for (const side of [0, 0.05]) lily.grid(7, 4, (i, j, o) => {
+        const [t, u] = [i / 7, (j / 4) * 2 - 1];
+        const half = 0.52 * Math.sin(Math.PI * (0.2 + 0.79 * t)) ** 0.7;
+        const reach = 1.56 + out * t ** 2.4 + 0.1 * (1 - u * u) - side;
+        o.x = c * reach - d * u * half;
+        o.y = H + base + high * Math.sin(t * Math.PI * 0.52);
+        o.z = d * reach + c * u * half;
+      }, { outward: v3(side ? -c : c, 0, side ? -d : d) });
+    }
+    add(m.bronze, lily.build());
+  });
+  // "Two hundred pomegranates in rows round about" each capital. They hang from the two cords of the net.
+  const fruit = new THREE.LatheGeometry([[0.001, -0.2], [0.07, -0.165], [0.072, -0.1], [0.018, -0.04], [0.018, 0.06]].map(([x, y]) => new THREE.Vector2(x, y)), 5);
+  const hung = places.flatMap(([x, y, z]) => [[H + 0.42, 1.98], [H + 2.4, 2.1]].flatMap(([h, out], row) => range(100).map((i) => {
+    const a = ((i + row / 2) / 100) * TAU;
+    return mx([x + Math.cos(a) * out!, y + h!, z + Math.sin(a) * out!]);
+  })));
+  // The bowl throws the shadow. That of the fruit would not be seen.
+  batch(w, m.bronze, fruit, hung, 'yachin-boaz-pomegranates')!.castShadow = false;
 }
 
 function buildRishon(store: Store): BuiltEra {
@@ -1938,7 +2164,7 @@ function buildRishon(store: Store): BuiltEra {
   });
 
   // --- Yachin and Boaz, with their lattice, lilies and pomegranates. I Melachim 7:15–22 ------
-  w.exhibit(store.parts('Ulam: yachin_boaz'), [-57.25, 9, 0], { at: [L.pillarX, court, 0] });
+  w.about('yachin_boaz', () => yachinBoaz(w, signs.map((s): V3 => [L.pillarX, court, s * 7.6])));
   for (const s of signs) w.person(`blessing-${s}`, [-60.4, 0.12, s * 3.4], EAST);
 
   // --- Devir: the Aron on the Even HaShtiyah, under the Cheruvim of Shlomo --------------------
@@ -2071,11 +2297,11 @@ function buildEzra(store: Store): BuiltEra {
     box(0.7, h + 1.2, h + 1.6, -half - 1.9, half + 1.9);
   };
   w.about('herod_vs_ezra_renovation', () => {
-    k.slab(m.limestone, nz.x0, wx1, 0, lv.nashim, -wz, wz);
+    k.slab(m.judean, nz.x0, wx1, 0, lv.nashim, -wz, wz);
     k.slab(m.flagstone, nz.x0, nz.x1, lv.nashim, lv.nashim + 0.04, -HALF, HALF);
     k.slab(m.flagstone, nz.x1, wx1, lv.nashim, lv.nashim + 0.04, -5, 5);
-    for (const s of signs) k.wall(m.limestone, 'x', nz.x0, wx1, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz, 0, nashimTop);
-    k.wall(m.limestone, 'z', -HALF, HALF, nz.x1, wx1, lv.nashim, nashimTop, [opening(0, lv.nashim)]);
+    for (const s of signs) k.wall(m.judean, 'x', nz.x0, wx1, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz, 0, nashimTop);
+    k.wall(m.judean, 'z', -HALF, HALF, nz.x1, wx1, lv.nashim, nashimTop, [opening(0, lv.nashim)]);
     for (const s of signs) k.slab(m.ashlar, nz.x0, wx1 + 0.3, nashimTop, nashimTop + 0.6, s < 0 ? -wz - 0.3 : HALF - 0.3, s < 0 ? -HALF + 0.3 : wz + 0.3);
     k.slab(m.ashlar, nz.x1 - 0.3, wx1 + 0.3, nashimTop, nashimTop + 0.6, -HALF + 0.3, HALF - 0.3);
     frame(wx1, 1, lv.nashim);
@@ -2108,7 +2334,7 @@ function buildEzra(store: Store): BuiltEra {
   // --- Fifteen straight steps to the eastern gate of the Azarah --------------------------------
   w.about('herod_vs_ezra_renovation', () => {
     for (let i = 0; i < 15; i++) k.slab(m.ashlar, nz.x0, nz.x0 + 7.5 - 0.5 * i, lv.nashim + 0.5 * i, lv.nashim + 0.5 * (i + 1), -9 + 0.12 * i, 9 - 0.12 * i);
-    k.wall(m.limestone, 'z', -wz, wz, az.x1, nz.x0, 0, lv.yisrael + 16, [opening(0, lv.yisrael)]);
+    k.wall(m.judean, 'z', -wz, wz, az.x1, nz.x0, 0, lv.yisrael + 16, [opening(0, lv.yisrael)]);
     k.slab(m.ashlar, az.x1 - 0.3, nz.x0 + 0.3, lv.yisrael + 16, lv.yisrael + 16.6, -wz - 0.3, wz + 0.3);
     k.slab(m.flagstone, az.x1, nz.x0, lv.yisrael, lv.yisrael + 0.04, -5, 5);
     frame(nz.x0, 1, lv.yisrael);
@@ -2132,21 +2358,21 @@ function buildEzra(store: Store): BuiltEra {
 
   // --- The Azarah ------------------------------------------------------------------------------
   w.about('herod_vs_ezra_renovation', () => {
-    k.slab(m.limestone, wx0, 10, 0, lv.kohanim, -wz, wz);
+    k.slab(m.judean, wx0, 10, 0, lv.kohanim, -wz, wz);
     k.slab(m.flagstone, az.x0, 10, lv.kohanim, court, -HALF, HALF);
-    k.slab(m.limestone, 14, az.x1, 0, lv.yisrael, -wz, wz);
+    k.slab(m.judean, 14, az.x1, 0, lv.yisrael, -wz, wz);
     k.slab(m.flagstone, 14, az.x1, lv.yisrael, lv.yisrael + 0.04, -HALF, HALF);
-    k.slab(m.limestone, 10, 14, 0, lv.yisrael, -wz, wz);
-    k.wall(m.limestone, 'z', -HALF, HALF, wx0, az.x0, lv.kohanim, azarahTop);
+    k.slab(m.judean, 10, 14, 0, lv.yisrael, -wz, wz);
+    k.wall(m.judean, 'z', -HALF, HALF, wx0, az.x0, lv.kohanim, azarahTop);
     k.slab(m.ashlar, wx0 - 0.3, az.x0 + 0.3, azarahTop, azarahTop + 0.6, -HALF + 0.3, HALF - 0.3);
     for (const s of signs) {
-      k.wall(m.limestone, 'x', wx0, az.x1, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz, lv.yisrael, azarahTop);
+      k.wall(m.judean, 'x', wx0, az.x1, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz, lv.yisrael, azarahTop);
       k.slab(m.ashlar, wx0 - 0.3, az.x1 - 0.3, azarahTop, azarahTop + 0.6, s < 0 ? -wz - 0.3 : HALF - 0.3, s < 0 ? -HALF + 0.3 : wz + 0.3);
     }
     // Plain rooms for the wood, the salt and the vessels.
     for (const x of [-158, -134]) {
-      chamber(w, x, x + 20, -HALF, -HALF + 12, lv.kohanim, 10.6, 's');
-      chamber(w, x, x + 20, HALF - 12, HALF, lv.kohanim, 10.6, 'n');
+      chamber(w, x, x + 20, -HALF, -HALF + 12, lv.kohanim, 10.6, 's', 'roof', m.judean);
+      chamber(w, x, x + 20, HALF - 12, HALF, lv.kohanim, 10.6, 'n', 'roof', m.judean);
     }
   });
   w.about('leviim_choir', () => {
@@ -2197,7 +2423,7 @@ function buildEzra(store: Store): BuiltEra {
   const front = [window(-18), doorway, window(18)];
   const gaps = { n: sideWindows, s: sideWindows, e: front, w: [window(-12), window(12)] };
   w.about('ezra_stone_timber_courses', () => {
-    const great = new Masonry(w, m.ashlar, [5, 2.4, t], 364);
+    const great = new Masonry(w, m.judeanBlock, [5, 2.4, t], 364);
     const timber = new Masonry(w, m.cedar, [13, 1.5, t], 37, 0.04);
     ashlarRing(great, k, null, H.x0 - 0.6, H.x1, -H.halfWidth - 0.6, H.halfWidth + 0.6, t, courses(lv.kohanim, U, 2));
     for (let i = 0; i < 6; i++) {
@@ -2206,7 +2432,7 @@ function buildEzra(store: Store): BuiltEra {
       ashlarRing(timber, k, null, H.x0 - 0.22, H.x1 + 0.22, -H.halfWidth - 0.22, H.halfWidth + 0.22, t, [[y + 7.2, y + 8.7]], { e: [doorway] });
     }
     ashlarRing(great, k, null, H.x0, H.x1, -H.halfWidth, H.halfWidth, t, [[roof, summit - 0.4]]);
-    great.finish('ezra-great-stones', 0.11);
+    great.finish('ezra-great-stones', 0.08);
     timber.finish('ezra-cedar-courses', 0.12);
     // The ends of the cross-beams that tie the courses of cedar into the wall.
     const ends: THREE.Matrix4[] = [];
@@ -2228,9 +2454,9 @@ function buildEzra(store: Store): BuiltEra {
   w.about('ezra_sixty_sanctuary', () => {
     // Behind the stones: the mass of the wall, whose face shows as the joints.
     const d = 0.06;
-    k.ring(m.limestone, H.x0 + t - d + 1, H.x1 - t + d - 1, -H.halfWidth + t - d + 1, H.halfWidth - t + d - 1, 1, U, roof + 1, gaps);
+    k.ring(m.judean, H.x0 + t - d + 1, H.x1 - t + d - 1, -H.halfWidth + t - d + 1, H.halfWidth - t + d - 1, 1, U, roof + 1, gaps);
     k.ring(m.dark, H.x0 + t + 1, H.x1 - t - 1, -H.halfWidth + t + 1, H.halfWidth - t - 1, 0.2, roof - 20, roof - 12, {}, false);
-    k.slab(m.limestone, H.x0 - 0.6 + t - d, H.x1 - t + d, lv.kohanim, U, -H.halfWidth - 0.6 + t - d, H.halfWidth + 0.6 - t + d);
+    k.slab(m.judean, H.x0 - 0.6 + t - d, H.x1 - t + d, lv.kohanim, U, -H.halfWidth - 0.6 + t - d, H.halfWidth + 0.6 - t + d);
     k.slab(m.flagstone, H.x0 + 1, H.x1 - 1, roof - 0.3, roof, -H.halfWidth + 1, H.halfWidth - 1);
     k.ring(m.ashlar, H.x0 + t, H.x1 - t, -H.halfWidth + t, H.halfWidth - t, t + 0.35, summit - 0.4, summit);
     // The jambs and the threshold of the doorway.
@@ -2266,9 +2492,9 @@ function buildEzra(store: Store): BuiltEra {
   w.about('ezra_sixty_sanctuary', () => {
     k.slab(m.shish, -67, -56, U, U + 0.05, -22, 22);
     k.slab(m.shish, -56, H.x1, U, U + 0.03, -door.half, door.half);
-    k.wall(m.limestone, 'z', -22, 22, -56, H.x1 - t - 0.5, U, ceiling, [doorway]);
-    for (const s of signs) k.slab(m.limestone, -73, -56, U, ceiling, s < 0 ? -23 : 22, s < 0 ? -22 : 23);
-    k.wall(m.limestone, 'z', -22, 22, -72.9, -67, U, ceiling, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
+    k.wall(m.judean, 'z', -22, 22, -56, H.x1 - t - 0.5, U, ceiling, [doorway]);
+    for (const s of signs) k.slab(m.judean, -73, -56, U, ceiling, s < 0 ? -23 : 22, s < 0 ? -22 : 23);
+    k.wall(m.judean, 'z', -22, 22, -72.9, -67, U, ceiling, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
     k.slab(m.cedar, -73, -56, ceiling, ceiling + 0.5, -23, 23);
     for (let z = -20; z <= 20; z += 4) k.slab(m.cedar, -67, -56, ceiling - 1.2, ceiling, z - 0.5, z + 0.5);
   });
@@ -2406,7 +2632,7 @@ function columnGeometry(h: number, r: number, sides = 16): THREE.BufferGeometry 
  * coping where the sources leave it open to the sky, or a cutaway: no roof, and a low wall beside
  * the door, so that the visitor sees what is inside.
  */
-function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0: number, h: number, door: 'n' | 's', top: 'roof' | 'open' | 'cutaway' = 'roof'): void {
+function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0: number, h: number, door: 'n' | 's', top: 'roof' | 'open' | 'cutaway' = 'roof', wall = w.m.limestone): void {
   const { kit: k, m } = w;
   const c = mid(x0, x1);
   const tall = top === 'cutaway' ? 3 : h;
@@ -2417,7 +2643,7 @@ function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0
   const side = (mat: THREE.Material, z: number, inward: number, t: number, lo: number, hi: number, holes: readonly Hole[]): void =>
     k.wall(mat, 'x', x0, x1, Math.min(z, z + inward * t), Math.max(z, z + inward * t), lo, hi, holes);
   for (const [mat, t, lo, hi, front] of [
-    [m.limestone, 0.8, y0, y0 + h, y0 + tall],
+    [wall, 0.8, y0, y0 + h, y0 + tall],
     ...(top === 'roof' ? [] : [[m.shish, 0.95, y0 + h, y0 + h + 0.35, 0] as const]),
   ] as const) {
     side(mat, back, s, t, lo, hi, []);
@@ -2426,7 +2652,7 @@ function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0
     for (const [a, b] of [[x0, x0 + t], [x1 - t, x1]] as const) k.slab(mat, a, b, lo, hi, z0 + t, z1 - t);
   }
   const jut = (a: number, b: number, lo: number, hi: number, d: number): void =>
-    k.slab(m.limestone, a, b, lo, hi, Math.min(face - s * 0.8, face + s * d), Math.max(face - s * 0.8, face + s * d));
+    k.slab(wall, a, b, lo, hi, Math.min(face - s * 0.8, face + s * d), Math.max(face - s * 0.8, face + s * d));
   for (const d of signs) jut(c + d * 2.35 - 0.35, c + d * 2.35 + 0.35, y0, y0 + 9, 0.22);
   jut(c - 3, c + 3, y0 + 9, y0 + 9.7, 0.3);
   if (top === 'roof') k.slab(m.cedar, x0 - 0.3, x1 + 0.3, y0 + h, y0 + h + 0.8, z0 - 0.3, z1 + 0.3);
@@ -2440,14 +2666,21 @@ function halfRing(x: number, y: number, z: number, r0: number, r1: number, h: nu
   return new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 36 }).rotateX(-Math.PI / 2).translate(x, y, z);
 }
 
-/** Two leaves of a gate, each `half` wide and `h` high, opened against the passage behind the wall. They are 0.3 thick. */
-function openLeaves(w: Workshop, mat: THREE.Material, x: number, y: number, half: number, h: number): void {
+/**
+ * Two leaves of a gate, each `half` wide and `h` high, opened against the passage behind the wall. They are 0.3 thick.
+ * With `relief`, their plates carry bands of Peka'im and lilies, one in the middle of each panel and one between two panels.
+ */
+function openLeaves(w: Workshop, mat: THREE.Material, x: number, y: number, half: number, h: number, relief?: THREE.Material): void {
   const { kit: k } = w;
   const studs: THREE.Matrix4[] = [];
   const rows = Math.round(h / 4);
   for (const s of signs) {
     const z = s * (half - 0.15);
-    k.slab(mat, x - half, x, y, y + h, z - 0.15, z + 0.15);
+    const plate = (a: number, b: number, lo: number, hi: number, za: number, zb: number): void => {
+      if (relief) k.add(relief, onRelief(block(b - a, hi - lo, zb - za, mid(a, b), mid(lo, hi), mid(za, zb)), (2 * h) / rows, [x - half / 2, y, 0]), false);
+      else k.slab(mat, a, b, lo, hi, za, zb);
+    };
+    plate(x - half, x, y, y + h, z - 0.15, z + 0.15);
     const inner = z - s * 0.15;
     const raise = (a: number, b: number, lo: number, hi: number, d: number): void => k.slab(mat, a, b, lo, hi, Math.min(inner, inner - s * d), Math.max(inner, inner - s * d));
     for (let i = 0; i < rows; i++) {
@@ -2456,7 +2689,7 @@ function openLeaves(w: Workshop, mat: THREE.Material, x: number, y: number, half
       raise(x - half + 0.35, x - 0.35, hi - 0.16, hi, 0.12);
       raise(x - half + 0.35, x - half + 0.51, lo, hi, 0.12);
       raise(x - 0.51, x - 0.35, lo, hi, 0.12);
-      raise(x - half + 1.1, x - 1.1, lo + 0.7, hi - 0.7, 0.16);
+      plate(x - half + 1.1, x - 1.1, lo + 0.7, hi - 0.7, Math.min(inner, inner - s * 0.16), Math.max(inner, inner - s * 0.16));
       for (let j = 0; j < 6; j++) studs.push(mx([x - half + 0.43 + (j * (half - 0.86)) / 5, lo - 0.35, inner], [0, 0, 0], [1, 1, 0.7]));
     }
     k.add(mat, new THREE.TorusGeometry(0.36, 0.06, 8, 24).translate(x - half + 0.9, y + 5, inner - s * 0.2), false);
@@ -2711,13 +2944,14 @@ function buildSheni(store: Store): BuiltEra {
     for (const s of signs) {
       const post = (a: number, b: number, x0: number, x1: number, lo: number, hi: number): void => k.slab(m.bronze, x0, x1, y + lo, y + hi, Math.min(s * a, s * b), Math.max(s * a, s * b));
       post(5, 6.8, nz.x0, nz.x0 + 0.45, 0, 20);
-      post(5.3, 6.4, nz.x0 + 0.45, nz.x0 + 0.65, 0.8, 19.4);
+      // The raised plate of the post has the bands of the doors, at the same heights.
+      k.add(m.nikanor, onRelief(block(0.2, 18.6, 1.1, nz.x0 + 0.55, y + 10.1, s * 5.85), 8, [0, y, s * 5.85]), false);
       post(4.9, 7, nz.x0, nz.x0 + 0.8, 0, 0.8);
       post(5, 6.4, az.x1 - 0.35, az.x1, 0, 20);
     }
-    for (const [x0, x1] of [[az.x1 - 0.4, az.x1], [nz.x0, nz.x0 + 0.5]] as const) k.slab(m.bronze, x0, x1, y + 20, y + 21.5, -6.8, 6.8);
+    for (const [x0, x1] of [[az.x1 - 0.4, az.x1], [nz.x0, nz.x0 + 0.5]] as const) k.add(m.nikanor, onRelief(block(x1 - x0, 1.5, 13.6, mid(x0, x1), y + 20.75, 0), 8, [0, y + 20.75, 0]), false);
     k.slab(m.bronze, nz.x0, nz.x0 + 0.95, y + 21.5, y + 22, -7.3, 7.3);
-    openLeaves(w, m.bronze, az.x1 - 0.4, y, 5, 20);
+    openLeaves(w, m.bronze, az.x1 - 0.4, y, 5, 20, m.nikanor);
   });
   w.about('sheni_nikanor_fifteen_steps', () => {
     k.wall(m.limestone, 'z', -HALF - T, HALF + T, az.x1, nz.x0, 0, eastTop, [{ a: -5, b: 5, y0: lv.yisrael, y1: lv.yisrael + 20 }]);

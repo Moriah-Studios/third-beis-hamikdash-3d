@@ -13,6 +13,8 @@
  * Materials change in place, so meshes that already use them update too. The
  * copies that `materials.tiled()` made earlier do not: load the images first.
  *
+ * `loadEraTextures` does the same for the earlier eras, after start-up and only when one of them is opened.
+ *
  * Nothing here rejects. If an image cannot be loaded or read, the procedural
  * maps stay in place.
  */
@@ -53,6 +55,17 @@ type PhotoName = keyof typeof FILES;
 /** Derived maps are never larger than this, which keeps start-up fast. */
 const DERIVED_SIZE = 256;
 
+/** Photographs of the earlier eras. They are fetched only when somebody opens the first of those eras. */
+const ERA_FILES = {
+  yerios: 'yerios-tapestry',
+  bronzeRelief: 'temple-bronze-relief',
+  judeanAshlar: 'judean-ashlar',
+} as const;
+export type EraPhotoName = keyof typeof ERA_FILES;
+
+/** They load after start-up and are seen from near by, so their derived maps may be finer. */
+const ERA_DERIVED_SIZE = 512;
+
 // ---------------------------------------------------------------------------
 // Reading pixels
 // ---------------------------------------------------------------------------
@@ -60,11 +73,11 @@ const DERIVED_SIZE = 256;
 interface Pixels { width: number; height: number; data: Uint8ClampedArray }
 
 /** Copy a texture's image to a small canvas and read it back. Returns null when it cannot be read. */
-function readPixels(texture: THREE.Texture): Pixels | null {
+function readPixels(texture: THREE.Texture, size = DERIVED_SIZE): Pixels | null {
   try {
     const image = texture.image as (CanvasImageSource & { width: number; height: number; data?: ArrayLike<number> }) | null;
     if (!image || !image.width || !image.height) return null;
-    const scale = Math.min(1, DERIVED_SIZE / Math.max(image.width, image.height));
+    const scale = Math.min(1, size / Math.max(image.width, image.height));
     const width = Math.max(1, Math.round(image.width * scale));
     const height = Math.max(1, Math.round(image.height * scale));
     if (image.data) {
@@ -173,6 +186,8 @@ interface SurfaceOptions {
   cavity?: number;
   /** 'all' = solid metal, 'thread' = only the yellow (gold) pixels, 'none' = stone, wood, cloth. */
   metal?: 'all' | 'thread' | 'none';
+  /** Longest side of the derived maps, in pixels. */
+  size?: number;
 }
 
 interface DerivedMaps {
@@ -199,7 +214,7 @@ function encodeNormal(out: Uint8ClampedArray, o: number, x: number, y: number): 
 function derive(tex: THREE.Texture, strength: number, options?: SurfaceOptions): DerivedMaps {
   const cached = derived.get(tex);
   if (cached) return cached;
-  const pixels = readPixels(tex);
+  const pixels = readPixels(tex, options?.size);
   if (!pixels) {
     const flat: DerivedMaps = { slopes: new Int16Array(2), normals: new Map(), surface: null, width: 1, height: 1 };
     derived.set(tex, flat);
@@ -288,12 +303,13 @@ interface Upgrade extends SurfaceOptions {
   tint?: readonly [number, number, number];
 }
 
-function upgrade(material: THREE.MeshStandardMaterial, photo: THREE.Texture | null, options: Upgrade): void {
+/** `shared` is for a material whose present maps belong to another one too, so they are not disposed of. */
+function upgrade(material: THREE.MeshStandardMaterial, photo: THREE.Texture | null, options: Upgrade, shared = false): void {
   if (!photo) return;
   const { surface } = derive(photo, options.strength, options);
   // Without a packed map the old one would multiply the new roughness, so keep the whole fallback.
   if (!surface) return;
-  disposeMaps(material);
+  if (!shared) disposeMaps(material);
   material.map = photo;
   material.normalMap = normalFromAlbedo(photo, options.strength);
   material.normalScale.set(1, 1);
@@ -318,6 +334,53 @@ function plainTexture(color: string): THREE.Texture {
   return t;
 }
 
+/** Set how a photograph is sampled. Everything but a whole picture is a tile and repeats. */
+function prepare(t: THREE.Texture, name: string, anisotropy: number, wrap: THREE.Wrapping = THREE.RepeatWrapping): THREE.Texture {
+  t.name = name;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = wrap;
+  t.anisotropy = anisotropy;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+const ERA_LOOKS: Readonly<Record<EraPhotoName, Upgrade>> = {
+  yerios: { strength: 1.5, roughness: 0.9, polish: 0.1, cavity: 0.7 },
+  bronzeRelief: { strength: 1.2, roughness: 0.42, metalness: 0.9, metal: 'all', polish: 0.35, cavity: 1.5 },
+  judeanAshlar: { strength: 1.5, roughness: 0.9, polish: 0.12, cavity: 1.4 },
+};
+
+/** A material of an earlier era, the photograph that it waits for, and the colour that multiplies the photograph. */
+export interface EraPhotoTarget {
+  material: THREE.MeshStandardMaterial;
+  photo: EraPhotoName;
+  tint?: readonly [number, number, number];
+}
+
+/**
+ * Fetch the photographs of the earlier eras and put each on its materials as soon as it is there. Until then, and
+ * where one does not load, a material keeps the maps that it has. They may belong to the library and stay intact.
+ */
+export async function loadEraTextures(targets: readonly EraPhotoTarget[], anisotropy: number): Promise<void> {
+  const loader = new THREE.TextureLoader();
+  await Promise.all((Object.keys(ERA_FILES) as EraPhotoName[]).map(async (name) => {
+    const url = `./textures/${ERA_FILES[name]}.webp`;
+    try {
+      const photo = prepare(await loader.loadAsync(url), ERA_FILES[name], anisotropy);
+      // Decoded away from the main thread, so the first frame that shows it does not wait.
+      await (photo.image as HTMLImageElement).decode();
+      for (const { material, photo: wanted, tint } of targets) {
+        if (wanted === name) upgrade(material, photo, { ...ERA_LOOKS[name], size: ERA_DERIVED_SIZE, tint }, true);
+      }
+    } catch {
+      console.warn(`Texture ${url} did not load. The plainer surface stays in use.`);
+    }
+  }));
+}
+
 /**
  * Load all photographs, upgrade the matching library materials and return the
  * maps that the figures need. Always resolves.
@@ -334,16 +397,8 @@ export async function loadPhotorealisticTextures(
   const load = async (name: PhotoName): Promise<[PhotoName, THREE.Texture | null]> => {
     const url = `./textures/${FILES[name]}.webp`;
     try {
-      const t = await loader.loadAsync(url);
-      t.name = FILES[name];
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.wrapS = t.wrapT = pictures.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-      t.anisotropy = anisotropy;
-      t.generateMipmaps = true;
-      t.minFilter = THREE.LinearMipmapLinearFilter;
-      t.magFilter = THREE.LinearFilter;
-      t.needsUpdate = true;
-      return [name, t];
+      const wrap = pictures.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      return [name, prepare(await loader.loadAsync(url), FILES[name], anisotropy, wrap)];
     } catch {
       console.warn(`Texture ${url} did not load. The procedural version stays in use.`);
       return [name, null];
