@@ -615,6 +615,20 @@ const SHENI: TempleEraSpec = {
   overviewCameraAmos: { pos: [330, 140, 230], target: [-45, 25, 0], fov: 50 },
   highlights: [
     {
+      id: 'sheni-chuldah',
+      en: {
+        label: 'Sha’arei Chuldah',
+        detail: 'Pilgrims entered and left Har HaBayis through two southern gates. In this reconstruction, broad steps lead to a double portal on the left and a triple portal on the right.',
+        citation: 'Mishnah Middos 1:3',
+      },
+      he: {
+        label: 'שערי חולדה',
+        detail: 'עולי הרגל נכנסו להר הבית ויצאו ממנו דרך שני שערים בדרום. בשחזור זה מדרגות רחבות מובילות לשער הכפול משמאל ולשער המשולש מימין.',
+        citation: `משנה מידות ${mm(1, 3)}`,
+      },
+      cameraAmos: { pos: [5, 15, 309], target: [0, 6, 251], fov: 43 },
+    },
+    {
       id: 'sheni-soreg',
       en: {
         label: 'Soreg and Chel',
