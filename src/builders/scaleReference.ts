@@ -186,16 +186,21 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
     ? ERA_LAYOUT.bayis_sheni.levels.ulam
     : era === 'bayis_shlishi' ? 9
       : 0) * AMAH;
-  // Crisp glowing 1.75 m human silhouette (cylinder torso + sphere head)
+  // Crisp glowing 1.75 m sculpted human silhouette (draped robe, shoulders, neck & head)
   const humanMat = new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.85, fog: false });
-  const bodyGeo = new THREE.CylinderGeometry(0.18, 0.22, 1.38, 8);
-  const headGeo = new THREE.SphereGeometry(0.14, 8, 6);
+  const bodyGeo = new THREE.LatheGeometry(
+    [
+      [0.22, 0.0], [0.20, 0.45], [0.17, 0.92], [0.22, 1.26], [0.23, 1.38],
+      [0.13, 1.46], [0.06, 1.49], [0.06, 1.54], [0.095, 1.61], [0.098, 1.69],
+      [0.06, 1.74], [0.0, 1.75],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    14,
+  );
+  bodyGeo.scale(1.06, 1, 0.78);
   const body = new THREE.Mesh(bodyGeo, humanMat);
-  body.position.set(doorX, doorFloorY + 0.69, doorZ);
-  const head = new THREE.Mesh(headGeo, humanMat);
-  head.position.set(doorX, doorFloorY + 1.56, doorZ);
-  root.add(body, head);
-  disposables.push(bodyGeo, headGeo, humanMat);
+  body.position.set(doorX, doorFloorY, doorZ);
+  root.add(body);
+  disposables.push(bodyGeo, humanMat);
   seg([doorX, doorFloorY, doorZ - 0.5], [doorX, doorFloorY + 1.75, doorZ - 0.5], CYAN);
   labels.push({
     pos: [doorX, doorFloorY + 2.8, doorZ + 1.2],

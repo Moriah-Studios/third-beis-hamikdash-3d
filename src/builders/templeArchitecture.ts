@@ -2464,7 +2464,7 @@ function buildPlinthAndStairs(kit: Kit): void {
     kit.box('kachal', b.x[0], b.x[1], top, top + 0.16, ...side(s, 29.4, 30));
   }
 
-  // The steps themselves are an area of their own, 'ulam_steps_10'. See buildUlamSteps.
+  // The steps themselves are an area of their own, 'ulam_steps_12'. See buildUlamSteps.
   kit.about('ulam_steps', () => {
     // A straight string on each bank covers the ends of the steps. Without it their teeth
     // throw a saw-edged shadow on the water.
@@ -3487,7 +3487,7 @@ export function buildArea(architecture: THREE.Group, ...area: Parameters<AreaBui
   return build(...area);
 }
 
-/** The group 'ulam_steps_10' can be hidden for another shittah. */
+/** The group 'ulam_steps_12' can be hidden for another shittah. */
 export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule {
   const group = new THREE.Group();
   group.name = 'temple-architecture';
@@ -3512,7 +3512,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   area('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(-40, 50, (_, y) => y)));
   for (const row of LISHKOS_HAKODESH) area(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
   area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear);
-  area('ulam_steps_10', 'ulam_steps', (kit) => buildUlamSteps(kit, ULAM.stairs.length));
+  area('ulam_steps_12', 'ulam_steps', (kit) => buildUlamSteps(kit, ULAM.stairs.length));
   area('the House', 'taim_side_chambers', (kit) => {
     buildPlinthAndStairs(kit);
     kit.about('sanctuary_facade', () => buildFront(kit));

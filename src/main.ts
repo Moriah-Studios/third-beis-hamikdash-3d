@@ -677,7 +677,7 @@ async function boot(): Promise<Temple> {
   // Keep every shittah-controlled area, effect and figure live. Only the
   // workshop's solid vessels are fixed, its flames are siblings of the solids.
   freezeStaticTransforms(architecture.group, new Set([
-    'ulam_steps_10', 'Gizrah and Binyan Achorai', 'the House', 'Kodesh HaKodashim', 'spring',
+    'ulam_steps_12', 'Gizrah and Binyan Achorai', 'the House', 'Kodesh HaKodashim', 'spring',
   ]));
   const solids = vessels.group.getObjectByName('Sacred vessels');
   if (solids) {
