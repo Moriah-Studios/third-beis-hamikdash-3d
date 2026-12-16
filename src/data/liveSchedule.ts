@@ -1,0 +1,913 @@
+/**
+ * The Hebrew date and the service of the Beis HaMikdash for the visitor's own clock.
+ *
+ * This file imports nothing. It reads the local date and hour of the `Date` it is given, so a
+ * visitor in any timezone sees the service of their own hour. Build dates with
+ * `new Date(year, month - 1, day, hour)`: `new Date('2026-12-15')` is midnight UTC, which is still
+ * the day before in America.
+ *
+ * - The Hebrew day changes at 18:00 local time, a fixed hour that stands in for sunset.
+ * - The hours of the schedule are a choice of this model. The sources give the order of the service,
+ *   and only a few of its times.
+ * - Festivals last the days that they are kept in the Mikdash: one day of Shavuos, and two of Rosh HaShanah.
+ */
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type LiveLightingPreset = 'tamid_morning' | 'midday' | 'tamid_afternoon' | 'twilight'
+
+export type LiveLanguage = 'en' | 'he'
+
+/** The same words in English and in Hebrew. The Hebrew never holds a Latin letter. */
+export interface LiveText {
+  en: string
+  he: string
+}
+
+/** 0 is Sunday and 6 is Shabbos. */
+export type HebrewDayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6
+
+export interface HebrewDate {
+  year: number
+  /** Counted from Nissan = 1, so Tishrei is 7. In a leap year Adar I is 12 and Adar II is 13. */
+  month: number
+  day: number
+  isLeapYear: boolean
+  isShabbos: boolean
+  /** True on the 30th and on the 1st of a month. False on 1 Tishrei, which is Rosh HaShanah. */
+  isRoshChodesh: boolean
+  dayOfWeek: HebrewDayOfWeek
+  monthName: LiveText
+  /** "5 Teves 5787" and "ה׳ בטבת תשפ״ז". */
+  formatted: LiveText
+}
+
+export type DailyAvodahSlotId =
+  | 'daily_night_watch'
+  | 'daily_terumas_hadeshen'
+  | 'daily_maarachah_kiyor'
+  | 'daily_morning_tamid_slaughter'
+  | 'daily_menorah_dishun'
+  | 'daily_shema_ketores_payis'
+  | 'daily_morning_ketores_eivarim'
+  | 'daily_birkas_kohanim_shir'
+  | 'daily_midday_korbanos'
+  | 'daily_afternoon_tamid_menorah'
+  | 'daily_evening_neilah'
+
+export type LiveEventId =
+  | 'pesach'
+  | 'korban_haomer'
+  | 'shavuos'
+  | 'tu_bav_eitzim'
+  | 'rosh_hashanah'
+  | 'hakhel'
+  | 'sukkos'
+  | 'chanukah_kislev'
+  | 'rosh_chodesh'
+  | 'shabbos_lechem'
+
+/** Events that are only mentioned beside the main one, in `LiveMikdashMoment.also`. */
+export type LiveRelatedEventId = LiveEventId | 'kiddush_hachodesh' | 'yovel'
+
+/** A span of the local clock. Both ends are included. `end` is before `start` when it passes midnight. */
+export interface LiveWindow {
+  /** "20:00" */
+  start: string
+  /** "04:29" */
+  end: string
+  startMinute: number
+  endMinute: number
+}
+
+export interface DailyAvodahSlot extends LiveWindow {
+  id: DailyAvodahSlotId
+  /** The light that suits the slot. `LiveMikdashMoment.lighting` follows the clock instead. */
+  lighting: LiveLightingPreset
+  title: LiveText
+  description: LiveText
+  source: LiveText
+  /** The nearest of the eight stages of the `tamid` sequence, for a player without the eleven slots. */
+  fallbackStageIndex: number
+  fallbackStageId: string
+}
+
+export interface ShirShelYomEntry {
+  dayOfWeek: HebrewDayOfWeek
+  psalm: number
+  /** The number of the psalm in Hebrew letters. */
+  psalmHe: string
+  day: LiveText
+  title: LiveText
+}
+
+export interface LiveRelatedEvent {
+  eventId: LiveRelatedEventId
+  /** Null when no single stage fits the hour. */
+  stageId: string | null
+  title: LiveText
+}
+
+interface LiveMomentBase {
+  hebrewDate: HebrewDate
+  lighting: LiveLightingPreset
+  /** The hours of the activity that is shown. */
+  window: LiveWindow
+  /** The festival or the service that the activity belongs to. */
+  heading: LiveText
+  /** What is happening now. */
+  title: LiveText
+  source: LiveText
+  shirShelYom: ShirShelYomEntry
+  /** The names of the day: Shabbos, Rosh Chodesh and the festivals. Empty on an ordinary weekday. */
+  observances: readonly LiveText[]
+  /** Other events of the same hour, such as Shabbos during Chanukah. */
+  also: readonly LiveRelatedEvent[]
+  /** Where the sources limit or qualify what is shown. */
+  notes: readonly LiveText[]
+  /** A projection only. See `isYovelYear`. */
+  isYovelYear: boolean
+}
+
+export interface LiveEventMoment extends LiveMomentBase {
+  kind: 'event'
+  eventId: LiveEventId
+  stageId: string
+}
+
+export interface LiveYomKippurMoment extends LiveMomentBase {
+  kind: 'sequence'
+  sequenceId: 'yom_kippur'
+  stageId: string
+  stageIndex: number
+}
+
+export interface LiveTamidMoment extends LiveMomentBase {
+  kind: 'sequence'
+  sequenceId: 'tamid'
+  dailySlotId: DailyAvodahSlotId
+  description: LiveText
+  /** The stage of the eight-stage `tamid` sequence that is nearest to the slot. */
+  stageId: string
+  stageIndex: number
+}
+
+export type LiveMikdashMoment = LiveEventMoment | LiveYomKippurMoment | LiveTamidMoment
+
+// ---------------------------------------------------------------------------
+// The fixed Hebrew calendar
+// ---------------------------------------------------------------------------
+
+const NISSAN = 1
+const SIVAN = 3
+const AV = 5
+const TISHREI = 7
+const CHESHVAN = 8
+const KISLEV = 9
+const TEVES = 10
+const ADAR = 12
+const ADAR_II = 13
+
+/** A day has 24 hours of 1080 chalakim. */
+const CHALAKIM_PER_HOUR = 1080
+const CHALAKIM_PER_DAY = 24 * CHALAKIM_PER_HOUR
+/** A lunar month is 29 days, 12 hours and 793 chalakim. */
+const MONTH_REMAINDER = 12 * CHALAKIM_PER_HOUR + 793
+/** BaHaRaD, the Molad of Tishrei of year 1: Monday, 5 hours and 204 chalakim after the night began. */
+const BAHARAD_CHALAKIM = 5 * CHALAKIM_PER_HOUR + 204
+
+const MILLISECONDS_PER_DAY = 86_400_000
+/** Hebrew day 1 is 1 Tishrei of year 1. Adding this gives the day counted from 1 January 1970. */
+const HEBREW_TO_UNIX_DAY = -2_092_591
+
+const modulo = (value: number, by: number): number => ((value % by) + by) % by
+
+const isLeap = (year: number): boolean => modulo(7 * year + 1, 19) < 7
+
+/**
+ * The Hebrew day number of 1 Tishrei: the day of the Molad, moved by the four Dehiyos.
+ * Day 0 is a Sunday, so the day number modulo 7 is the day of the week.
+ */
+function roshHaShanah(year: number): number {
+  const monthsBefore = Math.floor((235 * year - 234) / 19)
+  const chalakim = BAHARAD_CHALAKIM + MONTH_REMAINDER * monthsBefore
+  let day = 1 + 29 * monthsBefore + Math.floor(chalakim / CHALAKIM_PER_DAY)
+  const time = chalakim % CHALAKIM_PER_DAY
+  const weekday = day % 7
+
+  const moladZaken = time >= 18 * CHALAKIM_PER_HOUR
+  const gatarad = weekday === 2 && !isLeap(year) && time >= 9 * CHALAKIM_PER_HOUR + 204
+  const betutakpat = weekday === 1 && isLeap(year - 1) && time >= 15 * CHALAKIM_PER_HOUR + 589
+  if (moladZaken || gatarad || betutakpat) day += 1
+
+  // Lo ADU Rosh: never on a Sunday, a Wednesday or a Friday.
+  const moved = day % 7
+  if (moved === 0 || moved === 3 || moved === 5) day += 1
+  return day
+}
+
+/** 353, 354 or 355 days in an ordinary year, and 383, 384 or 385 in a leap year. */
+const yearLength = (year: number): number => roshHaShanah(year + 1) - roshHaShanah(year)
+
+function monthLength(year: number, month: number): number {
+  // Only a Sheleimah year has 30 days in Cheshvan. Only a Chaserah year has 29 in Kislev.
+  if (month === CHESHVAN) return yearLength(year) % 10 === 5 ? 30 : 29
+  if (month === KISLEV) return yearLength(year) % 10 === 3 ? 29 : 30
+  if (month === ADAR) return isLeap(year) ? 30 : 29
+  if (month === ADAR_II) return 29
+  if (month < TISHREI) return month % 2 === 1 ? 30 : 29
+  return month === TEVES ? 29 : 30 // Tishrei and Shevat have 30.
+}
+
+const MONTH_NAMES: readonly LiveText[] = [
+  { en: 'Nissan', he: 'ניסן' },
+  { en: 'Iyar', he: 'אייר' },
+  { en: 'Sivan', he: 'סיון' },
+  { en: 'Tammuz', he: 'תמוז' },
+  { en: 'Av', he: 'אב' },
+  { en: 'Elul', he: 'אלול' },
+  { en: 'Tishrei', he: 'תשרי' },
+  { en: 'Cheshvan', he: 'חשוון' },
+  { en: 'Kislev', he: 'כסלו' },
+  { en: 'Teves', he: 'טבת' },
+  { en: 'Shevat', he: 'שבט' },
+  { en: 'Adar', he: 'אדר' },
+  { en: 'Adar II', he: 'אדר ב׳' },
+]
+const ADAR_I_NAME: LiveText = { en: 'Adar I', he: 'אדר א׳' }
+
+const nameOfMonth = (month: number, leapYear: boolean): LiveText =>
+  month === ADAR && leapYear ? ADAR_I_NAME : MONTH_NAMES[month - 1]!
+
+const GEMATRIA: readonly (readonly [number, string])[] = [
+  [400, 'ת'], [300, 'ש'], [200, 'ר'], [100, 'ק'], [90, 'צ'], [80, 'פ'], [70, 'ע'], [60, 'ס'], [50, 'נ'],
+  [40, 'מ'], [30, 'ל'], [20, 'כ'], [10, 'י'], [9, 'ט'], [8, 'ח'], [7, 'ז'], [6, 'ו'], [5, 'ה'], [4, 'ד'],
+  [3, 'ג'], [2, 'ב'], [1, 'א'],
+]
+
+/** A number from 1 to 999 in Hebrew letters, with a geresh or gershayim. */
+function gematria(value: number): string {
+  let rest = value
+  let letters = ''
+  while (rest > 0) {
+    // 15 and 16 are written 9 + 6 and 9 + 7.
+    if (rest === 15 || rest === 16) {
+      letters += rest === 15 ? 'טו' : 'טז'
+      break
+    }
+    const [amount, letter] = GEMATRIA.find(([candidate]) => candidate <= rest)!
+    letters += letter
+    rest -= amount
+  }
+  return letters.length === 1 ? `${letters}׳` : `${letters.slice(0, -1)}״${letters.slice(-1)}`
+}
+
+/** The thousands are left out, as is usual: 5787 is תשפ״ז. A round thousand is written in words. */
+const yearInHebrew = (year: number): string =>
+  year % 1000 === 0 ? `${gematria(year / 1000)} אלפים` : gematria(year % 1000)
+
+export function formatHebrewDate(
+  hd: Pick<HebrewDate, 'year' | 'month' | 'day' | 'isLeapYear'>,
+  lang: LiveLanguage,
+): string {
+  const month = nameOfMonth(hd.month, hd.isLeapYear)
+  return lang === 'he'
+    ? `${gematria(hd.day)} ב${month.he} ${yearInHebrew(hd.year)}`
+    : `${hd.day} ${month.en} ${hd.year}`
+}
+
+const minuteOfDay = (date: Date): number => date.getHours() * 60 + date.getMinutes()
+
+/** The hour at which this schedule begins the next Hebrew day. */
+const SUNSET_MINUTE = 18 * 60
+
+/**
+ * The Hebrew date of a moment, by its local date and hour.
+ * From 18:00 it is the next Hebrew day, unless `rollOverAtSunset` is false.
+ */
+export function gregorianToHebrew(date: Date, rollOverAtSunset = true): HebrewDate {
+  if (Number.isNaN(date.getTime())) throw new RangeError('gregorianToHebrew needs a valid date')
+
+  // The local date is counted as if it were UTC, so a change of the clock cannot move the day.
+  const localDay = new Date(0)
+  localDay.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate())
+  let hebrewDay = localDay.getTime() / MILLISECONDS_PER_DAY - HEBREW_TO_UNIX_DAY
+  if (rollOverAtSunset && minuteOfDay(date) >= SUNSET_MINUTE) hebrewDay += 1
+  if (hebrewDay < 1) throw new RangeError('The date is before the first Hebrew year')
+
+  let year = Math.max(1, Math.floor(hebrewDay / 365.2468))
+  while (roshHaShanah(year + 1) <= hebrewDay) year += 1
+  while (roshHaShanah(year) > hebrewDay) year -= 1
+
+  const leapYear = isLeap(year)
+  let month = TISHREI
+  let day = hebrewDay - roshHaShanah(year) + 1
+  for (let length = monthLength(year, month); day > length; length = monthLength(year, month)) {
+    day -= length
+    month = month === (leapYear ? ADAR_II : ADAR) ? NISSAN : month + 1
+  }
+
+  const dayOfWeek = (hebrewDay % 7) as HebrewDayOfWeek
+  const parts = { year, month, day, isLeapYear: leapYear }
+  return {
+    ...parts,
+    isShabbos: dayOfWeek === 6,
+    isRoshChodesh: day === 30 || (day === 1 && month !== TISHREI),
+    dayOfWeek,
+    monthName: nameOfMonth(month, leapYear),
+    formatted: { en: formatHebrewDate(parts, 'en'), he: formatHebrewDate(parts, 'he') },
+  }
+}
+
+/** Shemittah falls in 5782 and 5789, so the year after it leaves 1 when divided by 7. */
+const isYearAfterShemittah = (year: number): boolean => year % 7 === 1
+
+/**
+ * A projection, not a ruling. Yovel is not kept today, and its count is disputed.
+ * This takes the view that the fiftieth year is also the first of the next cycle, and so counts 49
+ * years. It joins that to the Shemittah years kept today: 5782 is 118 × 49, so 5783 is marked.
+ */
+export const isYovelYear = (year: number): boolean => year % 49 === 1
+
+// ---------------------------------------------------------------------------
+// The clock
+// ---------------------------------------------------------------------------
+
+function toMinute(time: string): number {
+  const [hour, minute] = time.split(':')
+  return Number(hour) * 60 + Number(minute)
+}
+
+const span = (start: string, end: string): LiveWindow =>
+  ({ start, end, startMinute: toMinute(start), endMinute: toMinute(end) })
+
+const contains = ({ startMinute, endMinute }: LiveWindow, minute: number): boolean =>
+  startMinute <= endMinute
+    ? minute >= startMinute && minute <= endMinute
+    : minute >= startMinute || minute <= endMinute
+
+function lightingAt(minute: number): LiveLightingPreset {
+  if (minute < toMinute('04:30') || minute >= SUNSET_MINUTE) return 'twilight'
+  if (minute < toMinute('09:30')) return 'tamid_morning'
+  return minute < toMinute('14:30') ? 'midday' : 'tamid_afternoon'
+}
+
+/** The light for the local hour of a date. */
+export const getLiveLighting = (date: Date = new Date()): LiveLightingPreset => lightingAt(minuteOfDay(date))
+
+const text = (en: string, he: string): LiveText => ({ en, he })
+
+// ---------------------------------------------------------------------------
+// The song of the day
+// ---------------------------------------------------------------------------
+
+/** Mishnah Tamid 7:4. The index is the day of the week, from Sunday = 0. */
+export const SHIR_SHEL_YOM: readonly ShirShelYomEntry[] = [
+  {
+    dayOfWeek: 0, psalm: 24, psalmHe: 'כ״ד', day: text('Sunday', 'יום ראשון'),
+    title: text('The earth and all that fills it belong to Hashem', 'לה׳ הארץ ומלואה'),
+  },
+  {
+    dayOfWeek: 1, psalm: 48, psalmHe: 'מ״ח', day: text('Monday', 'יום שני'),
+    title: text('Great is Hashem and greatly praised, in the city of our G-d', 'גדול ה׳ ומהולל מאוד בעיר אלקינו'),
+  },
+  {
+    dayOfWeek: 2, psalm: 82, psalmHe: 'פ״ב', day: text('Tuesday', 'יום שלישי'),
+    title: text('G-d stands in the Divine assembly', 'אלקים ניצב בעדת קל'),
+  },
+  {
+    dayOfWeek: 3, psalm: 94, psalmHe: 'צ״ד', day: text('Wednesday', 'יום רביעי'),
+    title: text('Hashem is a G-d of retribution', 'קל נקמות ה׳'),
+  },
+  {
+    dayOfWeek: 4, psalm: 81, psalmHe: 'פ״א', day: text('Thursday', 'יום חמישי'),
+    title: text('Sing joyously to G-d, our strength', 'הרנינו לאלקים עוזנו'),
+  },
+  {
+    dayOfWeek: 5, psalm: 93, psalmHe: 'צ״ג', day: text('Friday', 'יום שישי'),
+    title: text('Hashem reigns, robed in majesty', 'ה׳ מלך גאות לבש'),
+  },
+  {
+    dayOfWeek: 6, psalm: 92, psalmHe: 'צ״ב', day: text('Shabbos', 'שבת קודש'),
+    title: text('A psalm, a song for the day of Shabbos', 'מזמור שיר ליום השבת'),
+  },
+]
+
+// ---------------------------------------------------------------------------
+// The eleven parts of an ordinary day
+// ---------------------------------------------------------------------------
+
+export const DAILY_AVODAH_SLOTS: readonly DailyAvodahSlot[] = [
+  {
+    id: 'daily_night_watch', ...span('20:00', '04:29'), lighting: 'twilight',
+    title: text('The night watch', 'שמירת המקדש'),
+    description: text(
+      'Kohanim keep watch at three posts and Levi’im at twenty-one. The Kohanim who will serve in the morning sleep in the Beis HaMoked, where a fire burns.',
+      'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. הכהנים שיעבדו בבוקר ישנים בבית המוקד, ושם דולקת מדורה.',
+    ),
+    source: text('Mishnah Middos 1:1; Mishnah Tamid 1:1', 'משנה מדות א, א; משנה תמיד א, א'),
+    fallbackStageIndex: 0, fallbackStageId: 'terumas_hadeshen',
+  },
+  {
+    id: 'daily_terumas_hadeshen', ...span('04:30', '05:14'), lighting: 'tamid_morning',
+    title: text('The first lottery and Terumas HaDeshen', 'הפיס הראשון ותרומת הדשן'),
+    description: text(
+      'The Kohanim who have immersed draw lots. The one chosen washes at the Kiyor, goes up by the light of the altar fire and takes a pan of spent coals.',
+      'הכהנים שטבלו מטילים פיס. הזוכה מקדש ידיו ורגליו מן הכיור, עולה לאור המערכה וחותה מן הגחלים המאוכלות.',
+    ),
+    source: text('Mishnah Tamid 1:2–4; Mishnah Yoma 2:1–2', 'משנה תמיד א, ב–ד; משנה יומא ב, א–ב'),
+    fallbackStageIndex: 0, fallbackStageId: 'terumas_hadeshen',
+  },
+  {
+    id: 'daily_maarachah_kiyor', ...span('05:15', '05:44'), lighting: 'tamid_morning',
+    title: text('Arranging the Ma’arachah and washing at the Kiyor', 'סידור המערכה וקידוש ידיים ורגליים'),
+    description: text(
+      'The other Kohanim hurry to wash their hands and feet at the Kiyor. They heap up the ash and lay fresh wood for the fires of the altar.',
+      'שאר הכהנים ממהרים לקדש ידיהם ורגליהם מן הכיור. הם מעלים את האפר על התפוח ומסדרים עצים למערכות האש שעל המזבח.',
+    ),
+    source: text('Mishnah Tamid 2:1–5', 'משנה תמיד ב, א–ה'),
+    fallbackStageIndex: 1, fallbackStageId: 'maarachos',
+  },
+  {
+    id: 'daily_morning_tamid_slaughter', ...span('05:45', '06:29'), lighting: 'tamid_morning',
+    title: text('“Barkai!”, the great gate and the morning Tamid', '״ברקאי״, פתיחת השער הגדול ותמיד של שחר'),
+    description: text(
+      'The lookout calls “Barkai!” when the light of day appears. The great gate of the Heichal is opened, and the morning lamb is slaughtered north of the altar.',
+      'הצופה מכריז ״ברקאי״ כשמאיר היום. פותחים את השער הגדול של ההיכל, ושוחטים את כבש התמיד בצפון המזבח.',
+    ),
+    source: text('Mishnah Tamid 3:2, 3:7, 4:1; Mishnah Yoma 3:1', 'משנה תמיד ג, ב; ג, ז; ד, א; משנה יומא ג, א'),
+    fallbackStageIndex: 3, fallbackStageId: 'shechitah',
+  },
+  {
+    id: 'daily_menorah_dishun', ...span('06:30', '06:59'), lighting: 'tamid_morning',
+    title: text('Hatavas HaNeros and clearing the golden altar', 'הטבת הנרות ודישון המזבח הפנימי'),
+    description: text(
+      'One Kohen clears the ash from the golden altar. Another tends the Menorah: five lamps first, and the other two on a second visit.',
+      'כהן אחד מדשן את מזבח הזהב. כהן אחר מיטיב את נרות המנורה: חמישה נרות תחילה, ושני הנרות הנותרים בכניסה שנייה.',
+    ),
+    source: text('Mishnah Tamid 3:9, 6:1', 'משנה תמיד ג, ט; ו, א'),
+    fallbackStageIndex: 4, fallbackStageId: 'hatavas_haneiros',
+  },
+  {
+    id: 'daily_shema_ketores_payis', ...span('07:00', '07:29'), lighting: 'tamid_morning',
+    title: text('Shema in the Lishkas HaGazis and the Ketores lottery', 'קריאת שמע בלשכת הגזית ופיס הקטורת'),
+    description: text(
+      'The Kohanim gather in the Lishkas HaGazis to read the Ten Commandments and the Shema. Then those who have never offered the Ketores are called to the lottery.',
+      'הכהנים מתכנסים בלשכת הגזית וקוראים את עשרת הדברות ואת שמע. אחר כך קוראים לפיס את החדשים לקטורת, שלא זכו בה מעולם.',
+    ),
+    source: text('Mishnah Tamid 5:1–2', 'משנה תמיד ה, א–ב'),
+    fallbackStageIndex: 5, fallbackStageId: 'haktaras_haketores',
+  },
+  {
+    id: 'daily_morning_ketores_eivarim', ...span('07:30', '08:29'), lighting: 'tamid_morning',
+    title: text('The morning Ketores, the Eivarim and the Chavitin', 'קטורת של שחר, הקטרת האברים והחביתין'),
+    description: text(
+      'The sound of the Magrefah calls the Kohanim and Levi’im to their places. The Ketores is offered in the Heichal. On the outer altar come the limbs of the Tamid and the Chavitin of the Kohen Gadol.',
+      'קול המגרפה קורא לכהנים וללויים למקומותיהם. הקטורת נקטרת בהיכל, ועל המזבח החיצון עולים אברי התמיד וחביתי כהן גדול.',
+    ),
+    source: text('Mishnah Tamid 5:6, 6:3, 7:3', 'משנה תמיד ה, ו; ו, ג; ז, ג'),
+    fallbackStageIndex: 5, fallbackStageId: 'haktaras_haketores',
+  },
+  {
+    id: 'daily_birkas_kohanim_shir', ...span('08:30', '09:29'), lighting: 'tamid_morning',
+    title: text('Birkas Kohanim, the wine and the Shir Shel Yom', 'ברכת כהנים, ניסוך היין ושיר של יום'),
+    description: text(
+      'The Kohanim bless the people from the steps of the Ulam. As the wine is poured on the altar, the Levi’im sing the psalm of the day.',
+      'הכהנים מברכים את העם מעל מעלות האולם. בשעת ניסוך היין על המזבח שרים הלויים את המזמור של אותו יום.',
+    ),
+    source: text('Mishnah Tamid 7:2–4', 'משנה תמיד ז, ב–ד'),
+    fallbackStageIndex: 7, fallbackStageId: 'nisuch_hayayin',
+  },
+  {
+    id: 'daily_midday_korbanos', ...span('09:30', '14:29'), lighting: 'midday',
+    title: text('The offerings of the people, and the Sanhedrin', 'קרבנות היחיד וישיבת הסנהדרין'),
+    description: text(
+      'Between the two Tamid offerings people bring their vows and gifts, as Olos and Shelamim. The Sanhedrin sits in the Lishkas HaGazis.',
+      'בין שני התמידים מביאים ישראל את נדריהם ונדבותיהם, עולות ושלמים. הסנהדרין יושבת בלשכת הגזית.',
+    ),
+    source: text('Rambam, Hilchos Temidin UMusafin 1:3; Bavli Sanhedrin 88b', 'רמב״ם הלכות תמידין ומוספין א, ג; בבלי סנהדרין פח ע״ב'),
+    fallbackStageIndex: 3, fallbackStageId: 'shechitah',
+  },
+  {
+    id: 'daily_afternoon_tamid_menorah', ...span('14:30', '17:29'), lighting: 'tamid_afternoon',
+    title: text('The afternoon Tamid, the Ketores and lighting the Menorah', 'תמיד של בין הערביים, קטורת והדלקת הנרות'),
+    description: text(
+      'The afternoon lamb is slaughtered at eight and a half hours of the day and offered at nine and a half. After the Ketores all seven lamps of the Menorah are lit.',
+      'תמיד של בין הערביים נשחט בשמונה שעות ומחצה וקרב בתשע ומחצה. אחרי הקטורת מדליקים את כל שבעת נרות המנורה.',
+    ),
+    source: text('Mishnah Pesachim 5:1; Shemos 30:8', 'משנה פסחים ה, א; שמות ל, ח'),
+    fallbackStageIndex: 4, fallbackStageId: 'hatavas_haneiros',
+  },
+  {
+    id: 'daily_evening_neilah', ...span('17:30', '19:59'), lighting: 'twilight',
+    title: text('The evening Eivarim and locking the gates', 'הקטרת אברים בערב ונעילת השערים'),
+    description: text(
+      'The limbs and fats of the day’s offerings go up on the altar, and may burn there all night. The gates of the Mikdash are locked.',
+      'אברי קרבנות היום וחלביהם עולים על המזבח, והקטרתם כשרה כל הלילה. נועלים את שערי המקדש.',
+    ),
+    source: text('Mishnah Berachos 1:1; Mishnah Shekalim 5:1', 'משנה ברכות א, א; משנה שקלים ה, א'),
+    fallbackStageIndex: 1, fallbackStageId: 'maarachos',
+  },
+]
+
+// ---------------------------------------------------------------------------
+// Yom Kippur
+// ---------------------------------------------------------------------------
+
+interface TimedStage extends LiveWindow {
+  stageId: string
+  title: LiveText
+  source: LiveText
+}
+
+const at = (start: string, end: string, stageId: string, title: LiveText, source: LiveText): TimedStage =>
+  ({ ...span(start, end), stageId, title, source })
+
+const YOM_KIPPUR_HEADING = text('Yom Kippur · Seder HaAvodah', 'יום הכיפורים · סדר העבודה')
+
+/** `stageIndex` is the place of the stage in the ten stages of the `yom_kippur` sequence. */
+const YOM_KIPPUR_STAGES: readonly (TimedStage & { stageIndex: number })[] = [
+  {
+    stageIndex: 0,
+    ...at('18:00', '04:29', 'morning_tamid',
+      text('The Kohen Gadol stays awake through the night', 'הכהן הגדול ער כל הלילה'),
+      text('Mishnah Yoma 1:6–7', 'משנה יומא א, ו–ז')),
+  },
+  {
+    stageIndex: 0,
+    ...at('04:30', '07:29', 'morning_tamid',
+      text('The first immersion and the morning Tamid', 'הטבילה הראשונה ותמיד של שחר'),
+      text('Mishnah Yoma 3:1–4', 'משנה יומא ג, א–ד')),
+  },
+  {
+    stageIndex: 1,
+    ...at('07:30', '08:29', 'white_linen',
+      text('The second immersion and the garments of white linen', 'הטבילה השנייה ובגדי הלבן'),
+      text('Mishnah Yoma 3:6–7', 'משנה יומא ג, ו–ז')),
+  },
+  {
+    stageIndex: 2,
+    ...at('08:30', '09:29', 'first_viduy',
+      text('Viduy over the bull', 'הווידוי על הפר'),
+      text('Mishnah Yoma 3:8', 'משנה יומא ג, ח')),
+  },
+  {
+    stageIndex: 3,
+    ...at('09:30', '10:29', 'goat_lottery',
+      text('The Goralos over the two goats', 'הגורלות על שני השעירים'),
+      text('Mishnah Yoma 3:9, 4:1', 'משנה יומא ג, ט; ד, א')),
+  },
+  {
+    stageIndex: 4,
+    ...at('10:30', '11:29', 'inner_ketores',
+      text('The Ketores in the Kodesh HaKodashim', 'הקטורת בקודש הקודשים'),
+      text('Mishnah Yoma 5:1–2', 'משנה יומא ה, א–ב')),
+  },
+  {
+    stageIndex: 5,
+    ...at('11:30', '12:29', 'hazaos',
+      text('The Haza’os of the blood', 'הזאות הדם'),
+      text('Mishnah Yoma 5:3–6', 'משנה יומא ה, ג–ו')),
+  },
+  {
+    stageIndex: 6,
+    ...at('12:30', '13:59', 'azazel',
+      text('The goat is sent to Azazel', 'שילוח השעיר לעזאזל'),
+      text('Mishnah Yoma 6:2–8', 'משנה יומא ו, ב–ח')),
+  },
+  {
+    stageIndex: 7,
+    ...at('14:00', '15:29', 'torah_musaf',
+      text('The Kohen Gadol reads the Torah, and the Musaf', 'קריאת הכהן הגדול וקרבנות המוסף'),
+      text('Mishnah Yoma 7:1–3', 'משנה יומא ז, א–ג')),
+  },
+  {
+    stageIndex: 8,
+    ...at('15:30', '16:29', 'kaf_machtah',
+      text('Bringing out the Kaf and the Machtah', 'הוצאת הכף והמחתה'),
+      text('Mishnah Yoma 7:4', 'משנה יומא ז, ד')),
+  },
+  {
+    stageIndex: 9,
+    ...at('16:30', '17:59', 'evening_lamps',
+      text('The evening Ketores, the lamps and Ne’ilah', 'קטורת של בין הערביים, הדלקת הנרות ונעילה'),
+      text('Mishnah Yoma 7:4; Mishnah Taanis 4:1', 'משנה יומא ז, ד; משנה תענית ד, א')),
+  },
+]
+
+const YOVEL_NOTE = text(
+  'This year is marked as a Yovel by an arithmetic projection only. Yovel is not kept today, and its count is disputed.',
+  'השנה מסומנת כשנת יובל לפי חישוב משוער בלבד. אין היובל נוהג בזמן הזה, ומניינו שנוי במחלוקת.',
+)
+
+// ---------------------------------------------------------------------------
+// Festivals, Rosh Chodesh and Shabbos
+// ---------------------------------------------------------------------------
+
+interface LiveEventRule {
+  eventId: LiveEventId
+  heading: LiveText
+  /** Whether the event belongs to this Hebrew day. */
+  falls: (hd: HebrewDate) => boolean
+  /** Hours that no stage covers are left to the next rule, and in the end to the daily service. */
+  stages: readonly TimedStage[]
+}
+
+/** The day of Chanukah, 1 to 8, or 0 on any other day. Kislev has 29 days in some years and 30 in others. */
+function chanukahDay({ year, month, day }: HebrewDate): number {
+  let count = 0
+  if (month === KISLEV) count = day - 24
+  else if (month === TEVES) count = monthLength(year, KISLEV) - 24 + day
+  return count >= 1 && count <= 8 ? count : 0
+}
+
+const on = (month: number, first: number, last = first) =>
+  (hd: HebrewDate): boolean => hd.month === month && hd.day >= first && hd.day <= last
+
+const isSukkos = on(TISHREI, 15, 21)
+const isYomKippur = on(TISHREI, 10)
+
+/** In order of precedence. The first event with a stage for the hour is the one that is shown. */
+const EVENT_RULES: readonly LiveEventRule[] = [
+  {
+    eventId: 'pesach', heading: text('Erev Pesach · Korban Pesach', 'ערב פסח · קרבן פסח'), falls: on(NISSAN, 14),
+    stages: [
+      at('12:00', '13:29', 'pesach_three_groups',
+        text('Three groups fill the Azarah', 'שלוש כיתות ממלאות את העזרה'),
+        text('Mishnah Pesachim 5:5', 'משנה פסחים ה, ה')),
+      at('13:30', '14:59', 'pesach_mizrakim',
+        text('Rows of silver and golden bowls', 'שורות של מזרקי כסף וזהב'),
+        text('Mishnah Pesachim 5:5–6', 'משנה פסחים ה, ה–ו')),
+      at('15:00', '16:29', 'pesach_hallel',
+        text('Hallel over every group', 'הלל על כל כת'),
+        text('Mishnah Pesachim 5:7', 'משנה פסחים ה, ז')),
+      at('16:30', '17:59', 'pesach_maklos',
+        text('Hooks and staves', 'אונקליות ומקלות'),
+        text('Mishnah Pesachim 5:9', 'משנה פסחים ה, ט')),
+    ],
+  },
+  {
+    eventId: 'korban_haomer', heading: text('16 Nissan · Korban HaOmer', 'ט״ז בניסן · קרבן העומר'), falls: on(NISSAN, 16),
+    stages: [
+      at('18:00', '05:59', 'omer_night_reaping',
+        text('The barley is reaped at night', 'קצירת העומר בלילה'),
+        text('Mishnah Menachos 10:3', 'משנה מנחות י, ג')),
+      at('06:00', '08:59', 'omer_parching_sieves',
+        text('Parching the barley and thirteen sieves', 'קליית השעורים ושלוש עשרה נפה'),
+        text('Mishnah Menachos 10:4', 'משנה מנחות י, ד')),
+      at('09:00', '11:59', 'omer_tenufah',
+        text('The Omer is waved', 'תנופת העומר'),
+        text('Vayikra 23:11; Mishnah Menachos 10:4', 'ויקרא כג, יא; משנה מנחות י, ד')),
+      at('12:00', '17:59', 'omer_chadash_permitted',
+        text('The new grain is permitted', 'היתר החדש'),
+        text('Vayikra 23:14; Mishnah Menachos 10:5', 'ויקרא כג, יד; משנה מנחות י, ה')),
+    ],
+  },
+  {
+    eventId: 'shavuos', heading: text('Shavuos · Bikkurim and Shtei HaLechem', 'שבועות · ביכורים ושתי הלחם'), falls: on(SIVAN, 6),
+    stages: [
+      at('06:00', '08:59', 'shavuos_procession',
+        text('The procession of Bikkurim', 'העלייה עם הביכורים'),
+        text('Mishnah Bikkurim 3:2–4', 'משנה ביכורים ג, ב–ד')),
+      at('09:00', '11:59', 'shavuos_mikra_bikkurim',
+        text('The declaration over the first fruits', 'מקרא ביכורים'),
+        text('Mishnah Bikkurim 3:6', 'משנה ביכורים ג, ו')),
+      at('12:00', '14:29', 'shavuos_shtei_halechem',
+        text('The two loaves', 'שתי הלחם'),
+        text('Vayikra 23:17–20', 'ויקרא כג, יז–כ')),
+      at('14:30', '17:59', 'shavuos_new_harvest',
+        text('New grain in the Mikdash', 'תבואה חדשה במקדש'),
+        text('Mishnah Menachos 10:6', 'משנה מנחות י, ו')),
+    ],
+  },
+  {
+    eventId: 'tu_bav_eitzim', heading: text('15 Av · Korban HaEitzim', 'ט״ו באב · קרבן העצים'), falls: on(AV, 15),
+    stages: [
+      at('06:00', '10:59', 'eitzim_procession',
+        text('Families bring wood for the altar', 'המשפחות מביאות עצים למזבח'),
+        text('Mishnah Taanis 4:5', 'משנה תענית ד, ה')),
+      at('11:00', '14:29', 'eitzim_lishkah',
+        text('The wood is checked in the Lishkas HaEitzim', 'בדיקת העצים בלשכת העצים'),
+        text('Mishnah Middos 2:5', 'משנה מדות ב, ה')),
+      at('14:30', '17:59', 'eitzim_maarachah',
+        text('The new wood on the Ma’arachah', 'העצים החדשים על המערכה'),
+        text('Mishnah Tamid 2:3; Bavli Taanis 31a', 'משנה תמיד ב, ג; בבלי תענית לא ע״א')),
+    ],
+  },
+  {
+    eventId: 'rosh_hashanah', heading: text('Rosh HaShanah', 'ראש השנה'), falls: on(TISHREI, 1, 2),
+    stages: [
+      at('06:00', '10:59', 'rh_shofar_trumpets',
+        text('The shofar between two trumpets', 'השופר ושתי חצוצרות מן הצדדים'),
+        text('Mishnah Rosh Hashanah 3:3', 'משנה ראש השנה ג, ג')),
+      at('11:00', '14:29', 'rh_musaf_offerings',
+        text('The Musaf offerings of the day', 'קרבנות המוסף של היום'),
+        text('Bamidbar 29:1–6', 'במדבר כט, א–ו')),
+      at('14:30', '17:59', 'rh_malchuyos',
+        text('Malchuyos, Zichronos and Shofaros', 'מלכויות, זכרונות ושופרות'),
+        text('Mishnah Rosh Hashanah 4:5–6', 'משנה ראש השנה ד, ה–ו')),
+    ],
+  },
+  {
+    eventId: 'hakhel', heading: text('Hakhel · The King Reads the Torah', 'הקהל · קריאת המלך'),
+    falls: hd => isYearAfterShemittah(hd.year) && on(TISHREI, 16)(hd),
+    stages: [
+      at('12:00', '12:29', 'hakhel_bimah',
+        text('Trumpets call the nation to the wooden platform', 'החצוצרות קוראות לעם אל בימת העץ'),
+        text('Mishnah Sotah 7:8', 'משנה סוטה ז, ח')),
+      at('12:30', '12:59', 'hakhel_passing_scroll',
+        text('The scroll is passed to the king', 'ספר התורה עובר אל המלך'),
+        text('Mishnah Sotah 7:8', 'משנה סוטה ז, ח')),
+      at('13:00', '13:59', 'hakhel_king_reads',
+        text('The king reads Devarim', 'המלך קורא בספר דברים'),
+        text('Devarim 31:10–12; Mishnah Sotah 7:8', 'דברים לא, י–יב; משנה סוטה ז, ח')),
+      at('14:00', '14:29', 'hakhel_as_at_sinai',
+        text('As on the day it was given at Sinai', 'כיום שניתנה בו בסיני'),
+        text('Rambam, Hilchos Chagigah 3:6', 'רמב״ם הלכות חגיגה ג, ו')),
+    ],
+  },
+  {
+    eventId: 'sukkos', heading: text('Sukkos · Simchas Beis HaSho’evah', 'סוכות · שמחת בית השואבה'), falls: isSukkos,
+    stages: [
+      at('18:00', '20:59', 'sukkos_lampstands',
+        text('The golden lampstands are lit', 'הדלקת מנורות הזהב'),
+        text('Mishnah Sukkah 5:2–3', 'משנה סוכה ה, ב–ג')),
+      at('21:00', '04:29', 'sukkos_torch_dance',
+        text('The torch dance', 'ריקוד האבוקות'),
+        text('Mishnah Sukkah 5:4', 'משנה סוכה ה, ד')),
+      at('04:30', '05:59', 'sukkos_trumpets',
+        text('Trumpets at cock-crow', 'תקיעות בקריאת הגבר'),
+        text('Mishnah Sukkah 5:4', 'משנה סוכה ה, ד')),
+      at('06:00', '08:29', 'sukkos_shiloach_drawing',
+        text('Water is drawn from the Shiloach', 'שאיבת המים מן השילוח'),
+        text('Mishnah Sukkah 4:9', 'משנה סוכה ד, ט')),
+      at('08:30', '11:59', 'sukkos_nisuch_hamayim',
+        text('The libation of water', 'ניסוך המים'),
+        text('Mishnah Sukkah 4:9', 'משנה סוכה ד, ט')),
+      at('12:00', '17:59', 'sukkos_hoshanos',
+        text('Willows round the altar', 'ערבה סביב המזבח'),
+        text('Mishnah Sukkah 4:5', 'משנה סוכה ד, ה')),
+    ],
+  },
+  {
+    eventId: 'chanukah_kislev', heading: text('Chanukah', 'חנוכה'), falls: hd => chanukahDay(hd) > 0,
+    stages: [
+      at('06:00', '11:59', 'chanukah_altar_stones',
+        text('The defiled stones of the altar are put away', 'גניזת אבני המזבח ששיקצו היוונים'),
+        text('Mishnah Middos 1:6; Bavli Avodah Zarah 52b', 'משנה מדות א, ו; בבלי עבודה זרה נב ע״ב')),
+      at('12:00', '13:59', 'chanukah_cruse_of_oil',
+        text('One cruse with the seal of the Kohen Gadol', 'פך אחד בחותמו של כהן גדול'),
+        text('Bavli Shabbos 21b', 'בבלי שבת כא ע״ב')),
+      at('14:00', '15:59', 'chanukah_hallel',
+        text('Days of Hallel and thanks', 'ימי הלל והודאה'),
+        text('Bavli Shabbos 21b', 'בבלי שבת כא ע״ב')),
+      at('16:00', '05:59', 'chanukah_menorah_miracle',
+        text('The Menorah burns from the one cruse', 'המנורה דולקת מן הפך האחד'),
+        text('Bavli Shabbos 21b', 'בבלי שבת כא ע״ב')),
+    ],
+  },
+  {
+    eventId: 'rosh_chodesh', heading: text('Rosh Chodesh', 'ראש חודש'), falls: hd => hd.isRoshChodesh,
+    stages: [
+      at('18:00', '04:29', 'rc_night_watch',
+        text('The night watch', 'משמר הלילה'),
+        text('Mishnah Middos 1:1–2', 'משנה מדות א, א–ב')),
+      at('04:30', '05:59', 'rc_inspection',
+        text('The round before dawn', 'הבדיקה לפני עלות השחר'),
+        text('Mishnah Tamid 1:3', 'משנה תמיד א, ג')),
+      at('06:00', '08:59', 'rc_birkas_kohanim',
+        text('Birkas Kohanim', 'ברכת כהנים'),
+        text('Mishnah Tamid 7:2', 'משנה תמיד ז, ב')),
+      at('09:00', '17:59', 'rc_musaf',
+        text('Trumpets over the Musaf', 'חצוצרות על קרבן המוסף'),
+        text('Bamidbar 10:10, 28:11–15', 'במדבר י, י; כח, יא–טו')),
+    ],
+  },
+  {
+    eventId: 'shabbos_lechem', heading: text('Shabbos · Lechem HaPanim', 'שבת · לחם הפנים'), falls: hd => hd.isShabbos,
+    stages: [
+      at('18:00', '07:59', 'shabbos_entering_watch',
+        text('The entering watch', 'המשמר הנכנס'),
+        text('Mishnah Sukkah 5:8; Bavli Berachos 12a', 'משנה סוכה ה, ח; בבלי ברכות יב ע״א')),
+      at('08:00', '11:59', 'shabbos_lechem_exchange',
+        text('The Lechem HaPanim is exchanged', 'חילוף לחם הפנים'),
+        text('Mishnah Menachos 11:7', 'משנה מנחות יא, ז')),
+      at('12:00', '14:29', 'shabbos_bazichim_burning',
+        text('The Bazichim of frankincense are burned', 'הקטרת בזיכי הלבונה'),
+        text('Vayikra 24:7; Mishnah Menachos 11:7', 'ויקרא כד, ז; משנה מנחות יא, ז')),
+      at('14:30', '17:59', 'shabbos_musaf_song',
+        text('The song over the Musaf', 'שירת המוסף'),
+        text('Bamidbar 28:9–10; Bavli Rosh Hashanah 31a', 'במדבר כח, ט–י; בבלי ראש השנה לא ע״א')),
+    ],
+  },
+]
+
+/** Festivals that have no event of their own, so that their days are not called ordinary. */
+const OTHER_FESTIVALS: readonly { name: LiveText; falls: (hd: HebrewDate) => boolean }[] = [
+  { name: text('Pesach', 'פסח'), falls: on(NISSAN, 15, 21) },
+  { name: YOM_KIPPUR_HEADING, falls: isYomKippur },
+  { name: text('Shemini Atzeres', 'שמיני עצרת'), falls: on(TISHREI, 22) },
+]
+
+const KIDDUSH_HACHODESH: LiveRelatedEvent = {
+  eventId: 'kiddush_hachodesh', stageId: null, title: text('Kiddush HaChodesh', 'קידוש החודש'),
+}
+const YOVEL: LiveRelatedEvent = {
+  eventId: 'yovel', stageId: 'yovel_shofar', title: text('The shofar of Yovel', 'שופר של יובל'),
+}
+
+/** On these days the Mishnah does not allow what the stage shows. */
+function sukkosNote(hd: HebrewDate, stageId: string): LiveText | null {
+  const night = stageId === 'sukkos_lampstands' || stageId === 'sukkos_torch_dance'
+  if (night && (hd.day === 15 || hd.isShabbos)) {
+    return text(
+      'The flute of the Beis HaSho’evah was not played on Shabbos or on the first day of Yom Tov (Mishnah Sukkah 5:1). On those nights there was no celebration.',
+      'החליל של בית השואבה אינו דוחה לא את השבת ולא את יום טוב (משנה סוכה ה, א), ובלילות אלו לא התקיימה השמחה.',
+    )
+  }
+  if (!hd.isShabbos) return null
+  if (stageId === 'sukkos_shiloach_drawing') {
+    return text(
+      'For Shabbos the water was drawn on Friday and kept in a golden barrel (Mishnah Sukkah 4:10).',
+      'לשבת היו ממלאים מערב שבת חבית של זהב מן השילוח ומניחים אותה בלשכה (משנה סוכה ד, י).',
+    )
+  }
+  // The seventh day never falls on Shabbos in the fixed calendar.
+  return stageId === 'sukkos_hoshanos'
+    ? text(
+      'The willow was taken on Shabbos only when that was the seventh day (Mishnah Sukkah 4:3).',
+      'הערבה דוחה את השבת רק כשחל יום שביעי של ערבה בשבת (משנה סוכה ד, ג).',
+    )
+    : null
+}
+
+// ---------------------------------------------------------------------------
+// What is happening now
+// ---------------------------------------------------------------------------
+
+/** The Hebrew date, the light and the service of the Mikdash for the local time of `date`. */
+export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment {
+  const hebrewDate = gregorianToHebrew(date)
+  const minute = minuteOfDay(date)
+  const today = EVENT_RULES.filter(rule => rule.falls(hebrewDate))
+  const current = today.flatMap(rule => {
+    const stage = rule.stages.find(candidate => contains(candidate, minute))
+    return stage ? [{ rule, stage }] : []
+  })
+
+  const yomKippur = isYomKippur(hebrewDate)
+  const yovelYear = isYovelYear(hebrewDate.year)
+  const shown = yomKippur ? undefined : current[0]
+  const also: LiveRelatedEvent[] = current
+    .filter(candidate => candidate !== shown)
+    .map(({ rule, stage }) => ({ eventId: rule.eventId, stageId: stage.stageId, title: rule.heading }))
+  const notes: LiveText[] = []
+
+  if (hebrewDate.isRoshChodesh && lightingAt(minute) === 'twilight') also.push(KIDDUSH_HACHODESH)
+  if (yomKippur && yovelYear) {
+    also.push(YOVEL)
+    notes.push(YOVEL_NOTE)
+  }
+  const sukkos = shown?.rule.eventId === 'sukkos' ? sukkosNote(hebrewDate, shown.stage.stageId) : null
+  if (sukkos) notes.push(sukkos)
+
+  const base = {
+    hebrewDate,
+    lighting: lightingAt(minute),
+    shirShelYom: SHIR_SHEL_YOM[hebrewDate.dayOfWeek]!,
+    observances: [
+      ...OTHER_FESTIVALS.filter(festival => festival.falls(hebrewDate)).map(festival => festival.name),
+      ...today.map(rule => rule.heading),
+    ],
+    also,
+    notes,
+    isYovelYear: yovelYear,
+  }
+  const windowOf = ({ start, end, startMinute, endMinute }: LiveWindow): LiveWindow =>
+    ({ start, end, startMinute, endMinute })
+
+  if (yomKippur) {
+    const stage = YOM_KIPPUR_STAGES.find(candidate => contains(candidate, minute))!
+    return {
+      ...base, kind: 'sequence', sequenceId: 'yom_kippur', stageId: stage.stageId, stageIndex: stage.stageIndex,
+      window: windowOf(stage), heading: YOM_KIPPUR_HEADING, title: stage.title, source: stage.source,
+    }
+  }
+
+  if (shown) {
+    const { rule, stage } = shown
+    return {
+      ...base, kind: 'event', eventId: rule.eventId, stageId: stage.stageId,
+      window: windowOf(stage), heading: rule.heading, title: stage.title, source: stage.source,
+    }
+  }
+
+  const slot = DAILY_AVODAH_SLOTS.find(candidate => contains(candidate, minute))!
+  return {
+    ...base, kind: 'sequence', sequenceId: 'tamid', dailySlotId: slot.id, description: slot.description,
+    stageId: slot.fallbackStageId, stageIndex: slot.fallbackStageIndex,
+    window: windowOf(slot), heading: text('The daily Avodah', 'עבודת היום במקדש'), title: slot.title, source: slot.source,
+  }
+}
