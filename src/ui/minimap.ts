@@ -4,6 +4,7 @@ import {
   type Bounds,
 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
+import { HERODIAN_AMOS, pointInPolygon } from '../data/herodianMount'
 import type { Lang } from '../data/i18n'
 
 export interface KedushahZone {
@@ -23,6 +24,10 @@ function zone(id: string, level: number, en: string, he: string, rule: string, h
 const outside = zone('outside', 0, 'Outside Har HaBayis', 'מחוץ להר הבית',
   'Beyond the Mount, its entry rules do not apply.', 'מחוץ להר אין חלים דיני הכניסה להר הבית.',
   'Keilim 1:6–8', 'כלים א, ו–ח')
+const herodianExpansion = zone('herodian_expansion', 0, 'Herodian Expansion', 'התוספת ההורדוסית',
+  'Within Herod’s retaining enclosure (~488 × 280 m), outside the sacred 500 × 500 amah Har HaBayis boundary.',
+  'בתוך כתלי התמך של הורדוס, מחוץ לגבול 500 על 500 אמה של הר הבית המקודש.',
+  'Middos 2:1 · Antiquities 15.11.3', 'מידות ב, א · קדמוניות ט״ו, י״א, ג׳')
 const mount = zone('har_habayis', 1, 'Har HaBayis', 'הר הבית',
   'A zav, zavah, niddah or yoledes may not enter.', 'זבים, זבות, נידות ויולדות אינם נכנסים.',
   'Keilim 1:8 · Rambam 7:15', 'כלים א, ח · בית הבחירה ז, טו')
@@ -100,7 +105,10 @@ export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId =
     if (x >= shiloh.tent.x0 && x <= shiloh.doorpostX + 2 && z <= shiloh.tent.halfWidth) return x <= shiloh.parochesX ? devir : shilohHouse
     return contains(shiloh.courtyard, x, zAmos) ? shilohCourt : shilohTown
   }
-  if (Math.max(Math.abs(x), z) > half) return outside
+  if (Math.max(Math.abs(x), z) > half) {
+    if (era === 'bayis_sheni' && pointInPolygon(xAmos, zAmos, HERODIAN_AMOS.perimeter)) return herodianExpansion
+    return outside
+  }
   const inner = KODESH_HAKODASHIM.interior
   if (x >= inner.x[0] && x <= inner.x[1] && z <= inner.z[1]) return devir
   const hallEast = era === 'bayis_rishon' ? -74 : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? -73 : HEICHAL.interior.x[1]
@@ -145,12 +153,15 @@ const center = size / 2
 /** The part of the ground that the map shows: its middle in amos, and pixels for each amah. */
 interface Frame { x: number; z: number; scale: number }
 const mountFrame: Frame = { x: 0, z: 0, scale: (size - 32) / HAR_HABAYIS.size }
+/** Full Herodian retaining enclosure (~488 × 280 m = ~1017 × 584 amos) with the 500×500 sacred square inside. */
+const herodianFrame: Frame = { x: -36, z: 10, scale: (size - 28) / 1080 }
 /** The courts of the Mishkan and of Shiloh are only 100 × 50 amos, so their map shows them alone. */
 const courtFrame: Frame = { x: -86, z: 0, scale: (size - 32) / 124 }
 /** From the western wall of the Azarah to the steps of Nikanor, for the Jerusalem eras: two and a half times as large. */
 const closeFrame: Frame = { x: -61, z: 0, scale: (size - 32) / 210 }
 const isTent = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh'
-const frameOf = (era: TempleEraId, close: boolean): Frame => isTent(era) ? courtFrame : close ? closeFrame : mountFrame
+const frameOf = (era: TempleEraId, close: boolean): Frame =>
+  isTent(era) ? courtFrame : close ? closeFrame : era === 'bayis_sheni' ? herodianFrame : mountFrame
 
 /**
  * A place with a name on the map, in amos. A gate has an opening of `width` amos, which one passes along `along`.
@@ -159,7 +170,6 @@ const frameOf = (era: TempleEraId, close: boolean): Frame => isTent(era) ? court
 interface Place { en: string; he: string; x: number; z: number; gate?: { along: 'x' | 'z'; width: number } }
 const place = (en: string, he: string, x: number, z: number): Place => ({ en, he, x, z })
 const gate = (en: string, he: string, along: 'x' | 'z', x: number, z: number, width = 10): Place => ({ en, he, x, z, gate: { along, width } })
-const outerX = 247 // the middle of the wall of Har HaBayis, which runs from 244 to 250
 const courtWall = second.azarah.halfWidth + 1.5
 const nikanorX = (second.azarah.x1 + second.nashim.x0) / 2
 const nashimEast = second.nashim.x1 + 1.5
@@ -176,8 +186,6 @@ const gateNames: Readonly<Record<string, readonly [string, string]>> = {
 /** The ten Mechonos stand in two rows of five. */
 const mechonos = [-1, 1].flatMap((side) => [-100, -85, -70, -55, -40].map((x) => [x, side * 28] as const))
 const moked = { x0: -92, x1: -68, z0: -79.4, z1: -57 }
-/** Where each arch of the two gates of Chuldah stands: two in the west and three in the east. */
-const chuldahArches = { west: [-24, -16], east: [13.5, 20, 26.5] }
 
 export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
   mishkan: [
@@ -206,11 +214,13 @@ export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
     ...vessels('bayis_sheni_ezra'),
   ],
   bayis_sheni: [
-    gate('Sha’arei Chuldah · west', 'שערי חולדה · המערבי', 'z', chuldahArches.west[0]!, outerX, 6),
-    gate('Sha’arei Chuldah · east', 'שערי חולדה · המזרחי', 'z', chuldahArches.east[1]!, outerX, 5),
-    gate('Sha’ar Kiponus', 'שער קיפונוס', 'x', -outerX, 0),
-    gate('Sha’ar Tadi', 'שער טדי', 'z', 0, -outerX, 10.6),
-    gate('Sha’ar Shushan', 'שער שושן', 'x', outerX, 0),
+    gate('Sha’arei Chuldah · Double Gate', 'שערי חולדה · השער הכפול', 'z', HERODIAN_AMOS.doubleGate[0], HERODIAN_AMOS.doubleGate[1], 24),
+    gate('Sha’arei Chuldah · Triple Gate', 'שערי חולדה · השער המשולש', 'z', HERODIAN_AMOS.tripleGate[0], HERODIAN_AMOS.tripleGate[1], 32),
+    gate('Robinson’s Arch', 'קשת רובינסון', 'x', HERODIAN_AMOS.robinson[0], HERODIAN_AMOS.robinson[1], 24),
+    gate('Sha’ar Kiponus · Wilson’s Arch', 'שער קיפונוס · קשת וילסון', 'x', HERODIAN_AMOS.wilson[0], HERODIAN_AMOS.wilson[1], 22),
+    gate('Sha’ar Tadi', 'שער טדי', 'z', HERODIAN_AMOS.tadi[0], HERODIAN_AMOS.tadi[1], 14),
+    gate('Sha’ar Shushan', 'שער שושן', 'x', HERODIAN_AMOS.shushan[0], HERODIAN_AMOS.shushan[1], 14),
+    place('Antonia Fortress', 'מצודת אנטוניה', -318, -536),
     gate('East gate of Ezras Nashim', 'השער המזרחי של עזרת נשים', 'x', nashimEast, 0),
     gate('North gate of Ezras Nashim', 'השער הצפוני של עזרת נשים', 'z', nashimX, -courtWall),
     gate('South gate of Ezras Nashim', 'השער הדרומי של עזרת נשים', 'z', nashimX, courtWall),
@@ -243,7 +253,7 @@ const water = '#74c6cb'
 function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, close: boolean) {
   const frame = frameOf(era, close)
   // Anything of an amah or two is thinner than a pixel on the map of the whole mount.
-  const detailed = frame !== mountFrame
+  const detailed = frame !== mountFrame && frame !== herodianFrame
   const { scale } = frame
   const pixelX = (x: number) => center + (x - frame.x) * scale
   const pixelZ = (z: number) => center + (z - frame.z) * scale
@@ -288,7 +298,31 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
     ctx.clip()
   }
   ctx.lineWidth = era === 'bayis_shlishi' ? HAR_HABAYIS.wallThickness * scale : 0.8
-  if (!isTent(era)) rect(-half, half, -half, half, '#171616', '#9d8559')
+  if (era === 'bayis_sheni') {
+    // Draw Herod's full ~488 × 280 m retaining enclosure, with the sacred 500 × 500 amah square clearly delineated inside.
+    ctx.beginPath()
+    HERODIAN_AMOS.perimeter.forEach(([px, pz], i) => {
+      if (i === 0) ctx.moveTo(pixelX(px), pixelZ(pz))
+      else ctx.lineTo(pixelX(px), pixelZ(pz))
+    })
+    ctx.closePath()
+    ctx.fillStyle = '#1f1b16'
+    ctx.fill()
+    ctx.strokeStyle = '#c4a672'
+    ctx.lineWidth = 1.15
+    ctx.stroke()
+    // Delineated 500 × 500 sacred Har HaBayis square in crisp dashed gold
+    ctx.save()
+    ctx.fillStyle = '#171616'
+    ctx.fillRect(pixelX(-half), pixelZ(-half), HAR_HABAYIS.size * scale, HAR_HABAYIS.size * scale)
+    ctx.setLineDash([3, 2])
+    ctx.strokeStyle = '#f2c86b'
+    ctx.lineWidth = 1.05
+    ctx.strokeRect(pixelX(-half), pixelZ(-half), HAR_HABAYIS.size * scale, HAR_HABAYIS.size * scale)
+    ctx.restore()
+  } else if (!isTent(era)) {
+    rect(-half, half, -half, half, '#171616', '#9d8559')
+  }
   ctx.lineWidth = 0.85
   const sanctuary = '#82663c'
   if (era === 'mishkan') {
@@ -319,9 +353,13 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
     rect(-67, -56, -22, 22, sanctuary)
     rect(-113, -73, -10, 10, sanctuary)
   } else if (era === 'bayis_sheni') {
-    // Outside the wall: the southern steps and the western bridge.
-    mark(-48, 48, 250, 265.6, '#5c4c33')
-    mark(-266, -250, -7, 7, '#5c4c33')
+    // Royal Stoa along the true Southern Retaining Wall, Antonia at NW, Wilson's Bridge & Robinson's Arch, and Huldah steps
+    rect(-310, 224, 468, 504, '#4c3e2a', '#b49965')
+    rect(-368, -270, -574, -498, '#5a4a33', '#b49965')
+    mark(HERODIAN_AMOS.doubleGate[0] - 64, HERODIAN_AMOS.doubleGate[0] + 64, HERODIAN_AMOS.doubleGate[1], HERODIAN_AMOS.doubleGate[1] + 40, '#6a583b')
+    mark(HERODIAN_AMOS.tripleGate[0] - 25, HERODIAN_AMOS.tripleGate[0] + 25, HERODIAN_AMOS.tripleGate[1], HERODIAN_AMOS.tripleGate[1] + 40, '#6a583b')
+    mark(HERODIAN_AMOS.wilson[0] - 110, HERODIAN_AMOS.wilson[0], HERODIAN_AMOS.wilson[1] - 14, HERODIAN_AMOS.wilson[1] + 14, '#6a583b')
+    mark(HERODIAN_AMOS.robinson[0] - 48, HERODIAN_AMOS.robinson[0], HERODIAN_AMOS.robinson[1] - 16, HERODIAN_AMOS.robinson[1] + 16, '#6a583b')
     plot(second.soreg, '#28231c')
     plot(second.nashim)
     plot(second.azarah)
@@ -390,10 +428,6 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
     const [w, depth] = [opening.width / 2, 1.5]
     if (opening.along === 'x') mark(gx - depth, gx + depth, gz - w, gz + w, '#f3dfae', 2.2)
     else mark(gx - w, gx + w, gz - depth, gz + depth, '#f3dfae', 2.2)
-  }
-  if (era === 'bayis_sheni') {
-    // The other arches of the two gates of Chuldah.
-    for (const arch of [...chuldahArches.west.slice(1), chuldahArches.east[0]!, chuldahArches.east[2]!]) mark(arch - 2.5, arch + 2.5, 244, 250, '#f3dfae')
   }
   ctx.restore()
   ctx.textAlign = 'center'

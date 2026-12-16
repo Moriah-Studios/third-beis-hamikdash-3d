@@ -22,6 +22,7 @@ import {
 import type { Bounds, FlythroughChapter, Item, Span, Vec3 } from '../data/dimensions';
 import { ERA_FILMS, ERA_LAYOUT } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
+import { HERODIAN_AMOS, pointInPolygon } from '../data/herodianMount';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
@@ -440,7 +441,6 @@ function mountApproaches(includeWestViaduct: boolean): Solid[] {
   return solids;
 }
 const SHARED_APPROACHES = mountApproaches(true);
-const HEROD_APPROACHES = mountApproaches(false);
 
 const flat = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1] });
 const around = ({ position: [x, y, z], size: [w, h, d] }: Item): Solid =>
@@ -795,41 +795,82 @@ function sheniGround(): Solid[] {
   const out = half + 3;
   const [w0, w1] = [az.x0 - 3, nz.x1 + 3];
   const [nashim, yisrael, court, hall, floor] = [lv.nashim + 0.04, lv.yisrael + 0.04, lv.kohanim + 0.04, lv.ulam + 0.05, lv.ulam + 0.08];
-  const columns: Solid[] = [];
-  const stoa = (axis: 'x' | 'z', plane: number, reach: number, open: (u: number) => boolean): void => {
-    for (let u = -reach; u <= reach; u += 8) if (!open(u)) columns.push(axis === 'x' ? drum(u, plane, 1.2, 0, 18) : drum(plane, u, 1.2, 0, 18));
-  };
-  const middle = (u: number): boolean => Math.abs(u) < 8;
-  for (const plane of [-236, -226, 226, 236]) stoa('z', plane, 232, middle);
-  for (const plane of [-236, -226]) stoa('x', plane, 216, middle);
-  for (const plane of [206, 216, 226, 236]) stoa('x', plane, 216, (u) => Math.abs(Math.abs(u) - 20) < 8);
   const gx = (nz.x0 + nz.x1) / 2;
-  // Sha'arei Chuldah. The landing starts at the outer wall. Each pair of
-  // half-amah drops has one short tread and one long one (gateSteps).
-  const steps: Solid[] = [slab(-48, 48, 250, 256, 0)];
-  let edge = 256;
-  for (let i = 1; i <= 6; i++) {
-    const next = edge + (i % 2 ? 1.1 : 2.1);
-    steps.push(slab(-48, 48, edge, next, -i / 2));
-    edge = next;
-  }
-  for (const side of [-49, 49]) steps.push(body(side - 1, side + 1, 250, edge + 1, LEVELS.approach, 1.3));
+  const { perimeter, wilson, robinson, shushan, tadi, doubleGate, tripleGate } = HERODIAN_AMOS;
+
+  // Walkable Herodian trapezoidal esplanade (y = 0) covering the entire ~488 × 280 m retaining enclosure.
+  const herodianEsplanade: Solid = {
+    x: [-364, 290],
+    z: [-502, 520],
+    base: -134,
+    top: (x, z) => (pointInPolygon(x, z, perimeter) ? 0.035 : -Infinity),
+  };
+
+  // Perimeter retaining-wall barrier around the Herodian polygon, leaving clean walkable openings at
+  // Sha'ar Shushan (z = 0), Sha'ar Tadi (x = 0), Wilson's Arch / Kiponus, and Robinson's Arch.
+  const herodianPerimeterWall = (): Solid => ({
+    x: [-364, 290],
+    z: [-502, 520],
+    base: 0,
+    noFloor: true,
+    top: (x, z) => {
+      if (!pointInPolygon(x, z, perimeter)) return -Infinity;
+      let minD = Infinity;
+      for (let i = 0; i < perimeter.length; i++) {
+        const [ax, az0] = perimeter[i]!;
+        const [bx, bz0] = perimeter[(i + 1) % perimeter.length]!;
+        const dx = bx - ax, dz = bz0 - az0;
+        const len2 = dx * dx + dz * dz || 1;
+        const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az0) * dz) / len2, 0, 1);
+        minD = Math.min(minD, Math.hypot(x - (ax + t * dx), z - (az0 + t * dz)));
+      }
+      if (minD > 6.2) return -Infinity;
+      if (Math.hypot(x - shushan[0], z - shushan[1]) < 10) return -Infinity;
+      if (Math.hypot(x - tadi[0], z - tadi[1]) < 9.5) return -Infinity;
+      if (Math.hypot(x - wilson[0], z - wilson[1]) < 11) return -Infinity;
+      if (Math.hypot(x - robinson[0], z - robinson[1]) < 9) return -Infinity;
+      return 12;
+    },
+  });
+
+  // Walkable Wilson's Arch / Kiponus Bridge spanning west at y = 0 from the Western Wall to the Upper City.
+  const wilsonBridge: Solid[] = [
+    { x: [wilson[0] - 548, wilson[0] + 6], z: [wilson[1] - 13, wilson[1] + 13], base: -66, top: () => 0 },
+    body(wilson[0] - 546, wilson[0] - 2, wilson[1] + 13, wilson[1] + 14.5, -2, 2.6),
+    body(wilson[0] - 546, wilson[0] - 2, wilson[1] - 14.5, wilson[1] - 13, -2, 2.6),
+  ];
+
+  // Walkable Robinson's Arch bridge deck + descending southern staircase at the SW corner.
+  const robinsonSteps: Solid[] = [
+    { x: [robinson[0] - 48, robinson[0] + 6], z: [robinson[1] - 14.5, robinson[1] + 14.5], base: -82, top: () => 0 },
+    slope('z', robinson[1] + 15.8, robinson[1] + 110, 0, -68, robinson[0] - 47, robinson[0] - 32.5),
+  ];
+
+  // Walkable Double & Triple Huldah Southern Steps outside the true Southern Retaining Wall.
+  const doubleY = (terrainHeightAt(doubleGate[0] * AMAH, doubleGate[1] * AMAH + 12) + 1.1 + 6.5) / AMAH;
+  const tripleY = (terrainHeightAt(tripleGate[0] * AMAH, tripleGate[1] * AMAH + 12) + 1.1 + 6.5) / AMAH;
+  const chuldahSteps: Solid[] = [
+    slope('z', doubleGate[1] + 0.5, doubleGate[1] + 38, doubleY, doubleY - 14.7, doubleGate[0] - 64.5, doubleGate[0] + 64.5),
+    slope('z', tripleGate[1] + 0.5, tripleGate[1] + 38, tripleY, tripleY - 14.7, tripleGate[0] - 25, tripleGate[0] + 25),
+  ];
+
+  // Walkable eastern Shushan landing & Kidron stairs + northern Tadi stairs.
+  const outerStairs: Solid[] = [
+    slab(shushan[0] - 2, shushan[0] + 12, -10, 10, 0),
+    slope('x', shushan[0] + 12, shushan[0] + 74, 0, -52, -22, -10),
+    slab(-9.5, 9.5, tadi[1] - 6, tadi[1] + 2, 0),
+    slope('z', tadi[1] - 6, tadi[1] - 50, 0, -32, -9.5, 9.5),
+  ];
+
   return [
-    ...HEROD_APPROACHES,
-    ...steps,
-    // Shushan (East) and Tadi (North) outer gate steps (templeEras.ts:6234, 6308).
-    slope('x', 263.6, 250, LEVELS.approach, 0, -10, 10),
-    slope('z', -263.6, -250, LEVELS.approach, 0, -9.5, 9.5),
-    // Kiponus Bridge in the west: 21 arches at platform level (y = 0) spanning across to the Upper City hill (x = -836).
-    { x: [-836, -249.5], z: [-6.1, 6.1], base: -3.5, top: () => 0 },
-    body(-834, -251, 6.1, 7.2, -3.5, 2.6),
-    body(-834, -251, -7.2, -6.1, -3.5, 2.6),
-    mount(0), slab(-175, 176, -80.5, 80.5, 0.05),
-    ...enclosure(-244, 244, -244, 244, 6, 0, 12, { e: [{ a: -5, b: 5, to: 10 }], w: [{ a: -5, b: 5, to: 10 }], n: [{ a: -5, b: 5, to: 10 }], s: [
-      { a: -27, b: -21, to: 8 }, { a: -19, b: -13, to: 8 },
-      { a: 11, b: 16, to: 8 }, { a: 17.5, b: 22.5, to: 8 }, { a: 24, b: 29, to: 8 },
-    ] }),
-    ...columns, ...soregSides(),
+    ...wilsonBridge,
+    ...robinsonSteps,
+    ...chuldahSteps,
+    ...outerStairs,
+    herodianEsplanade,
+    herodianPerimeterWall(),
+    slab(-175, 176, -80.5, 80.5, 0.05),
+    ...soregSides(),
     // The twelve steps of the Chel run round the walls on all sides.
     {
       x: [w0 - 6, w1 + 6], z: [-out - 6, out + 6], base: -1,

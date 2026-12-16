@@ -640,7 +640,7 @@ const SHENI: TempleEraSpec = {
     name: 'Bayis Sheni · Post-Herod (Binyan Hordos)',
     subtitle: 'Herod’s Second Beis HaMikdash',
     period: 'From Herod’s rebuilding to the destruction in 3828. Yoma 9a counts 420 years for both phases together.',
-    footprint: 'Har HaBayis 500 × 500 amos (240 × 240 m), with stoas along its walls and the Antonia outside its north-west corner. The Azarah is 187 × 135 amos and the Ezras Nashim 135 × 135; a Soreg and a 10-amah Chel surround them.',
+    footprint: 'Herod’s retaining enclosure (~488 × 280 m) surrounds the delineated sacred 500 × 500 amah Har HaBayis (240 × 240 m), with the Royal Stoa, Double & Triple Chuldah Gates, Robinson’s Arch, Wilson’s Arch and the Antonia at the north-west corner. The Azarah is 187 × 135 amos and Ezras Nashim 135 × 135.',
     sanctuarySize: 'Heichal 100 amos wide in front, 70 behind and 100 high (48 × 33.6 × 48 m): broad in front and narrow behind, like a lion. Interior Heichal 40 × 20 × 40 amos; Kodesh HaKodashim 20 × 20.',
     altarSize: 'Mizbeach HaOlah 32 × 32 amos at the base (15.4 m), rising about 10 amos, with a 24 × 24 amah pile. Its Kevesh on the south is 32 × 16 amos.',
     laver: 'A Kiyor with twelve spigots, made by Ben Katin, stands between the Ulam and the altar a little to the south, with a Muchni to lower it into water.',
@@ -660,7 +660,7 @@ const SHENI: TempleEraSpec = {
     name: 'בית שני · בנין הורדוס',
     subtitle: 'בית המקדש שבנה הורדוס',
     period: 'מחידוש הבית בידי הורדוס ועד החורבן בשנת 3828. מניין 420 השנים ביומא ט׳ ע״א כולל את שתי התקופות.',
-    footprint: 'הר הבית 500 על 500 אמה (240 על 240 מ׳). שדרות עמודים נמשכות לאורך חומותיו, ומצודת אנטוניה עומדת מחוץ לפינה הצפון־מערבית. העזרה 187 על 135 אמה ועזרת נשים 135 על 135; סורג וחיל של 10 אמות מקיפים אותן.',
+    footprint: 'כתלי התמך של הורדוס (כ־488 על 280 מ׳) מקיפים את ריבוע הר הבית המקודש המסומן של 500 על 500 אמה (240 על 240 מ׳), ובהם הסטיו המלכותי, שערי חולדה הכפול והמשולש, קשת רובינסון, קשת וילסון ומצודת אנטוניה בצפון־מערב. העזרה 187 על 135 אמה ועזרת נשים 135 על 135.',
     sanctuarySize: 'ההיכל רחב 100 אמה בחזית, 70 מאחור וגבוה 100 (48 על 33.6 על 48 מ׳): רחב מלפנים וצר מאחור, כמין ארי. פנים ההיכל 40 על 20 על 40 אמה; קודש הקדשים 20 על 20.',
     altarSize: 'מזבח העולה 32 על 32 אמה בבסיסו (15.4 מ׳), עולה כ־10 אמות, ומקום המערכה 24 על 24 אמה. הכבש בדרום 32 על 16 אמה.',
     laver: 'כיור של שנים עשר דדים, מעשה בן קטין, בין האולם למזבח ומשוך כלפי דרום, ולו מוכני להורידו אל המים.',
@@ -676,21 +676,21 @@ const SHENI: TempleEraSpec = {
       { work: 'יוסף בן מתתיהו', ref: 'מלחמת היהודים ה׳, ה׳, ב׳ ו־ח׳; קדמוניות היהודים ט״ו, י״א, ה׳', note: 'שדרות העמודים, אבני האזהרה, אנטוניה והסטיו המלכותי' },
     ],
   },
-  overviewCameraAmos: { pos: [300, 175, 330], target: [-30, 0, 10], fov: 50 },
+  overviewCameraAmos: { pos: [390, 265, 580], target: [-40, 12, 85], fov: 50 },
   highlights: [
     {
       id: 'sheni-chuldah',
       en: {
-        label: 'Sha’arei Chuldah',
-        detail: 'Pilgrims entered and left Har HaBayis through two southern gates. In this reconstruction, broad steps lead to a double portal on the left and a triple portal on the right.',
-        citation: 'Mishnah Middos 1:3',
+        label: 'Sha’arei Chuldah & Southern Wall',
+        detail: 'Pilgrims climbed the broad southern steps to the Double Gate (west) and Triple Gate (east) in Herod’s southern retaining wall, ascending through vaulted tunnels beneath the Royal Stoa onto Har HaBayis — aligned 1-to-1 with today’s Huldah Gates.',
+        citation: 'Mishnah Middos 1:3, 2:2',
       },
       he: {
-        label: 'שערי חולדה',
-        detail: 'עולי הרגל נכנסו להר הבית ויצאו ממנו דרך שני שערים בדרום. בשחזור זה מדרגות רחבות מובילות לשער הכפול משמאל ולשער המשולש מימין.',
-        citation: `משנה מידות ${mm(1, 3)}`,
+        label: 'שערי חולדה והכותל הדרומי',
+        detail: 'עולי הרגל עלו במדרגות הרחבות אל השער הכפול במערב והשער המשולש במזרח שבכותל התמך הדרומי של הורדוס, ומהם עלו במעברים מקומרים תחת הסטיו המלכותי אל הר הבית — בחפיפה מלאה לשערי חולדה כיום.',
+        citation: `משנה מידות ${mm(1, 3)}, ${mm(2, 2)}`,
       },
-      cameraAmos: { pos: [58, 20, 326], target: [0, 9, 250], fov: 50 },
+      cameraAmos: { pos: [-20, -14, 710], target: [-25, -48, 510], fov: 50 },
     },
     {
       id: 'sheni-soreg',
@@ -830,21 +830,21 @@ const SHENI: TempleEraSpec = {
         detail: 'לאורך הכותל הדרומי עומדים 162 עמודים קורינתיים בארבע שורות. השדרה האמצעית גבוהה מן השדרות שלצדה, ולה חלונות מעל גגותיהן. לדברי יוסף בן מתתיהו השורה הרביעית משוקעת בכותל. בדגם היא עומדת לפניו.',
         citation: 'יוסף בן מתתיהו, קדמוניות היהודים ט״ו, י״א, ה׳',
       },
-      cameraAmos: { pos: [145.5, 6, 221], target: [0, 15, 221], fov: 62 },
+      cameraAmos: { pos: [145, 22, 480], target: [-45, 18, 484], fov: 58 },
     },
     {
       id: 'sheni-antonia',
       en: {
         label: 'The Antonia',
-        detail: 'A fort guards the north-west corner from a rock of 50 amos that is faced with smooth stone. Three of its towers are 50 amos high. The south-eastern tower is 70 high and looks over the whole precinct.',
+        detail: 'A fort guards the north-west corner of Herod’s expanded enclosure from a rock of 50 amos faced with smooth stone. Three of its towers are 50 amos high; the south-eastern tower is 70 high and overlooks the whole precinct.',
         citation: 'Josephus, War 5.5.8',
       },
       he: {
         label: 'מצודת אנטוניה',
-        detail: 'המצודה ניצבת בפינה הצפון־מערבית על סלע של 50 אמה המחופה אבנים חלקות. שלושה ממגדליה גבוהים 50 אמה. המגדל הדרום־מזרחי גבוה 70 אמה וצופה על כל המתחם.',
+        detail: 'המצודה ניצבת בפינה הצפון־מערבית של מתחם הורדוס על סלע של 50 אמה המחופה אבנים חלקות. שלושה ממגדליה גבוהים 50 אמה, והמגדל הדרום־מזרחי גבוה 70 אמה וצופה על כל המתחם.',
         citation: 'יוסף בן מתתיהו, מלחמת היהודים ה׳, ה׳, ח׳',
       },
-      cameraAmos: { pos: [-120, 60, -160], target: [-212, 26, -290], fov: 55 },
+      cameraAmos: { pos: [-190, 75, -360], target: [-318, 28, -534], fov: 55 },
     },
   ],
 }
@@ -1414,7 +1414,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
   bayis_sheni: {
     era: 'bayis_sheni', duration: 65,
     keys: [
-      shot(0, [430, 230, 318], [-20, 28, 0], 54),
+      shot(0, [480, 275, 560], [-30, 20, 60], 54),
       shot(7, [243, 114, 71], [21, 20, 0], 58),
       shot(8, [194, 8, 18], [second.soreg.x1, 1, 10], 55, 'tamid_morning', true),
       shot(11, [182, 11, 5], [168, 5, 0], 61),
@@ -1439,7 +1439,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(56, [-115, 26, 0], [stoneX, ulam + 3 / 24, 0], 52, 'tamid_afternoon'),
       shot(59.5, [-120, 24.5, 1], [stoneX, ulam + 3 / 24, 0], 53, 'tamid_afternoon'),
       shot(60, [100, 148, 205], [-63, 47, 0], 47, 'twilight', true),
-      shot(65, [305, 208, 317], [0, 25, 0], 58, 'twilight'),
+      shot(65, [375, 255, 545], [-30, 18, 70], 56, 'twilight'),
     ],
     chapters: [
       chapter('sheni-mount', 0, 8,

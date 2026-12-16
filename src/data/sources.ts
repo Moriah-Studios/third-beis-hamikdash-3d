@@ -1638,12 +1638,42 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
 
   // The gates and chambers of the Second House after Herod.
   {
+    id: 'herodian_retaining_enclosure', era: 'bayis_sheni', category: 'architecture',
+    title: ['Herod’s retaining walls and the 500 × 500 boundary', 'כתלי התמך של הורדוס וגבול חמש מאות על חמש מאות'],
+    dimension: ['Retaining enclosure ~488 × 280 m · Sacred Har HaBayis 500 × 500 amos (240 × 240 m)', 'מתחם התמך כ־488 על 280 מ׳ · הר הבית המקודש 500 על 500 אמה (240 על 240 מ׳)'],
+    summary: [
+      'King Herod doubled the plateau by erecting massive limestone retaining walls deep into the Kidron and Tyropoeon valleys — today’s Western Wall (Kotel), Southern Wall, Double and Triple Huldah Gates, Robinson’s Arch and Wilson’s Arch. Inside this expanded enclosure, the inlaid stone and gold boundary clearly delineates the sacred 500 × 500 amah Har HaBayis of Mishnah Middos.',
+      'הורדוס הכפיל את שטח הרחבה בבניית כתלי תמך אדירים היורדים אל גיא בן הנום ונחל קדרון — הם הכותל המערבי, הכותל הדרומי, שערי חולדה הכפול והמשולש, קשת רובינסון וקשת וילסון שבימינו. בתוך המתחם המורחב מסומן בבירור גבול חמש מאות על חמש מאות אמה של הר הבית המקודש לפי משנה מידות.',
+    ],
+    passages: [
+      mMiddos('2:1', 'Har HaBayis measured five hundred amos by five hundred amos.', 'הר הבית היה חמש מאות אמה על חמש מאות אמה.'),
+      habechirah('5:1', 'Records the five hundred by five hundred amah measure of Har HaBayis and its wall.', 'הר הבית היה חמש מאות אמה על חמש מאות אמה, וחומה הייתה סביב לו.'),
+      antiquities('15.11.3', 'Describes Herod doubling the area around the sanctuary with immense retaining walls raised from the valleys below.', 'מתאר כיצד הכפיל הורדוס את השטח סביב המקדש בכתלי תמך עצומים שנבנו מן הגיאיות שלמטה.'),
+      sefer('Josephus, War', 'יוסף בן מתתיהו, מלחמת היהודים')('5.5.1', 'Notes the deep valley foundations, huge dressed blocks and the porticoes crowning the enlarged plateau.', 'מציין את היסודות העמוקים בגיא, אבני הגזית העצומות והסטווים המכתירים את הרחבה המורחבת.'),
+    ],
+    details: [
+      point(['The sacred 500 × 500 amah delineation', 'סימון ריבוע חמש מאות על חמש מאות'], [
+        mMiddos('2:1', 'Governs the sacred precinct boundaries and the Temple courts within.', 'קובע את גבולות מתחם הקדושה והעזרות שבתוכו.'),
+      ], ['240 × 240 m inlaid border and corner markers', 'גבול משובץ וציוני פינה של 240 על 240 מ׳']),
+      point(['One-to-one alignment with today’s Mount', 'חפיפה מלאה למתחם של ימינו'], [
+        antiquities('15.11.5', 'Four western gates (including Wilson’s Arch and Robinson’s Arch) and the southern Huldah approaches.', 'ארבעה שערים במערב, ובהם קשת וילסון וקשת רובינסון, וגישות חולדה בדרום.'),
+      ], ['Aligned with the Kotel and Huldah Gates', 'חופף לכותל המערבי ולשערי חולדה']),
+    ],
+    reconciliation: [
+      'The outer retaining trapezoid (~488 × 280 m) follows the surviving Herodian walls directly so today’s Kotel, Robinson’s Arch, Wilson’s Arch and Double/Triple Huldah Gates align 1-to-1 with Post-Herod Bayis Sheni, while the inlaid pavement border preserves the Mishnah’s sacred 500 × 500 amah square inside.',
+      'מתחם התמך החיצוני עוקב אחר הכתלים ההורדוסיים הקיימים כדי שהכותל המערבי, קשת רובינסון, קשת וילסון ושערי חולדה יחפפו אחד לאחד לבית שני שלאחר הורדוס, בעוד הגבול המשובץ ברצפה שומר על ריבוע חמש מאות על חמש מאות אמה של המשנה.',
+    ],
+    certainty: ['explicit', 'Both the 500 × 500 amah Mishnah measure and the surviving ~488 × 280 m Herodian retaining walls are well attested; the exact siting of the square within the trapezoid follows the Even HaShtiyah anchor.',
+      'מידת חמש מאות על חמש מאות במשנה וכתלי התמך ההורדוסיים הקיימים מפורשים וידועים; מיקום הריבוע בתוך הטרפז נקבע לפי עיגון אבן השתייה.'],
+    focusAmos: view([320, 220, 490], [-40, 0, 80], 50),
+  },
+  {
     id: 'sheni_chuldah_gates', era: 'bayis_sheni', category: 'architecture',
     title: ['Sha’arei Chuldah and the southern steps', 'שערי חולדה והמעלות הדרומיות'],
-    dimension: ['Two gates · the Rambam gives 10 × 20 amos for each', 'שני שערים · לרמב״ם 10 על 20 אמה לכל שער'],
+    dimension: ['Two gates · Double (west) & Triple (east) in the Southern Retaining Wall', 'שני שערים · כפול במערב ומשולש במזרח בכותל התמך הדרומי'],
     summary: [
-      'Two gates open in the southern wall, for going in and for going out. Broad steps rise to them, and behind each one a vaulted passage leads up to Har HaBayis.',
-      'שני שערים פתוחים בכותל הדרומי ומשמשים לכניסה וליציאה. מעלות רחבות עולות אליהם, ומאחורי כל שער עולה מעבר מקומר אל הר הבית.',
+      'Two gates open in Herod’s southern retaining wall, for going in and for going out. Broad steps with alternating wide and narrow treads rise to the Double and Triple portals, from which vaulted tunnels ascend beneath the Royal Stoa to emerge onto Har HaBayis.',
+      'שני שערים פתוחים בכותל התמך הדרומי של הורדוס ומשמשים לכניסה וליציאה. מעלות רחבות וצרות לסירוגין עולות אל השער הכפול והשער המשולש, ומהם עולים מעברים מקומרים תחת הסטיו המלכותי אל רחבת הר הבית.',
     ],
     passages: [
       mMiddos('1:3', 'Counts the two gates of Chuldah on the south among the five gates of Har HaBayis.', 'שני שערי חולדה מן הדרום נמנים עם חמשת שערי הר הבית.'),
@@ -1653,25 +1683,25 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     ],
     details: [
       point(['The western, double gate', 'השער המערבי הכפול'], [mMiddos('1:3', 'The Mishnah calls both gates by one name and does not count their arches.', 'המשנה קוראת לשני השערים בשם אחד ואינה מונה את פתחיהם.')],
-        ['Two arches in the model', 'שני פתחים מקומרים בדגם']),
+        ['Two arches · 62 m southern steps', 'שני פתחים מקומרים · מדרגות ברוחב 62 מ׳']),
       point(['The eastern, triple gate', 'השער המזרחי המשולש'], [mMiddos('1:3', 'Both gates served for going in and for going out.', 'שני השערים משמשים כניסה ויציאה.')],
-        ['Three arches in the model', 'שלושה פתחים מקומרים בדגם']),
+        ['Three arches · 24 m southern steps', 'שלושה פתחים מקומרים · מדרגות ברוחב 24 מ׳']),
     ],
     reconciliation: [
-      'The double and triple arches, and the steps with narrow and wide treads in turn, follow the remains at the southern wall. The Mishnah does not describe them.',
-      'הפתח הכפול, הפתח המשולש והמעלות הצרות והרחבות לסירוגין נעשו לפי השרידים שבכותל הדרומי. אין להם תיאור במשנה.',
+      'The Double and Triple portals, their exact spacing along the ~280 m Southern Retaining Wall, and the alternating wide/narrow steps match the surviving Herodian remains 1-to-1.',
+      'השער הכפול והשער המשולש, מרחקיהם בכותל התמך הדרומי והמעלות הרחבות והצרות לסירוגין תואמים אחד לאחד לשרידים ההורדוסיים במקום.',
     ],
-    certainty: ['explicit', 'The Mishnah gives two gates in the south and their use. The arches and the steps follow the remains at the site.',
-      'במשנה מפורשים שני השערים בדרום ושימושם. הקשתות והמעלות נעשו לפי השרידים במקום.'],
-    focusAmos: view([5, 15, 309], [0, 6, 251], 43),
+    certainty: ['explicit', 'The Mishnah gives two gates in the south and their use. The arches, spacing and broad steps follow the surviving Herodian wall.',
+      'במשנה מפורשים שני השערים בדרום ושימושם. הקשתות, המיקום והמעלות הרחבות נעשו לפי הכותל ההורדוסי הקיים.'],
+    focusAmos: view([-25, -18, 695], [-25, -52, 510], 50),
   },
   {
     id: 'sheni_kiponus_gate', era: 'bayis_sheni', category: 'architecture',
-    title: ['Sha’ar Kiponus · the western gate', 'שער קיפונוס במערב'],
-    dimension: ['10 × 20 amos in the Rambam', 'לרמב״ם 10 על 20 אמה'],
+    title: ['Sha’ar Kiponus · Wilson’s Arch and Robinson’s Arch', 'שער קיפונוס · קשת וילסון וקשת רובינסון'],
+    dimension: ['Western Wall (Kotel) · ~488 m retaining wall', 'הכותל המערבי · כותל תמך באורך כ־488 מ׳'],
     summary: [
-      'Kiponus is the one western gate that the Mishnah names. A bridge on arches brings visitors across the valley from the upper city.',
-      'קיפונוס הוא השער היחיד במערב שהמשנה מזכירה. גשר על קשתות מביא את הבאים מעבר לגיא מן העיר העליונה.',
+      'Kiponus is the western gate named in the Mishnah, aligned here with Wilson’s Arch where the Great Causeway spans the Tyropoeon Valley from the Upper City. Near the southwest corner, Robinson’s Arch carries a monumental stepped ascent straight to the Royal Stoa.',
+      'קיפונוס הוא השער במערב שהמשנה מזכירה, המוצב כאן בקשת וילסון שממנה נמתח הגשר הגדול מעל הגיא מן העיר העליונה. סמוך לפינה הדרום־מערבית נושאת קשת רובינסון גרם מדרגות מונומנטלי אל הסטיו המלכותי.',
     ],
     passages: [
       mMiddos('1:3', 'Names Kiponus in the west, used for going in and for going out.', 'קיפונוס מן המערב, משמש כניסה ויציאה.'),
@@ -1680,12 +1710,12 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       antiquities('15.11.5', 'Describes four western gates, one of them leading to the palace by a passage over the valley.', 'מתאר ארבעה שערים במערב, ומאחד מהם מעבר אל הארמון מעל הגיא.'),
     ],
     reconciliation: [
-      'The gate and its place in the middle of the wall follow the Mishnah and the plan. The bridge follows Josephus.',
-      'השער מובא לפי המשנה, ומקומו באמצע הכותל נקבע בתכנית. הגשר מובא לפי תיאורו של יוסף בן מתתיהו.',
+      'Kiponus and its great western viaduct align directly with Wilson’s Arch at the north end of today’s Kotel plaza, and Robinson’s Arch aligns with the projecting springing stones near the southwest corner.',
+      'שער קיפונוס והגשר המערבי חופפים לקשת וילסון בקצה הצפוני של רחבת הכותל כיום, וקשת רובינסון חופפת לאבני הבסיס הבולטות בפינה הדרום־מערבית.',
     ],
-    certainty: ['reconstruction', 'The Mishnah gives the name, the side and the use. Its place along the wall and the bridge are reconstructed.',
-      'במשנה מפורשים השם, הרוח והשימוש. מקום השער לאורך הכותל והגשר משוחזרים.'],
-    focusAmos: view([-302, 24, 36], [-252, 7, 0], 50),
+    certainty: ['reconstruction', 'The Mishnah names Kiponus; Wilson’s Arch and Robinson’s Arch survive in the Herodian Western Wall today.',
+      'במשנה נזכר שער קיפונוס; קשת וילסון וקשת רובינסון שרידות וקיימות בכותל המערבי ההורדוסי כיום.'],
+    focusAmos: view([-465, 22, 315], [-336, -6, 217], 50),
   },
   {
     id: 'sheni_tadi_gate', era: 'bayis_sheni', category: 'architecture',
@@ -1700,11 +1730,11 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       mMiddos('1:9', 'Rabbi Eliezer ben Yaakov says that a Kohen who became impure at night went out through Tadi.', 'לדברי רבי אליעזר בן יעקב, כהן שאירע בו קרי יוצא והולך לו בטדי.'),
     ],
     reconciliation: [
-      'The first statement and that of Rabbi Eliezer ben Yaakov differ over its use. The model shows the opening clear, and its measures are the artist’s.',
-      'דברי המשנה ודברי רבי אליעזר בן יעקב נבדלים בשאלת שימושו של השער. בדגם הפתח פנוי, ומידותיו נבחרו בידי האמן.',
+      'The first statement and that of Rabbi Eliezer ben Yaakov differ over its use. The model sets Tadi in the northern Herodian retaining wall with its two leaning stones.',
+      'דברי המשנה ודברי רבי אליעזר בן יעקב נבדלים בשאלת שימושו של השער. בדגם מוצב שער טדי בכותל התמך הצפוני ושתי אבניו המוטות מעליו.',
     ],
     certainty: ['explicit', 'The Mishnah describes the two leaning stones. Their size and angle are reconstructed.', 'שתי האבנים המוטות מפורשות במשנה. גודלן ושיפוען משוחזרים.'],
-    focusAmos: view([15, 13, -294], [0, 9, -250], 46),
+    focusAmos: view([22, 16, -545], [0, 8, -485], 46),
   },
   {
     id: 'sheni_shushan_gate', era: 'bayis_sheni', category: 'architecture',
@@ -1725,12 +1755,12 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       gYoma('16a', 'Uses the line of sight to learn the heights of the floor, the gates and the steps.', 'מקו הראייה לומדת הגמרא על גובה הרצפה, השערים והמעלות.'),
     ],
     reconciliation: [
-      'The lower wall is from Middos 2:4. Its height in the model, 6.4 amos, and the drawing of the city are the artist’s.',
-      'הכותל הנמוך מפורש במידות ב, ד. גובהו בדגם, 6.4 אמות, וציור העיר הם מעשה האמן.',
+      'The lower wall is from Middos 2:4. Its height in the model, 6.4 amos, sits along Herod’s eastern retaining wall on the Heichal axis.',
+      'הכותל הנמוך מפורש במידות ב, ד. גובהו בדגם, 6.4 אמות, עומד בכותל התמך המזרחי של הורדוס מול ציר ההיכל.',
     ],
     certainty: ['explicit', 'The Mishnah states the picture, the low wall and the reason for it. The height and the drawing are reconstructed.',
       'במשנה מפורשים הצורה, הכותל הנמוך וטעמו. הגובה והציור משוחזרים.'],
-    focusAmos: view([291, 17, 25], [250, 9, 0], 48),
+    focusAmos: view([320, 18, 28], [270, 9, 0], 48),
   },
   {
     id: 'sheni_nikanor_doors', era: 'bayis_sheni', category: 'architecture',
