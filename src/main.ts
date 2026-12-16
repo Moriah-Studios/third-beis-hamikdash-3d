@@ -37,6 +37,7 @@ import type { ExistingPlatformController } from './builders/existingPlatform';
 import type { PlaythroughWorld } from './builders/playthroughWorld';
 import type { OverheadAnglePreset, PlaythroughController, PlaythroughPlayMode } from './ui/playthroughOverlay';
 import type { StoryTheaterController } from './ui/storyTheater';
+import type { StoryStageController } from './builders/storyStage';
 import type { PlaythroughSfx } from './engine/playthroughSfx';
 import { buildSacredVessels } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
@@ -114,8 +115,8 @@ export interface TempleAppApi {
   setPlaythroughEra(era: TempleEraId): Promise<void>;
   /** Interact with the nearest playthrough NPC/station (same as pressing E). */
   interactPlaythrough(): void;
-  /** Watch an animated live 3D Tanach or Gemara story play out across the Temple eras. */
-  startStory(id: StoryId): Promise<void>;
+  /** Watch an animated live 3D Tanach or Gemara story play out across the Temple eras (optional 0-based scene index). */
+  startStory(id: StoryId, sceneIdx?: number): Promise<void>;
   /**
    * Change some readings, or all of them by a preset. The branches of the Menorah and the bells of the Me'il
    * change in every era. Any other change returns to Bayis Shlishi.
@@ -881,6 +882,7 @@ async function boot(): Promise<Temple> {
   let playthroughSfx: PlaythroughSfx | undefined;
   let lastFootstepIdx = -1;
   let storyTheater: StoryTheaterController | undefined;
+  let storyStage: StoryStageController | undefined;
   let jerusalemCity: JerusalemCityController | undefined;
 
   // Surrounding Ancient Jerusalem city quarters + GPU-animated circling doves (lazy-loaded, excluded from GLB export).
@@ -1168,12 +1170,31 @@ async function boot(): Promise<Temple> {
     });
   };
 
-  /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras. */
-  const startStory = (id: StoryId): void => {
+  const syncStoryFrame = (): void => {
+    if (!storyTheater?.active || !storyStage) return;
+    storyStage.update(film.elapsed, storyTheater.sceneElapsed);
+    storyTheater.updateLabels(
+      storyStage.getProjectedLabels(
+        engine.camera,
+        engine.renderer.domElement.clientWidth,
+        engine.renderer.domElement.clientHeight,
+      ),
+    );
+  };
+
+  /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
+  const startStory = (id: StoryId, sceneIdx = 0): void => {
     playthroughCtrl?.close();
     const run = async (): Promise<void> => {
-      if (!storyTheater) {
-        const { createStoryTheater } = await import('./ui/storyTheater');
+      if (!storyTheater || !storyStage) {
+        const [{ createStoryTheater }, { createStoryStage }] = await Promise.all([
+          import('./ui/storyTheater'),
+          import('./builders/storyStage'),
+        ]);
+        if (!storyStage) {
+          storyStage = createStoryStage();
+          engine.scene.add(storyStage.group);
+        }
         if (!storyTheater) {
           storyTheater = createStoryTheater(ui, {
             applyScene(_spec, scene) {
@@ -1187,6 +1208,7 @@ async function boot(): Promise<Temple> {
               film.pause();
               film.setWalking(false);
               film.setLighting(scene.lighting);
+              storyStage?.setScene(scene.id, standAt);
               if (scene.glide.length >= 2) {
                 film.playGlide(scene.glide.map((w) => ({
                   t: w.t,
@@ -1198,12 +1220,14 @@ async function boot(): Promise<Temple> {
                 const w = scene.glide[0]!;
                 film.flyTo(meters(w.pos), meters(w.target), w.fov);
               }
+              syncStoryFrame();
               hud.sync();
             },
             openSource(sourceId) {
               hud.openSource(sourceId);
             },
             onExit() {
+              storyStage?.clear();
               leaveSequence();
               hud.sync();
             },
@@ -1211,6 +1235,7 @@ async function boot(): Promise<Temple> {
         }
       }
       storyTheater.start(id);
+      if (sceneIdx > 0) storyTheater.jumpScene(sceneIdx);
     };
     const task = run().catch((error: unknown) => {
       console.error(error);
@@ -1506,6 +1531,7 @@ async function boot(): Promise<Temple> {
     scaleRef?.setLanguage(next);
     playthroughCtrl?.setLanguage(next);
     storyTheater?.setLanguage(next);
+    syncStoryFrame();
   };
 
   /** A link that opens the present view. Film time, or the exact camera in explore mode. */
@@ -1559,6 +1585,7 @@ async function boot(): Promise<Temple> {
     engine.update(0, film.elapsed);
     animateFestival(film.elapsed);
     syncPlaythroughFrame(dt);
+    syncStoryFrame();
     hud.sync();
     engine.camera.getWorldDirection(ahead);
     hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
@@ -1921,8 +1948,8 @@ async function boot(): Promise<Temple> {
       playthroughCtrl?.interact();
       settle();
     },
-    startStory(id) {
-      startStory(id);
+    startStory(id, sceneIdx) {
+      startStory(id, sceneIdx);
       return settleScene();
     },
     setShittah(options) {
@@ -1999,7 +2026,7 @@ window.__TEMPLE_APP__ = {
   nudgeWalkAngle: (dYaw, dPitch) => built().nudgeWalkAngle(dYaw, dPitch),
   setPlaythroughEra: (era) => built().setPlaythroughEra(era),
   interactPlaythrough: () => built().interactPlaythrough(),
-  startStory: (id) => built().startStory(id),
+  startStory: (id, sceneIdx) => built().startStory(id, sceneIdx),
   setShittah: (options) => built().setShittah(options),
   startSequence: (id, stageIndex) => built().startSequence(id, stageIndex),
   exitSequence: () => built().exitSequence(),

@@ -2129,6 +2129,33 @@ body.story-active .hud-stage {
 }
 .st-dot.is-on { background: var(--hud-gold); transform: scale(1.2); }
 
+/* Floating 3D-projected character nameplates during Tanach & Gemara stories */
+.st-label-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 33;
+  pointer-events: none;
+}
+.st-label-layer[hidden] { display: none !important; }
+.st-char-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  padding: 3px 9px;
+  border: 1px solid rgba(212, 175, 55, 0.58);
+  border-radius: 999px;
+  background: rgba(12, 10, 16, 0.8);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  color: #fff6db;
+  font: 600 0.72rem/1.25 var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.st-char-label[hidden] { display: none !important; }
+:lang(he) .st-char-label { font-family: var(--font-hebrew); font-size: 0.86rem; letter-spacing: 0; }
+
 :lang(he) .pt-callout,
 :lang(he) .pt-callout-name,
 :lang(he) .pt-callout-txt,

@@ -51,8 +51,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Shmuel I 1:3, 1:9 · Zevachim 118b', he: 'שמואל א׳ א׳, ג׳, ט׳ · זבחים קי״ח ע״ב' },
         glide: [
-          { t: 0, pos: [-12, 10, 22], target: [-74, 4, 0], fov: 50 },
-          { t: 10, pos: [-38, 6, 12], target: [-85, 4, 0], fov: 52 },
+          { t: 0, pos: [-14, 7, 18], target: [-36, 3.5, 4], fov: 50 },
+          { t: 10, pos: [-34, 6.5, 16], target: [-60, 4, 2], fov: 50 },
         ],
       },
       {
@@ -67,8 +67,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Shmuel I 1:12–13 · Berachos 31a–b', he: 'שמואל א׳ א׳, י״ב–י״ג · ברכות ל״א ע״א–ע״ב' },
         glide: [
-          { t: 0, pos: [-74, 4.5, 11], target: [-98, 4.2, 2], fov: 50 },
-          { t: 11, pos: [-86, 4.0, 6], target: [-100, 4.5, 3], fov: 46 },
+          { t: 0, pos: [-78, 4.8, 10], target: [-93, 3.4, 2.5], fov: 48 },
+          { t: 11, pos: [-84, 4.2, 7.5], target: [-94, 3.2, 3.0], fov: 46 },
         ],
       },
       {
@@ -83,8 +83,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Shmuel I 1:17–20', he: 'שמואל א׳ א׳, י״ז–כ׳' },
         glide: [
-          { t: 0, pos: [-84, 5, -8], target: [-104, 4.5, 0], fov: 48 },
-          { t: 10, pos: [-96, 4.5, -2], target: [-122, 4, 0], fov: 50 },
+          { t: 0, pos: [-82, 4.6, -6], target: [-93, 3.2, 2.0], fov: 46 },
+          { t: 10, pos: [-86, 4.2, -3], target: [-95, 3.4, 2.0], fov: 46 },
         ],
       },
       {
@@ -100,8 +100,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Shmuel I 1:27–28 · 3:3', he: 'שמואל א׳ א׳, כ״ז–כ״ח · ג׳, ג׳' },
         sourceId: 'aron',
         glide: [
-          { t: 0, pos: [-102, 4.2, 2], target: [-122, 3.8, 0], fov: 48 },
-          { t: 10, pos: [-48, 16, 36], target: [-98, 5, 0], fov: 48 },
+          { t: 0, pos: [-80, 5.2, 10], target: [-92, 2.8, 1.0], fov: 48 },
+          { t: 10, pos: [-82, 6.5, -10], target: [-93, 3.0, 0.5], fov: 48 },
         ],
       },
     ],
@@ -124,8 +124,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Melachim I 8:1–4', he: 'מלכים א׳ ח׳, א׳–ד׳' },
         glide: [
-          { t: 0, pos: [110, 32, 65], target: [-55, 14, 0], fov: 46 },
-          { t: 10, pos: [45, 16, 26], target: [-62, 16, 0], fov: 50 },
+          { t: 0, pos: [48, 15, 24], target: [8, 7, 0], fov: 48 },
+          { t: 10, pos: [34, 11, 16], target: [-10, 8, 0], fov: 50 },
         ],
       },
       {
@@ -141,8 +141,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Melachim I 8:6–11 · Shabbos 30a', he: 'מלכים א׳ ח׳, ו׳–י״א · שבת ל׳ ע״א' },
         sourceId: 'aron',
         glide: [
-          { t: 0, pos: [-82, 8, 2], target: [-124, 6, 0], fov: 52 },
-          { t: 11, pos: [-112, 7, 1], target: [-124, 6, 0], fov: 48 },
+          { t: 0, pos: [-74, 6.5, 4], target: [-96, 4.0, 0], fov: 50 },
+          { t: 11, pos: [-92, 6.0, 3], target: [-112, 4.5, 0], fov: 48 },
         ],
       },
       {
@@ -157,8 +157,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Melachim I 8:22–30, 8:54', he: 'מלכים א׳ ח׳, כ״ב–ל׳, נ״ד' },
         glide: [
-          { t: 0, pos: [20, 14, 34], target: [-30, 12, 0], fov: 52 },
-          { t: 11, pos: [-26, 12, 42], target: [-36, 8, 28], fov: 50 },
+          { t: 0, pos: [24, 9, 18], target: [0, 6.5, 0], fov: 50 },
+          { t: 11, pos: [16, 8, -16], target: [-6, 7.5, 0], fov: 50 },
         ],
       },
       {
@@ -173,8 +173,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Divrei HaYamim II 7:1–3 · Mo’ed Katan 9a', he: 'דברי הימים ב׳ ז׳, א׳–ג׳ · מועד קטן ט׳ ע״א' },
         glide: [
-          { t: 0, pos: [26, 18, 28], target: [-13, 12, 0], fov: 48 },
-          { t: 10, pos: [90, 44, 72], target: [-45, 16, 0], fov: 46 },
+          { t: 0, pos: [30, 12, 18], target: [-2, 8, 0], fov: 52 },
+          { t: 10, pos: [38, 22, 28], target: [-8, 12, 0], fov: 50 },
         ],
       },
     ],
@@ -197,8 +197,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Yoma 39a', he: 'יומא ל״ט ע״א' },
         glide: [
-          { t: 0, pos: [30, 26, -24], target: [-13, 21, 0], fov: 50 },
-          { t: 10, pos: [14, 22, -16], target: [-25, 22, 0], fov: 50 },
+          { t: 0, pos: [18, 20.5, -22], target: [6, 18.5, -15], fov: 48 },
+          { t: 10, pos: [15, 19.5, -9], target: [5.5, 18.8, -15], fov: 46 },
         ],
       },
       {
@@ -214,8 +214,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yoma 39a · Yeshayahu 1:18', he: 'יומא ל״ט ע״א · ישעיהו א׳, י״ח' },
         sourceId: 'ulam',
         glide: [
-          { t: 0, pos: [-16, 22, 16], target: [-54, 48, 0], fov: 58 },
-          { t: 10, pos: [-30, 24, 6], target: [-56, 42, 0], fov: 56 },
+          { t: 0, pos: [-24, 21.5, 12], target: [-42, 22, 0], fov: 52 },
+          { t: 10, pos: [-28, 20.5, 8], target: [-44, 21.5, 0], fov: 50 },
         ],
       },
       {
@@ -231,8 +231,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yoma 39a · Shabbos 22b', he: 'יומא ל״ט ע״א · שבת כ״ב ע״ב' },
         sourceId: 'menorah',
         glide: [
-          { t: 0, pos: [-78, 25.5, 6], target: [-100, 25, 7], fov: 48 },
-          { t: 10, pos: [-88, 25.5, 4], target: [-100, 25.2, 7.5], fov: 44 },
+          { t: 0, pos: [-86, 25.8, 3], target: [-98, 24.8, 6.5], fov: 48 },
+          { t: 10, pos: [-90, 25.4, 2.5], target: [-99, 25.0, 7.2], fov: 45 },
         ],
       },
       {
@@ -248,8 +248,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yoma 39a–b', he: 'יומא ל״ט ע״א–ע״ב' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [14, 34, 24], target: [-13, 26, 0], fov: 48 },
-          { t: 10, pos: [60, 42, 48], target: [-25, 22, 0], fov: 46 },
+          { t: 0, pos: [-4, 26, 32], target: [-15, 22, 8], fov: 50 },
+          { t: 10, pos: [-28, 25, 26], target: [-14, 23, 4], fov: 48 },
         ],
       },
     ],
@@ -273,8 +273,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Bikkurim 3:3', he: 'משנה ביכורים ג׳, ג׳' },
         sourceId: 'herodian_retaining_enclosure',
         glide: [
-          { t: 0, pos: [-168, -68, 590], target: [-98, -16, 492], fov: 56 },
-          { t: 10, pos: [-102, -32, 534], target: [-98, -12, 490], fov: 58 },
+          { t: 0, pos: [-116, -73, 568], target: [-98, -75, 548], fov: 54 },
+          { t: 10, pos: [-112, -68, 550], target: [-98, -52, 515], fov: 58 },
         ],
       },
       {
@@ -288,10 +288,9 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'בהגיעם אל הר הבית נוטל כל אדם — ואפילו אגריפס המלך בעצמו — את סל הביכורים על כתפו ונכנס בענווה עד שמגיע לעזרה.',
         },
         citation: { en: 'Bikkurim 3:4', he: 'משנה ביכורים ג׳, ד׳' },
-        sequence: { id: 'shavuos', stage: 1 },
         glide: [
-          { t: 0, pos: [140, 20, 32], target: [-45, 42, 0], fov: 52 },
-          { t: 10, pos: [70, 14, 16], target: [-50, 48, 0], fov: 54 },
+          { t: 0, pos: [110, 12, 16], target: [86, 9, 4], fov: 50 },
+          { t: 10, pos: [82, 11, 14], target: [54, 12, 2], fov: 52 },
         ],
       },
       {
@@ -307,8 +306,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Bikkurim 3:4 · Tehillim 30:2', he: 'משנה ביכורים ג׳, ד׳ · תהילים ל׳, ב׳' },
         sourceId: 'ezras_nashim',
         glide: [
-          { t: 0, pos: [44, 18, 12], target: [-18, 28, 0], fov: 52 },
-          { t: 10, pos: [14, 21, 16], target: [-13, 24, 0], fov: 52 },
+          { t: 0, pos: [38, 21, 14], target: [18, 19, 0], fov: 50 },
+          { t: 10, pos: [24, 20.5, 16], target: [10, 19.5, 0], fov: 50 },
         ],
       },
       {
@@ -324,8 +323,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Bikkurim 3:6 · Devarim 26:5–10', he: 'משנה ביכורים ג׳, ו׳ · דברים כ״ו, ה׳–י׳' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [-30, 22, 18], target: [-13, 23, 0], fov: 52 },
-          { t: 10, pos: [-40, 32, 36], target: [-13, 22, 0], fov: 48 },
+          { t: 0, pos: [-29, 20.2, 18], target: [-20.5, 18.8, 11], fov: 46 },
+          { t: 10, pos: [-28, 21.5, 22], target: [-18, 19.5, 8], fov: 48 },
         ],
       },
     ],
@@ -348,8 +347,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Makkos 24b', he: 'מכות כ״ד ע״ב' },
         glide: [
-          { t: 0, pos: [215, 38, 120], target: [-40, 36, 0], fov: 46 },
-          { t: 10, pos: [140, 24, 65], target: [-50, 42, 0], fov: 48 },
+          { t: 0, pos: [216, 7.5, 28], target: [188, 4.5, 16], fov: 50 },
+          { t: 10, pos: [212, 7.5, 24], target: [176, 6.5, 10], fov: 52 },
         ],
       },
       {
@@ -364,8 +363,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Makkos 24b · Zechariah 8:4', he: 'מכות כ״ד ע״ב · זכריה ח׳, ד׳' },
         glide: [
-          { t: 0, pos: [95, 22, 34], target: [-60, 46, 0], fov: 50 },
-          { t: 10, pos: [40, 24, 18], target: [-60, 48, 0], fov: 52 },
+          { t: 0, pos: [110, 10.5, 12], target: [94, 9.2, 1], fov: 48 },
+          { t: 10, pos: [108, 10.2, -10], target: [94, 9.8, 1], fov: 48 },
         ],
       },
       {
@@ -381,8 +380,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yechezkel 40–43 · Rambam, Beis HaBechirah 1:4', he: 'יחזקאל מ׳–מ״ג · רמב״ם בית הבחירה א׳, ד׳' },
         sourceId: 'har_habayis',
         glide: [
-          { t: 0, pos: [330, 88, 165], target: [-45, 28, 0], fov: 44 },
-          { t: 11, pos: [210, 44, 72], target: [-55, 36, 0], fov: 46 },
+          { t: 0, pos: [218, 10, 32], target: [184, 7, 10], fov: 50 },
+          { t: 11, pos: [198, 14, 38], target: [130, 16, 4], fov: 48 },
         ],
       },
       {
@@ -398,8 +397,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yechezkel 47:1–12 · Yoma 77b', he: 'יחזקאל מ״ז, א׳–י״ב · יומא ע״ז ע״ב' },
         sourceId: 'east_spring',
         glide: [
-          { t: 0, pos: [48, 14, 16], target: [160, 4, 2], fov: 50 },
-          { t: 10, pos: [270, 26, 28], target: [-20, 32, 0], fov: 48 },
+          { t: 0, pos: [70, 8.5, 22], target: [104, 5, 4], fov: 50 },
+          { t: 10, pos: [108, 12, 26], target: [148, 5, 0], fov: 48 },
         ],
       },
     ],
