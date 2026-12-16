@@ -176,7 +176,7 @@ export const ULAM = {
   interior: box(-66, -55, 9, 49, -10, 10),
   facade: box(-55, -50, 9, 109, -50, 50),
   opening: box(-55, -50, 9, 49, -7, 7),
-  stairs: series(10, (i) => box(-41 - i, -40 - i, 4, 4 + (i + 1) / 2, -12, 12)),
+  stairs: series(12, (i) => box(-40 - ((i + 1) * 10) / 12, -40 - (i * 10) / 12, 4, 4 + ((i + 1) * 5) / 12, -12, 12)),
   pillars: signs.map((s) => ({
     name: s < 0 ? 'Boaz' : 'Yachin',
     position: pt(-57.25, 9, s * 7.6),
@@ -582,7 +582,7 @@ export const KOHANIM_STATIONS: readonly Station[] = [
   ),
   ...signs.flatMap((s) => [
     station('silver-' + s, pt(31.5, 4, s * 10), west, 'trumpet_blowing'),
-    station('blessing-' + s, pt(-48.5, 8.5, s * 6), east, 'birchas_kohanim'),
+    station('blessing-' + s, pt(-48.75, 4 + (11 * 5) / 12, s * 6), east, 'birchas_kohanim'),
     station('entry-' + s, pt(48, 4, s * 7), east, 'gate_guard'),
     station('usher-' + s, pt(56 * s, 0, -124), south, 'gate_guard', 'levi'),
     station('service-' + s, pt(10 * s, 4, -33.75), south, 'carrying_mizrak'),

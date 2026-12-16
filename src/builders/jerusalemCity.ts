@@ -533,9 +533,33 @@ export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityCon
   cityGroup.add(cityWalls);
 
   // 5. Distant Pilgrim Procession Stream along the Ophel Southern Ascent (1 InstancedMesh draw call)
-  const pilgrimGeo = own(new THREE.CylinderGeometry(0.24, 0.34, 1.68, 5).translate(0, 0.84, 0));
+  // Sculpted draped human silhouette (flared robe + sloped shoulders + draped sleeves + neck + head + turban)
+  const pilgrimGeo = own((() => {
+    const profile: [number, number][] = [
+      [0.24, 0.0], [0.22, 0.45], [0.18, 0.92], [0.21, 1.24], [0.24, 1.38],
+      [0.14, 1.47], [0.065, 1.50], [0.065, 1.56], [0.095, 1.62], [0.108, 1.71],
+      [0.096, 1.78], [0.045, 1.83], [0.0, 1.84],
+    ];
+    const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 12);
+    g.scale(1.06, 1, 0.78);
+    // Subtle organic robe pleats & darker waist sash baked into vertex colors so every pilgrim reads as a real person!
+    const pos = g.getAttribute('position');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const ang = Math.atan2(x, z);
+      const fold = 0.88 + 0.12 * Math.cos(ang * 5);
+      let r = fold, gr = fold, b = fold;
+      if (y > 0.90 && y < 1.04) { r *= 0.62; gr *= 0.56; b *= 0.52; } // sash belt
+      else if (y > 1.49 && y < 1.67) { r = 0.84; gr = 0.67; b = 0.54; } // face/neck warmth
+      else if (y >= 1.67) { r = 0.95; gr = 0.92; b = 0.85; } // linen head-wrap
+      col[i * 3] = r; col[i * 3 + 1] = gr; col[i * 3 + 2] = b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  })());
   const pilgrimMat = own(noPtLights(new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: 0.9, metalness: 0,
+    color: 0xffffff, vertexColors: true, roughness: 0.88, metalness: 0,
   })));
   const pilgrimCount = 140;
   const pilgrims = new THREE.InstancedMesh(pilgrimGeo, pilgrimMat, pilgrimCount);

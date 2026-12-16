@@ -2,6 +2,7 @@ import type { Vec3 } from './dimensions'
 
 export type ShittahPresetId =
   | 'rambam_yechezkel'
+  | 'rambam_rebbe'
   | 'rashi_middos'
   | 'tosefos_yom_tov'
   | 'gra_chazon_ish'
@@ -27,7 +28,7 @@ export interface ShittahOptions {
 export const DEFAULT_SHITTAH: ShittahOptions = {
   menorahBranches: 'straight',
   keveshDirection: 'south',
-  ulamSteps: 10,
+  ulamSteps: 12,
   incenseAltar: 'shmos_1x1x2',
   outerCourt: 'yechezkel_open',
   meilBells: 'rambam_72',
@@ -61,13 +62,37 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     options: { ...DEFAULT_SHITTAH },
     en: {
       name: 'Rambam and Yechezkel',
-      summary: 'The prophetic court with the Rambam’s straight branches and 72 bells. The ten steps follow the Greek reading.',
-      citations: ['Yechezkel 40:47–49', 'Rambam, Commentary to Menachos 3:7', 'Rambam, Hilchos Klei HaMikdash 9:4'],
+      summary: 'The prophetic court with Rambam’s straight Menorah branches, 72 Me’il bells, south ramp, partial Yesod, and twelve Ulam steps per Rashi and Hilchos Beis HaBechirah.',
+      citations: ['Yechezkel 40:47–49', 'Rambam, Commentary to Menachos 3:7', 'Rambam, Hilchos Beis HaBechirah 4:10, 6:3', 'Rambam, Hilchos Klei HaMikdash 9:4'],
     },
     he: {
       name: 'הרמב״ם ויחזקאל',
-      summary: 'חצר המקדש שבחזון יחזקאל, קני מנורה ישרים ושבעים ושנים פעמונים כדברי הרמב״ם. מניין המעלות על פי התרגום היווני.',
-      citations: ['יחזקאל מ, מז–מט', 'רמב״ם פירוש המשנה למנחות ג, ז', 'רמב״ם הלכות כלי המקדש ט, ד'],
+      summary: 'חצר המקדש שבחזון יחזקאל, קני מנורה ישרים ושבעים ושנים פעמונים כדברי הרמב״ם, ושתים עשרה מעלות לאולם כדברי רש״י והלכות בית הבחירה.',
+      citations: ['יחזקאל מ, מז–מט', 'רמב״ם פירוש המשנה למנחות ג, ז', 'רמב״ם הלכות בית הבחירה ד, י; ו, ג', 'רמב״ם הלכות כלי המקדש ט, ד'],
+    },
+  },
+  {
+    id: 'rambam_rebbe',
+    options: { ...DEFAULT_SHITTAH, ulamSteps: 12, outerCourt: 'soreg_chel' },
+    en: {
+      name: 'Rambam & The Rebbe · Beis HaBechirah',
+      summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion.',
+      citations: [
+        'Rambam, Hilchos Beis HaBechirah 1:4, 3:1–12, 4:1, 4:10, 5:1–3',
+        'Rambam, Hilchos Melachim 11:1 · Sukkah 41a',
+        'Likkutei Sichos Vol. 11 p. 181; Vol. 18; Vol. 21 Terumah pp. 164–171; Vol. 29 Re’eh; Vol. 39',
+        'Kuntres Beis Rabbeinu Sh’b’Bavel (5752) · Megillah 29a',
+      ],
+    },
+    he: {
+      name: 'הרמב״ם והרבי · הלכות בית הבחירה',
+      summary: 'תבנית הלכות בית הבחירה לרמב״ם על פי ביאורי הרבי מליובאוויטש בליקוטי שיחות: מנורה בקנים ישרים, גביעים הפוכים מחודדים ושלוש רגליים, שתים עשרה מעלות לאולם, סורג וחיל, כבש בדרום, יסוד חלקי ושבעים ושנים פעמונים — בשילוב ירידת בית המקדש של מעלה עם בנייתו והשלמתו בידי מלך המשיח.',
+      citations: [
+        'רמב״ם הלכות בית הבחירה א, ד; ג, א–יב; ד, א; ד, י; ה, א–ג',
+        'רמב״ם הלכות מלכים יא, א · בבלי סוכה מא ע״א',
+        'ליקוטי שיחות חלק יא עמ׳ 181; חלק יח; חלק כא תרומה עמ׳ 164–171; חלק כט ראה; חלק לט',
+        'קונטרס בית רבינו שבבבל (תשנ״ב) · בבלי מגילה כט ע״א',
+      ],
     },
   },
   {
@@ -234,17 +259,17 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'ulamSteps', values: [10, 12],
+    key: 'ulamSteps', values: [12, 10],
     focusAmos: { pos: [-26, 14, -12], target: [-45, 8, 0], fov: 55 },
     en: {
       title: 'Steps to the Ulam',
-      optionA: choice('10 steps', 'The Greek version counts ten. The Hebrew verse gives no number, and no rabbinic source counts ten.', 'Septuagint, Ezekiel 40:49 · Yechezkel 40:49'),
-      optionB: choice('12 steps', 'Rashi counts twelve, as in the Second Temple.', 'Rashi on Yechezkel 40:49 · Mishnah Middos 3:6'),
+      optionA: choice('12 steps', 'Rambam and Rashi count twelve steps, matching Mishnah Middos and the graduated Temple ascent.', 'Rashi on Yechezkel 40:49 · Mishnah Middos 3:6 · Rambam, Hilchos Beis HaBechirah 4:10, 6:3'),
+      optionB: choice('10 steps', 'The Greek version counts ten. The Hebrew verse gives no number, and no rabbinic source counts ten.', 'Septuagint, Ezekiel 40:49 · Yechezkel 40:49'),
     },
     he: {
       title: 'מעלות האולם',
-      optionA: choice('עשר מעלות', 'בתרגום היווני נמנו עשר מעלות. בנוסח המסורה לא נזכר מניינן, ואין מקור בדברי חז״ל המונה עשר.', 'התרגום היווני ליחזקאל מ, מט · יחזקאל מ, מט'),
-      optionB: choice('שתים עשרה מעלות', 'רש״י מונה שתים עשרה מעלות, כמתואר במשנה לגבי בית שני.', 'רש״י על יחזקאל מ, מט · משנה מדות ג, ו'),
+      optionA: choice('שתים עשרה מעלות', 'הרמב״ם ורש״י מונים שתים עשרה מעלות, כמתואר במשנת מדות ובסדר העלייה במקדש.', 'רש״י על יחזקאל מ, מט · משנה מדות ג, ו · רמב״ם הלכות בית הבחירה ד, י; ו, ג'),
+      optionB: choice('עשר מעלות', 'בתרגום היווני נמנו עשר מעלות. בנוסח המסורה לא נזכר מניינן, ואין מקור בדברי חז״ל המונה עשר.', 'התרגום היווני ליחזקאל מ, מט · יחזקאל מ, מט'),
     },
   },
   {

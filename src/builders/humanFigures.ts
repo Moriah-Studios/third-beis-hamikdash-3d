@@ -1,13 +1,34 @@
 /**
- * High-Detail Sculpted & Fabric-Textured Human Figure Builder
+ * Museum-Grade Anatomical Sculpted Human Figure Builder
  * shared by the lazy-loaded Playthrough World and Tanach/Gemara Story Cast.
  *
- * Zero bytes at initial startup (only imported by lazy chunks).
- * Uses tiny cached procedural CanvasTextures (woven linen, royal brocade, wool suiting,
- * skin with subtle facial shading) + pooled Lathe/Capsule/Tube geometries + TB_NO_POINT_LIGHTS
- * so figures look crafted, expressive, and natural even at close range on `q=low`.
+ * Built directly on top of `kohanim.ts`'s anatomical sculpting primitives
+ * (`plainHead`, `plainSheet`, `plainHand`, `plainFoot`, `plainSleeve`, `Sculpt`, `MAN`):
+ *  - Continuous sculpted anatomical heads with brow ridge, eye sockets, cheekbones,
+ *    nose, lips, jaw, neck, sclera/pupils, and layered sculpted beards (or clean
+ *    youthful/female sculpted faces for women and children).
+ *  - Gravity-draped pleated garments (`plainSheet`) with real chest/shoulder/waist/hip
+ *    contours, flowing woven linen/brocade folds, Bigdei Zahav (28 bells & pomegranates,
+ *    woven Ephod, 12-gem Choshen, onyx Avnei Shoham, golden Tzitz), tailored Modern-Frum
+ *    Yom Tov black wool suit + full-cut trousers + Borsalino hat + dangling tzitzis,
+ *    royal brocade mantles & jeweled crowns, draped Tallit shawls, and modest head-veils.
+ *  - Full draped cloth two-segment sleeves (`plainSleeve` profile) + 5-fingered sculpted
+ *    hands (`plainHand`) + sculpted anatomical bare feet (`plainFoot`).
+ *  - Geometry cached per `(dress, elder, beardShade)` inside `HumanAssetBank` and rendered
+ *    with shared vertex-colored materials (`TB_NO_POINT_LIGHTS`), 0 bytes at startup.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {
+  MAN,
+  Sculpt,
+  place,
+  plainFoot,
+  plainHand,
+  plainHead,
+  plainSheet,
+  plainSleeve,
+} from './kohanim';
 
 export type DetailedDress =
   | 'kohen'
@@ -42,188 +63,369 @@ export interface DetailedHumanRig {
   shoulderHold: THREE.Group;
 }
 
-const GEM_COLORS: readonly number[] = [
-  0xd63638, 0x4ba84a, 0xd8a832,
-  0x2c8a72, 0x2a57b8, 0xe8eff5,
-  0xd6742a, 0x7b5aa6, 0x9b3a72,
-  0x2eb2a4, 0x243447, 0x5c9b6b,
+type RGB = readonly [number, number, number];
+const TAU = Math.PI * 2;
+const TORSO_PIVOT_Y = 0.82; // Matches existing walk/idle animation pivot in playthroughWorld & storyStage
+const SHOULDER_X = MAN.shoulder[0]; // 0.158 m
+const SHOULDER_Y = MAN.shoulder[1] - TORSO_PIVOT_Y; // 0.542 m above torso pivot
+const SHOULDER_Z = MAN.shoulder[2]; // -0.006 m
+const HEAD_PIVOT_Y = MAN.neck - TORSO_PIVOT_Y; // 0.704 m above torso pivot
+const SKULL_ABOVE_NECK = MAN.skull - MAN.neck; // 0.076 m
+
+const v3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+const linear = (hex: number): RGB => {
+  const c = new THREE.Color(hex);
+  return [c.r, c.g, c.b];
+};
+const shade = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+const lerpRgb = (a: RGB, b: RGB, t: number): RGB => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
 ];
 
-/** Procedural woven cloth CanvasTexture (reused across all figures). */
-function makeClothTexture(baseHex: string, weaveHex: string, stripeHex?: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 128, 128);
+// Authentic Temple & historical linear RGB palettes
+const LINEN = linear(0xf2ede0);
+const LINEN_WARM = linear(0xe4dac5);
+const LEVI_CLOTH = linear(0xd8ceb5);
+const TECHEILES = linear(0x1f568c);
+const ARGAMAN = linear(0x6b2248);
+const TOLAAS = linear(0xb02329);
+const ROYAL_CRIMSON = linear(0x8a1e24);
+const ROYAL_PURPLE = linear(0x4b1d52);
+const INDIGO = linear(0x284369);
+const OCHRE = linear(0xbc9150);
+const OLIVE = linear(0x5f6544);
+const SUIT_BLACK = linear(0x181b22);
+const SUIT_LAPEL = linear(0x0f1218);
+const SHIRT_WHITE = linear(0xf8f8f5);
+const LEATHER = linear(0x52341b);
+const GOLD_RGB = linear(0xe2b644);
+const SKIN_MALE = linear(0xc89571);
+const SKIN_LIGHT = linear(0xd6a786);
+const HAIR_DARK = linear(0x2d1f15);
+const HAIR_BROWN = linear(0x4d3422);
+const HAIR_GREY = linear(0xd5d0c6);
+const HAIR_WOMAN = linear(0x2d1d14);
 
-  // Subtle vertical drapery fold gradient
-  const grad = ctx.createLinearGradient(0, 0, 128, 0);
-  grad.addColorStop(0.0, 'rgba(0,0,0,0.12)');
-  grad.addColorStop(0.18, 'rgba(255,255,255,0.06)');
-  grad.addColorStop(0.38, 'rgba(0,0,0,0.09)');
-  grad.addColorStop(0.56, 'rgba(255,255,255,0.07)');
-  grad.addColorStop(0.78, 'rgba(0,0,0,0.10)');
-  grad.addColorStop(1.0, 'rgba(0,0,0,0.12)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
+const GEM_RGB: readonly RGB[] = [
+  0xc8222a, 0x2e944c, 0xd8a02a,
+  0x227c68, 0x224da8, 0xe2ebf2,
+  0xd46b24, 0x7650a2, 0x943268,
+  0x2aa89c, 0x223244, 0x569658,
+].map(linear);
 
-  // Fine horizontal & vertical warp/weft grain
-  ctx.fillStyle = weaveHex;
-  for (let y = 0; y < 128; y += 4) ctx.fillRect(0, y, 128, 1);
-  for (let x = 0; x < 128; x += 6) ctx.fillRect(x, 0, 1, 128);
-
-  if (stripeHex) {
-    ctx.fillStyle = stripeHex;
-    ctx.fillRect(0, 108, 128, 7);
-    ctx.fillRect(0, 118, 128, 3);
+/** Ensure a BufferGeometry has non-indexed position/normal/uv/color ready for safe merging. */
+function normalizeGeo(src: THREE.BufferGeometry, fallbackColor?: RGB): THREE.BufferGeometry {
+  const g = src.index ? src.toNonIndexed() : src.clone();
+  const count = g.getAttribute('position').count;
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  if (!g.getAttribute('uv')) {
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2));
   }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  if (!g.getAttribute('color')) {
+    const col = fallbackColor ?? [1, 1, 1];
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      arr[i * 3] = col[0];
+      arr[i * 3 + 1] = col[1];
+      arr[i * 3 + 2] = col[2];
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
+  }
+  // Remove any extra morph/skin attributes if present
+  for (const name of Object.keys(g.attributes)) {
+    if (name !== 'position' && name !== 'normal' && name !== 'uv' && name !== 'color') {
+      g.deleteAttribute(name);
+    }
+  }
+  return g;
 }
 
-/** Procedural warm skin texture with subtle cheek warmth & depth. */
-function makeSkinTexture(baseHex: string, blushHex: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 128, 128);
-  // Subtle warmth across mid-face + soft shadow beneath brow/jaw
-  const g = ctx.createLinearGradient(0, 0, 0, 128);
-  g.addColorStop(0, 'rgba(60,30,10,0.10)');
-  g.addColorStop(0.35, 'rgba(255,225,200,0.06)');
-  g.addColorStop(0.65, blushHex);
-  g.addColorStop(1, 'rgba(55,25,10,0.14)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const normed = parts.map((p) => normalizeGeo(p));
+  const merged = mergeGeometries(normed, false);
+  for (const p of normed) p.dispose();
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
+/** Paint woven vertical + horizontal cloth texture shading directly into vertex colors. */
+function addClothWeave(g: THREE.BufferGeometry, strength = 0.045): THREE.BufferGeometry {
+  const pos = g.getAttribute('position');
+  const col = g.getAttribute('color');
+  if (!pos || !col) return g;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ang = Math.atan2(x, z);
+    const weave = 1 + strength * (Math.sin(ang * 14 + y * 5) * 0.6 + Math.sin(y * 38) * 0.4);
+    col.setXYZ(i, col.getX(i) * weave, col.getY(i) * weave, col.getZ(i) * weave);
+  }
+  col.needsUpdate = true;
+  return g;
+}
+
+/** Avnet multi-colored woven priestly sash band (Shemos 39:29). */
+function avnetColor(y: number, theta: number): RGB {
+  const band = Math.floor((y - 0.98) * 32 + Math.sin(theta * 5) * 0.5);
+  const idx = ((band % 4) + 4) % 4;
+  return [LINEN, TECHEILES, ARGAMAN, TOLAAS][idx]!;
+}
+
+/** Remove male cheek/lip beard stubble from `plainHead`'s cranium for women & young children. */
+function cleanBeardlessFace(cranium: THREE.BufferGeometry, skin: RGB, hair: RGB): void {
+  const pos = cranium.getAttribute('position');
+  const col = cranium.getAttribute('color');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const phi = Math.abs(Math.atan2(x, z));
+    // Keep soft brow & back scalp hair; restore warm clean skin on cheeks, chin & upper lip
+    const isFrontLower = phi < 1.35 && y < 0.008;
+    if (isFrontLower) {
+      const mouth = z > 0.04 ? Math.exp(-(((y + 0.067) / 0.006) ** 2)) * Math.exp(-((x / 0.021) ** 2)) : 0;
+      const cheekWarmth = z > 0.03 ? Math.exp(-(((y + 0.025) / 0.028) ** 2)) * Math.exp(-(((Math.abs(x) - 0.042) / 0.024) ** 2)) * 0.14 : 0;
+      const shadeFactor = 0.86 + 0.14 * THREE.MathUtils.clamp((z + 0.05) / 0.16, 0, 1);
+      const r = skin[0] * shadeFactor * (1 + cheekWarmth * 0.45) * THREE.MathUtils.lerp(1, 0.88, mouth);
+      const g = skin[1] * shadeFactor * THREE.MathUtils.lerp(1, 0.58, mouth);
+      const b = skin[2] * shadeFactor * THREE.MathUtils.lerp(1, 0.58, mouth);
+      col.setXYZ(i, r, g, b);
+    } else if (phi >= 1.25 && y > -0.02) {
+      // Soft hair framing the back & sides
+      col.setXYZ(i, hair[0] * 0.92, hair[1] * 0.92, hair[2] * 0.92);
+    }
+  }
+  col.needsUpdate = true;
+}
+
+/** Build a classic contoured black felt Borsalino hat geometry (centered in skull space). */
+function buildBorsalinoGeo(): THREE.BufferGeometry {
+  const brim = new THREE.LatheGeometry(
+    [
+      [0.172, 0.042], [0.150, 0.036], [0.104, 0.045],
+      [0.099, 0.142], [0.074, 0.164], [0.032, 0.156], [0.0, 0.150],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    22,
+  );
+  brim.scale(0.96, 1, 1.12);
+  const band = new THREE.CylinderGeometry(0.102, 0.105, 0.026, 20);
+  band.scale(0.96, 1, 1.12);
+  band.translate(0, 0.062, 0);
+  return mergeParts([
+    normalizeGeo(brim, SUIT_BLACK),
+    normalizeGeo(band, SUIT_LAPEL),
+  ]);
+}
+
+/** Build an 8-spire royal golden crown with crimson velvet cap and faceted jewels. */
+function buildRoyalCrownGeo(): { clothGeo: THREE.BufferGeometry; goldGeo: THREE.BufferGeometry } {
+  const cap = new THREE.LatheGeometry(
+    [
+      [0.095, 0.038], [0.102, 0.095], [0.088, 0.145], [0.048, 0.172], [0.0, 0.178],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    18,
+  );
+  const goldParts: THREE.BufferGeometry[] = [];
+  const band = new THREE.CylinderGeometry(0.105, 0.102, 0.056, 20);
+  band.translate(0, 0.074, 0);
+  goldParts.push(normalizeGeo(band, GOLD_RGB));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    const spire = new THREE.ConeGeometry(0.022, 0.066, 6);
+    spire.translate(Math.sin(a) * 0.101, 0.132, Math.cos(a) * 0.101);
+    goldParts.push(normalizeGeo(spire, GOLD_RGB));
+  }
+  const gemParts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    const gem = new THREE.OctahedronGeometry(0.015, 0);
+    gem.translate(Math.sin(a) * 0.109, 0.074, Math.cos(a) * 0.109);
+    gemParts.push(normalizeGeo(gem, i % 2 === 0 ? GEM_RGB[0]! : GEM_RGB[4]!));
+  }
+  return {
+    clothGeo: mergeParts([normalizeGeo(cap, ROYAL_CRIMSON), ...gemParts]),
+    goldGeo: mergeParts(goldParts),
+  };
+}
+
+/** Build a modest draped head-veil flowing smoothly over the crown & back of the neck. */
+function buildHeadVeilGeo(veilColor: RGB, trimColor: RGB): THREE.BufferGeometry {
+  const s = new Sculpt();
+  // Soft flowing veil draped over the head and falling to shoulder blades
+  s.grid(10, 18, (i, j, o) => {
+    const u = i / 10; // 0 = crown top, 1 = shoulder drape
+    const ang = THREE.MathUtils.lerp(-Math.PI * 0.72, Math.PI * 0.72, j / 18) + Math.PI; // centered behind head (-Z), framing cheeks
+    const r = u < 0.25
+      ? THREE.MathUtils.lerp(0.015, 0.112, u / 0.25)
+      : THREE.MathUtils.lerp(0.112, 0.165, (u - 0.25) / 0.75) * (1 + 0.06 * Math.sin(j * 2.2) * u);
+    const y = THREE.MathUtils.lerp(0.132, -0.22, u ** 1.15);
+    const zShift = -0.014 - u * 0.028;
+    o.x = Math.sin(ang) * r;
+    o.y = y;
+    o.z = Math.cos(ang) * r + zShift;
+    const edge = u > 0.88 || j === 0 || j === 18;
+    const c = edge ? trimColor : shade(veilColor, 0.88 + 0.12 * Math.sin(j * 1.9 + u * 3));
+    o.r = c[0]; o.g = c[1]; o.b = c[2];
+  });
+  // Forehead linen band
+  const band = new THREE.TorusGeometry(0.098, 0.015, 6, 18);
+  band.rotateX(Math.PI / 2 - 0.12);
+  band.translate(0, 0.062, -0.006);
+  return mergeParts([s.build(), normalizeGeo(band, trimColor)]);
+}
+
+/** Build a sculpted draped sleeve segment (upper or forearm) using `plainSleeve(t)` radius profile. */
+function buildDrapedSleeveGeo(
+  color: RGB,
+  isUpper: boolean,
+  cuffColor?: RGB,
+  slimSuit = false,
+): THREE.BufferGeometry {
+  const s = new Sculpt();
+  const len = isUpper ? MAN.upperArm : MAN.foreArm;
+  const rings = 9;
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i <= rings; i++) {
+    const f = i / rings;
+    pts.push(v3(0, (isUpper ? 0.024 : 0.018) - f * (len + 0.022), 0));
+  }
+  const scaleW = slimSuit ? 0.86 : 1.04;
+  s.domeRows = 3;
+  s.tube(
+    pts,
+    (t, a) => {
+      const fullT = isUpper ? t * 0.52 : 0.52 + t * 0.48;
+      const baseR = plainSleeve(fullT) * scaleW;
+      const fold = 1 + 0.065 * Math.sin(a * 3 + t * 12) * Math.sin(t * Math.PI);
+      return baseR * fold;
+    },
+    12,
+    {
+      domeStart: true,
+      domeEnd: !isUpper,
+      color: (t, a) => {
+        if (!isUpper && cuffColor && t > 0.89) return cuffColor;
+        const k = 0.88 + 0.12 * Math.sin(a * 2 + t * 14) - (isUpper ? 0 : 0.10 * THREE.MathUtils.smoothstep(t, 0.92, 1));
+        return shade(color, k);
+      },
+    },
+  );
+  return s.build();
+}
+
+/** Build full-cut draped trousers leg geometry (so Modern-Frum figures never have stick legs!). */
+function buildTrouserLegGeo(color: RGB): THREE.BufferGeometry {
+  const s = new Sculpt();
+  const pts = Array.from({ length: 10 }, (_, i) => v3(0, 0.04 - (i / 9) * 0.78, 0));
+  s.domeRows = 2;
+  s.tube(
+    pts,
+    (t, a) => {
+      const baseR = THREE.MathUtils.lerp(0.104, 0.074, t ** 0.75);
+      const crease = 1 + 0.05 * Math.cos(a * 2) * Math.sin(t * Math.PI);
+      return baseR * crease;
+    },
+    12,
+    {
+      domeStart: true,
+      color: (t, a) => shade(color, 0.88 + 0.10 * Math.cos(a * 2 + t * 4) - 0.12 * t),
+    },
+  );
+  return s.build();
+}
+
+interface CachedDressSet {
+  torsoCloth: THREE.BufferGeometry;
+  torsoGold: THREE.BufferGeometry | null;
+  headCloth: THREE.BufferGeometry;
+  headGold: THREE.BufferGeometry | null;
+  upperArm: THREE.BufferGeometry;
+  forearm: THREE.BufferGeometry;
+  leftHand: THREE.BufferGeometry;
+  rightHand: THREE.BufferGeometry;
+  leftFoot: THREE.BufferGeometry;
+  rightFoot: THREE.BufferGeometry;
+  trouserLeg: THREE.BufferGeometry | null;
 }
 
 /** Shared geometry & material cache per scene controller so disposal is 100% clean. */
 export class HumanAssetBank {
-  private readonly geos = new Map<string, THREE.BufferGeometry>();
-  private readonly mats: THREE.Material[] = [];
-  private readonly textures: THREE.Texture[] = [];
-
-  readonly skin: THREE.MeshStandardMaterial;
-  readonly skinLight: THREE.MeshStandardMaterial;
-  readonly skinNose: THREE.MeshStandardMaterial;
-  readonly lipMat: THREE.MeshStandardMaterial;
-  readonly eyeWhite: THREE.MeshBasicMaterial;
-  readonly eyeIris: THREE.MeshBasicMaterial;
-  readonly eyePupil: THREE.MeshBasicMaterial;
-  readonly hairDark: THREE.MeshStandardMaterial;
-  readonly hairBrown: THREE.MeshStandardMaterial;
-  readonly hairGrey: THREE.MeshStandardMaterial;
-  readonly linenWhite: THREE.MeshStandardMaterial;
-  readonly linenWarm: THREE.MeshStandardMaterial;
-  readonly tekheles: THREE.MeshStandardMaterial;
-  readonly argaman: THREE.MeshStandardMaterial;
-  readonly crimson: THREE.MeshStandardMaterial;
-  readonly ochre: THREE.MeshStandardMaterial;
-  readonly indigo: THREE.MeshStandardMaterial;
-  readonly olive: THREE.MeshStandardMaterial;
-  readonly suitBlack: THREE.MeshStandardMaterial;
-  readonly suitLapel: THREE.MeshStandardMaterial;
-  readonly shirtWhite: THREE.MeshStandardMaterial;
-  readonly gold: THREE.MeshStandardMaterial;
-  readonly silver: THREE.MeshStandardMaterial;
-  readonly bronze: THREE.MeshStandardMaterial;
-  readonly leather: THREE.MeshStandardMaterial;
+  private readonly cache = new Map<string, CachedDressSet>();
+  private readonly shadowGeo: THREE.CircleGeometry;
+  readonly clothMat: THREE.MeshStandardMaterial;
+  readonly goldMat: THREE.MeshStandardMaterial;
   readonly contactShadow: THREE.MeshBasicMaterial;
-  readonly gems: readonly THREE.MeshStandardMaterial[];
 
   constructor() {
-    const trackTex = <T extends THREE.Texture>(t: T): T => { this.textures.push(t); return t; };
-    const trackMat = <T extends THREE.Material>(m: T): T => { this.mats.push(m); return m; };
-    const std = (color: number, roughness = 0.82, metalness = 0.04, map?: THREE.Texture) => {
-      const m = trackMat(new THREE.MeshStandardMaterial({ color, roughness, metalness, map }));
-      m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
-      return m;
-    };
+    this.clothMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.84,
+      metalness: 0.03,
+    });
+    this.clothMat.defines = { ...this.clothMat.defines, TB_NO_POINT_LIGHTS: '' };
 
-    const skinTex = trackTex(makeSkinTexture('#d4a47e', 'rgba(195,112,86,0.14)'));
-    const skinLightTex = trackTex(makeSkinTexture('#dfb797', 'rgba(205,122,102,0.15)'));
-    const linenTex = trackTex(makeClothTexture('#f6f1e6', 'rgba(135,120,95,0.08)', 'rgba(195,175,135,0.22)'));
-    const warmLinenTex = trackTex(makeClothTexture('#e7dbc7', 'rgba(120,100,72,0.09)', 'rgba(140,105,65,0.24)'));
-    const royalPurpleTex = trackTex(makeClothTexture('#5d2050', 'rgba(255,215,130,0.08)', 'rgba(232,190,76,0.55)'));
-    const royalCrimsonTex = trackTex(makeClothTexture('#96242a', 'rgba(255,215,130,0.08)', 'rgba(232,190,76,0.55)'));
-    const tekhelesTex = trackTex(makeClothTexture('#1f568a', 'rgba(255,255,255,0.07)', 'rgba(232,190,76,0.45)'));
-    const suitTex = trackTex(makeClothTexture('#181b22', 'rgba(255,255,255,0.035)'));
-    const ochreTex = trackTex(makeClothTexture('#c2944a', 'rgba(85,55,20,0.09)', 'rgba(105,40,40,0.3)'));
-    const indigoTex = trackTex(makeClothTexture('#2b466a', 'rgba(255,255,255,0.06)', 'rgba(218,185,122,0.38)'));
-    const oliveTex = trackTex(makeClothTexture('#556d42', 'rgba(35,45,20,0.09)', 'rgba(205,180,120,0.25)'));
+    this.goldMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.24,
+      metalness: 0.86,
+    });
+    this.goldMat.defines = { ...this.goldMat.defines, TB_NO_POINT_LIGHTS: '' };
 
-    this.skin = std(0xffffff, 0.70, 0.02, skinTex);
-    this.skinLight = std(0xffffff, 0.68, 0.02, skinLightTex);
-    this.skinNose = std(0xc99672, 0.72, 0.02);
-    this.lipMat = std(0xa86458, 0.65, 0.02);
-    this.eyeWhite = trackMat(new THREE.MeshBasicMaterial({ color: 0xf6f2ec }));
-    this.eyeIris = trackMat(new THREE.MeshBasicMaterial({ color: 0x3b2718 }));
-    this.eyePupil = trackMat(new THREE.MeshBasicMaterial({ color: 0x100b08 }));
-    this.hairDark = std(0x271b12, 0.90);
-    this.hairBrown = std(0x4b3523, 0.88);
-    this.hairGrey = std(0xdad5cb, 0.86);
-    this.linenWhite = std(0xffffff, 0.86, 0.02, linenTex);
-    this.linenWarm = std(0xffffff, 0.88, 0.02, warmLinenTex);
-    this.tekheles = std(0xffffff, 0.74, 0.04, tekhelesTex);
-    this.argaman = std(0xffffff, 0.70, 0.08, royalPurpleTex);
-    this.crimson = std(0xffffff, 0.70, 0.08, royalCrimsonTex);
-    this.ochre = std(0xffffff, 0.84, 0.03, ochreTex);
-    this.indigo = std(0xffffff, 0.80, 0.03, indigoTex);
-    this.olive = std(0xffffff, 0.84, 0.03, oliveTex);
-    this.suitBlack = std(0xffffff, 0.80, 0.04, suitTex);
-    this.suitLapel = std(0x101218, 0.48, 0.12);
-    this.shirtWhite = std(0xfafaf8, 0.82);
-    this.gold = std(0xe6be4c, 0.22, 0.88);
-    this.silver = std(0xd8dde4, 0.22, 0.86);
-    this.bronze = std(0x9f713a, 0.34, 0.76);
-    this.leather = std(0x5a381e, 0.84);
-    this.contactShadow = trackMat(new THREE.MeshBasicMaterial({ color: 0x090705, transparent: true, opacity: 0.30, depthWrite: false }));
-    this.gems = GEM_COLORS.map((hex) => std(hex, 0.18, 0.28));
+    this.contactShadow = new THREE.MeshBasicMaterial({
+      color: 0x090705,
+      transparent: true,
+      opacity: 0.30,
+      depthWrite: false,
+    });
+    this.shadowGeo = new THREE.CircleGeometry(0.36, 18);
   }
 
-  geo(key: string, create: () => THREE.BufferGeometry): THREE.BufferGeometry {
-    let g = this.geos.get(key);
-    if (!g) { g = create(); this.geos.set(key, g); }
-    return g;
+  getShadowGeo(): THREE.CircleGeometry {
+    return this.shadowGeo;
   }
 
-  box(w: number, h: number, d: number) { return this.geo(`b:${w}:${h}:${d}`, () => new THREE.BoxGeometry(w, h, d)); }
-  cyl(rt: number, rb: number, h: number, s = 12) { return this.geo(`c:${rt}:${rb}:${h}:${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s)); }
-  capsule(r: number, l: number, cs = 4, rs = 10) { return this.geo(`cap:${r}:${l}:${cs}:${rs}`, () => new THREE.CapsuleGeometry(r, l, cs, rs)); }
-  sphere(r: number, ws = 10, hs = 8) { return this.geo(`s:${r}:${ws}:${hs}`, () => new THREE.SphereGeometry(r, ws, hs)); }
-  cone(r: number, h: number, s = 8) { return this.geo(`cn:${r}:${h}:${s}`, () => new THREE.ConeGeometry(r, h, s)); }
-  torus(r: number, t: number, rs = 6, ts = 16) { return this.geo(`t:${r}:${t}:${rs}:${ts}`, () => new THREE.TorusGeometry(r, t, rs, ts)); }
-  circle(r: number, s = 16) { return this.geo(`ci:${r}:${s}`, () => new THREE.CircleGeometry(r, s)); }
-  lathe(key: string, pts: readonly (readonly [number, number])[], s = 16) {
-    return this.geo(`la:${key}`, () => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), s));
+  getDressSet(dress: DetailedDress, elder: boolean, beardShade: 'dark' | 'brown' | 'grey'): CachedDressSet {
+    const key = `${dress}|${elder ? 1 : 0}|${beardShade}`;
+    let set = this.cache.get(key);
+    if (!set) {
+      set = buildDressSet(dress, elder, beardShade);
+      this.cache.set(key, set);
+    }
+    return set;
   }
 
   dispose(): void {
-    for (const g of this.geos.values()) g.dispose();
-    this.geos.clear();
-    for (const m of this.mats) m.dispose();
-    for (const t of this.textures) t.dispose();
+    for (const set of this.cache.values()) {
+      set.torsoCloth.dispose();
+      set.torsoGold?.dispose();
+      set.headCloth.dispose();
+      set.headGold?.dispose();
+      set.upperArm.dispose();
+      set.forearm.dispose();
+      set.leftHand.dispose();
+      set.rightHand.dispose();
+      set.leftFoot.dispose();
+      set.rightFoot.dispose();
+      set.trouserLeg?.dispose();
+    }
+    this.cache.clear();
+    this.shadowGeo.dispose();
+    this.clothMat.dispose();
+    this.goldMat.dispose();
+    this.contactShadow.dispose();
   }
 }
 
-/** Build a richly detailed, fabric-textured, anatomically proportioned 3D human figure! */
-export function buildDetailedHuman(
-  bank: HumanAssetBank,
+function buildDressSet(
   dress: DetailedDress,
-  opts: { elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey' } = {},
-): DetailedHumanRig {
-  const root = new THREE.Group();
+  elder: boolean,
+  beardShade: 'dark' | 'brown' | 'grey',
+): CachedDressSet {
   const isChild = dress === 'child_shmuel' || dress === 'child_modern';
   const isWoman = dress === 'woman_shiloh' || dress === 'woman_modern';
   const isKing = dress === 'king_shlomo' || dress === 'king_agrippas';
@@ -233,473 +435,490 @@ export function buildDetailedHuman(
   const isLevi = dress === 'levi';
   const isFrumModern = dress === 'civilian_shlishi_frum';
   const isSage = dress === 'tanna_sage';
-  const elder = opts.elder ?? (isKGZahav || isKGLavan || isSage);
 
-  const skinMat = isWoman || isChild ? bank.skinLight : bank.skin;
-  const beardMat = opts.beardShade === 'grey' || elder
-    ? bank.hairGrey
-    : opts.beardShade === 'brown' ? bank.hairBrown : bank.hairDark;
+  const skin = isWoman || isChild ? SKIN_LIGHT : SKIN_MALE;
+  const hair = isWoman
+    ? HAIR_WOMAN
+    : beardShade === 'grey' || elder
+      ? HAIR_GREY
+      : beardShade === 'brown'
+        ? HAIR_BROWN
+        : HAIR_DARK;
 
-  const tunicMat = (() => {
+  const tunicRgb: RGB = (() => {
     switch (dress) {
       case 'kohen':
       case 'kohen_gadol_zahav':
       case 'kohen_gadol_lavan':
-      case 'levi':
       case 'child_shmuel':
-        return bank.linenWhite;
+        return LINEN;
+      case 'levi':
+        return LEVI_CLOTH;
       case 'king_shlomo':
-        return bank.crimson;
+        return ROYAL_CRIMSON;
       case 'king_agrippas':
-        return bank.argaman;
+        return ROYAL_PURPLE;
       case 'woman_shiloh':
-        return bank.indigo;
+        return INDIGO;
       case 'woman_modern':
-        return bank.argaman;
+        return ARGAMAN;
       case 'tanna_sage':
       case 'civilian_sheni':
-        return bank.linenWarm;
+        return LINEN_WARM;
       case 'civilian_mishkan':
-        return bank.ochre;
+        return OCHRE;
       case 'civilian_shiloh':
-        return bank.olive;
+        return OLIVE;
       case 'civilian_rishon':
-        return bank.crimson;
+        return ROYAL_CRIMSON;
       case 'civilian_ezra':
-        return bank.indigo;
+        return INDIGO;
       case 'civilian_shlishi_frum':
-        return bank.suitBlack;
+        return SUIT_BLACK;
       case 'child_modern':
-        return bank.shirtWhite;
+        return SHIRT_WHITE;
     }
   })();
 
+  // -------------------------------------------------------------------------
+  // 1. SCULPTED ANATOMICAL TORSO & DRAPED GARMENTS (`plainSheet`, translated by -TORSO_PIVOT_Y)
+  // -------------------------------------------------------------------------
+  const torsoClothParts: THREE.BufferGeometry[] = [];
+  const torsoGoldParts: THREE.BufferGeometry[] = [];
+
+  if (isFrumModern) {
+    // Modern-day Frum Yom Tov attire: contoured black suit jacket over crisp white shirt V & lapels + dangling white tzitzis!
+    torsoClothParts.push(
+      addClothWeave(
+        plainSheet({
+          from: 1.474,
+          to: 0.72,
+          seed: 1,
+          out: 0.014,
+          rows: 11,
+          cols: 32,
+          tint: (y, theta) => {
+            const frontAngle = Math.abs(theta);
+            const inShirtV = frontAngle < 0.44 * THREE.MathUtils.clamp((y - 1.16) / 0.30, 0, 1) && y > 1.16;
+            if (inShirtV) return SHIRT_WHITE;
+            const inLapel = frontAngle >= 0.40 * THREE.MathUtils.clamp((y - 1.16) / 0.30, 0, 1)
+              && frontAngle < 0.68 * THREE.MathUtils.clamp((y - 1.14) / 0.32, 0, 1)
+              && y > 1.15;
+            if (inLapel) return SUIT_LAPEL;
+            return SUIT_BLACK;
+          },
+        }),
+        0.03,
+      ),
+    );
+    // Crisp white dress shirt collar around neck
+    const collar = new THREE.CylinderGeometry(0.072, 0.084, 0.068, 16);
+    collar.translate(0, 1.48, -0.006);
+    torsoClothParts.push(normalizeGeo(collar, SHIRT_WHITE));
+    // Hanging braided white tzitzis strings at both sides
+    for (const s of [-1, 1]) {
+      for (const dz of [-0.025, 0.035]) {
+        const tz = new THREE.CylinderGeometry(0.006, 0.011, 0.24, 6);
+        tz.translate(s * 0.205, 0.65, dz);
+        torsoClothParts.push(normalizeGeo(tz, SHIRT_WHITE));
+      }
+    }
+  } else if (dress === 'child_modern') {
+    torsoClothParts.push(
+      addClothWeave(
+        plainSheet({
+          from: 1.47,
+          to: 0.78,
+          seed: 2,
+          rows: 10,
+          cols: 26,
+          tint: () => SHIRT_WHITE,
+        }),
+        0.025,
+      ),
+    );
+  } else {
+    // Full-length gravity-draped pleated robe (`plainSheet` — identical anatomical contour to `kohanim.ts`!)
+    torsoClothParts.push(
+      addClothWeave(
+        plainSheet({
+          from: 1.476,
+          to: 0.065,
+          seed: isKohen ? 1 : isKing ? 3 : 2,
+          rows: 13,
+          cols: 36,
+          edges: isLevi ? [0.185, 0.15, 0.125, 0.11] : isWoman ? [0.16, 0.11] : [],
+          tint: (y, theta) => {
+            if (isLevi && ((y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125))) return TECHEILES;
+            if (isWoman && y > 0.11 && y < 0.16) return GOLD_RGB;
+            if (dress === 'civilian_sheni' && Math.abs(Math.abs(theta) - 0.34) < 0.08) return ARGAMAN;
+            return tunicRgb;
+          },
+        }),
+        0.045,
+      ),
+    );
+
+    if (isKGZahav) {
+      // Sky-blue Tekheles Me'il draped over Kesones (Shmos 28:31)
+      torsoClothParts.push(
+        addClothWeave(
+          plainSheet({
+            from: 1.462,
+            to: 0.40,
+            seed: 2,
+            out: 0.016,
+            rows: 10,
+            cols: 32,
+            edges: [0.425],
+            tint: (y) => (y < 0.425 ? shade(TECHEILES, 0.72) : TECHEILES),
+          }),
+          0.04,
+        ),
+      );
+      // 28 alternating golden bells & woven crimson/tekheles/argaman pomegranates along the Me'il hem
+      const pomSculpt = new Sculpt();
+      const bellSculpt = new Sculpt();
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * TAU;
+        const z = Math.cos(a);
+        const m = place(Math.sin(a) * 0.224, 0.396, z * (z > 0 ? 0.168 : 0.178), 0.013, 0.018, 0.013);
+        if (i % 2 === 0) bellSculpt.blob(m, 6, GOLD_RGB);
+        else pomSculpt.blob(m, 6, [TOLAAS, ARGAMAN, TECHEILES][Math.floor(i / 2) % 3]!);
+      }
+      torsoClothParts.push(pomSculpt.build());
+      torsoGoldParts.push(bellSculpt.build());
+
+      // Woven gold-and-wool Ephod apron + Choshen backing
+      const ephodTint = (y: number, theta: number): RGB => {
+        const c = [TECHEILES, ARGAMAN, TOLAAS, LINEN][(((Math.round(theta * 7)) % 4) + 4) % 4]!;
+        const k = 0.24 + 0.08 * Math.sin(y * 85);
+        return lerpRgb(shade(GOLD_RGB, 0.85), c, k);
+      };
+      torsoClothParts.push(
+        plainSheet({ from: 1.16, to: 0.50, seed: 2, out: 0.026, theta: [0.58, TAU - 0.58], cols: 28, rows: 8, tint: ephodTint }),
+        plainSheet({ from: 1.40, to: 1.12, seed: 1, out: 0.030, theta: [-0.72, 0.72], cols: 12, rows: 6, flat: true, tint: ephodTint }),
+      );
+      // Gleaming gold Choshen frame + shoulder gold settings & chains
+      const choshenFrame = new THREE.BoxGeometry(0.215, 0.215, 0.024);
+      choshenFrame.translate(0, 1.255, 0.156);
+      torsoGoldParts.push(normalizeGeo(choshenFrame, GOLD_RGB));
+      for (const s of [-1, 1]) {
+        const clasp = new THREE.BoxGeometry(0.056, 0.026, 0.068);
+        clasp.translate(s * 0.125, 1.448, 0.004);
+        torsoGoldParts.push(normalizeGeo(clasp, GOLD_RGB));
+        const chain = new THREE.CylinderGeometry(0.007, 0.007, 0.15, 6);
+        chain.rotateZ(s * -0.18);
+        chain.rotateX(0.38);
+        chain.translate(s * 0.098, 1.385, 0.105);
+        torsoGoldParts.push(normalizeGeo(chain, GOLD_RGB));
+      }
+      // 12 sculpted Choshen HaMishpat gemstones + 2 black-onyx Avnei Shoham
+      const gems = new Sculpt();
+      for (let i = 0; i < 12; i++) {
+        gems.blob(
+          place(0.056 - (i % 3) * 0.056, 1.326 - Math.floor(i / 3) * 0.047, 0.172 - Math.abs((i % 3) - 1) * 0.005, 0.020, 0.016, 0.010),
+          6,
+          GEM_RGB[i]!,
+        );
+      }
+      for (const s of [-1, 1]) {
+        gems.blob(place(s * 0.125, 1.464, 0.004, 0.022, 0.012, 0.024), 8, linear(0x1f1916));
+      }
+      torsoClothParts.push(gems.build());
+    } else if (isKohen || isLevi) {
+      // Woven Avnet sash + hanging front tails (Vayikra 8:7 / Rambam Klei HaMikdash 8:19)
+      const sashTint = (y: number, theta: number): RGB =>
+        isKGLavan
+          ? shade(LINEN, 0.94 - 0.08 * Math.max(0, Math.sin(y * 240)))
+          : isLevi
+            ? shade(TECHEILES, 0.88 + 0.12 * Math.sin(y * 200))
+            : avnetColor(y, theta);
+      torsoClothParts.push(
+        plainSheet({ from: 1.12, to: 0.98, seed: 0, out: 0.015, rows: 5, cols: 24, flat: true, tint: sashTint }),
+        plainSheet({ from: 1.06, to: 0.36, seed: 0, out: 0.028, theta: [-0.20, 0.02], cols: 5, rows: 6, flat: true, tint: sashTint }),
+        plainSheet({ from: 1.06, to: 0.42, seed: 0, out: 0.028, theta: [0.06, 0.26], cols: 5, rows: 6, flat: true, tint: sashTint }),
+      );
+    } else if (isKing) {
+      // Flowing gold-trimmed royal mantle draped over shoulders + golden sash belt!
+      const mantleRgb = dress === 'king_shlomo' ? ROYAL_PURPLE : ROYAL_CRIMSON;
+      torsoClothParts.push(
+        addClothWeave(
+          plainSheet({
+            from: 1.468,
+            to: 0.18,
+            seed: 4,
+            out: 0.026,
+            theta: [0.48, TAU - 0.48],
+            rows: 11,
+            cols: 28,
+            tint: (y, theta) => {
+              const nearEdge = y < 0.24 || theta < 0.62 || theta > TAU - 0.62;
+              return nearEdge ? GOLD_RGB : mantleRgb;
+            },
+          }),
+          0.04,
+        ),
+      );
+      torsoGoldParts.push(
+        plainSheet({ from: 1.09, to: 0.99, seed: 0, out: 0.018, rows: 4, cols: 24, flat: true, tint: () => GOLD_RGB }),
+      );
+    } else if (isWoman) {
+      // Draped modest shawl over shoulders & gold waist sash
+      const shawlRgb = dress === 'woman_shiloh' ? LINEN_WARM : LINEN;
+      torsoClothParts.push(
+        addClothWeave(
+          plainSheet({
+            from: 1.46,
+            to: 1.10,
+            seed: 3,
+            out: 0.024,
+            rows: 7,
+            cols: 28,
+            tint: (y) => (y < 1.15 ? GOLD_RGB : shawlRgb),
+          }),
+          0.035,
+        ),
+        plainSheet({ from: 1.08, to: 0.99, seed: 0, out: 0.016, rows: 4, cols: 24, flat: true, tint: () => GOLD_RGB }),
+      );
+    } else {
+      // Tannaim & historical pilgrims: draped Tallit mantle with woven stripes + leather belt + 4 corner tzitzis!
+      const tallitRgb = isSage || dress === 'civilian_sheni'
+        ? LINEN
+        : dress === 'civilian_mishkan'
+          ? TECHEILES
+          : dress === 'civilian_ezra'
+            ? OCHRE
+            : LINEN_WARM;
+      const stripeRgb = isSage || dress === 'civilian_sheni' ? TECHEILES : ARGAMAN;
+      torsoClothParts.push(
+        addClothWeave(
+          plainSheet({
+            from: 1.462,
+            to: 0.34,
+            seed: 3,
+            out: 0.022,
+            theta: [0.22, TAU - 0.56],
+            rows: 10,
+            cols: 26,
+            tint: (y, theta) => {
+              const band = (y > 0.38 && y < 0.44) || (y > 0.47 && y < 0.50) || Math.abs(theta - 0.42) < 0.09;
+              return band ? stripeRgb : tallitRgb;
+            },
+          }),
+          0.04,
+        ),
+        plainSheet({ from: 1.06, to: 0.98, seed: 0, out: 0.015, rows: 4, cols: 22, flat: true, tint: () => LEATHER }),
+      );
+      for (const s of [-1, 1]) {
+        const tz = new THREE.CylinderGeometry(0.008, 0.013, 0.18, 6);
+        tz.translate(s * 0.215, 0.25, 0.05);
+        torsoClothParts.push(normalizeGeo(tz, TECHEILES));
+      }
+    }
+  }
+
+  for (const p of torsoClothParts) p.translate(0, -TORSO_PIVOT_Y, 0);
+  for (const p of torsoGoldParts) p.translate(0, -TORSO_PIVOT_Y, 0);
+
+  // -------------------------------------------------------------------------
+  // 2. SCULPTED ANATOMICAL HEAD (`plainHead` from `kohanim.ts`!)
+  // -------------------------------------------------------------------------
+  const headClothParts: THREE.BufferGeometry[] = [];
+  const headGoldParts: THREE.BufferGeometry[] = [];
+
+  const turbanType = isKGZahav || isKGLavan ? 'mitznefes' : isKohen ? 'migbaas' : 'levi';
+  const turbanCloth = isKohen
+    ? LINEN
+    : isLevi
+      ? LEVI_CLOTH
+      : dress === 'civilian_rishon'
+        ? OCHRE
+        : LINEN_WARM;
+  const beardLen = isWoman || isChild
+    ? 0
+    : isKGZahav || isKGLavan || isSage || elder
+      ? 0.078
+      : isFrumModern
+        ? 0.055
+        : 0.042;
+
+  const [cranium, eyesAndBeard, neck, turban] = plainHead({
+    skin,
+    hair,
+    beard: beardLen,
+    turban: turbanType,
+    cloth: turbanCloth,
+    accent: isLevi || isSage ? TECHEILES : undefined,
+  }) as [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry];
+
+  if (isWoman || isChild) {
+    cleanBeardlessFace(cranium, skin, hair);
+    // Rebuild crisp eyes WITHOUT beard geometry for women & children!
+    eyesAndBeard.dispose();
+    const eyeOnly = new Sculpt();
+    for (const s of [-1, 1]) {
+      eyeOnly.blob(place(s * 0.0315, -0.0004, 0.0884, 0.0135, 0.0135, 0.0135), 8, [0.54, 0.51, 0.47]);
+      eyeOnly.blob(place(s * 0.0315, -0.0002, 0.0985, 0.0056, 0.0056, 0.0042), 8, [0.03, 0.018, 0.012]);
+    }
+    headClothParts.push(cranium, eyeOnly.build(), neck);
+  } else {
+    headClothParts.push(cranium, eyesAndBeard, neck);
+  }
+
+  // Headwear matching era & halachah!
+  if (isFrumModern) {
+    turban.dispose();
+    headClothParts.push(buildBorsalinoGeo());
+  } else if (isKing) {
+    turban.dispose();
+    const crown = buildRoyalCrownGeo();
+    headClothParts.push(crown.clothGeo);
+    headGoldParts.push(crown.goldGeo);
+  } else if (isWoman) {
+    turban.dispose();
+    headClothParts.push(buildHeadVeilGeo(dress === 'woman_shiloh' ? LINEN_WARM : LINEN, GOLD_RGB));
+  } else if (dress === 'child_modern') {
+    turban.dispose();
+    const kipah = new THREE.SphereGeometry(0.094, 14, 10, 0, TAU, 0, Math.PI * 0.46);
+    kipah.translate(0, 0.038, -0.012);
+    headClothParts.push(normalizeGeo(kipah, SUIT_BLACK));
+  } else {
+    headClothParts.push(turban);
+    if (isKGZahav) {
+      // Gleaming curved golden Tzitz across the Kohen Gadol's forehead (Shemos 28:36)
+      const tzitz = new Sculpt();
+      tzitz.tube(
+        Array.from({ length: 15 }, (_, i) => {
+          const a = THREE.MathUtils.lerp(-1.45, 1.45, i / 14);
+          return v3(Math.sin(a) * 0.086, 0.056, Math.cos(a) * 0.102 - 0.002);
+        }),
+        () => 0.0105,
+        6,
+        { color: () => GOLD_RGB },
+      );
+      headGoldParts.push(tzitz.build());
+    }
+  }
+
+  for (const p of headClothParts) p.translate(0, SKULL_ABOVE_NECK, 0);
+  for (const p of headGoldParts) p.translate(0, SKULL_ABOVE_NECK, 0);
+
+  // -------------------------------------------------------------------------
+  // 3. DRAPED CLOTH SLEEVES + 5-FINGERED SCULPTED HANDS + SCULPTED BARE FEET
+  // -------------------------------------------------------------------------
+  const sleeveRgb = isKGZahav ? LINEN : tunicRgb;
+  const cuffRgb = isFrumModern ? SHIRT_WHITE : isKing ? GOLD_RGB : undefined;
+  const upperArm = buildDrapedSleeveGeo(sleeveRgb, true, undefined, isFrumModern);
+  const forearm = buildDrapedSleeveGeo(sleeveRgb, false, cuffRgb, isFrumModern);
+
+  // `plainHand` points fingers along +Z; rotate +PI/2 around X so fingers hang naturally along -Y!
+  const leftHand = plainHand('relaxed', true, skin);
+  leftHand.rotateX(Math.PI / 2);
+  leftHand.translate(0, -MAN.foreArm, 0);
+  const rightHand = plainHand('relaxed', false, skin);
+  rightHand.rotateX(Math.PI / 2);
+  rightHand.translate(0, -MAN.foreArm, 0);
+
+  // `plainFoot` has sole at y = 0; translate by -TORSO_PIVOT_Y so sole touches ground from leg pivot at y = 0.82!
+  const leftFoot = plainFoot(true, skin);
+  leftFoot.translate(0, -TORSO_PIVOT_Y, 0);
+  const rightFoot = plainFoot(false, skin);
+  rightFoot.translate(0, -TORSO_PIVOT_Y, 0);
+
+  const trouserLeg = isFrumModern || dress === 'child_modern' ? buildTrouserLegGeo(SUIT_BLACK) : null;
+
+  return {
+    torsoCloth: mergeParts(torsoClothParts),
+    torsoGold: torsoGoldParts.length ? mergeParts(torsoGoldParts) : null,
+    headCloth: mergeParts(headClothParts),
+    headGold: headGoldParts.length ? mergeParts(headGoldParts) : null,
+    upperArm,
+    forearm,
+    leftHand,
+    rightHand,
+    leftFoot,
+    rightFoot,
+    trouserLeg,
+  };
+}
+
+/** Build a museum-grade anatomical, gravity-draped 3D human figure sharing cached geometries. */
+export function buildDetailedHuman(
+  bank: HumanAssetBank,
+  dress: DetailedDress,
+  opts: { elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey' } = {},
+): DetailedHumanRig {
+  const root = new THREE.Group();
+  const isChild = dress === 'child_shmuel' || dress === 'child_modern';
+  const isKG = dress === 'kohen_gadol_zahav' || dress === 'kohen_gadol_lavan';
+  const elder = opts.elder ?? (isKG || dress === 'tanna_sage');
+  const beardShade = opts.beardShade ?? (elder ? 'grey' : 'dark');
+
+  const set = bank.getDressSet(dress, elder, beardShade);
+
   // Soft ground contact shadow
-  const shadow = new THREE.Mesh(bank.circle(isChild ? 0.24 : 0.36, 16), bank.contactShadow);
+  const shadow = new THREE.Mesh(bank.getShadowGeo(), bank.contactShadow);
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.015;
+  if (isChild) shadow.scale.setScalar(0.68);
   root.add(shadow);
 
-  // Articulated legs + natural bare feet with arch & toes (halachically barefoot on Har HaBayis!)
-  const makeLeg = (xOff: number): THREE.Group => {
+  // Articulated legs + sculpted anatomical bare feet
+  const makeLeg = (xOff: number, isLeft: boolean): THREE.Group => {
     const leg = new THREE.Group();
-    leg.position.set(xOff, 0.82, 0);
-    const legMat = isFrumModern || dress === 'child_modern' ? bank.suitBlack : tunicMat;
-    const thigh = new THREE.Mesh(bank.capsule(0.068, 0.28, 4, 10), legMat);
-    thigh.position.y = -0.21;
-    leg.add(thigh);
-    const shin = new THREE.Mesh(bank.capsule(0.052, 0.28, 4, 10), isFrumModern || dress === 'child_modern' ? bank.suitBlack : skinMat);
-    shin.position.y = -0.54;
-    leg.add(shin);
-    const foot = new THREE.Mesh(bank.capsule(0.040, 0.095, 4, 8), skinMat);
-    foot.rotation.x = Math.PI / 2;
-    foot.scale.set(1.05, 1, 0.52);
-    foot.position.set(0, -0.785, 0.042);
-    leg.add(foot);
+    leg.position.set(xOff, TORSO_PIVOT_Y, 0);
+    if (set.trouserLeg) {
+      leg.add(new THREE.Mesh(set.trouserLeg, bank.clothMat));
+    }
+    leg.add(new THREE.Mesh(isLeft ? set.leftFoot : set.rightFoot, bank.clothMat));
     root.add(leg);
     return leg;
   };
-  const leftLeg = makeLeg(0.094);
-  const rightLeg = makeLeg(-0.094);
+  const leftLeg = makeLeg(0.098, true);
+  const rightLeg = makeLeg(-0.098, false);
 
-  // Sculpted anatomical torso + draped multi-layer garments
+  // Torso with draped multi-fold garments
   const torso = new THREE.Group();
-  torso.position.y = 0.82;
+  torso.position.y = TORSO_PIVOT_Y;
+  torso.add(new THREE.Mesh(set.torsoCloth, bank.clothMat));
+  if (set.torsoGold) torso.add(new THREE.Mesh(set.torsoGold, bank.goldMat));
   root.add(torso);
 
-  // Smooth contoured shoulder yoke blending seamlessly into the arms
-  const shoulderYoke = new THREE.Mesh(
-    bank.capsule(0.092, 0.25, 5, 10),
-    isKGZahav ? bank.tekheles : tunicMat,
-  );
-  shoulderYoke.rotation.z = Math.PI / 2;
-  shoulderYoke.scale.set(1, 1, 0.86);
-  shoulderYoke.position.set(0, 0.51, 0);
-  torso.add(shoulderYoke);
-
-  if (isFrumModern) {
-    // Tailored Modern-Day Frum black suit jacket with lapels, white shirt collar, buttons & tzitzis!
-    const jacket = new THREE.Mesh(bank.lathe('dh-jacket', [
-      [0.20, -0.22], [0.185, -0.02], [0.175, 0.14], [0.192, 0.36], [0.215, 0.51], [0.14, 0.59], [0.062, 0.62],
-    ], 18), bank.suitBlack);
-    jacket.scale.set(1.06, 1, 0.72);
-    torso.add(jacket);
-
-    // Crisp white dress shirt front + folded collar points
-    const shirtV = new THREE.Mesh(bank.cone(0.088, 0.30, 6), bank.shirtWhite);
-    shirtV.rotation.x = Math.PI;
-    shirtV.position.set(0, 0.44, 0.125);
-    torso.add(shirtV);
-    const collarRing = new THREE.Mesh(bank.cyl(0.070, 0.082, 0.062, 12), bank.shirtWhite);
-    collarRing.position.set(0, 0.60, 0);
-    torso.add(collarRing);
-
-    // Satin tailored jacket lapels & front buttons
-    for (const s of [-1, 1]) {
-      const lapel = new THREE.Mesh(bank.box(0.052, 0.28, 0.024), bank.suitLapel);
-      lapel.position.set(s * 0.066, 0.42, 0.132);
-      lapel.rotation.z = s * -0.22;
-      torso.add(lapel);
-    }
-    const btnGeo = bank.sphere(0.012, 6, 5);
-    for (const by of [0.16, 0.05]) {
-      const btn = new THREE.Mesh(btnGeo, bank.suitLapel);
-      btn.position.set(0, by, 0.138);
-      torso.add(btn);
-    }
-    // Dangling white wool tzitzis strings visible cleanly at both hips!
-    for (const s of [-1, 1]) {
-      const tzCord = new THREE.Mesh(bank.cyl(0.011, 0.015, 0.22, 6), bank.shirtWhite);
-      tzCord.position.set(s * 0.205, -0.26, 0.045);
-      tzCord.rotation.z = s * -0.08;
-      torso.add(tzCord);
-    }
-  } else if (dress === 'child_modern') {
-    const shirt = new THREE.Mesh(bank.lathe('dh-boy-shirt', [
-      [0.18, -0.10], [0.175, 0.16], [0.19, 0.40], [0.205, 0.51], [0.13, 0.59], [0.06, 0.62],
-    ], 14), bank.shirtWhite);
-    shirt.scale.set(1.02, 1, 0.72);
-    torso.add(shirt);
-    for (const s of [-1, 1]) {
-      const tz = new THREE.Mesh(bank.cyl(0.011, 0.015, 0.20, 6), bank.shirtWhite);
-      tz.position.set(s * 0.18, -0.18, 0.04);
-      torso.add(tz);
-    }
-  } else {
-    // Graceful fluted/draped woven robe (Kesones / Chaluk / Simlah / Modest dress)
-    const robe = new THREE.Mesh(bank.lathe('dh-robe', [
-      [0.245, -0.74], [0.22, -0.42], [0.195, -0.06], [0.178, 0.16], [0.195, 0.40], [0.215, 0.51], [0.138, 0.59], [0.062, 0.62],
-    ], 18), tunicMat);
-    robe.scale.set(1.04, 1, 0.74);
-    torso.add(robe);
-
-    // Woven neckline trim
-    const neckTrim = new THREE.Mesh(bank.torus(0.078, 0.014, 6, 14), isKing || isKGZahav ? bank.gold : bank.linenWhite);
-    neckTrim.rotation.x = Math.PI / 2;
-    neckTrim.position.y = 0.60;
-    torso.add(neckTrim);
-  }
-
-  // Role-specific layered vestments, cloaks, Tallitos, and Bigdei Kehunah!
-  if (isKGZahav) {
-    // Blue woven Me'il + 12 alternating golden bells & crimson/purple pomegranates around hem
-    const meil = new THREE.Mesh(bank.lathe('dh-meil', [
-      [0.258, -0.56], [0.228, -0.18], [0.202, 0.18], [0.222, 0.51], [0.145, 0.59],
-    ], 18), bank.tekheles);
-    meil.scale.set(1.05, 1, 0.75);
-    torso.add(meil);
-
-    const bellGeo = bank.sphere(0.018, 7, 6);
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      const item = new THREE.Mesh(bellGeo, i % 2 === 0 ? bank.gold : (i % 4 === 1 ? bank.crimson : bank.argaman));
-      item.position.set(Math.cos(a) * 0.268, -0.56, Math.sin(a) * 0.195);
-      torso.add(item);
-    }
-
-    // Embroidered Ephod back-apron & golden shoulder clasps with Avnei Shoham (onyx)
-    const ephodBelt = new THREE.Mesh(bank.cyl(0.208, 0.214, 0.13, 14), bank.argaman);
-    ephodBelt.scale.set(1.05, 1, 0.76);
-    ephodBelt.position.y = 0.15;
-    torso.add(ephodBelt);
-    for (const s of [-1, 1]) {
-      const strap = new THREE.Mesh(bank.box(0.044, 0.36, 0.025), bank.gold);
-      strap.position.set(s * 0.10, 0.42, 0.145);
-      torso.add(strap);
-      const shoham = new THREE.Mesh(bank.box(0.056, 0.036, 0.042), bank.gold);
-      shoham.position.set(s * 0.125, 0.59, 0.01);
-      torso.add(shoham);
-    }
-
-    // Gleaming 12-Gem Choshen HaMishpat breastplate!
-    const choshen = new THREE.Mesh(bank.box(0.22, 0.22, 0.034), bank.gold);
-    choshen.position.set(0, 0.32, 0.165);
-    torso.add(choshen);
-    const gemGeo = bank.box(0.038, 0.034, 0.018);
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 3; col++) {
-        const gem = new THREE.Mesh(gemGeo, bank.gems[row * 3 + col]!);
-        gem.position.set((col - 1) * 0.06, 0.38 - row * 0.044, 0.184);
-        torso.add(gem);
-      }
-    }
-  } else if (isKing) {
-    // Royal flowing back cape + broad gold ceremonial baldric + belted waist!
-    const cape = new THREE.Mesh(bank.lathe('dh-cape', [
-      [0.275, -0.72], [0.24, -0.20], [0.215, 0.25], [0.23, 0.52], [0.15, 0.60],
-    ], 16), dress === 'king_shlomo' ? bank.argaman : bank.crimson);
-    cape.scale.set(1.06, 1, 0.78);
-    cape.position.z = -0.02;
-    torso.add(cape);
-    const baldric = new THREE.Mesh(bank.box(0.068, 0.68, 0.34), bank.gold);
-    baldric.rotation.z = 0.38;
-    baldric.position.set(0, 0.25, 0.01);
-    torso.add(baldric);
-    const royalBelt = new THREE.Mesh(bank.cyl(0.195, 0.20, 0.085, 14), bank.gold);
-    royalBelt.scale.set(1.06, 1, 0.78);
-    royalBelt.position.y = 0.14;
-    torso.add(royalBelt);
-  } else if (isKohen || isLevi) {
-    // Woven Avnet sash (4-color embroidered for Kohen Hediot, pure white for Bigdei Lavan, purple for Levi)
-    const avnetMat = isKGLavan ? bank.linenWhite : isLevi ? bank.argaman : bank.tekheles;
-    const avnet = new THREE.Mesh(bank.cyl(0.194, 0.202, 0.15, 16), avnetMat);
-    avnet.scale.set(1.05, 1, 0.76);
-    avnet.position.y = 0.22;
-    torso.add(avnet);
-    if (!isKGLavan) {
-      // Decorative embroidered stripe along Avnet
-      const trim = new THREE.Mesh(bank.cyl(0.198, 0.201, 0.036, 16), bank.crimson);
-      trim.scale.set(1.05, 1, 0.76);
-      trim.position.y = 0.22;
-      torso.add(trim);
-    }
-  } else if (isWoman) {
-    // Modest belted waist + graceful draped outer shawl over both shoulders
-    const belt = new THREE.Mesh(bank.cyl(0.185, 0.19, 0.068, 14), bank.ochre);
-    belt.scale.set(1.04, 1, 0.74);
-    belt.position.y = 0.16;
-    torso.add(belt);
-    const shawl = new THREE.Mesh(bank.torus(0.208, 0.052, 7, 16), dress === 'woman_shiloh' ? bank.ochre : bank.linenWarm);
-    shawl.rotation.x = Math.PI / 2;
-    shawl.scale.set(1.06, 0.78, 1);
-    shawl.position.y = 0.50;
-    torso.add(shawl);
-  } else if (!isFrumModern && !isChild) {
-    // Period-accurate draped Tallit / Glima mantle with woven clavi, tekheles stripe & 4 tzitzis!
-    const tallitMat = isSage || dress === 'civilian_sheni' ? bank.linenWhite : bank.ochre;
-    const shoulderDrape = new THREE.Mesh(bank.torus(0.212, 0.048, 7, 16), tallitMat);
-    shoulderDrape.rotation.x = Math.PI / 2;
-    shoulderDrape.scale.set(1.06, 0.78, 1);
-    shoulderDrape.position.y = 0.51;
-    torso.add(shoulderDrape);
-
-    const sashDrape = new THREE.Mesh(bank.capsule(0.052, 0.58, 4, 8), tallitMat);
-    sashDrape.rotation.z = -0.52;
-    sashDrape.position.set(0.02, 0.22, 0.125);
-    torso.add(sashDrape);
-
-    const stripe = new THREE.Mesh(bank.box(0.030, 0.62, 0.34), isSage || dress === 'civilian_sheni' ? bank.tekheles : bank.argaman);
-    stripe.position.set(0.115, 0.15, 0.01);
-    torso.add(stripe);
-
-    const belt = new THREE.Mesh(bank.cyl(0.19, 0.196, 0.068, 14), bank.leather);
-    belt.scale.set(1.04, 1, 0.75);
-    belt.position.y = 0.14;
-    torso.add(belt);
-
-    // 4 knotted corner tzitzis with tekheles thread!
-    for (const s of [-1, 1]) {
-      const tz = new THREE.Mesh(bank.cyl(0.010, 0.015, 0.18, 6), bank.tekheles);
-      tz.position.set(s * 0.215, -0.64, 0.06);
-      torso.add(tz);
-    }
-  }
-
-  // Two-segment articulated arms (upper arm + elbow + forearm + cuff + sculpted palm/thumb!)
-  const makeArm = (xOff: number): { arm: THREE.Group; forearm: THREE.Group } => {
+  // Two-segment articulated draped sleeves + 5-fingered sculpted hands
+  const makeArm = (xOff: number, isLeft: boolean): { arm: THREE.Group; forearm: THREE.Group } => {
     const arm = new THREE.Group();
-    arm.position.set(xOff, 0.50, 0);
-    const sleeveMat = isKGZahav ? bank.tekheles : tunicMat;
-
-    // Rounded deltoid cap seamlessly joining the shoulder yoke
-    const cap = new THREE.Mesh(bank.sphere(0.062, 9, 7), sleeveMat);
-    arm.add(cap);
-
-    const upper = new THREE.Mesh(bank.capsule(0.052, 0.20, 4, 9), sleeveMat);
-    upper.position.y = -0.14;
-    arm.add(upper);
+    arm.position.set(xOff, SHOULDER_Y, SHOULDER_Z);
+    arm.add(new THREE.Mesh(set.upperArm, bank.clothMat));
 
     const forearm = new THREE.Group();
-    forearm.position.set(0, -0.27, 0);
+    forearm.position.set(0, -MAN.upperArm, 0);
+    forearm.add(new THREE.Mesh(set.forearm, bank.clothMat));
+    forearm.add(new THREE.Mesh(isLeft ? set.leftHand : set.rightHand, bank.clothMat));
     arm.add(forearm);
-
-    const lower = new THREE.Mesh(bank.capsule(0.044, 0.19, 4, 9), sleeveMat);
-    lower.position.y = -0.11;
-    forearm.add(lower);
-
-    // Crisp sleeve cuff
-    const cuff = new THREE.Mesh(bank.cyl(0.044, 0.048, 0.036, 10), isFrumModern ? bank.shirtWhite : sleeveMat);
-    cuff.position.y = -0.22;
-    forearm.add(cuff);
-
-    // Sculpted palm + thumb
-    const palm = new THREE.Mesh(bank.capsule(0.034, 0.052, 4, 8), skinMat);
-    palm.scale.set(0.85, 1, 1.12);
-    palm.position.set(0, -0.275, 0.018);
-    forearm.add(palm);
-
-    const thumb = new THREE.Mesh(bank.capsule(0.013, 0.03, 3, 6), skinMat);
-    thumb.rotation.z = Math.sign(xOff) * -0.55;
-    thumb.position.set(Math.sign(xOff) * -0.028, -0.265, 0.038);
-    forearm.add(thumb);
 
     torso.add(arm);
     return { arm, forearm };
   };
-  const leftA = makeArm(0.202);
-  const rightA = makeArm(-0.202);
+  const leftA = makeArm(SHOULDER_X, true);
+  const rightA = makeArm(-SHOULDER_X, false);
 
   const handHold = new THREE.Group();
-  handHold.position.set(0, -0.28, 0.09);
+  handHold.position.set(0, -(MAN.foreArm + 0.04), 0.07);
   rightA.forearm.add(handHold);
 
   const shoulderHold = new THREE.Group();
-  shoulderHold.position.set(-0.16, 0.68, 0.02);
+  shoulderHold.position.set(-SHOULDER_X, SHOULDER_Y + 0.16, 0.02);
   torso.add(shoulderHold);
 
-  // Expressive sculpted anatomical Head + Neck + Brows + Sclera/Iris/Pupils + Nose + Lips + Beard/Payos
+  // Sculpted anatomical head + neck + beard + era/halachic headwear
   const head = new THREE.Group();
-  head.position.y = 0.61;
+  head.position.y = HEAD_PIVOT_Y;
+  head.add(new THREE.Mesh(set.headCloth, bank.clothMat));
+  if (set.headGold) head.add(new THREE.Mesh(set.headGold, bank.goldMat));
   torso.add(head);
 
-  const cranium = new THREE.Mesh(bank.lathe('dh-head', [
-    [0.052, -0.03], [0.054, 0.04], [0.070, 0.082], [0.088, 0.135],
-    [0.096, 0.195], [0.092, 0.252], [0.062, 0.292], [0.0, 0.305],
-  ], 18), skinMat);
-  cranium.scale.set(0.94, 1, 1.07);
-  head.add(cranium);
-
-  // Detailed eyes (sclera + brown iris + dark pupil) + sculpted eyebrows + natural ears
-  for (const s of [-1, 1]) {
-    const sclera = new THREE.Mesh(bank.sphere(0.0155, 7, 6), bank.eyeWhite);
-    sclera.scale.set(1.15, 0.78, 0.7);
-    sclera.position.set(s * 0.034, 0.190, 0.093);
-    head.add(sclera);
-
-    const iris = new THREE.Mesh(bank.sphere(0.010, 6, 5), bank.eyeIris);
-    iris.position.set(s * 0.034, 0.190, 0.099);
-    head.add(iris);
-
-    const pupil = new THREE.Mesh(bank.sphere(0.006, 6, 5), bank.eyePupil);
-    pupil.position.set(s * 0.034, 0.190, 0.104);
-    head.add(pupil);
-
-    const brow = new THREE.Mesh(bank.capsule(0.0065, 0.024, 3, 6), beardMat);
-    brow.rotation.z = Math.PI / 2 + s * -0.10;
-    brow.position.set(s * 0.034, 0.214, 0.094);
-    head.add(brow);
-
-    const ear = new THREE.Mesh(bank.capsule(0.015, 0.028, 3, 6), skinMat);
-    ear.position.set(s * 0.091, 0.174, -0.004);
-    head.add(ear);
-  }
-
-  // Sculpted nose bridge & tip
-  const nose = new THREE.Mesh(bank.cone(0.015, 0.044, 7), bank.skinNose);
-  nose.rotation.x = Math.PI * 0.42;
-  nose.position.set(0, 0.162, 0.106);
-  head.add(nose);
-
-  // Subtle warm lips
-  const lips = new THREE.Mesh(bank.capsule(0.007, 0.022, 3, 6), bank.lipMat);
-  lips.rotation.z = Math.PI / 2;
-  lips.position.set(0, 0.125, 0.096);
-  head.add(lips);
-
-  // Full sculpted layered beard + mustache + curling payos (for men)
-  if (!isWoman && !isChild) {
-    const beard = new THREE.Mesh(bank.lathe('dh-beard', [
-      [0.0, 0.018], [0.046, 0.045], [0.084, 0.095], [0.094, 0.145], [0.082, 0.172],
-    ], 14), beardMat);
-    beard.scale.set(0.95, 1, 1.09);
-    beard.position.set(0, -0.004, 0.016);
-    head.add(beard);
-
-    const mustache = new THREE.Mesh(bank.capsule(0.012, 0.044, 3, 7), beardMat);
-    mustache.rotation.z = Math.PI / 2;
-    mustache.position.set(0, 0.136, 0.095);
-    head.add(mustache);
-
-    for (const s of [-1, 1]) {
-      const payah = new THREE.Mesh(bank.capsule(0.013, 0.072, 3, 6), beardMat);
-      payah.position.set(s * 0.083, 0.152, 0.036);
-      head.add(payah);
-    }
-  }
-
-  // Headwear (halachic or era-accurate!)
-  if (isKing) {
-    // Royal velvet cap + jeweled golden Keter Malchus crown!
-    const cap = new THREE.Mesh(bank.sphere(0.104, 12, 9), dress === 'king_shlomo' ? bank.crimson : bank.argaman);
-    cap.position.y = 0.255;
-    head.add(cap);
-    const band = new THREE.Mesh(bank.cyl(0.118, 0.105, 0.075, 16), bank.gold);
-    band.position.y = 0.27;
-    head.add(band);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const spire = new THREE.Mesh(bank.cone(0.020, 0.075, 6), bank.gold);
-      spire.position.set(Math.cos(a) * 0.105, 0.335, Math.sin(a) * 0.105);
-      head.add(spire);
-      if (i % 2 === 0) {
-        const jewel = new THREE.Mesh(bank.sphere(0.014, 6, 5), bank.gems[i % bank.gems.length]!);
-        jewel.position.set(Math.cos(a) * 0.116, 0.272, Math.sin(a) * 0.116);
-        head.add(jewel);
-      }
-    }
-  } else if (isKGZahav || isKGLavan) {
-    // Wrapped linen Mitznefes turban (+ gleaming golden Tzitz for Bigdei Zahav!)
-    const mitz = new THREE.Mesh(bank.lathe('dh-mitznefes', [
-      [0.102, 0.22], [0.128, 0.27], [0.122, 0.33], [0.085, 0.38], [0.0, 0.40],
-    ], 16), bank.linenWhite);
-    head.add(mitz);
-    if (isKGZahav) {
-      const tzitz = new THREE.Mesh(bank.box(0.15, 0.042, 0.022), bank.gold);
-      tzitz.position.set(0, 0.23, 0.106);
-      head.add(tzitz);
-      const cord = new THREE.Mesh(bank.torus(0.104, 0.008, 6, 16), bank.tekheles);
-      cord.rotation.x = Math.PI / 2;
-      cord.position.y = 0.23;
-      head.add(cord);
-    }
-  } else if (isWoman) {
-    // Modest graceful layered woven head-veil / tichel draping softly over shoulders
-    const veilCrown = new THREE.Mesh(bank.sphere(0.116, 14, 10), dress === 'woman_shiloh' ? bank.linenWarm : bank.indigo);
-    veilCrown.scale.set(1.06, 1.02, 1.12);
-    veilCrown.position.set(0, 0.228, -0.022);
-    head.add(veilCrown);
-    const veilBand = new THREE.Mesh(bank.torus(0.102, 0.018, 6, 16), bank.ochre);
-    veilBand.rotation.x = Math.PI * 0.38;
-    veilBand.position.set(0, 0.245, 0.015);
-    head.add(veilBand);
-    const veilDrape = new THREE.Mesh(bank.cyl(0.108, 0.165, 0.34, 14), dress === 'woman_shiloh' ? bank.linenWarm : bank.indigo);
-    veilDrape.position.set(0, 0.075, -0.048);
-    head.add(veilDrape);
-  } else if (isFrumModern) {
-    // Contoured Borsalino black felt hat with curved brim, tapered crown & satin ribbon band!
-    const hat = new THREE.Mesh(bank.lathe('dh-borsalino', [
-      [0.185, 0.244], [0.16, 0.238], [0.105, 0.246], [0.098, 0.348], [0.070, 0.368], [0.0, 0.358],
-    ], 18), bank.suitBlack);
-    head.add(hat);
-    const ribbon = new THREE.Mesh(bank.cyl(0.104, 0.106, 0.028, 16), bank.suitLapel);
-    ribbon.position.y = 0.264;
-    head.add(ribbon);
-  } else if (dress === 'child_modern') {
-    const hair = new THREE.Mesh(bank.sphere(0.10, 12, 8), bank.hairDark);
-    hair.position.set(0, 0.22, -0.018);
-    head.add(hair);
-    const kipah = new THREE.Mesh(bank.sphere(0.088, 12, 7), bank.suitBlack);
-    kipah.scale.set(1, 0.45, 1);
-    kipah.position.y = 0.285;
-    head.add(kipah);
-  } else if (dress === 'child_shmuel') {
-    const hair = new THREE.Mesh(bank.sphere(0.102, 12, 8), bank.hairBrown);
-    hair.position.set(0, 0.222, -0.016);
-    head.add(hair);
-  } else {
-    // Pleated linen Migba'as (Kohanim) or wrapped Sudar turban (Leviim, Tannaim, Biblical/Herodian pilgrims)
-    const migbaas = new THREE.Mesh(bank.lathe('dh-migbaas', [
-      [0.105, 0.225], [0.122, 0.28], [0.114, 0.345], [0.062, 0.398], [0.0, 0.415],
-    ], 16), bank.linenWhite);
-    head.add(migbaas);
-    const wrapBand = new THREE.Mesh(bank.torus(0.112, 0.016, 6, 16), isSage ? bank.tekheles : bank.linenWarm);
-    wrapBand.rotation.x = Math.PI / 2;
-    wrapBand.position.y = 0.255;
-    head.add(wrapBand);
-  }
-
   if (isChild) root.scale.setScalar(0.64);
-  else if (isWoman) root.scale.setScalar(0.92);
 
   return {
     root,

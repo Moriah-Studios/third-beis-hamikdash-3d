@@ -1257,10 +1257,10 @@ function scoop(g: Group, gold: Mat, length: number, width: number, edge = 0.006)
   ring(g, gold, [0, 0.044, length / 2 - 0.022], 0.024, 0.008);
 }
 
-/** Wall of a goblet, from its mouth (t = 0) to its foot: radius and height. */
+/** Wall of an inverted conical goblet (Rambam, Menachos 3:7; Likkutei Sichos Vol. 21, p. 166): wide mouth below (t = 0) tapering cleanly to a narrow apex above (t = 1). */
 function gobletWall(t: number): [number, number] {
   const [a, b, c] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
-  return [0.079 * a + 0.054 * b + 0.039 * c, -0.034 * a - 0.006 * b + 0.031 * c];
+  return [0.084 * a + 0.056 * b + 0.032 * c, -0.042 * a - 0.004 * b + 0.036 * c];
 }
 
 /**
