@@ -48,7 +48,9 @@ export type StationActorKind =
   | 'nisuch_sefalim'
   | 'torch_dancer';
 
-export type BystanderKind = 'pilgrim' | 'kohen' | 'levi' | 'artisan' | 'tablet';
+export type BystanderKind = 'pilgrim' | 'kohen' | 'levi' | 'artisan' | 'tablet' | 'shofar_chest' | 'mikveh_pool' | 'trumpet_stand';
+
+export type TactileEffectKind = 'water' | 'coin' | 'trumpet' | 'incense' | 'embers' | 'sparkle';
 
 export interface PlaythroughMeta {
   readonly role: PlayerRole;
@@ -86,9 +88,125 @@ export interface JourneyBystander {
   readonly posAmos: readonly [number, number];
   readonly facingYaw?: number;
   readonly speech: BilingualText;
+  /** Short floating callout shown above their head when the player walks near! */
+  readonly ambientCallout?: BilingualText;
+  /** Optional tactile action verb (e.g. "Drop half-shekel", "Splash water", "Sound trumpet"). */
+  readonly tactileAction?: {
+    readonly label: BilingualText;
+    readonly result: BilingualText;
+    readonly effect: TactileEffectKind;
+  };
   readonly citation: BilingualText;
   readonly sourceId?: string;
 }
+
+/** Hands-on Sheep Inspection Mini-Game candidate (Bedikas Mumim — Bechoros 6, Parah 1:3, Shemos 12:5). */
+export interface SheepCheckArea {
+  readonly id: 'age' | 'eyes' | 'ears' | 'legs';
+  readonly label: BilingualText;
+  readonly ok: boolean;
+  readonly finding: BilingualText;
+}
+
+export interface SheepCandidate {
+  readonly id: string;
+  readonly name: BilingualText;
+  readonly visualTag: 'ram' | 'eye_blemish' | 'ear_blemish' | 'kosher_lamb';
+  readonly valid: boolean;
+  readonly summary: BilingualText;
+  readonly checks: readonly SheepCheckArea[];
+  readonly rejectReason: BilingualText;
+  readonly citation: BilingualText;
+}
+
+export const SHEEP_INSPECTION_GUIDE: readonly BilingualText[] = [
+  { en: 'Age: Male sheep or goat within its 1st year (no full adult ram horns)', he: 'גיל: שה זכר בן שנתו בלבד (בלא קרני איל בוגר)' },
+  { en: 'Eyes: Clear eyes & intact eyelids (even a tiny eyelid split disqualifies)', he: 'עיניים: עיניים צלולות וריסים שלמים (פגימה קלה פוסלת)' },
+  { en: 'Ears: Smooth ear cartilage with zero notches or slits', he: 'אוזניים: אוזניים שלמות בלא חתך או פגימה בסחוס' },
+  { en: 'Legs: Sound, even stance on all four legs without limp', he: 'רגליים: עמידה יציבה ובריאה על כל ארבע הרגליים' },
+];
+
+export const SHEEP_CANDIDATES: readonly SheepCandidate[] = [
+  {
+    id: 'cand_ram',
+    name: { en: '1. Broad-Shouldered Ram', he: '1. איל רחב כתפיים' },
+    visualTag: 'ram',
+    valid: false,
+    summary: { en: 'Large cream-fleeced sheep with thick sweeping horns.', he: 'כבש גדול ומרשים בעל קרניים מעוקלות.' },
+    checks: [
+      { id: 'age', label: { en: 'Age & Horns', he: 'גיל וקרניים' }, ok: false, finding: { en: 'Full curved adult horns — ~2 years old (Ayil). Too old for Korban Pesach!', he: 'קרניים בוגרות מלאות — בן כשנתיים (איל). עברה עליו שנתו ופסול לפסח!' } },
+      { id: 'eyes', label: { en: 'Eyes & Eyelids', he: 'עיניים וריסים' }, ok: true, finding: { en: 'Eyes and eyelids are completely clear and intact.', he: 'העיניים והריסים שלמים וצלולים.' } },
+      { id: 'ears', label: { en: 'Ears', he: 'אוזניים' }, ok: true, finding: { en: 'Both ears are smooth and unnotched.', he: 'שתי האוזניים שלמות ללא פגימה.' } },
+      { id: 'legs', label: { en: 'Legs & Gait', he: 'רגליים והליכה' }, ok: true, finding: { en: 'Stands strong and steady on all four legs.', he: 'עומד ביציבות על ארבע רגליו.' } },
+    ],
+    rejectReason: { en: 'Disqualified: Passed its first year (Parah 1:3; Shemos 12:5).', he: 'פסול לפסח: עברה עליו שנתו הראשונה (פרה א׳, ג׳; שמות י״ב, ה׳).' },
+    citation: { en: 'Shemos 12:5 · Parah 1:3', he: 'שמות י״ב, ה׳ · משנה פרה א׳, ג׳' },
+  },
+  {
+    id: 'cand_eye',
+    name: { en: '2. Cream Young Lamb', he: '2. כבש צעיר בהיר' },
+    visualTag: 'eye_blemish',
+    valid: false,
+    summary: { en: 'Lively young male lamb in its first year — check its face closely!', he: 'כבש זכר צעיר בן שנתו — בדוק את פניו מקרוב!' },
+    checks: [
+      { id: 'age', label: { en: 'Age & Horns', he: 'גיל וקרניים' }, ok: true, finding: { en: 'Male lamb in its first year — valid age!', he: 'כבש זכר בתוך שנתו הראשונה — גיל כשר!' } },
+      { id: 'eyes', label: { en: 'Eyes & Eyelids', he: 'עיניים וריסים' }, ok: false, finding: { en: 'Blemish found! Tiny nick in the right eyelid (Ris ha’ayin) — Ba’al Mum!', he: 'נמצא מום! חתך זעיר בריס העין הימנית — בעל מום ופסול למזבח!' } },
+      { id: 'ears', label: { en: 'Ears', he: 'אוזניים' }, ok: true, finding: { en: 'Ears are whole and clean.', he: 'האוזניים שלמות ונקיות.' } },
+      { id: 'legs', label: { en: 'Legs & Gait', he: 'רגליים והליכה' }, ok: true, finding: { en: 'Moves briskly with sound limbs.', he: 'נע בזריזות ברגליים בריאות.' } },
+    ],
+    rejectReason: { en: 'Disqualified (Ba’al Mum): Split eyelid disqualifies a korban (Bechoros 6:1).', he: 'פסול (בעל מום): פגימה בריס העין פוסלת לקרבן (בכורות ו׳, א׳).' },
+    citation: { en: 'Bechoros 6:1 · Arachin 2:5', he: 'משנה בכורות ו׳, א׳ · ערכין ב׳, ה׳' },
+  },
+  {
+    id: 'cand_ear',
+    name: { en: '3. Spotted-Wool Lamb', he: '3. כבש צעיר מנוקד' },
+    visualTag: 'ear_blemish',
+    valid: false,
+    summary: { en: 'First-year male lamb with bright eyes — check its ears!', he: 'כבש זכר בן שנה בעל עיניים צלולות — בדוק את אוזניו!' },
+    checks: [
+      { id: 'age', label: { en: 'Age & Horns', he: 'גיל וקרניים' }, ok: true, finding: { en: 'Young male within its first year — valid age!', he: 'זכר צעיר בתוך שנתו — גיל כשר!' } },
+      { id: 'eyes', label: { en: 'Eyes & Eyelids', he: 'עיניים וריסים' }, ok: true, finding: { en: 'Both eyes and eyelids are completely sound.', he: 'שתי העיניים והריסים שלמים לחלוטין.' } },
+      { id: 'ears', label: { en: 'Ears', he: 'אוזניים' }, ok: false, finding: { en: 'Blemish found! Small cartilage notch on the left ear — Ba’al Mum!', he: 'נמצא מום! פגימה קטנה בסחוס האוזן השמאלית — בעל מום!' } },
+      { id: 'legs', label: { en: 'Legs & Gait', he: 'רגליים והליכה' }, ok: true, finding: { en: 'All four legs are strong and even.', he: 'ארבע הרגליים יציבות ובריאות.' } },
+    ],
+    rejectReason: { en: 'Disqualified (Ba’al Mum): Even a tiny notch in the ear cartilage disqualifies (Bechoros 6:1).', he: 'פסול (בעל מום): אפילו פגימה קלה בסחוס האוזן פוסלת (בכורות ו׳, א׳).' },
+    citation: { en: 'Bechoros 6:1 · Rambam, Bias HaMikdash 7:1', he: 'משנה בכורות ו׳, א׳ · רמב״ם ביאת המקדש ז׳, א׳' },
+  },
+  {
+    id: 'cand_kosher',
+    name: { en: '4. Pure White Young Lamb', he: '4. כבש לבן צעיר ותמים' },
+    visualTag: 'kosher_lamb',
+    valid: true,
+    summary: { en: 'Gentle pure-white first-year lamb — run all 4 halachic checks to verify!', he: 'כבש לבן צעיר בן שנתו — בצע את ארבע הבדיקות ההלכתיות לאישור!' },
+    checks: [
+      { id: 'age', label: { en: 'Age & Horns', he: 'גיל וקרניים' }, ok: true, finding: { en: 'Verified: Male lamb in its first year (Ben Shanah)!', he: 'אושר: כבש זכר בן שנתו!' } },
+      { id: 'eyes', label: { en: 'Eyes & Eyelids', he: 'עיניים וריסים' }, ok: true, finding: { en: 'Verified: Bright, clear eyes and wholly intact eyelids!', he: 'אושר: עיניים צלולות וריסים שלמים!' } },
+      { id: 'ears', label: { en: 'Ears', he: 'אוזניים' }, ok: true, finding: { en: 'Verified: Both ears completely smooth with zero notches!', he: 'אושר: שתי האוזניים שלמות ללא שמץ פגימה!' } },
+      { id: 'legs', label: { en: 'Legs & Gait', he: 'רגליים והליכה' }, ok: true, finding: { en: 'Verified: Stands balanced and healthy on all four legs!', he: 'אושר: עומד בריא ויציב על כל ארבע רגליו!' } },
+    ],
+    rejectReason: { en: 'Tamim — 100% Kosher for Korban Pesach!', he: 'תמים וכשר למהדרין לקרבן פסח!' },
+    citation: { en: 'Shemos 12:5 · Rambam, Korban Pesach 1:1', he: 'שמות י״ב, ה׳ · רמב״ם קרבן פסח א׳, א׳' },
+  },
+];
+
+/** Hands-on Seven Species Bikkurim Basket Builder items (Devarim 8:8; Bikkurim 1:3). */
+export interface BikkurimFruitItem {
+  readonly id: string;
+  readonly label: BilingualText;
+  readonly valid: boolean;
+  readonly note: BilingualText;
+}
+
+export const BIKKURIM_ORCHARD_ITEMS: readonly BikkurimFruitItem[] = [
+  { id: 'grapes', label: { en: 'Fresh Grapes', he: 'ענבים טריים' }, valid: true, note: { en: 'One of the Seven Species — crowns the top of the basket!', he: 'משבעת המינים — מעטר את ראש הטנא!' } },
+  { id: 'figs', label: { en: 'Ripe Figs', he: 'תאנים בשלות' }, valid: true, note: { en: 'One of the Seven Species — sweet first fruits of the orchard!', he: 'משבעת המינים — פרי ביכורים מתוק!' } },
+  { id: 'apples', label: { en: 'Valley Apples', he: 'תפוחי העמק' }, valid: false, note: { en: 'Not from the Seven Species — apples are exempt from Bikkurim (Bikkurim 1:3).', he: 'אינם משבעת המינים — תפוחים פטורים מביכורים (ביכורים א׳, ג׳).' } },
+  { id: 'pomegranates', label: { en: 'Ruby Pomegranates', he: 'רימונים אדומים' }, valid: true, note: { en: 'One of the Seven Species — packed carefully with reed dividers!', he: 'משבעת המינים — מונח בשכבה בין עלי גמי!' } },
+  { id: 'olives', label: { en: 'Galilee Olives', he: 'זיתים מן הגליל' }, valid: true, note: { en: 'One of the Seven Species — Eretz Zeis Shemen!', he: 'משבעת המינים — ארץ זית שמן!' } },
+  { id: 'almonds', label: { en: 'Mountain Almonds', he: 'שקדי ההר' }, valid: false, note: { en: 'Not from the Seven Species — only the 7 enumerated in Devarim 8:8 qualify.', he: 'אינם משבעת המינים — מביאים רק משבעת המינים שבדברים ח׳, ח׳.' } },
+  { id: 'dates', label: { en: 'Jordan Honey Dates', he: 'תמרי דבש מהירדן' }, valid: true, note: { en: 'One of the Seven Species — "U’Devash" (date honey)!', he: 'משבעת המינים — ״ודבש״ אלו תמרים!' } },
+  { id: 'wheat', label: { en: 'Golden Wheat Sheaves', he: 'שיבולי חיטה זהובות' }, valid: true, note: { en: 'One of the Seven Species — layered right above the barley!', he: 'משבעת המינים — שכבת היסוד של הטנא!' } },
+];
 
 // ---------------------------------------------------------------------------
 // Era Relevance & Period / Halachic Attire
@@ -464,7 +582,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_shlishi') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [264, 14], stationAmos: [256, 8], autoWalkVia: [[256, 8]], interactRadius: 12, storyCamera: camAt(264, 14, 256, 8, -3.5) },
+        { spawnAmos: [268, 32], stationAmos: [264, 22], autoWalkVia: [[264, 22]], interactRadius: 12, storyCamera: camAt(272, 34, 264, 22, -3.5) },
         { spawnAmos: [246, 6], stationAmos: [220, 0], autoWalkVia: [[228, 0], [220, 0]], interactRadius: 10, storyCamera: camAt(236, 4, 210, 0, 0) },
         { spawnAmos: [220, 0], stationAmos: [152, 16], autoWalkVia: [[195, 0], [152, 16]], interactRadius: 11, storyCamera: camAt(172, 12, 152, 16, 0) },
         { spawnAmos: [152, 16], stationAmos: [26, 18], autoWalkVia: [[110, 0], [60, 0], [26, 18]], interactRadius: 12, storyCamera: camAt(40, 20, 0, 0, 4) },
@@ -475,16 +593,16 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     // Default: Herodian bayis_sheni (Southern Steps -> Chuldah -> Herodian Esplanade -> Azarah -> Exit)
     const steps: StepWorldLayout[] = [
       {
-        spawnAmos: [DG[0] - 8, DG[1] + 49],
-        stationAmos: [DG[0] - 4, DG[1] + 40],
-        autoWalkVia: [[DG[0] - 4, DG[1] + 40]],
+        spawnAmos: [DG[0] - 8, DG[1] + 64],
+        stationAmos: [DG[0] - 4, DG[1] + 54],
+        autoWalkVia: [[DG[0] - 4, DG[1] + 54]],
         interactRadius: 12,
-        storyCamera: { pos: [-112, -48, DG[1] + 58], target: [DG[0] - 4, -42, DG[1] + 40], fov: 58 },
+        storyCamera: { pos: [-112, -48, DG[1] + 72], target: [DG[0] - 4, -42, DG[1] + 54], fov: 58 },
       },
       {
-        spawnAmos: [DG[0] - 4, DG[1] + 40],
+        spawnAmos: [DG[0] - 4, DG[1] + 54],
         stationAmos: [DG[0], DG[1] + 10],
-        autoWalkVia: [[DG[0], DG[1] + 24], [DG[0], DG[1] + 10]],
+        autoWalkVia: [[DG[0], DG[1] + 34], [DG[0], DG[1] + 10]],
         interactRadius: 10,
         storyCamera: { pos: [DG[0] - 4, -22, DG[1] + 28], target: [DG[0], -16, DG[1] + 4], fov: 60 },
       },
@@ -771,7 +889,8 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         kind: 'pilgrim',
         name: { en: 'Fellow Oleh Regel', he: 'עולה רגל מירושלים' },
         role: { en: 'Pilgrim in Yom Tov Attire', he: 'עולה לרגל בלבוש חג' },
-        posAmos: id === 'kohen_morning_payis' || id === 'yom_kippur_kohen_gadol' ? [48, -10] : [232, -10],
+        posAmos: id === 'kohen_morning_payis' || id === 'yom_kippur_kohen_gadol' ? [48, -10] : [248, -8],
+        ambientCallout: { en: '“Chag Sameach! Look at the East Gate!”', he: '״חג שמח! הבט בשער המזרחי!״' },
         speech: {
           en: '“Bimheirah b’yameinu! To finally walk barefoot across the 500×500 amah Mount we learned about in Yechezkel and Middos!”',
           he: '״במהרה בימינו! סוף סוף לצעוד יחפים ברחבת חמש מאות על חמש מאות אמה שלמדנו ביחזקאל ובמידות!״',
@@ -780,14 +899,39 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         sourceId: 'har_habayis',
       },
       {
+        id: 'bystander_shlishi_shofar',
+        kind: 'shofar_chest',
+        name: { en: 'The Thirteen Shofar Chests', he: 'שלושה עשר השופרות לתרומה' },
+        role: { en: 'Temple Donation Chests', he: 'קופות המקדש' },
+        posAmos: id === 'kohen_morning_payis' || id === 'yom_kippur_kohen_gadol' ? [34, 14] : [182, -14],
+        ambientCallout: { en: 'Give Machatzis HaShekel', he: 'תרום מחצית השקל' },
+        speech: {
+          en: 'Thirteen trumpet-shaped donation chests (Shofaros) labeled for Shekalim, bird offerings, wood, frankincense, and voluntary offerings.',
+          he: 'שלושה עשר שופרות עקומים היו במקדש לתקלין חדתין, קינין, עצים, לבונה ונדבה.',
+        },
+        tactileAction: {
+          label: { en: 'Drop Silver Half-Shekel', he: 'הטל מחצית השקל' },
+          result: { en: 'Clink! Your silver half-shekel drops cleanly into the curved Shofar chest — your share in the communal Tamid!', he: 'צלצול כסף! מחצית השקל שלך ירדה לשופר — חלקך בקרבנות הציבור!' },
+          effect: 'coin',
+        },
+        citation: { en: 'Shekalim 6:5', he: 'משנה שקלים ו׳, ה׳' },
+        sourceId: 'har_habayis',
+      },
+      {
         id: 'bystander_shlishi_levi',
         kind: 'levi',
         name: { en: 'Levite Singer on the Duchan', he: 'לוי מן המשוררים בדוכן' },
         role: { en: 'Levite Musician', he: 'משורר בלוויים' },
         posAmos: [44, 16],
+        ambientCallout: { en: '“Hear the Levitical harps!”', he: '״שמע את כינורות הלוויים!״' },
         speech: {
           en: '“Wait until the wine libation begins — twelve Levitical instruments join together in Shir Shel Yom!”',
           he: '״המתן לרגע ניסוך היין — שנים עשר כלי נגינה מצטרפים יחד לשיר של יום!״',
+        },
+        tactileAction: {
+          label: { en: 'Listen to the Trumpet & Harp Cue', he: 'האזן לתרועה ולשיר הלוויים' },
+          result: { en: 'Silver trumpets sound Tekiah–Teruah–Tekiah across the Azarah as the Leviim lift their voices in Shir Shel Yom!', he: 'חצוצרות הכסף מריעות תקיעה–תרועה–תקיעה בעזרה והלוויים פוצחים בשיר של יום!' },
+          effect: 'trumpet',
         },
         citation: { en: 'Arachin 2:3–6 · Tamid 7:3', he: 'משנה ערכין ב׳, ג׳–ו׳ · תמיד ז׳, ג׳' },
         sourceId: 'duchan',
@@ -798,6 +942,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         name: { en: 'Kohen at the Slaughter Rings', he: 'כהן בבית המטבחיים' },
         role: { en: 'Priestly Watch', he: 'כהן מן המשמר' },
         posAmos: [6, -24],
+        ambientCallout: { en: '“Shalom, step carefully near the rings.”', he: '״שלום, כאן בית המטבחיים.״' },
         speech: {
           en: '“Twenty-four rings fixed in the northern stone pavement, marble tables, and cedar beams — everything stays spotless here.”',
           he: '״עשרים וארבע טבעות קבועות ברצפת הצפון, שולחנות שיש ועמודי ננסין — הכול ערוך בטהרה.״',
@@ -845,7 +990,8 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       kind: 'pilgrim',
       name: { en: 'Pilgrim from the Galil', he: 'עולה רגל מן הגליל' },
       role: { en: 'Fellow Pilgrim', he: 'עולה לרגל' },
-      posAmos: isHerod ? [DG[0] + 12, DG[1] + 28] : [188, -10],
+      posAmos: isHerod ? [DG[0] + 10, DG[1] + 34] : [188, -10],
+      ambientCallout: { en: '“Shalom aleichem! From Tzippori!”', he: '״שלום עליכם! עלינו מציפורי!״' },
       speech: {
         en: '“We walked four days from Tzippori! Look up at those massive ashlar stones — who has ever seen a building like this?”',
         he: '״צעדנו ארבעה ימים מציפורי! הבט למעלה באבני הגזית העצומות — מי שלא ראה בניין הורדוס לא ראה בניין נאה מימיו!״',
@@ -854,11 +1000,50 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       sourceId: 'herodian_retaining_enclosure',
     },
     {
+      id: 'bystander_mikveh_pool',
+      kind: 'mikveh_pool',
+      name: { en: 'Pilgrim Mikveh Steps', he: 'מקווה טהרה לעולי הרגל' },
+      role: { en: 'Purification Basin', he: 'מקווה טהרה' },
+      posAmos: isHerod ? [DG[0] - 18, DG[1] + 38] : [192, 16],
+      ambientCallout: { en: 'Purify before ascending', he: 'טבול לפני העלייה' },
+      speech: {
+        en: 'Dozens of rock-cut mikva’os lined the Southern Steps so tens of thousands of pilgrims could immerse in taharah before entering Har HaBayis.',
+        he: 'עשרות מקוואות טהרה חצובים באבן ניצבו למרגלות המעלות הדרומיות לטבילת עולי הרגל קודם הכניסה להר הבית.',
+      },
+      tactileAction: {
+        label: { en: 'Wash & Immerse in Taharah', he: 'טבול והיטהר לקודש' },
+        result: { en: 'Cool living rainwater refreshes you — you step out in taharah, ready to ascend barefoot onto Har HaBayis!', he: 'מי המקווה הצוננים מטהרים אותך — אתה יוצא בטהרה ומוכן לעלות יחף להר הבית!' },
+        effect: 'water',
+      },
+      citation: { en: 'Chagigah 3:6 · Berachos 9:5', he: 'משנה חגיגה ג׳, ו׳ · ברכות ט׳, ה׳' },
+      sourceId: 'har_habayis',
+    },
+    {
+      id: 'bystander_sheni_shofar',
+      kind: 'shofar_chest',
+      name: { en: 'The Thirteen Shofar Chests', he: 'שלושה עשר השופרות' },
+      role: { en: 'Ezras Nashim Donation Chests', he: 'קופות עזרת הנשים' },
+      posAmos: [128, 20],
+      ambientCallout: { en: 'Give Machatzis HaShekel', he: 'תרום מחצית השקל' },
+      speech: {
+        en: 'Thirteen trumpet-shaped chests stood in the Sanctuary so pilgrims could contribute their annual half-shekel and voluntary offerings.',
+        he: 'שלושה עשר שופרות עמדו במקדש לתרומת מחצית השקל ונדבות עולי הרגל.',
+      },
+      tactileAction: {
+        label: { en: 'Drop Silver Half-Shekel', he: 'הטל מחצית השקל' },
+        result: { en: 'Clink! Your silver half-shekel rings inside the curved Shofar chest — your portion in every daily Tamid!', he: 'צלצול כסף! מחצית השקל שלך ירדה לשופר — חלקך בכל תמידי הציבור!' },
+        effect: 'coin',
+      },
+      citation: { en: 'Shekalim 6:5', he: 'משנה שקלים ו׳, ה׳' },
+      sourceId: 'ezras_nashim',
+    },
+    {
       id: 'bystander_soreg_tablet',
       kind: 'tablet',
       name: { en: 'The Soreg Lattice & Inscription', he: 'הסורג וכתובת האזהרה' },
       role: { en: 'Ten-Tefach Fence', he: 'מחיצת עשרה טפחים' },
       posAmos: [174, 14],
+      ambientCallout: { en: 'Read Soreg Inscription', he: 'קרא את כתובת הסורג' },
       speech: {
         en: 'Carved stone warning along the 10-tefach Soreg lattice marking the boundary of the Chel (13 breaches repaired after the Greeks).',
         he: 'כתובת אבן לאורך הסורג שגובהו עשרה טפחים, המציין את גבול החיל ואת שלוש עשרה הפרצות שפרצו מלכי יוון.',
@@ -872,9 +1057,15 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       name: { en: 'Levite on the 15 Steps', he: 'לוי על חמש עשרה המעלות' },
       role: { en: 'Singer of Shir HaMa’alos', he: 'משורר שירי המעלות' },
       posAmos: [36, 12],
+      ambientCallout: { en: '“Shir HaMa’alos begins!”', he: '״שיר המעלות מתחיל!״' },
       speech: {
         en: '“Fifteen semi-circular steps corresponding to the fifteen Songs of Ascent in Tehillim — here our harps and lyres ring out!”',
         he: '״חמש עשרה מעלות כחצי גורן עגולה כנגד חמש עשרה שיר המעלות שבתהילים — כאן מנגנים הלוויים!״',
+      },
+      tactileAction: {
+        label: { en: 'Hear the Levitical Choir & Trumpets', he: 'האזן לשירת הלוויים והחצוצרות' },
+        result: { en: 'Harps, lyres, and silver trumpets resound across Ezras Nashim!', he: 'כינורות, נבלים וחצוצרות כסף מהדהדים ברחבי עזרת הנשים!' },
+        effect: 'trumpet',
       },
       citation: { en: 'Middos 2:5 · Sukkah 5:4', he: 'משנה מידות ב׳, ה׳ · סוכה ה׳, ד׳' },
       sourceId: 'ezras_nashim',
@@ -1021,5 +1212,146 @@ export function getEraStepContext(specId: PlaythroughId, stepIdx: number, era: T
     };
   }
   return null;
+}
+
+export interface ConversationTopic {
+  readonly id: string;
+  readonly ask: BilingualText;
+  readonly reply: BilingualText;
+  readonly citation?: BilingualText;
+}
+
+/** Natural, warm conversational prompts for every playthrough NPC so encounters feel like real conversations, not just quizzes. */
+export function getStationConversation(kind: StationActorKind): readonly ConversationTopic[] {
+  switch (kind) {
+    case 'shepherd_pen':
+      return [
+        {
+          id: 'flock_origin',
+          ask: { en: '“Where did you bring this flock from?”', he: '״מהיכן הבאת את העדר הזה?״' },
+          reply: {
+            en: '“From the pastures near Beis Lechem and Migdal Eder! Flocks raised along the road south of Jerusalem are tended especially for pilgrims’ Korbanos — you can hear them bleating all morning on Erev Pesach!”',
+            he: '״מן המרעה שבין בית לחם למגדל עדר! העדרים הגדלים מדרום לירושלים נשמרים במיוחד לקרבנות עולי הרגל — כל בוקר ערב פסח שומעים אותם כאן!״',
+          },
+          citation: { en: 'Shekalim 7:4', he: 'משנה שקלים ז׳, ד׳' },
+        },
+        {
+          id: 'how_to_check',
+          ask: { en: '“What should I look for when inspecting a lamb?”', he: '״מה בדיוק צריך לבדוק לפני שבוחרים שה?״' },
+          reply: {
+            en: '“Check four things carefully: first, make sure it is a young male in its first year — no full adult ram horns! Then inspect its eyelids for even the tiniest split, feel both ears for any cartilage notch, and check all four legs. Try inspecting the four candidates in front!”',
+            he: '״בדוק ארבעה דברים: ראשית, שהוא זכר בן שנתו ללא קרני איל בוגר; אחר כך הבט בריסי העיניים שאין בהם חתך זעיר, בדוק שאין פגימה באוזניים, וודא שכל ארבע רגליו בריאות. בדוק כעת את ארבעת המועמדים שלפניך!״',
+          },
+          citation: { en: 'Bechoros 6:1 · Parah 1:3', he: 'משנה בכורות ו׳, א׳ · פרה א׳, ג׳' },
+        },
+      ];
+    case 'chuldah_gatekeeper':
+      return [
+        {
+          id: 'why_right',
+          ask: { en: '“Why is everyone turning to the right?”', he: '״מדוע כל עולי הרגל פונים דווקא ימינה?״' },
+          reply: {
+            en: '“Everyone who enters Har HaBayis circles to the right and exits on the left — except someone who is mourning, who walks to the left so every single passerby asks what troubles him and blesses him: ‘May He Who dwells in this House comfort you!’”',
+            he: '״כל הנכנסים להר הבית מקיפים דרך ימין ויוצאים דרך שמאל — חוץ ממי שאירעו דבר כאבל, שמקיף לשמאל כדי שכל פוגע ישאל לשלומו ויברך אותו: השוכן בבית הזה ינחמך!״',
+          },
+          citation: { en: 'Middos 2:2', he: 'משנה מידות ב׳, ב׳' },
+        },
+      ];
+    case 'chosamos_treasurer':
+      return [
+        {
+          id: 'four_seals',
+          ask: { en: '“What is written on these four clay seals?”', he: '״מה חקוק על ארבעת החותמות האלה?״' },
+          reply: {
+            en: '“Egel (calf), Zachar (ram), Gedi (kid/lamb), and Chotei (sinner’s offering). Each seal matches the exact Torah measure of fine flour, olive oil, and wine — so you never have to carry heavy jugs across the crowded courtyard!”',
+            he: '״עגל, זכר, גדי וחוטא. כל חותם מכוון בדיוק לשיעור הסולת, השמן והיין של הקרבן — כך שאינך צריך לסחוב כדים כבדים בהמון!״',
+          },
+          citation: { en: 'Shekalim 5:3–4', he: 'משנה שקלים ה׳, ג׳–ד׳' },
+        },
+      ];
+    case 'azarah_kohen':
+      return [
+        {
+          id: 'three_shifts',
+          ask: { en: '“How do so many pilgrims fit inside the Azarah?”', he: '״איך נכנסים רבבות עולי רגל אל תוך העזרה?״' },
+          reply: {
+            en: '“We divide the entire nation into three great shifts (Shalosh Kitos)! When the courtyard fills, the bronze gates lock, silver trumpets blow, and the Leviim sing Hallel — sometimes twice or three times — until every single family finishes!”',
+            he: '״מחלקים את כל הקהל לשלוש כיתות גדולות! כשהעזרה מתמלאת נועלים את השערים, תוקעים בחצוצרות והלוויים שרים הלל שוב ושוב עד שכל חבורה מסיימת!״',
+          },
+          citation: { en: 'Pesachim 5:5–7', he: 'משנה פסחים ה׳, ה׳–ז׳' },
+        },
+      ];
+    case 'payis_memuneh':
+      return [
+        {
+          id: 'why_lottery',
+          ask: { en: '“Why do we cast a Payis instead of running up the ramp?”', he: '״מדוע עורכים פיס ולא רצים אל הכבש?״' },
+          reply: {
+            en: '“In earlier days, Kohanim raced up the Kevesh in their eagerness for the mitzvah, and once two ran side by side and one fell and broke his leg! Since that day, Beis Din instituted four peaceful Payis lotteries every morning.”',
+            he: '״בראשונה היו הכהנים רצים ועולים בכבש מרוב חיבת המצווה, ופעם אחת נדחף אחד ונשברה רגלו — מאז תיקנו בית דין לערוך ארבע פיסות בשלום מדי בוקר!״',
+          },
+          citation: { en: 'Yoma 2:1–2', he: 'משנה יומא ב׳, א׳–ב׳' },
+        },
+      ];
+    case 'bikkurim_stand':
+      return [
+        {
+          id: 'how_pack',
+          ask: { en: '“How do farmers arrange the fruits inside the basket?”', he: '״כיצד מסדרים החקלאים את הפירות בתוך הטנא?״' },
+          reply: {
+            en: '“Barley goes on the bottom, then reed dividers, then wheat, olives, dates, pomegranates, and figs — with clusters of fresh grapes draped like a crown over the rim! Remember: only the Seven Species of Eretz Yisrael belong in a Bikkurim basket.”',
+            he: '״שעורים למטה, עלי גמי מפרידים, מעליהם חיטים, זיתים, תמרים, רימונים ותאנים — ואשכולות ענבים מעטרים את השפה מלמעלה! זכור: מביאים רק משבעת המינים.״',
+          },
+          citation: { en: 'Bikkurim 1:3 · Tosefta Bikkurim 2:8', he: 'משנה ביכורים א׳, ג׳ · תוספתא ביכורים ב׳, ח׳' },
+        },
+      ];
+    case 'gilded_ox_artisan':
+      return [
+        {
+          id: 'why_stand',
+          ask: { en: '“Why did all the craftsmen stop their work to greet us?”', he: '״מדוע הפסקתם את מלאכתכם כדי לעמוד מפנינו?״' },
+          reply: {
+            en: '“All year we stay at our workbenches, even when great sages pass by, so we never steal a moment from our employers. Yet when you arrive from afar with your first fruits, all Jerusalem rises to welcome you in peace — how beloved is a mitzvah in its hour!”',
+            he: '״כל השנה אנו נשארים במלאכתנו אפילו לפני תלמידי חכמים — אבל כשאתם באים ממרחקים עם ביכוריכם, כל ירושלים קמה לברך אתכם לשלום: חביבה מצווה בשעתה!״',
+          },
+          citation: { en: 'Bikkurim 3:3 · Kiddushin 33a', he: 'משנה ביכורים ג׳, ג׳ · קידושין ל״ג ע״א' },
+        },
+      ];
+    case 'yk_segan_goats':
+      return [
+        {
+          id: 'why_identical',
+          ask: { en: '“Tell me about these two goats beside the Kalpi.”', he: '״ספר לי על שני השעירים שלצד הקלפי.״' },
+          reply: {
+            en: '“They were chosen to be alike in appearance, height, and value, bought together as one pair. Look closely at the crimson wool ribbon — we tie it around the horns of the Azazel goat and around the throat of the goat for Hashem so they can never be confused.”',
+            he: '״נבחרו להיות שווים במראה, בקומה ובדמים ונלקחו כאחד. הבט בלשון הזהורית — קושרים בראש השעיר המשתלח ובבית שחיטתו של שעיר לה׳ שלא יתערבו לעולם.״',
+          },
+          citation: { en: 'Yoma 4:2, 6:1', he: 'משנה יומא ד׳, ב׳; ו׳, א׳' },
+        },
+      ];
+    case 'shiloach_spring':
+      return [
+        {
+          id: 'why_shiloach',
+          ask: { en: '“Why do we descend all the way to the Shiloach?”', he: '״מדוע יורדים עד מעיין השילוח בשביל שלשה לוגים?״' },
+          reply: {
+            en: '“The Shiloach is Jerusalem’s living spring! Drawing this golden flask in song and carrying it up to Sha’ar HaMayim brings such pure spiritual joy that the Sages said one who never saw Simchas Beis HaShoevah never saw true joy in his life!”',
+            he: '״השילוח הוא המעיין החי של ירושלים! השאיבה בצלוחית הזהב והעלייה בשירה אל שער המים מעוררות שמחה כה עצומה שאמרו חכמים: מי שלא ראה שמחת בית השואבה לא ראה שמחה מימיו!״',
+          },
+          citation: { en: 'Sukkah 4:9, 5:1', he: 'משנה סוכה ד׳, ט׳; ה׳, א׳' },
+        },
+      ];
+    default:
+      return [
+        {
+          id: 'whats_happening',
+          ask: { en: '“Tell me more about this moment.”', he: '״ספר לי עוד על הרגע הזה.״' },
+          reply: {
+            en: '“Pause and look around at the stones, the vessels, and the people gathered here — every single step follows the exact measurements and order handed down in the Mishnah and Gemara.”',
+            he: '״עצור והבט סביבך באבנים, בכלים ובקהל המתכנס — כל צעד כאן מבוסס על המידות והסדר המדויק שבמשנה ובגמרא.״',
+          },
+        },
+      ];
+  }
 }
 

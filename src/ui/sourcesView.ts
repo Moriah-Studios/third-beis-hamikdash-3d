@@ -8,7 +8,7 @@ import type { CertaintyInfo, CertaintyLevel } from '../data/certainty';
 import { POI_LIST } from '../data/dimensions';
 import { ERA_COMPARISON_ROWS, ERA_LAYOUT, TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, EraText, TempleEraId } from '../data/eras';
-import { AWE_MOMENTS, PLAYTHROUGH_MENU } from '../data/grandeur';
+import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_MENU } from '../data/grandeur';
 import { HAR_HABAYIS_VIEWS } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
 import { POI_HE, UI_STRINGS, getLocalizedSource } from '../data/i18n';
@@ -209,10 +209,15 @@ const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceEntry): boo
 /** Words for the controls that src/data/i18n.ts does not have: [English, Hebrew]. */
 const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   langEn: ['EN', 'אנגלית'],
-  tabPlay: ['Play', 'מסלולים'], tabPlayHint: ['Interactive Oleh Regel and Avodah mini playthroughs', 'מסלולי חוויה אינטראקטיביים לעולי רגל ולעבודת המקדש'],
+  tabPlay: ['Play', 'מסלולים'], tabPlayHint: ['Interactive playthroughs and live 3D Tanach & Gemara stories', 'מסלולי חוויה אינטראקטיביים וצפייה בסיפורי תנ״ך וגמרא בתלת־ממד'],
   playPanelIntro: [
-    'Walk in 1st-Person or Overhead view (or switch to guided Story mode) — choose any applicable era, wear period/halachic dress, talk with Kohanim, Leviim & pilgrims for directions, and interact directly with your surroundings.',
-    'צעד בגוף ראשון או במבט על (או עבור למצב סיפור מונחה) — בחר כל תקופה מתאימה, לבש בגדים הלכתיים או תואמי־תקופה, שוחח עם כהנים, לוויים ועולי רגל להכוונה, ופעל ישירות בתוך המקדש.',
+    'Walk in 1st-Person or Overhead view (or switch to guided Story mode) — choose any applicable era, wear period/halachic dress, talk with Kohanim, Leviim & pilgrims for directions, play hands-on mini-games, or watch live 3D stories from Tanach & Gemara.',
+    'צעד בגוף ראשון או במבט על (או עבור למצב סיפור מונחה) — בחר כל תקופה מתאימה, לבש בגדים הלכתיים או תואמי־תקופה, שוחח עם כהנים, לוויים ועולי רגל להכוונה, התנסה במשימות אינטראקטיביות או צפה בסיפורי תנ״ך וגמרא בתלת־ממד.',
+  ],
+  storiesSectionTitle: ['Watch Stories from Tanach & Gemara', 'צפייה בסיפורי תנ״ך וגמרא'],
+  storiesSectionIntro: [
+    'Sit back and watch classic Sanctuary stories unfold live across the 3D eras with animated camera glides and primary citations.',
+    'צפה בסיפורי תנ״ך וגמרא מתעוררים לחיים בתלת־ממד על פני התקופות השונות בליווי מקורות.',
   ],
   tabTour: ['Tour', 'סיור'], tabSources: ['Sources', 'מקורות'], tabShittos: ['Shittos', 'שיטות'],
   tabAvodah: ['Avodah', 'עבודה'],
@@ -496,7 +501,7 @@ const highlightRows = (lang: Lang, era: EarlierEra): string => TEMPLE_ERA_MAP[er
         ${HIGHLIGHT_SOURCE[h.id] ? `<button type="button" class="src-more" data-source="${HIGHLIGHT_SOURCE[h.id]}">${t(lang, 'viewFullSources')}</button>` : ''}
       </li>`).join('');
 
-/** Dedicated Playthroughs drawer panel accessible in 1 click from the top toolbar. */
+/** Dedicated Playthroughs & Tanach/Gemara Stories drawer panel accessible in 1 click from the top toolbar. */
 export const playPanel = (lang: Lang): string => `
   <div class="panel-head">
     <h3>${t(lang, 'playthroughSectionTitle')}</h3>
@@ -510,6 +515,20 @@ export const playPanel = (lang: Lang): string => `
           <span class="awe-badge pt-menu-badge">${escapeHtml(p[lang].badge)}</span>
         </span>
         <span class="awe-card-sub">${escapeHtml(p[lang].subtitle)}</span>
+      </button>`).join('')}
+  </div>
+  <div class="panel-head" style="margin-top:16px">
+    <h3>${t(lang, 'storiesSectionTitle')}</h3>
+    <p>${t(lang, 'storiesSectionIntro')}</p>
+  </div>
+  <div class="awe-grid pt-menu-grid">
+    ${STORY_MENU.map((s) => `
+      <button type="button" class="awe-card story-menu-card" data-story="${s.id}">
+        <span class="awe-card-top">
+          <span class="awe-card-title">${escapeHtml(s[lang].title)}</span>
+          <span class="awe-badge story-menu-badge">${escapeHtml(s[lang].badge)}</span>
+        </span>
+        <span class="awe-card-sub">${escapeHtml(s[lang].subtitle)}</span>
       </button>`).join('')}
   </div>`;
 

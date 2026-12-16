@@ -1074,6 +1074,31 @@ class WalkGround {
     return at;
   }
 
+  /**
+   * Spring-arm wall occlusion check in amos: probes along `(x0,y0,z0) -> (x1,y1,z1)` and returns
+   * the largest clear fraction `0.22..1.0` so the overhead camera pulls smoothly in front of any wall.
+   */
+  rayClearFraction(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number {
+    const samples = 10;
+    const pad = 0.65;
+    for (let k = 1; k <= samples; k++) {
+      const f = k / samples;
+      const px = x0 + (x1 - x0) * f;
+      const py = y0 + (y1 - y0) * f;
+      const pz = z0 + (z1 - z0) * f;
+      for (let s = 0; s < this.solids.length; s++) {
+        const solid = this.solids[s]!;
+        if (px < solid.x[0] - pad || px > solid.x[1] + pad || pz < solid.z[0] - pad || pz > solid.z[1] + pad) continue;
+        if (py < solid.base - 0.4) continue;
+        const top = solid.top(px, pz);
+        if (top > y0 + 0.8 && py <= top + 0.85) {
+          return Math.max(0.22, (k - 1) / samples);
+        }
+      }
+    }
+    return 1;
+  }
+
   /** The nearest place to stand, as feet. Zero-allocation hot loop: a floor just below `eye` comes before the highest walkable surface. */
   stand(x: number, z: number, eye = -Infinity): Vec3 | null {
     const maxTop = HIGHEST[this.era];
@@ -1216,8 +1241,11 @@ export class CinematicFlythrough {
   /** Where he looks, in radians. Zero is north, as for a three.js camera. */
   private yaw = 0;
   private pitch = 0;
-  private overheadPitch = 0.64;
-  private overheadDist = 9.5;
+  /** Independent viewing orbit angle in overhead mode so users can freely inspect from any side. */
+  private overheadYaw = 0;
+  private overheadPitch = 0.72;
+  private overheadDist = 10.5;
+  private overheadSpringDist = 10.5;
   private walkSpeed = 0;
   private stridePhase = 0;
   private autoWalk: {
@@ -1254,14 +1282,17 @@ export class CinematicFlythrough {
     const canvas = engine.renderer.domElement;
     canvas.addEventListener('pointerdown', (e) => {
       this.glide = null;
-      if (!this.isWalking || this.flight || this.look || e.button !== 0) return;
+      if (!this.isWalking || this.flight || this.look || (e.button !== 0 && e.button !== 2)) return;
       this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
       canvas.setPointerCapture(e.pointerId);
+    }, { signal });
+    canvas.addEventListener('contextmenu', (e) => {
+      if (this.isWalking) e.preventDefault();
     }, { signal });
     canvas.addEventListener('wheel', (e) => {
       this.glide = null;
       if (this.isWalking && this.perspective === 'overhead') {
-        this.overheadDist = THREE.MathUtils.clamp(this.overheadDist + e.deltaY * 0.012, 6.5, 28);
+        this.overheadDist = THREE.MathUtils.clamp(this.overheadDist + e.deltaY * 0.012, 4.5, 32);
       }
     }, { signal, passive: true });
     canvas.addEventListener('pointermove', (e) => this.onLook(e), { signal });
@@ -1506,12 +1537,53 @@ export class CinematicFlythrough {
   setWalkPerspective(perspective: WalkPerspective): void {
     if (this.perspective === perspective) return;
     this.perspective = perspective;
+    if (perspective === 'overhead') {
+      this.overheadYaw = this.yaw;
+      this.overheadSpringDist = this.overheadDist;
+    }
     if (this.isWalking) {
       this.serial++;
       this.walkView();
       this.place(this.position, this.target);
       this.applyExplore(1);
     }
+  }
+
+  /** Jump to a comfortable viewing angle preset in overhead mode (or rotate/tilt the current walking view). */
+  setOverheadAngle(preset: 'shoulder' | 'angled' | 'topdown'): void {
+    if (preset === 'shoulder') {
+      this.overheadPitch = 0.34;
+      this.overheadDist = 6.2;
+    } else if (preset === 'topdown') {
+      this.overheadPitch = 1.38;
+      this.overheadDist = 17.5;
+    } else {
+      this.overheadPitch = 0.72;
+      this.overheadDist = 10.5;
+    }
+    this.overheadSpringDist = this.overheadDist;
+    if (this.isWalking) {
+      this.serial++;
+      this.walkView();
+      this.place(this.position, this.target);
+      this.applyExplore(1);
+    }
+  }
+
+  /** Rotate or tilt the active walking camera angle by `(dYaw, dPitch)` radians (works in both 1st-Person & Overhead). */
+  nudgeWalkAngle(dYaw: number, dPitch = 0): void {
+    if (!this.isWalking) return;
+    if (this.perspective === 'overhead') {
+      this.overheadYaw += dYaw;
+      this.overheadPitch = THREE.MathUtils.clamp(this.overheadPitch + dPitch, 0.22, 1.48);
+    } else {
+      this.yaw += dYaw;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch, -1.35, 1.35);
+    }
+    this.serial++;
+    this.walkView();
+    this.place(this.position, this.target);
+    this.applyExplore(1);
   }
 
   /** Place the walker on valid ground at `(xAmos, zAmos)` facing `lookAtAmos`, in first-person or overhead mode. */
@@ -1542,6 +1614,8 @@ export class CinematicFlythrough {
     this.feet = spot;
     this.eyeHeight = spot[1] + EYE;
     this.yaw = Math.atan2(-forward.x, -forward.z);
+    this.overheadYaw = this.yaw;
+    this.overheadSpringDist = this.overheadDist;
     this.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)), -0.28, 0.28);
     this.walkSpeed = 0;
     this.walkView();
@@ -1651,7 +1725,7 @@ export class CinematicFlythrough {
     this.startFlight(this.position.toArray(), this.target.toArray());
   }
 
-  private walkView(): void {
+  private walkView(dt = 0): void {
     const bob = !this.deterministic && this.perspective === 'first_person' && this.walkSpeed > 0.2
       ? Math.sin(this.stridePhase * 2) * 0.032 * Math.min(1, this.walkSpeed / WALK_SPEED)
       : 0;
@@ -1661,14 +1735,28 @@ export class CinematicFlythrough {
       const wz = this.feet[2] * AMAH;
       this.target.set(wx, wy + 1.05, wz);
       const indoors = interiorAmount(this.target, this.era);
-      const dist = THREE.MathUtils.lerp(this.overheadDist, Math.min(this.overheadDist, 5.4), indoors);
+      const desiredDist = THREE.MathUtils.lerp(this.overheadDist, Math.min(this.overheadDist, 5.2), indoors);
       const elev = THREE.MathUtils.lerp(this.overheadPitch, Math.min(this.overheadPitch, 0.36), indoors);
-      const horiz = Math.cos(elev) * dist;
-      const vert = Math.sin(elev) * dist;
+      const horiz = Math.cos(elev) * desiredDist;
+      const vert = Math.sin(elev) * desiredDist;
+      const goalX = wx + Math.sin(this.overheadYaw) * horiz;
+      const goalY = wy + 1.15 + vert;
+      const goalZ = wz + Math.cos(this.overheadYaw) * horiz;
+      // Spring-arm wall occlusion check: pull camera smoothly in front of any stone wall/gatehouse!
+      const clearFrac = this.ground.rayClearFraction(
+        this.feet[0], this.feet[1] + 2.8, this.feet[2],
+        goalX / AMAH, goalY / AMAH, goalZ / AMAH,
+      );
+      const safeDist = Math.max(2.3, desiredDist * clearFrac);
+      this.overheadSpringDist = dt > 0 && !this.deterministic
+        ? THREE.MathUtils.damp(this.overheadSpringDist, safeDist, safeDist < this.overheadSpringDist ? 18 : 6, dt)
+        : safeDist;
+      const sHoriz = Math.cos(elev) * this.overheadSpringDist;
+      const sVert = Math.sin(elev) * this.overheadSpringDist;
       this.position.set(
-        wx + Math.sin(this.yaw) * horiz,
-        wy + 1.15 + vert,
-        wz + Math.cos(this.yaw) * horiz,
+        wx + Math.sin(this.overheadYaw) * sHoriz,
+        wy + 1.15 + sVert,
+        wz + Math.cos(this.overheadYaw) * sHoriz,
       );
       const groundHere = terrainHeightAt(this.position.x, this.position.z);
       if (this.position.y < groundHere + 1.0) this.position.y = groundHere + 1.0;
@@ -1954,8 +2042,8 @@ export class CinematicFlythrough {
     // The scene follows the finger, as if the viewer had hold of it.
     const perPixel = (1.3 * THREE.MathUtils.degToRad(this.engine.camera.fov)) / this.engine.renderer.domElement.clientHeight;
     if (this.perspective === 'overhead') {
-      this.yaw -= (event.clientX - look.x) * perPixel * 1.1;
-      this.overheadPitch = THREE.MathUtils.clamp(this.overheadPitch + (event.clientY - look.y) * perPixel * 0.85, 0.28, 1.18);
+      this.overheadYaw -= (event.clientX - look.x) * perPixel * 1.15;
+      this.overheadPitch = THREE.MathUtils.clamp(this.overheadPitch + (event.clientY - look.y) * perPixel * 0.9, 0.22, 1.48);
     } else {
       this.yaw += (event.clientX - look.x) * perPixel;
       this.pitch = THREE.MathUtils.clamp(this.pitch + (event.clientY - look.y) * perPixel, -1.35, 1.35);
@@ -2032,16 +2120,26 @@ export class CinematicFlythrough {
         this.serial++;
       }
     } else {
-      this.yaw += manualTurn * 1.5 * dt;
+      if (this.perspective === 'overhead') {
+        this.overheadYaw += manualTurn * 1.65 * dt;
+      } else {
+        this.yaw += manualTurn * 1.5 * dt;
+      }
       if (manualEffort > 0) {
         this.poiId = null;
         this.serial++;
         const turn = Math.atan2(manualSide, manualAhead);
+        const moveBasisYaw = this.perspective === 'overhead' ? this.overheadYaw : this.yaw;
+        const moveYaw = moveBasisYaw - turn;
+        if (this.perspective === 'overhead') {
+          const diff = THREE.MathUtils.euclideanModulo(moveYaw - this.yaw + Math.PI, Math.PI * 2) - Math.PI;
+          this.yaw += diff * Math.min(1, dt * 10);
+        }
         const way = ((this.hurried ? RUN_SPEED : WALK_SPEED) * manualEffort * dt) / AMAH;
         // Small steps, so that a slow frame cannot carry him through a wall.
         const steps = Math.max(1, Math.ceil(way / 0.25));
-        const dx = (-Math.sin(this.yaw - turn) * way) / steps;
-        const dz = (-Math.cos(this.yaw - turn) * way) / steps;
+        const dx = (-Math.sin(moveYaw) * way) / steps;
+        const dz = (-Math.cos(moveYaw) * way) / steps;
         const beforeX = this.feet[0];
         const beforeZ = this.feet[2];
         for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, dx, dz);
@@ -2055,7 +2153,7 @@ export class CinematicFlythrough {
       this.stridePhase += this.walkSpeed * dt * 1.85;
     }
     this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, this.feet[1] + EYE, 12, dt);
-    this.walkView();
+    this.walkView(dt);
     this.place(this.position, this.target);
   }
 
