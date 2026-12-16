@@ -24,7 +24,7 @@ import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
 import { box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame } from './sacredVessels';
 import type { BranchPath, Workshop } from './sacredVessels';
-import { buildArea, buildUlamSteps } from './templeArchitecture';
+import { buildArea } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
 
 export interface ShittahController {
@@ -655,9 +655,9 @@ function show(roots: readonly THREE.Object3D[], name: string, visible: boolean):
 interface Move { readonly to: Vec3; readonly turn?: number }
 
 /**
- * Named groups. Defaults: `menorah_straight`, `kevesh_south`, `ulam_steps_12`, `incense_altar_shmos`,
+ * Named groups. Defaults: `menorah_straight`, `kevesh_south`, `incense_altar_shmos`,
  * `meil_hem_rambam_72`, `Kodesh HaKodashim: paroches`, `Gizrah and Binyan Achorai`. Variants:
- * `menorah_curved`, `kevesh_east`, `ulam_steps_10`, `incense_altar_yechezkel`, `soreg_chel`,
+ * `menorah_curved`, `kevesh_east`, `incense_altar_yechezkel`, `soreg_chel`,
  * `meil_hem_rashi_36`, `har_habayis_kanim_500`, `yesod_all_round`, `ritzpah_on_columns`,
  * `paroches_offset`, `devir_40`, `open_yard` and, for both of the last kind, `soreg_chel_rear`.
  */
@@ -675,8 +675,6 @@ export function buildShittahVisuals(
   workshop.named('yesod_all_round', () => yesodAllRound(workshop));
   const vessels = finish();
   group.add(vessels.group);
-
-  group.add(buildArea(refs.architecture, 'ulam_steps_10', 'ulam_steps', (kit) => buildUlamSteps(kit, 10)));
 
   const pane = [SOREG.bay - 0.4, SOREG.height - 0.5] as const;
   const lattice = [stone(trellis(...pane, true), 'avneiShish'), stone(trellis(...pane, false), 'avneiShish')];
@@ -713,12 +711,9 @@ export function buildShittahVisuals(
   }
   // He stands back by as much as the wider altar comes forward, so his fire-pan stays clear of it.
   const back: Record<string, Move> = { gadol: { to: [-92.4, 9, 0] } };
-  // The ninth of ten steps, in place of the default eleventh of twelve.
-  const tenth: Record<string, Move> = {};
-  for (const s of signs) tenth[`blessing-${s}`] = { to: [-48.5, 8.5, s * 6] };
 
   const homes = new Map<string, { figure: THREE.Object3D; position: THREE.Vector3; turn: number }>();
-  for (const name of [eastward, back, tenth].flatMap(Object.keys)) {
+  for (const name of [eastward, back].flatMap(Object.keys)) {
     const figure = refs.kohanim.children.find((o) => o.name === name);
     if (!figure) throw new Error(`No figure is named "${name}"`);
     homes.set(name, { figure, position: figure.position.clone(), turn: figure.rotation.y });
@@ -743,7 +738,6 @@ export function buildShittahVisuals(
   const appliers: { [K in keyof ShittahOptions]: (value: ShittahOptions[K]) => void } = {
     menorahBranches: (v) => swap('menorah_straight', 'menorah_curved', v === 'curved'),
     keveshDirection: (v) => { swap('kevesh_south', 'kevesh_east', v === 'east'); move(eastward, v === 'east'); },
-    ulamSteps: (v) => { swap('ulam_steps_12', 'ulam_steps_10', v === 10); move(tenth, v === 10); },
     incenseAltar: (v) => {
       swap('incense_altar_shmos', 'incense_altar_yechezkel', v === 'yechezkel_2x2x3');
       move(back, v === 'yechezkel_2x2x3');
@@ -761,7 +755,7 @@ export function buildShittahVisuals(
     harHaBayisScale: (v) => show(variants, 'har_habayis_kanim_500', v === 'kanim_500'),
   };
   for (const name of [
-    'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel', 'ulam_steps_10', 'soreg_chel', 'har_habayis_kanim_500',
+    'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel', 'soreg_chel', 'har_habayis_kanim_500',
     'yesod_all_round', 'ritzpah_on_columns', 'paroches_offset', 'devir_40', 'open_yard', 'soreg_chel_rear',
   ]) show(variants, name, false);
 

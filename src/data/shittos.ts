@@ -13,7 +13,6 @@ export type ShittahPresetId =
 export interface ShittahOptions {
   menorahBranches: 'straight' | 'curved'
   keveshDirection: 'south' | 'east'
-  ulamSteps: 10 | 12
   incenseAltar: 'shmos_1x1x2' | 'yechezkel_2x2x3'
   outerCourt: 'yechezkel_open' | 'soreg_chel'
   meilBells: 'rambam_72' | 'rashi_36'
@@ -28,7 +27,6 @@ export interface ShittahOptions {
 export const DEFAULT_SHITTAH: ShittahOptions = {
   menorahBranches: 'straight',
   keveshDirection: 'south',
-  ulamSteps: 12,
   incenseAltar: 'shmos_1x1x2',
   outerCourt: 'yechezkel_open',
   meilBells: 'rambam_72',
@@ -54,7 +52,7 @@ export interface ShittahPreset {
 }
 
 // Each preset is a study comparison. Its names identify starting points, not
-// rulings by the named authors on all twelve independent questions. Each summary
+// rulings by the named authors on all eleven independent questions. Each summary
 // says which readings come from the named commentary.
 export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
@@ -73,7 +71,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'rambam_rebbe',
-    options: { ...DEFAULT_SHITTAH, ulamSteps: 12, outerCourt: 'soreg_chel' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel' },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
       summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion.',
@@ -98,7 +96,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     id: 'rashi_middos',
     options: {
-      ...DEFAULT_SHITTAH, ulamSteps: 12, outerCourt: 'soreg_chel', meilBells: 'rashi_36',
+      ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', meilBells: 'rashi_36',
       ritzpah: 'on_columns', westernBuilding: 'open_yard',
     },
     en: {
@@ -114,7 +112,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'tosefos_yom_tov',
-    options: { ...DEFAULT_SHITTAH, ulamSteps: 12, outerCourt: 'soreg_chel', paroches: 'offset', devirCeiling: 'amos_40' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', paroches: 'offset', devirCeiling: 'amos_40' },
     en: {
       name: 'Tosefos Yom Tov · Middos',
       summary: 'The measures of Middos in the prophetic plan. The doubt about the Amah Traksin leads to two curtains, and the ceiling stands forty amos high. The Yesod stays partial on the east and south.',
@@ -144,7 +142,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     id: 'radak',
     options: {
-      ...DEFAULT_SHITTAH, keveshDirection: 'east', ulamSteps: 12, incenseAltar: 'yechezkel_2x2x3',
+      ...DEFAULT_SHITTAH, keveshDirection: 'east', incenseAltar: 'yechezkel_2x2x3',
       ritzpah: 'on_columns', westernBuilding: 'open_yard',
     },
     en: {
@@ -256,20 +254,6 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'כיוון כבש המזבח',
       optionA: choice('דרום', 'עולים מדרום ופונים לימין, למזרח.', 'משנה מדות ג, ג · בבלי זבחים סב ע״ב · רש״י על יחזקאל מג, יז'),
       optionB: choice('מזרח', 'רד״ק מפרש את ״ומעלתהו פנות קדים״ במעלות הפונות למזרח, ואפשר שהן עשויות ככבש. חז״ל פירשו שמדובר בכיוון הפנייה בראש הכבש.', 'יחזקאל מג, יז · רד״ק שם · בבלי זבחים סב ע״ב'),
-    },
-  },
-  {
-    key: 'ulamSteps', values: [12, 10],
-    focusAmos: { pos: [-26, 14, -12], target: [-45, 8, 0], fov: 55 },
-    en: {
-      title: 'Steps to the Ulam',
-      optionA: choice('12 steps', 'Rambam and Rashi count twelve steps, matching Mishnah Middos and the graduated Temple ascent.', 'Rashi on Yechezkel 40:49 · Mishnah Middos 3:6 · Rambam, Hilchos Beis HaBechirah 4:10, 6:3'),
-      optionB: choice('10 steps', 'The Greek version counts ten. The Hebrew verse gives no number, and no rabbinic source counts ten.', 'Septuagint, Ezekiel 40:49 · Yechezkel 40:49'),
-    },
-    he: {
-      title: 'מעלות האולם',
-      optionA: choice('שתים עשרה מעלות', 'הרמב״ם ורש״י מונים שתים עשרה מעלות, כמתואר במשנת מדות ובסדר העלייה במקדש.', 'רש״י על יחזקאל מ, מט · משנה מדות ג, ו · רמב״ם הלכות בית הבחירה ד, י; ו, ג'),
-      optionB: choice('עשר מעלות', 'בתרגום היווני נמנו עשר מעלות. בנוסח המסורה לא נזכר מניינן, ואין מקור בדברי חז״ל המונה עשר.', 'התרגום היווני ליחזקאל מ, מט · יחזקאל מ, מט'),
     },
   },
   {

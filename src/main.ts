@@ -202,7 +202,7 @@ function point(name: string): [number, number, number] | null {
   return values.length === 3 && values.every(Number.isFinite) ? (values as [number, number, number]) : null;
 }
 
-/** A preset id, single choices such as `ulamSteps:12`, or a preset followed by choices. What it does not know, it skips. */
+/** A preset id, single choices such as `keveshDirection:east`, or a preset followed by choices. What it does not know, it skips. */
 function readShittah(text: string): Partial<ShittahOptions> {
   const chosen: Record<string, unknown> = {};
   for (const part of text.split(',')) {
@@ -677,7 +677,7 @@ async function boot(): Promise<Temple> {
   // Keep every shittah-controlled area, effect and figure live. Only the
   // workshop's solid vessels are fixed, its flames are siblings of the solids.
   freezeStaticTransforms(architecture.group, new Set([
-    'ulam_steps_12', 'Gizrah and Binyan Achorai', 'the House', 'Kodesh HaKodashim', 'spring',
+    'Gizrah and Binyan Achorai', 'the House', 'Kodesh HaKodashim', 'spring',
   ]));
   const solids = vessels.group.getObjectByName('Sacred vessels');
   if (solids) {
