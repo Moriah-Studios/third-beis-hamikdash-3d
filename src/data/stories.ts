@@ -10,12 +10,14 @@ import type { TimeOfDay } from '../engine/scene';
 import type { GuideId } from '../ui/hud';
 import type { StoryId } from './grandeur';
 import type { BilingualText } from './playthroughs';
+import type { StoryAudioCue } from '../engine/playthroughSfx';
 
 export interface StoryScene {
   readonly id: string;
   readonly era: TempleEraId;
   readonly lighting: TimeOfDay;
   readonly durationSec: number;
+  readonly audioCue: StoryAudioCue;
   readonly title: BilingualText;
   readonly narration: BilingualText;
   readonly citation: BilingualText;
@@ -46,6 +48,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'shiloh',
         lighting: 'tamid_morning',
         durationSec: 11,
+        audioCue: 'shiloh_whisper',
         title: { en: 'The Annual Ascent to Shiloh', he: 'העלייה לרגל אל משכן שילה' },
         narration: {
           en: 'Year after year, Elkanah and Chanah ascend from Ramasayim to the stone-walled Sanctuary of Shiloh roofed with the Mishkan’s woven tapestries.',
@@ -62,6 +65,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'shiloh',
         lighting: 'midday',
         durationSec: 12,
+        audioCue: 'shiloh_whisper',
         title: { en: '“Only Her Lips Moved” — Teaching the World How to Pray', he: '״רק שפתיה נעות וקולה לא ישמע״' },
         narration: {
           en: 'Standing before the Heichal while Eli HaKohen sits upon his seat by the doorpost, Chanah pours out her heart in whisper-quiet Amidah — teaching all generations the laws of prayer.',
@@ -78,6 +82,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'shiloh',
         lighting: 'tamid_afternoon',
         durationSec: 11,
+        audioCue: 'ketores_hush',
         title: { en: '“Go in Peace — Hashem Grant Your Request”', he: '״לכי לשלום ואלוקי ישראל יתן את שלתך״' },
         narration: {
           en: 'Realizing her profound devotion, Eli blesses her with Ruach HaKodesh. Her face is no longer downcast, and within the year she cradles young Shmuel HaNavi.',
@@ -94,6 +99,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'shiloh',
         lighting: 'twilight',
         durationSec: 11,
+        audioCue: 'levitical_choir',
         title: { en: '“For This Child I Prayed” — Young Shmuel in the Sanctuary', he: '״אל הנער הזה התפללתי״ — שמואל הנער במשכן' },
         narration: {
           en: 'Chanah returns with three bulls and dedicates young Shmuel to serve Hashem at Shiloh — where the lamp of Hashem glows beside the Aron HaBris.',
@@ -119,6 +125,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_rishon',
         lighting: 'tamid_morning',
         durationSec: 11,
+        audioCue: 'shofar_fanfare',
         title: { en: 'All Israel Assembles in the Month of Tishrei', he: 'הקהלת כל ישראל בירח האיתנים' },
         narration: {
           en: 'Seven years of silent quarry-cut ashlar and Lebanon cedar culminate in Tishrei. Elders and tribes fill the great Outer Court before the two bronze pillars Yachin and Boaz.',
@@ -135,6 +142,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_rishon',
         lighting: 'midday',
         durationSec: 12,
+        audioCue: 'ketores_hush',
         title: { en: 'The Aron Enters Beneath the Ten-Amah Cheruvim', he: 'הכנסת ארון הברית תחת כנפי הכרובים' },
         narration: {
           en: 'The Kohanim carry the Aron HaBris between the golden Heichal walls into the cedar-and-gold Devir beneath the outstretched wings of the two colossal Cheruvim — and a radiant Cloud fills the House!',
@@ -152,6 +160,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_rishon',
         lighting: 'tamid_afternoon',
         durationSec: 12,
+        audioCue: 'levitical_choir',
         title: { en: '“Even the Heavens Cannot Contain You”', he: '״הנה השמים ושמי השמים לא יכלכלוך״' },
         narration: {
           en: 'Standing before the massive twenty-amah bronze Altar beside the Molten Sea on twelve oxen, King Shlomo spreads his palms heavenward, praying that Hashem hear every prayer turned toward this House.',
@@ -168,6 +177,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_rishon',
         lighting: 'twilight',
         durationSec: 11,
+        audioCue: 'celestial_fire',
         title: { en: 'Heavenly Fire Descends & Fourteen Days of Joy', he: 'אש יורדת מן השמים וארבעה עשר ימי שמחה' },
         narration: {
           en: 'Fire descends from Heaven onto the Altar as all Israel bows upon the stone pavement crying “Ki tov, ki le’olam chasdo!” — celebrating seven days of dedication plus the seven days of Sukkos.',
@@ -192,6 +202,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_sheni_ezra',
         lighting: 'tamid_morning',
         durationSec: 11,
+        audioCue: 'shofar_fanfare',
         title: { en: 'Miracle 1: The Lot “LaHashem” Always in His Right Hand', he: 'נס ראשון: גורל ״לה׳״ עולה בימינו תמיד' },
         narration: {
           en: 'Throughout all forty years that Shimon HaTzaddik served as Kohen Gadol in the Second Temple, every Yom Kippur the golden lot “LaHashem” miraculously came up in his right hand.',
@@ -208,6 +219,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_sheni_ezra',
         lighting: 'midday',
         durationSec: 11,
+        audioCue: 'levitical_choir',
         title: { en: 'Miracle 2: The Crimson Strip Always Turned Snow-White', he: 'נס שני: לשון של זהורית מלבינה תמיד' },
         narration: {
           en: 'Before the towering Ulam doorway, the crimson wool thread tied for Yom Kippur invariably turned pure white as snow — proclaiming open Divine forgiveness across Israel.',
@@ -225,6 +237,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_sheni_ezra',
         lighting: 'tamid_afternoon',
         durationSec: 11,
+        audioCue: 'ketores_hush',
         title: { en: 'Miracle 3: The Western Lamp Burned Unceasingly', he: 'נס שלישי: נר מערבי דולק תמיד' },
         narration: {
           en: 'Inside the golden Heichal, though each cup received the exact same half-log of pure olive oil, the Ner HaMa’aravi burned continuously day and night, lighting all the other lamps from its flame.',
@@ -242,6 +255,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_sheni_ezra',
         lighting: 'twilight',
         durationSec: 11,
+        audioCue: 'celestial_fire',
         title: { en: 'Miracle 4: Two Logs Sustained the Great Altar Fire', he: 'נס רביעי: שתי גזירי עצים הספיקו כל היום' },
         narration: {
           en: 'Out on the great Mizbeach, the fire of the Ma’arachah burned so briskly that the Kohanim needed only two logs of wood all day long — and blessing rested in the Omer, Two Loaves, and Lechem HaPanim.',
@@ -267,6 +281,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_sheni',
         lighting: 'tamid_morning',
         durationSec: 11,
+        audioCue: 'bikkurim_flute',
         title: { en: 'The Flutes & Gilded Ox Ascend Toward Jerusalem', he: 'החליל והשור שקרניו מצופות זהב עולים לירושלים' },
         narration: {
           en: 'Before Herod’s towering Southern Wall and broad Chuldah Steps, farmers from every district march behind a gilded-horn ox crowned with olive leaves as Jerusalem’s artisans rise in their doorways.',
@@ -284,6 +299,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_sheni',
         lighting: 'midday',
         durationSec: 11,
+        audioCue: 'bikkurim_flute',
         title: { en: 'Even King Agrippas Lifts the Basket onto His Shoulder!', he: 'אפילו אגריפס המלך נוטל את הסל על כתפו!' },
         narration: {
           en: 'Upon reaching Har HaBayis, every pilgrim — even King Agrippas himself — lifts his own Bikkurim basket onto his shoulder and walks humbly toward the Azarah beneath the gleaming marble Sanctuary.',
@@ -300,6 +316,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_sheni',
         lighting: 'midday',
         durationSec: 11,
+        audioCue: 'levitical_choir',
         title: { en: '“Aromimcha Hashem Ki Dilisani!”', he: '״ארוממך ה׳ כי דליתני!״' },
         narration: {
           en: 'As the king steps through Sha’ar Nikanor into the Azarah, the Levitical choir on the Duchan bursts into Psalm 30: “I will exalt You, Hashem, for You have lifted me up!”',
@@ -317,6 +334,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_sheni',
         lighting: 'tamid_afternoon',
         durationSec: 11,
+        audioCue: 'shofar_fanfare',
         title: { en: 'Tenufah & Mikra Bikkurim at the Southwest Horn', he: 'תנופה ומקרא ביכורים בצד המזבח' },
         narration: {
           en: 'Standing beside the great Altar, the Kohen places his hands beneath the basket and waves it with the pilgrim during “Arami Oved Avi” — then sets it beside the Altar and bows in gratitude.',
@@ -343,6 +361,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         lighting: 'twilight',
         hideTemple: true,
         durationSec: 11,
+        audioCue: 'ruin_wind',
         title: { en: 'A Fox Emerges from the Ruined Kodesh HaKodashim', he: 'שועל יוצא מבית קודש הקודשים החרב' },
         narration: {
           en: 'After the Churban, Rabban Gamliel, Rabbi Elazar ben Azaryah, Rabbi Yehoshua, and Rabbi Akiva ascend the barren, ruined Har HaBayis. Seeing a fox emerge from the ruins of Kodesh HaKodashim, the Sages weep — while Rabbi Akiva smiles.',
@@ -360,6 +379,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         lighting: 'twilight',
         hideTemple: true,
         durationSec: 11,
+        audioCue: 'ruin_wind',
         title: { en: '“Just as Uriah’s Prophecy Came True, So Shall Zechariah’s!”', he: '״עכשיו שנתקיימה נבואת אוריה — בידוע שנבואת זכריה מתקיימת!״' },
         narration: {
           en: 'Standing amid the shattered stones of the mount, Rabbi Akiva proclaims: “Now that Uriah’s prophecy of ruin has come true, Zechariah’s joyous prophecy of rebuilding is certain!” They replied: “Akiva, you have comforted us!”',
@@ -376,6 +396,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_shlishi',
         lighting: 'tamid_morning',
         durationSec: 12,
+        audioCue: 'geulah_chorus',
         title: { en: 'Dawn Over the Future Third Beis HaMikdash', he: 'שחר מאיר על בית המקדש השלישי' },
         narration: {
           en: 'Morning breaks in golden glory over Yechezkel’s 500 × 500 amah Sanctuary — towering marble gates, the grand Azarah, and the hundred-amah House shining across the Judean hills.',
@@ -393,6 +414,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         era: 'bayis_shlishi',
         lighting: 'midday',
         durationSec: 11,
+        audioCue: 'geulah_chorus',
         title: { en: 'The Living Spring of Yechezkel 47 Flows Eastward', he: 'המעיין החי של יחזקאל מ״ז יוצא מבית קודש הקודשים' },
         narration: {
           en: 'From beneath the threshold of Kodesh HaKodashim emerges the crystal spring of Yechezkel 47 — trickling past the Altar and East Gate until it widens into a healing river bringing life to the whole world. Bimheirah b’yameinu!',

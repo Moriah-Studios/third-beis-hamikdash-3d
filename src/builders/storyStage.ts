@@ -234,7 +234,11 @@ const ROLE_TO_DRESS: Record<ActorRole, { dress: DetailedDress; elder?: boolean; 
 
 function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: ActorAction, phase = 0): StoryActorRig {
   const cfg = ROLE_TO_DRESS[role];
-  const rig = buildDetailedHuman(humanBank, cfg.dress, { elder: cfg.elder, beardShade: cfg.beardShade });
+  const rig = buildDetailedHuman(humanBank, cfg.dress, {
+    elder: cfg.elder,
+    beardShade: cfg.beardShade,
+    seated: action === 'seated_watch',
+  });
   return { ...rig, action, phase, baseYaw: 0 };
 }
 
@@ -589,9 +593,9 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'chanah_doorpost') {
       // Eli HaKohen seated directly on Shiloh's carved doorpost throne (Shmuel I 1:9)
-      place('elder_kohen_gadol', -95.2, 4.6, -89, 1.2, 'seated_watch', {
+      place('elder_kohen_gadol', -95.42, 5.15, -89.0, 5.15, 'seated_watch', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
-        fixedY: 0.55,
+        fixedY: 0.34,
       });
       // Chanah standing before the Heichal swaying in silent Amidah!
       place('woman_shiloh', -89.5, 1.2, -104, 0, 'daven', {
@@ -1182,13 +1186,18 @@ export function createStoryStage(): StoryStageController {
           a.rightArm.rotation.z = 0.22;
           break;
         case 'seated_watch':
-          a.torso.position.y = 0.62;
-          // Seated robe drapes naturally over the throne cushion; feet rest forward-down
-          a.leftLeg.rotation.x = -0.58;
-          a.rightLeg.rotation.x = -0.58;
-          a.head.rotation.y = Math.sin(t * 0.9) * 0.14;
-          a.leftArm.rotation.x = -0.55;
-          a.rightArm.rotation.x = -0.55;
+          a.torso.position.y = 0.54;
+          a.torso.rotation.x = 0.025 + Math.sin(t * 0.7) * 0.010;
+          a.leftLeg.rotation.x = 0;
+          a.rightLeg.rotation.x = 0;
+          a.head.rotation.x = 0.05;
+          a.head.rotation.y = 0.40 + Math.sin(t * 0.9) * 0.08;
+          a.leftArm.rotation.x = -0.16;
+          a.rightArm.rotation.x = -0.16;
+          a.leftArm.rotation.z = 0.16;
+          a.rightArm.rotation.z = -0.16;
+          a.leftForearm.rotation.x = -1.30;
+          a.rightForearm.rotation.x = -1.30;
           break;
         case 'bless':
           a.leftArm.rotation.x = -1.35 + Math.sin(t * 1.8) * 0.08;

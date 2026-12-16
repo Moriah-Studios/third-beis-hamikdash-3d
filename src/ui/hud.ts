@@ -73,6 +73,7 @@ export interface SceneState {
   readonly sound: boolean;
   readonly scaleRef: boolean;
   readonly existingPlatform: boolean;
+  readonly matmoniyos: boolean;
 }
 
 export interface HudActions {
@@ -87,6 +88,7 @@ export interface HudActions {
   visitLandmark(id: string): void;
   setScaleReference(on: boolean): void;
   setExistingPlatform(on: boolean): void;
+  setMatmoniyos(on: boolean): void;
   playAweMoment(id: AweMomentId): void;
   startPlaythrough(id: PlaythroughMenuId): void;
   watchStory(id: StoryId): void;
@@ -709,6 +711,11 @@ export class TempleHUD {
         btn.setAttribute('aria-pressed', String(state.existingPlatform));
       }
     }
+    if (this.changed('matmoniyos', state.matmoniyos)) {
+      for (const btn of this.element.querySelectorAll<HTMLElement>('[data-matmoniyos]')) {
+        btn.setAttribute('aria-pressed', String(state.matmoniyos));
+      }
+    }
     if (this.changed('shittah', state.shittah)) this.syncShittah();
     const listed = this.changed('events', state.events) || eraChanged;
     if (listed) this.syncFestivals();
@@ -770,7 +777,9 @@ export class TempleHUD {
     this.ref('chapters').scrollLeft = 0;
 
     this.ref('playPanel').innerHTML = playPanel(lang);
-    this.ref('tour').innerHTML = tourRows(lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform);
+    this.ref('tour').innerHTML = tourRows(
+      lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos,
+    );
     this.ref('avodah').innerHTML = dailyPanel(lang, era);
     this.listSources();
     this.ref('eraDetail').innerHTML = eraDetail(era, this.lang);
@@ -1058,6 +1067,10 @@ export class TempleHUD {
       actions.setScaleReference(!actions.state.scaleRef);
     } else if ('existingPlatform' in button.dataset) {
       actions.setExistingPlatform(!actions.state.existingPlatform);
+    } else if ('matmoniyos' in button.dataset) {
+      const next = !actions.state.matmoniyos;
+      actions.setMatmoniyos(next);
+      if (next) this.makeRoom();
     } else if (playthrough) {
       actions.startPlaythrough(playthrough as PlaythroughMenuId);
       this.makeRoom();
@@ -1194,13 +1207,18 @@ export class TempleHUD {
       this.film.setStick(0, 0);
     };
     pad.addEventListener('pointerdown', (event) => {
+      event.stopPropagation();
       if (held !== null) return;
       held = event.pointerId;
       pad.setPointerCapture(held);
       event.preventDefault();
       steer(event);
     }, { signal });
-    pad.addEventListener('pointermove', (event) => { if (event.pointerId === held) steer(event); }, { signal });
+    pad.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== held) return;
+      event.stopPropagation();
+      steer(event);
+    }, { signal });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pad.addEventListener(type, release, { signal });
     this.film.setStick(0, 0);
   }

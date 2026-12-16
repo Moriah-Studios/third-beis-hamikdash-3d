@@ -27,9 +27,9 @@
  */
 import './styles/main.css';
 import * as THREE from 'three';
-import { buildKohanim } from './builders/kohanim';
 import type { HarHabayisLifeController } from './builders/harHabayisLife';
 import type { FestivalStagingController } from './builders/festivalStaging';
+import type { MatmoniyosController } from './builders/matmoniyosCutaway';
 import type { PresentDayMode, PresentDayMountController } from './builders/presentDayMount';
 import type { JerusalemCityController } from './builders/jerusalemCity';
 import type { ScaleReferenceController } from './builders/scaleReference';
@@ -49,7 +49,7 @@ import type { TempleEraId } from './data/eras';
 import { AWE_MOMENTS } from './data/grandeur';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
-import { FESTIVAL_IDS } from './data/i18n';
+import { FESTIVAL_IDS, ensureHebrewSources } from './data/i18n';
 import type { Lang } from './data/i18n';
 import type { LiveMikdashMoment } from './data/liveSchedule';
 import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
@@ -101,6 +101,8 @@ export interface TempleAppApi {
   setScaleReference(on: boolean): Promise<void>;
   /** Seat Bayis Shlishi directly on today's existing Herodian retaining platform (Kotel, Huldah Steps, Wilson's Arch). */
   setExistingPlatform(on: boolean): Promise<void>;
+  /** Reveal or hide the subterranean Matmoniyos vault directly beneath Even HaShtiyah. */
+  setMatmoniyos(on: boolean): Promise<void>;
   /** Launch one of the curated Awe & Grandeur moments (e.g. 'pilgrims_ascent', 'southern_wall_scale'). */
   playAweMoment(id: AweMomentId): Promise<void>;
   /** Start an interactive live-walkthrough mini playthrough (e.g. 'oleh_regel_pesach', 'kohen_morning_payis'). */
@@ -380,6 +382,7 @@ function initLoaderPicker(): void {
     if (btn.dataset.loaderLang) {
       const next = btn.dataset.loaderLang as Lang;
       lang = next;
+      if (next === 'he') void ensureHebrewSources();
       labelPage();
       try { window.localStorage.setItem(LANGUAGE_KEY, next); } catch { /* ignore */ }
       syncLoaderLanguage?.(next);
@@ -643,6 +646,8 @@ async function boot(): Promise<Temple> {
   const materials = engine.materials;
 
   status(t(lang, 'loadingMaterials'));
+  const kohanimModTask = import('./builders/kohanim');
+  const hebrewSourcesTask = lang === 'he' ? ensureHebrewSources() : Promise.resolve();
   const photos = loadPhotorealisticTextures(materials, engine.renderer);
   const marbles = attachMarbles(materials, engine.renderer);
   const [startEvent, startMoment] = await Promise.all([eventTask, momentTask]);
@@ -658,6 +663,7 @@ async function boot(): Promise<Temple> {
   status(t(lang, 'loadingVessels'));
   const vessels = buildSacredVessels(materials);
   status(t(lang, 'loadingKohanim'));
+  const { buildKohanim } = await kohanimModTask;
   const kohanim = buildKohanim(materials, skinMaps);
   kohanim.onHydrated = (figure) => engine.visibility.refreshObject(figure);
   if (!deterministic && typeof Worker !== 'undefined') {
@@ -808,6 +814,7 @@ async function boot(): Promise<Temple> {
     (outdoors) => {
       life = outdoors;
       outdoors.setEra(era);
+      outdoors.setEzrasNashim(shittah.ezrasNashim === 'included');
       syncLifeVisibility();
     },
   );
@@ -877,6 +884,9 @@ async function boot(): Promise<Temple> {
   let scaleRef: ScaleReferenceController | undefined;
   let existingPlatformOn = params.get('existingPlatform') === '1';
   let existingPlatform: ExistingPlatformController | undefined;
+  let matmoniyosOn = params.get('matmoniyos') === '1';
+  let matmoniyos: MatmoniyosController | undefined;
+  let matmoniyosCam: { pos: readonly [number, number, number]; target: readonly [number, number, number]; fov: number } | undefined;
   let playthroughCtrl: PlaythroughController | undefined;
   let playthroughWorld: PlaythroughWorld | undefined;
   let playthroughSfx: PlaythroughSfx | undefined;
@@ -944,6 +954,34 @@ async function boot(): Promise<Temple> {
     if (on && era !== 'bayis_shlishi') setEra('bayis_shlishi', false);
     syncExistingPlatform(on);
     syncMountMode();
+  };
+
+  // Subterranean Matmoniyos cutaway chamber beneath Even HaShtiyah (lazy-loaded on demand).
+  const syncMatmoniyos = onDemand(
+    async () => {
+      const { buildMatmoniyosCutaway, MATMONIYOS_CAMERA } = await import('./builders/matmoniyosCutaway');
+      matmoniyosCam = MATMONIYOS_CAMERA;
+      matmoniyos = buildMatmoniyosCutaway(materials);
+      engine.scene.add(matmoniyos.group);
+      engine.addAnimated(matmoniyos);
+      pickRoots.push(matmoniyos.group);
+      return matmoniyos;
+    },
+    (vault) => {
+      vault.group.visible = matmoniyosOn;
+      if (matmoniyosOn && matmoniyosCam) {
+        film.pause();
+        film.setWalking(false);
+        const pos = meters(matmoniyosCam.pos);
+        const target = meters(matmoniyosCam.target);
+        if (deterministic) film.setCamera(pos, target, matmoniyosCam.fov);
+        else film.flyTo(pos, target, matmoniyosCam.fov);
+      }
+    },
+  );
+  const setMatmoniyos = (on: boolean): void => {
+    matmoniyosOn = on;
+    syncMatmoniyos(on);
   };
 
   const syncMountMode = (): void => {
@@ -1036,6 +1074,7 @@ async function boot(): Promise<Temple> {
     shittah = { ...shittah, ...options };
     syncShittah(SHITTAH_CONTROLS.some(({ key }) => shittah[key] !== DEFAULT_SHITTAH[key]));
     syncEra(inEarlierEra());
+    life?.setEzrasNashim(shittah.ezrasNashim === 'included');
     film.setShittah(shittah);
   };
   const setShittah = (options: Partial<ShittahOptions>): void => {
@@ -1191,14 +1230,23 @@ async function boot(): Promise<Temple> {
     engine.visibility.invalidateShadows();
   };
 
+  const ensureSfx = async (): Promise<PlaythroughSfx> => {
+    if (!playthroughSfx) {
+      const { createPlaythroughSfx } = await import('./engine/playthroughSfx');
+      playthroughSfx = createPlaythroughSfx(!deterministic);
+    }
+    return playthroughSfx;
+  };
+
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
   const startStory = (id: StoryId, sceneIdx = 0): void => {
     playthroughCtrl?.close();
     const run = async (): Promise<void> => {
-      if (!storyTheater || !storyStage) {
+      if (!storyTheater || !storyStage || !playthroughSfx) {
         const [{ createStoryTheater }, { createStoryStage }] = await Promise.all([
           import('./ui/storyTheater'),
           import('./builders/storyStage'),
+          ensureSfx(),
         ]);
         if (!storyStage) {
           storyStage = createStoryStage();
@@ -1236,7 +1284,17 @@ async function boot(): Promise<Temple> {
             openSource(sourceId) {
               hud.openSource(sourceId);
             },
+            playStoryCue(cue) {
+              playthroughSfx?.playStoryCue(cue);
+            },
+            stopStoryAmbience() {
+              playthroughSfx?.stopStoryAmbience();
+            },
+            setSfxEnabled(on) {
+              playthroughSfx?.setEnabled(on);
+            },
             onExit() {
+              playthroughSfx?.stopStoryAmbience();
               setStoryTempleHidden(false);
               storyStage?.clear();
               leaveSequence();
@@ -1256,17 +1314,15 @@ async function boot(): Promise<Temple> {
 
   /** Launch a lazy-loaded interactive living-world mini playthrough ("Walk in Their Footsteps"). */
   const startPlaythrough = (id: PlaythroughMenuId, eraOverride?: TempleEraId): void => {
+    playthroughSfx?.stopStoryAmbience();
     storyTheater?.close();
     const run = async (): Promise<void> => {
       if (!playthroughCtrl || !playthroughWorld || !playthroughSfx) {
-        const [{ createPlaythroughOverlay }, { createPlaythroughWorld }, { createPlaythroughSfx }] = await Promise.all([
+        const [{ createPlaythroughOverlay }, { createPlaythroughWorld }] = await Promise.all([
           import('./ui/playthroughOverlay'),
           import('./builders/playthroughWorld'),
-          import('./engine/playthroughSfx'),
+          ensureSfx(),
         ]);
-        if (!playthroughSfx) {
-          playthroughSfx = createPlaythroughSfx(!deterministic);
-        }
         if (!playthroughWorld) {
           playthroughWorld = createPlaythroughWorld();
           engine.scene.add(playthroughWorld.group);
@@ -1543,6 +1599,19 @@ async function boot(): Promise<Temple> {
     playthroughCtrl?.setLanguage(next);
     storyTheater?.setLanguage(next);
     syncStoryFrame();
+    if (next === 'he') {
+      const task = ensureHebrewSources().then(() => {
+        if (lang === 'he') {
+          hud.setLanguage('he');
+          playthroughCtrl?.setLanguage('he');
+          storyTheater?.setLanguage('he');
+          syncStoryFrame();
+        }
+      }).catch((error: unknown) => {
+        console.error(error);
+      }).finally(() => pending.delete(task));
+      pending.add(task);
+    }
   };
 
   /** A link that opens the present view. Film time, or the exact camera in explore mode. */
@@ -1682,6 +1751,7 @@ async function boot(): Promise<Temple> {
       get sound() { return audio?.isEnabled() ?? false; },
       get scaleRef() { return scaleRefOn; },
       get existingPlatform() { return existingPlatformOn; },
+      get matmoniyos() { return matmoniyosOn; },
     },
     loadEvents() {
       if (library) return;
@@ -1691,7 +1761,12 @@ async function boot(): Promise<Temple> {
       });
     },
     refresh, exportGLB, setEra, setShittah, startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
-    enterVR, setPresentDay, setScaleReference, setExistingPlatform, playAweMoment, startPlaythrough, watchStory: startStory,
+    enterVR, setPresentDay, setScaleReference, setExistingPlatform,
+    setMatmoniyos(on) {
+      setMatmoniyos(on);
+      hud.sync();
+    },
+    playAweMoment, startPlaythrough, watchStory: startStory,
     visitLandmark(id) {
       playSequence(false);
       jump = { id, serial: film.viewSerial };
@@ -1730,6 +1805,7 @@ async function boot(): Promise<Temple> {
       }
     },
   };
+  await hebrewSourcesTask;
   const hud = new TempleHUD(ui, film, actions, {
     mode: startHud,
     lang,
@@ -1772,6 +1848,7 @@ async function boot(): Promise<Temple> {
   if (!startGuide && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
   // Resolve both exclusions before the first request for the people on the Mount.
   if (existingPlatformOn) syncExistingPlatform(true);
+  if (matmoniyosOn) syncMatmoniyos(true);
   const initialToday = params.get('today');
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
@@ -1931,6 +2008,10 @@ async function boot(): Promise<Temple> {
       setExistingPlatform(on);
       return settleScene();
     },
+    setMatmoniyos(on) {
+      setMatmoniyos(on);
+      return settleScene();
+    },
     playAweMoment(id) {
       playAweMoment(id);
       return settleScene();
@@ -2030,6 +2111,7 @@ window.__TEMPLE_APP__ = {
   setPresentDay: (mode, opacity) => built().setPresentDay(mode, opacity),
   setScaleReference: (on) => built().setScaleReference(on),
   setExistingPlatform: (on) => built().setExistingPlatform(on),
+  setMatmoniyos: (on) => built().setMatmoniyos(on),
   playAweMoment: (id) => built().playAweMoment(id),
   startPlaythrough: (id, era) => built().startPlaythrough(id, era),
   setPlaythroughMode: (mode) => built().setPlaythroughMode(mode),

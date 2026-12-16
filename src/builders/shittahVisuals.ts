@@ -377,9 +377,9 @@ const CHEL = { width: 10, height: 0.25 } as const;
 type Run = { readonly axis: 'x' | 'z'; readonly from: number; readonly to: number; readonly at: number; readonly out: 1 | -1 };
 
 /** Straight lengths of a fence at `inset` amos inside the line of the Soreg. */
-function fenceRuns(inset: number): Run[] {
+function fenceRuns(inset: number, eastEdge: number = SOREG.east): Run[] {
   const { west, rear, opening } = SOREG;
-  const east = SOREG.east - inset;
+  const east = eastEdge - inset;
   const side = SOREG.side - inset;
   return signs.flatMap((s): Run[] => [
     { axis: 'x', from: west + inset, to: -opening, at: s * side, out: s },
@@ -388,6 +388,8 @@ function fenceRuns(inset: number): Run[] {
     { axis: 'z', from: s < 0 ? -side : rear, to: s < 0 ? -rear : side, at: west + inset, out: -1 },
   ]);
 }
+
+const fenceRunsNashim = (inset: number): Run[] => fenceRuns(inset, 197);
 
 /** One bay of the fence: crossed diagonal laths around open diamonds, cut from one slab of stone. */
 function trellis(width: number, height: number, fine: boolean): THREE.BufferGeometry {
@@ -654,12 +656,137 @@ function show(roots: readonly THREE.Object3D[], name: string, visible: boolean):
 /** Where a figure goes in a variant: position in amos, and a turn added to his own. */
 interface Move { readonly to: Vec3; readonly turn?: number }
 
+// ---------------------------------------------------------------------------
+// Ezras Nashim, 4 Unroofed Corner Lishkos & 15 Semicircular Levitical Steps.
+// Mishnah Middos 2:5-6 · Rambam Beis HaBechirah 5:7-9 · Likkutei Sichos Vol. 18.
+// ---------------------------------------------------------------------------
+
+/** Enclosed eastern court with 4 open-sky corner chambers, elevated gallery & 15 semicircular steps. */
+function ezrasNashimThird(kit: Kit): void {
+  const [x0, x1] = [100, 186];
+  const half = 67.5;
+  const wallT = 2.5;
+  const wallH = 14;
+  const floor = 0.07;
+
+  // 15 semicircular marble steps descending eastward from Nikanor / inner-east gate (Middos 2:5: "כחצי גורן עגולה").
+  const semicircle = (radius: number, segs = 26): (readonly [number, number])[] =>
+    series(segs + 1, (i) => {
+      const a = -Math.PI / 2 + (i / segs) * Math.PI;
+      return [Math.cos(a) * radius, Math.sin(a) * radius] as const;
+    });
+  const mapStep = (dx: number, dz: number, y: number): readonly [number, number, number] => [x0 + dx, y, dz];
+  const landingR = 11.2;
+  const landingY = 4.02;
+  kit.prism('shish', semicircle(landingR, 28), 0.02, landingY, mapStep);
+  for (let i = 1; i <= 15; i++) {
+    const r = landingR + i * 0.62;
+    const yTop = landingY - (i * (landingY - 0.30)) / 15;
+    kit.prism('shish', semicircle(r, 26), 0.02, yTop, mapStep);
+    if (i === 5 || i === 10 || i === 15) {
+      kit.prism('gold', semicircle(r + 0.04, 24), yTop - 0.08, yTop + 0.01, mapStep);
+    }
+  }
+
+  // Marble courtyard floor inside Ezras Nashim + twin blue processional avenue inlays.
+  kit.floor('pave', x0 + 0.2, x1 - wallT, -half + wallT, half - wallT, floor);
+  for (const s of signs) {
+    kit.box('kachal', 120.8, x1 - wallT, 0.02, floor + 0.02, s < 0 ? -6.4 : 5.6, s < 0 ? -5.6 : 6.4);
+  }
+
+  // Perimeter limestone enclosure walls with marble coping & stepped crenelated battlements.
+  for (const s of signs) {
+    const [zw0, zw1] = s < 0 ? [-half, -12.5] : [12.5, half];
+    kit.box('limestone', x0, x0 + wallT, 0, wallH, zw0, zw1);
+    kit.box('shish', x0 - 0.12, x0 + wallT + 0.12, wallH, wallH + 0.45, zw0, zw1);
+    kit.crenels('limestone', 'z', [zw0, zw1], x0 + wallT / 2, 1.3, wallH + 0.45, 1.1);
+
+    const [zs0, zs1] = s < 0 ? [-half, -half + wallT] : [half - wallT, half];
+    kit.wall('limestone', 'x', [x0, x1], [0, wallH], [zs0, zs1], [{ a: [140, 148], y: [0, 10], arch: true }]);
+    kit.archivolt('shish', 'x', 144, 6, 4, 0.65, [zs0 - 0.12, zs1 + 0.12], 'gold');
+    kit.box('shish', x0, x1, wallH, wallH + 0.45, zs0 - 0.12, zs1 + 0.12);
+    kit.crenels('limestone', 'x', [x0 + 2, x1 - 2], (zs0 + zs1) / 2, 1.3, wallH + 0.45, 1.1);
+  }
+  // Eastern wall with central gate portal facing outer-east gate.
+  kit.wall('limestone', 'z', [-half, half], [0, wallH], [x1 - wallT, x1], [{ a: [-6, 6], y: [0, 11] }]);
+  kit.box('cedar', x1 - wallT - 0.15, x1 + 0.15, 11, 12.1, -7.2, 7.2);
+  kit.box('gold', x1 - 0.18, x1 + 0.24, 11.4, 11.75, -6.5, 6.5);
+  kit.box('shish', x1 - wallT - 0.15, x1 + 0.15, wallH, wallH + 0.45, -half - 0.15, half + 0.15);
+  kit.crenels('limestone', 'z', [-half + 2, half - 2], x1 - wallT / 2, 1.3, wallH + 0.45, 1.1);
+  for (const s of signs) {
+    kit.pilaster('shish', 'z', s * 7.2, 2.2, [0, wallH], x1, 1, 0.45, 'gold');
+    for (const pz of [36, 65.5]) kit.pilaster('shish', 'z', s * pz, 2.0, [0, wallH], x1, 1, 0.35);
+  }
+
+  // Elevated Women's Balcony (Gzoshtra) along North, South, and East walls between corner chambers.
+  const deckY0 = 6.2;
+  const deckY1 = 6.6;
+  const railH = 8.4;
+  for (const s of signs) {
+    const [zIn, zOut] = s < 0 ? [-61, -half + wallT] : [half - wallT, 61];
+    kit.box('cedar', 125, 161, deckY0, deckY1, zIn, zOut);
+    const railZ = s < 0 ? [-61.4, -60.95] : [60.95, 61.4];
+    kit.box('shish', 125, 161, deckY1, railH, railZ[0]!, railZ[1]!);
+    kit.box('kachal', 125, 161, railH - 0.3, railH, railZ[0]! - 0.05, railZ[1]! + 0.05);
+    for (let x = 128; x <= 158; x += 10) kit.box('shish', x - 0.25, x + 0.25, floor, deckY0, s * 61.3 - 0.25, s * 61.3 + 0.25);
+
+    const [ze0, ze1] = s < 0 ? [-42.5, -7.2] : [7.2, 42.5];
+    kit.box('cedar', 179.5, x1 - wallT, deckY0, deckY1, ze0, ze1);
+    kit.box('shish', 179.5, 179.95, deckY1, railH, ze0, ze1);
+    kit.box('kachal', 179.45, 180.0, railH - 0.3, railH, ze0, ze1);
+    for (const z of [11, 21, 31, 40]) kit.box('shish', 179.6, 180.1, floor, deckY0, s * z - 0.25, s * z + 0.25);
+  }
+
+  // Four unroofed corner Lishkos (22 × 22 amos each, 10 amos high walls, open skyward, Middos 2:5).
+  const chamberWalls = (cx0: number, cx1: number, cz0: number, cz1: number, innerX: number, innerZ: number, doorMidZ: number): void => {
+    const t = 1.6;
+    const h = 10;
+    kit.wall('limestone', 'z', [cz0, cz1], [floor, h], innerX < cx1 ? [cx0, cx0 + t] : [cx1 - t, cx1], [{ a: [doorMidZ - 2.2, doorMidZ + 2.2], y: [floor, 7.6] }]);
+    kit.box('limestone', cx0, cx1, floor, h, innerZ > cz0 ? cz0 : cz1 - t, innerZ > cz0 ? cz0 + t : cz1);
+    kit.box('shish', cx0, cx1, h, h + 0.35, innerZ > cz0 ? cz0 - 0.1 : cz1 - t - 0.1, innerZ > cz0 ? cz0 + t + 0.1 : cz1 + 0.1);
+  };
+
+  // 1. SE: Lishkas HaNezirim — hearths, glowing embers, bronze kettles & dining benches.
+  chamberWalls(161.5, 183.5, 43, 65, 161.5, 43, 54);
+  for (const x of [170, 177]) {
+    kit.box('limestone', x - 1.5, x + 1.5, floor, 1.35, 58, 61);
+    kit.box('ember', x - 0.9, x + 0.9, 1.35, 1.48, 58.6, 60.4);
+    kit.box('bronze', x - 0.75, x + 0.75, 1.48, 2.25, 58.7, 60.3);
+  }
+  kit.box('shish', 166, 180, floor, 0.9, 47, 49);
+
+  // 2. NE: Lishkas HaEtzim — sorting tables and stacked cedar billets.
+  chamberWalls(161.5, 183.5, -65, -43, 161.5, -43, -54);
+  kit.box('shish', 166, 172, floor, 1.4, -56, -49);
+  for (let row = 0; row < 4; row++) {
+    for (let i = 0; i < 4; i++) {
+      if (row % 2 === 0) kit.box('cedar', 174, 181, floor + row * 0.65, floor + row * 0.65 + 0.55, -62 + i * 1.4, -61.3 + i * 1.4);
+      else kit.box('cedar', 174.3 + i * 1.7, 175.0 + i * 1.7, floor + row * 0.65, floor + row * 0.65 + 0.55, -62.2, -57.2);
+    }
+  }
+
+  // 3. NW: Lishkas HaMetzora'im — sunken Mikveh immersion basin with water and descending steps.
+  chamberWalls(102.5, 124.5, -65, -43, 124.5, -43, -54);
+  kit.ring('shish', [109, 118, -59, -50], floor, [[0, 0], [0.8, 0], [0.8, 0.85], [0, 0.85]]);
+  kit.box('kachal', 109.2, 117.8, floor + 0.1, floor + 0.68, -58.8, -50.2);
+  for (let s = 0; s < 3; s++) kit.box('shish', 109.3 + s * 0.7, 110 + s * 0.7, floor + 0.1, floor + 0.75 - s * 0.2, -56, -53);
+
+  // 4. SW: Lishkas Beit Shemaniah — stone ledges with golden-bronze oil & wine vessels.
+  chamberWalls(102.5, 124.5, 43, 65, 124.5, 43, 54);
+  kit.box('limestone', 105.5, 120.5, floor, 1.4, 59, 62.5);
+  for (let i = 0; i < 6; i++) {
+    const jx = 107 + i * 2.4;
+    kit.box('bronze', jx - 0.55, jx + 0.55, 1.4, 2.75, 60.1, 61.3);
+    kit.box('cedar', jx - 0.35, jx + 0.35, 2.75, 3.05, 60.3, 61.1);
+  }
+}
+
 /**
  * Named groups. Defaults: `menorah_straight`, `kevesh_south`, `incense_altar_shmos`,
  * `meil_hem_rambam_72`, `Kodesh HaKodashim: paroches`, `Gizrah and Binyan Achorai`. Variants:
- * `menorah_curved`, `kevesh_east`, `incense_altar_yechezkel`, `soreg_chel`,
- * `meil_hem_rashi_36`, `har_habayis_kanim_500`, `yesod_all_round`, `ritzpah_on_columns`,
- * `paroches_offset`, `devir_40`, `open_yard` and, for both of the last kind, `soreg_chel_rear`.
+ * `menorah_curved`, `kevesh_east`, `incense_altar_yechezkel`, `soreg_chel`, `soreg_chel_nashim`,
+ * `ezras_nashim_third`, `meil_hem_rashi_36`, `har_habayis_kanim_500`, `yesod_all_round`,
+ * `ritzpah_on_columns`, `paroches_offset`, `devir_40`, `open_yard` and `soreg_chel_rear`.
  */
 export function buildShittahVisuals(
   materials: MaterialLibrary,
@@ -678,7 +805,7 @@ export function buildShittahVisuals(
 
   const pane = [SOREG.bay - 0.4, SOREG.height - 0.5] as const;
   const lattice = [stone(trellis(...pane, true), 'avneiShish'), stone(trellis(...pane, false), 'avneiShish')];
-  for (const [name, runs] of [['soreg_chel', fenceRuns], ['soreg_chel_rear', rearRun]] as const) {
+  for (const [name, runs] of [['soreg_chel', fenceRuns], ['soreg_chel_nashim', fenceRunsNashim], ['soreg_chel_rear', rearRun]] as const) {
     const bays: THREE.Matrix4[] = [];
     const court = buildArea(refs.architecture, name, 'outer_court_ritzpah', (kit) => soregAndChel(kit, bays, runs));
     court.add(inCells('Soreg trellis', 'outer_court_ritzpah', materials.avneiShish, lattice, [0, 0.03], bays));
@@ -686,6 +813,7 @@ export function buildShittahVisuals(
   }
 
   group.add(
+    buildArea(refs.architecture, 'ezras_nashim_third', 'sheni_ezras_nashim', ezrasNashimThird),
     buildArea(refs.architecture, 'ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns),
     buildArea(refs.architecture, 'open_yard', 'gizrah', openYard),
     buildArea(refs.architecture, 'devir_40', 'kodesh_hakodashim', upperDevir),
@@ -742,7 +870,8 @@ export function buildShittahVisuals(
       swap('incense_altar_shmos', 'incense_altar_yechezkel', v === 'yechezkel_2x2x3');
       move(back, v === 'yechezkel_2x2x3');
     },
-    outerCourt: (v) => show(variants, 'soreg_chel', v === 'soreg_chel'),
+    outerCourt: () => {},
+    ezrasNashim: (v) => show(variants, 'ezras_nashim_third', v === 'included'),
     altarYesod: (v) => show(variants, 'yesod_all_round', v === 'all_round'),
     ritzpah: (v) => show(variants, 'ritzpah_on_columns', v === 'on_columns'),
     paroches: (v) => swap('Kodesh HaKodashim: paroches', 'paroches_offset', v === 'offset'),
@@ -755,8 +884,8 @@ export function buildShittahVisuals(
     harHaBayisScale: (v) => show(variants, 'har_habayis_kanim_500', v === 'kanim_500'),
   };
   for (const name of [
-    'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel', 'soreg_chel', 'har_habayis_kanim_500',
-    'yesod_all_round', 'ritzpah_on_columns', 'paroches_offset', 'devir_40', 'open_yard', 'soreg_chel_rear',
+    'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel', 'soreg_chel', 'soreg_chel_nashim', 'ezras_nashim_third',
+    'har_habayis_kanim_500', 'yesod_all_round', 'ritzpah_on_columns', 'paroches_offset', 'devir_40', 'open_yard', 'soreg_chel_rear',
   ]) show(variants, name, false);
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -771,8 +900,11 @@ export function buildShittahVisuals(
       if (options[key] !== current[key]) appliers[key](options[key]);
     };
     (Object.keys(appliers) as (keyof ShittahOptions)[]).forEach(set);
-    // Without a building in the west, the Soreg closes behind the House.
-    show(variants, 'soreg_chel_rear', options.outerCourt === 'soreg_chel' && options.westernBuilding === 'open_yard');
+    // Harmonize Soreg & Chel with both Ezras Nashim (eastern expansion) and open_yard (rear closure).
+    const soregOn = options.outerCourt === 'soreg_chel';
+    show(variants, 'soreg_chel', soregOn && options.ezrasNashim === 'omitted');
+    show(variants, 'soreg_chel_nashim', soregOn && options.ezrasNashim === 'included');
+    show(variants, 'soreg_chel_rear', soregOn && options.westernBuilding === 'open_yard');
     current = { ...options };
     update(last);
   };

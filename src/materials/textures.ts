@@ -77,8 +77,8 @@ export const TILE_METERS: Readonly<Record<MaterialName, readonly [u: number, v: 
   avneiShish: [3, 3],
   avneiKachal: [3, 3],
   avneiMarmora: [3, 3],
-  marbleWaveWall: [5.76, 5.76], // 6 courses of 2 amos
-  jerusalemLimestone: [4.8, 4.8], // 6 courses
+  marbleWaveWall: [12.0, 5.76], // 6 courses of 2 amos
+  jerusalemLimestone: [11.5, 9.2], // 8 courses × 4 cols -> 1.15 m × 2.88 m courses
   courtyardPavement: [4.8, 4.8], // 4 × 4 slabs
   altarWhitewash: [2.4, 2.4],
   chutHaSikra: [1, 1],

@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const HAS_LATIN = /[A-Za-z]/;
+
+function walkFiles(dir, exts, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules' || entry.name === 'dist') continue;
+      walkFiles(full, exts, out);
+    } else if (!exts || exts.some((ext) => entry.name.endsWith(ext))) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function assertPureHebrewValue(value, trace) {
+  if (typeof value === 'string') {
+    assert.ok(value.trim().length > 0, `Empty Hebrew string at ${trace}`);
+    assert.ok(!HAS_LATIN.test(value), `Latin characters found in Hebrew text at ${trace}: ${JSON.stringify(value)}`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, idx) => assertPureHebrewValue(item, `${trace}[${idx}]`));
+    return;
+  }
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      assertPureHebrewValue(v, `${trace}.${k}`);
+    }
+  }
+}
+
+function checkAllHeFields(node, trace) {
+  if (Array.isArray(node)) {
+    node.forEach((item, idx) => checkAllHeFields(item, `${trace}[${idx}]`));
+    return;
+  }
+  if (!node || typeof node !== 'object') return;
+  for (const [k, v] of Object.entries(node)) {
+    if (k === 'he') {
+      assertPureHebrewValue(v, `${trace}.he`);
+    } else {
+      checkAllHeFields(v, `${trace}.${k}`);
+    }
+  }
+}
+
+function checkInlineHeLiterals(filePath) {
+  const rel = path.relative(ROOT, filePath);
+  const src = fs.readFileSync(filePath, 'utf8');
+  const re = /\bhe\s*:\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
+  for (const match of src.matchAll(re)) {
+    const val = match[2];
+    assert.ok(val.trim().length > 0, `Empty inline he literal in ${rel}`);
+    assert.ok(!HAS_LATIN.test(val), `Latin characters in inline he literal in ${rel}: ${JSON.stringify(val)}`);
+  }
+}
+
+async function main() {
+  console.log('1/5 Running TypeScript typecheck...');
+  execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
+
+  console.log('2/5 Checking zero Sefaria & zero 10-step / Septuagint references...');
+  const textFiles = [
+    ...walkFiles(path.join(ROOT, 'src'), ['.ts', '.css', '.html', '.json']),
+    ...walkFiles(path.join(ROOT, 'docs'), ['.md', '.txt']),
+    ...(fs.existsSync(path.join(ROOT, 'README.md')) ? [path.join(ROOT, 'README.md')] : []),
+  ];
+  for (const file of textFiles) {
+    const rel = path.relative(ROOT, file);
+    const content = fs.readFileSync(file, 'utf8');
+    assert.ok(!/sefaria/i.test(content), `Forbidden Sefaria reference in ${rel}`);
+    if (rel.startsWith('src' + path.sep)) {
+      assert.ok(!/Septuagint|התרגום היווני|ulam_steps_10/.test(content), `Forbidden 10-step / Septuagint reference in ${rel}`);
+    }
+  }
+
+  console.log('3/5 Loading live data modules via Vite SSR...');
+  const vite = await createServer({
+    root: ROOT,
+    server: { middlewareMode: true },
+    appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+    logLevel: 'silent',
+  });
+
+  try {
+    const [
+      sourcesMod,
+      sourcesHeMod,
+      i18nMod,
+      shittosMod,
+      erasMod,
+      storiesMod,
+      playthroughsMod,
+      worldDataMod,
+      grandeurMod,
+      eventsMod,
+    ] = await Promise.all([
+      vite.ssrLoadModule('/src/data/sources.ts'),
+      vite.ssrLoadModule('/src/data/sourcesHe.ts'),
+      vite.ssrLoadModule('/src/data/i18n.ts'),
+      vite.ssrLoadModule('/src/data/shittos.ts'),
+      vite.ssrLoadModule('/src/data/eras.ts'),
+      vite.ssrLoadModule('/src/data/stories.ts'),
+      vite.ssrLoadModule('/src/data/playthroughs.ts'),
+      vite.ssrLoadModule('/src/data/playthroughWorldData.ts'),
+      vite.ssrLoadModule('/src/data/grandeur.ts'),
+      vite.ssrLoadModule('/src/data/events.ts'),
+    ]);
+
+    console.log('4/5 Verifying source parity, Shittos invariants & pure Hebrew...');
+    const enIds = sourcesMod.SOURCE_ENTRIES.map((e) => e.id).sort();
+    const heIds = Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).sort();
+    const textIds = Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).sort();
+    assert.deepEqual(heIds, enIds, 'SOURCE_ENTRIES_HE IDs do not match SOURCE_ENTRIES');
+    assert.deepEqual(textIds, enIds, 'SOURCE_TEXTS_HE IDs do not match SOURCE_ENTRIES');
+
+    await i18nMod.ensureHebrewSources();
+    for (const id of enIds) {
+      assert.deepEqual(i18nMod.getLocalizedSource(id, 'he'), sourcesHeMod.SOURCE_ENTRIES_HE[id], `Lazy Hebrew lookup mismatch for ${id}`);
+    }
+
+    assertPureHebrewValue(i18nMod.UI_STRINGS.he, 'UI_STRINGS.he');
+    assertPureHebrewValue(i18nMod.CHAPTER_HE, 'CHAPTER_HE');
+    assertPureHebrewValue(i18nMod.POI_HE, 'POI_HE');
+    assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE, 'SOURCE_ENTRIES_HE');
+
+    const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
+    const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 12, 'Expected 12 Shittos controls');
+    assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
+    assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
+    assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
+    for (const presetId of ['rambam_rebbe', 'tosefos_yom_tov']) {
+      const preset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === presetId);
+      assert.ok(preset, `Missing preset ${presetId}`);
+      assert.equal(preset.options.ezrasNashim, 'included', `${presetId} must include ezrasNashim`);
+    }
+    checkAllHeFields(shittosMod.SHITTAH_PRESETS, 'SHITTAH_PRESETS');
+    checkAllHeFields(shittosMod.SHITTAH_CONTROLS, 'SHITTAH_CONTROLS');
+
+    console.log('5/5 Verifying stories, playthroughs, events & UI Hebrew strings...');
+    const validCues = new Set([
+      'shiloh_whisper',
+      'shofar_fanfare',
+      'levitical_choir',
+      'celestial_fire',
+      'ketores_hush',
+      'bikkurim_flute',
+      'ruin_wind',
+      'geulah_chorus',
+    ]);
+    const storyList = Object.values(storiesMod.TANACH_STORIES);
+    assert.equal(storyList.length, 5, 'Expected 5 stories');
+    let sceneCount = 0;
+    for (const story of storyList) {
+      checkAllHeFields(story, `TANACH_STORIES.${story.id}`);
+      for (const scene of story.scenes) {
+        sceneCount += 1;
+        assert.ok(Object.hasOwn(erasMod.TEMPLE_ERA_MAP, scene.era), `Invalid era ${scene.era} in story scene ${scene.id}`);
+        assert.ok(validCues.has(scene.audioCue), `Missing or invalid audioCue ${scene.audioCue} in story scene ${scene.id}`);
+        assert.ok(scene.glide.length >= 2, `Expected >=2 glide keyframes in story scene ${scene.id}`);
+      }
+    }
+    assert.equal(sceneCount, 20, 'Expected 20 story scenes across 5 stories');
+
+    checkAllHeFields(playthroughsMod.PLAYTHROUGHS, 'PLAYTHROUGHS');
+    checkAllHeFields(playthroughsMod.PLAYTHROUGH_SUMMARIES, 'PLAYTHROUGH_SUMMARIES');
+    checkAllHeFields(worldDataMod, 'playthroughWorldData');
+    checkAllHeFields(grandeurMod, 'grandeur');
+    checkAllHeFields(eventsMod, 'events');
+
+    for (const rel of ['src/builders/storyStage.ts', 'src/ui/playthroughOverlay.ts', 'src/ui/storyTheater.ts']) {
+      checkInlineHeLiterals(path.join(ROOT, rel));
+    }
+
+    console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
+  } finally {
+    await vite.close();
+  }
+}
+
+main().catch((err) => {
+  console.error('\nTEST FAILURE:', err?.stack ?? err);
+  process.exit(1);
+});
