@@ -121,6 +121,14 @@ export function bindAnimation(mesh: THREE.Mesh, frustum: THREE.Frustum): void {
   if (!demand.meshes.includes(mesh)) demand.meshes.push(mesh);
 }
 
+/** A shared material can outlive an entire scene of figures. */
+export function unbindAnimation(mesh: THREE.Mesh): void {
+  const demand = owners.get(mesh.material as THREE.Material);
+  if (!demand) return;
+  const index = demand.meshes.indexOf(mesh);
+  if (index >= 0) demand.meshes.splice(index, 1);
+}
+
 /** Small seeded generator (mulberry32). Never use Math.random in this project. */
 export function seededRandom(seed: number): () => number {
   let a = seed >>> 0;
@@ -311,6 +319,22 @@ void main() {
 /** Radius of the ball that holds all the flames, and the height of its centre, for a pyre of radius 1. */
 const FLAME_REACH = 1.75;
 const FLAME_CENTRE = 1.3;
+const FULL_SLICES = 34;
+// Flames lie within 1.2 of the axis, so the slices can stand closer than the ball is deep.
+const SLICE_EXTENT = 0.80;
+
+/** Keep the backing attribute at full capacity across live quality changes. */
+export function setFireSlices(mesh: THREE.Mesh, low: boolean): void {
+  const geometry = mesh.geometry as THREE.InstancedBufferGeometry;
+  const slice = geometry.getAttribute('aSlice');
+  const depth = (mesh.material as THREE.ShaderMaterial).uniforms?.uSliceDepth;
+  const count = low ? 16 : FULL_SLICES;
+  if (!slice || !depth || geometry.instanceCount === count) return;
+  for (let i = 0; i < count; i++) slice.setX(i, ((i + 0.5) / count * 2 - 1) * SLICE_EXTENT);
+  slice.needsUpdate = true;
+  geometry.instanceCount = count;
+  depth.value = 2 * SLICE_EXTENT * FLAME_REACH / count;
+}
 
 /**
  * The flames are one volume, cut into slices that always face the camera. Every
@@ -356,7 +380,8 @@ void main() {
   // instead of ending on a row of steps. Only the depth varies, or the flames themselves would look grainy.
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
   vec4 clip = projectionMatrix * vec4(vView + vViewAway * jitter, 1.0);
-  gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
+  float safeW = clip.w < 0.0 ? min(clip.w, -1e-6) : max(clip.w, 1e-6);
+  gl_FragDepth = clamp(clip.z / safeW * 0.5 + 0.5, 0.0, 1.0);
   vec3 p = vFire;
   if (p.y < 0.0 || p.y > 2.95 || dot(p.xz, p.xz) > 1.45) discard;
   float t = uTime;
@@ -521,7 +546,7 @@ function createHearthMaterial(
         float tbLive = smoothstep(0.46, 0.74, tbNoise3(tbP * 4.1 + 41.0) * 0.7 + tbLump * 0.4 - smoothstep(0.35, 0.95, tbR) * 0.30);
         float tbGlow = tbLive * (smoothstep(0.50, 0.80, tbGrit) * 0.75 + tbVein * 0.40 * smoothstep(0.35, 0.65, tbGrit)) * tbBreath;
         tbGlow += tbHot * (0.10 + 0.34 * smoothstep(0.30, 0.75, tbPatch) + 0.30 * tbGrit * tbLump) * tbBreath * (1.0 - smoothstep(0.55, 1.0, tbR));
-        if (tbR > 0.80 + 0.34 * tbLump * (0.45 + tbGrit)) discard;
+        bool tbDiscardAsh = tbR > 0.80 + 0.34 * tbLump * (0.45 + tbGrit);
         float tbHeight = tbLump * 0.055 + tbNoise3(tbP * 15.0) * 0.022 + tbGrit * 0.009;`,
       coal: /* glsl */ `
         // x: own seed, y: how hot this piece is, z: 0 at the heart of the piece, 1 on its corners.
@@ -536,7 +561,7 @@ function createHearthMaterial(
         tbCol *= 1.0 - 0.7 * tbCrack;
         float tbBreath = 0.66 + 0.34 * sin(uHTime * mix(0.9, 1.9, vLog.x) + tbSeed) * sin(uHTime * 0.61 + tbSeed * 1.7);
         // Light comes up between the pieces, so the undersides glow and the crowns stay dark.
-        float tbUnder = smoothstep(0.25, -0.75, tbN.y);
+        float tbUnder = 1.0 - smoothstep(-0.75, 0.25, tbN.y);
         float tbBroken = smoothstep(0.42, 0.68, tbNoise3(tbP * 31.0 + tbSeed * 3.0));
         float tbGlow = (1.0 - smoothstep(0.0, 0.16, tbSplit)) * (0.10 + 0.40 * vLog.y) * tbBroken;
         tbGlow += tbUnder * (0.30 + 0.55 * vLog.y) * (0.55 + 0.7 * tbGrit);
@@ -581,6 +606,8 @@ function createHearthMaterial(
         reflectedLight.directDiffuse = mix(vec3(dot(reflectedLight.directDiffuse, vec3(0.3, 0.6, 0.1))), reflectedLight.directDiffuse, ${kind === 'ash' ? '0.25' : '0.55'});
         reflectedLight.directDiffuse /= 1.0 + 3.2 * max(reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g);
         reflectedLight.directSpecular *= 0.15;`);
+    if (kind === 'ash') shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>', 'if (tbDiscardAsh) discard;\n#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => `tb-hearth-${kind}`;
   return material;
@@ -854,7 +881,7 @@ float heap(vec3 q) { return tbNoise3(q) * 0.64 + tbNoise3(q * 2.07 + 5.1) * 0.36
 void main() {
   float y = vUv.y * uHeight;
   float x = (vUv.x * 2.0 - 1.0) * uHalfWidth;
-  float radius = mix(uRadius0, uRadius1, pow(vUv.y, 0.65));
+  float radius = mix(uRadius0, uRadius1, pow(max(vUv.y, 0.0), 0.65));
   float yy = y - uTime * uRise;
   // Billowing silhouette. Each side varies on its own; the centre line stays fixed.
   float side = x < 0.0 ? -7.3 : 7.3;
@@ -1005,15 +1032,10 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     solid('logs', mergeGeometries(wood)!, createHearthMaterial('log', shared));
   }
 
-  const slices = 34;
   const flameGeometry = new THREE.InstancedBufferGeometry();
   flameGeometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   flameGeometry.setIndex([0, 1, 2, 0, 2, 3]);
-  // All flames lie within 1.2 of the axis, so the slices can stand closer than the ball is deep.
-  const depth = 0.80;
-  flameGeometry.setAttribute('aSlice', new THREE.InstancedBufferAttribute(
-    Float32Array.from({ length: slices }, (_, i) => ((i + 0.5) / slices * 2 - 1) * depth), 1));
-  flameGeometry.instanceCount = slices;
+  flameGeometry.setAttribute('aSlice', new THREE.InstancedBufferAttribute(new Float32Array(FULL_SLICES), 1));
   flameGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, FLAME_CENTRE, 0), FLAME_REACH * 1.2);
   const flames = new THREE.Mesh(flameGeometry, new THREE.ShaderMaterial({
     ...PREMULTIPLIED,
@@ -1024,9 +1046,10 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     uniforms: {
       uTime, uIntensity,
       uSeed: { value: (seed * 3.71) % 50 },
-      uSliceDepth: { value: (2 * depth * FLAME_REACH) / slices },
+      uSliceDepth: { value: 0 },
     },
   }));
+  setFireSlices(flames, false);
   flames.name = 'flames';
   flames.renderOrder = 20;
   fire.add(flames);
@@ -1795,7 +1818,7 @@ export function createVolumetricSunbeamMaterial(
         float len = length(vPerp);
         float facing = abs(dot(normalize(vNormalW), vPerp / max(len, 1e-3)));
         float soft = pow(facing, uSoftness) * smoothstep(0.02, 0.30, len);
-        float along = smoothstep(0.0, 0.10, vAlong) * pow(1.0 - vAlong, 0.9);
+        float along = smoothstep(0.0, 0.10, vAlong) * pow(max(1.0 - vAlong, 0.0), 0.9);
         float streak = tbFbm3(vec3(vWorld.xz * 0.35, uSeed * 7.0) + vAxis * uTime * 0.02);
         float motes = tbFbm3(vWorld * 1.1 + vec3(uTime * 0.05, -uTime * 0.03, uTime * 0.04));
         float air = mix(1.0, 0.35 + 1.3 * streak * (0.45 + 1.1 * motes), uDust);

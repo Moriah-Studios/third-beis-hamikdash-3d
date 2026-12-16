@@ -84,7 +84,7 @@ export interface LiveWindow {
 
 export interface DailyAvodahSlot extends LiveWindow {
   id: DailyAvodahSlotId
-  /** The light that suits the slot. `LiveMikdashMoment.lighting` follows the clock instead. */
+  /** The light of the slot. In the daily service `LiveMikdashMoment.lighting` is this one. On Yom Kippur and at the events it follows the clock. */
   lighting: LiveLightingPreset
   title: LiveText
   description: LiveText
@@ -411,7 +411,7 @@ export const DAILY_AVODAH_SLOTS: readonly DailyAvodahSlot[] = [
     fallbackStageIndex: 0, fallbackStageId: 'terumas_hadeshen',
   },
   {
-    id: 'daily_terumas_hadeshen', ...span('04:30', '05:14'), lighting: 'tamid_morning',
+    id: 'daily_terumas_hadeshen', ...span('04:30', '05:14'), lighting: 'twilight',
     title: text('The first lottery and Terumas HaDeshen', 'הפיס הראשון ותרומת הדשן'),
     description: text(
       'The Kohanim who have immersed draw lots. The one chosen washes at the Kiyor, goes up by the light of the altar fire and takes a pan of spent coals.',
@@ -628,22 +628,41 @@ const on = (month: number, first: number, last = first) =>
 
 const isSukkos = on(TISHREI, 15, 21)
 const isYomKippur = on(TISHREI, 10)
+const isErevPesach = on(NISSAN, 14)
+
+/** Shabbos, and the days of Yom Tov on which the Torah forbids work: the first and the seventh of Pesach, Shavuos, Rosh HaShanah, Yom Kippur, the first of Sukkos and Shemini Atzeres. Vayikra 23. */
+export function isHolyDay(date: HebrewDate): boolean {
+  const { month, day } = date
+  return date.isShabbos || date.dayOfWeek === 6
+    || (month === NISSAN && (day === 15 || day === 21))
+    || (month === SIVAN && day === 6)
+    || (month === TISHREI && (day === 1 || day === 2 || day === 10 || day === 15 || day === 22))
+}
+
+/** On Erev Pesach the afternoon Tamid comes an hour early, and the Korban Pesach follows it. Pesachim 5:1. */
+const EREV_PESACH_TAMID = {
+  ...span('13:30', '14:29'),
+  description: text(
+    'On Erev Pesach the afternoon Tamid is slaughtered at seven and a half hours of the day and offered at eight and a half. When that day is a Friday, it is an hour earlier still. The Korban Pesach follows the Tamid.',
+    'בערב פסח נשחט תמיד של בין הערביים בשבע שעות ומחצה וקרב בשמונה ומחצה. חל ערב פסח בערב שבת, מקדימים עוד שעה. הפסח נשחט אחרי התמיד.',
+  ),
+}
 
 /** In order of precedence. The first event with a stage for the hour is the one that is shown. */
 const EVENT_RULES: readonly LiveEventRule[] = [
   {
     eventId: 'pesach', heading: text('Erev Pesach · Korban Pesach', 'ערב פסח · קרבן פסח'), falls: on(NISSAN, 14),
     stages: [
-      at('12:00', '13:29', 'pesach_three_groups',
+      at('14:30', '15:29', 'pesach_three_groups',
         text('Three groups fill the Azarah', 'שלוש כיתות ממלאות את העזרה'),
         text('Mishnah Pesachim 5:5', 'משנה פסחים ה, ה')),
-      at('13:30', '14:59', 'pesach_mizrakim',
+      at('15:30', '16:14', 'pesach_mizrakim',
         text('Rows of silver and golden bowls', 'שורות של מזרקי כסף וזהב'),
         text('Mishnah Pesachim 5:5–6', 'משנה פסחים ה, ה–ו')),
-      at('15:00', '16:29', 'pesach_hallel',
+      at('16:15', '16:59', 'pesach_hallel',
         text('Hallel over every group', 'הלל על כל כת'),
         text('Mishnah Pesachim 5:7', 'משנה פסחים ה, ז')),
-      at('16:30', '17:59', 'pesach_maklos',
+      at('17:00', '17:59', 'pesach_maklos',
         text('Hooks and staves', 'אונקליות ומקלות'),
         text('Mishnah Pesachim 5:9', 'משנה פסחים ה, ט')),
     ],
@@ -788,7 +807,8 @@ const EVENT_RULES: readonly LiveEventRule[] = [
   {
     eventId: 'shabbos_lechem', heading: text('Shabbos · Lechem HaPanim', 'שבת · לחם הפנים'), falls: hd => hd.isShabbos,
     stages: [
-      at('18:00', '07:59', 'shabbos_entering_watch',
+      // The watches change on Shabbos morning, so the night before belongs to the daily service.
+      at('06:00', '07:59', 'shabbos_entering_watch',
         text('The entering watch', 'המשמר הנכנס'),
         text('Mishnah Sukkah 5:8; Bavli Berachos 12a', 'משנה סוכה ה, ח; בבלי ברכות יב ע״א')),
       at('08:00', '11:59', 'shabbos_lechem_exchange',
@@ -858,8 +878,10 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
   })
 
   const yomKippur = isYomKippur(hebrewDate)
+  const erevPesach = isErevPesach(hebrewDate)
+  const earlyTamid = erevPesach && contains(EREV_PESACH_TAMID, minute)
   const yovelYear = isYovelYear(hebrewDate.year)
-  const shown = yomKippur ? undefined : current[0]
+  const shown = yomKippur || earlyTamid ? undefined : current[0]
   const also: LiveRelatedEvent[] = current
     .filter(candidate => candidate !== shown)
     .map(({ rule, stage }) => ({ eventId: rule.eventId, stageId: stage.stageId, title: rule.heading }))
@@ -885,8 +907,11 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
     notes,
     isYovelYear: yovelYear,
   }
-  const windowOf = ({ start, end, startMinute, endMinute }: LiveWindow): LiveWindow =>
-    ({ start, end, startMinute, endMinute })
+  const windowOf = ({ start, end, startMinute, endMinute }: LiveWindow): LiveWindow => {
+    // What comes before the early Tamid of Erev Pesach ends when that begins.
+    const cut = erevPesach && startMinute < EREV_PESACH_TAMID.startMinute && endMinute >= EREV_PESACH_TAMID.startMinute
+    return cut ? span(start, '13:29') : { start, end, startMinute, endMinute }
+  }
 
   if (yomKippur) {
     const stage = YOM_KIPPUR_STAGES.find(candidate => contains(candidate, minute))!
@@ -904,11 +929,13 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
     }
   }
 
-  const slotIndex = DAILY_AVODAH_SLOTS.findIndex(candidate => contains(candidate, minute))
+  const slotIndex = DAILY_AVODAH_SLOTS.findIndex(candidate =>
+    earlyTamid ? candidate.id === 'daily_afternoon_tamid_menorah' : contains(candidate, minute))
   const slot = DAILY_AVODAH_SLOTS[slotIndex >= 0 ? slotIndex : 0]!
   return {
-    ...base, kind: 'sequence', sequenceId: 'tamid', dailySlotId: slot.id, description: slot.description,
+    ...base, kind: 'sequence', sequenceId: 'tamid', dailySlotId: slot.id, description: earlyTamid ? EREV_PESACH_TAMID.description : slot.description,
+    lighting: slot.lighting,
     stageId: slot.id, stageIndex: slotIndex >= 0 ? slotIndex : 0,
-    window: windowOf(slot), heading: text('The daily Avodah', 'עבודת היום במקדש'), title: slot.title, source: slot.source,
+    window: windowOf(earlyTamid ? EREV_PESACH_TAMID : slot), heading: text('The daily Avodah', 'עבודת היום במקדש'), title: slot.title, source: slot.source,
   }
 }

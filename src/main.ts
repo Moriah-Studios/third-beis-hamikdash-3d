@@ -28,6 +28,7 @@
 import './styles/main.css';
 import * as THREE from 'three';
 import { buildKohanim } from './builders/kohanim';
+import type { HarHabayisLifeController } from './builders/harHabayisLife';
 import type { FestivalStagingController } from './builders/festivalStaging';
 import type { PresentDayMode, PresentDayMountController } from './builders/presentDayMount';
 import { buildSacredVessels } from './builders/sacredVessels';
@@ -46,7 +47,7 @@ import type { SequenceId, SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_MAP } from './data/sources';
-import { TIMES_OF_DAY, TempleEngine } from './engine/scene';
+import { TIMES_OF_DAY, TempleEngine, freezeStaticTransforms } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
 import type { VRController } from './engine/vrController';
@@ -362,7 +363,9 @@ async function boot(): Promise<Temple> {
   const ui = document.getElementById('ui');
   if (!container || !ui) throw new Error('index.html must contain #app and #ui');
 
-  const fonts = Promise.all([
+  // Paint while the browser fetches fonts, the calendar and photographs.
+  const attachMarbles = prepareMarbles(() => new MarbleWorker());
+  const fonts = Promise.allSettled([
     document.fonts.load('500 16px "Cinzel Variable"'),
     document.fonts.load('400 16px "Cormorant Garamond Variable"'),
     document.fonts.load('italic 400 16px "Cormorant Garamond Variable"'),
@@ -397,28 +400,22 @@ async function boot(): Promise<Temple> {
   };
   const askedEvent = startId || startLive ? null : FESTIVAL_IDS.find((id) => id === params.get('event')) ?? null;
   // Without its library the app opens as if the address had named no festival.
-  const startEvent = askedEvent && await loadEvents().then(() => askedEvent, (error: unknown) => {
+  const eventTask = askedEvent && loadEvents().then(() => askedEvent, (error: unknown) => {
     console.error(error);
     return null;
   });
   // Without the calendar or the festival of the day the app opens with the film.
-  const startMoment = startLive ? await loadSchedule().then(async (live) => {
+  const momentTask = startLive ? loadSchedule().then(async (live) => {
     if (live.kind === 'event') await loadEvents();
     return live;
   }).catch((error: unknown) => {
     console.error(error);
     return null;
   }) : null;
-  const startGuide: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
-  const startStage = startGuide ? stageIndex(startGuide, startMoment?.stageId ?? params.get('stage') ?? 0, startEra) : 0;
-  const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
-    : startLighting ?? lightingAt(startTime, startEra));
   status(t(lang, 'loadingMountain'));
-  // Start painting before WebGL setup. The inline worker needs no separate fetch.
-  const attachMarbles = prepareMarbles(() => new MarbleWorker());
   const engine = new TempleEngine({
     container,
-    timeOfDay: firstLight,
+    timeOfDay: null,
     pixelRatio: deterministic ? 1 : undefined,
     terrain: { keepClear: inStream },
     // The engine reads `?q=` by itself and defaults to 'low'.
@@ -429,8 +426,15 @@ async function boot(): Promise<Temple> {
   const materials = engine.materials;
 
   status(t(lang, 'loadingMaterials'));
+  const photos = loadPhotorealisticTextures(materials, engine.renderer);
   const marbles = attachMarbles(materials, engine.renderer);
-  const skinMaps = await loadPhotorealisticTextures(materials, engine.renderer);
+  const [startEvent, startMoment] = await Promise.all([eventTask, momentTask]);
+  const startGuide: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
+  const startStage = startGuide ? stageIndex(startGuide, startMoment?.stageId ?? params.get('stage') ?? 0, startEra) : 0;
+  const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
+    : startLighting ?? lightingAt(startTime, startEra));
+  engine.setTimeOfDay(firstLight);
+  const skinMaps = await photos;
 
   status(t(lang, 'loadingHouse'));
   const architecture = buildTempleArchitecture(materials);
@@ -447,10 +451,21 @@ async function boot(): Promise<Temple> {
   // parent also covers eras and sequence figures loaded while it is hidden.
   const temples = new THREE.Group();
   engine.scene.add(temples);
+  temples.matrixAutoUpdate = false;
   for (const module of modules) {
     temples.add(module.group);
     engine.addAnimated(module);
     engine.visibility.add(module.group);
+  }
+  // Keep every shittah-controlled area, effect and figure live. Only the
+  // workshop's solid vessels are fixed, its flames are siblings of the solids.
+  freezeStaticTransforms(architecture.group, new Set([
+    'ulam_steps_10', 'Gizrah and Binyan Achorai', 'the House', 'Kodesh HaKodashim', 'spring',
+  ]));
+  const solids = vessels.group.getObjectByName('Sacred vessels');
+  if (solids) {
+    vessels.group.matrixAutoUpdate = false;
+    freezeStaticTransforms(solids, new Set(['menorah_straight', 'kevesh_south', 'incense_altar_shmos']));
   }
   engine.onAtmosphere((state) => vessels.setAtmosphere?.(state));
   const beams = addHeichalBeams(engine, architecture.group);
@@ -484,12 +499,28 @@ async function boot(): Promise<Temple> {
   // Camera, HUD and share links change synchronously. A first import applies
   // the *current* state, even if the viewer switched away while it loaded.
   const pending = new Set<Promise<void>>();
+  const tracked = new WeakSet<Promise<void>>();
+  // These loads start lazily, inside setEra/setMode. Exact capture waits for
+  // the resulting geometry. Live viewing can draw the procedural stand-ins.
+  const trackAssets = (ready: Promise<void>): void => {
+    if (tracked.has(ready)) return;
+    tracked.add(ready);
+    const task = ready.then(() => {
+      engine.visibility.invalidateShadows();
+      if (!deterministic && started) draw(false);
+    }).finally(() => pending.delete(task));
+    if (deterministic) pending.add(task);
+  };
+  const waitForScene = async (): Promise<void> => {
+    // Resolving a module may have started another load.
+    while (pending.size) await Promise.all(pending);
+  };
   function onDemand<T>(load: () => Promise<T>, apply: (controller: T) => void) {
     let controller: T | undefined;
     let loading: Promise<void> | undefined;
     const show = (loaded: T): void => {
       apply(loaded);
-      // The engine watches the Third Temple only. What else comes or goes needs a new shadow map.
+      // A controller can change casters outside the visibility set, too.
       engine.visibility.invalidateShadows();
     };
     return (needed: boolean): void => {
@@ -516,7 +547,9 @@ async function boot(): Promise<Temple> {
     if (third) {
       thirdTemple.push(extra.group);
       extra.group.visible = era === 'bayis_shlishi';
-      engine.visibility.add(extra.group);
+      // Service figures and rites are added and removed as the stage changes.
+      if ('eraGroup' in extra) engine.visibility.watchChildren(extra.group, { earlier: false });
+      else engine.visibility.add(extra.group);
     }
     temples.add(extra.group);
     engine.addAnimated(extra);
@@ -533,21 +566,30 @@ async function boot(): Promise<Temple> {
       controller.applyShittah(shittah);
       controller.setSequenceActive(openAvodah() !== null);
       controller.setEra(era);
+      trackAssets(controller.ready);
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
       if (openFestival()) syncFestival(false);
     },
   );
+  let life: HarHabayisLifeController | undefined;
+  const syncLifeVisibility = (): void => {
+    const visible = engine.visibility.exteriorVisible && today === 'off' && !openFestival()
+      && openAvodah() !== 'yom_kippur' && !(following && moment && schedule?.isHolyDay?.(moment.hebrewDate));
+    life?.setVisible(visible);
+  };
+  // After this frame's portal test, before shadows and animateVisible(). The
+  // first frame back outdoors therefore gets the current absolute film time.
+  engine.visibility.onExteriorChange = syncLifeVisibility;
   const syncLife = onDemand(
     async () => {
-      const life = attach((await import('./builders/harHabayisLife')).buildHarHabayisLife(materials), false);
-      engine.onAtmosphere(() => life.setTimeOfDay(engine.timeOfDay));
-      return life;
+      const outdoors = attach((await import('./builders/harHabayisLife')).buildHarHabayisLife(materials), false);
+      engine.onAtmosphere(() => outdoors.setTimeOfDay(engine.timeOfDay));
+      return outdoors;
     },
-    (life) => {
-      life.setEra(era);
-      // Keep everyday Har HaBayis life running alongside normal viewing AND Daily Avodah
-      // for a full living Beis HaMikdash simulation; yield to festivals and Today's Mount.
-      life.setVisible(!openFestival() && today === 'off');
+    (outdoors) => {
+      life = outdoors;
+      syncLifeVisibility();
+      outdoors.setEra(era);
     },
   );
   const inEarlierEra = (): boolean => era !== 'bayis_shlishi';
@@ -623,6 +665,7 @@ async function boot(): Promise<Temple> {
     ({ mount, landmarks }) => {
       if (mount.getMode() !== today) {
         mount.setMode(today, era);
+        trackAssets(mount.ready);
         engine.terrain?.setPlatformVisible(today !== 'present_only');
         // The dome and the sanctuary occupy the same space. Keep the dome
         // legible through the roof without drawing every wall through it.
@@ -771,6 +814,7 @@ async function boot(): Promise<Temple> {
     if (untouched && moved) goLive();
     else if (untouched) film.setLighting(next.lighting);
     else if (moved) following = false;
+    syncLifeVisibility();
   };
 
   /** A reload opens the festival in view again. The address of any other view stays as it was opened. */
@@ -906,7 +950,7 @@ async function boot(): Promise<Temple> {
     engine.render();
   };
   const settleScene = async (): Promise<void> => {
-    while (pending.size) await Promise.all(pending);
+    await waitForScene();
     settle();
   };
   const refresh = () => {
@@ -1034,7 +1078,7 @@ async function boot(): Promise<Temple> {
     if (engine.renderer.xr.isPresenting) return;
     engine.resize();
     film.refresh();
-    refresh();
+    if (started) refresh();
   };
   window.addEventListener('resize', resize);
   engine.resize();
@@ -1054,7 +1098,7 @@ async function boot(): Promise<Temple> {
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
   }
-  await Promise.all(pending);
+  await waitForScene();
   film.land();
   const [at, look] = [point('at'), point('look')];
   if (at) {
@@ -1067,10 +1111,10 @@ async function boot(): Promise<Temple> {
     film.land();
   }
   await marbles;
-  await fonts;
-  await document.fonts.ready;
+  await Promise.allSettled([fonts, document.fonts.ready]);
   started = true;
-  refresh();
+  settle();
+  draw(deterministic);
   document.body.classList.add('is-ready');
 
   if (!deterministic) {

@@ -1,6 +1,6 @@
 # Torah sources for the Third Beis HaMikdash
 
-[Explore the model](https://shliachtx.github.io/third-beis-hamikdash-3d/) · [README](../README.md) · [Plan and sections](TORAH_SPEC.md) · [Explorer data](../src/data/sources.ts)
+[Explore the model](https://mikdash.farbreng.org/) · [README](../README.md) · [Plan and sections](TORAH_SPEC.md) · [Explorer data](../src/data/sources.ts)
 
 Follow the approach through the gates, then compare the fittings, clothes and actions at each station. Each citation explains what the passage contributes. Links open at the first verse, mishnah, halachah or folio named. The Greek step count and Rambam’s Menorah drawing link to discussions of the readings.
 
@@ -31,6 +31,10 @@ Follow the approach through the gates, then compare the fittings, clothes and ac
 **[Avodah](#avodah)** · 10 entries
 
 [Ketores](#avodah_ketores) · [Hatavas HaNeiros](#avodah_menorah) · [Shabbos](#avodah_shulchan) · [Three fires and the daily Tamid](#avodah_mizbeach) · [Ascending the ramp](#avodah_ramp) · [Carrying the Mizrak](#avodah_mizrak) · [Kiddush Yadayim VeRaglayim](#avodah_kiyor) · [Birchas Kohanim](#avodah_birchas_kohanim) · [Chatzotzros](#avodah_chatzotzros) · [Shomrei HaMikdash](#avodah_guards)
+
+**[Everyday life on Har HaBayis](#everyday)** · 10 entries
+
+[The way round and the mourners](#har_hakafah_pilgrims) · [The Great Sanhedrin](#har_sanhedrin_71) · [The courts of 23](#har_courts_23) · [The thirteen Shofaros](#har_thirteen_shofaros) · [The Wood Chamber](#har_wood_chamber) · [The Nazirite Chamber](#har_nazir_chamber) · [The Metzora at Nikanor Gate](#har_metzora_nikanor) · [Individual offerings and the Sotah](#har_sotah_kinnim) · [Torah in the porticoes](#har_torah_porticoes) · [The watch of 24 posts](#har_watch_24_posts)
 
 [Film chapter references](#film)
 
@@ -1134,6 +1138,149 @@ Two Kohanim stand inside the eastern entry and two Levi’im in the northern out
 
 [Back to the index](#find-a-detail)
 
+<a id="everyday"></a>
+
+## Everyday life on Har HaBayis · חיי יום יום בהר הבית
+
+Ten moving stations show what went on around the daily service. All ten are in the four built Temples. The Mishkan and Shiloh have the last four. Everyone goes barefoot, and only the Ish Har HaBayis carries a staff (Mishnah Berachos 9:5, Mishnah Middos 1:2, Rambam, Hilchos Beis HaBechirah 7:2). The [station data](../src/data/harHabayisLife.ts) holds the same entries in English and Hebrew.
+
+<a id="har_hakafah_pilgrims"></a>
+
+### Circumambulation of Har HaBayis & Comforting Mourners · הקפת הר הבית · דרך ימין ואבלים
+
+All who entered Har HaBayis walked counterclockwise to the right and exited to the left — except a mourner or one under a ban (Menudeh), who walked to the left so that passing visitors would stop and ask what befell him. They blessed the mourner: "May He Who dwells in this House comfort you." They blessed the Menudeh: "May He put it into your heart to listen to the words of your colleagues so they bring you near."
+
+**Outer Court walkway · Counterclockwise (to the right)**
+
+- Mishnah Middos 2:2 — All who enter Har HaBayis enter to the right, go around, and leave to the left, except one to whom something happened, who walks to the left. The blessing of the Menudeh follows the words of Rabbi Yosi.
+- Rambam, Hilchos Beis HaBechirah 7:3 — The way round to the right, and the blessings for the mourner and the Menudeh.
+
+**Reading used here.** Twelve pairs of pilgrims and four mourners go round by day. The scene does not show a Menudeh. The length of the way and the pace are choices of the model.
+
+<a id="har_sanhedrin_71"></a>
+
+### Great Sanhedrin of 71 in Lishkas HaGazis · סנהדרין גדולה בלשכת הגזית
+
+The Supreme Court of seventy-one elders sat daily in a semicircle inside Lishkas HaGazis from the morning Tamid until the afternoon Tamid, with two scribes recording arguments for acquittal and conviction and three rows of disciples facing the bench.
+
+**71 judges · Semicircle · 2 scribes · 3 rows of students**
+
+- Mishnah Sanhedrin 4:3–4 — The Sanhedrin sat like half a round threshing floor so all judges saw one another, with two scribes before them and three rows of scholars.
+- Mishnah Middos 5:4 — Lishkas HaGazis: there the Great Sanhedrin of Israel sat and judged the priesthood.
+- Bavli Sanhedrin 88b — Daily session hours from the morning Tamid through the afternoon Tamid.
+
+**Reading used here.** In the Third House, the First House and the House of Ezra the chamber is cut open, so that the court can be seen. In the House of Herod the court sits in the chamber of the model.
+
+<a id="har_courts_23"></a>
+
+### Courts of 23 at the Mount & Azarah Gates · בתי דין של עשרים ושלושה בפתחי הר הבית והעזרה
+
+Two smaller Sanhedrins of twenty-three judges sat every weekday — one at the entrance to Har HaBayis and one at the entrance to the Azarah — hearing halachic inquiries from across the land and referring unresolved questions upward to Lishkas HaGazis.
+
+**23 judges each · Pesach Har HaBayis & Pesach HaAzarah**
+
+- Mishnah Sanhedrin 11:2 — Three courts sat in Jerusalem: one at the entrance to Har HaBayis, one at the entrance to the Azarah, and the Great Sanhedrin in Lishkas HaGazis.
+- Rambam, Hilchos Mamrim 1:4 — How legal questions ascend from local courts to the gate courts and to the Great Court.
+
+**Reading used here.** Each court has 23 elders in a half circle, and three people who come to ask.
+
+<a id="har_thirteen_shofaros"></a>
+
+### Thirteen Shofaros Chests, Moneychangers & Nesachim Tokens · שלושה עשר שופרות ולשכת החותמות
+
+Thirteen narrow-necked donation chests stood in the court for half-shekel dues, bird offerings, wood, frankincense, golden vessels, and voluntary offerings. Nearby, visitors exchanged coins for pure Tyrian shekalim and bought tokens (Chosamos) to redeem wine, fine flour, and oil for libations.
+
+**13 trumpet-shaped chests · Coin & token tables**
+
+- Mishnah Shekalim 6:5 — Thirteen trumpet-shaped chests stood in the Temple, each inscribed with its designated offering.
+- Mishnah Shekalim 5:3–4 — Four seals in the Temple: calf, ram, kid, and sinner — visitors paid for a seal and received their exact flour, oil, and wine libations.
+- Mishnah Shekalim 1:3 — On the 25th of Adar, moneychangers set up their tables inside the Temple precincts.
+
+**Reading used here.** These sources do not say what the chests or the tokens were made of. The bronze colour of the chests and the jars for the tokens are artistic choices.
+
+<a id="har_wood_chamber"></a>
+
+### Daily Wood Inspection in Lishkas HaEitzim · תילוע העצים בלשכת העצים
+
+Every day, Kohanim with physical disqualifications sat in the Wood Chamber peeling bark and examining every log for woodworms. Any piece with a worm was set aside from the altar pyre, ensuring only pure, unblemished wood burned on the Mizbeiach. They were accustomed to use wood of fig, nut and oil-tree.
+
+**Northeast court chamber · Fig, nut & oil-tree logs**
+
+- Mishnah Middos 2:5 — Lishkas HaEitzim: there Kohanim with blemishes inspected the wood for worms, for any wood with a worm is unfit for the altar.
+- Mishnah Tamid 2:3 — All wood is fit for the pyre except olive and vine, but they were accustomed to use branches of fig, nut and oil-tree.
+- Rambam, Hilchos Issurei Mizbeiach 6:2 — Inspection of fresh and dried altar wood before it is brought to the Ma’arachah.
+
+**Reading used here.** The stacks have three colours for the fig, the nut and the oil tree (*etz shemen*), which is not the olive. The colours are artistic.
+
+<a id="har_nazir_chamber"></a>
+
+### Nazirite Chamber — Boiling the Shelamim & Shaving · לשכת הנזירים · בישול השלמים ושילוח השיער
+
+Upon completing their vow, Nazirites gathered in Lishkas HaNezirim, cooked their peace-offering ram in bronze cauldrons over open hearths, shaved their consecrated hair, and cast it into the fire beneath the pot.
+
+**Southeast court chamber · Hearth & bronze cauldron**
+
+- Mishnah Middos 2:5 — Lishkas HaNezirim: there Nazirites cooked their Shelamim, shaved their hair, and cast it under the pot.
+- Bamidbar 6:18 — The Nazirite shall shave his consecrated head at the doorway of the Tent of Meeting and place the hair upon the fire under the peace-offering.
+
+**Reading used here.** These sources do not say what the pot was made of. Its bronze, its shape, its chain and its beam are artistic choices.
+
+<a id="har_metzora_nikanor"></a>
+
+### Purification of the Metzora at Nikanor Gate · טהרת המצורע בשער ניקנור
+
+On the eighth day of purification, a healed Metzora stood outside the threshold of the Eastern Azarah Gate (Nikanor) and extended his right ear, right thumb, and right great toe inward so a Kohen standing inside the Azarah could apply the guilt-offering blood, and then the olive oil that he held in his left palm.
+
+**Gate threshold · Dam Asham & Log of Olive Oil**
+
+- Mishnah Negaim 14:8–10 — The Metzora stands at Nikanor Gate and puts his head, right hand and right foot inside. The Kohen applies the blood, and then oil that was poured into the palm.
+- Vayikra 14:14–18 — The Asham blood, and then oil from the Kohen’s left palm (14:15), upon the right ear, thumb, and great toe.
+
+**Reading used here.** One round shows the order of the places: from the left palm of the Kohen to the ear, the thumb and the great toe. It stands for both the blood and the oil. In the Mishkan and Shiloh the rite is at the gate of the court.
+
+<a id="har_sotah_kinnim"></a>
+
+### Individual Offerings (Kinnim, Todah) & Sotah at the Gate · קרבנות היחיד · קינים, תודה ומעמד סוטה
+
+Throughout every weekday, individuals arrived at the Azarah entrance carrying wicker cages of turtledoves and young pigeons (Kinnim), baskets of forty Todah thanksgiving loaves, and voluntary meal-offerings. The scene also shows a Kohen with the Sotah scroll and earthen water vessel at the Eastern Gate. That rite was rare, and it later ceased (Sotah 9:9).
+
+**Eastern Azarah steps · Bird offerings & thanksgiving loaves**
+
+- Mishnah Sotah 1:5, 2:2 — The Sotah is brought to the Eastern Gate (Nikanor); the Kohen takes water from the Kiyor in an earthen bowl, and earth from beneath a marble tile in the floor of the Heichal.
+- Mishnah Sotah 9:9 — When adulterers became many the bitter waters ceased, and Rabban Yochanan ben Zakkai ended the rite.
+- Vayikra 7:12–13 — Forty loaves of the Todah thanksgiving offering brought with the peace-offering.
+- Mishnah Kinnim 1:1 — Daily pairs of turtledoves and pigeons brought by new mothers and others for Olah and Chatas.
+
+**Reading used here.** A Kohen stands at a table with the scroll, the earthen bowl and a jug. The scene does not show a Sotah.
+
+<a id="har_torah_porticoes"></a>
+
+### Torah Teaching Circles in the Porticoes · שיעורי תורה בסטווים שבהר הבית
+
+In the shaded colonnades lining Har HaBayis, Sages sat teaching Torah to circles of pilgrims and Jerusalem residents — as Rabban Yochanan ben Zakkai taught in the shadow of the Heichal, turning the outer courts into a vibrant house of study all day long.
+
+**Outer Court colonnades · Sages & disciples**
+
+- Bavli Pesachim 26a — Rabban Yochanan ben Zakkai sat in the shadow of the Heichal and expounded Torah all day long.
+- Bavli Sanhedrin 11b — Rabban Gamliel sat on a step of Har HaBayis, with Yochanan the scribe standing before him, and sent letters to the communities of Israel.
+
+**Reading used here.** Two sages teach nine students each. Their places differ from era to era.
+
+<a id="har_watch_24_posts"></a>
+
+### 24-Post Shemiras HaMikdash & Levi Gatekeepers · שמירת המקדש · עשרים וארבעה משמרות ושוערים
+
+As an honor and awe for the Sanctuary, Kohanim kept watch at three interior stations and Levi’im stood guard at twenty-one gates and corners around Har HaBayis. By day they guided crowds through the gates; by night the Officer of the Temple Mount patrolled with blazing torches from post to post.
+
+**21 Levi’im posts · 3 Kohanim posts · Posts by night · gatekeepers by day**
+
+- Mishnah Middos 1:1–2 — Three places where Kohanim keep watch and twenty-one places where Levi’im keep watch; the Ish Har HaBayis makes his rounds with torches.
+- Rambam, Hilchos Beis HaBechirah 8:1–10 — The positive commandment to guard the Sanctuary through the night as a mark of royal reverence.
+
+**Reading used here.** By day the gatekeepers stand at the same 24 places and show people the way. The Third House has only three outer gates, so its five posts for the gates of Har HaBayis stand beside those three. Bamidbar 3:38 guides the posts before the gate of the Mishkan.
+
+[Back to the index](#find-a-detail)
+
 <a id="film"></a>
 
 ## Film chapter references
@@ -1142,21 +1289,21 @@ Each time opens the viewer at the chapter’s first frame. The source line cover
 
 | Seconds | Chapter | Lower-third references |
 |---:|---|---|
-| [0](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=0&autoplay=0) | Dawn over the Mount of Olives | Yechezkel 43:1–5, 45:2 · Middos 2:1 · Beis HaBechirah 5:1 |
-| [8](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=8&autoplay=0) | The Eastern Gate | Yechezkel 40:5–16, 22, 44:1–3 · Middos 2:3 · Yoma 38a |
-| [15](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=15&autoplay=0) | The Outer Court | Yechezkel 40:17–19, 23, 27, 46:21–24 · Radak on 40:17 |
-| [18](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=18&autoplay=0) | The Inner Court | Yechezkel 40:28–37, 44–47 · Middos 2:6 · Tamid 7:3 |
-| [23](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=23&autoplay=0) | Fire and ascent | Yechezkel 43:13–17 · Middos 3:1–4 · Tamid 2:1–5 · Avos 5:5 |
-| [32](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=32&autoplay=0) | Water and service | Shmos 30:18–21, 38:8 · Middos 3:6 · Yoma 37a · Zevachim 19b |
-| [34.7](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=34.7&autoplay=0) | The northern service area | Middos 3:5 · Tamid 3:5 · Shekalim 6:4 · Beis HaBechirah 5:14 |
-| [39](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=39&autoplay=0) | The entrance hall | Yechezkel 40:48–49 · Melachim I 7:15–22 · Middos 3:6–8 · Tamid 7:2 |
-| [45](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=45&autoplay=0) | The Holy Place | Yechezkel 41:1–2, 16–25 · Melachim I 6:4, 29–35 · Middos 4:1 |
-| [50.8](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=50.8&autoplay=0) | The golden lampstand | Shmos 25:31–40 · Menachos 28b–29a · Tamid 3:9 · Beis HaBechirah 3:1–12 |
-| [55.7](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=55.7&autoplay=0) | Incense in the Holy Place | Shmos 28:2–39, 30:1–10 · Tamid 6:2–3 · Klei HaMikdash 8:1–3 |
-| [60.8](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=60.8&autoplay=0) | The table of showbread | Shmos 25:23–30 · Vayikra 24:5–9 · Menachos 11:5–7 |
-| [63.4](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=63.4&autoplay=0) | Beyond the curtain | Yechezkel 41:3–4 · Shmos 25:10–22 · Melachim I 6:20–28 · Yoma 53b |
-| [70.2](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=70.2&autoplay=0) | Through the doors | Yechezkel 41:23–26 · Melachim I 6:31–35 · Middos 4:1 |
-| [73.4](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=73.4&autoplay=0) | Water from the threshold | Yechezkel 47:1–12 · Yoma 77b–78a · Middos 2:6 |
-| [85.5](https://shliachtx.github.io/third-beis-hamikdash-3d/?t=85.5&autoplay=0) | The House at twilight | Yechezkel 43:10–12, 45:2 · Middos 4:6–7 · Sukkah 51b |
+| [0](https://mikdash.farbreng.org/?t=0&autoplay=0) | Dawn over the Mount of Olives | Yechezkel 43:1–5, 45:2 · Middos 2:1 · Beis HaBechirah 5:1 |
+| [8](https://mikdash.farbreng.org/?t=8&autoplay=0) | The Eastern Gate | Yechezkel 40:5–16, 22, 44:1–3 · Middos 2:3 · Yoma 38a |
+| [15](https://mikdash.farbreng.org/?t=15&autoplay=0) | The Outer Court | Yechezkel 40:17–19, 23, 27, 46:21–24 · Radak on 40:17 |
+| [18](https://mikdash.farbreng.org/?t=18&autoplay=0) | The Inner Court | Yechezkel 40:28–37, 44–47 · Middos 2:6 · Tamid 7:3 |
+| [23](https://mikdash.farbreng.org/?t=23&autoplay=0) | Fire and ascent | Yechezkel 43:13–17 · Middos 3:1–4 · Tamid 2:1–5 · Avos 5:5 |
+| [32](https://mikdash.farbreng.org/?t=32&autoplay=0) | Water and service | Shmos 30:18–21, 38:8 · Middos 3:6 · Yoma 37a · Zevachim 19b |
+| [34.7](https://mikdash.farbreng.org/?t=34.7&autoplay=0) | The northern service area | Middos 3:5 · Tamid 3:5 · Shekalim 6:4 · Beis HaBechirah 5:14 |
+| [39](https://mikdash.farbreng.org/?t=39&autoplay=0) | The entrance hall | Yechezkel 40:48–49 · Melachim I 7:15–22 · Middos 3:6–8 · Tamid 7:2 |
+| [45](https://mikdash.farbreng.org/?t=45&autoplay=0) | The Holy Place | Yechezkel 41:1–2, 16–25 · Melachim I 6:4, 29–35 · Middos 4:1 |
+| [50.8](https://mikdash.farbreng.org/?t=50.8&autoplay=0) | The golden lampstand | Shmos 25:31–40 · Menachos 28b–29a · Tamid 3:9 · Beis HaBechirah 3:1–12 |
+| [55.7](https://mikdash.farbreng.org/?t=55.7&autoplay=0) | Incense in the Holy Place | Shmos 28:2–39, 30:1–10 · Tamid 6:2–3 · Klei HaMikdash 8:1–3 |
+| [60.8](https://mikdash.farbreng.org/?t=60.8&autoplay=0) | The table of showbread | Shmos 25:23–30 · Vayikra 24:5–9 · Menachos 11:5–7 |
+| [63.4](https://mikdash.farbreng.org/?t=63.4&autoplay=0) | Beyond the curtain | Yechezkel 41:3–4 · Shmos 25:10–22 · Melachim I 6:20–28 · Yoma 53b |
+| [70.2](https://mikdash.farbreng.org/?t=70.2&autoplay=0) | Through the doors | Yechezkel 41:23–26 · Melachim I 6:31–35 · Middos 4:1 |
+| [73.4](https://mikdash.farbreng.org/?t=73.4&autoplay=0) | Water from the threshold | Yechezkel 47:1–12 · Yoma 77b–78a · Middos 2:6 |
+| [85.5](https://mikdash.farbreng.org/?t=85.5&autoplay=0) | The House at twilight | Yechezkel 43:10–12, 45:2 · Middos 4:6–7 · Sukkah 51b |
 
 [Back to the index](#find-a-detail)

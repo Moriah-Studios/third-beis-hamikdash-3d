@@ -19,7 +19,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   GLSL_NOISE, GLSL_WORLD_POSITION, animationVisible, createSunbeamGeometry, createVolumetricSunbeamMaterial, markShore,
-  mendNormals, seededRandom,
+  mendNormals, seededRandom, setFireSlices,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV, createMaterialLibrary } from '../materials/textures';
@@ -383,8 +383,13 @@ const GLSL_HORIZON = /* glsl */ `
 uniform vec3 uGlowDirection;
 uniform vec3 uHorizonSun;
 uniform vec3 uHorizonAnti;
+float tbHorizonCosine(vec3 d) {
+  vec2 eye = d.xz / max(length(d.xz), 1e-6);
+  vec2 glow = uGlowDirection.xz / max(length(uGlowDirection.xz), 1e-6);
+  return clamp(dot(eye, glow), -1.0, 1.0);
+}
 vec3 tbHorizon(vec3 d) {
-  float g = dot(normalize(d.xz + vec2(1e-5)), normalize(uGlowDirection.xz + vec2(1e-5)));
+  float g = tbHorizonCosine(d);
   return mix(uHorizonAnti, uHorizonSun, pow(g * 0.5 + 0.5, 3.5));
 }
 `;
@@ -524,7 +529,7 @@ function createSkyDome(uniforms: SkyUniforms, radius: number): THREE.Mesh<THREE.
  * Bake image-based light for one preset: the sky above, and a sunlit
  * limestone court below, so metal reflects warm stone and not a black floor.
  */
-function bakeEnvironment(pmrem: THREE.PMREMGenerator, sky: SkyUniforms): THREE.WebGLRenderTarget {
+function bakeEnvironment(pmrem: THREE.PMREMGenerator, sky: SkyUniforms, size: number): THREE.WebGLRenderTarget {
   const uniforms: SkyUniforms = { ...sky, uDisc: { value: new THREE.Vector3(0, 1, 0) }, uTime: { value: 0 } };
   const scene = new THREE.Scene();
   const dome = createSkyDome(uniforms, 400);
@@ -567,7 +572,7 @@ function bakeEnvironment(pmrem: THREE.PMREMGenerator, sky: SkyUniforms): THREE.W
     wall.rotation.y = -a + Math.PI / 2;
     scene.add(wall);
   }
-  const target = pmrem.fromScene(scene, 0.015, 0.1, 1000);
+  const target = pmrem.fromScene(scene, 0.015, 0.1, 1000, { size });
   scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
   stone.dispose();
   dome.material.dispose();
@@ -682,7 +687,7 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
     #ifdef USE_FOG
       vec3 tbRay = vTbWorld - cameraPosition;
       float tbDist = length(tbRay);
-      vec3 tbDir = tbRay / tbDist;
+      vec3 tbDir = tbRay / max(tbDist, 1e-6);
       float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist);
       // Exact amount of an exponential layer between the eye and the ground.
       float tbEye = exp(-max(cameraPosition.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
@@ -693,7 +698,7 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
       float tbBank = 0.45 + 1.1 * tbFbm2(vTbWorld.xz * 0.0046 + vec2(uMistTime * 0.0035, uMistTime * 0.0012));
       float tbMist = 1.0 - exp(-uMist.w * max(tbDepth, 0.0) * tbBank);
       vec3 tbAir = tbHorizon(tbDir);
-      float tbToGlow = pow(max(dot(normalize(tbDir.xz), normalize(uGlowDirection.xz)), 0.0), 3.0);
+      float tbToGlow = pow(max(tbHorizonCosine(tbDir), 0.0), 3.0);
       vec3 tbGold = uMist.rgb * (0.62 + 0.55 * tbToGlow);
       // Far off, the mist takes the colour of the horizon, so the last hills still melt into the sky.
       tbGold = mix(tbGold, tbAir, smoothstep(900.0, 3600.0, tbDist));
@@ -780,12 +785,14 @@ function createFoliageMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.42, 1.46, 1.26), vLeaf * tbSilver * 0.55);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + vec3(0.018, 0.016, 0.010), tbFarLeaf * vLeaf);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        bool tbDiscardLeaf = false;
         if (vLeaf > 0.5) {
           float tbRim = abs(dot(normal, normalize(vViewPosition)));
-          if (tbLeafNoise * 0.85 + 0.12 > tbRim + 0.42) discard;
+          tbDiscardLeaf = tbLeafNoise * 0.85 + 0.12 > tbRim + 0.42;
           vec3 tbJit = vec3(tbNoise3(vTbWorld * 7.0), tbNoise3(vTbWorld * 7.0 + 19.0), tbNoise3(vTbWorld * 7.0 + 41.0)) - 0.5;
           normal = normalize(normal + tbJit * 1.5);
-        }`);
+        }`)
+      .replace('#include <opaque_fragment>', 'if (tbDiscardLeaf) discard;\n#include <opaque_fragment>');
     useAerialHaze(shader, sky);
   };
   material.customProgramCacheKey = () => 'tb-foliage';
@@ -989,7 +996,11 @@ export function buildJerusalemTerrain(
     }
     whole.setDrawRange(0, count);
     ground.visible = count > 0;
-    whole.index!.needsUpdate = true;
+    whole.index!.clearUpdateRanges();
+    if (count) {
+      whole.index!.addUpdateRange(0, count);
+      whole.index!.needsUpdate = true;
+    }
   });
 
   // Retaining walls: stacked stages, each 0.3 m wider than the one above.
@@ -1145,7 +1156,11 @@ export function buildJerusalemTerrain(
       }
       for (const mesh of versions) {
         mesh.visible = mesh.count > 0;
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceColor!.clearUpdateRanges();
         if (!mesh.visible) continue;
+        mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
+        mesh.instanceColor!.addUpdateRange(0, mesh.count * 3);
         mesh.instanceMatrix.needsUpdate = true;
         mesh.instanceColor!.needsUpdate = true;
       }
@@ -1424,10 +1439,100 @@ function requestedQuality(): QualityPreset | undefined {
 // Engine
 // ---------------------------------------------------------------------------
 
+/** WebGL extensions alone do not guarantee a renderable RGBA16F attachment. */
+function canRenderHalfFloat(gl: WebGL2RenderingContext): boolean {
+  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return false;
+  const binding = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+  const textureBinding = gl.getParameter(gl.TEXTURE_BINDING_2D);
+  const framebuffer = gl.createFramebuffer();
+  const texture = gl.createTexture();
+  try {
+    if (!framebuffer || !texture) return false;
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, 1, 1);
+    gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  } finally {
+    gl.bindTexture(gl.TEXTURE_2D, textureBinding);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, binding);
+    gl.deleteTexture(texture);
+    gl.deleteFramebuffer(framebuffer);
+  }
+}
+
+function targetOptions(renderer: THREE.WebGLRenderer, requested: number) {
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  let type: THREE.TextureDataType = THREE.UnsignedByteType;
+  let samples = 0;
+  if (renderer.capabilities.isWebGL2) {
+    try {
+      if (canRenderHalfFloat(gl)) type = THREE.HalfFloatType;
+      // Color and depth must agree. MAX_SAMPLES alone can exceed RGBA16F support.
+      const supported = (format: number): Int32Array =>
+        gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? [];
+      const depth = supported(gl.DEPTH_COMPONENT24);
+      for (const n of supported(type === THREE.HalfFloatType ? gl.RGBA16F : gl.RGBA8)) {
+        if (n > samples && n <= requested && depth.includes(n)) samples = n;
+      }
+    } catch {
+      // Some drivers reject the query. A single-sample target still works.
+      samples = 0;
+    }
+  }
+  return { type, samples };
+}
+
+/**
+ * Three r187 clamps even an explicit size of 128 to 256 and hardcodes
+ * HalfFloatType on both cubes. Adapt only this generator, before allocation.
+ * Its filter and the renderer derive the roughness levels from the actual size.
+ */
+function environmentGenerator(renderer: THREE.WebGLRenderer, type: THREE.TextureDataType): THREE.PMREMGenerator {
+  const generator = new THREE.PMREMGenerator(renderer) as THREE.PMREMGenerator & {
+    _cubeSize: number;
+    _setSize(size: number): void;
+    _allocateTarget(): THREE.WebGLCubeRenderTarget;
+    _getSourceTarget(depth?: boolean): THREE.WebGLCubeRenderTarget;
+  };
+  const setSize = generator._setSize.bind(generator);
+  generator._setSize = (size) => {
+    if (size === 128) generator._cubeSize = size;
+    else setSize(size);
+  };
+  if (type === THREE.UnsignedByteType) {
+    const allocate = generator._allocateTarget.bind(generator);
+    const source = generator._getSourceTarget.bind(generator);
+    const asBytes = (target: THREE.WebGLCubeRenderTarget) => {
+      target.texture.type = THREE.UnsignedByteType;
+      return target;
+    };
+    generator._allocateTarget = () => asBytes(allocate());
+    generator._getSourceTarget = (depth) => asBytes(source(depth));
+  }
+  return generator;
+}
+
+/** Only call for fixed scenery. Keep live subtrees and world propagation intact. */
+export function freezeStaticTransforms(root: THREE.Object3D, live?: ReadonlySet<string>): void {
+  root.updateMatrixWorld(true);
+  const freeze = (part: THREE.Object3D): void => {
+    const mesh = part as THREE.SkinnedMesh;
+    if (live?.has(part.name) || part instanceof THREE.LOD || part instanceof THREE.Bone || part instanceof THREE.Light
+      || mesh.isSkinnedMesh || mesh.morphTargetInfluences || part.animations.length || part.userData.worldBounds
+      || part.userData.detailErrors || part.userData.poseSource || mesh.material instanceof THREE.ShaderMaterial
+      || (mesh.material && 'update' in mesh.material)) return;
+    part.matrixAutoUpdate = false;
+    for (const child of part.children) freeze(child);
+  };
+  freeze(root);
+}
+
 export interface TempleEngineOptions {
   /** Element that receives the canvas. Default document.body. */
   container?: HTMLElement;
-  timeOfDay?: TimeOfDay;
+  /** Null defers the first environment bake while the live schedule loads. */
+  timeOfDay?: TimeOfDay | null;
   /** Vertical field of view in degrees. Default 42. */
   fov?: number;
   /** Default devicePixelRatio. The quality preset sets an upper limit. Use 1 for frame capture. */
@@ -1471,7 +1576,12 @@ export class TempleEngine {
   private readonly skyUniforms = createSkyUniforms();
   private readonly sky: ReturnType<typeof createSkyDome>;
   private readonly pmrem: THREE.PMREMGenerator;
-  private readonly environments = new Map<string | number, THREE.WebGLRenderTarget>();
+  private readonly environments = new Map<TimeOfDay | number, THREE.WebGLRenderTarget>();
+  private environmentKey: TimeOfDay | number = 'tamid_morning';
+  private environmentLight = PRESETS.tamid_morning;
+  private readonly stepLight = structuredClone(PRESETS.tamid_morning);
+  private contextLost = false;
+  private readonly contextEvents = new AbortController();
   private readonly effects = new Set<AnimatedEffect>();
   private readonly lightListeners = new Set<(state: AtmosphereState) => void>();
   private readonly animated = new Set<{
@@ -1513,6 +1623,7 @@ export class TempleEngine {
     this.container = container;
     this.fixedPixelRatio = options.pixelRatio;
     const initialQuality = options.quality ?? requestedQuality() ?? DEFAULT_QUALITY;
+    this.qualityPreset = initialQuality;
 
     this.renderer = new THREE.WebGLRenderer({
       // The composer does the multisampling. The canvas needs its own only when 'low' draws straight to it.
@@ -1522,17 +1633,22 @@ export class TempleEngine {
       preserveDrawingBuffer: isCapture(),
       powerPreference: 'high-performance',
     });
-    const canvasEl = this.renderer.domElement;
-    canvasEl.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
-    });
-    canvasEl.addEventListener('webglcontextrestored', () => {
-      for (const env of this.environments.values()) env.dispose();
-      this.environments.clear();
-      this.applyPreset(this.light, this.preset);
+    const targetFormat = targetOptions(this.renderer, samples);
+    const { domElement } = this.renderer;
+    const { signal } = this.contextEvents;
+    domElement.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      this.contextLost = true;
+    }, { signal });
+    domElement.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.visibility.bindShadowMap(this.renderer);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+      this.resetEnvironments();
       this.visibility.invalidateShadows();
       this.render();
-    });
+    }, { signal });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // Update the headset pose before our visibility pass, once per stereo frame.
     this.renderer.xr.cameraAutoUpdate = false;
@@ -1550,6 +1666,9 @@ export class TempleEngine {
     this.camera.position.set(150, 46, 96);
     this.camera.lookAt(-20, 14, 0);
 
+    // The scene is an identity container. Re-composing it would force every
+    // static descendant to multiply its world matrix on every pass.
+    this.scene.matrixAutoUpdate = false;
     this.receive(this.scene);
     this.scene.fog = new THREE.FogExp2(0xffffff, 0.0004);
     this.sky = createSkyDome(this.skyUniforms, SKY_RADIUS);
@@ -1566,33 +1685,31 @@ export class TempleEngine {
     this.visibility = new VisibilitySet(this.scene, this.renderer);
     this.visibility.exact = isCapture();
     this.visibility.fitShadow = (region) => this.fitShadow(region);
-    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.pmrem = environmentGenerator(this.renderer, targetFormat.type);
     this.materials = createMaterialLibrary(this.renderer);
     this.terrain = options.terrain === false
       ? null
       : buildJerusalemTerrain(this.materials, this.skyUniforms, options.terrain);
     if (this.terrain) {
       this.scene.add(this.terrain.group);
+      freezeStaticTransforms(this.terrain.group);
       this.visibility.add(this.terrain.group);
     }
     if (options.azarahBeams ?? true) this.addAzarahBeams();
 
-    // Guard HalfFloatType + MSAA render targets so devices without half-float color buffer
-    // support never render solid black when switching to Medium/High/Ultra quality.
-    const canHalfFloat = this.renderer.capabilities.isWebGL2
-      && (this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float'));
-    const safeSamples = this.renderer.capabilities.isWebGL2
-      ? Math.min(samples, this.renderer.capabilities.maxSamples ?? 0)
-      : 0;
-    const target = new THREE.WebGLRenderTarget(16, 16, {
-      type: canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
-      samples: safeSamples,
-    });
+    const target = new THREE.WebGLRenderTarget(16, 16, targetFormat);
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.contactShade = new ContactShadePass(this.scene, this.camera);
     this.composer.addPass(this.contactShade);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
+    if (targetFormat.type === THREE.UnsignedByteType) {
+      for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
+        ...this.bloom.renderTargetsVertical, this.contactShade.gtaoRenderTarget, this.contactShade.pdRenderTarget]) {
+        buffer.texture.type = THREE.UnsignedByteType;
+      }
+      this.contactShade.normalTexture.type = THREE.UnsignedByteType;
+    }
     // Ease in above the threshold, so highlights do not pop while the camera moves.
     (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
     // A glow has no fine detail, so half of the resolution in each direction is enough.
@@ -1605,9 +1722,8 @@ export class TempleEngine {
     this.output = new OutputPass();
     this.composer.addPass(this.output);
 
-    this.setTimeOfDay(timeOfDay);
-    this.qualityPreset = initialQuality;
-    this.setQuality(this.qualityPreset);
+    if (timeOfDay) this.setTimeOfDay(timeOfDay);
+    this.setQuality(initialQuality);
     this.update(0, 0);
   }
 
@@ -1617,7 +1733,14 @@ export class TempleEngine {
 
   /** Trade picture quality for speed. Takes effect in the next frame and may be called at any time. */
   setQuality(preset: QualityPreset): void {
+    const resizeSky = (this.qualityPreset === 'low') !== (preset === 'low');
     this.qualityPreset = preset;
+    if (resizeSky) {
+      this.resetEnvironments();
+      if (!this.visibility.exact) this.scene.traverse((part) => {
+        if (part instanceof THREE.Mesh && part.geometry.hasAttribute('aSlice')) setFireSlices(part, preset === 'low');
+      });
+    }
     const q = QUALITY[preset];
     const { shadow } = this.sun;
     const size = Math.min(q.shadowMap, this.renderer.capabilities.maxTextureSize);
@@ -1639,20 +1762,49 @@ export class TempleEngine {
     this.applyPreset(PRESETS[name], name);
   }
 
-  /** The light between two presets, 0..1. Reflections follow in fine steps, each baked once. */
+  /** The light between two presets, 0..1. Reflections follow in fine steps. */
   blendTimeOfDay(from: TimeOfDay, to: TimeOfDay, amount: number): void {
     const steps = 16;
     const step = Math.round(amount * steps);
     const key = step === 0 ? from : step === steps ? to : (TIMES_OF_DAY.indexOf(from) * TIMES_OF_DAY.length + TIMES_OF_DAY.indexOf(to)) * steps + step;
     this.preset = amount < 0.5 ? from : to;
     // Bake from the exact step, so that frames drawn in any order match.
-    if (!this.environments.has(key)) this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], step / steps, this.mixedLight), key);
-    this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], amount, this.mixedLight), key);
+    const light = typeof key === 'number'
+      ? mixPresets(PRESETS[from], PRESETS[to], step / steps, this.stepLight) : PRESETS[key];
+    this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], amount, this.mixedLight), key, light);
   }
 
-  private applyPreset(p: Preset, environment: string | number): void {
-    this.light = p;
-    const u = this.skyUniforms;
+  private resetEnvironments(): void {
+    this.scene.environment = null;
+    for (const env of this.environments.values()) env.dispose();
+    this.environments.clear();
+    this.selectEnvironment();
+  }
+
+  private selectEnvironment(): void {
+    if (this.contextLost) return;
+    const key = this.environmentKey;
+    let env = this.environments.get(key);
+    if (this.scene.environment && env?.texture === this.scene.environment) return;
+    if (!this.visibility.exact) {
+      for (const [other, target] of this.environments) {
+        if (typeof other !== 'number' || (typeof key === 'number' && Math.abs(other - key) <= 1)) continue;
+        this.environments.delete(other);
+        target.dispose();
+      }
+    }
+    if (!env) {
+      // Bake the rounded step independently. The camera light, exposure and
+      // atmosphere stay at the exact time, even after a context restoration.
+      const sky = createSkyUniforms();
+      this.setSky(sky, this.environmentLight);
+      env = bakeEnvironment(this.pmrem, sky, this.qualityPreset === 'low' ? 128 : 256);
+      this.environments.set(key, env);
+    }
+    this.scene.environment = env.texture;
+  }
+
+  private setSky(u: SkyUniforms, p: Preset): void {
     bearingVector(p.bearing, p.elevation, u.uSunDirection.value);
     bearingVector(p.glowBearing, p.glowElevation, u.uGlowDirection.value);
     u.uSunRadiance.value.setRGB(...p.sunColor).multiplyScalar(p.sunIntensity);
@@ -1667,7 +1819,14 @@ export class TempleEngine {
     u.uClouds.value = p.clouds;
     u.uStars.value = p.stars;
     u.uMist.value.set(...p.mistColor, p.mist);
+  }
 
+  private applyPreset(p: Preset, key: TimeOfDay | number, environmentLight = p): void {
+    this.light = p;
+    this.environmentKey = key;
+    this.environmentLight = environmentLight;
+    const u = this.skyUniforms;
+    this.setSky(u, p);
     this.sun.color.setRGB(...p.sunColor);
     this.sun.intensity = p.sunIntensity;
     this.placeSun();
@@ -1678,15 +1837,7 @@ export class TempleEngine {
     this.hemisphere.color.copy(u.uMiddle.value).lerp(haze, 0.4);
     this.hemisphere.groundColor.setRGB(0.74, 0.62, 0.45).multiply(haze);
 
-    let env = this.environments.get(environment);
-    if (!env) {
-      const time = u.uTime.value;
-      u.uTime.value = 0;
-      env = bakeEnvironment(this.pmrem, u);
-      u.uTime.value = time;
-      this.environments.set(environment, env);
-    }
-    this.scene.environment = env.texture;
+    this.selectEnvironment();
 
     this.bloom.strength = p.bloom;
     this.bloom.threshold = p.bloomThreshold;
@@ -1757,6 +1908,9 @@ export class TempleEngine {
     part.addEventListener('childadded', this.onPart);
     const { geometry, material } = part as THREE.Mesh;
     if (material && !Array.isArray(material)) markLightLayer(material);
+    if (geometry?.hasAttribute('aSlice')) {
+      setFireSlices(part as THREE.Mesh, this.qualityPreset === 'low' && !this.visibility.exact);
+    }
     if (geometry && !this.checked.has(geometry)) {
       this.checked.add(geometry);
       mendNormals(geometry);
@@ -1940,7 +2094,7 @@ export class TempleEngine {
   }
 
   render(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
     const cam = this.camera;
     const stereo = this.renderer.xr.isPresenting;
     if (stereo) {
@@ -1986,6 +2140,7 @@ export class TempleEngine {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.contextEvents.abort();
     for (const effect of this.effects) effect.dispose();
     for (const beam of this.beams) {
       beam.mesh.geometry.dispose();

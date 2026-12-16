@@ -15,10 +15,11 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 |---|---|
 | [Six Sanctuaries](#six-sanctuaries) | A model, a film, a minimap and a comparison table for each era |
 | [Today’s Har HaBayis](#todays-har-habayis) | The present-day Mount, built on an aerial photograph, beside or through any Sanctuary |
-| [Live Hebrew calendar](#live-hebrew-calendar-and-the-daily-avodah) | The Hebrew date and the service of this hour on your own clock, with 11 stages of the daily Avodah |
+| [Live Hebrew calendar](#live-hebrew-calendar-and-the-daily-avodah) | The Hebrew date and the service of this hour on your own clock, with Kohanim who walk and serve in all 11 stages of the daily Avodah |
+| [Everyday life on Har HaBayis](#everyday-life-on-har-habayis) | Ten stations with pilgrims, courts, offerings, Torah study and the watch, by day and by night |
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
 | [Shittos](#seven-shittos-and-twelve-controls) | 7 presets and 12 separate controls that change the 3D model |
-| [Torah sources](#torah-source-explorer) | 108 entries in English and in Hebrew, with a right-to-left interface |
+| [Torah sources](#torah-source-explorer) | 118 entries in English and in Hebrew, with a right-to-left interface |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, WebXR and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
@@ -64,13 +65,34 @@ The daily Avodah has 11 stages that fill 24 hours:
 | 14:30–17:29 | The afternoon Tamid, the Ketores and lighting the Menorah |
 | 17:30–19:59 | The evening *Eivarim* and locking the gates |
 
+Kohanim, Levi’im and Israelites move in all 11 stages and in every era. They walk their round with torches, go up the Kevesh with wood, carry the Mizrakim, tend the lamps, sing and bow.
+
 The sources give the order of the service and only a few of its times. The hours in this table are a choice of the model. The Hebrew day changes at 18:00 local time, a fixed hour that stands in for sunset. Do not use the site to set the times of prayer or of Shabbos.
 
 A link to a certain view opens that view instead. Add `?live=0` to open the film, or `?liveDate=2026-12-08T17:00` to see another date and hour.
 
+### Everyday life on Har HaBayis
+
+Ten stations show what went on around the daily Avodah. About 290 people take part by day in each of the four built Temples. By night only the watch remains, with torches.
+
+| Station | What is staged | Main sources |
+|---|---|---|
+| [The way round](docs/SOURCES_CATALOG.md#har_hakafah_pilgrims) | Pilgrims go round to the right. Mourners go to the left, and those who meet them stop and bless them | Middos 2:2 |
+| [The Great Sanhedrin](docs/SOURCES_CATALOG.md#har_sanhedrin_71) | 71 elders in a half circle, two scribes and three rows of students | Sanhedrin 4:3–4 |
+| [The courts of 23](docs/SOURCES_CATALOG.md#har_courts_23) | One court at the gate of Har HaBayis and one at the gate of the Azarah | Sanhedrin 11:2 |
+| [The thirteen Shofaros](docs/SOURCES_CATALOG.md#har_thirteen_shofaros) | Donation chests, money changers and tokens for the Nesachim | Shekalim 5:3–4, 6:5 |
+| [The Wood Chamber](docs/SOURCES_CATALOG.md#har_wood_chamber) | Kohanim look over wood of fig, nut and oil tree for worms | Middos 2:5, Tamid 2:3 |
+| [The Nazirite Chamber](docs/SOURCES_CATALOG.md#har_nazir_chamber) | The Shelamim are boiled, and the hair goes into the fire below the pot | Middos 2:5, Bamidbar 6:18 |
+| [The Metzora](docs/SOURCES_CATALOG.md#har_metzora_nikanor) | The Kohen goes from his left palm to the ear, the thumb and the great toe | Vayikra 14:14–18, Negaim 14:8–10 |
+| [Offerings and the Sotah](docs/SOURCES_CATALOG.md#har_sotah_kinnim) | Birds and loaves are brought to the gate. A Kohen stands with the scroll of the Sotah, a rare rite that later ceased | Kinnim 1:1, Sotah 1:5, 2:2, 9:9 |
+| [Torah in the porticoes](docs/SOURCES_CATALOG.md#har_torah_porticoes) | Sages teach circles of students | Pesachim 26a, Sanhedrin 11b |
+| [The 24 posts](docs/SOURCES_CATALOG.md#har_watch_24_posts) | Gatekeepers by day. By night, guards with torches and the round of the Ish Har HaBayis | Middos 1:1–2 |
+
+The four built Temples have all ten stations. The Mishkan and Shiloh have the last four. Everyone goes barefoot, as Berachos 9:5 requires. The scene runs beside the ordinary view and the daily Avodah. It makes way for a festival scene, for Yom Kippur and for today’s Mount, and the live calendar leaves it out on Shabbos and Yom Tov.
+
 ### Festivals and ceremonies
 
-Each one has its own figures, vessels, light, sound and camera. While a stage plays, a compact card keeps the scene in view. Open it to read the description and the sources.
+Each one has its own figures, vessels, light, sound and camera. In six of them, Sukkos, Pesach, Korban HaOmer, Tu B’Av, Chanukah and Shabbos, people walk, carry and dance. While a stage plays, a compact card keeps the scene in view. Open it to read the description and the sources.
 
 | Festival or ceremony | What is staged | Stages |
 |---|---|---:|
@@ -115,7 +137,7 @@ Choose a preset, or change one reading at a time. The 3D model changes at once. 
 
 ### Torah source explorer
 
-In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **108 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
+In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **118 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
 
 The Hebrew interface runs from right to left and uses Hebrew text throughout. The [source data](src/data/sources.ts) holds the entries and the 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
 
@@ -129,7 +151,7 @@ The Hebrew interface runs from right to left and uses Hebrew text throughout. Th
 
 ### Feedback
 
-The feedback form in the site takes a correction to a source, a visual comment, a bug or a suggestion. It can attach a link to the exact camera view. The report goes to the site’s own `/api/feedback` address, so the visitor stays on the page and needs no account.
+The feedback form in the site takes a correction to a source, a visual comment, a bug or a suggestion. It can attach a link to the exact camera view. The report goes to the site’s own `/api/feedback` address, so the visitor stays on the page and needs no account. Reports may be listed publicly, so the form asks for no contact details and tells visitors to leave out anything private.
 
 ## Visual gallery
 
@@ -320,20 +342,24 @@ Measured on 16 December 2026 with Vite 8 and three.js 0.187. The sizes will chan
 
 ### What the browser downloads
 
-Every visit loads two scripts, the styles, the fonts in use and the photographs of the materials. The site opens on the present hour, so an ordinary visit also loads the live calendar and the Avodah scene. That makes about 594 kB of scripts and styles after compression. On a festival it loads the festival files in place of the Avodah scene, about 716 kB in all. The other files wait until a visitor needs them.
+Every visit loads four scripts, the styles, the fonts in use and the photographs of the materials, and then the people of Har HaBayis. The site opens on the present hour, so an ordinary visit also loads the live calendar, the Avodah scene and its living people. That makes about 652 kB of scripts and styles after compression. On a festival it loads the festival files in place of the Avodah scene, about 778 kB in all. The other files wait until a visitor needs them.
 
 | File | Size | Gzip | Loaded |
 |---|---:|---:|---|
-| `index` | 1,049 kB | 371 kB | On every visit |
+| `index` | 836 kB | 295 kB | On every visit |
 | `three-vendor` | 679 kB | 170 kB | On every visit |
+| `textures` | 237 kB | 83 kB | On every visit |
+| `dimensions` | 19 kB | 9 kB | On every visit |
 | Styles | 61 kB | 13 kB | On every visit |
-| `liveSchedule` | 25 kB | 9 kB | On an ordinary visit, for the live calendar |
-| `avodah-3d` | 76 kB | 30 kB | On an ordinary visit, or with the first Avodah scene |
+| `har-habayis` | 45 kB | 19 kB | On every visit, after the rest: everyday life on Har HaBayis |
+| `liveSchedule` | 26 kB | 10 kB | When the site opens on the present hour, for the live calendar |
+| `avodah-3d` | 68 kB | 28 kB | On an ordinary visit, or with the first Avodah scene |
+| `living-avodah` | 62 kB | 25 kB | With the first Avodah or festival scene: the people who walk and serve |
 | `events-data` | 286 kB | 79 kB | On a festival, or with the first festival |
-| `festival-staging` | 195 kB | 73 kB | On a festival, or with the first festival scene |
-| `kohanim` worker | 383 kB | — | When figures need more detail |
+| `festival-staging` | 196 kB | 75 kB | On a festival, or with the first festival scene |
+| `kohanim` worker | 405 kB | — | When figures need more detail |
 | `eras` | 181 kB | 72 kB | With the first earlier Sanctuary |
-| `present-day` | 35 kB | 15 kB | With today’s Har HaBayis |
+| `present-day` | 36 kB | 15 kB | With today’s Har HaBayis |
 | `shittos-3d` | 17 kB | 8 kB | With the first change of shittah |
 | `temple-audio` | 12 kB | 5 kB | When sound is turned on |
 | `vr-xr` | 6 kB | 3 kB | With VR |
@@ -354,6 +380,8 @@ At quality `low`, 1280 × 720, in the film of Bayis Shlishi. The counts cover al
 | Spring | 75 s | 279 | 1,085,446 |
 | Twilight | 88.5 s | 371 | 1,108,467 |
 
+These counts were taken before everyday life was added to Har HaBayis. Its people add at most 21 draw calls and about 38,000 triangles by day, and 12 draw calls and about 6,000 triangles by night.
+
 The textures take about 110 MB at the start and 158 MB after the film has passed through the House. On an 8-core machine without a graphics card, the first frame took 21 to 25 seconds. That figure is useful for comparing two builds. It does not tell you how fast the site opens on a normal computer.
 
 ### How the scene stays light
@@ -361,6 +389,7 @@ The textures take about 110 MB at the start and 158 MB after the film has passed
 - Surfaces of one material are merged within each part of the model, so that each part keeps its own source card.
 - Rooms that the camera cannot see are skipped, and so are shadows that nothing in view could show.
 - Distant figures, vessels and walls use simpler shapes. Figures gain detail as you come near.
+- The people on Har HaBayis share a few instanced shapes. Each frame sends only the positions in use to the graphics card, and none at all while the people are hidden.
 - A worker paints the marble, the Even HaShtiyah stone and the scarlet line while the scene is built.
 
 ### Quality settings
@@ -454,6 +483,6 @@ The feedback endpoint needs a token that may write issues in the repository name
 npx wrangler secret put GITHUB_TOKEN
 ```
 
-The endpoint files each report as an issue, accepts six reports in ten minutes from one connection, and tells the visitor only whether the report arrived. The issue includes the contact details that a visitor chose to give. Point `GITHUB_REPO` at a private repository to keep those details private.
+The endpoint files each report as an issue, accepts six reports in ten minutes from one connection, and tells the visitor only whether the report arrived. If that repository is public, anyone can read the reports. The endpoint therefore takes no contact details, and it drops any that an older copy of the page still sends.
 
 Create the README media separately. Git ignores the scratch folders `renders/`, `frames/` and `out/` at the top of the repository. It does not ignore `docs/renders/`, so add the gallery with `git add docs/renders`. The MP4 link expects the film at its path in the repository. If you publish a large master as a release asset, change that link to the release address.

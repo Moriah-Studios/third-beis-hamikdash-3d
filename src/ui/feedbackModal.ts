@@ -3,9 +3,10 @@
  *
  * The visitor writes a report and presses one button. The page sends it to the
  * site's own feedback endpoint (`/api/feedback`, or `VITE_FEEDBACK_ENDPOINT`),
- * which files it privately. The visitor sees only a thank-you. When the
- * endpoint is not reachable from the host, the same report can be copied as
- * plain Markdown instead.
+ * which passes it on to the project team. Others may be able to read the
+ * report, so the form asks for no contact details and says so. The visitor
+ * sees only a thank-you. When the endpoint is not reachable from the host, the
+ * same report can be copied as plain Markdown instead.
  *
  * Every word is written once for each language. In Hebrew no Latin letter is
  * shown in the interface or written into the report text. The only Latin text
@@ -83,14 +84,12 @@ const WORDS = {
   sequence: ['Sequence', 'סדר עבודה'],
   quality: ['Quality', 'איכות'],
   detail: ['Detail', 'פרט'],
-  contact: ['Contact', 'פרטי קשר'],
-  contactPlaceholder: ['Name or email (optional)', 'שם או דוא״ל (אופציונלי)'],
   submit: ['Send Feedback', 'שליחת משוב'],
   sending: ['Sending...', 'שולח...'],
   copy: ['Copy Report', 'העתקת הדיווח'],
   note: [
-    'Your report is sent privately to the project team. Your contact details are used only to reply to you.',
-    'הדיווח נשלח באופן פרטי לצוות הפרויקט. פרטי הקשר ישמשו רק כדי להשיב לכם.',
+    'Your report is sent to the project team and may be listed publicly. Please do not include private details.',
+    'הדיווח נשלח לצוות הפרויקט ועשוי להתפרסם. נא לא לכלול פרטים אישיים.',
   ],
   copied: ['Copied to clipboard', 'הדיווח הועתק ללוח'],
   copyFailed: ['Copying is not available here. Please select the text of your report and copy it by hand.', 'ההעתקה אינה זמינה כאן. אפשר לסמן את הטקסט של הדיווח ולהעתיק אותו ידנית.'],
@@ -118,7 +117,6 @@ const WORDS = {
   rDescription: ['Description', 'תיאור'],
   rSource: ['Torah source (mareh makom)', 'מראה מקום'],
   rDetail: ['Detail', 'פרט'],
-  rContact: ['Contact', 'פרטי קשר'],
   rView: ['3D view', 'זווית התלת־ממד'],
   rViewOpen: ['Open this exact view', 'פתיחת הזווית המדויקת'],
   rContext: ['Scene', 'מצב התצוגה'],
@@ -156,7 +154,6 @@ const ENDPOINT = (import.meta.env.VITE_FEEDBACK_ENDPOINT as string | undefined) 
 const SEND_TIMEOUT_MS = 15000;
 const MAX_TITLE = 120;
 const MAX_DETAILS = 4000;
-const MAX_CONTACT = 160;
 const MAX_SOURCE = 300;
 const MAX_LINK = 1500;
 const MAX_AGENT = 180;
@@ -190,7 +187,7 @@ export class FeedbackModal {
   private opened = false;
   private rendered = false;
   private category: FeedbackCategory = 'torah';
-  private values = { title: '', details: '', source: '', contact: '' };
+  private values = { title: '', details: '', source: '' };
   private sending = false;
   private sent = false;
   private attach = true;
@@ -358,12 +355,6 @@ export class FeedbackModal {
         placeholder="${w('sourcePlaceholder')}" value="${escapeHtml(this.values.source)}" />
     </div>
 
-    <div class="fb-field">
-      <label for="${uid}-contact">${w('contact')} <small>${w('optional')}</small></label>
-      <input id="${uid}-contact" name="contact" type="text" dir="auto" maxlength="${MAX_CONTACT}" autocomplete="off"
-        placeholder="${w('contactPlaceholder')}" value="${escapeHtml(this.values.contact)}" />
-    </div>
-
     <div class="fb-hp" aria-hidden="true">
       <input name="website" type="text" tabindex="-1" autocomplete="off" />
     </div>
@@ -401,7 +392,7 @@ export class FeedbackModal {
     });
     form.addEventListener('input', (event) => {
       const target = event.target as HTMLInputElement | HTMLTextAreaElement;
-      if (target.name === 'title' || target.name === 'details' || target.name === 'source' || target.name === 'contact') {
+      if (target.name === 'title' || target.name === 'details' || target.name === 'source') {
         this.values[target.name] = target.value;
         if (target.name === 'title' && this.titleMissing && target.value.trim()) {
           this.titleMissing = false;
@@ -542,8 +533,6 @@ export class FeedbackModal {
     const snapshot = this.snapshot;
     const lines: string[] = [`### ${w('rCategory')}`, w(entry.label), '', `### ${w('rDescription')}`, description || w('rNone')];
     if (source) lines.push('', `### ${w('rSource')}`, source);
-    const contact = oneLine(this.values.contact, MAX_CONTACT);
-    if (contact) lines.push('', `### ${w('rContact')}`, contact);
     if (subject) lines.push('', `### ${w('rDetail')}`, `${subject.title ? `${oneLine(subject.title, MAX_FIELD)} ` : ''}(${code(subject.id)})`);
     if (this.attach && snapshot) {
       lines.push('', `### ${w('rView')}`, `${w('rViewOpen')}:`, cut(snapshot.shareUrl, MAX_LINK));
@@ -582,7 +571,6 @@ export class FeedbackModal {
       details: text(this.values.details, MAX_DETAILS),
       category: this.category,
       torahSource: oneLine(this.values.source, MAX_SOURCE),
-      contact: oneLine(this.values.contact, MAX_CONTACT),
       website: this.field('website').value,
     };
     if (this.attach && snapshot) {
@@ -608,7 +596,7 @@ export class FeedbackModal {
     const outcome = await this.post(this.payload());
     this.sending = false;
     if (outcome === 'ok') {
-      this.values = { title: '', details: '', source: '', contact: '' };
+      this.values = { title: '', details: '', source: '' };
       this.sent = true;
       this.setStatus(null);
       if (this.opened) {

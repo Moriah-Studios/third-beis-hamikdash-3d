@@ -131,6 +131,8 @@ export const PRESENT_DAY_LANDMARKS: readonly PresentDayLandmark[] = [
 ]
 
 export interface PresentDayMountController {
+  /** Includes retouching the aerial and planting the groves. Read after setMode(). */
+  readonly ready: Promise<void>
   readonly group: THREE.Group
   setMode(mode: PresentDayMode, era: TempleEraId): void
   setOpacity(opacity: number): void
@@ -334,7 +336,7 @@ function stoneMaterial(map: THREE.Texture) {
       .replace('#include <map_fragment>', /* glsl */ `
         vec2 pdP = vMapUv;
         vec2 pdDx = dFdx(pdP), pdDy = dFdy(pdP);
-        float pdPixel = max(length(pdDx), length(pdDy));
+        float pdPixel = max(1e-6, max(length(pdDx), length(pdDy)));
         vec2 pdTilt = vec2(0.0);
         vec3 pdStone;
         if (vCourse > 1.5) {
@@ -546,7 +548,7 @@ function glassMaterial(hidden: boolean) {
       .replace('#include <common>', '#include <common>\nuniform float uStrength;\nvarying vec3 vPdNormal;\nvarying vec3 vPdEye;')
       .replace('#include <opaque_fragment>', /* glsl */ `
         float pdFace = abs(dot(normalize(vPdNormal), normalize(vPdEye)));
-        float pdRim = pow(1.0 - pdFace, 2.4);
+        float pdRim = pow(max(1.0 - pdFace, 0.0), 2.4);
         outgoingLight = mix(outgoingLight * 1.25, outgoingLight * 2.4 + 0.1, pdRim);
         diffuseColor.a = uStrength * (0.2 + 0.75 * pdRim);
         #include <opaque_fragment>`)
@@ -971,8 +973,9 @@ function foliageMaterial() {
         float pdLeaf = tbNoise3(vPdLeaf * 2.6) * 0.5 + tbNoise3(vPdLeaf * 7.0) * 0.5;
         diffuseColor.rgb *= 0.35 + 1.35 * pdLeaf;`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-        if (pdLeaf * 0.9 + 0.08 > abs(dot(normal, normalize(vViewPosition))) + 0.36) discard;
+        bool pdDiscardLeaf = pdLeaf * 0.9 + 0.08 > abs(dot(normal, normalize(vViewPosition))) + 0.36;
         normal = normalize(normal + 1.5 * (vec3(tbNoise3(vPdLeaf * 4.0), tbNoise3(vPdLeaf * 4.0 + 19.0), tbNoise3(vPdLeaf * 4.0 + 41.0)) - 0.5));`)
+      .replace('#include <opaque_fragment>', 'if (pdDiscardLeaf) discard;\n#include <opaque_fragment>')
   }
   material.customProgramCacheKey = () => 'present-day-leaves'
   return material
@@ -1144,6 +1147,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
   let mode: PresentDayMode = 'off'
   let opacity = 0.35
   let disposed = false
+  let ready = Promise.resolve()
 
   function construct() {
     const textures: THREE.Texture[] = []
@@ -1229,10 +1233,14 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     faint.onBeforeRender = (_renderer, _scene, camera) => { faint.material.opacity = base.faint * overview(camera) }
     ghost.onBeforeRender = (_renderer, _scene, camera) => { ghost.material.opacity = base.ghost * overview(camera) }
 
-    const fetchPhoto = (name: string, use: (image: HTMLImageElement) => void) => {
-      new THREE.ImageLoader().setPath(path).load(name, (image) => {
+    const loader = new THREE.ImageLoader().setPath(path)
+    const fetchPhoto = async (name: string, use: (image: HTMLImageElement) => void): Promise<void> => {
+      try {
+        const image = await loader.loadAsync(name)
         if (!disposed) use(image)
-      }, undefined, () => console.warn(`Present-day Mount: ${name} did not load`))
+      } catch (error) {
+        if (!disposed) console.warn(`Present-day Mount: ${name} did not load`, error)
+      }
     }
     // A texture that changes size needs new storage on the GPU.
     const show = (texture: THREE.Texture, image: HTMLImageElement | HTMLCanvasElement) => {
@@ -1240,12 +1248,14 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
       texture.image = image
       texture.needsUpdate = true
     }
-    fetchPhoto('kotel-stones.webp', (image) => show(blocks, image))
-    fetchPhoto('har-habayis-today-aerial.webp', (image) => {
-      const sheet = retouch(image)
-      show(aerial, sheet)
-      plantGroves(today, sheet)
-    })
+    ready = Promise.all([
+      fetchPhoto('kotel-stones.webp', (image) => show(blocks, image)),
+      fetchPhoto('har-habayis-today-aerial.webp', (image) => {
+        const sheet = retouch(image)
+        show(aerial, sheet)
+        plantGroves(today, sheet)
+      }),
+    ]).then(() => undefined)
     return { textures, today, overlay, stone, court, front, line, ribbon, ghost, base, drawn: '' }
   }
   let model: ReturnType<typeof construct> | undefined
@@ -1311,6 +1321,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
 
   return {
     group, setEra,
+    get ready() { return ready },
     getMode: () => mode,
     getOpacity: () => opacity,
     setOpacity(value) {

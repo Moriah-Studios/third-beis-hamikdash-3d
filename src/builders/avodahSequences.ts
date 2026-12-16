@@ -82,15 +82,6 @@ const SPOTS: Readonly<Record<Exclude<KohenGadolPoseSpot, 'default_heichal'>, { a
   ulam_steps: { at: [-49.62, 9, 0], facing: EAST, pose: 'prayer' },
   mizbeach_top: { at: TENDING, facing: Math.atan2(fire[0] - TENDING[0], fire[2] - TENDING[2]), pose: 'altar_fire' },
 };
-/** The figures that the sequences need. Any other pair of garments and place is built when it is first asked for. */
-const CAST: readonly (readonly [KohenGadolGarmentMode, KohenGadolPoseSpot])[] = [
-  ['bigdei_zahav', 'mizbeach_top'],
-  ['bigdei_lavan', 'azarah_bull'],
-  ['bigdei_lavan', 'lottery_north'],
-  ['bigdei_lavan', 'kodesh_hakodashim'],
-  ['bigdei_lavan', 'paroches_sprinkle'],
-  ['bigdei_lavan', 'ulam_steps'],
-];
 
 // ---------------------------------------------------------------------------
 // Offerings
@@ -965,7 +956,7 @@ function flameMaterial({ uTime }: Clock): THREE.ShaderMaterial {
         float beat = 0.88 + 0.24 * tbNoise2(vec2(t * 1.9, seed + 3.0));
         if (vFlame.w > 0.5) {
           float far = length(vPlace);
-          float fall = smoothstep(1.0, 0.0, far);
+          float fall = 1.0 - smoothstep(0.0, 1.0, far);
           gl_FragColor = vec4(vec3(1.0, 0.42, 0.13) * fall * fall * beat * vFlame.z, 0.0);
         } else {
           float y = max(vPlace.y, 0.0);
@@ -984,7 +975,7 @@ function flameMaterial({ uTime }: Clock): THREE.ShaderMaterial {
           light = mix(light, vec3(1.0, 0.50, 0.11), smoothstep(0.40, 0.95, heat));
           light *= body * mix(0.85, 1.9, heat);
           float r = length(vec2(vPlace.x, vPlace.y - 0.45));
-          float halo = (exp(-3.1 * r * r) * 0.30 + exp(-2.6 * r) * 0.16) * smoothstep(2.0, 1.1, r);
+          float halo = (exp(-3.1 * r * r) * 0.30 + exp(-2.6 * r) * 0.16) * (1.0 - smoothstep(1.1, 2.0, r));
           light += vec3(1.0, 0.50, 0.15) * halo * beat * vFlame.z;
           gl_FragColor = vec4(light, body * 0.82);
         }
@@ -1855,8 +1846,8 @@ function log(t: Troupe, at: Vec3, length: number, thick: number, turn: number, s
   t.tube([knot, knot.clone().add(v3(0, thick * 1.25, thick * 0.4))], (u) => thick * lerp(0.36, 0.28, u), 10, (u) => (u > 0.98 ? linear(0xc79a63) : BARK), {});
 }
 
-/** Where Ish Har HaBayis makes his round: two torches in bronze feet, and the fire at which the men warm themselves. Middos 1:2. */
-function nightWatch(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): void {
+/** Two torches in bronze feet, where the two groups of Kohanim meet on their round before dawn. Tamid 1:3. */
+function nightWatch(p: Prop, t: Troupe): void {
   const post = (x: number, z: number, size: number): void => {
     // A torch in a bronze foot.
     t.as(1, () => p.within(x, 0, z, () => {
@@ -1871,7 +1862,15 @@ function nightWatch(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): v
   };
   post(4.2, -1.3, 1.15);
   post(-6.2, -3.4, 1.15);
-  vessel(2.7, 0, 3.3, () => hearth(p, stock, 5, 0.9), 0, 1);
+}
+
+/** The fire at which the Kohanim of the watch warm themselves. Tamid 1:1. The model of Bayis Sheni has the hearth of Beis HaMoked, so there only the flames are added. */
+function fireOfTheWatch(p: Prop, stock: RiteMaterials, vessel: Vessel, built: boolean): void {
+  if (!built) return vessel(0, 0, 0, () => hearth(p, stock, 5, 0.9), 0, 1);
+  for (let i = 0; i < 6; i++) {
+    const [x, z] = spread(i, 6);
+    p.flame(x * 1.1, 0.95, z * 1.1, 1.1 + 0.25 * (i % 3), 1.2, i ? 0.2 : 0.9);
+  }
 }
 
 /** The coals that were poured on the heap still burn. Tamid 1:4. */
@@ -1918,24 +1917,6 @@ function goldenPan(p: Prop, stock: RiteMaterials, vessel: Vessel): void {
     firePan(p, stock, stock.gold, 'embers', 515);
     p.flame(0, 0.08, 0, 0.07, 1.4, 0.5);
   }, 2.6, 1.35);
-}
-
-/** The silver Sefel of the wine, on a low table. */
-function silverSefel(p: Prop, stock: RiteMaterials, vessel: Vessel, tent: boolean): void {
-  // In the court of the tent the Kiyor stands on that side.
-  p.within(tent ? 1.1 : -4.9, 0, tent ? 2.9 : 1.9, () => {
-    vessel(0, 0, 0, () => {
-      const top = sideTable(p, stock, tent, [0.62, 0.52, 0.5]);
-      p.within(0, top, 0, () => {
-        p.of(stock.silver).turned([[0.001, 0.012], [0.07, 0.012], [0.09, 0], [0.1, 0.008], [0.06, 0.04], [0.05, 0.06], [0.1, 0.085], [0.17, 0.13], [0.2, 0.2], [0.204, 0.235], [0.22, 0.245], [0.218, 0.256], [0.196, 0.25], [0.186, 0.2], [0.15, 0.14], [0.001, 0.1]], 64, UP, { radius: (i, a) => (i > 6 && i < 9 ? 1 + 0.025 * Math.abs(Math.sin(a * 12)) : 1) });
-        p.of(stock.liquid).grid(8, 48, (i, j, o) => {
-          const [r, a] = [(i / 8) * 0.192, (j / 48) * TAU];
-          o.x = Math.cos(a) * r; o.z = Math.sin(a) * r; o.y = 0.222 + 0.001 * Math.sin(r * 130);
-          [o.r, o.g, o.b] = WINE;
-        }, { outward: v3(0, 1, 0) });
-      });
-    }, 0.4);
-  });
 }
 
 /** Those who bring their beasts, and the table with the Mizrakim. The Kohanim and the men with baskets are of the living cast. */
@@ -2070,8 +2051,11 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     case 'evening_lamps':
       return stand('ketores', ketoresTable());
     case 'daily_night_watch':
-      people((t) => nightWatch(p, stock, t, vessel));
-      return stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards'));
+      people((t) => nightWatch(p, t));
+      return together(
+        stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards')),
+        another('hearth', 'medurah', era === 'bayis_sheni' ? 'sheni_beis_hamoked' : 'avodah_guards', (_, q) => fireOfTheWatch(q, stock, vesselOf(q), era === 'bayis_sheni')),
+      );
     case 'daily_terumas_hadeshen':
       ashesOfTheAltar(p, stock);
       people(() => glowOnTheAshes(p));
@@ -2097,8 +2081,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     case 'daily_birkas_kohanim_shir': {
       if (early) libationTable(p, stock, tent);
       else libationBowls(p, stock);
-      const wine = stand('wine', p.finish('nisuch_hayayin', early ? 'service_vessels_93' : 'mizbeach_haolah'));
-      return together(wine, another('signals', 'sefel_shel_yayin', 'service_vessels_93', (_, q) => silverSefel(q, stock, vesselOf(q), tent)));
+      return stand('wine', p.finish('nisuch_hayayin', early ? 'service_vessels_93' : 'mizbeach_haolah'));
     }
     case 'daily_midday_korbanos': {
       const herd: THREE.Object3D[] = [];
@@ -2171,6 +2154,8 @@ const MAKE_WAY: Partial<Record<string, string>> = {
   daily_terumas_hadeshen: 'ramp-', daily_maarachah_kiyor: 'ramp-', daily_morning_ketores_eivarim: 'ramp-', daily_afternoon_tamid_menorah: 'ramp-', daily_evening_neilah: 'ramp-',
   daily_midday_korbanos: 'north-1',
 } satisfies Partial<Record<DailyAvodahSlotId, string>>;
+/** The ramp of the Third House is wide enough for its own men and the cast. Only at the Terumas HaDeshen does one man go up alone. Tamid 1:4. */
+const ALONE: DailyAvodahSlotId = 'daily_terumas_hadeshen';
 
 /** The names of the models in ./templeEras.ts. */
 const MODELS: Readonly<Record<EarlierEra, string>> = {
@@ -2234,6 +2219,7 @@ export function buildAvodahSequences(
   const glowHome = glow?.position.clone();
   const indoors: readonly KohenGadolPoseSpot[] = ['kodesh_hakodashim', 'paroches_sprinkle'];
 
+  /** Each figure is built when its stage is first shown, and then kept. The daily service needs none of them. */
   const figures = new Map<string, BuiltKohanim>();
   const figureAt = (garments: KohenGadolGarmentMode, spot: KohenGadolPoseSpot, stage = ''): BuiltKohanim => {
     const own = stationFor(stage, spot, 'bayis_shlishi');
@@ -2253,7 +2239,6 @@ export function buildAvodahSequences(
     }
     return figure;
   };
-  for (const [garments, spot] of CAST) figureAt(garments, spot);
 
   const wool = woolMaterial(materials, 'crimson wool', true);
   const beastMaterials: BeastMaterials = {
@@ -2344,7 +2329,7 @@ export function buildAvodahSequences(
   };
   const cloud = buildHolyCloud(smokeFrom('bayis_shlishi'), { low: [-134, 9, -10], high: [-114, 29, 10] });
   const thirdRites = ritesOf('bayis_shlishi', group);
-  // The engine watches `eraGroup` for new children, and so it keeps the shadows of these people up to date. It knows `group` only as it was.
+  // The engine watches `eraGroup` for moving people, and so it keeps their shadows up to date.
   const thirdCasts = castsOf('bayis_shlishi', eraGroup);
   const third: Scene = {
     figureFor: (state) => {
@@ -2489,7 +2474,7 @@ export function buildAvodahSequences(
   };
   /** The model of an earlier era can come later than its service, so this looks again until it finds it. */
   const makeWay = (): void => {
-    const model = eraGroup.parent?.children.find(({ name }) => name === 'Temple eras')?.children.find(({ name }) => name === MODELS[present as EarlierEra]);
+    const model = scene === third ? refs.kohanim : eraGroup.parent?.children.find(({ name }) => name === 'Temple eras')?.children.find(({ name }) => name === MODELS[present as EarlierEra]);
     if (!model) return;
     for (const man of model.children) {
       if (!man.name.startsWith(clearing) || !man.visible) continue;
@@ -2557,7 +2542,8 @@ export function buildAvodahSequences(
     if (rites) rites.visible = true;
     people = active ? scene.castFor(state) : null;
     if (people) people.group.visible = true;
-    clearing = people && scene !== third ? MAKE_WAY[stageOf(state, era)] ?? '' : '';
+    const stage = stageOf(state, era);
+    clearing = people && (scene !== third || stage === ALONE) ? MAKE_WAY[stage] ?? '' : '';
     following.length = 0;
     shown?.group.traverse((hem) => {
       const model = hems.find(({ name }) => name === hem.name)?.model;

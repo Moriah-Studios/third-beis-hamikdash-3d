@@ -7,7 +7,9 @@
  *   of draw calls does not grow with the number of people. Furniture is at most three merged meshes.
  * - Each era has a plan (`PLANS`) with places that were measured on its own model. Where a model already has the thing
  *   itself, such as the benches of Lishkas HaGazis in Bayis Sheni, only the people are added.
- * - A movement is a function of the time alone, so a captured frame can be drawn again. No frame makes new objects.
+ * - A movement is a function of the time alone, so a captured frame can be drawn again. No frame makes new objects, but
+ *   for the small record that three.js wants for each range of numbers that goes to the GPU.
+ * - Nobody has shoes on, and only the Ish Har HaBayis has a staff. Berachos 9:5, Middos 1:2, Beis HaBechirah 7:2.
  * - Nothing here casts a shadow, because the engine draws the shadow map only when something changes. A soft patch on
  *   the floor takes its place. No lights are added either: flames and embers only glow.
  *
@@ -85,13 +87,14 @@ const DYES = [0xa5563c, 0x5b7391, 0xb98d45, 0x7c5a41, 0xc9b48d, 0x73805a, 0x8c4a
 const CEDAR = linear(0x8a5535);
 const FIG = linear(0xa99272);
 const NUT = linear(0x5f4632);
+/** The oil tree of Tamid 2:3. It is not the olive, whose wood does not go on the altar. */
+const OIL_TREE = linear(0xb98f4e);
 const TABLE = linear(0x74492c);
 const CLAY = linear(0xb4714a);
 const PARCHMENT = linear(0xe4d3ab);
 const WICKER = linear(0xbf9a5e);
 const BREAD = linear(0xc98d45);
 const SILVER = linear(0xcfd3d6);
-const GOLD = linear(0xf0bd4e);
 const DARK: RGB = [0.012, 0.009, 0.007];
 
 // ---------------------------------------------------------------------------
@@ -344,11 +347,18 @@ const upperArmShape = (): THREE.BufferGeometry => new Shape().loft([{ y: -0.03, 
 const sleeveShape = (): THREE.BufferGeometry => new Shape().loft([{ y: -0.05, w: 0.13, c: shade(WHITE, 0.95) }, { y: 0.86, w: 0.175, c: shade(WHITE, 0.82) }], 5).build();
 const handShape = (): THREE.BufferGeometry => new Shape().loft([{ y: 0.78, w: 0.062, d: 0.05 }, { y: 1.06, w: 0.085, d: 0.045 }], 3, { color: SKIN, top: 1.3 }).build();
 
-function shoeShape(): THREE.BufferGeometry {
-  const c = linear(0x6b4a30);
-  const [l, r, t]: [P3, P3, P3] = [[-0.095, 0.015, -0.14], [0.095, 0.015, -0.14], [0, 0.2, -0.1]];
-  const [a, b, n]: [P3, P3, P3] = [[-0.1, 0.015, 0.2], [0.1, 0.015, 0.2], [0, 0.03, 0.37]];
-  return new Shape().facets([l, a, t, t, b, r, a, b, t, r, l, t, a, n, b].map((p, i) => (i > 11 && p === t ? n : p)), c).facets([a, n, t, n, b, t], shade(c, 1.2)).build();
+/** How far the heel is behind the origin of a foot, and the toes in front of it. */
+const FOOT = { heel: 0.13, toes: 0.36 } as const;
+/** A bare foot and its ankle, because nobody comes up to Har HaBayis in his shoes. Berachos 9:5, Beis HaBechirah 7:2. */
+function footShape(): THREE.BufferGeometry {
+  // A loft that lies on its back: it runs from the heel to the toes, and what is -z for a ring is up for the foot.
+  const ring = (y: number, w: number, high: number, c: RGB): Ring => ({ y, w, d: high / 2, z: -0.012 - high / 2, c });
+  return new Shape()
+    .loft([ring(-0.1, 0.065, 0.12, shade(SKIN, 0.88)), ring(0.06, 0.085, 0.15, SKIN), ring(0.22, 0.105, 0.09, SKIN), ring(0.325, 0.085, 0.06, shade(SKIN, 1.04))], 6, {
+      color: shade(SKIN, 1.06), base: true, top: FOOT.toes, topAt: -0.035, at: spot(0, 0, 0, 0, PI / 2),
+    })
+    .loft([{ y: 0.07, w: 0.075, d: 0.085, z: -0.03 }, { y: 0.36, w: 0.07, d: 0.07, z: -0.05 }], 4, { color: shade(SKIN, 0.9) })
+    .build();
 }
 
 // ---------------------------------------------------------------------------
@@ -356,8 +366,8 @@ function shoeShape(): THREE.BufferGeometry {
 // ---------------------------------------------------------------------------
 
 const LAYERS = [
-  'robe', 'seated', 'grounded', 'man', 'elder', 'shorn', 'bare', 'arm', 'sleeve', 'hand', 'shoe', 'patch',
-  'rod', 'cage', 'basket', 'cup', 'flame', 'glow', 'steam',
+  'robe', 'seated', 'grounded', 'man', 'elder', 'shorn', 'bare', 'arm', 'sleeve', 'hand', 'foot', 'patch',
+  'rod', 'cage', 'basket', 'coin', 'flame', 'glow', 'steam',
 ] as const;
 type LayerName = (typeof LAYERS)[number];
 /** These follow another layer, instance by instance, and read the same matrices. */
@@ -399,13 +409,13 @@ function layerShape(name: LayerName): THREE.BufferGeometry {
     case 'arm': return upperArmShape();
     case 'sleeve': return sleeveShape();
     case 'hand': return handShape();
-    case 'shoe': return shoeShape();
+    case 'foot': return footShape();
     // The middle of a disc is its last corner.
     case 'patch': return softDisc(0.82, 8, [0, 0, 0]).build((i) => (i < 8 ? 0 : 0.5)).translate(0, 0.06, 0);
     case 'rod': return new Shape().log([0, 0, 0], [0, 1, 0], 1, shade(WHITE, 0.62), 6).build();
     case 'cage': return cageShape();
     case 'basket': return loavesShape();
-    case 'cup': return new Shape().loft([{ y: -0.5, w: 0.62 }, { y: 0, w: 1 }, { y: 0.5, w: 0.8 }], 6, { top: 0.42, base: true }).build();
+    case 'coin': return new Shape().loft([{ y: -0.5, w: 0.62 }, { y: 0, w: 1 }, { y: 0.5, w: 0.8 }], 6, { top: 0.42, base: true }).build();
     case 'flame': return new Shape().loft([{ y: 0, w: 0.05, c: [2.4, 0.75, 0.12] }, { y: 0.17, w: 0.15, c: [3.2, 1.45, 0.34] }, { y: 0.44, w: 0.095, c: [2.6, 0.8, 0.1] }], 6, { top: 0.86, color: [1.1, 0.2, 0.02] }).build();
     case 'glow': return softDisc(1, 12, [0.34, 0.15, 0.045], [0, 0, 0]).build();
     case 'steam': {
@@ -437,7 +447,7 @@ function makeMaterials(): Record<'cloth' | 'matte' | 'metal' | 'patch' | 'fire' 
 
 const MATERIAL_OF: Record<LayerName, keyof ReturnType<typeof makeMaterials>> = {
   robe: 'cloth', seated: 'cloth', grounded: 'cloth', man: 'matte', elder: 'matte', shorn: 'matte', bare: 'matte', arm: 'cloth', sleeve: 'cloth',
-  hand: 'matte', shoe: 'matte', patch: 'patch', rod: 'matte', cage: 'matte', basket: 'matte', cup: 'metal', flame: 'fire', glow: 'fire', steam: 'steam',
+  hand: 'matte', foot: 'matte', patch: 'patch', rod: 'matte', cage: 'matte', basket: 'matte', coin: 'metal', flame: 'fire', glow: 'fire', steam: 'steam',
 };
 
 // ---------------------------------------------------------------------------
@@ -451,13 +461,25 @@ const pose = {
   x: 0, y: 0, z: 0, yaw: 0,
   /** How far the body leans forward and to the left, in amos for each amah of its height. The feet stay. */
   lean: 0, side: 0,
+  /** How far he has gone down to the ground: 0 when he stands, and about 0.5 when he sits on his heels. */
+  low: 0,
   /** Turn, nod and tilt of the head. */
   twist: 0, nod: 0, tilt: 0,
   /** Places of the right and the left hand, in the space of the person. */
   rx: 0, ry: 0, rz: 0, lx: 0, ly: 0, lz: 0,
   /** Share of the full pace, number of double steps, and how far a foot goes ahead. */
   go: 0, steps: 0, reach: 0.42,
+  /** How high the right and the left foot stand above `y`, for one who is on stairs. */
+  rightUp: 0, leftUp: 0,
 };
+/** How far a foot goes ahead on stairs. A stair of half an amah has room for no more. */
+const STAIR_REACH = 0.12;
+
+/** How far a foot is ahead of the body now. Foot 0 is the right one. It stands for 0.6 of a double step, and then it swings. */
+function footAhead(foot: number): number {
+  const a = euclideanModulo(pose.steps + foot * 0.5, 1);
+  return lerp(0.14, pose.reach * (a < 0.6 ? 1 - a / 0.3 : -1 + 2 * smoothstep((a - 0.6) / 0.4, 0, 1)), pose.go);
+}
 
 /** Ground that a walker covers with a step of each foot, for a reach of 0.42 amah. A foot is on the ground for 0.6 of that. */
 const PAIR = (2 * 0.42) / 0.6;
@@ -555,12 +577,26 @@ const trip = {
   halt: -1, since: 0, stay: 1,
   /** The stop where he was last. */
   last: 0,
+  /** The way that he is on and the place on it, and how much he is on stairs: 1 on them, and 0 from an amah away. */
+  way: null as Course | null, s: 0, stairs: 0,
 };
 const look = { x: 0, y: 0, z: 0 };
+
+/**
+ * Share of a flight that one has climbed after a share `f` of its length. One comes up just before the edge of a stair,
+ * and goes down just after it. `soft` is the share of each stair for which this lasts.
+ */
+function climbed(f: number, stairs: number, up: boolean, soft = 0.5): number {
+  const stair = floor(f * stairs + 1e-6);
+  const past = f * stairs + 1e-6 - stair;
+  return min(1, (stair + (up ? smoothstep(past, 1 - soft, 1) : smoothstep(past, 0, soft))) / stairs);
+}
 
 /** A line over the ground with round corners, as a table of points that lie equally far apart. */
 class Course {
   readonly length: number;
+  /** The stairs on the way: where they begin and end, how many there are, and the heights below and above. */
+  private readonly flights: { readonly from: number; readonly to: number; readonly stairs: number; readonly y0: number; readonly y1: number }[] = [];
   private readonly gap: number;
   private readonly count: number;
   private readonly table: Float32Array;
@@ -591,13 +627,10 @@ class Course {
       const pieces = b.steps || a.y !== b.y ? max(1, Math.ceil(l / 0.06)) : 1;
       for (let j = 0; j <= pieces; j++) {
         const f = lerp(from, to, j / pieces);
-        // Each part of the way ends at the edge of a stair. One comes up just before the edge, and goes down just after it.
-        const stairs = b.steps ?? 0;
-        const stair = floor(f * stairs + 1e-6);
-        const past = f * stairs + 1e-6 - stair;
-        const rise = stairs ? (stair + (b.y > a.y ? smoothstep(past, 0.5, 1) : smoothstep(past, 0, 0.5))) / stairs : f;
-        add(lerp(a.x, b.x, f), lerp(a.y, b.y, min(1, rise)), lerp(a.z, b.z, f));
+        // Each part of the way ends at the edge of a stair.
+        add(lerp(a.x, b.x, f), lerp(a.y, b.y, b.steps ? climbed(f, b.steps, b.y > a.y) : f), lerp(a.z, b.z, f));
       }
+      if (b.steps) this.flights.push({ from: line.at(-1)![3] - l, to: line.at(-1)![3], stairs: b.steps, y0: a.y, y1: b.y });
       const r = cut(i + 1);
       if (!r) continue;
       const c = point(i + 2);
@@ -639,6 +672,29 @@ class Course {
     this.place(s + 0.45, look);
     trip.yaw = atan2(look.x - x, look.z - z);
     this.place(s, trip);
+    trip.way = this;
+    trip.s = this.closed ? euclideanModulo(s, this.length) : clamp(s, 0, this.length);
+    trip.stairs = 0;
+    for (let i = 0; i < this.flights.length; i++) {
+      const { from, to } = this.flights[i]!;
+      trip.stairs = max(trip.stairs, 1 - smoothstep(max(from - trip.s, trip.s - to), 0, 1));
+    }
+  }
+
+  /** The height of the way near stairs, to the edge of each stair. It is never below the stair that is there. */
+  private height(s: number, soft: number): number {
+    for (let i = 0; i < this.flights.length; i++) {
+      const { from, to, stairs, y0, y1 } = this.flights[i]!;
+      // The table runs a little way from the stairs into the ground on both sides, so it is read farther off only.
+      if (s > from - this.gap && s < to + this.gap) return lerp(y0, y1, climbed(clamp((s - from) / (to - from), 0, 1), stairs, y1 > y0, soft));
+    }
+    this.place(s, look);
+    return look.y;
+  }
+
+  /** The height at which a whole foot, from the heel to the toes, is clear of every stair. `way` is -1 for one who goes back along the course. */
+  foothold(s: number, way: number, soft: number): number {
+    return max(this.height(s + way * (FOOT.toes + 0.02), soft), this.height(s - way * (FOOT.heel + 0.02), soft));
   }
 }
 
@@ -699,7 +755,7 @@ class Errand {
       if (time < leg.from) {
         trip.x = h.x; trip.y = h.y; trip.z = h.z;
         trip.halt = i; trip.since = time - h.from; trip.stay = h.stay;
-        trip.go = 0; trip.steps = leg.ground / PAIR;
+        trip.go = 0; trip.steps = leg.ground / PAIR; trip.stairs = 0;
         const turn = min(1.3, h.stay / 2);
         trip.yaw = turnTo(turnTo(h.come, h.face, smoothstep(trip.since, 0, turn)), h.leave, smoothstep(trip.since, h.stay - turn, h.stay));
         return;
@@ -797,7 +853,7 @@ const THIRD: Plan = {
     [57.6, 0, -57.6, 2.35], [57.6, 0, 57.6, 0.8], [-46.4, 0, -57.6, NORTH], [-46.4, 0, 57.6, SOUTH],
     // One at the chamber of the offerings, one at the chamber of the curtain, and one behind the Kapores.
     [-46.4, 0, -75, EAST], [-46.4, 0, 75, EAST], [-153, 0.1, 0, WEST],
-    // The Kohanim: Beis Avtinas, Beis HaNitzotz and Beis HaMoked.
+    // The Kohanim: Beis HaMoked and Beis HaNitzotz on the north side, and Beis Avtinas on the south. Middos 1:1, 1:5, Yoma 19a.
     [-8.8, 4, -44.8, SOUTH], [8.8, 4, -44.8, SOUTH], [8.8, 4, 44.8, NORTH],
   ],
   // Past the eastern gate, the two eastern corners of the inner court, and its gate.
@@ -951,22 +1007,23 @@ class Person {
   readonly body: number;
   readonly head: number;
   readonly arms: number;
-  readonly shoes: number;
+  readonly feet: number;
 
   constructor(stage: Stage, readonly station: HarHabayisStationId, readonly home: Place, readonly kind: Body, readonly face: Head,
     readonly size: number, dye: RGB, armed: boolean, walks: boolean, readonly act: Act, readonly then: Act | null) {
     const n = stage.people.length;
     const tone = 0.84 + 0.22 * chance(n * 3 + 1);
     this.body = stage.slot(kind, dye);
-    this.head = stage.slot(face, [tone, tone * (0.97 + 0.05 * chance(n)), tone]);
+    const skin: RGB = [tone, tone * (0.97 + 0.05 * chance(n)), tone];
+    this.head = stage.slot(face, skin);
     this.arms = armed ? stage.slot('arm', dye) : -1;
     if (armed) {
       stage.slot('arm', dye);
       stage.slot('sleeve', dye);
       stage.slot('sleeve', dye);
     }
-    this.shoes = walks ? stage.slot('shoe', WHITE) : -1;
-    if (walks) stage.slot('shoe', WHITE);
+    this.feet = walks ? stage.slot('foot', skin) : -1;
+    if (walks) stage.slot('foot', skin);
   }
 }
 
@@ -977,6 +1034,7 @@ interface PersonOptions {
   readonly dye?: RGB;
   /** With arms that move. The others keep theirs below the mantle. */
   readonly arms?: boolean;
+  /** With feet that one can see. The robes of the others reach the ground. */
   readonly walks?: boolean;
   readonly act?: Act;
   /** Runs after the person has been set. It puts in place what he holds. */
@@ -1069,10 +1127,18 @@ function idle(t: number, seed: number): void {
   pose.nod += 0.05 * sin(t * 0.53 + seed * 2.9);
 }
 
-/** Take over the place and the pace of `trip`. The arms swing against the feet. */
-function walk(): void {
+/** Take over the place and the pace of `trip`. The arms swing against the feet. `way` is -1 for one who goes back along the course. */
+function walk(way: 1 | -1 = 1): void {
   pose.x = trip.x; pose.y = trip.y; pose.z = trip.z; pose.yaw = trip.yaw;
   stride(trip.go, trip.steps);
+  if (trip.stairs <= 0) return;
+  // On stairs he takes short steps, and each foot stands on a stair of its own. The feet go up quickly, and the body slowly.
+  pose.reach = lerp(pose.reach, STAIR_REACH, trip.stairs);
+  const { s } = trip;
+  const course = trip.way!;
+  pose.y = course.foothold(s, way, 0.6);
+  pose.rightUp = course.foothold(s + way * footAhead(0), way, 0.4) - pose.y;
+  pose.leftUp = course.foothold(s + way * footAhead(1), way, 0.4) - pose.y;
 }
 function stride(go: number, steps: number): void {
   pose.go = go; pose.steps = steps;
@@ -1209,7 +1275,7 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan): void {
         course.at(s);
         trip.go = walking < 0 ? 0 : paceAt(walking, beat - STAY) * 0.8;
         trip.steps = -s / PAIR;
-        walk();
+        walk(-1);
         aside(INNER);
         pose.yaw += PI;
         const meet = during(since < beat - STAY / 2 ? since : since - beat, -STAY / 2 + 0.1, STAY / 2 - 0.1, 1);
@@ -1406,7 +1472,7 @@ function donations(stage: Stage, { chests: at }: Plan, m: Matrix): void {
     const turn = n % 3;
     const chest = places[picked[n]!]!;
     const errand = errandTo(n, 5 + max(...times) - times[n]!);
-    const coin = stage.slot('cup', SILVER);
+    const coin = stage.slot('coin', SILVER);
     const phase = (errand.period * turn) / 3 + k * 4.7;
     const well = within(at, chest, 0);
     let drop = -1;
@@ -1432,7 +1498,7 @@ function donations(stage: Stage, { chests: at }: Plan, m: Matrix): void {
         }
       },
       then: () => {
-        const cups = m('cup');
+        const coins = m('coin');
         toMount(pose.rx + 0.02, pose.ry - 0.06, pose.rz + 0.05);
         // It comes to his hand at the table. On the way back from the chest the hand is empty.
         let there = trip.halt === 0 ? trip.since > 1.8 : trip.halt === 1 || trip.last === 0;
@@ -1443,7 +1509,7 @@ function donations(stage: Stage, { chests: at }: Plan, m: Matrix): void {
           there = y > at.y + mouth - 0.8;
           spotAt(lerp(out[0]!, well.x, k), max(at.y + mouth - 0.8, y), lerp(out[2]!, well.z, k));
         }
-        upright(cups, coin, out, 0, there ? 0.075 : 1e-3, there ? 0.02 : 1e-3);
+        upright(coins, coin, out, 0, there ? 0.075 : 1e-3, there ? 0.02 : 1e-3);
       },
     });
   }
@@ -1463,7 +1529,7 @@ function donations(stage: Stage, { chests: at }: Plan, m: Matrix): void {
       const heap = (dx: number, dz: number, high: number, color: RGB): void => {
         wares.loft([{ y: 0, w: 0.085 }, { y: high, w: 0.08 }], 5, { top: high, color, at: matrixOf(within(top, dx, dz)) });
       };
-      // Coins on one side, the jars with the four seals of clay on the other.
+      // Coins on one side, the jars with the tokens on the other.
       for (let i = 0; i < 6; i++) heap(-1.3 + i * 0.27, 0.12 + 0.22 * (i % 2), 0.06 + 0.045 * ((i * 3 + k) % 4), shade(SILVER, 0.75 + 0.1 * (i % 3)));
       for (let i = 0; i < 3; i++) {
         wares.loft([{ y: 0, w: 0.12 }, { y: 0.2, w: 0.2 }, { y: 0.42, w: 0.13 }], 6, { top: 0.36, color: shade(CLAY, 0.85 + 0.12 * i), at: matrixOf(within(top, 0.62 + i * 0.42, 0.1 - 0.08 * i)) });
@@ -1472,12 +1538,12 @@ function donations(stage: Stage, { chests: at }: Plan, m: Matrix): void {
   });
 }
 
-/** 5. Kohanim who may not serve look over every log for worms. Middos 2:5. */
+/** 5. Kohanim who may not serve look over every log for worms. Middos 2:5. The wood is of the fig, the nut and the oil tree. Tamid 2:3. */
 function woodChamber(stage: Stage, { wood: at }: Plan, m: Matrix): void {
   if (!at) return;
   const id = 'har_wood_chamber';
   const places = at.built ? [-8, -1.4, 1.4, 8] : [-5.1, -1.7, 1.7, 5.1];
-  const woods = [CEDAR, FIG, NUT, CEDAR].map((c) => shade(c, 1.7));
+  const woods = [OIL_TREE, FIG, NUT, OIL_TREE].map((c) => shade(c, 1.7));
   places.forEach((x, i) => {
     const log = stage.slot('rod', woods[i]!);
     const seed = i * 2.3;
@@ -1547,12 +1613,12 @@ function woodChamber(stage: Stage, { wood: at }: Plan, m: Matrix): void {
     for (let i = 0; i < 5; i++) {
       const [off, y] = i < 3 ? [(i - 1) * 0.27, 0.13] : [(i - 3.5) * 0.27, 0.36];
       const [a, b] = [within(clean, -0.8, off), within(clean, 0.8, off)];
-      wares.log([a.x, at.y + y, a.z], [b.x, at.y + y, b.z], 0.13, shade([CEDAR, FIG, NUT][i % 3]!, 1.1));
+      wares.log([a.x, at.y + y, a.z], [b.x, at.y + y, b.z], 0.13, shade([FIG, NUT, OIL_TREE][i % 3]!, 1.1));
     }
     if (at.built) return;
-    // Cedar, fig and nut, each in its own stack.
+    // Fig, nut and oil tree, each in its own stack.
     for (let pile = 0; pile < 3; pile++) {
-      const color = [CEDAR, FIG, NUT][pile]!;
+      const color = [FIG, NUT, OIL_TREE][pile]!;
       for (let i = 0; i < 9; i++) {
         const row = i < 4 ? 0 : i < 7 ? 1 : 2;
         const along = (i - [0, 4, 7][row]!) * 0.66 + row * 0.33 + (pile - 1) * 4.6 - 1;
@@ -1688,39 +1754,52 @@ function flicker(m: Matrices, slot: number, p: Spot, t: number, seed: number, si
   column(m, o + 12, p[0]!, p[1]!, p[2]!);
 }
 
-/** 7. The Metzora stands in the gate and puts his head and his hand inside. The Kohen gives of the blood and the oil. Negaim 14:8–9. */
-function metzora(stage: Stage, { threshold: at }: Plan, m: Matrix): void {
+/** The rite of the Metzora, in seconds: when the Kohen is at the ear, at the thumb and at the great toe, and the whole round. */
+const onEar = (t: number): number => during(euclideanModulo(t, 19), 2, 5.4, 1);
+const onThumb = (t: number): number => during(euclideanModulo(t, 19), 7, 10.4, 1);
+const onToe = (t: number): number => during(euclideanModulo(t, 19), 11.6, 17, 1.5);
+/** How far the Metzora puts his right foot over the threshold. */
+const OVER = 0.66;
+
+/**
+ * 7. The Metzora stands in the gate and puts his head, his right hand and his right foot inside. The Kohen gives of the
+ * blood, and then of the oil that lies in his own left palm, on the ear, the thumb and the great toe.
+ * Vayikra 14:14–18, Negaim 14:8–10.
+ */
+function metzora(stage: Stage, { threshold: at }: Plan): void {
   const id = 'har_metzora_nikanor';
-  const reaches = (t: number): number => 0.75 + 0.25 * during(euclideanModulo(t, 14), 0.5, 12.5, 1.5);
   stage.person(id, { ...at }, {
-    face: 'bare', dye: LINEN, size: 1,
+    face: 'bare', dye: LINEN, size: 1, walks: true,
     act: (t) => {
-      const k = reaches(t);
+      // While the Kohen is down at his foot, he draws back his head and his hand.
+      const back = onToe(t);
+      const k = 0.8 + 0.2 * max(onEar(t), onThumb(t)) - 0.55 * back;
       pose.lean += 0.17 * k;
-      pose.nod += 0.16 * k;
+      pose.nod += 0.16 * k + 0.3 * back;
       // His right ear is towards the Kohen.
-      pose.twist += 0.5 * k;
+      pose.twist += 0.5 * k * (1 - back);
       hands(-0.36, 1.95, 0.5, 0.2, 1.95, 0.4);
-      right(-0.4, 2.0, 0.86, k);
+      right(-0.4, 2.0, 0.86, k * (1 - back));
+      // A pace that stands still, with the right foot ahead.
+      pose.go = 1; pose.reach = OVER;
     },
   });
-  const cup = stage.slot('cup', GOLD);
   // He stands a little to the side, so that the ear is within his reach.
   const kohen = within(at, -0.35, at.inside, PI);
   stage.person(id, kohen, {
     dye: LINEN, size: 1,
     act: (t) => {
-      const c = euclideanModulo(t, 14);
-      hands(0.2, 2.12, 0.62, 0.34, 1.98, 0.6);
-      // From the vessel to the ear, and from the vessel to the thumb.
-      right(-0.1, 2.98, 1.16, during(c, 2, 5.4, 1));
-      right(0.02, 2.06, 1.06, during(c, 7.4, 11, 1));
-      pose.lean += 0.05 + 0.08 * (during(c, 2, 5.4, 1) + during(c, 7.4, 11, 1));
-      pose.nod += 0.2 - 0.14 * during(c, 2, 5.4, 1);
-    },
-    then: () => {
-      toMount(pose.lx - 0.06, pose.ly + 0.14, pose.lz + 0.04);
-      upright(m('cup'), cup, out, 0, 0.15, 0.26);
+      const [ear, thumb, toe] = [onEar(t), onThumb(t), onToe(t)];
+      // His left hand is open before him with the oil in it, and the fingers of the right one go down to it each time.
+      hands(0.05, 1.98 + 0.04 * sin(t * 3.1), 0.54, 0.2, 1.96, 0.66);
+      right(-0.22, 3.0, at.inside - 1.24, ear);
+      right(-0.06, 2.0, at.inside - 1.7, thumb);
+      // For the toe he goes down on his heels, and the palm stays level.
+      right(-0.22, 0.1, at.inside - OVER - 0.46, toe);
+      left(0.26, 0.82, 0.74, toe);
+      pose.low = 0.54 * toe;
+      pose.lean += 0.05 + 0.08 * (ear + thumb) + 0.37 * toe;
+      pose.nod += 0.2 - 0.14 * ear + 0.3 * toe;
     },
   });
 }
@@ -1866,7 +1945,7 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
     const course = new Course(points, true, 4);
     const PACE = 1.75;
     stage.acts.push((t) => { course.at(t * PACE); captain.x = trip.x; captain.z = trip.z; });
-    // Two go before him with torches, and he follows with his staff.
+    // Two go before him with torches, and he follows with the staff with which he strikes a guard who sleeps. Middos 1:2.
     for (const [i, [ahead, off]] of ([[0, 0], [2.3, 0.8], [2.3, -0.8]] as const).entries()) {
       const pole = stage.slot('rod', i ? shade(CEDAR, 1.4) : shade(NUT, 1.2));
       const light = i ? torch(stage, m) : null;
@@ -1957,7 +2036,7 @@ function makeStage(era: TempleEraId, night: boolean, m: Matrix): Stage {
   if (here('har_thirteen_shofaros')) donations(stage, plan, m);
   if (here('har_wood_chamber')) woodChamber(stage, plan, m);
   if (here('har_nazir_chamber')) nazirChamber(stage, plan, m);
-  if (here('har_metzora_nikanor')) metzora(stage, plan, m);
+  if (here('har_metzora_nikanor')) metzora(stage, plan);
   if (here('har_sotah_kinnim')) offerings(stage, plan, m);
   if (here('har_torah_porticoes')) torahCircles(stage, plan);
   if (here('har_watch_24_posts')) watch(stage, plan, night, m);
@@ -2058,7 +2137,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let time = 0;
   let disposed = false;
   let stage = stages.get(`${era}:${night}`)!;
-  const moving: THREE.InstancedBufferAttribute[] = [];
+  /** The matrices that move, with the number of them that this stage uses. The others have room for a larger one. */
+  const moving: { readonly attribute: THREE.InstancedBufferAttribute; readonly activeCount: number }[] = [];
 
   const show = (): void => {
     stage = stages.get(`${era}:${night}`)!;
@@ -2068,7 +2148,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       mesh.count = count;
       mesh.visible = count > 0;
       if (FOLLOWS[name] || !count) continue;
-      moving.push(mesh.instanceMatrix);
+      moving.push({ attribute: mesh.instanceMatrix, activeCount: count });
       const colors = mesh.instanceColor!;
       stage.colors.get(name)!.forEach(([r, g, b], i) => colors.setXYZ(i, r, g, b));
       colors.needsUpdate = true;
@@ -2097,12 +2177,15 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     p.x = pose.x; p.y = pose.y; p.z = pose.z; p.yaw = pose.yaw;
     const body = m(p.kind);
     let o = p.body * 16;
-    column(body, o, c * size, 0, -s * size);
-    column(body, o + 4, f.yx * size, f.yy * (1 + rise * 0.3) * size, f.yz * size);
-    column(body, o + 8, s * size, 0, c * size);
+    // One who goes down to the ground is shorter, and his robe spreads a little.
+    const tall = 1 - pose.low;
+    const wide = (1 + 0.25 * pose.low) * size;
+    column(body, o, c * wide, 0, -s * wide);
+    column(body, o + 4, f.yx * tall * size, f.yy * tall * (1 + rise * 0.3) * size, f.yz * tall * size);
+    column(body, o + 8, s * wide, 0, c * wide);
     column(body, o + 12, f.x, f.y, f.z);
 
-    out[0] = 0; out[1] = joints.neck + rise; out[2] = joints.neckAt;
+    out[0] = 0; out[1] = joints.neck * tall + rise; out[2] = joints.neckAt;
     lift(out);
     const yaw = pose.yaw + pose.twist;
     const cy = cos(yaw);
@@ -2120,29 +2203,31 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     column(head, o + 12, out[0]!, out[1]!, out[2]!);
 
     if (p.arms >= 0) {
-      shoulder[1] = joints.shoulder + rise;
+      shoulder[1] = joints.shoulder * tall + rise;
       arm(p.arms, -1, joints);
-      shoulder[1] = joints.shoulder + rise;
+      shoulder[1] = joints.shoulder * tall + rise;
       arm(p.arms + 1, 1, joints);
     }
-    if (p.shoes >= 0) {
+    if (p.feet >= 0) {
       for (let i = 0; i < 2; i++) {
         const a = euclideanModulo(pose.steps + i * 0.5, 1);
         const swing = a < 0.6 ? 0 : (a - 0.6) / 0.4;
-        const ahead = pose.reach * (a < 0.6 ? 1 - a / 0.3 : -1 + 2 * smoothstep(swing, 0, 1));
-        const high = 0.15 * sin(PI * swing) * pose.go;
-        const pitch = swing ? 0.55 * sin(TAU * swing) * pose.go : 0;
-        const z = lerp(0.14, ahead, pose.go) * size;
+        // The heel comes up first, and the toes do not go into the ground. A foot that takes a short step tilts less.
+        const pitch = swing ? 0.55 * min(1, pose.reach / 0.42) * sin(TAU * swing) * pose.go : 0;
+        const high = max(0.15 * sin(PI * swing) * pose.go, FOOT.toes * sin(pitch)) * size + (i ? pose.leftUp : pose.rightUp);
+        const z = footAhead(i) * size;
         const x = (i ? 0.17 : -0.17) * size;
         const ct = cos(pitch) * size;
         const st = sin(pitch) * size;
+        // The shin goes up to the knee below the robe: backwards from the foot in front, and forwards from the one behind.
+        const up = st - 1.1 * z;
         // The feet do not lean with the body.
-        const shoe = m('shoe');
-        o = (p.shoes + i) * 16;
-        column(shoe, o, c * size, 0, -s * size);
-        column(shoe, o + 4, s * st, ct, c * st);
-        column(shoe, o + 8, s * ct, -st, c * ct);
-        column(shoe, o + 12, f.x + c * x + s * z, f.y + high, f.z - s * x + c * z);
+        const feet = m('foot');
+        o = (p.feet + i) * 16;
+        column(feet, o, c * size, 0, -s * size);
+        column(feet, o + 4, s * up, ct, c * up);
+        column(feet, o + 8, s * ct, -st, c * ct);
+        column(feet, o + 12, f.x + c * x + s * z, f.y + high, f.z - s * x + c * z);
       }
     }
   };
@@ -2181,7 +2266,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       const p = people[i]!;
       const { home } = p;
       pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
-      pose.lean = pose.side = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = 0;
+      pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = 0;
       pose.reach = 0.42;
       if (p.kind === 'robe') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
       else if (p.kind === 'seated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
@@ -2190,7 +2275,13 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       place(p);
       if (p.then) p.then(t);
     }
-    for (let i = 0; i < moving.length; i++) moving[i]!.needsUpdate = true;
+    // Only the matrices in use go to the GPU. By night that is a small part of them.
+    for (let i = 0; i < moving.length; i++) {
+      const { attribute, activeCount } = moving[i]!;
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, activeCount * 16);
+      attribute.needsUpdate = true;
+    }
   };
 
   show();
@@ -2214,8 +2305,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (visible) draw(time);
     },
     update(elapsed) {
+      // The time is kept, so that everyone is in his place when the group is shown again.
       time = elapsed;
-      if (group.visible && !disposed) draw(elapsed);
+      if (!group.visible || disposed) return;
+      draw(elapsed);
     },
     dispose() {
       if (disposed) return;

@@ -65,34 +65,34 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       titleEn: 'Circumambulation of Har HaBayis & Comforting Mourners',
       dimension: 'Outer Court walkway · Counterclockwise (to the right)',
       summary:
-        'All who entered Har HaBayis walked counterclockwise to the right and exited to the left — except mourners and the excommunicated, who walked to the left so passing visitors would stop, ask what befell them, and bless them: "May He Who dwells in this House comfort you."',
+        'All who entered Har HaBayis walked counterclockwise to the right and exited to the left — except a mourner or one under a ban (Menudeh), who walked to the left so that passing visitors would stop and ask what befell him. They blessed the mourner: "May He Who dwells in this House comfort you." They blessed the Menudeh: "May He put it into your heart to listen to the words of your colleagues so they bring you near."',
       citations: [
         {
           work: 'Mishnah Middos',
           ref: '2:2',
-          note: 'All who enter Har HaBayis enter to the right, go around, and leave to the left, except one to whom something happened, who walks to the left.',
+          note: 'All who enter Har HaBayis enter to the right, go around, and leave to the left, except one to whom something happened, who walks to the left. The blessing of the Menudeh follows the words of Rabbi Yosi.',
         },
         {
           work: 'Rambam, Hilchos Beis HaBechirah',
-          ref: '7:3–4',
-          note: 'The greeting of comfort to mourners and the orderly flow of the mount.',
+          ref: '7:3',
+          note: 'The way round to the right, and the blessings for the mourner and the Menudeh.',
         },
       ],
       focusAmos: { pos: [172, 11, 42], target: [184, 1, 4], fov: 46 },
       hebrew: {
         dimension: 'שביל החצר החיצונה · הקפה לימין',
         summary:
-          'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, חוץ ממי שאירעו דבר — אבל או מנודה — שמקיף לשמאל כדי שהעוברים ישאלו לשלומו ויברכוהו: השוכן בבית הזה ינחמך.',
+          'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, חוץ ממי שאירעו דבר — אבל או מנודה — שמקיף לשמאל כדי שהעוברים ישאלו לשלומו ויברכוהו. לאבל אומרים: השוכן בבית הזה ינחמך. ולמנודה אומרים: השוכן בבית הזה יתן בלבך ותשמע לדברי חבריך ויקרבוך.',
         citations: [
           {
             work: 'משנה מדות',
             ref: 'ב:ב',
-            note: 'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, והאבל מקיף לשמאל.',
+            note: 'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, והאבל והמנודה מקיפים לשמאל. ברכת המנודה היא כדברי רבי יוסי.',
           },
           {
             work: 'רמב״ם, הלכות בית הבחירה',
-            ref: 'ז:ג–ד',
-            note: 'סדר הכניסה, ההקפה וניחום האבלים בהר הבית.',
+            ref: 'ז:ג',
+            note: 'סדר הכניסה וההקפה בהר הבית, והברכות לאבל ולמנודה.',
           },
         ],
       },
@@ -210,7 +210,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       titleEn: 'Thirteen Shofaros Chests, Moneychangers & Nesachim Tokens',
       dimension: '13 trumpet-shaped chests · Coin & token tables',
       summary:
-        'Thirteen narrow-necked bronze donation chests stood in the court for half-shekel dues, bird offerings, wood, frankincense, golden vessels, and voluntary offerings. Nearby, visitors exchanged coins for pure Tyrian shekalim and bought clay tokens (Chosamos) to redeem wine, fine flour, and oil for libations.',
+        'Thirteen narrow-necked donation chests stood in the court for half-shekel dues, bird offerings, wood, frankincense, golden vessels, and voluntary offerings. Nearby, visitors exchanged coins for pure Tyrian shekalim and bought tokens (Chosamos) to redeem wine, fine flour, and oil for libations.',
       citations: [
         {
           work: 'Mishnah Shekalim',
@@ -230,7 +230,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       ],
       focusAmos: { pos: [169, 10, -19], target: [156, 1, -40], fov: 56 },
       hebrew: {
-        dimension: 'שלושה עשר שופרות נחושת · שולחנות השקלים והחותמות',
+        dimension: 'שלושה עשר שופרות · שולחנות השקלים והחותמות',
         summary:
           'שלושה עשר שופרות צרים למעלה ורחבים למטה עמדו במקדש לתקלין, לקינים, לעצים, ללבונה, לזהב לכפורת ולנדבות. לצידם ישבו השולחנים להחלפת מחצית השקל וממוני החותמות למסירת נסכים של יין, סולת ושמן.',
         citations: [
@@ -263,14 +263,19 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       category: 'avodah',
       titleHe: 'תילוע העצים בלשכת העצים',
       titleEn: 'Daily Wood Inspection in Lishkas HaEitzim',
-      dimension: 'Northeast court chamber · Cedar, fig & nut logs',
+      dimension: 'Northeast court chamber · Fig, nut & oil-tree logs',
       summary:
-        'Every day, Kohanim with physical disqualifications sat in the Wood Chamber peeling bark and examining every log for woodworms. Any piece with a worm was set aside from the altar pyre, ensuring only pure, unblemished wood burned on the Mizbeiach.',
+        'Every day, Kohanim with physical disqualifications sat in the Wood Chamber peeling bark and examining every log for woodworms. Any piece with a worm was set aside from the altar pyre, ensuring only pure, unblemished wood burned on the Mizbeiach. They were accustomed to use wood of fig, nut and oil-tree.',
       citations: [
         {
           work: 'Mishnah Middos',
           ref: '2:5',
           note: 'Lishkas HaEitzim: there Kohanim with blemishes inspected the wood for worms, for any wood with a worm is unfit for the altar.',
+        },
+        {
+          work: 'Mishnah Tamid',
+          ref: '2:3',
+          note: 'All wood is fit for the pyre except olive and vine, but they were accustomed to use branches of fig, nut and oil-tree.',
         },
         {
           work: 'Rambam, Hilchos Issurei Mizbeiach',
@@ -280,14 +285,19 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       ],
       focusAmos: { pos: [85, 9, -58], target: [76.6, 1.4, -74.5], fov: 46 },
       hebrew: {
-        dimension: 'לשכת העצים · גזרי ארז, תאנה ואגוז',
+        dimension: 'לשכת העצים · גזרי תאנה, אגוז ועץ שמן',
         summary:
-          'בכל יום ישבו כהנים בעלי מומים בלשכת העצים, קילפו את הקליפות ובדקו כל עץ ועץ מפני תולעים, שכל עץ שנמצאה בו תולעת פסול מעל גבי המזבח.',
+          'בכל יום ישבו כהנים בעלי מומים בלשכת העצים, קילפו את הקליפות ובדקו כל עץ ועץ מפני תולעים, שכל עץ שנמצאה בו תולעת פסול מעל גבי המזבח. ורגילים היו בעצי תאנה, אגוז ועץ שמן.',
         citations: [
           {
             work: 'משנה מדות',
             ref: 'ב:ה',
             note: 'לשכת העצים ששם כהנים בעלי מומין מתלעים העצים, שכל עץ שנמצא בו תולעת פסול מעל גבי המזבח.',
+          },
+          {
+            work: 'משנה תמיד',
+            ref: 'ב:ג',
+            note: 'כל העצים כשרים למערכה חוץ משל זית ושל גפן, אבל רגילים היו במורביות של תאנה, של אגוז ושל עץ שמן.',
           },
           {
             work: 'רמב״ם, הלכות איסורי מזבח',
@@ -355,34 +365,34 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       titleEn: 'Purification of the Metzora at Nikanor Gate',
       dimension: 'Gate threshold · Dam Asham & Log of Olive Oil',
       summary:
-        'On the eighth day of purification, a healed Metzora stood outside the threshold of the Eastern Azarah Gate (Nikanor) and extended his right ear, right thumb, and right great toe inward so a Kohen standing inside the Azarah could apply the guilt-offering blood and consecrated olive oil.',
+        'On the eighth day of purification, a healed Metzora stood outside the threshold of the Eastern Azarah Gate (Nikanor) and extended his right ear, right thumb, and right great toe inward so a Kohen standing inside the Azarah could apply the guilt-offering blood, and then the olive oil that he held in his left palm.',
       citations: [
         {
           work: 'Mishnah Negaim',
-          ref: '14:8–9',
-          note: 'The Metzora stands at Nikanor Gate, puts his head and right hand and foot inside, and the Kohen applies blood and oil.',
+          ref: '14:8–10',
+          note: 'The Metzora stands at Nikanor Gate and puts his head, right hand and right foot inside. The Kohen applies the blood, and then oil that was poured into the palm.',
         },
         {
           work: 'Vayikra',
           ref: '14:14–18',
-          note: 'Application of the Asham blood and log of oil upon the right ear, thumb, and great toe.',
+          note: 'The Asham blood, and then oil from the Kohen’s left palm (14:15), upon the right ear, thumb, and great toe.',
         },
       ],
       focusAmos: { pos: [46, 8, 1.6], target: [49.7, 6, -3], fov: 44 },
       hebrew: {
         dimension: 'מפתן שער העזרה · דם האשם ולוג השמן',
         summary:
-          'ביום השמיני לטהרתו עמד המצורע בשער המזרחי של העזרה (שער ניקנור), הכניס ראשו, ידו הימנית ורגלו הימנית פנימה, והכהן שבעזרה נתן מדם האשם ומלוג השמן על תנוך אזנו ועל בהונותיו.',
+          'ביום השמיני לטהרתו עמד המצורע בשער המזרחי של העזרה (שער ניקנור), הכניס ראשו, ידו הימנית ורגלו הימנית פנימה, והכהן שבעזרה נתן מדם האשם, ואחר כך מן השמן שבכף ידו השמאלית, על תנוך אזנו, על בהן ידו ועל בהן רגלו.',
         citations: [
           {
             work: 'משנה נגעים',
-            ref: 'יד:ח–ט',
-            note: 'בא ועמד בשער ניקנור, הכניס ראשו וידו ורגלו והכהן נותן מדם האשם ומן השמן.',
+            ref: 'יד:ח–י',
+            note: 'בא ועמד בשער ניקנור, הכניס ראשו וידו ורגלו, והכהן נותן מדם האשם ואחר כך מן השמן שנוצק לתוך הכף.',
           },
           {
             work: 'ויקרא',
             ref: 'יד:יד–יח',
-            note: 'מתן דם האשם ולוג השמן על תנוך האוזן הימנית ובהונות היד והרגל.',
+            note: 'מתן דם האשם, ואחריו השמן שעל כף הכהן השמאלית (יד:טו), על תנוך האוזן הימנית ועל בהונות יד ימין ורגל ימין.',
           },
         ],
       },
@@ -400,12 +410,17 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       titleEn: 'Individual Offerings (Kinnim, Todah) & Sotah at the Gate',
       dimension: 'Eastern Azarah steps · Bird offerings & thanksgiving loaves',
       summary:
-        'Throughout every weekday, individuals arrived at the Azarah entrance carrying wicker cages of turtledoves and young pigeons (Kinnim), baskets of forty Todah thanksgiving loaves, and voluntary meal-offerings, while the Kohen administered the Sotah scroll and earthen water vessel at the Eastern Gate.',
+        'Throughout every weekday, individuals arrived at the Azarah entrance carrying wicker cages of turtledoves and young pigeons (Kinnim), baskets of forty Todah thanksgiving loaves, and voluntary meal-offerings. The scene also shows a Kohen with the Sotah scroll and earthen water vessel at the Eastern Gate. That rite was rare, and it later ceased (Sotah 9:9).',
       citations: [
         {
           work: 'Mishnah Sotah',
           ref: '1:5, 2:2',
-          note: 'The Sotah is brought to the Eastern Gate (Nikanor); the Kohen takes earthen water from the Kiyor and earth from the Azarah floor.',
+          note: 'The Sotah is brought to the Eastern Gate (Nikanor); the Kohen takes water from the Kiyor in an earthen bowl, and earth from beneath a marble tile in the floor of the Heichal.',
+        },
+        {
+          work: 'Mishnah Sotah',
+          ref: '9:9',
+          note: 'When adulterers became many the bitter waters ceased, and Rabban Yochanan ben Zakkai ended the rite.',
         },
         {
           work: 'Vayikra',
@@ -422,12 +437,17 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       hebrew: {
         dimension: 'מעלות שער העזרה · קיני עוף, לחמי תודה ומי סוטה',
         summary:
-          'במשך כל שעות היום עלו יחידים אל פתח העזרה כשבידיהם כלובי תורים ובני יונה (קינים), סלי ארבעים לחמי תודה ומנחות נדבה, ושם גם נערך מעמד השקיית הסוטה בשער המזרחי.',
+          'במשך כל שעות היום עלו יחידים אל פתח העזרה כשבידיהם כלובי תורים ובני יונה (קינים), סלי ארבעים לחמי תודה ומנחות נדבה. כאן מוצג גם מעמד השקיית הסוטה בשער המזרחי, שהיה נדיר ולבסוף פסק (סוטה ט:ט).',
         citations: [
           {
             work: 'משנה סוטה',
             ref: 'א:ה, ב:ב',
-            note: 'העמדת הסוטה בשער ניקנור, מים מן הכיור ועפר מקרקע העזרה בכלי חרש.',
+            note: 'העמדת הסוטה בשער ניקנור, מים מן הכיור בפיילי של חרס, ועפר מתחת לטבלת השיש שבקרקע ההיכל.',
+          },
+          {
+            work: 'משנה סוטה',
+            ref: 'ט:ט',
+            note: 'משרבו המנאפים פסקו המים המרים, ורבן יוחנן בן זכאי הפסיקן.',
           },
           {
             work: 'ויקרא',
@@ -463,9 +483,9 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
           note: 'Rabban Yochanan ben Zakkai sat in the shadow of the Heichal and expounded Torah all day long.',
         },
         {
-          work: 'Bavli Chagigah',
-          ref: '3a',
-          note: 'Sages teaching crowds gathered in the courts of Har HaBayis.',
+          work: 'Bavli Sanhedrin',
+          ref: '11b',
+          note: 'Rabban Gamliel sat on a step of Har HaBayis, with Yochanan the scribe standing before him, and sent letters to the communities of Israel.',
         },
       ],
       focusAmos: { pos: [195, 8, -101], target: [211, 1.4, -107], fov: 44 },
@@ -480,9 +500,9 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
             note: 'רבן יוחנן בן זכאי היה יושב בצילו של היכל ודורש כל היום כולו.',
           },
           {
-            work: 'בבלי חגיגה',
-            ref: 'ג ע״א',
-            note: 'קהילות הלומדים והשואלים בהלכה בחצרות הר הבית.',
+            work: 'בבלי סנהדרין',
+            ref: 'יא ע״ב',
+            note: 'מעשה ברבן גמליאל שהיה יושב על גב מעלה בהר הבית, ויוחנן הסופר עומד לפניו, ושלח איגרות לקהילות ישראל.',
           },
         ],
       },
@@ -498,7 +518,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       category: 'avodah',
       titleHe: 'שמירת המקדש · עשרים וארבעה משמרות ושוערים',
       titleEn: '24-Post Shemiras HaMikdash & Levi Gatekeepers',
-      dimension: '21 Levi’im posts · 3 Kohanim posts · Day & night',
+      dimension: '21 Levi’im posts · 3 Kohanim posts · Posts by night · gatekeepers by day',
       summary:
         'As an honor and awe for the Sanctuary, Kohanim kept watch at three interior stations and Levi’im stood guard at twenty-one gates and corners around Har HaBayis. By day they guided crowds through the gates; by night the Officer of the Temple Mount patrolled with blazing torches from post to post.',
       citations: [
@@ -510,12 +530,12 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
         {
           work: 'Rambam, Hilchos Beis HaBechirah',
           ref: '8:1–10',
-          note: 'The positive commandment to guard the Sanctuary continually as a mark of royal reverence.',
+          note: 'The positive commandment to guard the Sanctuary through the night as a mark of royal reverence.',
         },
       ],
       focusAmos: { pos: [183, 8, -17], target: [199, 2.4, -3], fov: 46 },
       hebrew: {
-        dimension: 'עשרים ואחד משמרות לוויים · שלושה משמרות כהנים',
+        dimension: 'עשרים ואחד משמרות לוויים · שלושה משמרות כהנים · משמרות בלילה · שוערים ביום',
         summary:
           'לכבוד ולתפארת לבית שמרו הכהנים בשלושה מקומות והלוויים בעשרים ואחד מקומות בשערי הר הבית ופינותיו. ביום שימשו כשוערים והכווינו את העולים, ובלילה חיזר איש הר הבית על כל משמר ומשמר ואבוקות דולקות לפניו.',
         citations: [
@@ -527,7 +547,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
           {
             work: 'רמב״ם, הלכות בית הבחירה',
             ref: 'ח:א–י',
-            note: 'מצוות עשה לשמור את המקדש סביב תמיד דרך כבוד.',
+            note: 'מצוות עשה לשמור את המקדש סביב כל הלילה דרך כבוד.',
           },
         ],
       },

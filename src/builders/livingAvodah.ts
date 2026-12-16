@@ -48,13 +48,21 @@ export type LivingProp =
   | 'torch' | 'machtah' | 'mizrak' | 'ketores_bowl' | 'kuz' | 'trumpet' | 'shofar' | 'harp' | 'cymbals' | 'lulav' | 'wood_log' | 'wood_bundle'
   | 'omer_sheaf' | 'bikkurim_basket' | 'tzelochis' | 'lechem_tray' | 'lechem_row' | 'bazich' | 'staff' | 'water_jug' | 'none'
   /** The golden basket for the ashes of the inner altar, a limb of the offering, the cloth that the Segan waves, and the keys of the Azarah. Tamid 3:6, 4:3, 7:3, Middos 1:8-9. */
-  | 'teni' | 'limb' | 'sudar' | 'keys';
+  | 'teni' | 'limb' | 'sudar' | 'keys'
+  /** The golden vessel with the sifted flour of the Omer, its oil and its frankincense. He holds it by its two handles. Menachos 10:4. */
+  | 'omer_vessel'
+  /** One of the two logs of the afternoon Tamid. Each of two Kohanim brings one. Yoma 2:5. */
+  | 'one_log'
+  /** The shovel and the fork with which the ashes of the altar are drawn together and the limbs moved to its sides. Tamid 2:1-2. */
+  | 'magrefah' | 'tzinora'
+  /** Baskets of the people: the flour of a Minchah with its frankincense, and the loaves of a Todah. */
+  | 'mincha' | 'loaves';
 export type LivingAction =
   /** He goes his round with a torch or a staff, stops at each post and looks to both sides. Without a way he keeps watch. */
   | 'patrol_torch'
   /** He leans to the fire, rubs his hands and holds them out to it. */
   | 'warm_hands'
-  /** He takes up wood, a pan or a vessel at the lowest stop, leans into the climb, lays it down at the highest stop, and goes back without it. */
+  /** He takes up wood, a pan or a vessel at the lowest stop, leans into the climb, lays it down at the highest stop, and goes back without it. A shovel or a fork he keeps, and works with it at the highest stop. */
   | 'carry_ramp'
   /** He bends and fills the pan, lifts it and goes down to empty it. The highest stop is the fire and the lowest one the heap. */
   | 'scoop_ashes'
@@ -430,6 +438,42 @@ const jug = (k: number, metal: Metal | null, content: RGB): Thing => {
   };
 };
 
+/** A basket of wicker, with what is brought in it. */
+const basket = (load: (s: Sculpt) => void): Thing => ({
+  stuff: (s) => {
+    s.turned([[0.0001, 0.004], [0.085, 0], [0.1, 0.02], [0.118, 0.05], [0.122, 0.07], [0.135, 0.1], [0.145, 0.132], [0.136, 0.132], [0.125, 0.09], [0.0001, 0.08]], 20, UP, { color: (i, a) => shade(linear(0xb9874c), 0.75 + 0.3 * (Math.sin(a * 10 + i * 3.1) > 0 ? 1 : 0.2)) });
+  },
+  load,
+  ...cradle(0.112, 0.05), hands: ['support', 'support'],
+});
+const FLOUR = linear(0xe9d8b2);
+/** A smooth heap of flour. `oil`: where it has drunk the oil it is darker. Grains of frankincense lie on one side. */
+const flour = (s: Sculpt, r: number, y: number, high: number, oil: boolean): void => {
+  s.turned([[r, y], [r * 0.72, y + high * 0.55], [r * 0.36, y + high * 0.92], [0.0001, y + high]], 12, UP, {
+    color: (i, a) => shade(FLOUR, (oil && i > 1 ? 0.8 : 0.96) + 0.05 * Math.sin(a * 5 + i * 2)),
+  });
+  for (let k = 0; k < 7; k++) {
+    const g = r * 0.085;
+    s.blob(place(r * (0.48 + 0.2 * Math.sin(k * 2.4)), y + high * 0.88, r * 0.22 * Math.cos(k * 2.4), g, g, g), 4, linear(0xf3ead4));
+  }
+};
+/** A round log, its ends pale where it was cut. */
+const billet = (s: Sculpt, thick: number, y: number, z: number, seed: number): void => {
+  s.tube([v3(-0.3, y, z), v3(-0.1, y + 0.006, z), v3(0.12, y - 0.004, z), v3(0.3, y, z)], (_, a) => thick + 0.004 * Math.sin(a * 4 + seed), 9, {
+    color: (t, a) => (t <= 0 || t >= 1 ? linear(0xb98a56) : barkOf(WOOD, seed)(t, a)), domeStart: false, domeEnd: false,
+  });
+};
+/** A long handle of bronze, with what is at its end. He holds it at the origin and, before that, with his left hand. */
+const tool = (head: (s: Sculpt) => void): Thing => ({
+  metal: 'corinthianBronze',
+  solid: (s) => {
+    s.tube([v3(0, 0, -0.24), v3(0, 0, 0.3), v3(0, 0, 0.94)], () => 0.0115, 8, { domeStart: true });
+    head(s);
+  },
+  right: grip(v3(0, 0, 0), v3(0.89, 0.05, 0.4), v3(-0.4, 0.1, 0.9)), left: grip(v3(0, 0, 0.34), v3(-0.75, 0.05, 0.65), v3(0.6, 0, 0.75)),
+  hands: ['grip', 'grip'],
+});
+
 const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 'cymbal', Thing>> = {
   torch: {
     stuff: (s) => {
@@ -536,15 +580,21 @@ const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 
     left: grip(v3(0, 0, 0), v3(-0.4, 0.1, 0.9), v3(0, 1, 0)), hands: ['grip', 'grip'],
   },
   wood_log: {
-    stuff: (s) => {
-      for (const [y, z, seed] of [[0, -0.05, 1], [0, 0.055, 6]] as const) {
-        s.tube([v3(-0.3, y, z), v3(-0.1, y + 0.006, z), v3(0.12, y - 0.004, z), v3(0.3, y, z)], (_, a) => 0.047 + 0.004 * Math.sin(a * 4 + seed), 9, {
-          color: (t, a) => (t <= 0 || t >= 1 ? linear(0xb98a56) : barkOf(WOOD, seed)(t, a)), domeStart: false, domeEnd: false,
-        });
-      }
-    },
+    stuff: (s) => { billet(s, 0.047, 0, -0.05, 1); billet(s, 0.047, 0, 0.055, 6); },
     ...under(0.17, -0.052), hands: ['support', 'support'],
   },
+  one_log: {
+    stuff: (s) => billet(s, 0.056, 0.006, 0, 3),
+    ...under(0.17, -0.054), hands: ['support', 'support'],
+  },
+  magrefah: tool((s) => {
+    // Flat, with a low wall behind and at the sides.
+    s.turned([[0.0001, -0.014], [0.085, -0.014], [0.108, 0.002], [0.118, 0.034], [0.111, 0.034], [0.098, 0.006], [0.0001, -0.006]], 14, place(0, 0, 1.04, 1, 1, 1.2));
+  }),
+  tzinora: tool((s) => {
+    s.tube([v3(-0.062, 0, 0.95), v3(0, 0, 0.935), v3(0.062, 0, 0.95)], () => 0.0095, 6, { domeStart: true, domeEnd: true });
+    for (const x of [-0.06, 0, 0.06]) s.tube(spline([v3(x, 0, 0.945), v3(x, -0.012, 1.05), v3(x, 0.004, 1.15)], 5), (t) => lerp(0.0085, 0.004, t), 6, { domeEnd: true });
+  }),
   /** Branches a little wider than his shoulders, tied with two cords. */
   wood_bundle: {
     stuff: (s) => {
@@ -573,16 +623,24 @@ const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 
     },
     ...pairOf(grip(v3(-0.052, -0.055, 0), v3(0.35, 0, 0.94), v3(0, 1, 0))), hands: ['support', 'support'],
   },
-  bikkurim_basket: {
-    stuff: (s) => {
-      s.turned([[0.0001, 0.004], [0.085, 0], [0.1, 0.02], [0.118, 0.05], [0.122, 0.07], [0.135, 0.1], [0.145, 0.132], [0.136, 0.132], [0.125, 0.09], [0.0001, 0.08]], 20, UP, { color: (i, a) => shade(linear(0xb9874c), 0.75 + 0.3 * (Math.sin(a * 10 + i * 3.1) > 0 ? 1 : 0.2)) });
+  omer_vessel: {
+    metal: 'pureGold',
+    solid: (s) => {
+      s.turned([[0.0001, 0.01], [0.05, 0.01], [0.054, 0], [0.056, 0.012], [0.031, 0.027], [0.068, 0.045], [0.117, 0.088], [0.136, 0.13], [0.145, 0.136], [0.13, 0.127], [0.0001, 0.11]], 18, UP);
+      for (const k of SIDES) s.tube(spline([v3(k * 0.122, 0.068, 0), v3(k * 0.166, 0.072, 0), v3(k * 0.184, 0.1, 0), v3(k * 0.17, 0.13, 0), v3(k * 0.138, 0.13, 0)], 10), () => 0.0075, 6);
     },
-    load: (s) => {
-      const fruit = [0x6e1423, 0x3c1f4a, 0xc9972f, 0x8f2b1e, 0x74823a, 0x5c3a1c].map(linear);
-      heap(s, 23, 30, 0.112, 0.065, v3(0, 0.115, 0), 0.024, (k) => fruit[Math.floor(k * 5.99)]!);
-    },
-    ...cradle(0.112, 0.05), hands: ['support', 'support'],
+    load: (s) => flour(s, 0.131, 0.122, 0.044, true),
+    ...pairOf(grip(v3(-0.18, 0.1, 0), v3(0.25, 0, 0.97), v3(0, 1, 0))), hands: ['grip', 'grip'],
   },
+  bikkurim_basket: basket((s) => {
+    const fruit = [0x6e1423, 0x3c1f4a, 0xc9972f, 0x8f2b1e, 0x74823a, 0x5c3a1c].map(linear);
+    heap(s, 23, 30, 0.112, 0.065, v3(0, 0.115, 0), 0.024, (k) => fruit[Math.floor(k * 5.99)]!);
+  }),
+  mincha: basket((s) => flour(s, 0.13, 0.108, 0.05, true)),
+  loaves: basket((s) => {
+    const crust = [0xc68a45, 0xb9783a, 0xd29a55].map(linear);
+    heap(s, 31, 13, 0.092, 0.06, v3(0, 0.112, 0), 0.044, (k) => crust[Math.floor(k * 2.99)]!);
+  }),
   teni: {
     metal: 'pureGold',
     solid: (s) => {
@@ -1554,6 +1612,15 @@ function bear(held: Held | null, y = 1.1, z = 0.3, rx = 0, ry = 0, rz = 0, x = 0
   held.take(1);
 }
 
+/** What would fall out if he tipped it. */
+const LEVEL: ReadonlySet<Thing> = new Set([THINGS.lechem_tray, THINGS.omer_vessel, THINGS.mincha, THINGS.loaves]);
+const TOOLS: ReadonlySet<Thing> = new Set([THINGS.magrefah, THINGS.tzinora]);
+/** A shovel or a fork, slantwise before him. `on`: how far he has put it to the floor, and `stroke`: how far he pushes it there. */
+function wield(held: Held, on = 0, stroke = 0): void {
+  held.put(lerp(-0.14, -0.03, on), lerp(0.98, 0.84, on), lerp(0.26, 0.22, on) + 0.11 * stroke, lerp(-1, 0.75, on), lerp(0.55, 0.06, on), 0, on < 0.001);
+  held.take(0);
+  held.take(1);
+}
 /** Where a one-handed thing is carried: a handle in the right hand, and what it holds ahead of him. */
 const ahead = (held: Held | null): boolean => held?.thing === THINGS.machtah || held?.thing === THINGS.ketores_bowl;
 
@@ -1570,8 +1637,6 @@ const BLESSING_BOW: Track = [0, 0, 15, 0, 16.6, 0.5, 18, 0.5, 19.6, 0, 20, 0];
 const BLESSING_HANDS: Track = [0, 1, 14.4, 1, 16, 0, 18.2, 0, 20, 1];
 const POUR_LIFT: Track = [0, 0, 1, 0, 3, 1, 9, 1, 11, 0, 12, 0];
 const POUR_TIP: Track = [0, 0, 3, 0, 4, 1, 8, 1, 9, 0, 12, 0];
-/** How far before him the wine falls, in amos. */
-const POUR_REACH = 0.93;
 const BLOW_LIFT: Track = [0, 0, 0.8, 0, 2, 1, 11, 1, 12.4, 0, 14, 0];
 const BLOW_AIR: Track = [0, 0, 2.1, 0, 2.4, 1, 4.6, 1, 4.9, 0, 5.2, 1, 7.4, 1, 7.7, 0, 8, 1, 10.6, 1, 10.9, 0, 14, 0];
 // Forward, back, to the right, to the left, up, down.
@@ -1595,6 +1660,7 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       if (man.held?.thing === THINGS.staff) lean(man.held, t);
       else if (man.held?.thing === THINGS.torch) light(man.held, t, man.seed, 0);
       else if (ahead(man.held)) bear(man.held, 1.06, 0.2);
+      else if (man.held && TOOLS.has(man.held.thing)) wield(man.held);
       else bear(man.held, 1.06 + 0.01 * Math.sin(t * 1.4), 0.27);
     },
   },
@@ -1649,11 +1715,24 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
   },
 
   carry_ramp: {
-    prop: 'wood_log', wide: 1.1, tall: 2.3,
+    prop: 'wood_log', wide: 1.4, tall: 2.3,
     play: (man) => {
       const p = pose;
       const { held, round } = man;
       if (!held) return;
+      if (TOOLS.has(held.thing)) {
+        // At the top he pushes it over the floor of the altar and draws it back.
+        const on = round && way.stop === round.high ? smoothstep(way.since, 0.2, 1.3) * (1 - smoothstep(way.since, way.stay - 1.4, way.stay - 0.3)) : 0;
+        const stroke = Math.sin(way.since * 2.7) * on;
+        p.bow += 0.44 * on + 0.07 * stroke;
+        p.crouch += 0.08 * on;
+        p.twist += 0.1 * on;
+        p.pitch += 0.06 * on - (way.grade > 0.05 ? 0.12 : 0);
+        for (let side = 0; side < 2; side++) p.feet[side]!.z += (side ? 0.13 : -0.11) * on;
+        settle();
+        wield(held, on, stroke);
+        return;
+      }
       // He has it until he lays it down at the top, and takes another at the bottom.
       const up = round ? euclideanModulo(way.time - round.arrival(round.low), round.period) : 0;
       const top = round ? euclideanModulo(round.arrival(round.high) - round.arrival(round.low), round.period) : 1;
@@ -1674,7 +1753,7 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       hang(0, man.swingOf(0));
       hang(1, man.swingOf(1));
       const bundle = held.thing === THINGS.wood_bundle;
-      const wood = bundle || held.thing === THINGS.wood_log;
+      const wood = bundle || held.thing === THINGS.wood_log || held.thing === THINGS.one_log;
       // Wood goes on the right shoulder. For the last steps he takes it in both hands.
       const high = wood && (way.go > 0 || down > 0) ? 1 - smoothstep(down, 0, 0.5) : wood ? 1 : 0;
       const held1 = full ? 1 : smoothstep(deep, 0.75, 1);
@@ -1706,7 +1785,8 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
         const low = euclideanModulo(round.arrival(round.low) - round.arrival(round.high), round.period);
         full = up < low;
         if (way.stop === round.high) { scoop = part(way.since, 0.5, way.stay - 0.7); full = scoop > 0.5; }
-        if (way.stop === round.low) { tip = part(way.since, 0.5, way.stay - 0.7); full = tip < 0.45; }
+        // After he has emptied it he may stay there for a long time.
+        if (way.stop === round.low) { tip = part(way.since, 0.5, Math.min(way.stay - 0.7, 5.7)); full = tip < 0.45; }
       } else {
         // On one spot: he fills the pan, turns, empties it beside him and turns back.
         const u = euclideanModulo(t, 14);
@@ -2144,7 +2224,8 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       const x = play(WAVE_X, t);
       const y = play(WAVE_Y, t);
       const z = play(WAVE_Z, t);
-      const tray = held?.thing === THINGS.lechem_tray;
+      // Flour and loaves stay level.
+      const tray = held !== null && LEVEL.has(held.thing);
       p.bow += 0.16 * Math.max(0, z) - 0.08 * Math.max(0, y) + 0.06 * Math.max(0, -y);
       p.twist += 0.5 * x;
       p.yaw = 0.25 * x;
@@ -2337,8 +2418,11 @@ export interface AvodahAnchors {
   readonly floorY: number;
   /** `half` is half the width of its base. */
   readonly altar: { readonly center: Amos; readonly topY: number; readonly half: number };
-  /** The middle of the Kevesh at its foot and at its head. They go up `lane` amos to the east of it, and come down as far to the west. */
-  readonly ramp: { readonly start: Amos; readonly end: Amos; readonly lane: number };
+  /**
+   * The middle of the Kevesh at its foot and at its head. They go up `lane` amos to the east of it, and come down as far to the west.
+   * `rim`: points between the foot and the head where the stone does not rise evenly.
+   */
+  readonly ramp: { readonly start: Amos; readonly end: Amos; readonly lane: number; readonly rim: readonly Amos[] };
   /** The great Ma'arachah, where one stands to lay wood on it, and where those with the shovels draw the ashes together. */
   readonly fire: { readonly center: Amos; readonly stand: Amos; readonly shovels: AvodahAnchor };
   /** North of the altar: the place of the morning Tamid, and that of the afternoon. */
@@ -2349,9 +2433,9 @@ export interface AvodahAnchors {
   /** The circle of the lottery, and the place of the offerings of the people. */
   readonly payis: AvodahAnchor;
   readonly midday: AvodahAnchor;
-  /** The round of the watch, and the fire at which the men warm themselves. */
+  /** Where the two groups of the watch meet, and the fire of Beis HaMoked. The men stand `reach` amos from its middle. */
   readonly watch: AvodahAnchor;
-  readonly firePit: Amos;
+  readonly firePit: AvodahAnchor & { readonly reach: number };
   /** The heap of the Terumas HaDeshen, beside the ramp. `round`: so far to the east he goes past a guard who stands on his way. */
   readonly ashes: AvodahAnchor & { readonly round: number };
   /** Each man faces his spout. Behind him there are three amos of free floor. */
@@ -2384,7 +2468,7 @@ export function avodahAnchorsFor(era: TempleEraId): AvodahAnchors {
   const [altarX, , altarZ] = tent ? ERA_LAYOUT.mishkan.altar : ERA_LAYOUT[era].altar;
   const floorY = at('signals').pos[1];
   // The field stones on the altar of Shiloh are not even, and some lie a little lower.
-  const topY = third ? MIZBEACH_HAOLAH.topY : getEraKohenGadolSpotAmos('mizbeach_top', era).pos[1] - (era === 'shiloh' ? 0.04 : 0);
+  const topY = third ? MIZBEACH_HAOLAH.topY : getEraKohenGadolSpotAmos('mizbeach_top', era).pos[1] - (era === 'shiloh' ? 0.02 : 0);
   // Length of the ramp on the ground, its head, and the great fire, from the middle of the altar.
   const [head, length, lane, half] = tent ? [2.5, 9, 0.75, 2.9] : rishon ? [10, 30, 3, 10.4] : [third ? KEVESH.head[2] : 14, 32, 5.6, 16];
   const [fire, stand, shovels]: readonly [Amos, Amos, Amos] = tent ? [[0, 0, 0], [0, 0, 2.15], [0, 0, 2.15]]
@@ -2404,20 +2488,24 @@ export function avodahAnchorsFor(era: TempleEraId): AvodahAnchors {
   const way = (a: readonly [number, number], b: readonly [number, number]): readonly [Amos, Amos] => [[a[0], inner, a[1]], [b[0], inner, b[1]]];
   const [lampsX, lampsZ] = tent ? [-108, 2.9] : rishon ? [-95, 7.6] : [-100, 7.5];
   const gate = at('gate');
-  const watch = at('watch');
   const lamps = tent ? way([-108.9, 0.5], [-111.6, 0.6]) : rishon ? way([-96.6, 4.6], [-106, 4.6]) : third ? way([-97.6, 4.4], [-86, 4.4]) : way([-101.6, 4.4], [-110, 4.4]);
   return {
     tent, floorY,
     altar: { center: [altarX, floorY, altarZ], topY, half },
-    ramp: { start: [altarX, floorY, altarZ + head + length], end: [altarX, tent ? 3 : rishon ? 10.06 : topY, altarZ + head], lane },
+    ramp: {
+      start: [altarX, floorY, altarZ + head + length], end: [altarX, tent ? 3 : rishon ? 10.06 : topY, altarZ + head], lane,
+      // The altar of Shlomo has a raised rim of bronze, over which they step.
+      rim: rishon ? [[altarX, 9.92, altarZ + 10.36], [altarX, 10.13, altarZ + 10.28]] : [],
+    },
     // In the Third House they stand at the Tapuach, the heap of ashes in the middle of the altar. Tamid 2:2.
     fire: { center: top(fire), stand: top(stand), shovels: { pos: top(shovels), yaw: towards(shovels, third ? [0, 0, 0] : fire) } },
     azarahNorth: at('lamb'), azarahNorthLate: at('lambLate'),
     tamid: tent ? { morning: { row: -3, way: 0 }, late: { row: -3, way: 0 } }
       : { morning: { row: -3.4, way: rishon ? -7.1 : -6.1 }, late: { row: rishon ? -3.4 : -4.8, way: -7.5 } },
     payis: at('payis'), midday: at('midday'),
-    watch, firePit: beside(watch, 2.7, 3.3),
-    // A Kohen of the night watch stands at Beis HaMoked in the Third House, between the heap and the foot of the ramp.
+    // The hearth in Beis HaMoked of Bayis Sheni is the great one of the model.
+    watch: at('watch'), firePit: { ...at('hearth'), reach: era === 'bayis_sheni' ? 3.5 : 1.85 },
+    // A Kohen of the night watch stands in the Third House between the heap and the foot of the ramp.
     ashes: { ...at('ashes'), round: third ? 2 : 0 },
     laver: { place, spouts },
     // The stream of the Third House runs down between the first two and the others. In the court of the tent there is room for Aharon and his sons alone.
@@ -2447,37 +2535,54 @@ const point = ([x, y, z]: Amos, pause?: number, face?: number): LivingWaypoint =
 const standing = (place: AvodahAnchor, a: number, c: number, turn = 0): { position: [number, number, number]; yaw: number } =>
   ({ position: metres(beside(place, a, c)), yaw: place.yaw + turn });
 
+/** In the Mishkan and in Shiloh the pans and the bowls of the altar were of bronze. Shmos 27:3, 38:3. */
+const ofTheAltar = ({ tent }: Pick<AvodahAnchors, 'tent'>): Pick<LivingActorSpec, 'metal'> => (tent ? { metal: 'corinthianBronze' } : {});
+
+/** The slope of the ramp from its foot to its head, `x` amos to the east of its middle. */
+const slope = ({ start, end, rim }: AvodahAnchors['ramp'], x: number): LivingWaypoint[] =>
+  [start, ...rim, end].map(([ax, y, z]) => point([ax + x, y, z]));
+
 /** Up on the east side of the ramp with a load, to the fire, and down on the west side. Zevachim 6:3. */
 function climbers({ ramp, fire, tent }: AvodahAnchors, props: readonly LivingProp[], seed: number, source = 'avodah_mizbeach'): LivingActorSpec[] {
-  const { start: [x, y, z], end: [, headY, headZ], lane } = ramp;
+  const { start: [x, y, z], end: [, , headZ], lane } = ramp;
   const topY = fire.stand[1];
   // He turns on the flat stone, at both ends of the slope.
   const below = z + 1.7;
   const above = Math.max(fire.stand[2], headZ - 1.1);
   const path: LivingWaypoint[] = [
     // The ramp of the tent is narrow, and there he needs no more than one corner.
-    ...(tent ? [point([x + lane, y, below], 3)] : [point([x, y, below], 3), point([x + lane, y, below])]), point([x + lane, y, z]), point([x + lane, headY, headZ]), point([x + lane, topY, above]),
+    ...(tent ? [point([x + lane, y, below], 3)] : [point([x, y, below], 3), point([x + lane, y, below])]), ...slope(ramp, lane), point([x + lane, topY, above]),
     point(fire.stand, 4.6, towards(fire.stand, fire.center)),
-    point([x - lane, topY, above]), point([x - lane, headY, headZ]), point([x - lane, y, z]), point([x - lane, y, below]),
+    point([x - lane, topY, above]), ...slope(ramp, -lane).reverse(), point([x - lane, y, below]),
   ];
   const { period } = new Round(path, true, 0.85);
   return props.map((prop, i) => ({ role: 'kohen', action: 'carry_ramp', prop, path, closed: true, speed: 0.85, phase: (period * (i + 0.45)) / props.length, seed: seed + i, empty: prop === 'mizrak', source }));
 }
 
 /** The lamb of the Tamid: the vessels are handed on, and the blood is brought to the altar. Tamid 3:4, 4:1. */
-function tamid({ altar, tent }: AvodahAnchors, place: AvodahAnchor, seed: number, { row: back, way: line }: TamidLines): LivingActorSpec[] {
+function tamid(a: AvodahAnchors, place: AvodahAnchor, seed: number, { row: back, way: line }: TamidLines): LivingActorSpec[] {
+  const { altar, tent } = a;
+  const metal = ofTheAltar(a);
   // This place faces west, so its left is the south, where the altar is.
   const row = tent ? [-4.4, -2.4, -0.4] : [-1.4, 0.6, 2.6];
   const edge = altar.center[2] - altar.half - place.pos[2];
+  // The first of the two dashes is at the north-eastern corner. Tamid 4:1.
+  const corner = place.pos[0] - (altar.center[0] + altar.half - 1);
+  const [near, far] = [edge - 2.2, line - 2.2];
   // Out by one line and back by another, clear of the rings on the floor. The last number is his turn at a stop.
   const ways: readonly (readonly [a: number, c: number, pause?: number, face?: number])[] = tent
-    ? [[-2.6, 0.5, 2.8, 1.2], [-1.8, 2.6], [edge - 2.8, 2.5, 5.6, EAST]]
-    : [[-3, -0.3, 2.8, 1.6], [-3, line], [edge - 2.2, line, 5.6, EAST], [edge - 2.2, line - 2.2], [-6.8, line - 2.2], [-6.8, 1], [-3, 1]];
+    // Round the table on the west, and between it and the altar.
+    ? [[-2.6, 0.5, 2.8, 1.2], [-1.8, 2.6], [3.5, 2.6], [3.5, corner + 1.4], [near, corner, 5.6, EAST]]
+    : corner < line - 1
+      // The corner lies further east than his line.
+      ? [[-3, -0.3, 2.8, 1.6], [-3, line], [near, line], [near, corner, 5.6, EAST], ...(corner < far - 1 ? [[near - 2.2, corner], [near - 2.2, far], [-6.8, far]] as const : [[-6.8, corner]] as const), [-6.8, 1], [-3, 1]]
+      // It lies between the lamb and his line, so he goes out by the outer one.
+      : [[-3, -0.3, 2.8, 1.6], [-3, 1], [-6.8, 1], [-6.8, far], [near, far], [near, corner, 5.6, EAST], [near - 2.2, line], [-3, line]];
   const path = ways.map(([a, c, pause, face]) => point(beside(place, a, c), pause, face === undefined ? undefined : place.yaw + face));
   const { period } = new Round(path, !tent, 0.9);
   return [
-    ...row.map((a, i): LivingActorSpec => ({ role: 'kohen', action: 'pass_bowl', index: i, count: row.length, gap: 2 * AMAH, empty: true, ...standing(place, a, back), seed: seed + i, source: 'service_vessels_93' })),
-    ...(tent ? [0] : [0, 1]).map((i): LivingActorSpec => ({ role: 'kohen', action: 'slaughter_dash', path, closed: !tent, speed: 0.9, phase: (period * i) / 2, seed: seed + 6 + i, source: 'avodah_mizbeach' })),
+    ...row.map((a, i): LivingActorSpec => ({ role: 'kohen', action: 'pass_bowl', index: i, count: row.length, gap: 2 * AMAH, empty: true, ...metal, ...standing(place, a, back), seed: seed + i, source: 'service_vessels_93' })),
+    ...(tent ? [0] : [0, 1]).map((i): LivingActorSpec => ({ role: 'kohen', action: 'slaughter_dash', path, closed: !tent, speed: 0.9, phase: (period * i) / 2, ...metal, seed: seed + 6 + i, source: 'avodah_mizbeach' })),
   ];
 }
 
@@ -2494,66 +2599,78 @@ function patrol(place: AvodahAnchor, corners: readonly (readonly [number, number
   ];
 }
 
+/** One of the two groups of Kohanim who go round the Azarah before dawn, with one torch before them. They meet the others, greet them, and go on. `side`: 1 = the group on the left of the place. Tamid 1:3. */
+function inspection(place: AvodahAnchor, side: 1 | -1, followers: number, seed: number): LivingActorSpec[] {
+  const corners: readonly (readonly [number, number])[] = [[5.3, 0.6], [1.1, 0.6], [1.1, 2.8], [5.3, 2.8]];
+  const path = corners.map(([a, c], i) => point(beside(place, side * a, c), i === 1 ? 4.6 : undefined, i === 1 ? place.yaw - side * EAST : undefined));
+  // When the stage opens they come towards each other.
+  const walk = { role: 'kohen', action: 'patrol_torch', path, closed: true, speed: 0.75, phase: -4, source: 'avodah_guards' } as const;
+  return [
+    { ...walk, prop: 'torch', seed },
+    ...[1.05, 2.1].slice(0, followers).map((behind, i): LivingActorSpec => ({ ...walk, prop: 'none', behind, seed: seed + 1 + i })),
+  ];
+}
+
 const around = (fire: Amos, angle: number, reach = 1.85): { position: [number, number, number]; yaw: number } => {
   const pos: Amos = [fire[0] + Math.sin(angle) * reach, fire[1], fire[2] + Math.cos(angle) * reach];
   return { position: metres(pos), yaw: towards(pos, fire) };
 };
 
 const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActorSpec[]>> = {
-  // Middos 1:2: the officer goes from post to post with torches before him, and the man on watch greets him. Tamid 1:1: others sit at the fire.
-  daily_night_watch: ({ watch, firePit }) => [
-    ...patrol(watch, [[-5, 1.2], [-1.4, 1.2], [2.2, 1.2], [2.2, -2.4], [-1.6, -2.4], [-5, -2.4]], [1, 4], 2),
-    { role: 'levi', action: 'patrol_torch', prop: 'none', ...standing(watch, -1.4, -0.6), seed: 5, source: 'avodah_guards' },
-    { role: 'levi', action: 'patrol_torch', prop: 'none', ...standing(watch, -1.6, -4.2), seed: 8, source: 'avodah_guards' },
-    { role: 'levi', action: 'warm_hands', ...around(firePit, watch.yaw + 1.5), seed: 9, source: 'avodah_guards' },
-    { role: 'kohen', action: 'warm_hands', ...around(firePit, watch.yaw + 2.9), seed: 10, source: 'avodah_guards' },
-    { role: 'kohen', action: 'warm_hands', ...around(firePit, watch.yaw - 1.95), seed: 11, source: 'avodah_guards' },
+  // Tamid 1:3: the Kohanim go round in two groups with two torches, and where they meet they say: "Shalom, hakol shalom". Tamid 1:1: others warm themselves at the fire of Beis HaMoked.
+  daily_night_watch: ({ watch, firePit, tent }) => [
+    ...inspection(watch, 1, tent ? 1 : 2, 2), ...inspection(watch, -1, tent ? 1 : 2, 5),
+    // From where the groups meet, the men at the fire are far off.
+    ...[0.9, 2.1, -1.4].map((angle, i): LivingActorSpec => ({ role: 'kohen', action: 'warm_hands', ...around(firePit.pos, firePit.yaw + angle, firePit.reach), seed: 9 + i, detail: 0.02, source: 'avodah_guards' })),
   ],
 
-  // Tamid 1:4: no man goes in with him, and he has no lamp. His brothers run to wash when they see him come down. Tamid 2:1.
-  daily_terumas_hadeshen: ({ ashes, ramp, fire, laver, tent }) => {
-    const { start: [x, y, z], end: [, headY, headZ], lane } = ramp;
+  // Tamid 1:4: no man goes in with him, and he has no lamp. When his brothers see that he has come down they run, and go up with shovels and forks. Tamid 2:1.
+  daily_terumas_hadeshen: (a) => {
+    const { ashes, ramp, fire, laver, tent } = a;
+    const { start: [x, y, z], end: [, , headZ], lane } = ramp;
     const topY = fire.stand[1];
     const heap = beside(ashes, -1.75, 0);
-    // On a wide ramp there is room for him, for his brothers and for the men of the model beside each other.
-    const [his, theirs] = lane > 4 ? [lane - 1, lane + 1.3] : [lane, 0];
     const above = Math.max(fire.stand[2], headZ - 1.1);
-    const path: LivingWaypoint[] = [
-      point(heap, 6.4, towards(heap, ashes.pos)), ...(ashes.round ? [point([heap[0] + ashes.round, y, heap[2] + 3])] : []),
-      point([heap[0] + ashes.round, y, z + 1.7]), point([x + his, y, z + 1.7]), point([x + his, y, z]),
-      point([x + his, headY, headZ]), point([x + his, topY, above]), point(fire.stand, 5.6, towards(fire.stand, fire.center)),
+    /** `stay`: seconds from when he comes down to the heap until he goes up again. */
+    const his = (stay: number): LivingWaypoint[] => [
+      point(heap, stay, towards(heap, ashes.pos)), ...(ashes.round ? [point([heap[0] + ashes.round, y, heap[2] + 3])] : []),
+      point([heap[0] + ashes.round, y, z + 1.7]), point([x + lane, y, z + 1.7]),
+      ...slope(ramp, lane), point([x + lane, topY, above]), point(fire.stand, 5.6, towards(fire.stand, fire.center)),
     ];
-    const men: LivingActorSpec[] = [{ role: 'kohen', action: 'scoop_ashes', path, speed: 1.15, seed: 1, source: 'avodah_mizbeach' }, ...washers(laver.spouts, 12)];
+    const [pace, run] = [1.15, 1.3];
+    const him = (stay: number): LivingActorSpec => ({ role: 'kohen', action: 'scoop_ashes', path: his(stay), speed: pace, ...ofTheAltar(a), seed: 1, source: 'avodah_mizbeach' });
+    const washing = washers(laver.spouts, 12);
     // In the court of the tent the whole ramp is in view, and Aharon has no others with him than his sons.
-    if (tent) return men;
-    // They come past the heap with their shovels, go up the ramp and down by its west side, and round again. Tamid 2:1-2.
+    if (tent) return [him(6.4), ...washing];
+    // Three go past the heap, up the ramp, and down by its west side. The first goes furthest along the fire, so that none has to pass another. Tamid 2:1-2.
     const [near, far] = [ashes.pos[0] + 2.7 + ashes.round * 0.9, ashes.pos[0] + 9 + ashes.round * 0.5];
-    const round = (wait: number, i: number): LivingWaypoint[] => {
-      // Each has a place of his own where he waits, north of the heap.
+    const { pos: middle, yaw } = fire.shovels;
+    const focus: Amos = [middle[0] + 5 * Math.sin(yaw), topY, middle[2] + 5 * Math.cos(yaw)];
+    const west: Amos = [middle[0] - 2.4, topY, middle[2] + 0.1];
+    const places = [{ pos: west, yaw: towards(west, focus), prop: 'magrefah' }, { pos: middle, yaw, prop: 'magrefah' }, { pos: fire.stand, yaw: towards(fire.stand, fire.center), prop: 'tzinora' }] as const;
+    const WORK = 7;
+    /** From the place where he waits, north of the heap, until he is down from the ramp again. Then the way back. */
+    const round = (i: number): readonly [LivingWaypoint[], LivingWaypoint[]] => {
       const north = ashes.pos[2] - 12 - 1.6 * i;
-      // In the Third House the third comes to the ramp while the one with the ashes leaves it, so he goes round him on the south.
-      const south = z + (ashes.round && i % 3 === 2 ? 3.2 : 1.6);
-      return [
-        point([near + 2, y, north], wait), point([near, y, north]), point([near, y, south]), point([x + theirs, y, south]), point([x + theirs, y, z]), point([x + theirs, headY, headZ]), point([x + theirs, topY, above]),
-        // The men of the model there turn at the head of the ramp, so these go round them to the heap.
-        point([fire.shovels.pos[0] + 0.5, topY, ashes.round ? above - 1.9 : above]),
-        point(fire.shovels.pos, 4.5, fire.shovels.yaw), point([x - lane, topY, above]), point([x - lane, headY, headZ]), point([x - lane, y, z]),
-        point([x - lane, y, z + 1.6]), point([x - 1, y, z + 3.2]), point([far, y, z + 3.2]), point([far, y, north]),
-      ];
+      return [[
+        point([near + 2, y, north]), point([near, y, north]), point([near, y, z + 1.6]), point([x + lane, y, z + 1.6]), ...slope(ramp, lane), point([x + lane, topY, above]),
+        point(places[i]!.pos, WORK, places[i]!.yaw), point([x - lane, topY, above]), ...slope(ramp, -lane).reverse(),
+      ], [point([x - lane, y, z + 1.6]), point([x - 1, y, z + 3.2]), point([far, y, z + 3.2]), point([far, y, north])]];
     };
-    // Their rounds take a whole number of his, so they always come after he has poured, and never while he is at the heap.
-    const speed = 1.3;
-    const { period } = new Round(path, false, 1.15);
-    const full = (i: number): number => new Round(round(4, i), true, speed).period;
-    // Three come past in each of his rounds, so that the place is not left empty while he is on the altar.
-    const turns = Math.ceil(full(5) / period);
-    for (let i = 0; i < turns * 3; i++) {
-      const wait = 4 + turns * period - full(i);
-      // In the Third House the third is in view on the ramp while the ashes are poured out beside it.
-      const leaves = 11 + Math.floor(i / 3) * period + [0, period / 2 - 11.5, period - (ashes.round ? 28.1 : 23)][i % 3]!;
-      men.push({ role: 'kohen', action: 'carry_ramp', prop: 'machtah', empty: true, path: round(wait, i), closed: true, speed, phase: wait - leaves, seed: 17 + i, source: 'avodah_mizbeach' });
-    }
-    return men;
+    const seconds = (points: readonly LivingWaypoint[]): number =>
+      points.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - points[i - 1]!.x, p.y - points[i - 1]!.y, p.z - points[i - 1]!.z) / run : 0), 0);
+    // They start while he pours out the ashes, one after another. He goes up again when the last of them is down.
+    const leaves = (i: number): number => 4 + 2.6 * i;
+    const stay = Math.max(...places.map((_, i) => leaves(i) + seconds(round(i)[0]) + WORK + 2));
+    const { period } = new Round(his(stay), false, pace);
+    const brothers = places.map(({ prop }, i): LivingActorSpec => {
+      const [out, back] = round(i);
+      const way = (wait: number): LivingWaypoint[] => [{ ...out[0]!, pause: wait }, ...out.slice(1), ...back];
+      // Each waits for so long that all have one round.
+      const wait = 1 + period - new Round(way(1), true, run).period;
+      return { role: 'kohen', action: 'carry_ramp', prop, path: way(wait), closed: true, speed: run, phase: wait - leaves(i), seed: 17 + i, source: 'avodah_mizbeach' };
+    });
+    return [him(stay), ...washing, ...brothers];
   },
 
   // Tamid 1:4, 2:1-3: they wash their hands and feet, and bring up logs for the Ma'arachah.
@@ -2595,31 +2712,35 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
   // Tamid 7:2-3: they bless the people from the steps. Then comes the wine, the trumpets, the cloth of the Segan and the cymbals.
   daily_birkas_kohanim_shir: ({ ulamSteps, signals, wine, tent }) => [
     ...ulamSteps.row.map((x, i): LivingActorSpec => ({ role: 'kohen', action: 'birchas_kohanim', ...standing(ulamSteps, x, 0), seed: 60 + i, source: 'avodah_birchas_kohanim' })),
-    { role: 'kohen', action: 'wave_tenufah', prop: 'sudar', ...standing(signals, 0, 0, 0.75), seed: 67, source: 'musical_instruments' },
+    // One with a trumpet stands on each side of the one with the cymbals.
+    { role: 'kohen', action: 'blow_trumpet', ...standing(signals, -4.3, 1.1, 0.55), seed: 69, source: 'musical_instruments' },
     { role: 'levi', action: 'play_music', prop: 'cymbals', ...standing(signals, -2.7, 0.9, 0.8), seed: 68, source: 'musical_instruments' },
-    { role: 'kohen', action: 'blow_trumpet', ...standing(signals, 2.7, 0.5, 0.55), seed: 69, source: 'musical_instruments' },
-    { role: 'kohen', action: 'blow_trumpet', ...standing(signals, 4.3, 1.1, 0.55), seed: 70, source: 'musical_instruments' },
+    { role: 'kohen', action: 'blow_trumpet', ...standing(signals, -1.1, 0.5, 0.55), seed: 70, source: 'musical_instruments' },
+    // The wine is poured at the south-western corner of the altar, and the Segan waves the cloth beside it.
     { role: 'kohen', action: 'pour_libation', ...standing(wine, 0, -1.35), seed: 71, source: 'service_vessels_93' },
-    // Below them a Kohen fills the silver Sefel with wine, behind the low table on which `avodahSequences.ts` puts it.
-    { role: 'kohen', action: 'pour_libation', table: 0.745, phase: 2, ...(tent ? standing(signals, 1.1, 2.9 - POUR_REACH) : standing(signals, -4.9, 1.9 - POUR_REACH)), seed: 72, source: 'service_vessels_93' },
+    { role: 'kohen', action: 'wave_tenufah', prop: 'sudar', ...standing(wine, 2.2, -1.5, -0.5), seed: 67, source: 'musical_instruments' },
+    // Below the steps another has the Kuz in which wine is brought.
+    { role: 'kohen', action: 'stand', prop: 'kuz', ...(tent ? standing(signals, 1.1, 1.97) : standing(signals, 2.6, 0.6, 0.3)), seed: 72, source: 'service_vessels_93' },
   ],
 
-  // The offerings of the people: Kohanim hand on the Mizrakim behind the table, and Israelites bring their baskets. Menachos 5:6.
-  daily_midday_korbanos: ({ midday, tent }) => {
+  // The offerings of the people: Kohanim hand on the Mizrakim behind the table, and Israelites bring the flour of a Minchah and the loaves of a Todah. Menachos 5:6, 7:1.
+  daily_midday_korbanos: (anchors) => {
+    const { midday, tent } = anchors;
+    const metal = ofTheAltar(anchors);
     const walk = (points: readonly (readonly [number, number])[], pause: number): LivingWaypoint[] => points.map(([a, c], i) => point(beside(midday, a, c), i === 0 ? 3.5 : i === points.length - 1 ? pause : undefined));
     return [
-      ...[-0.3, 1.7, 3.7].map((a, i): LivingActorSpec => ({ role: 'kohen', action: 'pass_bowl', index: i, count: 3, gap: 2 * AMAH, ...standing(midday, a, -3.3), seed: 80 + i, source: 'beis_hamitbachayim' })),
-      { role: 'kohen', action: 'slaughter_dash', path: walk([[-2.6, -3.6], [-1.2, -8.6]], 5.6), speed: 0.85, seed: 85, source: 'beis_hamitbachayim' },
-      { role: 'israelite', action: 'offer_ketores', prop: 'bikkurim_basket', path: walk([[1.5, 1.1], [2.4, 6.8]], 3), speed: 0.75, seed: 86 },
-      { role: 'israelite', action: 'stand', prop: 'bikkurim_basket', ...standing(midday, tent ? 5.6 : 3.4, tent ? 2.6 : 3.2, -2.2), seed: 87 },
-      { role: 'kohen', action: 'wave_tenufah', prop: 'bikkurim_basket', ...standing(midday, 3.5, 0.6, -0.6), seed: 88 },
+      ...[-0.3, 1.7, 3.7].map((a, i): LivingActorSpec => ({ role: 'kohen', action: 'pass_bowl', index: i, count: 3, gap: 2 * AMAH, ...metal, ...standing(midday, a, -3.3), seed: 80 + i, source: 'beis_hamitbachayim' })),
+      { role: 'kohen', action: 'slaughter_dash', path: walk([[-2.6, -3.6], [-1.2, -8.6]], 5.6), speed: 0.85, ...metal, seed: 85, source: 'beis_hamitbachayim' },
+      { role: 'israelite', action: 'offer_ketores', prop: 'mincha', path: walk([[1.5, 1.1], [2.4, 6.8]], 3), speed: 0.75, seed: 86 },
+      { role: 'israelite', action: 'stand', prop: 'loaves', ...standing(midday, tent ? 5.6 : 3.4, tent ? 2.6 : 3.2, -2.2), seed: 87 },
+      { role: 'kohen', action: 'wave_tenufah', prop: 'loaves', ...standing(midday, 3.5, 0.6, -0.6), seed: 88 },
     ];
   },
 
-  // The lamb of the afternoon, with two logs that two Kohanim bring, the Ketores and the lamps. Yoma 2:5, Shemos 30:8.
+  // The lamb of the afternoon, with two logs that two Kohanim bring, one each, the Ketores and the lamps. Yoma 2:5, Shemos 30:8.
   daily_afternoon_tamid_menorah: (a) => [
     ...tamid(a, a.azarahNorthLate, 90, a.tamid.late),
-    ...climbers(a, ['wood_log', 'wood_log'], 98),
+    ...climbers(a, ['one_log', 'one_log'], 98),
     ...inTheKodesh(a, a.menorah.late, ['kuz'], 100, 'menorah'),
     ...(a.menorah.tended ? [] : [{ role: 'kohen', action: 'tend_menorah', position: metres(a.menorah.stand.pos), yaw: a.menorah.stand.yaw, seed: 102, source: 'menorah' } as const]),
   ],
