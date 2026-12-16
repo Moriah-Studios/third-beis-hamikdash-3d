@@ -133,6 +133,32 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+/**
+ * three.js gives a vertex the mean direction of its triangles. A vertex whose triangles all have no area, such as
+ * the last corner at the top of a mound, gets a normal of length zero. It shades as NaN, and glTF does not allow it.
+ * It takes the direction of the other vertices at its place here, or else points up.
+ */
+export function mendNormals(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const normal = geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!normal || normal.itemSize !== 3 || (normal as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) return geometry;
+  const { array, count } = normal;
+  const position = geometry.getAttribute('position');
+  const [place, other, sum] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < count; i++) {
+    if (array[i * 3] !== 0 || array[i * 3 + 1] !== 0 || array[i * 3 + 2] !== 0) continue;
+    place.fromBufferAttribute(position, i);
+    sum.setScalar(0);
+    for (let j = 0; j < count; j++) {
+      if (other.fromBufferAttribute(position, j).distanceToSquared(place) < 1e-12) sum.add(other.fromBufferAttribute(normal, j));
+    }
+    if (sum.lengthSq() < 1e-6) sum.set(0, 1, 0);
+    sum.normalize();
+    normal.setXYZ(i, sum.x, sum.y, sum.z);
+    normal.needsUpdate = true;
+  }
+  return geometry;
+}
+
 // ---------------------------------------------------------------------------
 // GLSL library. The `tb` prefix avoids clashes with three.js shader chunks.
 // ---------------------------------------------------------------------------
@@ -326,12 +352,12 @@ uniform float uSeed;
 uniform float uSliceDepth;
 ${GLSL_NOISE}
 void main() {
-  // Each pixel reads the slice a little nearer or farther, so that the fire
-  // fades out against a log instead of ending on a row of steps.
+  // Each pixel of a slice stands a little nearer or farther, so that the fire fades out against a log
+  // instead of ending on a row of steps. Only the depth varies, or the flames themselves would look grainy.
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
   vec4 clip = projectionMatrix * vec4(vView + vViewAway * jitter, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
-  vec3 p = vFire + vAway * jitter;
+  vec3 p = vFire;
   if (p.y < 0.0 || p.y > 2.95 || dot(p.xz, p.xz) > 1.45) discard;
   float t = uTime;
   // The hot column rolls as it rises. Higher up it swings wider.
@@ -341,33 +367,45 @@ void main() {
   // Air drawn in from the sides gathers the flames towards the middle.
   float r = length(p.xz) * (1.0 + 0.20 * p.y);
   if (r > 1.05) discard;
+  // Fine licks are narrower than the gap between two slices. Drawn out along the line of sight they
+  // go through several slices, and so they show as one clean edge and not as a comb of edges.
+  vec3 along = vAway / uSliceDepth;
+  vec3 f = p - along * dot(p - vec3(0.0, ${FLAME_CENTRE.toFixed(2)}, 0.0), along) * 0.8;
   // Every tongue has its own height, and the heights wander.
-  float tongue = tbNoise2(p.xz * 3.1 + vec2(t * 0.42, -t * 0.33) + uSeed);
-  tongue = smoothstep(0.12, 0.88, tongue);
+  float tongue = smoothstep(0.12, 0.88, tbNoise2(f.xz * 3.1 + vec2(t * 0.42, -t * 0.33) + uSeed));
   float top = mix(0.75, 2.35, exp(-r * r * 2.0)) * (0.55 + 0.80 * tongue);
   float h = p.y / top;
   if (h > 1.75) discard;
   // Long licks, then fine tearing that runs faster than the body.
-  vec3 lick = vec3(p.x * 3.3 + roll.x * 1.6, p.y * 1.45 - t * 2.35, p.z * 3.3 + roll.y * 1.6) + uSeed * 1.7;
-  float tear = tbNoise3(lick) * 0.62
-             + tbNoise3(lick * vec3(2.3, 2.0, 2.3) + vec3(0.0, -t * 1.3, 4.1)) * 0.27
-             + tbNoise3(lick * vec3(4.9, 3.7, 4.9) + vec3(9.2, -t * 2.1, 0.0)) * 0.11;
-  float d = tear * 1.95 - 0.40 - h * 0.88;
+  vec3 lick = vec3(f.x * 3.3 + roll.x * 1.6, f.y * 1.45 - t * 2.35, f.z * 3.3 + roll.y * 1.6) + uSeed * 1.7;
+  float fine = tbNoise3(lick * vec3(2.3, 1.7, 2.3) + vec3(0.0, -t * 1.3, 4.1));
+  float tear = tbNoise3(lick) * 0.48 + fine * 0.33
+             + tbNoise3(lick * vec3(4.9, 3.1, 4.9) + vec3(9.2, -t * 2.1, 0.0)) * 0.19;
+  float d = tear * 2.5 - 0.66 - h * 0.92;
   d *= (1.0 - smoothstep(0.55, 1.0, r)) * smoothstep(0.02, 0.26, p.y);
   // Between the logs there is only thin gas. The wood itself shows the heat there.
   d *= mix(0.42, 1.0, smoothstep(0.45, 1.05, p.y));
   if (d < 0.004) discard;
-  d = min(d, 1.0);
-  // Hot where the gas is dense and low. It cools to deep red as it thins.
-  float heat = clamp(d * 1.9 * (1.18 - 0.52 * h) * (1.12 - 0.5 * r), 0.0, 1.0);
-  vec3 col = mix(vec3(0.34, 0.030, 0.006), vec3(1.0, 0.165, 0.016), smoothstep(0.02, 0.30, heat));
-  col = mix(col, vec3(1.0, 0.40, 0.055), smoothstep(0.24, 0.58, heat));
-  col = mix(col, vec3(1.0, 0.72, 0.30), smoothstep(0.52, 0.95, heat));
-  float body = 1.0 - exp(-smoothstep(0.0, 0.34, d) * d * uSliceDepth * 21.0);
+  #if defined( TONE_MAPPING ) && defined( TB_LIGHT_LAYER )
+    const vec2 ramp = vec2(1.5, 0.14);
+  #else
+    const vec2 ramp = vec2(2.4, 0.14);
+  #endif
+  // Hot where the gas is dense and low. It cools to deep red as it thins. The camera turns a strong orange
+  // into yellow by itself, so the colours stay orange here: anything paler would end as white.
+  float heat = clamp(d * ramp.x * (1.15 - 0.50 * h) * (1.10 - 0.40 * r) + (fine - 0.5) * 0.24, 0.0, 1.0);
+  vec3 col = mix(vec3(0.70, 0.050, 0.002), vec3(1.60, 0.270, 0.016), smoothstep(0.00, 0.20, heat));
+  col = mix(col, vec3(2.9, 0.90, 0.085), smoothstep(0.14, 0.44, heat));
+  col = mix(col, vec3(4.3, 1.62, 0.22), smoothstep(0.36, 0.84, heat));
   // Smoke begins inside the last red wisps.
-  float soot = smoothstep(0.75, 1.5, h) * 0.5;
-  col *= mix(1.5, 4.6, heat * heat) * (1.0 - soot * 0.7);
-  gl_FragColor = vec4(col * body * uIntensity, body * (0.46 + soot * 0.3) * min(uIntensity, 1.0));
+  col *= 1.0 - 0.45 * smoothstep(0.70, 1.45, h);
+  float thick = smoothstep(0.0, ramp.y, d) * uSliceDepth * 3.6 * mix(0.40, 1.0, smoothstep(0.55, 1.25, p.y));
+  #if defined( TONE_MAPPING ) && defined( TB_LIGHT_LAYER )
+    // These slices are laid over each other after tone mapping. There a bright one has to hide more than its share.
+    thick *= 1.2 + 0.8 * col.r;
+  #endif
+  float body = (1.0 - exp(-thick)) * min(uIntensity, 1.0);
+  gl_FragColor = vec4(col * max(uIntensity, 1.0) * body, body);
   ${FRAGMENT_OUTPUT}
 }
 `;
@@ -645,7 +683,7 @@ function logGeometry(
     n.setXYZ(a, v.x, v.y, v.z);
     n.setXYZ(b, v.x, v.y, v.z);
   }
-  return g;
+  return mendNormals(g);
 }
 
 /** A broken piece of charcoal: a rough lump with a few clean fractures. Radius about 1. */
@@ -679,7 +717,7 @@ function coalGeometry(rand: () => number, detail: number): THREE.BufferGeometry 
   }
   g.setAttribute('aLog', new THREE.BufferAttribute(log, 3));
   g.computeVertexNormals();
-  return g;
+  return mendNormals(g);
 }
 
 /** Low, uneven mound of ash with a torn edge. `height` at its centre, radius about 1. */
@@ -708,7 +746,7 @@ function ashGeometry(height: number, seed: number, rings = 22, around = 84): THR
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  return g;
+  return mendNormals(g);
 }
 
 const SOOT_FRAGMENT = /* glsl */ `
@@ -812,6 +850,7 @@ uniform vec3 uSunRadiance;
 uniform vec3 uAmbient;
 uniform vec3 uFireGlow;
 ${GLSL_NOISE}
+float heap(vec3 q) { return tbNoise3(q) * 0.64 + tbNoise3(q * 2.07 + 5.1) * 0.36; }
 void main() {
   float y = vUv.y * uHeight;
   float x = (vUv.x * 2.0 - 1.0) * uHalfWidth;
@@ -819,32 +858,36 @@ void main() {
   float yy = y - uTime * uRise;
   // Billowing silhouette. Each side varies on its own; the centre line stays fixed.
   float side = x < 0.0 ? -7.3 : 7.3;
-  float edge = tbFbm3(vec3(side, yy / (uRadius1 * 1.1), uTime * 0.07));
-  float R = radius * (0.62 + 0.62 * edge);
-  float nx = x / R;
+  float edge = tbNoise3(vec3(side, yy / uRadius1, uTime * 0.07)) * 0.62
+             + tbNoise3(vec3(side * 1.9, yy / (uRadius1 * 0.42), uTime * 0.13)) * 0.38;
+  float nx = x / (radius * (0.64 + 0.60 * edge));
   if (abs(nx) >= 1.0) discard;
-  float nz = sqrt(max(0.0, 1.0 - nx * nx));
+  float rim = 1.0 - nx * nx;
+  float nz = sqrt(rim);
   // Sample noise on the surface of a cylinder, so the column reads as round.
-  vec3 q = vec3(nx * R, yy, nz * R) / uRadius1;
-  float big = tbFbm3(q * 1.6 + vec3(0.0, 0.0, uTime * 0.06));
-  float small = tbFbm3(q * 4.6 + vec3(big * 1.6, 0.0, uTime * 0.11));
-  float dx = tbFbm3(q * 1.6 + vec3(0.16, 0.0, uTime * 0.06)) - big;
-  float dy = tbFbm3(q * 1.6 + vec3(0.0, 0.16, uTime * 0.06)) - big;
-  vec3 n = normalize(vRight * (nx - dx * 4.5) + vToCam * (nz + 0.25) + vec3(0.0, -dy * 4.5, 0.0));
-  float wrap = clamp(dot(n, uSunDirection) * 0.6 + 0.4, 0.0, 1.0);
+  vec3 q = vec3(x, yy, nz * radius) / uRadius1 * 1.7 + vec3(0.0, 0.0, uTime * 0.09);
+  float big = heap(q);
+  float dx = heap(q + vec3(0.24, 0.0, 0.0)) - big;
+  float dy = heap(q + vec3(0.0, 0.24, 0.0)) - big;
+  float fine = tbNoise3(q * 3.1 + big * 2.4) * 0.62
+             + tbNoise3(q * 7.3 + big * 3.1 - vec3(0.0, uTime * 0.2, 0.0)) * 0.38;
+  vec3 n = normalize(vRight * (nx - dx * 3.4) + vToCam * (nz + 0.20) - vec3(0.0, dy * 3.4, 0.0));
+  // Light goes on from drop to drop inside the smoke. So it shades softly, the folds between two billows
+  // are darker, and even in full sun it is less bright than white stone.
+  float open = mix(0.62, 1.06, smoothstep(0.25, 0.72, big * 0.7 + fine * 0.3));
+  float lit = smoothstep(-0.60, 1.0, dot(n, uSunDirection)) * open;
   // Thin rims scatter sunlight forwards when the sun is behind the column.
   vec3 viewDir = normalize(vWorld - cameraPosition);
-  float forward = pow(max(dot(viewDir, uSunDirection), 0.0), 6.0) * (1.0 - nz * 0.7);
-  vec3 light = uAmbient * (0.75 + 0.25 * n.y) + uSunRadiance * 0.30 * (wrap + forward * 1.6);
-  light += uFireGlow * exp(-y / (uRadius0 * 5.0)) * uIntensity;
+  float through = pow(max(dot(viewDir, uSunDirection), 0.0), 5.0) * (1.0 - 0.8 * rim);
+  vec3 light = uAmbient * (0.70 + 0.25 * n.y) * open + uSunRadiance * 0.3183 * (0.52 * lit + 0.50 * through);
+  // The fire lights the column from below.
+  light += uFireGlow * exp(-y / (uRadius0 * 4.0)) * (0.70 - 0.50 * n.y) * uIntensity;
   // The rim frays instead of ending on a line.
-  float rim = 1.0 - nx * nx;
-  float body = smoothstep(0.0, 0.95, rim * (0.55 + 0.9 * small)) * smoothstep(0.16, 0.72, big * 0.62 + small * 0.5);
+  float body = smoothstep(0.0, 0.90, rim * (0.50 + 0.90 * fine)) * smoothstep(0.08, 0.60, big * 0.62 + fine * 0.46);
   // It gathers slowly out of the last wisps of flame.
   float ends = smoothstep(0.0, 1.0, y / (uRadius0 * 7.0)) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
-  float alpha = clamp(body * ends * uDensity * mix(1.0, 0.6, vUv.y) * min(uIntensity, 1.0), 0.0, 0.97);
-  vec3 albedo = uTint * mix(0.72, 1.0, small);
-  gl_FragColor = vec4(albedo * light * alpha, alpha);
+  float alpha = clamp(body * ends * uDensity * mix(1.0, 0.6, vUv.y) * min(uIntensity, 1.0), 0.0, 0.94);
+  gl_FragColor = vec4(uTint * light * alpha, alpha);
   ${FRAGMENT_OUTPUT}
 }
 `;
@@ -884,6 +927,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
   const uSunDirection = { value: new THREE.Vector3(1, 0.3, 0).normalize() };
   const uSunRadiance = { value: new THREE.Color(3, 2.6, 2) };
   const uAmbient = { value: new THREE.Color(0.5, 0.55, 0.65) };
+  const uFireGlow = { value: new THREE.Color(1.5, 0.55, 0.10) };
   const shared = { uTime, uIntensity, uSunDirection, uSunRadiance, uAmbient };
 
   if (logs) {
@@ -973,6 +1017,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
   flameGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, FLAME_CENTRE, 0), FLAME_REACH * 1.2);
   const flames = new THREE.Mesh(flameGeometry, new THREE.ShaderMaterial({
     ...PREMULTIPLIED,
+    defines: { TB_OWN_COVER: '' },
     side: THREE.DoubleSide,
     vertexShader: FLAME_VERTEX,
     fragmentShader: FLAME_FRAGMENT,
@@ -1028,7 +1073,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
         uRise: { value: 2.1 },
         uDensity: { value: 0.95 },
         uTint: { value: new THREE.Color(0.96, 0.92, 0.84) },
-        uFireGlow: { value: new THREE.Color(1.5, 0.55, 0.13) },
+        uFireGlow,
       },
     }));
     pillar.name = 'altar-smoke-pillar';
@@ -1039,12 +1084,16 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
 
   let light: THREE.PointLight | null = null;
   if (withLight) {
-    light = new THREE.PointLight(0xff8a3a, 1, 0, 2);
+    // The light of a wood fire has no blue at all. The engine knows these lights by that: see `scene.ts`.
+    light = new THREE.PointLight(new THREE.Color(1, 0.40, 0), 1, 0, 2);
     light.position.y = 1.3 * scale;
     object.add(light);
   }
-  const candela = 115 * scale * scale;
+  const candela = 70 * scale * scale;
   let glow = 1;
+  // The range that the builder sets is enough by day. After dark the fire lights the courts around it.
+  let range = 0;
+  let reach = 0;
 
   const demand = new AnimationDemand(object, (elapsed) => {
     uTime.value = elapsed;
@@ -1060,6 +1109,10 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       uSunRadiance.value.copy(s.sunRadiance);
       uAmbient.value.copy(s.ambientRadiance);
       glow = s.lampGlow;
+      uFireGlow.value.setRGB(1.5, 0.55, 0.10).multiplyScalar(0.3 + 0.7 * glow);
+      if (!light) return;
+      if (light.distance !== reach) range = light.distance;
+      if (range) light.distance = reach = Math.max(range, 14 * scale * glow);
     },
     dispose() { disposeObject(object); },
   };
@@ -1086,31 +1139,32 @@ void main() {
   float t = uTime * 0.30;
   float s = vSeed * 13.1;
   // The thread rises straight like a staff, then begins to curl.
-  float loose = smoothstep(0.12, 0.95, y);
-  float curl = (tbNoise2(vec2(y * 2.5 - t * 1.6, s)) - 0.5) * 0.95
-             + (tbNoise2(vec2(y * 5.2 - t * 2.6, s + 9.0)) - 0.5) * 0.30;
-  float centre = curl * loose;
+  float loose = smoothstep(0.10, 0.92, y);
+  float sway = (tbNoise2(vec2(y * 2.5 - t * 1.6, s)) - 0.5) * 0.95
+             + (tbNoise2(vec2(y * 6.2 - t * 3.1, s + 9.0)) - 0.5) * 0.26;
+  float centre = sway * loose + (tbNoise2(vec2(y * 9.0 - t * 4.6, s + 4.0)) - 0.5) * 0.05 * smoothstep(0.01, 0.10, y);
   float d = 0.0;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    float off = (tbNoise2(vec2(y * (3.2 + fi * 1.2) - t * (1.9 + fi * 0.5), s + fi * 5.3)) - 0.5) * 0.80 * loose;
-    float w = mix(0.026, 0.14 + 0.06 * fi, loose);
-    float dist = (x - centre - off) / w;
-    d += exp(-dist * dist) * mix(0.62, 0.34, loose);
+    float swing = tbNoise2(vec2(y * (4.2 + fi * 1.7) - t * (2.3 + fi * 0.6), s + fi * 5.3)) - 0.5;
+    float dist = (x - centre - swing * (0.07 * smoothstep(0.0, 0.12, y) + 0.78 * loose)) / mix(0.010, 0.085 + 0.05 * fi, loose);
+    // Where a ribbon of smoke folds over, it is thicker.
+    d += exp(-dist * dist) * mix(0.85, 0.30, loose) * (0.55 + 0.90 * smoothstep(-0.35, 0.35, swing * (fi - 0.9)));
   }
   // Soft veil around the threads.
-  float veilWidth = mix(0.05, 0.46, loose);
-  float veil = exp(-pow((x - centre) / veilWidth, 2.0)) * 0.24;
-  float texture_ = tbFbm3(vec3(x * 2.6, y * 4.2 - t * 2.1, s + t * 0.5));
-  d = (d * 0.55 + veil) * smoothstep(0.22, 0.72, texture_ + 0.16);
-  d *= smoothstep(0.0, 0.03, y) * (1.0 - smoothstep(0.55, 1.0, y)) * (1.0 - smoothstep(0.7, 1.0, abs(x)));
+  float veilDist = (x - centre) / mix(0.035, 0.50, loose);
+  d = d * 0.62 + exp(-veilDist * veilDist) * mix(0.16, 0.20, loose);
+  float grain = tbNoise3(vec3(x * 5.2 + sway * 2.0, y * 8.4 - t * 4.2, s + t * 0.5)) * 0.6
+              + tbNoise3(vec3(x * 12.0 - sway * 3.0, y * 17.0 - t * 7.0, s + 7.0 + t)) * 0.4;
+  d *= smoothstep(0.18, 0.80, grain + 0.10);
+  d *= smoothstep(0.0, 0.03, y) * (1.0 - smoothstep(0.50, 1.0, y)) * (1.0 - smoothstep(0.7, 1.0, abs(x)));
   vec3 viewDir = normalize(vWorld - cameraPosition);
-  float forward = 0.65 + 1.5 * pow(max(dot(viewDir, uSunDirection), 0.0), 4.0);
+  float forward = 0.74 + 0.80 * pow(max(dot(viewDir, uSunDirection), 0.0), 4.0);
   // Translucent at its densest, so hands and vestments behind it stay readable. A sheet that the
   // camera nearly touches fades out.
-  float alpha = 0.42 * (1.0 - exp(-d * 1.0 * uIntensity)) * smoothstep(0.35, 1.5, length(vWorld - cameraPosition));
+  float alpha = 0.54 * (1.0 - exp(-d * uIntensity)) * smoothstep(0.35, 1.5, length(vWorld - cameraPosition));
   if (alpha < 0.003) discard;
-  gl_FragColor = vec4(uGlow * forward * alpha, alpha * 0.55);
+  gl_FragColor = vec4(uGlow * forward * alpha, alpha * 0.80);
   ${FRAGMENT_OUTPUT}
 }
 `;
@@ -1170,7 +1224,7 @@ export function createKetoresIncenseSystem(options: KetoresOptions = {}): Animat
   const uTime = { value: 0 };
   const uIntensity = { value: 1 };
   const uSunDirection = { value: new THREE.Vector3(1, 0.3, 0).normalize() };
-  const uGlow = { value: new THREE.Color(1.5, 1.28, 0.9) };
+  const uGlow = { value: new THREE.Color(0.72, 0.55, 0.33) };
 
   // A shallow bed of live ash with small charcoal heaped on it.
   const bed = new THREE.Group();
@@ -1257,7 +1311,7 @@ export function createKetoresIncenseSystem(options: KetoresOptions = {}): Animat
   object.add(motes);
 
   const demand = new AnimationDemand(object, (elapsed) => { uTime.value = elapsed; });
-  const warmGlow = new THREE.Color(1.5, 1.28, 0.95);
+  const warmGlow = new THREE.Color(1.12, 0.94, 0.68);
   return {
     object,
     light: null,
@@ -1306,17 +1360,17 @@ varying vec3 vViewV;
 uniform float uIntensity;
 void main() {
   float facing = abs(dot(normalize(vNormalV), normalize(vViewV)));
-  float core = smoothstep(0.35, 1.0, facing);
-  vec3 col = mix(vec3(1.0, 0.36, 0.05), vec3(1.0, 0.80, 0.42), core);
-  // Dark zone around the wick and a faint blue base, as in a real oil flame.
-  float wick = (1.0 - smoothstep(0.06, 0.26, vY)) * core;
-  col = mix(col, vec3(0.55, 0.20, 0.05), wick * 0.75);
-  col = mix(col, vec3(0.12, 0.22, 0.75), (1.0 - smoothstep(0.0, 0.16, vY)) * (1.0 - core) * 0.8);
-  float power = mix(1.3, 4.1, core * smoothstep(0.12, 0.5, vY));
-  float alpha = smoothstep(0.02, 0.55, facing) * mix(0.55, 1.0, smoothstep(0.05, 0.35, vY));
-  alpha *= 1.0 - smoothstep(0.88, 1.0, vY) * 0.6;
-  alpha *= min(uIntensity, 1.0);
-  gl_FragColor = vec4(col * power * alpha * uIntensity, alpha * 0.85);
+  float core = smoothstep(0.15, 0.95, facing);
+  // Brightest a little above the wick. Towards the tip and the edge the flame cools to orange.
+  float heat = core * smoothstep(0.08, 0.44, vY) * (1.0 - 0.50 * smoothstep(0.50, 1.0, vY));
+  vec3 col = mix(vec3(1.5, 0.27, 0.018), vec3(2.6, 0.82, 0.075), smoothstep(0.02, 0.42, heat));
+  col = mix(col, vec3(3.9, 1.70, 0.29), smoothstep(0.36, 0.92, heat));
+  // Oil vapour that does not burn yet is dark around the wick, and the foot of the flame has a blue rim.
+  col = mix(col, vec3(0.62, 0.17, 0.025), core * (1.0 - smoothstep(0.06, 0.30, vY)) * 0.85);
+  col = mix(col, vec3(0.09, 0.20, 0.95), (1.0 - core) * (1.0 - smoothstep(0.02, 0.20, vY)) * 0.80);
+  float alpha = smoothstep(0.0, 0.46, facing) * mix(0.30, 1.0, smoothstep(0.04, 0.36, vY));
+  alpha *= (1.0 - 0.60 * smoothstep(0.78, 1.0, vY)) * min(uIntensity, 1.0);
+  gl_FragColor = vec4(col * max(uIntensity, 1.0) * alpha, alpha);
   ${FRAGMENT_OUTPUT}
 }
 `;
@@ -1340,9 +1394,9 @@ uniform float uGlow;
 void main() {
   float r = length(vUv);
   if (r > 1.0) discard;
-  float fall = exp(-r * r * 9.0) * 0.35 + exp(-r * 3.4) * 0.125;
+  float fall = exp(-r * r * 11.0) * 0.20 + exp(-r * 3.6) * 0.085;
   fall *= 1.0 - smoothstep(0.6, 1.0, r);
-  gl_FragColor = vec4(vec3(1.0, 0.55, 0.18) * fall * uIntensity * uFlicker * uGlow, 0.0);
+  gl_FragColor = vec4(vec3(1.0, 0.46, 0.11) * fall * uIntensity * uFlicker * uGlow, 0.0);
   ${FRAGMENT_OUTPUT}
 }
 `;
@@ -1381,6 +1435,7 @@ export function createMenorahFlame(scale = 1, options: MenorahFlameOptions = {})
   const uGlow = { value: 1 };
   const body = new THREE.Mesh(new THREE.LatheGeometry(profile, 20), new THREE.ShaderMaterial({
     ...PREMULTIPLIED,
+    defines: { TB_OWN_COVER: '' },
     vertexShader: LAMP_VERTEX,
     fragmentShader: LAMP_FRAGMENT,
     uniforms: {
@@ -1446,21 +1501,130 @@ export interface PropheticWaterOptions {
   scale?: [number, number];
   /** Flow in UV units (or metres) per second. Default [0, 0.12]. */
   flow?: [number, number];
-  /** Ripple steepness. Default 0.32. */
+  /** Ripple steepness. Default 0.32. A pool is always much calmer than a stream. */
   ripple?: number;
-  /** White foam on ripple crests, 0..1. Default 0.12. */
+  /** White foam on fast water, 0..1. Below 0.15 there is none. Default 0.12. */
   foam?: number;
   /** Colour seen looking straight down into the water. */
   deepColor?: THREE.ColorRepresentation;
-  /** Colour at shallow angles. */
+  /** Colour where the water is shallow. */
   shallowColor?: THREE.ColorRepresentation;
-  /** Opacity looking straight down. Grazing angles are always more opaque. Default 0.58. */
+  /** How much the water hides what lies under it: 0 nothing, 1 all. Grazing angles always hide more. Default 0.58. */
   clarity?: number;
 }
 
+/** Trains of waves that cross. For each: direction in radians, wave number in pattern units, and steepness. */
+const WAVES = [[0.35, 2.1, 1], [1.62, 2.9, 0.95], [2.75, 3.7, 0.85], [4.10, 4.9, 0.75], [5.25, 6.3, 0.6]] as const;
+/** How strongly the waves gather sunlight on the floor. At this value the bright lines just begin to fork. */
+const FOCUS = 0.15;
+
+/** Add up one term for every train. `turn` is the sine or the cosine of its phase. */
+function sumWaves(turn: 'sin' | 'cos', term: (x: number, y: number, kx: number, ky: number) => readonly number[]): string {
+  return WAVES.map(([angle, k, steep], i) => {
+    const [x, y] = [Math.cos(angle), Math.sin(angle)];
+    const parts = term(x * steep, y * steep, x * k, y * k).map((v) => v.toFixed(4));
+    return `vec${parts.length}(${parts.join(', ')}) * ${turn}(dot(q, vec2(${(x * k).toFixed(4)}, ${(y * k).toFixed(4)})) - uTbTime * ${(1.1 * Math.sqrt(k)).toFixed(4)} + ${(i * 1.9).toFixed(1)})`;
+  }).join('\n    + ');
+}
+
+/** The slope of the surface, and how fast that slope changes (xx, xy, yy). Both are exact, so no heights are compared. */
+const GLSL_WAVES = /* glsl */ `
+vec2 tbSlope(vec2 q) {
+  return ${sumWaves('cos', (x, y) => [x, y])};
+}
+vec3 tbBend(vec2 q) {
+  return ${sumWaves('sin', (x, y, kx, ky) => [-x * kx, -x * ky, -y * ky])};
+}
+`;
+
+const WATER_COMMON = /* glsl */ `#include <common>
+varying vec3 vTbWorld;
+varying vec2 vTbUv;
+varying float vTbShore;
+uniform float uTbTime, uTbFoam, uTbClarity;
+uniform vec2 uTbScale, uTbFlow, uTbRipple;
+uniform vec3 uTbDeep, uTbShallow;
+${GLSL_NOISE}
+${GLSL_WAVES}`;
+
+const WATER_SURFACE = /* glsl */ `#include <normal_fragment_maps>
+  #ifdef TB_WATER_WORLD
+    vec2 tbP = vTbWorld.xz;
+    vec3 tbT = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+    vec3 tbB = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+  #else
+    vec2 tbP = vTbUv;
+    vec3 tbDpx = dFdx(-vViewPosition), tbDpy = dFdy(-vViewPosition);
+    vec2 tbDux = dFdx(tbP), tbDuy = dFdy(tbP);
+    float tbDet = tbDux.x * tbDuy.y - tbDuy.x * tbDux.y;
+    float tbSgn = tbDet < 0.0 ? -1.0 : 1.0;
+    vec3 tbT = normalize((tbDpx * tbDuy.y - tbDpy * tbDux.y) * tbSgn + 1e-9);
+    vec3 tbB = normalize((tbDpy * tbDux.x - tbDpx * tbDuy.x) * tbSgn + 1e-9);
+  #endif
+  vec2 tbQ = (tbP - uTbFlow * uTbTime) * uTbScale;
+  float tbPixel = max(length(dFdx(tbQ)), length(dFdy(tbQ)));
+  // Slow noise bends the trains of waves, so that they never line up in a pattern.
+  tbQ += vec2(tbNoise2(tbQ * 0.55 + vec2(uTbTime * 0.10, 0.0)), tbNoise2(tbQ * 0.55 + vec2(31.7, -uTbTime * 0.10))) - 0.5;
+
+  // Waves finer than a pixel would only flicker. From far off they count as a rougher surface instead.
+  float tbNear = 1.0 - smoothstep(0.25, 1.1, tbPixel);
+  if (tbNear > 0.0) {
+    vec2 tbTilt = tbSlope(tbQ) * uTbRipple * tbNear;
+    normal = normalize(normal - tbT * tbTilt.x - tbB * tbTilt.y);
+  }
+  roughnessFactor = sqrt(roughnessFactor * roughnessFactor + dot(uTbRipple, uTbRipple) * (1.0 - tbNear * tbNear));
+
+  // The surface sends back the sky and the walls, most of all at low angles. This is the fit of Schlick, made
+  // about twice as strong as real water, because a basin in the shade would look empty otherwise.
+  vec3 tbEye = normalize(vViewPosition);
+  float tbSky = 0.035 + 0.965 * pow(1.0 - clamp(abs(dot(normal, tbEye)), 0.0, 1.0), 4.0);
+
+  // The waves are lenses. They gather the light into a moving net of lines on the floor. Follow the bent ray
+  // down to the floor, and find the part of the surface that sends its light there.
+  float tbNet = 0.8;
+  if (tbPixel < 0.55) {
+    vec2 tbAside = vec2(dot(tbEye, tbT), dot(tbEye, tbB));
+    vec2 tbFloor = tbQ - uTbScale * tbAside * 0.165 / sqrt(1.0 - 0.5625 * min(dot(tbAside, tbAside), 1.0));
+    vec3 tbLens = tbBend(tbFloor + tbSlope(tbFloor) * ${FOCUS.toFixed(2)}) * ${FOCUS.toFixed(2)};
+    float tbSpread = (1.0 - tbLens.x) * (1.0 - tbLens.z) - tbLens.y * tbLens.y;
+    tbNet = mix(min(1.0 / (0.06 + abs(tbSpread)), 7.0), tbNet, smoothstep(0.12, 0.55, tbPixel));
+  }
+
+  // Clear at the shore, where it is shallow.
+  float tbShore = smoothstep(0.55, 1.0, vTbShore);
+  float tbBody = uTbClarity * uTbClarity * (1.0 - 0.70 * tbShore);
+  float tbWhite = 0.0;
+  if (uTbFoam > 0.15) {
+    float tbFroth = tbNoise2(tbQ * 1.7 + 3.0) * 0.50 + tbNoise2(tbRot * tbQ * 3.9) * 0.30 + tbNoise2(tbQ * 8.3 + 9.0) * 0.20;
+    tbWhite = uTbFoam * smoothstep(0.48, 0.74, tbFroth + 0.10 * tbShore) * (1.0 - 0.5 * tbShore);
+  }
+  diffuseColor.rgb = mix(uTbDeep, uTbShallow, 0.34 + 0.40 * tbShore);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.93), tbWhite / max(tbWhite + tbBody * (1.0 - tbWhite), 1e-3));`;
+
+const WATER_LIGHT = /* glsl */ `#include <lights_fragment_end>
+  // What is left of the floor shows through. The blending multiplies by the cover, so divide by it here: the
+  // reflection and the lines of light must not fade where the water is clear.
+  float tbOpen = (1.0 - tbBody) * (1.0 - tbSky) * (1.0 - tbWhite);
+  float tbCover = 1.0 - tbOpen;
+  vec3 tbLamp = reflectedLight.directDiffuse / max(material.diffuseContribution, vec3(1e-3));
+  float tbMilk = (1.0 - (1.0 - tbBody) * (1.0 - tbWhite)) * (1.0 - tbSky);
+  // The lines take the colour of the floor that they fall on. The pools all have a floor of bronze.
+  #ifdef TB_WATER_WORLD
+    vec3 tbGround = vec3(0.150, 0.132, 0.090);
+  #else
+    vec3 tbGround = vec3(0.120, 0.144, 0.132);
+  #endif
+  float tbLine = max(tbNet - 1.3, 0.0);
+  reflectedLight.directDiffuse = (reflectedLight.directDiffuse * tbMilk * (0.75 + 0.25 * tbNet)
+    + tbLamp * tbGround * tbLine * tbLine * 0.18 * tbOpen) / tbCover;
+  reflectedLight.indirectDiffuse *= tbMilk / tbCover;
+  reflectedLight.directSpecular /= tbCover;
+  reflectedLight.indirectSpecular *= 2.2 / tbCover;
+  diffuseColor.a = tbCover;`;
+
 /**
- * Clear turquoise flowing water. It is a patched MeshPhysicalMaterial, so it
- * takes shadows, fog, lamps and environment reflections like everything else.
+ * Clear flowing water. It is a patched MeshPhysicalMaterial, so it takes
+ * shadows, fog, lamps and environment reflections like everything else.
  */
 export function createPropheticWaterMaterial(
   options: PropheticWaterOptions = {},
@@ -1469,11 +1633,16 @@ export function createPropheticWaterMaterial(
     mapping = 'uv', scale = [6, 6], flow = [0, 0.12], ripple = 0.32, foam = 0.12,
     deepColor = '#0c5f6b', shallowColor = '#7fd8d4', clarity = 0.58,
   } = options;
+  const pool = mapping === 'world';
+  // A pool has short waves, and even a wide river has none much longer than a metre.
+  const fine = Math.max(pool ? 2.3 : 1, 2.2 / Math.max(...scale));
+  // Waves drawn out along one axis are less steep along it.
+  const steepness = (ripple * (pool ? 0.12 : 0.29)) / Math.max(...scale);
   const uniforms: Uniforms = {
     uTbTime: { value: 0 },
-    uTbScale: { value: new THREE.Vector2(...scale) },
+    uTbScale: { value: new THREE.Vector2(...scale).multiplyScalar(fine) },
     uTbFlow: { value: new THREE.Vector2(...flow) },
-    uTbRipple: { value: ripple },
+    uTbRipple: { value: new THREE.Vector2(...scale).multiplyScalar(steepness) },
     uTbFoam: { value: foam },
     uTbDeep: { value: new THREE.Color(deepColor) },
     uTbShallow: { value: new THREE.Color(shallowColor) },
@@ -1481,71 +1650,88 @@ export function createPropheticWaterMaterial(
   };
   const material = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.05,
+    roughness: 0.08,
     metalness: 0,
     ior: 1.333,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    // The eye meets the water once. Two passes would draw every pixel twice.
+    forceSinglePass: true,
     envMapIntensity: 1.25,
   });
-  material.defines = { ...material.defines, ...(mapping === 'world' ? { TB_WATER_WORLD: '' } : {}) };
+  currents.set(material, pool ? null : Math.abs(flow[0]) > Math.abs(flow[1]) ? 0 : 1);
+  material.defines = { ...material.defines, ...(pool ? { TB_WATER_WORLD: '' } : {}) };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vTbWorld;\nvarying vec2 vTbUv;`)
+      .replace('#include <common>', `#include <common>\nattribute float aShore;\nvarying vec3 vTbWorld;\nvarying vec2 vTbUv;\nvarying float vTbShore;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
-        vTbWorld = tbWorld4.xyz;\n vTbUv = uv;`);
+        vTbWorld = tbWorld4.xyz;\n vTbUv = uv;\n vTbShore = clamp(aShore - 1.0, 0.0, 1.0);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', /* glsl */ `#include <common>
-        varying vec3 vTbWorld;
-        varying vec2 vTbUv;
-        uniform float uTbTime, uTbRipple, uTbFoam, uTbClarity;
-        uniform vec2 uTbScale, uTbFlow;
-        uniform vec3 uTbDeep, uTbShallow;
-        ${GLSL_NOISE}
-        float tbWaves(vec2 p) {
-          vec2 f = uTbFlow * uTbScale * uTbTime;
-          vec2 q = p * uTbScale - f;
-          float warp = tbNoise2(q * 0.6 + uTbTime * 0.12);
-          float a = tbNoise2(q + warp * 1.3 + vec2(uTbTime * 0.21, 0.0));
-          float b = tbNoise2(tbRot * q * 1.9 - f * 0.45 + vec2(0.0, uTbTime * 0.33));
-          float c = tbNoise2(q * 4.3 - f * 0.8 - warp * 2.0 + uTbTime * 0.5);
-          return a * 0.52 + b * 0.32 + c * 0.16;
-        }`)
-      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-        #ifdef TB_WATER_WORLD
-          vec2 tbP = vTbWorld.xz;
-          vec3 tbT = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
-          vec3 tbB = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
-        #else
-          vec2 tbP = vTbUv;
-          vec3 tbDpx = dFdx(-vViewPosition), tbDpy = dFdy(-vViewPosition);
-          vec2 tbDux = dFdx(tbP), tbDuy = dFdy(tbP);
-          float tbDet = tbDux.x * tbDuy.y - tbDuy.x * tbDux.y;
-          float tbSgn = tbDet < 0.0 ? -1.0 : 1.0;
-          vec3 tbT = normalize((tbDpx * tbDuy.y - tbDpy * tbDux.y) * tbSgn + 1e-9);
-          vec3 tbB = normalize((tbDpy * tbDux.x - tbDpx * tbDuy.x) * tbSgn + 1e-9);
-        #endif
-        vec2 tbE = 0.12 / uTbScale;
-        float tbH = tbWaves(tbP);
-        float tbHx = tbWaves(tbP + vec2(tbE.x, 0.0)) - tbH;
-        float tbHy = tbWaves(tbP + vec2(0.0, tbE.y)) - tbH;
-        normal = normalize(normal - (tbT * tbHx + tbB * tbHy) * uTbRipple * 8.0);
-        float tbNoV = clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
-        float tbFresnel = pow(1.0 - tbNoV, 4.0);
-        float tbCrest = smoothstep(0.60, 0.80, tbH);
-        float tbCaustic = pow(1.0 - abs(tbH - 0.5) * 2.0, 14.0);
-        vec3 tbCol = mix(uTbDeep, uTbShallow, clamp(0.22 + tbH * 0.5 + tbFresnel * 0.45, 0.0, 1.0));
-        tbCol += uTbShallow * tbCaustic * 0.22;
-        diffuseColor.rgb = mix(tbCol, vec3(0.92, 0.97, 0.98), tbCrest * uTbFoam);
-        diffuseColor.a = clamp(mix(uTbClarity, 0.97, tbFresnel) + tbCrest * uTbFoam, 0.0, 1.0);`);
+      .replace('#include <common>', WATER_COMMON)
+      .replace('#include <normal_fragment_maps>', WATER_SURFACE)
+      .replace('#include <lights_fragment_end>', WATER_LIGHT);
   };
   material.customProgramCacheKey = () => `tb-water-${mapping}`;
   const demand = new AnimationDemand(material, (elapsed) => { uniforms.uTbTime.value = elapsed; });
   return Object.assign(material, {
     update(elapsed: number) { demand.update(elapsed); },
   });
+}
+
+/** Which way each water material flows over its UVs: 0 along U, 1 along V, and null for a pool. */
+const currents = new WeakMap<THREE.Material, 0 | 1 | null>();
+
+/**
+ * Tell the water material where the shore is: `aShore` is 2 at the border of a sheet of water and 1 elsewhere. A mesh
+ * without it reads as open water, and so does a sheet that has no vertex away from its border. Water that flows on
+ * from one sheet into the next has no shore there, so a border across the flow does not count.
+ */
+export function markShore(geometry: THREE.BufferGeometry, material: THREE.Material): void {
+  const flow = currents.get(material);
+  if (flow === undefined || geometry.hasAttribute('aShore')) return;
+  const position = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  const { index } = geometry;
+  // Vertices that share a place are one point: a round pool starts and ends at the same one.
+  const points = new Map<string, number>();
+  const pointOf = Int32Array.from({ length: position.count }, (_, i) => {
+    const key = [position.getX(i), position.getY(i), position.getZ(i)].map((v) => Math.round(v * 1e4)).join();
+    if (!points.has(key)) points.set(key, points.size);
+    return points.get(key)!;
+  });
+  // Points that hang together are one sheet. Each names another one of its sheet, or itself.
+  const sheet = Int32Array.from({ length: points.size }, (_, i) => i);
+  const sheetOf = (point: number): number => {
+    while (sheet[point] !== point) point = sheet[point] = sheet[sheet[point]!]!;
+    return point;
+  };
+  const edges = new Map<number, readonly [number, number] | null>();
+  const corners = index?.count ?? position.count;
+  for (let i = 0; i < corners; i++) {
+    const [a, b] = [i, i % 3 === 2 ? i - 2 : i + 1].map((k) => index?.getX(k) ?? k) as [number, number];
+    const [p, q] = [pointOf[a]!, pointOf[b]!];
+    if (p === q) continue;
+    sheet[sheetOf(p)] = sheetOf(q);
+    // An edge between two triangles is not on the border.
+    const key = Math.min(p, q) * points.size + Math.max(p, q);
+    edges.set(key, edges.has(key) ? null : [a, b]);
+  }
+  const border = new Set<number>();
+  for (const edge of edges.values()) {
+    if (!edge) continue;
+    if (flow !== null) {
+      const [a, b] = edge;
+      const run = [Math.abs(uv.getX(a) - uv.getX(b)), Math.abs(uv.getY(a) - uv.getY(b))] as const;
+      if (run[flow] < run[1 - flow]! * 0.5) continue;
+    }
+    for (const i of edge) border.add(pointOf[i]!);
+  }
+  const open = new Set<number>();
+  for (let point = 0; point < points.size; point++) if (!border.has(point)) open.add(sheetOf(point));
+  const shore = Float32Array.from(pointOf, (point) => (border.has(point) && open.has(sheetOf(point)) ? 2 : 1));
+  geometry.setAttribute('aShore', new THREE.BufferAttribute(shore, 1));
 }
 
 // ---------------------------------------------------------------------------
