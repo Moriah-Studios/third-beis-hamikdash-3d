@@ -282,17 +282,22 @@ function fromTriangles(points: number[], closed: boolean): THREE.BufferGeometry 
  * into them, so many faces lie inside another block or flat against it. Nobody can ever see those.
  */
 class Solids {
-  private readonly cells = new Map<string, number[][]>();
+  /** The blocks that reach into each cell. Each takes six numbers: its lowest corner and then its highest. */
+  private readonly cells = new Map<number, number[]>();
+  /** The normal of the triangle in question. Its length does not matter. */
+  private readonly facing = new Float64Array(3);
+
+  private static key(x: number, z: number): number { return x * 65536 + z; }
 
   /** `block` is the lowest corner and then the highest one, in metres. */
-  add(block: number[]): void {
+  add(block: readonly number[]): void {
     const [x0, , z0, x1, , z1] = block.map((v) => Math.floor(v / CELL)) as [number, number, number, number, number, number];
     for (let x = x0; x <= x1; x++) {
       for (let z = z0; z <= z1; z++) {
-        const key = `${x},${z}`;
+        const key = Solids.key(x, z);
         const list = this.cells.get(key);
-        if (list) list.push(block);
-        else this.cells.set(key, [block]);
+        if (list) list.push(...block);
+        else this.cells.set(key, [...block]);
       }
     }
   }
@@ -300,11 +305,17 @@ class Solids {
   /** A shape without its buried triangles. */
   bare(shape: Shape): Shape {
     const { position, normal, uv } = shape;
-    const open = range(position.length / 9).filter((i) => !this.buries(position, i * 9));
-    if (open.length * 9 === position.length) return shape;
+    const count = position.length / 9;
+    const open = new Uint32Array(count);
+    let left = 0;
+    for (let i = 0; i < count; i++) if (!this.buries(position, i * 9)) open[left++] = i;
+    if (left === count) return shape;
     const pick = (from: Float32Array, size: number): Float32Array => {
-      const to = new Float32Array(open.length * size);
-      open.forEach((i, at) => to.set(from.subarray(i * size, (i + 1) * size), at * size));
+      const to = new Float32Array(left * size);
+      for (let at = 0, o = 0; at < left; at++) {
+        const start = open[at]! * size;
+        for (let k = 0; k < size; k++) to[o++] = from[start + k]!;
+      }
       return to;
     };
     return { position: pick(position, 9), normal: pick(normal, 9), uv: pick(uv, 6) };
@@ -312,21 +323,27 @@ class Solids {
 
   private buries(p: Float32Array, o: number): boolean {
     const cell = (k: number) => Math.floor((p[o + k]! + p[o + 3 + k]! + p[o + 6 + k]!) / 3 / CELL);
-    return this.cells.get(`${cell(0)},${cell(2)}`)?.some((block) => {
+    const blocks = this.cells.get(Solids.key(cell(0), cell(2)));
+    if (!blocks) return false;
+    const { facing } = this;
+    for (let k = 0; k < 3; k++) {
+      const [u, v] = [(k + 1) % 3, (k + 2) % 3];
+      facing[k] = (p[o + 3 + u]! - p[o + u]!) * (p[o + 6 + v]! - p[o + v]!) - (p[o + 3 + v]! - p[o + v]!) * (p[o + 6 + u]! - p[o + u]!);
+    }
+    next: for (let i = 0; i < blocks.length; i += 6) {
       for (let k = 0; k < 3; k++) {
-        const [a, b, c] = [p[o + k]!, p[o + 3 + k]!, p[o + 6 + k]!];
+        const a = p[o + k]!, b = p[o + 3 + k]!, c = p[o + 6 + k]!;
         const low = Math.min(a, b, c);
         const high = Math.max(a, b, c);
-        if (low < block[k]! - FLUSH || high > block[k + 3]! + FLUSH) return false;
+        const from = blocks[i + k]!, to = blocks[i + 3 + k]!;
+        if (low < from - FLUSH || high > to + FLUSH) continue next;
         // In the skin of the block: a face that looks outwards shows, one that looks inwards does not.
-        const skin = low > block[k + 3]! - FLUSH ? 1 : high < block[k]! + FLUSH ? -1 : 0;
-        if (skin === 0) continue;
-        const [u, v] = [(k + 1) % 3, (k + 2) % 3];
-        const facing = (p[o + 3 + u]! - p[o + u]!) * (p[o + 6 + v]! - p[o + v]!) - (p[o + 3 + v]! - p[o + v]!) * (p[o + 6 + u]! - p[o + u]!);
-        if (facing * skin > 0) return false;
+        const skin = low > to - FLUSH ? 1 : high < from + FLUSH ? -1 : 0;
+        if (facing[k]! * skin > 0) continue next;
       }
       return true;
-    }) ?? false;
+    }
+    return false;
   }
 }
 

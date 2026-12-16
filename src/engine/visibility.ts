@@ -36,7 +36,7 @@ export function indexGeometry(source: THREE.BufferGeometry): THREE.BufferGeometr
   const normal = source.getAttribute('normal').array as Float32Array;
   const uv = source.getAttribute('uv').array as Float32Array;
   const n = position.length / 3;
-  const mask = (1 << Math.ceil(Math.log2(Math.max(4, n * 2)))) - 1;
+  const mask = tableMask(n);
   const table = new Int32Array(mask + 1).fill(-1);
   const index = new Uint32Array(n);
   const first = new Uint32Array(n);
@@ -86,70 +86,124 @@ export function indexGeometry(source: THREE.BufferGeometry): THREE.BufferGeometr
   return g;
 }
 
+/** The numbers of an attribute, one after another. Plain arrays are used as they are. */
+function numbersOf(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): ArrayLike<number> {
+  const { count, itemSize, normalized } = attribute;
+  if (!(attribute as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !normalized) return attribute.array;
+  const out = new Float32Array(count * itemSize);
+  for (let i = 0; i < count; i++) for (let k = 0; k < itemSize; k++) out[i * itemSize + k] = attribute.getComponent(i, k);
+  return out;
+}
+
+/** Size of a hash table for `n` entries, less one. At least half of the table stays empty. */
+const tableMask = (n: number): number => (1 << Math.ceil(Math.log2(Math.max(4, n * 2)))) - 1;
+
+/** Where the search for three whole numbers begins in a hash table. */
+function slotOf(a: number, b: number, c: number, mask: number): number {
+  let h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca6b) ^ Math.imul(c, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  return (h ^ (h >>> 13)) & mask;
+}
+
 /**
  * Coarser copy of closed ornament geometry: corners within one `cell` merge.
  * Only for parts seen from so far that a cell covers less than a pixel.
+ *
+ * Start-up makes hundreds of copies out of millions of corners, so the places, corners and triangles
+ * are looked up in tables of whole numbers. Text keys took a fifth of the time that the model takes to build.
  */
 export function simplifyGeometry(source: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
-  const position = source.getAttribute('position');
-  const normal = source.getAttribute('normal');
+  const position = numbersOf(source.getAttribute('position'));
+  const normal = numbersOf(source.getAttribute('normal'));
   const keys = Object.keys(source.attributes).filter((k) => k !== 'position' && k !== 'normal');
-  const places = new Map<string, number>();
-  const corners = new Map<number, number>();
-  const sum: number[] = [];
-  const placeOf: number[] = [];
-  const direction: number[] = [];
-  const from: number[] = [];
-  const n = position.count;
+  const n = source.getAttribute('position').count;
+  const mask = tableMask(n);
+  // Places: the cells that hold a corner, in the order in which they are met.
+  const placeAt = new Int32Array(mask + 1).fill(-1);
+  const places = new Int32Array(n * 3);
+  const sum = new Float64Array(n * 4);
+  let placeCount = 0;
+  // The corners of each place are few, so each place has a list of them.
+  const firstOf = new Int32Array(n).fill(-1);
+  const nextOf = new Int32Array(n);
+  const facing = new Int32Array(n);
+  const placeOf = new Uint32Array(n);
+  const direction = new Float64Array(n * 3);
+  const from = new Uint32Array(n);
+  let count = 0;
   const corner = new Uint32Array(n);
   for (let i = 0; i < n; i++) {
-    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
-    const key = `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
-    let place = places.get(key);
-    if (place === undefined) {
-      place = places.size;
-      places.set(key, place);
-      sum.push(0, 0, 0, 0);
+    const x = position[i * 3]!, y = position[i * 3 + 1]!, z = position[i * 3 + 2]!;
+    const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
+    let slot = slotOf(cx, cy, cz, mask);
+    let place = placeAt[slot]!;
+    while (place !== -1 && (places[place * 3] !== cx || places[place * 3 + 1] !== cy || places[place * 3 + 2] !== cz)) {
+      slot = (slot + 1) & mask;
+      place = placeAt[slot]!;
+    }
+    if (place === -1) {
+      place = placeCount++;
+      placeAt[slot] = place;
+      places[place * 3] = cx; places[place * 3 + 1] = cy; places[place * 3 + 2] = cz;
     }
     sum[place * 4]! += x; sum[place * 4 + 1]! += y; sum[place * 4 + 2]! += z; sum[place * 4 + 3]! += 1;
-    const [a, b, c] = [normal.getX(i), normal.getY(i), normal.getZ(i)];
+    const a = normal[i * 3]!, b = normal[i * 3 + 1]!, c = normal[i * 3 + 2]!;
     // One corner per direction of the normal, so that the faces of a box stay flat
     // and both sides of a thin leaf keep their own light. The triangle count is the same.
-    const id = place * 125 + (Math.round(a * 1.5) + 2) * 25 + (Math.round(b * 1.5) + 2) * 5 + Math.round(c * 1.5) + 2;
-    let at = corners.get(id);
-    if (at === undefined) {
-      at = corners.size;
-      corners.set(id, at);
-      placeOf.push(place);
-      direction.push(0, 0, 0);
-      from.push(i);
+    const face = (Math.round(a * 1.5) + 2) * 25 + (Math.round(b * 1.5) + 2) * 5 + Math.round(c * 1.5) + 2;
+    let at = firstOf[place]!;
+    while (at !== -1 && facing[at] !== face) at = nextOf[at]!;
+    if (at === -1) {
+      at = count++;
+      facing[at] = face;
+      nextOf[at] = firstOf[place]!;
+      firstOf[place] = at;
+      placeOf[at] = place;
+      from[at] = i;
     }
     direction[at * 3]! += a; direction[at * 3 + 1]! += b; direction[at * 3 + 2]! += c;
     corner[i] = at;
   }
-  const index: number[] = [];
-  const seen = new Set<string>();
-  const total = source.index?.count ?? n;
-  for (let i = 0; i < total; i += 3) {
-    const tri = [0, 1, 2].map((k) => corner[source.index ? source.index.getX(i + k) : i + k]!);
-    const [a, b, c] = tri.map((t) => placeOf[t]!) as [number, number, number];
+  const order = source.index?.array;
+  const total = order ? source.index!.count : n;
+  const index = new Uint32Array(total);
+  let used = 0;
+  let highest = 0;
+  // Triangles that are there already, by their places, from the lowest one on.
+  const seenMask = tableMask(total / 3);
+  const seenAt = new Int32Array(seenMask + 1).fill(-1);
+  const seen = new Uint32Array(total);
+  for (let i = 0; i + 2 < total; i += 3) {
+    const p = corner[order ? order[i]! : i]!;
+    const q = corner[order ? order[i + 1]! : i + 1]!;
+    const r = corner[order ? order[i + 2]! : i + 2]!;
+    let a = placeOf[p]!, b = placeOf[q]!, c = placeOf[r]!;
     if (a === b || b === c || a === c) continue;
-    const low = Math.min(a, b, c);
-    const turned = low === a ? `${a},${b},${c}` : low === b ? `${b},${c},${a}` : `${c},${a},${b}`;
-    if (seen.has(turned)) continue;
-    seen.add(turned);
-    index.push(...tri);
+    if (b < a && b < c) [a, b, c] = [b, c, a];
+    else if (c < a && c < b) [a, b, c] = [c, a, b];
+    let slot = slotOf(a, b, c, seenMask);
+    let at = seenAt[slot]!;
+    while (at !== -1 && (seen[at] !== a || seen[at + 1] !== b || seen[at + 2] !== c)) {
+      slot = (slot + 1) & seenMask;
+      at = seenAt[slot]!;
+    }
+    if (at !== -1) continue;
+    seenAt[slot] = used;
+    seen[used] = a; seen[used + 1] = b; seen[used + 2] = c;
+    index[used] = p; index[used + 1] = q; index[used + 2] = r;
+    used += 3;
+    highest = Math.max(highest, p, q, r);
   }
   const g = new THREE.BufferGeometry();
-  const count = placeOf.length;
   const p = new Float32Array(count * 3);
   const d = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const at = placeOf[i]! * 4;
-    const l = Math.hypot(direction[i * 3]!, direction[i * 3 + 1]!, direction[i * 3 + 2]!) || 1;
+    const l = Math.hypot(direction[i * 3]!, direction[i * 3 + 1]!, direction[i * 3 + 2]!);
     for (let k = 0; k < 3; k++) {
       p[i * 3 + k] = sum[at + k]! / sum[at + 3]!;
-      d[i * 3 + k] = direction[i * 3 + k]! / l;
+      // A normal without a length shades as NaN, which some GPUs draw as black. Point it up instead.
+      d[i * 3 + k] = l > 1e-9 ? direction[i * 3 + k]! / l : Number(k === 1);
     }
   }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -172,7 +226,8 @@ export function simplifyGeometry(source: THREE.BufferGeometry, cell: number): TH
     });
   }
   g.morphTargetsRelative = source.morphTargetsRelative;
-  g.setIndex(index);
+  // 65535 restarts a strip in WebGL 2, so it is no corner of a short index.
+  g.setIndex(new THREE.BufferAttribute(highest < 65535 ? Uint16Array.from(index.subarray(0, used)) : index.slice(0, used), 1));
   return g;
 }
 

@@ -16,7 +16,7 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { GLSL_NOISE, GLSL_WORLD_POSITION, seededRandom } from './shaders';
+import { GLSL_NOISE, GLSL_WORLD_POSITION } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -171,6 +171,21 @@ export function addMacroVariation(
 
 const BANK = 512;
 
+/**
+ * The generator `seededRandom` of shaders.ts, number for number. The painting worker would need three.js to load
+ * that file, and main.ts carries the worker inline.
+ */
+function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /** The grid is regular. Compute the lattice offsets and quintic weights once per axis. */
 function addOctave(out: Float32Array, seed: number, period: number, amplitude: number): void {
   const rand = seededRandom(seed);
@@ -320,6 +335,8 @@ function scaleColor(t: Texel, k: number): void { t.r *= k; t.g *= k; t.b *= k; }
 type Painter = (u: number, v: number, out: Texel) => void;
 
 interface MapSet { map: THREE.DataTexture; normalMap: THREE.DataTexture; orm: THREE.DataTexture }
+/** The pixels of `map`, `normalMap` and `orm`, in this order. */
+type MapPixels = readonly [Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>];
 
 interface MapOptions {
   width: number;
@@ -328,7 +345,6 @@ interface MapOptions {
   bump: number;
   /** Cavity darkening strength. */
   cavity?: number;
-  anisotropy: number;
 }
 
 /** Separable wrapping box blur, two passes. */
@@ -378,7 +394,8 @@ function dataTexture(data: Uint8Array<ArrayBuffer> | null, w: number, h: number,
   return t;
 }
 
-function buildMaps(paint: Painter, options: MapOptions): MapSet {
+/** Nothing here may touch three.js, or the painting worker has to carry a copy of it. */
+function paintMaps(paint: Painter, options: MapOptions): MapPixels {
   const w = options.width;
   const h = options.height ?? w;
   const n = w * h;
@@ -424,11 +441,24 @@ function buildMaps(paint: Painter, options: MapOptions): MapSet {
       orm[o] = clamp(1 - hollow * cavity, 0.25, 1) * 255 + 0.5;
     }
   }
+  return [albedo, normal, orm];
+}
+
+/** Textures for painted pixels. Without pixels they wait for `fillMaps`, and nothing may draw them until then. */
+function mapTextures(pixels: MapPixels | null, w: number, h: number, anisotropy: number): MapSet {
+  const [color, normal, orm] = pixels ?? [null, null, null];
   return {
-    map: dataTexture(albedo, w, h, true, options.anisotropy),
-    normalMap: dataTexture(normal, w, h, false, options.anisotropy),
-    orm: dataTexture(orm, w, h, false, options.anisotropy),
+    map: dataTexture(color, w, h, true, anisotropy),
+    normalMap: dataTexture(normal, w, h, false, anisotropy),
+    orm: dataTexture(orm, w, h, false, anisotropy),
   };
+}
+
+function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels): void {
+  [map, normalMap, orm].forEach((texture, i) => {
+    texture.image.data = pixels[i]!;
+    texture.needsUpdate = true;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1354,17 +1384,23 @@ interface Recipe {
   bump: number;
   cavity?: number;
   painter: () => Painter;
-  /** Extra material settings. */
-  params?: THREE.MeshPhysicalMaterialParameters;
-  physical?: boolean;
+  cloth?: Cloth;
   macro?: [amount: number, metres: number];
 }
 
-/** Fine fibres that stand up from a cloth catch light at its edges and folds. Wool has more of them than linen. */
-const cloth = (sheen: RGB, amount: number, sheenRoughness = 0.55): THREE.MeshPhysicalMaterialParameters => ({
+/**
+ * Fine fibres that stand up from a cloth catch light at its edges and folds. Wool has more of them than linen.
+ * These are plain numbers, because the painting worker reads the recipes and must do without three.js.
+ */
+interface Cloth { sheen: RGB; amount: number; roughness?: number }
+
+const clothMaterial = (name: string, { sheen, amount, roughness = 0.55 }: Cloth): THREE.MeshPhysicalMaterial => new THREE.MeshPhysicalMaterial({
+  name,
+  roughness: 1,
+  metalness: 1,
   side: THREE.DoubleSide,
   sheen: amount,
-  sheenRoughness,
+  sheenRoughness: roughness,
   sheenColor: new THREE.Color().setRGB(sheen[0], sheen[1], sheen[2], THREE.SRGBColorSpace),
 });
 
@@ -1393,12 +1429,12 @@ const RECIPES: Record<MaterialName, Recipe> = {
   lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4] },
   parochesTapestry: {
     size: 1024, height: 2048, bump: 5, cavity: 0.5, painter: () => parochesPainter(1024, 2048),
-    physical: true, params: cloth([0.52, 0.54, 0.74], 0.62, 0.42),
+    cloth: { sheen: [0.52, 0.54, 0.74], amount: 0.62, roughness: 0.42 },
   },
-  tashbetzLinen: { size: 512, bump: 9, cavity: 0.7, painter: tashbetzPainter, physical: true, params: cloth([1, 0.98, 0.94], 0.25) },
-  avnetFabric: { size: 512, bump: 9, cavity: 0.7, painter: avnetPainter, physical: true, params: cloth([0.9, 0.85, 0.9], 0.25) },
-  meilTecheiles: { size: 512, bump: 9, cavity: 0.7, painter: meilPainter, physical: true, params: cloth([0.35, 0.55, 0.92], 0.8, 0.45) },
-  ephodFabric: { size: 512, bump: 9, cavity: 0.7, painter: ephodPainter, physical: true, params: cloth([0.86, 0.66, 0.66], 0.4, 0.45) },
+  tashbetzLinen: { size: 512, bump: 9, cavity: 0.7, painter: tashbetzPainter, cloth: { sheen: [1, 0.98, 0.94], amount: 0.25 } },
+  avnetFabric: { size: 512, bump: 9, cavity: 0.7, painter: avnetPainter, cloth: { sheen: [0.9, 0.85, 0.9], amount: 0.25 } },
+  meilTecheiles: { size: 512, bump: 9, cavity: 0.7, painter: meilPainter, cloth: { sheen: [0.35, 0.55, 0.92], amount: 0.8, roughness: 0.45 } },
+  ephodFabric: { size: 512, bump: 9, cavity: 0.7, painter: ephodPainter, cloth: { sheen: [0.86, 0.66, 0.66], amount: 0.4, roughness: 0.45 } },
   silverVessel: {
     size: 512, bump: 4, cavity: 0.2,
     painter: () => metalPainter(hex('#EDEEEE'), hex('#B4B5B8'), {
@@ -1408,20 +1444,23 @@ const RECIPES: Record<MaterialName, Recipe> = {
   evenHaShtiyah: { size: 1024, bump: 26, cavity: 1.2, painter: shtiyahPainter },
 };
 
-const MARBLES = ['avneiShish', 'avneiKachal', 'avneiMarmora'] as const;
-function paintMarbles() {
-  return MARBLES.map((name) => {
-    const recipe = RECIPES[name];
-    const maps = buildMaps(recipe.painter(), { width: recipe.size, bump: recipe.bump, anisotropy: 1 });
-    return [maps.map.image.data!, maps.normalMap.image.data!, maps.orm.image.data!] as const;
-  });
-}
+const paintRecipe = (name: MaterialName): MapPixels => {
+  const { painter, size, height, bump, cavity } = RECIPES[name];
+  return paintMaps(painter(), { width: size, height, bump, cavity });
+};
 
-// A single worker shares one noise bank across all three stones. Transfer the
-// nine full-resolution buffers directly, without canvas conversion or readback.
+/**
+ * What start-up paints away from the main thread. Their maps hold no pixels until the worker has answered, so nothing
+ * may read those before the first frame. The figures do read the metals and the cloths, for the colours of distant
+ * men, and these must stay off the list. None of the painters here draws on a canvas, which a worker may not have.
+ */
+const PAINTED_EARLY = ['avneiShish', 'avneiKachal', 'avneiMarmora', 'evenHaShtiyah', 'chutHaSikra'] as const satisfies readonly MaterialName[];
+
+// A single worker shares one noise bank across the whole list. Transfer the
+// full-resolution buffers directly, without canvas conversion or readback.
 if (typeof document === 'undefined' && typeof self !== 'undefined') {
   self.onmessage = () => {
-    const pixels = paintMarbles();
+    const pixels = PAINTED_EARLY.map(paintRecipe);
     self.postMessage(pixels, { transfer: pixels.flat().map((a) => a.buffer) });
   };
 }
@@ -1432,36 +1471,31 @@ export function prepareMarbles(create: () => Worker) {
   let worker: Worker;
   try { worker = create(); }
   catch { return () => Promise.resolve(); }
-  const pixels = new Promise<ReturnType<typeof paintMarbles> | null>((resolve) => {
+  const pixels = new Promise<readonly MapPixels[] | null>((resolve) => {
     worker.onmessage = ({ data }) => resolve(data);
     worker.onerror = worker.onmessageerror = () => resolve(null);
     worker.postMessage(null);
   }).finally(() => worker.terminate());
-  return (materials: MaterialLibrary, renderer: THREE.WebGLRenderer) => attachMarbles(materials, renderer, pixels);
+  return (materials: MaterialLibrary, renderer: THREE.WebGLRenderer) => attachPainted(materials, renderer, pixels);
 }
 
 /** Builders can clone the textures immediately. They share their Source,
  * so only the first draw needs to wait for the completed pixels. */
-async function attachMarbles(
-  materials: MaterialLibrary, renderer: THREE.WebGLRenderer, pixels: Promise<ReturnType<typeof paintMarbles> | null>,
+async function attachPainted(
+  materials: MaterialLibrary, renderer: THREE.WebGLRenderer, pixels: Promise<readonly MapPixels[] | null>,
 ): Promise<void> {
   const anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
-  const targets = MARBLES.map((name) => {
+  const targets = PAINTED_EARLY.map((name) => {
     const material = materials[name];
-    const { size } = RECIPES[name];
-    const color = dataTexture(null, size, size, true, anisotropy);
-    const normal = dataTexture(null, size, size, false, anisotropy);
-    const orm = dataTexture(null, size, size, false, anisotropy);
-    material.map = color;
-    material.normalMap = normal;
-    material.aoMap = material.roughnessMap = material.metalnessMap = orm;
-    return [color, normal, orm];
+    // Something has read this one already, so it has its maps.
+    if (!Object.getOwnPropertyDescriptor(material, 'map')?.get) return null;
+    const { size, height = size } = RECIPES[name];
+    const maps = mapTextures(null, size, height, anisotropy);
+    for (const [slot, channel] of Object.entries(mapSlots)) material[slot as keyof typeof mapSlots] = maps[channel];
+    return maps;
   });
-  const result = await pixels ?? paintMarbles();
-  targets.forEach((maps, i) => maps.forEach((map, k) => {
-    map.image.data = result[i]![k]!;
-    map.needsUpdate = true;
-  }));
+  const painted = await pixels;
+  targets.forEach((maps, i) => { if (maps) fillMaps(maps, painted?.[i] ?? paintRecipe(PAINTED_EARLY[i]!)); });
 }
 
 // Terrain takes material references during engine construction, before the
@@ -1471,16 +1505,17 @@ const mapSlots = {
   map: 'map', normalMap: 'normalMap', aoMap: 'orm', roughnessMap: 'orm', metalnessMap: 'orm',
 } as const;
 
-function deferMaps(material: THREE.MeshStandardMaterial, recipe: Recipe, anisotropy: number): void {
+function deferMaps(material: THREE.MeshStandardMaterial, recipe: Recipe, { maxTextureSize }: THREE.WebGLCapabilities, anisotropy: number): void {
+  // Every WebGL 2 device takes 2048, which is the longest side here. A smaller limit would leave the texture black.
+  const width = Math.min(recipe.size, maxTextureSize);
+  const height = Math.min(recipe.height ?? recipe.size, maxTextureSize);
   let maps: MapSet | undefined;
   for (const [slot, channel] of Object.entries(mapSlots)) {
     Object.defineProperty(material, slot, {
       configurable: true,
       enumerable: true,
       get() {
-        maps ??= buildMaps(recipe.painter(), {
-          width: recipe.size, height: recipe.height, bump: recipe.bump, cavity: recipe.cavity, anisotropy,
-        });
+        maps ??= mapTextures(paintMaps(recipe.painter(), { width, height, bump: recipe.bump, cavity: recipe.cavity }), width, height, anisotropy);
         material[slot as keyof typeof mapSlots] = maps[channel];
         return maps[channel];
       },
@@ -1512,16 +1547,10 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     const cached = base.get(name);
     if (cached) return cached;
     const recipe = RECIPES[name];
-    const params: THREE.MeshPhysicalMaterialParameters = {
-      name,
-      roughness: 1,
-      metalness: 1,
-      ...recipe.params,
-    };
-    const material = recipe.physical
-      ? new THREE.MeshPhysicalMaterial(params)
-      : new THREE.MeshStandardMaterial(params);
-    deferMaps(material, recipe, anisotropy);
+    const material = recipe.cloth
+      ? clothMaterial(name, recipe.cloth)
+      : new THREE.MeshStandardMaterial({ name, roughness: 1, metalness: 1 });
+    deferMaps(material, recipe, renderer.capabilities, anisotropy);
     if (recipe.macro) addMacroVariation(material, ...recipe.macro);
     material.userData.tileMeters = TILE_METERS[name];
     base.set(name, material);
