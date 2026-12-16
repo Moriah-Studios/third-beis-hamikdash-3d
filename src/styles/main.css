@@ -402,6 +402,7 @@ html[lang='he'] {
 
 /* Drawer lists, panels and the source card. `data-view` picks one of them. */
 
+.hud-drawer:not([data-view='play']) [data-panel='play'],
 .hud-drawer:not([data-view='tour']) .src-tour,
 .hud-drawer:not([data-view='sources']) .src-catalog,
 .hud-drawer:not([data-view='detail']) .src-detail,
@@ -1579,7 +1580,9 @@ body.deterministic .hud-restore { display: none !important; }
 .hud .awe-scale-btn.awe-platform-btn { border-color: rgba(212, 175, 55, 0.5); background: rgba(212, 175, 55, 0.09); color: var(--hud-gold); }
 .hud .awe-scale-btn.awe-platform-btn:hover { background: rgba(212, 175, 55, 0.2); }
 .hud .awe-scale-btn.awe-platform-btn[aria-pressed='true'] { background: var(--hud-gold); border-color: var(--hud-gold); color: #120e07; }
-.pt-menu-grid { margin-top: 6px; }
+.pt-menu-grid { margin-top: 10px; }
+.hud-bar [data-open='play'] { color: #8eecef; }
+.hud-bar [data-open='play'][aria-pressed='true'] { color: #091316; background: #5ce1e6; border-color: #5ce1e6; }
 .hud .pt-menu-card { border-inline-start-color: #5ce1e6; background: rgba(92, 225, 230, 0.06); border-color: rgba(92, 225, 230, 0.28); }
 .hud .pt-menu-card:hover { background: rgba(92, 225, 230, 0.14); border-color: rgba(92, 225, 230, 0.55); }
 .pt-menu-badge { color: #8eecef; border-color: rgba(92, 225, 230, 0.4); }

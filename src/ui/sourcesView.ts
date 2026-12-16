@@ -209,6 +209,11 @@ const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceEntry): boo
 /** Words for the controls that src/data/i18n.ts does not have: [English, Hebrew]. */
 const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   langEn: ['EN', 'אנגלית'],
+  tabPlay: ['Play', 'מסלולים'], tabPlayHint: ['Interactive Oleh Regel and Avodah mini playthroughs', 'מסלולי חוויה אינטראקטיביים לעולי רגל ולעבודת המקדש'],
+  playPanelIntro: [
+    'Step inside the Beis HaMikdash at eye level — make real halachic choices, earn mitzvah badges, and open Torah sources along the way.',
+    'היכנס לבית המקדש בגובה העין — קבל החלטות הלכתיות, צבור ציוני דרך ועיין במקורות התורניים לאורך המסע.',
+  ],
   tabTour: ['Tour', 'סיור'], tabSources: ['Sources', 'מקורות'], tabShittos: ['Shittos', 'שיטות'],
   tabAvodah: ['Avodah', 'עבודה'],
   guide: ['Guide', 'מדריך'], guideLabel: ['Guide to the Beis HaMikdash', 'מדריך בית המקדש'],
@@ -490,6 +495,23 @@ const highlightRows = (lang: Lang, era: EarlierEra): string => TEMPLE_ERA_MAP[er
         </button>
         ${HIGHLIGHT_SOURCE[h.id] ? `<button type="button" class="src-more" data-source="${HIGHLIGHT_SOURCE[h.id]}">${t(lang, 'viewFullSources')}</button>` : ''}
       </li>`).join('');
+
+/** Dedicated Playthroughs drawer panel accessible in 1 click from the top toolbar. */
+export const playPanel = (lang: Lang): string => `
+  <div class="panel-head">
+    <h3>${t(lang, 'playthroughSectionTitle')}</h3>
+    <p>${t(lang, 'playPanelIntro')}</p>
+  </div>
+  <div class="awe-grid pt-menu-grid">
+    ${PLAYTHROUGH_MENU.map((p) => `
+      <button type="button" class="awe-card pt-menu-card" data-playthrough="${p.id}">
+        <span class="awe-card-top">
+          <span class="awe-card-title">${escapeHtml(p[lang].title)}</span>
+          <span class="awe-badge pt-menu-badge">${escapeHtml(p[lang].badge)}</span>
+        </span>
+        <span class="awe-card-sub">${escapeHtml(p[lang].subtitle)}</span>
+      </button>`).join('')}
+  </div>`;
 
 /** Curated Awe & Grandeur moments, Existing Platform & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
 const aweSection = (lang: Lang, scaleOn: boolean, existingPlatformOn: boolean): string => `
