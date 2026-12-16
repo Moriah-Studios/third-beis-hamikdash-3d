@@ -302,9 +302,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       house('4:10, 6:3', 'Codifies twelve steps leading up to the Ulam as part of the 22-amah ascent.'),
       cite('Rashi on Yechezkel', '40:49', 'Supplies twelve steps in his explanation of the ascent.'),
       cite('Likkutei Sichos', '29', 'Explains the ascending levels of Mount Moriah in Hilchos Beis HaBechirah (Parshas Re’eh) as rising concentric degrees of holiness.'),
-      cite('Septuagint, Ezekiel', '40:49', 'The Greek reading supplies ten steps (available as an alternate Shittah toggle).'),
     ],
-    reconciliation: 'The model defaults to twelve steps per Rambam, Rashi and Middos across the 5-amah rise between Y = 4 and Y = 9; the ten-step Septuagint reading remains selectable in Shittos.',
+    reconciliation: 'The model renders twelve steps per Rambam, Rashi and Middos across the 5-amah rise between Y = 4 and Y = 9.',
   },
   {
     id: 'sanctuary_facade', category: 'architecture', titleEn: 'Sanctuary façade and five lintels', titleHe: 'חזית האולם והאמלתראות',
