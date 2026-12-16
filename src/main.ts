@@ -11,8 +11,13 @@
  *   ?today=overlay|present_only   ?todayOpacity=0..1
  *   ?shittah=<preset id>, or <option>:<value> pairs with commas, or both (see src/data/shittos.ts)
  *   ?seq=yom_kippur|tamid   ?stage=<0-based stage> (in the era of the address)
- *   ?event=sukkos|pesach|shavuos|hakhel|yovel|rosh_chodesh|parah_adumah   ?stage=<stage id, or 0-based stage>
+ *   ?event=<id of a festival, see FESTIVAL_IDS in src/data/i18n.ts>   ?stage=<stage id, or 0-based stage>
+ *   ?live=1 (opens what the sources place at this hour, also with the parameters below)   ?live=0 (opens the film)
+ *   ?liveDate=YYYY-MM-DDTHH:MM (takes that local time for the present)
  *   ?at=x,y,z&look=x,y,z (camera and what it looks at, in world metres like setCamera)   ?fov=<degrees>
+ *
+ * Without `live` the app opens the present hour by itself, unless the address has t, event, seq, lighting, today,
+ * at, walk=1, deterministic=1 or autoplay=0.
  *
  * The button "Share Link" writes these for the present view. This file owns the
  * state they describe. The HUD, the address and the automation all go through
@@ -35,6 +40,7 @@ import type { TempleEraId } from './data/eras';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
 import { FESTIVAL_IDS } from './data/i18n';
 import type { Lang } from './data/i18n';
+import type { LiveMikdashMoment } from './data/liveSchedule';
 import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
 import type { SequenceId, SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from './data/shittos';
@@ -110,6 +116,21 @@ const autoplay = params.get('autoplay') !== '0';
 const startTime = Number(params.get('t') ?? 0) || 0;
 const startLighting = TIMES_OF_DAY.find((name) => name === params.get('lighting')) ?? null;
 const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?? 'full';
+
+/** The app opens the present hour, unless the address asks for a view of its own. */
+const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay
+  && params.get('walk') !== '1' && !['t', 'event', 'seq', 'lighting', 'today', 'at'].some((name) => params.has(name)));
+
+/** The time that counts as the present. With `liveDate` the clock starts there when the page opens. */
+const liveNow = (() => {
+  const given = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d))?/.exec(params.get('liveDate') ?? '');
+  if (!given) return () => new Date();
+  // The parts one by one, because the text alone could be read as a time in UTC.
+  const [year, month, day, hour, minute] = given.slice(1).map((part) => Number(part ?? 0));
+  const start = new Date(year!, month! - 1, day, hour, minute).getTime();
+  const opened = Date.now();
+  return () => new Date(start + Date.now() - opened);
+})();
 
 const LANGUAGE_KEY = 'beis-hamikdash:language';
 
@@ -350,7 +371,15 @@ async function boot(): Promise<Temple> {
   ]);
 
   // Start the engine and the flythrough under the same light, including deep links.
-  const asked = params.get('seq') ?? '';
+  let schedule: typeof import('./data/liveSchedule') | null = null;
+  /** What the sources place at this hour. Null until the calendar has loaded. */
+  let moment: LiveMikdashMoment | null = null;
+  const loadSchedule = async (): Promise<LiveMikdashMoment> => {
+    schedule ??= await import('./data/liveSchedule');
+    return (moment = schedule.getLiveMikdashMoment(liveNow()));
+  };
+  const guideOf = (live: LiveMikdashMoment): GuideId => (live.kind === 'event' ? live.eventId : live.sequenceId);
+  const asked = startLive ? '' : params.get('seq') ?? '';
   const startId = Object.hasOwn(AVODAH_SEQUENCES, asked) ? asked as SequenceId : null;
   const startEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id ?? 'bayis_shlishi';
 
@@ -366,16 +395,24 @@ async function boot(): Promise<Temple> {
     const named = stages.findIndex((one) => one.id === stage);
     return named >= 0 ? named : THREE.MathUtils.clamp(Math.trunc(Number(stage)) || 0, 0, stages.length - 1);
   };
-  const askedEvent = startId ? null : FESTIVAL_IDS.find((id) => id === params.get('event')) ?? null;
+  const askedEvent = startId || startLive ? null : FESTIVAL_IDS.find((id) => id === params.get('event')) ?? null;
   // Without its library the app opens as if the address had named no festival.
   const startEvent = askedEvent && await loadEvents().then(() => askedEvent, (error: unknown) => {
     console.error(error);
     return null;
   });
-  const startGuide: GuideId | null = startId ?? startEvent;
-  const startStage = startGuide ? stageIndex(startGuide, params.get('stage') ?? 0, startEra) : 0;
-  const firstLight = startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
-    : startLighting ?? lightingAt(startTime, startEra);
+  // Without the calendar or the festival of the day the app opens with the film.
+  const startMoment = startLive ? await loadSchedule().then(async (live) => {
+    if (live.kind === 'event') await loadEvents();
+    return live;
+  }).catch((error: unknown) => {
+    console.error(error);
+    return null;
+  }) : null;
+  const startGuide: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
+  const startStage = startGuide ? stageIndex(startGuide, startMoment?.stageId ?? params.get('stage') ?? 0, startEra) : 0;
+  const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
+    : startLighting ?? lightingAt(startTime, startEra));
   status(t(lang, 'loadingMountain'));
   // Start painting before WebGL setup. The inline worker needs no separate fetch.
   const attachMarbles = prepareMarbles(() => new MarbleWorker());
@@ -441,6 +478,8 @@ async function boot(): Promise<Temple> {
   const stageOf = ({ id, stage }: { id: GuideId; stage: number }) => stagesOf(id)[stage]!;
   const openFestival = (): FestivalEventId | null => (sequence && isFestival(sequence.id) ? sequence.id : null);
   const openAvodah = (): SequenceId | null => (sequence && !isFestival(sequence.id) ? sequence.id : null);
+  /** True from the moment the viewer is shown the present hour until they choose anything else. */
+  let following = false;
 
   // Camera, HUD and share links change synchronously. A first import applies
   // the *current* state, even if the viewer switched away while it loaded.
@@ -490,15 +529,22 @@ async function boot(): Promise<Temple> {
       skinMaps, kohanimGroup: kohanim.group,
     }), false),
     (controller) => {
+      clearFestival();
       controller.applyShittah(shittah);
       controller.setSequenceActive(openAvodah() !== null);
       controller.setEra(era);
+      // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
+      if (openFestival()) syncFestival(false);
     },
   );
   const inEarlierEra = (): boolean => era !== 'bayis_shlishi';
   const syncShittah = onDemand(
     async () => attach((await import('./builders/shittahVisuals')).buildShittahVisuals(materials, bases), true),
-    (controller) => controller.apply(shittah),
+    (controller) => {
+      clearFestival();
+      controller.apply(shittah);
+      if (openFestival()) syncFestival(false);
+    },
   );
   const syncSequence = onDemand(
     async () => {
@@ -516,10 +562,15 @@ async function boot(): Promise<Temple> {
     },
   );
   let festival: FestivalStagingController | undefined;
+  /**
+   * A festival may hold a vessel out of sight that a reading or an era is about to exchange. So it gives it back
+   * first, and `syncFestival` then takes the new one.
+   */
+  const clearFestival = (): void => festival?.setStage(null, null, era);
   const syncFestival = onDemand(
     async () => {
       try {
-        festival = (await import('./builders/festivalStaging')).buildFestivalStaging(materials);
+        festival = (await import('./builders/festivalStaging')).buildFestivalStaging(materials, temples);
       } catch (error) {
         // Not a reason to stop the rest of the app. The next festival that is opened tries again.
         console.error(error);
@@ -613,11 +664,10 @@ async function boot(): Promise<Temple> {
   };
 
   const applyShittah = (options: Partial<ShittahOptions>): void => {
-    const turned = options.keveshDirection !== undefined && options.keveshDirection !== shittah.keveshDirection;
     shittah = { ...shittah, ...options };
     syncShittah(SHITTAH_CONTROLS.some(({ key }) => shittah[key] !== DEFAULT_SHITTAH[key]));
     syncEra(inEarlierEra());
-    if (turned) film.setKevesh(shittah.keveshDirection);
+    film.setShittah(shittah);
   };
   const setShittah = (options: Partial<ShittahOptions>): void => {
     const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
@@ -639,17 +689,21 @@ async function boot(): Promise<Temple> {
         if (asked === request && !film.playing) startSequence(id, index, playing);
       }, (error: unknown) => {
         console.error(error);
-        if (asked === request) hud.notify('eventFailed');
+        if (asked !== request) return;
+        following = false;
+        hud.notify('eventFailed');
       }).finally(() => pending.delete(task));
       pending.add(task);
       return;
     }
     const stage = stageIndex(id, index, era);
-    const { sceneState, cameraAmos: { pos, target, fov } } = stageOf({ id, stage });
+    const { id: stageId, sceneState, cameraAmos: { pos, target, fov } } = stageOf({ id, stage });
     const before = openAvodah();
+    // Another stage is the viewer's own choice. From then on the clock moves nothing.
+    following = following && moment !== null && guideOf(moment) === id && moment.stageId === stageId;
     film.pause();
     film.flyTo(meters(pos), meters(target), fov);
-    film.setLighting(sceneState.lighting);
+    film.setLighting(following ? moment!.lighting : sceneState.lighting);
     sequence = { id, stage, playing, seconds: 0, lighting };
     syncSequence(openAvodah() !== null);
     syncFestival(openFestival() !== null);
@@ -661,6 +715,7 @@ async function boot(): Promise<Temple> {
     if (!sequence) return;
     const { lighting } = sequence;
     sequence = null;
+    following = false;
     syncSequence(false);
     syncFestival(false);
     syncEra(inEarlierEra());
@@ -671,7 +726,34 @@ async function boot(): Promise<Temple> {
   /** What the viewer does. It also stops a festival that has not opened yet. */
   const leaveSequence = (): void => {
     request++;
+    following = false;
     exitSequence();
+  };
+
+  /** Show what happens at this hour. */
+  const goLive = (): void => {
+    if (!schedule) return;
+    moment = schedule.getLiveMikdashMoment(liveNow());
+    following = true;
+    startSequence(guideOf(moment), moment.stageId, false);
+  };
+
+  /**
+   * The clock moves on. The calendar always shows the present hour, but the scene goes along only when the
+   * viewer has left it as it was: the same stage, the same light, the camera where it stood.
+   */
+  const followClock = (): void => {
+    if (!schedule || !moment || film.flying || pending.size) return;
+    const next = schedule.getLiveMikdashMoment(liveNow());
+    const moved = guideOf(next) !== guideOf(moment) || next.stageId !== moment.stageId;
+    const lighter = next.lighting !== moment.lighting;
+    const renamed = next.title.en !== moment.title.en || next.hebrewDate.formatted.en !== moment.hebrewDate.formatted.en;
+    if (!moved && !lighter && !renamed) return;
+    const untouched = following && sequence !== null && !sequence.playing && film.lighting === moment.lighting && !strayed();
+    moment = next;
+    if (untouched && moved) goLive();
+    else if (untouched) film.setLighting(next.lighting);
+    else if (moved) following = false;
   };
 
   /** A reload opens the festival in view again. The address of any other view stays as it was opened. */
@@ -679,12 +761,13 @@ async function boot(): Promise<Temple> {
     if (!started) return;
     const here = new URL(window.location.href);
     const query = here.searchParams;
-    const id = openFestival();
+    // The present hour has no address of its own: a reload shows the hour of the reload.
+    const id = following ? null : openFestival();
     if (id) {
       query.set('event', id);
       query.set('stage', stageOf(sequence!).id);
       // These would move the camera away from the stage.
-      for (const name of ['seq', 't', 'at', 'look', 'fov', 'walk']) query.delete(name);
+      for (const name of ['seq', 't', 'at', 'look', 'fov', 'walk', 'live', 'liveDate']) query.delete(name);
     } else if (query.has('event')) {
       query.delete('event');
       query.delete('stage');
@@ -860,14 +943,17 @@ async function boot(): Promise<Temple> {
       },
       get quality() { return engine.quality; },
       get events() { return library; },
+      get live() { return moment && { moment, following: following && sequence !== null }; },
       get sound() { return audio?.isEnabled() ?? false; },
     },
     loadEvents() {
       if (library) return;
-      // The names stay in the list without it, and choosing one tries again.
-      loadEvents().then(() => hud.sync(), (error: unknown) => console.error(error));
+      loadEvents().then(() => hud.sync(), (error: unknown) => {
+        console.error(error);
+        hud.notify('eventFailed');
+      });
     },
-    refresh, exportGLB, setEra, setShittah, startSequence, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
+    refresh, exportGLB, setEra, setShittah, startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
     enterVR, setPresentDay,
     visitLandmark(id) {
       playSequence(false);
@@ -944,7 +1030,8 @@ async function boot(): Promise<Temple> {
   applyShittah(readShittah(params.get('shittah') ?? ''));
   // An earlier era opens at its overview, unless the address names a moment of its film.
   if (!startGuide && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
-  if (startGuide) startSequence(startGuide, startStage, false, startLighting ?? 'auto');
+  following = startMoment !== null;
+  if (startGuide) startSequence(startGuide, startStage, false, startMoment ? 'auto' : startLighting ?? 'auto');
   const initialToday = params.get('today');
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
@@ -970,6 +1057,9 @@ async function boot(): Promise<Temple> {
 
   if (!deterministic) {
     if (autoplay && film.mode === 'cinematic') film.play();
+    // Any other view offers the present hour too, once the app has opened.
+    if (!moment) loadSchedule().catch((error: unknown) => console.error(error));
+    let checked = 0;
     let last: number | null = null;
     engine.renderer.setAnimationLoop((now: number) => {
       // Clamp long gaps, so a background tab does not skip part of the film.
@@ -985,6 +1075,10 @@ async function boot(): Promise<Temple> {
       } else {
         film.update(dt);
         advanceSequence(dt);
+        if (now - checked > 5000) {
+          checked = now;
+          followClock();
+        }
         settle();
       }
       const stage = sequence && stageOf(sequence);

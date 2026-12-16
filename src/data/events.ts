@@ -29,6 +29,13 @@ export type FestivalEventId =
   | 'yovel'
   | 'rosh_chodesh'
   | 'parah_adumah'
+  | 'shabbos_lechem'
+  | 'kiddush_hachodesh'
+  | 'korban_haomer'
+  | 'rosh_hashanah'
+  | 'chanukas_habayis'
+  | 'tu_bav_eitzim'
+  | 'chanukah_kislev'
 
 /** The set pieces. Each belongs to one event, and a stage shows the ones that it lists. */
 export type EventStagingKey =
@@ -37,6 +44,8 @@ export type EventStagingKey =
   | 'sukkos_dancers' // the men who dance, with torches in the air
   | 'sukkos_musicians' // Levi'im with their instruments
   | 'sukkos_trumpeters' // the two Kohanim, at the gate that leads out to the east
+  | 'sukkos_shiloach' // the pool, the Kohen with the golden flask and the people who go up with it
+  | 'sukkos_water_gate' // two trumpets at the Water Gate
   | 'sukkos_altar' // the two silver Sefalim and the willows round the altar
   | 'sukkos_libation' // the Kohen with the golden flask, the water and the wine
   | 'sukkos_circuit' // Kohanim who circle the altar with lulavim
@@ -77,6 +86,43 @@ export type EventStagingKey =
   | 'parah_sightline' // the line from his eyes to the doorway
   | 'parah_fire' // the fire, and the Kohen who throws cedar, hyssop and crimson wool into it
   | 'parah_ashes' // the ashes in three jars
+  // Shabbos
+  | 'shabbos_watches' // the watch that leaves and the watch that comes
+  | 'lechem_exchange' // eight Kohanim at the Shulchan, and the loaves that move
+  | 'lechem_bazichim' // the two bowls of frankincense at the fire
+  | 'lechem_shares' // each watch shares six loaves
+  | 'shabbos_choir' // Levi'im and trumpets over the Musaf
+  // Kiddush HaChodesh
+  | 'moon_witnesses' // three judges, the witnesses, the pictures of the moon and the meal
+  | 'moon_mekudash' // the head of Beis Din, and the people who answer him
+  | 'beacon_man' // the man on Har HaMishchah with the burning pole
+  | 'beacon_chain' // fires on the mountains, and the torches of the exile
+  // Korban HaOmer
+  | 'omer_field' // barley, in part tied in bundles and in part cut
+  | 'omer_reapers' // three reapers with sickles and baskets, and the crowd with torches
+  | 'omer_parching' // the pipe over the fire, the mill and the thirteen sieves
+  | 'omer_waving' // the Kohen who waves the Omer
+  | 'omer_new_grain' // flour, parched grain and new bread
+  // Rosh Hashanah
+  | 'rh_blowers' // the shofar between two trumpets, and the rings of their sound
+  | 'rh_musaf' // the offerings of the day and the Levi'im
+  | 'rh_people' // the full courts
+  // Chanukas HaBayis
+  | 'dedication_procession' // the wagons, the Aron, the vessels or the offerings, by era
+  | 'dedication_cloud' // the cloud in the doorway, where the sources tell of one
+  | 'dedication_singers' // Kohanim with trumpets and Levi'im, before the House
+  | 'dedication_fire' // the fire on the altar
+  | 'dedication_people' // the people who see it and fall on their faces
+  | 'dedication_feast' // the joy of the whole nation
+  // Tu B'Av
+  | 'wood_procession' // families with bundles of wood
+  | 'wood_chamber' // Kohanim who look for worms in the wood
+  | 'wood_altar' // the new pile on the altar
+  // Chanukah
+  | 'chanukah_stones' // the old stones are carried away, and the new altar is whitewashed
+  | 'chanukah_cruse' // one sealed cruse, and the lampstand made of spits
+  | 'chanukah_lamps' // the seven lamps and the Kohen who lights them
+  | 'chanukah_hallel' // Levi'im and people who give thanks
 
 /** The main sound of a stage. */
 export type FestivalAudioCue =
@@ -190,6 +236,29 @@ export interface FestivalSite {
   doorway: Vec3
   /** The causeway over the valley, from Har HaBayis (x0, y0) to the terrace of the pyre (x1, y1). Null where none is drawn. */
   causeway: { x0: number; y0: number; x1: number; y1: number; z: number } | null
+  /** The Shulchan and the Menorah, on the floor of the Heichal. In the First Temple they are those of Moshe, in the middle of their rows. */
+  table: Vec3
+  menorah: Vec3
+  /** The shofar of Rosh Hashanah, before the eastern gate of the Azarah. It looks east. */
+  gateSteps: Vec3
+  /** Between the two trumpets at the Water Gate. */
+  waterGate: Vec3
+  /** The pool of the Shiloach, at the height of its water. */
+  shiloach: Vec3
+  /** The barley field, on the ground. */
+  field: Vec3
+  /** Where the new grain is sold after the Omer. */
+  market: Vec3
+  /** Where Beis Din hears the witnesses of the new moon. In the era of the tents this is before the gate, because no one sits in the Azarah. */
+  beisDin: Vec3
+  /** The place of the first beacon, on the top of Har HaMishchah. */
+  beacon: Vec3
+  /** Where the wood for the altar is checked. */
+  woodStore: Vec3
+  /** The old stones of the altar, on their way to Beis HaMoked. */
+  oldStones: Vec3
+  /** Where the dedication begins. */
+  dedication: Vec3
 }
 
 const { mishkan: M, bayis_rishon: R, bayis_sheni: S, bayis_shlishi: T } = ERA_LAYOUT
@@ -201,6 +270,16 @@ const square = (c: Vec3, x: number, z: number): readonly Vec3[] =>
 /** On the slope of Har HaMishchah, in a clearing between the olive trees. The terrace of the pyre is level with its foot. */
 const MOUNTAIN_PYRE: Vec3 = [1006, 2, 0]
 const CAUSEWAY_END = { x1: 993, y1: MOUNTAIN_PYRE[1] }
+
+/**
+ * Places in the land round Jerusalem. The pool lies in the valley south of Har HaBayis, about 500 metres from
+ * the Azarah, as the Shiloach does. The field is in the valley of Kidron: the Omer comes "from what is near",
+ * and no source names this valley. The land of the model is not a map, so the other mountains stand where its
+ * ridges are.
+ */
+const JERUSALEM = {
+  shiloach: [4, -149.4, 1080], field: [524, -130.2, 25], market: [924, -33, -36], beacon: [1574, 148, -415],
+} as const satisfies Partial<Record<keyof FestivalSite, Vec3>>
 
 /** The Mishkan and Shiloh share one plan. The court is 50 amos wide, so every set piece is smaller. */
 const tentCourt = (): FestivalSite => {
@@ -232,6 +311,19 @@ const tentCourt = (): FestivalSite => {
     pyre: [130, tentFloor, 0],
     doorway: [M.tent.x1 + 1.2, 4.6, 0],
     causeway: null,
+    table: [-108, tentFloor, -3],
+    menorah: [-108, tentFloor, 2.9],
+    // What lies outside Jerusalem is shown near the court, for teaching.
+    gateSteps: [gate + 3.4, tentFloor, 0],
+    waterGate: [gate + 3.4, tentFloor, 0],
+    shiloach: [gate + 22, tentFloor + 0.9, 15],
+    field: [gate + 46, tentFloor, -6],
+    market: [gate + 14, tentFloor, 12],
+    beisDin: [gate + 18, tentFloor, 8],
+    beacon: [gate + 60, tentFloor, 0],
+    woodStore: [gate + 18, tentFloor, -12],
+    oldStones: [ax - 8, tentFloor, -11],
+    dedication: [gate + 11, tentFloor, 0],
   }
 }
 
@@ -265,6 +357,18 @@ const secondTemple = (): FestivalSite => {
     pyre: MOUNTAIN_PYRE,
     doorway: [-70, 27, 0],
     causeway: { x0: 250, y0: -0.04, ...CAUSEWAY_END, z: 0 },
+    ...JERUSALEM,
+    table: [-100, S.levels.ulam + 0.08, -7.5],
+    menorah: [-100, S.levels.ulam + 0.08, 7.5],
+    // On the highest of the fifteen steps.
+    gateSteps: [32.2, 13.5, 0],
+    // The gates of the south are drawn on their inner side, so the trumpets stand inside them.
+    waterGate: [-20, secondFloor.court, 61.5],
+    // Lishkas HaEtzim, in the north-east corner of Ezras Nashim.
+    woodStore: [143, secondFloor.nashim, -46],
+    beisDin: gathering,
+    oldStones: [-35, secondFloor.court, -26],
+    dedication: [S.nashim.x1 - 22, secondFloor.nashim, 0],
   }
 }
 
@@ -302,13 +406,23 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       pyre: MOUNTAIN_PYRE,
       doorway: [R.house.x1 + 2, 16.5, 0],
       causeway: { x0: 250, y0: -0.04, ...CAUSEWAY_END, z: 0 },
+      ...JERUSALEM,
+      table: [-95, 0.08, -7.6],
+      menorah: [-95, 0.08, 7.6],
+      gateSteps: [R.innerCourt.x1 + 9, outer, 0],
+      // No southern gate is known in this era. The trumpets stand before the inner gate on the east.
+      waterGate: [R.innerCourt.x1 + 8, outer, 0],
+      woodStore: [gathering[0], outer, -50],
+      beisDin: gathering,
+      oldStones: [-31, inner, -20],
+      dedication: gathering,
     }
   })(),
   // Lishkas HaGazis is not built in the model of this era. Sitting is allowed in Ezras Nashim.
   bayis_sheni_ezra: (() => {
     const site = secondTemple()
     const sanhedrin: Vec3 = [60, site.gathering[1], 44]
-    return { ...site, sanhedrin, shofar: add(sanhedrin, 0, 0, -6.5) }
+    return { ...site, sanhedrin, shofar: add(sanhedrin, 0, 0, -6.5), gateSteps: [27.2, 13.54, 0], waterGate: [-14, site.waterGate[1], site.waterGate[2]] }
   })(),
   // Here Beis HaMoked stands with its hearth in the north, and two chambers stand beside the gate of Nikanor.
   bayis_sheni: (() => {
@@ -345,6 +459,17 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       doorway: [-70, 19, 0],
       // The stream leaves the mountain at the middle of the gate, so the causeway starts north of it.
       causeway: { x0: 279, y0: -3.5, ...CAUSEWAY_END, z: -9 },
+      ...JERUSALEM,
+      table: [-99, 9, -7.5],
+      menorah: [-99, 9, 7.5],
+      // The stream runs out of the gate on the south of its middle.
+      gateSteps: [99.2, floor, -1.4],
+      // Below the steps of the inner gate on the south.
+      waterGate: [0, 0, 111],
+      woodStore: [150, 0, -50],
+      beisDin: [154, 0, -12],
+      oldStones: [-24, floor, -24],
+      dedication: [ax + 23, floor, -3.6],
     }
   })(),
 }
@@ -369,6 +494,7 @@ const BOOKS = {
   melachim2: ['Melachim II', 'מלכים ב׳'],
   yeshayahu: ['Yeshayahu', 'ישעיהו'],
   yechezkel: ['Yechezkel', 'יחזקאל'],
+  chaggai: ['Chaggai', 'חגי'],
   zecharyah: ['Zecharyah', 'זכריה'],
   tehillim: ['Tehillim', 'תהלים'],
   ezra: ['Ezra', 'עזרא'],
@@ -381,8 +507,10 @@ const BOOKS = {
   sifriDevarim: ['Sifri, Devarim', 'ספרי דברים'],
   mBikkurim: ['Mishnah Bikkurim', 'משנה ביכורים'],
   mPesachim: ['Mishnah Pesachim', 'משנה פסחים'],
+  mShekalim: ['Mishnah Shekalim', 'משנה שקלים'],
   mSukkah: ['Mishnah Sukkah', 'משנה סוכה'],
   mRoshHashanah: ['Mishnah Rosh Hashanah', 'משנה ראש השנה'],
+  mTaanis: ['Mishnah Taanis', 'משנה תענית'],
   mSotah: ['Mishnah Sotah', 'משנה סוטה'],
   mSanhedrin: ['Mishnah Sanhedrin', 'משנה סנהדרין'],
   mMenachos: ['Mishnah Menachos', 'משנה מנחות'],
@@ -390,25 +518,41 @@ const BOOKS = {
   mTamid: ['Mishnah Tamid', 'משנה תמיד'],
   mMiddos: ['Mishnah Middos', 'משנה מידות'],
   mParah: ['Mishnah Parah', 'משנה פרה'],
+  bBerachos: ['Bavli Berachos', 'בבלי ברכות'],
+  bShabbos: ['Bavli Shabbos', 'בבלי שבת'],
   bPesachim: ['Bavli Pesachim', 'בבלי פסחים'],
+  bYoma: ['Bavli Yoma', 'בבלי יומא'],
   bSukkah: ['Bavli Sukkah', 'בבלי סוכה'],
   bRoshHashanah: ['Bavli Rosh Hashanah', 'בבלי ראש השנה'],
   bTaanis: ['Bavli Taanis', 'בבלי תענית'],
+  bMegillah: ['Bavli Megillah', 'בבלי מגילה'],
   bChagigah: ['Bavli Chagigah', 'בבלי חגיגה'],
   bSotah: ['Bavli Sotah', 'בבלי סוטה'],
+  bKiddushin: ['Bavli Kiddushin', 'בבלי קידושין'],
+  bBavaKamma: ['Bavli Bava Kamma', 'בבלי בבא קמא'],
+  bBavaBasra: ['Bavli Bava Basra', 'בבלי בבא בתרא'],
+  bAvodahZarah: ['Bavli Avodah Zarah', 'בבלי עבודה זרה'],
+  bZevachim: ['Bavli Zevachim', 'בבלי זבחים'],
   bMenachos: ['Bavli Menachos', 'בבלי מנחות'],
   bArachin: ['Bavli Arachin', 'בבלי ערכין'],
   ySukkah: ['Yerushalmi Sukkah', 'ירושלמי סוכה'],
   tefillah: ['Rambam, Hilchos Tefillah UNesias Kapayim', 'רמב״ם הלכות תפילה ונשיאת כפים'],
   shofar: ['Rambam, Hilchos Shofar', 'רמב״ם הלכות שופר'],
   lulav: ['Rambam, Hilchos Lulav', 'רמב״ם הלכות לולב'],
+  kiddushHachodesh: ['Rambam, Hilchos Kiddush HaChodesh', 'רמב״ם הלכות קידוש החודש'],
+  chanukah: ['Rambam, Hilchos Megillah VaChanukah', 'רמב״ם הלכות מגילה וחנוכה'],
   bikkurim: ['Rambam, Hilchos Bikkurim', 'רמב״ם הלכות ביכורים'],
   shemittah: ['Rambam, Hilchos Shemittah VeYovel', 'רמב״ם הלכות שמיטה ויובל'],
   habechirah: ['Rambam, Hilchos Beis HaBechirah', 'רמב״ם הלכות בית הבחירה'],
+  keilim: ['Rambam, Hilchos Klei HaMikdash', 'רמב״ם הלכות כלי המקדש'],
   temidin: ['Rambam, Hilchos Temidin UMusafin', 'רמב״ם הלכות תמידין ומוספין'],
   korbanPesach: ['Rambam, Hilchos Korban Pesach', 'רמב״ם הלכות קרבן פסח'],
   chagigah: ['Rambam, Hilchos Chagigah', 'רמב״ם הלכות חגיגה'],
   parah: ['Rambam, Hilchos Parah Adumah', 'רמב״ם הלכות פרה אדומה'],
+  megillasTaanis: ['Megillas Taanis', 'מגילת תענית'],
+  siddur: ['Siddur', 'סידור'],
+  pesiktaRabbasi: ['Pesikta Rabbasi', 'פסיקתא רבתי'],
+  josephus: ['Josephus, Antiquities', 'יוסף בן מתתיהו, קדמוניות היהודים'],
 } as const satisfies Record<string, Both>
 
 /** One source in both languages: the work, the place in it, and what it says. */
@@ -452,11 +596,13 @@ interface StageDraft extends Scene {
   shot: Shot
   /** Cameras for single eras, which keep their size. `tent` is for the Mishkan and for Shiloh, where people are large for the court. */
   shots?: Partial<Record<'tent' | TempleEraId, Shot>>
+  /** A picture of the land, or of a room. It has the same size in every era. */
+  fixed?: boolean
   eras?: Partial<Record<TempleEraId, SceneChange>>
 }
 
 /** What one era changes. `more` adds sources and keeps the others. */
-type SceneChange = Partial<Scene> & { more?: readonly Source[] }
+type SceneChange = Partial<Scene & Pick<StageDraft, 'audioCue'>> & { more?: readonly Source[] }
 
 interface EraNote {
   practice: FestivalPractice
@@ -668,6 +814,54 @@ const SUKKOS: EventDraft = {
             'In the Second Temple two Kohanim sounded tekiah, teruah and tekiah at cock-crow, at the Upper Gate, on the tenth step and in the court. At the east gate they turned west and said: “As for us, our eyes are to Hashem.” Here they stand inside the east gate of the outer court.',
             'בבית השני תקעו שני כהנים בחצוצרות בקריאת הגבר: בשער העליון, במעלה העשירית ובעזרה. בשער המזרח הפכו פניהם למערב ואמרו: ״ואנו – לה׳ עינינו״. כאן הם עומדים לפנים משער המזרח של החצר החיצונה.',
           ],
+        },
+      },
+    },
+    {
+      id: 'sukkos_shiloach_drawing', durationSec: 16, lighting: 'tamid_morning', audioCue: 'water',
+      props: ['sukkos_shiloach', 'sukkos_water_gate'],
+      look: (site) => site.shiloach, fixed: true, shot: [[3.6, 4.3, 9.2], [0, 3, -5], 50],
+      shots: { tent: [[5.6, 4.2, 8.2], [-1.6, 1.9, -3], 48] },
+      title: ['Drawing water from the Shiloach', 'שאיבת המים מן השילוח'],
+      subtitle: ['“You shall draw water with joy”', '״ושאבתם מים בששון״'],
+      badge: ['Early morning', 'עם שחר'],
+      narration: [
+        'After the night of joy a Kohen goes down to the pool of the Shiloach, south of Har HaBayis. He fills a golden flask with three log of water and the people go up with him. When they reach the Water Gate, the trumpets sound tekiah, teruah and tekiah. For Shabbos the water is brought on Friday and kept overnight in a golden jar that was not sanctified.',
+        'אחרי ליל השמחה יורד כהן אל ברכת השילוח שמדרום להר הבית. הוא ממלא צלוחית של זהב המחזיקה שלושה לוגים, והעם עולה עמו. הגיעו לשער המים – תוקעים, מריעים ותוקעים. לשבת ממלאים מערב שבת חבית של זהב שאינה מקודשת, ומניחים אותה בלשכה.',
+      ],
+      sources: [
+        src('mSukkah', '4:9', 'ד, ט', 'A golden flask of three log is filled from the Shiloach, and the trumpets sound at the Water Gate.', 'צלוחית של זהב מחזקת שלושה לוגים ממלאים מן השילוח. הגיעו לשער המים – תקעו והריעו ותקעו.'),
+        src('mSukkah', '4:10', 'ד, י', 'For Shabbos the water is drawn on Friday into a golden jar that was not sanctified.', 'בשבת ממלאים מערב שבת חבית של זהב שאינה מקודשת.'),
+        src('yeshayahu', '12:3', 'יב, ג', 'The verse of the joy. The shape of the pool, its steps and the people round it are choices of the model.', '״ושאבתם מים בששון ממעיני הישועה״. צורת הברכה, מעלותיה והעם סביבה הן בחירה של המודל.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          subtitle: ['Shown near the court, for comparison', 'מוצגת סמוך לחצר, לשם השוואה'],
+          narration: [
+            `The libation of water is a law that Moshe received at Sinai. In the Second Temple a Kohen filled a golden flask with three log of water from the pool of the Shiloach, and the people went up with him to the sound of trumpets. Where the water was drawn ${here} is not recorded. A pool is shown near the court, for comparison.`,
+            `ניסוך המים הוא הלכה למשה מסיני. בבית השני מילא כהן צלוחית של זהב בשלושה לוגים מן השילוח, והעם עלה עמו לקול החצוצרות. מהיכן שאבו את המים ${hereHe} לא נתפרש. ברכה מוצגת כאן סמוך לחצר, לשם השוואה.`,
+          ],
+          more: [sinaiWillow],
+        })),
+        bayis_rishon: {
+          narration: [
+            'Yeshayahu speaks of “the waters of the Shiloach that go slowly”. Chizkiyahu made the pool and the channel and brought the water into the city. Here a Kohen fills a golden flask with three log of water, and the people go up with him. The details come from the Mishnah, which describes the Second Temple.',
+            'ישעיהו מזכיר את ״מי השלח ההלכים לאט״. חזקיהו עשה את הברכה ואת התעלה והביא את המים העירה. כאן ממלא כהן צלוחית של זהב בשלושה לוגים, והעם עולה עמו. הפרטים לקוחים מן המשנה, המתארת את הבית השני.',
+          ],
+          more: [
+            src('yeshayahu', '8:6', 'ח, ו', '“The waters of the Shiloach that go slowly.”', '״מי השלח ההלכים לאט״.'),
+            src('melachim2', '20:20', 'כ, כ', 'Chizkiyahu made the pool and the channel.', '״עשה את הברכה ואת התעלה ויבא את המים העירה״.'),
+          ],
+        },
+        bayis_sheni_ezra: {
+          more: [src('nechemyah', '3:15', 'ג, טו', 'In the days of Nechemyah the wall of the pool was repaired, as far as the steps that go down from the City of David.', 'בימי נחמיה נבנתה ״חומת ברכת השלח לגן המלך ועד המעלות היורדות מעיר דויד״.')],
+        },
+        bayis_shlishi: {
+          narration: [
+            'Yeshayahu promises: “You shall draw water with joy from the springs of salvation.” As in the Second Temple, a Kohen fills a golden flask with three log of water from the Shiloach and the people go up with him. When they reach the Water Gate, the trumpets sound tekiah, teruah and tekiah.',
+            'ישעיהו מבטיח: ״ושאבתם מים בששון ממעיני הישועה״. כמעשה הבית השני, כהן ממלא מן השילוח צלוחית של זהב המחזיקה שלושה לוגים, והעם עולה עמו. הגיעו לשער המים – תוקעים, מריעים ותוקעים.',
+          ],
+          more: [src('zecharyah', '14:8', 'יד, ח', 'Living waters will go out from Jerusalem.', '״יצאו מים חיים מירושלם״.')],
         },
       },
     },
@@ -2016,10 +2210,1383 @@ const PARAH_ADUMAH: EventDraft = {
 }
 
 // ---------------------------------------------------------------------------
+// Shabbos: the Lechem HaPanim and the change of the watches
+// ---------------------------------------------------------------------------
+
+const atTable = (site: FestivalSite): Vec3 => site.table
+const atDuchan = (site: FestivalSite): Vec3 => site.duchan
+
+const twentyFourWatches = src('bTaanis', '27a', 'כז ע״א',
+  'Moshe made eight watches of Kohanim. They grew to twenty-four in the days of Shmuel and David.',
+  'משה תיקן שמונה משמרות כהונה, ובימי שמואל ודוד נעשו עשרים וארבע.')
+
+const SHABBOS: EventDraft = {
+  id: 'shabbos_lechem',
+  title: ['Shabbos · Lechem HaPanim and the Change of the Watches', 'שבת · לחם הפנים וחילוף המשמרות'],
+  subtitle: ['The table is never empty', 'השולחן אינו ריק לרגע'],
+  badge: ['Every Shabbos', 'בכל שבת'],
+  overview: [
+    'Every Shabbos twelve new loaves take the place of the old ones, and the table is never empty. One watch of Kohanim ends its week and another begins. The frankincense is burned, the loaves are shared, and the Levi’im sing the song of the day.',
+    'בכל שבת באות שתים עשרה חלות חדשות במקום הישנות, והשולחן אינו ריק לרגע. משמר אחד של כהנים מסיים את שבועו ומשמר אחר נכנס. מקטירים את הלבונה, מחלקים את הלחם, והלויים אומרים את שירו של יום.',
+  ],
+  notes: {
+    mishkan: note('recorded', [
+      'On the day that the Mishkan was set up, Moshe laid the bread on the table, and Aharon was commanded to set it out every Shabbos. The Gemara says that Moshe made eight watches of Kohanim. How they changed places in the Mishkan is not described.',
+      'ביום שהוקם המשכן ערך משה את הלחם על השולחן, ואהרן נצטווה לערוך אותו בכל שבת. בגמרא נאמר שמשה תיקן שמונה משמרות כהונה. כיצד התחלפו המשמרות במשכן לא נתפרש.',
+    ],
+    src('shmos', '40:22–23', 'מ, כב–כג', 'Moshe puts the table in its place and sets out the bread.', 'משה נותן את השולחן במקומו ועורך עליו ערך לחם.'),
+    src('vayikra', '24:5–9', 'כד, ה–ט', 'Twelve loaves, two rows, pure frankincense, every Shabbos.', 'שתים עשרה חלות, שתי מערכות, לבונה זכה, ביום השבת.'),
+    twentyFourWatches),
+    shiloh: note('commanded', [
+      'The table stood in the Mishkan at Shiloh, and the bread was commanded for every Shabbos. No book describes it there. Later, in Nov, David ate of the loaves that had been taken from before Hashem “to put hot bread on the day that it was taken away”.',
+      'השולחן עמד במשכן שילה, והלחם נצטווה לכל שבת. אין בכתובים תיאור שלו בשילה. לאחר מכן, בנוב, אכל דוד מן הלחם ״המוסרים מלפני ה׳ לשום לחם חם ביום הלקחו״.',
+    ],
+    src('shmuel1', '21:7', 'כא, ז', 'The bread of David in Nov.', 'הלחם שאכל דוד בנוב.'),
+    src('vayikra', '24:8', 'כד, ח', '“Every Shabbos he shall set it out before Hashem always.”', '״ביום השבת ביום השבת יערכנו לפני ה׳ תמיד״.')),
+    bayis_rishon: note('recorded', [
+      'Shlomo made ten tables beside the table of Moshe. One opinion in the Gemara says that the bread lay only on the table of Moshe, and another says that it was set on all of them. The Kohanim of those days changed on Shabbos: “those who come in on Shabbos, with those who go out on Shabbos”.',
+      'שלמה עשה עשרה שולחנות נוסף על שולחנו של משה. בגמרא נחלקו אם סידרו את הלחם על של משה בלבד או על כולם. הכהנים באותם ימים התחלפו בשבת: ״באי השבת עם יצאי השבת״.',
+    ],
+    src('divrei2', '4:8', 'ד, ח', 'The ten tables of Shlomo.', 'עשרת השולחנות שעשה שלמה.'),
+    src('bMenachos', '99a', 'צט ע״א', 'On which tables the bread was set.', 'על אילו שולחנות סידרו את הלחם.'),
+    src('melachim2', '11:9', 'יא, ט', 'The watches change on Shabbos.', 'המשמרות מתחלפות בשבת.')),
+    bayis_sheni_ezra: note('recorded', [
+      'In the days of Nechemyah the people took it on themselves to give each year for the Lechem HaPanim. Four watches of Kohanim came up from Bavel, and the prophets among them divided these into twenty-four again.',
+      'בימי נחמיה קיבל העם על עצמו לתת בכל שנה ללחם המערכת. ארבע משמרות כהונה עלו מן הגולה, ועמדו נביאים שביניהם וחילקו אותן לעשרים וארבע.',
+    ],
+    src('nechemyah', '10:33–34', 'י, לג–לד', 'A third of a shekel each year, for the Lechem HaPanim and the offerings.', 'שלישית השקל בשנה ללחם המערכת ולקרבנות.'),
+    src('bTaanis', '27a–b', 'כז ע״א–ע״ב', 'Four watches came up, and were made into twenty-four.', 'ארבע משמרות עלו, ונעשו עשרים וארבע.')),
+    bayis_sheni: note('recorded', [
+      'The Mishnah describes this era. A great miracle was done with the bread: when it was taken away it was as hot as on the day that it was laid down. They lifted the table and showed it to the pilgrims, and said: “See how dear you are to the One Who is everywhere.”',
+      'זו התקופה שהמשנה מתארת. נס גדול היה נעשה בלחם הפנים: סילוקו כסידורו. היו מגביהים את השולחן לעולי רגלים ומראים להם את הלחם, ואומרים להם: ״ראו חיבתכם לפני המקום״.',
+    ],
+    src('mMenachos', '11:7', 'יא, ז', 'How the loaves are exchanged.', 'כיצד מסדרים את הלחם ומסלקים אותו.'),
+    src('bMenachos', '96b', 'צו ע״ב', 'The miracle, and the words to the pilgrims.', 'הנס, והדברים שנאמרו לעולי הרגלים.')),
+    bayis_shlishi: note('awaited', [
+      'Yechezkel saw a table of wood in the House and was told: “This is the table that is before Hashem.” Of the Kohanim, the sons of Tzadok, he heard: “They shall come near to My table.” The order of the Mishnah is shown here.',
+      'יחזקאל ראה בבית שולחן של עץ, ונאמר לו: ״זה השלחן אשר לפני ה׳״. על הכהנים בני צדוק נאמר לו: ״והמה יקרבו אל שלחני״. כאן מוצג הסדר שבמשנה.',
+    ],
+    src('yechezkel', '41:22', 'מא, כב', 'The table before Hashem.', 'השולחן אשר לפני ה׳.'),
+    src('yechezkel', '44:16', 'מד, טז', 'The sons of Tzadok come near to the table.', 'בני צדוק קרבים אל השולחן.')),
+  },
+  stages: [
+    {
+      id: 'shabbos_entering_watch', durationSec: 16, lighting: 'tamid_morning', audioCue: 'crowd',
+      props: ['shabbos_watches'],
+      look: (site) => site.loaves, shot: [[13.5, 4.4, 4.5], [-2.2, 2.2, 1.6], 46],
+      shots: { tent: [[9.5, 4.2, 4.6], [-1, 1.8, -0.4], 48] },
+      title: ['The blessing of the watches', 'ברכת המשמרות'],
+      subtitle: ['Love, brotherhood, peace and friendship', 'אהבה ואחוה ושלום וריעות'],
+      badge: ['Shabbos morning', 'שבת בבוקר'],
+      narration: [
+        'Twenty-four watches of Kohanim serve in turn, a week each, and they change on Shabbos. The watch that leaves brings the morning Tamid and the Musaf. The watch that comes brings the afternoon Tamid. Those who leave bless those who come: “May He Who caused His Name to dwell in this House cause love, brotherhood, peace and friendship to dwell among you.”',
+        'עשרים וארבע משמרות כהונה עובדות בזו אחר זו, שבוע לכל משמר, ומתחלפות בשבת. המשמר היוצא עושה תמיד של שחר ומוספים, והמשמר הנכנס עושה תמיד של בין הערביים. המשמר היוצא אומר למשמר הנכנס: ״מי ששכן את שמו בבית הזה הוא ישכין ביניכם אהבה ואחוה ושלום וריעות״.',
+      ],
+      sources: [
+        src('bBerachos', '12a', 'יב ע״א', 'The words of the blessing.', 'נוסח הברכה.'),
+        src('mTamid', '5:1', 'ה, א', 'On Shabbos one blessing is added for the watch that leaves.', 'בשבת מוסיפים ברכה אחת למשמר היוצא.'),
+        src('bSukkah', '56b', 'נו ע״ב', 'Which watch brings which offerings.', 'המשמר היוצא והמשמר הנכנס, ומה כל אחד מקריב.'),
+        src('keilim', '4:3', 'ד, ג', 'Each watch serves for a week, and they change on Shabbos.', 'כל משמר עובד שבת אחת, ובשבת הם מתחלפים.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `The Gemara says that Moshe made eight watches of Kohanim, and that they later grew to twenty-four. The blessing is known from the Temple: “May He Who caused His Name to dwell in this House cause love, brotherhood, peace and friendship to dwell among you.” No source describes the change of the watches ${here}.`,
+            `בגמרא נאמר שמשה תיקן שמונה משמרות כהונה, ולימים נעשו עשרים וארבע. הברכה ידועה מן המקדש: ״מי ששכן את שמו בבית הזה הוא ישכין ביניכם אהבה ואחוה ושלום וריעות״. אין מקור המתאר את חילוף המשמרות ${hereHe}.`,
+          ],
+          more: [twentyFourWatches],
+        })),
+        bayis_rishon: {
+          more: [src('melachim2', '11:9', 'יא, ט', '“Those who come in on Shabbos, with those who go out on Shabbos.”', '״באי השבת עם יצאי השבת״.'), twentyFourWatches],
+        },
+      },
+    },
+    {
+      id: 'shabbos_lechem_exchange', durationSec: 18, lighting: 'tamid_morning', audioCue: 'levite_song',
+      props: ['lechem_exchange'],
+      look: atTable, fixed: true, shot: [[6.6, 4.4, 2.6], [-0.4, 1.7, 0.9], 46],
+      // Here the other tables stand close by on each side, so the camera looks down over them.
+      shots: { bayis_rishon: [[3.6, 7.4, 4.6], [-0.6, 1.8, 0.4], 50] },
+      title: ['The loaves are exchanged', 'סידור הלחם וסילוקו'],
+      subtitle: ['A handbreadth for a handbreadth', 'טפחו של זה כנגד טפחו של זה'],
+      badge: ['Inside the Heichal', 'בתוך ההיכל'],
+      narration: [
+        'Four Kohanim enter the Heichal. Two carry the new loaves in two rows, and two carry the bazichim, the bowls of frankincense. Four have gone before them to take the old ones away. Those who bring stand on the north and those who take stand on the south. As these draw off, those lay down, a handbreadth for a handbreadth, for it is written: “before Me always”.',
+        'ארבעה כהנים נכנסים להיכל, שניים בידם שני סדרים של לחם ושניים בידם שני בזיכים של לבונה, וארבעה מקדימים לפניהם ליטול את הישנים. המכניסים עומדים בצפון ופניהם לדרום, והמוציאים עומדים בדרום ופניהם לצפון. אלו מושכים ואלו מניחים, וטפחו של זה כנגד טפחו של זה, שנאמר: ״לפני תמיד״.',
+      ],
+      sources: [
+        src('mMenachos', '11:7', 'יא, ז', 'The eight Kohanim, and where they stand. Rabbi Yosei says that even if the old loaves are taken first and the new ones are laid down after that, this is also “always”.', 'שמונת הכהנים ומקום עמידתם. רבי יוסי אומר: אפילו אלו נוטלים ואלו מניחים, אף זו הייתה תמיד.'),
+        src('mMenachos', '11:6', 'יא, ו', 'On Friday the golden rods are taken out from between the loaves and laid along the table.', 'מערב שבת שומטים את קני הזהב שבין החלות ונותנים אותם לאורכו של השולחן.'),
+        src('temidin', '5:4', 'ה, ד', 'The same order as law.', 'הסדר הזה להלכה.'),
+        src('vayikra', '24:5–9', 'כד, ה–ט', 'Twelve loaves in two rows, every Shabbos.', 'שתים עשרה חלות בשתי מערכות, ביום השבת.'),
+        src('shmos', '25:30', 'כה, ל', '“You shall set on the table Lechem HaPanim before Me always.”', '״ונתת על השלחן לחם פנים לפני תמיד״.'),
+        src('bMenachos', '96b', 'צו ע״ב', 'The bread stayed hot all week.', 'הלחם נשאר חם כל השבוע.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Inside the Tent', 'בתוך האוהל'],
+          narration: [
+            `The Torah commands that the bread be set out every Shabbos “before Me always”. How the loaves were exchanged ${here} is not described. The Mishnah tells how it was done in the Temple: two Kohanim with the loaves and two with the frankincense stood on the north, and four who took the old ones stood on the south. As these drew off, those laid down.`,
+            `התורה מצווה לערוך את הלחם בכל שבת ״לפני תמיד״. כיצד החליפו את הלחם ${hereHe} לא נתפרש. במשנה מסופר כיצד נעשה הדבר במקדש: שניים ובידם הלחם ושניים ובידם הלבונה עומדים בצפון, וארבעה שנוטלים את הישנים עומדים בדרום. אלו מושכים ואלו מניחים.`,
+          ],
+        })),
+        bayis_rishon: {
+          more: [src('bMenachos', '98b', 'צח ע״ב', 'The table of Moshe stood in the middle, with five tables on each side of it.', 'שולחנו של משה באמצע, חמישה מימינו וחמישה משמאלו.')],
+        },
+      },
+    },
+    {
+      id: 'shabbos_bazichim_burning', durationSec: 16, lighting: 'midday', audioCue: 'pyre',
+      props: ['lechem_bazichim', 'lechem_shares'],
+      look: (site) => site.basket, shot: [[-7, 7.8, 17.8], [-2.4, 4.5, -2.5], 50],
+      shots: { tent: [[-5.4, 3.8, 8.4], [1.8, 1.9, -1.4], 50] },
+      title: ['The frankincense and the loaves', 'הבזיכים וחלוקת הלחם'],
+      subtitle: ['Two bowls for the altar, twelve loaves for the watches', 'שני בזיכים למזבח ושתים עשרה חלות למשמרות'],
+      badge: ['After the Musaf', 'אחר המוספים'],
+      narration: [
+        'The two bazichim of frankincense are burned in the fire of the altar. Only after that may the loaves be eaten. The watch that comes in takes six loaves and shares them in the north of the Azarah. The watch that goes out takes six and shares them in the south. The Kohen Gadol may take half.',
+        'שני בזיכי הלבונה נקטרים באש המזבח, ורק אחר כך הלחם מותר באכילה. המשמר הנכנס נוטל שש חלות וחולק בצפון העזרה, והמשמר היוצא נוטל שש חלות וחולק בדרום. הכהן הגדול נוטל מחצה.',
+      ],
+      sources: [
+        src('mSukkah', '5:8', 'ה, ח', 'Six loaves for each watch. Rabbi Yehudah says: seven for those who come and five for those who leave.', 'שש חלות לכל משמר. רבי יהודה אומר: הנכנס נוטל שבע, והיוצא חמש.'),
+        src('mTamid', '2:5', 'ב, ה', 'On Shabbos the two bazichim are burned on the second pyre, near the south-west corner.', 'בשבת נותנים את שני הבזיכים על המערכה השנייה, שבקרן מערבית דרומית.'),
+        src('temidin', '4:11–14', 'ד, יא–יד', 'When the frankincense is burned, and how the loaves are shared.', 'סדר הקטרת הבזיכים וחלוקת הלחם.'),
+        src('bYoma', '17b', 'יז ע״ב', 'The share of the Kohen Gadol.', 'חלקו של הכהן הגדול.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shabbos', 'שבת'],
+          narration: [
+            `“It shall be for Aharon and his sons, and they shall eat it in a holy place.” The frankincense is burned in the fire of the altar, “a remembrance for the bread”. In the Temple the watch that came in took six loaves and the watch that left took six. How they were shared ${here} is not told.`,
+            `״והיתה לאהרן ולבניו ואכלהו במקום קדוש״. את הלבונה מקטירים באש המזבח, ״והיתה ללחם לאזכרה״. במקדש נטל המשמר הנכנס שש חלות והמשמר היוצא שש חלות. כיצד חילקו את הלחם ${hereHe} לא נאמר.`,
+          ],
+          more: [src('vayikra', '24:7–9', 'כד, ז–ט', 'The frankincense, and the share of Aharon and his sons.', 'הלבונה, וחלקם של אהרן ובניו.')],
+        })),
+      },
+    },
+    {
+      id: 'shabbos_musaf_song', durationSec: 16, lighting: 'midday', audioCue: 'levite_song',
+      props: ['shabbos_choir'],
+      look: atDuchan, shot: [[-13, 3.8, -19], [-1, 1.8, -10], 46],
+      shots: { tent: [[-4.5, 3.2, -9], [3, 1.9, 0.2], 50], bayis_rishon: [[-14, 3.8, -25], [-2.4, 1.7, -14.5], 46], bayis_shlishi: [[-15, 3.8, -22.5], [-2, 1.6, -13.5], 46] },
+      title: ['The songs of Shabbos', 'שירת השבת'],
+      subtitle: ['“A psalm, a song for the day of Shabbos”', '״מזמור שיר ליום השבת״'],
+      badge: ['The wine of the Musaf', 'ניסוך היין של המוסף'],
+      narration: [
+        'Trumpets sound over the wine of the offerings, and the Levi’im sing. With the Tamid of Shabbos morning they sing “A psalm, a song for the day of Shabbos”. With the Musaf they sing the song Ha’azinu, one part each Shabbos, and complete it in six weeks. With the afternoon Tamid they sing “Then Moshe sang”.',
+        'תוקעים בחצוצרות על ניסוך היין, והלויים משוררים. על תמיד של שחר של שבת הם אומרים ״מזמור שיר ליום השבת״. על המוסף הם אומרים את שירת האזינו, חלק אחד בכל שבת, ומסיימים אותה בשש שבתות. על תמיד של בין הערביים הם אומרים ״אז ישיר משה״.',
+      ],
+      sources: [
+        src('mTamid', '7:4', 'ז, ד', 'The songs of the seven days. On Shabbos: “a psalm, a song for the time to come”.', 'שיריהם של שבעת הימים. בשבת: ״מזמור שיר לעתיד לבוא״.'),
+        src('tehillim', '92:1', 'צב, א', 'The psalm of Shabbos.', 'מזמור השבת.'),
+        src('bRoshHashanah', '31a', 'לא ע״א', 'Ha’azinu with the Musaf, and “Then Moshe sang” with the afternoon Tamid.', 'שירת האזינו במוסף, ״אז ישיר״ בתמיד של בין הערביים.'),
+        src('temidin', '6:9', 'ו, ט', 'The songs of the Musaf as law.', 'שירת המוספים להלכה.'),
+        src('bamidbar', '28:9–10', 'כח, ט–י', 'Two lambs are the Musaf of Shabbos.', 'שני כבשים הם מוסף השבת.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `Two lambs are added every Shabbos, with their flour and their wine. In the Temple the Levi’im sang with the morning Tamid “A psalm, a song for the day of Shabbos”, and with the Musaf the song Ha’azinu, one part each Shabbos. What was sung ${here} is not recorded.`,
+            `בכל שבת מוסיפים שני כבשים, עם סולתם ויינם. במקדש אמרו הלויים על תמיד של שחר ״מזמור שיר ליום השבת״, ועל המוסף את שירת האזינו, חלק אחד בכל שבת. מה אמרו ${hereHe} לא נתפרש.`,
+          ],
+        })),
+      },
+    },
+  ],
+}
+
+
+// ---------------------------------------------------------------------------
+// Kiddush HaChodesh: the witnesses, "Mekudash" and the beacons
+// ---------------------------------------------------------------------------
+
+const atBeisDin = (site: FestivalSite): Vec3 => site.beisDin
+const atBeacon = (site: FestivalSite): Vec3 => site.beacon
+
+const likeThisSee = src('bRoshHashanah', '20a', 'כ ע״א',
+  '“This month is for you”: see one like this, and sanctify it.',
+  '״החדש הזה לכם״: כזה ראה וקדש.')
+
+const KIDDUSH_HACHODESH: EventDraft = {
+  id: 'kiddush_hachodesh',
+  title: ['Kiddush HaChodesh · The Witnesses and the Beacons', 'קידוש החודש · העדים והמשואות'],
+  subtitle: ['From the first sight of the moon to the land of Bavel', 'מראיית הלבנה ועד ארץ בבל'],
+  badge: ['The thirtieth day of the month', 'יום שלושים לחודש'],
+  overview: [
+    'Two witnesses tell Beis Din that they saw the new moon. Beis Din questions them and sanctifies the month. At first, fires on the mountains carried the news as far as the exile in Bavel.',
+    'שני עדים מעידים בבית דין שראו את הלבנה בחידושה. בית דין בודקים אותם ומקדשים את החודש. בראשונה נשאו משואות אש על ראשי ההרים את הבשורה עד לגולה שבבבל.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'The command was given in Egypt: “This month is for you the first of months.” The Sages learn from it: see one like this, and sanctify it. No source describes witnesses or beacons in the wilderness. Both are shown here for teaching.',
+      'המצווה ניתנה במצרים: ״החדש הזה לכם ראש חדשים״, ומכאן למדו: כזה ראה וקדש. אין מקור המתאר עדים או משואות במדבר. אלה מוצגים כאן לשם לימוד.',
+    ],
+    src('shmos', '12:2', 'יב, ב', '“This month is for you the first of months.”', '״החדש הזה לכם ראש חדשים״.'), likeThisSee),
+    shiloh: note('commanded', [
+      'Beis Din must sanctify each month, so that Israel will know on which day the festivals fall. No book describes how this was done at Shiloh. The witnesses and the beacons are shown here for teaching.',
+      'מצוות עשה על בית דין לקדש כל חודש, כדי שידעו ישראל באיזה יום הם המועדות. אין בכתובים תיאור כיצד נעשה הדבר בשילה. העדים והמשואות מוצגים כאן לשם לימוד.',
+    ],
+    src('kiddushHachodesh', '1:7', 'א, ז', 'Beis Din reckons and knows when the new moon can be seen, and sends to all places to tell on which day it is Rosh Chodesh.', 'בית דין מחשבים ויודעים אם ייראה הירח, ושולחים ומודיעים לשאר המקומות באיזה יום הוא ראש חודש.'), likeThisSee),
+    bayis_rishon: note('commanded', [
+      'In this era people visited a prophet on Rosh Chodesh, as the husband of the Shunamite says: “It is neither Rosh Chodesh nor Shabbos.” How the witnesses were received is told only of later times. Their place in this court is a choice of the model.',
+      'בתקופה זו הלכו אל הנביא בראש חודש, כדברי אישה של השונמית: ״לא חדש ולא שבת״. כיצד קיבלו את העדים מסופר רק על ימים מאוחרים יותר. מקומם בחצר זו הוא בחירת המודל.',
+    ],
+    src('melachim2', '4:23', 'ד, כג', '“It is neither Rosh Chodesh nor Shabbos.”', '״לא חדש ולא שבת״.')),
+    bayis_sheni_ezra: note('recorded', [
+      'The Gemara says that from the days of Ezra the month of Elul was never found to be a full month. So the months were sanctified in his time. It is not told when the beacons began.',
+      'בגמרא נאמר: ״מימות עזרא ואילך לא מצינו אלול מעובר״. הרי שקידשו את החודשים בימיו. מתי התחילו להשיא משואות לא נתפרש.',
+    ],
+    src('bRoshHashanah', '19b', 'יט ע״ב', 'Elul was never a full month from the days of Ezra.', 'מימות עזרא ואילך לא מצינו אלול מעובר.')),
+    bayis_sheni: note('recorded', [
+      'The Mishnah tells of this era: the court where the witnesses gathered, the questions, the word “Mekudash” and the beacons. When the Kusim lit false fires, Beis Din sent messengers instead. The place of the court Beis Ya’azek is not known, so the model shows it in Ezras Nashim.',
+      'המשנה מספרת על ימי הבית השני: החצר שבה התכנסו העדים, השאלות, המילה ״מקודש״ והמשואות. משקלקלו הכותים התקינו שיהיו שלוחים יוצאים. מקומה של חצר בית יעזק אינו ידוע, ובמודל היא מוצגת בעזרת נשים.',
+    ],
+    src('mRoshHashanah', '2:2–7', 'ב, ב–ז', 'The beacons, the court of the witnesses, the questions and the word “Mekudash”.', 'המשואות, חצר העדים, השאלות ו״מקודש״.')),
+    bayis_shlishi: note('awaited', [
+      'Yeshayahu says that all people will come “from month to month” to bow before Hashem. Yechezkel sees the gate of the inner court open on the day of the new month. The Mishnah of the Second Temple is shown here.',
+      'ישעיהו מתנבא: ״והיה מדי חדש בחדשו... יבוא כל בשר להשתחות לפני״. יחזקאל רואה את שער החצר הפנימית נפתח ביום החודש. כאן מוצג הסדר שבמשנה על ימי הבית השני.',
+    ],
+    src('yeshayahu', '66:23', 'סו, כג', '“From month to month and from Shabbos to Shabbos.”', '״מדי חדש בחדשו ומדי שבת בשבתו״.'),
+    src('yechezkel', '46:1–3', 'מו, א–ג', 'The gate is opened on the day of the new month.', 'השער נפתח ביום החודש.')),
+  },
+  stages: [
+    {
+      id: 'kh_witnesses', durationSec: 18, lighting: 'midday', audioCue: 'crowd',
+      props: ['moon_witnesses'],
+      look: atBeisDin, fixed: true, shot: [[-1.5, 4.8, 14.5], [-1.2, 2, -0.6], 46],
+      title: ['The witnesses of the new moon', 'עדות החודש'],
+      subtitle: ['“Say how you saw the moon”', '״אמור, כיצד ראית את הלבנה״'],
+      badge: ['Beis Ya’azek', 'בית יעזק'],
+      narration: [
+        'Whoever saw the new moon hurries to Yerushalayim. The witnesses gather in a large court called Beis Ya’azek. Beis Din examines them there, and the pair that came first is examined first. The older one is asked: “Say how you saw the moon: before the sun or behind it? To its north or to its south?” Large meals are made for them, so that they will come again.',
+        'מי שראה את הלבנה בחידושה ממהר לירושלים. ״חצר גדולה הייתה בירושלים, ובית יעזק הייתה נקראת״, ושם בית דין בודקים את העדים. זוג שבא ראשון נבדק ראשון. שואלים את הגדול שבהם: ״אמור, כיצד ראית את הלבנה, לפני החמה או לאחר החמה? לצפונה או לדרומה?״ וסעודות גדולות עושים להם, כדי שיהיו רגילים לבוא.',
+      ],
+      sources: [
+        src('mRoshHashanah', '2:5–6', 'ב, ה–ו', 'The court Beis Ya’azek, the meals, and how each pair is questioned.', 'חצר בית יעזק, הסעודות, וכיצד בודקים כל זוג.'),
+        src('mRoshHashanah', '2:8', 'ב, ח', 'Rabban Gamliel had pictures of the moon on a tablet and on the wall of his upper room. He asked: “Did you see like this or like this?” The tablet is shown here for teaching.', '״דמות צורות לבנה היו לו לרבן גמליאל בטבלא ובכותל בעלייתו״, והיה שואל: ״הכזה ראית או כזה?״ הטבלה מוצגת כאן לשם לימוד.'),
+        src('kiddushHachodesh', '2:4', 'ב, ד', 'The questions as law.', 'סדר הבדיקה להלכה.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `“This month is for you.” The Sages learn from this verse that the month is sanctified by those who saw the new moon. The Mishnah tells how Beis Din questioned the witnesses in Yerushalayim, one pair after another: “Say how you saw the moon: before the sun or behind it?” How it was done ${here} is not told.`,
+            `״החדש הזה לכם״ – כזה ראה וקדש. במשנה מסופר כיצד בדקו בית דין את העדים בירושלים, זוג אחר זוג: ״אמור, כיצד ראית את הלבנה, לפני החמה או לאחר החמה?״ כיצד נעשה הדבר ${hereHe} לא נאמר.`,
+          ],
+          more: [likeThisSee],
+        })),
+      },
+    },
+    {
+      id: 'kh_mekudash', durationSec: 14, lighting: 'tamid_afternoon', audioCue: 'crowd',
+      props: ['moon_mekudash'],
+      look: atBeisDin, fixed: true, shot: [[-3.6, 4.8, 12.6], [-1.4, 2.4, -1], 50],
+      title: ['“Mekudash!”', '״מקודש!״'],
+      subtitle: ['The head of Beis Din speaks, and all the people answer', 'ראש בית דין אומר, וכל העם עונים אחריו'],
+      badge: ['Before nightfall', 'קודם שתחשך'],
+      narration: [
+        'The words of the two witnesses agree. The head of Beis Din says “Mekudash”, “Sanctified”, and all the people answer after him: “Mekudash, mekudash!” This is done only by day. If night falls before the word is said, the month is not sanctified on that day. The days of the festivals are counted from here.',
+        'נמצאו דברי שני העדים מכוונים. ראש בית דין אומר ״מקודש״, וכל העם עונים אחריו: ״מקודש, מקודש״. אין מקדשים אלא ביום. חשכה ולא הספיקו לומר ״מקודש״ – אין החודש מתקדש באותו יום. מן היום הזה מונים את ימי המועדות.',
+      ],
+      sources: [
+        src('mRoshHashanah', '2:7', 'ב, ז', 'The word of the head of Beis Din and the answer of the people.', 'ראש בית דין אומר מקודש, וכל העם עונים אחריו.'),
+        src('mRoshHashanah', '3:1', 'ג, א', 'If it grew dark before they said “Mekudash”, the old month has thirty days.', 'לא הספיקו לומר מקודש עד שחשכה – הרי זה מעובר.'),
+        src('bRoshHashanah', '24a', 'כד ע״א', 'From “the appointed times of Hashem” the Gemara learns that the head of Beis Din says the word and that the people answer.', 'מן הפסוק ״מועדי ה׳״ למדו שראש בית דין אומר והעם עונים.'),
+        src('kiddushHachodesh', '2:8', 'ב, ח', 'The month is sanctified only by day, and by three.', 'אין מקדשים את החודש אלא ביום, ובשלושה.'),
+      ],
+      eras: {
+        ...tents(() => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          more: [src('shmos', '12:2', 'יב, ב', '“This month is for you the first of months.”', '״החדש הזה לכם ראש חדשים״.')],
+        })),
+      },
+    },
+    {
+      id: 'kh_masuos_olives', durationSec: 16, lighting: 'twilight', audioCue: 'night_fire',
+      props: ['beacon_man', 'beacon_chain'],
+      look: atBeacon, fixed: true, shot: [[-9.4, 3.4, 12.4], [1.9, 6.6, -2.2], 52],
+      title: ['The fire on Har HaMishchah', 'המשואה בהר המשחה'],
+      subtitle: ['Cedar poles, reeds, oil-wood and tow of flax', 'כלונסאות של ארז, קנים, עצי שמן ונעורת של פשתן'],
+      badge: ['The night after', 'במוצאי יום שלושים'],
+      narration: [
+        'On the night after the thirtieth day a man stands on the top of Har HaMishchah, the Mount of Olives. He has long poles of cedar with reeds, oil-wood and tow of flax, tied together with a cord, and he sets fire to them. He moves the fire to and fro, up and down, until he sees another man do the same on the next mountain.',
+        'במוצאי יום שלושים עומד אדם בראש הר המשחה. בידו כלונסאות של ארז ארוכים, קנים, עצי שמן ונעורת של פשתן, כרוכים במשיחה, והוא מצית בהם את האור. הוא מוליך ומביא, מעלה ומוריד, עד שהוא רואה את חברו עושה כן בראש ההר השני.',
+      ],
+      sources: [
+        src('mRoshHashanah', '2:3', 'ב, ג', 'What the beacon is made of, and how it is moved.', 'ממה עושים את המשואה וכיצד מניפים אותה.'),
+        src('bRoshHashanah', '22b–23a', 'כב ע״ב–כג ע״א', 'Fires are lit only for a month that was sanctified on the thirtieth day, and on the night after it.', 'אין משיאים משואות אלא על חודש שנראה בזמנו, לאור עיבורו.'),
+        src('kiddushHachodesh', '3:8', 'ג, ח', 'At first Beis Din lit beacons, and later it sent messengers.', 'בראשונה היו משיאים משואות, ואחר כך התקינו שיהיו שלוחים יוצאים.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          title: ['The fire that carries the news', 'המשואה'],
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `In the land of Israel a man stood on the top of Har HaMishchah with long poles of cedar, reeds, oil-wood and tow of flax. He set fire to them and moved the fire to and fro, up and down, until he saw another man do the same on the next mountain. No source tells of such fires ${here}. One is shown on the open ground before the court.`,
+            `בארץ ישראל עמד אדם בראש הר המשחה ובידו כלונסאות של ארז ארוכים, קנים, עצי שמן ונעורת של פשתן. הוא הצית בהם את האור, הוליך והביא, העלה והוריד, עד שראה את חברו עושה כן בראש ההר השני. אין מקור למשואות כאלה ${hereHe}. משואה אחת מוצגת כאן בשדה שלפני החצר.`,
+          ],
+        })),
+      },
+    },
+    {
+      id: 'kh_beacon_chain', durationSec: 18, lighting: 'twilight', audioCue: 'wind',
+      props: ['beacon_man', 'beacon_chain'],
+      look: atBeacon, fixed: true, shot: [[-88, 42, 66], [609, -30, -375], 45],
+      shots: { tent: [[-230, 108, 170], [609, -2, -375], 45] },
+      title: ['From mountain to mountain', 'מהר להר'],
+      subtitle: ['Har HaMishchah, Sartava, Grofina, Chavran, Beis Biltin', 'הר המשחה, סרטבא, גרופינא, חוורן, בית בלתין'],
+      badge: ['As far as Bavel', 'עד הגולה'],
+      narration: [
+        'From Har HaMishchah the fire passes to Sartava, from Sartava to Grofina, from Grofina to Chavran, and from Chavran to Beis Biltin. The man there moves his torch until he sees the whole exile before him like one great fire, because each person there goes up to the roof with a torch. Later the Kusim lit false fires, and messengers were sent instead.',
+        'מהר המשחה לסרטבא, ומסרטבא לגרופינא, ומגרופינא לחוורן, ומחוורן לבית בלתין. משם לא זזו, אלא מוליך ומביא ומעלה ומוריד עד שהוא רואה את כל הגולה לפניו כמדורת האש: כל אחד נוטל אבוקה בידו ועולה לראש גגו. משקלקלו הכותים התקינו שיהיו שלוחים יוצאים.',
+      ],
+      sources: [
+        src('mRoshHashanah', '2:4', 'ב, ד', 'The five mountains. The hills of this model are not a map of them, and the fires are drawn larger and nearer than they were.', 'חמשת ההרים. ההרים שבמודל אינם מפה שלהם, והאש מוצגת גדולה וקרובה משהייתה.'),
+        src('bRoshHashanah', '23b', 'כג ע״ב', 'What “the exile” is, and that each person goes up to the roof with a torch.', 'מהי הגולה, וכל אחד ואחד נוטל אבוקה בידו ועולה לראש גגו.'),
+        src('mRoshHashanah', '2:2', 'ב, ב', 'Why the beacons were stopped.', 'מדוע בטלו המשואות.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `The Mishnah names the mountains that carried the news from Yerushalayim: Har HaMishchah, Sartava, Grofina, Chavran and Beis Biltin. From the last one the man saw the whole exile before him like one great fire. No source tells of such fires ${here}. They are shown on the mountains around this court, to teach how the news went out.`,
+            `במשנה נמנו ההרים שנשאו את הבשורה מירושלים: הר המשחה, סרטבא, גרופינא, חוורן ובית בלתין. מן ההר האחרון ראה האיש את כל הגולה לפניו כמדורת האש. אין מקור למשואות כאלה ${hereHe}. הן מוצגות על ההרים שסביב החצר, כדי ללמד כיצד יצאה הבשורה.`,
+          ],
+        })),
+      },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Korban HaOmer: the night reaping, the flour and the waving
+// ---------------------------------------------------------------------------
+
+const atField = (site: FestivalSite): Vec3 => site.field
+const atMarket = (site: FestivalSite): Vec3 => site.market
+const atStaves = (site: FestivalSite): Vec3 => site.staves
+const atLoaves = (site: FestivalSite): Vec3 => site.loaves
+
+const thirteenSieves = src('mMenachos', '10:4', 'י, ד',
+  'The order: beaten, parched in a pipe with holes, spread in the wind, ground and sifted. It is not told who does the work, or what the pipe is made of.',
+  'הסדר: חובטים, מקלים באבוב מנוקב, שוטחים ברוח, טוחנים ומנפים. לא נאמר מי עושה במלאכה, וממה עשוי האבוב.')
+
+const KORBAN_HAOMER: EventDraft = {
+  id: 'korban_haomer',
+  title: ['Korban HaOmer · The First Barley', 'קרבן העומר · ראשית הקציר'],
+  subtitle: ['Reaped at night, waved in the morning', 'קצירה בלילה ותנופה בבוקר'],
+  badge: ['16 Nissan', 'ט״ז בניסן'],
+  overview: [
+    'On the night after the first day of Pesach three men reap barley before a large crowd. It is parched, ground and sifted through thirteen sieves. In the morning a Kohen waves the Omer, and from then on all Israel may eat of the new grain.',
+    'במוצאי יום טוב הראשון של פסח קוצרים שלושה אנשים שעורים במעמד קהל גדול. קולים אותן, טוחנים ומנפים בשלוש עשרה נפות. בבוקר מניף הכהן את העומר, ומאז מותר כל ישראל בתבואה חדשה.',
+  ],
+  notes: {
+    mishkan: note('not_practised', [
+      'The Omer was not brought in the wilderness. The command begins with the land: “When you come to the land that I give you and you reap its harvest, you shall bring the Omer, the first of your harvest, to the Kohen.” It is shown here for teaching.',
+      'במדבר לא הביאו עומר. המצווה נאמרה על הארץ: ״כי תבאו אל הארץ אשר אני נתן לכם וקצרתם את קצירה, והבאתם את עמר ראשית קצירכם אל הכהן״. הסדר מוצג כאן לשם לימוד.',
+    ],
+    src('vayikra', '23:10–11', 'כג, י–יא', '“When you come to the land.”', '״כי תבאו אל הארץ״.')),
+    shiloh: note('commanded', [
+      'When Israel entered the land under Yehoshua they ate of its grain only “on the day after the Pesach”. The Gemara learns from this that they brought the Omer first. No book describes the Omer at Shiloh. The order of the Mishnah is shown here for teaching.',
+      'כשנכנסו ישראל לארץ בימי יהושע אכלו מתבואתה רק ״ממחרת הפסח״. מכאן למדו בגמרא שהקריבו עומר ואחר כך אכלו. אין בכתובים תיאור של העומר בשילה. כאן מוצג סדר המשנה לשם לימוד.',
+    ],
+    src('yehoshua', '5:10–12', 'ה, י–יב', 'At Gilgal they ate matzos and parched grain on the day after the Pesach.', 'בגלגל אכלו מצות וקלוי ממחרת הפסח.'),
+    src('bKiddushin', '37b–38a', 'לז ע״ב–לח ע״א', 'They brought the Omer, and then they ate.', 'הקריבו עומר ואחר כך אכלו.')),
+    bayis_rishon: note('commanded', [
+      'The Rambam writes that the prophets and the Sanhedrin of every generation had the Omer waved on the sixteenth of Nissan, on a weekday or on Shabbos. No book describes the reaping in this era. The order of the Mishnah is shown here.',
+      'כתב הרמב״ם שהנביאים והסנהדרין בכל דור ודור היו מניפים את העומר בשישה עשר בניסן, בין בחול בין בשבת. אין בכתובים תיאור של הקצירה בתקופה זו. כאן מוצג הסדר שבמשנה.',
+    ],
+    src('temidin', '7:11', 'ז, יא', 'The Omer was waved on the sixteenth of Nissan in every generation.', 'בכל דור ודור הניפו את העומר בשישה עשר בניסן.')),
+    bayis_sheni_ezra: note('commanded', [
+      'Those who returned from Bavel built the altar first and brought again the offerings “of all the appointed times of Hashem”. The Omer itself is not named there. The Mishnah, which tells of later years, is shown here.',
+      'שבי הגולה בנו תחילה את המזבח, וחזרו והקריבו את הקרבנות ״לכל מועדי ה׳ המקדשים״. העומר עצמו לא נזכר שם. כאן מוצג סדר המשנה, המספרת על השנים שאחר כך.',
+    ],
+    src('ezra', '3:5', 'ג, ה', 'The offerings of all the appointed times begin again.', 'קרבנות המועדים מתחדשים.')),
+    bayis_sheni: note('recorded', [
+      'The tenth chapter of Menachos tells how the Omer was made. The barley came from near Yerushalayim. In one year it was brought from Gagos Tzrifin, and the two loaves of Shavuos from the valley of Ein Socher.',
+      'הפרק העשירי של מסכת מנחות מתאר את עשיית העומר. מצוותו לבוא מן הקרוב לירושלים. מעשה ובא מגגות צריפין, ושתי הלחם מבקעת עין סוכר.',
+    ],
+    src('mMenachos', '10:2–5', 'י, ב–ה', 'Where the barley came from, the reaping, the flour and the waving.', 'מהיכן בא העומר, הקצירה, הסולת והתנופה.')),
+    bayis_shlishi: note('awaited', [
+      'After the Churban Rabban Yochanan ben Zakkai ruled that the new grain is forbidden for the whole day of the waving. The Gemara gives the reason: soon the House will be rebuilt, and then the Omer will permit it again.',
+      'משחרב בית המקדש התקין רבן יוחנן בן זכאי שיהא יום הנף כולו אסור. בגמרא נתפרש הטעם: ״מהרה יבנה בית המקדש״, ואז ישוב העומר להתיר את החדש.',
+    ],
+    src('mMenachos', '10:5', 'י, ה', 'The ruling of Rabban Yochanan ben Zakkai.', 'תקנת רבן יוחנן בן זכאי.'),
+    src('bMenachos', '68b', 'סח ע״ב', '“Soon the House will be rebuilt.”', '״מהרה יבנה בית המקדש״.')),
+  },
+  stages: [
+    {
+      id: 'omer_night_reaping', durationSec: 18, lighting: 'twilight', audioCue: 'crowd',
+      props: ['omer_field', 'omer_reapers'],
+      look: atField, fixed: true, shot: [[-12.5, 3.5, 2], [2, 4.3, -0.4], 50],
+      title: ['Reaping the Omer at night', 'קצירת העומר בלילה'],
+      subtitle: ['Three men, three baskets, three sickles', 'שלושה אנשים, שלוש קופות, שלוש מגלות'],
+      badge: ['The night of 16 Nissan', 'ליל ט״ז בניסן'],
+      narration: [
+        'The messengers of Beis Din tied the barley in bundles before Yom Tov. Now people from all the nearby towns gather, so that it is reaped before a large crowd. The reaper asks: “Has the sun set?” “Yes!” “With this sickle?” “Yes!” “Into this basket?” “Yes!” He asks each question three times, because the Baytusim denied that the Omer is reaped on this night.',
+        'שלוחי בית דין עשו את השעורים כריכות מערב יום טוב. עתה מתכנסות כל העיירות הסמוכות, ״כדי שיהא נקצר בעסק גדול״. הקוצר שואל: ״בא השמש?״ – ״הין!״ ״מגל זו?״ – ״הין!״ ״קופה זו?״ – ״הין!״ שלוש פעמים על כל דבר ודבר, מפני הביתוסים שאמרו שאין קצירת העומר במוצאי יום טוב.',
+      ],
+      sources: [
+        src('mMenachos', '10:3', 'י, ג', 'The bundles, the crowd and the questions. Each thing is asked three times.', 'הכריכות, הקהל והשאלות: שלוש פעמים על כל דבר ודבר.'),
+        src('mMenachos', '10:1', 'י, א', 'Three se’ah of barley, reaped by three men, with three baskets and three sickles.', 'שלוש סאים, בשלושה בני אדם ובשלוש קופות ובשלוש מגלות.'),
+        src('mMenachos', '10:2', 'י, ב', 'The Omer comes from near Yerushalayim. The valley east of Har HaBayis is a choice of the model.', 'מצוות העומר להביא מן הקרוב. העמק שממזרח להר הבית הוא בחירת המודל.'),
+        src('temidin', '7:10–11', 'ז, י–יא', 'The usual fields lay in the south. The reaper asks all who stand there, and they answer.', 'היה דרכן להביא מן השדות שבדרום. הקוצר שואל את כל העומדים שם, והם עונים.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `The Mishnah tells how the Omer was reaped near Yerushalayim. The barley was tied in bundles, and people from all the nearby towns came. The reaper asked: “Has the sun set?” “Yes!” “With this sickle?” “Yes!” “Into this basket?” “Yes!” He asked each question three times. No source tells of this ${here}. The field here is for teaching.`,
+            `במשנה מסופר כיצד קצרו את העומר סמוך לירושלים. השעורים נכרכו כריכות, וכל העיירות הסמוכות התכנסו. הקוצר שאל: ״בא השמש?״ – ״הין!״ ״מגל זו?״ – ״הין!״ ״קופה זו?״ – ״הין!״ שלוש פעמים על כל דבר ודבר. אין מקור המספר על כך ${hereHe}. השדה מוצג כאן לשם לימוד.`,
+          ],
+        })),
+      },
+    },
+    {
+      id: 'omer_parching_sieves', durationSec: 16, lighting: 'twilight', audioCue: 'night_fire',
+      props: ['omer_parching'],
+      look: atStaves, fixed: true, shot: [[0.8, 4, -12.5], [-0.2, 2.5, 0.4], 50],
+      shots: { tent: [[0.6, 3.6, -8.6], [-0.4, 2, 1], 56] },
+      title: ['Fire, wind and thirteen sieves', 'אור, רוח ושלוש עשרה נפות'],
+      subtitle: ['From three se’ah of barley to one issaron', 'משלוש סאים שעורים לעשרון אחד'],
+      badge: ['The same night', 'באותו לילה'],
+      narration: [
+        'The baskets are brought to the Azarah. The grain is parched in a pipe that is full of holes, “so that the fire reaches all of it”. It is spread out in the Azarah, and the wind blows over it. It is ground in a mill for grits, and one issaron of flour is taken from it, sifted through thirteen sieves.',
+        'מביאים את הקופות לעזרה. נותנים את השעורים לאבוב, ״ואבוב היה מנוקב, כדי שיהא האור שולט בכולו״. שוטחים אותן בעזרה והרוח מנשבת בהן, טוחנים אותן בריחיים של גרוסות, ומוציאים מהן עשרון אחד שהוא מנופה בשלוש עשרה נפה.',
+      ],
+      sources: [
+        thirteenSieves,
+        src('temidin', '7:12', 'ז, יב', 'All three se’ah are ground, and one issaron comes out of them. The rest is redeemed, and anyone may eat it.', 'טוחנים את שלוש הסאים ומוציאים מהן עשרון אחד. השאר נפדה ונאכל לכל אדם.'),
+      ],
+      eras: { ...tents(() => ({ badge: ['Shown for teaching', 'לשם לימוד'] })) },
+    },
+    {
+      id: 'omer_tenufah', durationSec: 16, lighting: 'midday', audioCue: 'levite_song',
+      props: ['omer_waving'],
+      look: atLoaves, fixed: true, shot: [[-2.6, 3.7, 8.4], [0.1, 1.9, 0], 44],
+      title: ['The waving of the Omer', 'תנופת העומר'],
+      subtitle: ['To and fro, up and down', 'מוליך ומביא, מעלה ומוריד'],
+      badge: ['After the Musaf of the day', 'אחר מוסף היום'],
+      narration: [
+        'In the morning the flour is mixed with oil, and frankincense is put on it. On the east side a Kohen waves it to and fro, up and down. He brings it near at the south-west corner of the altar, takes a handful and burns it on the altar. The rest is eaten by the Kohanim. A lamb is offered with the Omer.',
+        'בבוקר בוללים את הסולת בשמן ונותנים עליה לבונה. במזרח מניף הכהן את העומר, מוליך ומביא, מעלה ומוריד. הוא מגיש אותו בקרן דרומית מערבית של המזבח, קומץ ומקטיר, והשאר נאכל לכהנים. עם העומר מקריבים כבש לעולה.',
+      ],
+      sources: [
+        src('vayikra', '23:11–13', 'כג, יא–יג', '“He shall wave the Omer before Hashem.” A lamb is offered on the same day.', '״והניף את העמר לפני ה׳״, וכבש לעולה ביום הניפכם את העומר.'),
+        src('mMenachos', '10:4', 'י, ד', 'Oil, frankincense, the waving, the handful and what is left.', 'השמן, הלבונה, התנופה, הקמיצה והשיריים.'),
+        src('temidin', '7:12', 'ז, יב', 'He waves it in the east and brings it near at the south-west corner.', 'מניפו במזרח ומגישו כנגד קרן דרומית מערבית.'),
+        src('bMenachos', '62a', 'סב ע״א', 'To and fro, to hold back bad winds; up and down, to hold back bad dews.', 'מוליך ומביא כדי לעצור רוחות רעות, מעלה ומוריד כדי לעצור טללים רעים.'),
+      ],
+      eras: { mishkan: { badge: ['Shown for teaching', 'לשם לימוד'] } },
+    },
+    {
+      id: 'omer_chadash_permitted', durationSec: 16, lighting: 'midday', audioCue: 'crowd',
+      props: ['omer_field', 'omer_new_grain'],
+      look: atMarket, fixed: true, shot: [[12, 8, -1], [-12, 4.2, 3.6], 50],
+      shots: { tent: [[11, 4.6, 3.4], [-1, 2.2, -0.4], 50] },
+      title: ['The new grain is permitted', 'הותר החדש'],
+      subtitle: ['“Full of flour and parched grain”', '״מלא קמח וקלי״'],
+      badge: ['16 Nissan', 'ט״ז בניסן'],
+      narration: [
+        'The Omer has been offered, and the new grain is permitted at once. Those who leave the Azarah find the market of Yerushalayim full of flour and parched grain. Those who are far away may eat from midday, because they know that Beis Din is not slow about it. From this day Israel counts seven weeks to Shavuos.',
+        'קרב העומר, והותר החדש מיד. היוצאים מן העזרה מוצאים את שוק ירושלים מלא קמח וקלי. הרחוקים מותרים מחצות היום ואילך, מפני שהם יודעים שאין בית דין מתעצלים בו. מן היום הזה סופרים ישראל שבעה שבועות עד חג השבועות.',
+      ],
+      sources: [
+        src('mMenachos', '10:5', 'י, ה', 'The market of Yerushalayim, and those who are far away. Here the market stands across the valley, so that the House is in view.', 'שוק ירושלים והרחוקים. כאן מוצג השוק מעבר לעמק, כדי שייראה הבית.'),
+        src('vayikra', '23:14–15', 'כג, יד–טו', 'No bread, parched grain or fresh ears until this day. From it seven weeks are counted.', '״ולחם וקלי וכרמל לא תאכלו עד עצם היום הזה״, וממנו סופרים שבעה שבועות.'),
+        src('temidin', '7:22', 'ז, כב', 'The counting of the seven weeks.', 'ספירת שבעת השבועות.'),
+      ],
+      eras: {
+        mishkan: {
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            '“Bread, parched grain and fresh ears you shall not eat until this very day, until you have brought the offering of your G-d.” In the land of Israel the Omer permits the new grain. The Mishnah tells that the market of Yerushalayim was full of flour and parched grain on that day. A small market is shown here for teaching.',
+            '״ולחם וקלי וכרמל לא תאכלו עד עצם היום הזה, עד הביאכם את קרבן אלקיכם״. בארץ ישראל מתיר העומר את התבואה החדשה. במשנה מסופר שהיה שוק ירושלים מלא קמח וקלי באותו יום. שוק קטן מוצג כאן לשם לימוד.',
+          ],
+        },
+        shiloh: {
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            'Once the Omer is offered, the new grain is permitted at once. At Gilgal Israel ate “matzos and parched grain on this very day”. The Mishnah tells of later times, when the market of Yerushalayim was full of flour and parched grain. From this day Israel counts seven weeks to Shavuos.',
+            'משקרב העומר הותר החדש מיד. בגלגל אכלו ישראל ״מצות וקלוי בעצם היום הזה״. המשנה מספרת על ימים מאוחרים יותר, ששוק ירושלים היה מלא קמח וקלי. מן היום הזה סופרים ישראל שבעה שבועות עד חג השבועות.',
+          ],
+          more: [src('yehoshua', '5:11', 'ה, יא', 'Matzos and parched grain on the day after the Pesach.', '״מצות וקלוי״ ממחרת הפסח.')],
+        },
+      },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Rosh Hashanah: the shofar between two trumpets
+// ---------------------------------------------------------------------------
+
+const atGateSteps = (site: FestivalSite): Vec3 => site.gateSteps
+
+const ROSH_HASHANAH: EventDraft = {
+  id: 'rosh_hashanah',
+  title: ['Rosh Hashanah · The Shofar and the Trumpets', 'ראש השנה · השופר והחצוצרות'],
+  subtitle: ['“With trumpets and the voice of the shofar”', '״בחצצרות וקול שופר״'],
+  badge: ['1 Tishrei', 'א׳ בתשרי'],
+  overview: [
+    'In the Mikdash the shofar of Rosh Hashanah sounds between two silver trumpets. Its mouth is covered with gold. The trumpets stop and the shofar goes on, because the shofar is the mitzvah of the day. The Musaf is offered, and the people make Hashem King over them.',
+    'במקדש תוקעים בראש השנה בשופר שפיו מצופה זהב, ושתי חצוצרות של כסף מן הצדדים. החצוצרות מקצרות והשופר מאריך, שמצוות היום בשופר. מקריבים את מוסף היום, והעם ממליך עליו את ה׳.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'The day is commanded in the Torah as “a remembrance with a teruah”, and its Musaf is written in Bamidbar. The Mishnah says that what is written in Bamidbar was offered in the wilderness. How the shofar sounded there is not told. The order of the Temple is shown for teaching.',
+      'היום נזכר בתורה: ״שבתון זכרון תרועה״, ומוספו כתוב בספר במדבר. במשנה אמרו שכל האמור בחומש הפקודים קרב במדבר. כיצד תקעו שם בשופר לא נתפרש. סדר התקיעות של המקדש מוצג כאן לשם לימוד.',
+    ],
+    src('vayikra', '23:24', 'כג, כד', '“A remembrance with a teruah.”', '״זכרון תרועה מקרא קדש״.'),
+    src('mMenachos', '4:3', 'ד, ג', 'What is written in Bamidbar was offered in the wilderness.', '״כל האמור בחומש הפקודים קרב במדבר״.')),
+    shiloh: note('commanded', [
+      'Chanah prayed at the doorpost of the House in Shiloh for a son. The Gemara says that on Rosh Hashanah Sarah, Rachel and Chanah were remembered. How the shofar sounded at Shiloh is not told. The order of the Temple is shown for teaching.',
+      'חנה התפללה על בן אצל מזוזת היכל ה׳ בשילה. בגמרא אמרו: ״בראש השנה נפקדה שרה, רחל וחנה״. כיצד תקעו בשילה לא נתפרש. סדר התקיעות של המקדש מוצג כאן לשם לימוד.',
+    ],
+    src('bRoshHashanah', '10b–11a', 'י ע״ב–יא ע״א', 'On Rosh Hashanah Sarah, Rachel and Chanah were remembered.', 'בראש השנה נפקדה שרה, רחל וחנה.')),
+    bayis_rishon: note('commanded', [
+      '“Blow the shofar at the new moon, at the covered time for our festival day.” This psalm of Asaf is the song of the day. David set Asaf and his brothers to give thanks to Hashem. No book describes Rosh Hashanah in the first House. The order of the Mishnah is shown here.',
+      '״תקעו בחדש שופר, בכסה ליום חגנו״. מזמור זה לאסף הוא שיר היום. דוד העמיד את אסף ואחיו להודות לה׳. אין בכתובים תיאור של ראש השנה בבית הראשון. כאן מוצג הסדר שבמשנה.',
+    ],
+    src('tehillim', '81:1–5', 'פא, א–ה', 'The psalm of Asaf for the day.', 'מזמור אסף ליום חגנו.'),
+    src('divrei1', '16:4–7', 'טז, ד–ז', 'David sets Asaf and his brothers to give thanks.', 'דוד מעמיד את אסף ואחיו להודות לה׳.')),
+    bayis_sheni_ezra: note('recorded', [
+      'From the first day of the seventh month those who returned began to bring offerings on the new altar. In the days of Ezra the people gathered on that day before the Water Gate and heard the Torah. The order of the shofar is told by the Mishnah, for later years.',
+      'מן היום הראשון לחודש השביעי החלו שבי הגולה להקריב על המזבח החדש. בימי עזרא נאסף כל העם ביום הזה לפני שער המים ושמע את דברי התורה. סדר התקיעות מסופר במשנה, על השנים שאחר כך.',
+    ],
+    src('ezra', '3:6', 'ג, ו', 'The offerings begin on the first day of the seventh month.', 'מיום אחד לחודש השביעי החלו להעלות עולות.'),
+    src('nechemyah', '8:1–3', 'ח, א–ג', 'Ezra reads before the Water Gate from the first light until midday.', 'עזרא קורא לפני שער המים מן האור ועד מחצית היום.')),
+    bayis_sheni: note('recorded', [
+      'When Rosh Hashanah fell on Shabbos they blew in the Mikdash but not in the rest of the land. Once the witnesses of the new moon came so late that the Levi’im erred in the song. From then on witnesses were received only until Minchah.',
+      '״יום טוב של ראש השנה שחל להיות בשבת – במקדש היו תוקעים, אבל לא במדינה״. פעם אחת נשתהו עדי החודש מלבוא ונתקלקלו הלויים בשיר. התקינו שלא יהיו מקבלים עדים אלא עד המנחה.',
+    ],
+    src('mRoshHashanah', '4:1', 'ד, א', 'Rosh Hashanah that falls on Shabbos.', 'ראש השנה שחל להיות בשבת.'),
+    src('mRoshHashanah', '4:4', 'ד, ד', 'The late witnesses and the song of the Levi’im.', 'העדים שנשתהו ושיר הלויים.')),
+    bayis_shlishi: note('awaited', [
+      '“On that day a great shofar will be blown, and those who are lost in the land of Ashur and those who are cast out in the land of Egypt will come and bow before Hashem on the holy mountain in Yerushalayim.” The order of the Mishnah is shown here.',
+      '״והיה ביום ההוא יתקע בשופר גדול, ובאו האבדים בארץ אשור והנדחים בארץ מצרים, והשתחוו לה׳ בהר הקדש בירושלם״. כאן מוצג הסדר שבמשנה.',
+    ],
+    src('yeshayahu', '27:13', 'כז, יג', 'The great shofar of the future.', 'השופר הגדול לעתיד לבוא.')),
+  },
+  stages: [
+    {
+      id: 'rh_shofar_trumpets', durationSec: 18, lighting: 'tamid_morning', audioCue: 'shofar',
+      props: ['rh_blowers'],
+      look: atGateSteps, fixed: true, shot: [[8, 3, 8.2], [-1.2, 2.85, 0.5], 42],
+      title: ['The shofar between two trumpets', 'השופר ושתי החצוצרות'],
+      subtitle: ['The shofar sounds long, the trumpets short', 'השופר מאריך והחצוצרות מקצרות'],
+      badge: ['At the eastern gates', 'בשערי מזרח'],
+      narration: [
+        'The shofar of Rosh Hashanah is the horn of a wild goat, straight, and its mouth is covered with gold. Two trumpets stand at its sides. The shofar sounds long and the trumpets short, because the mitzvah of the day is the shofar. This was done only at the eastern gates and on Har HaBayis. Everywhere else the shofar sounds alone.',
+        '״שופר של ראש השנה של יעל, פשוט, ופיו מצופה זהב, ושתי חצוצרות מן הצדדין״. השופר מאריך והחצוצרות מקצרות, שמצוות היום בשופר. לא היו נוהגים כן ״אלא בשערי מזרח ובהר הבית בלבד״. בכל מקום אחר תוקעים בשופר לבדו.',
+      ],
+      sources: [
+        src('mRoshHashanah', '3:3–4', 'ג, ג–ד', 'The straight horn and the two trumpets. Rabbi Yehudah says that rams’ horns are used. The rings of light stand for the sound: gold for the shofar, silver for the trumpets.', 'השופר הפשוט ושתי החצוצרות. לדעת רבי יהודה תוקעים בשל זכרים. טבעות האור מסמנות את הקול: זהב לשופר וכסף לחצוצרות.'),
+        src('bRoshHashanah', '27a', 'כז ע״א', 'The gold lies away from the lips. Trumpets and shofar together are only “before the King, Hashem”.', 'הציפוי שלא במקום הנחת הפה. חצוצרות ושופר יחד רק ״לפני המלך ה׳״.'),
+        src('tehillim', '98:6', 'צח, ו', '“With trumpets and the voice of the shofar.”', '״בחצצרות וקול שופר הריעו לפני המלך ה׳״.'),
+        src('shofar', '1:1–2', 'א, א–ב', 'The Rambam rules that the shofar is the bent horn of a ram. In the Mikdash two trumpets sound with it.', 'להלכה פסק הרמב״ם: קרן הכבשים הכפוף. במקדש תוקעים עמו בשתי חצוצרות.'),
+      ],
+      eras: { ...tents(() => ({ badge: ['Shown for teaching', 'לשם לימוד'] })) },
+    },
+    {
+      id: 'rh_musaf_offerings', durationSec: 16, lighting: 'midday', audioCue: 'levite_song',
+      props: ['rh_musaf'],
+      look: atLoaves, fixed: true, shot: [[-1.2, 4.2, 12.8], [-0.2, 1.4, -2.8], 48],
+      shots: { tent: [[-0.8, 4.2, 12.8], [-2.8, 1.4, -2.8], 48] },
+      title: ['The Musaf of the day', 'מוסף היום'],
+      subtitle: ['“Sing joyfully to G-d, our strength”', '״הרנינו לאלקים עוזנו״'],
+      badge: ['Musaf', 'מוסף'],
+      narration: [
+        'The Musaf of the day is one bull, one ram and seven lambs, and a goat as a sin offering. The Musaf of Rosh Chodesh is brought too, because the day is both. Over the Musaf the Levi’im sing: “Sing joyfully to G-d, our strength.” With the afternoon Tamid they sing: “The voice of Hashem makes the wilderness tremble.”',
+        'מוסף היום הוא פר אחד, איל אחד ושבעה כבשים, ושעיר אחד לחטאת. מקריבים גם את מוסף ראש החודש, שהרי היום הוא גם ראש חודש. על המוסף אומרים הלויים: ״הרנינו לאלקים עוזנו״. על תמיד של בין הערביים הם אומרים: ״קול ה׳ יחיל מדבר״.',
+      ],
+      sources: [
+        src('bamidbar', '29:1–6', 'כט, א–ו', 'The offerings of the day, besides those of the new month. The animals of the day are shown here.', 'קרבנות היום, ״מלבד עלת החדש״. כאן מוצגים קרבנות היום.'),
+        src('bRoshHashanah', '30b', 'ל ע״ב', 'The songs of Rosh Hashanah.', 'שירי הלויים בראש השנה.'),
+        src('temidin', '6:9', 'ו, ט', 'The same songs as law.', 'סדר השירים להלכה.'),
+        src('tehillim', '81:2', 'פא, ב', '“Sing joyfully to G-d, our strength.”', '״הרנינו לאלקים עוזנו״.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          narration: [
+            `The Musaf of the day is one bull, one ram and seven lambs, and a goat as a sin offering. The Musaf of Rosh Chodesh is brought too, because the day is both. Over the Musaf in the Temple the Levi’im sang a psalm of Asaf: “Sing joyfully to G-d, our strength.” What they sang ${here} is not told.`,
+            `מוסף היום הוא פר אחד, איל אחד ושבעה כבשים, ושעיר אחד לחטאת. מקריבים גם את מוסף ראש החודש, שהרי היום הוא גם ראש חודש. במקדש אמרו הלויים על המוסף מזמור לאסף: ״הרנינו לאלקים עוזנו״. מה אמרו ${hereHe} לא נתפרש.`,
+          ],
+        })),
+      },
+    },
+    {
+      id: 'rh_malchuyos', durationSec: 18, lighting: 'midday', audioCue: 'shofar',
+      props: ['rh_blowers', 'rh_people'],
+      look: atGateSteps, fixed: true, shot: [[80, 0.2, 17], [8, 8.6, 6], 50],
+      shots: { tent: [[33, 6.6, 8.4], [2, 3.2, -1.2], 50], bayis_rishon: [[38.4, 7.6, 12], [-6, 8.6, 1.6], 54], bayis_shlishi: [[79, 3.4, -17], [8, 13, 1.6], 52] },
+      title: ['The people stand and listen', 'העם עומד ושומע'],
+      subtitle: ['Malchuyos, Zichronos and Shofaros', 'מלכיות, זכרונות ושופרות'],
+      badge: ['“Three of three, three times”', '״שלוש של שלוש שלוש״'],
+      narration: [
+        '“Say before Me on Rosh Hashanah Malchuyos, Zichronos and Shofaros: Malchuyos, so that you make Me King over you; Zichronos, so that your remembrance rises before Me for good. And with what? With the shofar.” The people stand in awe and listen to the blasts: tekiah, teruah and tekiah, three times.',
+        '״אמרו לפני בראש השנה מלכיות, זכרונות ושופרות: מלכיות, כדי שתמליכוני עליכם; זכרונות, כדי שיעלה זכרוניכם לפני לטובה. ובמה? בשופר״. העם עומד באימה ושומע את התקיעות: תקיעה, תרועה ותקיעה, שלוש פעמים.',
+      ],
+      sources: [
+        src('bRoshHashanah', '16a', 'טז ע״א', 'Malchuyos, Zichronos and Shofaros, with the shofar.', 'מלכיות, זכרונות ושופרות, ״ובמה? בשופר״.'),
+        src('mRoshHashanah', '4:5–6', 'ד, ה–ו', 'The order of the blessings and their verses.', 'סדר הברכות והפסוקים.'),
+        src('mRoshHashanah', '4:9', 'ד, ט', 'The order of the blasts. Where the people stood is a choice of the model.', 'סדר התקיעות. מקום עמידת העם הוא בחירת המודל.'),
+      ],
+      eras: {
+        ...tents(() => ({ more: [src('bamidbar', '29:1', 'כט, א', '“It shall be a day of teruah for you.”', '״יום תרועה יהיה לכם״.')] })),
+        bayis_sheni_ezra: {
+          narration: [
+            'On the first day of the seventh month all the people gathered before the Water Gate, and Ezra read the Torah to them until midday. The people wept, and they were told: “This day is holy to our Lord. Do not be sad, for the joy of Hashem is your strength.” Here the people are shown as they listen to the shofar, at the eastern gate.',
+            'ביום אחד לחודש השביעי נאספו כל העם לפני שער המים, ועזרא קרא להם בתורה עד מחצית היום. העם בכו, ונאמר להם: ״כי קדוש היום לאדנינו, ואל תעצבו, כי חדות ה׳ היא מעזכם״. כאן מוצג העם כשהוא שומע את קול השופר, בשער המזרחי.',
+          ],
+          more: [src('nechemyah', '8:9–10', 'ח, ט–י', '“The joy of Hashem is your strength.”', '״כי חדות ה׳ היא מעזכם״.')],
+        },
+      },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Chanukas HaBayis: how each House was dedicated
+// ---------------------------------------------------------------------------
+
+const atDedication = (site: FestivalSite): Vec3 => site.dedication
+const atDoorway = (site: FestivalSite): Vec3 => site.doorway
+const atFreedom = (site: FestivalSite): Vec3 => site.freedom
+
+const fiveThings = src('bYoma', '21b', 'כא ע״ב', 'Five things set the first House apart from the second. “They were there, but they did not help.”',
+  'חמישה דברים שבין מקדש ראשון למקדש שני. ״מיהוה הוה, סיועי לא מסייעא״.')
+const herodsBuilding = src('bBavaBasra', '4a', 'ד ע״א', 'The stones of the building looked like the waves of the sea.', 'אבני הבניין נראו ״כי אידוותא דימא״, כגלי הים.')
+const dayOfTheKing = src('josephus', '15.11.6', 'ט״ו, י״א, ו׳', 'The joy of the people, and three hundred oxen that the king offered.', 'שמחת העם ושלוש מאות השוורים שהקריב המלך.')
+
+const CHANUKAS_HABAYIS: EventDraft = {
+  id: 'chanukas_habayis',
+  title: ['Chanukas HaBayis · The Dedication of the Sanctuary', 'חנוכת הבית · ימי המילואים'],
+  subtitle: ['How each House was dedicated', 'כיצד נחנך כל בית'],
+  badge: ['The days of the dedication', 'ימי החנוכה'],
+  overview: [
+    'Moshe set up the Mishkan, and the princes brought wagons and gifts. Shlomo brought up the Aron, and a cloud filled the House. Those who returned from Bavel dedicated the second House with joy. Yechezkel tells of seven days for the altar of the future. Choose an era to see its own story.',
+    'משה הקים את המשכן, והנשיאים הביאו עגלות ומתנות. שלמה העלה את הארון, והענן מילא את הבית. שבי הגולה חנכו את הבית השני בשמחה. יחזקאל מספר על שבעת ימי החנוכה של המזבח לעתיד. בכל תקופה מוצג הסיפור שלה.',
+  ],
+  notes: {
+    mishkan: note('recorded', [
+      'The Mishkan was set up on the first of Nissan in the second year. The Torah tells of the cloud, of the fire on the eighth day, and of the gifts that the princes brought for twelve days.',
+      'המשכן הוקם באחד בניסן בשנה השנית. התורה מספרת על הענן, על האש שיצאה ביום השמיני, ועל קרבנות הנשיאים בשנים עשר ימים.',
+    ],
+    src('shmos', '40:17', 'מ, יז', 'The Mishkan is set up on the first of the first month.', '״באחד לחדש הוקם המשכן״.'),
+    src('bamidbar', '7:84–88', 'ז, פד–פח', 'The dedication of the altar.', '״זאת חנכת המזבח״.')),
+    shiloh: note('recorded', [
+      'The Tanach tells in one verse that all Israel gathered at Shiloh and set up Ohel Moed there. It does not tell how they celebrated. What you see here is shown for teaching.',
+      'בפסוק אחד מסופר שנקהלו כל ישראל בשילה והשכינו שם את אוהל מועד. כיצד חגגו לא סופר. המוצג כאן הוא לשם לימוד.',
+    ],
+    src('yehoshua', '18:1', 'יח, א', 'All Israel gathers at Shiloh.', '״ויקהלו כל עדת בני ישראל שלה״.')),
+    bayis_rishon: note('recorded', [
+      'Melachim and Divrei HaYamim tell of the day at length: the Aron, the cloud, the prayer of Shlomo, the fire from heaven, and fourteen days of feast in the month of Tishrei.',
+      'בספר מלכים ובדברי הימים מסופר על היום באריכות: הארון, הענן, תפילת שלמה, האש מן השמים, וארבעה עשר ימי שמחה בחודש תשרי.',
+    ],
+    src('melachim1', '8', 'ח', 'The dedication of the House of Shlomo.', 'חנוכת הבית שבנה שלמה.'),
+    src('divrei2', '5–7', 'ה–ז', 'The same days, with the song of the Levi’im and the fire from heaven.', 'אותם הימים, עם שירת הלויים והאש מן השמים.')),
+    bayis_sheni_ezra: note('recorded', [
+      'The House was built in the days of Zerubavel and of Yeshua the Kohen Gadol, and finished in the sixth year of King Daryavesh. No book tells of a cloud or of new fire from heaven on that day, and none is shown.',
+      'הבית נבנה בימי זרובבל וישוע הכהן הגדול, ונשלם בשנת שש למלכות דריוש. לא סופר על ענן או על אש חדשה מן השמים ביום ההוא, ולכן אינם מוצגים.',
+    ],
+    src('ezra', '6:15–17', 'ו, טו–יז', 'The House is finished and dedicated.', 'השלמת הבית וחנוכתו.')),
+    bayis_sheni: note('recorded', [
+      'Josephus tells of the feast for the rebuilt House. He is not one of the Sages, but he lived while this House stood. No source read for this model tells of a cloud or of new fire from heaven on that day, and none is shown.',
+      'יוסף בן מתתיהו מספר על החג שעשו לבית המחודש. הוא אינו מחכמי התלמוד, אבל הוא חי בזמן הבית. במקורות שנקראו לצורך המודל לא סופר על ענן או על אש חדשה מן השמים ביום ההוא, ולכן אינם מוצגים.',
+    ], dayOfTheKing),
+    bayis_shlishi: note('awaited', [
+      'Yechezkel saw in a vision how the glory of Hashem comes into the future House. He was told how its altar will be dedicated for seven days.',
+      'יחזקאל ראה במראה כיצד כבוד ה׳ בא אל הבית העתיד. לו נאמר כיצד יחנכו את מזבחו שבעת ימים.',
+    ],
+    src('yechezkel', '43:1–27', 'מג, א–כז', 'The glory comes to the House, and the altar is dedicated.', 'הכבוד בא אל הבית, וחנוכת המזבח.')),
+  },
+  stages: [
+    {
+      id: 'chanukah_bayis_procession', durationSec: 18, lighting: 'tamid_morning', audioCue: 'crowd',
+      props: ['dedication_procession'],
+      look: atDedication, fixed: true, shot: [[13.5, 5, 13], [-1.4, 2.2, -1], 46],
+      shots: {
+        mishkan: [[44, 12, 25], [4, 1, -2], 42], shiloh: [[-2, 4.6, 15], [0, 2.2, -1], 46],
+        bayis_sheni_ezra: [[12, 5.2, 15], [-2.4, 2, -1], 48], bayis_sheni: [[14, 6, 16], [-3, 2.2, -1.6], 48], bayis_shlishi: [[-5.2, 3.9, 11], [0.6, 1.8, -1], 46],
+      },
+      title: ['The Aron is brought to its place', 'הארון עולה אל מקומו'],
+      subtitle: ['“And the Kohanim carried the Aron”', '״וישאו הכהנים את הארון״'],
+      badge: ['The month of Eisanim', 'ירח האיתנים'],
+      narration: [
+        'Shlomo gathers the elders of Israel to bring up the Aron from the City of David. The Kohanim carry it, and with it come Ohel Moed and all the holy vessels. The king and the whole congregation go before the Aron and offer sheep and cattle that cannot be counted. The Kohanim bring the Aron into the Kodesh HaKodashim, under the wings of the Cheruvim.',
+        'שלמה מקהיל את זקני ישראל להעלות את ארון ברית ה׳ מעיר דוד. הכהנים נושאים את הארון, ועמו מעלים את אוהל מועד ואת כל כלי הקודש. המלך וכל עדת ישראל הולכים לפני הארון ומזבחים צאן ובקר ״אשר לא יספרו ולא ימנו מרב״. הכהנים מביאים את הארון אל קודש הקודשים, ״אל תחת כנפי הכרובים״.',
+      ],
+      sources: [
+        src('melachim1', '8:1–6', 'ח, א–ו', 'The Aron comes from the City of David to its place.', 'הארון עולה מעיר דוד אל מקומו.'),
+        src('bamidbar', '4:5–6', 'ד, ה–ו', 'On a journey a cloth of pure blue covers the Aron. It is shown like this here.', 'במסע מכוסה הארון ״בגד כליל תכלת״. כך הוא מוצג כאן.'),
+      ],
+      eras: {
+        mishkan: {
+          title: ['Six covered wagons', 'שש עגלות צב'],
+          subtitle: ['“A wagon for two princes, and an ox for each”', '״עגלה על שני הנשאים ושור לאחד״'],
+          badge: ['When the Mishkan was set up', 'ביום הקמת המשכן'],
+          narration: [
+            'Moshe has set up the Mishkan. The princes of Israel bring six covered wagons and twelve oxen before it. Moshe gives two wagons to the sons of Gershon and four to the sons of Merari, for the curtains, the boards and the sockets. The sons of Kehas receive none, because they carry the holy vessels on the shoulder.',
+            'משה כילה להקים את המשכן. נשיאי ישראל מביאים לפניו שש עגלות צב ושנים עשר בקר. משה נותן שתי עגלות לבני גרשון וארבע לבני מררי, ליריעות, לקרשים ולאדנים. לבני קהת אינו נותן, ״כי עבדת הקדש עלהם, בכתף ישאו״.',
+          ],
+          sources: [src('bamidbar', '7:1–9', 'ז, א–ט', 'The wagons of the princes and the work of the Levi’im. The form of the wagons is a choice of the model.', 'עגלות הנשיאים ועבודת הלויים. צורת העגלות היא בחירת המודל.')],
+        },
+        shiloh: {
+          title: ['Ohel Moed comes to Shiloh', 'אוהל מועד בא אל שילה'],
+          subtitle: ['“And they set up Ohel Moed there”', '״וישכינו שם את אהל מועד״'],
+          badge: ['In the days of Yehoshua', 'בימי יהושע'],
+          narration: [
+            'The whole congregation of Israel gathers at Shiloh and sets up Ohel Moed there, and the land lies conquered before them. How the Aron came to its place is not told. It is shown as the Torah commands for every journey: under a cloth of pure blue, on its poles, on the shoulders of the sons of Kehas.',
+            'כל עדת בני ישראל נקהלת בשילה ומשכינה שם את אוהל מועד, ״והארץ נכבשה לפניהם״. כיצד בא הארון אל מקומו לא סופר. הוא מוצג כאן כמו שציוותה התורה בכל מסע: תחת ״בגד כליל תכלת״, בבדיו, על כתפי בני קהת.',
+          ],
+          sources: [
+            src('yehoshua', '18:1', 'יח, א', 'Ohel Moed is set up at Shiloh.', '״וישכינו שם את אהל מועד״.'),
+            src('bamidbar', '4:5–6, 15', 'ד, ה–ו, טו', 'The blue cloth, the poles, and the sons of Kehas who carry.', 'בגד התכלת, הבדים ובני קהת הנושאים.'),
+            src('bamidbar', '7:9', 'ז, ט', '“They carry on the shoulder.”', '״בכתף ישאו״.'),
+          ],
+        },
+        bayis_sheni_ezra: {
+          title: ['The returned exiles dedicate the House', 'בני הגולה חונכים את הבית'],
+          subtitle: ['A hundred bulls, two hundred rams, four hundred lambs', 'מאה פרים, מאתיים אילים, ארבע מאות כבשים'],
+          badge: ['The month of Adar', 'חודש אדר'],
+          narration: [
+            'The House was finished on the third of Adar, in the sixth year of King Daryavesh. The children of Israel, the Kohanim, the Levi’im and all who had returned from exile dedicate it with joy. They bring bulls, rams and lambs, and twelve goats for the twelve tribes. The vessels that King Koresh gave back had come up with them from Bavel.',
+            'הבית נשלם בשלושה באדר, בשנת שש למלכות דריוש. בני ישראל, הכהנים, הלויים ושאר בני הגולה חונכים אותו בשמחה. הם מקריבים פרים, אילים וכבשים, ושנים עשר צפירי עיזים כמניין שבטי ישראל. כלי בית ה׳ שהוציא כורש עלו עמהם מבבל.',
+          ],
+          sources: [
+            src('ezra', '6:15–17', 'ו, טו–יז', 'The dedication of the second House.', 'חנוכת הבית השני.'),
+            src('ezra', '1:7–11', 'א, ז–יא', 'The vessels of gold and silver come back from Bavel.', 'כלי הזהב והכסף שבים מבבל.'),
+          ],
+        },
+        bayis_sheni: {
+          title: ['Oxen for the rebuilt House', 'שוורים לחנוכת הבית המחודש'],
+          subtitle: ['Each one brings what he can', 'כל אחד מביא כפי יכולתו'],
+          badge: ['Told by Josephus', 'מדברי יוסף בן מתתיהו'],
+          narration: [
+            'Josephus tells that when the rebuilt Sanctuary was finished, all the people were full of joy and gave thanks to G-d. The king offered three hundred oxen, and all the others offered what they could. He writes that the number of the offerings cannot be told.',
+            'יוסף בן מתתיהו מספר שכאשר נשלם ההיכל המחודש שמח כל העם והודה לאלקים. המלך הקריב שלוש מאות שוורים, וכל השאר הקריבו כפי יכולתם. הוא כותב שאי אפשר למסור את מספר הקרבנות.',
+          ],
+          sources: [dayOfTheKing],
+        },
+        bayis_shlishi: {
+          title: ['The first days of the altar', 'ראשית חנוכת המזבח'],
+          subtitle: ['“Seven days they shall atone for the altar”', '״שבעת ימים יכפרו את המזבח״'],
+          badge: ['Seven days', 'שבעת ימים'],
+          narration: [
+            'Yechezkel is told the laws of the altar for the day on which it is made. First the Kohanim of the line of Tzadok receive a young bull as a sin offering, and its blood is put on the four horns of the altar. On the second day they bring a goat, and after it a bull and a ram. So they do for seven days.',
+            'ליחזקאל נאמרים חוקות המזבח ״ביום העשותו״. תחילה נותנים לכהנים מזרע צדוק פר בן בקר לחטאת, ומדמו נותנים על ארבע קרנות המזבח. ביום השני מקריבים שעיר עיזים, ואחריו פר ואיל. כך עושים שבעת ימים.',
+          ],
+          sources: [src('yechezkel', '43:18–26', 'מג, יח–כו', 'The seven days of the altar.', 'שבעת ימי חנוכת המזבח.')],
+        },
+      },
+    },
+    {
+      id: 'chanukah_bayis_cloud', durationSec: 20, lighting: 'tamid_morning', audioCue: 'instruments',
+      props: ['dedication_cloud', 'dedication_singers'],
+      look: atDoorway, fixed: true, shot: [[92, -6, -34], [8, -4.5, 0], 40],
+      shots: {
+        tent: [[36, 0.8, 17], [-4, 2.6, -1.5], 46], bayis_shlishi: [[98, -5, -38], [16, 0, 0], 44],
+        bayis_sheni_ezra: [[94, -7, -31], [40, -7.5, -3], 50], bayis_sheni: [[94, -7, -31], [30, 8, 2], 56],
+      },
+      title: ['The cloud fills the House', 'הענן ממלא את הבית'],
+      subtitle: ['“The Kohanim could not stand to serve”', '״ולא יכלו הכהנים לעמד לשרת״'],
+      badge: ['The glory of Hashem', 'כבוד ה׳'],
+      narration: [
+        'When the Kohanim came out of the Kodesh, the cloud filled the House of Hashem. The Kohanim could not stand to serve because of the cloud, for the glory of Hashem filled the House. The Levi’im stood east of the altar in fine linen, with cymbals, harps and lyres. With them stood a hundred and twenty Kohanim who blew trumpets.',
+        '״ויהי בצאת הכהנים מן הקדש, והענן מלא את בית ה׳״. הכהנים לא יכלו לעמוד ולשרת מפני הענן, כי מלא כבוד ה׳ את הבית. הלויים המשוררים עמדו במזרח המזבח, לבושים בוץ, במצלתיים, בנבלים ובכינורות. עמהם עמדו מאה ועשרים כהנים מחצצרים בחצוצרות.',
+      ],
+      sources: [
+        src('melachim1', '8:10–11', 'ח, י–יא', 'The cloud fills the House. Its form and light are a choice of the model.', 'הענן מלא את הבית. צורתו ואורו הם בחירת המודל.'),
+        src('divrei2', '5:11–14', 'ה, יא–יד', 'The Levi’im and the hundred and twenty Kohanim.', 'הלויים ומאה ועשרים הכהנים.'),
+      ],
+      eras: {
+        mishkan: {
+          title: ['The cloud covers Ohel Moed', 'הענן מכסה את אוהל מועד'],
+          subtitle: ['“And the glory of Hashem filled the Mishkan”', '״וכבוד ה׳ מלא את המשכן״'],
+          badge: ['1 Nissan', 'א׳ בניסן'],
+          narration: [
+            'Moshe finished the work, and the cloud covered Ohel Moed. The glory of Hashem filled the Mishkan. Moshe could not come into Ohel Moed, because the cloud rested on it. From then on, when the cloud rose from the Mishkan, the children of Israel set out on their journey. When it did not rise, they stayed.',
+            'משה כילה את המלאכה, ״ויכס הענן את אהל מועד, וכבוד ה׳ מלא את המשכן״. משה לא יכול היה לבוא אל אוהל מועד, כי שכן עליו הענן. מאז, כשנעלה הענן מעל המשכן נסעו בני ישראל למסעיהם, וכשלא נעלה – לא נסעו.',
+          ],
+          sources: [src('shmos', '40:33–37', 'מ, לג–לז', 'The cloud on the Mishkan. Its form and light are a choice of the model.', 'הענן על המשכן. צורתו ואורו הם בחירת המודל.')],
+          props: ['dedication_cloud'],
+        },
+        shiloh: {
+          title: ['The House at Shiloh', 'המשכן בשילה'],
+          subtitle: ['“Hashem appeared again at Shiloh”', '״ויסף ה׳ להראה בשלה״'],
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            'No verse tells of a cloud on the day on which Ohel Moed was set up at Shiloh. The cloud of the Mishkan is shown here for teaching. Of later days it is written: “Hashem appeared again at Shiloh, for Hashem revealed Himself to Shmuel at Shiloh by the word of Hashem.”',
+            'אין פסוק המספר על ענן ביום שבו הושכן אוהל מועד בשילה. ענן המשכן מוצג כאן לשם לימוד. על הימים שאחר כך נאמר: ״ויסף ה׳ להראה בשלה, כי נגלה ה׳ אל שמואל בשלו בדבר ה׳״.',
+          ],
+          sources: [
+            src('shmuel1', '3:21', 'ג, כא', 'Hashem reveals Himself at Shiloh.', 'ה׳ נגלה אל שמואל בשילה.'),
+            src('shmos', '40:34–35', 'מ, לד–לה', 'The cloud of the Mishkan.', 'הענן שעל המשכן.'),
+          ],
+          props: ['dedication_cloud'],
+        },
+        bayis_sheni_ezra: {
+          title: ['Weeping and joy', 'בכי ושמחה'],
+          subtitle: ['“The sound was heard far away”', '״והקול נשמע עד למרחוק״'],
+          badge: ['When the House was founded', 'בהיווסד הבית'],
+          narration: [
+            'When the House was founded, the Kohanim stood with trumpets and the Levi’im, the sons of Asaf, with cymbals. Old men who had seen the first House wept aloud, and many others shouted with joy. No one could tell the sound of joy from the sound of weeping. Chaggai told them: “Greater will be the glory of this latter House than of the first.”',
+            'כשייסדו את ההיכל עמדו הכהנים בחצוצרות והלויים בני אסף במצלתיים. הזקנים שראו את הבית הראשון בכו בקול גדול, ורבים הריעו בשמחה. לא היו העם מכירים קול תרועת השמחה לקול הבכי. חגי ניבא להם: ״גדול יהיה כבוד הבית הזה האחרון מן הראשון״.',
+          ],
+          sources: [
+            src('ezra', '3:10–13', 'ג, י–יג', 'The House is founded. The model shows the finished House behind the people.', 'ייסוד ההיכל. במודל נראה הבית הבנוי מאחורי העם.'),
+            src('chaggai', '2:7–9', 'ב, ז–ט', '“I will fill this House with glory.”', '״ומלאתי את הבית הזה כבוד״.'),
+            src('bBavaBasra', '3a–b', 'ג ע״א–ע״ב', 'Greater in its building, or in its years.', 'גדול בבניין, או בשנים.'),
+          ],
+          props: ['dedication_singers'],
+        },
+        bayis_sheni: {
+          title: ['Rain that fell only by night', 'גשמים שירדו בלילה'],
+          subtitle: ['“They knew that the work of Heaven was in their hands”', '״וידעו שמלאכת שמים בידיהם״'],
+          badge: ['The days of the building', 'ימי הבניין'],
+          narration: [
+            'The Gemara tells of other clouds over this House. While the people were at work on the building, rain fell by night. “In the morning the wind blew, the clouds were scattered, the sun shone, and the people went out to their work.” So they knew that the work of Heaven was in their hands.',
+            'הגמרא מספרת על עננים אחרים שהיו מעל הבית הזה. כשהיו עוסקים בבניין בית המקדש היו יורדים גשמים בלילה. ״למחר נשבה הרוח ונתפזרו העבים וזרחה החמה, ויצאו העם למלאכתן, וידעו שמלאכת שמים בידיהם״.',
+          ],
+          sources: [
+            src('bTaanis', '23a', 'כג ע״א', 'The rain in the days of the building. The song of the Levi’im is a choice of the model.', 'הגשמים בימי הבניין. שירת הלויים כאן היא בחירת המודל.'),
+            herodsBuilding,
+          ],
+        },
+        bayis_shlishi: {
+          title: ['The glory comes from the east', 'הכבוד בא מדרך הקדים'],
+          subtitle: ['“And the earth shone from His glory”', '״והארץ האירה מכבדו״'],
+          badge: ['The vision of Yechezkel', 'מראה יחזקאל'],
+          narration: [
+            'Yechezkel is brought to the gate that looks to the east. “The glory of the G-d of Israel came from the way of the east. His voice was like the sound of many waters, and the earth shone from His glory.” The glory comes to the House through that gate. A wind lifts Yechezkel into the inner court, and the glory of Hashem fills the House.',
+            'יחזקאל מובא אל השער הפונה קדימה. ״והנה כבוד אלקי ישראל בא מדרך הקדים, וקולו כקול מים רבים, והארץ האירה מכבדו״. הכבוד בא אל הבית דרך השער ההוא. רוח נושאת את יחזקאל אל החצר הפנימית, ״והנה מלא כבוד ה׳ הבית״.',
+          ],
+          sources: [
+            src('yechezkel', '43:1–5', 'מג, א–ה', 'The glory comes into the House. No picture can show it, and the cloud is only a sign.', 'הכבוד בא אל הבית. אין ציור שיכול להראותו, והענן הוא סימן בלבד.'),
+            src('melachim1', '8:10–11', 'ח, י–יא', 'The cloud in the first House.', 'הענן בבית הראשון.'),
+          ],
+        },
+      },
+    },
+    {
+      id: 'chanukah_bayis_fire', durationSec: 18, lighting: 'tamid_afternoon', audioCue: 'pyre',
+      props: ['dedication_fire', 'dedication_people'],
+      look: atAltar, fixed: true, shot: [[46, 12, -36], [0, 13, 0], 50],
+      shots: { tent: [[21, 5, 12.5], [-9, 3.6, -1.6], 50], bayis_shlishi: [[50, 11, -38], [-3, 15, 0], 52] },
+      title: ['Fire comes down from heaven', 'האש יורדת מן השמים'],
+      subtitle: ['“For He is good, for His kindness is forever”', '״כי טוב, כי לעולם חסדו״'],
+      badge: ['On the altar', 'על המזבח'],
+      narration: [
+        'When Shlomo finished his prayer, fire came down from heaven and consumed the burnt offering and the other offerings, and the glory of Hashem filled the House. All Israel saw the fire come down. They bowed with their faces to the ground on the pavement and gave thanks to Hashem: “For He is good, for His kindness is forever.”',
+        '״וככלות שלמה להתפלל, והאש ירדה מהשמים ותאכל העלה והזבחים, וכבוד ה׳ מלא את הבית״. כל בני ישראל ראו ברדת האש. הם כרעו אפיים ארצה על הרצפה, השתחוו והודו לה׳, ״כי טוב, כי לעולם חסדו״.',
+      ],
+      sources: [src('divrei2', '7:1–3', 'ז, א–ג', 'The fire comes down, and all Israel bows.', 'האש יורדת, וכל ישראל משתחווים.')],
+      eras: {
+        mishkan: {
+          title: ['Fire comes out from before Hashem', 'אש יוצאת מלפני ה׳'],
+          subtitle: ['“All the people saw, and sang out, and fell on their faces”', '״וירא כל העם וירנו ויפלו על פניהם״'],
+          badge: ['The eighth day', 'היום השמיני'],
+          narration: [
+            'On the eighth day Aharon offered for the first time. He raised his hands to the people and blessed them. Moshe and Aharon went into Ohel Moed, came out and blessed the people, and the glory of Hashem appeared to them all. “Fire came out from before Hashem and consumed on the altar the burnt offering and the fats.”',
+            'ביום השמיני הקריב אהרן בפעם הראשונה, נשא את ידיו אל העם ובירך אותם. משה ואהרן באו אל אוהל מועד, יצאו ובירכו את העם, וכבוד ה׳ נראה אל כל העם. ״ותצא אש מלפני ה׳, ותאכל על המזבח את העלה ואת החלבים״.',
+          ],
+          sources: [src('vayikra', '9:22–24', 'ט, כב–כד', 'The fire of the eighth day.', 'האש של היום השמיני.')],
+        },
+        shiloh: {
+          title: ['The fire of the days of Moshe', 'האש מימי משה'],
+          subtitle: ['It had not left the altar', 'לא נסתלקה מעל המזבח'],
+          badge: ['On the altar of copper', 'על מזבח הנחושת'],
+          narration: [
+            'No verse tells of new fire from heaven at Shiloh. The Gemara says: “The fire that came down from heaven in the days of Moshe did not leave the copper altar until the days of Shlomo.” Another opinion there is that the altar of Shiloh was of stone. The model shows the altar of copper with its fire, and the people bow.',
+            'אין פסוק המספר על אש חדשה מן השמים בשילה. בגמרא אמרו: ״אש שירדה מן השמים בימי משה לא נסתלקה מעל מזבח הנחושת אלא בימי שלמה״. לדעה אחרת שם היה מזבח שילה של אבנים. במודל מוצג מזבח הנחושת ואשו עליו, והעם משתחווה.',
+          ],
+          sources: [src('bZevachim', '61b', 'סא ע״ב', 'The fire of Moshe’s days, and the altar of Shiloh.', 'האש מימי משה, ומזבח שילה.')],
+        },
+        bayis_sheni_ezra: {
+          title: ['The altar on its base', 'המזבח על מכונתו'],
+          subtitle: ['“They set the altar on its base”', '״ויכינו המזבח על מכונתיו״'],
+          badge: ['On the altar', 'על המזבח'],
+          narration: [
+            'Those who returned had set the altar on its base and brought burnt offerings on it, morning and evening, before the House was founded. The Gemara counts the fire among five things that set the first House apart from the second. It concludes that the fire was there, but it did not help. The Kohanim feed the altar with wood.',
+            'שבי הגולה הכינו את המזבח על מכונתו והעלו עליו עולות לבוקר ולערב, עוד לפני שיוסד ההיכל. בגמרא נמנתה האש בחמישה דברים שהיו בין מקדש ראשון למקדש שני, והמסקנה: האש הייתה, אבל לא סייעה. הכהנים נותנים עצים על המזבח.',
+          ],
+          sources: [src('ezra', '3:2–6', 'ג, ב–ו', 'The altar is built before the House.', 'המזבח נבנה לפני ההיכל.'), fiveThings],
+        },
+        bayis_sheni: {
+          title: ['The fire of the second House', 'האש בבית השני'],
+          subtitle: ['“I saw it”', '״אני ראיתיה״'],
+          badge: ['On the altar', 'על המזבח'],
+          narration: [
+            'In the first House the fire on the wood lay like a lion. Rabbi Chanina, the deputy of the Kohanim, said of the second House: “I saw it, and it lay like a dog.” The Gemara concludes that the fire from heaven was there too, but it did not help. The Kohanim bring fire and wood of their own, as the Torah commands.',
+            'בבית הראשון הייתה האש ״רבוצה כארי״ על המערכה. על הבית השני אמר רבי חנינא סגן הכהנים: ״אני ראיתיה, ורבוצה ככלב״. מסקנת הגמרא: גם בבית השני הייתה האש מן השמים, אבל לא סייעה. הכהנים מביאים אש ועצים משלהם, כמצוות התורה.',
+          ],
+          sources: [fiveThings, src('vayikra', '6:5', 'ו, ה', '“The Kohen shall burn wood on it every morning.”', '״ובער עליה הכהן עצים בבקר בבקר״.')],
+        },
+        bayis_shlishi: {
+          title: ['A wall of fire around', 'חומת אש סביב'],
+          subtitle: ['“And for glory I will be within her”', '״ולכבוד אהיה בתוכה״'],
+          badge: ['The promise', 'ההבטחה'],
+          narration: [
+            'Hashem says of Yerushalayim: “I will be for her a wall of fire around, and for glory I will be within her.” The Gemara learns from this verse: “I lit a fire in Tzion, and I will build it with fire.” Here fire comes down from heaven on the altar, as on the day of Shlomo. That is a choice of the model.',
+            'ה׳ אומר על ירושלים: ״ואני אהיה לה חומת אש סביב, ולכבוד אהיה בתוכה״. בגמרא דרשו מן הפסוק: ״אני הציתי אש בציון... ואני עתיד לבנותה באש״. כאן האש יורדת מן השמים על המזבח, כביום שחנך שלמה את הבית. זו בחירת המודל.',
+          ],
+          sources: [
+            src('zecharyah', '2:9', 'ב, ט', 'A wall of fire around Yerushalayim.', 'חומת אש סביב לירושלים.'),
+            src('bBavaKamma', '60b', 'ס ע״ב', '“I will build it with fire.”', '״ואני עתיד לבנותה באש״.'),
+            src('divrei2', '7:1–3', 'ז, א–ג', 'The fire on the day of Shlomo.', 'האש ביום חנוכת הבית של שלמה.'),
+          ],
+        },
+      },
+    },
+    {
+      id: 'chanukah_bayis_feast', durationSec: 18, lighting: 'tamid_afternoon', audioCue: 'levite_song',
+      props: ['dedication_feast'],
+      look: atFreedom, fixed: true, shot: [[21, 6.2, 13], [-4, 3.6, -1], 50],
+      shots: { tent: [[12, 4.6, 8], [-3, 2, -1], 50], bayis_shlishi: [[23, 6.2, -12], [-6, 4.4, 0], 50] },
+      title: ['Fourteen days of joy', 'ארבעה עשר יום של שמחה'],
+      subtitle: ['“Joyful and glad of heart”', '״שמחים וטובי לב״'],
+      badge: ['A great assembly', 'קהל גדול'],
+      narration: [
+        'The king and all Israel dedicate the House of Hashem. Shlomo offers as peace offerings twenty-two thousand cattle and a hundred and twenty thousand sheep. A great assembly from the whole land keeps the feast for seven days and seven more. Then they bless the king and go to their tents, joyful and glad of heart for all the goodness of Hashem.',
+        'המלך וכל בני ישראל חונכים את בית ה׳. שלמה זובח שלמים: עשרים ושניים אלף בקר ומאה ועשרים אלף צאן. קהל גדול מכל הארץ עושה את החג ״שבעת ימים ושבעת ימים, ארבעה עשר יום״. אחר כך הם מברכים את המלך והולכים לאוהליהם ״שמחים וטובי לב על כל הטובה אשר עשה ה׳״.',
+      ],
+      sources: [
+        src('melachim1', '8:62–66', 'ח, סב–סו', 'The offerings and the fourteen days.', 'הזבחים וארבעה עשר הימים.'),
+        src('divrei2', '7:8–10', 'ז, ח–י', 'The feast before Sukkos and Sukkos itself.', '״כי חנכת המזבח עשו שבעת ימים, והחג שבעת ימים״.'),
+      ],
+      eras: {
+        mishkan: {
+          title: ['The gifts of the twelve princes', 'קרבנות שנים עשר הנשיאים'],
+          subtitle: ['“One prince each day”', '״נשיא אחד ליום״'],
+          badge: ['Twelve days', 'שנים עשר יום'],
+          narration: [
+            'For twelve days one prince came each day with his gift for the dedication of the altar. The first was Nachshon ben Aminadav of the tribe of Yehudah. Each one gave a silver dish and a silver basin, both full of fine flour with oil, a golden spoon full of incense, and animals for the altar. Here the gifts of all twelve stand together.',
+            'שנים עשר יום בא בכל יום נשיא אחד ובידו קרבנו לחנוכת המזבח. הראשון היה נחשון בן עמינדב למטה יהודה. כל אחד הביא קערת כסף ומזרק כסף, ״שניהם מלאים סלת בלולה בשמן״, כף זהב ״מלאה קטרת״, ובהמות למזבח. כאן מוצגים קרבנות כולם יחד.',
+          ],
+          sources: [
+            src('bamidbar', '7:10–17', 'ז, י–יז', 'The gift of Nachshon on the first day.', 'קרבן נחשון ביום הראשון.'),
+            src('bamidbar', '7:84–88', 'ז, פד–פח', 'Twelve dishes, twelve basins and twelve spoons.', 'שתים עשרה קערות, שנים עשר מזרקים ושתים עשרה כפות.'),
+          ],
+        },
+        shiloh: {
+          title: ['The congregation at Shiloh', 'עדת ישראל בשילה'],
+          subtitle: ['“And the land was conquered before them”', '״והארץ נכבשה לפניהם״'],
+          badge: ['Before Ohel Moed', 'לפני אוהל מועד'],
+          narration: [
+            'The whole congregation stands before Ohel Moed at Shiloh. Here Yehoshua cast lots before Hashem and divided the land among the tribes that had not yet received their share. In later years people came up here from their towns to bow and to offer. How they rejoiced on the first day is not told, and the feast is shown for teaching.',
+            'כל העדה עומדת לפני אוהל מועד בשילה. כאן השליך יהושע גורל לפני ה׳ וחילק את הארץ לשבטים שעוד לא קיבלו את נחלתם. בשנים שאחר כך עלו אנשים מעריהם להשתחוות ולזבוח בשילה. כיצד שמחו ביום הראשון לא סופר, והסעודה מוצגת לשם לימוד.',
+          ],
+          sources: [
+            src('yehoshua', '18:8–10', 'יח, ח–י', 'The lots before Hashem at Shiloh.', 'הגורלות לפני ה׳ בשילה.'),
+            src('shmuel1', '1:3', 'א, ג', 'They go up from year to year.', 'העלייה ״מימים ימימה״.'),
+          ],
+        },
+        bayis_sheni_ezra: {
+          title: ['Seven days with joy', 'שבעת ימים בשמחה'],
+          subtitle: ['“For Hashem had made them joyful”', '״כי שמחם ה׳״'],
+          badge: ['From Adar to Pesach', 'מאדר ועד הפסח'],
+          narration: [
+            'They set the Kohanim in their divisions and the Levi’im in theirs for the service of the House. In the next month those who had returned offered the Pesach. They kept the festival of Matzos for seven days with joy, “for Hashem had made them joyful”. All who had parted from the impurity of the nations of the land ate with them.',
+            'הם העמידו את הכהנים בפלוגותיהם ואת הלויים במחלקותיהם לעבודת הבית. בחודש הבא עשו בני הגולה את הפסח, וחגגו את חג המצות שבעת ימים בשמחה, ״כי שמחם ה׳״. אכלו עמהם כל הנבדלים מטומאת גויי הארץ.',
+          ],
+          sources: [src('ezra', '6:16–22', 'ו, טז–כב', 'The dedication, the Pesach and the festival of Matzos.', 'חנוכת הבית, הפסח וחג המצות.')],
+        },
+        bayis_sheni: {
+          title: ['The feast for the rebuilt House', 'החג לבית המחודש'],
+          subtitle: ['Like the waves of the sea', 'כגלי הים'],
+          badge: ['Told by Josephus', 'מדברי יוסף בן מתתיהו'],
+          narration: [
+            'Josephus tells that the people kept a feast for the new building, and that it fell on the yearly feast day of the king. The Sages said: “Whoever has not seen the building of Herod has never seen a beautiful building.” It was of white and colored marble. The king wished to cover it with gold, but the Sages told him to leave it, for it looked like the waves of the sea.',
+            'יוסף בן מתתיהו מספר שהעם עשה חג לבניין החדש, והוא חל ביום החג של המלך. חכמים אמרו: ״מי שלא ראה בנין הורדוס לא ראה בנין נאה״. הבניין היה של שיש לבן וצבעוני. המלך רצה לצפותו בזהב, אבל חכמים אמרו לו להניחו כך, משום שהוא נראה כגלי הים.',
+          ],
+          sources: [dayOfTheKing, herodsBuilding],
+        },
+        bayis_shlishi: {
+          title: ['From the eighth day on', 'ביום השמיני והלאה'],
+          subtitle: ['“And I will accept you”', '״ורצאתי אתכם״'],
+          badge: ['The promise', 'ההבטחה'],
+          narration: [
+            'When the seven days are complete, “from the eighth day on the Kohanim shall offer on the altar your burnt offerings and your peace offerings, and I will accept you.” The people rejoice before the House that stands finished. Of it Yechezkel is told: “I will set My Sanctuary among them forever.” The feast is shown for teaching.',
+            'כשישלמו שבעת הימים, ״והיה ביום השמיני והלאה יעשו הכהנים על המזבח את עולותיכם ואת שלמיכם, ורצאתי אתכם״. העם שמח לפני הבית הבנוי. עליו נאמר ליחזקאל: ״ונתתי את מקדשי בתוכם לעולם״. הסעודה מוצגת לשם לימוד.',
+          ],
+          sources: [
+            src('yechezkel', '43:27', 'מג, כז', 'From the eighth day on.', '״והיה ביום השמיני והלאה״.'),
+            src('yechezkel', '37:26–28', 'לז, כו–כח', '“My Sanctuary among them forever.”', '״בהיות מקדשי בתוכם לעולם״.'),
+          ],
+        },
+      },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Tu B'Av: the families bring wood for the altar
+// ---------------------------------------------------------------------------
+
+const atOx = (site: FestivalSite): Vec3 => site.ox
+const atWoodStore = (site: FestivalSite): Vec3 => site.woodStore
+const onAltar = ({ altar }: FestivalSite): Vec3 => [altar.center[0], altar.top, altar.center[2]]
+/** The Kohanim south of the great fire. The fire lies at another place on the altar of each House. */
+const besideFire = (dx: number, dz: number): Shot => [[dx + 12.5, 6.2, dz + 15.5], [dx + 0.2, 2.2, dz + 4.6], 46]
+
+const nineDates = src('mTaanis', '4:5', 'ד, ה', 'The nine dates of the wood offering, and the families that came on 15 Av.', 'תשעה זמני עצי הכהנים והעם, והמשפחות שבאו בחמישה עשר באב.')
+const sixJoys = (en: string, he: string): Source => src('bTaanis', '30b–31a', 'ל ע״ב – לא ע״א', en, he)
+
+const TU_BAV: EventDraft = {
+  id: 'tu_bav_eitzim',
+  title: ['Tu B’Av · Korban Eitzim', 'ט״ו באב · קרבן עצים'],
+  subtitle: ['The families bring wood for the altar', 'המשפחות מביאות עצים למזבח'],
+  badge: ['15 Av', 'ט״ו באב'],
+  overview: [
+    'Nine times a year families bring wood for the fire of the altar, and the greatest of these days is 15 Av. The wood is checked for worms in Lishkas HaEitzim and then goes up to the altar. From this day the sun grows weaker, and no more wood is cut for the altar that year.',
+    'תשע פעמים בשנה מביאות משפחות עצים לאש המזבח, והגדול בימים האלה הוא חמישה עשר באב. בודקים את העצים מתולעים בלשכת העצים ומעלים אותם למזבח. מן היום הזה ואילך תש כוחה של חמה, ואין כורתים עוד עצים למערכה באותה שנה.',
+  ],
+  notes: {
+    mishkan: note('not_practised', [
+      'The families received their days for wood only after the return from Bavel. In the wilderness 15 Av was a day of joy for another reason: the deaths in the desert came to an end. The wood on the altar was commanded here: “The Kohen shall kindle wood on it every morning.”',
+      'זמני העצים נקבעו למשפחות רק בימי שבי הגולה. במדבר היה חמישה עשר באב יום שמחה מטעם אחר: בו כלו מתי מדבר. מצוות העצים על המזבח נאמרה כאן: ״ובער עליה הכהן עצים בבקר בבקר״.',
+    ],
+    sixJoys('The day on which the deaths in the desert came to an end.', 'יום שכלו בו מתי מדבר.'),
+    src('vayikra', '6:5', 'ו, ה', 'Wood on the altar every morning.', 'עצים על המזבח בכל בוקר.')),
+    shiloh: note('not_practised', [
+      'The families received their days for wood only in the Second Temple. The Sages count two other joys of 15 Av from the time of the Shoftim: the tribe of Binyamin was allowed to marry into the other tribes again, and the young women went out to dance, as they did at Shiloh.',
+      'זמני העצים נקבעו למשפחות רק בבית השני. מימי השופטים מנו חכמים שמחה אחרת של חמישה עשר באב: יום שהותר שבט בנימין לבוא בקהל. גם בנות שילה יצאו לחול במחולות.',
+    ],
+    sixJoys('The day on which Binyamin was allowed to marry into the other tribes.', 'יום שהותר שבט בנימין לבוא בקהל.'),
+    src('shoftim', '21:18–23', 'כא, יח–כג', 'The oath about Binyamin, and the dancing at Shiloh.', 'השבועה על בנימין, והמחולות בשילה.')),
+    bayis_rishon: note('not_practised', [
+      'The families received their days for wood only in the Second Temple. From the time of the First Temple the Sages count another joy of 15 Av: Hoshea ben Elah removed the guards whom Yeravam had set on the roads, so that Israel could go up to Jerusalem again.',
+      'זמני העצים נקבעו למשפחות רק בבית השני. מימי הבית הראשון מנו חכמים שמחה אחרת של חמישה עשר באב: בו ביטל הושע בן אלה את השומרים שהושיב ירבעם על הדרכים, כדי שלא יעלו ישראל לרגל.',
+    ],
+    sixJoys('Hoshea ben Elah removed the guards of Yeravam.', 'יום שביטל הושע בן אלה פרוסדיות שהושיב ירבעם בן נבט.'),
+    src('melachim1', '12:28', 'יב, כח', 'Yeravam kept the people from going up to Jerusalem.', 'ירבעם מנע את העם מלעלות לירושלים.')),
+    bayis_sheni_ezra: note('recorded', [
+      'This is where the custom began. The people cast lots for the wood offering, “to bring it to the House of our G-d at fixed times, year by year”. When those who returned from Bavel found no wood in the chamber, these families gave of their own. The prophets therefore promised them that they would bring wood even when the chamber was full.',
+      'כאן התחיל המנהג. העם הפיל גורלות על קרבן העצים ״להביא לבית אלקינו... לעתים מזמנים שנה בשנה״. כשעלו בני הגולה ולא מצאו עצים בלשכה, עמדו המשפחות האלה והתנדבו משלהן. לכן התנו הנביאים שביניהם שיביאו משלהן גם כשהלשכה מלאה.',
+    ],
+    src('nechemyah', '10:35', 'י, לה', 'The lots for the wood offering.', 'הגורלות על קרבן העצים.'),
+    src('bTaanis', '28a', 'כח ע״א', 'No wood was found in the chamber, and these families gave of their own.', 'לא מצאו עצים בלשכה, ועמדו אלו והתנדבו משלהם.')),
+    bayis_sheni: note('recorded', [
+      'The Mishnah lists nine dates and the family of each one. On 15 Av came the sons of Zattu of Yehudah, and with them Kohanim, Levi’im, everyone who did not know his tribe, and two more families. Wood for the altar was kept in the north-east chamber of Ezras Nashim.',
+      'במשנה נמנו תשעה זמנים והמשפחה של כל אחד מהם. בחמישה עשר באב באו בני זתוא בן יהודה, ועמהם כהנים ולויים וכל מי שטעה בשבטו, ובני גונבי עלי ובני קוצעי קציעות. עצי המערכה היו בלשכה הצפונית מזרחית של עזרת נשים.',
+    ], nineDates, src('mMiddos', '2:5', 'ב, ה', 'Lishkas HaEitzim, in the north-east corner.', 'לשכת העצים, בקרן צפונית מזרחית.')),
+    bayis_shlishi: note('awaited', [
+      'No source read for this model describes the wood offering in the future House. Yeshayahu says that the trees of the Levanon will come to honor the place of the Sanctuary. The scenes follow the Second Temple, and they are shown in the outer court.',
+      'לא מצאנו מקור המתאר את קרבן העצים בבית העתיד. ישעיהו מתנבא: ״כבוד הלבנון אליך יבוא... לפאר מקום מקדשי״. המעמדות מוצגים כמעשה הבית השני, בחצר החיצונה.',
+    ], src('yeshayahu', '60:13', 'ס, יג', 'The trees of the Levanon come to the Sanctuary.', 'עצי הלבנון באים לפאר את המקדש.')),
+  },
+  stages: [
+    {
+      id: 'eitzim_procession', durationSec: 16, lighting: 'tamid_morning', audioCue: 'crowd',
+      props: ['wood_procession'],
+      look: atOx, fixed: true, shot: [[-11.5, 4.6, 9.2], [4.6, 1.9, -0.8], 47],
+      shots: { tent: [[-8.5, 4.5, 8.5], [4.4, 1.8, -0.8], 48] },
+      title: ['The procession of the wood', 'מביאי העצים'],
+      subtitle: ['A day like Yom Tov for the family', 'יום שהוא כיום טוב למשפחה'],
+      badge: ['Morning', 'בוקר'],
+      narration: [
+        'The sons of Zattu come up with wood on their shoulders, and Kohanim, Levi’im and everyone who does not know his tribe come with them. Families went out to the forests to bring this wood. On their day they offer Olos of their own free will. They do not work, fast or give a eulogy, for the day is like Yom Tov to them.',
+        'בני זתוא עולים ועצים על כתפיהם, ועמהם כהנים, לויים וכל מי שטעה בשבטו. המשפחות יצאו ליערים להביא את העצים האלה. ביום שלהם הם מקריבים עולות נדבה, ואסורים בהספד, בתענית ובעשיית מלאכה, כי היום הוא להם כמו יום טוב.',
+      ],
+      sources: [
+        nineDates,
+        src('keilim', '6:9', 'ו, ט', 'What the wood offering is, and the day that is like Yom Tov. The wagon and the number of people are choices of the model.', 'מהו קרבן העצים, והיום שהוא כיום טוב. העגלה ומספר האנשים הם בחירה של המודל.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          subtitle: ['Shown for teaching', 'מוצג לשם לימוד'],
+          narration: [
+            `In the Second Temple families came up with wood on their shoulders, and everyone who did not know his tribe came with them. On their day they offered Olos of their own free will, and it was like Yom Tov to them. These days had not been fixed ${here}. The procession is shown for teaching.`,
+            `בבית השני עלו משפחות ועצים על כתפיהן, ועמהן כל מי שטעה בשבטו. ביום שלהן הקריבו עולות נדבה, והוא היה להן כמו יום טוב. ${hereHe} עוד לא נקבעו הזמנים האלה, והתהלוכה מוצגת לשם לימוד.`,
+          ],
+        })),
+        bayis_rishon: {
+          subtitle: ['Shown for teaching', 'מוצג לשם לימוד'],
+          narration: [
+            'In the Second Temple families came up with wood on their shoulders, and everyone who did not know his tribe came with them. On their day they offered Olos of their own free will, and it was like Yom Tov to them. These days had not been fixed in the First Temple. The procession is shown for teaching.',
+            'בבית השני עלו משפחות ועצים על כתפיהן, ועמהן כל מי שטעה בשבטו. ביום שלהן הקריבו עולות נדבה, והוא היה להן כמו יום טוב. בבית הראשון עוד לא נקבעו הזמנים האלה, והתהלוכה מוצגת לשם לימוד.',
+          ],
+        },
+        bayis_sheni_ezra: {
+          narration: [
+            '“We cast lots for the wood offering, the Kohanim, the Levi’im and the people.” Families come up with wood on their shoulders. The chamber was empty when the people returned from Bavel, and these families filled it. At the end of his book Nechemyah counts this among his good deeds: “And for the wood offering at fixed times.”',
+            '״והגורלות הפלנו על קרבן העצים הכהנים הלוים והעם״. המשפחות עולות ועצים על כתפיהן. כשעלו בני הגולה הייתה הלשכה ריקה, והמשפחות האלה מילאו אותה. בסוף ספרו מונה נחמיה את הדבר בין מעשיו הטובים: ״ולקרבן העצים בעתים מזמנות״.',
+          ],
+          more: [src('nechemyah', '10:35; 13:31', 'י, לה; יג, לא', 'The lots, and the fixed times.', 'הגורלות והעתים המזומנות.')],
+        },
+        bayis_shlishi: {
+          narration: [
+            'In the Second Temple the sons of Zattu came up on this day with wood on their shoulders. Kohanim, Levi’im and everyone who did not know his tribe came with them. They offered Olos of their own free will, and the day was like Yom Tov to them. Here the families walk through the outer court.',
+            'בבית השני עלו ביום הזה בני זתוא ועצים על כתפיהם, ועמהם כהנים, לויים וכל מי שטעה בשבטו. הם הקריבו עולות נדבה, והיום היה להם כמו יום טוב. כאן הולכות המשפחות בחצר החיצונה.',
+          ],
+        },
+      },
+    },
+    {
+      id: 'eitzim_lishkah', durationSec: 15, lighting: 'midday', audioCue: 'wind',
+      props: ['wood_chamber'],
+      look: atWoodStore, fixed: true, shot: [[3.8, 4.1, 7.6], [-0.9, 1.9, -0.6], 46],
+      title: ['Checking the wood', 'בדיקת העצים'],
+      subtitle: ['A log with a worm is not for the altar', 'כל עץ שנמצא בו תולעת פסול'],
+      badge: ['Lishkas HaEitzim', 'לשכת העצים'],
+      narration: [
+        'Kohanim who cannot serve at the altar because of a blemish work in the north-east chamber of Ezras Nashim and look for worms in the wood. A log in which a worm is found is not fit for the altar. All kinds of wood may be used except olive and vine. Most often they bring young branches of fig, walnut and oil tree.',
+        'כהנים בעלי מומין, שאינם עובדים על המזבח, מתליעים בעצים בלשכה הצפונית מזרחית של עזרת נשים. כל עץ שנמצא בו תולעת פסול מעל גבי המזבח. כל העצים כשרים למערכה חוץ משל זית ושל גפן, אבל רגילים במורביות של תאנה, של אגוז ושל עץ שמן.',
+      ],
+      sources: [
+        src('mMiddos', '2:5', 'ב, ה', 'The chamber and the work in it. It was forty amos by forty and had no roof.', 'הלשכה והעבודה שבה. ארבעים אמה על ארבעים אמה, ואינה מקורה.'),
+        src('mTamid', '2:3', 'ב, ג', 'Which kinds of wood are used.', 'העצים הכשרים למערכה והעצים שרגילים בהם.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `In the Second Temple Kohanim who could not serve because of a blemish looked for worms in the wood. A log in which a worm was found was not fit for the altar. No chamber for wood is known ${here}, so the table stands outside the court. The Torah says that the sons of Aharon “shall lay wood in order on the fire”.`,
+            `בבית השני התליעו כהנים בעלי מומין בעצים, וכל עץ שנמצא בו תולעת נפסל מעל גבי המזבח. לשכה לעצים ${hereHe} לא נזכרה, ולכן השולחן עומד מחוץ לחצר. בתורה נאמר על בני אהרן: ״וערכו עצים על האש״.`,
+          ],
+          more: [src('vayikra', '1:7', 'א, ז', 'The sons of Aharon lay the wood in order.', '״וערכו עצים על האש״.')],
+        })),
+        bayis_rishon: {
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            'In the Second Temple Kohanim who could not serve because of a blemish looked for worms in the wood. A log in which a worm was found was not fit for the altar. Where the wood was kept in the First Temple is not recorded, and the table stands in the outer court.',
+            'בבית השני התליעו כהנים בעלי מומין בעצים, וכל עץ שנמצא בו תולעת נפסל מעל גבי המזבח. היכן היו העצים בבית הראשון לא נתפרש, והשולחן עומד בחצר החיצונה.',
+          ],
+        },
+        bayis_shlishi: {
+          narration: [
+            'In the Second Temple this was done in the north-east chamber of Ezras Nashim. Kohanim who could not serve because of a blemish looked for worms in the wood. A log in which a worm was found was not fit for the altar. Yechezkel does not name such a chamber, and the table stands in the north of the outer court.',
+            'בבית השני נעשה הדבר בלשכה הצפונית מזרחית של עזרת נשים. כהנים בעלי מומין התליעו בעצים, וכל עץ שנמצא בו תולעת נפסל מעל גבי המזבח. ביחזקאל לא נזכרה לשכה כזאת, והשולחן עומד בצפון החצר החיצונה.',
+          ],
+        },
+      },
+    },
+    {
+      id: 'eitzim_maarachah', durationSec: 16, lighting: 'tamid_afternoon', audioCue: 'pyre',
+      props: ['wood_altar'],
+      look: onAltar, fixed: true, shot: besideFire(7, 0),
+      shots: {
+        tent: [[6.8, 2.6, 7.2], [-0.2, 0.3, 0.6], 46],
+        bayis_rishon: besideFire(0, 2.2), bayis_sheni_ezra: besideFire(2, 4.9), bayis_sheni: besideFire(2, 6.6),
+      },
+      title: ['The wood on the altar', 'העצים על המערכה'],
+      subtitle: ['“The day of the breaking of the axe”', '״יום תבר מגל״'],
+      badge: ['After noon', 'אחר חצות'],
+      narration: [
+        'Kohanim carry the new logs up the ramp and lay them in order on the fire of the altar. Between the logs they leave room for small wood, with which they light them. From 15 Av the sun grows weaker and new wood does not dry well. So on this day they stop cutting wood for the altar, and it is called “the day of the breaking of the axe”.',
+        'כהנים מעלים את הגזרים החדשים בכבש ועורכים אותם על אש המזבח. בין הגזרים מניחים ריווח, ובו מציתים את האליתא. מחמישה עשר באב ואילך תש כוחה של חמה והעצים אינם מתייבשים היטב. לכן פוסקים ביום הזה מלכרות עצים למערכה, והוא נקרא ״יום תבר מגל״.',
+      ],
+      sources: [
+        src('mTamid', '2:3–4', 'ב, ג–ד', 'The logs, their order on the altar and the room between them.', 'הגזרים, סידור המערכה והריווח שבין הגזרים.'),
+        src('bTaanis', '31a', 'לא ע״א', 'Rabbi Eliezer the Great: from 15 Av the strength of the sun fails.', 'רבי אליעזר הגדול אומר: מחמישה עשר באב ואילך תשש כוחה של חמה.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          subtitle: ['“Wood on it every morning”', '״עצים בבקר בבקר״'],
+          badge: ['The fire of the altar', 'אש המזבח'],
+          narration: [
+            `“The fire on the altar shall be kept burning on it; it shall not go out. The Kohen shall kindle wood on it every morning.” This was commanded for the altar of Moshe, which stands ${here}. In the Second Temple the Kohanim stopped cutting wood on 15 Av, because the sun grows weaker and new wood does not dry well.`,
+            `״והאש על המזבח תוקד בו לא תכבה ובער עליה הכהן עצים בבקר בבקר״. כך נצטוו על מזבחו של משה, העומד ${hereHe}. בבית השני פסקו בחמישה עשר באב מלכרות עצים למערכה, כי תש כוחה של חמה והעצים אינם מתייבשים היטב.`,
+          ],
+          more: [src('vayikra', '6:5–6', 'ו, ה–ו', 'The fire that does not go out.', '״אש תמיד תוקד על המזבח לא תכבה״.')],
+        })),
+      },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Chanukah: the altar and the Menorah are restored
+// ---------------------------------------------------------------------------
+
+const atOldStones = (site: FestivalSite): Vec3 => site.oldStones
+const atMenorah = (site: FestivalSite): Vec3 => site.menorah
+
+const oneCruse = src('bShabbos', '21b', 'כא ע״ב', 'One cruse with the seal of the Kohen Gadol had oil for one day, and it burned for eight.', 'פך אחד של שמן שהיה מונח בחותמו של כהן גדול, ולא היה בו אלא להדליק יום אחד, והדליקו ממנו שמונה ימים.')
+const ofSpits = src('bMenachos', '28b', 'כח ע״ב', 'The Menorah of the Chashmonaim: iron spits covered with tin, then silver, then gold.', 'שיפודים של ברזל היו וחיפום בבעץ. העשירו – עשאום של כסף, חזרו והעשירו – עשאום של זהב.')
+
+const CHANUKAH: EventDraft = {
+  id: 'chanukah_kislev',
+  title: ['Chanukah · The Altar and the Menorah Restored', 'חנוכה · חידוש המזבח והמנורה'],
+  subtitle: ['One cruse of oil, eight days of light', 'פך אחד של שמן, שמונה ימים של אור'],
+  badge: ['From 25 Kislev', 'מכ״ה בכסלו'],
+  overview: [
+    'The Greeks had defiled the altar and all the oil in the Heichal. The Chashmonaim put the old stones away and built a new altar. They found one cruse of oil with the seal of the Kohen Gadol. It had oil for one day, and it burned for eight. The next year these days were fixed for Hallel and thanks.',
+    'היוונים שיקצו את המזבח וטימאו את כל השמנים שבהיכל. בית חשמונאי גנזו את אבני המזבח ובנו מזבח חדש. הם מצאו פך אחד של שמן בחותמו של כהן גדול. היה בו להדליק יום אחד, והדליקו ממנו שמונה ימים. לשנה אחרת קבעום ימים טובים בהלל והודאה.',
+  ],
+  notes: {
+    mishkan: note('not_practised', [
+      'The miracle belongs to the Second Temple. Pesikta Rabbasi adds that the work of the Mishkan was finished on 25 Kislev and waited until Nissan to be set up, so the day was repaid with the dedication of the Chashmonaim. The scenes are shown here for teaching, beside the Menorah of Moshe.',
+      'הנס אירע בבית השני. בפסיקתא רבתי נאמר שמלאכת המשכן נגמרה בכ״ה בכסלו, והוא עמד מקופל עד ניסן. הקדוש ברוך הוא שילם ליום הזה בחנוכת בית חשמונאי. המעמדות מוצגים כאן לשם לימוד, לצד מנורתו של משה.',
+    ],
+    src('pesiktaRabbasi', '6', 'ו', 'The work of the Mishkan was finished on 25 Kislev.', 'בעשרים וחמישה בכסלו נגמרה מלאכת המשכן.'),
+    src('rashiBamidbar', '8:2', 'ח, ב', 'Aharon was told: “Yours is greater than theirs, for you light and prepare the lamps.”', '״שלך גדולה משלהם, שאתה מדליק ומטיב את הנרות״.')),
+    shiloh: note('not_practised', [
+      'The miracle belongs to the Second Temple. At Shiloh stood the Menorah of Moshe, and of the night in which Hashem called to Shmuel it is written: “The lamp of G-d had not yet gone out.” The scenes are shown here for teaching.',
+      'הנס אירע בבית השני. בשילה עמדה מנורתו של משה, ועל הלילה שבו נקרא שמואל נאמר: ״ונר אלקים טרם יכבה״. המעמדות מוצגים כאן לשם לימוד.',
+    ], src('shmuel1', '3:3', 'ג, ג', 'The lamp at Shiloh.', 'הנר בשילה.')),
+    bayis_rishon: note('not_practised', [
+      'The miracle belongs to the Second Temple. Shlomo made ten lampstands of pure gold, five on the right and five on the left. The scenes are shown here for teaching, beside the Menorah of the First Temple.',
+      'הנס אירע בבית השני. שלמה עשה עשר מנורות של זהב סגור, חמש מימין וחמש משמאל. המעמדות מוצגים כאן לשם לימוד, לצד המנורה של הבית הראשון.',
+    ], src('melachim1', '7:49', 'ז, מט', 'The ten lampstands of Shlomo.', 'עשר המנורות שעשה שלמה.')),
+    bayis_sheni_ezra: note('recorded', [
+      'It happened in this House, before Herod rebuilt it. When the Chashmonaim overcame the Greeks, they found one cruse of pure oil. They had no gold for a Menorah, so they made one of iron spits covered with tin. The kingdom of Israel then lasted for more than two hundred years, until the second destruction.',
+      'בבית הזה אירע הנס, לפני שהורדוס בנה אותו מחדש. כשגברה מלכות בית חשמונאי על היוונים, מצאו פך אחד של שמן טהור. לא היה להם זהב למנורה, ועשו אותה משיפודים של ברזל מחופים בבעץ. ״וחזרה מלכות לישראל יתר על מאתיים שנה, עד החורבן השני״.',
+    ], src('chanukah', '3:1–3', 'ג, א–ג', 'What happened, and why these days were fixed.', 'המעשה וקביעת הימים.'), oneCruse, ofSpits),
+    bayis_sheni: note('recorded', [
+      'The miracle happened before Herod rebuilt the House. In this era the days had long been fixed, and the Mishnah uses Chanukah as a date for bringing Bikkurim. It also names the chamber of Beis HaMoked in which the old stones lay. By now the Menorah was of gold again.',
+      'הנס אירע לפני שהורדוס בנה את הבית מחדש. בתקופה הזאת כבר היו הימים קבועים, ובמשנה נזכרת חנוכה כזמן להבאת ביכורים. עוד נזכרת במשנה הלשכה שבבית המוקד שבה נגנזו האבנים. המנורה כבר הייתה של זהב.',
+    ],
+    src('mBikkurim', '1:6', 'א, ו', 'Bikkurim from Sukkos until Chanukah.', 'ביכורים מן החג ועד חנוכה.'),
+    src('mMiddos', '1:6', 'א, ו', 'The chamber of the old stones.', 'הלשכה שבה נגנזו אבני המזבח.')),
+    bayis_shlishi: note('awaited', [
+      'The haftarah of Shabbos Chanukah is the vision of Zecharyah: a Menorah all of gold with seven lamps, and the words “Not by might and not by power, but by My spirit.” The scenes tell what happened in the Second Temple. They are shown here for teaching, in the House of the future.',
+      'בשבת חנוכה מפטירים בנרות של זכריה: מנורת זהב כולה ושבעה נרותיה עליה, ודבר ה׳: ״לא בחיל ולא בכח כי אם ברוחי״. המעמדות מספרים את שאירע בבית השני, והם מוצגים כאן לשם לימוד, בבית העתיד.',
+    ],
+    src('zecharyah', '4:2–6', 'ד, ב–ו', 'The Menorah in the vision of Zecharyah.', 'המנורה שראה זכריה.'),
+    src('bMegillah', '31a', 'לא ע״א', 'The haftarah of Shabbos Chanukah.', 'הפטרת שבת חנוכה, בנרות של זכריה.')),
+  },
+  stages: [
+    {
+      id: 'chanukah_altar_stones', durationSec: 16, lighting: 'tamid_morning', audioCue: 'wind',
+      props: ['chanukah_stones'],
+      look: atOldStones, fixed: true, shot: [[-13.4, 5, -5.6], [-0.6, 1.9, -2.6], 46],
+      shots: { tent: [[-10, 4, -3.6], [0, 1.5, 0.2], 48] },
+      title: ['The old stones are put away', 'גניזת אבני המזבח'],
+      subtitle: ['A new altar of whole stones', 'מזבח חדש של אבנים שלמות'],
+      badge: ['Before the lighting', 'לפני ההדלקה'],
+      narration: [
+        'The kings of Greece had used the altar for idols. The Chashmonaim did not break its stones, because the Torah asks for whole stones that no iron has touched. They put them away in the north-east chamber of Beis HaMoked. Then they built a new altar of whole stones and covered it with white plaster.',
+        'מלכי יוון שיקצו את אבני המזבח לעבודה זרה. בית חשמונאי לא שברו את האבנים, כי התורה אמרה ״אבנים שלמות״ ו״לא תניף עליהם ברזל״. הם גנזו אותן בלשכה הצפונית מזרחית שבבית המוקד, בנו מזבח חדש של אבנים שלמות וסדו אותו בסיד.',
+      ],
+      sources: [
+        src('mMiddos', '1:6', 'א, ו', 'The four chambers of Beis HaMoked. The stones lay in the one on the north-east.', 'ארבע לשכות היו בבית המוקד. בצפונית מזרחית גנזו בני חשמונאי את אבני המזבח.'),
+        src('bAvodahZarah', '52b', 'נב ע״ב', 'Why the stones were not broken and used again.', 'מדוע לא שברו את האבנים והשתמשו בהן.'),
+        src('devarim', '27:5–6', 'כז, ה–ו', 'Whole stones, and no iron on them.', '״אבנים שלמות תבנה את מזבח ה׳ אלקיך״.'),
+        src('megillasTaanis', '25 Kislev', 'כ״ה בכסלו', 'They built the altar, plastered it and prepared the vessels.', 'בנו את המזבח, סדו אותו בסיד ותיקנו את הכלים.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `In the Second Temple the Chashmonaim put away the altar stones that the Greeks had used for idols. They did not break them, because the Torah asks for whole stones. Then they built a new altar. The altar ${here} was of wood covered with bronze and filled with earth. The scene is shown for teaching.`,
+            `בבית השני גנזו בית חשמונאי את אבני המזבח ששיקצו היוונים. הם לא שברו אותן, כי התורה אמרה ״אבנים שלמות״, ובנו מזבח חדש. המזבח ש${hereHe} היה של עצי שיטים מצופים נחושת, ומילאו אותו אדמה. המעמד מוצג לשם לימוד.`,
+          ],
+        })),
+      },
+    },
+    {
+      id: 'chanukah_cruse_of_oil', durationSec: 15, lighting: 'tamid_afternoon', audioCue: 'wind',
+      props: ['chanukah_cruse'],
+      look: atMenorah, fixed: true, shot: [[6.1, 3.2, -3.3], [12.2, 1.9, -8.2], 48],
+      shots: { tent: [[-2.4, 2.9, -3.7], [3, 1.7, -4], 50] },
+      title: ['One cruse of oil', 'פך אחד של שמן'],
+      subtitle: ['With the seal of the Kohen Gadol', 'מונח בחותמו של כהן גדול'],
+      badge: ['25 Kislev', 'כ״ה בכסלו'],
+      narration: [
+        'When the Greeks entered the Heichal, they defiled all the oil in it. The Chashmonaim searched and found only one cruse that still had the seal of the Kohen Gadol. It had oil for one day. New pure oil would take eight days, until olives had been crushed and their oil brought out.',
+        'כשנכנסו יוונים להיכל טימאו את כל השמנים שבהיכל. בדקו בית חשמונאי ולא מצאו אלא פך אחד של שמן, שהיה מונח בחותמו של כהן גדול. היה בו להדליק יום אחד בלבד, עד שיכתשו זיתים ויוציאו שמן טהור.',
+      ],
+      sources: [
+        oneCruse,
+        src('chanukah', '3:2', 'ג, ב', 'They lit from it for eight days, until they had crushed olives and brought out pure oil.', 'והדליקו ממנו נרות המערכה שמונה ימים, עד שכתשו זיתים והוציאו שמן טהור.'),
+      ],
+      eras: tents(() => ({
+        badge: ['Shown for teaching', 'לשם לימוד'],
+        more: [src('shmos', '27:20', 'כז, כ', 'Pure oil of crushed olives, commanded for the Mishkan.', '״שמן זית זך כתית למאור״, כפי שנצטוו במשכן.')],
+      })),
+    },
+    {
+      id: 'chanukah_menorah_miracle', durationSec: 18, lighting: 'twilight', audioCue: 'night_fire',
+      props: ['chanukah_lamps'],
+      look: atMenorah, fixed: true, shot: [[6.2, 3.4, -4.4], [-0.5, 2.25, 0.2], 40],
+      shots: { tent: [[4.9, 3.1, -3.3], [-0.5, 2, 0.1], 44] },
+      title: ['The Menorah burns for eight days', 'המנורה דולקת שמונה ימים'],
+      subtitle: ['Iron spits covered with tin', 'שיפודים של ברזל מחופים בבעץ'],
+      badge: ['The eight nights', 'שמונת הלילות'],
+      narration: [
+        'The golden Menorah was gone. The Chashmonaim were poor, and they made one of iron spits covered with tin. It is plain, because only a Menorah of gold has goblets, knops and flowers. Its seven lamps burned for eight nights on the oil of one day. When they had more, they made it of silver, and later of gold.',
+        'מנורת הזהב נלקחה. בית חשמונאי היו עניים, ועשו מנורה משיפודים של ברזל וחיפו אותם בבעץ. היא פשוטה, כי רק מנורה של זהב באה בגביעים, בכפתורים ובפרחים. שבעת נרותיה דלקו שמונה לילות משמן של יום אחד. העשירו – עשאוה של כסף, חזרו והעשירו – עשאוה של זהב.',
+      ],
+      sources: [
+        oneCruse,
+        ofSpits,
+        src('bRoshHashanah', '24b', 'כד ע״ב', 'The same account of the spits, the silver and the gold.', 'מעשה השיפודים, הכסף והזהב.'),
+        src('bMenachos', '28a', 'כח ע״א', 'Goblets, knops and flowers are needed only in a Menorah of gold.', 'באה זהב – באה גביעים, כפתורים ופרחים. אינה באה זהב – אינה באה גביעים, כפתורים ופרחים.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          subtitle: ['Beside the Menorah of Moshe', 'לצד מנורתו של משה'],
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `The golden Menorah that Moshe made stands ${here}. In the Second Temple the Chashmonaim had no gold, and they made a Menorah of iron spits covered with tin. Its seven lamps burned for eight nights on the oil of one day. Aharon had been told: “Yours is greater than theirs, for you light and prepare the lamps.”`,
+            `מנורת הזהב שעשה משה עומדת ${hereHe}. בבית השני לא היה לבית חשמונאי זהב, ועשו מנורה משיפודים של ברזל מחופים בבעץ. שבעת נרותיה דלקו שמונה לילות משמן של יום אחד. לאהרן נאמר: ״שלך גדולה משלהם, שאתה מדליק ומטיב את הנרות״.`,
+          ],
+          more: [src('rashiBamidbar', '8:2', 'ח, ב', 'The words to Aharon.', 'מה שנאמר לאהרן.')],
+        })),
+        bayis_rishon: {
+          subtitle: ['Beside the Menorah of gold', 'לצד מנורת הזהב'],
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            'Here the Menorah of gold stands among the ten of Shlomo. In the Second Temple the Chashmonaim had no gold, and they made a Menorah of iron spits covered with tin. Its seven lamps burned for eight nights on the oil of one day. When they had more, they made it of silver, and later of gold.',
+            'כאן עומדת מנורת הזהב בין עשר המנורות של שלמה. בבית השני לא היה לבית חשמונאי זהב, ועשו מנורה משיפודים של ברזל מחופים בבעץ. שבעת נרותיה דלקו שמונה לילות משמן של יום אחד. העשירו – עשאוה של כסף, חזרו והעשירו – עשאוה של זהב.',
+          ],
+        },
+        bayis_sheni: {
+          subtitle: ['The Menorah is of gold again', 'המנורה חזרה להיות של זהב'],
+          narration: [
+            'The first Menorah of the Chashmonaim was of iron spits covered with tin. Its seven lamps burned for eight nights on the oil of one day. When they had more, they made it of silver, and later of gold. The golden Menorah is the one that stands here, in the House that Herod rebuilt.',
+            'המנורה הראשונה של בית חשמונאי הייתה משיפודים של ברזל מחופים בבעץ. שבעת נרותיה דלקו שמונה לילות משמן של יום אחד. העשירו – עשאוה של כסף, חזרו והעשירו – עשאוה של זהב. מנורת הזהב היא שעומדת כאן, בבית שבנה הורדוס מחדש.',
+          ],
+        },
+        bayis_shlishi: {
+          narration: [
+            'In the Second Temple the golden Menorah was gone. The Chashmonaim made one of iron spits covered with tin, and its seven lamps burned for eight nights on the oil of one day. For this stage that Menorah stands in the place of the golden one. When they had more, they made it of silver, and later of gold.',
+            'בבית השני נלקחה מנורת הזהב. בית חשמונאי עשו מנורה משיפודים של ברזל מחופים בבעץ, ושבעת נרותיה דלקו שמונה לילות משמן של יום אחד. לשם המעמד הזה היא עומדת כאן במקום מנורת הזהב. העשירו – עשאוה של כסף, חזרו והעשירו – עשאוה של זהב.',
+          ],
+        },
+      },
+    },
+    {
+      id: 'chanukah_hallel', durationSec: 15, lighting: 'midday', audioCue: 'levite_song',
+      props: ['chanukah_hallel'],
+      look: atDuchan, fixed: true, shot: [[-13, 4.4, -17], [0.4, 1.7, -6.4], 48],
+      shots: { tent: [[-4.6, 3.4, -9.4], [3.2, 1.9, 0.4], 52], bayis_rishon: [[-14, 4.4, -24], [-1.4, 1.7, -12.4], 48], bayis_shlishi: [[-15, 4.2, -21.5], [-1, 1.5, -10.4], 48],
+        // The altar of the Second Temple stands close to the platform, so the camera looks along the row.
+        bayis_sheni_ezra: [[-6.5, 4.8, -22], [-0.4, 1.7, -9.5], 48], bayis_sheni: [[-6.5, 4.8, -22], [-0.4, 1.7, -9.5], 48] },
+      title: ['Hallel and thanks', 'הלל והודאה'],
+      subtitle: ['Fixed for all the years to come', 'קביעה לדורות'],
+      badge: ['A year later', 'לשנה אחרת'],
+      narration: [
+        '“The next year they fixed these days as festive days, with Hallel and thanks.” The Levi’im sing on their platform and the people answer them. The whole Hallel is said on each of the eight days. In Al HaNissim we still say of them: “They lit lamps in Your holy courts.”',
+        '״לשנה אחרת קבעום ועשאום ימים טובים בהלל והודאה״. הלויים שרים על דוכנם והעם עונה אחריהם. בכל אחד משמונת הימים גומרים את ההלל. ב״על הנסים״ אנו אומרים: ״והדליקו נרות בחצרות קדשך, וקבעו שמונת ימי חנוכה אלו להודות ולהלל לשמך הגדול״.',
+      ],
+      sources: [
+        src('bShabbos', '21b', 'כא ע״ב', 'Days of Hallel and thanks.', 'ימים טובים בהלל והודאה.'),
+        src('bArachin', '10a', 'י ע״א', 'The whole Hallel on each of the eight days. No source read says where the Levi’im stood for it, so they are shown on their usual platform.', 'גומרים את ההלל בכל שמונת ימי חנוכה. מקום הלויים בשעת ההלל לא נתפרש, והם מוצגים על דוכנם.'),
+        src('siddur', 'Al HaNissim', 'על הנסים', '“They lit lamps in Your holy courts.”', '״והדליקו נרות בחצרות קדשך״.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `In the Second Temple these days were fixed for Hallel and thanks one year after the miracle. The whole Hallel is said on each of the eight days. The Levi’im and the people are shown ${here} for teaching. In Al HaNissim we say: “They lit lamps in Your holy courts.”`,
+            `בבית השני קבעו את הימים האלה להלל ולהודאה, שנה לאחר הנס. בכל אחד משמונת הימים גומרים את ההלל. הלויים והעם מוצגים ${hereHe} לשם לימוד. ב״על הנסים״ אנו אומרים: ״והדליקו נרות בחצרות קדשך״.`,
+          ],
+        })),
+      },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------
 
-const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH] as const
+const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH, SHABBOS, KIDDUSH_HACHODESH, KORBAN_HAOMER, ROSH_HASHANAH, CHANUKAS_HABAYIS, TU_BAV, CHANUKAH] as const
 
 const LANGUAGES = { en: 0, he: 1 } as const
 type Language = keyof typeof LANGUAGES
@@ -2041,7 +3608,7 @@ function stageFor(draft: StageDraft, era: TempleEraId, site: FestivalSite): Fest
   const at = draft.look(site)
   const own = draft.shots?.[era] ?? (era === 'mishkan' || era === 'shiloh' ? draft.shots?.tent : undefined)
   const [pos, target, fov] = own ?? draft.shot
-  const size = own || Math.hypot(...pos) < NEAR_SHOT ? 1 : site.scale
+  const size = own || draft.fixed || Math.hypot(...pos) < NEAR_SHOT ? 1 : site.scale
   const point = (offset: Vec3): Vec3 => add(at, offset[0] * size, offset[1] * size, offset[2] * size)
   return {
     id: draft.id,
@@ -2058,7 +3625,7 @@ function stageFor(draft: StageDraft, era: TempleEraId, site: FestivalSite): Fest
     },
     // Before the Temples no causeway is drawn.
     stagingProps: site.causeway ? scene.props : scene.props.filter((key) => key !== 'parah_causeway'),
-    audioCue: draft.audioCue,
+    audioCue: scene.audioCue,
     en: text('en'),
     he: text('he'),
   }
@@ -2095,7 +3662,7 @@ export const FESTIVAL_PRACTICE_LABELS: Readonly<Record<FestivalPractice, { en: s
   awaited: { en: 'For the future House', he: 'לעתיד לבוא' },
 }
 
-/** The seven events as they are shown in the Third Temple, the first era of the app. */
+/** The events as they are shown in the Third Temple, the first era of the app. */
 export const FESTIVAL_EVENTS: readonly FestivalEventSpec[] = DRAFTS.map((draft) => buildEvent(draft, 'bayis_shlishi'))
 
 export const FESTIVAL_EVENT_MAP = Object.fromEntries(
