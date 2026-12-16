@@ -866,18 +866,39 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
     #endif`);
 }
 
-function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
+export const MODERN_AERIAL_NEAR_RECT = new THREE.Vector4(-1259.52, -1200, 1 / 2400, 1 / 2400);
+export const MODERN_AERIAL_WIDE_RECT = new THREE.Vector4(-4459.52, -4400, 1 / 8800, 1 / 8800);
+
+interface GroundAerialUniforms {
+  uAerialNear: { value: THREE.Texture };
+  uAerialWide: { value: THREE.Texture };
+  uAerialBlend: { value: number };
+  uAerialNearRect: { value: THREE.Vector4 };
+  uAerialWideRect: { value: THREE.Vector4 };
+}
+
+function createGroundMaterial(sky: SkyUniforms, aerial: GroundAerialUniforms): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     name: 'jerusalem-ground', color: 0xffffff, roughness: 0.96, metalness: 0,
   });
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uAerialNear = aerial.uAerialNear;
+    shader.uniforms.uAerialWide = aerial.uAerialWide;
+    shader.uniforms.uAerialBlend = aerial.uAerialBlend;
+    shader.uniforms.uAerialNearRect = aerial.uAerialNearRect;
+    shader.uniforms.uAerialWideRect = aerial.uAerialWideRect;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
         vTbWorld = tbWorld4.xyz;\nvTbNormal = normal;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;\n${GLSL_NOISE}\n${GLSL_HORIZON}
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;
+uniform sampler2D uAerialNear;
+uniform sampler2D uAerialWide;
+uniform float uAerialBlend;
+uniform vec4 uAerialNearRect;
+uniform vec4 uAerialWideRect;\n${GLSL_NOISE}\n${GLSL_HORIZON}
         float tbFbm2Fast(vec2 p) {
           float a = 0.5, s = 0.0;
           for (int i = 0; i < 3; i++) { s += a * tbNoise2(p); p = tbRot * p * 2.03 + 17.3; a *= 0.5; }
@@ -915,7 +936,20 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
         float tbWall = tbWallBand * tbTerraced;
         tbCol = mix(tbCol, vec3(0.64, 0.54, 0.39) * tbStones, tbWall * 0.88);
         tbCol *= 1.0 - 0.45 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
-        diffuseColor.rgb = tbCol * (0.78 + 0.44 * tbFine);`)
+        diffuseColor.rgb = tbCol * (0.78 + 0.44 * tbFine);
+        if (uAerialBlend > 0.001) {
+          vec2 tbUvNear = (tbP - uAerialNearRect.xy) * uAerialNearRect.zw;
+          vec2 tbUvWide = (tbP - uAerialWideRect.xy) * uAerialWideRect.zw;
+          float tbNearEdge = min(min(tbUvNear.x, 1.0 - tbUvNear.x), min(tbUvNear.y, 1.0 - tbUvNear.y));
+          float tbNearMask = smoothstep(0.0, 0.05, tbNearEdge);
+          float tbWideMask = 1.0 - smoothstep(3950.0, 4350.0, length(tbP - vec2(-59.52, 0.0)));
+          vec3 tbAerial = mix(
+            texture2D(uAerialWide, clamp(tbUvWide, 0.0, 1.0)).rgb,
+            texture2D(uAerialNear, clamp(tbUvNear, 0.0, 1.0)).rgb,
+            tbNearMask
+          );
+          diffuseColor.rgb = mix(diffuseColor.rgb, tbAerial, uAerialBlend * tbWideMask);
+        }`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         vec3 tbNw = tbN;
         if (tbNear > 0.001) {
@@ -927,6 +961,7 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
         // A terrace wall faces downhill.
         vec3 tbDown = normalize(vec3(tbN.x, 0.16, tbN.z) + 1e-5);
         tbNw = normalize(mix(tbNw, tbDown, tbWall * 0.75));
+        tbNw = normalize(mix(tbN, tbNw, 1.0 - uAerialBlend * 0.82));
         normal = normalize((viewMatrix * vec4(tbNw, 0.0)).xyz);`);
     useAerialHaze(shader, sky);
   };
@@ -935,7 +970,12 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
 }
 
 /** Shared by near trees (with ragged leaf edges) and opaque rocks/far trees (full hardware Early-Z, zero discard!). */
-function createFoliageMaterial(sky: SkyUniforms, herodClear: { value: number }, allowDiscard = true): THREE.MeshStandardMaterial {
+function createFoliageMaterial(
+  sky: SkyUniforms,
+  herodClear: { value: number },
+  modernUrban: { value: number },
+  allowDiscard = true,
+): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     name: allowDiscard ? 'hillside-detail' : 'hillside-opaque',
     vertexColors: true, roughness: 0.9, metalness: 0,
@@ -943,12 +983,14 @@ function createFoliageMaterial(sky: SkyUniforms, herodClear: { value: number }, 
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uHerodClear = herodClear;
+    shader.uniforms.uModernUrban = modernUrban;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aLeaf;
 varying float vLeaf;
 varying vec3 vTbWorld;
 uniform float uHerodClear;
+uniform float uModernUrban;
 bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z && p.y < b.w; }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
         vTbWorld = tbWorld4.xyz;\nvLeaf = aLeaf;`)
@@ -956,11 +998,13 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
         #ifdef USE_INSTANCING
           vec2 tbHerodAt = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
           // Clear trees/rocks under Herod's ~488x280 m retaining enclosure, Antonia NW scarp, Huldah steps, Robinson's Arch and Wilson's Bridge.
-          if (uHerodClear > 0.5 && (
+          if ((uHerodClear > 0.5 && (
             tbHerodInside(tbHerodAt, vec4(-190.0, -286.0, 152.0, 286.0)) ||
             tbHerodInside(tbHerodAt, vec4(-225.0, 195.0, -150.0, 275.0)) ||
             tbHerodInside(tbHerodAt, vec4(-430.0, 92.0, -155.0, 118.0))
-          )) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+          )) || (uModernUrban > 0.5 && length(tbHerodAt - vec2(-59.52, 0.0)) < 2200.0)) {
+            gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+          }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vLeaf;\nvarying vec3 vTbWorld;\n${GLSL_NOISE}\n${GLSL_HORIZON}`)
@@ -1132,6 +1176,8 @@ export interface JerusalemTerrain {
   setWestBridgeVisible(visible: boolean): void;
   /** Toggle 2×2 decimated ground grid (4× fewer terrain triangles, zero cracks) for low quality. */
   setCoarse(coarse: boolean): void;
+  /** Enable/disable real-aerial orthophoto draping and urban tree clearing for Bayis Shlishi / Today. */
+  setModernAerial(near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean): void;
   dispose(): void;
 }
 
@@ -1182,7 +1228,16 @@ export function buildJerusalemTerrain(
   whole.computeVertexNormals();
   // Keep the original 48 visibility boxes, but gather their indices into one draw.
   // The normals above came from the entire grid, including both sides of every seam.
-  const ground = new THREE.Mesh(own(whole), own(createGroundMaterial(sky)));
+  const dummyAerialTex = own(new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1));
+  dummyAerialTex.needsUpdate = true;
+  const aerialUniforms: GroundAerialUniforms = {
+    uAerialNear: { value: dummyAerialTex },
+    uAerialWide: { value: dummyAerialTex },
+    uAerialBlend: { value: 0 },
+    uAerialNearRect: { value: MODERN_AERIAL_NEAR_RECT },
+    uAerialWideRect: { value: MODERN_AERIAL_WIDE_RECT },
+  };
+  const ground = new THREE.Mesh(own(whole), own(createGroundMaterial(sky, aerialUniforms)));
   ground.name = 'ground';
   ground.receiveShadow = true;
   group.add(ground);
@@ -1413,6 +1468,7 @@ export function buildJerusalemTerrain(
   let westBridgeWanted = true;
   let underlyingHill: THREE.Mesh | undefined;
   const herodClear = { value: 0 };
+  const modernUrban = { value: 0 };
 
   const pave = (half: number, y: number, name: string) => {
     const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);
@@ -1430,8 +1486,8 @@ export function buildJerusalemTerrain(
 
   // Trees and rocks, placed by seeded rejection sampling.
   // Near trees keep ragged leaf-edge discard; rocks & far ridge trees (7,900/9,780 instances) use opaque Early-Z material!
-  const detailNear = own(createFoliageMaterial(sky, herodClear, true));
-  const detailOpaque = own(createFoliageMaterial(sky, herodClear, false));
+  const detailNear = own(createFoliageMaterial(sky, herodClear, modernUrban, true));
+  const detailOpaque = own(createFoliageMaterial(sky, herodClear, modernUrban, false));
   const rand = seededRandom(770);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -1619,6 +1675,13 @@ export function buildJerusalemTerrain(
       if (coarseGround === coarse) return;
       coarseGround = coarse;
       if (lastGroundLevels) compactGround(lastGroundLevels);
+    },
+    setModernAerial(near, wide, enabled) {
+      aerialUniforms.uAerialNear.value = near ?? dummyAerialTex;
+      aerialUniforms.uAerialWide.value = wide ?? dummyAerialTex;
+      const active = enabled && near !== null && wide !== null;
+      aerialUniforms.uAerialBlend.value = active ? 1 : 0;
+      modernUrban.value = active ? 1 : 0;
     },
     dispose() {
       group.removeFromParent();

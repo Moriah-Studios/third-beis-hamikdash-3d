@@ -25,10 +25,20 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_WORLD_METERS, pointDist } from '../data/herodianMount';
-import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
+import {
+  MODERN_AERIAL_NEAR_RECT,
+  MODERN_AERIAL_WIDE_RECT,
+  MOUNT_APPROACHES,
+  terrainHeightAt,
+} from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { seededRandom } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV, type MaterialLibrary } from '../materials/textures';
+
+export interface JerusalemCityOptions {
+  onModernAerial?: (near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean) => void;
+  onModernReady?: (modernSubtree: THREE.Group) => void;
+}
 
 export interface JerusalemCityController {
   readonly group: THREE.Group;
@@ -36,6 +46,8 @@ export interface JerusalemCityController {
   readonly quarters: THREE.Group;
   /** Lightweight source-tagged Ir David & Shiloach archaeological landmarks for raycast picking. */
   readonly pickable: THREE.Group;
+  /** Non-null promise resolving when the lazy Modern-Day real aerial scene finishes loading. */
+  readonly ready: Promise<void> | null;
   setEra(era: TempleEraId): void;
   setExistingPlatform(on: boolean): void;
   setPresentOnly(presentOnly: boolean): void;
@@ -122,35 +134,6 @@ function isAncientCityClear(x: number, z: number): boolean {
     const lo = Math.min(spec.from, spec.to) - 18;
     const hi = Math.max(spec.from, spec.to) + 18;
     if (along >= lo && along <= hi && Math.abs(across - spec.cross) <= spec.halfWidth + 16) return false;
-  }
-  return true;
-}
-
-/** Clearance for Modern-Day Jerusalem blocks/towers around Bayis Shlishi. */
-function isModernCityClear(x: number, z: number): boolean {
-  // Herodian enclosure + Kotel Plaza + buffer around Temple Mount
-  if (x > -255 && x < 168 && z > -298 && z < 285) return false;
-  // Western Viaducts (both sacred-center and Wilson's Bridge corridor)
-  if (x > -465 && x < -145 && (Math.abs(z) < 24 || (z > 80 && z < 128))) return false;
-  // Kidron floor + Parah Adumah sightline corridor eastward toward Har HaZeisim
-  if (x > 135 && x < 640 && Math.abs(z) < 95) return false;
-  if (x >= 135 && x < 345 && Math.abs(z) < 240) return false;
-  // City of David Archaeological Park (preserved open & excavated south of the Mount)
-  if (x > -92 && x < 152 && z > 220 && z < 675) return false;
-  if (nearArchaeologicalLandmark(x, z)) return false;
-  // Hurva Synagogue plaza, Tower of David plaza, Har HaZeisim cemetery slopes
-  if (Math.hypot(x - -345, z - 195) < 36) return false;
-  if (Math.hypot(x - -615, z - 25) < 42) return false;
-  if (x > 345 && x < 585 && z > 88 && z < 342) return false;
-  // Chords Bridge crest & Mt Scopus Landmark
-  if (Math.hypot(x - -1420, z - -560) < 75) return false;
-  if (Math.hypot(x - 620, z - -760) < 55) return false;
-  for (const spec of MOUNT_APPROACHES) {
-    const along = spec.axis === 'x' ? x : z;
-    const across = spec.axis === 'x' ? z : x;
-    const lo = Math.min(spec.from, spec.to) - 22;
-    const hi = Math.max(spec.from, spec.to) + 22;
-    if (along >= lo && along <= hi && Math.abs(across - spec.cross) <= spec.halfWidth + 20) return false;
   }
   return true;
 }
@@ -289,67 +272,6 @@ function createCityFacadeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Procedural modern Jerusalem stone facade texture (512×512) with modern recessed glass windows & stone spandrels. */
-function createModernFacadeTexture(tower = false): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const ctx = c.getContext('2d')!;
-  const rand = seededRandom(tower ? 4412 : 3307);
-
-  // Pale cream-gold Jerusalem limestone cladding base
-  ctx.fillStyle = tower ? '#e7decb' : '#ebe3d0';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Tight modern dressed stone courses
-  for (let y = 0; y < 512; y += 16) {
-    const shade = (tower ? 222 : 226) + Math.floor(rand() * 18);
-    ctx.fillStyle = `rgb(${shade}, ${shade - 8}, ${shade - 22})`;
-    ctx.fillRect(0, y, 512, 15);
-    ctx.fillStyle = 'rgba(95, 82, 62, 0.16)';
-    ctx.fillRect(0, y + 15, 512, 1);
-    const offset = (y / 16) % 2 ? 24 : 0;
-    for (let x = offset; x < 512; x += 48) ctx.fillRect(x, y, 1, 16);
-  }
-
-  // Upper half (v = 0.56..0.98 -> canvas y = 10..225) carries rows of modern rectangular dark glass windows & balconies
-  const rows = tower ? 4 : 3;
-  const rowStart = 18;
-  const rowStep = tower ? 52 : 66;
-  const winH = tower ? 30 : 32;
-  const winCols = tower ? 5 : 4;
-  const colStep = 512 / winCols;
-  for (let r = 0; r < rows; r++) {
-    const wy = rowStart + r * rowStep;
-    // Pale dressed stone sill/balcony ledge below each floor
-    ctx.fillStyle = '#f4eee0';
-    ctx.fillRect(0, wy + winH + 4, 512, 6);
-    for (let k = 0; k < winCols; k++) {
-      const wx = k * colStep + (tower ? 10 : 18);
-      const ww = colStep - (tower ? 20 : 36);
-      // Warm architectural frame
-      ctx.fillStyle = '#cfc4ad';
-      ctx.fillRect(wx - 2, wy - 2, ww + 4, winH + 4);
-      // Dark tinted sky-reflecting modern glass pane
-      ctx.fillStyle = tower ? '#263848' : '#2f3c46';
-      ctx.fillRect(wx, wy, ww, winH);
-      // Subtle mullion strip
-      ctx.fillStyle = '#6f7d86';
-      ctx.fillRect(wx + ww * 0.48, wy, 3, winH);
-      if (!tower && r === 1) {
-        // Glass balcony rail hint on middle residential stories
-        ctx.fillStyle = 'rgba(205, 222, 232, 0.35)';
-        ctx.fillRect(wx - 6, wy + winH - 11, ww + 12, 11);
-      }
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  return tex;
-}
-
 /** Unit box with windowed upper story (y = 0..1) and plain limestone foundation skirt (y = -skirt..0). */
 function windowedStoryBox(uRepeat = 1, skirtDepth = 8, skirtTiles = 1): THREE.BufferGeometry {
   const story = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0).toNonIndexed();
@@ -391,95 +313,6 @@ function flatHouseGeometry(): THREE.BufferGeometry {
   const pE = plain(new THREE.BoxGeometry(t, h, 1 - t * 2).translate(0.5 - t / 2, 1 + h / 2, 0));
   const pW = plain(new THREE.BoxGeometry(t, h, 1 - t * 2).translate(-0.5 + t / 2, 1 + h / 2, 0));
   const merged = mergeGeometries([body, pN, pS, pE, pW], false)!;
-  merged.computeVertexNormals();
-  return merged;
-}
-
-/** Modern Jerusalem apartment block: stepped parapet + clean mechanical/solar roof penthouse + 16 m slope skirt. */
-function modernBlockGeometry(): THREE.BufferGeometry {
-  const body = windowedStoryBox(1.5, 16);
-  const plain = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
-    const ni = g.toNonIndexed();
-    const u = ni.getAttribute('uv');
-    for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i), 0.18);
-    return ni;
-  };
-  const t = 0.06, h = 0.09;
-  const parts = [
-    body,
-    plain(new THREE.BoxGeometry(1, h, t).translate(0, 1 + h / 2, -0.5 + t / 2)),
-    plain(new THREE.BoxGeometry(1, h, t).translate(0, 1 + h / 2, 0.5 - t / 2)),
-    plain(new THREE.BoxGeometry(t, h, 1 - t * 2).translate(0.5 - t / 2, 1 + h / 2, 0)),
-    plain(new THREE.BoxGeometry(t, h, 1 - t * 2).translate(-0.5 + t / 2, 1 + h / 2, 0)),
-    plain(new THREE.BoxGeometry(0.46, 0.12, 0.46).translate(0.08, 1.06, -0.06)),
-  ];
-  const merged = mergeGeometries(parts, false)!;
-  merged.computeVertexNormals();
-  return merged;
-}
-
-/** Modern Jerusalem high-rise podium + clean vertical limestone-and-glass shaft. */
-function modernTowerGeometry(): THREE.BufferGeometry {
-  const tier = (w: number, d: number, y0: number, y1: number, repU: number, repV: number): THREE.BufferGeometry => {
-    const box = new THREE.BoxGeometry(w, y1 - y0, d).translate(0, (y0 + y1) * 0.5, 0).toNonIndexed();
-    const pos = box.getAttribute('position');
-    const norm = box.getAttribute('normal');
-    const uv = box.getAttribute('uv');
-    for (let i = 0; i < pos.count; i++) {
-      if (Math.abs(norm.getY(i)) > 0.5) uv.setXY(i, pos.getX(i) * 0.5 + 0.5, 0.12);
-      else {
-        const ty = THREE.MathUtils.clamp((pos.getY(i) - y0) / (y1 - y0), 0, 1);
-        const u = (Math.abs(norm.getX(i)) > 0.5 ? pos.getZ(i) / d + 0.5 : pos.getX(i) / w + 0.5) * repU;
-        const vSeg = (ty * repV) % 1;
-        uv.setXY(i, u, 0.56 + vSeg * 0.42);
-      }
-    }
-    return box;
-  };
-  const skirt = new THREE.BoxGeometry(1, 20, 1).translate(0, -10, 0).toNonIndexed();
-  const sUv = skirt.getAttribute('uv');
-  for (let i = 0; i < sUv.count; i++) sUv.setXY(i, sUv.getX(i), 0.16);
-  const parapet = new THREE.BoxGeometry(0.92, 0.035, 0.92).translate(0, 1.015, 0).toNonIndexed();
-  const pUv = parapet.getAttribute('uv');
-  for (let i = 0; i < pUv.count; i++) pUv.setXY(i, pUv.getX(i), 0.16);
-  const core = new THREE.BoxGeometry(0.42, 0.06, 0.42).translate(0.08, 1.03, -0.06).toNonIndexed();
-  const cUv = core.getAttribute('uv');
-  for (let i = 0; i < cUv.count; i++) cUv.setXY(i, cUv.getX(i), 0.16);
-
-  const merged = mergeGeometries([
-    skirt,
-    tier(1, 1, 0, 0.24, 2, 1),
-    tier(0.88, 0.88, 0.24, 1.0, 2, 2),
-    parapet,
-    core,
-  ], false)!;
-  merged.computeVertexNormals();
-  return merged;
-}
-
-/** Tall sleek rectangular Jerusalem commercial/residential slab high-rise (zero ziggurat taper). */
-function modernSlabTowerGeometry(): THREE.BufferGeometry {
-  const shaft = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0).toNonIndexed();
-  const pos = shaft.getAttribute('position');
-  const norm = shaft.getAttribute('normal');
-  const uv = shaft.getAttribute('uv');
-  for (let i = 0; i < pos.count; i++) {
-    if (Math.abs(norm.getY(i)) > 0.5) uv.setXY(i, pos.getX(i) * 0.5 + 0.5, 0.14);
-    else {
-      const y = pos.getY(i);
-      const u = (Math.abs(norm.getX(i)) > 0.5 ? pos.getZ(i) + 0.5 : pos.getX(i) + 0.5) * 2;
-      const vSeg = (y * 2.5) % 1;
-      uv.setXY(i, u, 0.56 + vSeg * 0.42);
-    }
-  }
-  const skirt = new THREE.BoxGeometry(1, 20, 1).translate(0, -10, 0).toNonIndexed();
-  const sUv = skirt.getAttribute('uv');
-  for (let i = 0; i < sUv.count; i++) sUv.setXY(i, sUv.getX(i), 0.16);
-  const cornice = new THREE.BoxGeometry(1.03, 0.03, 1.03).translate(0, 1.015, 0).toNonIndexed();
-  const cUv = cornice.getAttribute('uv');
-  for (let i = 0; i < cUv.count; i++) cUv.setXY(i, cUv.getX(i), 0.16);
-
-  const merged = mergeGeometries([skirt, shaft, cornice], false)!;
   merged.computeVertexNormals();
   return merged;
 }
@@ -690,85 +523,6 @@ function addRoadStrip(
       }
     }
   }
-}
-
-/** Smoothly drape a contoured road ribbon across hillside slope with terrain-hugging shoulders (zero jagged overlap). */
-function addDrapedRoadRibbon(
-  parts: THREE.BufferGeometry[],
-  pts: readonly [number, number][],
-  width: number,
-  tile: readonly [number, number],
-  stepMeters = 10,
-  yOffset = 0.48,
-): void {
-  const half = width * 0.5;
-  const shoulder = half + 0.9;
-  const spine: [number, number][] = [];
-  for (let s = 0; s < pts.length - 1; s++) {
-    const [ax, az] = pts[s]!;
-    const [bx, bz] = pts[s + 1]!;
-    const dist = Math.hypot(bx - ax, bz - az);
-    const n = Math.max(1, Math.round(dist / stepMeters));
-    for (let i = 0; i < n; i++) {
-      const f = i / n;
-      spine.push([ax + (bx - ax) * f, az + (bz - az) * f]);
-    }
-  }
-  spine.push(pts[pts.length - 1]!);
-  if (spine.length < 2) return;
-
-  type Ring = readonly [[number, number, number], [number, number, number], [number, number, number], [number, number, number], [number, number, number]];
-  const rings: Ring[] = [];
-  for (let k = 0; k < spine.length; k++) {
-    const [x, z] = spine[k]!;
-    const prev = spine[Math.max(0, k - 1)]!;
-    const next = spine[Math.min(spine.length - 1, k + 1)]!;
-    const tx = next[0] - prev[0];
-    const tz = next[1] - prev[1];
-    const len = Math.hypot(tx, tz) || 1;
-    // Right perpendicular in XZ: (+X tangent -> +Z right)
-    const rx = -tz / len;
-    const rz = tx / len;
-
-    const olx = x - rx * shoulder, olz = z - rz * shoulder;
-    const lx = x - rx * half, lz = z - rz * half;
-    const rxp = x + rx * half, rzp = z + rz * half;
-    const orx = x + rx * shoulder, orz = z + rz * shoulder;
-
-    const ly = terrainHeightAt(lx, lz) + yOffset;
-    const ry = terrainHeightAt(rxp, rzp) + yOffset;
-    const cy = Math.max(terrainHeightAt(x, z) + yOffset + 0.08, (ly + ry) * 0.5 + 0.06);
-    const oly = terrainHeightAt(olx, olz) - 1.1;
-    const ory = terrainHeightAt(orx, orz) - 1.1;
-    rings.push([
-      [olx, oly, olz],
-      [lx, ly, lz],
-      [x, cy, z],
-      [rxp, ry, rzp],
-      [orx, ory, orz],
-    ]);
-  }
-
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const pushTri = (a: readonly [number, number, number], b: readonly [number, number, number], c: readonly [number, number, number]) => {
-    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    uv.push(a[0] / tile[0], a[2] / tile[1], b[0] / tile[0], b[2] / tile[1], c[0] / tile[0], c[2] / tile[1]);
-  };
-  for (let k = 0; k < rings.length - 1; k++) {
-    const r0 = rings[k]!;
-    const r1 = rings[k + 1]!;
-    for (let s = 0; s < 4; s++) {
-      // Winding L0 -> R0 -> R1 -> L1 guarantees +Y upward normal for horizontal tangent!
-      pushTri(r0[s]!, r0[s + 1]!, r1[s + 1]!);
-      pushTri(r0[s]!, r1[s + 1]!, r1[s]!);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.computeVertexNormals();
-  parts.push(g);
 }
 
 function buildArchaeologicalLandmarks(
@@ -1042,162 +796,339 @@ function buildArchaeologicalLandmarks(
 // Modern-Day Jerusalem Landmarks for Bayis Shlishi
 // ---------------------------------------------------------------------------
 
-function buildModernJerusalemLandmarks(
+// ---------------------------------------------------------------------------
+// Real Reconstructed Aerial 3D Modern Jerusalem Loader (J3DB v2 + Bing Aerial)
+// ---------------------------------------------------------------------------
+
+function assetUrl(rel: string): string {
+  const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+  return `${base.endsWith('/') ? base : `${base}/`}${rel}`;
+}
+
+function srgbByteToLinear(byte: number): number {
+  const c = byte / 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+function decodeJ3dbV2(buffer: ArrayBuffer): {
+  roofGeo: THREE.BufferGeometry;
+  wallGeo: THREE.BufferGeometry;
+} {
+  const dv = new DataView(buffer);
+  const magic =
+    String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+  if (magic !== 'J3DB') throw new Error(`Invalid J3DB header: ${magic}`);
+  const version = dv.getUint32(4, true);
+  if (version !== 2) throw new Error(`Unsupported J3DB version: ${version}`);
+
+  const buildingCount = dv.getUint32(8, true);
+  const totalRoofVerts = dv.getUint32(12, true);
+  const totalRoofTris = dv.getUint32(16, true);
+  const totalWallQuads = dv.getUint32(20, true);
+  const posScale = dv.getFloat32(24, true);
+
+  const roofPos = new Float32Array(totalRoofVerts * 3);
+  const roofNorm = new Float32Array(totalRoofVerts * 3);
+  const roofIdx = new Uint32Array(totalRoofTris * 3);
+
+  const wallVertCount = totalWallQuads * 4;
+  const wallPos = new Float32Array(wallVertCount * 3);
+  const wallNorm = new Float32Array(wallVertCount * 3);
+  const wallUv = new Float32Array(wallVertCount * 2);
+  const wallColor = new Float32Array(wallVertCount * 3);
+  const wallTowerMix = new Float32Array(wallVertCount);
+  const wallIdx = new Uint32Array(totalWallQuads * 6);
+
+  let off = 28;
+  let rVertCursor = 0;
+  let rIdxCursor = 0;
+  let wVertCursor = 0;
+  let wIdxCursor = 0;
+
+  for (let b = 0; b < buildingCount; b++) {
+    const n = dv.getUint8(off++);
+    const triCount = dv.getUint8(off++);
+    const botY = dv.getInt16(off, true) * posScale; off += 2;
+    const topY = dv.getInt16(off, true) * posScale; off += 2;
+    const vTop = dv.getUint16(off, true) / 16; off += 2;
+    const r = dv.getUint8(off++);
+    const g = dv.getUint8(off++);
+    const bl = dv.getUint8(off++);
+    const towerMix = dv.getUint8(off++) / 255;
+
+    const linR = srgbByteToLinear(r);
+    const linG = srgbByteToLinear(g);
+    const linB = srgbByteToLinear(bl);
+
+    const rBaseVert = rVertCursor;
+    for (let i = 0; i < n; i++) {
+      const x = dv.getInt16(off, true) * posScale;
+      const z = dv.getInt16(off + 2, true) * posScale;
+      off += 4;
+      const p3 = rVertCursor * 3;
+      roofPos[p3] = x;
+      roofPos[p3 + 1] = topY;
+      roofPos[p3 + 2] = z;
+      roofNorm[p3 + 1] = 1;
+      rVertCursor++;
+    }
+    for (let t = 0; t < triCount; t++) {
+      roofIdx[rIdxCursor++] = rBaseVert + dv.getUint8(off++);
+      roofIdx[rIdxCursor++] = rBaseVert + dv.getUint8(off++);
+      roofIdx[rIdxCursor++] = rBaseVert + dv.getUint8(off++);
+    }
+
+    let uMeters = 0;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const ia = (rBaseVert + i) * 3;
+      const ib = (rBaseVert + j) * 3;
+      const ax = roofPos[ia]!, az = roofPos[ia + 2]!;
+      const bx = roofPos[ib]!, bz = roofPos[ib + 2]!;
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      const invLen = len > 1e-4 ? 1 / len : 0;
+      const nx = len > 1e-4 ? -dz * invLen : 0;
+      const nz = len > 1e-4 ? dx * invLen : 1;
+      const u0 = uMeters;
+      uMeters += len;
+      const u1 = uMeters;
+
+      const wBase = wVertCursor;
+      const xs = [ax, bx, bx, ax];
+      const ys = [botY, botY, topY, topY];
+      const zs = [az, bz, bz, az];
+      for (let k = 0; k < 4; k++) {
+        const p3 = wVertCursor * 3;
+        wallPos[p3] = xs[k]!;
+        wallPos[p3 + 1] = ys[k]!;
+        wallPos[p3 + 2] = zs[k]!;
+        wallNorm[p3] = nx;
+        wallNorm[p3 + 2] = nz;
+        const ao = k < 2 ? 0.64 : 1.0;
+        wallColor[p3] = linR * ao;
+        wallColor[p3 + 1] = linG * ao;
+        wallColor[p3 + 2] = linB * ao;
+        const p2 = wVertCursor * 2;
+        wallUv[p2] = k === 0 || k === 3 ? u0 : u1;
+        wallUv[p2 + 1] = k < 2 ? 0 : vTop;
+        wallTowerMix[wVertCursor] = towerMix;
+        wVertCursor++;
+      }
+      wallIdx[wIdxCursor++] = wBase;
+      wallIdx[wIdxCursor++] = wBase + 1;
+      wallIdx[wIdxCursor++] = wBase + 2;
+      wallIdx[wIdxCursor++] = wBase;
+      wallIdx[wIdxCursor++] = wBase + 2;
+      wallIdx[wIdxCursor++] = wBase + 3;
+    }
+  }
+
+  const roofGeo = new THREE.BufferGeometry();
+  roofGeo.setAttribute('position', new THREE.BufferAttribute(roofPos, 3));
+  roofGeo.setAttribute('normal', new THREE.BufferAttribute(roofNorm, 3));
+  roofGeo.setIndex(new THREE.BufferAttribute(roofIdx, 1));
+  roofGeo.computeBoundingBox();
+  roofGeo.computeBoundingSphere();
+
+  const wallGeo = new THREE.BufferGeometry();
+  wallGeo.setAttribute('position', new THREE.BufferAttribute(wallPos, 3));
+  wallGeo.setAttribute('normal', new THREE.BufferAttribute(wallNorm, 3));
+  wallGeo.setAttribute('uv', new THREE.BufferAttribute(wallUv, 2));
+  wallGeo.setAttribute('color', new THREE.BufferAttribute(wallColor, 3));
+  wallGeo.setAttribute('aTowerMix', new THREE.BufferAttribute(wallTowerMix, 1));
+  wallGeo.setIndex(new THREE.BufferAttribute(wallIdx, 1));
+  wallGeo.computeBoundingBox();
+  wallGeo.computeBoundingSphere();
+
+  return { roofGeo, wallGeo };
+}
+
+function buildModernHeroAccents(
   parent: THREE.Group,
   materials: MaterialLibrary,
-  asphaltMat: THREE.Material,
   domeMat: THREE.Material,
   steelWhiteMat: THREE.Material,
-): () => void {
-  const stone: THREE.BufferGeometry[] = [];
+): THREE.BufferGeometry[] {
+  const limestone: THREE.BufferGeometry[] = [];
   const trim: THREE.BufferGeometry[] = [];
-  const white: THREE.BufferGeometry[] = [];
+  const whiteDome: THREE.BufferGeometry[] = [];
   const steel: THREE.BufferGeometry[] = [];
-  const roads: THREE.BufferGeometry[] = [];
 
   const stoneTile = TILE_METERS.jerusalemLimestone;
-  const paveTile = TILE_METERS.courtyardPavement;
   const shishTile = TILE_METERS.avneiShish;
 
-  // 1. Old City Ottoman Ramparts (wrapping Jewish Quarter, Christian/Armenian/Muslim quarters; gaps clear the Western & North viaducts!)
-  addWallSegment(stone, -168, 290, -250, 296, 2.8, 10.5, stoneTile, 95);
-  addWallSegment(stone, -250, 296, -595, 295, 2.8, 11.0, stoneTile, 95);
-  addWallSegment(stone, -595, 295, -625, 145, 2.8, 11.5, stoneTile, 85); // Clears Wilson's Bridge z=84..124
-  addWallSegment(stone, -625, 65, -625, 26, 2.8, 11.5, stoneTile, 0);     // Clears center viaduct z=±22
-  addWallSegment(stone, -625, -24, -620, -240, 2.8, 11.5, stoneTile, 95);
-  addWallSegment(stone, -620, -240, -490, -445, 2.8, 11.0, stoneTile, 85);
-  addWallSegment(stone, -490, -445, -26, -468, 2.8, 10.5, stoneTile, 95); // Clears North Viaduct x=±18
-  addWallSegment(stone, 26, -468, 142, -455, 2.8, 10.5, stoneTile, 85);
-  addWallSegment(stone, 142, -455, 154, -225, 2.8, 10.5, stoneTile, 85);
-
-  // Tower of David Citadel massifs near Jaffa Gate (-615, 25)
+  // 1. Hurva Synagogue Iconic White Drum & Dome at conformal coords [-439.4, +307.0] above its 24 m sanctuary crown (topY ≈ 9.8)
   {
-    const gy = terrainHeightAt(-615, 25);
-    addBoxMeshPart(stone, -634, -596, gy - 18, gy + 21, 14, 46, stoneTile);
-    addBoxMeshPart(stone, -622, -604, gy + 21, gy + 32, 20, 38, stoneTile);
-    addBoxMeshPart(trim, -634.5, -595.5, gy + 21, gy + 22, 13.5, 46.5, shishTile);
-  }
-
-  // 2. Hurva Synagogue (rebuilt dressed-stone sanctuary & iconic white dome overlooking the Jewish Quarter & Kotel, [-345, 195])
-  {
-    const hx = -345, hz = 195;
-    const hy = terrainHeightAt(hx, hz);
-    addBoxMeshPart(stone, hx - 14.5, hx + 14.5, hy - 18, hy + 22, hz - 14.5, hz + 14.5, shishTile);
-    // Four corner limestone pilasters + intermediate facade piers
-    for (const px of [-14.2, 0, 14.2]) {
-      for (const pz of [-14.2, 0, 14.2]) {
-        if (px === 0 && pz === 0) continue;
-        const w = px === 0 || pz === 0 ? 1.8 : 2.6;
-        addBoxMeshPart(trim, hx + px - w * 0.5, hx + px + w * 0.5, hy - 4, hy + 22.4, hz + pz - w * 0.5, hz + pz + w * 0.5, shishTile);
-      }
-    }
-    // Recessed dark arched window apertures across north/south/east/west facades
-    for (const side of [-1, 1]) {
-      for (const offset of [-6.8, 6.8]) {
-        addBoxMeshPart(roads, hx + offset - 2.3, hx + offset + 2.3, hy + 8.5, hy + 18.2, hz + side * 14.65 - 0.15, hz + side * 14.65 + 0.15, paveTile);
-        addBoxMeshPart(roads, hx + side * 14.65 - 0.15, hx + side * 14.65 + 0.15, hy + 8.5, hy + 18.2, hz + offset - 2.3, hz + offset + 2.3, paveTile);
-      }
-    }
-    addBoxMeshPart(trim, hx - 15.2, hx + 15.2, hy + 21.8, hy + 23.2, hz - 15.2, hz + 15.2, shishTile);
-    const drum = new THREE.CylinderGeometry(8.6, 8.9, 6.4, 24).translate(hx, hy + 26.0, hz).toNonIndexed();
+    const hx = -439.4, hz = 307.0;
+    const crownY = Math.max(9.8, terrainHeightAt(hx, hz) + 23.0);
+    const drum = new THREE.CylinderGeometry(8.5, 8.8, 6.6, 24).translate(hx, crownY + 2.5, hz).toNonIndexed();
     trim.push(applyBoxUV(drum, shishTile));
-    const drumBand = new THREE.CylinderGeometry(9.05, 9.05, 0.9, 24).translate(hx, hy + 28.8, hz).toNonIndexed();
-    trim.push(applyBoxUV(drumBand, shishTile));
-    const dome = new THREE.SphereGeometry(8.5, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(hx, hy + 29.0, hz).toNonIndexed();
-    white.push(applyBoxUV(dome, shishTile));
+    const cornices = new THREE.CylinderGeometry(9.0, 9.0, 0.9, 24).translate(hx, crownY + 5.6, hz).toNonIndexed();
+    trim.push(applyBoxUV(cornices, shishTile));
+    const dome = new THREE.SphereGeometry(8.4, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(hx, crownY + 5.8, hz).toNonIndexed();
+    whiteDome.push(applyBoxUV(dome, shishTile));
   }
 
-  // 3. Mount Scopus / Augusta Victoria Skyline Tower & Campus Ridge on NE crest ([620, -760])
+  // 2. Chords Bridge (Gesher HaMeitarim) Canted White Harp Pylon & Tension Cables at [-3455.9, -1226.8]
   {
-    const sx = 620, sz = -760;
-    const sy = terrainHeightAt(sx, sz);
-    addBoxMeshPart(stone, sx - 26, sx + 26, sy - 20, sy + 20, sz - 18, sz + 18, stoneTile);
-    addBoxMeshPart(stone, sx - 5.5, sx + 5.5, sy + 20, sy + 56, sz - 5.5, sz + 5.5, shishTile);
-    addBoxMeshPart(trim, sx - 6.2, sx + 6.2, sy + 56, sy + 57.5, sz - 6.2, sz + 6.2, shishTile);
-    const spire = new THREE.CylinderGeometry(0.6, 4.4, 14, 8).translate(sx, sy + 64, sz).toNonIndexed();
-    trim.push(applyBoxUV(spire, shishTile));
-  }
-
-  // 4. Chords Bridge (Gesher HaMeitarim) signature white canted harp pylon + fanned cables on NW City Entrance crest
-  {
-    const cx = -1420, cz = -560;
+    const cx = -3455.9, cz = -1226.8;
     const cy = terrainHeightAt(cx, cz);
-    // Raised light-rail deck crossing crest + pier footings
-    addBoxMeshPart(stone, cx - 105, cx + 105, cy - 18, cy + 8, cz - 7, cz + 7, stoneTile, -0.35);
-    addBoxMeshPart(steel, cx - 108, cx + 108, cy + 8, cy + 12, cz - 8.5, cz + 8.5, paveTile, -0.35);
-    // Canted 112 m harp mast leaning southeast
+    addBoxMeshPart(steel, cx - 108, cx + 108, cy + 7.5, cy + 11.5, cz - 8.0, cz + 8.0, shishTile, -0.35);
     const topP: [number, number, number] = [cx + 26, cy + 118, cz + 10];
-    const botP: [number, number, number] = [cx - 12, cy + 4, cz - 4];
+    const botP: [number, number, number] = [cx - 12, cy + 3, cz - 4];
     const dir = new THREE.Vector3(topP[0] - botP[0], topP[1] - botP[1], topP[2] - botP[2]);
-    const len = dir.length();
-    const mast = new THREE.CylinderGeometry(1.1, 2.8, len, 8);
+    const mast = new THREE.CylinderGeometry(1.1, 2.9, dir.length(), 8);
     mast.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize()));
-    const mGeo = mast.translate((topP[0] + botP[0]) * 0.5, (topP[1] + botP[1]) * 0.5, (topP[2] + botP[2]) * 0.5).toNonIndexed();
-    steel.push(applyBoxUV(mGeo, shishTile));
-    // Fanned white tension stay cables descending cleanly to the deck span
-    const cableCount = 12;
+    mast.translate((topP[0] + botP[0]) * 0.5, (topP[1] + botP[1]) * 0.5, (topP[2] + botP[2]) * 0.5);
+    steel.push(applyBoxUV(mast.toNonIndexed(), shishTile));
+
     const upVec = new THREE.Vector3(0, 1, 0);
     const rotQ = new THREE.Quaternion();
+    const cableCount = 14;
     for (let i = 0; i < cableCount; i++) {
-      const u = -88 + (i / (cableCount - 1)) * 176;
-      const ay = cy + 10.5;
-      const dx = Math.cos(-0.35) * u, dz = -Math.sin(-0.35) * u;
-      const mx = cx + dx, mz = cz + dz;
-      const anchorTopY = cy + 48 + (i / (cableCount - 1)) * 68;
-      const tx = THREE.MathUtils.lerp(botP[0], topP[0], (anchorTopY - botP[1]) / (topP[1] - botP[1]));
-      const tz = THREE.MathUtils.lerp(botP[2], topP[2], (anchorTopY - botP[1]) / (topP[1] - botP[1]));
+      const u = -92 + (i / (cableCount - 1)) * 184;
+      const ay = cy + 10.2;
+      const mx = cx + Math.cos(-0.35) * u;
+      const mz = cz - Math.sin(-0.35) * u;
+      const anchorTopY = cy + 44 + (i / (cableCount - 1)) * 72;
+      const t = (anchorTopY - botP[1]) / (topP[1] - botP[1]);
+      const tx = THREE.MathUtils.lerp(botP[0], topP[0], t);
+      const tz = THREE.MathUtils.lerp(botP[2], topP[2], t);
       const cv = new THREE.Vector3(mx - tx, ay - anchorTopY, mz - tz);
-      const cLen = cv.length();
-      const cable = new THREE.CylinderGeometry(0.18, 0.18, cLen, 4);
+      const cable = new THREE.CylinderGeometry(0.18, 0.18, cv.length(), 4);
       cable.applyQuaternion(rotQ.setFromUnitVectors(upVec, cv.clone().normalize()));
       cable.translate((tx + mx) * 0.5, (anchorTopY + ay) * 0.5, (tz + mz) * 0.5);
       steel.push(applyBoxUV(cable.toNonIndexed(), shishTile));
     }
   }
 
-  // 5. Har HaZeisim (Mount of Olives) historic pale limestone grave terraces on the lower western slope south of z = +95
-  for (let row = 0; row < 8; row++) {
-    const x0 = 360 + row * 24;
-    const x1 = x0 + 21;
-    for (let seg = 0; seg < 6; seg++) {
-      const z0 = 98 + seg * 38;
-      const z1 = z0 + 34;
-      const midY = terrainHeightAt((x0 + x1) * 0.5, (z0 + z1) * 0.5);
-      addBoxMeshPart(trim, x0, x1, midY - 7, midY + 0.9, z0, z1, shishTile);
-    }
+  // 3. Augusta Victoria Bell Tower Spire on Mount Scopus / Olive Ridge at [1228.4, -948.5]
+  {
+    const ax = 1228.4, az = -948.5;
+    const ay = terrainHeightAt(ax, az);
+    addBoxMeshPart(limestone, ax - 4.8, ax + 4.8, ay + 10, ay + 54, az - 4.8, az + 4.8, stoneTile);
+    addBoxMeshPart(trim, ax - 5.4, ax + 5.4, ay + 53.5, ay + 55.2, az - 5.4, az + 5.4, shishTile);
+    const spire = new THREE.CylinderGeometry(0.5, 4.2, 13, 8).translate(ax, ay + 61.5, az).toNonIndexed();
+    trim.push(applyBoxUV(spire, shishTile));
   }
 
-  // 6. Modern Asphalt Perimeter Ring Roads (smooth terrain-draped contoured ribbons along Derech HaOfel, Sultan Suleiman & Mamilla)
-  addDrapedRoadRibbon(roads, [
-    [-645, 326], [-410, 328], [-220, 326], [-60, 365], [60, 376], [160, 376], [166, 250], [164, 480], [140, 685],
-  ], 10.5, paveTile, 12, 0.45);
-  addDrapedRoadRibbon(roads, [
-    [-660, 290], [-655, 145], [-655, 25], [-650, -250], [-515, -475], [-210, -492], [165, -482],
-  ], 11.0, paveTile, 14, 0.45);
-  addDrapedRoadRibbon(roads, [
-    [-665, -180], [-890, -85], [-1150, -180], [-1410, -480],
-  ], 12.0, paveTile, 16, 0.45);
+  // 4. YMCA Tower Iconic Limestone Shaft & Cupola Spire at [-1392.9, 398.5]
+  {
+    const yx = -1392.9, yz = 398.5;
+    const yy = terrainHeightAt(yx, yz);
+    addBoxMeshPart(limestone, yx - 4.2, yx + 4.2, yy + 8, yy + 46, yz - 4.2, yz + 4.2, shishTile);
+    addBoxMeshPart(trim, yx - 4.8, yx + 4.8, yy + 45.5, yy + 47.0, yz - 4.8, yz + 4.8, shishTile);
+    const cupola = new THREE.SphereGeometry(3.8, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(yx, yy + 47.0, yz).toNonIndexed();
+    whiteDome.push(applyBoxUV(cupola, shishTile));
+    const finial = new THREE.CylinderGeometry(0.18, 0.7, 5.5, 6).translate(yx, yy + 52.5, yz).toNonIndexed();
+    steel.push(applyBoxUV(finial, shishTile));
+  }
 
   const built = [
-    makeMergedMesh('modern-jerusalem-stone-landmarks', stone, materials.jerusalemLimestone),
-    makeMergedMesh('modern-jerusalem-trim-landmarks', trim, materials.avneiShish),
-    makeMergedMesh('modern-jerusalem-white-landmarks', white, domeMat),
-    makeMergedMesh('modern-jerusalem-chords-steel', steel, steelWhiteMat),
-    makeMergedMesh('modern-jerusalem-ring-roads', roads, asphaltMat),
+    makeMergedMesh('modern-hero-limestone', limestone, materials.jerusalemLimestone),
+    makeMergedMesh('modern-hero-trim', trim, materials.avneiShish),
+    makeMergedMesh('modern-hero-domes', whiteDome, domeMat),
+    makeMergedMesh('modern-hero-steel', steel, steelWhiteMat),
   ];
-  for (const m of built) if (m) parent.add(m);
+  const geos: THREE.BufferGeometry[] = [];
+  for (const m of built) {
+    if (!m) continue;
+    geos.push(m.geometry);
+    parent.add(m);
+  }
+  return geos;
+}
 
-  // Chords bridge & Hurva already sit inside `white` — keep clean single batch and return disposal
-  return () => {
-    for (const m of built) m?.geometry.dispose();
+function createAerialRoofMaterial(nearTex: THREE.Texture, wideTex: THREE.Texture): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    name: 'modern-aerial-roofs',
+    color: 0xffffff,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uAerialNear = { value: nearTex };
+    shader.uniforms.uAerialWide = { value: wideTex };
+    shader.uniforms.uAerialNearRect = { value: MODERN_AERIAL_NEAR_RECT };
+    shader.uniforms.uAerialWideRect = { value: MODERN_AERIAL_WIDE_RECT };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTbWorld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 tbW4 = modelMatrix * vec4(transformed, 1.0);\nvTbWorld = tbW4.xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vTbWorld;
+uniform sampler2D uAerialNear;
+uniform sampler2D uAerialWide;
+uniform vec4 uAerialNearRect;
+uniform vec4 uAerialWideRect;`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        vec2 tbUvNear = (vTbWorld.xz - uAerialNearRect.xy) * uAerialNearRect.zw;
+        vec2 tbUvWide = (vTbWorld.xz - uAerialWideRect.xy) * uAerialWideRect.zw;
+        float tbNearEdge = min(min(tbUvNear.x, 1.0 - tbUvNear.x), min(tbUvNear.y, 1.0 - tbUvNear.y));
+        float tbNearMask = smoothstep(0.0, 0.05, tbNearEdge);
+        diffuseColor.rgb *= mix(
+          texture2D(uAerialWide, clamp(tbUvWide, 0.0, 1.0)).rgb,
+          texture2D(uAerialNear, clamp(tbUvNear, 0.0, 1.0)).rgb,
+          tbNearMask
+        );`);
   };
+  mat.customProgramCacheKey = () => 'modern-aerial-roof';
+  return mat;
+}
+
+function createAerialWallMaterial(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    name: 'modern-aerial-walls',
+    vertexColors: true,
+    roughness: 0.86,
+    metalness: 0.06,
+  });
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aTowerMix;\nvarying float vTowerMix;\nvarying vec2 vWallUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTowerMix = aTowerMix;\nvWallUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTowerMix;\nvarying vec2 vWallUv;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        // Cool glass-and-limestone tone on tall modern towers visible even across the skyline
+        vec3 baseTint = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.84, 0.94), vTowerMix * 0.55);
+        diffuseColor.rgb = baseTint;
+        float wPx = max(length(dFdx(vWallUv)), length(dFdy(vWallUv)));
+        float wDetail = 1.0 - smoothstep(0.25, 1.4, wPx);
+        if (wDetail > 0.001) {
+          // Dressed Jerusalem limestone ashlar courses
+          float rowY = vWallUv.y / 0.44;
+          float colX = (vWallUv.x + floor(rowY) * 0.48) / 0.96;
+          float mortar = max(step(fract(rowY), 0.08), step(fract(colX), 0.05));
+          vec3 stoneShade = mix(vec3(1.03), vec3(0.84), mortar * 0.65);
+          // Story windows (residential recessed panes vs high-rise curtain bands)
+          float storyY = fract(vWallUv.y / 3.4);
+          float winX = fract(vWallUv.x / mix(2.5, 2.2, vTowerMix));
+          float winMask = smoothstep(0.26, 0.30, storyY) * (1.0 - smoothstep(0.72, 0.76, storyY))
+            * smoothstep(mix(0.22, 0.10, vTowerMix), mix(0.26, 0.14, vTowerMix), winX)
+            * (1.0 - smoothstep(mix(0.74, 0.86, vTowerMix), mix(0.78, 0.90, vTowerMix), winX));
+          float groundMask = smoothstep(1.2, 3.0, vWallUv.y);
+          vec3 glassCol = mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), vTowerMix);
+          vec3 facade = mix(diffuseColor.rgb * stoneShade, glassCol, winMask * groundMask * mix(0.78, 0.88, vTowerMix));
+          diffuseColor.rgb = mix(diffuseColor.rgb, facade, wDetail);
+        }`);
+  };
+  mat.customProgramCacheKey = () => 'modern-aerial-wall';
+  return mat;
 }
 
 // ---------------------------------------------------------------------------
 // Main City Controller Builder
 // ---------------------------------------------------------------------------
 
-export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityController {
+export function buildJerusalemCity(
+  materials: MaterialLibrary,
+  opts: JerusalemCityOptions = {},
+): JerusalemCityController {
   const group = new THREE.Group();
   group.name = 'jerusalem-city';
 
@@ -1218,32 +1149,15 @@ export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityCon
 
   // Facade & City Materials (point-light free for fast fragment shader)
   const ancientFacadeTex = own(createCityFacadeTexture());
-  const modernFacadeTex = own(createModernFacadeTexture(false));
-  const modernTowerTex = own(createModernFacadeTexture(true));
 
   const ancientStoneMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-ancient-limestone', map: ancientFacadeTex, color: 0xffffff, roughness: 0.92, metalness: 0,
-  })));
-  const modernStoneMat = own(noPtLights(new THREE.MeshStandardMaterial({
-    name: 'city-modern-limestone', map: modernFacadeTex, color: 0xffffff, roughness: 0.84, metalness: 0.04,
-  })));
-  const modernTowerMat = own(noPtLights(new THREE.MeshStandardMaterial({
-    name: 'city-modern-tower', map: modernTowerTex, color: 0xffffff, roughness: 0.72, metalness: 0.14,
   })));
   const domeMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-plaster-dome', color: 0xf4efe4, roughness: 0.88, metalness: 0,
   })));
   const roofMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-terracotta', color: 0xffffff, roughness: 0.85, metalness: 0,
-  })));
-  const asphaltMat = own(noPtLights(new THREE.MeshStandardMaterial({
-    name: 'city-modern-asphalt',
-    color: 0x62666d,
-    roughness: 0.92,
-    metalness: 0.02,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
   })));
   const waterMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-spring-water', color: 0x2a7686, roughness: 0.12, metalness: 0.18,
@@ -1291,9 +1205,6 @@ export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityCon
   const domeGeo = own(roofDomeGeometry());
   const villaGeo = own(villaBodyGeometry());
   const hipRoofGeo = own(hipRoofGeometry());
-  const modernBlockGeo = own(modernBlockGeometry());
-  const modernTowerGeo = own(modernTowerGeometry());
-  const modernSlabGeo = own(modernSlabTowerGeometry());
 
   // -------------------------------------------------------------------------
   // Ancient Jerusalem Groups (Bayis Rishon, Ezra, and Herodian Bayis Sheni)
@@ -1447,121 +1358,82 @@ export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityCon
   herodianCityGroup.add(cityWalls);
 
   // -------------------------------------------------------------------------
-  // Modern-Day Jerusalem Groups (Bayis Shlishi ONLY)
+  // Modern-Day Jerusalem Groups (Lazy Real Aerials + OpenFreeMap 3D Buildings)
   // -------------------------------------------------------------------------
   const modernGroup = new THREE.Group();
   modernGroup.name = 'modern-day-jerusalem';
   quarters.add(modernGroup);
 
-  const modBlockMatrices: THREE.Matrix4[] = [];
-  const modBlockColors: THREE.Color[] = [];
-  const modTowerMatrices: THREE.Matrix4[] = [];
-  const modTowerColors: THREE.Color[] = [];
-  const modSlabMatrices: THREE.Matrix4[] = [];
-  const modSlabColors: THREE.Color[] = [];
-  const modernPlaced: Array<[number, number, number]> = [];
+  let disposed = false;
+  let modernNearTex: THREE.Texture | null = null;
+  let modernWideTex: THREE.Texture | null = null;
+  let modernLoadPromise: Promise<void> | null = null;
+  let modernLoaded = false;
 
-  const tryPlaceModern = (
-    x: number, z: number, w: number, h: number, d: number, yaw: number, variant: 'block' | 'tower' | 'slab',
-  ): boolean => {
-    if (!isModernCityClear(x, z)) return false;
-    const isHigh = variant !== 'block';
-    const rad = Math.hypot(w, d) * 0.56 + (isHigh ? 9 : 2.5);
-    for (let i = 0; i < modernPlaced.length; i++) {
-      const p = modernPlaced[i]!;
-      const dx = x - p[0], dz = z - p[1];
-      const minD = rad + p[2];
-      if (dx * dx + dz * dz < minD * minD) return false;
-    }
-    const gy = terrainHeightAt(x, z);
-    if (gy < -76) return false;
-    modernPlaced.push([x, z, rad]);
+  const isModernAerialActive = (): boolean => era === 'bayis_shlishi' || presentOnly;
 
-    dummy.position.set(x, gy + 0.2, z);
-    dummy.rotation.set(0, yaw, 0);
-    dummy.scale.set(w, h, d);
-    dummy.updateMatrix();
-    const mat = dummy.matrix.clone();
+  const ensureModernLoaded = (): void => {
+    if (disposed || modernLoadPromise) return;
+    const loader = new THREE.TextureLoader();
+    const configureAerialTex = (tex: THREE.Texture): THREE.Texture => {
+      tex.flipY = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = 8;
+      tex.needsUpdate = true;
+      return tex;
+    };
 
-    const tone = 0.85 + rand() * 0.15;
-    const warm = rand() * 0.04;
-    const col = new THREE.Color().setRGB((0.93 + warm) * tone, (0.90 + warm * 0.5) * tone, (0.83 - warm * 0.2) * tone);
-    if (variant === 'tower') {
-      modTowerMatrices.push(mat);
-      modTowerColors.push(col);
-    } else if (variant === 'slab') {
-      modSlabMatrices.push(mat);
-      modSlabColors.push(col);
-    } else {
-      modBlockMatrices.push(mat);
-      modBlockColors.push(col);
-    }
-    return true;
+    modernLoadPromise = (async () => {
+      try {
+        const [nearRaw, wideRaw, binResp] = await Promise.all([
+          loader.loadAsync(assetUrl('textures/jerusalem-aerial-near.webp')),
+          loader.loadAsync(assetUrl('textures/jerusalem-aerial-wide.webp')),
+          fetch(assetUrl('data/jerusalem-3d-buildings.bin')),
+        ]);
+        if (!binResp.ok) throw new Error(`HTTP ${binResp.status} loading jerusalem-3d-buildings.bin`);
+        const binBuf = await binResp.arrayBuffer();
+        if (disposed) {
+          nearRaw.dispose();
+          wideRaw.dispose();
+          return;
+        }
+
+        modernNearTex = own(configureAerialTex(nearRaw));
+        modernWideTex = own(configureAerialTex(wideRaw));
+
+        const { roofGeo, wallGeo } = decodeJ3dbV2(binBuf);
+        own(roofGeo);
+        own(wallGeo);
+
+        const aerialRoofMat = own(createAerialRoofMaterial(modernNearTex, modernWideTex));
+        const aerialWallMat = own(createAerialWallMaterial());
+
+        const roofMesh = new THREE.Mesh(roofGeo, aerialRoofMat);
+        roofMesh.name = 'modern-jerusalem-roofs';
+        roofMesh.castShadow = false;
+        roofMesh.receiveShadow = false;
+        modernGroup.add(roofMesh);
+
+        const wallMesh = new THREE.Mesh(wallGeo, aerialWallMat);
+        wallMesh.name = 'modern-jerusalem-walls';
+        wallMesh.castShadow = false;
+        wallMesh.receiveShadow = false;
+        modernGroup.add(wallMesh);
+
+        const heroGeos = buildModernHeroAccents(modernGroup, materials, domeMat, steelWhiteMat);
+        for (const g of heroGeos) own(g);
+
+        modernLoaded = true;
+        opts.onModernReady?.(modernGroup);
+        opts.onModernAerial?.(modernNearTex, modernWideTex, isModernAerialActive());
+      } catch (err) {
+        console.warn('Modern aerial Jerusalem failed to load:', err);
+      }
+    })();
   };
-
-  // 1. Jewish & Old City modern Jerusalem-stone quarters (3-5 stories)
-  for (let tries = 0; tries < 1600 && modBlockMatrices.length < 150; tries++) {
-    const x = -605 + rand() * 355;
-    const z = -260 + rand() * 590;
-    const w = 12 + rand() * 11;
-    const d = 11 + rand() * 10;
-    const h = 10 + rand() * 8;
-    const yaw = (Math.floor(rand() * 4) * Math.PI) / 2 + (rand() - 0.5) * 0.12;
-    tryPlaceModern(x, z, w, h, d, yaw, 'block');
-  }
-  // 2. Mamilla, Rehavia, Talbiya & King David St (5-9 story modern Jerusalem stone apartment blocks)
-  for (let tries = 0; tries < 2400 && modBlockMatrices.length < 320; tries++) {
-    const x = -655 - rand() * 560;
-    const z = -640 + rand() * 1240;
-    const w = 17 + rand() * 16;
-    const d = 14 + rand() * 14;
-    const h = 18 + rand() * 15;
-    const yaw = (Math.floor(rand() * 4) * Math.PI) / 2 + (rand() - 0.5) * 0.22;
-    tryPlaceModern(x, z, w, h, d, yaw, 'block');
-  }
-  // 3. North Jerusalem, French Hill & Mount Scopus slope (4-8 stories)
-  for (let tries = 0; tries < 1600 && modBlockMatrices.length < 430; tries++) {
-    const x = -520 + rand() * 1220;
-    const z = -495 - rand() * 680;
-    const w = 16 + rand() * 16;
-    const d = 14 + rand() * 14;
-    const h = 16 + rand() * 14;
-    const yaw = (Math.floor(rand() * 4) * Math.PI) / 2 + (rand() - 0.5) * 0.2;
-    tryPlaceModern(x, z, w, h, d, yaw, 'block');
-  }
-  // 4. Modern East/South Silwan, Abu Tor & Armon HaNatziv ridge terraces + Mount of Olives crest (At-Tur / Ras al-Amud)
-  for (let tries = 0; tries < 1800 && modBlockMatrices.length < 530; tries++) {
-    const eastSlope = rand() < 0.55;
-    const x = eastSlope ? 185 + rand() * 340 : -520 + rand() * 900;
-    const z = eastSlope ? 310 + rand() * 480 : 685 + rand() * 560;
-    const w = 14 + rand() * 12;
-    const d = 12 + rand() * 10;
-    const h = 11 + rand() * 10;
-    const yaw = (Math.floor(rand() * 4) * Math.PI) / 2 + (rand() - 0.5) * 0.28;
-    tryPlaceModern(x, z, w, h, d, yaw, 'block');
-  }
-  // 5. Realistic Clustered Modern Western Jerusalem High-Rises (City Center/Jaffa St, City Entrance/Chords Bridge, Holyland Ridge)
-  const clusters: readonly { x0: number; x1: number; z0: number; z1: number; target: number; hMin: number; hMax: number }[] = [
-    { x0: -1240, x1: -960, z0: -420, z1: 80, target: 16, hMin: 36, hMax: 76 },
-    { x0: -1580, x1: -1260, z0: -720, z1: -300, target: 30, hMin: 48, hMax: 92 },
-    { x0: -1380, x1: -1040, z0: 260, z1: 620, target: 38, hMin: 34, hMax: 62 },
-  ];
-  for (const cl of clusters) {
-    for (let tries = 0; tries < 700 && modTowerMatrices.length + modSlabMatrices.length < cl.target; tries++) {
-      const x = cl.x0 + rand() * (cl.x1 - cl.x0);
-      const z = cl.z0 + rand() * (cl.z1 - cl.z0);
-      const w = 18 + rand() * 16;
-      const d = 14 + rand() * 10;
-      const h = cl.hMin + rand() * (cl.hMax - cl.hMin);
-      const yaw = (Math.floor(rand() * 4) * Math.PI) / 2 + (rand() - 0.5) * 0.25;
-      tryPlaceModern(x, z, w, h, d, yaw, rand() < 0.55 ? 'slab' : 'tower');
-    }
-  }
-
-  makeBatch(modernGroup, 'modern-jerusalem-blocks', modernBlockGeo, modernStoneMat, modBlockMatrices, modBlockColors);
-  makeBatch(modernGroup, 'modern-jerusalem-towers', modernTowerGeo, modernTowerMat, modTowerMatrices, modTowerColors);
-  makeBatch(modernGroup, 'modern-jerusalem-slab-towers', modernSlabGeo, modernTowerMat, modSlabMatrices, modSlabColors);
-  const disposeModernLandmarks = buildModernJerusalemLandmarks(modernGroup, materials, asphaltMat, domeMat, steelWhiteMat);
 
   // -------------------------------------------------------------------------
   // Approaching Pilgrim Procession Streams (Ancient Robes vs Modern-Frum Dress)
@@ -1681,6 +1553,9 @@ export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityCon
     modernPilgrims.visible = show && isShlishi;
     void existingPlatformOn;
 
+    if (isModernAerialActive()) ensureModernLoaded();
+    if (modernLoaded) opts.onModernAerial?.(modernNearTex, modernWideTex, isModernAerialActive());
+
     doves.mesh.visible = !presentOnly;
   };
   syncVisibility();
@@ -1689,6 +1564,9 @@ export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityCon
     group,
     quarters,
     pickable,
+    get ready() {
+      return modernLoadPromise;
+    },
     setEra(next: TempleEraId) {
       era = next;
       syncVisibility();
@@ -1705,9 +1583,10 @@ export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityCon
       if (doves.mesh.visible) doves.timeUniform.value = elapsed;
     },
     dispose() {
+      disposed = true;
+      opts.onModernAerial?.(null, null, false);
       doves.dispose();
       landmarks.dispose();
-      disposeModernLandmarks();
       for (const item of owned) item.dispose();
       group.removeFromParent();
     },
