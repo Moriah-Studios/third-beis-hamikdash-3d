@@ -1,31 +1,135 @@
-# בֵּית הַמִּקְדָּשׁ — The Beis HaMikdash in 3D (Six Sanctuaries & Cinematic Fly-Through)
+# בֵּית הַמִּקְדָּשׁ — The Beis HaMikdash in 3D
 
-[**Live App: mikdash.farbreng.org**](https://mikdash.farbreng.org) · [**Torah sources catalog**](docs/SOURCES_CATALOG.md) · [**Architectural study**](docs/TORAH_SPEC.md) · [**90-second film (MP4)**](media/third-beis-hamikdash-flythrough.mp4)
+[**Open the site: mikdash.farbreng.org**](https://mikdash.farbreng.org) · [**Torah sources catalog**](docs/SOURCES_CATALOG.md) · [**Architectural study**](docs/TORAH_SPEC.md) · [**90-second film (MP4)**](media/third-beis-hamikdash-flythrough.mp4)
 
 [![Dawn over Har HaBayis from the Mount of Olives, looking west across the Kidron Valley](docs/renders/01-dawn-mount-of-olives.png)](https://mikdash.farbreng.org)
 
-At dawn the camera looks west from Har HaZeisim. The two eastern gates line up with the altar, the porch and the doors of the Heichal. On the return journey, follow the water in the opposite direction. It emerges beneath the threshold, passes **south of the altar** and flows east toward the Kidron Valley ([Yechezkel 40:23, 47:1–2](docs/SOURCES_CATALOG.md#prophetic_spring)). The valley and camera path are scenic choices.
-
-This interactive Three.js reconstruction lets you fly, walk, or step in VR through **all six Sanctuary iterations** — from the wilderness *Mishkan* and *Mishkan Shiloh* through *Bayis Rishon*, *Bayis Sheni* (both *Binyan Olei Bavel* and Herod's renovation), and *Bayis Shlishi* (*Yechezkel* 40–48) — complete with **108 bilingual English & pure-Hebrew (RTL) Torah sources**, **7 Halachic *Shittos* toggles**, **Today's *Har HaBayis* real-photo superimposition**, and **guided *Avodah* & festival sequences**.
+This is an interactive 3D model of the Beis HaMikdash that runs in the browser. Fly, walk or step in with a VR headset through **six Sanctuaries**, from the Mishkan in the wilderness to the Bayis Shlishi of *Yechezkel* 40–48. The site opens on the service that belongs to the present hour, and every part of the model leads to its Torah sources in English and Hebrew.
 
 > **How to read the reconstruction**  
 > Rambam explains in *Hilchos Beis HaBechirah* 1:4 that parts of the future House remain obscure. The model distinguishes the prophet’s measurements, precedents from earlier sanctuaries and choices made for the film. It offers no ruling about construction, entry or the order of the avodah.
 
-## Key Capabilities
+## What the site offers
 
-- **Six Sanctuary Iterations & Side-by-Side Comparison:** Switch live between the **Mishkan** (Wilderness Tabernacle), **Mishkan Shiloh** (stone walls beneath woven curtains, *Zevachim* 118a), **Bayis Rishon** (Solomon's Temple with *Yachin & Boaz*, *Yam Shel Shlomo* on 12 oxen, and 10 bronze *Mechonot*), **Bayis Sheni · Pre-Herod** (*Binyan Olei Bavel*, *Ezra* 6:3), **Bayis Sheni · Post-Herod** (*Maseches Middos* with *Sha'arei Chuldah*, *Kiponus*, *Tadi*, *Shushan*, *Nikanor* & twin *Pishpeshin*, *Beis HaMoked*, *Beis HaTevilah*, and Royal Stoa), and **Bayis Shlishi** (*Yechezkel* 40–48) — with a 6-column comparison matrix and 6 custom interactive minimaps with **Azarah close-up zoom**.
-- **Today's *Har HaBayis* Superimposition:** Toggle **Today Only** or translucent **Overlay** mode to compare any Sanctuary directly against present-day Jerusalem using clipped Zoom-19 aerial orthophotography and real Western Wall (*Kotel*) masonry anchored to the *Even HaShtiyah* — including the Dome of the Rock, Al-Aqsa, 8 *Qanatir* arcades, Wilson's Arch, Robinson's Arch, Golden Gate, and the excavated Southern Steps with the sealed Double & Triple *Sha'arei Chuldah*.
-- **Seven Halachic *Shittos* in 3D:** Compare live 3D architectural readings across *Rashi*, *Tosafos Yom Tov / Tiferes Yisrael*, *Vilna Gaon*, *Rambam*, *Radak*, *Metzudos*, and *Malbim* (including South vs. East *Kevesh*, *Kodesh HaKodashim* height, *Paroches* vs. *Amah Traksin*, *Beis HaChalifos*, and *Lishkos* layouts).
-- **108 Bilingual Torah Sources (English & 100% Pure Hebrew RTL):** Click any structure, gate, vessel, or priestly figure to inspect its primary citations (*Tanach*, *Mishnah*, *Gemara*, *Rambam*, *Rashi*, *Radak*, *Metzudos*, *Malbim*, *Gra*) and filter across all 6 eras.
-- **First-Person Walk Mode, Mobile UX & WebXR VR:** Walk at human eye height across every court, gatehouse, the Southern Steps & *Sha'arei Chuldah*, and up the solid 1-amah *Kevesh* side ramps onto the *Yesod* and *Sovev*; explore cleanly on phones/tablets with frosted bottom sheets and a compact 42 px Kedushah compass chip; or enter true 1:1 scale **WebXR VR** on Meta Quest, Apple Vision Pro, and PCVR headsets.
-- **Guided *Avodah* & Procedural Soundscapes:** Step through the daily *Tamid*, *Yom Kippur* *Avodah*, and major Beis HaMikdash festivals with era-aware camera choreography and synthesized Web Audio.
-- **Fast Loading & Graphics Scaling:** Defaults to crisp `low` quality with native MSAA (`medium`, `high`, and `ultra` selectable), lazy-loaded chunks and WebP textures, static architecture batching (`953 → 208` draw calls), lazy Kohanim LOD hydration (`118.9 → 2.1 MiB`), and 6-era portal & sub-0.35 m shadow culling.
+| Feature | What you get |
+|---|---|
+| [Six Sanctuaries](#six-sanctuaries) | A model, a film, a minimap and a comparison table for each era |
+| [Today’s Har HaBayis](#todays-har-habayis) | The present-day Mount, built on an aerial photograph, beside or through any Sanctuary |
+| [Live Hebrew calendar](#live-hebrew-calendar-and-the-daily-avodah) | The Hebrew date and the service of this hour on your own clock, with 11 stages of the daily Avodah |
+| [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
+| [Shittos](#seven-shittos-and-twelve-controls) | 7 presets and 12 separate controls that change the 3D model |
+| [Torah sources](#torah-source-explorer) | 108 entries in English and in Hebrew, with a right-to-left interface |
+| [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, WebXR and a GLB download |
+| [Feedback](#feedback) | A form inside the site. No account is needed |
 
-## Click-to-Inspect Torah Source Explorer
+### Six Sanctuaries
 
-In **Explore**, select a feature to read its Hebrew and English names, measurements where available, and the passages behind it. Browse the **108-entry Sources Encyclopedia** by category or Sanctuary era and choose **Fly to Detail** to frame a subject. A single entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
+| Era | What the model shows | Film |
+|---|---|---:|
+| **Mishkan** | The Tabernacle in the wilderness, with its boards, coverings and court | 45 s |
+| **Mishkan Shiloh** | Stone walls beneath the woven coverings (Zevachim 118a) | 45 s |
+| **Bayis Rishon** | Shlomo’s House with Yachin and Boaz, the *Yam* on twelve oxen and the ten *Mechonos* | 55 s |
+| **Bayis Sheni · Ezra** | The House of those who returned from Bavel (Ezra 6:3) | 55 s |
+| **Bayis Sheni · Herod** | The House of Maseches Middos, with the gates of the Mount, the tunnels of *Sha’arei Chuldah*, the Southern Steps, the Royal Stoa and the Antonia | 65 s |
+| **Bayis Shlishi** | The House of Yechezkel 40–48, with the stream that flows out from the threshold | 90 s |
 
-The [source data](src/data/sources.ts) covers all 108 architectural, vessel, garment, gate, and historical-era entries plus all 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
+Each era has its own overview, film, minimap and points of interest. The comparison table sets all six side by side.
+
+### Today’s Har HaBayis
+
+Two modes place the present-day Mount at the scale of the model, aligned on the Even HaShtiyah.
+
+- **Overlay** shows today’s Mount through the Sanctuary in view. A slider sets its opacity.
+- **Today Only** hides the Sanctuary and shows the Mount as it stands now.
+
+The ground is an aerial photograph, 560 m across, and the stones of the Kotel come from a photograph of masonry. Guided views lead to the Kotel, the Even HaShtiyah, the Huldah steps with Robinson’s Arch, the Golden Gate, and the outline of the 500 × 500 amah square over the present platform.
+
+### Live Hebrew calendar and the daily Avodah
+
+When you open the site, it reads the clock of your device. It shows the Hebrew date and opens the service that the model places at that hour. On a festival, a Rosh Chodesh or a Shabbos it opens the stage for that day.
+
+The daily Avodah has 11 stages that fill 24 hours:
+
+| Local time | Stage |
+|---|---|
+| 20:00–04:29 | The night watch |
+| 04:30–05:14 | The first lottery and *Terumas HaDeshen* |
+| 05:15–05:44 | The *Ma’arachah* and washing at the Kiyor |
+| 05:45–06:29 | “Barkai!”, the great gate and the morning Tamid |
+| 06:30–06:59 | *Hatavas HaNeros* and clearing the golden altar |
+| 07:00–07:29 | Shema and the Ketores lottery |
+| 07:30–08:29 | The morning Ketores, the *Eivarim* and the *Chavitin* |
+| 08:30–09:29 | *Birkas Kohanim*, the wine and the *Shir Shel Yom* |
+| 09:30–14:29 | The offerings of the people |
+| 14:30–17:29 | The afternoon Tamid, the Ketores and lighting the Menorah |
+| 17:30–19:59 | The evening *Eivarim* and locking the gates |
+
+The sources give the order of the service and only a few of its times. The hours in this table are a choice of the model. The Hebrew day changes at 18:00 local time, a fixed hour that stands in for sunset. Do not use the site to set the times of prayer or of Shabbos.
+
+A link to a certain view opens that view instead. Add `?live=0` to open the film, or `?liveDate=2026-12-08T17:00` to see another date and hour.
+
+### Festivals and ceremonies
+
+Each one has its own figures, vessels, light, sound and camera. While a stage plays, a compact card keeps the scene in view. Open it to read the description and the sources.
+
+| Festival or ceremony | What is staged | Stages |
+|---|---|---:|
+| Sukkos | Lampstands and torch dance of *Simchas Beis HaSho’evah*, drawing water at the Pool of Shiloach, *Nisuch HaMayim*, the willows | 6 |
+| Pesach | The three groups, the rows of bowls, Hallel | 4 |
+| Korban HaOmer | The first barley | 4 |
+| Shavuos | The procession of *Bikkurim* and the two loaves | 4 |
+| Tu B’Av | *Korban Eitzim*, the wood offering | 3 |
+| Rosh Hashanah | The shofar and the trumpets | 3 |
+| Hakhel | The king reads the Torah on a wooden platform | 4 |
+| Yovel | The Sanhedrin sanctifies the fiftieth year, and the shofar sounds | 4 |
+| Chanukah | The altar rebuilt, and a Menorah made of iron spits | 4 |
+| Chanukas HaBayis | The dedication of the Sanctuary | 4 |
+| Shabbos | The exchange of the *Lechem HaPanim* and the change of the watches | 4 |
+| Rosh Chodesh | The night watch and *Birkas Kohanim* | 4 |
+| Kiddush HaChodesh | The witnesses and the beacons | 4 |
+| Parah Adumah | The red heifer | 4 |
+| **Yom Kippur** | The *Seder HaAvodah*, with five immersions and the changes of garments | 10 |
+
+Stages change with the era in view. A note for each era says how it kept the day, or that it is shown there for teaching.
+
+### Seven shittos and twelve controls
+
+Choose a preset, or change one reading at a time. The 3D model changes at once. In Walk mode, the floors and obstacles follow the reading that you chose.
+
+**Presets:** Rambam and Yechezkel · Rashi and Middos · Tosefos Yom Tov and Middos · Gra and Chazon Ish (a study of measures) · Radak · Metzudos · Malbim. A preset is a starting point for study. It is not a ruling by the named author on all twelve questions.
+
+| Control | First reading | Second reading |
+|---|---|---|
+| Menorah branches | Straight | Curved |
+| Altar ramp (*Kevesh*) | South | East |
+| Steps to the Ulam | 10 | 12 |
+| Incense altar | 1 × 1 × 2 amos | 2 × 2 × 3 amos |
+| Outer court | Open | *Soreg* and *Chel* |
+| Bells on the Me’il | 72 | 36 |
+| Boundary of Har HaBayis | 500 amos | 500 reeds |
+| Base of the altar (*Yesod*) | North and west | All around |
+| Ritzpah before the chambers | On the ground | On columns |
+| Entrance to the Kodesh HaKodashim | Curtains drawn apart | Two offset curtains |
+| Height of the Kodesh HaKodashim | 20 amos | 40 amos |
+| The building in the west | A separate building | The House and its cells |
+
+### Torah source explorer
+
+In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **108 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
+
+The Hebrew interface runs from right to left and uses Hebrew text throughout. The [source data](src/data/sources.ts) holds the entries and the 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
+
+### Walk mode, VR and export
+
+- **Walk mode:** Walk with your eyes 1.65 m above the ground. Walls, steps and vessels are solid, and the side ramps of the altar lead up to the Yesod and the Sovev.
+- **WebXR:** In a browser that offers immersive VR, the model opens at a scale of 1:1. Tap the trigger or pinch to read about an object. Hold it to aim, and release it to move.
+- **Phones and tablets:** Panels open as sheets from the bottom of the screen, and the minimap closes to a small compass.
+- **GLB export:** Download the architecture, vessels and figures as binary glTF in metres, Y up. The sky, terrain, particles and shader effects are left out.
+- **Sound:** The browser synthesizes the instruments, the voices of the court, the water and the fire.
+
+### Feedback
+
+The feedback form in the site takes a correction to a source, a visual comment, a bug or a suggestion. It can attach a link to the exact camera view. The report goes to the site’s own `/api/feedback` address, so the visitor stays on the page and needs no account.
 
 ## Visual gallery
 
@@ -141,7 +245,7 @@ The [station list](src/data/dimensions.ts) has 25 ordinary Kohanim, one Kohen Ga
 |---|---|
 | [Kohen Hedyot](docs/SOURCES_CATALOG.md#kohen_hedyot) | Kesones, Michnasayim, Migbaas and embroidered Avnet (Shmos 28:40–43, 39:27–29, Klei HaMikdash 8:1, 16–19). Bare feet touch the pavement (Zevachim 24a). |
 | [Kohen Gadol](docs/SOURCES_CATALOG.md#kohen_gadol) | The patterned Kesones, Michnasayim, Mitznefes and Avnet accompany the four additional garments below (Shmos 28:2–5, 39–43, Yoma 71b–72a, Klei HaMikdash 8:1–3). Vayikra 16:4 describes the separate white garments. |
-| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 36 bells and 36 three-colour pomegranates (Shmos 28:31–35, 39:22–26). Zevachim 88b records 36 or 72 bells. Klei HaMikdash 9:3–4 gives 72 bells, 36 per side. |
+| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#seven-shittos-and-twelve-controls) can show. |
 | [Ephod](docs/SOURCES_CATALOG.md#ephod) | Woven gold threads and two shoham shoulder stones with six names each (Shmos 28:6–14, 39:2–7, Klei HaMikdash 9:5, 9–11). |
 | [Choshen Mishpat](docs/SOURCES_CATALOG.md#choshen_mishpat) | A folded half-amah square (0.24 × 0.24 m), gold settings, chains, rings and blue ties (Shmos 28:15–30, Klei HaMikdash 9:6–8). |
 | [Tzitz](docs/SOURCES_CATALOG.md#tzitz) | The forehead plate is two fingerbreadths wide (0.04 m), with blue ties and the abbreviated one-line inscription קודש לה׳ (Shmos 28:36–38, Shabbos 63b, Klei HaMikdash 9:1–2). |
@@ -173,33 +277,113 @@ The scene combines different times of day and week. During the incense offering 
 | [Levi’im](docs/SOURCES_CATALOG.md#leviim_choir) | Eight string players illustrate accompaniment on the Duchan. The full choir is larger (Arachin 11a, Tamid 7:3–4, Klei HaMikdash 3:2–5). |
 | [Watch](docs/SOURCES_CATALOG.md#avodah_guards) | Two priests and two Levites illustrate guard duties. The night watch has three priestly and 21 Levitical posts (Middos 1:1, Tamid 1:1, Beis HaBechirah 8:1–5). |
 
-## Interactive Controls & Keyboard Shortcuts
+## Controls and shortcuts
 
 | Control | Action |
 |---|---|
-| **Space** | Play or pause the film when the scene has focus |
-| **← / →** | Seek back or ahead five seconds |
+| **Space** | Play or pause the film or the stages, when the scene has focus |
+| **← / →** | Move five seconds in the film, or one stage in a sequence. The keys are mirrored in Hebrew |
 | **C** | Switch between Film and Explore |
-| **I** / **Esc** | Open or toggle the Inspector in full HUD / close it |
-| **H** | Cycle through full controls, cinema captions and a hidden HUD |
-| **W / S**, **A / D** | Fly forward or back and strafe left or right |
-| **Q / E**, **Shift** | Descend or rise. Hold Shift for triple speed |
-| **Inspector** | Select one of 18 points of interest to fly to its viewpoint and read its sources |
-| **Lighting** | Choose Morning Tamid, Midday, Afternoon Tamid or Twilight. Film light (auto) follows the timeline |
-| **Export .glb** | Download the architecture, vessels and figures as binary glTF in metres, Y up. The sky, terrain, particles and shader effects are omitted |
+| **F** | Walk or fly, in Explore |
+| **S** | Open or close the list of sources, in Film |
+| **/** | Search the sources |
+| **I** | Open or close the Inspector |
+| **H** | Change between full controls, captions only and a hidden interface |
+| **Esc** | Close the open panel, or leave a sequence |
+| **W / S**, **A / D** | Move forward or back, and left or right. The arrow keys also move you in Walk mode |
+| **Q / E**, **Shift** | Go down or up while flying. Hold Shift to move faster |
+| **Inspector** | Choose one of 18 points of interest to fly there and read its sources |
+| **Lighting** | Morning Tamid, Midday, Afternoon Tamid or Twilight. Film light follows the timeline |
+| **Share Link** | Copy an address that opens the present view |
 
-Try [the Menorah at 53 seconds](https://mikdash.farbreng.org/?t=53&autoplay=0). Press **I** and choose the table of showbread to compare the two sides of the sanctuary.
+### Links to a view
 
-## Quick Start & Rendering Commands
+**Share Link** writes these parameters for you. You can also type them.
 
-Use Node.js 22.18 or later in the 22.x line, or Node.js 24+, and a browser with WebGL 2. From the repository root, install the dependencies and launch Vite.
+| Parameter | Values |
+|---|---|
+| `era` | `mishkan`, `shiloh`, `bayis_rishon`, `bayis_sheni_ezra`, `bayis_sheni`, `bayis_shlishi` |
+| `event`, `stage` | The id of a festival, such as `sukkos`, and a stage id or a number from 0 |
+| `seq`, `stage` | `yom_kippur` or `tamid`, and a number from 0 |
+| `live`, `liveDate` | `1` or `0`, and a local time such as `2026-12-08T17:00` |
+| `shittah` | The id of a preset, or pairs such as `menorahBranches:curved` |
+| `today`, `todayOpacity` | `overlay` or `present_only`, and a number from 0 to 1 |
+| `at`, `look`, `fov`, `walk` | A camera position and target in metres, a field of view in degrees, and `1` to start on foot |
+| `t`, `autoplay` | Seconds in the film, and `0` to start paused |
+| `lang`, `q`, `hud`, `lighting` | `en` or `he`; `low`, `medium`, `high` or `ultra`; `full`, `cinema` or `hidden`; a time of day |
+
+Examples: [the Menorah at 53 seconds](https://mikdash.farbreng.org/?t=53&autoplay=0) · [drawing water from the Shiloach](https://mikdash.farbreng.org/?era=bayis_sheni&event=sukkos&stage=sukkos_shiloach_drawing) · [today’s Mount over the Second Beis HaMikdash](https://mikdash.farbreng.org/?era=bayis_sheni&today=overlay).
+
+## Build and performance
+
+Measured on 16 December 2026 with Vite 8 and three.js 0.187. The sizes will change a little with each release.
+
+### What the browser downloads
+
+Every visit loads two scripts, the styles, the fonts in use and the photographs of the materials. The site opens on the present hour, so an ordinary visit also loads the live calendar and the Avodah scene. That makes about 594 kB of scripts and styles after compression. On a festival it loads the festival files in place of the Avodah scene, about 716 kB in all. The other files wait until a visitor needs them.
+
+| File | Size | Gzip | Loaded |
+|---|---:|---:|---|
+| `index` | 1,049 kB | 371 kB | On every visit |
+| `three-vendor` | 679 kB | 170 kB | On every visit |
+| Styles | 61 kB | 13 kB | On every visit |
+| `liveSchedule` | 25 kB | 9 kB | On an ordinary visit, for the live calendar |
+| `avodah-3d` | 76 kB | 30 kB | On an ordinary visit, or with the first Avodah scene |
+| `events-data` | 286 kB | 79 kB | On a festival, or with the first festival |
+| `festival-staging` | 195 kB | 73 kB | On a festival, or with the first festival scene |
+| `kohanim` worker | 383 kB | — | When figures need more detail |
+| `eras` | 181 kB | 72 kB | With the first earlier Sanctuary |
+| `present-day` | 35 kB | 15 kB | With today’s Har HaBayis |
+| `shittos-3d` | 17 kB | 8 kB | With the first change of shittah |
+| `temple-audio` | 12 kB | 5 kB | When sound is turned on |
+| `vr-xr` | 6 kB | 3 kB | With VR |
+| `gltf-exporter` | 37 kB | 11 kB | With the GLB export |
+
+### What the graphics card draws
+
+At quality `low`, 1280 × 720, in the film of Bayis Shlishi. The counts cover all passes, shadows included.
+
+| View | Film time | Draw calls | Triangles |
+|---|---:|---:|---:|
+| First frame | 4 s | 471 | 1,155,779 |
+| Overview | 4 s | 429 | 1,155,275 |
+| Azarah | 30 s | 308 | 844,515 |
+| Ulam | 44 s | 136 | 347,211 |
+| Heichal and Menorah | 53 s | 51 | 150,102 |
+| Kodesh HaKodashim | 67 s | 36 | 228,970 |
+| Spring | 75 s | 279 | 1,085,446 |
+| Twilight | 88.5 s | 371 | 1,108,467 |
+
+The textures take about 110 MB at the start and 158 MB after the film has passed through the House. On an 8-core machine without a graphics card, the first frame took 21 to 25 seconds. That figure is useful for comparing two builds. It does not tell you how fast the site opens on a normal computer.
+
+### How the scene stays light
+
+- Surfaces of one material are merged within each part of the model, so that each part keeps its own source card.
+- Rooms that the camera cannot see are skipped, and so are shadows that nothing in view could show.
+- Distant figures, vessels and walls use simpler shapes. Figures gain detail as you come near.
+- A worker paints the marble, the Even HaShtiyah stone and the scarlet line while the scene is built.
+
+### Quality settings
+
+| Setting | Pixel ratio, up to | Shadow map | Bloom | Contact shadows |
+|---|---:|---:|---|---|
+| `low` (default) | 1 | 1024 | No | No |
+| `medium` | 1.25 | 2048 | Yes | No |
+| `high` | 1.5 | 3072 | Yes | Yes |
+| `ultra` | 2 | 4096 | Yes | Yes |
+
+The automated checks run in Chromium with software rendering. Before you release a change to materials or shaders, also try it in Safari, on a phone and in a VR headset.
+
+## Run it locally
+
+You need Node.js 22.18 or later in the 22.x line, or Node.js 24+, and a browser with WebGL 2. Run these in the root of the repository.
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. The renderers use the production build, so rebuild after changing the scene. They start and stop their own loopback HTTP server. A running dev server is unnecessary.
+Open the local address that Vite prints. To check the types, build the site and view the result:
 
 ```sh
 npm run build
@@ -207,6 +391,8 @@ npm run preview
 ```
 
 ### Render the gallery and export the model
+
+The renderers use the production build, so run `npm run build` again after you change the scene. They start and stop their own local server.
 
 The project includes `ffmpeg-static`. For capture, install Playwright locally and its matching Chromium browser. The renderers also recognize the existing mise Playwright installation on the production workstation.
 
@@ -260,6 +446,14 @@ Failed renders leave their frames in place. An ordinary successful run removes i
 
 ### Publish
 
-The live site is hosted on **Cloudflare Workers** at **[https://mikdash.farbreng.org](https://mikdash.farbreng.org)** using [wrangler.jsonc](wrangler.jsonc) and [worker/index.ts](worker/index.ts) (which serves the Vite static bundle in `dist/` and handles the `/api/feedback` endpoint). Every push to `main` triggers an automatic Cloudflare Workers build (`npm run build`). A GitHub Pages mirror workflow is also defined in [deploy-pages.yml](.github/workflows/deploy-pages.yml).
+The site runs on **Cloudflare Workers** at **[mikdash.farbreng.org](https://mikdash.farbreng.org)**. [wrangler.jsonc](wrangler.jsonc) serves the static files in `dist/`, and [worker/index.ts](worker/index.ts) answers `POST /api/feedback`. Each push to `main` starts a Cloudflare build with `npm run build`. The workflow in [deploy-pages.yml](.github/workflows/deploy-pages.yml) also publishes a mirror.
 
-Generate the README media separately. Git ignores the scratch folders `renders/`, `frames/` and `out/` at the top of the repository. It does not ignore `docs/renders/`, so add the gallery with `git add docs/renders`. The MP4 link expects the movie at its repository path. If publishing a large master as a release asset, update that link to the release URL.
+The feedback endpoint needs a token that may write issues in the repository named by `GITHUB_REPO` in `wrangler.jsonc`. Set it once as a secret. Never commit it.
+
+```sh
+npx wrangler secret put GITHUB_TOKEN
+```
+
+The endpoint files each report as an issue, accepts six reports in ten minutes from one connection, and tells the visitor only whether the report arrived. The issue includes the contact details that a visitor chose to give. Point `GITHUB_REPO` at a private repository to keep those details private.
+
+Create the README media separately. Git ignores the scratch folders `renders/`, `frames/` and `out/` at the top of the repository. It does not ignore `docs/renders/`, so add the gallery with `git add docs/renders`. The MP4 link expects the film at its path in the repository. If you publish a large master as a release asset, change that link to the release address.

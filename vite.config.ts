@@ -6,6 +6,13 @@ export default defineConfig({
   base: './',
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
+  worker: {
+    rolldownOptions: {
+      // A worker runs one job of the module that it starts from. Leave out the modules that it only imports and never
+      // uses. The painter of the textures then needs no three.js, which matters because main.ts carries it inline.
+      treeshake: { moduleSideEffects: false },
+    },
+  },
   build: {
     target: 'es2022',
     outDir: 'dist',

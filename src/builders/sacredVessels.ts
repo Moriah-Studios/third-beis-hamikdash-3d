@@ -36,6 +36,7 @@ import {
   createMenorahFlame,
   createPropheticWaterMaterial,
   GLSL_NOISE,
+  mendNormals,
   seededRandom,
   type AnimatedEffect,
   type AtmosphereState,
@@ -574,15 +575,17 @@ function beatenGold(source: THREE.MeshStandardMaterial, mark: number): THREE.Mes
           + (1.0 - vColor.g) * 0.34 + 0.10 * (1.0 - tbNear), 0.14, 0.8);
         diffuseColor.rgb *= 0.90 + 0.20 * tbWorn;`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        // GLSL leaves derivatives undefined where neighbouring pixels take different branches, as they can below.
+        // On some GPUs that may show as specks along the edges of the feathers, so take them all up here.
+        // Barbs run from the shaft of a feather towards its tip.
+        float tbAcross = (vBlade.x - 2.0) * 2.0 - 1.0;
+        float tbBarb = vBlade.y * 64.0 - abs(tbAcross) * 11.0;
+        float tbThin = 1.0 - smoothstep(0.7, 2.4, fwidth(tbBarb));
+        vec3 tbLong = normalize(dFdx(vBeaten) * dFdy(vBlade.y) - dFdy(vBeaten) * dFdx(vBlade.y) + 1e-9);
         if (tbNear > 0.0) {
           // The mark is in the uv: feathers above 1.5, finely smoothed faces and hands below 0.
           vec3 tbTilt = tbDent(vBeaten * uMark) * (vBlade.x < -0.5 ? 0.018 : 0.085);
           if (vBlade.x > 1.5) {
-            // Barbs run from the shaft of a feather towards its tip.
-            float tbAcross = (vBlade.x - 2.0) * 2.0 - 1.0;
-            float tbBarb = vBlade.y * 64.0 - abs(tbAcross) * 11.0;
-            float tbThin = 1.0 - smoothstep(0.7, 2.4, fwidth(tbBarb));
-            vec3 tbLong = normalize(dFdx(vBeaten) * dFdy(vBlade.y) - dFdy(vBeaten) * dFdx(vBlade.y) + 1e-9);
             tbTilt = tbTilt * 0.5 + tbLong * cos(tbBarb * 3.14159) * 0.075 * tbThin;
           }
           normal = normalize(normal - normalMatrix * tbTilt * tbNear);
@@ -2078,7 +2081,8 @@ function ashHeapGeometry(radius: number, height: number, seed: number): THREE.Bu
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   g.computeVertexNormals();
-  return g;
+  // The rows close in a point at the top, where one corner has only triangles without an area.
+  return mendNormals(g);
 }
 
 function exteriorAltar(w: Workshop) {
