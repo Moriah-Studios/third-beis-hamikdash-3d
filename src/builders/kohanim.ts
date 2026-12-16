@@ -103,7 +103,7 @@ interface GridOptions {
   closed?: boolean;
   /** For open sheets: the side that faces outwards. */
   outward?: V3;
-  /** Unit normals to use in place of those of the surface. */
+  /** Changes or replaces the normal of the surface, which `out` holds. It stays a unit vector. */
   normal?: (i: number, j: number, out: V3) => V3;
 }
 
@@ -122,6 +122,8 @@ export class Sculpt {
   tint: RGB = WHITE;
   /** Rows of the dome at the end of a tube. */
   domeRows = 3;
+  /** How far each point goes with the joint of its part, where `sew` has set it. */
+  private follow: number[] | null = null;
 
   constructor(morphTargets = 0) {
     this.morph = Array.from({ length: morphTargets }, () => []);
@@ -208,7 +210,7 @@ export class Sculpt {
       nor[k]! *= l; nor[k + 1]! *= l; nor[k + 2]! *= l;
     }
     if (options.normal) {
-      for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) options.normal(i, j, e1).toArray(nor, (base + i * w + j) * 3);
+      for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) options.normal(i, j, e1.fromArray(nor, (base + i * w + j) * 3)).toArray(nor, (base + i * w + j) * 3);
     }
     for (let i = 0; i < rows; i++) {
       for (let j = 0; j < cols; j++) {
@@ -301,21 +303,18 @@ export class Sculpt {
     }, { closed: true });
   }
 
-  /** Flat-shaded triangles, for cut stones. Each corner is [position, u, v]. */
-  facets(list: readonly (readonly [V3, number, number])[], centre: V3): this {
+  /** Flat-shaded triangles, for cut stones. Each corner is [position, u, v, opacity]. */
+  facets(list: readonly (readonly [V3, number, number, number?])[], centre: V3, color: RGB = WHITE): this {
     for (let i = 0; i < list.length; i += 3) {
       const [a, b, c] = [list[i]!, list[i + 1]!, list[i + 2]!];
       const n = b[0].clone().sub(a[0]).cross(c[0].clone().sub(a[0])).normalize();
       const mid = a[0].clone().add(b[0]).add(c[0]).divideScalar(3).sub(centre);
       const flip = n.dot(mid) < 0;
       if (flip) n.negate();
-      for (const [p, u, v] of flip ? [a, c, b] : [a, b, c]) {
+      for (const [p, u, v, opacity = 1] of flip ? [a, c, b] : [a, b, c]) {
         this.idx.push(this.pos.length / 3);
-        this.pos.push(p.x, p.y, p.z);
-        this.nor.push(n.x, n.y, n.z);
-        this.uvs.push(u, v);
-        this.col.push(1, 1, 1);
-        this.alpha.push(1);
+        this.push({ x: p.x, y: p.y, z: p.z, u, v, r: color[0], g: color[1], b: color[2], a: opacity, m: null });
+        this.nor.splice(-3, 3, n.x, n.y, n.z);
       }
     }
     return this;
@@ -363,6 +362,36 @@ export class Sculpt {
   }
 
   get empty(): boolean { return this.idx.length === 0; }
+
+  /** Let every point without a cloth movement of its own follow the garment it lies on. */
+  cling(): this {
+    const { pos, morph } = this;
+    for (let k = 0; k < pos.length; k += 3) {
+      if (morph.some((m) => m[k] || m[k + 1] || m[k + 2])) continue;
+      const y = pos[k + 1]!;
+      const offsets = clothMorph(bearing(pos[k]!, y, pos[k + 2]!), y, morph.length > 3);
+      offsets.forEach((d, i) => { morph[Math.floor(i / 3)]![k + (i % 3)] = d; });
+    }
+    return this;
+  }
+
+  /**
+   * Sew the cloth on an arm to the trunk. At the shoulder it stays with the trunk and breathes with it,
+   * and further down it goes with the arm more and more. So the seam stays closed when the arm moves.
+   */
+  sew(shoulder: V3, trunk: Posture): this {
+    const { pos, morph } = this;
+    const p = new THREE.Vector3();
+    this.follow = [];
+    for (let k = 0; k < pos.length; k += 3) {
+      const own = smoothstep(p.set(pos[k]!, pos[k + 1]!, pos[k + 2]!).distanceTo(shoulder), 0.09, 0.2);
+      this.follow.push(own);
+      if (own === 1) continue;
+      const { x, y, z } = uprightAt(p, trunk);
+      clothMorph(bearing(x, y, z), y, morph.length > 3).forEach((d, i) => { morph[Math.floor(i / 3)]![k + (i % 3)] = d * (1 - own); });
+    }
+    return this;
+  }
 
   /** Move upright work into a pose. */
   bend(posture: Posture): this {
@@ -418,6 +447,7 @@ export class Sculpt {
     } else {
       g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     }
+    if (this.follow) g.setAttribute('follow', new THREE.Float32BufferAttribute(this.follow, 1));
     g.setIndex(this.solid());
     if (this.morph.length) {
       g.morphAttributes.position = this.morph.map((m) => new THREE.Float32BufferAttribute(m, 3));
@@ -477,10 +507,10 @@ interface Detail {
   readonly wrap: number;
 }
 const HERO: Detail = {
-  tier: 0, headCols: 60, headRows: 54, robeCols: 112, robeRows: 22, sleeveCols: 18, sleeveRows: 22, digit: 6, round: 24, wrap: 40,
+  tier: 0, headCols: 60, headRows: 54, robeCols: 112, robeRows: 30, sleeveCols: 24, sleeveRows: 34, digit: 12, round: 24, wrap: 40,
 };
 const NEAR: Detail = {
-  tier: 1, headCols: 34, headRows: 30, robeCols: 72, robeRows: 11, sleeveCols: 11, sleeveRows: 14, digit: 4, round: 14, wrap: 24,
+  tier: 1, headCols: 34, headRows: 30, robeCols: 72, robeRows: 16, sleeveCols: 14, sleeveRows: 18, digit: 6, round: 14, wrap: 24,
 };
 const MID: Detail = {
   tier: 2, headCols: 14, headRows: 14, robeCols: 30, robeRows: 7, sleeveCols: 6, sleeveRows: 7, digit: 3, round: 10, wrap: 10,
@@ -500,6 +530,7 @@ const LEVELS: readonly (readonly [detail: Detail, distance: number])[] = [[HERO,
 const GARMENT_SOURCES: Readonly<Record<string, string>> = {
   Choshen: 'choshen_mishpat',
   'Choshen stones': 'choshen_mishpat',
+  'Choshen weave': 'choshen_mishpat',
   'Choshen settings': 'choshen_mishpat',
   Tzitz: 'tzitz',
   'Tzitz rim': 'tzitz',
@@ -575,6 +606,8 @@ interface FaceScan {
   readonly v: (h: number) => number;
   /** How far the photographed beard stands off the jaw, in metres. */
   readonly swell: number;
+  /** Skin under the cropped hair of the temples and the nape, relative to bare skin. */
+  readonly scalp: RGB;
 }
 /** Lit skin of the faces. The scans are darker and redder everywhere outside the face. */
 const SKIN_TONE = linear(0xcb9b7e);
@@ -615,11 +648,12 @@ function skinTint(cells: Float64Array): SkinTint {
   };
 }
 const px = (y: number): number => 1 - y / 1024;
-function faceScan(pupil: number, brow: number, eye: number, noseBase: number, mouth: number, swell: number): FaceScan {
+function faceScan(pupil: number, brow: number, eye: number, noseBase: number, mouth: number, swell: number, scalp: RGB): FaceScan {
   const scale = 0.063 / ((pupil * 2) / 1024);
   return {
     scale,
     swell,
+    scalp,
     v: curve([
       [-0.2, px(mouth) - 0.132 / scale], [-0.1, px(mouth) - 0.033 / scale],
       [-0.067, px(mouth)], [-0.0465, px(noseBase)], [0, px(eye)], [0.017, px(brow)], [0.05, px(brow) + 0.033 / scale],
@@ -628,9 +662,9 @@ function faceScan(pupil: number, brow: number, eye: number, noseBase: number, mo
   };
 }
 const SCANS = {
-  gadol: faceScan(110, 402, 455, 612, 688, 0.0052),
-  kohen: faceScan(105, 385, 433, 588, 660, 0.0034),
-  young: faceScan(99.5, 397, 446, 586, 657, 0.003),
+  gadol: faceScan(110, 402, 455, 612, 688, 0.0052, [0.36, 0.35, 0.37]),
+  kohen: faceScan(105, 385, 433, 588, 660, 0.0034, [0.3, 0.26, 0.26]),
+  young: faceScan(99.5, 397, 446, 586, 657, 0.003, [0.27, 0.24, 0.24]),
 } as const;
 type ScanName = keyof typeof SCANS;
 
@@ -742,6 +776,9 @@ function headRows(count: number): { h: number; tuck: number }[] {
   return rows;
 }
 
+/** Lower edge of the hair by angle around the head: the temple, the sideburn, behind the ear, the nape. */
+const hairline = curve([[0.95, 0.09], [1.06, 0.06], [1.16, 0.036], [1.28, 0.014], [1.42, -0.004], [1.62, -0.008], [1.86, -0.012], [2.1, -0.032], [2.5, -0.05], [3.15, -0.058]]);
+
 /**
  * One continuous sculpted head with ears. The UVs are measured from `scan`, so
  * the pupils, nostrils, lips and ears of the photograph sit on their relief.
@@ -777,7 +814,11 @@ function createSculptedHeadGeometry(scan: FaceScan, detail: Detail, skin: SkinTi
     const behind = smoothstep(Math.abs(phi), 1.64, 1.95);
     const tint = skin(o.u, o.v).map((c) => lerp(1, c, behind));
     const warm = (1 - k) * (1 - behind);
-    o.r = k * lerp(1, 0.94, behind) * tint[0]!; o.g = k * lerp(1, 0.97, warm) * tint[1]!; o.b = k * lerp(lerp(1, 0.94, warm), 1.1, behind) * tint[2]!;
+    const hair = smoothstep(h - hairline(Math.abs(phi)), -0.004, 0.012);
+    const [hr, hg, hb] = scan.scalp.map((c) => lerp(1, c, hair));
+    o.r = k * lerp(1, 0.94, behind) * tint[0]! * hr!;
+    o.g = k * lerp(1, 0.97, warm) * tint[1]! * hg!;
+    o.b = k * lerp(lerp(1, 0.94, warm), 1.1, behind) * tint[2]! * hb!;
   }, { closed: true });
 
   // Ears. The scan shows each ear opened out flat, so a relief disc fits it directly.
@@ -1019,6 +1060,34 @@ function createBeardLayers(style: BeardStyle, swell: number, detail: Detail): Be
     card(flyaways, phi, 0.25 + 0.3 * rand(), 1.02 + 0.06 * rand(), 1.05 + 0.22 * rand(), 0.009 + 0.006 * rand(), 0.95 + 0.25 * rand());
   }
 
+  // Cropped hair between the hairline and the headgear: at the temples, behind the ears and at the nape.
+  // Short rows overlap like shingles, each with its roots hidden under the row above it.
+  const strips = by(detail, 8, 5, 0, 0);
+  for (const side of [-1, 1]) for (let k = strips - 1; k >= 0; k--) {
+    const across = by(detail, 34, 18, 0, 0);
+    const uShift = rand();
+    const spacing = 0.066 / strips;
+    wisps.grid(2, across, (i, j, o) => {
+      const t = i / 2;
+      const a = lerp(1.04, Math.PI + 0.04, j / across);
+      const edge = hairline(a) + 0.0022 * Math.sin(a * 31 + side) + 0.0014 * Math.sin(a * 57);
+      const h = edge + k * spacing + lerp(0.0165, -0.0035, t);
+      // It is combed down, and back behind the ears.
+      skullPoint(side * (a + 0.07 * t * smoothstep(a, 1.6, 2)), h, p);
+      const l = Math.hypot(p.x, p.z) || 1;
+      const lift = 0.0005 + 0.0019 * t + 0.0005 * Math.sin(a * 43 + k * 2);
+      o.x = p.x + (p.x / l) * lift; o.y = h; o.z = p.z + (p.z / l) * lift;
+      o.u = a * 1.05 + uShift; o.v = lerp(0.1, 0.94, t);
+      // Towards the temple it thins out.
+      o.a = smoothstep(a, 1.04, 1.16);
+      const tone = (style.silver ? 1.3 : 1.15) * lerp(0.72, 1.05, t) * (0.9 + 0.2 * Math.sin(a * 19 + k * 5));
+      o.r = tone * coolR; o.g = tone * coolG; o.b = tone * coolB;
+    }, { outward: v3(side, 0, -0.4), normal: (i, j, out) => {
+      const a = side * lerp(1.04, Math.PI + 0.04, j / across);
+      return out.set(Math.sin(a), 0.1 - 0.15 * i, Math.cos(a)).normalize();
+    } });
+  }
+
   // Peyos: a few thin, loosely waved strands that leave the turban beside the ear and melt into the sideburn.
   const peyosLength = 0.05 + 0.25 * style.length;
   for (const side of [-1, 1]) {
@@ -1234,9 +1303,10 @@ const mirrored = (x: number): number => Math.abs(euclideanModulo(x + 1, 2) - 1);
 const skinUV = (a: number, b: number): readonly [number, number] => [0.025 + 0.135 * mirrored(a), 0.1 + 0.17 * mirrored(b)];
 
 type HandPose = 'relaxed' | 'grip' | 'support' | 'blessing' | 'pluck' | 'rest' | 'finger';
+type Bends = readonly [number, number, number];
 interface HandShape {
   /** Bend at the three joints of index, middle, ring and little finger. */
-  readonly bend: readonly (readonly [number, number, number])[];
+  readonly bend: readonly Bends[];
   /** Sideways angle of each finger. Positive = towards the thumb. */
   readonly fan: readonly [number, number, number, number];
   readonly thumb: readonly [x: number, y: number, z: number];
@@ -1245,228 +1315,512 @@ interface HandShape {
 const HANDS: Readonly<Record<HandPose, HandShape>> = {
   relaxed: {
     bend: [[0.22, 0.36, 0.2], [0.3, 0.42, 0.24], [0.36, 0.46, 0.26], [0.4, 0.46, 0.26]],
-    fan: [0.07, 0.01, -0.04, -0.11], thumb: [0.5, -0.42, 0.76], thumbBend: 0.25,
+    fan: [0.05, 0.01, -0.03, -0.08], thumb: [0.46, -0.44, 0.78], thumbBend: 0.25,
   },
+  // The fingers close as far as the thing in the hand lets them.
   grip: {
     bend: [[1.0, 1.35, 0.75], [1.08, 1.4, 0.8], [1.14, 1.4, 0.8], [1.2, 1.36, 0.8]],
-    fan: [0.04, 0.01, -0.03, -0.06], thumb: [0.42, -0.72, 0.56], thumbBend: 0.55,
+    fan: [0.02, 0.0, -0.01, -0.03], thumb: [0.42, -0.72, 0.56], thumbBend: 0.55,
   },
   support: {
-    bend: [[0.26, 0.3, 0.18], [0.28, 0.32, 0.2], [0.3, 0.34, 0.2], [0.34, 0.34, 0.2]],
-    fan: [0.12, 0.03, -0.06, -0.17], thumb: [0.78, -0.2, 0.6], thumbBend: 0.2,
+    bend: [[0.3, 0.32, 0.2], [0.34, 0.36, 0.22], [0.38, 0.4, 0.24], [0.42, 0.42, 0.26]],
+    fan: [0.1, 0.03, -0.04, -0.13], thumb: [0.72, -0.12, 0.68], thumbBend: 0.12,
   },
   // Birchas Kohanim: the fingers part between middle and ring, the thumbs stand away.
   blessing: {
     bend: [[0.02, 0.05, 0.03], [0.0, 0.05, 0.03], [0.02, 0.06, 0.03], [0.04, 0.07, 0.04]],
-    fan: [0.12, 0.17, -0.2, -0.24], thumb: [0.86, -0.1, 0.5], thumbBend: 0.05,
+    fan: [0.11, 0.155, -0.185, -0.225], thumb: [0.84, -0.14, 0.52], thumbBend: 0.05,
   },
   pluck: {
     bend: [[0.62, 0.62, 0.3], [0.5, 0.6, 0.32], [0.46, 0.62, 0.34], [0.5, 0.66, 0.36]],
-    fan: [0.08, 0.02, -0.05, -0.13], thumb: [0.6, -0.5, 0.62], thumbBend: 0.32,
+    fan: [0.06, 0.02, -0.04, -0.1], thumb: [0.56, -0.54, 0.62], thumbBend: 0.32,
   },
   rest: {
     bend: [[0.16, 0.2, 0.12], [0.18, 0.22, 0.13], [0.2, 0.24, 0.14], [0.24, 0.26, 0.15]],
-    fan: [0.05, 0.01, -0.03, -0.08], thumb: [0.66, -0.2, 0.72], thumbBend: 0.15,
+    fan: [0.04, 0.01, -0.02, -0.06], thumb: [0.62, -0.24, 0.75], thumbBend: 0.15,
   },
   // The first finger sprinkles and the others stay folded.
   finger: {
-    bend: [[0.05, 0.08, 0.05], [0.95, 1.25, 0.7], [1.05, 1.32, 0.75], [1.1, 1.3, 0.75]],
-    fan: [0.02, 0, -0.03, -0.06], thumb: [0.44, -0.66, 0.6], thumbBend: 0.5,
+    bend: [[0.05, 0.08, 0.05], [1.15, 1.5, 0.85], [1.25, 1.55, 0.85], [1.3, 1.5, 0.85]],
+    fan: [0.02, 0, -0.02, -0.04], thumb: [0.44, -0.66, 0.6], thumbBend: 0.5,
   },
 };
-/** Where a held shaft crosses the hand: forward of the wrist, and out from the palm. */
-const GRIP_FORWARD = 0.088;
-const GRIP_OUT = 0.027;
+/** Knuckles, lengths of the bones and thickness of index, middle, ring and little finger. */
+const KNUCKLES: readonly (readonly [number, number, number])[] = [[0.0298, -0.0002, 0.0885], [0.01, 0.0014, 0.0942], [-0.0102, 0.0006, 0.0904], [-0.0291, -0.0016, 0.0812]];
+const BONES: readonly Bends[] = [[0.0395, 0.0248, 0.0192], [0.0436, 0.0282, 0.0206], [0.0406, 0.0264, 0.0203], [0.0317, 0.0189, 0.0177]];
+const FINGER = [0.0102, 0.0104, 0.0099, 0.0087] as const;
+const THUMB_ROOT = [0.0188, -0.0062, 0.0165] as const;
+const THUMB_BONES: Bends = [0.0385, 0.0285, 0.0212];
+const THUMB = 0.0112;
+/** Where a held shaft crosses the hand: forward of the wrist, and how far the skin of the palm lies from its middle. */
+const GRIP_FORWARD = 0.08;
+const PALM = 0.0128;
+
+const palmHalfWidth = curve([[-0.12, 0.0345], [-0.06, 0.0305], [-0.03, 0.0283], [-0.008, 0.0276], [0.012, 0.0292], [0.032, 0.0345], [0.052, 0.0398], [0.072, 0.0418], [0.088, 0.0408], [0.104, 0.0372]]);
+const palmHalfDepth = curve([[-0.12, 0.0295], [-0.06, 0.0248], [-0.03, 0.0212], [-0.006, 0.0198], [0.02, 0.0186], [0.045, 0.0166], [0.07, 0.0144], [0.088, 0.0112], [0.104, 0.0062]]);
+
+/** Skin between two parts of the hand, `d` apart, fills the corner between them. */
+const web = (d: number, span: number): number => (span / 4) * (1 - clamp(d / span, 0, 1)) ** 2;
 
 /**
- * A right hand: wrist at the origin, fingers along +Z, palm towards −Y, thumb
- * towards +X. `mirror` gives the left hand. `forearm` runs from inside the
- * sleeve to the wrist, in hand space.
+ * A nail: a curved plate set into the end of a finger or a toe. `tip` is the middle of the round end, `last` the
+ * direction of the last bone and `back` the side of the nail. `skin` is the thickness of the flesh before the tip.
  */
-function createHandGeometry(pose: HandPose, mirror: boolean, detail: Detail, forearm: readonly V3[], tone: RGB): THREE.BufferGeometry {
-  const sculpt = new Sculpt();
-  sculpt.domeRows = by(detail, 2, 1, 1, 1);
-  sculpt.tint = tone;
-  const shape = HANDS[pose];
-  const m = mirror ? -1 : 1;
-  const flip = (p: V3): V3 => p.set(p.x * m, p.y, p.z);
+function setNail(sculpt: Sculpt, tip: V3, last: V3, back: V3, end: number, length: number, spread: number, skin: (along: number) => number): void {
+  const wide = new THREE.Vector3().crossVectors(back, last).normalize();
+  const q = new THREE.Vector3();
+  sculpt.grid(4, 6, (i, j, o) => {
+    const f = i / 4;
+    const c = (j / 6) * 2 - 1;
+    const along = end * 0.52 - length * (1 - f);
+    const phi = c * spread * (1 - 0.16 * (1 - f) ** 3);
+    // Its sides and its root lie in the skin. The free edge stands a little above it.
+    const r = (along < 0 ? skin(along) : Math.sqrt(end * end - along * along)) + 0.00045 + 0.0004 * f ** 4 - 0.0011 * Math.abs(c) ** 5 - 0.0009 * (1 - f) ** 6;
+    q.copy(tip).addScaledVector(last, along).addScaledVector(back, Math.cos(phi) * r).addScaledVector(wide, Math.sin(phi) * r);
+    o.x = q.x; o.y = q.y; o.z = q.z;
+    [o.u, o.v] = skinUV(0.5, 0.6);
+    const pale = f > 0.9 ? 1.3 : f < 0.1 ? 1.16 : 1.1;
+    o.r = pale; o.g = pale * 0.94; o.b = pale * 0.92;
+  }, { outward: back });
+}
 
-  const halfW = curve([[-0.012, 0.021], [0, 0.0262], [0.02, 0.031], [0.045, 0.0385], [0.07, 0.0415], [0.086, 0.0405], [0.097, 0.033]]);
-  const halfH = curve([[-0.012, 0.0165], [0, 0.0192], [0.02, 0.0188], [0.045, 0.0165], [0.07, 0.0142], [0.086, 0.0118], [0.097, 0.0068]]);
-  sculpt.tube(forearm, (t, a) => lerp(0.0295, 0.0222, t) * (1 + 0.14 * Math.cos(a) ** 2), by(detail, 12, 8, 5, 4), {
-    domeEnd: detail.tier < 2, uv: (t, a) => skinUV(a / Math.PI, 1 + t * 0.5),
+/** Closest point to `p` on the line from `a` to `b`. */
+function onLine(p: V3, a: V3, b: V3, out: V3): V3 {
+  out.subVectors(b, a);
+  const f = clamp(((p.x - a.x) * out.x + (p.y - a.y) * out.y + (p.z - a.z) * out.z) / out.lengthSq(), 0, 1);
+  return out.multiplyScalar(f).add(a);
+}
+
+/** The joints of a finger from its knuckle to its tip. */
+function bendFinger(root: V3, dir0: V3, axis: V3, bones: Bends, bends: Bends): V3[] {
+  const dir = dir0.clone().normalize();
+  const joints = [root.clone()];
+  bones.forEach((length, k) => {
+    dir.applyAxisAngle(axis, bends[k]!);
+    joints.push(joints[k]!.clone().addScaledVector(dir, length));
   });
-  const rows = by(detail, 12, 7, 5, 4);
-  const cols = by(detail, 16, 9, 6, 4);
-  sculpt.grid(rows, cols, (i, j, o) => {
-    const end = i === rows || i === 0;
-    const z = i === 0 ? -0.014 : end ? 0.1 : lerp(-0.012, 0.097, (i - 1) / (rows - 2));
-    const a = (j / cols) * TAU;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const w = end ? 0 : halfW(z);
-    const h = end ? 0 : halfH(z);
-    let x = w * spow(c, 0.82);
-    let y = h * spow(s, 0.82);
-    const palm = smoothstep(-s, 0.1, 0.7);
-    // Ball of the thumb and heel of the hand, with the hollow of the palm between them.
-    y -= 0.0085 * palm * Math.exp(-(((x - 0.02) / 0.015) ** 2) - ((z - 0.034) / 0.024) ** 2);
-    y -= 0.005 * palm * Math.exp(-(((x + 0.022) / 0.013) ** 2) - ((z - 0.03) / 0.026) ** 2);
-    y += 0.0035 * palm * Math.exp(-((x / 0.017) ** 2) - ((z - 0.055) / 0.02) ** 2);
-    x += 0.004 * smoothstep(c, 0.4, 1) * bell(z, 0.034, 0.022);
-    // Knuckles and tendons on the back.
-    const back = smoothstep(s, 0.3, 0.9);
-    const tendon = Math.cos((x / 0.0198) * Math.PI) * 0.5 + 0.5;
-    y += back * tendon * (0.0026 * bell(z, 0.086, 0.012) + 0.0009 * smoothstep(z, 0.02, 0.06));
-    // Wrist bone.
-    y += back * 0.0035 * Math.exp(-(((x + 0.018) / 0.009) ** 2) - ((z + 0.012) / 0.012) ** 2);
-    o.x = x * m; o.y = y; o.z = z;
-    const uv = skinUV(a / Math.PI, (z + 0.1) * 5);
-    o.u = uv[0]; o.v = uv[1];
-    const k = 1 - 0.2 * smoothstep(z, 0.084, 0.1) - 0.12 * (1 - tendon) * back * bell(z, 0.086, 0.014);
-    const rosy = 0.06 * palm + 0.05 * back * bell(z, 0.086, 0.01) * tendon;
-    o.r = k; o.g = k * (1 - rosy * 0.8); o.b = k * (1 - rosy);
-  }, { closed: true });
-
-  const digit = (start: V3, dir0: V3, bendAxis: V3, lengths: readonly number[], bends: readonly number[], radius: number): void => {
-    // Joint positions, then a rounded path through them.
-    const dir = dir0.clone().normalize();
-    const joints: V3[] = [start.clone()];
-    const dirs: V3[] = [];
-    lengths.forEach((l, k) => {
-      dir.applyAxisAngle(bendAxis, bends[k]!);
-      dirs.push(dir.clone());
-      joints.push(joints[k]!.clone().addScaledVector(dir, l));
-    });
-    const path: V3[] = [start.clone().addScaledVector(dir0, -0.014)];
-    const swell: number[] = [1.02];
-    const steps = by(detail, 3, 2, 1, 1);
-    for (let k = 0; k < lengths.length; k++) {
-      for (let s = k ? 1 : 0; s <= steps; s++) {
-        const f = s / steps;
-        const p = joints[k]!.clone().lerp(joints[k + 1]!, f);
-        if (s === steps && k < lengths.length - 1) {
-          // Ease the corner at a knuckle.
-          p.addScaledVector(dirs[k + 1]!.clone().sub(dirs[k]!), -0.0016);
-        }
-        path.push(p);
-        const atJoint = Math.max(k > 0 ? bell(f, 0, 0.22) : 0, k < lengths.length - 1 ? bell(f, 1, 0.22) : 0);
-        const total = (k + f) / lengths.length;
-        swell.push((1.02 - 0.25 * total) * (0.955 + 0.085 * atJoint + 0.035 * bell(f, 0.55, 0.3) * (k === lengths.length - 1 ? 1.6 : 1)));
-      }
-    }
-    path.forEach(flip);
-    const n = path.length - 1;
-    sculpt.tube(path, (t) => radius * swell[Math.round(t * n)]!, detail.digit, {
-      domeEnd: true,
-      uv: (t, a) => skinUV(a / Math.PI + start.x * 40, 0.4 + t * 0.6),
-      color: (t) => {
-        const tip = smoothstep(t, 0.78, 1);
-        // Creases over the two outer joints.
-        const creases = lengths.length === 3 ? 0.11 * (bell(t, 0.49, 0.022) + bell(t, 0.78, 0.018)) : 0;
-        const root = 1 - 0.18 * (1 - smoothstep(t, 0.05, 0.28)) - creases;
-        return [root, root * (1 - 0.06 * tip), root * (1 - 0.07 * tip)];
-      },
-    });
-    if (detail.tier > 0) return;
-    // Nail.
-    const last = dirs[dirs.length - 1]!;
-    const back = new THREE.Vector3().crossVectors(last, bendAxis).normalize();
-    const wide = new THREE.Vector3().crossVectors(back, last).normalize();
-    const centre = joints[joints.length - 1]!.clone().addScaledVector(last, -0.0012).addScaledVector(back, radius * 0.66);
-    const place4 = new THREE.Matrix4().makeBasis(
-      wide.clone().multiplyScalar(radius * 0.6), back.clone().multiplyScalar(radius * 0.17), last.clone().multiplyScalar(0.0066),
-    ).setPosition(centre);
-    if (mirror) place4.premultiply(new THREE.Matrix4().makeScale(-1, 1, 1));
-    sculpt.blob(place4, 6, [1.2, 1.14, 1.12], skinUV(0.5, 0.6));
-  };
-
-  const base: readonly (readonly [number, number, number])[] = [[0.0295, 0.0005, 0.088], [0.0098, 0.0016, 0.0935], [-0.0102, 0.001, 0.0895], [-0.0288, -0.0008, 0.0795]];
-  const lengths = [[0.041, 0.026, 0.021], [0.046, 0.0295, 0.0225], [0.0425, 0.0275, 0.0222], [0.033, 0.0195, 0.0195]];
-  const radii = [0.0094, 0.0097, 0.0091, 0.0079];
-  // Far away the open hand is one shape.
-  if (detail.tier === 3) return sculpt.build();
-  for (let f = 0; f < 4; f++) {
-    const fan = shape.fan[f]!;
-    const dir = v3(Math.sin(fan), 0, Math.cos(fan));
-    const axis = v3(Math.cos(fan), 0, -Math.sin(fan));
-    digit(v3(...base[f]!), dir, axis, lengths[f]!, shape.bend[f]!, radii[f]!);
-  }
-  const thumb = v3(...shape.thumb).normalize();
-  const hinge = new THREE.Vector3().crossVectors(thumb, v3(-0.5, -0.45, 0.35)).normalize();
-  digit(v3(0.0205, -0.0055, 0.016), thumb, hinge, [0.036, 0.0285, 0.023], [0, shape.thumbBend, shape.thumbBend], 0.0114);
-  return sculpt.build();
+  return joints;
 }
 
 /**
- * A bare left foot with five toes, ankle bones and shin. Ankle above the origin, toes along +Z.
- * `shinBack` moves the top of the shin back, in metres, so it stays inside the robe of a man who bends.
+ * Bends with which a finger lies on the thing it holds. `clear` is the distance of a point from that thing. The
+ * search starts from the bends given and stays within what joints can do.
+ */
+function closeOn(clear: (p: V3) => number, root: V3, dir: V3, axis: V3, bones: Bends, bends: Bends, radius: number): Bends {
+  const best: [number, number, number] = [...bends];
+  const limits = [[-0.2, 1.5], [0.05, 1.8], [0.05, 1.2]] as const;
+  const p = new THREE.Vector3();
+  const cost = (): number => {
+    const joints = bendFinger(root, dir, axis, bones, best);
+    let sum = 0;
+    for (let k = 0; k < 3; k++) {
+      let gap = Infinity;
+      for (const f of [0.3, 0.65, 1]) gap = Math.min(gap, clear(p.lerpVectors(joints[k]!, joints[k + 1]!, f)) - radius * (0.97 - 0.06 * k));
+      // Skin gives way a little, but never far.
+      sum += (gap < 0 ? 12 : k ? 1 : 0.35) * gap * gap;
+    }
+    // The tip stops at the palm.
+    const tip = joints[3]!;
+    const sunk = root.z > 0.05 && tip.z < 0.085 ? Math.max(0, tip.y + PALM + radius * 0.9) : 0;
+    return sum + 12 * sunk * sunk + 2e-7 * (best[2] - 0.6 * best[1]) ** 2;
+  };
+  let least = cost();
+  for (let step = 0.5; step > 0.01; step *= 0.72) {
+    for (let k = 0; k < 3; k++) {
+      for (const s of [step, -step]) {
+        const was = best[k]!;
+        best[k] = clamp(was + s, limits[k]![0], limits[k]![1]);
+        const now = cost();
+        if (now < least) least = now; else best[k] = was;
+      }
+    }
+  }
+  return best;
+}
+
+/** The joints of a thumb whose tip reaches `to`. Its knuckles point towards `pole`. */
+function reachWithThumb(root: V3, to: V3, pole: V3): V3[] {
+  const [a, b, c] = THUMB_BONES;
+  const want = Math.min(root.distanceTo(to), a + b + c - 1e-4);
+  const end = (t: number): [number, number] => [a + b * Math.cos(t) + c * Math.cos(2 * t), -b * Math.sin(t) - c * Math.sin(2 * t)];
+  let low = 0;
+  let high = 1.3;
+  for (let k = 0; k < 24; k++) {
+    const t = (low + high) / 2;
+    if (Math.hypot(...end(t)) > want) low = t; else high = t;
+  }
+  const [x, y] = end(low);
+  const ahead = to.clone().sub(root).normalize();
+  const out = pole.clone().addScaledVector(ahead, -pole.dot(ahead)).normalize();
+  // The chain lies in the plane of both, turned so that its end meets the goal.
+  const tilt = -Math.atan2(y, x);
+  const joints = [root.clone()];
+  [a, b, c].forEach((length, k) => {
+    const t = tilt - k * low;
+    joints.push(joints[k]!.clone().addScaledVector(ahead, length * Math.cos(t)).addScaledVector(out, length * Math.sin(t)));
+  });
+  return joints;
+}
+
+/**
+ * A right hand: wrist at the origin, fingers along +Z, palm towards −Y, thumb towards +X. `mirror` gives the left
+ * hand. `forearm` runs from inside the sleeve to the wrist, in hand space. `clear` is the distance of a point in
+ * hand space from the thing that the hand holds.
+ */
+function createHandGeometry(pose: HandPose, mirror: boolean, detail: Detail, forearm: readonly V3[], tone: RGB, clear?: (p: V3) => number): THREE.BufferGeometry {
+  const sculpt = new Sculpt();
+  sculpt.domeRows = by(detail, 3, 2, 1, 1);
+  sculpt.tint = tone;
+  const { tier } = detail;
+  const shape = HANDS[pose];
+  const m = mirror ? -1 : 1;
+  const flip = (p: V3): V3 => p.set(p.x * m, p.y, p.z);
+  // All work is done on a right hand. The thing held is asked about the hand as it really is.
+  const real = new THREE.Vector3();
+  const held = clear && ((p: V3): number => clear(real.set(p.x * m, p.y, p.z)));
+
+  const fingers = KNUCKLES.map((at, f) => {
+    const fan = shape.fan[f]!;
+    const root = v3(...at);
+    const dir = v3(Math.sin(fan), 0, Math.cos(fan));
+    const axis = v3(Math.cos(fan), 0, -Math.sin(fan));
+    const bends = held && tier < 3 ? closeOn(held, root, dir, axis, BONES[f]!, shape.bend[f]!, FINGER[f]!) : shape.bend[f]!;
+    return { bends, fan, joints: bendFinger(root, dir, axis, BONES[f]!, bends) };
+  });
+  const thumbRoot = v3(...THUMB_ROOT);
+  const ahead = v3(...shape.thumb).normalize();
+  const hinge = new THREE.Vector3().crossVectors(ahead, v3(-0.5, -0.45, 0.35)).normalize();
+  let thumb: V3[];
+  let thumbBack = new THREE.Vector3().crossVectors(ahead, hinge);
+  if (pose === 'grip' || pose === 'finger') {
+    // It closes over the first two fingers.
+    const [, knuckle, joint] = fingers[0]!.joints as [V3, V3, V3, V3];
+    const over = knuckle.clone().lerp(joint, 0.72);
+    const along = joint.clone().sub(knuckle).normalize();
+    // The outside of the finger, square to its middle bone.
+    const away = v3(0, along.z, -along.y).normalize();
+    thumbBack = v3(0.9, -0.35, -0.25);
+    thumb = reachWithThumb(thumbRoot, over.addScaledVector(away, FINGER[0] * 0.95 + THUMB * 0.8).add(v3(-0.009, 0, 0)), thumbBack);
+  } else {
+    const start: Bends = [0, shape.thumbBend, shape.thumbBend];
+    thumb = bendFinger(thumbRoot, ahead, hinge, THUMB_BONES, held && tier < 3 ? closeOn(held, thumbRoot, ahead, hinge, THUMB_BONES, start, THUMB) : start);
+  }
+
+  // One skin from the sleeve over the wrist to the webs between the fingers.
+  // The path goes round the bend of the wrist, so that the skin there does not fold over itself.
+  const inArm = forearm.map((p) => v3(p.x * m, p.y, p.z));
+  const before = inArm[inArm.length - 2]!.clone().normalize().multiplyScalar(0.024);
+  const axis = spline([
+    ...inArm.slice(0, -1).filter((p) => p.length() > 0.036), before, v3(0, 0, 0.004).addScaledVector(before, 0.16), v3(0, 0, 0.03), v3(0, 0, 0.055), v3(0, 0, 0.08), v3(0, 0, 0.112),
+  ], 96);
+  const frames = transportFrames([...axis].reverse()).reverse();
+  let wrist = 0;
+  axis.forEach((p, k) => { if (p.lengthSq() < axis[wrist]!.lengthSq()) wrist = k; });
+  const run = [0];
+  for (let k = 1; k < axis.length; k++) run.push(run[k - 1]! + axis[k]!.distanceTo(axis[k - 1]!));
+  const start = run[0]! - run[wrist]!;
+  const lines = [start, ...[
+    [-0.05, -0.028, -0.014, -0.003, 0.008, 0.018, 0.028, 0.038, 0.048, 0.058, 0.067, 0.076, 0.084, 0.091, 0.098, 0.104],
+    [-0.028, -0.008, 0.01, 0.028, 0.046, 0.063, 0.078, 0.09, 0.104],
+    [-0.008, 0.032, 0.06, 0.086, 0.104],
+    [0.0, 0.055, 0.1],
+  ][tier]!.filter((z) => z > start + 0.006)];
+  // Columns run along the middle of each finger and each gap, on the back and then on the palm.
+  const across = [
+    [1, 0.96, 0.86, 0.73, 0.61, 0.488, 0.37, 0.245, 0.12, 0, -0.125, -0.25, -0.365, -0.482, -0.6, -0.713, -0.85, -0.96, -1],
+    [1, 0.9, 0.73, 0.488, 0.245, 0, -0.25, -0.482, -0.713, -0.9, -1],
+  ][tier]?.map((x) => Math.acos(spow(x, 1 / 0.82)));
+  const sides = by(detail, 0, 0, 6, 4);
+  const angles = across ? [...across, ...across.slice(0, -1).reverse().map((a) => TAU - a)] : Array.from({ length: sides + 1 }, (_, j) => (j / sides) * TAU);
+  const near = new THREE.Vector3();
+  const shift = new THREE.Vector3();
+  const ray = new THREE.Vector3();
+  /** The ball of the thumb ends here. */
+  const ball = thumb[0]!.clone().lerp(thumb[1]!, 0.6);
+  const q = new THREE.Vector3();
+  sculpt.grid(lines.length + 1, angles.length - 1, (i, j, o) => {
+    // The back and the palm meet in the edge of the webs.
+    const end = i === lines.length + 1;
+    const z = lines[clamp(i - 1, 0, lines.length - 1)]!;
+    const a = angles[j]!;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const round = lerp(0.98, 0.82, smoothstep(z, -0.03, 0.03));
+    let x = i ? palmHalfWidth(z) * spow(c, round) : 0;
+    let y = i && !end ? palmHalfDepth(z) * spow(s, round) : 0;
+    const palm = smoothstep(-s, 0.1, 0.7);
+    const back = smoothstep(s, 0.3, 0.9);
+    // Ball of the thumb and heel of the hand, with the hollow of the palm between them.
+    y -= 0.0072 * palm * Math.exp(-(((x - 0.019) / 0.0165) ** 2) - ((z - 0.034) / 0.025) ** 2);
+    y -= 0.0058 * palm * Math.exp(-(((x + 0.023) / 0.0135) ** 2) - ((z - 0.034) / 0.028) ** 2);
+    y += 0.0042 * palm * Math.exp(-((x / 0.018) ** 2) - ((z - 0.057) / 0.021) ** 2);
+    // Pads below the fingers.
+    y -= 0.0016 * palm * bell(z, 0.083, 0.01);
+    // Tendons on the back, and the bone at the wrist.
+    const tendon = Math.cos((x / 0.0198) * Math.PI - Math.PI / 2 + 1.55) * 0.5 + 0.5;
+    y += back * tendon * 0.0011 * smoothstep(z, 0.02, 0.06);
+    y += back * 0.0038 * Math.exp(-(((x + 0.019) / 0.0095) ** 2) - ((z + 0.014) / 0.0125) ** 2);
+    let k = 1;
+    let rosy = 0.055 * palm * smoothstep(z, 0.0, 0.03);
+    let forward = z;
+    if (z > 0.06) {
+      // The bend of the fingers starts in the palm. Between two fingers the skin follows both.
+      let first = 0;
+      while (first < 2 && x < KNUCKLES[first + 1]![0]) first++;
+      const f = clamp((KNUCKLES[first]![0] - x) / (KNUCKLES[first]![0] - KNUCKLES[first + 1]![0]), 0, 1);
+      const bend = lerp(fingers[first]!.bends[0], fingers[first + 1]!.bends[0], f);
+      const fan = lerp(fingers[first]!.fan, fingers[first + 1]!.fan, f);
+      const line = lerp(KNUCKLES[first]![2], KNUCKLES[first + 1]![2], f);
+      const over = Math.min(Math.abs(f), Math.abs(1 - f));
+      const bone = 1 - smoothstep(over, 0.12, 0.42);
+      // The outline falls back towards the little finger and at both sides.
+      forward += smoothstep(z, 0.06, 0.1) * (line - 0.0935 - 0.009 * Math.abs(x / 0.04) ** 5) + (end ? 0.0024 : 0);
+      // Near the web the skin lies round each finger and sinks under it, so the finger comes out along a clean line.
+      const at = over > 0.5 ? first : f < 0.5 ? first : first + 1;
+      const side = x - KNUCKLES[at]![0];
+      const hump = Math.sqrt(Math.max(0, FINGER[at]! ** 2 - side * side)) - lerp(-0.0007, 0.0034, smoothstep(forward, line - 0.002, line + 0.014));
+      const wrap = smoothstep(forward, line - 0.022, line - 0.004) * (end ? 0 : 1);
+      if (s > 0) y = lerp(y, Math.max(y, KNUCKLES[at]![1] + hump), wrap);
+      else y = lerp(y, Math.min(y, KNUCKLES[at]![1] - hump), wrap);
+      if (!end) y += back * bone * (0.0014 + 0.003 * smoothstep(bend, 0.3, 1.2)) * bell(forward, line - 0.004, 0.0095);
+      const lead = smoothstep(forward, line - 0.013, line + 0.016);
+      const turn = bend * lead * 0.9;
+      const dy = y + 0.001;
+      const dz = forward - line;
+      x += dz * Math.tan(fan) * lead;
+      y = -0.001 + dy * Math.cos(turn) - dz * Math.sin(turn);
+      forward = line + dy * Math.sin(turn) + dz * Math.cos(turn);
+      // Valleys between the knuckles.
+      k -= 0.16 * (1 - bone) * back * bell(z, 0.093, 0.012) + 0.14 * smoothstep(z, 0.094, 0.104);
+      rosy += 0.06 * back * bone * bell(z, 0.088, 0.009);
+    }
+    if (z < 0.06) {
+      const at = z + run[wrist]!;
+      let n = 1;
+      while (n < run.length - 1 && run[n]! < at) n++;
+      const { side, up } = frames[n]!;
+      q.lerpVectors(axis[n - 1]!, axis[n]!, (at - run[n - 1]!) / (run[n]! - run[n - 1]!)).addScaledVector(side, -x).addScaledVector(up, y);
+    } else q.set(x, y, forward);
+    if (z > -0.016 && z < 0.09 && tier < 3) {
+      // The first bone of the thumb lies inside the palm. The skin goes out round it, with a soft edge.
+      const out = shift.set(x, y, 0).normalize();
+      const skin = (t: number): number => {
+        ray.copy(q).addScaledVector(out, t);
+        const d = ray.distanceTo(onLine(ray, thumb[0]!, ball, near)) - 0.0132;
+        return Math.min(t, d) - web(Math.abs(t - d), 0.02);
+      };
+      if (skin(0) < -1e-5) {
+        let low = 0;
+        let high = 0.045;
+        for (let n = 0; n < 12; n++) {
+          const t = (low + high) / 2;
+          if (skin(t) < 0) low = t; else high = t;
+        }
+        q.addScaledVector(out, low);
+      }
+      // More skin spans the corner between thumb and first finger.
+      onLine(q, ball, thumb[2]!, near);
+      const d = q.distanceTo(near);
+      const pull = web(Math.max(0, d - THUMB), 0.034) * smoothstep(d - THUMB, 0, 0.004);
+      if (pull) q.add(near.sub(q).multiplyScalar(Math.min(pull, d * 0.8) / Math.max(d, 1e-5)));
+    }
+    o.x = q.x * m; o.y = q.y; o.z = q.z;
+    const uv = skinUV(a / Math.PI, (z + 0.1) * 5);
+    o.u = uv[0]; o.v = uv[1];
+    // It grows dark inside the sleeve.
+    k *= 1 - 0.5 * smoothstep(-z, 0.035, 0.085);
+    o.r = k; o.g = k * (1 - rosy * 0.8); o.b = k * (1 - rosy);
+  }, { closed: true });
+  // Far away the open hand is one shape.
+  if (tier === 3) return sculpt.build();
+
+  const digit = (joints: readonly V3[], radius: number, dorsal: V3, isThumb: boolean): void => {
+    const path: V3[] = [];
+    /** Place along the finger, in bones from the knuckle. */
+    const places: number[] = [];
+    const put = (p: V3, u: number): void => { path.push(p); places.push(u); };
+    const dirs = [0, 1, 2].map((k) => joints[k + 1]!.clone().sub(joints[k]!).normalize());
+    const bone = (k: number): number => joints[k]!.distanceTo(joints[k + 1]!);
+    put(joints[0]!.clone().addScaledVector(dirs[0]!, -0.01), -0.3);
+    put(joints[0]!.clone(), 0);
+    for (let k = 0; k < 3; k++) {
+      if (k === 0 && tier < 2) put(joints[0]!.clone().lerp(joints[1]!, 0.22), 0.22);
+      if (tier === 0) put(joints[k]!.clone().lerp(joints[k + 1]!, 0.5), k + 0.5);
+      if (k < 2) {
+        // A bent joint is round on the outside.
+        const c = by(detail, 0.0075, 0.006, 0, 0);
+        const from = joints[k + 1]!.clone().addScaledVector(dirs[k]!, -c);
+        const to = joints[k + 1]!.clone().addScaledVector(dirs[k + 1]!, c);
+        if (tier > 1) put(joints[k + 1]!.clone(), k + 1);
+        else {
+          put(from, k + 1 - c / bone(k));
+          if (tier === 0) put(from.clone().add(to).multiplyScalar(0.25).addScaledVector(joints[k + 1]!, 0.5), k + 1);
+          put(to, k + 1 + c / bone(k + 1));
+        }
+      } else put(joints[3]!.clone(), 3);
+    }
+    const n = path.length - 1;
+    const thick = isThumb
+      ? curve([[-0.3, 0.5], [0, 0.85], [0.5, 1.06], [0.75, 1.07], [1, 1.07], [1.5, 0.94], [2, 1.0], [2.5, 1.0], [3, 0.74]])
+      : curve([[-0.3, 0.72], [0, 0.86], [0.4, 1.0], [0.6, 1.0], [1, 1.03], [1.5, 0.93], [2, 0.94], [2.55, 0.91], [3, 0.72]]);
+    const angle = [1, 2].map((k) => dirs[k - 1]!.angleTo(dirs[k]!));
+    const first = transportFrames(path)[0]!;
+    // Angle of the back of the finger in the frames of the tube.
+    const top = Math.atan2(dorsal.dot(first.up), dorsal.dot(first.side));
+    sculpt.tube(path, (t, a) => {
+      const u = places[Math.round(t * n)]!;
+      const back = Math.cos(a - top);
+      const pads = Math.max(0, -back) * (0.07 * bell(u, 0.5, 0.3) + 0.08 * bell(u, 1.5, 0.28) + 0.1 * bell(u, 2.55, 0.32));
+      const knuckle = Math.max(0, back) * (0.1 * angle[0]! * bell(u, 1, 0.2) + 0.07 * angle[1]! * bell(u, 2, 0.2));
+      const r = radius * (thick(u) + pads + knuckle - 0.07 * Math.max(0, back) * bell(u, 2.75, 0.35));
+      return r;
+    }, isThumb ? detail.digit + 1 : detail.digit, {
+      domeEnd: true,
+      uv: (t, a) => skinUV(a / Math.PI + joints[0]!.x * 40, 0.4 + t * 0.6),
+      color: (t, a) => {
+        const u = places[Math.round(t * n)]!;
+        const back = Math.cos(a - top);
+        // The creases on the palm side, the wrinkles over the joints, and the shade between the roots.
+        const creases = tier < 2 ? 0.16 * Math.max(0, -back) * (bell(u, 1, 0.13) + bell(u, 2, 0.12)) + 0.07 * Math.max(0, back) * (bell(u, 1, 0.1) + bell(u, 2, 0.1)) : 0;
+        const k = 1 - 0.2 * (1 - smoothstep(u, 0.05, 0.55)) * (1 - 0.6 * Math.abs(back)) * (isThumb ? 0.3 : 1) - creases;
+        const rosy = 0.07 * smoothstep(u, 2.3, 3) + 0.045 * Math.max(0, back) * bell(u, 1, 0.22);
+        return [k, k * (1 - 0.85 * rosy), k * (1 - rosy)];
+      },
+    });
+    if (tier > 0) return;
+    // Nail: a curved plate set into the last bone.
+    const last = dirs[2]!;
+    const back = dorsal.clone().addScaledVector(dirs[0]!, -dorsal.dot(dirs[0]!)).normalize();
+    for (let k = 0; k < 2; k++) back.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(dirs[k]!, dirs[k + 1]!));
+    const end = radius * thick(3);
+    setNail(sculpt, joints[3]!, last, back, end, radius * (isThumb ? 1.36 : 1.22), isThumb ? 0.92 : 0.86,
+      (along) => radius * (thick(3 + along / bone(2)) - 0.07 * bell(3 + along / bone(2), 2.75, 0.35)));
+  };
+  fingers.forEach(({ joints }, f) => digit(joints.map((p) => flip(p.clone())), FINGER[f]!, v3(0, 1, 0), false));
+  digit(thumb.map((p) => flip(p.clone())), THUMB, flip(thumbBack.clone()), true);
+  return sculpt.build();
+}
+
+/** Toes of a left foot from the big one outwards: where they leave the foot, their length and their thickness. */
+const TOES: readonly (readonly [x: number, z: number, length: number, r: number, out: number])[] = [
+  [-0.0312, 0.15, 0.037, 0.0124, 0.05], [-0.0095, 0.1515, 0.031, 0.0084, 0.02], [0.0076, 0.146, 0.027, 0.008, -0.02], [0.0227, 0.137, 0.0235, 0.0077, -0.06], [0.0366, 0.1235, 0.0205, 0.0076, -0.12],
+];
+const footHalfWidth = curve([[-0.066, 0.008], [-0.062, 0.0175], [-0.045, 0.0285], [-0.02, 0.0315], [0.02, 0.0335], [0.06, 0.0385], [0.1, 0.0455], [0.128, 0.0478], [0.15, 0.0465]]);
+const footTop = curve([[-0.066, 0.022], [-0.06, 0.04], [-0.045, 0.062], [-0.02, 0.082], [0.02, 0.083], [0.05, 0.068], [0.09, 0.049], [0.125, 0.032], [0.15, 0.0195]]);
+
+/**
+ * A bare left foot with five toes, ankle bones and shin. Ankle above the origin, toes along +Z. The sole lies at
+ * zero. `shinBack` moves the top of the shin back, in metres, so it stays inside the robe of a man who bends or
+ * walks.
  */
 function sculptFoot(sculpt: Sculpt, detail: Detail, mirror: boolean, place4: THREE.Matrix4, shinBack = 0): void {
+  const { tier } = detail;
   const m = mirror ? -1 : 1;
   const q = new THREE.Vector3();
   const write = (o: Vertex, x: number, y: number, z: number): void => {
     q.set(x * m, y, z).applyMatrix4(place4);
     o.x = q.x; o.y = q.y; o.z = q.z;
   };
-  const halfW = curve([[-0.066, 0], [-0.062, 0.017], [-0.045, 0.0285], [-0.02, 0.0315], [0.02, 0.0335], [0.06, 0.0385], [0.1, 0.0455], [0.13, 0.048], [0.15, 0.045], [0.163, 0.034], [0.17, 0]]);
-  const top = curve([[-0.066, 0.02], [-0.06, 0.04], [-0.045, 0.062], [-0.02, 0.082], [0.02, 0.083], [0.05, 0.068], [0.09, 0.05], [0.125, 0.034], [0.15, 0.0235], [0.17, 0.012]]);
-  const rows = by(detail, 12, 8, 5, 4);
-  const cols = by(detail, 14, 9, 6, 4);
-  sculpt.grid(rows, cols, (i, j, o) => {
-    const z = lerp(-0.066, 0.17, 0.5 - 0.5 * Math.cos((i / rows) * Math.PI));
-    const a = (j / cols) * TAU;
+  // Columns run along the middle of each toe and each gap. The sole needs few.
+  const across = [
+    [[-1, -0.9, -0.78, -0.655, -0.535, -0.4, -0.266, -0.17, -0.075, 0.015, 0.106, 0.2, 0.29, 0.37, 0.447, 0.53, 0.611, 0.68, 0.755, 0.83, 0.906, 0.96, 1], [0.6, 0.15, -0.35]],
+    [[-1, -0.78, -0.535, -0.266, -0.075, 0.106, 0.29, 0.447, 0.611, 0.755, 0.906, 1], [0.35, -0.35]],
+  ][tier]?.map((side, below) => side.map((x) => {
+    const a = Math.asin(spow(x, 1 / 0.8));
+    return below ? Math.PI - a : a;
+  })).flat();
+  const sides = by(detail, 0, 0, 6, 4);
+  const angles = across ? [...across, across[0]! + TAU] : Array.from({ length: sides + 1 }, (_, j) => (j / sides) * TAU);
+  const lines = [
+    [-0.066, -0.063, -0.056, -0.045, -0.03, -0.01, 0.015, 0.04, 0.065, 0.088, 0.107, 0.121, 0.132, 0.141, 0.15],
+    [-0.066, -0.06, -0.04, -0.01, 0.03, 0.07, 0.105, 0.128, 0.15],
+    [-0.066, -0.05, 0.0, 0.07, 0.13],
+    [-0.066, -0.01, 0.07],
+  ][tier]!;
+  // Far away the foot runs on to the ends of the toes.
+  const reach = tier < 2 ? 0 : 0.024;
+  sculpt.grid(lines.length + 1, angles.length - 1, (i, j, o) => {
+    const edge = i === 0 || i === lines.length + 1;
+    let z = lines[clamp(i - 1, 0, lines.length - 1)]! + (i === lines.length + 1 ? 0.003 + reach : 0);
+    const a = angles[j]!;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    const w = halfW(z);
-    const inner = s < 0 ? 1 : 0;
+    const w = i ? footHalfWidth(z) : 0;
+    const ahead = smoothstep(z, 0.05, 0.15);
     // The outline swings inwards at the ball of the foot, and the arch lifts on the inner side.
-    const x = w * spow(s, 0.8) - 0.006 * smoothstep(z, 0.05, 0.15);
-    const arch = inner * 0.014 * bell(z, 0.045, 0.034) * Math.abs(s);
-    const y = c > 0 ? 0.012 + (top(z) - 0.012) * c ** 0.78 * (1 - 0.25 * Math.abs(s)) : 0.012 * (1 - Math.abs(c) ** 0.6) + arch * 0.6;
-    write(o, x, i === 0 || i === rows ? 0.014 : y, z);
-    const tendon = Math.max(0, c) * 0.0012 * Math.cos((x / 0.015) * Math.PI) * bell(z, 0.1, 0.035);
-    o.y += tendon;
+    let x = w * spow(s, 0.8) - 0.006 * ahead;
+    const arch = (s < 0 ? 1 : 0) * 0.014 * bell(z, 0.045, 0.034) * Math.abs(s);
+    const high = footTop(z) * (1 - 0.1 * s * bell(z, 0.07, 0.05));
+    let y = c > 0 ? 0.012 + (high - 0.012) * c ** 0.78 * (1 - 0.25 * Math.abs(s)) : 0.012 * (1 - Math.abs(c) ** 0.6) + arch * 0.6;
+    let k = c < -0.3 ? 0.6 : 0.97;
+    if (z > 0.06 && tier < 2) {
+      // Towards the little toe the foot is shorter. Over each toe the skin lies close and ends in a clean line.
+      let at = 0;
+      while (at < 4 && x > (TOES[at]![0] + TOES[at + 1]![0]) / 2) at++;
+      const next = TOES[Math.min(4, at + (x > TOES[at]![0] ? 1 : 0))]!;
+      const last = TOES[Math.max(0, at - (x > TOES[at]![0] ? 0 : 1))]!;
+      const line = next === last ? next[1] : lerp(last[1], next[1], clamp((x - last[0]) / (next[0] - last[0]), 0, 1));
+      z += (line - 0.15) * ahead;
+      // In front of the ball the sides follow the outer toes.
+      x = lerp(x, clamp(x, TOES[0]![0] - TOES[0]![3] * 0.97, TOES[4]![0] + TOES[4]![3] * 0.95), smoothstep(z, line - 0.034, line - 0.008));
+      const [middle, , , r] = TOES[at]!;
+      const hump = Math.sqrt(Math.max(0, r * r - (x - middle) ** 2));
+      const wrap = smoothstep(z, line - 0.026, line - 0.006);
+      if (c > 0 && !edge) y = lerp(y, Math.max(0.011, r * 1.32 + hump - lerp(-0.0006, 0.003, smoothstep(z, line - 0.01, line))), wrap);
+      k *= 1 - 0.35 * wrap * (1 - hump / r) * (c > 0 ? 1 : 0);
+      // Tendons run to the toes.
+      y += Math.max(0, c) * 0.0016 * (hump / r) * bell(z, 0.1, 0.03);
+    }
+    write(o, x, edge ? 0.0125 : y, z);
     [o.u, o.v] = skinUV(a / Math.PI, (z + 0.07) * 4);
-    const k = c < -0.3 ? 0.6 : 0.97;
-    o.r = k; o.g = k * 0.985; o.b = k * 0.97;
+    // Skin is darker and redder where it bears weight.
+    const worn = 0.06 * (1 - smoothstep(y, 0.006, 0.03));
+    o.r = k; o.g = k * (0.985 - worn); o.b = k * (0.97 - worn);
   }, { closed: true });
-  const shin = by(detail, 3, 2, 1, 1);
-  if (detail.tier === 3) return;
+  if (tier === 3) return;
+  const shin = by(detail, 4, 2, 1, 1);
+  const cols = by(detail, 16, 10, 6, 4);
   sculpt.grid(shin, cols, (i, j, o) => {
     const f = i / shin;
     const y = lerp(0.045, 0.34, f);
     const a = (j / cols) * TAU;
-    const r = curve([[0, 0.0355], [0.12, 0.033], [0.3, 0.034], [1, 0.05]])(f);
-    const heel = Math.cos(a) < 0 ? 1.12 : 1;
+    const r = curve([[0, 0.022], [0.14, 0.0325], [0.3, 0.034], [1, 0.046]])(f);
+    const heel = Math.cos(a) < 0 ? lerp(0.92, 1.12, smoothstep(f, 0, 0.3)) : 1;
     write(o, Math.sin(a) * r * 0.94, y, -0.012 - f * 0.012 - shinBack * f ** 1.4 + Math.cos(a) * r * heel);
     [o.u, o.v] = skinUV(a / Math.PI, 0.6 + f);
     const k = lerp(0.95, 0.45, f);
     o.r = k; o.g = k * 0.985; o.b = k * 0.97;
   }, { closed: true });
-  if (detail.tier > 1) return;
+  if (tier > 1) return;
   // Ankle bones: the inner one sits higher and further forward.
   const uv = skinUV(0.4, 0.5);
   for (const [x, y, z] of [[-0.0315, 0.083, -0.004], [0.0325, 0.072, -0.012]] as const) {
-    sculpt.blob(new THREE.Matrix4().multiplyMatrices(place4, place(x * m, y, z, 0.0085, 0.0125, 0.0115)), 6, [0.97, 0.955, 0.94], uv);
+    sculpt.blob(new THREE.Matrix4().multiplyMatrices(place4, place(x * m, y, z, 0.0085, 0.0125, 0.0115)), by(detail, 10, 6, 6, 6), [0.97, 0.955, 0.94], uv);
   }
-  const toes: readonly (readonly [x: number, z: number, length: number, r: number, out: number])[] = [
-    [-0.033, 0.143, 0.046, 0.0128, 0.06], [-0.0085, 0.15, 0.041, 0.0088, 0.0], [0.0085, 0.146, 0.036, 0.0083, -0.02],
-    [0.0235, 0.138, 0.032, 0.0079, -0.05], [0.0365, 0.127, 0.028, 0.0076, -0.1],
-  ];
-  for (const [x, z, length, r, out] of toes) {
-    const path: V3[] = [];
-    const n = by(detail, 3, 2, 1, 1);
-    for (let i = 0; i <= n; i++) {
-      const f = i / n;
-      path.push(v3((x - out * length * f) * m, r * (1.12 + 0.75 * (1 - f) ** 1.6 + 0.25 * Math.sin(f * Math.PI)), z - 0.016 + (length + 0.016 - r) * f).applyMatrix4(place4));
-    }
-    sculpt.tube(path, (t) => r * (0.94 + 0.12 * bell(t, 0.85, 0.22)), detail.digit, {
-      domeEnd: true, uv: (t, a) => skinUV(a / Math.PI + x * 30, t * 0.5),
-      color: (t) => { const k = 0.78 + 0.22 * smoothstep(t, 0.1, 0.5); return [k, k * 0.96, k * 0.94]; },
+  for (const [x, z, length, r, out] of TOES) {
+    const big = r > 0.01;
+    // The small toes arch up at their joint and press their tips on the floor.
+    const n = by(detail, 6, 3, 1, 1);
+    const at = (f: number): V3 => {
+      const along = lerp(-0.012, length - r * 0.86, f);
+      return v3((x - out * Math.max(0, along)) * m, r * (big ? 1.06 + 0.22 * (1 - f) : 1.0 + 0.3 * (1 - f) + 0.42 * bell(f, 0.42, 0.28) * (1 - f * 0.4)), z + along);
+    };
+    const path = Array.from({ length: n + 1 }, (_, k) => at(k / n).applyMatrix4(place4));
+    const thick = big ? curve([[0, 0.8], [0.3, 0.98], [0.62, 0.95], [0.85, 1.04], [1, 0.86]]) : curve([[0, 0.8], [0.3, 0.94], [0.55, 0.92], [0.85, 1.04], [1, 0.84]]);
+    sculpt.tube(path, (t) => r * thick(t), detail.digit, {
+      domeEnd: true, uv: (t, a) => skinUV(x * 8 + Math.cos(a) * 0.06, 0.86 + t * 0.15),
+      color: (t, a) => {
+        const k = (0.8 + 0.2 * smoothstep(t, 0.2, 0.6)) * (1 - 0.22 * Math.max(0, -Math.sin(a)));
+        const rosy = 0.07 * smoothstep(t, 0.7, 1);
+        return [k, k * (0.97 - rosy), k * (0.95 - rosy)];
+      },
     });
-    if (detail.tier === 0) {
-      sculpt.blob(new THREE.Matrix4().multiplyMatrices(place4, place((x - out * length * 0.9) * m, r * 1.98, z + length - r * 1.35, r * 0.6, r * 0.14, r * 0.58)), 6, [1.12, 1.03, 1], skinUV(0.5, 0.6));
+    if (tier === 0) {
+      const tip = path[n]!;
+      const last = tip.clone().sub(path[n - 1]!).normalize();
+      const back = v3(0, 1, 0).transformDirection(place4).addScaledVector(last, -last.dot(v3(0, 1, 0).transformDirection(place4))).normalize();
+      const span = path[n]!.distanceTo(path[0]!);
+      setNail(sculpt, tip, last, back, r * thick(1), r * (big ? 1.3 : 1.02), big ? 0.98 : 0.8, (along) => r * thick(1 + along / span));
     }
   }
 }
@@ -1590,6 +1944,8 @@ const SWAY_Z = 1;
 const BREATH = 2;
 const STRIDE_L = 3;
 const STRIDE_R = 4;
+/** How far a deep breath lifts the shoulders, in metres. */
+const SHOULDER_LIFT = 0.003;
 /** Stride targets are modelled for a foot this far forward. */
 const STRIDE_UNIT = 0.12;
 
@@ -1601,7 +1957,8 @@ function clothMorph(theta: number, y: number, walking: boolean): number[] {
   const out = [
     w * 0.01 * (1 + 0.45 * Math.sin(3 * theta)), 0, 0,
     0, 0, w * 0.01 * (1 + 0.45 * Math.cos(2 * theta + 1)),
-    Math.sin(theta) * chest * 0.5, 0, Math.cos(theta) * chest,
+    // Breath fills the chest and lifts the shoulders.
+    Math.sin(theta) * chest * 0.5, SHOULDER_LIFT * smoothstep(y, 1.24, 1.37), Math.cos(theta) * chest,
   ];
   if (walking) {
     const leg = clamp((0.9 - y) / 0.85, 0, 1) ** 1.15;
@@ -1642,6 +1999,14 @@ interface SheetOptions {
   readonly uv?: (theta: number, y: number) => readonly [number, number];
   readonly turnHem?: boolean;
   readonly fold?: number;
+  /** Folds of this garment, where it does not share those of all layers. */
+  readonly drape?: (theta: number, y: number) => Drape;
+  /** Lifts or lowers the cloth. */
+  readonly sag?: (theta: number, y: number) => number;
+  /** The lower edge rolls inwards and up behind the cloth. */
+  readonly roll?: boolean;
+  /** Places where the cloth runs out onto the arms. */
+  readonly holes?: readonly Armhole[];
 }
 
 const garmentPoint = (theta: number, y: number, out: number, p: V3): V3 => {
@@ -1650,50 +2015,142 @@ const garmentPoint = (theta: number, y: number, out: number, p: V3): V3 => {
   return p.set(s * (torsoWidth(y) + out), y, c * ((c > 0 ? torsoFront(y) : torsoBack(y)) + out));
 };
 
+/** The direction around the body, from the front, in which a point of a garment lies. */
+const bearing = (x: number, y: number, z: number): number =>
+  Math.atan2(spow(x / torsoWidth(y), 1 / 0.88), spow(z / (z > 0 ? torsoFront(y) : torsoBack(y)), 1 / 0.88));
+
+/** `count` + 1 numbers from 0 to 1 that lie closer together where `density` is higher. */
+function spread(count: number, density: (f: number) => number): number[] {
+  const cells = 200;
+  const sum = [0];
+  for (let k = 0; k < cells; k++) sum.push(sum[k]! + density((k + 0.5) / cells));
+  let k = 0;
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const want = (i / count) * sum[cells]!;
+    while (k < cells - 1 && sum[k + 1]! < want) k++;
+    return Math.min(1, (k + (want - sum[k]!) / (sum[k + 1]! - sum[k]!)) / cells);
+  });
+}
+
+/** Rows of cloth in one metre, relative to a hanging skirt. The shoulders curve, and the sash draws folds. */
+const rowDensity = (y: number): number => 1 + 5 * smoothstep(y, 1.32, 1.4) + 2.4 * bell(y, 1.15, 0.07);
+/** Heights of `rows` + 1 rows, close together where the cloth bends. */
+const clothRows = (from: number, to: number, rows: number): number[] =>
+  spread(rows, (f) => rowDensity(lerp(from, to, f))).map((f) => lerp(from, to, f));
+
+/** How far each gather at the sash runs up the tunic, from 0 to 1. Cloth never gathers evenly. */
+const GATHERS = [0.55, 0.2, 0.9, 0.35, 0.7, 0.1, 0.45, 1, 0.3, 0.6, 0.15, 0.8, 0.4, 0.95, 0.25, 0.65, 0.5] as const;
+/** Where the cloth that falls over the sash ends. */
+const BLOUSE_HEM = 1.186;
+/**
+ * The cloth of a tunic above its sash, for men who wear nothing over it. It is drawn up through the sash and
+ * falls back over it, so it hangs from the chest in gathers and stands off the body at the waist.
+ */
+function blouse(theta: number, y: number, seed: number): Drape {
+  const s = seed * 2.3;
+  const up = Math.max(0, y - BLOUSE_HEM);
+  const w = theta + 0.07 * Math.sin(3 * theta + s) + 0.035 * Math.sin(7 * theta + 2 * s) + 0.22 * up * Math.sin(2 * theta + s);
+  const g = euclideanModulo((w / TAU) * GATHERS.length, GATHERS.length);
+  const reach = GATHERS[(Math.floor(g) + seed * 5) % GATHERS.length]!;
+  const ridge = Math.sin(Math.PI * (g % 1)) ** 0.8;
+  const strength = (0.62 + 0.38 * reach) * (1 - smoothstep(up, 0.025 + 0.05 * reach, 0.075 + 0.17 * reach));
+  const gather = ridge * strength;
+  // The arms press the cloth against the ribs.
+  const side = 1 - 0.24 * Math.sin(theta) ** 4;
+  const fall = smoothstep(1.36 - y, 0, 0.15);
+  // It rolls inwards at its lower edge.
+  const roll = 0.8 + 0.2 * Math.sqrt(1 - (1 - clamp(up / 0.028, 0, 1)) ** 2);
+  // Broad folds hang from the chest, and tension folds spread from each armpit.
+  const hang = crest(6 * w + 1.1 + s + 5 * up * Math.sin(theta)) * bell(y, 1.285, 0.07) * (1 - 0.5 * strength);
+  let drag = 0;
+  for (const arm of [1, -1]) {
+    const across = (euclideanModulo(theta - arm * 1.3 + Math.PI, TAU) - Math.PI) * 0.17;
+    const rise = y - 1.322;
+    const r = Math.hypot(across, rise);
+    drag += crest(Math.atan2(rise, Math.abs(across) + 0.01) * 6.5 + s + arm + (across * arm > 0 ? 1.3 : 0)) * smoothstep(r, 0.015, 0.055) * Math.exp(-((r / 0.125) ** 2));
+  }
+  // Over the shoulder the cloth lies flat.
+  drag *= 1 - smoothstep(y, 1.335, 1.375);
+  return {
+    out: (0.0132 * fall * side + 0.0125 * gather * side) * roll + 0.0042 * hang + 0.0052 * drag,
+    shade: (1 - 0.4 * (1 - ridge) ** 1.5 * strength) * (1 - 0.15 * smoothstep(-hang, 0, 1)) * (1 - 0.2 * smoothstep(-drag, 0, 0.8))
+      * (1 - 0.3 * bell(y, BLOUSE_HEM, 0.012)) * (1 - 0.2 * smoothstep(Math.abs(Math.sin(theta)), 0.75, 1) * bell(y, 1.22, 0.12)),
+  };
+}
+/** The lower edge of that cloth is uneven. */
+const blouseHem = (theta: number, y: number, seed: number): number =>
+  smoothstep(1.26 - y, 0, 0.07) * (0.0045 * Math.sin(3 * theta + seed * 2 + 1) + 0.003 * Math.sin(8 * theta + seed) - 0.003);
+
 /** One draped garment layer around the body. */
 function drapeSheet(sculpt: Sculpt, o: SheetOptions): void {
   const cols = o.cols ?? o.detail.robeCols;
   const rows = o.rows ?? o.detail.robeRows;
   const [t0, t1] = o.theta ?? [-Math.PI, Math.PI];
   const closed = !o.theta;
-  const heights = Array.from({ length: rows + 1 }, (_, i) => lerp(o.from, o.to, (i / rows) ** 0.9));
+  const heights = clothRows(o.from, o.to, rows);
   for (const e of o.detail.tier < 3 ? o.edges ?? [] : []) heights.push(e + 0.0004, e - 0.0004);
   // A man who folds at the hips needs more rows there to bend round.
   if (o.posture.folds && o.detail.tier < 3) {
-    for (const h of [...heights]) {
-      const next = h - (o.from - o.to) / rows;
-      if (h < 1.2 && h > 0.72) for (let k = 1; k < 3; k++) heights.push(lerp(h, next, k / 3));
-    }
+    clothRows(o.from, o.to, rows).forEach((h, i, all) => {
+      if (i && h < 1.2 && h > 0.6) for (let k = 1; k < 3; k++) heights.push(lerp(all[i - 1]!, h, k / 3));
+    });
   }
   heights.sort((a, b) => b - a);
   const turned = o.turnHem ?? true;
   const extra = turned && o.detail.tier < 2 ? 3 : 0;
   const p = new THREE.Vector3();
+  const away = new THREE.Vector3();
+  /** Points that lie on the common surface of trunk and sleeve, with their share in its normal. */
+  const shared = new Map<number, { hole: Armhole; at: V3; near: number }>();
   sculpt.grid(heights.length - 1 + extra, cols, (i, j, v) => {
     const theta = lerp(t0, t1, j / cols);
     const under = Math.max(0, i - heights.length + 1);
-    const y = heights[Math.min(i, heights.length - 1)]! + (under > 1 ? (under - 1) * 0.03 : 0);
-    const d = pleats(theta, y, o.seed);
-    const out = d.out * (o.fold ?? 1) + (o.out?.(y) ?? 0) - (under ? 0.004 + under * 0.0015 : 0);
+    const edge = heights[Math.min(i, heights.length - 1)]!;
+    const y = edge + (o.roll ? [0, -0.0035, 0.001, 0.016][under]! : under > 1 ? (under - 1) * 0.03 : 0);
+    const d = o.drape ? o.drape(theta, o.roll ? edge : y) : pleats(theta, y, o.seed);
+    const out = d.out * (o.fold ?? 1) + (o.out?.(y) ?? 0) - (under ? (o.roll ? [0, 0.004, 0.0095, 0.012][under]! : 0.004 + under * 0.0015) : 0);
     garmentPoint(theta, y, out, p);
     // Hem lies slightly higher in front, clear of the toes.
     const low = 1 - smoothstep(y, 0.03, 0.35);
-    p.y += low * 0.014 * Math.cos(theta) + o.slope * p.z * smoothstep(0.93 - y, 0, 0.5);
+    p.y += low * 0.014 * Math.cos(theta) + o.slope * p.z * smoothstep(0.93 - y, 0, 0.5) + (o.sag?.(theta, y) ?? 0);
     if (o.walking) v.m = clothMorph(theta, y, true);
     else v.m = clothMorph(theta, y, false);
     o.posture.apply(p);
+    let joined = 0;
+    if (o.holes && !under && y > 1.2) {
+      const a = o.posture.angle(y);
+      away.set(Math.sin(theta), -Math.sin(a) * Math.cos(theta), Math.cos(a) * Math.cos(theta));
+      for (const hole of o.holes) {
+        const rise = hole.lift(p, away);
+        if (!rise) continue;
+        joined = hole.fill;
+        p.addScaledVector(away, rise);
+        // Past the seam it goes down out of sight under the sleeve.
+        const past = hole.offTrunk - hole.offArm;
+        shared.set(i * (cols + 1) + j, { hole, at: p.clone(), near: past > 0 ? 1 : hole.near });
+        if (past > 0) p.addScaledVector(away, -Math.min(rise + 0.01, past * 0.5));
+      }
+    }
     v.x = p.x; v.y = p.y; v.z = p.z;
     const uv = o.uv?.(theta, y);
     v.u = uv ? uv[0] : (theta / TAU) * 4;
     v.v = uv ? uv[1] : y / LINEN_TILE;
     const c = o.tint?.(y, theta) ?? WHITE;
-    const k = d.shade * (under ? 0.5 : 1);
+    const k = d.shade * (under ? 0.5 : 1) * (1 - 15 * joined);
     // Shade in linen is warm, because the light in a fold has bounced off cloth.
     v.r = c[0] * k; v.g = c[1] * k * lerp(0.975, 1, k); v.b = c[2] * k * lerp(0.93, 1, k);
-  }, closed ? { closed } : { outward: undefined });
+  }, {
+    closed,
+    normal: (i, j, n) => {
+      const on = shared.get(i * (cols + 1) + j);
+      return on ? on.hole.ease(on.at, smoothstep(on.near, 0, 0.5), n) : n;
+    },
+  });
 }
 
 interface ArmPath { points: V3[]; shoulder: V3; elbow: V3; wrist: V3 }
+/** Steps along the path of an arm. A sleeve picks its rows from them. */
+const ARM_STEPS = 120;
 
 /** Two-bone reach from shoulder to wrist. The elbow bends towards `pole`. */
 function reach(shoulder: V3, wristTarget: V3, pole: V3, steps: number): ArmPath {
@@ -1707,82 +2164,299 @@ function reach(shoulder: V3, wristTarget: V3, pole: V3, steps: number): ArmPath 
   const bend = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
   const elbow = shoulder.clone().addScaledVector(dir, a).addScaledVector(bend, h);
   const side = Math.sign(shoulder.x) || 1;
-  const inside = shoulder.clone().add(v3(-side * 0.055, -0.004, 0));
+  const inside = shoulder.clone().add(v3(-side * 0.055, 0.006, 0));
   const up = elbow.clone().sub(shoulder).normalize();
   const down = wrist.clone().sub(elbow).normalize();
   const r = 0.085;
   const path = new THREE.CurvePath<V3>();
   const start = shoulder.clone().addScaledVector(up, 0.06);
-  path.add(new THREE.QuadraticBezierCurve3(inside, shoulder.clone().add(v3(side * 0.01, 0.012, 0)), start));
+  path.add(new THREE.QuadraticBezierCurve3(inside, shoulder.clone().add(v3(side * 0.01, 0.004, 0)), start));
   path.add(new THREE.LineCurve3(start, elbow.clone().addScaledVector(up, -r)));
   path.add(new THREE.QuadraticBezierCurve3(elbow.clone().addScaledVector(up, -r), elbow.clone().addScaledVector(up, -0.01).addScaledVector(down, 0.01), elbow.clone().addScaledVector(down, r)));
   path.add(new THREE.LineCurve3(elbow.clone().addScaledVector(down, r), wrist));
   return { points: path.getSpacedPoints(steps), shoulder, elbow, wrist };
 }
 
-interface SleeveOptions { readonly detail: Detail; readonly seed: number; readonly tint?: RGB; readonly cuff?: RGB; readonly wide?: number }
+interface SleeveOptions {
+  readonly detail: Detail;
+  readonly seed: number;
+  readonly cuff?: RGB;
+  readonly wide: number;
+  /** The sleeve is sewn to the tunic. Otherwise it comes out from under a Me'il. */
+  readonly sewn: boolean;
+}
 
-/** A linen sleeve over the deltoid, upper arm, elbow and forearm, sagging under its own weight. */
-function drapeSleeve(sculpt: Sculpt, arm: ArmPath, o: SleeveOptions): void {
-  // The cuff ends just above the wrist bone.
-  const n = Math.round((arm.points.length - 1) * 0.965);
-  const frames = transportFrames(arm.points);
+/** Radius of the cloth around an arm, for a sleeve of this width. The shoulder slopes on into the arm on top. */
+const linenAround = (wide: number) => (t: number, up: number): number => {
+  const f = Math.min(1, t / CUFF);
+  return sleeveRadius(f) * lerp(1, wide, smoothstep(f, 0.2, 0.8)) * (1 - 0.12 * smoothstep(up, 0.2, 1) * (1 - smoothstep(f, 0.12, 0.3)));
+};
+
+/** Radius of the cloth around an arm, from the shoulder to the wrist. */
+const sleeveRadius = curve([[0, 0.05], [0.06, 0.0545], [0.13, 0.0572], [0.2, 0.0565], [0.32, 0.0535], [0.46, 0.05], [0.56, 0.0495], [0.75, 0.0462], [0.9, 0.0438], [1, 0.0442]]);
+/** A sleeve ends just above the wrist bone, at this part of the path of the arm. */
+const CUFF = 0.965;
+
+/** Where a point near the shoulders of a posed man lies on the upright body. */
+function uprightAt(p: V3, posture: Posture): V3 {
+  const base = posture.apply(v3(0, SHOULDER.y, 0));
+  const a = posture.angle(SHOULDER.y);
+  return v3(p.x, SHOULDER.y + (p.y - base.y) * Math.cos(a) + (p.z - base.z) * Math.sin(a), (p.z - base.z) * Math.cos(a) - (p.y - base.y) * Math.sin(a));
+}
+
+/** Cloth does not follow the sharp corner between arm and trunk. It leaves both over this distance. */
+const ARMPIT = 0.06;
+
+/**
+ * The place where the cloth around an arm meets that of the trunk. Near it both lie on one smooth surface, so
+ * they run into each other without a step or a corner, in every pose.
+ */
+class Armhole {
+  /** How far the last point measured stands off the cloth of the arm and off that of the trunk. Negative inside. */
+  offArm = 0;
+  offTrunk = 0;
+  /** 1 in the corner, and 0 where the two cloths no longer affect each other. */
+  near = 0;
+  /** Distance over which they affect each other there. */
+  private span = 0;
+  /** How deep the corner is filled at that point. Little light reaches it. */
+  get fill(): number { return (this.span * this.near ** 2) / 4; }
+  /** The middle of the arm at the last `ring`, the direction from it and that of the arm. */
+  readonly middle = new THREE.Vector3();
+  readonly dir = new THREE.Vector3();
+  readonly tangent = new THREE.Vector3();
+  private readonly frames: readonly Frame[];
+  private readonly at = new THREE.Vector3();
+  private readonly step = new THREE.Vector3();
+
+  constructor(
+    readonly arm: ArmPath,
+    private readonly posture: Posture,
+    /** Radius of the cloth around the arm. `up` is 1 on top, where the shoulder slopes on into the arm. */
+    readonly around: (t: number, up: number) => number,
+    /** How far the cloth of the trunk stands off the body. */
+    private readonly trunk: (theta: number, y: number) => number,
+    private readonly corner: number,
+  ) {
+    this.frames = transportFrames(arm.points);
+  }
+
+  /** Go to the part `t` of the arm and the angle `a` around it. Returns the radius of the cloth there. */
+  ring(t: number, a: number): number {
+    const { points } = this.arm;
+    const at = clamp(t, 0, 1) * (points.length - 1);
+    const k = Math.min(points.length - 2, Math.floor(at));
+    const f = at - k;
+    const { side, up, tangent } = this.frames[k]!;
+    const next = this.frames[k + 1]!;
+    this.middle.lerpVectors(points[k]!, points[k + 1]!, f);
+    this.tangent.lerpVectors(tangent, next.tangent, f).normalize();
+    this.dir.lerpVectors(side, next.side, f).multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a) * (1 - f)).addScaledVector(next.up, Math.sin(a) * f).normalize();
+    return this.around(t, this.dir.y);
+  }
+
+  /** Distance of a point from the common surface. */
+  measure(p: V3): number {
+    const { points } = this.arm;
+    const { at, step } = this;
+    const last = points.length - 1;
+    this.offArm = Infinity;
+    for (let i = 0; i < last / 2; i += 2) {
+      const from = points[i]!;
+      step.subVectors(points[i + 2]!, from);
+      const f = clamp(at.subVectors(p, from).dot(step) / step.lengthSq(), 0, 1);
+      at.addScaledVector(step, -f);
+      const far = at.length();
+      const up = at.y / Math.max(far, 1e-4);
+      const t = (i + 2 * f) / last;
+      const d = far - this.around(t, up);
+      if (d >= this.offArm) continue;
+      this.offArm = d;
+      // On top the shoulder runs on into the arm, and little is left to bridge. Below the armpit the arm only lies against the ribs.
+      this.span = this.corner * lerp(1, 0.28, smoothstep(up, 0, 0.65)) * (1 - smoothstep(t, 0.22, 0.4));
+    }
+    const { x, y, z } = uprightAt(p, this.posture);
+    const far = ((Math.abs(x) / torsoWidth(y)) ** (2 / 0.88) + (Math.abs(z) / (z > 0 ? torsoFront(y) : torsoBack(y))) ** (2 / 0.88)) ** 0.44;
+    this.offTrunk = (1 - 1 / Math.max(far, 0.05)) * Math.hypot(x, z) - this.trunk(bearing(x, y, z), y);
+    const both = Math.max(0, this.span - Math.abs(this.offArm - this.offTrunk));
+    this.near = this.span ? both / this.span : 0;
+    return Math.min(this.offArm, this.offTrunk) - (both * this.near) / 4;
+  }
+
+  /** How far a point on one of the two cloths has to go along `dir` to lie on the common surface. */
+  lift(p: V3, dir: V3): number {
+    if (!this.corner || p.x * this.arm.shoulder.x < 0) return 0;
+    const q = new THREE.Vector3();
+    const off = (far: number): number => this.measure(q.copy(p).addScaledVector(dir, far));
+    if (off(0) > -1e-5) return 0;
+    let low = 0;
+    let high = this.corner * 0.27;
+    for (let k = 0; k < 9; k++) {
+      const mid = (low + high) / 2;
+      if (off(mid) < 0) low = mid;
+      else high = mid;
+    }
+    off(high);
+    return high;
+  }
+
+  /** Where the arm first comes out of the trunk, at an angle around it. */
+  start(a: number): number {
+    const steps = this.arm.points.length - 1;
+    const p = new THREE.Vector3();
+    const end = Math.round(steps * 0.28);
+    let before = 0;
+    for (let k = 0; k <= end; k++) {
+      const r = this.ring(k / steps, a);
+      this.measure(p.copy(this.middle).addScaledVector(this.dir, r));
+      // On the common surface both stand off by a quarter of the span.
+      this.measure(p.addScaledVector(this.dir, this.span / 4));
+      const s = this.offTrunk - this.offArm;
+      if (s >= 0) return k ? (k - s / (s - before)) / steps : 0;
+      before = s;
+    }
+    return end / steps;
+  }
+
+  /** The point where the arm comes out of the trunk, at an angle around it. */
+  edge(a: number): V3 {
+    const r = this.ring(this.start(a), a);
+    return this.middle.clone().addScaledVector(this.dir, r);
+  }
+
+  /** Turn a normal towards that of the common surface at `p`. */
+  ease(p: V3, share: number, normal: V3): V3 {
+    if (!share) return normal;
+    const q = new THREE.Vector3();
+    const slope = (x: number, y: number, z: number): number => this.measure(q.set(p.x + x, p.y + y, p.z + z)) - this.measure(q.set(p.x - x, p.y - y, p.z - z));
+    const h = 0.0015;
+    const common = v3(slope(h, 0, 0), slope(0, h, 0), slope(0, 0, h)).normalize();
+    return normal.lerp(common, share).normalize();
+  }
+}
+
+/**
+ * A linen sleeve over the shoulder, upper arm, elbow and forearm, sagging under its own weight. It is woven
+ * apart and sewn to the tunic (Rambam, Klei HaMikdash 8:16).
+ */
+function drapeSleeve(sculpt: Sculpt, hole: Armhole, o: SleeveOptions): void {
+  const { tier } = o.detail;
+  const { arm, middle, dir, tangent } = hole;
+  const last = arm.points.length - 1;
   const cols = o.detail.sleeveCols;
-  const wide = o.wide ?? 1;
-  const radius = curve([[0, 0.054], [0.08, 0.0625], [0.16, 0.0635], [0.3, 0.056], [0.46, 0.0495], [0.56, 0.0485], [0.75, 0.0445], [0.9, 0.0415], [1, 0.0425]]);
   const lengths = [0];
-  for (let i = 1; i <= n; i++) lengths.push(lengths[i - 1]! + arm.points[i]!.distanceTo(arm.points[i - 1]!));
-  const total = lengths[n]!;
-  let elbowAt = 0;
-  let best = Infinity;
-  arm.points.forEach((p, i) => { const d = p.distanceToSquared(arm.elbow); if (d < best) { best = d; elbowAt = lengths[i]!; } });
+  for (let i = 1; i <= last; i++) lengths.push(lengths[i - 1]! + arm.points[i]!.distanceTo(arm.points[i - 1]!));
+  const total = lengths[last]! * CUFF;
+  let elbow = 0;
+  arm.points.forEach((p, i) => { if (p.distanceToSquared(arm.elbow) < arm.points[elbow]!.distanceToSquared(arm.elbow)) elbow = i; });
+  const elbowAt = lengths[elbow]!;
   const inner = arm.shoulder.clone().add(arm.wrist).multiplyScalar(0.5).sub(arm.elbow).normalize();
-  const bendAmount = 1 - clamp(arm.shoulder.distanceTo(arm.wrist) / (ARM_UPPER + ARM_FORE), 0, 1);
-  const dir = new THREE.Vector3();
-  const cuff = o.cuff;
-  const cuffRow = Math.round(n * 0.94);
-  const rows = n + by(o.detail, 3, 2, 1, 0) + (cuff ? 1 : 0);
-  sculpt.grid(rows, cols, (row, j, v) => {
-    // A coloured cuff needs a doubled row, so its edge is sharp.
-    let i = row;
-    let coloured = false;
-    if (cuff && row > cuffRow) { i = row - 1; coloured = true; }
-    const under = Math.max(0, i - n);
-    const k = under ? Math.max(0, n - (under - 1) * 2) : i;
-    const f = frames[k]!;
-    const t = lengths[k]! / total;
+  const bent = smoothstep(1 - arm.shoulder.distanceTo(arm.wrist) / (ARM_UPPER + ARM_FORE), 0, 0.3);
+
+  // Each column begins where the arm comes out of the trunk there. Further down the rows lie square to the arm.
+  const square = 0.45;
+  const first = Array.from({ length: cols }, (_, j) => (tier < 3 ? hole.start((j / cols) * TAU) / CUFF : 0));
+  const from = Array.from({ length: cols + 1 }, (_, j) => {
+    // Smooth, and never later than the arm comes out.
+    const at = (k: number): number => Math.min(...[-1, 0, 1].map((n) => first[(j + k + n + cols) % cols]!));
+    return Math.max(0, (at(-1) + 2 * at(0) + at(1)) / 4 - (o.sewn ? 0 : 0.03));
+  });
+  // Rows lie closer where the cloth bunches: in the bend of the elbow, at the cuff and at the armhole.
+  type Row = { f: number; under?: number; dyed?: boolean; tuck?: number };
+  const rows: Row[] = spread(o.detail.sleeveRows, (f) =>
+    1 + 1.9 * bell(f * total, elbowAt, 0.085) + 1.1 * bell(f, 1, 0.08) + 0.9 * bell(f, 0.05, 0.1)).map((f) => ({ f }));
+  if (o.cuff) {
+    // A coloured cuff begins at a doubled row, so its edge is sharp.
+    const edge = Math.max(1, rows.findIndex(({ f }) => f > 0.93));
+    const { f } = rows[edge]!;
+    for (const row of rows.slice(edge)) row.dyed = true;
+    rows.splice(edge, 0, { f });
+  }
+  for (let k = 1; k <= by(o.detail, 3, 2, 1, 0); k++) rows.push({ f: Math.max(0, 1 - (k - 1) * 0.05), under: k, dyed: !!o.cuff });
+  if (o.sewn && tier < 3) {
+    // Behind the seam the cloth goes down under that of the trunk, gently at first, so no edge stands up.
+    if (!tier) rows.splice(1, 0, { f: 0.011 });
+    rows.unshift({ f: 0, tuck: 2 }, { f: 0, tuck: 1 });
+  }
+
+  const p = new THREE.Vector3();
+  const q = new THREE.Vector3();
+  const shared = new Map<number, { at: V3; near: number }>();
+  /** Folds too fine for the rows of this detail level are only shaded. */
+  const depth = by(o.detail, 1, 0.75, 0.35, 0);
+  sculpt.grid(rows.length - 1, cols, (row, j, v) => {
+    const { f, under = 0, dyed = false, tuck = 0 } = rows[row]!;
+    const t = f < square ? lerp(from[j]!, square, f / square) : f;
     const a = (j / cols) * TAU;
-    dir.copy(f.side).multiplyScalar(Math.cos(a)).addScaledVector(f.up, Math.sin(a));
-    const flat = Math.sqrt(Math.max(0, 1 - f.tangent.y ** 2));
+    let r = hole.ring(t * CUFF, a);
+    const k = Math.min(last - 1, Math.floor(t * CUFF * last));
+    const along = lerp(lengths[k]!, lengths[k + 1]!, t * CUFF * last - k);
+    const flat = Math.sqrt(Math.max(0, 1 - tangent.y ** 2));
     const below = Math.max(0, -dir.y) * flat;
-    let r = radius(t) * lerp(1, wide, smoothstep(t, 0.2, 0.8));
-    // Bunched folds inside the bent elbow, and long diagonal folds elsewhere.
-    const s = lengths[k]! - elbowAt;
-    const insideElbow = smoothstep(dir.dot(inner), -0.2, 0.8);
-    const bunch = crest(s * 235 + 1.3 * Math.sin(a * 2 + o.seed)) * Math.exp(-((s / 0.072) ** 2)) * insideElbow * (0.35 + bendAmount * 1.7);
-    const spiral = crest(2 * a + lengths[k]! * 29 + o.seed * 2 + Math.sin(lengths[k]! * 13)) * smoothstep(t, 0.12, 0.4);
-    const fine = Math.sin(5 * a - lengths[k]! * 46 + o.seed) * smoothstep(t, 0.1, 0.35);
-    r += 0.0058 * bunch + 0.0034 * spiral + 0.0016 * fine;
-    const sag = 0.024 * below ** 1.4 * smoothstep(t, 0.15, 0.85) * wide;
-    const tuck = under ? 0.0045 : 0;
-    const p = arm.points[k]!;
-    v.x = p.x + dir.x * (r - tuck);
-    v.y = p.y + dir.y * (r - tuck) - sag;
-    v.z = p.z + dir.z * (r - tuck);
+
+    // The bent elbow crushes the cloth on its inner side. From there folds fan out around the arm.
+    const s = along - elbowAt;
+    const cos = clamp(dir.dot(inner) / Math.max(0.2, Math.sqrt(Math.max(0, 1 - tangent.dot(inner) ** 2))), -1, 1);
+    const turn = q.crossVectors(inner, dir).dot(tangent);
+    const arc = Math.acos(cos) * 0.052;
+    const reach = Math.hypot(s, arc);
+    const fan = crest(Math.atan2(s, arc + 0.006) * 9.5 + 1.5 * turn + o.seed) * smoothstep(reach, 0.006, 0.034) * Math.exp(-((reach / 0.105) ** 2));
+    const crushed = crest(s * 190 + 2.2 * turn) * Math.exp(-((arc / 0.04) ** 2) - (s / 0.05) ** 2);
+    const bunch = (0.9 * fan + 0.75 * crushed) * lerp(0.25, 1, bent);
+    // Long slanting folds run down the upper arm and along the forearm, and hang lower under it.
+    const calm = 1 - 0.7 * bent * Math.exp(-((s / 0.07) ** 2));
+    const spiral = crest(2 * a + along * 25 + o.seed * 2 + 1.3 * Math.sin(along * 12 + o.seed) + 0.5 * Math.sin(3 * a)) * smoothstep(t, 0.12, 0.34) * calm;
+    const fine = Math.sin(5 * a - along * 41 + o.seed + 1.1 * Math.sin(along * 23)) * smoothstep(t, 0.12, 0.35) * calm;
+    // The cuff is gathered a little.
+    const gather = crest(8 * a + o.seed + 1.5 * Math.sin(2 * a)) * smoothstep(t, 0.76, 1);
+    let joined = 0;
+    let filled = 0;
+    let free = 1;
+    if (o.sewn && tier < 3 && t < 0.5) {
+      hole.measure(p.copy(middle).addScaledVector(dir, r));
+      // The seam holds the cloth flat.
+      free = lerp(smoothstep(hole.offTrunk, 0.004, 0.06), 1, smoothstep(t, 0.3, 0.5));
+      joined = hole.lift(p, dir);
+      filled = joined && hole.fill;
+      if (joined) shared.set(row * (cols + 1) + j, { at: p.addScaledVector(dir, joined).clone(), near: hole.offTrunk < hole.offArm ? 1 : hole.near });
+      // It lies on top of the cloth of the trunk.
+      r += 0.0008 * (1 - smoothstep(f, 0.01, 0.08));
+    }
+    r += joined + free * depth * (0.0092 * bunch + 0.0052 * spiral + 0.0021 * fine + 0.0014 * gather);
+    const sag = 0.03 * below ** 1.4 * smoothstep(t, 0.15, 0.82) * o.wide * (1 + 0.16 * spiral) * free;
+    r -= under ? 0.0032 : [0, 0.0022, 0.012][tuck]!;
+    const back = [0, 0.006, 0.01][tuck]!;
+    v.x = middle.x + dir.x * r - tangent.x * back;
+    v.y = middle.y + dir.y * r - tangent.y * back - sag;
+    v.z = middle.z + dir.z * r - tangent.z * back;
     v.u = (a / TAU) * 1.5;
-    v.v = lengths[k]! / LINEN_TILE;
-    let shade = 1 - 0.34 * smoothstep(-bunch, 0.05, 0.8) - 0.2 * smoothstep(-spiral, 0, 1) - 0.16 * below;
-    if (under) shade *= 0.45;
-    const c = coloured ? cuff! : o.tint ?? WHITE;
+    v.v = along / LINEN_TILE;
+    let shade = (1 - 0.42 * free * smoothstep(-bunch, 0.02, 0.75)) * (1 - 0.24 * free * smoothstep(-spiral, 0, 1)) * (1 - 0.06 * smoothstep(-gather, 0, 1))
+      * (1 - 0.18 * below) * (1 - 15 * filled);
+    if (tier < 2) shade *= 1 - 0.16 * bell(t, 0.955, 0.006);
+    if (under) shade *= under === 1 ? 0.85 : 0.45;
+    const c = dyed ? o.cuff! : WHITE;
     v.r = c[0] * shade; v.g = c[1] * shade * lerp(0.975, 1, shade); v.b = c[2] * shade * lerp(0.93, 1, shade);
-  }, { closed: true });
+  }, {
+    closed: true,
+    normal: (row, j, n) => {
+      const on = shared.get(row * (cols + 1) + j);
+      return on ? hole.ease(on.at, smoothstep(on.near, 0, 0.5), n) : n;
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Avnet
 // ---------------------------------------------------------------------------
 
-/** The wound sash: overlapping folded layers, a knot and two hanging ends with fringes. */
+/** Where the hanging ends take their stripes from the embroidery. Every winding shows the same band. */
+const AVNET_STRIPES = { from: 0.665, width: 0.17 } as const;
+
+/**
+ * The sash: one band three fingers wide, wound over itself many times (Rambam, Klei HaMikdash 8:19), with a
+ * knot and two hanging ends.
+ */
 function wrapAvnet(sculpt: Sculpt, o: {
   posture: Posture; detail: Detail; seed: number; walking: boolean; slope: number; ends: readonly [number, number]; out?: number;
   /** The ends hang under a Me'il, so they follow the pleats closely. */
@@ -1790,64 +2464,72 @@ function wrapAvnet(sculpt: Sculpt, o: {
 }): void {
   const p = new THREE.Vector3();
   const { tier } = o.detail;
-  const cols = o.detail.wrap;
+  const cols = by(o.detail, 64, 36, 12, 8);
   // Far away the windings are one band.
-  const layers = tier < 3 ? 6 : 1;
+  const layers = by(o.detail, 6, 6, 4, 1);
   const raise = o.out ?? 0;
-  const rows = by(o.detail, 5, 3, 2, 2);
+  const rows = by(o.detail, 8, 4, 2, 2);
+  /** The last windings lie in the middle, on top of the first. */
+  const order = [0, 3, 5, 4, 2, 1];
   // Under a Me'il only the hanging ends come into sight.
   for (let k = 0; k < (o.under ? 0 : layers); k++) {
-    const mid = layers > 1 ? lerp(1.078, 1.186, k / (layers - 1)) : 1.132;
-    const tilt = (k % 2 ? 1 : -1) * (0.0055 + 0.002 * Math.sin(k * 2.1 + o.seed));
-    const half = layers > 1 ? 0.0172 : 0.07;
-    const lift = 0.0075 + (k % 2 ? 0.0035 : 0) + raise;
+    const mid = layers > 1 ? lerp(1.09, 1.172, k / (layers - 1)) : 1.132;
+    const turn = k * 2.4 + o.seed;
+    const tilt = 0.0062 + 0.0028 * Math.sin(k * 2.1 + o.seed);
+    const half = layers > 1 ? 1.5 * ETZBA : 0.07;
+    const lift = raise + (layers > 1 ? 0.0035 + 0.0021 * order[k]! : 0.0105);
     sculpt.grid(rows, cols, (i, j, v) => {
-      const s = (i / rows) * 2 - 1;
+      // Two rows at each edge give the cloth its thickness.
+      const s = tier < 2 ? Math.sin(((i / rows) * 2 - 1) * (Math.PI / 2)) : (i / rows) * 2 - 1;
       const theta = (j / cols) * TAU - Math.PI;
-      const wander = 0.0022 * Math.sin(2 * theta + k * 1.9 + o.seed) + 0.0012 * Math.sin(5 * theta + k);
-      const y = mid + tilt * Math.cos(theta + 0.6) + wander - s * half;
-      const round = Math.sqrt(Math.max(0, 1 - s ** 4));
-      const crease = 0.0011 * Math.sin(s * 5 + theta * 2 + k) + 0.0008 * Math.sin(9 * theta + k * 2.3);
-      garmentPoint(theta, y, lift + 0.0062 * round + crease, p);
+      const wander = 0.0026 * Math.sin(2 * theta + k * 1.9 + o.seed) + 0.0013 * Math.sin(5 * theta + k);
+      const y = mid + tilt * Math.cos(theta - turn) + wander - s * half;
+      const edge = Math.sqrt(Math.max(0, 1 - Math.abs(s) ** 12));
+      // It is pulled tight, so it creases along its length.
+      const crease = crest(s * 5.4 + 1.1 * Math.sin(theta * 2 + turn) + 0.6 * Math.sin(theta * 5 + k));
+      garmentPoint(theta, y, lift + 0.0034 * edge + (tier < 2 ? 0.0013 * crease : 0), p);
       v.m = clothMorph(theta, y, o.walking);
       o.posture.apply(p);
       v.x = p.x; v.y = p.y; v.z = p.z;
       v.u = (theta / TAU) * 3 + k * 0.37;
-      v.v = [0.655, 0.805, 0.46, 0.215, 0.655, 0.805][k]! + (s * 0.5 + 0.5) * 0.115;
-      const shade = 0.5 + 0.5 * round ** 0.7;
-      v.r = v.g = v.b = shade;
+      v.v = AVNET_STRIPES.from + (s * 0.5 + 0.5) * AVNET_STRIPES.width;
+      v.r = v.g = v.b = (0.45 + 0.55 * edge) * (0.82 + 0.18 * smoothstep(crease, -0.9, 0.3));
     }, { closed: true });
   }
   // Knot, a little to the left of the front.
-  const knot = o.posture.apply(v3(0.035, 1.12, torsoZ(0.035, 1.12, true, 0.022 + raise)));
+  const knot = o.posture.apply(v3(0.035, 1.124, torsoZ(0.035, 1.124, true, 0.0225 + raise)));
   if (!o.under) {
-    // The sash passes over itself once, as a folded loop.
-    const loop = by(o.detail, 12, 7, 4, 2);
-    const fold = by(o.detail, 8, 4, 2, 1);
+    // The last turn comes up behind the windings, over them and back under, and pulls them together.
+    const loop = by(o.detail, 16, 9, 4, 2);
+    const fold = by(o.detail, 12, 6, 2, 1);
     sculpt.grid(loop, fold, (i, j, v) => {
       const f = (i / loop) * 2 - 1;
       const c = (j / fold) * 2 - 1;
-      const narrow = 0.0235 * (1 - 0.22 * Math.cos(f * Math.PI * 0.5));
-      const x = c * narrow + 0.004 * f;
-      const bulge = 0.0165 * Math.sqrt(Math.max(0, 1 - f * f)) * (1 - 0.35 * c ** 4) + 0.0016 * Math.cos(c * 9 + f * 2);
-      v.x = knot.x + x + 0.008 * f; v.y = knot.y - f * 0.041 + x * 0.12; v.z = knot.z - 0.011 + bulge;
-      v.u = f * 0.16; v.v = 0.655 + (c * 0.5 + 0.5) * 0.17;
+      const narrow = 0.0255 * (1 - 0.3 * Math.cos(f * Math.PI * 0.5));
+      const pleat = crest(c * 7.2 + f * 1.4);
+      const x = c * narrow + 0.005 * f;
+      const bulge = 0.0195 * Math.sqrt(Math.max(0, 1 - f * f)) * (1 - 0.6 * c ** 6) + (tier < 2 ? 0.0019 * pleat * Math.sqrt(1 - f * f) : 0);
+      v.x = knot.x + x + 0.008 * f; v.y = knot.y - f * 0.053 + x * 0.12; v.z = knot.z - 0.0135 + bulge;
+      v.u = f * 0.2; v.v = AVNET_STRIPES.from + (c * 0.5 + 0.5) * AVNET_STRIPES.width;
       v.m = clothMorph(0.25, 1.12, o.walking);
-      v.r = v.g = v.b = (0.55 + 0.45 * Math.sqrt(1 - f * f)) * (0.86 + 0.14 * Math.cos(c * 9 + f * 2));
+      v.r = v.g = v.b = (0.42 + 0.58 * Math.sqrt(1 - f * f)) * (0.74 + 0.26 * smoothstep(pleat, -1, 0.2)) * (1 - 0.4 * c ** 8);
     }, { outward: v3(0, 0, 1) });
   }
 
   // Hanging ends.
   o.ends.forEach((bottom, e) => {
     const x0 = 0.02 + e * 0.038;
-    const lengthRows = by(o.detail, 18, 10, 6, 2);
-    const across = by(o.detail, 7, 4, 2, 1);
-    const width = 0.052;
-    const top = 1.125;
+    const lengthRows = by(o.detail, 24, 12, 6, 2);
+    const across = by(o.detail, 8, 4, 2, 1);
+    const width = 3 * ETZBA;
+    const top = 1.112;
     const at = (f: number, c: number, out: V3): number => {
       const y = lerp(top, bottom, f);
-      const x = x0 + (e ? 0.016 : -0.012) * f + 0.004 * Math.sin(f * 5 + o.seed + e) + c * width * lerp(0.36, 0.5, smoothstep(f, 0, 0.3));
-      const ripple = 0.0055 * Math.sin(c * 2.6 + f * 3.2 + e * 2) * smoothstep(f, 0.05, 0.4) + 0.0035 * Math.sin(f * 11 + c * 1.4 + o.seed);
+      // They come out from under the knot side by side.
+      const x = lerp(0.032 + e * 0.008, x0, smoothstep(f, 0, 0.16)) + (e ? 0.016 : -0.012) * f + 0.004 * Math.sin(f * 5 + o.seed + e) * smoothstep(f, 0, 0.1)
+        + c * width * lerp(0.2, 0.5, smoothstep(f, 0.01, 0.24));
+      const gather = tier < 2 ? 0.0035 * crest(c * 6 + e) * (1 - smoothstep(f, 0.02, 0.3)) : 0;
+      const ripple = 0.0062 * Math.sin(c * 2.6 + f * 3.2 + e * 2) * smoothstep(f, 0.05, 0.4) + 0.004 * Math.sin(f * 11 + c * 1.4 + o.seed) + gather;
       // Rest on the crest of the pleats.
       if (o.under) {
         const theta = Math.asin(clamp((x / torsoWidth(Math.max(y, 0.05))), -1, 1)) * 1.06;
@@ -1867,34 +2549,30 @@ function wrapAvnet(sculpt: Sculpt, o: {
       const y = at(f, c, p);
       v.m = clothMorph(Math.atan2(x0, 0.14), y, o.walking);
       v.x = p.x; v.y = p.y; v.z = p.z;
-      v.u = y / 0.2 + e * 0.3;
-      v.v = 0.665 + (c * 0.5 + 0.5) * 0.17;
-      const shade = 0.82 + 0.18 * Math.cos(c * 2.2 + f * 3.2 + e * 2);
+      v.u = y / 0.317 + e * 0.3;
+      v.v = AVNET_STRIPES.from + (c * 0.5 + 0.5) * AVNET_STRIPES.width;
+      const shade = (0.82 + 0.18 * Math.cos(c * 2.2 + f * 3.2 + e * 2)) * (1 - 0.45 * (1 - smoothstep(f, 0, 0.07))) * (tier < 2 ? 1 - 0.22 * smoothstep(-crest(c * 6 + e), -0.2, 1) * (1 - smoothstep(f, 0.02, 0.3)) : 1);
       v.r = v.g = v.b = shade;
     }, { outward: v3(0, 0, 1) });
-    // Fringe.
-    const cords = by(o.detail, 15, 9, 4, 0);
-    const knots = tier < 1 ? 3 : 1;
-    const strands = tier < 1 ? 4 : 3;
+    // Fringe: the warp of the band, twisted into cords.
+    const cords = by(o.detail, 26, 12, 4, 0);
+    const bends = by(o.detail, 5, 2, 1, 1);
+    const sides = by(o.detail, 5, 3, 3, 3);
+    const root = new THREE.Vector3();
+    const morph = clothMorph(Math.atan2(x0, 0.14), bottom, o.walking);
     for (let k = 0; k < cords; k++) {
-      const c = ((k + 0.5) / cords) * 2 - 1;
-      const root = new THREE.Vector3();
-      at(1, c, root);
-      const path: V3[] = [];
-      for (let i = 0; i <= knots; i++) {
-        const f = i / knots;
-        path.push(v3(root.x + Math.sin(k * 3.7) * 0.004 * f, root.y + 0.003 - 0.052 * f, root.z + Math.cos(k * 2.3) * 0.003 * f));
-      }
+      at(1, ((k + 0.5) / cords) * 2 - 1, root);
       const tone = [0.08, 0.245, 0.43, 0.6][k % 4]!;
-      const morph = clothMorph(Math.atan2(x0, 0.14), bottom, o.walking);
-      const before = path[0]!;
-      sculpt.grid(knots, strands, (i, j, v) => {
-        const a = (j / strands) * TAU;
-        const q = path[i]!;
-        const r = 0.00185 * (15 / cords) ** 0.5 * (1 - 0.35 * (i / knots));
-        v.x = q.x + Math.cos(a) * r; v.y = q.y; v.z = q.z + Math.sin(a) * r;
-        v.u = before.x * 5; v.v = tone + 0.012 * (i / knots); v.m = morph;
-        v.r = v.g = v.b = 0.95 - 0.15 * (i / knots);
+      const length = 0.05 * (0.88 + 0.24 * Math.abs(Math.sin(k * 5.3 + e)));
+      sculpt.grid(bends, sides, (i, j, v) => {
+        const f = i / bends;
+        const a = (j / sides) * TAU;
+        const r = 0.0072 / (cords + 1) ** 0.5 * (1 + 0.16 * Math.sin(f * 17 + a * 2)) * (1 - 0.3 * f);
+        v.x = root.x + (Math.sin(k * 3.7) * 0.0035 + 0.0012 * Math.sin(f * 6 + k)) * f + Math.cos(a) * r;
+        v.y = root.y + 0.003 - length * f;
+        v.z = root.z + (Math.cos(k * 2.3) * 0.0025 + 0.0012 * Math.cos(f * 5 + k * 2)) * f + Math.sin(a) * r;
+        v.u = root.x * 5; v.v = tone + 0.012 * f; v.m = morph;
+        v.r = v.g = v.b = (0.95 - 0.2 * f) * (0.8 + 0.2 * Math.cos(a - 1.2));
       }, { closed: true });
     }
   });
@@ -1931,50 +2609,86 @@ const MITZNEFES: TurbanStyle = {
   from: 0.083, top: 0.195, bands: 10, bandHeight: 0.04, puff: 0.0125, seed: 13,
 };
 
+/** The axis of a turban lies a little behind that of the head. */
+const TURBAN_Z = -0.0075;
+
+/**
+ * One linen winding of a turban. The result writes the point at an angle around the head and at `s`, from 1 at
+ * the upper edge of the winding to −1 at the lower one, and returns the swell and the fold of the cloth there.
+ */
+function winding(style: TurbanStyle, k: number, accented = false): (theta: number, s: number, out: { x: number; y: number; z: number }) => { h: number; round: number; fold: number } {
+  const f = k / (style.bands - 1);
+  const mid = lerp(style.from, style.top - 0.017, f);
+  const half = (style.bandHeight / 2) * lerp(1.06, 0.66, f) * (accented ? 0.62 : 1);
+  // Windings cross each other at a slant and sit lower at the nape.
+  const slant = (k % 2 ? 1 : -1) * lerp(0.017, 0.0035, f) * (0.75 + 0.4 * Math.abs(Math.sin(k * 2.7 + style.seed)));
+  const drop = lerp(0.05, 0.004, f ** 0.7);
+  const phase = style.seed + k * 2.4;
+  return (theta, s, out) => {
+    const pinch = 0.95 + (1 - f) * 0.24 * Math.cos(theta + phase) * Math.cos(theta * 0.5) ** 2;
+    const lift = slant * Math.sin(theta) + (1 - 0.85 * f) * (0.0034 * Math.sin(2 * theta + phase) + 0.0013 * Math.sin(5 * theta + phase * 2));
+    const back = drop * ((1 - Math.cos(theta)) / 2);
+    const h = clamp(mid + s * half * pinch, style.from - 0.02, style.top);
+    const round = Math.max(0, 1 - Math.abs(s) ** 2.6) ** 0.55;
+    // Fine folds run along each winding and fade in and out.
+    const fold = crest(s * 10 + 2.2 * Math.sin(theta + phase) + 0.9 * Math.sin(theta * 3 + phase));
+    const swell = (accented ? 0.0024 : -0.002) + style.puff * (1 - 0.35 * f) * round * (0.85 + 0.15 * Math.sin(3 * theta + phase)) + 0.0013 * fold * round;
+    out.x = Math.sin(theta) * (style.side(h) + swell);
+    out.y = h + lift - back;
+    out.z = TURBAN_Z + Math.cos(theta) * (style.deep(h) + swell);
+    return { h, round, fold };
+  };
+}
+
+/** The line of a band drawn tight over the middle of a turban, from the brow to the nape. */
+function overCrown(style: TurbanStyle, from: V3, to: V3, clearance: number): V3[] {
+  /** Angle in the plane of the profile: forwards = 0, then up and over. */
+  const turn = (p: V3): number => euclideanModulo(Math.atan2(p.y - 0.06, p.z) + 1.2, TAU);
+  const rests: V3[] = [];
+  for (let k = 0; k < style.bands; k++) {
+    const at = winding(style, k);
+    for (const theta of [0, Math.PI]) for (let s = -1; s <= 1; s += 0.2) at(theta, s, rests[rests.push(new THREE.Vector3()) - 1]!);
+  }
+  const line: V3[] = [from];
+  for (const p of [...rests.filter((q) => turn(q) > turn(from) && turn(q) < turn(to)).sort((a, b) => turn(a) - turn(b)), to]) {
+    p.x = 0;
+    // Let go of every point that the band would pass over.
+    for (let n = line.length; n > 1; n--) {
+      const [a, b] = [line[n - 2]!, line[n - 1]!];
+      if ((b.z - a.z) * (p.y - b.y) - (b.y - a.y) * (p.z - b.z) > 0) break;
+      line.pop();
+    }
+    line.push(p);
+  }
+  const centre = v3(0, 0.07, 0);
+  const inner = line.slice(1, -1).map((p) => p.addScaledVector(p.clone().sub(centre).normalize(), clearance));
+  return spline([from, ...inner, to], 120);
+}
+
 /** Overlapping linen windings that climb the head, each with its own folds. */
 function wrapTurban(sculpt: Sculpt, style: TurbanStyle, detail: Detail, accent?: RGB, tint: RGB = WHITE): void {
   const cols = detail.wrap;
   const rows = by(detail, 8, 3, 2, 0);
   const capRows = by(detail, 4, 3, 3, 5);
   const far = detail.tier === 3;
-  const centreZ = -0.0075;
-  const surface = (theta: number, h: number, out: number, v: Vertex): void => {
-    v.x = Math.sin(theta) * (style.side(h) + out);
-    v.y = h;
-    v.z = centreZ + Math.cos(theta) * (style.deep(h) + out);
-  };
   // Cap underneath, so no gap between windings shows through.
   sculpt.grid(capRows, cols, (i, j, v) => {
     const h = lerp(style.from - 0.012, style.top, i / capRows);
     const theta = (j / cols) * TAU - Math.PI;
-    surface(theta, h, i === capRows ? 0 : far ? style.puff : -0.001, v);
-    v.y -= 0.05 * ((1 - Math.cos(theta)) / 2) * smoothstep(style.top - h, 0, 0.12);
+    const out = i === capRows ? 0 : far ? style.puff : -0.001;
+    v.x = Math.sin(theta) * (style.side(h) + out);
+    v.y = h - 0.05 * ((1 - Math.cos(theta)) / 2) * smoothstep(style.top - h, 0, 0.12);
+    v.z = TURBAN_Z + Math.cos(theta) * (style.deep(h) + out);
     v.u = (theta / TAU) * 5; v.v = h / 0.11;
     const k = far ? 0.9 : lerp(0.62, 0.9, i / capRows);
     v.r = tint[0] * k; v.g = tint[1] * k * 0.98; v.b = tint[2] * k * 0.95;
   }, { closed: true });
   for (let k = 0; k < (far ? 0 : style.bands); k++) {
-    const f = k / (style.bands - 1);
-    const mid = lerp(style.from, style.top - 0.017, f);
     const accented = accent !== undefined && k === 2;
-    const half = (style.bandHeight / 2) * lerp(1.06, 0.66, f) * (accented ? 0.62 : 1);
-    // Windings cross each other at a slant and sit lower at the nape.
-    const slant = (k % 2 ? 1 : -1) * lerp(0.017, 0.0035, f) * (0.75 + 0.4 * Math.abs(Math.sin(k * 2.7 + style.seed)));
-    const drop = lerp(0.05, 0.004, f ** 0.7);
-    const phase = style.seed + k * 2.4;
+    const at = winding(style, k, accented);
     sculpt.grid(rows, cols, (i, j, v) => {
-      const s = 1 - (i / rows) * 2;
       const theta = (j / cols) * TAU - Math.PI;
-      const pinch = 0.95 + (1 - f) * 0.24 * Math.cos(theta + phase) * Math.cos(theta * 0.5) ** 2;
-      const lift = slant * Math.sin(theta) + (1 - 0.85 * f) * (0.0034 * Math.sin(2 * theta + phase) + 0.0013 * Math.sin(5 * theta + phase * 2));
-      const back = drop * ((1 - Math.cos(theta)) / 2);
-      const h = clamp(mid + s * half * pinch, style.from - 0.02, style.top);
-      const round = Math.max(0, 1 - Math.abs(s) ** 2.6) ** 0.55;
-      // Fine folds run along each winding and fade in and out.
-      const fold = crest(s * 10 + 2.2 * Math.sin(theta + phase) + 0.9 * Math.sin(theta * 3 + phase));
-      const out = (accented ? 0.0024 : -0.002) + style.puff * (1 - 0.35 * f) * round * (0.85 + 0.15 * Math.sin(3 * theta + phase)) + 0.0013 * fold * round;
-      surface(theta, h, out, v);
-      v.y += lift - back;
+      const { h, round, fold } = at(theta, 1 - (i / rows) * 2, v);
       v.u = (theta / TAU) * 5 + k * 0.21;
       v.v = h / 0.11 + k * 0.13;
       const shade = (0.5 + 0.5 * round ** 0.8) * (0.76 + 0.24 * smoothstep(fold, -1, 0.1));
@@ -1995,111 +2709,245 @@ const MEIL_HEM = 0.415;
 /** Clearance of each layer over the Kesones. The Avnet lies under the Me'il. */
 const meilOut = (y: number): number => 0.0145 + 0.0125 * bell(y, 1.13, 0.075);
 const ephodOut = (y: number): number => meilOut(y) + 0.009;
+/** Metres of brocade that one tile of the Ephod weave covers. A thread is a little over a millimetre. */
+const EPHOD_TILE = 0.09;
+
 /** A zeres: half an amah square. */
 const CHOSHEN_SIZE = AMAH / 2;
 const CHOSHEN_Y = 1.268;
-const choshenZ = curve([[1.148, 0.166], [1.268, 0.163], [1.388, 0.145]]);
+const choshenZ = curve([[1.148, 0.163], [1.268, 0.157], [1.388, 0.138]]);
+/** How fast the Choshen curves back towards the ribs. */
+const CHOSHEN_BOW = 1.35;
+/** A point of the Choshen, in metres from the middle of the chest. `lift` is the distance off the cloth. */
+const onChoshen = (x: number, y: number, lift: number, out: V3): V3 => out.set(x, y, choshenZ(y) - x * x * CHOSHEN_BOW + lift);
+/** Width of the embroidered border in the breastplate photograph, as a share of the whole. */
+const CHOSHEN_BORDER = 0.124;
+/** Half the side of a stone of the Choshen, and the distances between their centres, in metres. */
+const STONE_HALF = 0.0152;
+const STONE_PITCH: readonly [across: number, down: number] = [0.059, 0.0447];
 
-/** Centres of the twelve stones in the breastplate photograph, left to right, top to bottom. */
-const STONES: readonly { name: string; x: number; y: number; cut: 'faceted' | 'cabochon' }[] = [
-  'odem', 'pitdah', 'bareket', 'nofech', 'sapir', 'yahalom', 'leshem', 'shevo', 'achlamah', 'tarshish', 'shoham', 'yashfeh',
-].map((name, i) => ({
-  name,
-  x: [264, 512, 762][i % 3]!,
-  y: [202, 408, 618, 824][Math.floor(i / 3)]!,
-  cut: name === 'shevo' || name === 'shoham' || name === 'yashfeh' ? 'cabochon' : 'faceted',
-}));
-const STONE_W = 84 / 1024;
-const STONE_H = 67 / 1024;
+/**
+ * The twelve stones in the order of Shmos 28:17–20, three to a row. `tint` is the colour of light that has
+ * crossed the stone. The minerals are traditional readings and not certain. Shevo (agate), Shoham (onyx)
+ * and Yashfeh (jasper) let no light through, so they are polished tablets.
+ */
+const STONES: readonly { readonly name: string; readonly tint: RGB; readonly cut: 'step' | 'star' | 'tablet' }[] = [
+  { name: 'odem', tint: [0.72, 0.008, 0.028], cut: 'star' },
+  { name: 'pitdah', tint: [0.5, 0.66, 0.018], cut: 'step' },
+  { name: 'bareket', tint: [0.004, 0.36, 0.1], cut: 'step' },
+  { name: 'nofech', tint: [0.21, 0.002, 0.012], cut: 'step' },
+  { name: 'sapir', tint: [0.006, 0.035, 0.58], cut: 'star' },
+  { name: 'yahalom', tint: [0.93, 0.96, 1], cut: 'star' },
+  { name: 'leshem', tint: [0.92, 0.26, 0.008], cut: 'step' },
+  { name: 'shevo', tint: [0.4, 0.21, 0.11], cut: 'tablet' },
+  { name: 'achlamah', tint: [0.26, 0.025, 0.5], cut: 'star' },
+  { name: 'tarshish', tint: [0.1, 0.56, 0.7], cut: 'step' },
+  { name: 'shoham', tint: [0.045, 0.04, 0.042], cut: 'tablet' },
+  { name: 'yashfeh', tint: [0.11, 0.1, 0.05], cut: 'tablet' },
+];
+/** The stone on both shoulders, by its place among the twelve. Shmos 28:9. */
+const SHOHAM = 10;
+/** Share of half a side that a cut corner takes. */
+const CUT_CORNER = 0.24;
+/** Rings of facets from the girdle to the table, and of a polished tablet: [half width, height], for a stone of half width 1. */
+const CROWN: Profile = [[1, 0], [0.83, 0.17], [0.58, 0.3]];
+const CROWN_MID: Profile = [[1, 0], [0.7, 0.27]];
+const TABLET: Profile = [[1, 0], [0.93, 0.11], [0.82, 0.17], [0.45, 0.215], [0, 0.23]];
 
-/** A stone whose UVs point at its own picture in the photograph, so colour and inclusions are real. */
-function setStone(gems: Sculpt, gold: Sculpt, stone: { x: number; y: number; cut: string }, basis: {
-  centre: V3; right: V3; up: V3; normal: V3; halfW: number; halfH: number; rise: number;
-}, detail: Detail): void {
-  const { centre, right, up, normal, halfW, halfH, rise } = basis;
-  const u0 = stone.x / 1024;
-  const v0 = px(stone.y);
-  const at = (a: number, r: number, h: number): V3 => centre.clone()
-    .addScaledVector(right, Math.cos(a) * r * halfW).addScaledVector(up, Math.sin(a) * r * halfH).addScaledVector(normal, h);
-  if (stone.cut === 'faceted') {
-    const n = by(detail, 16, 10, 6, 4);
-    const corner = (k: number, r: number, h: number, half: number): [V3, number, number] => {
-      const a = ((k + half) / n) * TAU;
-      return [at(a, r, h), u0 + Math.cos(a) * r * STONE_W, v0 + Math.sin(a) * r * STONE_H];
-    };
-    const list: [V3, number, number][] = [];
-    for (let k = 0; k < n; k++) {
-      const g = (q: number): [V3, number, number] => corner(q, 1, rise * 0.15, 0);
-      const m = (q: number): [V3, number, number] => corner(q, 0.82, rise * 0.72, 0.5);
-      const t = (q: number): [V3, number, number] => corner(q, 0.58, rise, 0);
-      list.push(g(k), g(k + 1), m(k), m(k), g(k + 1), m(k + 1), m(k), m(k + 1), t(k + 1), t(k), m(k), t(k + 1));
-      list.push(t(k), t(k + 1), [at(0, 0, rise), u0, v0]);
-    }
-    gems.facets(list, centre.clone().addScaledVector(normal, -halfW));
-  } else {
-    const rings = by(detail, 5, 3, 2, 1);
-    const spokes = by(detail, 18, 12, 6, 4);
-    gems.grid(rings, spokes, (i, j, o) => {
-      const r = Math.sin((i / rings) * (Math.PI / 2));
-      const a = (j / spokes) * TAU;
-      const p = at(a, r, rise * 1.1 * Math.cos((i / rings) * (Math.PI / 2)));
-      o.x = p.x; o.y = p.y; o.z = p.z;
-      o.u = u0 + Math.cos(a) * r * STONE_W * 0.97;
-      o.v = v0 + Math.sin(a) * r * STONE_H * 0.97;
-    }, { outward: normal });
-  }
-  // Filigree setting: a raised collar, a twisted wire and granules.
-  const loop = (r: number, h: number, wire: number, segments: number): void => {
-    const path = Array.from({ length: segments + 1 }, (_, k) => {
-      const a = (k / segments) * TAU;
-      return at(a, 1, h).addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r);
-    });
-    gold.tube(path, () => wire, by(detail, 4, 3, 3, 3));
-  };
-  if (detail.tier === 3) return;
-  const seg = by(detail, 16, 10, 6, 0);
-  loop(0.0008, rise * 0.3, 0.0016, seg);
-  if (detail.tier < 2) loop(0.0042, rise * 0.08, 0.0012, seg);
-  if (detail.tier === 0) {
-    const beads = 20;
-    for (let k = 0; k < beads; k++) {
-      const a = (k / beads) * TAU;
-      const p = at(a, 1, rise * 0.22).addScaledVector(right, Math.cos(a) * 0.0027).addScaledVector(up, Math.sin(a) * 0.0027);
-      gold.bead(p.x, p.y, p.z, 0.0013);
-    }
-  }
+/** Corner `k` of a square stone of half width 1. With 8 points or more the corners of the square are cut off. */
+function stoneOutline(k: number, points: number): readonly [x: number, y: number] {
+  const n = points / 4;
+  const y = n === 1 ? -1 : (((k % n) / (n - 1)) * 2 - 1) * (1 - CUT_CORNER);
+  const [c, s] = ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const)[Math.floor(k / n) % 4]!;
+  return [c - s * y, s + c * y];
 }
 
-/** Two gold wires twisted together. */
-function braidedChain(gold: Sculpt, path: readonly V3[], detail: Detail): void {
-  const curve3 = new THREE.CatmullRomCurve3([...path]);
-  const steps = by(detail, 36, 24, 4, 0);
-  // From across a court the braid is one wire.
-  if (detail.tier > 1) {
-    if (steps) gold.tube(curve3.getSpacedPoints(steps), () => 0.003, 3);
+/**
+ * One stone of half width `half`. In the space of `seat` X runs to its right, Y up and Z out of the cloth,
+ * and its girdle lies at `girdle`. The UVs hold the number of the stone and the place on it, and the opacity
+ * of the colour holds the height. `cutStones` reads them.
+ */
+function setStone(gems: Sculpt, index: number, seat: THREE.Matrix4, half: number, girdle: number, detail: Detail): void {
+  const { tint, cut } = STONES[index]!;
+  const { tier } = detail;
+  const at = (x: number, y: number, h: number): V3 => v3(x * half, y * half, girdle + h * half).applyMatrix4(seat);
+  const uv = (x: number, y: number): readonly [number, number] => [index + 0.5 + 0.48 * x, 0.5 + 0.48 * y];
+  if (tier === 3 || cut === 'tablet') {
+    const profile = tier === 3 ? [TABLET[0]!, TABLET[4]!] : tier === 2 ? [TABLET[0]!, TABLET[2]!, TABLET[4]!] : TABLET;
+    const cols = by(detail, 16, 8, 4, 4);
+    gems.grid(profile.length - 1, cols, (i, j, o) => {
+      const [scale, h] = profile[i]!;
+      const [x, y] = stoneOutline(j, cols);
+      const p = at(x * scale, y * scale, h);
+      o.x = p.x; o.y = p.y; o.z = p.z; o.a = h;
+      [o.u, o.v] = uv(x * scale, y * scale);
+      [o.r, o.g, o.b] = tint;
+    }, { closed: true, outward: new THREE.Vector3().setFromMatrixColumn(seat, 2) });
     return;
   }
-  const points = curve3.getSpacedPoints(steps);
-  const frames = transportFrames(points);
-  for (const start of [0, TAU / 3, (TAU / 3) * 2]) {
-    gold.tube(points.map((p, i) => {
-      const a = start + (i / steps) * TAU * 6;
-      return p.clone().addScaledVector(frames[i]!.side, Math.cos(a) * 0.0017).addScaledVector(frames[i]!.up, Math.sin(a) * 0.0017);
-    }), () => 0.0014, by(detail, 4, 3, 3, 3));
+  type Corner = readonly [V3, number, number, number];
+  const n = by(detail, 8, 8, 4, 4);
+  const rings = tier === 2 ? CROWN_MID : CROWN;
+  const corner = (k: number, level: number, between = false): Corner => {
+    const [scale, h] = rings[level]!;
+    const [ax, ay] = stoneOutline(k, n);
+    const [bx, by_] = stoneOutline(between ? k + 1 : k, n);
+    const x = ((ax + bx) / 2) * scale;
+    const y = ((ay + by_) / 2) * scale;
+    return [at(x, y, h), ...uv(x, y), h];
+  };
+  const top = rings.length - 1;
+  const table = rings[top]![1];
+  const list: Corner[] = [];
+  for (let k = 0; k < n; k++) {
+    if (cut === 'star' && tier < 2) {
+      // Triangular facets: the middle ring stands half a step on.
+      list.push(corner(k, 0), corner(k + 1, 0), corner(k, 1, true));
+      list.push(corner(k, 1, true), corner(k + 1, 0), corner(k + 1, 1, true));
+      list.push(corner(k, 1, true), corner(k + 1, 1, true), corner(k + 1, 2));
+      list.push(corner(k, 2), corner(k, 1, true), corner(k + 1, 2));
+    } else {
+      for (let i = 0; i < top; i++) {
+        list.push(corner(k, i), corner(k + 1, i), corner(k + 1, i + 1));
+        list.push(corner(k, i), corner(k + 1, i + 1), corner(k, i + 1));
+      }
+    }
+    list.push(corner(k, top), corner(k + 1, top), [at(0, 0, table), ...uv(0, 0), table]);
+  }
+  gems.facets(list, at(0, 0, -1), tint);
+}
+
+/** How far the girdle of a stone lies above the cloth. */
+const GIRDLE = 0.0008;
+/**
+ * The house of gold around a stone: the stone is square and sunk in gold, which surrounds it "from below and
+ * from its four sides" (Rambam, Klei HaMikdash 9:6, and 9:9 for the shoulders). From the ledge under the
+ * stone over the rim to the flange: [distance out from the girdle, height, light that reaches it].
+ */
+const HOUSE: readonly (readonly [out: number, height: number, light: number])[] = [
+  [-0.0016, 0.0002, 0.3], [0.0002, 0.0008, 0.36], [0.0007, 0.0029, 0.72], [0.0013, 0.0035, 1], [0.0021, 0.003, 1],
+  [0.0025, 0.0011, 0.72], [0.0045, 0.0008, 0.94], [0.0051, -0.0004, 0.6],
+];
+const HOUSE_CORNER = 0.0032;
+
+/** `foot` carries the outer edge further down, where the cloth below is round. */
+function goldHouse(gold: Sculpt, seat: THREE.Matrix4, half: number, detail: Detail, foot = 0): void {
+  const { tier } = detail;
+  if (tier === 3) return;
+  const profile = (tier === 0 ? [0, 1, 2, 3, 4, 5, 6, 7] : tier === 1 ? [1, 3, 5, 6, 7] : [1, 3, 7]).map((i) => HOUSE[i]!);
+  const last = profile.length - 1;
+  /** Points on each rounded corner. */
+  const turn = by(detail, 5, 3, 1, 1);
+  const p = new THREE.Vector3();
+  gold.grid(last, turn * 4, (i, j, v) => {
+    const [out, height, light] = profile[i]!;
+    const quarter = Math.floor(j / turn) % 4;
+    const middle = (quarter + 0.5) * (Math.PI / 2);
+    const a = turn > 1 ? (quarter + (j % turn) / (turn - 1)) * (Math.PI / 2) : middle;
+    const r = (HOUSE_CORNER + out) * (turn > 1 ? 1 : Math.SQRT2);
+    const inner = half - HOUSE_CORNER;
+    p.set(Math.sign(Math.cos(middle)) * inner + Math.cos(a) * r, Math.sign(Math.sin(middle)) * inner + Math.sin(a) * r, height - (i === last ? foot : 0));
+    // Laid flat over the setting, so the grain of the gold is not stretched.
+    v.u = (p.x + height) / 0.2; v.v = (p.y + height) / 0.2;
+    p.applyMatrix4(seat);
+    v.x = p.x; v.y = p.y; v.z = p.z;
+    v.r = v.g = v.b = light;
+  }, { closed: true, outward: new THREE.Vector3().setFromMatrixColumn(seat, 2) });
+  if (tier > 0) return;
+  // Granules soldered around the foot.
+  const grains = 7;
+  for (let k = 0; k < grains * 4; k++) {
+    const f = (((k % grains) + 0.5) / grains) * 2 - 1;
+    const [c, s] = ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const)[Math.floor(k / grains)]!;
+    const side = f * (half + 0.0012);
+    p.set(c * (half + 0.0036) - s * side, s * (half + 0.0036) + c * side, 0.0013).applyMatrix4(seat);
+    gold.bead(p.x, p.y, p.z, 0.00095);
   }
 }
 
-/** Profiles of a golden bell and of a pomegranate, [radius, height] in metres. */
+/** A closed ring of wire in the plane of `a` and `b`. */
+function wireRing(gold: Sculpt, centre: V3, a: V3, b: V3, radius: number, wire: number, detail: Detail): void {
+  const n = by(detail, 16, 10, 0, 0);
+  if (!n) return;
+  gold.tube(Array.from({ length: n + 1 }, (_, k) => {
+    const t = (k / n) * TAU;
+    return centre.clone().addScaledVector(a, Math.cos(t) * radius).addScaledVector(b, Math.sin(t) * radius);
+  }), () => wire, by(detail, 6, 4, 3, 3));
+}
+
+/** Avosos: a thick rope of twisted gold wires, "of pure gold, plaited work" (Shmos 28:22). A collar binds each end. */
+function goldRope(gold: Sculpt, path: readonly V3[], detail: Detail): void {
+  const line = new THREE.CatmullRomCurve3([...path]);
+  // From across a court the rope is one wire.
+  if (detail.tier > 1) {
+    if (detail.tier === 2) gold.tube(line.getSpacedPoints(4), () => 0.0034, 3);
+    return;
+  }
+  const turns = line.getLength() / 0.0125;
+  const steps = Math.ceil(turns * by(detail, 8, 6, 0, 0));
+  const points = line.getSpacedPoints(steps);
+  const frames = transportFrames(points);
+  for (let strand = 0; strand < 3; strand++) {
+    gold.tube(points.map((p, i) => {
+      const a = (strand / 3 + (i / steps) * turns) * TAU;
+      return p.clone().addScaledVector(frames[i]!.side, Math.cos(a) * 0.0021).addScaledVector(frames[i]!.up, Math.sin(a) * 0.0021);
+    }), () => 0.0019, by(detail, 6, 4, 3, 3));
+  }
+  for (const i of [0, steps]) {
+    const { tangent } = frames[i]!;
+    gold.tube([-0.0024, 0.0024].map((d) => points[i]!.clone().addScaledVector(tangent, d)), () => 0.0046, by(detail, 10, 7, 3, 3), { domeStart: true, domeEnd: true });
+  }
+}
+
+/** Twists of a cord in one metre. `spunYarn` draws the plies. */
+const CORD_TWIST = 110;
+/** From these UV columns on, the yarn is a pomegranate or a woven ribbon. */
+const YARN_FRUIT = 10;
+const YARN_BAND = 20;
+/** Twists in one metre of the cords that a ribbon is woven from. */
+const BAND_TWIST = 420;
+
+/** A spun cord. */
+function woolCord(wool: Sculpt, points: readonly V3[], radius: number, detail: Detail, color: RGB): void {
+  let length = 0;
+  for (let i = 1; i < points.length; i++) length += points[i]!.distanceTo(points[i - 1]!);
+  wool.tube(points, () => radius, by(detail, 7, 5, 3, 3), {
+    domeStart: detail.tier < 2, domeEnd: detail.tier < 2, color: () => color, uv: (t, a) => [a / TAU, t * length * CORD_TWIST],
+  });
+}
+
+/** `steps` + 1 points at equal distances along a line of points. */
+function evenly(line: readonly V3[], steps: number): V3[] {
+  const at = [0];
+  for (let i = 1; i < line.length; i++) at.push(at[i - 1]! + line[i]!.distanceTo(line[i - 1]!));
+  let k = 0;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const want = (i / steps) * at[line.length - 1]!;
+    while (k < line.length - 2 && at[k + 1]! < want) k++;
+    return line[k]!.clone().lerp(line[k + 1]!, (want - at[k]!) / (at[k + 1]! - at[k]! || 1));
+  });
+}
+
+/** [radius, height] in metres. */
 type Profile = readonly (readonly [number, number])[];
-const BELL: Profile = [[0, 0.0175], [0.0032, 0.0145], [0.0059, 0.0095], [0.0068, 0.004], [0.0086, 0], [0.0058, 0.005], [0, 0.0125]];
-const BELL_FAR: Profile = [[0, 0.0175], [0.0086, 0]];
-const RIMON: Profile = [[0, 0], [0.0074, 0.003], [0.0101, 0.0095], [0.0074, 0.0163], [0.0028, 0.0195], [0.0038, 0.0224]];
-const RIMON_FAR: Profile = [[0, 0], [0.0101, 0.0098], [0.002, 0.0222]];
+/** A golden bell for a hem of 36 pairs: from its crown to the lip, then back up inside. */
+const BELL: Profile = [
+  [0, 0.0178], [0.0026, 0.0172], [0.0045, 0.0148], [0.0053, 0.0108], [0.006, 0.0062], [0.0074, 0.0022], [0.0091, 0],
+  [0.0084, -0.0004], [0.0062, 0.0038], [0.0048, 0.0098], [0, 0.0135],
+];
+const BELL_NEAR: Profile = [[0, 0.0178], [0.0045, 0.0148], [0.0059, 0.0066], [0.0091, 0], [0.0062, 0.0036], [0, 0.0125]];
+const BELL_MID: Profile = [[0, 0.0178], [0.0091, 0]];
+/** "Like pomegranates that have not opened their mouths" (Rambam, Klei HaMikdash 9:4), so the calyx below is shut. */
+const RIMON: Profile = [
+  [0, -0.0012], [0.0022, -0.0004], [0.0032, 0.001], [0.0068, 0.0028], [0.0098, 0.0075], [0.0102, 0.0118], [0.0078, 0.0172], [0.0036, 0.0202], [0.0016, 0.0222],
+];
+const RIMON_NEAR: Profile = [[0, -0.0012], [0.0032, 0.001], [0.0092, 0.0062], [0.0098, 0.0128], [0.0055, 0.0192], [0.0016, 0.0222]];
+const RIMON_MID: Profile = [[0, 0], [0.0102, 0.0105], [0.002, 0.0222]];
 
 interface Regalia {
   /** Wires, rings and chains of the Ephod. */
   gold: Sculpt;
-  /** Neck binding of the Me'il. */
+  /** Woven neck binding of the Me'il. */
   binding: Sculpt;
   /** Both readings of the hem. Zevachim 88b. */
   bells72: Sculpt;
@@ -2112,7 +2960,10 @@ interface Regalia {
   /** The two stones on the shoulders. */
   shoham: Sculpt;
   ephod: Sculpt;
+  /** Embroidered border and back of the Choshen. */
   choshen: Sculpt;
+  /** Its field between the stones, "like the work of the Ephod". Shmos 28:15. */
+  field: Sculpt;
   techeiles: Sculpt;
   wool: Sculpt;
 }
@@ -2120,86 +2971,112 @@ interface Regalia {
 /** Me'il, Ephod and Choshen, built upright. The caller bends them into the pose. */
 function buildRegalia(detail: Detail, seed: number): Regalia {
   const { tier } = detail;
+  /** Close enough for borders, cords and rings. */
+  const fine = tier < 2;
   /** Sides of a gold wire. */
-  const wireSides = by(detail, 5, 4, 3, 3);
+  const wireSides = by(detail, 6, 4, 3, 3);
   const gold = new Sculpt(3);
   const binding = new Sculpt(3);
   const settings = new Sculpt(3);
-  const gems = new Sculpt();
-  const shoham = new Sculpt();
+  const gems = new Sculpt(3);
+  const shoham = new Sculpt(3);
   const ephod = new Sculpt(3);
-  const choshen = new Sculpt();
+  const choshen = new Sculpt(3);
+  const field = new Sculpt(3);
   const techeiles = new Sculpt(3);
   const wool = new Sculpt(3);
   const upright = new Posture({ lean: 0 });
   const common = { posture: upright, detail, seed, walking: false, slope: 0 };
   const p = new THREE.Vector3();
 
-  // Me'il. It shares the pleats of the Kesones below, so the layers never cross.
-  drapeSheet(techeiles, { ...common, from: 1.466, to: MEIL_HEM, out: meilOut, rows: Math.round(detail.robeRows * 0.8) });
-  const rim = (y: number, out: number, wire: number, target: Sculpt): void => {
-    const n = detail.wrap;
-    target.tube(Array.from({ length: n + 1 }, (_, k) => garmentPoint((k / n) * TAU, y, out, new THREE.Vector3())), () => wire, wireSides);
+  // Me'il. It shares the pleats of the Kesones below, so the layers never cross. Its hem is folded over
+  // into a firm border, which stands a little proud of the wool above it.
+  const borderTop = MEIL_HEM + 0.036;
+  const robeOut = (y: number): number => meilOut(y) + (fine && y < borderTop ? 0.0024 : 0);
+  drapeSheet(techeiles, {
+    ...common, from: 1.466, to: MEIL_HEM, out: robeOut, rows: Math.round(detail.robeRows * 0.85), edges: fine ? [borderTop] : [],
+  });
+  /** A point of the robe at a height, with all its folds. */
+  const onRobe = (theta: number, y: number, out: number): V3 => {
+    const q = garmentPoint(theta, y, pleats(theta, y, seed).out + robeOut(y) + out, new THREE.Vector3());
+    q.y += 0.014 * Math.cos(theta) * (1 - smoothstep(y, 0.03, 0.35));
+    return q;
   };
-  rim(1.4665, meilOut(1.4665) - 0.001, 0.0032, binding);
-  rim(1.461, meilOut(1.461) + 0.0012, 0.0018, binding);
+  /** The same twill at the same scale as on the robe, around a cord of this length. */
+  const twill = (length: number) => (t: number, a: number): readonly [number, number] => [(a / TAU) * 0.05, (t * length) / LINEN_TILE];
+  for (const [y, wire] of tier === 0 ? [[borderTop, 0.0016], [MEIL_HEM + 0.001, 0.0021]] : tier === 1 ? [[MEIL_HEM + 0.001, 0.0022]] : []) {
+    const n = detail.robeCols;
+    techeiles.tube(Array.from({ length: n + 1 }, (_, k) => onRobe((k / n) * TAU, y!, 0.0004)), () => wire!, by(detail, 5, 4, 3, 3), {
+      uv: twill(1.3), color: (_, a) => grey(1.05 + 0.25 * Math.sin(a)),
+    });
+  }
+  const rim = (y: number, out: number, wire: number, target: Sculpt, options?: Parameters<Sculpt['tube']>[3]): void => {
+    const n = detail.wrap;
+    target.tube(Array.from({ length: n + 1 }, (_, k) => garmentPoint((k / n) * TAU, y, out, new THREE.Vector3())), () => wire, wireSides, options);
+  };
+  // "Its opening shall have a binding round about, the work of a weaver." Shmos 28:32.
+  rim(1.4655, meilOut(1.4655) + 0.0002, 0.0042, binding, { uv: twill(0.45), color: () => grey(0.82) });
+  rim(1.458, meilOut(1.458) + 0.0016, 0.0022, binding, { uv: twill(0.45), color: () => grey(1.2) });
 
-  // Golden bells and woven pomegranates, alternating around the hem. `size` is relative to a hem
-  // of 36 pairs. `drop` hangs the bells on longer loops, below and between the fruits.
+  // Golden bells and closed pomegranates around the hem, "a bell and a pomegranate, a bell and a pomegranate".
+  // `size` is relative to a hem of 36 pairs. `drop` hangs the bells below and between the fruits. All stand at
+  // equal distances along the folded edge, so they do not crowd where the cloth folds.
+  const edge = Array.from({ length: 721 }, (_, k) => onRobe((k / 720) * TAU, MEIL_HEM, 0));
   const hem = (pairs: number, size: number, drop: number): [bells: Sculpt, rimonim: Sculpt] => {
     const bells = new Sculpt(3);
     const rimonim = new Sculpt(3);
-    for (let k = 0; k < pairs * 2; k++) {
-      const theta = (k / (pairs * 2)) * TAU;
-      const d = pleats(theta, MEIL_HEM, seed);
-      garmentPoint(theta, MEIL_HEM, d.out + meilOut(MEIL_HEM), p);
-      p.y += 0.014 * Math.cos(theta) * (1 - smoothstep(MEIL_HEM, 0.03, 0.35));
-      const m = clothMorph(theta, MEIL_HEM, false);
-      if (k % 2 === 0) {
+    const sized = (profile: Profile): Profile => profile.map(([r, y]) => [r * size, y * size]);
+    const cup = sized([BELL, BELL_NEAR, BELL_MID, BELL_MID][tier]!);
+    const fruit = sized([RIMON, RIMON_NEAR, RIMON_MID, RIMON_MID][tier]!);
+    const dyes = [TECHEILES, ARGAMAN, TOLAAS];
+    evenly(edge, pairs * 2).slice(1).forEach((q, k) => {
+      const m = clothMorph(bearing(q.x, MEIL_HEM, q.z), MEIL_HEM, false);
+      if (k % 2) {
         bells.rigid = m;
-        const low = p.y - drop;
-        const at = place(p.x, low - 0.02 * size, p.z);
-        bells.turned((tier < 2 ? BELL : BELL_FAR).map(([r, y]) => [r * size, y * size] as const), by(detail, 8, 5, 3, 3), at);
-        if (tier < 2) {
-          bells.bead(p.x, low - 0.0205 * size, p.z, 0.0025 * size);
-          // The loop it hangs from.
-          bells.grid(1, 3, (i, j, v) => {
-            const a = (j / 3) * TAU;
-            v.x = p.x + Math.cos(a) * 0.0012; v.y = i ? p.y + 0.0015 : low - 0.0035 * size; v.z = p.z + Math.sin(a) * 0.0012;
-          }, { closed: true });
-        }
-      } else {
-        rimonim.rigid = m;
-        const colours = [TECHEILES, ARGAMAN, TOLAAS];
-        const sides = by(detail, 10, 6, 4, 3);
-        const turn = k * 0.7;
-        rimonim.turned((tier < 2 ? RIMON : RIMON_FAR).map(([r, y]) => [r * size, y * size] as const),
-          sides, place(p.x, p.y - 0.0225 * size, p.z), {
-            color: (i, a) => {
-              const c = colours[euclideanModulo(Math.floor(((a + turn) / TAU) * 6 + i * 0.34), 3)]!;
-              return mul(c, 1.25 - 0.3 * (i % 2));
-            },
-            radius: (_, a) => 1 + 0.06 * Math.cos(a * 6 + turn),
-          });
+        const low = q.y - drop - 0.0205 * size;
+        // Little light reaches the inside of the cup.
+        const lip = cup.length - (tier ? 3 : 4);
+        bells.turned(cup, by(detail, 10, 6, 3, 3), place(q.x, low, q.z), { color: (i) => grey(fine && i > lip ? 0.3 : 1) });
+        if (!fine) return;
+        // The clapper shows below the lip.
+        if (tier) bells.bead(q.x, low - 0.0008 * size, q.z, 0.003 * size);
+        else bells.blob(place(q.x, low - 0.0009 * size, q.z, 0.0027 * size, 0.0033 * size), 6);
+        // The loop it hangs from.
+        bells.grid(1, 4, (i, j, v) => {
+          const a = (j / 4) * TAU;
+          v.x = q.x + Math.cos(a) * 0.0011; v.y = i ? q.y + 0.002 : low + 0.0165 * size; v.z = q.z + Math.sin(a) * 0.0011;
+        }, { closed: true });
+        return;
       }
-    }
+      rimonim.rigid = m;
+      const sides = by(detail, 12, 7, 4, 3);
+      const last = fruit.length - 1;
+      rimonim.grid(last, sides, (i, j, v) => {
+        const a = (j / sides) * TAU + k;
+        const [r, y] = fruit[i]!;
+        v.x = q.x + Math.sin(a) * r; v.y = q.y - 0.0218 * size + y; v.z = q.z + Math.cos(a) * r;
+        v.u = YARN_FRUIT + j / sides; v.v = i / last;
+        // `spunYarn` winds the three wools around the fruit. These colours serve where it does not run.
+        [v.r, v.g, v.b] = mul(dyes[(j + i) % 3]!, 1.25);
+      }, { closed: true });
+    });
     return [bells, rimonim];
   };
   // From far away the hem is smaller than a pixel.
   const none = (): [bells: Sculpt, rimonim: Sculpt] => [new Sculpt(3), new Sculpt(3)];
-  const [bells72, rimonim72] = tier < 3 ? hem(72, 0.82, 0.0165) : none();
-  const [bells36, rimonim36] = tier < 3 ? hem(36, 1, 0) : none();
+  const [bells72, rimonim72] = tier < 3 ? hem(72, 0.72, 0.0125) : none();
+  const [bells36, rimonim36] = tier < 3 ? hem(36, 1, 0.003) : none();
 
   // Ephod: an apron over the back and hips, open in front.
-  const weave = (theta: number, y: number): readonly [number, number] => [y / 0.16, (theta * 0.185) / 0.16];
+  const weave = (theta: number, y: number): readonly [number, number] => [y / EPHOD_TILE, (theta * 0.185) / EPHOD_TILE];
   const open = 0.92;
   const skirt = { from: 1.12, to: 0.52 };
   drapeSheet(ephod, {
     ...common, ...skirt, out: ephodOut, theta: [open, TAU - open], uv: weave,
-    rows: Math.round(detail.robeRows * 0.6), cols: Math.round(detail.robeCols * 0.75),
+    rows: Math.round(detail.robeRows * 0.5), cols: Math.round(detail.robeCols * 0.75),
   });
   if (tier < 3) for (const side of [-1, 1]) {
-    const n = by(detail, 10, 8, 4, 0);
+    const n = by(detail, 14, 10, 4, 0);
     gold.tube(Array.from({ length: n + 1 }, (_, k) => {
       const y = lerp(skirt.from, skirt.to, k / n);
       return garmentPoint(side * open, y, pleats(side * open, y, seed).out + ephodOut(y) - 0.001, new THREE.Vector3());
@@ -2216,148 +3093,203 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   const panel = 0.82;
   drapeSheet(ephod, {
     ...common, from: 1.345, to: 1.12, out: (y) => ephodOut(y) + 0.003, theta: [Math.PI - panel, Math.PI + panel], uv: weave,
-    rows: by(detail, 5, 4, 2, 1), cols: by(detail, 20, 16, 6, 3), fold: 0.6,
+    rows: by(detail, 7, 5, 2, 1), cols: by(detail, 24, 16, 6, 3), fold: 0.6,
   });
-
-  if (tier < 2) for (const side of [-1, 1]) {
-    const n = by(detail, 5, 4, 0, 0);
-    gold.tube(Array.from({ length: n + 1 }, (_, k) => {
-      const y = lerp(1.345, 1.13, k / n);
-      const theta = Math.PI + side * panel;
-      return garmentPoint(theta, y, pleats(theta, y, seed).out * 0.6 + ephodOut(y) + 0.002, new THREE.Vector3());
-    }), () => 0.0021, wireSides);
-  }
-  if (tier < 2) {
-    const n = by(detail, 18, 14, 0, 0);
-    gold.tube(Array.from({ length: n + 1 }, (_, k) => {
-      const theta = Math.PI + lerp(-panel, panel, k / n);
-      return garmentPoint(theta, 1.345, pleats(theta, 1.345, seed).out * 0.6 + ephodOut(1.345) + 0.002, new THREE.Vector3());
-    }), () => 0.0021, wireSides);
+  const onPanel = (theta: number, y: number): V3 =>
+    garmentPoint(theta, y, pleats(theta, y, seed).out * 0.6 + ephodOut(y) + 0.002, new THREE.Vector3());
+  if (fine) {
+    const n = by(detail, 7, 5, 0, 0);
+    for (const side of [-1, 1]) {
+      gold.tube(Array.from({ length: n + 1 }, (_, k) => onPanel(Math.PI + side * panel, lerp(1.345, 1.13, k / n))), () => 0.0021, wireSides);
+    }
+    const across = by(detail, 24, 16, 0, 0);
+    gold.tube(Array.from({ length: across + 1 }, (_, k) => onPanel(Math.PI + lerp(-panel, panel, k / across), 1.345)), () => 0.0021, wireSides);
   }
 
   // Cheshev: the woven waistband, one piece with the Ephod.
-  const bandRows = by(detail, 4, 3, 2, 1);
-  ephod.grid(bandRows, detail.wrap, (i, j, v) => {
+  const bandRows = by(detail, 6, 4, 2, 1);
+  const around = by(detail, 56, 32, detail.wrap, detail.wrap);
+  ephod.grid(bandRows, around, (i, j, v) => {
     const s = (i / bandRows) * 2 - 1;
-    const theta = (j / detail.wrap) * TAU - Math.PI;
+    const theta = (j / around) * TAU - Math.PI;
     const y = 1.115 - s * 0.0245;
     garmentPoint(theta, y, 0.037 + 0.004 * Math.sqrt(1 - s ** 6), p);
     v.x = p.x; v.y = p.y; v.z = p.z;
-    v.u = (theta * 0.185) / 0.14; v.v = y / 0.14;
-    v.m = clothMorph(theta, y, false);
+    v.u = (theta * 0.185) / EPHOD_TILE; v.v = y / EPHOD_TILE;
+    v.r = v.g = v.b = 1 - 0.3 * s ** 6;
   }, { closed: true });
   if (tier < 3) for (const y of [1.0905, 1.1395]) rim(y, 0.0385, 0.0021, gold);
 
-  // Kesefos: shoulder straps from the back panel, over the shoulder, to the Choshen.
-  const strapOut = 0.0305;
-  const crestY = (x: number): number => {
-    let lo = 1.37;
-    let hi = 1.478;
-    for (let k = 0; k < 24; k++) {
-      const mid = (lo + hi) / 2;
-      if (torsoWidth(mid) + strapOut > Math.abs(x)) lo = mid; else hi = mid;
-    }
-    return lo;
-  };
-  const strapPoint = (x: number, f: number, lift: number, out: V3): V3 => {
-    // f runs from −1 (back) over 0 (top of the shoulder) to 1 (front).
-    const top = crestY(x);
-    const y = lerp(top, f < 0 ? 1.31 : 1.355, Math.abs(f) ** 1.9);
-    const z = torsoZ(x, y, f > 0, strapOut);
-    return out.set(x, y + lift + 0.016 * (1 - Math.abs(f)) ** 2, z + Math.sign(f) * lift * Math.abs(f));
+  // Kesofos: from the back panel over the shoulders, and down in front to just above the belt. The rings at
+  // their lower ends hold the cords of the Choshen. Shmos 28:27; Rambam, Klei HaMikdash 9:9–11.
+  const strapHalf = 0.0245;
+  const strapLow = 1.146;
+  const strapOut = (y: number): number => meilOut(y) + 0.0115 + 0.011 * bell(y, 1.222, 0.026);
+  const strapX = (y: number, front: boolean): number => (front
+    ? lerp(0.149, 0.122, smoothstep(y, strapLow, 1.42)) : lerp(0.106, 0.122, smoothstep(y, 1.31, 1.44)));
+  /** The line of a strap at `c`, from −1 at its inner edge to 1, as the shoulder bears it. `crest` is its highest point. */
+  const strapLine = (c: number, lift: number): { line: V3[]; crest: number } => {
+    const fall = (front: boolean, low: number): V3[] => {
+      let y0 = low;
+      let y1 = 1.478;
+      for (let k = 0; k < 30; k++) {
+        const y = (y0 + y1) / 2;
+        if (strapX(y, front) + c * strapHalf < torsoWidth(y) + strapOut(y) + lift) y0 = y; else y1 = y;
+      }
+      // The cloth turns over the crest, so the points lie closer there.
+      return Array.from({ length: 41 }, (_, k) => {
+        const y = y0 - (y0 - low) * (k / 40) ** 2.4;
+        const x = strapX(y, front) + c * strapHalf;
+        return v3(x, y, torsoZ(x, y, front, strapOut(y) + lift));
+      });
+    };
+    const back = fall(false, 1.322).reverse();
+    return { line: [...back, ...fall(true, strapLow)], crest: back.length };
   };
   for (const side of [-1, 1]) {
-    const centre = side * 0.112;
-    const n = by(detail, 16, 12, 6, 3);
-    const w = by(detail, 4, 3, 1, 1);
-    ephod.grid(n, w, (i, j, v) => {
+    const mirror = (q: V3): V3 => q.set(q.x * side, q.y, q.z);
+    const n = by(detail, 34, 20, 8, 3);
+    const w = by(detail, 4, 2, 1, 1);
+    const columns = Array.from({ length: w + 1 }, (_, j) => {
       const c = (j / w) * 2 - 1;
-      strapPoint(centre + c * 0.026, (i / n) * 2 - 1, 0.003 * Math.sqrt(1 - c ** 4), p);
-      v.x = p.x; v.y = p.y; v.z = p.z;
-      v.u = (c * 0.026) / 0.17; v.v = ((i / n) * 0.34) / 0.17;
-    }, { outward: v3(0, 1, 0) });
-    if (tier < 2) for (const c of [-1, 1]) {
-      gold.tube(Array.from({ length: n + 1 }, (_, i) => strapPoint(centre + c * 0.026, (i / n) * 2 - 1, 0.001, new THREE.Vector3())), () => 0.0019, wireSides);
+      return evenly(strapLine(c, 0.0026 * Math.sqrt(1 - c ** 4)).line, n).map(mirror);
+    });
+    ephod.grid(n, w, (i, j, v) => {
+      const q = columns[j]![i]!;
+      v.x = q.x; v.y = q.y; v.z = q.z;
+      v.u = (((j / w) * 2 - 1) * strapHalf) / EPHOD_TILE; v.v = ((i / n) * 0.49) / EPHOD_TILE;
+    }, { outward: v3(side * 0.2, 1, 0.1) });
+    if (fine) {
+      for (const c of [-1, 1]) gold.tube(evenly(strapLine(c, 0.0008).line, n).map(mirror), () => 0.002, wireSides);
+      gold.tube([-1, 0, 1].map((c) => mirror(strapLine(c, 0.0012).line.at(-1)!)), () => 0.002, wireSides);
     }
 
-    // Shoham stone in its setting, on top of the shoulder.
-    const seat = strapPoint(centre, 0.34, 0.006, new THREE.Vector3());
-    const normal = v3(side * 0.3, 0.86, 0.5).normalize();
-    const right = v3(1, 0, 0).addScaledVector(normal, -normal.x).normalize();
-    const up = new THREE.Vector3().crossVectors(normal, right);
-    setStone(shoham, gold, STONES[10]!, { centre: seat, right, up, normal, halfW: 0.0215, halfH: 0.0165, rise: 0.0085 }, detail);
+    // The square Shoham in its house of gold, on the shoulder where it can be seen from the front.
+    const middle = strapLine(0, 0.0026);
+    let k = middle.crest;
+    for (let d = 0; d < 0.03; k++) d += middle.line[k]!.distanceTo(middle.line[k - 1]!);
+    const seat = mirror(middle.line[k]!.clone());
+    const down = mirror(middle.line[k + 3]!.clone()).sub(mirror(middle.line[k - 3]!.clone())).normalize();
+    const across = strapLine(1, 0).line[k]!.sub(strapLine(-1, 0).line[k]!);
+    const right = v3(across.x, across.y * side, across.z * side).addScaledVector(down, -down.dot(v3(across.x, across.y * side, across.z * side))).normalize();
+    const up = down.negate();
+    const normal = new THREE.Vector3().crossVectors(right, up);
+    const half = 0.0158;
+    const basis = new THREE.Matrix4().makeBasis(right, up, normal).setPosition(seat.clone().addScaledVector(normal, 0.0012));
+    setStone(shoham, SHOHAM, basis, half, GIRDLE, detail);
+    goldHouse(gold, basis, half, detail, 0.006);
 
-    // Braided chain from the setting to the upper ring of the Choshen.
-    const corner = v3(side * (CHOSHEN_SIZE / 2 - 0.008), CHOSHEN_Y + CHOSHEN_SIZE / 2 - 0.004, 0);
-    corner.z = choshenZ(corner.y) - corner.x ** 2 * 1.15 + 0.004;
-    const hook = seat.clone().addScaledVector(up, -0.02).addScaledVector(normal, 0.001);
-    braidedChain(gold, [hook, hook.clone().lerp(corner, 0.5).add(v3(0, 0.002, 0.009)), corner], detail);
-    const ring = (c: V3, r: number): void => {
-      if (tier > 1) return;
-      const s = by(detail, 12, 9, 0, 0);
-      gold.tube(Array.from({ length: s + 1 }, (_, k) => c.clone().add(v3(Math.cos((k / s) * TAU) * r, Math.sin((k / s) * TAU) * r, 0))), () => 0.0015, wireSides);
-    };
-    ring(corner.clone().add(v3(0, 0, 0.001)), 0.0062);
-    // Lower ring, tied to the Ephod with a cord of Techeiles.
-    const low = v3(corner.x, CHOSHEN_Y - CHOSHEN_SIZE / 2 + 0.006, 0);
-    low.z = choshenZ(low.y) - low.x ** 2 * 1.15 + 0.004;
-    ring(low, 0.0062);
-    const tie = v3(side * 0.158, 1.126, torsoZ(side * 0.158, 1.126, true, 0.044));
-    ring(tie, 0.0055);
-    if (tier < 3) for (const bow of tier < 2 ? [0.004, -0.004] : [0]) {
-      wool.tube(spline([low, low.clone().lerp(tie, 0.5).add(v3(0, bow - 0.004, 0.007)), tie], by(detail, 8, 6, 2, 1)), () => 0.0019, wireSides, { color: () => mul(TECHEILES, 1.4) });
+    // Rings at the corners of the Choshen, sewn through its edge.
+    const corner = (y: number): V3 => onChoshen(side * (CHOSHEN_SIZE / 2 - 0.0075), y, 0.0035, new THREE.Vector3());
+    const ringX = v3(1, 0, -side * 0.28).normalize();
+    const ringY = v3(0, 1, 0);
+    const upper = corner(CHOSHEN_Y + CHOSHEN_SIZE / 2 - 0.004);
+    const lower = corner(CHOSHEN_Y - CHOSHEN_SIZE / 2 + 0.006);
+    wireRing(gold, upper, ringX, ringY, 0.0068, 0.0019, detail);
+    wireRing(gold, lower, ringX, ringY, 0.0064, 0.0018, detail);
+
+    // A rope hangs from a clasp under the Shoham to the upper ring.
+    const clasp = seat.clone().addScaledVector(up, -(half + 0.0075)).addScaledVector(normal, 0.0034);
+    wireRing(gold, clasp, right, up, 0.0046, 0.0018, detail);
+    const from = clasp.clone().addScaledVector(up, -0.0055).addScaledVector(normal, 0.002);
+    const to = upper.clone().add(v3(0, 0.0105, 0.0035));
+    goldRope(gold, [from, from.clone().lerp(to, 0.5).add(v3(side * 0.001, -0.003, 0.0055)), to], detail);
+
+    // A cord of Techeiles ties the lower ring to the ring of the Ephod, "above its belt".
+    const anchor = mirror(strapLine(0, 0.0045).line.at(-1)!).add(v3(0, 0.006, 0.002));
+    wireRing(gold, anchor, ringX, ringY, 0.0062, 0.0018, detail);
+    const blue = mul(TECHEILES, 1.35);
+    if (tier === 2) woolCord(wool, [lower, anchor], 0.003, detail, blue);
+    if (fine) {
+      const bends = by(detail, 12, 7, 0, 0);
+      for (const ply of [1, -1]) {
+        woolCord(wool, spline([
+          lower.clone().add(v3(0, 0, 0.002 * ply)), lower.clone().lerp(anchor, 0.45).add(v3(0, 0.0045 * ply - 0.004, 0.0075)), anchor.clone().add(v3(0, 0, 0.002 * ply)),
+        ], bends), 0.0021, detail, blue);
+      }
+      // The knot, and two loose ends over the belt.
+      const knot = anchor.clone().add(v3(side * 0.001, -0.004, 0.0035));
+      wool.blob(place(knot.x, knot.y, knot.z, 0.0056, 0.0048, 0.0045), by(detail, 10, 7, 4, 4), blue);
+      for (const [x, fall] of [[0.006, 0.062], [-0.005, 0.05]] as const) {
+        woolCord(wool, spline([[0, 0, 0], [0.6, 0.3, 0.0075], [1, 0.7, 0.0075], [1.2, 1, 0.005]].map(([a, b, z]) => knot.clone().add(v3(side * x * a!, -fall * b!, z!))), bends), 0.0019, detail, blue);
+      }
     }
-    if (tier < 2) wool.tube(spline([tie, tie.clone().add(v3(side * 0.004, -0.02, 0.006)), tie.clone().add(v3(side * 0.001, -0.05, 0.004))], by(detail, 5, 4, 1, 1)), () => 0.0019, wireSides, { color: () => mul(TECHEILES, 1.4) });
   }
 
   // Choshen: folded double, slightly curved over the heart.
-  const size = CHOSHEN_SIZE;
-  const face = (a: number, b: number, lift: number, out: V3): V3 => {
-    const x = a * size;
-    const y = CHOSHEN_Y + b * size;
-    return out.set(x, y, choshenZ(y) - x * x * 1.15 + lift);
-  };
+  const inside = 0.5 - CHOSHEN_BORDER;
   const cells = by(detail, 10, 8, 4, 2);
-  choshen.grid(cells, cells, (i, j, v) => {
-    const a = j / cells - 0.5;
-    const b = 0.5 - i / cells;
-    face(a, b, 0, p);
-    v.x = p.x; v.y = p.y; v.z = p.z; v.u = a + 0.5; v.v = b + 0.5;
-  }, { outward: v3(0, 0, 1) });
+  /** A point on the outline of a square of half width 1. `j` runs to 4 × `cells`. */
+  const square = (j: number): readonly [number, number] => {
+    const side = Math.floor(j / cells) % 4;
+    const f = ((j / cells) % 1) * 2 - 1;
+    return ([[f, 1], [1, -f], [-f, -1], [-1, f]] as const)[side]!;
+  };
+  if (tier < 3) {
+    // The photographed embroidery frames a field of the same brocade as the Ephod.
+    const rings = fine ? [0.5, 0.45, inside + 0.004, inside] : [0.5, inside];
+    choshen.grid(rings.length - 1, 4 * cells, (i, j, v) => {
+      const [sx, sy] = square(j);
+      const r = rings[i]!;
+      onChoshen(sx * r * CHOSHEN_SIZE, CHOSHEN_Y + sy * r * CHOSHEN_SIZE, fine && (i === 1 || i === 2) ? 0.0012 : 0, p);
+      v.x = p.x; v.y = p.y; v.z = p.z; v.u = sx * r + 0.5; v.v = sy * r + 0.5;
+    }, { outward: v3(0, 0, 1) });
+    field.grid(cells, cells, (i, j, v) => {
+      const a = ((j / cells) * 2 - 1) * inside;
+      const b = (1 - (i / cells) * 2) * inside;
+      onChoshen(a * CHOSHEN_SIZE, CHOSHEN_Y + b * CHOSHEN_SIZE, 0, p);
+      v.x = p.x; v.y = p.y; v.z = p.z; v.u = p.y / EPHOD_TILE; v.v = p.x / EPHOD_TILE;
+      // Shade beside the raised border.
+      v.r = v.g = v.b = 1 - 0.3 * (Math.max(Math.abs(a), Math.abs(b)) / inside) ** 14;
+    }, { outward: v3(0, 0, 1) });
+  } else {
+    choshen.grid(cells, cells, (i, j, v) => {
+      const a = j / cells - 0.5;
+      const b = 0.5 - i / cells;
+      onChoshen(a * CHOSHEN_SIZE, CHOSHEN_Y + b * CHOSHEN_SIZE, 0, p);
+      v.x = p.x; v.y = p.y; v.z = p.z; v.u = a + 0.5; v.v = b + 0.5;
+    }, { outward: v3(0, 0, 1) });
+  }
   // Folded edge and back.
   choshen.grid(3, 4 * cells, (i, j, v) => {
-    const k = j / cells;
-    const f = k - Math.floor(k);
-    const edge = Math.min(3, Math.floor(k) % 4);
-    const a = [f - 0.5, 0.5, 0.5 - f, -0.5][edge]!;
-    const b = [0.5, 0.5 - f, -0.5, f - 0.5][edge]!;
-    const inset = i === 3 ? 0.9 : i === 1 || i === 2 ? 1.012 : 1;
-    face(a * inset, b * inset, [0, -0.002, -0.009, -0.011][i]!, p);
-    v.x = p.x; v.y = p.y; v.z = p.z; v.u = clamp(a * 0.985 + 0.5, 0, 1); v.v = clamp(b * 0.985 + 0.5, 0, 1);
+    const [sx, sy] = square(j);
+    const r = [1, 1.012, 1.012, 0.9][i]!;
+    onChoshen((sx * r * CHOSHEN_SIZE) / 2, CHOSHEN_Y + (sy * r * CHOSHEN_SIZE) / 2, [0, -0.002, -0.009, -0.011][i]!, p);
+    v.x = p.x; v.y = p.y; v.z = p.z; v.u = clamp(sx * 0.4925 + 0.5, 0, 1); v.v = clamp(sy * 0.4925 + 0.5, 0, 1);
     v.r = v.g = v.b = [1, 0.8, 0.55, 0.3][i]!;
   }, { closed: true });
-  const border = (inset: number, lift: number, wire: number): void => {
-    const path: V3[] = [];
-    const n = by(detail, 7, 5, 2, 1);
-    const h = 0.5 - inset;
-    for (const [x0, y0, x1, y1] of [[-h, h, h, h], [h, h, h, -h], [h, -h, -h, -h], [-h, -h, -h, h]] as const) {
-      for (let k = 0; k < n; k++) path.push(face(lerp(x0, x1, k / n), lerp(y0, y1, k / n), lift, new THREE.Vector3()));
-    }
-    path.push(path[0]!.clone());
-    settings.tube(path, () => wire, wireSides);
+  const border = (half: number, lift: number, wire: number): void => {
+    const n = 4 * by(detail, 8, 5, 2, 1);
+    settings.tube(Array.from({ length: n + 1 }, (_, k) => {
+      const [sx, sy] = square((k / n) * 4 * cells);
+      return onChoshen(sx * half * CHOSHEN_SIZE, CHOSHEN_Y + sy * half * CHOSHEN_SIZE, lift, new THREE.Vector3());
+    }), () => wire, wireSides);
   };
-  if (tier < 3) border(0.004, 0.0008, 0.0022);
-  if (tier < 2) border(0.1, 0.0004, 0.001);
-  for (const stone of STONES) {
-    const a = stone.x / 1024 - 0.5;
-    const b = px(stone.y) - 0.5;
-    const centre = face(a, b, 0.0006, new THREE.Vector3());
-    const normal = v3(2 * 1.15 * a * size, 0.05, 1).normalize();
-    const right = v3(1, 0, -normal.x).normalize();
-    const up = new THREE.Vector3().crossVectors(normal, right);
-    setStone(gems, settings, stone, { centre, right, up, normal, halfW: STONE_W * size, halfH: STONE_H * size, rise: 0.0062 }, detail);
+  if (tier < 3) border(0.4965, 0.0008, 0.0022);
+  if (fine) border(inside, 0.0012, 0.0012);
+  if (tier === 0) {
+    // Couched gold cords part the rows and the columns.
+    const wide = inside * CHOSHEN_SIZE;
+    const couch = (at: (f: number) => readonly [x: number, y: number]): void => {
+      settings.tube(Array.from({ length: 13 }, (_, i) => {
+        const [x, y] = at((i / 12) * 2 - 1);
+        return onChoshen(x, CHOSHEN_Y + y, 0.0005, new THREE.Vector3());
+      }), () => 0.0008, 4);
+    };
+    for (const k of [-1, 0, 1]) couch((f) => [f * wide, k * STONE_PITCH[1]]);
+    for (const k of [-0.5, 0.5]) couch((f) => [k * STONE_PITCH[0], f * wide]);
   }
-  return { gold, binding, bells72, rimonim72, bells36, rimonim36, settings, gems, shoham, ephod, choshen, techeiles, wool };
+  STONES.forEach((_, index) => {
+    const x = ((index % 3) - 1) * STONE_PITCH[0];
+    const y = CHOSHEN_Y + (1.5 - Math.floor(index / 3)) * STONE_PITCH[1];
+    const normal = v3(2 * CHOSHEN_BOW * x, 0.07, 1).normalize();
+    const right = v3(1, 0, -normal.x).normalize();
+    const basis = new THREE.Matrix4().makeBasis(right, new THREE.Vector3().crossVectors(normal, right), normal).setPosition(onChoshen(x, y, 0.0004, p));
+    setStone(gems, index, basis, STONE_HALF, GIRDLE, detail);
+    goldHouse(settings, basis, STONE_HALF, detail);
+  });
+  for (const part of [gold, binding, settings, gems, shoham, ephod, choshen, field, techeiles, wool]) part.cling();
+  return { gold, binding, bells72, rimonim72, bells36, rimonim36, settings, gems, shoham, ephod, choshen, field, techeiles, wool };
 }
 
 const TZITZ_SPAN = 1.42;
@@ -2391,27 +3323,52 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
   for (let k = 0; k <= n; k++) path.push(onBrow(lerp(TZITZ_SPAN, -TZITZ_SPAN, k / n), TZITZ_LOW, 0.0044, new THREE.Vector3()));
   path.push(path[0]!.clone());
   if (tier < 2) trim.tube(path, () => 0.0013, by(detail, 5, 4, 3, 3));
+
+  // Three ribbons of Techeiles: one from each end, and one from the middle over the crown of the Mitznefes.
+  // They are tied at the nape (Rashi, Shmos 28:37; Rambam, Klei HaMikdash 9:2).
+  const ribbon = (line: readonly V3[], width: number, across: (t: number) => V3, outward: V3): void => {
+    const last = line.length - 1;
+    const strips = by(detail, 4, 4, 1, 1);
+    const normal = new THREE.Vector3();
+    let length = 0;
+    const run = line.map((q, i) => (length += i ? q.distanceTo(line[i - 1]!) : 0));
+    ties.grid(last, strips, (i, j, v) => {
+      const c = (j / strips) * 2 - 1;
+      const side = across(i / last);
+      const q = line[i]!;
+      normal.subVectors(line[Math.min(last, i + 1)]!, line[Math.max(0, i - 1)]!).cross(side).normalize();
+      if (normal.dot(outward) < 0) normal.negate();
+      // Both edges are folded under.
+      const edge = strips > 1 ? [-0.0014, 0.0001, 0.0004, 0.0001, -0.0014][j]! : 0;
+      const x = strips > 1 ? [-1, -0.94, 0, 0.94, 1][j]! * width : c * width;
+      v.x = q.x + side.x * x + normal.x * edge; v.y = q.y + side.y * x + normal.y * edge; v.z = q.z + side.z * x + normal.z * edge;
+      v.u = YARN_BAND + j / strips; v.v = run[i]! * BAND_TWIST;
+      [v.r, v.g, v.b] = mul(TECHEILES, 1.35);
+    }, { outward });
+  };
+  const nape = v3(0, 0.001, -0.1055);
+  const half = 0.0047;
   for (const side of [-1, 1]) {
-    const rows2 = by(detail, 14, 10, 5, 3);
-    const end = onBrow(side * TZITZ_SPAN, (high + TZITZ_LOW) / 2, 0.004, new THREE.Vector3());
-    const points = spline([
-      end, v3(side * 0.086, 0.04, -0.03), v3(side * 0.068, 0.02, -0.084), v3(side * 0.016, -0.002, -0.117),
-      v3(side * 0.013, -0.045, -0.123), v3(side * 0.024, -0.12, -0.124), v3(side * 0.028, -0.2, -0.13),
-    ], rows2);
-    ties.grid(rows2, 2, (i, j, v) => {
-      const q = points[i]!;
-      const c = j - 1;
-      const hanging = smoothstep(i / rows2, 0.55, 0.75);
-      v.x = q.x + c * 0.006 * hanging; v.y = q.y + c * 0.006 * (1 - hanging); v.z = q.z - Math.abs(c) * 0.0006;
-      v.u = j / 2; v.v = i;
-      const k = 1.25 - 0.25 * Math.abs(c);
-      [v.r, v.g, v.b] = mul(TECHEILES, k);
-    }, { outward: v3(side, 0, -1) });
+    const end = onBrow(side * (TZITZ_SPAN - 0.03), (high + TZITZ_LOW) / 2, 0.0062, new THREE.Vector3());
+    const upright = v3(0, 1, 0);
+    ribbon(spline([end, v3(side * 0.0865, 0.038, -0.03), v3(side * 0.07, 0.02, -0.079), v3(side * 0.034, 0.006, -0.101), nape], by(detail, 16, 10, 4, 2)), half, () => upright, v3(side, 0, -1));
+    // The loose ends lie on his back.
+    const fall = spline([nape, v3(side * 0.011, -0.04, -0.116), v3(side * 0.021, -0.115, -0.122), v3(side * 0.026, -0.2, -0.131)], by(detail, 10, 6, 3, 1));
+    ribbon(fall, half, (t) => v3(1, 0, side * 0.3 * t), v3(0, 0, -1));
+    if (tier < 2) {
+      const loop = [nape, v3(side * 0.017, 0.0105, -0.1135), v3(side * 0.031, 0.001, -0.1145), v3(side * 0.018, -0.0105, -0.1125), nape];
+      ribbon(spline(loop, by(detail, 14, 8, 0, 0)), half * 0.8, () => v3(0, 0, 1), v3(side, 0, 0));
+    }
+  }
+  if (tier < 3) {
+    const crown = overCrown(MITZNEFES, onBrow(0, high - 0.004, 0.0062, new THREE.Vector3()), nape, 0.0016);
+    ribbon(evenly(crown, by(detail, 36, 20, 8, 0)), half, () => v3(1, 0, 0), v3(0, 1, 0));
+    ties.blob(place(nape.x, nape.y, nape.z - 0.003, 0.0078, 0.0062, 0.0055), by(detail, 10, 7, 4, 4), mul(TECHEILES, 1.25), [0.3, 0.4]);
   }
   return { plate: plate.build(), trim: trim.build(), ties: ties.build() };
 }
 
-/** קודש לה׳ raised from burnished gold. The artwork is redrawn once the web font is ready. */
+/** קודש לה׳ raised from beaten gold. The artwork is redrawn once the web font is ready. */
 function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   const w = 2048;
   const h = 384;
@@ -2424,18 +3381,36 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   albedo.height = h;
   const paint = albedo.getContext('2d')!;
   const text = 'קודש לה׳';
-  const write = (c: CanvasRenderingContext2D, size: number): void => {
-    c.font = `700 ${size}px "Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif`;
+  /** The words take 10 cm of the 25 cm around the brow, so a viewer ahead or beside him can read them whole. */
+  const write = (c: CanvasRenderingContext2D, grow = 0): void => {
+    c.font = '700 300px "Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.direction = 'rtl';
-    c.fillText(text, w / 2, h * 0.53, w * 0.62);
+    c.fillText(text, w / 2, h * 0.54, w * 0.41);
+    if (!grow) return;
+    c.lineWidth = grow;
+    c.lineJoin = 'round';
+    c.strokeText(text, w / 2, h * 0.54, w * 0.41);
+  };
+  // Shallow facets left by the hammer.
+  const rand = randomFrom(99);
+  const blow = 58;
+  const across = Math.ceil(w / blow) + 2;
+  const blows = Array.from({ length: across * (Math.ceil(h / blow) + 2) }, () => rand());
+  const beaten = (x: number, y: number): number => {
+    const i = Math.floor(x / blow);
+    const j = Math.floor(y / blow);
+    const fx = smoothstep(x / blow - i, 0, 1);
+    const fy = smoothstep(y / blow - j, 0, 1);
+    const at = j * across + i;
+    return lerp(lerp(blows[at]!, blows[at + 1]!, fx), lerp(blows[at + across]!, blows[at + across + 1]!, fx), fy);
   };
   const map = new THREE.CanvasTexture(albedo);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   const material = new THREE.MeshPhysicalMaterial({
-    name: 'tzitz', map, color: 0xffffff, metalness: 1, roughness: 0.2, clearcoat: 0.35, clearcoatRoughness: 0.15,
+    name: 'tzitz', map, color: 0xffffff, metalness: 1, roughness: 0.24, clearcoat: 0.12, clearcoatRoughness: 0.15,
   });
   const draw = (): void => {
     ctx.filter = 'none';
@@ -2446,28 +3421,30 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
     ctx.strokeRect(34, 34, w - 68, h - 68);
     ctx.fillStyle = '#f4f4f4';
     ctx.filter = 'blur(3px)';
-    write(ctx, 285);
+    write(ctx);
     ctx.filter = 'none';
     const data = ctx.getImageData(0, 0, w, h).data;
     const height = new Float32Array(w * h);
-    const rand = randomFrom(99);
-    for (let i = 0; i < height.length; i++) height[i] = data[i * 4]! / 255 + rand() * 0.006;
+    for (let i = 0; i < height.length; i++) {
+      const raised = data[i * 4]! / 255;
+      height[i] = raised + (1 - smoothstep(raised, 0.3, 0.8)) * 0.42 * beaten(i % w, Math.floor(i / w)) + rand() * 0.005;
+    }
     const old = material.normalMap;
     material.normalMap = normalFromHeight(height, w, h, 3.2, false);
     old?.dispose();
-    // Burnished letters on a slightly deeper ground, with a dark edge where the relief meets the plate.
+    // Burnished letters on a deeper ground, with a dark edge where the relief meets the plate.
     paint.filter = 'none';
-    paint.fillStyle = '#d9a032';
+    paint.fillStyle = '#b57f22';
     paint.fillRect(0, 0, w, h);
     paint.strokeStyle = '#f7cf6a';
     paint.lineWidth = 9;
     paint.strokeRect(34, 34, w - 68, h - 68);
-    paint.filter = 'blur(5px)';
-    paint.fillStyle = '#4a2c06';
-    write(paint, 291);
+    paint.filter = 'blur(4px)';
+    paint.fillStyle = paint.strokeStyle = '#1f1002';
+    write(paint, 20);
     paint.filter = 'none';
-    paint.fillStyle = '#ffe08a';
-    write(paint, 285);
+    paint.fillStyle = '#ffeab2';
+    write(paint);
     map.needsUpdate = true;
   };
   draw();
@@ -2636,13 +3613,13 @@ function oilJug(kit: PropKit, at: V3, yaw: number, tilt: number): void {
   kit.turned('gold', [[0, -0.06], [0.023, -0.06], [0.024, -0.055], [0.016, -0.05], [0.031, -0.035], [0.042, -0.008], [0.04, 0.016], [0.026, 0.038], [0.0155, 0.05], [0.0145, 0.062], [0.0195, 0.073], [0.0185, 0.0745], [0.0125, 0.062], [0.012, 0.05], [0, 0.045]], m);
   const local = (list: readonly (readonly [number, number, number])[]): V3[] => list.map((q) => v3(...q).applyMatrix4(m));
   gold.tube(spline(local([[0, 0.0, 0.036], [0, 0.018, 0.058], [0, 0.046, 0.07], [0, 0.058, 0.084]]), kit.by(8, 7, 3, 2)), (t) => 0.0088 - 0.0048 * t, kit.rod);
-  gold.tube(spline(local([[0, 0.06, -0.015], [0, 0.066, -0.04], [0, 0.04, -0.062], [0, 0.0, -0.06], [0, -0.016, -0.038]]), kit.by(12, 10, 5, 3)), () => 0.0046, kit.rod);
+  gold.tube(spline(local([[0, 0.06, -0.015], [0, 0.071, -0.046], [0, 0.045, -0.073], [0, -0.004, -0.071], [0, -0.022, -0.036]]), kit.by(12, 10, 5, 3)), () => 0.0046, kit.rod);
 }
 
 /** Melkachayim: spring tongs for the wicks. */
-function wickTongs(kit: PropKit, tip: V3, back: V3): void {
+function wickTongs(kit: PropKit, tip: V3, back: V3, apart: V3): void {
   const dir = tip.clone().sub(back).normalize();
-  const side = new THREE.Vector3().crossVectors(v3(0, 1, 0), dir).normalize();
+  const side = apart.clone().addScaledVector(dir, -apart.dot(dir)).normalize();
   const total = tip.distanceTo(back);
   for (const s of [-1, 1]) {
     const at = (f: number, w: number): V3 => back.clone().addScaledVector(dir, total * f).addScaledVector(side, s * w);
@@ -2723,7 +3700,12 @@ interface Hold {
   readonly thumb: V3;
   readonly hand: HandPose;
   readonly pole: V3;
-  readonly grips?: boolean;
+  /** Radius of the shaft that the hand grips. */
+  readonly shaft?: number;
+  /** Width of a thing with two arms, which the hand presses together between the palm and the fingers. */
+  readonly span?: number;
+  /** Distance of a point from the vessel that the hand holds. */
+  readonly around?: (p: V3) => number;
 }
 
 interface PoseSpec {
@@ -2749,13 +3731,41 @@ const mirrorHold = (h: Hold): Hold => ({ ...h, at: mirrorV(h.at), forward: mirro
 const STANCE = { left: [0.098, 0.006, 0.16], right: [-0.098, 0.018, -0.14] } as const;
 const ELBOW_OUT = v3(-0.75, -0.35, -0.55);
 
-/** Both hands under a round vessel. */
-function cradle(centre: V3, radius: number, drop: number): { right: Hold; left: Hold } {
-  const right: Hold = {
-    at: v3(centre.x - radius * 0.98 - 0.018, centre.y - drop, centre.z - 0.105),
-    forward: v3(0.42, 0.1, 0.9), thumb: v3(-0.5, 0.85, 0.12), hand: 'support', pole: ELBOW_OUT,
+/** Outlines of vessels that hands hold, from the base to the rim. They bulge all the way. */
+const MIZRAK_OUTSIDE: Profile = [[0, -0.092], [0.04, -0.056], [0.066, -0.03], [0.083, -0.002], [0.0975, 0.0385]];
+const BAZICH_OUTSIDE: Profile = [[0.026, -0.036], [0.054, 0.01], [0.061, 0.029]];
+
+/**
+ * A hand on the wall of a round vessel, palm against it at the height `at`, fingers round it and thumb up. The
+ * hand lies `round` radians nearer to the man than the side of the vessel, and its fingers dip by `dip`.
+ */
+function cradle(centre: V3, outside: Profile, at: number, round: number, dip: number): { right: Hold; left: Hold } {
+  const around = (p: V3): number => {
+    const r = Math.hypot(p.x - centre.x, p.z - centre.z);
+    const y = p.y - centre.y;
+    let most = Math.max(y - outside[outside.length - 1]![1], outside[0]![1] - y);
+    for (let k = 1; k < outside.length; k++) {
+      const [r0, y0] = outside[k - 1]!;
+      const [r1, y1] = outside[k]!;
+      most = Math.max(most, ((r - r0) * (y1 - y0) - (y - y0) * (r1 - r0)) / Math.hypot(r1 - r0, y1 - y0));
+    }
+    return most;
   };
-  const left = mirrorHold({ ...right, at: v3(-centre.x - radius * 0.98 - 0.018, right.at.y, right.at.z) });
+  const k = Math.max(1, outside.findIndex(([, y]) => y > at));
+  const [r0, y0] = outside[k - 1]!;
+  const [r1, y1] = outside[k]!;
+  const tilt = Math.atan2(r1 - r0, y1 - y0);
+  const away = v3(-Math.cos(round), 0, -Math.sin(round));
+  const wall = away.clone().multiplyScalar(Math.sin(tilt)).add(v3(0, Math.cos(tilt), 0));
+  const palm = away.clone().multiplyScalar(-Math.cos(tilt)).add(v3(0, Math.sin(tilt), 0));
+  const forward = v3(-Math.sin(round), 0, Math.cos(round)).multiplyScalar(Math.cos(dip)).addScaledVector(wall, -Math.sin(dip));
+  const touch = centre.clone().addScaledVector(away, lerp(r0, r1, (at - y0) / (y1 - y0))).add(v3(0, at, 0));
+  const right: Hold = {
+    at: touch.addScaledVector(forward, -0.058).addScaledVector(palm, -PALM - 0.002), forward,
+    thumb: new THREE.Vector3().crossVectors(forward, palm), hand: 'support', pole: ELBOW_OUT, around,
+  };
+  const left = mirrorHold(right);
+  left.at.x += centre.x * 2;
   return { right, left };
 }
 
@@ -2787,7 +3797,7 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       const bowlEnd = v3(0.18, 1.1, 0.205);
       const hold = (tip: V3, end: V3, f: number, s: number): Hold => ({
         at: tip.clone().lerp(end, f), forward: v3(-s * 0.86, 0.12, 0.35), thumb: tip.clone().sub(end).normalize(), hand: 'grip',
-        pole: v3(s * 0.75, -0.35, -0.55), grips: true,
+        pole: v3(s * 0.75, -0.35, -0.55), shaft: s < 0 ? 0.0086 : 0.0069,
       });
       return {
         body: { lean: 0.05 }, headPitch: 0.16, feet: STANCE, joint: false, carrier: 'right',
@@ -2801,7 +3811,7 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       return {
         body: { lean: 0.06 }, headPitch: 0.12, feet: { left: [0.1, -0.05, 0.18], right: [-0.1, 0.06, -0.08] }, joint: false, carrier: 'left',
         right: { at: v3(-0.175, 1.245, 0.43), forward: v3(0.1, -0.05, 0.99), thumb: v3(0.9, 0.35, 0), hand: 'finger', pole: v3(-0.7, -0.75, -0.1) },
-        left: { at: v3(0.19, 1.052, 0.205), forward: v3(-0.5, 0.1, 0.86), thumb: v3(0.75, 0.66, 0.2), hand: 'support', pole: v3(0.75, -0.4, -0.5) },
+        left: { ...cradle(bowl, MIZRAK_OUTSIDE, -0.04, 0.35, 0.45).left, pole: v3(0.75, -0.4, -0.5) },
         props: { name: 'Mizrak', build: (kit) => mizrak(kit, bowl, 'gold') },
       };
     }
@@ -2812,8 +3822,8 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       const dir = pan.clone().sub(end).normalize();
       return {
         body: { lean: 0.07 }, headPitch: 0.1, feet: STANCE, joint: true, carrier: 'arms',
-        right: { at: v3(0, 1.058, 0.3), forward: v3(0.86, 0.12, 0.35), thumb: dir, hand: 'grip', pole: ELBOW_OUT, grips: true },
-        left: { at: v3(0, 1.066, 0.405), forward: v3(-0.8, 0.1, 0.45), thumb: dir, hand: 'grip', pole: mirrorV(ELBOW_OUT), grips: true },
+        right: { at: v3(0, 1.058, 0.3), forward: v3(0.86, 0.12, 0.35), thumb: dir, hand: 'grip', pole: ELBOW_OUT, shaft: 0.0086 },
+        left: { at: v3(0, 1.066, 0.405), forward: v3(-0.8, 0.1, 0.45), thumb: dir, hand: 'grip', pole: mirrorV(ELBOW_OUT), shaft: 0.0086 },
         props: { name: 'Machtah with Ketores', build: (kit) => machtah(kit, pan, end) },
       };
     }
@@ -2823,18 +3833,25 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       const grip = v3(-0.212, 1.392, 0.3);
       const dir = tip.clone().sub(grip).normalize();
       const jug = v3(0.17, 1.265, 0.365);
+      const right: Hold = { at: grip, forward: v3(0.5, 0.62, 0.45), thumb: dir, hand: 'grip', pole: v3(-0.8, -0.55, -0.1), shaft: 0.0034, span: 0.019 };
       return {
         body: { lean: 0.15 }, headPitch: 0.16, feet: { left: [0.1, -0.06, 0.2], right: [-0.1, 0.05, -0.1] }, joint: false, carrier: 'right',
-        right: { at: grip, forward: v3(0.5, 0.62, 0.45), thumb: dir, hand: 'grip', pole: v3(-0.8, -0.55, -0.1), grips: true },
-        left: { at: jug.clone().add(v3(0.028, 0.012, -0.055)), forward: v3(-0.62, 0.1, 0.72), thumb: v3(0, 1, 0.1), hand: 'grip', pole: v3(0.7, -0.6, -0.2), grips: true },
-        props: { name: 'Melkachayim', build: (kit) => wickTongs(kit, tip, grip.clone().addScaledVector(dir, -0.055)) },
+        right,
+        left: { at: jug.clone().add(v3(0.0292, 0.0252, -0.0605)), forward: v3(-0.62, 0.1, 0.72), thumb: v3(-0.074, 0.987, 0.152), hand: 'grip', pole: v3(0.7, -0.6, -0.2), shaft: 0.0046 },
+        props: {
+          name: 'Melkachayim',
+          build: (kit) => {
+            const { palm } = handBasis(right, false);
+            wickTongs(kit, tip, grip.clone().addScaledVector(dir, -0.055).addScaledVector(palm, 0.0095), palm);
+          },
+        },
         second: { name: 'Oil jug', carrier: 'left', build: (kit) => oilJug(kit, jug, -0.45, 0.22) },
       };
     }
     case 'shulchan_service': {
       const bowl = v3(0, 1.1, 0.365);
       return {
-        body: { lean: 0.12 }, headPitch: 0.3, feet: STANCE, joint: true, carrier: 'arms', ...cradle(bowl, 0.05, 0.028),
+        body: { lean: 0.12 }, headPitch: 0.3, feet: STANCE, joint: true, carrier: 'arms', ...cradle(bowl, BAZICH_OUTSIDE, -0.008, 0.25, 0.3),
         props: { name: 'Bazich Levonah', build: (kit) => bazich(kit, bowl) },
       };
     }
@@ -2847,9 +3864,9 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
         return {
           body: { lean: 0.2 }, headPitch: 0.4, joint: true, carrier: 'arms',
           // His Kesones is cut closer under the Me'il, so he takes a shorter step.
-          feet: { left: [0.11, 0.07, 0.15], right: [-0.12, -0.08, garment === 'kohen_gadol' ? -0.14 : -0.35] },
-          right: { at: hold(0.14), forward: v3(0.75, 0.3, 0.25), thumb: dir, hand: 'grip', pole: ELBOW_OUT, grips: true },
-          left: { at: hold(0.46), forward: v3(-0.8, 0.05, 0.2), thumb: dir, hand: 'grip', pole: v3(0.75, -0.3, -0.3), grips: true },
+          feet: { left: [0.11, 0.07, 0.15], right: [-0.106, -0.075, garment === 'kohen_gadol' ? -0.14 : -0.35] },
+          right: { at: hold(0.14), forward: v3(0.75, 0.3, 0.25), thumb: dir, hand: 'grip', pole: ELBOW_OUT, shaft: 0.0138 },
+          left: { at: hold(0.46), forward: v3(-0.8, 0.05, 0.2), thumb: dir, hand: 'grip', pole: v3(0.75, -0.3, -0.3), shaft: 0.0138 },
           props: { name: 'Magreifah', build: (kit) => emberRake(kit, top, dir, 1.5) },
         };
       }
@@ -2865,7 +3882,7 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       if (variant % 2 === 1) {
         const bowl = v3(0, 1.13, 0.275);
         return {
-          body: { lean: 0.09 }, headPitch: 0.04, feet: STANCE, joint: true, carrier: 'arms', ...cradle(bowl, 0.066, 0.05),
+          body: { lean: 0.09 }, headPitch: 0.04, feet: STANCE, joint: true, carrier: 'arms', ...cradle(bowl, MIZRAK_OUTSIDE, -0.03, 0.2, 0.35),
           props: { name: 'Mizrak', build: (kit) => mizrak(kit, bowl, 'gold') },
         };
       }
@@ -2889,15 +3906,15 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       const hold = (d: number): V3 => mouth.clone().addScaledVector(dir, d);
       return {
         body, headPitch: pitch, feet: STANCE, joint: true, carrier: 'arms',
-        right: { at: hold(0.14), forward: v3(0.86, 0.48, 0.1), thumb: dir, hand: 'grip', pole: v3(-0.85, -0.5, 0), grips: true },
-        left: { at: hold(0.285), forward: v3(-0.82, 0.5, 0.16), thumb: dir, hand: 'grip', pole: v3(0.85, -0.5, 0), grips: true },
+        right: { at: hold(0.14), forward: v3(0.86, 0.48, 0.1), thumb: dir, hand: 'grip', pole: v3(-0.85, -0.5, 0), shaft: 0.0072 },
+        left: { at: hold(0.285), forward: v3(-0.82, 0.5, 0.16), thumb: dir, hand: 'grip', pole: v3(0.85, -0.5, 0), shaft: 0.0086 },
         props: { name: 'Chatzotzrah', build: (kit) => chatzotzrah(kit, mouth, dir) },
       };
     }
     case 'carrying_mizrak': {
       const bowl = v3(0, 1.15 - 0.03 * (variant % 2), 0.285);
       return {
-        body: { lean: 0.03 }, headPitch: 0.13 + 0.06 * (variant % 2), feet: STANCE, joint: true, carrier: 'arms', ...cradle(bowl, 0.066, 0.05),
+        body: { lean: 0.03 }, headPitch: 0.13 + 0.06 * (variant % 2), feet: STANCE, joint: true, carrier: 'arms', ...cradle(bowl, MIZRAK_OUTSIDE, -0.03, 0.2, 0.35),
         props: { name: 'Mizrak', build: (kit) => mizrak(kit, bowl, 'gold') },
       };
     }
@@ -2909,7 +3926,7 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       return {
         body: { lean: 0.02 }, headPitch: 0.14, feet: STANCE, joint: false, carrier: 'body',
         right: { at: at(-shape.half * 0.74, shape.height * 0.5, 0.062), forward: v3(0.93, 0.16, -0.12), thumb: v3(-0.1, 0.95, 0.2), hand: 'pluck', pole: v3(-0.8, -0.6, -0.1) },
-        left: { at: at(shape.half * 0.91, armY, 0.002), forward: v3(-0.45, 0.18, 0.86), thumb: v3(0.05, 1, 0), hand: 'grip', pole: v3(0.7, -0.6, -0.4), grips: true },
+        left: { at: at(shape.half * 0.91, armY, 0.002), forward: v3(-0.45, 0.18, 0.86), thumb: v3(0.05, 1, 0), hand: 'grip', pole: v3(0.7, -0.6, -0.4), shaft: 0.0102 },
         props: { name: shape === NEVEL ? 'Nevel' : 'Kinor', build: (kit) => harp(kit, shape, m) },
       };
     }
@@ -2934,7 +3951,7 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
 function handBasis(h: Hold, isLeft: boolean): { matrix: THREE.Matrix4; palm: V3; forward: V3 } {
   const z = h.forward.clone().normalize();
   const x = h.thumb.clone().multiplyScalar(isLeft ? -1 : 1);
-  if (h.grips) {
+  if (h.shaft) {
     // Keep the shaft axis exact and turn the hand to meet it.
     x.normalize();
     z.addScaledVector(x, -z.dot(x)).normalize();
@@ -2950,8 +3967,8 @@ function armOf(hold: Hold, isLeft: boolean, posture: Posture, garment: Garb, ste
   const shoulderOut = garment === 'kohen_gadol' ? 0.004 : 0;
   const shoulder = posture.apply(v3((isLeft ? 1 : -1) * (SHOULDER.x + shoulderOut), SHOULDER.y, SHOULDER.z));
   const { matrix, palm, forward } = handBasis(hold, isLeft);
-  const wristTarget = hold.grips
-    ? hold.at.clone().addScaledVector(forward, -GRIP_FORWARD).addScaledVector(palm, -GRIP_OUT)
+  const wristTarget = hold.shaft
+    ? hold.at.clone().addScaledVector(forward, -GRIP_FORWARD).addScaledVector(palm, -PALM - hold.shaft)
     : hold.at;
   return { ...reach(shoulder, wristTarget, hold.pole, steps), matrix };
 }
@@ -2985,6 +4002,197 @@ interface Wardrobe {
   readonly tzitz: THREE.Material;
   readonly wool: THREE.Material;
   readonly props: Readonly<Record<PropMaterial, THREE.Material>>;
+}
+
+/**
+ * Cut stones. Light enters a clear stone, runs between the facets below it and comes out again with the
+ * colour of the stone, so the colour has depth and moves with the eye. Opaque stones get a figure of their
+ * own. `setStone` says what the UVs and the opacity of the vertex colour hold. Where the shader does not
+ * run, as in an exported model, the vertex colours alone give the hues.
+ */
+function cutStones(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMaterial {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vStone;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        varying vec2 vStone;
+        float stoneHash(vec2 p) { return fract(sin(dot(p, vec2(41.31, 289.17))) * 43758.5453); }
+        float stoneNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f *= f * (3.0 - 2.0 * f);
+          return mix(mix(stoneHash(i), stoneHash(i + vec2(1.0, 0.0)), f.x), mix(stoneHash(i + vec2(0.0, 1.0)), stoneHash(i + 1.0), f.x), f.y);
+        }
+        /** Agate with curved bands, onyx with pale layers, mottled jasper. */
+        vec3 stoneFigure(int stone, vec2 p) {
+          float fine = stoneNoise(p * 9.0);
+          if (stone == 7) {
+            // The bands bow around a middle outside the stone.
+            float d = length(p - vec2(-1.5, 1.9)) * 4.2 + 0.55 * stoneNoise(p * 1.3 + 7.0) + 0.12 * stoneNoise(p * 4.0);
+            float band = fract(d);
+            float soft = fwidth(d) + 0.03;
+            vec3 c = mix(vec3(0.3, 0.1, 0.035), vec3(0.085, 0.024, 0.012), smoothstep(0.0, 0.55, band));
+            c = mix(c, vec3(0.42, 0.19, 0.08), stoneHash(vec2(floor(d), 3.0)) * 0.6);
+            c = mix(c, vec3(0.7, 0.58, 0.46), smoothstep(0.6, 0.6 + soft, band) * (1.0 - smoothstep(0.78, 0.78 + soft, band)));
+            c = mix(c, vec3(0.5, 0.36, 0.25), smoothstep(0.9, 0.9 + soft, band) * 0.7);
+            return c * (0.88 + 0.16 * fine);
+          }
+          if (stone == 10) {
+            float d = p.y + 0.22 * p.x + 0.16 * stoneNoise(p * 1.7 + 4.0) - 0.08;
+            float pale = smoothstep(0.1, 0.06, abs(d - 0.16)) + 0.7 * smoothstep(0.045, 0.02, abs(d + 0.28));
+            return mix(vec3(0.011, 0.009, 0.01), vec3(0.62, 0.58, 0.52), clamp(pale, 0.0, 1.0)) * (0.9 + 0.15 * fine);
+          }
+          vec2 q = p + 0.35 * vec2(stoneNoise(p * 2.3 + 31.0), stoneNoise(p * 2.3 + 47.0));
+          float cloud = stoneNoise(q * 2.2 + 5.0) * 0.55 + stoneNoise(q * 5.3 + 9.0) * 0.3 + stoneNoise(q * 12.0) * 0.15;
+          vec3 c = mix(vec3(0.014, 0.034, 0.017), vec3(0.06, 0.085, 0.03), smoothstep(0.3, 0.7, cloud));
+          c = mix(c, vec3(0.2, 0.026, 0.014), smoothstep(0.52, 0.72, stoneNoise(q * 3.1 + 11.0) * 0.7 + stoneNoise(q * 9.0 + 3.0) * 0.3));
+          float vein = abs(stoneNoise(q * 2.7 + 61.0) - 0.5);
+          return mix(c, vec3(0.34, 0.2, 0.06), smoothstep(0.045, 0.012, vein) * 0.75) * (0.75 + 0.5 * fine);
+        }
+        /** Four walls of a stone, one to each side. \`wall\` is its lean, its rise and its distance from the middle. */
+        void stoneWalls(vec4 at, vec4 way, float high, float climb, vec3 wall, bool corners, inout float near, inout vec3 normal) {
+          vec4 speed = wall.x * way + wall.y * climb;
+          vec4 far = mix(vec4(1e3), (wall.z - wall.x * at - wall.y * high) / max(speed, 1e-4), step(1e-4, speed));
+          float first = min(min(far.x, far.y), min(far.z, far.w));
+          if (first >= near) return;
+          near = first;
+          vec2 side = far.x == first ? vec2(1.0, 0.0) : far.y == first ? vec2(-1.0, 0.0) : far.z == first ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+          if (corners) side = vec2(side.x + side.y, side.x - side.y) * 0.7071;
+          normal = vec3(side * wall.x, wall.y);
+        }
+        /** Follow a ray through a stone to where it comes out. Returns the length of its path. */
+        float stonePath(inout vec3 p, inout vec3 ray, float steep, float ior) {
+          float length_ = 0.0;
+          float critical = sqrt(1.0 - 1.0 / (ior * ior));
+          vec2 lower = vec2(sin(steep - 0.2), -cos(steep - 0.2));
+          vec2 upper = vec2(sin(steep), -cos(steep));
+          float corner = atan(tan(steep) / 1.2445);
+          for (int bounce = 0; bounce < 5; bounce++) {
+            vec4 at = vec4(p.x, -p.x, p.y, -p.y);
+            vec4 way = vec4(ray.x, -ray.x, ray.y, -ray.y);
+            vec4 atCorner = vec4(p.x + p.y, -p.x - p.y, p.x - p.y, p.y - p.x) * 0.7071;
+            vec4 wayCorner = vec4(ray.x + ray.y, -ray.x - ray.y, ray.x - ray.y, ray.y - ray.x) * 0.7071;
+            float near = ray.z > 1e-4 ? (0.3 - p.z) / ray.z : 1e3;
+            vec3 wall = vec3(0.0, 0.0, 1.0);
+            stoneWalls(at, way, p.z, ray.z, vec3(0.581, 0.814, 0.581), false, near, wall);
+            stoneWalls(atCorner, wayCorner, p.z, ray.z, vec3(0.498, 0.867, 0.6195), true, near, wall);
+            stoneWalls(at, way, p.z, ray.z, vec3(upper, upper.x), false, near, wall);
+            stoneWalls(at, way, p.z, ray.z, vec3(lower, lower.x * 0.55 - lower.y * 0.45 * tan(steep)), false, near, wall);
+            stoneWalls(atCorner, wayCorner, p.z, ray.z, vec3(sin(corner), -cos(corner), sin(corner) * 1.2445), true, near, wall);
+            near = max(near, 0.0);
+            length_ += near;
+            p += ray * near;
+            float facing = dot(ray, wall);
+            if (wall.z > 0.0 && facing > critical) {
+              ray = refract(ray, -wall, ior);
+              return length_;
+            }
+            ray = reflect(ray, wall);
+            p -= wall * 1e-3;
+          }
+          return length_;
+        }`)
+      .replace('#include <color_fragment>', /* glsl */ `
+        int stone = int(floor(vStone.x));
+        bool clearStone = stone != 7 && stone != 10 && stone != 11;
+        vec3 onStone = vec3((fract(vStone.x) - 0.5) / 0.48, (vStone.y - 0.5) / 0.48, vColor.a);
+        vec3 stoneTint = vColor.rgb;
+        // A clear stone is lit as if it were white. That measures the light that enters it.
+        diffuseColor.rgb = clearStone ? vec3(1.0) : stoneFigure(stone, onStone.xy);`)
+      .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+        if (clearStone) {
+          vec3 entering = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+          vec3 seen = -vViewPosition;
+          vec3 dx = dFdx(onStone);
+          vec3 dy = dFdy(onStone);
+          // Half widths of the stone in one pixel. In a small picture the facets below merge into one hue.
+          float blur = smoothstep(0.03, 0.15, max(length(dx), length(dy)));
+          vec3 glow = entering * stoneTint * 0.62;
+          if (blur < 1.0) {
+            vec3 facet = normalize(cross(dx, dy));
+            vec3 e1 = normalize(dFdx(seen));
+            vec3 e3 = normalize(cross(dFdx(seen), dFdy(seen)));
+            mat3 ofView = mat3(e1, cross(e3, e1), e3);
+            vec3 s1 = normalize(dx);
+            mat3 ofStone = mat3(s1, cross(facet, s1), facet);
+            float ior = stone == 5 ? 2.2 : 1.72;
+            vec3 ray = refract(ofStone * (normalize(seen) * ofView), facet, 1.0 / ior);
+            vec3 place = onStone;
+            float path = stonePath(place, ray, stone == 5 ? 0.74 : 0.8, ior);
+            vec3 leaving = normalize(ofView * (ray * ofStone));
+            // The light of the sky and the lamps comes from above, behind the eye.
+            float sky = pow(0.5 + 0.5 * dot(leaving, vec3(0.24, 0.8, 0.55)), 7.0);
+            vec3 light = entering * (0.09 + 3.6 * sky);
+            #ifdef USE_ENVMAP
+              light += 0.4 * getIBLRadiance(leaving, leaving, 0.12);
+            #endif
+            // A little fire, most of all in the Yahalom.
+            light *= 1.0 + (stone == 5 ? 0.34 : 0.1) * cos(6.2832 * (leaving.x * 1.7 + leaving.y * 2.3 + vec3(0.0, 0.33, 0.67)));
+            glow = mix(light * pow(stoneTint, vec3(clamp(path * 0.42, 0.7, 2.6))), glow, blur);
+          }
+          reflectedLight.directDiffuse = vec3(0.0);
+          reflectedLight.indirectDiffuse = glow;
+        }`);
+  };
+  material.customProgramCacheKey = () => 'kohanim-stones';
+  return material;
+}
+
+/** Bump from a height in metres, for the thread relief that the shaders below draw. */
+const THREAD_BUMP = /* glsl */ `
+  vec3 threadBump(vec3 normal, float height) {
+    vec3 across = dFdx(-vViewPosition);
+    vec3 up = dFdy(-vViewPosition);
+    vec3 r1 = cross(up, normal);
+    vec3 r2 = cross(normal, across);
+    float det = dot(across, r1);
+    return normalize(abs(det) * normal - sign(det) * (dFdx(height) * r1 + dFdy(height) * r2));
+  }`;
+
+/**
+ * Spun wool. Cords show their two plies, and a ribbon the chevrons of the six cords it is woven from. A
+ * pomegranate is wound from 24 threads: eight each of Techeiles, Argaman and Tolaas shani (Rambam, Klei
+ * HaMikdash 9:4).
+ */
+function spunYarn(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMaterial {
+  const glsl = (c: RGB): string => `vec3(${c.map((k) => k.toFixed(4)).join(', ')})`;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vYarn;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvYarn = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vYarn;\nfloat yarnHeight;\n${THREAD_BUMP}`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        {
+          bool band = vYarn.x > ${(YARN_BAND - 0.5).toFixed(1)};
+          bool fruit = !band && vYarn.x > ${(YARN_FRUIT - 0.5).toFixed(1)};
+          float around = fruit ? vYarn.x * 24.0 + vYarn.y * 9.0 : vYarn.x * 2.0 + vYarn.y;
+          float step_ = fwidth(around);
+          float lane = vYarn.x * 6.0;
+          if (band) {
+            around = vYarn.y + abs(mod(lane, 2.0) - 1.0) * 0.9;
+            step_ = fwidth(vYarn.y) + fwidth(lane);
+          }
+          // Threads too thin for the picture blend into one tone.
+          float clear = 1.0 - smoothstep(0.3, 0.8, step_);
+          float ridge = pow(abs(sin(around * PI)), 0.7);
+          if (band) ridge *= 0.55 + 0.45 * pow(abs(sin(lane * PI)), 0.5);
+          if (fruit) {
+            float dye = mod(floor(around / 4.0), 3.0);
+            vec3 wool = dye < 0.5 ? ${glsl(TECHEILES)} : dye < 1.5 ? ${glsl(ARGAMAN)} : ${glsl(TOLAAS)};
+            vec3 blend = ${glsl([0, 1, 2].map((k) => (TECHEILES[k]! + ARGAMAN[k]! + TOLAAS[k]!) / 3) as unknown as RGB)};
+            diffuseColor.rgb = mix(blend, wool, 1.0 - smoothstep(1.2, 3.6, step_)) * 1.5;
+          }
+          diffuseColor.rgb *= mix(1.0, 0.42 + 0.78 * ridge, clear);
+          yarnHeight = clear * ridge * (fruit ? 0.0005 : band ? 0.0004 : 0.0009);
+        }`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        normal = threadBump(normal, yarnHeight);`);
+  };
+  material.customProgramCacheKey = () => 'kohanim-yarn';
+  return material;
 }
 
 function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps): Wardrobe {
@@ -3050,13 +4258,13 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   const linenNormal = maps.normalFromAlbedo(maps.tashbetzLinen, 1.3);
   const linen = (name: string, color: number): THREE.Material => physical({
     name, color, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
-    roughness: 0.84, sheen: 0.65, sheenRoughness: 0.72, sheenColor: new THREE.Color(0xffffff),
+    roughness: 0.84, sheen: 0.34, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff),
   });
   // Linen of Pelusium and India, washed to a pure white (Yoma 3:7). The photograph is cream, so a slightly cool tint clears it.
   const lavan = (): THREE.Material => {
     const m = linen('bigdei-lavan', 0xffffff) as THREE.MeshPhysicalMaterial;
     m.color.setRGB(1.08, 1.09, 1.12);
-    m.sheen = 0.9;
+    m.sheen = 0.45;
     m.roughness = 0.78;
     return m;
   };
@@ -3065,7 +4273,12 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   // The library weave, toned so that gold does not outweigh the blue, purple and scarlet at a distance.
   const ephod = materials.ephodFabric.clone();
   ephod.name = 'ephod';
+  ephod.vertexColors = true;
   ephod.color.setRGB(0.66, 0.62, 0.86);
+  // The library's gold, shaded by the vertex colours in the recesses of a setting.
+  const gold = materials.pureGold.clone();
+  gold.name = 'figure-gold';
+  gold.vertexColors = true;
   return {
     skin,
     tone: { gadol: measureSkin(faces.gadol), kohen: measureSkin(faces.kohen), young: measureSkin(faces.young) },
@@ -3095,14 +4308,11 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     }),
     ephod,
     choshen: physical({ name: 'choshen', map: maps.choshenBreastplate, normalMap: maps.normalFromAlbedo(maps.choshenBreastplate, 1.6), roughness: 0.5, metalness: 0.25 }),
-    gem: physical({
-      name: 'choshen-stones', map: maps.choshenBreastplate, emissive: 0xffffff, emissiveMap: maps.choshenBreastplate, emissiveIntensity: 0.16,
-      roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.02, ior: 1.76, specularIntensity: 1, envMapIntensity: 1.5,
-    }),
+    gem: cutStones(physical({ name: 'choshen-stones', roughness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.03, ior: 1.72 })),
     tzitz: createTzitzMaterial(),
-    wool: physical({ name: 'dyed-wool', roughness: 0.86, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xc8b4c8), side: THREE.DoubleSide }),
+    wool: spunYarn(physical({ name: 'dyed-wool', roughness: 0.86, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xc8b4c8), side: THREE.DoubleSide })),
     props: {
-      gold: materials.pureGold,
+      gold,
       silver: materials.silverVessel,
       wood: materials.lebanonCedar,
       bronze: materials.corinthianBronze,
@@ -3133,8 +4343,12 @@ export const MEIL_HEMS = { rambam_72: 'meil_hem_rambam_72', rashi_36: 'meil_hem_
 /** The moving joints of one man. All his detail levels hang on the same joints. */
 interface Skeleton {
   readonly root: THREE.Object3D;
+  /** The man above his ankles. His feet do not move with him. */
+  readonly stance: THREE.Object3D;
   readonly head: THREE.Object3D;
   readonly arms: THREE.Object3D;
+  /** Height of `arms` at rest. */
+  readonly chest: number;
   readonly armR: THREE.Object3D;
   readonly armL: THREE.Object3D;
   readonly handR: THREE.Object3D;
@@ -3177,8 +4391,9 @@ const RAMP_PITCH = Math.atan(RAMP_SLOPE);
 interface PartRange { readonly end: number; readonly source: string | undefined }
 
 /**
- * Join parts into one geometry that one draw call can show. Each vertex follows one joint rigidly,
- * so the parts move exactly as they did apart. Parts without cloth movement get empty targets.
+ * Join parts into one geometry that one draw call can show. Each vertex follows the joint of its part
+ * rigidly, so the parts move exactly as they did apart. Only cloth that is sewn to the trunk follows the
+ * trunk as well: at rest the arms and the body share one space. Parts without cloth movement get empty targets.
  */
 function join(pieces: readonly Piece[], restOf: (joint: Joint) => THREE.Matrix4, paint?: (piece: Piece) => Float32Array): THREE.BufferGeometry {
   const count = pieces.reduce((n, { geometry }) => n + geometry.getAttribute('position').count, 0);
@@ -3210,7 +4425,14 @@ function join(pieces: readonly Piece[], restOf: (joint: Joint) => THREE.Matrix4,
     else if (own.itemSize === channels) color.set(own.array as Float32Array, v * channels);
     else for (let i = 0; i < n; i++) color.set([own.getX(i), own.getY(i), own.getZ(i), 1], (v + i) * 4);
     const joint = JOINTS.indexOf(piece.joint);
-    for (let i = v; i < v + n; i++) { bone[i * 4] = joint; weight[i * 4] = 255; }
+    const follow = geometry.attributes.follow;
+    for (let i = 0; i < n; i++) {
+      const own = follow ? Math.round(follow.getX(i) * 255) : 255;
+      bone[(v + i) * 4] = joint;
+      weight[(v + i) * 4] = own;
+      // The second joint is number 0, the body.
+      weight[(v + i) * 4 + 1] = 255 - own;
+    }
     geometry.morphAttributes.position?.forEach((target, t) => morphs[t]!.set(target.array as Float32Array, v * 3));
     const corner = geometry.index!;
     for (let i = 0; i < corner.count; i++) index[k++] = corner.getX(i) + v;
@@ -3306,7 +4528,7 @@ function softColours(map: THREE.Texture, size = 64): (u: number, v: number, out:
 function createDistantMaterial(): THREE.MeshPhysicalMaterial {
   const material = new THREE.MeshPhysicalMaterial({
     name: 'distant-figure', vertexColors: true, metalness: 1, roughness: 1, side: THREE.DoubleSide,
-    sheen: 0.65, sheenRoughness: 0.72, sheenColor: new THREE.Color(0xffffff),
+    sheen: 0.34, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff),
   });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
@@ -3326,6 +4548,8 @@ function createDistantMaterial(): THREE.MeshPhysicalMaterial {
  * nothing to a picture, so it stays out of sight even where no visibility set hides it.
  */
 const CASTER = new THREE.MeshBasicMaterial({ name: 'figure-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+// Its folds are coarser than those in sight. The far side of the man casts the shadow, so it never falls on the near side.
+CASTER.shadowSide = THREE.BackSide;
 
 class FigureWorkshop {
   private readonly cache = new Map<string, THREE.BufferGeometry>();
@@ -3387,9 +4611,13 @@ class FigureWorkshop {
       return b;
     };
     const root = joint(null, 'root');
-    const body = joint(root, 'body');
-    body.rotation.y = spec.turn ?? 0;
-    body.position.set(spec.shift?.[0] ?? 0, 0, spec.shift?.[1] ?? 0);
+    const stance = joint(root, 'stance');
+    const body = joint(stance, 'body');
+    const soles = joint(root, 'soles');
+    for (const part of [body, soles]) {
+      part.rotation.y = spec.turn ?? 0;
+      part.position.set(spec.shift?.[0] ?? 0, 0, spec.shift?.[1] ?? 0);
+    }
     const head = joint(body, 'head');
     head.position.copy(posture.apply(v3(0, NECK_PIVOT_Y, 0)));
     head.rotation.order = 'YXZ';
@@ -3406,7 +4634,7 @@ class FigureWorkshop {
     inArms.position.copy(chest).negate();
     const buildArm = (hold: Hold, isLeft: boolean): { group: THREE.Bone; inner: THREE.Bone; hand: THREE.Bone } => {
       const side = isLeft ? 'L' : 'R';
-      const { shoulder, wrist, matrix } = armOf(hold, isLeft, posture, station.garment, HERO.sleeveRows);
+      const { shoulder, wrist, matrix } = armOf(hold, isLeft, posture, station.garment, ARM_STEPS);
       const group = joint(inArms, `shoulder ${side}`);
       group.position.copy(shoulder);
       const inner = joint(group, `arm ${side}`);
@@ -3430,14 +4658,14 @@ class FigureWorkshop {
     const footL = walking ? foot(false) : null;
 
     const bones: Readonly<Record<Joint, THREE.Bone>> = {
-      body, skull, arms: inArms, armR: right.inner, armL: left.inner, handR: right.hand, handL: left.hand, footR: footR ?? body, footL: footL ?? body,
+      body, skull, arms: inArms, armR: right.inner, armL: left.inner, handR: right.hand, handL: left.hand, footR: footR ?? soles, footL: footL ?? soles,
     };
     // Parts stand in the space of their joint, so the joints need no inverse of the pose at rest.
     const skin = new THREE.Skeleton(JOINTS.map((name) => bones[name]), JOINTS.map(() => new THREE.Matrix4()));
     root.updateMatrixWorld(true);
     return {
       rest: skin.bones.map((bone) => bone.matrixWorld.clone()),
-      root, head, arms, armR: right.group, armL: left.group, handR: right.hand, handL: left.hand, footR, footL, skin,
+      root, stance, head, arms, chest: chest.y, armR: right.group, armL: left.group, handR: right.hand, handL: left.hand, footR, footL, skin,
       cloth: new Array<number>(walking ? 5 : 3).fill(0),
     };
   }
@@ -3594,6 +4822,13 @@ class Sculptor {
     const blue = mul(linear(0x2b5c96), 1.1);
     const border = (y: number): RGB => (levi && ((y < 0.135 && y > 0.1) || (y < 0.088 && y > 0.074) || y > 1.4625) ? blue : WHITE);
     const targets = walking ? 5 : 3;
+    // The sleeves come out of the tunic, or out of the Me'il over it.
+    const wide = levi ? 1.2 : 1.04;
+    const puff = (y: number): number => 0.015 * smoothstep(1.37 - y, 0, 0.14) * smoothstep(y, 1.165, 1.195);
+    const trunk = (theta: number, y: number): number =>
+      (!gadol && tier < 2 ? blouse(theta, y, seed).out : pleats(theta, y, seed).out + (gadol ? meilOut(y) : puff(y)));
+    const arms = [spec.right, spec.left].map((hold, k) => armOf(hold, k === 1, posture, garment, ARM_STEPS));
+    const holes = arms.map((arm) => new Armhole(arm, posture, linenAround(wide), trunk, gadol || tier > 2 ? 0 : ARMPIT));
     add('body', levi ? 'Robe' : 'Kesones', this.make(`robe|${id}`, () => {
       const sculpt = new Sculpt(targets);
       const base = { posture, detail, seed, walking, slope };
@@ -3605,7 +4840,24 @@ class Sculptor {
           out: (y) => -0.024 * smoothstep(y, MEIL_HEM - 0.01, MEIL_HEM + 0.05),
         });
       } else {
-        drapeSheet(sculpt, { ...base, from: 1.478, to: 0.05, tint: border, edges: levi ? [0.135, 0.1, 0.088, 0.074, 1.4625] : [] });
+        const edges = levi ? [0.135, 0.1, 0.088, 0.074, 1.4625] : [];
+        if (tier < 2) {
+          drapeSheet(sculpt, {
+            ...base, holes, from: 1.478, to: BLOUSE_HEM, rows: by(detail, 20, 11, 0, 0), cols: by(detail, 136, 88, 0, 0), tint: border, edges: edges.slice(4), roll: true,
+            drape: (theta, y) => blouse(theta, y, seed), sag: (theta, y) => blouseHem(theta, y, seed),
+          });
+          drapeSheet(sculpt, { ...base, from: 1.13, to: 0.05, rows: Math.round(detail.robeRows * 0.6), tint: border, edges: edges.slice(0, 4) });
+        } else {
+          drapeSheet(sculpt, { ...base, holes: tier < 3 ? holes : undefined, from: 1.478, to: 0.05, tint: border, edges, out: puff });
+        }
+      }
+      // The neck opening is hemmed.
+      if (tier < 2) {
+        const n = detail.wrap;
+        sculpt.tint = border(1.478);
+        sculpt.tube(Array.from({ length: n + 1 }, (_, k) => posture.apply(garmentPoint((k / n) * TAU, 1.477, pleats((k / n) * TAU, 1.477, seed).out - 0.0004, new THREE.Vector3()))),
+          () => 0.0024, by(detail, 6, 4, 3, 3), { uv: (t, a) => [t * 1.7, (a / TAU) * 0.056], color: (_, a) => grey(0.92 + 0.08 * Math.sin(a)) });
+        sculpt.tint = WHITE;
       }
       return sculpt.build();
     }), linen);
@@ -3638,11 +4890,12 @@ class Sculptor {
       add('body', 'Meil', part('techeiles'), 'techeiles');
       add('body', 'Ephod', part('ephod'), 'ephod');
       add('body', 'Choshen', part('choshen'), 'choshen');
+      add('body', 'Choshen weave', part('field'), 'ephod');
       add('body', 'Choshen stones', part('gems'), 'gem');
       add('body', 'Choshen settings', part('settings'), 'gold');
       add('body', 'Shoham stones', part('shoham'), 'gem');
       add('body', 'Ephod rings and chains', part('gold'), 'gold');
-      add('body', 'Meil binding', part('binding'), 'gold');
+      add('body', 'Meil binding', part('binding'), 'techeiles');
       add('body', 'Techeiles cords', part('wool'), 'wool');
       for (const [hem, bells, rimonim] of [[MEIL_HEMS.rambam_72, 'bells72', 'rimonim72'], [MEIL_HEMS.rashi_36, 'bells36', 'rimonim36']] as const) {
         add('body', 'Paamonim', part(bells), 'gold', { hem });
@@ -3683,8 +4936,7 @@ class Sculptor {
       add('skull', 'Tzitz ribbons', this.make(`tzitz-ties|${tier}`, () => tzitz.ties), 'wool');
     }
 
-    // Neck, and feet when they stand still.
-    add('body', 'Neck and feet', this.make(`skin|${job.scan}|${id}`, () => {
+    add('body', 'Neck', this.make(`neck|${job.scan}|${id}`, () => {
       const sculpt = new Sculpt();
       sculpt.domeRows = by(detail, 2, 2, 1, 1);
       const turnHead = new THREE.Matrix4().makeRotationX(spec.headPitch);
@@ -3703,22 +4955,28 @@ class Sculptor {
           return [k * tint[0], k * 0.99 * tint[1], k * 0.98 * tint[2]];
         },
       });
-      sculpt.tint = limb;
-      if (!walking) {
-        const shinBack = -0.42 * (spec.body.hipZ ?? 0);
-        for (const [foot, mirror] of [[spec.feet.left, false], [spec.feet.right, true]] as const) {
-          sculptFoot(sculpt, detail, mirror, new THREE.Matrix4().makeRotationY(foot[2]).setPosition(foot[0], 0, foot[1]), shinBack);
-        }
-      }
       return sculpt.build();
     }), 'skin');
-    if (walking) {
+    if (!walking) {
+      add('footR', 'Feet', this.make(`feet|${job.scan}|${id}`, () => {
+        const sculpt = new Sculpt();
+        sculpt.domeRows = by(detail, 2, 2, 1, 1);
+        sculpt.tint = limb;
+        for (const [foot, mirror] of [[spec.feet.left, false], [spec.feet.right, true]] as const) {
+          // The shin of the foot that stands further back leans forward to the knee.
+          const shinBack = 0.5 * Math.min(0, foot[1]) - 0.42 * (spec.body.hipZ ?? 0);
+          sculptFoot(sculpt, detail, mirror, new THREE.Matrix4().makeRotationY(foot[2]).setPosition(foot[0], 0, foot[1]), shinBack);
+        }
+        return sculpt.build();
+      }), 'skin');
+    } else {
       for (const mirror of [true, false]) {
         add(mirror ? 'footR' : 'footL', 'Foot', this.make(`foot|${job.scan}|${mirror}|${tier}`, () => {
           const sculpt = new Sculpt();
           sculpt.domeRows = by(detail, 2, 2, 1, 1);
           sculpt.tint = limb;
-          sculptFoot(sculpt, detail, mirror, new THREE.Matrix4());
+          // The foot lies on the slope of the ramp, and the shin leans forward from it to the knee.
+          sculptFoot(sculpt, detail, mirror, new THREE.Matrix4(), -0.34 * RAMP_SLOPE - 0.022);
           return sculpt.build();
         }), 'skin');
       }
@@ -3727,31 +4985,37 @@ class Sculptor {
     // Arms.
     for (const isLeft of [false, true]) {
       const hold = isLeft ? spec.left : spec.right;
-      const arm = armOf(hold, isLeft, posture, garment, detail.sleeveRows);
+      const arm = arms[isLeft ? 1 : 0]!;
+      const hole = holes[isLeft ? 1 : 0]!;
       const side = isLeft ? 'L' : 'R';
       add(isLeft ? 'armL' : 'armR', `Sleeve ${side}`, this.make(`sleeve|${side}|${id}`, () => {
-        const sculpt = new Sculpt();
-        drapeSleeve(sculpt, arm, { detail, seed: isLeft ? 1.3 : 4.1, cuff: levi ? blue : undefined, wide: levi ? 1.2 : 1 });
-        return sculpt.build();
+        const sculpt = new Sculpt(targets);
+        drapeSleeve(sculpt, hole, { detail, seed: isLeft ? 1.3 : 4.1, cuff: levi ? blue : undefined, wide, sewn: !gadol });
+        return sculpt.sew(arm.shoulder, posture).build();
       }), linen);
-      if (gadol) {
-        // Bound armhole of the Me'il, around the top of the sleeve.
+      if (gadol && tier < 3) {
+        // The Me'il has no sleeves (Rambam, Klei HaMikdash 9:3). A woven cord binds its armhole.
         add(isLeft ? 'armL' : 'armR', `Meil armhole ${side}`, this.make(`armhole|${side}|${id}`, () => {
-          const sculpt = new Sculpt();
-          // It ends at the same height on the arm in every detail level.
-          const full = armOf(hold, isLeft, posture, garment, 44).points;
-          const rows = by(detail, 6, 4, 2, 1);
-          const points = Array.from({ length: rows + 1 }, (_, i) => full[Math.round((i / rows) * 9)]!);
-          sculpt.tube(points, (t, a) => 0.069 + 0.0055 * smoothstep(t, 0, 0.5) + 0.001 * Math.sin(a * 6 + t * 5) + 0.002 * bell(t, 1, 0.1), detail.sleeveCols, {
-            uv: (t, a) => [(a / TAU) * 2, t], color: (t) => grey(0.75 + 0.25 * t),
+          const sculpt = new Sculpt(targets);
+          const n = by(detail, 44, 26, 12, 0);
+          sculpt.tube(Array.from({ length: n + 1 }, (_, k) => hole.edge((k / n) * TAU)), () => by(detail, 0.0038, 0.0038, 0.0046, 0), by(detail, 8, 5, 3, 3), {
+            uv: (t, a) => [(a / TAU) * 0.05, (t * 0.4) / LINEN_TILE], color: (_, a) => grey(0.95 + 0.2 * Math.sin(a)),
           });
-          return sculpt.build();
+          return sculpt.sew(arm.shoulder, posture).build();
         }), 'techeiles');
       }
       add(isLeft ? 'handL' : 'handR', `Hand ${side}`, this.make(`hand|${job.scan}|${side}|${id}`, () => {
-        const toHand = new THREE.Matrix4().compose(arm.wrist, new THREE.Quaternion().setFromRotationMatrix(arm.matrix), v3(1, 1, 1)).invert();
-        const bare = arm.points.slice(-Math.max(by(detail, 3, 3, 2, 2), Math.round(detail.sleeveRows * 0.16))).map((q) => q.clone().applyMatrix4(toHand));
-        return createHandGeometry(hold.hand, isLeft, detail, bare, limb);
+        const place4 = new THREE.Matrix4().copy(arm.matrix).setPosition(arm.wrist);
+        const toHand = place4.clone().invert();
+        const bare = evenly(arm.points.slice(-Math.round(ARM_STEPS * 0.16)), by(detail, 3, 2, 1, 1)).map((q) => q.applyMatrix4(toHand));
+        const { shaft = 0, span = 0, around } = hold;
+        const p = new THREE.Vector3();
+        const clear = around ? (at: V3): number => around(p.copy(at).applyMatrix4(place4))
+          : shaft ? (at: V3): number => {
+            const below = -(at.y + PALM + shaft);
+            return Math.hypot(below - clamp(below, 0, span), at.z - GRIP_FORWARD) - shaft;
+          } : undefined;
+        return createHandGeometry(hold.hand, isLeft, detail, bare, limb, clear);
       }), 'skin');
     }
 
@@ -3831,22 +5095,38 @@ const gesture = (t: number, period: number, phase: number, share = 0.5): number 
   return f >= 1 ? 0 : Math.sin(f * Math.PI) ** 2;
 };
 
+/** A number from −1 to 1 that belongs to a whole number `k`. */
+const scatter = (k: number, seed: number): number => {
+  const x = Math.sin(k * 12.9898 + seed * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+};
+/** He rests his eyes on one point for a while, then turns to the next. From −1 to 1. */
+const gaze = (t: number, period: number, seed: number): number => {
+  const f = t / period + seed;
+  const k = Math.floor(f);
+  return lerp(scatter(k, seed), scatter(k + 1, seed), smoothstep(f - k, 0.8, 1));
+};
+
 const STEP_PERIOD = 2.1;
 
 /** Set one figure for one moment. A pure function of `t`. */
 function animate(f: Figure, t: number): void {
   const p = f.phase;
-  const breath = Math.sin(t * 1.35 + p);
+  // He draws a breath faster than he lets it go.
+  const air = t * 1.35 + p;
+  const breath = Math.sin(air + 0.45 * Math.sin(air));
+  let lift = SHOULDER_LIFT * breath;
   let swayX = drift(t, 0.8, p);
   let swayZ = drift(t, 0.66, p + 2);
   let strideL = 0;
   let strideR = 0;
-  let yaw = 0.05 * drift(t, 0.31, p);
-  let pitch = f.headPitch + 0.018 * drift(t, 0.43, p + 1);
-  let roll = 0.012 * drift(t, 0.27, p + 4);
+  let yaw = 0.028 * drift(t, 0.31, p) + 0.085 * gaze(t, 5.3, p);
+  let pitch = f.headPitch + 0.012 * drift(t, 0.43, p + 1) + 0.03 * gaze(t, 6.7, p + 3);
+  let roll = 0.012 * drift(t, 0.27, p + 4) - 0.12 * yaw;
   let bodyY = 0;
-  let bodyRoll = 0.0035 * drift(t, 0.36, p);
-  let bodyPitch = 0.003 * drift(t, 0.29, p + 3);
+  // His weight goes slowly from one foot to the other.
+  let bodyRoll = 0.0055 * drift(t, 0.36, p);
+  let bodyPitch = 0.004 * drift(t, 0.29, p + 3);
   // Breathing lifts the arms a little.
   let armsPitch = -0.006 * breath;
   let armsYaw = 0;
@@ -3862,15 +5142,23 @@ function animate(f: Figure, t: number): void {
     case 'incense_offering':
       // The pan rises and settles with the rising smoke. Now and then he looks up.
       armsPitch += -0.028 * (0.5 + 0.5 * Math.sin(t * 0.42 + p));
+      // He turns the pan slightly, so that the whole heap burns.
+      armsYaw = 0.012 * drift(t, 0.55, p + 2);
       pitch -= 0.14 * gesture(t, 17, 0.15, 0.4);
       yaw *= 0.4;
       break;
-    case 'menorah_tending':
-      armR = -0.02 - 0.03 * gesture(t, 6.5, 0, 0.6);
-      handRYaw = 0.05 * Math.sin(t * 1.1 + p);
-      armL = -0.022 * gesture(t, 9, 0.4, 0.5);
-      yaw = -0.12 + 0.2 * gesture(t, 13, 0.5, 0.4) + yaw * 0.4;
+    case 'menorah_tending': {
+      // He works at the wick with small strokes, then lifts the tongs and looks at the flame.
+      const raised = gesture(t, 9.5, 0.1, 0.34);
+      const work = 1 - raised;
+      armR = -0.018 - 0.034 * raised + 0.0045 * work * Math.sin(t * 3.1 + p);
+      handRYaw = 0.03 * work * Math.sin(t * 2.3 + p) + 0.02 * drift(t, 0.7, p);
+      handRPitch = 0.022 * work * Math.sin(t * 3.1 + p + 0.9);
+      armL = -0.022 * gesture(t, 9.5, 0.55, 0.4);
+      pitch -= 0.05 * raised;
+      yaw = -0.12 + 0.16 * gesture(t, 19, 0.5, 0.3) + yaw * 0.35;
       break;
+    }
     case 'shulchan_service':
       armsPitch += -0.035 * gesture(t, 8, 0.1, 0.6);
       yaw += 0.1 * drift(t, 0.22, p);
@@ -3909,12 +5197,13 @@ function animate(f: Figure, t: number): void {
       bodyPitch = 0;
       swayX *= 0.4;
       swayZ *= 0.4;
+      lift = 0;
       break;
     }
     case 'trumpet_blowing': {
       // The head and the trumpet move as one, so the mouthpiece stays on the lips.
-      const lift = 0.012 * drift(t, 0.5, p);
-      bodyPitch += lift;
+      bodyPitch += 0.012 * drift(t, 0.5, p);
+      lift = 0;
       pitch = f.headPitch;
       yaw = 0;
       roll = 0;
@@ -3922,27 +5211,32 @@ function animate(f: Figure, t: number): void {
       break;
     }
     case 'gate_guard':
-      yaw = 0.24 * drift(t, 0.2, p);
+      // He watches the court, one side and then the other.
+      yaw = 0.05 * drift(t, 0.2, p) + 0.3 * gaze(t, 6.1, p);
       break;
     case 'carrying_mizrak':
       armsPitch += -0.012 * drift(t, 0.6, p);
       yaw += 0.07 * drift(t, 0.25, p);
       break;
     case 'levite_harp': {
-      // Slow arpeggio: the hand crosses the strings and returns.
-      const beat = t * 2.1 + p;
+      // The Leviim play one song, so all keep one beat. The hand crosses the strings and plucks four notes each way.
+      const beat = t * 2.1 + 0.3 * Math.sin(p);
       const sweep = Math.sin(beat);
       armRYaw = 0.045 * sweep;
-      handRYaw = 0.17 * sweep;
-      handRPitch = 0.1 * Math.sin(beat * 2 + 0.6);
-      pitch += 0.025 * Math.sin(beat * 0.5);
-      roll += 0.02 * Math.sin(beat * 0.5 + 0.5);
-      bodyRoll += 0.008 * Math.sin(beat * 0.5);
+      handRYaw = 0.16 * sweep;
+      handRPitch = 0.04 * Math.sin(beat * 2 + 0.6) + 0.1 * Math.max(0, Math.sin(beat * 8)) ** 2;
+      // They sing as they play: the head lifts with each line, and the body sways with the beat.
+      pitch += 0.022 * sweep - 0.045 * (0.5 + 0.5 * Math.sin(beat * 0.25 + p));
+      yaw *= 0.7;
+      roll += 0.022 * Math.sin(beat * 0.5 + 0.5);
+      bodyRoll += 0.011 * Math.sin(beat * 0.5);
+      swayX += 0.5 * Math.sin(beat * 0.5 - 0.6);
       break;
     }
     case 'viduy':
       // The hands keep their weight on the head of the animal.
       armsPitch = 0;
+      lift = 0;
       bodyPitch = 0;
       bodyRoll = 0;
       yaw *= 0.3;
@@ -3974,10 +5268,11 @@ function animate(f: Figure, t: number): void {
   }
 
   const r = f.skeleton;
-  r.root.rotation.set(bodyPitch, 0, bodyRoll);
-  r.root.position.y = bodyY;
+  r.stance.rotation.set(bodyPitch, 0, bodyRoll);
+  r.stance.position.y = bodyY;
   r.head.rotation.set(pitch, yaw, roll);
   r.arms.rotation.set(armsPitch, armsYaw, 0);
+  r.arms.position.y = r.chest + lift;
   r.armR.rotation.set(armR, armRYaw, 0);
   r.armL.rotation.set(armL, 0, 0);
   r.handR.rotation.set(handRPitch, handRYaw, 0);
