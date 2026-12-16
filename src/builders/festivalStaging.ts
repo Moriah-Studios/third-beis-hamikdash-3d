@@ -8,8 +8,7 @@
  * Everything is modelled in amos, inside one group that has the scale of an amah. A man is 3.5 amos tall
  * and faces +Z, so his right hand is at -X.
  *
- * - Figures that stand still are merged into one mesh for each piece. Figures and props that move, or
- *   that are alike, are instances.
+ * - The nearest figures share a small merged mesh. Crowds and repeated props use instances.
  * - One material paints cloth, skin, wood and metal. Each vertex says which of these it is.
  * - Every movement is a function of the absolute time, so a captured frame can be drawn again.
  * - What moves casts no shadow, because the engine draws the shadow map only when something changes.
@@ -19,6 +18,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, MENORAH } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
+import { ERA_LAYOUT } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import { FESTIVAL_SITES, getEventForEra } from '../data/events';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
@@ -1341,6 +1341,25 @@ class Kit {
 
   constructor(readonly library: MaterialLibrary) {}
 
+  // Keep the lens and the low part of the sightline clear, even when several stages share one crowd.
+  shots: readonly { pos: Vec3; target: Vec3 }[] = [];
+
+  viewDistance([x, y, z]: Vec3): number {
+    let nearest = Infinity;
+    for (const { pos, target } of this.shots) {
+      const dx = x - pos[0], dz = z - pos[2];
+      const r2 = dx * dx + dz * dz;
+      if (r2 < 4.3 ** 2) return 0;
+      nearest = Math.min(nearest, r2 + (pos[1] - y - 2) ** 2);
+      const vx = target[0] - pos[0], vz = target[2] - pos[2];
+      const along = (dx * vx + dz * vz) / (vx * vx + vz * vz || 1);
+      if (along <= 0 || along > 1) continue;
+      const height = lerp(pos[1], target[1], along) - y;
+      if (height > -1 && height < 4.8 && (dx - vx * along) ** 2 + (dz - vz * along) ** 2 < 2.2 ** 2) return 0;
+    }
+    return nearest;
+  }
+
   /** Build the pieces of one event in one era. `release` frees all that `build` has made. */
   hold<T>(build: () => T): { readonly made: T; readonly holding: Holding } {
     const holding: Holding = { owned: new Set(), shapes: new Set() };
@@ -1506,7 +1525,7 @@ class Kit {
 
   /** The same for figures that turn without leaving their place. */
   patchesAt(places: readonly V3[], radius = 0.75): THREE.InstancedMesh {
-    const spots = new THREE.InstancedMesh(new THREE.BufferGeometry(), this.contact, places.length);
+    const spots = this.own(new THREE.InstancedMesh(this.own(new THREE.BufferGeometry()), this.contact, places.length));
     places.forEach((at, i) => { spots.setMatrixAt(i, scratch.matrix.makeTranslation(at.x, at.y, at.z)); });
     const box = new THREE.Box3().setFromPoints([...places]).expandByScalar(radius);
     spots.boundingBox = box;
@@ -1826,7 +1845,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     });
     const glow = kit.flames(fires, 3);
     pieces.push(piece(['sukkos_lampstands'], [
-      stands, kit.many('ladders', 'sheni_ezras_nashim', ladder, ladders), kit.many('young Kohanim', 'sheni_ezras_nashim', boy, boys), glow.mesh,
+      stands, kit.many('ladders', 'sheni_ezras_nashim', ladder, ladders), kit.many('young Kohanim', 'sheni_ezras_nashim', boy, boys, { shadow: false }), glow.mesh,
     ], {
       lamps: lampstands.at.map((at, i) => ({ at: v3(at[0], at[1] + 51 * scale, at[2]), color: 0xffa14a, power: 46 * scale ** 1.25, seed: i + 1 })),
     }));
@@ -1839,6 +1858,21 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const [dx, dz] = era === 'bayis_shlishi' ? [-2, -4.2] : [tent ? 0.8 : 0, 0];
     const [x, y, z] = [gathering[0] + dx, gathering[1], gathering[2] + dz];
     const ring = tent ? 3.1 : era === 'bayis_shlishi' ? 5.8 : 6.4;
+    const spectators = fill(outerCourt(era), 7, tent ? 158 : era === 'bayis_shlishi' ? 2170 : 1770, 1.46, (px, pz) => {
+      if ((px - x) ** 2 + (pz - z) ** 2 < (ring + 3.5) ** 2) return true;
+      if (Math.abs(px - eastGate[0]) < 5 && Math.abs(pz - eastGate[2]) < 4) return true;
+      // Four ladders run out from each lampstand along the compass axes.
+      return lampstands.at.some(([sx, , sz]) => {
+        const dx = Math.abs(px - sx), dz = Math.abs(pz - sz);
+        return Math.min(dx, dz) < 2 && Math.max(dx, dz) < LAMPSTAND.ladderFoot * scale + 2;
+      });
+    });
+    const focus: Vec3 = [x, y, z];
+    pieces.push(piece(['sukkos_lampstands'], [
+      ...multitude(kit, courtSource(era), spectators, focus, 'men', 24, 'celebrants'),
+      ...galleries(kit, era, focus),
+    ]));
+    pieces.push(piece(['sukkos_altar'], congregation(kit, era, altar.center, 980, 9), { unless: ['sukkos_lampstands'] }));
     const count = 5;
     const speed = 0.55;
     const lap = (TAU * ring * AMAH) / speed;
@@ -1989,17 +2023,22 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       })),
     ]);
     // Those who went before them are already far up.
-    const ahead = range(tent ? 0 : 10);
+    const poolside = scatter(19, tent ? 100 : 152, tent ? [-13, 14, -12, 11] : [-19, 19, -20, 12], 1.5, (dx, dz) =>
+      (Math.abs(dx) < hx + rim + 2.6 && Math.abs(dz) < hz + rim + 2.6)
+      || (tent ? dx < 1 && dz < -4 : dz < 0 && Math.abs(dx - 4 - (dz + hz + 7) * 0.33) < 5))
+      .map(([dx, dz]): Vec3 => [x + dx, floor(x + dx, z + dz), z + dz]);
+    const pilgrims = multitude(kit, 'har_habayis', poolside, site.shiloach, 'families', 14, 'pilgrims by the pool');
+    const ahead = range(tent ? 0 : 88);
     const crowd = kit.many('people who go up', 'har_habayis', hooded, ahead.map((i) => ({ at: up(1, 0), color: dyeOf(i + 4) })), {
       reach: new THREE.Box3().setFromPoints([up(far, -4), up(far, 4), up(1.1, -4), up(1.1, 4)].map(toV3)).expandByScalar(5),
     });
     const climber = { at: [0, 0, 0] as [number, number, number], turn: NORTH + 0.2, size: 1 };
-    pieces.push(piece(['sukkos_shiloach'], [stones, water, guests, men.group, ...(tent ? [] : [crowd])], {
+    pieces.push(piece(['sukkos_shiloach'], [stones, water, guests, ...pilgrims, men.group, ...(tent ? [] : [crowd])], {
       update: (t) => {
         men.update(t);
         for (const i of ahead) {
-          const share = ((i >> 1) / 5 + (i % 2) * 0.07 + t / 52) % 1;
-          up(far + 0.06 + share * (1 - far), (i % 2 ? 1.1 : -1.1) + Math.sin(i * 2.3) * 0.5, climber.at);
+          const share = (Math.floor(i / 4) / 22 + (i % 4) * 0.013 + t / 52) % 1;
+          up(far + 0.06 + share * (1 - far), ((i % 4) - 1.5) * 1.65 + Math.sin(i * 2.3) * 0.16, climber.at);
           climber.at[1] += 0.06 * Math.abs(Math.sin(t * 2.9 + i * 1.7));
           // They come into view behind the last of the men, and go out of it at the top of the hill.
           climber.size = (0.95 + (i % 3) * 0.04) * smoothstep(share, 0, 0.03) * (1 - smoothstep(share, 0.97, 1)) + 1e-3;
@@ -2253,19 +2292,35 @@ function scatter(
 ): (readonly [x: number, z: number])[] {
   const rand = randomFrom(seed);
   const places: (readonly [number, number])[] = [];
-  for (let tries = 0; places.length < count && tries < count * 90; tries++) {
+  // Index plus one, so zero denotes an empty cell. A one-cell border removes edge cases.
+  // A cell can hold two points diagonally, so keep a short linked list for each.
+  const stride = Math.ceil((x1 - x0) / gap) + 3;
+  const cells = new Int32Array(stride * (Math.ceil((z1 - z0) / gap) + 3));
+  const next = new Int32Array(count);
+  attempt: for (let tries = 0; places.length < count && tries < count * 90; tries++) {
     const x = lerp(x0, x1, rand());
     const z = lerp(z0, z1, rand());
-    if (taken?.(x, z) || places.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < gap * gap)) continue;
+    if (taken?.(x, z)) continue;
+    const cell = (1 + Math.floor((z - z0) / gap)) * stride + 1 + Math.floor((x - x0) / gap);
+    for (let row = cell - stride; row <= cell + stride; row += stride) {
+      for (let col = row - 1; col <= row + 1; col++) {
+        for (let i = cells[col]!; i; i = next[i - 1]!) {
+          const [a, b] = places[i - 1]!;
+          if ((a - x) ** 2 + (b - z) ** 2 < gap * gap) continue attempt;
+        }
+      }
+    }
+    next[places.length] = cells[cell]!;
+    cells[cell] = places.length + 1;
     places.push([x, z]);
   }
   return places;
 }
 
 /** Men, women and children of the crowd. Their cloaks take the colour of the copy. */
-function people(kit: Kit): Record<'man' | 'elder' | 'praying' | 'woman' | 'child' | 'distant' | 'hooded' | 'faint', THREE.BufferGeometry> {
+function people(kit: Kit): Record<'man' | 'elder' | 'praying' | 'woman' | 'child' | 'distant' | 'hooded' | 'veiled' | 'faint', THREE.BufferGeometry> {
   /** One of the many behind the first rows: 45 triangles. Either the cloak or the head cloth has the colour. */
-  const distant = (hood: boolean): THREE.BufferGeometry => kit.shape(`distant:${hood}`, () => model((m) => {
+  const distant = (hood: boolean, veil = false): THREE.BufferGeometry => kit.shape(`distant:${hood}:${veil}`, () => model((m) => {
     m.alive = 1;
     const cloak = m.take(hood ? WOOL : 'dye');
     m.loft([{ y: 0, w: 0.47, d: 0.41 }, { y: 1.95, w: 0.37, d: 0.29 }, { y: 2.64, w: 0.46, d: 0.3 }, { y: 2.95, w: 0.17, d: 0.16 }], 5, (i, a, o) => {
@@ -2278,9 +2333,20 @@ function people(kit: Kit): Record<'man' | 'elder' | 'praying' | 'woman' | 'child
       o.u = face ? 0 : tint;
       [o.r, o.g, o.b] = face ? shade(SKIN, i ? 1 : 0.6) : shade(cloth, i ? 1 : 0.8);
     });
+    if (veil) {
+      m.take(LINEN);
+      m.grid(2, 6, (i, j, o) => {
+        const a = lerp(0.7, TAU - 0.7, j / 6);
+        o.x = Math.sin(a) * [0.49, 0.25, 0][i]!;
+        o.y = [2.38, 3.3, 3.48][i]!;
+        o.z = Math.cos(a) * [0.39, 0.26, 0][i]! - (i ? 0 : 0.09);
+        [o.r, o.g, o.b] = shade(LINEN, 0.9 + 0.1 * Math.cos(a));
+      });
+    }
     m.take(WHITE);
   }));
   return {
+    veiled: distant(false, true),
     distant: distant(false),
     hooded: distant(true),
     // The last rows of a great crowd: hardly more than a cloak and a head.
@@ -2316,27 +2382,196 @@ const guestAtTable = (kit: Kit): THREE.BufferGeometry => kit.figure('guest at th
   m.ball(right.clone().add(v3(0, 0.06, 0.08)), v3(0.1, 0.07, 0.1), linear(0xb9803f), 4, 2);
 });
 
-/**
- * A great crowd on one level floor. The `full` places nearest to `eye` hold whole figures, the next `simple` ones hold
- * plain ones, and all the others hardly more than a cloak and a head. `turn` says which way they look.
- */
+type Plot = readonly [x0: number, x1: number, z0: number, z1: number];
+type Exclusion = (x: number, z: number) => boolean;
+interface Field {
+  box: Plot;
+  floor: number;
+  blocked?: Exclusion;
+}
+
+// Inset from the walls, away from the altar, the ramp and its circuits. The flanks of
+// Ezras Yisrael also leave the Nikanor chambers, the Duchan and the gate guards clear.
+function innerCourt(era: TempleEraId): Field {
+  if (isTent(era)) return {
+    // The pegs reach 2.9 amos into the Mishkan. At Shiloh benches flank
+    // the three stone tables along the northern wall.
+    box: [-87, -43, -21, 21], floor: era === 'shiloh' ? 0.05 : 0.04,
+    blocked: (x, z) => Math.abs(z) < 8 || (x > -66 && x < -52 && z < 16 && z > 0)
+      || (era === 'shiloh' && z < -16.8 && (Math.abs(x + 80) < 3.5 || Math.abs(x + 68) < 3.5)),
+  };
+  if (era === 'bayis_rishon') return {
+    box: [6, 22, -63, 63], floor: 0.06, blocked: (x, z) => Math.abs(z) < 23 && (x > 15 || x < 9 || Math.abs(z) < 10),
+  };
+  if (era === 'bayis_shlishi') return {
+    box: [24, 46, -47, 47], floor: 4, blocked: (x, z) =>
+      (z > 18 && x > 39) || (Math.abs(z) < 22 && (x > 28 || Math.abs(z) < 8)),
+  };
+  return {
+    box: [15.2, 23.5, -64, 64], floor: 13.54,
+    blocked: (x, z) => Math.abs(z) < 3 || (Math.abs(z) >= 11 && Math.abs(z) < 27)
+      || (x - 18.4) ** 2 + (Math.abs(z) - 7.2) ** 2 < 2.2 ** 2,
+  };
+}
+
+const camp: Field = { box: [-33, -3, -23, 23], floor: 0.04 };
+
+/** Public floor at each site. Only the later Second Temple has four walled corners and a gallery. */
+function outerCourt(era: TempleEraId): Field {
+  if (isTent(era)) return innerCourt(era);
+  if (era === 'bayis_rishon') return { box: [37, 81, -96, 96], floor: 0.03 };
+  if (era === 'bayis_shlishi') return {
+    // Beyond the eight steps, before the raised pavement. The stream runs east at z = 3.
+    box: [113, 197, -75, 75], floor: 0, blocked: (_, z) => Math.abs(z - 3) < 2.2,
+  };
+  if (era === 'bayis_sheni_ezra') return { box: [38, 157, -56, 56], floor: 6.04 };
+  return {
+    box: [31, 154, -58, 58], floor: 6.04, blocked: (x, z) =>
+      (Math.abs(z) > 26 && (x < 70 || x > 121)) || (x - 28) ** 2 + z * z < 16 ** 2,
+  };
+}
+
+function fill(field: Field, seed: number, count: number, gap: number, avoid?: Exclusion): Vec3[] {
+  return scatter(seed, count, field.box, gap, (x, z) => !!(field.blocked?.(x, z) || avoid?.(x, z)))
+    .map(([x, z]) => [x, field.floor, z]);
+}
+
+const courtSource = (era: TempleEraId): string => isTent(era) ? 'mishkan_courtyard_pillars'
+  : era === 'bayis_shlishi' || era === 'bayis_rishon' ? 'outer_court_ritzpah' : 'sheni_ezras_nashim';
+
+type CrowdStyle = 'men' | 'families' | 'women' | 'lambs';
+
+/** Only the closest faces enter the shadow map. The rest share shapes, with phase and dye per instance. */
 function multitude(
-  kit: Kit, source: string, places: readonly (readonly [x: number, z: number])[], floor: number, turn: (x: number, z: number) => number,
-  eye: readonly [x: number, z: number], full: number, simple: number,
-): THREE.Object3D[] {
-  const { man, elder, woman, distant, hooded, faint } = people(kit);
-  const far = ([x, z]: readonly [number, number]): number => Math.hypot(x - eye[0], z - eye[1]);
-  const parts = [...places].sort((a, b) => far(a) - far(b)).map(([x, z], i): Part => ({
-    shape: i >= full + simple ? faint : i >= full ? (i % 3 ? distant : hooded) : [man, elder, man, woman, man][i % 5]!,
-    at: [x, floor, z], turn: turn(x, z) + Math.sin(i * 2.7) * 0.16, color: dyeOf(i), size: 0.95 + ((i * 0.37) % 1) * 0.1,
-  }));
-  const rows: THREE.Object3D[] = [];
-  if (full) rows.push(kit.still('the people in front', source, parts.slice(0, full)));
-  for (const shape of [distant, hooded, faint]) {
-    const spots = parts.slice(full).filter((part) => part.shape === shape);
-    if (spots.length) rows.push(kit.many('the people behind them', source, shape, spots));
+  kit: Kit, source: string, places: readonly Vec3[], focus: Vec3,
+  style: CrowdStyle = 'men', full = 20, name = 'worshipers',
+): THREE.Mesh[] {
+  if (!places.length) return [];
+  const { man, elder, praying, woman, child, distant, hooded, veiled, faint } = people(kit);
+  const bearer = style === 'lambs' ? kit.figure('lamb bearer', 'far', {
+    ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN,
+  }, { right: [-0.24, 2.32, 0.42], left: [0.24, 2.32, 0.42] }, drawCarriedLamb) : null;
+  const flock = bearer && kit.shape('distant lamb bearer', () => {
+    const lamb = model((m) => {
+      m.alive = 1;
+      m.take(FLEECE);
+      m.limb([v3(-0.51, 2.7, 0.19), v3(-0.32, 3, -0.23), v3(0.32, 3, -0.23), v3(0.5, 2.7, 0.18)], [0.12, 0.22, 0.22, 0.1], 4, FLEECE, true);
+      m.ball(v3(-0.49, 2.8, 0.32), v3(0.13, 0.13, 0.19), FLEECE, 4, 2);
+    });
+    const merged = mergeGeometries([distant, lamb]);
+    lamb.dispose();
+    return merged;
+  });
+  const front: Part[] = [];
+  const groups = new Map<THREE.BufferGeometry, Spot[]>();
+  const ordered = places.map((at) => ({ at, distance: kit.viewDistance(at) }))
+    .filter(({ distance }) => distance > 0).sort((a, b) => a.distance - b.distance);
+  ordered.forEach(({ at, distance }, i) => {
+    const small = style === 'families' && i % 7 === 3;
+    const mother = style === 'women' || (style === 'families' && i % 3 === 1);
+    const spot: Spot = {
+      at, color: dyeOf(i), turn: heading(focus[0] - at[0], focus[2] - at[2]) + Math.sin(i * 2.7) * 0.13,
+      size: small ? 0.56 + (i * 0.31) % 0.18 : (mother ? 0.9 : 0.95) + (i * 0.37) % 0.1,
+    };
+    if (i < full) {
+      const shape = bearer ?? (small ? child : mother ? woman : i % 5 === 2 ? elder : i % 4 ? man : praying);
+      front.push({ ...spot, shape });
+    } else {
+      const shape = flock ?? (small ? distant : mother ? veiled : distance > 45 ** 2 ? faint : i % 3 ? distant : hooded);
+      let group = groups.get(shape);
+      if (!group) groups.set(shape, group = []);
+      group.push(spot);
+    }
+  });
+  const meshes: THREE.Mesh[] = front.length ? [kit.still(name + ' in front', source, front)] : [];
+  for (const [shape, spots] of groups) meshes.push(kit.many(name, source, shape, spots, { shadow: false }));
+  return meshes;
+}
+
+/** Two rows on each of the three galleries, on the boards and on the second riser. */
+function galleries(kit: Kit, era: TempleEraId, focus: Vec3): THREE.Mesh[] {
+  if (era !== 'bayis_sheni') return [];
+  const { levels, nashim: { x0, x1, halfWidth } } = ERA_LAYOUT.bayis_sheni;
+  const places: Vec3[] = [];
+  for (const [row, depth] of [5.6, 2.25].entries()) {
+    const y = levels.nashim + 12.45 + row * 1.2;
+    for (const sign of [-1, 1]) {
+      for (let x = x0 + 3 + row; x < x1 - 8; x += 1.85) {
+        if (Math.abs(x - 95.5) > 6) places.push([x, y, sign * (halfWidth - depth)]);
+      }
+    }
+    for (let z = -58 + row; z < 58; z += 1.85) {
+      if (Math.abs(z) > 6) places.push([x1 - depth, y, z]);
+    }
   }
-  return rows;
+  return multitude(kit, courtSource(era), places, focus, 'women', 0, 'women in the galleries');
+}
+
+/** A small part of the congregation fits beside the Duchan. The rest face west from the outer court. */
+function congregation(kit: Kit, era: TempleEraId, focus: Vec3, total: number, seed: number, avoid?: Exclusion): THREE.Mesh[] {
+  const tent = isTent(era);
+  const inside = tent ? Math.round(total / 10) : Math.min(150, Math.round(total * 0.23));
+  const inner = fill(innerCourt(era), seed, inside, 1.45, avoid);
+  const outer = tent ? [] : fill(outerCourt(era), seed + 1, total - inside, 1.52, avoid);
+  return [
+    ...multitude(kit, tent ? courtSource(era) : 'azarah', inner, focus, 'men', 18),
+    ...multitude(kit, courtSource(era), outer, focus, 'men', 6),
+  ];
+}
+
+/** A prostrate figure needs four amos lengthwise but much less room shoulder to shoulder.
+ * Stagger the ranks, then sample without replacement so small gatherings cover both flanks. */
+function bowingMultitude(kit: Kit, era: TempleEraId, dedication: boolean): THREE.Mesh[] {
+  const rand = randomFrom(dedication ? 71 : 41);
+  const rows = (field: Field, count: number): Spot[] => {
+    const [x0, x1, z0, z1] = field.box;
+    const spots: Spot[] = [];
+    for (let z = z0 + 0.5; z < z1; z += 1.38) {
+      for (let x = x0 + 2 + rand() * 0.3; x < x1 - 1.5; x += 4.1) {
+        if (field.blocked?.(x - 2, z) || field.blocked?.(x, z) || field.blocked?.(x + 1.6, z)) continue;
+        const at: Vec3 = [x, field.floor, z];
+        if (!kit.viewDistance(at)) continue;
+        spots.push({ at, turn: WEST, color: dyeOf(spots.length), size: 0.94 + rand() * 0.07 });
+      }
+    }
+    for (let i = spots.length - 1; i > 0; --i) {
+      const j = Math.floor(rand() * (i + 1));
+      [spots[i], spots[j]] = [spots[j]!, spots[i]!];
+    }
+    return spots.slice(0, count);
+  };
+  const tent = isTent(era);
+  const target = tent ? (dedication ? 170 : 108) : dedication ? 2050 : 720;
+  const spots = rows(innerCourt(era), tent ? target : 110);
+  if (!tent) spots.push(...rows(outerCourt(era), target - spots.length));
+  if (spots.length < target) {
+    // Overflow beyond the Soreg, or around the north and south sides of the First Temple.
+    const extra: Field = tent ? camp : era === 'bayis_rishon'
+      ? { box: [-150, 30, -101, 101], floor: 0.03, blocked: (_, z) => Math.abs(z) < 74 }
+      : { box: [180, 223, -98, 98], floor: 0.04, blocked: (_, z) => Math.abs(z) < 7 };
+    spots.push(...rows(extra, target - spots.length));
+  }
+  // At this distance four sides of a folded cloak, the headcloth and two extended
+  // sleeves are enough. Keep the detailed prostration beside the steps of the Ulam.
+  const bowing = kit.shape('bowing in the distance', () => model((m) => {
+    m.take('dye');
+    m.loft([
+      { y: 0.1, z: -1.55, w: 0.3, d: 0.1, pitch: EAST }, { y: 0.25, z: 0, w: 0.42, d: 0.25, pitch: EAST },
+      { y: 0.2, z: 0.82, w: 0.39, d: 0.19, pitch: EAST },
+    ], 4);
+    for (const side of [-1, 1]) m.limb([v3(side * 0.34, 0.15, 0.65), v3(side * 0.28, 0.06, 1.95)], [0.13, 0.065], 3, WHITE);
+    m.take(LINEN);
+    m.ball(v3(0, 0.21, 1.12), v3(0.2, 0.2, 0.26), LINEN, 4, 2);
+  }));
+  const meshes = [kit.many('people who bow', tent ? courtSource(era) : 'azarah', bowing, spots, { shadow: false })];
+  if (!tent) {
+    const box: Plot = era === 'bayis_rishon' ? [-46, -26, -23, -10]
+      : era === 'bayis_shlishi' ? [-38, -21, -37, -14] : [-39, -31, -36, -6];
+    const priests = rows({ box, floor: FESTIVAL_SITES[era].altar.center[1] }, 20);
+    const priest = kit.shape('bowing Kohen', () => model((m) => sculptBowing(m, KOHEN)));
+    meshes.push(kit.many('Kohanim who bow', 'kohen_hedyot', priest, priests, { shadow: false }));
+  }
+  return meshes;
 }
 
 // ---------------------------------------------------------------------------
@@ -2433,36 +2668,27 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
   // --- The crowd ------------------------------------------------------------
   {
-    const { man, elder, distant, hooded } = people(kit);
-    const carrying = kit.figure('lamb bearer', 'far', {
-      ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN,
-    }, { right: [-0.24, 2.32, 0.42], left: [0.24, 2.32, 0.42] }, (m) => { drawCarriedLamb(m); });
-    const lamb = kit.shape('lamb:far', () => model((m) => drawLamb(m, 'far')));
-    // North and east of the altar, clear of the rows, of the tables, of the rings and of the chamber of Pinchas.
-    const areas: Record<TempleEraId, readonly { box: readonly [number, number, number, number]; y: number; count: number }[]> = (() => {
-      const court = [{ box: [-54, -43, -21, -6], y: 0.04, count: 8 }, { box: [-54, -43, 6, 21], y: 0.04, count: 8 }] as const;
-      const second = [{ box: [14.8, 24, -65, -28], y: 13.54, count: 54 }, { box: [-26, 2, -65, -51.5], y: 16.04, count: 26 }] as const;
-      return {
-        mishkan: court, shiloh: court, bayis_sheni: second, bayis_sheni_ezra: second,
-        bayis_rishon: [{ box: [5, 16, -64, -26], y: 0.06, count: 54 }, { box: [-26, -2, -64, -50], y: 0.06, count: 26 }],
-        bayis_shlishi: [{ box: [23, 46, -47.5, -24], y: 4, count: 72 }, { box: [-18, 12, -47, -44.6], y: 4, count: 8 }],
-      };
-    })();
-    const parts: Part[] = [];
-    // Those nearest to the camera of the first stage are drawn in detail. The others fill the court behind them.
-    const [dx, , dz] = site.duchan;
-    const places = areas[era].flatMap(({ box, y, count }, n) => scatter(11 + n * 7, count, box, tent ? 1.9 : 1.55).map(([x, z]) => [x, y, z] as const))
-      .sort((a, b) => Math.hypot(a[0] - dx - 11, a[2] - dz + 24) - Math.hypot(b[0] - dx - 11, b[2] - dz + 24));
-    places.forEach(([x, y, z], i) => {
-      const turn = heading(ax - x, altar.center[2] - z) + Math.sin(i * 5.1) * 0.5;
-      const crowd = i >= 26;
-      parts.push({
-        shape: crowd ? (i % 3 ? distant : hooded) : i % 5 === 3 ? elder : i % 2 ? man : carrying, at: [x, y, z], turn, color: dyeOf(i),
-        size: 0.94 + ((i * 0.37) % 1) * 0.1,
-      });
-      if (!crowd && i % 5 === 1) parts.push({ shape: lamb, at: [x + Math.sin(turn + 0.9) * 0.95, y, z + Math.cos(turn + 0.9) * 0.95], turn: turn + 0.4 });
-    });
-    pieces.push(piece(['pesach_crowd'], [kit.still('the people with their lambs', tent ? 'mishkan_courtyard_pillars' : 'azarah', parts)]));
+    // The active kat stands on the flanks, clear of the whole service lane from the
+    // staves to the altar. Two more kittos wait outside, leaving the central way open.
+    const active = fill(innerCourt(era), 11, tent ? 82 : era === 'bayis_shlishi' ? 370 : era === 'bayis_rishon' ? 250 : 195, 1.4,
+      (x, z) => tent && z < 0 && x > -72 && x < -56);
+    if (!tent) {
+      const flanks: readonly Plot[] = era === 'bayis_shlishi'
+        ? [[-38, -20, -39, -14], [13, 22, 25, 46]]
+        : era === 'bayis_rishon'
+          ? [[-32, 4, -64, -50], [-32, 4, 47, 63]]
+          : [[-37, 8, -64, -52], [-37, 8, 49, 63], [-2, 8, 23, 47]];
+      for (const [i, box] of flanks.entries()) {
+        const count = era === 'bayis_shlishi' ? [151, 67][i]! : i === 2 ? 66 : 170;
+        active.push(...fill({ box, floor }, 18 + i, count, 1.4));
+      }
+    }
+    const waiting = fill(tent ? camp : outerCourt(era), 29, tent ? 116 : era === 'bayis_shlishi' ? 1850 : 1520, 1.52,
+      (_, z) => Math.abs(z) < (tent ? 3 : 5.5));
+    pieces.push(piece(['pesach_crowd', 'pesach_maklos'], [
+      ...multitude(kit, tent ? courtSource(era) : 'azarah', active, altar.center, 'lambs', 24, 'the people with their lambs'),
+      ...multitude(kit, courtSource(era), waiting, site.music, 'men', 0, 'the two waiting groups'),
+    ]));
   }
 
   // --- The rows of bowls ----------------------------------------------------
@@ -2872,6 +3098,27 @@ function drawLoaf(m: Model): void {
   }
 }
 
+// The approach is on Har HaBayis outside the Soreg in both Second Temple models.
+// Stop the spectators short of the two colonnades and the procession short of the gate.
+function approach(era: TempleEraId): Plot {
+  if (isTent(era)) return [-33, -3, -21, 21];
+  if (era === 'bayis_rishon') return [37, 81, -46, 46];
+  if (era === 'bayis_shlishi') return [115, 197, -40, 40];
+  return [179, 222, -46, 46];
+}
+
+function roadside(kit: Kit, era: TempleEraId, site: FestivalSite, wood: boolean): THREE.Mesh[] {
+  const tent = isTent(era);
+  const [x, y, z] = site.ox;
+  const box = approach(era);
+  const places = scatter(wood ? 37 : 17, tent ? 105 : wood ? 770 : 940, box, 1.42, (px, pz) => {
+    if (Math.abs(pz) < (tent ? 6 : 15)) return true;
+    // Keep the family and the stacks outside the wood chamber visible too.
+    return wood && Math.abs(px - site.woodStore[0]) < 12 && Math.abs(pz - site.woodStore[2]) < 12;
+  }).map(([px, pz]): Vec3 => [px, y, pz]);
+  return multitude(kit, 'har_habayis', places, [x + 8, y, z], 'families', 16, 'families beside the procession');
+}
+
 function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   const { ox, basket, loaves } = site;
   const tent = isTent(era);
@@ -2920,7 +3167,34 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       { shape: woman, at: [x + 5.4, y, z + 4], turn: WEST - 0.1, color: dyeOf(6), size: 0.93 },
       { shape: child, at: [x + 4.6, y, z + 4.4], turn: WEST, color: dyeOf(1), size: 0.55 },
     );
-    pieces.push(piece(['shavuos_bikkurim'], [kit.still('the procession of Bikkurim', source, parts)]));
+    // Woven baskets crowned with leaves and fruit. A single small shape serves the long tail.
+    const pilgrim = kit.figure('pilgrim with a garlanded basket', 'tiny', { ...MAN, robe: 'dye', mantle: undefined }, {
+      right: [-0.64, 3.18, 0.24], left: [0.1, 2.12, 0.47],
+    }, (m) => {
+      m.within(frame(-0.48, 2.95, 0.02), () => {
+        m.take(WHITE);
+        m.turned([[0.26, 0], [0.47, 0.34], [0.45, 0.4]], 6, { color: linear(0xbd8a4e) });
+        m.turned([[0.47, 0.36], [0.5, 0.46], [0.3, 0.49]], 7, { color: LEAF });
+        for (const k of [-1, 0, 1]) m.ball(v3(0.22 * k, 0.5, 0.08), 0.16, k ? CRIMSON : GOLD, 4, 2);
+      });
+    });
+    const trail: Spot[] = [];
+    const third = era === 'bayis_shlishi';
+    const end = tent ? -4 : era === 'bayis_rishon' ? 81 : third ? 197 : 239;
+    for (let px = x + (tent ? 9 : 15.2); px < end; px += 1.72) {
+      const width = tent ? 4 : px > 223 ? 5.5 : 13.5;
+      for (let pz = -width; pz < (third ? 1 : width); pz += 1.62) {
+        const i = trail.length;
+        const at: Vec3 = [px + Math.sin(i * 1.72) * 0.16, y, pz + Math.sin(i * 2.32) * 0.09];
+        if (kit.viewDistance(at)) trail.push({ at, turn: WEST + Math.sin(i * 1.07) * 0.07, color: dyeOf(i), size: 0.94 + (i % 6) * 0.02 });
+      }
+    }
+    pieces.push(piece(['shavuos_bikkurim'], [
+      kit.still('the procession of Bikkurim', source, parts),
+      kit.many('pilgrims with baskets', source, pilgrim, trail, { shadow: false }),
+      ...roadside(kit, era, site, false),
+    ]));
+    pieces.push(piece(['shavuos_waving', 'shavuos_loaves', 'shavuos_lambs'], congregation(kit, era, basket, 940, 17), { unless: ['shavuos_bikkurim'] }));
   }
 
   // --- Waving at the altar ------------------------------------------------------
@@ -3302,36 +3576,11 @@ function buildHakhel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
   // --- The people ---------------------------------------------------------------
   {
-    const { man, elder, praying, woman, child, distant, hooded } = people(kit);
     const parts: Part[] = [];
-    const limit: Record<TempleEraId, { x0: number; x1: number; z: number }> = {
-      mishkan: { x0: -55.5, x1: -42.5, z: 22 }, shiloh: { x0: -55.5, x1: -42.5, z: 22 }, bayis_rishon: { x0: 40, x1: 82, z: 26 },
-      bayis_sheni: { x0: 78, x1: 122, z: 26 }, bayis_sheni_ezra: { x0: 78, x1: 122, z: 26 }, bayis_shlishi: { x0: 136, x1: 182, z: 26 },
-    };
-    const { x0, x1, z: zMax } = limit[era];
     const stairs = half + height * 1.05 + 1.2;
-    const blocked = (x: number, z: number): boolean => {
-      const dx = x - cx;
-      const dz = z - cz;
-      if (Math.abs(dx) < half + 1.5 && Math.abs(dz) < half + 1.5) return true;
-      if (Math.abs(dx) < 2.8 && Math.abs(dz) < stairs) return true;
-      // Nobody stands behind the reader.
-      return dx < -half * 0.4 && Math.abs(dz) < half + 3;
-    };
-    const total = tent ? 60 : 168;
-    const detailed = tent ? 30 : 38;
-    // Those who find the nearest places stay, so that the people stand close together round the platform.
-    const places = scatter(23, total * 4, [x0, x1, cz - zMax, cz + zMax], tent ? 1.5 : 1.75, blocked)
-      .sort(([ax, az], [bx, bz]) => Math.hypot(ax - cx - 2, az - cz) - Math.hypot(bx - cx - 2, bz - cz));
-    places.slice(0, total).forEach(([x, z], i) => {
-      const turn = heading(desk.x - x, cz - z) + Math.sin(i * 4.1) * 0.16;
-      // The women and the small children stand together on the north side, and the men on the south and the east.
-      const north = z - cz < -(half + 0.5);
-      const shape = i >= detailed ? (i % 3 ? distant : hooded) : north ? (i % 3 === 2 ? child : woman) : i % 7 === 3 ? child : i % 5 === 1 ? elder : i % 6 === 4 ? praying : man;
-      parts.push({
-        shape, at: [x, cy, z], turn, color: dyeOf(i + 3),
-        size: shape === child ? 0.55 + ((i * 0.31) % 1) * 0.18 : (shape === woman ? 0.92 : 0.96) + ((i * 0.37) % 1) * 0.07,
-      });
+    const places = fill(outerCourt(era), 23, tent ? 184 : era === 'bayis_shlishi' ? 2510 : 2040, 1.42, (x, z) => {
+      const dx = Math.abs(x - cx), dz = Math.abs(z - cz);
+      return (dx < half + 3.4 && dz < half + 3.5) || (dx < 3.2 && dz < stairs);
     });
     // Two Kohanim with trumpets call the people together.
     const blower = kit.figure('gathering trumpet', 'mid', KOHEN, { right: [-0.1, 3, 0.9], left: [0.12, 2.94, 0.62], nod: -0.2 }, (m, { mouth }) => {
@@ -3341,8 +3590,12 @@ function buildHakhel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       }));
     });
     for (const s of [-1, 1]) parts.push({ shape: blower, at: [cx + half + 0.1, cy, cz + s * (half + 1.5)], turn: EAST - s * 0.5, size: tent ? 0.95 : 1 });
-    const court = tent ? 'mishkan_courtyard_pillars' : era === 'bayis_shlishi' || era === 'bayis_rishon' ? 'outer_court_ritzpah' : 'sheni_ezras_nashim';
-    pieces.push(piece(['hakhel_people'], [kit.still('the people who gather', court, parts)]));
+    const court = courtSource(era);
+    pieces.push(piece(['hakhel_people'], [
+      kit.still('the Kohanim calling the people', court, parts),
+      ...multitude(kit, court, places, reader.toArray(), 'families', 30, 'the people who gather'),
+      ...galleries(kit, era, reader.toArray()),
+    ]));
   }
 
   // --- The king ---------------------------------------------------------------------
@@ -3714,6 +3967,13 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   const bench = tent ? 'lebanonCedar' : 'jerusalemLimestone';
   const source = era === 'bayis_sheni' ? 'sheni_azarah_six_chambers' : tent ? 'mishkan_courtyard_pillars' : era === 'bayis_sheni_ezra' ? 'sheni_ezras_nashim' : 'outer_court_ritzpah';
 
+  // Lishkas HaGazis holds the judges alone. The nation assembles outside.
+  const gathering = fill(tent ? camp : outerCourt(era), 31, tent ? 120 : era === 'bayis_shlishi' ? 1440 : 1200, 1.52,
+    (x, z) => (Math.abs(x - site.sanhedrin[0]) < 11 && Math.abs(z - site.sanhedrin[2]) < 11)
+      || (Math.abs(x - site.freedom[0]) < 10 && Math.abs(z - site.freedom[2]) < 7));
+  pieces.push(piece(['yovel_sanhedrin', 'yovel_echo'], multitude(kit, courtSource(era), gathering, site.shofar, 'families', 20, 'Israel at the proclamation')));
+  pieces.push(piece(['yovel_freedom'], multitude(kit, courtSource(era), gathering, site.freedom, 'families', 20, 'families of the freed servants'), { unless: ['yovel_sanhedrin'] }));
+
   // --- Seventy-one elders -------------------------------------------------------
   {
     const [x, y, z] = site.sanhedrin;
@@ -3722,6 +3982,7 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const sitting = kit.figure('elder in a cloak', 'far', cloak, { seat: 1.1, nod: 0.06 });
     const speaking = kit.figure('elder who speaks', 'far', cloak, { seat: 1.1, right: [-0.5, 2.1, 0.78], left: [0.22, 1.5, 0.62], lean: 0.08 });
     const parts: Part[] = [];
+    const judges = new Map<THREE.BufferGeometry, Spot[]>();
     TIERS.forEach(({ r, seat, count }, row) => {
       for (const i of range(count)) {
         const a = ((i + 0.5) / count) * Math.PI;
@@ -3729,11 +3990,16 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const nasi = row === 0 && i === 9;
         const at = nasi ? r - 0.45 : r;
         const n = row * 31 + i;
-        parts.push({
-          shape: nasi || n % 6 === 2 ? speaking : n % 3 === 1 ? listening : sitting,
+        const shape = nasi || n % 6 === 2 ? speaking : n % 3 === 1 ? listening : sitting;
+        const seatSpot: Spot = {
           at: [x + Math.cos(a) * at, y + seat - 1.1 + (nasi ? 0.15 : 0), z + Math.sin(a) * at],
           turn: heading(-Math.cos(a), -Math.sin(a)) + 0.16 * Math.sin(n * 2.7), color: nasi ? LINEN : dyeOf(n), size: 0.97 + ((n * 0.37) % 1) * 0.06,
-        });
+        };
+        if (!row) parts.push({ shape, ...seatSpot });
+        else {
+          if (!judges.has(shape)) judges.set(shape, []);
+          judges.get(shape)!.push(seatSpot);
+        }
       }
     });
     // "Two scribes of the judges stand before them, one on the right and one on the left."
@@ -3759,6 +4025,7 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       parts.push({ shape: desk, at: [x + s * 2.5, y, z + 3], turn: heading(-s, -1.2), size: 0.86 });
     }
     const meshes: THREE.Object3D[] = [kit.still('the Sanhedrin', source, parts)];
+    for (const [shape, spots] of judges) meshes.push(kit.many('elders of the Sanhedrin', source, shape, spots, { shadow: false }));
     if (own) meshes.push(kit.solid('seats in half a circle', source, bench, [kit.shape('tiers', tierShape).clone().translate(x, y, z)]));
     pieces.push(piece(['yovel_sanhedrin'], meshes));
   }
@@ -4232,38 +4499,8 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
 
   // --- The people who bow ------------------------------------------------------------------------
   {
-    const bowing = kit.shape('bowing', () => model((m) => sculptBowing(m, { robe: 'dye', hat: 'scarf', hatTint: LINEN })));
-    const priest = kit.shape('bowing Kohen', () => model((m) => sculptBowing(m, KOHEN)));
-    type Field = { box: readonly [number, number, number, number]; y: number; count: number; priests?: boolean };
-    const second: readonly Field[] = [
-      { box: [-38.8, -31.4, -36, -3], y: 16.04, count: 12, priests: true },
-      { box: [16, 23, -60, -27.5], y: 13.54, count: 12 }, { box: [16, 23, 27.5, 60], y: 13.54, count: 12 },
-    ];
-    const court: readonly Field[] = [{ box: [-84, -67, -17, 17], y: 0.04, count: 12, priests: false }, { box: [-53, -43, -20, 20], y: 0.04, count: 14 }];
-    const fields: Record<TempleEraId, readonly Field[]> = {
-      mishkan: court, shiloh: court, bayis_sheni: second, bayis_sheni_ezra: second,
-      bayis_rishon: [
-        // West of the altar, south of the lavers on their stands.
-        { box: [-46, -26, -23.5, -10], y: 0.06, count: 12, priests: true },
-        { box: [4, 15, -46, -10], y: 0.06, count: 12 }, { box: [4, 15, 10, 46], y: 0.06, count: 12 },
-      ],
-      bayis_shlishi: [
-        { box: [-38.6, -21, -38, -4], y: 4, count: 12, priests: true },
-        { box: [23, 30, -44, -23], y: 4, count: 12 }, { box: [23, 30, 23, 44], y: 4, count: 12 },
-      ],
-    };
-    const parts: Part[] = [];
-    fields[era].forEach(({ box: [x0, x1, z0, z1], y, count, priests }, n) => {
-      // "They stood crowded, and bowed with room to spare": each has four amos of his own.
-      // They keep clear of the altar, of the Kiyor in the tents and of the Magrefah in the Third Temple.
-      const taken = (px: number, pz: number): boolean => tent ? Math.hypot(px + 80, pz) < 4
-        : n === 0 && ((px > -31 && pz > -20) || (era === 'bayis_shlishi' && Math.hypot(px + 34, pz + 8) < 3.4));
-      scatter(41 + n * 5, count, [x0, x1, z0, z1], 3, taken).forEach(([px, pz], i) => {
-        const turn = n === 0 ? heading(site.blessing[0] - px, site.blessing[2] - pz) : WEST;
-        parts.push({ shape: priests ? priest : bowing, at: [px, y, pz], turn: turn + Math.sin(i * 3.1) * 0.1, color: dyeOf(i + n * 4) });
-      });
-    });
-    pieces.push(piece(['bowing_people'], [kit.still('people who bow', tent ? 'mishkan_courtyard_pillars' : 'azarah', parts)]));
+    pieces.push(piece(['bowing_people'], bowingMultitude(kit, era, false)));
+    pieces.push(piece(['rosh_chodesh_trumpets'], congregation(kit, era, site.altar.center, 850, 41), { unless: ['bowing_people'] }));
   }
   return pieces;
 }
@@ -4548,6 +4785,26 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
   const helper: Garb = { ...MAN, robe: 'dye', mantle: undefined, hatTint: LINEN };
   const elder = elderWithStaff(kit);
+
+  // The central lane is reserved for the heifer. The axis of the Heichal doorway
+  // remains open all the way to the terrace, even where the bridge runs north of it.
+  const escort: Vec3[] = [];
+  if (causeway) {
+    const { x0, x1, y0, y1, z: centre } = causeway;
+    for (const side of [-1, 1]) {
+      for (let px = x0 + 70; px < x1 - 14; px += 4.2) {
+        if ((px - x0) % 68 > 51) continue;
+        escort.push([px, lerp(y0, y1, (px - x0) / (x1 - x0)), centre + side * 4.35]);
+      }
+    }
+  } else {
+    for (const side of [-1, 1]) for (let px = x - 62; px < x - 15; px += 2.4) escort.push([px, y, z + side * 5]);
+  }
+  const slopes = scatter(43, tent ? 72 : 163, [x - 31, x + 26, z - 33, z + 33], 1.85,
+    (_, pz) => Math.abs(pz - z) < (tent ? 10 : 18))
+    .map(([px, pz]): Vec3 => [px, tent ? y : groundAt(px, pz), pz]);
+  pieces.push(piece(['parah_procession', 'parah_pyre', 'parah_ashes'],
+    multitude(kit, 'har_habayis', [...escort, ...slopes], site.pyre, 'men', 16, 'those watching the Parah')));
 
   // --- The causeway and the terrace -----------------------------------------------
   if (causeway) {
@@ -4908,13 +5165,48 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     for (const side of [-1, 1]) {
       const face = side < 0 ? SOUTH : NORTH;
       parts.push({ shape: side < 0 ? answering : blessing, at: [x + (tent ? 0.5 : 1), y, z + side * (tent ? 1.3 : 1.55)], turn: face - side * 0.1 });
-      const rows = tent ? [[2.2, -1.2], [1.2, -0.6]] : [[3.6, -1.4, -3.5], [3.9, 2.1, 0, -2.4, -4.8]];
-      rows.forEach((places, row) => places.forEach((dx, i) => parts.push({
-        shape: row || i > 1 ? behind : listening, at: [x + dx, y, z + side * ((tent ? 2.5 : 2.9) + row * 1.7 + 0.12 * Math.sin(i * 2.7 + side))],
-        turn: face + 0.18 * Math.sin(i * 2.1 + row + side) - side * dx * 0.05, size: 0.96 + ((i * 0.37 + row * 0.21) % 1) * 0.07,
-      })));
+      const rows = tent ? [[2.2, -0.8], [1.2, -0.6]]
+        : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? [[2.3, 0, -2.1], [2.3, 0.6, -1.9]]
+        : [[3.6, -1.4, -3.5], [3.9, 2.1, 0, -2.4, -4.8]];
+      rows.forEach((places, row) => places.forEach((dx, i) => {
+        if (era === 'bayis_sheni_ezra' && row && Math.abs(x + dx - 6) < 1.5) return;
+        parts.push({
+          shape: row || i > 1 ? behind : listening, at: [x + dx, y, z + side * ((tent ? 2.5 : 2.9) + row * 1.7 + 0.12 * Math.sin(i * 2.7 + side))],
+          turn: face + 0.18 * Math.sin(i * 2.1 + row + side) - side * dx * 0.05, size: 0.96 + ((i * 0.37 + row * 0.21) % 1) * 0.07,
+        });
+      }));
     }
-    pieces.push(piece(['shabbos_watches'], [kit.still('two watches of Kohanim', 'kohen_hedyot', parts)]));
+    const ranks: Spot[] = [];
+    if (!tent) {
+      // East of the altar, west of the Duchan. Leave room for the trumpeters,
+      // the vessels of Shlomo and the bend of the stream beside the ramp.
+      const third = era === 'bayis_shlishi';
+      const first = era === 'bayis_rishon';
+      const columns = third ? [18, 19.7, 23, 24.7, 26.4, 28.1] : first ? [1, 3, 5, 7, 9, 11] : [4.4, 6, 7.6, 9.2];
+      for (const side of [-1, 1]) {
+        for (let d = 7; d < (first ? 36 : third ? 39 : 44); d += 1.75) {
+          for (const px of columns) {
+            const pz = side * d;
+            if (third && side < 0 && d < 10.5) continue;
+            if (third && Math.abs(px - 21) < 1.5 && Math.abs(d - 10) < 1.6) continue;
+            if (third && side > 0 && (d < 8 || (px < 26 && d < 23))) continue;
+            if (first && side > 0 && px < 8 && d > 12 && d < 23) continue;
+            if (!third && !first && (Math.abs(px - 6) < 1.5 && Math.abs(d - 10) < 1.6)) continue;
+            const at: Vec3 = [px, y, pz];
+            if (kit.viewDistance(at)) ranks.push({ at, turn: side < 0 ? SOUTH : NORTH, size: 0.96 + 0.02 * (ranks.length % 5) });
+          }
+        }
+      }
+    }
+    pieces.push(piece(['shabbos_watches'], [
+      kit.still('two watches of Kohanim', 'kohen_hedyot', parts),
+      ...(ranks.length ? [kit.many('ranks of the two watches', 'kohen_hedyot', behind, ranks, { shadow: false })] : []),
+    ]));
+    pieces.push(piece(['shabbos_watches', 'lechem_exchange', 'lechem_bazichim', 'shabbos_choir'],
+      congregation(kit, era, altar.center, 940, 49, (px, pz) => tent
+        ? (px < -61 && px > -75 && Math.abs(pz) < 13)
+        : era === 'bayis_rishon' ? px < 13 && Math.abs(pz) < 38 : era === 'bayis_shlishi' && px < 30 && Math.abs(pz) < 41)));
+
   }
 
   // --- The table ------------------------------------------------------------------
@@ -5167,7 +5459,6 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
     const answering = kit.figure('one who answers', 'mid', { ...MAN, hair: BROWN_HAIR }, {
       right: [-0.66, 3.5, 0.62], left: [0.62, 3.42, 0.66], elbows: { right: [-1, -0.2, 0], left: [1, -0.2, 0] }, nod: -0.2,
     });
-    const { man, elder, praying, distant, hooded } = people(kit);
     const step = kit.shape('step of Beis Din', () => model((m) => {
       const stone = linear(0xcdbf9f);
       m.box(0, 0.22, 0, 3.4, 0.44, 8.6, stone, 'y');
@@ -5182,18 +5473,16 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
     for (const [i, [dx, dz]] of ([[0.6, -2.5], [1.2, -0.6], [0.7, 1.3], [2.6, 0.5], [2.9, -1.8], [2.5, 2.7]] as const).entries()) parts.push({
       shape: answering, at: [x + dx, y, z + dz], turn: heading(-4.1 - dx, -0.2 - dz), color: dyeOf(i * 5 + 2), size: 0.97 + ((i * 0.37) % 1) * 0.06,
     });
-    const crowd = tent ? 26 : 64;
-    const box = tent ? [x + 0.2, x + 12, z - 12, z + 3] as const : [x + 0.2, x + 19, z - 18, z + 3.6] as const;
-    scatter(61, crowd, box, 1.5, (px, pz) => Math.hypot(px - x + 4.1, pz - z) < 8.8 || pz - z > 4.5 - (px - x) * 0.14).forEach(([px, pz], i) => {
-      // Those who stand nearest to the camera, on the south, are drawn in detail.
-      const front = pz - z > -3.5;
-      parts.push({
-        shape: front ? (i % 3 === 0 ? praying : i % 3 === 1 ? man : elder) : i % 6 === 0 ? praying : i % 3 ? distant : hooded, at: [px, y, pz],
-        turn: heading(x - 4.1 - px, z - 0.2 - pz) + Math.sin(i * 2.7) * 0.16, color: dyeOf(i), size: 0.95 + ((i * 0.618) % 1) * 0.08,
-      });
-    });
-    // When the whole event is in view, Beis Din is shown once, with the witnesses before it.
+    const court = tent ? camp : outerCourt(era);
+    const [a, b, c, d] = court.box;
+    const field: Field = {
+      ...court,
+      box: [Math.max(a, x - 11), Math.min(b, x + 32), Math.max(c, z - 27), Math.min(d, z + 24)],
+    };
+    const places = fill(field, 61, tent ? 110 : 485, 1.45, (px, pz) =>
+      (px - x + 2) ** 2 + (pz - z) ** 2 < 8 ** 2 || (px > x && px < x + 14 && pz > z - 11 && pz < z + 5));
     pieces.push(piece(['moon_mekudash'], [kit.still('the month is sanctified', source, parts)], { unless: ['moon_witnesses'] }));
+    pieces.push(piece(['moon_mekudash', 'moon_witnesses'], multitude(kit, source, places, [x - 4.1, y, z], 'men', 18, 'those who answer Mekudash')));
   }
 
   // --- The man on the mountain --------------------------------------------------------------
@@ -5478,7 +5767,7 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const reaped = (x: number, z: number): boolean => {
       const [dx, dz] = [x - fx, z - fz];
       return tent ? dx < 2 && Math.abs(dz - 0.5) < 5 || dx > 4.2
-        : (dx < 2.2 && dz > -6.5 - dx * 0.2 && dz < 8.5 + dx * 0.2) || (dx > 4.4 && dx < 12.5 && dz > -12 && dz < 13.5);
+        : (dx < 2.2 && dz > -6.5 - dx * 0.2 && dz < 8.5 + dx * 0.2) || (dx > 4.4 && dx < 31 && dz > -22 && dz < 23);
     };
     const sown = sow(51, tent ? [fx - 7, fx + 6, fz - 8, fz + 9] : [fx - 15, fx + 34, fz - 25, fz + 25], tent ? 1.25 : 1.75, level, reaped);
     // By day the market stands beside another field.
@@ -5513,7 +5802,6 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       });
     }));
     const at = (dx: number, dz: number, up = 0): Vec3 => [fx + dx, level(fx + dx, fz + dz) + up, fz + dz];
-    const { man, elder, praying, distant, hooded, child, woman } = people(kit);
     const answering = kit.figure('one who answers', 'mid', { ...MAN, hair: BROWN_HAIR }, {
       right: [-0.66, 3.5, 0.62], left: [0.62, 3.42, 0.66], elbows: { right: [-1, -0.2, 0], left: [1, -0.2, 0] }, nod: -0.2,
     });
@@ -5534,17 +5822,30 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     bearers.forEach(([dx, dz], i) => stand(bearer(dx! < 4 ? 'mid' : 'far'), dx!, dz!, i * 5 + 2));
     const loud = tent ? [[-1.6, 6], [5, -0.9]] : [[-0.7, 7.3], [5.1, 3.3], [5.4, -2.7]];
     loud.forEach(([dx, dz], i) => stand(answering, dx!, dz!, i * 4 + 1));
-    const near = (x: number, z: number): boolean => [...bearers, ...loud].some(([a, b]) => Math.hypot(a! - x, b! - z) < 1.5);
-    scatter(59, tent ? 16 : 48, tent ? [4.6, 11, -7, 8] : [4.8, 12.4, -11.6, 13.2], 1.45, near).forEach(([dx, dz], i) => {
-      const front = dx < 5.6;
-      stand(front ? [man, praying, elder, woman][i % 4]! : i % 9 === 0 ? child : i % 2 ? distant : hooded, dx, dz, i);
+    const front = [...bearers, ...loud];
+    const places: Vec3[] = [];
+    const fireLine: Spot[] = [];
+    const torch = bearer('tiny');
+    scatter(59, tent ? 92 : 380, tent ? [7.7, 23, -12, 12] : [6, 29, -20, 21], 1.3,
+      (dx, dz) => front.some(([a, b]) => (a! - dx) ** 2 + (b! - dz) ** 2 < 1.6 ** 2)).forEach(([dx, dz], i) => {
+      const point = at(dx, dz);
+      if (i % 19 || !kit.viewDistance(point)) places.push(point);
+      else {
+        const spot = { at: point, turn: heading(-dx, -dz), color: dyeOf(i) };
+        fireLine.push(spot);
+        torches.push({ at: tipsOf(torch)[0]!.clone().applyMatrix4(spotMatrix(spot)), from: spot });
+      }
     });
     const cutter = { at: at(0.9, 4.4), turn: heading(0.55, 0.84) };
     const reach = new THREE.Box3().setFromCenterAndSize(v3(...cutter.at).add(v3(0, 2, 0)), v3(6, 5, 6));
     const reaper = kit.many('the reaper who cuts', land, cutting, [cutter], { reach });
     const fire = kit.flames(torches.map(({ at: p }) => ({ at: p, size: 0.62 })), 53);
     const m4 = new THREE.Matrix4();
-    pieces.push(piece(['omer_reapers'], [kit.still('the reapers and the people', land, parts), reaper, kit.patches(reaper), fire.mesh], {
+    pieces.push(piece(['omer_reapers'], [
+      kit.still('the reapers and the people', land, parts), reaper, kit.patches(reaper), fire.mesh,
+      kit.many('townspeople with torches', land, torch, fireLine, { shadow: false }),
+      ...multitude(kit, land, places, site.field, 'families', 14, 'townspeople'),
+    ], {
       lamps: torches.slice(0, 4).map(({ at: p }, i) => ({ at: p.clone().add(v3(0, 0.5, 0)), color: 0xffa050, power: i === 3 ? 22 : 18, seed: i + 2 })),
       update: (t) => {
         // He draws the sickle towards him and bends down again.
@@ -5687,6 +5988,10 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       update: (t) => men.update(t),
     }));
   }
+
+  pieces.push(piece(['omer_waving', 'omer_new_grain', 'omer_parching'],
+    congregation(kit, era, site.loaves, tent ? 990 : 580, 55,
+      (x, z) => tent && Math.abs(x - site.staves[0]) < 11 && z < -6)));
 
   // --- The new grain --------------------------------------------------------------------------------------
   {
@@ -5845,13 +6150,10 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
 
   // --- The people ------------------------------------------------------------------
   {
-    // Where they stand, the place from which the stage is seen, and how many there are.
-    const [box, floor, eye, count, gap] = ({
-      mishkan: [[-29, -11, -11, 9], 0.04, [-2.6, 8.4], 62, 1.5], shiloh: [[-29, -11, -11, 9], 0.04, [-2.6, 8.4], 62, 1.5],
-      bayis_rishon: [[40, 66, -19, 17], 0.05, [72, 12], 230, 1.45], bayis_sheni_ezra: [[44, 88, -24, 25], 6.04, [110, 17], 270, 1.7],
-      bayis_sheni: [[46, 90, -24, 25], 6.04, [112, 17], 270, 1.7], bayis_shlishi: [[116, 158, -31, 20], 0.02, [178, -18], 270, 1.7],
-    } as const)[era];
-    pieces.push(piece(['rh_people'], multitude(kit, gate, scatter(83, count, box, gap), floor, (px, pz) => heading(gx - px, gz - pz), eye, tent ? 12 : 16, tent ? 50 : 90)));
+    const places = fill(tent ? camp : outerCourt(era), 83, tent ? 164 : era === 'bayis_shlishi' ? 1780 : 1480, 1.52,
+      (x, z) => Math.abs(x - gx) < 9 && Math.abs(z - gz) < 6);
+    if (!tent) places.push(...fill(innerCourt(era), 84, 145, 1.5));
+    pieces.push(piece(['rh_people', 'rh_blowers', 'rh_musaf'], multitude(kit, gate, places, site.gateSteps, 'men', 24)));
   }
   return pieces;
 }
@@ -6196,11 +6498,11 @@ const herd = (kit: Kit): Record<'ox' | 'ram' | 'goat' | 'lamb', THREE.BufferGeom
 
 function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   const tent = isTent(era);
-  const { man, elder, woman, child, praying, distant, hooded } = people(kit);
+  const { elder, woman, child, praying } = people(kit);
   const { ox, ram, goat, lamb } = herd(kit);
   const staffElder = elderWithStaff(kit);
   const trumpet = choir(kit).trumpet;
-  const court = tent ? 'mishkan_courtyard_pillars' : era === 'bayis_rishon' || era === 'bayis_shlishi' ? 'outer_court_ritzpah' : 'sheni_ezras_nashim';
+  const court = courtSource(era);
   const pieces: Piece[] = [];
 
   // --- What they bring ---------------------------------------------------------------
@@ -6238,10 +6540,12 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
         },
       }));
     };
-    /** Those who stand along the way and look to what comes. */
-    const watching = (box: readonly [number, number, number, number], count: number, full: number, eye: readonly [number, number]): void => {
-      pieces.push(piece(['dedication_procession'], multitude(kit, court, scatter(61, count, box, tent ? 1.5 : 1.6), y, (px, pz) => heading(x - 1 - px, (z - pz) * 1.6), eye, full, count - full)));
-    };
+    // A single assembly watches the march and the cloud. Keep the animals, the
+    // travelling Aron, and the King's route free across the full width of the court.
+    const places = fill(tent ? camp : outerCourt(era), 61, tent ? 155 : era === 'bayis_shlishi' ? 2630 : 2010,
+      1.4, (_, pz) => Math.abs(pz) < 10);
+    pieces.push(piece(['dedication_procession', 'dedication_cloud', 'dedication_singers'],
+      multitude(kit, court, places, site.dedication, 'families', 20, 'Israel at the dedication')));
 
     if (era === 'mishkan') {
       const wagon = kit.shape('covered wagon', () => model(drawWagon));
@@ -6266,8 +6570,6 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
       ]));
     } else if (era === 'shiloh') {
       march(LEVI, 'Levi', [{ shape: trumpet, at: [-1.4, 0, 7.6] }, { shape: trumpet, at: [1.4, 0, 7.9] }]);
-      // They stand outside the court. The piers of its gate end at x = -36.7.
-      watching([-35, -12, -11, -4.6], 34, 12, [-30, 15]);
     } else if (era === 'bayis_rishon') {
       const king = kit.figure('king before the Aron', 'mid', KING, { right: [-0.5, 2.35, 0.8], left: [0.5, 2.35, 0.8], lean: 0.1, nod: 0.12 });
       march(KOHEN, 'Kohen', [{ shape: trumpet, at: [-1.4, 0, 8.4] }, { shape: trumpet, at: [1.4, 0, 8.8] }]);
@@ -6278,7 +6580,6 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
       for (const [i, [dx, dz]] of ([[-14.6, -3.4], [-15.2, 2.9], [-13.6, 4.2], [-16.4, 4.4], [-14.4, -5]] as const).entries()) parts.push({ shape: lamb, at: at(dx, dz), turn: WEST + Math.sin(i * 2.9) * 0.25 });
       parts.push({ shape: driver, at: at(-16.6, -0.6), turn: WEST, color: dyeOf(4) }, { shape: driver, at: at(-21.6, 2.6), turn: WEST, color: dyeOf(7) });
       pieces.push(piece(['dedication_procession'], [kit.still('the king, the elders, sheep and cattle', court, parts)]));
-      watching([x - 22, x + 12, -22, -10], 24, 3, [70, 13]);
     } else if (era === 'bayis_sheni_ezra') {
       const parts: Part[] = [];
       for (const [i, [dx, dz]] of ([[-2, 1.5], [-2.6, -1.5], [2.4, 1.6], [1.9, -1.5]] as const).entries()) parts.push({ shape: vessel(i % 3 === 0), at: at(dx, dz), turn: WEST });
@@ -6289,7 +6590,6 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
       for (const i of range(12)) parts.push({ shape: goat, at: at(-1.6 + (i % 6) * 1.7 + (i > 5 ? 0.6 : 0), i > 5 ? -6.2 : -4.5), turn: WEST + Math.sin(i * 3.1) * 0.22, size: 1.2 });
       for (const [i, [dx, dz]] of ([[3.6, -2], [-10, -2.9], [-10.8, 4.6], [9.6, -5.4]] as const).entries()) parts.push({ shape: driver, at: at(dx, dz), turn: WEST, color: dyeOf(i * 3) });
       pieces.push(piece(['dedication_procession'], [kit.still('vessels and offerings', 'ezra_foundation_tears_joy', parts)]));
-      watching([x - 24, x + 9, -20, -9], 34, 4, [153, 15]);
     } else if (era === 'bayis_sheni') {
       const carrying = kit.figure('lamb bearer', 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, { right: [-0.24, 2.32, 0.42], left: [0.24, 2.32, 0.42] }, (m) => { drawCarriedLamb(m); });
       const parts: Part[] = [];
@@ -6300,7 +6600,6 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
       });
       for (const [i, [dx, dz]] of ([[4.6, 4.4], [2, 5.4], [6.6, 1.8], [-3.6, 6.4]] as const).entries()) parts.push({ shape: carrying, at: at(dx, dz), turn: WEST + 0.1, color: dyeOf(i * 3 + 2) });
       pieces.push(piece(['dedication_procession'], [kit.still('oxen for the House', 'herod_vs_ezra_renovation', parts)]));
-      watching([x - 30, x + 10, -19, -5.5], 64, 10, [155, 16]);
     } else {
       const bull = kit.shape('bull', () => model((m) => drawOx(m, linear(0x6b4229), false)));
       const nearRam = kit.shape('ram', () => model((m) => drawLamb(m, 'near', linear(0xcdbb9b), 'ram')));
@@ -6365,7 +6664,12 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
     }));
     // "With them were a hundred and twenty Kohanim who blew trumpets", east of the altar. Divrei HaYamim II 5:12.
     const eye = [26, -34] as const;
-    const places = [-1, 1].flatMap((s) => range(60).map((i): Vec3 => [2.6 + (i % 5) * 2.6, site.loaves[1], s * (8.6 + Math.floor(i / 5) * 2.35)]))
+    const places = [-1, 1].flatMap((s) => range(60).map((i): Vec3 => {
+      const row = Math.floor(i / 5);
+      // In the south, leave the altar vessels and the table of bowls clear.
+      const z = 9 + row * 2.35 + (s > 0 && row >= 2 ? 10 : 0);
+      return [2.6 + (i % 5) * 2.6, site.loaves[1], s * z];
+    }))
       .sort((a, b) => Math.hypot(a[0] - eye[0], a[2] - eye[1]) - Math.hypot(b[0] - eye[0], b[2] - eye[1]));
     /** So many of them stand near enough to show their hands. */
     const near = 2;
@@ -6374,7 +6678,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
     const levites = choirPlaces(era, site).map((place, i): Part => ({ shape: i < 2 ? [harp, singer][i]! : voice, at: place, turn: WEST + Math.sin(i * 1.9) * 0.12 }));
     pieces.push(piece(['dedication_singers'], [
       kit.still('Levi’im and Kohanim before the House', 'leviim_choir', [...levites, ...places.slice(0, near).map((place, i): Part => ({ shape: blower, at: place, turn: WEST + Math.sin(i * 2.3) * 0.06 }))]),
-      kit.many('a hundred and twenty trumpets', 'avodah_chatzotzros', simple, places.slice(near).map((place, i) => ({ at: place, turn: WEST + Math.sin(i * 2.3) * 0.06 }))),
+      kit.many('a hundred and twenty trumpets', 'avodah_chatzotzros', simple, places.slice(near).map((place, i) => ({ at: place, turn: WEST + Math.sin(i * 2.3) * 0.06 })), { shadow: false }),
     ], { hides: [-1, 1].map((s) => ({ name: `silver-${s}`, near: [13, 0.1, s * 7] as const })) }));
   } else if (era === 'bayis_sheni_ezra') {
     // "Many of the old men, who had seen the first House, wept aloud, and many shouted for joy." Ezra 3:12.
@@ -6434,19 +6738,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
 
   // --- The people who bow ------------------------------------------------------------------------
   {
-    const bowing = kit.shape('bowing', () => model((m) => sculptBowing(m, { robe: 'dye', hat: 'scarf', hatTint: LINEN })));
-    const priest = kit.shape('bowing Kohen', () => model((m) => sculptBowing(m, KOHEN)));
-    type Field = readonly [box: readonly [number, number, number, number], y: number, count: number, priests?: boolean];
-    const second: readonly Field[] = [[[14.8, 23, -46, -27], 13.54, era === 'bayis_sheni' ? 13 : 9], [[-4, 8, -42, -22], 16.04, era === 'bayis_sheni' ? 8 : 6, true]];
-    const fields: Record<TempleEraId, readonly Field[]> = {
-      mishkan: [[[-54, -43, -18, 18], 0.04, 16]], shiloh: [[[-54, -43, -18, 18], 0.04, 16]], bayis_sheni: second, bayis_sheni_ezra: second,
-      bayis_rishon: [[[3, 15, -44, -6], 0.06, 11], [[-46, -26, -23.5, -10], 0.06, 5, true]],
-      bayis_shlishi: [[[17, 30, -24, -4], 4, 12], [[-38.6, -21, -38, -14], 4, 8, true]],
-    };
-    const parts = fields[era].flatMap(([box, y, count, priests], n) => scatter(71 + n * 5, count, box, 3).map(([bx, bz], i): Part => ({
-      shape: priests ? priest : bowing, at: [bx, y, bz], turn: (n ? heading(site.altar.center[0] - bx, -bz) : WEST) + Math.sin(i * 3.1) * 0.1, color: dyeOf(i + n * 4),
-    })));
-    pieces.push(piece(['dedication_people'], [kit.still('people who fall on their faces', tent ? 'mishkan_courtyard_pillars' : 'azarah', parts)], { unless: ['dedication_singers'] }));
+    pieces.push(piece(['dedication_people'], bowingMultitude(kit, era, true), { unless: ['dedication_singers'] }));
   }
 
   // --- The feast --------------------------------------------------------------------------------------
@@ -6504,15 +6796,13 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
       if (era === 'bayis_rishon') parts.push({ shape: kit.figure('king with a cup', 'mid', KING, { right: [-0.36, 3.2, 0.7], left: [0.4, 1.9, 0.56], nod: -0.06 }, (m, { right }) => drawCup(m, right.clone().add(v3(0, 0.06, 0.05)))), at: at(-2.9, 0), turn: EAST });
       for (const [i, [dx, dz, turn]] of ([[-4.4, 3.2, EAST], [-5, -3.4, EAST + 0.2], [1.6, 5.2, -2.2], [-4.6, 6, EAST - 0.2]] as const).entries()) parts.push({ shape: i % 2 ? praying : cheer, at: at(dx, dz), turn, color: dyeOf(i * 2 + 3) });
       parts.push({ shape: woman, at: at(0.8, -4.2), turn: WEST - 0.5, color: dyeOf(6), size: 0.93 }, { shape: child, at: at(2, -4.6), turn: WEST - 0.4, color: dyeOf(2), size: 0.6 });
-      const box = tent ? [-10, -5.5, -11, 11] as const : [-27, -7, -23, 23] as const;
-      const places = scatter(53, tent ? 26 : small ? 54 : 120, [x + box[0], x + box[1], z + box[2], z + box[3]], tent ? 1.5 : 1.7);
-      pieces.push(piece(['dedication_feast'], [
-        kit.still('the feast of the dedication', court, parts),
-        ...multitude(kit, court, places, y, (mx, mz) => heading(x - mx, (z - mz) * 0.7), [x + 20, z], small ? 2 : tent ? 6 : 8, small ? 14 : tent ? 20 : 40),
-      ]));
+      pieces.push(piece(['dedication_feast'], [kit.still('the feast of the dedication', court, parts)]));
     }
+    const guests = fill(tent ? camp : outerCourt(era), 53, tent ? 142 : era === 'bayis_shlishi' ? 2520 : 2040, 1.45,
+      (px, pz) => Math.abs(px - x) < 8 && Math.abs(pz - z) < 13);
+    pieces.push(piece(['dedication_feast'], multitude(kit, court, guests, site.freedom, 'families', 18, 'guests at the dedication'),
+      { unless: ['dedication_procession'] }));
   }
-  void [man, distant, hooded];
   return pieces;
 }
 
@@ -6645,7 +6935,24 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       // "The sons of Zattu, and with them Kohanim and Levi'im and everyone who did not know his tribe." Taanis 4:5.
       role: roles[i]!, action: 'carry_ramp', prop: 'wood_bundle', way, closed: true, speed, phase: (lap * (i + 0.35)) / count, seed: 71 + i, detail: 0.025, name: `one who brings wood ${i + 1}`, source: tent ? 'mishkan_courtyard_pillars' : 'har_habayis',
     })));
-    pieces.push(piece(['wood_procession'], [men.group, kit.still('the families with their wood', tent ? 'mishkan_courtyard_pillars' : 'har_habayis', parts)], { update: (t) => men.update(t) }));
+    if (!tent) {
+      const carriers: Spot[] = [];
+      const wood = kit.figure('distant wood carrier', 'tiny', MAN, { right: [-0.58, 3.1, 0.3] }, (m) => {
+        m.within(frame(-0.5, 3.14, 0.08), () => drawWoodBundle(m, 1.28, 0.28, 4, 5, 4));
+      });
+      for (let px = x + 2; px < approach(era)[1]; px += 3.4) {
+        for (const pz of [-13, -11.3, 7.5, 9.2, 10.9]) {
+          const at: Vec3 = [px, y, pz];
+          if (kit.viewDistance(at)) carriers.push({ at, turn: WEST, color: dyeOf(carriers.length) });
+        }
+      }
+      pieces.push(piece(['wood_procession'], [kit.many('wood bearers', 'har_habayis', wood, carriers, { shadow: false })]));
+    }
+    pieces.push(piece(['wood_procession'], [
+      men.group, kit.still('the families with their wood', tent ? 'mishkan_courtyard_pillars' : 'har_habayis', parts),
+      ...roadside(kit, era, site, true),
+    ], { update: (t) => men.update(t) }));
+    pieces.push(piece(['wood_altar'], congregation(kit, era, site.altar.center, 810, 79), { unless: ['wood_procession'] }));
   }
 
   // --- The chamber of the wood -----------------------------------------------------
@@ -6929,16 +7236,10 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
 
   // --- Hallel ----------------------------------------------------------------------------------
   {
-    const field = ({
-      mishkan: [-46.5, -42, 2, 18, 0.04], shiloh: [-46.5, -42, 2, 18, 0.04], bayis_rishon: [4, 14, 2, 18, 0.06], bayis_sheni_ezra: [14.8, 23.4, -12, 10, 13.54], bayis_sheni: [14.8, 23.4, -12, 10, 13.54],
-      // Between the Duchan and the stream, which comes from the corner of the altar to the gate.
-      bayis_shlishi: [26.5, 33, 5.5, 26, 4],
-    } as const)[era];
-    const [x0, x1, z0, z1, y] = field;
-    const eye = [site.duchan[0] - 13, -17] as const;
+    pieces.push(piece(['chanukah_hallel', 'chanukah_stones'],
+      congregation(kit, era, site.duchan, 1050, 83, (x, z) => tent && x > -78 && x < -58 && z < 0)));
     pieces.push(piece(['chanukah_hallel'], [
       kit.still('Leviim who sing Hallel', tent ? 'musical_instruments' : 'leviim_choir', choirParts(kit, era, site)),
-      ...multitude(kit, tent ? 'mishkan_courtyard_pillars' : 'azarah', scatter(83, tent ? 14 : 30, [x0, x1, z0, z1], 1.6), y, () => WEST, eye, 8, tent ? 6 : 22),
     ]));
   }
   return pieces;
@@ -7025,6 +7326,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       if (air) kit.setAtmosphere(air);
     }
     const using = kit;
+    using.shots = getEventForEra(event, era).stages.map(({ cameraAmos }) => cameraAmos);
     const { made: pieces, holding } = using.hold(() => BUILDERS[event](using, era, FESTIVAL_SITES[era]));
     const root = new THREE.Group();
     root.name = key;

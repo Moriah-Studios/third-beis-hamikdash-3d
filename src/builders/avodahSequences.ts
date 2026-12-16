@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, MIZBEACH_HAOLAH, ULAM, amah, meters } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
-import type { TempleEraId } from '../data/eras';
+import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import type { DailyAvodahSlotId } from '../data/liveSchedule';
 import { DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
 import type { KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
@@ -2122,6 +2122,285 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
 }
 
 // ---------------------------------------------------------------------------
+// The people in the courts
+// ---------------------------------------------------------------------------
+
+type Assembly = 'standing' | 'bowing' | 'bowing_inside' | 'maamad' | 'blessing';
+
+function assemblyAt(state: SequenceSceneState, stage: string): Assembly | null {
+  if (!state.active || !stage) return null;
+  if (state.sequenceId === 'yom_kippur') {
+    if (stage === 'first_viduy' || stage === 'azazel') return 'bowing';
+    // During the inner rites the people remain outside and the space before the Ulam is clear.
+    return stage === 'inner_ketores' || stage === 'hazaos' ? 'bowing_inside' : 'standing';
+  }
+  if (state.sequenceId !== 'tamid' || ['daily_night_watch', 'daily_terumas_hadeshen', 'daily_maarachah_kiyor'].includes(stage)) return null;
+  return stage === 'daily_birkas_kohanim_shir' ? 'blessing' : 'maamad';
+}
+
+/** Local +Z faces the House. The robe, head cloth and two sleeves take 30 + 12 + 8 triangles. */
+function worshiper(bowing: boolean): THREE.BufferGeometry {
+  const shape = new Sculpt();
+  // A section through the robe. In prostration the legs extend behind the hips and the
+  // shoulders slope down to the forehead and hands resting on the pavement.
+  const robe = bowing ? [
+    [-1.72, 0, 0.055], [-1.42, 0.29, 0.22], [-0.12, 0.4, 0.53], [0.74, 0.47, 0.46], [1.04, 0, 0.15],
+  ] : [
+    [0, 0.5, 0.43], [1.87, 0.38, 0.3], [2.63, 0.48, 0.31], [2.96, 0.15, 0.14],
+  ];
+  shape.grid(robe.length - 1, 5, (i, j, o) => {
+    const [along, width, depth] = robe[i];
+    const angle = TAU * j / 5;
+    o.x = width * Math.sin(angle);
+    o.y = !bowing ? along : width === 0 ? depth : depth * (1 - Math.cos(angle)) / 1.81;
+    o.z = bowing ? along : depth * Math.cos(angle);
+    o.r = o.g = o.b = (i === 0 ? 0.63 : i === 1 ? 0.78 : 1) * (j % 5 === 0 ? 0.82 : 1);
+    o.u = 1; // amount of the wearer's dye
+    o.v = bowing ? o.y * 0.006 : o.y * 0.005;
+  }, { closed: true });
+  shape.grid(2, 4, (i, j, o) => {
+    const r = i === 2 ? 0 : i ? 0.22 : 0.19;
+    const front = Math.cos(j * WEST);
+    const face = front > 0.9 && i < 2;
+    o.x = r * Math.sin(j * WEST);
+    o.y = bowing ? 0.22 - front * r : [2.89, 3.27, 3.5][i];
+    o.z = bowing ? [0.86, 1.22, 1.41][i] : 0.03 + front * r;
+    [o.r, o.g, o.b] = face ? tone(SKIN, i ? 1 : 0.52) : tone(LINEN, i ? 1.15 : 0.84);
+    o.u = 0;
+    o.v = bowing ? 0 : o.y * 0.005;
+  }, { closed: true });
+  for (const s of signs) shape.grid(1, 2, (i, j, o) => {
+    const fold = j === 1 ? 0.12 : 0;
+    o.x = s * (bowing ? (i ? 0.29 : 0.4) + (j - 1) * 0.1 : i ? 0.08 : 0.41);
+    o.y = bowing ? (i ? 0 : 0.18) + fold : (i ? 2.08 : 1.9) + (j - 1) * 0.13;
+    o.z = bowing ? (i ? 1.73 : 0.62) : (i ? 0.31 : 0.1) + fold;
+    [o.r, o.g, o.b] = i ? SKIN : [0.94, 0.92, 0.87];
+    o.u = 1 - i;
+    o.v = bowing ? 0 : o.y * 0.005;
+  }, { outward: bowing ? v3(0, 1, 0) : v3(0, 0, 1) });
+  return shape.build().scale(AMAH, AMAH, AMAH);
+}
+
+/** The dye is for the garments alone. Each breath has its own phase, with no per-frame CPU work. */
+function congregationMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
+  const cloth = new THREE.MeshStandardMaterial({ name: 'congregation linen', vertexColors: true, roughness: 0.92 });
+  cloth.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        vColor.rgb = color * mix(vec3(1.0), instanceColor, uv.x);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float phase = dot(instanceMatrix[3].xz, vec2(2.17, 3.51));
+        transformed.z += uv.y * sin(0.93 * uTime + phase);`);
+  };
+  return cloth;
+}
+
+// Festive whites and warm unbleached linen on Yom Kippur (Tur, Orach Chaim 610).
+const WHITES = [0xfffefa, 0xfffdf6, 0xf8f5ea, 0xfff6de, 0xf2eee2, 0xfffffd].map((c) => new THREE.Color(c));
+const WEEKDAY = [0x8c4939, 0xab8053, 0x667d91, 0x6a7756, 0xc8af88, 0x884d57, 0x526787, 0x987460, 0xd7c6a5].map((c) => new THREE.Color(c));
+
+type Plot = readonly [west: number, east: number, north: number, south: number];
+interface PrayerCourt {
+  source: string;
+  floor: number;
+  /** Standing, bowing, and the much smaller Ma'amad. The number on the Mount stays the same as the rows spread out. */
+  numbers: readonly [standing: number, bowing: number, daily: number];
+  plots: readonly Plot[];
+  /** The Kohanim also bow at the confession (Yoma 6:2). Only they occupy this strip near the Ulam. */
+  kohanim?: Plot;
+}
+
+/** Clear strips of pavement in templeEras and templeArchitecture, inset for the whole figure.
+ * Each pair leaves the gate approach open. Only the inner strips receive the daily worshipers. */
+function prayerCourts(era: TempleEraId): PrayerCourt[] {
+  const sides = (x0: number, x1: number, near: number, far: number): Plot[] => [[x0, x1, near, far], [x0, x1, -far, -near]];
+  switch (era) {
+    case 'mishkan':
+    case 'shiloh': {
+      // Inside the cords of the hangings. On Yom Kippur the rows extend along the sides of the altar.
+      const edge = era === 'shiloh' ? 23.2 : 20.8;
+      return [{ source: 'azarah', floor: era === 'shiloh' ? 0.05 : 0.04, numbers: [128, 128, 44],
+        plots: [...sides(-53.8, -44, 6, edge), [-92.5, -54, 6.5, edge], [-92.5, -54, -20.8, -9]] }];
+    }
+    case 'bayis_rishon':
+      // Beyond the ends of the choir platform, then the great court between the two eastern walls.
+      return [
+        { source: 'azarah', floor: 0.06, numbers: [360, 100, 160], plots: sides(11.8, 22.9, 23, 52.5), kohanim: [-51, -42, -22, -4] },
+        { source: 'har_habayis', floor: 0.03, numbers: [960, 1220, 0], plots: sides(33, 81, 11, 96) },
+      ];
+    case 'bayis_sheni_ezra':
+    case 'bayis_sheni': {
+      const { levels } = ERA_LAYOUT[era];
+      const ezra = era === 'bayis_sheni_ezra';
+      return [
+        // The Duchan ends at x=14. In the later House the rooms beside Nikanor reach |z|=25.
+        { source: 'azarah', floor: levels.yisrael + 0.04, numbers: ezra ? [400, 160, 172] : [320, 120, 208],
+          plots: sides(15.5, 23.35, ezra ? 10 : 26.8, 62.5), kohanim: [-37, -31.8, -28, -9] },
+        // Clear of the fifteen steps, the four 40-amah chambers and the gallery columns.
+        { source: 'sheni_ezras_nashim', floor: levels.nashim + 0.04, numbers: ezra ? [900, 1140, 0] : [1240, 1120, 0],
+          plots: ezra ? sides(40, 149, 6.5, 55) : [...sides(43, 151, 5, 25), ...sides(70, 121, 26, 55)] },
+        { source: 'har_habayis', floor: ezra ? 0.05 : 0, numbers: ezra ? [140, 140, 0] : [440, 760, 0],
+          plots: sides(182, ezra ? 190 : 217, 12, 81) },
+      ];
+    }
+    case 'bayis_shlishi':
+      // East of the Duchan and around its ends. The southern chamber faces west from x=41.
+      // Leave both readings of the Kevesh free, and the stream, the inner gate and the optional Chel.
+      return [
+        { source: 'azarah', floor: ERA_LAYOUT.bayis_shlishi.azarahLevel, numbers: [340, 120, 228],
+          plots: [...sides(42, 46.8, 9, 18.4), ...sides(29.5, 38, 22, 45), [38.5, 47, -45, -22]],
+          kohanim: [-37, -34, -24, -2] },
+        { source: 'har_habayis', floor: 0, numbers: [1860, 2080, 0], plots: [...sides(58, 101, 16, 88), ...sides(125, 185, 9, 87)] },
+      ];
+  }
+}
+
+interface Rows { matrices: Float32Array; colors: Float32Array; count: number; bounds: THREE.Box3 }
+
+/** Avos 5:5. One place per cell, with a little freedom within it. The key is unique over the
+ * 500-amah Mount. Mark the camera and service clearances once, then visit each cell at most once. */
+function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly): Rows {
+  const bowing = pose === 'bowing' || pose === 'bowing_inside';
+  const daily = pose === 'maamad' || pose === 'blessing';
+  const pitch = daily ? 1.56 : bowing ? 2.3 : 1.28;
+  const limit = court.numbers[daily ? 2 : bowing ? 1 : 0];
+  const matrices = new Float32Array(limit * 16);
+  const colors = new Float32Array(limit * 3);
+  const occupied = new Set<number>();
+  const key = (i: number, j: number) => i * 1024 + j;
+  const reserve = (x: number, z: number, dx: number, dz: number): void => {
+    for (let i = Math.ceil((x - dx) / pitch); i * pitch <= x + dx; i++) {
+      for (let j = Math.ceil((z - dz) / pitch); j * pitch <= z + dz; j++) occupied.add(key(i, j));
+    }
+  };
+  for (const id of ['yom_kippur', 'tamid'] as const) {
+    for (const { cameraAmos: { pos: [x, , z] } } of getSequenceForEra(id, era).stages) {
+      // 3½ amos plus the reach of the figure and the stagger of the row, even below a high camera.
+      reserve(x, z, bowing ? 5.5 : 4.4, bowing ? 4.8 : 4.5);
+    }
+  }
+  const [lx, kohanimFloor, lz] = getEraRitePlaceAmos('lots', era).pos;
+  reserve(lx + 0.5, lz, 4.5, 5.3);
+  const tent = era === 'mishkan' || era === 'shiloh';
+  if (tent) {
+    reserve(-59, 8, 4, 6); // ramp
+    reserve(-86, -11, 6.5, 6); // linen screen
+    reserve(-45, -14, 1.8, 1.8); // watchman
+    if (era === 'shiloh') for (const x of [-92, -80, -68]) reserve(x, -20, 4.4, 3.5); // tables and benches
+  }
+  if (era === 'bayis_shlishi') reserve(-34, -8, 3.1, 1.8); // Magrefah
+
+  const [bx, , bz] = getEraRitePlaceAmos('blessing', era).pos;
+  const random = seededRandom(610 + limit);
+  const dyes = daily ? WEEKDAY : WHITES;
+  const matrix = new THREE.Matrix4();
+  const scale = new THREE.Vector3();
+  let count = 0;
+  const plots = daily && tent ? court.plots.slice(0, 2)
+    : pose === 'bowing' && court.kohanim ? [court.kohanim, ...court.plots] : court.plots;
+  const bounds = new THREE.Box3();
+  const at = new THREE.Vector3();
+  // Grow the rows together from the west and from either side of the central aisle.
+  const depth = Math.max(...plots.map(([a, b]) => Math.ceil((b - a) / pitch)));
+  for (let row = 0; row <= depth && count < limit; row++) {
+    for (const plot of plots) {
+      const [west, east, north, south] = plot;
+      const i = Math.ceil(west / pitch) + row;
+      if (i * pitch > east) continue;
+      const side = north < 0 ? -1 : 1;
+      const first = Math.ceil((side < 0 ? -south : north) / pitch);
+      const last = Math.floor((side < 0 ? -north : south) / pitch);
+      for (let k = first; k <= last && count < limit; k++) {
+        const j = side * k;
+        const cell = key(i, j);
+        if (occupied.has(cell)) continue;
+        occupied.add(cell);
+        const x = i * pitch + (random() - 0.5) * (bowing ? 0.04 : daily ? 0.26 : 0.12);
+        // The outstretched hands fit between the feet in the row ahead, half a place to the side.
+        const stagger = bowing ? pitch / 4 : 0.13;
+        const z = j * pitch + (i & 1 ? stagger : -stagger) + (random() - 0.5) * (bowing ? 0.03 : daily ? 0.25 : 0.12);
+        // For the blessing the same people turn in place toward the row on the Ulam steps.
+        const facing = WEST + (random() - 0.5) * 0.18;
+        const turn = pose === 'blessing' ? towards(x, z, bx, bz) : bowing ? WEST : facing;
+        const size = 0.89 + random() * 0.15;
+        scale.set(0.9 + random() * 0.15, size, size);
+        at.set(x, plot === court.kohanim ? kohanimFloor : court.floor, z).multiplyScalar(AMAH);
+        bounds.expandByPoint(at);
+        matrix.makeRotationY(turn).scale(scale).setPosition(at);
+        matrix.toArray(matrices, count * 16);
+        dyes[Math.floor(random() * dyes.length)].toArray(colors, count * 3);
+        count++;
+      }
+    }
+  }
+  bounds.min.add(v3(...meters([bowing ? -1.9 : -0.8, 0, -0.8])));
+  bounds.max.add(v3(...meters([bowing ? 1.9 : 0.8, bowing ? 0.6 : 3.7, 0.8])));
+  return { matrices, colors, count, bounds };
+}
+
+/** One mesh per court, even after seeking through both sequences. Keep the GPU attributes in place
+ * and copy the cached rows only on a change of posture. The two shapes share one material. */
+function congregationOf(era: TempleEraId, root: THREE.Object3D, clock: Clock) {
+  const batches: { court: PrayerCourt; mesh?: THREE.InstancedMesh; layouts: Partial<Record<Assembly, Rows>> }[] = [];
+  let standing: THREE.BufferGeometry | undefined;
+  let bowing: THREE.BufferGeometry | undefined;
+  let cloth: THREE.MeshStandardMaterial | undefined;
+  let shown: Assembly | null = null;
+  return {
+    show(pose: Assembly | null): void {
+      if (shown === pose) return;
+      shown = pose;
+      for (const { mesh } of batches) if (mesh) mesh.visible = false;
+      if (!pose) return;
+      if (!batches.length) for (const court of prayerCourts(era)) batches.push({ court, layouts: {} });
+      const shape = pose === 'bowing' || pose === 'bowing_inside' ? (bowing ??= worshiper(true)) : (standing ??= worshiper(false));
+      for (const batch of batches) {
+        const { court, layouts } = batch;
+        if (!court.numbers[2] && (pose === 'maamad' || pose === 'blessing')) continue;
+        const layout = pose === 'bowing_inside' && !court.kohanim ? 'bowing' : pose;
+        const rows = layouts[layout] ??= prayerRows(era, court, layout);
+        let mesh = batch.mesh;
+        if (!mesh) {
+          const capacity = Math.max(...court.numbers);
+          mesh = tagSource(new THREE.InstancedMesh(shape, cloth ??= congregationMaterial(clock), capacity), court.source);
+          mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+          mesh.castShadow = false;
+          mesh.receiveShadow = true;
+          // The portal tests and the source picker both use this box, even when a different pose is first seen.
+          mesh.userData.worldBounds = mesh.boundingBox = new THREE.Box3();
+          mesh.boundingSphere = new THREE.Sphere();
+          batch.mesh = mesh;
+        }
+        mesh.name = `congregation: ${pose} · ${court.source}`;
+        mesh.geometry = shape;
+        mesh.count = rows.count;
+        mesh.boundingBox!.copy(rows.bounds).getBoundingSphere(mesh.boundingSphere!);
+        mesh.instanceMatrix.array.set(rows.matrices);
+        mesh.instanceColor!.array.set(rows.colors);
+        mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
+        mesh.visible = true;
+        if (!mesh.parent) root.add(mesh);
+      }
+    },
+    free(): void {
+      for (const { mesh } of batches) {
+        if (!mesh) continue;
+        mesh.removeFromParent();
+        mesh.dispose();
+      }
+      batches.length = 0;
+      standing?.dispose();
+      bowing?.dispose();
+      cloth?.dispose();
+      standing = bowing = cloth = undefined;
+      shown = null;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Controller
 // ---------------------------------------------------------------------------
 
@@ -2157,6 +2436,7 @@ interface Scene {
   ritesFor: (state: SequenceSceneState) => THREE.Object3D | null;
   /** The Kohanim who do the service of a stage of the day. Built when the stage is first shown. */
   castFor: (state: SequenceSceneState) => LivingCast | null;
+  congregation: ReturnType<typeof congregationOf>;
   /** Take out what this era alone needs and give its buffers back. It is built again when the era comes back. */
   free: () => void;
 }
@@ -2343,13 +2623,15 @@ export function buildAvodahSequences(
   const thirdRites = ritesOf('bayis_shlishi', group);
   // The engine watches `eraGroup` for moving people, and so it keeps their shadows up to date.
   const thirdCasts = castsOf('bayis_shlishi', eraGroup);
+  const thirdCongregation = congregationOf('bayis_shlishi', group, stock.clock);
   const third: Scene = {
     figureFor: (state) => {
       const { kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
       return garments === 'bigdei_zahav' && spot === 'default_heichal' ? null : figureAt(garments, spot, stageOf(state, 'bayis_shlishi'));
     },
     bull, goats, kalpi, cloud, thread, ritesFor: thirdRites.ritesFor, castFor: thirdCasts.castFor,
-    free: () => { thirdCasts.freeCasts(); thirdRites.free(); },
+    congregation: thirdCongregation,
+    free: () => { thirdCongregation.free(); thirdCasts.freeCasts(); thirdRites.free(); },
   };
   const scenery = [bull, goats, kalpi, thread.group, cloud.group];
   for (const part of scenery) part.visible = false;
@@ -2420,9 +2702,11 @@ export function buildAvodahSequences(
     const cloud = buildHolyCloud(smokeFrom(era), site.room);
     const thread = site.thread && buildCrimsonThread(materials, site.thread);
     const { castFor, freeCasts } = castsOf(era, root);
+    const congregation = congregationOf(era, root, stock.clock);
     const scene: Scene = {
       figureFor,
       castFor,
+      congregation,
       bull: copyTo(bull, BULL, [bx - 1.13, by, bz - 2.2], root),
       goats: copyTo(goats, KALPI, lots, root),
       kalpi: box,
@@ -2430,6 +2714,7 @@ export function buildAvodahSequences(
       thread,
       ritesFor: ritesOf(era, root).ritesFor,
       free: () => {
+        congregation.free();
         freeCasts();
         root.visible = false;
         root.removeFromParent();
@@ -2555,6 +2840,7 @@ export function buildAvodahSequences(
     people = active ? scene.castFor(state) : null;
     if (people) people.group.visible = true;
     const stage = stageOf(state, era);
+    scene.congregation.show(assemblyAt(state, stage));
     clearing = people && (scene !== third || stage === ALONE) ? MAKE_WAY[stage] ?? '' : '';
     following.length = 0;
     shown?.group.traverse((hem) => {
