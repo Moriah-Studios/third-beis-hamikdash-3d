@@ -6703,13 +6703,18 @@ function shushanGate(
     shushanRelief(f, trim, 12.45, d + out * 0.06, out, false);
   }
   if (place?.stepDrop) {
-    // Eastern landing outside Sha'ar Shushan (connecting to the Parah Adumah bridge & Kidron descent on its north flank)
+    // Eastern landing outside Sha'ar Shushan, extended across u = -10..+22 so the northern Kidron
+    // staircase arrives cleanly onto a full stone terrace flush with the Shushan Gate threshold.
     const sf = new Face(k, at, yaw);
-    sf.box(body, -10, 10, -place.stepDrop - 12, 0, 0, 12);
-    sf.box(trim, -10.2, 10.2, -0.3, 0.02, 0, 12.2);
-    // Stepped Kidron descent north of the z = 0 Parah Adumah axis (u = +10..+24 is north in East-facing Face)
-    const steps = 26;
     const drop = place.stepDrop;
+    sf.box(body, -10, 22, -drop - 12, 0, 0, 12);
+    sf.box(trim, -10.2, 22.2, -0.3, 0.02, 0, 12.2);
+    // Low stone balustrades around the outer terrace edges (leaving the stair mouth u = 10..22 at d = 12 open).
+    sf.box(trim, -10.2, -9.2, 0.02, 1.85, 0, 12.2);
+    sf.box(trim, 21.2, 22.2, 0.02, 1.85, 0, 12.2);
+    sf.box(trim, -10.2, 10.5, 0.02, 1.85, 11.2, 12.2);
+    // Stepped Kidron descent north of the z = 0 Parah Adumah axis (u = +10..+22 is north in East-facing Face)
+    const steps = 26;
     for (let i = 0; i < steps; i++) {
       const y = -((i + 1) * drop) / steps;
       sf.box(body, 10, 22, -drop - 12, y, 12 + i * 2.4, 12 + (i + 1) * 2.4 + 0.06);
