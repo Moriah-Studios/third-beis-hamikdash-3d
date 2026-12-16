@@ -763,7 +763,7 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
         // Noise finer than a pixel only flickers. Fade it to its mean before that.
         float tbPixel = max(length(dFdx(tbP)), length(dFdy(tbP)));
         float tbNear = 1.0 - smoothstep(0.5, 2.6, tbPixel);
-        float tbFine = mix(0.5, tbFbm2(tbP * 0.62 + 7.0), tbNear);
+        float tbFine = tbNear > 0.001 ? mix(0.5, tbFbm2(tbP * 0.62 + 7.0), tbNear) : 0.5;
         // Ochre terra rossa, dry straw and sage scrub.
         vec3 tbSoil = mix(vec3(0.335, 0.235, 0.140), vec3(0.455, 0.365, 0.235), tbMid);
         vec3 tbGrass = mix(vec3(0.365, 0.330, 0.180), vec3(0.165, 0.198, 0.092), smoothstep(0.35, 0.7, tbBroad));
@@ -788,10 +788,13 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
         tbCol *= 1.0 - 0.45 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
         diffuseColor.rgb = tbCol * (0.78 + 0.44 * tbFine);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-        vec2 tbE = vec2(0.35, 0.0);
-        float tbG0 = tbFbm2(tbP * 0.5);
-        vec2 tbG = vec2(tbFbm2((tbP + tbE.xy) * 0.5) - tbG0, tbFbm2((tbP + tbE.yx) * 0.5) - tbG0);
-        vec3 tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 2.6 * tbNear);
+        vec3 tbNw = tbN;
+        if (tbNear > 0.001) {
+          vec2 tbE = vec2(0.35, 0.0);
+          float tbG0 = tbFbm2(tbP * 0.5);
+          vec2 tbG = vec2(tbFbm2((tbP + tbE.xy) * 0.5) - tbG0, tbFbm2((tbP + tbE.yx) * 0.5) - tbG0);
+          tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 2.6 * tbNear);
+        }
         // A terrace wall faces downhill.
         vec3 tbDown = normalize(vec3(tbN.x, 0.16, tbN.z) + 1e-5);
         tbNw = normalize(mix(tbNw, tbDown, tbWall * 0.75));
@@ -940,6 +943,23 @@ function cypressGeometry(detail: number): THREE.BufferGeometry {
   ])!;
 }
 
+function farOliveGeometry(): THREE.BufferGeometry {
+  const crown = new THREE.IcosahedronGeometry(2.35, 0);
+  roughen(crown, 0.25, 1.3, 3.1);
+  smoothNormalsFromCentre(crown, 0);
+  crown.scale(1.15, 0.78, 1.15);
+  crown.translate(0, 3.0, 0);
+  return tint(crown, [0.075, 0.088, 0.052], [0.255, 0.284, 0.184], 1);
+}
+
+function farCypressGeometry(): THREE.BufferGeometry {
+  // 12-triangle tapered 4-sided cypress spindle for 600..2300 m ridges (7x fewer tris than cypress0)
+  const spire = new THREE.ConeGeometry(1.18, 9.8, 4, 1, false);
+  spire.translate(0, 6.2, 0);
+  spire.computeVertexNormals();
+  return tint(spire, [0.042, 0.055, 0.032], [0.118, 0.148, 0.080], 1);
+}
+
 function rockGeometry(level: number): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, level);
   roughen(g, 0.55, 1.15, 21);
@@ -969,6 +989,8 @@ export interface JerusalemTerrain {
   setMountMode(mode: MountTerrainMode): void;
   /** Hide the shared terrace-level west viaduct in Bayis Sheni, where Kiponus Bridge spans the west valley at y = 0. */
   setWestBridgeVisible(visible: boolean): void;
+  /** Toggle 2×2 decimated ground grid (4× fewer terrain triangles, zero cracks) for low quality. */
+  setCoarse(coarse: boolean): void;
   dispose(): void;
 }
 
@@ -1025,12 +1047,14 @@ export function buildJerusalemTerrain(
   group.add(ground);
   const [tileA, tileR] = [36, 48];
   const tiles: Uint32Array[] = [];
+  const coarseTiles: Uint32Array[] = [];
   const tileBounds: { box: THREE.Box3; spheres: THREE.Sphere[] }[] = [];
   const point = new THREE.Vector3();
   for (let r0 = 0; r0 < rings; r0 += tileR) {
     for (let a0 = 0; a0 < around; a0 += tileA) {
       const box = new THREE.Box3();
       const tile = new Uint32Array(tileA * tileR * 6);
+      const cTile = new Uint32Array((tileA / 2) * (tileR / 2) * 6);
       for (let r = 0; r <= tileR; r++) {
         const start = ((r0 + r) * around + a0) * 6;
         if (r < tileR) tile.set(index.subarray(start, start + tileA * 6), r * tileA * 6);
@@ -1038,7 +1062,19 @@ export function buildJerusalemTerrain(
           box.expandByPoint(point.fromArray(positions, ((r0 + r) * around + (a0 + a) % around) * 3));
         }
       }
+      // Stride-2 half-resolution index table (4x fewer triangles, exact shared tile-edge vertices -> zero cracks).
+      for (let r = 0, co = 0; r < tileR; r += 2) {
+        for (let a = 0; a < tileA; a += 2) {
+          const i0 = (r0 + r) * around + ((a0 + a) % around);
+          const i1 = (r0 + r) * around + ((a0 + a + 2) % around);
+          const i2 = (r0 + r + 2) * around + ((a0 + a) % around);
+          const i3 = (r0 + r + 2) * around + ((a0 + a + 2) % around);
+          cTile[co++] = i0; cTile[co++] = i1; cTile[co++] = i2;
+          cTile[co++] = i1; cTile[co++] = i3; cTile[co++] = i2;
+        }
+      }
       tiles.push(tile);
+      coarseTiles.push(cTile);
       const sphere = new THREE.Sphere(box.getCenter(new THREE.Vector3()), 0);
       let radiusSq = 0;
       for (const i of tile) radiusSq = Math.max(radiusSq, sphere.center.distanceToSquared(point.fromArray(positions, i * 3)));
@@ -1046,13 +1082,16 @@ export function buildJerusalemTerrain(
       tileBounds.push({ box, spheres: [sphere] });
     }
   }
-  whole.index!.setUsage(THREE.DynamicDrawUsage);
-  registerPatches(ground, tileBounds, [0], (levels) => {
+  let coarseGround = false;
+  let lastGroundLevels: Int8Array | null = null;
+  const compactGround = (levels: Int8Array): void => {
+    lastGroundLevels = levels;
+    const src = coarseGround ? coarseTiles : tiles;
     let count = 0;
-    for (let i = 0; i < tiles.length; i++) {
+    for (let i = 0; i < src.length; i++) {
       if (levels[i]! < 0) continue;
-      index.set(tiles[i]!, count);
-      count += tiles[i]!.length;
+      index.set(src[i]!, count);
+      count += src[i]!.length;
     }
     whole.setDrawRange(0, count);
     ground.visible = count > 0;
@@ -1061,7 +1100,9 @@ export function buildJerusalemTerrain(
       whole.index!.addUpdateRange(0, count);
       whole.index!.needsUpdate = true;
     }
-  });
+  };
+  whole.index!.setUsage(THREE.DynamicDrawUsage);
+  registerPatches(ground, tileBounds, [0], compactGround);
 
   // Retaining walls: stacked stages, each 0.3 m wider than the one above.
   const stage = 4.8;
@@ -1387,12 +1428,12 @@ export function buildJerusalemTerrain(
     c.setScalar(0.82 + rand() * 0.3);
   };
   const copse = (x: number, z: number) => THREE.MathUtils.smoothstep(fbm(x * 0.009 + 31, z * 0.009 - 4, 3), 0.05, 0.3);
-  const [olive1, olive0] = [oliveGeometry(1), oliveGeometry(0)];
-  const [cypress1, cypress0] = [cypressGeometry(1), cypressGeometry(0)];
-  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34]], 1500, 145, 620, grove, olive, 0.25);
-  scatter('olives-far', 500, [[olive0, 0], [simplifyGeometry(olive0, 1.7), 0.75]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25);
-  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28]], 380, 145, 620, (x, z) => copse(x, z) * 0.8 + 0.03, cypress, 0.3);
-  scatter('cypress-far', 500, [[cypress0, 0]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3);
+  const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
+  const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
+  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.85]], 1500, 145, 620, grove, olive, 0.25);
+  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.55]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25);
+  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.8]], 380, 145, 620, (x, z) => copse(x, z) * 0.8 + 0.03, cypress, 0.3);
+  scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.55]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3);
   scatter('outcrops', 200, [[rockGeometry(2), 0], [rockGeometry(1), 0.1], [rockGeometry(0), 0.26]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12);
 
@@ -1429,6 +1470,11 @@ export function buildJerusalemTerrain(
     setWestBridgeVisible(visible) {
       westBridgeWanted = visible;
       westBridge.visible = mountMode === 'square' && visible;
+    },
+    setCoarse(coarse) {
+      if (coarseGround === coarse) return;
+      coarseGround = coarse;
+      if (lastGroundLevels) compactGround(lastGroundLevels);
     },
     dispose() {
       group.removeFromParent();
@@ -1621,13 +1667,17 @@ interface Quality {
   bloom: boolean;
   /** Samples per pixel for contact shade. 0 turns it off. */
   contactSamples: number;
+  /** LOD screen-error multiplier (1 on high/ultra, higher on low/medium for leaner geometry). */
+  detailScale: number;
+  /** Use stride-2 terrain grid (4× fewer ground tris, zero cracks) on low quality. */
+  coarseTerrain: boolean;
 }
 
 const QUALITY: Record<QualityPreset, Quality> = {
-  low: { pixelRatio: 1, shadowMap: 1024, bloom: false, contactSamples: 0 },
-  medium: { pixelRatio: 1.25, shadowMap: 2048, bloom: true, contactSamples: 0 },
-  high: { pixelRatio: 1.5, shadowMap: 3072, bloom: true, contactSamples: 12 },
-  ultra: { pixelRatio: 2, shadowMap: 4096, bloom: true, contactSamples: 16 },
+  low: { pixelRatio: 1, shadowMap: 1024, bloom: false, contactSamples: 0, detailScale: 2.5, coarseTerrain: true },
+  medium: { pixelRatio: 1.25, shadowMap: 2048, bloom: true, contactSamples: 0, detailScale: 1.5, coarseTerrain: false },
+  high: { pixelRatio: 1.5, shadowMap: 3072, bloom: true, contactSamples: 12, detailScale: 1.0, coarseTerrain: false },
+  ultra: { pixelRatio: 2, shadowMap: 4096, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false },
 };
 
 /** Default preset when no `?q=` query parameter or explicit option is provided. */
@@ -1957,6 +2007,8 @@ export class TempleEngine {
       shadow.map?.dispose();
       shadow.map = null;
     }
+    this.visibility.detailScale = q.detailScale;
+    this.terrain?.setCoarse(q.coarseTerrain);
     this.visibility.invalidateShadows();
     this.bloom.enabled = q.bloom;
     this.contactShade.enabled = q.contactSamples > 0;
@@ -2186,6 +2238,26 @@ export class TempleEngine {
         },
       });
     }
+    // Two grand ceremonial shafts slanting across the 40-amah Ulam portal & eastern axial steps at dawn/afternoon.
+    for (const [fx, fy, fz, rad, strength, seed] of [
+      [-23, 12, 0, 6.2, 0.026, 11.4],
+      [16, 4, 0, 5.4, 0.02, 19.2],
+    ] as const) {
+      const length = 118;
+      const mesh = new THREE.Mesh(
+        createSunbeamGeometry(length, rad * 0.55, rad * 1.65),
+        createVolumetricSunbeamMaterial({ softness: 3.0, dust: 0.72 }));
+      mesh.material.uniforms.uSeed!.value = seed;
+      const foot = new THREE.Vector3(fx, fy, fz);
+      this.registerBeam({
+        mesh, strength,
+        aim: (sun) => {
+          mesh.position.copy(foot).addScaledVector(sun, length);
+          mesh.quaternion.setFromUnitVectors(DOWN, fall.copy(sun).negate());
+          return 1;
+        },
+      });
+    }
   }
 
   private registerBeam(beam: Beam): SunbeamHandle {
@@ -2337,8 +2409,11 @@ export class TempleEngine {
     const ratio = Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), QUALITY[this.qualityPreset].pixelRatio);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
-    this.composer.setPixelRatio(ratio);
-    this.composer.setSize(w, h);
+    // On 'low' quality we render straight to the canvas — keep composer render targets dormant (16x16) to save ~40-60 MB VRAM.
+    if (this.qualityPreset !== 'low') {
+      this.composer.setPixelRatio(ratio);
+      this.composer.setSize(w, h);
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.visibility.invalidateShadows();

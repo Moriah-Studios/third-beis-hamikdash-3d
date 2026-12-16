@@ -1,0 +1,343 @@
+/**
+ * Toggleable real-world Scale Reference overlay (`src/builders/scaleReference.ts`).
+ *
+ * Loaded lazily ONLY when the user turns on "Scale Reference" — zero startup cost.
+ * Renders museum-grade architectural benchmarks alongside the active Beis HaMikdash era:
+ *  - Vertical height ruler next to the Sanctuary (3-story, 10-story, 15-story / 48 m / 100 amos,
+ *    plus a translucent 46 m Statue of Liberty height line & 15-story architectural frame)
+ *  - Human scale silhouette (1.75 m) beside the monumental Ulam doorway (20 × 40 amos)
+ *    and (in Bayis Sheni) beside a highlighted 13.6 m × 3.3 m Western Stone block on the Kotel
+ *  - Regulation 100 m × 50 m football field outline on the 240 × 240 m Har HaBayis plateau
+ *
+ * All Hebrew labels are 100% pure Hebrew (zero Latin characters).
+ */
+import * as THREE from 'three';
+import { AMAH } from '../data/dimensions';
+import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
+import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
+import type { Lang } from '../data/i18n';
+
+export interface ScaleReferenceController {
+  readonly group: THREE.Group;
+  setVisible(visible: boolean): void;
+  setEra(era: TempleEraId): void;
+  setLanguage(lang: Lang): void;
+  dispose(): void;
+}
+
+const CYAN = 0x5ce1e6;
+const GOLD = 0xffcf6b;
+const WHITE = 0xf5ecd6;
+
+interface LabelSpec {
+  readonly pos: readonly [number, number, number]; // world metres
+  readonly en: string;
+  readonly he: string;
+  readonly color: string;
+  readonly scale?: number;
+}
+
+function makeSpriteLabel(text: string, color: string, scale = 1): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  const w = 768, h = 128;
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
+
+  // Crisp translucent museum pill with strong border for aerial legibility
+  ctx.fillStyle = 'rgba(10, 9, 14, 0.88)';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  const r = 24;
+  ctx.beginPath();
+  ctx.roundRect(8, 10, w - 16, h - 20, r);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = color;
+  ctx.direction = /[\u0590-\u05ff]/.test(text) ? 'rtl' : 'ltr';
+  ctx.font = '700 40px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, w / 2, h / 2 + 2, w - 56);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, fog: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(24 * scale, 4 * scale, 1);
+  sprite.renderOrder = 20;
+  return sprite;
+}
+
+function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; disposables: Array<{ dispose(): void }> } {
+  const root = new THREE.Group();
+  root.name = `scale-reference-${era}`;
+  const disposables: Array<{ dispose(): void }> = [];
+
+  const linePos: number[] = [];
+  const lineCol: number[] = [];
+  const tmpColor = new THREE.Color();
+
+  const seg = (a: readonly [number, number, number], b: readonly [number, number, number], hex: number): void => {
+    tmpColor.setHex(hex);
+    linePos.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+    lineCol.push(tmpColor.r, tmpColor.g, tmpColor.b, tmpColor.r, tmpColor.g, tmpColor.b);
+  };
+
+  const rectXZ = (x0: number, x1: number, z0: number, z1: number, y: number, hex: number): void => {
+    seg([x0, y, z0], [x1, y, z0], hex);
+    seg([x1, y, z0], [x1, y, z1], hex);
+    seg([x1, y, z1], [x0, y, z1], hex);
+    seg([x0, y, z1], [x0, y, z0], hex);
+  };
+
+  const wireBox = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, hex: number): void => {
+    rectXZ(x0, x1, z0, z1, y0, hex);
+    rectXZ(x0, x1, z0, z1, y1, hex);
+    for (const x of [x0, x1]) for (const z of [z0, z1]) seg([x, y0, z], [x, y1, z], hex);
+  };
+
+  const labels: LabelSpec[] = [];
+  const tent = era === 'mishkan' || era === 'shiloh';
+
+  // Sanctuary floor & total height in world metres
+  const floorAmos =
+    era === 'bayis_shlishi' ? 4
+      : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? ERA_LAYOUT.bayis_sheni.levels.kohanim
+        : 0;
+  const sanctuaryHAmos =
+    tent ? 10
+      : era === 'bayis_rishon' ? 30
+        : era === 'bayis_sheni_ezra' ? 60
+          : 100;
+  const floorY = floorAmos * AMAH;
+  const totalHM = sanctuaryHAmos * AMAH; // 4.8 m, 14.4 m, 28.8 m, or 48.0 m
+
+  // --- 1. Vertical height ruler & 15-story building benchmark cleanly outside the Azarah/Soreg wall ---
+  const rulerX = (tent ? -99 : -62) * AMAH;
+  const rulerZ = (tent ? 14 : era === 'bayis_sheni' ? 92 : era === 'bayis_shlishi' ? 78 : 82) * AMAH;
+  const rulerFloorY = tent ? floorY : 0; // stands on the open Har HaBayis pavement outside the Azarah!
+  // Main vertical mast from Har HaBayis pavement up to Sanctuary parapet top
+  const heichalTopY = floorY + totalHM;
+  seg([rulerX, rulerFloorY, rulerZ], [rulerX, heichalTopY, rulerZ], GOLD);
+  seg([rulerX - 1.5, rulerFloorY, rulerZ], [rulerX + 1.5, rulerFloorY, rulerZ], GOLD);
+  seg([rulerX - 3, heichalTopY, rulerZ], [rulerX + 3, heichalTopY, rulerZ], GOLD);
+
+  // Story ticks (3.2 m per modern story)
+  const storyM = 3.2;
+  const stories = Math.round(totalHM / storyM);
+  for (let s = 1; s <= stories; s++) {
+    const y = floorY + s * storyM;
+    if (y > heichalTopY + 0.5) break;
+    const major = s % 5 === 0 || s === stories;
+    const tick = major ? 2.4 : 1.1;
+    seg([rulerX - tick, y, rulerZ], [rulerX + tick, y, rulerZ], major ? CYAN : WHITE);
+  }
+
+  labels.push({
+    pos: [rulerX, heichalTopY + 4.2, rulerZ],
+    en: `${sanctuaryHAmos} amos · ${totalHM.toFixed(0)} m (~${stories} stories)`,
+    he: `${sanctuaryHAmos} אמה · ${totalHM.toFixed(0)} מ׳ (כ־${stories} קומות)`,
+    color: '#ffcf6b',
+    scale: tent ? 0.52 : 1.35,
+  });
+
+  if (!tent && totalHM >= 28) {
+    // Translucent 15-story modern building wireframe standing cleanly on Har HaBayis beside the Heichal
+    const bx0 = rulerX + 5;
+    const bx1 = bx0 + 15;
+    const bz0 = rulerZ - 7;
+    const bz1 = rulerZ + 7;
+    const benchH = Math.min(totalHM, 46); // 46 m = Statue of Liberty height (base to torch) / ~15 stories
+    wireBox(bx0, bx1, rulerFloorY, rulerFloorY + benchH, bz0, bz1, CYAN);
+    for (let y = rulerFloorY + storyM; y < rulerFloorY + benchH - 0.5; y += storyM) {
+      rectXZ(bx0, bx1, bz0, bz1, y, CYAN);
+    }
+    const ghostGeo = new THREE.BoxGeometry(bx1 - bx0, benchH, bz1 - bz0);
+    const ghostMat = new THREE.MeshBasicMaterial({
+      color: CYAN,
+      transparent: true,
+      opacity: 0.1,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const ghostMesh = new THREE.Mesh(ghostGeo, ghostMat);
+    ghostMesh.position.set((bx0 + bx1) / 2, rulerFloorY + benchH / 2, (bz0 + bz1) / 2);
+    ghostMesh.renderOrder = 14;
+    root.add(ghostMesh);
+    disposables.push(ghostGeo, ghostMat);
+
+    labels.push({
+      pos: [(bx0 + bx1) / 2, rulerFloorY + benchH * 0.56, bz1 + 3.5],
+      en: totalHM >= 46 ? '15-story tower · 46 m' : '9-story tower · 29 m',
+      he: totalHM >= 46 ? 'מגדל 15 קומות · 46 מ׳' : 'מגדל 9 קומות · 29 מ׳',
+      color: '#5ce1e6',
+      scale: 1.15,
+    });
+  }
+
+  // --- 2. 1.75 m Human Scale Silhouette beside the Ulam / Sanctuary Entrance ---
+  const doorX = (tent ? -97 : -47) * AMAH;
+  const doorZ = (tent ? 3.5 : 14) * AMAH;
+  const doorFloorY = (era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
+    ? ERA_LAYOUT.bayis_sheni.levels.ulam
+    : era === 'bayis_shlishi' ? 9
+      : 0) * AMAH;
+  // Crisp glowing 1.75 m human silhouette (cylinder torso + sphere head)
+  const humanMat = new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.85, fog: false });
+  const bodyGeo = new THREE.CylinderGeometry(0.18, 0.22, 1.38, 8);
+  const headGeo = new THREE.SphereGeometry(0.14, 8, 6);
+  const body = new THREE.Mesh(bodyGeo, humanMat);
+  body.position.set(doorX, doorFloorY + 0.69, doorZ);
+  const head = new THREE.Mesh(headGeo, humanMat);
+  head.position.set(doorX, doorFloorY + 1.56, doorZ);
+  root.add(body, head);
+  disposables.push(bodyGeo, headGeo, humanMat);
+  seg([doorX, doorFloorY, doorZ - 0.5], [doorX, doorFloorY + 1.75, doorZ - 0.5], CYAN);
+  labels.push({
+    pos: [doorX, doorFloorY + 2.8, doorZ + 1.2],
+    en: 'Human · 1.75 m',
+    he: 'גובה אדם · 1.75 מ׳',
+    color: '#5ce1e6',
+    scale: tent ? 0.42 : 0.68,
+  });
+
+  // --- 3. Regulation Football Field (100 m × 50 m) on the Temple Mount plateau ---
+  if (!tent) {
+    // Place in the open southern esplanade (inside 500×500 in Shlishi/Rishon/Ezra, or in the huge southern expansion in Sheni!)
+    const fieldCenterX = era === 'bayis_sheni' ? -18 : 0;
+    const fieldCenterZ = era === 'bayis_sheni' ? 148 : 82;
+    const halfL = 50; // 100 m long E-W
+    const halfW = 25; // 50 m wide N-S
+    const fy = 0.25;
+    rectXZ(fieldCenterX - halfL, fieldCenterX + halfL, fieldCenterZ - halfW, fieldCenterZ + halfW, fy, CYAN);
+    // Midfield + 25 m yard lines
+    for (const dx of [-25, 0, 25]) {
+      seg([fieldCenterX + dx, fy, fieldCenterZ - halfW], [fieldCenterX + dx, fy, fieldCenterZ + halfW], CYAN);
+    }
+    // Subtle translucent green-cyan pitch fill
+    const pitchGeo = new THREE.PlaneGeometry(halfL * 2, halfW * 2).rotateX(-Math.PI / 2);
+    const pitchMat = new THREE.MeshBasicMaterial({
+      color: 0x35d49a,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const pitch = new THREE.Mesh(pitchGeo, pitchMat);
+    pitch.position.set(fieldCenterX, fy - 0.04, fieldCenterZ);
+    pitch.renderOrder = 12;
+    root.add(pitch);
+    disposables.push(pitchGeo, pitchMat);
+
+    labels.push({
+      pos: [fieldCenterX, fy + 6.5, fieldCenterZ],
+      en: era === 'bayis_sheni'
+        ? 'Football Field (100 × 50 m) · Herod’s Mount is 488 m long'
+        : 'Football Field (100 × 50 m) · Har HaBayis is 240 × 240 m',
+      he: era === 'bayis_sheni'
+        ? 'מגרש כדורגל (100×50 מ׳) · מתחם הורדוס 488 מ׳'
+        : 'מגרש כדורגל (100×50 מ׳) · הר הבית 240×240 מ׳',
+      color: '#5ce1e6',
+      scale: 1.65,
+    });
+  }
+
+  // --- 4. Bayis Sheni: Highlight the 13.6 m × 3.3 m Western Stone block on the Kotel! ---
+  if (era === 'bayis_sheni') {
+    const wx = HERODIAN_AMOS.wilson[0] * AMAH - 0.6;
+    const wz = (HERODIAN_AMOS.wilson[1] + 58) * AMAH;
+    const wy = -17.5;
+    const yaw = HERODIAN_WALLS_AMOS.westLowerYaw;
+    const dx = Math.cos(yaw) * 6.8, dz = -Math.sin(yaw) * 6.8;
+    seg([wx - dx, wy, wz - dz], [wx + dx, wy, wz + dz], GOLD);
+    seg([wx - dx, wy + 3.3, wz - dz], [wx + dx, wy + 3.3, wz + dz], GOLD);
+    seg([wx - dx, wy, wz - dz], [wx - dx, wy + 3.3, wz - dz], GOLD);
+    seg([wx + dx, wy, wz + dz], [wx + dx, wy + 3.3, wz + dz], GOLD);
+    labels.push({
+      pos: [wx - 4, wy + 5.2, wz],
+      en: 'Single Herodian Stone · 13.6 m (~570 tons)',
+      he: 'אבן הורדוסית אחת · 13.6 מ׳ (כ־570 טון)',
+      color: '#ffcf6b',
+      scale: 0.95,
+    });
+  }
+
+  // Merge all scale lines into 1 single draw call
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
+  lineGeo.setAttribute('color', new THREE.Float32BufferAttribute(lineCol, 3));
+  const lineMat = new THREE.LineBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+    fog: false,
+  });
+  const lines = new THREE.LineSegments(lineGeo, lineMat);
+  lines.renderOrder = 15;
+  root.add(lines);
+  disposables.push(lineGeo, lineMat);
+
+  for (const spec of labels) {
+    const sprite = makeSpriteLabel(lang === 'he' ? spec.he : spec.en, spec.color, spec.scale ?? 1);
+    sprite.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
+    root.add(sprite);
+    disposables.push(sprite.material.map!, sprite.material);
+  }
+
+  return { root, disposables };
+}
+
+export function buildScaleReference(): ScaleReferenceController {
+  const group = new THREE.Group();
+  group.name = 'scale-reference';
+  group.visible = false;
+
+  let era: TempleEraId = 'bayis_shlishi';
+  let lang: Lang = 'en';
+  let current: { root: THREE.Group; disposables: Array<{ dispose(): void }> } | null = null;
+  let dirty = true;
+
+  const clear = (): void => {
+    if (!current) return;
+    current.root.removeFromParent();
+    for (const d of current.disposables) d.dispose();
+    current = null;
+  };
+
+  const rebuildIfVisible = (): void => {
+    if (!group.visible || !dirty) return;
+    clear();
+    current = buildScaleForEra(era, lang);
+    group.add(current.root);
+    dirty = false;
+  };
+
+  return {
+    group,
+    setVisible(visible: boolean) {
+      group.visible = visible;
+      if (visible) rebuildIfVisible();
+    },
+    setEra(next: TempleEraId) {
+      if (next === era) return;
+      era = next;
+      dirty = true;
+      rebuildIfVisible();
+    },
+    setLanguage(next: Lang) {
+      if (next === lang) return;
+      lang = next;
+      dirty = true;
+      rebuildIfVisible();
+    },
+    dispose() {
+      clear();
+      group.removeFromParent();
+    },
+  };
+}

@@ -505,6 +505,7 @@ export class TempleAudio {
   private festival?: FestivalScene
   private nextNote = 0
   private nextCrackle = 0
+  private nextEcho = 0
   private note = 0
   private nextMix = 0
 
@@ -532,6 +533,7 @@ export class TempleAudio {
       if (this.context !== context) return
       this.mix = createMix(context)
       this.nextMix = this.nextNote = this.nextCrackle = 0
+      this.nextEcho = context.currentTime + 7
       this.stage = this.cue = null
     } catch {
       // A missing output device or denied playback must leave the viewer usable.
@@ -573,14 +575,25 @@ export class TempleAudio {
     let waterDistance = Math.hypot(x - wx, y - wy, z - wz)
     if (era === 'bayis_shlishi') waterDistance = Math.min(waterDistance, channelDistance(x, y, z))
     const platform = era === 'bayis_shlishi' ? duchanX : 12
-    const music = tentPlan(era) ? 0 : falloff(Math.hypot(x - platform, y - ay, Math.abs(z) - duchanZ), 24)
+    const duchanMusic = tentPlan(era) ? 0 : falloff(Math.hypot(x - platform, y - ay, Math.abs(z) - duchanZ), 24)
+    // In Bayis Sheni, ascending the 15 semicircular steps toward Sha'ar Nikanor swells the Levitical Shir HaMa'alos!
+    const stepsMusic = secondHouse(era) ? falloff(Math.hypot(x - 34, y - 9.5, z), 30) * 0.85 : 0
+    const music = Math.max(duchanMusic, stepsMusic)
     const inside = opts.insideSanctuary ?? inSanctuary(era, x, y, z)
-    const open = inside ? 0.055 : 1
-    mix.wind.gain.setTargetAtTime(0.105 * open, now, 0.65)
+    // Outside the Mount walls or down in the valleys, open hillside wind swells and distant trumpets echo across the ridge.
+    const inValley = !inside && !tentPlan(era) && (Math.max(Math.abs(x), Math.abs(z)) > 245 || y < -6)
+    const open = inside ? 0.04 : 1
+    mix.wind.gain.setTargetAtTime((inValley ? 0.145 : 0.095) * open, now, 0.65)
     mix.fire.gain.setTargetAtTime(0.55 * fire * open, now, 0.32)
     mix.water.gain.setTargetAtTime(0.43 * falloff(waterDistance, 13) * open, now, 0.35)
-    mix.strings.gain.setTargetAtTime(this.cue ? 0 : 0.095 * music * open, now, 0.5)
-    mix.hush.gain.setTargetAtTime(inside ? 0.047 : 0, now, 0.75)
+    mix.strings.gain.setTargetAtTime(this.cue ? 0 : 0.11 * music * open, now, 0.5)
+    mix.hush.gain.setTargetAtTime(inside ? 0.052 : 0, now, 0.75)
+
+    // Distant reverberant silver trumpet call echoing from the Mount when gazing up from the surrounding valleys.
+    if (!this.cue && inValley && now >= this.nextEcho) {
+      this.nextEcho = now + 19 + Math.random() * 12
+      this.triggerDistantTrumpet()
+    }
 
     if (now >= this.nextCrackle && fire * open > 0.03) {
       this.nextCrackle = now + 0.16 + Math.random() * 0.88
@@ -620,6 +633,23 @@ export class TempleAudio {
     for (const hz of [root * 2, root * 2 * fifth]) {
       tone(ctx, signal, hz, 'triangle', now, now + 2)
       tone(ctx, gain(ctx, signal, 0.21), hz * 2, 'sine', now, now + 2)
+    }
+  }
+
+  /** Soft, reverberant silver chatzotzros echoing across the valleys from the distant Temple Mount. */
+  private triggerDistantTrumpet(): void {
+    const ctx = this.context, mix = this.mix
+    if (!ctx || !mix || !this.enabled) return
+    const now = ctx.currentTime
+    const echo = gain(ctx, mix.hall)
+    echo.gain.setValueAtTime(0, now)
+    echo.gain.linearRampToValueAtTime(0.034, now + 0.35)
+    echo.gain.linearRampToValueAtTime(0.024, now + 1.8)
+    echo.gain.exponentialRampToValueAtTime(0.0001, now + 3.2)
+    const soften = filter(ctx, echo, 'lowpass', 1100)
+    for (const hz of [root * 2, root * 2 * fifth]) {
+      tone(ctx, soften, hz, 'triangle', now, now + 3.25)
+      tone(ctx, gain(ctx, soften, 0.16), hz * 2, 'sine', now, now + 3.25)
     }
   }
 

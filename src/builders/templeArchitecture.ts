@@ -1548,7 +1548,7 @@ const SPECK = 1.3;
 function createOrnaments(): (name: string) => OrnamentPart[] {
   const palms = ([0, 1, 2] as const).map((detail) => palmGeometry(detail));
   const palm = (mat: Mat): OrnamentPart => ({
-    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.075 }, { geometry: palms[2]!.clone(), error: 0.17 }], shadow: 0.3,
+    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.075 }, { geometry: palms[2]!.clone(), error: 0.17 }],
   });
   /** Carved gold for the rooms, finest first. Each version after the first comes with its error. */
   const carved = (hollow: number, geometry: THREE.BufferGeometry, ...coarse: [THREE.BufferGeometry, number][]): OrnamentPart[] => [{

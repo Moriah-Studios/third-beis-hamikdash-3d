@@ -1157,6 +1157,10 @@ export class CinematicFlythrough {
   private currentMode: CameraMode = 'cinematic';
   private manualLighting: TimeOfDay | null;
   private flight: Flight | null = null;
+  private glide: {
+    readonly waypoints: readonly { t: number; pos: THREE.Vector3; target: THREE.Vector3; fov: number }[];
+    elapsed: number;
+  } | null = null;
   private poiId: string | null = null;
   /** Lens set by `setCamera`, kept until the next flight or mode change. */
   private fixedFov: number | null = null;
@@ -1204,10 +1208,12 @@ export class CinematicFlythrough {
     window.addEventListener('blur', () => this.keys.clear(), { signal });
     const canvas = engine.renderer.domElement;
     canvas.addEventListener('pointerdown', (e) => {
+      this.glide = null;
       if (!this.isWalking || this.flight || this.look || e.button !== 0) return;
       this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
       canvas.setPointerCapture(e.pointerId);
     }, { signal });
+    canvas.addEventListener('wheel', () => { this.glide = null; }, { signal, passive: true });
     canvas.addEventListener('pointermove', (e) => this.onLook(e), { signal });
     for (const type of ['pointerup', 'pointercancel'] as const) {
       canvas.addEventListener(type, (e) => { if (e.pointerId === this.look?.id) this.look = null; }, { signal });
@@ -1316,9 +1322,33 @@ export class CinematicFlythrough {
 
   /** Fly to a view in world metres. Without `fov` the lens follows the place. Pauses the film and enters explore mode. */
   flyTo(position: Vec3, target: Vec3, fov?: number): void {
+    this.glide = null;
     this.setMode('explore');
     this.isWalking = false;
     this.startFlight(position, target, fov);
+  }
+
+  /** Play a multi-waypoint eye-level glide (e.g. Pilgrim's Ascent) in world metres. Any pointer/key input cancels it. */
+  playGlide(waypoints: readonly { readonly t: number; readonly pos: Vec3; readonly target: Vec3; readonly fov: number }[]): void {
+    if (!waypoints.length) return;
+    this.setMode('explore');
+    this.isWalking = false;
+    this.flight = null;
+    this.poiId = null;
+    this.serial++;
+    const parsed = waypoints.map((w) => ({
+      t: w.t,
+      pos: new THREE.Vector3(...w.pos),
+      target: new THREE.Vector3(...w.target),
+      fov: w.fov,
+    }));
+    const first = parsed[0]!;
+    this.fixedFov = first.fov;
+    this.place(first.pos, first.target);
+    this.controls.enabled = false;
+    this.glide = parsed.length > 1 && !this.deterministic ? { waypoints: parsed, elapsed: 0 } : null;
+    if (!this.glide) this.controls.enabled = true;
+    this.applyExplore(1);
   }
 
   /**
@@ -1479,6 +1509,7 @@ export class CinematicFlythrough {
     this.fixedFov = fov ?? null;
     this.place(new THREE.Vector3(...position), new THREE.Vector3(...target));
     this.controls.enabled = true;
+    this.glide = null;
     this.applyExplore(1);
   }
 
@@ -1501,6 +1532,11 @@ export class CinematicFlythrough {
       return;
     }
     if (!this.deterministic) this.idle += dt;
+    if (this.glide) {
+      this.advanceGlide(dt);
+      this.applyExplore(1);
+      return;
+    }
     if (this.flight) {
       this.applyExplore(this.advanceFlight(this.flight, dt));
       return;
@@ -1512,6 +1548,30 @@ export class CinematicFlythrough {
       this.controls.update();
     }
     this.applyExplore(1);
+  }
+
+  private advanceGlide(dt: number): void {
+    const g = this.glide;
+    if (!g) return;
+    g.elapsed += Math.min(dt, 0.1);
+    const pts = g.waypoints;
+    const last = pts[pts.length - 1]!;
+    if (g.elapsed >= last.t) {
+      this.fixedFov = last.fov;
+      this.place(last.pos, last.target);
+      this.glide = null;
+      this.controls.enabled = true;
+      return;
+    }
+    let idx = 0;
+    while (idx + 1 < pts.length - 1 && pts[idx + 1]!.t <= g.elapsed) idx++;
+    const a = pts[idx]!, b = pts[idx + 1]!;
+    const u = Math.max(0, Math.min(1, (g.elapsed - a.t) / Math.max(1e-4, b.t - a.t)));
+    const s = u * u * (3 - 2 * u);
+    this.position.lerpVectors(a.pos, b.pos, s);
+    this.target.lerpVectors(a.target, b.target, s);
+    this.fixedFov = THREE.MathUtils.lerp(a.fov, b.fov, s);
+    this.place(this.position, this.target);
   }
 
   dispose(): void {
@@ -1526,6 +1586,7 @@ export class CinematicFlythrough {
     this.look = null;
     this.controls.enabled = false;
     this.flight = null;
+    this.glide = null;
     this.poiId = null;
     this.fixedFov = null;
     this.keys.clear();
