@@ -9,6 +9,7 @@
  */
 import type { Lang } from '../data/i18n';
 import type { StoryId } from '../data/grandeur';
+import type { StoryLabelProjection } from '../builders/storyStage';
 import { TANACH_STORIES, type StoryScene, type TanachStorySpec } from '../data/stories';
 
 export interface StoryTheaterHost {
@@ -19,11 +20,14 @@ export interface StoryTheaterHost {
 
 export interface StoryTheaterController {
   start(id: StoryId): void;
+  jumpScene(idx: number): void;
   close(): void;
   setLanguage(lang: Lang): void;
   update(dt: number): void;
+  updateLabels(labels: readonly StoryLabelProjection[]): void;
   readonly active: boolean;
   readonly playing: boolean;
+  readonly sceneElapsed: number;
   dispose(): void;
 }
 
@@ -36,6 +40,20 @@ export function createStoryTheater(
   host: StoryTheaterHost,
   initialLang: Lang,
 ): StoryTheaterController {
+  const labelLayer = document.createElement('div');
+  labelLayer.className = 'st-label-layer';
+  labelLayer.hidden = true;
+  parent.appendChild(labelLayer);
+
+  const labelEls: HTMLDivElement[] = [];
+  for (let i = 0; i < 6; i++) {
+    const el = document.createElement('div');
+    el.className = 'st-char-label';
+    el.hidden = true;
+    labelLayer.appendChild(el);
+    labelEls.push(el);
+  }
+
   const bar = document.createElement('section');
   bar.className = 'story-theater';
   bar.hidden = true;
@@ -53,11 +71,14 @@ export function createStoryTheater(
     if (!spec) {
       bar.hidden = true;
       bar.innerHTML = '';
+      labelLayer.hidden = true;
+      for (const el of labelEls) el.hidden = true;
       document.body.classList.remove('story-active');
       progFill = null;
       return;
     }
     bar.hidden = false;
+    labelLayer.hidden = false;
     document.body.classList.add('story-active');
     const isHe = lang === 'he';
     const scene = spec.scenes[sceneIdx]!;
@@ -148,18 +169,52 @@ export function createStoryTheater(
     if (btn.dataset.stSrc) { host.openSource(btn.dataset.stSrc); }
   });
 
+  const updateLabels = (labels: readonly StoryLabelProjection[]): void => {
+    if (!spec) {
+      for (const el of labelEls) el.hidden = true;
+      return;
+    }
+    // Simple vertical de-overlap so adjacent character nameplates never collide on screen
+    const placed: { x: number; y: number }[] = [];
+    for (let i = 0; i < labelEls.length; i++) {
+      const el = labelEls[i]!;
+      const lbl = labels[i];
+      if (!lbl) {
+        el.hidden = true;
+        continue;
+      }
+      el.hidden = false;
+      let y = Math.round(lbl.y);
+      const x = Math.round(lbl.x);
+      for (const prev of placed) {
+        if (Math.abs(x - prev.x) < 165 && Math.abs(y - prev.y) < 30) {
+          y = prev.y - 30;
+        }
+      }
+      placed.push({ x, y });
+      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+      el.style.opacity = lbl.opacity.toFixed(2);
+      const txt = lbl.text[lang];
+      if (el.textContent !== txt) el.textContent = txt;
+    }
+  };
+
   return {
     start,
+    jumpScene: enterScene,
     close,
     setLanguage(next: Lang) {
       lang = next;
       if (spec) render();
     },
     update,
+    updateLabels,
     get active() { return spec !== null; },
     get playing() { return spec !== null && playing; },
+    get sceneElapsed() { return elapsed; },
     dispose() {
       document.body.classList.remove('story-active');
+      labelLayer.remove();
       bar.remove();
     },
   };
