@@ -74,6 +74,12 @@ const messages: Record<string, readonly [string, string]> = {
     'Show 15-story height ruler, 1.75 m human silhouette and 100 m football field',
     'הצגת מד גובה בן 15 קומות, דמות אדם ומגרש כדורגל להשוואה',
   ],
+  existingPlatformToggle: ['On Today’s Platform', 'על הר הבית הקיים'],
+  existingPlatformHint: [
+    'Seat the Third Beis HaMikdash directly inside today’s existing Kotel, Huldah Steps and Herodian retaining walls',
+    'הצבת בית המקדש השלישי בתוך הכותל המערבי, שערי חולדה וכתלי התמך הקיימים היום',
+  ],
+  playthroughSectionTitle: ['Interactive Mini Playthroughs', 'מסלולי חוויה אינטראקטיביים'],
   tourStopsHeading: ['Landmarks & Courts', 'נקודות עניין ועזרות'],
   scaleReeds: [`1 Amah = ${AMAH} m · 500 × 500 reeds`, `אמה אחת = ${AMAH} מ׳ · 500 × 500 קנים`],
   amos: ['amos', 'אמות'], metres: ['m', 'מ׳'], seconds: ['seconds', 'שניות'],

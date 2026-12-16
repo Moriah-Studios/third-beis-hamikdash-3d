@@ -364,25 +364,29 @@ export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityCon
 
   // Materials: procedural limestone+window facade texture + terracotta roof material
   const facadeTex = own(createCityFacadeTexture());
-  const stoneMat = own(new THREE.MeshStandardMaterial({
+  const noPtLights = (mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => {
+    mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+    return mat;
+  };
+  const stoneMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-limestone',
     map: facadeTex,
     color: 0xffffff,
     roughness: 0.92,
     metalness: 0,
-  }));
-  const domeMat = own(new THREE.MeshStandardMaterial({
+  })));
+  const domeMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-plaster-dome',
     color: 0xffffff,
     roughness: 0.9,
     metalness: 0,
-  }));
-  const roofMat = own(new THREE.MeshStandardMaterial({
+  })));
+  const roofMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-terracotta',
     color: 0xffffff,
     roughness: 0.85,
     metalness: 0,
-  }));
+  })));
   const wallMat = materials.jerusalemLimestone;
 
   const rand = seededRandom(2026);
@@ -530,7 +534,9 @@ export function buildJerusalemCity(materials: MaterialLibrary): JerusalemCityCon
 
   // 5. Distant Pilgrim Procession Stream along the Ophel Southern Ascent (1 InstancedMesh draw call)
   const pilgrimGeo = own(new THREE.CylinderGeometry(0.24, 0.34, 1.68, 5).translate(0, 0.84, 0));
-  const pilgrimMat = own(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }));
+  const pilgrimMat = own(noPtLights(new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.9, metalness: 0,
+  })));
   const pilgrimCount = 140;
   const pilgrims = new THREE.InstancedMesh(pilgrimGeo, pilgrimMat, pilgrimCount);
   pilgrims.name = 'city-pilgrim-stream';

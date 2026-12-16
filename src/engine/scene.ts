@@ -132,37 +132,41 @@ patchChunk('lights_fragment_begin', 'vec3 radiance = vec3( 0.0 );', 'vec3 radian
  * than the top of the altar gets light only where the fire stands low over the edge.
  */
 patchChunk('lights_fragment_begin', /#pragma unroll_loop_start(?=\s+for \( int i = 0; i < NUM_POINT_LIGHTS)[\s\S]*?#pragma unroll_loop_end/,
-  `vec3 tbTo;
+  `#ifndef TB_NO_POINT_LIGHTS
+  vec3 tbTo;
   float tbReach;
   bool tbIsRoom;
   #pragma unroll_loop_start
   for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
     pointLight = pointLights[ i ];
-    tbTo = pointLight.position - geometryPosition;
-    tbReach = pointLight.distance;
-    tbIsRoom = abs( pointLight.decay - ${ROOM_DECAY} ) < 0.01;
-    if ( ( tbReach == 0.0 || dot( tbTo, tbTo ) < tbReach * tbReach ) && ( tbIsRoom
-      || max( dot( geometryNormal, tbTo ), dot( geometryClearcoatNormal, tbTo ) ) > 0.0 ) ) {
-      getPointLightInfo( pointLight, geometryPosition, directLight );
-      if ( tbIsRoom ) {
-        vec3 tbRoom = directLight.color * vec3( 1.0, 1.24, 1.8 );
-        float tbSide = 0.5 + 0.5 * dot( geometryNormal, directLight.direction );
-        float tbLobe = 0.5 + 0.5 * dot( tbMirror, directLight.direction );
-        tbRoomDiffuse += tbRoom * ( 0.18 + 0.42 * tbSide );
-        tbRoomGloss += tbRoom * ( 0.04 + 0.74 * tbLobe * tbLobe * tbLobe + tbLow * vec3( 0.28, 0.21, 0.105 ) );
-        directLight.color *= 0.6;
-      }
-      if ( pointLight.color.b == 0.0 ) {
-        float tbDown = dot( directLight.direction, viewMatrix[ 1 ].xyz );
-        float tbBelow = dot( pointLight.position - geometryPosition, viewMatrix[ 1 ].xyz );
-        directLight.color *= 1.0 - smoothstep( 2.6, 3.4, tbBelow ) * smoothstep( 0.30, 0.66, tbDown );
-      }
-      if ( directLight.color.r + directLight.color.g + directLight.color.b > 0.0 ) {
-        RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+    if ( pointLight.color.r + pointLight.color.g + pointLight.color.b > 0.0 ) {
+      tbTo = pointLight.position - geometryPosition;
+      tbReach = pointLight.distance;
+      tbIsRoom = abs( pointLight.decay - ${ROOM_DECAY} ) < 0.01;
+      if ( ( tbReach == 0.0 || dot( tbTo, tbTo ) < tbReach * tbReach ) && ( tbIsRoom
+        || max( dot( geometryNormal, tbTo ), dot( geometryClearcoatNormal, tbTo ) ) > 0.0 ) ) {
+        getPointLightInfo( pointLight, geometryPosition, directLight );
+        if ( tbIsRoom ) {
+          vec3 tbRoom = directLight.color * vec3( 1.0, 1.24, 1.8 );
+          float tbSide = 0.5 + 0.5 * dot( geometryNormal, directLight.direction );
+          float tbLobe = 0.5 + 0.5 * dot( tbMirror, directLight.direction );
+          tbRoomDiffuse += tbRoom * ( 0.18 + 0.42 * tbSide );
+          tbRoomGloss += tbRoom * ( 0.04 + 0.74 * tbLobe * tbLobe * tbLobe + tbLow * vec3( 0.28, 0.21, 0.105 ) );
+          directLight.color *= 0.6;
+        }
+        if ( pointLight.color.b == 0.0 ) {
+          float tbDown = dot( directLight.direction, viewMatrix[ 1 ].xyz );
+          float tbBelow = dot( pointLight.position - geometryPosition, viewMatrix[ 1 ].xyz );
+          directLight.color *= 1.0 - smoothstep( 2.6, 3.4, tbBelow ) * smoothstep( 0.30, 0.66, tbDown );
+        }
+        if ( directLight.color.r + directLight.color.g + directLight.color.b > 0.0 ) {
+          RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+        }
       }
     }
   }
-  #pragma unroll_loop_end`);
+  #pragma unroll_loop_end
+  #endif`);
 
 /**
  * Light that enters a hollow bounces from side to side and takes on the colour of the walls, so the hollows of gold
@@ -398,6 +402,10 @@ interface SkyUniforms extends Record<string, THREE.IUniform> {
   uStars: { value: number };
   /** Linear colour of the valley mist, and its density at the valley floor. */
   uMist: { value: THREE.Vector4 };
+  /** Cached equirectangular sky + clouds texture (baked once per lighting preset / slow drift). */
+  uSkyMap: { value: THREE.Texture | null };
+  /** Multiplier to restore HDR sky radiance when stored in an 8-bit render target. */
+  uSkyDecode: { value: number };
 }
 
 function createSkyUniforms(): SkyUniforms {
@@ -413,6 +421,8 @@ function createSkyUniforms(): SkyUniforms {
     uClouds: { value: 0 },
     uStars: { value: 0 },
     uMist: { value: new THREE.Vector4() },
+    uSkyMap: { value: null },
+    uSkyDecode: { value: 1 },
   };
 }
 
@@ -432,18 +442,76 @@ vec3 tbHorizon(vec3 d) {
 }
 `;
 
-const SKY_FRAGMENT = /* glsl */ `
-varying vec3 vDirection;
-uniform float uTime;
-uniform vec3 uSunDirection;
+/** Equirectangular bake shader: computes the exact Rayleigh/Mie gradient + 2-deck clouds once per lighting update. */
+const SKY_BAKE_FRAGMENT = /* glsl */ `
+varying vec2 vUv;
+uniform float uTime, uSkyEncode;
 uniform vec3 uZenith, uMiddle, uGlow, uCloudLit, uCloudShade;
-uniform vec3 uDisc;
 uniform float uClouds, uStars;
 ${GLSL_NOISE}
 ${GLSL_HORIZON}
 float hg(float c, float g) {
   return (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5));
 }
+void main() {
+  float phi = (vUv.x - 0.5) * 6.28318530718;
+  float theta = (vUv.y - 0.5) * 3.14159265359;
+  float ct = cos(theta);
+  vec3 d = vec3(cos(phi) * ct, sin(theta), sin(phi) * ct);
+  float e = max(d.y, 0.0);
+  float cosGlow = dot(d, uGlowDirection);
+  vec3 horizon = tbHorizon(d);
+  vec3 col = mix(horizon, uMiddle, 1.0 - exp(-e * (7.5 + 5.5 * uStars)));
+  col = mix(col, uZenith, 1.0 - exp(-e * e * 4.2 - e * 0.75));
+  float mie = hg(cosGlow, 0.76) * 1.5 + hg(cosGlow, 0.35) * 0.9;
+  col += uGlow * mie * exp(-e * 1.4);
+
+  if (uClouds > 0.0 && d.y > 0.012) {
+    vec2 sunward = normalize(uGlowDirection.xz + vec2(1e-4)) / (0.35 + abs(uGlowDirection.y) * 2.0);
+    float back = 0.5 + 0.5 * cosGlow;
+    float silver = pow(max(cosGlow, 0.0), 10.0);
+    float reached = mix(1.0, pow(back, 5.0), uStars);
+
+    mat2 wind = mat2(0.92, 0.39, -0.39, 0.92);
+    vec2 p = wind * (d.xz / (d.y + 0.16)) + vec2(uTime * 0.0016, uTime * 0.0005);
+    float warp = tbFbm2(p * 0.9 + 3.0);
+    float wisps = tbFbm2(vec2(p.x * 0.85, p.y * 3.3) + warp * 1.9);
+    float hair = tbFbm2(vec2(p.x * 2.1 + p.y * 1.3, p.y * 13.0) + warp * 3.4);
+    float patches = smoothstep(0.36, 0.68, tbFbm2(p * 0.55 + 21.0));
+    float density = smoothstep(0.42, 0.84, wisps * 0.80 + hair * 0.24) * patches * uClouds;
+    density *= smoothstep(0.012, 0.20, d.y);
+    float lit = clamp((0.46 + 0.54 * back * back) * (1.2 - density * 0.45) + (hair - 0.5) * 0.35, 0.0, 1.0) * reached;
+    col = mix(col, mix(uCloudShade, uCloudLit, lit) * (1.0 + silver * 0.7), clamp(density * 0.9, 0.0, 0.82));
+
+    vec2 q = wind * (d.xz / (d.y + 0.07)) * 0.62 + vec2(uTime * 0.0030, uTime * 0.0011);
+    float field = smoothstep(0.44, 0.66, tbFbm2(q * 0.34 + 57.0));
+    if (field > 0.0) {
+      float puff = tbFbm2(q * 1.55 + warp * 0.35);
+      float toSun = tbFbm2((q + sunward * 0.16) * 1.55 + warp * 0.35);
+      float heap = smoothstep(0.50, 0.72, puff) * field * min(uClouds * 1.15, 1.0);
+      heap *= smoothstep(0.02, 0.10, d.y) * (1.0 - smoothstep(0.34, 0.62, d.y));
+      float shade = clamp(0.50 + (puff - toSun) * 3.4 + 0.26 * back, 0.0, 1.0) * reached;
+      vec3 body = mix(uCloudShade * 1.06, uCloudLit, shade) * (1.0 + silver * (1.0 - heap) * 1.2);
+      col = mix(col, body, clamp(heap * 0.86, 0.0, 0.86));
+    }
+    col = mix(col, horizon, (1.0 - smoothstep(0.012, 0.16, d.y)) * 0.45);
+  }
+  col = mix(horizon, col, smoothstep(-0.02, 0.012, d.y));
+  gl_FragColor = vec4(col * uSkyEncode, 1.0);
+}
+`;
+
+/**
+ * Live Early-Z sky dome shader: single bilinear lookup into the baked equirectangular sky + clouds texture,
+ * plus crisp native-resolution stars and sun/moon disc. Runs ONLY on unoccluded sky pixels (`gl_Position = clip.xyww`).
+ */
+const SKY_FRAGMENT = /* glsl */ `
+varying vec3 vDirection;
+uniform float uTime, uStars, uSkyDecode;
+uniform vec3 uSunDirection, uDisc;
+uniform sampler2D uSkyMap;
+${GLSL_NOISE}
+${GLSL_HORIZON}
 vec3 starField(vec3 d) {
   vec3 total = vec3(0.0);
   for (int layer = 0; layer < 2; layer++) {
@@ -464,111 +532,161 @@ vec3 starField(vec3 d) {
 }
 void main() {
   vec3 d = normalize(vDirection);
-  float e = max(d.y, 0.0);
-  float cosSun = dot(d, uSunDirection);
-  float cosGlow = dot(d, uGlowDirection);
-  // Rayleigh-like falloff: air mass thins quickly above the horizon.
-  vec3 horizon = tbHorizon(d);
-  // After sunset the colour of the horizon stays low.
-  vec3 col = mix(horizon, uMiddle, 1.0 - exp(-e * (7.5 + 5.5 * uStars)));
-  col = mix(col, uZenith, 1.0 - exp(-e * e * 4.2 - e * 0.75));
-  // Mie-like forward glow.
-  float mie = hg(cosGlow, 0.76) * 1.5 + hg(cosGlow, 0.35) * 0.9;
-  col += uGlow * mie * exp(-e * 1.4);
-
-  // Two decks on flat layers: cirrus drawn out along the wind, and small cumulus under it.
-  if (uClouds > 0.0 && d.y > 0.012) {
-    // The sunward direction in the plane of the clouds. A cloud is bright on that side.
-    vec2 sunward = normalize(uGlowDirection.xz + vec2(1e-4)) / (0.35 + abs(uGlowDirection.y) * 2.0);
-    float back = 0.5 + 0.5 * cosGlow;
-    float silver = pow(max(cosGlow, 0.0), 10.0);
-    // By day the sun lights every cloud. After sunset its light only reaches those in the west.
-    float reached = mix(1.0, pow(back, 5.0), uStars);
-
-    mat2 wind = mat2(0.92, 0.39, -0.39, 0.92);
-    vec2 p = wind * (d.xz / (d.y + 0.16)) + vec2(uTime * 0.0016, uTime * 0.0005);
-    float warp = tbFbm2(p * 0.9 + 3.0);
-    float wisps = tbFbm2(vec2(p.x * 0.85, p.y * 3.3) + warp * 1.9);
-    // Fine hairs inside the sheets, sheared away from the broad drift.
-    float hair = tbFbm2(vec2(p.x * 2.1 + p.y * 1.3, p.y * 13.0) + warp * 3.4);
-    float patches = smoothstep(0.36, 0.68, tbFbm2(p * 0.55 + 21.0));
-    float density = smoothstep(0.42, 0.84, wisps * 0.80 + hair * 0.24) * patches * uClouds;
-    density *= smoothstep(0.012, 0.20, d.y);
-    // Ice is thin enough to glow all over in low sun, most of all towards it.
-    float lit = clamp((0.46 + 0.54 * back * back) * (1.2 - density * 0.45) + (hair - 0.5) * 0.35, 0.0, 1.0) * reached;
-    col = mix(col, mix(uCloudShade, uCloudLit, lit) * (1.0 + silver * 0.7), clamp(density * 0.9, 0.0, 0.82));
-
-    vec2 q = wind * (d.xz / (d.y + 0.07)) * 0.62 + vec2(uTime * 0.0030, uTime * 0.0011);
-    float field = smoothstep(0.44, 0.66, tbFbm2(q * 0.34 + 57.0));
-    if (field > 0.0) {
-      float puff = tbFbm2(q * 1.55 + warp * 0.35);
-      float toSun = tbFbm2((q + sunward * 0.16) * 1.55 + warp * 0.35);
-      float heap = smoothstep(0.50, 0.72, puff) * field * min(uClouds * 1.15, 1.0);
-      heap *= smoothstep(0.02, 0.10, d.y) * (1.0 - smoothstep(0.34, 0.62, d.y));
-      float shade = clamp(0.50 + (puff - toSun) * 3.4 + 0.26 * back, 0.0, 1.0) * reached;
-      vec3 body = mix(uCloudShade * 1.06, uCloudLit, shade) * (1.0 + silver * (1.0 - heap) * 1.2);
-      col = mix(col, body, clamp(heap * 0.86, 0.0, 0.86));
-    }
-    // Air in front of the lowest clouds.
-    col = mix(col, horizon, (1.0 - smoothstep(0.012, 0.16, d.y)) * 0.45);
-  }
+  vec2 skyUv = vec2(atan(d.z, d.x) * 0.15915494309 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830988618 + 0.5);
+  vec3 col = texture2D(uSkyMap, skyUv).rgb * uSkyDecode;
   if (uStars > 0.0) {
     col += starField(d) * uStars * smoothstep(0.03, 0.32, d.y);
   }
-
-  float angle = acos(clamp(cosSun, -1.0, 1.0));
   if (uDisc.x > 0.0) {
+    float cosSun = dot(d, uSunDirection);
+    float angle = acos(clamp(cosSun, -1.0, 1.0));
     float disc = 1.0 - smoothstep(uDisc.y * 0.90, uDisc.y, angle);
-    vec3 discColor = vec3(1.0, 0.86, 0.62);
-    if (uDisc.z > 0.0) {
-      // Moon: grey maria on a pale face, with a soft halo.
-      vec3 side = normalize(cross(uSunDirection, vec3(0.0, 1.0, 0.0)));
-      vec3 top = cross(side, uSunDirection);
-      vec2 m = vec2(dot(d, side), dot(d, top)) / uDisc.y;
-      float maria = smoothstep(0.42, 0.66, tbFbm2(m * 1.7 + 4.2));
-      discColor = mix(vec3(1.0, 0.96, 0.86), vec3(0.56, 0.57, 0.60), maria * 0.75);
-      col += vec3(0.11, 0.13, 0.19) * exp(-angle * 11.0);
+    if (disc > 0.0 || uDisc.z > 0.0) {
+      vec3 discColor = vec3(1.0, 0.86, 0.62);
+      if (uDisc.z > 0.0) {
+        vec3 side = normalize(cross(uSunDirection, vec3(0.0, 1.0, 0.0)));
+        vec3 top = cross(side, uSunDirection);
+        vec2 m = vec2(dot(d, side), dot(d, top)) / uDisc.y;
+        float maria = smoothstep(0.42, 0.66, tbFbm2(m * 1.7 + 4.2));
+        discColor = mix(vec3(1.0, 0.96, 0.86), vec3(0.56, 0.57, 0.60), maria * 0.75);
+        col += vec3(0.11, 0.13, 0.19) * exp(-angle * 11.0);
+      }
+      col = mix(col, discColor * uDisc.x, disc);
     }
-    col = mix(col, discColor * uDisc.x, disc);
   }
-  // Below the horizon the dome shows plain haze.
-  col = mix(horizon, col, smoothstep(-0.02, 0.012, d.y));
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
 `;
 
+interface SkyBaker {
+  readonly target: THREE.WebGLRenderTarget;
+  readonly decode: number;
+  resize(width: number, height: number): void;
+  bake(renderer: THREE.WebGLRenderer, uniforms: SkyUniforms): void;
+  dispose(): void;
+}
+
+function createSkyBaker(type: THREE.TextureDataType, width: number, height: number): SkyBaker {
+  const halfFloat = type === THREE.HalfFloatType;
+  const encode = halfFloat ? 1.0 : 0.25;
+  const decode = halfFloat ? 1.0 : 4.0;
+  const target = new THREE.WebGLRenderTarget(width, height, {
+    type,
+    depthBuffer: false,
+    stencilBuffer: false,
+    generateMipmaps: false,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+  });
+  const bakeUniforms: Record<string, THREE.IUniform> = {
+    uTime: { value: 0 },
+    uSkyEncode: { value: encode },
+    uGlowDirection: { value: new THREE.Vector3(1, 0, 0) },
+    uZenith: { value: new THREE.Color() },
+    uMiddle: { value: new THREE.Color() },
+    uHorizonSun: { value: new THREE.Color() },
+    uHorizonAnti: { value: new THREE.Color() },
+    uGlow: { value: new THREE.Color() },
+    uCloudLit: { value: new THREE.Color() },
+    uCloudShade: { value: new THREE.Color() },
+    uClouds: { value: 0 },
+    uStars: { value: 0 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    name: 'sky-bake',
+    depthTest: false,
+    depthWrite: false,
+    fog: false,
+    uniforms: bakeUniforms,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: SKY_BAKE_FRAGMENT,
+  });
+  const quad = new FullScreenQuad(mat);
+  return {
+    target,
+    decode,
+    resize(w: number, h: number) {
+      if (target.width !== w || target.height !== h) target.setSize(w, h);
+    },
+    bake(renderer: THREE.WebGLRenderer, u: SkyUniforms) {
+      bakeUniforms.uTime!.value = u.uTime.value;
+      (bakeUniforms.uGlowDirection!.value as THREE.Vector3).copy(u.uGlowDirection.value);
+      (bakeUniforms.uZenith!.value as THREE.Color).copy(u.uZenith.value);
+      (bakeUniforms.uMiddle!.value as THREE.Color).copy(u.uMiddle.value);
+      (bakeUniforms.uHorizonSun!.value as THREE.Color).copy(u.uHorizonSun.value);
+      (bakeUniforms.uHorizonAnti!.value as THREE.Color).copy(u.uHorizonAnti.value);
+      (bakeUniforms.uGlow!.value as THREE.Color).copy(u.uGlow.value);
+      (bakeUniforms.uCloudLit!.value as THREE.Color).copy(u.uCloudLit.value);
+      (bakeUniforms.uCloudShade!.value as THREE.Color).copy(u.uCloudShade.value);
+      bakeUniforms.uClouds!.value = u.uClouds.value;
+      bakeUniforms.uStars!.value = u.uStars.value;
+      const prevTarget = renderer.getRenderTarget();
+      const prevShadow = renderer.shadowMap.autoUpdate;
+      const prevNeeds = renderer.shadowMap.needsUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = false;
+      renderer.setRenderTarget(target);
+      quad.render(renderer);
+      renderer.setRenderTarget(prevTarget);
+      renderer.shadowMap.autoUpdate = prevShadow;
+      renderer.shadowMap.needsUpdate = prevNeeds;
+    },
+    dispose() {
+      quad.dispose();
+      mat.dispose();
+      target.dispose();
+    },
+  };
+}
+
 function createSkyDome(uniforms: SkyUniforms, radius: number): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(radius, 48, 32),
+    new THREE.SphereGeometry(radius, 32, 20),
     new THREE.ShaderMaterial({
       name: 'sky-dome',
       side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
+      depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
       fog: false,
       uniforms,
       vertexShader: /* glsl */ `
         varying vec3 vDirection;
         void main() {
           vDirection = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = clip.xyww;
         }`,
       fragmentShader: SKY_FRAGMENT,
     }));
   dome.name = 'sky';
-  dome.renderOrder = -1000;
+  // Render AFTER all opaque walls/hills/trees (Early-Z rejects 60-100% of sky pixels!) and BEFORE transparent effects.
+  dome.renderOrder = 1000;
   dome.frustumCulled = false;
   return dome;
 }
 
 /**
- * Bake image-based light for one preset: the sky above, and a sunlit
+ * Bake image-based light for one preset: the cached equirectangular sky above, and a sunlit
  * limestone court below, so metal reflects warm stone and not a black floor.
  */
-function bakeEnvironment(pmrem: THREE.PMREMGenerator, sky: SkyUniforms, size: number): THREE.WebGLRenderTarget {
-  const uniforms: SkyUniforms = { ...sky, uDisc: { value: new THREE.Vector3(0, 1, 0) }, uTime: { value: 0 } };
+function bakeEnvironment(
+  renderer: THREE.WebGLRenderer, pmrem: THREE.PMREMGenerator, envSkyBaker: SkyBaker, sky: SkyUniforms, size: number,
+): THREE.WebGLRenderTarget {
+  const uniforms: SkyUniforms = {
+    ...sky,
+    uDisc: { value: new THREE.Vector3(0, 1, 0) },
+    uTime: { value: 0 },
+    uSkyMap: { value: envSkyBaker.target.texture },
+    uSkyDecode: { value: envSkyBaker.decode },
+  };
+  envSkyBaker.bake(renderer, uniforms);
   const scene = new THREE.Scene();
   const dome = createSkyDome(uniforms, 400);
   scene.add(dome);
@@ -727,52 +845,62 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
       float tbDist = length(tbRay);
       vec3 tbDir = tbRay / max(tbDist, 1e-6);
       float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist);
-      // Exact amount of an exponential layer between the eye and the ground.
-      float tbEye = exp(-max(cameraPosition.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
-      float tbEnd = exp(-max(vTbWorld.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
-      float tbFall = tbRay.y / ${MIST_DEPTH.toFixed(1)};
-      float tbDepth = tbDist * (abs(tbFall) < 0.01 ? tbEnd : (tbEye - tbEnd) / tbFall);
-      // Slow drifting banks, and more light where the ray looks towards the glow.
-      float tbBank = 0.45 + 1.1 * tbFbm2(vTbWorld.xz * 0.0046 + vec2(uMistTime * 0.0035, uMistTime * 0.0012));
-      float tbMist = 1.0 - exp(-uMist.w * max(tbDepth, 0.0) * tbBank);
       vec3 tbAir = tbHorizon(tbDir);
-      float tbToGlow = pow(max(tbHorizonCosine(tbDir), 0.0), 3.0);
-      vec3 tbGold = uMist.rgb * (0.62 + 0.55 * tbToGlow);
-      // Far off, the mist takes the colour of the horizon, so the last hills still melt into the sky.
-      tbGold = mix(tbGold, tbAir, smoothstep(900.0, 3600.0, tbDist));
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, tbGold, min(tbMist, 0.80));
+      if (uMist.w > 0.0005) {
+        // Exact amount of an exponential layer between the eye and the ground.
+        float tbEye = exp(-max(cameraPosition.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
+        float tbEnd = exp(-max(vTbWorld.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
+        float tbFall = tbRay.y / ${MIST_DEPTH.toFixed(1)};
+        float tbDepth = tbDist * (abs(tbFall) < 0.01 ? tbEnd : (tbEye - tbEnd) / tbFall);
+        // Slow drifting banks, and more light where the ray looks towards the glow.
+        float tbBank = 0.45 + 1.1 * tbFbm2(vTbWorld.xz * 0.0046 + vec2(uMistTime * 0.0035, uMistTime * 0.0012));
+        float tbMist = 1.0 - exp(-uMist.w * max(tbDepth, 0.0) * tbBank);
+        float tbToGlow = pow(max(tbHorizonCosine(tbDir), 0.0), 3.0);
+        vec3 tbGold = uMist.rgb * (0.62 + 0.55 * tbToGlow);
+        // Far off, the mist takes the colour of the horizon, so the last hills still melt into the sky.
+        tbGold = mix(tbGold, tbAir, smoothstep(900.0, 3600.0, tbDist));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, tbGold, min(tbMist, 0.80));
+      }
       gl_FragColor.rgb = mix(gl_FragColor.rgb, tbAir, tbHaze);
     #endif`);
 }
 
 function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ name: 'jerusalem-ground', color: 0xffffff, roughness: 0.96, metalness: 0 });
+  const material = new THREE.MeshStandardMaterial({
+    name: 'jerusalem-ground', color: 0xffffff, roughness: 0.96, metalness: 0,
+  });
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
         vTbWorld = tbWorld4.xyz;\nvTbNormal = normal;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;\n${GLSL_NOISE}\n${GLSL_HORIZON}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;\n${GLSL_NOISE}\n${GLSL_HORIZON}
+        float tbFbm2Fast(vec2 p) {
+          float a = 0.5, s = 0.0;
+          for (int i = 0; i < 3; i++) { s += a * tbNoise2(p); p = tbRot * p * 2.03 + 17.3; a *= 0.5; }
+          return s / 0.875;
+        }`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 tbN = normalize(vTbNormal);
         vec2 tbP = vTbWorld.xz;
         float tbSlope = 1.0 - tbN.y;
-        float tbBroad = tbFbm2(tbP * 0.0105);
-        float tbMid = tbFbm2(tbP * 0.065 + 40.0);
+        float tbBroad = tbFbm2Fast(tbP * 0.0105);
+        float tbMid = tbFbm2Fast(tbP * 0.065 + 40.0);
         // Noise finer than a pixel only flickers. Fade it to its mean before that.
         float tbPixel = max(length(dFdx(tbP)), length(dFdy(tbP)));
         float tbNear = 1.0 - smoothstep(0.5, 2.6, tbPixel);
-        float tbFine = tbNear > 0.001 ? mix(0.5, tbFbm2(tbP * 0.62 + 7.0), tbNear) : 0.5;
+        float tbFine = tbNear > 0.001 ? mix(0.5, tbFbm2Fast(tbP * 0.62 + 7.0), tbNear) : 0.5;
         // Ochre terra rossa, dry straw and sage scrub.
         vec3 tbSoil = mix(vec3(0.335, 0.235, 0.140), vec3(0.455, 0.365, 0.235), tbMid);
         vec3 tbGrass = mix(vec3(0.365, 0.330, 0.180), vec3(0.165, 0.198, 0.092), smoothstep(0.35, 0.7, tbBroad));
-        tbGrass = mix(tbGrass, vec3(0.300, 0.312, 0.222), smoothstep(0.42, 0.72, tbFbm2(tbP * 0.019 + 63.0)) * 0.6);
+        tbGrass = mix(tbGrass, vec3(0.300, 0.312, 0.222), smoothstep(0.42, 0.72, tbFbm2Fast(tbP * 0.019 + 63.0)) * 0.6);
         vec3 tbRock = mix(vec3(0.46, 0.39, 0.29), vec3(0.70, 0.63, 0.50), tbFine);
         vec3 tbCol = mix(tbSoil, tbGrass, smoothstep(0.36, 0.62, tbMid * 0.6 + tbFine * 0.4));
         // Bare limestone on steep ground and in scattered outcrops.
         float tbBare = smoothstep(0.10, 0.30, tbSlope + (tbMid - 0.5) * 0.28);
-        tbBare = max(tbBare, smoothstep(0.60, 0.72, tbFbm2(tbP * 0.030 + 90.0)) * 0.8);
+        tbBare = max(tbBare, smoothstep(0.60, 0.72, tbFbm2Fast(tbP * 0.030 + 90.0)) * 0.8);
         tbCol = mix(tbCol, tbRock, tbBare * smoothstep(0.25, 0.6, tbFine + 0.15));
 
         // Dry-stone terraces follow the contour lines.
@@ -781,7 +909,7 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
         float tbStep = fract(tbLevel);
         float tbWallBand = smoothstep(0.0, 0.03 + tbAA, tbStep) * (1.0 - smoothstep(0.24, 0.27 + tbAA, tbStep));
         float tbTerraced = smoothstep(0.012, 0.035, tbSlope) * (1.0 - smoothstep(0.30, 0.42, tbSlope));
-        tbTerraced *= smoothstep(0.34, 0.50, tbFbm2(tbP * 0.0042 + 12.0)) * (1.0 - smoothstep(0.35, 0.9, tbAA));
+        tbTerraced *= smoothstep(0.34, 0.50, tbFbm2Fast(tbP * 0.0042 + 12.0)) * (1.0 - smoothstep(0.35, 0.9, tbAA));
         float tbStones = 0.62 + 0.55 * tbNoise2(vec2(dot(tbP, vec2(0.8, 0.6)) * 1.7, vTbWorld.y * 3.6));
         float tbWall = tbWallBand * tbTerraced;
         tbCol = mix(tbCol, vec3(0.64, 0.54, 0.39) * tbStones, tbWall * 0.88);
@@ -791,8 +919,8 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
         vec3 tbNw = tbN;
         if (tbNear > 0.001) {
           vec2 tbE = vec2(0.35, 0.0);
-          float tbG0 = tbFbm2(tbP * 0.5);
-          vec2 tbG = vec2(tbFbm2((tbP + tbE.xy) * 0.5) - tbG0, tbFbm2((tbP + tbE.yx) * 0.5) - tbG0);
+          float tbG0 = tbFbm2Fast(tbP * 0.5);
+          vec2 tbG = vec2(tbFbm2Fast((tbP + tbE.xy) * 0.5) - tbG0, tbFbm2Fast((tbP + tbE.yx) * 0.5) - tbG0);
           tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 2.6 * tbNear);
         }
         // A terrace wall faces downhill.
@@ -805,9 +933,13 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
   return material;
 }
 
-/** Shared by trees (with ragged leaf edges) and rocks. */
-function createFoliageMaterial(sky: SkyUniforms, herodClear: { value: number }): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ name: 'hillside-detail', vertexColors: true, roughness: 0.9, metalness: 0 });
+/** Shared by near trees (with ragged leaf edges) and opaque rocks/far trees (full hardware Early-Z, zero discard!). */
+function createFoliageMaterial(sky: SkyUniforms, herodClear: { value: number }, allowDiscard = true): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    name: allowDiscard ? 'hillside-detail' : 'hillside-opaque',
+    vertexColors: true, roughness: 0.9, metalness: 0,
+  });
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uHerodClear = herodClear;
     shader.vertexShader = shader.vertexShader
@@ -831,7 +963,7 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vLeaf;\nvarying vec3 vTbWorld;\n${GLSL_NOISE}\n${GLSL_HORIZON}`)
-      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+      .replace('#include <color_fragment>', allowDiscard ? /* glsl */ `#include <color_fragment>
         float tbLeafNoise = tbNoise3(vTbWorld * 5.5) * 0.6 + tbNoise3(vTbWorld * 13.0) * 0.4;
         // Leaves merge with distance: less contrast, and the pale light that passes between them.
         float tbFarLeaf = smoothstep(120.0, 900.0, distance(vTbWorld, cameraPosition));
@@ -840,19 +972,27 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
         // The silver underside of some of the leaves.
         float tbSilver = smoothstep(0.50, 0.72, tbNoise3(vTbWorld * 3.1 + 7.0)) * (1.0 - 0.5 * tbFarLeaf);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.42, 1.46, 1.26), vLeaf * tbSilver * 0.55);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + vec3(0.018, 0.016, 0.010), tbFarLeaf * vLeaf);`)
-      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-        bool tbDiscardLeaf = false;
-        if (vLeaf > 0.5) {
-          float tbRim = abs(dot(normal, normalize(vViewPosition)));
-          tbDiscardLeaf = tbLeafNoise * 0.85 + 0.12 > tbRim + 0.42;
-          vec3 tbJit = vec3(tbNoise3(vTbWorld * 7.0), tbNoise3(vTbWorld * 7.0 + 19.0), tbNoise3(vTbWorld * 7.0 + 41.0)) - 0.5;
-          normal = normalize(normal + tbJit * 1.5);
-        }`)
-      .replace('#include <opaque_fragment>', 'if (tbDiscardLeaf) discard;\n#include <opaque_fragment>');
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + vec3(0.018, 0.016, 0.010), tbFarLeaf * vLeaf);`
+      : /* glsl */ `#include <color_fragment>
+        // Opaque rocks & far ridge trees (620..2300 m): full hardware Early-Z, lightweight single-noise modulation.
+        float tbLeafNoise = tbNoise3(vTbWorld * 0.45);
+        diffuseColor.rgb *= mix(0.84 + 0.32 * tbLeafNoise, 0.76 + 0.48 * tbLeafNoise, vLeaf);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + vec3(0.016, 0.014, 0.009), vLeaf * 0.65);`);
+    if (allowDiscard) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+          bool tbDiscardLeaf = false;
+          if (vLeaf > 0.5) {
+            float tbRim = abs(dot(normal, normalize(vViewPosition)));
+            tbDiscardLeaf = tbLeafNoise * 0.85 + 0.12 > tbRim + 0.42;
+            vec3 tbJit = vec3(tbNoise3(vTbWorld * 7.0), tbNoise3(vTbWorld * 7.0 + 19.0), tbNoise3(vTbWorld * 7.0 + 41.0)) - 0.5;
+            normal = normalize(normal + tbJit * 1.5);
+          }`)
+        .replace('#include <opaque_fragment>', 'if (tbDiscardLeaf) discard;\n#include <opaque_fragment>');
+    }
     useAerialHaze(shader, sky);
   };
-  material.customProgramCacheKey = () => 'tb-foliage';
+  material.customProgramCacheKey = () => (allowDiscard ? 'tb-foliage' : 'tb-foliage-opaque');
   return material;
 }
 
@@ -1288,7 +1428,9 @@ export function buildJerusalemTerrain(
   if (deck) pave(PLATFORM_HALF, -0.02, 'platform-deck');
 
   // Trees and rocks, placed by seeded rejection sampling.
-  const detail = own(createFoliageMaterial(sky, herodClear));
+  // Near trees keep ragged leaf-edge discard; rocks & far ridge trees (7,900/9,780 instances) use opaque Early-Z material!
+  const detailNear = own(createFoliageMaterial(sky, herodClear, true));
+  const detailOpaque = own(createFoliageMaterial(sky, herodClear, false));
   const rand = seededRandom(770);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -1304,6 +1446,7 @@ export function buildJerusalemTerrain(
     name: string, cell: number, shapes: readonly (readonly [THREE.BufferGeometry, number])[], wanted: number, minR: number, maxR: number,
     density: (x: number, z: number, h: number, s: number) => number,
     place: (o: THREE.Object3D, c: THREE.Color) => void, sink: number,
+    mat: THREE.Material = detailOpaque,
   ) => {
     const target = Math.round(wanted * vegetation);
     for (const [geometry] of shapes) own(geometry);
@@ -1337,7 +1480,7 @@ export function buildJerusalemTerrain(
     const versions = shapes.map(([geometry], level) => {
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
-      const mesh = own(new THREE.InstancedMesh(geometry, detail, n));
+      const mesh = own(new THREE.InstancedMesh(geometry, mat, n));
       mesh.name = name;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -1430,12 +1573,12 @@ export function buildJerusalemTerrain(
   const copse = (x: number, z: number) => THREE.MathUtils.smoothstep(fbm(x * 0.009 + 31, z * 0.009 - 4, 3), 0.05, 0.3);
   const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
-  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.85]], 1500, 145, 620, grove, olive, 0.25);
-  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.55]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25);
-  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.8]], 380, 145, 620, (x, z) => copse(x, z) * 0.8 + 0.03, cypress, 0.3);
-  scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.55]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3);
+  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.85]], 1500, 145, 620, grove, olive, 0.25, detailNear);
+  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.55]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
+  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.8]], 380, 145, 620, (x, z) => copse(x, z) * 0.8 + 0.03, cypress, 0.3, detailNear);
+  scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.55]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
   scatter('outcrops', 200, [[rockGeometry(2), 0], [rockGeometry(1), 0.1], [rockGeometry(0), 0.26]], 2200, 143, 1250,
-    (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12);
+    (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
 
   const setMountMode = (mode: MountTerrainMode) => {
     mountMode = mode;
@@ -1831,6 +1974,10 @@ export class TempleEngine {
   private readonly container: HTMLElement;
   private readonly fixedPixelRatio: number | undefined;
   private readonly skyUniforms = createSkyUniforms();
+  private readonly skyBaker: SkyBaker;
+  private readonly envSkyBaker: SkyBaker;
+  private skyDirty = true;
+  private lastSkyBakeTime = -1e9;
   private readonly sky: ReturnType<typeof createSkyDome>;
   private readonly pmrem: THREE.PMREMGenerator;
   private readonly environments = new Map<TimeOfDay | number, THREE.WebGLRenderTarget>();
@@ -1902,6 +2049,7 @@ export class TempleEngine {
       this.visibility.bindShadowMap(this.renderer);
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
+      this.skyDirty = true;
       this.resetEnvironments();
       this.visibility.invalidateShadows();
       this.render();
@@ -1928,6 +2076,10 @@ export class TempleEngine {
     this.scene.matrixAutoUpdate = false;
     this.receive(this.scene);
     this.scene.fog = new THREE.FogExp2(0xffffff, 0.0004);
+    this.skyBaker = createSkyBaker(targetFormat.type, initialQuality === 'low' ? 1024 : 2048, initialQuality === 'low' ? 512 : 1024);
+    this.envSkyBaker = createSkyBaker(targetFormat.type, 512, 256);
+    this.skyUniforms.uSkyMap.value = this.skyBaker.target.texture;
+    this.skyUniforms.uSkyDecode.value = this.skyBaker.decode;
     this.sky = createSkyDome(this.skyUniforms, SKY_RADIUS);
     this.scene.add(this.sky);
 
@@ -1993,6 +2145,8 @@ export class TempleEngine {
     const resizeSky = (this.qualityPreset === 'low') !== (preset === 'low');
     this.qualityPreset = preset;
     if (resizeSky) {
+      this.skyBaker.resize(preset === 'low' ? 1024 : 2048, preset === 'low' ? 512 : 1024);
+      this.skyDirty = true;
       this.resetEnvironments();
       if (!this.visibility.exact) this.scene.traverse((part) => {
         if (part instanceof THREE.Mesh && part.geometry.hasAttribute('aSlice')) setFireSlices(part, preset === 'low');
@@ -2057,7 +2211,7 @@ export class TempleEngine {
       // atmosphere stay at the exact time, even after a context restoration.
       const sky = createSkyUniforms();
       this.setSky(sky, this.environmentLight);
-      env = bakeEnvironment(this.pmrem, sky, this.qualityPreset === 'low' ? 128 : 256);
+      env = bakeEnvironment(this.renderer, this.pmrem, this.envSkyBaker, sky, this.qualityPreset === 'low' ? 128 : 256);
       this.environments.set(key, env);
     }
     this.scene.environment = env.texture;
@@ -2086,6 +2240,7 @@ export class TempleEngine {
     this.environmentLight = environmentLight;
     const u = this.skyUniforms;
     this.setSky(u, p);
+    this.skyDirty = true;
     this.sun.color.setRGB(...p.sunColor);
     this.sun.intensity = p.sunIntensity;
     this.placeSun();
@@ -2351,6 +2506,10 @@ export class TempleEngine {
    */
   update(_dt: number, elapsed: number): void {
     this.skyUniforms.uTime.value = elapsed;
+    // Gently refresh cached cloud sky every 2.0 s in live mode (or whenever time changes in exact capture) instead of every frame.
+    if (this.visibility.exact ? elapsed !== this.lastSkyBakeTime : Math.abs(elapsed - this.lastSkyBakeTime) >= 2.0) {
+      this.skyDirty = true;
+    }
     // Pose sources are also used by earlier eras, even when the original
     // figures are hidden. Keep them current for exports and shadow planning.
     for (const item of this.animated) if (item.updateForCamera || item.eraGroup) item.update(elapsed);
@@ -2394,6 +2553,11 @@ export class TempleEngine {
     const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
     this.renderer.shadowMap.needsUpdate = this.visibility.update(
       cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
+    if (this.skyDirty) {
+      this.skyBaker.bake(this.renderer, this.skyUniforms);
+      this.lastSkyBakeTime = this.skyUniforms.uTime.value;
+      this.skyDirty = false;
+    }
     this.animateVisible(this.skyUniforms.uTime.value);
     // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
     if (stereo || this.qualityPreset === 'low') this.renderer.render(this.scene, cam);
@@ -2436,6 +2600,8 @@ export class TempleEngine {
     for (const env of this.environments.values()) env.dispose();
     this.environments.clear();
     this.pmrem.dispose();
+    this.skyBaker.dispose();
+    this.envSkyBaker.dispose();
     this.sky.geometry.dispose();
     this.sky.material.dispose();
     this.sun.shadow.dispose();
