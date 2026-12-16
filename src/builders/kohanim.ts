@@ -14,11 +14,14 @@
  * parts of one material are one mesh on a common set of joints, so a man close
  * by takes about eight draw calls and a man far away one. His shadow is cast by
  * one plain mesh.
+ *
+ * Every motion is a function of the time alone, so a moment always looks the
+ * same. The men of the ramp walk round it: `RampWalk` takes them along.
  */
 import * as THREE from 'three';
 import { tagSource } from '../engine/sourceTags';
 import { markShadowOnly } from '../engine/visibility';
-import { AMAH, ETZBA, KEVESH, KOHANIM_STATIONS, meters } from '../data/dimensions';
+import { AMAH, ETZBA, KEVESH, KOHANIM_STATIONS, amah, meters } from '../data/dimensions';
 import type { Activity, Garment } from '../data/dimensions';
 import type { MaterialLibrary } from '../materials/textures';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
@@ -1920,6 +1923,22 @@ class Posture {
 
   angle(y: number): number { return this.lean * smoothstep(y, HIP_Y - 0.06, this.hinge); }
 
+  /**
+   * How far each point of a garment goes with the trunk when the man bends at the waist: not at all below the hips,
+   * and all the way from the ribs up. It depends on the place alone, so garments over each other bend as one.
+   */
+  share(geometry: THREE.BufferGeometry): void {
+    if (geometry.attributes.follow) return;
+    const position = geometry.getAttribute('position');
+    const a = this.folds ? 0.8 : this.lean / 2;
+    const [from, to] = this.folds ? [0.02, 0.17] : [-0.05, 0.25];
+    const follow = new Float32Array(position.count);
+    for (let i = 0; i < position.count; i++) {
+      follow[i] = smoothstep((position.getY(i) - this.hipY) * Math.cos(a) + (position.getZ(i) - this.hipZ) * Math.sin(a), from, to);
+    }
+    geometry.setAttribute('follow', new THREE.BufferAttribute(follow, 1));
+  }
+
   apply(p: V3): V3 {
     if (p.y <= HIP_Y) {
       const f = p.y / HIP_Y;
@@ -1985,8 +2004,6 @@ interface SheetOptions {
   readonly detail: Detail;
   readonly seed: number;
   readonly walking: boolean;
-  /** Height change per metre forward, for the ramp. */
-  readonly slope: number;
   readonly from: number;
   readonly to: number;
   readonly out?: (y: number) => number;
@@ -2112,7 +2129,7 @@ function drapeSheet(sculpt: Sculpt, o: SheetOptions): void {
     garmentPoint(theta, y, out, p);
     // Hem lies slightly higher in front, clear of the toes.
     const low = 1 - smoothstep(y, 0.03, 0.35);
-    p.y += low * 0.014 * Math.cos(theta) + o.slope * p.z * smoothstep(0.93 - y, 0, 0.5) + (o.sag?.(theta, y) ?? 0);
+    p.y += low * 0.014 * Math.cos(theta) + (o.sag?.(theta, y) ?? 0);
     if (o.walking) v.m = clothMorph(theta, y, true);
     else v.m = clothMorph(theta, y, false);
     o.posture.apply(p);
@@ -2458,7 +2475,7 @@ const AVNET_STRIPES = { from: 0.665, width: 0.17 } as const;
  * knot and two hanging ends.
  */
 function wrapAvnet(sculpt: Sculpt, o: {
-  posture: Posture; detail: Detail; seed: number; walking: boolean; slope: number; ends: readonly [number, number]; out?: number;
+  posture: Posture; detail: Detail; seed: number; walking: boolean; ends: readonly [number, number]; out?: number;
   /** The ends hang under a Me'il, so they follow the pleats closely. */
   under?: boolean;
 }): void {
@@ -2539,7 +2556,7 @@ function wrapAvnet(sculpt: Sculpt, o: {
       }
       const lift = 0.0215 + raise + 0.0195 * clamp((1.06 - y) / 1, 0, 1) ** 0.85 + e * 0.0055 + ripple;
       const z = torsoZ(x, Math.max(y, 0.05), true, lift);
-      out.set(x, y + o.slope * z * smoothstep(0.93 - y, 0, 0.5), z);
+      out.set(x, y, z);
       o.posture.apply(out);
       return y;
     };
@@ -2986,7 +3003,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   const techeiles = new Sculpt(3);
   const wool = new Sculpt(3);
   const upright = new Posture({ lean: 0 });
-  const common = { posture: upright, detail, seed, walking: false, slope: 0 };
+  const common = { posture: upright, detail, seed, walking: false };
   const p = new THREE.Vector3();
 
   // Me'il. It shares the pleats of the Kesones below, so the layers never cross. Its hem is folded over
@@ -3687,6 +3704,16 @@ function harp(kit: PropKit, shape: HarpShape, m: THREE.Matrix4): void {
   }
 }
 
+/** One cymbal of bronze with a hilt behind it. `inwards` is the way to the other one. */
+function cymbal(kit: PropKit, centre: V3, inwards: V3, hilt: V3, up: V3): void {
+  kit.turned('bronze', [
+    [0.0001, -0.024], [0.016, -0.023], [0.027, -0.015], [0.033, -0.006], [0.06, -0.0035], [0.083, 0], [0.084, 0.002], [0.06, -0.001], [0.033, -0.003], [0.025, -0.012], [0.0001, -0.02],
+  ], along(centre, inwards));
+  const bar = up.clone().normalize();
+  const bow = (k: number, back: number): V3 => hilt.clone().addScaledVector(bar, k).addScaledVector(inwards, back);
+  kit.of('bronze').tube(spline([bow(0.047, 0.032), bow(0.05, 0.008), bow(0.036, 0), bow(0, 0), bow(-0.036, 0), bow(-0.05, 0.008), bow(-0.047, 0.032)], kit.steps), () => 0.0066, kit.rod);
+}
+
 // ---------------------------------------------------------------------------
 // Poses
 // ---------------------------------------------------------------------------
@@ -3728,6 +3755,10 @@ interface PoseSpec {
 
 const mirrorV = (p: V3): V3 => v3(-p.x, p.y, p.z);
 const mirrorHold = (h: Hold): Hold => ({ ...h, at: mirrorV(h.at), forward: mirrorV(h.forward), thumb: mirrorV(h.thumb), pole: mirrorV(h.pole) });
+/** One of the Levi'im strikes the cymbals, and no more than one. Arachin 2:5. */
+const CYMBALIST = 5;
+/** How far each arm turns for them to meet. */
+const CLASH = 0.36;
 const STANCE = { left: [0.098, 0.006, 0.16], right: [-0.098, 0.018, -0.14] } as const;
 const ELBOW_OUT = v3(-0.75, -0.35, -0.55);
 
@@ -3919,6 +3950,24 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       };
     }
     case 'levite_harp': {
+      if (variant === CYMBALIST) {
+        // At rest the cymbals are apart. The arms turn about the shoulders until they meet.
+        const body = { lean: 0.02 };
+        const shoulder = new Posture(body).apply(v3(-SHOULDER.x, SHOULDER.y, SHOULDER.z));
+        const open = (p: V3): V3 => p.applyAxisAngle(v3(0, 1, 0), -CLASH);
+        const inwards = v3(0.995, 0.1, 0);
+        const centre = v3(-0.002, 1.225, 0.37).sub(shoulder);
+        const hilt = centre.clone().addScaledVector(inwards, -0.05);
+        const up = v3(-0.1, 0.995, 0);
+        const right: Hold = { at: open(hilt).add(shoulder), forward: open(v3(0.12, 0.22, 0.96)), thumb: open(up), hand: 'grip', pole: v3(-0.8, -0.6, -0.1), shaft: 0.0066 };
+        const disc = open(centre.clone()).add(shoulder);
+        const axis = open(inwards.clone());
+        return {
+          body, headPitch: 0.06, feet: STANCE, joint: false, carrier: 'right', right, left: mirrorHold(right),
+          props: { name: 'Tzeltzal', build: (kit) => cymbal(kit, disc, axis, right.at, right.thumb) },
+          second: { name: 'Tzeltzal of the left hand', carrier: 'left', build: (kit) => cymbal(kit, mirrorV(disc), mirrorV(axis), mirrorV(right.at), mirrorV(right.thumb)) },
+        };
+      }
       const shape = variant % 4 === 3 ? NEVEL : KINOR;
       const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.1, 0.16, -0.12)).setPosition(0.045, shape === NEVEL ? 0.8 : 0.88, 0.215);
       const at = (x: number, y: number, z: number): V3 => v3(x, y, z).applyMatrix4(m);
@@ -4345,16 +4394,20 @@ interface Skeleton {
   readonly root: THREE.Object3D;
   /** The man above his ankles. His feet do not move with him. */
   readonly stance: THREE.Object3D;
+  /** His trunk above the hips, with the head and the arms. */
+  readonly waist: THREE.Object3D;
   readonly head: THREE.Object3D;
   readonly arms: THREE.Object3D;
-  /** Height of `arms` at rest. */
-  readonly chest: number;
+  /** Where `arms` is at rest. */
+  readonly chest: V3;
   readonly armR: THREE.Object3D;
   readonly armL: THREE.Object3D;
   readonly handR: THREE.Object3D;
   readonly handL: THREE.Object3D;
-  readonly footR: THREE.Object3D | null;
-  readonly footL: THREE.Object3D | null;
+  readonly footR: THREE.Object3D;
+  readonly footL: THREE.Object3D;
+  /** Where the feet stand at rest. */
+  readonly stand: PoseSpec['feet'];
   readonly skin: THREE.Skeleton;
   readonly rest: readonly THREE.Matrix4[];
   /** Cloth movement, shared by every garment of every level. */
@@ -4362,7 +4415,7 @@ interface Skeleton {
 }
 
 /** Joints that carry geometry. The numbers are the bone indices of the vertices. */
-const JOINTS = ['body', 'skull', 'arms', 'armR', 'armL', 'handR', 'handL', 'footR', 'footL'] as const;
+const JOINTS = ['body', 'skull', 'arms', 'armR', 'armL', 'handR', 'handL', 'footR', 'footL', 'trunk'] as const;
 type Joint = (typeof JOINTS)[number];
 
 type Surface = keyof Omit<Wardrobe, 'tone' | 'hair' | 'props'> | keyof HairSet | PropMaterial;
@@ -4392,8 +4445,9 @@ interface PartRange { readonly end: number; readonly source: string | undefined 
 
 /**
  * Join parts into one geometry that one draw call can show. Each vertex follows the joint of its part
- * rigidly, so the parts move exactly as they did apart. Only cloth that is sewn to the trunk follows the
- * trunk as well: at rest the arms and the body share one space. Parts without cloth movement get empty targets.
+ * rigidly, so the parts move exactly as they did apart. Only cloth that bends is shared out between two
+ * joints: a sleeve goes with the arm and the trunk, and a robe with the trunk and the legs. At rest all of them
+ * share one space. Parts without cloth movement get empty targets.
  */
 function join(pieces: readonly Piece[], restOf: (joint: Joint) => THREE.Matrix4, paint?: (piece: Piece) => Float32Array): THREE.BufferGeometry {
   const count = pieces.reduce((n, { geometry }) => n + geometry.getAttribute('position').count, 0);
@@ -4425,12 +4479,13 @@ function join(pieces: readonly Piece[], restOf: (joint: Joint) => THREE.Matrix4,
     else if (own.itemSize === channels) color.set(own.array as Float32Array, v * channels);
     else for (let i = 0; i < n; i++) color.set([own.getX(i), own.getY(i), own.getZ(i), 1], (v + i) * 4);
     const joint = JOINTS.indexOf(piece.joint);
+    const second = JOINTS.indexOf(piece.joint === 'trunk' ? 'body' : 'trunk');
     const follow = geometry.attributes.follow;
     for (let i = 0; i < n; i++) {
       const own = follow ? Math.round(follow.getX(i) * 255) : 255;
       bone[(v + i) * 4] = joint;
       weight[(v + i) * 4] = own;
-      // The second joint is number 0, the body.
+      bone[(v + i) * 4 + 1] = second;
       weight[(v + i) * 4 + 1] = 255 - own;
     }
     geometry.morphAttributes.position?.forEach((target, t) => morphs[t]!.set(target.array as Float32Array, v * 3));
@@ -4618,7 +4673,12 @@ class FigureWorkshop {
       part.rotation.y = spec.turn ?? 0;
       part.position.set(spec.shift?.[0] ?? 0, 0, spec.shift?.[1] ?? 0);
     }
-    const head = joint(body, 'head');
+    // At the hips the trunk bends and turns. At rest its space is that of the body.
+    const waist = joint(body, 'waist');
+    waist.position.set(0, spec.body.hipY ?? HIP_Y, spec.body.hipZ ?? 0);
+    const trunk = joint(waist, 'trunk');
+    trunk.position.copy(waist.position).negate();
+    const head = joint(trunk, 'head');
     head.position.copy(posture.apply(v3(0, NECK_PIVOT_Y, 0)));
     head.rotation.order = 'YXZ';
     head.rotation.x = spec.headPitch;
@@ -4627,7 +4687,7 @@ class FigureWorkshop {
     skull.scale.set(...look.build);
 
     // Geometry of the arms stays in body space. Each arm turns about its shoulder.
-    const arms = joint(body, 'both arms');
+    const arms = joint(trunk, 'both arms');
     const chest = posture.apply(v3(0, 1.36, 0));
     arms.position.copy(chest);
     const inArms = joint(arms, 'arms');
@@ -4647,25 +4707,27 @@ class FigureWorkshop {
     const right = buildArm(spec.right, false);
     const left = buildArm(spec.left, true);
 
-    const foot = (mirror: boolean): THREE.Bone => {
-      const g = joint(body, mirror ? 'foot R' : 'foot L');
+    // Each foot turns about its ankle. Its geometry stays where the foot stands, so that the two never share one place.
+    const foot = (mirror: boolean): { group: THREE.Bone; inner: THREE.Bone } => {
+      const group = joint(soles, mirror ? 'foot R' : 'foot L');
       const [x, z] = mirror ? spec.feet.right : spec.feet.left;
-      g.position.set(x, z * RAMP_SLOPE, z);
-      g.rotation.x = -RAMP_PITCH;
-      return g;
+      group.position.set(x, 0, z);
+      const inner = joint(group, mirror ? 'sole R' : 'sole L');
+      inner.position.copy(group.position).negate();
+      return { group, inner };
     };
-    const footR = walking ? foot(true) : null;
-    const footL = walking ? foot(false) : null;
+    const footR = foot(true);
+    const footL = foot(false);
 
     const bones: Readonly<Record<Joint, THREE.Bone>> = {
-      body, skull, arms: inArms, armR: right.inner, armL: left.inner, handR: right.hand, handL: left.hand, footR: footR ?? soles, footL: footL ?? soles,
+      body, skull, arms: inArms, armR: right.inner, armL: left.inner, handR: right.hand, handL: left.hand, footR: footR.inner, footL: footL.inner, trunk,
     };
     // Parts stand in the space of their joint, so the joints need no inverse of the pose at rest.
     const skin = new THREE.Skeleton(JOINTS.map((name) => bones[name]), JOINTS.map(() => new THREE.Matrix4()));
     root.updateMatrixWorld(true);
     return {
       rest: skin.bones.map((bone) => bone.matrixWorld.clone()),
-      root, stance, head, arms, chest: chest.y, armR: right.group, armL: left.group, handR: right.hand, handL: left.hand, footR, footL, skin,
+      root, stance, waist, head, arms, chest, armR: right.group, armL: left.group, handR: right.hand, handL: left.hand, footR: footR.group, footL: footL.group, stand: spec.feet, skin,
       cloth: new Array<number>(walking ? 5 : 3).fill(0),
     };
   }
@@ -4778,7 +4840,7 @@ interface SculptJob {
 }
 
 function poseKey({ garment, activity }: Role, variant: number, detail: Detail): string {
-  const harpKind = activity === 'levite_harp' && variant % 4 === 3 ? 'nevel' : '';
+  const harpKind = activity !== 'levite_harp' ? '' : variant === CYMBALIST ? 'cymbals' : variant % 4 === 3 ? 'nevel' : '';
   const arms = activity === 'altar_fire' ? variant % 3 === 1 ? 'rake' : 'logs'
     : activity === 'ascending_ramp' || activity === 'carrying_mizrak' ? `${variant % 2}` : harpKind;
   return `${garment}|${activity}|${arms}|${variant % 2}|${detail.tier}`;
@@ -4807,13 +4869,17 @@ class Sculptor {
     const levi = garment === 'levi';
     const spec = poseFor(activity, garment, variant);
     const walking = activity === 'ascending_ramp';
-    const slope = walking ? RAMP_SLOPE : 0;
+    // The hem of a climber is a little higher, so that it clears the stone before him and behind him.
+    const hem = walking ? 0.066 : 0.05;
     const seed = variant % 2;
     const id = poseKey(station, variant, detail);
     const posture = new Posture(spec.body);
     const pieces: Piece[] = [];
     const add = (joint: Joint, name: string, geometry: THREE.BufferGeometry, material: Surface, extra?: { source?: string; hem?: string }): void => {
-      if (geometry.index!.count) pieces.push({ joint, name, geometry, material, source: GARMENT_SOURCES[name], ...extra });
+      if (!geometry.index!.count) return;
+      // What he wears about his body bends at the waist.
+      if (joint === 'body') posture.share(geometry);
+      pieces.push({ joint: joint === 'body' ? 'trunk' : joint, name, geometry, material, source: GARMENT_SOURCES[name], ...extra });
     };
     const { tier } = detail;
 
@@ -4831,7 +4897,7 @@ class Sculptor {
     const holes = arms.map((arm) => new Armhole(arm, posture, linenAround(wide), trunk, gadol || tier > 2 ? 0 : ARMPIT));
     add('body', levi ? 'Robe' : 'Kesones', this.make(`robe|${id}`, () => {
       const sculpt = new Sculpt(targets);
-      const base = { posture, detail, seed, walking, slope };
+      const base = { posture, detail, seed, walking };
       if (gadol) {
         // The Me'il hides the linen from chest to shin. That part is left out, so it can never show between the pleats.
         drapeSheet(sculpt, { ...base, from: 1.478, to: 1.36, rows: Math.ceil(detail.robeRows * 0.12), turnHem: false });
@@ -4846,9 +4912,9 @@ class Sculptor {
             ...base, holes, from: 1.478, to: BLOUSE_HEM, rows: by(detail, 20, 11, 0, 0), cols: by(detail, 136, 88, 0, 0), tint: border, edges: edges.slice(4), roll: true,
             drape: (theta, y) => blouse(theta, y, seed), sag: (theta, y) => blouseHem(theta, y, seed),
           });
-          drapeSheet(sculpt, { ...base, from: 1.13, to: 0.05, rows: Math.round(detail.robeRows * 0.6), tint: border, edges: edges.slice(0, 4) });
+          drapeSheet(sculpt, { ...base, from: 1.13, to: hem, rows: Math.round(detail.robeRows * 0.6), tint: border, edges: edges.slice(0, 4) });
         } else {
-          drapeSheet(sculpt, { ...base, holes: tier < 3 ? holes : undefined, from: 1.478, to: 0.05, tint: border, edges, out: puff });
+          drapeSheet(sculpt, { ...base, holes: tier < 3 ? holes : undefined, from: 1.478, to: hem, tint: border, edges, out: puff });
         }
       }
       // The neck opening is hemmed.
@@ -4868,7 +4934,7 @@ class Sculptor {
       const sculpt = new Sculpt(targets);
       const bent = activity === 'kiyor_washing';
       wrapAvnet(sculpt, {
-        posture, detail, seed, walking, slope, under: gadol, ends: bent ? [0.82, 0.86] : levi ? [0.74, 0.8] : [0.3, 0.36],
+        posture, detail, seed, walking, under: gadol, ends: bent ? [0.82, 0.86] : levi ? [0.74, 0.8] : [0.3, 0.36],
       });
       return sculpt.build();
     }), sashKind === 'levi' ? 'leviSash' : lavan ? 'lavan' : 'avnet');
@@ -4957,29 +5023,17 @@ class Sculptor {
       });
       return sculpt.build();
     }), 'skin');
-    if (!walking) {
-      add('footR', 'Feet', this.make(`feet|${job.scan}|${id}`, () => {
+    for (const mirror of [true, false]) {
+      const [x, z, yaw] = mirror ? spec.feet.right : spec.feet.left;
+      add(mirror ? 'footR' : 'footL', 'Foot', this.make(`foot|${job.scan}|${mirror}|${id}`, () => {
         const sculpt = new Sculpt();
         sculpt.domeRows = by(detail, 2, 2, 1, 1);
         sculpt.tint = limb;
-        for (const [foot, mirror] of [[spec.feet.left, false], [spec.feet.right, true]] as const) {
-          // The shin of the foot that stands further back leans forward to the knee.
-          const shinBack = 0.5 * Math.min(0, foot[1]) - 0.42 * (spec.body.hipZ ?? 0);
-          sculptFoot(sculpt, detail, mirror, new THREE.Matrix4().makeRotationY(foot[2]).setPosition(foot[0], 0, foot[1]), shinBack);
-        }
+        // The shin of the foot that stands further back leans forward to the knee. On the ramp both do.
+        const shinBack = walking ? -0.34 * RAMP_SLOPE - 0.022 : 0.5 * Math.min(0, z) - 0.42 * (spec.body.hipZ ?? 0);
+        sculptFoot(sculpt, detail, mirror, new THREE.Matrix4().makeRotationY(walking ? 0 : yaw).setPosition(x, 0, z), shinBack);
         return sculpt.build();
       }), 'skin');
-    } else {
-      for (const mirror of [true, false]) {
-        add(mirror ? 'footR' : 'footL', 'Foot', this.make(`foot|${job.scan}|${mirror}|${tier}`, () => {
-          const sculpt = new Sculpt();
-          sculpt.domeRows = by(detail, 2, 2, 1, 1);
-          sculpt.tint = limb;
-          // The foot lies on the slope of the ramp, and the shin leans forward from it to the knee.
-          sculptFoot(sculpt, detail, mirror, new THREE.Matrix4(), -0.34 * RAMP_SLOPE - 0.022);
-          return sculpt.build();
-        }), 'skin');
-      }
     }
 
     // Arms.
@@ -5020,7 +5074,7 @@ class Sculptor {
     }
 
     const carry = (name: string, carrier: PoseSpec['carrier'], build: (kit: PropKit) => void): void => {
-      const joint = ({ arms: 'arms', right: 'armR', left: 'armL', body: 'body' } as const)[carrier];
+      const joint = ({ arms: 'arms', right: 'armR', left: 'armL', body: 'trunk' } as const)[carrier];
       let kit: PropKit | null = null;
       const parts = (): Props => {
         if (!kit) { kit = new PropKit(detail); build(kit); }
@@ -5075,15 +5129,136 @@ if (typeof document === 'undefined' && typeof self !== 'undefined') {
 }
 
 // ---------------------------------------------------------------------------
+// Plain parts, for men with joints of their own (livingAvodah.ts)
+// ---------------------------------------------------------------------------
+
+/** The measures of the upright man, in metres. */
+export const MAN = {
+  hip: HIP_Y, shoulder: [SHOULDER.x, SHOULDER.y, SHOULDER.z] as const, neck: NECK_PIVOT_Y,
+  /** Where the origin of the parts of the head lies. */
+  skull: NECK_PIVOT_Y + EYE_ABOVE_PIVOT,
+  /** Crown of the bare head. */
+  height: NECK_PIVOT_Y + EYE_ABOVE_PIVOT + HEAD_TOP,
+  upperArm: ARM_UPPER, foreArm: ARM_FORE,
+  /** From the wrist to the middle of what the hand holds, along the fingers and out of the palm. */
+  grip: GRIP_FORWARD, palm: PALM,
+} as const;
+
+/** Enough for a man a few steps away, and light enough for a row of them. */
+const PLAIN: Detail = {
+  tier: 2, headCols: 24, headRows: 20, robeCols: 40, robeRows: 13, sleeveCols: 10, sleeveRows: 12, digit: 4, round: 14, wrap: 16,
+};
+
+export interface PlainHead {
+  readonly skin: RGB;
+  readonly hair: RGB;
+  /** Metres that the beard hangs below the chin. */
+  readonly beard: number;
+  readonly turban: 'migbaas' | 'levi' | 'mitznefes';
+  readonly cloth: RGB;
+  readonly accent?: RGB;
+}
+
+/** A head in vertex colours alone, with eyes, beard and turban. Its origin is between the eyes, inside the skull. */
+export function plainHead(look: PlainHead): THREE.BufferGeometry[] {
+  const { skin, hair } = look;
+  const swell = SCANS.kohen.swell;
+  const head = createSculptedHeadGeometry(SCANS.kohen, PLAIN, () => WHITE);
+  const position = head.getAttribute('position');
+  const color = head.getAttribute('color');
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    const phi = Math.abs(Math.atan2(x, z));
+    const shade = color.getY(i);
+    // Hair: above the line of the scalp, on the brows, and on the cheeks and the lip.
+    const brow = z > 0.04 ? bell(y, 0.0175, 0.0055) * bell(Math.abs(x), 0.032, 0.019) : 0;
+    const lip = z > 0.04 ? bell(y, -0.056, 0.006) * bell(x, 0, 0.026) : 0;
+    const cheek = phi < 1.5 ? smoothstep(cheekLine(phi) - y, -0.003, 0.012) : 0;
+    const scalp = phi > 0.95 ? smoothstep(y - hairline(phi), -0.006, 0.008) * (phi > 1.2 || y > 0.02 ? 1 : 0) : 0;
+    const k = clamp(Math.max(0.75 * brow, 0.6 * lip, 0.92 * cheek, 0.9 * scalp), 0, 1);
+    const mouth = z > 0.04 ? bell(y, -0.067, 0.005) * bell(x, 0, 0.02) : 0;
+    color.setXYZ(i,
+      shade * lerp(skin[0] * lerp(1, 0.86, mouth), hair[0], k),
+      shade * lerp(skin[1] * lerp(1, 0.6, mouth), hair[1], k),
+      shade * lerp(skin[2] * lerp(1, 0.6, mouth), hair[2], k));
+  }
+  const rest = new Sculpt();
+  for (const side of [-1, 1]) {
+    rest.blob(place(side * EYE_X, -0.0004, EYE_Z - 0.0136, 0.0137, 0.0137, 0.0137), 8, [0.5, 0.47, 0.43]);
+    rest.blob(place(side * EYE_X, -0.0002, EYE_Z - 0.0035, 0.0056, 0.0056, 0.0042), 8, [0.03, 0.018, 0.012]);
+  }
+  const style: BeardStyle = { length: look.beard, fullness: 0.75, seed: 5 };
+  const p = new THREE.Vector3();
+  rest.grid(6, 16, (i, j, o) => {
+    const phi = lerp(-1.38, 1.38, j / 16);
+    beardPoint(style, swell, phi, i / 6, 0.4 + 0.6 * Math.sin((i / 6) * Math.PI), p);
+    o.x = p.x; o.y = p.y; o.z = p.z;
+    const k = 0.8 + 0.3 * Math.sin(j * 2.4 + 0.9 * Math.sin(i * 1.7)) * Math.sin(i * 0.9 + 1);
+    o.r = hair[0] * k; o.g = hair[1] * k; o.b = hair[2] * k;
+  }, { outward: v3(0, -0.4, 1) });
+  const neck = new Sculpt();
+  neck.tint = skin;
+  neck.tube([v3(0, -0.165, -0.03), v3(0, -0.12, -0.026), v3(0, -0.06, -0.022)], () => 0.054, 12);
+  const turban = new Sculpt();
+  wrapTurban(turban, { migbaas: MIGBAAS, levi: LEVI_TURBAN, mitznefes: MITZNEFES }[look.turban], PLAIN, look.accent, look.cloth);
+  return [head, rest.build(), neck.build(), turban.build()];
+}
+
+export type PlainHand = 'relaxed' | 'grip' | 'support' | 'blessing' | 'rest' | 'finger';
+/** A hand: wrist at the origin, fingers along +Z, palm towards −Y. The thumb of the right hand is towards +X. */
+export const plainHand = (pose: PlainHand, left: boolean, skin: RGB): THREE.BufferGeometry =>
+  createHandGeometry(pose, left, PLAIN, [v3(0, 0, -0.07), v3(0, 0, -0.03), v3(0, 0, 0)], skin);
+
+/** A bare foot with its ankle. The sole is on y = 0, the toes along +Z. */
+export function plainFoot(left: boolean, skin: RGB): THREE.BufferGeometry {
+  const sculpt = new Sculpt();
+  sculpt.tint = skin;
+  sculptFoot(sculpt, PLAIN, !left, new THREE.Matrix4());
+  return sculpt.build();
+}
+
+export interface PlainSheet {
+  readonly from: number;
+  readonly to: number;
+  readonly seed: number;
+  /** Metres outside the body. */
+  readonly out?: number;
+  readonly theta?: readonly [number, number];
+  readonly rows?: number;
+  readonly cols?: number;
+  readonly tint: (y: number, theta: number) => RGB;
+  readonly edges?: readonly number[];
+  /** A tight band without folds. */
+  readonly flat?: boolean;
+}
+
+/** One garment round the body of the upright man. Its folds are those of the robes of the other figures. */
+export function plainSheet(o: PlainSheet): THREE.BufferGeometry {
+  const sculpt = new Sculpt();
+  const out = o.out ?? 0;
+  drapeSheet(sculpt, {
+    posture: new Posture({ lean: 0 }), detail: PLAIN, seed: o.seed, walking: false, from: o.from, to: o.to, theta: o.theta, rows: o.rows, cols: o.cols,
+    out: () => out, tint: o.tint, edges: o.edges, drape: o.flat ? () => ({ out: 0, shade: 1 }) : undefined, uv: (theta, y) => [theta * 0.17, y],
+  });
+  return sculpt.build();
+}
+
+/** Width of the sleeve, from the shoulder (0) to the cuff (1). */
+export const plainSleeve = (t: number): number => sleeveRadius(t);
+
+// ---------------------------------------------------------------------------
 // Motion
 // ---------------------------------------------------------------------------
 
 interface Figure {
   readonly activity: Pose;
+  readonly variant: number;
   readonly skeleton: Skeleton;
   readonly phase: number;
   readonly headPitch: number;
   readonly joint: boolean;
+  /** The size of the man against the model. His steps grow with it. */
+  readonly scale: number;
 }
 
 /** Sum of two slow waves. It never repeats obviously and stays inside −1..1. */
@@ -5107,195 +5282,652 @@ const gaze = (t: number, period: number, seed: number): number => {
   return lerp(scatter(k, seed), scatter(k + 1, seed), smoothstep(f - k, 0.8, 1));
 };
 
-const STEP_PERIOD = 2.1;
+/** A movement as a row of moments: second, value, second, value… It begins at second 0 and starts again after the last. */
+export type Track = readonly number[];
+/** The value of a track at `t`. It comes to rest at each moment. */
+export function play(track: Track, t: number): number {
+  const at = euclideanModulo(t, track[track.length - 2]!);
+  let i = 2;
+  while (track[i]! < at) i += 2;
+  return lerp(track[i - 1]!, track[i + 1]!, smoothstep(at, track[i - 2]!, track[i]!));
+}
+
+/** A foot between two steps: `forward` in strides from 1 to −1, its height above the ground, and the turn of the ankle. */
+const tread = { forward: 0, up: 0, pitch: 0 };
+/** The part of a step in which the foot stands on the ground. */
+const STANDS = 0.6;
+/**
+ * The foot of a walker. While it carries him it moves back as evenly as he moves forward, so it stays in its place on
+ * the ground. Then it swings forward. `phase` counts whole steps of that foot.
+ */
+export function treadAt(phase: number): typeof tread {
+  const f = phase - Math.floor(phase);
+  if (f < STANDS) {
+    tread.forward = 1 - (2 * f) / STANDS;
+    tread.up = 0;
+    // The heel comes up just before the toes do.
+    tread.pitch = 0.3 * smoothstep(f, STANDS * 0.74, STANDS);
+  } else {
+    const q = (f - STANDS) / (1 - STANDS);
+    tread.forward = -1 + 2 * q * q * (3 - 2 * q);
+    tread.up = Math.sin(q * Math.PI);
+    tread.pitch = 0.3 * (1 - smoothstep(q, 0, 0.55)) - 0.16 * Math.sin(Math.PI * smoothstep(q, 0.4, 1));
+  }
+  return tread;
+}
+
+/** Half a stride of a climber, in metres. Kohanim take small steps on the ramp, heel beside toe. Mechilta, Yisro 11. */
+const HALF_STRIDE = 0.155;
+/** How fast a climber goes, in metres a second. */
+const CLIMB_PACE = 0.5;
+
+/** The seven lamps from his right to his left and back, as he tends them one by one. */
+const LAMPS = [2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0, 1] as const;
+const LAMP_SECONDS = 4;
+const lampAt = (n: number): number => LAMPS[euclideanModulo(n, LAMPS.length)]!;
+/** Where he stands to reach a lamp. They are 0.288 m apart. Most of the way he steps, and the rest he reaches. */
+const standFor = (lamp: number): number => -0.56 + 0.1967 * lamp;
+
+// He lifts the pan, holds it over the coals and spreads the Ketores, steps back from the smoke, and bows.
+const KETORES_BOW: Track = [0, 0, 1.4, 0, 3.6, -0.05, 5.2, -0.05, 7.4, 0.25, 11.4, 0.25, 13.2, 0, 15.2, 0.3, 16.8, 0.3, 19, 0, 20, 0];
+const KETORES_PAN: Track = [0, 0, 1.4, 0, 3.6, -0.3, 5.2, -0.3, 7.4, -0.29, 11.4, -0.25, 13.2, -0.03, 15.2, -0.31, 16.8, -0.31, 19, 0, 20, 0];
+const KETORES_EYES: Track = [0, 0, 1.4, 0, 3.6, -0.24, 5.2, -0.24, 7.4, 0.04, 11.4, 0.06, 13.2, -0.2, 14, -0.2, 15.2, 0.14, 16.8, 0.14, 19, -0.06, 20, 0];
+const KETORES_POUR: Track = [0, 0, 7.4, 0, 8, 1, 10.8, 1, 11.4, 0, 20, 0];
+
+// A bowl of frankincense is lifted from one side of the table and set down on the other.
+const TABLE_TURN: Track = [0, -0.3, 1.8, -0.3, 4.4, 0.3, 7, 0.3, 9.6, -0.3, 10.4, -0.3];
+const TABLE_BOW: Track = [0, 0.26, 0.9, 0.26, 3, -0.04, 5.2, 0.26, 6.1, 0.26, 8.2, -0.04, 10.4, 0.26];
+const TABLE_LIFT: Track = [0, 0.1, 0.9, 0.1, 3, -0.3, 5.2, 0.1, 6.1, 0.1, 8.2, -0.3, 10.4, 0.1];
+
+// The logs are raised, laid on the fire and pressed into it.
+const LOGS_BOW: Track = [0, 0, 0.8, 0, 2.2, -0.08, 3.7, 0.4, 4.3, 0.34, 4.9, 0.44, 5.5, 0.36, 7.2, 0, 8, 0];
+const LOGS_LIFT: Track = [0, 0, 0.8, 0, 2.2, -0.36, 3.7, 0.06, 4.3, -0.02, 4.9, 0.12, 5.5, 0, 7.2, 0, 8, 0];
+// The rake goes out over the coals, bites, and draws them together.
+const RAKE: Track = [0, 0, 1.35, 1, 1.7, 1, 3.3, 0, 3.6, 0];
+
+// He rises to the spout, fills his hands, and bends to his feet again.
+const WASH_RISE: Track = [0, 0, 2.6, 0, 4.2, 1, 6, 1, 7.4, 0, 8, 0];
+
+// One long blast, a broken one and a long one. Then the trumpet comes down. Rosh HaShanah 4:9.
+const TRUMPET_DOWN: Track = [0, 0, 8.4, 0, 10.1, 1, 12.6, 1, 14.2, 0, 15, 0];
+const TRUMPET_BLAST: Track = [0, 0, 0.3, 1, 2.5, 1, 2.8, 0, 3.1, 1, 5.3, 1, 5.6, 0, 5.9, 1, 8, 1, 8.4, 0, 15, 0];
+
+// He leans on the animal and speaks, and bows his head at the Name.
+const VIDUY_BOW: Track = [0, 0, 1.5, 0.05, 8, 0.07, 9.6, 0.17, 11.4, 0.17, 13.4, 0, 14, 0];
+const VIDUY_HEAD: Track = [0, 0, 1.5, 0.02, 8, 0.04, 9.6, 0.3, 11.4, 0.3, 13.4, 0, 14, 0];
+
+const PRAYER_ARMS: Track = [0, 0, 3, -0.34, 7.5, -0.4, 9.6, 0.1, 11.6, 0.1, 13.6, 0, 15, 0];
+const PRAYER_BOW: Track = [0, 0, 3, -0.06, 7.5, -0.07, 9.6, 0.5, 11.6, 0.5, 13.6, 0, 15, 0];
+const PRAYER_HEAD: Track = [0, 0, 3, -0.16, 7.5, -0.2, 9.6, 0.2, 11.6, 0.2, 13.6, 0, 15, 0];
+
+// The spoon comes over the pan and is emptied on the coals. He waits while the smoke rises, and bows.
+const CLOUD_POUR: Track = [0, 0, 1.5, 0, 3.8, 1, 7.4, 1, 9.2, 0, 18, 0];
+const CLOUD_TIP: Track = [0, 0, 3.8, 0, 5.4, 1, 7, 1, 8, 0, 18, 0];
+const CLOUD_BOW: Track = [0, 0, 1.5, 0, 3.8, 0.16, 7.4, 0.2, 9.2, -0.03, 12, -0.03, 14, 0.34, 15.8, 0.34, 17.6, 0, 18, 0];
+const CLOUD_HEAD: Track = [0, 0, 1.5, 0, 3.8, 0.06, 7.4, 0.06, 9.2, -0.22, 12, -0.22, 14, 0.12, 15.8, 0.12, 17.6, 0, 18, 0];
+
+/** He dips his finger for every stroke: one up and seven down. Yoma 5:3–4. */
+const SPRINKLE_SECONDS = 2.1;
+const DIP: Track = [0, 0, 0.2, 0, 0.65, 1, 0.95, 1, 1.35, 0, SPRINKLE_SECONDS, 0];
+const FLICK: Track = [0, 0, 1.05, 0, 1.4, -1, 1.58, 1, 1.8, 0.8, SPRINKLE_SECONDS, 0];
+
+// The blessing passes from the middle to the right and to the left. At its end they bow.
+const BLESSING_BOW: Track = [0, 0, 13, 0, 14.6, 0.2, 16, 0.2, 17.6, 0, 18, 0];
+
+/** What moves in one man at one moment, in radians and metres. One is enough for all, since each is set in turn. */
+const move = {
+  /** The whole man about his soles: forward, and to his right. And how far he is from his place. */
+  lean: 0, tilt: 0, x: 0, y: 0, z: 0,
+  /** The trunk at the waist: forward, towards his left, to his right. */
+  bow: 0, twist: 0, side: 0,
+  pitch: 0, yaw: 0, roll: 0,
+  /** Both arms about the chest. `reach` takes them forward. */
+  armsX: 0, armsY: 0, armsZ: 0, lift: 0, reach: 0,
+  rightX: 0, rightY: 0, rightZ: 0, leftX: 0, leftY: 0, leftZ: 0,
+  handRX: 0, handRY: 0, handLX: 0, handLY: 0,
+  footRx: 0, footRy: 0, footRz: 0, footLx: 0, footLy: 0, footLz: 0,
+  swayX: 0, swayZ: 0,
+};
+const still = { ...move };
+
+/** He goes from `from` to `to` on his left in two short steps. `share` of the way is behind him. */
+function sidestep(from: number, to: number, share: number): void {
+  const m = move;
+  const half = share < 0.5 ? 0 : 1;
+  const a = lerp(from, to, half * 0.5);
+  const b = lerp(from, to, half * 0.5 + 0.5);
+  const f = share * 2 - half;
+  // The foot on the side he goes to steps first, and the other one comes after it.
+  const first = smoothstep(f, 0, 0.55);
+  const second = smoothstep(f, 0.45, 1);
+  const left = to > from ? first : second;
+  const right = to > from ? second : first;
+  m.x = lerp(a, b, smoothstep(f, 0, 1));
+  m.footLx = lerp(a, b, left);
+  m.footRx = lerp(a, b, right);
+  m.footLy = 0.028 * Math.sin(left * Math.PI);
+  m.footRy = 0.028 * Math.sin(right * Math.PI);
+}
 
 /** Set one figure for one moment. A pure function of `t`. */
 function animate(f: Figure, t: number): void {
   const p = f.phase;
+  const m = Object.assign(move, still);
   // He draws a breath faster than he lets it go.
   const air = t * 1.35 + p;
   const breath = Math.sin(air + 0.45 * Math.sin(air));
-  let lift = SHOULDER_LIFT * breath;
-  let swayX = drift(t, 0.8, p);
-  let swayZ = drift(t, 0.66, p + 2);
+  m.lift = SHOULDER_LIFT * breath;
+  m.swayX = drift(t, 0.8, p);
+  m.swayZ = drift(t, 0.66, p + 2);
+  m.yaw = 0.028 * drift(t, 0.31, p) + 0.085 * gaze(t, 5.3, p);
+  m.pitch = 0.012 * drift(t, 0.43, p + 1) + 0.03 * gaze(t, 6.7, p + 3);
+  m.roll = 0.012 * drift(t, 0.27, p + 4) - 0.12 * m.yaw;
+  // His weight goes slowly from one foot to the other.
+  m.tilt = 0.0055 * drift(t, 0.36, p);
+  m.lean = 0.004 * drift(t, 0.29, p + 3);
+  // Breathing lifts the arms a little.
+  m.armsX = -0.006 * breath;
   let strideL = 0;
   let strideR = 0;
-  let yaw = 0.028 * drift(t, 0.31, p) + 0.085 * gaze(t, 5.3, p);
-  let pitch = f.headPitch + 0.012 * drift(t, 0.43, p + 1) + 0.03 * gaze(t, 6.7, p + 3);
-  let roll = 0.012 * drift(t, 0.27, p + 4) - 0.12 * yaw;
-  let bodyY = 0;
-  // His weight goes slowly from one foot to the other.
-  let bodyRoll = 0.0055 * drift(t, 0.36, p);
-  let bodyPitch = 0.004 * drift(t, 0.29, p + 3);
-  // Breathing lifts the arms a little.
-  let armsPitch = -0.006 * breath;
-  let armsYaw = 0;
-  let armR = 0;
-  let armL = 0;
-  let armRYaw = 0;
-  let handRPitch = 0;
-  let handRYaw = 0;
-  let handLPitch = 0;
-  let footAngle = 0;
 
   switch (f.activity) {
-    case 'incense_offering':
-      // The pan rises and settles with the rising smoke. Now and then he looks up.
-      armsPitch += -0.028 * (0.5 + 0.5 * Math.sin(t * 0.42 + p));
-      // He turns the pan slightly, so that the whole heap burns.
-      armsYaw = 0.012 * drift(t, 0.55, p + 2);
-      pitch -= 0.14 * gesture(t, 17, 0.15, 0.4);
-      yaw *= 0.4;
-      break;
-    case 'menorah_tending': {
-      // He works at the wick with small strokes, then lifts the tongs and looks at the flame.
-      const raised = gesture(t, 9.5, 0.1, 0.34);
-      const work = 1 - raised;
-      armR = -0.018 - 0.034 * raised + 0.0045 * work * Math.sin(t * 3.1 + p);
-      handRYaw = 0.03 * work * Math.sin(t * 2.3 + p) + 0.02 * drift(t, 0.7, p);
-      handRPitch = 0.022 * work * Math.sin(t * 3.1 + p + 0.9);
-      armL = -0.022 * gesture(t, 9.5, 0.55, 0.4);
-      pitch -= 0.05 * raised;
-      yaw = -0.12 + 0.16 * gesture(t, 19, 0.5, 0.3) + yaw * 0.35;
+    case 'incense_offering': {
+      const pour = play(KETORES_POUR, t);
+      m.bow = play(KETORES_BOW, t);
+      m.armsX += play(KETORES_PAN, t);
+      // He passes the pan over the coals from side to side and tips it, so that the Ketores spreads.
+      m.armsY = pour * 0.1 * Math.sin(t * 3.1);
+      m.armsZ = pour * 0.14 * Math.sin(t * 3.1 + 1.1);
+      m.pitch += play(KETORES_EYES, t);
+      m.yaw *= 0.35;
+      m.lean += 0.12 * m.bow;
+      m.swayZ += 3 * m.bow;
       break;
     }
-    case 'shulchan_service':
-      armsPitch += -0.035 * gesture(t, 8, 0.1, 0.6);
-      yaw += 0.1 * drift(t, 0.22, p);
+    case 'menorah_tending': {
+      const turn = t / LAMP_SECONDS;
+      const k = Math.floor(turn);
+      const g = (turn - k) * LAMP_SECONDS;
+      const before = lampAt(k - 1);
+      const next = lampAt(k);
+      const step = clamp(g / 1.3, 0, 1);
+      sidestep(standFor(before), standFor(next), step);
+      const lamp = lerp(before, next, smoothstep(step, 0, 1));
+      const reach = 0.1756 * lamp - 0.08;
+      // He trims the wick with small strokes, lifts the tongs away, and then pours oil from the jug.
+      const away = Math.max(1 - smoothstep(g, 0.5, 1.3), smoothstep(g, 2.2, 2.6) * (1 - 0.45 * smoothstep(g, 3.2, 3.8)));
+      const trim = smoothstep(g, 1.2, 1.4) * (1 - smoothstep(g, 2.1, 2.3));
+      const pour = smoothstep(g, 2.2, 2.8) * (1 - smoothstep(g, 3.5, LAMP_SECONDS));
+      m.twist = 0.5 * reach;
+      m.rightY = 0.65 * reach + 0.035 * trim * Math.sin(t * 7.4);
+      m.rightX = -0.06 * Math.max(0, reach) - 0.2 * away + 0.026 * trim * Math.sin(t * 7.4 + 1);
+      m.bow = 0.05 + 0.1 * Math.max(0, reach) - 0.05 * away + 0.07 * pour;
+      m.handRX = 0.14 * trim * Math.sin(t * 7.4) - 0.16 * away;
+      m.handRY = 0.16 * trim * Math.sin(t * 5.1);
+      m.leftX = -0.42 * pour;
+      m.leftY = -0.3 * pour;
+      m.leftZ = 0.34 * pour;
+      m.pitch += 0.03 - 0.12 * away * (1 - pour);
+      m.yaw = -0.2 + 0.34 * reach + 0.12 * pour + m.yaw * 0.25;
+      m.tilt += 0.02 * Math.sin(step * Math.PI) * Math.sign(next - before);
+      m.swayX += 2.4 * Math.sin(step * Math.PI) * Math.sign(before - next);
       break;
+    }
+    case 'shulchan_service': {
+      m.twist = play(TABLE_TURN, t);
+      m.bow = play(TABLE_BOW, t);
+      m.armsX += play(TABLE_LIFT, t);
+      m.armsY = 0.25 * m.twist;
+      m.yaw = m.yaw * 0.3 + 0.15 * m.twist;
+      m.pitch -= 0.12 * (1 - m.bow / 0.26);
+      m.tilt += 0.06 * m.twist;
+      m.swayX -= 3 * m.twist;
+      break;
+    }
     case 'altar_fire':
-      armsPitch += 0.03 * gesture(t, 5.4, p, 0.7);
-      armsYaw = 0.05 * drift(t, 0.5, p);
-      swayX *= 1.5;
-      swayZ *= 1.5;
+      if (f.variant % 3 === 1) {
+        // With the weight of his whole body he pushes the rake out and draws the coals in.
+        const out = play(RAKE, t + p);
+        const back = 1 - out;
+        const across = 0.22 * gaze(t, 3.6, p * 0.1);
+        m.bow = -0.05 + 0.34 * out;
+        m.armsX += 0.02 - 0.33 * out - 0.05 * Math.sin(back * Math.PI);
+        m.armsY = 0.35 * across;
+        m.twist = across + 0.12 * out;
+        m.reach = 0.05 * out;
+        m.lean += 0.075 * out - 0.03;
+        m.z = 0.04 * out;
+        m.tilt += 0.035 * across;
+        m.pitch -= 0.1 * out;
+        m.yaw = m.yaw * 0.4 + 0.5 * across;
+        m.swayZ += 3.2 * (out - 0.5);
+      } else {
+        m.bow = play(LOGS_BOW, t + p);
+        m.armsX += play(LOGS_LIFT, t + p);
+        m.lean += 0.11 * m.bow;
+        m.twist = 0.12 * drift(t, 0.5, p);
+        m.pitch += 0.1 * m.bow;
+        m.yaw *= 0.5;
+        m.tilt *= 2;
+        m.swayZ += 4 * m.bow;
+      }
       break;
     case 'ascending_ramp': {
-      const a = (t / STEP_PERIOD) * TAU + p;
-      footAngle = a;
-      strideL = Math.sin(a);
-      strideR = -strideL;
-      bodyY = 0.011 * Math.cos(a * 2);
-      bodyRoll = 0.014 * Math.cos(a);
-      if (f.joint) armsPitch += 0.008 * Math.sin(a * 2);
-      else {
-        armR = -0.17 * strideL;
-        armL = 0.17 * strideL;
+      // The same steps wherever he is. RampWalk takes him along. His left foot moves while the right one carries him.
+      const steps = (t * CLIMB_PACE) / ((2 * HALF_STRIDE * f.scale) / STANDS) + p;
+      const left = treadAt(steps);
+      strideL = left.forward;
+      climb(f.skeleton.footL, f.skeleton.stand.left[0], left);
+      const right = treadAt(steps + 0.5);
+      strideR = right.forward;
+      climb(f.skeleton.footR, f.skeleton.stand.right[0], right);
+      const beat = steps * TAU;
+      m.y = -0.01 + 0.011 * Math.cos(beat * 2 + 0.6);
+      m.tilt = 0.016 * Math.sin(beat + 0.5);
+      m.side = -0.022 * Math.sin(beat + 0.5);
+      // He leans into the climb, and his shoulders turn against his hips.
+      m.bow = 0.075 + 0.012 * Math.cos(beat * 2);
+      m.twist = -0.06 * (strideL - strideR) * 0.5;
+      m.pitch -= 0.07;
+      m.yaw = m.yaw * 0.6 - m.twist * 0.7;
+      if (f.joint) {
+        m.armsX += -0.05 + 0.02 * Math.sin(beat * 2);
+        m.armsY = -m.twist * 0.8;
+      } else {
+        m.rightX = -0.1 - 0.34 * strideL;
+        m.leftX = -0.1 - 0.34 * strideR;
       }
-      swayX = 0.9 * Math.sin(a - 0.7);
-      swayZ = 0.6 * Math.sin(a * 2 - 0.5);
-      yaw *= 0.6;
+      m.swayX = 1.2 * Math.sin(beat - 0.4);
+      m.swayZ = -0.8 + 0.8 * Math.sin(beat * 2 - 0.5);
       break;
     }
     case 'kiyor_washing': {
-      // Both hands rub the feet under the stream.
-      const rub = Math.sin(t * 2.3 + p) * (0.55 + 0.45 * Math.sin(t * 0.5 + p));
-      armR = 0.02 * rub;
-      armL = -0.02 * rub;
-      handRPitch = 0.05 * rub;
-      handLPitch = -0.05 * rub;
-      bodyRoll = 0;
-      bodyPitch = 0;
-      swayX *= 0.4;
-      swayZ *= 0.4;
-      lift = 0;
+      // He rubs each foot with the hand above it, rises to the spout, and washes his hands in the stream.
+      const up = play(WASH_RISE, t + p);
+      const down = 1 - up;
+      const rub = Math.sin(t * 6.2 + p);
+      m.bow = -0.92 * up + 0.015 * down * rub;
+      m.y = 0.05 * up;
+      m.rightX = 0.1 * up + 0.075 * down * rub;
+      m.leftX = 0.1 * up - 0.075 * down * rub;
+      m.rightY = 0.2 * up + 0.05 * up * rub;
+      m.leftY = -0.2 * up + 0.05 * up * rub;
+      m.handRX = -0.35 * up + 0.16 * down * rub;
+      m.handLX = -0.35 * up - 0.16 * down * rub;
+      m.handRY = 0.25 * up * rub;
+      m.handLY = 0.25 * up * rub;
+      m.pitch = -0.1 * up + 0.05 * rub * down;
+      m.yaw *= 0.5;
+      m.tilt = m.lean = m.lift = 0;
+      m.swayX *= 0.6;
+      m.swayZ = m.swayZ * 0.5 + 2 * up;
       break;
     }
     case 'trumpet_blowing': {
-      // The head and the trumpet move as one, so the mouthpiece stays on the lips.
-      bodyPitch += 0.012 * drift(t, 0.5, p);
-      lift = 0;
-      pitch = f.headPitch;
-      yaw = 0;
-      roll = 0;
-      armsPitch = 0;
+      // The two blow as one. While the mouthpiece is on the lips, the head and the trumpet move as one piece.
+      const down = play(TRUMPET_DOWN, t);
+      const blast = play(TRUMPET_BLAST, t);
+      const at = euclideanModulo(t, 15);
+      const broken = at > 3.1 && at < 5.3 ? 0.5 + 0.5 * Math.sin(at * 17) : 1;
+      m.lift = 0;
+      m.bow = -0.015 - 0.07 * blast * (0.72 + 0.28 * broken) + 0.04 * down;
+      m.lean += -0.012 * blast;
+      m.armsX = 0.62 * down;
+      m.reach = 0.045 * Math.sin(Math.min(1, down * 1.6) * Math.PI * 0.5);
+      m.pitch = 0.1 * down;
+      m.yaw *= down;
+      m.roll *= down;
+      m.side = 0.006 * drift(t, 0.5, p);
       break;
     }
     case 'gate_guard':
       // He watches the court, one side and then the other.
-      yaw = 0.05 * drift(t, 0.2, p) + 0.3 * gaze(t, 6.1, p);
+      m.yaw = 0.05 * drift(t, 0.2, p) + 0.5 * gaze(t, 6.1, p);
+      m.twist = 0.24 * gaze(t - 0.35, 6.1, p);
+      m.tilt = 0.014 * gaze(t, 9.3, p + 5);
+      m.side = -0.02 * gaze(t, 9.3, p + 5);
       break;
-    case 'carrying_mizrak':
-      armsPitch += -0.012 * drift(t, 0.6, p);
-      yaw += 0.07 * drift(t, 0.25, p);
+    case 'carrying_mizrak': {
+      // He stirs the blood with a turn of the bowl, so that it does not set. Yoma 4:3.
+      const stir = gesture(t, 9.4, p, 0.62);
+      const pass = gaze(t, 7.1, p);
+      m.armsX += -0.03 - 0.1 * stir + 0.045 * stir * Math.cos(t * 4.4);
+      m.armsY = 0.075 * stir * Math.sin(t * 4.4) - 0.1 * pass;
+      m.armsZ = 0.085 * stir * Math.sin(t * 4.4 + 0.7);
+      m.twist = 0.26 * pass;
+      m.bow = 0.02 + 0.06 * stir;
+      m.yaw = m.yaw * 0.5 + 0.2 * pass;
+      m.tilt = 0.018 * gaze(t - 0.3, 7.1, p);
       break;
+    }
     case 'levite_harp': {
-      // The Leviim play one song, so all keep one beat. The hand crosses the strings and plucks four notes each way.
-      const beat = t * 2.1 + 0.3 * Math.sin(p);
+      // The Levi'im play one song, so all keep one beat, and they sway together.
+      const beat = t * 2.6 + 0.12 * Math.sin(p);
       const sweep = Math.sin(beat);
-      armRYaw = 0.045 * sweep;
-      handRYaw = 0.16 * sweep;
-      handRPitch = 0.04 * Math.sin(beat * 2 + 0.6) + 0.1 * Math.max(0, Math.sin(beat * 8)) ** 2;
-      // They sing as they play: the head lifts with each line, and the body sways with the beat.
-      pitch += 0.022 * sweep - 0.045 * (0.5 + 0.5 * Math.sin(beat * 0.25 + p));
-      yaw *= 0.7;
-      roll += 0.022 * Math.sin(beat * 0.5 + 0.5);
-      bodyRoll += 0.011 * Math.sin(beat * 0.5);
-      swayX += 0.5 * Math.sin(beat * 0.5 - 0.6);
+      const sway = Math.sin(beat * 0.5 + 0.5);
+      if (f.variant === CYMBALIST) {
+        // The cymbals meet on every second beat and ring apart.
+        const ring = (1 - smoothstep(euclideanModulo(beat / TAU + 0.1, 1), 0, 0.14)) + smoothstep(euclideanModulo(beat / TAU + 0.1, 1), 0.82, 1);
+        m.rightY = CLASH * ring - 0.1 * (1 - ring);
+        m.leftY = -m.rightY;
+        m.rightX = -0.24 * (1 - ring) * (0.6 + 0.4 * sway);
+        m.leftX = -0.24 * (1 - ring) * (0.6 - 0.4 * sway);
+        m.pitch += 0.05 * ring;
+      } else {
+        // The hand crosses the strings, and plucks on its way.
+        const pluck = Math.max(0, Math.sin(beat * 4)) ** 2;
+        m.rightY = 0.13 * sweep;
+        m.rightX = 0.05 * Math.sin(beat * 2 + 0.6) - 0.02;
+        m.handRY = 0.24 * sweep;
+        m.handRX = 0.08 * Math.sin(beat * 2 + 0.6) + 0.34 * pluck;
+      }
+      // They sing as they play: the head lifts with each line.
+      m.pitch += 0.035 * sweep - 0.11 * (0.5 + 0.5 * Math.sin(beat * 0.25 + p));
+      m.yaw = m.yaw * 0.6 + 0.07 * sway;
+      m.roll += 0.06 * sway;
+      m.tilt = 0.024 * sway;
+      m.side = 0.045 * sway;
+      m.twist = 0.06 * Math.sin(beat * 0.5 - 0.3);
+      m.swayX += 1.6 * Math.sin(beat * 0.5 - 0.6);
       break;
     }
-    case 'viduy':
-      // The hands keep their weight on the head of the animal.
-      armsPitch = 0;
-      lift = 0;
-      bodyPitch = 0;
-      bodyRoll = 0;
-      yaw *= 0.3;
-      pitch += 0.05 * gesture(t, 11, 0.2, 0.5);
+    case 'viduy': {
+      // The hands keep their weight on the head of the animal, and the man leans in over them.
+      m.bow = play(VIDUY_BOW, t) + 0.016 * Math.sin(t * 2.9);
+      m.pitch = play(VIDUY_HEAD, t) + 0.045 * Math.sin(t * 2.9 - 0.5) + 0.02 * drift(t, 0.4, p);
+      m.yaw *= 0.3;
+      m.lift = m.tilt = m.lean = 0;
       break;
-    case 'prayer':
-      armR = 0.02 * drift(t, 0.45, p);
-      armL = armR;
-      yaw *= 0.4;
-      pitch -= 0.05 * gesture(t, 14, 0.3, 0.5);
+    }
+    case 'prayer': {
+      const raise = play(PRAYER_ARMS, t) + 0.03 * drift(t, 0.9, p);
+      m.bow = play(PRAYER_BOW, t);
+      m.pitch += play(PRAYER_HEAD, t);
+      m.rightX = m.leftX = raise;
+      m.rightY = -0.45 * Math.max(0, -raise);
+      m.leftY = -m.rightY;
+      m.yaw *= 0.3;
+      m.lean += 0.1 * m.bow;
+      m.swayZ += 3 * m.bow;
       break;
-    case 'ketores_lifnim':
-      armsPitch += -0.014 * (0.5 + 0.5 * Math.sin(t * 0.4 + p));
-      yaw *= 0.3;
+    }
+    case 'ketores_lifnim': {
+      const over = play(CLOUD_POUR, t);
+      const tip = play(CLOUD_TIP, t);
+      m.bow = play(CLOUD_BOW, t);
+      m.pitch += play(CLOUD_HEAD, t);
+      // The pan stays level and low while he bends over it. The other hand brings the spoon above the coals.
+      m.rightX = -0.9 * m.bow - 0.12 * over;
+      m.rightY = 0.2 * over;
+      m.leftX = -0.9 * m.bow - 0.3 * over;
+      m.leftY = -0.44 * over - 0.03 * tip * Math.sin(t * 8);
+      m.leftZ = 0.5 * tip;
+      m.twist = -0.1 * over;
+      m.yaw = m.yaw * 0.2 + 0.1 * over;
+      m.swayZ += 3 * m.bow;
       break;
+    }
     case 'sprinkling': {
-      // One upward stroke and seven downward. Yoma 5:3.
-      const stroke = gesture(t, 2.6, p, 0.55);
-      armR = -0.1 * stroke;
-      handRPitch = -0.28 * stroke;
-      yaw *= 0.3;
+      const count = euclideanModulo(Math.floor(t / SPRINKLE_SECONDS), 9);
+      // After the eight strokes he rests for one.
+      const serves = count < 8 ? 1 : 0;
+      const dip = serves * play(DIP, t);
+      const flick = serves * play(FLICK, t);
+      const upward = count === 0;
+      // Over the bowl, then a stroke up, or one down that is a little lower each time.
+      m.rightY = 0.62 * dip;
+      m.rightX = -0.1 * dip + (upward ? -0.42 * Math.max(0, flick) + 0.1 * Math.max(0, -flick) : 0.24 * flick + (flick > 0 ? 0.018 * count : 0));
+      m.handRX = 0.95 * dip + (upward ? -0.6 * Math.max(0, flick) + 0.45 * Math.max(0, -flick) : 0.62 * flick);
+      m.leftX = -0.16 * dip;
+      m.leftY = -0.06 * dip;
+      m.bow = 0.07 * dip + (upward ? -0.05 : 0.05) * Math.max(0, flick);
+      m.twist = -0.1 * dip;
+      m.pitch += 0.12 * dip - (upward ? 0.16 * Math.max(0, flick) : 0);
+      m.yaw *= 0.2;
       break;
     }
-    case 'birchas_kohanim':
-      armR = 0.012 * drift(t, 0.5, p);
-      armL = armR;
-      yaw *= 0.4;
+    case 'birchas_kohanim': {
+      // They move as one. The hands stay above the head until they bow.
+      const bow = play(BLESSING_BOW, t);
+      const sway = Math.sin(t * 0.97) * (1 - bow * 5);
+      m.side = 0.075 * sway;
+      m.tilt = 0.022 * sway;
+      m.twist = -0.12 * sway;
+      m.bow = bow;
+      m.rightX = m.leftX = -0.6 * bow + 0.03 * drift(t, 0.9, 1);
+      m.rightY = -0.06 + 0.05 * Math.sin(t * 1.94);
+      m.leftY = -m.rightY;
+      m.pitch += 0.4 * bow;
+      m.yaw *= 0.3;
+      m.roll += 0.05 * sway;
+      m.swayX += 2 * sway;
       break;
+    }
   }
 
   const r = f.skeleton;
-  r.stance.rotation.set(bodyPitch, 0, bodyRoll);
-  r.stance.position.y = bodyY;
-  r.head.rotation.set(pitch, yaw, roll);
-  r.arms.rotation.set(armsPitch, armsYaw, 0);
-  r.arms.position.y = r.chest + lift;
-  r.armR.rotation.set(armR, armRYaw, 0);
-  r.armL.rotation.set(armL, 0, 0);
-  r.handR.rotation.set(handRPitch, handRYaw, 0);
-  r.handL.rotation.set(handLPitch, 0, 0);
-  r.cloth[SWAY_X] = swayX;
-  r.cloth[SWAY_Z] = swayZ;
+  r.stance.rotation.set(m.lean, 0, m.tilt);
+  r.stance.position.set(m.x, m.y, m.z);
+  r.waist.rotation.set(m.bow, m.twist, m.side);
+  r.head.rotation.set(f.headPitch + m.pitch, m.yaw, m.roll);
+  if (f.activity === 'viduy') {
+    // The arms stay where the hands lie, and do not bend with the trunk.
+    r.arms.position.copy(r.chest).sub(r.waist.position).applyAxisAngle(X_AXIS, -m.bow).add(r.waist.position);
+    r.arms.rotation.set(-m.bow, 0, 0);
+  } else {
+    r.arms.position.set(r.chest.x, r.chest.y + m.lift, r.chest.z + m.reach);
+    r.arms.rotation.set(m.armsX, m.armsY, m.armsZ);
+  }
+  r.armR.rotation.set(m.rightX, m.rightY, m.rightZ);
+  r.armL.rotation.set(m.leftX, m.leftY, m.leftZ);
+  r.handR.rotation.set(m.handRX, m.handRY, 0);
+  r.handL.rotation.set(m.handLX, m.handLY, 0);
+  r.cloth[SWAY_X] = m.swayX;
+  r.cloth[SWAY_Z] = m.swayZ;
   r.cloth[BREATH] = breath;
-  if (r.footL && r.footR) {
-    r.cloth[STRIDE_L] = strideL;
-    r.cloth[STRIDE_R] = strideR;
-    poseFoot(r.footL, footAngle, bodyY);
-    poseFoot(r.footR, footAngle + Math.PI, bodyY);
+  if (f.activity === 'ascending_ramp') {
+    r.cloth[STRIDE_L] = (strideL * HALF_STRIDE) / STRIDE_UNIT;
+    r.cloth[STRIDE_R] = (strideR * HALF_STRIDE) / STRIDE_UNIT;
+  } else {
+    const { left, right } = r.stand;
+    r.footL.position.set(left[0] + m.footLx, m.footLy, left[1] + m.footLz);
+    r.footR.position.set(right[0] + m.footRx, m.footRy, right[1] + m.footRz);
   }
 }
 
-/** Walking foot: flat and moving back while it carries weight, lifted while it swings forward. */
-function poseFoot(foot: THREE.Object3D, angle: number, bodyY: number): void {
-  const z = STRIDE_UNIT * Math.sin(angle) + 0.012;
-  const swing = Math.max(0, Math.cos(angle));
-  foot.position.z = z;
-  foot.position.y = z * RAMP_SLOPE + 0.052 * swing ** 1.5 - bodyY;
-  foot.rotation.x = -RAMP_PITCH + 0.34 * swing * Math.max(0, -Math.sin(angle + 0.5)) - 0.12 * swing * Math.max(0, Math.sin(angle));
+/** How far the sole goes up when the foot turns on its toes, or on its heel. Metres. */
+export const toeLift = (pitch: number): number => (pitch > 0 ? 0.135 * Math.sin(pitch) : -0.06 * Math.sin(pitch));
+
+/** Set a foot on a ramp that rises before him as the Kevesh does. */
+function climb(foot: THREE.Object3D, side: number, { forward, up, pitch }: typeof tread): void {
+  const z = forward * HALF_STRIDE + 0.012;
+  foot.position.set(side, z * RAMP_SLOPE + 0.045 * up + toeLift(pitch), z);
+  foot.rotation.x = pitch - RAMP_PITCH;
 }
+
+/** A way over the ground, measured out in even parts. Metres, with y up. */
+export class Course {
+  readonly length: number;
+  private readonly count: number;
+  private readonly samples: Float32Array;
+
+  /** `line` is close enough together to be straight from point to point. A closed line ends where it begins. */
+  constructor(line: readonly THREE.Vector3Like[], private readonly closed: boolean, smooth = 0.2) {
+    const along = [0];
+    for (let i = 1; i < line.length; i++) along.push(along[i - 1]! + Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.z - line[i - 1]!.z));
+    this.length = along[along.length - 1]!;
+    const n = this.count = Math.max(2, Math.ceil(this.length / 0.05));
+    const samples = this.samples = new Float32Array((n + 1) * 5);
+    let k = 1;
+    for (let i = 0; i <= n; i++) {
+      const s = (i / n) * this.length;
+      while (k < line.length - 1 && along[k]! < s) k++;
+      const f = along[k]! > along[k - 1]! ? clamp((s - along[k - 1]!) / (along[k]! - along[k - 1]!), 0, 1) : 1;
+      const [a, b] = [line[k - 1]!, line[k]!];
+      samples.set([lerp(a.x, b.x, f), lerp(a.y, b.y, f), lerp(a.z, b.z, f)], i * 5);
+    }
+    // He looks ahead a little, so that he comes round a corner in a curve.
+    const w = Math.max(1, Math.round((smooth / this.length) * n));
+    const index = (i: number): number => (closed ? euclideanModulo(i, n) : clamp(i, 0, n)) * 5;
+    for (let i = 0; i <= n; i++) {
+      const [a, b] = [index(i - w), index(i + w)];
+      const [x, z] = [samples[b]! - samples[a]!, samples[b + 2]! - samples[a + 2]!];
+      const l = Math.hypot(x, z) || 1;
+      samples[i * 5 + 3] = x / l;
+      samples[i * 5 + 4] = z / l;
+    }
+  }
+
+  /** Where a walker is after this many metres. Returns the way he faces: 0 is +Z, and a quarter turn is +X. */
+  at(distance: number, out: V3): number {
+    const { samples, count } = this;
+    const f = (this.closed ? euclideanModulo(distance / this.length, 1) : clamp(distance / this.length, 0, 1)) * count;
+    const i = Math.min(count - 1, Math.floor(f));
+    const g = f - i;
+    const a = i * 5;
+    const b = a + 5;
+    out.set(lerp(samples[a]!, samples[b]!, g), lerp(samples[a + 1]!, samples[b + 1]!, g), lerp(samples[a + 2]!, samples[b + 2]!, g));
+    return Math.atan2(lerp(samples[a + 3]!, samples[b + 3]!, g), lerp(samples[a + 4]!, samples[b + 4]!, g));
+  }
+
+  /** How far along the way the place nearest to (x, z) is. */
+  nearest(x: number, z: number): number {
+    let best = Infinity;
+    let at = 0;
+    for (let i = 0; i <= this.count; i++) {
+      const d = (this.samples[i * 5]! - x) ** 2 + (this.samples[i * 5 + 2]! - z) ** 2;
+      if (d < best) { best = d; at = i; }
+    }
+    return (at / this.count) * this.length;
+  }
+}
+
+/** The way round a ramp: up on the right side, and down on the left. Zevachim 6:3. In metres, +Z up the ramp and +X to the left. */
+export class RampRound {
+  readonly course: Course;
+  constructor(
+    /** Length on the ground. */
+    private readonly length: number,
+    private readonly height: number,
+    /** Distance of both ways from the middle. */
+    lane: number,
+    /** Depth of the turn at each end. */
+    turn = amah(1.6),
+  ) {
+    const line: V3[] = [];
+    const step = (x: number, z: number): void => { line.push(v3(x, this.ground(z), z)); };
+    const [low, high] = [turn + amah(0.1), length - amah(0.1)];
+    const rows = 160;
+    for (let i = 0; i < rows; i++) step(-lane, lerp(low, high, i / rows));
+    for (let i = 0; i < 48; i++) step(-lane * Math.cos((i / 48) * Math.PI), high + turn * Math.sin((i / 48) * Math.PI));
+    for (let i = 0; i < rows; i++) step(lane, lerp(high, low, i / rows));
+    for (let i = 0; i <= 48; i++) step(lane * Math.cos((i / 48) * Math.PI), low - turn * Math.sin((i / 48) * Math.PI));
+    this.course = new Course(line, true);
+  }
+
+  /** Height of the stone, this far up the ramp. Beyond it is the level top of the altar. */
+  ground(z: number): number { return this.height * clamp(z / this.length, 0, 1); }
+}
+
+/** Men who move about, by their group. */
+const walkers = new WeakMap<THREE.Object3D, RampWalk>();
+/** His box is renewed this often, and holds him until the next time. Whoever draws the shadows sees by it that he has moved. */
+const BOX_SECONDS = 0.2;
+
+/**
+ * Takes a climber of `buildKohanim`, or a copy of him, up and down a ramp. The joints of a climber make his steps in
+ * place, and this moves the man along at the pace of those steps, so his feet do not slide.
+ *
+ * His `position` and `rotation.y` stay those of his station, and can be changed at any time: the whole way goes with
+ * them. Only the matrix of the group holds the place where he is now. In the same way the slope is in the matrices of
+ * his feet and not in their positions, so that a copy of his joints on another ramp does not take it over.
+ */
+export class RampWalk {
+  private readonly begin: number;
+  private readonly footL: THREE.Object3D;
+  private readonly footR: THREE.Object3D;
+  private readonly waist: THREE.Object3D;
+  private readonly home: V3;
+  private readonly place = new THREE.Vector3();
+  private readonly seen = new THREE.Vector4(NaN);
+  private readonly turn = new THREE.Quaternion();
+  private readonly euler = new THREE.Euler();
+  private box = NaN;
+  private last = 0;
+
+  /** `left` and `up`: where his station is on the ramp, in metres to the left of its middle and from its foot. */
+  constructor(private readonly figure: THREE.Object3D, private readonly round: RampRound, left: number, up: number) {
+    const joint = (name: string): THREE.Object3D => {
+      const found = figure.getObjectByName(`joint: ${name}`);
+      if (!found) throw new Error(`${figure.name} has no ${name}`);
+      found.matrixAutoUpdate = false;
+      return found;
+    };
+    this.footL = joint('foot L');
+    this.footR = joint('foot R');
+    this.waist = joint('waist');
+    this.home = v3(left, round.ground(up), up);
+    this.begin = round.course.nearest(left, up);
+    figure.matrixAutoUpdate = false;
+    walkers.set(figure, this);
+  }
+
+  /** Where he is at `t`, in the space of his parent. Returns his turn against the way up. */
+  private go(t: number, out: V3): number {
+    const way = this.round.course.at(this.begin + CLIMB_PACE * t, out);
+    out.sub(this.home).applyAxisAngle(Y_AXIS, this.figure.rotation.y).add(this.figure.position);
+    return way;
+  }
+
+  private setFoot(foot: THREE.Object3D, way: number, at: V3): void {
+    const { x, y, z } = foot.position;
+    const s = this.figure.scale.x;
+    const sin = Math.sin(way);
+    const cos = Math.cos(way);
+    const up = at.z + (cos * z - sin * x) * s;
+    const { round } = this;
+    const rise = (round.ground(up + 0.06 * cos) - round.ground(up - 0.06 * cos)) / 0.12;
+    this.turn.setFromAxisAngle(X_AXIS, foot.rotation.x + RAMP_PITCH - Math.atan(rise));
+    this.place.set(x, y - z * RAMP_SLOPE + (round.ground(up) - at.y) / s, z);
+    foot.matrix.compose(this.place, this.turn, foot.scale);
+  }
+
+  /** Call it after the joints are set for `t`. */
+  update(t: number): void {
+    const { figure, place, waist } = this;
+    const { course } = this.round;
+    this.last = t;
+    const way = course.at(this.begin + CLIMB_PACE * t, spot);
+    this.setFoot(this.footL, way, spot);
+    this.setFoot(this.footR, way, spot);
+    // Going down he holds himself upright.
+    this.euler.copy(waist.rotation).x -= 0.07 * (1 - Math.cos(way));
+    waist.matrix.compose(waist.position, this.turn.setFromEuler(this.euler), waist.scale);
+    this.go(t, place);
+    figure.matrix.compose(place, this.turn.setFromAxisAngle(Y_AXIS, figure.rotation.y + way), figure.scale);
+    figure.matrixWorldNeedsUpdate = true;
+    const { x, y, z } = figure.position;
+    const box = Math.floor(t / BOX_SECONDS);
+    const { seen } = this;
+    if (box !== this.box || seen.x !== x || seen.y !== y || seen.z !== z || seen.w !== figure.rotation.y) this.measure();
+  }
+
+  /** The box of the man while he goes through this part of a second, with room for his arms. */
+  measure(): void {
+    const { figure, place } = this;
+    this.box = Math.floor(this.last / BOX_SECONDS);
+    this.seen.set(figure.position.x, figure.position.y, figure.position.z, figure.rotation.y);
+    this.go((this.box + 0.5) * BOX_SECONDS, place);
+    if (figure.parent) place.applyMatrix4(figure.parent.matrixWorld);
+    const box = (figure.userData.worldBounds ??= new THREE.Box3()) as THREE.Box3;
+    const s = figure.scale.x;
+    box.min.set(place.x - 0.95 * s, place.y - 0.35 * s, place.z - 0.95 * s);
+    box.max.set(place.x + 0.95 * s, place.y + 2.2 * s, place.z + 0.95 * s);
+  }
+}
+const spot = new THREE.Vector3();
+const X_AXIS = v3(1, 0, 0);
+const Y_AXIS = v3(0, 1, 0);
 
 // ---------------------------------------------------------------------------
 // Public entry
@@ -5357,7 +5989,7 @@ function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: L
   }
   figure.add(lod, skeleton.root);
   const spec = poseFor(role.activity, role.garment, variant);
-  const motion = { activity: role.activity, skeleton, phase, headPitch: spec.headPitch, joint: spec.joint };
+  const motion = { activity: role.activity, variant, skeleton, phase, headPitch: spec.headPitch, joint: spec.joint, scale: height / MODEL_HEIGHT };
   return { figure, motion, lod, role, variant, look, shadow, finest: FAR.tier };
 }
 
@@ -5379,12 +6011,19 @@ function hydrate(workshop: FigureWorkshop, station: StationFigure, target: numbe
 
 const gadolLook = (wardrobe: Wardrobe): Look => ({ scan: 'gadol', skin: wardrobe.skin.gadol[0]!, beard: 'gadol', build: [1, 1, 1] });
 
-/** Measure the box that the culling and the pointer use. Call it again after a figure has moved. */
+/** Measure the box that the culling and the pointer use. Call it again after a figure has moved. A man on the ramp renews his own. */
 export function updateFigureBounds(figure: THREE.Object3D): void {
   figure.updateWorldMatrix(true, true);
+  const walker = walkers.get(figure);
+  if (walker) return walker.measure();
   // The culling keeps a reference to the box, so it is changed in place.
   const box = (figure.userData.worldBounds ??= new THREE.Box3()) as THREE.Box3;
   box.setFromObject(figure).expandByScalar(0.3);
+  if (figure.userData.activity === 'menorah_tending') {
+    // He goes from one end of the lamps to the other, and can be anywhere on the way now.
+    const way = standFor(6) - standFor(0);
+    box.expandByVector(new THREE.Vector3(way * Math.abs(Math.cos(figure.rotation.y)), 0, way * Math.abs(Math.sin(figure.rotation.y))));
+  }
 }
 
 /**
@@ -5432,6 +6071,8 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   // Reuse the common faces and garments within the FAR pass, then let all
   // intermediate parts go. Neither the workshop nor the cast retains this batch.
   const farBatch = new Sculptor();
+  const climbers: RampWalk[] = [];
+  const kevesh = new RampRound(amah(KEVESH.foot[2] - KEVESH.head[2]), amah(KEVESH.head[1] - KEVESH.foot[1]), amah(3));
   KOHANIM_STATIONS.forEach((station, index) => {
     const variant = seen.get(station.activity) ?? 0;
     seen.set(station.activity, variant + 1);
@@ -5456,6 +6097,10 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     tagSource(figure, gadol ? 'kohen_gadol' : FIGURE_SOURCES[station.activity] ?? (station.garment === 'levi' ? 'leviim_choir' : 'kohen_hedyot'));
     figure.position.set(...meters(station.position));
     figure.rotation.y = station.facing;
+    if (station.activity === 'ascending_ramp') {
+      // He faces north on his way up, so the west is on his left.
+      climbers.push(new RampWalk(figure, kevesh, -amah(station.position[0]), amah(KEVESH.foot[2] - station.position[2])));
+    }
     if (gadol) {
       // The doors are behind him. The lamps of the Menorah, ahead on his left, light his face and the Choshen.
       const glow = new THREE.PointLight(MENORAH_GLOW.color, MENORAH_GLOW.power, MENORAH_GLOW.reach, 2);
@@ -5468,6 +6113,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
 
   const update = (elapsed: number): void => {
     for (const figure of figures) animate(figure.motion, elapsed);
+    for (const climber of climbers) climber.update(elapsed);
   };
   update(0);
   // The culling needs a box that holds each figure in every pose.
