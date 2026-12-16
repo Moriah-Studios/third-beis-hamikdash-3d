@@ -1,0 +1,2236 @@
+/**
+ * Everyday life on Har HaBayis: the ten stations of `data/harHabayisLife.ts`, with all of their people.
+ *
+ * - By day the pilgrims go round, the courts sit, and people give, learn and bring their offerings. At twilight all of
+ *   that is gone. The twenty-four posts of the watch hold torches, and the Ish Har HaBayis goes from post to post.
+ * - Every person is made of a few shared parts, and each part is one `InstancedMesh` for the whole mount. So the number
+ *   of draw calls does not grow with the number of people. Furniture is at most three merged meshes.
+ * - Each era has a plan (`PLANS`) with places that were measured on its own model. Where a model already has the thing
+ *   itself, such as the benches of Lishkas HaGazis in Bayis Sheni, only the people are added.
+ * - A movement is a function of the time alone, so a captured frame can be drawn again. No frame makes new objects.
+ * - Nothing here casts a shadow, because the engine draws the shadow map only when something changes. A soft patch on
+ *   the floor takes its place. No lights are added either: flames and embers only glow.
+ *
+ * Everything is in amos, in a group that has the scale of an amah. A person looks along +Z, so the right hand is at -X.
+ */
+import * as THREE from 'three';
+import { AMAH } from '../data/dimensions';
+import type { TempleEraId } from '../data/eras';
+import { HAR_HABAYIS_STATIONS } from '../data/harHabayisLife';
+import type { HarHabayisStationId } from '../data/harHabayisLife';
+import { SOURCE_MAP } from '../data/sources';
+import type { TimeOfDay } from '../engine/scene';
+import { tagSource } from '../engine/sourceTags';
+import { applyBoxUV } from '../materials/textures';
+import type { MaterialLibrary, MaterialName } from '../materials/textures';
+
+export interface HarHabayisLifeController {
+  readonly group: THREE.Group;
+  setEra(era: TempleEraId): void;
+  /** Twilight shows the watch of the night. Every other hour shows the day. */
+  setTimeOfDay(preset: TimeOfDay): void;
+  setVisible(visible: boolean): void;
+  /** Set everyone for one moment, in seconds. The same time always gives the same picture. */
+  update(elapsed: number): void;
+  dispose(): void;
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+type RGB = readonly [number, number, number];
+type P2 = readonly [number, number];
+type P3 = readonly [number, number, number];
+
+const { clamp, lerp, smoothstep, euclideanModulo } = THREE.MathUtils;
+const { PI, abs, atan2, cos, floor, hypot, max, min, sin, sqrt } = Math;
+const TAU = PI * 2;
+const SOUTH = 0;
+const EAST = PI / 2;
+const NORTH = PI;
+const WEST = -PI / 2;
+const signs = [-1, 1] as const;
+
+const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
+const linear = (hex: number): RGB => {
+  const c = new THREE.Color(hex);
+  return [c.r, c.g, c.b];
+};
+const shade = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+/** A number from 0 to 1 that always belongs to `n`. */
+const chance = (n: number): number => {
+  const x = sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - floor(x);
+};
+const turnTo = (a: number, b: number, k: number): number => a + (euclideanModulo(b - a + PI, TAU) - PI) * k;
+/** 0 outside of the span, 1 inside of it, with soft ends of `soft` seconds. */
+const during = (t: number, from: number, to: number, soft: number): number => smoothstep(t, from, from + soft) * (1 - smoothstep(t, to - soft, to));
+
+// ---------------------------------------------------------------------------
+// Colours
+// ---------------------------------------------------------------------------
+
+const WHITE: RGB = [1, 1, 1];
+const SKIN = linear(0xc99672);
+const DARK_HAIR = linear(0x46311f);
+const WHITE_HAIR = linear(0xe9e5dc);
+const TURBAN = linear(0xe9e1cf);
+const LINEN = linear(0xf1ece0);
+const LEVI = linear(0xd8d3c4);
+const MOURNING = [0x514b46, 0x5d5249, 0x47433f, 0x5a5450].map(linear);
+const MANTLES = [0xe6dfce, 0xd9d0bb, 0xeae5d8, 0xc9c2b2, 0xdad6cc, 0xbfb6a2].map(linear);
+/** Madder, woad, weld, walnut and wool that was not dyed. */
+const DYES = [0xa5563c, 0x5b7391, 0xb98d45, 0x7c5a41, 0xc9b48d, 0x73805a, 0x8c4a4a, 0x4e6274, 0xd5c6a5, 0xa8794f, 0x6d7f8c].map(linear);
+const CEDAR = linear(0x8a5535);
+const FIG = linear(0xa99272);
+const NUT = linear(0x5f4632);
+const TABLE = linear(0x74492c);
+const CLAY = linear(0xb4714a);
+const PARCHMENT = linear(0xe4d3ab);
+const WICKER = linear(0xbf9a5e);
+const BREAD = linear(0xc98d45);
+const SILVER = linear(0xcfd3d6);
+const GOLD = linear(0xf0bd4e);
+const DARK: RGB = [0.012, 0.009, 0.007];
+
+// ---------------------------------------------------------------------------
+// Shapes
+// ---------------------------------------------------------------------------
+
+/** One ring of a body round the Y axis, at height `y`, with half width, half depth and the place of its middle. */
+interface Ring { readonly y: number; readonly w: number; readonly d?: number; readonly z?: number; readonly c?: RGB }
+interface LoftOptions {
+  /** Height at which the last ring closes to a point. */
+  readonly top?: number;
+  readonly topAt?: number;
+  readonly color?: RGB;
+  /** Colour of one corner, by the number of its ring and of its side. Side 0 is in front. */
+  readonly paint?: (ring: number, side: number, color: RGB) => RGB;
+  readonly at?: THREE.Matrix4;
+  /** The lower end is closed as well. */
+  readonly base?: boolean;
+}
+
+const corner = new THREE.Vector3();
+const edge = new THREE.Vector3();
+const other = new THREE.Vector3();
+
+/** Collects triangles, with a normal and a colour at each corner. */
+class Shape {
+  private readonly positions: number[] = [];
+  private readonly normals: number[] = [];
+  private readonly colors: number[] = [];
+  private readonly index: number[] = [];
+
+  get empty(): boolean { return this.index.length === 0; }
+
+  /** Add corners and triangles. The normals follow from the triangles that share a corner. */
+  private patch(points: readonly P3[], triangles: readonly number[], color: (i: number) => RGB, at?: THREE.Matrix4): void {
+    const first = this.positions.length / 3;
+    const placed = points.map((p) => {
+      corner.set(...p);
+      if (at) corner.applyMatrix4(at);
+      return [corner.x, corner.y, corner.z] as const;
+    });
+    const sums = placed.map((): [number, number, number] => [0, 0, 0]);
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [a, b, c] = [placed[triangles[i]!]!, placed[triangles[i + 1]!]!, placed[triangles[i + 2]!]!];
+      edge.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      other.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+      edge.cross(other);
+      for (let k = 0; k < 3; k++) {
+        const sum = sums[triangles[i + k]!]!;
+        sum[0] += edge.x; sum[1] += edge.y; sum[2] += edge.z;
+        this.index.push(first + triangles[i + k]!);
+      }
+    }
+    placed.forEach((p, i) => {
+      this.positions.push(...p);
+      const [x, y, z] = sums[i]!;
+      const l = hypot(x, y, z);
+      this.normals.push(...(l > 1e-9 ? [x / l, y / l, z / l] : [0, 1, 0]));
+      this.colors.push(...color(i));
+    });
+  }
+
+  /** A skin over rings, from the lowest to the highest. */
+  loft(rings: readonly Ring[], sides: number, { top, topAt = 0, color = WHITE, paint, at, base = false }: LoftOptions = {}): this {
+    const points: P3[] = [];
+    const triangles: number[] = [];
+    for (const { y, w, d = w, z = 0 } of rings) {
+      for (let k = 0; k < sides; k++) points.push([w * sin((k / sides) * TAU), y, z + d * cos((k / sides) * TAU)]);
+    }
+    const ring = (j: number, k: number): number => j * sides + (k % sides);
+    for (let j = 0; j + 1 < rings.length; j++) {
+      for (let k = 0; k < sides; k++) triangles.push(ring(j, k), ring(j, k + 1), ring(j + 1, k + 1), ring(j, k), ring(j + 1, k + 1), ring(j + 1, k));
+    }
+    if (top !== undefined) {
+      const last = rings.length - 1;
+      points.push([0, top, topAt]);
+      for (let k = 0; k < sides; k++) triangles.push(ring(last, k), ring(last, k + 1), points.length - 1);
+    }
+    if (base) for (let k = 1; k + 1 < sides; k++) triangles.push(ring(0, 0), ring(0, k + 1), ring(0, k));
+    this.patch(points, triangles, (i) => {
+      // The point at the top comes after the last ring.
+      const j = floor(i / sides);
+      const own = rings[j]?.c ?? color;
+      return paint ? paint(j, i % sides, own) : own;
+    }, at);
+    return this;
+  }
+
+  /** Flat triangles, three corners each, that share nothing. */
+  facets(corners: readonly P3[], color: RGB, at?: THREE.Matrix4): this {
+    this.patch(corners, range(corners.length), () => color, at);
+    return this;
+  }
+
+  /** A cloth over rows of points, from the left to the right of the one who wears it, and from the top down. */
+  sheet(rows: readonly (readonly P3[])[], color: (row: number, i: number) => RGB): this {
+    const n = rows[0]!.length;
+    const triangles = range(rows.length - 1).flatMap((j) => range(n - 1).flatMap((i) => {
+      const a = j * n + i;
+      return [a, a + n, a + n + 1, a, a + n + 1, a + 1];
+    }));
+    this.patch(rows.flat(), triangles, (i) => color(floor(i / n), i % n));
+    return this;
+  }
+
+  quad(a: P3, b: P3, c: P3, d: P3, color: RGB = WHITE, at?: THREE.Matrix4): this {
+    this.patch([a, b, c, d], [0, 1, 2, 0, 2, 3], () => color, at);
+    return this;
+  }
+
+  /** A block that stands on `y0`. Nobody sees the side that it stands on, unless it is asked for. */
+  block(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: RGB = WHITE, at?: THREE.Matrix4, under = false): this {
+    this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], color, at);
+    this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], color, at);
+    this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], color, at);
+    this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], color, at);
+    this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], color, at);
+    if (under) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], color, at);
+    return this;
+  }
+
+  /** Half a ring, open towards -Z. `profile` runs over it from the inner foot to the outer one, as [radius, height]. */
+  halfRing(profile: readonly P2[], parts: number, at?: THREE.Matrix4): this {
+    const on = ([r, y]: P2, i: number): P3 => [r * cos((i / parts) * PI), y, r * sin((i / parts) * PI)];
+    for (let j = 0; j + 1 < profile.length; j++) {
+      const [p, q] = [profile[j]!, profile[j + 1]!];
+      const points = range(parts + 1).flatMap((i) => [on(p, i), on(q, i)]);
+      this.patch(points, range(parts).flatMap((i) => [i * 2, i * 2 + 2, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 1]), () => WHITE, at);
+      if (p[1] !== q[1] || p[1] <= 0) continue;
+      this.quad([q[0], 0, 0], [p[0], 0, 0], [p[0], p[1], 0], [q[0], q[1], 0], WHITE, at);
+      this.quad([-p[0], 0, 0], [-q[0], 0, 0], [-q[0], q[1], 0], [-p[0], p[1], 0], WHITE, at);
+    }
+    return this;
+  }
+
+  /** A round piece of wood between two points. */
+  log(a: P3, b: P3, r: number, color: RGB, sides = 5): this {
+    const way = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const at = new THREE.Matrix4().compose(new THREE.Vector3(...a), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()), new THREE.Vector3(1, 1, 1));
+    const l = way.length();
+    this.loft([{ y: 0, w: r }, { y: l, w: r * 0.94 }], sides, { color, at });
+    const ends = (y: number, up: boolean): void => {
+      const p = range(sides).map((k): P3 => [r * 0.97 * sin((k / sides) * TAU), y, r * 0.97 * cos((k / sides) * TAU)]);
+      const fan = range(sides - 2).flatMap((k) => (up ? [0, k + 1, k + 2] : [0, k + 2, k + 1]));
+      this.patch(p, fan, () => shade(color, 1.55), at);
+    };
+    ends(0, false);
+    ends(l, true);
+    return this;
+  }
+
+  /** `alpha` gives the opacity of each corner, for soft edges. */
+  build(alpha?: (i: number) => number): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    const n = this.positions.length / 3;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
+    const colors = alpha ? range(n).flatMap((i) => [...this.colors.slice(i * 3, i * 3 + 3), alpha(i)]) : this.colors;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, alpha ? 4 : 3));
+    g.setIndex(this.index);
+    return g;
+  }
+}
+
+/** A place, turned about Y. */
+const spot = (x: number, y: number, z: number, yaw = 0, pitch = 0): THREE.Matrix4 =>
+  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')), new THREE.Vector3(1, 1, 1));
+
+// ---------------------------------------------------------------------------
+// The parts of a person
+// ---------------------------------------------------------------------------
+
+/** Folds: every second side of a cloth lies a little in the shade. */
+const folds = (deep: number) => (_: number, side: number, c: RGB): RGB => shade(c, side % 2 ? 1 - deep : 1);
+
+/** A robe with a sash, from the hem to the neck. */
+function robeShape(): THREE.BufferGeometry {
+  const sash: RGB = [0.5, 0.27, 0.25];
+  return new Shape()
+    .loft([{ y: 0.03, w: 0.47, d: 0.43, c: shade(WHITE, 0.72) }, { y: 1.02, w: 0.39, d: 0.34, c: shade(WHITE, 0.9) }, { y: 1.9, w: 0.335, d: 0.26, c: shade(WHITE, 0.86) }], 7, { paint: folds(0.2) })
+    .loft([{ y: 1.88, w: 0.35, d: 0.275 }, { y: 2.08, w: 0.35, d: 0.275 }], 7, { color: sash })
+    .loft([{ y: 2.06, w: 0.335, d: 0.265, c: shade(WHITE, 0.92) }, { y: 2.66, w: 0.415, d: 0.255 }], 7, { paint: folds(0.1), top: 3.06 })
+    .build();
+}
+
+/** An elder on a bench, wrapped in his mantle. The bench is an amah high, and the origin is on the floor below him. */
+function seatedShape(): THREE.BufferGeometry {
+  const hem: RGB = [0.5, 0.55, 0.74];
+  // From the hips over the knees to the feet, with a fold between the knees.
+  const rows: readonly P3[] = [[0.46, 1.12, 0.1], [0.45, 1.23, 0.5], [0.43, 1.06, 0.7], [0.45, 0.3, 0.74]];
+  const line = ([w, y, z]: P3): P3[] => [[-w, y, z], [0, y - 0.06, z - 0.05], [w, y, z]];
+  const [hip, knee, shin, band] = rows as [P3, P3, P3, P3];
+  const foot: P3 = [0.48, 0.04, 0.79];
+  const at = (s: number, [w, y, z]: P3): P3 => [s * w, y, z];
+  const shape = new Shape()
+    .loft([{ y: 0.96, w: 0.5, d: 0.36, z: -0.04, c: shade(WHITE, 0.8) }, { y: 1.95, w: 0.47, d: 0.3, z: -0.08 }], 6, { paint: folds(0.12), top: 2.62, topAt: -0.06 })
+    .sheet(rows.map(line), (_, i) => shade(WHITE, i === 1 ? 0.8 : 0.97))
+    .quad(at(-1, foot), at(1, foot), at(1, band), at(-1, band), hem);
+  for (const s of signs) {
+    const side: P3[] = [[s * 0.46, 0.04, 0.1], at(s, foot), at(s, shin), at(s, hip)];
+    const [a, b, c, d] = (s < 0 ? side : [side[1], side[0], side[3], side[2]]) as [P3, P3, P3, P3];
+    shape.quad(a, b, c, d, shade(WHITE, 0.72)).facets(s < 0 ? [at(s, hip), at(s, shin), at(s, knee)] : [at(s, shin), at(s, hip), at(s, knee)], shade(WHITE, 0.8));
+  }
+  return shape.build();
+}
+
+/** One who sits on the ground with his legs crossed below the robe. */
+function groundedShape(): THREE.BufferGeometry {
+  return new Shape()
+    .loft([
+      { y: 0.03, w: 0.74, d: 0.62, z: 0.14, c: shade(WHITE, 0.7) }, { y: 0.34, w: 0.68, d: 0.54, z: 0.12 },
+      { y: 0.52, w: 0.45, d: 0.36, c: shade(WHITE, 0.78) }, { y: 1.18, w: 0.46, d: 0.29, z: -0.04 },
+    ], 5, { top: 1.74, topAt: -0.03 })
+    .build();
+}
+
+const NECK: Ring = { y: -0.08, w: 0.135, d: 0.15, z: 0.01 };
+/** Only a face without a beard shows it. */
+const JAW: Ring = { y: 0.08, w: 0.165, d: 0.19, z: 0.03 };
+const BROW: Ring = { y: 0.34, w: 0.195, d: 0.205, z: 0.02 };
+
+/** A head on its neck. The origin is the pit of the neck. */
+function headShape(hair: RGB, { beard, turban }: { beard: number; turban: boolean }): THREE.BufferGeometry {
+  const shape = new Shape();
+  // The back of the head is hair, and the brow is in the shade of the cloth above it.
+  const back = (side: number): boolean => side > 1 && side < 5;
+  if (turban) {
+    shape.loft([NECK, BROW], 6, { paint: (ring, side) => (ring && back(side) ? hair : shade(SKIN, ring ? 0.72 : 0.82)) })
+      .loft([{ y: 0.32, w: 0.235, d: 0.25, z: 0.01, c: shade(TURBAN, 0.8) }, { y: 0.48, w: 0.258, d: 0.268, z: 0 }], 6, { color: TURBAN, paint: folds(0.09), top: 0.68, topAt: -0.02 });
+  } else {
+    const crown: Ring = { y: 0.49, w: 0.15, d: 0.165, z: -0.01 };
+    shape.loft([NECK, JAW, BROW, crown], 6, { paint: (ring, side) => shade(SKIN, ring === 0 ? 0.82 : back(side) ? 0.9 : 0.98), top: 0.56, topAt: -0.02 });
+  }
+  shape.facets([[-0.042, 0.15, 0.2], [0, 0.15, 0.272], [0, 0.3, 0.215], [0, 0.15, 0.272], [0.042, 0.15, 0.2], [0, 0.3, 0.215]], shade(SKIN, 1.05));
+  if (beard) {
+    const tip: P3 = [0, 0.06 - beard, 0.235];
+    const mouth: P3 = [0, 0.13, 0.245];
+    for (const s of signs) {
+      const cheek: P3 = [s * 0.16, 0.2, 0.135];
+      const jaw: P3 = [s * 0.14, 0.0, 0.05];
+      shape.facets(s < 0 ? [cheek, tip, mouth, jaw, tip, cheek] : [mouth, tip, cheek, cheek, tip, jaw], hair);
+    }
+  }
+  return shape.build();
+}
+
+/** From the shoulder at y = 0 to the elbow at y = 1. */
+const upperArmShape = (): THREE.BufferGeometry => new Shape().loft([{ y: -0.03, w: 0.125 }, { y: 1.02, w: 0.135, c: shade(WHITE, 0.93) }], 4).build();
+/** From the elbow to the wrist, in a wide sleeve. */
+const sleeveShape = (): THREE.BufferGeometry => new Shape().loft([{ y: -0.05, w: 0.13, c: shade(WHITE, 0.95) }, { y: 0.86, w: 0.175, c: shade(WHITE, 0.82) }], 5).build();
+const handShape = (): THREE.BufferGeometry => new Shape().loft([{ y: 0.78, w: 0.062, d: 0.05 }, { y: 1.06, w: 0.085, d: 0.045 }], 3, { color: SKIN, top: 1.3 }).build();
+
+function shoeShape(): THREE.BufferGeometry {
+  const c = linear(0x6b4a30);
+  const [l, r, t]: [P3, P3, P3] = [[-0.095, 0.015, -0.14], [0.095, 0.015, -0.14], [0, 0.2, -0.1]];
+  const [a, b, n]: [P3, P3, P3] = [[-0.1, 0.015, 0.2], [0.1, 0.015, 0.2], [0, 0.03, 0.37]];
+  return new Shape().facets([l, a, t, t, b, r, a, b, t, r, l, t, a, n, b].map((p, i) => (i > 11 && p === t ? n : p)), c).facets([a, n, t, n, b, t], shade(c, 1.2)).build();
+}
+
+// ---------------------------------------------------------------------------
+// Layers: one instanced mesh for each part
+// ---------------------------------------------------------------------------
+
+const LAYERS = [
+  'robe', 'seated', 'grounded', 'man', 'elder', 'shorn', 'bare', 'arm', 'sleeve', 'hand', 'shoe', 'patch',
+  'rod', 'cage', 'basket', 'cup', 'flame', 'glow', 'steam',
+] as const;
+type LayerName = (typeof LAYERS)[number];
+/** These follow another layer, instance by instance, and read the same matrices. */
+const FOLLOWS: Partial<Record<LayerName, LayerName>> = { patch: 'robe', hand: 'sleeve' };
+
+/** The matrices of one layer, as the numbers that the GPU gets. */
+type Matrices = Float32Array;
+
+/** A woven cage with two doves, whose heads look out at the top. The hands hold it at its middle. */
+function cageShape(): THREE.BufferGeometry {
+  const shape = new Shape().loft([{ y: -0.36, w: 0.34 }, { y: -0.3, w: 0.42 }, { y: 0.12, w: 0.43 }, { y: 0.34, w: 0.26 }], 8, {
+    color: WICKER, base: true, paint: (ring, side, c) => shade(c, (side + ring) % 2 ? 0.42 : 1),
+  });
+  for (const s of signs) shape.loft([{ y: 0.2, w: 0.12, d: 0.15, z: 0.02 }, { y: 0.44, w: 0.075, d: 0.09, z: 0.06 }], 5, { color: linear(0xe9e6e0), top: 0.56, topAt: 0.07, at: spot(s * 0.12, 0, 0, s * 0.5) });
+  return shape.build();
+}
+
+function loavesShape(): THREE.BufferGeometry {
+  const shape = new Shape().loft([{ y: -0.2, w: 0.34 }, { y: 0.12, w: 0.48 }], 8, { color: WICKER, base: true, paint: (ring, side, c) => shade(c, (side + ring) % 2 ? 0.55 : 1) });
+  const spots: readonly P3[] = [[0, 0.16, 0], [0.24, 0.08, 0.1], [-0.2, 0.08, 0.18], [0.06, 0.08, -0.25], [-0.24, 0.08, -0.12]];
+  spots.forEach(([x, y, z], i) => shape.loft([{ y: -0.06, w: 0.17, c: shade(BREAD, 0.7) }, { y: 0.05, w: 0.18 }], 5, { color: shade(BREAD, 0.9 + 0.06 * i), top: 0.13, at: spot(x, y, z, i) }));
+  return shape.build();
+}
+
+/** A round of triangles that is strong in the middle and gone at the rim. */
+function softDisc(r: number, parts: number, color: RGB, rim: RGB = color): Shape {
+  return new Shape().loft([{ y: 0, w: r, c: rim }], parts, { top: 0, color, paint: (_ring, _side, c) => c });
+}
+
+function layerShape(name: LayerName): THREE.BufferGeometry {
+  switch (name) {
+    case 'robe': return robeShape();
+    case 'seated': return seatedShape();
+    case 'grounded': return groundedShape();
+    case 'man': return headShape(DARK_HAIR, { beard: 0.2, turban: true });
+    case 'elder': return headShape(WHITE_HAIR, { beard: 0.44, turban: true });
+    case 'shorn': return headShape(DARK_HAIR, { beard: 0.2, turban: false });
+    case 'bare': return headShape(SKIN, { beard: 0, turban: false });
+    case 'arm': return upperArmShape();
+    case 'sleeve': return sleeveShape();
+    case 'hand': return handShape();
+    case 'shoe': return shoeShape();
+    // The middle of a disc is its last corner.
+    case 'patch': return softDisc(0.82, 8, [0, 0, 0]).build((i) => (i < 8 ? 0 : 0.5)).translate(0, 0.06, 0);
+    case 'rod': return new Shape().log([0, 0, 0], [0, 1, 0], 1, shade(WHITE, 0.62), 6).build();
+    case 'cage': return cageShape();
+    case 'basket': return loavesShape();
+    case 'cup': return new Shape().loft([{ y: -0.5, w: 0.62 }, { y: 0, w: 1 }, { y: 0.5, w: 0.8 }], 6, { top: 0.42, base: true }).build();
+    case 'flame': return new Shape().loft([{ y: 0, w: 0.05, c: [2.4, 0.75, 0.12] }, { y: 0.17, w: 0.15, c: [3.2, 1.45, 0.34] }, { y: 0.44, w: 0.095, c: [2.6, 0.8, 0.1] }], 6, { top: 0.86, color: [1.1, 0.2, 0.02] }).build();
+    case 'glow': return softDisc(1, 12, [0.34, 0.15, 0.045], [0, 0, 0]).build();
+    case 'steam': {
+      // Three upright discs through one axis. Those that one sees from the edge become a thin wisp.
+      const puff = new Shape();
+      for (const turn of [0, 1, 2]) puff.loft([{ y: 0, w: 1 }], 7, { top: 0, at: spot(0, 0, 0, (turn * PI) / 3, PI / 2) });
+      return puff.build((i) => (i % 8 < 7 ? 0 : 0.11));
+    }
+  }
+}
+
+/** What lies on the ground or shines: light without depth. */
+const glowing = (name: string, blending: THREE.Blending, more: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial =>
+  new THREE.MeshBasicMaterial({ name, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending, ...more });
+
+/** Stock materials only, so that no shader is compiled which the engine does not have already. */
+function makeMaterials(): Record<'cloth' | 'matte' | 'metal' | 'patch' | 'fire' | 'steam', THREE.Material> {
+  // Two sides in one pass. A second pass for each would double its draw calls.
+  const flat = { side: THREE.DoubleSide, forceSinglePass: true } as const;
+  return {
+    cloth: new THREE.MeshStandardMaterial({ name: 'har-habayis-cloth', vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
+    matte: new THREE.MeshStandardMaterial({ name: 'har-habayis-props', vertexColors: true, roughness: 0.82, metalness: 0 }),
+    metal: new THREE.MeshStandardMaterial({ name: 'har-habayis-metal', vertexColors: true, roughness: 0.3, metalness: 1 }),
+    patch: glowing('har-habayis-patch', THREE.NormalBlending, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    fire: glowing('har-habayis-fire', THREE.AdditiveBlending, flat),
+    steam: glowing('har-habayis-steam', THREE.NormalBlending, flat),
+  };
+}
+
+const MATERIAL_OF: Record<LayerName, keyof ReturnType<typeof makeMaterials>> = {
+  robe: 'cloth', seated: 'cloth', grounded: 'cloth', man: 'matte', elder: 'matte', shorn: 'matte', bare: 'matte', arm: 'cloth', sleeve: 'cloth',
+  hand: 'matte', shoe: 'matte', patch: 'patch', rod: 'matte', cage: 'matte', basket: 'matte', cup: 'metal', flame: 'fire', glow: 'fire', steam: 'steam',
+};
+
+// ---------------------------------------------------------------------------
+// The pose of one person. One record is enough, because they are set one after another.
+// ---------------------------------------------------------------------------
+
+type Body = 'robe' | 'seated' | 'grounded';
+type Head = 'man' | 'elder' | 'shorn' | 'bare';
+
+const pose = {
+  x: 0, y: 0, z: 0, yaw: 0,
+  /** How far the body leans forward and to the left, in amos for each amah of its height. The feet stay. */
+  lean: 0, side: 0,
+  /** Turn, nod and tilt of the head. */
+  twist: 0, nod: 0, tilt: 0,
+  /** Places of the right and the left hand, in the space of the person. */
+  rx: 0, ry: 0, rz: 0, lx: 0, ly: 0, lz: 0,
+  /** Share of the full pace, number of double steps, and how far a foot goes ahead. */
+  go: 0, steps: 0, reach: 0.42,
+};
+
+/** Ground that a walker covers with a step of each foot, for a reach of 0.42 amah. A foot is on the ground for 0.6 of that. */
+const PAIR = (2 * 0.42) / 0.6;
+
+/** Joints of each kind of body: half the breadth of the shoulders, their height and depth, and the pit of the neck. */
+const JOINTS: Record<Body, { readonly wide: number; readonly shoulder: number; readonly back: number; readonly neck: number; readonly neckAt: number; readonly tall: number }> = {
+  robe: { wide: 0.35, shoulder: 2.66, back: 0, neck: 2.96, neckAt: 0.02, tall: 3.65 },
+  seated: { wide: 0.37, shoulder: 2.1, back: -0.07, neck: 2.5, neckAt: -0.04, tall: 3.2 },
+  grounded: { wide: 0.35, shoulder: 1.26, back: -0.03, neck: 1.62, neckAt: 0, tall: 2.3 },
+};
+const UPPER = 0.68;
+const FORE = 0.72;
+
+/** The frame of the person who is being set: the three axes, the origin and the size. The Y axis leans with the body. */
+const frame = { xx: 1, xz: 0, yx: 0, yy: 1, yz: 0, zx: 0, zz: 1, x: 0, y: 0, z: 0, size: 1 };
+/** A place. It is an array of numbers, because a number in the field of an object is a new object each time it is written. */
+type Spot = Float64Array;
+/** Places that are written anew for each part: any one, and the joints of an arm. */
+const out: Spot = new Float64Array(3);
+const shoulder: Spot = new Float64Array(3);
+const elbow: Spot = new Float64Array(3);
+const wrist: Spot = new Float64Array(3);
+
+/** Take a place from the space of the person to the space of the mount. */
+function lift(p: Spot): void {
+  const f = frame;
+  const x = p[0]!;
+  const y = p[1]!;
+  const z = p[2]!;
+  p[0] = f.x + (f.xx * x + f.yx * y + f.zx * z) * f.size;
+  p[1] = f.y + f.yy * y * f.size;
+  p[2] = f.z + (f.xz * x + f.yz * y + f.zz * z) * f.size;
+}
+function toMount(x: number, y: number, z: number, to = out): void {
+  to[0] = x; to[1] = y; to[2] = z;
+  lift(to);
+}
+
+const long = (x: number, y: number, z: number): number => sqrt(x * x + y * y + z * z);
+
+/** One axis of a matrix, or its place. The last number of each is 0, and that of the place is 1. */
+function column(m: Matrices, o: number, x: number, y: number, z: number): void {
+  m[o] = x; m[o + 1] = y; m[o + 2] = z;
+}
+
+/** A thing that stands upright at a place of the mount, turned about Y. */
+function upright(m: Matrices, slot: number, p: Spot, yaw: number, wide: number, high = wide): void {
+  const c = cos(yaw) * wide;
+  const s = sin(yaw) * wide;
+  const o = slot * 16;
+  column(m, o, c, 0, -s);
+  column(m, o + 4, 0, high, 0);
+  column(m, o + 8, s, 0, c);
+  column(m, o + 12, p[0]!, p[1]!, p[2]!);
+}
+/** The place, as an array. */
+function spotAt(x: number, y: number, z: number): Spot {
+  out[0] = x; out[1] = y; out[2] = z;
+  return out;
+}
+
+/** A part whose Y axis runs from one point of the mount to another. `wide` is its size across, for a person of size 1. */
+function span(m: Matrices, slot: number, a: Spot, b: Spot, wide: number): void {
+  const thick = wide * frame.size;
+  const yx = b[0]! - a[0]!;
+  const yy = b[1]! - a[1]!;
+  const yz = b[2]! - a[2]!;
+  const l = max(1e-5, long(yx, yy, yz));
+  // The axis across is level, or along the shoulders where the part stands upright.
+  let cx = yz;
+  let cz = -yx;
+  let cl = long(cx, 0, cz);
+  if (cl < l * 0.02) { cx = frame.xx; cz = frame.xz; cl = 1; }
+  cx = (cx / cl) * thick;
+  cz = (cz / cl) * thick;
+  // x × y / |y|
+  const o = slot * 16;
+  column(m, o, cx, 0, cz);
+  column(m, o + 4, yx, yy, yz);
+  column(m, o + 8, (-cz * yy) / l, (cz * yx - cx * yz) / l, (cx * yy) / l);
+  column(m, o + 12, a[0]!, a[1]!, a[2]!);
+}
+
+// ---------------------------------------------------------------------------
+// Ways
+// ---------------------------------------------------------------------------
+
+/** A point of a way. `steps` is the number of stairs between the point before and this one. */
+interface Point { readonly x: number; readonly z: number; readonly y: number; readonly steps?: number }
+
+/** Where a walker is. One is enough for all. */
+const trip = {
+  x: 0, y: 0, z: 0, yaw: 0, go: 0, steps: 0,
+  /** The stop where he is, or -1, with the seconds since he came and the seconds that he stays. */
+  halt: -1, since: 0, stay: 1,
+  /** The stop where he was last. */
+  last: 0,
+};
+const look = { x: 0, y: 0, z: 0 };
+
+/** A line over the ground with round corners, as a table of points that lie equally far apart. */
+class Course {
+  readonly length: number;
+  private readonly gap: number;
+  private readonly count: number;
+  private readonly table: Float32Array;
+
+  constructor(points: readonly Point[], private readonly closed: boolean, radius: number) {
+    const line: [number, number, number, number][] = [];
+    const add = (x: number, y: number, z: number): void => {
+      const last = line.at(-1);
+      const l = last ? hypot(x - last[0], z - last[2]) : 0;
+      if (!last || l > 1e-6) line.push([x, y, z, (last?.[3] ?? 0) + l]);
+    };
+    const n = points.length;
+    const legs = closed ? n : n - 1;
+    const point = (i: number): Point => points[euclideanModulo(i, n)]!;
+    const legLength = (i: number): number => hypot(point(i + 1).x - point(i).x, point(i + 1).z - point(i).z);
+    const cut = (i: number): number => {
+      if (!closed && (i <= 0 || i >= n - 1)) return 0;
+      const [a, b, c] = [point(i - 1), point(i), point(i + 1)];
+      // At the head and the foot of stairs the corner stays where it is, so that no stair is cut short.
+      if (b.steps || c.steps) return 0;
+      const bend = abs(turnTo(0, atan2(c.x - b.x, c.z - b.z) - atan2(b.x - a.x, b.z - a.z), 1));
+      return bend < 0.02 ? 0 : min(radius, legLength(i - 1) / 2, legLength(i) / 2);
+    };
+    for (let i = 0; i < legs; i++) {
+      const [a, b] = [point(i), point(i + 1)];
+      const l = legLength(i);
+      const [from, to] = [cut(i) / l, 1 - cut(i + 1) / l];
+      const pieces = b.steps || a.y !== b.y ? max(1, Math.ceil(l / 0.06)) : 1;
+      for (let j = 0; j <= pieces; j++) {
+        const f = lerp(from, to, j / pieces);
+        // Each part of the way ends at the edge of a stair. One comes up just before the edge, and goes down just after it.
+        const stairs = b.steps ?? 0;
+        const stair = floor(f * stairs + 1e-6);
+        const past = f * stairs + 1e-6 - stair;
+        const rise = stairs ? (stair + (b.y > a.y ? smoothstep(past, 0.5, 1) : smoothstep(past, 0, 0.5))) / stairs : f;
+        add(lerp(a.x, b.x, f), lerp(a.y, b.y, min(1, rise)), lerp(a.z, b.z, f));
+      }
+      const r = cut(i + 1);
+      if (!r) continue;
+      const c = point(i + 2);
+      const next = legLength(i + 1);
+      for (let j = 1; j < 10; j++) {
+        const u = j / 10;
+        const [p, q] = [((1 - u) ** 2 * r) / l, (u * u * r) / next];
+        add(b.x + (a.x - b.x) * p + (c.x - b.x) * q, b.y, b.z + (a.z - b.z) * p + (c.z - b.z) * q);
+      }
+    }
+    if (closed) add(line[0]![0], line[0]![1], line[0]![2]);
+    this.length = line.at(-1)![3];
+    this.count = max(2, Math.ceil(this.length / (points.some((p) => p.steps) ? 0.12 : 0.4)));
+    this.gap = this.length / this.count;
+    this.table = new Float32Array((this.count + 1) * 3);
+    for (let i = 0, j = 0; i <= this.count; i++) {
+      const s = min(this.length, i * this.gap);
+      while (j + 2 < line.length && line[j + 1]![3] < s) j++;
+      const [a, b] = [line[j]!, line[j + 1]!];
+      const u = clamp((s - a[3]) / (b[3] - a[3]), 0, 1);
+      for (let k = 0; k < 3; k++) this.table[i * 3 + k] = lerp(a[k]!, b[k]!, u);
+    }
+  }
+
+  private place(s: number, to: { x: number; y: number; z: number }): void {
+    const at = (this.closed ? euclideanModulo(s, this.length) : clamp(s, 0, this.length)) / this.gap;
+    const i = min(this.count - 1, floor(at));
+    const u = at - i;
+    const { table } = this;
+    to.x = lerp(table[i * 3]!, table[i * 3 + 3]!, u);
+    to.y = lerp(table[i * 3 + 1]!, table[i * 3 + 4]!, u);
+    to.z = lerp(table[i * 3 + 2]!, table[i * 3 + 5]!, u);
+  }
+
+  /** Write the place after `s` amos into `trip`, with the way that one looks there. */
+  at(s: number): void {
+    this.place(s - 0.45, look);
+    const { x, z } = look;
+    this.place(s + 0.45, look);
+    trip.yaw = atan2(look.x - x, look.z - z);
+    this.place(s, trip);
+  }
+}
+
+/** Ground that one covers in `t` seconds of a walk that takes `whole` seconds, with a soft start and end. */
+function paced(t: number, whole: number, speed: number): number {
+  const soft = min(0.7, whole / 2);
+  if (t <= 0) return 0;
+  if (t >= whole) return speed * (whole - soft);
+  if (t < soft) return (speed * t * t) / (2 * soft);
+  if (t > whole - soft) return speed * (whole - soft) - (speed * (whole - t) ** 2) / (2 * soft);
+  return speed * (t - soft / 2);
+}
+const paceAt = (t: number, whole: number): number => clamp(min(t, whole - t) / min(0.7, whole / 2), 0, 1);
+
+/** A point where one may stop for `stay` seconds and turn to `face`. */
+interface Stop extends Point { readonly stay?: number; readonly face?: number }
+
+/** A round with stops. It begins at the first stop and comes back to it. */
+class Errand {
+  readonly period: number;
+  private readonly halts: { readonly from: number; readonly stay: number; readonly x: number; readonly y: number; readonly z: number; readonly come: number; readonly face: number; readonly leave: number }[] = [];
+  private readonly legs: { readonly from: number; readonly whole: number; readonly course: Course; readonly ground: number }[] = [];
+
+  constructor(stops: readonly Stop[], private readonly speed: number) {
+    let time = 0;
+    let ground = 0;
+    const n = stops.length;
+    const heads: { leave: number; come: number }[] = [];
+    const where = stops.map((s, i) => (s.stay === undefined ? -1 : i)).filter((i) => i >= 0);
+    where.forEach((i, k) => {
+      const to = where[k + 1] ?? n;
+      const course = new Course(range(to - i + 1).map((j) => stops[(i + j) % n]!), false, 1.6);
+      const { stay = 0, x, y, z } = stops[i]!;
+      course.at(0);
+      const leave = trip.yaw;
+      course.at(course.length);
+      heads.push({ leave, come: trip.yaw });
+      this.halts.push({ from: time, stay, x, y, z, come: 0, face: stops[i]!.face ?? leave, leave });
+      time += stay;
+      const whole = course.length / speed + 0.7;
+      this.legs.push({ from: time, whole, course, ground });
+      time += whole;
+      ground += course.length;
+    });
+    this.halts = this.halts.map((h, k) => ({ ...h, come: heads[(k + heads.length - 1) % heads.length]!.come }));
+    this.period = time;
+  }
+
+  /** Seconds from the start of the round until one comes to stop `i`. */
+  arrival(i: number): number { return this.halts[i]!.from; }
+
+  at(t: number): void {
+    const time = euclideanModulo(t, this.period);
+    for (let i = 0; i < this.halts.length; i++) {
+      const h = this.halts[i]!;
+      const leg = this.legs[i]!;
+      trip.last = i;
+      if (time < leg.from) {
+        trip.x = h.x; trip.y = h.y; trip.z = h.z;
+        trip.halt = i; trip.since = time - h.from; trip.stay = h.stay;
+        trip.go = 0; trip.steps = leg.ground / PAIR;
+        const turn = min(1.3, h.stay / 2);
+        trip.yaw = turnTo(turnTo(h.come, h.face, smoothstep(trip.since, 0, turn)), h.leave, smoothstep(trip.since, h.stay - turn, h.stay));
+        return;
+      }
+      if (time < leg.from + leg.whole || i === this.halts.length - 1) {
+        const since = time - leg.from;
+        const s = paced(since, leg.whole, this.speed);
+        leg.course.at(s);
+        trip.halt = -1; trip.since = since; trip.stay = leg.whole;
+        trip.go = paceAt(since, leg.whole); trip.steps = (leg.ground + s) / PAIR;
+        return;
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Where everything stands in each era
+// ---------------------------------------------------------------------------
+
+/** A place on the mount, and the way that its own +Z looks. */
+interface Place { readonly x: number; readonly y: number; readonly z: number; readonly turn: number }
+/** A post: its place, where the guard looks, and the number of Kohanim at the end of a list. */
+type Post = readonly [x: number, y: number, z: number, yaw: number];
+
+interface Plan {
+  /** The circuit of the pilgrims, from west to east and from north to south. They go round it to the right. */
+  readonly circuit?: { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number; readonly y: number };
+  /** Slabs over the stream, [west, east]. The stream runs along z = 3. */
+  readonly bridges?: readonly P2[];
+  /** `built`: the model has the chamber with its benches. There the seats are closer, and nobody sits in the half that belongs to the Azarah. */
+  readonly sanhedrin?: Place & { readonly built?: boolean };
+  readonly courts?: readonly Place[];
+  /** A row of chests that faces the tables. `built`: the places of the chests that the model has, along the row. */
+  readonly chests?: Place & { readonly built?: readonly number[] };
+  readonly wood?: Place & { readonly built?: boolean; readonly way: readonly Stop[] };
+  /** `built`: the places of the pots that the model has. */
+  readonly nazir?: Place & { readonly built?: readonly P2[] };
+  /** Where the Metzora stands at the gate. The Kohen stands opposite him, inside. */
+  readonly threshold: Place & { readonly inside: number };
+  /** The table of the Sotah, with the Kohen before it. */
+  readonly sotah: Place;
+  /** The way of those who bring birds and loaves. The second stop is at the gate, where the Kohen takes them. */
+  readonly offerings: { readonly way: readonly Stop[]; readonly kohen: Place };
+  readonly circles: readonly Place[];
+  /** Twenty-one posts of the Levi'im and then three of the Kohanim. Middos 1:1. */
+  readonly posts: readonly Post[];
+  /** The round of the Ish Har HaBayis. */
+  readonly round: readonly Point[];
+}
+
+const anchorOf = (id: HarHabayisStationId, turn: number): Place => {
+  const [x, y, z] = HAR_HABAYIS_STATIONS.find((s) => s.id === id)!.anchorAmos;
+  return { x, y, z, turn };
+};
+const level = (y: number) => (x: number, z: number, more: Partial<Stop> = {}): Stop => ({ x, y, z, ...more });
+const loopOf = (x0: number, x1: number, z: number, y: number): Point[] => [{ x: x1, y, z }, { x: x1, y, z: -z }, { x: x0, y, z: -z }, { x: x0, y, z }];
+
+const thirdCourt = level(0);
+const thirdAzarah = level(4);
+
+const THIRD: Plan = {
+  circuit: { x0: 122, x1: 190, z0: -56, z1: 24, y: 0 },
+  bridges: [[112.6, 127.4], [184.6, 197]],
+  sanhedrin: anchorOf('har_sanhedrin_71', SOUTH),
+  courts: [anchorOf('har_courts_23', EAST), { x: 108, y: 0, z: -27, turn: WEST }],
+  chests: anchorOf('har_thirteen_shofaros', SOUTH),
+  wood: {
+    ...anchorOf('har_wood_chamber', SOUTH),
+    // Out to the northern gate of the inner court, up its eight stairs, and back.
+    way: [
+      thirdCourt(71.2, -71, { stay: 5, face: NORTH }), thirdCourt(71, -67), thirdCourt(66, -67), thirdCourt(62, -82), thirdCourt(30, -113), thirdCourt(0, -113), thirdCourt(0, -109),
+      thirdAzarah(0, -101, { steps: 8 }), thirdAzarah(0, -96, { stay: 4, face: SOUTH }), thirdAzarah(0, -101), thirdCourt(0, -109, { steps: 8 }),
+      thirdCourt(0, -117), thirdCourt(34, -117), thirdCourt(64, -86), thirdCourt(66.5, -66), thirdCourt(71.2, -66),
+    ],
+  },
+  nazir: anchorOf('har_nazir_chamber', SOUTH),
+  threshold: { ...anchorOf('har_metzora_nikanor', WEST), inside: 2.15 },
+  sotah: anchorOf('har_sotah_kinnim', NORTH),
+  offerings: {
+    way: [
+      thirdCourt(110.4, -1.4, { stay: 3, face: WEST }), thirdCourt(109, -1.4), thirdAzarah(101, -1.4, { steps: 8 }), thirdAzarah(60, -1.2), thirdAzarah(51.7, -0.4, { stay: 6, face: WEST }),
+      thirdAzarah(54, 1.1), thirdAzarah(62, 1.1), thirdAzarah(101, 0), thirdCourt(109, 0, { steps: 8 }), thirdCourt(110.4, -0.1),
+    ],
+    kohen: { x: 49.3, y: 4, z: -0.4, turn: EAST },
+  },
+  circles: [anchorOf('har_torah_porticoes', WEST), { x: 211, y: 0.1, z: -128, turn: WEST }],
+  posts: [
+    // Five at the gates of Har HaBayis. The Third has three gates, so the wider approaches have two.
+    [198.2, 0, -8.8, WEST], [198.2, 0, 8.8, WEST], [8.8, 0, -198.2, SOUTH], [-8.8, 0, 198.2, NORTH], [8.8, 0, 198.2, NORTH],
+    // Four at its corners, within.
+    [208, 0.1, -196.5, -0.8], [208, 0.1, 196.5, -2.35], [-208, 0, -196.5, 0.8], [-208, 0, 196.5, 2.35],
+    // Five at the gates of the inner court, and four at its corners, outside.
+    [110.6, 0, -8.8, EAST], [110.6, 0, 8.8, EAST], [8.8, 0, -110.6, NORTH], [-8.8, 0, 110.6, SOUTH], [8.8, 0, 110.6, SOUTH],
+    [57.6, 0, -57.6, 2.35], [57.6, 0, 57.6, 0.8], [-46.4, 0, -57.6, NORTH], [-46.4, 0, 57.6, SOUTH],
+    // One at the chamber of the offerings, one at the chamber of the curtain, and one behind the Kapores.
+    [-46.4, 0, -75, EAST], [-46.4, 0, 75, EAST], [-153, 0.1, 0, WEST],
+    // The Kohanim: Beis Avtinas, Beis HaNitzotz and Beis HaMoked.
+    [-8.8, 4, -44.8, SOUTH], [8.8, 4, -44.8, SOUTH], [8.8, 4, 44.8, NORTH],
+  ],
+  // Past the eastern gate, the two eastern corners of the inner court, and its gate.
+  round: [
+    ...[[195, 62], [195, 7.2]], ...[[195, -1.2], [195, -62], [62, -62], [62, -17], [114.6, -17], [114.6, -1.2]], ...[[114.6, 7.2], [114.6, 17], [62, 17], [62, 62]],
+  ].map(([x, z]) => thirdCourt(x!, z!)),
+};
+
+const SHENI_NASHIM = level(6.04);
+
+/** Posts round the Chel, in the two phases of Bayis Sheni: five at the gates, four at the corners, and three more. Middos 1:1. */
+const chelPosts = (z: number, west: number, east: number): readonly Post[] => [
+  [-20, 0.05, -z, NORTH], [-50, 0.05, -z, NORTH], [-20, 0.05, z, SOUTH], [-50, 0.05, z, SOUTH], [-80, 0.05, z, SOUTH],
+  [west, 0.05, -z, -2.35], [west, 0.05, z, -0.8], [east, 0.05, -z, 2.35], [east, 0.05, z, 0.8],
+  [-140, 0.05, -z, NORTH], [-110, 0.05, -z, NORTH], [west, 0.05, 0, WEST],
+];
+
+const nikanorWay = (foot: number, y0: number): readonly Stop[] => {
+  const top = level(13.52);
+  const [low, high] = [foot + 0.5, foot - 7];
+  return [
+    SHENI_NASHIM(112, -0.2, { stay: 3, face: WEST }), SHENI_NASHIM(low, -0.2), level(13.5)(high, -0.2, { steps: 15 }), top(y0, -0.2, { stay: 6, face: WEST }),
+    top(y0 + 1, 1.3), level(13.5)(high, 1.3), SHENI_NASHIM(low, 1.3, { steps: 15 }), SHENI_NASHIM(112, 1.5),
+  ];
+};
+
+const SHENI: Plan = {
+  circuit: { x0: 183, x1: 204, z0: -66, z1: 66, y: 0.05 },
+  sanhedrin: { x: -110, y: 16.1, z: 67.5, turn: SOUTH, built: true },
+  courts: [{ x: 211.6, y: 0.05, z: -22, turn: EAST }, { x: 58, y: 6.04, z: 16, turn: WEST }],
+  chests: { x: 95.5, y: 6.04, z: -58.1, turn: SOUTH, built: [-20, -15.5, -11, 11, 15.5, 20] },
+  wood: {
+    x: 141, y: 6.04, z: -46.6, turn: NORTH, built: true,
+    way: [
+      SHENI_NASHIM(143, -38, { stay: 5, face: NORTH }), SHENI_NASHIM(142.2, -24), SHENI_NASHIM(118, -6), SHENI_NASHIM(60, -4.4), SHENI_NASHIM(43.4, -4.4, { stay: 4, face: WEST }),
+      SHENI_NASHIM(60, -8), SHENI_NASHIM(120, -11), SHENI_NASHIM(144, -24),
+    ],
+  },
+  nazir: { x: 143, y: 6.1, z: 47.5, turn: SOUTH, built: [[-9, -6], [-1, -9], [7, -5]] },
+  threshold: { x: 26.4, y: 13.52, z: -2.9, turn: WEST, inside: 2.3 },
+  sotah: { x: 30.6, y: 13.5, z: -2.6, turn: NORTH },
+  offerings: { way: nikanorWay(41, 26.2), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
+  circles: [{ x: 229.4, y: 0.05, z: -40, turn: EAST }, { x: 229.4, y: 0.05, z: -56, turn: EAST }],
+  posts: [
+    [240.2, 0.05, 7.4, WEST], [-240.2, 0.05, 7.4, EAST], [7.4, 0.05, -240.2, SOUTH], [-33, 0.071, 180, NORTH], [34, 0.071, 180, NORTH],
+    [219, 0.05, -219, -0.8], [219, 0.05, 197, -2.35], [-219, 0.05, -219, 0.8], [-219, 0.05, 197, 2.35],
+    ...chelPosts(78.5, -173, 174),
+    [-64, 16.04, -61, SOUTH], [-35, 16.04, -62, SOUTH], [-35, 16.04, 62, NORTH],
+  ],
+  round: loopOf(-180, 182, 85, 0.05),
+};
+
+const EZRA: Plan = {
+  circuit: { x0: 184.6, x1: 200.4, z0: -62, z1: 62, y: 0.05 },
+  sanhedrin: { x: 64, y: 6.04, z: 45.2, turn: SOUTH },
+  courts: [{ x: 220, y: 0.05, z: -22, turn: EAST }, { x: 54, y: 6.04, z: 16, turn: WEST }],
+  chests: { x: 92, y: 6.04, z: -57.3, turn: SOUTH },
+  wood: {
+    x: 144, y: 6.04, z: -48, turn: SOUTH,
+    way: [
+      SHENI_NASHIM(137.2, -45, { stay: 5, face: NORTH }), SHENI_NASHIM(126, -20), SHENI_NASHIM(112, -6), SHENI_NASHIM(60, -4.4), SHENI_NASHIM(38.6, -4.4, { stay: 4, face: WEST }),
+      SHENI_NASHIM(60, -8), SHENI_NASHIM(116, -11), SHENI_NASHIM(131, -24),
+    ],
+  },
+  nazir: { x: 144, y: 6.04, z: 48, turn: SOUTH },
+  threshold: { x: 26.4, y: 13.54, z: -2.9, turn: WEST, inside: 2.3 },
+  sotah: { x: 41, y: 6.04, z: -11, turn: WEST },
+  offerings: { way: nikanorWay(35.5, 26.2), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
+  circles: [{ x: 140, y: 6.04, z: 18, turn: WEST }, { x: 140, y: 6.04, z: -20, turn: WEST }],
+  posts: [
+    [240.2, 0.05, 7.4, WEST], [-240.2, 0.05, 7.4, EAST], [7.4, 0.05, -240.2, SOUTH], [-29, 0.05, 240.2, NORTH], [29, 0.05, 240.2, NORTH],
+    [226, 0.05, -214, -0.8], [222, 0.05, 206, -2.35], [-224, 0.05, -190, 0.8], [-222, 0.05, 222, 2.35],
+    ...chelPosts(75.5, -170, 174),
+    [-64, 16.04, -60, SOUTH], [-35, 16.04, -60, SOUTH], [-35, 16.04, 60, NORTH],
+  ],
+  round: loopOf(-181, 185, 85, 0.05),
+};
+
+const rishonCourt = level(0.05);
+
+const RISHON: Plan = {
+  circuit: { x0: 50, x1: 74, z0: -48, z1: 48, y: 0.05 },
+  sanhedrin: { x: -20, y: 0.05, z: -90.5, turn: NORTH },
+  courts: [{ x: 58.4, y: 0.05, z: -22, turn: EAST }, { x: 38.8, y: 0.05, z: 25, turn: WEST }],
+  chests: { x: -30, y: 0.05, z: 100.5, turn: NORTH },
+  wood: {
+    x: 56, y: 0.05, z: -80, turn: SOUTH,
+    way: [
+      rishonCourt(49.2, -77, { stay: 5, face: NORTH }), rishonCourt(48.8, -72.6), rishonCourt(42, -60), rishonCourt(38, -16), rishonCourt(33.6, -6.4, { stay: 4, face: WEST }),
+      rishonCourt(41, -16), rishonCourt(45.4, -60),
+    ],
+  },
+  nazir: { x: 56, y: 0.05, z: 78, turn: SOUTH },
+  threshold: { x: 26.3, y: 0.05, z: -2.4, turn: WEST, inside: 2.3 },
+  sotah: { x: 35.4, y: 0.05, z: 8.4, turn: SOUTH },
+  offerings: {
+    way: [rishonCourt(46.4, -0.2, { stay: 4, face: WEST }), rishonCourt(26, -0.2, { stay: 6, face: WEST }), rishonCourt(27, 1.3), rishonCourt(46.4, 1.3)],
+    kohen: { x: 23.6, y: 0.05, z: -0.2, turn: EAST },
+  },
+  circles: [{ x: -100, y: 0.05, z: 86, turn: NORTH }, { x: -116, y: 0.05, z: 86, turn: NORTH }],
+  posts: [
+    [240.2, 0.05, 11.5, WEST], [-240.2, 0.05, 11, EAST], [30, 0.05, -241, SOUTH], [-50, 0.05, 241, NORTH], [240.2, 0.05, -14, WEST],
+    [80.4, 0.05, -100, -0.8], [80.4, 0.05, 100, -2.35], [-199, 0.05, -99, 0.8], [-199, 0.05, 99, 2.35],
+    [78.8, 0.05, -13, WEST], [78.8, 0.05, 13, WEST], [31, 0.05, -12.4, EAST], [31, 0.05, 12.4, EAST], [91, 0.05, 12, EAST],
+    [31, 0.05, -73, 2.35], [31, 0.05, 73, 0.8], [-168, 0.05, -73, -2.35], [-168, 0.05, 73, -0.8],
+    [-60, 0.05, -73, NORTH], [-100, 0.05, -73, NORTH], [-168, 0.05, 0, WEST],
+    [12, 0.05, -56, SOUTH], [-20, 0.05, -60, SOUTH], [12, 0.05, 56, NORTH],
+  ],
+  round: loopOf(-184, 55, 87, 0.05),
+};
+
+const campGround = level(0.04);
+
+/** The court of the Mishkan, in the wilderness and at Shiloh. Its gate looks east, at x = -39. */
+const campPlan = (circles: readonly Place[], sotah: Place, far: number): Plan => ({
+  threshold: { x: -38.2, y: 0.04, z: -1.9, turn: WEST, inside: 2.3 },
+  sotah,
+  offerings: {
+    way: [campGround(far, 0.3, { stay: 4, face: WEST }), campGround(-37.6, 0.3, { stay: 6, face: WEST }), campGround(-36.6, 1.9), campGround(far, 1.9)],
+    kohen: { x: -40.2, y: 0.04, z: 0.3, turn: EAST },
+  },
+  circles,
+  posts: [
+    ...signs.flatMap((s) => range(6).map((i): Post => [-139 + i * 20, 0.04, s * 34, s < 0 ? NORTH : SOUTH])),
+    ...[-24, -12, 0, 12, 24].map((z): Post => [-148, 0.04, z, WEST]),
+    ...[-27, -14, 14, 27].map((z): Post => [-29, 0.04, z, EAST]),
+    // Moshe, Aharon and his sons keep the watch in the east, before the gate. Bamidbar 3:38.
+    [-33.4, 0.04, 9.4, EAST], [-33.4, 0.04, -9.4, EAST], [-45, 0.04, -14, EAST],
+  ],
+  // Past the bushes of Shiloh, which stand at the south-western corner.
+  round: [[-23, 39.8], [-23, -37.2], [-150.2, -37.2], [-150.2, 27], [-143, 39.8]].map(([x, z]) => campGround(x!, z!)),
+});
+
+const PLANS: Record<TempleEraId, Plan> = {
+  mishkan: campPlan([{ x: -8, y: 0.04, z: 19, turn: WEST }, { x: -8, y: 0.04, z: -19, turn: WEST }], { x: -29, y: 0.04, z: -6.4, turn: NORTH }, -4),
+  shiloh: campPlan([{ x: -17, y: 0.04, z: 22, turn: WEST }, { x: -21, y: 0.04, z: -20, turn: WEST }], { x: -29, y: 0.04, z: -6.4, turn: NORTH }, -8),
+  bayis_rishon: RISHON,
+  bayis_sheni_ezra: EZRA,
+  bayis_sheni: SHENI,
+  bayis_shlishi: THIRD,
+};
+
+// ---------------------------------------------------------------------------
+// The stage: who is there in one era, by day or by night
+// ---------------------------------------------------------------------------
+
+type Act = (t: number) => void;
+
+class Person {
+  x = 0; y = 0; z = 0; yaw = 0;
+  readonly body: number;
+  readonly head: number;
+  readonly arms: number;
+  readonly shoes: number;
+
+  constructor(stage: Stage, readonly station: HarHabayisStationId, readonly home: Place, readonly kind: Body, readonly face: Head,
+    readonly size: number, dye: RGB, armed: boolean, walks: boolean, readonly act: Act, readonly then: Act | null) {
+    const n = stage.people.length;
+    const tone = 0.84 + 0.22 * chance(n * 3 + 1);
+    this.body = stage.slot(kind, dye);
+    this.head = stage.slot(face, [tone, tone * (0.97 + 0.05 * chance(n)), tone]);
+    this.arms = armed ? stage.slot('arm', dye) : -1;
+    if (armed) {
+      stage.slot('arm', dye);
+      stage.slot('sleeve', dye);
+      stage.slot('sleeve', dye);
+    }
+    this.shoes = walks ? stage.slot('shoe', WHITE) : -1;
+    if (walks) stage.slot('shoe', WHITE);
+  }
+}
+
+interface PersonOptions {
+  readonly kind?: Body;
+  readonly face?: Head;
+  readonly size?: number;
+  readonly dye?: RGB;
+  /** With arms that move. The others keep theirs below the mantle. */
+  readonly arms?: boolean;
+  readonly walks?: boolean;
+  readonly act?: Act;
+  /** Runs after the person has been set. It puts in place what he holds. */
+  readonly then?: Act;
+}
+
+/** A block round something that does not move, for the pointer: middle of its foot, size and turn. */
+interface Target { readonly x: number; readonly y: number; readonly z: number; readonly w: number; readonly h: number; readonly d: number; readonly yaw: number }
+
+/** The furniture, by what it is made of. */
+interface Solids { readonly stone: Shape; readonly bronze: Shape; readonly wares: Shape }
+
+class Stage {
+  readonly people: Person[] = [];
+  /** Fires, steam and things that nobody holds. */
+  readonly acts: Act[] = [];
+  readonly colors = new Map<LayerName, RGB[]>();
+  readonly targets = new Map<HarHabayisStationId, Target[]>();
+  readonly draws: ((solids: Solids) => void)[] = [];
+  private geometries: (THREE.BufferGeometry | null)[] | null = null;
+
+  /** Take the next copy of a part, in a colour. */
+  slot(layer: LayerName, color: RGB): number {
+    let list = this.colors.get(layer);
+    if (!list) this.colors.set(layer, (list = []));
+    return list.push(color) - 1;
+  }
+
+  countOf(layer: LayerName): number { return this.colors.get(FOLLOWS[layer] ?? layer)?.length ?? 0; }
+
+  person(station: HarHabayisStationId, home: Place, options: PersonOptions = {}): Person {
+    const { kind = 'robe', face = 'man', size = 0.96 + 0.08 * chance(this.people.length + 0.5), dye = DYES[this.people.length % DYES.length]!, arms = true, walks = false, act = () => undefined, then = null } = options;
+    const person = new Person(this, station, home, kind, face, size, dye, arms, walks, act, then);
+    this.people.push(person);
+    return person;
+  }
+
+  target(station: HarHabayisStationId, at: Place, x: number, z: number, w: number, h: number, d: number): void {
+    let list = this.targets.get(station);
+    if (!list) this.targets.set(station, (list = []));
+    list.push({ ...within(at, x, z), w, h, d, yaw: at.turn });
+  }
+
+  /** Stone, bronze and other wares. Made when the stage is first shown. */
+  solids(library: MaterialLibrary): readonly (THREE.BufferGeometry | null)[] {
+    if (this.geometries) return this.geometries;
+    const parts: Solids = { stone: new Shape(), bronze: new Shape(), wares: new Shape() };
+    for (const draw of this.draws) draw(parts);
+    const dressed = (shape: Shape, name: MaterialName): THREE.BufferGeometry | null => {
+      if (shape.empty) return null;
+      const g = shape.build();
+      g.deleteAttribute('color');
+      const [u, v] = library[name].userData.tileMeters as readonly [number, number];
+      return applyBoxUV(g, [u / AMAH, v / AMAH]);
+    };
+    return (this.geometries = [dressed(parts.stone, STONE), dressed(parts.bronze, BRONZE), parts.wares.empty ? null : parts.wares.build()]);
+  }
+
+  dispose(): void {
+    for (const g of this.geometries ?? []) g?.dispose();
+    this.geometries = null;
+  }
+}
+
+const STONE = 'jerusalemLimestone';
+const BRONZE = 'corinthianBronze';
+
+/** A place in the space of another one. */
+const within = (at: Place, x: number, z: number, yaw = 0, y = 0): Place => ({
+  x: at.x + x * cos(at.turn) + z * sin(at.turn), y: at.y + y, z: at.z - x * sin(at.turn) + z * cos(at.turn), turn: at.turn + yaw,
+});
+const matrixOf = ({ x, y, z, turn }: Place): THREE.Matrix4 => spot(x, y, z, turn);
+
+// ---------------------------------------------------------------------------
+// Movements that many share
+// ---------------------------------------------------------------------------
+
+const hands = (rx: number, ry: number, rz: number, lx: number, ly: number, lz: number): void => {
+  pose.rx = rx; pose.ry = ry; pose.rz = rz; pose.lx = lx; pose.ly = ly; pose.lz = lz;
+};
+/** Move the right hand a share `k` of the way to a place. */
+const right = (x: number, y: number, z: number, k = 1): void => { pose.rx = lerp(pose.rx, x, k); pose.ry = lerp(pose.ry, y, k); pose.rz = lerp(pose.rz, z, k); };
+const left = (x: number, y: number, z: number, k = 1): void => { pose.lx = lerp(pose.lx, x, k); pose.ly = lerp(pose.ly, y, k); pose.lz = lerp(pose.lz, z, k); };
+
+/** The weight goes from one foot to the other, and the eyes wander. */
+function idle(t: number, seed: number): void {
+  pose.side += 0.014 * sin(t * 0.43 + seed * 5.1);
+  pose.lean += 0.008 * sin(t * 0.61 + seed * 3.7);
+  pose.twist += 0.22 * sin(t * 0.31 + seed * 7.3) * sin(t * 0.17 + seed);
+  pose.nod += 0.05 * sin(t * 0.53 + seed * 2.9);
+}
+
+/** Take over the place and the pace of `trip`. The arms swing against the feet. */
+function walk(): void {
+  pose.x = trip.x; pose.y = trip.y; pose.z = trip.z; pose.yaw = trip.yaw;
+  stride(trip.go, trip.steps);
+}
+function stride(go: number, steps: number): void {
+  pose.go = go; pose.steps = steps;
+  const a = steps * TAU;
+  pose.lean += 0.02 * go;
+  pose.side += 0.018 * go * sin(a);
+  pose.twist += 0.05 * go * sin(a);
+  pose.rz -= 0.3 * go * cos(a);
+  pose.lz += 0.3 * go * cos(a);
+}
+
+/** He speaks: one hand opens and falls again, the other helps now and then. `k` is how much. */
+function speak(t: number, seed: number, k: number, y: number): void {
+  const a = t * 2.1 + seed;
+  right(-0.36 - 0.1 * sin(a * 0.7), y + 0.2 * sin(a), 0.72 + 0.13 * sin(a * 1.3 + 1), k);
+  left(0.38 + 0.08 * sin(a * 0.6), y - 0.12 + 0.14 * sin(a * 0.8 + 2), 0.6 + 0.1 * cos(a), k * (0.55 + 0.45 * sin(t * 0.37 + seed)));
+  pose.lean += 0.035 * k * (1 + sin(a * 0.5));
+  pose.nod += 0.08 * k * sin(a * 1.1);
+}
+
+/** Seconds for which one speaker has the word. */
+const WORD = 7;
+
+/** Who speaks now, who spoke before, and how far the eyes have gone from one to the other. */
+const word = { now: 0, before: 0, turn: 1, since: 0 };
+function hearing(t: number, speakers: number): void {
+  const n = floor(t / WORD);
+  word.now = euclideanModulo(n, speakers);
+  word.before = euclideanModulo(n - 1, speakers);
+  word.since = t - n * WORD;
+  word.turn = smoothstep(word.since, 0.2, 1.4);
+}
+/** The turn of the head from one's own place to each speaker. */
+const looksAt = (home: Place, speakers: readonly Place[]): Float32Array => Float32Array.from(speakers, (s) => {
+  const far = hypot(s.x - home.x, s.z - home.z);
+  return far < 0.2 ? 0 : clamp(turnTo(0, atan2(s.x - home.x, s.z - home.z) - home.turn, 1), -1.15, 1.15);
+});
+function listen(t: number, seed: number, looks: Float32Array, speakers: number): void {
+  hearing(t - seed * 0.5, speakers);
+  pose.twist += lerp(looks[word.before]!, looks[word.now]!, word.turn) * 0.85;
+  pose.nod += 0.07 * max(0, sin(t * 1.3 + seed * 20)) * max(0, sin(t * 0.21 + seed * 9));
+  pose.lean += 0.012 * sin(t * 0.5 + seed * 11);
+  pose.side += 0.01 * sin(t * 0.37 + seed * 8);
+}
+
+// ---------------------------------------------------------------------------
+// The ten stations
+// ---------------------------------------------------------------------------
+
+type Matrix = (layer: LayerName) => Matrices;
+
+/** The two ends of a thing of wood, such as a log, a torch or a staff, in the space of the person who was just set. */
+function ends(ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
+  elbow[0] = ax; elbow[1] = ay; elbow[2] = az;
+  wrist[0] = bx; wrist[1] = by; wrist[2] = bz;
+}
+function rod(m: Matrices, slot: number, r: number): void {
+  lift(elbow);
+  lift(wrist);
+  span(m, slot, elbow, wrist, r);
+}
+
+/** 1. The pilgrims go round to the right, and the mourners meet them from the other side. Middos 2:2. */
+function hakafah(stage: Stage, { circuit, bridges = [] }: Plan): void {
+  if (!circuit) return;
+  const id = 'har_hakafah_pilgrims';
+  const { x0, x1, z0, z1, y } = circuit;
+  const ground = level(y);
+  /** North along one side, or south along the other, over the slab where the stream is. */
+  const side = (x: number, from: number, to: number): Point[] => {
+    const s = Math.sign(to - from);
+    if (!bridges.some(([a, b]) => x > a && x < b)) return [];
+    const top = y + SLAB.top;
+    return [ground(x, 3 - s * SLAB.foot), { x, y: top, z: 3 - s * SLAB.deck, steps: 2 }, { x, y: top, z: 3 + s * SLAB.deck }, { x, y, z: 3 + s * SLAB.foot, steps: 2 }];
+  };
+  // From above this is against the clock: north in the east, west in the north, south in the west, east in the south.
+  const course = new Course([ground(x1, z1), ...side(x1, z1, z0), ground(x1, z0), ground(x0, z0), ...side(x0, z0, z1), ground(x0, z1)], true, 7);
+
+  // Twelve pairs go one way and four mourners the other way. Every `beat` seconds each mourner meets a pair, and both
+  // stand still. A pair meets a mourner at every third beat. `beat` follows from the length of the circuit.
+  const [PAIRS, MOURNERS, PACE, SLOW, STAY] = [12, 4, 1.35, 0.85, 6];
+  const turns = PAIRS / MOURNERS;
+  const soft = 0.7;
+  const between = course.length / PAIRS;
+  const beat = (turns * between + PACE * (STAY + soft) + turns * SLOW * (STAY + soft)) / (turns * (PACE + SLOW));
+  const round = turns * beat;
+  const pairLeg = paced(round, round - STAY, PACE);
+  const slowLeg = paced(beat, beat - STAY, SLOW);
+  const INNER = 3.3;
+  /** Move from the middle of the lane to the left of the walker, towards the inside of the circuit. */
+  const aside = (off: number): void => { pose.x += cos(trip.yaw) * off; pose.z -= sin(trip.yaw) * off; };
+
+  for (let n = 0; n < PAIRS * 2; n++) {
+    const pair = n >> 1;
+    const kind = pair % turns;
+    const start = ((pair - kind) / turns) * turns * between - kind * slowLeg;
+    const outer = n % 2 === 1;
+    const [off, ahead] = outer ? [-0.75, -0.5 - 0.2 * chance(n)] : [0.6, 0.5 + 0.2 * chance(n + 9)];
+    const seed = chance(n * 7 + 3);
+    const elder = n % 9 === 4;
+    stage.person(id, { x: 0, y, z: 0, turn: 0 }, {
+      walks: true, face: elder ? 'elder' : 'man',
+      act: (t) => {
+        // Seconds since the middle of the last stop of this pair.
+        const own = t - kind * beat;
+        const laps = floor((own + STAY / 2) / round);
+        const since = own - laps * round;
+        const walking = since - STAY / 2;
+        const s = start + laps * pairLeg + paced(walking, round - STAY, PACE) + ahead;
+        course.at(s);
+        trip.go = walking < 0 ? 0 : paceAt(walking, round - STAY);
+        trip.steps = s / PAIR + seed;
+        walk();
+        aside(off);
+        const meet = during(since < round - STAY / 2 ? since : since - round, -STAY / 2 + 0.2, STAY / 2 - 0.2, 1);
+        if (meet <= 0) { pose.twist += 0.25 * sin(t * 0.4 + seed * 9) * sin(t * 0.13 + n); return; }
+        // The mourner stands on the inner lane, to the left. The pair turns and blesses him.
+        pose.yaw += meet * (atan2(INNER - off, -ahead) * 0.82);
+        pose.lean += 0.05 * meet;
+        pose.nod += 0.14 * meet * (0.6 + 0.4 * sin(t * 2.2 + n));
+        if (outer) right(-0.12, 2.3, 0.3, meet); else right(-0.3, 2.42 + 0.14 * sin(t * 2.4), 0.86, meet);
+      },
+    });
+  }
+  for (let n = 0; n < MOURNERS; n++) {
+    const start = n * turns * between;
+    stage.person(id, { x: 0, y, z: 0, turn: 0 }, {
+      walks: true, dye: MOURNING[n]!,
+      act: (t) => {
+        const laps = floor((t + STAY / 2) / beat);
+        const since = t - laps * beat;
+        const walking = since - STAY / 2;
+        const s = start - laps * slowLeg - paced(walking, beat - STAY, SLOW);
+        course.at(s);
+        trip.go = walking < 0 ? 0 : paceAt(walking, beat - STAY) * 0.8;
+        trip.steps = -s / PAIR;
+        walk();
+        aside(INNER);
+        pose.yaw += PI;
+        const meet = during(since < beat - STAY / 2 ? since : since - beat, -STAY / 2 + 0.1, STAY / 2 - 0.1, 1);
+        // He looks down as he goes. When they stop for him he turns to them and lifts his head.
+        pose.nod += lerp(0.34, 0.12 + 0.12 * sin(t * 1.6), meet);
+        pose.lean += lerp(0.05, 0.03, meet);
+        pose.yaw += meet * 1.35;
+        right(-0.1, 1.98, 0.4, 0.8);
+        left(0.1, 1.9, 0.42, 0.8);
+      },
+    });
+  }
+  if (bridges.length) {
+    stage.draws.push(({ stone }) => bridges.forEach(([a, b]) => slab(stone, a, b, y)));
+    for (const [a, b] of bridges) stage.target(id, { x: (a + b) / 2, y, z: 3, turn: 0 }, 0, 0, b - a, 0.6, SLAB.edge * 2);
+  }
+}
+
+/** The slab over the stream, from its middle at z = 3: half of the deck, the edge of the stair on each side, and where one steps up. */
+const SLAB = { top: 0.44, stair: 0.22, deck: 2.4, edge: 3.2, foot: 4 } as const;
+function slab(stone: Shape, x0: number, x1: number, y: number): void {
+  stone.block(x0, x1, y + 0.21, y + SLAB.top, 3 - SLAB.deck, 3 + SLAB.deck, WHITE, undefined, true);
+  for (const s of signs) stone.block(x0, x1, y, y + SLAB.stair, min(3 + s * SLAB.deck, 3 + s * SLAB.edge), max(3 + s * SLAB.deck, 3 + s * SLAB.edge));
+}
+
+const seatAt = (at: Place, r: number, angle: number, y = 0): Place => ({ ...within(at, r * cos(angle), r * sin(angle), atan2(-cos(angle), -sin(angle))), y: at.y + y });
+
+/** The elders of a court. They all look at the one who has the word. */
+function bench(stage: Stage, id: HarHabayisStationId, seats: readonly Place[], speakers: readonly Place[], first: number, size: number): void {
+  seats.forEach((seat, i) => {
+    const speaks = speakers.indexOf(seat);
+    const looks = looksAt(seat, speakers);
+    const seed = chance(i * 5 + first);
+    stage.person(id, seat, {
+      kind: 'seated', face: 'elder', size: size * (0.97 + 0.05 * seed), dye: MANTLES[floor(chance(i * 3 + first) * MANTLES.length)]!, arms: speaks >= 0,
+      act: (t) => {
+        listen(t, seed, looks, speakers.length);
+        if (speaks < 0) return;
+        hearing(t, speakers.length);
+        if (word.now === speaks) speak(t, speaks * 2, during(word.since, 0, WORD, 0.8), 1.85);
+      },
+    });
+  });
+}
+
+/** 2. The Great Sanhedrin, like half of a round threshing floor, with two scribes and three rows of disciples. Sanhedrin 4:3–4. */
+function sanhedrin(stage: Stage, { sanhedrin: at }: Plan): void {
+  if (!at) return;
+  const id = 'har_sanhedrin_71';
+  const scribes = signs.map((s) => within(at, s * (at.built ? 2.6 : 3.2), -2.05));
+  const size = at.built ? 0.86 : 0.98;
+  // The Nasi sits in the middle of the first row. In Bayis Sheni the model has his chair, and the three steps of the
+  // bench, whose third one touches the wall in the middle.
+  const nasi = at.built ? seatAt(at, 5.25, PI / 2, 0.27) : seatAt(at, 7.4, PI / 2);
+  const wings = at.built
+    ? [[5.4, 9, 0.1, 1.317, -0.05], [6.85, 12, 0.075, 1.411, 0.96], [7.95, 14, 0.065, 1.345, 1.7]] as const
+    : [[7.4, 9, 0.084, 1.406, 0], [9.3, 12, 0.067, 1.503, 0.6], [11.2, 14, 0.055, 1.515, 1.2]] as const;
+  const seats = [nasi, ...wings.flatMap(([r, n, from, to, y]) => signs.flatMap((s) => range(n).map((i) => {
+    const angle = lerp(from, to, i / (n - 1));
+    return seatAt(at, r, s < 0 ? PI - angle : angle, y);
+  })))];
+  // He has the word, then an elder of each wing, and then one of the scribes, who reads out what he wrote.
+  const speakers = [nasi, seats[4]!, seats[19 + 15]!, scribes[0]!];
+  bench(stage, id, seats, speakers, 11, size);
+  scribes.forEach((home, i) => {
+    const looks = looksAt(home, speakers);
+    stage.person(id, home, {
+      face: 'man', dye: MANTLES[i + 1]!,
+      act: (t) => {
+        hearing(t, speakers.length);
+        const reads = i === 0 && word.now === 3 ? during(word.since, 0, WORD, 0.8) : 0;
+        // The pen goes along the line and back.
+        const line = (t * 0.45 + i * 0.37) % 1;
+        hands(0.16 - 0.34 * line, 2.04 + 0.02 * sin(t * 11), 0.74, 0.28, 2.02, 0.66);
+        pose.nod += 0.42 * (1 - reads);
+        pose.lean += 0.05;
+        pose.twist += 0.3 * lerp(looks[word.before]!, looks[word.now]!, word.turn) * max(0, sin(t * 0.5 + i));
+        if (reads) { right(-0.2, 2.35, 0.7, reads); left(0.22, 2.3, 0.7, reads); }
+      },
+    });
+  });
+  // Three rows, each with the number of a small court. In Bayis Sheni this is the half of the chamber that belongs to
+  // the Azarah, where nobody sits but a king of the house of David, so there they stand. Yoma 25a.
+  const [apart, deep] = at.built ? [0.78, 1.55] : [1.17, 1.65];
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 23; i++) {
+      const seed = chance(row * 31 + i * 7);
+      const home = within(at, (i - 11) * apart, -4.3 - row * deep - 0.12 * seed);
+      const looks = looksAt(home, speakers);
+      stage.person(id, home, {
+        kind: at.built ? 'robe' : 'grounded', size: at.built ? 0.85 : 0.97, arms: false, act: (t) => listen(t, seed + 0.3 * row, looks, speakers.length),
+      });
+    }
+  }
+  const [wide, inner, outer] = at.built ? [8.8, 8.2, 4] : [13.2, 8.8, 12.6];
+  stage.target(id, at, 0, at.built ? 4.4 : 6.2, wide * 2, 1.2, at.built ? 8.8 : 12.4);
+  if (at.built) {
+    stage.draws.push(({ wares }) => wares.block(-0.5, 0.5, -0.05, 0.28, 4.08, 4.64, TABLE, matrixOf(at)));
+    return;
+  }
+  stage.draws.push(({ stone, wares }) => {
+    const to = matrixOf(at);
+    const step = (r: number, y: number): P2[] => [[r - 0.35, y], [r - 0.35, y + 0.98], [r + 0.55, y + 0.98]];
+    stone.halfRing([[7.05, 0], ...step(7.4, 0).slice(1), [7.95, 0.6], ...step(9.3, 0.6), [9.85, 1.2], ...step(11.2, 1.2), [11.75, 0]], 14, to);
+    // The chamber is cut open at the height of a hand, so that one sees the court. Its northern side is towards the Azarah.
+    stone.block(-wide, wide, 0, 1.7, outer, outer + 0.8, WHITE, to);
+    for (const s of signs) {
+      const [a, b] = s < 0 ? [-wide - 0.8, -wide] : [wide, wide + 0.8];
+      stone.block(a, b, 0, 1.7, -inner, -1.6, WHITE, to);
+      stone.block(a, b, 0, 1.7, 2.2, outer + 0.8, WHITE, to);
+    }
+    for (const s of signs) desk(wares, at, s * 3.2, -1.15, 1.5, 0.8, 1.94, true);
+  });
+}
+
+/** A table on two boards, with a sheet of parchment if somebody writes on it. */
+function desk(wares: Shape, at: Place, x: number, z: number, w: number, d: number, h: number, written = false): void {
+  const to = matrixOf(within(at, x, z));
+  wares.block(-w / 2, w / 2, h - 0.12, h, -d / 2, d / 2, TABLE, to, true);
+  for (const s of signs) wares.block(s * w * 0.4 - 0.06, s * w * 0.4 + 0.06, 0, h - 0.12, -d * 0.42, d * 0.42, shade(TABLE, 0.8), to);
+  if (written) wares.quad([-w * 0.3, h + 0.012, d * 0.36], [w * 0.3, h + 0.012, d * 0.36], [w * 0.3, h + 0.012, -d * 0.36], [-w * 0.3, h + 0.012, -d * 0.36], PARCHMENT, to);
+}
+
+/** 3. The two courts of twenty-three, with those who come to ask. Sanhedrin 11:2. */
+function courts(stage: Stage, { courts: places = [] }: Plan): void {
+  const id = 'har_courts_23';
+  places.forEach((at, n) => {
+    const seats = range(23).map((i) => seatAt(at, 8, lerp(0.07, PI - 0.07, i / 22)));
+    const asks = within(at, 0, 1.2);
+    const speakers = [seats[11]!, asks, seats[4]!, asks, seats[17]!];
+    bench(stage, id, seats, speakers, 40 + n * 17, 0.98);
+    for (const [i, [x, z]] of ([[0, 1.2], [1.35, 0.3], [-1.3, 0.1]] as const).entries()) {
+      const home = within(at, x, z);
+      const looks = looksAt(home, speakers);
+      const seed = chance(i + n * 9);
+      stage.person(id, home, {
+        dye: DYES[(n * 4 + i * 3 + 1) % DYES.length]!,
+        act: (t) => {
+          idle(t, seed + i);
+          hearing(t, speakers.length);
+          // The one in front asks. The others listen, and the second one has his own matter with him, in a scroll.
+          if (i === 0 && speakers[word.now] === asks) speak(t, seed, during(word.since, 0, WORD, 0.8), 2.2);
+          else pose.twist += 0.6 * lerp(looks[word.before]!, looks[word.now]!, word.turn);
+          if (i > 0) { right(-0.14, 2.0, 0.42); left(0.16, 1.92, 0.42); }
+        },
+      });
+    }
+    stage.target(id, at, 0, 4.4, 17.4, 1, 8.8);
+    stage.draws.push(({ stone }) => stone.halfRing([[7.65, 0], [7.65, 0.98], [8.55, 0.98], [8.55, 0]], 13, matrixOf(at)));
+  });
+}
+
+const CHEST_GAP = 2.8;
+/** Where a coin goes in. */
+const CHEST_MOUTH = 2.5;
+
+/** 4. The thirteen chests, the money changers and the tokens for wine, flour and oil. Shekalim 5:3–4, 6:5. */
+function donations(stage: Stage, { chests: at }: Plan, m: Matrix): void {
+  if (!at) return;
+  const id = 'har_thirteen_shofaros';
+  const places = at.built ?? range(13).map((i) => (i - 6) * CHEST_GAP);
+  const picked = at.built ? [0, 2, 1, 3, 5, 4] : [1, 5, 3, 7, 11, 9];
+  const tables = at.built ? [-15.5, 15.5] : [-8.4, 8.4];
+  const TABLE_Z = 13;
+  // In Bayis Sheni the chests stand on bases.
+  const mouth = at.built ? 3.28 : CHEST_MOUTH;
+  for (const [k, x] of tables.entries()) {
+    const home = within(at, x, TABLE_Z + 1.35, PI);
+    stage.person(id, home, {
+      face: k ? 'man' : 'elder', dye: MANTLES[k + 2]!,
+      act: (t) => {
+        idle(t, k * 3);
+        // He counts coins from one heap to the other.
+        const c = t * 1.5 + k;
+        hands(-0.26 + 0.2 * sin(c), 1.98 + 0.12 * max(0, cos(c)), 0.72, 0.3, 1.96, 0.66);
+        pose.nod += 0.3 + 0.1 * sin(t * 0.7 + k);
+        pose.lean += 0.06;
+      },
+    });
+  }
+  const errandTo = (n: number, stay: number): Errand => {
+    const chest = places[picked[n]!]!;
+    const start = tables[n < 3 ? 0 : 1]!;
+    const to = (x: number, z: number, more: Partial<Stop> = {}): Stop => ({ ...within(at, x, z), ...more });
+    return new Errand([
+      to(start, TABLE_Z - 1.25, { stay: 5, face: at.turn }), to(start - 1.8, TABLE_Z - 3.4), to(chest - 0.6, 4.6), to(chest, 1.35, { stay, face: at.turn + PI }),
+      to(chest + 1.6, 4.2), to(start + 2, TABLE_Z - 3.4),
+    ], 1.3);
+  };
+  // Some chests are farther away. Whoever goes to a near one stays there longer, so that nobody meets another at the table.
+  const times = range(6).map((n) => errandTo(n, 5).period);
+  for (let n = 0; n < 6; n++) {
+    const k = n < 3 ? 0 : 1;
+    const turn = n % 3;
+    const chest = places[picked[n]!]!;
+    const errand = errandTo(n, 5 + max(...times) - times[n]!);
+    const coin = stage.slot('cup', SILVER);
+    const phase = (errand.period * turn) / 3 + k * 4.7;
+    const well = within(at, chest, 0);
+    let drop = -1;
+    stage.person(id, { x: 0, y: at.y, z: 0, turn: 0 }, {
+      walks: true, dye: DYES[(n * 5 + 2) % DYES.length]!,
+      act: (t) => {
+        errand.at(t + phase);
+        walk();
+        drop = -1;
+        if (trip.halt === 0) {
+          // The changer hands him his half shekel.
+          const k = during(trip.since, 0.8, 4, 0.8);
+          right(-0.12, 2.0, 0.98, k);
+          pose.nod += 0.28 * k;
+        } else if (trip.halt === 1) {
+          const k = during(trip.since, 0.7, 4.3, 0.9);
+          right(-0.04, mouth + 0.22, 0.92, k);
+          pose.nod += 0.2 * k;
+          pose.lean += 0.03 * k;
+          drop = trip.since - 2.3;
+        } else {
+          right(-0.24, 1.94, 0.4, 0.7);
+        }
+      },
+      then: () => {
+        const cups = m('cup');
+        toMount(pose.rx + 0.02, pose.ry - 0.06, pose.rz + 0.05);
+        // It comes to his hand at the table. On the way back from the chest the hand is empty.
+        let there = trip.halt === 0 ? trip.since > 1.8 : trip.halt === 1 || trip.last === 0;
+        if (drop > 0) {
+          // From the hand to the middle of the mouth, and down.
+          const k = smoothstep(drop, 0, 0.25);
+          const y = out[1]! - 4.4 * drop * drop;
+          there = y > at.y + mouth - 0.8;
+          spotAt(lerp(out[0]!, well.x, k), max(at.y + mouth - 0.8, y), lerp(out[2]!, well.z, k));
+        }
+        upright(cups, coin, out, 0, there ? 0.075 : 1e-3, there ? 0.02 : 1e-3);
+      },
+    });
+  }
+  stage.target(id, at, 0, 0, places.at(-1)! - places[0]! + 2, 2.8, 1.6);
+  for (const x of tables) stage.target(id, at, x, TABLE_Z, 4, 2.4, 1.2);
+  stage.draws.push(({ bronze, wares }) => {
+    if (!at.built) {
+      for (const x of places) {
+        const to = matrixOf(within(at, x, 0));
+        bronze.loft([{ y: 0, w: 0.72 }, { y: 0.16, w: 0.74 }, { y: 0.95, w: 0.42 }, { y: 1.8, w: 0.19 }, { y: 2.3, w: 0.15 }, { y: CHEST_MOUTH, w: 0.27 }], 6, { at: to });
+        wares.loft([{ y: CHEST_MOUTH - 0.06, w: 0.22 }], 6, { top: CHEST_MOUTH - 0.14, color: DARK, at: to });
+      }
+    }
+    for (const [k, x] of tables.entries()) {
+      desk(wares, at, x, TABLE_Z, 3.4, 1.1, 1.8);
+      const top = within(at, x, TABLE_Z, 0, 1.8);
+      const heap = (dx: number, dz: number, high: number, color: RGB): void => {
+        wares.loft([{ y: 0, w: 0.085 }, { y: high, w: 0.08 }], 5, { top: high, color, at: matrixOf(within(top, dx, dz)) });
+      };
+      // Coins on one side, the jars with the four seals of clay on the other.
+      for (let i = 0; i < 6; i++) heap(-1.3 + i * 0.27, 0.12 + 0.22 * (i % 2), 0.06 + 0.045 * ((i * 3 + k) % 4), shade(SILVER, 0.75 + 0.1 * (i % 3)));
+      for (let i = 0; i < 3; i++) {
+        wares.loft([{ y: 0, w: 0.12 }, { y: 0.2, w: 0.2 }, { y: 0.42, w: 0.13 }], 6, { top: 0.36, color: shade(CLAY, 0.85 + 0.12 * i), at: matrixOf(within(top, 0.62 + i * 0.42, 0.1 - 0.08 * i)) });
+      }
+    }
+  });
+}
+
+/** 5. Kohanim who may not serve look over every log for worms. Middos 2:5. */
+function woodChamber(stage: Stage, { wood: at }: Plan, m: Matrix): void {
+  if (!at) return;
+  const id = 'har_wood_chamber';
+  const places = at.built ? [-8, -1.4, 1.4, 8] : [-5.1, -1.7, 1.7, 5.1];
+  const woods = [CEDAR, FIG, NUT, CEDAR].map((c) => shade(c, 1.7));
+  places.forEach((x, i) => {
+    const log = stage.slot('rod', woods[i]!);
+    const seed = i * 2.3;
+    let [high, roll, tip] = [0, 0, 0];
+    stage.person(id, within(at, x, 0), {
+      kind: 'seated', face: i % 3 === 1 ? 'elder' : 'man', dye: LINEN,
+      act: (t) => {
+        // He takes it up, holds it to his eyes and turns it, and lays it down again.
+        const c = euclideanModulo(t + seed * 2.1, 11);
+        const up = during(c, 1, 9.4, 1.3);
+        high = lerp(1.5, 2.12 + 0.05 * sin(t * 1.7 + seed), up);
+        roll = t * 1.1 * up;
+        tip = 0.16 * sin(t * 0.8 + seed) * up;
+        const grip = 0.34 + 0.07 * sin(roll * 2);
+        hands(-grip, high - 0.08 - tip * 0.4, 0.56, 0.34, high - 0.08 + tip * 0.4, 0.56);
+        pose.nod += lerp(0.5, 0.2 + 0.1 * sin(t * 0.9 + seed), up);
+        pose.twist += 0.3 * sin(t * 0.45 + seed) * up;
+        pose.lean += 0.06;
+      },
+      then: () => {
+        ends(-0.72, high - tip * 0.8, 0.64, 0.72, high + tip * 0.8, 0.64);
+        rod(m('rod'), log, 0.125);
+      },
+    });
+  });
+
+  // One carries a bundle that was found clean to the Azarah and comes back without it.
+  const errand = new Errand(at.way, 1.3);
+  const bundle = range(5).map((i) => stage.slot('rod', woods[i % 4]!));
+  const away = errand.arrival(1);
+  stage.person(id, { x: 0, y: at.y, z: 0, turn: 0 }, {
+    walks: true, dye: LINEN,
+    act: (t) => {
+      errand.at(t + 6);
+      walk();
+      const time = euclideanModulo(t + 6, errand.period);
+      // In his arms from the third second of the first stop until the third second of the other one.
+      load = smoothstep(time, 1.6, 2.6) * (1 - smoothstep(time, away + 1.8, away + 2.6));
+      const bend = trip.halt === 0 ? during(trip.since, 0.8, 3, 0.9) : trip.halt === 1 ? during(trip.since, 1, 3.2, 0.9) : 0;
+      right(-0.34, lerp(1.86, 1.15, bend), lerp(0.62, 0.8, bend), max(load, bend));
+      left(0.34, lerp(1.86, 1.15, bend), lerp(0.62, 0.8, bend), max(load, bend));
+      pose.lean += 0.2 * bend - 0.03 * load;
+      pose.nod += 0.3 * bend;
+    },
+    then: () => {
+      const rods = m('rod');
+      for (let i = 0; i < bundle.length; i++) {
+        const row = i > 2 ? 1 : 0;
+        const y = (pose.ry + pose.ly) / 2 + 0.12 + row * 0.2;
+        const z = 0.52 + (row ? (i - 3) * 0.23 + 0.11 : i * 0.22);
+        // Too small to see, not gone, so that the matrix stays whole.
+        const size = max(0.001, load);
+        ends(-0.85 * size, y, z, 0.85 * size, y, z);
+        rod(rods, bundle[i]!, 0.115 * size);
+      }
+    },
+  });
+  let load = 0;
+  for (const x of places) stage.target(id, at, x, 0.1, 1.2, 2.6, 1.4);
+  const clean = within({ ...at.way[0]!, turn: at.way[0]!.face! }, 0, 1.35);
+  stage.target(id, clean, 0, 0, 1.6, 0.8, 0.8);
+  if (!at.built) stage.target(id, at, 0, -4.4, 13, 2.2, 3.4);
+  stage.draws.push(({ stone, wares }) => {
+    const to = matrixOf(at);
+    for (const x of places) wares.block(x - 0.48, x + 0.48, 0, 0.98, -0.42, 0.34, shade(TABLE, 0.85), to);
+    // The logs that were found clean, from which he takes his bundle.
+    for (let i = 0; i < 5; i++) {
+      const [off, y] = i < 3 ? [(i - 1) * 0.27, 0.13] : [(i - 3.5) * 0.27, 0.36];
+      const [a, b] = [within(clean, -0.8, off), within(clean, 0.8, off)];
+      wares.log([a.x, at.y + y, a.z], [b.x, at.y + y, b.z], 0.13, shade([CEDAR, FIG, NUT][i % 3]!, 1.1));
+    }
+    if (at.built) return;
+    // Cedar, fig and nut, each in its own stack.
+    for (let pile = 0; pile < 3; pile++) {
+      const color = [CEDAR, FIG, NUT][pile]!;
+      for (let i = 0; i < 9; i++) {
+        const row = i < 4 ? 0 : i < 7 ? 1 : 2;
+        const along = (i - [0, 4, 7][row]!) * 0.66 + row * 0.33 + (pile - 1) * 4.6 - 1;
+        const y = 0.31 + row * 0.55;
+        const far = within(at, along, -6 - 0.2 * chance(i + pile * 9));
+        const near = within(at, along + 0.04, -2.9 + 0.3 * chance(i * 3 + pile));
+        wares.log([far.x, at.y + y, far.z], [near.x, at.y + y, near.z], 0.31, shade(color, 0.85 + 0.3 * chance(i * 5 + pile * 3)));
+      }
+    }
+    chamberWalls(stone, to, 8.6, -7.6, 4.6);
+  });
+}
+
+/** Three sides of a chamber that is cut open at the height of a hand. Its door is to the south, or wherever +Z is. */
+function chamberWalls(stone: Shape, to: THREE.Matrix4, half: number, back: number, front: number): void {
+  stone.block(-half, half, 0, 1.7, back - 0.8, back, WHITE, to);
+  for (const [a, b] of [[-half - 0.8, -half], [half, half + 0.8]] as const) stone.block(a, b, 0, 1.7, back - 0.8, front, WHITE, to);
+}
+
+/** Seconds from one time that a Nazir bends down to the fire until the next one. */
+const CAST = 9;
+
+/** 6. The Nezirim boil their peace offering and cast their hair below the pot. Middos 2:5, Nazir 6:8. */
+function nazirChamber(stage: Stage, { nazir: at }: Plan, m: Matrix): void {
+  if (!at) return;
+  const id = 'har_nazir_chamber';
+  const pots = (at.built ?? [[0, 0]]).map(([x, z]) => within(at, x, z));
+  // Who stands at which pot, from which side, and what he does: he casts his hair, stirs, or waits.
+  const men = at.built
+    ? [[0, 0.5, 'cast'], [0, 2.6, 'stir'], [1, -0.4, 'cast'], [2, 3.4, 'wait']] as const
+    : [[0, 0.75, 'cast'], [0, -0.85, 'cast'], [0, 2.3, 'stir'], [0, -2.2, 'wait']] as const;
+  men.forEach(([pot, angle, what], i) => {
+    // The pots of Bayis Sheni are wider.
+    const away = what === 'wait' ? 2.9 : at.built && what === 'cast' ? 2.8 : 2.35;
+    const centre = pots[pot]!;
+    const home: Place = { x: centre.x + away * sin(angle), y: at.y, z: centre.z + away * cos(angle), turn: angle + PI };
+    const held = what === 'wait' ? -1 : stage.slot('rod', what === 'stir' ? shade(CEDAR, 1.6) : shade(DARK_HAIR, 1.6));
+    const then: Act | undefined = what === 'stir'
+      ? () => {
+        ends(pose.rx - 0.03, pose.ry + 0.42, pose.rz - 0.3, pose.rx + 0.1, 1.95, 1.62);
+        rod(m('rod'), held, 0.045);
+      }
+      : what === 'cast' ? (t) => {
+        // The lock of his hair goes from his hand into the fire.
+        const c = euclideanModulo(t + i * 4.5, CAST);
+        const fall = clamp(c - 4.2, 0, 0.58);
+        const y = pose.ry - 2.2 * fall * fall;
+        const size = fall === 0.58 ? 0.001 : max(0.001, smoothstep(c, 0, 0.8));
+        ends(pose.rx, y + 0.04, pose.rz + 0.1 + fall * 0.9, pose.rx + 0.03, y + 0.04 - 0.55 * size * (1 - fall), pose.rz + 0.12 + fall * 0.9);
+        rod(m('rod'), held, 0.055 * size);
+      } : undefined;
+    stage.person(id, home, {
+      face: 'shorn', dye: DYES[(i * 3 + 4) % DYES.length]!,
+      act: (t) => {
+        if (what === 'cast') {
+          const c = euclideanModulo(t + i * 4.5, CAST);
+          const bend = during(c, 1.5, 6.2, 1.5);
+          hands(-0.3, 2.1, 0.5, 0.36, 1.85, 0.4);
+          right(-0.16, 1.02, 1.12, bend);
+          left(0.3, 1.42, 0.5, bend);
+          pose.lean += 0.26 * bend;
+          pose.nod += 0.15 + 0.35 * bend;
+        } else if (what === 'stir') {
+          const a = t * 1.15;
+          hands(-0.2 + 0.2 * cos(a), 2.4, 0.86 + 0.16 * sin(a), 0.06 + 0.12 * cos(a), 2.15, 0.7 + 0.1 * sin(a));
+          pose.lean += 0.08;
+          pose.nod += 0.35;
+          pose.side += 0.02 * cos(a);
+        } else {
+          idle(t, 4);
+          hands(-0.12, 2.0, 0.42, 0.12, 1.94, 0.42);
+          pose.nod += 0.16;
+        }
+      },
+      then,
+    });
+  });
+
+  pots.forEach((pot, n) => {
+    stage.target(id, pot, 0, 0, 2.8, 2.8, 2.8);
+    // Flames and embers below the pot.
+    const fires = range(5).map(() => stage.slot('flame', WHITE));
+    stage.acts.push((t) => {
+      const flames = m('flame');
+      // The first one is the bed of embers: wide, low and slow.
+      upright(flames, fires[0]!, spotAt(pot.x, pot.y + 0.1, pot.z), 0, 5.4 + 0.25 * sin(t * 1.3 + n), 0.3 + 0.05 * sin(t * 2.1));
+      for (let i = 1; i < fires.length; i++) {
+        const a = i * 1.57 + n;
+        flicker(flames, fires[i]!, spotAt(pot.x + 0.42 * cos(a), pot.y + 0.16, pot.z + 0.42 * sin(a)), t, i * 3.1 + n, 0.95);
+      }
+    });
+    const puffs = range(at.built ? 3 : 7).map(() => stage.slot('steam', WHITE));
+    stage.acts.push((t) => {
+      const steam = m('steam');
+      for (let i = 0; i < puffs.length; i++) {
+        const u = euclideanModulo(t * 0.16 + i / puffs.length + n * 0.13, 1);
+        const size = 0.95 * sin(PI * min(1, u * 1.02 + 0.02)) ** 0.7 * (0.55 + u * 0.8);
+        upright(steam, puffs[i]!, spotAt(pot.x + 0.34 * sin(u * 5 + i * 2) * (0.4 + u), pot.y + 2.75 + u * 2.9, pot.z + 0.3 * cos(u * 4 + i * 3) * (0.4 + u)), t * 0.2 + i, max(0.02, size), max(0.02, size * 1.5));
+      }
+    });
+  });
+  if (at.built) return;
+  stage.draws.push(({ stone, bronze, wares }) => {
+    const to = matrixOf(at);
+    // A low ring of stones, the pot on its chain, and the beam that carries it.
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU + 0.3;
+      stone.block(-0.42, 0.42, 0, 0.42 + 0.08 * (i % 3), -0.24, 0.24, WHITE, spot(at.x + 1.42 * sin(a + at.turn), at.y, at.z + 1.42 * cos(a + at.turn), a + at.turn));
+    }
+    bronze.loft([{ y: 0.98, w: 0.42 }, { y: 1.2, w: 0.88 }, { y: 1.75, w: 1.02 }, { y: 2.25, w: 0.82 }, { y: 2.4, w: 0.94 }], 9, { at: to, base: true });
+    wares.loft([{ y: 2.24, w: 0.82 }], 9, { top: 2.24, color: linear(0x6d4a2c), at: to });
+    for (const s of signs) {
+      const post = within(at, s * 2.15, 0);
+      wares.log([post.x, at.y, post.z], [post.x, at.y + 4.3, post.z], 0.11, shade(CEDAR, 0.8));
+      const ear = within(at, s * 0.92, 0);
+      const beam = within(at, s * 0.2, 0);
+      wares.log([ear.x, at.y + 2.36, ear.z], [beam.x, at.y + 4.2, beam.z], 0.035, linear(0x6b4423), 3);
+    }
+    const [a, b] = [within(at, -2.4, 0), within(at, 2.4, 0)];
+    wares.log([a.x, at.y + 4.3, a.z], [b.x, at.y + 4.3, b.z], 0.12, shade(CEDAR, 0.85));
+    chamberWalls(stone, to, 6.2, -5.4, 3.6);
+  });
+}
+
+/** A flame that leans and stretches. */
+function flicker(m: Matrices, slot: number, p: Spot, t: number, seed: number, size: number): void {
+  const high = size * (1 + 0.2 * sin(t * 9.1 + seed) + 0.12 * sin(t * 14.7 + seed * 2.3));
+  const wide = size * (1 + 0.1 * sin(t * 11.3 + seed * 1.7));
+  const o = slot * 16;
+  column(m, o, wide, 0, 0);
+  column(m, o + 4, high * 0.16 * sin(t * 5.3 + seed), high, high * 0.14 * cos(t * 4.6 + seed * 1.4));
+  column(m, o + 8, 0, 0, wide);
+  column(m, o + 12, p[0]!, p[1]!, p[2]!);
+}
+
+/** 7. The Metzora stands in the gate and puts his head and his hand inside. The Kohen gives of the blood and the oil. Negaim 14:8–9. */
+function metzora(stage: Stage, { threshold: at }: Plan, m: Matrix): void {
+  const id = 'har_metzora_nikanor';
+  const reaches = (t: number): number => 0.75 + 0.25 * during(euclideanModulo(t, 14), 0.5, 12.5, 1.5);
+  stage.person(id, { ...at }, {
+    face: 'bare', dye: LINEN, size: 1,
+    act: (t) => {
+      const k = reaches(t);
+      pose.lean += 0.17 * k;
+      pose.nod += 0.16 * k;
+      // His right ear is towards the Kohen.
+      pose.twist += 0.5 * k;
+      hands(-0.36, 1.95, 0.5, 0.2, 1.95, 0.4);
+      right(-0.4, 2.0, 0.86, k);
+    },
+  });
+  const cup = stage.slot('cup', GOLD);
+  // He stands a little to the side, so that the ear is within his reach.
+  const kohen = within(at, -0.35, at.inside, PI);
+  stage.person(id, kohen, {
+    dye: LINEN, size: 1,
+    act: (t) => {
+      const c = euclideanModulo(t, 14);
+      hands(0.2, 2.12, 0.62, 0.34, 1.98, 0.6);
+      // From the vessel to the ear, and from the vessel to the thumb.
+      right(-0.1, 2.98, 1.16, during(c, 2, 5.4, 1));
+      right(0.02, 2.06, 1.06, during(c, 7.4, 11, 1));
+      pose.lean += 0.05 + 0.08 * (during(c, 2, 5.4, 1) + during(c, 7.4, 11, 1));
+      pose.nod += 0.2 - 0.14 * during(c, 2, 5.4, 1);
+    },
+    then: () => {
+      toMount(pose.lx - 0.06, pose.ly + 0.14, pose.lz + 0.04);
+      upright(m('cup'), cup, out, 0, 0.15, 0.26);
+    },
+  });
+}
+
+/** 8. Birds, loaves of thanksgiving, and the vessel of the Sotah at the gate. Kinnim 1:1, Sotah 1:5, 2:2. */
+function offerings(stage: Stage, { offerings: { way, kohen }, sotah: at }: Plan, m: Matrix): void {
+  const id = 'har_sotah_kinnim';
+  // The Kohen at his table rubs the writing off into the water.
+  const scroll = stage.slot('rod', shade(PARCHMENT, 1.5));
+  stage.person(id, at, {
+    dye: LINEN, size: 1,
+    act: (t) => {
+      const a = t * 1.5;
+      hands(-0.2 + 0.1 * sin(a), 2.12 + 0.04 * cos(a * 2), 0.86, 0.22, 2.14 + 0.03 * sin(a), 0.84);
+      pose.nod += 0.42 + 0.05 * sin(t * 0.6);
+      pose.lean += 0.07;
+    },
+    then: () => {
+      ends(pose.rx - 0.12, pose.ry + 0.04, pose.rz + 0.06, pose.lx + 0.12, pose.ly + 0.04, pose.lz + 0.06);
+      rod(m('rod'), scroll, 0.07);
+    },
+  });
+  stage.target(id, at, 0, 1.15, 2, 2.4, 1);
+  stage.draws.push(({ wares }) => {
+    desk(wares, at, 0, 1.2, 1.9, 0.95, 1.74, true);
+    const top = within(at, 0, 1.12, 0, 1.75);
+    wares.loft([{ y: 0, w: 0.13 }, { y: 0.16, w: 0.27 }, { y: 0.26, w: 0.28 }], 8, { top: 0.17, color: CLAY, at: matrixOf(top) });
+    wares.loft([{ y: 0, w: 0.16 }, { y: 0.3, w: 0.24 }, { y: 0.56, w: 0.1 }, { y: 0.66, w: 0.14 }], 7, { color: shade(CLAY, 0.8), at: matrixOf(within(top, 0.68, 0.1)) });
+  });
+
+  // Four come one after another. The Kohen at the gate takes what they hold, turns, and has it brought in.
+  const errand = new Errand(way, 1.3);
+  const VISITORS = 4;
+  const apart = errand.period / VISITORS;
+  const gate = errand.arrival(1);
+  const HANDOVER = 3;
+  const takes = within(kohen, 0, 0);
+  stage.person(id, kohen, {
+    dye: LINEN,
+    act: (t) => {
+      // Seconds since the last one came to the gate.
+      const since = euclideanModulo(t - gate, apart);
+      const k = during(since, 1.4, 6.8, 0.8);
+      hands(-0.2, 1.96, 0.44, 0.2, 1.96, 0.44);
+      right(-0.36, 1.9, 0.82, k);
+      left(0.36, 1.9, 0.82, k);
+      pose.nod += 0.12 + 0.14 * k;
+      idle(t, 2);
+    },
+  });
+  for (let n = 0; n < VISITORS; n++) {
+    const loaves = n % 2 === 1;
+    const layer = loaves ? 'basket' : 'cage';
+    const slot = stage.slot(layer, WHITE);
+    const shift = n * apart;
+    let time = 0;
+    stage.person(id, { x: 0, y: kohen.y, z: 0, turn: 0 }, {
+      walks: true, dye: DYES[(n * 4 + 3) % DYES.length]!, face: n === 2 ? 'elder' : 'man',
+      act: (t) => {
+        time = euclideanModulo(t + shift, errand.period);
+        errand.at(time);
+        walk();
+        const since = time - gate;
+        const gives = during(since, 1.4, 4.2, 0.9);
+        const holds = since < HANDOVER || time > errand.period - 1 ? 1 : 0;
+        const arms = holds ? 1 : 1 - smoothstep(since, HANDOVER, HANDOVER + 0.9);
+        right(-0.36, 1.86, lerp(0.56, 0.86, gives), arms);
+        left(0.36, 1.86, lerp(0.56, 0.86, gives), arms);
+        pose.nod += 0.2 * gives;
+      },
+      then: () => {
+        const since = time - gate;
+        // With him from the start of his round, then with the Kohen, then inside.
+        toMount(0, 1.96, (pose.rz + pose.lz) / 2 + 0.06);
+        const k = smoothstep(since, HANDOVER - 0.9, HANDOVER + 0.3);
+        const x = takes.x + sin(takes.turn) * 0.78;
+        const z = takes.z + cos(takes.turn) * 0.78;
+        const size = max(0.004, smoothstep(time, 0.4, 1.4) * (1 - smoothstep(since, HANDOVER + 2.4, HANDOVER + 3.2)));
+        upright(m(layer), slot, spotAt(lerp(out[0]!, x, k), lerp(out[1]!, takes.y + 1.96, k), lerp(out[2]!, z, k)), pose.yaw, size);
+      },
+    });
+  }
+}
+
+/** 9. A sage expounds, and his disciples sit round him. Pesachim 26a. */
+function torahCircles(stage: Stage, { circles }: Plan): void {
+  const id = 'har_torah_porticoes';
+  const DISCIPLES = 9;
+  circles.forEach((at, n) => {
+    const seed = n * 4.3;
+    const pauseOf = (t: number): number => during(euclideanModulo(t + seed * 3, 23), 15, 21.5, 1.2);
+    stage.person(id, at, {
+      kind: 'seated', face: 'elder', dye: MANTLES[n * 2]!, size: 1.02,
+      act: (t) => {
+        // He looks from one to the other. When a disciple asks he is silent and turns to him.
+        const asked = pauseOf(t);
+        pose.twist += lerp(0.8 * sin(t * 0.33 + seed), 0.62, asked);
+        speak(t, seed, 1 - asked, 1.95);
+        left(0.2, 2.2, 0.34, asked);
+        pose.nod += 0.12 * asked;
+      },
+    });
+    for (let i = 0; i < DISCIPLES; i++) {
+      const angle = lerp(-1.75, 1.75, i / (DISCIPLES - 1));
+      const home = within(at, 3.3 * sin(angle), 3.3 * cos(angle), angle + PI);
+      const own = chance(i + n * 13);
+      const asks = i === 6;
+      const learns = own > 0.62;
+      stage.person(id, home, {
+        kind: 'grounded', arms: asks, face: i === 2 ? 'elder' : 'man', dye: DYES[(i * 3 + n * 5) % DYES.length]!,
+        act: (t) => {
+          // Some rock to and fro as they learn, and all of them nod at their own time.
+          pose.lean += learns ? 0.085 * sin(t * 2.3 + own * 9) : 0.02 * sin(t * 0.6 + own * 7);
+          pose.nod += 0.1 + 0.16 * max(0, sin(t * 1.5 + own * 30)) * max(0, sin(t * 0.27 + own * 12));
+          pose.twist += 0.16 * sin(t * 0.4 + own * 15);
+          if (!asks) return;
+          hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
+          const k = pauseOf(t);
+          right(-0.42, 1.85 + 0.12 * sin(t * 2.2), 0.62, k);
+          pose.lean += 0.08 * k;
+        },
+      });
+    }
+    stage.draws.push(({ wares }) => wares.block(-0.5, 0.5, 0, 0.98, -0.46, 0.36, TABLE, matrixOf(at)));
+  });
+}
+
+/** Where the Ish Har HaBayis is, for the guards who greet him. Set once for each frame. */
+const captain = { x: 1e6, z: 1e6 };
+
+/** 10. The watch of twenty-four posts, and the round of the Ish Har HaBayis at night. Middos 1:1–2. */
+function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolean, m: Matrix): void {
+  const id = 'har_watch_24_posts';
+  if (night) {
+    const points = round.flatMap((p, i): Point[] => {
+      // The slab over the stream, where the round crosses it.
+      const q = round[(i + 1) % round.length]!;
+      if (p.x !== q.x || !bridges.some(([a, b]) => p.x > a && p.x < b) || (p.z - 3) * (q.z - 3) > 0) return [p];
+      const s = Math.sign(q.z - p.z);
+      const top = p.y + SLAB.top;
+      return [p, { x: p.x, y: p.y, z: 3 - s * SLAB.foot }, { x: p.x, y: top, z: 3 - s * SLAB.deck, steps: 2 }, { x: p.x, y: top, z: 3 + s * SLAB.deck }, { x: p.x, y: p.y, z: 3 + s * SLAB.foot, steps: 2 }];
+    });
+    const course = new Course(points, true, 4);
+    const PACE = 1.75;
+    stage.acts.push((t) => { course.at(t * PACE); captain.x = trip.x; captain.z = trip.z; });
+    // Two go before him with torches, and he follows with his staff.
+    for (const [i, [ahead, off]] of ([[0, 0], [2.3, 0.8], [2.3, -0.8]] as const).entries()) {
+      const pole = stage.slot('rod', i ? shade(CEDAR, 1.4) : shade(NUT, 1.2));
+      const light = i ? torch(stage, m) : null;
+      stage.person(id, { x: 0, y: 0, z: 0, turn: 0 }, {
+        walks: true, face: i ? 'man' : 'elder', dye: i ? LEVI : linear(0x39507a), size: i ? 0.98 : 1.05,
+        act: (t) => {
+          const s = t * PACE + ahead;
+          course.at(s);
+          trip.go = 1; trip.steps = s / (PAIR * 1.2);
+          pose.reach = 0.5;
+          walk();
+          pose.x += cos(trip.yaw) * off; pose.z -= sin(trip.yaw) * off;
+          // He looks from post to post.
+          if (!i) pose.twist += 0.55 * sin(t * 0.6);
+          if (i) right(-0.5, 2.36, 0.6); else right(-0.52, 2.0, 0.42 + 0.12 * sin(trip.steps * TAU));
+        },
+        then: (t) => {
+          if (light) holdTorch(m, pole, light, t, i * 5);
+          else {
+            ends(pose.rx - 0.04, 0.04, pose.rz + 0.12, pose.rx, 3.1, pose.rz + 0.02);
+            rod(m('rod'), pole, 0.05);
+          }
+        },
+      });
+    }
+    if (bridges.length) stage.draws.push(({ stone }) => bridges.forEach(([a, b]) => slab(stone, a, b, 0)));
+  }
+  posts.forEach(([x, y, z, turn], i) => {
+    const kohen = i >= 21;
+    const seed = chance(i * 11 + 5) * 10;
+    const pole = night ? stage.slot('rod', shade(CEDAR, 1.4)) : -1;
+    const light = night ? torch(stage, m) : null;
+    stage.person(id, { x, y, z, turn }, {
+      dye: kohen ? LINEN : shade(LEVI, 0.94 + 0.1 * chance(i)), face: i % 8 === 3 ? 'elder' : 'man',
+      act: (t) => {
+        idle(t, seed);
+        pose.side += 0.02 * sin(t * 0.23 + seed);
+        if (night) {
+          hands(-0.5, 2.34, 0.56, 0.3, 1.9, 0.36);
+          // "Ish Har HaBayis, peace be upon you." A guard who did not say this was taken to be asleep.
+          const far = long(captain.x - x, 0, captain.z - z);
+          const k = 1 - smoothstep(far, 9, 15);
+          if (k > 0) {
+            pose.yaw = turnTo(turn, atan2(captain.x - x, captain.z - z), k * 0.9);
+            left(0.42, 2.55 + 0.1 * sin(t * 4), 0.66, k);
+            pose.nod += 0.16 * k;
+          }
+          return;
+        }
+        hands(-0.34, 1.96, 0.34, 0.12, 1.98, 0.4);
+        // By day he shows people the way.
+        const c = euclideanModulo(t + seed * 4, 19);
+        const k = during(c, 2, 6, 1);
+        left(1.02, 2.3 + 0.08 * sin(t * 1.8), 0.6, k);
+        pose.twist += 0.6 * k;
+      },
+      then: light ? (t) => holdTorch(m, pole, light, t, seed) : undefined,
+    });
+  });
+}
+
+interface Torch { readonly flame: number; readonly glow: number }
+const torch = (stage: Stage, _m: Matrix): Torch => ({ flame: stage.slot('flame', WHITE), glow: stage.slot('glow', WHITE) });
+
+/** A torch in the right hand, its flame, and the light that it throws on the ground. */
+function holdTorch(m: Matrix, pole: number, { flame, glow }: Torch, t: number, seed: number): void {
+  const { rx, ry, rz } = pose;
+  ends(rx + 0.04, ry - 0.62, rz - 0.1, rx - 0.05, ry + 0.92, rz + 0.16);
+  rod(m('rod'), pole, 0.055);
+  toMount(rx - 0.05, ry + 0.84, rz + 0.15);
+  flicker(m('flame'), flame, out, t, seed, 1.15);
+  toMount(rx * 0.6, 0, rz);
+  const size = 3.6 * (1 + 0.05 * sin(t * 7.9 + seed) + 0.04 * sin(t * 12.1 + seed * 2));
+  out[1] = pose.y + 0.075;
+  upright(m('glow'), glow, out, 0, size, 1);
+}
+
+function makeStage(era: TempleEraId, night: boolean, m: Matrix): Stage {
+  const stage = new Stage();
+  const plan = PLANS[era];
+  const here = (id: HarHabayisStationId): boolean => {
+    const { eras, schedule } = HAR_HABAYIS_STATIONS.find((s) => s.id === id)!;
+    return eras.includes(era) && (!night || schedule === 'always');
+  };
+  if (here('har_hakafah_pilgrims')) hakafah(stage, plan);
+  if (here('har_sanhedrin_71')) sanhedrin(stage, plan);
+  if (here('har_courts_23')) courts(stage, plan);
+  if (here('har_thirteen_shofaros')) donations(stage, plan, m);
+  if (here('har_wood_chamber')) woodChamber(stage, plan, m);
+  if (here('har_nazir_chamber')) nazirChamber(stage, plan, m);
+  if (here('har_metzora_nikanor')) metzora(stage, plan, m);
+  if (here('har_sotah_kinnim')) offerings(stage, plan, m);
+  if (here('har_torah_porticoes')) torahCircles(stage, plan);
+  if (here('har_watch_24_posts')) watch(stage, plan, night, m);
+  return stage;
+}
+
+// ---------------------------------------------------------------------------
+// The controller
+// ---------------------------------------------------------------------------
+
+const ERAS = Object.keys(PLANS) as TempleEraId[];
+/** The whole mount and the ground round it. Everything that moves stays within it, in every era. */
+const REACH = new THREE.Box3(new THREE.Vector3(-260, -6, -260), new THREE.Vector3(260, 40, 260));
+
+export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeController {
+  const group = new THREE.Group();
+  group.name = 'har-habayis-life';
+  group.scale.setScalar(AMAH);
+
+  const layers = new Map<LayerName, THREE.InstancedMesh>();
+  const matrices = new Map<LayerName, Matrices>();
+  const m: Matrix = (name) => matrices.get(name)!;
+  const stages = new Map<string, Stage>(ERAS.flatMap((id) => [false, true].map((dark) => [`${id}:${dark}`, makeStage(id, dark, m)] as const)));
+
+  // --- The shared parts -------------------------------------------------------------------------
+  const own = makeMaterials();
+  const ball = REACH.getBoundingSphere(new THREE.Sphere());
+  for (const name of LAYERS) {
+    const room = max(1, ...[...stages.values()].map((stage) => stage.countOf(name)));
+    const mesh = new THREE.InstancedMesh(layerShape(name), own[MATERIAL_OF[name]], room);
+    mesh.name = `har-habayis: ${name}`;
+    const leader = FOLLOWS[name];
+    if (leader) mesh.instanceMatrix = layers.get(leader)!.instanceMatrix;
+    else {
+      // The constructor makes unit matrices, and `column` leaves their fourth numbers as they are.
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      matrices.set(name, mesh.instanceMatrix.array as Matrices);
+      // There from the start, because a colour that comes later would compile the material again.
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
+    }
+    mesh.boundingBox = REACH.clone();
+    mesh.boundingSphere = ball.clone();
+    mesh.castShadow = false;
+    mesh.receiveShadow = MATERIAL_OF[name] !== 'patch' && MATERIAL_OF[name] !== 'fire' && MATERIAL_OF[name] !== 'steam';
+    mesh.renderOrder = name === 'patch' || name === 'glow' ? 1 : name === 'flame' || name === 'steam' ? 6 : 0;
+    // The pointer finds people by the blocks below. One mesh holds the people of all stations.
+    mesh.raycast = () => undefined;
+    layers.set(name, mesh);
+    group.add(mesh);
+  }
+  const furniture = [materials[STONE], materials[BRONZE], own.matte].map((material, i) => {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+    mesh.name = `har-habayis: ${['stone', 'bronze', 'wares'][i]}`;
+    mesh.receiveShadow = true;
+    mesh.raycast = () => undefined;
+    mesh.visible = false;
+    group.add(mesh);
+    return mesh;
+  });
+  const nothing = furniture.map((mesh) => mesh.geometry);
+
+  // --- What the pointer finds -------------------------------------------------------------------
+  // One block for each person and thing. The material is never drawn, so this costs no draw call, and the blocks are
+  // put in place only when somebody points. As a shader material it also stays out of an exported model.
+  const unseen = new THREE.ShaderMaterial({ name: 'har-habayis-target', visible: false, side: THREE.DoubleSide });
+  const cube = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const targetsIn = (stage: Stage, id: HarHabayisStationId): number => stage.people.filter((p) => p.station === id).length + (stage.targets.get(id)?.length ?? 0);
+  const targets = HAR_HABAYIS_STATIONS.map(({ id }) => {
+    const mesh = new THREE.InstancedMesh(cube, unseen, max(1, ...[...stages.values()].map((stage) => targetsIn(stage, id))));
+    mesh.name = `har-habayis target: ${id}`;
+    mesh.boundingBox = REACH.clone();
+    mesh.boundingSphere = ball.clone();
+    const blocks = mesh.instanceMatrix.array as Matrices;
+    mesh.raycast = (raycaster, hits) => {
+      let n = 0;
+      for (const p of stage.people) if (p.station === id) upright(blocks, n++, spotAt(p.x, p.y, p.z), p.yaw, 1.15 * p.size, JOINTS[p.kind].tall * p.size);
+      for (const t of stage.targets.get(id) ?? []) {
+        const [c, s] = [cos(t.yaw), sin(t.yaw)];
+        const o = n++ * 16;
+        column(blocks, o, c * t.w, 0, -s * t.w);
+        column(blocks, o + 4, 0, t.h, 0);
+        column(blocks, o + 8, s * t.d, 0, c * t.d);
+        column(blocks, o + 12, t.x, t.y, t.z);
+      }
+      mesh.count = n;
+      THREE.InstancedMesh.prototype.raycast.call(mesh, raycaster, hits);
+    };
+    // `tagSource` refuses an id that `sources.ts` does not have. Until the entries are listed there, only the mark is set.
+    if (Object.hasOwn(SOURCE_MAP, id)) tagSource(mesh, id);
+    else mesh.userData.sourceId = id;
+    group.add(mesh);
+    return { id, mesh };
+  });
+
+  // --- State ------------------------------------------------------------------------------------
+  let era: TempleEraId = 'bayis_shlishi';
+  let night = false;
+  let time = 0;
+  let disposed = false;
+  let stage = stages.get(`${era}:${night}`)!;
+  const moving: THREE.InstancedBufferAttribute[] = [];
+
+  const show = (): void => {
+    stage = stages.get(`${era}:${night}`)!;
+    moving.length = 0;
+    for (const [name, mesh] of layers) {
+      const count = stage.countOf(name);
+      mesh.count = count;
+      mesh.visible = count > 0;
+      if (FOLLOWS[name] || !count) continue;
+      moving.push(mesh.instanceMatrix);
+      const colors = mesh.instanceColor!;
+      stage.colors.get(name)!.forEach(([r, g, b], i) => colors.setXYZ(i, r, g, b));
+      colors.needsUpdate = true;
+    }
+    stage.solids(materials).forEach((geometry, i) => {
+      furniture[i]!.geometry = geometry ?? nothing[i]!;
+      furniture[i]!.visible = geometry !== null;
+    });
+    for (const { id, mesh } of targets) mesh.visible = targetsIn(stage, id) > 0;
+    if (!night) captain.x = captain.z = 1e6;
+    if (group.visible) draw(time);
+  };
+
+  /** Set the parts of one person from `pose`. */
+  const place = (p: Person): void => {
+    const f = frame;
+    const { size } = p;
+    const joints = JOINTS[p.kind];
+    const c = cos(pose.yaw);
+    const s = sin(pose.yaw);
+    // With each step the body rises a little over the foot that stands.
+    const rise = pose.go * 0.035 * (1 - cos(pose.steps * TAU * 2)) * 0.5;
+    f.xx = c; f.xz = -s; f.zx = s; f.zz = c;
+    f.yx = s * pose.lean + c * pose.side; f.yz = c * pose.lean - s * pose.side; f.yy = 1 - 0.4 * pose.lean * pose.lean;
+    f.x = pose.x; f.y = pose.y; f.z = pose.z; f.size = size;
+    p.x = pose.x; p.y = pose.y; p.z = pose.z; p.yaw = pose.yaw;
+    const body = m(p.kind);
+    let o = p.body * 16;
+    column(body, o, c * size, 0, -s * size);
+    column(body, o + 4, f.yx * size, f.yy * (1 + rise * 0.3) * size, f.yz * size);
+    column(body, o + 8, s * size, 0, c * size);
+    column(body, o + 12, f.x, f.y, f.z);
+
+    out[0] = 0; out[1] = joints.neck + rise; out[2] = joints.neckAt;
+    lift(out);
+    const yaw = pose.yaw + pose.twist;
+    const cy = cos(yaw);
+    const sy = sin(yaw);
+    const cp = cos(pose.nod);
+    const sp = sin(pose.nod);
+    const cr = cos(pose.tilt);
+    const sr = sin(pose.tilt);
+    // Turn about Y, then about X, then about Z.
+    const head = m(p.face);
+    o = p.head * 16;
+    column(head, o, (cy * cr + sy * sp * sr) * size, cp * sr * size, (-sy * cr + cy * sp * sr) * size);
+    column(head, o + 4, (-cy * sr + sy * sp * cr) * size, cp * cr * size, (sy * sr + cy * sp * cr) * size);
+    column(head, o + 8, sy * cp * size, -sp * size, cy * cp * size);
+    column(head, o + 12, out[0]!, out[1]!, out[2]!);
+
+    if (p.arms >= 0) {
+      shoulder[1] = joints.shoulder + rise;
+      arm(p.arms, -1, joints);
+      shoulder[1] = joints.shoulder + rise;
+      arm(p.arms + 1, 1, joints);
+    }
+    if (p.shoes >= 0) {
+      for (let i = 0; i < 2; i++) {
+        const a = euclideanModulo(pose.steps + i * 0.5, 1);
+        const swing = a < 0.6 ? 0 : (a - 0.6) / 0.4;
+        const ahead = pose.reach * (a < 0.6 ? 1 - a / 0.3 : -1 + 2 * smoothstep(swing, 0, 1));
+        const high = 0.15 * sin(PI * swing) * pose.go;
+        const pitch = swing ? 0.55 * sin(TAU * swing) * pose.go : 0;
+        const z = lerp(0.14, ahead, pose.go) * size;
+        const x = (i ? 0.17 : -0.17) * size;
+        const ct = cos(pitch) * size;
+        const st = sin(pitch) * size;
+        // The feet do not lean with the body.
+        const shoe = m('shoe');
+        o = (p.shoes + i) * 16;
+        column(shoe, o, c * size, 0, -s * size);
+        column(shoe, o + 4, s * st, ct, c * st);
+        column(shoe, o + 8, s * ct, -st, c * ct);
+        column(shoe, o + 12, f.x + c * x + s * z, f.y + high, f.z - s * x + c * z);
+      }
+    }
+  };
+
+  /** Bend one arm so that the hand comes to a place. The elbow goes down, outwards and a little back. `shoulder` has its height already. */
+  const arm = (slot: number, side: -1 | 1, joints: (typeof JOINTS)[Body]): void => {
+    const sx = side * joints.wide;
+    const sy = shoulder[1]!;
+    const sz = joints.back;
+    let dx = (side < 0 ? pose.rx : pose.lx) - sx;
+    let dy = (side < 0 ? pose.ry : pose.ly) - sy;
+    let dz = (side < 0 ? pose.rz : pose.lz) - sz;
+    const full = long(dx, dy, dz);
+    const d = min(UPPER + FORE - 0.01, max(0.3, full));
+    dx /= full || 1; dy /= full || 1; dz /= full || 1;
+    const along = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d);
+    const bend = sqrt(max(0, UPPER * UPPER - along * along));
+    let ex = side * 0.26;
+    let ey = -1;
+    let ez = -0.4;
+    const dot = ex * dx + ey * dy + ez * dz;
+    ex -= dot * dx; ey -= dot * dy; ez -= dot * dz;
+    const l = max(1e-4, long(ex, ey, ez));
+    shoulder[0] = sx; shoulder[2] = sz;
+    elbow[0] = sx + dx * along + (ex / l) * bend; elbow[1] = sy + dy * along + (ey / l) * bend; elbow[2] = sz + dz * along + (ez / l) * bend;
+    wrist[0] = sx + dx * d; wrist[1] = sy + dy * d; wrist[2] = sz + dz * d;
+    lift(shoulder); lift(elbow); lift(wrist);
+    span(m('arm'), slot, shoulder, elbow, 1);
+    span(m('sleeve'), slot, elbow, wrist, 1);
+  };
+
+  const draw = (t: number): void => {
+    const { acts, people } = stage;
+    for (let i = 0; i < acts.length; i++) acts[i]!(t);
+    for (let i = 0; i < people.length; i++) {
+      const p = people[i]!;
+      const { home } = p;
+      pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
+      pose.lean = pose.side = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = 0;
+      pose.reach = 0.42;
+      if (p.kind === 'robe') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
+      else if (p.kind === 'seated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
+      else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
+      p.act(t);
+      place(p);
+      if (p.then) p.then(t);
+    }
+    for (let i = 0; i < moving.length; i++) moving[i]!.needsUpdate = true;
+  };
+
+  show();
+
+  return {
+    group,
+    setEra(next) {
+      if (next === era || disposed) return;
+      era = next;
+      show();
+    },
+    setTimeOfDay(preset) {
+      const dark = preset === 'twilight';
+      if (dark === night || disposed) return;
+      night = dark;
+      show();
+    },
+    setVisible(visible) {
+      if (visible === group.visible || disposed) return;
+      group.visible = visible;
+      if (visible) draw(time);
+    },
+    update(elapsed) {
+      time = elapsed;
+      if (group.visible && !disposed) draw(elapsed);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      group.removeFromParent();
+      for (const mesh of layers.values()) {
+        mesh.geometry.dispose();
+        mesh.dispose();
+      }
+      for (const { mesh } of targets) mesh.dispose();
+      for (const g of nothing) g.dispose();
+      for (const one of stages.values()) one.dispose();
+      for (const material of [...Object.values(own), unseen]) material.dispose();
+      cube.dispose();
+      group.clear();
+    },
+  };
+}
