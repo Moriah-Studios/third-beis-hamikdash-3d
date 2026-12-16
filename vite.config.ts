@@ -30,6 +30,7 @@ export default defineConfig({
             { name: 'vr-xr', test: /\/src\/engine\/vrController\.ts$/ },
             { name: 'events-data', test: /\/src\/data\/events\.ts$/ },
             { name: 'festival-staging', test: /\/src\/builders\/festivalStaging\.ts$/ },
+            { name: 'har-habayis', test: /\/src\/builders\/harHabayisLife\.ts$/ },
           ],
         },
         chunkFileNames({ name }) {

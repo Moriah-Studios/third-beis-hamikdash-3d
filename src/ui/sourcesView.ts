@@ -8,6 +8,8 @@ import type { CertaintyInfo, CertaintyLevel } from '../data/certainty';
 import { POI_LIST } from '../data/dimensions';
 import { ERA_COMPARISON_ROWS, ERA_LAYOUT, TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, EraText, TempleEraId } from '../data/eras';
+import { HAR_HABAYIS_VIEWS } from '../data/harHabayisLife';
+import type { HarHabayisStationId } from '../data/harHabayisLife';
 import { POI_HE, UI_STRINGS, getLocalizedSource } from '../data/i18n';
 import type { Lang, LocalizedSourceEntry } from '../data/i18n';
 import { AVODAH_SEQUENCES, getEraKohenGadolSpotAmos, getSequenceForEra } from '../data/sequences';
@@ -190,7 +192,7 @@ export function sourceView(id: string, era: TempleEraId): EraCamera | null {
     const { pos, target, fov } = entry.focusAmos!;
     return { pos: beside(pos), target: beside(target), fov: fov ?? 50 };
   }
-  return VESSEL_VIEWS[era]?.[id] ?? null;
+  return VESSEL_VIEWS[era]?.[id] ?? HAR_HABAYIS_VIEWS[era]?.[id as HarHabayisStationId] ?? null;
 }
 
 /** True when the source speaks of something that stands in that era. */
