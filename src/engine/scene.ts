@@ -661,7 +661,8 @@ function createSkyDome(uniforms: SkyUniforms, radius: number): THREE.Mesh<THREE.
         void main() {
           vDirection = position;
           vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          gl_Position = clip.xyww;
+          // Stay strictly inside [-1, 1] NDC (0.99999) so FP32 rounding never clips sky edges on Metal/ANGLE GPUs.
+          gl_Position = vec4(clip.xy, clip.w * 0.99999, clip.w);
         }`,
       fragmentShader: SKY_FRAGMENT,
     }));
@@ -2067,7 +2068,7 @@ export class TempleEngine {
     this.renderer.domElement.style.display = 'block';
     container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(fov, 16 / 9, 0.1, 12000);
+    this.camera = new THREE.PerspectiveCamera(fov, 16 / 9, 0.35, 5600);
     this.camera.position.set(150, 46, 96);
     this.camera.lookAt(-20, 14, 0);
 
@@ -2086,7 +2087,7 @@ export class TempleEngine {
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.00025;
-    this.sun.shadow.normalBias = 0.06;
+    this.sun.shadow.normalBias = 0.08;
     this.scene.add(this.sun, this.sun.target);
     this.hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 0.2);
     this.scene.add(this.hemisphere);
@@ -2541,10 +2542,11 @@ export class TempleEngine {
     } else cam.updateMatrixWorld();
     const eye = this.eye.setFromMatrixPosition(cam.matrixWorld);
     this.sky.position.copy(eye);
-    // Distant shots need depth precision more than they need a close near plane.
+    // Keep near/far tight (~9x better 24-bit depth precision outdoors -> eliminates Z-fighting & edge aliasing behind structures).
     const away = Math.max(
       Math.abs(eye.x) - PLATFORM_HALF, Math.abs(eye.z) - PLATFORM_HALF, eye.y - 109 * AMAH, 0);
-    const near = THREE.MathUtils.clamp(0.08 + away * 0.03, 0.08, 1.2);
+    const minNear = this.interior > 0.2 ? 0.14 : 0.35;
+    const near = THREE.MathUtils.clamp(minNear + away * 0.035, minNear, 1.8);
     if (!stereo && Math.abs(near - cam.near) > 1e-4) {
       cam.near = near;
       cam.updateProjectionMatrix();

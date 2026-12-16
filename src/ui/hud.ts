@@ -36,7 +36,7 @@ import { TempleMinimap } from './minimap';
 import { FeedbackModal } from './feedbackModal';
 import type { FeedbackContext } from './feedbackModal';
 import {
-  SHARED_READINGS, bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, scopePills,
+  SHARED_READINGS, bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
   sharedReadingView, shittosPanel, sourceDetail, sourceRows, sourceView, stageBody, t, tourRows,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
@@ -159,8 +159,9 @@ const ramp = (from: number, to: number, x: number): number => {
   return u * u * (3 - 2 * u);
 };
 
-type DrawerTab = 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah';
+type DrawerTab = 'play' | 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah';
 const TABS: readonly { id: DrawerTab; label: string; hint: string }[] = [
+  { id: 'play', label: 'tabPlay', hint: 'tabPlayHint' },
   { id: 'tour', label: 'tabTour', hint: 'inspectorHint' },
   { id: 'sources', label: 'tabSources', hint: 'sourcesHint' },
   { id: 'shittos', label: 'tabShittos', hint: 'shittosTabHint' },
@@ -324,6 +325,7 @@ function template(lang: Lang): string {
     </div>
     <button type="button" class="hud-button hud-icon" data-ref="inspectorClose" title="${w('close')}" aria-label="${w('closeInspector')}">${ICONS.close}</button>
   </header>
+  <div class="src-panel" data-panel="play" data-ref="playPanel">${playPanel(lang)}</div>
   <ol class="src-tour" data-ref="tour"></ol>
   <div class="src-catalog">
     <div class="src-filter">
@@ -766,6 +768,7 @@ export class TempleHUD {
     }).join('');
     this.ref('chapters').scrollLeft = 0;
 
+    this.ref('playPanel').innerHTML = playPanel(lang);
     this.ref('tour').innerHTML = tourRows(lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform);
     this.ref('avodah').innerHTML = dailyPanel(lang, era);
     this.listSources();

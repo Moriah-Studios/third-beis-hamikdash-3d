@@ -87,7 +87,7 @@ export interface TempleAppApi {
   /** Open the source card of an entry in src/data/sources.ts. False for an unknown id, or when the HUD is not 'full'. */
   openSource?(id: string): boolean;
   /** Open one list of the drawer. False when the HUD is not 'full'. */
-  openTab(tab: 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah'): boolean;
+  openTab(tab: 'play' | 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah'): boolean;
   setLanguage(lang: Lang): void;
   /** Show one of the six eras. Goes to its overview, or to the same stage there when a sequence is open. */
   setEra(era: TempleEraId): Promise<void>;
@@ -930,6 +930,7 @@ async function boot(): Promise<Temple> {
       today === 'present_only' ? 'none' : useHerodianMount ? 'herodian' : 'square',
     );
     existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only');
+    film.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setPresentOnly(today === 'present_only');
   };
   const syncToday = onDemand(

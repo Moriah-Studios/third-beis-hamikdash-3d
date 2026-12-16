@@ -1377,6 +1377,48 @@ export class CinematicFlythrough {
     if (!this.flight) this.applyExplore(1);
   }
 
+  private existingPlatformOn = false;
+
+  /** Inform explore ground-clamping whether Bayis Shlishi is seated on today's existing Herodian platform. */
+  setExistingPlatform(on: boolean): void {
+    this.existingPlatformOn = on;
+  }
+
+  /** Keep free-explore camera cleanly above terrain & retaining platforms so orbiting never clips underground. */
+  private clampCameraAboveGround(): void {
+    if (this.era === 'mishkan' || this.era === 'shiloh') {
+      const cam = this.engine.camera.position;
+      if (cam.y < 0.75) cam.y = 0.75;
+      if (this.controls.target.y < 0.2) this.controls.target.y = 0.2;
+      return;
+    }
+    const cam = this.engine.camera.position;
+    const xAmos = cam.x / AMAH;
+    const zAmos = cam.z / AMAH;
+    let floorY = terrainHeightAt(cam.x, cam.z);
+    // Inside the 500×500 amah sacred square (240×240 m) the floor is at y = 0 (or higher on raised Azarah courts).
+    if (Math.abs(cam.x) <= 120.5 && Math.abs(cam.z) <= 120.5) {
+      floorY = Math.max(floorY, 0);
+    } else if (
+      (this.era === 'bayis_sheni' || (this.era === 'bayis_shlishi' && this.existingPlatformOn))
+      && pointInPolygon(xAmos, zAmos, HERODIAN_AMOS.perimeter)
+    ) {
+      // Inside Herod's ~488×280 m retaining enclosure, keep above the esplanade deck.
+      floorY = Math.max(floorY, this.era === 'bayis_sheni' ? 0 : -1.68);
+    } else if (Math.abs(cam.x) <= 134.5 && Math.abs(cam.z) <= 134.5) {
+      floorY = Math.max(floorY, -1.68);
+    }
+    const minY = floorY + 0.9;
+    if (cam.y < minY) {
+      cam.y = minY;
+      this.engine.camera.lookAt(this.controls.target);
+    }
+    const tGround = terrainHeightAt(this.controls.target.x, this.controls.target.z);
+    if (this.controls.target.y < tGround - 2) {
+      this.controls.target.y = tGround - 2;
+    }
+  }
+
   /** Walk on the ground that the scene shows. Options that are left out stay as they are. */
   setShittah(options: Partial<ShittahOptions>): void {
     this.ground.setShittah(options);
@@ -1546,6 +1588,7 @@ export class CinematicFlythrough {
     } else {
       this.moveByKeys(dt);
       this.controls.update();
+      this.clampCameraAboveGround();
     }
     this.applyExplore(1);
   }
