@@ -674,44 +674,60 @@ function vein(n: NoiseBank, u: number, v: number, k: number, sharp: number, warp
   const wu = tap(n.low2, u + ox, v + ox * 1.7) - 0.5;
   const wv = tap(n.low, u * 2 + ox * 2.1, v * 2) - 0.5;
   const f = tap(n.low, u * k + wu * warp + ox, v * k + wv * warp + ox * 0.37);
-  const t = 1 - Math.min(1, Math.abs(f - 0.5) * 2);
-  // The three marble exponents are integers. Repeated squaring preserves
-  // the fine strands without a transcendental power for every sample.
-  const t2 = t * t, t4 = t2 * t2, t8 = t4 * t4;
-  if (sharp === 13) return t8 * t4 * t;
-  const t16 = t8 * t8;
-  if (sharp === 24) return t16 * t8;
-  if (sharp === 34) return t16 * t16 * t2;
-  return Math.pow(t, sharp);
+  return Math.pow(1 - Math.min(1, Math.abs(f - 0.5) * 2), sharp);
 }
 
-interface Marble { base: RGB; cloud: RGB; vein: RGB; pale: RGB; veinAmount: number; cloudAmount: number }
+interface Marble {
+  base: RGB;
+  /** The broad bands of the bed. */
+  cloud: RGB;
+  pale: RGB;
+  /** The strong veins, and the thin ones that cross them. */
+  vein: RGB;
+  thread: RGB;
+  veinAmount: number;
+  cloudAmount: number;
+}
 const SHISH: Marble = {
-  base: hex('#F3EDE1'), cloud: hex('#E7DDCB'), vein: hex('#B9AA93'), pale: hex('#FCF9F2'), veinAmount: 0.5, cloudAmount: 0.6,
+  base: hex('#F3EEE5'), cloud: hex('#DCD6CB'), pale: hex('#FCFAF5'), vein: hex('#A9A49C'), thread: hex('#CDB68E'), veinAmount: 0.62, cloudAmount: 0.62,
 };
 const KACHAL: Marble = {
-  base: hex('#7D94A6'), cloud: hex('#566F86'), vein: hex('#DCE6EA'), pale: hex('#A9BCC8'), veinAmount: 0.62, cloudAmount: 0.85,
+  base: hex('#758DA2'), cloud: hex('#4D6780'), pale: hex('#9DB2C1'), vein: hex('#D9E3E7'), thread: hex('#2F475F'), veinAmount: 0.72, cloudAmount: 0.9,
 };
 const MARMORA: Marble = {
-  base: hex('#A5BCA6'), cloud: hex('#7C9C86'), vein: hex('#E9F0E2'), pale: hex('#C6D6C2'), veinAmount: 0.6, cloudAmount: 0.8,
+  base: hex('#9DB69F'), cloud: hex('#6F927B'), pale: hex('#C3D4BF'), vein: hex('#E9F0E2'), thread: hex('#47685A'), veinAmount: 0.66, cloudAmount: 0.85,
 };
 
+/**
+ * Polished marble. Its clouds and veins follow the bed of the stone, which crosses the tile at a slant, and they
+ * bend together where the stone was folded. The slant is made of whole numbers, so the tile has no seam.
+ */
 function paintMarble(n: NoiseBank, m: Marble, u: number, v: number, t: Texel, ox: number): void {
-  const cloud = tap(n.low, u + ox, v * 2 + ox * 0.6);
-  const cloud2 = tap(n.low2, u * 2 + ox * 1.3, v * 3 + ox);
+  const fold = tap(n.low2, u + ox, v + ox * 1.7) - 0.5;
+  const ripple = tap(n.low, u * 2 + ox * 2.1, v * 2 + ox) - 0.5;
+  const along = u + v + ox + ripple * 0.10;
+  const across = 2 * v - u + fold * 0.55 + ripple * 0.12;
+  const cloud = tap(n.low, along, across * 2 + ox * 0.6);
+  const bands = tap(n.low2, along + 0.31, across + ox);
   setColor(t, m.base);
-  mixColor(t, m.cloud, smooth(0.38, 0.85, cloud) * m.cloudAmount);
-  mixColor(t, m.pale, smooth(0.5, 0.85, cloud2) * 0.6);
-  const broad = vein(n, u, v, 1, 13, 0.35, ox + 0.13);
-  const fine = vein(n, u, v, 2, 24, 0.28, ox + 0.57);
-  const hair = vein(n, u, v, 3, 34, 0.22, ox + 0.81);
-  const presence = smooth(0.35, 0.65, tap(n.low2, u + ox * 3, v + 0.3));
-  const total = clamp(broad * 0.55 * (0.4 + presence) + fine * 0.6 * presence + hair * 0.4);
-  mixColor(t, m.vein, total * m.veinAmount);
+  mixColor(t, m.cloud, smooth(0.42, 0.86, cloud * 0.6 + bands * 0.45) * m.cloudAmount);
+  mixColor(t, m.pale, smooth(0.52, 0.86, 1 - cloud) * 0.7);
+  // A strong vein is a crisp line inside a soft stain. It comes and goes along its way.
+  const line = 1 - Math.min(1, Math.abs(bands - 0.5) * 2);
+  const line2 = line * line, line4 = line2 * line2, line8 = line4 * line4;
+  const presence = smooth(0.40, 0.70, cloud);
+  const strong = line8 * line4 * (0.22 + 0.5 * presence) + line8 * line8 * line8 * line8 * presence * 0.8;
+  // Thin threads run across the bed, as the cracks did that they fill.
+  const crack = 1 - Math.min(1, Math.abs(tap(n.low2, u * 2 + ripple * 0.35 + ox, u - v * 2 + fold * 0.4) - 0.5) * 2);
+  const crack4 = crack * crack * crack * crack, crack16 = crack4 * crack4 * crack4 * crack4;
+  const thin = crack16 * crack16 * crack4 * crack4 * smooth(0.50, 0.74, bands + ripple * 0.6);
+  mixColor(t, m.vein, clamp(strong) * m.veinAmount);
+  mixColor(t, m.thread, thin * 0.5);
+  // Crystals as fine as sugar.
   const grain = tap(n.high, u * 3, v * 3) - 0.5;
-  scaleColor(t, 1 + grain * 0.035);
-  t.h = 0.5 + grain * 0.015 - total * 0.02;
-  t.rough = 0.23 + (cloud - 0.5) * 0.08 + total * 0.06 + grain * 0.04;
+  scaleColor(t, 1 + grain * 0.03);
+  t.h = 0.5 + grain * 0.004 - thin * 0.012;
+  t.rough = 0.20 + (cloud - 0.5) * 0.06 + clamp(strong) * 0.05 + thin * 0.08 + grain * 0.04;
 }
 
 function marblePainter(m: Marble, ox: number): Painter {
@@ -916,39 +932,56 @@ function sikraPainter(): Painter {
   };
 }
 
-/** Overlapping shallow hammer marks. `cells` marks per tile side. */
-function hammer(u: number, v: number, cells: number, seed: number): number {
-  const x = u * cells;
-  const y = v * cells;
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  let f1 = 9;
-  for (let j = -1; j <= 1; j++) {
-    for (let i = -1; i <= 1; i++) {
-      const qx = ((ix + i) % cells + cells) % cells;
-      const qy = ((iy + j) % cells + cells) % cells;
-      const dx = ix + i + cell(qx, qy, seed) - x;
-      const dy = iy + j + cell(qx, qy, seed + 1) - y;
-      f1 = Math.min(f1, dx * dx + dy * dy);
+/**
+ * Overlapping shallow hammer marks, `cells` (an even number) to a side of the tile. Each is a small hollow mirror
+ * that rises from its middle to a soft ridge. Returns the height of every texel of a map of `size` pixels.
+ */
+function hammer(size: number, cells: number, seed: number): (u: number, v: number) => number {
+  // The smooth minimum of the squared distances to all marks: -ln(sum of exp(-SHARP d²)) / SHARP.
+  // Such a term is a product of one factor for x and one for y, so each mark needs two short tables and no more.
+  const SHARP = 8;
+  const field = new Float32Array(size * size);
+  const step = cells / size;
+  const reach = Math.ceil(1.45 / step);
+  const [wx, wy] = [new Float32Array(reach * 2 + 1), new Float32Array(reach * 2 + 1)];
+  for (let j = 0; j < cells; j++) {
+    for (let i = 0; i < cells; i++) {
+      // Every other row is shifted by half a mark, so that the marks do not stand in columns.
+      const x = (i + 0.5 * (j & 1) + 0.1 + 0.8 * cell(i, j, seed)) / step;
+      const y = (j + 0.1 + 0.8 * cell(i, j, seed + 1)) / step;
+      const [x0, y0] = [Math.round(x) - reach, Math.round(y) - reach];
+      for (let k = 0; k < wx.length; k++) {
+        wx[k] = Math.exp(-SHARP * ((x0 + k + 0.5 - x) * step) ** 2);
+        wy[k] = Math.exp(-SHARP * ((y0 + k + 0.5 - y) * step) ** 2);
+      }
+      for (let b = 0; b < wy.length; b++) {
+        const row = ((y0 + b + size) % size) * size;
+        const weight = wy[b]!;
+        for (let a = 0; a < wx.length; a++) field[row + ((x0 + a + size) % size)]! += weight * wx[a]!;
+      }
     }
   }
-  return Math.min(1, f1);
+  for (let i = 0; i < field.length; i++) field[i] = clamp(0.12 - Math.log(field[i]! + 1e-6) / SHARP);
+  return (u, v) => field[Math.floor(v * size) * size + Math.floor(u * size)]!;
 }
 
+/** Beaten and burnished metal. `patina` is the deeper tone that stays in the hollows, where no cloth rubs. */
 function metalPainter(color: RGB, patina: RGB, o: {
   metal: number; rough: number; cells: number; dent: number; patinaAmount: number; seed: number;
 }): Painter {
   const n = noiseBank();
+  const blows = hammer(512, o.cells, o.seed);
   return (u, v, t) => {
-    const marks = hammer(u, v, o.cells, o.seed);
+    const marks = blows(u, v);
     const cloud = tap(n.low, u * 2 + o.seed, v * 2);
     const mid = tap(n.mid, u * 2, v * 2 + o.seed * 0.3);
-    const fine = tap(n.high, u * 2, v * 2);
+    const fine = tap(n.high, u * 2, v * 2) - 0.5;
     const scratch = tap(n.high, u, v * 6) - 0.5;
-    setColor(t, color, 0.97 + (cloud - 0.5) * 0.08 + marks * 0.03);
-    mixColor(t, patina, smooth(0.55, 0.95, cloud * 0.7 + mid * 0.4) * o.patinaAmount);
-    t.h = 0.5 + marks * o.dent + (mid - 0.5) * 0.05 + (fine - 0.5) * 0.012;
-    t.rough = o.rough + (cloud - 0.5) * 0.10 + (mid - 0.5) * 0.07 + scratch * 0.05 + o.patinaAmount * 0.12 * smooth(0.6, 0.95, cloud);
+    const dull = smooth(0.15, 1.0, 0.25 + cloud * 0.4 + mid * 0.45 - marks * 0.7) * o.patinaAmount;
+    setColor(t, color, 0.98 + (cloud - 0.5) * 0.05 + marks * 0.04);
+    mixColor(t, patina, dull);
+    t.h = 0.5 + marks * o.dent + (mid - 0.5) * 0.018 + fine * 0.004;
+    t.rough = o.rough + (cloud - 0.5) * 0.08 + (mid - 0.5) * 0.05 + scratch * 0.05 + dull * 0.16;
     t.metal = o.metal;
   };
 }
@@ -989,13 +1022,14 @@ function reliefPainter(size: number): Painter {
   const mask = channel(d, 0);
   const soft = blur(mask, size, size, size / 420);
   const pillow = blur(mask, size, size, size / 70);
-  const gold = hex('#F0C04A');
+  const gold = hex('#F5C862');
   const deep = hex('#B57A1E');
+  const blows = hammer(size, 46, 61);
   return (u, v, t) => {
     const i = Math.min(size - 1, Math.floor(v * size)) * size + Math.min(size - 1, Math.floor(u * size));
     const s = soft[i]!;
     const p = pillow[i]!;
-    const marks = hammer(u, v, 46, 61);
+    const marks = blows(u, v);
     const mid = tap(n.mid, u * 2, v * 2);
     const relief = s * 0.46 + p * 0.46 * smooth(0.05, 0.5, s);
     t.h = relief + (1 - smooth(0, 0.25, s)) * marks * 0.045 + (mid - 0.5) * 0.02;
@@ -1277,10 +1311,11 @@ function ephodPainter(): Painter {
     const edge = (iy + step) % 6 === 0;
     const isGold = gold || edge;
     setColor(t, isGold ? THREAD_GOLD : colors[k]!);
-    scaleColor(t, 0.74 + th.h * 0.30 + fine * 0.08);
-    t.h = 0.25 + th.h * 0.34 + (isGold ? 0.08 : 0);
-    t.metal = isGold ? 0.85 : 0;
-    t.rough = isGold ? 0.34 + fine * 0.1 : 0.84;
+    // Light hardly reaches the gaps between the threads.
+    scaleColor(t, 0.52 + th.h * 0.54 + fine * 0.10);
+    t.h = 0.25 + th.h * 0.40 + (isGold ? 0.08 : 0);
+    t.metal = isGold ? 0.9 : 0;
+    t.rough = isGold ? 0.30 + fine * 0.1 : 0.84;
   };
 }
 
@@ -1325,10 +1360,11 @@ interface Recipe {
   macro?: [amount: number, metres: number];
 }
 
-const cloth = (sheen: RGB, amount: number): THREE.MeshPhysicalMaterialParameters => ({
+/** Fine fibres that stand up from a cloth catch light at its edges and folds. Wool has more of them than linen. */
+const cloth = (sheen: RGB, amount: number, sheenRoughness = 0.55): THREE.MeshPhysicalMaterialParameters => ({
   side: THREE.DoubleSide,
   sheen: amount,
-  sheenRoughness: 0.55,
+  sheenRoughness,
   sheenColor: new THREE.Color().setRGB(sheen[0], sheen[1], sheen[2], THREE.SRGBColorSpace),
 });
 
@@ -1342,31 +1378,31 @@ const RECIPES: Record<MaterialName, Recipe> = {
   altarWhitewash: { size: 1024, bump: 15, cavity: 0.65, painter: whitewashPainter, macro: [0.05, 5] },
   chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
   pureGold: {
-    size: 512, bump: 2.6, cavity: 0.2,
-    painter: () => metalPainter(hex('#F0C04A'), hex('#D69A32'), {
-      metal: 0.94, rough: 0.22, cells: 26, dent: 0.5, patinaAmount: 0.2, seed: 61,
+    size: 512, bump: 7, cavity: 0.2,
+    painter: () => metalPainter(hex('#F5C862'), hex('#D89A35'), {
+      metal: 0.97, rough: 0.155, cells: 26, dent: 0.5, patinaAmount: 0.3, seed: 61,
     }),
   },
   goldCheruvimRelief: { size: 1024, bump: 24, cavity: 0.9, painter: () => reliefPainter(1024) },
   corinthianBronze: {
-    size: 512, bump: 4, cavity: 0.3,
-    painter: () => metalPainter(hex('#D49448'), hex('#96592A'), {
-      metal: 0.92, rough: 0.27, cells: 20, dent: 0.55, patinaAmount: 0.55, seed: 67,
+    size: 512, bump: 7, cavity: 0.3,
+    painter: () => metalPainter(hex('#CFA05A'), hex('#80562B'), {
+      metal: 0.94, rough: 0.21, cells: 20, dent: 0.5, patinaAmount: 0.5, seed: 67,
     }),
   },
   lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4] },
   parochesTapestry: {
     size: 1024, height: 2048, bump: 5, cavity: 0.5, painter: () => parochesPainter(1024, 2048),
-    physical: true, params: cloth([0.55, 0.50, 0.62], 0.35),
+    physical: true, params: cloth([0.52, 0.54, 0.74], 0.62, 0.42),
   },
   tashbetzLinen: { size: 512, bump: 9, cavity: 0.7, painter: tashbetzPainter, physical: true, params: cloth([1, 0.98, 0.94], 0.25) },
   avnetFabric: { size: 512, bump: 9, cavity: 0.7, painter: avnetPainter, physical: true, params: cloth([0.9, 0.85, 0.9], 0.25) },
-  meilTecheiles: { size: 512, bump: 9, cavity: 0.7, painter: meilPainter, physical: true, params: cloth([0.35, 0.55, 0.9], 0.6) },
-  ephodFabric: { size: 512, bump: 9, cavity: 0.7, painter: ephodPainter, physical: true, params: cloth([0.95, 0.8, 0.55], 0.25) },
+  meilTecheiles: { size: 512, bump: 9, cavity: 0.7, painter: meilPainter, physical: true, params: cloth([0.35, 0.55, 0.92], 0.8, 0.45) },
+  ephodFabric: { size: 512, bump: 9, cavity: 0.7, painter: ephodPainter, physical: true, params: cloth([0.86, 0.66, 0.66], 0.4, 0.45) },
   silverVessel: {
-    size: 512, bump: 1.6, cavity: 0.2,
-    painter: () => metalPainter(hex('#E8ECF0'), hex('#B9BEC6'), {
-      metal: 0.95, rough: 0.16, cells: 26, dent: 0.4, patinaAmount: 0.3, seed: 73,
+    size: 512, bump: 4, cavity: 0.2,
+    painter: () => metalPainter(hex('#EDEEEE'), hex('#B4B5B8'), {
+      metal: 0.96, rough: 0.16, cells: 26, dent: 0.4, patinaAmount: 0.35, seed: 73,
     }),
   },
   evenHaShtiyah: { size: 1024, bump: 26, cavity: 1.2, painter: shtiyahPainter },
