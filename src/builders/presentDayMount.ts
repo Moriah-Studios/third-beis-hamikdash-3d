@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AMAH, AZARAH, HAR_HABAYIS, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
+import { HERODIAN_OFFSETS, HERODIAN_SURVEY, photoOffset } from '../data/herodianMount'
 import { terrainHeightAt } from '../engine/scene'
 import { tagSource } from '../engine/sourceTags'
 import { GLSL_NOISE } from '../materials/shaders'
@@ -20,26 +21,19 @@ export interface PresentDayLandmark {
   cameraAmos: { pos: Vec3; target: Vec3; fov?: number }
 }
 
-// Survey of the straightened orthophoto: 560 m across 2048 pixels. Columns run
-// east and rows run south. The octagon's centre is the model stone, 31.77808 N,
-// 35.23539 E, so plan offsets below are metres from Even HaShtiyah.
-const [stoneX] = ERA_LAYOUT.sacredPoint
-const originX = stoneX * AMAH
-const span = 560, pixels = 2048, metresPerPixel = span / pixels
-const anchorU = 980, anchorV = 1047.5
+// Survey of the straightened orthophoto: 560 m across 2048 pixels (shared with bayis_sheni in herodianMount.ts).
+const { stoneX, originX, span, pixels, metresPerPixel, anchorU, anchorV } = HERODIAN_SURVEY
 type Point = readonly [x: number, z: number]
-const photo = (u: number, v: number): Point => [(u - anchorU) * metresPerPixel, (v - anchorV) * metresPerPixel]
+const photo = photoOffset
 
 // World heights in metres. The esplanade lies just below the approach terrace
 // of the model, so the opaque Temple platform covers it without any blending.
 const esplanade = -2
 const terrace = esplanade + 3.5
 const plaza = esplanade - 16.8
-const foundation = -64
+const foundation = HERODIAN_SURVEY.foundationMeters
 
-const nw = photo(563, 170), ne = photo(1704, 217), se = photo(1638, 1931), sw = photo(613, 1956)
-const bend = photo(607, 1440)
-const perimeter = [nw, ne, se, sw, bend]
+const { nw, ne, se, sw, bend, perimeter, goldenGate } = HERODIAN_OFFSETS
 // The western stair is cut into the raised court.
 const raisedCourt = [
   photo(767, 678), photo(1335, 686), photo(1257, 1278), photo(782, 1278),
@@ -49,7 +43,6 @@ const prayerCourt = [
   photo(304, 1452), photo(607.2, 1452), photo(609.7, 1670), photo(492, 1660),
   photo(452, 1668), photo(436, 1748), photo(308, 1748),
 ]
-const goldenGate = photo(1683, 765)
 
 function view([x, z]: Point, y: number, [dx, dy, dz]: Vec3, fov: number) {
   const target: Vec3 = [stoneX + x / AMAH, y / AMAH, z / AMAH]
@@ -90,12 +83,12 @@ export const PRESENT_DAY_LANDMARKS: readonly PresentDayLandmark[] = [
     id: 'huldah',
     en: {
       label: 'Huldah Steps and Robinson’s Arch',
-      detail: 'Broad steps climb to the blocked southern gates. Round the southwest corner, the springing of Robinson’s Arch projects from the wall.',
+      detail: 'Broad steps climb to the blocked Double and Triple Huldah Gates in Herod’s southern retaining wall, aligned directly with the Post-Herod Second Temple model. Round the southwest corner, Robinson’s Arch projects from the wall.',
       distanceNote: 'The south wall spans about 280 metres.',
     },
     he: {
       label: 'מדרגות חולדה וקשת רובינסון',
-      detail: 'מדרגות רחבות עולות אל שערי חולדה החסומים. מעבר לפינה הדרומית מערבית בולטות מן הכותל אבני הבסיס של קשת רובינסון.',
+      detail: 'מדרגות רחבות עולות אל שערי חולדה הכפול והמשולש החסומים בכותל התמך הדרומי של הורדוס, החופפים לדגם בית שני שלאחר הורדוס. מעבר לפינה הדרומית מערבית בולטות אבני הבסיס של קשת רובינסון.',
       distanceNote: 'אורך הכותל הדרומי כמאתיים ושמונים מטרים.',
     },
     cameraAmos: view(photo(800, 1940), -21, [-112, 46, 138], 50),
@@ -118,13 +111,13 @@ export const PRESENT_DAY_LANDMARKS: readonly PresentDayLandmark[] = [
     id: 'mount-comparison',
     en: {
       label: 'The 500 × 500 square and today’s Mount',
-      detail: 'Gold traces the square in the model. With the stone as the common anchor, its eastern edge runs close to today’s eastern wall.',
-      distanceNote: 'At 48 centimetres per amah, each side measures 240 metres.',
+      detail: 'Gold traces the sacred 500 × 500 amah Har HaBayis of Mishnah Middos inside Herod’s ~488 × 280 m retaining enclosure. In Post-Herod Bayis Sheni, the full retaining walls align directly with today’s Kotel and Huldah Gates.',
+      distanceNote: 'At 48 centimetres per amah, the sacred square measures 240 × 240 metres.',
     },
     he: {
       label: 'ריבוע הר הבית לעומת המתחם כיום',
-      detail: 'קווי הזהב מסמנים את הריבוע בדגם. כאשר מצמידים את שתי התכניות לפי אבן השתייה, צלעו המזרחית של הריבוע סמוכה לכותל המזרחי של ימינו.',
-      distanceNote: 'לפי אמה של ארבעים ושמונה סנטימטרים, אורך כל צלע חמש מאות אמה, שהן מאתיים וארבעים מטרים.',
+      detail: 'קווי הזהב מסמנים את ריבוע הר הבית המקודש של חמש מאות על חמש מאות אמה לפי משנה מידות בתוך מתחם התמך ההורדוסי. בדגם בית שני שלאחר הורדוס כתלי התמך חופפים לכותל המערבי ולשערי חולדה שבימינו.',
+      distanceNote: 'לפי אמה של ארבעים ושמונה סנטימטרים, אורך כל צלע בריבוע המקודש מאתיים וארבעים מטרים.',
     },
     cameraAmos: view(photo(1085, 1070), 0, [0, 640, 18], 50),
   },

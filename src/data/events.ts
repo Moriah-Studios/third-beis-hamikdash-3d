@@ -328,7 +328,7 @@ const tentCourt = (): FestivalSite => {
 }
 
 /** Ezra's Temple and the later one share the plan of Maseches Middos, and the same levels. */
-const secondTemple = (): FestivalSite => {
+const secondTemple = (eastWallX = 250): FestivalSite => {
   const secondFloor = { nashim: S.levels.nashim + 0.04, court: S.levels.kohanim + 0.04, yisrael: S.levels.yisrael + 0.04 }
   const [ax, , az] = S.altar
   const gathering: Vec3 = [(S.nashim.x0 + S.nashim.x1) / 2, secondFloor.nashim, 0]
@@ -356,7 +356,7 @@ const secondTemple = (): FestivalSite => {
     blessing: [-42.5, 18, 0],
     pyre: MOUNTAIN_PYRE,
     doorway: [-70, 27, 0],
-    causeway: { x0: 250, y0: -0.04, ...CAUSEWAY_END, z: 0 },
+    causeway: { x0: eastWallX, y0: -0.04, ...CAUSEWAY_END, z: 0 },
     ...JERUSALEM,
     table: [-100, S.levels.ulam + 0.08, -7.5],
     menorah: [-100, S.levels.ulam + 0.08, 7.5],
@@ -426,7 +426,7 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
   })(),
   // Here Beis HaMoked stands with its hearth in the north, and two chambers stand beside the gate of Nikanor.
   bayis_sheni: (() => {
-    const site = secondTemple()
+    const site = secondTemple(270)
     const [, court] = site.altar.center
     return { ...site, hearth: [-80, court + 0.05, -68.2], officer: [-84, court, -50.5], meeting: [15.6, site.meeting[1], 0] }
   })(),

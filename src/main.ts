@@ -656,6 +656,11 @@ async function boot(): Promise<Temple> {
   let todayOpacity = 0.35;
   let presentDay: PresentDayMountController | undefined;
   let jump: { id: string; serial: number } | undefined;
+  const syncMountMode = (): void => {
+    engine.terrain?.setMountMode(
+      today === 'present_only' ? 'none' : era === 'bayis_sheni' ? 'herodian' : 'square',
+    );
+  };
   const syncToday = onDemand(
     async () => {
       const { buildPresentDayMount, PRESENT_DAY_LANDMARKS } = await import('./builders/presentDayMount');
@@ -668,7 +673,7 @@ async function boot(): Promise<Temple> {
       if (mount.getMode() !== today) {
         mount.setMode(today, era);
         trackAssets(mount.ready);
-        engine.terrain?.setPlatformVisible(today !== 'present_only');
+        syncMountMode();
         // The dome and the sanctuary occupy the same space. Keep the dome
         // legible through the roof without drawing every wall through it.
         const dome = mount.group.children.find((part) => part.userData.sourceId === 'even_hashtiyah');
@@ -708,6 +713,7 @@ async function boot(): Promise<Temple> {
     if (changed) {
       era = next;
       engine.terrain?.setWestBridgeVisible(era !== 'bayis_sheni');
+      syncMountMode();
       syncEra(inEarlierEra());
       life?.setEra(era);
       presentDay?.setEra(era);

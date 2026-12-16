@@ -20,6 +20,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KIYOR, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, SHULCHAN } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
+import {
+  HERODIAN_AMOS,
+  HERODIAN_SURVEY,
+  HERODIAN_WALLS_AMOS,
+  HERODIAN_WORLD_METERS,
+  pointDist,
+  segmentBearing,
+  type Point2,
+} from '../data/herodianMount';
 import { getEraKohenGadolSpotAmos } from '../data/sequences';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
@@ -5182,25 +5191,56 @@ function boss(wide: number, high: number, deep: number, keep: readonly number[] 
   return g;
 }
 
-/** The wall of Har HaBayis is smooth at its foot and has flat piers above, as the walls of Herod have in Chevron. */
+/**
+ * Flat Herodian pilasters (recessed bays like the Tomb of the Patriarchs in Chevron) along the outer
+ * perimeter of Herod's ~488 × 280 m retaining enclosure.
+ */
 function wallPiers(w: Workshop): void {
   const { m } = w;
   const places: THREE.Matrix4[] = [];
-  const side = (yaw: number, y0: number, y1: number, free: (u: number) => boolean): void => {
-    const turn = mx([0, 0, 0], [0, yaw, 0]);
-    for (let u = -246; u <= 246; u += 6) if (free(u)) places.push(turn.clone().multiply(mx([u, y0, 250], [0, 0, 0], [1, (y1 - y0) / 10, 1])));
+  const { nw, ne, se, sw, bend, robinson, wilson, shushan, tadi } = HERODIAN_AMOS;
+  const runEdge = (
+    a: Point2, b: Point2, y0: number, y1: number,
+    free: (u: number, len: number) => boolean,
+  ): void => {
+    const len = pointDist(a, b);
+    const yaw = segmentBearing(b, a); // +X runs b -> a, +Z points OUTWARD away from Mount
+    const turn = mx([b[0], 0, b[1]], [0, yaw, 0]);
+    for (let u = 8; u <= len - 8; u += 8) {
+      if (free(u, len)) {
+        places.push(turn.clone().multiply(mx([u, y0, 0], [0, 0, 0], [1, (y1 - y0) / 10, 1])));
+      }
+    }
   };
-  const beside = (u: number): boolean => Math.abs(u) < 9 || Math.abs(u) > 32;
-  side(SOUTH, 1.6, 11.6, beside);
-  side(SOUTH, 12.9, 20.2, (u) => beside(u) && Math.abs(u) < 181);
-  side(WEST, 1.6, 11.6, (u) => Math.abs(u) > 12);
-  side(EAST, 1.2, 6.2, (u) => Math.abs(u) > 11);
-  side(NORTH, 1.6, 11.6, (u) => Math.abs(u) > 11 && u < 150); // u runs to the west here, where the Antonia stands
+  const uOn = (from: Point2, to: Point2, pt: Point2): number => {
+    const dx = to[0] - from[0], dz = to[1] - from[1];
+    const len = Math.hypot(dx, dz) || 1;
+    return ((pt[0] - from[0]) * dx + (pt[1] - from[1]) * dz) / len;
+  };
+  // South (se -> sw reversed = sw -> se, +Z outward SOUTH)
+  const southLen = pointDist(sw, se);
+  runEdge(se, sw, 1.6, 11.6, () => true);
+  runEdge(se, sw, 12.9, 20.2, (u) => u > 44 && u < southLen - 44);
+  // West lower (sw -> bend reversed = bend -> sw, +Z outward WEST)
+  const uRob = uOn(bend, sw, robinson);
+  const uWilLow = uOn(bend, sw, wilson);
+  runEdge(sw, bend, 1.6, 11.6, (u) => Math.abs(u - uRob) > 17 && Math.abs(u - uWilLow) > 15);
+  // West upper (bend -> nw reversed = nw -> bend, +Z outward WEST)
+  const uWilUp = uOn(nw, bend, wilson);
+  runEdge(bend, nw, 1.6, 11.6, (u) => Math.abs(u - uWilUp) > 15 && u > 12);
+  // North (nw -> ne reversed = ne -> nw, +Z outward NORTH)
+  const uTad = uOn(ne, nw, tadi);
+  const northLen = pointDist(nw, ne);
+  runEdge(nw, ne, 1.6, 11.6, (u) => Math.abs(u - uTad) > 12 && u < northLen - 108);
+  // East (ne -> se reversed = se -> ne, +Z outward EAST; low wall per Middos 2:4)
+  const uShu = uOn(se, ne, shushan);
+  runEdge(ne, se, 1.2, 6.2, (u) => Math.abs(u - uShu) > 12);
+
   repeated(w, 'wall-piers', places, (add) => {
-    add(m.limestone, boss(2, 10, 0.5));
-    add(m.limestone, boss(2.4, 0.7, 0.7));
-    add(m.limestone, boss(2.4, 0.5, 0.75).translate(0, 9.5, 0));
-  }, { from: 60, build: (add) => add(m.limestone, boss(2, 10, 0.5)) }, { shadow: null });
+    add(m.limestone, boss(2.2, 10, 0.5));
+    add(m.limestone, boss(2.6, 0.7, 0.7));
+    add(m.limestone, boss(2.6, 0.5, 0.75).translate(0, 9.5, 0));
+  }, { from: 75, build: (add) => add(m.limestone, boss(2.2, 10, 0.5)) }, { shadow: null });
 }
 
 /**
@@ -5282,97 +5322,140 @@ function corinthianColumn(h: number, r: number, plain = false): THREE.BufferGeom
 }
 
 /**
- * The stoas in the west, the north and the east: two rows of columns from one piece of white marble each, a ceiling of cedar, and
- * a flat roof. Josephus, War 5.5.2. They go round the corners in the south as far as the Royal Stoa.
+ * The peripheral Herodian stoas along the west, north and east retaining walls (including Solomon's
+ * Portico in the east): two rows of fluted white marble columns, cedar ceilings and flat roofs.
+ * Josephus, War 5.5.2. The eastern portico stays low behind the low eastern wall (Middos 2:4).
  */
 function stoas(w: Workshop): void {
   const { kit: k, m } = w;
   const high = 18;
-  const low = 12; // behind the low wall in the east
+  const low = 12;
   const columns: THREE.Matrix4[] = [];
   const beams: THREE.Matrix4[] = [];
-  // Turned by quarters, so that neighbours do not show the same veins.
-  const stand = (x: number, z: number, tall: number): void => { columns.push(mx([x, 0, z], [0, ((columns.length * 7) % 4) * (Math.PI / 2), 0], [1, tall / high, 1])); };
-  const along = (reach: number): number[] => range(reach / 4 + 1).map((i) => i * 8 - reach).filter((u) => u !== 0);
-  for (const c of [226, 236]) {
-    for (const u of along(232)) { stand(-c, u, high); stand(c, u, low); }
-    for (const u of along(216)) stand(u, -c, high);
-  }
-  for (const z of [206, 216, 226, 236]) for (const s of signs) for (let u = 184; u <= 216; u += 8) stand(s * u, z, high);
+  const eastPiers: THREE.Matrix4[] = [];
+  const { nw, ne, se, sw, bend, robinson, wilson, shushan, tadi } = HERODIAN_AMOS;
+
+  const project = (a: Point2, b: Point2, pt: Point2): number => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    return ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dz) / len;
+  };
+
+  /**
+   * Build one straight run of double-row stoa along a clockwise retaining edge `a -> b`.
+   * In `Face(k, a, segmentBearing(a, b))`, `u` runs `a -> b` and `d > 0` points INWARD from the outer face.
+   * The perimeter wall occupies `d = 0.2..6.2`; columns stand at `d = 14` and `d = 24`.
+   */
+  const runStoa = (
+    a: Point2, b: Point2, uStart: number, uEnd: number, y: number,
+    gaps: readonly (readonly [number, number])[],
+  ): void => {
+    const yaw = segmentBearing(a, b);
+    const f = new Face(k, [a[0], 0, a[1]], yaw);
+    const frame = mx([a[0], 0, a[1]], [0, yaw, 0]);
+    const rows = [14, 24] as const;
+    const wallIn = 6.2;
+    const front = 24;
+
+    const inGap = (u: number): boolean => gaps.some(([g0, g1]) => u > g0 && u < g1);
+    for (let u = uStart + 4; u <= uEnd - 4; u += 8) {
+      if (inGap(u)) continue;
+      for (const d of rows) {
+        const turn = ((columns.length * 7) % 4) * (Math.PI / 2);
+        columns.push(frame.clone().multiply(mx([u, 0, d], [0, turn, 0], [1, y / high, 1])));
+      }
+      beams.push(frame.clone().multiply(mx([u, y + 1.1, (wallIn + front) / 2], [0, 0, 0], [1, 1, front - wallIn])));
+      if (y === low) eastPiers.push(frame.clone().multiply(mx([u, 0, 4.8])));
+    }
+
+    // Split [uStart, uEnd] around gate gaps for architraves, ceilings and roofs.
+    const sorted = [...gaps].sort((p, q) => p[0] - q[0]);
+    const spans: [number, number][] = [];
+    let cur = uStart;
+    for (const [g0, g1] of sorted) {
+      const s0 = Math.max(uStart, g0), s1 = Math.min(uEnd, g1);
+      if (s0 > cur + 1) spans.push([cur, s0]);
+      cur = Math.max(cur, s1);
+    }
+    if (uEnd > cur + 1) spans.push([cur, uEnd]);
+
+    for (const [s0, s1] of spans) {
+      for (const d of rows) f.box(m.shish, s0, s1, y, y + 1.5, d - 1, d + 1);
+      f.box(m.coffers, s0, s1, y + 1.5, y + 1.8, wallIn - 0.4, front - 0.9);
+      f.box(m.lime, s0, s1, y + 1.8, y + 2.7, wallIn - 0.4, front - 0.9);
+      f.box(m.shish, s0, s1, y + 1.5, y + 2.5, front - 0.9, front + 0.9);
+      f.box(m.shish, s0, s1, y + 2.5, y + 3.1, front - 0.9, front + 1.7);
+      if (y === low) {
+        f.box(m.shish, s0, s1, y, y + 2.5, wallIn - 2.4, wallIn - 0.4);
+        f.box(m.shish, s0, s1, y + 2.5, y + 3.1, wallIn - 3, wallIn - 0.4);
+      } else {
+        f.box(m.limestone, s0, s1, 12, y + 4.1, wallIn - 1.4, wallIn);
+        f.box(m.limestone, s0, s1, y + 3.1, y + 4.1, front - 0.6, front + 0.6);
+        for (const [d0, d1] of [[wallIn - 1.6, wallIn + 0.2], [front - 0.8, front + 0.8]] as const) {
+          f.box(m.shish, s0, s1, y + 4.1, y + 4.4, d0, d1);
+        }
+      }
+    }
+  };
+
+  // North stoa (nw -> ne), breaking at Sha'ar Tadi
+  const northLen = pointDist(nw, ne);
+  const uTadi = project(nw, ne, tadi);
+  runStoa(nw, ne, 24, northLen - 26, high, [[uTadi - 10, uTadi + 10]]);
+
+  // East stoa / Solomon's Portico (ne -> se), low 12 amos behind the low east wall (Middos 2:4), breaking at Sha'ar Shushan
+  const eastLen = pointDist(ne, se);
+  const uShushan = project(ne, se, shushan);
+  runStoa(ne, se, 6, eastLen - 48, low, [[uShushan - 11, uShushan + 11]]);
+
+  // West lower stoa (sw -> bend), breaking at Robinson's Arch and Wilson's Arch / Sha'ar Kiponus
+  const westLowLen = pointDist(sw, bend);
+  const uRob = project(sw, bend, robinson);
+  const uWilLow = project(sw, bend, wilson);
+  runStoa(sw, bend, 48, westLowLen - 4, high, [[uRob - 10, uRob + 10], [uWilLow - 12, uWilLow + 12]]);
+
+  // West upper stoa (bend -> nw), clearing Sha'ar Kiponus just north of the bend
+  const westUpLen = pointDist(bend, nw);
+  const uWilUp = project(bend, nw, wilson);
+  runStoa(bend, nw, Math.max(4, uWilUp + 12), westUpLen - 6, high, []);
+
   const marble = (shape: THREE.BufferGeometry): THREE.BufferGeometry => wrapped(shape, m.shish, 0.85);
   batch(w, m.shish, marble(flutedColumn(high, 0.85)), columns, 'stoa-columns', {
     far: [{ shape: marble(plainColumn(high, 0.85)), from: 30 }, { shape: marble(plainColumn(high, 0.85, 8)), from: 60 }, { shape: marble(plainColumn(high, 0.85, 6)), from: 105 }],
-    // Inside the column, or its sunny side would be speckled.
     shadow: new THREE.CylinderGeometry(0.6, 0.7, high, 6, 1, true).translate(0, high / 2, 0).toNonIndexed(),
   });
-  /**
-   * What the columns carry: a beam over each row, the ceiling, the roof, and in front a frieze and a cornice. `u` runs along the wall
-   * of Har HaBayis, and `d` from it to the plaza. A wall at the back stands on it, except in the east, where piers let the sun in.
-   */
-  const cover = (f: Face, a: number, b: number, y: number, rows: readonly number[]): void => {
-    const front = rows.at(-1)!;
-    for (const d of rows) f.box(m.shish, a, b, y, y + 1.5, d - 1, d + 1);
-    f.box(m.coffers, a, b, y + 1.5, y + 1.8, -0.4, front - 0.9);
-    f.box(m.lime, a, b, y + 1.8, y + 2.7, -0.4, front - 0.9);
-    f.box(m.shish, a, b, y + 1.5, y + 2.5, front - 0.9, front + 0.9);
-    f.box(m.shish, a, b, y + 2.5, y + 3.1, front - 0.9, front + 1.7);
-    if (y === low) {
-      f.box(m.shish, a, b, y, y + 2.5, -2.4, -0.4);
-      f.box(m.shish, a, b, y + 2.5, y + 3.1, -3, -0.4);
-      return;
-    }
-    f.box(m.limestone, a, b, 12, y + 4.1, -1.4, 0);
-    f.box(m.limestone, a, b, y + 3.1, y + 4.1, front - 0.6, front + 0.6);
-    for (const [d0, d1] of [[-1.6, 0.2], [front - 0.8, front + 0.8]] as const) f.box(m.shish, a, b, y + 4.1, y + 4.4, d0, d1);
-  };
-  const [west, north, east, south] = [new Face(k, [-244, 0, 0], EAST), new Face(k, [0, 0, -244], SOUTH), new Face(k, [244, 0, 0], WEST), new Face(k, [0, 0, 244], NORTH)];
-  for (const [a, b] of [[-244, -7], [7, 244]] as const) {
-    cover(west, a, b, high, [8, 18]);
-    cover(east, a, b, low, [8, 18]);
-  }
-  cover(north, -225, -7, high, [8, 18]);
-  cover(north, 7, 222, high, [8, 18]);
-  // `u` runs to the west in the south.
-  cover(south, 180, 225, high, [8, 18, 28, 38]);
-  cover(south, -222, -180, high, [8, 18, 28, 38]);
-  // The walks of 18 amos end above the lower one in the east.
-  k.slab(m.limestone, 220.6, 222, low, high + 4.1, -244, -225);
-  k.slab(m.limestone, 220.6, 222, low, high + 4.1, 205, 244);
-  for (const [z0, z1] of [[-244, -225.2], [205.2, 244]] as const) k.slab(m.shish, 220.4, 222.2, high + 4.1, high + 4.4, z0, z1);
-  // Piers on the low wall in the east.
-  batch(w, m.shish, dressed(w, block(1.5, 4.8, 1.5, 0, 9.6), m.shish), along(240).map((z) => mx([245.4, 0, z])), 'stoa-piers');
-  // Beams of cedar from the wall to the front.
-  for (const u of along(232)) {
-    beams.push(mx([-235, high + 1.1, u], [0, Math.PI / 2, 0], [1, 1, 18]), mx([235, low + 1.1, u], [0, Math.PI / 2, 0], [1, 1, 18]));
-    if (Math.abs(u) <= 216) beams.push(mx([u, high + 1.1, -235], [0, 0, 0], [1, 1, 18]));
-    if (Math.abs(u) >= 184 && Math.abs(u) <= 216) beams.push(mx([u, high + 1.1, 225], [0, 0, 0], [1, 1, 38]));
-  }
+  batch(w, m.shish, dressed(w, block(1.5, 4.8, 1.5, 0, 9.6), m.shish), eastPiers, 'stoa-piers');
   nearby(w, 'stoa-beams', 60, beams, (add) => add(m.cedar, block(0.9, 0.8, 1)));
 }
 
 /**
- * Stav HaMalchus, the Royal Stoa along the southern wall. Four rows of Corinthian columns, 162 in all and each 27 feet high, which is 18 amos. The nave between
- * the two rows in the middle rises to twice the height of the walks at its sides, and has windows above their roofs. Josephus, Antiquities 15.11.5.
+ * Stav HaMalchus, the Royal Stoa along Herod's true southern retaining wall (~280 m span from the
+ * southwest Robinson's Arch corner to the southeast Kidron corner). Four rows of Corinthian columns,
+ * raised clerestory nave with arched windows, cedar coffers and marble gables. Josephus, Antiquities 15.11.5.
  */
 function royalStoa(w: Workshop): void {
   const { kit: k, m } = w;
-  const f = new Face(k, [0, 0, 244], NORTH); // `d` is counted from the southern wall
-  const end = 180;
+  const { southMid, southLen, southYaw } = HERODIAN_WALLS_AMOS;
+  // `yaw = southYaw + Math.PI`: +X runs E -> W along the southern wall, +Z runs NORTH into the Mount from the inner face (6.2 amos in).
+  const yaw = southYaw + Math.PI;
+  const wallIn = 6.2;
+  const inX = -Math.sin(southYaw), inZ = -Math.cos(southYaw); // inward NORTH unit vector
+  const origin: V3 = [southMid[0] + inX * wallIn, 0, southMid[1] + inZ * wallIn];
+  const f = new Face(k, origin, yaw);
+  const frame = mx(origin, [0, yaw, 0]);
+
+  const end = Math.floor((southLen - 64) / 2); // ~260 amos each side (~520 amos / 250 m basilica!)
   const high = 18;
   const r = 1.02;
-  // --- What stands on the floor ---------------------------------------------------------------------
+  const colRows = [8, 18, 28, 38] as const;
+
   const columns: THREE.Matrix4[] = [];
-  const pier = (x: number, z: number, y0: number): void => {
-    k.slab(m.shish, x - 1, x + 1, y0, high - 0.8, z - 1, z + 1);
-    k.slab(m.shish, x - 1.3, x + 1.3, high - 0.8, high, z - 1.3, z + 1.3);
-  };
-  for (const z of [206, 216, 226, 236]) for (let x = -176; x <= 176; x += 8) {
-    // The passages of the gates of Chuldah come up here. Short piers on their vaults carry the roof.
-    if (Math.abs(Math.abs(x) - 20) < 8) pier(x, z, 12);
-    else if (x === 0 && (z === 206 || z === 236)) {
-      pier(x, z, 0);
-      k.slab(m.shish, -1.4, 1.4, 0, 0.9, z - 1.4, z + 1.4);
-    } else columns.push(mx([x, 0, z], [0, ((columns.length * 7) % 4) * (Math.PI / 2), 0]));
+  const stepX = 8;
+  const uMax = Math.floor((end - 4) / stepX) * stepX;
+  for (const d of colRows) {
+    for (let u = -uMax; u <= uMax; u += stepX) {
+      columns.push(frame.clone().multiply(mx([u, 0, d], [0, ((columns.length * 7) % 4) * (Math.PI / 2), 0])));
+    }
   }
   const marble = (shape: THREE.BufferGeometry): THREE.BufferGeometry => wrapped(shape, m.shish, r);
   batch(w, m.shish, marble(corinthianColumn(high, r)), columns, 'royal-stoa-columns', {
@@ -5382,20 +5465,22 @@ function royalStoa(w: Workshop): void {
     ],
     shadow: new THREE.CylinderGeometry(0.72, 0.84, high, 6, 1, true).translate(0, high / 2, 0).toNonIndexed(),
   });
+
   f.box(m.shish, -end, end, 0, 0.05, 19.4, 26.6);
   fine(w, 'royal-stoa-floor', 90, (kit) => {
-    const g = new Face(kit, [0, 0, 244], NORTH);
-    const inlay = (mat: THREE.Material, u: number, d: number, half: number): void => g.add(mat, new THREE.CircleGeometry(half, 4).rotateX(-Math.PI / 2).translate(u, 0.075, d));
-    for (let u = -176; u <= 176; u += 8) {
+    const g = new Face(kit, origin, yaw);
+    const inlay = (mat: THREE.Material, u: number, d: number, half: number): void =>
+      g.add(mat, new THREE.CircleGeometry(half, 4).rotateX(-Math.PI / 2).translate(u, 0.075, d));
+    for (let u = -uMax; u <= uMax; u += stepX) {
       inlay(m.kachal, u, 23, 3);
-      for (const s of signs) if (u < 176) inlay(m.marmora, u + 4, 23 + s * 2.2, 1);
+      for (const s of signs) if (u < uMax) inlay(m.marmora, u + 4, 23 + s * 2.2, 1);
     }
   });
-  for (const d of [8, 18, 28, 38]) f.box(m.shish, -end, end, 0, 0.06, d - 1.5, d + 1.5);
+  for (const d of colRows) f.box(m.shish, -end, end, 0, 0.06, d - 1.5, d + 1.5);
 
-  // --- The two walks, as high as 50 feet with their roofs -------------------------------------------
+  // --- Side aisles, entablatures and southern back wall rising above the retaining wall ---
   const top = high + 1.6;
-  for (const d of [8, 18, 28, 38]) {
+  for (const d of colRows) {
     f.box(m.shish, -end, end, high, high + 1.05, d - 0.95, d + 0.95);
     f.box(m.shish, -end, end, high + 1.05, top, d - 1.08, d + 1.08);
   }
@@ -5403,44 +5488,53 @@ function royalStoa(w: Workshop): void {
   f.box(m.coffers, -end, end, top, top + 0.3, 28.8, 37.2);
   f.box(m.shish, -end, end, top, top + 1, 37.1, 38.9);
   f.box(m.shish, -end - 0.6, end + 0.6, top + 1, top + 1.8, 37, 39.8);
-  // The southern wall of Har HaBayis goes on as the back of the stoa, with a way along its parapet.
-  f.box(m.limestone, -31, 31, 17.4, 20.6, -6, 0);
-  for (const s of signs) f.box(m.limestone, s < 0 ? -end - 1.4 : 31, s < 0 ? -31 : end + 1.4, 12, 20.6, -6, 0);
-  f.box(m.limestone, -9, 9, 12, 17.4, -6, 0);
+  // Southern wall rises as the basilica back wall with cornice & parapet.
+  f.box(m.limestone, -end - 1.4, end + 1.4, 12, 20.6, -6, 0);
   f.box(m.shish, -end - 1.4, end + 1.4, 20.6, 21.2, -6.5, 7.1);
   f.box(m.limestone, -end - 1.4, end + 1.4, 21.2, 22.8, -6, -4.9);
   f.box(m.shish, -end - 1.4, end + 1.4, 22.8, 23.2, -6.2, -4.7);
 
-  // --- The nave -------------------------------------------------------------------------------------
+  // --- Raised clerestory nave & tiled pitched roofs ---
   const [sill, head, eaves] = [29, 37.4, 40.4];
+  const slopePrism = (pts: readonly (readonly [number, number])[], u0: number, u1: number): THREE.BufferGeometry =>
+    new THREE.ExtrudeGeometry(polygon(pts), { depth: u1 - u0, bevelEnabled: false })
+      .rotateY(Math.PI / 2)
+      .translate(u0, 0, 0);
   for (const s of signs) {
     const d = 23 + s * 5;
     const outer = (from: number, to: number): [number, number] => (s < 0 ? [d - to, d - from] : [d + from, d + to]);
     f.box(m.limestone, -end, end, top, sill, d - 0.75, d + 0.75);
     f.box(m.limestone, -end, end, head, eaves, d - 0.75, d + 0.75);
-    for (const e of signs) f.box(m.limestone, e < 0 ? -end : 176, e < 0 ? -176 : end, sill, head, d - 0.75, d + 0.75);
+    for (const e of signs) f.box(m.limestone, e < 0 ? -end : uMax, e < 0 ? -uMax : end, sill, head, d - 0.75, d + 0.75);
     f.box(m.shish, -end, end, sill - 1.2, sill - 0.5, ...outer(0.7, 1.15));
     f.box(m.shish, -end, end, eaves - 1.1, eaves, ...outer(0.7, 1.3));
     f.box(m.shish, -end - 1.2, end + 1.2, eaves, eaves + 1, ...outer(-0.75, 2));
-    // The roof of the walk, from the front or the parapet up to the wall of the nave.
-    const roof = [[16.4, 21.2], [16.4, 21.7], [5.6, 26.9], [5.6, 26.4]].map(([u, y]) => [244 - 23 - s * u!, y!] as const);
-    k.prismZY(m.tiles, -end - 0.7, end + 0.7, roof);
+    // Side aisle tiled roof (profile in local (z, y) = (d, y); ExtrudeGeometry + rotateY(+PI/2) maps shapeX -> -z so pass [-d, y])
+    const aisleRoof = [[16.4, 21.2], [16.4, 21.7], [5.6, 26.9], [5.6, 26.4]].map(([dd, y]) => [-(23 + s * dd!), y!] as const);
+    f.add(m.tiles, slopePrism(aisleRoof, -end - 0.7, end + 0.7));
   }
   f.box(m.coffers, -end, end, 39.4, 39.7, 18.7, 27.3);
-  k.prismZY(m.tiles, -end - 0.4, end + 0.4, [[-7.6, 41], [-7.6, 41.5], [0, 46], [7.6, 41.5], [7.6, 41]].map(([u, y]) => [221 + u!, y!] as const));
+  const naveRoof = [[-7.6, 41], [-7.6, 41.5], [0, 46], [7.6, 41.5], [7.6, 41]].map(([dd, y]) => [-(23 + dd!), y!] as const);
+  f.add(m.tiles, slopePrism(naveRoof, -end - 0.4, end + 0.4));
   f.box(m.tiles, -end - 0.4, end + 0.4, 45.7, 46.3, 22.6, 23.4);
-  // Both ends are of polished stone, with a great window and a gable.
-  const window: Bay = { c: 0, r: 2.7, spring: 33.6 };
+
+  // Ornate east & west marble gables
+  const windowBay: Bay = { c: 0, r: 2.7, spring: 33.6 };
+  const naveMidVec = new THREE.Vector3(0, 0, 23).applyMatrix4(frame);
+  const axisU = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
   for (const s of signs) {
-    const g = new Face(k, [s * end, 0, 221], s < 0 ? WEST : EAST);
+    const gx = naveMidVec.x + axisU.x * (s * end);
+    const gz = naveMidVec.z + axisU.z * (s * end);
+    // +X of `f` runs E->W, so s=+1 is the WEST gable facing west (yaw + PI/2), s=-1 is the EAST gable facing east (yaw - PI/2).
+    const g = new Face(k, [gx, 0, gz], yaw + s * (Math.PI / 2));
     const front = polygon([[-16, top], [-16, 21.4], [-5.9, 26.3], [-5.9, 41], [0, 45.4], [5.9, 41], [5.9, 26.3], [16, 21.4], [16, top]]);
-    const opening = new THREE.Path().moveTo(-window.r, 28.6).lineTo(window.r, 28.6).lineTo(window.r, window.spring);
-    opening.absarc(0, window.spring, window.r, 0, Math.PI, false);
-    front.holes.push(opening.lineTo(-window.r, 28.6));
+    const opening = new THREE.Path().moveTo(-windowBay.r, 28.6).lineTo(windowBay.r, 28.6).lineTo(windowBay.r, windowBay.spring);
+    opening.absarc(0, windowBay.spring, windowBay.r, 0, Math.PI, false);
+    front.holes.push(opening.lineTo(-windowBay.r, 28.6));
     g.cut(m.shish, front, 0, 1.4, 6);
-    g.cut(m.shish, archRing(0, window.spring, window.r, 3.4), 1.4, 1.75, 6);
+    g.cut(m.shish, archRing(0, windowBay.spring, windowBay.r, 3.4), 1.4, 1.75, 6);
     for (const e of signs) {
-      g.box(m.shish, e * 3.05 - 0.35, e * 3.05 + 0.35, 28.6, window.spring, 1.4, 1.75);
+      g.box(m.shish, e * 3.05 - 0.35, e * 3.05 + 0.35, 28.6, windowBay.spring, 1.4, 1.75);
       g.box(m.shish, e * 5.2 - 0.7, e * 5.2 + 0.7, 26.4, eaves, 1.4, 1.85);
       g.cut(m.shish, polygon([[e * 17, 20.6], [e * 17, 21.5], [e * 5.9, 27], [e * 5.9, 26.1]]), 1.3, 2.1);
       g.cut(m.shish, polygon([[e * 8, 41.1], [e * 8, 42.1], [0, 46.9], [0, 45.5]]), -0.3, 2.3);
@@ -5448,8 +5542,12 @@ function royalStoa(w: Workshop): void {
     g.box(m.shish, -3.9, 3.9, 27.9, 28.6, 1.4, 2);
     g.box(m.shish, -8, 8, eaves, eaves + 1, 1.3, 2.3);
   }
-  // --- Windows between the piers of the upper wall --------------------------------------------------
-  const bays = [216, 226].flatMap((z) => range(44).map((i) => mx([-172 + 8 * i, 0, z], [0, z === 216 ? Math.PI : 0, 0])));
+
+  // Clerestory arched windows & half-column piers
+  const bayCount = (uMax * 2) / stepX;
+  const bays = [18, 28].flatMap((d) => range(bayCount).map((i) =>
+    frame.clone().multiply(mx([-uMax + 4 + stepX * i, 0, d], [0, d === 18 ? Math.PI : 0, 0])),
+  ));
   repeated(w, 'royal-stoa-windows', bays, (add) => {
     const bay: Bay = { c: 0, r: 2.1, spring: 33.8 };
     add(m.limestone, new THREE.ExtrudeGeometry(archedOutline(-4, 4, sill, head, [bay]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75));
@@ -5463,12 +5561,14 @@ function royalStoa(w: Workshop): void {
       add(m.limestone, boss(4, 1.8, 1.5, [3, 4, 5]).translate(0, head - 1.8, -0.75));
     },
   }, { shadow: block(4, head - sill, 1.4, 4, mid(sill, head)) });
-  const piers = [216, 226].flatMap((z) => range(45).map((i) => mx([-176 + 8 * i, 0, z], [0, z === 216 ? Math.PI : 0, 0])));
+
+  const piers = [18, 28].flatMap((d) => range(bayCount + 1).map((i) =>
+    frame.clone().multiply(mx([-uMax + stepX * i, 0, d], [0, d === 18 ? Math.PI : 0, 0])),
+  ));
   repeated(w, 'royal-stoa-piers', piers, (add) => {
     add(m.shish, boss(1.5, eaves - 1.1 - sill + 0.5, 0.4).translate(0, sill - 0.5, 0.72));
     add(m.shish, boss(1.9, 0.8, 0.62).translate(0, eaves - 1.9, 0.72));
     add(m.shish, boss(1.8, 0.6, 0.55).translate(0, sill - 0.5, 0.72));
-    // Half columns in the nave.
     add(m.shish, new THREE.CylinderGeometry(0.62, 0.7, 17.2, 10, 1, true, Math.PI / 2, Math.PI).translate(0, top + 1.1 + 8.6, -0.72));
     add(m.shish, block(1.8, 1, 1.6, 0, top + 0.6, -0.8));
     add(m.shish, block(2, 1.1, 1.8, 0, 38.45, -0.85));
@@ -5479,24 +5579,16 @@ function royalStoa(w: Workshop): void {
       add(m.shish, boss(1.4, 19.4, 0.6, [0, 1, 5]).translate(0, top, -1.35));
     },
   }, { shadow: null });
-  // Beams of cedar under the ceilings.
-  nearby(w, 'royal-stoa-beams', 60, range(45).flatMap((i) => {
-    const x = -176 + 8 * i;
-    return [mx([x, 39, 221], [0, 0, 0], [1, 1, 8.6]), mx([x, top - 0.4, 211], [0, 0, 0], [1, 1, 8.2]), mx([x, top - 0.4, 231], [0, 0, 0], [1, 1, 8.2]), mx([x, top - 0.4, 240.6], [0, 0, 0], [1, 1, 7])];
+
+  nearby(w, 'royal-stoa-beams', 60, range(bayCount + 1).flatMap((i) => {
+    const u = -uMax + stepX * i;
+    return [
+      frame.clone().multiply(mx([u, 39, 23], [0, 0, 0], [1, 1, 8.6])),
+      frame.clone().multiply(mx([u, top - 0.4, 33], [0, 0, 0], [1, 1, 8.2])),
+      frame.clone().multiply(mx([u, top - 0.4, 13], [0, 0, 0], [1, 1, 8.2])),
+      frame.clone().multiply(mx([u, top - 0.4, 3.4], [0, 0, 0], [1, 1, 7])),
+    ];
   }), (add) => add(m.cedar, block(0.9, 0.8, 1)));
-  fine(w, 'royal-stoa-gables', 170, (kit) => {
-    for (const s of signs) {
-      const g = new Face(kit, [s * end, 0, 221], s < 0 ? WEST : EAST);
-      g.add(m.shish, new THREE.TorusGeometry(1.15, 0.14, 6, 24).translate(0, 43, 1.45));
-      for (let p = 0; p < 8; p++) g.add(m.shish, new THREE.OctahedronGeometry(1).scale(0.46, 0.2, 0.16).translate(0.56, 0, 0).rotateZ((p / 8) * TAU).translate(0, 43, 1.45));
-      for (let i = 0; i < 17; i++) g.box(m.shish, i * 0.94 - 7.8, i * 0.94 - 7.24, eaves - 0.45, eaves, 1.4, 2.05);
-      // Palmettes on the corners of the gable.
-      for (const [u, y] of [[-7.6, 42], [0, 46.6], [7.6, 42]] as const) {
-        g.box(m.shish, u - 0.5, u + 0.5, y, y + 0.5, 0.5, 1.5);
-        for (let p = 0; p < 5; p++) g.add(m.shish, new THREE.OctahedronGeometry(1).scale(0.24, 0.85, 0.16).translate(0, 0.85, 0).rotateZ((p - 2) * 0.5).translate(u, y + 0.4, 1));
-      }
-    }
-  });
 }
 
 /** The four sides of a block with slanting faces: its top at `y1` between these lines, and its foot at `y0` wider by `out` on the sides that are free. */
@@ -5516,19 +5608,21 @@ function scarp([x0, x1, z0, z1]: Area, y0: number, y1: number, out: number): THR
 }
 
 /**
- * The Antonia, outside the corner where the western and the northern stoa meet. A rock faced with smooth stones, so that nobody could climb it,
- * a wall of 3 amos, the fort 40 high, and four towers: three of 50 and the one in the south-east of 70, to look over the whole Mikdash. Josephus, War 5.5.8.
+ * The Antonia Fortress, guarding the true north-west corner of Herod's expanded enclosure. A rock
+ * faced with smooth stones, a 3-amah wall, the fort 40 amos high, and four towers: three of 50 and
+ * the south-east lookout tower of 70, overlooking the whole Mikdash. Josephus, War 5.5.8.
  */
 function antonia(w: Workshop): void {
   const { m } = w;
   const base = 2;
-  const [x0, x1, z0, z1]: Area = [-260, -162, -328, -252];
+  // Positioned right outside Herod's true NW corner (-361.55, -499.88)
+  const [x0, x1, z0, z1]: Area = [-368, -270, -574, -498];
   const fort = base + 40;
-  const towers = [[-264, -244, -332, -312, 50], [-178, -158, -332, -312, 50], [-264, -244, -270, -250, 50], [-182, -158, -274, -250, 70]] as const;
+  const towers = [[-372, -352, -578, -558, 50], [-286, -266, -578, -558, 50], [-372, -352, -516, -496, 50], [-290, -266, -520, -496, 70]] as const;
   const build = (k: Kit, rich: boolean): void => {
-    k.add(m.limestone, scarp([-269, -153, -337, -249.9], -40, base, 10));
-    k.slab(m.pave, -269, -153, base - 0.5, base, -337, -249.9);
-    for (const [a, b, c, d] of [[-268.6, -153.4, -336.6, -335.6], [-268.6, -267.6, -335.6, -250], [-154.4, -153.4, -335.6, -250]] as const) {
+    k.add(m.limestone, scarp([-377, -261, -583, -496], -55, base, 12));
+    k.slab(m.pave, -377, -261, base - 0.5, base, -583, -496);
+    for (const [a, b, c, d] of [[-376.6, -261.4, -582.6, -581.6], [-376.6, -375.6, -581.6, -496], [-262.4, -261.4, -581.6, -496]] as const) {
       k.slab(m.limestone, a, b, base, base + 2.6, c, d);
       k.slab(m.shish, a - 0.2, b + 0.2, base + 2.6, base + 3, c - 0.2, d + 0.2);
     }
@@ -5589,14 +5683,14 @@ function antonia(w: Workshop): void {
         for (const [f, length] of faces(area)) for (const e of signs) f.box(m.shish, e * (length / 2 - 1) - 1, e * (length / 2 - 1) + 1, top - 11.3, top - 1.2, 0, 0.3);
       }
     }
-    // The way of the garrison to the roofs of the stoas.
-    k.slab(m.limestone, -216, -208, 12, 22.4, -252, -244);
-    for (let i = 0; i < 3; i++) k.slab(m.shish, -216, -208, 20.7, 22.4 - 0.45 * (i + 1) + 0.1, -244 + i * 1.2, -242.8 + i * 1.2);
-    k.slab(m.dark, -213.6, -210.4, 22.4, 28.4, -252.4, -251.9);
+    // The way of the garrison to the roofs of the northern stoa.
+    k.slab(m.limestone, -324, -316, 12, 22.4, -498, -488);
+    for (let i = 0; i < 3; i++) k.slab(m.shish, -324, -316, 20.7, 22.4 - 0.45 * (i + 1) + 0.1, -488 + i * 1.2, -486.8 + i * 1.2);
+    k.slab(m.dark, -321.6, -318.4, 22.4, 28.4, -498.4, -497.9);
     if (rich) {
-      for (const u of [-214.1, -209.9]) k.slab(m.shish, u - 0.5, u + 0.5, 22.4, 28.4, -252, -251.5);
-      k.slab(m.shish, -215, -209, 28.4, 29.4, -252, -251.4);
-      for (const u of [-216, -208.5]) k.slab(m.limestone, u, u + 0.5, 22.4, 24.2, -251.5, -244);
+      for (const u of [-322.1, -317.9]) k.slab(m.shish, u - 0.5, u + 0.5, 22.4, 28.4, -498, -497.5);
+      k.slab(m.shish, -323, -317, 28.4, 29.4, -498, -497.4);
+      for (const u of [-324, -316.5]) k.slab(m.limestone, u, u + 0.5, 22.4, 24.2, -497.5, -488);
     }
   };
   fine(w, 'antonia', 190, (kit) => build(kit, true), (kit) => build(kit, false));
@@ -6095,83 +6189,347 @@ const workOfHerod = (m: Mats): GateWork => ({ at: 244, wall: MOUNT_WALL, body: m
 const workOfReturnees = (m: Mats): GateWork => ({ at: 246, wall: 3, body: m.old, trim: m.ashlar, size: 0.8, plain: true });
 
 /**
- * One of the two gates of Chuldah: a stone portal with arches that are `wide` across their stones, and the vaulted passage behind it that brings the one
- * who comes out on the plaza, beyond the Royal Stoa. Middos 1:3.
+ * Full-depth Herodian retaining walls & trapezoidal esplanade (~488 × 280 m), aligned 1-to-1 with
+ * Today's Mount (`presentDayMount.ts` via `HERODIAN_AMOS`). The outer retaining faces are inset by
+ * 0.22 amos (~10 cm) so Today's Mount Overlay sits crisply in front with zero coplanar z-fighting.
  */
-function chuldahGate(w: Workshop, x: number, bays: readonly Bay[], half: number, wide: number): void {
+function herodianPlatformAndWalls(w: Workshop): void {
   const { kit: k, m } = w;
-  const at: V3 = [x, 0, 244];
-  const f = new Face(k, at, SOUTH);
-  const [back, front, top] = [-0.5, MOUNT_WALL + 1.2, 17.4];
-  const spring = bays[0]!.spring;
-  const r = bays[0]!.r;
-  f.cut(m.limestone, archedOutline(-11, 11, 0, top, bays), back, front);
-  for (const bay of bays) f.cut(m.shish, archRing(bay.c, spring, bay.r, bay.r + wide), front, front + 0.3);
-  const piers = bays.slice(1).map((bay, i) => mid(bay.c - bay.r, bays[i]!.c + bays[i]!.r));
-  const flank = half + wide + 0.72;
-  for (const u of [-flank, flank]) f.pilaster(m.shish, u, 0.65, 0, 12.6, front, 0.55);
-  // The piers between the arches carry half columns up to the springing.
-  for (const u of piers) f.pilaster(m.shish, u, 0.62, 0, spring + 0.3, front, 0.45);
-  f.course(m.shish, 11, 12.6, 13.4, back, front, 0.35);
-  f.course(m.shish, 11, 15.3, 16, back, front, 0.6);
-  f.course(m.shish, 11, 16, 16.4, back, front, 0.95);
-  f.course(m.shish, 11, top, top + 0.5, back, front, 0.2);
-  // --- The passage: two side walls, piers between the bays, and one barrel vault over each bay.
-  const inner = -44;
-  const side = half + 1.4;
-  for (const s of signs) {
-    const [a, b] = s < 0 ? [-side, -half] : [half, side];
-    // The nave of the stoa goes through the passage here.
-    f.box(m.limestone, a, b, 0, spring, -18.8, back);
-    f.box(m.limestone, a, b, 0, spring, inner, -27.2);
-  }
-  for (const u of piers) for (let d = -6; d > inner; d -= 9) {
-    if (d < -19 && d > -27) continue;
-    f.box(m.limestone, u - 0.6, u + 0.6, 0, spring - 0.6, d - 1, d + 1);
-    f.box(m.shish, u - (bays.length > 2 ? 0.75 : 0.98), u + (bays.length > 2 ? 0.75 : 0.98), spring - 0.6, spring, d - 1.3, d + 1.3);
-  }
-  const vault = bays.map((bay) => ({ ...bay, spring }));
-  f.cut(m.limestone, archedOutline(-side, side, spring, spring + r + 1.8, vault), inner, back);
-  // Architrave of the openings to the stoa.
-  for (const s of signs) f.box(m.shish, s * side - 0.25, s * side + 0.25, spring - 0.7, spring, -27.4, -18.6);
-  // --- The way out on the plaza: an arched front, and low walls along the last of the ascent.
-  f.cut(m.shish, archedOutline(-side - 0.5, side + 0.5, 0, spring + r + 2.4, bays), inner - 1.4, inner);
-  f.course(m.shish, side + 0.5, spring + r + 2.4, spring + r + 3, inner - 1.4, inner, 0.35);
-  for (const s of signs) {
-    const [a, b] = s < 0 ? [-side - 0.3, -half - 0.2] : [half + 0.2, side + 0.3];
-    k.prismZY(m.limestone, x + a, x + b, [[244 + inner - 1.4, 0], [244 + inner - 1.4, 5.2], [244 + inner - 16, 1.7], [244 + inner - 16, 0]]);
-    f.box(m.shish, a - 0.15, b + 0.15, 0, 2.3, inner - 17.4, inner - 16);
-  }
-  fine(w, 'chuldah-carving', 75, (kit) => {
-    const g = new Face(kit, at, SOUTH);
-    for (const bay of bays) {
-      carvedArch(g, m.shish, bay, front + 0.28, wide);
-      for (const s of signs) g.box(m.shish, bay.c + s * (bay.r + 0.3) - 0.5, bay.c + s * (bay.r + 0.3) + 0.5, spring - 0.45, spring, front, front + 0.62);
+  const { nw, ne, se, sw, bend, robinson, wilson, shushan, tadi, perimeter } = HERODIAN_AMOS;
+  const foundation = HERODIAN_SURVEY.foundationAmos;
+
+  // Inset the retaining-plinth polygon slightly toward its centroid so overlay walls never z-fight.
+  const cx = perimeter.reduce((s, [x]) => s + x, 0) / perimeter.length;
+  const cz = perimeter.reduce((s, [, z]) => s + z, 0) / perimeter.length;
+  const inset = (p: Point2, d = 0.22): Point2 => {
+    const dx = cx - p[0], dz = cz - p[1];
+    const len = Math.hypot(dx, dz) || 1;
+    return [p[0] + (dx / len) * d, p[1] + (dz / len) * d];
+  };
+  const polyShape = (pts: readonly Point2[]): THREE.Shape =>
+    new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+
+  const extrudeY = (pts: readonly Point2[], y0: number, y1: number): THREE.BufferGeometry =>
+    new THREE.ExtrudeGeometry(polyShape(pts), { depth: y1 - y0, bevelEnabled: false })
+      .rotateX(-Math.PI / 2)
+      .translate(0, y0, 0);
+
+  // 1. Massive Herodian ashlar retaining plinth down to bedrock (-64 m = -133.3 amos)
+  const plinthPts = perimeter.map((p) => inset(p, 0.22));
+  k.add(m.limestone, extrudeY(plinthPts, foundation, -0.04));
+
+  // 2. Outer Herodian expansion esplanade pavement (flagstone) + sacred 500×500 inner pavement (pave)
+  k.add(m.flagstone, extrudeY(plinthPts, -0.04, 0.015));
+  k.slab(m.pave, -250, 250, 0.015, 0.035, -250, 250);
+
+  // 3. Upper perimeter enclosure walls (6 amos thick, d = 0.22..6.22 inward) + water-table belt at y = 0
+  const project = (a: Point2, b: Point2, pt: Point2): number => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    return ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dz) / len;
+  };
+
+  const buildEdgeWall = (
+    a: Point2, b: Point2, yTop: number, copeH: number,
+    openings: readonly (readonly [number, number])[],
+  ): void => {
+    const len = pointDist(a, b);
+    const yaw = segmentBearing(a, b); // +X runs a -> b, +Z runs INWARD into Mount
+    const f = new Face(k, [a[0], 0, a[1]], yaw);
+    // Subtle Herodian water-table cornice along the retaining wall lip at esplanade level
+    f.box(m.shish, -0.2, len + 0.2, -1.1, 0.05, 0.05, 1.4);
+
+    const sorted = [...openings].sort((p, q) => p[0] - q[0]);
+    const spans: [number, number][] = [];
+    let cur = 0;
+    for (const [g0, g1] of sorted) {
+      const s0 = Math.max(0, g0), s1 = Math.min(len, g1);
+      if (s0 > cur + 0.2) spans.push([cur, s0]);
+      cur = Math.max(cur, s1);
     }
-    carvedFrieze(g, m.shish, 10.6, 13.4, 15.3, front);
-    for (let i = 0; i < 24; i++) g.box(m.shish, -11 + i * 0.94, -10.6 + i * 0.94, 14.95, 15.3, front, front + 0.5);
-    // The ribs of the vaults.
-    for (let d = -6; d > inner; d -= 9) for (const bay of bays) g.cut(m.shish, archRing(bay.c, spring, bay.r - 0.22, bay.r), d - 0.6, d + 0.6, 10);
-  });
+    if (len > cur + 0.2) spans.push([cur, len]);
+
+    for (const [s0, s1] of spans) {
+      f.box(m.limestone, s0, s1, 0, yTop, 0.22, 6.22);
+      f.box(m.shish, s0 - 0.15, s1 + 0.15, yTop, yTop + copeH, -0.05, 6.5);
+    }
+  };
+
+  // North wall (nw -> ne): 12 amos high, gap at Sha'ar Tadi
+  const uTadi = project(nw, ne, tadi);
+  buildEdgeWall(nw, ne, 12, 0.9, [[uTadi - 9.4, uTadi + 9.4]]);
+
+  // East wall (ne -> se): LOW 6.4 amos high per Middos 2:4 (Parah Adumah sightline), gap at Sha'ar Shushan
+  const uShushan = project(ne, se, shushan);
+  buildEdgeWall(ne, se, 6.4, 0.8, [[uShushan - 9.9, uShushan + 9.9]]);
+
+  // South wall (se -> sw): 12 amos high base (Royal Stoa raises its center to 20.6..23.2 amos)
+  buildEdgeWall(se, sw, 12, 0.9, []);
+
+  // West lower wall (sw -> bend): 12 amos high, gaps at Robinson's Arch and south flank of Kiponus/Wilson
+  const westLowLen = pointDist(sw, bend);
+  const uRob = project(sw, bend, robinson);
+  const uWilLow = project(sw, bend, wilson);
+  buildEdgeWall(sw, bend, 12, 0.9, [
+    [uRob - 7.5, uRob + 7.5],
+    [uWilLow - 10.4, westLowLen + 1],
+  ]);
+
+  // West upper wall (bend -> nw): 12 amos high, clearing north flank of Kiponus/Wilson
+  const uWilUp = project(bend, nw, wilson);
+  buildEdgeWall(bend, nw, 12, 0.9, [[0, uWilUp + 10.4]]);
 }
 
-/** Ma'alos Har HaBayis: the broad steps before the two gates of Chuldah, with narrow and wide treads in turn. */
-function southernSteps(w: Workshop): void {
+/**
+ * Unmistakable architectural delineation of the sacred 500 × 500 amah Har HaBayis boundary
+ * (Mishnah Middos 2:1; Rambam, Beis HaBechirah 5:1) inside Herod's ~488 × 280 m retaining enclosure.
+ * Flush inlaid kachal + shish + gold border band plus four corner monuments and interval boundary stelae.
+ */
+function sacredBoundaryDelineation(w: Workshop): void {
   const { kit: k, m } = w;
-  const f = new Face(k, [0, 0, 244], SOUTH);
-  const end = gateSteps(f, m.limestone, 48, MOUNT_WALL, 6, (i) => (i % 2 ? 1.1 : 2.1));
+  const H = 250;
+  // Flush inlaid border bands on all four sides of [-250, +250] × [-250, +250]
   for (const s of signs) {
-    f.box(m.limestone, s * 49 - 1, s * 49 + 1, -3.5, 0.9, MOUNT_WALL, end + 0.8);
-    f.box(m.shish, s * 49 - 1.2, s * 49 + 1.2, 0.9, 1.3, MOUNT_WALL, end + 1);
+    // North & South boundaries (z = ±250)
+    const z = s * H;
+    k.slab(m.kachal, -H - 1.6, H + 1.6, 0.035, 0.1, z - 1.6, z + 1.6);
+    k.slab(m.shish, -H - 0.95, H + 0.95, 0.1, 0.13, z - 0.95, z + 0.95);
+    k.slab(m.gold, -H - 0.35, H + 0.35, 0.13, 0.165, z - 0.35, z + 0.35);
+    // East & West boundaries (x = ±250)
+    const x = s * H;
+    k.slab(m.kachal, x - 1.6, x + 1.6, 0.035, 0.1, -H - 1.6, H + 1.6);
+    k.slab(m.shish, x - 0.95, x + 0.95, 0.1, 0.13, -H - 0.95, H + 0.95);
+    k.slab(m.gold, x - 0.35, x + 0.35, 0.13, 0.165, -H - 0.35, H + 0.35);
+  }
+
+  // Four corner boundary monuments at (±250, ±250)
+  for (const sx of signs) {
+    for (const sz of signs) {
+      const [cx, cz] = [sx * H, sz * H];
+      k.slab(m.kachal, cx - 1.6, cx + 1.6, 0.04, 0.45, cz - 1.6, cz + 1.6);
+      k.slab(m.shish, cx - 1.15, cx + 1.15, 0.45, 2.35, cz - 1.15, cz + 1.15);
+      k.slab(m.gold, cx - 1.24, cx + 1.24, 1.9, 2.22, cz - 1.24, cz + 1.24);
+      k.add(m.shish, new THREE.ConeGeometry(1.45, 0.9, 4).rotateY(Math.PI / 4).translate(cx, 2.8, cz));
+    }
+  }
+
+  // Low chamfered boundary stelae every 50 amos along the 500×500 perimeter (keeping the East z = 0 axial avenue clear)
+  const stelae: THREE.Matrix4[] = [];
+  for (let u = -200; u <= 200; u += 50) {
+    stelae.push(mx([u, 0.04, -H]), mx([u, 0.04, H]), mx([-H, 0.04, u]));
+    if (Math.abs(u) >= 25) stelae.push(mx([H, 0.04, u]));
+  }
+  // Flanking pair marking the eastern axial passage across x = +250
+  stelae.push(mx([H, 0.04, -15]), mx([H, 0.04, 15]));
+  repeated(w, 'sacred-boundary-stelae', stelae, (add) => {
+    add(m.kachal, block(1.2, 0.28, 1.2, 0, 0.14));
+    add(m.shish, block(0.92, 1.05, 0.92, 0, 0.8));
+    add(m.gold, block(0.98, 0.18, 0.98, 0, 1.16));
+    add(m.shish, new THREE.ConeGeometry(0.65, 0.34, 4).rotateY(Math.PI / 4).translate(0, 1.49, 0));
+  }, { from: 110, build: (add) => add(m.shish, block(1.0, 1.4, 1.0, 0, 0.7)) }, { shadow: null });
+}
+
+/**
+ * The Double Gate (west, 2 arches, 62 m steps) and Triple Gate (east, 3 arches, 24 m steps) of
+ * Sha'arei Chuldah set in Herod's true Southern Retaining Wall, aligned 1-to-1 with Today's Mount
+ * (`presentDayMount.ts`), together with the monumental subterranean vaulted ascents that emerge
+ * onto Har HaBayis north of the Royal Stoa. Middos 1:3, 2:2.
+ */
+function herodianChuldahGates(w: Workshop): void {
+  const { kit: k, m } = w;
+  const { sw, se, doubleGate, tripleGate } = HERODIAN_AMOS;
+  const { doubleGate: doubleM, tripleGate: tripleM } = HERODIAN_WORLD_METERS;
+  const yaw = HERODIAN_WALLS_AMOS.southYaw; // +X runs sw -> se, +Z runs SOUTH/OUTWARD
+  const bayPitch = 5.4 / AMAH; // 11.25 amos (exact match to presentDayMount.ts:685)
+  const archR = 2.2 / AMAH; // 4.58 amos
+  const archSpring = 5.2 / AMAH; // 10.83 amos above landing
+  const portalH = 7.9 / AMAH; // 16.46 amos
+
+  const buildPortalAndSteps = (
+    gateAmos: Point2, gateMeters: Point2, arches: number, stepWidthMeters: number,
+  ): void => {
+    const landingY = (terrainHeightAt(gateMeters[0], gateMeters[1] + 12) + 1.1 + 6.5) / AMAH;
+    const f = new Face(k, [gateAmos[0], landingY, gateAmos[1]], yaw);
+    const halfSpan = ((arches - 1) * bayPitch) / 2 + archR + 2.4;
+    const bays: Bay[] = range(arches).map((i) => ({
+      c: (i - (arches - 1) / 2) * bayPitch,
+      r: archR,
+      spring: archSpring,
+    }));
+
+    // Recessed Herodian portal facade projecting cleanly from the Southern Retaining Wall
+    f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1, portalH + 3.2, bays), -0.4, 1.35, 10);
+    // Dark recessed vaulted subterranean tunnel mouth behind each open arch (in front of retaining plinth face)
+    for (const bay of bays) {
+      f.box(m.dark, bay.c - bay.r - 0.1, bay.c + bay.r + 0.1, 0, bay.spring + bay.r, 0.04, 0.24);
+      f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.1), 1.35, 1.75, 10);
+      for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + 0.55) - 0.55, bay.c + s * (bay.r + 0.55) + 0.55, 0, bay.spring, 1.35, 1.75);
+    }
+    for (const s of signs) f.pilaster(m.shish, s * (halfSpan + 0.6), 0.75, 0, portalH + 1.2, 1.35, 0.65);
+    f.course(m.shish, halfSpan + 1.5, portalH + 1.2, portalH + 2.1, -0.4, 1.55, 0.45);
+    f.course(m.shish, halfSpan + 1.5, portalH + 2.1, portalH + 2.9, -0.4, 1.55, 0.9);
+
+    // Broad alternating narrow/wide Ma'alos Har HaBayis steps (exact 16-step geometry of presentDayMount.ts)
+    const stepHalf = (stepWidthMeters / AMAH) / 2;
+    let d = 0.2;
+    const dropBase = 34; // extends down into hillside cleanly
+    for (let i = 0; i < 16; i++) {
+      const tread = (i % 2 ? 0.8 : 1.5) / AMAH;
+      const top = -(i * 0.44) / AMAH;
+      f.box(m.limestone, -stepHalf, stepHalf, -dropBase, top, d, d + tread + 0.06);
+      f.box(m.shish, -stepHalf, stepHalf, top - 0.18, top + 0.02, d, d + tread + 0.06);
+      d += tread;
+    }
+    // Flanking stepped cheek walls along the broad flight
+    for (const s of signs) {
+      f.box(m.limestone, s * (stepHalf + 1.2) - 1.2, s * (stepHalf + 1.2) + 1.2, -dropBase, 1.6, 0.2, d + 1);
+      f.box(m.shish, s * (stepHalf + 1.2) - 1.4, s * (stepHalf + 1.2) + 1.4, 1.6, 2.05, 0.1, d + 1.2);
+    }
+
+    // Twin monumental Huldah Tunnel Exit Portals emerging onto Har HaBayis north of the Royal Stoa (y = 0)
+    const exitDist = 82; // 82 amos north of Southern Retaining Wall (clear of Royal Stoa front at 44 amos)
+    const inX = -Math.sin(yaw), inZ = -Math.cos(yaw);
+    const exitAt: V3 = [gateAmos[0] + inX * exitDist, 0, gateAmos[1] + inZ * exitDist];
+    // +Z of exit Face points NORTH (direction pilgrims emerge onto Har HaBayis)
+    const ef = new Face(k, exitAt, yaw + Math.PI);
+    const exitBays: Bay[] = arches === 2
+      ? [{ c: -4.2, r: 3.1, spring: 7.4 }, { c: 4.2, r: 3.1, spring: 7.4 }]
+      : [{ c: -6.8, r: 2.5, spring: 7.4 }, { c: 0, r: 2.5, spring: 7.4 }, { c: 6.8, r: 2.5, spring: 7.4 }];
+    const eHalf = arches === 2 ? 9.4 : 11.4;
+    const eTop = 13.6;
+    // Barrel-vaulted hood descending southward toward the Royal Stoa, with open north arches onto the plaza
+    ef.cut(m.limestone, archedOutline(-eHalf, eHalf, 0, eTop, exitBays), -18, 0, 8);
+    ef.box(m.dark, -eHalf + 1.2, eHalf - 1.2, 0, 9.5, -18.2, -17.9);
+    ef.box(m.shish, -eHalf - 0.5, eHalf + 0.5, eTop, eTop + 0.7, -18.4, 0.5);
+    for (const bay of exitBays) ef.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 0.8), 0, 0.35, 8);
+    // Flanking sloped parapet walls guiding pilgrims out onto the esplanade
+    for (const s of signs) {
+      const [u0, u1] = s < 0 ? [-eHalf, -eHalf + 1.6] : [eHalf - 1.6, eHalf];
+      ef.box(m.limestone, u0, u1, 0, 3.6, 0, 18);
+      ef.box(m.shish, u0 - 0.15, u1 + 0.15, 3.6, 4.05, 0, 18.4);
+      ef.box(m.shish, u0 - 0.25, u1 + 0.25, 0, 4.4, 18, 19.8);
+    }
+    // Ascending interior steps visible inside the tunnel mouth
+    for (let i = 0; i < 8; i++) {
+      ef.box(m.shish, -eHalf + 1.6, eHalf - 1.6, -4.4 + i * 0.55, -3.85 + i * 0.55, -16 + i * 2, -14 + i * 2);
+    }
+
+    fine(w, `chuldah-carving-${arches}`, 95, (kit) => {
+      const g = new Face(kit, [gateAmos[0], landingY, gateAmos[1]], yaw);
+      for (const bay of bays) carvedArch(g, m.shish, bay, 1.72, 1.05);
+      carvedFrieze(g, m.shish, halfSpan + 0.8, portalH - 0.5, portalH + 1.2, 1.38);
+    });
+  };
+
+  buildPortalAndSteps(doubleGate, doubleM, 2, 62);
+  buildPortalAndSteps(tripleGate, tripleM, 3, 24);
+  void sw; void se;
+}
+
+/**
+ * Robinson's Arch at the southwest corner of the Herodian retaining wall: the monumental stone arch
+ * springing from the exact surviving courses (aligned 1-to-1 with Today's Mount) across the Tyropoeon
+ * commercial street to a grand masonry pier, turning south down a stepped arcade staircase.
+ */
+function robinsonsArch(w: Workshop): void {
+  const { kit: k, m } = w;
+  const { robinson } = HERODIAN_AMOS;
+  // `westLowerYaw` turns +X north along sw->bend and +Z inward east. Adding Math.PI turns +X south and +Z OUTWARD WEST!
+  const yaw = HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI;
+  const f = new Face(k, [robinson[0], 0, robinson[1]], yaw);
+
+  // Upper Herodian entrance portal in the Western Wall opening directly toward the Royal Stoa
+  const portalBay: Bay = { c: 0, r: 5.5, spring: 9.5 };
+  f.cut(m.limestone, archedOutline(-9.5, 9.5, 0, 18.5, [portalBay]), -6.4, 0.6, 10);
+  f.cut(m.shish, archRing(0, portalBay.spring, portalBay.r, portalBay.r + 1.0), 0.6, 1.0, 10);
+  f.course(m.shish, 9.5, 16.5, 17.4, -6.4, 0.8, 0.45);
+  f.course(m.shish, 9.5, 18.5, 19.1, -6.4, 0.8, 0.7);
+
+  // Monumental Robinson's Arch spanning WEST (d = 0..31.5 amos = 15.1 m) at exact 15.2 m (31.6 amos) width
+  const archHalfW = 15.8; // 31.6 amos = 15.2 m (matches presentDayMount.ts:669)
+  const span = 31.5;
+  const archMidD = span / 2;
+  const archR = 14.2;
+  const springY = -18.5;
+  // Build the main vault along D (rotated 90° around Y in local Face coords so arch spans along +Z = WEST)
+  const mainArch = new THREE.ExtrudeGeometry(
+    archedOutline(-span / 2, span / 2, -26, -0.6, [{ c: 0, r: archR, spring: springY }]),
+    { depth: archHalfW * 2, bevelEnabled: false, curveSegments: 14 },
+  ).translate(0, 0, -archHalfW).rotateY(Math.PI / 2).translate(0, 0, archMidD);
+  f.add(m.limestone, mainArch);
+  // Highlighted voussoir trim ring on north & south sides of Robinson's Arch
+  for (const s of signs) {
+    const ring = new THREE.ExtrudeGeometry(archRing(0, springY, archR, archR + 1.3), { depth: 0.45, bevelEnabled: false, curveSegments: 14 })
+      .rotateY(Math.PI / 2)
+      .translate(s > 0 ? archHalfW : -archHalfW - 0.45, 0, archMidD);
+    f.add(m.shish, ring);
+  }
+
+  // Hollow Herodian landing pier at d = 31.5..48 amos, rooted below Tyropoeon street (-80 amos)
+  const pierD0 = span, pierD1 = span + 16.5;
+  f.box(m.limestone, -archHalfW, archHalfW, -82, -0.6, pierD0, pierD1);
+  // Bridge roadway deck & flanking stone parapets from portal to pier
+  f.box(m.pave, -archHalfW, archHalfW, -0.6, 0, 0, pierD1);
+  // North parapet across whole bridge; west parapet across pier; south parapet only over arch (staircase descends south from pier!)
+  f.box(m.limestone, -archHalfW, -archHalfW + 1.1, 0, 2.2, 0.2, pierD1);
+  f.box(m.shish, -archHalfW - 0.15, -archHalfW + 1.25, 2.2, 2.6, 0.1, pierD1 + 0.15);
+  f.box(m.limestone, -archHalfW, archHalfW, 0, 2.2, pierD1 - 1.1, pierD1);
+  f.box(m.shish, -archHalfW - 0.15, archHalfW + 0.15, 2.2, 2.6, pierD1 - 1.25, pierD1 + 0.15);
+  f.box(m.limestone, archHalfW - 1.1, archHalfW, 0, 2.2, 0.2, pierD0);
+  f.box(m.shish, archHalfW - 1.25, archHalfW + 0.15, 2.2, 2.6, 0.1, pierD0);
+
+  // Grand stepped staircase turning SOUTH (+u = +15.8..+110 amos) supported on 5 descending stone arches!
+  const stairU0 = archHalfW;
+  const stairLen = 94;
+  const stairDrop = 68;
+  const stairSteps = 28;
+  for (let i = 0; i < stairSteps; i++) {
+    const u0 = stairU0 + (i * stairLen) / stairSteps;
+    const u1 = stairU0 + ((i + 1) * stairLen) / stairSteps + 0.08;
+    const topY = -((i + 1) * stairDrop) / stairSteps;
+    // Solid stepped ramp bed + flanking parapets
+    f.box(m.limestone, u0, u1, topY - 4.2, topY, pierD0, pierD1);
+    f.box(m.shish, u0, u1, topY - 0.22, topY + 0.04, pierD0 + 1.1, pierD1 - 1.1);
+    for (const [p0, p1] of [[pierD0, pierD0 + 1.1], [pierD1 - 1.1, pierD1]] as const) {
+      f.box(m.limestone, u0, u1, topY, topY + 2.1, p0, p1);
+      f.box(m.shish, u0, u1, topY + 2.1, topY + 2.45, p0 - 0.12, p1 + 0.12);
+    }
+  }
+  // Five graduated supporting arches beneath the southern flight down to the street (-82 amos)
+  const arches = 5;
+  const bayLen = stairLen / arches;
+  for (let i = 0; i < arches; i++) {
+    const bu0 = stairU0 + i * bayLen;
+    const buMid = bu0 + bayLen / 2;
+    const topHere = -((i + 0.85) * stairDrop) / arches - 3.2;
+    const r = Math.min(bayLen * 0.34, Math.max(2.5, (topHere + 78) * 0.35));
+    const sp = topHere - r - 1.2;
+    if (sp > -76) {
+      const subArch = new THREE.ExtrudeGeometry(
+        archedOutline(-bayLen / 2, bayLen / 2, -82, topHere + 2.2, [{ c: 0, r, spring: sp }]),
+        { depth: pierD1 - pierD0, bevelEnabled: false, curveSegments: 8 },
+      ).translate(buMid, 0, pierD0);
+      f.add(m.limestone, subArch);
+    } else {
+      f.box(m.limestone, bu0, bu0 + bayLen, -82, topHere + 2.2, pierD0, pierD1);
+    }
   }
 }
 
-/** The gate of Kiponus in the west, and the bridge on arches that brings the one who comes over the valley. Middos 1:3. */
+/**
+ * Sha'ar Kiponus & Wilson's Arch / Great Western Bridge on the true Western Wall (Kotel HaMa'aravi),
+ * aligned 1-to-1 with Today's Wilson's Arch (`HERODIAN_AMOS.wilson`) and spanning west across the
+ * Tyropoeon Valley on twenty limestone arches to the Upper City. Middos 1:3; Antiquities 15.11.5.
+ */
 function kiponusGate(w: Workshop): void {
   const { kit: k, m } = w;
-  const at: V3 = [-244, 0, 0];
-  const f = new Face(k, at, WEST);
-  const [back, front, top] = [-0.5, MOUNT_WALL + 1.5, 21];
+  const { wilson } = HERODIAN_AMOS;
+  // `westLowerYaw + Math.PI`: +X runs south along Kotel, +Z points OUTWARD WEST across Tyropoeon!
+  const yaw = HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI;
+  const at: V3 = [wilson[0], 0, wilson[1]];
+  const f = new Face(k, at, yaw);
+  const frame = mx(at, [0, yaw, 0]);
+  const [back, front, top] = [-6.4, 1.5, 21];
   const bay: Bay = { c: 0, r: 5, spring: 9 };
   f.cut(m.limestone, archedOutline(-10.5, 10.5, 0, top, [bay]), back, front, 10);
   for (const [lo, hi, d] of [[front, front + 0.3, 1], [back - 0.3, back, 1]] as const) f.cut(m.shish, archRing(0, bay.spring, 5, 5 + d), lo, hi, 10);
@@ -6182,39 +6540,59 @@ function kiponusGate(w: Workshop): void {
   f.course(m.shish, 10.5, 15.4, 16.3, back, front, 0.4);
   f.course(m.shish, 10.5, 18.2, 19.1, back, front, 0.8);
   f.course(m.shish, 10.5, top, top + 0.5, back, front, 0.25);
-  // --- The bridge. A solid causeway as far as the edge of the terrace, then arches to the hill in the west.
-  const half = 7;
-  f.box(m.limestone, -half, half, -3.5, -0.5, MOUNT_WALL, 37);
-  const [pitch, span, start, count] = [25.5, 9.5, 37, 21];
+
+  // --- Wilson's Arch (first monumental span over the Kotel prayer plaza) + Great Western Viaduct ---
+  const half = 14.2; // 28.4 amos = 13.6 m wide, matching Wilson's Arch (~14 m) in presentDayMount.ts:653!
+  const firstSpan = 32; // 15.4 m span right over today's Wilson's Arch
+  const wilsonVault = new THREE.ExtrudeGeometry(
+    archedOutline(-firstSpan / 2, firstSpan / 2, -66, -0.5, [{ c: 0, r: 13.6, spring: -16.5 }]),
+    { depth: half * 2, bevelEnabled: false, curveSegments: 12 },
+  ).translate(0, 0, -half).rotateY(Math.PI / 2).translate(0, 0, firstSpan / 2);
+  f.add(m.limestone, wilsonVault);
+
+  const [pitch, span, start, count] = [25.5, 9.5, firstSpan, 20];
   const deckEnd = start + pitch * count;
-  f.box(m.pave, -half, half, -0.5, 0, MOUNT_WALL, deckEnd + 14);
+  f.box(m.pave, -half, half, -0.5, 0, -6.2, deckEnd + 14);
   for (const s of signs) {
-    f.box(m.limestone, s * (half - 0.45) - 0.45, s * (half - 0.45) + 0.45, 0, 2.2, front, deckEnd + 14);
-    f.box(m.shish, s * (half - 0.45) - 0.6, s * (half - 0.45) + 0.6, 2.2, 2.55, front, deckEnd + 14);
+    f.box(m.limestone, s * (half - 0.6) - 0.6, s * (half - 0.6) + 0.6, 0, 2.2, front, deckEnd + 14);
+    f.box(m.shish, s * (half - 0.6) - 0.75, s * (half - 0.6) + 0.75, 2.2, 2.55, front, deckEnd + 14);
   }
-  // Each arch spans 19 amos between piers that go down to the rock.
-  const arch = new THREE.ExtrudeGeometry(archedOutline(-pitch / 2, pitch / 2, -56, -0.5, [{ c: 0, r: span, spring: -13 }]), { depth: half * 2, bevelEnabled: false, curveSegments: 7 })
-    .translate(0, 0, -half);
-  batch(w, m.limestone, applyBoxUV(arch, [m.limestone.userData.tileMeters[0] / AMAH, m.limestone.userData.tileMeters[1] / AMAH]), range(count).map((i) => mx([-244 - start - pitch * (i + 0.5), 0, 0])), 'kiponus-bridge');
-  fine(w, 'kiponus-carving', 80, (kit) => {
-    const g = new Face(kit, at, WEST);
+  // Twenty arched viaduct bays spanning straight west to the Upper City ridge.
+  const arch = new THREE.ExtrudeGeometry(archedOutline(-pitch / 2, pitch / 2, -66, -0.5, [{ c: 0, r: span, spring: -14 }]), { depth: half * 2, bevelEnabled: false, curveSegments: 7 })
+    .translate(0, 0, -half)
+    .rotateY(Math.PI / 2);
+  batch(
+    w,
+    m.limestone,
+    applyBoxUV(arch, [m.limestone.userData.tileMeters[0] / AMAH, m.limestone.userData.tileMeters[1] / AMAH]),
+    range(count).map((i) => frame.clone().multiply(mx([0, 0, start + pitch * (i + 0.5)]))),
+    'kiponus-bridge',
+  );
+  fine(w, 'kiponus-carving', 85, (kit) => {
+    const g = new Face(kit, at, yaw);
     carvedArch(g, m.shish, bay, front + 0.28, 1);
     carvedFrieze(g, m.shish, 10.2, 16.3, 18.2, front);
-    // A string course and the stones of the first arches of the bridge.
     for (let i = 0; i < 5; i++) for (const s of signs) {
-      const ring = new THREE.ExtrudeGeometry(archRing(0, -13, span, span + 1.1), { depth: 0.3, bevelEnabled: false, curveSegments: 12 });
-      kit.add(m.shish, ring.translate(-244 - start - pitch * (i + 0.5), 0, s > 0 ? half : -half - 0.3));
+      const ring = new THREE.ExtrudeGeometry(archRing(0, -14, span, span + 1.1), { depth: 0.3, bevelEnabled: false, curveSegments: 12 })
+        .rotateY(Math.PI / 2)
+        .translate(s > 0 ? half : -half - 0.3, 0, start + pitch * (i + 0.5));
+      g.add(m.shish, ring);
     }
     for (let d = start; d < start + 5 * pitch; d += 5.1) for (const s of signs) g.box(m.shish, s * half - 0.35, s * half + 0.35, -1.2, -0.5, d, d + 0.8);
   });
 }
 
 /** The gate of Tadi in the north. It has no lintel: two great stones lean on each other above it. Middos 2:3. */
-function tadiGate(w: Workshop, { at: z, wall, body, trim, size }: GateWork): void {
+function tadiGate(
+  w: Workshop,
+  { at: z, wall, body, trim, size }: GateWork,
+  place?: { at: V3; yaw: number; stepDrop?: number },
+): void {
   const { kit: k } = w;
-  const at: V3 = [0, 0, -z];
-  const f = new Face(k, at, NORTH, size);
-  const [back, front] = [-0.4, wall + 0.4];
+  const at: V3 = place?.at ?? [0, 0, -z];
+  const yaw = place?.yaw ?? NORTH;
+  const f = new Face(k, at, yaw, size);
+  const [back, front] = place ? [-wall - 0.4, 0.4] : [-0.4, wall + 0.4];
   const [peak, seat] = [14.8, 9.9];
   // The wall follows the two stones in a point.
   f.cut(body, polygon([[-9.5, 0], [-5.3, 0], [-5.3, 10.2], [0, peak + 0.5], [5.3, 10.2], [5.3, 0], [9.5, 0], [9.5, 13.4], [0, 22], [-9.5, 13.4]]), back, front);
@@ -6231,9 +6609,23 @@ function tadiGate(w: Workshop, { at: z, wall, body, trim, size }: GateWork): voi
     const [a, b] = [Math.atan2(8.6, 9.5), Math.hypot(8.6, 9.5)];
     f.add(trim, block(b + 0.5, 0.55, front - back + 0.7).rotateZ(-s * a).translate(s * 4.85, 17.95, mid(back, front)));
   }
-  gateSteps(new Face(k, at, NORTH), body, 9.5 * size, wall, 4.5, () => 1.3);
+  if (place?.stepDrop) {
+    // Full stepped ramp descending to the northern Bezetha slope.
+    const sf = new Face(k, at, yaw);
+    const steps = 22;
+    const drop = place.stepDrop;
+    const halfW = 9.5 * size;
+    sf.box(body, -halfW, halfW, -drop - 6, 0, 0, 6);
+    for (let i = 0; i < steps; i++) {
+      const y = -((i + 1) * drop) / steps;
+      sf.box(body, -halfW, halfW, -drop - 6, y, 6 + i * 2.0, 6 + (i + 1) * 2.0 + 0.06);
+      for (const s of signs) sf.box(trim, s * (halfW + 0.6) - 0.6, s * (halfW + 0.6) + 0.6, y, y + 1.8, 6 + i * 2.0, 6 + (i + 1) * 2.0 + 0.06);
+    }
+  } else {
+    gateSteps(new Face(k, at, yaw), body, 9.5 * size, wall, 4.5, () => 1.3);
+  }
   fine(w, 'tadi-stones', 60, (kit) => {
-    const g = new Face(kit, at, NORTH, size);
+    const g = new Face(kit, at, yaw, size);
     // Drafted margins: a raised field on each of the two stones, on both sides of the gate.
     for (const s of signs) for (const d of [back - 0.82, front + 0.88] as const) {
       const [u, y] = [s * 3.75, peak - 3.75 * Math.tan(lean) + thick / 2 / Math.cos(lean) + 0.1];
@@ -6283,11 +6675,16 @@ function shushanRelief(f: Face, stone: THREE.Material, y: number, d: number, out
 }
 
 /** The gate of Shushan in the east, with the picture of Shushan HaBirah above it. Middos 1:3. */
-function shushanGate(w: Workshop, { at: x, wall, body, trim, size, plain }: GateWork): void {
+function shushanGate(
+  w: Workshop,
+  { at: x, wall, body, trim, size, plain }: GateWork,
+  place?: { at: V3; yaw: number; stepDrop?: number },
+): void {
   const { kit: k, m } = w;
-  const at: V3 = [x, 0, 0];
-  const f = new Face(k, at, EAST, size);
-  const [back, front, half] = [-0.4, wall + 0.9, 10];
+  const at: V3 = place?.at ?? [x, 0, 0];
+  const yaw = place?.yaw ?? EAST;
+  const f = new Face(k, at, yaw, size);
+  const [back, front, half] = place ? [-wall - 0.4, 0.9, 10] : [-0.4, wall + 0.9, 10];
   f.cut(body, polygon([[-half, 0], [-5, 0], [-5, 10], [5, 10], [5, 0], [half, 0], [half, 17], [-half, 17]]), back, front);
   for (const s of signs) {
     if (!plain) f.pilaster(trim, s * 8.4, 0.8, 0, 11.8, front, 0.5);
@@ -6305,9 +6702,24 @@ function shushanGate(w: Workshop, { at: x, wall, body, trim, size, plain }: Gate
     f.box(plain ? m.cedar : m.ashlar, -9.4, 9.4, 12.4, 16.5, Math.min(d, d + out * 0.06), Math.max(d, d + out * 0.06));
     shushanRelief(f, trim, 12.45, d + out * 0.06, out, false);
   }
-  gateSteps(new Face(k, at, EAST), body, 10 * size, wall, 4.5, () => 1.3);
+  if (place?.stepDrop) {
+    // Eastern landing outside Sha'ar Shushan (connecting to the Parah Adumah bridge & Kidron descent on its north flank)
+    const sf = new Face(k, at, yaw);
+    sf.box(body, -10, 10, -place.stepDrop - 12, 0, 0, 12);
+    sf.box(trim, -10.2, 10.2, -0.3, 0.02, 0, 12.2);
+    // Stepped Kidron descent north of the z = 0 Parah Adumah axis (u = +10..+24 is north in East-facing Face)
+    const steps = 26;
+    const drop = place.stepDrop;
+    for (let i = 0; i < steps; i++) {
+      const y = -((i + 1) * drop) / steps;
+      sf.box(body, 10, 22, -drop - 12, y, 12 + i * 2.4, 12 + (i + 1) * 2.4 + 0.06);
+      for (const p of [10, 22]) sf.box(trim, p - 0.5, p + 0.5, y, y + 1.8, 12 + i * 2.4, 12 + (i + 1) * 2.4 + 0.06);
+    }
+  } else {
+    gateSteps(new Face(k, at, yaw), body, 10 * size, wall, 4.5, () => 1.3);
+  }
   fine(w, 'shushan-relief', 70, (kit) => {
-    const g = new Face(kit, at, EAST, size);
+    const g = new Face(kit, at, yaw, size);
     for (const [d, out] of [[front, 1], [back, -1]] as const) shushanRelief(g, trim, 12.45, d + out * 0.06, out, true);
   });
 }
@@ -6694,33 +7106,35 @@ function buildSheni(store: Store): BuiltEra {
     { x0: nz.x0, x1: nz.x1, half: HALF, tops: { w: eastTop, n: nashimTop, s: nashimTop, e: nashimTop }, gates: [[nz.x0, 0], [nz.x1, 0], [mid(nz.x0, nz.x1), HALF], [mid(nz.x0, nz.x1), -HALF]].map(([x, z]) => ({ x: x!, z: z!, half: 5 })) },
   ];
 
-  // --- Har HaBayis: wall, five gates, stoas ---------------------------------------------------
-  w.about('har_habayis', () => {
-    // Each gate brings its own piece of the wall. `half` is half its width. The wall reaches a little into it, so that no light comes through the joint.
-    const gap = (c: number, half: number): Hole => ({ a: c - half + 0.1, b: c + half - 0.1, y0: 0, y1: 99 });
-    // The wall in the east is low, so that the Kohen who burns the Parah on Har HaZeisim sees the doorway of the Heichal above it. Middos 2:4.
-    const low = 6.4;
-    for (const [mat, jut, y0, y1, east0, east1] of [[m.limestone, 0, 0, 12, 0, low], [m.shish, 0.3, 12, 12.9, low, low + 0.8]] as const) {
-      const [a, b] = [244 - jut, 250 + jut];
-      k.wall(mat, 'x', -b, b, -b, -a, y0, y1, [gap(0, 9.5)]); // Tadi
-      k.wall(mat, 'x', -b, b, a, b, y0, y1, [gap(-20, 11), gap(20, 11)]); // the two gates of Chuldah
-      k.wall(mat, 'z', -a, a, -b, -a, y0, y1, [gap(0, 10.5)]); // Kiponus
-      k.wall(mat, 'z', -a, a, a, b, east0, east1, [gap(0, 10)]); // Shushan
-    }
+  // --- Har HaBayis: full Herodian retaining enclosure (~488 × 280 m) + delineated 500 × 500 square ---
+  w.about('herodian_retaining_enclosure', () => {
+    herodianPlatformAndWalls(w);
+    sacredBoundaryDelineation(w);
     wallPiers(w);
+  });
+  w.about('har_habayis', () => {
     stoas(w);
     w.about('herod_vs_ezra_renovation', () => {
       royalStoa(w);
       antonia(w);
     });
     w.about('sheni_chuldah_gates', () => {
-      chuldahGate(w, -20, [{ c: -4, r: 3, spring: 8 }, { c: 4, r: 3, spring: 8 }], 7, 0.95);
-      chuldahGate(w, 20, [{ c: -6.5, r: 2.5, spring: 8 }, { c: 0, r: 2.5, spring: 8 }, { c: 6.5, r: 2.5, spring: 8 }], 9, 0.62);
-      southernSteps(w);
+      herodianChuldahGates(w);
     });
-    w.about('sheni_kiponus_gate', () => kiponusGate(w));
-    w.about('sheni_tadi_gate', () => tadiGate(w, workOfHerod(m)));
-    w.about('sheni_shushan_gate', () => shushanGate(w, workOfHerod(m)));
+    w.about('sheni_kiponus_gate', () => {
+      robinsonsArch(w);
+      kiponusGate(w);
+    });
+    w.about('sheni_tadi_gate', () => tadiGate(w, workOfHerod(m), {
+      at: [HERODIAN_AMOS.tadi[0], 0, HERODIAN_AMOS.tadi[1]],
+      yaw: HERODIAN_WALLS_AMOS.northYaw + Math.PI,
+      stepDrop: 32,
+    }));
+    w.about('sheni_shushan_gate', () => shushanGate(w, workOfHerod(m), {
+      at: [HERODIAN_AMOS.shushan[0], 0, HERODIAN_AMOS.shushan[1]],
+      yaw: HERODIAN_WALLS_AMOS.eastYaw + Math.PI,
+      stepDrop: 52,
+    }));
   });
 
   // --- Chel, steps and Soreg ----------------------------------------------------------------

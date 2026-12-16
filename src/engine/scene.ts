@@ -803,13 +803,29 @@ function createGroundMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
 }
 
 /** Shared by trees (with ragged leaf edges) and rocks. */
-function createFoliageMaterial(sky: SkyUniforms): THREE.MeshStandardMaterial {
+function createFoliageMaterial(sky: SkyUniforms, herodClear: { value: number }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ name: 'hillside-detail', vertexColors: true, roughness: 0.9, metalness: 0 });
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHerodClear = herodClear;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aLeaf;\nvarying float vLeaf;\nvarying vec3 vTbWorld;')
+      .replace('#include <common>', `#include <common>
+attribute float aLeaf;
+varying float vLeaf;
+varying vec3 vTbWorld;
+uniform float uHerodClear;
+bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z && p.y < b.w; }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
-        vTbWorld = tbWorld4.xyz;\nvLeaf = aLeaf;`);
+        vTbWorld = tbWorld4.xyz;\nvLeaf = aLeaf;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        #ifdef USE_INSTANCING
+          vec2 tbHerodAt = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
+          // Clear trees/rocks under Herod's ~488x280 m retaining enclosure, Antonia NW scarp, Huldah steps, Robinson's Arch and Wilson's Bridge.
+          if (uHerodClear > 0.5 && (
+            tbHerodInside(tbHerodAt, vec4(-190.0, -286.0, 152.0, 286.0)) ||
+            tbHerodInside(tbHerodAt, vec4(-225.0, 195.0, -150.0, 275.0)) ||
+            tbHerodInside(tbHerodAt, vec4(-430.0, 92.0, -155.0, 118.0))
+          )) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+        #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vLeaf;\nvarying vec3 vTbWorld;\n${GLSL_NOISE}\n${GLSL_HORIZON}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
@@ -943,10 +959,14 @@ export interface JerusalemTerrainOptions {
   keepClear?: (x: number, z: number) => boolean;
 }
 
+export type MountTerrainMode = 'square' | 'herodian' | 'none';
+
 export interface JerusalemTerrain {
   readonly group: THREE.Group;
   heightAt(x: number, z: number): number;
   setPlatformVisible(visible: boolean): void;
+  /** Switch terrain retaining platform between the 500×500 square, Herod's expanded enclosure (built by bayis_sheni), and bare hill (present_only). */
+  setMountMode(mode: MountTerrainMode): void;
   /** Hide the shared terrace-level west viaduct in Bayis Sheni, where Kiponus Bridge spans the west valley at y = 0. */
   setWestBridgeVisible(visible: boolean): void;
   dispose(): void;
@@ -1207,9 +1227,10 @@ export function buildJerusalemTerrain(
   group.add(westBridge);
 
   const platform: THREE.Mesh[] = [walls];
-  let platformVisible = true;
+  let mountMode: MountTerrainMode = 'square';
   let westBridgeWanted = true;
   let underlyingHill: THREE.Mesh | undefined;
+  const herodClear = { value: 0 };
 
   const pave = (half: number, y: number, name: string) => {
     const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);
@@ -1226,7 +1247,7 @@ export function buildJerusalemTerrain(
   if (deck) pave(PLATFORM_HALF, -0.02, 'platform-deck');
 
   // Trees and rocks, placed by seeded rejection sampling.
-  const detail = own(createFoliageMaterial(sky));
+  const detail = own(createFoliageMaterial(sky, herodClear));
   const rand = seededRandom(770);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -1375,31 +1396,39 @@ export function buildJerusalemTerrain(
   scatter('outcrops', 200, [[rockGeometry(2), 0], [rockGeometry(1), 0.1], [rockGeometry(0), 0.26]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12);
 
+  const setMountMode = (mode: MountTerrainMode) => {
+    mountMode = mode;
+    const showSquare = mode === 'square';
+    for (const mesh of platform) mesh.visible = showSquare;
+    westBridge.visible = showSquare && westBridgeWanted;
+    herodClear.value = mode === 'herodian' ? 1 : 0;
+    // Today's eastern wall sits inside the opening in the terrain grid.
+    // Complete its inner ring only when no historical retaining platform covers it.
+    const needHill = mode === 'none';
+    if (needHill && !underlyingHill) {
+      const disk = own(new THREE.CircleGeometry(inner, around).rotateX(-Math.PI / 2));
+      const vertices = disk.getAttribute('position');
+      for (let i = 0; i < vertices.count; i++) {
+        vertices.setY(i, terrainHeightAt(vertices.getX(i), vertices.getZ(i)));
+      }
+      disk.computeVertexNormals();
+      underlyingHill = new THREE.Mesh(disk, ground.material);
+      underlyingHill.receiveShadow = true;
+      group.add(underlyingHill);
+    }
+    if (underlyingHill) underlyingHill.visible = needHill;
+  };
+
   return {
     group,
     heightAt: terrainHeightAt,
+    setMountMode,
     setPlatformVisible(visible) {
-      platformVisible = visible;
-      for (const mesh of platform) mesh.visible = visible;
-      westBridge.visible = visible && westBridgeWanted;
-      // Today's eastern wall sits inside the opening in the terrain grid.
-      // Complete its inner ring only when the historical platform is removed.
-      if (!visible && !underlyingHill) {
-        const disk = own(new THREE.CircleGeometry(inner, around).rotateX(-Math.PI / 2));
-        const vertices = disk.getAttribute('position');
-        for (let i = 0; i < vertices.count; i++) {
-          vertices.setY(i, terrainHeightAt(vertices.getX(i), vertices.getZ(i)));
-        }
-        disk.computeVertexNormals();
-        underlyingHill = new THREE.Mesh(disk, ground.material);
-        underlyingHill.receiveShadow = true;
-        group.add(underlyingHill);
-      }
-      if (underlyingHill) underlyingHill.visible = !visible;
+      setMountMode(visible ? 'square' : 'none');
     },
     setWestBridgeVisible(visible) {
       westBridgeWanted = visible;
-      westBridge.visible = platformVisible && visible;
+      westBridge.visible = mountMode === 'square' && visible;
     },
     dispose() {
       group.removeFromParent();
@@ -1444,10 +1473,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 // Contact shade
 // ---------------------------------------------------------------------------
 
-/** Where contact shade is worked out: the mount and its terrace, up to the roof of the House. */
+/** Where contact shade is worked out: the mount (including Herod's expanded enclosure) up to the roof of the House. */
 const CONTACT_BOX = new THREE.Box3(
-  new THREE.Vector3(-PLATFORM_HALF - APRON_WIDTH, APPROACH_LEVEL - 1, -PLATFORM_HALF - APRON_WIDTH),
-  new THREE.Vector3(PLATFORM_HALF + APRON_WIDTH, 112 * AMAH, PLATFORM_HALF + APRON_WIDTH));
+  new THREE.Vector3(-190, APPROACH_LEVEL - 42, -260),
+  new THREE.Vector3(155, 112 * AMAH, 270));
 
 /**
  * Ground-truth ambient occlusion, fitted to this scene:

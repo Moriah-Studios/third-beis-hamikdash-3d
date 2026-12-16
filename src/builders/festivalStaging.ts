@@ -6920,7 +6920,7 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
     // They come in through the gate in the east with wood on their shoulders, lay it down, and go out for more.
     // In the wilderness they come from the camp, to the gate of the court.
-    const gate = ({ mishkan: x + 17, shiloh: x + 17, bayis_rishon: 84, bayis_sheni_ezra: 246, bayis_sheni: 246, bayis_shlishi: 197 } as const)[era];
+    const gate = ({ mishkan: x + 17, shiloh: x + 17, bayis_rishon: 84, bayis_sheni_ezra: 246, bayis_sheni: 264, bayis_shlishi: 197 } as const)[era];
     // Wide enough apart for the wood on their shoulders. In the House of the future the stream leaves less room.
     const [come, go] = [z + (era === 'bayis_shlishi' ? 1.7 : 2.6), z];
     const way = [
