@@ -853,12 +853,36 @@ function joinTinted(parts: readonly Part[], level: number): THREE.BufferGeometry
   }))!;
 }
 
-/** Corners alone. The shadow map needs neither normals nor UVs. */
+/** Same position rounding and first corner as indexGeometry, without stacking normals or UVs. */
 function outline(parts: readonly Float32Array[]): THREE.BufferGeometry {
-  const g = indexGeometry(stack(parts.map((position) => (
-    { position, normal: new Float32Array(position.length), uv: new Float32Array((position.length / 3) * 2) }))));
-  g.deleteAttribute('normal');
-  g.deleteAttribute('uv');
+  const count = parts.reduce((n, part) => n + part.length / 3, 0);
+  const mask = (1 << Math.ceil(Math.log2(Math.max(4, count * 2)))) - 1;
+  const table = new Int32Array(mask + 1).fill(-1);
+  const positions = new Float32Array(count * 3);
+  const index = new Uint32Array(count);
+  let unique = 0, corner = 0;
+  for (const part of parts) {
+    for (let i = 0; i < part.length; i += 3) {
+      const x = Math.round(part[i]! * 2e4), y = Math.round(part[i + 1]! * 2e4), z = Math.round(part[i + 2]! * 2e4);
+      let slot = (Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca6b) ^ Math.imul(z, 0xc2b2ae35)) & mask;
+      while (table[slot] !== -1) {
+        const j = table[slot]! * 3;
+        if (Math.round(positions[j]! * 2e4) === x && Math.round(positions[j + 1]! * 2e4) === y
+          && Math.round(positions[j + 2]! * 2e4) === z) break;
+        slot = (slot + 1) & mask;
+      }
+      if (table[slot] === -1) {
+        positions[unique * 3] = part[i]!;
+        positions[unique * 3 + 1] = part[i + 1]!;
+        positions[unique * 3 + 2] = part[i + 2]!;
+        table[slot] = unique++;
+      }
+      index[corner++] = table[slot]!;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(positions.slice(0, unique * 3), 3));
+  g.setIndex(new THREE.BufferAttribute(unique < 65536 ? new Uint16Array(index) : index, 1));
   return g;
 }
 
@@ -3194,7 +3218,7 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
     });
     rod(kit, 'inGold', cord, 0.09, 40, 6);
     for (const z of bays(0.2, 9.8, 12)) kit.put('curtainRing', [x, top + 0.2, s * z], { s: [0.3, 0.34, 0.3] });
-    // Cedar pillar cased in gold at the side (Shemos 26:32).
+    // The model uses a cedar pillar with gold bands here. The Mishkan's pillars in Shemos 26:32 were acacia.
     kit.within([x + out * 0.16, 9, s * 9.62], 0, () => {
       kit.add('inCedar', lathe([[0.27, 0.7], [0.25, 19]], 16, 1, 6), { ownUV: true });
       for (const [h, r] of [[0, 0.36], [6.5, 0.31], [13, 0.31], [19, 0.36]] as const) {

@@ -25,8 +25,8 @@ import type { DailyAvodahSlotId } from '../data/liveSchedule';
 import { DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
 import type { KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import { tagSource } from '../engine/sourceTags';
-import { onlyFullDetail } from '../engine/visibility';
-import { GLSL_NOISE, seededRandom } from '../materials/shaders';
+import { markShadowOnly, onlyFullDetail, simplifyGeometry } from '../engine/visibility';
+import { GLSL_BILLBOARD, GLSL_NOISE, seededRandom } from '../materials/shaders';
 import type { AtmosphereState } from '../materials/shaders';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
@@ -86,6 +86,21 @@ const SPOTS: Readonly<Record<Exclude<KohenGadolPoseSpot, 'default_heichal'>, { a
 // ---------------------------------------------------------------------------
 // Offerings
 // ---------------------------------------------------------------------------
+
+/** The owners and beasts keep their full detail in the picture. Their shadows omit the fine folds and fleece. */
+function simplifyShadow(mesh: THREE.Mesh): void {
+  const { geometry } = mesh;
+  if ((geometry.index ?? geometry.getAttribute('position')).count < 3000 * 3) return;
+  const coarse = simplifyGeometry(geometry, 0.04);
+  if (!coarse.index?.count) return;
+  for (const key of Object.keys(coarse.attributes)) if (key !== 'position') coarse.deleteAttribute(key);
+  const shadow = new THREE.Mesh(coarse, CASTER);
+  shadow.name = `${mesh.name}: shadow`;
+  shadow.castShadow = true;
+  markShadowOnly(shadow);
+  mesh.castShadow = false;
+  mesh.add(shadow);
+}
 
 /** A ring of the trunk: height and length of its centre, half width, and reach above and below. */
 type Station = readonly [y: number, z: number, wide: number, up: number, down: number];
@@ -373,6 +388,7 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
     const mesh = new THREE.Mesh(mergeGeometries(parts), material);
     mesh.name = `${name}: ${part}`;
     mesh.castShadow = mesh.receiveShadow = true;
+    simplifyShadow(mesh);
     group.add(mesh);
   };
   add('hide', skin, face, materials.coat);
@@ -932,11 +948,12 @@ function flameMaterial({ uTime }: Clock): THREE.ShaderMaterial {
       attribute vec4 aFlame;
       varying vec2 vPlace;
       varying vec4 vFlame;
+      ${GLSL_BILLBOARD}
       void main() {
         vFlame = aFlame;
         vec3 centre = (modelMatrix * vec4(aSpot.xyz, 1.0)).xyz;
-        vec3 toEye = normalize(cameraPosition - centre);
-        vec3 right = normalize(vec3(toEye.z, 0.0, -toEye.x) + vec3(1e-5, 0.0, 0.0));
+        vec3 toEye, right;
+        tbBillboard(cameraPosition - centre, toEye, right);
         // It leans a little towards an eye that looks from above, so that the halo stays round.
         vec3 up = normalize(vec3(0.0, 1.0, 0.0) - toEye * toEye.y * 0.7);
         vec2 p = position.xy * 4.2;
@@ -1437,6 +1454,7 @@ class Prop {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `${name}: ${material.name}`;
       mesh.castShadow = mesh.receiveShadow = true;
+      if (material === this.stock.cast) simplifyShadow(mesh);
       group.add(mesh);
     }
     if (this.flames.length) group.add(flameMesh(this.flames, this.stock.flame));
@@ -1864,15 +1882,6 @@ function nightWatch(p: Prop, t: Troupe): void {
   post(-6.2, -3.4, 1.15);
 }
 
-/** The fire at which the Kohanim of the watch warm themselves. Tamid 1:1. The model of Bayis Sheni has the hearth of Beis HaMoked, so there only the flames are added. */
-function fireOfTheWatch(p: Prop, stock: RiteMaterials, vessel: Vessel, built: boolean): void {
-  if (!built) return vessel(0, 0, 0, () => hearth(p, stock, 5, 0.9), 0, 1);
-  for (let i = 0; i < 6; i++) {
-    const [x, z] = spread(i, 6);
-    p.flame(x * 1.1, 0.95, z * 1.1, 1.1 + 0.25 * (i % 3), 1.2, i ? 0.2 : 0.9);
-  }
-}
-
 /** The coals that were poured on the heap still burn. Tamid 1:4. */
 function glowOnTheAshes(p: Prop): void {
   p.flame(0.04, 0.42, 0, 0.36, 1.3, 1);
@@ -2050,12 +2059,15 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       return stand('goat', borrowed(beasts.goat()));
     case 'evening_lamps':
       return stand('ketores', ketoresTable());
-    case 'daily_night_watch':
+    case 'daily_night_watch': {
       people((t) => nightWatch(p, t));
-      return together(
-        stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards')),
-        another('hearth', 'medurah', era === 'bayis_sheni' ? 'sheni_beis_hamoked' : 'avodah_guards', (_, q) => fireOfTheWatch(q, stock, vesselOf(q), era === 'bayis_sheni')),
-      );
+      const watch = stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards'));
+      // Only the casts that gather by a fire have a hearth here.
+      if (!tent && era !== 'bayis_shlishi') return watch;
+      return together(watch, another('hearth', 'medurah', 'avodah_guards', (_, q) => {
+        vesselOf(q)(0, 0, 0, () => hearth(q, stock, 5, 0.9));
+      }));
+    }
     case 'daily_terumas_hadeshen':
       ashesOfTheAltar(p, stock);
       people(() => glowOnTheAshes(p));
@@ -2190,8 +2202,8 @@ function stationFor(stage: string, spot: KohenGadolPoseSpot, era: TempleEraId): 
   const stone = (WITHOUT_ARON as readonly TempleEraId[]).includes(era);
   if (spot !== 'kodesh_hakodashim') return null;
   const { pos: [x, y, z], yaw } = getEraKohenGadolSpotAmos(spot, era);
-  // He has put down the pan between the poles of the Aron, so he stands a step further back. Yoma 5:1.
-  if (stage === 'inner_ketores') return { pos: [x + (stone ? 0 : 0.95), y, z], yaw, pose: 'prayer' };
+  // The pan is down. He keeps his hands at his sash here. The short prayer comes outside the Devir (Yoma 5:1).
+  if (stage === 'inner_ketores') return { pos: [x + (stone ? 0 : 0.95), y, z], yaw, pose: 'hands_lowered' };
   if (stage === 'hazaos') return { pos: [x, y, z], yaw, pose: 'sprinkling' };
   return null;
 }
@@ -2351,7 +2363,6 @@ export function buildAvodahSequences(
     const copy = part.clone();
     // The rooms of the Third House may have hidden the original just now.
     copy.traverse((o) => { o.layers.set(0); o.visible = true; });
-    onlyFullDetail(copy);
     copy.position.add(v3(...meters([at[0] - from[0], at[1] - from[1], at[2] - from[2]])));
     copy.visible = false;
     into.add(copy);
@@ -2398,6 +2409,7 @@ export function buildAvodahSequences(
     const [bx, by, bz] = getEraKohenGadolSpotAmos('azarah_bull', era).pos;
     const lots = getEraRitePlaceAmos('lots', era).pos;
     const box = copyTo(kalpi, KALPI, lots, root);
+    onlyFullDetail(box);
     if (LOTS_OF_WOOD.includes(era)) {
       box.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;

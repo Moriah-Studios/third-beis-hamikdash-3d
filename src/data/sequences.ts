@@ -499,7 +499,9 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
   const [mx, mz] = tent ? [-108, 2.9] : sheni ? [-100, 7.5] : third ? [-100, 7.5] : [-95, 7.6]
   const lampsY = hy + (tent ? 1.9 : 1.3)
   return {
-    daily_night_watch: viewOf('watch', era, [-2, 4, 11.4], [-0.2, 2, 0], 46),
+    // In the Third House the view takes in both the meeting of the watch and the hearth of Beis HaMoked with the men warming themselves at it.
+    daily_night_watch: third ? camera([-14.5, 10.5, -31.4], [-24.5, 6, -32.5], 50)
+      : viewOf('watch', era, [-2, 4, 11.4], [-0.2, 2, 0], 46),
     // From low down, so that he stays in the picture from his feet to his head while he is on the ramp.
     daily_terumas_hadeshen: tent
       ? viewOf('ashes', era, [-1, 2.4, 6], [3, 2.5, -1], 54)

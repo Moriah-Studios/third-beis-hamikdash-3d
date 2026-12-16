@@ -4,6 +4,8 @@
 
 Follow the approach through the gates, then compare the fittings, clothes and actions at each station. Each citation explains what the passage contributes. Links open at the first verse, mishnah, halachah or folio named. The Greek step count and Rambam’s Menorah drawing link to discussions of the readings.
 
+**What this catalog covers.** This page documents the curated highlights of the source catalog: the main features, their measures and the readings chosen. The full in-app library of 118 entries, in English and Hebrew, lives in the [explorer data](../src/data/sources.ts), and the **Explore** panel of the model shows all of them.
+
 **How to weigh the evidence.** Rambam, Hilchos Beis HaBechirah 1:4 explains why details of the future House remain uncertain. Yechezkel supplies the vision. The Mishkan, Solomon’s House and the Second Temple supply precedents from different periods. A source for an object does not by itself establish its future appearance or location. These studies give no ruling on construction, access or service.
 
 **Reading the measurements.** The [blueprint](../src/data/dimensions.ts) uses 0.48 m per amah, six tefachim per amah and four etzbaos per tefach. East is +X, north is −Z and up is +Y. The origin is below the outer altar at pavement level. Dimensions refer to the design envelope unless a source explicitly supplies them. Art includes the particular textures, hues, ornament spacing, lighting, terrain, faces, movement and camera path.
@@ -698,7 +700,7 @@ Two stacks of six loaves stand on the northern table. Its long axis runs east–
 | Detail | Text and application |
 |---|---|
 | **Misgeres and Zer Zahav** | Shmos 25:24–28 — Prescribes a handbreadth frame with gold edging, rings and poles. |
-| **Four Senifim** | Mishnah Menachos 11:6 — Specifies forked gold supports, two for each stack. |
+| **Four Senifim** | Mishnah Menachos 11:6 — Specifies forked gold supports, two for each stack.<br>Bavli Menachos 97a — They stand on the ground beside the table. The model stands them on the floor. |
 | **28 Kanim · hollow half-tubes** | Rambam, Hilchos Beis HaBechirah 3:14–15 — Fourteen per stack, distributed 3 + 3 + 3 + 3 + 2 across the five gaps. |
 | **Twelve folded loaves**<br>Flat 0.8 × 0.4 m. Model folded envelope 0.432 × 0.48 × 0.16 m | Mishnah Menachos 11:5 — Gives the ten-by-five-handbreadth measure before folding.<br>Bavli Menachos 94b — Debates box-like and boat-like forms. This model selects the open U profile.<br>Rambam, Hilchos Temidin UMusafin 5:9 — Describes folding the projecting ends. |
 | **Two Bazichei Levonah** | Rambam, Hilchos Temidin UMusafin 5:2–3 — Requires paired frankincense cups with the two arrangements. |
@@ -899,7 +901,7 @@ The High Priest faces west at the golden altar in the eight garments for ordinar
 | **Me’il · robe** | Shmos 28:31–35 — Prescribes blue wool with gold bells and coloured pomegranates. |
 | **Ephod · back garment** | Shmos 28:6–14 — Sets two shoham stones on the shoulders, with six tribal names on each. |
 | **Choshen Mishpat · breastplate** | Shmos 28:15–30 — Specifies the folded square, stones and fastenings over the heart. |
-| **Tzitz · forehead plate** | Shmos 28:36–38 — Specifies pure gold, an engraved dedication and a blue cord. The display reads קודש לה׳. |
+| **Tzitz · forehead plate** | Shmos 28:36–38 — Specifies pure gold, an engraved dedication and a blue cord. The display reads קדש לה׳, written without the vav as in the verse. |
 
 **Reading used here.** Vayikra 16:4 describes the separate linen service. Here the tunic shows above and below the robe, and the breeches are a wardrobe designation under the tunic.
 
@@ -950,7 +952,7 @@ A woven back piece and shoulder straps carry paired shoham settings. Gold chains
 
 ### Tzitz · gold forehead plate · ציץ נזר הקודש
 
-Blue ties secure a curved gold plate. Its one-line inscription reads קודש לה׳ using an abbreviated Divine Name.
+Blue ties secure a curved gold plate. Its one-line inscription reads קדש לה׳ (spelled without the vav, Shmos 28:36; Rambam, Hilchos Klei HaMikdash 9:1) using an abbreviated Divine Name.
 
 **2 etzbaos · 1/12 amah · 0.04 m nominal width**
 
@@ -1148,11 +1150,11 @@ Ten moving stations show what went on around the daily service. All ten are in t
 
 ### Circumambulation of Har HaBayis & Comforting Mourners · הקפת הר הבית · דרך ימין ואבלים
 
-All who entered Har HaBayis walked counterclockwise to the right and exited to the left — except a mourner or one under a ban (Menudeh), who walked to the left so that passing visitors would stop and ask what befell him. They blessed the mourner: "May He Who dwells in this House comfort you." They blessed the Menudeh: "May He put it into your heart to listen to the words of your colleagues so they bring you near."
+All who entered Har HaBayis walked counterclockwise to the right and exited to the left — except a mourner or one under a ban (Menudeh), who walked to the left so that passing visitors would stop and ask what befell him. They blessed the mourner: "May He Who dwells in this House comfort you." They blessed the Menudeh: "May He Who dwells in this House put it into their hearts to bring you near."
 
 **Outer Court walkway · Counterclockwise (to the right)**
 
-- Mishnah Middos 2:2 — All who enter Har HaBayis enter to the right, go around, and leave to the left, except one to whom something happened, who walks to the left. The blessing of the Menudeh follows the words of Rabbi Yosi.
+- Mishnah Middos 2:2 — All who enter Har HaBayis enter to the right, go around, and leave to the left, except one to whom something happened, who walks to the left. The blessing of the Menudeh follows Rabbi Yosi, as the Rambam rules.
 - Rambam, Hilchos Beis HaBechirah 7:3 — The way round to the right, and the blessings for the mourner and the Menudeh.
 
 **Reading used here.** Twelve pairs of pilgrims and four mourners go round by day. The scene does not show a Menudeh. The length of the way and the pace are choices of the model.
@@ -1216,9 +1218,9 @@ Every day, Kohanim with physical disqualifications sat in the Wood Chamber peeli
 
 ### Nazirite Chamber — Boiling the Shelamim & Shaving · לשכת הנזירים · בישול השלמים ושילוח השיער
 
-Upon completing their vow, Nazirites gathered in Lishkas HaNezirim, cooked their peace-offering ram in bronze cauldrons over open hearths, shaved their consecrated hair, and cast it into the fire beneath the pot.
+Upon completing their vow, Nazirites gathered in Lishkas HaNezirim, cooked their peace-offering ram in cauldrons over open hearths, shaved their consecrated hair, and cast it into the fire beneath the pot.
 
-**Southeast court chamber · Hearth & bronze cauldron**
+**Southeast court chamber · Hearth & cauldron**
 
 - Mishnah Middos 2:5 — Lishkas HaNezirim: there Nazirites cooked their Shelamim, shaved their hair, and cast it under the pot.
 - Bamidbar 6:18 — The Nazirite shall shave his consecrated head at the doorway of the Tent of Meeting and place the hair upon the fire under the peace-offering.
@@ -1249,7 +1251,7 @@ Throughout every weekday, individuals arrived at the Azarah entrance carrying wi
 - Mishnah Sotah 1:5, 2:2 — The Sotah is brought to the Eastern Gate (Nikanor); the Kohen takes water from the Kiyor in an earthen bowl, and earth from beneath a marble tile in the floor of the Heichal.
 - Mishnah Sotah 9:9 — When adulterers became many the bitter waters ceased, and Rabban Yochanan ben Zakkai ended the rite.
 - Vayikra 7:12–13 — Forty loaves of the Todah thanksgiving offering brought with the peace-offering.
-- Mishnah Kinnim 1:1 — Daily pairs of turtledoves and pigeons brought by new mothers and others for Olah and Chatas.
+- Mishnah Kinnim 1:1 — Pairs of turtledoves and young pigeons brought by new mothers and others, one for a Chatas and one for an Olah. The blood of the bird Chatas is applied below the red line of the altar, and that of the bird Olah above it.
 
 **Reading used here.** A Kohen stands at a table with the scroll, the earthen bowl and a jug. The scene does not show a Sotah.
 

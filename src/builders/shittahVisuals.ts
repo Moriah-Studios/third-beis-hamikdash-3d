@@ -707,6 +707,8 @@ export function buildShittahVisuals(
   const eastward: Record<string, Move> = {};
   for (let i = 0; i < 4; i++) {
     const along = 19 + i * 7;
+    // The turn is added to the home facing: those going up on the east face north at home and west here, on the north
+    // side (the right hand of one who goes up westward); those coming down face south at home and east here. Zevachim 62b.
     eastward[`ramp-${i}`] = { to: [along, rampY(along), i % 2 ? -3 : 3], turn: Math.PI / 2 };
   }
   // He stands back by as much as the wider altar comes forward, so his fire-pan stays clear of it.

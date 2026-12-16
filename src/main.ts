@@ -44,7 +44,7 @@ import type { Lang } from './data/i18n';
 import type { LiveMikdashMoment } from './data/liveSchedule';
 import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
 import type { SequenceId, SequenceStage } from './data/sequences';
-import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from './data/shittos';
+import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_MAP } from './data/sources';
 import { TIMES_OF_DAY, TempleEngine, freezeStaticTransforms } from './engine/scene';
@@ -180,8 +180,8 @@ function readShittah(text: string): Partial<ShittahOptions> {
     const preset = SHITTAH_PRESETS.find(({ id }) => id === key);
     const control = SHITTAH_CONTROLS.find((c) => c.key === key);
     if (preset) Object.assign(chosen, preset.options);
-    else if (control) {
-      const option = control.values.find((v) => String(v) === value);
+    else if (control && value !== undefined) {
+      const option = resolveShittahValue(control.key, value);
       if (option !== undefined) chosen[control.key] = option;
     }
   }
@@ -572,10 +572,12 @@ async function boot(): Promise<Temple> {
     },
   );
   let life: HarHabayisLifeController | undefined;
+  const lifeAllowed = (): boolean => !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
   const syncLifeVisibility = (): void => {
-    const visible = engine.visibility.exteriorVisible && today === 'off' && !openFestival()
-      && openAvodah() !== 'yom_kippur' && !(following && moment && schedule?.isHolyDay?.(moment.hebrewDate));
-    life?.setVisible(visible);
+    if (!life) return;
+    const holyDay = following && moment !== null && Boolean(schedule?.isHolyDay?.(moment.hebrewDate));
+    life.setHolyDay(holyDay);
+    life.setVisible(lifeAllowed() && engine.visibility.exteriorVisible);
   };
   // After this frame's portal test, before shadows and animateVisible(). The
   // first frame back outdoors therefore gets the current absolute film time.
@@ -588,8 +590,8 @@ async function boot(): Promise<Temple> {
     },
     (outdoors) => {
       life = outdoors;
-      syncLifeVisibility();
       outdoors.setEra(era);
+      syncLifeVisibility();
     },
   );
   const inEarlierEra = (): boolean => era !== 'bayis_shlishi';
@@ -697,7 +699,7 @@ async function boot(): Promise<Temple> {
       return;
     }
     syncToday(today !== 'off');
-    syncLife(true);
+    syncLife(lifeAllowed());
   };
 
   /** A sequence that is open goes on in the new era, at the same stage. */
@@ -706,7 +708,7 @@ async function boot(): Promise<Temple> {
     if (changed) {
       era = next;
       syncEra(inEarlierEra());
-      syncLife(true);
+      life?.setEra(era);
       presentDay?.setEra(era);
       film.setEra(next);
       labelPage(next);
@@ -765,7 +767,7 @@ async function boot(): Promise<Temple> {
     sequence = { id, stage, playing, seconds: 0, lighting };
     syncSequence(openAvodah() !== null);
     syncFestival(openFestival() !== null);
-    syncLife(true);
+    syncLife(lifeAllowed());
     if (!before !== !openAvodah()) syncEra(inEarlierEra());
     syncAddress();
   };
@@ -777,7 +779,7 @@ async function boot(): Promise<Temple> {
     following = false;
     syncSequence(false);
     syncFestival(false);
-    syncLife(true);
+    syncLife(lifeAllowed());
     syncEra(inEarlierEra());
     film.setLighting(lighting);
     syncAddress();
@@ -953,17 +955,27 @@ async function boot(): Promise<Temple> {
     await waitForScene();
     settle();
   };
-  const refresh = () => {
-    if (pending.size) return settleScene().then(() => draw(true));
+  const redraw = (immediate: boolean) => {
+    if (pending.size) return settleScene().then(() => draw(immediate));
     settle();
-    draw(true);
+    draw(immediate);
   };
-  const exportGLB = async () => {
+  const refresh = () => redraw(deterministic);
+  const exportScene = async () => {
     if (pending.size) await settleScene();
     kohanim.hydrateAll();
-    const roots = modelRoots.filter((root) => root !== beams && root.visible);
-    exporting ??= exportModel(roots).finally(() => {
+    // The model includes the people outside even when the camera is indoors.
+    if (life && lifeAllowed()) {
+      life.setVisible(true);
+      life.update(film.elapsed);
+    }
+    return exportModel(modelRoots.filter((root) => root !== beams && root.visible));
+  };
+  const exportGLB = () => {
+    if (exporting) return exporting;
+    exporting = exportScene().finally(() => {
       exporting = null;
+      syncLifeVisibility();
     });
     return exporting;
   };
@@ -1086,18 +1098,19 @@ async function boot(): Promise<Temple> {
   status(t(lang, 'loadingLight'));
   // What the address asks for: first the era, whose film the time belongs to. The camera comes last, because the rest may move it.
   setEra(startEra, false);
-  syncLife(true);
   film.seek(startTime);
   if (!startGuide && !startLighting) film.setLighting('auto');
   applyShittah(readShittah(params.get('shittah') ?? ''));
   // An earlier era opens at its overview, unless the address names a moment of its film.
   if (!startGuide && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
-  following = startMoment !== null;
-  if (startGuide) startSequence(startGuide, startStage, false, startMoment ? 'auto' : startLighting ?? 'auto');
+  // Resolve both exclusions before the first request for the people on the Mount.
   const initialToday = params.get('today');
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
   }
+  following = startMoment !== null;
+  if (startGuide) startSequence(startGuide, startStage, false, startMoment ? 'auto' : startLighting ?? 'auto');
+  else syncLife(lifeAllowed());
   await waitForScene();
   film.land();
   const [at, look] = [point('at'), point('look')];
@@ -1173,7 +1186,7 @@ async function boot(): Promise<Temple> {
     setHudMode(mode) {
       hud.setMode(mode);
     },
-    renderFrame: refresh,
+    renderFrame: () => redraw(true),
     getStats: () => ({
       triangles: engine.renderer.info.render.triangles,
       calls: engine.renderer.info.render.calls,

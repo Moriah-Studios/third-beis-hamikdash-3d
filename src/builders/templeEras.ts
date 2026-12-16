@@ -2233,8 +2233,20 @@ const v3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3
 const [SOUTH, EAST, NORTH, WEST] = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 
 /** The Aron with the Luchos, the Kapores and its two winged Cheruvim. The poles run east to west. */
-function aron(w: Workshop, at: V3): void {
+function aron(w: Workshop, at: V3, inTent = false): void {
   w.exhibit(w.store.parts('Aron HaBris', 'Kapores', 'Kapores cheruv'), ARON.position, { at });
+  const poles = w.store.parts('Aron poles');
+  if (!inTent) {
+    // In a Devir of twenty amos they reach east until they press on the Paroches. Yoma 54a.
+    w.exhibit(poles, ARON.position, { at });
+    return;
+  }
+  // The Kodesh HaKodashim of the tent is ten amos, and its Paroches hangs five amos east of the Aron. The same poles are
+  // drawn shorter, from just behind the Aron to just before the Paroches, so that they stay inside.
+  const [pole] = ARON.poles;
+  const west = pole.position[0] - pole.size[0] / 2;
+  const reach = 5.7;
+  w.exhibit(poles, [west, ARON.position[1], ARON.position[2]], { at: [at[0] + west - ARON.position[0], at[1], at[2]] }, [reach / pole.size[0], 1, 1]);
 }
 
 const SHULCHAN_PARTS = ['Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah'] as const;
@@ -3200,7 +3212,7 @@ function buildMishkan(store: Store): BuiltEra {
   w.screens = { x0: tentW - 1, x1: tentE + 0.7, half: 5.1, top: by1, gaps: [{ x: L.parochesX + 0.36, open: 1.75 }, { x: tentE + 0.72, open: 2.4 }] };
 
   // --- Vessels of the Kodesh and the Aron ---------------------------------------------------
-  aron(w, [L.aron[0], 0.04, L.aron[2]]);
+  aron(w, [L.aron[0], 0.04, L.aron[2]], true);
   w.menorahs([{ at: [-108, 0.04, 2.9] }], 'menorah', [0]);
   w.fill('Kodesh', [-107.5, 7.4], 9, 5);
   w.fill('Kodesh HaKodashim', [-123, 7.4], 9, 5);
@@ -4029,7 +4041,7 @@ function buildShiloh(store: Store): BuiltEra {
 
   // --- The vessels that Moshe made -------------------------------------------------------------
   const inside = floor + 0.02;
-  aron(w, [L.aron[0], inside, L.aron[2]]);
+  aron(w, [L.aron[0], inside, L.aron[2]], true);
   w.menorahs([{ at: [-108, inside, 2.9] }], 'menorah', [0]);
   shulchan(w, [-108, inside, -3]);
   incenseAltar(w, [-115.2, inside, 0], 14);
@@ -4698,7 +4710,8 @@ function buildRishon(store: Store): BuiltEra {
   w.person('wood', [ax + 6.4, 10.1, 2.2], WEST);
   w.person('embers', [ax - 6.6, 10.1, 2.6], EAST);
   w.person('watch-fire', [ax + 4.4, 10.1, -6.6], WEST);
-  for (const [i, z] of [16, 24, 33].entries()) w.person(`ramp-${i}`, [ax + (i % 2 ? 1.7 : -1.7), (10 * (40 - z)) / 30, z], NORTH);
+  // Up on the east side of the ramp, facing north, and down on the west, facing south. Zevachim 62b.
+  for (const [i, z] of [16, 24, 33].entries()) w.person(`ramp-${i}`, [ax + (i % 2 ? 1.7 : -1.7), (10 * (40 - z)) / 30, z], i % 2 ? NORTH : SOUTH);
   for (const s of signs) w.person(`service-${s}`, [ax + s * 5, court, -15.5 - s * 1.5], SOUTH);
   for (const s of signs) w.person(`silver-${s}`, [13, court, s * 7], WEST);
 
@@ -5011,7 +5024,8 @@ function buildEzra(store: Store): BuiltEra {
   w.person('wood', [ax + 8, top, 4.4], WEST);
   w.person('embers', [ax - 4.4, top, 6.6], EAST);
   w.person('watch-fire', [ax - 7, top, -10.2], SOUTH);
-  for (const [i, z] of [21, 32, 41].entries()) w.person(`ramp-${i}`, [ax + (i % 2 ? 3 : -3), ay + (9 * (46 - z)) / 32, z], NORTH);
+  // Up on the east side of the ramp, facing north, and down on the west, facing south. Zevachim 62b.
+  for (const [i, z] of [21, 32, 41].entries()) w.person(`ramp-${i}`, [ax + (i % 2 ? 3 : -3), ay + (9 * (46 - z)) / 32, z], i % 2 ? NORTH : SOUTH);
 
   // --- The Kiyor, and the places of slaughter in the north -------------------------------------
   const [kx, , kz] = L.kiyor;
@@ -6884,7 +6898,8 @@ function buildSheni(store: Store): BuiltEra {
   w.person('wood', [ax + 7.8, top, 6], WEST);
   w.person('embers', [ax - 5, top, 8], WEST);
   w.person('watch-fire', [ax - 7, top, -10.2], SOUTH);
-  for (const [i, z] of [19, 26, 33, 40].entries()) w.person(`ramp-${i}`, [ax + (i % 2 ? 3 : -3), ay + (9 * (46 - z)) / 32, z], NORTH);
+  // Up on the east side of the ramp, facing north, and down on the west, facing south. Zevachim 62b.
+  for (const [i, z] of [19, 26, 33, 40].entries()) w.person(`ramp-${i}`, [ax + (i % 2 ? 3 : -3), ay + (9 * (46 - z)) / 32, z], i % 2 ? NORTH : SOUTH);
 
   // --- Kiyor with the twelve spouts of Ben Katin, and the wheel that lowered it. Yoma 3:10 -----
   const [kx, , kz] = L.kiyor;

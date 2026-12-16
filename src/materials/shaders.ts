@@ -210,6 +210,16 @@ float tbFbm3(vec3 p) {
 }
 `;
 
+/** A camera at the centre or directly above a card still needs a definite frame. */
+export const GLSL_BILLBOARD = /* glsl */ `
+void tbBillboard(vec3 offsetToEye, out vec3 eye, out vec3 right) {
+  float distanceToEye = length(offsetToEye);
+  eye = distanceToEye > 1e-6 ? offsetToEye / distanceToEye : vec3(0.0, 0.0, 1.0);
+  float horizontal = length(eye.xz);
+  right = horizontal > 1e-6 ? vec3(eye.z, 0.0, -eye.x) / horizontal : vec3(1.0, 0.0, 0.0);
+}
+`;
+
 /** Vertex snippet: world position that honours instancing and batching. */
 export const GLSL_WORLD_POSITION = /* glsl */ `
   vec4 tbWorld4 = vec4(transformed, 1.0);
@@ -713,12 +723,19 @@ function logGeometry(
   return mendNormals(g);
 }
 
+const coalTemplates = new Map<number, THREE.BufferGeometry>();
+
 /** A broken piece of charcoal: a rough lump with a few clean fractures. Radius about 1. */
 function coalGeometry(rand: () => number, detail: number): THREE.BufferGeometry {
-  const ball = new THREE.IcosahedronGeometry(1, detail);
-  ball.deleteAttribute('uv');
-  ball.deleteAttribute('normal');
-  const g = mergeVertices(ball, 1e-4);
+  let template = coalTemplates.get(detail);
+  if (!template) {
+    const ball = new THREE.IcosahedronGeometry(1, detail);
+    ball.deleteAttribute('uv');
+    ball.deleteAttribute('normal');
+    template = mergeVertices(ball, 1e-4);
+    coalTemplates.set(detail, template);
+  }
+  const g = new THREE.BufferGeometry().copy(template);
   const seed = rand() * 80;
   const breaks = Array.from({ length: 5 + Math.floor(rand() * 4) }, () => {
     const n = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
