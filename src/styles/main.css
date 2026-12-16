@@ -24,7 +24,7 @@ html[lang='he'] {
 /* Hidden shows nothing, except the small eye that a phone needs to bring the interface back. */
 .hud[data-mode='hidden'] > :not(.hud-restore) { display: none !important; }
 .hud .hud-restore, .hud .hud-quick { display: none; }
-.hud[data-mode='cinema'] :is(.hud-top, .hud-timeline, .hud-drawer, .hud-toast, .hud-help, .hud-tip, .hud-stage, .hud-pad, .fb-modal) { display: none; }
+.hud[data-mode='cinema'] :is(.hud-top, .hud-timeline, .hud-drawer, .hud-toast, .hud-help, .hud-tip, .hud-live, .hud-live-more, .hud-stage, .hud-pad, .fb-modal) { display: none; }
 .hud [hidden] { display: none !important; }
 .hud[data-mode='full'] :is(.hud-vignette, .hud-bar) { display: none; }
 
@@ -257,6 +257,71 @@ html[lang='he'] {
 .hud[data-camera='explore'] .hud-help { display: block; }
 .hud:lang(he) .hud-help { font-size: 0.82rem; }
 .hud[data-camera='explore'][data-mode='cinema'] .hud-help { display: none; }
+
+/* ------------------------------------------------- what happens at this hour */
+
+.hud-live {
+  position: absolute;
+  z-index: 1;
+  top: 68px;
+  inset-inline-start: var(--hud-edge);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(600px, calc(100vw - 2 * var(--hud-edge)));
+  height: 30px;
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--hud-hair);
+  border-radius: 999px;
+  background: var(--hud-glass);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  text-align: start;
+  pointer-events: auto;
+}
+[dir='rtl'] .hud-live { padding: 0 11px 0 14px; }
+.hud-live:hover, .hud-live.is-following { border-color: var(--hud-gold); }
+.live-text { overflow: hidden; font-size: 0.75rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.live-text b { font-weight: 600; color: var(--hud-gold); }
+.live-sub { display: none; }
+.hud:lang(he) .live-text { font-size: 0.95rem; }
+/* Grey while the scene shows something else, green in a ring of gold while it shows this hour. */
+.live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--hud-dim); }
+.is-following .live-dot { background: #4fd08a; box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.75); animation: live-pulse 2.2s ease-out infinite; }
+@keyframes live-pulse {
+  from { box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.75), 0 0 0 2px rgba(79, 208, 138, 0.6); }
+  to { box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.75), 0 0 0 10px rgba(79, 208, 138, 0); }
+}
+.hud.has-live .hud-help { top: 104px; }
+/* A long card ends below the pill. */
+@media (min-width: 860px) {
+  .hud.has-live .hud-stage { max-height: min(50vh, calc(100vh - 106px - var(--hud-base))); }
+}
+
+/* It opens over the card of the stage while the pointer or the keyboard is on the pill. */
+.hud-live-more {
+  position: absolute;
+  z-index: 4;
+  top: 102px;
+  inset-inline-start: var(--hud-edge);
+  width: min(400px, calc(100vw - 2 * var(--hud-edge)));
+  padding: 11px 14px 12px;
+  border-radius: 3px;
+  background: rgba(13, 11, 8, 0.95);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 140ms ease, visibility 0s linear 140ms;
+}
+.hud-live:is(:hover, :focus-visible) + .hud-live-more { opacity: 1; visibility: visible; transition: opacity 140ms ease; }
+.hud-live-more :is(p, h3) { margin: 0; }
+.hud-live-more p { margin-top: 4px; font: 400 0.98rem/1.35 var(--font-serif); }
+.hud-live-more .live-day { margin-top: 0; font: 400 0.74rem/1.4 var(--font-ui); color: var(--hud-dim); }
+.hud-live-more h3 { margin-top: 3px; font: 500 1rem/1.3 var(--font-display); color: var(--hud-gold); }
+.hud-live-more cite { font-size: 0.92em; color: var(--hud-dim); }
+.hud-live-more .live-return { color: var(--hud-gold); }
+.hud:lang(he) .hud-live-more .live-day { font-size: 0.92rem; }
+.hud:lang(he) .hud-live-more h3 { font-size: 1.2rem; }
 
 /* ----------------------------------------------------------------- cinema */
 
@@ -672,7 +737,9 @@ body.deterministic.is-ready #loader { display: none; }
 .sequence li button.is-current { background: rgba(212, 175, 55, 0.17); color: var(--hud-gold); }
 
 /* The daily order and the festivals share one tab. */
-.guide-lists { margin-bottom: 14px; }
+/* The second list is long, so the choice between them stays in view. */
+.guide-lists { position: sticky; z-index: 1; top: 0; margin-bottom: 14px; background: #14100a; box-shadow: 0 0 0 4px #14100a; }
+.sequence { scroll-margin-top: 48px; }
 .hud .guide-lists button { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 4px 6px; line-height: 1.25; }
 .src-panel .event-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: 0.75rem; line-height: 1.4; color: var(--hud-dim); }
 .hud:lang(he) .event-facts { font-size: 0.92rem; }
@@ -702,36 +769,56 @@ body.deterministic.is-ready #loader { display: none; }
 
 /* ------------------------------------------------------ card of the stage */
 
+/* While a ceremony or Avodah sequence is active, tuck away the unrelated Film timeline
+   so the stage bar hugs the bottom edge and leaves 90%+ of the 3D scene unobstructed. */
+.hud.has-stage { --hud-base: var(--hud-edge); }
+.hud.has-stage .hud-timeline { display: none !important; }
+
 .hud-stage {
   position: absolute;
   inset-inline-start: var(--hud-edge);
   bottom: var(--hud-base);
   display: flex;
   flex-direction: column;
-  width: min(430px, calc(100vw - 24px));
-  max-height: calc(100vh - 68px - var(--hud-base) - 8px);
-  border-radius: 3px;
-  background: rgba(13, 11, 8, 0.86);
+  width: min(350px, calc(100vw - 24px));
+  max-height: min(50vh, 420px);
+  border-radius: 6px;
+  background: rgba(13, 11, 8, 0.78);
+  backdrop-filter: blur(10px) saturate(1.1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
 }
+.hud-stage.is-compact {
+  width: min(390px, calc(100vw - 24px));
+  background: rgba(13, 11, 8, 0.68);
+}
+.hud-stage.is-compact .stage-body { display: none; }
+.hud-stage:not(.is-compact) .stage-compact-title { display: none; }
 .hud.has-stage .hud-help { display: none !important; }
 .hud-stage :is(p, h2, ul) { margin: 0; padding: 0; }
-.hud-stage > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 8px 7px 14px; border-bottom: 1px solid rgba(212, 175, 55, 0.22); }
-[dir='rtl'] .hud-stage > header { padding: 7px 14px 7px 8px; }
-.hud-stage > header p { font-size: 0.7rem; line-height: 1.35; color: var(--hud-dim); }
-.hud .hud-stage > header button { flex: none; min-height: 26px; }
-.stage-body { min-height: 0; padding: 11px 14px 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.45) transparent; }
-.stage-body h2 { font: 500 1.12rem/1.3 var(--font-display); letter-spacing: 0.03em; color: var(--hud-gold); }
+.hud-stage > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px 7px 12px; border-bottom: 1px solid rgba(212, 175, 55, 0.2); }
+.hud-stage.is-compact > header { border-bottom-color: rgba(212, 175, 55, 0.14); padding: 6px 8px 5px 12px; }
+[dir='rtl'] .hud-stage > header { padding: 7px 12px 7px 8px; }
+[dir='rtl'] .hud-stage.is-compact > header { padding: 6px 12px 5px 8px; }
+.stage-head { min-width: 0; flex: 1; }
+.stage-head-actions { display: flex; align-items: center; gap: 5px; flex: none; }
+.hud-stage > header .stage-meta { font-size: 0.68rem; line-height: 1.3; color: var(--hud-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-stage > header .stage-compact-title { margin-top: 1px; font: 500 0.95rem/1.25 var(--font-display); letter-spacing: 0.02em; color: var(--hud-gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud:lang(he) .hud-stage > header .stage-compact-title { font-size: 1.18rem; }
+.hud .hud-stage > header button { flex: none; min-height: 26px; padding: 2px 8px; }
+.stage-body { min-height: 0; padding: 10px 12px 11px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.45) transparent; }
+.stage-body h2 { font: 500 1.06rem/1.3 var(--font-display); letter-spacing: 0.03em; color: var(--hud-gold); }
 .stage-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.75rem; line-height: 1.4; color: var(--hud-dim); }
 .stage-garment { padding: 1px 10px; border: 1px solid var(--hud-gold); border-radius: 999px; background: linear-gradient(180deg, #e8c766, #b8892b); font-weight: 600; font-size: 0.7rem; color: #1a1409; }
 .stage-garment[data-garments='bigdei_lavan'] { border-color: #fff; background: linear-gradient(180deg, #fff, #e6e6e0); color: #23211c; }
-.hud-stage .stage-narration { margin-top: 7px; font: 400 1.08rem/1.4 var(--font-serif); }
-.hud-stage .stage-citations { display: grid; gap: 5px; margin-top: 9px; list-style: none; font: 400 0.94rem/1.35 var(--font-serif); color: #d8cdb6; }
+.hud-stage .stage-narration { margin-top: 7px; font: 400 1.02rem/1.38 var(--font-serif); }
+.hud-stage .stage-citations { display: grid; gap: 5px; margin-top: 9px; list-style: none; font: 400 0.9rem/1.34 var(--font-serif); color: #d8cdb6; }
 .stage-citations .src-ref { margin-inline: 2px 4px; padding: 0 6px; }
-.hud:lang(he) .hud-stage h2 { font-size: 1.5rem; }
-.hud:lang(he) .hud-stage > header p { font-size: 0.88rem; }
-.hud:lang(he) .stage-sub { font-size: 0.95rem; }
-.hud:lang(he) .stage-garment { font-size: 0.85rem; }
-.hud-stage > footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px 9px; border-top: 1px solid rgba(212, 175, 55, 0.22); }
+.hud:lang(he) .hud-stage h2 { font-size: 1.38rem; }
+.hud:lang(he) .hud-stage > header .stage-meta { font-size: 0.85rem; }
+.hud:lang(he) .stage-sub { font-size: 0.92rem; }
+.hud:lang(he) .stage-garment { font-size: 0.84rem; }
+.hud-stage > footer { display: flex; align-items: center; gap: 8px; padding: 6px 10px 7px; border-top: 1px solid rgba(212, 175, 55, 0.2); }
+.hud-stage.is-compact > footer { border-top: 0; padding: 4px 10px 6px; }
 .hud-stage > footer .hud-play { width: 32px; height: 32px; }
 .stage-dots { --progress: 0%; flex: 1; display: flex; gap: 4px; margin-inline-start: 4px; }
 /* The target is taller than the line that it draws. */
@@ -852,6 +939,10 @@ body.deterministic.is-ready #loader { display: none; }
   .hud-drawer { bottom: var(--hud-base); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .is-following .live-dot { animation: none; }
+}
+
 @media (max-height: 520px) {
   :root { --hud-base: 62px; }
   .hud-chapters { display: none; }
@@ -909,6 +1000,34 @@ body.deterministic.is-ready #loader { display: none; }
     border-radius: 10px;
   }
   .hud .hud-guide { display: none; }
+
+  /* ---- what happens now: a pill beside the badge of the map, with the Shir of the day under it ---- */
+  .hud .hud-live {
+    top: calc(var(--hud-top-y) + var(--hud-bar-h) + 8px);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 8px;
+    align-content: center;
+    max-width: min(440px, calc(100vw - 2 * var(--hud-edge) - 52px));
+    height: 42px;
+    border-radius: 12px;
+    background: rgba(13, 11, 8, 0.72);
+  }
+  .hud .live-text { font-size: 0.72rem; line-height: 1.35; }
+  .hud .live-sub {
+    grid-column: 2;
+    display: block;
+    overflow: hidden;
+    font-size: 0.64rem;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--hud-dim);
+  }
+  .hud:lang(he) .live-text { font-size: 0.88rem; line-height: 1.25; }
+  .hud:lang(he) .live-sub { font-size: 0.78rem; line-height: 1.25; }
+  .hud .hud-live-more { display: none; }
+  .hud.sheet-top.has-drawer .hud-live { visibility: hidden; }
 
   /* ---- the menu ---- */
   .hud-menu {
@@ -1025,14 +1144,18 @@ body.deterministic.is-ready #loader { display: none; }
     max-width: calc(100vw - 2 * var(--hud-edge) - 118px);
   }
   .hud[dir='rtl'].has-touch[data-camera='explore'][data-mode='full'] .hud-card { inset-inline-start: var(--hud-edge); max-width: calc(100vw - 2 * var(--hud-edge) - 118px); }
-  .hud .hud-stage {
+  .hud .hud-stage, .hud.has-live .hud-stage {
     inset-inline: var(--hud-edge);
-    bottom: var(--hud-base);
+    bottom: max(var(--hud-edge), env(safe-area-inset-bottom));
     width: auto;
-    max-height: 34vh;
-    max-height: 34dvh;
+    max-height: 36vh;
+    max-height: 36dvh;
     border-radius: 12px;
-    background: rgba(13, 11, 8, 0.78);
+    background: rgba(13, 11, 8, 0.74);
+  }
+  .hud .hud-stage.is-compact, .hud.has-live .hud-stage.is-compact {
+    max-height: none;
+    background: rgba(13, 11, 8, 0.66);
   }
   .stage-body { padding: 8px 12px 9px; }
   .hud-stage .stage-narration { font-size: 0.98rem; line-height: 1.35; }

@@ -31,11 +31,13 @@ export const SOURCE_CATEGORY_HE: Record<SourceCategory, string> = {
 }
 
 /**
- * The festivals and gatherings of src/data/events.ts, in the order of the drawer. That file loads on demand,
- * so the start of the app knows only these names.
+ * The festivals and gatherings of src/data/events.ts, in the order of the drawer: the year from Nissan, then
+ * what comes every week, every month or rarely. That file loads on demand, with all their titles, so the start
+ * of the app knows only these ids.
  */
 export const FESTIVAL_IDS = [
-  'sukkos', 'pesach', 'shavuos', 'hakhel', 'yovel', 'rosh_chodesh', 'parah_adumah',
+  'pesach', 'korban_haomer', 'shavuos', 'tu_bav_eitzim', 'rosh_hashanah', 'sukkos', 'hakhel', 'yovel',
+  'chanukah_kislev', 'chanukas_habayis', 'shabbos_lechem', 'rosh_chodesh', 'kiddush_hachodesh', 'parah_adumah',
 ] as const satisfies readonly FestivalEventId[]
 
 const side = HAR_HABAYIS.size
@@ -135,28 +137,23 @@ const messages: Record<string, readonly [string, string]> = {
   tabGuided: ['Avodah & Events', 'עבודה ומועדים'],
   tabGuidedHint: ['The daily Avodah, Yom Kippur, the festivals and the national gatherings, stage by stage',
     'העבודה בכל יום, יום הכיפורים, המועדים ומעמדי העם, שלב אחר שלב'],
-  listDaily: ['Daily & Yom Kippur', 'תמיד ויום הכיפורים'], listFestivals: ['Festivals & Gatherings', 'מועדים ומעמדות'],
+  listDaily: ['Daily Avodah', 'עבודת היום'], listFestivals: ['Festivals & Gatherings', 'מועדים ומעמדות'],
   festivalsTitle: ['Festivals & National Gatherings', 'מועדים ומעמדות העם'],
-  festivalsNote: ['Seven events in the era in view. Each note says what the sources record for that era.',
-    'שבעה מעמדות בתקופה המוצגת. בכל אחד מצוין מה ידוע עליו מן המקורות באותה תקופה.'],
+  dailyNote: ['The eleven stages of an ordinary day, from the night watch to the closing of the gates.',
+    'אחד עשר שלבים של יום רגיל, משמירת הלילה ועד נעילת השערים.'],
+  festivalsNote: ['Yom Kippur and fourteen other ceremonies in the era in view. The notes say what the sources record for that era.',
+    'יום הכיפורים ועוד ארבעה עשר מעמדות בתקופה המוצגת. ההערות מציינות מה ידוע מן המקורות באותה תקופה.'],
+  loadingEvents: ['Loading the ceremonies…', 'המעמדות נטענים…'],
+  live: ['Live Now', 'עכשיו במקדש'],
+  liveReturn: ['Click to return to what happens now', 'לחצו כדי לחזור למה שקורה עכשיו'],
+  liveShir: ['Shir Shel Yom, {0}: Tehillim {1} · {2}', 'שיר של יום, {0}: תהלים {1} · {2}'],
+  liveHours: ['From {0} to {1}', 'מן השעה {0} עד {1}'],
   startEvent: ['Start event', 'הצגת המעמד'], exitEvent: ['Exit Event', 'יציאה מן המעמד'],
   eventStages: ['Overview and {0} stages', 'סקירה ו־{0} שלבים'],
   eventFailed: ['The event could not load. Check the connection and try again.', 'טעינת המעמד נכשלה. בדקו את החיבור ונסו שוב.'],
-  sukkos: ['Sukkos · Simchas Beis HaSho’evah', 'סוכות · שמחת בית השואבה'],
-  sukkos_sub: ['Light, song and the libation of water', 'אור, שירה וניסוך המים'],
-  pesach: ['Erev Pesach · Korban Pesach', 'ערב פסח · קרבן פסח'],
-  pesach_sub: ['A whole nation in three groups', 'עם שלם בשלוש כיתות'],
-  shavuos: ['Shavuos · Bikkurim and Shtei HaLechem', 'שבועות · ביכורים ושתי הלחם'],
-  shavuos_sub: ['First fruits, and bread from the new wheat', 'ראשית הפרי ולחם מן החיטה החדשה'],
-  hakhel: ['Hakhel · The King Reads the Torah', 'הקהל · קריאת המלך'],
-  hakhel_sub: ['The whole nation, once in seven years', 'כל העם, אחת לשבע שנים'],
-  yovel: ['Yovel · The Fiftieth Year', 'יובל · שנת החמישים'],
-  yovel_sub: ['Freedom through all the Land', '״וקראתם דרור בארץ לכל ישביה״'],
-  rosh_chodesh: ['Rosh Chodesh · The Night Watch and Birkas Kohanim', 'ראש חודש · משמר הלילה וברכת כהנים'],
-  rosh_chodesh_sub: ['From the fire of the night to the morning blessing', 'ממדורת הלילה ועד ברכת הבוקר'],
-  parah_adumah: ['Parah Adumah · The Red Heifer', 'פרה אדומה'],
-  parah_adumah_sub: ['From Har HaBayis to Har HaMishchah', 'מהר הבית להר המשחה'],
+
   startSequence: ['Start sequence', 'תחילת סדר העבודה'], exitSequence: ['Exit Sequence', 'יציאה מסדר העבודה'],
+  stageShowDetails: ['Details', 'פרטים'], stageHideDetails: ['Hide', 'הסתר'],
   replay: ['Replay', 'הפעלה חוזרת'], restart: ['Restart', 'מהתחלה'], stages: ['Stages', 'שלבים'],
   stage: ['Stage', 'שלב'], of: ['of', 'מתוך'], stageOf: ['Stage {0} of {1}', 'שלב {0} מתוך {1}'],
   bigdei_zahav: ['Bigdei Zahav', 'בגדי זהב'], bigdei_lavan: ['Bigdei Lavan', 'בגדי לבן'],

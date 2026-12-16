@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH } from '../data/dimensions';
+import { AMAH, MENORAH } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { FESTIVAL_SITES, getEventForEra } from '../data/events';
@@ -484,10 +484,11 @@ function createContactMaterial(): THREE.ShaderMaterial {
 const ATLAS = {
   willow: [0, 0, 0.25, 1],
   writing: [0.27, 0.5, 1, 1],
+  barley: [0.27, 0, 1, 0.5],
 } as const;
 
 /**
- * Willow sprays and three columns of a scroll, drawn on one canvas.
+ * Willow sprays, a clump of barley and three columns of a scroll, drawn on one canvas.
  * The writing is strokes without letters, because no one should tread on or wipe away a holy text.
  */
 function paintAtlas(): THREE.CanvasTexture {
@@ -538,6 +539,42 @@ function paintAtlas(): THREE.CanvasTexture {
     for (const shift of [-n, 0, n]) leaf(stem(y), y + shift, -Math.PI / 2 + side * spread, length, width, tone);
   }
   g.restore();
+
+  // Barley. Each stalk bends under its ear, and long bristles stand out from the grains.
+  for (const i of range(30)) {
+    const x = 322 + (i * 0.618 % 1) * 650;
+    const tall = 330 + rand() * 120;
+    const bend = (rand() - 0.5) * 70;
+    const [tone, light] = [43 + rand() * 12, 42 + rand() * 16];
+    const tip = [x + bend, n - tall] as const;
+    g.strokeStyle = `hsl(${tone}, 44%, ${light}%)`;
+    g.lineCap = 'round';
+    g.lineWidth = 5.5;
+    g.beginPath();
+    g.moveTo(x, n);
+    g.quadraticCurveTo(x, n - tall * 0.6, ...tip);
+    g.stroke();
+    if (i % 2) leaf(x, n - 90 - rand() * 120, -Math.PI / 2 + (rand() < 0.5 ? -1 : 1) * (0.35 + rand() * 0.4), 150, 8, 56 + rand() * 14);
+    g.save();
+    g.translate(...tip);
+    g.rotate(bend * 0.011 + (rand() - 0.5) * 0.3);
+    for (const k of range(11)) {
+      const y = -k * 8;
+      for (const s of [-1, 1]) {
+        g.strokeStyle = `hsla(${tone + 2}, 50%, ${light + 14}%, 0.9)`;
+        g.lineWidth = 2.4;
+        g.beginPath();
+        g.moveTo(s * 4, y);
+        g.lineTo(s * (14 + k * 0.7), y - 62);
+        g.stroke();
+        g.fillStyle = `hsl(${tone - 3}, 52%, ${light + (s < 0 ? 4 : 12)}%)`;
+        g.beginPath();
+        g.ellipse(s * 5.5, y - 3, 4.6, 8, s * 0.4, 0, TAU);
+        g.fill();
+      }
+    }
+    g.restore();
+  }
 
   // Columns of writing.
   const [left, right, high] = [270, n, 512];
@@ -1074,6 +1111,9 @@ function sculptBowing(m: Model, garb: Garb): void {
 const KOHEN: Garb = { robe: LINEN, sash: AVNET, hat: 'migbaas', sleeve: 0.1, feet: true };
 const LEVI: Garb = { robe: linear(0xe3d9c2), band: BLUE, sash: BLUE, hat: 'turban', sleeve: 0.15 };
 const MAN: Garb = { robe: WOOL, mantle: 'dye', sash: LEATHER, hat: 'scarf', sleeve: 0.14 };
+const KING: Garb = {
+  robe: linear(0xe6dcc6), band: linear(0xc99b3c), mantle: linear(0x84202f), sash: linear(0xc99b3c), hat: 'crown', beard: 0.2, hair: DARK_HAIR, sleeve: 0.15,
+};
 
 // ---------------------------------------------------------------------------
 // Things that people carry
@@ -1187,6 +1227,12 @@ interface Lamp {
   seed: number;
 }
 
+/** An object of the Temple itself, by its name and the place in amos that it stands at. */
+interface Standing {
+  name: string;
+  near: Vec3;
+}
+
 /** One set piece, or a few that always come together. */
 interface Piece {
   readonly keys: readonly EventStagingKey[];
@@ -1194,6 +1240,8 @@ interface Piece {
   readonly lamps?: readonly Lamp[];
   /** Keys of pieces that show the same person at another moment. When the whole event is shown, this piece gives way to them. */
   readonly unless?: readonly EventStagingKey[];
+  /** What stands in the Temple and gives way to this piece, such as the loaves that it exchanges. */
+  readonly hides?: readonly Standing[];
   /** `since` is the time since the stage began, for what happens once and then stays as it is. */
   update?(elapsed: number, since: number): void;
 }
@@ -1256,6 +1304,12 @@ class Flames {
 /** Materials, shared shapes and the ways to put them in a scene. */
 class Kit {
   readonly clock: Clock = { uTime: { value: 0 }, uGlow: { value: 1 } };
+  /** The light of the hour, for what does not use the lights of the scene. */
+  readonly sky = {
+    uSunDirection: { value: new THREE.Vector3(1, 0.3, 0).normalize() },
+    uSunRadiance: { value: new THREE.Color(3, 2.6, 2) },
+    uAmbient: { value: new THREE.Color(0.5, 0.55, 0.65) },
+  };
   readonly paint = createPaint(this.clock);
   readonly card = createCardMaterial(this.clock);
   private readonly flame = createFlameMaterial(this.clock);
@@ -1428,6 +1482,9 @@ class Kit {
   setAtmosphere(state: AtmosphereState): void {
     this.air = state;
     this.clock.uGlow.value = 0.2 + 0.8 * state.lampGlow;
+    this.sky.uSunDirection.value.copy(state.sunDirection);
+    this.sky.uSunRadiance.value.copy(state.sunRadiance);
+    this.sky.uAmbient.value.copy(state.ambientRadiance);
     for (const fire of this.fires) fire.setAtmosphere(state);
   }
 
@@ -1450,7 +1507,7 @@ class Kit {
 }
 
 /** A piece from its meshes. */
-function piece(keys: readonly EventStagingKey[], meshes: readonly THREE.Object3D[], more: Pick<Piece, 'lamps' | 'unless' | 'update'> = {}): Piece {
+function piece(keys: readonly EventStagingKey[], meshes: readonly THREE.Object3D[], more: Pick<Piece, 'lamps' | 'unless' | 'hides' | 'update'> = {}): Piece {
   const group = new THREE.Group();
   group.name = keys.join('+');
   group.add(...meshes);
@@ -1486,9 +1543,9 @@ function lampstandShape(): THREE.BufferGeometry {
     m.turned([...base, ...shaft], 10, { ripple: (i, a) => (flutes.has(i) ? 1 + 0.09 * Math.cos(a * 5) : 1) });
     for (const k of range(4)) {
       m.within(frame(0, 0, 0, k * EAST), () => {
-        m.limb([v3(0, 41.6, 0.8), v3(0, 41.9, 2.6), v3(0, 43.2, 4.4), v3(0, 45.2, armReach), v3(0, 47.2, armReach)], [0.5, 0.42, 0.36, 0.36, 0.5], 5, WHITE);
+        m.limb([v3(0, 41.6, 0.8), v3(0, 41.9, 2.6), v3(0, 43.2, 4.4), v3(0, 45.2, armReach), v3(0, 47.2, armReach)], [0.5, 0.42, 0.36, 0.36, 0.5], 4, WHITE);
         m.within(frame(0, 47, armReach), () => {
-          m.turned([[0.5, 0], [1.25, 0.35], [1.95, 1.5], [bowl, 2.85], [bowl + 0.18, 3], [0, 2.35]], 10);
+          m.turned([[0.5, 0], [1.25, 0.35], [1.95, 1.5], [bowl, 2.85], [bowl + 0.18, 3], [0, 2.35]], 8);
         });
       });
     }
@@ -1498,7 +1555,7 @@ function lampstandShape(): THREE.BufferGeometry {
 /** A ladder along +Y with its climbing side towards +Z. */
 const ladderShape = (length: number): THREE.BufferGeometry => model((m) => {
   for (const s of [-1, 1]) m.box(s * 0.5, length / 2, 0, 0.13, length, 0.2, WOOD, 'yY');
-  for (let y = 1; y < length - 0.4; y += 1.45) m.box(0, y, 0, 0.9, 0.11, 0.14, shade(WOOD, 1.15), 'xXyY');
+  for (let y = 1; y < length - 0.4; y += 2.6) m.box(0, y, 0, 0.9, 0.11, 0.14, shade(WOOD, 1.15), 'xXyY');
 });
 
 /** A point on the closed way through some corners, at a distance from its start. */
@@ -1699,7 +1756,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   // --- The dancers ----------------------------------------------------------
   {
     const ring = tent ? 3.6 : 7;
-    const count = tent ? 5 : 8;
+    const count = tent ? 5 : 6;
     const centre = toV3(gathering);
     const dancer = kit.figure('dancer', 'mid', { ...MAN, mantle: undefined, robe: 'dye', sash: LEATHER }, {
       right: [-0.72, 3.72, 0.32], left: [1.05, 3.1, 0.42], elbows: { left: [0.4, -1, 0] }, nod: -0.12, turn: -0.2,
@@ -1791,11 +1848,11 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       for (const a of [-0.36, 0.36]) step(10, a);
       for (const a of [-0.9, -0.55, 0.55, 0.9]) step(0, a);
     } else if (era === 'bayis_sheni_ezra') {
-      for (const [i, zs] of [[2, [-7.4, -3.8, 3.8, 7.4]], [6, [-5.6, -2, 2, 5.6]], [10, [-7.2, -3.6, 3.6, 7.2]]] as const) {
+      for (const [i, zs] of [[2, [-7.4, -3.8, 3.8, 7.4]], [6, [-5.6, -2, 2, 5.6]], [10, [-3.8, 3.8]]] as const) {
         for (const z of zs) spots.push([35.7 - 0.5 * i + 0.02, 6 + 0.5 * i + 0.04, z, EAST - z * 0.03]);
       }
     } else if (era === 'bayis_rishon') {
-      for (const k of range(12)) {
+      for (const k of range(10)) {
         const side = k % 2 ? 1 : -1;
         const z = side * (5.6 + (k >> 1) * 1.9);
         spots.push([32.4 + Math.abs(z) * 0.12 + ((k >> 1) % 2) * 1.5, 0.03, z, EAST - z * 0.025]);
@@ -1804,7 +1861,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       for (const [i, zs] of [[2, [-3.9, -1.4, 1]], [5, [-4, -1.5, 1]]] as const) {
         for (const z of zs) spots.push([108.5 - i + 0.1, 0.5 * i, z, EAST]);
       }
-      for (const z of [-13.4, -11.2, -9, 9, 11.2, 13.4]) spots.push([110.6, 0, z, EAST - z * 0.03]);
+      for (const z of [-11.6, -9, 9, 11.6]) spots.push([110.6, 0, z, EAST - z * 0.03]);
     }
     const order = [0, 1, 2, 0, 3, 1, 4, 0, 1, 2, 3, 0];
     pieces.push(piece(['sukkos_musicians'], [
@@ -1821,6 +1878,74 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const [x, y, z] = eastGate;
     pieces.push(piece(['sukkos_trumpeters'], [
       kit.still('two Kohanim with trumpets', 'avodah_chatzotzros', [-1, 1].map((s) => ({ shape: blower, at: [x, y, z + s * 1.35] as const, turn: WEST + s * 0.06 }))),
+    ]));
+  }
+
+  // --- The pool of the Shiloach -----------------------------------------------
+  {
+    const [x, w, z] = site.shiloach;
+    const [hx, hz, rim] = tent ? [4.2, 2.7, 1.8] : [7.2, 4.4, 2.6];
+    const top = w + 0.35;
+    const slab = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): THREE.BufferGeometry =>
+      new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate(x + (x0 + x1) / 2, w + (y0 + y1) / 2, z + (z0 + z1) / 2);
+    const foot = tent ? -1.2 : -2.4;
+    /** A step all round the water, between two distances from its edge. */
+    const ring = (a: number, b: number, y: number): THREE.BufferGeometry[] => [
+      slab(-hx - b, hx + b, foot, y, -hz - b, -hz - a), slab(-hx - b, hx + b, foot, y, hz + a, hz + b),
+      slab(-hx - b, -hx - a, foot, y, -hz - a, hz + a), slab(hx + a, hx + b, foot, y, -hz - a, hz + a),
+    ];
+    const west = -hx - rim;
+    const stones = kit.solid('pool of the Shiloach', 'jerusalem_limestone', 'jerusalemLimestone', [
+      ...ring(0, rim, 0.35), ...ring(rim, rim + 0.8, -0.05), ...ring(rim + 0.8, rim + 1.6, -0.42),
+      // Two steps go down into the water on the east.
+      slab(hx - 1, hx, foot, 0.06, -hz, hz), slab(hx - 2, hx - 1, foot, -0.22, -hz, hz),
+      // The mouth of the channel that brings the water, in the west.
+      slab(west, west + 1.2, 0.35, 4.2, -2.6, -0.8), slab(west, west + 1.2, 0.35, 4.2, 0.8, 2.6), slab(west, west + 1.2, 2.6, 4.2, -0.8, 0.8), slab(west, west + 0.3, 0.35, 2.6, -0.8, 0.8),
+      slab(west + 1.2, -hx + 0.1, 0.35, 0.7, -0.75, -0.45), slab(west + 1.2, -hx + 0.1, 0.35, 0.7, 0.45, 0.75),
+    ]);
+
+    const at: Vec3 = [x - 0.2, top, z - hz - 0.62];
+    const drawing = kit.figure('Kohen with the golden flask', 'near', KOHEN, {
+      right: [-0.28, 1.92, 0.88], left: [0.28, 1.8, 0.86], elbows: { right: [-1, -0.6, 0], left: [1, -0.6, 0] }, palms: { right: [1, 0.2, 0], left: [-1, 0.2, 0] },
+      nod: 0.16, lean: 0.1, turn: 0.12, curl: 0.9,
+    }, (m) => { m.within(frame(0, 2.06, 1.04, 0, 0.1, 0.08, 1.1), () => drawFlask(m)); });
+    const clear = kit.liquid({ mapping: 'world', scale: [0.55, 0.55], flow: [0.12, 0.05], ripple: 0.32, foam: 0.03, deepColor: '#0d4f5a', shallowColor: '#5fb0b4', clarity: 0.84 });
+    const water = new THREE.Mesh(kit.own(mergeGeometries([
+      new THREE.PlaneGeometry(hx * 2, hz * 2).rotateX(-Math.PI / 2).translate(x, w, z).toNonIndexed(),
+      new THREE.PlaneGeometry(rim - 1.1, 0.9).rotateX(-Math.PI / 2).translate(x - hx - (rim - 1.1) / 2, top + 0.2, z).toNonIndexed(),
+      streamShape(v3(x - hx, top + 0.16, z), v3(0.7, 0, 0), w, 0.22).toNonIndexed(),
+      // What runs off the flask, because it has just come out of the water.
+      streamShape(v3(at[0] - 0.1, top + 1.6, at[2] + 1.04), v3(-0.02, 0, 0.12), w, 0.03).toNonIndexed(),
+    ])), clear);
+    water.name = 'water of the Shiloach';
+    water.renderOrder = 4;
+
+    const { man, woman, child, praying, hooded } = people(kit);
+    const round: readonly (readonly [shape: THREE.BufferGeometry, dx: number, dz: number, size?: number])[] = tent
+      ? [[man, -2.4, -hz - 0.8], [elderWithStaff(kit), 2, -hz - 1], [child, 3.1, -hz - 0.7, 0.62]]
+      : [[man, -3.1, -hz - 0.9], [elderWithStaff(kit), 2.4, -hz - 1.1], [praying, 4.3, -hz - 1.5], [woman, 6.2, -hz - 1, 0.94], [child, 5.4, -hz - 0.7, 0.62]];
+    const guests = kit.still('people at the pool', 'har_habayis', [
+      { shape: drawing, at, turn: SOUTH + 0.12 },
+      ...round.map(([shape, dx, dz, size = 1], i): Part => ({ shape, at: [x + dx, top, z + dz], turn: heading(-dx * 0.7, 2 - dz), size, color: dyeOf(i + 1) })),
+    ]);
+    // "And the people go up with him", towards the Azarah.
+    const floor = (px: number, pz: number): number => (tent ? gathering[1] : groundAt(px, pz));
+    const climbers = range(tent ? 8 : 10).map((i): Spot => {
+      const t = (i >> 1) / (tent ? 4 : 5);
+      const side = (i % 2 ? 1.1 : -1.1) + Math.sin(i * 2.3) * 0.5;
+      const px = tent ? x - 8 - t * 13 : x + 4 - t * 16 + side;
+      const pz = tent ? z - 4 - t * 9 + side : z - hz - 7 - t * 44 - t * t * 30 + Math.sin(i * 1.7);
+      return { at: [px, floor(px, pz), pz], turn: tent ? WEST - 0.6 : NORTH + 0.2 + Math.sin(i * 1.9) * 0.12, color: dyeOf(i + 4), size: 0.95 + (i % 3) * 0.04 };
+    });
+    pieces.push(piece(['sukkos_shiloach'], [stones, water, guests, kit.many('people who go up', 'har_habayis', hooded, climbers)]));
+
+    const blower = kit.figure('chatzotzros', 'tiny', KOHEN, { right: [-0.1, 2.98, 0.9], left: [0.12, 2.9, 0.62], nod: -0.1 }, (m, { mouth }) => { drawTrumpet(m, mouth, v3(0, 0.14, 1), 'far', 1.4); });
+    const [gx, gy, gz] = site.waterGate;
+    const east = tent || era === 'bayis_rishon';
+    pieces.push(piece(['sukkos_water_gate'], [
+      kit.still('two trumpets at the Water Gate', 'avodah_chatzotzros', [-1, 1].map((s): Part => ({
+        shape: blower, at: east ? [gx, gy, gz + s * 1.6] : [gx + s * 1.6, gy, gz], turn: (east ? EAST : SOUTH) + s * 0.08,
+      }))),
     ]));
   }
 
@@ -1849,7 +1974,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const shape = kit.shape(`willow:${low}:${stand}:${high.toFixed(2)}`, () => willowShape(way, altar.willow));
     const spots: Spot[] = [];
     const rand = randomFrom(57);
-    const gap = tent ? 0.62 : 1.45;
+    const gap = tent ? 0.62 : 1.75;
     const perSide = Math.floor((half * 2 - 0.6) / gap);
     for (const side of range(4)) {
       const turn = side * EAST;
@@ -1939,7 +2064,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       };
     })();
     const way = new Circuit(lanes[era].map(([x, z]) => v3(x, floor, z)), tent ? 1.2 : 3);
-    const count = tent ? 4 : 12;
+    const count = tent ? 4 : 8;
     const walker = kit.figure('lulav', 'far', KOHEN, { right: [-0.16, 2.25, 0.72], left: [0.3, 2.15, 0.62] }, (m, { right, left }) => {
       m.within(frame(right.x, right.y, right.z + 0.06, 0, 0.08), () => drawLulav(m));
       m.take(WHITE);
@@ -1972,19 +2097,23 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
 const FLEECE = linear(0xe4d9c3);
 
-/** A lamb in its first year, about 1.3 amos high at the shoulder. It stands on the ground and looks to +Z. */
-function drawLamb(m: Model, tier: Tier): void {
+/**
+ * A lamb in its first year, about 1.3 amos high at the shoulder. It stands on the ground and looks to +Z.
+ * With another coat and horns the same shape is a ram or a goat.
+ */
+function drawLamb(m: Model, tier: Tier, coat: RGB = FLEECE, horns?: 'ram' | 'goat'): void {
   const far = tier === 'far' || tier === 'mid';
   const cols = far ? 6 : 12;
   const up = Math.PI / 2;
   const alive = m.alive;
-  m.take(FLEECE);
+  m.take(coat);
   const wool = (i: number, a: number, o: Corner): void => {
-    const curl = far ? 1 : 1 + 0.06 * Math.sin(a * 6 + i * 2.6);
+    // The hair of a goat lies flat.
+    const curl = far || horns === 'goat' ? 1 : 1 + 0.06 * Math.sin(a * 6 + i * 2.6);
     const k = lerp(0.7, 1.04, 0.5 + 0.5 * Math.cos(a)) * (far ? 1 : 0.93 + 0.14 * Math.sin(a * 6 + i * 2.6));
     o.x *= curl;
     o.y += (curl - 1) * 0.3;
-    [o.r, o.g, o.b] = shade(FLEECE, k);
+    [o.r, o.g, o.b] = shade(coat, k);
   };
   const rings: Ring[] = [
     { y: 0.86, z: -0.68, w: 0.1, d: 0.12, pitch: up }, { y: 0.86, z: -0.58, w: 0.25, d: 0.28, pitch: up }, { y: 0.86, z: -0.3, w: 0.32, d: 0.35, pitch: up },
@@ -1994,7 +2123,7 @@ function drawLamb(m: Model, tier: Tier): void {
   m.loft(far ? rings.filter((_, i) => i !== 0 && i !== 2 && i !== 6 && i !== 8) : rings, cols, wool);
   // The head hangs forward from the neck.
   m.alive = 0.6;
-  const face = linear(0xd8c6aa);
+  const face = coat === FLEECE ? linear(0xd8c6aa) : shade(coat, 0.8);
   m.within(frame(0, 1.43, 0.72, 0, 0.52), () => {
     m.take(face);
     m.loft([
@@ -2006,16 +2135,30 @@ function drawLamb(m: Model, tier: Tier): void {
       m.sheet(v3(s * 0.08, 0.08, 0.04), v3(s * 0.1, 0, 0.08), v3(s * 0.28, -0.06, 0.07), v3(s * 0.26, 0.02, 0.04), v3(0, 0.6, 1), shade(face, 0.9));
       m.sheet(v3(s * 0.08, 0.08, 0.04), v3(s * 0.1, 0, 0.08), v3(s * 0.28, -0.06, 0.07), v3(s * 0.26, 0.02, 0.04), v3(0, -0.6, -1), shade(face, 0.6));
       if (!far) m.ball(v3(s * 0.088, 0.04, 0.15), 0.018, linear(0x1a120c), 5, 2);
+      const horn = linear(0x9c8663);
+      if (horns && far) {
+        // From afar the horns are a short stroke: round the ear for a ram, and up for a goat.
+        m.limb(horns === 'ram' ? [v3(s * 0.06, 0.12, 0), v3(s * 0.26, 0.12, -0.2), v3(s * 0.34, -0.12, 0.04)] : [v3(s * 0.05, 0.1, 0.02), v3(s * 0.2, 0.56, -0.24)],
+          [0.075, 0.07, 0.02], 3, horns === 'ram' ? horn : shade(horn, 0.6));
+      } else if (horns === 'ram') {
+        m.limb([
+          v3(s * 0.06, 0.1, 0.02), v3(s * 0.15, 0.2, -0.1), v3(s * 0.25, 0.1, -0.24), v3(s * 0.31, -0.08, -0.2), v3(s * 0.32, -0.16, -0.03), v3(s * 0.34, -0.06, 0.1), v3(s * 0.38, 0.03, 0.08),
+        ], [0.06, 0.068, 0.064, 0.054, 0.042, 0.026, 0.004], 6, (i) => shade(horn, i % 2 ? 0.8 : 1.05));
+      } else if (horns === 'goat') {
+        m.limb([v3(s * 0.05, 0.1, 0.02), v3(s * 0.08, 0.3, 0), v3(s * 0.13, 0.46, -0.1), v3(s * 0.2, 0.56, -0.24)], [0.042, 0.036, 0.024, 0.004], 5, (i) => shade(horn, 0.7 - i * 0.08));
+      }
     }
+    if (horns === 'goat' && !far) m.limb([v3(0, -0.06, 0.3), v3(0, -0.2, 0.31), v3(0, -0.34, 0.25)], [0.05, 0.035, 0.004], 5, shade(coat, 0.6));
   });
   m.alive = alive;
   for (const [x, z, lean] of [[-0.15, 0.38, 0.03], [0.15, 0.42, -0.03], [-0.15, -0.42, -0.05], [0.15, -0.38, 0.04]] as const) {
     m.limb(far ? [v3(x, 0.66, z), v3(x, 0, z + lean)] : [
       v3(x, 0.72, z), v3(x, 0.4, z - lean), v3(x, 0.08, z + lean), v3(x, 0, z + lean + 0.02),
     ], far ? [0.085, 0.045] : [0.11, 0.055, 0.042, 0.055], far ? 3 : 6,
-      (i) => (i === (far ? 1 : 3) ? linear(0x4a3a2c) : shade(FLEECE, 0.82)));
+      (i) => (i === (far ? 1 : 3) ? linear(0x4a3a2c) : shade(coat, 0.82)));
   }
-  m.limb([v3(0, 0.95, -0.6), v3(0, 0.5, -0.74)], [0.07, 0.035], far ? 3 : 5, shade(FLEECE, 0.9), true);
+  // The tail of a goat is short and stands up.
+  m.limb(horns === 'goat' ? [v3(0, 1.02, -0.62), v3(0, 1.24, -0.74)] : [v3(0, 0.95, -0.6), v3(0, 0.5, -0.74)], [0.07, 0.035], far ? 3 : 5, shade(coat, 0.9), true);
   m.take(WHITE);
 }
 
@@ -2049,7 +2192,7 @@ function scatter(
 }
 
 /** Men, women and children of the crowd. Their cloaks take the colour of the copy. */
-function people(kit: Kit): Record<'man' | 'elder' | 'praying' | 'woman' | 'child' | 'distant' | 'hooded', THREE.BufferGeometry> {
+function people(kit: Kit): Record<'man' | 'elder' | 'praying' | 'woman' | 'child' | 'distant' | 'hooded' | 'faint', THREE.BufferGeometry> {
   /** One of the many behind the first rows: 45 triangles. Either the cloak or the head cloth has the colour. */
   const distant = (hood: boolean): THREE.BufferGeometry => kit.shape(`distant:${hood}`, () => model((m) => {
     m.alive = 1;
@@ -2069,6 +2212,15 @@ function people(kit: Kit): Record<'man' | 'elder' | 'praying' | 'woman' | 'child
   return {
     distant: distant(false),
     hooded: distant(true),
+    // The last rows of a great crowd: hardly more than a cloak and a head.
+    faint: kit.shape('faint', () => model((m) => {
+      m.alive = 1;
+      const cloak = m.take('dye');
+      m.loft([{ y: 0, w: 0.46, d: 0.4 }, { y: 2.6, w: 0.45, d: 0.31 }, { y: 2.95, w: 0.15 }], 4, (i, _, o) => { [o.r, o.g, o.b] = shade(cloak, i ? 1 : 0.74); });
+      m.take(LINEN);
+      m.loft([{ y: 2.9, w: 0.19 }, { y: 3.28, w: 0.2 }, { y: 3.45, w: 0 }], 4, (i, _, o) => { [o.r, o.g, o.b] = shade(LINEN, i ? 1 : 0.7); });
+      m.take(WHITE);
+    })),
     man: kit.figure('man', 'far', {
       ...MAN, robe: 'dye', open: WOOL, mantle: undefined, sash: undefined, hatTint: LINEN, hair: BROWN_HAIR,
     }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] }),
@@ -2077,6 +2229,43 @@ function people(kit: Kit): Record<'man' | 'elder' | 'praying' | 'woman' | 'child
     woman: kit.figure('woman', 'far', { robe: 'dye', hat: 'veil', hatTint: linear(0xe6dcc8), beard: 0 }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] }),
     child: kit.figure('child', 'far', { robe: 'dye', hat: 'bare', beard: 0 }),
   };
+}
+
+/** An elder of the people, or a prince of a tribe. */
+const elderWithStaff = (kit: Kit): THREE.BufferGeometry => kit.figure('elder with a staff', 'far', {
+  robe: linear(0xe0d5bf), mantle: 'dye', hat: 'turban', hatTint: LINEN, hair: GREY_HAIR, beard: 0.26, sleeve: 0.15,
+}, { right: [-0.46, 2.25, 0.74] }, (m, { right }) => {
+  m.limb([v3(right.x, 0, right.z + 0.1), right.clone().add(v3(0, 0.6, 0.02))], [0.04, 0.034], 4, DARK_WOOD, true);
+});
+
+/** One who sits on the bench of a laid table and eats. */
+const guestAtTable = (kit: Kit): THREE.BufferGeometry => kit.figure('guest at the table', 'far', {
+  ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: WOOL,
+}, { seat: 0.95, right: [-0.2, 1.98, 0.8], left: [0.34, 1.75, 0.82], nod: 0.1 }, (m, { right }) => {
+  m.ball(right.clone().add(v3(0, 0.06, 0.08)), v3(0.1, 0.07, 0.1), linear(0xb9803f), 4, 2);
+});
+
+/**
+ * A great crowd on one level floor. The `full` places nearest to `eye` hold whole figures, the next `simple` ones hold
+ * plain ones, and all the others hardly more than a cloak and a head. `turn` says which way they look.
+ */
+function multitude(
+  kit: Kit, source: string, places: readonly (readonly [x: number, z: number])[], floor: number, turn: (x: number, z: number) => number,
+  eye: readonly [x: number, z: number], full: number, simple: number,
+): THREE.Object3D[] {
+  const { man, elder, woman, distant, hooded, faint } = people(kit);
+  const far = ([x, z]: readonly [number, number]): number => Math.hypot(x - eye[0], z - eye[1]);
+  const parts = [...places].sort((a, b) => far(a) - far(b)).map(([x, z], i): Part => ({
+    shape: i >= full + simple ? faint : i >= full ? (i % 3 ? distant : hooded) : [man, elder, man, woman, man][i % 5]!,
+    at: [x, floor, z], turn: turn(x, z) + Math.sin(i * 2.7) * 0.16, color: dyeOf(i), size: 0.95 + ((i * 0.37) % 1) * 0.1,
+  }));
+  const rows: THREE.Object3D[] = [];
+  if (full) rows.push(kit.still('the people in front', source, parts.slice(0, full)));
+  for (const shape of [distant, hooded, faint]) {
+    const spots = parts.slice(full).filter((part) => part.shape === shape);
+    if (spots.length) rows.push(kit.many('the people behind them', source, shape, spots));
+  }
+  return rows;
 }
 
 // ---------------------------------------------------------------------------
@@ -2119,6 +2308,48 @@ function choir(kit: Kit): Record<'singer' | 'distant' | 'flute' | 'trumpet' | 'l
       m.within(frame(0.12, 1.12, 0.34, 0, 0.06), () => drawHarp(m, 'mid'));
     }),
   };
+}
+
+/** The whole choir with its harps, lyres and trumpets, each in his place. */
+function choirParts(kit: Kit, era: TempleEraId, site: FestivalSite): Part[] {
+  const { singer, distant, lyre, harp, trumpet } = choir(kit);
+  const order = isTent(era) ? [trumpet, singer, harp, distant, singer, trumpet] : [trumpet, singer, harp, distant, lyre, distant, distant, lyre, distant, singer, distant, trumpet];
+  return choirPlaces(era, site).map((at, i) => ({ shape: order[i % order.length]!, at, turn: WEST + Math.sin(i * 1.9) * 0.12 }));
+}
+
+/** A bronze cup with its lip near this point. */
+function drawCup(m: Model, at: V3): void {
+  m.inMetal(() => m.within(frame(at.x, at.y, at.z), () => m.turned([[0.05, -0.1], [0.04, -0.02], [0.09, 0.06], [0.1, 0.16], [0.06, 0.08]], 6, { color: BRONZE })));
+}
+
+/** A table six amos long with a cloth, bread, fruit and wine, and a bench on each of its long sides. */
+function laidTable(kit: Kit, tier: 'close' | 'far'): THREE.BufferGeometry {
+  const near = tier === 'close';
+  return kit.shape(`laid table:${tier}`, () => model((m) => {
+    const oak = linear(0x8b5d38);
+    const cloth = linear(0xe9e2d0);
+    const folds = near ? 24 : 10;
+    m.box(0, 1.52, 0, 6, 0.1, 1.6, oak, 'Y');
+    for (const s of [-1, 1]) for (const d of [-1, 1]) m.box(s * 2.7, 0.74, d * 0.6, 0.16, 1.48, 0.16, oak, 'yY');
+    m.box(0, 1.585, 0, 6.06, 0.03, 1.66, cloth, 'y');
+    for (const d of [-1, 1]) {
+      m.grid(1, folds, (i, j, o) => {
+        o.x = (j / folds - 0.5) * 6.06;
+        o.y = 1.59 - i * (0.42 + 0.05 * Math.sin(j * 1.9));
+        o.z = d * (0.83 + i * 0.03 * Math.cos(j * Math.PI));
+        [o.r, o.g, o.b] = shade(cloth, i && j % 2 ? 0.78 : 1);
+      }, { outward: v3(0, 0, d) });
+      m.box(0, 0.86, d * 1.75, 5.6, 0.12, 0.62, oak);
+      for (const s of [-1, 1]) m.box(s * 2.4, 0.4, d * 1.75, 0.14, 0.8, 0.5, oak, 'yY');
+    }
+    for (const [px, pz, kind] of [[-1.7, 0.1, 'wicker'], [1.5, -0.1, 'silver']] as const) m.within(frame(px, 1.6, pz, px), () => drawBasket(m, kind, tier, 5));
+    m.within(frame(0.15, 1.6, 0.18), () => drawJug(m, near ? 'mid' : 'far', linear(0xa5603c), 1.25));
+    for (const [i, px] of [-2.6, -0.85, 0.75, 2.5].entries()) {
+      m.ball(v3(px, 1.66, (i % 2 ? 1 : -1) * 0.42), v3(0.24, 0.09, 0.2), linear(0xb9803f), near ? 7 : 5, near ? 3 : 2);
+      if (near) drawCup(m, v3(px + 0.5, 1.7, (i % 2 ? -1 : 1) * 0.4));
+    }
+    m.take(WHITE);
+  }));
 }
 
 function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
@@ -3015,7 +3246,7 @@ function buildHakhel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   // At Shiloh and in the wilderness there was no king, so a leader without a crown reads.
   const king: Garb = tent
     ? { robe: LINEN, band: PURPLE, mantle: linear(0x6e4a35), sash: PURPLE, hat: 'turban', beard: 0.3, hair: GREY_HAIR, sleeve: 0.15 }
-    : { robe: linear(0xe6dcc6), band: linear(0xc99b3c), mantle: linear(0x84202f), sash: linear(0xc99b3c), hat: 'crown', beard: 0.2, hair: DARK_HAIR, sleeve: 0.15 };
+    : KING;
   {
     const reading = kit.figure(`reader ${tent}`, 'near', king, {
       right: [-0.36, 2.32, 0.74], left: [0.46, 2.2, 0.7], nod: 0.36, lean: 0.05, curl: 0.25, palms: { right: [0, -1, 0.2], left: [0, -1, 0.2] },
@@ -3229,27 +3460,45 @@ function drawShofar(m: Model): void {
   });
 }
 
-/** Rings of light that leave the horn, grow and fade. They stand for the sound. */
-function createSoundMaterial({ uTime }: Clock): THREE.ShaderMaterial {
+/** The sound of one horn. */
+interface Sound {
+  /** The middle of its open end, and the way the sound goes. */
+  from: V3;
+  to: V3;
+  /** When each ring is born, as a share of the round. */
+  births: readonly number[];
+  color: RGB;
+  size?: number;
+}
+
+/** Rings of light that leave a horn, grow and fade. They stand for the sound. */
+function createSoundMaterial({ uTime }: Clock, round: number, life: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     ...PREMULTIPLIED,
     name: 'festival-sound',
     side: THREE.DoubleSide,
-    uniforms: { uTime },
+    uniforms: { uTime, uRound: { value: new THREE.Vector2(round, life) } },
     vertexShader: /* glsl */ `
       uniform float uTime;
-      attribute float aPhase;
+      uniform vec2 uRound;
+      // When in the round the ring is born, and its size.
+      attribute vec2 aRing;
       varying vec2 vPlace;
+      varying vec3 vTint;
       varying float vAge;
       void main() {
-        vAge = fract(uTime * 0.21 + aPhase);
+        float age = fract(uTime / uRound.x - aRing.x) * uRound.x / uRound.y;
+        vAge = min(age, 1.0);
         vPlace = position.xy;
-        vec3 p = vec3(position.xy * (0.16 + 2.1 * pow(vAge, 0.8)), 0.12 + 7.5 * vAge);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        vTint = instanceColor;
+        // A ring whose life is over shrinks to a point until the next round.
+        vec3 p = vec3(position.xy * (0.16 + 2.1 * pow(vAge, 0.8)), 0.12 + 7.5 * vAge) * aRing.y * step(age, 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime;
       varying vec2 vPlace;
+      varying vec3 vTint;
       varying float vAge;
       ${GLSL_NOISE}
       void main() {
@@ -3260,10 +3509,35 @@ function createSoundMaterial({ uTime }: Clock): THREE.ShaderMaterial {
         float shimmer = 0.62 + 0.76 * tbNoise2(vec2(a * 3.0 + vAge * 5.0, uTime * 1.3));
         float life = smoothstep(0.0, 0.08, vAge) * pow(1.0 - vAge, 1.25);
         float k = line * shimmer * life;
-        gl_FragColor = vec4(vec3(1.0, 0.66, 0.22) * k * 1.25, clamp(k * 0.5, 0.0, 1.0));
+        gl_FragColor = vec4(vTint * k * 1.25, clamp(k * 0.5, 0.0, 1.0));
         ${LIGHT_OUTPUT}
       }`,
   });
+}
+
+/** The sound of a shofar, and of a silver trumpet. */
+const SHOFAR_SOUND: RGB = [1, 0.66, 0.22];
+const TRUMPET_SOUND: RGB = [0.72, 0.84, 1];
+
+/** Rings of sound in one draw call. All of it repeats after `round` seconds, and a ring lives for `life` seconds. */
+function soundRings(kit: Kit, sounds: readonly Sound[], round: number, life = round): THREE.InstancedMesh {
+  const rings = sounds.flatMap((sound) => sound.births.map((birth) => ({ ...sound, birth })));
+  const card = kit.own(new THREE.PlaneGeometry(2, 2));
+  card.setAttribute('aRing', new THREE.InstancedBufferAttribute(new Float32Array(rings.flatMap(({ birth, size = 1 }) => [birth, size])), 2));
+  const mesh = kit.own(new THREE.InstancedMesh(card, kit.own(createSoundMaterial(kit.clock, round, life)), rings.length));
+  // The shader moves the rings, so their bounds are set by hand.
+  const reach = new THREE.Box3();
+  rings.forEach(({ from, to, color, size = 1 }, i) => {
+    const m4 = new THREE.Matrix4().makeRotationFromQuaternion(scratch.turn.setFromUnitVectors(v3(0, 0, 1), to.clone().normalize())).setPosition(from);
+    mesh.setMatrixAt(i, m4);
+    mesh.setColorAt(i, scratch.color.setRGB(...color));
+    reach.union(new THREE.Box3(v3(-2.4, -2.4, 0).multiplyScalar(size), v3(2.4, 2.4, 7.8).multiplyScalar(size)).applyMatrix4(m4));
+  });
+  mesh.name = 'rings of sound';
+  mesh.renderOrder = 21;
+  mesh.boundingBox = reach;
+  mesh.boundingSphere = reach.getBoundingSphere(new THREE.Sphere());
+  return mesh;
 }
 
 /** How many towns answer the sound. */
@@ -3391,18 +3665,7 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const place = { at: site.shofar, turn };
     const axis = HORN.getTangentAt(1).applyAxisAngle(UP, turn).normalize();
     const mouth = HORN.getPointAt(1).applyMatrix4(spotMatrix(place));
-    const card = new THREE.PlaneGeometry(2, 2);
-    const count = 5;
-    card.setAttribute('aPhase', new THREE.InstancedBufferAttribute(new Float32Array(range(count).map((i) => i / count)), 1));
-    const rings = kit.own(new THREE.InstancedMesh(kit.own(card), kit.own(createSoundMaterial(kit.clock)), count));
-    for (const i of range(count)) rings.setMatrixAt(i, new THREE.Matrix4());
-    rings.name = 'rings of sound';
-    rings.position.copy(mouth);
-    rings.quaternion.setFromUnitVectors(v3(0, 0, 1), axis);
-    rings.renderOrder = 21;
-    // The shader moves the rings, so their bounds are set by hand.
-    rings.boundingSphere = new THREE.Sphere(v3(0, 0, 3.8), 5);
-    rings.boundingBox = new THREE.Box3(v3(-2.4, -2.4, 0), v3(2.4, 2.4, 7.8));
+    const rings = soundRings(kit, [{ from: mouth, to: axis, births: range(5).map((i) => i / 5), color: SHOFAR_SOUND }], 4.8);
     pieces.push(piece(['yovel_shofar'], [kit.still('the shofar of Yovel', 'musical_instruments', [{ shape: blower, ...place }]), rings]));
   }
 
@@ -3410,12 +3673,9 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   {
     const [x, y, z] = site.freedom;
     const garb: Garb = { robe: 'dye', sash: LEATHER, hat: 'wreath', hair: DARK_HAIR, sleeve: 0.14, beard: 0.08 };
-    const cup = (m: Model, at: V3): void => { m.inMetal(() => m.within(frame(at.x, at.y, at.z), () => m.turned([
-      [0.05, -0.1], [0.04, -0.02], [0.09, 0.06], [0.1, 0.16], [0.06, 0.08],
-    ], 6, { color: BRONZE }))); };
     const toast = kit.figure('free man with a cup', 'mid', garb, {
       right: [-0.34, 3.2, 0.72], left: [0.4, 1.7, 0.5], nod: -0.1,
-    }, (m, { right }) => cup(m, right.clone().add(v3(0, 0.06, 0.05))));
+    }, (m, { right }) => drawCup(m, right.clone().add(v3(0, 0.06, 0.05))));
     const eating = kit.figure('free man at the table', 'mid', { ...garb, hair: BROWN_HAIR }, {
       seat: 0.95, right: [-0.2, 1.98, 0.8], left: [0.34, 1.75, 0.82], nod: 0.1, turn: 0.35,
     }, (m, { right }) => {
@@ -3432,30 +3692,7 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       m.limb([v3(0.2, 2.45, -0.42), v3(0.3, 2.86, 0), left], [0.035], 3, LEATHER);
     });
     const { woman, child } = people(kit);
-    const table = kit.shape('table of the free', () => model((m) => {
-      const oak = linear(0x8b5d38);
-      const cloth = linear(0xe9e2d0);
-      m.box(0, 1.52, 0, 6, 0.1, 1.6, oak, 'Y');
-      for (const s of [-1, 1]) for (const d of [-1, 1]) m.box(s * 2.7, 0.74, d * 0.6, 0.16, 1.48, 0.16, oak, 'yY');
-      m.box(0, 1.585, 0, 6.06, 0.03, 1.66, cloth, 'y');
-      for (const d of [-1, 1]) {
-        m.grid(1, 24, (i, j, o) => {
-          o.x = (j / 24 - 0.5) * 6.06;
-          o.y = 1.59 - i * (0.42 + 0.05 * Math.sin(j * 1.9));
-          o.z = d * (0.83 + i * 0.03 * Math.cos(j * Math.PI));
-          [o.r, o.g, o.b] = shade(cloth, i && j % 2 ? 0.78 : 1);
-        }, { outward: v3(0, 0, d) });
-        m.box(0, 0.86, d * 1.75, 5.6, 0.12, 0.62, oak);
-        for (const s of [-1, 1]) m.box(s * 2.4, 0.4, d * 1.75, 0.14, 0.8, 0.5, oak, 'yY');
-      }
-      for (const [px, pz, kind] of [[-1.7, 0.1, 'wicker'], [1.5, -0.1, 'silver']] as const) m.within(frame(px, 1.6, pz, px), () => drawBasket(m, kind, 'close', 5));
-      m.within(frame(0.15, 1.6, 0.18), () => drawJug(m, 'mid', linear(0xa5603c), 1.25));
-      for (const [i, px] of [-2.6, -0.85, 0.75, 2.5].entries()) {
-        m.ball(v3(px, 1.66, (i % 2 ? 1 : -1) * 0.42), v3(0.24, 0.09, 0.2), linear(0xb9803f), 7, 3);
-        cup(m, v3(px + 0.5, 1.7, (i % 2 ? -1 : 1) * 0.4));
-      }
-      m.take(WHITE);
-    }));
+    const table = laidTable(kit, 'close');
     const s = tent ? 0.95 : 1;
     const parts: Part[] = [{ shape: table, at: [x, y, z], turn: EAST, size: s }];
     for (const [k, dz] of [-1.9, 0.1, 2].entries()) {
@@ -4193,10 +4430,7 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   const near = (parts: readonly Part[]): V3[] => parts.map(({ at: p }) => toV3(p));
 
   const helper: Garb = { ...MAN, robe: 'dye', mantle: undefined, hatTint: LINEN };
-  const elderGarb: Garb = { robe: linear(0xe0d5bf), mantle: 'dye', hat: 'turban', hatTint: LINEN, hair: GREY_HAIR, beard: 0.26, sleeve: 0.15 };
-  const elder = kit.figure('elder with a staff', 'far', elderGarb, { right: [-0.46, 2.25, 0.74] }, (m, { right }) => {
-    m.limb([v3(right.x, 0, right.z + 0.1), right.clone().add(v3(0, 0.6, 0.02))], [0.04, 0.034], 4, DARK_WOOD, true);
-  });
+  const elder = elderWithStaff(kit);
 
   // --- The causeway and the terrace -----------------------------------------------
   if (causeway) {
@@ -4491,6 +4725,2139 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   return pieces;
 }
 // ---------------------------------------------------------------------------
+// Shabbos
+// ---------------------------------------------------------------------------
+
+/** How high one loaf lies above the one below it, when the golden rods are out. */
+const LOAF_RISE = 0.345;
+const CRUST = linear(0xdba458);
+const TOAST = linear(0xa9672b);
+const CRUMB = linear(0xf6e3b6);
+
+/** One loaf of the Lechem HaPanim "like an open chest", with both ends folded up. Menachos 94b. It is open to the sides. */
+function drawShowbread(m: Model, wide = 0.84, tone = 1): void {
+  const high = 1 / 3;
+  // The outline of the folded dough: down one wall, under the loaf, up the other wall and back through the inside.
+  const outline: readonly (readonly [z: number, y: number, color: RGB])[] = [
+    [0.49, high - 0.02, TOAST], [0.5, 0.17, CRUST], [0.47, 0.04, TOAST], [0.36, 0, shade(TOAST, 0.7)], [-0.36, 0, shade(TOAST, 0.7)], [-0.47, 0.04, TOAST],
+    [-0.5, 0.17, CRUST], [-0.49, high - 0.02, TOAST], [-0.45, high, TOAST], [-0.415, 0.15, CRUMB], [-0.34, 0.075, CRUMB], [0.34, 0.075, CRUMB], [0.415, 0.15, CRUMB], [0.45, high, TOAST],
+  ];
+  const n = outline.length;
+  m.take(WHITE);
+  m.grid(1, n, (i, j, o) => {
+    const [z, y, color] = outline[j % n]!;
+    o.x = (i - 0.5) * wide;
+    o.y = y;
+    o.z = z;
+    [o.r, o.g, o.b] = shade(color, tone);
+  }, { closed: true });
+  for (const s of [-1, 1]) {
+    const x = s * wide / 2;
+    const out = v3(s, 0, 0);
+    const dough = shade(CRUMB, 0.9 * tone);
+    m.sheet(v3(x, 0, -0.4), v3(x, 0, 0.4), v3(x, 0.075, 0.36), v3(x, 0.075, -0.36), out, dough);
+    for (const d of [-1, 1]) m.sheet(v3(x, 0.02, d * 0.4), v3(x, 0.1, d * 0.5), v3(x, high, d * 0.48), v3(x, 0.12, d * 0.4), out, shade(CRUST, 1.05 * tone));
+  }
+}
+
+/** One row of six loaves, one on the other. */
+const drawLoaves = (m: Model): void => {
+  for (const i of range(6)) m.within(frame(0.012 * Math.sin(i * 2.3), i * LOAF_RISE, 0), () => drawShowbread(m, 0.84, 0.94 + 0.1 * ((i * 0.618) % 1)));
+};
+
+/** A bazich: a golden bowl with a handful of frankincense. Its foot is at the origin. */
+function drawBazich(m: Model, size = 1): void {
+  m.within(frame(0, 0, 0, 0, 0, 0, size), () => {
+    m.inMetal(() => m.turned([[0.12, 0], [0.12, 0.03], [0.05, 0.07], [0.07, 0.12], [0.18, 0.22], [0.2, 0.34], [0.17, 0.3]], 9, { color: GOLD }));
+    m.take(WHITE);
+    m.ball(v3(0, 0.3, 0), v3(0.17, 0.12, 0.17), linear(0xf3ead4), 7, 2);
+  });
+}
+
+function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const tent = isTent(era);
+  const pieces: Piece[] = [];
+  const { altar, basket, loaves, table } = site;
+  const [ax, , az] = altar.center;
+
+  // --- The two watches --------------------------------------------------------
+  {
+    const [x, y, z] = loaves;
+    const blessing = kit.figure('one who blesses the new watch', 'close', { ...KOHEN, hair: GREY_HAIR, beard: 0.24 }, {
+      right: [-0.46, 2.86, 0.86], left: [0.46, 2.86, 0.86], elbows: { right: [-1, -0.4, 0], left: [1, -0.4, 0] }, nod: 0.04,
+    });
+    const answering = kit.figure('one who receives the blessing', 'close', { ...KOHEN, hair: BROWN_HAIR, beard: 0.16 }, {
+      right: [-0.1, 2.28, 0.46], left: [0.34, 1.72, 0.5], nod: 0.22,
+    });
+    const listening = kit.figure('Kohen at rest', 'mid', KOHEN, { right: [-0.1, 1.95, 0.5], left: [0.12, 2.02, 0.52], nod: 0.12 });
+    const behind = kit.figure('Kohen at rest', 'far', KOHEN, { right: [-0.1, 1.95, 0.5], left: [0.12, 2.02, 0.52], nod: 0.12 });
+    const parts: Part[] = [];
+    // Those who come in stand on the north, and those who leave on the south, as they also share the loaves.
+    for (const side of [-1, 1]) {
+      const face = side < 0 ? SOUTH : NORTH;
+      parts.push({ shape: side < 0 ? answering : blessing, at: [x + (tent ? 0.5 : 1), y, z + side * (tent ? 1.3 : 1.55)], turn: face - side * 0.1 });
+      const rows = tent ? [[2.2, -1.2], [1.2, -0.6]] : [[3.6, -1.4, -3.5], [4.6, 2.5, 0.2, -2.4, -4.8]];
+      rows.forEach((places, row) => places.forEach((dx, i) => parts.push({
+        shape: row || i > 1 ? behind : listening, at: [x + dx, y, z + side * ((tent ? 2.5 : 2.9) + row * 1.7 + 0.12 * Math.sin(i * 2.7 + side))],
+        turn: face + 0.18 * Math.sin(i * 2.1 + row + side) - side * dx * 0.05, size: 0.96 + ((i * 0.37 + row * 0.21) % 1) * 0.07,
+      })));
+    }
+    pieces.push(piece(['shabbos_watches'], [kit.still('two watches of Kohanim', 'kohen_hedyot', parts)]));
+  }
+
+  // --- The table ------------------------------------------------------------------
+  {
+    const [x, y, z] = table;
+    /** How far the stack of a man is from him, and how far from the middle of the table his row lies. */
+    const arm = 0.95;
+    const lane = 0.5;
+    const top = 1.5;
+    const holding = (key: string, garb: Garb): THREE.BufferGeometry => kit.figure(key, 'close', garb, {
+      right: [-0.44, 2.02, 0.86], left: [0.44, 2.02, 0.86], elbows: { right: [-1, -0.7, -0.1], left: [1, -0.7, -0.1] }, nod: 0.22, lean: 0.05,
+    }, (m) => { m.within(frame(0, top, arm), () => drawLoaves(m)); });
+    const bringing = holding('Kohen who brings the loaves', { ...KOHEN, hair: BROWN_HAIR });
+    const taking = holding('Kohen who takes the loaves', { ...KOHEN, hair: GREY_HAIR, beard: 0.2 });
+    const reach = new THREE.Box3(v3(x - 2, y, z - 2.6), v3(x + 2, y + 4.2, z + 3.6));
+    const places = [-lane, lane].map((dx) => ({ at: [x + dx, y, z] as const }));
+    const incoming = kit.many('two Kohanim with the new loaves', 'lechem_hapanim', bringing, places, { reach });
+    const outgoing = kit.many('two Kohanim with the old loaves', 'lechem_hapanim', taking, places, { reach });
+
+    const bowl = (tier: Tier): THREE.BufferGeometry => kit.figure('Kohen with a bazich', tier, KOHEN, {
+      right: [-0.2, 2.16, 0.78], left: [0.2, 2.16, 0.78], elbows: { right: [-1, -0.8, 0], left: [1, -0.8, 0] }, nod: 0.12,
+    }, (m) => { m.within(frame(0, 2.2, 0.95), () => drawBazich(m, 0.95)); });
+    const post = kit.shape('posts of the table', () => model((m) => {
+      m.inMetal(() => {
+        // The four uprights stand at the corners here, so that the rows can pass between them.
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          m.within(frame(sx * 1.03, 0, sz * 0.42), () => {
+            m.turned([[0.09, 0], [0.09, 0.06], [0.04, 0.12], [0.045, 1.4], [0.07, 1.46], [0.04, 1.52], [0.038, 3.6], [0.06, 3.7], [0.03, 3.8], [0, 3.86]], 6, { color: GOLD });
+            for (const k of range(5)) m.limb([v3(0, 1.72 + k * 0.4, -0.13), v3(0, 1.64 + k * 0.4, 0), v3(0, 1.72 + k * 0.4, 0.13)], [0.016], 3, GOLD);
+          });
+        }
+        // The rods were taken out from between the loaves on Friday and laid along the table. Menachos 11:6.
+        for (const i of range(28)) {
+          const row = i % 14;
+          m.limb([v3(-0.62, 0.05 + (i > 13 ? 0.07 : 0), (row - 6.5) * 0.062), v3(0.62, 0.05 + (i > 13 ? 0.07 : 0), (row - 6.5) * 0.062)], [0.03], 3, shade(GOLD, 0.86 + (row % 3) * 0.08));
+        }
+      });
+    }));
+    const m4 = new THREE.Matrix4();
+    pieces.push(piece(['lechem_exchange'], [
+      incoming, outgoing, kit.patches(incoming), kit.patches(outgoing),
+      kit.still('Kohanim with the frankincense', 'shulchan', [
+        { shape: post, at: table },
+        // One of those who come in stands on each side of the two with the loaves, along the wall.
+        { shape: bowl('close'), at: [x + 2.05, y, z - 1.5], turn: SOUTH - 0.1 }, { shape: bowl('mid'), at: [x - 1.95, y, z - 1.5], turn: SOUTH + 0.3 },
+        { shape: bowl('close'), at: [x - 1.35, y, z + 2.85], turn: NORTH - 0.35 }, { shape: bowl('mid'), at: [x - 2.6, y, z + 2.5], turn: NORTH - 0.3 },
+      ], !tent),
+    ], {
+      hides: ['bread', 'Lechem HaPanim', 'Bazichei Levonah', 'Kanim', 'Senifim'].map((name) => ({ name, near: table })),
+      update: (_, since) => {
+        // "These draw away and those lay down, and the handbreadth of the one is beside the handbreadth of the other."
+        const slide = lerp(0.42, 1, smoothstep(since, ARRIVED, ARRIVED + 6.5));
+        const back = 0.55 * smoothstep(since, ARRIVED + 7.5, ARRIVED + 10);
+        for (const [i, dx] of [-lane, lane].entries()) {
+          incoming.setMatrixAt(i, m4.copy(frame(x + dx, y, z - 1 + slide - arm, SOUTH)));
+          outgoing.setMatrixAt(i, m4.copy(frame(x + dx, y, z + slide + arm + back, NORTH)));
+        }
+        incoming.instanceMatrix.needsUpdate = true;
+        outgoing.instanceMatrix.needsUpdate = true;
+      },
+    }));
+  }
+
+  // --- The frankincense on the altar, and the shares ---------------------------------
+  {
+    // Beside the second pyre, at the south-west corner. In the tents the Kohanim stand on the ramp.
+    const giving = kit.figure('Kohen who burns the bazich', 'mid', KOHEN, {
+      right: [-0.24, 2.2, 0.95], left: [0.16, 2.42, 0.9], elbows: { right: [-1, -0.6, 0], left: [1, -0.4, 0] }, lean: 0.12, nod: 0.25,
+    }, (m, { right }) => { m.within(frame(right.x + 0.16, right.y + 0.1, right.z + 0.12, 0, 0.85), () => drawBazich(m, 1.05)); });
+    const fire = tent ? v3(ax - 0.9, altar.top, az + 1.2) : v3(ax - altar.half + 3.6, altar.top, az + altar.half - 4.6);
+    const men: Part[] = tent
+      ? [{ shape: giving, at: [ax - 0.55, 2.35, az + 3.75], turn: heading(-0.35, -2.5), size: 0.95 }, { shape: giving, at: [ax + 0.6, 2.05, az + 5], turn: NORTH, size: 0.95 }]
+      : [
+        { shape: giving, at: [fire.x - 2, altar.top, fire.z + 0.9], turn: heading(2, -0.9) }, { shape: giving, at: [fire.x + 0.9, altar.top, fire.z + 2], turn: heading(-0.9, -2) },
+      ];
+    const flames = kit.flames(range(4).map((i) => ({
+      at: fire.clone().add(v3(Math.sin(i * 2.4) * (tent ? 0.3 : 0.7), 0.05, Math.cos(i * 2.4) * (tent ? 0.3 : 0.6))), size: (tent ? 0.9 : 1.7) * [1, 0.8, 0.7, 0.6][i]!, broad: 1.3, glow: i ? 0 : 1,
+    })), 4);
+    const logs = kit.shape('small pyre', () => model((m) => {
+      for (const row of range(2)) for (const k of range(4)) {
+        m.within(frame(0, 0.16 + row * 0.26, 0, row * EAST), () => m.limb([v3(-1.1, 0, (k - 1.5) * 0.55), v3(1.1, 0.02, (k - 1.5) * 0.55)], [0.14, 0.12], 5, (i) => shade(linear(0x6b4628), i ? 0.7 : 0.9), true));
+      }
+    }));
+    if (!tent) men.push({ shape: logs, at: fire.toArray(), turn: 0.2 });
+    pieces.push(piece(['lechem_bazichim'], [kit.still('two Kohanim with the frankincense', 'mizbeach_haolah', men), flames.mesh]));
+
+    // Those who leave share in the south, and those who come in share in the north.
+    const [bx, by, bz] = basket;
+    const north = ({
+      mishkan: [-68.5, 0.04, -8], shiloh: [-68.5, 0.04, -8], bayis_rishon: [-29, 0.06, -15], bayis_sheni_ezra: [-34.5, 16.04, -12], bayis_sheni: [-34.5, 16.04, -12],
+      bayis_shlishi: [-25, 4, -14],
+    } as const)[era];
+    const board = kit.shape('board with six loaves', () => model((m) => {
+      const oak = linear(0x8b5d38);
+      m.take(WHITE);
+      m.box(0, 1.2, 0, 2.6, 0.1, 1.5, oak);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 1.1, 0.58, sz * 0.58, 0.14, 1.16, 0.14, oak, 'yY');
+      for (const i of range(6)) m.within(frame(-0.72 + (i % 2) * 1.44 + (i > 3 ? 0.02 : 0), 1.25 + (i >> 1) * LOAF_RISE, 0, 0.05 * (i % 3) - 0.04), () => drawShowbread(m));
+    }));
+    const sharing = (tier: Tier): THREE.BufferGeometry => kit.figure('Kohen with his share', tier, KOHEN, {
+      right: [-0.34, 2.02, 0.8], left: [0.34, 2.02, 0.8], nod: 0.2,
+    }, (m) => { m.within(frame(0, 1.96, 0.96, EAST, 0, 0, 0.72), () => drawShowbread(m)); });
+    const waiting = kit.figure('Kohen at rest', 'far', KOHEN, { right: [-0.1, 1.95, 0.5], left: [0.12, 2.02, 0.52], nod: 0.12 });
+    const gadol = kit.figure('Kohen Gadol with his share', 'mid', KOHEN_GADOL, { right: [-0.34, 2.02, 0.8], left: [0.34, 2.02, 0.8], nod: 0.16 }, (m, grip) => {
+      drawGoldenGarments(m, grip);
+      m.within(frame(0, 1.96, 0.96, EAST, 0, 0, 0.72), () => drawShowbread(m));
+    });
+    const size = tent ? 0.95 : 1;
+    const parts: Part[] = [];
+    for (const [cx, cy, cz, turn, own] of [[bx, by, bz, -0.5, true], [...north, -0.3, false]] as const) {
+      const place = (dx: number, dz: number): Vec3 => [cx + dx * Math.cos(turn) + dz * Math.sin(turn), cy, cz - dx * Math.sin(turn) + dz * Math.cos(turn)];
+      parts.push({ shape: board, at: [cx, cy, cz], turn, size });
+      parts.push(
+        { shape: own ? gadol : waiting, at: place(-2, 0.1), turn: turn + EAST, size }, { shape: sharing(own ? 'mid' : 'far'), at: place(0.1, -1.75), turn: turn + 0.1, size },
+        { shape: sharing(own ? 'mid' : 'far'), at: place(2.05, 0.5), turn: turn + WEST, size }, { shape: waiting, at: place(1.7, -2.2), turn: turn - 0.5, size },
+        { shape: waiting, at: place(-1.6, -2), turn: turn + 0.6, size },
+      );
+      if (!tent) parts.push({ shape: waiting, at: place(3.2, -1.2), turn: turn - 1 }, { shape: waiting, at: place(-3.3, -1.4), turn: turn + 1 });
+    }
+    pieces.push(piece(['lechem_shares'], [kit.still('the loaves are shared', 'lechem_hapanim', parts)]));
+  }
+
+  // --- The song ------------------------------------------------------------------------
+  pieces.push(piece(['shabbos_choir'], [kit.still('Leviim who sing for Shabbos', tent ? 'musical_instruments' : 'leviim_choir', choirParts(kit, era, site))]));
+  return pieces;
+}
+
+// ---------------------------------------------------------------------------
+// Kiddush HaChodesh
+// ---------------------------------------------------------------------------
+
+/** The pole of a beacon, measured from the hands that hold it: its foot, where the bundle begins, and its top. */
+const BEACON = { foot: -2.35, neck: 5.4, top: 7.7 };
+
+/** "Long poles of cedar, and reeds and oil-wood and tow of flax, and he ties them with a cord." Rosh Hashanah 2:3. */
+function drawBeacon(m: Model): void {
+  const { foot, neck, top } = BEACON;
+  const cedar = linear(0x9a5f3a);
+  const reed = linear(0xb79a5c);
+  const burnt = linear(0x1d120b);
+  m.take(WOOD);
+  m.limb([v3(0, foot, 0), v3(0.02, 1.6, 0), v3(0, neck + 0.5, 0)], [0.1, 0.085, 0.07], 6, (i) => shade(cedar, 1.05 - i * 0.1), true);
+  for (const k of range(11)) {
+    const a = (k / 11) * TAU;
+    const wide = 0.2 + 0.09 * ((k * 0.618) % 1);
+    const tip = top - 0.5 * ((k * 0.382) % 1);
+    m.limb([
+      v3(Math.sin(a) * 0.1, neck - 0.15, Math.cos(a) * 0.1), v3(Math.sin(a) * wide, neck + 0.9, Math.cos(a) * wide), v3(Math.sin(a) * wide * 1.15, tip, Math.cos(a) * wide * 1.15),
+    ], [0.05, 0.085, 0.04], 4, (i) => (i === 2 ? burnt : shade(k % 3 ? reed : cedar, 0.8 + (k % 4) * 0.1)), true);
+  }
+  m.ball(v3(0, neck + 1.1, 0), v3(0.24, 1, 0.24), linear(0xcbb994), 6, 4);
+  for (const y of [0.12, 0.62, 1.12]) m.turned([[0.2, neck + y - 0.06], [0.33, neck + y], [0.2, neck + y + 0.06]], 8, { color: linear(0xd9c69a) });
+  m.take(WHITE);
+}
+
+/** A tablet with shapes of the moon over the horizon, as Rabban Gamliel had. It stands on the ground and looks to +Z. Rosh Hashanah 2:8. */
+function drawMoonTablet(m: Model): void {
+  const night = linear(0x2c3f5e);
+  const pale = linear(0xf4ecd2);
+  const [wide, low, high] = [5.2, 1.45, 4.15];
+  m.take(WOOD);
+  m.box(0, (low + high) / 2, 0, wide, high - low, 0.12, night);
+  for (const y of [low, high]) m.box(0, y, 0.02, wide + 0.3, 0.16, 0.22, WOOD);
+  for (const s of [-1, 1]) {
+    m.box(s * (wide / 2 + 0.07), (low + high) / 2, 0.02, 0.16, high - low, 0.22, WOOD, 'yY');
+    m.limb([v3(s * 2.1, 0, 0.55), v3(s * 2.1, low + 0.1, 0)], [0.08], 4, DARK_WOOD);
+    m.limb([v3(s * 2.1, 0, -0.75), v3(s * 2.1, low + 0.9, -0.1)], [0.07], 4, DARK_WOOD);
+  }
+  m.take(WHITE);
+  const front = { outward: v3(0, 0, 1) };
+  // Each picture answers the questions: how wide, how high, which way it leaned, and on which side of the sun.
+  const shapes = [[0.3, 0.5, 0.42, 1], [0.22, -0.55, 0.6, -1], [0.4, 1.45, 0.5, 1], [0.16, 0.9, 0.66, 1], [0.55, -0.2, 0.36, -1], [0.3, -1.3, 0.56, -1]] as const;
+  shapes.forEach(([thick, tilt, up, side], k) => {
+    const cx = ((k % 3) - 1) * 1.66;
+    const cy = k < 3 ? 2.98 : 1.68;
+    const r = 0.36;
+    m.sheet(v3(cx - 0.7, cy, 0.07), v3(cx + 0.7, cy, 0.07), v3(cx + 0.7, cy + 0.025, 0.07), v3(cx - 0.7, cy + 0.025, 0.07), front.outward, shade(pale, 0.55));
+    m.grid(1, 12, (i, j, o) => {
+      const a = (j / 12 - 0.5) * Math.PI;
+      const x = Math.cos(a) * r * (i ? 1 - thick * 1.3 : 1);
+      const y = Math.sin(a) * r;
+      o.x = cx - side * 0.12 + x * Math.cos(tilt) - y * Math.sin(tilt);
+      o.y = cy + up + x * Math.sin(tilt) + y * Math.cos(tilt);
+      o.z = 0.075;
+      [o.r, o.g, o.b] = pale;
+    }, front);
+    // The sun has just gone down at the side.
+    m.grid(1, 6, (i, j, o) => {
+      const a = (j / 6) * Math.PI;
+      o.x = cx + side * 0.46 + Math.cos(a) * 0.17 * i;
+      o.y = cy + 0.025 + Math.sin(a) * 0.17 * i;
+      o.z = 0.072;
+      [o.r, o.g, o.b] = linear(0xd98a3a);
+    }, front);
+  });
+}
+
+/** Where the fires burn on the mountains, with the height of each place in amos, and the size of the flame. */
+const BEACON_HILLS: Record<'mishkan' | 'shiloh' | 'land', readonly (readonly [x: number, y: number, z: number, size: number])[]> = {
+  mishkan: [[1149, 320, -410, 27], [2069, 283, -1434, 42], [1683, 341, -1662, 40], [939, 403, -1311, 30]],
+  shiloh: [[705, 143, -616, 18], [537, 129, -737, 18], [1243, 193, -445, 25], [1301, 168, -226, 25]],
+  // Sartava, Grofina, Chavran and Beis Biltin. They stand on hills of the model, not at their true places.
+  land: [[3416, 68, -2523, 58], [5577, 112, -3305, 84], [6647, 143, -1753, 92], [8311, 151, -1217, 112]],
+};
+
+function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const tent = isTent(era);
+  const pieces: Piece[] = [];
+  const source = tent ? 'mishkan_courtyard_pillars' : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? 'sheni_ezras_nashim' : 'outer_court_ritzpah';
+  const [x, y, z] = site.beisDin;
+  const cloak: Garb = { robe: LINEN, mantle: 'dye', hat: 'turban', hatTint: LINEN, hair: GREY_HAIR, beard: 0.26, sleeve: 0.16 };
+  const telling = kit.figure('witness who tells what he saw', 'close', { ...MAN, hair: BROWN_HAIR, beard: 0.18 }, {
+    left: [0.62, 3.72, 0.62], right: [-0.2, 2.2, 0.6], elbows: { left: [1, -0.2, 0], right: [-1, -0.6, 0] }, nod: -0.12, turn: 0.12,
+  });
+  /** The witnesses may take staves in their hands, even on Shabbos. Rosh Hashanah 1:9. */
+  const waiting = kit.figure('witness with a staff', 'mid', MAN, { right: [-0.5, 2.3, 0.72], left: [0.3, 2.05, 0.6] }, (m, { right }) => {
+    m.limb([v3(right.x, 0, right.z + 0.1), right.clone().add(v3(0, 1.1, 0))], [0.042, 0.036], 5, WOOD);
+  });
+
+  // --- The witnesses before Beis Din --------------------------------------------------
+  {
+    const sitting = kit.figure('judge who listens', 'close', cloak, { seat: 1.1, right: [-0.2, 1.72, 0.74], left: [0.24, 1.7, 0.72], nod: 0.06, turn: -0.1 });
+    const asking = kit.figure('judge who asks', 'close', { ...cloak, beard: 0.32 }, {
+      seat: 1.1, left: [0.95, 2.62, 0.66], right: [-0.34, 1.8, 0.74], elbows: { left: [1, -0.6, 0] }, lean: 0.06, turn: 0.08,
+    });
+    const guest = guestAtTable(kit);
+    const bench = kit.shape('bench of Beis Din', () => model((m) => {
+      const oak = linear(0x7a4c2c);
+      m.box(0, 0.98, -0.05, 6.2, 0.16, 0.95, oak);
+      m.box(0, 1.08, -0.05, 6, 0.05, 0.85, CRIMSON, 'y');
+      for (const s of [-1, 0, 1]) m.box(s * 2.8, 0.45, -0.05, 0.22, 0.9, 0.8, oak, 'yY');
+      m.box(0, 1.95, -0.52, 6.2, 0.5, 0.1, oak);
+      for (const s of [-1, 1]) m.box(s * 2.9, 1.5, -0.5, 0.16, 1.5, 0.16, oak, 'yY');
+      // A rug lies before them.
+      m.take(WHITE);
+      for (const [k, c] of [CRIMSON, linear(0xd5c6a5), BLUE].entries()) m.box(0, 0.03 + k * 0.012, 1.25, 6.6 - k * 0.5, 0.02, 1.9 - k * 0.5, c, 'y');
+    }));
+    const tablet = kit.shape('tablet with shapes of the moon', () => model(drawMoonTablet));
+    // The three judges sit on the west and look to the witness and a little to the south.
+    const face = heading(1, 0.42);
+    const [jx, jz] = [x - 4.7, z - 0.1];
+    const beside = (d: number, out: number): Vec3 => [jx + Math.cos(face) * d + Math.sin(face) * out, y, jz - Math.sin(face) * d + Math.cos(face) * out];
+    const parts: Part[] = [
+      { shape: bench, at: [jx, y, jz], turn: face }, { shape: asking, at: beside(0, 0), turn: face, color: linear(0x3d5673) },
+      { shape: sitting, at: beside(-1.95, 0), turn: face - 0.1, color: linear(0x7a4038) }, { shape: sitting, at: beside(1.95, 0), turn: face + 0.1, color: linear(0x6d7050) },
+      { shape: tablet, at: [x - 0.7, y, z - 4], turn: SOUTH + 0.06 },
+      // The older one of the pair is asked first. The other waits where he cannot hear.
+      { shape: telling, at: [x + 0.9, y, z + 0.9], turn: heading(-1, -0.12), color: dyeOf(0) },
+    ];
+    // Pair after pair waits. "The pair that came first is examined first."
+    const queue = [[4.9, 2.4, 0.3], [6.6, -0.6, 0], [8.4, -0.2, 0.1], [7.4, 2.8, -0.2], [9.3, 2.5, -0.1], [10.6, 0.1, 0.2], [12.3, 0.7, 0]] as const;
+    queue.slice(0, tent ? 5 : 7).forEach(([dx, dz, off], i) => parts.push({
+      shape: waiting, at: [x + dx, y, z + dz], turn: WEST + off, color: dyeOf(i * 5 + 3), size: 0.96 + ((i * 0.37) % 1) * 0.07,
+    }));
+    const [tx, tz] = tent ? [x + 6.6, z - 6.2] : [x + 7.4, z - 6.6];
+    parts.push({ shape: laidTable(kit, 'far'), at: [tx, y, tz], turn: 0.12 });
+    for (const [i, [dx, side]] of ([[-1.9, -1], [0.2, -1], [2, -1], [-0.9, 1], [1.4, 1]] as const).entries()) parts.push({
+      shape: guest, at: [tx + dx, y, tz + side * 1.72], turn: (side < 0 ? SOUTH : NORTH) + (i - 2) * 0.1, color: dyeOf(i * 4 + 1),
+    });
+    pieces.push(piece(['moon_witnesses'], [kit.still('the witnesses before Beis Din', source, parts)]));
+  }
+
+  // --- "Mekudash" ------------------------------------------------------------------------
+  {
+    const head = kit.figure('head of Beis Din', 'close', { ...cloak, mantle: linear(0x2f4a75), beard: 0.34 }, {
+      right: [-0.62, 3.85, 0.5], left: [0.3, 2.15, 0.62], elbows: { right: [-1, 0, 0], left: [1, -0.7, 0] }, nod: -0.12,
+    });
+    const judge = kit.figure('judge beside him', 'mid', cloak, { right: [-0.12, 2.02, 0.56], left: [0.14, 2.1, 0.58], nod: 0.04 });
+    const answering = kit.figure('one who answers', 'mid', { ...MAN, hair: BROWN_HAIR }, {
+      right: [-0.66, 3.5, 0.62], left: [0.62, 3.42, 0.66], elbows: { right: [-1, -0.2, 0], left: [1, -0.2, 0] }, nod: -0.2,
+    });
+    const { man, elder, praying, distant, hooded } = people(kit);
+    const step = kit.shape('step of Beis Din', () => model((m) => {
+      const stone = linear(0xcdbf9f);
+      m.box(0, 0.22, 0, 3.4, 0.44, 8.6, stone, 'y');
+      m.box(0.2, 0.56, 0, 2.6, 0.24, 7.4, shade(stone, 1.08), 'y');
+    }));
+    const parts: Part[] = [
+      { shape: step, at: [x - 4.6, y, z - 0.6] }, { shape: head, at: [x - 4.1, y + 0.68, z - 0.2], turn: EAST, color: LINEN },
+      { shape: judge, at: [x - 5.1, y + 0.68, z - 2.7], turn: EAST + 0.12, color: linear(0x7a4038) }, { shape: judge, at: [x - 5.9, y + 0.44, z + 1.5], turn: EAST - 0.12, color: linear(0x6d7050) },
+      // The two witnesses stand at the side.
+      { shape: waiting, at: [x - 1.3, y, z - 4.4], turn: WEST + 0.5, color: dyeOf(0) }, { shape: waiting, at: [x - 0.4, y, z - 5.5], turn: WEST + 0.4, color: dyeOf(7) },
+    ];
+    for (const [i, [dx, dz]] of ([[0.6, -2.5], [1.2, -0.6], [0.7, 1.3], [2.6, 0.5], [2.9, -1.8], [2.5, 2.7]] as const).entries()) parts.push({
+      shape: answering, at: [x + dx, y, z + dz], turn: heading(-4.1 - dx, -0.2 - dz), color: dyeOf(i * 5 + 2), size: 0.97 + ((i * 0.37) % 1) * 0.06,
+    });
+    const crowd = tent ? 26 : 64;
+    const box = tent ? [x + 0.2, x + 12, z - 12, z + 3] as const : [x + 0.2, x + 19, z - 18, z + 3.6] as const;
+    scatter(61, crowd, box, 1.5, (px, pz) => Math.hypot(px - x + 4.1, pz - z) < 8.8 || pz - z > 4.5 - (px - x) * 0.14).forEach(([px, pz], i) => {
+      // Those who stand nearest to the camera, on the south, are drawn in detail.
+      const front = pz - z > -3.5;
+      parts.push({
+        shape: front ? (i % 3 === 0 ? praying : i % 3 === 1 ? man : elder) : i % 6 === 0 ? praying : i % 3 ? distant : hooded, at: [px, y, pz],
+        turn: heading(x - 4.1 - px, z - 0.2 - pz) + Math.sin(i * 2.7) * 0.16, color: dyeOf(i), size: 0.95 + ((i * 0.618) % 1) * 0.08,
+      });
+    });
+    // When the whole event is in view, Beis Din is shown once, with the witnesses before it.
+    pieces.push(piece(['moon_mekudash'], [kit.still('the month is sanctified', source, parts)], { unless: ['moon_witnesses'] }));
+  }
+
+  // --- The man on the mountain --------------------------------------------------------------
+  {
+    const [bx, by, bz] = site.beacon;
+    const level = (px: number, pz: number): number => (tent ? by : groundAt(px, pz));
+    const foot = v3(bx, level(bx, bz), bz);
+    const hands = v3(0.01, 2.5, 0.86);
+    const man = kit.figure('man with the beacon', 'near', { ...MAN, mantle: undefined, robe: linear(0xb9a57e), sash: CRIMSON, hair: DARK_HAIR }, {
+      right: [-0.17, 2.18, 0.74], left: [0.19, 2.78, 0.76], elbows: { right: [-1, -0.8, 0], left: [1, -0.8, 0] }, curl: 1.3,
+      palms: { right: [0.9, 0, 0.3], left: [-0.9, 0, 0.3] }, nod: -0.22,
+    });
+    const pole = kit.shape('pole of the beacon', () => model(drawBeacon));
+    // He looks to the next mountain, and the fire moves to his right and to his left.
+    const [nx, , nz] = BEACON_HILLS[tent ? era as 'mishkan' | 'shiloh' : 'land'][tent ? 2 : 0]!;
+    const turn = heading(nx - bx, nz - bz);
+    const reach = new THREE.Box3(foot.clone().add(v3(-7, 0, -7)), foot.clone().add(v3(7, 13, 7)));
+    const men = kit.many('the man with the beacon', source, man, [{ at: foot.toArray(), turn }], { reach });
+    const poles = kit.many('the beacon', source, pole, [{ at: foot.toArray(), turn }], { reach });
+    const { neck, top } = BEACON;
+    const tongues = range(9).map((i) => ({ up: lerp(top + 0.1, neck + 0.5, i / 8), size: lerp(2.7, 1.5, i / 8), a: i * 2.4 }));
+    const fire = kit.flames(tongues.map(({ size }, i) => ({ at: foot, size, broad: 1.25, glow: i ? 0.1 : 1.3 })), 31, reach);
+    const helper = kit.figure('man with the spare poles', 'mid', { ...MAN, mantle: undefined, robe: 'dye', sash: LEATHER }, { right: [-0.5, 2.5, 0.72], left: [0.34, 1.9, 0.62], nod: -0.2 }, (m, { right }) => {
+      m.within(along(right.clone().add(v3(0, 0, 0.08)), v3(-0.07, 1, 0.1)).multiply(frame(0, 0, 0, 0, 0, 0, 0.82)), () => drawBeacon(m));
+    });
+    const spare = kit.shape('beacons on the ground', () => model((m) => {
+      for (const k of range(3)) m.within(frame((k - 1) * 0.62, 0.36 + (k === 1 ? 0.1 : 0), -1.5 + k * 0.3, 0.08 * (k - 1), EAST + 0.02, 0, 0.86), () => drawBeacon(m));
+    }));
+    const beside = (right: number, ahead: number): Vec3 => {
+      const px = bx - Math.cos(turn) * right + Math.sin(turn) * ahead;
+      const pz = bz + Math.sin(turn) * right + Math.cos(turn) * ahead;
+      return [px, level(px, pz), pz];
+    };
+    const others = kit.still('the man who helps him', source, [
+      { shape: helper, at: beside(-4.6, 2.2), turn: turn - 0.5, color: dyeOf(6) }, { shape: spare, at: beside(4.4, 1.4), turn: turn + 0.9 },
+    ], !tent);
+    const glow = foot.clone().add(v3(0, 10.4, 0));
+    const m4 = new THREE.Matrix4();
+    const tip = new THREE.Vector3();
+    pieces.push(piece(['beacon_man'], [men, kit.patches(men), poles, fire.mesh, others], {
+      lamps: [{ at: glow, color: 0xff9a45, power: 46, seed: 4 }],
+      update: (t) => {
+        // "He brings it to and fro, up and down": first the one, and then the other.
+        const which = 0.5 + 0.5 * Math.sin(t * 0.42 + 0.9);
+        const sideways = smoothstep(which, 0.25, 0.6);
+        const angle = 0.34 * Math.sin(t * 1.7 + 0.8) * lerp(0.2, 1, sideways);
+        const lift = 0.75 * Math.sin(t * 2.1 + 0.4) * (1 - 0.85 * sideways);
+        m4.copy(frame(foot.x, foot.y, foot.z, turn, 0, angle * 0.16));
+        men.setMatrixAt(0, m4);
+        m4.multiply(frame(hands.x, hands.y, hands.z, 0, 0.1, angle)).multiply(scratch.matrix.makeTranslation(0, lift, 0));
+        poles.setMatrixAt(0, m4);
+        men.instanceMatrix.needsUpdate = poles.instanceMatrix.needsUpdate = true;
+        tongues.forEach(({ up, size, a }, i) => {
+          fire.move(i, tip.set(Math.sin(a) * 0.22, up, Math.cos(a) * 0.22).applyMatrix4(m4), size);
+          if (i === 2) glow.copy(tip);
+        });
+      },
+    }));
+  }
+
+  // --- The fires on the other mountains ---------------------------------------------------------
+  {
+    const hills = BEACON_HILLS[tent ? era as 'mishkan' | 'shiloh' : 'land'];
+    const [bx, , bz] = site.beacon;
+    const fires: (FlameSpot & { at: V3 })[] = hills.flatMap(([hx, hy, hz, size]) => [0, 1, 2].map((k) => ({
+      at: v3(hx, hy + size * (1.5 + k * 0.5), hz), size: size * [1, 0.72, 0.5][k]!, broad: 1.3, glow: k ? 0.1 : 0.9,
+    })));
+    const moving = fires.length;
+    // "He sees the whole exile before him like one great fire": a torch on every roof.
+    if (!tent) scatter(77, 84, [8500, 9350, -1650, 900], 46).forEach(([px, pz], i) => {
+      const size = 20 + ((i * 0.618) % 1) * 16;
+      fires.push({ at: v3(px, groundAt(px, pz) + 12 + size, pz), size, broad: 1.5, glow: 0.3 });
+    });
+    const reach = new THREE.Box3().setFromPoints(fires.map(({ at }) => at)).expandByScalar(240);
+    const flames = kit.flames(fires, 37, reach);
+    const place = new THREE.Vector3();
+    pieces.push(piece(['beacon_chain'], [flames.mesh], {
+      update: (t) => {
+        for (const i of range(moving)) {
+          const hill = Math.floor(i / 3);
+          const { at, size } = fires[i]!;
+          const big = hills[hill]![3];
+          // Each man answers the one before him, so the fires do not move in step.
+          const beat = t * 1.7 + 0.8 - hill * 0.9;
+          const away = Math.hypot(at.x - bx, at.z - bz);
+          const across = Math.sin(beat) * big * 0.95;
+          place.set(at.x - ((at.z - bz) / away) * across, at.y + Math.sin(beat * 1.23 + 0.7) * big * 0.4, at.z + ((at.x - bx) / away) * across);
+          flames.move(i, place, size * (1 + 0.12 * Math.sin(beat * 0.8)));
+        }
+      },
+    }));
+  }
+  return pieces;
+}
+
+// ---------------------------------------------------------------------------
+// Korban HaOmer
+// ---------------------------------------------------------------------------
+
+const STRAW = linear(0xcfb06a);
+const GRAIN = linear(0xc99a4a);
+const FLOUR = linear(0xf1e8d4);
+const IRON: RGB = [0.5, 0.5, 0.52];
+
+/** A clump of barley on two crossed cards, about two amos high. */
+function barleyShape(): THREE.BufferGeometry {
+  const [u0, v0, u1, v1] = ATLAS.barley;
+  const [wide, high] = [1.5, 2.15];
+  const position: number[] = [];
+  const normal: number[] = [];
+  const uv: number[] = [];
+  const color: number[] = [];
+  const sway: number[] = [];
+  const index: number[] = [];
+  for (const card of [0, 1]) {
+    const [cx, cz] = card ? [0.26, 0.97] : [0.97, -0.26];
+    for (const up of [0, 1]) for (const s of [-1, 1]) {
+      position.push(s * cx * wide, up * high, s * cz * wide);
+      // The light of the sky falls on the ears from above.
+      normal.push(0, 0.96, 0.28);
+      uv.push(s < 0 ? u0 + 0.02 : u1 - 0.005, up ? v1 - 0.015 : v0 + 0.001);
+      const light = up ? 1.1 : 0.5;
+      color.push(light, light, light);
+      sway.push(card * 0.6, up * 0.1);
+    }
+    const a = card * 4;
+    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.setAttribute('aSway', new THREE.Float32BufferAttribute(sway, 2));
+  g.setIndex(index);
+  return g;
+}
+
+/** Barley in rows over a rectangle. `free` is the ground that is already reaped, or that people stand on. */
+function sow(
+  seed: number, [x0, x1, z0, z1]: readonly [number, number, number, number], gap: number, level: (x: number, z: number) => number, free: (x: number, z: number) => boolean,
+): Spot[] {
+  const rand = randomFrom(seed);
+  const spots: Spot[] = [];
+  for (let z = z0; z < z1; z += gap) {
+    for (let x = x0; x < x1; x += gap) {
+      const px = x + (rand() - 0.5) * gap * 0.7;
+      const pz = z + (rand() - 0.5) * gap * 0.5;
+      const [turn, size] = [rand() * Math.PI, 0.86 + rand() * 0.28];
+      if (!free(px, pz)) spots.push({ at: [px, level(px, pz) - 0.05, pz], turn, size });
+    }
+  }
+  return spots;
+}
+
+/** Ears of barley in a bunch, with their bristles. They point up from a circle. */
+function drawEars(m: Model, count: number, radius: number, low: number, high: number, spread: number): void {
+  for (const k of range(count)) {
+    const a = k * 2.4;
+    const r = radius * Math.sqrt((k + 0.5) / count);
+    const tip = high * (0.86 + 0.14 * ((k * 0.618) % 1));
+    const out = 1 + spread;
+    m.limb([v3(Math.sin(a) * r, low, Math.cos(a) * r), v3(Math.sin(a) * r * out, lerp(low, tip, 0.6), Math.cos(a) * r * out), v3(Math.sin(a) * r * (out + 0.25), tip, Math.cos(a) * r * (out + 0.25))],
+      [0.02, 0.05, 0], 3, (i) => (i === 1 ? shade(GRAIN, 0.9 + (k % 3) * 0.12) : STRAW));
+  }
+}
+
+/** Barley that is tied together while it still stands in the ground, "so that it is easy to reap". Menachos 10:3. */
+function drawStandingBunch(m: Model): void {
+  m.take(STRAW);
+  m.turned([[0.3, 0], [0.17, 0.95], [0.42, 1.85], [0, 1.8]], 7, { color: (i, a) => shade(STRAW, [0.5, 0.85, 1.05, 0.7][i]! * (0.82 + 0.2 * Math.sin(a * 4 + i))) });
+  m.turned([[0.17, 0.86], [0.24, 0.95], [0.18, 1.04]], 6, { color: linear(0x9c6d35) });
+  drawEars(m, 9, 0.38, 1.7, 2.35, 0.3);
+}
+
+/** A large basket that holds a se'ah, full of cut barley. */
+function drawBarleyBasket(m: Model, full = true): void {
+  const wicker = linear(0xb98d50);
+  m.turned([[0.46, 0], [0.56, 0.3], [0.64, 0.66], [0.7, 0.72], [0.6, 0.7]], 10, {
+    color: (i, a) => shade(wicker, (Math.round((a / TAU) * 10) + i) % 2 ? 0.6 : 1.05),
+  });
+  m.turned([[0.6, 0.66], [0.3, 0.82], [0, 0.86]], 8, { color: shade(full ? STRAW : GRAIN, 0.85) });
+  if (full) drawEars(m, 16, 0.62, 0.7, 1.3, 0.35);
+}
+
+/** A sickle. The fist is at `hand`, the handle goes along `dir`, and the blade bends back to the side of `edge`. */
+function drawSickle(m: Model, hand: V3, dir: V3, edge: V3, cols: number): void {
+  const y = dir.clone().normalize();
+  const x = edge.clone().addScaledVector(y, -edge.dot(y)).normalize();
+  const basis = new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)).setPosition(hand);
+  m.within(basis, () => {
+    m.take(WOOD);
+    m.limb([v3(0, -0.2, 0), v3(0, 0.3, 0)], [0.05, 0.042], 5, DARK_WOOD, true);
+    // The blade is a crescent: broad in the middle, and pointed at its end.
+    const steel: RGB = [0.8, 0.81, 0.84];
+    m.grid(cols, 4, (i, j, o) => {
+      const t = i / cols;
+      const a = lerp(Math.PI * 1.02, -0.75, t);
+      const wide = i === cols ? 0 : 0.05 + 0.19 * Math.sin(Math.PI * t) ** 0.8;
+      const r = 0.5 - (j % 4 === 0 ? 0 : j === 2 ? wide : 0.05);
+      o.x = 0.5 + Math.cos(a) * r;
+      o.y = 0.42 + Math.sin(a) * r * 1.1;
+      o.z = j === 1 ? 0.022 : j === 3 ? -0.022 : 0;
+      [o.r, o.g, o.b] = shade(steel, j === 2 ? 1.2 : 0.62);
+    }, { closed: true });
+    m.take(WHITE);
+  });
+}
+
+/** The pipe for the grain, full of holes, "so that the fire reaches all of it". It lies along X round the origin. Menachos 10:4. */
+function drawAvuv(m: Model): void {
+  const [half, r] = [1.75, 0.42];
+  m.inMetal(() => {
+    m.within(new THREE.Matrix4().makeRotationZ(Math.PI / 2), () => {
+      m.turned([[r * 0.8, -half + 0.05], [r, -half], [r + 0.05, -half + 0.03], [r + 0.05, -half + 0.16], [r, -half + 0.18], [r, half - 0.18], [r + 0.05, half - 0.16], [r + 0.05, half - 0.03], [r, half], [r * 0.8, half - 0.05]],
+        12, { color: (i) => shade(BRONZE, i === 0 || i === 9 ? 0.4 : 1) });
+    });
+    for (const s of [-1, 1]) m.limb([v3(s * half, 0, 0), v3(s * (half + 0.5), 0, 0)], [0.05], 6, IRON, true);
+  });
+  m.take(WHITE);
+  const hole = linear(0x1c0a04);
+  for (const i of range(9)) for (const k of range(10)) {
+    const a = ((k + (i % 2) * 0.5) / 10) * TAU;
+    const x = (i / 8 - 0.5) * 2.7;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const at = (dx: number, t: number): V3 => v3(x + dx, c * (r + 0.006) - s * t, s * (r + 0.006) + c * t);
+    m.sheet(at(-0.065, 0), at(0, -0.05), at(0.065, 0), at(0, 0.05), v3(0, c, s), hole);
+  }
+  // The handle, and some grain in the mouth of the pipe.
+  m.limb([v3(-half - 0.45, 0, 0), v3(-half - 0.45, 0.42, 0), v3(-half - 1.1, 0.42, 0)], [0.05], 5, WOOD, true);
+  m.within(new THREE.Matrix4().makeRotationZ(Math.PI / 2), () => m.turned([[r * 0.8, -half + 0.06], [0, -half + 0.02]], 10, { color: GRAIN }));
+}
+
+/** One round sieve, flat on the plane of X and Y, with its mesh towards -Z. `fine` goes from the first sieve to the last. */
+function drawSieve(m: Model, radius: number, fine: number, sides: number): void {
+  const rim = blend(linear(0x7b4d2a), linear(0xb88a55), fine);
+  m.within(frame(0, 0, 0, 0, -Math.PI / 2), () => {
+    m.turned([[radius, 0.1], [radius + 0.05, 0.1], [radius + 0.05, -0.1], [radius, -0.1]], sides, { color: rim });
+    m.turned([[radius, 0.02], [0, 0.03]], sides, { color: blend(linear(0x8a7248), linear(0xe9dec4), fine) });
+  });
+}
+
+/** The golden vessel with the flour of the Omer, and frankincense on it. Its foot is at the origin. */
+function drawOmerVessel(m: Model): void {
+  m.inMetal(() => {
+    m.turned([[0.17, 0], [0.17, 0.04], [0.1, 0.08], [0.22, 0.14], [0.38, 0.28], [0.44, 0.42], [0.47, 0.44], [0.42, 0.41], [0.3, 0.32]], 16, { color: (i) => shade(GOLD, i > 6 ? 0.8 : 1) });
+    for (const s of [-1, 1]) m.limb([v3(s * 0.4, 0.22, 0), v3(s * 0.58, 0.3, 0), v3(s * 0.56, 0.42, 0), v3(s * 0.44, 0.42, 0)], [0.026], 5, GOLD);
+  });
+  m.take(WHITE);
+  m.turned([[0.42, 0.39], [0.3, 0.46], [0.14, 0.52], [0, 0.53]], 12, { color: (i, a) => shade(FLOUR, 0.94 + 0.06 * Math.sin(a * 5 + i * 2)) });
+  for (const k of range(7)) m.ball(v3(0.2 + Math.sin(k * 2.4) * 0.09, 0.52, Math.cos(k * 2.4) * 0.09), 0.035, linear(0xe8cf95), 4, 2);
+}
+
+/** An open sack. Its mouth is rolled back over a heap of flour or of grain. */
+function drawSack(m: Model, fill: RGB): void {
+  const jute = linear(0xa98d5f);
+  m.turned([[0.42, 0], [0.56, 0.2], [0.54, 0.75], [0.46, 1.02], [0.54, 1.08], [0.52, 0.98]], 10, { color: (i, a) => shade(jute, (i === 0 ? 0.6 : 0.95) * (0.88 + 0.14 * Math.sin(a * 3 + i))), ripple: (i, a) => 1 + 0.06 * Math.sin(a * 3 + i * 1.3) });
+  m.turned([[0.48, 1], [0.26, 1.16], [0, 1.22]], 10, { color: fill });
+}
+
+/** A seller's table with bowls of parched grain, flour and flat matzos. It is five amos long. */
+function marketTable(kit: Kit): THREE.BufferGeometry {
+  return kit.shape('table of new grain', () => model((m) => {
+    const oak = linear(0x8b5d38);
+    m.box(0, 1.5, 0, 5, 0.12, 1.5, oak, 'Y');
+    for (const s of [-1, 1]) for (const d of [-1, 1]) m.box(s * 2.2, 0.5, d * 0.55, 0.16, 2, 0.16, oak, 'yY');
+    m.box(0, 1.57, 0, 5.06, 0.03, 1.56, linear(0xb5552f), 'y');
+    for (const [k, x] of [-1.8, -0.62].entries()) {
+      m.within(frame(x, 1.58, 0.1), () => {
+        m.turned([[0.26, 0], [0.48, 0.2], [0.52, 0.28], [0.44, 0.24]], 10, { color: linear(k ? 0x9b5a37 : 0xc7b48c) });
+        m.turned([[0.46, 0.24], [0.24, 0.42], [0, 0.5]], 10, { color: k ? FLOUR : GRAIN });
+      });
+    }
+    for (const k of range(5)) m.within(frame(1.3 + (k % 2) * 0.07, 1.6 + k * 0.055, 0.05 * (k % 3), k), () => m.turned([[0, 0.05], [0.42, 0.045], [0.45, 0.02], [0.4, 0]], 10, {
+      color: (i, a) => shade(linear(0xe2bd7c), 0.86 + 0.16 * Math.sin(a * 3 + k * 2 + i)),
+    }));
+    m.turned([[0.14, 1.58], [0.17, 1.74], [0.15, 1.9], [0.12, 1.8]], 8, { color: WOOD });
+  }));
+}
+
+function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const tent = isTent(era);
+  const pieces: Piece[] = [];
+  const land = tent ? 'mishkan_courtyard_pillars' : 'har_habayis';
+  const court = tent ? 'mishkan_courtyard_pillars' : 'azarah';
+  const level = (x: number, z: number): number => (tent ? site.field[1] : groundAt(x, z));
+  const [fx, , fz] = site.field;
+  const [mx, , mz] = site.market;
+
+  // --- The barley ------------------------------------------------------------------------
+  {
+    // The reapers have cut a bay into the field from the west. The people stand behind the next strip.
+    const reaped = (x: number, z: number): boolean => {
+      const [dx, dz] = [x - fx, z - fz];
+      return tent ? dx < 2 && Math.abs(dz - 0.5) < 5 || dx > 4.2
+        : (dx < 2.2 && dz > -6.5 - dx * 0.2 && dz < 8.5 + dx * 0.2) || (dx > 4.4 && dx < 12.5 && dz > -12 && dz < 13.5);
+    };
+    const sown = sow(51, tent ? [fx - 7, fx + 6, fz - 8, fz + 9] : [fx - 15, fx + 34, fz - 25, fz + 25], tent ? 1.25 : 1.75, level, reaped);
+    // By day the market stands beside another field.
+    const trodden = (x: number, z: number): boolean => Math.abs(z - mz) < 8.5 && x > mx - 7.5;
+    if (!tent) sown.push(...sow(53, [mx - 20, mx + 6, mz - 19, mz + 18], 2.1, level, trodden));
+    pieces.push(piece(['omer_field'], [kit.many('barley', land, kit.shape('barley', barleyShape), sown, { material: kit.card, shadow: false })]));
+  }
+
+  // --- The reapers ---------------------------------------------------------------------------
+  {
+    const worker: Garb = { robe: linear(0xbfa87c), sash: CRIMSON, hat: 'turban', hatTint: LINEN, hair: DARK_HAIR, sleeve: 0.13, feet: true };
+    const asking = kit.figure('reaper who asks', 'close', worker, {
+      right: [-0.72, 3.74, 0.42], left: [0.72, 2.5, 0.82], elbows: { right: [-1, 0, -0.2], left: [1, -0.8, 0] }, palms: { right: [0.6, 0, 0.8], left: [0, 1, 0.2] }, curl: 1.15, nod: -0.16, turn: 0.15,
+    }, (m, { right }) => { drawSickle(m, right, v3(-0.22, 1, 0.1), v3(1, 0, 0.35), 12); });
+    const cutting = kit.figure('reaper who cuts', 'close', { ...worker, robe: linear(0x8d7a5e), sash: LEATHER }, {
+      right: [-0.28, 1.32, 1.22], left: [0.22, 1.72, 1.36], lean: 0.72, nod: 0.12,
+    }, (m, { right }) => { drawSickle(m, right, v3(0.7, 0.1, 0.72), v3(-0.35, 0, 1), 9); });
+    const carrying = kit.figure('reaper with the basket', 'close', { ...worker, robe: linear(0xa98f86), sash: BLUE }, {
+      right: [-0.56, 1.86, 0.62], left: [0.56, 1.86, 0.62], elbows: { right: [-1, -0.6, -0.4], left: [1, -0.6, -0.4] }, nod: -0.08,
+    }, (m) => {
+      m.within(frame(0, 1.42, 1.02, 0, 0.08, 0, 0.86), () => drawBarleyBasket(m));
+      drawSickle(m, v3(-0.47, 1.9, 0.12), v3(0, -1, 0.1), v3(0, 0, 1), 7);
+    });
+    const bunch = kit.shape('standing bunch of barley', () => model(drawStandingBunch));
+    const basket = kit.shape('basket of barley', () => model((m) => drawBarleyBasket(m)));
+    const stubble = kit.shape(`stubble:${tent}`, () => model((m) => {
+      scatter(57, tent ? 60 : 100, tent ? [-7, 1.8, -4.6, 5.4] : [-11, 2, -6.4, 8.4], 0.6).forEach(([x, z], i) => {
+        for (const k of range(3)) {
+          const a = i * 1.3 + k * 2.1;
+          m.limb([v3(x + Math.sin(a) * 0.13, 0, z + Math.cos(a) * 0.13), v3(x + Math.sin(a) * 0.2, 0.34 + 0.16 * ((i * 0.618 + k * 0.4) % 1), z + Math.cos(a) * 0.2)], [0.055, 0], 3, (n) => shade(STRAW, n ? 1 : 0.5));
+        }
+      });
+    }));
+    const at = (dx: number, dz: number, up = 0): Vec3 => [fx + dx, level(fx + dx, fz + dz) + up, fz + dz];
+    const { man, elder, praying, distant, hooded, child, woman } = people(kit);
+    const answering = kit.figure('one who answers', 'mid', { ...MAN, hair: BROWN_HAIR }, {
+      right: [-0.66, 3.5, 0.62], left: [0.62, 3.42, 0.66], elbows: { right: [-1, -0.2, 0], left: [1, -0.2, 0] }, nod: -0.2,
+    });
+    const bearer = (tier: Tier): THREE.BufferGeometry => kit.figure('man with a torch', tier, MAN, { right: [-0.52, 3.14, 0.62], left: [0.28, 2.02, 0.6], nod: -0.08 }, (m, { right }) => [drawTorch(m, right, v3(-0.1, 1, 0.1), tier)]);
+    const parts: Part[] = [
+      { shape: asking, at: at(-1.9, -0.9), turn: heading(-0.82, 0.57) }, { shape: carrying, at: at(-0.4, 2.1), turn: heading(-0.95, -0.2) },
+      { shape: stubble, at: at(0, 0, 0.02) }, { shape: basket, at: at(-3.1, 0.6), turn: 0.4 }, { shape: basket, at: at(-0.6, 4.4), turn: 1.6 },
+      ...([[2.6, -5], [2.9, -3.1], [2.7, -1.2], [3.1, 0.7], [2.8, 2.6], [1.6, 5.9], [3, 4.6], [2.5, 7.6]] as const).map(([dx, dz], i) => ({ shape: bunch, at: at(dx, dz), turn: i * 1.9, size: 0.92 + (i % 3) * 0.07 })),
+    ];
+    const torches: { at: V3; from: Spot }[] = [];
+    const stand = (shape: THREE.BufferGeometry, dx: number, dz: number, i: number): void => {
+      const spot: Part = { shape, at: at(dx, dz), turn: heading(-1.6 - dx, 0.6 - dz) + Math.sin(i * 2.7) * 0.2, color: dyeOf(i), size: 0.94 + ((i * 0.618) % 1) * 0.09 };
+      parts.push(spot);
+      for (const tip of tipsOf(shape) ?? []) torches.push({ at: tip.clone().applyMatrix4(spotMatrix(spot)), from: spot });
+    };
+    // The people of the towns. Some hold torches, and some stand near the camera at the sides.
+    const bearers = tent ? [[4.9, -4.2], [5.2, 2.6], [-3.4, 6.4]] : [[5.3, -5.8], [5.6, 0.4], [5.2, 6.6], [-2.6, 7.8], [-3.6, -6.4]];
+    bearers.forEach(([dx, dz], i) => stand(bearer(dx! < 4 ? 'mid' : 'far'), dx!, dz!, i * 5 + 2));
+    const loud = tent ? [[-1.6, 6], [5, -0.9]] : [[-0.7, 7.3], [5.1, 3.3], [5.4, -2.7]];
+    loud.forEach(([dx, dz], i) => stand(answering, dx!, dz!, i * 4 + 1));
+    const near = (x: number, z: number): boolean => [...bearers, ...loud].some(([a, b]) => Math.hypot(a! - x, b! - z) < 1.5);
+    scatter(59, tent ? 16 : 48, tent ? [4.6, 11, -7, 8] : [4.8, 12.4, -11.6, 13.2], 1.45, near).forEach(([dx, dz], i) => {
+      const front = dx < 5.6;
+      stand(front ? [man, praying, elder, woman][i % 4]! : i % 9 === 0 ? child : i % 2 ? distant : hooded, dx, dz, i);
+    });
+    const cutter = { at: at(0.9, 4.4), turn: heading(0.55, 0.84) };
+    const reach = new THREE.Box3().setFromCenterAndSize(v3(...cutter.at).add(v3(0, 2, 0)), v3(6, 5, 6));
+    const reaper = kit.many('the reaper who cuts', land, cutting, [cutter], { reach });
+    const fire = kit.flames(torches.map(({ at: p }) => ({ at: p, size: 0.62 })), 53);
+    const m4 = new THREE.Matrix4();
+    pieces.push(piece(['omer_reapers'], [kit.still('the reapers and the people', land, parts), reaper, kit.patches(reaper), fire.mesh], {
+      lamps: torches.slice(0, 4).map(({ at: p }, i) => ({ at: p.clone().add(v3(0, 0.5, 0)), color: 0xffa050, power: i === 3 ? 22 : 18, seed: i + 2 })),
+      update: (t) => {
+        // He draws the sickle towards him and bends down again.
+        const pull = Math.max(0, Math.sin(t * 1.5 + 0.5)) ** 2;
+        reaper.setMatrixAt(0, m4.copy(frame(...cutter.at, cutter.turn + pull * 0.16, -pull * 0.13)));
+        reaper.instanceMatrix.needsUpdate = true;
+      },
+    }));
+  }
+
+  // --- Fire, wind and sieves --------------------------------------------------------------------
+  {
+    const [x, y, z] = site.staves;
+    const helper: Garb = { robe: LINEN, sash: BLUE, hat: 'turban', hatTint: LINEN, sleeve: 0.13, feet: true };
+    const size = tent ? 0.8 : 1;
+    const at = (dx: number, dz: number, up = 0): Vec3 => [x + dx * size, y + up, z + dz * size];
+    const turning = kit.figure('one who turns the pipe', 'mid', helper, { right: [-0.2, 1.86, 0.86], left: [0.2, 1.9, 0.86], lean: 0.2, nod: 0.12 });
+    const grinding = kit.figure('one who grinds', 'mid', { ...helper, sash: CRIMSON, hair: GREY_HAIR, beard: 0.2 }, { right: [-0.16, 2.42, 0.96], left: [0.4, 2.08, 0.9], lean: 0.16, nod: 0.25 });
+    const spreading = kit.figure('one who spreads the grain', 'mid', { ...helper, sash: LEATHER }, { right: [-0.2, 1.72, 0.98], left: [0.2, 2.2, 0.7], lean: 0.34, nod: 0.2 }, (m, { right, left }) => {
+      // A wooden rake.
+      const d = right.clone().sub(left).normalize();
+      const head = right.clone().addScaledVector(d, (right.y - 0.12) / -d.y);
+      m.limb([left.clone().addScaledVector(d, -0.5), head], [0.04], 4, WOOD);
+      m.box(head.x, 0.12, head.z, 0.9, 0.1, 0.1, WOOD);
+    });
+    const sifting = kit.figure('one who sifts flour', 'mid', helper, { right: [-0.5, 2.3, 0.82], left: [0.5, 2.3, 0.82], nod: 0.3 }, (m) => {
+      m.within(frame(0, 2.28, 1.16, 0, Math.PI / 2), () => drawSieve(m, 0.5, 1, 12));
+      m.ball(v3(0.05, 2.28, 1.16), v3(0.34, 0.12, 0.32), FLOUR, 8, 3);
+      m.turned([[0.2, 0], [0.22, -0.9], [0.3, -1.75]], 7, { color: FLOUR, ripple: (i, a) => 0.45 + 0.12 * Math.sin(a * 5 + i) });
+    });
+    const fireplace = kit.shape('fire under the pipe', () => model((m) => {
+      for (const k of range(9)) {
+        const a = (k / 9) * TAU;
+        m.ball(v3(Math.sin(a) * 1.75, 0.12, Math.cos(a) * 0.68), v3(0.3, 0.2, 0.26), shade(linear(0x8d8578), 0.8 + (k % 3) * 0.14), 5, 2);
+      }
+      for (const k of range(5)) m.limb([v3(-1.2 + k * 0.5, 0.16, -0.42), v3(-0.9 + k * 0.42, 0.34, 0.44)], [0.1], 5, linear(k % 2 ? 0x2a1710 : 0x4a2c1a), true);
+      m.inMetal(() => {
+        for (const s of [-1, 1]) {
+          for (const d of [-1, 1]) m.limb([v3(s * 2, 0, d * 0.5), v3(s * 2, 1.42, d * 0.04)], [0.06, 0.05], 5, IRON);
+          m.limb([v3(s * 2, 1.36, -0.14), v3(s * 2, 1.3, 0), v3(s * 2, 1.36, 0.14)], [0.05], 4, IRON);
+        }
+      });
+    }));
+    const drying = kit.shape('grain in the wind', () => model((m) => {
+      m.grid(3, 12, (i, j, o) => {
+        const edge = i === 0 || i === 3 || j === 0 || j === 12;
+        o.x = (j / 12 - 0.5) * 4.4;
+        o.z = (i / 3 - 0.5) * 2.6;
+        o.y = edge ? 0.04 + 0.03 * Math.abs(Math.sin(j * 1.7 + i)) : 0.05;
+        [o.r, o.g, o.b] = shade(LINEN, edge ? 0.92 : 1);
+      }, { outward: UP });
+      m.grid(4, 12, (i, j, o) => {
+        const a = (j / 12) * TAU;
+        const r = i / 4;
+        o.x = Math.sin(a) * r * 1.85;
+        o.z = Math.cos(a) * r * 0.95;
+        o.y = 0.06 + 0.15 * (1 - r ** 2) * (1 + 0.5 * Math.sin(a * 3 + i * 1.7));
+        [o.r, o.g, o.b] = shade(GRAIN, 0.84 + 0.2 * Math.abs(Math.sin(i * 2.3 + j * 1.9)));
+      }, { closed: true, outward: UP });
+    }));
+    const mill = kit.shape('mill for grits', () => model((m) => {
+      const stone = linear(0x8f8678);
+      m.box(0, 0.72, 0, 1.5, 1.44, 1.3, linear(0xc9bb9c), 'y');
+      m.turned([[0.66, 1.44], [0.66, 1.62], [0.58, 1.62]], 14, { color: stone });
+      m.turned([[0.56, 1.62], [0.56, 1.86], [0.16, 1.9], [0.1, 1.8], [0, 1.8]], 14, { color: (i) => shade(stone, i > 2 ? 0.4 : 1.12) });
+      m.limb([v3(0.34, 1.84, 0.22), v3(0.34, 2.36, 0.22)], [0.045], 5, WOOD, true);
+      m.turned([[0.74, 1.45], [0.66, 1.5]], 14, { color: FLOUR });
+    }));
+    // Twelve sieves hang in three rows, from coarse to fine. The thirteenth is in use.
+    const rack = kit.shape('rack of sieves', () => model((m) => {
+      for (const s of [-1, 1]) {
+        m.limb([v3(s * 1.95, 0, 0), v3(s * 1.95, 4.75, 0)], [0.09, 0.075], 4, WOOD, true);
+        m.limb([v3(s * 1.95, 0.05, -0.55), v3(s * 1.95, 0.05, 0.55)], [0.08], 4, WOOD, true);
+      }
+      for (const [row, h] of [4.6, 3.5, 2.4].entries()) {
+        m.limb([v3(-2.1, h, 0), v3(2.1, h, 0)], [0.06], 3, WOOD, true);
+        for (const k of range(4)) m.within(frame((1.5 - k) * 0.94, h - 0.54, -0.12), () => drawSieve(m, 0.38, (row * 4 + k) / 12, 8));
+      }
+    }));
+    const bowl = kit.shape('bowl of sifted flour', () => model((m) => {
+      m.turned([[0.3, 0], [0.75, 0.42], [0.8, 0.5], [0.66, 0.42]], 12, { color: linear(0xb97d4d) });
+      m.turned([[0.7, 0.42], [0.3, 0.6], [0, 0.66]], 10, { color: FLOUR });
+    }));
+    const fireStand = kit.shape('fire stand', () => {
+      let tip = v3(0, 0, 0);
+      const g = model((m) => { tip = drawFireStand(m); });
+      g.userData.tips = [tip];
+      return g;
+    });
+    const pipe = at(-0.2, 1.6, 1.36);
+    const parts: Part[] = [
+      { shape: fireplace, at: at(-0.2, 1.6) }, { shape: turning, at: at(-3.75, 1.6), turn: EAST, size: 0.98 },
+      { shape: mill, at: at(2.8, -1.5), turn: -0.3 }, { shape: grinding, at: at(3.05, 0.1), turn: NORTH - 0.25 },
+      { shape: rack, at: at(1.15, 4.4), turn: 0.04 }, { shape: sifting, at: at(-5.4, 1.9), turn: NORTH + 0.2 }, { shape: bowl, at: at(-5.62, 0.78) },
+      { shape: drying, at: at(-3.9, -2.7), turn: -0.08 }, { shape: spreading, at: at(-6.5, -1.7), turn: heading(0.93, -0.36) },
+      { shape: kit.shape('basket of barley', () => model((m) => drawBarleyBasket(m))), at: at(0.7, -2.1) },
+      { shape: fireStand, at: at(-7.3, 4.8) },
+    ];
+    const drum = kit.many('the pipe with holes', court, kit.shape('pipe with holes', () => model(drawAvuv)), [{ at: pipe }], {
+      reach: new THREE.Box3().setFromCenterAndSize(v3(...pipe), v3(7, 2, 2)),
+    });
+    const blaze = range(7).map((i) => ({ at: v3(...at(-1.6 + i * 0.47, 1.6 + (i % 2 ? 0.22 : -0.22), 0.28)), size: [0.75, 1, 1.15, 0.95, 1.2, 1, 0.7][i]! * 0.86, broad: 1.25, glow: i % 3 ? 0.25 : 0.9 }));
+    const lampTip = v3(...at(-7.3, 4.8)).add(tipsOf(fireStand)[0]!);
+    const fires = kit.flames([...blaze, { at: lampTip, size: 0.85 }], 61);
+    pieces.push(piece(['omer_parching'], [kit.still('parching, grinding and sifting', court, parts), drum, fires.mesh], {
+      // Two Kohanim of the model stand where the barley is parched.
+      hides: era === 'bayis_sheni' ? [-1, 1].map((k) => ({ name: `north-${k}`, near: [x + 2 * k, y, z - 3.5] as const })) : undefined,
+      lamps: [
+        { at: v3(...at(-0.2, 1.1, 1.5)), color: 0xff9242, power: 24, seed: 3 }, { at: lampTip.clone().add(v3(0, 0.6, 0)), color: 0xffa050, power: 20, seed: 6 },
+        { at: v3(...at(-1.2, -5.4, 4.8)), color: 0xffb070, power: 13, seed: 8 },
+      ],
+      update: (t) => {
+        // He rocks the pipe, so that the grain rolls in it.
+        drum.setMatrixAt(0, frame(...pipe, 0, 0.5 * Math.sin(t * 1.9)));
+        drum.instanceMatrix.needsUpdate = true;
+      },
+    }));
+  }
+
+  // --- The waving -------------------------------------------------------------------------------------
+  {
+    const [x, y, z] = site.loaves;
+    const lift = 2.2;
+    const waving = kit.figure('Kohen who waves the Omer', 'close', KOHEN, {
+      right: [-0.27, lift + 0.06, 0.82], left: [0.27, lift + 0.06, 0.82], nod: 0.1, elbows: { right: [-1, -0.9, -0.2], left: [1, -0.9, -0.2] },
+    });
+    const vessel = kit.shape('vessel of the Omer', () => model(drawOmerVessel));
+    const oil = kit.figure('Kohen with oil', 'mid', KOHEN, { right: [-0.16, 2.02, 0.6], left: [0.2, 2.06, 0.62], nod: 0.1 }, (m) => {
+      m.within(frame(0.02, 1.62, 0.72), () => drawJug(m, 'mid', linear(0xb0663d), 0.9));
+    });
+    const levonah = kit.figure('Kohen with frankincense', 'mid', { ...KOHEN, hair: GREY_HAIR, beard: 0.2 }, { right: [-0.2, 2.12, 0.66], left: [0.2, 2.12, 0.66], nod: 0.12 }, (m) => {
+      m.within(frame(0, 2.06, 0.78), () => drawBazich(m, 1.1));
+    });
+    const keeper = kit.figure('Kohen with a lamb', 'mid', KOHEN, { right: [-0.3, 1.72, 0.66], left: [0.34, 2.0, 0.6], nod: 0.35, lean: 0.12 });
+    const lamb = kit.shape('lamb:far', () => model((m) => drawLamb(m, 'far')));
+    // He stands on the east of the altar and looks to the House, a little to the south.
+    const turn = heading(-0.88, 0.47);
+    const ahead = v3(Math.sin(turn), 0, Math.cos(turn));
+    const reach = new THREE.Box3().setFromCenterAndSize(v3(x, y + 2, z), v3(6, 5, 6));
+    const body = kit.many('Kohen who waves', 'mizbeach_haolah', waving, [{ at: [x, y, z], turn }], { reach });
+    const bowl = kit.many('the Omer', 'service_vessels_93', vessel, [{ at: [x, y + lift, z], turn }], { reach });
+    const parts: Part[] = [
+      { shape: oil, at: [x + 2.5, y, z - 0.6], turn: WEST + 0.35 }, { shape: levonah, at: [x + 1.5, y, z - 2.4], turn: WEST + 0.75 },
+      { shape: lamb, at: [x + 4.3, y, z + 0.9], turn: WEST + 0.3 }, { shape: keeper, at: [x + 5.4, y, z + 0.4], turn: WEST + 0.2 },
+    ];
+    const m4 = new THREE.Matrix4();
+    const place = new THREE.Vector3();
+    pieces.push(piece(['omer_waving'], [body, kit.patches(body), bowl, kit.still('those who help at the waving', 'mizbeach_haolah', parts)], {
+      update: (t) => {
+        // "He moves it out and brings it back, raises it and lowers it." Menachos 5:6.
+        const beat = t * 0.9 + 0.7;
+        const out = Math.sin(beat);
+        const high = Math.sin(beat * 2 - 0.4);
+        body.setMatrixAt(0, m4.copy(frame(x, y, z, turn, out * 0.09)));
+        place.set(0, lift + 0.1 + high * 0.05, 1.02).applyMatrix4(m4);
+        bowl.setMatrixAt(0, frame(place.x + ahead.x * 0.02, place.y, place.z + ahead.z * 0.02, turn));
+        body.instanceMatrix.needsUpdate = bowl.instanceMatrix.needsUpdate = true;
+      },
+    }));
+  }
+
+  // --- The new grain --------------------------------------------------------------------------------------
+  {
+    const at = (dx: number, dz: number, up = 0): Vec3 => [mx + dx, level(mx + dx, mz + dz) + up, mz + dz];
+    const table = marketTable(kit);
+    const seller = kit.figure('seller of grain', 'far', { ...MAN, mantle: undefined, robe: 'dye', sash: LEATHER, hatTint: WOOL }, { right: [-0.34, 2.25, 0.84], left: [0.3, 2, 0.8], nod: 0.12, lean: 0.08 }, (m, { right }) => {
+      m.ball(right.clone().add(v3(0, 0.1, 0.06)), v3(0.14, 0.07, 0.14), GRAIN, 6, 2);
+    });
+    const buyer = kit.figure('buyer with a bowl', 'mid', { ...MAN, hair: BROWN_HAIR }, { right: [-0.24, 2.2, 0.8], left: [0.26, 2.2, 0.8], nod: 0.16 }, (m) => {
+      m.within(frame(0, 2.1, 0.94), () => {
+        m.turned([[0.14, 0], [0.3, 0.16], [0.33, 0.22], [0.27, 0.18]], 9, { color: linear(0x9b5a37) });
+        m.turned([[0.28, 0.18], [0, 0.3]], 9, { color: GRAIN });
+      });
+    });
+    const tasting = kit.figure('one who eats new grain', 'mid', { ...MAN, robe: linear(0xd8c9a6), hair: GREY_HAIR, beard: 0.24 }, { right: [-0.13, 2.86, 0.42], left: [0.34, 2.05, 0.66], elbows: { right: [-1, -0.5, 0] }, nod: -0.05 }, (m, { left }) => {
+      m.within(frame(left.x, left.y + 0.06, left.z + 0.1, 0, 0.2), () => m.turned([[0, 0.05], [0.4, 0.04], [0.42, 0], [0, 0]], 9, { color: linear(0xe2bd7c) }));
+    });
+    const sack = kit.shape('sack of flour', () => model((m) => drawSack(m, FLOUR)));
+    const grain = kit.shape('sack of grain', () => model((m) => drawSack(m, GRAIN)));
+    const bunch = kit.shape('standing bunch of barley', () => model(drawStandingBunch));
+    const { man, woman, child, elder } = people(kit);
+    const parts: Part[] = tent ? [
+      { shape: table, at: at(-1.2, -0.4), turn: EAST + 0.2 }, { shape: seller, at: at(-2.8, 0), turn: EAST + 0.2, color: dyeOf(3) }, { shape: sack, at: at(0.4, 2.6) }, { shape: grain, at: at(-0.6, 3.3) },
+      { shape: buyer, at: at(0.2, -3.9), turn: heading(-0.5, 0.86), color: dyeOf(5) }, { shape: tasting, at: at(-2.6, -4.6), turn: heading(0.7, 0.7), color: dyeOf(1) },
+      { shape: woman, at: at(-1.6, 4.6), turn: heading(0.35, -0.93), color: dyeOf(8) }, { shape: child, at: at(-2.5, 3.7), turn: heading(0.5, -0.86), color: dyeOf(2), size: 0.62 },
+      ...[[1.6, 4.7], [2.5, 4]].map(([dx, dz], i) => ({ shape: bunch, at: at(dx!, dz!), turn: i * 1.9 })),
+    ] : [
+      { shape: table, at: at(-0.4, -3), turn: EAST - 0.16 }, { shape: seller, at: at(-2, -2.6), turn: EAST - 0.1, color: dyeOf(3) },
+      { shape: table, at: at(-1, 4.2), turn: EAST + 0.22 }, { shape: seller, at: at(-2.6, 3.8), turn: EAST + 0.3, color: dyeOf(7) },
+      { shape: sack, at: at(0.3, 0.9) }, { shape: grain, at: at(-0.9, 1.3) }, { shape: sack, at: at(-1.9, 0.5), size: 0.92 },
+      // Those who buy stand at the sides, so that the tables stay in view.
+      { shape: buyer, at: at(0.8, -6.1), turn: heading(-0.5, 0.86), color: dyeOf(5) }, { shape: tasting, at: at(0.9, 7.2), turn: heading(0.1, -1), color: dyeOf(1) },
+      { shape: woman, at: at(1.5, 5.6), turn: WEST - 0.5, color: dyeOf(8) }, { shape: child, at: at(2.1, 4.7), turn: WEST - 0.7, color: dyeOf(2), size: 0.62 },
+      { shape: man, at: at(-4.6, -5.6), turn: EAST + 0.6, color: dyeOf(6) }, { shape: woman, at: at(-5.4, -4.6), turn: EAST + 0.4, color: dyeOf(9) },
+      { shape: elder, at: at(-6.2, 1.4), turn: EAST, color: dyeOf(11) },
+      ...([[-4.4, -8], [-3.2, -8.3], [-3.7, 8.4]] as const).map(([dx, dz], i) => ({ shape: bunch, at: at(dx, dz), turn: i * 1.9 })),
+    ];
+    pieces.push(piece(['omer_new_grain'], [kit.still('the market of new grain', land, parts)]));
+  }
+  return pieces;
+}
+
+// ---------------------------------------------------------------------------
+// Rosh Hashanah
+// ---------------------------------------------------------------------------
+
+/** How long the straight horn is, and the way it points from the mouth. */
+const STRAIGHT_HORN = { length: 1.78, dir: v3(0, 0.2, 1) };
+
+/**
+ * The horn of a wild goat, straight, with the thick ridges of its growth. Gold covers its mouth, but not where
+ * the lips touch it. Rosh Hashanah 3:3 and 27a. Returns the middle of its open end.
+ */
+function drawStraightShofar(m: Model, mouth: V3): V3 {
+  const { length, dir } = STRAIGHT_HORN;
+  const rows = 34;
+  const cols = 10;
+  const radius = curve([[0, 0.036], [0.03, 0.026], [0.2, 0.04], [0.5, 0.066], [0.8, 0.096], [1, 0.116]]);
+  const pale = linear(0xc79a5c);
+  const dark = linear(0x3b2618);
+  m.take(WHITE);
+  m.within(along(mouth, dir), () => {
+    m.grid(rows + 2, cols, (i, j, o) => {
+      const inside = i > rows;
+      const t = inside ? (i === rows + 1 ? 1 : 0.84) : i / rows;
+      const a = ((j % cols) / cols) * TAU;
+      // The ridges stand out on the upper side of the horn.
+      const ridge = inside || t < 0.3 ? 0 : 0.17 * (i % 2) * (0.55 - 0.45 * Math.cos(a));
+      const r = radius(t) * (inside ? (i === rows + 1 ? 0.84 : 0.5) : 1 + ridge);
+      o.x = Math.sin(a) * r * 0.84;
+      o.y = t * length;
+      o.z = Math.cos(a) * r * 1.08;
+      [o.r, o.g, o.b] = inside ? shade(dark, 0.45) : shade(blend(pale, dark, smoothstep(t, 0.1, 0.75) * 0.8), i % 2 ? 1.2 : 0.78);
+    }, { closed: true });
+    m.inMetal(() => {
+      m.turned([[0.036, 0.09], [0.054, 0.1], [0.049, 0.13], [0.057, 0.36], [0.067, 0.38], [0.063, 0.41], [0.044, 0.42]], cols, { color: GOLD });
+    });
+  });
+  return mouth.clone().addScaledVector(dir.clone().normalize(), length);
+}
+
+function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const tent = isTent(era);
+  const pieces: Piece[] = [];
+  const [gx, gy, gz] = site.gateSteps;
+  const gate = ({
+    mishkan: 'mishkan_courtyard_pillars', shiloh: 'shiloh_stone_walls_curtains', bayis_rishon: 'azarah', bayis_sheni_ezra: 'sheni_ezras_nashim', bayis_sheni: 'sheni_nikanor_fifteen_steps',
+    bayis_shlishi: 'inner_gates',
+  } as const)[era];
+
+  // --- The shofar between two trumpets ------------------------------------------
+  {
+    const blower = kit.figure('straight shofar', 'near', { ...KOHEN, hair: GREY_HAIR, beard: 0.22 }, {
+      right: [-0.17, 3.07, 0.94], left: [0.15, 3.0, 0.62], nod: -0.1, curl: 1.3, palms: { right: [0.75, 0.65, 0], left: [-0.75, 0.65, 0] },
+      elbows: { right: [-1, -0.7, 0], left: [0.9, -0.9, 0] },
+    }, (m, { mouth }) => [drawStraightShofar(m, mouth)]);
+    // They hold the trumpets high, so that their sound passes over the head of the one in the middle.
+    const raised = v3(0, 0.62, 1);
+    const trumpeter = kit.figure('Kohen with a raised trumpet', 'close', KOHEN, { right: [-0.1, 3.46, 0.78], left: [0.12, 3.28, 0.52], nod: -0.46 }, (m, { mouth }) => {
+      drawTrumpet(m, mouth, raised, 'close', 1.5);
+      return [mouth.clone().addScaledVector(raised.clone().normalize(), 1.5)];
+    });
+    const men: Part[] = [{ shape: blower, at: [gx + 0.4, gy, gz], turn: EAST }];
+    for (const s of [-1, 1]) men.push({ shape: trumpeter, at: [gx - 0.3, gy, gz + s * 2.8], turn: EAST + s * 0.05 });
+    // The round is nine seconds. All three begin together, the trumpets end after three seconds, and the shofar goes on
+    // for three seconds more. The round starts near its end, so that the first picture shows what the Mishnah tells.
+    const births = (count: number): number[] => range(count).map((i) => ((9 - 5.2 + i * 0.55) / 9) % 1);
+    const sound = (i: number, dir: V3): Pick<Sound, 'from' | 'to'> => ({
+      from: tipsOf(men[i]!.shape)[0]!.clone().applyMatrix4(spotMatrix(men[i]!)), to: dir.clone().applyAxisAngle(UP, men[i]!.turn!),
+    });
+    const rings = soundRings(kit, [
+      { ...sound(0, STRAIGHT_HORN.dir), births: births(12), color: SHOFAR_SOUND, size: 0.9 },
+      ...[1, 2].map((i) => ({ ...sound(i, raised), births: births(6), color: TRUMPET_SOUND, size: 0.7 })),
+    ], 9, 4.5);
+    pieces.push(piece(['rh_blowers'], [kit.still('the shofar and two trumpets', 'avodah_chatzotzros', men), rings]));
+  }
+
+  // --- The Musaf ------------------------------------------------------------------
+  {
+    const { altar, loaves } = site;
+    const [, y] = loaves;
+    const east = altar.center[0] + altar.half;
+    const platform = choirPlaces(era, site)[0]![0];
+    // The animals stand between the altar and the platform of the Levi'im, and look to the altar.
+    const x = (east + platform) / 2;
+    const z = loaves[2];
+    const k = tent ? 0.8 : era === 'bayis_rishon' || era === 'bayis_shlishi' ? 1 : 0.85;
+    const bull = kit.shape('bull', () => model((m) => drawOx(m, linear(0x6b4229), false)));
+    const ram = kit.shape('ram', () => model((m) => drawLamb(m, 'near', linear(0xcdbb9b), 'ram')));
+    const goat = kit.shape('goat', () => model((m) => drawLamb(m, 'near', linear(0x5a4433), 'goat')));
+    const lamb = kit.shape('lamb:far', () => model((m) => drawLamb(m, 'far')));
+    const keeper = kit.figure('Kohen with a lamb', 'mid', KOHEN, { right: [-0.3, 1.72, 0.66], left: [0.34, 2.0, 0.6], nod: 0.35, lean: 0.12 });
+    const waiting = kit.figure('Kohen at rest', 'mid', KOHEN, { right: [-0.1, 1.95, 0.5], left: [0.12, 2.02, 0.52], nod: 0.12 });
+    const leading = kit.figure('Kohen who leads the bull', 'mid', KOHEN, { right: [-0.52, 1.95, -0.1], left: [0.36, 1.9, 0.5], turn: -0.3 }, (m, { right }) => {
+      const rope = linear(0xb39a63);
+      m.limb([right, right.clone().add(v3(-0.3, 0.06, -0.4)), right.clone().add(v3(-0.72, 0.3, -0.84))], [0.022], 3, rope);
+      m.limb([right, right.clone().add(v3(0.02, -0.5, 0.04)), right.clone().add(v3(0.06, -0.8, -0.02))], [0.022], 3, rope);
+    });
+    const at = (dx: number, dz: number): Vec3 => [x + dx * k, y, z + dz];
+    const parts: Part[] = [
+      ...choirParts(kit, era, site),
+      { shape: bull, at: at(0.2, -4.6), turn: WEST }, { shape: leading, at: [x + 0.2 * k - 4.2, y, z - 3.6], turn: WEST + 0.1 },
+      { shape: ram, at: at(3.2, -1.5), turn: WEST + 0.12, size: 1.36 }, { shape: goat, at: at(-2.4, -1.4), turn: WEST - 0.1, size: 1.24 },
+      { shape: waiting, at: at(0.7, -2.3), turn: WEST + 0.5 }, { shape: waiting, at: at(5, -2.4), turn: WEST },
+    ];
+    for (const [i, [dx, dz]] of ([[-2.9, 1], [-1.2, 0.5], [0.5, 0.9], [2.2, 0.6], [-2.1, 2.7], [-0.3, 2.5], [1.5, 2.6]] as const).entries()) {
+      parts.push({ shape: lamb, at: at(dx, dz), turn: WEST + Math.sin(i * 2.1) * 0.3, size: 0.94 + (i % 3) * 0.05 });
+    }
+    parts.push({ shape: keeper, at: at(-4.4, 2.2), turn: EAST - 0.1 }, { shape: keeper, at: at(3.9, 1.9), turn: WEST - 0.1 });
+    // In the model of the second Temple two trumpeters stand where the animals go.
+    const trumpeters = era === 'bayis_sheni' ? 10 : era === 'bayis_sheni_ezra' ? 5 : 0;
+    pieces.push(piece(['rh_musaf'], [kit.still('the Musaf of Rosh Hashanah', 'mizbeach_haolah', parts)], {
+      hides: trumpeters ? [-1, 1].map((s) => ({ name: `silver-${s}`, near: [6, y, s * trumpeters] as const })) : [],
+    }));
+  }
+
+  // --- The people ------------------------------------------------------------------
+  {
+    // Where they stand, the place from which the stage is seen, and how many there are.
+    const [box, floor, eye, count, gap] = ({
+      mishkan: [[-29, -11, -11, 9], 0.04, [-2.6, 8.4], 62, 1.5], shiloh: [[-29, -11, -11, 9], 0.04, [-2.6, 8.4], 62, 1.5],
+      bayis_rishon: [[40, 66, -19, 17], 0.05, [72, 12], 230, 1.45], bayis_sheni_ezra: [[44, 88, -24, 25], 6.04, [110, 17], 270, 1.7],
+      bayis_sheni: [[46, 90, -24, 25], 6.04, [112, 17], 270, 1.7], bayis_shlishi: [[116, 158, -31, 20], 0.02, [178, -18], 270, 1.7],
+    } as const)[era];
+    pieces.push(piece(['rh_people'], multitude(kit, gate, scatter(83, count, box, gap), floor, (px, pz) => heading(gx - px, gz - pz), eye, tent ? 12 : 16, tent ? 50 : 90)));
+  }
+  return pieces;
+}
+
+// ---------------------------------------------------------------------------
+// Chanukas HaBayis
+// ---------------------------------------------------------------------------
+
+/** A light ox for teams and herds, on the measures of `drawOx`. Its coat takes the colour of the copy. It looks to +Z. */
+function drawFarOx(m: Model): void {
+  const up = EAST;
+  const hide = m.take('dye');
+  const coat = (k: number) => (_: number, a: number, o: Corner): void => { [o.r, o.g, o.b] = shade(hide, k * lerp(0.56, 1.06, 0.5 + 0.5 * Math.cos(a))); };
+  m.loft([
+    { y: 2.16, z: -2.1, w: 0.2, d: 0.34, pitch: up }, { y: 1.97, z: -1.5, w: 0.6, d: 0.77, pitch: up }, { y: 1.88, z: 0.1, w: 0.66, d: 0.82, pitch: up },
+    { y: 2.02, z: 1.2, w: 0.47, d: 0.84, pitch: up }, { y: 2.56, z: 2.24, w: 0.2, d: 0.32, pitch: up * 0.76 },
+  ], 7, coat(1));
+  for (const s of [-1, 1]) for (const hind of [false, true]) {
+    const z = (hind ? -1.62 : 1.02) + (hind ? -s : s) * 0.14;
+    m.limb([v3(s * 0.36, 1.7, hind ? -1.6 : 1.02), v3(s * 0.36, 0.84, z), v3(s * 0.36, 0, z + 0.08)], [0.3, 0.135, 0.13], 4, (i) => (i === 2 ? linear(0x2a1d14) : shade(hide, 0.8)));
+  }
+  m.limb([v3(0, 2.4, -2.1), v3(0, 1.6, -2.36), v3(0.04, 0.7, -2.33)], [0.07, 0.05, 0.08], 3, (i) => (i === 2 ? linear(0x33231a) : shade(hide, 0.85)));
+  m.within(frame(0, 2.74, 2.28, 0, 0.62), () => {
+    m.loft([
+      { y: 0.02, z: -0.12, w: 0.2, d: 0.22, pitch: up }, { y: 0, z: 0.2, w: 0.235, d: 0.26, pitch: up }, { y: -0.07, z: 0.74, w: 0.16, d: 0.165, pitch: up },
+      { y: -0.08, z: 0.98, w: 0.09, d: 0.1, pitch: up }, { y: -0.08, z: 0.99, w: 0, pitch: up },
+    ], 6, (i, a, o) => { coat(i > 2 ? 0.45 : 1)(i, a, o); });
+    m.take(WHITE);
+    for (const s of [-1, 1]) m.limb([v3(s * 0.15, 0.17, -0.06), v3(s * 0.5, 0.36, -0.02), v3(s * 0.54, 0.74, 0.12)], [0.085, 0.06, 0.012], 3, (i) => shade(linear(0xcabb9a), 1 - i * 0.12));
+  });
+}
+
+/** Where the two oxen of a wagon go, in its own space. */
+const TEAM = [-1.08, 1.08].map((x) => v3(x, 0, 6.4));
+
+/** "Covered wagons", and two oxen for each. Bamidbar 7:3. The wagon goes to +Z, and its yoke lies on the necks of its team. */
+function drawWagon(m: Model): void {
+  const oak = linear(0x8f6a42);
+  const dark = linear(0x5b3d25);
+  m.take(WHITE);
+  m.box(0, 1.5, 0, 2.9, 0.26, 5, oak, 'Y');
+  for (const s of [-1, 1]) {
+    m.box(s * 1.42, 1.98, 0, 0.1, 0.72, 5.1, shade(oak, 0.92), 'y');
+    for (const z of [-1.5, 1.5]) m.within(frame(s * 1.78, 0.98, z).multiply(new THREE.Matrix4().makeRotationZ(EAST)), () => {
+      // A wheel of planks, with a rim and the end of the axle.
+      m.turned([[0, -0.2], [0.17, -0.2], [0.17, -0.07], [0.98, -0.07], [0.98, 0.07], [0.17, 0.07], [0.17, 0.2], [0, 0.2]], 10, {
+        color: (i, a) => shade(i > 2 && i < 5 ? dark : oak, 0.82 + 0.16 * Math.sin(a * 5 + i)),
+      });
+    });
+  }
+  for (const z of [-1.5, 1.5]) m.limb([v3(-1.7, 0.98, z), v3(1.7, 0.98, z)], [0.1], 4, dark);
+  m.limb([v3(0, 1.4, 2.4), v3(0, 2.72, 7.9)], [0.1, 0.075], 4, dark);
+  m.limb([v3(-1.7, 2.86, 7.95), v3(1.7, 2.86, 7.95)], [0.095], 5, dark, true);
+  // The cover lies on hoops and sinks a little between them. It hangs down at both ends.
+  const cloth = m.take('dye');
+  const arch = (j: number, k: number): readonly [number, number] => [-Math.cos((j / 10) * Math.PI) * 1.56 * k, 2.26 + Math.sin((j / 10) * Math.PI) * 1.86 * k];
+  m.grid(8, 10, (i, j, o) => {
+    const hoop = i % 2 ? 0.955 : 1;
+    [o.x, o.y] = arch(j, hoop);
+    o.z = lerp(-2.66, 2.66, i / 8);
+    [o.r, o.g, o.b] = shade(cloth, i % 2 ? 0.86 : 1.06);
+  }, { outward: UP });
+  for (const s of [-1, 1]) m.grid(1, 10, (i, j, o) => {
+    [o.x, o.y] = arch(j, 0.985);
+    if (!i) o.y = 2.0;
+    o.z = s * (2.62 - (j % 2) * 0.07);
+    [o.r, o.g, o.b] = shade(cloth, (j % 2 ? 0.66 : 0.92));
+  }, { outward: v3(0, 0, s) });
+  m.take(WHITE);
+}
+
+/** The poles of the Aron lie on the shoulders at this height, this far from its middle. */
+const POLES = { y: 2.93, x: 1.36, half: 3.7 };
+
+/**
+ * The Aron under its cover of pure blue, on its two poles. Bamidbar 4:5-6. The poles go along its breadth, which is
+ * one amah and a half, so that two men have room between them. Menachos 98b. It goes to +Z.
+ */
+function drawCoveredAron(m: Model): void {
+  m.inMetal(() => {
+    for (const s of [-1, 1]) m.limb([v3(s * POLES.x, POLES.y, -POLES.half), v3(s * POLES.x, POLES.y, POLES.half)], [0.085], 7, GOLD, true);
+  });
+  const blue = m.take(linear(0x2450a0));
+  // Half breadth, half depth and height of each row of the cloth. It lies over the two Cheruvim and falls to a hem.
+  const rows: readonly (readonly [y: number, w: number, d: number])[] = [
+    [-1.12, 1.47, 1.02], [-1.0, 1.46, 1.01], [-0.98, 1.46, 1.01], [-0.3, 1.39, 0.92], [0.42, 1.33, 0.85], [0.6, 1.22, 0.74], [0.86, 1.04, 0.5], [1.38, 0.94, 0.38], [1.6, 0.76, 0.22], [1.66, 0, 0],
+  ];
+  const cols = 32;
+  m.grid(rows.length - 1, cols, (i, j, o) => {
+    const [y, w, d] = rows[i]!;
+    const a = ((j % cols) / cols) * TAU;
+    // A rectangle with round corners.
+    const [s, c] = [Math.sin(a), Math.cos(a)];
+    const k = (Math.abs(s) ** 5 + Math.abs(c) ** 5) ** (-1 / 5);
+    const low = clamp((0.42 - y) / 1.5, 0, 1);
+    const fold = 1 + low * 0.055 * Math.cos(j * 2.36 + Math.sin(j * 1.3));
+    o.x = s * k * w * fold;
+    o.y = POLES.y + y + low * 0.04 * Math.sin(j * 1.9) - (y > 1.2 ? 0.16 * (1 - Math.abs(s) ** 0.7) : 0);
+    o.z = c * k * d * fold;
+    [o.r, o.g, o.b] = shade(i < 2 ? GOLD : blue, (i < 2 ? 0.8 : 1) * (1 + low * 0.42 * Math.cos(j * 2.36 + Math.sin(j * 1.3))));
+  }, { closed: true });
+  m.take(WHITE);
+}
+
+/**
+ * The Aron with the four who carry it. "They carry it face to face, with their backs to the outside and their faces to
+ * the inside." Rambam, Klei HaMikdash 2:13. So the two in front walk backwards.
+ */
+function aronParts(kit: Kit, garb: Garb, who: string): Part[] {
+  const bearer = (s: number): THREE.BufferGeometry => kit.figure(`bearer of the Aron ${who} ${s}`, 'close', { ...garb, beard: s > 0 ? 0.22 : 0.16, hair: s > 0 ? GREY_HAIR : BROWN_HAIR }, s > 0
+    ? { left: [0.36, 2.98, 0.62], right: [-0.2, 2.02, 0.6], nod: 0.14, turn: -0.12, elbows: { left: [1, -0.5, -0.1] } }
+    : { right: [-0.36, 2.98, 0.62], left: [0.2, 2.02, 0.6], nod: 0.14, turn: 0.12, elbows: { right: [-1, -0.5, -0.1] } });
+  const x = POLES.x - 0.31;
+  return [
+    { shape: kit.shape('Aron under its cloth', () => model(drawCoveredAron)), at: [0, 0, 0] },
+    ...[-1, 1].flatMap((s): Part[] => [{ shape: bearer(s), at: [s * x, 0, -2.72] }, { shape: bearer(-s), at: [s * x, 0, 2.72], turn: Math.PI }]),
+  ];
+}
+
+// --- The cloud ----------------------------------------------------------------
+
+/** One soft puff of a cloud. It goes along `drift` while it grows and fades, and then it begins again. */
+interface Puff {
+  at: V3;
+  /** Half its breadth, when half of its way is done. */
+  size: number;
+  drift: V3;
+  /** Golden light from within. */
+  glow: number;
+}
+
+/** A cloud in one draw call. Each puff is a card that turns to the eye, with the light of a round body. `pace` is 1 / the life of a puff. */
+function createCloudMaterial({ uTime }: Clock, sky: Kit['sky'], pace: number, albedo: RGB, thick: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    ...PREMULTIPLIED,
+    name: 'festival-cloud',
+    side: THREE.DoubleSide,
+    uniforms: { uTime, ...sky, uLook: { value: new THREE.Vector2(pace, thick) }, uAlbedo: { value: new THREE.Color(...albedo) } },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec2 uLook;
+      // The way of the puff and its place in the round; its size and its glow.
+      attribute vec4 aDrift;
+      attribute vec2 aPuff;
+      varying vec2 vPlace;
+      varying vec3 vPuff, vRight, vUp, vEye;
+      void main() {
+        float age = fract(uTime * uLook.x + aDrift.w);
+        float scale = length(modelMatrix[1].xyz);
+        vec3 centre = (modelMatrix * vec4(instanceMatrix[3].xyz + aDrift.xyz * age, 1.0)).xyz;
+        float size = aPuff.x * scale * (0.74 + 0.52 * age);
+        vEye = normalize(cameraPosition - centre);
+        vRight = normalize(vec3(vEye.z, 0.0, -vEye.x) + vec3(1e-5, 0.0, 0.0));
+        vUp = cross(vEye, vRight);
+        vPlace = position.xy;
+        vPuff = vec3(age, aDrift.w, aPuff.y);
+        vec3 p = centre + (vRight * position.x + vUp * position.y) * size;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        // The depth is that of the near side of the body, so that a wall behind its middle does not cut a straight line in it.
+        vec4 front = projectionMatrix * viewMatrix * vec4(p + vEye * size * 0.4, 1.0);
+        if (front.w > 0.1) gl_Position.z = front.z / front.w * gl_Position.w;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec2 uLook;
+      uniform vec3 uSunDirection, uSunRadiance, uAmbient, uAlbedo;
+      varying vec2 vPlace;
+      varying vec3 vPuff, vRight, vUp, vEye;
+      ${GLSL_NOISE}
+      void main() {
+        float r = length(vPlace);
+        if (r > 1.0) discard;
+        float seed = vPuff.y * 91.7;
+        vec2 q = vPlace * 1.55 + seed;
+        float slow = uTime * 0.045;
+        float n = tbFbm2(q + vec2(slow, -slow * 1.6)) - 0.5;
+        float fine = tbFbm2(q * 2.7 - vec2(slow * 2.0, slow) + n) - 0.5;
+        float body = 1.0 - r * r;
+        float cover = smoothstep(0.16, 0.86, body + n * 1.25 + fine * 0.5 * (1.2 - body));
+        float life = smoothstep(0.0, 0.24, vPuff.x) * smoothstep(1.0, 0.58, vPuff.x);
+        float alpha = cover * life * uLook.y * smoothstep(1.0, 0.86, r);
+        // A round body with lumps: the same noise bends its normal.
+        vec2 bend = vPlace * 0.95 + vec2(n, fine) * 1.3;
+        vec3 normal = normalize(vRight * bend.x + vUp * bend.y + vEye * (0.35 + 0.65 * body));
+        float wrap = clamp(dot(normal, uSunDirection) * 0.6 + 0.4, 0.0, 1.0);
+        vec3 light = uAmbient * (0.72 + 0.28 * normal.y) + uSunRadiance * 0.30 * wrap;
+        vec3 color = uAlbedo * light * (0.86 + fine * 0.5);
+        color += vec3(1.0, 0.69, 0.30) * vPuff.z * (0.35 + 1.2 * max(n + 0.35, 0.0)) * body;
+        gl_FragColor = vec4(color * alpha, alpha);
+        ${LIGHT_OUTPUT}
+      }`,
+  });
+}
+
+function cloud(kit: Kit, name: string, source: string, puffs: readonly Puff[], { pace, albedo = WHITE, thick = 0.8 }: { pace: number; albedo?: RGB; thick?: number }): THREE.InstancedMesh {
+  const card = kit.own(new THREE.PlaneGeometry(2, 2));
+  const drift = new Float32Array(puffs.length * 4);
+  const look = new Float32Array(puffs.length * 2);
+  const mesh = kit.own(new THREE.InstancedMesh(card, kit.own(createCloudMaterial(kit.clock, kit.sky, pace, albedo, thick)), puffs.length));
+  const reach = new THREE.Box3();
+  puffs.forEach((puff, i) => {
+    // Golden ratio steps spread the puffs evenly over the round.
+    drift.set([...puff.drift.toArray(), (i * 0.618034) % 1], i * 4);
+    look.set([puff.size, puff.glow], i * 2);
+    mesh.setMatrixAt(i, scratch.matrix.makeTranslation(puff.at.x, puff.at.y, puff.at.z));
+    const room = v3(1.3, 1.3, 1.3).multiplyScalar(puff.size);
+    for (const p of [puff.at, puff.at.clone().add(puff.drift)]) reach.union(new THREE.Box3(p.clone().sub(room), p.clone().add(room)));
+  });
+  card.setAttribute('aDrift', new THREE.InstancedBufferAttribute(drift, 4));
+  card.setAttribute('aPuff', new THREE.InstancedBufferAttribute(look, 2));
+  mesh.name = name;
+  mesh.renderOrder = 20;
+  // The shader moves and turns the cards, so their bounds are set by hand.
+  mesh.boundingBox = reach;
+  mesh.boundingSphere = reach.getBoundingSphere(new THREE.Sphere());
+  return tagSource(mesh, source);
+}
+
+// --- Fire from heaven -----------------------------------------------------------
+
+/** A stream of fire along a curve. It goes from the first point to the last. */
+interface FireStream {
+  way: readonly V3[];
+  /** Half its breadth at each share of the way. */
+  wide: (t: number) => number;
+  /** The share of the way over which it comes into being. */
+  rise: number;
+  seed: number;
+}
+
+/** How much broader the strip is than the fire, so that the glow has room. */
+const FIRE_ROOM = 3;
+
+function createFireStreamMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    ...PREMULTIPLIED,
+    name: 'festival-fire-stream',
+    side: THREE.DoubleSide,
+    uniforms: { uTime, uGlow },
+    vertexShader: /* glsl */ `
+      // The way the fire goes here; the side of the strip, its half breadth, the length so far and the strength.
+      attribute vec3 aWay;
+      attribute vec4 aFire;
+      attribute float aSeed;
+      varying vec4 vFire;
+      varying float vSeed;
+      void main() {
+        vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;
+        vec3 side = normalize(cross(normalize(mat3(modelMatrix) * aWay), normalize(cameraPosition - p)));
+        p += side * aFire.x * aFire.y * ${FIRE_ROOM.toFixed(1)} * length(modelMatrix[1].xyz);
+        vFire = aFire;
+        vSeed = aSeed;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uGlow;
+      varying vec4 vFire;
+      varying float vSeed;
+      ${GLSL_NOISE}
+      void main() {
+        float side = vFire.x * ${FIRE_ROOM.toFixed(1)};
+        // Places along the stream are measured in its own breadth, and they run with the fire.
+        float s = vFire.z - uTime * 1.5;
+        float x = side;
+        x += (tbNoise2(vec2(s * 0.33, vSeed)) - 0.5) * 0.9;
+        x += (tbNoise2(vec2(side * 1.1 + vSeed, s * 0.9)) - 0.5) * 0.85;
+        x += (tbNoise2(vec2(side * 2.9 - vSeed, s * 2.1)) - 0.5) * 0.4;
+        float inside = 1.0 - abs(x);
+        float tongues = tbNoise2(vec2(side * 1.6 + vSeed * 2.0, s * 0.55));
+        float body = smoothstep(0.0, 0.55, inside) * smoothstep(0.0, 0.35, vFire.w - 0.32 * tongues);
+        float heat = clamp(inside * 1.05 + 0.25 * (tongues - 0.5), 0.0, 1.0) * vFire.w;
+        vec3 light = mix(vec3(1.0, 0.12, 0.006), vec3(1.0, 0.29, 0.03), smoothstep(0.02, 0.42, heat));
+        light = mix(light, vec3(1.0, 0.60, 0.20), smoothstep(0.36, 0.9, heat));
+        light *= body * mix(0.9, 2.5, heat);
+        float halo = (exp(-1.5 * side * side) * 0.26 + exp(-1.35 * abs(side)) * 0.12) * smoothstep(${FIRE_ROOM.toFixed(1)}, 1.6, abs(side)) * vFire.w;
+        light += vec3(1.0, 0.50, 0.15) * halo * (0.35 + 0.65 * uGlow);
+        gl_FragColor = vec4(light, body * 0.78);
+        ${LIGHT_OUTPUT}
+      }`,
+  });
+}
+
+/** Streams of fire in one draw call. */
+function fireStreams(kit: Kit, name: string, source: string, streams: readonly FireStream[], rows = 40): THREE.Mesh {
+  const position: number[] = [];
+  const way: number[] = [];
+  const fire: number[] = [];
+  const seeds: number[] = [];
+  const index: number[] = [];
+  const reach = new THREE.Box3();
+  for (const { way: points, wide, rise, seed } of streams) {
+    const line = new THREE.CatmullRomCurve3([...points], false, 'centripetal');
+    const length = line.getLength();
+    let run = 0;
+    for (const i of range(rows + 1)) {
+      const t = i / rows;
+      const p = line.getPointAt(t);
+      const d = line.getTangentAt(t);
+      const w = wide(t);
+      if (i) run += length / rows / w;
+      const base = position.length / 3;
+      for (const s of [-1, 1]) {
+        position.push(...p.toArray());
+        way.push(...d.toArray());
+        fire.push(s, w, run, smoothstep(t, 0, rise));
+        seeds.push(seed);
+      }
+      if (i) index.push(base - 2, base - 1, base, base - 1, base + 1, base);
+      reach.union(new THREE.Box3().setFromCenterAndSize(p, v3(2, 2, 2).multiplyScalar(w * FIRE_ROOM)));
+    }
+  }
+  const g = kit.own(new THREE.BufferGeometry());
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('aWay', new THREE.Float32BufferAttribute(way, 3));
+  g.setAttribute('aFire', new THREE.Float32BufferAttribute(fire, 4));
+  g.setAttribute('aSeed', new THREE.Float32BufferAttribute(seeds, 1));
+  g.setIndex(index);
+  g.boundingBox = reach;
+  g.boundingSphere = reach.getBoundingSphere(new THREE.Sphere());
+  const mesh = new THREE.Mesh(g, kit.own(createFireStreamMaterial(kit.clock)));
+  mesh.name = name;
+  mesh.renderOrder = 21;
+  return tagSource(mesh, source);
+}
+
+// --- The herds ------------------------------------------------------------------
+
+const HIDES = [0x6b4229, 0x8a5a35, 0x3f2c20, 0xb08a5e, 0x9c7a55, 0x7a4a2c].map(linear);
+
+/** Light animals for herds. The coat of an ox is the colour of the copy. */
+const herd = (kit: Kit): Record<'ox' | 'ram' | 'goat' | 'lamb', THREE.BufferGeometry> => ({
+  ox: kit.shape('ox:far', () => model(drawFarOx)),
+  ram: kit.shape('ram:far', () => model((m) => drawLamb(m, 'far', linear(0xcdbb9b), 'ram'))),
+  goat: kit.shape('goat:far', () => model((m) => drawLamb(m, 'far', linear(0x5a4433), 'goat'))),
+  lamb: kit.shape('lamb:far', () => model((m) => drawLamb(m, 'far'))),
+});
+
+function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const tent = isTent(era);
+  const { man, elder, woman, child, praying, distant, hooded } = people(kit);
+  const { ox, ram, goat, lamb } = herd(kit);
+  const staffElder = elderWithStaff(kit);
+  const trumpet = choir(kit).trumpet;
+  const court = tent ? 'mishkan_courtyard_pillars' : era === 'bayis_rishon' || era === 'bayis_shlishi' ? 'outer_court_ritzpah' : 'sheni_ezras_nashim';
+  const pieces: Piece[] = [];
+
+  // --- What they bring ---------------------------------------------------------------
+  {
+    const [x, y, z] = site.dedication;
+    const at = (dx: number, dz: number): Vec3 => [x + dx, y, z + dz];
+    const driver = kit.figure('man who leads an ox', 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, {
+      right: [-0.52, 2.2, 0.3], left: [0.34, 1.95, 0.56], turn: -0.25,
+    });
+    const vessel = (gold: boolean): THREE.BufferGeometry => kit.figure(`Kohen with a vessel of ${gold ? 'gold' : 'silver'}`, 'mid', KOHEN, {
+      right: [-0.34, 2.12, 0.7], left: [0.34, 2.12, 0.7], nod: 0.08,
+    }, (m) => {
+      m.inMetal(() => m.within(frame(0, 2.02, 0.92), () => {
+        if (gold) m.turned([[0.16, 0], [0.2, 0.03], [0.1, 0.1], [0.3, 0.22], [0.46, 0.5], [0.4, 0.46], [0, 0.24]], 12, { color: GOLD });
+        else drawJug(m, 'mid', SILVER, 1.35);
+      }));
+    });
+
+    /** The Aron and those who go with it. They go to the west, slowly. Everything is given in the space of the march, which looks to +Z. */
+    const march = (garb: Garb, who: string, others: readonly Part[]): void => {
+      const way = 5;
+      const parts = [...aronParts(kit, garb, who), ...others];
+      const mesh = kit.still('the Aron on its way', 'aron_habris', parts, false);
+      mesh.geometry.computeBoundingBox();
+      mesh.geometry.boundingBox!.expandByVector(v3(0, 0, way));
+      mesh.geometry.boundingSphere = mesh.geometry.boundingBox!.getBoundingSphere(new THREE.Sphere());
+      const all = new THREE.Group();
+      all.name = 'the march';
+      all.rotation.y = WEST;
+      all.add(mesh, kit.patchesAt(parts.map(({ at: p }) => toV3(p))), kit.patchesAt([v3(0, 0, 0)], 1.9));
+      pieces.push(piece(['dedication_procession'], [all], {
+        update: (_, since) => {
+          const gone = way * (1 - Math.exp(-since / 14));
+          all.position.set(x - gone, y + 0.03 * Math.abs(Math.sin(gone * 2.7)), z);
+        },
+      }));
+    };
+    /** Those who stand along the way and look to what comes. */
+    const watching = (box: readonly [number, number, number, number], count: number, full: number, eye: readonly [number, number]): void => {
+      pieces.push(piece(['dedication_procession'], multitude(kit, court, scatter(61, count, box, tent ? 1.5 : 1.6), y, (px, pz) => heading(x - 1 - px, (z - pz) * 1.6), eye, full, count - full)));
+    };
+
+    if (era === 'mishkan') {
+      const wagon = kit.shape('covered wagon', () => model(drawWagon));
+      const covers = [0x3d5f96, 0x73385a, 0xa2403a, 0xcbb88f, 0x3d5f96, 0xa2403a].map(linear);
+      const wagons = range(6).map((i): Spot => ({ at: at(8.5 + (i >> 1) * 12.5, i % 2 ? 4.7 : -4.7), turn: WEST, color: covers[i]! }));
+      const oxen = wagons.flatMap((spot, i) => TEAM.map((place, k): Spot => ({
+        at: place.clone().applyMatrix4(spotMatrix(spot)).toArray(), turn: WEST + Math.sin(i * 2.3 + k) * 0.03, color: HIDES[(i * 2 + k) % 6]!, size: 0.98 + ((i * 2 + k) % 3) * 0.02,
+      })));
+      const levi = kit.figure('Levi at rest', 'mid', LEVI, { right: [-0.1, 1.95, 0.5], left: [0.12, 2.02, 0.52], nod: 0.06 });
+      const leader = kit.figure('leader who gives out the wagons', 'mid', { robe: LINEN, band: PURPLE, mantle: linear(0x6e4a35), sash: PURPLE, hat: 'turban', beard: 0.3, hair: GREY_HAIR, sleeve: 0.15 }, {
+        right: [-0.72, 2.6, 0.72], left: [0.2, 2.02, 0.56], elbows: { right: [-1, -0.4, 0] },
+      });
+      const parts: Part[] = [{ shape: leader, at: at(-4.6, 0.4), turn: EAST }];
+      for (const [i, dz] of [-6.4, -4.2, 3.6, 5.8].entries()) parts.push({ shape: levi, at: at(-5.6 - (i % 2) * 0.7, dz), turn: EAST - dz * 0.03 });
+      // "A wagon for two princes, and an ox for each." Each prince walks beside his own ox.
+      wagons.forEach((spot, i) => TEAM.forEach((place, k) => parts.push({
+        shape: staffElder, at: place.clone().add(v3(k ? 1.75 : -1.75, 0, 1.5)).applyMatrix4(spotMatrix(spot)).toArray(), turn: WEST + Math.sin(i * 3.7 + k * 2) * 0.1, color: dyeOf(i * 2 + k),
+      })));
+      pieces.push(piece(['dedication_procession'], [
+        kit.many('six covered wagons', 'mishkan_kerashim_coverings', wagon, wagons), kit.many('twelve oxen', 'mishkan_courtyard_pillars', ox, oxen),
+        kit.still('the twelve princes', 'mishkan_courtyard_pillars', parts),
+      ]));
+    } else if (era === 'shiloh') {
+      march(LEVI, 'Levi', [{ shape: trumpet, at: [-1.4, 0, 7.6] }, { shape: trumpet, at: [1.4, 0, 7.9] }]);
+      watching([-40, -12, -11, -4.6], 34, 12, [-30, 15]);
+    } else if (era === 'bayis_rishon') {
+      const king = kit.figure('king before the Aron', 'mid', KING, { right: [-0.5, 2.35, 0.8], left: [0.5, 2.35, 0.8], lean: 0.1, nod: 0.12 });
+      march(KOHEN, 'Kohen', [{ shape: trumpet, at: [-1.4, 0, 8.4] }, { shape: trumpet, at: [1.4, 0, 8.8] }]);
+      const parts: Part[] = [{ shape: king, at: at(-4.2, -5.2), turn: heading(4, 5) }];
+      for (const [i, [dx, dz]] of ([[-7.4, -5.8], [-6, -7.6], [-2.6, -7.4], [-9.4, -4.6]] as const).entries()) parts.push({ shape: staffElder, at: at(dx, dz), turn: heading(1 - dx, -dz), color: dyeOf(i * 2 + 1) });
+      // "They offered sheep and cattle that could not be counted."
+      for (const [i, [dx, dz]] of ([[-19.6, -2.4], [-18.4, 1.4], [-23.6, -0.6]] as const).entries()) parts.push({ shape: ox, at: at(dx, dz), turn: WEST + Math.sin(i * 2) * 0.1, color: HIDES[i]! });
+      for (const [i, [dx, dz]] of ([[-14.6, -3.4], [-15.2, 2.9], [-13.6, 4.2], [-16.4, 4.4], [-14.4, -5]] as const).entries()) parts.push({ shape: lamb, at: at(dx, dz), turn: WEST + Math.sin(i * 2.9) * 0.25 });
+      parts.push({ shape: driver, at: at(-16.6, -0.6), turn: WEST, color: dyeOf(4) }, { shape: driver, at: at(-21.6, 2.6), turn: WEST, color: dyeOf(7) });
+      pieces.push(piece(['dedication_procession'], [kit.still('the king, the elders, sheep and cattle', court, parts)]));
+      watching([x - 22, x + 12, -22, -10], 24, 3, [70, 13]);
+    } else if (era === 'bayis_sheni_ezra') {
+      const parts: Part[] = [];
+      for (const [i, [dx, dz]] of ([[-2, 1.5], [-2.6, -1.5], [2.4, 1.6], [1.9, -1.5]] as const).entries()) parts.push({ shape: vessel(i % 3 === 0), at: at(dx, dz), turn: WEST });
+      for (const [i, [dx, dz]] of ([[6, 0.2], [-8, -4.8], [-13, -4.4], [-11, -7.8]] as const).entries()) parts.push({ shape: ox, at: at(dx, dz), turn: WEST + Math.sin(i * 2.2) * 0.1, color: HIDES[i + 1]! });
+      for (const [i, [dx, dz]] of ([[-7, 2], [-9.2, 3.4], [-8.4, 0.2]] as const).entries()) parts.push({ shape: ram, at: at(dx, dz), turn: WEST + Math.sin(i * 1.7) * 0.2, size: 1.36 });
+      for (const [i, [dx, dz]] of ([[-12.4, 3.2], [-14, 1.6], [-13, 0], [-15.4, 3.6], [-11.4, 1.6]] as const).entries()) parts.push({ shape: lamb, at: at(dx, dz), turn: WEST + Math.sin(i * 2.4) * 0.3 });
+      // "Twelve goats for all Israel, as the number of the tribes of Israel."
+      for (const i of range(12)) parts.push({ shape: goat, at: at(-1.6 + (i % 6) * 1.7 + (i > 5 ? 0.6 : 0), i > 5 ? -6.2 : -4.5), turn: WEST + Math.sin(i * 3.1) * 0.22, size: 1.2 });
+      for (const [i, [dx, dz]] of ([[3.6, -2], [-10, -2.9], [-10.8, 4.6], [9.6, -5.4]] as const).entries()) parts.push({ shape: driver, at: at(dx, dz), turn: WEST, color: dyeOf(i * 3) });
+      pieces.push(piece(['dedication_procession'], [kit.still('vessels and offerings', 'ezra_foundation_tears_joy', parts)]));
+      watching([x - 24, x + 9, -20, -9], 34, 4, [153, 15]);
+    } else if (era === 'bayis_sheni') {
+      const carrying = kit.figure('lamb bearer', 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, { right: [-0.24, 2.32, 0.42], left: [0.24, 2.32, 0.42] }, (m) => { drawCarriedLamb(m); });
+      const parts: Part[] = [];
+      range(10).forEach((i) => {
+        const [dx, dz] = [-(i >> 1) * 6.2 + (i % 2) * 0.5, i % 2 ? 1.6 : -1.5];
+        parts.push({ shape: ox, at: at(dx, dz), turn: WEST + Math.sin(i * 2.6) * 0.05, color: HIDES[(i * 5 + 2) % 6]! });
+        if (i % 2) parts.push({ shape: driver, at: at(dx - 2.4, dz + 1.7), turn: WEST, color: dyeOf(i) });
+      });
+      for (const [i, [dx, dz]] of ([[4.6, 4.4], [2, 5.4], [6.6, 1.8], [-3.6, 6.4]] as const).entries()) parts.push({ shape: carrying, at: at(dx, dz), turn: WEST + 0.1, color: dyeOf(i * 3 + 2) });
+      pieces.push(piece(['dedication_procession'], [kit.still('oxen for the House', 'herod_vs_ezra_renovation', parts)]));
+      watching([x - 30, x + 10, -19, -5.5], 64, 10, [155, 16]);
+    } else {
+      const bull = kit.shape('bull', () => model((m) => drawOx(m, linear(0x6b4229), false)));
+      const nearRam = kit.shape('ram', () => model((m) => drawLamb(m, 'near', linear(0xcdbb9b), 'ram')));
+      const nearGoat = kit.shape('goat', () => model((m) => drawLamb(m, 'near', linear(0x5a4433), 'goat')));
+      const waiting = kit.figure('Kohen at rest', 'mid', KOHEN, { right: [-0.1, 1.95, 0.5], left: [0.12, 2.02, 0.52], nod: 0.12 });
+      const keeper = kit.figure('Kohen with a lamb', 'mid', KOHEN, { right: [-0.3, 1.72, 0.66], left: [0.34, 2.0, 0.6], nod: 0.35, lean: 0.12 });
+      const bowl = kit.figure('Kohen with a golden bowl', 'mid', KOHEN, { right: [-0.16, 2.25, 0.76], left: [0.4, 1.9, 0.4], nod: 0.12 }, (m, { right }) => {
+        m.within(frame(right.x, right.y + 0.1, right.z + 0.08), () => m.inMetal(() => m.turned([[0, -0.36], [0.11, -0.22], [0.25, -0.02], [0.335, 0.12], [0.285, 0.08], [0, -0.1]], 9, { color: GOLD })));
+      });
+      pieces.push(piece(['dedication_procession'], [kit.still('the offerings of the seven days', 'mizbeach_haolah', [
+        { shape: bull, at: at(1.4, -2), turn: WEST + 0.08 }, { shape: waiting, at: at(-2.6, -3.1), turn: EAST + 0.25 }, { shape: bowl, at: at(-3.4, -0.6), turn: EAST - 0.3 },
+        { shape: nearGoat, at: at(-0.2, 1.9), turn: WEST + 0.2, size: 1.24 }, { shape: keeper, at: at(1.3, 1.7), turn: WEST - 0.1 },
+        { shape: nearRam, at: at(4.2, 2.2), turn: WEST - 0.12, size: 1.36 }, { shape: keeper, at: at(5.8, 2), turn: WEST },
+        { shape: waiting, at: at(2.4, -4.4), turn: SOUTH + 0.2 }, { shape: waiting, at: at(5.2, -3.4), turn: WEST },
+      ])]));
+    }
+  }
+
+  // --- The cloud -----------------------------------------------------------------------
+  if (era === 'bayis_sheni') {
+    const rand = randomFrom(29);
+    pieces.push(piece(['dedication_cloud'], [cloud(kit, 'clouds of rain', 'sheni_lion_sanctuary', range(38).map(() => ({
+      at: v3(lerp(-420, 10, rand()), lerp(150, 250, rand()), lerp(-260, 260, rand())), size: lerp(34, 62, rand()), drift: v3(lerp(50, 80, rand()), lerp(0, 14, rand()), lerp(-14, 14, rand())), glow: 0,
+    })), { pace: 1 / 40, albedo: [0.62, 0.65, 0.72], thick: 0.7 })]));
+  } else if (era !== 'bayis_sheni_ezra') {
+    const rand = randomFrom(17);
+    const between = (a: number, b: number): number => lerp(a, b, rand());
+    const puffs: Puff[] = [];
+    if (tent) {
+      const [x1] = site.doorway;
+      for (const i of range(26)) puffs.push({
+        at: v3(x1 + 1 - i * 1.2 + between(-1, 1), between(8, 12), between(-4.6, 4.6)), size: between(4.4, 6.6), drift: v3(between(-2, 2), between(2.4, 4.4), between(-2, 2)), glow: between(0.12, 0.3),
+      });
+      for (const i of range(16)) puffs.push({
+        at: v3(x1 + between(-0.4, 1.4), between(1, 7.6), between(-3.6, 3.6)), size: between(2.4, 4), drift: v3(between(3, 6), between(0.4, 2), between(-2, 2)), glow: i % 2 ? 0.75 : 0.3,
+      });
+    } else {
+      const x1 = site.blessing[0] - 8;
+      const floor = era === 'bayis_rishon' ? 3 : 9;
+      for (const i of range(16)) puffs.push({
+        at: v3(x1 + between(-3, 3), floor + between(1, 18), between(-5, 5)), size: between(5, 7.5), drift: v3(between(5, 9), between(0.5, 3), between(-2.5, 2.5)), glow: i % 2 ? 0.95 : 0.6,
+      });
+      for (const _ of range(16)) puffs.push({
+        at: v3(x1 + between(5, 11), floor + between(-3, 6), between(-10, 10)), size: between(4.6, 7.6), drift: v3(between(5, 10), between(-1.5, 1.5), between(-6, 6)), glow: between(0.1, 0.35),
+      });
+      for (const _ of range(12)) puffs.push({
+        at: v3(x1 + between(4, 8), floor + between(12, 22), between(-7, 7)), size: between(5.4, 8.4), drift: v3(between(2, 6), between(6, 12), between(-4, 4)), glow: between(0.12, 0.35),
+      });
+    }
+    pieces.push(piece(['dedication_cloud'], [cloud(kit, 'the cloud', tent ? 'mishkan_kerashim_coverings' : 'ulam', puffs, { pace: 1 / 13 })]));
+  }
+
+  // --- Those who sing and blow trumpets, and those who weep ----------------------------------
+  if (era === 'bayis_rishon') {
+    const simple = kit.shape('one of a hundred and twenty', () => model((m) => {
+      m.alive = 1;
+      const robe = m.take(LINEN);
+      m.loft([{ y: 0, w: 0.46, d: 0.4 }, { y: 1.95, w: 0.36, d: 0.28 }, { y: 2.62, w: 0.45, d: 0.3 }, { y: 2.95, w: 0.16 }], 4, (i, _, o) => { [o.r, o.g, o.b] = shade(robe, i ? 1 : 0.72); });
+      m.loft([{ y: 2.9, w: 0.17 }, { y: 3.16, w: 0.19 }, { y: 3.62, w: 0 }], 4, (i, a, o) => { [o.r, o.g, o.b] = i < 2 && Math.cos(a) > 0.3 ? shade(SKIN, 0.9) : shade(robe, i ? 1.05 : 0.5); });
+      m.inMetal(() => { m.limb([v3(0, 3.08, 0.2), v3(0, 3.26, 1.6)], [0.03, 0.15], 3, SILVER); });
+      m.take(WHITE);
+    }));
+    // "With them were a hundred and twenty Kohanim who blew trumpets", east of the altar. Divrei HaYamim II 5:12.
+    const eye = [26, -34] as const;
+    const places = [-1, 1].flatMap((s) => range(60).map((i): Vec3 => [2.6 + (i % 5) * 2.6, site.loaves[1], s * (8.6 + Math.floor(i / 5) * 2.35)]))
+      .sort((a, b) => Math.hypot(a[0] - eye[0], a[2] - eye[1]) - Math.hypot(b[0] - eye[0], b[2] - eye[1]));
+    /** So many of them stand near enough to show their hands. */
+    const near = 2;
+    const blower = kit.figure('chatzotzros', 'far', KOHEN, { right: [-0.1, 2.98, 0.9], left: [0.12, 2.9, 0.62], nod: -0.1 }, (m, { mouth }) => { drawTrumpet(m, mouth, v3(0, 0.14, 1), 'far', 1.4); });
+    const { singer, distant: voice, harp } = choir(kit);
+    const levites = choirPlaces(era, site).map((place, i): Part => ({ shape: i < 2 ? [harp, singer][i]! : voice, at: place, turn: WEST + Math.sin(i * 1.9) * 0.12 }));
+    pieces.push(piece(['dedication_singers'], [
+      kit.still('Levi’im and Kohanim before the House', 'leviim_choir', [...levites, ...places.slice(0, near).map((place, i): Part => ({ shape: blower, at: place, turn: WEST + Math.sin(i * 2.3) * 0.06 }))]),
+      kit.many('a hundred and twenty trumpets', 'avodah_chatzotzros', simple, places.slice(near).map((place, i) => ({ at: place, turn: WEST + Math.sin(i * 2.3) * 0.06 }))),
+    ], { hides: [-1, 1].map((s) => ({ name: `silver-${s}`, near: [13, 0.1, s * 7] as const })) }));
+  } else if (era === 'bayis_sheni_ezra') {
+    // "Many of the old men, who had seen the first House, wept aloud, and many shouted for joy." Ezra 3:12.
+    const weeping = kit.figure('old man who weeps', 'far', { robe: linear(0xcfc3ab), mantle: 'dye', hat: 'scarf', hatTint: LINEN, hair: linear(0xd2cdc4), beard: 0.26, sleeve: 0.14 }, {
+      right: [-0.1, 3.0, 0.36], left: [0.12, 2.96, 0.38], nod: 0.5, lean: 0.14,
+    });
+    const places = scatter(37, 26, [14.6, 23.4, -27, -9.6], 1.5);
+    const parts = places.map(([px, pz], i): Part => ({
+      shape: i % 5 < 2 ? weeping : i % 5 === 4 ? elder : praying, at: [px, 13.54, pz], turn: i % 5 < 2 ? heading(0.4, -1) + Math.sin(i * 1.7) * 0.5 : WEST + Math.sin(i * 2.1) * 0.35, color: dyeOf(i), size: 0.95 + ((i * 0.37) % 1) * 0.08,
+    }));
+    pieces.push(piece(['dedication_singers'], [kit.still('those who weep and those who rejoice', 'ezra_foundation_tears_joy', [...choirParts(kit, era, site), ...parts])]));
+  }
+
+  // --- The fire ------------------------------------------------------------------------------
+  {
+    const { altar } = site;
+    const [ax, , az] = altar.center;
+    const top = altar.top + (era === 'bayis_shlishi' ? 0 : 0);
+    // The pile of wood of the model.
+    const [px, pz, r] = ({
+      mishkan: [ax, az, 1.2], shiloh: [ax, az, 1.2], bayis_rishon: [ax, 2.2, 4.4], bayis_sheni_ezra: [ax + 2, 4.9, 3.6], bayis_sheni: [ax + 2, 6.6, 3.6], bayis_shlishi: [7, 0, 4],
+    } as const)[era];
+    const high = tent ? 0.9 : 3.2;
+    const flames = kit.flames(range(tent ? 6 : 9).map((i) => {
+      const a = i * 2.4;
+      const d = r * Math.sqrt((i + 0.3) / (tent ? 6 : 9));
+      return { at: v3(px + Math.cos(a) * d, top + high * (1 - 0.6 * (d / r) ** 2), pz + Math.sin(a) * d), size: (tent ? 1.5 : 4.2) * (1.25 - 0.4 * (d / r)), broad: 1.3, glow: 0.5 };
+    }), 9);
+    const meshes: THREE.Object3D[] = [flames.mesh];
+    const lamps: Lamp[] = [{ at: v3(px, top + (tent ? 3 : 8), pz), color: 0xff9a45, power: tent ? 14 : 46, seed: 3 }];
+    if (era === 'mishkan') {
+      const door = site.doorway[0];
+      // "Fire came out from before Hashem, and consumed the burnt offering on the altar." Vayikra 9:24.
+      meshes.push(fireStreams(kit, 'fire from before Hashem', 'mishkan_bronze_altar', [0, 1, 2].map((k) => ({
+        way: [[door - 0.6, 4.4, 0], [door + 6, 6 + k * 0.5, (k - 1) * 0.8], [door + 17, 7.4 - k * 0.3, (1 - k) * 1.1], [px - 11, 6.6 + k * 0.3, (k - 1) * 0.7], [px - 3, 4.8, (1 - k) * 0.3], [px, top + 0.8, 0]].map(toV3),
+        wide: (t: number) => (k ? 0.42 : 0.8) * (0.7 + 0.5 * Math.sin(t * Math.PI)), rise: 0.06, seed: 3 + k * 5,
+      }))));
+    } else if (era === 'bayis_rishon' || era === 'bayis_shlishi') {
+      // "The fire came down from heaven." Divrei HaYamim II 7:1.
+      meshes.push(fireStreams(kit, 'fire from heaven', 'mizbeach_haolah', [0, 1, 2].map((k) => ({
+        way: range(7).map((i) => v3(px + (6 - i) * 0.55 + Math.sin(i * 1.4 + k * 2.1) * (k ? 1.5 : 0.5), top + 2 + (6 - i) ** 1.35 * 9.4, pz + Math.cos(i * 1.2 + k * 2.1) * (k ? 1.5 : 0.5))),
+        wide: (t: number) => (k ? 0.85 : 1.9) * lerp(1.15, 1, t) * (1 + 0.5 * bell(t, 1, 0.12)), rise: 0.35, seed: 2 + k * 7,
+      })), 56));
+    }
+    if (era === 'shiloh' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni') {
+      const feeding = kit.figure('Kohen with wood for the altar', tent ? 'far' : 'mid', KOHEN, { right: [-0.3, 2.1, 0.72], left: [0.32, 2.16, 0.74], nod: 0.14 }, (m) => {
+        for (const [i, [dy, dz]] of ([[2.2, 0.86], [2.22, 1.08], [2.4, 0.97]] as const).entries()) m.limb([v3(-0.95, dy, dz), v3(0.95, dy + 0.04, dz)], [0.11, 0.1], 5, shade(WOOD, 0.85 + i * 0.16), true);
+      });
+      const ring = tent ? [] : [[r + 3.4, -1.2], [1.2, -r - 3.6], [-r - 3.2, -2.4]] as const;
+      const parts = tent
+        ? [{ shape: feeding, at: [ax + 4.4, 0.04, 3.4] as const, turn: heading(-4.4, -3.4) }, { shape: feeding, at: [ax + 5.4, 0.04, -1.6] as const, turn: WEST + 0.1 }]
+        : ring.map(([dx, dz]): Part => ({ shape: feeding, at: [px + dx, top, pz + dz], turn: heading(-dx, -dz) }));
+      meshes.push(kit.still('Kohanim who bring wood', 'avodah_mizbeach', parts));
+    }
+    pieces.push(piece(['dedication_fire'], meshes, { lamps }));
+  }
+
+  // --- The people who bow ------------------------------------------------------------------------
+  {
+    const bowing = kit.shape('bowing', () => model((m) => sculptBowing(m, { robe: 'dye', hat: 'scarf', hatTint: LINEN })));
+    const priest = kit.shape('bowing Kohen', () => model((m) => sculptBowing(m, KOHEN)));
+    type Field = readonly [box: readonly [number, number, number, number], y: number, count: number, priests?: boolean];
+    const second: readonly Field[] = [[[14.8, 23, -46, -27], 13.54, era === 'bayis_sheni' ? 13 : 9], [[-4, 8, -42, -22], 16.04, era === 'bayis_sheni' ? 8 : 6, true]];
+    const fields: Record<TempleEraId, readonly Field[]> = {
+      mishkan: [[[-54, -43, -18, 18], 0.04, 16]], shiloh: [[[-54, -43, -18, 18], 0.04, 16]], bayis_sheni: second, bayis_sheni_ezra: second,
+      bayis_rishon: [[[3, 15, -44, -6], 0.06, 11], [[-46, -26, -34, -10], 0.06, 5, true]],
+      bayis_shlishi: [[[17, 30, -24, -4], 4, 12], [[-38.6, -21, -38, -14], 4, 8, true]],
+    };
+    const parts = fields[era].flatMap(([box, y, count, priests], n) => scatter(71 + n * 5, count, box, 3).map(([bx, bz], i): Part => ({
+      shape: priests ? priest : bowing, at: [bx, y, bz], turn: (n ? heading(site.altar.center[0] - bx, -bz) : WEST) + Math.sin(i * 3.1) * 0.1, color: dyeOf(i + n * 4),
+    })));
+    pieces.push(piece(['dedication_people'], [kit.still('people who fall on their faces', tent ? 'mishkan_courtyard_pillars' : 'azarah', parts)], { unless: ['dedication_singers'] }));
+  }
+
+  // --- The feast --------------------------------------------------------------------------------------
+  {
+    const [x, y, z] = site.freedom;
+    const at = (dx: number, dz: number): Vec3 => [x + dx, y, z + dz];
+    const guest = guestAtTable(kit);
+    const cheer = kit.figure('guest with a cup', 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, { right: [-0.36, 3.2, 0.7], left: [0.4, 1.75, 0.5], nod: -0.08 }, (m, { right }) => drawCup(m, right.clone().add(v3(0, 0.06, 0.05))));
+    if (era === 'mishkan') {
+      const gifts = kit.shape('gifts of the twelve princes', () => model((m) => {
+        const oak = linear(0x86603a);
+        const cloth = linear(0xe3d9c2);
+        m.take(WHITE);
+        // Two long boards with a cloth, one behind the other.
+        for (const [k, dz] of [-1.3, 1.3].entries()) {
+          m.box(0, 0.72 + k * -0.22, dz, 13.4, 0.1, 1.9, cloth, 'y');
+          for (const d of [-1, 1]) m.box(0, 0.5 - k * 0.1, dz + d * 0.94, 13.4, 0.5 - k * 0.16, 0.04, shade(cloth, 0.86), d < 0 ? 'Z' : 'z');
+          for (const s of [-1, 1]) m.box(s * 6.2, 0.34 - k * 0.1, dz, 0.2, 0.68 - k * 0.2, 1.5, oak, 'yY');
+        }
+        const flour = linear(0xefe6d0);
+        for (const i of range(12)) {
+          const [gx, gz, gy] = [((i % 6) - 2.5) * 2.2, i < 6 ? -1.3 : 1.3, i < 6 ? 0.77 : 0.55];
+          m.within(frame(gx, gy, gz), () => {
+            // A dish of 130 shekel and a basin of 70, full of flour with oil, and a golden spoon full of incense.
+            m.inMetal(() => {
+              m.within(frame(-0.45, 0, -0.1), () => m.turned([[0.24, 0], [0.3, 0.06], [0.52, 0.17], [0.46, 0.13]], 10, { color: SILVER }));
+              m.within(frame(0.42, 0, -0.28), () => m.turned([[0.15, 0], [0.28, 0.12], [0.33, 0.32], [0.28, 0.27]], 9, { color: SILVER }));
+              m.within(frame(0.36, 0.06, 0.5, EAST), () => {
+                m.turned([[0.05, -0.04], [0.13, 0.04], [0.1, 0.03]], 7, { color: GOLD });
+                m.limb([v3(0, 0.02, 0.1), v3(0, 0.05, 0.62)], [0.03, 0.022], 4, GOLD, true);
+              });
+            });
+            m.take(flour);
+            m.ball(v3(-0.45, 0.1, -0.1), v3(0.42, 0.14, 0.42), flour, 8, 2);
+            m.ball(v3(0.42, 0.22, -0.28), v3(0.26, 0.12, 0.26), flour, 7, 2);
+            m.take(WHITE);
+          });
+        }
+      }));
+      const parts: Part[] = [{ shape: gifts, at: at(0, 0), turn: EAST }];
+      for (const i of range(12)) parts.push({ shape: staffElder, at: at(-3.4 - (i % 2) * 1.5, (i - 5.5) * 1.15), turn: EAST + (5.5 - i) * 0.02, color: dyeOf(i) });
+      for (const [i, [shape, dx, dz, size]] of ([[ox, -3, -10, 1], [ram, -0.2, -8.6, 1.3], [lamb, 0.6, -7.2, 1], [goat, 1.8, -8.8, 1.2]] as const).entries()) parts.push({ shape, at: at(dx, dz), turn: EAST + 0.3 + i * 0.1, size, color: HIDES[0]! });
+      pieces.push(piece(['dedication_feast'], [kit.still('the gifts of the princes', 'mishkan_bronze_altar', parts)]));
+    } else {
+      const table = laidTable(kit, 'far');
+      // Where a choir and a hundred and twenty trumpets stand as well, the feast is smaller, so that the whole event stays light.
+      const small = era === 'bayis_rishon' || era === 'bayis_sheni_ezra';
+      const tables: readonly (readonly [number, number])[] = tent ? [[-1, -3.6], [-1, 3.8]] : small ? [[-1, 0], [-2.4, -8]] : [[-1, 0], [-2.4, -8], [-2.4, 8]];
+      const parts: Part[] = [];
+      tables.forEach(([dx, dz], k) => {
+        parts.push({ shape: table, at: at(dx, dz), turn: EAST });
+        for (const [i, d] of [-2, 0, 2].entries()) if (k || i !== 1 || era !== 'bayis_rishon') parts.push({ shape: guest, at: at(dx - 1.75, dz + d), turn: EAST + (1 - i) * 0.1, color: dyeOf(k * 5 + i * 2) });
+        parts.push({ shape: guest, at: at(dx + 1.75, dz + (k % 2 ? 1.4 : -1.5)), turn: WEST, color: dyeOf(k * 3 + 8) });
+      });
+      if (era === 'bayis_rishon') parts.push({ shape: kit.figure('king with a cup', 'mid', KING, { right: [-0.36, 3.2, 0.7], left: [0.4, 1.9, 0.56], nod: -0.06 }, (m, { right }) => drawCup(m, right.clone().add(v3(0, 0.06, 0.05)))), at: at(-2.9, 0), turn: EAST });
+      for (const [i, [dx, dz, turn]] of ([[-4.4, 3.2, EAST], [-5, -3.4, EAST + 0.2], [1.6, 5.2, -2.2], [-4.6, 6, EAST - 0.2]] as const).entries()) parts.push({ shape: i % 2 ? praying : cheer, at: at(dx, dz), turn, color: dyeOf(i * 2 + 3) });
+      parts.push({ shape: woman, at: at(0.8, -4.2), turn: WEST - 0.5, color: dyeOf(6), size: 0.93 }, { shape: child, at: at(2, -4.6), turn: WEST - 0.4, color: dyeOf(2), size: 0.6 });
+      const box = tent ? [-10, -5.5, -11, 11] as const : [-27, -7, -23, 23] as const;
+      const places = scatter(53, tent ? 26 : small ? 54 : 120, [x + box[0], x + box[1], z + box[2], z + box[3]], tent ? 1.5 : 1.7);
+      pieces.push(piece(['dedication_feast'], [
+        kit.still('the feast of the dedication', court, parts),
+        ...multitude(kit, court, places, y, (mx, mz) => heading(x - mx, (z - mz) * 0.7), [x + 20, z], small ? 2 : tent ? 6 : 8, small ? 14 : tent ? 20 : 40),
+      ]));
+    }
+  }
+  void [man, distant, hooded];
+  return pieces;
+}
+
+// ---------------------------------------------------------------------------
+// Tu B'Av: the wood offering
+// ---------------------------------------------------------------------------
+
+/** Fig, walnut and oil tree: the wood that they usually bring. Tamid 2:3. */
+const BARKS = [0x8b6a48, 0x6f5238, 0xa08a66, 0x7d5c3c].map(linear);
+const CUT_WOOD = linear(0xdcbd8c);
+
+/** One cut log along Z, with pale ends. */
+function drawLog(m: Model, x: number, y: number, z: number, half: number, r: number, kind: number, sides = 6): void {
+  const bark = BARKS[((kind % 4) + 4) % 4]!;
+  m.limb([v3(x, y, z - half - 0.01), v3(x, y, z - half), v3(x, y, z + half), v3(x, y, z + half + 0.01)], [0, r, r * 0.92, 0], sides, (i) => (i === 0 || i === 3 ? CUT_WOOD : bark));
+}
+
+/** Logs or branches along Z, tied together with two ropes. The middle is at the origin. */
+function drawWoodBundle(m: Model, half: number, r: number, count: number, seed: number, sides = 5): void {
+  const rand = randomFrom(seed);
+  m.take(WHITE);
+  for (const i of range(count)) {
+    const a = i * 2.4;
+    const d = i ? r * (0.45 + 0.5 * Math.sqrt(i / count)) : 0;
+    drawLog(m, Math.cos(a) * d, Math.sin(a) * d * 0.85, (rand() - 0.5) * 0.3, half * (0.86 + rand() * 0.2), r * (0.36 + rand() * 0.12), i + seed, sides);
+  }
+  for (const z of [-half * 0.5, half * 0.5]) {
+    m.loft([-0.04, 0.04].map((d) => ({ y: 0, z: z + d, w: r * 1.2, d: r * 1.06, pitch: EAST })), 7, (_, a, o) => { [o.r, o.g, o.b] = shade(linear(0xb59a63), 0.82 + 0.18 * Math.sin(a * 5)); });
+  }
+}
+
+/** A stack of logs that lie along X, `wide` in each row. Its foot is at the origin. */
+function drawWoodStack(m: Model, wide: number, rows: number, half: number, r: number, seed: number, sides = 6): void {
+  const rand = randomFrom(seed);
+  m.take(WHITE);
+  m.within(frame(0, 0, 0, EAST), () => {
+    for (const row of range(rows)) for (const i of range(wide - row)) {
+      drawLog(m, (i - (wide - row - 1) / 2) * r * 2.05, r + row * r * 1.78, (rand() - 0.5) * 0.24, half * (0.92 + rand() * 0.12), r * (0.88 + rand() * 0.14), i + row * 3 + seed, sides);
+    }
+  });
+}
+
+/** An open wagon with a load of wood. It goes to +Z, on the measures of `TEAM`. */
+function drawWoodWagon(m: Model): void {
+  const oak = linear(0x8f6a42);
+  const dark = linear(0x5b3d25);
+  m.take(WHITE);
+  m.box(0, 1.5, 0, 2.7, 0.22, 5, oak);
+  for (const s of [-1, 1]) for (const z of [-1.5, 1.5]) {
+    m.within(frame(s * 1.62, 0.98, z).multiply(new THREE.Matrix4().makeRotationZ(EAST)), () => {
+      m.turned([[0, -0.2], [0.17, -0.2], [0.17, -0.07], [0.98, -0.07], [0.98, 0.07], [0.17, 0.07], [0.17, 0.2], [0, 0.2]], 10, {
+        color: (i, a) => shade(i > 2 && i < 5 ? dark : oak, 0.82 + 0.16 * Math.sin(a * 5 + i)),
+      });
+    });
+    m.limb([v3(s * 1.3, 1.5, z), v3(s * 1.42, 3.1, z)], [0.09, 0.07], 4, dark, true);
+  }
+  for (const z of [-1.5, 1.5]) m.limb([v3(-1.6, 0.98, z), v3(1.6, 0.98, z)], [0.1], 4, dark);
+  m.limb([v3(0, 1.4, 2.4), v3(0, 2.72, 7.9)], [0.1, 0.075], 4, dark);
+  m.limb([v3(-1.7, 2.86, 7.95), v3(1.7, 2.86, 7.95)], [0.095], 5, dark, true);
+  for (const row of range(3)) for (const i of range(5 - row)) drawLog(m, (i - (4 - row) / 2) * 0.5, 1.86 + row * 0.44, Math.sin(i * 3 + row) * 0.15, 2.5, 0.24, i + row, 6);
+}
+
+/** Where the fire burns on each altar: the middle of the pile that the model of the era has, how high it is, and how wide. */
+const FIRE_PLACE: Record<TempleEraId, readonly [dx: number, dz: number, r: number, high: number]> = {
+  mishkan: [0, 0, 1.2, 0.9], shiloh: [0, 0, 1.2, 0.9], bayis_rishon: [0, 2.2, 4.4, 3.2], bayis_sheni_ezra: [2, 4.9, 3.6, 3.2], bayis_sheni: [2, 6.6, 3.6, 3.2], bayis_shlishi: [7, 0, 4, 3.2],
+};
+
+function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const tent = isTent(era);
+  const pieces: Piece[] = [];
+  const { woman, child } = people(kit);
+
+  // --- The procession -----------------------------------------------------------
+  {
+    const [x, y, z] = site.ox;
+    const at = (dx: number, dz: number): Vec3 => [x + dx, y, z + dz];
+    /** A bundle on the right shoulder, and the right hand on it. */
+    const bearer = (seed: number): THREE.BufferGeometry => kit.figure(`man with wood ${seed}`, 'mid', {
+      ...MAN, hatTint: seed % 2 ? LINEN : WOOL, hair: [GREY_HAIR, BROWN_HAIR, DARK_HAIR][seed % 3]!, beard: 0.12 + (seed % 3) * 0.05,
+    }, {
+      right: [-0.6, 3.22, 0.42], left: seed % 2 ? [0.42, 1.9, 0.5] : [0.2, 2.2, 0.6], elbows: { right: [-1, -0.3, 0.1] }, turn: 0.18, lean: 0.05,
+    }, (m) => { m.within(frame(-0.52, 3.2, 0.06, 0.05, -0.07), () => drawWoodBundle(m, 1.45, 0.34, 6, seed + 3)); });
+    /** One end of a long beam lies on his shoulder. */
+    const beamMan = kit.figure('man under a beam', 'mid', { ...MAN, mantle: undefined, robe: 'dye', sash: LEATHER, hatTint: LINEN }, {
+      right: [-0.56, 3.1, 0.4], left: [0.4, 1.86, 0.46], elbows: { right: [-1, -0.3, 0.1] }, turn: 0.16,
+    });
+    const beam = kit.shape('beam on two shoulders', () => model((m) => {
+      m.take(WHITE);
+      for (const [dx, dy, k] of [[-0.12, 0, 0], [0.13, 0.02, 1], [0, 0.22, 2]] as const) drawLog(m, dx, dy, k * 0.12, 3.3, 0.14, k, 6);
+      for (const pz of [-1.2, 1.2]) m.loft([-0.05, 0.05].map((d) => ({ y: 0.07, z: pz + d, w: 0.32, d: 0.28, pitch: EAST })), 7, (_, a, o) => { [o.r, o.g, o.b] = shade(linear(0xb59a63), 0.85 + 0.15 * Math.sin(a * 5)); });
+    }));
+    /** Kohanim and Levi'im carry theirs on both arms. */
+    const inArms = (garb: Garb, who: string): THREE.BufferGeometry => kit.figure(`${who} with wood`, 'mid', garb, {
+      right: [-0.34, 2.06, 0.74], left: [0.34, 2.06, 0.74], elbows: { right: [-1, -0.7, 0], left: [1, -0.7, 0] }, nod: 0.06,
+    }, (m) => { m.within(frame(0, 2.28, 0.8, EAST, 0.02), () => drawWoodBundle(m, 1.05, 0.3, 6, who.length)); });
+    const boy = kit.figure('child with sticks', 'far', { robe: 'dye', hat: 'bare', beard: 0 }, { right: [-0.3, 2.1, 0.62], left: [0.3, 2.1, 0.62] }, (m) => {
+      m.within(frame(0, 2.22, 0.72, EAST), () => drawWoodBundle(m, 0.9, 0.2, 4, 8, 4));
+    });
+    const face = (i: number): number => WEST + Math.sin(i * 2.3) * 0.12;
+    const parts: Part[] = [
+      { shape: elderWithStaff(kit), at: at(-3.4, 0.6), turn: WEST, color: dyeOf(5) },
+      { shape: bearer(1), at: at(-0.9, 1.9), turn: face(1), color: dyeOf(2) }, { shape: bearer(2), at: at(-0.4, -1.3), turn: face(2), color: dyeOf(7) },
+      { shape: inArms(KOHEN, 'Kohen'), at: at(2.1, 3.1), turn: face(3) }, { shape: inArms(LEVI, 'Levi'), at: at(2.5, 0.6), turn: face(4) },
+      { shape: boy, at: at(0.9, 0.5), turn: WEST, color: dyeOf(3), size: 0.6 },
+      { shape: woman, at: at(1.6, -2.9), turn: WEST + 0.1, color: dyeOf(6), size: 0.94 }, { shape: boy, at: at(0.5, -2.8), turn: WEST, color: dyeOf(9), size: 0.66 },
+      { shape: beam, at: at(6.8, 2.3 - 0.4), turn: WEST, matrix: frame(x + 6.8, y + 3.02, z + 1.9, WEST) },
+      { shape: beamMan, at: at(4.7, 2.3), turn: WEST, color: dyeOf(1) }, { shape: beamMan, at: at(8.9, 2.3), turn: WEST, color: dyeOf(10) },
+      { shape: bearer(3), at: at(5.3, -1.6), turn: face(5), color: dyeOf(4) },
+    ];
+    if (!tent) {
+      // The wagon with the rest of the wood comes last.
+      const wagon = { at: at(17, -2.6), turn: WEST };
+      parts.push({ shape: kit.shape('wagon with wood', () => model(drawWoodWagon)), ...wagon });
+      TEAM.forEach((place, k) => parts.push({ shape: herd(kit).ox, at: place.clone().applyMatrix4(spotMatrix(wagon)).toArray(), turn: WEST, color: HIDES[k * 3 + 1]! }));
+      parts.push(
+        { shape: bearer(4), at: at(8.4, -4.8), turn: face(6), color: dyeOf(8) }, { shape: bearer(5), at: at(12, 3.2), turn: face(7), color: dyeOf(11) },
+        { shape: bearer(6), at: at(13.4, 1), turn: face(8), color: dyeOf(0) }, { shape: inArms(LEVI, 'Levi'), at: at(15.2, 3.6), turn: face(9) },
+        { shape: woman, at: at(11.2, 5), turn: WEST - 0.1, color: dyeOf(4), size: 0.93 }, { shape: child, at: at(10.4, 5.3), turn: WEST, color: dyeOf(2), size: 0.58 },
+      );
+    }
+    pieces.push(piece(['wood_procession'], [kit.still('the families with their wood', tent ? 'mishkan_courtyard_pillars' : 'har_habayis', parts)]));
+  }
+
+  // --- The chamber of the wood -----------------------------------------------------
+  {
+    const [x, y, z] = site.woodStore;
+    const at = (dx: number, dz: number, dy = 0): Vec3 => [x + dx, y + dy, z + dz];
+    const stained = (hair: RGB, beard: number): Garb => ({ ...KOHEN, hair, beard });
+    /** He holds a log before his eyes and turns it. */
+    const looking = kit.figure('Kohen who looks for worms', 'close', stained(GREY_HAIR, 0.24), {
+      right: [-0.42, 2.5, 0.84], left: [0.42, 2.62, 0.84], elbows: { right: [-1, -0.6, 0], left: [1, -0.6, 0] }, nod: 0.24, lean: 0.06,
+    }, (m) => { m.take(WHITE); m.within(frame(0, 2.64, 0.94, EAST, 0.1), () => drawLog(m, 0, 0, 0, 0.95, 0.13, 2, 9)); });
+    const bending = kit.figure('Kohen over the table', 'close', stained(BROWN_HAIR, 0.16), {
+      right: [-0.24, 2.16, 0.96], left: [0.42, 2.12, 0.98], elbows: { right: [-1, -0.4, 0], left: [1, -0.4, 0] }, nod: 0.46, lean: 0.24,
+    }, (m, { right }) => {
+      // A thin iron pick for the holes in the bark.
+      m.inMetal(() => { m.limb([right.clone().add(v3(0.03, 0.12, -0.02)), right.clone().add(v3(0.1, -0.16, 0.2))], [0.022, 0.006], 4, IRON); });
+    });
+    const carrying = kit.figure('Kohen with wood for the altar', 'mid', KOHEN, { right: [-0.3, 2.1, 0.72], left: [0.32, 2.16, 0.74], nod: 0.14 }, (m) => {
+      for (const [i, [dy, dz]] of ([[2.2, 0.86], [2.22, 1.08], [2.4, 0.97]] as const).entries()) m.limb([v3(-0.95, dy, dz), v3(0.95, dy + 0.04, dz)], [0.11, 0.1], 5, shade(WOOD, 0.85 + i * 0.16), true);
+    });
+    const table = kit.shape('table for the wood', () => model((m) => {
+      const oak = linear(0x8b5d38);
+      m.take(WHITE);
+      m.box(0, 1.8, 0, 5.4, 0.2, 2, oak);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 2.3, 0.85, sz * 0.75, 0.24, 1.7, 0.24, oak, 'yY');
+      m.within(frame(0, 0, 0, EAST), () => { for (const [i, d] of [-0.6, -0.1, 0.45].entries()) drawLog(m, d, 2.1, 0.3 - i * 0.4, 1.7, 0.2, i, 7); });
+    }));
+    const good = kit.shape('stack of good wood', () => model((m) => drawWoodStack(m, 6, 4, 1.8, 0.24, 21)));
+    /** Short pieces thrown on a heap. A worm was found in them. */
+    const refused = kit.shape('wood that was refused', () => model((m) => {
+      const rand = randomFrom(5);
+      m.take(WHITE);
+      for (const i of range(9)) m.within(frame(Math.sin(i * 2.4) * 0.5, 0.16 + (i % 3) * 0.2, Math.cos(i * 2.4) * 0.5, rand() * 6, (rand() - 0.5) * 0.5), () => drawLog(m, 0, 0, 0, 0.62, 0.12, i, 5));
+    }));
+    const parts: Part[] = [
+      { shape: looking, at: at(1.2, -1), turn: SOUTH + 0.25 },
+      { shape: bending, at: at(-2.6, -5.15), turn: SOUTH + 0.1 }, { shape: bending, at: at(-0.2, -5.2), turn: SOUTH - 0.14 },
+      { shape: looking, at: at(5.6, -5.2), turn: SOUTH - 0.3 }, { shape: carrying, at: at(-5.6, -1.2), turn: heading(-1, 1.4) },
+      { shape: refused, at: at(2.9, 0.4) }, { shape: good, at: at(-1.9, -1.2), turn: 0.06 },
+    ];
+    // In the House of Herod the tables and the stacks belong to the chamber itself.
+    if (era !== 'bayis_sheni') parts.push(
+      { shape: table, at: at(-2, -3.5), turn: 0.04 }, { shape: table, at: at(5.8, -3.5), turn: -0.05 },
+      ...(tent ? [-1.4] : [-5.6, 0, 5.6]).map((dx): Part => ({ shape: good, at: at(dx, -7.6), turn: 0.02 * dx })),
+    );
+    pieces.push(piece(['wood_chamber'], [kit.still('Kohanim who check the wood', era === 'bayis_sheni' ? 'sheni_ezras_nashim' : 'lebanon_cedar', parts)]));
+  }
+
+  // --- The wood on the altar -----------------------------------------------------------
+  {
+    const { altar } = site;
+    const [dx, dz, r, high] = FIRE_PLACE[era];
+    const [px, top, pz] = [altar.center[0] + dx, altar.top, altar.center[2] + dz];
+    const count = tent ? 6 : 9;
+    const flames = kit.flames(range(count).map((i) => {
+      const a = i * 2.4;
+      const d = r * Math.sqrt((i + 0.3) / count);
+      return { at: v3(px + Math.cos(a) * d, top + high * (1 - 0.6 * (d / r) ** 2), pz + Math.sin(a) * d), size: (tent ? 1.3 : 3.6) * (1.25 - 0.4 * (d / r)), broad: 1.3, glow: 0.5 };
+    }), 7);
+    const laying = kit.figure('Kohen who lays a log', tent ? 'mid' : 'close', KOHEN, {
+      right: [-0.46, 1.98, 0.96], left: [0.46, 1.98, 0.96], elbows: { right: [-1, -0.5, 0], left: [1, -0.5, 0] }, lean: 0.24, nod: 0.36,
+    }, (m) => { m.take(WHITE); m.within(frame(0, 2.02, 1.12, EAST, 0.03), () => drawLog(m, 0, 0, 0, 1.15, 0.15, 1, 8)); });
+    const carrying = kit.figure('Kohen with wood for the altar', tent ? 'far' : 'mid', KOHEN, { right: [-0.3, 2.1, 0.72], left: [0.32, 2.16, 0.74], nod: 0.14 }, (m) => {
+      for (const [i, [dy, d]] of ([[2.2, 0.86], [2.22, 1.08], [2.4, 0.97]] as const).entries()) m.limb([v3(-0.95, dy, d), v3(0.95, dy + 0.04, d)], [0.11, 0.1], 5, shade(WOOD, 0.85 + i * 0.16), true);
+    });
+    /** Rows of logs that cross each other, with room between them for small wood. Tamid 2:4. */
+    const order = kit.shape('logs laid in order', () => model((m) => {
+      m.take(WHITE);
+      for (const row of range(4)) m.within(frame(0, 0.2 + row * 0.36, 0, row % 2 ? EAST : 0), () => { for (const i of range(4)) drawLog(m, (i - 1.5) * 0.72, 0, Math.sin(i * 5 + row) * 0.1, 1.5 - row * 0.06, 0.19, i + row, 7); });
+      for (const i of range(5)) m.limb([v3(-1 + i * 0.5, 0.1, 0.5 * Math.sin(i * 3)), v3(-0.8 + i * 0.5, 1.2, 0.6 * Math.cos(i * 2))], [0.05, 0.03], 4, CUT_WOOD);
+    }));
+    const parts: Part[] = tent
+      ? [
+        // The ramp is on the south. The fire fills the top of this small altar.
+        { shape: laying, at: [px - 0.5, 2.35, pz + 3.95], turn: NORTH, size: 0.95 }, { shape: carrying, at: [px + 0.6, 1.62, pz + 6.4], turn: NORTH, size: 0.95 },
+        { shape: carrying, at: [px + 5, 0.04, pz - 1.4], turn: heading(-1, 3) }, { shape: kit.shape('stack of good wood', () => model((m) => drawWoodStack(m, 6, 4, 1.8, 0.24, 21))), at: [px + 6.2, 0.04, pz + 2.2], turn: 0.5, size: 0.8 },
+      ]
+      : [
+        { shape: order, at: [px + 3.4, top, pz + r + 1.5], turn: 0.12 }, { shape: laying, at: [px + 3.2, top, pz + r + 4.1], turn: NORTH + 0.1 },
+        { shape: laying, at: [px + 0.6, top, pz + r + 1.7], turn: EAST + 0.12 }, { shape: carrying, at: [px + r + 3.4, top, pz - 1.2], turn: heading(-r - 3, 1.2) },
+        { shape: carrying, at: [px - 2.4, top, pz + r + 4], turn: heading(2, -1.4) },
+      ];
+    pieces.push(piece(['wood_altar'], [flames.mesh, kit.still('Kohanim who lay the wood in order', 'avodah_mizbeach', parts)], {
+      lamps: [{ at: v3(px, top + (tent ? 3 : 7), pz), color: 0xff9a45, power: tent ? 12 : 40, seed: 5 }],
+    }));
+  }
+  return pieces;
+}
+
+// ---------------------------------------------------------------------------
+// Chanukah
+// ---------------------------------------------------------------------------
+
+const TIN: RGB = [0.66, 0.68, 0.7];
+const CLAY = linear(0xa5603c);
+
+/**
+ * The Menorah of the Chashmonaim: iron spits covered with tin. Menachos 28b. It has no goblets, knops or flowers,
+ * because only a Menorah of gold needs them. Menachos 28a. Its lamps stand where those of the golden one stand, so the
+ * flames of the model burn on them. The floor under it is at the origin.
+ */
+function drawTinMenorah(m: Model): void {
+  const [ox, oy, oz] = MENORAH.position;
+  const local = (p: readonly number[]): V3 => v3(p[0]! - ox, p[1]! - oy, p[2]! - oz);
+  const spit = (a: V3, b: V3, r: number): void => {
+    const d = b.clone().sub(a);
+    const at = (t: number): V3 => a.clone().addScaledVector(d, t);
+    m.limb([at(0), at(0.06), at(0.94), at(1)], [r * 0.7, r, r, r * 0.9], 8, (i) => (i === 0 ? IRON : TIN), true);
+  };
+  m.inMetal(() => {
+    spit(v3(0, 0.3, 0), v3(0, MENORAH.height - 0.04, 0), 0.048);
+    // Three legs, and a ring that holds them.
+    for (const k of range(3)) m.limb([v3(0, 0.62, 0), v3(Math.sin(k * 2.094) * 0.3, 0.2, Math.cos(k * 2.094) * 0.3), v3(Math.sin(k * 2.094) * 0.42, 0.02, Math.cos(k * 2.094) * 0.42)], [0.042, 0.042, 0.05], 7, TIN, true);
+    m.turned([[0.06, 0.56], [0.085, 0.6], [0.085, 0.68], [0.06, 0.72]], 10, { color: shade(TIN, 0.9) });
+    for (const { start, end } of MENORAH.branches) {
+      const [a, b] = [local(start), local(end)];
+      spit(a, b.clone().add(v3(0, -0.03, 0)), 0.034);
+      // The spit is fixed to the shaft with wire.
+      m.ball(a, v3(0.075, 0.06, 0.075), shade(IRON, 0.7), 7, 3);
+    }
+    for (const lamp of MENORAH.lamps) {
+      const p = local(lamp);
+      m.within(frame(p.x, p.y, p.z), () => m.turned([[0.03, -0.05], [0.1, 0.0], [0.152, 0.09], [0.156, 0.125], [0.138, 0.11], [0.06, 0.04], [0, 0.03]], 14, { color: (i) => shade(TIN, i > 3 ? 0.62 : 1) }));
+    }
+  });
+  m.take(WHITE);
+}
+
+/** A small sealed cruse of clay. Its foot is at the origin. */
+function drawCruse(m: Model): void {
+  m.take(WHITE);
+  m.turned([[0.08, 0], [0.16, 0.05], [0.215, 0.18], [0.2, 0.31], [0.1, 0.43], [0.062, 0.5], [0.062, 0.58], [0.1, 0.63], [0.1, 0.66], [0, 0.66]], 14, { color: (i) => shade(CLAY, i > 5 ? 0.82 : 1) });
+  m.limb([v3(0.07, 0.58, 0), v3(0.2, 0.52, 0), v3(0.19, 0.34, 0)], [0.028], 6, shade(CLAY, 0.9));
+  // A cloth over the mouth, a cord round the neck, and the seal of the Kohen Gadol on it.
+  m.turned([[0.135, 0.56], [0.125, 0.64], [0.085, 0.7], [0, 0.71]], 12, { color: (i, a) => shade(LINEN, 0.85 + 0.15 * Math.sin(a * 6 + i)) });
+  m.turned([[0.085, 0.54], [0.1, 0.56], [0.085, 0.585]], 10, { color: linear(0x6e5a38) });
+  m.within(frame(0, 0.47, 0.11, 0, EAST - 0.25), () => m.turned([[0.075, -0.015], [0.085, 0.02], [0.06, 0.035], [0.055, 0.02], [0, 0.028]], 12, { color: CRIMSON }));
+}
+
+/** A stone of the altar, round and whole, as it comes out of the ground. */
+const altarStone = (kit: Kit, seed: number, color: number): THREE.BufferGeometry => kit.shape(`altar stone ${seed}:${color}`, () => model((m) => {
+  const tint = linear(color);
+  m.take(WHITE);
+  m.grid(6, 10, (i, j, o) => {
+    const t = (i / 6) * Math.PI;
+    const a = ((j % 10) / 10) * TAU;
+    const bump = 1 + 0.09 * Math.sin(a * 3 + seed) * Math.sin(t * 2 + seed) + 0.06 * Math.cos(a * 2 - seed * 1.7 + t * 3);
+    const s = Math.sin(t) ** 0.75;
+    o.x = Math.sin(a) * s * 0.72 * bump;
+    o.y = 0.46 + Math.cos(t) * 0.46 * bump;
+    o.z = Math.cos(a) * s * 0.56 * bump;
+    [o.r, o.g, o.b] = shade(tint, (0.62 + 0.38 * (0.5 + 0.5 * Math.cos(t))) * (0.93 + 0.07 * Math.sin(a * 7 + i * 3 + seed)));
+  }, { closed: true });
+}));
+
+function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const tent = isTent(era);
+  const pieces: Piece[] = [];
+  const { altar } = site;
+  const room = tent ? 'mishkan_kerashim_coverings' : era === 'bayis_sheni_ezra' ? 'ezra_sixty_sanctuary' : 'heichal';
+
+  // --- The stones --------------------------------------------------------------
+  {
+    const [x, y, z] = site.oldStones;
+    /** They go north-west, to Beis HaMoked. */
+    const way = heading(-1, -0.9);
+    const along2 = (forth: number, side: number, dy = 0): V3 => v3(x + Math.sin(way) * forth + Math.cos(way) * side, y + dy, z + Math.cos(way) * forth - Math.sin(way) * side);
+    const put = (shape: THREE.BufferGeometry, forth: number, side: number, turn = way, size = 1, dy = 0): Part => ({ shape, at: along2(forth, side, dy).toArray(), turn, size });
+    const old = [0, 1, 2].map((i) => altarStone(kit, i + 1, 0x9a8f80));
+    const fresh = [0, 1, 2].map((i) => altarStone(kit, i + 5, 0xd9d0bd));
+    const atPoles = (seed: number): THREE.BufferGeometry => kit.figure(`Kohen at the poles ${seed}`, 'mid', { ...KOHEN, hair: seed ? BROWN_HAIR : DARK_HAIR, beard: 0.12 + seed * 0.07 }, {
+      right: [-0.5, 1.72, 0.16], left: [0.5, 1.72, 0.16], elbows: { right: [-1, -0.2, -0.4], left: [1, -0.2, -0.4] }, lean: 0.07, nod: 0.08,
+    });
+    const litter = kit.shape('litter for a stone', () => model((m) => {
+      m.take(WHITE);
+      for (const s of [-1, 1]) m.limb([v3(s * 0.5, 1.72, -2.5), v3(s * 0.5, 1.72, 2.5)], [0.065], 6, linear(0x86603a), true);
+      for (const k of range(5)) m.box(0, 1.8, (k - 2) * 0.36, 1.3, 0.07, 0.3, shade(linear(0x9a7446), 0.9 + (k % 2) * 0.14));
+    }));
+    const hugging = kit.figure('Kohen with a stone', 'mid', { ...KOHEN, hair: GREY_HAIR, beard: 0.2 }, {
+      right: [-0.36, 1.92, 0.72], left: [0.36, 1.92, 0.72], elbows: { right: [-1, -0.6, -0.1], left: [1, -0.6, -0.1] }, lean: 0.02, nod: 0.06,
+    }, (m) => { m.within(frame(0, 1.84, 0.72, 0.4, 0, 0, 0.62), () => m.ball(v3(0, 0.42, 0), v3(0.62, 0.44, 0.5), linear(0x9a8f80), 9, 5)); });
+    const parts: Part[] = [];
+    for (const [k, forth, side] of [[0, 1.2, 0], [1, 8, -1.2]] as const) {
+      parts.push(put(litter, forth, side), put(atPoles(0), forth + 2.1, side), put(atPoles(1), forth - 2.2, side), put(old[k]!, forth, side, way + 0.3, 1.02, 1.82));
+    }
+    parts.push(put(hugging, -4.4, 1.8), put(hugging, 4.2, 2.6, way + 0.1));
+    // The last of the old stones wait on the floor, with care, and none of them is broken.
+    for (const [i, [forth, side]] of ([[-5.6, -1.4], [-6.8, -0.6], [-6.4, -2.4]] as const).entries()) parts.push(put(old[i]!, forth, side, i * 1.9, 1.05));
+
+    // Beside the altar lie whole stones from the valley, and two Kohanim cover the new altar with plaster.
+    const [ax, , az] = altar.center;
+    const face = az - altar.foot;
+    const plaster = linear(0xf3efe6);
+    const washing = kit.figure('Kohen who plasters the altar', 'mid', KOHEN, {
+      right: [-0.3, 3.3, 0.82], left: [0.34, 2.2, 0.5], elbows: { right: [-1, -0.2, 0] }, nod: -0.16,
+    }, (m, { right }) => {
+      // With a cloth and not with a trowel of iron. Middos 3:4.
+      m.ball(right.clone().add(v3(0, 0.1, 0.14)), v3(0.22, 0.14, 0.1), plaster, 6, 3);
+    });
+    const tub = kit.shape('tub of plaster', () => model((m) => {
+      m.take(WHITE);
+      m.turned([[0.5, 0], [0.62, 0.7], [0.66, 0.72], [0.58, 0.7], [0.56, 0.6], [0, 0.6]], 11, { color: (i) => (i > 3 ? plaster : linear(0x86603a)) });
+    }));
+    const east = ax - altar.half * 0.45;
+    parts.push(
+      { shape: washing, at: [east, y, face - 1.1], turn: SOUTH }, { shape: tub, at: [east + 1.5, y, face - 1.5] },
+      { shape: washing, at: [east + (tent ? 2.6 : 5), y, face - 1.1], turn: SOUTH + 0.1 },
+    );
+    const heap = [[0, 0, 0], [1.3, 0.2, 0], [0.6, 1.1, 0], [-0.6, 1, 0], [0.5, 0.5, 0.78], [-1.2, 0.1, 0]] as const;
+    heap.forEach(([hx, hz, hy], i) => parts.push({ shape: fresh[i % 3]!, at: [east - (tent ? 3 : 5) + hx, y + hy, face - 3.4 + hz], turn: i * 1.3, size: 0.95 }));
+    pieces.push(piece(['chanukah_stones'], [kit.still('the stones of the altar', era === 'bayis_shlishi' ? 'altar_whitewash_sid' : 'avodah_mizbeach', parts)]));
+  }
+
+  // --- The cruse -----------------------------------------------------------------------
+  {
+    const [x, y, z] = site.menorah;
+    // In the Heichal, between the Menorah and the door, and away from the lamps, which do not burn yet.
+    const at = (dx: number, dz: number, dy = 0): Vec3 => (tent ? [x + 3.6 + dx * 0.62, y + dy, z - 3.4 + dz * 0.62] : [x + 12.6 + dx, y + dy, z - 7.4 + dz]);
+    const finder = kit.figure('Kohen who found the cruse', 'near', { ...KOHEN, hair: GREY_HAIR, beard: 0.22 }, {
+      right: [-0.2, 2.46, 0.86], left: [0.2, 2.4, 0.86], elbows: { right: [-1, -0.6, 0], left: [1, -0.6, 0] }, palms: { right: [1, 0.2, 0], left: [-1, 0.2, 0] }, nod: 0.2, curl: 0.8,
+    }, (m) => { m.within(frame(0, 2.28, 0.98, 0.1), () => drawCruse(m)); });
+    const joy = kit.figure('Kohen who gives thanks', 'close', { ...KOHEN, hair: BROWN_HAIR }, { right: [-0.52, 3, 0.7], left: [0.52, 3, 0.7], nod: -0.08 });
+    const searching = kit.figure('Kohen who searches', 'close', KOHEN, { right: [-0.22, 1.5, 0.92], left: [0.36, 1.62, 0.9], lean: 0.36, nod: 0.4 });
+    const jar = kit.shape('jar in the Heichal', () => model((m) => drawJug(m, 'mid', CLAY, 1.9)));
+    /** A jar that was broken open: the lower half, with a rough edge, and its pieces. */
+    const broken = kit.shape('broken jar', () => model((m) => {
+      m.take(WHITE);
+      m.turned([[0.19, 0], [0.38, 0.23], [0.44, 0.5], [0.4, 0.62], [0.36, 0.6], [0.38, 0.48], [0, 0.1]], 11, { color: (i) => shade(CLAY, i > 3 ? 0.55 : 0.95), ripple: (i, a) => (i === 3 || i === 4 ? 1 - 0.16 * Math.abs(Math.sin(a * 2.5)) : 1) });
+      for (const k of range(5)) {
+        const a = k * 1.3 + 0.4;
+        const c = v3(Math.sin(a) * (0.75 + (k % 2) * 0.3), 0.05, Math.cos(a) * (0.75 + (k % 2) * 0.3));
+        m.sheet(c.clone().add(v3(-0.16, 0, -0.1)), c.clone().add(v3(0.15, 0.05, -0.06)), c.clone().add(v3(0.1, 0.02, 0.15)), c.clone().add(v3(-0.1, 0.07, 0.1)), UP, shade(CLAY, 0.8 + (k % 3) * 0.12));
+      }
+    }));
+    const parts: Part[] = [
+      { shape: finder, at: at(0, 0), turn: heading(-1, 0.55) },
+      { shape: joy, at: at(1.9, 1.6), turn: heading(-1, -0.5) }, { shape: searching, at: at(1.2, -2.6), turn: heading(1, -0.5) },
+      { shape: jar, at: at(3.1, -3.2) }, { shape: jar, at: at(3.9, -2.2), turn: 2 }, { shape: broken, at: at(2.2, -3.6), turn: 0.6 }, { shape: broken, at: at(-1.7, -1.9), turn: 2.2 },
+      { shape: jar, at: at(-0.9, -3.1), matrix: frame(...at(-0.9, -3.1, 0.42), 0.9, 0, EAST - 0.12) },
+    ];
+    const size = tent ? 0.95 : 1;
+    pieces.push(piece(['chanukah_cruse'], [kit.still('the cruse is found', room, parts.map((part) => (part.matrix ? part : { ...part, size })))], {
+      lamps: [{ at: toV3(at(-3.6, 2.4, 6)), color: 0xffd9a0, power: tent ? 5 : 9, seed: 2 }],
+    }));
+  }
+
+  // --- The lamps ---------------------------------------------------------------------------
+  {
+    const [x, y, z] = site.menorah;
+    // Where the source places it, and in the House of the future, the Menorah of tin takes the place of the golden one.
+    const own = era === 'bayis_sheni_ezra' || era === 'bayis_shlishi';
+    const stand = kit.shape('small stand with the cruse', () => model((m) => {
+      const oak = linear(0x86603a);
+      m.take(WHITE);
+      m.box(0, 1.36, 0, 0.9, 0.08, 0.9, oak);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 0.36, 0.66, sz * 0.36, 0.08, 1.32, 0.08, oak, 'yY');
+      m.within(frame(0, 1.4, 0, 0.5, 0, 0, 1.15), () => drawCruse(m));
+    }));
+    const watching = kit.figure('Kohen who watches the lamps', 'close', { ...KOHEN, hair: GREY_HAIR, beard: 0.22 }, { right: [-0.1, 2.5, 0.44], left: [0.12, 2.44, 0.46], nod: 0.02 });
+    const wondering = kit.figure('Kohen who wonders', 'close', { ...KOHEN, hair: BROWN_HAIR }, { right: [-0.44, 2.6, 0.82], left: [0.2, 2.0, 0.54], nod: -0.04 });
+    const k = tent ? 0.72 : 1;
+    const parts: Part[] = [
+      { shape: stand, at: [x + 1.5 * k, y, z - 2.7 * k], turn: 0.2 },
+      { shape: watching, at: [x - 2.6 * k, y, z - 3.1 * k], turn: heading(1, 1.1) }, { shape: wondering, at: [x - 1 * k, y, z - 4.3 * k], turn: heading(0.3, 1) },
+    ];
+    if (own) parts.push({ shape: kit.shape('Menorah of iron and tin', () => model(drawTinMenorah)), at: [x, y, z] });
+    // The flames of the golden Menorah go out of sight with it, so this one has its own.
+    const burning = MENORAH.lamps.map((lamp) => toV3([x, y + 0.11, z]).add(toV3(lamp)).sub(toV3(MENORAH.position)));
+    pieces.push(piece(['chanukah_lamps'], [
+      kit.still('the Menorah of the Chashmonaim', own && era === 'bayis_sheni_ezra' ? 'ezra_hasmonean_menorah' : 'menorah', parts),
+      ...(own ? [kit.flames(burning.map((at) => ({ at, size: 0.3, broad: 0.8 })), 4).mesh] : []),
+    ], {
+      lamps: own ? [{ at: toV3([x, y + MENORAH.height + 0.5, z - 0.4]), color: 0xffb562, power: 9, seed: 6 }] : [],
+      hides: own ? ['menorah_straight', 'menorah_curved', 'era_menorah_straight', 'era_menorah_curved'].map((name) => ({ name, near: site.menorah })) : [],
+    }));
+  }
+
+  // --- Hallel ----------------------------------------------------------------------------------
+  {
+    const field = ({
+      mishkan: [-46.5, -42, 2, 18, 0.04], shiloh: [-46.5, -42, 2, 18, 0.04], bayis_rishon: [4, 14, 2, 18, 0.06], bayis_sheni_ezra: [14.8, 23.4, -12, 10, 13.54], bayis_sheni: [14.8, 23.4, -12, 10, 13.54],
+      bayis_shlishi: [20, 30, 2, 22, 4],
+    } as const)[era];
+    const [x0, x1, z0, z1, y] = field;
+    const eye = [site.duchan[0] - 13, -17] as const;
+    pieces.push(piece(['chanukah_hallel'], [
+      kit.still('Leviim who sing Hallel', tent ? 'musical_instruments' : 'leviim_choir', choirParts(kit, era, site)),
+      ...multitude(kit, tent ? 'mishkan_courtyard_pillars' : 'azarah', scatter(83, tent ? 14 : 30, [x0, x1, z0, z1], 1.6), y, () => WEST, eye, 8, tent ? 6 : 22),
+    ]));
+  }
+  return pieces;
+}
+
+// ---------------------------------------------------------------------------
 // The controller
 // ---------------------------------------------------------------------------
 
@@ -4504,6 +6871,13 @@ const BUILDERS: Record<FestivalEventId, Builder> = {
   yovel: buildYovel,
   rosh_chodesh: buildRoshChodesh,
   parah_adumah: buildParah,
+  shabbos_lechem: buildShabbos,
+  kiddush_hachodesh: buildKiddushHachodesh,
+  korban_haomer: buildOmer,
+  rosh_hashanah: buildRoshHashanah,
+  chanukas_habayis: buildChanukasHabayis,
+  tu_bav_eitzim: buildTuBav,
+  chanukah_kislev: buildChanukah,
 };
 
 interface EventSet {
@@ -4514,7 +6888,18 @@ interface EventSet {
 /** How many real lights a stage may have. */
 const LAMPS = 4;
 
-export function buildFestivalStaging(materials: MaterialLibrary): FestivalStagingController {
+/** Where an object stands, in amos. Figures stand at their own origin, and the vessels are modelled at their place. */
+function placeOf(object: THREE.Object3D, out: V3): V3 {
+  let vessel: THREE.Mesh | undefined;
+  object.traverse((o) => { if (!vessel && (o as THREE.Mesh).isMesh && !(o as THREE.SkinnedMesh).isSkinnedMesh) vessel = o as THREE.Mesh; });
+  if (!vessel) return object.getWorldPosition(out).divideScalar(AMAH);
+  if (!vessel.geometry.boundingSphere) vessel.geometry.computeBoundingSphere();
+  vessel.updateWorldMatrix(true, false);
+  return vessel.localToWorld(out.copy(vessel.geometry.boundingSphere!.center)).divideScalar(AMAH);
+}
+
+/** `temples` holds the Temple in view. Some set pieces take the place of what stands in it. */
+export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE.Object3D): FestivalStagingController {
   const group = new THREE.Group();
   group.name = 'festival-staging';
   group.scale.setScalar(AMAH);
@@ -4532,6 +6917,8 @@ export function buildFestivalStaging(materials: MaterialLibrary): FestivalStagin
   let air: AtmosphereState | null = null;
   const sets = new Map<string, EventSet>();
   const lights: THREE.PointLight[] = [];
+  /** What the pieces in view have put out of sight. */
+  const away: THREE.Object3D[] = [];
 
   const setFor = (event: FestivalEventId, era: TempleEraId): EventSet => {
     const key = `${event}:${era}`;
@@ -4572,6 +6959,30 @@ export function buildFestivalStaging(materials: MaterialLibrary): FestivalStagin
     }
   };
 
+  const giveBack = (): void => {
+    for (const object of away) object.visible = true;
+    away.length = 0;
+  };
+
+  /** Put out of sight what the pieces in view replace. When an era is still loading, nothing is found, and `main.ts` asks again. */
+  const takeOver = (): void => {
+    giveBack();
+    const wanted = shown.flatMap(({ hides = [] }) => hides);
+    if (!temples || !wanted.length) return;
+    const at = new THREE.Vector3();
+    const look = (object: THREE.Object3D): void => {
+      if (!object.visible || object === group) return;
+      const here = wanted.filter(({ name }) => name === object.name);
+      if (here.length && here.some(({ near: [x, y, z] }) => Math.hypot(placeOf(object, at).x - x, at.z - z) < 3 && Math.abs(at.y - y) < 5)) {
+        object.visible = false;
+        away.push(object);
+      } else {
+        for (const child of object.children) look(child);
+      }
+    };
+    look(temples);
+  };
+
   /** Put all that moves in its place for the time now. */
   const pose = (): void => {
     if (!active || !kit || !group.visible) return;
@@ -4606,6 +7017,7 @@ export function buildFestivalStaging(materials: MaterialLibrary): FestivalStagin
         scene = next;
         began = null;
       }
+      takeOver();
       light();
       pose();
     },
@@ -4621,6 +7033,7 @@ export function buildFestivalStaging(materials: MaterialLibrary): FestivalStagin
       kit?.setAtmosphere(state);
     },
     dispose() {
+      giveBack();
       kit?.dispose();
       for (const lamp of lights) lamp.dispose();
       sets.clear();
