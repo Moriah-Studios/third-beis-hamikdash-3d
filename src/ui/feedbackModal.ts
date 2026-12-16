@@ -3,10 +3,11 @@
  *
  * The visitor writes a report and presses one button. The page sends it to the
  * site's own feedback endpoint (`/api/feedback`, or `VITE_FEEDBACK_ENDPOINT`),
- * which passes it on to the project team. Others may be able to read the
- * report, so the form asks for no contact details and says so. The visitor
- * sees only a thank-you. When the endpoint is not reachable from the host, the
- * same report can be copied as plain Markdown instead.
+ * which files the public report (title, details, Torah source, 3D context) and
+ * routes any optional name and email privately to the site owner alone. The
+ * visitor sees only a thank-you. When the endpoint is not reachable from the
+ * host, the public report can be copied as plain Markdown instead (without
+ * private contact details).
  *
  * Every word is written once for each language. In Hebrew no Latin letter is
  * shown in the interface or written into the report text. The only Latin text
@@ -87,13 +88,23 @@ const WORDS = {
   submit: ['Send Feedback', 'שליחת משוב'],
   sending: ['Sending...', 'שולח...'],
   copy: ['Copy Report', 'העתקת הדיווח'],
+  privateHeading: ['Private contact — sent only to the site owner', 'פרטי קשר — נשלחים בפרטיות אך ורק למנהל האתר'],
+  privateSub: [
+    'Never published with your report. Leave blank to stay completely anonymous.',
+    'אינם מתפרסמים לעולם יחד עם הדיווח. אפשר להשאיר ריק כדי להישאר בעילום שם.',
+  ],
+  name: ['Your name', 'שם'],
+  namePlaceholder: ['Optional', 'לא חובה'],
+  email: ['Your email address', 'כתובת דואר אלקטרוני'],
+  emailPlaceholder: ['Optional — only if you want a reply', 'לא חובה — רק אם תרצו לקבל מענה'],
+  emailError: ['Please enter a valid email address.', 'נא להזין כתובת דואר אלקטרוני תקינה.'],
   privacyNotice: [
-    'Public feedback: reports may be visible publicly. Please do not submit personal or private information (such as your name, email, or phone number).',
-    'משוב פומבי: הדיווחים עשויים להיות גלויים לציבור. נא לא לשלוח מידע אישי או פרטי (כגון שם, כתובת דואר אלקטרוני או מספר טלפון).',
+    'Public feedback: the title and details below may be visible publicly — please do not put personal information in them. Your optional name and email below go privately only to the site owner.',
+    'משוב פומבי: הכותרת והפרטים שלמטה עשויים להיות גלויים לציבור — נא לא לכלול בהם מידע אישי. השם וכתובת הדואר האלקטרוני שלמטה נשלחים בפרטיות אך ורק למנהל האתר.',
   ],
   note: [
-    'Reminder: this feedback is public — please do not submit personal information.',
-    'תזכורת: המשוב פומבי — נא לא לשלוח מידע אישי.',
+    'Title & details may be listed publicly; optional name & email are sent privately only to the site owner.',
+    'הכותרת והפרטים עשויים להתפרסם; השם וכתובת הדואר האלקטרוני נשלחים בפרטיות אך ורק למנהל האתר.',
   ],
   copied: ['Copied to clipboard', 'הדיווח הועתק ללוח'],
   copyFailed: ['Copying is not available here. Please select the text of your report and copy it by hand.', 'ההעתקה אינה זמינה כאן. אפשר לסמן את הטקסט של הדיווח ולהעתיק אותו ידנית.'],
@@ -162,6 +173,9 @@ const MAX_SOURCE = 300;
 const MAX_LINK = 1500;
 const MAX_AGENT = 180;
 const MAX_FIELD = 300;
+const MAX_NAME = 120;
+const MAX_EMAIL = 254;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
@@ -191,13 +205,14 @@ export class FeedbackModal {
   private opened = false;
   private rendered = false;
   private category: FeedbackCategory = 'torah';
-  private values = { title: '', details: '', source: '' };
+  private values = { title: '', details: '', source: '', name: '', email: '' };
   private sending = false;
   private sent = false;
   private attach = true;
   private snapshot: FeedbackContext | null = null;
   private subject: { id: string; title: string } | null = null;
   private titleMissing = false;
+  private emailInvalid = false;
   private status: Status = null;
   private statusTimer = 0;
   private openFrame = 0;
@@ -251,6 +266,7 @@ export class FeedbackModal {
     this.subject = prefill.sourceId ? { id: prefill.sourceId, title: prefill.sourceTitle ?? '' }
       : context.sourceId ? { id: context.sourceId, title: context.sourceTitle ?? '' } : null;
     this.titleMissing = false;
+    this.emailInvalid = false;
     // A report that was sent starts over. One that failed keeps the visitor's words.
     this.sent = false;
     this.setStatus(null);
@@ -360,6 +376,28 @@ export class FeedbackModal {
         placeholder="${w('sourcePlaceholder')}" value="${escapeHtml(this.values.source)}" />
     </div>
 
+    <fieldset class="fb-private-box">
+      <legend>
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+        <span>${w('privateHeading')}</span>
+      </legend>
+      <p class="fb-private-sub">${w('privateSub')}</p>
+      <div class="fb-private-grid">
+        <div class="fb-field">
+          <label for="${uid}-name">${w('name')} <small>${w('optional')}</small></label>
+          <input id="${uid}-name" name="name" type="text" dir="auto" maxlength="${MAX_NAME}" autocomplete="name"
+            placeholder="${w('namePlaceholder')}" value="${escapeHtml(this.values.name)}" />
+        </div>
+        <div class="fb-field" data-fb="emailField">
+          <label for="${uid}-email">${w('email')} <small>${w('optional')}</small></label>
+          <input id="${uid}-email" name="email" type="email" dir="ltr" maxlength="${MAX_EMAIL}" autocomplete="email" inputmode="email"
+            placeholder="${w('emailPlaceholder')}" value="${escapeHtml(this.values.email)}"
+            aria-describedby="${uid}-email-error" />
+          <p class="fb-error" id="${uid}-email-error" data-fb="emailError" role="alert"></p>
+        </div>
+      </div>
+    </fieldset>
+
     <div class="fb-hp" aria-hidden="true">
       <input name="website" type="text" tabindex="-1" autocomplete="off" />
     </div>
@@ -385,6 +423,7 @@ export class FeedbackModal {
     this.syncSubject();
     this.syncPreview();
     this.syncTitle();
+    this.syncEmail();
     this.syncSending();
     this.syncStatus();
   }
@@ -397,11 +436,18 @@ export class FeedbackModal {
     });
     form.addEventListener('input', (event) => {
       const target = event.target as HTMLInputElement | HTMLTextAreaElement;
-      if (target.name === 'title' || target.name === 'details' || target.name === 'source') {
+      if (target.name === 'title' || target.name === 'details' || target.name === 'source' || target.name === 'name' || target.name === 'email') {
         this.values[target.name] = target.value;
         if (target.name === 'title' && this.titleMissing && target.value.trim()) {
           this.titleMissing = false;
           this.syncTitle();
+        }
+        if (target.name === 'email' && this.emailInvalid) {
+          const trimmed = target.value.trim();
+          if (!trimmed || EMAIL_RE.test(trimmed)) {
+            this.emailInvalid = false;
+            this.syncEmail();
+          }
         }
       }
     });
@@ -498,6 +544,13 @@ export class FeedbackModal {
     this.node('titleError').textContent = this.titleMissing ? word(this.lang, 'titleError') : '';
   }
 
+  private syncEmail(): void {
+    const input = this.field('email');
+    input.setAttribute('aria-invalid', String(this.emailInvalid));
+    this.node('emailField').classList.toggle('has-error', this.emailInvalid);
+    this.node('emailError').textContent = this.emailInvalid ? word(this.lang, 'emailError') : '';
+  }
+
   private setStatus(status: Status, forMs = 0): void {
     this.status = status;
     window.clearTimeout(this.statusTimer);
@@ -566,16 +619,29 @@ export class FeedbackModal {
     return false;
   }
 
+  private emailOk(): boolean {
+    const email = oneLine(this.values.email, MAX_EMAIL);
+    if (!email || EMAIL_RE.test(email)) return true;
+    this.emailInvalid = true;
+    this.syncEmail();
+    this.field('email').focus();
+    return false;
+  }
+
   /** What the endpoint receives. The honeypot field is sent as it is, so that the endpoint can spot bots. */
   private payload(): Record<string, unknown> {
     const { snapshot } = this;
     const subject = this.subjectNow();
     const text = (value: string, max: number): string => cut(clean(value).trim(), max);
+    const name = oneLine(this.values.name, MAX_NAME);
+    const email = oneLine(this.values.email, MAX_EMAIL);
     const data: Record<string, unknown> = {
       title: oneLine(this.values.title, MAX_TITLE),
       details: text(this.values.details, MAX_DETAILS),
       category: this.category,
       torahSource: oneLine(this.values.source, MAX_SOURCE),
+      ...(name ? { name } : {}),
+      ...(email ? { email } : {}),
       website: this.field('website').value,
     };
     if (this.attach && snapshot) {
@@ -594,14 +660,15 @@ export class FeedbackModal {
   }
 
   private async submit(): Promise<void> {
-    if (this.sending || !this.titleOk()) return;
+    if (this.sending || !this.titleOk() || !this.emailOk()) return;
     this.sending = true;
     this.setStatus(null);
     this.syncSending();
     const outcome = await this.post(this.payload());
     this.sending = false;
     if (outcome === 'ok') {
-      this.values = { title: '', details: '', source: '' };
+      this.values = { title: '', details: '', source: '', name: '', email: '' };
+      this.emailInvalid = false;
       this.sent = true;
       this.setStatus(null);
       if (this.opened) {

@@ -1435,7 +1435,7 @@ body.deterministic .hud-restore { display: none !important; }
 
 .fb-field { display: grid; gap: 6px; }
 .fb-field > label small { margin-inline-start: 6px; font-size: 0.66rem; letter-spacing: 0.04em; text-transform: none; opacity: 0.75; }
-.fb-field input[type='text'], .fb-field textarea {
+.fb-field input[type='text'], .fb-field input[type='email'], .fb-field textarea {
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--hud-hair);
@@ -1446,11 +1446,34 @@ body.deterministic .hud-restore { display: none !important; }
 }
 .fb-field textarea { min-height: 112px; resize: vertical; }
 .fb-field ::placeholder { color: rgba(189, 177, 154, 0.62); }
-.fb-field input[type='text']:hover, .fb-field textarea:hover { border-color: rgba(212, 175, 55, 0.6); }
+.fb-field input[type='text']:hover, .fb-field input[type='email']:hover, .fb-field textarea:hover { border-color: rgba(212, 175, 55, 0.6); }
 .hud .fb-field :is(input, textarea):focus-visible { outline: 2px solid var(--hud-gold); outline-offset: 1px; }
 .fb-field.has-error input { border-color: #e0826d; }
 .fb-error { min-height: 0; margin: 0; font-size: 0.78rem; color: #f0a08f; }
 .fb-error:empty { display: none; }
+
+.fb-private-box {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 11px 12px 12px;
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  border-radius: 3px;
+  background: rgba(212, 175, 55, 0.045);
+}
+.fb-private-box legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  font: 500 0.7rem/1.4 var(--font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hud-gold);
+}
+.fb-private-sub { margin: -2px 0 2px; font: 400 0.78rem/1.4 var(--font-ui); color: var(--hud-dim); }
+.fb-private-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* In the categories where a source matters most, the field wears the gold. */
 .fb-source.is-featured input { border-color: var(--hud-gold); box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.22); background: rgba(212, 175, 55, 0.07); }
@@ -1504,16 +1527,16 @@ body.deterministic .hud-restore { display: none !important; }
 .hud .src-report:hover { color: var(--hud-gold); }
 
 /* Hebrew: no capitals to space out, and a face that is readable at small sizes. */
-.fb-modal:lang(he) :is(.fb-kicker, .fb-types legend, .fb-field > label, .fb-field > label small, .fb-featured, .fb-head h2) { letter-spacing: 0; text-transform: none; }
+.fb-modal:lang(he) :is(.fb-kicker, .fb-types legend, .fb-private-box legend, .fb-field > label, .fb-field > label small, .fb-featured, .fb-head h2) { letter-spacing: 0; text-transform: none; }
 .fb-modal:lang(he) .fb-head h2 { font-family: var(--font-hebrew); font-size: 1.42rem; }
 .fb-modal:lang(he) .fb-kicker { font-family: var(--font-hebrew); font-size: 0.84rem; letter-spacing: 0.02em; }
-.fb-modal:lang(he) :is(.fb-types legend, .fb-field > label) { font-size: 0.84rem; }
-.fb-modal:lang(he) :is(.fb-pill span, .fb-check, .fb-subject, .fb-note) { font-size: 0.92rem; }
+.fb-modal:lang(he) :is(.fb-types legend, .fb-private-box legend, .fb-field > label) { font-size: 0.84rem; }
+.fb-modal:lang(he) :is(.fb-pill span, .fb-check, .fb-subject, .fb-note, .fb-private-sub) { font-size: 0.92rem; }
 .fb-modal:lang(he) :is(.fb-preview, .fb-chip, .fb-featured, .fb-link) { font-size: 0.82rem; }
 .fb-modal:lang(he) :is(.fb-lede, .fb-hint) { font-family: var(--font-hebrew); font-style: normal; font-size: 1.08rem; }
 .fb-modal:lang(he) :is(.fb-field input, .fb-field textarea, .fb-button, .fb-status) { font-family: var(--font-hebrew); }
 .fb-modal:lang(he) .fb-button { font-size: 0.98rem; letter-spacing: 0; }
-.fb-modal:lang(he) .fb-field input[type='text'], .fb-modal:lang(he) .fb-field textarea { font-size: 1rem; }
+.fb-modal:lang(he) .fb-field input[type='text'], .fb-modal:lang(he) .fb-field input[type='email'], .fb-modal:lang(he) .fb-field textarea { font-size: 1rem; }
 .hud:lang(he) .src-report { font-size: 0.9rem; }
 
 @media (max-width: 559px) {
@@ -1523,7 +1546,8 @@ body.deterministic .hud-restore { display: none !important; }
   .fb-head h2 { font-size: 1.12rem; }
   .fb-form { gap: 12px; padding: 12px 14px 0; }
   /* 16px stops iOS from zooming into a field. */
-  .fb-field input[type='text'], .fb-field textarea { font-size: 16px; }
+  .fb-field input[type='text'], .fb-field input[type='email'], .fb-field textarea { font-size: 16px; }
+  .fb-private-grid { grid-template-columns: 1fr; }
   .fb-actions {
     position: sticky;
     bottom: 0;
