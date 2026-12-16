@@ -47,7 +47,6 @@ const FILES = {
   tashbetz: 'tashbetz-linen',
   avnet: 'avnet-embroidery',
   cedar: 'lebanon-cedar',
-  pavement: 'courtyard-pavement',
   whitewash: 'altar-whitewash',
 } as const;
 type PhotoName = keyof typeof FILES;
@@ -424,7 +423,6 @@ export async function loadPhotorealisticTextures(
     strength: 1.2, roughness: 0.85, metalness: 0.45, metal: 'thread', polish: 0.1, cavity: 0.6, tint: [1.15, 1.12, 1.15],
   });
   apply('lebanonCedar', 'cedar', { strength: 1.6, roughness: 0.55, polish: 0.25, cavity: 1.4 });
-  apply('courtyardPavement', 'pavement', { strength: 0.9, roughness: 0.42, polish: 0.3 });
   apply('altarWhitewash', 'whitewash', { strength: 2.6, roughness: 0.88, polish: 0.1, cavity: 1.4 });
   apply('tashbetzLinen', 'tashbetz', { strength: 1.4, roughness: 0.9, polish: 0.1, cavity: 0.8 });
   apply('avnetFabric', 'avnet', { strength: 1.8, roughness: 0.82, polish: 0.15, cavity: 0.8 });

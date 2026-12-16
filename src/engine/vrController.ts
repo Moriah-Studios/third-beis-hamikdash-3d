@@ -1,413 +1,2036 @@
-import * as THREE from 'three'
+import * as THREE from 'three';
+import type { PresentDayMode } from '../builders/presentDayMount';
+import type { LightingChoice } from '../cinematic/flythrough';
+import { TEMPLE_ERAS } from '../data/eras';
+import type { TempleEraId } from '../data/eras';
+import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_MENU, type AweMomentId, type PlaythroughMenuId, type StoryId } from '../data/grandeur';
+import type { Lang } from '../data/i18n';
+import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from '../data/shittos';
+import type { ShittahOptions } from '../data/shittos';
+import type { GuideId, Quality } from '../ui/hud';
+import type { VRPlaythroughView } from '../ui/playthroughOverlay';
+import type { VRStoryView } from '../ui/storyTheater';
+import { sourceIdOf } from './sourceTags';
+
+export type VRMovementMode = 'walk' | 'run' | 'fly';
+export type VRTurnMode = 'snap' | 'smooth';
+export type VRPanelView = 'menu' | 'source' | 'playthrough' | 'story';
+
+export interface VRStateSnapshot {
+  readonly era: TempleEraId;
+  readonly shittah: Readonly<ShittahOptions>;
+  readonly lighting: LightingChoice;
+  readonly today: PresentDayMode;
+  readonly todayOpacity: number;
+  readonly quality: Quality;
+  readonly sound: boolean;
+  readonly existingPlatform: boolean;
+  readonly matmoniyos: boolean;
+  readonly scaleRef: boolean;
+  readonly lang: Lang;
+  readonly sequence: { readonly id: GuideId; readonly stage: number; readonly playing: boolean } | null;
+  readonly live: boolean;
+  readonly playthrough: VRPlaythroughView | null;
+  readonly story: VRStoryView | null;
+}
+
+export interface VRSourceCard {
+  readonly title: string;
+  readonly hebrew: string;
+  readonly dimension?: string;
+  readonly summary: string;
+  readonly citations: readonly { readonly work: string; readonly ref: string; readonly note: string }[];
+}
+
+export interface VRHostBridge {
+  pickByRay(origin: THREE.Vector3, direction: THREE.Vector3): string | null;
+  getState(): VRStateSnapshot;
+  resolveSource(id: string): VRSourceCard | null;
+  setEra(era: TempleEraId): void;
+  setShittah(options: Partial<ShittahOptions>): void;
+  setLighting(choice: LightingChoice): void;
+  setPresentDay(mode: PresentDayMode): void;
+  setTodayOpacity(opacity: number): void;
+  setExistingPlatform(on: boolean): void;
+  setMatmoniyos(on: boolean): void;
+  setScaleReference(on: boolean): void;
+  toggleSound(): Promise<boolean>;
+  setLanguage(lang: Lang): void;
+  setQuality(quality: Quality): void;
+  goLive(): void;
+  startSequence(id: GuideId, stage?: number, playing?: boolean): void;
+  playSequence(playing: boolean): void;
+  stepSequence(delta: number): void;
+  exitSequence(): void;
+  startPlaythrough(id: PlaythroughMenuId, era?: TempleEraId): void;
+  runPlaythroughAction(action: string): void;
+  teleportToPlaythroughStation(): void;
+  interactPlaythroughByRay(origin: THREE.Vector3, direction: THREE.Vector3): boolean;
+  startStory(id: StoryId, sceneIdx?: number): void;
+  runStoryAction(action: 'prev' | 'next' | 'toggle_play' | 'toggle_sound' | 'close'): void;
+  playAweMoment(id: AweMomentId): void;
+}
 
 export interface VRControllerOptions {
-  renderer: THREE.WebGLRenderer
-  scene: THREE.Scene
-  camera: THREE.PerspectiveCamera
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
   /** World metres. Return null for a blocked or unsupported location. */
-  getFloorHeight?: (x: number, z: number, currentY: number) => number | null
-  onSelectObject?: (object: THREE.Object3D) => void
+  getFloorHeight?: (x: number, z: number, currentY: number) => number | null;
+  onSelectObject?: (object: THREE.Object3D) => void;
   /** While true, render directly with renderer.render(scene, camera) in setAnimationLoop. */
-  onSessionChange?: (inVR: boolean) => void
+  onSessionChange?: (inVR: boolean) => void;
+  /** Full in-VR controls, locomotion options, viewpoint switcher & source cards. */
+  host?: VRHostBridge;
 }
 
 export interface VRController {
-  readonly rig: THREE.Group
-  readonly isPresenting: boolean
-  isSupported(): Promise<boolean>
-  enterVR(): Promise<boolean>
-  exitVR(): Promise<void>
-  teleportTo(x: number, floorY: number, z: number, yawRadians?: number): void
+  readonly rig: THREE.Group;
+  readonly isPresenting: boolean;
+  isSupported(): Promise<boolean>;
+  enterVR(): Promise<boolean>;
+  exitVR(): Promise<void>;
+  teleportTo(x: number, floorY: number, z: number, yawRadians?: number, mode?: VRMovementMode): void;
+  getHeadPose(outPos: THREE.Vector3): number;
+  openPanel(view?: 'menu' | 'activity'): void;
   /** Seconds since the previous XR frame, before rendering. */
-  update(dt: number): void
-  dispose(): void
+  update(dt: number): void;
+  dispose(): void;
 }
 
-const EYE_HEIGHT = 1.65
-const HOLD_SECONDS = 0.28
-const ARC_STEPS = 48
-const SNAP = Math.PI / 6
+type VRTabId = 'move' | 'eras' | 'shittos' | 'play' | 'options';
+type VRShittahSubTab = 'presets' | 'all12';
+type VRPlaySubTab = 'playthroughs' | 'stories' | 'awe';
 
-/** A metre-scale, floor-relative rig. The host owns the animation loop and desktop controls.
- * Tap a trigger (or pinch) to inspect. Hold to aim, then release over a ring to move.
+interface HitRect {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly active?: boolean;
+  readonly label: string;
+  readonly accent?: 'gold' | 'green' | 'red';
+  readonly disabled?: boolean;
+  readonly onClick: () => void;
+}
+
+interface ViewpointSpec {
+  readonly id: string;
+  readonly en: string;
+  readonly he: string;
+  readonly pos: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+  readonly fly: boolean;
+  readonly era?: TempleEraId;
+  readonly matmoniyos?: boolean;
+}
+
+const EYE_HEIGHT = 1.65;
+const HOLD_SECONDS = 0.28;
+const SNAP = Math.PI / 6;
+const SMOOTH_TURN_RAD = 1.65;
+const ARC_STEPS = 48;
+const PANEL_W = 1024;
+const PANEL_H = 752;
+const WRIST_W = 280;
+const WRIST_H = 96;
+
+const VR_VIEWPOINTS: readonly ViewpointSpec[] = [
+  { id: 'overview', en: 'Aerial Overview', he: 'מבט על כללי', pos: [115, 58, 95], target: [-45, 8, 0], fly: true },
+  { id: 'east_gate', en: 'East Gate', he: 'השער המזרחי', pos: [126, 0, 0], target: [80, 1.5, 0], fly: false },
+  { id: 'azarah', en: 'Azarah & Altar', he: 'העזרה והמזבח', pos: [20, 4, 14], target: [-10, 4, 0], fly: false },
+  { id: 'ulam', en: 'Ulam & Steps', he: 'האולם והמעלות', pos: [-17, 4.3, 0], target: [-35, 6, 0], fly: false },
+  { id: 'heichal', en: 'Heichal', he: 'פנים ההיכל', pos: [-41, 4.3, 0], target: [-56, 4.3, 0], fly: false },
+  { id: 'devir', en: 'Kodesh HaKodashim', he: 'קודש הקדשים', pos: [-56.5, 4.3, 0], target: [-62, 4.3, 0], fly: false },
+  { id: 'ir_david', en: 'Ir David & Ophel', he: 'עיר דוד והעופל', pos: [145, 42, 310], target: [10, -45, 420], fly: true },
+  { id: 'gazis', en: 'Lishkas HaGazis', he: 'לשכת הגזית', pos: [-42, 18, 22], target: [-54, 8, 30], fly: true, era: 'bayis_sheni' },
+  { id: 'matmoniyos', en: 'Matmoniyos Vault', he: 'מערת המטמוניות', pos: [-53, -4.5, 5.5], target: [-59.5, -5.2, 0], fly: true, era: 'bayis_shlishi', matmoniyos: true },
+];
+
+const SEQUENCE_LABELS: readonly { readonly id: GuideId; readonly en: string; readonly he: string }[] = [
+  { id: 'tamid', en: 'Daily Tamid', he: 'תמיד של כל יום' },
+  { id: 'yom_kippur', en: 'Yom Kippur', he: 'יום הכיפורים' },
+  { id: 'pesach', en: 'Pesach', he: 'קרבן פסח' },
+  { id: 'shavuos', en: 'Shavuos', he: 'שבועות' },
+  { id: 'sukkos', en: 'Sukkos', he: 'שמחת בית השואבה' },
+  { id: 'rosh_hashanah', en: 'Rosh Hashanah', he: 'ראש השנה' },
+];
+
+const LIGHTING_LABELS: readonly { readonly id: LightingChoice; readonly en: string; readonly he: string }[] = [
+  { id: 'auto', en: 'Auto', he: 'אוטומטי' },
+  { id: 'tamid_morning', en: 'Morning', he: 'שחרית' },
+  { id: 'midday', en: 'Midday', he: 'צהריים' },
+  { id: 'tamid_afternoon', en: 'Afternoon', he: 'בין הערביים' },
+  { id: 'twilight', en: 'Twilight', he: 'בין השמשות' },
+];
+
+const DEFAULT_SNAPSHOT: VRStateSnapshot = {
+  era: 'bayis_shlishi',
+  shittah: DEFAULT_SHITTAH,
+  lighting: 'auto',
+  today: 'off',
+  todayOpacity: 0.72,
+  quality: 'low',
+  sound: false,
+  existingPlatform: false,
+  matmoniyos: false,
+  scaleRef: false,
+  lang: 'en',
+  sequence: null,
+  live: false,
+  playthrough: null,
+  story: null,
+};
+
+function yawFacing(fromX: number, fromZ: number, toX: number, toZ: number): number {
+  return Math.atan2(-(toX - fromX), -(toZ - fromZ));
+}
+
+function wrapText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number,
+  maxLines: number,
+): number {
+  const words = text.trim().split(/\s+/);
+  let line = '';
+  let lines = 0;
+  let curY = y;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? `${line} ${words[i]}` : words[i]!;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines++;
+      if (lines >= maxLines) {
+        ctx.fillText(`${line}…`, x, curY);
+        return curY + lineHeight;
+      }
+      ctx.fillText(line, x, curY);
+      curY += lineHeight;
+      line = words[i]!;
+    } else {
+      line = test;
+    }
+  }
+  if (line) {
+    ctx.fillText(line, x, curY);
+    curY += lineHeight;
+  }
+  return curY;
+}
+
+/**
+ * Full WebXR floor-relative + aerial flight VR rig with spatial floating command menu,
+ * sprint/walk/fly locomotion, view switcher, era & Shittos controls, guided Avodah player,
+ * wrist summon badge, and trigger-tap Torah source inspector cards.
  */
 export function createVRController(options: VRControllerOptions): VRController {
-  const { scene, camera, renderer: { xr }, getFloorHeight, onSelectObject, onSessionChange } = options
-  const rig = new THREE.Group()
-  rig.name = 'XR floor'
-  rig.visible = false
-  const desktop = new THREE.PerspectiveCamera()
-  let desktopParent: THREE.Object3D | null = null
-  let enabled = false, foveation = 0
-  let session: XRSession | null = null
-  let entering: Promise<boolean> | null = null
-  let exiting: Promise<void> | null = null
-  let cancelled = false, presenting = false, disposed = false, spawnSet = false
-  let cooldown = 0, snapReady = true
+  const { scene, camera, renderer: { xr }, getFloorHeight, onSelectObject, onSessionChange, host } = options;
+  const rig = new THREE.Group();
+  rig.name = 'XR floor';
+  rig.visible = false;
 
-  const head = new THREE.Vector3(), forward = new THREE.Vector3()
-  const origin = new THREE.Vector3(), direction = new THREE.Vector3()
-  const landing = new THREE.Vector3()
-  const raycaster = new THREE.Raycaster()
-  const hits: THREE.Intersection[] = []
+  const desktop = new THREE.PerspectiveCamera();
+  let desktopParent: THREE.Object3D | null = null;
+  let enabled = false;
+  let foveation = 0;
+  let session: XRSession | null = null;
+  let entering: Promise<boolean> | null = null;
+  let exiting: Promise<void> | null = null;
+  let cancelled = false;
+  let presenting = false;
+  let disposed = false;
+  let spawnSet = false;
+  let cooldown = 0;
+  let snapReady = true;
+
+  // Locomotion & Menu state
+  let movementMode: VRMovementMode = 'walk';
+  let turnMode: VRTurnMode = 'snap';
+  let lastViewId = 'overview';
+  let menuOpen = false;
+  let panelView: VRPanelView = 'menu';
+  let activeTab: VRTabId = 'move';
+  let shittahSubTab: VRShittahSubTab = 'presets';
+  let playSubTab: VRPlaySubTab = 'playthroughs';
+  let sourceCard: VRSourceCard | null = null;
+  let hoveredButtonId: string | null = null;
+  let dirty = true;
+  let prevMenuPressed = false;
+  let prevLeftStickPressed = false;
+  let prevRightStickPressed = false;
+  let prevRightGripPressed = false;
+  let lastStateSignature = '';
+
+  const head = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const gaze = new THREE.Vector3();
+  const rightVec = new THREE.Vector3();
+  const origin = new THREE.Vector3();
+  const direction = new THREE.Vector3();
+  const landing = new THREE.Vector3();
+  const panelHitPoint = new THREE.Vector3();
+  const raycaster = new THREE.Raycaster();
+  const hits: THREE.Intersection[] = [];
+
   const laserGeometry = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(), new THREE.Vector3(0, 0, -8),
-  ])
-  const laserMaterial = new THREE.LineBasicMaterial({ color: 0x92dcff, transparent: true, opacity: 0.72, depthWrite: false })
-  const points = new THREE.BufferAttribute(new Float32Array(3 * (ARC_STEPS + 1)), 3).setUsage(THREE.DynamicDrawUsage)
+    new THREE.Vector3(),
+    new THREE.Vector3(0, 0, -14),
+  ]);
+  const laserMaterial = new THREE.LineBasicMaterial({
+    color: 0x92dcff,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+  });
+  const points = new THREE.BufferAttribute(new Float32Array(3 * (ARC_STEPS + 1)), 3).setUsage(THREE.DynamicDrawUsage);
   const arc = new THREE.Line(
     new THREE.BufferGeometry().setAttribute('position', points),
     new THREE.LineBasicMaterial({ color: 0xffce60, toneMapped: false }),
-  )
-  arc.frustumCulled = false
+  );
+  arc.frustumCulled = false;
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.23, 0.29, 32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0xffce60, side: THREE.DoubleSide, toneMapped: false }),
-  )
-  ring.name = 'Teleport landing'
-  arc.name = 'Teleport arc'
-  ring.visible = arc.visible = false
-  scene.add(rig, arc, ring)
+  );
+  ring.name = 'Teleport landing';
+  arc.name = 'Teleport arc';
+  ring.visible = arc.visible = false;
 
-  function floor(x: number, z: number, y: number) {
-    const result = getFloorHeight ? getFloorHeight(x, z, y) : y
-    return result !== null && Number.isFinite(result) ? result : null
+  // --- Spatial Floating Command Panel ---
+  const panelCanvas = document.createElement('canvas');
+  panelCanvas.width = PANEL_W;
+  panelCanvas.height = PANEL_H;
+  const panelCtx = panelCanvas.getContext('2d')!;
+  const panelTex = new THREE.CanvasTexture(panelCanvas);
+  panelTex.colorSpace = THREE.SRGBColorSpace;
+  panelTex.minFilter = THREE.LinearFilter;
+  panelTex.magFilter = THREE.LinearFilter;
+  const panelGeo = new THREE.PlaneGeometry(1.28, 0.94);
+  const panelMat = new THREE.MeshBasicMaterial({
+    map: panelTex,
+    transparent: true,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+  });
+  const panelMesh = new THREE.Mesh(panelGeo, panelMat);
+  panelMesh.name = 'vr-command-panel';
+  panelMesh.visible = false;
+  panelMesh.renderOrder = 12;
+
+  const cursorMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.011, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffd76a, toneMapped: false, depthTest: false }),
+  );
+  cursorMesh.name = 'vr-laser-dot';
+  cursorMesh.visible = false;
+  cursorMesh.renderOrder = 14;
+  panelMesh.add(cursorMesh);
+
+  // --- Left-Wrist Quick Menu Toggle Pill ---
+  const wristCanvas = document.createElement('canvas');
+  wristCanvas.width = WRIST_W;
+  wristCanvas.height = WRIST_H;
+  const wristCtx = wristCanvas.getContext('2d')!;
+  const wristTex = new THREE.CanvasTexture(wristCanvas);
+  wristTex.colorSpace = THREE.SRGBColorSpace;
+  wristTex.minFilter = THREE.LinearFilter;
+  const wristGeo = new THREE.PlaneGeometry(0.145, 0.05);
+  const wristMat = new THREE.MeshBasicMaterial({
+    map: wristTex,
+    transparent: true,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+  });
+  const wristBadge = new THREE.Mesh(wristGeo, wristMat);
+  wristBadge.name = 'vr-wrist-menu-badge';
+  wristBadge.position.set(0, 0.055, -0.02);
+  wristBadge.rotation.set(-Math.PI * 0.34, 0, 0);
+  wristBadge.renderOrder = 12;
+
+  scene.add(rig, arc, ring, panelMesh);
+
+  let rectList: HitRect[] = [];
+  let wristHovered = false;
+  let lastWristBadgeKey = '';
+
+  const currentSnapshot = (): VRStateSnapshot => host?.getState() ?? DEFAULT_SNAPSHOT;
+
+  function drawWristBadge(): void {
+    const { lang, playthrough, story } = currentSnapshot();
+    const actKey = playthrough ? 'pt' : story ? 'st' : 'menu';
+    const key = `${lang}|${wristHovered}|${menuOpen}|${panelView}|${actKey}`;
+    if (lastWristBadgeKey === key) return;
+    lastWristBadgeKey = key;
+
+    wristCtx.clearRect(0, 0, WRIST_W, WRIST_H);
+    wristCtx.fillStyle = wristHovered ? 'rgba(42, 34, 22, 0.96)' : 'rgba(18, 16, 14, 0.9)';
+    wristCtx.strokeStyle = wristHovered || menuOpen ? '#ffd166' : 'rgba(218, 185, 114, 0.72)';
+    wristCtx.lineWidth = wristHovered ? 5 : 3;
+    wristCtx.beginPath();
+    wristCtx.roundRect(6, 6, WRIST_W - 12, WRIST_H - 12, 22);
+    wristCtx.fill();
+    wristCtx.stroke();
+
+    wristCtx.fillStyle = '#f6eedb';
+    wristCtx.font = 'bold 32px system-ui, sans-serif';
+    wristCtx.textAlign = 'center';
+    wristCtx.textBaseline = 'middle';
+    const label = menuOpen
+      ? (lang === 'he' ? 'הסתר תפריט' : 'Hide Panel')
+      : playthrough
+        ? (lang === 'he' ? 'חלון מסע' : 'Journey HUD')
+        : story
+          ? (lang === 'he' ? 'חלון סיפור' : 'Story HUD')
+          : (lang === 'he' ? 'תפריט ראשי' : 'VR Menu');
+    wristCtx.fillText(label, WRIST_W / 2, WRIST_H / 2 + 2);
+    wristTex.needsUpdate = true;
   }
 
-  // Three's XR camera uses the first view's pose. Average both eye offsets
-  // to rotate around the viewer, even after physical room-scale movement.
-  function readHead() {
-    const view = xr.getCamera()
-    const eyes = view.cameras
-    if (eyes.length >= 2) head.addVectors(eyes[0].position, eyes[1].position).multiplyScalar(0.5)
-    else head.copy(view.position)
-    head.applyQuaternion(rig.quaternion).add(rig.position)
-    forward.set(0, 0, -1).applyQuaternion(view.quaternion).applyQuaternion(rig.quaternion)
-    forward.y = 0
-    forward.normalize()
+  function floor(x: number, z: number, y: number): number | null {
+    const result = getFloorHeight ? getFloorHeight(x, z, y) : y;
+    return result !== null && Number.isFinite(result) ? result : null;
   }
 
-  function teleportTo(x: number, floorY: number, z: number, yawRadians?: number) {
-    if (disposed || !Number.isFinite(x) || !Number.isFinite(floorY) || !Number.isFinite(z)) return
-    if (yawRadians !== undefined && Number.isFinite(yawRadians)) rig.rotation.y = yawRadians
-    rig.position.set(x, floorY, z)
+  function readHead(): void {
+    const view = xr.getCamera();
+    const eyes = view.cameras;
+    if (eyes.length >= 2) head.addVectors(eyes[0]!.position, eyes[1]!.position).multiplyScalar(0.5);
+    else head.copy(view.position);
+    head.applyQuaternion(rig.quaternion).add(rig.position);
+    gaze.set(0, 0, -1).applyQuaternion(view.quaternion).applyQuaternion(rig.quaternion).normalize();
+    forward.set(gaze.x, 0, gaze.z);
+    if (forward.lengthSq() > 1e-6) forward.normalize();
+    else forward.set(0, 0, -1).applyQuaternion(rig.quaternion);
+    rightVec.set(forward.z, 0, -forward.x);
+  }
+
+  function teleportTo(x: number, floorY: number, z: number, yawRadians?: number, mode?: VRMovementMode): void {
+    if (disposed || !Number.isFinite(x) || !Number.isFinite(floorY) || !Number.isFinite(z)) return;
+    if (mode) movementMode = mode;
+    if (yawRadians !== undefined && Number.isFinite(yawRadians)) rig.rotation.y = yawRadians;
+    rig.position.set(x, floorY, z);
     if (presenting) {
-      readHead()
-      rig.position.x += x - head.x
-      rig.position.z += z - head.z
-    } else spawnSet = true
-    rig.updateMatrixWorld(true)
+      readHead();
+      rig.position.x += x - head.x;
+      rig.position.z += z - head.z;
+    } else {
+      spawnSet = true;
+    }
+    rig.updateMatrixWorld(true);
+    dirty = true;
   }
 
-  function aim(controller: THREE.Group) {
-    controller.updateWorldMatrix(true, false)
-    origin.setFromMatrixPosition(controller.matrixWorld)
-    direction.set(0, 0, -1).transformDirection(controller.matrixWorld)
+  function getHeadPose(outPos: THREE.Vector3): number {
+    if (presenting) {
+      readHead();
+      outPos.copy(head);
+      return Math.atan2(-forward.x, -forward.z);
+    }
+    camera.getWorldPosition(outPos);
+    camera.getWorldDirection(forward);
+    return Math.atan2(-forward.x, -forward.z);
   }
 
-  function trace(controller: THREE.Group) {
-    aim(controller)
-    points.setXYZ(0, origin.x, origin.y, origin.z)
-    let count = 1
-    ring.visible = false
+  function placePanelInFront(): void {
+    if (!presenting) return;
+    readHead();
+    panelMesh.position.set(
+      head.x + forward.x * 1.55,
+      head.y - 0.06,
+      head.z + forward.z * 1.55,
+    );
+    panelMesh.lookAt(head.x, panelMesh.position.y, head.z);
+    panelMesh.updateMatrixWorld(true);
+  }
+
+  function defaultOpenView(): VRPanelView {
+    const snap = currentSnapshot();
+    if (snap.playthrough) return 'playthrough';
+    if (snap.story) return 'story';
+    return 'menu';
+  }
+
+  function openPanel(view: 'menu' | 'activity' = 'activity'): void {
+    sourceCard = null;
+    panelView = view === 'menu' ? 'menu' : defaultOpenView();
+    if (presenting) placePanelInFront();
+    menuOpen = true;
+    panelMesh.visible = presenting;
+    dirty = true;
+    drawWristBadge();
+  }
+
+  function toggleMenu(forceOpen?: boolean): void {
+    const next = forceOpen ?? !menuOpen;
+    if (next) {
+      panelView = sourceCard ? 'source' : defaultOpenView();
+      if (!menuOpen) placePanelInFront();
+    } else if (forceOpen === false) {
+      sourceCard = null;
+    }
+    menuOpen = next;
+    panelMesh.visible = presenting && (menuOpen || sourceCard !== null);
+    dirty = true;
+    drawWristBadge();
+  }
+
+  function setMovementMode(next: VRMovementMode): void {
+    if (movementMode === next) return;
+    if (movementMode === 'fly' && next !== 'fly' && presenting) {
+      readHead();
+      const landed = floor(head.x, head.z, rig.position.y);
+      if (landed !== null) teleportTo(head.x, landed, head.z);
+    }
+    movementMode = next;
+    dirty = true;
+  }
+
+  function applyElevation(height: 'ground' | 'courtyard' | 'overview'): void {
+    readHead();
+    if (height === 'ground') {
+      setMovementMode('walk');
+      const landed = floor(head.x, head.z, rig.position.y);
+      teleportTo(head.x, landed ?? 0, head.z);
+    } else {
+      setMovementMode('fly');
+      const y = height === 'courtyard' ? 18 : 68;
+      teleportTo(head.x, y - EYE_HEIGHT, head.z);
+    }
+    placePanelInFront();
+  }
+
+  function jumpToViewpoint(spec: ViewpointSpec): void {
+    if (spec.era && host && currentSnapshot().era !== spec.era) host.setEra(spec.era);
+    if (spec.matmoniyos && host) host.setMatmoniyos(true);
+    const yaw = yawFacing(spec.pos[0], spec.pos[2], spec.target[0], spec.target[2]);
+    lastViewId = spec.id;
+    movementMode = spec.fly ? 'fly' : 'walk';
+    let targetY = spec.pos[1];
+    if (!spec.fly) {
+      targetY = floor(spec.pos[0], spec.pos[2], spec.pos[1]) ?? spec.pos[1];
+    } else {
+      targetY = spec.pos[1] - EYE_HEIGHT;
+    }
+    teleportTo(spec.pos[0], targetY, spec.pos[2], yaw);
+    placePanelInFront();
+    dirty = true;
+  }
+
+  function drawPanel(): void {
+    const state = currentSnapshot();
+    const isHe = state.lang === 'he';
+    const ctx = panelCtx;
+    rectList = [];
+
+    ctx.clearRect(0, 0, PANEL_W, PANEL_H);
+    // Rich dark translucent backing frame
+    ctx.fillStyle = 'rgba(16, 14, 12, 0.94)';
+    ctx.strokeStyle = 'rgba(218, 185, 114, 0.85)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(6, 6, PANEL_W - 12, PANEL_H - 12, 22);
+    ctx.fill();
+    ctx.stroke();
+
+    const addButton = (r: HitRect): void => {
+      rectList.push(r);
+      const hovered = !r.disabled && hoveredButtonId === r.id;
+      let bg = 'rgba(42, 38, 32, 0.9)';
+      let stroke = 'rgba(195, 175, 130, 0.35)';
+      if (r.disabled) {
+        bg = 'rgba(30, 28, 25, 0.65)';
+        stroke = 'rgba(140, 128, 105, 0.22)';
+      } else if (r.active) {
+        bg = r.accent === 'green' ? 'rgba(34, 84, 52, 0.94)' : 'rgba(148, 108, 38, 0.92)';
+        stroke = '#ffd166';
+      } else if (r.accent === 'gold') {
+        bg = 'rgba(116, 86, 30, 0.92)';
+        stroke = '#e5bc5b';
+      } else if (r.accent === 'green') {
+        bg = 'rgba(30, 72, 46, 0.92)';
+        stroke = '#7ed39c';
+      }
+      if (!r.disabled && r.accent === 'red') {
+        bg = hovered ? 'rgba(155, 42, 42, 0.96)' : 'rgba(105, 28, 28, 0.9)';
+        stroke = '#f29898';
+      } else if (hovered) {
+        bg = r.active ? 'rgba(178, 132, 48, 0.98)' : 'rgba(72, 64, 50, 0.96)';
+        stroke = '#ffe699';
+      }
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = hovered ? 3 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(r.x, r.y, r.w, r.h, 11);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = r.disabled ? '#7c7465' : (r.active || hovered ? '#ffffff' : '#ece4d2');
+      ctx.font = r.h >= 54 ? 'bold 20px system-ui, sans-serif' : 'bold 18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2 + 1, r.w - 16);
+    };
+
+    const drawHeaderTitle = (text: string, maxRightX = PANEL_W - 260): void => {
+      ctx.fillStyle = '#f5d98e';
+      ctx.font = 'bold 25px system-ui, sans-serif';
+      ctx.textAlign = isHe ? 'right' : 'left';
+      ctx.textBaseline = 'middle';
+      const maxW = Math.max(200, maxRightX - 28);
+      ctx.fillText(text, isHe ? maxRightX : 28, 44, maxW);
+    };
+
+    // 1. Source inspector card tapped directly in 3D world
+    if (sourceCard) {
+      drawHeaderTitle(isHe ? sourceCard.hebrew : sourceCard.title, PANEL_W - 140);
+      addButton({
+        id: 'card_back',
+        x: 28,
+        y: 112,
+        w: 170,
+        h: 46,
+        label: isHe ? 'חזרה לתפריט' : 'Back to Menu',
+        onClick: () => {
+          sourceCard = null;
+          panelView = 'menu';
+          menuOpen = true;
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'card_close',
+        x: PANEL_W - 126,
+        y: 22,
+        w: 98,
+        h: 44,
+        label: isHe ? 'סגור' : 'Close',
+        accent: 'red',
+        onClick: () => {
+          sourceCard = null;
+          toggleMenu(false);
+        },
+      });
+
+      ctx.textAlign = isHe ? 'right' : 'left';
+      const tx = isHe ? PANEL_W - 34 : 34;
+      let curY = 186;
+      if (sourceCard.dimension) {
+        ctx.fillStyle = '#a8d6e8';
+        ctx.font = 'bold 21px system-ui, sans-serif';
+        curY = wrapText(ctx, sourceCard.dimension, tx, curY, PANEL_W - 68, 28, 2) + 8;
+      }
+      ctx.fillStyle = '#f2ecdc';
+      ctx.font = '22px system-ui, sans-serif';
+      curY = wrapText(ctx, sourceCard.summary, tx, curY, PANEL_W - 68, 30, 6) + 16;
+
+      for (const cite of sourceCard.citations.slice(0, 3)) {
+        if (curY > PANEL_H - 50) break;
+        ctx.fillStyle = '#f5d98e';
+        ctx.font = 'bold 19px system-ui, sans-serif';
+        curY = wrapText(ctx, `${cite.work} ${cite.ref}`, tx, curY, PANEL_W - 68, 25, 1) + 2;
+        ctx.fillStyle = '#cfc5b2';
+        ctx.font = '18px system-ui, sans-serif';
+        curY = wrapText(ctx, cite.note, tx, curY, PANEL_W - 68, 24, 2) + 10;
+      }
+      panelTex.needsUpdate = true;
+      dirty = false;
+      return;
+    }
+
+    // 2. Active Interactive Playthrough HUD inside VR
+    if (panelView === 'playthrough' && state.playthrough) {
+      const pt = state.playthrough;
+      drawHeaderTitle(`${pt.roleBadge} · ${pt.title}`, PANEL_W - 360);
+      addButton({
+        id: 'pt_to_menu',
+        x: PANEL_W - 344,
+        y: 22,
+        w: 102,
+        h: 44,
+        label: isHe ? 'לתפריט' : 'Menu',
+        onClick: () => {
+          panelView = 'menu';
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'hdr_recenter',
+        x: PANEL_W - 232,
+        y: 22,
+        w: 102,
+        h: 44,
+        label: isHe ? 'מרכז' : 'Center',
+        onClick: () => placePanelInFront(),
+      });
+      addButton({
+        id: 'hdr_close',
+        x: PANEL_W - 120,
+        y: 22,
+        w: 92,
+        h: 44,
+        label: isHe ? 'הסתר' : 'Hide',
+        accent: 'red',
+        onClick: () => toggleMenu(false),
+      });
+
+      // Era pills + Step / distance indicator
+      let ex = 28;
+      for (const eOpt of pt.availableEras) {
+        addButton({
+          id: `pt_era_${eOpt.id}`,
+          x: ex,
+          y: 78,
+          w: Math.min(180, Math.floor(620 / Math.max(1, pt.availableEras.length)) - 8),
+          h: 40,
+          active: pt.era === eOpt.id,
+          label: eOpt.label,
+          onClick: () => host?.runPlaythroughAction(`era:${eOpt.id}`),
+        });
+        ex += Math.min(180, Math.floor(620 / Math.max(1, pt.availableEras.length)) - 8) + 8;
+      }
+      ctx.fillStyle = '#a8d6e8';
+      ctx.font = 'bold 19px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${pt.stepLabel} · ${pt.distText}`, PANEL_W - 28, 98);
+
+      const tx = isHe ? PANEL_W - 32 : 32;
+      ctx.textAlign = isHe ? 'right' : 'left';
+      ctx.textBaseline = 'top';
+      let curY = 136;
+      ctx.fillStyle = '#f5d98e';
+      ctx.font = 'bold 23px system-ui, sans-serif';
+      curY = wrapText(ctx, pt.heading, tx, curY, PANEL_W - 64, 28, 2) + 6;
+      ctx.fillStyle = '#f2ecdc';
+      ctx.font = '19px system-ui, sans-serif';
+      curY = wrapText(ctx, pt.body, tx, curY, PANEL_W - 64, 25, 3) + 6;
+      if (pt.extraNote) {
+        ctx.fillStyle = '#a8d6e8';
+        ctx.font = '18px system-ui, sans-serif';
+        curY = wrapText(ctx, pt.extraNote, tx, curY, PANEL_W - 64, 24, 2) + 6;
+      }
+      if (pt.feedback) {
+        ctx.fillStyle = pt.feedback.ok ? '#8ee2a8' : '#f5b878';
+        ctx.font = 'bold 18px system-ui, sans-serif';
+        curY = wrapText(
+          ctx,
+          pt.feedback.citation ? `${pt.feedback.text} (${pt.feedback.citation})` : pt.feedback.text,
+          tx,
+          curY,
+          PANEL_W - 64,
+          23,
+          3,
+        ) + 6;
+      }
+
+      // Dynamic button grid for choices, 4 mini-games, conversations & gestures
+      const list = pt.buttons.slice(0, 12);
+      const gridTop = Math.max(curY + 8, 344);
+      const cols = list.length > 8 ? 3 : list.length <= 2 ? 1 : 2;
+      const rows = Math.max(1, Math.ceil(list.length / cols));
+      const availH = Math.max(120, PANEL_H - 54 - gridTop);
+      const gapX = 12;
+      const gapY = 8;
+      const btnW = (PANEL_W - 56 - gapX * (cols - 1)) / cols;
+      const btnH = Math.min(60, Math.max(40, Math.floor((availH - gapY * (rows - 1)) / rows)));
+      list.forEach((btn, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        addButton({
+          id: `pt_btn_${idx}`,
+          x: 28 + col * (btnW + gapX),
+          y: gridTop + row * (btnH + gapY),
+          w: btnW,
+          h: btnH,
+          active: btn.active,
+          accent: btn.accent,
+          disabled: btn.disabled,
+          label: btn.label,
+          onClick: () => host?.runPlaythroughAction(btn.action),
+        });
+      });
+
+      panelTex.needsUpdate = true;
+      dirty = false;
+      return;
+    }
+
+    // 3. Active Live 3D Story Theater HUD inside VR
+    if (panelView === 'story' && state.story) {
+      const st = state.story;
+      drawHeaderTitle(st.storyTitle, PANEL_W - 360);
+      addButton({
+        id: 'st_to_menu',
+        x: PANEL_W - 344,
+        y: 22,
+        w: 102,
+        h: 44,
+        label: isHe ? 'לתפריט' : 'Menu',
+        onClick: () => {
+          panelView = 'menu';
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'hdr_recenter',
+        x: PANEL_W - 232,
+        y: 22,
+        w: 102,
+        h: 44,
+        label: isHe ? 'מרכז' : 'Center',
+        onClick: () => placePanelInFront(),
+      });
+      addButton({
+        id: 'hdr_close',
+        x: PANEL_W - 120,
+        y: 22,
+        w: 92,
+        h: 44,
+        label: isHe ? 'הסתר' : 'Hide',
+        accent: 'red',
+        onClick: () => toggleMenu(false),
+      });
+
+      // Scene progress bar
+      ctx.fillStyle = '#a8d6e8';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.textAlign = isHe ? 'right' : 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(st.sceneCountLabel, isHe ? PANEL_W - 28 : 28, 92);
+
+      const barX = isHe ? 28 : 190;
+      const barW = PANEL_W - 28 - 190;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.roundRect(barX, 86, barW, 12, 6);
+      ctx.fill();
+      ctx.fillStyle = '#f2c75c';
+      ctx.beginPath();
+      ctx.roundRect(barX, 86, Math.max(12, barW * st.progress), 12, 6);
+      ctx.fill();
+
+      const tx = isHe ? PANEL_W - 34 : 34;
+      ctx.textAlign = isHe ? 'right' : 'left';
+      ctx.textBaseline = 'top';
+      let curY = 132;
+      ctx.fillStyle = '#f5d98e';
+      ctx.font = 'bold 26px system-ui, sans-serif';
+      curY = wrapText(ctx, st.sceneTitle, tx, curY, PANEL_W - 68, 34, 2) + 14;
+      ctx.fillStyle = '#f2ecdc';
+      ctx.font = '23px system-ui, sans-serif';
+      curY = wrapText(ctx, st.narration, tx, curY, PANEL_W - 68, 32, 7) + 18;
+      ctx.fillStyle = '#a8d6e8';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      wrapText(ctx, st.citation, tx, curY, PANEL_W - 68, 28, 2);
+
+      const sw = (PANEL_W - 56 - 40) / 5;
+      const storyBtns: readonly { id: string; label: string; action: 'prev' | 'toggle_play' | 'toggle_sound' | 'next' | 'close'; active?: boolean; accent?: 'gold' | 'green' | 'red'; disabled?: boolean }[] = [
+        { id: 'st_prev', label: isHe ? 'סצנה קודמת' : 'Prev Scene', action: 'prev', disabled: st.sceneIdx <= 0 },
+        { id: 'st_play', label: st.playing ? (isHe ? 'השהה' : 'Pause') : (isHe ? 'נגן' : 'Play'), action: 'toggle_play', active: st.playing, accent: 'green' },
+        { id: 'st_sound', label: st.soundOn ? (isHe ? 'צליל: פועל' : 'Sound: ON') : (isHe ? 'מושתק' : 'Muted'), action: 'toggle_sound', active: st.soundOn },
+        { id: 'st_next', label: isHe ? 'סצנה הבאה' : 'Next Scene', action: 'next', disabled: st.sceneIdx >= st.totalScenes - 1 },
+        { id: 'st_exit', label: isHe ? 'סיום סיפור' : 'Exit Story', action: 'close', accent: 'red' },
+      ];
+      storyBtns.forEach((b, idx) => {
+        addButton({
+          id: b.id,
+          x: 28 + idx * (sw + 10),
+          y: 590,
+          w: sw,
+          h: 62,
+          active: b.active,
+          accent: b.accent,
+          disabled: b.disabled,
+          label: b.label,
+          onClick: () => host?.runStoryAction(b.action),
+        });
+      });
+
+      panelTex.needsUpdate = true;
+      dirty = false;
+      return;
+    }
+
+    // Main Command Menu (if panelView stayed 'playthrough'/'story' after closing, normalize to 'menu')
+    panelView = 'menu';
+    drawHeaderTitle(isHe ? 'מציאות מדומה · פקדי המקדש' : 'Beis HaMikdash · Command Menu');
+    addButton({
+      id: 'hdr_recenter',
+      x: PANEL_W - 244,
+      y: 22,
+      w: 112,
+      h: 44,
+      label: isHe ? 'מרכז' : 'Center',
+      onClick: () => placePanelInFront(),
+    });
+    addButton({
+      id: 'hdr_close',
+      x: PANEL_W - 122,
+      y: 22,
+      w: 94,
+      h: 44,
+      label: isHe ? 'סגור' : 'Close',
+      accent: 'red',
+      onClick: () => toggleMenu(false),
+    });
+
+    const tabs: readonly { readonly id: VRTabId; readonly en: string; readonly he: string }[] = [
+      { id: 'move', en: 'Move & Views', he: 'תנועה ותצוגות' },
+      { id: 'eras', en: 'Eras & Mount', he: 'תקופות והר' },
+      { id: 'shittos', en: 'Shittos', he: 'שיטות הפוסקים' },
+      { id: 'play', en: 'Play & Stories', he: 'חוויות וסיפורים' },
+      { id: 'options', en: 'Avodah & Opts', he: 'עבודה והגדרות' },
+    ];
+    const tabW = (PANEL_W - 56 - 32) / 5;
+    tabs.forEach((tab, idx) => {
+      addButton({
+        id: `tab_${tab.id}`,
+        x: 28 + idx * (tabW + 8),
+        y: 80,
+        w: tabW,
+        h: 48,
+        active: activeTab === tab.id,
+        label: isHe ? tab.he : tab.en,
+        onClick: () => {
+          activeTab = tab.id;
+          dirty = true;
+        },
+      });
+    });
+
+    const drawSectionLabel = (text: string, x: number, y: number): void => {
+      ctx.fillStyle = '#c8beaa';
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.textAlign = isHe ? 'right' : 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, isHe ? PANEL_W - x : x, y);
+    };
+
+    if (activeTab === 'move') {
+      drawSectionLabel(isHe ? 'סגנון תנועה (יד שמאל):' : 'Locomotion (Left Stick · Grip=Sprint · R-Stick=Fly):', 28, 158);
+      const locBtns: readonly { readonly id: VRMovementMode; readonly en: string; readonly he: string }[] = [
+        { id: 'walk', en: 'Walk (1.8 m/s)', he: 'הליכה (1.8 מ׳/שנ׳)' },
+        { id: 'run', en: 'Run (6.5 m/s)', he: 'ריצה (6.5 מ׳/שנ׳)' },
+        { id: 'fly', en: 'Aerial Fly (3D)', he: 'מעוף חופשי (תלת־ממד)' },
+      ];
+      const bw = 200;
+      locBtns.forEach((b, i) => {
+        addButton({
+          id: `loc_${b.id}`,
+          x: 28 + i * (bw + 12),
+          y: 180,
+          w: bw,
+          h: 48,
+          active: movementMode === b.id,
+          accent: 'green',
+          label: isHe ? b.he : b.en,
+          onClick: () => setMovementMode(b.id),
+        });
+      });
+
+      const turnBtns: readonly { readonly id: VRTurnMode; readonly en: string; readonly he: string }[] = [
+        { id: 'snap', en: 'Snap Turn', he: 'פנייה בקפיצות' },
+        { id: 'smooth', en: 'Smooth Turn', he: 'פנייה חלקה' },
+      ];
+      turnBtns.forEach((b, i) => {
+        addButton({
+          id: `turn_${b.id}`,
+          x: 682 + i * 162,
+          y: 180,
+          w: 152,
+          h: 48,
+          active: turnMode === b.id,
+          label: isHe ? b.he : b.en,
+          onClick: () => {
+            turnMode = b.id;
+            dirty = true;
+          },
+        });
+      });
+
+      drawSectionLabel(isHe ? 'החלף גובה צפייה:' : 'Switch Elevation:', 28, 258);
+      const elevs: readonly { readonly id: 'ground' | 'courtyard' | 'overview'; readonly en: string; readonly he: string }[] = [
+        { id: 'ground', en: 'Eye Level (Ground)', he: 'גובה אדם (קרקע)' },
+        { id: 'courtyard', en: 'Upper Terrace (+18 m)', he: 'תצפית בינונית (+18 מ׳)' },
+        { id: 'overview', en: 'High Aerial (+68 m)', he: 'מעוף גבוה (+68 מ׳)' },
+      ];
+      const ew = (PANEL_W - 56 - 24) / 3;
+      elevs.forEach((e, i) => {
+        addButton({
+          id: `elev_${e.id}`,
+          x: 28 + i * (ew + 12),
+          y: 280,
+          w: ew,
+          h: 46,
+          active: (e.id === 'ground' && movementMode !== 'fly') || (e.id !== 'ground' && movementMode === 'fly'),
+          label: isHe ? e.he : e.en,
+          onClick: () => applyElevation(e.id),
+        });
+      });
+
+      drawSectionLabel(isHe ? 'קפיצה ישירה לתצוגה / מקום:' : 'Switch Viewpoint (3×3):', 28, 356);
+      const vw = (PANEL_W - 56 - 24) / 3;
+      VR_VIEWPOINTS.forEach((vp, idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        addButton({
+          id: `vp_${vp.id}`,
+          x: 28 + col * (vw + 12),
+          y: 380 + row * 72,
+          w: vw,
+          h: 60,
+          active: lastViewId === vp.id,
+          label: isHe ? vp.he : vp.en,
+          onClick: () => jumpToViewpoint(vp),
+        });
+      });
+    } else if (activeTab === 'eras') {
+      drawSectionLabel(isHe ? 'שש תקופות המקדש:' : 'Six Sacred Sanctuaries:', 28, 158);
+      const ew = (PANEL_W - 56 - 14) / 2;
+      TEMPLE_ERAS.forEach((eraSpec, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        addButton({
+          id: `era_${eraSpec.id}`,
+          x: 28 + col * (ew + 14),
+          y: 182 + row * 68,
+          w: ew,
+          h: 56,
+          active: state.era === eraSpec.id,
+          label: isHe ? eraSpec.he.name : eraSpec.en.name,
+          onClick: () => {
+            host?.setEra(eraSpec.id);
+            dirty = true;
+          },
+        });
+      });
+
+      drawSectionLabel(isHe ? 'הר הבית כיום ושכבות:' : 'Present-Day Mount & Platform:', 28, 412);
+      const todayModes: readonly { readonly id: PresentDayMode; readonly en: string; readonly he: string }[] = [
+        { id: 'off', en: 'Today: Off', he: 'כיום: כבוי' },
+        { id: 'overlay', en: 'Today Overlay', he: 'שכבת ימינו' },
+        { id: 'present_only', en: 'Present Only', he: 'מצב קיים בלבד' },
+      ];
+      const tw = (PANEL_W - 56 - 30) / 4;
+      todayModes.forEach((tm, idx) => {
+        addButton({
+          id: `today_${tm.id}`,
+          x: 28 + idx * (tw + 10),
+          y: 436,
+          w: tw,
+          h: 54,
+          active: state.today === tm.id,
+          label: isHe ? tm.he : tm.en,
+          onClick: () => {
+            host?.setPresentDay(tm.id);
+            dirty = true;
+          },
+        });
+      });
+      const pct = Math.round(state.todayOpacity * 100);
+      addButton({
+        id: 'today_opacity',
+        x: 28 + 3 * (tw + 10),
+        y: 436,
+        w: tw,
+        h: 54,
+        active: state.today !== 'off',
+        label: isHe ? `שקיפות ימינו: ${pct}%` : `Opacity: ${pct}%`,
+        onClick: () => {
+          const next = state.todayOpacity < 0.55 ? 0.72 : state.todayOpacity < 0.85 ? 1.0 : 0.4;
+          host?.setTodayOpacity(next);
+          if (state.today === 'off') host?.setPresentDay('overlay');
+          dirty = true;
+        },
+      });
+
+      addButton({
+        id: 'existing_platform',
+        x: 28,
+        y: 512,
+        w: 476,
+        h: 58,
+        active: state.existingPlatform,
+        accent: 'green',
+        label: isHe
+          ? (state.existingPlatform ? 'הרחבה הקיימת והכותל: פועל' : 'בנה על הכותל הקיים: כבוי')
+          : (state.existingPlatform ? 'Existing Kotel Platform: ON' : 'Build on Existing Platform: OFF'),
+        onClick: () => {
+          host?.setExistingPlatform(!state.existingPlatform);
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'go_live',
+        x: 520,
+        y: 512,
+        w: 476,
+        h: 58,
+        active: state.live,
+        accent: 'green',
+        label: isHe ? 'שידור חי לפי השעה במקדש' : 'Live Temple Hour',
+        onClick: () => {
+          host?.goLive();
+          dirty = true;
+        },
+      });
+    } else if (activeTab === 'shittos') {
+      const sw = (PANEL_W - 56 - 24) / 3;
+      addButton({
+        id: 'sh_sub_presets',
+        x: 28,
+        y: 148,
+        w: sw,
+        h: 44,
+        active: shittahSubTab === 'presets',
+        label: isHe ? 'מתכונות הפוסקים (8)' : 'Commentary Presets (8)',
+        onClick: () => {
+          shittahSubTab = 'presets';
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'sh_sub_all12',
+        x: 28 + sw + 12,
+        y: 148,
+        w: sw,
+        h: 44,
+        active: shittahSubTab === 'all12',
+        label: isHe ? 'כל י״ב המחלוקות (12)' : 'All 12 Disputes',
+        onClick: () => {
+          shittahSubTab = 'all12';
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'shittah_reset',
+        x: 28 + 2 * (sw + 12),
+        y: 148,
+        w: sw,
+        h: 44,
+        accent: 'red',
+        label: isHe ? 'שחזר ברירת מחדל' : 'Restore Defaults',
+        onClick: () => {
+          host?.setShittah(DEFAULT_SHITTAH);
+          dirty = true;
+        },
+      });
+
+      if (shittahSubTab === 'presets') {
+        const pw = (PANEL_W - 56 - 14) / 2;
+        const matchedPreset = SHITTAH_PRESETS.find((preset) =>
+          SHITTAH_CONTROLS.every(({ key }) => state.shittah[key] === preset.options[key]),
+        );
+        SHITTAH_PRESETS.forEach((preset, idx) => {
+          const col = idx % 2;
+          const row = Math.floor(idx / 2);
+          const matches = matchedPreset?.id === preset.id;
+          addButton({
+            id: `preset_${preset.id}`,
+            x: 28 + col * (pw + 14),
+            y: 210 + row * 66,
+            w: pw,
+            h: 54,
+            active: matches,
+            label: isHe ? preset.he.name : preset.en.name,
+            onClick: () => {
+              host?.setShittah(preset.options);
+              dirty = true;
+            },
+          });
+        });
+
+        const summaryText = matchedPreset
+          ? matchedPreset[state.lang].summary
+          : (isHe ? 'שילוב מותאם אישית של י״ב המחלוקות (נשמר אוטומטית בדפדפן).' : 'Custom combination across all 12 halachic disputes (saved automatically in browser).');
+        const tx = isHe ? PANEL_W - 34 : 34;
+        ctx.textAlign = isHe ? 'right' : 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#d9cfbc';
+        ctx.font = '19px system-ui, sans-serif';
+        wrapText(ctx, summaryText, tx, 492, PANEL_W - 68, 27, 4);
+      } else {
+        const cw = (PANEL_W - 56 - 14) / 2;
+        SHITTAH_CONTROLS.forEach((ctrl, idx) => {
+          const col = idx % 2;
+          const row = Math.floor(idx / 2);
+          const val = state.shittah[ctrl.key];
+          const nextVal = ctrl.values[0] === val ? ctrl.values[1] : ctrl.values[0];
+          const opt = ctrl.values[1] === val ? ctrl[state.lang].optionB : ctrl[state.lang].optionA;
+          addButton({
+            id: `ctrl_${ctrl.key}`,
+            x: 28 + col * (cw + 14),
+            y: 210 + row * 76,
+            w: cw,
+            h: 64,
+            active: val !== DEFAULT_SHITTAH[ctrl.key],
+            label: `${ctrl[state.lang].title}: ${opt.label}`,
+            onClick: () => {
+              host?.setShittah({ [ctrl.key]: nextVal });
+              dirty = true;
+            },
+          });
+        });
+      }
+    } else if (activeTab === 'play') {
+      const hasActive = Boolean(state.playthrough || state.story);
+      const pw = hasActive ? (PANEL_W - 56 - 30) / 4 : (PANEL_W - 56 - 20) / 3;
+      const playTabs: readonly { id: VRPlaySubTab; en: string; he: string }[] = [
+        { id: 'playthroughs', en: 'Playthroughs (5)', he: 'מסלולי חוויה (5)' },
+        { id: 'stories', en: '3D Stories (5)', he: 'סיפורי תנ״ך וגמרא (5)' },
+        { id: 'awe', en: 'Awe Moments (7)', he: 'מראות הוד (7)' },
+      ];
+      playTabs.forEach((pt, idx) => {
+        addButton({
+          id: `play_sub_${pt.id}`,
+          x: 28 + idx * (pw + 10),
+          y: 148,
+          w: pw,
+          h: 46,
+          active: playSubTab === pt.id,
+          label: isHe ? pt.he : pt.en,
+          onClick: () => {
+            playSubTab = pt.id;
+            dirty = true;
+          },
+        });
+      });
+      if (hasActive) {
+        addButton({
+          id: 'play_open_active',
+          x: 28 + 3 * (pw + 10),
+          y: 148,
+          w: pw,
+          h: 46,
+          active: true,
+          accent: 'green',
+          label: isHe ? 'פתח חלון פעיל' : 'Open Active HUD',
+          onClick: () => {
+            panelView = defaultOpenView();
+            dirty = true;
+          },
+        });
+      }
+
+      if (playSubTab === 'playthroughs') {
+        PLAYTHROUGH_MENU.forEach((item, idx) => {
+          const isCur = state.playthrough?.id === item.id;
+          addButton({
+            id: `pt_start_${item.id}`,
+            x: 28,
+            y: 214 + idx * 88,
+            w: PANEL_W - 56,
+            h: 74,
+            active: isCur,
+            accent: isCur ? 'green' : undefined,
+            label: `${item[state.lang].title} · ${item[state.lang].badge}`,
+            onClick: () => {
+              host?.startPlaythrough(item.id);
+              panelView = 'playthrough';
+              dirty = true;
+            },
+          });
+        });
+      } else if (playSubTab === 'stories') {
+        STORY_MENU.forEach((item, idx) => {
+          const isCur = state.story?.id === item.id;
+          addButton({
+            id: `st_start_${item.id}`,
+            x: 28,
+            y: 214 + idx * 88,
+            w: PANEL_W - 56,
+            h: 74,
+            active: isCur,
+            accent: isCur ? 'green' : undefined,
+            label: `${item[state.lang].title} · ${item[state.lang].badge}`,
+            onClick: () => {
+              host?.startStory(item.id, 0);
+              panelView = 'story';
+              dirty = true;
+            },
+          });
+        });
+      } else {
+        const aw = (PANEL_W - 56 - 14) / 2;
+        AWE_MOMENTS.forEach((moment, idx) => {
+          const col = idx % 2;
+          const row = Math.floor(idx / 2);
+          addButton({
+            id: `awe_${moment.id}`,
+            x: 28 + col * (aw + 14),
+            y: 214 + row * 94,
+            w: aw,
+            h: 80,
+            label: `${moment[state.lang].title} · ${moment[state.lang].badge}`,
+            onClick: () => {
+              host?.playAweMoment(moment.id);
+              toggleMenu(false);
+            },
+          });
+        });
+      }
+    } else {
+      drawSectionLabel(isHe ? 'שעות האור:' : 'Lighting & Time of Day:', 28, 158);
+      const lw = (PANEL_W - 56 - 40) / 5;
+      LIGHTING_LABELS.forEach((l, i) => {
+        addButton({
+          id: `light_${l.id}`,
+          x: 28 + i * (lw + 10),
+          y: 182,
+          w: lw,
+          h: 48,
+          active: state.lighting === l.id,
+          label: isHe ? l.he : l.en,
+          onClick: () => {
+            host?.setLighting(l.id);
+            dirty = true;
+          },
+        });
+      });
+
+      drawSectionLabel(isHe ? 'סדרי העבודה והמועדים:' : 'Daily Avodah & Festivals:', 28, 256);
+      const sw = (PANEL_W - 56 - 24) / 3;
+      SEQUENCE_LABELS.forEach((seq, idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        addButton({
+          id: `seq_${seq.id}`,
+          x: 28 + col * (sw + 12),
+          y: 280 + row * 58,
+          w: sw,
+          h: 48,
+          active: state.sequence?.id === seq.id,
+          label: isHe ? seq.he : seq.en,
+          onClick: () => {
+            host?.startSequence(seq.id, 0, true);
+            dirty = true;
+          },
+        });
+      });
+
+      const cw = (PANEL_W - 56 - 30) / 4;
+      addButton({
+        id: 'seq_prev',
+        x: 28,
+        y: 408,
+        w: cw,
+        h: 48,
+        label: isHe ? 'שלב קודם' : 'Prev Stage',
+        onClick: () => {
+          host?.stepSequence(-1);
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'seq_play',
+        x: 28 + cw + 10,
+        y: 408,
+        w: cw,
+        h: 48,
+        active: Boolean(state.sequence?.playing),
+        accent: 'green',
+        label: state.sequence?.playing ? (isHe ? 'השהה' : 'Pause') : (isHe ? 'נגן סדר' : 'Play'),
+        onClick: () => {
+          host?.playSequence(!state.sequence?.playing);
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'seq_next',
+        x: 28 + 2 * (cw + 10),
+        y: 408,
+        w: cw,
+        h: 48,
+        label: isHe ? 'שלב הבא' : 'Next Stage',
+        onClick: () => {
+          host?.stepSequence(1);
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'seq_exit',
+        x: 28 + 3 * (cw + 10),
+        y: 408,
+        w: cw,
+        h: 48,
+        label: isHe ? 'יציאה מסדר' : 'Exit Guide',
+        onClick: () => {
+          host?.exitSequence();
+          dirty = true;
+        },
+      });
+
+      drawSectionLabel(isHe ? 'הגדרות וכלים:' : 'Toggles & Session:', 28, 484);
+      const ow = (PANEL_W - 56 - 24) / 3;
+      addButton({
+        id: 'opt_matmoniyos',
+        x: 28,
+        y: 510,
+        w: ow,
+        h: 56,
+        active: state.matmoniyos,
+        label: isHe ? 'מערת המטמוניות' : 'Matmoniyos Vault',
+        onClick: () => {
+          host?.setMatmoniyos(!state.matmoniyos);
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'opt_scale',
+        x: 28 + ow + 12,
+        y: 510,
+        w: ow,
+        h: 56,
+        active: state.scaleRef,
+        label: isHe ? 'מד קנה מידה' : 'Scale Reference',
+        onClick: () => {
+          host?.setScaleReference(!state.scaleRef);
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'opt_sound',
+        x: 28 + 2 * (ow + 12),
+        y: 510,
+        w: ow,
+        h: 56,
+        active: state.sound,
+        label: isHe ? (state.sound ? 'שמע: פועל' : 'שמע: כבוי') : (state.sound ? 'Sound: ON' : 'Sound: OFF'),
+        onClick: () => {
+          void host?.toggleSound().then(() => { dirty = true; });
+        },
+      });
+
+      addButton({
+        id: 'opt_quality',
+        x: 28,
+        y: 580,
+        w: ow,
+        h: 56,
+        active: state.quality !== 'low',
+        label: isHe
+          ? (state.quality === 'high' ? 'איכות: גבוהה' : state.quality === 'medium' ? 'איכות: בינונית' : state.quality === 'ultra' ? 'איכות: מירבית' : 'איכות: רגילה')
+          : `Quality: ${state.quality.toUpperCase()}`,
+        onClick: () => {
+          const order: readonly Quality[] = ['low', 'medium', 'high'];
+          const next = order[(order.indexOf(state.quality) + 1) % order.length] ?? 'low';
+          host?.setQuality(next);
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'opt_lang',
+        x: 28 + ow + 12,
+        y: 580,
+        w: ow,
+        h: 56,
+        label: isHe ? 'החלף לשפה: אנגלית' : 'Language: עברית',
+        onClick: () => {
+          host?.setLanguage(isHe ? 'en' : 'he');
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'opt_exit_vr',
+        x: 28 + 2 * (ow + 12),
+        y: 580,
+        w: ow,
+        h: 56,
+        accent: 'red',
+        label: isHe ? 'יציאה ממציאות מדומה' : 'Exit VR',
+        onClick: () => {
+          void exitVR();
+        },
+      });
+    }
+
+    // Bottom hint footer
+    ctx.fillStyle = '#a79e8d';
+    ctx.font = '16px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      isHe
+        ? 'לחיצה קצרה על גוף או דמות מציגה מידע · החזק הדק לשיגור · אחיזה שמאלית לריצה'
+        : 'Tap any Temple element or person to interact · Hold trigger to teleport · Hold Left Grip to run',
+      PANEL_W / 2,
+      PANEL_H - 34,
+    );
+
+    panelTex.needsUpdate = true;
+    dirty = false;
+  }
+
+  function aim(controller: THREE.Group): void {
+    controller.updateWorldMatrix(true, false);
+    origin.setFromMatrixPosition(controller.matrixWorld);
+    direction.set(0, 0, -1).transformDirection(controller.matrixWorld);
+  }
+
+  function trace(controller: THREE.Group): void {
+    aim(controller);
+    points.setXYZ(0, origin.x, origin.y, origin.z);
+    let count = 1;
+    ring.visible = false;
     for (let i = 1; i <= ARC_STEPS; i++) {
-      const t = i * 0.04
-      let x = origin.x + direction.x * 8 * t
-      let z = origin.z + direction.z * 8 * t
-      let y = origin.y + direction.y * 8 * t - 4.905 * t * t
-      const surface = floor(x, z, rig.position.y)
+      const t = i * 0.04;
+      let x = origin.x + direction.x * 9 * t;
+      let z = origin.z + direction.z * 9 * t;
+      let y = origin.y + direction.y * 9 * t - 4.905 * t * t;
+      const surface = floor(x, z, rig.position.y);
       if (surface !== null && y <= surface && points.getY(i - 1) >= surface) {
-        // Interpolate the final chord, then recheck the landing side of a ledge.
-        const fraction = (points.getY(i - 1) - surface) / (points.getY(i - 1) - y || 1)
-        x = THREE.MathUtils.lerp(points.getX(i - 1), x, fraction)
-        z = THREE.MathUtils.lerp(points.getZ(i - 1), z, fraction)
-        const hit = floor(x, z, rig.position.y)
-        if (hit !== null && Math.abs(hit - surface) < 0.2) {
-          landing.set(x, hit, z)
-          y = hit + 0.025
-          ring.position.set(x, y, z)
-          ring.visible = true
+        const fraction = (points.getY(i - 1) - surface) / (points.getY(i - 1) - y || 1);
+        x = THREE.MathUtils.lerp(points.getX(i - 1), x, fraction);
+        z = THREE.MathUtils.lerp(points.getZ(i - 1), z, fraction);
+        const hit = floor(x, z, rig.position.y);
+        if (hit !== null && Math.abs(hit - surface) < 0.25) {
+          landing.set(x, hit, z);
+          y = hit + 0.025;
+          ring.position.set(x, y, z);
+          ring.visible = true;
         }
       }
-      points.setXYZ(i, x, y, z)
-      count++
-      if (ring.visible || (surface !== null && y < surface)) break
+      points.setXYZ(i, x, y, z);
+      count++;
+      if (ring.visible || (surface !== null && y < surface)) break;
     }
-    points.needsUpdate = true
-    arc.geometry.setDrawRange(0, count)
-    arc.material.color.setHex(ring.visible ? 0xffce60 : 0x91a2b6)
-    arc.visible = true
+    points.needsUpdate = true;
+    arc.geometry.setDrawRange(0, count);
+    arc.material.color.setHex(ring.visible ? 0xffce60 : 0x91a2b6);
+    arc.visible = true;
   }
 
-  // Intersections are collected only on a tap. Avoid hidden era roots, the
-  // camera rig, and teleport helpers, which Raycaster would otherwise hit.
-  function visibleMeshes(object: THREE.Object3D) {
-    if (!object.visible || object === rig || object === arc || object === ring) return
+  function visibleMeshes(object: THREE.Object3D): void {
+    if (!object.visible || object === rig || object === arc || object === ring || object === panelMesh) return;
     if (object instanceof THREE.Mesh && object.material.visible !== false && object.layers.test(raycaster.layers)) {
-      object.raycast(raycaster, hits)
+      object.raycast(raycaster, hits);
     }
-    for (let i = 0; i < object.children.length; i++) visibleMeshes(object.children[i])
-  }
-  function select(controller: THREE.Group) {
-    if (!onSelectObject) return
-    aim(controller)
-    raycaster.set(origin, direction)
-    hits.length = 0
-    visibleMeshes(scene)
-    let closest = hits[0]
-    for (let i = 1; i < hits.length; i++) {
-      if (hits[i].distance < closest.distance) closest = hits[i]
-    }
-    hits.length = 0
-    if (closest) onSelectObject(closest.object)
+    for (let i = 0; i < object.children.length; i++) visibleMeshes(object.children[i]!);
   }
 
-  let held: THREE.Group | null = null
-  let elapsed = 0
-  function release() {
-    held = null
-    elapsed = 0
-    arc.visible = ring.visible = false
-  }
-  function bind(index: number) {
-    const controller = xr.getController(index)
-    const laser = new THREE.Line(laserGeometry, laserMaterial)
-    controller.add(laser)
-    rig.add(controller)
-    function start() {
-      if (!presenting || held) return
-      held = controller
-      elapsed = 0
-    }
-    function complete() {
-      if (!presenting || (held && held !== controller)) return
-      // WebXR dispatches select before selectend on a successful gesture.
-      if (held && elapsed >= HOLD_SECONDS) {
-        if (ring.visible && controller.visible) teleportTo(landing.x, landing.y, landing.z)
-      } else select(controller)
-      release()
-      laser.visible = true
-    }
-    function cancel() {
-      if (held === controller) release()
-      laser.visible = true
-    }
-    controller.addEventListener('selectstart', start)
-    controller.addEventListener('select', complete)
-    controller.addEventListener('selectend', cancel)
-    controller.addEventListener('disconnected', cancel)
-    return {
-      controller, laser,
-      detach() {
-        controller.removeEventListener('selectstart', start)
-        controller.removeEventListener('select', complete)
-        controller.removeEventListener('selectend', cancel)
-        controller.removeEventListener('disconnected', cancel)
-        controller.remove(laser)
-        rig.remove(controller)
-      },
-    }
-  }
-  const hands = [bind(0), bind(1)]
+  function raycastUI(controller: THREE.Group): {
+    target: 'panel' | 'wrist';
+    buttonId?: string;
+    localPoint?: THREE.Vector3;
+  } | null {
+    aim(controller);
+    raycaster.set(origin, direction);
+    raycaster.near = 0.03;
+    raycaster.far = 8;
 
-  function update(dt: number) {
-    if (!presenting || !session || disposed) return
-    const delta = THREE.MathUtils.clamp(dt, 0, 0.1)
-    cooldown = Math.max(0, cooldown - delta)
-    let strafe = 0, walk = 0, turn = 0
-    const sources = session.inputSources
-    for (let i = 0; i < sources.length; i++) {
-      const source = sources[i]
-      const axes = source.gamepad?.axes
-      if (!axes || axes.length < 2) continue
-      const axis = axes.length >= 4 ? 2 : 0
-      if (source.handedness === 'left') {
-        strafe = axes[axis]
-        walk = -axes[axis + 1]
-      } else if (source.handedness === 'right') turn = axes[axis]
-    }
-    if (Math.abs(turn) < 0.35) snapReady = true
-    if (snapReady && !cooldown && Math.abs(turn) > 0.7) {
-      readHead()
-      teleportTo(head.x, rig.position.y, head.z, rig.rotation.y - Math.sign(turn) * SNAP)
-      cooldown = 0.32
-      snapReady = false
-    }
-    const magnitude = Math.sqrt(walk * walk + strafe * strafe)
-    if (magnitude > 0.18) {
-      readHead()
-      const speed = 1.65 * delta * Math.min(1, (magnitude - 0.18) / 0.82) / magnitude
-      const dx = (forward.x * walk - forward.z * strafe) * speed
-      const dz = (forward.z * walk + forward.x * strafe) * speed
-      const y = floor(head.x + dx, head.z + dz, rig.position.y)
-      if (y !== null) {
-        rig.position.x += dx
-        rig.position.z += dz
-        rig.position.y = y
+    if (panelMesh.visible) {
+      hits.length = 0;
+      panelMesh.updateWorldMatrix(true, false);
+      panelMesh.raycast(raycaster, hits);
+      const hit = hits[0];
+      hits.length = 0;
+      if (hit?.uv) {
+        const px = hit.uv.x * PANEL_W;
+        const py = (1 - hit.uv.y) * PANEL_H;
+        const found = rectList.find((r) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h);
+        panelHitPoint.copy(hit.point);
+        panelMesh.worldToLocal(panelHitPoint);
+        return { target: 'panel', buttonId: found?.id, localPoint: panelHitPoint };
       }
     }
-    rig.updateMatrixWorld(true)
+
+    if (wristBadge.visible && wristBadge.parent && wristBadge.parent !== controller) {
+      hits.length = 0;
+      wristBadge.updateWorldMatrix(true, false);
+      wristBadge.raycast(raycaster, hits);
+      const hit = hits[0];
+      hits.length = 0;
+      if (hit) return { target: 'wrist' };
+    }
+    return null;
+  }
+
+  function pulseHaptic(inputSource?: XRInputSource): void {
+    try {
+      const actuator = (inputSource?.gamepad as unknown as { hapticActuators?: { pulse?: (v: number, ms: number) => void }[] })?.hapticActuators?.[0];
+      actuator?.pulse?.(0.35, 25);
+    } catch {
+      // Optional XR haptic capability.
+    }
+  }
+
+  function selectWorld(controller: THREE.Group): void {
+    aim(controller);
+    if (host?.interactPlaythroughByRay(origin, direction)) {
+      sourceCard = null;
+      panelView = 'playthrough';
+      menuOpen = true;
+      placePanelInFront();
+      panelMesh.visible = true;
+      dirty = true;
+      return;
+    }
+    const id = host?.pickByRay(origin, direction) ?? null;
+    if (id && host) {
+      const card = host.resolveSource(id);
+      if (card) {
+        sourceCard = card;
+        panelView = 'source';
+        menuOpen = true;
+        placePanelInFront();
+        panelMesh.visible = true;
+        dirty = true;
+        return;
+      }
+    }
+    if (!onSelectObject) return;
+    raycaster.set(origin, direction);
+    hits.length = 0;
+    visibleMeshes(scene);
+    let closest = hits[0];
+    for (let i = 1; i < hits.length; i++) {
+      if (hits[i]!.distance < closest!.distance) closest = hits[i];
+    }
+    hits.length = 0;
+    if (closest) {
+      onSelectObject(closest.object);
+      const objId = sourceIdOf(closest.object);
+      if (objId && host) {
+        const card = host.resolveSource(objId);
+        if (card) {
+          sourceCard = card;
+          panelView = 'source';
+          menuOpen = true;
+          placePanelInFront();
+          panelMesh.visible = true;
+          dirty = true;
+        }
+      }
+    }
+  }
+
+  let held: THREE.Group | null = null;
+  let elapsed = 0;
+
+  function release(): void {
+    held = null;
+    elapsed = 0;
+    arc.visible = ring.visible = false;
+  }
+
+  function bind(index: number) {
+    const controller = xr.getController(index);
+    const laser = new THREE.Line(laserGeometry, laserMaterial);
+    controller.add(laser);
+    rig.add(controller);
+
+    function start(): void {
+      if (!presenting) return;
+      const uiHit = raycastUI(controller);
+      if (uiHit?.target === 'wrist') {
+        toggleMenu();
+        return;
+      }
+      if (uiHit?.target === 'panel') {
+        if (uiHit.buttonId) {
+          const btn = rectList.find((r) => r.id === uiHit.buttonId);
+          if (btn && !btn.disabled) {
+            btn.onClick();
+            dirty = true;
+          }
+        }
+        return;
+      }
+      if (held || movementMode === 'fly') return;
+      held = controller;
+      elapsed = 0;
+    }
+
+    function complete(): void {
+      if (!presenting) return;
+      if (held === controller) {
+        if (elapsed >= HOLD_SECONDS) {
+          if (ring.visible && controller.visible) teleportTo(landing.x, landing.y, landing.z);
+        } else {
+          selectWorld(controller);
+        }
+        release();
+      } else if (!menuOpen) {
+        const uiHit = raycastUI(controller);
+        if (!uiHit) selectWorld(controller);
+      }
+      laser.visible = true;
+    }
+
+    function cancel(): void {
+      if (held === controller) release();
+      laser.visible = true;
+    }
+
+    controller.addEventListener('selectstart', start);
+    controller.addEventListener('select', complete);
+    controller.addEventListener('selectend', cancel);
+    controller.addEventListener('disconnected', cancel);
+    return {
+      controller,
+      laser,
+      detach() {
+        controller.removeEventListener('selectstart', start);
+        controller.removeEventListener('select', complete);
+        controller.removeEventListener('selectend', cancel);
+        controller.removeEventListener('disconnected', cancel);
+        controller.remove(laser);
+        rig.remove(controller);
+      },
+    };
+  }
+  const hands = [bind(0), bind(1)];
+  hands[0]!.controller.add(wristBadge);
+
+  function update(dt: number): void {
+    if (!presenting || !session || disposed) return;
+    const delta = THREE.MathUtils.clamp(dt, 0, 0.1);
+    cooldown = Math.max(0, cooldown - delta);
+
+    let strafe = 0;
+    let walk = 0;
+    let turn = 0;
+    let vertical = 0;
+    let leftGrip = false;
+    let rightGripPressed = false;
+    let leftStickPressed = false;
+    let rightStickPressed = false;
+    let anyMenuPressed = false;
+    let leftHandObj: THREE.Group | null = null;
+    let leftSrc: XRInputSource | undefined;
+
+    const sources = session.inputSources;
+    for (let i = 0; i < sources.length; i++) {
+      const source = sources[i]!;
+      const gp = source.gamepad;
+      const axes = gp?.axes;
+      const btns = gp?.buttons;
+      if (source.handedness === 'left') {
+        leftHandObj = hands[i]?.controller ?? hands[0]!.controller;
+        leftSrc = source;
+      }
+      if (btns) {
+        // Primary / Secondary / System Menu buttons (X / Y / A / B) on either controller toggle the Menu
+        if ((btns[4]?.pressed ?? false) || (btns[5]?.pressed ?? false)) anyMenuPressed = true;
+        if (source.handedness === 'left') {
+          if (btns[1]?.pressed) leftGrip = true;
+          if (btns[3]?.pressed) leftStickPressed = true;
+        } else if (source.handedness === 'right') {
+          if (btns[1]?.pressed) rightGripPressed = true;
+          if (btns[3]?.pressed) rightStickPressed = true;
+        }
+      }
+      if (!axes || axes.length < 2) continue;
+      const axis = axes.length >= 4 ? 2 : 0;
+      if (source.handedness === 'left') {
+        strafe = axes[axis]!;
+        walk = -axes[axis + 1]!;
+      } else if (source.handedness === 'right') {
+        turn = axes[axis]!;
+        vertical = -axes[axis + 1]!;
+      }
+    }
+
+    // Attach wrist badge to active left controller if available
+    if (leftHandObj && wristBadge.parent !== leftHandObj) leftHandObj.add(wristBadge);
+
+    // Button edge triggers: menu toggle, sprint toggle, flight toggle
+    if ((anyMenuPressed && !prevMenuPressed) || (rightGripPressed && !prevRightGripPressed)) {
+      sourceCard = null;
+      toggleMenu();
+    }
+    prevMenuPressed = anyMenuPressed;
+    prevRightGripPressed = rightGripPressed;
+
+    if (leftStickPressed && !prevLeftStickPressed && movementMode !== 'fly') {
+      setMovementMode(movementMode === 'run' ? 'walk' : 'run');
+    }
+    prevLeftStickPressed = leftStickPressed;
+
+    if (rightStickPressed && !prevRightStickPressed) {
+      setMovementMode(movementMode === 'fly' ? 'walk' : 'fly');
+    }
+    prevRightStickPressed = rightStickPressed;
+
+    // Turning (Snap or Smooth)
+    if (turnMode === 'smooth') {
+      if (Math.abs(turn) > 0.16) {
+        readHead();
+        teleportTo(head.x, rig.position.y, head.z, rig.rotation.y - turn * SMOOTH_TURN_RAD * delta);
+      }
+    } else {
+      if (Math.abs(turn) < 0.35) snapReady = true;
+      if (snapReady && !cooldown && Math.abs(turn) > 0.7) {
+        readHead();
+        teleportTo(head.x, rig.position.y, head.z, rig.rotation.y - Math.sign(turn) * SNAP);
+        cooldown = 0.32;
+        snapReady = false;
+      }
+    }
+
+    // Horizontal & 3D Locomotion (Walk / Run / Aerial Fly)
+    const magnitude = Math.hypot(walk, strafe);
+    const sprinting = leftGrip || movementMode === 'run';
+    if (magnitude > 0.16 || (movementMode === 'fly' && Math.abs(vertical) > 0.18)) {
+      readHead();
+      if (movementMode === 'fly') {
+        const flySpeed = sprinting ? 28.0 : 14.0;
+        const dx = magnitude > 0.16
+          ? ((gaze.x * walk + rightVec.x * strafe) * flySpeed * delta) / Math.max(1, magnitude)
+          : 0;
+        const dy = (magnitude > 0.16 ? (gaze.y * walk * flySpeed * delta) / Math.max(1, magnitude) : 0)
+          + (Math.abs(vertical) > 0.18 ? vertical * 9.5 * delta : 0);
+        const dz = magnitude > 0.16
+          ? ((gaze.z * walk + rightVec.z * strafe) * flySpeed * delta) / Math.max(1, magnitude)
+          : 0;
+        rig.position.x += dx;
+        rig.position.y = Math.max(-75, rig.position.y + dy);
+        rig.position.z += dz;
+      } else if (magnitude > 0.16) {
+        const baseSpeed = sprinting ? 6.5 : 1.85;
+        const speed = baseSpeed * delta * Math.min(1, (magnitude - 0.16) / 0.84) / magnitude;
+        const dx = (forward.x * walk - forward.z * strafe) * speed;
+        const dz = (forward.z * walk + forward.x * strafe) * speed;
+        const y = floor(head.x + dx, head.z + dz, rig.position.y);
+        if (y !== null) {
+          rig.position.x += dx;
+          rig.position.z += dz;
+          rig.position.y = y;
+        }
+      }
+    }
+    rig.updateMatrixWorld(true);
+
+    // Update UI pointer hover & canvas redraw when changed
+    let nextHovered: string | null = null;
+    let nextWrist = false;
+    cursorMesh.visible = false;
+    for (let i = 0; i < hands.length; i++) {
+      const h = hands[i]!;
+      if (!h.controller.visible) continue;
+      const hit = raycastUI(h.controller);
+      if (hit?.target === 'panel') {
+        if (hit.localPoint) {
+          cursorMesh.position.set(hit.localPoint.x, hit.localPoint.y, 0.004);
+          cursorMesh.visible = true;
+        }
+        if (hit.buttonId) nextHovered = hit.buttonId;
+        break;
+      }
+      if (hit?.target === 'wrist') nextWrist = true;
+    }
+    if (nextHovered !== hoveredButtonId) {
+      if (nextHovered) pulseHaptic(leftSrc);
+      hoveredButtonId = nextHovered;
+      dirty = true;
+    }
+    wristHovered = nextWrist;
+    drawWristBadge();
+
+    if (panelMesh.visible) {
+      const s = currentSnapshot();
+      const storySig = s.story ? `${s.story.signature}:${Math.floor(s.story.progress * 20)}` : '';
+      const shittahSig = SHITTAH_CONTROLS.map((c) => s.shittah[c.key]).join(':');
+      const sig = `${panelView}|${s.era}|${s.lighting}|${s.today}:${s.todayOpacity.toFixed(2)}|${s.quality}|${s.sound}|${s.existingPlatform}|${s.matmoniyos}|${s.scaleRef}|${s.lang}|${s.sequence?.id ?? ''}:${s.sequence?.stage ?? 0}:${s.sequence?.playing ?? false}|${s.live}|${shittahSig}|${s.playthrough?.signature ?? ''}|${storySig}`;
+      if (sig !== lastStateSignature) {
+        lastStateSignature = sig;
+        dirty = true;
+      }
+      if (dirty) drawPanel();
+    }
+
     if (held) {
-      elapsed += delta
-      if (!held.visible) release()
-      else if (elapsed >= HOLD_SECONDS) trace(held)
+      elapsed += delta;
+      if (!held.visible) release();
+      else if (elapsed >= HOLD_SECONDS) trace(held);
     }
     for (let i = 0; i < hands.length; i++) {
-      hands[i].laser.visible = !arc.visible || held !== hands[i].controller
+      hands[i]!.laser.visible = !arc.visible || held !== hands[i]!.controller;
     }
   }
 
-  async function isSupported() {
+  async function isSupported(): Promise<boolean> {
     try {
-      return !disposed && typeof navigator !== 'undefined' && !!navigator.xr &&
-        await navigator.xr.isSessionSupported('immersive-vr')
+      return !disposed && typeof navigator !== 'undefined' && !!navigator.xr
+        && await navigator.xr.isSessionSupported('immersive-vr');
     } catch {
-      return false
+      return false;
     }
   }
 
-  function attach() {
-    camera.updateWorldMatrix(true, false)
-    desktopParent = camera.parent
-    desktop.copy(camera, false)
+  function attach(): void {
+    camera.updateWorldMatrix(true, false);
+    desktopParent = camera.parent;
+    desktop.copy(camera, false);
     if (!spawnSet) {
-      camera.getWorldPosition(head)
-      camera.getWorldDirection(forward)
-      rig.rotation.y = Math.atan2(-forward.x, -forward.z)
-      // An aerial desktop view is not a floor. Assume sea level without a height provider.
-      const y = getFloorHeight ? floor(head.x, head.z, head.y - EYE_HEIGHT) : 0
-      rig.position.set(head.x, y ?? 0, head.z)
+      camera.getWorldPosition(head);
+      camera.getWorldDirection(forward);
+      rig.rotation.y = Math.atan2(-forward.x, -forward.z);
+      const y = getFloorHeight ? floor(head.x, head.z, head.y - EYE_HEIGHT) : null;
+      // Preserve aerial flight if entered from high above the ground!
+      if (y === null || head.y - y > 12) {
+        movementMode = 'fly';
+        rig.position.set(head.x, head.y - EYE_HEIGHT, head.z);
+      } else {
+        movementMode = 'walk';
+        rig.position.set(head.x, y, head.z);
+      }
     }
-    spawnSet = false
-    rig.add(camera)
-    camera.position.set(0, 0, 0)
-    camera.quaternion.identity()
-    camera.scale.setScalar(1)
-    camera.updateMatrix()
-    rig.visible = true
-    rig.updateMatrixWorld(true)
-    presenting = true
-    onSessionChange?.(true)
+    spawnSet = false;
+    rig.add(camera);
+    camera.position.set(0, 0, 0);
+    camera.quaternion.identity();
+    camera.scale.setScalar(1);
+    camera.updateMatrix();
+    rig.visible = true;
+    rig.updateMatrixWorld(true);
+    presenting = true;
+    drawWristBadge();
+    dirty = true;
+    onSessionChange?.(true);
   }
 
-  function finish() {
-    if (!session) return
-    session.removeEventListener('end', finish)
-    session = null
-    release()
-    cooldown = 0
-    snapReady = true
-    for (const hand of hands) hand.laser.visible = true
-    xr.enabled = enabled
-    xr.setFoveation?.(foveation)
-    if (!presenting) return
-    presenting = false
-    rig.visible = false
-    camera.removeFromParent()
-    if (desktopParent) desktopParent.add(camera)
-    desktopParent = null
-    camera.position.copy(desktop.position)
-    camera.quaternion.copy(desktop.quaternion)
-    camera.scale.copy(desktop.scale)
-    camera.matrix.copy(desktop.matrix)
-    camera.fov = desktop.fov
-    camera.zoom = desktop.zoom
-    camera.near = desktop.near
-    camera.far = desktop.far
-    camera.aspect = desktop.aspect
-    camera.projectionMatrix.copy(desktop.projectionMatrix)
-    camera.projectionMatrixInverse.copy(desktop.projectionMatrixInverse)
-    camera.updateWorldMatrix(true, true)
-    onSessionChange?.(false)
+  function finish(): void {
+    if (!session) return;
+    session.removeEventListener('end', finish);
+    session = null;
+    release();
+    menuOpen = false;
+    panelView = 'menu';
+    sourceCard = null;
+    panelMesh.visible = false;
+    cooldown = 0;
+    snapReady = true;
+    for (const hand of hands) hand.laser.visible = true;
+    xr.enabled = enabled;
+    xr.setFoveation?.(foveation);
+    if (!presenting) return;
+    presenting = false;
+    rig.visible = false;
+    camera.removeFromParent();
+    if (desktopParent) desktopParent.add(camera);
+    desktopParent = null;
+    camera.position.copy(desktop.position);
+    camera.quaternion.copy(desktop.quaternion);
+    camera.scale.copy(desktop.scale);
+    camera.matrix.copy(desktop.matrix);
+    camera.fov = desktop.fov;
+    camera.zoom = desktop.zoom;
+    camera.near = desktop.near;
+    camera.far = desktop.far;
+    camera.aspect = desktop.aspect;
+    camera.projectionMatrix.copy(desktop.projectionMatrix);
+    camera.projectionMatrixInverse.copy(desktop.projectionMatrixInverse);
+    camera.updateWorldMatrix(true, true);
+    onSessionChange?.(false);
   }
 
   async function startSession(): Promise<boolean> {
-    let requested: XRSession | undefined
+    let requested: XRSession | undefined;
     try {
-      // Keep requestSession in the user activation task, without a support probe.
       requested = await navigator.xr!.requestSession('immersive-vr', {
         optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
-      })
-      let useFloor = true
+      });
+      let useFloor = true;
       try {
-        await requested.requestReferenceSpace('local-floor')
+        await requested.requestReferenceSpace('local-floor');
       } catch {
-        useFloor = false
+        useFloor = false;
       }
       if (disposed || cancelled) {
-        await requested.end()
-        return false
+        await requested.end();
+        return false;
       }
-      enabled = xr.enabled
-      foveation = xr.getFoveation?.() ?? 1
-      session = requested
-      xr.enabled = true
-      xr.setReferenceSpaceType(useFloor ? 'local-floor' : 'local')
-      xr.setFramebufferScaleFactor(1)
-      xr.setFoveation?.(1)
-      // Register after Three so its native end handler restores renderer state first.
-      const ready = xr.setSession(requested)
-      requested.addEventListener('end', finish)
-      await ready
-      if (session !== requested) return false
+      enabled = xr.enabled;
+      foveation = xr.getFoveation?.() ?? 1;
+      session = requested;
+      xr.enabled = true;
+      xr.setReferenceSpaceType(useFloor ? 'local-floor' : 'local');
+      xr.setFramebufferScaleFactor(1);
+      xr.setFoveation?.(1);
+      const ready = xr.setSession(requested);
+      requested.addEventListener('end', finish);
+      await ready;
+      if (session !== requested) return false;
       if (disposed || cancelled) {
-        await requested.end()
-        finish()
-        return false
+        await requested.end();
+        finish();
+        return false;
       }
       if (!useFloor) {
-        const local = xr.getReferenceSpace()
-        if (local) xr.setReferenceSpace(local.getOffsetReferenceSpace(new XRRigidTransform({ y: -EYE_HEIGHT })))
+        const local = xr.getReferenceSpace();
+        if (local) xr.setReferenceSpace(local.getOffsetReferenceSpace(new XRRigidTransform({ y: -EYE_HEIGHT })));
       }
-      attach()
-      return true
+      attach();
+      return true;
     } catch {
       if (requested) {
-        try { await requested.end() } catch { /* May already have ended during setup. */ }
+        try { await requested.end(); } catch { /* May already have ended during setup. */ }
       }
-      finish()
-      return false
+      finish();
+      return false;
     }
   }
 
   function enterVR(): Promise<boolean> {
-    if (disposed || exiting || typeof navigator === 'undefined' || !navigator.xr) return Promise.resolve(false)
-    if (entering) return entering
-    if (presenting || xr.isPresenting) return Promise.resolve(presenting)
-    cancelled = false
-    entering = startSession().finally(() => { entering = null })
-    return entering
+    if (disposed || exiting || typeof navigator === 'undefined' || !navigator.xr) return Promise.resolve(false);
+    if (entering) return entering;
+    if (presenting || xr.isPresenting) return Promise.resolve(presenting);
+    cancelled = false;
+    entering = startSession().finally(() => { entering = null; });
+    return entering;
   }
 
-  async function endSession() {
-    if (entering) await entering
+  async function endSession(): Promise<void> {
+    if (entering) await entering;
     if (session) {
-      await session.end()
-      finish()
+      await session.end();
+      finish();
     }
   }
+
   function exitVR(): Promise<void> {
-    cancelled = true
-    exiting ??= endSession().finally(() => { exiting = null })
-    return exiting
+    cancelled = true;
+    exiting ??= endSession().finally(() => { exiting = null; });
+    return exiting;
   }
 
   return {
-    rig, get isPresenting() { return presenting },
-    isSupported, enterVR, exitVR, teleportTo, update,
+    rig,
+    get isPresenting() { return presenting; },
+    isSupported,
+    enterVR,
+    exitVR,
+    teleportTo,
+    getHeadPose,
+    openPanel,
+    update,
     dispose() {
-      if (disposed) return
-      disposed = true
-      void exitVR().catch(() => finish())
-      if (presenting) finish()
-      for (const hand of hands) hand.detach()
-      scene.remove(rig, arc, ring)
-      laserGeometry.dispose()
-      laserMaterial.dispose()
-      arc.geometry.dispose()
-      arc.material.dispose()
-      ring.geometry.dispose()
-      ring.material.dispose()
+      if (disposed) return;
+      disposed = true;
+      void exitVR().catch(() => finish());
+      if (presenting) finish();
+      for (const hand of hands) hand.detach();
+      scene.remove(rig, arc, ring, panelMesh);
+      laserGeometry.dispose();
+      laserMaterial.dispose();
+      arc.geometry.dispose();
+      arc.material.dispose();
+      ring.geometry.dispose();
+      ring.material.dispose();
+      panelGeo.dispose();
+      panelMat.dispose();
+      panelTex.dispose();
+      cursorMesh.geometry.dispose();
+      (cursorMesh.material as THREE.Material).dispose();
+      wristGeo.dispose();
+      wristMat.dispose();
+      wristTex.dispose();
     },
-  }
+  };
 }

@@ -33,8 +33,7 @@ import { CHAPTER_SOURCES, SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
 import type { CinematicFlythrough, FilmChapter, LightingChoice } from '../cinematic/flythrough';
 import { TempleMinimap } from './minimap';
-import { FeedbackModal } from './feedbackModal';
-import type { FeedbackContext } from './feedbackModal';
+import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
   SHARED_READINGS, bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
   sharedReadingView, shittosPanel, sourceDetail, sourceRows, sourceView, stageBody, t, tourRows,
@@ -480,7 +479,7 @@ export class TempleHUD {
   private readonly film: CinematicFlythrough;
   private readonly actions: HudActions;
   private readonly minimap: TempleMinimap;
-  private readonly feedback: FeedbackModal;
+  private feedback?: FeedbackModal;
   private listeners = new AbortController();
   private readonly written = new Map<string, unknown>();
   private viewerX = NaN;
@@ -532,8 +531,6 @@ export class TempleHUD {
     // On a phone the map starts as a small badge, so that it does not cover the scene.
     this.minimap.setCompact(this.compact.matches);
     this.compact.addEventListener('change', this.onCompactChange);
-    this.feedback = new FeedbackModal(() => this.feedbackContext());
-    this.feedback.setLanguage(options.lang);
     this.draw();
     this.syncSheet();
     this.setMode(options.mode);
@@ -546,7 +543,7 @@ export class TempleHUD {
     this.element.dataset.mode = mode;
     this.minimap.setVisible(mode === 'full');
     if (mode !== 'full') {
-      this.feedback.close();
+      this.feedback?.close();
       this.setDrawer(false);
       this.setMore(false);
       this.showTip(null, 0, 0);
@@ -564,7 +561,7 @@ export class TempleHUD {
     this.lang = lang;
     this.draw();
     this.ref<HTMLInputElement>('sourceSearch').value = query;
-    this.listSources();
+    if (this.tab === 'sources') this.listSources();
     if (this.shownSource) {
       this.ref('sourceDetail').innerHTML = sourceDetail(SOURCE_MAP[this.shownSource]!, lang);
       this.ref('sourceDetail').querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
@@ -574,7 +571,7 @@ export class TempleHUD {
     this.setWide(wide);
     this.setDrawer(this.drawerOpen);
     this.syncTabs();
-    this.feedback.setLanguage(lang);
+    this.feedback?.setLanguage(lang);
     this.sync();
   }
 
@@ -731,7 +728,7 @@ export class TempleHUD {
     this.compact.removeEventListener('change', this.onCompactChange);
     window.clearTimeout(this.toastTimer);
     this.minimap.dispose();
-    this.feedback.dispose();
+    this.feedback?.dispose();
     this.element.remove();
   }
 
@@ -748,9 +745,8 @@ export class TempleHUD {
     this.minimap.setLanguage(this.lang);
     this.element.insertBefore(this.minimap.element, this.ref('drawer'));
     // The window of the reporter lives in the root, so that the cinema and hidden modes cover it too.
-    this.element.appendChild(this.feedback.element);
+    if (this.feedback) this.element.appendChild(this.feedback.element);
     this.bind();
-    this.listSources();
     this.showGuideList(this.guideList);
   }
 
@@ -776,12 +772,11 @@ export class TempleHUD {
     }).join('');
     this.ref('chapters').scrollLeft = 0;
 
-    this.ref('playPanel').innerHTML = playPanel(lang);
     this.ref('tour').innerHTML = tourRows(
       lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos,
     );
     this.ref('avodah').innerHTML = dailyPanel(lang, era);
-    this.listSources();
+    if (this.tab === 'sources') this.listSources();
     this.ref('eraDetail').innerHTML = eraDetail(era, this.lang);
     for (const card of this.element.querySelectorAll<HTMLElement>('[data-era].choice')) card.setAttribute('aria-pressed', String(card.dataset.era === era));
     for (const cell of this.element.querySelectorAll<HTMLElement>('[data-column]')) cell.classList.toggle('is-current', cell.dataset.column === era);
@@ -1312,6 +1307,9 @@ export class TempleHUD {
   private listSources(): void {
     const query = this.ref<HTMLInputElement>('sourceSearch').value;
     const { era } = this.actions.state;
+    const signature = `${era}|${this.lang}|${this.category}|${this.scope}|${query}`;
+    if (this.written.get('sourceQuery') === signature) return;
+    this.written.set('sourceQuery', signature);
     const found = findSources(query, this.category, this.scope, era);
     const list = this.ref('sourceList');
     list.innerHTML = sourceRows(found, this.lang);
@@ -1327,6 +1325,7 @@ export class TempleHUD {
     this.tab = tab;
     this.ref('drawer').dataset.view = tab;
     if (tab === 'avodah') this.actions.loadEvents();
+    if (tab === 'sources') this.listSources();
     this.syncTabs();
     this.setDrawer(true);
   }
@@ -1516,7 +1515,17 @@ export class TempleHUD {
   private openFeedback(prefill?: Parameters<FeedbackModal['open']>[0]): void {
     this.setMore(false);
     this.showTip(null, 0, 0);
-    this.feedback.open(prefill);
+    if (this.feedback) return this.feedback.open(prefill);
+    void import('./feedbackModal').then(({ FeedbackModal }) => {
+      if (this.listeners.signal.aborted || this.currentMode !== 'full' || this.feedback) return;
+      this.feedback = new FeedbackModal(() => this.feedbackContext());
+      this.feedback.setLanguage(this.lang);
+      this.element.appendChild(this.feedback.element);
+      this.feedback.open(prefill);
+    }).catch((error) => {
+      console.error(error);
+      this.notify('loadingFailed');
+    });
   }
 
   private async download(): Promise<void> {

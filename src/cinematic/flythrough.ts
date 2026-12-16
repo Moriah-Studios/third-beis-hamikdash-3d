@@ -41,6 +41,7 @@ export interface WalkerState {
   readonly autoWalking: boolean;
   readonly perspective: WalkPerspective;
 }
+type WalkerBuffer = { -readonly [K in keyof WalkerState]: WalkerState[K] };
 /** A chapter of the film of one era. Those of the earlier eras hold their own words in both languages. */
 export type FilmChapter = FlythroughChapter | EraFilmChapter;
 
@@ -1321,18 +1322,17 @@ export class CinematicFlythrough {
   get autoWalking(): boolean { return this.autoWalk !== null; }
   /** Every era has a ground plan for the walker. */
   get canWalk(): boolean { return true; }
-  /** Snapshot of the walker's feet, heading, stride animation, and perspective. */
-  getWalkerState(): WalkerState {
-    return {
-      feetAmos: this.feet,
-      yaw: this.yaw,
-      pitch: this.pitch,
-      speed: this.walkSpeed,
-      stridePhase: this.stridePhase,
-      walking: this.isWalking,
-      autoWalking: this.autoWalk !== null,
-      perspective: this.perspective,
-    };
+  /** A snapshot by default. The live playthrough reuses its own frame buffer. */
+  getWalkerState(out = {} as WalkerBuffer): WalkerState {
+    out.feetAmos = this.feet;
+    out.yaw = this.yaw;
+    out.pitch = this.pitch;
+    out.speed = this.walkSpeed;
+    out.stridePhase = this.stridePhase;
+    out.walking = this.isWalking;
+    out.autoWalking = this.autoWalk !== null;
+    out.perspective = this.perspective;
+    return out;
   }
   /** Find a valid walkable floor coordinate `[x, y, z]` in amos near `(xAmos, zAmos)`. */
   standPoint(xAmos: number, zAmos: number, preferredEyeAmos?: number): Vec3 {

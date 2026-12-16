@@ -113,7 +113,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       id: 'har_sanhedrin_71',
       category: 'avodah',
       titleHe: 'סנהדרין גדולה בלשכת הגזית',
-      titleEn: 'Great Sanhedrin of 71 in Lishkas HaGazis',
+      titleEn: 'Great Sanhedrin of 71 in Lishkas HaGazis (Chamber of Hewn Stone)',
       dimension: '71 judges · Semicircle · 2 scribes · 3 rows of students',
       summary:
         'The Supreme Court of seventy-one elders sat daily in a semicircle inside Lishkas HaGazis from the morning Tamid until the afternoon Tamid, with two scribes recording arguments for acquittal and conviction and three rows of disciples facing the bench.',

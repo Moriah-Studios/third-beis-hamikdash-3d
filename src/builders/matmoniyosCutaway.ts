@@ -13,6 +13,7 @@
  */
 import * as THREE from 'three';
 import { AMAH, type Vec3 } from '../data/dimensions';
+import { mergeRigidParts } from '../engine/visibility';
 import { tagSource } from '../engine/sourceTags';
 import { TILE_METERS, applyBoxUV, type MaterialLibrary } from '../materials/textures';
 
@@ -45,7 +46,6 @@ const CEDAR_TILE: readonly [number, number] = [
 ];
 
 interface MoteState {
-  readonly mesh: THREE.Mesh;
   readonly baseX: number;
   readonly baseZ: number;
   readonly yMin: number;
@@ -127,6 +127,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       fog: false,
     }),
   );
@@ -139,6 +140,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       fog: false,
     }),
   );
@@ -151,6 +153,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       fog: false,
     }),
   );
@@ -674,15 +677,44 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   // ---------------------------------------------------------------------------
   // 5. RISING GOLDEN MOTES FOR SUBTLE SHIMMER IN update(elapsed)
   // ---------------------------------------------------------------------------
+  // The vault is one pick target. All its static surfaces are opaque or additive,
+  // and none cast outdoor shadows. Keep their original normals and projected UVs.
+  group.updateMatrixWorld(true);
+  const batches = new Map<THREE.Material, THREE.Mesh[]>();
+  group.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    let parts = batches.get(object.material);
+    if (!parts) batches.set(object.material, (parts = []));
+    parts.push(object);
+  });
+  const originals = geometries.splice(0);
+  for (const [material, parts] of batches) {
+    const mesh = new THREE.Mesh(trackGeo(mergeRigidParts(group, parts)), material);
+    mesh.name = material.name;
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+  }
+  group.remove(vaultGroup, shaftGroup);
+  for (const geometry of originals) geometry.dispose();
+  batches.clear();
+  group.matrixAutoUpdate = false;
+
   const moteGeo = trackGeo(new THREE.SphereGeometry(0.065, 6, 5));
   const motes: MoteState[] = [];
-  for (let i = 0; i < 22; i++) {
-    const mesh = new THREE.Mesh(moteGeo, moteMat);
+  const sparks = new THREE.InstancedMesh(moteGeo, moteMat, 22);
+  sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  sparks.boundingBox = new THREE.Box3(new THREE.Vector3(-126, -13, -2), new THREE.Vector3(-122, 10, 2));
+  sparks.boundingSphere = sparks.boundingBox.getBoundingSphere(new THREE.Sphere());
+  group.add(sparks);
+  // The scene has a fixed transform. Propagate the amah scale to the new
+  // batches once, before the first renderer and picker traversal.
+  group.updateMatrixWorld(true);
+  const transform = new THREE.Matrix4();
+  for (let i = 0; i < sparks.count; i++) {
     const angle = (i / 22) * TAU * 2.3;
     const radius = 0.25 + ((i * 7) % 11) * 0.12;
     const isHighShaft = i % 3 === 0;
     motes.push({
-      mesh,
       baseX: -124 + Math.cos(angle) * radius * 0.4,
       baseZ: Math.sin(angle) * radius * 0.4,
       yMin: isHighShaft ? shaftBot : -15.0 + VAULT_ELEVATION,
@@ -691,7 +723,6 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
       phase: i * 1.37,
       orbitR: radius,
     });
-    shaftGroup.add(mesh);
   }
 
   let disposed = false;
@@ -709,17 +740,21 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
         const progress = ((elapsed * m.speed + m.phase) % m.ySpan + m.ySpan) % m.ySpan;
         const y = m.yMin + progress;
         const sway = elapsed * 0.55 + m.phase;
-        m.mesh.position.set(
+        transform.setPosition(
           m.baseX + Math.cos(sway) * m.orbitR * 0.35,
           y,
           m.baseZ + Math.sin(sway * 1.15) * m.orbitR * 0.35,
         );
+        sparks.setMatrixAt(i, transform);
       }
+      sparks.instanceMatrix.needsUpdate = true;
     },
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      group.removeFromParent();
       group.clear();
+      sparks.dispose();
       for (const g of geometries) g.dispose();
       for (const m of ownedMaterials) m.dispose();
       geometries.length = 0;

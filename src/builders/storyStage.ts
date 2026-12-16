@@ -87,6 +87,7 @@ interface StoryActorRig {
 }
 
 interface LabelAnchor {
+  projected?: { -readonly [K in keyof StoryLabelProjection]: StoryLabelProjection[K] };
   id: string;
   text: BilingualText;
   target: THREE.Object3D;
@@ -504,11 +505,13 @@ export function createStoryStage(): StoryStageController {
   let fxUpdate: ((elapsed: number, sceneElapsed: number) => void) | null = null;
 
   const projVec = new THREE.Vector3();
+  const projected: StoryLabelProjection[] = [];
 
   const clear = (): void => {
     while (group.children.length) group.remove(group.children[0]!);
     actors = [];
     labels = [];
+    projected.length = 0;
     fxUpdate = null;
     currentScene = null;
   };
@@ -1290,8 +1293,8 @@ export function createStoryStage(): StoryStageController {
   };
 
   const getProjectedLabels = (camera: THREE.Camera, width: number, height: number): readonly StoryLabelProjection[] => {
-    if (!labels.length || width < 100 || height < 100) return [];
-    const out: StoryLabelProjection[] = [];
+    projected.length = 0;
+    if (!labels.length || width < 100 || height < 100) return projected;
     for (const lbl of labels) {
       lbl.target.getWorldPosition(projVec);
       projVec.y += lbl.yOffsetM;
@@ -1300,9 +1303,12 @@ export function createStoryStage(): StoryStageController {
       const sx = (projVec.x * 0.5 + 0.5) * width;
       const sy = (-projVec.y * 0.5 + 0.5) * height;
       if (sx < 60 || sx > width - 60 || sy < 72 || sy > height - 180) continue;
-      out.push({ id: lbl.id, text: lbl.text, x: sx, y: sy, opacity: 0.94 });
+      const point = lbl.projected ??= { id: lbl.id, text: lbl.text, x: sx, y: sy, opacity: 0.94 };
+      point.x = sx;
+      point.y = sy;
+      projected.push(point);
     }
-    return out;
+    return projected;
   };
 
   return {
@@ -1313,6 +1319,7 @@ export function createStoryStage(): StoryStageController {
     clear,
     dispose() {
       clear();
+      group.removeFromParent();
       geo.dispose();
       humanBank.dispose();
       for (const m of mats.all) m.dispose();

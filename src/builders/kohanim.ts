@@ -19,6 +19,8 @@
  * same. The men of the ramp walk round it: `RampWalk` takes them along.
  */
 import * as THREE from 'three';
+// A named superclass lets the sculpting worker drop FigureMesh, its raycast and the entire source library.
+import { SkinnedMesh } from 'three';
 import { tagSource } from '../engine/sourceTags';
 import { markShadowOnly } from '../engine/visibility';
 import { AMAH, ETZBA, KEVESH, KOHANIM_STATIONS, amah, meters } from '../data/dimensions';
@@ -4531,7 +4533,7 @@ function join(pieces: readonly Piece[], restOf: (joint: Joint) => THREE.Matrix4,
  * One material of one man. A pointer ray finds the source entry of the garment it hits: the mesh takes
  * the tag of the part under the nearest hit, and without one the tag of the group above it counts.
  */
-class FigureMesh extends THREE.SkinnedMesh {
+class FigureMesh extends SkinnedMesh {
   constructor(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, skeleton: Skeleton) {
     super(geometry, material);
     this.name = name;
@@ -4608,15 +4610,11 @@ function createDistantMaterial(): THREE.MeshPhysicalMaterial {
   return material;
 }
 
-/**
- * A single caster for a whole man. It is in the shadow pass alone, see VisibilitySet. It writes
- * nothing to a picture, so it stays out of sight even where no visibility set hides it.
- */
-const CASTER = new THREE.MeshBasicMaterial({ name: 'figure-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
-// Its folds are coarser than those in sight. The far side of the man casts the shadow, so it never falls on the near side.
-CASTER.shadowSide = THREE.BackSide;
-
 class FigureWorkshop {
+  // Only the renderer needs this material. The worker only makes the geometry.
+  private readonly caster = new THREE.MeshBasicMaterial({
+    name: 'figure-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide, shadowSide: THREE.BackSide,
+  });
   private readonly cache = new Map<string, THREE.BufferGeometry>();
   private readonly distant = createDistantMaterial();
   private readonly colours = new Map<THREE.Texture, ReturnType<typeof softColours>>();
@@ -4815,7 +4813,7 @@ class FigureWorkshop {
     }
     let strands: THREE.Sphere | undefined;
     const add = ({ material, name, geometry, hem }: GarmentMesh): void => {
-      const m = material === 'distant' ? this.distant : material === 'shadow' ? CASTER : this.material(material, look);
+      const m = material === 'distant' ? this.distant : material === 'shadow' ? this.caster : this.material(material, look);
       const mesh = new FigureMesh(name, geometry, m, skeleton);
       if (m.transparent) mesh.boundingSphere = (strands ??= mesh.boundingSphere!);
       if (material === 'distant' || material === 'shadow') mesh.castShadow = true;

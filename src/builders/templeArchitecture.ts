@@ -221,10 +221,10 @@ interface OrnamentPart {
   /** From this error on, in amos at scale 1, nothing is drawn. For ornaments that shrink to a speck. */
   gone?: number;
   /**
-   * 'batch' adds its plainest version to the shadow of the area. A number lets it throw its own shadow
+   * A separate outline joins the shadow of the area. A number lets it throw its own shadow
    * for as long as this width, in amos, covers a pixel. Without either it throws none.
    */
-  shadow?: 'batch' | number;
+  shadow?: THREE.BufferGeometry | number;
   /** For carved work that faces +Z: hollows narrower than this, in amos at scale 1, are darkened. */
   patina?: number;
 }
@@ -396,6 +396,16 @@ export class Kit {
     this.silent = true;
     fn();
     this.silent = before;
+  }
+
+  /** A closed shadow proxy in amos for surfaces drawn inside quiet(). */
+  castOutline(points: number[]): void {
+    if (this.silent) return;
+    const positions = new Float32Array(points);
+    const transform = new THREE.Matrix4().makeScale(AMAH, AMAH, AMAH);
+    if (this.frame) transform.multiply(this.frame);
+    new THREE.BufferAttribute(positions, 3).applyMatrix4(transform);
+    this.shadows.push(positions);
   }
 
   /** Build `fn` in a local frame: `origin` in amos, turned by `ry` about the vertical. */
@@ -778,7 +788,9 @@ export class Kit {
               versions.push(none);
               errors.push(gone * size * AMAH);
             }
-            if (shadow === 'batch') for (const m of crowd) this.shadows.push(shapeOf(plainest.toNonIndexed().applyMatrix4(m)).position);
+            if (shadow instanceof THREE.BufferGeometry) {
+              for (const m of crowd) this.shadows.push(shapeOf(shadow.clone().applyMatrix4(m)).position);
+            }
             parent.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
           }
         }
@@ -1096,9 +1108,19 @@ function columnShape(gilded: boolean, detail: 0 | 1 | 2): THREE.BufferGeometry[]
   return gilded ? [merge([...foot, shaft]), merge(head)] : [merge([...foot, shaft, ...head])];
 }
 function columnParts(gilded: boolean): OrnamentPart[] {
+  // The shadow map needs only the outer silhouette. Preserve the square plinth
+  // and capital, with a single tapered profile for the base, shaft and bell.
+  const plinth = new THREE.BoxGeometry(2.8, 0.28, 2.8).translate(0, 0.14, 0);
+  const capital = new THREE.BoxGeometry(2.84, 0.32, 2.84).translate(0, 9.84, 0);
+  const shadow = merge([
+    plinth.toNonIndexed(),
+    lathe([[1.34, 0.28], [1.34, 0.46], [0.95, 0.95], [0.80, 8.55], [1.22, 9.4], [1.2, 9.68]], 8),
+    capital.toNonIndexed(),
+  ]);
   const [full, plain, outline] = ([0, 1, 2] as const).map((detail) => columnShape(gilded, detail)) as [THREE.BufferGeometry[], THREE.BufferGeometry[], THREE.BufferGeometry[]];
   return full.map((geometry, i) => ({
-    mat: i ? 'gold' : 'shish', geometry, coarse: [{ geometry: plain[i]!, error: 0.055 }, { geometry: outline[i]!, error: 0.16 }], shadow: 'batch',
+    mat: i ? 'gold' : 'shish', geometry, coarse: [{ geometry: plain[i]!, error: 0.055 }, { geometry: outline[i]!, error: 0.16 }],
+    shadow: i === 0 ? shadow : undefined,
   }));
 }
 
@@ -1617,6 +1639,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     if (!parts) {
       parts = makers[name]!();
       for (const part of parts) {
+        if (part.shadow instanceof THREE.BufferGeometry) part.shadow.scale(AMAH, AMAH, AMAH);
         for (const version of [part, ...part.coarse ?? []]) {
           version.geometry.scale(AMAH, AMAH, AMAH);
           version.geometry = indexGeometry(version.geometry);
@@ -2157,11 +2180,6 @@ function buildWashRoom(kit: Kit): void {
 // Outer court
 // ---------------------------------------------------------------------------
 
-/** Raised stone border in the pavement. High enough to stay clean of the paving in distant views. */
-function border(kit: Kit, mat: Mat, x0: number, x1: number, z0: number, z1: number, y = 0): void {
-  kit.box(mat, x0, x1, y - 0.05, y + 0.05, z0, z1);
-}
-
 function buildOuterCourt(kit: Kit): void {
   // Paving, cut around the gatehouses.
   kit.floor('pave', -244, 200, -200, 200, 0);
@@ -2173,25 +2191,9 @@ function buildOuterCourt(kit: Kit): void {
   // Ritzpah: the raised pavement that carries the thirty chambers (Yechezkel 40:17–18).
   for (const b of RITZPAH) kit.bounds('pave', b);
   for (const s of signs) {
-    kit.box('kachal', 199.1, 200, -0.02, 0.12, ...side(s, 12.5, 199.1));
-    kit.box('kachal', -214, -12.5, -0.02, 0.12, ...side(s, 199.1, 200));
-    kit.box('kachal', 12.5, 200, -0.02, 0.12, ...side(s, 199.1, 200));
-  }
-  // Bands that lead from each outer gate to the inner one.
-  for (const s of signs) {
-    border(kit, 'kachal', 108, 199, ...side(s, 5.6, 6.4));
-    border(kit, 'marmora', 100, 199, ...side(s, 11.6, 12.5));
-    for (const x of range(8)) border(kit, 'kachal', 112 + x * 11.4, 113 + x * 11.4, ...side(s, 6.4, 11.6));
-    for (const e of signs) {
-      const z = side(e, 108, 199);
-      border(kit, 'kachal', ...side(s, 5.6, 6.4), ...z);
-      border(kit, 'marmora', ...side(s, 11.6, 12.5), ...side(e, 100, 199));
-      for (const i of range(8)) border(kit, 'kachal', ...side(s, 6.4, 11.6), ...side(e, 112 + i * 11.4, 113 + i * 11.4));
-    }
-    // Frame around the inner court.
-    border(kit, 'marmora', 104, 105, ...side(s, 12.5, 105));
-    border(kit, 'marmora', 12.5, 104, ...side(s, 104, 105));
-    border(kit, 'marmora', -154, -12.5, ...side(s, 104, 105));
+    kit.box('shish', 199.1, 200, -0.02, 0.12, ...side(s, 12.5, 199.1));
+    kit.box('shish', -214, -12.5, -0.02, 0.12, ...side(s, 199.1, 200));
+    kit.box('shish', 12.5, 200, -0.02, 0.12, ...side(s, 199.1, 200));
   }
 
   kit.about('outer_lishkos', () => {
@@ -2265,15 +2267,6 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
   kit.box('limestone', -50, 50, 0, y - FLOOR_CUT - 0.05, -50, 50);
   channelFloor(kit, 'pave', [-40, 50, -50, 50], y, stream);
   for (const s of signs) kit.floor('pave', -50, -40, ...side(s, 12, 50), y);
-
-  // Polished borders: a frame along the walls and bands along the sacred axis.
-  for (const s of signs) {
-    border(kit, 'kachal', -49, 49, ...side(s, 48, 48.8), y);
-    border(kit, 'marmora', -49, 48, ...side(s, 46.6, 47.2), y);
-    border(kit, 'kachal', 48.2, 49, ...side(s, 5.6, 48), y);
-    border(kit, 'kachal', 18, 31.5, ...side(s, 5.2, 5.8), y);
-    border(kit, 'marmora', 41.2, 48.2, ...side(s, 5.2, 5.8), y);
-  }
 
   // Walls: arcaded inside and outside, with battlements.
   for (const b of INNER_WALLS) {
@@ -2766,18 +2759,9 @@ function rod(kit: Kit, mat: Mat, points: readonly P3[], radius: number, steps: n
   kit.add(mat, g, { ownUV: true });
 }
 
-/** Floor of square plates with thin marble joints. `edge` fills every other plate of the outer row. */
-function plateFloor(kit: Kit, [x0, x1, z0, z1]: Rect, nx: number, nz: number, edge: Mat): void {
-  kit.box('inKachal', x0, x1, 8.4, 8.97, z0, z1);
-  const gap = 0.07;
-  const dx = (x1 - x0) / nx;
-  const dz = (z1 - z0) / nz;
-  for (let i = 0; i < nx; i++) {
-    for (let j = 0; j < nz; j++) {
-      const rim = i === 0 || j === 0 || i === nx - 1 || j === nz - 1;
-      kit.box(rim && (i + j) % 2 === 0 ? edge : 'inFloor', x0 + i * dx + gap, x0 + (i + 1) * dx - gap, 8.9, 9, z0 + j * dz + gap, z0 + (j + 1) * dz - gap);
-    }
-  }
+/** Continuous gold-overlaid floor of the Heichal and Devir (Melachim I 6:15, 30). */
+function goldFloor(kit: Kit, [x0, x1, z0, z1]: Rect): void {
+  kit.box('inFloor', x0, x1, 8.9, 9, z0, z1);
 }
 
 /**
@@ -3039,7 +3023,7 @@ const CARVED: P2 = [15.3, 26.7];
 function buildHeichal(kit: Kit): void {
   const [x0, x1] = HEICHAL.interior.x;
   const rect: Rect = [x0, x1, -10, 10];
-  plateFloor(kit, rect, 16, 8, 'inShish');
+  goldFloor(kit, rect);
   for (const s of signs) {
     const face = s * 10;
     const windows = HEICHAL.windows.filter((b) => Math.sign(b.z[0] + b.z[1]) === s);
@@ -3093,7 +3077,7 @@ function buildDevir(kit: Kit): void {
   kit.box('inRelief', p0, p1, 29, 49.6, -10.3, 10.3, registers);
   kit.box('inGold', p0, p1, 8.4, 9, -gap, gap);
 
-  plateFloor(kit, rect, 8, 8, 'inFloor');
+  goldFloor(kit, rect);
   // The same registers as in the Heichal, and here the carved one is gold too: "He overlaid it with pure gold" (I Melachim 6:20).
   const posts = [-9.2, -3.27, 3.27, 9.2];
   for (const [axis, middle, face, out] of [['x', (x0 + x1) / 2, -10, 1], ['x', (x0 + x1) / 2, 10, -1], ['z', 0, x0, 1]] as const) {

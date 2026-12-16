@@ -57,6 +57,33 @@ import type {
 export type PlaythroughPlayMode = 'first_person' | 'overhead' | 'story';
 export type OverheadAnglePreset = 'shoulder' | 'angled' | 'topdown';
 
+export interface VRPlaythroughButton {
+  readonly action: string;
+  readonly label: string;
+  readonly active?: boolean;
+  readonly accent?: 'gold' | 'green' | 'red';
+  readonly disabled?: boolean;
+}
+
+export interface VRPlaythroughView {
+  readonly id: PlaythroughId;
+  readonly title: string;
+  readonly roleBadge: string;
+  readonly stepLabel: string;
+  readonly era: TempleEraId;
+  readonly availableEras: readonly { readonly id: TempleEraId; readonly label: string }[];
+  readonly distText: string;
+  readonly stationName: string;
+  readonly stationVerb: string;
+  readonly panelMode: 'objective' | 'station' | 'bystander' | 'completed';
+  readonly heading: string;
+  readonly body: string;
+  readonly extraNote?: string;
+  readonly feedback?: { readonly ok: boolean; readonly text: string; readonly citation?: string };
+  readonly buttons: readonly VRPlaythroughButton[];
+  readonly signature: string;
+}
+
 export interface PlaythroughHost {
   applyScene(opts: {
     spec: PlaythroughSpec;
@@ -78,6 +105,7 @@ export interface PlaythroughHost {
   playSfx(kind: SfxKind): void;
   setSfxEnabled(on: boolean): void;
   openSource(sourceId: string): void;
+  teleportToStation?(): void;
   onExit(): void;
 }
 
@@ -90,6 +118,8 @@ export interface PlaythroughController {
   interact(target?: InteractableInfo): void;
   /** Show a sleek non-intrusive landmark inspection card when clicking a Temple building/vessel while walking. */
   inspectLandmark(entry: SourceEntry): void;
+  getVrView(): VRPlaythroughView | null;
+  runVrAction(action: string): void;
   updateProximity(opts: {
     feetAmos: Vec3;
     yaw: number;
@@ -981,6 +1011,120 @@ export function createPlaythroughOverlay(
     if (sel) setEra(sel.value as TempleEraId);
   });
 
+  const pickTopic = (topicId: string): void => {
+    if (!spec) return;
+    const interactMeta = STEP_INTERACTIONS[spec.id][stepIdx]!;
+    const topic = getStationConversation(interactMeta.actorKind).find((tp) => tp.id === topicId);
+    if (!topic) return;
+    host.playSfx('interact');
+    activeTopicReply = topic;
+    renderCard();
+  };
+
+  const selectSheepIdx = (idx: number): void => {
+    sheepIdx = Math.max(0, Math.min(SHEEP_CANDIDATES.length - 1, idx));
+    sheepMsg = null;
+    host.playSfx('interact');
+    renderCard();
+  };
+
+  const checkSheepArea = (areaId: string): void => {
+    const cand = SHEEP_CANDIDATES[sheepIdx]!;
+    const area = cand.checks.find((ch) => ch.id === areaId);
+    if (!area) return;
+    let set = sheepChecked.get(cand.id);
+    if (!set) { set = new Set(); sheepChecked.set(cand.id, set); }
+    set.add(area.id);
+    host.playSfx(area.ok ? 'interact' : 'try_again');
+    sheepMsg = { ok: area.ok, text: area.finding, citation: area.ok ? undefined : cand.citation };
+    renderCard();
+  };
+
+  const pickSelectedSheep = (): void => {
+    const cand = SHEEP_CANDIDATES[sheepIdx]!;
+    const set = sheepChecked.get(cand.id) ?? new Set<string>();
+    if (!cand.valid) {
+      host.playSfx('try_again');
+      sheepMsg = { ok: false, text: cand.rejectReason, citation: cand.citation };
+      renderCard();
+      return;
+    }
+    if (set.size < 4) {
+      host.playSfx('try_again');
+      sheepMsg = {
+        ok: false,
+        text: {
+          en: 'Be thorough! Inspect all 4 areas (Age, Eyes, Ears, Legs) before certifying this lamb for the Altar!',
+          he: 'הקפד בבדיקה! בדוק את כל 4 הסימנים (גיל, עיניים, אוזניים, רגליים) לפני שתאשר את השה למזבח!',
+        },
+      };
+      renderCard();
+      return;
+    }
+    solveCurrentStep('lamb_valid');
+  };
+
+  const packBikkurimFruit = (fruitId: string): void => {
+    const item = BIKKURIM_ORCHARD_ITEMS.find((f) => f.id === fruitId);
+    if (!item) return;
+    if (!item.valid) {
+      host.playSfx('try_again');
+      bikkurimMsg = { ok: false, text: item.note };
+      renderCard();
+      return;
+    }
+    bikkurimPacked.add(item.id);
+    host.playSfx('interact');
+    bikkurimMsg = { ok: true, text: item.note };
+    if (bikkurimPacked.size >= 4) solveCurrentStep('seven_species');
+    else renderCard();
+  };
+
+  const handlePayis = (val: string): void => {
+    if (val === 'two') {
+      solveCurrentStep('two_fingers');
+    } else if (val === 'one') {
+      payisStage = 'counting';
+      host.playSfx('interact');
+      renderCard();
+    } else if (val === 'claim') {
+      solveCurrentStep('extend_one_finger');
+    }
+  };
+
+  const handleGoral = (val: string): void => {
+    if (val === 'shake') {
+      goralStage = 'shaken';
+      host.playSfx('coin');
+      renderCard();
+    } else if (val === 'draw') {
+      goralStage = 'drawn';
+      solveCurrentStep('raise_right_hand');
+    }
+  };
+
+  const activateBystanderTactile = (): void => {
+    if (!openBystander?.tactileAction) return;
+    bystanderTactileDone = true;
+    const eff = openBystander.tactileAction.effect;
+    host.playSfx(eff === 'embers' || eff === 'sparkle' ? 'success' : eff);
+    host.triggerEffect(eff, [openBystander.posAmos[0], lastFeet[1], openBystander.posAmos[1]]);
+    renderCard();
+  };
+
+  const advanceOrCompleteStep = (): void => {
+    if (!spec) return;
+    if (stepIdx + 1 < spec.steps.length) {
+      enterStep(stepIdx + 1, mode === 'story');
+    } else {
+      completed = true;
+      stationOpen = true;
+      applyCurrentScene(false);
+      renderAll();
+      syncWalkBodyClass();
+    }
+  };
+
   wrap.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn || !spec) return;
@@ -1027,119 +1171,22 @@ export function createPlaythroughOverlay(
       return;
     }
     if ('ptFollowDir' in btn.dataset) { triggerAutoWalkToStation(); return; }
-    if ('ptTactile' in btn.dataset && openBystander?.tactileAction) {
-      bystanderTactileDone = true;
-      const eff = openBystander.tactileAction.effect;
-      host.playSfx(eff === 'embers' || eff === 'sparkle' ? 'success' : eff);
-      host.triggerEffect(eff, [openBystander.posAmos[0], lastFeet[1], openBystander.posAmos[1]]);
-      renderCard();
-      return;
-    }
-    if (btn.dataset.ptTopic) {
-      const interactMeta = STEP_INTERACTIONS[spec.id][stepIdx]!;
-      const topic = getStationConversation(interactMeta.actorKind).find((tp) => tp.id === btn.dataset.ptTopic);
-      if (topic) {
-        host.playSfx('interact');
-        activeTopicReply = topic;
-        renderCard();
-      }
-      return;
-    }
+    if ('ptTactile' in btn.dataset) { activateBystanderTactile(); return; }
+    if (btn.dataset.ptTopic) { pickTopic(btn.dataset.ptTopic); return; }
 
     // --- Mini-Game 1: Sheep Inspection (Bedikas Mumim) ---
-    if (btn.dataset.ptSheepIdx !== undefined) {
-      sheepIdx = Number(btn.dataset.ptSheepIdx);
-      sheepMsg = null;
-      host.playSfx('interact');
-      renderCard();
-      return;
-    }
-    if (btn.dataset.ptSheepCheck) {
-      const cand = SHEEP_CANDIDATES[sheepIdx]!;
-      const area = cand.checks.find((ch) => ch.id === btn.dataset.ptSheepCheck);
-      if (area) {
-        let set = sheepChecked.get(cand.id);
-        if (!set) { set = new Set(); sheepChecked.set(cand.id, set); }
-        set.add(area.id);
-        host.playSfx(area.ok ? 'interact' : 'try_again');
-        sheepMsg = { ok: area.ok, text: area.finding, citation: area.ok ? undefined : cand.citation };
-        renderCard();
-      }
-      return;
-    }
-    if ('ptSheepPick' in btn.dataset) {
-      const cand = SHEEP_CANDIDATES[sheepIdx]!;
-      const set = sheepChecked.get(cand.id) ?? new Set<string>();
-      if (!cand.valid) {
-        host.playSfx('try_again');
-        sheepMsg = { ok: false, text: cand.rejectReason, citation: cand.citation };
-        renderCard();
-        return;
-      }
-      if (set.size < 4) {
-        host.playSfx('try_again');
-        sheepMsg = {
-          ok: false,
-          text: {
-            en: 'Be thorough! Inspect all 4 areas (Age, Eyes, Ears, Legs) before certifying this lamb for the Altar!',
-            he: 'הקפד בבדיקה! בדוק את כל 4 הסימנים (גיל, עיניים, אוזניים, רגליים) לפני שתאשר את השה למזבח!',
-          },
-        };
-        renderCard();
-        return;
-      }
-      solveCurrentStep('lamb_valid');
-      return;
-    }
+    if (btn.dataset.ptSheepIdx !== undefined) { selectSheepIdx(Number(btn.dataset.ptSheepIdx)); return; }
+    if (btn.dataset.ptSheepCheck) { checkSheepArea(btn.dataset.ptSheepCheck); return; }
+    if ('ptSheepPick' in btn.dataset) { pickSelectedSheep(); return; }
 
     // --- Mini-Game 2: Bikkurim Seven-Species Basket ---
-    if (btn.dataset.ptFruit) {
-      const item = BIKKURIM_ORCHARD_ITEMS.find((f) => f.id === btn.dataset.ptFruit);
-      if (!item) return;
-      if (!item.valid) {
-        host.playSfx('try_again');
-        bikkurimMsg = { ok: false, text: item.note };
-        renderCard();
-        return;
-      }
-      bikkurimPacked.add(item.id);
-      host.playSfx('interact');
-      bikkurimMsg = { ok: true, text: item.note };
-      if (bikkurimPacked.size >= 4) {
-        solveCurrentStep('seven_species');
-      } else {
-        renderCard();
-      }
-      return;
-    }
+    if (btn.dataset.ptFruit) { packBikkurimFruit(btn.dataset.ptFruit); return; }
 
     // --- Mini-Game 3: Payis Lottery ---
-    if (btn.dataset.ptPayis) {
-      const val = btn.dataset.ptPayis;
-      if (val === 'two') {
-        solveCurrentStep('two_fingers');
-      } else if (val === 'one') {
-        payisStage = 'counting';
-        host.playSfx('interact');
-        renderCard();
-      } else if (val === 'claim') {
-        solveCurrentStep('extend_one_finger');
-      }
-      return;
-    }
+    if (btn.dataset.ptPayis) { handlePayis(btn.dataset.ptPayis); return; }
 
     // --- Mini-Game 4: Yom Kippur Golden Kalpi ---
-    if (btn.dataset.ptGoral) {
-      if (btn.dataset.ptGoral === 'shake') {
-        goralStage = 'shaken';
-        host.playSfx('coin');
-        renderCard();
-      } else if (btn.dataset.ptGoral === 'draw') {
-        goralStage = 'drawn';
-        solveCurrentStep('raise_right_hand');
-      }
-      return;
-    }
+    if (btn.dataset.ptGoral) { handleGoral(btn.dataset.ptGoral); return; }
 
     if ('ptReplay' in btn.dataset) {
       badges.length = 0;
@@ -1149,18 +1196,7 @@ export function createPlaythroughOverlay(
     }
     if (btn.dataset.ptNextJourney) { start(btn.dataset.ptNextJourney as PlaythroughId); return; }
     if (btn.dataset.ptSrc) { host.openSource(btn.dataset.ptSrc); return; }
-    if ('ptAdvance' in btn.dataset) {
-      if (stepIdx + 1 < spec.steps.length) {
-        enterStep(stepIdx + 1, mode === 'story');
-      } else {
-        completed = true;
-        stationOpen = true;
-        applyCurrentScene(false);
-        renderAll();
-        syncWalkBodyClass();
-      }
-      return;
-    }
+    if ('ptAdvance' in btn.dataset) { advanceOrCompleteStep(); return; }
     const choiceId = btn.dataset.ptChoice;
     if (choiceId) {
       solveCurrentStep(choiceId);
@@ -1198,6 +1234,285 @@ export function createPlaythroughOverlay(
   };
   window.addEventListener('keydown', onKeyDown, true);
 
+  const getVrView = (): VRPlaythroughView | null => {
+    if (!spec) return null;
+    const isHe = lang === 'he';
+    const meta = PLAYTHROUGH_META[spec.id];
+    const step = spec.steps[stepIdx]!;
+    const interactMeta = STEP_INTERACTIONS[spec.id][stepIdx]!;
+    const total = spec.steps.length;
+    const availableEras = meta.availableEras.map((e) => ({ id: e, label: ERA_SHORT_LABELS[e][lang] }));
+    const distInfo = lastStationPos ? relativeArrow(lastFeet, 0, lastStationPos) : null;
+    const distText = distInfo
+      ? (distInfo.distM <= 3 ? (isHe ? '◉ הגעת!' : '◉ Arrived!') : (isHe ? `${distInfo.distM} מ׳ מהיעד` : `${distInfo.distM} m away`))
+      : (isHe ? '● קרוב' : '● Nearby');
+    const summary = PLAYTHROUGH_SUMMARIES.find((s) => s.id === spec!.id);
+    const title = summary?.[lang].title ?? step.title[lang];
+
+    let panelMode: VRPlaythroughView['panelMode'] = 'objective';
+    let heading = '';
+    let body = '';
+    let extraNote: string | undefined;
+    let feedback: VRPlaythroughView['feedback'];
+    const buttons: VRPlaythroughButton[] = [];
+
+    if (completed) {
+      panelMode = 'completed';
+      heading = spec.completionTitle[lang];
+      body = spec.completionSummary[lang];
+      if (badges.length) extraNote = badges.map((b) => b[lang]).join(' · ');
+      const nextIdx = (PLAYTHROUGH_SUMMARIES.findIndex((s) => s.id === spec!.id) + 1) % PLAYTHROUGH_SUMMARIES.length;
+      const nextSummary = PLAYTHROUGH_SUMMARIES[nextIdx]!;
+      buttons.push(
+        { action: `next_journey:${nextSummary.id}`, label: `${isHe ? 'המסלול הבא: ' : 'Next: '}${nextSummary[lang].title}`, accent: 'gold' },
+        { action: 'replay', label: isHe ? 'שחק שוב' : 'Replay', accent: 'green' },
+        { action: 'close', label: isHe ? 'סיום' : 'Exit Journey', accent: 'red' },
+      );
+    } else if (openBystander && !stationOpen) {
+      panelMode = 'bystander';
+      const b = openBystander;
+      const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos);
+      heading = `${b.name[lang]} · ${b.role[lang]}`;
+      body = b.speech[lang];
+      extraNote = dir ? dir[lang] : b.citation[lang];
+      if (b.tactileAction && bystanderTactileDone) {
+        feedback = { ok: true, text: b.tactileAction.result[lang], citation: b.citation[lang] };
+      }
+      if (b.tactileAction && !bystanderTactileDone) {
+        buttons.push({ action: 'tactile', label: b.tactileAction.label[lang], accent: 'gold' });
+      }
+      if (dir) {
+        buttons.push({ action: 'teleport_station', label: isHe ? 'השתגר ליעד הבא' : 'Teleport to Station', accent: 'green' });
+      }
+      buttons.push({ action: 'dismiss', label: isHe ? 'חזור להליכה' : 'Keep Walking' });
+    } else if (stationOpen) {
+      panelMode = 'station';
+      const eraNote = getEraStepContext(spec.id, stepIdx, era);
+      const topics = getStationConversation(interactMeta.actorKind);
+      const canAdvance = picked?.correct === true;
+      const useSheepGame = !canAdvance && step.id === 'pesach_acquire';
+      const useBikkurimGame = !canAdvance && step.id === 'bikkurim_species';
+      const usePayisGame = !canAdvance && step.id === 'kohen_payis';
+      const useGoralGame = !canAdvance && step.id === 'yk_goralos';
+
+      heading = `${interactMeta.actorName[lang]} — ${step.title[lang]}`;
+      body = interactMeta.greeting[lang];
+      if (activeTopicReply) {
+        extraNote = activeTopicReply.reply[lang];
+      } else if (useSheepGame) {
+        const cand = SHEEP_CANDIDATES[sheepIdx]!;
+        extraNote = `${cand.name[lang]}: ${cand.summary[lang]}`;
+      } else if (useBikkurimGame) {
+        extraNote = isHe
+          ? `בחר 4 פירות משבעת המינים (${bikkurimPacked.size}/4 נבחרו)`
+          : `Pack 4 Seven-Species fruits (${bikkurimPacked.size}/4 packed)`;
+      } else if (eraNote) {
+        extraNote = eraNote[lang];
+      }
+
+      if (useSheepGame) {
+        if (sheepMsg) feedback = { ok: sheepMsg.ok, text: sheepMsg.text[lang], citation: sheepMsg.citation?.[lang] };
+        const cand = SHEEP_CANDIDATES[sheepIdx]!;
+        const checked = sheepChecked.get(cand.id) ?? new Set<string>();
+        const foundBlemish = cand.checks.some((ch) => checked.has(ch.id) && !ch.ok);
+        SHEEP_CANDIDATES.forEach((c, idx) => {
+          buttons.push({ action: `sheep_idx:${idx}`, label: c.name[lang], active: idx === sheepIdx });
+        });
+        cand.checks.forEach((ch) => {
+          const done = checked.has(ch.id);
+          buttons.push({
+            action: `sheep_check:${ch.id}`,
+            label: ch.label[lang],
+            active: done,
+            accent: done ? (ch.ok ? 'green' : 'red') : undefined,
+          });
+        });
+        buttons.push({
+          action: 'sheep_pick',
+          label: foundBlemish
+            ? (isHe ? 'נמצא מום — בדוק כבש אחר' : 'Blemish Found')
+            : (isHe ? 'אשר כבש זה לקרבן פסח' : 'Certify This Lamb'),
+          accent: 'gold',
+          disabled: foundBlemish,
+        });
+      } else if (useBikkurimGame) {
+        if (bikkurimMsg) feedback = { ok: bikkurimMsg.ok, text: bikkurimMsg.text[lang] };
+        for (const item of BIKKURIM_ORCHARD_ITEMS) {
+          const chosen = bikkurimPacked.has(item.id);
+          buttons.push({
+            action: `fruit:${item.id}`,
+            label: item.label[lang],
+            active: chosen,
+            accent: chosen ? 'green' : undefined,
+            disabled: chosen,
+          });
+        }
+      } else if (usePayisGame) {
+        if (payisStage === 'ready') {
+          buttons.push(
+            { action: 'payis:one', label: isHe ? 'הושט אצבע אחת (כהלכה)' : 'Extend 1 Finger', accent: 'gold' },
+            { action: 'payis:two', label: isHe ? 'הושט שתי אצבעות' : 'Extend 2 Fingers' },
+          );
+        } else {
+          feedback = {
+            ok: true,
+            text: isHe
+              ? 'הממונה הכריז ״שבעים ושבע!״ ואצבעך זכתה בפיס לתרומת הדשן!'
+              : 'The Memuneh called “77!” and your finger won the Payis lottery!',
+          };
+          buttons.push({ action: 'payis:claim', label: isHe ? 'קח את מחתת הכסף' : 'Take Silver Machtah', accent: 'gold' });
+        }
+      } else if (useGoralGame) {
+        if (goralStage === 'ready') {
+          buttons.push({ action: 'goral:shake', label: isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Golden Kalpi', accent: 'gold' });
+        } else {
+          feedback = {
+            ok: true,
+            text: isHe
+              ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את גורל לה׳!'
+              : 'Golden lots mixed in the urn. Plunge both hands at once to draw!',
+          };
+          buttons.push({ action: 'goral:draw', label: isHe ? 'העלה את שני הגורלות' : 'Draw Both Golden Lots', accent: 'gold' });
+        }
+      } else {
+        if (picked) {
+          feedback = { ok: picked.correct, text: picked.feedback[lang], citation: picked.citation[lang] };
+        } else {
+          extraNote = activeTopicReply ? activeTopicReply.reply[lang] : step.prompt[lang];
+        }
+        for (const c of step.choices) {
+          const isPicked = picked?.id === c.id;
+          buttons.push({
+            action: `choice:${c.id}`,
+            label: c.label[lang],
+            active: isPicked,
+            accent: isPicked ? (c.correct ? 'green' : 'red') : undefined,
+            disabled: canAdvance && !isPicked,
+          });
+        }
+      }
+
+      if (!canAdvance) {
+        for (const tp of topics.slice(0, 2)) {
+          buttons.push({ action: `topic:${tp.id}`, label: tp.ask[lang], active: activeTopicReply?.ask.en === tp.ask.en });
+        }
+      }
+      if (canAdvance) {
+        buttons.push({
+          action: 'advance',
+          label: stepIdx + 1 < total ? (isHe ? 'המשך לשלב הבא' : 'Next Step') : (isHe ? 'סיום המסע' : 'Complete Journey'),
+          accent: 'gold',
+        });
+      }
+      buttons.push({ action: 'dismiss', label: isHe ? 'חזור להליכה' : 'Keep Walking' });
+    } else {
+      panelMode = 'objective';
+      heading = `${interactMeta.actionVerb[lang]} — ${interactMeta.actorName[lang]}`;
+      body = step.title[lang];
+      extraNote = nearestTarget
+        ? `${isHe ? 'קרוב ליעד: ' : 'Nearby: '}${nearestTarget.info.name[lang]}`
+        : `${step.location[lang]} · ${distText}`;
+      if (nearestTarget) {
+        buttons.push({
+          action: 'interact_nearest',
+          label: `${nearestTarget.info.verb[lang]} — ${nearestTarget.info.name[lang]}`,
+          accent: 'gold',
+        });
+      }
+      buttons.push(
+        { action: 'open_station', label: isHe ? 'דבר עם דמות השלב' : 'Open Station Dialogue', accent: nearestTarget ? undefined : 'gold' },
+        { action: 'teleport_station', label: isHe ? 'השתגר אל מול היעד' : 'Teleport to Station', accent: 'green' },
+        { action: 'gesture:greet', label: isHe ? 'ברך לשלום' : 'Greet' },
+        { action: 'gesture:bow', label: isHe ? 'השתחווה' : 'Bow' },
+        { action: 'close', label: isHe ? 'סיום המסע' : 'Exit Journey', accent: 'red' },
+      );
+    }
+
+    const signature = [
+      spec.id,
+      era,
+      stepIdx,
+      panelMode,
+      lang,
+      distText,
+      picked?.id ?? '',
+      sheepIdx,
+      sheepChecked.get(SHEEP_CANDIDATES[sheepIdx]?.id ?? '')?.size ?? 0,
+      bikkurimPacked.size,
+      payisStage,
+      goralStage,
+      bystanderTactileDone,
+      activeTopicReply?.ask.en ?? '',
+      nearestTarget?.info.id ?? '',
+      completed,
+    ].join('|');
+
+    return {
+      id: spec.id,
+      title,
+      roleBadge: spec.roleBadge[lang],
+      stepLabel: isHe ? `שלב ${stepIdx + 1}/${total}` : `Step ${stepIdx + 1}/${total}`,
+      era,
+      availableEras,
+      distText,
+      stationName: interactMeta.actorName[lang],
+      stationVerb: interactMeta.actionVerb[lang],
+      panelMode,
+      heading,
+      body,
+      extraNote,
+      feedback,
+      buttons,
+      signature,
+    };
+  };
+
+  const runVrAction = (action: string): void => {
+    if (!spec) return;
+    if (action === 'close') { close(); return; }
+    if (action === 'dismiss') {
+      stationOpen = false;
+      openBystander = null;
+      inspectedLandmark = null;
+      renderAll();
+      return;
+    }
+    if (action === 'open_station') {
+      host.playSfx('interact');
+      openBystander = null;
+      stationOpen = true;
+      renderAll();
+      return;
+    }
+    if (action === 'interact_nearest') { interact(); return; }
+    if (action === 'teleport_station') {
+      stationOpen = false;
+      openBystander = null;
+      host.teleportToStation?.();
+      renderAll();
+      return;
+    }
+    if (action === 'advance') { advanceOrCompleteStep(); return; }
+    if (action === 'replay') {
+      badges.length = 0;
+      props.clear();
+      enterStep(0, true);
+      return;
+    }
+    if (action === 'tactile') { activateBystanderTactile(); return; }
+    if (action.startsWith('era:')) { setEra(action.slice(4) as TempleEraId); return; }
+    if (action.startsWith('gesture:')) { runQuickAction(action.slice(8)); return; }
+    if (action.startsWith('topic:')) { pickTopic(action.slice(6)); return; }
+    if (action.startsWith('choice:')) { solveCurrentStep(action.slice(7)); return; }
+    if (action.startsWith('sheep_idx:')) { selectSheepIdx(Number(action.slice(10))); return; }
+    if (action.startsWith('sheep_check:')) { checkSheepArea(action.slice(12)); return; }
+    if (action === 'sheep_pick') { pickSelectedSheep(); return; }
+    if (action.startsWith('fruit:')) { packBikkurimFruit(action.slice(6)); return; }
+    if (action.startsWith('payis:')) { handlePayis(action.slice(6)); return; }
+    if (action.startsWith('goral:')) { handleGoral(action.slice(6)); return; }
+    if (action.startsWith('next_journey:')) { start(action.slice(13) as PlaythroughId); }
+  };
+
   return {
     start,
     close,
@@ -1212,6 +1527,8 @@ export function createPlaythroughOverlay(
     interact,
     inspectLandmark,
     updateProximity,
+    getVrView,
+    runVrAction,
     get active() { return spec !== null; },
     get currentId() { return spec?.id ?? null; },
     get currentEra() { return spec ? era : null; },

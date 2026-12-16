@@ -26,6 +26,8 @@ export default defineConfig({
           includeDependenciesRecursively: false,
           groups: [
             { name: 'three-vendor', test: /\/node_modules\/three\/(?!.*\/GLTFExporter\.js$)/ },
+            // Static imports, preloaded in parallel with the entry. Reuse the model across HUD-only releases.
+            { name: 'temple-model', test: /\/src\/(builders\/(templeArchitecture|sacredVessels)|engine\/scene)\.ts$/ },
             { name: 'sources-he', test: /\/src\/data\/sourcesHe\.ts$/ },
             { name: 'kohanim', test: /\/src\/builders\/kohanim\.ts$/ },
             { name: 'matmoniyos', test: /\/src\/builders\/matmoniyosCutaway\.ts$/ },

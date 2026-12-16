@@ -25,7 +25,7 @@ import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV, createMaterialLibrary } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
 import { tagSource } from './sourceTags';
-import { VisibilitySet, registerPatches, simplifyGeometry } from './visibility';
+import { VisibilitySet, registerPatches, simplifyGeometry, indexGeometry } from './visibility';
 
 /** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
 const AMAH = 0.48;
@@ -1394,14 +1394,14 @@ export function buildJerusalemTerrain(
     buildApproach(spec, spec.id === 'west' ? westBridgeParts : wallParts);
   }
 
-  const walls = new THREE.Mesh(own(mergeGeometries(wallParts)!), stone);
+  const walls = new THREE.Mesh(own(indexGeometry(mergeGeometries(wallParts)!)), stone);
   walls.name = 'retaining-walls';
   tagSource(walls, 'jerusalem_limestone');
   walls.castShadow = true;
   walls.receiveShadow = true;
   group.add(walls);
 
-  const westBridge = new THREE.Mesh(own(mergeGeometries(westBridgeParts)!), stone);
+  const westBridge = new THREE.Mesh(own(indexGeometry(mergeGeometries(westBridgeParts)!)), stone);
   westBridge.name = 'west-approach-bridge';
   tagSource(westBridge, 'har_habayis');
   westBridge.castShadow = true;
@@ -1996,6 +1996,7 @@ export class TempleEngine {
     eraGroup?: THREE.Object3D;
     getEra?: () => string;
     updateForCamera?: unknown;
+    updateForView?(elapsed: number, frustum: THREE.Frustum, camera: THREE.PerspectiveCamera, height: number): void;
   }>();
   private readonly beams = new Set<Beam>();
   private readonly checked = new WeakSet<THREE.BufferGeometry>();
@@ -2525,7 +2526,9 @@ export class TempleEngine {
       if (item.updateForCamera || item.eraGroup || item.getEra?.() === 'bayis_shlishi') continue;
       const root = item.group ?? item.object;
       if (root && !animationVisible(root, frustum)) continue;
-      item.update(elapsed);
+      if (item.updateForView && !this.renderer.xr.isPresenting) {
+        item.updateForView(elapsed, frustum, this.camera, this.renderer.domElement.height);
+      } else item.update(elapsed);
     }
     for (const { mesh } of this.beams) {
       if (animationVisible(mesh, frustum)) mesh.material.update(elapsed);

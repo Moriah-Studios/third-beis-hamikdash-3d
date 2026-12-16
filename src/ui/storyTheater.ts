@@ -13,6 +13,21 @@ import type { StoryLabelProjection } from '../builders/storyStage';
 import { TANACH_STORIES, type StoryScene, type TanachStorySpec } from '../data/stories';
 import type { StoryAudioCue } from '../engine/playthroughSfx';
 
+export interface VRStoryView {
+  readonly id: StoryId;
+  readonly storyTitle: string;
+  readonly sceneCountLabel: string;
+  readonly sceneIdx: number;
+  readonly totalScenes: number;
+  readonly sceneTitle: string;
+  readonly narration: string;
+  readonly citation: string;
+  readonly progress: number;
+  readonly playing: boolean;
+  readonly soundOn: boolean;
+  readonly signature: string;
+}
+
 export interface StoryTheaterHost {
   applyScene(spec: TanachStorySpec, scene: StoryScene, sceneIdx: number): void;
   playStoryCue?(cue: StoryAudioCue): void;
@@ -29,6 +44,8 @@ export interface StoryTheaterController {
   setLanguage(lang: Lang): void;
   update(dt: number): void;
   updateLabels(labels: readonly StoryLabelProjection[]): void;
+  getVrView(): VRStoryView | null;
+  runVrAction(action: 'prev' | 'next' | 'toggle_play' | 'toggle_sound' | 'close'): void;
   readonly active: boolean;
   readonly playing: boolean;
   readonly sceneElapsed: number;
@@ -172,49 +189,54 @@ export function createStoryTheater(
     }
   };
 
+  const toggleSound = (): void => {
+    if (!spec) return;
+    soundOn = !soundOn;
+    host.setSfxEnabled?.(soundOn);
+    if (!soundOn) {
+      host.stopStoryAmbience?.();
+    } else if (playing) {
+      host.playStoryCue?.(spec.scenes[sceneIdx]!.audioCue);
+    }
+    render();
+  };
+
+  const togglePlay = (): void => {
+    if (!spec) return;
+    if (!playing && sceneIdx === spec.scenes.length - 1 && elapsed >= spec.scenes[sceneIdx]!.durationSec) {
+      playing = true;
+      enterScene(0);
+    } else {
+      playing = !playing;
+      if (playing && soundOn) {
+        host.playStoryCue?.(spec.scenes[sceneIdx]!.audioCue);
+      } else if (!playing) {
+        host.stopStoryAmbience?.();
+      }
+      render();
+    }
+  };
+
   bar.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn || !spec) return;
     if ('stClose' in btn.dataset) { close(); return; }
-    if ('stSound' in btn.dataset) {
-      soundOn = !soundOn;
-      host.setSfxEnabled?.(soundOn);
-      if (!soundOn) {
-        host.stopStoryAmbience?.();
-      } else if (playing) {
-        host.playStoryCue?.(spec.scenes[sceneIdx]!.audioCue);
-      }
-      render();
-      return;
-    }
-    if ('stPlay' in btn.dataset) {
-      if (!playing && sceneIdx === spec.scenes.length - 1 && elapsed >= spec.scenes[sceneIdx]!.durationSec) {
-        playing = true;
-        enterScene(0);
-      } else {
-        playing = !playing;
-        if (playing && soundOn) {
-          host.playStoryCue?.(spec.scenes[sceneIdx]!.audioCue);
-        } else if (!playing) {
-          host.stopStoryAmbience?.();
-        }
-        render();
-      }
-      return;
-    }
+    if ('stSound' in btn.dataset) { toggleSound(); return; }
+    if ('stPlay' in btn.dataset) { togglePlay(); return; }
     if ('stPrev' in btn.dataset && sceneIdx > 0) { enterScene(sceneIdx - 1); return; }
     if ('stNext' in btn.dataset && sceneIdx + 1 < spec.scenes.length) { enterScene(sceneIdx + 1); return; }
     if (btn.dataset.stJump !== undefined) { enterScene(Number(btn.dataset.stJump)); return; }
     if (btn.dataset.stSrc) { host.openSource(btn.dataset.stSrc); }
   });
 
+  const placed = labelEls.map(() => ({ x: 0, y: 0 }));
   const updateLabels = (labels: readonly StoryLabelProjection[]): void => {
     if (!spec) {
       for (const el of labelEls) el.hidden = true;
       return;
     }
     // Simple vertical de-overlap so adjacent character nameplates never collide on screen
-    const placed: { x: number; y: number }[] = [];
+    let count = 0;
     for (let i = 0; i < labelEls.length; i++) {
       const el = labelEls[i]!;
       const lbl = labels[i];
@@ -225,17 +247,50 @@ export function createStoryTheater(
       el.hidden = false;
       let y = Math.round(lbl.y);
       const x = Math.round(lbl.x);
-      for (const prev of placed) {
+      for (let j = 0; j < count; j++) {
+        const prev = placed[j]!;
         if (Math.abs(x - prev.x) < 165 && Math.abs(y - prev.y) < 30) {
           y = prev.y - 30;
         }
       }
-      placed.push({ x, y });
+      placed[count]!.x = x;
+      placed[count++]!.y = y;
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
       el.style.opacity = lbl.opacity.toFixed(2);
       const txt = lbl.text[lang];
       if (el.textContent !== txt) el.textContent = txt;
     }
+  };
+
+  const getVrView = (): VRStoryView | null => {
+    if (!spec) return null;
+    const isHe = lang === 'he';
+    const scene = spec.scenes[sceneIdx]!;
+    const totalScenes = spec.scenes.length;
+    const progress = Math.min(1, elapsed / scene.durationSec);
+    return {
+      id: spec.id,
+      storyTitle: spec.title[lang],
+      sceneCountLabel: isHe ? `סצנה ${sceneIdx + 1}/${totalScenes}` : `Scene ${sceneIdx + 1}/${totalScenes}`,
+      sceneIdx,
+      totalScenes,
+      sceneTitle: scene.title[lang],
+      narration: scene.narration[lang],
+      citation: scene.citation[lang],
+      progress,
+      playing,
+      soundOn,
+      signature: `${spec.id}|${sceneIdx}|${playing}|${soundOn}|${lang}`,
+    };
+  };
+
+  const runVrAction = (action: 'prev' | 'next' | 'toggle_play' | 'toggle_sound' | 'close'): void => {
+    if (!spec) return;
+    if (action === 'close') { close(); return; }
+    if (action === 'toggle_play') { togglePlay(); return; }
+    if (action === 'toggle_sound') { toggleSound(); return; }
+    if (action === 'prev' && sceneIdx > 0) { enterScene(sceneIdx - 1); return; }
+    if (action === 'next' && sceneIdx + 1 < spec.scenes.length) { enterScene(sceneIdx + 1); }
   };
 
   return {
@@ -248,6 +303,8 @@ export function createStoryTheater(
     },
     update,
     updateLabels,
+    getVrView,
+    runVrAction,
     get active() { return spec !== null; },
     get playing() { return spec !== null && playing; },
     get sceneElapsed() { return elapsed; },

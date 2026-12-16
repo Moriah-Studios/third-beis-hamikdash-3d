@@ -7,8 +7,8 @@
  *   of draw calls does not grow with the number of people. Furniture is at most three merged meshes.
  * - Each era has a plan (`PLANS`) with places that were measured on its own model. Where a model already has the thing
  *   itself, such as the benches of Lishkas HaGazis in Bayis Sheni, only the people are added.
- * - A movement is a function of the time alone, so a captured frame can be drawn again. No frame makes new objects, but
- *   for the small record that three.js wants for each range of numbers that goes to the GPU.
+ * - A movement is a function of the time alone. Camera culling only changes which matrices are submitted.
+ *   Pose scratch space and GPU upload ranges are reused across frames.
  * - Nobody has shoes on, and only the Ish Har HaBayis has a staff. Berachos 9:5, Middos 1:2, Beis HaBechirah 7:2.
  * - Nothing here casts a shadow, because the engine draws the shadow map only when something changes. A soft patch on
  *   the floor takes its place. No lights are added either: flames and embers only glow.
@@ -42,6 +42,7 @@ export interface HarHabayisLifeController {
   setVisible(visible: boolean): void;
   /** Set everyone for one moment, in seconds. The same time always gives the same picture. */
   update(elapsed: number): void;
+  updateForView(elapsed: number, frustum: THREE.Frustum, camera: THREE.PerspectiveCamera, height: number): void;
   dispose(): void;
 }
 
@@ -285,7 +286,7 @@ const spot = (x: number, y: number, z: number, yaw = 0, pitch = 0): THREE.Matrix
 const folds = (deep: number) => (_: number, side: number, c: RGB): RGB => shade(c, side % 2 ? 1 - deep : 1);
 
 /** A robe with a sash, from the hem to the neck. */
-function robeShape(): THREE.BufferGeometry {
+function robeShape(distant: boolean): THREE.BufferGeometry {
   const sash: RGB = [0.5, 0.27, 0.25];
   const skirtRipple = (ring: number, a: number): number => 1 + (0.042 * (1 - ring / 3.4)) * cos(7 * a + ring * 0.35);
   const chestRipple = (ring: number, a: number): number => 1 + (ring === 1 || ring === 2 ? 0.024 * cos(5 * a) : 0);
@@ -296,23 +297,23 @@ function robeShape(): THREE.BufferGeometry {
       { y: 1.08, w: 0.385, d: 0.335, c: shade(WHITE, 0.91) },
       { y: 1.54, w: 0.355, d: 0.29, c: shade(WHITE, 0.89) },
       { y: 1.9, w: 0.335, d: 0.26, c: shade(WHITE, 0.86) },
-    ], 14, { paint: folds(0.14), ripple: skirtRipple })
+    ], distant ? 8 : 14, { paint: folds(0.14), ripple: skirtRipple })
     .loft([
       { y: 1.88, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
       { y: 1.98, w: 0.356, d: 0.282, c: sash },
       { y: 2.08, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
-    ], 14, { color: sash })
+    ], distant ? 8 : 14, { color: sash })
     .loft([
       { y: 2.06, w: 0.335, d: 0.265, c: shade(WHITE, 0.92) },
       { y: 2.42, w: 0.395, d: 0.275, c: shade(WHITE, 0.96) },
       { y: 2.68, w: 0.42, d: 0.258 },
       { y: 2.88, w: 0.255, d: 0.185, c: shade(WHITE, 0.95) },
-    ], 14, { paint: folds(0.07), ripple: chestRipple, top: 3.06 })
+    ], distant ? 8 : 14, { paint: folds(0.07), ripple: chestRipple, top: 3.06 })
     .build();
 }
 
 /** An elder on a bench, wrapped in his mantle. The bench is an amah high, and the origin is on the floor below him. */
-function seatedShape(): THREE.BufferGeometry {
+function seatedShape(distant: boolean): THREE.BufferGeometry {
   const hem: RGB = [0.5, 0.55, 0.74];
   // Sculpted draped lap & shin wrap across 9 columns from left outer side -> thigh valley -> right outer side
   const rows: readonly P3[] = [
@@ -342,7 +343,7 @@ function seatedShape(): THREE.BufferGeometry {
       { y: 1.95, w: 0.47, d: 0.3, z: -0.08 },
       { y: 2.34, w: 0.41, d: 0.25, z: -0.07 },
       { y: 2.52, w: 0.26, d: 0.18, z: -0.06, c: shade(WHITE, 0.94) },
-    ], 12, { paint: folds(0.08), ripple: (r, a) => 1 + (r < 3 ? 0.025 * cos(6 * a) : 0), top: 2.62, topAt: -0.06 })
+    ], distant ? 8 : 12, { paint: folds(0.08), ripple: (r, a) => 1 + (r < 3 ? 0.025 * cos(6 * a) : 0), top: 2.62, topAt: -0.06 })
     .sheet(rows.map((p, r) => line(p, r)), (r, i) => {
       const s = (i / cols) * 2 - 1;
       const valley = Math.exp(-((s / 0.24) ** 2)) * 0.20;
@@ -360,7 +361,7 @@ function seatedShape(): THREE.BufferGeometry {
 }
 
 /** One who sits on the ground with his legs crossed below the robe. */
-function groundedShape(): THREE.BufferGeometry {
+function groundedShape(distant: boolean): THREE.BufferGeometry {
   return new Shape()
     .loft([
       { y: 0.03, w: 0.74, d: 0.62, z: 0.14, c: shade(WHITE, 0.7) },
@@ -369,7 +370,7 @@ function groundedShape(): THREE.BufferGeometry {
       { y: 0.56, w: 0.46, d: 0.36, z: 0.02, c: shade(WHITE, 0.78) },
       { y: 1.02, w: 0.46, d: 0.30, z: -0.04, c: shade(WHITE, 0.92) },
       { y: 1.38, w: 0.40, d: 0.24, z: -0.035 },
-    ], 12, {
+    ], distant ? 8 : 12, {
       paint: folds(0.08),
       ripple: (ring, a) => 1 + (ring < 3 ? 0.035 * cos(4 * a) : 0.02 * cos(6 * a)),
       top: 1.74,
@@ -385,9 +386,9 @@ const CHEEK: Ring = { y: 0.21, w: 0.184, d: 0.198, z: 0.025 };
 const BROW: Ring = { y: 0.34, w: 0.195, d: 0.205, z: 0.02 };
 
 /** A head on its neck. The origin is the pit of the neck. */
-function headShape(hair: RGB, { beard, turban }: { beard: number; turban: boolean }): THREE.BufferGeometry {
+function headShape(distant: boolean, hair: RGB, { beard, turban }: { beard: number; turban: boolean }): THREE.BufferGeometry {
   const shape = new Shape();
-  const sides = 12;
+  const sides = distant ? 8 : 12;
   // The back of the head is hair, and the brow is in the shade of the cloth above it.
   const back = (side: number): boolean => cos((side / sides) * TAU) < -0.15;
   if (turban) {
@@ -427,8 +428,8 @@ function headShape(hair: RGB, { beard, turban }: { beard: number; turban: boolea
   ], shade(SKIN, 1.04));
   if (beard) {
     // Sculpted multi-row curved beard wrapping around cheeks & jaw down to rounded tip
-    const bCols = 6;
-    const bRows = 4;
+    const bCols = distant ? 4 : 6;
+    const bRows = distant ? 2 : 4;
     const beardGrid: P3[][] = range(bRows + 1).map((r) => {
       const f = r / bRows;
       return range(bCols + 1).map((j) => {
@@ -460,14 +461,14 @@ const upperArmShape = (): THREE.BufferGeometry =>
     ], 8, { paint: folds(0.06) })
     .build();
 /** From the elbow to the wrist, in a wide sleeve. */
-const sleeveShape = (): THREE.BufferGeometry =>
+const sleeveShape = (distant: boolean): THREE.BufferGeometry =>
   new Shape()
     .loft([
       { y: -0.05, w: 0.13, d: 0.132, c: shade(WHITE, 0.95) },
       { y: 0.28, w: 0.148, d: 0.15, c: shade(WHITE, 0.93) },
       { y: 0.62, w: 0.165, d: 0.168, c: shade(WHITE, 0.88) },
       { y: 0.87, w: 0.175, d: 0.178, c: shade(WHITE, 0.81) },
-    ], 10, { paint: folds(0.07), ripple: (r, a) => 1 + (r > 1 ? 0.035 * sin(5 * a) : 0) })
+    ], distant ? 8 : 10, { paint: folds(0.07), ripple: (r, a) => 1 + (r > 1 ? 0.035 * sin(5 * a) : 0) })
     .build();
 const handShape = (): THREE.BufferGeometry =>
   new Shape()
@@ -482,7 +483,7 @@ const handShape = (): THREE.BufferGeometry =>
 /** How far the heel is behind the origin of a foot, and the toes in front of it. */
 const FOOT = { heel: 0.13, toes: 0.36 } as const;
 /** A bare foot and its ankle, because nobody comes up to Har HaBayis in his shoes. Berachos 9:5, Beis HaBechirah 7:2. */
-function footShape(): THREE.BufferGeometry {
+function footShape(distant: boolean): THREE.BufferGeometry {
   // A loft that lies on its back: it runs from the heel to the toes, and what is -z for a ring is up for the foot.
   const ring = (y: number, w: number, high: number, c: RGB): Ring => ({ y, w, d: high / 2, z: -0.012 - high / 2, c });
   return new Shape()
@@ -492,7 +493,7 @@ function footShape(): THREE.BufferGeometry {
       ring(0.15, 0.094, 0.118, SKIN),
       ring(0.24, 0.105, 0.085, SKIN),
       ring(0.325, 0.085, 0.058, shade(SKIN, 1.04)),
-    ], 10, {
+    ], distant ? 8 : 10, {
       color: shade(SKIN, 1.06), base: true, top: FOOT.toes, topAt: -0.035, at: spot(0, 0, 0, 0, PI / 2),
     })
     .loft([
@@ -507,8 +508,10 @@ function footShape(): THREE.BufferGeometry {
 // Layers: one instanced mesh for each part
 // ---------------------------------------------------------------------------
 
+const FIGURE_PARTS = ['robe', 'seated', 'grounded', 'man', 'elder', 'shorn', 'bare', 'arm', 'sleeve', 'foot'] as const;
+type FigurePart = (typeof FIGURE_PARTS)[number];
 const LAYERS = [
-  'robe', 'seated', 'grounded', 'man', 'elder', 'shorn', 'bare', 'arm', 'sleeve', 'hand', 'foot', 'patch',
+  ...FIGURE_PARTS, 'hand', 'patch',
   'rod', 'cage', 'basket', 'coin', 'flame', 'glow', 'steam',
 ] as const;
 type LayerName = (typeof LAYERS)[number];
@@ -539,27 +542,28 @@ function softDisc(r: number, parts: number, color: RGB, rim: RGB = color): Shape
   return new Shape().loft([{ y: 0, w: r, c: rim }], parts, { top: 0, color, paint: (_ring, _side, c) => c });
 }
 
-function layerShape(name: LayerName): THREE.BufferGeometry {
+function layerShape(name: LayerName, distant = false): THREE.BufferGeometry {
   switch (name) {
-    case 'robe': return robeShape();
-    case 'seated': return seatedShape();
-    case 'grounded': return groundedShape();
-    case 'man': return headShape(DARK_HAIR, { beard: 0.2, turban: true });
-    case 'elder': return headShape(WHITE_HAIR, { beard: 0.44, turban: true });
-    case 'shorn': return headShape(DARK_HAIR, { beard: 0.2, turban: false });
-    case 'bare': return headShape(SKIN, { beard: 0, turban: false });
+    case 'robe': return robeShape(distant);
+    case 'seated': return seatedShape(distant);
+    case 'grounded': return groundedShape(distant);
+    case 'man': return headShape(distant, DARK_HAIR, { beard: 0.2, turban: true });
+    case 'elder': return headShape(distant, WHITE_HAIR, { beard: 0.44, turban: true });
+    case 'shorn': return headShape(distant, DARK_HAIR, { beard: 0.2, turban: false });
+    case 'bare': return headShape(distant, SKIN, { beard: 0, turban: false });
     case 'arm': return upperArmShape();
-    case 'sleeve': return sleeveShape();
+    case 'sleeve': return sleeveShape(distant);
     case 'hand': return handShape();
-    case 'foot': return footShape();
+    case 'foot': return footShape(distant);
     // The middle of a disc is its last corner.
     case 'patch': return softDisc(0.82, 8, [0, 0, 0]).build((i) => (i < 8 ? 0 : 0.5)).translate(0, 0.06, 0);
     case 'rod': return new Shape().log([0, 0, 0], [0, 1, 0], 1, shade(WHITE, 0.62), 6).build();
     case 'cage': return cageShape();
     case 'basket': return loavesShape();
     case 'coin': return new Shape().loft([{ y: -0.5, w: 0.62 }, { y: 0, w: 1 }, { y: 0.5, w: 0.8 }], 6, { top: 0.42, base: true }).build();
-    case 'flame': return new Shape().loft([{ y: 0, w: 0.05, c: [2.4, 0.75, 0.12] }, { y: 0.17, w: 0.15, c: [3.2, 1.45, 0.34] }, { y: 0.44, w: 0.095, c: [2.6, 0.8, 0.1] }], 6, { top: 0.86, color: [1.1, 0.2, 0.02] }).build();
-    case 'glow': return softDisc(1, 12, [0.34, 0.15, 0.045], [0, 0, 0]).build();
+    // Use the same RGBA vertex layout as steam, so these share a shader program.
+    case 'flame': return new Shape().loft([{ y: 0, w: 0.05, c: [2.4, 0.75, 0.12] }, { y: 0.17, w: 0.15, c: [3.2, 1.45, 0.34] }, { y: 0.44, w: 0.095, c: [2.6, 0.8, 0.1] }], 6, { top: 0.86, color: [1.1, 0.2, 0.02] }).build(() => 1);
+    case 'glow': return softDisc(1, 12, [0.34, 0.15, 0.045], [0, 0, 0]).build(() => 1);
     case 'steam': {
       // Three upright discs through one axis. Those that one sees from the edge become a thin wisp.
       const puff = new Shape();
@@ -618,8 +622,7 @@ const pose = {
 const STAIR_REACH = 0.12;
 
 /** How far a foot is ahead of the body now. Foot 0 is the right one. It stands for 0.6 of a double step, and then it swings. */
-function footAhead(foot: number): number {
-  const a = euclideanModulo(pose.steps + foot * 0.5, 1);
+function footAhead(foot: number, a = euclideanModulo(pose.steps + foot * 0.5, 1)): number {
   return lerp(0.14, pose.reach * (a < 0.6 ? 1 - a / 0.3 : -1 + 2 * smoothstep((a - 0.6) / 0.4, 0, 1)), pose.go);
 }
 
@@ -2221,7 +2224,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       matrices.set(name, mesh.instanceMatrix.array as Matrices);
       // There from the start, because a colour that comes later would compile the material again.
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
+      mesh.instanceColor = name === 'sleeve' ? layers.get('arm')!.instanceColor
+        : new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
     }
     mesh.boundingBox = REACH.clone();
     mesh.boundingSphere = ball.clone();
@@ -2233,6 +2237,18 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     layers.set(name, mesh);
     group.add(mesh);
   }
+  // Keep the original slots as stable colour IDs. Only the densely packed prefix
+  // is submitted. Props, including ones held out beyond the body, stay independent.
+  const parts = FIGURE_PARTS.map((name) => {
+    const mesh = layers.get(name)!;
+    return {
+      name, mesh, near: mesh.geometry, far: name === 'arm' ? mesh.geometry : layerShape(name, true),
+      sources: new Int32Array(mesh.count).fill(-1), dirty: false, count: 0,
+    };
+  });
+  const partByName = Object.fromEntries(parts.map((part) => [part.name, part])) as Record<FigurePart, typeof parts[number]>;
+  const arms = m('arm'), sleeves = m('sleeve'), feet = m('foot');
+  const followers = (['hand', 'patch'] as const).map((name) => ({ mesh: layers.get(name)!, leader: layers.get(FOLLOWS[name]!)! }));
   const furniture = [materials[STONE], materials[BRONZE], own.matte].map((material, i) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     mesh.name = `har-habayis: ${['stone', 'bronze', 'wares'][i]}`;
@@ -2250,17 +2266,30 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const unseen = new THREE.ShaderMaterial({ name: 'har-habayis-target', visible: false, side: THREE.DoubleSide });
   const cube = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const targetsIn = (stage: Stage, id: HarHabayisStationId): number => stage.people.filter((p) => p.station === id).length + (stage.targets.get(id)?.length ?? 0);
+  const pickRay = new THREE.Ray();
+  const pickInverse = new THREE.Matrix4();
+  const center = new THREE.Vector3();
   const targets = HAR_HABAYIS_STATIONS.map(({ id }) => {
     const mesh = new THREE.InstancedMesh(cube, unseen, max(1, ...[...stages.values()].map((stage) => targetsIn(stage, id))));
     mesh.name = `har-habayis target: ${id}`;
     mesh.boundingBox = REACH.clone();
     mesh.boundingSphere = ball.clone();
     const blocks = mesh.instanceMatrix.array as Matrices;
+    const people: Person[] = [];
     mesh.raycast = (raycaster, hits) => {
+      // Conservative sphere first. The original oriented boxes decide every hit.
+      pickRay.copy(raycaster.ray).applyMatrix4(pickInverse.copy(mesh.matrixWorld).invert());
       let n = 0;
-      for (const p of stage.people) if (p.station === id) upright(blocks, n++, spotAt(p.x, p.y, p.z), p.yaw, 1.15 * p.size, JOINTS[p.kind].tall * p.size);
-      for (const t of stage.targets.get(id) ?? []) {
-        const [c, s] = [cos(t.yaw), sin(t.yaw)];
+      for (const p of people) {
+        const w = 1.15 * p.size;
+        const h = JOINTS[p.kind].tall * p.size;
+        if (pickRay.distanceSqToPoint(center.set(p.x, p.y + h * 0.5, p.z)) > (2 * w * w + h * h) * 0.25) continue;
+        upright(blocks, n++, spotAt(p.x, p.y, p.z), p.yaw, w, h);
+      }
+      const fixed = stage.targets.get(id);
+      if (fixed) for (const t of fixed) {
+        if (pickRay.distanceSqToPoint(center.set(t.x, t.y + t.h * 0.5, t.z)) > (t.w * t.w + t.h * t.h + t.d * t.d) * 0.25) continue;
+        const c = cos(t.yaw), s = sin(t.yaw);
         const o = n++ * 16;
         column(blocks, o, c * t.w, 0, -s * t.w);
         column(blocks, o + 4, 0, t.h, 0);
@@ -2268,13 +2297,13 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         column(blocks, o + 12, t.x, t.y, t.z);
       }
       mesh.count = n;
-      THREE.InstancedMesh.prototype.raycast.call(mesh, raycaster, hits);
+      if (n) THREE.InstancedMesh.prototype.raycast.call(mesh, raycaster, hits);
     };
     // `tagSource` refuses an id that `sources.ts` does not have. Until the entries are listed there, only the mark is set.
     if (Object.hasOwn(SOURCE_MAP, id)) tagSource(mesh, id);
     else mesh.userData.sourceId = id;
     group.add(mesh);
-    return { id, mesh };
+    return { id, mesh, people };
   });
 
   // --- State ------------------------------------------------------------------------------------
@@ -2285,8 +2314,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let time = 0;
   let disposed = false;
   let stage = stages.get(stageKey(era, night, holyDay))!;
-  /** The matrices that move, with the number of them that this stage uses. The others have room for a larger one. */
-  const moving: { readonly attribute: THREE.InstancedBufferAttribute; readonly activeCount: number }[] = [];
+  const moving: { mesh: THREE.InstancedMesh; range: { start: number; count: number } }[] = [];
 
   const show = (): void => {
     stage = stages.get(stageKey(era, night, holyDay))!;
@@ -2296,7 +2324,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       mesh.count = count;
       mesh.visible = count > 0;
       if (FOLLOWS[name] || !count) continue;
-      moving.push({ attribute: mesh.instanceMatrix, activeCount: count });
+      moving.push({ mesh, range: { start: 0, count: 0 } });
+      if (name in partByName) {
+        partByName[name as FigurePart].sources.fill(-1);
+        continue;
+      }
       const colors = mesh.instanceColor!;
       stage.colors.get(name)!.forEach(([r, g, b], i) => colors.setXYZ(i, r, g, b));
       colors.needsUpdate = true;
@@ -2305,13 +2337,33 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       furniture[i]!.geometry = geometry ?? nothing[i]!;
       furniture[i]!.visible = geometry !== null;
     });
-    for (const { id, mesh } of targets) mesh.visible = targetsIn(stage, id) > 0;
+    for (const { id, mesh, people } of targets) {
+      people.length = 0;
+      for (const p of stage.people) if (p.station === id) people.push(p);
+      mesh.visible = people.length > 0 || !!stage.targets.get(id)?.length;
+    }
     if (!night) captain.x = captain.z = 1e6;
     if (group.visible) draw(time);
   };
 
+  const slot = (part: typeof parts[number], source: number, count = 1): number => {
+    const i = part.count;
+    part.count += count;
+    // Each pair of arms or feet is contiguous and has the same colour.
+    if (part.sources[i] !== source) {
+      part.sources[i] = source;
+      const color = stage.colors.get(part.name)![source]!;
+      const attr = part.mesh.instanceColor!;
+      attr.setXYZ(i, color[0], color[1], color[2]);
+      if (count === 2) attr.setXYZ(i + 1, color[0], color[1], color[2]);
+      part.dirty = true;
+    }
+    return i;
+  };
+  const bounds = new THREE.Sphere();
+  let distant = false;
   /** Set the parts of one person from `pose`. */
-  const place = (p: Person): void => {
+  const place = (p: Person, frustum: THREE.Frustum | undefined, detailDepth: number): void => {
     if (ezrasNashim && era === 'bayis_shlishi' && pose.x >= 100 && pose.x <= 121.2 && abs(pose.z) <= 21.2 && pose.y < 4.02) {
       const r = hypot(pose.x - 100, pose.z);
       if (r <= 11.2) pose.y = max(pose.y, 4.02);
@@ -2326,13 +2378,21 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const c = cos(pose.yaw);
     const s = sin(pose.yaw);
     // With each step the body rises a little over the foot that stands.
-    const rise = pose.go * 0.035 * (1 - cos(pose.steps * TAU * 2)) * 0.5;
+    const rise = pose.go ? pose.go * 0.035 * (1 - cos(pose.steps * TAU * 2)) * 0.5 : 0;
     f.xx = c; f.xz = -s; f.zx = s; f.zz = c;
     f.yx = s * pose.lean + c * pose.side; f.yz = c * pose.lean - s * pose.side; f.yy = 1 - 0.4 * pose.lean * pose.lean;
     f.x = pose.x; f.y = pose.y; f.z = pose.z; f.size = size;
     p.x = pose.x; p.y = pose.y; p.z = pose.z; p.yaw = pose.yaw;
+    // Keep the pose and the frame current even off screen for picking and p.then().
+    if (frustum) {
+      bounds.center.set(f.x * AMAH, (f.y + 1.8 * size) * AMAH, f.z * AMAH);
+      bounds.radius = 3.2 * size * AMAH;
+      if (!frustum.intersectsSphere(bounds)) return;
+      // One detail level per batch. The near plane gives a conservative eye depth.
+      if (distant && frustum.planes[5]!.distanceToPoint(bounds.center) < detailDepth + bounds.radius) distant = false;
+    }
     const body = m(p.kind);
-    let o = p.body * 16;
+    let o = slot(partByName[p.kind], p.body) * 16;
     // One who goes down to the ground is shorter, and his robe spreads a little.
     const tall = 1 - pose.low;
     const wide = (1 + 0.25 * pose.low) * size;
@@ -2352,7 +2412,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const sr = sin(pose.tilt);
     // Turn about Y, then about X, then about Z.
     const head = m(p.face);
-    o = p.head * 16;
+    o = slot(partByName[p.face], p.head) * 16;
     column(head, o, (cy * cr + sy * sp * sr) * size, cp * sr * size, (-sy * cr + cy * sp * sr) * size);
     column(head, o + 4, (-cy * sr + sy * sp * cr) * size, cp * cr * size, (sy * sr + cy * sp * cr) * size);
     column(head, o + 8, sy * cp * size, -sp * size, cy * cp * size);
@@ -2360,26 +2420,27 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
     if (p.arms >= 0) {
       shoulder[1] = joints.shoulder * tall + rise;
-      arm(p.arms, -1, joints);
+      const first = slot(partByName.arm, p.arms, 2);
+      arm(first, -1, joints);
       shoulder[1] = joints.shoulder * tall + rise;
-      arm(p.arms + 1, 1, joints);
+      arm(first + 1, 1, joints);
     }
     if (p.feet >= 0) {
+      const first = slot(partByName.foot, p.feet, 2);
       for (let i = 0; i < 2; i++) {
         const a = euclideanModulo(pose.steps + i * 0.5, 1);
         const swing = a < 0.6 ? 0 : (a - 0.6) / 0.4;
         // The heel comes up first, and the toes do not go into the ground. A foot that takes a short step tilts less.
         const pitch = swing ? 0.55 * min(1, pose.reach / 0.42) * sin(TAU * swing) * pose.go : 0;
         const high = max(0.15 * sin(PI * swing) * pose.go, FOOT.toes * sin(pitch)) * size + (i ? pose.leftUp : pose.rightUp);
-        const z = footAhead(i) * size;
+        const z = footAhead(i, a) * size;
         const x = (i ? 0.17 : -0.17) * size;
         const ct = cos(pitch) * size;
         const st = sin(pitch) * size;
         // The shin goes up to the knee below the robe: backwards from the foot in front, and forwards from the one behind.
         const up = st - 1.1 * z;
         // The feet do not lean with the body.
-        const feet = m('foot');
-        o = (p.feet + i) * 16;
+        o = (first + i) * 16;
         column(feet, o, c * size, 0, -s * size);
         column(feet, o + 4, s * up, ct, c * up);
         column(feet, o + 8, s * ct, -st, c * ct);
@@ -2411,12 +2472,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     elbow[0] = sx + dx * along + (ex / l) * bend; elbow[1] = sy + dy * along + (ey / l) * bend; elbow[2] = sz + dz * along + (ez / l) * bend;
     wrist[0] = sx + dx * d; wrist[1] = sy + dy * d; wrist[2] = sz + dz * d;
     lift(shoulder); lift(elbow); lift(wrist);
-    span(m('arm'), slot, shoulder, elbow, 1);
-    span(m('sleeve'), slot, elbow, wrist, 1);
+    span(arms, slot, shoulder, elbow, 1);
+    span(sleeves, slot, elbow, wrist, 1);
   };
 
-  const draw = (t: number): void => {
+  const draw = (t: number, frustum?: THREE.Frustum, detailDepth = 0): void => {
     const { acts, people } = stage;
+    distant = !!frustum;
+    for (const part of parts) part.count = 0;
     for (let i = 0; i < acts.length; i++) acts[i]!(t);
     for (let i = 0; i < people.length; i++) {
       const p = people[i]!;
@@ -2428,14 +2491,32 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       else if (p.kind === 'seated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
       else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
       p.act(t);
-      place(p);
+      place(p, frustum, detailDepth);
       if (p.then) p.then(t);
+    }
+    // Sleeves use the same dye and the same order as upper arms.
+    partByName.sleeve.count = partByName.arm.count;
+    for (const part of parts) {
+      part.mesh.count = part.count;
+      part.mesh.geometry = distant ? part.far : part.near;
+      part.mesh.visible = part.mesh.count > 0;
+      if (part.dirty) {
+        part.mesh.instanceColor!.needsUpdate = true;
+        part.dirty = false;
+      }
+    }
+    for (const { mesh, leader } of followers) {
+      mesh.count = leader.count;
+      mesh.visible = mesh.count > 0;
     }
     // Only the matrices in use go to the GPU. By night that is a small part of them.
     for (let i = 0; i < moving.length; i++) {
-      const { attribute, activeCount } = moving[i]!;
+      const { mesh, range } = moving[i]!;
+      if (!mesh.count) continue;
+      const attribute = mesh.instanceMatrix;
       attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0, activeCount * 16);
+      range.count = mesh.count * 16;
+      attribute.updateRanges.push(range);
       attribute.needsUpdate = true;
     }
   };
@@ -2476,10 +2557,20 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (!group.visible || disposed) return;
       draw(elapsed);
     },
+    updateForView(elapsed, frustum, camera, height) {
+      time = elapsed;
+      if (!group.visible || disposed) return;
+      // Use the full 8–14 sided figures as soon as anyone can reach 24 pixels.
+      draw(elapsed, frustum, height * camera.projectionMatrix.elements[5]! * (4 * AMAH) / (2 * 24));
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
       group.removeFromParent();
+      for (const { mesh, near, far } of parts) {
+        mesh.geometry = near;
+        if (far !== near) far.dispose();
+      }
       for (const mesh of layers.values()) {
         mesh.geometry.dispose();
         mesh.dispose();

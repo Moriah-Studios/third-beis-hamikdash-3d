@@ -18,6 +18,7 @@
  */
 import * as THREE from 'three';
 import { AMAH } from '../data/dimensions';
+import { mergeRigidParts } from '../engine/visibility';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import type { WalkerState } from '../cinematic/flythrough';
@@ -70,6 +71,7 @@ export interface PlaythroughWorld {
   sync(state: PlaythroughWorldState, standAt: (xAmos: number, zAmos: number) => Vec3): void;
   update(elapsed: number, dt: number, walker: WalkerState, standAt: (xAmos: number, zAmos: number) => Vec3): void;
   pickInteractable(ndcX: number, ndcY: number, camera: THREE.Camera): InteractableInfo | null;
+  pickInteractableRay(origin: THREE.Vector3, direction: THREE.Vector3): InteractableInfo | null;
   nearestInteractable(feetAmos: Vec3): { info: InteractableInfo; distAmos: number } | null;
   getActiveStationPos(): Vec3 | null;
   triggerWalkRipple(posAmos: Vec3): void;
@@ -231,6 +233,25 @@ class GeoPool {
       this.cache.set(key, g);
     }
     return g;
+  }
+
+  /** Only direct opaque children are fixed. Each animal head still has its own pivot. */
+  batch(root: THREE.Group, key: string): void {
+    const batches = new Map<THREE.Material, THREE.Mesh[]>();
+    for (const child of root.children) {
+      if (!(child instanceof THREE.Mesh) || child.material.transparent) continue;
+      const material = child.material as THREE.Material;
+      let parts = batches.get(material);
+      if (!parts) batches.set(material, (parts = []));
+      parts.push(child);
+    }
+    root.updateWorldMatrix(true, true);
+    for (const [material, parts] of batches) {
+      if (parts.length < 2) continue;
+      const geometry = this.get(`batch:${key}:${material.id}`, () => mergeRigidParts(root, parts));
+      root.remove(...parts);
+      root.add(new THREE.Mesh(geometry, material));
+    }
   }
 
   box(w: number, h: number, d: number): THREE.BufferGeometry {
@@ -516,6 +537,8 @@ function buildSheep(mats: WorldMats, geo: GeoPool, variant: SheepVariant): THREE
     hoof.position.set(lx * s, 0.028 * s, lz * s);
     g.add(hoof);
   }
+  geo.batch(headGroup, `sheep:${variant}:head`);
+  geo.batch(g, `sheep:${variant}:body`);
   return g;
 }
 
@@ -595,6 +618,8 @@ function buildGoat(mats: WorldMats, geo: GeoPool, ribbonAt: 'horns' | 'neck'): T
     hoof.position.set(lx, 0.025, lz);
     g.add(hoof);
   }
+  geo.batch(headGroup, `goat:${ribbonAt}:head`);
+  geo.batch(g, `goat:${ribbonAt}:body`);
   return g;
 }
 
@@ -672,6 +697,8 @@ function buildGildedOx(mats: WorldMats, geo: GeoPool): THREE.Group {
     hoof.position.set(lx, 0.04, lz);
     g.add(hoof);
   }
+  geo.batch(headGroup, 'ox:head');
+  geo.batch(g, 'ox:body');
   return g;
 }
 
@@ -799,6 +826,8 @@ function buildShepherdFlockPen(mats: WorldMats, geo: GeoPool, shepherdDress: Cha
   const troughWater = new THREE.Mesh(geo.box(0.96, 0.04, 0.34), mats.water);
   troughWater.position.set(-1.55, 0.35, -2.35);
   g.add(troughWater);
+
+  geo.batch(g, 'sheep-pen');
 
   // Authentic bustling Paschal flock: 12 sculpted woolly sheep & lambs!
   const flock: readonly [SheepVariant, number, number, number][] = [
@@ -1242,6 +1271,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     readonly beacon: { group: THREE.Group; ring: THREE.Mesh; diamond: THREE.Mesh };
     greetTimer: number;
     greetReply?: BilingualText;
+    callout?: { -readonly [K in keyof ScreenCallout]: ScreenCallout[K] };
+    nearby?: { info: InteractableInfo; distAmos: number };
   }
 
   interface Roamer {
@@ -1254,6 +1285,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   }
 
   const nodes: LiveNode[] = [];
+  const callouts: ScreenCallout[] = [];
   const roamers: Roamer[] = [];
   let activeStationPos: Vec3 | null = null;
   let hoveredId: string | null = null;
@@ -1279,7 +1311,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
 
   const clearActors = (): void => {
     for (const n of nodes) actorsGroup.remove(n.root);
-    nodes.length = 0;
+    nodes.length = callouts.length = 0;
     for (const r of roamers) roamGroup.remove(r.rig.root);
     roamers.length = 0;
     activeStationPos = null;
@@ -1698,7 +1730,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   };
 
   const getVisibleCallouts = (camera: THREE.Camera, width: number, height: number, feetAmos: Vec3): ScreenCallout[] => {
-    const out: ScreenCallout[] = [];
+    callouts.length = 0;
     for (const n of nodes) {
       const text = n.greetTimer > 0 && n.greetReply
         ? n.greetReply
@@ -1713,23 +1745,18 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const sx = (projScratch.x * 0.5 + 0.5) * width;
       const sy = (-projScratch.y * 0.5 + 0.5) * height;
       if (sx < 60 || sx > width - 60 || sy < 90 || sy > height - 90) continue;
-      out.push({
-        id: n.info.id,
-        x: sx,
-        y: sy,
-        text,
-        speaker: n.info.name,
-        opacity: Math.min(1, Math.max(0.25, 1 - (dist / maxD) * 0.65)),
-      });
-      if (out.length >= 2) break;
+      const callout = n.callout ??= { id: n.info.id, x: sx, y: sy, text, speaker: n.info.name, opacity: 1 };
+      callout.x = sx;
+      callout.y = sy;
+      callout.text = text;
+      callout.opacity = Math.min(1, Math.max(0.25, 1 - (dist / maxD) * 0.65));
+      callouts.push(callout);
+      if (callouts.length >= 2) break;
     }
-    return out;
+    return callouts;
   };
 
-  const pickInteractable = (ndcX: number, ndcY: number, camera: THREE.Camera): InteractableInfo | null => {
-    if (!nodes.length) return null;
-    ndc.set(ndcX, ndcY);
-    raycaster.setFromCamera(ndc, camera);
+  const pickWithRay = (): InteractableInfo | null => {
     const targets = nodes.map((n) => n.hitBox);
     const hits = raycaster.intersectObjects(targets, false);
     if (!hits.length) return null;
@@ -1737,12 +1764,26 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     return nodes.find((n) => n.info.id === hitId)?.info ?? null;
   };
 
+  const pickInteractable = (ndcX: number, ndcY: number, camera: THREE.Camera): InteractableInfo | null => {
+    if (!nodes.length) return null;
+    ndc.set(ndcX, ndcY);
+    raycaster.setFromCamera(ndc, camera);
+    return pickWithRay();
+  };
+
+  const pickInteractableRay = (origin: THREE.Vector3, direction: THREE.Vector3): InteractableInfo | null => {
+    if (!nodes.length) return null;
+    raycaster.set(origin, direction);
+    return pickWithRay();
+  };
+
   const nearestInteractable = (feetAmos: Vec3): { info: InteractableInfo; distAmos: number } | null => {
     let best: { info: InteractableInfo; distAmos: number } | null = null;
     for (const n of nodes) {
       const d = Math.hypot(n.info.posAmos[0] - feetAmos[0], n.info.posAmos[2] - feetAmos[2]);
       if (d <= n.info.interactRadius && (!best || d < best.distAmos)) {
-        best = { info: n.info, distAmos: d };
+        best = n.nearby ??= { info: n.info, distAmos: d };
+        best.distAmos = d;
       }
     }
     return best;
@@ -1768,6 +1809,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     sync,
     update,
     pickInteractable,
+    pickInteractableRay,
     nearestInteractable,
     getActiveStationPos: () => activeStationPos,
     triggerWalkRipple,
@@ -1778,6 +1820,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     clear,
     dispose() {
       clear();
+      group.removeFromParent();
+      group.clear();
       geo.dispose();
       mats.humanBank.dispose();
       for (const m of mats.all) m.dispose();

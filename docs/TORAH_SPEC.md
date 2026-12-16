@@ -54,9 +54,11 @@ Yechezkel 45:2 and Middos 2:1 inform the 500 a / 240 m square. The reed readings
 | Approach outside mount | −3.5 / −1.68 | — | Model datum |
 | Outer pavement | 0 / 0 | 7 × 0.5 / 1.68 total | 40:22,26 applied to east too |
 | Inner court and gate | 4 / 1.92 | 8 × 0.5 / 1.92 total | 40:31,34,37 |
-| House floor | 9 / 4.32 | 10 × 0.5 / 2.40 total | Chosen Greek reading of 40:49 |
+| House floor | 9 / 4.32 | 12 × 5/12 / 2.40 total | Rashi on Yechezkel 40:49 and Middos 3:6 |
 
-The [Hebrew text and Rashi on 40:49](https://www.chabad.org/library/bible_cdo/aid/16138/showrashi/true) give 11 a / 5.28 m porch depth and mention steps without numbering them in the verse. Rashi cites twelve steps, as in Middos 3:6 and the Second Temple sequence in Beis HaBechirah 6. Twelve half-amah risers here would reach Y 10 a / 4.8 m. The [Greek variant](https://tips.translation.bible/tip_verse/ezek-4049/) gives ten steps and a different porch depth. We select **ten risers and eleven amos depth** independently. The ten-step reading is not attributed to Tosefos Yom Tov. His discussion of integrating the vision with Middos and his reference to *Tzuras HaBayis* §12 in Tosefos Yom Tov on Shekalim 6:3 are relevant to omitting a western gate.
+[Yechezkel 40:49](https://www.chabad.org/library/bible_cdo/aid/16138/showrashi/true) gives the porch depth as 11 amos (5.28 m) and mentions the steps. Rashi counts twelve, as do Middos 3:6 and Rambam in Hilchos Beis HaBechirah 4:10 and 6:3. The model divides its five-amah rise evenly over those twelve steps. Each riser measures 5/12 amah (0.20 m).
+
+Tosefos Yom Tov on Shekalim 6:3 discusses integrating the vision with Middos and refers to *Tzuras HaBayis* §12 in connection with omitting a western gate.
 
 * [40:5–37](https://www.chabad.org/library/bible_cdo/aid/16138/showrashi/true) gives a one-reed perimeter section. Outer faces at ±250 a / ±120 m and inner faces at ±244 a / ±117.12 m define 6 a / 2.88 m thickness. Y 0…6 a is visible above the inner pavement. Backfill or retaining masonry reaches the lower exterior grade. Use `OUTER_FOUNDATIONS` and `GATE_FOUNDATIONS` for this zone. Perimeter segments stop at gate cheeks, which replace those sections. The west wall owns its two corners.
 * Each gate is 50 × 25 a / 24 × 12 m. The model uses a 10 × 20 a / 4.8 × 9.6 m clear opening and a roof top 25 a / 12 m above its floor. The gatehouse has three 6 × 6 a / 2.88 × 2.88 m guardrooms per flank. Cut their voids from the cheeks at inward distances 6–12, 17–23 and 28–34 a. Exterior steps run 1 a / 0.48 m each. Preserve the entire centre aisle. The 60-amah measurement in 40:14 has disputed application and is not assigned to the roof.

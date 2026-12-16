@@ -910,13 +910,13 @@ const SHLISHI: TempleEraSpec = {
       id: 'shlishi-ulam',
       en: {
         label: 'Ulam and the two pillars',
-        detail: 'Two bronze columns flank the approach to the Ulam. Ten steps of half an amah lead to the Heichal doors.',
-        citation: 'Yechezkel 40:48–49 • I Melachim 7:21',
+        detail: 'Two bronze columns flank the approach to the Ulam. Twelve steps rise five amos to the House floor.',
+        citation: 'Yechezkel 40:48–49 • Rashi on 40:49 • I Melachim 7:21',
       },
       he: {
         label: 'האולם ושני העמודים',
-        detail: 'שני עמודי נחושת עומדים משני צדי הגישה אל האולם. עשר מעלות של חצי אמה מובילות אל דלתות ההיכל.',
-        citation: `יחזקאל ${hv(40, 48, 49)} • מלכים א ${hv(7, 21)}`,
+        detail: 'שני עמודי נחושת עומדים משני צדי הגישה אל האולם. שתים עשרה מעלות עולות חמש אמות עד רצפת האולם.',
+        citation: `יחזקאל ${hv(40, 48, 49)} • רש״י שם, ${hv(40, 49)} • מלכים א ${hv(7, 21)}`,
       },
       cameraAmos: { pos: [-42, 11, 0], target: [-62, 16, 0], fov: 55 },
     },

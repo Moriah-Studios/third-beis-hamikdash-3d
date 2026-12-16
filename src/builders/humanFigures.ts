@@ -116,11 +116,11 @@ const GEM_RGB: readonly RGB[] = [
   0x2aa89c, 0x223244, 0x569658,
 ].map(linear);
 
-/** Ensure a BufferGeometry has non-indexed position/normal/uv/color ready for safe merging. */
-function normalizeGeo(src: THREE.BufferGeometry, fallbackColor?: RGB): THREE.BufferGeometry {
-  const g = src.index ? src.toNonIndexed() : src.clone();
+/** Preserve shared corners, including UV seams and vertex colours, through all garment merges. */
+function normalizeGeo(g: THREE.BufferGeometry, fallbackColor?: RGB): THREE.BufferGeometry {
   const count = g.getAttribute('position').count;
   if (!g.getAttribute('normal')) g.computeVertexNormals();
+  if (!g.index) g.setIndex(Array.from({ length: count }, (_, i) => i));
   if (!g.getAttribute('uv')) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2));
   }
@@ -147,7 +147,6 @@ function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const normed = parts.map((p) => normalizeGeo(p));
   const merged = mergeGeometries(normed, false);
   for (const p of normed) p.dispose();
-  for (const p of parts) p.dispose();
   return merged;
 }
 
