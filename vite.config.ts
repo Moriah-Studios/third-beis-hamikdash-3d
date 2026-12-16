@@ -21,6 +21,8 @@ export default defineConfig({
             { name: 'three-vendor', test: /\/node_modules\/three\/(?!.*\/GLTFExporter\.js$)/ },
             { name: 'present-day', test: /\/src\/builders\/presentDayMount\.ts$/ },
             { name: 'vr-xr', test: /\/src\/engine\/vrController\.ts$/ },
+            { name: 'events-data', test: /\/src\/data\/events\.ts$/ },
+            { name: 'festival-staging', test: /\/src\/builders\/festivalStaging\.ts$/ },
           ],
         },
         chunkFileNames({ name }) {
@@ -29,6 +31,7 @@ export default defineConfig({
             templeEras: 'eras',
             shittahVisuals: 'shittos-3d',
             avodahSequences: 'avodah-3d',
+            templeAudio: 'temple-audio',
           };
           return `assets/${lazy[name] ?? '[name]'}-[hash].js`;
         },

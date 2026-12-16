@@ -671,6 +671,35 @@ body.deterministic.is-ready #loader { display: none; }
 .sequence li button > span:first-child { flex: none; width: 1.5em; font: 500 0.72rem/1.3 var(--font-ui); font-variant-numeric: tabular-nums; text-align: end; color: var(--hud-gold); }
 .sequence li button.is-current { background: rgba(212, 175, 55, 0.17); color: var(--hud-gold); }
 
+/* The daily order and the festivals share one tab. */
+.guide-lists { margin-bottom: 14px; }
+.hud .guide-lists button { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 4px 6px; line-height: 1.25; }
+.src-panel .event-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: 0.75rem; line-height: 1.4; color: var(--hud-dim); }
+.hud:lang(he) .event-facts { font-size: 0.92rem; }
+.sequence details { margin-top: 8px; }
+.sequence summary { padding: 5px 2px; font-size: 0.76rem; color: var(--hud-gold); cursor: pointer; }
+.hud:lang(he) .sequence summary { font-size: 0.92rem; }
+
+/* What the sources say about a festival in the era in view. */
+.event-practice, .event-note { --practice: #d9b64c; }
+[data-practice='recorded'] { --practice: #8fc08a; }
+[data-practice='not_practised'] { --practice: #c9b79a; }
+[data-practice='awaited'] { --practice: #9cc3ea; }
+.event-practice {
+  padding: 1px 10px;
+  border: 1px solid var(--practice);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--practice) 16%, transparent);
+  font-weight: 600;
+  font-size: 0.7rem;
+  color: var(--practice);
+}
+.hud:lang(he) .event-practice { font-size: 0.85rem; }
+.hud .event-note { margin-top: 8px; padding-inline-start: 10px; border-inline-start: 2px solid var(--practice); font: 400 0.98rem/1.38 var(--font-serif); color: #d8cdb6; }
+.event-note b { font-weight: 600; color: var(--practice); }
+.event-note cite { font-size: 0.9em; color: var(--hud-dim); }
+.hud:lang(he) .event-note cite { font-style: normal; }
+
 /* ------------------------------------------------------ card of the stage */
 
 .hud-stage {
@@ -749,16 +778,24 @@ body.deterministic.is-ready #loader { display: none; }
 /* On a phone the bar has no room for Walk, so the menu has it. */
 .hud .hud-extras .hud-walk { display: none; }
 
-@media (min-width: 1620px) {
+@media (min-width: 1820px) {
   .hud-top { gap: 12px; }
   .hud .hud-icon-label { display: inline; }
   .hud-segment button { padding: 0 12px; }
 }
 
 /* The Hebrew names of both phases of Bayis Sheni are long. They come before the scale. */
-@media (max-width: 1399px) {
+@media (max-width: 1499px) {
   .hud:lang(he) .hud-scale { display: none; }
   .hud:lang(he) .hud-modes { margin-inline-start: auto; }
+}
+@media (min-width: 1240px) and (max-width: 1359px) {
+  .hud .hud-top .hud-segment button { padding: 0 7px; }
+  .hud-scale { display: none; }
+  .hud-modes { margin-inline-start: auto; }
+}
+@media (min-width: 860px) and (max-width: 959px) {
+  .hud .hud-top .hud-segment button { padding: 0 4px; }
 }
 
 @media (max-width: 1239px) {
@@ -1000,6 +1037,9 @@ body.deterministic.is-ready #loader { display: none; }
   .stage-body { padding: 8px 12px 9px; }
   .hud-stage .stage-narration { font-size: 0.98rem; line-height: 1.35; }
   .stage-body h2 { font-size: 1rem; }
+  .guide-lists { margin-bottom: 8px; }
+  .hud .guide-lists button { min-height: 40px; }
+  .sequence summary { padding-block: 9px; }
   .hud:lang(he) .hud-stage h2 { font-size: 1.2rem; }
 
   /* ---- the bottom sheet ---- */
@@ -1064,7 +1104,7 @@ body.deterministic.is-ready #loader { display: none; }
   .hud-drawer > header { padding-inline-end: 4px; }
   .src-tabs { overflow-x: auto; scrollbar-width: none; }
   .src-tabs::-webkit-scrollbar { display: none; }
-  .src-tabs button { padding: 8px 12px 7px; font-size: 0.8rem; }
+  .src-tabs button { padding: 8px 7px 7px; font-size: 0.8rem; }
   .hud .hud-drawer > header .hud-icon { min-width: 40px; min-height: 40px; }
   .hud .era-widen { display: none; }
 

@@ -20,13 +20,14 @@ import type { Span } from '../data/dimensions';
 import type { PresentDayMode } from '../builders/presentDayMount';
 import { TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, TempleEraId } from '../data/eras';
-import { CHAPTER_HE, POI_HE } from '../data/i18n';
+import { CHAPTER_HE, FESTIVAL_IDS, POI_HE } from '../data/i18n';
 import type { Lang } from '../data/i18n';
+import type { FestivalEventId, FestivalEventSpec } from '../data/events';
 import { getSequenceForEra } from '../data/sequences';
 import type { AvodahSequence, SequenceId } from '../data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import { CHAPTER_SOURCES, SOURCE_ENTRIES, SOURCE_MAP } from '../data/sources';
+import { CHAPTER_SOURCES, SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
 import type { CinematicFlythrough, FilmChapter, LightingChoice } from '../cinematic/flythrough';
 import { TempleMinimap } from './minimap';
@@ -43,6 +44,11 @@ export const HUD_MODES: readonly HudMode[] = ['full', 'cinema', 'hidden'];
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high', 'ultra'];
 
+/** The festivals, which load when they are first needed. */
+export type EventLibrary = typeof import('../data/events');
+/** What the stage player can show: the order of the Avodah, or a festival. */
+export type GuideId = SequenceId | FestivalEventId;
+
 /** What the scene shows. main.ts owns it. */
 export interface SceneState {
   readonly era: TempleEraId;
@@ -50,13 +56,15 @@ export interface SceneState {
   readonly todayOpacity: number;
   readonly shittah: Readonly<ShittahOptions>;
   readonly sequence: {
-    readonly id: SequenceId;
+    readonly id: GuideId;
     readonly stage: number;
     /** Moves on by itself when the time of the stage is over. */
     readonly playing: boolean;
     /** Share of the stage that has passed, 0..1. */
     readonly progress: number;
   } | null;
+  /** Null until `loadEvents` has done its work. */
+  readonly events: EventLibrary | null;
   readonly quality: Quality;
   readonly sound: boolean;
 }
@@ -74,7 +82,9 @@ export interface HudActions {
   enterVR(): Promise<boolean>;
   /** Change readings. One that concerns only the plan of Bayis Shlishi brings that era into view. */
   setShittah(options: Partial<ShittahOptions>): void;
-  startSequence(id: SequenceId, stage: number, playing: boolean): void;
+  /** Fetch the festivals, for the list of them. */
+  loadEvents(): void;
+  startSequence(id: GuideId, stage: number, playing: boolean): void;
   playSequence(playing: boolean): void;
   exitSequence(): void;
   setQuality(quality: Quality): void;
@@ -143,8 +153,12 @@ const TABS: readonly { id: DrawerTab; label: string; hint: string }[] = [
   { id: 'sources', label: 'tabSources', hint: 'sourcesHint' },
   { id: 'shittos', label: 'tabShittos', hint: 'shittosTabHint' },
   { id: 'eras', label: 'tabEras', hint: 'erasTabHint' },
-  { id: 'avodah', label: 'tabAvodah', hint: 'avodahTabHint' },
+  { id: 'avodah', label: 'tabGuided', hint: 'tabGuidedHint' },
 ];
+/** The two lists inside the avodah tab. */
+type GuideList = 'daily' | 'festivals';
+
+const isFestival = (id: GuideId): id is FestivalEventId => (FESTIVAL_IDS as readonly string[]).includes(id);
 
 interface CardContent {
   key: string;
@@ -278,7 +292,7 @@ function template(lang: Lang): string {
   <button type="button" class="hud-sheet-handle" data-ref="sheetHandle" aria-expanded="false" aria-label="${w('expandPanel')}" title="${w('expandPanel')}"></button>
   <header>
     <div class="src-tabs" role="group" aria-label="${w('inspectorLists')}">
-      ${TABS.map(({ id, label }) => `<button type="button" data-tab="${id}" aria-pressed="false">${w(label)}${id === 'sources' ? ` <span>${SOURCE_ENTRIES.length}</span>` : ''}</button>`).join('')}
+      ${TABS.map(({ id, label }) => `<button type="button" data-tab="${id}" aria-pressed="false">${w(label)}${id === 'sources' ? ` <span>${SOURCE_LIBRARY.length}</span>` : ''}</button>`).join('')}
     </div>
     <button type="button" class="hud-button hud-icon" data-ref="inspectorClose" title="${w('close')}" aria-label="${w('closeInspector')}">${ICONS.close}</button>
   </header>
@@ -318,7 +332,14 @@ function template(lang: Lang): string {
     </section>
     ${erasPanel(lang)}
   </div>
-  <div class="src-panel" data-panel="avodah" data-ref="avodah"></div>
+  <div class="src-panel" data-panel="avodah" data-ref="guided">
+    <div class="hud-segment guide-lists" role="group" aria-label="${w('tabGuided')}">
+      <button type="button" data-list="daily">${w('listDaily')}</button>
+      <button type="button" data-list="festivals">${w('listFestivals')}</button>
+    </div>
+    <div data-ref="avodah"></div>
+    <div data-ref="festivals"></div>
+  </div>
 </aside>
 
 <p class="hud-tip" data-ref="tip" aria-hidden="true" hidden>
@@ -332,6 +353,42 @@ function template(lang: Lang): string {
 <p class="hud-toast" data-ref="toast" role="status"></p>
 `;
 }
+
+const practiceBadge = (event: FestivalEventSpec, events: EventLibrary, lang: Lang): string =>
+  `<span class="event-practice" data-practice="${event.practice}">${escapeHtml(events.FESTIVAL_PRACTICE_LABELS[event.practice][lang])}</span>`;
+
+/** What the sources say about the event in the era in view, and which sources those are. */
+const eraNote = (event: FestivalEventSpec, lang: Lang): string => {
+  const { eraNote: note, citations } = event[lang];
+  const sources = citations.map(({ work, ref }) => `${work} ${ref}`).join(' · ');
+  return `<p class="event-note" data-practice="${event.practice}"><b>${escapeHtml(TEMPLE_ERA_MAP[event.era][lang].name)}</b> ${escapeHtml(note)}${
+    sources ? ` <cite>${escapeHtml(sources)}</cite>` : ''}</p>`;
+};
+
+/** The festivals in the era in view. Only their names are known before `events` has loaded. */
+const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | null): string => `
+  <header class="panel-head">
+    <h3>${escapeHtml(t(lang, 'festivalsTitle'))}</h3>
+    <p>${escapeHtml(t(lang, 'festivalsNote'))}</p>
+  </header>
+  ${FESTIVAL_IDS.map((id) => {
+    const event = events?.getEventForEra(id, era);
+    return `
+  <section class="sequence">
+    <h4>${escapeHtml(t(lang, id))}</h4>
+    <p class="sequence-sub">${escapeHtml(t(lang, `${id}_sub`))}</p>
+    ${event ? `<p class="event-facts">${practiceBadge(event, events!, lang)} <span>${escapeHtml(event[lang].badge)}</span></p>
+    ${eraNote(event, lang)}` : ''}
+    <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="${id}">${escapeHtml(t(lang, 'startEvent'))}</button>
+    ${event ? `<details data-festival="${id}">
+      <summary>${escapeHtml(t(lang, 'eventStages', event.stages.length))}</summary>
+      <p class="src-summary">${escapeHtml(event[lang].overview)}</p>
+      <ol>${event.stages.map((stage, i) => `
+        <li><button type="button" data-sequence="${id}" data-stage="${i}"><span>${i + 1}</span>${escapeHtml(stage[lang].title)}</button></li>`).join('')}
+      </ol>
+    </details>` : ''}
+  </section>`;
+  }).join('')}`;
 
 const NARROW = 860;
 /** Phones and tablets: a narrow window, or a touch screen that is short because it lies on its side. main.css has the same query. */
@@ -358,6 +415,7 @@ export class TempleHUD {
   private drawerOpen = false;
   /** The list that is open, or that a source card returns to. */
   private tab: DrawerTab = 'tour';
+  private guideList: GuideList = 'daily';
   private category: CategoryFilter = 'all';
   private scope: EraScope = 'all';
   private shownSource: string | null = null;
@@ -566,8 +624,10 @@ export class TempleHUD {
       sound.querySelector('.hud-icon-label')!.textContent = label;
     }
     if (this.changed('shittah', state.shittah)) this.syncShittah();
+    const listed = this.changed('events', state.events) || eraChanged;
+    if (listed) this.syncFestivals();
     const sequence = state.sequence;
-    this.syncStage(sequence, eraChanged);
+    this.syncStage(sequence, listed);
     this.syncCard(chapter, sequence);
   }
 
@@ -596,6 +656,7 @@ export class TempleHUD {
     this.element.appendChild(this.feedback.element);
     this.bind();
     this.listSources();
+    this.showGuideList(this.guideList);
   }
 
   private syncEra(): void {
@@ -629,6 +690,24 @@ export class TempleHUD {
     this.minimap.setEra(era);
   }
 
+  private syncFestivals(): void {
+    const { era, events } = this.actions.state;
+    const list = this.ref('festivals');
+    const open = [...list.querySelectorAll<HTMLElement>('details[open]')].map((more) => more.dataset.festival);
+    list.innerHTML = festivalsPanel(this.lang, era, events);
+    for (const more of list.querySelectorAll('details')) more.open = open.includes(more.dataset.festival);
+  }
+
+  private showGuideList(list: GuideList): void {
+    this.guideList = list;
+    for (const button of this.element.querySelectorAll<HTMLElement>('[data-list]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.list === list));
+    }
+    this.ref('avodah').hidden = list !== 'daily';
+    this.ref('festivals').hidden = list !== 'festivals';
+    this.ref('guided').scrollTop = 0;
+  }
+
   private syncShittah(): void {
     const { shittah } = this.actions.state;
     const preset = SHITTAH_PRESETS.find(({ options }) => SHITTAH_CONTROLS.every(({ key }) => options[key] === shittah[key]));
@@ -641,20 +720,33 @@ export class TempleHUD {
     }
   }
 
-  private syncStage(sequence: SceneState['sequence'], eraChanged: boolean): void {
+  /** `listed` is true when the lists of stages were written anew. */
+  private syncStage(sequence: SceneState['sequence'], listed: boolean): void {
     const panel = this.ref('stage');
     const idChanged = this.changed('sequence', sequence?.id ?? null);
-    if (this.changed('stage', sequence?.stage ?? null) || eraChanged || idChanged) {
+    if (idChanged && sequence) {
+      const festival = isFestival(sequence.id);
+      panel.setAttribute('aria-label', t(this.lang, festival ? 'festivalsTitle' : 'avodahTitle'));
+      this.write('stageExit', t(this.lang, festival ? 'exitEvent' : 'exitSequence'));
+      // The drawer lists what is open, whichever way it was opened.
+      this.showGuideList(festival ? 'festivals' : 'daily');
+    }
+    if (this.changed('stage', sequence?.stage ?? null) || listed || idChanged) {
       panel.hidden = !sequence;
       this.element.classList.toggle('has-stage', sequence !== null);
       for (const row of this.element.querySelectorAll<HTMLElement>('[data-stage]')) {
         row.classList.toggle('is-current', row.dataset.sequence === sequence?.id && Number(row.dataset.stage) === sequence?.stage);
       }
       if (sequence) {
-        const { stages, [this.lang]: text } = this.sequenceOf(sequence.id);
+        const guide = this.sequenceOf(sequence.id);
+        const { stages, [this.lang]: text } = guide;
         this.write('stageCount', `${text.title} · ${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)}`);
         const body = this.ref('stageBody');
         body.innerHTML = stageBody(stages[sequence.stage]!, this.lang);
+        if ('practice' in guide) {
+          body.querySelector('.stage-sub')!.insertAdjacentHTML('beforeend', practiceBadge(guide, this.actions.state.events!, this.lang));
+          body.querySelector('.stage-narration')!.insertAdjacentHTML('afterend', eraNote(guide, this.lang));
+        }
         body.scrollTop = 0;
         this.ref('stageDots').innerHTML = stages.map((stage, i) => {
           const name = escapeHtml(stage[this.lang].title);
@@ -835,13 +927,15 @@ export class TempleHUD {
   /** Returns false for a button that has a listener of its own. */
   private pressInDrawer(button: HTMLElement): boolean {
     const { actions } = this;
-    const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence } = button.dataset;
+    const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence, list } = button.dataset;
     if (source) {
       this.openSource(source);
       // The catalog also shows the thing itself. The tour has its own button for the camera.
       if (button.classList.contains('src-row')) this.flyToSource(source);
     } else if (tab) {
       this.showTab(tab as DrawerTab);
+    } else if (list) {
+      this.showGuideList(list as GuideList);
     } else if (category) {
       this.category = category as CategoryFilter;
       this.listSources();
@@ -892,7 +986,7 @@ export class TempleHUD {
       this.makeRoom();
     } else if (sequence) {
       const { stage } = button.dataset;
-      actions.startSequence(sequence as SequenceId, Number(stage ?? 0), stage === undefined);
+      actions.startSequence(sequence as GuideId, Number(stage ?? 0), stage === undefined);
       // The card of the stage takes over.
       if (window.innerWidth < 1080 || this.compact.matches) this.setDrawer(false);
     } else if ('widen' in button.dataset) {
@@ -983,7 +1077,10 @@ export class TempleHUD {
   }
 
   /** The stages of a sequence as they were in the era in view. */
-  private sequenceOf(id: SequenceId): AvodahSequence { return getSequenceForEra(id, this.actions.state.era); }
+  private sequenceOf(id: GuideId): AvodahSequence | FestivalEventSpec {
+    const { era, events } = this.actions.state;
+    return isFestival(id) ? events!.getEventForEra(id, era) : getSequenceForEra(id, era);
+  }
 
   /** Go to the era of what will be shown. A guided sequence waits while the viewer looks around. */
   private enterEra(era: TempleEraId): void {
@@ -1060,7 +1157,7 @@ export class TempleHUD {
     list.innerHTML = sourceRows(found, this.lang);
     list.scrollTop = 0;
     this.write('sourceCount', found.length
-      ? t(this.lang, 'sourceCount', found.length, SOURCE_ENTRIES.length)
+      ? t(this.lang, 'sourceCount', found.length, SOURCE_LIBRARY.length)
       : t(this.lang, 'noResults'));
     this.ref('sourceScope').innerHTML = scopePills(this.lang, this.scope, era);
     this.ref('sourcePills').innerHTML = categoryPills(this.lang, this.category, this.scope, era);
@@ -1069,6 +1166,7 @@ export class TempleHUD {
   private showTab(tab: DrawerTab): void {
     this.tab = tab;
     this.ref('drawer').dataset.view = tab;
+    if (tab === 'avodah') this.actions.loadEvents();
     this.syncTabs();
     this.setDrawer(true);
   }
@@ -1082,7 +1180,14 @@ export class TempleHUD {
   private syncTabs(): void {
     const view = this.ref('drawer').dataset.view;
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-tab]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.tab === view));
+      const current = button.dataset.tab === view;
+      button.setAttribute('aria-pressed', String(current));
+      // The row scrolls on a narrow phone. Keep the open tab in view, in either writing direction.
+      const row = button.parentElement!;
+      if (current && row.scrollWidth > row.clientWidth) {
+        const a = button.getBoundingClientRect(), b = row.getBoundingClientRect();
+        row.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2;
+      }
     }
     this.write('sourceBack', t(this.lang, this.tab === 'tour' ? 'backTour' : 'backSources'));
     this.syncToggles();
@@ -1292,6 +1397,9 @@ export class TempleHUD {
     window.clearTimeout(this.toastTimer);
     if (forMs > 0) this.toastTimer = window.setTimeout(() => this.ref('toast').classList.remove('is-shown'), forMs);
   }
+
+  /** Say something in the language of the page. */
+  notify(key: string): void { this.toast(t(this.lang, key), 6000); }
 
   private ref<T extends HTMLElement = HTMLElement>(name: string): T {
     return this.refs.get(name) as T;

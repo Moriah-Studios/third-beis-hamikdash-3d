@@ -11,6 +11,7 @@
  *   ?today=overlay|present_only   ?todayOpacity=0..1
  *   ?shittah=<preset id>, or <option>:<value> pairs with commas, or both (see src/data/shittos.ts)
  *   ?seq=yom_kippur|tamid   ?stage=<0-based stage> (in the era of the address)
+ *   ?event=sukkos|pesach|shavuos|hakhel|yovel|rosh_chodesh|parah_adumah   ?stage=<stage id, or 0-based stage>
  *   ?at=x,y,z&look=x,y,z (camera and what it looks at, in world metres like setCamera)   ?fov=<degrees>
  *
  * The button "Share Link" writes these for the present view. This file owns the
@@ -22,6 +23,7 @@
 import './styles/main.css';
 import * as THREE from 'three';
 import { buildKohanim } from './builders/kohanim';
+import type { FestivalStagingController } from './builders/festivalStaging';
 import type { PresentDayMode, PresentDayMountController } from './builders/presentDayMount';
 import { buildSacredVessels } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
@@ -30,6 +32,8 @@ import type { LightingChoice } from './cinematic/flythrough';
 import { AMAH, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from './data/eras';
 import type { TempleEraId } from './data/eras';
+import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
+import { FESTIVAL_IDS } from './data/i18n';
 import type { Lang } from './data/i18n';
 import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
 import type { SequenceId, SequenceStage } from './data/sequences';
@@ -38,7 +42,7 @@ import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_MAP } from './data/sources';
 import { TIMES_OF_DAY, TempleEngine } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
-import { TempleAudio } from './engine/templeAudio';
+import type { TempleAudio } from './engine/templeAudio';
 import type { VRController } from './engine/vrController';
 import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
@@ -46,7 +50,7 @@ import { prepareMarbles } from './materials/textures';
 import MarbleWorker from './materials/textures?worker&inline';
 import { loadPhotorealisticTextures } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
-import type { HudActions, HudMode } from './ui/hud';
+import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
 import { SceneInspector } from './ui/sceneInspector';
 import { SHARED_READINGS, t } from './ui/sourcesView';
 
@@ -83,7 +87,10 @@ export interface TempleAppApi {
   setShittah(options: Partial<ShittahOptions> | ShittahPresetId): Promise<void>;
   /** Show a stage of a sequence in the era in view, and hold it. The stage counts from 0. */
   startSequence(id: SequenceId, stageIndex?: number): Promise<void>;
+  /** Leave the sequence or the festival that is open. */
   exitSequence(): void;
+  /** Show a stage of a festival in the era in view, and hold it. The stage is an id, or counts from 0. */
+  startEvent(id: FestivalEventId, stage?: string | number): Promise<void>;
   setQuality(quality: QualityPreset): void;
   /** Go on foot or fly, in explore mode. False where nobody can walk. */
   setWalking(on: boolean): boolean;
@@ -346,10 +353,28 @@ async function boot(): Promise<Temple> {
   const asked = params.get('seq') ?? '';
   const startId = Object.hasOwn(AVODAH_SEQUENCES, asked) ? asked as SequenceId : null;
   const startEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id ?? 'bayis_shlishi';
-  const stageIndex = (id: SequenceId, index: number, inEra: TempleEraId) =>
-    THREE.MathUtils.clamp(Math.trunc(index) || 0, 0, getSequenceForEra(id, inEra).stages.length - 1);
-  const startStage = startId ? stageIndex(startId, Number(params.get('stage')), startEra) : 0;
-  const firstLight = startId ? getSequenceForEra(startId, startEra).stages[startStage]!.sceneState.lighting
+
+  // The festivals stay out of the start. An address that names one is the only case that waits for them here.
+  let library: EventLibrary | null = null;
+  const loadEvents = async (): Promise<EventLibrary> => (library ??= await import('./data/events'));
+  const isFestival = (id: GuideId): id is FestivalEventId => (FESTIVAL_IDS as readonly string[]).includes(id);
+  /** The stages of a sequence or a festival in an era. A festival needs its library. */
+  const stagesIn = (id: GuideId, inEra: TempleEraId): readonly (SequenceStage | FestivalStage)[] =>
+    (isFestival(id) ? library!.getEventForEra(id, inEra) : getSequenceForEra(id, inEra)).stages;
+  const stageIndex = (id: GuideId, stage: number | string, inEra: TempleEraId): number => {
+    const stages = stagesIn(id, inEra);
+    const named = stages.findIndex((one) => one.id === stage);
+    return named >= 0 ? named : THREE.MathUtils.clamp(Math.trunc(Number(stage)) || 0, 0, stages.length - 1);
+  };
+  const askedEvent = startId ? null : FESTIVAL_IDS.find((id) => id === params.get('event')) ?? null;
+  // Without its library the app opens as if the address had named no festival.
+  const startEvent = askedEvent && await loadEvents().then(() => askedEvent, (error: unknown) => {
+    console.error(error);
+    return null;
+  });
+  const startGuide: GuideId | null = startId ?? startEvent;
+  const startStage = startGuide ? stageIndex(startGuide, params.get('stage') ?? 0, startEra) : 0;
+  const firstLight = startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
     : startLighting ?? lightingAt(startTime, startEra);
   status(t(lang, 'loadingMountain'));
   // Start painting before WebGL setup. The inline worker needs no separate fetch.
@@ -400,7 +425,7 @@ async function boot(): Promise<Temple> {
   const modelRoots = [...thirdTemple];
   const pickRoots = [temples, ...(engine.terrain ? [engine.terrain.group] : [])];
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
-  const audio = new TempleAudio();
+  let audio: TempleAudio | undefined;
 
   // ------------------------------------------------------------------------
   // State of the scene. Every change goes through the functions below.
@@ -409,10 +434,13 @@ async function boot(): Promise<Temple> {
   let era: TempleEraId = 'bayis_shlishi';
   let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
-  let sequence: { id: SequenceId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice } | null = null;
+  let sequence: { id: GuideId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice } | null = null;
+  // One place holds the sequence or the festival that is open, so starting either always ends the other.
   /** The stages as they were in the era in view. */
-  const stagesOf = (id: SequenceId): readonly SequenceStage[] => getSequenceForEra(id, era).stages;
-  const stageOf = ({ id, stage }: { id: SequenceId; stage: number }): SequenceStage => stagesOf(id)[stage]!;
+  const stagesOf = (id: GuideId) => stagesIn(id, era);
+  const stageOf = ({ id, stage }: { id: GuideId; stage: number }) => stagesOf(id)[stage]!;
+  const openFestival = (): FestivalEventId | null => (sequence && isFestival(sequence.id) ? sequence.id : null);
+  const openAvodah = (): SequenceId | null => (sequence && !isFestival(sequence.id) ? sequence.id : null);
 
   // Camera, HUD and share links change synchronously. A first import applies
   // the *current* state, even if the viewer switched away while it loaded.
@@ -463,7 +491,7 @@ async function boot(): Promise<Temple> {
     }), false),
     (controller) => {
       controller.applyShittah(shittah);
-      controller.setSequenceActive(sequence !== null);
+      controller.setSequenceActive(openAvodah() !== null);
       controller.setEra(era);
     },
   );
@@ -481,11 +509,40 @@ async function boot(): Promise<Temple> {
       return service;
     },
     (controller) => {
-      if (!sequence) return controller.apply(DEFAULT_SEQUENCE_STATE, era);
+      const id = openAvodah();
+      if (!sequence || !id) return controller.apply(DEFAULT_SEQUENCE_STATE, era);
       const { sceneState } = stageOf(sequence);
-      controller.apply({ ...sceneState, active: true, sequenceId: sequence.id, stageIndex: sequence.stage }, era);
+      controller.apply({ ...sceneState, active: true, sequenceId: id, stageIndex: sequence.stage }, era);
     },
   );
+  let festival: FestivalStagingController | undefined;
+  const syncFestival = onDemand(
+    async () => {
+      try {
+        festival = (await import('./builders/festivalStaging')).buildFestivalStaging(materials);
+      } catch (error) {
+        // Not a reason to stop the rest of the app. The next festival that is opened tries again.
+        console.error(error);
+        if (openFestival()) exitSequence();
+        hud.notify('eventFailed');
+        return null;
+      }
+      // Inside `temples`, where the source picker already looks. The set pieces belong to every era, so the
+      // engine must not cull them by the rooms of the Third House.
+      temples.add(festival.group);
+      modelRoots.push(festival.group);
+      engine.onAtmosphere((state) => festival!.setAtmosphere(state));
+      return festival;
+    },
+    (controller) => {
+      const id = openFestival();
+      controller?.setStage(id, id && stageOf(sequence!).id, era);
+    },
+  );
+  /** Only an open festival costs time in a frame. */
+  const animateFestival = (elapsed: number): void => {
+    if (festival && openFestival()) festival.update(elapsed);
+  };
 
   let today: PresentDayMode = 'off';
   let todayOpacity = 0.35;
@@ -552,6 +609,7 @@ async function boot(): Promise<Temple> {
       const { pos, target, fov } = TEMPLE_ERA_MAP[next].overviewCameraAmos;
       film.flyTo(meters(pos), meters(target), fov);
     }
+    syncAddress();
   };
 
   const applyShittah = (options: Partial<ShittahOptions>): void => {
@@ -567,18 +625,36 @@ async function boot(): Promise<Temple> {
     if (changed.some(({ key }) => !SHARED_READINGS.includes(key))) setEra('bayis_shlishi', false);
   };
 
+  /** Counts what the viewer asked for, so that a festival that loads slowly does not open over a later choice. */
+  let request = 0;
+
   const startSequence = (
-    id: SequenceId, index: number, playing: boolean, lighting: LightingChoice = sequence?.lighting ?? film.lighting,
+    id: GuideId, index: number | string, playing: boolean, lighting: LightingChoice = sequence?.lighting ?? film.lighting,
   ): void => {
+    const asked = ++request;
+    if (isFestival(id) && !library) {
+      film.pause();
+      const task: Promise<void> = loadEvents().then(() => {
+        // In the era that is in view by now. Whoever started the film in the meantime wants to see that.
+        if (asked === request && !film.playing) startSequence(id, index, playing);
+      }, (error: unknown) => {
+        console.error(error);
+        if (asked === request) hud.notify('eventFailed');
+      }).finally(() => pending.delete(task));
+      pending.add(task);
+      return;
+    }
     const stage = stageIndex(id, index, era);
     const { sceneState, cameraAmos: { pos, target, fov } } = stageOf({ id, stage });
-    const first = !sequence;
+    const before = openAvodah();
     film.pause();
     film.flyTo(meters(pos), meters(target), fov);
     film.setLighting(sceneState.lighting);
     sequence = { id, stage, playing, seconds: 0, lighting };
-    syncSequence(true);
-    if (first) syncEra(inEarlierEra());
+    syncSequence(openAvodah() !== null);
+    syncFestival(openFestival() !== null);
+    if (!before !== !openAvodah()) syncEra(inEarlierEra());
+    syncAddress();
   };
 
   const exitSequence = (): void => {
@@ -586,9 +662,41 @@ async function boot(): Promise<Temple> {
     const { lighting } = sequence;
     sequence = null;
     syncSequence(false);
+    syncFestival(false);
     syncEra(inEarlierEra());
     film.setLighting(lighting);
+    syncAddress();
   };
+
+  /** What the viewer does. It also stops a festival that has not opened yet. */
+  const leaveSequence = (): void => {
+    request++;
+    exitSequence();
+  };
+
+  /** A reload opens the festival in view again. The address of any other view stays as it was opened. */
+  const syncAddress = (): void => {
+    if (!started) return;
+    const here = new URL(window.location.href);
+    const query = here.searchParams;
+    const id = openFestival();
+    if (id) {
+      query.set('event', id);
+      query.set('stage', stageOf(sequence!).id);
+      // These would move the camera away from the stage.
+      for (const name of ['seq', 't', 'at', 'look', 'fov', 'walk']) query.delete(name);
+    } else if (query.has('event')) {
+      query.delete('event');
+      query.delete('stage');
+    } else {
+      return;
+    }
+    if (era === 'bayis_shlishi') query.delete('era');
+    else query.set('era', era);
+    const next = here.href.replace(/%2C/g, ',').replace(/%3A/g, ':');
+    if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
+  };
+  let started = false;
 
   /** Move a playing sequence on. The time of a stage starts when the camera has arrived. */
   const advanceSequence = (dt: number): void => {
@@ -643,8 +751,13 @@ async function boot(): Promise<Temple> {
     const readings = writeShittah(shittah);
     if (readings) query.set('shittah', readings);
     if (sequence) {
-      query.set('seq', sequence.id);
-      query.set('stage', String(sequence.stage));
+      if (openFestival()) {
+        query.set('event', sequence.id);
+        query.set('stage', stageOf(sequence).id);
+      } else {
+        query.set('seq', sequence.id);
+        query.set('stage', String(sequence.stage));
+      }
     } else if (film.lighting !== 'auto') {
       query.set('lighting', film.lighting);
     }
@@ -666,12 +779,16 @@ async function boot(): Promise<Temple> {
     return `${window.location.origin}${window.location.pathname}?${text}`;
   };
 
+  const cueOf = (stage: SequenceStage | FestivalStage | null): FestivalAudioCue | null =>
+    (stage && 'audioCue' in stage ? stage.audioCue : null);
+
   const ahead = new THREE.Vector3();
   /** Bring animation and interface in step with the film, without drawing. */
   const settle = () => {
     // Every film shows an ordinary day, whichever way it was started.
     if (film.mode === 'cinematic') exitSequence();
     engine.update(0, film.elapsed);
+    animateFestival(film.elapsed);
     hud.sync();
     engine.camera.getWorldDirection(ahead);
     hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
@@ -742,9 +859,15 @@ async function boot(): Promise<Temple> {
         return { id, stage, playing, progress: seconds / stageOf(sequence).durationSec };
       },
       get quality() { return engine.quality; },
-      get sound() { return audio.isEnabled(); },
+      get events() { return library; },
+      get sound() { return audio?.isEnabled() ?? false; },
     },
-    refresh, exportGLB, setEra, setShittah, startSequence, playSequence, exitSequence, setQuality, shareUrl,
+    loadEvents() {
+      if (library) return;
+      // The names stay in the list without it, and choosing one tries again.
+      loadEvents().then(() => hud.sync(), (error: unknown) => console.error(error));
+    },
+    refresh, exportGLB, setEra, setShittah, startSequence, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
     enterVR, setPresentDay,
     visitLandmark(id) {
       playSequence(false);
@@ -765,7 +888,22 @@ async function boot(): Promise<Temple> {
         window.history.replaceState(null, '', here);
       }
     },
-    toggleSound: () => audio.toggle(),
+    async toggleSound() {
+      if (audio) return audio.toggle();
+      // The browser lets sound start only inside the click, so the context comes before the import.
+      const context = typeof AudioContext === 'undefined' ? undefined : new AudioContext();
+      void context?.resume().catch(() => {});
+      try {
+        const { TempleAudio } = await import('./engine/templeAudio');
+        if (!audio) audio = new TempleAudio(context);
+        else void context?.close();
+        return await audio.toggle();
+      } catch (error) {
+        console.error(error);
+        void context?.close();
+        return false;
+      }
+    },
   };
   const hud = new TempleHUD(ui, film, actions, {
     mode: startHud,
@@ -802,11 +940,11 @@ async function boot(): Promise<Temple> {
   // What the address asks for: first the era, whose film the time belongs to. The camera comes last, because the rest may move it.
   setEra(startEra, false);
   film.seek(startTime);
-  if (!startId && !startLighting) film.setLighting('auto');
+  if (!startGuide && !startLighting) film.setLighting('auto');
   applyShittah(readShittah(params.get('shittah') ?? ''));
   // An earlier era opens at its overview, unless the address names a moment of its film.
-  if (!startId && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
-  if (startId) startSequence(startId, startStage, false, startLighting ?? 'auto');
+  if (!startGuide && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
+  if (startGuide) startSequence(startGuide, startStage, false, startLighting ?? 'auto');
   const initialToday = params.get('today');
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
@@ -826,6 +964,7 @@ async function boot(): Promise<Temple> {
   await marbles;
   await fonts;
   await document.fonts.ready;
+  started = true;
   refresh();
   document.body.classList.add('is-ready');
 
@@ -842,6 +981,7 @@ async function boot(): Promise<Temple> {
         vr.update(dt);
         vrElapsed += dt;
         engine.update(dt, vrElapsed);
+        animateFestival(vrElapsed);
       } else {
         film.update(dt);
         advanceSequence(dt);
@@ -850,7 +990,7 @@ async function boot(): Promise<Temple> {
       const stage = sequence && stageOf(sequence);
       // The sound rig gives the trumpet signal itself when a stage that has one begins.
       const listener = vr?.isPresenting ? engine.camera.getWorldPosition(ahead) : engine.camera.position;
-      audio.update(listener, { era, stageId: stage?.id ?? null });
+      audio?.update(listener, { era, stageId: stage?.id ?? null, cue: cueOf(stage) });
       draw();
       if (!vr?.isPresenting && !lastView.equals(engine.camera.matrixWorld)) {
         lastView.copy(engine.camera.matrixWorld);
@@ -907,8 +1047,12 @@ async function boot(): Promise<Temple> {
       return settleScene();
     },
     exitSequence() {
-      exitSequence();
+      leaveSequence();
       settle();
+    },
+    startEvent(id, stage = 0) {
+      startSequence(id, stage, false);
+      return settleScene();
     },
     setQuality(quality) {
       setQuality(quality);
@@ -962,6 +1106,7 @@ window.__TEMPLE_APP__ = {
   setShittah: (options) => built().setShittah(options),
   startSequence: (id, stageIndex) => built().startSequence(id, stageIndex),
   exitSequence: () => built().exitSequence(),
+  startEvent: (id, stage) => built().startEvent(id, stage),
   setQuality: (quality) => built().setQuality(quality),
   setWalking: (on) => built().setWalking(on),
   getShareUrl: () => built().getShareUrl(),
