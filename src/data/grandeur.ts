@@ -101,6 +101,88 @@ export const PLAYTHROUGH_MENU: readonly PlaythroughMenuItem[] = [
   },
 ];
 
+export type StoryId =
+  | 'chanah_shiloh'
+  | 'shlomo_dedication'
+  | 'shimon_hatzaddik'
+  | 'agrippas_bikkurim'
+  | 'rabbi_akiva_promise';
+
+export interface StoryMenuItem {
+  readonly id: StoryId;
+  readonly en: { readonly title: string; readonly subtitle: string; readonly badge: string };
+  readonly he: { readonly title: string; readonly subtitle: string; readonly badge: string };
+}
+
+/** Lightweight menu cards for watching live 3D Tanach & Gemara stories; full scene data lazy-loads on click. */
+export const STORY_MENU: readonly StoryMenuItem[] = [
+  {
+    id: 'chanah_shiloh',
+    en: {
+      title: 'Chanah’s Silent Prayer at Shiloh',
+      subtitle: 'Elkanah & Chanah ascend to Shiloh; Eli HaKohen watches by the doorpost as silent Amidah is taught to Israel',
+      badge: 'Shmuel I · 4 Scenes',
+    },
+    he: {
+      title: 'תפילת חנה בשילה ועלי הכהן',
+      subtitle: 'עליית אלקנה וחנה לשילה, תפילת הלחש לפני ההיכל וברכת עלי הכהן ליד המזוזה',
+      badge: 'שמואל א׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'shlomo_dedication',
+    en: {
+      title: 'King Solomon’s Dedication of the First Temple',
+      subtitle: 'The Aron enters between the golden Cheruvim, the Cloud of Glory fills the Heichal & fire descends from Heaven',
+      badge: 'Melachim I · 4 Scenes',
+    },
+    he: {
+      title: 'חנוכת הבית הראשון בימי שלמה המלך',
+      subtitle: 'הכנסת ארון הברית אל תחת כנפי הכרובים, ענן הכבוד הממלא את ההיכל וירידת האש מן השמיים',
+      badge: 'מלכים א׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'shimon_hatzaddik',
+    en: {
+      title: 'Shimon HaTzaddik’s Forty Years of Miracles',
+      subtitle: 'The western Menorah lamp burns unquenched, the Lot of Hashem rises in his right hand & the crimson wool turns white',
+      badge: 'Yoma 39a–b · 4 Scenes',
+    },
+    he: {
+      title: 'ארבעים שנות הניסים של שמעון הצדיק',
+      subtitle: 'נר מערבי הדולק תמיד, גורל השם העולה בימין ולשון של זהורית המלבינה ביום הכיפורים',
+      badge: 'יומא ל״ט · 4 סצנות',
+    },
+  },
+  {
+    id: 'agrippas_bikkurim',
+    en: {
+      title: 'King Agrippas Carries His Bikkurim Basket',
+      subtitle: 'Even the King lifts his own fruit basket onto his shoulder at Har HaBayis & walks through the Azarah to the Mizbeach',
+      badge: 'Bikkurim 3:4 · 4 Scenes',
+    },
+    he: {
+      title: 'אגריפס המלך נושא טנא ביכורים על כתפו',
+      subtitle: 'המלך יורד ממרכבתו בהר הבית, נוטל את הטנא בעצמו ועולה בעזרה עד המזבח לקרוא מקרא ביכורים',
+      badge: 'ביכורים ג׳, ד׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'rabbi_akiva_promise',
+    en: {
+      title: 'Rabbi Akiva Laughs on Har HaBayis',
+      subtitle: 'From the fox on the ruined mount of Makkos 24b to Ezekiel’s 500×500 amah Third Temple & its living spring',
+      badge: 'Makkos 24b · 4 Scenes',
+    },
+    he: {
+      title: 'צחוקו של רבי עקיבא והבטחת הבית השלישי',
+      subtitle: 'מהשועל היוצא מבית קודש הקודשים במכות כ״ד ע״ב אל הבטחת הנביאים והמקדש העתיד',
+      badge: 'מכות כ״ד ע״ב · 4 סצנות',
+    },
+  },
+];
+
 export interface GlideWaypointAmos {
   /** Elapsed seconds from start of the glide. */
   readonly t: number;
