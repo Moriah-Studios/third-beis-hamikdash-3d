@@ -22,6 +22,7 @@ import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import type { WalkerState } from '../cinematic/flythrough';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
+import { buildDetailedHuman, HumanAssetBank, type DetailedDress } from './humanFigures';
 import {
   getJourneyBystanders,
   PLAYTHROUGH_META,
@@ -144,6 +145,7 @@ interface WorldMats {
   waveRing: THREE.MeshBasicMaterial;
   invisibleHit: THREE.MeshBasicMaterial;
   gems: readonly THREE.MeshStandardMaterial[];
+  humanBank: HumanAssetBank;
   all: readonly THREE.Material[];
 }
 
@@ -210,6 +212,7 @@ function createMaterials(): WorldMats {
     waveRing: track(new THREE.MeshBasicMaterial({ color: 0xf6d878, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })),
     invisibleHit: track(new THREE.MeshBasicMaterial({ visible: false })),
     gems,
+    humanBank: new HumanAssetBank(),
     all,
   };
 }
@@ -307,6 +310,8 @@ interface CharacterRig {
   rightLeg: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
+  leftForearm: THREE.Group;
+  rightForearm: THREE.Group;
   torso: THREE.Group;
   head: THREE.Group;
   handHold: THREE.Group;
@@ -331,342 +336,13 @@ function dressForRole(role: PlayerRole, era: TempleEraId, inBigdeiLavan: boolean
   return dressForCivilian(era);
 }
 
-/** Build a smoothly contoured, natural 1.74 m human figure using sculpted Lathe & Capsule forms. */
-function buildCharacter(mats: WorldMats, geo: GeoPool, dress: CharacterDress, elder = false): CharacterRig {
-  const root = new THREE.Group();
-  const isFrumModern = dress === 'civilian_shlishi_frum';
-  const isKohenGadolZahav = dress === 'kohen_gadol_zahav';
-  const isKohenLavan = dress === 'kohen' || dress === 'kohen_gadol_lavan';
-  const isLevi = dress === 'levi';
-
-  const shadow = new THREE.Mesh(geo.circle(0.36, 16), mats.contactShadow);
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.015;
-  root.add(shadow);
-
-  const tunicMat = (() => {
-    switch (dress) {
-      case 'kohen':
-      case 'kohen_gadol_lavan':
-      case 'kohen_gadol_zahav': return mats.linenWhite;
-      case 'levi': return mats.linenWarm;
-      case 'civilian_mishkan': return mats.tunicMishkan;
-      case 'civilian_shiloh': return mats.tunicShiloh;
-      case 'civilian_rishon': return mats.tunicRishon;
-      case 'civilian_ezra': return mats.tunicEzra;
-      case 'civilian_sheni': return mats.tunicSheni;
-      case 'civilian_shlishi_frum': return mats.suitBlack;
-    }
-  })();
-
-  // Tapered anatomical legs + sculpted bare feet (Berachos 9:5 & Avodah halachah)
-  const legGeo = geo.lathe('human-leg', [
-    [0.044, -0.71], [0.046, -0.62], [0.056, -0.44], [0.068, -0.22], [0.078, 0.0],
-  ], 10);
-  const footGeo = geo.capsule(0.036, 0.11, 4, 8);
-  const makeLeg = (xOff: number): THREE.Group => {
-    const leg = new THREE.Group();
-    leg.position.set(xOff, 0.82, 0);
-    const upperMat = isFrumModern ? mats.suitBlack : tunicMat;
-    const limb = new THREE.Mesh(legGeo, upperMat);
-    leg.add(limb);
-    const ankle = new THREE.Mesh(geo.cyl(0.038, 0.04, 0.09, 8), mats.skin);
-    ankle.position.y = -0.74;
-    leg.add(ankle);
-    const foot = new THREE.Mesh(footGeo, mats.skin);
-    foot.rotation.x = Math.PI / 2;
-    foot.scale.set(1.05, 1.0, 0.72);
-    foot.position.set(0, -0.785, 0.055);
-    leg.add(foot);
-    root.add(leg);
-    return leg;
-  };
-  const leftLeg = makeLeg(0.105);
-  const rightLeg = makeLeg(-0.105);
-
-  const torso = new THREE.Group();
-  torso.position.y = 0.82;
-  root.add(torso);
-
-  // Rounded anatomical shoulder yoke so arms merge smoothly without boxy corners!
-  const shoulderGeo = geo.capsule(0.092, 0.25, 5, 10);
-  const shoulderMat = isKohenGadolZahav ? mats.tekheles : tunicMat;
-  const shoulders = new THREE.Mesh(shoulderGeo, shoulderMat);
-  shoulders.rotation.z = Math.PI / 2;
-  shoulders.scale.set(1, 1, 0.88);
-  shoulders.position.y = 0.52;
-  torso.add(shoulders);
-
-  if (isFrumModern) {
-    // Modern-day frum Yom Tov attire: contoured tailored black suit jacket, crisp white collared shirt,
-    // dark silk lapels, dangling braided white tzitzis, barefoot in reverence on Har HaBayis.
-    const jacketGeo = geo.lathe('frum-jacket', [
-      [0.215, -0.18], [0.205, -0.02], [0.185, 0.14], [0.195, 0.34], [0.21, 0.50], [0.11, 0.59],
-    ], 14);
-    const jacket = new THREE.Mesh(jacketGeo, mats.suitBlack);
-    jacket.scale.set(1.04, 1, 0.68);
-    torso.add(jacket);
-
-    // Crisp white shirt front V + sculpted collar
-    const shirtFront = new THREE.Mesh(geo.box(0.115, 0.31, 0.045), mats.shirtWhite);
-    shirtFront.position.set(0, 0.42, 0.128);
-    torso.add(shirtFront);
-    const collar = new THREE.Mesh(geo.cyl(0.082, 0.092, 0.075, 12), mats.shirtWhite);
-    collar.position.y = 0.60;
-    torso.add(collar);
-    // Tailored dark jacket lapels
-    for (const s of [-1, 1]) {
-      const lapel = new THREE.Mesh(geo.box(0.046, 0.32, 0.028), mats.suitLapel);
-      lapel.position.set(s * 0.068, 0.41, 0.146);
-      lapel.rotation.z = s * 0.16;
-      torso.add(lapel);
-    }
-    // Delicate hanging white tzitzis strings at both sides
-    for (const s of [-1, 1]) {
-      const tz1 = new THREE.Mesh(geo.cyl(0.008, 0.015, 0.24, 6), mats.shirtWhite);
-      tz1.position.set(s * 0.195, -0.14, 0.04);
-      torso.add(tz1);
-      const tz2 = new THREE.Mesh(geo.cyl(0.007, 0.012, 0.20, 6), mats.shirtWhite);
-      tz2.position.set(s * 0.18, -0.15, -0.02);
-      torso.add(tz2);
-    }
-  } else {
-    // Gracefully draped woven robe (Kesones / Chaluk / Simlah) with waist gather & flowing hem
-    const robeGeo = geo.lathe('draped-robe', [
-      [0.275, -0.68], [0.245, -0.42], [0.215, -0.12], [0.182, 0.16], [0.195, 0.36], [0.21, 0.50], [0.11, 0.59],
-    ], 14);
-    const robe = new THREE.Mesh(robeGeo, tunicMat);
-    robe.scale.set(1.03, 1, 0.72);
-    torso.add(robe);
-
-    if (isKohenGadolZahav) {
-      // Draped sky-blue Tekheles Me'il with subtle hem flare
-      const meilGeo = geo.lathe('kg-meil', [
-        [0.268, -0.45], [0.24, -0.22], [0.21, 0.06], [0.198, 0.30], [0.215, 0.51], [0.115, 0.59],
-      ], 14);
-      const meil = new THREE.Mesh(meilGeo, mats.tekheles);
-      meil.scale.set(1.04, 1, 0.74);
-      torso.add(meil);
-
-      // Alternating golden bells & crimson pomegranates along the Me'il hem
-      const pipGeo = geo.sphere(0.024, 6, 5);
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        const pip = new THREE.Mesh(pipGeo, i % 2 === 0 ? mats.gold : mats.crimson);
-        pip.position.set(Math.sin(a) * 0.272, -0.455, Math.cos(a) * 0.198);
-        torso.add(pip);
-      }
-
-      // Woven Ephod apron + golden Choshev belt
-      const ephodGeo = geo.lathe('kg-ephod', [
-        [0.245, -0.26], [0.218, -0.02], [0.205, 0.18],
-      ], 14);
-      const ephod = new THREE.Mesh(ephodGeo, mats.argaman);
-      ephod.scale.set(1.04, 1, 0.75);
-      torso.add(ephod);
-
-      const belt = new THREE.Mesh(geo.torus(0.208, 0.028, 6, 16), mats.gold);
-      belt.rotation.x = Math.PI / 2;
-      belt.scale.set(1.04, 0.74, 1);
-      belt.position.y = 0.17;
-      torso.add(belt);
-
-      // Gleaming Choshen HaMishpat + 12 distinct gemstones + golden chains to shoulder Avnei Shoham
-      const choshen = new THREE.Mesh(geo.box(0.22, 0.22, 0.036), mats.gold);
-      choshen.position.set(0, 0.37, 0.156);
-      torso.add(choshen);
-
-      const gemGeo = geo.box(0.038, 0.032, 0.018);
-      for (let r = 0; r < 4; r++) {
-        for (let c = 0; c < 3; c++) {
-          const gem = new THREE.Mesh(gemGeo, mats.gems[r * 3 + c]!);
-          gem.position.set((c - 1) * 0.062, 0.44 - r * 0.048, 0.178);
-          torso.add(gem);
-        }
-      }
-      for (const s of [-1, 1]) {
-        const clasp = new THREE.Mesh(geo.box(0.068, 0.038, 0.078), mats.gold);
-        clasp.position.set(s * 0.145, 0.585, 0.02);
-        torso.add(clasp);
-        const chain = new THREE.Mesh(geo.cyl(0.008, 0.008, 0.15, 6), mats.gold);
-        chain.position.set(s * 0.11, 0.51, 0.12);
-        chain.rotation.z = s * -0.22;
-        chain.rotation.x = 0.42;
-        torso.add(chain);
-      }
-    } else if (isKohenLavan) {
-      const sashMat = dress === 'kohen_gadol_lavan' ? mats.linenWhite : mats.argaman;
-      const avnet = new THREE.Mesh(geo.cyl(0.194, 0.198, 0.13, 14), sashMat);
-      avnet.scale.set(1.04, 1, 0.74);
-      avnet.position.y = 0.17;
-      torso.add(avnet);
-      if (dress === 'kohen') {
-        const stripe = new THREE.Mesh(geo.torus(0.198, 0.014, 6, 14), mats.tekheles);
-        stripe.rotation.x = Math.PI / 2;
-        stripe.scale.set(1.04, 0.74, 1);
-        stripe.position.y = 0.17;
-        torso.add(stripe);
-      }
-    } else if (isLevi) {
-      const sash = new THREE.Mesh(geo.cyl(0.192, 0.196, 0.1, 12), mats.mantleBlue);
-      sash.scale.set(1.04, 1, 0.74);
-      sash.position.y = 0.16;
-      torso.add(sash);
-    } else {
-      // Historical civilian mantles, curved Tallit shoulder drape & tekheles tzitzis
-      if (dress === 'civilian_sheni') {
-        for (const s of [-1, 1]) {
-          const clavus = new THREE.Mesh(geo.box(0.022, 0.92, 0.018), mats.argaman);
-          clavus.position.set(s * 0.088, 0.04, 0.142);
-          torso.add(clavus);
-        }
-      }
-      const cloakMat = dress === 'civilian_sheni'
-        ? mats.linenWhite
-        : dress === 'civilian_rishon'
-          ? mats.linenWarm
-          : dress === 'civilian_ezra'
-            ? mats.mantleOchre
-            : dress === 'civilian_mishkan'
-              ? mats.tekheles
-              : mats.linenWarm;
-      // Curved draped Tallit / Simlah shawl flowing organically across the left shoulder & back
-      const shawlGeo = geo.tube('tallit-shawl', [
-        [-0.14, 0.08, 0.15], [0.06, 0.34, 0.16], [0.15, 0.56, 0.04], [0.13, 0.25, -0.16], [0.16, -0.32, -0.15],
-      ], 0.075, 14, 7);
-      const shawl = new THREE.Mesh(shawlGeo, cloakMat);
-      torso.add(shawl);
-
-      const belt = new THREE.Mesh(geo.cyl(0.192, 0.196, 0.072, 12), mats.wood);
-      belt.scale.set(1.04, 1, 0.74);
-      belt.position.y = 0.14;
-      torso.add(belt);
-      for (const s of [-1, 1]) {
-        const tz = new THREE.Mesh(geo.cyl(0.01, 0.016, 0.16, 6), mats.tekheles);
-        tz.position.set(s * 0.22, -0.64, 0.06);
-        torso.add(tz);
-      }
-    }
-  }
-
-  // Smooth articulated sleeves + sculpted forearms & hands
-  const sleeveGeo = geo.capsule(0.052, 0.42, 4, 8);
-  const makeArm = (xOff: number): THREE.Group => {
-    const arm = new THREE.Group();
-    arm.position.set(xOff, 0.50, 0);
-    const sleeveMat = isKohenGadolZahav ? mats.tekheles : tunicMat;
-    const upperArm = new THREE.Mesh(sleeveGeo, sleeveMat);
-    upperArm.position.y = -0.24;
-    arm.add(upperArm);
-    const hand = new THREE.Mesh(geo.capsule(0.036, 0.055, 4, 7), mats.skin);
-    hand.position.set(0, -0.51, 0.02);
-    arm.add(hand);
-    torso.add(arm);
-    return arm;
-  };
-  const leftArm = makeArm(0.205);
-  const rightArm = makeArm(-0.205);
-
-  const handHold = new THREE.Group();
-  handHold.position.set(0, -0.52, 0.11);
-  rightArm.add(handHold);
-
-  const shoulderHold = new THREE.Group();
-  shoulderHold.position.set(-0.16, 0.68, 0.02);
-  torso.add(shoulderHold);
-
-  // Contoured anatomical Head + Neck + Facial Features + Layered Beard & Payos
-  const head = new THREE.Group();
-  head.position.y = 0.62;
-  torso.add(head);
-
-  const headLathe = geo.lathe('human-head', [
-    [0.054, -0.02], [0.056, 0.05], [0.072, 0.09], [0.092, 0.15], [0.096, 0.21], [0.088, 0.26], [0.055, 0.295], [0.0, 0.305],
-  ], 14);
-  const cranium = new THREE.Mesh(headLathe, mats.skin);
-  cranium.scale.set(0.95, 1, 1.06);
-  head.add(cranium);
-
-  // Expressive eyes, subtle brow & nose bridge
-  for (const s of [-1, 1]) {
-    const sclera = new THREE.Mesh(geo.sphere(0.015, 6, 5), mats.eyeWhite);
-    sclera.position.set(s * 0.034, 0.19, 0.092);
-    head.add(sclera);
-    const pupil = new THREE.Mesh(geo.sphere(0.01, 6, 5), mats.eyeDark);
-    pupil.position.set(s * 0.034, 0.19, 0.101);
-    head.add(pupil);
-    // Natural ears
-    const ear = new THREE.Mesh(geo.capsule(0.016, 0.03, 3, 6), mats.skin);
-    ear.position.set(s * 0.092, 0.175, 0.0);
-    head.add(ear);
-  }
-  const nose = new THREE.Mesh(geo.cone(0.016, 0.044, 6), mats.skinNose);
-  nose.rotation.x = Math.PI * 0.42;
-  nose.position.set(0, 0.162, 0.106);
-  head.add(nose);
-
-  const beardMat = elder ? mats.hairGrey : mats.hairDark;
-  // Sculpted natural full beard tapering along chin & cheeks + subtle payos
-  const beardGeo = geo.lathe('human-beard', [
-    [0.0, 0.04], [0.052, 0.065], [0.086, 0.115], [0.092, 0.155], [0.076, 0.175],
-  ], 12);
-  const beard = new THREE.Mesh(beardGeo, beardMat);
-  beard.scale.set(0.96, 1, 1.08);
-  beard.position.set(0, -0.005, 0.014);
-  head.add(beard);
-
-  for (const s of [-1, 1]) {
-    const payah = new THREE.Mesh(geo.capsule(0.013, 0.07, 3, 6), beardMat);
-    payah.position.set(s * 0.082, 0.155, 0.035);
-    head.add(payah);
-  }
-
-  // Headwear (Halachic or Era-Accurate)
-  if (isFrumModern) {
-    // Classic contoured Borsalino black felt hat with curved brim & tapered crown!
-    const hatGeo = geo.lathe('frum-borsalino', [
-      [0.185, 0.242], [0.16, 0.236], [0.105, 0.245], [0.098, 0.345], [0.072, 0.365], [0.0, 0.358],
-    ], 18);
-    const hat = new THREE.Mesh(hatGeo, mats.suitBlack);
-    hat.scale.set(0.96, 1, 1.12);
-    head.add(hat);
-    const band = new THREE.Mesh(geo.cyl(0.103, 0.106, 0.026, 16), mats.suitLapel);
-    band.scale.set(0.96, 1, 1.12);
-    band.position.y = 0.262;
-    head.add(band);
-  } else if (isKohenGadolZahav) {
-    const mitzGeo = geo.lathe('kg-mitznefes', [
-      [0.098, 0.22], [0.125, 0.26], [0.132, 0.31], [0.115, 0.36], [0.06, 0.39], [0.0, 0.395],
-    ], 14);
-    head.add(new THREE.Mesh(mitzGeo, mats.linenWhite));
-    const tzitz = new THREE.Mesh(geo.box(0.145, 0.04, 0.022), mats.gold);
-    tzitz.position.set(0, 0.228, 0.102);
-    head.add(tzitz);
-  } else if (isKohenLavan) {
-    const migGeo = geo.lathe('kohen-migbaas', [
-      [0.096, 0.22], [0.116, 0.26], [0.112, 0.33], [0.088, 0.39], [0.03, 0.415], [0.0, 0.42],
-    ], 14);
-    head.add(new THREE.Mesh(migGeo, mats.linenWhite));
-  } else if (dress === 'civilian_mishkan') {
-    const clothGeo = geo.lathe('desert-cloth', [
-      [0.145, 0.08], [0.125, 0.18], [0.112, 0.27], [0.085, 0.32], [0.0, 0.33],
-    ], 12);
-    const cloth = new THREE.Mesh(clothGeo, mats.linenWarm);
-    cloth.position.z = -0.018;
-    head.add(cloth);
-    const cord = new THREE.Mesh(geo.torus(0.108, 0.016, 6, 14), mats.hairDark);
-    cord.rotation.x = Math.PI / 2;
-    cord.position.y = 0.268;
-    head.add(cord);
-  } else {
-    const wrapMat = dress === 'civilian_rishon' ? mats.mantleOchre : mats.linenWarm;
-    const sudarGeo = geo.lathe('sudar-wrap', [
-      [0.102, 0.22], [0.122, 0.26], [0.118, 0.31], [0.082, 0.35], [0.0, 0.36],
-    ], 14);
-    head.add(new THREE.Mesh(sudarGeo, wrapMat));
-  }
-
-  return { root, leftLeg, rightLeg, leftArm, rightArm, torso, head, handHold, shoulderHold, wavePhase: 0 };
+/** Build a high-detail sculpted & fabric-textured 1.74 m human figure from the shared builder. */
+function buildCharacter(mats: WorldMats, _geo: GeoPool, dress: CharacterDress, elder = false): CharacterRig {
+  const rig = buildDetailedHuman(mats.humanBank, dress as DetailedDress, {
+    elder,
+    beardShade: elder ? 'grey' : dress === 'civilian_shiloh' || dress === 'civilian_ezra' ? 'brown' : 'dark',
+  });
+  return { ...rig, wavePhase: 0 };
 }
 
 function animateCharacterWalk(
@@ -682,10 +358,14 @@ function animateCharacterWalk(
   rig.leftLeg.rotation.x = swing;
   rig.rightLeg.rotation.x = -swing;
   rig.leftArm.rotation.x = -swing * 0.68 - 0.08;
+  rig.leftForearm.rotation.x = -0.18 - Math.max(0, -swing) * 0.32;
   rig.rightArm.rotation.x = greetAmount > 0.01
-    ? THREE.MathUtils.lerp(swing * 0.68, -2.15 + Math.sin(elapsed * 12) * 0.25, greetAmount)
+    ? THREE.MathUtils.lerp(swing * 0.68, -1.65 + Math.sin(elapsed * 10) * 0.14, greetAmount)
     : swing * 0.68 - 0.08;
-  rig.rightArm.rotation.z = greetAmount > 0.01 ? -0.35 * greetAmount : 0;
+  rig.rightForearm.rotation.x = greetAmount > 0.01
+    ? THREE.MathUtils.lerp(-0.18, -0.78 + Math.sin(elapsed * 12) * 0.22, greetAmount)
+    : -0.18 - Math.max(0, swing) * 0.32;
+  rig.rightArm.rotation.z = greetAmount > 0.01 ? -0.32 * greetAmount : 0;
   rig.torso.rotation.x = bowAmount * 0.72;
   rig.torso.position.y = 0.82 + Math.sin(elapsed * 2.1) * 0.01 * (1 - blend) + Math.abs(Math.sin(stridePhase)) * 0.03 * blend;
 }
@@ -2099,6 +1779,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     dispose() {
       clear();
       geo.dispose();
+      mats.humanBank.dispose();
       for (const m of mats.all) m.dispose();
     },
   };

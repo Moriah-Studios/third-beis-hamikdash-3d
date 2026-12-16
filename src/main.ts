@@ -883,6 +883,7 @@ async function boot(): Promise<Temple> {
   let lastFootstepIdx = -1;
   let storyTheater: StoryTheaterController | undefined;
   let storyStage: StoryStageController | undefined;
+  let storyHidingTemple = false;
   let jerusalemCity: JerusalemCityController | undefined;
 
   // Surrounding Ancient Jerusalem city quarters + GPU-animated circling doves (lazy-loaded, excluded from GLB export).
@@ -1182,6 +1183,14 @@ async function boot(): Promise<Temple> {
     );
   };
 
+  const setStoryTempleHidden = (hidden: boolean): void => {
+    if (storyHidingTemple === hidden) return;
+    storyHidingTemple = hidden;
+    temples.visible = !hidden;
+    if (life) life.setVisible(!hidden && lifeAllowed() && engine.visibility.exteriorVisible);
+    engine.visibility.invalidateShadows();
+  };
+
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
   const startStory = (id: StoryId, sceneIdx = 0): void => {
     playthroughCtrl?.close();
@@ -1205,6 +1214,7 @@ async function boot(): Promise<Temple> {
               } else {
                 leaveSequence();
               }
+              setStoryTempleHidden(Boolean(scene.hideTemple));
               film.pause();
               film.setWalking(false);
               film.setLighting(scene.lighting);
@@ -1227,6 +1237,7 @@ async function boot(): Promise<Temple> {
               hud.openSource(sourceId);
             },
             onExit() {
+              setStoryTempleHidden(false);
               storyStage?.clear();
               leaveSequence();
               hud.sync();

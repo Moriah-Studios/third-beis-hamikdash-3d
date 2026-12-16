@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { AMAH, type Vec3 } from '../data/dimensions';
 import type { BilingualText } from '../data/playthroughs';
+import { buildDetailedHuman, HumanAssetBank, type DetailedDress } from './humanFigures';
 
 export interface StoryLabelProjection {
   readonly id: string;
@@ -71,6 +72,8 @@ interface StoryActorRig {
   head: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
+  leftForearm: THREE.Group;
+  rightForearm: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   handHold: THREE.Group;
@@ -119,6 +122,8 @@ interface StageMats {
   oxBrown: THREE.MeshStandardMaterial;
   oxDark: THREE.MeshStandardMaterial;
   woolCream: THREE.MeshStandardMaterial;
+  ruinEarth: THREE.MeshStandardMaterial;
+  ruinStone: THREE.MeshStandardMaterial;
   woolRibbon: THREE.MeshStandardMaterial; // dynamically transitions crimson -> snow white!
   cloudGlow: THREE.MeshBasicMaterial;
   fireCore: THREE.MeshBasicMaterial;
@@ -169,6 +174,8 @@ function createStageMats(): StageMats {
     oxBrown: std(0x6c4022, 0.84),
     oxDark: std(0x3f2412, 0.82),
     woolCream: std(0xded0b7, 0.94),
+    ruinEarth: std(0x8e7d63, 0.96),
+    ruinStone: std(0xb9a88e, 0.92),
     woolRibbon,
     cloudGlow: track(new THREE.MeshBasicMaterial({ color: 0xfff8e2, transparent: true, opacity: 0.34, depthWrite: false })),
     fireCore: track(new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.88, depthWrite: false })),
@@ -208,247 +215,27 @@ class GeoPool {
 // Sculpted Story Actors & Props
 // ---------------------------------------------------------------------------
 
-function buildStoryActor(mats: StageMats, geo: GeoPool, role: ActorRole, action: ActorAction, phase = 0): StoryActorRig {
-  const root = new THREE.Group();
-  const isChild = role === 'child_shmuel' || role === 'child_modern';
-  const isWoman = role === 'woman_shiloh' || role === 'woman_modern';
-  const isElder = role === 'elder_kohen_gadol' || role === 'kohen_gadol_zahav' || role === 'tanna_sage';
-  const isKing = role === 'king_shlomo' || role === 'king_agrippas';
-  const isKG = role === 'elder_kohen_gadol' || role === 'kohen_gadol_zahav';
-  const isModern = role === 'modern_frum' || role === 'woman_modern' || role === 'child_modern';
+const ROLE_TO_DRESS: Record<ActorRole, { dress: DetailedDress; elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey' }> = {
+  woman_shiloh: { dress: 'woman_shiloh' },
+  woman_modern: { dress: 'woman_modern' },
+  child_shmuel: { dress: 'child_shmuel' },
+  child_modern: { dress: 'child_modern' },
+  elder_kohen_gadol: { dress: 'kohen_gadol_zahav', elder: true, beardShade: 'grey' },
+  kohen_gadol_zahav: { dress: 'kohen_gadol_zahav', elder: true, beardShade: 'grey' },
+  kohen_white: { dress: 'kohen', elder: false },
+  levi_choir: { dress: 'levi', elder: false },
+  king_shlomo: { dress: 'king_shlomo', elder: false, beardShade: 'dark' },
+  king_agrippas: { dress: 'king_agrippas', elder: false, beardShade: 'brown' },
+  tanna_sage: { dress: 'tanna_sage', elder: true, beardShade: 'grey' },
+  pilgrim_biblical: { dress: 'civilian_rishon', elder: false, beardShade: 'brown' },
+  pilgrim_herodian: { dress: 'civilian_sheni', elder: false },
+  modern_frum: { dress: 'civilian_shlishi_frum', elder: false },
+};
 
-  const shadow = new THREE.Mesh(geo.circle(isChild ? 0.25 : 0.36, 14), mats.contactShadow);
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.015;
-  root.add(shadow);
-
-  const tunicMat = (() => {
-    switch (role) {
-      case 'woman_shiloh': return mats.indigo;
-      case 'woman_modern': return mats.royalPurple;
-      case 'child_shmuel': return mats.linenWhite;
-      case 'child_modern': return mats.shirtWhite;
-      case 'elder_kohen_gadol':
-      case 'kohen_gadol_zahav':
-      case 'kohen_white':
-      case 'levi_choir': return mats.linenWhite;
-      case 'king_shlomo': return mats.royalCrimson;
-      case 'king_agrippas': return mats.royalPurple;
-      case 'tanna_sage': return mats.linenWarm;
-      case 'pilgrim_biblical': return mats.ochre;
-      case 'pilgrim_herodian': return mats.linenWarm;
-      case 'modern_frum': return mats.suitBlack;
-    }
-  })();
-
-  const torso = new THREE.Group();
-  torso.position.y = 0.82;
-  root.add(torso);
-
-  // Legs
-  const makeLeg = (xOff: number): THREE.Group => {
-    const leg = new THREE.Group();
-    leg.position.set(xOff, 0.82, 0);
-    const legMat = role === 'modern_frum' || role === 'child_modern' ? mats.suitBlack : tunicMat;
-    const limb = new THREE.Mesh(geo.capsule(0.062, 0.56, 4, 8), legMat);
-    limb.position.y = -0.36;
-    leg.add(limb);
-    const foot = new THREE.Mesh(geo.capsule(0.042, 0.09, 3, 7), mats.skin);
-    foot.rotation.x = Math.PI / 2;
-    foot.scale.set(1, 1, 0.55);
-    foot.position.set(0, -0.78, 0.04);
-    leg.add(foot);
-    root.add(leg);
-    return leg;
-  };
-  const leftLeg = makeLeg(0.095);
-  const rightLeg = makeLeg(-0.095);
-
-  // Sculpted torso / robe
-  if (role === 'modern_frum') {
-    const jacket = new THREE.Mesh(geo.lathe('st-jacket', [
-      [0.19, -0.22], [0.18, 0.04], [0.19, 0.34], [0.22, 0.52], [0.15, 0.61], [0.06, 0.63],
-    ], 14), mats.suitBlack);
-    jacket.scale.set(1.06, 1, 0.72);
-    torso.add(jacket);
-    const shirt = new THREE.Mesh(geo.cone(0.09, 0.30, 6), mats.shirtWhite);
-    shirt.rotation.x = Math.PI;
-    shirt.position.set(0, 0.44, 0.12);
-    torso.add(shirt);
-    const collar = new THREE.Mesh(geo.cyl(0.072, 0.082, 0.06, 10), mats.shirtWhite);
-    collar.position.set(0, 0.60, 0);
-    torso.add(collar);
-  } else {
-    const robe = new THREE.Mesh(geo.lathe('st-robe', [
-      [0.24, -0.74], [0.21, -0.32], [0.18, 0.08], [0.19, 0.38], [0.22, 0.53], [0.14, 0.61], [0.06, 0.63],
-    ], 14), tunicMat);
-    robe.scale.set(1.04, 1, 0.74);
-    torso.add(robe);
-  }
-
-  // Distinct role vestments / cloaks
-  if (isKG) {
-    // Blue Me'il + golden hem bells + Ephod + 12-gem Choshen!
-    const meil = new THREE.Mesh(geo.lathe('st-meil', [
-      [0.255, -0.58], [0.215, -0.1], [0.195, 0.32], [0.225, 0.52], [0.14, 0.61],
-    ], 14), mats.tekheles);
-    meil.scale.set(1.04, 1, 0.75);
-    torso.add(meil);
-    const choshen = new THREE.Mesh(geo.box(0.21, 0.21, 0.036), mats.gold);
-    choshen.position.set(0, 0.33, 0.165);
-    torso.add(choshen);
-    const bellGeo = geo.sphere(0.017, 6, 5);
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2;
-      const bell = new THREE.Mesh(bellGeo, i % 2 === 0 ? mats.gold : mats.royalCrimson);
-      bell.position.set(Math.cos(ang) * 0.26, -0.58, Math.sin(ang) * 0.19);
-      torso.add(bell);
-    }
-  } else if (isKing) {
-    // Flowing royal gold-trimmed mantle + royal gold sash
-    const mantle = new THREE.Mesh(geo.lathe('st-king-mantle', [
-      [0.27, -0.70], [0.23, -0.12], [0.21, 0.36], [0.24, 0.54], [0.16, 0.62],
-    ], 14), role === 'king_shlomo' ? mats.royalPurple : mats.royalCrimson);
-    mantle.scale.set(1.05, 1, 0.76);
-    torso.add(mantle);
-    const goldSash = new THREE.Mesh(geo.box(0.075, 0.68, 0.34), mats.gold);
-    goldSash.rotation.z = 0.36;
-    goldSash.position.set(0, 0.24, 0.01);
-    torso.add(goldSash);
-  } else if (role === 'kohen_white' || role === 'levi_choir') {
-    const sash = new THREE.Mesh(geo.cyl(0.195, 0.20, 0.13, 12), role === 'kohen_white' ? mats.tekheles : mats.royalPurple);
-    sash.scale.set(1.04, 1, 0.76);
-    sash.position.y = 0.20;
-    torso.add(sash);
-  } else if (role === 'woman_shiloh' || role === 'woman_modern') {
-    // Modest outer woven shawl
-    const shawl = new THREE.Mesh(geo.torus(0.205, 0.055, 6, 14), role === 'woman_shiloh' ? mats.ochre : mats.linenWarm);
-    shawl.rotation.x = Math.PI / 2;
-    shawl.scale.set(1.08, 0.78, 1);
-    shawl.position.y = 0.50;
-    torso.add(shawl);
-  } else if (role === 'tanna_sage' || role === 'pilgrim_herodian' || role === 'pilgrim_biblical') {
-    // Tallit shoulder drape with tekheles stripe
-    const drape = new THREE.Mesh(geo.torus(0.205, 0.05, 6, 14), role === 'tanna_sage' ? mats.linenWhite : mats.tekheles);
-    drape.rotation.x = Math.PI / 2;
-    drape.scale.set(1.08, 0.78, 1);
-    drape.position.y = 0.51;
-    torso.add(drape);
-    const stripe = new THREE.Mesh(geo.box(0.032, 0.62, 0.35), mats.tekheles);
-    stripe.position.set(0.11, 0.16, 0.01);
-    torso.add(stripe);
-  }
-
-  // Arms
-  const sleeveGeo = geo.capsule(0.050, 0.40, 4, 8);
-  const makeArm = (xOff: number): THREE.Group => {
-    const arm = new THREE.Group();
-    arm.position.set(xOff, 0.50, 0);
-    const upper = new THREE.Mesh(sleeveGeo, isKG ? mats.tekheles : tunicMat);
-    upper.position.y = -0.23;
-    arm.add(upper);
-    const hand = new THREE.Mesh(geo.capsule(0.035, 0.05, 3, 6), isWoman ? mats.skinLight : mats.skin);
-    hand.position.set(0, -0.49, 0.02);
-    arm.add(hand);
-    torso.add(arm);
-    return arm;
-  };
-  const leftArm = makeArm(0.205);
-  const rightArm = makeArm(-0.205);
-
-  const handHold = new THREE.Group();
-  handHold.position.set(0, -0.49, 0.12);
-  rightArm.add(handHold);
-
-  const shoulderHold = new THREE.Group();
-  shoulderHold.position.set(-0.16, 0.68, 0.02);
-  torso.add(shoulderHold);
-
-  // Head + facial features + beard / veil / crown / hat
-  const head = new THREE.Group();
-  head.position.y = 0.61;
-  torso.add(head);
-
-  const cranium = new THREE.Mesh(geo.lathe('st-head', [
-    [0.052, -0.02], [0.054, 0.05], [0.072, 0.09], [0.092, 0.15], [0.095, 0.21], [0.086, 0.26], [0.0, 0.30],
-  ], 14), isWoman ? mats.skinLight : mats.skin);
-  cranium.scale.set(0.95, 1, 1.05);
-  head.add(cranium);
-
-  for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(geo.sphere(0.012, 6, 5), mats.eyeDark);
-    eye.position.set(s * 0.034, 0.185, 0.095);
-    head.add(eye);
-  }
-
-  if (!isWoman && !isChild) {
-    const beardMat = isElder ? mats.hairGrey : mats.hairDark;
-    const beard = new THREE.Mesh(geo.lathe('st-beard', [
-      [0.0, 0.04], [0.054, 0.07], [0.088, 0.12], [0.092, 0.16], [0.072, 0.175],
-    ], 12), beardMat);
-    beard.scale.set(0.96, 1, 1.08);
-    beard.position.set(0, -0.005, 0.015);
-    head.add(beard);
-  }
-
-  // Headwear
-  if (isKing) {
-    // Golden royal crown (Keter Malchus) with scalloped points
-    const band = new THREE.Mesh(geo.cyl(0.118, 0.105, 0.085, 14), mats.gold);
-    band.position.y = 0.27;
-    head.add(band);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const spire = new THREE.Mesh(geo.cone(0.022, 0.075, 5), mats.gold);
-      spire.position.set(Math.cos(a) * 0.102, 0.34, Math.sin(a) * 0.102);
-      head.add(spire);
-    }
-  } else if (isKG) {
-    const mitznefes = new THREE.Mesh(geo.sphere(0.122, 12, 9), mats.linenWhite);
-    mitznefes.scale.set(1.06, 0.85, 1.06);
-    mitznefes.position.y = 0.275;
-    head.add(mitznefes);
-    const tzitz = new THREE.Mesh(geo.box(0.145, 0.04, 0.024), mats.gold);
-    tzitz.position.set(0, 0.23, 0.105);
-    head.add(tzitz);
-  } else if (isWoman) {
-    // Modest graceful head-veil draping over crown & shoulders
-    const veil = new THREE.Mesh(geo.sphere(0.118, 12, 9), role === 'woman_shiloh' ? mats.linenWarm : mats.indigo);
-    veil.scale.set(1.08, 1.02, 1.12);
-    veil.position.set(0, 0.23, -0.022);
-    head.add(veil);
-    const veilDrape = new THREE.Mesh(geo.cyl(0.11, 0.16, 0.32, 10), role === 'woman_shiloh' ? mats.linenWarm : mats.indigo);
-    veilDrape.position.set(0, 0.08, -0.045);
-    head.add(veilDrape);
-  } else if (role === 'modern_frum') {
-    const hat = new THREE.Mesh(geo.lathe('st-borsalino', [
-      [0.18, 0.242], [0.155, 0.236], [0.102, 0.245], [0.095, 0.345], [0.068, 0.365], [0.0, 0.358],
-    ], 16), mats.suitBlack);
-    head.add(hat);
-  } else if (role === 'child_modern') {
-    const kipah = new THREE.Mesh(geo.sphere(0.088, 10, 6), mats.suitBlack);
-    kipah.scale.set(1, 0.45, 1);
-    kipah.position.y = 0.28;
-    head.add(kipah);
-  } else if (role === 'child_shmuel') {
-    const hair = new THREE.Mesh(geo.sphere(0.102, 10, 8), mats.hairDark);
-    hair.position.set(0, 0.22, -0.015);
-    head.add(hair);
-  } else {
-    const migbaas = new THREE.Mesh(geo.lathe('st-turban', [
-      [0.105, 0.23], [0.118, 0.28], [0.11, 0.35], [0.055, 0.40], [0.0, 0.41],
-    ], 12), mats.linenWhite);
-    head.add(migbaas);
-  }
-
-  if (isChild) root.scale.setScalar(0.62);
-  else if (isWoman) root.scale.setScalar(0.92);
-  else if (isModern) root.scale.setScalar(1.0);
-
-  return {
-    root, torso, head, leftArm, rightArm, leftLeg, rightLeg, handHold, shoulderHold,
-    action, phase, baseYaw: 0,
-  };
+function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: ActorAction, phase = 0): StoryActorRig {
+  const cfg = ROLE_TO_DRESS[role];
+  const rig = buildDetailedHuman(humanBank, cfg.dress, { elder: cfg.elder, beardShade: cfg.beardShade });
+  return { ...rig, action, phase, baseYaw: 0 };
 }
 
 function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
@@ -630,6 +417,72 @@ function buildSpringTree(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
+/** Post-Churban Temple Mount ruins (Makkos 24b): desolate Mount Moriah plateau, bare Even HaShtiyah rock, shattered ashlar blocks, broken marble column drums, charred cedar & wild brush. */
+function buildChurbanRuins(mats: StageMats, geo: GeoPool): THREE.Group {
+  const g = new THREE.Group();
+  // Continuous desolate rocky/earth Mount Moriah plateau sealing the hidden-Temple cutout
+  const plateau = new THREE.Mesh(geo.box(340, 1.2, 340), mats.ruinEarth);
+  plateau.position.set(40, -0.62, 0);
+  g.add(plateau);
+  // Subtle rubble mounds & barren soil ridges across the ruined mount
+  for (const [mx, mz, r, h] of [[-18, -14, 9, 1.1], [22, -16, 11, 1.3], [16, 18, 10, 0.9], [-24, 15, 8, 1.0], [38, 4, 12, 1.2]] as const) {
+    const mound = new THREE.Mesh(geo.cyl(r * 0.45, r, h, 9), mats.ruinEarth);
+    mound.position.set(mx, h * 0.45, mz);
+    g.add(mound);
+  }
+  // Bare Foundation Stone / ruined Kodesh HaKodashim bedrock outcrop
+  const rock = new THREE.Mesh(geo.cyl(4.4, 5.4, 1.35, 10), mats.ruinStone);
+  rock.scale.set(1.2, 1, 0.85);
+  rock.position.set(0, 0.55, 0);
+  g.add(rock);
+  const rockTop = new THREE.Mesh(geo.cyl(2.6, 3.6, 0.75, 9), mats.ruinStone);
+  rockTop.position.set(-0.6, 1.35, 0.3);
+  g.add(rockTop);
+
+  // Shattered limestone ashlar blocks & ruined sanctuary foundation course
+  const blocks: readonly [number, number, number, number, number, number, number][] = [
+    [-4.2, 0.45, -3.5, 2.2, 0.9, 1.1, 0.15],
+    [-1.8, 0.45, -4.4, 2.0, 0.9, 1.1, -0.08],
+    [1.6, 0.42, -4.1, 1.8, 0.85, 1.0, 0.32],
+    [4.4, 0.48, -2.6, 1.9, 0.95, 1.1, -0.45],
+    [-5.2, 0.42, 2.4, 2.1, 0.85, 1.05, 0.52],
+    [3.8, 0.38, 3.8, 1.6, 0.75, 0.95, -0.62],
+    [-2.5, 1.15, -3.9, 1.5, 0.72, 0.92, 0.24],
+    [6.4, 0.36, 1.2, 1.4, 0.7, 0.85, 0.75],
+    [7.8, 0.32, -3.6, 1.5, 0.65, 0.8, -0.22],
+    [-6.8, 0.35, -0.8, 1.7, 0.7, 0.9, 0.41],
+  ];
+  for (const [bx, by, bz, w, h, d, ry] of blocks) {
+    const b = new THREE.Mesh(geo.box(w, h, d), mats.ruinStone);
+    b.position.set(bx, by, bz);
+    b.rotation.y = ry;
+    g.add(b);
+  }
+
+  // Toppled marble column drums & charred cedar roof beams
+  for (const [cx, cz, ry, rx] of [[5.2, 2.2, 0.4, Math.PI / 2], [-3.2, 4.5, -0.6, Math.PI / 2], [8.5, 4.2, 1.1, Math.PI / 2]] as const) {
+    const drum = new THREE.Mesh(geo.cyl(0.55, 0.58, 1.65, 12), mats.ruinStone);
+    drum.position.set(cx, 0.55, cz);
+    drum.rotation.set(rx, ry, 0);
+    g.add(drum);
+  }
+  for (const [tx, tz, ry] of [[2.8, -1.8, 0.7], [-4.8, -1.2, -0.5], [6.8, -1.5, 0.25]] as const) {
+    const beam = new THREE.Mesh(geo.box(3.4, 0.22, 0.26), mats.oxDark);
+    beam.position.set(tx, 0.22, tz);
+    beam.rotation.set(0.08, ry, 0.05);
+    g.add(beam);
+  }
+
+  // Wild mountain scrub bushes ("LeBamos Ya'ar" — Micah 3:12 / Makkos 24b!)
+  for (const [sx, sz, r] of [[-5.6, -4.6, 0.72], [5.8, -4.4, 0.68], [2.4, 5.2, 0.62], [-6.4, 4.8, 0.75], [9.6, -0.6, 0.58], [-1.2, 5.6, 0.55]] as const) {
+    const bush = new THREE.Mesh(geo.sphere(r, 8, 6), mats.olive);
+    bush.scale.set(1.25, 0.65, 1.15);
+    bush.position.set(sx, r * 0.48, sz);
+    g.add(bush);
+  }
+  return g;
+}
+
 // ---------------------------------------------------------------------------
 // Story Stage Controller
 // ---------------------------------------------------------------------------
@@ -637,6 +490,7 @@ function buildSpringTree(mats: StageMats, geo: GeoPool): THREE.Group {
 export function createStoryStage(): StoryStageController {
   const mats = createStageMats();
   const geo = new GeoPool();
+  const humanBank = new HumanAssetBank();
   const group = new THREE.Group();
   group.name = 'Tanach & Gemara Story Cast';
 
@@ -679,7 +533,7 @@ export function createStoryStage(): StoryStageController {
         fixedY?: number;
       } = {},
     ): StoryActorRig => {
-      const rig = buildStoryActor(mats, geo, role, action, opts.phase ?? actors.length * 0.9);
+      const rig = buildStoryActor(humanBank, role, action, opts.phase ?? actors.length * 0.9);
       const p0: Vec3 = opts.fixedY !== undefined ? [xA, opts.fixedY, zA] : standAt(xA, zA);
       rig.root.position.set(p0[0] * AMAH, p0[1] * AMAH, p0[2] * AMAH);
       rig.baseYaw = Math.atan2(lookX - xA, lookZ - zA);
@@ -762,19 +616,19 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'chanah_shmuel') {
       // Chanah & Elkanah dedicate young Shmuel HaNavi to Eli HaKohen!
-      place('elder_kohen_gadol', -94.5, 1.0, -89.0, 1.0, 'bless', {
+      place('elder_kohen_gadol', -94.5, 0.6, -89.0, 1.4, 'bless', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
         fixedY: 0.04,
       });
-      place('child_shmuel', -91.4, 0.8, -94.5, 1.0, 'idle', {
+      place('child_shmuel', -91.8, 2.2, -94.5, 0.6, 'idle', {
         label: { en: 'Young Shmuel HaNavi', he: 'שמואל הנער' },
         fixedY: 0.04,
       });
-      place('woman_shiloh', -89.2, 2.4, -94.5, 1.0, 'speak_joy', {
+      place('woman_shiloh', -89.4, 3.6, -94.5, 0.6, 'speak_joy', {
         label: { en: 'Chanah', he: 'חנה' },
         fixedY: 0.04,
       });
-      place('pilgrim_biblical', -88.2, -0.6, -94.5, 1.0, 'idle', {
+      place('pilgrim_biblical', -88.4, -0.8, -94.5, 0.6, 'idle', {
         label: { en: 'Elkanah', he: 'אלקנה' },
         fixedY: 0.04,
       });
@@ -788,21 +642,21 @@ export function createStoryStage(): StoryStageController {
     // STORY 2: KING SHLOMO'S DEDICATION OF THE FIRST TEMPLE
     // =========================================================================
     if (sceneId === 'shlomo_assemble') {
-      // King Shlomo on his royal bronze platform (Kiyor Nechoshes — Divrei HaYamim II 6:13)
-      const dais = new THREE.Mesh(geo.box(3.2, 1.1, 3.2), mats.bronze);
+      // King Shlomo on his royal bronze platform inside the First Temple Court (Divrei HaYamim II 6:13)
+      const dais = new THREE.Mesh(geo.box(3.4, 1.1, 3.4), mats.bronze);
       dais.position.y = 0.55;
-      putObj(dais, 20, 0, 0, 0.06);
-      place('king_shlomo', 20, 0, -40, 0, 'speak_joy', {
+      putObj(dais, 11, 0, 0, 0.06);
+      place('king_shlomo', 11, 0, -40, 0, 'speak_joy', {
         label: { en: 'King Shlomo', he: 'שלמה המלך' },
         fixedY: 2.35,
       });
-      // Elders of Israel & Levitical musicians filling the court
+      // Elders of Israel & Levitical musicians inside the court facing Shlomo & the Altar
       for (let i = 0; i < 6; i++) {
-        const z = -14 + i * 5.6;
-        place('pilgrim_biblical', 30 + (i % 2) * 3, z, 20, 0, 'cheer', { fixedY: 0.06 });
+        const z = -12 + i * 4.8;
+        place('pilgrim_biblical', 17 + (i % 2) * 2.5, z, 11, 0, 'cheer', { fixedY: 0.06 });
       }
       for (let i = 0; i < 4; i++) {
-        const lev = place('levi_choir', 14, -12 + i * 8, -40, 0, i % 2 === 0 ? 'play_harp' : 'blow_trumpet', { fixedY: 0.06 });
+        const lev = place('levi_choir', 6, -11 + i * 7.2, -40, 0, i % 2 === 0 ? 'play_harp' : 'blow_trumpet', { fixedY: 0.06 });
         lev.handHold.add(i % 2 === 0 ? buildHarpProp(mats, geo) : buildTrumpetProp(mats, geo));
       }
       return;
@@ -816,7 +670,7 @@ export function createStoryStage(): StoryStageController {
       const carrierSpots: readonly [number, number][] = [[-0.55, 1.35], [0.55, 1.35], [-0.55, -1.35], [0.55, -1.35]];
       const carriers: StoryActorRig[] = [];
       for (const [cx, cz] of carrierSpots) {
-        const k = buildStoryActor(mats, geo, 'kohen_white', 'walk', cx * 2);
+        const k = buildStoryActor(humanBank, 'kohen_white', 'walk', cx * 2);
         k.root.position.set(cx, 0, cz);
         k.root.rotation.y = Math.PI; // facing -Z local -> -X world when aronGroup rotated +PI/2
         aronGroup.add(k.root);
@@ -882,13 +736,13 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shlomo_fire') {
-      // Heavenly pillar of fire descending from the sky onto the Bronze Altar (-13, 0)!
+      // Heavenly pillar of fire descending straight down onto the Bronze Altar (-13, 0)!
       const fireColumn = new THREE.Group();
-      const outerBeam = new THREE.Mesh(geo.cyl(1.1, 2.2, 26, 12), mats.fireOuter);
-      outerBeam.position.y = 13;
+      const outerBeam = new THREE.Mesh(geo.cyl(1.1, 2.3, 28, 12), mats.fireOuter);
+      outerBeam.position.y = 14;
       fireColumn.add(outerBeam);
-      const innerBeam = new THREE.Mesh(geo.cyl(0.45, 1.1, 26, 10), mats.fireCore);
-      innerBeam.position.y = 13;
+      const innerBeam = new THREE.Mesh(geo.cyl(0.48, 1.15, 28, 10), mats.fireCore);
+      innerBeam.position.y = 14;
       fireColumn.add(innerBeam);
       fireColumn.position.set(-13 * AMAH, 10.5 * AMAH, 0);
       group.add(fireColumn);
@@ -896,21 +750,22 @@ export function createStoryStage(): StoryStageController {
         id: 'heavenly-fire',
         text: { en: 'Heavenly Fire Descends', he: 'אש יורדת מן השמיים' },
         target: fireColumn,
-        yOffsetM: 6.5,
+        yOffsetM: 6.2,
       });
 
-      // King Shlomo & all Israel bowing prostrate upon the stone pavement!
-      place('king_shlomo', 14, 4, -13, 0, 'prostrate', {
+      // King Shlomo & all Israel bowing prostrate inside the court right before the Altar!
+      place('king_shlomo', 9, 4, -13, 0, 'prostrate', {
         label: { en: 'King Shlomo & Israel Bowing', he: 'שלמה וישראל משתחווים' },
         fixedY: 0.06,
       });
-      for (const [px, pz] of [[18, 12], [22, 6], [22, -4], [18, -12], [12, 16], [12, -16]] as const) {
+      for (const [px, pz] of [[12, 11], [15, 5], [15, -4], [12, -11], [7, 13], [7, -12]] as const) {
         place('pilgrim_biblical', px, pz, -13, 0, 'prostrate', { fixedY: 0.06 });
       }
 
       fxUpdate = (elapsed, sceneElapsed) => {
-        const drop = Math.min(1, sceneElapsed / 2.2);
-        fireColumn.position.y = (10.5 + (1 - drop) * 28) * AMAH;
+        const drop = Math.min(1, sceneElapsed / 1.8);
+        // Starts already clearly visible in upper frame and plunges straight onto the Altar!
+        fireColumn.position.y = (10.5 + (1 - drop) * 6.5) * AMAH;
         const flicker = 0.92 + 0.16 * Math.sin(elapsed * 14);
         outerBeam.scale.set(flicker, 1, flicker);
         innerBeam.scale.set(0.95 + 0.12 * Math.cos(elapsed * 18), 1, 0.95 + 0.12 * Math.cos(elapsed * 18));
@@ -964,12 +819,12 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 3.9,
       });
 
-      place('kohen_gadol_zahav', -36, 3, -44, 0, 'bless', {
+      place('kohen_gadol_zahav', -37, -2.2, -43, 0, 'bless', {
         label: { en: 'Shimon HaTzaddik', he: 'שמעון הצדיק' },
         fixedY: 16,
       });
-      for (const [kx, kz] of [[-34, -4], [-31, 6], [-30, -6]] as const) {
-        place('kohen_white', kx, kz, -44, 0, 'cheer', { fixedY: 16 });
+      for (const [kx, kz] of [[-35.5, 3.0], [-35.0, -5.5], [-38.5, -4.8]] as const) {
+        place('kohen_white', kx, kz, -43, 0, 'cheer', { fixedY: 16 });
       }
 
       const crimsonCol = new THREE.Color(0xb82222);
@@ -995,15 +850,15 @@ export function createStoryStage(): StoryStageController {
       const oilCruse = new THREE.Mesh(geo.cyl(0.06, 0.08, 0.22, 10), mats.gold);
       shimon.handHold.add(oilCruse);
 
-      // Radiant miraculous glow halo around the Ner HaMa'aravi!
-      const halo = new THREE.Mesh(geo.sphere(0.42, 10, 8), mats.fireCore);
-      halo.position.set(-100 * AMAH, 25.4 * AMAH, 7.5 * AMAH);
+      // Subtle warm glowing halo around the miraculous Ner HaMa'aravi flame!
+      const halo = new THREE.Mesh(geo.sphere(0.22, 10, 8), mats.fireOuter);
+      halo.position.set(-100 * AMAH, 25.35 * AMAH, 7.5 * AMAH);
       group.add(halo);
       labels.push({
         id: 'ner-maaravi',
         text: { en: 'Miraculous Western Lamp', he: 'נר מערבי דולק תמיד' },
         target: halo,
-        yOffsetM: 0.75,
+        yOffsetM: 0.65,
       });
       fxUpdate = (elapsed) => {
         const s = 0.85 + 0.25 * Math.sin(elapsed * 6.5);
@@ -1013,25 +868,25 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shimon_fire') {
-      // Kohanim carrying just two logs up the Mizbeach + Shimon HaTzaddik watching!
-      place('kohen_gadol_zahav', -32, 6, -13, 0, 'idle', {
+      // Kohanim carrying just two logs up the Mizbeach ramp + Shimon HaTzaddik watching!
+      place('kohen_gadol_zahav', -30, 8, -13, 12, 'idle', {
         label: { en: 'Shimon HaTzaddik', he: 'שמעון הצדיק' },
         fixedY: 16,
       });
-      const k1 = place('kohen_white', -13, 24, -13, 0, 'walk', {
+      const k1 = place('kohen_white', -13, 20, -13, 0, 'walk', {
         label: { en: 'Kohanim with Two Logs', he: 'כהנים עם שני גזירי עצים' },
-        walkTo: [-13, 14],
+        walkTo: [-13, 10],
         walkDur: 9,
-        fixedY: 19,
+        fixedY: 22.8,
       });
       const log1 = new THREE.Mesh(geo.cyl(0.06, 0.06, 0.72, 7), mats.wood);
       log1.rotation.z = Math.PI / 2;
       k1.handHold.add(log1);
 
-      const k2 = place('kohen_white', -10, 26, -13, 0, 'walk', {
-        walkTo: [-11, 16],
+      const k2 = place('kohen_white', -10, 23, -13, 0, 'walk', {
+        walkTo: [-11, 13],
         walkDur: 9,
-        fixedY: 18,
+        fixedY: 21.8,
       });
       const log2 = new THREE.Mesh(geo.cyl(0.06, 0.06, 0.72, 7), mats.wood);
       log2.rotation.z = Math.PI / 2;
@@ -1137,25 +992,24 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'agrippas_tenufah') {
-      // Tenufah waving ceremony beside the Mizbeach: King Agrippas & Kohen holding the golden basket together!
-      const agrippas = place('king_agrippas', -22, 12, -19.2, 10.5, 'tenufah', {
+      // Halachically accurate Tenufah beside the SOUTHWEST corner of the Mizbeach (clear of x∈[-29,+3], z∈[-16,+16] and west of the ramp x∈[-21,-5])!
+      const agrippas = place('king_agrippas', -25.6, 21.6, -23.0, 20.2, 'tenufah', {
         label: { en: 'King Agrippas (Mikra Bikkurim)', he: 'אגריפס המלך במקרא ביכורים' },
         fixedY: 16,
       });
-      const kohen = place('kohen_white', -19.2, 10.5, -22, 12, 'tenufah', {
+      const kohen = place('kohen_white', -23.0, 20.2, -25.6, 21.6, 'tenufah', {
         label: { en: 'Officiating Kohen (Tenufah)', he: 'הכהן מניף עמו את הטנא' },
         fixedY: 16,
       });
       // Shared golden basket suspended right between their outstretched hands, waving smoothly!
       const sharedBasket = buildBikkurimBasketProp(mats, geo, true);
-      sharedBasket.position.set(-20.6 * AMAH, 16 * AMAH + 1.12, 11.25 * AMAH);
+      sharedBasket.position.set(-24.3 * AMAH, 16 * AMAH + 1.12, 20.9 * AMAH);
       group.add(sharedBasket);
-      // Keep reference variables active cleanly
       void agrippas;
       void kohen;
       fxUpdate = (elapsed) => {
-        sharedBasket.position.x = -20.6 * AMAH + Math.sin(elapsed * 2.2) * 0.22;
-        sharedBasket.position.y = 16 * AMAH + 1.14 + Math.cos(elapsed * 2.2) * 0.16;
+        sharedBasket.position.x = -24.3 * AMAH + Math.sin(elapsed * 2.2) * 0.20;
+        sharedBasket.position.y = 16 * AMAH + 1.14 + Math.cos(elapsed * 2.2) * 0.14;
       };
       return;
     }
@@ -1164,79 +1018,84 @@ export function createStoryStage(): StoryStageController {
     // STORY 5: RABBI AKIVA'S LAUGHTER & THE THIRD TEMPLE PROMISE
     // =========================================================================
     if (sceneId === 'akiva_twilight') {
-      // The Four Tannaim on the wide-open Herodian Har HaBayis Esplanade at dusk (Makkos 24b)
-      place('tanna_sage', 198, 16, 120, 0, 'speak_joy', {
+      // Historically accurate POST-CHURBAN ruined Har HaBayis (Makkos 24b — standing Temple hidden!)
+      putObj(buildChurbanRuins(mats, geo), -94, 0, 0, 0);
+      // The Four Tannaim standing before the ruined Kodesh HaKodashim at dusk
+      place('tanna_sage', -70, 8, -94, 0, 'speak_joy', {
         label: { en: 'Rabbi Akiva (Smiling)', he: 'רבי עקיבא (מצחק)' },
-        fixedY: 0.06,
+        fixedY: 0,
       });
-      place('tanna_sage', 201, 21, 120, 0, 'weep', {
+      place('tanna_sage', -68, 13, -94, 0, 'weep', {
         label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' },
-        fixedY: 0.06,
+        fixedY: 0,
       });
-      place('tanna_sage', 202, 11, 120, 0, 'weep', {
+      place('tanna_sage', -67, 3, -94, 0, 'weep', {
         label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' },
-        fixedY: 0.06,
+        fixedY: 0,
       });
-      place('tanna_sage', 205, 17, 120, 0, 'weep', {
+      place('tanna_sage', -64, 9, -94, 0, 'weep', {
         label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' },
-        fixedY: 0.06,
+        fixedY: 0,
       });
 
-      // The fox of Makkos 24b trotting across the open pavement ahead of them!
+      // The fox of Makkos 24b literally emerging from the ruined Kodesh HaKodashim stones!
       const fox = buildStoryFox(mats, geo);
-      fox.position.set(184 * AMAH, 0.06 * AMAH, 20 * AMAH);
+      fox.scale.setScalar(1.38);
+      fox.position.set(-83.5 * AMAH, 0.25, 8.2 * AMAH);
       group.add(fox);
       labels.push({
         id: 'makkos-fox',
-        text: { en: 'Fox (Makkos 24b)', he: 'שועל (מכות כ״ד ע״ב)' },
+        text: { en: 'Fox Emerging from Ruined Kodesh HaKodashim', he: 'שועל יוצא מחורבות קודש הקודשים' },
         target: fox,
-        yOffsetM: 1.05,
+        yOffsetM: 1.35,
       });
       fxUpdate = (elapsed, sceneElapsed) => {
         const u = Math.min(1, sceneElapsed / 10);
-        const fx = THREE.MathUtils.lerp(186, 174, u);
-        const fz = THREE.MathUtils.lerp(22, 6, u) + Math.sin(elapsed * 2.5) * 1.0;
-        fox.position.set(fx * AMAH, 0.06 * AMAH + Math.abs(Math.sin(elapsed * 9)) * 0.09, fz * AMAH);
-        fox.rotation.y = Math.atan2(-12, -16);
+        const fx = THREE.MathUtils.lerp(-83.5, -75.0, u);
+        const fz = THREE.MathUtils.lerp(8.2, 11.2, u) + Math.sin(elapsed * 2.5) * 0.45;
+        const stepDown = Math.max(0, 1 - u * 4) * 0.24;
+        fox.position.set(fx * AMAH, stepDown + Math.abs(Math.sin(elapsed * 9)) * 0.09, fz * AMAH);
+        fox.rotation.y = Math.atan2(8.5, 3.0);
       };
       return;
     }
 
     if (sceneId === 'akiva_faith') {
-      // Open Ezras Nashim center: Rabbi Akiva comforting his three colleagues ("Akiva, nichamtanu!")
-      place('tanna_sage', 92, 0, 98, 2, 'speak_joy', {
+      // Amid the post-Churban ruins: Rabbi Akiva comforting his three colleagues ("Akiva, nichamtanu!")
+      putObj(buildChurbanRuins(mats, geo), -94, 0, 0, 0);
+      place('tanna_sage', -76, 3, -70, 4, 'speak_joy', {
         label: { en: 'Rabbi Akiva', he: 'רבי עקיבא' },
-        fixedY: 6,
+        fixedY: 0,
       });
-      place('tanna_sage', 98, -3, 92, 0, 'cheer', {
+      place('tanna_sage', -70, 0, -76, 3, 'cheer', {
         label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' },
-        fixedY: 6,
+        fixedY: 0,
       });
-      place('tanna_sage', 99, 2, 92, 0, 'cheer', {
+      place('tanna_sage', -69, 4.5, -76, 3, 'cheer', {
         label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' },
-        fixedY: 6,
+        fixedY: 0,
       });
-      place('tanna_sage', 97, 6, 92, 0, 'cheer', {
+      place('tanna_sage', -71, 8.5, -76, 3, 'cheer', {
         label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' },
-        fixedY: 6,
+        fixedY: 0,
       });
       return;
     }
 
     if (sceneId === 'akiva_shlishi_dawn') {
-      // Zechariah 8:4–5 fulfilled in the Third Beis HaMikdash: modern frum families, elders & children!
-      place('modern_frum', 195, 16, 120, 0, 'walk', {
+      // Zechariah 8:4–5 fulfilled in the Third Beis HaMikdash: modern frum families, elders & children inside the 500x500 esplanade!
+      place('modern_frum', 178, 12, 110, 0, 'walk', {
         label: { en: 'Pilgrims Ascending to Bayis Shlishi', he: 'עולי רגל לבית המקדש השלישי' },
-        walkTo: [165, 10],
+        walkTo: [148, 8],
         walkDur: 11,
         fixedY: 0,
       });
-      place('woman_modern', 198, 20, 120, 0, 'walk', { walkTo: [168, 14], walkDur: 11, fixedY: 0 });
-      place('child_modern', 193, 21, 120, 0, 'walk', { walkTo: [163, 15], walkDur: 11, fixedY: 0 });
-      place('modern_frum', 206, 8, 120, 0, 'walk', { walkTo: [176, 4], walkDur: 11, fixedY: 0 });
-      place('modern_frum', 204, 24, 120, 0, 'walk', { walkTo: [174, 18], walkDur: 11, fixedY: 0 });
-      place('child_modern', 202, 12, 120, 0, 'walk', { walkTo: [172, 8], walkDur: 11, fixedY: 0 });
-      const k = place('kohen_white', 178, -6, 205, 10, 'blow_trumpet', {
+      place('woman_modern', 181, 16, 110, 0, 'walk', { walkTo: [151, 12], walkDur: 11, fixedY: 0 });
+      place('child_modern', 176, 17, 110, 0, 'walk', { walkTo: [146, 13], walkDur: 11, fixedY: 0 });
+      place('modern_frum', 186, 6, 110, 0, 'walk', { walkTo: [156, 3], walkDur: 11, fixedY: 0 });
+      place('modern_frum', 184, 20, 110, 0, 'walk', { walkTo: [154, 15], walkDur: 11, fixedY: 0 });
+      place('child_modern', 182, 9, 110, 0, 'walk', { walkTo: [152, 6], walkDur: 11, fixedY: 0 });
+      const k = place('kohen_white', 162, -6, 186, 10, 'blow_trumpet', {
         label: { en: 'Kohanim Sounding Silver Trumpets', he: 'הכהנים תוקעים בחצוצרות הכסף' },
         fixedY: 0,
       });
@@ -1245,23 +1104,23 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'akiva_spring') {
-      // Yechezkel 47:12 — lush fruit trees along the living spring + Kohanim & modern frum families rejoicing!
-      for (const [tx, tz] of [[92, -6], [116, 7], [142, -7], [168, 8], [192, -6]] as const) {
+      // Yechezkel 47:12 — lush fruit trees along the open eastern living spring + Kohanim & modern frum families rejoicing!
+      for (const [tx, tz] of [[138, -7], [156, 8], [174, -7], [192, 8], [208, -7]] as const) {
         putObj(buildSpringTree(mats, geo), tx, tz, tx * 0.1, 0);
       }
-      place('modern_frum', 86, 10, 120, 2, 'cheer', {
+      place('modern_frum', 144, 8, 174, 2, 'cheer', {
         label: { en: 'Joy Beside the Living Spring', he: 'שמחה ליד המעיין החי' },
         fixedY: 0,
       });
-      place('woman_modern', 90, 12, 120, 2, 'cheer', { fixedY: 0 });
-      place('child_modern', 84, 12, 120, 2, 'cheer', { fixedY: 0 });
-      place('kohen_white', 96, -10, 120, 2, 'bless', { fixedY: 0 });
+      place('woman_modern', 148, 10, 174, 2, 'cheer', { fixedY: 0 });
+      place('child_modern', 142, 10, 174, 2, 'cheer', { fixedY: 0 });
+      place('kohen_white', 152, -8, 174, 2, 'bless', { fixedY: 0 });
 
       // Shimmering animated water droplets rising along the living stream
       const sparks: THREE.Mesh[] = [];
       for (let i = 0; i < 16; i++) {
         const sp = new THREE.Mesh(geo.sphere(0.11, 6, 5), mats.waterSpark);
-        sp.position.set((72 + i * 9) * AMAH, 0.35, ((i % 2 ? 1 : -1) * 1.1) * AMAH);
+        sp.position.set((126 + i * 6.5) * AMAH, 0.35, ((i % 2 ? 1 : -1) * 1.1) * AMAH);
         group.add(sp);
         sparks.push(sp);
       }
@@ -1299,6 +1158,8 @@ export function createStoryStage(): StoryStageController {
       a.rightLeg.rotation.set(0, 0, 0);
       a.leftArm.rotation.set(0, 0, 0);
       a.rightArm.rotation.set(0, 0, 0);
+      a.leftForearm.rotation.set(-0.18, 0, 0);
+      a.rightForearm.rotation.set(-0.18, 0, 0);
 
       if (walking) {
         const sw = Math.sin(t * 5.2) * 0.38;
@@ -1313,10 +1174,12 @@ export function createStoryStage(): StoryStageController {
         case 'daven':
           a.torso.rotation.x = 0.14 + Math.sin(t * 2.4) * 0.09;
           a.head.rotation.x = 0.12 + Math.sin(t * 2.4) * 0.06;
-          a.leftArm.rotation.x = -0.85;
-          a.rightArm.rotation.x = -0.85;
-          a.leftArm.rotation.z = -0.25;
-          a.rightArm.rotation.z = 0.25;
+          a.leftArm.rotation.x = -0.55;
+          a.rightArm.rotation.x = -0.55;
+          a.leftForearm.rotation.x = -0.85;
+          a.rightForearm.rotation.x = -0.85;
+          a.leftArm.rotation.z = -0.22;
+          a.rightArm.rotation.z = 0.22;
           break;
         case 'seated_watch':
           a.torso.position.y = 0.62;
@@ -1361,35 +1224,47 @@ export function createStoryStage(): StoryStageController {
         case 'weep':
           a.torso.rotation.x = 0.24;
           a.head.rotation.x = 0.34;
-          a.rightArm.rotation.x = -1.65;
-          a.rightArm.rotation.z = 0.25;
+          a.rightArm.rotation.x = -1.1;
+          a.rightForearm.rotation.x = -1.25;
+          a.rightArm.rotation.z = 0.22;
           break;
         case 'speak_joy':
-          a.rightArm.rotation.x = -0.95 + Math.sin(t * 2.6) * 0.24;
-          a.leftArm.rotation.x = -0.45 + Math.cos(t * 2.1) * 0.14;
+          a.rightArm.rotation.x = -0.55 + Math.sin(t * 2.6) * 0.20;
+          a.rightForearm.rotation.x = -0.75 + Math.sin(t * 2.6) * 0.16;
+          a.leftArm.rotation.x = -0.35 + Math.cos(t * 2.1) * 0.12;
+          a.leftForearm.rotation.x = -0.55;
           a.head.rotation.y = Math.sin(t * 1.5) * 0.12;
           break;
         case 'play_harp':
-          a.leftArm.rotation.x = -1.05;
-          a.rightArm.rotation.x = -1.1 + Math.sin(t * 6.5) * 0.22;
+          a.leftArm.rotation.x = -0.65;
+          a.leftForearm.rotation.x = -0.85;
+          a.rightArm.rotation.x = -0.7 + Math.sin(t * 6.5) * 0.16;
+          a.rightForearm.rotation.x = -0.95 + Math.cos(t * 6.5) * 0.20;
           break;
         case 'play_flute':
-          a.leftArm.rotation.x = -1.45;
-          a.rightArm.rotation.x = -1.55;
+          a.leftArm.rotation.x = -0.85;
+          a.leftForearm.rotation.x = -1.2;
+          a.rightArm.rotation.x = -0.95;
+          a.rightForearm.rotation.x = -1.25;
           a.head.rotation.z = Math.sin(t * 2.5) * 0.08;
           break;
         case 'blow_trumpet':
-          a.rightArm.rotation.x = -1.68;
-          a.leftArm.rotation.x = -1.35;
+          a.rightArm.rotation.x = -1.05;
+          a.rightForearm.rotation.x = -1.05;
+          a.leftArm.rotation.x = -0.85;
+          a.leftForearm.rotation.x = -0.9;
           a.head.rotation.x = -0.18;
           break;
         case 'carry_shoulder':
-          a.rightArm.rotation.x = -2.25;
-          a.rightArm.rotation.z = 0.15;
+          a.rightArm.rotation.x = -1.25;
+          a.rightForearm.rotation.x = -1.35;
+          a.rightArm.rotation.z = 0.12;
           break;
         case 'tenufah':
-          a.leftArm.rotation.x = -1.25 + Math.sin(t * 2.2) * 0.25;
-          a.rightArm.rotation.x = -1.25 + Math.sin(t * 2.2) * 0.25;
+          a.leftArm.rotation.x = -0.75 + Math.sin(t * 2.2) * 0.22;
+          a.rightArm.rotation.x = -0.75 + Math.sin(t * 2.2) * 0.22;
+          a.leftForearm.rotation.x = -0.75;
+          a.rightForearm.rotation.x = -0.75;
           break;
         case 'tend_menorah':
           a.rightArm.rotation.x = -1.45 + Math.sin(t * 1.8) * 0.15;
@@ -1430,6 +1305,7 @@ export function createStoryStage(): StoryStageController {
     dispose() {
       clear();
       geo.dispose();
+      humanBank.dispose();
       for (const m of mats.all) m.dispose();
     },
   };

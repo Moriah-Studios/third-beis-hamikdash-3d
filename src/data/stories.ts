@@ -20,6 +20,8 @@ export interface StoryScene {
   readonly narration: BilingualText;
   readonly citation: BilingualText;
   readonly sourceId?: string;
+  /** Hide the standing Sanctuary (e.g. post-Churban ruined Har HaBayis in Makkos 24b). */
+  readonly hideTemple?: boolean;
   /** Optional festival/avodah sequence to animate live 3D actors during this scene. */
   readonly sequence?: { readonly id: GuideId; readonly stage: number };
   /** Animated camera glide in world amos from start pose to end pose. */
@@ -51,8 +53,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Shmuel I 1:3, 1:9 · Zevachim 118b', he: 'שמואל א׳ א׳, ג׳, ט׳ · זבחים קי״ח ע״ב' },
         glide: [
-          { t: 0, pos: [-14, 7, 18], target: [-36, 3.5, 4], fov: 50 },
-          { t: 10, pos: [-34, 6.5, 16], target: [-60, 4, 2], fov: 50 },
+          { t: 0, pos: [-14, 6.2, 17], target: [-32, 2.2, 5], fov: 50 },
+          { t: 10, pos: [-32, 6.0, 15], target: [-54, 3.0, 3], fov: 50 },
         ],
       },
       {
@@ -124,8 +126,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Melachim I 8:1–4', he: 'מלכים א׳ ח׳, א׳–ד׳' },
         glide: [
-          { t: 0, pos: [48, 15, 24], target: [8, 7, 0], fov: 48 },
-          { t: 10, pos: [34, 11, 16], target: [-10, 8, 0], fov: 50 },
+          { t: 0, pos: [22, 10.5, 22], target: [4, 5.0, 0], fov: 52 },
+          { t: 10, pos: [20, 9.5, 16], target: [-10, 6.5, 0], fov: 52 },
         ],
       },
       {
@@ -141,8 +143,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Melachim I 8:6–11 · Shabbos 30a', he: 'מלכים א׳ ח׳, ו׳–י״א · שבת ל׳ ע״א' },
         sourceId: 'aron',
         glide: [
-          { t: 0, pos: [-74, 6.5, 4], target: [-96, 4.0, 0], fov: 50 },
-          { t: 11, pos: [-92, 6.0, 3], target: [-112, 4.5, 0], fov: 48 },
+          { t: 0, pos: [-70, 5.5, 3.2], target: [-94, 2.6, 0], fov: 50 },
+          { t: 11, pos: [-88, 5.4, 2.8], target: [-110, 3.2, 0], fov: 48 },
         ],
       },
       {
@@ -157,8 +159,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Melachim I 8:22–30, 8:54', he: 'מלכים א׳ ח׳, כ״ב–ל׳, נ״ד' },
         glide: [
-          { t: 0, pos: [24, 9, 18], target: [0, 6.5, 0], fov: 50 },
-          { t: 11, pos: [16, 8, -16], target: [-6, 7.5, 0], fov: 50 },
+          { t: 0, pos: [21, 8.8, 16], target: [-2, 4.8, 0], fov: 50 },
+          { t: 11, pos: [17, 8.2, -16], target: [-6, 5.8, 0], fov: 50 },
         ],
       },
       {
@@ -173,8 +175,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Divrei HaYamim II 7:1–3 · Mo’ed Katan 9a', he: 'דברי הימים ב׳ ז׳, א׳–ג׳ · מועד קטן ט׳ ע״א' },
         glide: [
-          { t: 0, pos: [30, 12, 18], target: [-2, 8, 0], fov: 52 },
-          { t: 10, pos: [38, 22, 28], target: [-8, 12, 0], fov: 50 },
+          { t: 0, pos: [22, 11, 21], target: [-4, 6.5, 0], fov: 54 },
+          { t: 10, pos: [21, 15, 24], target: [-8, 10, 0], fov: 54 },
         ],
       },
     ],
@@ -214,8 +216,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yoma 39a · Yeshayahu 1:18', he: 'יומא ל״ט ע״א · ישעיהו א׳, י״ח' },
         sourceId: 'ulam',
         glide: [
-          { t: 0, pos: [-24, 21.5, 12], target: [-42, 22, 0], fov: 52 },
-          { t: 10, pos: [-28, 20.5, 8], target: [-44, 21.5, 0], fov: 50 },
+          { t: 0, pos: [-30.5, 20.5, -13], target: [-42, 18.8, 0], fov: 54 },
+          { t: 10, pos: [-32.0, 20.0, -9], target: [-43, 19.2, 0], fov: 52 },
         ],
       },
       {
@@ -248,8 +250,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yoma 39a–b', he: 'יומא ל״ט ע״א–ע״ב' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [-4, 26, 32], target: [-15, 22, 8], fov: 50 },
-          { t: 10, pos: [-28, 25, 26], target: [-14, 23, 4], fov: 48 },
+          { t: 0, pos: [12, 27.5, 26], target: [-14, 21.5, 12], fov: 50 },
+          { t: 10, pos: [-2, 27.0, 22], target: [-14, 23.0, 6], fov: 48 },
         ],
       },
     ],
@@ -273,8 +275,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Bikkurim 3:3', he: 'משנה ביכורים ג׳, ג׳' },
         sourceId: 'herodian_retaining_enclosure',
         glide: [
-          { t: 0, pos: [-116, -73, 568], target: [-98, -75, 548], fov: 54 },
-          { t: 10, pos: [-112, -68, 550], target: [-98, -52, 515], fov: 58 },
+          { t: 0, pos: [-116, -71.5, 582], target: [-98, -82.5, 554], fov: 54 },
+          { t: 10, pos: [-112, -70.0, 566], target: [-98, -79.5, 536], fov: 54 },
         ],
       },
       {
@@ -289,8 +291,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         citation: { en: 'Bikkurim 3:4', he: 'משנה ביכורים ג׳, ד׳' },
         glide: [
-          { t: 0, pos: [110, 12, 16], target: [86, 9, 4], fov: 50 },
-          { t: 10, pos: [82, 11, 14], target: [54, 12, 2], fov: 52 },
+          { t: 0, pos: [110, 11.5, 16], target: [86, 7.2, 4], fov: 50 },
+          { t: 10, pos: [82, 11.0, 14], target: [54, 10.0, 2], fov: 52 },
         ],
       },
       {
@@ -306,8 +308,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Bikkurim 3:4 · Tehillim 30:2', he: 'משנה ביכורים ג׳, ד׳ · תהילים ל׳, ב׳' },
         sourceId: 'ezras_nashim',
         glide: [
-          { t: 0, pos: [38, 21, 14], target: [18, 19, 0], fov: 50 },
-          { t: 10, pos: [24, 20.5, 16], target: [10, 19.5, 0], fov: 50 },
+          { t: 0, pos: [4, 21.0, 16], target: [20, 18.2, 1], fov: 52 },
+          { t: 10, pos: [6, 20.5, 12], target: [16, 18.5, 1], fov: 50 },
         ],
       },
       {
@@ -323,8 +325,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Bikkurim 3:6 · Devarim 26:5–10', he: 'משנה ביכורים ג׳, ו׳ · דברים כ״ו, ה׳–י׳' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [-29, 20.2, 18], target: [-20.5, 18.8, 11], fov: 46 },
-          { t: 10, pos: [-28, 21.5, 22], target: [-18, 19.5, 8], fov: 48 },
+          { t: 0, pos: [-34, 20.8, 30], target: [-22, 18.2, 19], fov: 48 },
+          { t: 10, pos: [-30, 22.0, 32], target: [-20, 18.8, 17], fov: 48 },
         ],
       },
     ],
@@ -339,32 +341,34 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         id: 'akiva_twilight',
         era: 'bayis_sheni',
         lighting: 'twilight',
+        hideTemple: true,
         durationSec: 11,
-        title: { en: 'The Sages Ascend Har HaBayis at Dusk', he: 'התנאים עולים להר הבית לעת ערב' },
+        title: { en: 'A Fox Emerges from the Ruined Kodesh HaKodashim', he: 'שועל יוצא מבית קודש הקודשים החרב' },
         narration: {
-          en: 'Rabban Gamliel, Rabbi Elazar ben Azaryah, Rabbi Yehoshua, and Rabbi Akiva walk up to Jerusalem. Remembering the glory of the Sanctuary, the Sages weep — while Rabbi Akiva smiles brightly.',
-          he: 'רבן גמליאל, רבי אלעזר בן עזריה, רבי יהושע ורבי עקיבא עולים לירושלים. בזכרם את תפארת המקדש החכמים בוכים — ורבי עקיבא מצחק.',
+          en: 'After the Churban, Rabban Gamliel, Rabbi Elazar ben Azaryah, Rabbi Yehoshua, and Rabbi Akiva ascend the barren, ruined Har HaBayis. Seeing a fox emerge from the ruins of Kodesh HaKodashim, the Sages weep — while Rabbi Akiva smiles.',
+          he: 'לאחר החורבן עולים רבן גמליאל, רבי אלעזר בן עזריה, רבי יהושע ורבי עקיבא להר הבית החרב. בראותם שועל יוצא מחורבות בית קודש הקודשים החכמים בוכים — ורבי עקיבא מצחק.',
         },
         citation: { en: 'Makkos 24b', he: 'מכות כ״ד ע״ב' },
         glide: [
-          { t: 0, pos: [216, 7.5, 28], target: [188, 4.5, 16], fov: 50 },
-          { t: 10, pos: [212, 7.5, 24], target: [176, 6.5, 10], fov: 52 },
+          { t: 0, pos: [-56, 7.2, 18], target: [-82, 2.2, 4], fov: 50 },
+          { t: 10, pos: [-62, 6.8, 15], target: [-88, 2.2, 1], fov: 50 },
         ],
       },
       {
         id: 'akiva_faith',
         era: 'bayis_sheni',
         lighting: 'twilight',
+        hideTemple: true,
         durationSec: 11,
         title: { en: '“Just as Uriah’s Prophecy Came True, So Shall Zechariah’s!”', he: '״עכשיו שנתקיימה נבואת אוריה — בידוע שנבואת זכריה מתקיימת!״' },
         narration: {
-          en: '“Now that the difficult prophecy has been fulfilled, I know with absolute certainty that Zechariah’s joyous prophecy shall be fulfilled!” They replied: “Akiva, you have comforted us! Akiva, you have comforted us!”',
-          he: '״עכשיו שנתקיימה נבואתו של אוריה, בידוע שנבואתו של זכריה מתקיימת!״ השיבו לו החכמים: ״עקיבא ניחמתנו, עקיבא ניחמתנו!״',
+          en: 'Standing amid the shattered stones of the mount, Rabbi Akiva proclaims: “Now that Uriah’s prophecy of ruin has come true, Zechariah’s joyous prophecy of rebuilding is certain!” They replied: “Akiva, you have comforted us!”',
+          he: 'בין האבנים החרבות משיב רבי עקיבא: ״עכשיו שנתקיימה נבואתו של אוריה, בידוע שנבואתו של זכריה מתקיימת!״ השיבו לו: ״עקיבא ניחמתנו, עקיבא ניחמתנו!״',
         },
         citation: { en: 'Makkos 24b · Zechariah 8:4', he: 'מכות כ״ד ע״ב · זכריה ח׳, ד׳' },
         glide: [
-          { t: 0, pos: [110, 10.5, 12], target: [94, 9.2, 1], fov: 48 },
-          { t: 10, pos: [108, 10.2, -10], target: [94, 9.8, 1], fov: 48 },
+          { t: 0, pos: [-58, 5.4, 13], target: [-74, 2.6, 3], fov: 48 },
+          { t: 10, pos: [-62, 5.6, -9], target: [-74, 2.8, 3], fov: 48 },
         ],
       },
       {
@@ -380,8 +384,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yechezkel 40–43 · Rambam, Beis HaBechirah 1:4', he: 'יחזקאל מ׳–מ״ג · רמב״ם בית הבחירה א׳, ד׳' },
         sourceId: 'har_habayis',
         glide: [
-          { t: 0, pos: [218, 10, 32], target: [184, 7, 10], fov: 50 },
-          { t: 11, pos: [198, 14, 38], target: [130, 16, 4], fov: 48 },
+          { t: 0, pos: [198, 9.5, 26], target: [152, 4.5, 6], fov: 50 },
+          { t: 11, pos: [176, 13.5, 30], target: [120, 14, 2], fov: 48 },
         ],
       },
       {
@@ -397,8 +401,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yechezkel 47:1–12 · Yoma 77b', he: 'יחזקאל מ״ז, א׳–י״ב · יומא ע״ז ע״ב' },
         sourceId: 'east_spring',
         glide: [
-          { t: 0, pos: [70, 8.5, 22], target: [104, 5, 4], fov: 50 },
-          { t: 10, pos: [108, 12, 26], target: [148, 5, 0], fov: 48 },
+          { t: 0, pos: [124, 8.5, 20], target: [156, 3.8, 2], fov: 50 },
+          { t: 10, pos: [148, 11.0, 22], target: [184, 4.0, 0], fov: 48 },
         ],
       },
     ],
