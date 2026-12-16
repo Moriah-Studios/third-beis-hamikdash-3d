@@ -12,16 +12,18 @@
  * Places are in amos: +X east, -Z north, +Y up. Sculpted parts are in metres.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, MIZBEACH_HAOLAH, ULAM, amah, meters } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getSequenceForEra } from '../data/sequences';
-import type { KohenGadolGarmentMode, KohenGadolPoseSpot, SequenceSceneState } from '../data/sequences';
+import { DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
+import type { KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import { tagSource } from '../engine/sourceTags';
 import { onlyFullDetail } from '../engine/visibility';
 import { GLSL_NOISE, seededRandom } from '../materials/shaders';
 import type { AtmosphereState } from '../materials/shaders';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
+import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
@@ -104,6 +106,8 @@ interface Beast {
   readonly tail: readonly Vec3[];
   readonly coat: { base: RGB; dark: RGB; pale: RGB };
   readonly beard: boolean;
+  /** Curls of wool all over, and no horns. */
+  readonly fleece?: boolean;
 }
 
 /** A young bull, about 1.35 m at the withers. */
@@ -148,11 +152,36 @@ const HE_GOAT: Beast = {
   horn: { path: [[0.024, 0.005, 0.0], [0.036, 0.07, -0.02], [0.058, 0.125, -0.07], [0.088, 0.14, -0.14], [0.115, 0.115, -0.195]], radius: 0.021 },
   ear: { size: [0.1, 0.015, 0.03], droop: 0.35 },
   tail: [[0, 0.75, -0.54], [0, 0.8, -0.585], [0, 0.82, -0.63]],
-  coat: { base: [0.105, 0.052, 0.027], dark: [0.02, 0.013, 0.01], pale: [0.34, 0.235, 0.15] },
+  coat: { base: [0.2, 0.108, 0.055], dark: [0.045, 0.028, 0.019], pale: [0.46, 0.34, 0.23] },
   beard: true,
 };
 
-interface BeastMaterials { coat: THREE.Material; horn: THREE.Material; eye: THREE.Material; wool: THREE.Material }
+/** A lamb in its first year, about 0.62 m at the withers. Bamidbar 28:3. */
+const LAMB: Beast = {
+  trunk: [
+    [0.5, -0.43, 0.01, 0.01, 0.01], [0.49, -0.405, 0.08, 0.075, 0.085], [0.47, -0.34, 0.125, 0.12, 0.135], [0.46, -0.21, 0.142, 0.14, 0.15],
+    [0.455, -0.04, 0.152, 0.145, 0.16], [0.46, 0.12, 0.146, 0.15, 0.155], [0.48, 0.23, 0.12, 0.14, 0.15], [0.55, 0.315, 0.088, 0.105, 0.13],
+    [0.635, 0.365, 0.066, 0.075, 0.095], [0.7, 0.4, 0.05, 0.055, 0.065], [0.725, 0.42, 0.01, 0.01, 0.01],
+  ],
+  poll: [0, 0.765, 0.395], yaw: 0.25, pitch: 0.7,
+  face: {
+    length: 0.2,
+    wide: [[0, 0.04], [0.15, 0.052], [0.36, 0.05], [0.62, 0.034], [0.85, 0.029], [0.95, 0.025], [1, 0.014]],
+    deep: [[0, 0.042], [0.18, 0.06], [0.38, 0.06], [0.62, 0.042], [0.85, 0.032], [0.95, 0.027], [1, 0.015]],
+  },
+  fore: [[0.05, 0.47, 0.17, 0.07], [0.075, 0.33, 0.185, 0.045], [0.078, 0.235, 0.195, 0.026], [0.078, 0.185, 0.198, 0.027], [0.077, 0.12, 0.195, 0.018], [0.077, 0.065, 0.193, 0.022], [0.078, 0.035, 0.2, 0.021]],
+  hind: [[0.035, 0.48, -0.27, 0.09], [0.072, 0.38, -0.25, 0.07], [0.084, 0.295, -0.295, 0.04], [0.08, 0.225, -0.35, 0.027], [0.078, 0.135, -0.345, 0.019], [0.078, 0.065, -0.33, 0.023], [0.079, 0.035, -0.322, 0.021]],
+  hoof: 0.026,
+  horn: { path: [[0, 0, 0], [0, 0, 0.001]], radius: 0 },
+  ear: { size: [0.085, 0.014, 0.028], droop: 0.55 },
+  tail: [[0, 0.54, -0.41], [0, 0.5, -0.45], [0, 0.4, -0.46], [0, 0.31, -0.445]],
+  coat: { base: [0.66, 0.59, 0.47], dark: [0.42, 0.35, 0.26], pale: [0.78, 0.73, 0.62] },
+  beard: false,
+  fleece: true,
+};
+
+/** Horn also covers the hooves and the eyes, so that a beast needs two or three meshes. */
+interface BeastMaterials { coat: THREE.Material; horn: THREE.Material; wool: THREE.Material }
 
 /** Looks towards +Z, with its feet on y = 0. `wool`: the crimson strip on the head of the goat that is sent away. */
 function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed: number, wool = false): THREE.Group {
@@ -161,6 +190,9 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
   const rand = seededRandom(seed);
   const phase = rand() * 40;
   const { base, dark, pale } = spec.coat;
+  const fleece = spec.fleece ?? false;
+  // Tight curls, as a share of the radius.
+  const curl = (a: number, b: number): number => (fleece ? 1 + 0.045 * Math.sin(a * 34 + 2.2 * Math.sin(b * 19)) * Math.sin(b * 41 + 1.7 * Math.sin(a * 13)) : 1);
   // Broad patches, with fine streaks for the lie of the hair.
   const coat = (x: number, y: number, z: number, shade: number, light: number): RGB => {
     const patch = 0.5 + 0.25 * Math.sin(z * 6.1 + phase) * Math.cos(y * 7.3 + x * 4) + 0.14 * Math.sin(z * 17 + y * 11 + phase);
@@ -176,7 +208,7 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
   const follow = (k: number) => curve(spec.trunk.map((s, i) => [i / (n - 1), s[k]!] as const));
   const [cy, cz, wide, up, down] = [0, 1, 2, 3, 4].map(follow) as [ReturnType<typeof follow>, ReturnType<typeof follow>, ReturnType<typeof follow>, ReturnType<typeof follow>, ReturnType<typeof follow>];
   const size = spec.trunk.reduce((m, s) => Math.max(m, s[2]), 0);
-  const [rows, cols] = [88, 56];
+  const [rows, cols] = fleece ? [132, 96] : [88, 56];
   skin.grid(rows, cols, (i, j, o) => {
     const t = i / rows;
     const a = (j / cols) * Math.PI * 2;
@@ -186,15 +218,17 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
     const slope = t > 0.62 ? Math.atan2(cy(Math.min(1, t + d)) - cy(t - d), cz(Math.min(1, t + d)) - cz(t - d)) * smoothstep(t, 0.62, 0.8) * 0.8 : 0;
     const tall = c > 0 ? up(t) : down(t);
     const z = cz(t);
+    const woolly = curl(a, t * 3.2);
     // The belly is round, the back narrows to the spine.
     const narrow = c > 0 ? 1 - 0.26 * c ** 3 : 1 - 0.1 * c * c;
     const muscle = 1 + 0.07 * Math.exp(-(((t - 0.22) / 0.1) ** 2)) * Math.max(0, 1 - Math.abs(c - 0.1)) + 0.07 * Math.exp(-(((t - 0.58) / 0.08) ** 2)) * Math.max(0, 1 - Math.abs(c + 0.1))
       + 0.008 * Math.sin(z * 70) * Math.exp(-(((t - 0.44) / 0.09) ** 2)) * Math.max(0, 1 - Math.abs(c) * 1.4);
-    o.x = s * wide(t) * narrow * muscle;
-    o.y = cy(t) + c * tall * Math.cos(slope);
+    o.x = s * wide(t) * narrow * muscle * woolly;
+    o.y = cy(t) + c * tall * Math.cos(slope) * woolly;
     o.z = z - c * tall * Math.sin(slope);
     const colour = coat(o.x, o.y, o.z, 0.25 * smoothstep(t, 0.6, 0.95) + 0.5 * smoothstep(c, 0.55, 1), 0.3 * smoothstep(-c, 0.5, 1));
-    [o.r, o.g, o.b] = colour;
+    const shade = fleece ? 0.55 + 0.45 * smoothstep(woolly, 0.965, 1.02) : 1;
+    [o.r, o.g, o.b] = [colour[0] * shade, colour[1] * shade, colour[2] * shade];
     o.u = j / cols * 3; o.v = t * 4;
   }, { closed: true });
 
@@ -220,9 +254,9 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
     }
   }
   const tail = spline(spec.tail.map((p) => v3(...p)), 26);
-  const thin = size * 0.085;
+  const thin = size * (fleece ? 0.17 : 0.085);
   skin.tube(tail, (t) => thin * (1.25 - 0.6 * t) * (spec.beard ? 1.25 : 1), 10, { color: (t) => coat(0, 1 - t, 0, 0.2 + 0.5 * t, 0), domeEnd: true });
-  if (!spec.beard) {
+  if (!spec.beard && !fleece) {
     const tip = tail.at(-1)!;
     for (let i = 0; i < 16; i++) {
       const [a, r] = [i * 2.4, 0.03 * Math.sqrt(i / 16)];
@@ -233,10 +267,8 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
 
   // Head, built along +Z from the poll, then turned into place.
   const head = new THREE.Group();
-  head.name = `${name}: head`;
   head.position.set(...spec.poll);
   head.rotation.set(spec.pitch, spec.yaw, 0, 'YXZ');
-  group.add(head);
   const face = new Sculpt();
   const { length } = spec.face;
   const [faceWide, faceDeep] = [curve(spec.face.wide), curve(spec.face.deep)];
@@ -261,21 +293,19 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
     const colour = coat(o.x, o.y, o.z, 0.45 - 0.3 * Math.exp(-(((t - 0.32) / 0.12) ** 2)), 0.6 * ringed);
     [o.r, o.g, o.b] = [lerp(colour[0], 0.022, nose), lerp(colour[1], 0.016, nose), lerp(colour[2], 0.015, nose)];
   }, { closed: true });
-  const eyes = new Sculpt();
   const horns = new Sculpt();
   for (const s of signs) {
     const t = 0.36;
     const [ex, ey] = [faceWide(t) * 0.93, -w0 * 0.55 + faceDeep(t) * 0.42];
     const r = w0 * 0.17;
-    eyes.blob(place(s * ex, ey, t * length, r * 0.72, r, r * 1.15), 18, [0.012, 0.007, 0.004]);
+    horns.blob(place(s * ex, ey, t * length, r * 0.72, r, r * 1.15), 18, [0.012, 0.007, 0.004]);
     for (const lid of signs) {
       face.tube(spline([v3(s * ex * 0.97, ey, t * length - r * 1.65), v3(s * (ex + r * 0.5), ey + lid * r * 0.92, t * length - r * 0.2), v3(s * ex * 0.97, ey - r * 0.1, t * length + r * 1.75)], 12),
         () => r * 0.27, 7, { color: () => [dark[0] * 0.8, dark[1] * 0.8, dark[2] * 0.8] });
     }
-    eyes.blob(place(s * faceWide(0.95) * 0.5, -w0 * 0.55 + faceDeep(0.95) * 0.5, length * 0.962, w0 * 0.1, w0 * 0.07, w0 * 0.06), 10, [0.004, 0.003, 0.003]);
-    const path = spline(spec.horn.path.map(([x, y, z]) => v3(s * x, y, z)), 30);
+    horns.blob(place(s * faceWide(0.95) * 0.5, -w0 * 0.55 + faceDeep(0.95) * 0.5, length * 0.962, w0 * 0.1, w0 * 0.07, w0 * 0.06), 10, [0.004, 0.003, 0.003]);
     const thick = spec.horn.radius;
-    horns.tube(path, (u) => thick * (1 - 0.86 * u ** 1.3) * (1 + 0.045 * Math.sin(u * 62) * (1 - u)), 16, {
+    if (thick) horns.tube(spline(spec.horn.path.map(([x, y, z]) => v3(s * x, y, z)), 30), (u) => thick * (1 - 0.86 * u ** 1.3) * (1 + 0.045 * Math.sin(u * 62) * (1 - u)), 16, {
       domeEnd: true,
       color: (u) => {
         const k = smoothstep(u, 0.45, 0.95);
@@ -299,7 +329,7 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
     }, { closed: true });
   }
   // Curls of hair on the brow of the bull, and the beard of the goat.
-  const locks = spec.beard ? 22 : 44;
+  const locks = spec.beard ? 22 : fleece ? 60 : 44;
   for (let i = 0; i < locks; i++) {
     const a = i * 2.4;
     const r = Math.sqrt(i / locks);
@@ -317,29 +347,36 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
     }
   }
   if (wool) {
-    // Tied between the horns, with two loose ends.
+    // A skein wound between the horns (Yoma 4:2), knotted on the brow, with two long ends that can be seen across the court.
     const y = 0.026;
     const x = spec.horn.path[1]![0];
-    for (let k = 0; k < 3; k++) {
-      red.tube(spline([v3(-x, y + k * 0.011, -0.016), v3(-x * 0.4, y + 0.012 + k * 0.009, 0.014), v3(x * 0.4, y + 0.012 + k * 0.009, 0.014), v3(x, y + k * 0.011, -0.016)], 16), () => 0.0078, 8, { color: () => [1, 1, 1] });
+    for (let k = 0; k < 5; k++) {
+      red.tube(spline([v3(-x * 1.15, y + k * 0.013, -0.02), v3(-x * 0.5, y + 0.016 + k * 0.011, 0.018), v3(x * 0.5, y + 0.016 + k * 0.011, 0.018), v3(x * 1.15, y + k * 0.013, -0.02)], 18), () => 0.0098, 9);
     }
-    red.blob(place(0, y + 0.024, 0.022, 0.019, 0.016, 0.014), 12);
-    for (const s of signs) red.tube(spline([v3(0, y + 0.02, 0.028), v3(s * 0.024, y - 0.004, 0.056), v3(s * 0.032, y - 0.02, 0.1)], 10), () => 0.0065, 7, { domeEnd: true });
+    for (const s of signs) {
+      // Two turns around each horn.
+      for (let k = 0; k < 3; k++) {
+        red.tube(Array.from({ length: 19 }, (_, i) => v3(s * x * 1.1 + Math.cos((i / 18) * Math.PI * 2) * 0.026, y + 0.004 + k * 0.016, -0.018 + Math.sin((i / 18) * Math.PI * 2) * 0.026)), () => 0.0085, 8);
+      }
+      const ends = [v3(0, y + 0.036, 0.03), v3(s * 0.034, y + 0.016, 0.078), v3(s * 0.062, y - 0.05, 0.1), v3(s * 0.074, y - 0.15, 0.098), v3(s * 0.066, y - 0.24, 0.112)];
+      red.tube(spline(ends, 30), (t, a) => (0.0085 + 0.011 * t) * (1 - 0.62 * Math.abs(Math.sin(a)) * Math.min(1, t * 3)), 12, { domeEnd: true });
+    }
+    red.blob(place(0, y + 0.036, 0.034, 0.027, 0.023, 0.02), 14);
   }
 
-  const add = (parent: THREE.Object3D, part: string, sculpt: Sculpt, material: THREE.Material): void => {
-    if (sculpt.empty) return;
-    const mesh = new THREE.Mesh(sculpt.build(), material);
+  // The head is joined to the body, so that each material needs one mesh.
+  head.updateMatrix();
+  const add = (part: string, ofBody: Sculpt | null, ofHead: Sculpt, material: THREE.Material): void => {
+    const parts = [ofBody?.build(), ofHead.empty ? undefined : ofHead.build().applyMatrix4(head.matrix)].filter((g) => g !== undefined);
+    if (!parts.length) return;
+    const mesh = new THREE.Mesh(mergeGeometries(parts), material);
     mesh.name = `${name}: ${part}`;
     mesh.castShadow = mesh.receiveShadow = true;
-    parent.add(mesh);
+    group.add(mesh);
   };
-  add(group, 'body', skin, materials.coat);
-  add(group, 'hooves', horn, materials.horn);
-  add(head, 'face', face, materials.coat);
-  add(head, 'horns', horns, materials.horn);
-  add(head, 'eyes', eyes, materials.eye);
-  add(head, 'crimson wool', red, materials.wool);
+  add('hide', skin, face, materials.coat);
+  add('horns, hooves and eyes', horn, horns, materials.horn);
+  add('crimson wool', null, red, materials.wool);
   return tagSource(group, 'beis_hamitbachayim');
 }
 
@@ -347,8 +384,8 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
 // The lots. Yoma 3:9, 4:1.
 // ---------------------------------------------------------------------------
 
-/** Letters cut into burnished gold. */
-function engravedGold(text: string): THREE.MeshStandardMaterial {
+/** Letters cut into burnished gold, or into boxwood as before the days of Ben Gamla. Yoma 3:9. */
+function engraved(text: string, gold: boolean): THREE.MeshStandardMaterial {
   const [w, h] = [768, 448];
   const canvas = () => Object.assign(document.createElement('canvas'), { width: w, height: h });
   const [colour, relief] = [canvas(), canvas()];
@@ -358,11 +395,22 @@ function engravedGold(text: string): THREE.MeshStandardMaterial {
   const bumpMap = new THREE.CanvasTexture(relief);
   bumpMap.anisotropy = 8;
   const font = '"Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
+  const tones = gold ? ['#e2ad3f', '#4a2505', '#a36a17'] as const : ['#c9a163', '#3a1f0c', '#8a6231'] as const;
   const draw = (): void => {
-    for (const [target, ground, ink, edge] of [[colour, '#e2ad3f', '#4a2505', '#a36a17'], [relief, '#c0c0c0', '#202020', '#505050']] as const) {
+    for (const [target, ground, ink, edge] of [[colour, ...tones], [relief, '#c0c0c0', '#202020', '#505050']] as const) {
       const c = target.getContext('2d')!;
       c.fillStyle = ground;
       c.fillRect(0, 0, w, h);
+      if (!gold) {
+        // The grain of the wood.
+        c.lineWidth = 2;
+        c.strokeStyle = target === colour ? 'rgba(112, 74, 34, 0.28)' : 'rgba(120, 120, 120, 0.5)';
+        for (let i = 0; i < 46; i++) {
+          c.beginPath();
+          for (let x = 0; x <= w; x += 32) c.lineTo(x, i * 10 + 7 * Math.sin(i * 1.7 + x * 0.006) + 3 * Math.sin(i * 4.1 + x * 0.013));
+          c.stroke();
+        }
+      }
       c.strokeStyle = edge;
       c.lineWidth = 10;
       c.strokeRect(30, 30, w - 60, h - 60);
@@ -380,11 +428,11 @@ function engravedGold(text: string): THREE.MeshStandardMaterial {
   draw();
   // Draw again once the Hebrew font of the page has arrived.
   document.fonts?.load(`700 250px ${font}`, text).then(draw, () => undefined);
-  return new THREE.MeshStandardMaterial({ name: `goral ${text}`, map, bumpMap, bumpScale: 2.4, metalness: 0.92, roughness: 0.27 });
+  return new THREE.MeshStandardMaterial({ name: `goral ${text}`, map, bumpMap, bumpScale: 2.4, metalness: gold ? 0.92 : 0, roughness: gold ? 0.27 : 0.55 });
 }
 
 /** The box for the lots on its stand, with both lots on view at its foot. */
-function buildKalpi(materials: MaterialLibrary, wool: THREE.Material): THREE.Group {
+function buildKalpi(materials: MaterialLibrary, wool: THREE.Material, linen: THREE.Material): THREE.Group {
   const { workshop: w, finish } = createWorkshop(materials, 'kalpi_lottery');
   const { m } = w;
   const [cedar, gold] = [m.lebanonCedar, m.pureGold];
@@ -450,23 +498,21 @@ function buildKalpi(materials: MaterialLibrary, wool: THREE.Material): THREE.Gro
   const lots = tagSource(new THREE.Group(), 'kohen_gadol');
   lots.name = 'Goralos';
   lots.position.set(...meters([KALPI[0], KALPI[1] + top, KALPI[2] + 0.66]));
+  const tilt = (x: number) => new THREE.Matrix4().makeRotationX(-0.32).setPosition(x, 0.078, 0.055);
+  const plates: THREE.BufferGeometry[] = [];
   for (const [text, side] of [['לה׳', 1], ['לעזאזל', -1]] as const) {
-    const lot = new THREE.Group();
-    lot.name = `Goral ${text}`;
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.128, 0.011), materials.pureGold);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.205, 0.118), engravedGold(text));
-    face.position.z = 0.0062;
-    lot.add(plate, face);
-    lot.position.set(side * 0.125, 0.06, 0.055);
-    lot.rotation.x = -0.32;
-    for (const mesh of [plate, face]) mesh.receiveShadow = true;
-    plate.castShadow = true;
-    lots.add(lot);
+    plates.push(new THREE.BoxGeometry(0.28, 0.166, 0.013).applyMatrix4(tilt(side * 0.162)));
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.268, 0.154).translate(0, 0, 0.0074).applyMatrix4(tilt(side * 0.162)), engraved(text, true));
+    face.name = `Goral ${text}`;
+    face.receiveShadow = true;
+    lots.add(face);
   }
-  const rest = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.018, 0.05), materials.lebanonCedar);
-  rest.position.set(0, 0.006, 0.088);
-  rest.castShadow = rest.receiveShadow = true;
-  lots.add(rest);
+  const plate = new THREE.Mesh(mergeGeometries(plates), materials.pureGold);
+  plate.name = 'Goralos: plates';
+  const rest = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.022, 0.05).translate(0, 0.0115, 0.098), materials.lebanonCedar);
+  rest.name = 'Goralos: rest';
+  for (const mesh of [plate, rest]) mesh.castShadow = mesh.receiveShadow = true;
+  lots.add(plate, rest);
   built.add(lots);
 
   // A crimson ribbon around the box, with a bow on the side of the lots.
@@ -498,6 +544,29 @@ function buildKalpi(materials: MaterialLibrary, wool: THREE.Material): THREE.Gro
   tied.position.set(...meters([KALPI[0], KALPI[1] + top, KALPI[2] - 0.12]));
   tied.castShadow = tied.receiveShadow = true;
   built.add(tied);
+
+  // A linen cloth over the table. It hangs in soft folds down the two long sides.
+  const cloth = new Sculpt();
+  const [reach, length, height] = [0.72 * AMAH, 0.88 * AMAH, top * AMAH];
+  cloth.grid(90, 64, (i, j, o) => {
+    const along = (i / 90) * 2 - 1;
+    const across = (j / 64) * 2 - 1;
+    const side = Math.sign(across);
+    const drop = Math.max(0, Math.abs(across) - 0.5) / 0.5;
+    const fall = drop * (0.27 + 0.02 * Math.cos(along * 9));
+    const fold = smoothstep(drop, 0.05, 1) * (0.011 * Math.sin(along * 21 + side) + 0.006 * Math.sin(along * 47));
+    o.x = side * (Math.min(1, Math.abs(across) / 0.5) * reach + (drop > 0 ? 0.004 + fold + 0.012 * drop : 0));
+    o.y = height + 0.0035 - fall;
+    o.z = along * length;
+    o.u = along * 4; o.v = across * 4;
+    // A woven border of techeiles near the hem.
+    if (drop > 0.76 && drop < 0.86) { o.r = 0.07; o.g = 0.13; o.b = 0.36; }
+  }, { outward: v3(0, 1, 0) });
+  const cover = new THREE.Mesh(cloth.build(), linen);
+  cover.name = 'Kalpi cloth';
+  cover.position.set(...meters(KALPI));
+  cover.castShadow = cover.receiveShadow = true;
+  built.add(cover);
   return built;
 }
 
@@ -524,28 +593,29 @@ interface ThreadPlace { jamb: number; front: number; hook: number }
 
 /**
  * A broad strip of wool tied to both jambs of the Ulam. It hangs low in the opening of forty amos,
- * where everyone in the Azarah can see it.
+ * where everyone in the Azarah can see it. `update` writes into the buffers of one mesh and allocates nothing.
  */
 function buildCrimsonThread(materials: MaterialLibrary, { jamb, front, hook }: ThreadPlace): { group: THREE.Group; update: (elapsed: number) => void; whiten: (share: number) => void } {
   const group = tagSource(new THREE.Group(), 'four_sacred_dyes');
   group.name = 'lashon_shel_zehoris';
   const wool = woolMaterial(materials, 'lashon shel zehoris', false);
   const [dip, fall] = [3.1, 7.4];
-  interface Strip { mesh: THREE.Mesh; rows: number; cols: number; point: (u: number, v: number, t: number) => Vec3 }
+  /** Writes the place of a point into `at`, in amos. */
+  const at = { x: 0, y: 0, z: 0 };
+  interface Strip { rows: number; cols: number; first: number; point: (u: number, v: number, t: number) => void }
   const strips: Strip[] = [];
-  const add = (name: string, rows: number, cols: number, length: number, width: number, point: Strip['point']): void => {
+  const parts: THREE.BufferGeometry[] = [];
+  let corners = 0;
+  const add = (rows: number, cols: number, length: number, width: number, point: Strip['point']): void => {
     const geometry = new THREE.PlaneGeometry(1, 1, cols, rows);
     const uv = geometry.getAttribute('uv');
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * amah(width) * 2, uv.getY(i) * amah(length) * 2);
-    const mesh = new THREE.Mesh(geometry, wool);
-    mesh.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    // It sways, so its box is given with room to spare.
-    group.add(mesh);
-    strips.push({ mesh, rows, cols, point });
+    strips.push({ rows, cols, first: corners, point });
+    parts.push(geometry);
+    corners += uv.count;
   };
   // Swag from jamb to jamb. Gathered at the hooks, it opens into soft folds between them.
-  add('swag', 120, 20, 2 * jamb + 1.1, 1.5, (u, v, t) => {
+  add(120, 20, 2 * jamb + 1.1, 1.5, (u, v, t) => {
     const s = u * 2 - 1;
     const open = Math.sqrt(Math.max(0, 1 - s ** 6));
     const breeze = Math.cos((s * Math.PI) / 2);
@@ -554,17 +624,23 @@ function buildCrimsonThread(materials: MaterialLibrary, { jamb, front, hook }: T
     const ripple = breeze * 0.05 * Math.sin(s * 15 - t * 2.1) * (0.4 + v);
     const w = 0.16 + 0.62 * open;
     const fold = 0.12 * open * Math.sin(v * 5.6 + s * 0.8) + 0.03 * Math.sin(v * 17 + s * 5);
-    return [front + 0.14 + sway + fold + ripple, hook - dip * (1 - s * s) - v * w * (1 + 0.1 * breeze) + 0.05 * breeze * Math.sin(t * 1.1 + s * 2), s * jamb];
+    at.x = front + 0.14 + sway + fold + ripple;
+    at.y = hook - dip * (1 - s * s) - v * w * (1 + 0.1 * breeze) + 0.05 * breeze * Math.sin(t * 1.1 + s * 2);
+    at.z = s * jamb;
   });
+  const hooks: THREE.BufferGeometry[] = [];
+  const knots: THREE.BufferGeometry[] = [];
   for (const side of signs) {
     // A loose end down each jamb, cut in a swallowtail.
-    add(`tail ${side}`, 60, 14, fall, 1, (u, v, t) => {
+    add(60, 14, fall, 1, (u, v, t) => {
       const loose = u * u;
       const w = lerp(0.13, 0.46, Math.sqrt(u));
       const cut = u > 0.9 ? (1 - Math.abs(v)) * 0.7 * ((u - 0.9) / 0.1) : 0;
       const swing = loose * (0.24 * Math.sin(t * 0.95 + side) + 0.09 * Math.sin(t * 2.3 + u * 5 + side));
       const fold = 0.1 * Math.sin(v * 4.6 + u * 2.4) * Math.sqrt(u) + 0.04 * loose * Math.sin(u * 14 - t * 2.4);
-      return [front + 0.2 + fold + Math.abs(swing) * 0.6, hook - 0.1 - u * fall + cut, side * jamb + v * w + swing * 0.8];
+      at.x = front + 0.2 + fold + Math.abs(swing) * 0.6;
+      at.y = hook - 0.1 - u * fall + cut;
+      at.z = side * jamb + v * w + swing * 0.8;
     });
     // Knot and golden hook.
     const knot = new Sculpt();
@@ -577,27 +653,55 @@ function buildCrimsonThread(materials: MaterialLibrary, { jamb, front, hook }: T
       });
       knot.tube(loop, () => amah(0.085), 10);
     }
-    const tied = new THREE.Mesh(knot.build(), wool);
-    tied.name = 'knot';
-    tied.position.set(...meters([front + 0.2, hook - 0.08, side * jamb]));
-    const hookRing = new THREE.Mesh(new THREE.TorusGeometry(amah(0.34), amah(0.05), 14, 40), materials.pureGold);
-    hookRing.name = 'hook';
-    hookRing.rotation.y = Math.PI / 2;
-    hookRing.position.set(...meters([front + 0.04, hook + 0.1, side * jamb]));
-    for (const mesh of [tied, hookRing]) mesh.castShadow = mesh.receiveShadow = true;
-    group.add(tied, hookRing);
+    const tied = knot.build();
+    tied.deleteAttribute('color');
+    knots.push(tied.translate(...meters([front + 0.2, hook - 0.08, side * jamb])));
+    hooks.push(new THREE.TorusGeometry(amah(0.34), amah(0.05), 14, 40).rotateY(Math.PI / 2).translate(...meters([front + 0.04, hook + 0.1, side * jamb])));
   }
-  group.userData.worldBounds = new THREE.Box3(v3(...meters([front - 1, hook - fall - 1, -jamb - 1.5])), v3(...meters([front + 2, hook + 1.5, jamb + 1.5])));
+  // All the wool is one mesh. The strips come first, so that their corners can be found by number.
+  const cloth = new THREE.Mesh(mergeGeometries([...parts, ...knots]), wool);
+  cloth.name = 'crimson wool';
+  const gold = new THREE.Mesh(mergeGeometries(hooks), materials.pureGold);
+  gold.name = 'hooks';
+  for (const mesh of [cloth, gold]) {
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  // It sways, so its bounds are given once with room to spare.
+  const bounds = new THREE.Box3(v3(...meters([front - 1, hook - fall - 1, -jamb - 1.5])), v3(...meters([front + 2, hook + 1.5, jamb + 1.5])));
+  group.userData.worldBounds = bounds;
+  cloth.geometry.boundingBox = bounds;
+  cloth.geometry.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+  const position = cloth.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const normal = cloth.geometry.getAttribute('normal') as THREE.BufferAttribute;
+  const [p, n] = [position.array as Float32Array, normal.array as Float32Array];
   const update = (elapsed: number): void => {
-    for (const { mesh, rows, cols, point } of strips) {
-      const position = mesh.geometry.getAttribute('position');
-      for (let i = 0, k = 0; i <= rows; i++) {
-        for (let j = 0; j <= cols; j++, k++) position.setXYZ(k, ...meters(point(i / rows, (j / cols) * 2 - 1, elapsed)));
+    for (let s = 0; s < strips.length; s++) {
+      const { rows, cols, first, point } = strips[s]!;
+      const w = cols + 1;
+      for (let i = 0, k = first * 3; i <= rows; i++) {
+        for (let j = 0; j <= cols; j++, k += 3) {
+          point(i / rows, (j / cols) * 2 - 1, elapsed);
+          p[k] = at.x * AMAH; p[k + 1] = at.y * AMAH; p[k + 2] = at.z * AMAH;
+        }
       }
-      position.needsUpdate = true;
-      mesh.geometry.computeVertexNormals();
-      mesh.geometry.computeBoundingSphere();
+      // Normals from the neighbours along both edges of the cloth.
+      for (let i = 0; i <= rows; i++) {
+        for (let j = 0; j <= cols; j++) {
+          const k = (first + i * w + j) * 3;
+          const a = (first + Math.min(rows, i + 1) * w + j) * 3;
+          const b = (first + Math.max(0, i - 1) * w + j) * 3;
+          const c = (first + i * w + Math.min(cols, j + 1)) * 3;
+          const d = (first + i * w + Math.max(0, j - 1)) * 3;
+          const x1 = p[a]! - p[b]!, y1 = p[a + 1]! - p[b + 1]!, z1 = p[a + 2]! - p[b + 2]!;
+          const x2 = p[c]! - p[d]!, y2 = p[c + 1]! - p[d + 1]!, z2 = p[c + 2]! - p[d + 2]!;
+          const x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2;
+          const l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+          n[k] = x * l; n[k + 1] = y * l; n[k + 2] = z * l;
+        }
+      }
     }
+    position.needsUpdate = normal.needsUpdate = true;
   };
   const whiten = (share: number): void => {
     wool.color.copy(CRIMSON).lerp(SNOW, share);
@@ -752,44 +856,538 @@ function buildHolyCloud(source: Vec3, { low, high }: HolyRoom): { group: THREE.G
 }
 
 // ---------------------------------------------------------------------------
-// The golden fire-pan on the Even HaShtiyah. Yoma 5:2.
+// The vessels of each stage
 // ---------------------------------------------------------------------------
 
-/** A pan with a long handle towards +X, full of live coals with Ketores on them. Its base is at the origin. */
-function buildMachtah(materials: MaterialLibrary): THREE.Group {
-  const pan = tagSource(new THREE.Group(), 'avodah_ketores');
-  pan.name = 'machtah_even_hashtiyah';
-  const gold = new Sculpt();
-  gold.turned([[0.001, 0.012], [0.05, 0.012], [0.056, 0], [0.066, 0.002], [0.07, 0.014], [0.1, 0.024], [0.122, 0.05], [0.128, 0.076], [0.136, 0.082], [0.135, 0.09], [0.126, 0.09], [0.119, 0.078], [0.112, 0.052], [0.092, 0.032], [0.001, 0.028]], 48, new THREE.Matrix4());
-  gold.tube(spline([v3(0.124, 0.066, 0), v3(0.2, 0.088, 0), v3(0.34, 0.092, 0), v3(0.47, 0.082, 0)], 26), (t, a) => (0.011 + 0.003 * Math.sin(t * Math.PI)) * (1 + 0.25 * Math.cos(a) ** 2), 12, { domeEnd: true });
-  for (const x of [0.185, 0.45]) gold.blob(place(x, x < 0.3 ? 0.086 : 0.084, 0, 0.01, 0.019, 0.019), 14);
+interface RiteMaterials {
+  gold: THREE.Material; silver: THREE.Material; bronze: THREE.Material;
+  cedar: THREE.Material; marble: THREE.Material; blue: THREE.Material;
+  /** White cloth. Both sides are drawn. */
+  linen: THREE.Material;
+  /** Ash, Ketores and wicks, in the colours of their corners. */
+  matter: THREE.Material;
+  /** Coals. Red in a corner is its heat and green is the ash on it. */
+  ember: THREE.Material;
+  /** Wine, blood, oil and water, in the colours of their corners. */
+  liquid: THREE.Material;
+}
+
+function riteMaterials(materials: MaterialLibrary): RiteMaterials {
+  const weave = materials.tashbetzLinen;
+  const ember = new THREE.MeshStandardMaterial({ name: 'machtah coals', vertexColors: true, roughness: 0.95, emissive: 0xff4208, emissiveIntensity: 2.2 });
+  ember.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = mix( vec3( 0.022, 0.018, 0.016 ), vec3( 0.34, 0.315, 0.29 ), vColor.g );')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.r * vColor.r * vec3( 1.0, 0.45 + 1.1 * vColor.r, 1.0 );');
+  };
+  ember.customProgramCacheKey = () => 'machtah-coals';
+  return {
+    gold: materials.pureGold, silver: materials.silverVessel, bronze: materials.corinthianBronze,
+    cedar: materials.lebanonCedar, marble: materials.avneiShish, blue: materials.avneiKachal,
+    linen: new THREE.MeshPhysicalMaterial({
+      name: 'bleached linen', vertexColors: true, color: 0xf3eee2, normalMap: weave.normalMap, normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.88, sheen: 0.3, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xfff6e4), side: THREE.DoubleSide,
+    }),
+    matter: new THREE.MeshStandardMaterial({ name: 'ash and incense', vertexColors: true, roughness: 0.96 }),
+    ember,
+    liquid: new THREE.MeshPhysicalMaterial({ name: 'wine, blood and water', vertexColors: true, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04 }),
+  };
+}
+
+const WINE: RGB = [0.16, 0.006, 0.018];
+const BLOOD: RGB = [0.2, 0.004, 0.004];
+const WATER: RGB = [0.16, 0.29, 0.32];
+
+/** Collects the parts of one scene and joins them to one mesh for each material. In metres. */
+class Prop {
+  private readonly parts = new Map<THREE.Material, { source: Sculpt | THREE.BufferGeometry; frame: THREE.Matrix4 }[]>();
+  private frame = new THREE.Matrix4();
+
+  /** Build `fn` in a local frame, turned by `turn` about the vertical and scaled by `size`. */
+  within(x: number, y: number, z: number, fn: () => void, turn = 0, size = 1): void {
+    const before = this.frame;
+    this.frame = before.clone().multiply(new THREE.Matrix4().makeRotationY(turn).scale(v3(size, size, size)).setPosition(x, y, z));
+    fn();
+    this.frame = before;
+  }
+
+  /** The same, leaning by `tilt` about the local x axis. */
+  leaning(tilt: number, fn: () => void): void {
+    const before = this.frame;
+    this.frame = before.clone().multiply(new THREE.Matrix4().makeRotationX(tilt));
+    fn();
+    this.frame = before;
+  }
+
+  private add(material: THREE.Material, source: Sculpt | THREE.BufferGeometry): void {
+    const list = this.parts.get(material);
+    if (list) list.push({ source, frame: this.frame });
+    else this.parts.set(material, [{ source, frame: this.frame }]);
+  }
+
+  of(material: THREE.Material): Sculpt {
+    const sculpt = new Sculpt();
+    this.add(material, sculpt);
+    return sculpt;
+  }
+
+  /** A block with its middle at the given point. `tile` is the size of the pattern. */
+  block(material: THREE.Material, size: Vec3, at: Vec3, tile: readonly [number, number]): void {
+    const g = applyBoxUV(new THREE.BoxGeometry(...size), tile, at);
+    const n = g.getAttribute('position').count;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Array<number>(n * 3).fill(1), 3));
+    g.setIndex(Array.from({ length: n }, (_, i) => i));
+    this.add(material, g.translate(...at));
+  }
+
+  finish(name: string, source: string): THREE.Group {
+    const group = tagSource(new THREE.Group(), source);
+    group.name = name;
+    for (const [material, list] of this.parts) {
+      const geometry = mergeGeometries(list.map((part) => (part.source instanceof Sculpt ? part.source.build() : part.source).applyMatrix4(part.frame)));
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = `${name}: ${material.name}`;
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    return group;
+  }
+}
+
+const UP = new THREE.Matrix4();
+const MARBLE_TILE = TILE_METERS.avneiShish;
+const CEDAR_TILE = TILE_METERS.lebanonCedar;
+/** A round of points, evenly spread over a disc of radius 1. */
+const spread = (i: number, n: number): readonly [number, number] => [Math.cos(i * 2.399963) * Math.sqrt((i + 0.5) / n), Math.sin(i * 2.399963) * Math.sqrt((i + 0.5) / n)];
+
+/** A broken lump of charcoal. A live one glows below and in its cracks, and the air has turned its top to ash. */
+function coal(coals: Sculpt, rand: () => number, x: number, y: number, z: number, size: number, live: boolean): void {
+  const [turn, a1, a2, a3] = [rand() * 6.28, rand() * 6.28, rand() * 6.28, rand() * 6.28];
+  const [wide, deep, high] = [0.95 + 0.45 * rand(), 0.75 + 0.3 * rand(), 0.6 + 0.25 * rand()];
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  coals.grid(6, 9, (i, j, o) => {
+    const [t, a] = [(i / 6) * Math.PI, (j / 9) * Math.PI * 2];
+    const ring = i === 0 || i === 6 ? 0 : Math.sin(t);
+    const up = Math.cos(t);
+    const broken = ring * (0.2 * Math.sin(a * 2 + a1 + up * 2) + 0.13 * Math.sin(a * 4 + a2 - up * 3));
+    const reach = 1 + broken;
+    const [u, w] = [Math.sin(a) * ring * reach * wide, Math.cos(a) * ring * reach * deep];
+    o.x = x + size * (u * cos + w * sin);
+    o.y = y + size * high * up * (1 + 0.4 * broken);
+    o.z = z + size * (w * cos - u * sin);
+    const crack = ring * Math.max(0, Math.sin(a * 3 + a3 + up * 4)) ** 3;
+    o.r = live ? Math.min(1, Math.max(0.03, 0.42 - 0.62 * up + 0.55 * crack)) : 0;
+    o.g = Math.min(1, Math.max(0, (live ? 0.75 : 0.35) * up + 0.22 * Math.sin(a * 5 + a2) * ring)) * (1 - 0.7 * crack);
+    o.b = 0;
+  }, { closed: true });
+}
+
+/** A fire-pan with a long handle towards +X. Its base is at the origin. The pan of Yom Kippur is of red gold and light. Yoma 4:4. */
+function firePan(p: Prop, stock: RiteMaterials, metal: THREE.Material, load: 'incense' | 'embers', seed: number): void {
+  const pan = p.of(metal);
+  pan.turned([[0.001, 0.012], [0.05, 0.012], [0.056, 0], [0.066, 0.002], [0.07, 0.014], [0.1, 0.024], [0.122, 0.05], [0.128, 0.076], [0.136, 0.082], [0.135, 0.09], [0.126, 0.09], [0.119, 0.078], [0.112, 0.052], [0.092, 0.032], [0.001, 0.028]], 48, UP);
+  pan.tube(spline([v3(0.124, 0.066, 0), v3(0.2, 0.088, 0), v3(0.34, 0.092, 0), v3(0.47, 0.082, 0)], 26), (t, a) => (0.011 + 0.003 * Math.sin(t * Math.PI)) * (1 + 0.25 * Math.cos(a) ** 2), 12, { domeEnd: true });
+  for (const x of [0.185, 0.45]) pan.blob(place(x, x < 0.3 ? 0.086 : 0.084, 0, 0.01, 0.019, 0.019), 14);
   // A foot near the end of the handle keeps the pan level.
-  gold.tube([v3(0.43, 0.084, 0), v3(0.434, 0.04, 0), v3(0.44, 0.002, 0)], (t) => 0.007 + 0.005 * t, 10);
-  const coals = new Sculpt();
-  const rand = seededRandom(502);
+  pan.tube([v3(0.43, 0.084, 0), v3(0.434, 0.04, 0), v3(0.44, 0.002, 0)], (t) => 0.007 + 0.005 * t, 10);
+  const coals = p.of(stock.ember);
+  const dust = p.of(stock.matter);
+  const rand = seededRandom(seed);
   for (let i = 0; i < 46; i++) {
-    const a = i * 2.399963;
-    const r = 0.1 * Math.sqrt((i + 0.5) / 46);
+    const [x, z] = spread(i, 46);
+    const r = 0.1 * Math.hypot(x, z);
     const size = 0.013 + 0.009 * rand();
-    coals.blob(place(Math.cos(a) * r, 0.056 + 0.03 * (1 - r * 9) + 0.008 * rand(), Math.sin(a) * r, size, size * 0.75, size * (0.8 + 0.5 * rand())), 7);
+    coal(coals, rand, x * 0.1, 0.056 + 0.03 * (1 - r * 9) + 0.008 * rand(), z * 0.1, size, load === 'incense' || i % 4 !== 0);
   }
-  const incense = new Sculpt();
-  for (let i = 0; i < 60; i++) {
-    const a = i * 2.4;
-    const r = 0.05 * Math.sqrt(i / 60);
-    incense.blob(place(Math.cos(a) * r, 0.098 - r * 0.35, Math.sin(a) * r, 0.006, 0.004, 0.006), 6);
+  if (load !== 'incense') return;
+  // "He heaps the incense on the coals." Yoma 5:1.
+  for (let i = 0; i < 110; i++) {
+    const [x, z] = spread(i, 110);
+    const r = Math.hypot(x, z);
+    const tone = 0.75 + 0.5 * rand();
+    dust.blob(place(x * 0.058, 0.094 + 0.018 * (1 - r), z * 0.058, 0.006, 0.0045, 0.006), 6, [0.3 * tone, 0.17 * tone, 0.075 * tone]);
   }
-  for (const [name, sculpt, material] of [
-    ['gold', gold, materials.pureGold],
-    ['coals', coals, new THREE.MeshStandardMaterial({ name: 'machtah coals', color: 0x1c0d08, roughness: 0.95, emissive: 0xff4a12, emissiveIntensity: 1.5 })],
-    ['ketores', incense, new THREE.MeshStandardMaterial({ name: 'machtah ketores', color: 0x6b4a2c, roughness: 1 })],
-  ] as const) {
-    const mesh = new THREE.Mesh(sculpt.build(), material);
-    mesh.name = `machtah: ${name}`;
-    mesh.castShadow = mesh.receiveShadow = true;
-    pan.add(mesh);
+}
+
+/** A heap of fine ground incense, up to `top` in the middle. */
+function ketoresHeap(p: Prop, stock: RiteMaterials, radius: number, rim: number, top: number): void {
+  p.of(stock.matter).grid(18, 40, (i, j, o) => {
+    const [k, a] = [i / 18, (j / 40) * Math.PI * 2];
+    const grain = 0.5 + 0.5 * Math.sin(i * 12.9 + j * 78.2) * Math.sin(i * 39.4 - j * 11.1);
+    o.x = Math.cos(a) * radius * k;
+    o.z = Math.sin(a) * radius * k;
+    o.y = rim + (top - rim) * (1 - k ** 1.6) + 0.0016 * grain;
+    [o.r, o.g, o.b] = [0.25 + 0.15 * grain, 0.135 + 0.085 * grain, 0.055 + 0.04 * grain];
+  }, { outward: v3(0, 1, 0) });
+}
+
+/** The golden Kaf, with the Bazach heaped with Ketores in it. Its handle points to +X. Tamid 5:4. */
+function ladle(p: Prop, stock: RiteMaterials): void {
+  const gold = p.of(stock.gold);
+  gold.turned([[0.001, 0.005], [0.034, 0.005], [0.04, 0], [0.05, 0.003], [0.056, 0.014], [0.086, 0.03], [0.104, 0.062], [0.108, 0.092], [0.115, 0.098], [0.114, 0.105], [0.106, 0.104], [0.1, 0.09], [0.094, 0.062], [0.076, 0.036], [0.001, 0.02]], 48, UP, {
+    radius: (i, a) => (i > 4 && i < 8 ? 1 + 0.028 * Math.abs(Math.sin(a * 8)) : 1),
+  });
+  gold.tube(spline([v3(0.106, 0.086, 0), v3(0.17, 0.104, 0), v3(0.28, 0.112, 0), v3(0.36, 0.1, 0)], 24), (t, a) => (0.009 + 0.004 * t) * (1 + 0.35 * Math.cos(a) ** 2), 12, { domeEnd: true });
+  gold.blob(place(0.362, 0.1, 0, 0.018, 0.016, 0.018), 14);
+  gold.turned([[0.001, 0.022], [0.034, 0.022], [0.05, 0.04], [0.066, 0.08], [0.073, 0.112], [0.077, 0.115], [0.074, 0.121], [0.068, 0.118], [0.06, 0.1], [0.001, 0.09]], 40, UP);
+  ketoresHeap(p, stock, 0.068, 0.114, 0.152);
+}
+
+/** A sprinkling bowl with fluted sides. `fill` is what it holds. */
+function mizrakBowl(p: Prop, stock: RiteMaterials, metal: THREE.Material, fill: RGB | null): void {
+  p.of(metal).turned([[0.001, 0.004], [0.03, 0.004], [0.036, 0], [0.043, 0.004], [0.072, 0.022], [0.098, 0.054], [0.112, 0.092], [0.117, 0.11], [0.124, 0.115], [0.122, 0.122], [0.113, 0.12], [0.106, 0.092], [0.092, 0.058], [0.066, 0.03], [0.001, 0.014]], 64, UP, {
+    radius: (i, a) => (i > 3 && i < 7 ? 1 + 0.035 * Math.abs(Math.sin(a * 10)) : 1),
+  });
+  if (fill) p.of(stock.liquid).grid(8, 40, (i, j, o) => {
+    const [r, a] = [(i / 8) * 0.1035, (j / 40) * Math.PI * 2];
+    o.x = Math.cos(a) * r; o.z = Math.sin(a) * r;
+    o.y = 0.084 + 0.0025 * (i / 8) ** 4;
+    [o.r, o.g, o.b] = fill;
+  }, { outward: v3(0, 1, 0) });
+}
+
+/** The Teni, "like a large tarkav of gold" (Tamid 3:6), with the ash and the old wicks of the lamps. */
+function teniBasket(p: Prop, stock: RiteMaterials): void {
+  const gold = p.of(stock.gold);
+  const profile: (readonly [number, number])[] = [[0.001, 0.004], [0.112, 0.004], [0.12, 0]];
+  const rows = 34;
+  for (let i = 0; i <= rows; i++) profile.push([0.122 + 0.045 * Math.sin((i / rows) * 1.35), 0.006 + 0.2 * (i / rows)]);
+  profile.push([0.176, 0.208], [0.178, 0.22], [0.166, 0.222], [0.158, 0.206], [0.146, 0.14], [0.001, 0.13]);
+  // Plaited strips: each row passes over and under the uprights.
+  gold.turned(profile, 144, UP, { radius: (i, a) => (i > 2 && i <= rows + 2 ? 1 + 0.02 * Math.sin(a * 24 + (Math.floor((i - 3) / 3) % 2) * Math.PI) * Math.sin((((i - 3) % 3) + 0.5) * 1.05) : 1) });
+  for (const y of [0.012, 0.214]) gold.tube(Array.from({ length: 61 }, (_, i) => v3(Math.cos((i / 60) * Math.PI * 2) * (y < 0.1 ? 0.124 : 0.172), y, Math.sin((i / 60) * Math.PI * 2) * (y < 0.1 ? 0.124 : 0.172))), (t) => 0.009 + 0.0022 * Math.sin(t * 240), 10);
+  for (const s of signs) gold.tube(spline([v3(s * 0.168, 0.196, -0.045), v3(s * 0.2, 0.245, -0.034), v3(s * 0.206, 0.262, 0), v3(s * 0.2, 0.245, 0.034), v3(s * 0.168, 0.196, 0.045)], 24), () => 0.0085, 10);
+  const rand = seededRandom(93);
+  const ash = p.of(stock.matter);
+  ash.grid(20, 48, (i, j, o) => {
+    const [k, a] = [i / 20, (j / 48) * Math.PI * 2];
+    const lump = Math.sin(a * 3 + k * 7) * 0.5 + Math.sin(a * 7 - k * 13) * 0.3;
+    o.x = Math.cos(a) * 0.154 * k; o.z = Math.sin(a) * 0.154 * k;
+    o.y = 0.186 + 0.035 * (1 - k * k) + 0.006 * lump * (1 - k);
+    const tone = 0.56 + 0.1 * lump;
+    [o.r, o.g, o.b] = [tone, tone * 0.95, tone * 0.88];
+  }, { outward: v3(0, 1, 0) });
+  for (let i = 0; i < 26; i++) {
+    // Spent wicks: short twists of linen, black at one end.
+    const [x, z] = spread(i, 26);
+    const turn = rand() * 6.3;
+    const [dx, dz] = [Math.cos(turn) * 0.02, Math.sin(turn) * 0.02];
+    const at = v3(x * 0.125, 0.192 + 0.035 * (1 - x * x - z * z) + 0.006 * rand(), z * 0.125);
+    ash.tube([at.clone().add(v3(-dx, 0, -dz)), at.clone().add(v3(0, 0.006, 0)), at.clone().add(v3(dx, 0.001, dz))], () => 0.0035, 6, {
+      domeStart: true, domeEnd: true, color: (t) => [lerp(0.62, 0.03, smoothstep(t, 0.2, 0.7)), lerp(0.55, 0.025, smoothstep(t, 0.2, 0.7)), lerp(0.42, 0.02, smoothstep(t, 0.2, 0.7))],
+    });
   }
-  return pan;
+}
+
+/** A tall jug with a pouring lip towards +X and a handle behind: the Kuz of oil, the Kiton of water and the Kesavos of wine. */
+function ewer(p: Prop, metal: THREE.Material): void {
+  const body = p.of(metal);
+  body.turned([[0.001, 0.008], [0.046, 0.008], [0.056, 0], [0.064, 0.004], [0.06, 0.02], [0.036, 0.034], [0.042, 0.046], [0.076, 0.078], [0.1, 0.128], [0.104, 0.164], [0.092, 0.206], [0.064, 0.244], [0.04, 0.272], [0.036, 0.3], [0.039, 0.33], [0.052, 0.352], [0.058, 0.36], [0.053, 0.364], [0.034, 0.33], [0.029, 0.3], [0.001, 0.296]], 56, UP, {
+    radius: (i, a) => {
+      const lip = i > 13 && i < 18 ? 0.5 * Math.max(0, Math.cos(a - Math.PI / 2)) ** 8 : 0;
+      return 1 + lip + (i > 6 && i < 11 ? 0.018 * Math.cos(a * 16) : 0);
+    },
+  });
+  for (const [y, r] of [[0.268, 0.043], [0.21, 0.092]] as const) body.tube(Array.from({ length: 41 }, (_, i) => v3(Math.cos((i / 40) * Math.PI * 2) * r, y, Math.sin((i / 40) * Math.PI * 2) * r)), () => 0.0045, 8);
+  body.tube(spline([v3(-0.046, 0.344, 0), v3(-0.1, 0.366, 0), v3(-0.148, 0.31, 0), v3(-0.146, 0.22, 0), v3(-0.098, 0.172, 0)], 34), (t, a) => (0.0095 + 0.003 * Math.sin(t * Math.PI)) * (1 + 0.3 * Math.cos(a) ** 2), 12);
+  body.blob(place(-0.1, 0.372, 0, 0.014, 0.014, 0.014), 12);
+}
+
+/** The broad basin for his hands and feet. */
+function basin(p: Prop, stock: RiteMaterials): void {
+  p.of(stock.gold).turned([[0.001, 0.006], [0.09, 0.006], [0.1, 0], [0.11, 0.005], [0.114, 0.02], [0.18, 0.05], [0.225, 0.1], [0.236, 0.126], [0.256, 0.132], [0.256, 0.142], [0.228, 0.14], [0.212, 0.104], [0.168, 0.062], [0.001, 0.04]], 72, UP, {
+    radius: (i, a) => (i > 4 && i < 8 ? 1 + 0.02 * Math.abs(Math.sin(a * 14)) : 1),
+  });
+  p.of(stock.liquid).grid(10, 48, (i, j, o) => {
+    const [r, a] = [(i / 10) * 0.208, (j / 48) * Math.PI * 2];
+    o.x = Math.cos(a) * r; o.z = Math.sin(a) * r;
+    o.y = 0.102 + 0.0012 * Math.sin(r * 90);
+    [o.r, o.g, o.b] = WATER;
+  }, { outward: v3(0, 1, 0) });
+}
+
+/** A golden stand with a ring that takes a Mizrak. Yoma 5:3. The bowl has its base at the height that comes back. */
+function goldenStand(p: Prop, stock: RiteMaterials): number {
+  const gold = p.of(stock.gold);
+  gold.turned([[0.001, 0.03], [0.15, 0.03], [0.158, 0.02], [0.165, 0], [0.172, 0.012], [0.166, 0.04], [0.12, 0.062], [0.062, 0.084], [0.038, 0.12], [0.03, 0.2], [0.046, 0.24], [0.03, 0.28], [0.025, 0.5], [0.044, 0.54], [0.026, 0.58], [0.03, 0.7], [0.05, 0.745], [0.092, 0.775], [0.096, 0.785], [0.09, 0.792], [0.001, 0.786]], 48, UP, {
+    radius: (i, a) => ((i > 10 && i < 13) || i === 15 ? 1 + 0.06 * Math.cos(a * 10) : 1),
+  });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    gold.tube(spline([v3(Math.cos(a) * 0.07, 0.782, Math.sin(a) * 0.07), v3(Math.cos(a) * 0.108, 0.8, Math.sin(a) * 0.108), v3(Math.cos(a) * 0.112, 0.836, Math.sin(a) * 0.112), v3(Math.cos(a) * 0.126, 0.858, Math.sin(a) * 0.126)], 14), (t) => 0.008 * (1 - 0.5 * t), 8, { domeEnd: true });
+  }
+  return 0.79;
+}
+
+/** A small table of marble, or of cedar in the days of the Mishkan. Its top is at the height that comes back. */
+function sideTable(p: Prop, stock: RiteMaterials, wood: boolean, [w, h, d]: Vec3): number {
+  const [top, legs, tile] = wood ? [stock.cedar, stock.cedar, CEDAR_TILE] : [stock.marble, stock.blue, MARBLE_TILE];
+  p.block(top, [w, 0.05, d], [0, h - 0.025, 0], tile);
+  p.block(top, [w - 0.06, 0.05, d - 0.06], [0, h - 0.075, 0], tile);
+  for (const x of signs) for (const z of signs) {
+    p.block(legs, [0.075, h - 0.1, 0.075], [x * (w / 2 - 0.08), (h - 0.1) / 2, z * (d / 2 - 0.08)], tile);
+    p.block(top, [0.1, 0.04, 0.1], [x * (w / 2 - 0.08), 0.02, z * (d / 2 - 0.08)], tile);
+  }
+  return h;
+}
+
+/** The sheet of fine linen between him and the people (Yoma 3:4), with the bath behind it, his clothes and the golden Kiton. */
+function immersionScreen(p: Prop, stock: RiteMaterials): void {
+  const [half, height] = [1.5, 2.3];
+  // Posts of cedar on marble feet, with golden knobs, and the rods between them.
+  for (const [x, z] of [[-half, 0], [0, 0], [half, 0], [-half, -1.5], [half, -1.5]] as const) {
+    p.block(stock.marble, [0.24, 0.1, 0.24], [x, 0.05, z], MARBLE_TILE);
+    p.of(stock.cedar).turned([[0.052, 0.1], [0.052, 0.16], [0.04, 0.19], [0.034, 1.2], [0.033, height - 0.08], [0.046, height - 0.05], [0.046, height], [0.001, height]], 20, place(x, 0, z));
+    p.of(stock.gold).turned([[0.048, height - 0.004], [0.05, height + 0.02], [0.02, height + 0.03], [0.034, height + 0.055], [0.036, height + 0.075], [0.022, height + 0.1], [0.001, height + 0.11]], 20, place(x, 0, z));
+  }
+  const rod = p.of(stock.cedar);
+  const [level, front] = [height - 0.13, 0.05];
+  rod.tube([v3(-half - 0.08, level, front), v3(half + 0.08, level, front)], () => 0.016, 10, { domeStart: true, domeEnd: true });
+  for (const s of signs) rod.tube([v3(s * (half + 0.05), level, 0.08), v3(s * (half + 0.05), level, -1.58)], () => 0.016, 10, { domeStart: true, domeEnd: true });
+  const sheet = p.of(stock.linen);
+  const rings = p.of(stock.gold);
+  /** One breadth of cloth from `a` to `b`, gathered by `gather` into deeper folds. */
+  const hang = (a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3, folds: number, deep: number, phase: number): void => {
+    const cols = folds * 14;
+    sheet.grid(30, cols, (i, j, o) => {
+      const [v, u] = [i / 30, j / cols];
+      const swell = 0.4 + 0.6 * smoothstep(v, 0, 0.55);
+      const fold = deep * swell * (Math.sin(u * folds * Math.PI * 2 + phase + 0.35 * Math.sin(v * 3)) + 0.3 * Math.sin(u * folds * 4.6 * Math.PI + v * 2 + phase));
+      const sag = 0.014 * (1 - Math.abs(Math.cos(u * folds * Math.PI))) * (1 - v);
+      o.x = lerp(a.x, b.x, u) + out.x * fold;
+      o.z = lerp(a.z, b.z, u) + out.z * fold;
+      o.y = level - 0.035 - sag - v * (level - 0.075) + 0.012 * v * Math.sin(u * folds * Math.PI * 2 + phase);
+      o.u = u * folds * 1.6; o.v = v * 13;
+      const shade = 0.86 + 0.14 * clamp(fold / deep, -1, 1);
+      [o.r, o.g, o.b] = [shade, shade, shade * 0.985];
+    }, { outward: out });
+    for (let k = 0; k <= folds; k++) {
+      const c = a.clone().lerp(b, k / folds);
+      rings.tube(Array.from({ length: 15 }, (_, i) => v3(c.x + Math.cos((i / 14) * Math.PI * 2) * 0.027 * out.x, level - 0.004 + Math.sin((i / 14) * Math.PI * 2) * 0.027, c.z + Math.cos((i / 14) * Math.PI * 2) * 0.027 * out.z)), () => 0.0035, 6);
+    }
+  };
+  // The front is drawn back at one end, where he came out.
+  hang(v3(-0.62, 0, front), v3(half, 0, front), v3(0, 0, 1), 11, 0.034, 0);
+  hang(v3(-half, 0, front), v3(-1.16, 0, front), v3(0, 0, 1), 3, 0.036, 1);
+  hang(v3(half + 0.05, 0, 0), v3(half + 0.05, 0, -1.5), v3(1, 0, 0), 8, 0.032, 2);
+  hang(v3(-half - 0.05, 0, 0), v3(-half - 0.05, 0, -1.5), v3(-1, 0, 0), 8, 0.032, 0.5);
+  // The bath: a kerb of marble around the water, with two steps.
+  const [w, d, rim] = [1.12, 0.62, 0.42];
+  for (const s of signs) {
+    p.block(stock.marble, [0.16, rim, 2 * d + 0.32], [s * (w + 0.08), rim / 2, -0.95], MARBLE_TILE);
+    p.block(stock.marble, [2 * w, rim, 0.16], [0, rim / 2, -0.95 + s * (d + 0.08)], MARBLE_TILE);
+  }
+  p.block(stock.blue, [0.9, 0.2, 0.2], [-0.95, 0.1, -0.16], MARBLE_TILE);
+  p.of(stock.liquid).grid(16, 24, (i, j, o) => {
+    o.x = -w + (2 * w * j) / 24; o.z = -0.95 - d + (2 * d * i) / 16;
+    o.y = rim - 0.08 + 0.003 * Math.sin(j * 1.1 + i * 0.6) * Math.cos(i * 0.9);
+    [o.r, o.g, o.b] = WATER;
+  }, { outward: v3(0, 1, 0) });
+  // A bench with folded linen.
+  p.within(1.12, 0, 0.82, () => {
+    const top = sideTable(p, stock, true, [0.72, 0.46, 0.36]);
+    const folded = p.of(stock.linen);
+    for (let k = 0; k < 4; k++) {
+      const [x, depth, y] = [0.2 - 0.012 * k, 0.13 - 0.006 * k, top + 0.004 + k * 0.034];
+      folded.grid(12, 48, (i, j, o) => {
+        // A cushion with soft edges for each folded garment.
+        const [t, a] = [(i / 12) * Math.PI, (j / 48) * Math.PI * 2];
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        const square = 1 / Math.max(Math.abs(c), Math.abs(s)) ** 0.8;
+        const r = Math.sin(t) ** 0.35;
+        o.x = -0.1 + c * square * r * x; o.z = s * square * r * depth;
+        o.y = y + 0.017 * (1 - Math.cos(t)) + 0.0015 * Math.sin(j * 2.1 + k);
+        const shade = 0.9 + 0.1 * Math.sin(t);
+        [o.r, o.g, o.b] = [shade, shade, shade];
+      }, { closed: true });
+    }
+    // The wound sash beside it.
+    for (let k = 0; k < 3; k++) folded.tube(Array.from({ length: 41 }, (_, i) => v3(0.22 + Math.cos((i / 40) * Math.PI * 2) * 0.066, top + 0.018 + k * 0.03, Math.sin((i / 40) * Math.PI * 2) * 0.066)), () => 0.0185, 10);
+  });
+  // The golden Kiton and its basin, for the hands and the feet. Yoma 4:5.
+  p.within(-1.05, 0, 0.95, () => {
+    p.block(stock.marble, [0.62, 0.09, 0.62], [0, 0.045, 0], MARBLE_TILE);
+    p.block(stock.blue, [0.46, 0.36, 0.46], [0, 0.27, 0], MARBLE_TILE);
+    p.block(stock.marble, [0.58, 0.06, 0.58], [0, 0.48, 0], MARBLE_TILE);
+    p.within(0, 0.51, 0, () => basin(p, stock));
+  });
+  p.within(-0.5, 0, 1.08, () => {
+    const top = sideTable(p, stock, false, [0.3, 0.5, 0.3]);
+    p.within(0, top, 0, () => ewer(p, stock.gold), Math.PI, 1.15);
+  });
+}
+
+/** Embers and ash from the altar in a heap on the floor, and the pan that brought them. Tamid 1:4. */
+function ashesOfTheAltar(p: Prop, stock: RiteMaterials, metal: THREE.Material): void {
+  const rand = seededRandom(104);
+  const [radius, height] = [0.5, 0.21];
+  const top = (x: number, z: number): number => {
+    const r = Math.hypot(x, z) / radius;
+    const a = Math.atan2(z, x);
+    return height * Math.max(0, 1 - r) ** 1.25 * (1 + 0.12 * Math.sin(a * 3 + r * 5) + 0.06 * Math.sin(a * 8 - r * 11));
+  };
+  const ash = p.of(stock.matter);
+  ash.grid(34, 90, (i, j, o) => {
+    const [k, a] = [i / 34, (j / 90) * Math.PI * 2];
+    const reach = radius * k * (1 + 0.09 * Math.sin(a * 2 + 1) + 0.05 * Math.sin(a * 5));
+    o.x = Math.cos(a) * reach; o.z = Math.sin(a) * reach;
+    o.y = 0.004 + top(Math.cos(a) * radius * k, Math.sin(a) * radius * k);
+    const tone = 0.56 + 0.14 * Math.sin(a * 6 + k * 9) * Math.sin(k * 14 - a * 2) - 0.1 * (1 - k);
+    [o.r, o.g, o.b] = [tone, tone * 0.955, tone * 0.9];
+  }, { outward: v3(0, 1, 0) });
+  const coals = p.of(stock.ember);
+  for (let i = 0; i < 190; i++) {
+    const [x, z] = spread(i, 190);
+    const [px, pz] = [x * radius * 0.86, z * radius * 0.86];
+    const size = 0.012 + 0.016 * rand();
+    coal(coals, rand, px, top(px, pz) + size * 0.3, pz, size, rand() < 0.75 - 0.5 * Math.hypot(x, z));
+  }
+  // The pan lies with its lip in the heap. Its handle rests on the floor towards the viewer.
+  p.within(0.12, 0.085, 0.47, () => p.leaning(0.22, () => p.within(0, 0, 0, () => firePan(p, stock, metal, 'embers', 14), -Math.PI / 2)), 0.35, 1.55);
+}
+
+/** Lamb, golden cup of water (Tamid 3:4) and bowls for the blood beside it. */
+function offeringTable(p: Prop, stock: RiteMaterials, tent: boolean): void {
+  p.within(0.02, 0, 0.72, () => {
+    // "They gave it water from a cup of gold."
+    p.of(stock.gold).turned([[0.001, 0.012], [0.05, 0.012], [0.066, 0], [0.072, 0.008], [0.03, 0.03], [0.018, 0.05], [0.026, 0.07], [0.018, 0.088], [0.05, 0.105], [0.084, 0.14], [0.096, 0.19], [0.1, 0.2], [0.094, 0.202], [0.088, 0.188], [0.076, 0.145], [0.001, 0.12]], 48, UP);
+    p.of(stock.liquid).grid(6, 36, (i, j, o) => {
+      const [r, a] = [(i / 6) * 0.0855, (j / 36) * Math.PI * 2];
+      o.x = Math.cos(a) * r; o.z = Math.sin(a) * r; o.y = 0.18;
+      [o.r, o.g, o.b] = WATER;
+    }, { outward: v3(0, 1, 0) });
+  });
+  p.within(1.0, 0, 0.15, () => {
+    const top = sideTable(p, stock, tent, [0.5, 0.56, 1.05]);
+    p.within(0, top, 0.3, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.12);
+    p.within(0.02, top, -0.04, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.silver, null), 0, 1.12);
+    // A third one is turned on its side, so that its shape can be seen.
+    p.within(0, top + 0.118, -0.37, () => p.leaning(1.25, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null)), 0, 1);
+  });
+}
+
+/** Two silver bowls with a pair of fine spouts each (Sukkah 4:9), above the opening that leads down to the Shitin. */
+function libationBowls(p: Prop, stock: RiteMaterials): void {
+  p.block(stock.marble, [1.18, 0.07, 0.82], [0, 0.035, 0.04], MARBLE_TILE);
+  p.block(stock.blue, [1.06, 0.2, 0.36], [0, 0.17, -0.16], MARBLE_TILE);
+  p.block(stock.marble, [1.12, 0.05, 0.42], [0, 0.295, -0.16], MARBLE_TILE);
+  for (const s of signs) {
+    // West for the water and east for the wine. Every day has wine, and the water is for Sukkos alone.
+    const wine = s > 0;
+    p.within(s * 0.28, 0.32, -0.13, () => {
+      const silver = p.of(stock.silver);
+      silver.turned([[0.001, 0.01], [0.07, 0.01], [0.08, 0], [0.09, 0.006], [0.07, 0.03], [0.1, 0.05], [0.15, 0.09], [0.176, 0.15], [0.18, 0.18], [0.194, 0.188], [0.192, 0.198], [0.172, 0.194], [0.162, 0.15], [0.136, 0.1], [0.001, 0.066]], 64, UP, { radius: (i, a) => (i > 4 && i < 8 ? 1 + 0.022 * Math.abs(Math.sin(a * 12)) : 1) });
+      if (wine) p.of(stock.liquid).grid(8, 48, (i, j, o) => {
+        const [r, a] = [(i / 8) * 0.166, (j / 48) * Math.PI * 2];
+        o.x = Math.cos(a) * r; o.z = Math.sin(a) * r; o.y = 0.166 + 0.0012 * Math.sin(r * 120 - 1);
+        [o.r, o.g, o.b] = WINE;
+      }, { outward: v3(0, 1, 0) });
+      // "Like two thin nostrils", one wider for the wine, so that both run out at once.
+      for (const e of signs) {
+        const [x, r] = [e * 0.034, wine ? 0.0135 : 0.009];
+        silver.tube(spline([v3(x, 0.1, 0.132), v3(x, 0.092, 0.19), v3(x, 0.086, 0.232), v3(x, 0.07, 0.256)], 18), (t) => r * (1.5 - 0.4 * t), 12);
+        if (wine) p.of(stock.liquid).tube(spline([v3(x, 0.074, 0.252), v3(x, 0.03, 0.272), v3(x, -0.09, 0.288), v3(x, -0.235, 0.296)], 26), (t) => r * (0.95 - 0.35 * t) * (1 + 0.05 * Math.sin(t * 40)), 10, { color: () => WINE });
+      }
+      // The funnel of marble under the spouts.
+      p.within(0, -0.262, 0.295, () => {
+        p.of(stock.matter).turned([[0.13, 0.002], [0.128, 0.03], [0.112, 0.036], [0.07, 0.016], [0.034, -0.006], [0.034, -0.02]], 40, UP, { color: () => [0.56, 0.6, 0.62] });
+        p.of(stock.matter).turned([[0.036, -0.004], [0.001, -0.004]], 24, UP, { color: () => [0.008, 0.007, 0.006] });
+        if (wine) p.of(stock.liquid).grid(8, 40, (i, j, o) => {
+          const [k, a] = [i / 8, (j / 40) * Math.PI * 2];
+          const r = lerp(0.03, 0.082 + 0.007 * Math.sin(a * 5), k);
+          o.x = Math.cos(a) * r; o.z = Math.sin(a) * r; o.y = 0.0015 + 0.0265 * k ** 1.25 * 0.82;
+          [o.r, o.g, o.b] = WINE;
+        }, { outward: v3(0, 1, 0) });
+      });
+    });
+  }
+  // The jug in which the wine was brought.
+  p.within(0.8, 0.0, 0.1, () => ewer(p, stock.silver), 2.4, 1.15);
+}
+
+/** In the earlier courts: jugs and a bowl of wine beside the altar. Shmos 25:29, 29:40. */
+function libationTable(p: Prop, stock: RiteMaterials, tent: boolean): void {
+  const top = sideTable(p, stock, tent, [1.05, 0.6, 0.52]);
+  p.within(-0.3, top, 0, () => ewer(p, stock.gold), -0.5, 1.1);
+  p.within(0.06, top, 0.06, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, WINE), 0, 1.2);
+  p.within(0.37, top, -0.04, () => ewer(p, stock.gold), 0.4, 0.86);
+}
+
+/** Beasts that the stages borrow. Their geometry is shared. */
+interface RiteBeasts { goat: () => THREE.Object3D; lamb: () => THREE.Object3D }
+
+/** Everything that a stage shows beside the Kohen Gadol, the bull and the lots. Null when the model already has it all. */
+function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts: RiteBeasts): THREE.Object3D | null {
+  const p = new Prop();
+  const tent = era === 'mishkan' || era === 'shiloh';
+  // The pans of the altar were of bronze in the Mishkan (Shmos 27:3) and with Shlomo, and of silver in Bayis Sheni (Yoma 4:4).
+  const early = tent || era === 'bayis_rishon';
+  const stand = (spot: RitePlace, group: THREE.Object3D): THREE.Object3D => {
+    const { pos, yaw } = getEraRitePlaceAmos(spot, era);
+    group.position.set(...meters(pos));
+    group.rotation.y = yaw;
+    return group;
+  };
+  const borrowed = (beast: THREE.Object3D): THREE.Object3D => {
+    const copy = beast.clone();
+    copy.traverse((o) => { o.layers.set(0); o.visible = true; });
+    copy.position.set(0, 0, 0);
+    copy.rotation.set(0, 0, 0);
+    copy.scale.setScalar(1);
+    return copy;
+  };
+  switch (stage) {
+    case 'white_linen':
+      immersionScreen(p, stock);
+      return stand('immersion', p.finish('sadin_shel_butz', 'kohen_gadol'));
+    case 'inner_ketores':
+    case 'hazaos': {
+      if (stage === 'hazaos' && !WITHOUT_ARON.includes(era as EarlierEra)) {
+        const top = goldenStand(p, stock);
+        p.within(0, top, 0, () => mizrakBowl(p, stock, stock.gold, BLOOD));
+        // The second stand, for the blood of the goat. Rabbi Yehudah says that there was only one. Yoma 5:4.
+        p.within(0.62, 0, 0, () => { p.within(0, goldenStand(p, stock), 0, () => mizrakBowl(p, stock, stock.gold, BLOOD)); });
+        return stand('blood', p.finish('mizrakim_yom_hakippurim', 'service_vessels_93'));
+      }
+      firePan(p, stock, stock.gold, 'incense', 502);
+      if (stage === 'inner_ketores') p.within(0.05, 0, 0.36, () => ladle(p, stock), 0.35);
+      const set = stand('pan', p.finish('machtah_vekaf', 'avodah_ketores'));
+      set.rotation.y = 0.5;
+      return set;
+    }
+    case 'azazel':
+      return stand('goat', borrowed(beasts.goat()));
+    case 'terumas_hadeshen':
+      ashesOfTheAltar(p, stock, early ? stock.bronze : stock.silver);
+      return stand('ashes', p.finish('terumas_hadeshen', 'avodah_mizbeach'));
+    case 'shechitah': {
+      offeringTable(p, stock, tent);
+      const set = p.finish('keves_hatamid', 'beis_hamitbachayim');
+      set.add(borrowed(beasts.lamb()));
+      return stand('lamb', set);
+    }
+    case 'hatavas_haneiros':
+      teniBasket(p, stock);
+      p.within(0.42, 0, 0.08, () => ewer(p, stock.gold), 0.6, 0.92);
+      return stand('lamps', p.finish('teni_vekuz', 'menorah'));
+    case 'haktaras_haketores':
+    case 'evening_lamps': {
+      const top = sideTable(p, stock, true, [0.5, 0.42, 0.5]);
+      for (const s of signs) {
+        p.block(stock.gold, [0.512, 0.02, 0.012], [0, top - 0.012, s * 0.251], TILE_METERS.pureGold);
+        p.block(stock.gold, [0.012, 0.02, 0.512], [s * 0.251, top - 0.012, 0], TILE_METERS.pureGold);
+      }
+      p.within(-0.05, top, 0.02, () => ladle(p, stock), 0.5, 1.25);
+      p.within(0.52, 0, 0.16, () => teniBasket(p, stock), 0.4);
+      return stand('ketores', p.finish('kaf_uvazach', 'avodah_ketores'));
+    }
+    case 'nisuch_hayayin':
+      if (early) libationTable(p, stock, tent);
+      else libationBowls(p, stock);
+      return stand('wine', p.finish('nisuch_hayayin', early ? 'service_vessels_93' : 'mizbeach_haolah'));
+    default:
+      return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -810,10 +1408,8 @@ const SITES: Readonly<Record<EarlierEra, { room: HolyRoom; thread: ThreadPlace |
 };
 /** In both phases of Bayis Sheni there was no Aron, so the pan stood on the bare stone. Yoma 5:2. */
 const WITHOUT_ARON: readonly EarlierEra[] = ['bayis_sheni_ezra', 'bayis_sheni'];
-/** Where the pan stands on the Even HaShtiyah of Bayis Sheni, three etzba'os above the floor. */
-const PAN_ON_STONE: Vec3 = [-123.5, 22 + 3 / 24, 0];
-/** The hand that holds the pan, in metres from the feet of the figure with the pose `ketores_lifnim`. */
-const PAN_IN_HAND = v3(-0.115, 1.13, 0.6);
+/** Before Ben Gamla made the lots of gold, they were of boxwood. Yoma 3:9. */
+const LOTS_OF_WOOD: readonly EarlierEra[] = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra'];
 
 /** Is in the shadow map and nowhere else. The Third model does this through `engine/visibility.ts`. */
 const CASTER = new THREE.MeshBasicMaterial({ name: 'sequence-figure-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
@@ -826,10 +1422,29 @@ interface Scene {
   kalpi: THREE.Object3D;
   cloud: ReturnType<typeof buildHolyCloud>;
   thread: ReturnType<typeof buildCrimsonThread> | null;
-  /** The fire-pan on the bare stone, and the stages that show it there. */
-  pan: THREE.Object3D | null;
+  /** Vessels and offerings of a stage. Built when the stage is first shown. */
+  ritesFor: (state: SequenceSceneState) => THREE.Object3D | null;
 }
-const PAN_STAGES = ['inner_ketores', 'hazaos'];
+
+const stageOf = ({ sequenceId, stageIndex }: SequenceSceneState, era: TempleEraId): string =>
+  (sequenceId ? getSequenceForEra(sequenceId, era).stages[stageIndex]?.id ?? '' : '');
+
+/** Where he stands when a stage has its vessels elsewhere than at the usual spot, in amos, with a pose of its own. */
+function stationFor(stage: string, spot: KohenGadolPoseSpot, era: TempleEraId): { pos: Vec3; yaw: number; pose: Pose } | null {
+  if (stage === 'white_linen') {
+    // Newly dressed, before the sheet of linen.
+    const { pos: [x, y, z], yaw } = getEraRitePlaceAmos('immersion', era);
+    const [a, c] = [0.75, 1.9];
+    return { pos: [x + a * Math.cos(yaw) + c * Math.sin(yaw), y, z - a * Math.sin(yaw) + c * Math.cos(yaw)], yaw, pose: 'prayer' };
+  }
+  const stone = (WITHOUT_ARON as readonly TempleEraId[]).includes(era);
+  if (spot !== 'kodesh_hakodashim') return null;
+  const { pos: [x, y, z], yaw } = getEraKohenGadolSpotAmos(spot, era);
+  // He has put down the pan between the poles of the Aron, so he stands a step further back. Yoma 5:1.
+  if (stage === 'inner_ketores') return { pos: [x + (stone ? 0 : 0.95), y, z], yaw, pose: 'prayer' };
+  if (stage === 'hazaos') return { pos: [x, y, z], yaw, pose: 'sprinkling' };
+  return null;
+}
 
 /**
  * Named groups: `kohen_gadol_<garments>_<place>`, `par_kohen_gadol`, `seirei_yom_hakippurim`,
@@ -855,11 +1470,12 @@ export function buildAvodahSequences(
   const indoors: readonly KohenGadolPoseSpot[] = ['kodesh_hakodashim', 'paroches_sprinkle'];
 
   const figures = new Map<string, BuiltKohanim>();
-  const figureAt = (garments: KohenGadolGarmentMode, spot: KohenGadolPoseSpot): BuiltKohanim => {
-    const key = `${garments}_${spot}`;
+  const figureAt = (garments: KohenGadolGarmentMode, spot: KohenGadolPoseSpot, stage = ''): BuiltKohanim => {
+    const own = stationFor(stage, spot, 'bayis_shlishi');
+    const key = `${garments}_${own ? stage : spot}`;
     let figure = figures.get(key);
     if (!figure) {
-      const station = spot === 'default_heichal' ? null : SPOTS[spot];
+      const station = own ? { at: own.pos, facing: own.yaw, pose: own.pose } : spot === 'default_heichal' ? null : SPOTS[spot];
       figure = createKohenGadolFigure(materials, skinMaps, garments, station?.pose ?? 'incense_offering');
       figure.group.name = `kohen_gadol_${key}`;
       figure.group.visible = false;
@@ -877,8 +1493,7 @@ export function buildAvodahSequences(
   const wool = woolMaterial(materials, 'crimson wool', true);
   const beastMaterials: BeastMaterials = {
     coat: new THREE.MeshPhysicalMaterial({ name: 'hide', vertexColors: true, roughness: 0.62, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x9a6a48) }),
-    horn: new THREE.MeshPhysicalMaterial({ name: 'horn', vertexColors: true, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
-    eye: new THREE.MeshPhysicalMaterial({ name: 'eye', vertexColors: true, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    horn: new THREE.MeshPhysicalMaterial({ name: 'horn', vertexColors: true, roughness: 0.36, clearcoat: 0.45, clearcoatRoughness: 0.25 }),
     wool,
   };
   const bull = sculptBeast('par_kohen_gadol', YOUNG_BULL, beastMaterials, 11);
@@ -892,14 +1507,44 @@ export function buildAvodahSequences(
     goat.rotation.y = WEST;
     goats.add(goat);
   }
-  const kalpi = buildKalpi(materials, wool);
+  const stock = riteMaterials(materials);
+  const kalpi = buildKalpi(materials, wool, stock.linen);
   const thread = buildCrimsonThread(materials, { jamb: ULAM.opening.z[1] + 0.75, front: ULAM.opening.x[1] + 0.82, hook: 21.6 });
-  // The smoke starts at the fire-pan in his hand.
-  const pan = figureAt('bigdei_lavan', 'kodesh_hakodashim').group.localToWorld(PAN_IN_HAND.clone());
-  const cloud = buildHolyCloud([pan.x, pan.y, pan.z], { low: [-134, 9, -10], high: [-114, 29, 10] });
+  /** The goat by itself, and a lamb: shared by all the eras. */
+  let lamb: THREE.Group | null = null;
+  const beasts: RiteBeasts = {
+    goat: () => goats.children[1]!,
+    lamb: () => (lamb ??= sculptBeast('kivsei_hatamid', LAMB, beastMaterials, 31)),
+  };
+  /** Builds the vessels of a stage when they are first asked for, and keeps them in `root`. */
+  const ritesOf = (era: TempleEraId, root: THREE.Object3D): Scene['ritesFor'] => {
+    const built = new Map<string, THREE.Object3D | null>();
+    return (state) => {
+      const stage = stageOf(state, era);
+      let rite = built.get(stage);
+      if (rite === undefined) {
+        rite = buildRite(stage, era, stock, beasts);
+        built.set(stage, rite);
+        if (rite) {
+          root.add(rite);
+          rite.updateMatrixWorld(true);
+        }
+      }
+      return rite;
+    };
+  };
+  // The smoke starts at the fire-pan between the poles.
+  const smokeFrom = (era: TempleEraId): Vec3 => {
+    const [x, y, z] = meters(getEraRitePlaceAmos('pan', era).pos);
+    return [x, y + 0.1, z];
+  };
+  const cloud = buildHolyCloud(smokeFrom('bayis_shlishi'), { low: [-134, 9, -10], high: [-114, 29, 10] });
   const third: Scene = {
-    figureFor: ({ kohenGadolGarments: garments, kohenGadolSpot: spot }) => (garments === 'bigdei_zahav' && spot === 'default_heichal' ? null : figureAt(garments, spot)),
-    bull, goats, kalpi, cloud, thread, pan: null,
+    figureFor: (state) => {
+      const { kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
+      return garments === 'bigdei_zahav' && spot === 'default_heichal' ? null : figureAt(garments, spot, stageOf(state, 'bayis_shlishi'));
+    },
+    bull, goats, kalpi, cloud, thread, ritesFor: ritesOf('bayis_shlishi', group),
   };
   const scenery = [bull, goats, kalpi, thread.group, cloud.group];
   for (const part of scenery) part.visible = false;
@@ -920,29 +1565,28 @@ export function buildAvodahSequences(
     return copy;
   };
 
+  const wooden = new Map<string, THREE.Material>();
+  const woodenLot = (text: string): THREE.Material => {
+    let material = wooden.get(text);
+    if (!material) wooden.set(text, (material = engraved(text, false)));
+    return material;
+  };
+
   const buildEra = (era: EarlierEra): Scene => {
     const site = SITES[era];
     const root = new THREE.Group();
     root.name = `Avodah sequences: ${era}`;
     const cast = new Map<string, BuiltKohanim>();
-    const stageOf = ({ sequenceId, stageIndex }: SequenceSceneState): string =>
-      (sequenceId ? getSequenceForEra(sequenceId, era).stages[stageIndex]?.id ?? '' : '');
-    const onStone = (state: SequenceSceneState): boolean => WITHOUT_ARON.includes(era) && PAN_STAGES.includes(stageOf(state));
-    const poseOf = (state: SequenceSceneState): Pose => {
-      const { kohenGadolSpot: spot } = state;
-      if (spot === 'default_heichal') return 'incense_offering';
-      // The pan stands on the stone, so his hands are free: first in prayer, then for the blood.
-      if (spot === 'kodesh_hakodashim' && onStone(state)) return stageOf(state) === 'hazaos' ? 'sprinkling' : 'prayer';
-      return SPOTS[spot].pose;
-    };
     const figureFor = (state: SequenceSceneState): BuiltKohanim => {
       const { kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
-      const pose = poseOf(state);
-      const key = `${garments}_${spot}_${pose}`;
+      const stage = stageOf(state, era);
+      const own = stationFor(stage, spot, era);
+      const key = `${garments}_${own ? stage : spot}`;
       let figure = cast.get(key);
       if (!figure) {
+        const pose = own?.pose ?? (spot === 'default_heichal' ? 'incense_offering' : SPOTS[spot].pose);
         figure = createKohenGadolFigure(materials, skinMaps, garments, pose);
-        const { pos, yaw } = getEraKohenGadolSpotAmos(spot, era);
+        const { pos, yaw } = own ?? getEraKohenGadolSpotAmos(spot, era);
         figure.group.name = `kohen_gadol_${key}`;
         figure.group.visible = false;
         figure.group.position.set(...meters(pos));
@@ -959,29 +1603,23 @@ export function buildAvodahSequences(
       return figure;
     };
     const [bx, by, bz] = getEraKohenGadolSpotAmos('azarah_bull', era).pos;
-    const [lx, ly, lz] = getEraKohenGadolSpotAmos('lottery_north', era).pos;
-    const lots: Vec3 = [lx - 1.75, ly, lz];
-    let source: Vec3;
-    let stonePan: THREE.Object3D | null = null;
-    if (WITHOUT_ARON.includes(era)) {
-      stonePan = buildMachtah(materials);
-      stonePan.position.set(...meters(PAN_ON_STONE));
-      stonePan.visible = false;
-      root.add(stonePan);
-      const [x, y, z] = meters(PAN_ON_STONE);
-      source = [x, y + 0.1, z];
-    } else {
-      const { pos, yaw } = getEraKohenGadolSpotAmos('kodesh_hakodashim', era);
-      source = PAN_IN_HAND.clone().applyAxisAngle(v3(0, 1, 0), yaw).add(v3(...meters(pos))).toArray();
+    const lots = getEraRitePlaceAmos('lots', era).pos;
+    const box = copyTo(kalpi, KALPI, lots, root);
+    if (LOTS_OF_WOOD.includes(era)) {
+      box.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        if (o.name.startsWith('Goral ')) o.material = woodenLot(o.name.slice(6));
+        if (o.name === 'Goralos: plates') o.material = materials.lebanonCedar;
+      });
     }
     const scene: Scene = {
       figureFor,
       bull: copyTo(bull, BULL, [bx - 1.13, by, bz - 2.2], root),
       goats: copyTo(goats, KALPI, lots, root),
-      kalpi: copyTo(kalpi, KALPI, lots, root),
-      cloud: buildHolyCloud(source, site.room),
+      kalpi: box,
+      cloud: buildHolyCloud(smokeFrom(era), site.room),
       thread: site.thread && buildCrimsonThread(materials, site.thread),
-      pan: stonePan,
+      ritesFor: ritesOf(era, root),
     };
     if (atmosphere) scene.cloud.setAtmosphere(atmosphere);
     for (const part of [scene.cloud.group, scene.thread?.group]) {
@@ -1009,21 +1647,25 @@ export function buildAvodahSequences(
   /** When the wool began to turn. null = it has its final colour. */
   let turning: number | null = null;
   const hems = Object.values(MEIL_HEMS).map((name) => ({ name, model: main.getObjectByName(name)! }));
+  /** The hems of the figure in view, each with the one that it follows. Filled when the stage changes. */
+  const following: { hem: THREE.Object3D; model: THREE.Object3D }[] = [];
+  let rites: THREE.Object3D | null = null;
 
   const pose = (elapsed: number): void => {
     if (shown) {
       shown.update(elapsed);
       // His Me'il follows the reading that is chosen for the main figure.
-      for (const { name, model } of hems) {
-        shown.group.traverse((o) => { if (o.name === name) o.visible = model.visible; });
-      }
+      for (let i = 0; i < following.length; i++) following[i]!.hem.visible = following[i]!.model.visible;
     }
-    const { thread, cloud, bull, goats } = scene;
+    const thread = scene.thread;
+    const cloud = scene.cloud;
+    const bull = scene.bull;
+    const goats = scene.goats;
     if (thread?.group.visible) thread.update(elapsed);
     if (cloud.group.visible) cloud.update(elapsed);
     // A calm breath, at most a few millimetres.
     if (bull.visible) bull.scale.x = 1 + 0.008 * Math.sin(elapsed * 1.5);
-    if (goats.visible) goats.children.forEach((goat, i) => { goat.scale.x = 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2); });
+    if (goats.visible) for (let i = 0; i < goats.children.length; i++) goats.children[i]!.scale.x = 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2);
   };
 
   const update = (elapsed: number): void => {
@@ -1042,12 +1684,20 @@ export function buildAvodahSequences(
     current = { ...state };
     const { active, kohenGadolSpot: spot } = state;
     if (shown) shown.group.visible = false;
+    if (rites) rites.visible = false;
     if (era !== present) {
-      for (const part of [scene.bull, scene.goats, scene.kalpi, scene.pan, scene.cloud.group, scene.thread?.group]) if (part) part.visible = false;
+      for (const part of [scene.bull, scene.goats, scene.kalpi, scene.cloud.group, scene.thread?.group]) if (part) part.visible = false;
       present = era;
     }
     if (active || scenes.has(era)) scene = sceneOf(era);
     shown = active ? scene.figureFor(state) : null;
+    rites = active ? scene.ritesFor(state) : null;
+    if (rites) rites.visible = true;
+    following.length = 0;
+    shown?.group.traverse((hem) => {
+      const model = hems.find(({ name }) => name === hem.name)?.model;
+      if (model) following.push({ hem, model });
+    });
     const inThird = scene === third;
     body.visible = !shown || !inThird;
     if (shown) {
@@ -1061,12 +1711,11 @@ export function buildAvodahSequences(
       glow.position.copy(glowHome);
       if (shown && inThird && indoors.includes(spot)) main.worldToLocal(shown.group.localToWorld(glow.position));
     }
-    const { bull, goats, kalpi, cloud, thread, pan } = scene;
+    const { bull, goats, kalpi, cloud, thread } = scene;
     bull.visible = active && state.showBullOfferings;
     kalpi.visible = active && state.kalpiLotteryVisible;
     goats.visible = bull.visible && kalpi.visible;
     cloud.group.visible = active && state.holyOfHoliesIncense;
-    if (pan) pan.visible = active && state.sequenceId !== null && PAN_STAGES.includes(getSequenceForEra(state.sequenceId, era).stages[state.stageIndex]?.id ?? '');
     const thread_ = active ? state.crimsonThread : 'none';
     if (thread) {
       thread.group.visible = thread_ !== 'none';

@@ -108,7 +108,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'white_linen', durationSec: 9,
-      cameraAmos: camera([-37, 12, -5], [-48, 10, 0], 43),
+      cameraAmos: camera([-28.8, 8.6, -5.4], [-32.4, 6.3, -15.5], 43),
       sceneState: { ...white, kohenGadolSpot: 'ulam_steps' },
       en: {
         title: 'Four garments of linen', subtitle: 'Second immersion', garmentBadge: 'Bigdei Lavan',
@@ -138,7 +138,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'goat_lottery', durationSec: 12,
-      cameraAmos: camera([34, 13, -8], [23, 6, -24], 60),
+      cameraAmos: camera([18.6, 8.1, -21.6], [25, 5.7, -25.9], 48),
       sceneState: { ...white, kohenGadolSpot: 'lottery_north', kalpiLotteryVisible: true, crimsonThread: 'red', showBullOfferings: true },
       en: {
         title: 'The two lots', subtitle: 'East of the altar, to the north', garmentBadge: 'Bigdei Lavan',
@@ -153,7 +153,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'inner_ketores', durationSec: 12,
-      cameraAmos: camera([-116.3, 13.7, 4.7], [-122.8, 11, 0], 53),
+      cameraAmos: camera([-116.6, 13.5, 4.5], [-122.5, 10.8, 0.1], 49),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'kodesh_hakodashim', holyOfHoliesIncense: true, crimsonThread: 'red' },
       en: {
         title: 'Incense within the veil', subtitle: 'Kodesh HaKodashim', garmentBadge: 'Bigdei Lavan',
@@ -183,7 +183,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'azazel', durationSec: 11,
-      cameraAmos: camera([-32, 15, 1], [-49, 14, 0], 60),
+      cameraAmos: camera([-21.5, 11.5, 6.5], [-46, 10.6, 0.4], 60),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'ulam_steps', crimsonThread: 'white' },
       en: {
         title: 'The goat sent to Azazel', subtitle: 'The crimson strip turns white', garmentBadge: 'Bigdei Lavan',
@@ -259,7 +259,7 @@ export const TAMID_SEQUENCE: AvodahSequence = {
   stages: [
     {
       id: 'terumas_hadeshen', durationSec: 10,
-      cameraAmos: camera([15, 22, 12], [3, 13.7, 1], 50),
+      cameraAmos: camera([14, 6.9, 38.8], [8.7, 4.85, 36.1], 46),
       sceneState: { ...ordinary, lighting: 'twilight' },
       en: {
         title: 'Terumas HaDeshen', subtitle: 'Before dawn',
@@ -304,17 +304,17 @@ export const TAMID_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'shechitah', durationSec: 11,
-      cameraAmos: camera([19, 23, -18], [0, 5, -29], 63),
+      cameraAmos: camera([-4.2, 7.7, -18.5], [0.3, 5, -23.5], 48),
       sceneState: { ...ordinary },
       en: {
         title: 'Shechitah north of the altar', subtitle: 'The whole eastern sky has grown light',
         narration: 'Once dawn is confirmed, the morning lamb is brought to the northern rings. The slaughter area has 24 rings, hooks on short posts called Nanasim, and eight marble tables for rinsing.',
-        citations: [tamid('3:2–5, 4:1–2', 'The dawn signal and the morning offering.'), cite('Mishnah Middos', '3:5', 'The rings and hooks.'), cite('Mishnah Shekalim', '6:4', 'Eight marble tables.')],
+        citations: [tamid('3:2–5, 4:1–2', 'The dawn signal, the golden cup of water for the lamb and the morning offering.'), cite('Mishnah Middos', '3:5', 'The rings and hooks.'), cite('Mishnah Shekalim', '6:4', 'Eight marble tables.')],
       },
       he: {
         title: 'שחיטת התמיד בצפון המזבח', subtitle: 'האיר פני כל המזרח',
         narration: 'משנודע שהאיר המזרח מביאים את כבש התמיד לטבעות שבצפון. בבית המטבחיים עשרים וארבע טבעות, אונקליות על גבי ננסים ושמונה שולחנות שיש להדחה.',
-        citations: [tamidHe('ג, ב–ה וכן ד, א–ב', 'בדיקת אור השחר ושחיטת תמיד של שחר.'), cite('משנה מדות', 'ג, ה', 'הטבעות והאונקליות.'), cite('משנה שקלים', 'ו, ד', 'שמונת שולחנות השיש.')],
+        citations: [tamidHe('ג, ב–ה וכן ד, א–ב', 'בדיקת אור השחר, השקיית הכבש בכוס של זהב ושחיטת תמיד של שחר.'), cite('משנה מדות', 'ג, ה', 'הטבעות והאונקליות.'), cite('משנה שקלים', 'ו, ד', 'שמונת שולחנות השיש.')],
       },
     },
     {
@@ -364,17 +364,17 @@ export const TAMID_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'nisuch_hayayin', durationSec: 12,
-      cameraAmos: camera([16, 13, -23], [33, 7, -11], 57),
+      cameraAmos: camera([-17.3, 15.9, 12.7], [-11.7, 13.5, 11.8], 46),
       sceneState: { ...ordinary },
       en: {
         title: 'Wine and the song of the day', subtitle: 'Silver trumpets and the Levites on the Duchan',
         narration: 'Two priests sound silver trumpets. As the wine is poured, the signal is given and the Levites sing the psalm appointed for that day. At each break the trumpets sound and the people bow.',
-        citations: [tamid('7:3–4', 'The libation, the pauses and the daily psalms.'), cite('Bamidbar', '10:2, 8–10', 'Silver trumpets in the hands of the priests.')],
+        citations: [tamid('7:3–4', 'The libation, the pauses and the daily psalms.'), cite('Mishnah Sukkah', '4:9', 'Silver bowls with two fine spouts at the south-western corner.'), cite('Bamidbar', '10:2, 8–10', 'Silver trumpets in the hands of the priests.')],
       },
       he: {
         title: 'ניסוך היין ושיר של יום', subtitle: 'חצוצרות הכסף והלויים על הדוכן',
         narration: 'שני כהנים תוקעים בחצוצרות כסף. עם ניסוך היין ניתן האות והלויים שרים את המזמור המיוחד לאותו יום. בכל פרק תוקעים בחצוצרות והעם משתחווה.',
-        citations: [tamidHe('ז, ג–ד', 'הניסוך, הפסקות השירה ומזמורי ימות השבוע.'), cite('במדבר', 'י, ב, ח–י', 'חצוצרות הכסף בידי הכהנים.')],
+        citations: [tamidHe('ז, ג–ד', 'הניסוך, הפסקות השירה ומזמורי ימות השבוע.'), cite('משנה סוכה', 'ד, ט', 'ספלי כסף ובהם שני חוטמים דקים בקרן דרומית מערבית.'), cite('במדבר', 'י, ב, ח–י', 'חצוצרות הכסף בידי הכהנים.')],
       },
     },
   ],
@@ -447,7 +447,92 @@ export function getEraKohenGadolSpotAmos(spot: KohenGadolPoseSpot, era: TempleEr
   return priestSpots[era][spot]
 }
 
-const isMishkanPlan = (era: EarlierEra) => era === 'mishkan' || era === 'shiloh'
+/** Where the vessels and offerings of a stage stand. `goat` is the one that is sent to Azazel. */
+export type RitePlace = 'immersion' | 'lots' | 'goat' | 'pan' | 'blood' | 'ashes' | 'lamb' | 'lamps' | 'ketores' | 'wine'
+
+const bearing = { southEast: 0.5, southWest: -Math.PI / 4 }
+const tentPlaces: Record<RitePlace, PriestSpot> = {
+  immersion: standing(-86, 0.04, -11, bearing.southEast),
+  lots: standing(mishkanSpots.lottery_north.pos[0] - 1.75, 0.04, mishkanSpots.lottery_north.pos[2]),
+  goat: standing(mishkan.tent.x1 + 4.4, 0.04, 2.2, east),
+  pan: standing(mishkan.aron[0] + 1.75, 0.05),
+  blood: standing(mishkan.parochesX + 2.4, 0.04, 2, 0),
+  // Beside the altar on the east (Vayikra 1:16), by the foot of the ramp.
+  ashes: standing(mishkan.altar[0] + 2.9, 0.04, 8.6, east),
+  lamb: standing(mishkan.altar[0] - 0.6, 0.04, -7.6),
+  lamps: standing(-107.4, 0.04, 1.2, 0),
+  ketores: standing(mishkanSpots.default_heichal.pos[0] - 0.9, 0.04, 1.9, 0),
+  // Clear of the staves of the altar.
+  wine: standing(mishkan.altar[0] - 5, 0.04, 5.2, bearing.southWest),
+}
+const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
+  immersion: standing(-40, kohanim + 0.04, -24, bearing.southEast),
+  lots: standing(secondTempleSpots.lottery_north.pos[0] - 1.75, kohanim + 0.04, secondTempleSpots.lottery_north.pos[2]),
+  // South of the steps. On the other side the laver would hide it.
+  goat: standing(-42.5, kohanim + 0.04, 14.6, east),
+  pan: standing(sacredPoint[0] + 0.5, ulam + 3 / 24),
+  blood: standing(-109.4, ulam + 0.08, 2.4, 0),
+  ashes: standing(second.altar[0] + 9.4, kohanim + 0.04, 36, east),
+  lamb: standing(second.altar[0], kohanim + 0.04, -23.5),
+  lamps: standing(-98.3, ulam + 0.08, 5.1, 0),
+  ketores: standing(secondTempleSpots.default_heichal.pos[0] - 1.1, ulam + 0.08, 2, 0),
+  wine: standing(second.altar[0] - 11.9, kohanim + 9, 11.9, bearing.southWest),
+}
+const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
+  mishkan: tentPlaces,
+  shiloh: tentPlaces,
+  bayis_rishon: {
+    immersion: standing(-38, 0.06, -17, bearing.southEast),
+    lots: standing(9 - 1.75, 0.06, -18),
+    goat: standing(first.house.x1 + 13, 0.06, 2.2, east),
+    pan: standing(sacredPoint[0] + 1.75, 0.09),
+    blood: standing(-111.4, 0.08, 1.2, 0),
+    ashes: standing(first.altar[0] + 5.7, 0.06, 31, east),
+    lamb: standing(first.altar[0], 0.06, -19.6),
+    lamps: standing(-93.4, 0.08, 5.1, 0),
+    ketores: standing(-110.1, 0.08, 2, 0),
+    wine: standing(first.altar[0] - 12, 0.06, 12, bearing.southWest),
+  },
+  bayis_sheni_ezra: secondTemplePlaces,
+  bayis_sheni: secondTemplePlaces,
+  bayis_shlishi: {
+    immersion: standing(-32.5, 4, -15.5, bearing.southEast),
+    lots: standing(24.3, 4, -26),
+    goat: standing(-37.6, 4, 1.8, east),
+    pan: standing(sacredPoint[0] + 1.75, 9.05),
+    blood: standing(-106.8, 9, 2.4, 0),
+    // Ten amos from the foot of the ramp and three tefachim from its side. Tamid 1:4.
+    ashes: standing(9.4, 4, 36, east),
+    lamb: standing(0, 4, -23.5),
+    lamps: standing(-100.1, 9, 5.5, 0),
+    ketores: standing(gadol.position[0] - 1.1, 9, 2, 0),
+    wine: standing(-11.9, MIZBEACH_HAOLAH.topY, 11.9, bearing.southWest),
+  },
+}
+
+export function getEraRitePlaceAmos(place: RitePlace, era: TempleEraId): PriestSpot {
+  return ritePlaces[era][place]
+}
+
+/** A view of a rite from a point beside it. Both points turn with the place: +z is the way it faces. */
+function viewOf(place: RitePlace, era: TempleEraId, eye: Vec3, look: Vec3, fov: number): SequenceStage['cameraAmos'] {
+  const { pos: [x, y, z], yaw } = ritePlaces[era][place]
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)]
+  const at = ([a, b, c]: Vec3): Vec3 => [x + a * cos + c * sin, y + b, z - a * sin + c * cos]
+  return camera(at(eye), at(look), fov)
+}
+const immersionView = (era: TempleEraId) => viewOf('immersion', era, [-1.6, 4.6, 10.6], [0.1, 2.3, 0], 43)
+const lotteryView = (era: TempleEraId) => {
+  const { pos: [x, y, z] } = ritePlaces[era].lots
+  // In the court of the tent a Kohen stands to the south-west, so the view is from farther round to the west.
+  return isMishkanPlan(era)
+    ? camera([x - 6.1, y + 4.2, z + 3.4], [x + 0.7, y + 1.7, z + 0.1], 48)
+    : camera([x - 5.7, y + 4.1, z + 4.4], [x + 0.7, y + 1.7, z + 0.1], 48)
+}
+const ashesView = (era: TempleEraId) => viewOf('ashes', era, [-2.8, 2.9, 4.6], [-0.1, 0.85, -0.7], 46)
+const lambView = (era: TempleEraId) => viewOf('lamb', era, [5, 3.7, 4.2], [0, 1, -0.3], 48)
+
+const isMishkanPlan = (era: TempleEraId) => era === 'mishkan' || era === 'shiloh'
 const foundationStone: Vec3 = second.stone
 
 // Frame the priest at chest height, except where the object of the rite is on
@@ -461,7 +546,6 @@ function serviceCameras(era: EarlierEra): Record<string, SequenceStage['cameraAm
   const [dx, dy] = spots.kodesh_hakodashim.pos
   const [px, py, pz] = spots.paroches_sprinkle.pos
   const [bx, by, bz] = spots.azarah_bull.pos
-  const [lx, ly, lz] = spots.lottery_north.pos
   const tent = isMishkanPlan(era)
   const sheni = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
   const [kx, ky, kz] = era === 'bayis_rishon' ? first.sea : ERA_LAYOUT[era].kiyor
@@ -470,28 +554,35 @@ function serviceCameras(era: EarlierEra): Record<string, SequenceStage['cameraAm
   const innerTarget: Vec3 = sheni ? foundationStone : [sacredPoint[0], dy + 1.8, 0]
   return {
     morning_tamid: camera([tx + reach, ty + 5, tz + 5], [tx, ty + 1.7, tz], 54),
-    white_linen: camera([ex + 8, ey + 4, -3], [ex, ey + 2, 0], 43),
+    white_linen: immersionView(era),
     first_viduy: camera([bx + 2, by + 5, bz + 8], [bx - 1, by + 1.5, bz], 55),
-    goat_lottery: camera([lx + 6, ly + 5, lz + 6], [lx - 1, ly + 1.5, lz], 56),
+    goat_lottery: lotteryView(era),
     inner_ketores: camera([dx + (tent ? 1.6 : 4), dy + 4, tent ? 3.8 : 5], innerTarget, tent ? 65 : 59),
     hazaos: sheni
       ? camera([-118, ulam + 4.7, -5.5], foundationStone, 60)
       : camera([px + 5, py + 4.6, -3.7], [px, py + 2, pz], 57),
-    azazel: camera([ex + reach, ey + 5, 4], [ex, ey + 2, 0], 60),
+    // In the House of Hordos the wool hangs high in the doorway, so that view stands far back, south of the altar.
+    azazel: era === 'bayis_sheni'
+      ? camera([-24, 27, 20], [-46.5, 24.6, 0.5], 60)
+      : sheni
+        ? camera([-31, ulam + 1.8, 21], [-46.5, ulam - 1.2, 5.5], 55)
+        : camera([ex + (tent ? 11 : 15), ey + 4.4, 7.5], [ex + 1.5, ey + 1.6, 0.8], 55),
     torah_musaf: camera([tx - reach, ty + 6, tz + 6], [tx, ty + 1, tz], 55),
     kaf_machtah: camera([dx + (tent ? 1.5 : 4), dy + 3.5, tent ? -4 : -5], innerTarget, 62),
     evening_lamps: camera([hx + 5, hy + 4, tent ? 3.5 : 5], [hx - 1, hy + 2, 0], 59),
-    terumas_hadeshen: camera([ax + reach, ty + 6, tz + 5], [ax, ty, tz / 2], 54),
+    terumas_hadeshen: ashesView(era),
     maarachos: camera([ax + reach, ty + reach * 1.7, tz], [ax, ty, 0], 65),
     kiddush_yadayim_veraglayim: era === 'bayis_rishon'
       ? camera([kx + 14, ky + 10, kz + 9], [kx, ky + 5, kz], 51)
       : camera([kx + 4, ky + 4, kz + 5], [kx, ky + 1.5, kz], 47),
-    shechitah: camera([ax + reach, by + reach, -tz - 3], [ax, by + 0.6, -tz - reach], 59),
-    hatavas_haneiros: camera([mx + 5, hy + 4, tent ? -1 : 3], [mx, hy + 1.9, mz], 54),
+    shechitah: lambView(era),
+    hatavas_haneiros: camera([mx + 5, hy + 4, tent ? -1 : 3], [mx, hy + (tent ? 1.9 : 1.3), mz], tent ? 54 : 58),
     haktaras_haketores: camera([hx + 3, hy + 4, -3.6], [hx - 2.4, hy + 2, 0], 53),
     // In a court without steps the Kohanim stand beside the doorway, so the view is wider.
     birchas_kohanim: isMishkanPlan(era) ? camera([ex + 13, ey + 4.6, 0], [ex, ey + 2.6, 0], 54) : camera([ex + reach, ey + 3, 0], [ex, ey + 1.8, 0], 54),
-    nisuch_hayayin: camera([ax - reach, ty + 6, tz + 7], [ax, ty, tz / 2], 58),
+    nisuch_hayayin: sheni
+      ? viewOf('wine', era, [-3.25, 3.07, 4.4], [0.1, 0.67, 0.1], 46)
+      : viewOf('wine', era, [-1.5, 3, tent ? 7.4 : 6.4], [0, tent ? 1.8 : 1, -0.5], tent ? 54 : 48),
   }
 }
 
