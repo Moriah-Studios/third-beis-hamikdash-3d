@@ -6,8 +6,10 @@
  * whole rig is hidden and the model is as it was. The rig adds no lights: a change in their number
  * would make three compile every material again. The coals shine by emission.
  *
- * The daily service has people of its own: the watch, the lottery, the row of Kohanim on the steps and
- * so on. All the people of a stage are one mesh with one material, and all its flames are another.
+ * The Kohanim of the daily service move: they are the casts of ./livingAvodah.ts, one for each stage. Built here are
+ * their vessels, tables and fires, the beasts, and the few who stand still beside a beast: the two with the lamb of
+ * the Tamid, and the owners with their offerings. Those of a stage are one mesh with one material, and all its
+ * flames are another.
  *
  * Each of the six eras has its own scene. That of the Third Beis HaMikdash stands in `group`. The
  * others are built when they are first shown, in `eraGroup`, and share figures and offerings with it.
@@ -19,6 +21,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, MIZBEACH_HAOLAH, ULAM, amah, meters } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
+import type { DailyAvodahSlotId } from '../data/liveSchedule';
 import { DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
 import type { KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import { tagSource } from '../engine/sourceTags';
@@ -30,6 +33,8 @@ import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
+import { avodahAnchorsFor, buildDailyAvodahCast } from './livingAvodah';
+import type { LivingCast } from './livingAvodah';
 import { box, createWorkshop, crown, frame, oval, ring, turned } from './sacredVessels';
 
 export interface AvodahSequenceController {
@@ -44,6 +49,8 @@ export interface AvodahSequenceController {
   update: (elapsed: number) => void;
   /** Light of the hour for the cloud of Ketores. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
+  /** Hide the scene and give back the buffers of its living people, its vessels and the earlier era in view. */
+  dispose: () => void;
 }
 
 type RGB = readonly [number, number, number];
@@ -876,11 +883,8 @@ const SKIN = linear(0xc7946f);
 const BLACK_HAIR = linear(0x2e2018);
 const BROWN_HAIR = linear(0x5f4029);
 const GREY_HAIR = linear(0xaaa59c);
-const WOOD = linear(0x7d5434);
 const BARK = linear(0x5a3d28);
 const BRONZE: RGB = [0.74, 0.43, 0.18];
-const SILVER: RGB = [0.82, 0.81, 0.78];
-const GOLD: RGB = [0.94, 0.62, 0.2];
 /** The sash of a Kohen is woven from linen and three dyed wools. Rambam, Klei HaMikdash 8:1. */
 const AVNET: readonly RGB[] = [linear(0x9b2129), linear(0x34508f), linear(0x7a3563), linear(0xcfc3ad)];
 
@@ -1012,11 +1016,9 @@ interface Garb {
   robe: RGB;
   /** The colours of the woven girdle. */
   sash: readonly RGB[];
-  /** A coloured band above the hem. */
-  band?: RGB;
   /** A cloak that is open in front. */
   mantle?: RGB;
-  hat: 'migbaas' | 'turban' | 'scarf' | 'bare';
+  hat: 'migbaas' | 'scarf';
   hatTint?: RGB;
   hair?: RGB;
   /** Length of the beard, in amos. */
@@ -1027,7 +1029,6 @@ interface Garb {
 }
 
 const KOHEN: Garb = { robe: LINEN, sash: AVNET, hat: 'migbaas', barefoot: true };
-const LEVI: Garb = { robe: linear(0xe0d5bd), sash: [linear(0x2f5fa6), linear(0x24487f)], band: linear(0x2f5fa6), hat: 'turban', hatTint: linear(0xe6dfce) };
 
 /** Where the hands are and how the body is held, in amos. The right hand is on the side of -X. */
 interface Stance {
@@ -1038,8 +1039,6 @@ interface Stance {
   palms?: { right?: Vec3; left?: Vec3 };
   /** How far the fingers are closed, 0..1: one number, or one for each from the forefinger on. */
   curl?: number | { right?: readonly number[] | number; left?: readonly number[] | number };
-  /** The fingers are parted in the middle, as in Birkas Kohanim. */
-  parted?: boolean;
   lean?: number;
   /** The head turns to the left hand, and nods. */
   turn?: number;
@@ -1104,7 +1103,7 @@ class Troupe {
   }
 
   private body(garb: Garb, stance: Stance, hold?: (right: THREE.Vector3, left: THREE.Vector3) => void): void {
-    const { robe, sash, band, mantle, skin = SKIN } = garb;
+    const { robe, sash, mantle, skin = SKIN } = garb;
     const { lean = 0 } = stance;
     const { seed } = this;
     // The trunk bends about the hips, and the skirt less and less towards the floor.
@@ -1137,7 +1136,7 @@ class Troupe {
         [o.r, o.g, o.b] = tone(paint(y, a, j), shade);
       }, { closed: opening === 0 });
     };
-    layer(garb.barefoot ? 0.13 : 0.03, 3.01, 38, 72, () => 0, (y) => (band && y > 0.2 && y < 0.36 ? band : robe));
+    layer(garb.barefoot ? 0.13 : 0.03, 3.01, 38, 72, () => 0, () => robe);
     if (mantle) layer(0.42, 2.97, 32, 60, (y) => 0.055 * smoothstep(y, 3, 2.7) + 0.012, (y) => (Math.abs(y - 0.62) < 0.07 ? tone(mantle, 0.55) : mantle), 0.62);
     // The girdle, wound with a pattern that runs across it, and its two ends.
     layer(1.83, 2.13, 7, 72, (y) => 0.026 * Math.sqrt(Math.max(0, 1 - ((y - 1.98) / 0.15) ** 2)) + 0.008, (y, _, j) => sash[Math.floor((j >> 1) + (y - 1.83) * 20) % sash.length]!);
@@ -1183,20 +1182,19 @@ class Troupe {
       const thick = curve([[0, 0.14], [0.1, 0.175], [0.3, 0.158], [0.5, 0.142], [0.75, 0.125], [0.97, 0.108]]);
       this.tube(way, (t, a) => (t > 0.985 ? 0.07 : thick(t) * (1 + 0.05 * Math.sin(t * 34 + a * 2 + seed) * (0.4 + bell(t, 0.5, 0.18)) + 0.03 * Math.sin(a * 5 + t * 9 + seed))), 22, (t, a) => {
         if (t > 0.985) return tone(cloth, 0.25);
-        if (band && t > 0.84 && t < 0.95) return band;
         return tone(cloth, (1 - 0.16 * bell(t, 0.5, 0.1) * (0.5 + 0.5 * Math.sin(t * 60 + a * 2))) * lerp(0.9, 1, smoothstep(t, 0, 0.2)));
       }, { domeStart: true });
       this.tube([wrist.clone().addScaledVector(dir, -0.24), wrist.clone().addScaledVector(dir, -0.1), wrist.clone().addScaledVector(dir, 0.01)], (t) => lerp(0.064, 0.049, t), 12, skin);
       const facing = stance.palms?.[key];
       const { curl = 0.9 } = stance;
       const bend = typeof curl === 'object' ? curl[key] ?? 0.9 : curl;
-      this.hand(wrist, dir, facing ? v3(...facing) : v3(-s, 0, 0), typeof bend === 'number' ? [bend, bend, bend, bend] : bend, s, skin, stance.parted ?? false);
+      this.hand(wrist, dir, facing ? v3(...facing) : v3(-s, 0, 0), typeof bend === 'number' ? [bend, bend, bend, bend] : bend, s, skin);
       palms.push(wrist.clone().addScaledVector(dir, 0.13));
     }
     this.as(0, () => hold?.(palms[0]!, palms[1]!));
   }
 
-  private hand(wrist: THREE.Vector3, dir: THREE.Vector3, palm: THREE.Vector3, curl: readonly number[], thumbSide: number, skin: RGB, parted: boolean): void {
+  private hand(wrist: THREE.Vector3, dir: THREE.Vector3, palm: THREE.Vector3, curl: readonly number[], thumbSide: number, skin: RGB): void {
     const n = palm.clone().addScaledVector(dir, -palm.dot(dir));
     if (n.lengthSq() < 1e-4) n.set(dir.y, dir.z, dir.x).addScaledVector(dir, -(dir.y * dir.x + dir.z * dir.y + dir.x * dir.z));
     n.normalize();
@@ -1216,7 +1214,7 @@ class Troupe {
     for (let k = 0; k < 4; k++) {
       const across = 0.057 - k * 0.038;
       const length = [0.085, 0.1, 0.095, 0.075][k]!;
-      const splay = (parted ? [0.2, 0.15, -0.15, -0.2][k]! : [0.06, 0.02, -0.02, -0.06][k]!) * (1 - curl[k]!);
+      const splay = [0.06, 0.02, -0.02, -0.06][k]! * (1 - curl[k]!);
       const points = [at(0.15, across, 0), at(0.18, across, 0)];
       for (const bend of [0.5, 1.5, 2.2]) {
         const a = curl[k]! * bend;
@@ -1229,25 +1227,21 @@ class Troupe {
   }
 
   private head({ hat, hatTint = LINEN, hair = BLACK_HAIR, beard = 0.11, skin = SKIN }: Garb): void {
-    const bare = hat === 'bare';
     const lips = linear(0x8c4a3c);
-    const [rows, cols] = [bare ? 40 : 32, 40];
-    const top = bare ? 0.5 : 0.34;
+    const [rows, cols] = [32, 40];
     this.grid(rows, cols, (i, j, o) => {
-      const y = lerp(-0.15, top, i / rows);
+      const y = lerp(-0.15, 0.34, i / rows);
       const part = j / cols;
       const way = part <= 0.5 ? part * 2 : (part - 1) * 2;
       // The columns stand closer together round the nose.
       const a = Math.sign(way) * Math.PI * Math.abs(way) ** 1.3;
       const f = Math.abs(a);
-      const hairline = bare ? smoothstep(y + 0.09 * smoothstep(f, 0.5, 1.2), 0.345, 0.375) : 0;
       let depth = Math.cos(a) * SKULL_D(y) + SKULL_Z(y);
       depth += 0.055 * bell(f, 0, 0.2) * bell(y, 0.172, 0.05) - 0.02 * bell(f, 0.5, 0.2) * bell(y, 0.245, 0.03);
       depth += 0.01 * bell(f, 0.35, 0.3) * bell(y, 0.29, 0.022) + 0.008 * bell(f, 0, 0.3) * bell(y, 0.105, 0.016) + 0.006 * bell(f, 0.75, 0.25) * bell(y, 0.17, 0.04);
-      const locks = hairline * (0.016 + 0.006 * Math.sin(a * 15 + y * 60));
-      o.x = Math.sin(a) * (SKULL_W(y) + locks);
-      o.y = y + locks;
-      o.z = depth + Math.cos(a) * locks;
+      o.x = Math.sin(a) * SKULL_W(y);
+      o.y = y;
+      o.z = depth;
       let c: RGB = skin;
       if (beard > 0 && y < 0.115 && f < 1.75) c = mixed(skin, hair, 0.8);
       else if (f > 1.3 && y > 0.03) c = tone(hair, 0.85 + 0.2 * Math.sin(a * 31 + y * 22));
@@ -1257,7 +1251,6 @@ class Troupe {
         c = tone(c, 1 - 0.32 * bell(f, 0.5, 0.2) * bell(y, 0.245, 0.022));
         c = mixed(c, hair, 0.85 * bell(f, 0.45, 0.26) * bell(y, 0.292, 0.012));
         if (beard > 0) c = mixed(c, hair, 0.85 * bell(f, 0.2, 0.32) * bell(y, 0.128, 0.012));
-        c = mixed(c, tone(hair, 0.85 + 0.25 * Math.sin(a * 31 + y * 22)), hairline);
       }
       [o.r, o.g, o.b] = c;
     }, { closed: true });
@@ -1280,7 +1273,6 @@ class Troupe {
       o.z = (f > 1.9 ? -0.4 : Math.cos(a)) * (SKULL_D(Math.max(0.05, y)) + 0.012) * lock + lerp(0.075, 0.024, k);
       [o.r, o.g, o.b] = tone(hair, (1 + 0.2 * strand) * lerp(1.12, 0.9, k));
     }, { closed: true });
-    if (bare) return;
     if (hat === 'scarf') {
       const drop = [[-0.32, 0.27, 0.23, -0.07], [-0.08, 0.2, 0.215, -0.045], [0.14, 0.2, 0.24, -0.02], [0.315, 0.19, 0.228, 0], [0.43, 0.15, 0.18, -0.005], [0.49, 0.07, 0.085, -0.008], [0.512, 0, 0, -0.01]] as const;
       const [w, d, z] = [1, 2, 3].map((k) => curve(drop.map((r) => [r[0], r[k]!] as const))) as [ReturnType<typeof curve>, ReturnType<typeof curve>, ReturnType<typeof curve>];
@@ -1300,52 +1292,18 @@ class Troupe {
       return;
     }
     // Wound linen: that of a Kohen rises to a blunt point. Rambam, Klei HaMikdash 8:2.
-    const profile = hat === 'migbaas'
-      ? [[0.275, 0.18, 0.215], [0.3, 0.2, 0.235], [0.35, 0.212, 0.246], [0.47, 0.196, 0.224], [0.6, 0.14, 0.16], [0.7, 0.07, 0.08], [0.735, 0, 0]] as const
-      : [[0.27, 0.18, 0.215], [0.335, 0.235, 0.265], [0.43, 0.225, 0.25], [0.51, 0.13, 0.15], [0.535, 0, 0]] as const;
+    const profile = [[0.275, 0.18, 0.215], [0.3, 0.2, 0.235], [0.35, 0.212, 0.246], [0.47, 0.196, 0.224], [0.6, 0.14, 0.16], [0.7, 0.07, 0.08], [0.735, 0, 0]] as const;
     const [w, d] = [curve(profile.map((r) => [r[0], r[1]] as const)), curve(profile.map((r) => [r[0], r[2]] as const))];
     const [low, high] = [profile[0][0], profile.at(-1)![0]];
     this.grid(34, 48, (i, j, o) => {
       const y = lerp(low, high, 1 - (1 - i / 34) ** 1.4);
       const a = (j / 48) * TAU;
-      const turnOf = (y - low) * (hat === 'migbaas' ? 46 : 52) + 0.9 * Math.sin(a + 0.6);
+      const turnOf = (y - low) * 46 + 0.9 * Math.sin(a + 0.6);
       const roll = Math.abs(Math.sin(turnOf));
       const k = 1 + 0.045 * (roll - 0.6);
       o.x = Math.sin(a) * w(y) * k; o.y = y; o.z = Math.cos(a) * d(y) * k;
       [o.r, o.g, o.b] = tone(hatTint, 0.72 + 0.28 * roll ** 0.6);
     }, { closed: true });
-  }
-
-  /** The Migba'as by itself, in the hand of the officer. */
-  migbaas(at: THREE.Vector3): void {
-    this.p.within(at.x, at.y, at.z, () => this.p.leaning(0.5, () => this.p.within(0, -0.3, 0, () => {
-      this.grid(34, 48, (i, j, o) => {
-        const y = lerp(0.275, 0.735, 1 - (1 - i / 34) ** 1.4);
-        const a = (j / 48) * TAU;
-        const roll = Math.abs(Math.sin((y - 0.275) * 46 + 0.9 * Math.sin(a + 0.6)));
-        const r = curve([[0.275, 0.19], [0.35, 0.212], [0.47, 0.196], [0.6, 0.14], [0.7, 0.07], [0.735, 0]])(y) * (1 + 0.045 * (roll - 0.6));
-        o.x = Math.sin(a) * r; o.y = y; o.z = Math.cos(a) * r * 1.13;
-        [o.r, o.g, o.b] = tone(LINEN, 0.72 + 0.28 * roll ** 0.6);
-      }, { closed: true });
-    })));
-  }
-
-  /** A torch in the hand. Its flame burns at the far end. */
-  torch(hand: THREE.Vector3, dir: THREE.Vector3, size: number, glow: number): void {
-    const d = dir.clone().normalize();
-    const at = (k: number): THREE.Vector3 => hand.clone().addScaledVector(d, k);
-    this.tube([at(-0.5), at(0), at(0.6)], (t) => lerp(0.034, 0.046, t), 10, (t, a) => tone(WOOD, 0.85 + 0.2 * Math.sin(a * 3 + t * 20)));
-    // A bundle of splints, held together by a collar.
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * TAU;
-      const u = v3(d.z, 0.2, -d.x).cross(d).normalize();
-      const w = v3(0, 0, 0).crossVectors(d, u);
-      const out = (t: number, r: number): THREE.Vector3 => at(t).addScaledVector(u, Math.cos(a) * r).addScaledVector(w, Math.sin(a) * r);
-      this.tube([out(0.5, 0.03), out(0.72, 0.075), out(1.0 + 0.05 * (k % 3), 0.1)], () => 0.036, 7, (t) => mixed(BARK, [0.012, 0.008, 0.006], smoothstep(t, 0.5, 0.9)));
-    }
-    this.as(1, () => this.tube([at(0.6), at(0.72)], (t) => 0.1 + 0.02 * t, 18, BRONZE, {}));
-    const tip = at(0.92);
-    this.p.flame(tip.x, tip.y, tip.z, size, 1, glow);
   }
 }
 
@@ -1367,7 +1325,6 @@ interface RiteMaterials {
   /** The people of the daily service with what they hold, and their flames. */
   cast: THREE.Material;
   /** Gold that shows its colour by the light of a torch at dusk. */
-  keys: THREE.Material;
   flame: THREE.Material;
   clock: Clock;
 }
@@ -1393,7 +1350,6 @@ function riteMaterials(materials: MaterialLibrary): RiteMaterials {
     ember,
     liquid: new THREE.MeshPhysicalMaterial({ name: 'wine, blood and water', vertexColors: true, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04 }),
     cast: castMaterial(clock),
-    keys: new THREE.MeshStandardMaterial({ name: 'keys of the Azarah', color: 0xf2b640, metalness: 0.7, roughness: 0.3, emissive: 0x7a4408, emissiveIntensity: 0.7 }),
     flame: flameMaterial(clock), clock,
   };
 }
@@ -1862,7 +1818,6 @@ function libationTable(p: Prop, stock: RiteMaterials, tent: boolean): void {
 const towards = (x: number, z: number, atX: number, atZ: number): number => Math.atan2(atX - x, atZ - z);
 const elder = (garb: Garb, beard = 0.2): Garb => ({ ...garb, hair: GREY_HAIR, beard });
 const brown = (garb: Garb): Garb => ({ ...garb, hair: BROWN_HAIR, skin: linear(0xd2a481) });
-const dark = (garb: Garb): Garb => ({ ...garb, skin: linear(0xa97650), beard: 0.08 });
 const pilgrim = (mantle: number, scarf: number, robe = 0xd6c8ab): Garb => ({ robe: linear(robe), sash: [linear(0x6a4329), linear(0x7c5233)], mantle: linear(mantle), hat: 'scarf', hatTint: linear(scarf) });
 
 /** Puts a vessel that is sculpted in metres into a scene that is laid out in amos. */
@@ -1900,27 +1855,8 @@ function log(t: Troupe, at: Vec3, length: number, thick: number, turn: number, s
   t.tube([knot, knot.clone().add(v3(0, thick * 1.25, thick * 0.4))], (u) => thick * lerp(0.36, 0.28, u), 10, (u) => (u > 0.98 ? linear(0xc79a63) : BARK), {});
 }
 
-/** The two logs of fig wood that go up with every Tamid. Tamid 2:3, Yoma 2:5. */
-function twoLogs(t: Troupe, y: number, z: number, length = 1.5): void {
-  log(t, [0, y, z], length, 0.135, 0.03, 1);
-  log(t, [0.05, y + 0.02, z + 0.27], length * 0.97, 0.125, -0.04, 5);
-}
-
-/** The round of Ish Har HaBayis past a post, with torches before him. Middos 1:2. */
+/** Where Ish Har HaBayis makes his round: two torches in bronze feet, and the fire at which the men warm themselves. Middos 1:2. */
 function nightWatch(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): void {
-  const officer: Garb = { robe: linear(0xe0d5bd), sash: [linear(0x7a3563), linear(0x9b2129)], mantle: linear(0x2e3f68), hat: 'turban', hatTint: linear(0xe6dfce), hair: GREY_HAIR, beard: 0.19 };
-  // He has a staff for one who sleeps at his post.
-  t.person(-1.5, 0.1, 1.42, officer, { right: [-0.48, 2.12, 0.62], left: [0.46, 2.35, 0.86], palms: { right: [1, 0, 0], left: [-0.5, 0, 1] }, curl: { right: 1.1, left: 0.15 } }, (right) => {
-    t.tube([v3(right.x, 0.02, right.z), v3(right.x, 1.6, right.z), v3(right.x, 3.2, right.z)], (u) => 0.034 + 0.01 * u, 12, (u, a) => tone(WOOD, 0.75 + 0.2 * Math.sin(u * 40 + a * 2)));
-    t.ball(right.x, 3.24, right.z, 0.062, tone(WOOD, 0.7), 14);
-  });
-  const bearer = (x: number, z: number, turn: number, garb: Garb): void => t.person(x, z, turn, garb, {
-    right: [-0.42, 2.45, 0.72], left: [0.18, 1.98, 0.46], palms: { right: [1, 0, 0.2] }, curl: 1.15, nod: -0.05,
-  }, (right) => t.torch(right, v3(-0.12, 1, 0.28), 0.95, 0.85));
-  bearer(0.2, -1.9, 1.45, brown(LEVI));
-  bearer(-3.6, 1.5, 1.3, dark(LEVI));
-  // The guard is awake, so he greets him.
-  t.person(2.9, 0.1, -1.5, { ...LEVI, hair: BROWN_HAIR }, { right: [-0.46, 2.75, 0.62], left: [0.16, 1.98, 0.46], palms: { right: [0, 0, 1] }, curl: { right: 0.08, left: 0.9 } });
   const post = (x: number, z: number, size: number): void => {
     // A torch in a bronze foot.
     t.as(1, () => p.within(x, 0, z, () => {
@@ -1935,37 +1871,18 @@ function nightWatch(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): v
   };
   post(4.2, -1.3, 1.15);
   post(-6.2, -3.4, 1.15);
-  t.person(-5.1, -3.7, 0.5, { ...LEVI, beard: 0.14 }, { right: [-0.2, 1.98, 0.46] });
   vessel(2.7, 0, 3.3, () => hearth(p, stock, 5, 0.9), 0, 1);
-  t.person(4.5, 3.4, towards(4.5, 3.4, 2.7, 3.3), { ...pilgrim(0x6f5a40, 0xd8cdb6), hair: BLACK_HAIR }, { right: [-0.26, 1.75, 0.95], left: [0.26, 1.75, 0.95], palms: { right: [0, -1, 0.3], left: [0, -1, 0.3] }, curl: 0.12, lean: 0.14, nod: 0.12 });
-  p.pool(-0.6, 0.03, 0, 6, 0.2);
 }
 
-/** The Kohen who won the first lottery, with bare feet, pours the coals from his pan on the heap. Tamid 1:4. */
-function ashBearer(p: Prop, stock: RiteMaterials, metal: THREE.Material, t: Troupe, vessel: Vessel): void {
-  // He stands beside the heap, for the ramp is close behind it.
-  p.within(0, 0, 0, () => {
-    t.person(-0.15, -1.72, 0.06, KOHEN, { right: [-0.1, 1.72, 0.86], left: [0.12, 1.45, 1.14], elbows: { right: [-0.9, -0.2, -0.5], left: [0.9, -0.4, -0.2] }, palms: { right: [0.2, -1, 0], left: [0, 1, 0.2] }, curl: 1.1, lean: 0.36, nod: 0.18 });
-    vessel(0.02, 0.83, 0.1, () => p.leaning(0.55, () => p.within(0, 0, 0, () => firePan(p, stock, metal, 'embers', 14), Math.PI / 2)), 0, 1.55);
-    const rand = seededRandom(9);
-    vessel(0, 0, 0, () => {
-      const coals = p.of(stock.ember);
-      for (let i = 0; i < 16; i++) coal(coals, rand, (rand() - 0.5) * 0.16, 0.22 + 0.16 * (i / 16) * 1.1, 0.16 + 0.07 * rand(), 0.011 + 0.01 * rand(), true);
-    });
-  }, 0.35 - Math.PI / 2);
+/** The coals that were poured on the heap still burn. Tamid 1:4. */
+function glowOnTheAshes(p: Prop): void {
   p.flame(0.04, 0.42, 0, 0.36, 1.3, 1);
   p.flame(-0.2, 0.35, 0.12, 0.24, 1.2, 0.2);
   p.pool(0, 0.03, 0, 3.4, 0.22);
 }
 
-/** One comes from the Kiyor with wet hands, and one brings the two logs. */
-function fromTheKiyor(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): void {
-  const drop = (x: number, y: number, z: number, r: number): void => { p.of(stock.liquid).blob(place(x, y, z, r * 0.8, r * 1.25, r * 0.8), 9, WATER); };
-  t.person(0.2, -0.5, -0.5, brown(KOHEN), { right: [-0.3, 2.2, 0.78], left: [0.3, 2.2, 0.78], palms: { right: [0.3, 0.2, -1], left: [-0.3, 0.2, -1] }, curl: 0.25, nod: 0.22 }, (right, left) => {
-    const rand = seededRandom(21);
-    for (const hand of [right, left]) for (let i = 0; i < 9; i++) drop(hand.x + (rand() - 0.5) * 0.14, hand.y - 0.12 - 1.5 * rand() ** 1.4, hand.z + (rand() - 0.5) * 0.12, 0.014 + 0.012 * rand());
-  });
-  // A bronze bowl of water, and the drops on the floor around it.
+/** A bronze bowl of water at the Kiyor, and the drops on the floor around it. */
+function waterOfTheKiyor(p: Prop, stock: RiteMaterials, vessel: Vessel): void {
   vessel(-0.15, 0, 0.75, () => {
     p.of(stock.bronze).turned([[0.001, 0.012], [0.1, 0.012], [0.12, 0], [0.135, 0.01], [0.13, 0.03], [0.2, 0.07], [0.26, 0.13], [0.28, 0.18], [0.3, 0.188], [0.3, 0.2], [0.27, 0.198], [0.245, 0.14], [0.19, 0.085], [0.001, 0.05]], 64, UP, { radius: (i, a) => (i > 4 && i < 8 ? 1 + 0.02 * Math.abs(Math.sin(a * 12)) : 1) });
     p.of(stock.liquid).grid(14, 56, (i, j, o) => {
@@ -1980,16 +1897,12 @@ function fromTheKiyor(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel):
     const r = 0.02 + 0.05 * rand() ** 2;
     p.of(stock.liquid).blob(place(x * 1.3, 0.012, 0.4 + z * 1.2, r, 0.01, r * (0.8 + 0.4 * rand())), 10, WATER);
   }
-  // In the morning one Kohen brings both logs. Yoma 26b.
-  const carry: Stance = { right: [-0.5, 1.95, 0.78], left: [0.5, 1.95, 0.78], elbows: { right: [-0.5, -1, -0.3], left: [0.5, -1, -0.3] }, palms: { right: [0.2, 1, -0.2], left: [-0.2, 1, -0.2] }, curl: 0.7 };
-  t.person(-2.3, 2.6, -0.95, dark(KOHEN), carry, () => twoLogs(t, 2.16, 0.62));
 }
 
-/** The two logs lie beside the Ma'arachah, and the Kohen who laid them there steps back. */
+/** The two logs of fig wood lie beside the Ma'arachah, as with every Tamid. Tamid 2:3, Yoma 2:5. */
 function logsOnTheAltar(t: Troupe): void {
   log(t, [0, 0.2, 0], 2.1, 0.2, 0.1, 2);
   log(t, [0.06, 0.2, 0.43], 2.05, 0.19, 0.02, 7);
-  t.person(0.1, 1.7, Math.PI, KOHEN, { right: [-0.42, 1.5, 0.78], left: [0.42, 1.5, 0.78], palms: { right: [0.4, -1, 0], left: [-0.4, -1, 0] }, curl: 0.3, lean: 0.3, nod: 0.15 });
 }
 
 /** Those who won the second lottery stand ready with the lamb. Yoma 2:3. */
@@ -1997,30 +1910,6 @@ function withTheLamb(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, t
   t.person(-0.95, 0.35, 1.5, KOHEN, { right: [-0.2, 1.32, 0.72], left: [0.3, 1.4, 0.86], palms: { right: [0, -1, 0], left: [0, -1, 0] }, curl: 0.35, lean: 0.42, nod: 0.12 });
   t.person(0.5, -1.75, 0.1, brown(KOHEN), { right: [-0.26, 1.95, 0.72], left: [0.26, 1.95, 0.72], palms: { right: [0.6, 1, 0], left: [-0.6, 1, 0] }, curl: 0.6 }, (right, left) =>
     vessel((right.x + left.x) / 2, right.y - 0.04, right.z + 0.12, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.25));
-}
-
-/** The lottery: they stand in a circle and hold out their fingers, and the officer counts from the one whose Migba'as he lifts. Yoma 2:1, 25a. */
-function lottery(t: Troupe): void {
-  const radius = 3.15;
-  // The angles of the circle from the one at the back. It is open towards the viewer, and beside him there is room for the officer.
-  const angles = [-2.35, -1.83, -1.31, -0.8, 0, 0.98, 1.42, 1.86, 2.33];
-  angles.forEach((way, i) => {
-    const a = Math.PI - way;
-    const [x, z] = [Math.sin(a) * radius, Math.cos(a) * radius];
-    const chosen = way === 0;
-    const garb = [KOHEN, brown(KOHEN), dark(KOHEN), { ...KOHEN, beard: 0.16 }, { ...KOHEN, hair: BROWN_HAIR, beard: 0.06 }][(i * 3) % 5]!;
-    // One finger or two, and a thumb does not count. Yoma 23a.
-    const out = [0.04, i % 3 === 1 ? 0.04 : 1.35, 1.35, 1.35];
-    t.person(x, z, a + Math.PI, chosen ? { ...garb, hat: 'bare', hair: BLACK_HAIR } : garb, {
-      right: [-0.2, 2.18 + 0.1 * Math.sin(i * 2.3), 0.98], left: [0.16, 1.98, 0.46], palms: { right: [0.5, -1, 0] }, curl: { right: out, left: 0.9 },
-      // They look at the officer.
-      turn: chosen ? 0.3 : clamp(0.5 * Math.sin(way), -0.5, 0.5), nod: 0.06,
-    });
-  });
-  // The Memuneh beside the first one, with the Migba'as in his hand.
-  t.person(1.62, -radius + 0.1, -0.75, elder(KOHEN, 0.22), {
-    right: [-0.2, 3.35, 0.92], left: [0.5, 2.3, 0.86], elbows: { right: [-1, 0, 0], left: [0.7, -0.7, 0] }, palms: { right: [-0.3, 0.5, 1], left: [0, -0.3, 1] }, curl: { right: 0.75, left: [0.04, 1.3, 1.3, 1.3] }, nod: 0,
-  }, (right) => t.migbaas(right.clone().add(v3(-0.04, 0.2, 0.14))));
 }
 
 /** The golden pan of the second one who serves at the Ketores. Tamid 5:5. */
@@ -2031,48 +1920,9 @@ function goldenPan(p: Prop, stock: RiteMaterials, vessel: Vessel): void {
   }, 2.6, 1.35);
 }
 
-/** The Kohanim on the steps. Each lifts his hands above his head and parts his fingers. Tamid 7:2. */
-function blessing(t: Troupe, places: readonly number[]): void {
-  const garbs = [KOHEN, elder(KOHEN), brown(KOHEN), dark(KOHEN), { ...KOHEN, beard: 0.17 }];
-  places.forEach((x, i) => {
-    const high = 3.62 + 0.04 * Math.sin(i * 2.1);
-    t.person(x, 0, 0.03 * Math.sin(i * 3.7), garbs[i % garbs.length]!, {
-      right: [-0.3, high, 0.42], left: [0.3, high, 0.42], elbows: { right: [-1, 0.1, 0.1], left: [1, 0.1, 0.1] },
-      palms: { right: [0.1, -0.25, 1], left: [-0.1, -0.25, 1] }, curl: 0.03, parted: true, nod: 0.16,
-    });
-  });
-}
-
-/** The Segan waves the cloths, Ben Arza strikes the cymbal and two Kohanim stand with trumpets. Tamid 7:3. */
-function signals(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, tent: boolean): void {
-  const flag = (hand: THREE.Vector3, side: number): void => {
-    // A staff with a white cloth that streams in the wind.
-    const tip = hand.clone().add(v3(side * 0.34, 1.5, 0.22));
-    t.tube([hand.clone().add(v3(-side * 0.06, -0.3, -0.04)), hand, tip], () => 0.026, 10, WOOD);
-    t.as(-0.03, () => t.grid(26, 34, (i, j, o) => {
-      const [v, u] = [i / 26, j / 34];
-      const top = hand.clone().lerp(tip, lerp(0.99, 0.26, v));
-      o.x = top.x + side * u * 1.35; o.y = top.y - 0.26 * u * u - 0.05 * Math.sin(u * 8 + v); o.z = top.z + 0.11 * Math.sin(u * 7.5 + v * 2.2) * Math.min(1, u * 2);
-      o.u = -0.034 * Math.min(1, u * 1.4) - 0.0001;
-      const shade = 0.9 + 0.1 * Math.cos(u * 7.5 + v * 2.2);
-      [o.r, o.g, o.b] = tone([0.9, 0.885, 0.85], shade * (v < 0.04 || v > 0.96 || u > 0.97 ? 0.85 : 1));
-    }, { outward: v3(0, 0, 1) }));
-  };
-  t.person(0, 0, 0.75, elder(KOHEN, 0.18), { right: [-0.78, 2.95, 0.5], left: [0.78, 2.95, 0.5], palms: { right: [0.2, 0, 1], left: [-0.2, 0, 1] }, curl: 1.15, nod: -0.05 }, (right, left) => { flag(right, -1); flag(left, 1); });
-  // Ben Arza with the Tziltzal of bronze. Shekalim 5:1.
-  t.person(-2.7, 0.9, 0.8, { ...LEVI, hair: BROWN_HAIR, beard: 0.15 }, { right: [-0.32, 2.35, 0.92], left: [0.32, 2.35, 0.92], elbows: { right: [-1, -0.4, 0], left: [1, -0.4, 0] }, palms: { right: [1, 0, 0], left: [-1, 0, 0] }, curl: 0.95 }, (right, left) => {
-    for (const [hand, side] of [[right, 1], [left, -1]] as const) p.within(hand.x + side * 0.1, hand.y, hand.z + 0.04, () => p.posed(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, side * 0.62, side * (1.36 - (side > 0 ? 0.3 : 0)), 'YXZ')), () => {
-      p.of(stock.bronze).turned([[0.001, -0.13], [0.06, -0.125], [0.1, -0.09], [0.13, -0.05], [0.28, -0.012], [0.46, 0.012], [0.47, 0.02], [0.46, 0.026], [0.28, 0.004], [0.13, -0.034], [0.09, -0.076], [0.001, -0.11]], 64, UP, { radius: (i, a) => 1 + (i > 3 ? 0.004 * Math.cos(a * 30) : 0) });
-      t.tube([v3(0, -0.12, 0), v3(0, -0.2, 0)], () => 0.035, 10, linear(0x6a4329));
-    }));
-  });
-  for (const [x, z] of [[2.7, 0.5], [4.2, 1.1]] as const) {
-    t.person(x, z, 0.55, x > 3 ? brown(KOHEN) : dark(KOHEN), { right: [-0.1, 2.93, 0.88], left: [0.12, 2.9, 0.62], elbows: { right: [-1, -0.5, 0], left: [1, -0.5, 0] }, palms: { right: [0.6, 0.4, 0], left: [-0.6, 0.4, 0] }, curl: 1.15, nod: -0.06 }, () => {
-      // A straight trumpet of beaten silver. Bamidbar 10:2.
-      p.posed(new THREE.Matrix4().makeRotationX(1.36).setPosition(0.005, 3.09, 0.28), () => t.as(1, () => t.turned([[0.001, 0], [0.036, 0], [0.036, 0.02], [0.019, 0.05], [0.021, 0.7], [0.033, 0.71], [0.033, 0.74], [0.023, 0.75], [0.034, 1.1], [0.06, 1.26], [0.15, 1.38], [0.154, 1.385], [0.146, 1.38], [0.02, 1.2]], 32, SILVER)));
-    });
-  }
-  // The silver Sefel of the wine, on a low table. In the court of the tent the Kiyor stands on that side.
+/** The silver Sefel of the wine, on a low table. */
+function silverSefel(p: Prop, stock: RiteMaterials, vessel: Vessel, tent: boolean): void {
+  // In the court of the tent the Kiyor stands on that side.
   p.within(tent ? 1.1 : -4.9, 0, tent ? 2.9 : 1.9, () => {
     vessel(0, 0, 0, () => {
       const top = sideTable(p, stock, tent, [0.62, 0.52, 0.5]);
@@ -2088,7 +1938,7 @@ function signals(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, tent:
   });
 }
 
-/** Those who bring their offerings, and the Kohanim with the Mizrakim at the tables. */
+/** Those who bring their beasts, and the table with the Mizrakim. The Kohanim and the men with baskets are of the living cast. */
 function atTheTables(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, tent: boolean, lamb: (x: number, z: number, turn: number, size: number) => void, goat: (x: number, z: number, turn: number) => void): void {
   const bowls = tent ? [stock.bronze, stock.bronze, stock.bronze, stock.bronze] : [stock.gold, stock.silver, stock.gold, stock.silver];
   p.within(1.7, 0, -1.5, () => vessel(0, 0, 0, () => {
@@ -2096,9 +1946,6 @@ function atTheTables(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, t
     bowls.forEach((metal, i) => p.within(-0.68 + i * 0.4, top, i % 2 ? 0.1 : -0.08, () => mizrakBowl(p, stock, metal, null), i, 1.2));
     p.within(0.78, top + 0.14, 0.02, () => p.leaning(1.2, () => mizrakBowl(p, stock, bowls[0]!, null)), 0, 1.1);
   }));
-  t.person(0.9, -2.9, 0.1, KOHEN, { right: [-0.3, 1.9, 0.8], left: [0.3, 1.9, 0.8], palms: { right: [0.6, 1, 0], left: [-0.6, 1, 0] }, curl: 0.6, nod: 0.12 }, (right, left) =>
-    vessel((right.x + left.x) / 2, right.y - 0.04, right.z + 0.12, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.silver, null), 0, 1.25));
-  t.person(3.1, -2.8, -0.35, elder(KOHEN), { right: [-0.5, 2.1, 0.9], left: [0.16, 1.98, 0.46], palms: { right: [0.4, 0.9, 0.3] }, curl: { right: 0.2, left: 0.9 }, turn: 0.2 });
   // The owner leans both hands on the head of his offering with all his strength. Vayikra 1:4.
   lamb(-1.9, 0.5, 1.2, 1.18);
   t.person(-0.55, 1.5, towards(-0.55, 1.5, -1.1, 0.75) + 0.1, { ...pilgrim(0x8c4a3a, 0xd8cdb6), beard: 0.16 }, { right: [-0.1, 1.72, 0.78], left: [0.1, 1.74, 0.8], palms: { right: [0, -1, 0.2], left: [0, -1, 0.2] }, curl: 0.25, lean: 0.36, nod: 0.12 });
@@ -2106,17 +1953,6 @@ function atTheTables(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, t
   t.person(-4.0, -0.6, 1.15, { ...pilgrim(0x5b7391, 0xc9b48d), hair: BROWN_HAIR }, { right: [-0.32, 2.5, 0.62], left: [0.32, 2.5, 0.62], palms: { right: [0.3, 0, -1], left: [-0.3, 0, -1] }, curl: 1.1 }, () => carried(t));
   t.person(-4.6, 2.3, 1.25, elder(pilgrim(0x73805a, 0xe0d7c0, 0xcdbb98)), { right: [-0.42, 1.65, 0.8], left: [0.16, 1.98, 0.46], palms: { right: [1, 0, 0] }, curl: 1.1 });
   goat(-3.3, 3.1, 1.3);
-  t.person(4.5, 0.9, -1.1, { ...pilgrim(0xb98d45, 0xd5c6a5), hair: BLACK_HAIR, beard: 0.09 }, { right: [-0.34, 1.75, 0.72], left: [0.34, 1.75, 0.72], elbows: { right: [-0.5, -1, -0.2], left: [0.5, -1, -0.2] }, palms: { right: [0.3, 1, 0], left: [-0.3, 1, 0] }, curl: 0.5 }, () => {
-    // A basket with the fine flour for the Minchah.
-    p.within(0, 1.82, 0.78, () => {
-      t.turned([[0.001, 0.01], [0.24, 0.01], [0.27, 0], ...Array.from({ length: 14 }, (_, i) => [0.28 + 0.008 * i, 0.02 + i * 0.026] as const), [0.4, 0.39], [0.375, 0.39], [0.35, 0.32], [0.001, 0.3]], 64, linear(0xa8794f), (i, a) => 1 + (i > 2 && i < 17 ? 0.018 * Math.sin(a * 22 + (i % 2) * Math.PI) : 0));
-      t.grid(10, 32, (i, j, o) => {
-        const [k, a] = [i / 10, (j / 32) * TAU];
-        o.x = Math.cos(a) * 0.36 * k; o.z = Math.sin(a) * 0.36 * k; o.y = 0.34 + 0.12 * (1 - k * k) + 0.006 * Math.sin(j * 7 + i * 5);
-        [o.r, o.g, o.b] = [0.82, 0.77, 0.66];
-      }, { outward: v3(0, 1, 0) });
-    });
-  });
 }
 
 /** A lamb that lies over both shoulders. */
@@ -2135,40 +1971,8 @@ function carried(t: Troupe): void {
   }
 }
 
-/** A Kohen who lights a lamp from a taper. */
-function kindling(p: Prop, t: Troupe, high: number): void {
-  t.person(0, 0, 0, brown(KOHEN), { right: [-0.16, high, 0.86], left: [0.22, 2.1, 0.62], palms: { right: [0.8, 0, 0.4], left: [-0.4, 1, 0] }, curl: { right: 1.1, left: 0.5 }, nod: high > 2.6 ? -0.1 : 0.12 }, (right, left) => {
-    const tip = right.clone().add(v3(0.06, 0.34, 0.34));
-    t.tube([right.clone().add(v3(-0.04, -0.2, -0.2)), right, tip], () => 0.022, 10, [0.72, 0.6, 0.36]);
-    p.flame(tip.x, tip.y - 0.02, tip.z, 0.26, 0.85, 0.55);
-    // A small golden jug of oil in the other hand.
-    p.within(left.x, left.y + 0.02, left.z + 0.05, () => t.as(1, () => t.turned([[0.001, 0.01], [0.06, 0.01], [0.075, 0], [0.11, 0.07], [0.12, 0.13], [0.09, 0.2], [0.045, 0.25], [0.04, 0.3], [0.06, 0.33], [0.05, 0.33], [0.001, 0.28]], 32, GOLD)));
-  });
-}
-
-/** The elders of the Beis Av with the ring of keys, and the coals of the evening. Tamid 1:1, Middos 1:8-9. */
-function atTheGate(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): void {
-  const ringOf = (x: number, y: number, z: number, r: number, thick: number): void => {
-    p.of(stock.keys).tube(Array.from({ length: 41 }, (_, i) => v3(x + Math.sin((i / 40) * TAU) * r, y + Math.cos((i / 40) * TAU) * r, z)), () => thick, 12);
-  };
-  const key = (x: number, y: number, z: number, swing: number, length: number): void => p.within(x, y, z, () => p.posed(new THREE.Matrix4().makeRotationZ(swing), () => {
-    const gold = p.of(stock.keys);
-    const bar = (a: THREE.Vector3, b: THREE.Vector3, r: number): void => { gold.tube([a, b], () => r, 12, { domeStart: true, domeEnd: true }); };
-    ringOf(0, -0.07, 0, 0.066, 0.015);
-    bar(v3(0, -0.13, 0), v3(0, -0.13 - length, 0), 0.02);
-    for (const k of [0.17, 0.24]) gold.blob(place(0, -k, 0, 0.034, 0.02, 0.034), 14);
-    // The bit has three teeth.
-    for (let i = 0; i < 3; i++) bar(v3(0, -length - 0.02 - i * 0.06, 0), v3(0.15 - 0.02 * (i % 2), -length - 0.02 - i * 0.06, 0), 0.018);
-    bar(v3(0.06, -length, 0), v3(0.06, -length - 0.14, 0), 0.014);
-  }), 0, 1.25);
-  t.person(0, 0, 0.05, elder(KOHEN, 0.24), { right: [-0.2, 2.92, 0.86], left: [0.42, 2.0, 0.72], elbows: { right: [-1, -0.5, 0] }, palms: { right: [0.6, -0.2, 0.4], left: [-0.2, 1, 0.1] }, curl: { right: 1.15, left: 0.2 }, nod: 0.1 }, (right) => {
-    // A ring as broad as a hand, with the keys of the Azarah.
-    const ring = v3(right.x + 0.02, right.y - 0.22, right.z + 0.08);
-    ringOf(ring.x, ring.y, ring.z, 0.23, 0.022);
-    for (const [k, a] of [-0.95, -0.5, 0, 0.5, 0.95].entries()) key(ring.x + Math.sin(a) * 0.23, ring.y - Math.cos(a) * 0.23 + 0.03, ring.z + (k % 2 ? 0.035 : -0.02), a * 0.3, 0.62 + 0.08 * ((k * 2) % 3));
-  });
-  t.person(-1.8, -0.35, 0.45, elder(KOHEN, 0.17), { right: [-0.86, 2.5, 0.56], left: [0.16, 1.98, 0.46], palms: { right: [1, 0, 0.2] }, curl: 1.15, turn: 0.3 }, (right) => t.torch(right, v3(-0.28, 1, 0.1), 0.95, 0.85));
-  t.person(1.8, -0.45, -0.5, { ...KOHEN, hair: linear(0x6f675d), beard: 0.2 }, { right: [-0.16, 1.98, 0.46], left: [0.16, 1.98, 0.46], turn: -0.25 });
+/** The fire at the gate of the evening. Tamid 1:1. */
+function fireAtTheGate(p: Prop, stock: RiteMaterials, vessel: Vessel): void {
   vessel(2.75, 0, 1.15, () => hearth(p, stock, 3, 0.75), 0, 0.72);
   p.pool(-0.9, 0.03, 0.6, 5.5, 0.26);
 }
@@ -2270,10 +2074,10 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       return stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards'));
     case 'daily_terumas_hadeshen':
       ashesOfTheAltar(p, stock);
-      people((t) => ashBearer(p, stock, early ? stock.bronze : stock.silver, t, vessel));
+      people(() => glowOnTheAshes(p));
       return stand('ashes', p.finish('terumas_hadeshen', 'avodah_mizbeach'));
     case 'daily_maarachah_kiyor': {
-      people((t) => fromTheKiyor(p, stock, t, vessel));
+      people(() => waterOfTheKiyor(p, stock, vessel));
       const washed = stand('laver', p.finish('kiddush_yadayim', 'avodah_kiyor'));
       return together(washed, another('logs', 'shnei_gizrei_etzim', 'avodah_mizbeach', (t) => logsOnTheAltar(t)));
     }
@@ -2288,20 +2092,13 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       teniBasket(p, stock);
       p.within(0.42, 0, 0.08, () => ewer(p, stock.gold), 0.6, 0.92);
       return stand('lamps', p.finish('teni_vekuz', 'menorah'));
-    case 'daily_shema_ketores_payis':
-      people((t) => lottery(t));
-      return stand('payis', p.finish('payis', 'kohen_hedyot'));
     case 'daily_morning_ketores_eivarim':
       return stand('ketores', ketoresTable(true));
     case 'daily_birkas_kohanim_shir': {
       if (early) libationTable(p, stock, tent);
       else libationBowls(p, stock);
       const wine = stand('wine', p.finish('nisuch_hayayin', early ? 'service_vessels_93' : 'mizbeach_haolah'));
-      // In the court of the tent there is room for Aharon and his sons alone. The stream of the Third House runs down the steps.
-      const row = tent ? [-3.2, -1.6, 0, 1.6, 3.2] : [-8, -5.4, -0.6, 2, 4.6, 7.2];
-      return together(wine,
-        another('blessing', 'birkas_kohanim', 'avodah_birchas_kohanim', (t) => blessing(t, row)),
-        another('signals', 'segan_uven_arza', 'musical_instruments', (t, q) => signals(q, stock, t, vesselOf(q), tent)));
+      return together(wine, another('signals', 'sefel_shel_yayin', 'service_vessels_93', (_, q) => silverSefel(q, stock, vesselOf(q), tent)));
     }
     case 'daily_midday_korbanos': {
       const herd: THREE.Object3D[] = [];
@@ -2316,15 +2113,12 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       return stand('midday', p.finish('korbanos_hayachid', 'beis_hamitbachayim').add(...herd));
     }
     case 'daily_afternoon_tamid_menorah': {
-      const ketores = stand('ketores', ketoresTable(true));
-      const lamb = stand('lambLate', borrowed(beasts.lamb()));
-      // In every era a Kohen of the model tends the lamps. A second one brings the fire, where there is room for him.
-      if (tent) return together(ketores, lamb);
-      return together(ketores, lamb, another('kindling', 'hadlakas_haneiros', 'avodah_menorah', (t, q) => kindling(q, t, 2.9)));
+      // In every era a Kohen of the model tends the lamps, and one of the living cast brings the Kuz of oil.
+      return together(stand('ketores', ketoresTable(true)), stand('lambLate', borrowed(beasts.lamb())));
     }
     case 'daily_evening_neilah': {
-      people((t) => atTheGate(p, stock, t, vessel));
-      const gate = stand('gate', p.finish('maftechos_haazarah', era === 'bayis_sheni' ? 'sheni_beis_hamoked' : 'avodah_guards'));
+      people(() => fireAtTheGate(p, stock, vessel));
+      const gate = stand('gate', p.finish('eish_beshaar_haazarah', era === 'bayis_sheni' ? 'sheni_beis_hamoked' : 'avodah_guards'));
       return together(gate, another('logs', 'eivarim_shel_erev', 'avodah_mizbeach', (t, q) => eveningEmbers(q, stock, t, vesselOf(q))));
     }
     default:
@@ -2366,9 +2160,25 @@ interface Scene {
   thread: ReturnType<typeof buildCrimsonThread> | null;
   /** Vessels and offerings of a stage. Built when the stage is first shown. */
   ritesFor: (state: SequenceSceneState) => THREE.Object3D | null;
+  /** The Kohanim who do the service of a stage of the day. Built when the stage is first shown. */
+  castFor: (state: SequenceSceneState) => LivingCast | null;
   /** Take out what this era alone needs and give its buffers back. It is built again when the era comes back. */
   free: () => void;
 }
+
+/** The men of an earlier model who make way for the cast of a stage: those on the ramp, and one among the men with the bowls. */
+const MAKE_WAY: Partial<Record<string, string>> = {
+  daily_terumas_hadeshen: 'ramp-', daily_maarachah_kiyor: 'ramp-', daily_morning_ketores_eivarim: 'ramp-', daily_afternoon_tamid_menorah: 'ramp-', daily_evening_neilah: 'ramp-',
+  daily_midday_korbanos: 'north-1',
+} satisfies Partial<Record<DailyAvodahSlotId, string>>;
+
+/** The names of the models in ./templeEras.ts. */
+const MODELS: Readonly<Record<EarlierEra, string>> = {
+  mishkan: 'Mishkan', shiloh: 'Mishkan Shiloh', bayis_rishon: 'Bayis Rishon', bayis_sheni_ezra: 'Bayis Sheni before Herod', bayis_sheni: 'Bayis Sheni',
+};
+
+/** A man of an earlier era, as far as the shadow of the crowd knows him. See `Man` in ./templeEras.ts. */
+interface InTheCrowd { readonly isLOD?: boolean; readonly own?: boolean; readonly place?: number; readonly crowd?: { release(place: number, own: boolean): void } }
 
 /**
  * Give back the buffers of every shape below `root`. A beast or a box that another era also shows is sent to the GPU
@@ -2499,18 +2309,50 @@ export function buildAvodahSequences(
       },
     };
   };
+  /**
+   * The living people of each stage, below `root` while the era is in view. Their shapes are shared and counted by
+   * ./livingAvodah.ts, so only `dispose` may free them: `freeShapes` must come after it.
+   */
+  const castsOf = (era: TempleEraId, root: THREE.Object3D): { castFor: Scene['castFor']; freeCasts: () => void } => {
+    const built = new Map<string, LivingCast>();
+    return {
+      castFor: (state) => {
+        const stage = stageOf(state, era);
+        if (!stage.startsWith('daily_')) return null;
+        let cast = built.get(stage);
+        if (!cast) {
+          cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, avodahAnchorsFor(era), materials);
+          built.set(stage, cast);
+          root.add(cast.group);
+          cast.group.updateMatrixWorld(true);
+        }
+        return cast;
+      },
+      freeCasts: () => {
+        for (const cast of built.values()) {
+          cast.group.visible = false;
+          cast.dispose();
+        }
+        built.clear();
+      },
+    };
+  };
   // The smoke starts at the fire-pan between the poles.
   const smokeFrom = (era: TempleEraId): Vec3 => {
     const [x, y, z] = meters(getEraRitePlaceAmos('pan', era).pos);
     return [x, y + 0.1, z];
   };
   const cloud = buildHolyCloud(smokeFrom('bayis_shlishi'), { low: [-134, 9, -10], high: [-114, 29, 10] });
+  const thirdRites = ritesOf('bayis_shlishi', group);
+  // The engine watches `eraGroup` for new children, and so it keeps the shadows of these people up to date. It knows `group` only as it was.
+  const thirdCasts = castsOf('bayis_shlishi', eraGroup);
   const third: Scene = {
     figureFor: (state) => {
       const { kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
       return garments === 'bigdei_zahav' && spot === 'default_heichal' ? null : figureAt(garments, spot, stageOf(state, 'bayis_shlishi'));
     },
-    bull, goats, kalpi, cloud, thread, ...ritesOf('bayis_shlishi', group),
+    bull, goats, kalpi, cloud, thread, ritesFor: thirdRites.ritesFor, castFor: thirdCasts.castFor,
+    free: () => { thirdCasts.freeCasts(); thirdRites.free(); },
   };
   const scenery = [bull, goats, kalpi, thread.group, cloud.group];
   for (const part of scenery) part.visible = false;
@@ -2580,8 +2422,10 @@ export function buildAvodahSequences(
     }
     const cloud = buildHolyCloud(smokeFrom(era), site.room);
     const thread = site.thread && buildCrimsonThread(materials, site.thread);
+    const { castFor, freeCasts } = castsOf(era, root);
     const scene: Scene = {
       figureFor,
+      castFor,
       bull: copyTo(bull, BULL, [bx - 1.13, by, bz - 2.2], root),
       goats: copyTo(goats, KALPI, lots, root),
       kalpi: box,
@@ -2589,6 +2433,8 @@ export function buildAvodahSequences(
       thread,
       ritesFor: ritesOf(era, root).ritesFor,
       free: () => {
+        freeCasts();
+        root.visible = false;
         root.removeFromParent();
         freeShapes(root);
         // These two have materials of their own.
@@ -2630,9 +2476,41 @@ export function buildAvodahSequences(
   /** The hems of the figure in view, each with the one that it follows. Filled when the stage changes. */
   const following: { hem: THREE.Object3D; model: THREE.Object3D }[] = [];
   let rites: THREE.Object3D | null = null;
+  let people: LivingCast | null = null;
+
+  /** The men of the earlier model who are out of sight now. */
+  const away: THREE.Object3D[] = [];
+  /** How the names of those begin who must still make way. Empty = nobody. */
+  let clearing = '';
+  /** The shadow of a man far off is thrown by a crowd, which has to leave him out as well. */
+  const shadowOf = (man: THREE.Object3D, gone: boolean): void => {
+    const body = man.children.find((o) => (o as InTheCrowd).isLOD) as InTheCrowd | undefined;
+    if (body?.place !== undefined && body.place >= 0) body.crowd?.release(body.place, gone || body.own === true);
+  };
+  /** The model of an earlier era can come later than its service, so this looks again until it finds it. */
+  const makeWay = (): void => {
+    const model = eraGroup.parent?.children.find(({ name }) => name === 'Temple eras')?.children.find(({ name }) => name === MODELS[present as EarlierEra]);
+    if (!model) return;
+    for (const man of model.children) {
+      if (!man.name.startsWith(clearing) || !man.visible) continue;
+      man.visible = false;
+      shadowOf(man, true);
+      away.push(man);
+    }
+    clearing = '';
+  };
+  const comeBack = (): void => {
+    for (const man of away) {
+      man.visible = true;
+      shadowOf(man, false);
+    }
+    away.length = 0;
+  };
 
   const pose = (elapsed: number): void => {
     stock.clock.uTime.value = elapsed;
+    if (clearing) makeWay();
+    people?.update(elapsed);
     if (shown) {
       shown.update(elapsed);
       // His Me'il follows the reading that is chosen for the main figure.
@@ -2666,6 +2544,8 @@ export function buildAvodahSequences(
     const { active, kohenGadolSpot: spot } = state;
     if (shown) shown.group.visible = false;
     if (rites) rites.visible = false;
+    if (people) people.group.visible = false;
+    comeBack();
     if (era !== present) {
       for (const part of [scene.bull, scene.goats, scene.kalpi, scene.cloud.group, scene.thread?.group]) if (part) part.visible = false;
       leave(present);
@@ -2675,6 +2555,9 @@ export function buildAvodahSequences(
     shown = active ? scene.figureFor(state) : null;
     rites = active ? scene.ritesFor(state) : null;
     if (rites) rites.visible = true;
+    people = active ? scene.castFor(state) : null;
+    if (people) people.group.visible = true;
+    clearing = people && scene !== third ? MAKE_WAY[stageOf(state, era)] ?? '' : '';
     following.length = 0;
     shown?.group.traverse((hem) => {
       const model = hems.find(({ name }) => name === hem.name)?.model;
@@ -2715,6 +2598,12 @@ export function buildAvodahSequences(
     setAtmosphere(state) {
       atmosphere = state;
       for (const { cloud } of scenes.values()) cloud.setAtmosphere(state);
+    },
+    dispose() {
+      apply(DEFAULT_SEQUENCE_STATE);
+      leave(present);
+      rites = null;
+      people = null;
     },
   };
 }

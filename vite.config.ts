@@ -31,6 +31,8 @@ export default defineConfig({
             { name: 'events-data', test: /\/src\/data\/events\.ts$/ },
             { name: 'festival-staging', test: /\/src\/builders\/festivalStaging\.ts$/ },
             { name: 'har-habayis', test: /\/src\/builders\/harHabayisLife\.ts$/ },
+            // Used by the daily service and by the festivals, so neither of them carries it for the other.
+            { name: 'living-avodah', test: /\/src\/builders\/livingAvodah\.ts$/ },
           ],
         },
         chunkFileNames({ name }) {

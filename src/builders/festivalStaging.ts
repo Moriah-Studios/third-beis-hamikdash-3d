@@ -29,6 +29,8 @@ import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { Sculpt, curve, randomFrom } from './kohanim';
+import { PASS_SECONDS, buildFestivalActors } from './livingAvodah';
+import type { LivingActorSpec, LivingCast } from './livingAvodah';
 
 export interface FestivalStagingController {
   readonly group: THREE.Group;
@@ -1202,6 +1204,15 @@ function drawLulav(m: Model): void {
 // The kit: what all the events share
 // ---------------------------------------------------------------------------
 
+type Amos = readonly [number, number, number];
+
+/** A man of ./livingAvodah.ts. His place, and the points of his way, are in amos here. All that is in his hands is in metres. */
+interface Living extends Omit<LivingActorSpec, 'position' | 'path'> {
+  readonly at?: Amos;
+  /** Each point can have the seconds that he stops there, and the way that he faces then. */
+  readonly way?: readonly { readonly at: Amos; readonly pause?: number; readonly face?: number }[];
+}
+
 /** Where one copy of a shape stands. */
 interface Spot {
   at: readonly [number, number, number];
@@ -1467,6 +1478,17 @@ class Kit {
     this.own(flames.mesh);
     this.own(flames.mesh.geometry);
     return flames;
+  }
+
+  /** Men who live and move. They are made in metres, and this group is in amos. */
+  living(men: readonly Living[]): LivingCast {
+    const metres = ([x, y, z]: Amos): [number, number, number] => [x * AMAH, y * AMAH, z * AMAH];
+    const cast = this.own(buildFestivalActors(men.map(({ at, way, ...man }) => ({
+      ...man, position: at && metres(at),
+      path: way?.map(({ at: point, pause, face }) => { const [x, y, z] = metres(point); return { x, y, z, pause, face }; }),
+    })), this.library));
+    cast.group.scale.setScalar(1 / AMAH);
+    return cast;
   }
 
   /** Soft patches on the floor. They share the matrices of the figures that they belong to. */
@@ -1811,58 +1833,24 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
   // --- The dancers ----------------------------------------------------------
   {
-    const ring = tent ? 3.6 : 7;
-    const count = tent ? 5 : 6;
-    const centre = toV3(gathering);
-    const dancer = kit.figure('dancer', 'mid', { ...MAN, mantle: undefined, robe: 'dye', sash: LEATHER }, {
-      right: [-0.72, 3.72, 0.32], left: [1.05, 3.1, 0.42], elbows: { left: [0.4, -1, 0] }, nod: -0.12, turn: -0.2,
-    }, (m, { right }) => [drawTorch(m, right, v3(-0.1, 1, 0.12), 'mid')]);
-    const reach = new THREE.Box3().setFromCenterAndSize(centre.clone().add(v3(0, 5, 0)), v3(ring * 2 + 4, 10.5, ring * 2 + 4));
-    const dancers = kit.many('dancers', 'sheni_ezras_nashim', dancer, range(count).map((i) => ({ at: gathering, color: dyeOf(i + 2) })), { reach });
-
-    // Eight torches in the air, "and one did not touch another". Sukkah 53a.
-    const juggler = kit.figure('juggler', 'mid', { ...MAN, mantle: undefined, robe: linear(0xcbb98f), sash: CRIMSON, beard: 0.2, hair: GREY_HAIR }, {
-      right: [-1, 3.15, 0.72], left: [1, 3.15, 0.72], elbows: { right: [-0.5, -1, 0], left: [0.5, -1, 0] }, nod: -0.5,
-    });
-    const centreFigure = kit.still('juggler', 'sheni_ezras_nashim', [{ shape: juggler, at: gathering, turn: EAST }], false);
-    const thrown = kit.shape('thrown torch', () => {
-      let tip = v3(0, 0, 0);
-      const g = model((m) => { tip = drawTorch(m, v3(0, 0, 0), UP, 'far', GOLD); });
-      g.userData.tips = [tip];
-      return g;
-    });
-    const torches = kit.many('torches in the air', 'sheni_ezras_nashim', thrown, range(8).map(() => ({ at: gathering })), { reach });
-    const tips = range(count + 8).map(() => ({ at: centre.clone(), size: 0.95 }));
-    const fire = kit.flames(tips, 5, reach);
-    const torchTip = tipsOf(dancer)[0]!;
-    const airTip = tipsOf(thrown)[0]!;
-    const m4 = new THREE.Matrix4();
-    const tip = new THREE.Vector3();
-    pieces.push(piece(['sukkos_dancers'], [dancers, kit.patches(dancers), centreFigure, torches, fire.mesh], {
-      update: (t) => {
-        for (const i of range(count)) {
-          const a = (i / count) * TAU + t * 0.17;
-          const beat = t * 3.4 + (i % 2) * Math.PI;
-          const hop = Math.max(0, Math.sin(beat)) ** 2 * 0.28;
-          m4.copy(frame(centre.x + Math.sin(a) * ring, centre.y + hop, centre.z + Math.cos(a) * ring,
-            a + EAST + 0.5 + Math.sin(t * 0.9 + i) * 0.35, 0, Math.sin(beat * 0.5) * 0.09));
-          dancers.setMatrixAt(i, m4);
-          fire.move(i, tip.copy(torchTip).applyMatrix4(m4), 0.95);
-        }
-        dancers.instanceMatrix.needsUpdate = true;
-        for (const k of range(8)) {
-          // A figure of eight that stands upright before the man.
-          const a = (k / 8) * TAU + t * 1.45;
-          const x = 1.95 * Math.sin(a);
-          const y = 6 + 2.15 * Math.sin(2 * a);
-          m4.makeRotationFromEuler(new THREE.Euler(0, EAST, 0)).setPosition(centre)
-            .multiply(frame(x, y, 0.95 + 0.12 * Math.cos(a), 0, 0, Math.sin(a * 2 + 0.6) * 0.9));
-          torches.setMatrixAt(k, m4);
-          fire.move(count + k, tip.copy(airTip).applyMatrix4(m4), 0.95);
-        }
-        torches.instanceMatrix.needsUpdate = true;
-      },
-    }));
+    // In the House of the future the stream runs through this court, so they dance beside it.
+    // In the Mishkan they keep clear of the Kohen at the ash heap, on the west.
+    const [dx, dz] = era === 'bayis_shlishi' ? [-2, -4.2] : [tent ? 0.8 : 0, 0];
+    const [x, y, z] = [gathering[0] + dx, gathering[1], gathering[2] + dz];
+    const ring = tent ? 3.1 : era === 'bayis_shlishi' ? 5.8 : 6.4;
+    const count = 5;
+    const speed = 0.55;
+    const lap = (TAU * ring * AMAH) / speed;
+    const round = range(24).map((i) => ({ at: [x + Math.sin((i / 24) * TAU) * ring, y, z + Math.cos((i / 24) * TAU) * ring] as const }));
+    const dancers = kit.living([
+      // Eight torches in the air, "and one did not touch another". Sukkah 53a.
+      { role: 'israelite', action: 'juggle_torches', count: 8, at: [x, y, z], yaw: EAST, seed: 6, detail: 0.03, name: 'the one with eight torches', source: 'sheni_ezras_nashim' },
+      // "Pious men and men of good deeds dance before them with the torches in their hands." Sukkah 5:4.
+      ...range(count).map((i): Living => ({
+        role: 'israelite', action: 'juggle_torches', count: 4, way: round, closed: true, speed, phase: (i * lap) / count, seed: 11 + i * 3, detail: 0.04, name: `dancer ${i + 1}`, source: 'sheni_ezras_nashim',
+      })),
+    ]);
+    pieces.push(piece(['sukkos_dancers'], [dancers.group], { update: (t) => dancers.update(t) }));
   }
 
   // --- The Levi'im ----------------------------------------------------------
@@ -1955,23 +1943,18 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       ...ring(0, rim, 0.35), ...ring(rim, rim + 0.8, -0.05), ...ring(rim + 0.8, rim + 1.6, -0.42),
       // Two steps go down into the water on the east.
       slab(hx - 1, hx, foot, 0.06, -hz, hz), slab(hx - 2, hx - 1, foot, -0.22, -hz, hz),
+      // A stone at the height of the water, on the north. The one who draws stands on it.
+      slab(-1.2, 0.8, foot, 0.02, -hz, -hz + 1),
       // The mouth of the channel that brings the water, in the west.
       slab(west, west + 1.2, 0.35, 4.2, -2.6, -0.8), slab(west, west + 1.2, 0.35, 4.2, 0.8, 2.6), slab(west, west + 1.2, 2.6, 4.2, -0.8, 0.8), slab(west, west + 0.3, 0.35, 2.6, -0.8, 0.8),
       slab(west + 1.2, -hx + 0.1, 0.35, 0.7, -0.75, -0.45), slab(west + 1.2, -hx + 0.1, 0.35, 0.7, 0.45, 0.75),
     ]);
 
-    const at: Vec3 = [x - 0.2, top, z - hz - 0.62];
-    const drawing = kit.figure('Kohen with the golden flask', 'near', KOHEN, {
-      right: [-0.28, 1.92, 0.88], left: [0.28, 1.8, 0.86], elbows: { right: [-1, -0.6, 0], left: [1, -0.6, 0] }, palms: { right: [1, 0.2, 0], left: [-1, 0.2, 0] },
-      nod: 0.16, lean: 0.1, turn: 0.12, curl: 0.9,
-    }, (m) => { m.within(frame(0, 2.06, 1.04, 0, 0.1, 0.08, 1.1), () => drawFlask(m)); });
     const clear = kit.liquid({ mapping: 'world', scale: [0.55, 0.55], flow: [0.12, 0.05], ripple: 0.32, foam: 0.03, deepColor: '#0d4f5a', shallowColor: '#5fb0b4', clarity: 0.84 });
     const water = new THREE.Mesh(kit.own(mergeGeometries([
       new THREE.PlaneGeometry(hx * 2, hz * 2).rotateX(-Math.PI / 2).translate(x, w, z).toNonIndexed(),
       new THREE.PlaneGeometry(rim - 1.1, 0.9).rotateX(-Math.PI / 2).translate(x - hx - (rim - 1.1) / 2, top + 0.2, z).toNonIndexed(),
       streamShape(v3(x - hx, top + 0.16, z), v3(0.7, 0, 0), w, 0.22).toNonIndexed(),
-      // What runs off the flask, because it has just come out of the water.
-      streamShape(v3(at[0] - 0.1, top + 1.6, at[2] + 1.04), v3(-0.02, 0, 0.12), w, 0.03).toNonIndexed(),
     ])), clear);
     water.name = 'water of the Shiloach';
     water.renderOrder = 4;
@@ -1980,20 +1963,50 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const round: readonly (readonly [shape: THREE.BufferGeometry, dx: number, dz: number, size?: number])[] = tent
       ? [[man, -2.4, -hz - 0.8], [elderWithStaff(kit), 2, -hz - 1], [child, 3.1, -hz - 0.7, 0.62]]
       : [[man, -3.1, -hz - 0.9], [elderWithStaff(kit), 2.4, -hz - 1.1], [praying, 4.3, -hz - 1.5], [woman, 6.2, -hz - 1, 0.94], [child, 5.4, -hz - 0.7, 0.62]];
-    const guests = kit.still('people at the pool', 'har_habayis', [
-      { shape: drawing, at, turn: SOUTH + 0.12 },
-      ...round.map(([shape, dx, dz, size = 1], i): Part => ({ shape, at: [x + dx, top, z + dz], turn: heading(-dx * 0.7, 2 - dz), size, color: dyeOf(i + 1) })),
-    ]);
+    const guests = kit.still('people at the pool', 'har_habayis',
+      round.map(([shape, dx, dz, size = 1], i): Part => ({ shape, at: [x + dx, top, z + dz], turn: heading(-dx * 0.7, 2 - dz), size, color: dyeOf(i + 1) })));
     // "And the people go up with him", towards the Azarah.
     const floor = (px: number, pz: number): number => (tent ? gathering[1] : groundAt(px, pz));
-    const climbers = range(tent ? 8 : 10).map((i): Spot => {
-      const t = (i >> 1) / (tent ? 4 : 5);
-      const side = (i % 2 ? 1.1 : -1.1) + Math.sin(i * 2.3) * 0.5;
-      const px = tent ? x - 8 - t * 13 : x + 4 - t * 16 + side;
-      const pz = tent ? z - 4 - t * 9 + side : z - hz - 7 - t * 44 - t * t * 30 + Math.sin(i * 1.7);
-      return { at: [px, floor(px, pz), pz], turn: tent ? WEST - 0.6 : NORTH + 0.2 + Math.sin(i * 1.9) * 0.12, color: dyeOf(i + 4), size: 0.95 + (i % 3) * 0.04 };
+    /** A point of the way, `t` of it up from the pool, and `side` amos beside its middle. */
+    const up = (t: number, side: number, out: [number, number, number] = [0, 0, 0]): [number, number, number] => {
+      // In the Mishkan they turn back a little before the two trumpets at the gate.
+      out[0] = tent ? x - 2 - t * 13.4 - side * 0.2 : x + 4 - t * 16 + side;
+      out[2] = tent ? z - 7.9 - t * 2.4 + side : z - hz - 7 - t * 44 - t * t * 30;
+      out[1] = floor(out[0], out[2]);
+      return out;
+    };
+    // They go up on the left side of the way, and come down on its right side for the next ones.
+    const far = tent ? 1 : 0.52;
+    const steps = tent ? 5 : 9;
+    const lane = tent ? 1 : 1.7;
+    const way = [...range(steps + 1).map((i) => ({ at: up((i / steps) * far, -lane) })), ...range(steps + 1).map((i) => ({ at: up((1 - i / steps) * far, lane) }))];
+    const men = kit.living([
+      // "He filled a golden flask of three log from the Shiloach." Sukkah 4:9.
+      { role: 'kohen', action: 'draw_water', at: [x - 0.2, w + 0.02, z - hz + 0.5], yaw: SOUTH + 0.12, seed: 21, name: 'the Kohen with the golden flask', source: 'har_habayis' },
+      ...range(tent ? 4 : 6).map((i): Living => ({
+        role: i === 1 ? 'levi' : 'israelite', action: 'stand', way, closed: true, speed: 0.8, phase: 9, behind: i * (tent ? 1.3 : 1.45), seed: 31 + i, detail: 0.025, name: `one who goes up ${i + 1}`, source: 'har_habayis',
+      })),
+    ]);
+    // Those who went before them are already far up.
+    const ahead = range(tent ? 0 : 10);
+    const crowd = kit.many('people who go up', 'har_habayis', hooded, ahead.map((i) => ({ at: up(1, 0), color: dyeOf(i + 4) })), {
+      reach: new THREE.Box3().setFromPoints([up(far, -4), up(far, 4), up(1.1, -4), up(1.1, 4)].map(toV3)).expandByScalar(5),
     });
-    pieces.push(piece(['sukkos_shiloach'], [stones, water, guests, kit.many('people who go up', 'har_habayis', hooded, climbers)]));
+    const climber = { at: [0, 0, 0] as [number, number, number], turn: NORTH + 0.2, size: 1 };
+    pieces.push(piece(['sukkos_shiloach'], [stones, water, guests, men.group, ...(tent ? [] : [crowd])], {
+      update: (t) => {
+        men.update(t);
+        for (const i of ahead) {
+          const share = ((i >> 1) / 5 + (i % 2) * 0.07 + t / 52) % 1;
+          up(far + 0.06 + share * (1 - far), (i % 2 ? 1.1 : -1.1) + Math.sin(i * 2.3) * 0.5, climber.at);
+          climber.at[1] += 0.06 * Math.abs(Math.sin(t * 2.9 + i * 1.7));
+          // They come into view behind the last of the men, and go out of it at the top of the hill.
+          climber.size = (0.95 + (i % 3) * 0.04) * smoothstep(share, 0, 0.03) * (1 - smoothstep(share, 0.97, 1)) + 1e-3;
+          crowd.setMatrixAt(i, spotMatrix(climber, scratch.matrix));
+        }
+        crowd.instanceMatrix.needsUpdate = true;
+      },
+    }));
 
     const blower = kit.figure('chatzotzros', 'tiny', KOHEN, { right: [-0.1, 2.98, 0.9], left: [0.12, 2.9, 0.62], nod: -0.1 }, (m, { mouth }) => { drawTrumpet(m, mouth, v3(0, 0.14, 1), 'far', 1.4); });
     const [gx, gy, gz] = site.waterGate;
@@ -2453,80 +2466,109 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   // --- The rows of bowls ----------------------------------------------------
   {
     const { places, rows, gap } = bowlRow;
-    const total = places * rows;
-    const hold = { y: 2.34, z: 0.98 };
-    const shape = kit.figure('bowl bearer', 'mid', KOHEN, {
-      right: [-0.3, hold.y, hold.z - 0.2], left: [0.3, hold.y, hold.z - 0.2], elbows: { right: [-1, -0.8, 0], left: [1, -0.8, 0] }, nod: 0.18,
-    });
     const on = to.clone().sub(from).normalize();
     const across = new THREE.Vector3().crossVectors(UP, on).normalize();
-    const reach = new THREE.Box3().setFromPoints([from, to]).expandByVector(v3(gap, 0, gap));
-    reach.max.y += 4;
-    const spots = range(total).map((i) => from.clone().lerp(to, (i % places) / (places - 1)).addScaledVector(across, (Math.floor(i / places) - (rows - 1) / 2) * gap));
-    const kohanim = kit.many('rows of Kohanim', 'avodah_mizrak', shape, spots.map((p) => ({ at: p.toArray() })), { reach });
-    // "One row was all silver and one row was all gold." In the Mishkan the vessels of the altar are bronze. Shmos 27:3.
-    const metals = tent ? [BRONZE] : [GOLD, SILVER];
-    const bowls = kit.many('bowls', tent ? 'mishkan_bronze_altar' : 'avodah_mizrak', kit.shape('mizrak', mizrakShape), spots.map((p, i) => ({
-      at: p.toArray(), color: metals[Math.floor(i / places) % metals.length],
-    })), { reach });
-    const blood = kit.many('blood', 'avodah_mizrak', kit.shape('blood', () => model((m) => {
-      m.grid(1, 9, (i, j, o) => {
-        const a = (j / 9) * TAU;
-        o.x = Math.sin(a) * 0.235 * i;
-        o.y = 0.02;
-        o.z = Math.cos(a) * 0.235 * i;
-        [o.r, o.g, o.b] = linear(0x4a0a0c);
-      }, { outward: UP });
-    })), spots.map((p) => ({ at: p.toArray() })), { reach });
-
     const face = heading(-Math.abs(across.x), 0);
-    const round = 2.6;
-    const place = new THREE.Vector3();
-    const other = new THREE.Vector3();
-    const m4 = new THREE.Matrix4();
-    /** Towards the next man (1) or the one before (-1) in this round. */
-    const side = (k: number, n: number): number => ((k + n) % 2 === 0 ? 1 : -1);
-    pieces.push(piece(['pesach_mizrakim'], [kohanim, kit.patches(kohanim), bowls, blood], {
-      update: (t) => {
-        const turnOf = (k: number, row: number): number => {
-          const u = t / round + row * 0.5;
-          const n = Math.floor(u);
-          const f = smoothstep(u - n, 0, 0.42);
-          return face + lerp(side(k, n - 1), side(k, n), f) * 0.95;
-        };
-        const hands = (k: number, row: number, out: THREE.Vector3): THREE.Vector3 => {
-          const p = spots[row * places + k]!;
-          const turn = turnOf(k, row);
-          return out.set(p.x + Math.sin(turn) * hold.z, p.y + hold.y, p.z + Math.cos(turn) * hold.z);
-        };
-        for (const i of range(total)) {
-          const row = Math.floor(i / places);
-          const k = i % places;
-          const p = spots[i]!;
-          const u = t / round + row * 0.5;
-          const n = Math.floor(u);
-          const pass = smoothstep(u - n, 0.46, 0.8);
-          kohanim.setMatrixAt(i, frame(p.x, p.y, p.z, turnOf(k, row)));
-          // Each man gives what he holds to his partner of this round: the full bowl goes on, the empty one comes back.
-          const partner = k + side(k, n);
-          const full = side(k, n) > 0;
-          hands(k, row, place);
-          let amount = full ? 1 : 0;
-          if (partner >= 0 && partner < places) {
-            hands(partner, row, other);
-            place.lerp(other, pass);
-            place.y += Math.sin(Math.PI * pass) * (full ? 0.16 : -0.14);
-          } else {
-            // At the ends the bowl is filled, or the blood is dashed on the foot of the altar.
-            place.y += Math.sin(Math.PI * pass) * (full ? 0.3 : -0.25);
-            amount = full ? 1 - pass : pass;
-          }
-          bowls.setMatrixAt(i, m4.makeTranslation(place.x, place.y, place.z));
-          blood.setMatrixAt(i, m4.makeScale(Math.max(1e-3, amount), 1, Math.max(1e-3, amount)).setPosition(place));
-        }
-        for (const mesh of [kohanim, bowls, blood]) mesh.instanceMatrix.needsUpdate = true;
-      },
+    /** Place `k` of a row, also between two men. */
+    const spot = (k: number, row: number): V3 => from.clone().lerp(to, k / (places - 1)).addScaledVector(across, (row - (rows - 1) / 2) * gap);
+    // Near the eye, four men who live take the places of these two of the first row. They stand near enough to reach one another.
+    const [first, last] = [3, 4];
+    const pace = 0.8;
+    const chainOf = (count: number, at: (i: number) => V3, between: number, man: Pick<Living, 'detail' | 'metal' | 'source'>, number = (i: number): number => i): Living[] => range(count).map((i) => ({
+      role: 'kohen', action: 'pass_bowl', at: at(i).toArray(), yaw: face, gap: between * AMAH, index: number(i), count: count + 2, seed: 41 + i, name: `one who hands on the bowl ${i + 1}`, ...man,
     }));
+    // "The Kohen nearest the altar dashes it once, towards the Yesod." Pesachim 5:6.
+    const dashing = (at: Vec3, man: Pick<Living, 'detail' | 'metal' | 'source'>): Living => ({ role: 'kohen', action: 'slaughter_dash', at, yaw: SOUTH, seed: 47, name: 'the one nearest the altar', ...man });
+
+    if (tent) {
+      // The vessels of the altar are of bronze. Shmos 27:3. Aharon has no other Kohanim than his sons.
+      const bronze = { metal: 'corinthianBronze', source: 'mishkan_bronze_altar' } as const;
+      const z = altar.center[2] - altar.foot;
+      const men = kit.living([...chainOf(2, (i) => v3(ax + 0.2, floor, z - 6.2 + i * 2.1), 2.1, bronze), dashing([ax, floor, z - 2], bronze)]);
+      pieces.push(piece(['pesach_mizrakim'], [men.group], { update: (t) => men.update(t * pace) }));
+    } else {
+      const man = { detail: 0.04, source: 'avodah_mizrak' } as const;
+      const near = spot(places - 1, 0);
+      const men = kit.living([
+        ...chainOf(4, (i) => spot(lerp(first - 1, last + 1, (i + 1) / 5), 0), spot(first - 1, 0).distanceTo(spot(last + 1, 0)) / 5, man, (i) => i + 1),
+        dashing([near.x - 2.4, floor, altar.center[2] - altar.foot - 2.4], man),
+      ]);
+      // With the song of Hallel the view is another one, and the rows are far away.
+      const chain = piece(['pesach_mizrakim'], [men.group], { unless: ['pesach_levites'] });
+
+      const instead = (k: number, row: number): boolean => row === 0 && ((k >= first && k <= last) || k === places - 1);
+      const all = range(places * rows).map((i) => ({ k: i % places, row: Math.floor(i / places) }));
+      // Those whose places the chain takes come last, so that they can be left out.
+      const bearers = [...all.filter(({ k, row }) => !instead(k, row)), ...all.filter(({ k, row }) => instead(k, row))].map(({ k, row }) => ({ k, row, at: spot(k, row) }));
+      const few = all.filter(({ k, row }) => !instead(k, row)).length;
+      const hold = { y: 2.34, z: 0.98 };
+      const shape = kit.figure('bowl bearer', 'mid', KOHEN, {
+        right: [-0.3, hold.y, hold.z - 0.2], left: [0.3, hold.y, hold.z - 0.2], elbows: { right: [-1, -0.8, 0], left: [1, -0.8, 0] }, nod: 0.18,
+      });
+      const reach = new THREE.Box3().setFromPoints([from, to]).expandByVector(v3(gap, 0, gap));
+      reach.max.y += 4;
+      const kohanim = kit.many('rows of Kohanim', 'avodah_mizrak', shape, bearers.map(({ at }) => ({ at: at.toArray() })), { reach });
+      // "One row was all silver and one row was all gold."
+      const bowls = kit.many('bowls', 'avodah_mizrak', kit.shape('mizrak', mizrakShape), bearers.map(({ at, row }) => ({ at: at.toArray(), color: [GOLD, SILVER][row % 2] })), { reach });
+      const blood = kit.many('blood', 'avodah_mizrak', kit.shape('blood', () => model((m) => {
+        m.grid(1, 9, (i, j, o) => {
+          const a = (j / 9) * TAU;
+          o.x = Math.sin(a) * 0.235 * i;
+          o.y = 0.02;
+          o.z = Math.cos(a) * 0.235 * i;
+          [o.r, o.g, o.b] = linear(0x4a0a0c);
+        }, { outward: UP });
+      })), bearers.map(({ at }) => ({ at: at.toArray() })), { reach });
+      const patches = kit.patches(kohanim);
+
+      // Those who live hand on a bowl to each side in this time, and the others go with them.
+      const round = PASS_SECONDS / 2 / pace;
+      const place = new THREE.Vector3();
+      const other = new THREE.Vector3();
+      const m4 = new THREE.Matrix4();
+      /** Towards the next man (1) or the one before (-1) in this round. */
+      const side = (k: number, n: number): number => ((k + n) % 2 === 0 ? 1 : -1);
+      pieces.push(chain, piece(['pesach_mizrakim'], [kohanim, patches, bowls, blood], {
+        update: (t) => {
+          const living = chain.group.visible;
+          const count = living ? few : bearers.length;
+          const turnOf = (k: number, row: number): number => {
+            const u = t / round + row * 0.5;
+            const n = Math.floor(u);
+            const f = smoothstep(u - n, 0, 0.42);
+            return face + lerp(side(k, n - 1), side(k, n), f) * 0.95;
+          };
+          const hands = (p: V3, turn: number, out: THREE.Vector3): THREE.Vector3 => out.set(p.x + Math.sin(turn) * hold.z, p.y + hold.y, p.z + Math.cos(turn) * hold.z);
+          for (let i = 0; i < count; i++) {
+            const { k, row, at: p } = bearers[i]!;
+            const u = t / round + row * 0.5;
+            const n = Math.floor(u);
+            const pass = smoothstep(u - n, 0.46, 0.8);
+            kohanim.setMatrixAt(i, frame(p.x, p.y, p.z, turnOf(k, row)));
+            // Each man gives what he holds to his partner of this round: the full bowl goes on, the empty one comes back.
+            const partner = k + side(k, n);
+            const full = side(k, n) > 0;
+            hands(p, turnOf(k, row), place);
+            let amount = full ? 1 : 0;
+            if (partner >= 0 && partner < places && !(living && instead(partner, row))) {
+              hands(other.copy(p).addScaledVector(on, (partner - k) * (from.distanceTo(to) / (places - 1))), turnOf(partner, row), other);
+              place.lerp(other, pass);
+              place.y += Math.sin(Math.PI * pass) * (full ? 0.16 : -0.14);
+            } else {
+              // At the ends the bowl is filled, or the blood is dashed on the foot of the altar.
+              place.y += Math.sin(Math.PI * pass) * (full ? 0.3 : -0.25);
+              amount = full ? 1 - pass : pass;
+            }
+            bowls.setMatrixAt(i, m4.makeTranslation(place.x, place.y, place.z));
+            blood.setMatrixAt(i, m4.makeScale(Math.max(1e-3, amount), 1, Math.max(1e-3, amount)).setPosition(place));
+          }
+          for (const mesh of [kohanim, patches, bowls, blood]) mesh.count = count;
+          for (const mesh of [kohanim, bowls, blood]) mesh.instanceMatrix.needsUpdate = true;
+          // A man of the chain gives the full bowl at the moment when the next one of the row takes it.
+          if (living) men.update(t * pace + 0.37 * (PASS_SECONDS / 2));
+        },
+      }));
+    }
   }
 
   // --- Hallel ---------------------------------------------------------------
@@ -4820,11 +4862,6 @@ function drawShowbread(m: Model, wide = 0.84, tone = 1): void {
   }
 }
 
-/** One row of six loaves, one on the other. */
-const drawLoaves = (m: Model): void => {
-  for (const i of range(6)) m.within(frame(0.012 * Math.sin(i * 2.3), i * LOAF_RISE, 0), () => drawShowbread(m, 0.84, 0.94 + 0.1 * ((i * 0.618) % 1)));
-};
-
 /** A bazich: a golden bowl with a handful of frankincense. Its foot is at the origin. */
 function drawBazich(m: Model, size = 1): void {
   m.within(frame(0, 0, 0, 0, 0, 0, size), () => {
@@ -4868,23 +4905,23 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   // --- The table ------------------------------------------------------------------
   {
     const [x, y, z] = table;
-    /** How far the stack of a man is from him, and how far from the middle of the table his row lies. */
-    const arm = 0.95;
-    const lane = 0.5;
-    const top = 1.5;
-    const holding = (key: string, garb: Garb): THREE.BufferGeometry => kit.figure(key, 'close', garb, {
-      right: [-0.44, 2.02, 0.86], left: [0.44, 2.02, 0.86], elbows: { right: [-1, -0.7, -0.1], left: [1, -0.7, -0.1] }, nod: 0.22, lean: 0.05,
-    }, (m) => { m.within(frame(0, top, arm), () => drawLoaves(m)); });
-    const bringing = holding('Kohen who brings the loaves', { ...KOHEN, hair: BROWN_HAIR });
-    const taking = holding('Kohen who takes the loaves', { ...KOHEN, hair: GREY_HAIR, beard: 0.2 });
-    const reach = new THREE.Box3(v3(x - 2, y, z - 2.6), v3(x + 2, y + 4.2, z + 3.6));
-    const places = [-lane, lane].map((dx) => ({ at: [x + dx, y, z] as const }));
-    const incoming = kit.many('two Kohanim with the new loaves', 'lechem_hapanim', bringing, places, { reach });
-    const outgoing = kit.many('two Kohanim with the old loaves', 'lechem_hapanim', taking, places, { reach });
+    /** How far from the middle of the table each of the two rows lies. */
+    const lane = 0.56;
+    /** How far from it the men stand. */
+    const stand = 0.62 / AMAH;
+    const kohen = { role: 'kohen', source: 'lechem_hapanim' } as const;
+    const men = kit.living([
+      // Those who come in stand on the north, and those who leave on the south. The first two bring, and the other two take away. Menachos 11:7.
+      ...[-1, 1, -1, 1].map((s, i): Living => ({
+        ...kohen, action: 'swap_lechem', prop: 'lechem_row', index: i, count: 4, gap: 1 * AMAH, table: 1.5 * AMAH, at: [x + s * lane, y, z + (i < 2 ? -stand : stand)], yaw: i < 2 ? SOUTH : NORTH,
+        seed: 61 + i, detail: 0.016, name: `the Kohen who ${i < 2 ? 'brings' : 'takes'} the loaves ${(i % 2) + 1}`,
+      })),
+      // One with a bazich stands beside each of them, along the wall.
+      ...([[2.2, -1.5, SOUTH - 0.1], [-2.1, -1.5, SOUTH + 0.3], [-1.8, 2.75, NORTH - 0.35], [-3.1, 2.4, NORTH - 0.3]] as const).map(([dx, dz, yaw], i): Living => ({
+        ...kohen, action: 'stand', prop: 'bazich', at: [x + dx, y, z + dz], yaw, seed: 65 + i, detail: 0.03, name: `the Kohen with the bazich ${i + 1}`,
+      })),
+    ]);
 
-    const bowl = (tier: Tier): THREE.BufferGeometry => kit.figure('Kohen with a bazich', tier, KOHEN, {
-      right: [-0.2, 2.16, 0.78], left: [0.2, 2.16, 0.78], elbows: { right: [-1, -0.8, 0], left: [1, -0.8, 0] }, nod: 0.12,
-    }, (m) => { m.within(frame(0, 2.2, 0.95), () => drawBazich(m, 0.95)); });
     const post = kit.shape('posts of the table', () => model((m) => {
       m.inMetal(() => {
         // The four uprights stand at the corners here, so that the rows can pass between them.
@@ -4901,28 +4938,9 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         }
       });
     }));
-    const m4 = new THREE.Matrix4();
-    pieces.push(piece(['lechem_exchange'], [
-      incoming, outgoing, kit.patches(incoming), kit.patches(outgoing),
-      kit.still('Kohanim with the frankincense', 'shulchan', [
-        { shape: post, at: table },
-        // One of those who come in stands on each side of the two with the loaves, along the wall.
-        { shape: bowl('close'), at: [x + 2.05, y, z - 1.5], turn: SOUTH - 0.1 }, { shape: bowl('mid'), at: [x - 1.95, y, z - 1.5], turn: SOUTH + 0.3 },
-        { shape: bowl('close'), at: [x - 1.35, y, z + 2.85], turn: NORTH - 0.35 }, { shape: bowl('mid'), at: [x - 2.6, y, z + 2.5], turn: NORTH - 0.3 },
-      ], !tent),
-    ], {
+    pieces.push(piece(['lechem_exchange'], [men.group, kit.still('posts of the Shulchan', 'shulchan', [{ shape: post, at: table }], !tent)], {
       hides: ['bread', 'Lechem HaPanim', 'Bazichei Levonah', 'Kanim', 'Senifim'].map((name) => ({ name, near: table })),
-      update: (_, since) => {
-        // "These draw away and those lay down, and the handbreadth of the one is beside the handbreadth of the other."
-        const slide = lerp(0.42, 1, smoothstep(since, ARRIVED, ARRIVED + 6.5));
-        const back = 0.55 * smoothstep(since, ARRIVED + 7.5, ARRIVED + 10);
-        for (const [i, dx] of [-lane, lane].entries()) {
-          incoming.setMatrixAt(i, m4.copy(frame(x + dx, y, z - 1 + slide - arm, SOUTH)));
-          outgoing.setMatrixAt(i, m4.copy(frame(x + dx, y, z + slide + arm + back, NORTH)));
-        }
-        incoming.instanceMatrix.needsUpdate = true;
-        outgoing.instanceMatrix.needsUpdate = true;
-      },
+      update: (t) => men.update(t),
     }));
   }
 
@@ -5645,45 +5663,33 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   // --- The waving -------------------------------------------------------------------------------------
   {
     const [x, y, z] = site.loaves;
-    const lift = 2.2;
-    const waving = kit.figure('Kohen who waves the Omer', 'close', KOHEN, {
-      right: [-0.27, lift + 0.06, 0.82], left: [0.27, lift + 0.06, 0.82], nod: 0.1, elbows: { right: [-1, -0.9, -0.2], left: [1, -0.9, -0.2] },
-    });
     const vessel = kit.shape('vessel of the Omer', () => model(drawOmerVessel));
-    const oil = kit.figure('Kohen with oil', 'mid', KOHEN, { right: [-0.16, 2.02, 0.6], left: [0.2, 2.06, 0.62], nod: 0.1 }, (m) => {
-      m.within(frame(0.02, 1.62, 0.72), () => drawJug(m, 'mid', linear(0xb0663d), 0.9));
-    });
-    const levonah = kit.figure('Kohen with frankincense', 'mid', { ...KOHEN, hair: GREY_HAIR, beard: 0.2 }, { right: [-0.2, 2.12, 0.66], left: [0.2, 2.12, 0.66], nod: 0.12 }, (m) => {
-      m.within(frame(0, 2.06, 0.78), () => drawBazich(m, 1.1));
-    });
-    const keeper = kit.figure('Kohen with a lamb', 'mid', KOHEN, { right: [-0.3, 1.72, 0.66], left: [0.34, 2.0, 0.6], nod: 0.35, lean: 0.12 });
     const lamb = kit.shape('lamb:far', () => model((m) => drawLamb(m, 'far')));
+    const table = kit.shape('small table', () => model((m) => {
+      const oak = linear(0x86603a);
+      m.take(WHITE);
+      m.box(0, 1.36, 0, 0.9, 0.08, 0.9, oak);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 0.36, 0.66, sz * 0.36, 0.08, 1.32, 0.08, oak, 'yY');
+    }));
     // He stands on the east of the altar and looks to the House, a little to the south.
     const turn = heading(-0.88, 0.47);
-    const ahead = v3(Math.sin(turn), 0, Math.cos(turn));
-    const reach = new THREE.Box3().setFromCenterAndSize(v3(x, y + 2, z), v3(6, 5, 6));
-    const body = kit.many('Kohen who waves', 'mizbeach_haolah', waving, [{ at: [x, y, z], turn }], { reach });
-    const bowl = kit.many('the Omer', 'service_vessels_93', vessel, [{ at: [x, y + lift, z], turn }], { reach });
-    const parts: Part[] = [
-      { shape: oil, at: [x + 2.5, y, z - 0.6], turn: WEST + 0.35 }, { shape: levonah, at: [x + 1.5, y, z - 2.4], turn: WEST + 0.75 },
+    const kohen = { role: 'kohen', source: 'mizbeach_haolah' } as const;
+    const men = kit.living([
+      // "He moves it out and brings it back, raises it and lowers it." Menachos 5:6. To all four sides, up and down. Menachos 62a.
+      { ...kohen, action: 'wave_tenufah', prop: 'omer_sheaf', at: [x, y, z], yaw: turn, seed: 51, name: 'the Kohen who waves the Omer', source: 'service_vessels_93' },
+      { ...kohen, action: 'stand', prop: 'kuz', at: [x + 2.5, y, z - 0.6], yaw: WEST + 0.35, seed: 52, detail: 0.012, name: 'the Kohen with the oil' },
+      { ...kohen, action: 'stand', prop: 'bazich', at: [x + 1.5, y, z - 2.4], yaw: WEST + 0.75, seed: 53, detail: 0.012, name: 'the Kohen with the frankincense' },
       // In the Second Temple the floor steps down to the Duchan 4.4 amos east of the one who waves.
-      { shape: lamb, at: [x + 2.9, y, z + 1.4], turn: WEST + 0.3 }, { shape: keeper, at: [x + 4, y, z + 0.9], turn: WEST + 0.2 },
-    ];
-    const m4 = new THREE.Matrix4();
-    const place = new THREE.Vector3();
-    pieces.push(piece(['omer_waving'], [body, kit.patches(body), bowl, kit.still('those who help at the waving', 'mizbeach_haolah', parts)], {
+      { ...kohen, action: 'stand', at: [x + 4, y, z + 0.9], yaw: WEST + 0.2, seed: 54, detail: 0.012, name: 'the Kohen with the lamb' },
+    ]);
+    pieces.push(piece(['omer_waving'], [men.group, kit.still('what is offered with the Omer', 'mizbeach_haolah', [
+      { shape: lamb, at: [x + 2.9, y, z + 1.4], turn: WEST + 0.3 },
+      // The sifted flour of the Omer waits in its golden vessel.
+      { shape: table, at: [x - 0.9, y, z - 2.6], turn: 0.3 }, { shape: vessel, at: [x - 0.9, y + 1.4, z - 2.6] },
+    ])], {
       // In Ezra's court one of the trumpeters of the daily service stands between the one who waves and the eye.
       hides: era === 'bayis_sheni_ezra' ? [{ name: 'silver-1', near: [6, y, 5] }] : [],
-      update: (t) => {
-        // "He moves it out and brings it back, raises it and lowers it." Menachos 5:6.
-        const beat = t * 0.9 + 0.7;
-        const out = Math.sin(beat);
-        const high = Math.sin(beat * 2 - 0.4);
-        body.setMatrixAt(0, m4.copy(frame(x, y, z, turn, out * 0.09)));
-        place.set(0, lift + 0.1 + high * 0.05, 1.02).applyMatrix4(m4);
-        bowl.setMatrixAt(0, frame(place.x + ahead.x * 0.02, place.y, place.z + ahead.z * 0.02, turn));
-        body.instanceMatrix.needsUpdate = bowl.instanceMatrix.needsUpdate = true;
-      },
+      update: (t) => men.update(t),
     }));
   }
 
@@ -6598,36 +6604,48 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       for (const [dx, dy, k] of [[-0.12, 0, 0], [0.13, 0.02, 1], [0, 0.22, 2]] as const) drawLog(m, dx, dy, k * 0.12, 3.3, 0.14, k, 6);
       for (const pz of [-1.2, 1.2]) m.loft([-0.05, 0.05].map((d) => ({ y: 0.07, z: pz + d, w: 0.32, d: 0.28, pitch: EAST })), 7, (_, a, o) => { [o.r, o.g, o.b] = shade(linear(0xb59a63), 0.85 + 0.15 * Math.sin(a * 5)); });
     }));
-    /** Kohanim and Levi'im carry theirs on both arms. */
-    const inArms = (garb: Garb, who: string): THREE.BufferGeometry => kit.figure(`${who} with wood`, 'mid', garb, {
-      right: [-0.34, 2.06, 0.74], left: [0.34, 2.06, 0.74], elbows: { right: [-1, -0.7, 0], left: [1, -0.7, 0] }, nod: 0.06,
-    }, (m) => { m.within(frame(0, 2.28, 0.8, EAST, 0.02), () => drawWoodBundle(m, 1.05, 0.3, 6, who.length)); });
     const boy = kit.figure('child with sticks', 'far', { robe: 'dye', hat: 'bare', beard: 0 }, { right: [-0.3, 2.1, 0.62], left: [0.3, 2.1, 0.62] }, (m) => {
       m.within(frame(0, 2.22, 0.72, EAST), () => drawWoodBundle(m, 0.9, 0.2, 4, 8, 4));
     });
-    const face = (i: number): number => WEST + Math.sin(i * 2.3) * 0.12;
+    // Where those who come in lay down their wood. The others of their families wait beside the way, on its north.
+    const heap = at(-5.2, -1.5);
     const parts: Part[] = [
-      { shape: elderWithStaff(kit), at: at(-3.4, 0.6), turn: WEST, color: dyeOf(5) },
-      { shape: bearer(1), at: at(-0.9, 1.9), turn: face(1), color: dyeOf(2) }, { shape: bearer(2), at: at(-0.4, -1.3), turn: face(2), color: dyeOf(7) },
-      { shape: inArms(KOHEN, 'Kohen'), at: at(2.1, 3.1), turn: face(3) }, { shape: inArms(LEVI, 'Levi'), at: at(2.5, 0.6), turn: face(4) },
-      { shape: boy, at: at(0.9, 0.5), turn: WEST, color: dyeOf(3), size: 0.6 },
-      { shape: woman, at: at(1.6, -2.9), turn: WEST + 0.1, color: dyeOf(6), size: 0.94 }, { shape: boy, at: at(0.5, -2.8), turn: WEST, color: dyeOf(9), size: 0.66 },
-      { shape: beam, at: at(6.8, 2.3 - 0.4), turn: WEST, matrix: frame(x + 6.8, y + 3.02, z + 1.9, WEST) },
-      { shape: beamMan, at: at(4.7, 2.3), turn: WEST, color: dyeOf(1) }, { shape: beamMan, at: at(8.9, 2.3), turn: WEST, color: dyeOf(10) },
-      { shape: bearer(3), at: at(5.3, -1.6), turn: face(5), color: dyeOf(4) },
+      { shape: kit.shape('wood that is brought', () => model((m) => drawWoodStack(m, 5, 3, 1.5, 0.17, 9))), at: heap },
+      { shape: elderWithStaff(kit), at: at(-2.1, -2.7), turn: SOUTH - 0.5, color: dyeOf(5) },
+      { shape: woman, at: at(0.4, -2.9), turn: SOUTH + 0.3, color: dyeOf(6), size: 0.94 }, { shape: boy, at: at(1.6, -2.6), turn: SOUTH - 0.2, color: dyeOf(3), size: 0.6 },
+      { shape: boy, at: at(-0.6, -2.5), turn: SOUTH + 0.1, color: dyeOf(9), size: 0.66 },
+      { shape: beam, at: at(6.4, -3.6), matrix: frame(x + 6.4, y + 3.02, z - 3.8, WEST) },
+      { shape: beamMan, at: at(4.3, -3.4), turn: WEST, color: dyeOf(1) }, { shape: beamMan, at: at(8.5, -3.4), turn: WEST, color: dyeOf(10) },
     ];
     if (!tent) {
-      // The wagon with the rest of the wood comes last.
-      const wagon = { at: at(17, -2.6), turn: WEST };
+      // The wagon with the rest of the wood stands behind them.
+      const wagon = { at: at(17.5, -6.4), turn: WEST };
       parts.push({ shape: kit.shape('wagon with wood', () => model(drawWoodWagon)), ...wagon });
       TEAM.forEach((place, k) => parts.push({ shape: herd(kit).ox, at: place.clone().applyMatrix4(spotMatrix(wagon)).toArray(), turn: WEST, color: HIDES[k * 3 + 1]! }));
       parts.push(
-        { shape: bearer(4), at: at(8.4, -4.8), turn: face(6), color: dyeOf(8) }, { shape: bearer(5), at: at(12, 3.2), turn: face(7), color: dyeOf(11) },
-        { shape: bearer(6), at: at(13.4, 1), turn: face(8), color: dyeOf(0) }, { shape: inArms(LEVI, 'Levi'), at: at(15.2, 3.6), turn: face(9) },
-        { shape: woman, at: at(11.2, 5), turn: WEST - 0.1, color: dyeOf(4), size: 0.93 }, { shape: child, at: at(10.4, 5.3), turn: WEST, color: dyeOf(2), size: 0.58 },
+        { shape: bearer(4), at: at(11, -3.3), turn: WEST + 0.15, color: dyeOf(8) }, { shape: bearer(6), at: at(13.6, -2.9), turn: WEST - 0.1, color: dyeOf(0) },
+        { shape: woman, at: at(16.2, -2.8), turn: SOUTH - 0.6, color: dyeOf(4), size: 0.93 }, { shape: child, at: at(15.2, -2.6), turn: SOUTH - 0.4, color: dyeOf(2), size: 0.58 },
       );
     }
-    pieces.push(piece(['wood_procession'], [kit.still('the families with their wood', tent ? 'mishkan_courtyard_pillars' : 'har_habayis', parts)]));
+
+    // They come in through the gate in the east with wood on their shoulders, lay it down, and go out for more.
+    // In the wilderness they come from the camp, to the gate of the court.
+    const gate = ({ mishkan: x + 17, shiloh: x + 17, bayis_rishon: 84, bayis_sheni_ezra: 246, bayis_sheni: 246, bayis_shlishi: 197 } as const)[era];
+    // Wide enough apart for the wood on their shoulders. In the House of the future the stream leaves less room.
+    const [come, go] = [z + (era === 'bayis_shlishi' ? 1.7 : 2.6), z];
+    const way = [
+      { at: [heap[0], y, heap[2] + 1.7] as const, pause: 3.4, face: NORTH }, { at: [heap[0] + 2.4, y, go] as const }, { at: [gate, y, go] as const },
+      { at: [gate + 1.6, y, (come + go) / 2] as const, pause: 2.8, face: EAST }, { at: [gate, y, come] as const }, { at: [heap[0] + 1.2, y, come] as const },
+    ];
+    const speed = 0.95;
+    const count = tent ? 5 : 7;
+    const roles = ['israelite', 'kohen', 'israelite', 'levi', 'israelite', 'israelite', 'israelite'] as const;
+    const lap = (2 * (gate - heap[0]) * AMAH) / speed + 7;
+    const men = kit.living(range(count).map((i): Living => ({
+      // "The sons of Zattu, and with them Kohanim and Levi'im and everyone who did not know his tribe." Taanis 4:5.
+      role: roles[i]!, action: 'carry_ramp', prop: 'wood_bundle', way, closed: true, speed, phase: (lap * (i + 0.35)) / count, seed: 71 + i, detail: 0.025, name: `one who brings wood ${i + 1}`, source: tent ? 'mishkan_courtyard_pillars' : 'har_habayis',
+    })));
+    pieces.push(piece(['wood_procession'], [men.group, kit.still('the families with their wood', tent ? 'mishkan_courtyard_pillars' : 'har_habayis', parts)], { update: (t) => men.update(t) }));
   }
 
   // --- The chamber of the wood -----------------------------------------------------
@@ -6888,22 +6906,24 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 0.36, 0.66, sz * 0.36, 0.08, 1.32, 0.08, oak, 'yY');
       m.within(frame(0, 1.4, 0, 0.5, 0, 0, 1.15), () => drawCruse(m));
     }));
-    const watching = kit.figure('Kohen who watches the lamps', 'close', { ...KOHEN, hair: GREY_HAIR, beard: 0.22 }, { right: [-0.1, 2.5, 0.44], left: [0.12, 2.44, 0.46], nod: 0.02 });
-    const wondering = kit.figure('Kohen who wonders', 'close', { ...KOHEN, hair: BROWN_HAIR }, { right: [-0.44, 2.6, 0.82], left: [0.2, 2.0, 0.54], nod: -0.04 });
     const k = tent ? 0.72 : 1;
-    const parts: Part[] = [
-      { shape: stand, at: [x + 1.5 * k, y, z - 2.7 * k], turn: 0.2 },
-      { shape: watching, at: [x - 2.6 * k, y, z - 3.1 * k], turn: heading(1, 1.1) }, { shape: wondering, at: [x - 1 * k, y, z - 4.3 * k], turn: heading(0.3, 1) },
-    ];
+    const parts: Part[] = [{ shape: stand, at: [x + 1.5 * k, y, z - 2.7 * k], turn: 0.2 }];
+    const source = own && era === 'bayis_sheni_ezra' ? 'ezra_hasmonean_menorah' : 'menorah';
+    const men = kit.living([
+      // He trims the seven lamps and lights them, one after the other, in the place of the one who does so every day.
+      { role: 'kohen', action: 'tend_menorah', at: [x + 0.95, y, z], yaw: WEST, gap: 0.6 * AMAH, seed: 81, name: 'the Kohen who lights the lamps', source },
+      { role: 'kohen', action: 'stand', at: [x - 1 * k, y, z - 4.3 * k], yaw: heading(0.3, 1), seed: 82, detail: 0.012, name: 'a Kohen who sees the wonder', source },
+    ]);
     if (own) parts.push({ shape: kit.shape('Menorah of iron and tin', () => model(drawTinMenorah)), at: [x, y, z] });
     // The flames of the golden Menorah go out of sight with it, so this one has its own.
     const burning = MENORAH.lamps.map((lamp) => toV3([x, y + 0.11, z]).add(toV3(lamp)).sub(toV3(MENORAH.position)));
     pieces.push(piece(['chanukah_lamps'], [
-      kit.still('the Menorah of the Chashmonaim', own && era === 'bayis_sheni_ezra' ? 'ezra_hasmonean_menorah' : 'menorah', parts),
+      men.group, kit.still('the Menorah of the Chashmonaim', source, parts),
       ...(own ? [kit.flames(burning.map((at) => ({ at, size: 0.3, broad: 0.8 })), 4).mesh] : []),
     ], {
       lamps: own ? [{ at: toV3([x, y + MENORAH.height + 0.5, z - 0.4]), color: 0xffb562, power: 9, seed: 6 }] : [],
-      hides: own ? ['menorah_straight', 'menorah_curved', 'era_menorah_straight', 'era_menorah_curved'].map((name) => ({ name, near: site.menorah })) : [],
+      hides: ['lights', ...(own ? ['menorah_straight', 'menorah_curved', 'era_menorah_straight', 'era_menorah_curved'] : [])].map((name) => ({ name, near: site.menorah })),
+      update: (t) => men.update(t),
     }));
   }
 
