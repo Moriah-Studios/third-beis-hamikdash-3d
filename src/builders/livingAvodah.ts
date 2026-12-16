@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { tagSource } from '../engine/sourceTags';
+import { simplifyGeometry } from '../engine/visibility';
 import { GLSL_NOISE } from '../materials/shaders';
 import { AMAH, MIZBEACH_HAOLAH, KEVESH, KIYOR } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
@@ -44,8 +45,8 @@ const shade = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
 
 export type LivingRole = 'kohen' | 'kohen_gadol' | 'kohen_gadol_lavan' | 'levi' | 'israelite';
 export type LivingProp =
-  | 'torch' | 'machtah' | 'mizrak' | 'ketores_bowl' | 'kuz' | 'trumpet' | 'shofar' | 'harp' | 'cymbals' | 'lulav' | 'wood_log'
-  | 'omer_sheaf' | 'bikkurim_basket' | 'tzelochis' | 'lechem_tray' | 'staff' | 'water_jug' | 'none'
+  | 'torch' | 'machtah' | 'mizrak' | 'ketores_bowl' | 'kuz' | 'trumpet' | 'shofar' | 'harp' | 'cymbals' | 'lulav' | 'wood_log' | 'wood_bundle'
+  | 'omer_sheaf' | 'bikkurim_basket' | 'tzelochis' | 'lechem_tray' | 'lechem_row' | 'bazich' | 'staff' | 'water_jug' | 'none'
   /** The golden basket for the ashes of the inner altar, a limb of the offering, the cloth that the Segan waves, and the keys of the Azarah. Tamid 3:6, 4:3, 7:3, Middos 1:8-9. */
   | 'teni' | 'limb' | 'sudar' | 'keys';
 export type LivingAction =
@@ -117,15 +118,24 @@ export interface LivingActorSpec {
   readonly behind?: number;
   /** There is nothing in the vessel that he holds. */
   readonly empty?: boolean;
+  /** What his vessel is made of, where it is not of gold. */
+  readonly metal?: 'silverVessel' | 'corinthianBronze';
   /** Face, build and colours. */
   readonly seed?: number;
   /** His number among `count` who act together, from 0. */
   readonly index?: number;
   readonly count?: number;
-  /** Metres between the men of a row, the lamps of the Menorah, or the posts of the gate. */
+  /** Metres between the men of a row, the lamps of the Menorah, or the posts of the gate. On the Shulchan: how deep a row of loaves is. */
   readonly gap?: number;
+  /** Metres above his feet of the table that he works at. */
+  readonly table?: number;
   /** Seconds after which the action repeats, where others set the time. */
   readonly period?: number;
+  /**
+   * For one who is seen from afar: his clothes have fewer folds, and corners of his face and hands that are nearer to
+   * each other than this many metres become one. At 0.02 he has half of his triangles.
+   */
+  readonly detail?: number;
   /** The one whose Migba'as the Memuneh touches. */
   readonly chosen?: boolean;
   readonly name?: string;
@@ -357,7 +367,8 @@ interface Grip { readonly at: V3; readonly fingers: V3; readonly thumb: V3 }
 type Metal = 'pureGold' | 'silverVessel' | 'corinthianBronze' | 'lebanonCedar';
 interface Thing {
   readonly metal?: Metal;
-  readonly solid?: (s: Sculpt) => void;
+  /** `plain`: for one who is seen from afar. */
+  readonly solid?: (s: Sculpt, plain: boolean) => void;
   /** Parts in colours of their own. */
   readonly stuff?: (s: Sculpt) => void;
   /** What it holds. It can be full or empty. */
@@ -450,7 +461,7 @@ const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 
   },
   mizrak: {
     metal: 'pureGold',
-    solid: (s) => { s.turned([[0.0001, 0.004], [0.012, 0], [0.03, 0.012], [0.07, 0.045], [0.102, 0.095], [0.112, 0.132], [0.106, 0.132], [0.095, 0.095], [0.062, 0.05], [0.0001, 0.018]], 22, UP); },
+    solid: (s, plain) => { s.turned([[0.0001, 0.004], [0.012, 0], [0.03, 0.012], [0.07, 0.045], [0.102, 0.095], [0.112, 0.132], [0.106, 0.132], [0.095, 0.095], [0.062, 0.05], [0.0001, 0.018]], plain ? 12 : 22, UP); },
     load: (s) => liquid(s, 0.096, 0.1, BLOOD),
     ...cradle(0.083, 0.058), hands: ['support', 'support'],
   },
@@ -533,6 +544,19 @@ const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 
       }
     },
     ...under(0.17, -0.052), hands: ['support', 'support'],
+  },
+  /** Branches a little wider than his shoulders, tied with two cords. */
+  wood_bundle: {
+    stuff: (s) => {
+      for (const [i, [y, z]] of ([[0, 0], [0.055, 0.03], [0.02, -0.06], [-0.05, 0.035], [-0.045, -0.035], [0.012, 0.075]] as const).entries()) {
+        const [from, to] = [-0.45 - 0.03 * Math.sin(i * 2.1), 0.45 + 0.03 * Math.cos(i * 3.7)];
+        s.tube([v3(from, y, z), v3(0, y * 0.9 + 0.008 * Math.sin(i * 5), z * 0.9), v3(to, y * 1.05, z * 1.05)], () => 0.034 - 0.003 * (i % 3), 6, {
+          color: (t, a) => (t <= 0 || t >= 1 ? linear(0xb98a56) : barkOf(WOOD, i + 2)(t, a)), domeStart: false, domeEnd: false,
+        });
+      }
+      for (const x of [-0.25, 0.25]) s.tube(Array.from({ length: 9 }, (_, i) => v3(x, Math.cos((i / 8) * TAU) * 0.096, 0.006 + Math.sin((i / 8) * TAU) * 0.108)), () => 0.008, 4, { color: () => linear(0xb59a63) });
+    },
+    ...under(0.2, -0.085), hands: ['support', 'support'],
   },
   omer_sheaf: {
     stuff: (s) => {
@@ -626,6 +650,42 @@ const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 
     },
     ...under(0.22, -0.018), hands: ['support', 'support'],
   },
+  /**
+   * One of the two rows of the Shulchan: six loaves, one on the other, as large as those of the model. Each is "like an
+   * open chest", with its two ends folded up. Menachos 94b.
+   */
+  lechem_row: {
+    stuff: (s) => {
+      const [wide, deep, high] = [0.84 * AMAH, AMAH, AMAH / 3];
+      const [crust, toast, crumb] = [linear(0xdba458), linear(0xa9672b), linear(0xf6e3b6)];
+      // The folded dough: down one wall, under the loaf, up the other wall, and back through the inside.
+      const outline: readonly (readonly [z: number, y: number, color: RGB])[] = [
+        [0.49, 0.94, toast], [0.5, 0.5, crust], [0.47, 0.12, toast], [0.36, 0, shade(toast, 0.7)], [-0.36, 0, shade(toast, 0.7)], [-0.47, 0.12, toast],
+        [-0.5, 0.5, crust], [-0.49, 0.94, toast], [-0.45, 1, toast], [-0.415, 0.45, crumb], [-0.34, 0.22, crumb], [0.34, 0.22, crumb], [0.415, 0.45, crumb], [0.45, 1, toast],
+      ];
+      const n = outline.length;
+      for (let k = 0; k < 6; k++) {
+        const [x, y, tone] = [0.006 * Math.sin(k * 2.3), k * 0.345 * AMAH, 0.94 + 0.1 * ((k * 0.618) % 1)];
+        const put = (o: { x: number; y: number; z: number; r: number; g: number; b: number }, side: number, [z, up, color]: readonly [number, number, RGB], dim = 1): void => {
+          o.x = x + side * wide / 2; o.y = y + up * high; o.z = z * deep;
+          [o.r, o.g, o.b] = shade(color, tone * dim);
+        };
+        s.grid(1, n, (i, j, o) => put(o, i * 2 - 1, outline[j % n]!), { closed: true });
+        // The sides, where it is open: the thickness of the dough.
+        for (const side of SIDES) {
+          s.grid(1, 6, (i, j, o) => put(o, side, outline[i ? [13, 12, 11, 10, 10, 9, 8][j]! : [0, 1, 3, 3, 4, 6, 7][j]!]!, 0.92), { outward: v3(side, 0, 0) });
+        }
+      }
+    },
+    ...cradle(0.43 * AMAH, 0.05, -0.15), hands: ['support', 'support'],
+  },
+  /** One of the two golden bowls of frankincense. */
+  bazich: {
+    metal: 'pureGold',
+    solid: (s) => { s.turned([[0.0001, 0], [0.056, 0], [0.056, 0.012], [0.024, 0.034], [0.034, 0.058], [0.086, 0.106], [0.096, 0.162], [0.088, 0.16], [0.074, 0.112], [0.0001, 0.085]], 14, UP); },
+    load: (s) => { s.blob(place(0, 0.135, 0, 0.083, 0.052, 0.083), 10, linear(0xf3ead4)); },
+    ...cradle(0.06, 0.07), hands: ['support', 'support'],
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -684,14 +744,26 @@ const robed = (x: number, y: number, _z: number, set: (bone: number, weight: num
 };
 const rigid = (bone: number) => (_x: number, _y: number, _z: number, set: (bone: number, weight: number) => void): void => set(bone, 1);
 
+/** Heights of the upper and the lower edge of the sash. */
+const SASH = { from: 1.175, to: 1.075 } as const;
+
 /** The bands of a woven sash, from its upper to its lower edge. */
-const avnet = (y: number, theta: number): RGB => {
-  const k = euclideanModulo(Math.floor((y + theta * 0.012) / 0.011), 8);
-  return shade([LINEN, TECHEILES, LINEN, ARGAMAN, LINEN, TOLAAS, LINEN, TECHEILES][k]!, 0.95);
+const avnet = (y: number): RGB => {
+  // One band for each row of corners, so that the colours stay level and meet at his back.
+  const k = THREE.MathUtils.clamp(Math.round(((SASH.from - y) / (SASH.from - SASH.to)) * 6), 0, 6);
+  return shade([TECHEILES, LINEN, ARGAMAN, LINEN, TOLAAS, LINEN, TECHEILES][k]!, 0.95);
 };
 
-function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand, PlainHand]): THREE.BufferGeometry {
+/** With `detail` his clothes are cut from fewer rows, and his head, hands and feet lose the corners that nobody can see. */
+function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand, PlainHand], detail: number): THREE.BufferGeometry {
   const rand = randomFrom(seed * 977 + 13);
+  const plainer = (part: THREE.BufferGeometry): THREE.BufferGeometry => {
+    if (!detail) return part;
+    const out = simplifyGeometry(part, detail);
+    part.dispose();
+    return out;
+  };
+  const cut = detail ? { rows: 11, cols: 18 } : {};
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
   const skin = pick(SKINS);
   const gadol = role === 'kohen_gadol' || role === 'kohen_gadol_lavan';
@@ -707,7 +779,7 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     cloth: role === 'israelite' ? pick([linear(0xe0d7c0), linear(0xc9b48d), linear(0xcdbb98), shade(coat, 1.15)]) : role === 'levi' ? linear(0xddd3ba) : LINEN,
     accent: role === 'levi' ? TECHEILES : undefined,
   });
-  for (const part of head) parts.push(bind(part.translate(0, MAN.skull, 0), (_x, y, _z, set) => { const k = smoothstep(y, 1.45, 1.53); set(HEAD, k); set(SPINE, 1 - k); }));
+  for (const part of head) parts.push(bind(plainer(part.translate(0, MAN.skull, 0)), (_x, y, _z, set) => { const k = smoothstep(y, 1.45, 1.53); set(HEAD, k); set(SPINE, 1 - k); }));
 
   const robe = (y: number): RGB => {
     if (role === 'levi') return (y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125) ? TECHEILES : cloth;
@@ -715,7 +787,7 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     if (role === 'israelite') return y < 0.3 ? cloth : y < 0.34 ? shade(belt, 0.9) : coat;
     return cloth;
   };
-  parts.push(bind(plainSheet({ from: 1.476, to: 0.06, seed: seed % 5, tint: robe, edges: role === 'levi' ? [0.185, 0.15, 0.125, 0.11] : role === 'israelite' ? [0.3, 0.34] : [] }), robed));
+  parts.push(bind(plainSheet({ ...cut, from: 1.476, to: 0.06, seed: seed % 5, tint: robe, edges: role === 'levi' ? [0.185, 0.15, 0.125, 0.11] : role === 'israelite' ? [0.3, 0.34] : [] }), robed));
   if (role === 'kohen_gadol') {
     // The Me'il of techeiles with its bells, and the Ephod over it.
     parts.push(bind(plainSheet({ from: 1.462, to: 0.4, seed: 2, out: 0.016, rows: 10, edges: [0.425], tint: (y) => (y < 0.425 ? shade(TECHEILES, 0.7) : TECHEILES) }), robed));
@@ -746,13 +818,13 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     parts.push(bind(tzitz.build(), rigid(HEAD)));
   }
   // The sash, and its two ends that hang in front.
-  const sash = (y: number, theta: number): RGB => (role === 'kohen' || role === 'kohen_gadol' ? avnet(y, theta) : role === 'kohen_gadol_lavan' ? shade(LINEN, 0.94 - 0.08 * Math.max(0, Math.sin(y * 260)))
+  const sash = (y: number): RGB => (role === 'kohen' || role === 'kohen_gadol' ? avnet(y) : role === 'kohen_gadol_lavan' ? shade(LINEN, 0.94 - 0.08 * Math.max(0, Math.sin(y * 260)))
     : shade(role === 'levi' ? TECHEILES : belt, 0.85 + 0.15 * Math.sin(y * 260)));
   const over = role === 'kohen_gadol' ? 0.034 : 0.013;
-  parts.push(bind(plainSheet({ from: 1.175, to: 1.075, seed: 0, out: over, rows: 6, cols: 24, flat: true, tint: sash }), robed));
+  parts.push(bind(plainSheet({ ...SASH, seed: 0, out: over, rows: detail ? 3 : 6, cols: detail ? 18 : 24, flat: true, tint: sash }), robed));
   if (role !== 'kohen_gadol') {
     for (const [a, b, end] of [[-0.2, 0.02, role === 'kohen' || role === 'kohen_gadol_lavan' ? 0.34 : 0.62], [0.06, 0.26, role === 'kohen' || role === 'kohen_gadol_lavan' ? 0.4 : 0.68]] as const) {
-      parts.push(bind(plainSheet({ from: 1.08, to: end, seed: 0, out: 0.028, theta: [a, b], cols: 5, rows: 7, flat: true, tint: role === 'kohen' ? (y, theta) => shade([LINEN, TECHEILES, LINEN, ARGAMAN, LINEN, TOLAAS][Math.round(((theta - a) / (b - a)) * 5)]!, y < end + 0.04 ? 0.8 : 1) : sash }), robed));
+      parts.push(bind(plainSheet({ from: 1.08, to: end, seed: 0, out: 0.028, theta: [a, b], cols: 5, rows: detail ? 3 : 7, flat: true, tint: role === 'kohen' ? (y, theta) => shade([LINEN, TECHEILES, LINEN, ARGAMAN, LINEN, TOLAAS][Math.round(((theta - a) / (b - a)) * 5)]!, y < end + 0.04 ? 0.8 : 1) : sash }), robed));
     }
   }
 
@@ -761,10 +833,11 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     const long = MAN.upperArm + MAN.foreArm;
     const elbow = SHOULDER.y - MAN.upperArm;
     const sleeve = new Sculpt();
-    const line = Array.from({ length: 12 }, (_, i) => v3(s * SHOULDER.x, SHOULDER.y + 0.012 - (i / 11) * (long + 0.016), SHOULDER.z));
+    const rings = detail ? 8 : 11;
+    const line = Array.from({ length: rings + 1 }, (_, i) => v3(s * SHOULDER.x, SHOULDER.y + 0.012 - (i / rings) * (long + 0.016), SHOULDER.z));
     const arm: RGB = role === 'israelite' ? coat : role === 'kohen_gadol' ? LINEN : cloth;
-    sleeve.domeRows = 3;
-    sleeve.tube(line, (t, a) => plainSleeve(t) * (1 + 0.05 * Math.sin(a * 3 + t * 16 + s) * Math.sin(t * Math.PI)), 11, {
+    sleeve.domeRows = detail ? 2 : 3;
+    sleeve.tube(line, (t, a) => plainSleeve(t) * (1 + 0.05 * Math.sin(a * 3 + t * 16 + s) * Math.sin(t * Math.PI)), detail ? 8 : 11, {
       domeStart: true, color: (t, a) => shade(arm, 0.9 + 0.1 * Math.sin(a * 2 + t * 21 + s) - 0.15 * smoothstep(t, 0.985, 1)),
     });
     parts.push(bind(sleeve.build(), (_x, y, _z, set) => {
@@ -773,8 +846,8 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
       set(fore, low); set(upper, (1 - low) * (1 - top)); set(SPINE, (1 - low) * top);
     }));
     // The hand is in the space of its own bone.
-    parts.push(bind(plainHand(hands[side]!, side === 1, skin), rigid(ARM + side * 3 + 2)));
-    parts.push(bind(plainFoot(side === 1, skin).translate(s * HIP.x, 0, 0), (_x, y, _z, set) => { const k = smoothstep(y, 0.08, 0.16); set(LEG + side * 3 + 1, k); set(LEG + side * 3 + 2, 1 - k); }));
+    parts.push(bind(plainer(plainHand(hands[side]!, side === 1, skin)), rigid(ARM + side * 3 + 2)));
+    parts.push(bind(plainer(plainFoot(side === 1, skin).translate(s * HIP.x, 0, 0)), (_x, y, _z, set) => { const k = smoothstep(y, 0.08, 0.16); set(LEG + side * 3 + 1, k); set(LEG + side * 3 + 2, 1 - k); }));
   });
   const body = mergeGeometries(parts, false);
   for (const part of parts) part.dispose();
@@ -997,7 +1070,7 @@ class Held {
   placed = false;
   readonly group = new THREE.Group();
   readonly load: THREE.Mesh | null = null;
-  constructor(readonly thing: Thing, name: string, stock: Stock, owner: string[], metal = thing.metal) {
+  constructor(readonly thing: Thing, name: string, stock: Stock, owner: string[], metal = thing.metal, plain = false) {
     this.group.name = name;
     const add = (key: string, draw: (s: Sculpt) => void, material: THREE.Material): THREE.Mesh => {
       const mesh = new THREE.Mesh(stock.geometry(`${name} ${key}`, owner, () => {
@@ -1010,7 +1083,8 @@ class Held {
       this.group.add(mesh);
       return mesh;
     };
-    if (thing.solid && metal) add('body', thing.solid, stock.library[metal]);
+    const { solid } = thing;
+    if (solid && metal) add(plain ? 'body seen from afar' : 'body', (s) => solid(s, plain), stock.library[metal]);
     if (thing.stuff) add('parts', thing.stuff, stock.stuff(owner));
     if (thing.load) {
       this.load = add('contents', thing.load, stock.stuff(owner));
@@ -1101,7 +1175,7 @@ class Person implements LivingActor {
     // What he holds.
     const bare = action === 'juggle_torches';
     const hold = (name: keyof typeof THINGS, metal?: Metal): Held => {
-      const held = new Held(THINGS[name], name, stock, owner, metal);
+      const held = new Held(THINGS[name], name, stock, owner, metal, Boolean(spec.detail));
       this.mover.add(held.group);
       return held;
     };
@@ -1113,7 +1187,7 @@ class Person implements LivingActor {
       this.second = hold('cymbal');
     } else if (prop !== 'none' && !bare) {
       // The pan of the golden altar is of gold, and that of the outer one of silver.
-      this.held = hold(prop, prop === 'machtah' && action === 'offer_ketores' ? 'pureGold' : undefined);
+      this.held = hold(prop, prop === 'machtah' && action === 'offer_ketores' ? 'pureGold' : spec.metal);
       if (prop === 'lulav') this.second = hold('esrog');
     }
     const shapes = this.act.hands ?? this.held?.thing.hands ?? (['relaxed', 'relaxed'] as const);
@@ -1124,8 +1198,9 @@ class Person implements LivingActor {
       bone.name = `bone ${i}`;
       return bone;
     });
-    const key = `${role} ${seed} ${shapes.join(' ')}`;
-    this.body = new THREE.SkinnedMesh(stock.geometry(key, owner, () => sculptPerson(role, seed, shapes)), stock.cloth(owner, warm));
+    const { detail = 0 } = spec;
+    const key = `${role} ${seed} ${shapes.join(' ')} ${detail}`;
+    this.body = new THREE.SkinnedMesh(stock.geometry(key, owner, () => sculptPerson(role, seed, shapes, detail)), stock.cloth(owner, warm));
     this.body.name = 'body';
     this.body.castShadow = this.body.receiveShadow = true;
     this.body.add(...this.bones);
@@ -1291,6 +1366,7 @@ class Person implements LivingActor {
     if (this.fire) {
       this.fire.material.uniforms.uTime!.value = elapsed;
       const spots = this.spots!;
+      if (this.torches) this.fire.geometry.boundingSphere!.center.copy(mover.position).y += 1.4;
       if (held?.thing.fire) {
         const small = spec.action === 'tend_menorah';
         va.copy(held.thing.fire).applyQuaternion(held.group.quaternion).add(held.group.position).multiplyScalar(this.scale).applyAxisAngle(UPWARDS, mover.rotation.y).add(mover.position);
@@ -1494,6 +1570,8 @@ const BLESSING_BOW: Track = [0, 0, 15, 0, 16.6, 0.5, 18, 0.5, 19.6, 0, 20, 0];
 const BLESSING_HANDS: Track = [0, 1, 14.4, 1, 16, 0, 18.2, 0, 20, 1];
 const POUR_LIFT: Track = [0, 0, 1, 0, 3, 1, 9, 1, 11, 0, 12, 0];
 const POUR_TIP: Track = [0, 0, 3, 0, 4, 1, 8, 1, 9, 0, 12, 0];
+/** How far before him the wine falls, in amos. */
+const POUR_REACH = 0.93;
 const BLOW_LIFT: Track = [0, 0, 0.8, 0, 2, 1, 11, 1, 12.4, 0, 14, 0];
 const BLOW_AIR: Track = [0, 0, 2.1, 0, 2.4, 1, 4.6, 1, 4.9, 0, 5.2, 1, 7.4, 1, 7.7, 0, 8, 1, 10.6, 1, 10.9, 0, 14, 0];
 // Forward, back, to the right, to the left, up, down.
@@ -1502,10 +1580,11 @@ const WAVE_X: Track = [0, 0, 3.8, 0, 4.7, -1, 5.6, 0, 6.5, 1, 7.4, 0, 12.4, 0];
 const WAVE_Y: Track = [0, 0, 7.4, 0, 8.5, 1, 9.5, 0, 10.4, -0.7, 11.4, 0, 12.4, 0];
 const DRAW_BEND: Track = [0, 0, 0.8, 0, 2.2, 1, 4, 1, 5.4, 0, 12, 0];
 const DRAW_LIFT: Track = [0, 0, 4.6, 0, 6.6, 1, 10, 1, 11.4, 0, 12, 0];
-const SWAP: Track = [0, 0, 1.5, 0, 4, 0.35, 8, 1, 11, 1, 12, 1.2, 14, 1.2];
+/** How far the men at the Shulchan stand from its middle, and how far back they step. */
+const SWAP_SECONDS = 20, SWAP_REACH = 0.62, SWAP_STEP = 0.38;
 const WASH: Track = [0, 0, 1.2, 1, 6.4, 1, 7.6, 0, 8.4, 0];
 /** Seconds that a bowl is with one man, there and back. */
-const PASS_SECONDS = 2.6;
+export const PASS_SECONDS = 2.6;
 
 const ACTS: Readonly<Record<LivingAction, Act>> = {
   stand: {
@@ -1594,17 +1673,18 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       settle();
       hang(0, man.swingOf(0));
       hang(1, man.swingOf(1));
-      const wood = held.thing === THINGS.wood_log;
+      const bundle = held.thing === THINGS.wood_bundle;
+      const wood = bundle || held.thing === THINGS.wood_log;
       // Wood goes on the right shoulder. For the last steps he takes it in both hands.
       const high = wood && (way.go > 0 || down > 0) ? 1 - smoothstep(down, 0, 0.5) : wood ? 1 : 0;
       const held1 = full ? 1 : smoothstep(deep, 0.75, 1);
       held.group.visible = full;
       if (man.second) man.second.group.visible = full;
-      held.put(lerp(0, -0.165, high), lerp(wood ? 1.05 : 1.08, 1.452, high), lerp(wood ? 0.33 : 0.3, 0.03, high), 0, (Math.PI / 2 - 0.12) * high, 0);
+      held.put(lerp(0, bundle ? -0.2 : -0.165, high), lerp(wood ? 1.05 : 1.08, bundle ? 1.49 : 1.452, high), lerp(wood ? 0.33 : 0.3, 0.03, high), 0, (Math.PI / 2 - 0.12) * high, 0);
       if (down > 0.4) held.group.position.y -= 0.1 * smoothstep(down, 0.4, 1);
       if (high > 0.02 && held1) {
         // His right hand lies on top of the wood.
-        aim(0, chest(-0.2, 1.535, 0.15, va), 0.65, 0.35, -0.66, 0.2, -0.15, -0.96, high * held1);
+        aim(0, chest(-0.2, bundle ? 1.6 : 1.535, 0.15, va), 0.65, 0.35, -0.66, 0.2, -0.15, -0.96, high * held1);
         p.hands[0]!.pole.set(-0.75, -0.25, 0.6);
       }
       if (high < 0.98) { held.take(0, held1 * (1 - high)); held.take(1, held1 * (1 - high)); }
@@ -1853,7 +1933,7 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
     prop: 'kuz', wide: 1.3, tall: 2.4,
     play: (man, t) => {
       const p = pose;
-      const { held, stream } = man;
+      const { held, stream, spec } = man;
       const lift = play(POUR_LIFT, t);
       const tip = play(POUR_TIP, t);
       p.bow += 0.03 * lift - 0.05 * lift;
@@ -1865,7 +1945,7 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       held.put(0, lerp(1.08, 1.5, lift), lerp(0.18, 0.3, lift), 1.2 * tip, 0, 0);
       held.take(0);
       held.take(1, 1);
-      if (stream && tip > 0.55) fall(man, stream, held, t, 0.95);
+      if (stream && tip > 0.55) fall(man, stream, held, t, spec.table ?? 0.95);
     },
   },
 
@@ -1969,6 +2049,9 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       settle();
       const count = torches!.count;
       const each = Math.ceil(count / 2);
+      // The torches go with him, if he dances along a way.
+      const ground = man.round ? way.at : HERE;
+      const course = man.round ? way.yaw : 0;
       // Every hand has its own torches. It throws each one up on the inside, and catches it on the outside.
       const hold = 0.22;
       const pace = 0.46;
@@ -2002,14 +2085,16 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
           turned.setFromEuler(euler.set(spin, 0, 0));
           va.set(x, y, z).multiplyScalar(man.scale).applyAxisAngle(UPWARDS, p.face);
           va.x += p.x;
+          va.applyAxisAngle(UPWARDS, course).add(ground);
           vb.setScalar(1);
-          turned.premultiply(ROUND.setFromAxisAngle(UPWARDS, p.face));
+          turned.premultiply(ROUND.setFromAxisAngle(UPWARDS, p.face + course));
           torches!.setMatrixAt(i, matrix.compose(va, turned, vb));
-          man.flame(i, va.add(vb.set(0, 0.5, 0).applyQuaternion(turned)), 0.24);
+          man.flame(i, va.add(vb.set(0, 0.5, 0).applyQuaternion(turned)), 0.3);
         }
       }
-      man.flame(count, va.set(p.x, 0.03, 0.1), 3);
+      man.flame(count, va.set(p.x, 0.03, 0.1).applyAxisAngle(UPWARDS, course).add(ground), 3);
       torches!.instanceMatrix.needsUpdate = true;
+      torches!.boundingSphere!.center.copy(ground).y += 2.4;
     },
   },
 
@@ -2082,30 +2167,36 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
     prop: 'lechem_tray', wide: 1.5, tall: 2.1,
     play: (man, t) => {
       const p = pose;
-      const { held, spec } = man;
-      const index = spec.index ?? 0;
-      const brings = index < (spec.count ?? 4) / 2;
-      const u = euclideanModulo(t, 18);
-      const back = part(u, 14.5, 17.5);
-      // As one tray comes in over the table, the other goes out, and a handbreadth of one meets that of the other.
-      const on = play(SWAP, Math.min(u, 13.9));
-      const move = Math.min(1, on);
-      const go = brings ? move : 1 - move;
-      p.bow += 0.3 * go;
-      p.pitch += 0.14;
+      const { held, spec, scale } = man;
+      const { gap: deep = 0.3, table = 1.02 } = spec;
+      const brings = (spec.index ?? 0) < (spec.count ?? 4) / 2;
+      const u = euclideanModulo(t, SWAP_SECONDS);
+      // "These draw and those lay down, and the handbreadth of the one is beside the handbreadth of the other."
+      // So both rows move as one, a handbreadth at a time, and the table is never empty.
+      const on = part(u, 1.5, 8.1) * 6;
+      const k = Math.min(5, Math.floor(on));
+      const push = (k + lerp(on - k, smoothstep(on - k, 0, 1), 0.7)) / 6;
+      // The next round begins with the row that lies there, in the hands of those who take it away.
+      const next = u > SWAP_SECONDS - 1.5;
+      // How far the middle of his row is from the middle of the table, on his own side of it.
+      const off = brings ? (next ? deep + 0.1 : deep * (1 - push) + 0.1 * (1 - part(u, 0.3, 1.5))) : next ? 0 : deep * push + 0.1 * part(u, 8.1, 9.2);
+      // Those who bring step up to the table, and those who take away step back from it. Then they go back to their places.
+      if (brings) glide(0, -SWAP_STEP, 0, 0, u < 9 ? part(u, 1, 6) : 1 - part(u, 10.6, 12.6));
+      else glide(0, 0, 0, -SWAP_STEP, u < 12 ? part(u, 2.5, 8.5) : 1 - part(u, 15.8, 18));
+      const reach = SWAP_REACH - off - p.z;
+      const free = brings ? smoothstep(u, 9, 10) * (1 - smoothstep(u, SWAP_SECONDS - 2.2, SWAP_SECONDS - 1.5)) : smoothstep(u, 15, 15.7) * (1 - smoothstep(u, SWAP_SECONDS - 1.5, SWAP_SECONDS - 0.4));
+      const far = part(reach, 0.4, SWAP_REACH) * (1 - free);
+      p.bow += 0.1 * (1 - free) + 0.34 * far;
+      p.pitch += 0.12;
       p.yaw *= 0.2;
-      // Those who bring step up to the table, and those who take away step back from it.
-      if (brings) glide(0, -0.35, 0, 0, u < 14.5 ? part(u, 1.5, 4) : 1 - back);
-      else glide(0, 0, 0, -0.35, u < 14.5 ? part(u, 8, 10.5) : 1 - back);
       settle();
       if (!held) return;
-      const here = brings ? u < 12.2 : u > 1 && u < 16;
-      held.group.visible = here;
-      const reach1 = lerp(0.34, 0.56, go);
-      held.put(0, 1.05 - 0.03 * go, reach1, 0, 0, 0, false);
-      const free = brings ? smoothstep(u, 12.2, 13) * (1 - smoothstep(u, 16.5, 17.5)) : smoothstep(u, 15.2, 16) + (1 - smoothstep(u, 0, 1));
-      held.take(0, 1 - clamp(free, 0, 1));
-      held.take(1, 1 - clamp(free, 0, 1));
+      held.group.visible = brings || u < 15 || next;
+      held.put(0, (table + 0.1 * part(off, deep, deep + 0.1)) / scale, reach / scale, 0, 0, 0, false);
+      held.take(0, 1 - free);
+      held.take(1, 1 - free);
+      // The row stays on the table, also where an arm is a little too short for it.
+      p.holds[0] = p.holds[1] = false;
     },
   },
 
@@ -2191,6 +2282,7 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
   },
 };
 const ROUND = new THREE.Quaternion();
+const HERE: Readonly<V3> = v3(0, 0, 0);
 
 /** A torch in the right hand, up and a little ahead. It wavers as he moves. */
 function light(held: Held, t: number, seed: number, high: number): void {
@@ -2235,6 +2327,8 @@ export interface AvodahAnchor {
   readonly yaw: number;
 }
 
+interface TamidLines { readonly row: number; readonly way: number }
+
 /** All that a cast needs to know about a Beis HaMikdash. `avodahAnchorsFor` fills it in for the six eras. Numbers are in amos, and every height is that of the floor where a man stands. */
 export interface AvodahAnchors {
   /** The court of the Mishkan and of Shiloh: a small altar, and a narrow Kodesh with room for one man more. */
@@ -2250,14 +2344,16 @@ export interface AvodahAnchors {
   /** North of the altar: the place of the morning Tamid, and that of the afternoon. */
   readonly azarahNorth: AvodahAnchor;
   readonly azarahNorthLate: AvodahAnchor;
+  /** How far behind each lamb the row with the bowls stands, and the way to the altar runs, clear of the men of the model. */
+  readonly tamid: { readonly morning: TamidLines; readonly late: TamidLines };
   /** The circle of the lottery, and the place of the offerings of the people. */
   readonly payis: AvodahAnchor;
   readonly midday: AvodahAnchor;
   /** The round of the watch, and the fire at which the men warm themselves. */
   readonly watch: AvodahAnchor;
   readonly firePit: Amos;
-  /** The heap of the Terumas HaDeshen, beside the ramp. */
-  readonly ashes: AvodahAnchor;
+  /** The heap of the Terumas HaDeshen, beside the ramp. `round`: so far to the east he goes past a guard who stands on his way. */
+  readonly ashes: AvodahAnchor & { readonly round: number };
   /** Each man faces his spout. Behind him there are three amos of free floor. */
   readonly laver: { readonly place: AvodahAnchor; readonly spouts: readonly AvodahAnchor[] };
   /** Where the Kohanim bless the people, with the places in the row. */
@@ -2316,9 +2412,13 @@ export function avodahAnchorsFor(era: TempleEraId): AvodahAnchors {
     ramp: { start: [altarX, floorY, altarZ + head + length], end: [altarX, tent ? 3 : rishon ? 10.06 : topY, altarZ + head], lane },
     // In the Third House they stand at the Tapuach, the heap of ashes in the middle of the altar. Tamid 2:2.
     fire: { center: top(fire), stand: top(stand), shovels: { pos: top(shovels), yaw: towards(shovels, third ? [0, 0, 0] : fire) } },
-    azarahNorth: at('lamb'), azarahNorthLate: at('lambLate'), payis: at('payis'), midday: at('midday'),
+    azarahNorth: at('lamb'), azarahNorthLate: at('lambLate'),
+    tamid: tent ? { morning: { row: -3, way: 0 }, late: { row: -3, way: 0 } }
+      : { morning: { row: -3.4, way: rishon ? -7.1 : -6.1 }, late: { row: rishon ? -3.4 : -4.8, way: -7.5 } },
+    payis: at('payis'), midday: at('midday'),
     watch, firePit: beside(watch, 2.7, 3.3),
-    ashes: at('ashes'),
+    // A Kohen of the night watch stands at Beis HaMoked in the Third House, between the heap and the foot of the ramp.
+    ashes: { ...at('ashes'), round: third ? 2 : 0 },
     laver: { place, spouts },
     // The stream of the Third House runs down between the first two and the others. In the court of the tent there is room for Aharon and his sons alone.
     ulamSteps: { ...at('blessing'), row: tent ? [-3.2, -1.6, 0, 1.6, 3.2] : [-8, -5.4, -0.6, 2, 4.6, 7.2] },
@@ -2365,13 +2465,11 @@ function climbers({ ramp, fire, tent }: AvodahAnchors, props: readonly LivingPro
 }
 
 /** The lamb of the Tamid: the vessels are handed on, and the blood is brought to the altar. Tamid 3:4, 4:1. */
-function tamid({ altar, tent }: AvodahAnchors, place: AvodahAnchor, seed: number, late: boolean): LivingActorSpec[] {
+function tamid({ altar, tent }: AvodahAnchors, place: AvodahAnchor, seed: number, { row: back, way: line }: TamidLines): LivingActorSpec[] {
   // This place faces west, so its left is the south, where the altar is.
   const row = tent ? [-4.4, -2.4, -0.4] : [-1.4, 0.6, 2.6];
-  const back = tent ? -3 : late ? -4.8 : -3.4;
   const edge = altar.center[2] - altar.half - place.pos[2];
   // Out by one line and back by another, clear of the rings on the floor. The last number is his turn at a stop.
-  const line = back - 2.7;
   const ways: readonly (readonly [a: number, c: number, pause?: number, face?: number])[] = tent
     ? [[-2.6, 0.5, 2.8, 1.2], [-1.8, 2.6], [edge - 2.8, 2.5, 5.6, EAST]]
     : [[-3, -0.3, 2.8, 1.6], [-3, line], [edge - 2.2, line, 5.6, EAST], [edge - 2.2, line - 2.2], [-6.8, line - 2.2], [-6.8, 1], [-3, 1]];
@@ -2387,7 +2485,8 @@ function tamid({ altar, tent }: AvodahAnchors, place: AvodahAnchor, seed: number
 function patrol(place: AvodahAnchor, corners: readonly (readonly [number, number])[], posts: readonly number[], seed: number): LivingActorSpec[] {
   // At a post he turns to the man who stands behind the line.
   const path = corners.map(([a, c], i) => point(beside(place, a, c), posts.includes(i) ? 4.2 : undefined, posts.includes(i) ? place.yaw + Math.PI : undefined));
-  const walk = { action: 'patrol_torch', path, closed: true, speed: 0.75, source: 'avodah_guards' } as const;
+  // When the stage opens they have just greeted the second man, and come towards the viewer.
+  const walk = { action: 'patrol_torch', path, closed: true, speed: 0.75, phase: 15.5, source: 'avodah_guards' } as const;
   return [
     { ...walk, role: 'levi', prop: 'staff', seed },
     { ...walk, role: 'levi', prop: 'torch', behind: -1.05, seed: seed + 1 },
@@ -2407,7 +2506,7 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
     { role: 'levi', action: 'patrol_torch', prop: 'none', ...standing(watch, -1.4, -0.6), seed: 5, source: 'avodah_guards' },
     { role: 'levi', action: 'patrol_torch', prop: 'none', ...standing(watch, -1.6, -4.2), seed: 8, source: 'avodah_guards' },
     { role: 'levi', action: 'warm_hands', ...around(firePit, watch.yaw + 1.5), seed: 9, source: 'avodah_guards' },
-    { role: 'kohen', action: 'warm_hands', ...around(firePit, watch.yaw + 2.6), seed: 10, source: 'avodah_guards' },
+    { role: 'kohen', action: 'warm_hands', ...around(firePit, watch.yaw + 2.9), seed: 10, source: 'avodah_guards' },
     { role: 'kohen', action: 'warm_hands', ...around(firePit, watch.yaw - 1.95), seed: 11, source: 'avodah_guards' },
   ],
 
@@ -2420,19 +2519,24 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
     const [his, theirs] = lane > 4 ? [lane - 1, lane + 1.3] : [lane, 0];
     const above = Math.max(fire.stand[2], headZ - 1.1);
     const path: LivingWaypoint[] = [
-      point(heap, 6.4, towards(heap, ashes.pos)), point([heap[0], y, z + 1.7]), point([x + his, y, z + 1.7]), point([x + his, y, z]),
+      point(heap, 6.4, towards(heap, ashes.pos)), ...(ashes.round ? [point([heap[0] + ashes.round, y, heap[2] + 3])] : []),
+      point([heap[0] + ashes.round, y, z + 1.7]), point([x + his, y, z + 1.7]), point([x + his, y, z]),
       point([x + his, headY, headZ]), point([x + his, topY, above]), point(fire.stand, 5.6, towards(fire.stand, fire.center)),
     ];
     const men: LivingActorSpec[] = [{ role: 'kohen', action: 'scoop_ashes', path, speed: 1.15, seed: 1, source: 'avodah_mizbeach' }, ...washers(laver.spouts, 12)];
     // In the court of the tent the whole ramp is in view, and Aharon has no others with him than his sons.
     if (tent) return men;
     // They come past the heap with their shovels, go up the ramp and down by its west side, and round again. Tamid 2:1-2.
-    const [near, far] = [ashes.pos[0] + 2.7, ashes.pos[0] + 9];
+    const [near, far] = [ashes.pos[0] + 2.7 + ashes.round * 0.9, ashes.pos[0] + 9 + ashes.round * 0.5];
     const round = (wait: number, i: number): LivingWaypoint[] => {
       // Each has a place of his own where he waits, north of the heap.
       const north = ashes.pos[2] - 12 - 1.6 * i;
+      // In the Third House the third comes to the ramp while the one with the ashes leaves it, so he goes round him on the south.
+      const south = z + (ashes.round && i % 3 === 2 ? 3.2 : 1.6);
       return [
-        point([near + 2, y, north], wait), point([near, y, north]), point([near, y, z + 1.6]), point([x + theirs, y, z + 1.6]), point([x + theirs, y, z]), point([x + theirs, headY, headZ]), point([x + theirs, topY, above]),
+        point([near + 2, y, north], wait), point([near, y, north]), point([near, y, south]), point([x + theirs, y, south]), point([x + theirs, y, z]), point([x + theirs, headY, headZ]), point([x + theirs, topY, above]),
+        // The men of the model there turn at the head of the ramp, so these go round them to the heap.
+        point([fire.shovels.pos[0] + 0.5, topY, ashes.round ? above - 1.9 : above]),
         point(fire.shovels.pos, 4.5, fire.shovels.yaw), point([x - lane, topY, above]), point([x - lane, headY, headZ]), point([x - lane, y, z]),
         point([x - lane, y, z + 1.6]), point([x - 1, y, z + 3.2]), point([far, y, z + 3.2]), point([far, y, north]),
       ];
@@ -2445,7 +2549,8 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
     const turns = Math.ceil(full(5) / period);
     for (let i = 0; i < turns * 3; i++) {
       const wait = 4 + turns * period - full(i);
-      const leaves = 11 + Math.floor(i / 3) * period + (i % 3) * (period / 2 - 11.5);
+      // In the Third House the third is in view on the ramp while the ashes are poured out beside it.
+      const leaves = 11 + Math.floor(i / 3) * period + [0, period / 2 - 11.5, period - (ashes.round ? 28.1 : 23)][i % 3]!;
       men.push({ role: 'kohen', action: 'carry_ramp', prop: 'machtah', empty: true, path: round(wait, i), closed: true, speed, phase: wait - leaves, seed: 17 + i, source: 'avodah_mizbeach' });
     }
     return men;
@@ -2458,7 +2563,7 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
     ...climbers(a, ['wood_log', 'wood_log', 'wood_log'], 14),
   ],
 
-  daily_morning_tamid_slaughter: (a) => tamid(a, a.azarahNorth, 20, false),
+  daily_morning_tamid_slaughter: (a) => tamid(a, a.azarahNorth, 20, a.tamid.morning),
 
   // Tamid 3:9: the one who has the Teni and the one who has the Kuz go in, and bow when they leave.
   daily_menorah_dishun: (a) => inTheKodesh(a, a.menorah.way, ['kuz', 'teni'], 30, 'menorah'),
@@ -2488,13 +2593,15 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
   ],
 
   // Tamid 7:2-3: they bless the people from the steps. Then comes the wine, the trumpets, the cloth of the Segan and the cymbals.
-  daily_birkas_kohanim_shir: ({ ulamSteps, signals, wine }) => [
+  daily_birkas_kohanim_shir: ({ ulamSteps, signals, wine, tent }) => [
     ...ulamSteps.row.map((x, i): LivingActorSpec => ({ role: 'kohen', action: 'birchas_kohanim', ...standing(ulamSteps, x, 0), seed: 60 + i, source: 'avodah_birchas_kohanim' })),
     { role: 'kohen', action: 'wave_tenufah', prop: 'sudar', ...standing(signals, 0, 0, 0.75), seed: 67, source: 'musical_instruments' },
     { role: 'levi', action: 'play_music', prop: 'cymbals', ...standing(signals, -2.7, 0.9, 0.8), seed: 68, source: 'musical_instruments' },
     { role: 'kohen', action: 'blow_trumpet', ...standing(signals, 2.7, 0.5, 0.55), seed: 69, source: 'musical_instruments' },
     { role: 'kohen', action: 'blow_trumpet', ...standing(signals, 4.3, 1.1, 0.55), seed: 70, source: 'musical_instruments' },
     { role: 'kohen', action: 'pour_libation', ...standing(wine, 0, -1.35), seed: 71, source: 'service_vessels_93' },
+    // Below them a Kohen fills the silver Sefel with wine, behind the low table on which `avodahSequences.ts` puts it.
+    { role: 'kohen', action: 'pour_libation', table: 0.745, phase: 2, ...(tent ? standing(signals, 1.1, 2.9 - POUR_REACH) : standing(signals, -4.9, 1.9 - POUR_REACH)), seed: 72, source: 'service_vessels_93' },
   ],
 
   // The offerings of the people: Kohanim hand on the Mizrakim behind the table, and Israelites bring their baskets. Menachos 5:6.
@@ -2503,7 +2610,7 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
     return [
       ...[-0.3, 1.7, 3.7].map((a, i): LivingActorSpec => ({ role: 'kohen', action: 'pass_bowl', index: i, count: 3, gap: 2 * AMAH, ...standing(midday, a, -3.3), seed: 80 + i, source: 'beis_hamitbachayim' })),
       { role: 'kohen', action: 'slaughter_dash', path: walk([[-2.6, -3.6], [-1.2, -8.6]], 5.6), speed: 0.85, seed: 85, source: 'beis_hamitbachayim' },
-      { role: 'israelite', action: 'offer_ketores', prop: 'bikkurim_basket', path: walk([[1.5, 1.1], [1.6, 6.8]], 3), speed: 0.75, seed: 86 },
+      { role: 'israelite', action: 'offer_ketores', prop: 'bikkurim_basket', path: walk([[1.5, 1.1], [2.4, 6.8]], 3), speed: 0.75, seed: 86 },
       { role: 'israelite', action: 'stand', prop: 'bikkurim_basket', ...standing(midday, tent ? 5.6 : 3.4, tent ? 2.6 : 3.2, -2.2), seed: 87 },
       { role: 'kohen', action: 'wave_tenufah', prop: 'bikkurim_basket', ...standing(midday, 3.5, 0.6, -0.6), seed: 88 },
     ];
@@ -2511,7 +2618,7 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
 
   // The lamb of the afternoon, with two logs that two Kohanim bring, the Ketores and the lamps. Yoma 2:5, Shemos 30:8.
   daily_afternoon_tamid_menorah: (a) => [
-    ...tamid(a, a.azarahNorthLate, 90, true),
+    ...tamid(a, a.azarahNorthLate, 90, a.tamid.late),
     ...climbers(a, ['wood_log', 'wood_log'], 98),
     ...inTheKodesh(a, a.menorah.late, ['kuz'], 100, 'menorah'),
     ...(a.menorah.tended ? [] : [{ role: 'kohen', action: 'tend_menorah', position: metres(a.menorah.stand.pos), yaw: a.menorah.stand.yaw, seed: 102, source: 'menorah' } as const]),
