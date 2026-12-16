@@ -11,7 +11,7 @@
  * Dimensions are in amos: +X east, -Z north, +Y up.
  */
 import * as THREE from 'three';
-import { AMAH, MIZBEACH_HAZAHAV, TEFACH, amah, meters, rampY } from '../data/dimensions';
+import { AMAH, GIZRAH, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, TEFACH, amah, meters, rampY } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
@@ -126,6 +126,238 @@ function cedarAltar(w: Workshop): void {
   });
 }
 
+/**
+ * The Yesod on the two sides where Middos 3:1 leaves it out: "an amah around it" (Yechezkel 43:17).
+ * The ramps and their branches are solid, so the stone runs through them unseen.
+ */
+function yesodAllRound(w: Workshop): void {
+  const g = w.section('Yesod all round', 'mizbeach_haolah');
+  const [, middle, corner] = MIZBEACH_HAOLAH.yesod;
+  const [bottom, top] = middle!.y;
+  const [inner, outer] = [middle!.x[1], corner!.z[1]];
+  const y = (bottom + top) / 2;
+  const h = top - bottom;
+  box(g, w.m.altarWhitewash, [(inner + outer) / 2, y, (outer - inner) / 2], [outer - inner, h, outer + inner]);
+  box(g, w.m.altarWhitewash, [0, y, (inner + outer) / 2], [2 * inner, h, outer - inner]);
+}
+
+// ---------------------------------------------------------------------------
+// The outer Ritzpah on columns. Yechezkel 40:17 with Rashi and Radak; 42:6: "columns like the columns of the courts".
+// ---------------------------------------------------------------------------
+
+/** Underside, deck and rail, level with the roofs of the thirty chambers. `front` is the edge of the paving. */
+const GALLERY = { front: 200.6, back: 217.7, soffit: 11.3, deck: 14, spacing: 8.2 } as const;
+
+/** One straight length, from `a0` to `a1` along the wall, with the court on the side that `s` points away from. */
+function galleryRun(kit: Kit, axis: 'x' | 'z', s: number, a0: number, a1: number, rail: readonly [number, number]): void {
+  const { front, back, soffit, deck, spacing } = GALLERY;
+  const floor = RITZPAH[0]!.y[1];
+  const through = (t0: number, t1: number): [number, number] => (s < 0 ? [-t1, -t0] : [t0, t1]);
+  const at = (a: number, y: number, t: number): Vec3 => (axis === 'x' ? [a, y, s * t] : [s * t, y, a]);
+  const count = Math.max(2, Math.round((a1 - a0) / spacing));
+  const step = (a1 - a0 - 2.4) / count;
+  const rows = [front + 1.1, (front + back) / 2 + 0.4];
+  for (const t of rows) {
+    // Architrave in two fasciae, with a fillet of blue marble under it on the side of the court.
+    kit.slab('limestone', axis, [a0, a1], [soffit, soffit + 0.75], through(t - 0.62, t + 0.62));
+    kit.slab('shish', axis, [a0, a1], [soffit + 0.75, soffit + 1.35], through(t - 0.74, t + 0.74));
+    for (let i = 0; i <= count; i++) {
+      const a = a0 + 1.2 + i * step;
+      kit.slab('kachal', axis, [a - 1, a + 1], [floor - 0.02, floor + 0.22], through(t - 1, t + 1));
+      kit.put('column', at(a, floor + 0.22, t), { s: [0.82, (soffit - floor - 0.22) / 10, 0.82] });
+    }
+  }
+  // Cedar joists from the court to the chambers, under cedar boards.
+  const joists = Math.round((a1 - a0) / 2.05);
+  for (let i = 0; i <= joists; i++) {
+    const a = a0 + 0.3 + (i * (a1 - a0 - 0.6)) / joists;
+    kit.slab('cedar', axis, [a - 0.24, a + 0.24], [soffit + 1.35, soffit + 2], through(front + 0.5, back));
+  }
+  kit.slab('cedar', axis, [a0, a1], [soffit + 2, soffit + 2.2], through(front + 0.4, back));
+  kit.slab('pave', axis, [a0, a1], [soffit + 2.2, deck], through(front + 0.2, back));
+  // Cornice and rail along the court.
+  kit.slab('shish', axis, [a0, a1], [soffit + 1.35, soffit + 2.2], through(front + 0.02, front + 0.5));
+  kit.slab('shish', axis, [a0, a1], [soffit + 2.2, deck - 0.12], through(front - 0.35, front + 0.2));
+  kit.slab('shish', axis, [a0, a1], [deck - 0.12, deck + 0.04], through(front - 0.55, front + 0.6));
+  kit.balustrade('shish', axis, rail, s * (front + 0.15), deck + 0.04, 2.1, spacing);
+}
+
+function ritzpahOnColumns(kit: Kit): void {
+  const { front, back, soffit, deck } = GALLERY;
+  // Clear of the gatehouses in the middle of each side, and of the kitchens in the corners.
+  const [gate, kitchen] = [13.6, 213.4];
+  for (const s of signs) {
+    kit.wing(`east ${s}`, () => galleryRun(kit, 'z', 1, s < 0 ? -front : gate, s < 0 ? -gate : front, s < 0 ? [-front, -gate] : [gate, front]));
+    for (const e of signs) {
+      const [a0, a1] = e < 0 ? [-kitchen, -gate] : [gate, kitchen];
+      kit.wing(`${s} ${e}`, () => galleryRun(kit, 'x', s, a0, a1, e < 0 ? [a0, a1] : [gate, front]));
+    }
+    // Ends of the deck beside the gatehouses.
+    for (const [axis, side] of [['x', 1], ['z', -1], ['z', 1]] as const) {
+      const a: [number, number] = axis === 'x' ? [front, back] : side < 0 ? [-back, -front] : [front, back];
+      kit.slab('shish', axis, a, [soffit + 1.3, deck + 0.04], s < 0 ? [-gate, -gate + 0.3] : [gate - 0.3, gate]);
+      kit.balustrade('shish', axis, a, s * (gate + 0.5), deck + 0.04, 2.1, 9);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Two curtains, each open at another end. Yoma 5:1.
+// ---------------------------------------------------------------------------
+
+/**
+ * The curtain hangs on the full width of its rod. At its free end, on the side `open` (+1 = south), it is
+ * folded back and held by a golden clasp, so that half of the doorway stays clear. It faces `out` (+1 = east).
+ */
+function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
+  const [bottom, clasp, top] = [9.06, 15.2, 28.75];
+  const { smoothstep, lerp } = THREE.MathUtils;
+  const edge = (y: number): number => (y < clasp ? lerp(1.15, 0.55, smoothstep(y, bottom, clasp)) : lerp(0.55, 9.85, smoothstep(y, clasp, top) ** 1.25));
+  const cloth = (nu: number, nv: number): THREE.BufferGeometry => {
+    const position: number[] = [];
+    const uv: number[] = [];
+    const index: number[] = [];
+    for (let j = 0; j <= nv; j++) {
+      const v = j / nv;
+      const y = lerp(bottom, top, v);
+      const end = edge(y);
+      const gather = (9.85 - end) / 9.85;
+      for (let i = 0; i <= nu; i++) {
+        const u = i / nu; // 0 at the fixed end, 1 at the free end
+        const depth = 0.1 + gather * 0.26 * (0.25 + 0.75 * u);
+        // The folds lean towards the clasp.
+        const turn = u * Math.PI * 2 * 15 + Math.sin(v * 2.7) * 0.4;
+        const fold = Math.sin(turn) + 0.22 * Math.sin(u * Math.PI * 2 * 33 + v * 5);
+        const roll = gather * 0.2 * smoothstep(u, 0.93, 1);
+        position.push(x + out * (fold * depth * 0.6 + roll), y, open * lerp(-9.85, end, u ** (1 - 0.12 * gather)));
+        uv.push(0.5 - (out * open * (u * 20 - 10)) / 20, v);
+      }
+    }
+    for (let j = 0; j < nv; j++) {
+      for (let i = 0; i < nu; i++) {
+        const p = j * (nu + 1) + i;
+        index.push(...(open * out < 0 ? [p, p + nu + 2, p + 1, p, p + nu + 1, p + nu + 2] : [p, p + 1, p + nu + 2, p, p + nu + 2, p + nu + 1]));
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    return g;
+  };
+  kit.add('paroches', cloth(240, 34), {
+    ownUV: true, coarse: ([[120, 17, 0.045], [60, 9, 0.12]] as const).map(([nu, nv, error]) => ({ geometry: cloth(nu, nv), error })),
+  });
+  const gold = (g: THREE.BufferGeometry, px: number, py: number, pz: number) => kit.add('inGold', g.translate(px, py, pz));
+  // Clasp: a broad ring with a boss, and a pin through the fold.
+  const at = open * (edge(clasp) - 0.42);
+  gold(new THREE.TorusGeometry(0.5, 0.1, 12, 36).rotateY(Math.PI / 2), x + out * 0.5, clasp, at);
+  gold(new THREE.SphereGeometry(0.24, 20, 12).scale(0.6, 1, 1), x + out * 0.52, clasp, at);
+  gold(new THREE.CylinderGeometry(0.07, 0.07, 1.5, 12).rotateX(Math.PI / 2), x + out * 0.52, clasp, at);
+  // The rod with its rings, and the pillars of cedar cased in gold (Shmos 26:32).
+  gold(new THREE.CylinderGeometry(0.16, 0.16, 19.9, 14).rotateX(Math.PI / 2), x, top + 0.32, 0);
+  for (let i = 0; i < 24; i++) kit.put('curtainRing', [x, top + 0.2, -9.6 + (i * 19.2) / 23], { s: [0.3, 0.34, 0.3] });
+  for (const s of signs) {
+    const [px, pz] = [x + out * 0.16, s * 9.62];
+    kit.add('inCedar', new THREE.CylinderGeometry(0.25, 0.27, 18.6, 16).translate(px, 18.5, pz));
+    for (const [h, r] of [[9, 0.36], [15.5, 0.31], [22, 0.31], [28, 0.36]] as const) gold(new THREE.CylinderGeometry(r, r, 0.6, 16), px, h + 0.3, pz);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The Devir under the ceiling of the Heichal. Middos 4:6.
+// ---------------------------------------------------------------------------
+
+const DEVIR = { x: KODESH_HAKODASHIM.interior.x, half: KODESH_HAKODASHIM.interior.z[1], lowCeiling: KODESH_HAKODASHIM.interior.y[1], cornice: 26.55, top: 49.55 } as const;
+
+/** The walls above twenty amos, with the registers and the ceiling of the Heichal. */
+function upperDevir(kit: Kit): void {
+  const { x: [x0, x1], half, lowCeiling, top } = DEVIR;
+  const room = [x0, x1, -half, half] as const;
+  const walls = [['x', -half, 1, [x0 - 0.3, x1]], ['x', half, -1, [x0 - 0.3, x1]], ['z', x0, 1, [-half, half]], ['z', x1, -1, [-half, half]]] as const;
+  const inward = (profile: readonly (readonly [number, number])[]) => profile.map(([d, h]): [number, number] => [-d, h]);
+  for (const [axis, face, out, span] of walls) {
+    const through: [number, number] = [face, face - out * 0.3];
+    kit.slab('inRelief', axis, [...span], [lowCeiling, top], through, { from: axis === 'x' ? [x1, 9, 0] : [0, 9, 0] });
+    const middle = axis === 'x' ? (x0 + x1) / 2 : 0;
+    // The piers of the lower walls go on up to the new cornice.
+    for (const a of [-9.2, -3.27, 3.27, 9.2]) kit.pilaster('inGold', axis, middle + a, 1, [29.4, 46.2], face, out, 0.26);
+  }
+  const band = [[-0.05, 0], [0.24, 0.1], [0.36, 0.5], [0.36, 1.5], [0.2, 1.8], [-0.05, 1.9]] as const;
+  kit.ring('inGold', room, 27.2, inward(band));
+  kit.ring('inGold', room, 46.2, inward([[-0.05, 0], [0.22, 0], [0.3, 0.45], [0.62, 0.8], [0.7, 1.25], [1.02, 1.5], [1.1, 2.1], [-0.05, 2.1]]));
+  kit.coffers('inGold', 'inGold', room, 48.2, top, 8, 8, 0.7);
+}
+
+/**
+ * Takes the low ceiling, its cornice and the underside of the masonry above it out of the batches of the
+ * architecture, and puts them back. The full shape keeps its buffers: only the list of triangles changes.
+ */
+function lowCeiling(architecture: THREE.Group): (shown: boolean) => void {
+  const { x: [x0, x1], half, lowCeiling: y, cornice } = DEVIR;
+  const inRoom = new THREE.Box3(new THREE.Vector3(...meters([x0 - 0.2, cornice, -half - 0.2])), new THREE.Vector3(...meters([x1 + 0.1, y + 0.1, half + 0.2])));
+  const underside = new THREE.Box3(new THREE.Vector3(...meters([x0 - 13, y - 0.1, -half - 0.5])), new THREE.Vector3(...meters([x1 + 0.5, y + 0.1, half + 0.5])));
+  const switches: ((shown: boolean) => void)[] = [];
+  const corner = new THREE.Vector3();
+  const take = (mesh: THREE.Mesh, region: THREE.Box3): void => {
+    mesh.updateWorldMatrix(true, false);
+    if (mesh instanceof THREE.InstancedMesh) {
+      const full = mesh.instanceMatrix.array.slice();
+      const open = full.slice();
+      for (let i = 0; i < mesh.count; i++) {
+        if (region.containsPoint(corner.fromArray(full, i * 16 + 12))) for (const k of [0, 1, 2, 4, 5, 6, 8, 9, 10]) open[i * 16 + k] = 0;
+      }
+      if (open.every((v, i) => v === full[i])) return;
+      switches.push((shown) => { mesh.instanceMatrix.array.set(shown ? full : open); mesh.instanceMatrix.needsUpdate = true; });
+      return;
+    }
+    const full = mesh.geometry;
+    const position = full.getAttribute('position');
+    const inside = new Uint8Array(position.count);
+    for (let i = 0; i < position.count; i++) if (region.containsPoint(corner.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld))) inside[i] = 1;
+    const count = full.index?.count ?? position.count;
+    const at = (i: number): number => (full.index ? full.index.getX(i) : i);
+    const kept: number[] = [];
+    for (let i = 0; i < count; i += 3) {
+      const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+      if (!(inside[a] && inside[b] && inside[c])) kept.push(a, b, c);
+    }
+    if (kept.length === count) return;
+    const open = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(full.attributes)) open.setAttribute(name, attribute);
+    open.setIndex(kept);
+    open.boundingBox = full.boundingBox;
+    open.boundingSphere = full.boundingSphere;
+    switches.push((shown) => { mesh.geometry = shown ? full : open; });
+  };
+  for (const [name, region] of [['Kodesh HaKodashim', inRoom], ['the House', underside]] as const) {
+    const area = architecture.children.find((o) => o.name === name);
+    if (!area) throw new Error(`No area is named "${name}"`);
+    area.traverse((o) => { if (o instanceof THREE.Mesh && !/paroches/.test(o.parent?.name ?? '')) take(o, region); });
+  }
+  return (shown) => { for (const turn of switches) turn(shown); };
+}
+
+/** The Gizrah without the building beyond it: the court runs on to the outer wall. */
+function openYard(kit: Kit): void {
+  const { x, y, z } = GIZRAH;
+  kit.about('gizrah', () => {
+    kit.bounds('pave', GIZRAH);
+    for (const at of [x[1] - 1, x[0] + 0.3]) kit.box('kachal', at, at + 0.7, 0, y[1] + 0.06, ...z);
+  });
+  // Bands in the paving, as in the rest of the court.
+  kit.about('outer_court_ritzpah', () => {
+    for (const s of signs) {
+      const side = (a: number, b: number): [number, number] => (s < 0 ? [-b, -a] : [a, b]);
+      kit.box('marmora', -243, x[0], -0.05, 0.05, ...side(49, 50));
+      kit.box('kachal', -243, x[0], -0.05, 0.05, ...side(5.6, 6.4));
+    }
+    kit.box('marmora', -244, -243, -0.05, 0.05, -50, 50);
+    for (let i = 0; i < 7; i++) kit.box('kachal', -236 + i * 9.6, -235 + i * 9.6, -0.05, 0.05, -5.6, 5.6);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Soreg and Chel. Middos 2:3.
 // ---------------------------------------------------------------------------
@@ -229,13 +461,16 @@ function inCells(name: string, source: string, material: THREE.Material, version
   return group;
 }
 
+/** The length behind the House, for the reading without a building there. */
+const rearRun = (inset: number): Run[] => [{ axis: 'z', from: -SOREG.rear, to: SOREG.rear, at: SOREG.west + inset, out: -1 }];
+
 /** Plinth, posts and rail of the Soreg, with the raised Chel behind it. Returns the places of the pierced bays. */
-function soregAndChel(kit: Kit, bays: THREE.Matrix4[]): void {
+function soregAndChel(kit: Kit, bays: THREE.Matrix4[], runs: (inset: number) => Run[] = fenceRuns): void {
   const { height, opening, bay, thickness } = SOREG;
   const foot = 0.3;
   const rail = height - 0.2;
   const half = thickness / 2;
-  for (const { axis, from, to, at } of fenceRuns(0)) {
+  for (const { axis, from, to, at } of runs(0)) {
     const count = Math.round((to - from) / bay);
     const pitch = (to - from) / count;
     kit.slab('limestone', axis, [from, to], [-0.02, foot - 0.07], [at - half - 0.07, at + half + 0.07]);
@@ -244,21 +479,25 @@ function soregAndChel(kit: Kit, bays: THREE.Matrix4[]): void {
     kit.slab('shish', axis, [from, to], [rail + 0.07, height], [at - half + 0.02, at + half - 0.02]);
     for (let i = 0; i <= count; i++) {
       const u = from + i * pitch;
+      // The end posts of the length behind the House belong to its neighbours.
+      const shared = runs === rearRun && (i === 0 || i === count);
       const gate = Math.abs(Math.abs(u) - opening) < 0.01;
       const w = gate ? 0.48 : 0.24;
       const top = gate ? height + 0.42 : height + 0.05;
       // Carved pilaster: base, shaft with a sunk field on both faces, capital.
-      kit.slab('limestone', axis, [u - w - 0.07, u + w + 0.07], [-0.02, foot + 0.04], [at - half - 0.11, at + half + 0.11]);
-      kit.slab('shish', axis, [u - w, u + w], [foot, top - 0.16], [at - half, at + half]);
-      kit.slab('shish', axis, [u - w - 0.05, u + w + 0.05], [top - 0.16, top - 0.08], [at - half - 0.05, at + half + 0.05]);
-      kit.slab('limestone', axis, [u - w - 0.1, u + w + 0.1], [top - 0.08, top], [at - half - 0.1, at + half + 0.1]);
-      for (const s of signs) {
-        const face = at + s * (half + 0.012);
-        for (const e of signs) kit.slab('limestone', axis, [u + e * (w - 0.05) - 0.025, u + e * (w - 0.05) + 0.025], [foot + 0.12, top - 0.24], [face - 0.025, face + 0.025]);
-        const mid = (foot + top) / 2;
-        kit.put('rosette', axis === 'x' ? [u, mid, face] : [face, mid, u], {
-          ry: axis === 'x' ? (s > 0 ? 0 : Math.PI) : (s * Math.PI) / 2, s: gate ? 0.26 : 0.13,
-        });
+      if (!shared) {
+        kit.slab('limestone', axis, [u - w - 0.07, u + w + 0.07], [-0.02, foot + 0.04], [at - half - 0.11, at + half + 0.11]);
+        kit.slab('shish', axis, [u - w, u + w], [foot, top - 0.16], [at - half, at + half]);
+        kit.slab('shish', axis, [u - w - 0.05, u + w + 0.05], [top - 0.16, top - 0.08], [at - half - 0.05, at + half + 0.05]);
+        kit.slab('limestone', axis, [u - w - 0.1, u + w + 0.1], [top - 0.08, top], [at - half - 0.1, at + half + 0.1]);
+        for (const s of signs) {
+          const face = at + s * (half + 0.012);
+          for (const e of signs) kit.slab('limestone', axis, [u + e * (w - 0.05) - 0.025, u + e * (w - 0.05) + 0.025], [foot + 0.12, top - 0.24], [face - 0.025, face + 0.025]);
+          const mid = (foot + top) / 2;
+          kit.put('rosette', axis === 'x' ? [u, mid, face] : [face, mid, u], {
+            ry: axis === 'x' ? (s > 0 ? 0 : Math.PI) : (s * Math.PI) / 2, s: gate ? 0.26 : 0.13,
+          });
+        }
       }
       if (gate) {
         kit.slab('kachal', axis, [u - w - 0.02, u + w + 0.02], [top, top + 0.1], [at - half - 0.02, at + half + 0.02]);
@@ -275,7 +514,7 @@ function soregAndChel(kit: Kit, bays: THREE.Matrix4[]): void {
   kit.about('outer_court_ritzpah', () => {
     const { width, height: h } = CHEL;
     const lip = 1;
-    for (const { axis, from, to, at, out } of fenceRuns(half + 0.09)) {
+    for (const { axis, from, to, at, out } of runs(half + 0.09)) {
       const inner = at - out * width;
       // At the corners the strips along x run through, and those along z stop against them.
       const corner = (v: number) => axis === 'z' && Math.abs(Math.abs(v) - (SOREG.side - half - 0.09)) < 0.01 ? v - Math.sign(v) * width : v;
@@ -417,8 +656,10 @@ interface Move { readonly to: Vec3; readonly turn?: number }
 
 /**
  * Named groups. Defaults: `menorah_straight`, `kevesh_south`, `ulam_steps_10`, `incense_altar_shmos`,
- * `meil_hem_rambam_72`. Variants: `menorah_curved`, `kevesh_east`, `ulam_steps_12`,
- * `incense_altar_yechezkel`, `soreg_chel`, `meil_hem_rashi_36`, `har_habayis_kanim_500`.
+ * `meil_hem_rambam_72`, `Kodesh HaKodashim: paroches`, `Gizrah and Binyan Achorai`. Variants:
+ * `menorah_curved`, `kevesh_east`, `ulam_steps_12`, `incense_altar_yechezkel`, `soreg_chel`,
+ * `meil_hem_rashi_36`, `har_habayis_kanim_500`, `yesod_all_round`, `ritzpah_on_columns`,
+ * `paroches_offset`, `devir_40`, `open_yard` and, for both of the last kind, `soreg_chel_rear`.
  */
 export function buildShittahVisuals(
   materials: MaterialLibrary,
@@ -431,17 +672,32 @@ export function buildShittahVisuals(
   workshop.named('menorah_curved', () => buildLampstand(workshop, curvedBranch));
   workshop.named('kevesh_east', () => eastRamp(workshop));
   workshop.named('incense_altar_yechezkel', () => cedarAltar(workshop));
+  workshop.named('yesod_all_round', () => yesodAllRound(workshop));
   const vessels = finish();
   group.add(vessels.group);
 
   group.add(buildArea(refs.architecture, 'ulam_steps_12', 'ulam_steps', (kit) => buildUlamSteps(kit, 12)));
 
-  const bays: THREE.Matrix4[] = [];
-  const court = buildArea(refs.architecture, 'soreg_chel', 'outer_court_ritzpah', (kit) => soregAndChel(kit, bays));
   const pane = [SOREG.bay - 0.4, SOREG.height - 0.5] as const;
-  court.add(inCells('Soreg trellis', 'outer_court_ritzpah', materials.avneiShish,
-    [stone(trellis(...pane, true), 'avneiShish'), stone(trellis(...pane, false), 'avneiShish')], [0, 0.03], bays));
-  group.add(court);
+  const lattice = [stone(trellis(...pane, true), 'avneiShish'), stone(trellis(...pane, false), 'avneiShish')];
+  for (const [name, runs] of [['soreg_chel', fenceRuns], ['soreg_chel_rear', rearRun]] as const) {
+    const bays: THREE.Matrix4[] = [];
+    const court = buildArea(refs.architecture, name, 'outer_court_ritzpah', (kit) => soregAndChel(kit, bays, runs));
+    court.add(inCells('Soreg trellis', 'outer_court_ritzpah', materials.avneiShish, lattice, [0, 0.03], bays));
+    group.add(court);
+  }
+
+  group.add(
+    buildArea(refs.architecture, 'ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns),
+    buildArea(refs.architecture, 'open_yard', 'gizrah', openYard),
+    buildArea(refs.architecture, 'devir_40', 'kodesh_hakodashim', upperDevir),
+    buildArea(refs.architecture, 'paroches_offset', 'paroches', (kit) => {
+      const [inner, outer] = PARTITION.bounds.x;
+      foldedCurtain(kit, outer + 0.42, 1, 1);
+      foldedCurtain(kit, inner - 0.42, -1, -1);
+    }),
+  );
+  const showLowCeiling = lowCeiling(refs.architecture);
 
   const boundary = reedBoundary(materials);
   boundary.name = 'har_habayis_kanim_500';
@@ -491,15 +747,21 @@ export function buildShittahVisuals(
       move(back, v === 'yechezkel_2x2x3');
     },
     outerCourt: (v) => show(variants, 'soreg_chel', v === 'soreg_chel'),
+    altarYesod: (v) => show(variants, 'yesod_all_round', v === 'all_round'),
+    ritzpah: (v) => show(variants, 'ritzpah_on_columns', v === 'on_columns'),
+    paroches: (v) => swap('Kodesh HaKodashim: paroches', 'paroches_offset', v === 'offset'),
+    devirCeiling: (v) => { showLowCeiling(v === 'amos_20'); show(variants, 'devir_40', v === 'amos_40'); },
+    westernBuilding: (v) => swap('Gizrah and Binyan Achorai', 'open_yard', v === 'open_yard'),
     meilBells: (v) => {
       show([refs.kohanim], MEIL_HEMS.rambam_72, v === 'rambam_72');
       show([refs.kohanim], MEIL_HEMS.rashi_36, v === 'rashi_36');
     },
     harHaBayisScale: (v) => show(variants, 'har_habayis_kanim_500', v === 'kanim_500'),
   };
-  for (const name of ['menorah_curved', 'kevesh_east', 'incense_altar_yechezkel', 'ulam_steps_12', 'soreg_chel', 'har_habayis_kanim_500']) {
-    show(variants, name, false);
-  }
+  for (const name of [
+    'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel', 'ulam_steps_12', 'soreg_chel', 'har_habayis_kanim_500',
+    'yesod_all_round', 'ritzpah_on_columns', 'paroches_offset', 'devir_40', 'open_yard', 'soreg_chel_rear',
+  ]) show(variants, name, false);
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
   let last = 0;
@@ -513,6 +775,8 @@ export function buildShittahVisuals(
       if (options[key] !== current[key]) appliers[key](options[key]);
     };
     (Object.keys(appliers) as (keyof ShittahOptions)[]).forEach(set);
+    // Without a building in the west, the Soreg closes behind the House.
+    show(variants, 'soreg_chel_rear', options.outerCourt === 'soreg_chel' && options.westernBuilding === 'open_yard');
     current = { ...options };
     update(last);
   };

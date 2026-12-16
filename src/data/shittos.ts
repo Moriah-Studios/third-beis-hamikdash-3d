@@ -1,6 +1,13 @@
 import type { Vec3 } from './dimensions'
 
-export type ShittahPresetId = 'rambam_yechezkel' | 'rashi_middos' | 'tosefos_yom_tov' | 'gra_chazon_ish'
+export type ShittahPresetId =
+  | 'rambam_yechezkel'
+  | 'rashi_middos'
+  | 'tosefos_yom_tov'
+  | 'gra_chazon_ish'
+  | 'radak'
+  | 'metzudos'
+  | 'malbim'
 
 export interface ShittahOptions {
   menorahBranches: 'straight' | 'curved'
@@ -10,6 +17,11 @@ export interface ShittahOptions {
   outerCourt: 'yechezkel_open' | 'soreg_chel'
   meilBells: 'rambam_72' | 'rashi_36'
   harHaBayisScale: 'amos_500' | 'kanim_500'
+  altarYesod: 'partial' | 'all_round'
+  ritzpah: 'on_ground' | 'on_columns'
+  paroches: 'drawn' | 'offset'
+  devirCeiling: 'amos_20' | 'amos_40'
+  westernBuilding: 'binyan' | 'open_yard'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -20,6 +32,11 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   outerCourt: 'yechezkel_open',
   meilBells: 'rambam_72',
   harHaBayisScale: 'amos_500',
+  altarYesod: 'partial',
+  ritzpah: 'on_ground',
+  paroches: 'drawn',
+  devirCeiling: 'amos_20',
+  westernBuilding: 'binyan',
 }
 
 interface PresetText {
@@ -36,7 +53,8 @@ export interface ShittahPreset {
 }
 
 // Each preset is a study comparison. Its names identify starting points, not
-// rulings by the named authors on all seven independent questions.
+// rulings by the named authors on all twelve independent questions. Each summary
+// says which readings come from the named commentary.
 export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     id: 'rambam_yechezkel',
@@ -54,30 +72,33 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'rashi_middos',
-    options: { ...DEFAULT_SHITTAH, ulamSteps: 12, outerCourt: 'soreg_chel', meilBells: 'rashi_36' },
+    options: {
+      ...DEFAULT_SHITTAH, ulamSteps: 12, outerCourt: 'soreg_chel', meilBells: 'rashi_36',
+      ritzpah: 'on_columns', westernBuilding: 'open_yard',
+    },
     en: {
       name: 'Rashi and Middos',
-      summary: 'Follow Rashi up twelve steps and compare the Soreg and Chel in Middos. The 36 bells follow Rabbi Dosa’s separate report.',
-      citations: ['Rashi on Yechezkel 40:49', 'Mishnah Middos 2:3, 3:6', 'Zevachim 88b'],
+      summary: 'Rashi counts twelve steps, keeps the altar ramp in the south, raises the Ritzpah like a gallery and reads the Binyan as the House with its cells. The Soreg comes from Middos and the 36 bells from Rabbi Dosa.',
+      citations: ['Rashi on Yechezkel 40:17, 40:49, 41:12, 43:17', 'Mishnah Middos 2:3, 3:6', 'Zevachim 88b'],
     },
     he: {
       name: 'רש״י ומשנה מדות',
-      summary: 'שתים עשרה מעלות כפירוש רש״י, וסורג וחיל כמתואר במשנה. מניין שלושים ושישה פעמונים מבוסס על עדות רבי דוסא.',
-      citations: ['רש״י על יחזקאל מ, מט', 'משנה מדות ב, ג וכן ג, ו', 'בבלי זבחים פח ע״ב'],
+      summary: 'רש״י מונה שתים עשרה מעלות, מעמיד את הכבש בדרום, מפרש את הרצפה כעלייה וכגזוזטרא ואת הבניין כבית עם תאיו. הסורג מן המשנה, ושלושים ושישה פעמונים מעדות רבי דוסא.',
+      citations: ['רש״י על יחזקאל מ, יז; מ, מט; מא, יב; מג, יז', 'משנה מדות ב, ג וכן ג, ו', 'בבלי זבחים פח ע״ב'],
     },
   },
   {
     id: 'tosefos_yom_tov',
-    options: { ...DEFAULT_SHITTAH, ulamSteps: 12, incenseAltar: 'yechezkel_2x2x3', keveshDirection: 'east' },
+    options: { ...DEFAULT_SHITTAH, ulamSteps: 12, outerCourt: 'soreg_chel', paroches: 'offset', devirCeiling: 'amos_40' },
     en: {
-      name: 'Tosefos Yom Tov · Tzuras HaBayis',
-      summary: 'Compare the vision with Middos. The eastern ascent and larger altar explore possible readings of the verses independently of the commentary.',
-      citations: ['Tosefos Yom Tov on Shekalim 6:3, citing Tzuras HaBayis §12', 'Yechezkel 41:22, 43:17'],
+      name: 'Tosefos Yom Tov · Middos',
+      summary: 'The measures of Middos in the prophetic plan. The doubt about the Amah Traksin leads to two curtains, and the ceiling stands forty amos high. The Yesod stays partial on the east and south.',
+      citations: ['Tosefos Yom Tov on Middos 2:1, 3:1, 4:7', 'Mishnah Middos 2:3, 3:6, 4:6', 'Mishnah Yoma 5:1'],
     },
     he: {
-      name: 'תוספות יום טוב (צורת הבית)',
-      summary: 'השוואת החזון למשנת מדות. הכבש המזרחי והמזבח הגדול מוצגים כאפשרויות בקריאת הפסוקים ואין לייחסם לבעל תוספות יום טוב.',
-      citations: ['תוספות יום טוב על שקלים ו, ג בשם צורת הבית סימן יב', 'יחזקאל מא, כב וכן מג, יז'],
+      name: 'תוספות יום טוב · מדות',
+      summary: 'מידות המשנה בתוך תבנית החזון. מספק אמה טרקסין נתלות שתי פרוכות, והתקרה בגובה ארבעים אמה. היסוד אינו שלם במזרח ובדרום.',
+      citations: ['תוספות יום טוב על מדות ב, א; ג, א; ד, ז', 'משנה מדות ב, ג; ג, ו; ד, ו', 'משנה יומא ה, א'],
     },
   },
   {
@@ -92,6 +113,51 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       name: 'הגר״א וחזון איש · עיון במידות',
       summary: 'השוואת קנים לאמות לפי אותו שיעור אמה. הרחבת הגבול וקני המנורה המעוגלים נועדו לעיון ואין לייחסם לגר״א או לחזון איש.',
       citations: ['הגר״א על יחזקאל מג, יא · היחס בין בתי המקדש', 'חזון איש אורח חיים סימן לט · שיעורים', 'יחזקאל מ, ה וכן מב, טו–כ', 'מעשה חושב פרק ז'],
+    },
+  },
+  {
+    id: 'radak',
+    options: {
+      ...DEFAULT_SHITTAH, keveshDirection: 'east', ulamSteps: 12, incenseAltar: 'yechezkel_2x2x3',
+      ritzpah: 'on_columns', westernBuilding: 'open_yard',
+    },
+    en: {
+      name: 'Radak',
+      summary: 'The ascent of the altar faces east, and Radak allows that it was built as a ramp. He keeps a mount of 500 amos, sees an upper Ritzpah on columns and suggests that the wooden altar is the inner one. He mentions twelve steps only for the Second Temple.',
+      citations: ['Radak on Yechezkel 40:17, 40:49, 41:12, 41:22, 42:16, 43:17'],
+    },
+    he: {
+      name: 'רד״ק',
+      summary: 'מעלות המזבח פונות למזרח, ואפשר שהן עשויות ככבש. הר הבית חמש מאות אמה, רצפה עליונה על עמודים, ואפשר שמזבח העץ הוא המזבח הפנימי. שתים עשרה מעלות הוא מזכיר רק לגבי בית שני.',
+      citations: ['רד״ק על יחזקאל מ, יז; מ, מט; מא, יב; מא, כב; מב, טז; מג, יז'],
+    },
+  },
+  {
+    id: 'metzudos',
+    options: { ...DEFAULT_SHITTAH, altarYesod: 'all_round', ritzpah: 'on_columns', harHaBayisScale: 'kanim_500', westernBuilding: 'open_yard' },
+    en: {
+      name: 'Metzudos',
+      summary: 'Metzudas David allows that the future Yesod surrounds the whole altar, with the ramp in the south. The Ritzpah stands on columns around the court, and the mount is measured in reeds of six amos.',
+      citations: ['Metzudas David on Yechezkel 40:17, 41:12, 42:16, 43:17'],
+    },
+    he: {
+      name: 'מצודות',
+      summary: 'לפי מצודת דוד אפשר שהיסוד לעתיד מקיף את כל המזבח, והכבש בדרום. הרצפה נישאת על עמודים סביב החצר, והר הבית נמדד בקנים בני שש אמות.',
+      citations: ['מצודת דוד על יחזקאל מ, יז; מא, יב; מב, טז; מג, יז'],
+    },
+  },
+  {
+    id: 'malbim',
+    options: { ...DEFAULT_SHITTAH, incenseAltar: 'yechezkel_2x2x3', harHaBayisScale: 'kanim_500', paroches: 'offset', westernBuilding: 'open_yard' },
+    en: {
+      name: 'Malbim',
+      summary: 'Two curtains hang at the two-amah wall, the outer one open on the south and the inner one on the north. The inner altar of wood is 2 × 2 × 3 amos, the Ritzpah lies on the ground and the mount is 3,000 amos on each side.',
+      citations: ['Malbim on Yechezkel 40:17, 41:3, 41:12, 41:22, 42:20, 43:17'],
+    },
+    he: {
+      name: 'מלבי״ם',
+      summary: 'שתי פרוכות תלויות בכותל שרוחבו שתי אמות, החיצונה פתוחה מן הדרום והפנימית מן הצפון. המזבח הפנימי מעץ ומידתו שתיים על שתיים על שלוש אמות, הרצפה מונחת על הקרקע, והר הבית 3,000 אמה לכל צד.',
+      citations: ['מלבי״ם על יחזקאל מ, יז; מא, ג; מא, יב; מא, כב; מב, כ; מג, יז'],
     },
   },
 ]
@@ -141,12 +207,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Altar ramp',
       optionA: choice('South', 'Ascend from the south and turn right to face east.', 'Mishnah Middos 3:3 · Zevachim 62b · Rashi on Yechezkel 43:17'),
-      optionB: choice('East', 'A literal illustration of the eastward ascent in the verse. The Sages read east as the direction of the turn.', 'Yechezkel 43:17 · Zevachim 62b'),
+      optionB: choice('East', 'Radak reads the verse as an ascent that faces east and allows that it was a ramp. The Sages read east as the direction of the turn.', 'Yechezkel 43:17 · Radak there · Zevachim 62b'),
     },
     he: {
       title: 'כיוון כבש המזבח',
       optionA: choice('דרום', 'עולים מדרום ופונים לימין, למזרח.', 'משנה מדות ג, ג · בבלי זבחים סב ע״ב · רש״י על יחזקאל מג, יז'),
-      optionB: choice('מזרח', 'המחשת לשון הפסוק ״ומעלֹתהו פנות קדים״. חז״ל פירשו שמדובר בכיוון הפנייה בראש הכבש.', 'יחזקאל מג, יז · בבלי זבחים סב ע״ב'),
+      optionB: choice('מזרח', 'רד״ק מפרש את ״ומעלֹתהו פנות קדים״ במעלות הפונות למזרח, ואפשר שהן עשויות ככבש. חז״ל פירשו שמדובר בכיוון הפנייה בראש הכבש.', 'יחזקאל מג, יז · רד״ק שם · בבלי זבחים סב ע״ב'),
     },
   },
   {
@@ -169,12 +235,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Incense altar',
       optionA: choice('1 × 1 × 2 amos', 'A square of acacia clad in gold, two amos high.', 'Shmos 30:1–5 · Rambam, Hilchos Beis HaBechirah 3:17'),
-      optionB: choice('2 × 2 × 3 amos', 'Yechezkel measures a wooden altar two amos long and three high. The square plan and identification are inferred.', 'Yechezkel 41:22 · Berachos 55a'),
+      optionB: choice('2 × 2 × 3 amos', 'Yechezkel measures a wooden altar two amos long and three high. The square plan and identification are inferred.', 'Yechezkel 41:22 · Radak and Malbim there · Berachos 55a'),
     },
     he: {
       title: 'מזבח הקטורת',
       optionA: choice('1 × 1 × 2 אמות', 'מזבח ריבועי מעצי שיטים בציפוי זהב, גובהו שתי אמות.', 'שמות ל, א–ה · רמב״ם הלכות בית הבחירה ג, יז'),
-      optionB: choice('2 × 2 × 3 אמות', 'יחזקאל מתאר מזבח עץ שאורכו שתי אמות וגובהו שלוש. צורת הריבוע וזיהויו עם מזבח הקטורת הם השערות.', 'יחזקאל מא, כב · בבלי ברכות נה ע״א'),
+      optionB: choice('2 × 2 × 3 אמות', 'יחזקאל מתאר מזבח עץ שאורכו שתי אמות וגובהו שלוש. צורת הריבוע וזיהויו עם מזבח הקטורת הם השערות.', 'יחזקאל מא, כב · רד״ק ומלבי״ם שם · בבלי ברכות נה ע״א'),
     },
   },
   {
@@ -211,13 +277,83 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [1780, 2830, 810], target: [0, 18, 0], fov: 72 },
     en: {
       title: 'Boundary of Har HaBayis',
-      optionA: choice('500 amos', 'The square in Middos measures 240 m on a side at the model scale.', 'Mishnah Middos 2:1 · Rambam, Hilchos Beis HaBechirah 5:1'),
-      optionB: choice('500 reeds', 'Reading each reed as six amos gives a boundary of 3,000 amos or 1,440 m per side.', 'Yechezkel 40:5, 42:15–20 · Malbim on Yechezkel 45:2'),
+      optionA: choice('500 amos', 'The square in Middos measures 240 m on a side at the model scale.', 'Mishnah Middos 2:1 · Rambam, Hilchos Beis HaBechirah 5:1 · Radak on Yechezkel 42:16'),
+      optionB: choice('500 reeds', 'Reading each reed as six amos gives a boundary of 3,000 amos or 1,440 m per side.', 'Yechezkel 40:5, 42:15–20 · Metzudas David on 42:16 · Malbim on 42:20'),
     },
     he: {
       title: 'גבולות הר הבית',
-      optionA: choice('חמש מאות אמות', 'לפי המשנה הר הבית ריבועי ואורך כל צלע לפי קנה המידה שבדגם הוא 240 מ׳.', 'משנה מדות ב, א · רמב״ם הלכות בית הבחירה ה, א'),
-      optionB: choice('חמש מאות קנים', 'אם בכל קנה שש אמות, אורך כל צלע הוא 3,000 אמות, שהן 1,440 מ׳.', 'יחזקאל מ, ה וכן מב, טו–כ · מלבי״ם על יחזקאל מה, ב'),
+      optionA: choice('חמש מאות אמות', 'לפי המשנה הר הבית ריבועי ואורך כל צלע לפי קנה המידה שבדגם הוא 240 מ׳.', 'משנה מדות ב, א · רמב״ם הלכות בית הבחירה ה, א · רד״ק על יחזקאל מב, טז'),
+      optionB: choice('חמש מאות קנים', 'אם בכל קנה שש אמות, אורך כל צלע הוא 3,000 אמות, שהן 1,440 מ׳.', 'יחזקאל מ, ה וכן מב, טו–כ · מצודת דוד מב, טז · מלבי״ם מב, כ'),
+    },
+  },
+  {
+    key: 'altarYesod', values: ['partial', 'all_round'],
+    focusAmos: { pos: [31, 12, 27], target: [12, 5.4, 12], fov: 50 },
+    en: {
+      title: 'Base of the altar',
+      optionA: choice('North and west', 'The Yesod runs along the north and west and takes one amah at the corners on the south and east.', 'Mishnah Middos 3:1 · Zevachim 53b'),
+      optionB: choice('All around', 'One amah on every side, as Metzudas David allows for the altar in the vision.', 'Yechezkel 43:13, 17 · Metzudas David on 43:17'),
+    },
+    he: {
+      title: 'יסוד המזבח',
+      optionA: choice('בצפון ובמערב', 'היסוד מהלך על פני כל הצפון וכל המערב ואוכל אמה אחת בדרום ואמה אחת במזרח.', 'משנה מדות ג, א · בבלי זבחים נג ע״ב'),
+      optionB: choice('סביב סביב', 'אמה אחת מכל צד, כאפשרות שמעלה מצודת דוד במזבח שבחזון.', 'יחזקאל מג, יג; מג, יז · מצודת דוד על מג, יז'),
+    },
+  },
+  {
+    key: 'ritzpah', values: ['on_ground', 'on_columns'],
+    focusAmos: { pos: [146, 27, 118], target: [207, 8, 168], fov: 58 },
+    en: {
+      title: 'Ritzpah before the chambers',
+      optionA: choice('On the ground', 'Malbim describes a stone pavement raised on the ground, with the thirty chambers along it.', 'Yechezkel 40:17–18 · Malbim there'),
+      optionB: choice('On columns', 'An upper pavement on columns surrounds the court like a gallery. Its height and the spacing of its columns are reconstructed.', 'Yechezkel 40:17, 42:6 · Rashi, Radak and Metzudas David on 40:17'),
+    },
+    he: {
+      title: 'הרצפה שלפני הלשכות',
+      optionA: choice('על הקרקע', 'לפי המלבי״ם הרצפה היא ריצוף אבנים מוגבה על הקרקע, ושלושים הלשכות לאורכה.', 'יחזקאל מ, יז–יח · מלבי״ם שם'),
+      optionB: choice('על עמודים', 'רצפה עליונה על עמודים מקיפה את החצר כגזוזטרא. גובהה והמרווח שבין העמודים הם שחזור.', 'יחזקאל מ, יז; מב, ו · רש״י, רד״ק ומצודת דוד על מ, יז'),
+    },
+  },
+  {
+    key: 'paroches', values: ['drawn', 'offset'],
+    focusAmos: { pos: [-97.5, 14.5, 1.5], target: [-113, 16.5, 0], fov: 66 },
+    en: {
+      title: 'Entrance to the Kodesh HaKodashim',
+      optionA: choice('Curtains drawn apart', 'The two-amah wall of the vision has a doorway six amos wide. Its curtains are shown drawn apart, so that the Aron can be seen.', 'Yechezkel 41:3 · Rashi there'),
+      optionB: choice('Two offset curtains', 'In place of the one-amah wall, the Second Temple had two curtains an amah apart. The outer one was folded back on the south and the inner one on the north.', 'Mishnah Yoma 5:1 · Tosefos Yom Tov on Middos 4:7 · Malbim on Yechezkel 41:3'),
+    },
+    he: {
+      title: 'הכניסה לקודש הקודשים',
+      optionA: choice('פרוכות פתוחות לצדדים', 'בכותל שבחזון, שרוחבו שתי אמות, פתח של שש אמות. הפרוכות מוצגות פתוחות כדי שייראה הארון.', 'יחזקאל מא, ג · רש״י שם'),
+      optionB: choice('שתי פרוכות זו כנגד זו', 'במקום אמה טרקסין היו בבית שני שתי פרוכות וביניהן אמה. החיצונה פרופה מן הדרום והפנימית מן הצפון.', 'משנה יומא ה, א · תוספות יום טוב על מדות ד, ז · מלבי״ם על יחזקאל מא, ג'),
+    },
+  },
+  {
+    key: 'devirCeiling', values: ['amos_20', 'amos_40'],
+    focusAmos: { pos: [-115.2, 12.5, -6.5], target: [-125.5, 30, 1.5], fov: 78 },
+    en: {
+      title: 'Height of the Kodesh HaKodashim',
+      optionA: choice('20 amos', 'Shlomo’s Devir was a cube of twenty amos. Yechezkel gives its length and width and no height.', 'Melachim I 6:20 · Yechezkel 41:4'),
+      optionB: choice('40 amos', 'In Middos the whole House has one ceiling, forty amos above its floor.', 'Mishnah Middos 4:6 · Rambam, Hilchos Beis HaBechirah 4:3'),
+    },
+    he: {
+      title: 'גובה קודש הקודשים',
+      optionA: choice('עשרים אמה', 'הדביר של שלמה היה עשרים על עשרים על עשרים אמה. יחזקאל מוסר אורך ורוחב ואינו מוסר גובה.', 'מלכים א׳ ו, כ · יחזקאל מא, ד'),
+      optionB: choice('ארבעים אמה', 'לפי משנת מדות תקרה אחת לכל הבית, בגובה ארבעים אמה מן הרצפה.', 'משנה מדות ד, ו · רמב״ם הלכות בית הבחירה ד, ג'),
+    },
+  },
+  {
+    key: 'westernBuilding', values: ['binyan', 'open_yard'],
+    focusAmos: { pos: [-262, 92, 128], target: [-176, 8, 6], fov: 60 },
+    en: {
+      title: 'The Binyan in the west',
+      optionA: choice('A separate building', 'A literal reading of the measures: a building 70 by 90 amos stands in the west, beyond the Gizrah.', 'Yechezkel 41:12–15'),
+      optionB: choice('The House and its cells', 'Rashi, Metzudas David and Malbim read the Binyan as the House itself with its side cells. The court behind it stays open.', 'Rashi, Metzudas David and Malbim on Yechezkel 41:12'),
+    },
+    he: {
+      title: 'הבניין שבמערב',
+      optionA: choice('בניין נפרד', 'קריאת המידות כפשוטן: בניין של שבעים על תשעים אמה עומד במערב, מעבר לגזרה.', 'יחזקאל מא, יב–טו'),
+      optionB: choice('הבית ותאיו', 'רש״י, מצודת דוד ומלבי״ם מפרשים את הבניין כבית עצמו עם תאיו. החצר שמאחוריו פתוחה.', 'רש״י, מצודת דוד ומלבי״ם על יחזקאל מא, יב'),
     },
   },
 ]
