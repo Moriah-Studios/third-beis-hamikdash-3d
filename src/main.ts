@@ -537,6 +537,19 @@ async function boot(): Promise<Temple> {
       if (openFestival()) syncFestival(false);
     },
   );
+  const syncLife = onDemand(
+    async () => {
+      const life = attach((await import('./builders/harHabayisLife')).buildHarHabayisLife(materials), false);
+      engine.onAtmosphere(() => life.setTimeOfDay(engine.timeOfDay));
+      return life;
+    },
+    (life) => {
+      life.setEra(era);
+      // Keep everyday Har HaBayis life running alongside normal viewing AND Daily Avodah
+      // for a full living Beis HaMikdash simulation; yield to festivals and Today's Mount.
+      life.setVisible(!openFestival() && today === 'off');
+    },
+  );
   const inEarlierEra = (): boolean => era !== 'bayis_shlishi';
   const syncShittah = onDemand(
     async () => attach((await import('./builders/shittahVisuals')).buildShittahVisuals(materials, bases), true),
@@ -641,6 +654,7 @@ async function boot(): Promise<Temple> {
       return;
     }
     syncToday(today !== 'off');
+    syncLife(true);
   };
 
   /** A sequence that is open goes on in the new era, at the same stage. */
@@ -649,6 +663,7 @@ async function boot(): Promise<Temple> {
     if (changed) {
       era = next;
       syncEra(inEarlierEra());
+      syncLife(true);
       presentDay?.setEra(era);
       film.setEra(next);
       labelPage(next);
@@ -707,6 +722,7 @@ async function boot(): Promise<Temple> {
     sequence = { id, stage, playing, seconds: 0, lighting };
     syncSequence(openAvodah() !== null);
     syncFestival(openFestival() !== null);
+    syncLife(true);
     if (!before !== !openAvodah()) syncEra(inEarlierEra());
     syncAddress();
   };
@@ -718,6 +734,7 @@ async function boot(): Promise<Temple> {
     following = false;
     syncSequence(false);
     syncFestival(false);
+    syncLife(true);
     syncEra(inEarlierEra());
     film.setLighting(lighting);
     syncAddress();
@@ -1025,6 +1042,7 @@ async function boot(): Promise<Temple> {
   status(t(lang, 'loadingLight'));
   // What the address asks for: first the era, whose film the time belongs to. The camera comes last, because the rest may move it.
   setEra(startEra, false);
+  syncLife(true);
   film.seek(startTime);
   if (!startGuide && !startLighting) film.setLighting('auto');
   applyShittah(readShittah(params.get('shittah') ?? ''));

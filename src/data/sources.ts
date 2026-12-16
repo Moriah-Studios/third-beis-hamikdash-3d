@@ -1,5 +1,6 @@
 import type { CertaintyLevel } from './certainty'
 import type { TempleEraId } from './eras'
+import { HAR_HABAYIS_SOURCE_ENTRIES } from './harHabayisLife'
 
 /** Textual evidence and model choices for the Explorer. Coordinates are in amos. */
 export type SourceCategory = 'architecture' | 'materials' | 'vessels' | 'garments' | 'avodah'
@@ -1923,7 +1924,7 @@ export const SOURCE_ADDENDA: Readonly<Record<string, readonly TwoDetail[]>> = {
 }
 
 /** Every source of the drawer: the entries with their Hebrew in i18n.ts, and those that carry it themselves. */
-export const SOURCE_LIBRARY: readonly SourceEntry[] = [...SOURCE_ENTRIES, ...BILINGUAL_ENTRIES]
+export const SOURCE_LIBRARY: readonly SourceEntry[] = [...SOURCE_ENTRIES, ...BILINGUAL_ENTRIES, ...HAR_HABAYIS_SOURCE_ENTRIES]
 
 export const SOURCE_MAP: Readonly<Record<string, SourceEntry>> =
   Object.fromEntries(SOURCE_LIBRARY.map(entry => [entry.id, entry]))
