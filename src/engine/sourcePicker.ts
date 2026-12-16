@@ -18,7 +18,7 @@ interface Candidate {
 const entryPoint = new THREE.Vector3();
 const nearest = (a: Candidate, b: Candidate): number => a.near - b.near;
 
-const BLOCK = 96 * 3;
+const BLOCK = 48 * 3;
 interface Block {
   box: THREE.Box3;
   /** All joints that contribute to the corners, and the largest offsets of each cloth target. */
@@ -95,6 +95,10 @@ export class SourcePicker {
   private readonly raycaster = new THREE.Raycaster();
   /** World boxes of the meshes that stand still. */
   private readonly boxes = new WeakMap<THREE.Mesh, THREE.Box3>();
+  private readonly batches = new WeakMap<THREE.InstancedMesh, {
+    probe: THREE.Mesh; spheres: THREE.Sphere[]; version: number; count: number;
+  }>();
+  private readonly instance = new THREE.Matrix4();
   private readonly pointer = new THREE.Vector2();
   private readonly candidates: Candidate[] = [];
   private readonly pool: Candidate[] = [];
@@ -117,10 +121,22 @@ export class SourcePicker {
 
   /** `x` and `y` run from -1 to 1, with +y up. Returns null over sky, hills and trees. */
   pick(x: number, y: number): string | null {
+    this.raycaster.setFromCamera(this.pointer.set(x, y), this.camera);
+    this.raycaster.near = this.camera.near;
+    this.raycaster.far = this.camera.far;
+    return this.pickCurrent();
+  }
+
+  /** Test an arbitrary world-space ray (for WebXR controllers). Returns null over sky, hills and trees. */
+  pickRay(origin: THREE.Vector3, direction: THREE.Vector3): string | null {
+    this.raycaster.set(origin, direction);
+    this.raycaster.near = 0.05;
+    this.raycaster.far = 2000;
+    return this.pickCurrent();
+  }
+
+  private pickCurrent(): string | null {
     const { raycaster, candidates, hits } = this;
-    raycaster.setFromCamera(this.pointer.set(x, y), this.camera);
-    raycaster.near = this.camera.near;
-    raycaster.far = this.camera.far;
     try {
       for (const root of this.roots) this.collect(root, null);
       candidates.sort(nearest);
@@ -143,6 +159,36 @@ export class SourcePicker {
     }
   }
 
+  /** Far groves can contain thousands of instances. Test their local spheres
+   * before transforming any triangles. Visibility repacks the buffer on a
+   * camera change, so invalidate the cache on every matrix upload. */
+  private intersectBatch(mesh: THREE.InstancedMesh): void {
+    let batch = this.batches.get(mesh);
+    if (!batch || batch.probe.geometry !== mesh.geometry) {
+      batch = { probe: new THREE.Mesh(mesh.geometry, mesh.material), spheres: [], version: -1, count: 0 };
+      this.batches.set(mesh, batch);
+    }
+    const { probe, spheres } = batch;
+    if (batch.version !== mesh.instanceMatrix.version || batch.count !== mesh.count) {
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, this.instance);
+        (spheres[i] ??= new THREE.Sphere()).copy(mesh.geometry.boundingSphere!).applyMatrix4(this.instance);
+      }
+      batch.version = mesh.instanceMatrix.version;
+      batch.count = mesh.count;
+    }
+    this.local.copy(this.raycaster.ray).applyMatrix4(this.inverse.copy(mesh.matrixWorld).invert());
+    probe.material = mesh.material;
+    for (let i = 0; i < mesh.count; i++) {
+      if (!this.local.intersectsSphere(spheres[i]!)) continue;
+      mesh.getMatrixAt(i, this.instance);
+      probe.matrixWorld.multiplyMatrices(mesh.matrixWorld, this.instance);
+      // pick() only needs the distance. The tag belongs to the original batch.
+      probe.raycast(this.raycaster, this.hits);
+    }
+  }
+
   private intersect(mesh: THREE.Mesh): void {
     const { raycaster, hits } = this;
     const { geometry } = mesh;
@@ -150,7 +196,10 @@ export class SourcePicker {
     const position = geometry.getAttribute('position');
     const skin = mesh as THREE.SkinnedMesh;
     // Even a small garment costs three bone transforms per triangle on a miss.
-    const limit = skin.isSkinnedMesh ? BLOCK : 1000 * 3;
+    const limit = skin.isSkinnedMesh ? BLOCK : 4 * BLOCK;
+    const batch = mesh as THREE.InstancedMesh;
+    if (batch.isInstancedMesh && batch.count >= 64 && !batch.morphTexture
+      && mesh.raycast === THREE.InstancedMesh.prototype.raycast) return this.intersectBatch(batch);
     // Instance batches and custom targets do their own placement and hit testing.
     if (!index || index.count <= limit || !(position instanceof THREE.BufferAttribute)
       || (mesh as THREE.InstancedMesh).isInstancedMesh || Object.hasOwn(mesh, 'raycast')

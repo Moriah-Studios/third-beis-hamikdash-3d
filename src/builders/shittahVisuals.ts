@@ -670,29 +670,62 @@ function ezrasNashimThird(kit: Kit): void {
   const floor = 0.07;
 
   // 15 semicircular marble steps descending eastward from Nikanor / inner-east gate (Middos 2:5: "כחצי גורן עגולה").
-  const semicircle = (radius: number, segs = 26): (readonly [number, number])[] =>
-    series(segs + 1, (i) => {
-      const a = -Math.PI / 2 + (i / segs) * Math.PI;
-      return [Math.cos(a) * radius, Math.sin(a) * radius] as const;
-    });
-  const mapStep = (dx: number, dz: number, y: number): readonly [number, number, number] => [x0 + dx, y, dz];
-  const landingR = 11.2;
-  const landingY = 4.02;
-  kit.prism('shish', semicircle(landingR, 28), 0.02, landingY, mapStep);
-  for (let i = 1; i <= 15; i++) {
-    const r = landingR + i * 0.62;
-    const yTop = landingY - (i * (landingY - 0.30)) / 15;
-    kit.prism('shish', semicircle(r, 26), 0.02, yTop, mapStep);
-    if (i === 5 || i === 10 || i === 15) {
-      kit.prism('gold', semicircle(r + 0.04, 24), yTop - 0.08, yTop + 0.01, mapStep);
+  // Sweep one stair profile. Adjacent rings share the same angles, so the treads
+  // meet the risers without cracks. The gold nosings wrap just their own step.
+  const marble: number[] = [], gold: number[] = [], caster: number[] = [];
+  const segments = 26;
+  const at = (r: number, y: number, i: number): Vec3 => {
+    const a = Math.PI * (i / segments - 0.5);
+    return [x0 + r * Math.cos(a), y, r * Math.sin(a)];
+  };
+  const band = (parts: number[], r0: number, y0: number, r1: number, y1: number): void => {
+    const stride = parts === caster ? 2 : 1;
+    for (let i = 0; i < segments; i += stride) {
+      const a = at(r0, y0, i), b = at(r0, y0, i + stride);
+      const c = at(r1, y1, i + stride), d = at(r1, y1, i);
+      if (r0) parts.push(...a, ...b, ...c);
+      parts.push(...a, ...c, ...d);
     }
+  };
+  let inner = 0, previous = 4.02;
+  for (let i = 0; i <= 15; i++) {
+    const r = 11.2 + i * 0.62;
+    const y = 4.02 - i * (4.02 - 0.30) / 15;
+    const gilded = i > 0 && i % 5 === 0;
+    const top = gilded ? y + 0.01 : y;
+    const lip = gilded ? y - 0.08 : y;
+    // Keep every level in the shadow, omitting the fine projecting metal lips.
+    band(caster, inner, y, r, y);
+    band(caster, r, y, r, i === 15 ? 0.02 : 4.02 - (i + 1) * (4.02 - 0.30) / 15);
+    if (i) band(marble, inner, previous, inner, top);
+    if (gilded) {
+      band(gold, inner, top, r + 0.04, top);
+      band(gold, r + 0.04, top, r + 0.04, lip);
+      band(gold, r + 0.04, lip, r, lip);
+    } else band(marble, inner, y, r, y);
+    // Close the two ends against the western wall, also visible from the gate.
+    for (const z of signs) {
+      const a: Vec3 = [x0, 0.02, z * inner], b: Vec3 = [x0, 0.02, z * r];
+      const c: Vec3 = [x0, top, z * r], d: Vec3 = [x0, top, z * inner];
+      kit.quad('shish', [a, b, c, d], [x0 - 1, 0, 0]);
+      if (z > 0) caster.push(...a, ...b, ...c, ...a, ...c, ...d);
+      else caster.push(...a, ...c, ...b, ...a, ...d, ...c);
+    }
+    inner = r;
+    previous = lip;
+    if (i === 15) band(marble, r, lip, r, 0.02);
+  }
+  for (let i = 0; i < segments; i += 2) caster.push(...at(0, 0.02, i), ...at(inner, 0.02, i), ...at(inner, 0.02, i + 2));
+  kit.castOutline(caster);
+  for (const [mat, points] of [['shish', marble], ['gold', gold]] as const) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    g.computeVertexNormals();
+    kit.quiet(() => kit.add(mat, g));
   }
 
-  // Marble courtyard floor inside Ezras Nashim + twin blue processional avenue inlays.
+  // Courtyard flagstone paving inside Ezras Nashim.
   kit.floor('pave', x0 + 0.2, x1 - wallT, -half + wallT, half - wallT, floor);
-  for (const s of signs) {
-    kit.box('kachal', 120.8, x1 - wallT, 0.02, floor + 0.02, s < 0 ? -6.4 : 5.6, s < 0 ? -5.6 : 6.4);
-  }
 
   // Perimeter limestone enclosure walls with marble coping & stepped crenelated battlements.
   for (const s of signs) {
@@ -803,17 +836,28 @@ export function buildShittahVisuals(
   const vessels = finish();
   group.add(vessels.group);
 
-  const pane = [SOREG.bay - 0.4, SOREG.height - 0.5] as const;
-  const lattice = [stone(trellis(...pane, true), 'avneiShish'), stone(trellis(...pane, false), 'avneiShish')];
-  for (const [name, runs] of [['soreg_chel', fenceRuns], ['soreg_chel_nashim', fenceRunsNashim], ['soreg_chel_rear', rearRun]] as const) {
-    const bays: THREE.Matrix4[] = [];
-    const court = buildArea(refs.architecture, name, 'outer_court_ritzpah', (kit) => soregAndChel(kit, bays, runs));
-    court.add(inCells('Soreg trellis', 'outer_court_ritzpah', materials.avneiShish, lattice, [0, 0.03], bays));
-    group.add(court);
-  }
+  // The two eastern boundaries are mutually exclusive. Build each only on its first use.
+  let lattice: THREE.BufferGeometry[] | undefined;
+  const fence = (name: string, runs: (inset: number) => Run[]) => {
+    let court: THREE.Group | undefined;
+    return (visible: boolean): void => {
+      if (!court && visible) {
+        const pane = [SOREG.bay - 0.4, SOREG.height - 0.5] as const;
+        lattice ??= [stone(trellis(...pane, true), 'avneiShish'), stone(trellis(...pane, false), 'avneiShish')];
+        const bays: THREE.Matrix4[] = [];
+        court = buildArea(refs.architecture, name, 'outer_court_ritzpah', (kit) => soregAndChel(kit, bays, runs));
+        court.add(inCells('Soreg trellis', 'outer_court_ritzpah', materials.avneiShish, lattice, [0, 0.03], bays));
+        group.add(court);
+      }
+      if (court) court.visible = visible;
+    };
+  };
+  const showFence = fence('soreg_chel', fenceRuns);
+  const showExtendedFence = fence('soreg_chel_nashim', fenceRunsNashim);
+  const showRear = fence('soreg_chel_rear', rearRun);
+  let nashim: THREE.Group | undefined;
 
   group.add(
-    buildArea(refs.architecture, 'ezras_nashim_third', 'sheni_ezras_nashim', ezrasNashimThird),
     buildArea(refs.architecture, 'ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns),
     buildArea(refs.architecture, 'open_yard', 'gizrah', openYard),
     buildArea(refs.architecture, 'devir_40', 'kodesh_hakodashim', upperDevir),
@@ -871,7 +915,13 @@ export function buildShittahVisuals(
       move(back, v === 'yechezkel_2x2x3');
     },
     outerCourt: () => {},
-    ezrasNashim: (v) => show(variants, 'ezras_nashim_third', v === 'included'),
+    ezrasNashim: (v) => {
+      if (!nashim && v === 'included') {
+        nashim = buildArea(refs.architecture, 'ezras_nashim_third', 'sheni_ezras_nashim', ezrasNashimThird);
+        group.add(nashim);
+      }
+      if (nashim) nashim.visible = v === 'included';
+    },
     altarYesod: (v) => show(variants, 'yesod_all_round', v === 'all_round'),
     ritzpah: (v) => show(variants, 'ritzpah_on_columns', v === 'on_columns'),
     paroches: (v) => swap('Kodesh HaKodashim: paroches', 'paroches_offset', v === 'offset'),
@@ -884,8 +934,8 @@ export function buildShittahVisuals(
     harHaBayisScale: (v) => show(variants, 'har_habayis_kanim_500', v === 'kanim_500'),
   };
   for (const name of [
-    'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel', 'soreg_chel', 'soreg_chel_nashim', 'ezras_nashim_third',
-    'har_habayis_kanim_500', 'yesod_all_round', 'ritzpah_on_columns', 'paroches_offset', 'devir_40', 'open_yard', 'soreg_chel_rear',
+    'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel',
+    'har_habayis_kanim_500', 'yesod_all_round', 'ritzpah_on_columns', 'paroches_offset', 'devir_40', 'open_yard',
   ]) show(variants, name, false);
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -902,9 +952,9 @@ export function buildShittahVisuals(
     (Object.keys(appliers) as (keyof ShittahOptions)[]).forEach(set);
     // Harmonize Soreg & Chel with both Ezras Nashim (eastern expansion) and open_yard (rear closure).
     const soregOn = options.outerCourt === 'soreg_chel';
-    show(variants, 'soreg_chel', soregOn && options.ezrasNashim === 'omitted');
-    show(variants, 'soreg_chel_nashim', soregOn && options.ezrasNashim === 'included');
-    show(variants, 'soreg_chel_rear', soregOn && options.westernBuilding === 'open_yard');
+    showFence(soregOn && options.ezrasNashim === 'omitted');
+    showExtendedFence(soregOn && options.ezrasNashim === 'included');
+    showRear(soregOn && options.westernBuilding === 'open_yard');
     current = { ...options };
     update(last);
   };

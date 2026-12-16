@@ -1283,7 +1283,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'sheni_azarah_six_chambers', era: 'bayis_sheni', category: 'architecture',
-    titleEn: 'Six chambers of the Azarah', titleHe: 'שש לשכות העזרה',
+    titleEn: 'Six chambers of the Azarah · Lishkas HaGazis (Chamber of Hewn Stone)', titleHe: 'שש לשכות העזרה',
     dimension: 'Three north · three south', focusAmos: view([-90, 46, 52], [-116, 22, 61], 55),
     summary: 'HaMelach, HaParvah and HaMedichin served for salt, salting hides and washing entrails on the north. HaEtz, HaGolah and HaGazis stood on the south. The Great Sanhedrin sat in Lishkas HaGazis.',
     citations: [
@@ -1899,6 +1899,87 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     certainty: ['explicit', 'The Mishnah and the Gemara place all three baths. The small domed building over the gate is a reconstruction.',
       'מקום שלוש הטבילות מפורש במשנה ובגמרא. הבניין הקטן שעל השער משוחזר.'],
     focusAmos: view([-40, 63, 41], [-20, 50, 69], 46),
+  },
+  {
+    id: 'ir_david', era: 'bayis_rishon', category: 'architecture',
+    title: ['City of David & Ha’Ophel', 'עיר דוד והעופל'],
+    dimension: ['Stepped Stone Structure (HaMillo) · Solomonic Ophel Wall & Gate · Gihon Spring', 'המבנה המדורג · חומת העופל ושער שלמה · מעיין הגיחון'],
+    summary: [
+      'South of Har HaBayis runs the narrow eastern spur of the City of David (Ir David) and the Ophel. Excavations uncovered the monumental Stepped Stone Structure (HaMillo) anchoring the eastern slope, King Shlomo’s Ophel fortification wall with its four-chambered gatehouse connecting toward the Mount, the fortified Gihon Spring Tower, and Nechemyah’s rebuilt ridge wall.',
+      'מדרום להר הבית משתרעת שלוחת עיר דוד והעופל. בחפירות נחשפו המבנה המדורג הגדול שבמורד הקדרון (המלוא), חומת העופל ובית השער בן ארבעת התאים מימי שלמה המלך, מגדל מעיין הגיחון הבצור, וחומת נחמיה המשוקמת בראש הרכס — המשתמרים כגן לאומי ארכיאולוגי גם בירושלים המודרנית שסביב המקדש השלישי.',
+    ],
+    passages: [
+      sefer('Shmuel II', 'שמואל ב׳')('5:7–9', 'David captured the stronghold of Tzion (the City of David) and built round about from the Millo inward.', 'וילכד דוד את מצודת ציון היא עיר דוד, ויבן דוד סביב מן המלוא וביתה.'),
+      melachim('1:33–38', 'Shlomo is escorted down to the Gihon Spring in the Kidron Valley and anointed king.', 'הורדת שלמה אל הגיחון בנחל קדרון ומשיחתו למלך.'),
+      melachim('3:1, 9:15', 'Shlomo builds the royal quarter (Ha’Ophel), the Millo, and the wall linking the City of David with Har HaBayis.', 'בניין המלוא, בית שלמה וחומת ירושלים המחברת את עיר דוד אל הר הבית.'),
+      divrei('27:3', 'Yosam builds extensively upon the wall of Ha’Ophel.', 'יותם בנה לרוב בחומת העופל.'),
+      sefer('Nechemyah', 'נחמיה')('3:15–27', 'Traces the rebuilt Second Temple eastern ridge wall from the Shiloach Pool past the steps of the City of David and the Water Gate along the Ophel.', 'תיאור תיקון החומה מן השילוח ומעלות עיר דוד ועד שער המים והעופל.'),
+    ],
+    details: [
+      point(['Stepped Stone Structure & Gihon Tower', 'המבנה המדורג ומגדל הגיחון'], [
+        sefer('Shmuel II', 'שמואל ב׳')('5:9', 'Terraced stone retaining glacis supporting the royal quarter above the Gihon Spring.', 'חפירות קניון, שילה ואילת מזר חשפו מדרגות אבן אדירות במורד הקדרון מעל מגדל הגיחון.'),
+      ]),
+      point(['Solomonic Ophel Wall & Four-Chambered Gate', 'חומת העופל ושער שלמה'], [
+        melachim('3:1', 'Four-chambered Israelite gatehouse and wall uncovered just south of the Temple Mount.', 'שרידי חומה ובית שער בן ארבעה תאים שנחשפו מדרום להר הבית.'),
+      ]),
+    ],
+    reconciliation: [
+      'In First Temple and Ezra eras the city stays focused on Ir David and the Ophel along the eastern crest; in Second Temple (Herod) the Herodian Upper and Northern quarters join; in Bayis Shlishi the excavated City of David Archaeological Park stands amidst modern-day Jerusalem.',
+      'בימי בית ראשון ועזרא העיר מרוכזת בשלוחת עיר דוד והעופל; בבית שני מתווספות העיר העליונה וביזתא; ובבית שלישי נשמר גן הארכיאולוגיה של עיר דוד בלב ירושלים של ימינו.',
+    ],
+    certainty: ['reconstruction', 'Torah and prophetic texts place Ir David, Ha’Ophel, the Millo and the Gihon Spring south of Har HaBayis; the architectural silhouettes follow the E. Mazar, Shiloh and Reich–Shukron excavations.',
+      'כתבי הקודש מציבים את עיר דוד, העופל, המלוא והגיחון מדרום להר הבית; הצורות משוחזרות על פי החפירות הארכיאולוגיות במקום.'],
+    focusAmos: view([420, 145, 780], [60, -85, 640], 50),
+  },
+  {
+    id: 'shiloach_pilgrimage', era: 'bayis_sheni', category: 'architecture',
+    title: ['Shiloach Pool, Stepped Pilgrimage Road & Ophel Mikva’os', 'בריכת השילוח, דרך עולי הרגל ומקוואות העופל'],
+    dimension: ['Monumental stepped reservoir · ~600 m stepped ascent · public immersion pools', 'בריכה מדורגת · רחוב עולי הרגל המדורג · מקוואות טהרה בעופל'],
+    summary: [
+      'At the southern tip of Ir David lies the monumental Second Temple stepped Shiloach Pool fed by the Gihon waters. Pilgrims purified there and in the rock-cut Ophel public Mikva’os before climbing the broad stepped limestone Pilgrimage Road straight to Robinson’s Arch and the Southern Chuldah Steps.',
+      'בקצה הדרומי של עיר דוד נחשפה בריכת השילוח המדורגת מימי בית שני, הניזונה ממי מעיין הגיחון. עולי הרגל טהרו בה ובמקוואות הרבים שבעופל לפני שעלו ברחוב עולי הרגל המדורג אל קשת רובינסון ומעלות חולדה הדרומיות.',
+    ],
+    passages: [
+      sefer('Mishnah Sukkah', 'משנה סוכה')('4:9', 'Records the golden flask filled with water from the Shiloach Pool and carried up through the Water Gate for Nisuch HaMayim.', 'מעשה ניסוך המים בצלוחית זהב ממי השילוח אל שער המים והמזבח.'),
+      mShekalim('8:2', 'Explains vessels and entry/exit separation on steps leading to ritual immersion baths in Jerusalem.', 'גדרי הטומאה והטהרה ומדרגות הירידה והעלייה במקוואות ירושלים.'),
+      sefer('Yeshayahu', 'ישעיהו')('8:6', 'Recalls the gently flowing waters of the Shiloach.', 'מי השילוח ההולכים לאט.'),
+    ],
+    details: [
+      point(['Stepped Shiloach Pool & Pilgrimage Road', 'בריכת השילוח ודרך עולי הרגל'], [
+        sefer('Mishnah Sukkah', 'משנה סוכה')('4:9', 'Excavated stone steps of the grand pool and ~8 m wide stepped boulevard leading north to the Temple Mount.', 'מעלות האבן הרחבות של הבריכה והרחוב המדורג העולה ממנה אל הר הבית.'),
+      ]),
+      point(['Ophel Public Mikva’os', 'מקוואות הטהרה בעופל'], [
+        mShekalim('8:2', 'Rock-cut plastered immersion pools uncovered across the Ophel terrace directly below the Southern Steps.', 'עשרות מקוואות חצובים ומטויחים שנתגלו למרגלות שערי חולדה.'),
+      ]),
+    ],
+    reconciliation: [
+      'Earlier First Temple / Ezra eras show a modest rock-cut Shiloach basin; Second Temple (Herod) and Bayis Shlishi present the monumental excavated Herodian stepped pool, stepped Pilgrimage Road, and Ophel Mikva’os.',
+      'בימי בית ראשון ועזרא נראית בריכה חצובה צנועה; בבית שני שלאחר הורדוס ובבית שלישי נחשפים הבריכה המדורגת המפוארת, רחוב עולי הרגל ומקוואות העופל.',
+    ],
+    certainty: ['explicit', 'The Shiloach water drawing and immersion halachos appear in Mishnah Sukkah and Shekalim; the stepped pool, street and Ophel Mikva’os follow the Reich–Shukron and Mazar excavations.',
+      'ניסוך מי השילוח והלכות המקוואות מפורשים במשנה; מבנה הבריכה, הרחוב והמקוואות מבוססים על החפירות במקום.'],
+    focusAmos: view([-260, 35, 1180], [-30, -135, 1260], 50),
+  },
+  {
+    id: 'sheni_beis_hatekiah', era: 'bayis_sheni', category: 'architecture',
+    title: ['Place of Trumpeting · Southwest Corner', 'בית התקיעה · הפינה הדרום־מערבית'],
+    dimension: ['Southwest Herodian pinnacle above Robinson’s Arch', 'מרומי הפינה הדרום־מערבית מעל קשת רובינסון'],
+    summary: [
+      'On the southwest corner pinnacle above Robinson’s Arch and the busy Tyropoeon market street stood the sheltered stone parapet niche where a Kohen sounded three blasts of the trumpet to mark the entry of Shabbos across Jerusalem. The carved ashlar “L’Beis HaTekiah” was excavated directly below this corner.',
+      'במרומי הפינה הדרום־מערבית של מתחם הורדוס, מעל קשת רובינסון ושוק הגיא, עמדה נישת האבן של בית התקיעה שממנה הכריזו הכהנים בחצוצרות על כניסת השבת בכל ירושלים. אבן הכתובת לבית התקיעה נתגלתה למרגלות פינה זו ממש.',
+    ],
+    passages: [
+      sefer('Bavli Shabbos', 'בבלי שבת')('35b', 'Six trumpet blasts were blown to call people in from the fields, close the shops, and announce the lighting of the Shabbos lamp.', 'שש תקיעות ערב שבת להפסקת המלאכה, סגירת החנויות והדלקת הנר.'),
+      gSukkah('53b', 'Describes trumpet signals heard from the heights of the Temple enclosure.', 'תקיעות החצוצרות מן המקדש המבשרות לכל העיר.'),
+      sefer('Josephus, War', 'יוסף בן מתתיהו, מלחמת היהודים')('4.9.12', 'Mentions the rooftop station on the Temple corner where the priest sounded the trumpet for every Seventh Day.', 'מתאר את המקום במרומי הזווית שממנו הכריז הכהן בחצוצרה על כניסת השבת ויציאתה.'),
+    ],
+    reconciliation: [
+      'Sited at the exact southwest parapet corner directly above the surviving springers of Robinson’s Arch and the vaulted Tyropoeon street shops below.',
+      'מוצב בראש הפינה הדרום־מערבית של כתלי הורדוס, בדיוק מעל שרידי קשת רובינסון והחנויות המקומרות שברחוב הגיא.',
+    ],
+    certainty: ['reconstruction', 'Shabbos trumpet signals and the corner station are attested in Chazal and Josephus and corroborated by B. Mazar’s southwest-corner inscription find; the shelter geometry is reconstructed.',
+      'תקיעות ערב שבת והתחנה בפינת המקדש מתועדות בחז״ל ובכתובת לבית התקיעה שנמצאה בחפירות מזר; צורת הגומחה משוחזרת.'],
+    focusAmos: view([-410, 44, 605], [-328, 15, 512], 44),
   },
 ] as const satisfies readonly TwoEntry[]).map(inBoth)
 

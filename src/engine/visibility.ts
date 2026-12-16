@@ -18,6 +18,7 @@
  * What is in the frame depends only on the camera, the light and the frame size.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bindAnimation, unbindAnimation } from '../materials/shaders';
 import { HEICHAL, KODESH_HAKODASHIM, PARTITION, ULAM, amah } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
@@ -84,6 +85,21 @@ export function indexGeometry(source: THREE.BufferGeometry): THREE.BufferGeometr
   }
   g.setIndex(new THREE.BufferAttribute(unique < 65536 ? new Uint16Array(index) : index, 1));
   return g;
+}
+
+/**
+ * Batch rigid parts in the coordinate system of their common parent. Call only within
+ * one source tag, with identical shadow and visibility rules. Keep moving joints separate.
+ * The caller owns both the input geometry and the returned buffers.
+ */
+export function mergeRigidParts(parent: THREE.Object3D, parts: readonly THREE.Mesh[]): THREE.BufferGeometry {
+  const inverse = parent.matrixWorld.clone().invert();
+  const local = new THREE.Matrix4();
+  const shapes = parts.map((mesh) => {
+    const g = mesh.geometry.index ? mesh.geometry.clone() : indexGeometry(mesh.geometry);
+    return g.applyMatrix4(local.multiplyMatrices(inverse, mesh.matrixWorld));
+  });
+  return mergeGeometries(shapes, false);
 }
 
 /** The numbers of an attribute, one after another. Plain arrays are used as they are. */

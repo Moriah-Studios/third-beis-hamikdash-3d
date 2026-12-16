@@ -419,7 +419,7 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     laver: standing(-25.6, 4, 9.4, east),
     logs: standing(-9.2, MIZBEACH_HAOLAH.topY, 9.6, 0.3),
     payis: standing(22, 4, -42, 1.8),
-    // On the ten steps, north and south of the channel of the stream.
+    // On the twelve Ulam steps, north and south of the channel of the stream.
     blessing: standing(-46.5, 7.5, 0, east),
     signals: standing(-37.6, 4, -4.6, east),
     midday: standing(5, 4, -43, 1.9),

@@ -2,9 +2,9 @@
 
 [Explore the model](https://mikdash.farbreng.org/) · [README](../README.md) · [Plan and sections](TORAH_SPEC.md) · [Explorer data](../src/data/sources.ts)
 
-Follow the approach through the gates, then compare the fittings, clothes and actions at each station. Each citation explains what the passage contributes. Links open at the first verse, mishnah, halachah or folio named. The Greek step count and Rambam’s Menorah drawing link to discussions of the readings.
+Follow the approach through the gates, then compare the fittings, clothes and actions at each station. Each citation explains what the passage contributes. Links open at the first verse, mishnah, halachah or folio named. The link for Rambam’s Menorah drawing leads to a discussion of his reading.
 
-**What this catalog covers.** This page documents the curated highlights of the source catalog: the main features, their measures and the readings chosen. The full in-app library of 118 entries, in English and Hebrew, lives in the [explorer data](../src/data/sources.ts), and the **Explore** panel of the model shows all of them.
+**What this catalog covers.** This page documents the curated highlights of the source catalog: the main features, their measures and the readings chosen. The full in-app library of 119 entries, in English and Hebrew, lives in the [explorer data](../src/data/sources.ts), and the **Explore** panel of the model shows all of them.
 
 **How to weigh the evidence.** Rambam, Hilchos Beis HaBechirah 1:4 explains why details of the future House remain uncertain. Yechezkel supplies the vision. The Mishkan, Solomon’s House and the Second Temple supply precedents from different periods. A source for an object does not by itself establish its future appearance or location. These studies give no ruling on construction, access or service.
 
@@ -253,14 +253,14 @@ Two stone platforms flank the east aisle, each reached by three half-amah steps.
 
 The broad stair rises from court level at Y = 4 to the House floor at Y = 9.
 
-**10 risers × ½ amah · 5 amos or 2.4 m total**
+**12 risers × 5/12 amah · 5 amos or 2.4 m total**
 
 - Yechezkel 40:49 — The Hebrew verse mentions steps without giving their number.
-- [Septuagint, Ezekiel 40:49](https://tips.translation.bible/tip_verse/ezek-4049/) — The Greek reading supplies ten steps.
+- Rambam, Hilchos Beis HaBechirah 4:10 and 6:3 — Counts twelve steps leading to the Ulam.
 - Mishnah Middos 3:6 — Counts twelve steps with half-amah risers in the earlier approach.
 - Rashi on Yechezkel 40:49 — Supplies twelve steps in his explanation of the ascent.
 
-**Reading used here.** The model combines the Greek count with the Hebrew eleven-amah porch depth. A twelve-step flight would put the floor one amah higher.
+**Reading used here.** The model follows Rashi, Rambam and Middos for the count. The five-amah rise between the two modeled floors gives each step a height of 5/12 amah.
 
 <a id="sanctuary_facade"></a>
 

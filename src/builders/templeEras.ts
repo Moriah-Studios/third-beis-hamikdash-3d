@@ -34,7 +34,7 @@ import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import { simplifyGeometry } from '../engine/visibility';
+import { indexGeometry, simplifyGeometry } from '../engine/visibility';
 import { loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
 import { addMacroVariation, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
@@ -175,7 +175,6 @@ interface Mats {
   judeanBlock: THREE.Material;
   /** Judean stone, grey and stained by the weather, for those who built with what they found. */
   old: THREE.Material;
-  gridGold: THREE.MeshBasicMaterial;
 }
 
 /** Materials for the rooms of the House. They mirror a golden room where the plain ones mirror the open sky. */
@@ -800,14 +799,6 @@ function makeMats(lib: MaterialLibrary): Mats {
     ash: plain('era-ash', '#6f6861', 0.98),
     rope: plain('era-rope', '#9c8a63', 0.95),
     wool: plain('era-techeiles', '#1a4b8c', 0.85),
-    gridGold: new THREE.MeshBasicMaterial({
-      name: 'era-footprint',
-      color: 0xffc857,
-      transparent: true,
-      opacity: 0.5,
-      depthWrite: false,
-      toneMapped: false,
-    }),
   };
 }
 
@@ -950,6 +941,9 @@ class Kit {
   flush(shade: Shade | null, house: Screens | null): void {
     const plain = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; spans: Span[] }>();
     const put = (mesh: THREE.Mesh, source: string): void => {
+      // Keep the triangle order for Merged's face-to-source spans. Indexed
+      // corners also let the picker reject whole blocks on a miss.
+      if (mesh.geometry.hasAttribute('uv')) mesh.geometry = indexGeometry(mesh.geometry);
       mesh.geometry.computeBoundingSphere();
       mesh.name = `era-${(mesh.material as THREE.Material).name || 'surface'}`;
       mesh.receiveShadow = true;
@@ -1856,8 +1850,16 @@ interface Spot { at: V3; yaw?: number }
 /** A part of an era: its group in metres, its solids in amos, which are scaled when the era is finished, and the shadows of both. */
 interface Site { readonly group: THREE.Group; readonly solids: THREE.Group; readonly kit: Kit; readonly shade: Shade }
 
+/** Cached eras stay attached for reuse. Three normally visits even invisible
+ * subtrees on every frame. Honour forced refreshes, including initial placement. */
+class EraSite extends THREE.Group {
+  override updateMatrixWorld(force?: boolean): void {
+    if (this.visible || force) super.updateMatrixWorld(force);
+  }
+}
+
 function siteOf(name: string): Site {
-  const [group, solids] = [new THREE.Group(), new THREE.Group()];
+  const [group, solids] = [new EraSite(), new THREE.Group()];
   group.name = name;
   solids.name = `${name} solids`;
   group.add(solids);
@@ -2423,7 +2425,9 @@ function ariRavutz(w: Workshop, at: V3): void {
     opacity: 0.46,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    // Additive fragments commute, and neither layer writes depth. Render both faces together.
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
     fog: false,
   });
@@ -3647,6 +3651,7 @@ interface Tint { r: number; g: number; b: number }
  * that `thick` chooses, which is from 0 to 1. `tint` gives the colour of the ground. From afar only that is left of them.
  */
 function wildPlants(w: Workshop, reach: number, count: number, seed: number, thick: (x: number, z: number) => number, tint: (x: number, z: number, o: Tint) => void): void {
+  if (count <= 0) return;
   const { m } = w;
   const rand = seededRandom(seed);
   const clump = tileNoise(seed + 5, 70);
@@ -4643,29 +4648,20 @@ function altarVessels(w: Workshop, x: number, y: number, z: number): void {
 }
 
 /**
- * The hill round the great court, before there were stoas on it: earth and rock, olive trees, a low wall of field stones at its edge, and a paved way
- * from the east. How Shlomo laid out the ground there is not told.
+ * The consecrated 500 × 500 amah Har HaBayis around Shlomo's Great Court: dressed stone ways east and south,
+ * bare trodden earth, and a perimeter fieldstone wall. Strictly without trees on Har HaBayis (Devarim 16:21;
+ * Rambam, Hilchos Avodah Zarah 6:9).
  */
 function hillOfMoriah(w: Workshop, court: Area): void {
   const { kit: k, m } = w;
-  const [x0, x1, z0, z1] = court;
-  const way: Area = [x1, 250, -8, 8];
-  openMount(w, 0.02, [court, way], [[-60, 246], [20, -246], [-246, 0]], 830, 19000);
-  k.slab(m.fieldstone, way[0], way[1], 0, 0.03, way[2], way[3]);
+  const [, x1, , z1] = court;
+  const eastWay: Area = [x1, 250, -8, 8];
+  const southWay: Area = [-10, 10, z1, 250];
+  openMount(w, 0.02, [court, eastWay, southWay], [[246, 0], [0, 246], [20, -246], [-246, 0]], 830, 0);
+  k.slab(m.fieldstone, eastWay[0], eastWay[1], 0, 0.03, eastWay[2], eastWay[3]);
+  k.slab(m.fieldstone, southWay[0], southWay[1], 0, 0.03, southWay[2], southWay[3]);
   const gap = (c: number, half: number): Hole => ({ a: c - half, b: c + half, y0: 0, y1: 99 });
-  k.ring(m.drystone, -246.5, 246.5, -246.5, 246.5, 3, 0, 4.2, { e: [gap(0, 8)], s: [gap(-60, 5)], n: [gap(20, 5)], w: [gap(0, 5)] });
-  const rand = seededRandom(480);
-  const trees: THREE.Matrix4[] = [];
-  const greens: number[] = [];
-  const free = (x: number, z: number): boolean => !(x > x0 - 12 && x < x1 + 14 && z > z0 - 12 && z < z1 + 12) && Math.abs(x) < 236 && Math.abs(z) < 236 && !(x > x1 && Math.abs(z) < 17);
-  for (let x = -232; x <= 232; x += 19) for (let z = -232; z <= 232; z += 19) {
-    const [px, pz] = [x + (rand() - 0.5) * 13, z + (rand() - 0.5) * 13];
-    const [keep, size, tone] = [rand(), 0.8 + rand() * 0.6, 0.78 + rand() * 0.44];
-    if (keep > 0.52 || !free(px, pz)) continue;
-    trees.push(mx([px, 0, pz], [0, rand() * TAU, 0], [size, size * (0.85 + rand() * 0.3), size]));
-    greens.push(tone * (0.92 + rand() * 0.2), tone, tone * (0.8 + rand() * 0.25));
-  }
-  oliveTrees(w, trees, greens);
+  k.ring(m.drystone, -246.5, 246.5, -246.5, 246.5, 3, 0, 4.2, { e: [gap(0, 8)], s: [gap(0, 8)], n: [gap(20, 5)], w: [gap(0, 5)] });
 }
 
 function buildRishon(store: Store): BuiltEra {
@@ -6638,8 +6634,8 @@ function robinsonsArch(w: Workshop): void {
   // Grand stepped staircase turning SOUTH (+u = +15.8..+110 amos) supported on 5 descending stone arches!
   const stairU0 = archHalfW;
   const stairLen = 94;
-  const stairDrop = 68;
-  const stairSteps = 28;
+  const stairDrop = 80;
+  const stairSteps = 32;
   for (let i = 0; i < stairSteps; i++) {
     const u0 = stairU0 + (i * stairLen) / stairSteps;
     const u1 = stairU0 + ((i + 1) * stairLen) / stairSteps + 0.08;
@@ -6671,6 +6667,53 @@ function robinsonsArch(w: Workshop): void {
       f.box(m.limestone, bu0, bu0 + bayLen, -82, topHere + 2.2, pierD0, pierD1);
     }
   }
+
+  // Tyropoeon Flagstone Street & Vaulted Commercial Shops beneath Robinson's Arch (B. Mazar / Reich & Shukron excavations)
+  const streetY = -80;
+  f.box(m.pave, -44, 126, streetY - 6, streetY, 0.2, pierD0);
+  f.box(m.shish, -44, 126, streetY - 6, streetY + 0.35, 0.2, 8.8);
+  f.box(m.shish, -44, 126, streetY - 6, streetY + 0.35, 29.8, pierD0);
+  // Row of vaulted stone pilgrim shop bays built along the base of the Kotel
+  for (const [shopU0, count] of [[-38, 2], [22, 5]] as const) {
+    const shopPitch = 14;
+    const shopLen = count * shopPitch;
+    const shopBays: Bay[] = range(count).map((i) => ({
+      c: (i - (count - 1) / 2) * shopPitch,
+      r: 3.6,
+      spring: streetY + 4.4,
+    }));
+    const facade = new THREE.ExtrudeGeometry(
+      archedOutline(-shopLen / 2, shopLen / 2, streetY, streetY + 10.2, shopBays),
+      { depth: 7.4, bevelEnabled: false, curveSegments: 8 },
+    ).translate(shopU0 + shopLen / 2, 0, 0.2);
+    f.add(m.limestone, facade);
+    f.box(m.pave, shopU0 - 0.3, shopU0 + shopLen + 0.3, streetY + 10.2, streetY + 10.7, 0.2, 7.9);
+    for (const bay of shopBays) {
+      f.box(m.dark, shopU0 + shopLen / 2 + bay.c - 3.4, shopU0 + shopLen / 2 + bay.c + 3.4, streetY + 0.2, streetY + 4.4, 0.4, 1.2);
+    }
+  }
+}
+
+/**
+ * The "Place of Trumpeting" niche (L'Beis HaTekiah) crowning the southwest Herodian pinnacle
+ * above Robinson's Arch, where the Kohen blew the chatzotzros to herald Shabbos (Sukkah 53b; Shabbos 35b;
+ * B. Mazar excavation).
+ */
+function beisHaTekiah(w: Workshop): void {
+  const { kit: k, m } = w;
+  const { sw } = HERODIAN_AMOS;
+  const yaw = HERODIAN_WALLS_AMOS.southYaw - Math.PI * 0.75; // +Z outward SW over the city
+  const f = new Face(k, [sw[0] + 4.6, 0, sw[1] - 4.6], yaw);
+  // Corner pinnacle podium & recessed trumpeter's stone booth on top of the 12-amah perimeter parapet
+  f.box(m.limestone, -3.6, 3.6, 12.0, 13.3, -2.6, 2.8);
+  f.box(m.shish, -3.8, 3.8, 12.9, 13.45, -2.8, 3.0);
+  f.box(m.limestone, -3.3, 3.3, 13.45, 18.2, -2.5, -1.1);
+  for (const s of signs) {
+    f.box(m.limestone, s * 2.1 - 0.85, s * 2.1 + 0.85, 13.45, 18.2, -2.4, 2.2);
+    f.pilaster(m.shish, s * 2.35, 0.9, 13.45, 18.2, 2.2, 0.32);
+  }
+  f.box(m.shish, -3.5, 3.5, 18.2, 19.0, -2.7, 2.6);
+  f.box(m.limestone, -3.1, 3.1, 19.0, 19.65, -2.3, 2.2);
 }
 
 /**
@@ -7287,6 +7330,7 @@ function buildSheni(store: Store): BuiltEra {
       robinsonsArch(w);
       kiponusGate(w);
     });
+    w.about('sheni_beis_hatekiah', () => beisHaTekiah(w));
     w.about('sheni_tadi_gate', () => tadiGate(w, workOfHerod(m), {
       at: [HERODIAN_AMOS.tadi[0], 0, HERODIAN_AMOS.tadi[1]],
       yaw: HERODIAN_WALLS_AMOS.northYaw + Math.PI,
@@ -7632,54 +7676,6 @@ function buildSheni(store: Store): BuiltEra {
 // Controller
 // ---------------------------------------------------------------------------
 
-/** The 500 × 500 amos precinct of the Third Beis HaMikdash as a faint gold grid, in metres. */
-function footprintGrid(m: Mats, day: { value: number }): THREE.Group {
-  const g = new THREE.Group();
-  g.name = 'Third Temple footprint';
-  const half = 250 * AMAH;
-  // Below the golden floors of Bayis Rishon and above its pavement.
-  const y = 0.034;
-  const bars: THREE.BufferGeometry[] = [];
-  const bar = (x0: number, z0: number, x1: number, z1: number, width: number): void => {
-    const horizontal = Math.abs(x1 - x0) > Math.abs(z1 - z0);
-    const geo = new THREE.PlaneGeometry(horizontal ? Math.abs(x1 - x0) : width, horizontal ? width : Math.abs(z1 - z0));
-    geo.rotateX(-Math.PI / 2).translate(mid(x0, x1), y, mid(z0, z1));
-    bars.push(geo);
-  };
-  for (const e of [-half, half]) {
-    bar(-half, e, half, e, 0.9);
-    bar(e, -half, e, half, 0.9);
-  }
-  for (let i = -4; i <= 4; i++) {
-    const c = i * 50 * AMAH;
-    if (i === 0) continue;
-    bar(-half, c, half, c, 0.18);
-    // One line would cross the floor of the House.
-    if (i === -2) for (const s of signs) bar(c, Math.min(s * 17 * AMAH, s * half), c, Math.max(s * 17 * AMAH, s * half), 0.18);
-    else bar(c, -half, c, half, 0.18);
-  }
-  const merged = mergeGeometries(bars.map((b) => b.toNonIndexed()), false);
-  if (merged) {
-    // Seen from the ground a line is a broad stripe on the pavement, so the plan shows only from above.
-    const mesh = new THREE.Mesh(merged, m.gridGold);
-    const { opacity } = m.gridGold;
-    mesh.onBeforeRender = (_renderer, _scene, camera) => {
-      m.gridGold.opacity = opacity * smoothstep(camera.matrixWorld.elements[13]!, 12, 34) * day.value;
-    };
-    mesh.name = 'footprint-lines';
-    mesh.renderOrder = 5;
-    g.add(mesh);
-  }
-  const fill = new THREE.Mesh(
-    new THREE.PlaneGeometry(half * 2, half * 2).rotateX(-Math.PI / 2).translate(0, y - 0.01, 0),
-    new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.045, depthWrite: false, toneMapped: false }),
-  );
-  fill.name = 'footprint-fill';
-  fill.renderOrder = 4;
-  g.add(fill);
-  return g;
-}
-
 type AlternateEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 
 const BUILDERS: Readonly<Record<AlternateEra, (store: Store) => BuiltEra>> = {
@@ -7697,13 +7693,12 @@ export function buildTempleEras(
 ): TempleErasController {
   const group = new THREE.Group();
   group.name = 'Temple eras';
+  group.matrixAutoUpdate = false;
   const built = new Map<AlternateEra, BuiltEra>();
   const idle = Promise.resolve();
   let store: Store | null = null;
-  let grid: THREE.Group | null = null;
   let era: TempleEraId = 'bayis_shlishi';
   let atmosphere: AtmosphereState | null = null;
-  const day = { value: 1 };
   let shittah: ShittahOptions = DEFAULT_SHITTAH;
   let sequenceActive = false;
 
@@ -7746,15 +7741,8 @@ export function buildTempleEras(
       era = next;
       const third = next === 'bayis_shlishi';
       for (const o of thirdTempleGroups) o.visible = third;
-      if (!third) {
-        show(next);
-        if (!grid) {
-          grid = footprintGrid(store!.m, day);
-          group.add(grid);
-        }
-      }
+      if (!third) show(next);
       for (const [id, b] of built) b.group.visible = id === next;
-      if (grid) grid.visible = !third;
       settle();
     },
     update(elapsed) {
@@ -7764,7 +7752,6 @@ export function buildTempleEras(
     },
     setAtmosphere(state) {
       atmosphere = state;
-      day.value = 1 - 0.75 * smoothstep(state.lampGlow, 0.5, 1);
       for (const b of built.values()) b.setAtmosphere(state);
     },
     applyShittah(next) {

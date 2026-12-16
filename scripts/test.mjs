@@ -65,6 +65,50 @@ function checkInlineHeLiterals(filePath) {
   }
 }
 
+async function checkSceneBatches(vite) {
+  const THREE = await import('three');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { MATMONIYOS_CAMERA, buildMatmoniyosCutaway } = await vite.ssrLoadModule('/src/builders/matmoniyosCutaway.ts');
+  const { buildHarHabayisLife } = await vite.ssrLoadModule('/src/builders/harHabayisLife.ts');
+  const { SourcePicker } = await vite.ssrLoadModule('/src/engine/sourcePicker.ts');
+  const base = new THREE.MeshStandardMaterial();
+  base.userData.tileMeters = [1, 1];
+  const library = { avneiShish: base, jerusalemLimestone: base, pureGold: base, lebanonCedar: base, corinthianBronze: base };
+  const vault = buildMatmoniyosCutaway(library);
+  const life = buildHarHabayisLife(library);
+  const scene = new THREE.Scene();
+  scene.matrixAutoUpdate = false;
+  scene.add(vault.group, life.group);
+  scene.updateMatrixWorld();
+  const { pos, target, fov } = MATMONIYOS_CAMERA;
+  const camera = new THREE.PerspectiveCamera(fov, 16 / 9, 0.35, 2000);
+  camera.position.fromArray(pos).multiplyScalar(AMAH);
+  camera.lookAt(new THREE.Vector3(...target).multiplyScalar(AMAH));
+  camera.updateMatrixWorld();
+  vault.update(1);
+  assert.equal(new SourcePicker([vault.group], camera).pick(0, 0), 'even_hashtiyah');
+
+  // An off-screen crowd must be intact when the exporter requests a full pose.
+  const robe = life.group.getObjectByName('har-habayis: robe');
+  const { count, geometry } = robe;
+  assert.ok(count > 0);
+  camera.position.set(0, 500, 0);
+  camera.lookAt(0, 600, 0);
+  camera.updateMatrixWorld();
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  );
+  life.updateForView(1, frustum, camera, 360);
+  assert.equal(robe.count, 0);
+  life.update(1);
+  assert.equal(robe.count, count);
+  assert.equal(robe.geometry, geometry);
+  life.dispose();
+  vault.dispose();
+  assert.equal(scene.children.length, 0);
+  base.dispose();
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -79,9 +123,7 @@ async function main() {
     const rel = path.relative(ROOT, file);
     const content = fs.readFileSync(file, 'utf8');
     assert.ok(!/sefaria/i.test(content), `Forbidden Sefaria reference in ${rel}`);
-    if (rel.startsWith('src' + path.sep)) {
-      assert.ok(!/Septuagint|התרגום היווני|ulam_steps_10/.test(content), `Forbidden 10-step / Septuagint reference in ${rel}`);
-    }
+    assert.ok(!/Septuagint|התרגום היווני|ulam_steps_10/i.test(content), `Forbidden 10-step / Septuagint reference in ${rel}`);
   }
 
   console.log('3/5 Loading live data modules via Vite SSR...');
@@ -135,6 +177,13 @@ async function main() {
     assertPureHebrewValue(i18nMod.POI_HE, 'POI_HE');
     assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE, 'SOURCE_ENTRIES_HE');
 
+    const { ULAM } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    const ulam = erasMod.TEMPLE_ERA_MAP.bayis_shlishi.highlights.find(({ id }) => id === 'shlishi-ulam');
+    assert.equal(ULAM.stairs.length, 12);
+    assert.match(ulam.en.detail, /twelve steps/i);
+    assert.match(ulam.he.detail, /שתים עשרה מעלות/);
+
+    await checkSceneBatches(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
     assert.equal(shittosMod.SHITTAH_CONTROLS.length, 12, 'Expected 12 Shittos controls');
@@ -180,7 +229,7 @@ async function main() {
     checkAllHeFields(grandeurMod, 'grandeur');
     checkAllHeFields(eventsMod, 'events');
 
-    for (const rel of ['src/builders/storyStage.ts', 'src/ui/playthroughOverlay.ts', 'src/ui/storyTheater.ts']) {
+    for (const rel of ['src/builders/storyStage.ts', 'src/ui/playthroughOverlay.ts', 'src/ui/storyTheater.ts', 'src/engine/vrController.ts']) {
       checkInlineHeLiterals(path.join(ROOT, rel));
     }
 

@@ -42,14 +42,15 @@ import type { PlaythroughSfx } from './engine/playthroughSfx';
 import { buildSacredVessels } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
-import type { LightingChoice } from './cinematic/flythrough';
+import type { LightingChoice, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
+import type { Vec3 } from './data/dimensions';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from './data/eras';
 import type { TempleEraId } from './data/eras';
 import { AWE_MOMENTS } from './data/grandeur';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
-import { FESTIVAL_IDS, ensureHebrewSources } from './data/i18n';
+import { FESTIVAL_IDS, areHebrewSourcesLoaded, ensureHebrewSources, getLocalizedSource } from './data/i18n';
 import type { Lang } from './data/i18n';
 import type { LiveMikdashMoment } from './data/liveSchedule';
 import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
@@ -60,7 +61,7 @@ import { SOURCE_MAP } from './data/sources';
 import { TIMES_OF_DAY, TempleEngine, freezeStaticTransforms } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
-import type { VRController } from './engine/vrController';
+import type { VRController, VRSourceCard } from './engine/vrController';
 import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
 import { prepareMarbles } from './materials/textures';
@@ -166,15 +167,19 @@ const liveNow = (() => {
 })();
 
 const LANGUAGE_KEY = 'beis-hamikdash:language';
+const SHITTAH_KEY = 'beis-hamikdash:shittah';
 
 /** Storage can be closed to the page, for example in a private window. */
-function storedLanguage(): string | null {
+function storedValue(key: string): string | null {
   try {
-    return window.localStorage.getItem(LANGUAGE_KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
+
+const storedLanguage = (): string | null => storedValue(LANGUAGE_KEY);
+const storedShittah = (): string | null => storedValue(SHITTAH_KEY);
 
 let lang: Lang = (params.get('lang') ?? storedLanguage()) === 'he' ? 'he' : 'en';
 
@@ -226,6 +231,24 @@ function writeShittah(options: ShittahOptions): string {
   if (!changed.length) return '';
   const preset = SHITTAH_PRESETS.find((p) => SHITTAH_CONTROLS.every(({ key }) => p.options[key] === options[key]));
   return preset?.id ?? changed.map(({ key }) => `${key}:${options[key]}`).join(',');
+}
+
+/** Remember the user's chosen Shittos in browser storage and keep any `?shittah=` query param in sync. */
+function persistShittah(options: ShittahOptions): void {
+  const encoded = writeShittah(options);
+  try {
+    if (encoded) window.localStorage.setItem(SHITTAH_KEY, encoded);
+    else window.localStorage.removeItem(SHITTAH_KEY);
+  } catch {
+    // Without storage the choice lasts until the page is closed.
+  }
+  const here = new URL(window.location.href);
+  if (params.has('shittah') || here.searchParams.has('shittah')) {
+    if (encoded) here.searchParams.set('shittah', encoded);
+    else here.searchParams.delete('shittah');
+    const next = here.href.replace(/%2C/g, ',').replace(/%3A/g, ':');
+    if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
+  }
 }
 
 type Temple = Required<Omit<TempleAppApi, 'ready'>>;
@@ -423,7 +446,13 @@ function status(message: string): void {
   if (node) node.textContent = message;
 }
 
-/** No trees or rocks in the stream east of the mount. */
+/** No trees or rocks in the stream east of the mount or inside Ir David / Ophel / Kotel forecourts. */
+function inHillClearing(x: number, z: number): boolean {
+  if (inStream(x, z)) return true;
+  if (x >= -95 && x <= 148 && z >= 134 && z <= 675) return true;
+  if (x >= -245 && x <= 125 && z >= 105 && z <= 315) return true;
+  return false;
+}
 function inStream(x: number, z: number): boolean {
   for (let i = 1; i < WATER_PATH.length; i++) {
     const a = WATER_PATH[i - 1]!;
@@ -453,8 +482,18 @@ function isUnexportable(object: THREE.Object3D): boolean {
  */
 function toCanvas(texture: THREE.DataTexture, flipGreen: boolean): HTMLCanvasElement | null {
   const { data, width, height } = texture.image;
-  if (!(data instanceof Uint8Array || data instanceof Uint8ClampedArray) || data.length !== width * height * 4) return null;
-  const pixels = new Uint8ClampedArray(data);
+  const rgb = texture.format === THREE.RGBFormat;
+  if (!(data instanceof Uint8Array || data instanceof Uint8ClampedArray) || data.length !== width * height * (rgb ? 3 : 4)) return null;
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  if (rgb) {
+    // Only the export canvas needs an alpha channel on the normal and packed material maps.
+    for (let i = 0, j = 0; i < data.length; i += 3, j += 4) {
+      pixels[j] = data[i]!;
+      pixels[j + 1] = data[i + 1]!;
+      pixels[j + 2] = data[i + 2]!;
+      pixels[j + 3] = 255;
+    }
+  } else pixels.set(data);
   if (flipGreen) for (let i = 1; i < pixels.length; i += 4) pixels[i] = 255 - pixels[i]!;
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -637,7 +676,7 @@ async function boot(): Promise<Temple> {
     container,
     timeOfDay: null,
     pixelRatio: deterministic ? 1 : undefined,
-    terrain: { keepClear: inStream },
+    terrain: { keepClear: inHillClearing },
     // The engine reads `?q=` by itself and defaults to 'low'.
     quality: undefined,
   });
@@ -770,9 +809,8 @@ async function boot(): Promise<Temple> {
     if (third) {
       thirdTemple.push(extra.group);
       extra.group.visible = era === 'bayis_shlishi';
-      // Service figures and rites are added and removed as the stage changes.
-      if ('eraGroup' in extra) engine.visibility.watchChildren(extra.group, { earlier: false });
-      else engine.visibility.add(extra.group);
+      // Rites and optional courts may be added after the controller is attached.
+      engine.visibility.watchChildren(extra.group, { earlier: false });
     }
     temples.add(extra.group);
     engine.addAnimated(extra);
@@ -896,7 +934,7 @@ async function boot(): Promise<Temple> {
   let storyHidingTemple = false;
   let jerusalemCity: JerusalemCityController | undefined;
 
-  // Surrounding Ancient Jerusalem city quarters + GPU-animated circling doves (lazy-loaded, excluded from GLB export).
+  // Surrounding Modern / Ancient Jerusalem quarters + Ir David landmarks + GPU-animated doves (excluded from GLB export).
   const syncCity = onDemand(
     async () => {
       const { buildJerusalemCity } = await import('./builders/jerusalemCity');
@@ -904,11 +942,13 @@ async function boot(): Promise<Temple> {
       engine.scene.add(jerusalemCity.group);
       freezeStaticTransforms(jerusalemCity.group);
       engine.visibility.add(jerusalemCity.quarters);
+      pickRoots.push(jerusalemCity.pickable);
       engine.addAnimated(jerusalemCity);
       return jerusalemCity;
     },
     (city) => {
       city.setEra(era);
+      city.setExistingPlatform(existingPlatformOn);
       city.setPresentOnly(today === 'present_only');
     },
   );
@@ -970,12 +1010,14 @@ async function boot(): Promise<Temple> {
     (vault) => {
       vault.group.visible = matmoniyosOn;
       if (matmoniyosOn && matmoniyosCam) {
-        film.pause();
-        film.setWalking(false);
-        const pos = meters(matmoniyosCam.pos);
-        const target = meters(matmoniyosCam.target);
-        if (deterministic) film.setCamera(pos, target, matmoniyosCam.fov);
-        else film.flyTo(pos, target, matmoniyosCam.fov);
+        if (!vr?.isPresenting) {
+          film.pause();
+          film.setWalking(false);
+          const pos = meters(matmoniyosCam.pos);
+          const target = meters(matmoniyosCam.target);
+          if (deterministic) film.setCamera(pos, target, matmoniyosCam.fov);
+          else film.flyTo(pos, target, matmoniyosCam.fov);
+        }
       }
     },
   );
@@ -991,6 +1033,7 @@ async function boot(): Promise<Temple> {
     );
     existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only');
     film.setExistingPlatform(existingPlatformOn);
+    jerusalemCity?.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setPresentOnly(today === 'present_only');
   };
   const syncToday = onDemand(
@@ -1020,7 +1063,7 @@ async function boot(): Promise<Temple> {
         const view = landmarks.find(({ id }) => id === landmark);
         if (view) {
           const { pos, target, fov } = view.cameraAmos;
-          film.flyTo(meters(pos), meters(target), fov);
+          if (!vr?.isPresenting) film.flyTo(meters(pos), meters(target), fov);
         }
       }
       jump = undefined;
@@ -1065,7 +1108,7 @@ async function boot(): Promise<Temple> {
     } else if (fly) {
       playSequence(false);
       const { pos, target, fov } = TEMPLE_ERA_MAP[next].overviewCameraAmos;
-      film.flyTo(meters(pos), meters(target), fov);
+      if (!vr?.isPresenting) film.flyTo(meters(pos), meters(target), fov);
     }
     syncAddress();
   };
@@ -1085,6 +1128,32 @@ async function boot(): Promise<Temple> {
 
   /** Counts what the viewer asked for, so that a festival that loads slowly does not open over a later choice. */
   let request = 0;
+
+  let vr: VRController | undefined;
+  let vrElapsed = 0;
+  const vrHeadPos = new THREE.Vector3();
+  const vrPrevHead = new THREE.Vector2(NaN, NaN);
+  const vrFeetAmos: [number, number, number] = [0, 0, 0];
+  const vrWalkerFrame: { -readonly [K in keyof WalkerState]: WalkerState[K] } = {
+    feetAmos: vrFeetAmos,
+    yaw: 0,
+    pitch: 0,
+    speed: 0,
+    stridePhase: 0,
+    walking: true,
+    autoWalking: false,
+    perspective: 'first_person',
+  };
+
+  const teleportVrToAmos = (posAmos: Vec3, targetAmos: Vec3, preferWalk = false): void => {
+    if (!vr?.isPresenting) return;
+    const p = meters(posAmos);
+    const tgt = meters(targetAmos);
+    const floorY = film.getFloorHeight(p[0], p[2], p[1] - 1.65);
+    const walkOk = preferWalk || (floorY !== null && Math.abs(p[1] - 1.65 - floorY) < 4);
+    const y = walkOk ? (floorY ?? p[1]) : p[1] - 1.65;
+    vr.teleportTo(p[0], y, p[2], Math.atan2(-(tgt[0] - p[0]), -(tgt[2] - p[2])), walkOk ? 'walk' : 'fly');
+  };
 
   const startSequence = (
     id: GuideId, index: number | string, playing: boolean, lighting: LightingChoice = sequence?.lighting ?? film.lighting,
@@ -1110,7 +1179,8 @@ async function boot(): Promise<Temple> {
     // Another stage is the viewer's own choice. From then on the clock moves nothing.
     following = following && moment !== null && guideOf(moment) === id && moment.stageId === stageId;
     film.pause();
-    film.flyTo(meters(pos), meters(target), fov);
+    if (!vr?.isPresenting) film.flyTo(meters(pos), meters(target), fov);
+    else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false);
     film.setLighting(following ? moment!.lighting : sceneState.lighting);
     sequence = { id, stage, playing, seconds: 0, lighting };
     syncSequence(openAvodah() !== null);
@@ -1162,27 +1232,34 @@ async function boot(): Promise<Temple> {
     leaveSequence();
     film.setLighting(momentSpec.lighting);
     if (momentSpec.glideByEra) {
-      const pts = momentSpec.glideByEra(era).map((w) => ({
-        t: w.t,
-        pos: meters(w.pos),
-        target: meters(w.target),
-        fov: w.fov,
-      }));
-      film.playGlide(pts);
+      const rawPts = momentSpec.glideByEra(era);
+      if (vr?.isPresenting && rawPts.length) {
+        teleportVrToAmos(rawPts[0]!.pos, rawPts[0]!.target, true);
+      } else {
+        const pts = rawPts.map((w) => ({
+          t: w.t,
+          pos: meters(w.pos),
+          target: meters(w.target),
+          fov: w.fov,
+        }));
+        film.playGlide(pts);
+      }
     } else if (momentSpec.cameraByEra) {
       const { pos, target, fov } = momentSpec.cameraByEra(era);
-      film.flyTo(meters(pos), meters(target), fov);
+      if (vr?.isPresenting) teleportVrToAmos(pos, target, false);
+      else film.flyTo(meters(pos), meters(target), fov);
     }
   };
 
-  const standAt = (xAmos: number, zAmos: number): [number, number, number] => {
-    const p = film.standPoint(xAmos, zAmos);
-    return [p[0], p[1], p[2]];
-  };
+  const standAt = (xAmos: number, zAmos: number) => film.standPoint(xAmos, zAmos);
 
+  const walkerFrame = film.getWalkerState();
+  const proximity: Parameters<PlaythroughController['updateProximity']>[0] = {
+    feetAmos: walkerFrame.feetAmos, yaw: 0, autoWalking: false, nearest: null, stationPos: null, callouts: [],
+  };
   const syncPlaythroughFrame = (dt: number): void => {
     if (!playthroughCtrl?.active || !playthroughWorld) return;
-    const walker = film.getWalkerState();
+    const walker = film.getWalkerState(walkerFrame);
     playthroughWorld.update(film.elapsed, dt, walker, standAt);
     if (playthroughSfx && walker.walking && walker.speed > 0.45 && playthroughCtrl.currentMode !== 'story') {
       const stepIdx = Math.floor(walker.stridePhase / Math.PI);
@@ -1194,20 +1271,54 @@ async function boot(): Promise<Temple> {
     } else if (walker.speed <= 0.2) {
       lastFootstepIdx = -1;
     }
-    const callouts = playthroughWorld.getVisibleCallouts(
+    proximity.callouts = playthroughWorld.getVisibleCallouts(
       engine.camera,
       engine.renderer.domElement.clientWidth,
       engine.renderer.domElement.clientHeight,
       walker.feetAmos,
     );
-    playthroughCtrl.updateProximity({
-      feetAmos: walker.feetAmos,
-      yaw: walker.yaw,
-      autoWalking: walker.autoWalking,
-      nearest: playthroughWorld.nearestInteractable(walker.feetAmos),
-      stationPos: playthroughWorld.getActiveStationPos(),
-      callouts,
-    });
+    proximity.feetAmos = walker.feetAmos;
+    proximity.yaw = walker.yaw;
+    proximity.autoWalking = walker.autoWalking;
+    proximity.nearest = playthroughWorld.nearestInteractable(walker.feetAmos);
+    proximity.stationPos = playthroughWorld.getActiveStationPos();
+    playthroughCtrl.updateProximity(proximity);
+  };
+
+  const syncPlaythroughVrFrame = (dt: number): void => {
+    if (!vr?.isPresenting || !playthroughCtrl?.active || !playthroughWorld) return;
+    const yaw = vr.getHeadPose(vrHeadPos);
+    const fx = vrHeadPos.x / AMAH;
+    const fz = vrHeadPos.z / AMAH;
+    const fy = vr.rig.position.y / AMAH;
+    const distMoved = Number.isNaN(vrPrevHead.x)
+      ? 0
+      : Math.hypot(vrHeadPos.x - vrPrevHead.x, vrHeadPos.z - vrPrevHead.y);
+    vrPrevHead.set(vrHeadPos.x, vrHeadPos.z);
+    const speed = dt > 0.001 ? Math.min(8, distMoved / dt) : 0;
+    vrFeetAmos[0] = fx;
+    vrFeetAmos[1] = fy;
+    vrFeetAmos[2] = fz;
+    vrWalkerFrame.yaw = yaw;
+    vrWalkerFrame.speed = speed;
+    vrWalkerFrame.stridePhase += distMoved * 2.4;
+    playthroughWorld.update(vrElapsed, dt, vrWalkerFrame, standAt);
+    if (playthroughSfx && speed > 0.45 && playthroughCtrl.currentMode !== 'story') {
+      const stepIdx = Math.floor(vrWalkerFrame.stridePhase / Math.PI);
+      if (stepIdx !== lastFootstepIdx) {
+        lastFootstepIdx = stepIdx;
+        playthroughSfx.playFootstep(era !== 'mishkan' && fy >= -1);
+      }
+    } else if (speed <= 0.2) {
+      lastFootstepIdx = -1;
+    }
+    proximity.callouts = [];
+    proximity.feetAmos = vrFeetAmos;
+    proximity.yaw = yaw;
+    proximity.autoWalking = false;
+    proximity.nearest = playthroughWorld.nearestInteractable(vrFeetAmos);
+    proximity.stationPos = playthroughWorld.getActiveStationPos();
+    playthroughCtrl.updateProximity(proximity);
   };
 
   const syncStoryFrame = (): void => {
@@ -1267,7 +1378,12 @@ async function boot(): Promise<Temple> {
               film.setWalking(false);
               film.setLighting(scene.lighting);
               storyStage?.setScene(scene.id, standAt);
-              if (scene.glide.length >= 2) {
+              if (vr?.isPresenting) {
+                if (scene.glide.length >= 1) {
+                  const w = scene.glide[0]!;
+                  teleportVrToAmos(w.pos, w.target, false);
+                }
+              } else if (scene.glide.length >= 2) {
                 film.playGlide(scene.glide.map((w) => ({
                   t: w.t,
                   pos: meters(w.pos),
@@ -1305,6 +1421,7 @@ async function boot(): Promise<Temple> {
       }
       storyTheater.start(id);
       if (sceneIdx > 0) storyTheater.jumpScene(sceneIdx);
+      if (vr?.isPresenting) vr.openPanel('activity');
     };
     const task = run().catch((error: unknown) => {
       console.error(error);
@@ -1345,7 +1462,17 @@ async function boot(): Promise<Temple> {
               film.pause();
               film.setLighting(step.lighting);
               playthroughWorld?.sync(worldState, standAt);
-              if (mode === 'story') {
+              if (vr?.isPresenting) {
+                if (mode === 'story') {
+                  teleportVrToAmos(layout.storyCamera.pos, layout.storyCamera.target, false);
+                } else if (repositionWalker) {
+                  teleportVrToAmos(
+                    standAt(layout.spawnAmos[0], layout.spawnAmos[1]),
+                    standAt(layout.stationAmos[0], layout.stationAmos[1]),
+                    true,
+                  );
+                }
+              } else if (mode === 'story') {
                 film.setWalking(false);
                 film.flyTo(meters(layout.storyCamera.pos), meters(layout.storyCamera.target), layout.storyCamera.fov);
               } else if (repositionWalker || !film.walking) {
@@ -1356,7 +1483,8 @@ async function boot(): Promise<Temple> {
               } else {
                 film.setWalkPerspective(mode);
               }
-              syncPlaythroughFrame(0);
+              if (vr?.isPresenting) syncPlaythroughVrFrame(0);
+              else syncPlaythroughFrame(0);
               hud.sync();
             },
             setWalkPerspective(perspective) {
@@ -1384,7 +1512,7 @@ async function boot(): Promise<Temple> {
               playthroughWorld?.triggerEffect(kind, posAmos);
             },
             triggerGesture(gesture) {
-              playthroughWorld?.triggerPlayerGesture(gesture, film.getWalkerState().feetAmos);
+              playthroughWorld?.triggerPlayerGesture(gesture, vr?.isPresenting ? vrFeetAmos : film.getWalkerState().feetAmos);
             },
             playSfx(kind) {
               playthroughSfx?.play(kind);
@@ -1394,6 +1522,17 @@ async function boot(): Promise<Temple> {
             },
             openSource(sourceId) {
               hud.openSource(sourceId);
+            },
+            teleportToStation() {
+              const stPos = playthroughWorld?.getActiveStationPos();
+              if (!stPos || !vr?.isPresenting) return;
+              const dx = vrFeetAmos[0] - stPos[0];
+              const dz = vrFeetAmos[2] - stPos[2];
+              const len = Math.hypot(dx, dz);
+              const nx = len > 0.2 ? dx / len : 1;
+              const nz = len > 0.2 ? dz / len : 0;
+              teleportVrToAmos(standAt(stPos[0] + nx * 3.8, stPos[2] + nz * 3.8), stPos, true);
+              syncPlaythroughVrFrame(0);
             },
             onExit() {
               playthroughWorld?.clear();
@@ -1405,6 +1544,7 @@ async function boot(): Promise<Temple> {
         }
       }
       playthroughCtrl.start(id, eraOverride);
+      if (vr?.isPresenting) vr.openPanel('activity');
     };
     const task = run().catch((error: unknown) => {
       console.error(error);
@@ -1594,24 +1734,20 @@ async function boot(): Promise<Temple> {
   const setLanguage = (next: Lang): void => {
     lang = next;
     labelPage(era);
-    hud.setLanguage(next);
     scaleRef?.setLanguage(next);
     playthroughCtrl?.setLanguage(next);
     storyTheater?.setLanguage(next);
     syncStoryFrame();
-    if (next === 'he') {
+    // Rebuild the drawer once its translations are available. Rendering it
+    // earlier leaves an open source card cached with the English fallback.
+    if (next === 'he' && !areHebrewSourcesLoaded()) {
       const task = ensureHebrewSources().then(() => {
-        if (lang === 'he') {
-          hud.setLanguage('he');
-          playthroughCtrl?.setLanguage('he');
-          storyTheater?.setLanguage('he');
-          syncStoryFrame();
-        }
+        if (lang === 'he') hud.setLanguage('he');
       }).catch((error: unknown) => {
         console.error(error);
       }).finally(() => pending.delete(task));
       pending.add(task);
-    }
+    } else hud.setLanguage(next);
   };
 
   /** A link that opens the present view. Film time, or the exact camera in explore mode. */
@@ -1710,8 +1846,11 @@ async function boot(): Promise<Temple> {
     });
     return exporting;
   };
-  let vr: VRController | undefined;
-  let vrElapsed = 0;
+  const teleportVrToStage = (): void => {
+    if (!vr?.isPresenting || !sequence) return;
+    const { pos, target } = stageOf(sequence).cameraAmos;
+    teleportVrToAmos(pos, target, false);
+  };
   const enterVR = async (): Promise<boolean> => {
     if (!navigator.xr) return false;
     if (!vr) {
@@ -1726,9 +1865,84 @@ async function boot(): Promise<Temple> {
             film.pause();
             playSequence(false);
             vrElapsed = film.elapsed;
+            vrPrevHead.set(NaN, NaN);
           } else {
             resize();
+            hud.sync();
           }
+        },
+        host: {
+          pickByRay: (rayOrigin, rayDir) => picker.pickRay(rayOrigin, rayDir),
+          getState: () => ({
+            era,
+            shittah,
+            lighting: film.lighting,
+            today,
+            todayOpacity,
+            quality: engine.quality,
+            sound: audio?.isEnabled() ?? false,
+            existingPlatform: existingPlatformOn,
+            matmoniyos: matmoniyosOn,
+            scaleRef: scaleRefOn,
+            lang,
+            sequence: sequence ? { id: sequence.id, stage: sequence.stage, playing: sequence.playing } : null,
+            live: Boolean(moment && following && sequence !== null),
+            playthrough: playthroughCtrl?.getVrView() ?? null,
+            story: storyTheater?.getVrView() ?? null,
+          }),
+          resolveSource(id): VRSourceCard | null {
+            const entry = SOURCE_MAP[id];
+            if (!entry) return null;
+            const localized = getLocalizedSource(id, lang);
+            return {
+              title: localized.title,
+              hebrew: entry.titleHe,
+              dimension: localized.dimension,
+              summary: localized.summary,
+              citations: localized.citations,
+            };
+          },
+          setEra(next) { setEra(next, false); refresh(); },
+          setShittah(options) { actions.setShittah(options); },
+          setLighting(choice) { film.setLighting(choice); refresh(); },
+          setPresentDay(mode) { setPresentDay(mode); refresh(); },
+          setTodayOpacity(opacity) { setPresentDay(today === 'off' ? 'overlay' : today, opacity); refresh(); },
+          setExistingPlatform(on) { setExistingPlatform(on); refresh(); },
+          setMatmoniyos(on) { actions.setMatmoniyos(on); },
+          setScaleReference(on) { setScaleReference(on); refresh(); },
+          toggleSound: () => actions.toggleSound(),
+          setLanguage(next) { actions.setLanguage(next); },
+          setQuality(q) { setQuality(q); },
+          goLive() {
+            goLive();
+            teleportVrToStage();
+          },
+          startSequence(id, stage = 0, playing = true) {
+            startSequence(id, stage, playing);
+            teleportVrToStage();
+          },
+          playSequence(playing) { playSequence(playing); },
+          stepSequence(delta) {
+            if (!sequence) return;
+            const len = stagesOf(sequence.id).length;
+            const nextStage = THREE.MathUtils.clamp(sequence.stage + delta, 0, len - 1);
+            startSequence(sequence.id, nextStage, sequence.playing);
+            teleportVrToStage();
+          },
+          exitSequence() { leaveSequence(); },
+          startPlaythrough(id, eraOverride) { startPlaythrough(id, eraOverride); },
+          runPlaythroughAction(action) { playthroughCtrl?.runVrAction(action); },
+          teleportToPlaythroughStation() { playthroughCtrl?.runVrAction('teleport_station'); },
+          interactPlaythroughByRay(rayOrigin, rayDir) {
+            if (!playthroughCtrl?.active || !playthroughWorld) return false;
+            const hit = playthroughWorld.pickInteractableRay(rayOrigin, rayDir);
+            if (!hit) return false;
+            playthroughCtrl.interact(hit);
+            return true;
+          },
+          startStory(id, sceneIdx = 0) { startStory(id, sceneIdx); },
+          runStoryAction(action) { storyTheater?.runVrAction(action); },
+          playAweMoment(id) { playAweMoment(id); },
         },
       });
     }
@@ -1760,7 +1974,12 @@ async function boot(): Promise<Temple> {
         hud.notify('eventFailed');
       });
     },
-    refresh, exportGLB, setEra, setShittah, startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
+    refresh, exportGLB, setEra,
+    setShittah(options) {
+      setShittah(options);
+      persistShittah(shittah);
+    },
+    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
     enterVR, setPresentDay, setScaleReference, setExistingPlatform,
     setMatmoniyos(on) {
       setMatmoniyos(on);
@@ -1774,8 +1993,6 @@ async function boot(): Promise<Temple> {
     },
     setLanguage(next) {
       setLanguage(next);
-      scaleRef?.setLanguage(next);
-      playthroughCtrl?.setLanguage(next);
       try {
         window.localStorage.setItem(LANGUAGE_KEY, next);
       } catch {
@@ -1843,7 +2060,10 @@ async function boot(): Promise<Temple> {
   setEra(startEra, false);
   film.seek(startTime);
   if (!startGuide && !startLighting) film.setLighting('auto');
-  applyShittah(readShittah(params.get('shittah') ?? ''));
+  const initialShittah = params.has('shittah')
+    ? (params.get('shittah') ?? '')
+    : (deterministic ? '' : (storedShittah() ?? ''));
+  applyShittah(readShittah(initialShittah));
   // An earlier era opens at its overview, unless the address names a moment of its film.
   if (!startGuide && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
   // Resolve both exclusions before the first request for the people on the Mount.
@@ -1914,6 +2134,7 @@ async function boot(): Promise<Temple> {
     let last: number | null = null;
     let idleSince = 0;
     let lastDraw = 0;
+    const sound: NonNullable<Parameters<TempleAudio['update']>[1]> = {};
     engine.renderer.setAnimationLoop((now: number) => {
       if ((document.hidden || !document.body.classList.contains('is-ready')) && !vr?.isPresenting) {
         last = now;
@@ -1923,12 +2144,18 @@ async function boot(): Promise<Temple> {
       const dt = last === null ? 0 : Math.min(0.25, Math.max(0, (now - last) / 1000));
       last = now;
       if (vr?.isPresenting) {
-        // The headset owns the camera. Let flames and water keep moving
-        // without the film or orbit controls writing a desktop pose.
+        // The headset owns the camera. Let flames, water, Playthroughs, Stories and guided Avodah
+        // keep moving without the film or orbit controls writing a desktop pose.
         vr.update(dt);
+        advanceSequence(dt);
+        storyTheater?.update(dt);
         vrElapsed += dt;
         engine.update(dt, vrElapsed);
         animateFestival(vrElapsed);
+        if (storyTheater?.active && storyStage) {
+          storyStage.update(vrElapsed, storyTheater.sceneElapsed);
+        }
+        syncPlaythroughVrFrame(dt);
       } else {
         film.update(dt);
         advanceSequence(dt);
@@ -1949,10 +2176,14 @@ async function boot(): Promise<Temple> {
       const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing);
       if (activeMotion) idleSince = now;
       lastDraw = now;
-      const stage = sequence && stageOf(sequence);
-      // The sound rig gives the trumpet signal itself when a stage that has one begins.
-      const listener = vr?.isPresenting ? engine.camera.getWorldPosition(ahead) : engine.camera.position;
-      audio?.update(listener, { era, stageId: stage?.id ?? null, cue: cueOf(stage) });
+      if (audio) {
+        const stage = sequence && stageOf(sequence);
+        // The sound rig gives the trumpet signal itself when a stage that has one begins.
+        sound.era = era;
+        sound.stageId = stage?.id ?? null;
+        sound.cue = cueOf(stage);
+        audio.update(vr?.isPresenting ? engine.camera.getWorldPosition(ahead) : engine.camera.position, sound);
+      }
       draw();
       if (cameraMoved) {
         lastView.copy(engine.camera.matrixWorld);

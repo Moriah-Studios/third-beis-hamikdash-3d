@@ -79,7 +79,7 @@ export const TILE_METERS: Readonly<Record<MaterialName, readonly [u: number, v: 
   avneiMarmora: [3, 3],
   marbleWaveWall: [12.0, 5.76], // 6 courses of 2 amos
   jerusalemLimestone: [11.5, 9.2], // 8 courses × 4 cols -> 1.15 m × 2.88 m courses
-  courtyardPavement: [4.8, 4.8], // 4 × 4 slabs
+  courtyardPavement: [5.6, 5.6], // 4 running courses of dressed 1.4 m limestone flagstones
   altarWhitewash: [2.4, 2.4],
   chutHaSikra: [1, 1],
   pureGold: [0.6, 0.6],
@@ -352,9 +352,8 @@ interface MapOptions {
 }
 
 /** Separable wrapping box blur, two passes. */
-function blur(src: Float32Array, w: number, h: number, radius: number): Float32Array {
+function blur(src: Float32Array, w: number, h: number, radius: number, b = new Float32Array(src.length)): Float32Array {
   const a = src.slice();
-  const b = new Float32Array(src.length);
   const r = Math.max(1, Math.round(radius));
   const norm = 1 / (2 * r + 1);
   // All recipe dimensions are powers of two. Advance the vertical windows
@@ -387,7 +386,9 @@ function blur(src: Float32Array, w: number, h: number, radius: number): Float32A
 }
 
 function dataTexture(data: Uint8Array<ArrayBuffer> | null, w: number, h: number, srgb: boolean, aniso: number): THREE.DataTexture {
-  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  // Albedo needs sRGB + alpha. The two linear maps have exactly three channels.
+  const t = new THREE.DataTexture(data, w, h, srgb ? THREE.RGBAFormat : THREE.RGBFormat, THREE.UnsignedByteType);
+  if (!srgb) t.internalFormat = 'RGB8';
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -404,8 +405,8 @@ function paintMaps(paint: Painter, options: MapOptions): MapPixels {
   const h = options.height ?? w;
   const n = w * h;
   const albedo = new Uint8Array(n * 4);
-  const normal = new Uint8Array(n * 4);
-  const orm = new Uint8Array(n * 4);
+  const normal = new Uint8Array(n * 3);
+  const orm = new Uint8Array(n * 3);
   const field = new Float32Array(n);
   const t: Texel = { r: 0, g: 0, b: 0, h: 0, rough: 0.5, metal: 0 };
   for (let y = 0, i = 0; y < h; y++) {
@@ -419,13 +420,13 @@ function paintMaps(paint: Painter, options: MapOptions): MapPixels {
       albedo[o + 1] = clamp(t.g) * 255 + 0.5;
       albedo[o + 2] = clamp(t.b) * 255 + 0.5;
       albedo[o + 3] = 255;
-      orm[o + 1] = clamp(t.rough, 0.03, 1) * 255 + 0.5;
-      orm[o + 2] = clamp(t.metal) * 255 + 0.5;
-      orm[o + 3] = 255;
+      orm[i * 3 + 1] = clamp(t.rough, 0.03, 1) * 255 + 0.5;
+      orm[i * 3 + 2] = clamp(t.metal) * 255 + 0.5;
     }
   }
-  const near = blur(field, w, h, w / 200);
-  const wide = blur(field, w, h, w / 60);
+  const scratch = new Float32Array(n);
+  const near = blur(field, w, h, w / 200, scratch);
+  const wide = blur(field, w, h, w / 60, scratch);
   const cavity = options.cavity ?? 1;
   const sx = options.bump * (w / 1024) * 0.5;
   const sy = options.bump * (h / 1024) * 0.5;
@@ -436,11 +437,10 @@ function paintMaps(paint: Painter, options: MapOptions): MapPixels {
       const dx = (field[y * w + ((x + 1) % w)]! - field[y * w + ((x - 1 + w) % w)]!) * sx;
       const dy = (field[up + x]! - field[down + x]!) * sy;
       const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
-      const o = i * 4;
+      const o = i * 3;
       normal[o] = (-dx * inv * 0.5 + 0.5) * 255 + 0.5;
       normal[o + 1] = (-dy * inv * 0.5 + 0.5) * 255 + 0.5;
       normal[o + 2] = (inv * 0.5 + 0.5) * 255 + 0.5;
-      normal[o + 3] = 255;
       const hollow = Math.max(0, near[i]! - field[i]!) * 2.2 + Math.max(0, wide[i]! - field[i]!) * 1.3;
       orm[o] = clamp(1 - hollow * cavity, 0.25, 1) * 255 + 0.5;
     }
@@ -871,43 +871,32 @@ function limestonePainter(): Painter {
 
 function pavementPainter(): Painter {
   const n = noiseBank();
-  const cells = 4;
-  const creams: RGB[] = [hex('#EFE8D8'), hex('#E6D9BE'), hex('#F3EEE3'), hex('#DFD2B9')];
-  const blue = hex('#9FB0BA');
+  const rows = 4;
+  const courses = makeCourses(rows, 2, 3, 519);
+  const creams: RGB[] = [hex('#EFE8D8'), hex('#E8DEC8'), hex('#F3EEE2'), hex('#E2D6BE')];
   return (u, v, t) => {
-    const gx = u * cells;
-    const gy = v * cells;
-    const cx = Math.floor(gx);
-    const cy = Math.floor(gy);
-    const fx = gx - cx - 0.5;
-    const fy = gy - cy - 0.5;
-    const ax = Math.abs(fx);
-    const ay = Math.abs(fy);
-    // Octagon: cut each square's corner along ax + ay = k.
-    const k = 0.70;
-    const diag = (k - ax - ay) * Math.SQRT1_2;
-    const inOct = diag > 0;
-    const dEdge = inOct ? Math.min(0.5 - ax, 0.5 - ay, diag) : -diag;
-    let sx = cx;
-    let sy = cy;
-    if (!inOct) { sx = Math.round(gx) % cells; sy = Math.round(gy) % cells; }
-    const id = cell(sx, sy, inOct ? 21 : 22);
+    const row = Math.min(rows - 1, Math.floor(v * rows));
+    const fy = v * rows - row;
+    const block = blockAt(courses[row]!, u);
+    const id = cell(block.id, row, 21);
+    const toneIdx = Math.floor(cell(block.id, row, 23) * 4) & 3;
     const ox = id * 9;
+    const dy = Math.min(fy, 1 - fy) / rows;
+    const wobble = (tap(n.mid, u * 2, v * 2) - 0.5) * 0.0025;
+    const dEdge = Math.min(block.d, dy) + wobble;
     const cloud = tap(n.low, u * 2 + ox, v * 2 + ox * 0.5);
     const mid = tap(n.mid, u * 2 + ox, v * 2);
     const fine = tap(n.high, u * 3, v * 3);
-    if (inOct) setColor(t, creams[Math.floor(cell(sx, sy, 23) * 4) & 3]!);
-    else setColor(t, blue);
+    setColor(t, creams[toneIdx]!);
     const veins = vein(n, u, v, 2, 22, 0.25, ox);
-    mixColor(t, inOct ? [0.70, 0.64, 0.53] : [0.86, 0.90, 0.92], veins * 0.28);
-    scaleColor(t, 0.95 + id * 0.07 + (cloud - 0.5) * 0.14 + (fine - 0.5) * 0.05);
-    const wob = (mid - 0.5) * 0.006;
-    const face = smooth(0.006, 0.022, dEdge + wob);
-    const joint = 1 - smooth(0.004, 0.012, dEdge + wob);
-    mixColor(t, [0.56, 0.51, 0.43], joint * 0.8);
-    t.h = 0.35 + face * 0.28 + id * 0.05 + (mid - 0.5) * 0.06 + (fine - 0.5) * 0.02;
-    // Worn smooth in the middle of a slab, rougher at the edges.
-    t.rough = 0.42 + (cloud - 0.5) * 0.18 + (1 - smooth(0.02, 0.16, dEdge)) * 0.12 + joint * 0.4 + (fine - 0.5) * 0.1;
+    mixColor(t, [0.72, 0.66, 0.56], veins * 0.22);
+    scaleColor(t, 0.94 + id * 0.08 + (cloud - 0.5) * 0.12 + (fine - 0.5) * 0.05);
+    const face = smooth(0.0018, 0.0085, dEdge);
+    const joint = 1 - smooth(0.0008, 0.0032, dEdge);
+    mixColor(t, [0.54, 0.49, 0.41], joint * 0.72);
+    t.h = 0.34 + face * 0.30 + id * 0.05 + (mid - 0.5) * 0.05 + (fine - 0.5) * 0.02;
+    // Worn smooth by footsteps across each flagstone face, rougher in the mortar joints.
+    t.rough = clamp(0.46 + (cloud - 0.5) * 0.18 + (1 - smooth(0.006, 0.04, dEdge)) * 0.14 + joint * 0.36 + (fine - 0.5) * 0.1, 0, 1);
   };
 }
 

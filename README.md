@@ -18,8 +18,8 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | [Live Hebrew calendar](#live-hebrew-calendar-and-the-daily-avodah) | The Hebrew date and the service of this hour on your own clock, with Kohanim who walk and serve in all 11 stages of the daily Avodah |
 | [Everyday life on Har HaBayis](#everyday-life-on-har-habayis) | Ten stations with pilgrims, courts, offerings, Torah study and the watch, by day and by night |
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
-| [Shittos](#seven-shittos-and-twelve-controls) | 7 presets and 12 separate controls that change the 3D model |
-| [Torah sources](#torah-source-explorer) | 118 entries in English and in Hebrew, with a right-to-left interface |
+| [Shittos](#eight-shittos-and-twelve-controls) | 8 presets and 12 separate controls that change the 3D model |
+| [Torah sources](#torah-source-explorer) | 119 entries in English and in Hebrew, with a right-to-left interface |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, WebXR and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
@@ -114,17 +114,17 @@ Each one has its own figures, vessels, light, sound and camera. In six of them, 
 
 Stages change with the era in view. A note for each era says how it kept the day, or that it is shown there for teaching.
 
-### Seven shittos and twelve controls
+### Eight shittos and twelve controls
 
 Choose a preset, or change one reading at a time. The 3D model changes at once. In Walk mode, the floors and obstacles follow the reading that you chose.
 
-**Presets:** Rambam and Yechezkel · Rashi and Middos · Tosefos Yom Tov and Middos · Study of measures · reeds and amos (URL id `gra_chazon_ish`, kept for old links) · Radak · Metzudos · Malbim. A preset is a starting point for study. It is not a ruling by the named author on all twelve questions.
+**Presets** include Rambam and Yechezkel · Rambam & The Rebbe (Beis HaBechirah) · Rashi and Middos · Tosefos Yom Tov and Middos · Study of measures · reeds and amos (URL id `gra_chazon_ish`, kept for old links) · Radak · Metzudos · Malbim. A preset is a starting point for study. It is not a ruling by the named author on all twelve questions.
 
 | Control | First reading | Second reading |
 |---|---|---|
 | Menorah branches | Straight | Curved |
 | Altar ramp (*Kevesh*) | South | East |
-| Steps to the Ulam | 10 | 12 |
+| Ezras Nashim | Omitted | Four corner chambers and 15 semicircular steps |
 | Incense altar | 1 × 1 × 2 amos | 2 × 2 × 3 amos |
 | Outer court | Open | *Soreg* and *Chel* |
 | Bells on the Me’il | 72 | 36 |
@@ -137,7 +137,7 @@ Choose a preset, or change one reading at a time. The 3D model changes at once. 
 
 ### Torah source explorer
 
-In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **118 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
+In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **119 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
 
 The Hebrew interface runs from right to left and uses Hebrew text throughout. The [source data](src/data/sources.ts) holds the entries and the 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
 
@@ -183,7 +183,7 @@ The [Torah specification](docs/TORAH_SPEC.md) records the readings, alternatives
 | [Inner gates](docs/SOURCES_CATALOG.md#inner_gates) and [northern porch](docs/SOURCES_CATALOG.md#north_inner_gate_porch) | Three 50 × 25 gatehouses have eight steps each (Yechezkel 40:28–37). The north gate has a washing room, stone tables and hooks (40:38–43). |
 | [Azarah](docs/SOURCES_CATALOG.md#azarah) and [duty chambers](docs/SOURCES_CATALOG.md#kohanim_chambers) | The altar stands before the House in a 100 × 100 amah court. Two rooms recall the keepers of the House and altar (Yechezkel 40:44–47). The eastern room faces west in this drawing, although 40:46 describes a north-facing room. |
 | [Lishkos HaKodesh](docs/SOURCES_CATALOG.md#lishkos_hakodesh) | Three receding storeys flank a ten-amah walk. The upper galleries have no freestanding pillars (Yechezkel 42:1–14, especially 42:6). |
-| [Ulam](docs/SOURCES_CATALOG.md#ulam) and [steps](docs/SOURCES_CATALOG.md#ulam_steps) | Ten half-amah risers reach a floor 4.32 m above the outer pavement. The count follows the Greek variant of Yechezkel 40:49, the 20 × 11 plan the Hebrew. Rashi on 40:49 and Middos 3:6 give twelve steps. |
+| [Ulam](docs/SOURCES_CATALOG.md#ulam) and [steps](docs/SOURCES_CATALOG.md#ulam_steps) | The model follows Rashi on Yechezkel 40:49 and Middos 3:6 in counting twelve steps. They span the five-amah rise to the House floor, 4.32 m above the outer pavement. |
 | [Façade](docs/SOURCES_CATALOG.md#sanctuary_facade) and [roof](docs/SOURCES_CATALOG.md#roof_kalai_orev) | The 100 × 100 front, five stepped lintels, parapet and one-amah bird deterrents adapt Yechezkel 41:13–14, Middos 3:7, 4:6–7 and Beis HaBechirah 4:3, 8. The gold-coloured points interpret an iron fitting (Menachos 107a). |
 | [Yachin and Boaz](docs/SOURCES_CATALOG.md#yachin_boaz) | Paired columns flank the entrance (Yechezkel 40:49). Bronze shafts, chain networks, lilies, pomegranates and names follow Melachim I 7:15–22 and Divrei HaYamim II 3:17. |
 | [Doors](docs/SOURCES_CATALOG.md#heichal_doors), [Heichal](docs/SOURCES_CATALOG.md#heichal) and [clerestory](docs/SOURCES_CATALOG.md#clerestory_windows) | Four gilded leaves frame a 40 × 20 amah hall (Yechezkel 41:1–2, 23–25, Middos 4:1). Its 40-amah height borrows from Middos 4:6. Ten windows illustrate the outward splay of Melachim I 6:4, Menachos 86b and Vayikra Rabbah 31:7. |
@@ -267,7 +267,7 @@ The [station list](src/data/dimensions.ts) has 25 ordinary Kohanim, one Kohen Ga
 |---|---|
 | [Kohen Hedyot](docs/SOURCES_CATALOG.md#kohen_hedyot) | Kesones, Michnasayim, Migbaas and embroidered Avnet (Shmos 28:40–43, 39:27–29, Klei HaMikdash 8:1, 16–19). Bare feet touch the pavement (Zevachim 24a). |
 | [Kohen Gadol](docs/SOURCES_CATALOG.md#kohen_gadol) | The patterned Kesones, Michnasayim, Mitznefes and Avnet accompany the four additional garments below (Shmos 28:2–5, 39–43, Yoma 71b–72a, Klei HaMikdash 8:1–3). Vayikra 16:4 describes the separate white garments. |
-| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#seven-shittos-and-twelve-controls) can show. |
+| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#eight-shittos-and-twelve-controls) can show. |
 | [Ephod](docs/SOURCES_CATALOG.md#ephod) | Woven gold threads and two shoham shoulder stones with six names each (Shmos 28:6–14, 39:2–7, Klei HaMikdash 9:5, 9–11). |
 | [Choshen Mishpat](docs/SOURCES_CATALOG.md#choshen_mishpat) | A folded half-amah square (0.24 × 0.24 m), gold settings, chains, rings and blue ties (Shmos 28:15–30, Klei HaMikdash 9:6–8). |
 | [Tzitz](docs/SOURCES_CATALOG.md#tzitz) | The forehead plate is two fingerbreadths wide (0.04 m), with blue ties and the abbreviated one-line inscription קדש לה׳, spelled without the vav (Shmos 28:36–38, Shabbos 63b, Klei HaMikdash 9:1–2). |
