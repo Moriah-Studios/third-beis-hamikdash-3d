@@ -7,6 +7,7 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "GITHUB_REPO": "shliachtx/third-beis-hamikdash-3d"
+    "GITHUB_REPO": "shliachtx/third-beis-hamikdash-3d",
+    "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private"
   }
 }

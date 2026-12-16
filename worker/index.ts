@@ -1,15 +1,17 @@
 /**
  * Cloudflare Worker: serves the static site and takes feedback silently.
  *
- * `POST /api/feedback` files the report as an issue in the project repository,
- * using a server-side token. The visitor only ever learns that it worked. The
- * address of the issue is never sent back.
+ * `POST /api/feedback` files the public report (title, details, Torah source, 3D context)
+ * as an issue in the public repository, using a server-side token. The visitor only ever
+ * learns that it worked. The address of the issue is never sent back.
  *
- * Anyone may be able to read those issues, so no contact details are taken. A
- * page from an older visit may still send a `contact` field. It is ignored.
+ * Optional `name` and `email` fields are NEVER included in the public issue. When provided,
+ * they are delivered separately to `PRIVATE_GITHUB_REPO` (linked to the public issue number
+ * and URL) using `PRIVATE_GITHUB_TOKEN` (falling back to `GITHUB_TOKEN` when scoped to both).
  *
- * Secret (never in the repository):  npx wrangler secret put GITHUB_TOKEN
- * Variables (wrangler.jsonc):        GITHUB_REPO, optional ALLOWED_ORIGIN
+ * Secrets (never in the repository): npx wrangler secret put GITHUB_TOKEN
+ *                                    npx wrangler secret put PRIVATE_GITHUB_TOKEN (optional if GITHUB_TOKEN covers both repos)
+ * Variables (wrangler.jsonc):        GITHUB_REPO, PRIVATE_GITHUB_REPO, optional ALLOWED_ORIGIN
  *
  * No dependencies. The few Cloudflare types that are used are declared here, so
  * that the file type-checks without extra packages.
@@ -19,6 +21,8 @@ interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   GITHUB_TOKEN?: string;
   GITHUB_REPO?: string;
+  PRIVATE_GITHUB_TOKEN?: string;
+  PRIVATE_GITHUB_REPO?: string;
   ALLOWED_ORIGIN?: string;
 }
 
@@ -41,10 +45,14 @@ interface Report {
   details: string;
   category: Category;
   torahSource: string;
+  /** Optional submitter details — routed ONLY to PRIVATE_GITHUB_REPO, never to the public issue. */
+  name: string;
+  email: string;
   context: Context;
 }
 
 const DEFAULT_REPO = 'shliachtx/third-beis-hamikdash-3d';
+const DEFAULT_PRIVATE_REPO = 'shliachtx/third-beis-hamikdash-feedback-private';
 const FEEDBACK_PATH = '/api/feedback';
 
 const CATEGORIES: Readonly<Record<Category, { prefix: string; label: string; badge: string }>> = {
@@ -54,7 +62,8 @@ const CATEGORIES: Readonly<Record<Category, { prefix: string; label: string; bad
   suggestion: { prefix: 'Suggestion', label: 'enhancement', badge: '💡 Feature Suggestion' },
 };
 
-const LIMITS = { title: 200, minTitle: 3, details: 4000, torahSource: 400, field: 400, link: 1500 };
+const LIMITS = { title: 200, minTitle: 3, details: 4000, torahSource: 400, name: 120, email: 254, field: 400, link: 1500 };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RATE_LIMIT = { max: 6, windowSeconds: 600 };
 const MAX_BODY_BYTES = 32 * 1024;
 
@@ -128,6 +137,47 @@ async function handleFeedback(request: Request, env: Env): Promise<{ ok: true }>
     console.error('feedback: upstream answered', upstream.status, (await upstream.text().catch(() => '')).slice(0, 500));
     throw new Rejected(502, 'upstream_failed');
   }
+
+  // Deliver optional name/email privately ONLY to the owner's private repository.
+  if (report.name || report.email) {
+    let publicNumber: number | undefined;
+    let publicUrl = '';
+    try {
+      const created = (await upstream.json()) as { number?: unknown; html_url?: unknown };
+      if (typeof created.number === 'number') publicNumber = created.number;
+      if (typeof created.html_url === 'string') publicUrl = created.html_url;
+    } catch {
+      // Proceed even if response JSON could not be parsed.
+    }
+    const privateRepo = /^[\w.-]+\/[\w.-]+$/.test(env.PRIVATE_GITHUB_REPO ?? '')
+      ? env.PRIVATE_GITHUB_REPO!
+      : DEFAULT_PRIVATE_REPO;
+    const privateToken = env.PRIVATE_GITHUB_TOKEN?.trim() || env.GITHUB_TOKEN;
+    if (privateRepo !== repo && privateToken) {
+      const refPrefix = publicNumber ? `#${publicNumber}: ` : '';
+      try {
+        const priv = await fetch(`https://api.github.com/repos/${privateRepo}/issues`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${privateToken}`,
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'third-beis-hamikdash-feedback-worker',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            title: `[Contact] ${refPrefix}${report.title}`,
+            body: privateMarkdown(report, { number: publicNumber, url: publicUrl }),
+            labels: ['private-contact', meta.label],
+          }),
+        });
+        if (priv.status !== 201) {
+          console.error('feedback: private contact delivery answered', priv.status, (await priv.text().catch(() => '')).slice(0, 500));
+        }
+      } catch (error) {
+        console.error('feedback: private contact delivery failed', error);
+      }
+    }
+  }
   return { ok: true };
 }
 
@@ -163,6 +213,12 @@ function parseReport(input: Record<string, unknown>): Report {
   const torahSource = oneLine(input.torahSource, LIMITS.torahSource + 1);
   if (torahSource.length > LIMITS.torahSource) throw new Rejected(400, 'invalid_source');
 
+  const name = oneLine(input.name, LIMITS.name + 1);
+  if (name.length > LIMITS.name) throw new Rejected(400, 'invalid_name');
+
+  const email = oneLine(input.email, LIMITS.email + 1);
+  if (email && (email.length > LIMITS.email || !EMAIL_RE.test(email))) throw new Rejected(400, 'invalid_email');
+
   const c = isRecord(input.context) ? input.context : {};
   const context: Context = {
     shareUrl: safeLink(c.shareUrl),
@@ -175,7 +231,7 @@ function parseReport(input: Record<string, unknown>): Report {
     sourceTitle: oneLine(c.sourceTitle, LIMITS.field),
     viewport: oneLine(c.viewport, 40),
   };
-  return { title, details, category: category as Category, torahSource, context };
+  return { title, details, category: category as Category, torahSource, name, email, context };
 }
 
 /** Only web links are kept, so that the issue never holds a script or file link. */
@@ -222,6 +278,29 @@ function markdown(report: Report): string {
     for (const [label, value] of known) lines.push(`- **${label}:** ${value}`);
   }
   lines.push('', '---', '_Sent from the in-app feedback form._');
+  return lines.join('\n');
+}
+
+/** Private owner-only note linking optional submitter contact details to the public issue. */
+function privateMarkdown(report: Report, publicIssue: { number?: number; url: string }): string {
+  const lines: string[] = [
+    `**${CATEGORIES[report.category].badge}**`,
+    '',
+    '### Private Submitter Details',
+  ];
+  if (report.name) lines.push(`- **Name:** ${report.name}`);
+  if (report.email) lines.push(`- **Email:** ${report.email}`);
+  lines.push('', '### Linked Public Report');
+  if (publicIssue.url) {
+    lines.push(`- **Public issue:** [${publicIssue.number ? `#${publicIssue.number} — ` : ''}${report.title}](${publicIssue.url})`);
+  } else {
+    lines.push(`- **Title:** ${report.title}`);
+  }
+  if (report.details) {
+    const excerpt = report.details.length > 600 ? `${report.details.slice(0, 600)}…` : report.details;
+    lines.push('', '### Excerpt', excerpt);
+  }
+  lines.push('', '---', '_Private contact record — never posted to the public repository._');
   return lines.join('\n');
 }
 
