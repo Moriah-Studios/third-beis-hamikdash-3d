@@ -83,50 +83,48 @@ patchChunk('lights_fragment_begin', 'vec3 irradiance = getAmbientLightIrradiance
 patchChunk('lights_fragment_begin', 'vec3 radiance = vec3( 0.0 );', 'vec3 radiance = tbRoomGloss;');
 
 /**
- * The House holds up to twenty lamps and fires, and only a few of them reach any one point. three.js writes its loop
- * over them out in full, so every pixel would pay for all. Here a short test marks the lamps that reach the pixel, one
- * bit for each, and the loop takes only those. A lamp behind the surface is left out too, but the light of a room
- * comes from all sides. A software GPU works out both sides of an `if`, and it runs the body of a `for` once more than
- * needed, so the test of the loop stands at its end. No lamp here casts a shadow.
+ * The House holds up to twenty lamps and fires, and only a few of them reach any one point.
+ * Use Three.js's standard unrolled loop with constant `pointLights[ i ]` indexing (100% portable
+ * across WebGL2/Metal/Safari/D3D11/mobile GPUs — avoiding dynamic uniform-struct indexing and
+ * `floatBitsToInt` bit-hacks that fail compilation or overflow mediump on real hardware).
+ * A cheap range + facing check skips lamps that cannot reach the pixel.
  *
  * An open wood fire has no blue in its light, and no other lamp here is without it, so that marks one. It burns on an
  * altar, whose edge hides the ground close below from it. No shadow map is needed for that: ground that lies lower
  * than the top of the altar gets light only where the fire stands low over the edge.
  */
 patchChunk('lights_fragment_begin', /#pragma unroll_loop_start(?=\s+for \( int i = 0; i < NUM_POINT_LIGHTS)[\s\S]*?#pragma unroll_loop_end/,
-  `uint tbLamps = 0u;
-  vec3 tbTo;
+  `vec3 tbTo;
   float tbReach;
+  bool tbIsRoom;
   #pragma unroll_loop_start
   for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
-    tbTo = pointLights[ i ].position - geometryPosition;
-    tbReach = pointLights[ i ].distance;
-    if ( ( tbReach == 0.0 || dot( tbTo, tbTo ) < tbReach * tbReach ) && ( abs( pointLights[ i ].decay - ${ROOM_DECAY} ) < 0.01
-      || max( dot( geometryNormal, tbTo ), dot( geometryClearcoatNormal, tbTo ) ) > 0.0 ) ) tbLamps |= 1u << UNROLLED_LOOP_INDEX;
+    pointLight = pointLights[ i ];
+    tbTo = pointLight.position - geometryPosition;
+    tbReach = pointLight.distance;
+    tbIsRoom = abs( pointLight.decay - ${ROOM_DECAY} ) < 0.01;
+    if ( ( tbReach == 0.0 || dot( tbTo, tbTo ) < tbReach * tbReach ) && ( tbIsRoom
+      || max( dot( geometryNormal, tbTo ), dot( geometryClearcoatNormal, tbTo ) ) > 0.0 ) ) {
+      getPointLightInfo( pointLight, geometryPosition, directLight );
+      if ( tbIsRoom ) {
+        vec3 tbRoom = directLight.color * vec3( 1.0, 1.24, 1.8 );
+        float tbSide = 0.5 + 0.5 * dot( geometryNormal, directLight.direction );
+        float tbLobe = 0.5 + 0.5 * dot( tbMirror, directLight.direction );
+        tbRoomDiffuse += tbRoom * ( 0.18 + 0.42 * tbSide );
+        tbRoomGloss += tbRoom * ( 0.04 + 0.74 * tbLobe * tbLobe * tbLobe + tbLow * vec3( 0.28, 0.21, 0.105 ) );
+        directLight.color *= 0.6;
+      }
+      if ( pointLight.color.b == 0.0 ) {
+        float tbDown = dot( directLight.direction, viewMatrix[ 1 ].xyz );
+        float tbBelow = dot( pointLight.position - geometryPosition, viewMatrix[ 1 ].xyz );
+        directLight.color *= 1.0 - smoothstep( 2.6, 3.4, tbBelow ) * smoothstep( 0.30, 0.66, tbDown );
+      }
+      if ( directLight.color.r + directLight.color.g + directLight.color.b > 0.0 ) {
+        RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+      }
+    }
   }
-  #pragma unroll_loop_end
-  do {
-    // The exponent of a float gives the number of the lowest bit. With no bit set this is lamp 0, which then adds nothing.
-    pointLight = pointLights[ max( ( floatBitsToInt( float( tbLamps & ( ~ tbLamps + 1u ) ) ) >> 23 ) - 127, 0 ) ];
-    tbLamps &= tbLamps - 1u;
-    getPointLightInfo( pointLight, geometryPosition, directLight );
-    if ( abs( pointLight.decay - ${ROOM_DECAY} ) < 0.01 ) {
-      vec3 tbRoom = directLight.color * vec3( 1.0, 1.24, 1.8 );
-      float tbSide = 0.5 + 0.5 * dot( geometryNormal, directLight.direction );
-      float tbLobe = 0.5 + 0.5 * dot( tbMirror, directLight.direction );
-      tbRoomDiffuse += tbRoom * ( 0.18 + 0.42 * tbSide );
-      tbRoomGloss += tbRoom * ( 0.04 + 0.74 * tbLobe * tbLobe * tbLobe + tbLow * vec3( 0.28, 0.21, 0.105 ) );
-      directLight.color *= 0.6;
-    }
-    if ( pointLight.color.b == 0.0 ) {
-      float tbDown = dot( directLight.direction, viewMatrix[ 1 ].xyz );
-      float tbBelow = dot( pointLight.position - geometryPosition, viewMatrix[ 1 ].xyz );
-      directLight.color *= 1.0 - smoothstep( 2.6, 3.4, tbBelow ) * smoothstep( 0.30, 0.66, tbDown );
-    }
-    if ( directLight.color.r + directLight.color.g + directLight.color.b > 0.0 ) {
-      RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
-    }
-  } while ( tbLamps != 0u );`);
+  #pragma unroll_loop_end`);
 
 /**
  * Light that enters a hollow bounces from side to side and takes on the colour of the walls, so the hollows of gold
@@ -190,9 +188,13 @@ patchChunk('normal_fragment_maps', 'mapN.xy *= normalScale;', `mapN.xy *= normal
  * stay under 8, and no lit surface needs more than 64.
  */
 patchChunk('color_fragment', 'diffuseColor *= vColor;', 'diffuseColor *= clamp( vColor, 0.0, 8.0 );');
+// Safe finite clamp compatible with 16-bit half-float GPUs (max 65504) — avoids 1e6 overflow turning pixels black.
 THREE.ShaderChunk.opaque_fragment = `
-bvec3 tbValid = lessThan( abs( outgoingLight ), vec3( 1e6 ) );
-outgoingLight = all( tbValid ) ? clamp( outgoingLight, 0.0, 64.0 ) : vec3( 0.0 );
+outgoingLight = vec3(
+  ( outgoingLight.r == outgoingLight.r && abs( outgoingLight.r ) < 65000.0 ) ? clamp( outgoingLight.r, 0.0, 64.0 ) : 0.0,
+  ( outgoingLight.g == outgoingLight.g && abs( outgoingLight.g ) < 65000.0 ) ? clamp( outgoingLight.g, 0.0, 64.0 ) : 0.0,
+  ( outgoingLight.b == outgoingLight.b && abs( outgoingLight.b ) < 65000.0 ) ? clamp( outgoingLight.b, 0.0, 64.0 ) : 0.0
+);
 diffuseColor.a = clamp( diffuseColor.a, 0.0, 1.0 );
 ${THREE.ShaderChunk.opaque_fragment}`;
 
@@ -1515,8 +1517,21 @@ export class TempleEngine {
     this.renderer = new THREE.WebGLRenderer({
       // The composer does the multisampling. The canvas needs its own only when 'low' draws straight to it.
       antialias: initialQuality === 'low',
-      preserveDrawingBuffer: true,
+      // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
+      // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
+      preserveDrawingBuffer: isCapture(),
       powerPreference: 'high-performance',
+    });
+    const canvasEl = this.renderer.domElement;
+    canvasEl.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+    });
+    canvasEl.addEventListener('webglcontextrestored', () => {
+      for (const env of this.environments.values()) env.dispose();
+      this.environments.clear();
+      this.applyPreset(this.light, this.preset);
+      this.visibility.invalidateShadows();
+      this.render();
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // Update the headset pose before our visibility pass, once per stereo frame.
@@ -1562,7 +1577,17 @@ export class TempleEngine {
     }
     if (options.azarahBeams ?? true) this.addAzarahBeams();
 
-    const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples });
+    // Guard HalfFloatType + MSAA render targets so devices without half-float color buffer
+    // support never render solid black when switching to Medium/High/Ultra quality.
+    const canHalfFloat = this.renderer.capabilities.isWebGL2
+      && (this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float'));
+    const safeSamples = this.renderer.capabilities.isWebGL2
+      ? Math.min(samples, this.renderer.capabilities.maxSamples ?? 0)
+      : 0;
+    const target = new THREE.WebGLRenderTarget(16, 16, {
+      type: canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      samples: safeSamples,
+    });
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.contactShade = new ContactShadePass(this.scene, this.camera);

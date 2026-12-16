@@ -15,13 +15,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  AMAH, ARON, BEIS_HAMITBACHAYIM, CAMERA_KEYS, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, HEICHAL, KEVESH, KIYOR, LEVELS,
+  AMAH, ARON, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, HEICHAL, KEVESH, KIYOR, LEVELS,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, PARTITION, POI_LIST, SHULCHAN, ULAM, ULAM_TABLES,
   WALL_COLLIDERS, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, Span, Vec3 } from '../data/dimensions';
 import { ERA_FILMS, ERA_LAYOUT } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
+import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import type { TempleEngine, TimeOfDay } from '../engine/scene';
 
@@ -465,10 +466,12 @@ function kevesh(from: ShittahOptions['keveshDirection']): readonly Solid[] {
 
 const FLIGHTS: readonly (readonly Bounds[])[] = [...GATES.map((g) => g.steps), ULAM.stairs];
 const STEPS = new Set<Bounds>(FLIGHTS.flat());
+/** Colliders that some reading takes away. See `thirdGround`. */
+const DISPUTED = new Set<Bounds>([BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches]);
 const FIXED: readonly Solid[] = [
   // The platform itself, above the approach terrace.
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
-  ...WALL_COLLIDERS.filter((b) => !STEPS.has(b)).map(flat),
+  ...WALL_COLLIDERS.filter((b) => !STEPS.has(b) && !DISPUTED.has(b)).map(flat),
   ...FLIGHTS.map(flight),
   ...[...MIZBEACH_HAOLAH.yesod, MIZBEACH_HAOLAH.sovev, MIZBEACH_HAOLAH.top, ...DUCHAN.wings, ...DUCHAN.steps, ...MENORAH.evenHamaalos].map(flat),
   // The fires and the mound of ash, so that nobody walks into them.
@@ -773,9 +776,57 @@ const ERA_GROUNDS: Readonly<Record<EarlierEra, () => Solid[]>> = {
 };
 const eraGrounds = new Map<EarlierEra, readonly Solid[]>();
 
+// --- The readings of the Third model. The numbers are those of `builders/shittahVisuals.ts` ---
+
+/** The Yesod on the east and on the south, where Middos 3:1 leaves it out. The Kevesh runs over it. */
+function restOfYesod(): Solid[] {
+  const [, middle, corner] = MIZBEACH_HAOLAH.yesod;
+  const [inner, outer] = [middle!.x[1], corner!.z[1]];
+  return [
+    flat({ x: [inner, outer], y: middle!.y, z: [-inner, outer] }),
+    flat({ x: [-inner, inner], y: middle!.y, z: [inner, outer] }),
+  ];
+}
+
+/** Two curtains on either side of the Amah Traksin. The eastern one is open on the south, the western one on the north. */
+function offsetCurtains(): Solid[] {
+  const [inner, outer] = PARTITION.bounds.x;
+  const [low, high] = PARTITION.bounds.y;
+  return ([[outer + 0.42, 1, -9.85, 1.15], [inner - 0.42, -1, -1.15, 9.85]] as const).flatMap(([x, out, z0, z1]) => [
+    body(x - 0.3, x + 0.3, z0, z1, low, high),
+    ...[-9.62, 9.62].map((z) => drum(x + out * 0.16, z, 0.36, low, high)),
+  ]);
+}
+
+/** The columns under the outer Ritzpah. Its deck is overhead, level with the roofs of the chambers, where nobody walks. */
+function ritzpahColumns(): Solid[] {
+  const [front, gate, kitchen] = [200.6, 13.6, 213.4];
+  const run = (axis: 'x' | 'z', side: number, a0: number, a1: number): Solid[] => {
+    const count = Math.max(2, Math.round((a1 - a0) / 8.2));
+    return [201.7, 209.55].flatMap((across) => Array.from({ length: count + 1 }, (_, i) => {
+      const along = a0 + 1.2 + (i * (a1 - a0 - 2.4)) / count;
+      return axis === 'x' ? drum(along, side * across, 1, 0, 11.3) : drum(side * across, along, 1, 0, 11.3);
+    }));
+  };
+  return [
+    ...run('z', 1, -front, -gate), ...run('z', 1, gate, front),
+    ...[-1, 1].flatMap((s) => [...run('x', s, -kitchen, -gate), ...run('x', s, gate, kitchen)]),
+  ];
+}
+
+/** The height of the ceiling of the Devir and the other disputes leave the ground as it is. */
+const thirdGround = ({ keveshDirection, westernBuilding, altarYesod, paroches, ritzpah }: ShittahOptions): readonly Solid[] => [
+  ...FIXED,
+  ...kevesh(keveshDirection),
+  ...(westernBuilding === 'binyan' ? [flat(BINYAN_ACHORAI.bounds), flat(BINYAN_ACHORAI.plinth)] : []),
+  ...(altarYesod === 'all_round' ? restOfYesod() : []),
+  ...(paroches === 'offset' ? offsetCurtains() : PARTITION.paroches.map(flat)),
+  ...(ritzpah === 'on_columns' ? ritzpahColumns() : []),
+];
+
 /** Everything that carries or stops a walker in an era. */
-function groundOf(era: TempleEraId, from: ShittahOptions['keveshDirection'] = 'south'): readonly Solid[] {
-  if (era === 'bayis_shlishi') return [...FIXED, ...kevesh(from)];
+function groundOf(era: TempleEraId, reading: ShittahOptions = DEFAULT_SHITTAH): readonly Solid[] {
+  if (era === 'bayis_shlishi') return thirdGround(reading);
   let solids = eraGrounds.get(era);
   if (!solids) eraGrounds.set(era, solids = ERA_GROUNDS[era]());
   return solids;
@@ -800,17 +851,17 @@ const FOOT_PROBES = [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const;
 class WalkGround {
   private readonly next: Triple = [0, 0, 0];
   private era: TempleEraId = 'bayis_shlishi';
-  private from: ShittahOptions['keveshDirection'] = 'south';
-  private solids: readonly Solid[] = groundOf('bayis_shlishi', 'south');
+  private reading: ShittahOptions = DEFAULT_SHITTAH;
+  private solids: readonly Solid[] = groundOf('bayis_shlishi');
 
-  setKevesh(from: ShittahOptions['keveshDirection']): void {
-    this.from = from;
-    this.solids = groundOf(this.era, from);
+  setShittah(options: Partial<ShittahOptions>): void {
+    this.reading = { ...this.reading, ...options };
+    this.solids = groundOf(this.era, this.reading);
   }
 
   setEra(era: TempleEraId): void {
     this.era = era;
-    this.solids = groundOf(era, this.from);
+    this.solids = groundOf(era, this.reading);
   }
 
   /** True when a walker whose feet are at that height has no room there. */
@@ -826,6 +877,11 @@ class WalkGround {
       }
     }
     return false;
+  }
+
+  /** Whether a walker can stay where he is, now that the ground may have changed. */
+  holds([x, feet, z]: Vec3): boolean {
+    return !this.blocked(x, z, feet) && Math.abs(this.floor(x, z, feet) - feet) < 0.1;
   }
 
   /** The floor under a walker: the highest surface that he can step on from that height. */
@@ -1149,10 +1205,16 @@ export class CinematicFlythrough {
     if (!this.flight) this.applyExplore(1);
   }
 
-  /** Follow the side of the Kevesh that the scene shows. */
+  /** Walk on the ground that the scene shows. Options that are left out stay as they are. */
+  setShittah(options: Partial<ShittahOptions>): void {
+    this.ground.setShittah(options);
+    // Something new stands in his place, or the floor under him is gone.
+    if (this.isWalking && !this.ground.holds(this.feet)) this.setWalking(true);
+  }
+
+  /** The same for the side of the Kevesh alone. */
   setKevesh(from: ShittahOptions['keveshDirection']): void {
-    this.ground.setKevesh(from);
-    if (this.isWalking) this.setWalking(true);
+    this.setShittah({ keveshDirection: from });
   }
 
   /** Go on foot, or fly freely again. Enters explore mode when walking begins. False where nobody can walk. */
