@@ -66,7 +66,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     he: {
       name: 'הרמב״ם ויחזקאל',
-      summary: 'חצר המקדש שבחזון יחזקאל, קני מנורה ישרים ושבעים ושניים פעמונים כדברי הרמב״ם. מניין המעלות על פי תרגום השבעים.',
+      summary: 'חצר המקדש שבחזון יחזקאל, קני מנורה ישרים ושבעים ושנים פעמונים כדברי הרמב״ם. מניין המעלות על פי התרגום היווני.',
       citations: ['יחזקאל מ, מז–מט', 'רמב״ם פירוש המשנה למנחות ג, ז', 'רמב״ם הלכות כלי המקדש ט, ד'],
     },
   },
@@ -102,17 +102,18 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
   },
   {
+    // The id is kept so that old links still open this preset. It is a study comparison and is not attributed to any authority.
     id: 'gra_chazon_ish',
-    options: { ...DEFAULT_SHITTAH, menorahBranches: 'curved', harHaBayisScale: 'kanim_500' },
+    options: { ...DEFAULT_SHITTAH, harHaBayisScale: 'kanim_500' },
     en: {
-      name: 'Gra and Chazon Ish · study of measures',
-      summary: 'Compare reeds with amos at the same metric conversion. The enlarged boundary and curved branches are independent illustrations, without attribution to either scholar.',
-      citations: ['Gra on Yechezkel 43:11 · comparing the Temples', 'Chazon Ish, Orach Chaim 39 · measures', 'Yechezkel 40:5, 42:15–20', 'Maaseh Choshev, ch. 7'],
+      name: 'Study of measures · reeds and amos',
+      summary: 'Compare reeds with amos at the same metric conversion: the boundary of Har HaBayis is drawn as 500 reeds of six amos, and every other choice keeps its default reading.',
+      citations: ['Yechezkel 40:5, 42:15–20', 'Metzudas David on Yechezkel 42:16', 'Malbim on Yechezkel 42:20'],
     },
     he: {
-      name: 'הגר״א וחזון איש · עיון במידות',
-      summary: 'השוואת קנים לאמות לפי אותו שיעור אמה. הרחבת הגבול וקני המנורה המעוגלים נועדו לעיון ואין לייחסם לגר״א או לחזון איש.',
-      citations: ['הגר״א על יחזקאל מג, יא · היחס בין בתי המקדש', 'חזון איש אורח חיים סימן לט · שיעורים', 'יחזקאל מ, ה וכן מב, טו–כ', 'מעשה חושב פרק ז'],
+      name: 'עיון במידות · קנים ואמות',
+      summary: 'השוואת קנים לאמות לפי אותו שיעור אמה: גבול הר הבית משורטט כחמש מאות קנים בני שש אמות, ושאר הבחירות נשארות כברירת המחדל.',
+      citations: ['יחזקאל מ, ה וכן מב, טו–כ', 'מצודת דוד על יחזקאל מב, טז', 'מלבי״ם על יחזקאל מב, כ'],
     },
   },
   {
@@ -156,7 +157,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     he: {
       name: 'מלבי״ם',
-      summary: 'שתי פרוכות תלויות בכותל שרוחבו שתי אמות, החיצונה פתוחה מן הדרום והפנימית מן הצפון. המזבח הפנימי מעץ ומידתו שתיים על שתיים על שלוש אמות, הרצפה מונחת על הקרקע, והר הבית 3,000 אמה לכל צד.',
+      summary: 'שתי פרוכות תלויות בכותל שרוחבו שתי אמות, החיצונה פתוחה מן הדרום והפנימית מן הצפון. המזבח הפנימי מעץ ומידתו שתים על שתים על שלוש אמות, הרצפה מונחת על הקרקע, והר הבית 3,000 אמה לכל צד.',
       citations: ['מלבי״ם על יחזקאל מ, יז; מא, ג; מא, יב; מא, כב; מב, כ; מג, יז'],
     },
   },
@@ -183,6 +184,23 @@ export type ShittahControl = {
     he: ControlText
   }
 }[keyof ShittahOptions]
+
+/**
+ * Other names that a link may use for a value. `rashi_36` is the stored id of Rabbi Dosa's 36 bells, kept so old links
+ * still work. Read a link's value through `resolveShittahValue`.
+ */
+export const SHITTAH_VALUE_ALIASES: { readonly [K in keyof ShittahOptions]?: Readonly<Record<string, ShittahOptions[K]>> } = {
+  meilBells: { r_dosa_36: 'rashi_36' },
+}
+
+/** The value of `key` that `text` names in a link, by its id or by an alias, or undefined. */
+export function resolveShittahValue<K extends keyof ShittahOptions>(key: K, text: string): ShittahOptions[K] | undefined {
+  const control = SHITTAH_CONTROLS.find((c) => c.key === key)
+  const direct = control?.values.find((v) => String(v) === text) as ShittahOptions[K] | undefined
+  if (direct !== undefined) return direct
+  const aliases = SHITTAH_VALUE_ALIASES[key] as Readonly<Record<string, ShittahOptions[K]>> | undefined
+  return aliases && Object.hasOwn(aliases, text) ? aliases[text] : undefined
+}
 
 const choice = (label: string, description: string, citation: string): ChoiceText => ({ label, description, citation })
 
@@ -212,7 +230,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     he: {
       title: 'כיוון כבש המזבח',
       optionA: choice('דרום', 'עולים מדרום ופונים לימין, למזרח.', 'משנה מדות ג, ג · בבלי זבחים סב ע״ב · רש״י על יחזקאל מג, יז'),
-      optionB: choice('מזרח', 'רד״ק מפרש את ״ומעלֹתהו פנות קדים״ במעלות הפונות למזרח, ואפשר שהן עשויות ככבש. חז״ל פירשו שמדובר בכיוון הפנייה בראש הכבש.', 'יחזקאל מג, יז · רד״ק שם · בבלי זבחים סב ע״ב'),
+      optionB: choice('מזרח', 'רד״ק מפרש את ״ומעלתהו פנות קדים״ במעלות הפונות למזרח, ואפשר שהן עשויות ככבש. חז״ל פירשו שמדובר בכיוון הפנייה בראש הכבש.', 'יחזקאל מג, יז · רד״ק שם · בבלי זבחים סב ע״ב'),
     },
   },
   {
@@ -220,12 +238,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-26, 14, -12], target: [-45, 8, 0], fov: 55 },
     en: {
       title: 'Steps to the Ulam',
-      optionA: choice('10 steps', 'The Greek version counts ten. The Hebrew verse gives no number.', 'Septuagint, Ezekiel 40:49 · Yechezkel 40:49'),
-      optionB: choice('12 steps', 'Rashi counts twelve, as in the earlier Temple.', 'Rashi on Yechezkel 40:49 · Mishnah Middos 3:6'),
+      optionA: choice('10 steps', 'The Greek version counts ten. The Hebrew verse gives no number, and no rabbinic source counts ten.', 'Septuagint, Ezekiel 40:49 · Yechezkel 40:49'),
+      optionB: choice('12 steps', 'Rashi counts twelve, as in the Second Temple.', 'Rashi on Yechezkel 40:49 · Mishnah Middos 3:6'),
     },
     he: {
       title: 'מעלות האולם',
-      optionA: choice('עשר מעלות', 'בתרגום השבעים נמנו עשר מעלות. בנוסח המסורה לא נזכר מניינן.', 'תרגום השבעים ליחזקאל מ, מט · יחזקאל מ, מט'),
+      optionA: choice('עשר מעלות', 'בתרגום היווני נמנו עשר מעלות. בנוסח המסורה לא נזכר מניינן, ואין מקור בדברי חז״ל המונה עשר.', 'התרגום היווני ליחזקאל מ, מט · יחזקאל מ, מט'),
       optionB: choice('שתים עשרה מעלות', 'רש״י מונה שתים עשרה מעלות, כמתואר במשנה לגבי בית שני.', 'רש״י על יחזקאל מ, מט · משנה מדות ג, ו'),
     },
   },
@@ -258,7 +276,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    // The legacy value rashi_36 selects the count reported by Rabbi Dosa.
+    // The legacy value rashi_36 selects the count reported by Rabbi Dosa. Links may also name it r_dosa_36 (SHITTAH_VALUE_ALIASES).
     key: 'meilBells', values: ['rambam_72', 'rashi_36'],
     focusAmos: { pos: [-94.6, 10.1, 2.4], target: [-93.6, 10, 0], fov: 37 },
     en: {
@@ -268,7 +286,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
     he: {
       title: 'פעמוני המעיל',
-      optionA: choice('שבעים ושניים', 'שלושים ושישה פעמונים מכל צד, פעמון ורימון לסירוגין.', 'רמב״ם הלכות כלי המקדש ט, ג–ד · בבלי זבחים פח ע״ב'),
+      optionA: choice('שבעים ושנים', 'שלושים ושישה פעמונים מכל צד, פעמון ורימון לסירוגין.', 'רמב״ם הלכות כלי המקדש ט, ג–ד · בבלי זבחים פח ע״ב'),
       optionB: choice('שלושים ושישה', 'רבי דוסא בשם רבי יהודה מונה שמונה עשר פעמונים מכל צד.', 'בבלי זבחים פח ע״ב · שמות לט, כה–כו'),
     },
   },
@@ -320,12 +338,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Entrance to the Kodesh HaKodashim',
       optionA: choice('Curtains drawn apart', 'The two-amah wall of the vision has a doorway six amos wide. Its curtains are shown drawn apart, so that the Aron can be seen.', 'Yechezkel 41:3 · Rashi there'),
-      optionB: choice('Two offset curtains', 'In place of the one-amah wall, the Second Temple had two curtains an amah apart. The outer one was folded back on the south and the inner one on the north.', 'Mishnah Yoma 5:1 · Tosefos Yom Tov on Middos 4:7 · Malbim on Yechezkel 41:3'),
+      optionB: choice('Two offset curtains', 'In the Second Temple no wall was built in place of the one-amah Amah Traksin. Two curtains hung an amah apart, the outer one folded back on the south and the inner one on the north. The model hangs them on the two faces of the vision’s two-amah wall, as Malbim does.', 'Mishnah Yoma 5:1 · Rambam, Hilchos Beis HaBechirah 4:2 · Tosefos Yom Tov on Middos 4:7 · Malbim on Yechezkel 41:3'),
     },
     he: {
       title: 'הכניסה לקודש הקודשים',
       optionA: choice('פרוכות פתוחות לצדדים', 'בכותל שבחזון, שרוחבו שתי אמות, פתח של שש אמות. הפרוכות מוצגות פתוחות כדי שייראה הארון.', 'יחזקאל מא, ג · רש״י שם'),
-      optionB: choice('שתי פרוכות זו כנגד זו', 'במקום אמה טרקסין היו בבית שני שתי פרוכות וביניהן אמה. החיצונה פרופה מן הדרום והפנימית מן הצפון.', 'משנה יומא ה, א · תוספות יום טוב על מדות ד, ז · מלבי״ם על יחזקאל מא, ג'),
+      optionB: choice('שתי פרוכות זו כנגד זו', 'בבית שני לא נבנה כותל במקום אמה טרקסין, ותלו שתי פרוכות וביניהן אמה. החיצונה פרופה מן הדרום והפנימית מן הצפון. בדגם הן תלויות משני עברי הכותל שבחזון, שרוחבו שתי אמות, כדברי המלבי״ם.', 'משנה יומא ה, א · רמב״ם הלכות בית הבחירה ד, ב · תוספות יום טוב על מדות ד, ז · מלבי״ם על יחזקאל מא, ג'),
     },
   },
   {

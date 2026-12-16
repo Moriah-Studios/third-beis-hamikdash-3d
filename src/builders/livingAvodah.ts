@@ -875,12 +875,12 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     tzitz.tube(Array.from({ length: 15 }, (_, i) => { const a = lerp(-1.5, 1.5, i / 14); return v3(Math.sin(a) * 0.084, MAN.skull + 0.056, Math.cos(a) * 0.1 - 0.002); }), () => 0.0085, 5, { color: () => shade(GOLD, 1.25) });
     parts.push(bind(tzitz.build(), rigid(HEAD)));
   }
-  // The sash, and its two ends that hang in front.
-  const sash = (y: number): RGB => (role === 'kohen' || role === 'kohen_gadol' ? avnet(y) : role === 'kohen_gadol_lavan' ? shade(LINEN, 0.94 - 0.08 * Math.max(0, Math.sin(y * 260)))
+  // The sash, and its two ends that hang in front. The Avnet of the Kohen Gadol is girded over the Kesones and under the Me'il,
+  // so in the golden garments it is hidden and only the belt of the Ephod shows. Vayikra 8:7.
+  const sash = (y: number): RGB => (role === 'kohen' ? avnet(y) : role === 'kohen_gadol_lavan' ? shade(LINEN, 0.94 - 0.08 * Math.max(0, Math.sin(y * 260)))
     : shade(role === 'levi' ? TECHEILES : belt, 0.85 + 0.15 * Math.sin(y * 260)));
-  const over = role === 'kohen_gadol' ? 0.034 : 0.013;
-  parts.push(bind(plainSheet({ ...SASH, seed: 0, out: over, rows: detail ? 3 : 6, cols: detail ? 18 : 24, flat: true, tint: sash }), robed));
   if (role !== 'kohen_gadol') {
+    parts.push(bind(plainSheet({ ...SASH, seed: 0, out: 0.013, rows: detail ? 3 : 6, cols: detail ? 18 : 24, flat: true, tint: sash }), robed));
     for (const [a, b, end] of [[-0.2, 0.02, role === 'kohen' || role === 'kohen_gadol_lavan' ? 0.34 : 0.62], [0.06, 0.26, role === 'kohen' || role === 'kohen_gadol_lavan' ? 0.4 : 0.68]] as const) {
       parts.push(bind(plainSheet({ from: 1.08, to: end, seed: 0, out: 0.028, theta: [a, b], cols: 5, rows: detail ? 3 : 7, flat: true, tint: role === 'kohen' ? (y, theta) => shade([LINEN, TECHEILES, LINEN, ARGAMAN, LINEN, TOLAAS][Math.round(((theta - a) / (b - a)) * 5)]!, y < end + 0.04 ? 0.8 : 1) : sash }), robed));
     }
@@ -2414,6 +2414,8 @@ interface TamidLines { readonly row: number; readonly way: number }
 export interface AvodahAnchors {
   /** The court of the Mishkan and of Shiloh: a small altar, and a narrow Kodesh with room for one man more. */
   readonly tent: boolean;
+  /** The Third House, where the view of the night watch also takes in the hearth of Beis HaMoked. */
+  readonly third: boolean;
   /** The pavement of the Azarah. */
   readonly floorY: number;
   /** `half` is half the width of its base. */
@@ -2490,7 +2492,7 @@ export function avodahAnchorsFor(era: TempleEraId): AvodahAnchors {
   const gate = at('gate');
   const lamps = tent ? way([-108.9, 0.5], [-111.6, 0.6]) : rishon ? way([-96.6, 4.6], [-106, 4.6]) : third ? way([-97.6, 4.4], [-86, 4.4]) : way([-101.6, 4.4], [-110, 4.4]);
   return {
-    tent, floorY,
+    tent, third, floorY,
     altar: { center: [altarX, floorY, altarZ], topY, half },
     ramp: {
       start: [altarX, floorY, altarZ + head + length], end: [altarX, tent ? 3 : rishon ? 10.06 : topY, altarZ + head], lane,
@@ -2618,10 +2620,11 @@ const around = (fire: Amos, angle: number, reach = 1.85): { position: [number, n
 
 const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActorSpec[]>> = {
   // Tamid 1:3: the Kohanim go round in two groups with two torches, and where they meet they say: "Shalom, hakol shalom". Tamid 1:1: others warm themselves at the fire of Beis HaMoked.
-  daily_night_watch: ({ watch, firePit, tent }) => [
+  daily_night_watch: ({ watch, firePit, tent, third }) => [
     ...inspection(watch, 1, tent ? 1 : 2, 2), ...inspection(watch, -1, tent ? 1 : 2, 5),
-    // From where the groups meet, the men at the fire are far off.
-    ...[0.9, 2.1, -1.4].map((angle, i): LivingActorSpec => ({ role: 'kohen', action: 'warm_hands', ...around(firePit.pos, firePit.yaw + angle, firePit.reach), seed: 9 + i, detail: 0.02, source: 'avodah_guards' })),
+    // The men at the fire are staged only where the view takes them in: in the court of the tent, and in the Third House.
+    // Elsewhere the hearth of Beis HaMoked is far out of the picture, and men there would only cost frames.
+    ...(tent || third ? [0.9, 2.1, -1.4] : []).map((angle, i): LivingActorSpec => ({ role: 'kohen', action: 'warm_hands', ...around(firePit.pos, firePit.yaw + angle, firePit.reach), seed: 9 + i, detail: 0.02, source: 'avodah_guards' })),
   ],
 
   // Tamid 1:4: no man goes in with him, and he has no lamp. When his brothers see that he has come down they run, and go up with shovels and forks. Tamid 2:1.

@@ -559,7 +559,9 @@ export type YomKippurPose =
   /** The fire-pan in his right hand and the ladle of Ketores in his left. Yoma 5:1. */
   | 'ketores_lifnim'
   /** The basin in his left hand and the first finger of his right hand stretched out. Yoma 5:3–4. */
-  | 'sprinkling';
+  | 'sprinkling'
+  /** Empty hands lowered before him, one over the other wrist, while he waits. He keeps his Avnet. */
+  | 'hands_lowered';
 type Pose = Activity | YomKippurPose;
 /** The four white garments replace the eight of gold. Vayikra 16:4. */
 type Garb = Garment | 'kohen_gadol_lavan';
@@ -570,6 +572,7 @@ const ACTIVITY_SOURCES: Readonly<Record<Pose, string>> = {
   prayer: 'kohen_gadol',
   ketores_lifnim: 'avodah_ketores',
   sprinkling: 'avodah_mizrak',
+  hands_lowered: 'kohen_gadol',
   incense_offering: 'avodah_ketores',
   menorah_tending: 'avodah_menorah',
   shulchan_service: 'avodah_shulchan',
@@ -3385,7 +3388,7 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
   return { plate: plate.build(), trim: trim.build(), ties: ties.build() };
 }
 
-/** קודש לה׳ raised from beaten gold. The artwork is redrawn once the web font is ready. */
+/** קדש לה׳ raised from beaten gold, written without the vav as in Shmos 28:36 and Rambam, Hilchos Klei HaMikdash 9:1. The artwork is redrawn once the web font is ready. */
 function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   const w = 2048;
   const h = 384;
@@ -3397,7 +3400,7 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   albedo.width = w;
   albedo.height = h;
   const paint = albedo.getContext('2d')!;
-  const text = 'קודש לה׳';
+  const text = 'קדש לה׳';
   /** The words take 10 cm of the 25 cm around the brow, so a viewer ahead or beside him can read them whole. */
   const write = (c: CanvasRenderingContext2D, grow = 0): void => {
     c.font = '700 300px "Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
@@ -3817,7 +3820,7 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       return { body: { lean: 0.17 }, headPitch: 0.2, feet: STANCE, joint: true, carrier: 'body', right, left: mirrorHold(right) };
     }
     case 'prayer': {
-      // Palms up. The Kohen Gadol does not lift his hands above the Tzitz. Tamid 7:2.
+      // Palms up. The Kohen Gadol does not lift his hands above the Tzitz (said of Birkas Kohanim, cf. Tamid 7:2).
       const right: Hold = { at: v3(-0.262, 1.285, 0.285), forward: v3(0.02, 0.62, 0.78), thumb: v3(-1, 0.12, 0.05), hand: 'support', pole: v3(-0.35, -1, -0.25) };
       return { body: { lean: 0 }, headPitch: -0.12, feet: STANCE, joint: false, carrier: 'body', right, left: mirrorHold(right) };
     }
@@ -3855,7 +3858,8 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
         body: { lean: 0.07 }, headPitch: 0.1, feet: STANCE, joint: true, carrier: 'arms',
         right: { at: v3(0, 1.058, 0.3), forward: v3(0.86, 0.12, 0.35), thumb: dir, hand: 'grip', pole: ELBOW_OUT, shaft: 0.0086 },
         left: { at: v3(0, 1.066, 0.405), forward: v3(-0.8, 0.1, 0.45), thumb: dir, hand: 'grip', pole: mirrorV(ELBOW_OUT), shaft: 0.0086 },
-        props: { name: 'Machtah with Ketores', build: (kit) => machtah(kit, pan, end) },
+        // The one with the Machtah empties the live coals on the golden altar. The Ketores is brought by another. Tamid 6:2–3.
+        props: { name: 'Machtah with live coals', build: (kit) => machtah(kit, pan, end, true) },
       };
     }
     case 'menorah_tending': {
@@ -3984,8 +3988,9 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       const right: Hold = { at: v3(-0.118, 1.765, 0.185), forward: v3(0.2, 0.95, 0.16), thumb: v3(0.97, -0.2, 0.05), hand: 'blessing', pole: v3(-1, 0.1, 0.35) };
       return { body: { lean: 0.02 }, headPitch: 0.24, feet: STANCE, joint: false, carrier: 'body', right, left: mirrorHold(right) };
     }
-    case 'gate_guard': {
-      // One hand over the other wrist, in front of the sash.
+    case 'gate_guard':
+    case 'hands_lowered': {
+      // One hand over the other wrist, at the waist.
       const z = garment === 'levi' ? 0.185 : 0.195;
       return {
         body: { lean: 0 }, headPitch: 0.02, feet: { left: [0.115, 0.01, 0.24], right: [-0.115, 0.01, -0.24] }, joint: true, carrier: 'arms',
@@ -4933,16 +4938,20 @@ class Sculptor {
       return sculpt.build();
     }), linen);
 
-    // Sash.
-    const sashKind = levi ? 'levi' : 'avnet';
-    add('body', levi ? 'Sash' : 'Avnet', this.make(`sash|${id}`, () => {
-      const sculpt = new Sculpt(targets);
-      const bent = activity === 'kiyor_washing';
-      wrapAvnet(sculpt, {
-        posture, detail, seed, walking, under: gadol, ends: bent ? [0.82, 0.86] : levi ? [0.74, 0.8] : [0.3, 0.36],
-      });
-      return sculpt.build();
-    }), sashKind === 'levi' ? 'leviSash' : lavan ? 'lavan' : 'avnet');
+    // Sash. A Kohen keeping watch is not at the service, and the Avnet of wool and linen is worn only while serving. Rambam, Hilchos Kilayim 10:32.
+    // Only a Kohen Hedyot on watch: the linen Avnet of the Kohen Gadol in white is no Kilayim, and `hands_lowered` keeps the sash.
+    const offDuty = activity === 'gate_guard' && garment === 'kohen_hedyot';
+    if (!offDuty) {
+      const sashKind = levi ? 'levi' : 'avnet';
+      add('body', levi ? 'Sash' : 'Avnet', this.make(`sash|${id}`, () => {
+        const sculpt = new Sculpt(targets);
+        const bent = activity === 'kiyor_washing';
+        wrapAvnet(sculpt, {
+          posture, detail, seed, walking, under: gadol, ends: bent ? [0.82, 0.86] : levi ? [0.74, 0.8] : [0.3, 0.36],
+        });
+        return sculpt.build();
+      }), sashKind === 'levi' ? 'leviSash' : lavan ? 'lavan' : 'avnet');
+    }
 
     if (gadol) {
       const part = (name: keyof Regalia): THREE.BufferGeometry => this.make(`regalia-${name}|${id}`, () => {
@@ -5333,7 +5342,7 @@ const lampAt = (n: number): number => LAMPS[euclideanModulo(n, LAMPS.length)]!;
 /** Where he stands to reach a lamp. They are 0.288 m apart. Most of the way he steps, and the rest he reaches. */
 const standFor = (lamp: number): number => -0.56 + 0.1967 * lamp;
 
-// He lifts the pan, holds it over the coals and spreads the Ketores, steps back from the smoke, and bows.
+// He lifts the pan, holds it over the golden altar and empties the live coals on it, spreads them with the pan, steps back, and bows. Tamid 6:2–3.
 const KETORES_BOW: Track = [0, 0, 1.4, 0, 3.6, -0.05, 5.2, -0.05, 7.4, 0.25, 11.4, 0.25, 13.2, 0, 15.2, 0.3, 16.8, 0.3, 19, 0, 20, 0];
 const KETORES_PAN: Track = [0, 0, 1.4, 0, 3.6, -0.3, 5.2, -0.3, 7.4, -0.29, 11.4, -0.25, 13.2, -0.03, 15.2, -0.31, 16.8, -0.31, 19, 0, 20, 0];
 const KETORES_EYES: Track = [0, 0, 1.4, 0, 3.6, -0.24, 5.2, -0.24, 7.4, 0.04, 11.4, 0.06, 13.2, -0.2, 14, -0.2, 15.2, 0.14, 16.8, 0.14, 19, -0.06, 20, 0];
@@ -5350,10 +5359,10 @@ const LOGS_LIFT: Track = [0, 0, 0.8, 0, 2.2, -0.36, 3.7, 0.06, 4.3, -0.02, 4.9, 
 // The rake goes out over the coals, bites, and draws them together.
 const RAKE: Track = [0, 0, 1.35, 1, 1.7, 1, 3.3, 0, 3.6, 0];
 
-// He rises to the spout, fills his hands, and bends to his feet again.
-const WASH_RISE: Track = [0, 0, 2.6, 0, 4.2, 1, 6, 1, 7.4, 0, 8, 0];
+// Hands and feet are washed as one: he stays bent with his right hand on his right foot and his left hand on his left foot. Zevachim 19b.
+const WASH_RISE: Track = [0, 0, 8, 0];
 
-// One long blast, a broken one and a long one. Then the trumpet comes down. Rosh HaShanah 4:9.
+// One long blast, a broken one and a long one. Then the trumpet comes down. Tamid 7:3.
 const TRUMPET_DOWN: Track = [0, 0, 8.4, 0, 10.1, 1, 12.6, 1, 14.2, 0, 15, 0];
 const TRUMPET_BLAST: Track = [0, 0, 0.3, 1, 2.5, 1, 2.8, 0, 3.1, 1, 5.3, 1, 5.6, 0, 5.9, 1, 8, 1, 8.4, 0, 15, 0];
 
@@ -5365,11 +5374,12 @@ const PRAYER_ARMS: Track = [0, 0, 3, -0.34, 7.5, -0.4, 9.6, 0.1, 11.6, 0.1, 13.6
 const PRAYER_BOW: Track = [0, 0, 3, -0.06, 7.5, -0.07, 9.6, 0.5, 11.6, 0.5, 13.6, 0, 15, 0];
 const PRAYER_HEAD: Track = [0, 0, 3, -0.16, 7.5, -0.2, 9.6, 0.2, 11.6, 0.2, 13.6, 0, 15, 0];
 
-// The spoon comes over the pan and is emptied on the coals. He waits while the smoke rises, and bows.
-const CLOUD_POUR: Track = [0, 0, 1.5, 0, 3.8, 1, 7.4, 1, 9.2, 0, 18, 0];
-const CLOUD_TIP: Track = [0, 0, 3.8, 0, 5.4, 1, 7, 1, 8, 0, 18, 0];
-const CLOUD_BOW: Track = [0, 0, 1.5, 0, 3.8, 0.16, 7.4, 0.2, 9.2, -0.03, 12, -0.03, 14, 0.34, 15.8, 0.34, 17.6, 0, 18, 0];
-const CLOUD_HEAD: Track = [0, 0, 1.5, 0, 3.8, 0.06, 7.4, 0.06, 9.2, -0.22, 12, -0.22, 14, 0.12, 15.8, 0.12, 17.6, 0, 18, 0];
+// He carries the Machtah in his right hand and the Kaf in his left, and walks in between the poles. Yoma 5:1.
+// The spoon is not tipped over the pan while he holds it, and there is no bowing inside the Kodesh HaKodashim.
+const CLOUD_POUR: Track = [0, 0, 18, 0];
+const CLOUD_TIP: Track = [0, 0, 18, 0];
+const CLOUD_BOW: Track = [0, 0, 18, 0];
+const CLOUD_HEAD: Track = [0, 0, 4, 0.04, 9, 0.04, 13, 0, 18, 0];
 
 /** He dips his finger for every stroke: one up and seven down. Yoma 5:3–4. */
 const SPRINKLE_SECONDS = 2.1;
@@ -5440,7 +5450,7 @@ function animate(f: Figure, t: number): void {
       const pour = play(KETORES_POUR, t);
       m.bow = play(KETORES_BOW, t);
       m.armsX += play(KETORES_PAN, t);
-      // He passes the pan over the coals from side to side and tips it, so that the Ketores spreads.
+      // He passes the pan over the altar from side to side and tips it, so that the live coals spread. Tamid 6:2.
       m.armsY = pour * 0.1 * Math.sin(t * 3.1);
       m.armsZ = pour * 0.14 * Math.sin(t * 3.1 + 1.1);
       m.pitch += play(KETORES_EYES, t);
@@ -5547,7 +5557,7 @@ function animate(f: Figure, t: number): void {
       break;
     }
     case 'kiyor_washing': {
-      // He rubs each foot with the hand above it, rises to the spout, and washes his hands in the stream.
+      // Bent under the spout, he rubs each foot with the hand laid on it, so that hands and feet are washed together. Zevachim 19b.
       const up = play(WASH_RISE, t + p);
       const down = 1 - up;
       const rub = Math.sin(t * 6.2 + p);
@@ -5593,7 +5603,7 @@ function animate(f: Figure, t: number): void {
       m.side = -0.02 * gaze(t, 9.3, p + 5);
       break;
     case 'carrying_mizrak': {
-      // He stirs the blood with a turn of the bowl, so that it does not set. Yoma 4:3.
+      // He stirs the blood with a turn of the bowl, so that it does not set.
       const stir = gesture(t, 9.4, p, 0.62);
       const pass = gaze(t, 7.1, p);
       m.armsX += -0.03 - 0.1 * stir + 0.045 * stir * Math.cos(t * 4.4);

@@ -118,7 +118,7 @@ Stages change with the era in view. A note for each era says how it kept the day
 
 Choose a preset, or change one reading at a time. The 3D model changes at once. In Walk mode, the floors and obstacles follow the reading that you chose.
 
-**Presets:** Rambam and Yechezkel · Rashi and Middos · Tosefos Yom Tov and Middos · Gra and Chazon Ish (a study of measures) · Radak · Metzudos · Malbim. A preset is a starting point for study. It is not a ruling by the named author on all twelve questions.
+**Presets:** Rambam and Yechezkel · Rashi and Middos · Tosefos Yom Tov and Middos · Study of measures · reeds and amos (URL id `gra_chazon_ish`, kept for old links) · Radak · Metzudos · Malbim. A preset is a starting point for study. It is not a ruling by the named author on all twelve questions.
 
 | Control | First reading | Second reading |
 |---|---|---|
@@ -225,10 +225,10 @@ The [palette](src/data/dimensions.ts) records rendering targets. Historical mine
 | Mateh Aharon | 3.4 long × 0.1 thick | 1.632 × 0.048 | Beside the stone | [Bamidbar 17:23–25 · Yoma 52b](docs/SOURCES_CATALOG.md#aron_habris) |
 | Two great Cheruvim, each | 10 span × 10 high | 4.80 × 4.80 | Each wing extends 5 amos (2.40 m) | [Melachim I 6:23–28, 8:6–7 · Bava Basra 99a](docs/SOURCES_CATALOG.md#solomon_cheruvim) |
 | Menorah | 3.9 span × 3 high | 1.872 × 1.44 | 18 tefachim to lamp seats, 7 lamps, 22 cups, 11 knops, 9 flowers | [Shmos 25:31–40 · Menachos 28b–29a · Beis HaBechirah 3:1–12](docs/SOURCES_CATALOG.md#menorah) |
-| Tongs and scoop, lengths | 0.65 / 0.55 | 0.312 / 0.264 | Three-step stone and gold Kuz nearby | [Shmos 25:38 · Tamid 3:6, 9](docs/SOURCES_CATALOG.md#menorah) |
+| Tongs and scoop, lengths | 0.65 / 0.55 | 0.312 / 0.264 | Three-step stone, with the gold Kuz on its second step | [Shmos 25:38 · Tamid 3:6, 9](docs/SOURCES_CATALOG.md#menorah) |
 | Shulchan | 2 × 1 × 1½ | 0.96 × 0.48 × 0.72 | Frame, gold rim, rings and poles, long axis east–west | [Shmos 25:23–30 · Beis HaBechirah 1:7, 3:12](docs/SOURCES_CATALOG.md#shulchan) |
 | Lechem HaPanim, each | 0.9 × 1 × ⅓ | 0.432 × 0.48 × 0.16 | Two stacks of six U-shaped loaves | [Vayikra 24:5–9 · Menachos 94b · Mishnah Menachos 11:5](docs/SOURCES_CATALOG.md#shulchan) |
-| Four Senifim, each | 0.08 × 0.08 × 2.36 | 0.0384 × 0.0384 × 1.1328 | Forked supports | [Mishnah Menachos 11:6 · Beis HaBechirah 3:13](docs/SOURCES_CATALOG.md#shulchan) |
+| Four Senifim, each | 0.08 × 0.08 × 3.86 | 0.0384 × 0.0384 × 1.8528 | Forked supports standing on the floor beside the table | [Mishnah Menachos 11:6 · Beis HaBechirah 3:13](docs/SOURCES_CATALOG.md#shulchan) |
 | 28 Kanim, each | 1 × 0.06 × 1/15 | 0.48 × 0.0288 × 0.032 | 3 + 3 + 3 + 3 + 2 per stack | [Beis HaBechirah 3:14–15](docs/SOURCES_CATALOG.md#shulchan) |
 | Two Bazichim, each | 0.18 diameter × 0.25 | 0.0864 × 0.12 | Frankincense cups | [Vayikra 24:7 · Temidin UMusafin 5:2–3](docs/SOURCES_CATALOG.md#shulchan) |
 | Mizbeach HaZahav | 1 × 1 × 2 | 0.48 × 0.48 × 0.96 | Four horns, gold rim and coals, 4 amos east of the table and lampstand | [Shmos 30:1–10 · Yoma 33b · Tamid 6:2](docs/SOURCES_CATALOG.md#mizbeach_hazahav) |
@@ -270,7 +270,7 @@ The [station list](src/data/dimensions.ts) has 25 ordinary Kohanim, one Kohen Ga
 | [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#seven-shittos-and-twelve-controls) can show. |
 | [Ephod](docs/SOURCES_CATALOG.md#ephod) | Woven gold threads and two shoham shoulder stones with six names each (Shmos 28:6–14, 39:2–7, Klei HaMikdash 9:5, 9–11). |
 | [Choshen Mishpat](docs/SOURCES_CATALOG.md#choshen_mishpat) | A folded half-amah square (0.24 × 0.24 m), gold settings, chains, rings and blue ties (Shmos 28:15–30, Klei HaMikdash 9:6–8). |
-| [Tzitz](docs/SOURCES_CATALOG.md#tzitz) | The forehead plate is two fingerbreadths wide (0.04 m), with blue ties and the abbreviated one-line inscription קודש לה׳ (Shmos 28:36–38, Shabbos 63b, Klei HaMikdash 9:1–2). |
+| [Tzitz](docs/SOURCES_CATALOG.md#tzitz) | The forehead plate is two fingerbreadths wide (0.04 m), with blue ties and the abbreviated one-line inscription קדש לה׳, spelled without the vav (Shmos 28:36–38, Shabbos 63b, Klei HaMikdash 9:1–2). |
 
 The [twelve stones](docs/SOURCES_CATALOG.md#choshen_mishpat) follow Shmos 28:17–21. Tribe pairings follow Shmos Rabbah 38:9 and Rabbeinu Bachya on Shmos 28:15. The catalog gives Hebrew names and tentative English mineral identifications.
 
@@ -342,22 +342,22 @@ Measured on 16 December 2026 with Vite 8 and three.js 0.187. The sizes will chan
 
 ### What the browser downloads
 
-Every visit loads four scripts, the styles, the fonts in use and the photographs of the materials, and then the people of Har HaBayis. The site opens on the present hour, so an ordinary visit also loads the live calendar, the Avodah scene and its living people. That makes about 652 kB of scripts and styles after compression. On a festival it loads the festival files in place of the Avodah scene, about 778 kB in all. The other files wait until a visitor needs them.
+Every visit loads four scripts, the styles, the fonts in use and the photographs of the materials, and then the people of Har HaBayis. The site opens on the present hour, so an ordinary visit also loads the live calendar, the Avodah scene and its living people. That makes about 655 kB of scripts and styles after compression. On a festival it loads the festival files in place of the Avodah scene, about 781 kB in all. The other files wait until a visitor needs them.
 
 | File | Size | Gzip | Loaded |
 |---|---:|---:|---|
-| `index` | 836 kB | 295 kB | On every visit |
+| `index` | 841 kB | 297 kB | On every visit |
 | `three-vendor` | 679 kB | 170 kB | On every visit |
-| `textures` | 237 kB | 83 kB | On every visit |
+| `textures` | 238 kB | 83 kB | On every visit |
 | `dimensions` | 19 kB | 9 kB | On every visit |
 | Styles | 61 kB | 13 kB | On every visit |
 | `har-habayis` | 45 kB | 19 kB | On every visit, after the rest: everyday life on Har HaBayis |
-| `liveSchedule` | 26 kB | 10 kB | When the site opens on the present hour, for the live calendar |
+| `liveSchedule` | 27 kB | 10 kB | When the site opens on the present hour, for the live calendar |
 | `avodah-3d` | 68 kB | 28 kB | On an ordinary visit, or with the first Avodah scene |
-| `living-avodah` | 62 kB | 25 kB | With the first Avodah or festival scene: the people who walk and serve |
+| `living-avodah` | 65 kB | 26 kB | With the first Avodah or festival scene: the people who walk and serve |
 | `events-data` | 286 kB | 79 kB | On a festival, or with the first festival |
 | `festival-staging` | 196 kB | 75 kB | On a festival, or with the first festival scene |
-| `kohanim` worker | 405 kB | — | When figures need more detail |
+| `kohanim` worker | 406 kB | — | When figures need more detail |
 | `eras` | 181 kB | 72 kB | With the first earlier Sanctuary |
 | `present-day` | 36 kB | 15 kB | With today’s Har HaBayis |
 | `shittos-3d` | 17 kB | 8 kB | With the first change of shittah |

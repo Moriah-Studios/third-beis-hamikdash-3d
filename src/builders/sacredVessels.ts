@@ -499,13 +499,25 @@ export function panels(g: Group, gold: Mat, w: number, h: number, d: number) {
 }
 
 function poles(g: Group, gold: Mat, x: number, y: number, z: number, length: number, radius: number, offset = 0) {
+  poleRings(g, gold, x, y, z, radius);
+  poleRods(g, gold, y, z, length, radius, offset);
+}
+
+/** The four rings fixed to the vessel, `x` from its middle on either side. */
+function poleRings(g: Group, gold: Mat, x: number, y: number, z: number, radius: number) {
   for (const s of sides) {
-    rod(g, gold, [offset - length / 2, y, s * z], [offset + length / 2, y, s * z], radius, radius, 24);
     for (const end of sides) {
       ring(g, gold, [end * x, y, s * z], radius * 1.48, radius * 0.39, 'x');
       oval(g, gold, [end * x, y, s * (z - radius * 1.65)], [radius * 1.2, radius * 1.4, radius]);
-      ring(g, gold, [offset + end * (length / 2 - radius), y, s * z], radius, radius * 0.22, 'x');
     }
+  }
+}
+
+/** The two poles that run through the rings, with the caps on their ends. */
+function poleRods(g: Group, gold: Mat, y: number, z: number, length: number, radius: number, offset = 0) {
+  for (const s of sides) {
+    rod(g, gold, [offset - length / 2, y, s * z], [offset + length / 2, y, s * z], radius, radius, 24);
+    for (const end of sides) ring(g, gold, [offset + end * (length / 2 - radius), y, s * z], radius, radius * 0.22, 'x');
   }
 }
 
@@ -1142,16 +1154,12 @@ function ark(w: Workshop) {
     frame(g, mat, mid(0.12, y), x - i * 0.032, z - i * 0.032, y - 0.12, 0.016);
   }
   panels(g, gold, x, y, z);
-  poles(
-    g,
-    gold,
-    0.61,
-    ARON.poles[0].position[1] - ARON.position[1] + 0.05,
-    Math.abs(ARON.poles[0].position[2]),
-    ARON.poles[0].size[0],
-    0.05,
-    ARON.poles[0].position[0] - ARON.position[0],
-  );
+  // The rings belong to the Aron. The poles are a part of their own, so that an era with a smaller Kodesh HaKodashim
+  // can show them shorter (templeEras.ts). Here they reach east until they press on the Paroches. Yoma 54a.
+  const [pole] = ARON.poles;
+  const poleY = pole.position[1] - ARON.position[1] + 0.05;
+  poleRings(g, gold, 0.61, poleY, Math.abs(pole.position[2]), 0.05);
+  poleRods(section('Aron poles', 'aron_habris', ARON.position), gold, poleY, Math.abs(pole.position[2]), pole.size[0], 0.05, pole.position[0] - ARON.position[0]);
   crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
   const lid = section('Kapores', 'aron_habris', ARON.kapores.position);
   box(lid, gold, [0, hand / 2, 0], ARON.kapores.size, 0.026);
@@ -1567,7 +1575,8 @@ function menorahSteps({ m, section }: Workshop) {
   }
   rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
   scoop(at(stairs, MENORAH.scoop.position), gold, 0.55, 0.22);
-  const kuz = at(stairs, [-97.25, 9.9, 6.69]);
+  // The jug of oil is set down on the second step. Tamid 3:9.
+  const kuz = at(stairs, [-96.75, 9.6, 6.69]);
   turned(
     kuz,
     gold,
@@ -1745,21 +1754,24 @@ function showbread({ m, section }: Workshop) {
   crown(g, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
   poles(g, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
   // Four uprights, forked at each course (Mishnah Menachos 11:6). Every fork ends in two prongs that hold a reed.
+  // They stand on the floor beside the table on a small round foot (Menachos 94b, 97a), and the forks begin above its top.
   const stands = section('Senifim', 'shulchan');
   for (const { position, size } of SHULCHAN.senifim) {
     const stand = at(stands, position);
     const [r, high] = [size[0] / 2, size[1]];
-    const courses = Array.from({ length: 5 }, (_, i) => 1 / 3 + i * 0.4);
+    const top = SHULCHAN.position[1] + h - position[1];
+    const courses = Array.from({ length: 5 }, (_, i) => top + 1 / 3 + i * 0.4);
     mesh(
       stand,
       gold,
       chased(
         [
-          [0, -0.24],
-          [0.04, -0.222],
-          [0.05, -0.19],
-          [0.034, -0.155, 0.4],
-          [r, -0.14],
+          [0, 0],
+          [0.085, 0, 0.4],
+          [0.085, 0.022],
+          [0.06, 0.045],
+          [0.034, 0.09, 0.4],
+          [r, 0.14],
           ...courses.flatMap((y) => [[r, y - 0.215, 0.5], [0.057, y - 0.205], [0.057, y - 0.178], [r, y - 0.168, 0.5]] as const),
           [r, high - 0.12, 0.6],
           [0.054, high - 0.108],
@@ -2017,7 +2029,7 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
     const run = -delta.z;
     const baseRel = foot[1] - a.y;
     const branch = at(g, ramp.foot);
-    // Solid whitewashed masonry ramp resting flush on the Azarah floor (Zevachim 62b; Rambam Beis HaBechirah 2:13).
+    // Solid whitewashed masonry ramp resting flush on the Azarah floor (Zevachim 62b; Rambam Beis HaBechirah 2:14).
     const incline = new THREE.Shape();
     incline
       .moveTo(0, 0)

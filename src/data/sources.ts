@@ -679,7 +679,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     ],
     subDetails: [
       detail('Misgeres and Zer Zahav', [ex('25:24–28', 'Prescribes a handbreadth frame with gold edging, rings and poles.')]),
-      detail('Four Senifim', [cite('Mishnah Menachos', '11:6', 'Specifies forked gold supports, two for each stack.')]),
+      detail('Four Senifim', [cite('Mishnah Menachos', '11:6', 'Specifies forked gold supports, two for each stack.'), bavli('Menachos', '97a', 'They stand on the ground beside the table. The model stands them on the floor.')]),
       detail('28 Kanim · hollow half-tubes', [house('3:14–15', 'Fourteen per stack, distributed 3 + 3 + 3 + 3 + 2 across the five gaps.')]),
       detail('Twelve folded loaves', [cite('Mishnah Menachos', '11:5', 'Gives the ten-by-five-handbreadth measure before folding.'), bavli('Menachos', '94b', 'Debates box-like and boat-like forms. This model selects the open U profile.'), daily('5:9', 'Describes folding the projecting ends.')], 'Flat 0.8 × 0.4 m. Model folded envelope 0.432 × 0.48 × 0.16 m'),
       detail('Two Bazichei Levonah', [daily('5:2–3', 'Requires paired frankincense cups with the two arrangements.')]),
@@ -850,7 +850,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       detail('Me’il · robe', [ex('28:31–35', 'Prescribes blue wool with gold bells and coloured pomegranates.')]),
       detail('Ephod · back garment', [ex('28:6–14', 'Sets two shoham stones on the shoulders, with six tribal names on each.')]),
       detail('Choshen Mishpat · breastplate', [ex('28:15–30', 'Specifies the folded square, stones and fastenings over the heart.')]),
-      detail('Tzitz · forehead plate', [ex('28:36–38', 'Specifies pure gold, an engraved dedication and a blue cord. The display reads קודש לה׳.')]),
+      detail('Tzitz · forehead plate', [ex('28:36–38', 'Specifies pure gold, an engraved dedication and a blue cord. The display reads קדש לה׳, written without the vav as in the verse.')]),
     ],
     reconciliation: 'Vayikra 16:4 describes the separate linen service. Here the tunic shows above and below the robe, and the breeches are a wardrobe designation under the tunic.',
   },
@@ -884,7 +884,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'tzitz', category: 'garments', titleEn: 'Tzitz · gold forehead plate', titleHe: 'ציץ נזר הקודש',
     focusAmos: view([-95.6, 12.65, 0.1], [-93.97, 12.53, 0], 21),
     dimension: '2 etzbaos · 1/12 amah · 0.04 m nominal width',
-    summary: 'Blue ties secure a curved gold plate. Its one-line inscription reads קודש לה׳ using an abbreviated Divine Name.',
+    summary: 'Blue ties secure a curved gold plate. Its one-line inscription reads קדש לה׳ (spelled without the vav, Shmos 28:36; Rambam, Hilchos Klei HaMikdash 9:1) using an abbreviated Divine Name.',
     citations: [
       ex('28:36–38', 'Specifies gold, the dedication, forehead placement and techeiles fastening.'),
       bavli('Shabbos', '63b', 'Records two fingerbreadths, a two-line layout and an eyewitness account of one line.'),
@@ -1528,8 +1528,10 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       point(['Four Senifim with forked heads', 'ארבעה סניפים מפוצלים בראשיהם'], [
         gMenachos('94b', 'The Senifim stand on the table if the loaf is like a ship and on the floor if it is like a box.',
           'לדברי האומר ספינה רוקדת הסניפים מונחים על השולחן, ולדברי האומר תיבה פרוצה על גבי קרקע.'),
+        gMenachos('97a', 'The Senifim rest on the ground beside the table and rise past it to hold the stacks.',
+          'הסניפים מונחים על גבי קרקע בצד השולחן ועולים למעלה ממנו לתמוך בסדרים.'),
         habechirah('3:13', 'Two Senifim support each stack.', 'שני סניפים לכל סדר.'),
-      ], ['On the table in the model', 'בדגם הם עומדים על השולחן']),
+      ], ['On the floor beside the table in the model', 'בדגם הם עומדים על גבי קרקע בצד השולחן']),
       point(['Twenty-eight split Kanim', 'עשרים ושמונה קנים'], [
         gMenachos('97a', 'Four loaves need three Kanim each. The top loaf needs two, and the lowest lies on the table itself.',
           'ארבע חלות צריכות שלושה שלושה קנים. העליונה צריכה שניים, והתחתונה מונחת על טהרו של שולחן.'),
@@ -1545,8 +1547,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       ]),
     ],
     reconciliation: [
-      'The Gemara ties the place of the Senifim to the shape of the loaf. The model joins the open box to Senifim that stand on the table, so that both can be seen.',
-      'בגמרא מקום הסניפים תלוי בצורת הלחם. בדגם חוברו תיבה פרוצה וסניפים העומדים על השולחן, כדי ששניהם ייראו.',
+      'The Gemara ties the place of the Senifim to the shape of the loaf. The model follows the open box, so its Senifim stand on the floor beside the table.',
+      'בגמרא מקום הסניפים תלוי בצורת הלחם. הדגם הולך אחר תיבה פרוצה, ולכן הסניפים עומדים בו על גבי קרקע בצד השולחן.',
     ],
     certainty: ['locked', 'The number of the parts is explicit. The shape of the loaf follows Rabbi Chanina in a dispute with Rabbi Yochanan.',
       'מניין החלקים מפורש. צורת החלה הולכת אחר רבי חנינא במחלוקתו עם רבי יוחנן.'],

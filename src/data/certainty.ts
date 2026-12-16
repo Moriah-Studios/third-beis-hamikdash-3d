@@ -152,7 +152,7 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
     'שלוש מעלות של חצי אמה נותנות לדוכן גובה של אמה וחצי. החלוקה לשני אגפים נועדה להמחשה.'),
   ulam_steps: badge('locked',
     'The Greek reading gives ten steps. Rashi cites the twelve of Middos. The counts yield different floor levels.',
-    'בתרגום השבעים עשר מעלות וברש״י שתים עשרה כמובא במידות. גובה הרצפה תלוי במניין הנבחר.'),
+    'בתרגום היווני עשר מעלות וברש״י שתים עשרה כמובא במידות. גובה הרצפה תלוי במניין הנבחר.'),
   sanctuary_facade: badge('locked',
     'The model adopts the 100-amah height from Middos for the future façade. The vision gives its breadth.',
     'לדגם הבית העתידי נבחר גובה מאה אמה על פי מסכת מידות. בחזון מפורש רוחב החזית.'),

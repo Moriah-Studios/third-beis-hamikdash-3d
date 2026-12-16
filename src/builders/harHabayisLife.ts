@@ -31,6 +31,12 @@ export interface HarHabayisLifeController {
   setEra(era: TempleEraId): void;
   /** Twilight shows the watch of the night. Every other hour shows the day. */
   setTimeOfDay(preset: TimeOfDay): void;
+  /**
+   * Shabbos and Yom Tov: hide only the stations marked `weekdayOnly` (courts, donations, wood-worm inspection,
+   * and the offerings of the Nazir, the Metzora and the Sotah). Pilgrims, Torah study, the Sanhedrin at the Cheil
+   * and the 24-post watch stay.
+   */
+  setHolyDay(holyDay: boolean): void;
   setVisible(visible: boolean): void;
   /** Set everyone for one moment, in seconds. The same time always gives the same picture. */
   update(elapsed: number): void;
@@ -2023,12 +2029,12 @@ function holdTorch(m: Matrix, pole: number, { flame, glow }: Torch, t: number, s
   upright(m('glow'), glow, out, 0, size, 1);
 }
 
-function makeStage(era: TempleEraId, night: boolean, m: Matrix): Stage {
+function makeStage(era: TempleEraId, night: boolean, holyDay: boolean, m: Matrix): Stage {
   const stage = new Stage();
   const plan = PLANS[era];
   const here = (id: HarHabayisStationId): boolean => {
-    const { eras, schedule } = HAR_HABAYIS_STATIONS.find((s) => s.id === id)!;
-    return eras.includes(era) && (!night || schedule === 'always');
+    const { eras, schedule, weekdayOnly } = HAR_HABAYIS_STATIONS.find((s) => s.id === id)!;
+    return eras.includes(era) && (!night || schedule === 'always') && !(holyDay && weekdayOnly);
   };
   if (here('har_hakafah_pilgrims')) hakafah(stage, plan);
   if (here('har_sanhedrin_71')) sanhedrin(stage, plan);
@@ -2059,7 +2065,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const layers = new Map<LayerName, THREE.InstancedMesh>();
   const matrices = new Map<LayerName, Matrices>();
   const m: Matrix = (name) => matrices.get(name)!;
-  const stages = new Map<string, Stage>(ERAS.flatMap((id) => [false, true].map((dark) => [`${id}:${dark}`, makeStage(id, dark, m)] as const)));
+  // Every era by day and by night, on a weekday and on Shabbos or Yom Tov. A holy-day stage holds a subset of the weekday one.
+  const stageKey = (id: TempleEraId, dark: boolean, holy: boolean): string => `${id}:${dark}:${holy}`;
+  const stages = new Map<string, Stage>(
+    ERAS.flatMap((id) => [false, true].flatMap((dark) => [false, true].map((holy) => [stageKey(id, dark, holy), makeStage(id, dark, holy, m)] as const))),
+  );
 
   // --- The shared parts -------------------------------------------------------------------------
   const own = makeMaterials();
@@ -2134,14 +2144,15 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   // --- State ------------------------------------------------------------------------------------
   let era: TempleEraId = 'bayis_shlishi';
   let night = false;
+  let holyDay = false;
   let time = 0;
   let disposed = false;
-  let stage = stages.get(`${era}:${night}`)!;
+  let stage = stages.get(stageKey(era, night, holyDay))!;
   /** The matrices that move, with the number of them that this stage uses. The others have room for a larger one. */
   const moving: { readonly attribute: THREE.InstancedBufferAttribute; readonly activeCount: number }[] = [];
 
   const show = (): void => {
-    stage = stages.get(`${era}:${night}`)!;
+    stage = stages.get(stageKey(era, night, holyDay))!;
     moving.length = 0;
     for (const [name, mesh] of layers) {
       const count = stage.countOf(name);
@@ -2297,6 +2308,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       const dark = preset === 'twilight';
       if (dark === night || disposed) return;
       night = dark;
+      show();
+    },
+    setHolyDay(next) {
+      if (next === holyDay || disposed) return;
+      holyDay = next;
       show();
     },
     setVisible(visible) {

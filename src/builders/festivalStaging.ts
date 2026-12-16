@@ -24,7 +24,7 @@ import { FESTIVAL_SITES, getEventForEra } from '../data/events';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import { GLSL_NOISE, createAltarFireSystem, createPropheticWaterMaterial } from '../materials/shaders';
+import { GLSL_BILLBOARD, GLSL_NOISE, createAltarFireSystem, createPropheticWaterMaterial } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
@@ -411,12 +411,13 @@ function createFlameMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
       attribute vec3 aFlame;
       varying vec2 vPlace;
       varying vec3 vFlame;
+      ${GLSL_BILLBOARD}
       void main() {
         mat4 toWorld = modelMatrix * instanceMatrix;
         vec3 centre = toWorld[3].xyz;
         float size = length(toWorld[1].xyz);
-        vec3 toEye = normalize(cameraPosition - centre);
-        vec3 right = normalize(vec3(toEye.z, 0.0, -toEye.x) + vec3(1e-5, 0.0, 0.0));
+        vec3 toEye, right;
+        tbBillboard(cameraPosition - centre, toEye, right);
         // Lean a little towards an eye that looks from above, so that the glow stays round.
         vec3 up = normalize(vec3(0.0, 1.0, 0.0) - toEye * toEye.y * 0.7);
         vPlace = position.xy;
@@ -3609,9 +3610,9 @@ function createSoundMaterial({ uTime }: Clock, round: number, life: number): THR
         float g1 = (r - 0.86) / wide;
         float g2 = (r - 0.80) / (wide * 4.0);
         float line = exp(-g1 * g1) + 0.34 * exp(-g2 * g2) * step(r, 0.9);
-        float a = atan(vPlace.y, vPlace.x);
+        float a = r > 0.0 ? atan(vPlace.y, vPlace.x) : 0.0;
         float shimmer = 0.62 + 0.76 * tbNoise2(vec2(a * 3.0 + vAge * 5.0, uTime * 1.3));
-        float life = smoothstep(0.0, 0.08, vAge) * pow(1.0 - vAge, 1.25);
+        float life = smoothstep(0.0, 0.08, vAge) * pow(max(1.0 - vAge, 0.0), 1.25);
         float k = line * shimmer * life;
         gl_FragColor = vec4(vTint * k * 1.25, clamp(k * 0.5, 0.0, 1.0));
         ${LIGHT_OUTPUT}
@@ -5997,13 +5998,13 @@ function createCloudMaterial({ uTime }: Clock, sky: Kit['sky'], pace: number, al
       attribute vec2 aPuff;
       varying vec2 vPlace;
       varying vec3 vPuff, vRight, vUp, vEye;
+      ${GLSL_BILLBOARD}
       void main() {
         float age = fract(uTime * uLook.x + aDrift.w);
         float scale = length(modelMatrix[1].xyz);
         vec3 centre = (modelMatrix * vec4(instanceMatrix[3].xyz + aDrift.xyz * age, 1.0)).xyz;
         float size = aPuff.x * scale * (0.74 + 0.52 * age);
-        vEye = normalize(cameraPosition - centre);
-        vRight = normalize(vec3(vEye.z, 0.0, -vEye.x) + vec3(1e-5, 0.0, 0.0));
+        tbBillboard(cameraPosition - centre, vEye, vRight);
         vUp = cross(vEye, vRight);
         vPlace = position.xy;
         vPuff = vec3(age, aDrift.w, aPuff.y);

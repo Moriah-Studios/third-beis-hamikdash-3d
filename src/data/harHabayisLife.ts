@@ -28,6 +28,12 @@ export type StationSchedule = 'daytime' | 'always' | 'night_accent';
 export interface HarHabayisStationSpec {
   readonly id: HarHabayisStationId;
   readonly schedule: StationSchedule;
+  /**
+   * Weekday business only: courts sitting in judgment, donations, wood-worm inspection, and the private offerings
+   * of the Nazir, the Metzora and the Sotah. On Shabbos and Yom Tov these stations are hidden, while pilgrims,
+   * Torah study, the Sanhedrin gathered at the Cheil, and the 24-post watch stay (`HarHabayisLifeController.setHolyDay`).
+   */
+  readonly weekdayOnly?: true;
   /** Anchor point on the Third Beis HaMikdash platform, in amos. */
   readonly anchorAmos: readonly [number, number, number];
   /** Eras where this activity is staged (adapted to each era's layout). */
@@ -65,12 +71,12 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       titleEn: 'Circumambulation of Har HaBayis & Comforting Mourners',
       dimension: 'Outer Court walkway · Counterclockwise (to the right)',
       summary:
-        'All who entered Har HaBayis walked counterclockwise to the right and exited to the left — except a mourner or one under a ban (Menudeh), who walked to the left so that passing visitors would stop and ask what befell him. They blessed the mourner: "May He Who dwells in this House comfort you." They blessed the Menudeh: "May He put it into your heart to listen to the words of your colleagues so they bring you near."',
+        'All who entered Har HaBayis walked counterclockwise to the right and exited to the left — except a mourner or one under a ban (Menudeh), who walked to the left so that passing visitors would stop and ask what befell him. They blessed the mourner: "May He Who dwells in this House comfort you." They blessed the Menudeh: "May He Who dwells in this House put it into their hearts to bring you near."',
       citations: [
         {
           work: 'Mishnah Middos',
           ref: '2:2',
-          note: 'All who enter Har HaBayis enter to the right, go around, and leave to the left, except one to whom something happened, who walks to the left. The blessing of the Menudeh follows the words of Rabbi Yosi.',
+          note: 'All who enter Har HaBayis enter to the right, go around, and leave to the left, except one to whom something happened, who walks to the left. The blessing of the Menudeh follows Rabbi Yosi, as the Rambam rules.',
         },
         {
           work: 'Rambam, Hilchos Beis HaBechirah',
@@ -82,12 +88,12 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       hebrew: {
         dimension: 'שביל החצר החיצונה · הקפה לימין',
         summary:
-          'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, חוץ ממי שאירעו דבר — אבל או מנודה — שמקיף לשמאל כדי שהעוברים ישאלו לשלומו ויברכוהו. לאבל אומרים: השוכן בבית הזה ינחמך. ולמנודה אומרים: השוכן בבית הזה יתן בלבך ותשמע לדברי חבריך ויקרבוך.',
+          'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, חוץ ממי שאירעו דבר — אבל או מנודה — שמקיף לשמאל כדי שהעוברים ישאלו לשלומו ויברכוהו. לאבל אומרים: השוכן בבית הזה ינחמך. ולמנודה אומרים: השוכן בבית הזה יתן בלבם ויקרבוך.',
         citations: [
           {
             work: 'משנה מדות',
             ref: 'ב:ב',
-            note: 'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, והאבל והמנודה מקיפים לשמאל. ברכת המנודה היא כדברי רבי יוסי.',
+            note: 'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, והאבל והמנודה מקיפים לשמאל. ברכת המנודה כדברי רבי יוסי, וכן פסק הרמב״ם.',
           },
           {
             work: 'רמב״ם, הלכות בית הבחירה',
@@ -156,6 +162,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
   {
     id: 'har_courts_23',
     schedule: 'daytime',
+    weekdayOnly: true,
     anchorAmos: [205.5, 0.1, -28],
     eras: BUILT_TEMPLES,
     source: {
@@ -201,6 +208,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
   {
     id: 'har_thirteen_shofaros',
     schedule: 'daytime',
+    weekdayOnly: true,
     anchorAmos: [156, 0, -46],
     eras: BUILT_TEMPLES,
     source: {
@@ -256,6 +264,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
   {
     id: 'har_wood_chamber',
     schedule: 'daytime',
+    weekdayOnly: true,
     anchorAmos: [78, 0, -74],
     eras: BUILT_TEMPLES,
     source: {
@@ -311,6 +320,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
   {
     id: 'har_nazir_chamber',
     schedule: 'daytime',
+    weekdayOnly: true,
     anchorAmos: [78, 0, 74],
     eras: BUILT_TEMPLES,
     source: {
@@ -318,9 +328,9 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       category: 'avodah',
       titleHe: 'לשכת הנזירים · בישול השלמים ושילוח השיער',
       titleEn: 'Nazirite Chamber — Boiling the Shelamim & Shaving',
-      dimension: 'Southeast court chamber · Hearth & bronze cauldron',
+      dimension: 'Southeast court chamber · Hearth & cauldron',
       summary:
-        'Upon completing their vow, Nazirites gathered in Lishkas HaNezirim, cooked their peace-offering ram in bronze cauldrons over open hearths, shaved their consecrated hair, and cast it into the fire beneath the pot.',
+        'Upon completing their vow, Nazirites gathered in Lishkas HaNezirim, cooked their peace-offering ram in cauldrons over open hearths, shaved their consecrated hair, and cast it into the fire beneath the pot.',
       citations: [
         {
           work: 'Mishnah Middos',
@@ -335,9 +345,9 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       ],
       focusAmos: { pos: [84, 8, 87], target: [78, 2.2, 74], fov: 44 },
       hebrew: {
-        dimension: 'לשכת הנזירים · כירה ודוד נחושת',
+        dimension: 'לשכת הנזירים · כירה ודוד',
         summary:
-          'במלאת ימי נזירותם באו הנזירים ללשכת הנזירים, בישלו שם את איל השלמים בדוד נחושת, גילחו את ראש נזרם ושילחו את השיער אל האש שתחת הדוד.',
+          'במלאת ימי נזירותם באו הנזירים ללשכת הנזירים, בישלו שם את איל השלמים בדודים, גילחו את ראש נזרם ושילחו את השיער אל האש שתחת הדוד.',
         citations: [
           {
             work: 'משנה מדות',
@@ -356,6 +366,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
   {
     id: 'har_metzora_nikanor',
     schedule: 'daytime',
+    weekdayOnly: true,
     anchorAmos: [50.4, 4, -3],
     eras: ALL_SIX_ERAS,
     source: {
@@ -401,6 +412,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
   {
     id: 'har_sotah_kinnim',
     schedule: 'daytime',
+    weekdayOnly: true,
     anchorAmos: [58, 4, -2.9],
     eras: ALL_SIX_ERAS,
     source: {
@@ -430,7 +442,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
         {
           work: 'Mishnah Kinnim',
           ref: '1:1',
-          note: 'Daily pairs of turtledoves and pigeons brought by new mothers and others for Olah and Chatas.',
+          note: 'Pairs of turtledoves and young pigeons brought by new mothers and others, one for a Chatas and one for an Olah. The blood of the bird Chatas is applied below the red line of the altar, and that of the bird Olah above it.',
         },
       ],
       focusAmos: { pos: [67, 9, 1.8], target: [54.5, 5.4, -2], fov: 46 },
@@ -457,7 +469,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
           {
             work: 'משנה קינים',
             ref: 'א:א',
-            note: 'קיני תורים ובני יונה המובאים מדי יום לעולה ולחטאת.',
+            note: 'קיני תורים ובני יונה, אחד לחטאת ואחד לעולה. חטאת העוף נעשית למטה מחוט הסיקרא ועולת העוף נעשית למעלה ממנו.',
           },
         ],
       },

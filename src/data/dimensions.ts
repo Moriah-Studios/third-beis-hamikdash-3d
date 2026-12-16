@@ -297,7 +297,8 @@ export const ARON = {
   core: 'acacia',
   kapores: item(pt(-124, shtiyahTop + 1.5, 0), pt(1.5, t(1), 2.5), 'gold', 'Shemos 25:17 • Sukkah 5a'),
   cheruvim: signs.map((s) => item(pt(-124, shtiyahTop + 1.5 + t(1), s * 0.93), pt(0.8, 1.5, 0.55), 'gold', arkSource)),
-  poles: signs.map((s) => item(pt(-123, shtiyahTop + 0.5, s * 1.32), pt(6, 0.1, 0.1), 'gold', arkSource)),
+  // The poles reach east from behind the Aron until they press on the Paroches, clear of the Cheruvim and the jars. Yoma 54a.
+  poles: signs.map((s) => item(pt(-119.75, shtiyahTop + 0.5, s * 1.32), pt(10.5, 0.1, 0.1), 'gold', 'Shemos 25:13–15 • Yoma 54a • Beis HaBechirah 4:1')),
   luchos: signs.map((s) => item(pt(-124.12, shtiyahTop + 0.12, s * 0.5), pt(1, 0.5, 1), 'limestone', 'Bava Basra 14a')),
   seferTorah: item(pt(-123.45, shtiyahTop + 0.12, 0), pt(0.3, 0.3, 1.15), 'linen', 'Devarim 31:26 • Bava Basra 14a'),
   tzintzenesHaMan: item(pt(-124, 9, 2.6), pt(0.6, 0.95, 0.6), 'gold', 'Shemos 16:33 • Yoma 52b'),
@@ -336,12 +337,15 @@ export const MENORAH = {
   scoop: item(pt(-97.25, 9.9, 7.25), pt(0.22, 0.09, 0.55), 'gold', 'Shemos 25:38 • Tamid 3:9'),
 } as const
 const tableSource = 'Shemos 25:23–30 • Vayikra 24:5–9 • Menachos 11 • Beis HaBechirah 3:12–16'
+/** The floor of the Heichal under the Shulchan, and the height of its top above it. */
+const [shulchanFloor, shulchanHeight] = [9, 1.5]
 export const SHULCHAN = {
-  ...item(pt(-99, 9, -7.5), pt(2, 1.5, 1), 'gold', tableSource),
+  ...item(pt(-99, shulchanFloor, -7.5), pt(2, shulchanHeight, 1), 'gold', tableSource),
   core: 'acacia',
+  // The Senifim stand on the floor beside the long sides of the table and rise past its top to hold the stacks (Menachos 94b, 97a).
   senifim: signs.flatMap((i) =>
     signs.map((j) =>
-      item(pt(-99 + i * 0.55, 10.5, -7.5 + j * 0.55), pt(0.08, 2.36, 0.08), 'gold', tableSource),
+      item(pt(-99 + i * 0.55, shulchanFloor, -7.5 + j * 0.55), pt(0.08, shulchanHeight + 2.36, 0.08), 'gold', 'Menachos 94b, 97a • Beis HaBechirah 3:13'),
     ),
   ),
   loaves: signs.flatMap((s) =>
@@ -393,7 +397,7 @@ export const KEVESH = {
     [15 + rampGap, 4],
   ],
   sideRamps: [
-    // Two 1-amah-wide auxiliary masonry ramps (Zevachim 62b; Rambam Beis HaBechirah 2:13):
+    // Two 1-amah-wide auxiliary masonry ramps (Zevachim 62b; Rambam Beis HaBechirah 2:14):
     // west ramp branches near Yesod level to the SW Yesod; east ramp branches higher to the SE Sovev.
     { to: 'yesod', foot: pt(-8.5, rampY(43.2), 43.2), head: pt(-15.5, 4 + t(5), 16 + rampGap), width: 1 },
     { to: 'sovev', foot: pt(8.5, rampY(30), 30), head: pt(12.5, 4 + t(35), 15 + rampGap), width: 1 },
@@ -573,7 +577,8 @@ export const KOHANIM_STATIONS: readonly Station[] = [
   station('embers', pt(-5, altarTop, 8), west, 'altar_fire'),
   station('watch-fire', pt(-7, altarTop, -10), south, 'altar_fire'),
   ...series(4, (i) =>
-    station('ramp-' + i, pt(i % 2 ? 3 : -3, rampY(19 + i * 7), 19 + i * 7), north, 'ascending_ramp'),
+    // They go up on the east side and come down on the west, so those on the east face north and those on the west face south. Zevachim 62b.
+    station('ramp-' + i, pt(i % 2 ? 3 : -3, rampY(19 + i * 7), 19 + i * 7), i % 2 ? north : south, 'ascending_ramp'),
   ),
   ...signs.flatMap((s) => [
     station('silver-' + s, pt(31.5, 4, s * 10), west, 'trumpet_blowing'),
