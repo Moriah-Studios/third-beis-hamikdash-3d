@@ -212,6 +212,193 @@ function writeShittah(options: ShittahOptions): string {
 
 type Temple = Required<Omit<TempleAppApi, 'ready'>>;
 
+type LoaderOptionId = 'live' | 'oleh_regel' | 'existing_platform' | 'pilgrims_ascent' | 'kohen_payis' | 'explore';
+
+interface LoaderOptionSpec {
+  readonly id: LoaderOptionId;
+  readonly isPlay?: boolean;
+  readonly en: { readonly title: string; readonly badge: string; readonly sub: string };
+  readonly he: { readonly title: string; readonly badge: string; readonly sub: string };
+}
+
+const LOADER_OPTIONS: readonly LoaderOptionSpec[] = [
+  {
+    id: 'live',
+    en: {
+      title: 'Happening Right Now',
+      badge: 'Live Clock',
+      sub: 'Jump to the exact Avodah or Yom Tov taking place at this hour in your time zone',
+    },
+    he: {
+      title: 'עכשיו בבית המקדש',
+      badge: 'בשידור חי',
+      sub: 'צפייה בעבודה או במועד המתקיימים בדיוק בשעה זו לפי השעון והלוח העברי',
+    },
+  },
+  {
+    id: 'oleh_regel',
+    isPlay: true,
+    en: {
+      title: 'Play: Oleh Regel on Pesach',
+      badge: 'Interactive',
+      sub: 'Acquire your Korban Pesach, ascend Sha’arei Chuldah, buy Nesachim seals & enter the Azarah',
+    },
+    he: {
+      title: 'מסלול חוויה: עולה רגל בפסח',
+      badge: 'אינטראקטיבי',
+      sub: 'בחירת קרבן פסח תמים, עלייה בשערי חולדה, חותמות נסכים והקרבה בעזרה',
+    },
+  },
+  {
+    id: 'existing_platform',
+    en: {
+      title: 'Built on Today’s Platform',
+      badge: 'What Will Be',
+      sub: 'See how the Third Beis HaMikdash fits inside today’s Kotel, Huldah Steps & Herodian walls',
+    },
+    he: {
+      title: 'על הר הבית הקיים היום',
+      badge: 'העתיד לבוא',
+      sub: 'כיצד משתלב בית המקדש השלישי בתוך הכותל המערבי, שערי חולדה וכתלי התמך הקיימים',
+    },
+  },
+  {
+    id: 'pilgrims_ascent',
+    en: {
+      title: 'Pilgrim’s Ascent',
+      badge: '1.65 m Eye Level',
+      sub: 'Climb at human eye level from the valley floor up into the shadow of the 100-amah Heichal',
+    },
+    he: {
+      title: 'עליית עולה הרגל',
+      badge: 'בגובה העין',
+      sub: 'עלייה בגובה אדם מן הגיא אל תוך הר הבית ומבט מעלה אל ההיכל שגובהו מאה אמה',
+    },
+  },
+  {
+    id: 'kohen_payis',
+    isPlay: true,
+    en: {
+      title: 'Play: Kohen on Watch',
+      badge: 'Interactive',
+      sub: 'Wash at the Kiyor, win the Morning Payis lottery & offer Ketores in the gilded Heichal',
+    },
+    he: {
+      title: 'מסלול חוויה: כהן במשמר',
+      badge: 'אינטראקטיבי',
+      sub: 'קידוש ידיים ורגליים בכיור, זכייה בפיס השחרי והקטרת הקטורת בהיכל הזהב',
+    },
+  },
+  {
+    id: 'explore',
+    en: {
+      title: 'Free Explore & Walk',
+      badge: 'All 6 Eras',
+      sub: 'Roam freely across all six sanctuaries, walk the courtyards & click anything for Torah sources',
+    },
+    he: {
+      title: 'סיור חופשי והליכה',
+      badge: 'שש תקופות',
+      sub: 'שיטוט חופשי בכל שש תקופות המקדש, הליכה בעזרות ולחיצה על כל פרט למקורותיו',
+    },
+  },
+];
+
+let pendingStartOption: LoaderOptionId | null = null;
+let sceneLoadedForPicker = false;
+let launchStartOption: ((id: LoaderOptionId | 'default') => void) | null = null;
+let syncLoaderLanguage: ((next: Lang) => void) | null = null;
+
+const bypassLoaderPicker = deterministic
+  || startHud === 'hidden'
+  || params.has('event')
+  || params.has('seq')
+  || params.has('at')
+  || params.has('today')
+  || params.has('existingPlatform')
+  || params.has('era')
+  || params.has('t')
+  || params.has('walk');
+
+function renderLoaderOptions(): void {
+  const box = document.getElementById('loader-options');
+  const actionsEl = document.getElementById('loader-actions');
+  if (!box || !actionsEl || bypassLoaderPicker) return;
+  const isHe = lang === 'he';
+  box.hidden = false;
+  const heading = isHe ? 'בחר כיצד להתחיל (ניתן לבחור כבר בזמן הטעינה)' : 'Choose how to begin (pick now while loading)';
+  const switchLabel = isHe ? 'אנגלית' : 'עברית';
+  box.innerHTML = `
+    <div class="loader-heading">
+      <span class="loader-heading-label">${heading}</span>
+      <button type="button" class="loader-lang-btn" data-loader-lang="${isHe ? 'en' : 'he'}">${switchLabel}</button>
+    </div>
+    ${LOADER_OPTIONS.map((opt) => {
+      const copy = opt[lang];
+      const pressed = pendingStartOption === opt.id;
+      return `
+        <button type="button" class="loader-opt${opt.isPlay ? ' is-play' : ''}" data-loader-opt="${opt.id}" aria-pressed="${pressed}">
+          <span class="loader-opt-top">
+            <span class="loader-opt-title">${copy.title}</span>
+            <span class="loader-opt-badge">${copy.badge}</span>
+          </span>
+          <span class="loader-opt-sub">${copy.sub}</span>
+        </button>`;
+    }).join('')}
+  `;
+  actionsEl.hidden = !sceneLoadedForPicker;
+  if (sceneLoadedForPicker) {
+    const enterText = isHe ? 'כניסה לבית המקדש' : 'Enter the Beis HaMikdash';
+    actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter>${enterText}</button>`;
+  }
+}
+
+function initLoaderPicker(): void {
+  if (bypassLoaderPicker) return;
+  renderLoaderOptions();
+  const loader = document.getElementById('loader');
+  if (!loader) return;
+  loader.addEventListener('click', (ev) => {
+    const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
+    if (!btn) return;
+    if (btn.dataset.loaderLang) {
+      const next = btn.dataset.loaderLang as Lang;
+      lang = next;
+      labelPage();
+      try { window.localStorage.setItem(LANGUAGE_KEY, next); } catch { /* ignore */ }
+      syncLoaderLanguage?.(next);
+      renderLoaderOptions();
+      if (sceneLoadedForPicker) {
+        status(next === 'he' ? 'מוכן — בחר כיצד להתחיל' : 'Ready — choose how to begin');
+      } else if (pendingStartOption) {
+        status(next === 'he' ? 'נבחר — ייפתח מיד עם סיום הטעינה…' : 'Selected — launching as soon as ready…');
+      }
+      return;
+    }
+    if ('loaderEnter' in btn.dataset && sceneLoadedForPicker) {
+      launchStartOption?.('default');
+      return;
+    }
+    const optId = btn.dataset.loaderOpt as LoaderOptionId | undefined;
+    if (!optId) return;
+    pendingStartOption = optId;
+    if (sceneLoadedForPicker) {
+      launchStartOption?.(optId);
+    } else {
+      renderLoaderOptions();
+      status(lang === 'he' ? 'נבחר — ייפתח מיד עם סיום הטעינה…' : 'Selected — launching as soon as ready…');
+    }
+  });
+  window.addEventListener('keydown', (ev) => {
+    if (!sceneLoadedForPicker || document.body.classList.contains('is-ready')) return;
+    if (ev.key === 'Enter' || ev.key === 'Escape') {
+      ev.preventDefault();
+      launchStartOption?.(pendingStartOption ?? 'default');
+    }
+  });
+}
+initLoaderPicker();
+
 function status(message: string): void {
   const node = document.getElementById('loader-status');
   if (node) node.textContent = message;
@@ -1309,7 +1496,37 @@ async function boot(): Promise<Temple> {
   started = true;
   settle();
   draw(deterministic);
-  document.body.classList.add('is-ready');
+  syncLoaderLanguage = (next) => setLanguage(next);
+  const enterExperience = (choice: LoaderOptionId | 'default'): void => {
+    document.body.classList.remove('is-loaded');
+    document.body.classList.add('is-ready');
+    if (choice === 'live') {
+      goLive();
+    } else if (choice === 'oleh_regel') {
+      startPlaythrough('oleh_regel_pesach');
+    } else if (choice === 'existing_platform') {
+      playAweMoment('third_on_existing_platform');
+    } else if (choice === 'pilgrims_ascent') {
+      playAweMoment('pilgrims_ascent');
+    } else if (choice === 'kohen_payis') {
+      startPlaythrough('kohen_morning_payis');
+    } else if (choice === 'explore') {
+      leaveSequence();
+      film.pause();
+      hud.sync();
+    }
+  };
+  launchStartOption = enterExperience;
+  if (bypassLoaderPicker) {
+    document.body.classList.add('is-ready');
+  } else if (pendingStartOption) {
+    enterExperience(pendingStartOption);
+  } else {
+    sceneLoadedForPicker = true;
+    document.body.classList.add('is-loaded');
+    status(lang === 'he' ? 'מוכן — בחר כיצד להתחיל' : 'Ready — choose how to begin');
+    renderLoaderOptions();
+  }
   if (!deterministic) requestAnimationFrame(() => syncCity(true));
 
   if (!deterministic) {
@@ -1321,7 +1538,7 @@ async function boot(): Promise<Temple> {
     let idleSince = 0;
     let lastDraw = 0;
     engine.renderer.setAnimationLoop((now: number) => {
-      if (document.hidden && !vr?.isPresenting) {
+      if ((document.hidden || !document.body.classList.contains('is-ready')) && !vr?.isPresenting) {
         last = now;
         return;
       }
