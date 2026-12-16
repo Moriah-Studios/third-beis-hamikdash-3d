@@ -1958,7 +1958,7 @@ function block(kit: Kit, [x0, x1, z0, z1]: Rect, y0: number, y1: number, o: Bloc
 // Har HaBayis: foundation and outer wall
 // ---------------------------------------------------------------------------
 
-const LARGE_COURSES = [7.2, 7.2] as const; // the same course height as the retaining walls below
+const LARGE_COURSES = [16.0, 10.4] as const; // monumental retaining courses
 
 function buildMount(kit: Kit): void {
   kit.about('har_habayis', () => {

@@ -66,6 +66,7 @@ export interface DetailedHumanRig {
 type RGB = readonly [number, number, number];
 const TAU = Math.PI * 2;
 const TORSO_PIVOT_Y = 0.82; // Matches existing walk/idle animation pivot in playthroughWorld & storyStage
+const SEATED_TORSO_Y = 0.54; // Seated hip/torso pivot above plinth so shoulders & elbows match Shiloh throne
 const SHOULDER_X = MAN.shoulder[0]; // 0.158 m
 const SHOULDER_Y = MAN.shoulder[1] - TORSO_PIVOT_Y; // 0.542 m above torso pivot
 const SHOULDER_Z = MAN.shoulder[2]; // -0.006 m
@@ -337,6 +338,149 @@ function buildTrouserLegGeo(color: RGB): THREE.BufferGeometry {
   return s.build();
 }
 
+interface SeatedStation {
+  u: number;
+  py: number;
+  pz: number;
+  pitch: number;
+  rx: number;
+  rFront: number;
+  rBack: number;
+}
+
+const SEATED_STATIONS: readonly SeatedStation[] = [
+  { u: 0.00, py: 0.600, pz: 0.000, pitch: 0.00, rx: 0.196, rFront: 0.142, rBack: 0.146 },
+  { u: 0.16, py: 0.592, pz: 0.065, pitch: 0.72, rx: 0.214, rFront: 0.118, rBack: 0.076 },
+  { u: 0.32, py: 0.592, pz: 0.250, pitch: 1.48, rx: 0.218, rFront: 0.092, rBack: 0.066 },
+  { u: 0.48, py: 0.582, pz: 0.420, pitch: 1.38, rx: 0.215, rFront: 0.084, rBack: 0.056 },
+  { u: 0.58, py: 0.542, pz: 0.506, pitch: 0.68, rx: 0.212, rFront: 0.082, rBack: 0.048 },
+  { u: 0.70, py: 0.425, pz: 0.516, pitch: 0.06, rx: 0.216, rFront: 0.072, rBack: 0.048 },
+  { u: 0.80, py: 0.310, pz: 0.495, pitch: 0.00, rx: 0.222, rFront: 0.078, rBack: 0.090 },
+  { u: 1.00, py: 0.078, pz: 0.486, pitch: 0.00, rx: 0.232, rFront: 0.082, rBack: 0.084 },
+];
+
+function sampleSeatedStation(u: number): SeatedStation {
+  const uc = THREE.MathUtils.clamp(u, 0, 1);
+  let i = 0;
+  while (i + 1 < SEATED_STATIONS.length - 1 && uc > SEATED_STATIONS[i + 1]!.u) i++;
+  const a = SEATED_STATIONS[i]!;
+  const b = SEATED_STATIONS[i + 1]!;
+  const raw = (uc - a.u) / Math.max(1e-5, b.u - a.u);
+  const t = raw * raw * (3 - 2 * raw);
+  return {
+    u: uc,
+    py: THREE.MathUtils.lerp(a.py, b.py, t),
+    pz: THREE.MathUtils.lerp(a.pz, b.pz, t),
+    pitch: THREE.MathUtils.lerp(a.pitch, b.pitch, t),
+    rx: THREE.MathUtils.lerp(a.rx, b.rx, t),
+    rFront: THREE.MathUtils.lerp(a.rFront, b.rFront, t),
+    rBack: THREE.MathUtils.lerp(a.rBack, b.rBack, t),
+  };
+}
+
+function seatedSurfacePoint(
+  u: number,
+  theta: number,
+  outOffset: number,
+): { x: number; y: number; z: number; valley: number; pleat: number } {
+  const st = sampleSeatedStation(u);
+  const s = Math.sin(theta);
+  const c = Math.cos(theta);
+  const sp = Math.sin(st.pitch);
+  const cp = Math.cos(st.pitch);
+  const legMask = THREE.MathUtils.smoothstep(u, 0.16, 0.34) * (1 - 0.35 * THREE.MathUtils.smoothstep(u, 0.72, 1.0));
+  const valley = c > 0 ? Math.exp(-((theta / 0.25) ** 2)) * legMask : 0;
+  const kneeMound = c > 0 ? 0.008 * Math.exp(-(((Math.abs(theta) - 0.50) / 0.28) ** 2)) * legMask : 0;
+  const pleat = Math.sin(theta * 14 + u * 5) * THREE.MathUtils.smoothstep(u, 0.45, 0.96);
+  const rRadial = (c > 0 ? st.rFront - 0.024 * valley + kneeMound : st.rBack) + outOffset + 0.0045 * pleat;
+  const x = Math.sign(s) * (Math.abs(s) ** 0.88) * (st.rx + outOffset + 0.0045 * pleat);
+  const radialF = Math.sign(c) * (Math.abs(c) ** 0.88) * rRadial;
+  const y = st.py + sp * radialF;
+  const z = st.pz + cp * radialF;
+  return { x, y, z, valley, pleat };
+}
+
+/** Build sculpted anatomical seated lower robe in root-space, translated into torso-local space. */
+function buildSeatedLowerRobeGeo(
+  baseRgb: RGB,
+  dress: DetailedDress,
+): THREE.BufferGeometry {
+  const s = new Sculpt();
+  const rows = 20;
+  const cols = 34;
+  const isLevi = dress === 'levi';
+  const isWoman = dress === 'woman_shiloh' || dress === 'woman_modern';
+  s.grid(rows, cols, (i, j, o) => {
+    const u = i / rows;
+    const theta = THREE.MathUtils.lerp(-Math.PI, Math.PI, j / cols);
+    const pt = seatedSurfacePoint(u, theta, 0);
+    o.x = pt.x;
+    o.y = pt.y;
+    o.z = pt.z;
+    o.u = (theta / TAU) * 4;
+    o.v = u * 2.2;
+    let rgb = baseRgb;
+    if (isLevi && ((u > 0.88 && u < 0.915) || (u > 0.945 && u < 0.97))) rgb = TECHEILES;
+    else if (isWoman && u > 0.90 && u < 0.96) rgb = GOLD_RGB;
+    else if (dress === 'civilian_sheni' && Math.abs(Math.abs(theta) - 0.34) < 0.08) rgb = ARGAMAN;
+    const frontLight = 0.72 + 0.28 * (0.5 + 0.5 * Math.cos(theta));
+    const foldShade = 1 - 0.16 * pt.valley + 0.06 * pt.pleat;
+    const k = frontLight * foldShade;
+    const col = shade(rgb, k);
+    o.r = col[0];
+    o.g = col[1] * THREE.MathUtils.lerp(0.975, 1, Math.min(1, k));
+    o.b = col[2] * THREE.MathUtils.lerp(0.93, 1, Math.min(1, k));
+  }, { closed: true });
+  const geo = addClothWeave(s.build(), 0.04);
+  geo.translate(0, -SEATED_TORSO_Y, 0);
+  return geo;
+}
+
+/** Build seated Tekheles Me'il lap & knee apron plus 28 bells & pomegranates along the curved knee-hem. */
+function buildSeatedMeilApronGeo(): { clothGeo: THREE.BufferGeometry; goldGeo: THREE.BufferGeometry } {
+  const s = new Sculpt();
+  const rows = 15;
+  const cols = 26;
+  const U_END = 0.77; // y_root ≈ 0.34 m just past the knees
+  const THETA_MAX = Math.PI * 0.56;
+  s.grid(rows, cols, (i, j, o) => {
+    const f = i / rows;
+    const u = THREE.MathUtils.lerp(0.02, U_END, f);
+    const theta = THREE.MathUtils.lerp(-THETA_MAX, THETA_MAX, j / cols);
+    const pt = seatedSurfacePoint(u, theta, 0.020);
+    o.x = pt.x;
+    o.y = pt.y;
+    o.z = Math.max(pt.z, u > 0.55 ? 0.468 : pt.z);
+    o.u = (theta / TAU) * 4;
+    o.v = u * 2;
+    const isHem = f > 0.91;
+    const base = isHem ? shade(TECHEILES, 0.72) : TECHEILES;
+    const frontLight = 0.78 + 0.22 * (0.5 + 0.5 * Math.cos(theta));
+    const k = frontLight * (1 - 0.14 * pt.valley + 0.05 * pt.pleat);
+    const col = shade(base, k);
+    o.r = col[0];
+    o.g = col[1];
+    o.b = col[2];
+  }, { outward: v3(0, 0.5, 1) });
+
+  const pomSculpt = new Sculpt();
+  const bellSculpt = new Sculpt();
+  for (let i = 0; i < 28; i++) {
+    const theta = THREE.MathUtils.lerp(-THETA_MAX * 0.96, THETA_MAX * 0.96, i / 27);
+    const pt = seatedSurfacePoint(U_END, theta, 0.022);
+    const zPos = Math.max(0.470, pt.z);
+    const m = place(pt.x, pt.y - 0.012, zPos, 0.013, 0.018, 0.013);
+    if (i % 2 === 0) bellSculpt.blob(m, 6, GOLD_RGB);
+    else pomSculpt.blob(m, 6, [TOLAAS, ARGAMAN, TECHEILES][Math.floor(i / 2) % 3]!);
+  }
+
+  const clothGeo = mergeParts([addClothWeave(s.build(), 0.038), pomSculpt.build()]);
+  clothGeo.translate(0, -SEATED_TORSO_Y, 0);
+  const goldGeo = bellSculpt.build();
+  goldGeo.translate(0, -SEATED_TORSO_Y, 0);
+  return { clothGeo, goldGeo };
+}
+
 interface CachedDressSet {
   torsoCloth: THREE.BufferGeometry;
   torsoGold: THREE.BufferGeometry | null;
@@ -389,11 +533,16 @@ export class HumanAssetBank {
     return this.shadowGeo;
   }
 
-  getDressSet(dress: DetailedDress, elder: boolean, beardShade: 'dark' | 'brown' | 'grey'): CachedDressSet {
-    const key = `${dress}|${elder ? 1 : 0}|${beardShade}`;
+  getDressSet(
+    dress: DetailedDress,
+    elder: boolean,
+    beardShade: 'dark' | 'brown' | 'grey',
+    seated = false,
+  ): CachedDressSet {
+    const key = `${dress}:${elder ? 1 : 0}:${beardShade}:${seated ? 1 : 0}`;
     let set = this.cache.get(key);
     if (!set) {
-      set = buildDressSet(dress, elder, beardShade);
+      set = buildDressSet(dress, elder, beardShade, seated);
       this.cache.set(key, set);
     }
     return set;
@@ -425,6 +574,7 @@ function buildDressSet(
   dress: DetailedDress,
   elder: boolean,
   beardShade: 'dark' | 'brown' | 'grey',
+  seated = false,
 ): CachedDressSet {
   const isChild = dress === 'child_shmuel' || dress === 'child_modern';
   const isWoman = dress === 'woman_shiloh' || dress === 'woman_modern';
@@ -492,7 +642,7 @@ function buildDressSet(
       addClothWeave(
         plainSheet({
           from: 1.474,
-          to: 0.72,
+          to: seated ? 0.78 : 0.72,
           seed: 1,
           out: 0.014,
           rows: 11,
@@ -516,11 +666,13 @@ function buildDressSet(
     collar.translate(0, 1.48, -0.006);
     torsoClothParts.push(normalizeGeo(collar, SHIRT_WHITE));
     // Hanging braided white tzitzis strings at both sides
-    for (const s of [-1, 1]) {
-      for (const dz of [-0.025, 0.035]) {
-        const tz = new THREE.CylinderGeometry(0.006, 0.011, 0.24, 6);
-        tz.translate(s * 0.205, 0.65, dz);
-        torsoClothParts.push(normalizeGeo(tz, SHIRT_WHITE));
+    if (!seated) {
+      for (const s of [-1, 1]) {
+        for (const dz of [-0.025, 0.035]) {
+          const tz = new THREE.CylinderGeometry(0.006, 0.011, 0.24, 6);
+          tz.translate(s * 0.205, 0.65, dz);
+          torsoClothParts.push(normalizeGeo(tz, SHIRT_WHITE));
+        }
       }
     }
   } else if (dress === 'child_modern') {
@@ -543,14 +695,14 @@ function buildDressSet(
       addClothWeave(
         plainSheet({
           from: 1.476,
-          to: 0.065,
+          to: seated ? 0.78 : 0.065,
           seed: isKohen ? 1 : isKing ? 3 : 2,
-          rows: 13,
+          rows: seated ? 10 : 13,
           cols: 36,
-          edges: isLevi ? [0.185, 0.15, 0.125, 0.11] : isWoman ? [0.16, 0.11] : [],
+          edges: seated ? [] : isLevi ? [0.185, 0.15, 0.125, 0.11] : isWoman ? [0.16, 0.11] : [],
           tint: (y, theta) => {
-            if (isLevi && ((y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125))) return TECHEILES;
-            if (isWoman && y > 0.11 && y < 0.16) return GOLD_RGB;
+            if (!seated && isLevi && ((y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125))) return TECHEILES;
+            if (!seated && isWoman && y > 0.11 && y < 0.16) return GOLD_RGB;
             if (dress === 'civilian_sheni' && Math.abs(Math.abs(theta) - 0.34) < 0.08) return ARGAMAN;
             return tunicRgb;
           },
@@ -565,29 +717,31 @@ function buildDressSet(
         addClothWeave(
           plainSheet({
             from: 1.462,
-            to: 0.40,
+            to: seated ? 0.78 : 0.40,
             seed: 2,
             out: 0.016,
-            rows: 10,
+            rows: seated ? 8 : 10,
             cols: 32,
-            edges: [0.425],
-            tint: (y) => (y < 0.425 ? shade(TECHEILES, 0.72) : TECHEILES),
+            edges: seated ? [] : [0.425],
+            tint: (y) => (!seated && y < 0.425 ? shade(TECHEILES, 0.72) : TECHEILES),
           }),
           0.04,
         ),
       );
-      // 28 alternating golden bells & woven crimson/tekheles/argaman pomegranates along the Me'il hem
-      const pomSculpt = new Sculpt();
-      const bellSculpt = new Sculpt();
-      for (let i = 0; i < 28; i++) {
-        const a = (i / 28) * TAU;
-        const z = Math.cos(a);
-        const m = place(Math.sin(a) * 0.224, 0.396, z * (z > 0 ? 0.168 : 0.178), 0.013, 0.018, 0.013);
-        if (i % 2 === 0) bellSculpt.blob(m, 6, GOLD_RGB);
-        else pomSculpt.blob(m, 6, [TOLAAS, ARGAMAN, TECHEILES][Math.floor(i / 2) % 3]!);
+      if (!seated) {
+        // 28 alternating golden bells & woven crimson/tekheles/argaman pomegranates along the Me'il hem
+        const pomSculpt = new Sculpt();
+        const bellSculpt = new Sculpt();
+        for (let i = 0; i < 28; i++) {
+          const a = (i / 28) * TAU;
+          const z = Math.cos(a);
+          const m = place(Math.sin(a) * 0.224, 0.396, z * (z > 0 ? 0.168 : 0.178), 0.013, 0.018, 0.013);
+          if (i % 2 === 0) bellSculpt.blob(m, 6, GOLD_RGB);
+          else pomSculpt.blob(m, 6, [TOLAAS, ARGAMAN, TECHEILES][Math.floor(i / 2) % 3]!);
+        }
+        torsoClothParts.push(pomSculpt.build());
+        torsoGoldParts.push(bellSculpt.build());
       }
-      torsoClothParts.push(pomSculpt.build());
-      torsoGoldParts.push(bellSculpt.build());
 
       // Woven gold-and-wool Ephod apron + Choshen backing
       const ephodTint = (y: number, theta: number): RGB => {
@@ -596,7 +750,7 @@ function buildDressSet(
         return lerpRgb(shade(GOLD_RGB, 0.85), c, k);
       };
       torsoClothParts.push(
-        plainSheet({ from: 1.16, to: 0.50, seed: 2, out: 0.026, theta: [0.58, TAU - 0.58], cols: 28, rows: 8, tint: ephodTint }),
+        plainSheet({ from: 1.16, to: seated ? 0.78 : 0.50, seed: 2, out: 0.026, theta: [0.58, TAU - 0.58], cols: 28, rows: seated ? 6 : 8, tint: ephodTint }),
         plainSheet({ from: 1.40, to: 1.12, seed: 1, out: 0.030, theta: [-0.72, 0.72], cols: 12, rows: 6, flat: true, tint: ephodTint }),
       );
       // Gleaming gold Choshen frame + shoulder gold settings & chains
@@ -636,8 +790,8 @@ function buildDressSet(
             : avnetColor(y, theta);
       torsoClothParts.push(
         plainSheet({ from: 1.12, to: 0.98, seed: 0, out: 0.015, rows: 5, cols: 24, flat: true, tint: sashTint }),
-        plainSheet({ from: 1.06, to: 0.36, seed: 0, out: 0.028, theta: [-0.20, 0.02], cols: 5, rows: 6, flat: true, tint: sashTint }),
-        plainSheet({ from: 1.06, to: 0.42, seed: 0, out: 0.028, theta: [0.06, 0.26], cols: 5, rows: 6, flat: true, tint: sashTint }),
+        plainSheet({ from: 1.06, to: seated ? 0.79 : 0.36, seed: 0, out: 0.028, theta: [-0.20, 0.02], cols: 5, rows: 6, flat: true, tint: sashTint }),
+        plainSheet({ from: 1.06, to: seated ? 0.79 : 0.42, seed: 0, out: 0.028, theta: [0.06, 0.26], cols: 5, rows: 6, flat: true, tint: sashTint }),
       );
     } else if (isKing) {
       // Flowing gold-trimmed royal mantle draped over shoulders + golden sash belt!
@@ -646,7 +800,7 @@ function buildDressSet(
         addClothWeave(
           plainSheet({
             from: 1.468,
-            to: 0.18,
+            to: seated ? 0.78 : 0.18,
             seed: 4,
             out: 0.026,
             theta: [0.48, TAU - 0.48],
@@ -695,7 +849,7 @@ function buildDressSet(
         addClothWeave(
           plainSheet({
             from: 1.462,
-            to: 0.34,
+            to: seated ? 0.78 : 0.34,
             seed: 3,
             out: 0.022,
             theta: [0.22, TAU - 0.56],
@@ -710,16 +864,28 @@ function buildDressSet(
         ),
         plainSheet({ from: 1.06, to: 0.98, seed: 0, out: 0.015, rows: 4, cols: 22, flat: true, tint: () => LEATHER }),
       );
-      for (const s of [-1, 1]) {
-        const tz = new THREE.CylinderGeometry(0.008, 0.013, 0.18, 6);
-        tz.translate(s * 0.215, 0.25, 0.05);
-        torsoClothParts.push(normalizeGeo(tz, TECHEILES));
+      if (!seated) {
+        for (const s of [-1, 1]) {
+          const tz = new THREE.CylinderGeometry(0.008, 0.013, 0.18, 6);
+          tz.translate(s * 0.215, 0.25, 0.05);
+          torsoClothParts.push(normalizeGeo(tz, TECHEILES));
+        }
       }
     }
   }
 
   for (const p of torsoClothParts) p.translate(0, -TORSO_PIVOT_Y, 0);
   for (const p of torsoGoldParts) p.translate(0, -TORSO_PIVOT_Y, 0);
+
+  if (seated) {
+    // Sculpted anatomical seated lower robe wrapping thighs, knees & shins in front of the throne
+    torsoClothParts.push(buildSeatedLowerRobeGeo(isFrumModern ? SUIT_BLACK : tunicRgb, dress));
+    if (isKGZahav) {
+      const meilLap = buildSeatedMeilApronGeo();
+      torsoClothParts.push(meilLap.clothGeo);
+      torsoGoldParts.push(meilLap.goldGeo);
+    }
+  }
 
   // -------------------------------------------------------------------------
   // 2. SCULPTED ANATOMICAL HEAD (`plainHead` from `kohanim.ts`!)
@@ -822,11 +988,18 @@ function buildDressSet(
 
   // `plainFoot` has sole at y = 0; translate by -TORSO_PIVOT_Y so sole touches ground from leg pivot at y = 0.82!
   const leftFoot = plainFoot(true, skin);
-  leftFoot.translate(0, -TORSO_PIVOT_Y, 0);
   const rightFoot = plainFoot(false, skin);
-  rightFoot.translate(0, -TORSO_PIVOT_Y, 0);
+  if (seated) {
+    leftFoot.rotateY(0.12);
+    leftFoot.translate(0, -TORSO_PIVOT_Y, 0.48);
+    rightFoot.rotateY(-0.12);
+    rightFoot.translate(0, -TORSO_PIVOT_Y, 0.48);
+  } else {
+    leftFoot.translate(0, -TORSO_PIVOT_Y, 0);
+    rightFoot.translate(0, -TORSO_PIVOT_Y, 0);
+  }
 
-  const trouserLeg = isFrumModern || dress === 'child_modern' ? buildTrouserLegGeo(SUIT_BLACK) : null;
+  const trouserLeg = !seated && (isFrumModern || dress === 'child_modern') ? buildTrouserLegGeo(SUIT_BLACK) : null;
 
   return {
     torsoCloth: mergeParts(torsoClothParts),
@@ -847,20 +1020,21 @@ function buildDressSet(
 export function buildDetailedHuman(
   bank: HumanAssetBank,
   dress: DetailedDress,
-  opts: { elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey' } = {},
+  opts: { elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey'; seated?: boolean } = {},
 ): DetailedHumanRig {
   const root = new THREE.Group();
   const isChild = dress === 'child_shmuel' || dress === 'child_modern';
   const isKG = dress === 'kohen_gadol_zahav' || dress === 'kohen_gadol_lavan';
   const elder = opts.elder ?? (isKG || dress === 'tanna_sage');
   const beardShade = opts.beardShade ?? (elder ? 'grey' : 'dark');
+  const seated = Boolean(opts.seated);
 
-  const set = bank.getDressSet(dress, elder, beardShade);
+  const set = bank.getDressSet(dress, elder, beardShade, seated);
 
   // Soft ground contact shadow
   const shadow = new THREE.Mesh(bank.getShadowGeo(), bank.contactShadow);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.015;
+  shadow.position.set(0, 0.015, seated ? 0.36 : 0);
   if (isChild) shadow.scale.setScalar(0.68);
   root.add(shadow);
 
@@ -875,12 +1049,12 @@ export function buildDetailedHuman(
     root.add(leg);
     return leg;
   };
-  const leftLeg = makeLeg(0.098, true);
-  const rightLeg = makeLeg(-0.098, false);
+  const leftLeg = makeLeg(seated ? 0.115 : 0.098, true);
+  const rightLeg = makeLeg(seated ? -0.115 : -0.098, false);
 
   // Torso with draped multi-fold garments
   const torso = new THREE.Group();
-  torso.position.y = TORSO_PIVOT_Y;
+  torso.position.y = seated ? SEATED_TORSO_Y : TORSO_PIVOT_Y;
   torso.add(new THREE.Mesh(set.torsoCloth, bank.clothMat));
   if (set.torsoGold) torso.add(new THREE.Mesh(set.torsoGold, bank.goldMat));
   root.add(torso);

@@ -22,6 +22,7 @@ export interface ShittahOptions {
   paroches: 'drawn' | 'offset'
   devirCeiling: 'amos_20' | 'amos_40'
   westernBuilding: 'binyan' | 'open_yard'
+  ezrasNashim: 'omitted' | 'included'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -36,6 +37,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   paroches: 'drawn',
   devirCeiling: 'amos_20',
   westernBuilding: 'binyan',
+  ezrasNashim: 'omitted',
 }
 
 interface PresetText {
@@ -52,7 +54,7 @@ export interface ShittahPreset {
 }
 
 // Each preset is a study comparison. Its names identify starting points, not
-// rulings by the named authors on all eleven independent questions. Each summary
+// rulings by the named authors on all twelve independent questions. Each summary
 // says which readings come from the named commentary.
 export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
@@ -71,12 +73,13 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'rambam_rebbe',
-    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included' },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
-      summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion.',
+      summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Ezras Nashim with 4 unroofed corner chambers and 15 semicircular steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion.',
       citations: [
-        'Rambam, Hilchos Beis HaBechirah 1:4, 3:1–12, 4:1, 4:10, 5:1–3',
+        'Rambam, Hilchos Beis HaBechirah 1:4, 3:1–12, 4:1, 4:10, 5:1–9',
+        'Mishnah Middos 2:5–6 · Sukkah 51b',
         'Rambam, Hilchos Melachim 11:1 · Sukkah 41a',
         'Likkutei Sichos Vol. 11 p. 181; Vol. 18; Vol. 21 Terumah pp. 164–171; Vol. 29 Re’eh; Vol. 39',
         'Kuntres Beis Rabbeinu Sh’b’Bavel (5752) · Megillah 29a',
@@ -84,9 +87,10 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     he: {
       name: 'הרמב״ם והרבי · הלכות בית הבחירה',
-      summary: 'תבנית הלכות בית הבחירה לרמב״ם על פי ביאורי הרבי מליובאוויטש בליקוטי שיחות: מנורה בקנים ישרים, גביעים הפוכים מחודדים ושלוש רגליים, שתים עשרה מעלות לאולם, סורג וחיל, כבש בדרום, יסוד חלקי ושבעים ושנים פעמונים — בשילוב ירידת בית המקדש של מעלה עם בנייתו והשלמתו בידי מלך המשיח.',
+      summary: 'תבנית הלכות בית הבחירה לרמב״ם על פי ביאורי הרבי מליובאוויטש בליקוטי שיחות: מנורה בקנים ישרים, גביעים הפוכים מחודדים ושלוש רגליים, שתים עשרה מעלות לאולם, עזרת נשים ובה ארבע לשכות וט״ו מעלות עגולות, סורג וחיל, כבש בדרום, יסוד חלקי ושבעים ושנים פעמונים — בשילוב ירידת בית המקדש של מעלה עם בנייתו והשלמתו בידי מלך המשיח.',
       citations: [
-        'רמב״ם הלכות בית הבחירה א, ד; ג, א–יב; ד, א; ד, י; ה, א–ג',
+        'רמב״ם הלכות בית הבחירה א, ד; ג, א–יב; ד, א; ד, י; ה, א–ט',
+        'משנה מדות ב, ה–ו · בבלי סוכה נא ע״ב',
         'רמב״ם הלכות מלכים יא, א · בבלי סוכה מא ע״א',
         'ליקוטי שיחות חלק יא עמ׳ 181; חלק יח; חלק כא תרומה עמ׳ 164–171; חלק כט ראה; חלק לט',
         'קונטרס בית רבינו שבבבל (תשנ״ב) · בבלי מגילה כט ע״א',
@@ -112,7 +116,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'tosefos_yom_tov',
-    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', paroches: 'offset', devirCeiling: 'amos_40' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', paroches: 'offset', devirCeiling: 'amos_40' },
     en: {
       name: 'Tosefos Yom Tov · Middos',
       summary: 'The measures of Middos in the prophetic plan. The doubt about the Amah Traksin leads to two curtains, and the ceiling stands forty amos high. The Yesod stays partial on the east and south.',
@@ -381,6 +385,36 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'הבניין שבמערב',
       optionA: choice('בניין נפרד', 'קריאת המידות כפשוטן: בניין של שבעים על תשעים אמה עומד במערב, מעבר לגזרה.', 'יחזקאל מא, יב–טו'),
       optionB: choice('הבית ותאיו', 'רש״י, מצודת דוד ומלבי״ם מפרשים את הבניין כבית עצמו עם תאיו. החצר שמאחוריו פתוחה.', 'רש״י, מצודת דוד ומלבי״ם על יחזקאל מא, יב'),
+    },
+  },
+  {
+    key: 'ezrasNashim', values: ['omitted', 'included'],
+    focusAmos: { pos: [216, 44, 74], target: [136, 3, 0], fov: 56 },
+    en: {
+      title: 'Ezras Nashim (Women’s Court)',
+      optionA: choice(
+        'Yechezkel’s open Outer Court',
+        'Yechezkel specifies only the 100 × 100 Azarah and the thirty outer chambers along the Ritzpah, without a separate Ezras Nashim enclosure.',
+        'Yechezkel 40:17–47 · Radak on Yechezkel 40:17',
+      ),
+      optionB: choice(
+        'Ezras Nashim · 4 Chambers & 15 Steps',
+        'Enclosed eastern court with four unroofed corner Lishkos (Nazirites, Wood, Metzora’im, Oils), elevated balcony, and fifteen semicircular Levitical steps ascending to Nikanor Gate.',
+        'Mishnah Middos 2:5–6 · Rambam, Hilchos Beis HaBechirah 5:7–9 · Likkutei Sichos Vol. 18',
+      ),
+    },
+    he: {
+      title: 'עזרת נשים וט״ו המעלות',
+      optionA: choice(
+        'חצר חיצונה פתוחה כיחזקאל',
+        'בנבואת יחזקאל מפורשות העזרה והלשכות שברצפה החיצונה בלא מחיצת עזרת נשים נפרדת.',
+        'יחזקאל מ, יז–מז · רד״ק על יחזקאל מ, יז',
+      ),
+      optionB: choice(
+        'עזרת נשים · ד׳ לשכות וט״ו מעלות',
+        'חצר מוקפת חומה במזרח העזרה ובה ארבע לשכות בלא תקרה, גזוזטרה וחמש עשרה מעלות עגולות כחצי גורן העולות לשער המזרחי.',
+        'משנה מדות ב, ה–ו · רמב״ם הלכות בית הבחירה ה, ז–ט · ליקוטי שיחות חלק יח',
+      ),
     },
   },
 ]

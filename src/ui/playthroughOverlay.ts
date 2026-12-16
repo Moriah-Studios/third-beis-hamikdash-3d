@@ -127,6 +127,9 @@ function relativeArrow(playerAmos: Vec3, yaw: number, targetAmos: Vec3): { arrow
   return { arrow: arrows[((oct % 8) + 8) % 8]!, distM };
 }
 
+const isTouchDevice = (): boolean =>
+  typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
+
 export function createPlaythroughOverlay(
   parent: HTMLElement,
   host: PlaythroughHost,
@@ -294,13 +297,22 @@ export function createPlaythroughOverlay(
       return;
     }
     controlsHint.hidden = false;
+    const touch = isTouchDevice();
     controlsHint.textContent = lang === 'he'
       ? (mode === 'overhead'
-        ? 'חיצים להליכה · גרירה לסיבוב זווית · גלילה לזום · לחיצה על רצפה, אנשים או מבנים'
-        : 'חיצים להליכה · גרירה למבט סביב · לחיצה על אנשים, חפצים או מבנים במקדש')
+        ? (touch
+          ? 'השתמש בכפתור התנועה להליכה · גרור לסיבוב הזווית · הקש על רצפה, אנשים או מבנים'
+          : 'חיצים להליכה · גרירה לסיבוב זווית · גלילה לזום · לחיצה על רצפה, אנשים או מבנים')
+        : (touch
+          ? 'השתמש בכפתור התנועה להליכה · גרור למבט סביב · הקש על אנשים, חיות או מבנים במקדש'
+          : 'חיצים להליכה · גרירה למבט סביב · לחיצה על אנשים, חפצים או מבנים במקדש'))
       : (mode === 'overhead'
-        ? 'WASD walk · Drag to orbit viewing angle · Scroll zoom · Click ground, people, or landmarks'
-        : 'WASD walk · Drag to look around · Press E or Click people, animals, or Temple landmarks');
+        ? (touch
+          ? 'Use thumbstick to walk · Drag to rotate view · Tap ground, people, or landmarks'
+          : 'WASD walk · Drag to orbit viewing angle · Scroll zoom · Click ground, people, or landmarks')
+        : (touch
+          ? 'Use thumbstick to walk · Drag to look around · Tap people, animals, or landmarks'
+          : 'WASD walk · Drag to look around · Press E or Click people, animals, or Temple landmarks'));
   };
 
   const renderActionBar = (): void => {
@@ -692,9 +704,14 @@ export function createPlaythroughOverlay(
     `;
   };
 
+  const syncWalkBodyClass = (): void => {
+    document.body.classList.toggle('has-playthrough-walk', !!spec && mode !== 'story' && !completed);
+  };
+
   const renderAll = (): void => {
     wrap.hidden = !spec;
     document.body.classList.toggle('pt-active', spec !== null);
+    syncWalkBodyClass();
     renderCompass();
     renderCard();
     renderActionBar();
@@ -748,10 +765,14 @@ export function createPlaythroughOverlay(
     lastPillText = '';
     nearestTarget = null;
     enterStep(0, true);
+    syncWalkBodyClass();
   };
 
   const close = (): void => {
-    if (!spec) return;
+    if (!spec) {
+      syncWalkBodyClass();
+      return;
+    }
     spec = null;
     picked = null;
     completed = false;
@@ -764,6 +785,7 @@ export function createPlaythroughOverlay(
     props.clear();
     host.cancelAutoWalk();
     renderAll();
+    syncWalkBodyClass();
     host.onExit();
   };
 
@@ -771,7 +793,10 @@ export function createPlaythroughOverlay(
     if (next === mode) return;
     const wasStory = mode === 'story';
     mode = next;
-    if (!spec) return;
+    if (!spec) {
+      syncWalkBodyClass();
+      return;
+    }
     if (next === 'story') {
       host.cancelAutoWalk();
       stationOpen = true;
@@ -787,6 +812,7 @@ export function createPlaythroughOverlay(
       host.setWalkPerspective(next);
     }
     renderAll();
+    syncWalkBodyClass();
   };
 
   const setEra = (nextEra: TempleEraId): void => {
@@ -1131,6 +1157,7 @@ export function createPlaythroughOverlay(
         stationOpen = true;
         applyCurrentScene(false);
         renderAll();
+        syncWalkBodyClass();
       }
       return;
     }
@@ -1193,7 +1220,7 @@ export function createPlaythroughOverlay(
     dispose() {
       window.clearTimeout(toastTimer);
       window.removeEventListener('keydown', onKeyDown, true);
-      document.body.classList.remove('pt-active');
+      document.body.classList.remove('pt-active', 'has-playthrough-walk');
       wrap.remove();
     },
   };

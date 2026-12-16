@@ -11,7 +11,7 @@ import type { EraCamera, EraText, TempleEraId } from '../data/eras';
 import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_MENU } from '../data/grandeur';
 import { HAR_HABAYIS_VIEWS } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
-import { POI_HE, UI_STRINGS, getLocalizedSource } from '../data/i18n';
+import { POI_HE, UI_STRINGS, areHebrewSourcesLoaded, getLocalizedSource } from '../data/i18n';
 import type { Lang, LocalizedSourceEntry } from '../data/i18n';
 import { AVODAH_SEQUENCES, getEraKohenGadolSpotAmos, getSequenceForEra } from '../data/sequences';
 import type { SequenceId, SequenceStage } from '../data/sequences';
@@ -35,10 +35,19 @@ function localise(e: SourceEntry, lang: Lang): LocalizedSourceEntry {
   const more = SOURCE_ADDENDA[e.id];
   return more ? { ...text, subDetails: [...(text.subDetails ?? []), ...more.map((d) => d[lang])] } : text;
 }
-const TEXTS: Readonly<Record<Lang, ReadonlyMap<string, LocalizedSourceEntry>>> = {
-  en: new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'en')])),
-  he: new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'he')])),
-};
+const TEXTS_EN: ReadonlyMap<string, LocalizedSourceEntry> = new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'en')]));
+let textsHe: ReadonlyMap<string, LocalizedSourceEntry> | null = null;
+let textsHeLoaded = false;
+
+function getTexts(lang: Lang): ReadonlyMap<string, LocalizedSourceEntry> {
+  if (lang === 'en') return TEXTS_EN;
+  const loaded = areHebrewSourcesLoaded();
+  if (!textsHe || (loaded && !textsHeLoaded)) {
+    textsHe = new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'he')]));
+    textsHeLoaded = loaded;
+  }
+  return textsHe;
+}
 
 function certaintyOf(e: SourceEntry): CertaintyInfo {
   if (!e.certainty) return getSourceCertainty(e.id);
@@ -322,20 +331,29 @@ const entryText = (e: LocalizedSourceEntry): string => [
   ...(e.subDetails ?? []).flatMap((d) => [d.label, d.dimension, ...d.citations.map(citationText)]),
 ].filter(Boolean).join(' ');
 
-/** One index for both languages, so that either kind of query works on either page. */
-const INDEX: readonly { entry: SourceEntry; text: string }[] = SOURCE_LIBRARY.map((entry) => {
-  const english = TEXTS.en.get(entry.id)!;
-  const hebrew = TEXTS.he.get(entry.id)!;
-  return {
-    entry,
-    text: fold([
-      entryText(english), entryText(hebrew),
-      ...[english, hebrew].flatMap((e) => [...e.citations, ...(e.subDetails ?? []).flatMap((d) => d.citations)]).map((c) => hebrewRef(c.ref)),
-      ...(entry.subDetails ?? []).map((d) => d.hebrew ?? ''), t('en', entry.category), t('he', entry.category),
-      ...(entry.era ? [TEMPLE_ERA_MAP[entry.era].en.name, TEMPLE_ERA_MAP[entry.era].he.name] : []),
-    ].join(' ')),
-  };
-});
+/** One index for both languages, rebuilding automatically once lazy Hebrew sources finish loading. */
+let cachedIndex: { heLoaded: boolean; rows: readonly { entry: SourceEntry; text: string }[] } | null = null;
+
+function getSearchIndex(): readonly { entry: SourceEntry; text: string }[] {
+  const loaded = areHebrewSourcesLoaded();
+  if (cachedIndex && (!loaded || cachedIndex.heLoaded)) return cachedIndex.rows;
+  const heMap = getTexts('he');
+  const rows = SOURCE_LIBRARY.map((entry) => {
+    const english = TEXTS_EN.get(entry.id)!;
+    const hebrew = heMap.get(entry.id)!;
+    return {
+      entry,
+      text: fold([
+        entryText(english), entryText(hebrew),
+        ...[english, hebrew].flatMap((e) => [...e.citations, ...(e.subDetails ?? []).flatMap((d) => d.citations)]).map((c) => hebrewRef(c.ref)),
+        ...(entry.subDetails ?? []).map((d) => d.hebrew ?? ''), t('en', entry.category), t('he', entry.category),
+        ...(entry.era ? [TEMPLE_ERA_MAP[entry.era].en.name, TEMPLE_ERA_MAP[entry.era].he.name] : []),
+      ].join(' ')),
+    };
+  });
+  cachedIndex = { heLoaded: loaded, rows };
+  return rows;
+}
 
 /**
  * Entries that hold every word of the query, in the order of the catalog. Those of the earlier era in view come first,
@@ -343,7 +361,7 @@ const INDEX: readonly { entry: SourceEntry; text: string }[] = SOURCE_LIBRARY.ma
  */
 export function findSources(query: string, category: CategoryFilter, scope: EraScope, era: TempleEraId): SourceEntry[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
-  const matches = INDEX.filter(({ entry, text }) =>
+  const matches = getSearchIndex().filter(({ entry, text }) =>
     (category === 'all' || entry.category === category) && inScope(scope, era)(entry) && words.every((w) => text.includes(w))).map(({ entry }) => entry);
   const first = scope === 'current' || scope === 'all' ? era : scope;
   const found = [...matches.filter((e) => e.era === first), ...matches.filter((e) => e.era !== first)];
@@ -394,7 +412,7 @@ export const certaintyKey = (lang: Lang): string => (Object.keys(CERTAINTY_META)
 export function sourceRows(entries: readonly SourceEntry[], lang: Lang): string {
   return entries.map((e) => {
     const { level, [lang]: certainty } = certaintyOf(e);
-    const details = TEXTS[lang].get(e.id)!.subDetails?.length ?? 0;
+    const details = getTexts(lang).get(e.id)!.subDetails?.length ?? 0;
     return `
     <li>
       <button type="button" class="src-row" data-source="${e.id}">
@@ -420,12 +438,12 @@ const citations = (list: readonly TorahCitation[], lang: Lang): string => `
 const OPEN_CARDS = 4;
 
 export function sourceDetail(e: SourceEntry, lang: Lang): string {
-  const text = TEXTS[lang].get(e.id)!;
+  const text = getTexts(lang).get(e.id)!;
   const { level, [lang]: certainty } = certaintyOf(e);
   const details = text.subDetails ?? [];
   // The Hebrew name beside an English label. The entries of i18n.ts give one only for some of their details.
   const named = (i: number): string | undefined => (i < (e.subDetails?.length ?? 0) && !e.hebrew
-    ? e.subDetails![i]!.hebrew : TEXTS.he.get(e.id)!.subDetails![i]!.label);
+    ? e.subDetails![i]!.hebrew : getTexts('he').get(e.id)!.subDetails![i]!.label);
   const subDetail = (d: (typeof details)[number], i: number): string => {
     const hebrew = lang === 'en' ? named(i) : undefined;
     return `
@@ -532,14 +550,17 @@ export const playPanel = (lang: Lang): string => `
       </button>`).join('')}
   </div>`;
 
-/** Curated Awe & Grandeur moments, Existing Platform & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
-const aweSection = (lang: Lang, scaleOn: boolean, existingPlatformOn: boolean): string => `
+/** Curated Awe & Grandeur moments, Existing Platform, Matmoniyos & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
+const aweSection = (lang: Lang, scaleOn: boolean, existingPlatformOn: boolean, matmoniyosOn: boolean): string => `
   <li class="awe-block">
     <div class="awe-head">
       <span class="awe-title">${t(lang, 'aweSectionTitle')}</span>
       <div class="awe-toggles">
         <button type="button" class="awe-scale-btn awe-platform-btn" data-existing-platform aria-pressed="${existingPlatformOn}" title="${escapeHtml(t(lang, 'existingPlatformHint'))}">
           <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'existingPlatformToggle')}
+        </button>
+        <button type="button" class="awe-scale-btn" data-matmoniyos aria-pressed="${matmoniyosOn}" title="${escapeHtml(t(lang, 'matmoniyosSub'))}">
+          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'matmoniyos')}
         </button>
         <button type="button" class="awe-scale-btn" data-scale-ref aria-pressed="${scaleOn}" title="${escapeHtml(t(lang, 'scaleRefHint'))}">
           <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'scaleRefToggle')}
@@ -572,8 +593,8 @@ const aweSection = (lang: Lang, scaleOn: boolean, existingPlatformOn: boolean): 
 
 /** The tour. `dimensions` holds the English measures by point of interest of Bayis Shlishi. */
 export const tourRows = (
-  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false,
-): string => aweSection(lang, scaleOn, existingPlatformOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era) : POI_LIST.map((p) => {
+  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false, matmoniyosOn = false,
+): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era) : POI_LIST.map((p) => {
   const he = POI_HE[p.id]!;
   const more = POI_SOURCE.get(p.id);
   const lines = lang === 'he'

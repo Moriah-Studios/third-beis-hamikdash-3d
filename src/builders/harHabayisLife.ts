@@ -37,6 +37,8 @@ export interface HarHabayisLifeController {
    * and the 24-post watch stay.
    */
   setHolyDay(holyDay: boolean): void;
+  /** Lift crowds at the Inner East Gate cleanly onto the 15 semicircular steps when Ezras Nashim is shown. */
+  setEzrasNashim(included: boolean): void;
   setVisible(visible: boolean): void;
   /** Set everyone for one moment, in seconds. The same time always gives the same picture. */
   update(elapsed: number): void;
@@ -116,6 +118,8 @@ interface LoftOptions {
   readonly color?: RGB;
   /** Colour of one corner, by the number of its ring and of its side. Side 0 is in front. */
   readonly paint?: (ring: number, side: number, color: RGB) => RGB;
+  /** Radial multiplier by ring index and azimuth angle (0 = front +Z). */
+  readonly ripple?: (ring: number, angle: number) => number;
   readonly at?: THREE.Matrix4;
   /** The lower end is closed as well. */
   readonly base?: boolean;
@@ -164,12 +168,16 @@ class Shape {
   }
 
   /** A skin over rings, from the lowest to the highest. */
-  loft(rings: readonly Ring[], sides: number, { top, topAt = 0, color = WHITE, paint, at, base = false }: LoftOptions = {}): this {
+  loft(rings: readonly Ring[], sides: number, { top, topAt = 0, color = WHITE, paint, ripple, at, base = false }: LoftOptions = {}): this {
     const points: P3[] = [];
     const triangles: number[] = [];
-    for (const { y, w, d = w, z = 0 } of rings) {
-      for (let k = 0; k < sides; k++) points.push([w * sin((k / sides) * TAU), y, z + d * cos((k / sides) * TAU)]);
-    }
+    rings.forEach(({ y, w, d = w, z = 0 }, j) => {
+      for (let k = 0; k < sides; k++) {
+        const a = (k / sides) * TAU;
+        const m = ripple ? ripple(j, a) : 1;
+        points.push([w * m * sin(a), y, z + d * m * cos(a)]);
+      }
+    });
     const ring = (j: number, k: number): number => j * sides + (k % sides);
     for (let j = 0; j + 1 < rings.length; j++) {
       for (let k = 0; k < sides; k++) triangles.push(ring(j, k), ring(j, k + 1), ring(j + 1, k + 1), ring(j, k), ring(j + 1, k + 1), ring(j + 1, k));
@@ -279,28 +287,72 @@ const folds = (deep: number) => (_: number, side: number, c: RGB): RGB => shade(
 /** A robe with a sash, from the hem to the neck. */
 function robeShape(): THREE.BufferGeometry {
   const sash: RGB = [0.5, 0.27, 0.25];
+  const skirtRipple = (ring: number, a: number): number => 1 + (0.042 * (1 - ring / 3.4)) * cos(7 * a + ring * 0.35);
+  const chestRipple = (ring: number, a: number): number => 1 + (ring === 1 || ring === 2 ? 0.024 * cos(5 * a) : 0);
   return new Shape()
-    .loft([{ y: 0.03, w: 0.47, d: 0.43, c: shade(WHITE, 0.72) }, { y: 1.02, w: 0.39, d: 0.34, c: shade(WHITE, 0.9) }, { y: 1.9, w: 0.335, d: 0.26, c: shade(WHITE, 0.86) }], 7, { paint: folds(0.2) })
-    .loft([{ y: 1.88, w: 0.35, d: 0.275 }, { y: 2.08, w: 0.35, d: 0.275 }], 7, { color: sash })
-    .loft([{ y: 2.06, w: 0.335, d: 0.265, c: shade(WHITE, 0.92) }, { y: 2.66, w: 0.415, d: 0.255 }], 7, { paint: folds(0.1), top: 3.06 })
+    .loft([
+      { y: 0.03, w: 0.48, d: 0.435, c: shade(WHITE, 0.72) },
+      { y: 0.56, w: 0.43, d: 0.385, c: shade(WHITE, 0.84) },
+      { y: 1.08, w: 0.385, d: 0.335, c: shade(WHITE, 0.91) },
+      { y: 1.54, w: 0.355, d: 0.29, c: shade(WHITE, 0.89) },
+      { y: 1.9, w: 0.335, d: 0.26, c: shade(WHITE, 0.86) },
+    ], 14, { paint: folds(0.14), ripple: skirtRipple })
+    .loft([
+      { y: 1.88, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
+      { y: 1.98, w: 0.356, d: 0.282, c: sash },
+      { y: 2.08, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
+    ], 14, { color: sash })
+    .loft([
+      { y: 2.06, w: 0.335, d: 0.265, c: shade(WHITE, 0.92) },
+      { y: 2.42, w: 0.395, d: 0.275, c: shade(WHITE, 0.96) },
+      { y: 2.68, w: 0.42, d: 0.258 },
+      { y: 2.88, w: 0.255, d: 0.185, c: shade(WHITE, 0.95) },
+    ], 14, { paint: folds(0.07), ripple: chestRipple, top: 3.06 })
     .build();
 }
 
 /** An elder on a bench, wrapped in his mantle. The bench is an amah high, and the origin is on the floor below him. */
 function seatedShape(): THREE.BufferGeometry {
   const hem: RGB = [0.5, 0.55, 0.74];
-  // From the hips over the knees to the feet, with a fold between the knees.
-  const rows: readonly P3[] = [[0.46, 1.12, 0.1], [0.45, 1.23, 0.5], [0.43, 1.06, 0.7], [0.45, 0.3, 0.74]];
-  const line = ([w, y, z]: P3): P3[] => [[-w, y, z], [0, y - 0.06, z - 0.05], [w, y, z]];
-  const [hip, knee, shin, band] = rows as [P3, P3, P3, P3];
-  const foot: P3 = [0.48, 0.04, 0.79];
+  // Sculpted draped lap & shin wrap across 9 columns from left outer side -> thigh valley -> right outer side
+  const rows: readonly P3[] = [
+    [0.46, 1.12, 0.08],
+    [0.46, 1.24, 0.30],
+    [0.45, 1.21, 0.52],
+    [0.43, 1.02, 0.70],
+    [0.44, 0.58, 0.72],
+    [0.45, 0.28, 0.74],
+  ];
+  const cols = 8;
+  const line = ([w, y, z]: P3, r: number): P3[] =>
+    range(cols + 1).map((i) => {
+      const s = (i / cols) * 2 - 1; // -1..+1
+      const knee = r > 0 && r < 5 ? Math.exp(-(((Math.abs(s) - 0.52) / 0.34) ** 2)) * 0.025 : 0;
+      const dip = Math.exp(-((s / 0.24) ** 2)) * (r < 4 ? 0.055 : 0.032);
+      const wrapBack = s * s * s * s * (r < 3 ? 0.12 : 0.06);
+      return [s * w, y + knee - dip, z - wrapBack - dip * 0.45];
+    });
+  const [hip, , knee, shin, , band] = [rows[0]!, rows[1]!, rows[2]!, rows[3]!, rows[4]!, rows[5]!];
+  const foot: P3 = [0.47, 0.04, 0.79];
   const at = (s: number, [w, y, z]: P3): P3 => [s * w, y, z];
   const shape = new Shape()
-    .loft([{ y: 0.96, w: 0.5, d: 0.36, z: -0.04, c: shade(WHITE, 0.8) }, { y: 1.95, w: 0.47, d: 0.3, z: -0.08 }], 6, { paint: folds(0.12), top: 2.62, topAt: -0.06 })
-    .sheet(rows.map(line), (_, i) => shade(WHITE, i === 1 ? 0.8 : 0.97))
+    .loft([
+      { y: 0.96, w: 0.5, d: 0.36, z: -0.04, c: shade(WHITE, 0.8) },
+      { y: 1.44, w: 0.485, d: 0.33, z: -0.06, c: shade(WHITE, 0.9) },
+      { y: 1.95, w: 0.47, d: 0.3, z: -0.08 },
+      { y: 2.34, w: 0.41, d: 0.25, z: -0.07 },
+      { y: 2.52, w: 0.26, d: 0.18, z: -0.06, c: shade(WHITE, 0.94) },
+    ], 12, { paint: folds(0.08), ripple: (r, a) => 1 + (r < 3 ? 0.025 * cos(6 * a) : 0), top: 2.62, topAt: -0.06 })
+    .sheet(rows.map((p, r) => line(p, r)), (r, i) => {
+      const s = (i / cols) * 2 - 1;
+      const valley = Math.exp(-((s / 0.24) ** 2)) * 0.20;
+      const edge = s * s * 0.14;
+      const lower = r >= 4 ? 0.08 : 0;
+      return shade(WHITE, 0.99 - valley - edge - lower);
+    })
     .quad(at(-1, foot), at(1, foot), at(1, band), at(-1, band), hem);
   for (const s of signs) {
-    const side: P3[] = [[s * 0.46, 0.04, 0.1], at(s, foot), at(s, shin), at(s, hip)];
+    const side: P3[] = [[s * 0.46, 0.04, 0.08], at(s, foot), at(s, shin), at(s, hip)];
     const [a, b, c, d] = (s < 0 ? side : [side[1], side[0], side[3], side[2]]) as [P3, P3, P3, P3];
     shape.quad(a, b, c, d, shade(WHITE, 0.72)).facets(s < 0 ? [at(s, hip), at(s, shin), at(s, knee)] : [at(s, shin), at(s, hip), at(s, knee)], shade(WHITE, 0.8));
   }
@@ -311,47 +363,121 @@ function seatedShape(): THREE.BufferGeometry {
 function groundedShape(): THREE.BufferGeometry {
   return new Shape()
     .loft([
-      { y: 0.03, w: 0.74, d: 0.62, z: 0.14, c: shade(WHITE, 0.7) }, { y: 0.34, w: 0.68, d: 0.54, z: 0.12 },
-      { y: 0.52, w: 0.45, d: 0.36, c: shade(WHITE, 0.78) }, { y: 1.18, w: 0.46, d: 0.29, z: -0.04 },
-    ], 5, { top: 1.74, topAt: -0.03 })
+      { y: 0.03, w: 0.74, d: 0.62, z: 0.14, c: shade(WHITE, 0.7) },
+      { y: 0.20, w: 0.71, d: 0.58, z: 0.13, c: shade(WHITE, 0.82) },
+      { y: 0.36, w: 0.64, d: 0.50, z: 0.10, c: shade(WHITE, 0.92) },
+      { y: 0.56, w: 0.46, d: 0.36, z: 0.02, c: shade(WHITE, 0.78) },
+      { y: 1.02, w: 0.46, d: 0.30, z: -0.04, c: shade(WHITE, 0.92) },
+      { y: 1.38, w: 0.40, d: 0.24, z: -0.035 },
+    ], 12, {
+      paint: folds(0.08),
+      ripple: (ring, a) => 1 + (ring < 3 ? 0.035 * cos(4 * a) : 0.02 * cos(6 * a)),
+      top: 1.74,
+      topAt: -0.03,
+    })
     .build();
 }
 
 const NECK: Ring = { y: -0.08, w: 0.135, d: 0.15, z: 0.01 };
 /** Only a face without a beard shows it. */
 const JAW: Ring = { y: 0.08, w: 0.165, d: 0.19, z: 0.03 };
+const CHEEK: Ring = { y: 0.21, w: 0.184, d: 0.198, z: 0.025 };
 const BROW: Ring = { y: 0.34, w: 0.195, d: 0.205, z: 0.02 };
 
 /** A head on its neck. The origin is the pit of the neck. */
 function headShape(hair: RGB, { beard, turban }: { beard: number; turban: boolean }): THREE.BufferGeometry {
   const shape = new Shape();
+  const sides = 12;
   // The back of the head is hair, and the brow is in the shade of the cloth above it.
-  const back = (side: number): boolean => side > 1 && side < 5;
+  const back = (side: number): boolean => cos((side / sides) * TAU) < -0.15;
   if (turban) {
-    shape.loft([NECK, BROW], 6, { paint: (ring, side) => (ring && back(side) ? hair : shade(SKIN, ring ? 0.72 : 0.82)) })
-      .loft([{ y: 0.32, w: 0.235, d: 0.25, z: 0.01, c: shade(TURBAN, 0.8) }, { y: 0.48, w: 0.258, d: 0.268, z: 0 }], 6, { color: TURBAN, paint: folds(0.09), top: 0.68, topAt: -0.02 });
+    shape.loft([NECK, JAW, CHEEK, BROW], sides, {
+      paint: (ring, side) => {
+        if (ring >= 2 && back(side)) return hair;
+        const browShade = ring === 3 ? 0.72 : ring === 2 ? 0.95 : ring === 1 ? 0.9 : 0.82;
+        return shade(SKIN, browShade);
+      },
+    })
+      .loft([
+        { y: 0.31, w: 0.232, d: 0.248, z: 0.01, c: shade(TURBAN, 0.8) },
+        { y: 0.41, w: 0.256, d: 0.268, z: 0.005, c: shade(TURBAN, 0.96) },
+        { y: 0.51, w: 0.246, d: 0.256, z: -0.005, c: TURBAN },
+        { y: 0.61, w: 0.185, d: 0.195, z: -0.015, c: shade(TURBAN, 0.92) },
+      ], sides, {
+        color: TURBAN,
+        paint: folds(0.07),
+        ripple: (r, a) => 1 + 0.03 * sin(a * 3 + r * 1.4),
+        top: 0.69,
+        topAt: -0.02,
+      });
   } else {
     const crown: Ring = { y: 0.49, w: 0.15, d: 0.165, z: -0.01 };
-    shape.loft([NECK, JAW, BROW, crown], 6, { paint: (ring, side) => shade(SKIN, ring === 0 ? 0.82 : back(side) ? 0.9 : 0.98), top: 0.56, topAt: -0.02 });
+    shape.loft([NECK, JAW, CHEEK, BROW, crown], sides, {
+      paint: (ring, side) => shade(SKIN, ring === 0 ? 0.82 : back(side) ? 0.9 : ring === 3 ? 0.94 : 0.98),
+      top: 0.56,
+      topAt: -0.02,
+    });
   }
-  shape.facets([[-0.042, 0.15, 0.2], [0, 0.15, 0.272], [0, 0.3, 0.215], [0, 0.15, 0.272], [0.042, 0.15, 0.2], [0, 0.3, 0.215]], shade(SKIN, 1.05));
+  // Sculpted nasal bridge & tip on +Z
+  shape.facets([
+    [-0.038, 0.15, 0.202], [0, 0.148, 0.270], [0, 0.295, 0.218],
+    [0, 0.148, 0.270], [0.038, 0.15, 0.202], [0, 0.295, 0.218],
+    [-0.038, 0.15, 0.202], [0, 0.125, 0.216], [0, 0.148, 0.270],
+    [0, 0.148, 0.270], [0, 0.125, 0.216], [0.038, 0.15, 0.202],
+  ], shade(SKIN, 1.04));
   if (beard) {
-    const tip: P3 = [0, 0.06 - beard, 0.235];
-    const mouth: P3 = [0, 0.13, 0.245];
-    for (const s of signs) {
-      const cheek: P3 = [s * 0.16, 0.2, 0.135];
-      const jaw: P3 = [s * 0.14, 0.0, 0.05];
-      shape.facets(s < 0 ? [cheek, tip, mouth, jaw, tip, cheek] : [mouth, tip, cheek, cheek, tip, jaw], hair);
-    }
+    // Sculpted multi-row curved beard wrapping around cheeks & jaw down to rounded tip
+    const bCols = 6;
+    const bRows = 4;
+    const beardGrid: P3[][] = range(bRows + 1).map((r) => {
+      const f = r / bRows;
+      return range(bCols + 1).map((j) => {
+        const u = (j / bCols) * 2 - 1;
+        const a = u * 1.32;
+        const hang = (1 - u * u * 0.72) * beard;
+        const y = lerp(0.18 - u * u * 0.04, 0.055 - hang, f);
+        const radW = lerp(0.178, 0.115, f * 0.8);
+        const radD = lerp(0.205, 0.238, f * 0.75);
+        return [sin(a) * radW, y, 0.025 + cos(a) * radD];
+      });
+    });
+    shape.sheet(beardGrid, (r, j) => {
+      const u = (j / bCols) * 2 - 1;
+      return shade(hair, 0.90 + 0.10 * (1 - abs(u)) - 0.08 * (r / bRows));
+    });
   }
   return shape.build();
 }
 
 /** From the shoulder at y = 0 to the elbow at y = 1. */
-const upperArmShape = (): THREE.BufferGeometry => new Shape().loft([{ y: -0.03, w: 0.125 }, { y: 1.02, w: 0.135, c: shade(WHITE, 0.93) }], 4).build();
+const upperArmShape = (): THREE.BufferGeometry =>
+  new Shape()
+    .loft([
+      { y: -0.03, w: 0.13, d: 0.138, c: shade(WHITE, 0.98) },
+      { y: 0.26, w: 0.142, d: 0.146, c: shade(WHITE, 0.96) },
+      { y: 0.66, w: 0.136, d: 0.138, c: shade(WHITE, 0.94) },
+      { y: 1.02, w: 0.132, d: 0.132, c: shade(WHITE, 0.92) },
+    ], 8, { paint: folds(0.06) })
+    .build();
 /** From the elbow to the wrist, in a wide sleeve. */
-const sleeveShape = (): THREE.BufferGeometry => new Shape().loft([{ y: -0.05, w: 0.13, c: shade(WHITE, 0.95) }, { y: 0.86, w: 0.175, c: shade(WHITE, 0.82) }], 5).build();
-const handShape = (): THREE.BufferGeometry => new Shape().loft([{ y: 0.78, w: 0.062, d: 0.05 }, { y: 1.06, w: 0.085, d: 0.045 }], 3, { color: SKIN, top: 1.3 }).build();
+const sleeveShape = (): THREE.BufferGeometry =>
+  new Shape()
+    .loft([
+      { y: -0.05, w: 0.13, d: 0.132, c: shade(WHITE, 0.95) },
+      { y: 0.28, w: 0.148, d: 0.15, c: shade(WHITE, 0.93) },
+      { y: 0.62, w: 0.165, d: 0.168, c: shade(WHITE, 0.88) },
+      { y: 0.87, w: 0.175, d: 0.178, c: shade(WHITE, 0.81) },
+    ], 10, { paint: folds(0.07), ripple: (r, a) => 1 + (r > 1 ? 0.035 * sin(5 * a) : 0) })
+    .build();
+const handShape = (): THREE.BufferGeometry =>
+  new Shape()
+    .loft([
+      { y: 0.78, w: 0.058, d: 0.044, c: shade(SKIN, 0.92) },
+      { y: 0.93, w: 0.084, d: 0.044, c: SKIN },
+      { y: 1.09, w: 0.084, d: 0.038, c: shade(SKIN, 1.02) },
+      { y: 1.23, w: 0.062, d: 0.026, c: shade(SKIN, 0.98) },
+    ], 8, { color: SKIN, top: 1.3 })
+    .build();
 
 /** How far the heel is behind the origin of a foot, and the toes in front of it. */
 const FOOT = { heel: 0.13, toes: 0.36 } as const;
@@ -360,10 +486,20 @@ function footShape(): THREE.BufferGeometry {
   // A loft that lies on its back: it runs from the heel to the toes, and what is -z for a ring is up for the foot.
   const ring = (y: number, w: number, high: number, c: RGB): Ring => ({ y, w, d: high / 2, z: -0.012 - high / 2, c });
   return new Shape()
-    .loft([ring(-0.1, 0.065, 0.12, shade(SKIN, 0.88)), ring(0.06, 0.085, 0.15, SKIN), ring(0.22, 0.105, 0.09, SKIN), ring(0.325, 0.085, 0.06, shade(SKIN, 1.04))], 6, {
+    .loft([
+      ring(-0.1, 0.065, 0.12, shade(SKIN, 0.88)),
+      ring(0.04, 0.082, 0.148, SKIN),
+      ring(0.15, 0.094, 0.118, SKIN),
+      ring(0.24, 0.105, 0.085, SKIN),
+      ring(0.325, 0.085, 0.058, shade(SKIN, 1.04)),
+    ], 10, {
       color: shade(SKIN, 1.06), base: true, top: FOOT.toes, topAt: -0.035, at: spot(0, 0, 0, 0, PI / 2),
     })
-    .loft([{ y: 0.07, w: 0.075, d: 0.085, z: -0.03 }, { y: 0.36, w: 0.07, d: 0.07, z: -0.05 }], 4, { color: shade(SKIN, 0.9) })
+    .loft([
+      { y: 0.07, w: 0.075, d: 0.085, z: -0.03 },
+      { y: 0.21, w: 0.072, d: 0.076, z: -0.04 },
+      { y: 0.36, w: 0.07, d: 0.07, z: -0.05 },
+    ], 8, { color: shade(SKIN, 0.9) })
     .build();
 }
 
@@ -2145,6 +2281,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let era: TempleEraId = 'bayis_shlishi';
   let night = false;
   let holyDay = false;
+  let ezrasNashim = false;
   let time = 0;
   let disposed = false;
   let stage = stages.get(stageKey(era, night, holyDay))!;
@@ -2175,6 +2312,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
   /** Set the parts of one person from `pose`. */
   const place = (p: Person): void => {
+    if (ezrasNashim && era === 'bayis_shlishi' && pose.x >= 100 && pose.x <= 121.2 && abs(pose.z) <= 21.2 && pose.y < 4.02) {
+      const r = hypot(pose.x - 100, pose.z);
+      if (r <= 11.2) pose.y = max(pose.y, 4.02);
+      else if (r <= 20.5) {
+        const stepIdx = Math.ceil((r - 11.2) / 0.62);
+        pose.y = max(pose.y, 4.02 - (stepIdx * (4.02 - 0.30)) / 15);
+      }
+    }
     const f = frame;
     const { size } = p;
     const joints = JOINTS[p.kind];
@@ -2314,6 +2459,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (next === holyDay || disposed) return;
       holyDay = next;
       show();
+    },
+    setEzrasNashim(included) {
+      if (included === ezrasNashim || disposed) return;
+      ezrasNashim = included;
+      if (group.visible) draw(time);
     },
     setVisible(visible) {
       if (visible === group.visible || disposed) return;

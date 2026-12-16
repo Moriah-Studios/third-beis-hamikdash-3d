@@ -11,9 +11,13 @@ import type { Lang } from '../data/i18n';
 import type { StoryId } from '../data/grandeur';
 import type { StoryLabelProjection } from '../builders/storyStage';
 import { TANACH_STORIES, type StoryScene, type TanachStorySpec } from '../data/stories';
+import type { StoryAudioCue } from '../engine/playthroughSfx';
 
 export interface StoryTheaterHost {
   applyScene(spec: TanachStorySpec, scene: StoryScene, sceneIdx: number): void;
+  playStoryCue?(cue: StoryAudioCue): void;
+  stopStoryAmbience?(): void;
+  setSfxEnabled?(on: boolean): void;
   openSource(sourceId: string): void;
   onExit(): void;
 }
@@ -65,7 +69,13 @@ export function createStoryTheater(
   let sceneIdx = 0;
   let elapsed = 0;
   let playing = true;
+  let soundOn = true;
   let progFill: HTMLElement | null = null;
+
+  const syncBodyClasses = (on: boolean): void => {
+    document.body.classList.toggle('story-active', on);
+    document.body.classList.toggle('has-story-theater', on);
+  };
 
   const render = (): void => {
     if (!spec) {
@@ -73,13 +83,13 @@ export function createStoryTheater(
       bar.innerHTML = '';
       labelLayer.hidden = true;
       for (const el of labelEls) el.hidden = true;
-      document.body.classList.remove('story-active');
+      syncBodyClasses(false);
       progFill = null;
       return;
     }
     bar.hidden = false;
     labelLayer.hidden = false;
-    document.body.classList.add('story-active');
+    syncBodyClasses(true);
     const isHe = lang === 'he';
     const scene = spec.scenes[sceneIdx]!;
     const total = spec.scenes.length;
@@ -94,6 +104,7 @@ export function createStoryTheater(
         <div class="st-controls">
           <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}>${esc(isHe ? 'הקודם' : 'Prev')}</button>
           <button type="button" class="pt-mini-btn pt-auto-btn" data-st-play>${esc(playing ? (isHe ? 'השהה' : 'Pause') : (isHe ? 'נגן' : 'Play'))}</button>
+          <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(isHe ? 'צלילים ואווירה' : 'Toggle story soundscape')}">${esc(soundOn ? (isHe ? 'צליל' : 'Sound On') : (isHe ? 'מושתק' : 'Muted'))}</button>
           <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}>${esc(isHe ? 'הבא' : 'Next')}</button>
           <button type="button" class="pt-mini-btn" data-st-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
         </div>
@@ -116,18 +127,29 @@ export function createStoryTheater(
     if (!spec) return;
     sceneIdx = Math.max(0, Math.min(spec.scenes.length - 1, idx));
     elapsed = 0;
-    host.applyScene(spec, spec.scenes[sceneIdx]!, sceneIdx);
+    const scene = spec.scenes[sceneIdx]!;
+    host.applyScene(spec, scene, sceneIdx);
+    if (soundOn && playing) {
+      host.playStoryCue?.(scene.audioCue);
+    } else {
+      host.stopStoryAmbience?.();
+    }
     render();
   };
 
   const start = (id: StoryId): void => {
     spec = TANACH_STORIES[id];
     playing = true;
+    syncBodyClasses(true);
     enterScene(0);
   };
 
   const close = (): void => {
-    if (!spec) return;
+    host.stopStoryAmbience?.();
+    if (!spec) {
+      syncBodyClasses(false);
+      return;
+    }
     spec = null;
     playing = false;
     render();
@@ -144,6 +166,7 @@ export function createStoryTheater(
         enterScene(sceneIdx + 1);
       } else {
         playing = false;
+        host.stopStoryAmbience?.();
         render();
       }
     }
@@ -153,12 +176,28 @@ export function createStoryTheater(
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn || !spec) return;
     if ('stClose' in btn.dataset) { close(); return; }
+    if ('stSound' in btn.dataset) {
+      soundOn = !soundOn;
+      host.setSfxEnabled?.(soundOn);
+      if (!soundOn) {
+        host.stopStoryAmbience?.();
+      } else if (playing) {
+        host.playStoryCue?.(spec.scenes[sceneIdx]!.audioCue);
+      }
+      render();
+      return;
+    }
     if ('stPlay' in btn.dataset) {
       if (!playing && sceneIdx === spec.scenes.length - 1 && elapsed >= spec.scenes[sceneIdx]!.durationSec) {
         playing = true;
         enterScene(0);
       } else {
         playing = !playing;
+        if (playing && soundOn) {
+          host.playStoryCue?.(spec.scenes[sceneIdx]!.audioCue);
+        } else if (!playing) {
+          host.stopStoryAmbience?.();
+        }
         render();
       }
       return;
@@ -213,7 +252,8 @@ export function createStoryTheater(
     get playing() { return spec !== null && playing; },
     get sceneElapsed() { return elapsed; },
     dispose() {
-      document.body.classList.remove('story-active');
+      host.stopStoryAmbience?.();
+      syncBodyClasses(false);
       labelLayer.remove();
       bar.remove();
     },

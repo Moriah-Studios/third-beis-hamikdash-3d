@@ -716,12 +716,13 @@ function makeMats(lib: MaterialLibrary): Mats {
     return bronze;
   };
   const judean = stand(lib.jerusalemLimestone, 'era-judean-ashlar');
-  judean.userData.tileMeters = [10 * AMAH, 10 * AMAH];
+  judean.userData.tileMeters = [30 * AMAH, 24 * AMAH];
   addMacroVariation(judean, 0.1, 9);
   const old = stand(lib.jerusalemLimestone, 'era-old-ashlar');
-  old.userData.tileMeters = [10 * AMAH, 10 * AMAH];
+  old.userData.tileMeters = [30 * AMAH, 24 * AMAH];
   addMacroVariation(old, 0.24, 11);
   const judeanBlock = stand(ashlar, 'era-judean-block');
+  judeanBlock.userData.tileMeters = [16 * AMAH, 12 * AMAH];
   pickStones(judeanBlock);
   // loadEraTextures iterates the targets after decode. Drop a disposed material
   // from that list so late photos cannot attach new maps to it.
@@ -1912,6 +1913,13 @@ class Workshop {
   /** Link everything that `build` adds to one entry of `data/sources.ts`. */
   about(source: string, build: () => void): void { this.kit.about(source, build); }
 
+  /** Place an animated sculptural group at `p` in amos and register its per-frame updater. */
+  animate(object: THREE.Object3D, p: V3, tick: (elapsed: number) => void): void {
+    object.position.set(p[0] * AMAH, p[1] * AMAH, p[2] * AMAH);
+    this.group.add(object);
+    this.updates.push({ update: tick });
+  }
+
   /** Place an effect at `p` in amos. The factories already work in metres. */
   fx(effect: AnimatedEffect, p: V3, range = 0): AnimatedEffect {
     effect.object.position.set(p[0] * AMAH, p[1] * AMAH, p[2] * AMAH);
@@ -2297,6 +2305,154 @@ function kiyor(w: Workshop, p: V3, s: number): void {
     sculpt.blob(place(1.53 * s, 1.66 * s, 0, 0.045 * s, 0.09 * s, 0.06 * s), 10);
     k.add(m.bronze, sculpt.build().rotateY(side > 0 ? 0 : Math.PI).translate(x, y, z), false);
   }
+}
+
+/**
+ * Ari Ravutz: sculpted crouching-lion silhouette of the celestial fire atop Bayis Rishon's
+ * Bronze Altar (Yoma 21b, Likkutei Sichos), facing east (+X) in two concentric flame layers.
+ */
+function ariRavutz(w: Workshop, at: V3): void {
+  const buildLionLayer = (inflate: number, withFlameTongues: boolean): THREE.BufferGeometry => {
+    const s = new Sculpt();
+    const r = (x: number) => x * inflate;
+
+    // Crouched feline torso, waist, broad chest & arched neck facing east (+X)
+    const spine = spline([
+      v3(-1.55, 1.88, 0),
+      v3(-0.78, 2.02, 0),
+      v3(0.32, 2.42, 0),
+      v3(0.94, 3.05, 0),
+      v3(1.28, 3.46, 0),
+    ], 22);
+    s.tube(spine, (t, a) => {
+      const base = t < 0.28
+        ? THREE.MathUtils.lerp(0.41, 0.32, t / 0.28)
+        : t < 0.58
+          ? THREE.MathUtils.lerp(0.32, 0.50, (t - 0.28) / 0.30)
+          : t < 0.84
+            ? THREE.MathUtils.lerp(0.50, 0.39, (t - 0.58) / 0.26)
+            : THREE.MathUtils.lerp(0.39, 0.30, (t - 0.84) / 0.16);
+      const oval = 1 + 0.12 * Math.sin(a * 2);
+      return r(base * oval);
+    }, 12, { domeStart: true, domeEnd: true });
+
+    // Sculpted lion head, muzzle, jaw & ears
+    s.blob(place(1.36, 3.48, 0, r(0.35), r(0.31), r(0.33)), 12);
+    s.blob(place(1.72, 3.38, 0, r(0.25), r(0.17), r(0.20)), 10);
+    s.blob(place(1.64, 3.18, 0, r(0.18), r(0.10), r(0.15)), 8);
+    for (const side of signs) {
+      s.blob(place(1.22, 3.84, side * 0.24, r(0.08), r(0.12), r(0.07)), 8);
+    }
+
+    // Radiating fiery mane tufts framing the crown & shoulders
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * TAU;
+      const topBias = Math.max(0, Math.cos(ang));
+      const rootPt = v3(1.14 + Math.cos(ang) * 0.08, 3.30 + Math.cos(ang) * 0.38, Math.sin(ang) * 0.34);
+      const midPt = v3(0.84 + Math.cos(ang) * 0.04, 3.55 + Math.cos(ang) * 0.55 + topBias * 0.12, Math.sin(ang) * 0.52);
+      const tipPt = v3(0.46 - topBias * 0.14, 3.74 + Math.cos(ang) * 0.62 + topBias * 0.22, Math.sin(ang) * 0.44);
+      s.tube(spline([rootPt, midPt, tipPt], 8), (t) => r(0.17 * (1 - 0.86 * t)), 7, { domeStart: true, domeEnd: true });
+    }
+
+    // Extended crouched forelegs & heavy forepaws resting east on the wood pyre
+    for (const side of signs) {
+      const fore = spline([
+        v3(0.45, 2.44, side * 0.44),
+        v3(0.86, 1.80, side * 0.44),
+        v3(1.42, 1.44, side * 0.38),
+        v3(2.04, 1.38, side * 0.36),
+      ], 14);
+      s.tube(fore, (t) => r(THREE.MathUtils.lerp(0.24, 0.15, t)), 8, { domeStart: true, domeEnd: true });
+      s.blob(place(2.10, 1.38, side * 0.36, r(0.26), r(0.11), r(0.17)), 8);
+
+      // Crouched feline hind haunches & tucked paws
+      const hind = spline([
+        v3(-1.48, 1.94, side * 0.36),
+        v3(-0.92, 1.98, side * 0.50),
+        v3(-1.60, 1.54, side * 0.48),
+        v3(-1.04, 1.40, side * 0.46),
+      ], 14);
+      s.tube(hind, (t) => r(THREE.MathUtils.lerp(0.27, 0.15, t)), 8, { domeStart: true, domeEnd: true });
+      s.blob(place(-0.92, 1.40, side * 0.46, r(0.23), r(0.11), r(0.16)), 8);
+    }
+
+    // Sweeping curled tail rising behind the haunches
+    const tail = spline([
+      v3(-1.82, 1.90, 0),
+      v3(-2.36, 2.25, 0.18),
+      v3(-2.32, 2.94, 0.28),
+      v3(-1.94, 3.24, 0.16),
+    ], 14);
+    s.tube(tail, (t) => r(0.085 * (1 - 0.35 * t) + 0.06 * Math.exp(-(((t - 0.92) / 0.10) ** 2))), 7, { domeStart: true, domeEnd: true });
+
+    // Ascending flame tongues sweeping off the spine & crown on the outer flame mantle
+    if (withFlameTongues) {
+      for (let i = 0; i < 6; i++) {
+        const fx = -1.25 + i * 0.48;
+        const fy = 2.15 + Math.max(0, fx) * 0.65;
+        const tipH = 0.75 + (i % 2) * 0.35 + (i >= 4 ? 0.25 : 0);
+        s.tube(
+          spline([v3(fx, fy, 0), v3(fx - 0.14, fy + tipH * 0.55, (i % 2 ? 1 : -1) * 0.06), v3(fx - 0.28, fy + tipH, 0)], 7),
+          (t) => 0.14 * (1 - 0.88 * t),
+          6,
+          { domeEnd: true },
+        );
+      }
+    }
+
+    return s.build();
+  };
+
+  const lionGroup = new THREE.Group();
+  lionGroup.name = 'ari-ravutz';
+
+  const coreMat = new THREE.MeshBasicMaterial({
+    name: 'ari-ravutz-core',
+    color: new THREE.Color(1.22, 0.96, 0.42),
+    transparent: true,
+    opacity: 0.58,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    fog: false,
+  });
+  const mantleMat = new THREE.MeshBasicMaterial({
+    name: 'ari-ravutz-mantle',
+    color: new THREE.Color(1.24, 0.36, 0.04),
+    transparent: true,
+    opacity: 0.46,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+    fog: false,
+  });
+
+  const coreMesh = new THREE.Mesh(buildLionLayer(1.0, false), coreMat);
+  coreMesh.name = 'ari-ravutz-core-mesh';
+  coreMesh.renderOrder = 22;
+  coreMesh.castShadow = false;
+  coreMesh.receiveShadow = false;
+  coreMesh.raycast = () => undefined;
+
+  const mantleMesh = new THREE.Mesh(buildLionLayer(1.13, true), mantleMat);
+  mantleMesh.name = 'ari-ravutz-mantle-mesh';
+  mantleMesh.renderOrder = 23;
+  mantleMesh.castShadow = false;
+  mantleMesh.receiveShadow = false;
+  mantleMesh.raycast = () => undefined;
+
+  lionGroup.add(mantleMesh, coreMesh);
+
+  w.animate(lionGroup, at, (elapsed) => {
+    const pulse = Math.sin(elapsed * 5.2);
+    const ripple = Math.sin(elapsed * 7.6 + 1.1);
+    coreMesh.scale.set(1 + 0.014 * pulse, 1 + 0.024 * ripple, 1 + 0.014 * pulse);
+    mantleMesh.scale.set(1 + 0.032 * ripple, 1 + 0.058 * pulse, 1 + 0.028 * Math.cos(elapsed * 6.4));
+    coreMat.opacity = 0.56 + 0.09 * pulse;
+    mantleMat.opacity = 0.42 + 0.11 * ripple;
+    lionGroup.rotation.z = Math.sin(elapsed * 2.1) * 0.012;
+  });
 }
 
 /** Horns on a block's top corners, hollowed as cups at the top. */
@@ -4714,6 +4870,7 @@ function buildRishon(store: Store): BuiltEra {
     k.prismZY(m.limestone, ax - 4, ax + 4, [[10, 0], [10, 10], [40, 0]]);
     for (const s of signs) k.prismZY(m.limestone, ax + s * 4.25 - 0.25, ax + s * 4.25 + 0.25, [[10, 0], [10, 10.35], [10.6, 10.35], [41.6, 0]]);
     w.fire([ax, 10.1, 2.2], 5, { smokeHeight: 55, seed: 31, range: 40 });
+    ariRavutz(w, [ax, 10.1, 2.2]);
     ashMound(w, [ax, 10.1, -6.6], 0.62);
   });
   w.person('wood', [ax + 6.4, 10.1, 2.2], WEST);
