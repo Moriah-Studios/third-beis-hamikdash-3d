@@ -21,7 +21,8 @@ export type PlayerPropId =
   | 'machtah'
   | 'ketores_bazach'
   | 'shiloach_flask'
-  | 'bigdei_lavan';
+  | 'bigdei_lavan'
+  | 'wool_whitened';
 
 export type StationActorKind =
   | 'shepherd_pen'
@@ -370,6 +371,7 @@ export const STEP_INTERACTIONS: Record<PlaythroughId, readonly StepInteractionMe
         en: 'A hush sweeps the packed Azarah as every eye lifts toward the crimson strip tied at the towering doorway!',
         he: 'דממת התרגשות אופפת את העזרה כשכל העיניים נשואות אל לשון הזהורית שבפתח האולם!',
       },
+      grantProp: 'wool_whitened',
     },
   ],
   sukkos_simchas_beis_hashoevah: [
@@ -432,9 +434,9 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   if (id === 'oleh_regel_pesach') {
     if (era === 'mishkan' || era === 'shiloh') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-10, 14], stationAmos: [-20, 8], autoWalkVia: [[-20, 8]], interactRadius: 9, storyCamera: camAt(-10, 14, -20, 8, 0.04) },
-        { spawnAmos: [-20, 8], stationAmos: [-35, 0], autoWalkVia: [[-35, 0]], interactRadius: 9, storyCamera: camAt(-24, 2, -39, 0, 0.04) },
-        { spawnAmos: [-35, 0], stationAmos: [-46, 8], autoWalkVia: [[-39, 0], [-46, 8]], interactRadius: 9, storyCamera: camAt(-38, 6, -46, 8, 0.04) },
+        { spawnAmos: [-13, 12], stationAmos: [-20, 8], autoWalkVia: [[-20, 8]], interactRadius: 12, storyCamera: camAt(-10, 14, -20, 8, 0.04) },
+        { spawnAmos: [-20, 8], stationAmos: [-35, 0], autoWalkVia: [[-35, 0]], interactRadius: 10, storyCamera: camAt(-24, 2, -39, 0, 0.04) },
+        { spawnAmos: [-35, 0], stationAmos: [-46, 8], autoWalkVia: [[-39, 0], [-46, 8]], interactRadius: 10, storyCamera: camAt(-38, 6, -46, 8, 0.04) },
         { spawnAmos: [-46, 8], stationAmos: [-52, -8], autoWalkVia: [[-48, -4], [-52, -8]], interactRadius: 10, storyCamera: camAt(-44, -8, -59, 0, 0.04) },
         { spawnAmos: [-52, -8], stationAmos: [-32, -8], autoWalkVia: [[-39, 0], [-32, -8]], interactRadius: 10, storyCamera: camAt(-40, -6, -32, -8, 0.04) },
       ];
@@ -442,7 +444,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_rishon') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [122, 16], stationAmos: [108, 10], autoWalkVia: [[108, 10]], interactRadius: 10, storyCamera: camAt(122, 16, 108, 10, 0) },
+        { spawnAmos: [116, 13], stationAmos: [108, 10], autoWalkVia: [[108, 10]], interactRadius: 12, storyCamera: camAt(122, 16, 108, 10, 0) },
         { spawnAmos: [108, 10], stationAmos: [92, 0], autoWalkVia: [[92, 0]], interactRadius: 10, storyCamera: camAt(104, 4, 85, 0, 0) },
         { spawnAmos: [92, 0], stationAmos: [54, 14], autoWalkVia: [[85, 0], [54, 14]], interactRadius: 11, storyCamera: camAt(68, 12, 54, 14, 0) },
         { spawnAmos: [54, 14], stationAmos: [8, 14], autoWalkVia: [[32, 0], [20, 0], [8, 14]], interactRadius: 11, storyCamera: camAt(18, 14, -13, 0, 0) },
@@ -452,7 +454,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [222, 16], stationAmos: [204, 10], autoWalkVia: [[204, 10]], interactRadius: 10, storyCamera: camAt(222, 16, 204, 10, 0.04) },
+        { spawnAmos: [212, 13], stationAmos: [204, 10], autoWalkVia: [[204, 10]], interactRadius: 12, storyCamera: camAt(222, 16, 204, 10, 0.04) },
         { spawnAmos: [204, 10], stationAmos: [176, 0], autoWalkVia: [[176, 0]], interactRadius: 10, storyCamera: camAt(190, 4, 166, 0, 0.04) },
         { spawnAmos: [176, 0], stationAmos: [110, 14], autoWalkVia: [[164, 0], [110, 14]], interactRadius: 11, storyCamera: camAt(130, 10, 110, 14, 6) },
         { spawnAmos: [110, 14], stationAmos: [8, 16], autoWalkVia: [[40, 0], [24, 0], [8, 16]], interactRadius: 11, storyCamera: camAt(18, 16, -13, 0, 16) },
@@ -515,17 +517,17 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   if (id === 'kohen_morning_payis') {
     if (era === 'mishkan' || era === 'shiloh') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-72, 10], stationAmos: [-77, 3.5], autoWalkVia: [[-77, 3.5]], interactRadius: 8, storyCamera: camAt(-70, 9, -80, 0, 0.04) },
-        { spawnAmos: [-77, 3.5], stationAmos: [-52, 11], autoWalkVia: [[-66, 10], [-52, 11]], interactRadius: 9, storyCamera: camAt(-46, 12, -59, 0, 0.04) },
-        { spawnAmos: [-52, 11], stationAmos: [-92, 0], autoWalkVia: [[-80, 10], [-92, 0]], interactRadius: 8, storyCamera: camAt(-86, 2, -99, 0, 0.04) },
-        { spawnAmos: [-92, 0], stationAmos: [-111, 0], autoWalkVia: [[-99, 0], [-111, 0]], interactRadius: 7, storyCamera: camAt(-105, 1, -115, 0, 0.04) },
-        { spawnAmos: [-111, 0], stationAmos: [-91, 2], autoWalkVia: [[-99, 0], [-91, 2]], interactRadius: 9, storyCamera: camAt(-94, 2, -65, 0, 0.04) },
+        { spawnAmos: [-72, 9], stationAmos: [-77, 3.5], autoWalkVia: [[-77, 3.5]], interactRadius: 11, storyCamera: camAt(-70, 9, -80, 0, 0.04) },
+        { spawnAmos: [-77, 3.5], stationAmos: [-52, 11], autoWalkVia: [[-66, 10], [-52, 11]], interactRadius: 10, storyCamera: camAt(-46, 12, -59, 0, 0.04) },
+        { spawnAmos: [-52, 11], stationAmos: [-92, 0], autoWalkVia: [[-80, 10], [-92, 0]], interactRadius: 9, storyCamera: camAt(-86, 2, -99, 0, 0.04) },
+        { spawnAmos: [-92, 0], stationAmos: [-111, 0], autoWalkVia: [[-99, 0], [-111, 0]], interactRadius: 8, storyCamera: camAt(-105, 1, -115, 0, 0.04) },
+        { spawnAmos: [-111, 0], stationAmos: [-91, 2], autoWalkVia: [[-99, 0], [-91, 2]], interactRadius: 10, storyCamera: camAt(-94, 2, -65, 0, 0.04) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
     if (era === 'bayis_rishon') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-20, 26], stationAmos: [-27, 25], autoWalkVia: [[-27, 25]], interactRadius: 10, storyCamera: camAt(-18, 28, -32, 32, 0.06) },
+        { spawnAmos: [-20, 26], stationAmos: [-27, 25], autoWalkVia: [[-27, 25]], interactRadius: 11, storyCamera: camAt(-18, 28, -32, 32, 0.06) },
         { spawnAmos: [-27, 25], stationAmos: [6, 28], autoWalkVia: [[6, 28]], interactRadius: 10, storyCamera: camAt(16, 30, -13, 0, 0.06) },
         { spawnAmos: [6, 28], stationAmos: [-50, 0], autoWalkVia: [[-36, 12], [-50, 0]], interactRadius: 10, storyCamera: camAt(-42, 4, -68, 0, 0.06) },
         { spawnAmos: [-50, 0], stationAmos: [-103, 0], autoWalkVia: [[-68, 0], [-85, 0], [-103, 0]], interactRadius: 8, storyCamera: camAt(-94, 2, -110, 0, 0.08) },
@@ -535,7 +537,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-25, 17], stationAmos: [-32, 11], autoWalkVia: [[-32, 11]], interactRadius: 9, storyCamera: camAt(-24, 17, -34.5, 7, 16) },
+        { spawnAmos: [-25, 17], stationAmos: [-32, 11], autoWalkVia: [[-32, 11]], interactRadius: 12, storyCamera: camAt(-24, 17, -34.5, 7, 16) },
         { spawnAmos: [-32, 11], stationAmos: [6, 34], autoWalkVia: [[-20, 24], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 36, -13, 0, 16) },
         { spawnAmos: [6, 34], stationAmos: [-36, 0], autoWalkVia: [[-28, 12], [-36, 0]], interactRadius: 10, storyCamera: camAt(-28, 4, -52, 0, 16) },
         { spawnAmos: [-36, 0], stationAmos: [-88, 0], autoWalkVia: [[-45, 0], [-68, 0], [-88, 0]], interactRadius: 8, storyCamera: camAt(-80, 2, -95, 0, 22) },
@@ -545,7 +547,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     // Default: bayis_shlishi
     const steps: StepWorldLayout[] = [
-      { spawnAmos: [-14, 24], stationAmos: [-22, 18], autoWalkVia: [[-22, 18]], interactRadius: 9, storyCamera: camAt(-14, 24, -25, 15, 4) },
+      { spawnAmos: [-15, 23], stationAmos: [-22, 18], autoWalkVia: [[-22, 18]], interactRadius: 12, storyCamera: camAt(-14, 24, -25, 15, 4) },
       { spawnAmos: [-22, 18], stationAmos: [24, 30], autoWalkVia: [[14, 30], [24, 30]], interactRadius: 10, storyCamera: camAt(34, 32, 0, 0, 4) },
       { spawnAmos: [24, 30], stationAmos: [-26, 2], autoWalkVia: [[10, 22], [-26, 2]], interactRadius: 10, storyCamera: camAt(-20, 6, -50, 0, 4) },
       { spawnAmos: [-26, 2], stationAmos: [-84, 0], autoWalkVia: [[-44, 0], [-66, 0], [-84, 0]], interactRadius: 8, storyCamera: camAt(-76, 2, -94, 0, 12) },
@@ -558,16 +560,16 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   if (id === 'bikkurim_shavuos') {
     if (era === 'shiloh') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-8, 12], stationAmos: [-18, 6], autoWalkVia: [[-18, 6]], interactRadius: 9, storyCamera: camAt(-8, 12, -18, 6, 0.04) },
-        { spawnAmos: [-18, 6], stationAmos: [-32, 0], autoWalkVia: [[-32, 0]], interactRadius: 9, storyCamera: camAt(-24, 4, -39, 0, 0.04) },
-        { spawnAmos: [-32, 0], stationAmos: [-46, 6], autoWalkVia: [[-39, 0], [-46, 6]], interactRadius: 9, storyCamera: camAt(-39, 4, -59, 0, 0.04) },
-        { spawnAmos: [-46, 6], stationAmos: [-66, 8], autoWalkVia: [[-54, 10], [-66, 8]], interactRadius: 9, storyCamera: camAt(-70, 10, -59, 0, 0.04) },
+        { spawnAmos: [-11, 10], stationAmos: [-18, 6], autoWalkVia: [[-18, 6]], interactRadius: 12, storyCamera: camAt(-8, 12, -18, 6, 0.04) },
+        { spawnAmos: [-18, 6], stationAmos: [-32, 0], autoWalkVia: [[-32, 0]], interactRadius: 10, storyCamera: camAt(-24, 4, -39, 0, 0.04) },
+        { spawnAmos: [-32, 0], stationAmos: [-46, 6], autoWalkVia: [[-39, 0], [-46, 6]], interactRadius: 10, storyCamera: camAt(-39, 4, -59, 0, 0.04) },
+        { spawnAmos: [-46, 6], stationAmos: [-66, 8], autoWalkVia: [[-54, 10], [-66, 8]], interactRadius: 10, storyCamera: camAt(-70, 10, -59, 0, 0.04) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
     if (era === 'bayis_rishon') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [126, 16], stationAmos: [110, 8], autoWalkVia: [[110, 8]], interactRadius: 10, storyCamera: camAt(126, 16, 110, 8, 0) },
+        { spawnAmos: [118, 12], stationAmos: [110, 8], autoWalkVia: [[110, 8]], interactRadius: 12, storyCamera: camAt(126, 16, 110, 8, 0) },
         { spawnAmos: [110, 8], stationAmos: [72, 10], autoWalkVia: [[85, 0], [72, 10]], interactRadius: 10, storyCamera: camAt(82, 8, 72, 10, 0) },
         { spawnAmos: [72, 10], stationAmos: [30, 0], autoWalkVia: [[30, 0]], interactRadius: 10, storyCamera: camAt(42, 4, 25, 0, 0) },
         { spawnAmos: [30, 0], stationAmos: [-27, 14], autoWalkVia: [[20, 0], [-10, 18], [-27, 14]], interactRadius: 11, storyCamera: camAt(-34, 18, -13, 0, 0) },
@@ -576,7 +578,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [224, 16], stationAmos: [204, 8], autoWalkVia: [[204, 8]], interactRadius: 10, storyCamera: camAt(224, 16, 204, 8, 0.04) },
+        { spawnAmos: [212, 12], stationAmos: [204, 8], autoWalkVia: [[204, 8]], interactRadius: 12, storyCamera: camAt(224, 16, 204, 8, 0.04) },
         { spawnAmos: [204, 8], stationAmos: [140, 10], autoWalkVia: [[164, 0], [140, 10]], interactRadius: 10, storyCamera: camAt(156, 8, 140, 10, 6) },
         { spawnAmos: [140, 10], stationAmos: [36, 0], autoWalkVia: [[36, 0]], interactRadius: 10, storyCamera: camAt(52, 4, 24, 0, 6) },
         { spawnAmos: [36, 0], stationAmos: [-32, 16], autoWalkVia: [[22, 0], [-8, 20], [-32, 16]], interactRadius: 11, storyCamera: camAt(-36, 20, -13, 0, 16) },
@@ -585,8 +587,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_shlishi') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [262, 12], stationAmos: [246, 4], autoWalkVia: [[246, 4]], interactRadius: 10, storyCamera: camAt(262, 12, 246, 4, -3.5) },
-        { spawnAmos: [246, 4], stationAmos: [174, 12], autoWalkVia: [[224, 0], [174, 12]], interactRadius: 11, storyCamera: camAt(190, 10, 174, 12, 0) },
+        { spawnAmos: [264, 12], stationAmos: [256, 6], autoWalkVia: [[256, 6]], interactRadius: 12, storyCamera: camAt(264, 12, 256, 6, -3.5) },
+        { spawnAmos: [256, 6], stationAmos: [174, 12], autoWalkVia: [[224, 0], [174, 12]], interactRadius: 11, storyCamera: camAt(190, 10, 174, 12, 0) },
         { spawnAmos: [174, 12], stationAmos: [82, 0], autoWalkVia: [[82, 0]], interactRadius: 11, storyCamera: camAt(100, 4, 70, 0, 0) },
         { spawnAmos: [82, 0], stationAmos: [-22, 18], autoWalkVia: [[60, 0], [10, 22], [-22, 18]], interactRadius: 11, storyCamera: camAt(-28, 22, 0, 0, 4) },
       ];
@@ -595,10 +597,10 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     // Default: bayis_sheni
     const steps: StepWorldLayout[] = [
       {
-        spawnAmos: [DG[0] - 18, DG[1] + 58],
+        spawnAmos: [DG[0] - 13, DG[1] + 52],
         stationAmos: [DG[0] - 8, DG[1] + 44],
         autoWalkVia: [[DG[0] - 8, DG[1] + 44]],
-        interactRadius: 10,
+        interactRadius: 12,
         storyCamera: { pos: [DG[0] - 20, -50, DG[1] + 62], target: [DG[0] - 8, -44, DG[1] + 44], fov: 58 },
       },
       {
@@ -630,16 +632,16 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   if (id === 'yom_kippur_kohen_gadol') {
     if (era === 'mishkan' || era === 'shiloh') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-44, -8], stationAmos: [-50, -10], autoWalkVia: [[-50, -10]], interactRadius: 8, storyCamera: camAt(-44, -8, -55, -10, 0.04) },
-        { spawnAmos: [-50, -10], stationAmos: [-88, 6], autoWalkVia: [[-70, 6], [-88, 6]], interactRadius: 8, storyCamera: camAt(-80, 6, -96, 0, 0.04) },
-        { spawnAmos: [-88, 6], stationAmos: [-121, 0], autoWalkVia: [[-99, 0], [-115, 0], [-121, 0]], interactRadius: 6, storyCamera: camAt(-118, 0, -124, 0, 0.04) },
-        { spawnAmos: [-121, 0], stationAmos: [-92, 0], autoWalkVia: [[-115, 0], [-99, 0], [-92, 0]], interactRadius: 8, storyCamera: camAt(-84, 4, -99, 0, 0.04) },
+        { spawnAmos: [-44, -8], stationAmos: [-50, -10], autoWalkVia: [[-50, -10]], interactRadius: 11, storyCamera: camAt(-44, -8, -55, -10, 0.04) },
+        { spawnAmos: [-50, -10], stationAmos: [-88, 6], autoWalkVia: [[-70, 6], [-88, 6]], interactRadius: 9, storyCamera: camAt(-80, 6, -96, 0, 0.04) },
+        { spawnAmos: [-88, 6], stationAmos: [-121, 0], autoWalkVia: [[-99, 0], [-115, 0], [-121, 0]], interactRadius: 7, storyCamera: camAt(-118, 0, -124, 0, 0.04) },
+        { spawnAmos: [-121, 0], stationAmos: [-92, 0], autoWalkVia: [[-115, 0], [-99, 0], [-92, 0]], interactRadius: 9, storyCamera: camAt(-84, 4, -99, 0, 0.04) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
     if (era === 'bayis_rishon') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [18, -12], stationAmos: [8, -14], autoWalkVia: [[8, -14]], interactRadius: 10, storyCamera: camAt(18, -12, -10, -8, 0.06) },
+        { spawnAmos: [16, -16], stationAmos: [8, -14], autoWalkVia: [[8, -14]], interactRadius: 12, storyCamera: camAt(18, -12, -10, -8, 0.06) },
         { spawnAmos: [8, -14], stationAmos: [-44, 6], autoWalkVia: [[-26, -12], [-44, 6]], interactRadius: 10, storyCamera: camAt(-36, 8, -68, 0, 0.06) },
         { spawnAmos: [-44, 6], stationAmos: [-119, 0], autoWalkVia: [[-66, 0], [-95, 0], [-113, 0], [-119, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 0.08) },
         { spawnAmos: [-119, 0], stationAmos: [-50, 4], autoWalkVia: [[-113, 0], [-70, 0], [-50, 4]], interactRadius: 10, storyCamera: camAt(-42, 6, -68, 0, 0.06) },
@@ -648,7 +650,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [18, -14], stationAmos: [8, -18], autoWalkVia: [[8, -18]], interactRadius: 10, storyCamera: camAt(18, -14, -10, -10, 16) },
+        { spawnAmos: [16, -16], stationAmos: [8, -18], autoWalkVia: [[8, -18]], interactRadius: 12, storyCamera: camAt(18, -14, -10, -10, 16) },
         { spawnAmos: [8, -18], stationAmos: [-32, 6], autoWalkVia: [[-22, -10], [-32, 6]], interactRadius: 10, storyCamera: camAt(-24, 6, -52, 0, 16) },
         { spawnAmos: [-32, 6], stationAmos: [-118, 0], autoWalkVia: [[-45, 0], [-70, 0], [-104, 0], [-113.5, 0], [-118, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 22) },
         { spawnAmos: [-118, 0], stationAmos: [-34, 4], autoWalkVia: [[-113.5, 0], [-70, 0], [-45, 0], [-34, 4]], interactRadius: 10, storyCamera: camAt(-26, 6, -52, 0, 16) },
@@ -658,7 +660,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     // Default: bayis_shlishi
     const steps: StepWorldLayout[] = [
       { spawnAmos: [22, -26], stationAmos: [20, -18], autoWalkVia: [[20, -18]], interactRadius: 12, storyCamera: camAt(26, -28, 20, -18, 4) },
-      { spawnAmos: [24, -18], stationAmos: [-26, 6], autoWalkVia: [[-10, -18], [-26, 6]], interactRadius: 10, storyCamera: camAt(-18, 6, -50, 0, 4) },
+      { spawnAmos: [20, -18], stationAmos: [-26, 6], autoWalkVia: [[-10, -18], [-26, 6]], interactRadius: 10, storyCamera: camAt(-18, 6, -50, 0, 4) },
       { spawnAmos: [-26, 6], stationAmos: [-116, 0], autoWalkVia: [[-44, 0], [-68, 0], [-102, 0], [-109, 0], [-116, 0]], interactRadius: 7, storyCamera: camAt(-113, 0, -124, 0, 12) },
       { spawnAmos: [-116, 0], stationAmos: [-28, 4], autoWalkVia: [[-109, 0], [-68, 0], [-44, 0], [-28, 4]], interactRadius: 10, storyCamera: camAt(-22, 6, -50, 0, 4) },
     ];
@@ -668,7 +670,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   // --- 5. SUKKOS: WATER DRAWING & TORCH DANCE (4 steps) ---
   if (era === 'bayis_rishon') {
     const steps: StepWorldLayout[] = [
-      { spawnAmos: [120, 26], stationAmos: [104, 18], autoWalkVia: [[104, 18]], interactRadius: 10, storyCamera: camAt(120, 26, 104, 18, 0) },
+      { spawnAmos: [112, 22], stationAmos: [104, 18], autoWalkVia: [[104, 18]], interactRadius: 12, storyCamera: camAt(120, 26, 104, 18, 0) },
       { spawnAmos: [104, 18], stationAmos: [20, 26], autoWalkVia: [[85, 0], [25, 0], [20, 26]], interactRadius: 11, storyCamera: camAt(28, 28, -10, 14, 0) },
       { spawnAmos: [20, 26], stationAmos: [-18, 6], autoWalkVia: [[-13, 38], [-13, 18], [-13, 6], [-18, 6]], interactRadius: 9, storyCamera: camAt(-20, 12, -13, 0, 10) },
       { spawnAmos: [-18, 6], stationAmos: [54, 14], autoWalkVia: [[-13, 20], [-13, 38], [25, 0], [54, 14]], interactRadius: 12, storyCamera: camAt(68, 20, 40, 0, 0) },
@@ -677,8 +679,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   }
   if (era === 'bayis_shlishi') {
     const steps: StepWorldLayout[] = [
-      { spawnAmos: [262, 22], stationAmos: [246, 14], autoWalkVia: [[246, 14]], interactRadius: 10, storyCamera: camAt(262, 22, 246, 14, -3.5) },
-      { spawnAmos: [246, 14], stationAmos: [16, 48], autoWalkVia: [[220, 0], [75, 0], [16, 48]], interactRadius: 11, storyCamera: camAt(24, 52, 0, 20, 4) },
+      { spawnAmos: [264, 18], stationAmos: [256, 14], autoWalkVia: [[256, 14]], interactRadius: 12, storyCamera: camAt(264, 18, 256, 14, -3.5) },
+      { spawnAmos: [256, 14], stationAmos: [16, 48], autoWalkVia: [[220, 0], [75, 0], [16, 48]], interactRadius: 11, storyCamera: camAt(24, 52, 0, 20, 4) },
       { spawnAmos: [16, 48], stationAmos: [-8, 10], autoWalkVia: [[0, 46], [0, 24], [0, 10], [-8, 10]], interactRadius: 9, storyCamera: camAt(-14, 14, 0, 0, 14) },
       { spawnAmos: [-8, 10], stationAmos: [152, 24], autoWalkVia: [[0, 24], [0, 46], [75, 0], [152, 24]], interactRadius: 12, storyCamera: camAt(172, 28, 130, 0, 0) },
     ];
@@ -686,7 +688,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   }
   if (era === 'bayis_sheni_ezra') {
     const steps: StepWorldLayout[] = [
-      { spawnAmos: [224, 24], stationAmos: [204, 14], autoWalkVia: [[204, 14]], interactRadius: 10, storyCamera: camAt(224, 24, 204, 14, 0.04) },
+      { spawnAmos: [212, 18], stationAmos: [204, 14], autoWalkVia: [[204, 14]], interactRadius: 12, storyCamera: camAt(224, 24, 204, 14, 0.04) },
       { spawnAmos: [204, 14], stationAmos: [8, 48], autoWalkVia: [[164, 0], [26, 0], [8, 48]], interactRadius: 11, storyCamera: camAt(18, 52, -13, 20, 16) },
       { spawnAmos: [8, 48], stationAmos: [-20, 10], autoWalkVia: [[-13, 46], [-13, 24], [-13, 10], [-20, 10]], interactRadius: 9, storyCamera: camAt(-24, 14, -13, 0, 25) },
       { spawnAmos: [-20, 10], stationAmos: [106, 22], autoWalkVia: [[-13, 24], [-13, 46], [26, 0], [106, 22]], interactRadius: 12, storyCamera: camAt(126, 26, 76, 0, 6) },
@@ -696,10 +698,10 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   // Default: bayis_sheni
   const steps: StepWorldLayout[] = [
     {
-      spawnAmos: [DG[0] + 18, DG[1] + 54],
+      spawnAmos: [DG[0] + 13, DG[1] + 48],
       stationAmos: [DG[0] + 8, DG[1] + 40],
       autoWalkVia: [[DG[0] + 8, DG[1] + 40]],
-      interactRadius: 10,
+      interactRadius: 12,
       storyCamera: { pos: [DG[0] + 20, -48, DG[1] + 58], target: [DG[0] + 8, -44, DG[1] + 40], fov: 58 },
     },
     {
@@ -954,5 +956,70 @@ export function getBystanderDirection(
     en: `Directions: Head ${dirEn} (~${distM} m) to ${interact.actorName.en} (${interact.actionVerb.en}). ${halachicTip.en}`,
     he: `הכוונה: פנה ${dirHe} (כ־${distM} מ׳) אל ${interact.actorName.he} (${interact.actionVerb.he}). ${halachicTip.he}`,
   };
+}
+
+/**
+ * Era-accurate halachic & historical nuance shown whenever a step has notable architectural
+ * or halachic differences in the chosen era (e.g., Aron HaBris vs Even HaShtiyah, Yam Shel Shlomo vs Kiyor).
+ */
+export function getEraStepContext(specId: PlaythroughId, stepIdx: number, era: TempleEraId): BilingualText | null {
+  if (specId === 'yom_kippur_kohen_gadol' && stepIdx === 2) {
+    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+      return {
+        en: 'Second Temple note: The Aron was hidden by King Yoshiyahu; the Kohen Gadol sets the golden pan of Ketores directly upon the Even HaShtiyah (Yoma 5:2).',
+        he: 'הלכת בית שני: הארון נגנז בימי יאשיהו המלך, והכהן הגדול מניח את מחתת הקטורת ישירות על אבן השתייה (יומא ה׳, ב׳).',
+      };
+    }
+    return {
+      en: 'Aron HaBris present: Here the Ark of the Covenant with its Cheruvim rests inside Kodesh HaKodashim; the Kohen Gadol sets the Ketores pan between its staves (Yoma 5:1).',
+      he: 'הארון במקומו: בתקופה זו ארון הברית וכרוביו שוכנים בקודש הקודשים, והכהן הגדול מניח את המחתה בין שני הבדים (יומא ה׳, א׳).',
+    };
+  }
+  if (specId === 'kohen_morning_payis' && stepIdx === 0) {
+    if (era === 'bayis_rishon') {
+      return {
+        en: 'First Temple note: Kohanim sanctified hands and feet from King Shlomo’s bronze Molten Sea (resting on 12 oxen) and ten wheeled Kiyoros (Melachim I 7:23–39).',
+        he: 'בית ראשון: הכהנים קידשו ידיים ורגליים מים שלמה שעמד על שנים עשר בקר ומעשרת הכיורות (מלכים א׳ ז׳, כ״ג–ל״ט).',
+      };
+    }
+    if (era === 'mishkan' || era === 'shiloh') {
+      return {
+        en: 'Mishkan note: The copper Kiyor was crafted from the bronze mirrors of the righteous women of Israel (Shemos 38:8).',
+        he: 'משכן ושילה: כיור הנחושת נעשה ממראות הצובאות של נשות ישראל הצדקניות (שמות ל״ח, ח׳).',
+      };
+    }
+  }
+  if (specId === 'oleh_regel_pesach' && stepIdx === 0 && era !== 'bayis_sheni') {
+    const notes: Partial<Record<TempleEraId, BilingualText>> = {
+      mishkan: {
+        en: 'Sinai Wilderness (14 Nissan, Year 2): Bringing the Korban Pesach from the Israelite Camp to the Mishkan Courtyard (Bamidbar 9:1–5).',
+        he: 'מדבר סיני (י״ד בניסן שנה שנייה): הבאת קרבן הפסח מן המחנה אל חצר המשכן (במדבר ט׳, א׳–ה׳).',
+      },
+      shiloh: {
+        en: 'Mishkan Shiloh: Annual pilgrimage up to Shiloh in the hills of Ephraim (Shmuel I 1:3).',
+        he: 'משכן שילה: עלייה לרגל אל משכן שילה שבהרי אפרים (שמואל א׳ א׳, ג׳).',
+      },
+      bayis_rishon: {
+        en: 'First Temple: The great Pesach gatherings of Kings Chizkiyahu and Yoshiyahu in Shlomo’s Temple (Divrei HaYamim II 30, 35).',
+        he: 'בית ראשון: חגיגות הפסח האדירות של חזקיהו ויאשיהו במקדש שלמה (דברי הימים ב׳ ל׳, ל״ה).',
+      },
+      bayis_sheni_ezra: {
+        en: 'Ezra’s Return: The joyful Pesach of the Returnees from Babylon upon dedicating the rebuilt Temple (Ezra 6:19–22).',
+        he: 'שיבת ציון: הפסח השמח של עולי בבל עם חנוכת בית שני בימי עזרא וזרובבל (עזרא ו׳, י״ט–כ״ב).',
+      },
+      bayis_shlishi: {
+        en: 'Third Temple (Yechezkel 45:21–24): Modern-day pilgrims ascending barefoot onto the 500 × 500 amah Har HaBayis.',
+        he: 'בית שלישי (יחזקאל מ״ה, כ״א–כ״ד): עולי רגל בני־זמננו עולים יחפים אל רחבת חמש מאות על חמש מאות אמה.',
+      },
+    };
+    return notes[era] ?? null;
+  }
+  if (specId === 'bikkurim_shavuos' && era === 'shiloh' && stepIdx <= 1) {
+    return {
+      en: 'Shiloh note: Bikkurim began once Israel conquered and apportioned the Land, ascending to the stone-walled sanctuary of Shiloh (Zevachim 118b).',
+      he: 'תקופת שילה: מצוות ביכורים נהגה משעה שכבשו וחילקו את הארץ ועלו אל משכן שילה (זבחים קי״ח ע״ב).',
+    };
+  }
+  return null;
 }
 

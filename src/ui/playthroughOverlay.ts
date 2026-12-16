@@ -28,6 +28,7 @@ import {
   ERA_SHORT_LABELS,
   getBystanderDirection,
   getDressNote,
+  getEraStepContext,
   PLAYTHROUGH_META,
   resolveStepLayout,
   STEP_INTERACTIONS,
@@ -320,6 +321,7 @@ export function createPlaythroughOverlay(
     card.classList.toggle('is-collapsed', collapsed);
     const step = spec.steps[stepIdx]!;
     const interact = STEP_INTERACTIONS[spec.id][stepIdx]!;
+    const eraNote = getEraStepContext(spec.id, stepIdx, era);
     const total = spec.steps.length;
     const canAdvance = picked?.correct === true;
     const nextBtnLabel = stepIdx + 1 < total
@@ -343,6 +345,7 @@ export function createPlaythroughOverlay(
         <div class="pt-loc">${esc(era === PLAYTHROUGH_META[spec.id].defaultEra ? `${step.location[lang]} · ${ERA_SHORT_LABELS[era][lang]}` : ERA_SHORT_LABELS[era][lang])}</div>
         <h3 class="pt-title">${esc(step.title[lang])}</h3>
         <p class="pt-body">${esc(mode === 'story' ? step.narrative[lang] : interact.greeting[lang])}</p>
+        ${eraNote ? `<p class="pt-dir-box">${esc(eraNote[lang])}</p>` : ''}
         <div class="pt-prompt">${esc(step.prompt[lang])}</div>
         <div class="pt-choices">
           ${step.choices.map((c) => {

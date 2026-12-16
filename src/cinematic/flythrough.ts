@@ -1074,19 +1074,33 @@ class WalkGround {
     return at;
   }
 
-  /** The nearest place to stand, as feet. A floor just below `eye` comes before the highest walkable surface. */
+  /** The nearest place to stand, as feet. Zero-allocation hot loop: a floor just below `eye` comes before the highest walkable surface. */
   stand(x: number, z: number, eye = -Infinity): Vec3 | null {
+    const maxTop = HIGHEST[this.era];
+    const hasEye = Number.isFinite(eye);
     for (let ring = 0; ring <= 60; ring++) {
       const points = ring ? Math.min(48, ring * 8) : 1;
       for (let i = 0; i < points; i++) {
         const angle = (i / points) * Math.PI * 2;
-        const [px, pz] = [x + ring * Math.cos(angle), z + ring * Math.sin(angle)];
-        const tops = [baseGround(px, pz), ...this.solids
-          .filter((s) => !s.noFloor && px > s.x[0] && px < s.x[1] && pz > s.z[0] && pz < s.z[1]).map((s) => s.top(px, pz))]
-          .filter((top) => Number.isFinite(top) && top <= HIGHEST[this.era] && !this.blocked(px, pz, top)).sort((a, b) => a - b);
-        const near = tops.filter((top) => top < eye && top > eye - 8).pop();
-        const feet = near ?? tops.at(-1);
-        if (feet !== undefined) return [px, feet, pz];
+        const px = ring ? x + ring * Math.cos(angle) : x;
+        const pz = ring ? z + ring * Math.sin(angle) : z;
+        let bestNear = -Infinity;
+        let bestAny = -Infinity;
+        const consider = (top: number): void => {
+          if (!Number.isFinite(top) || top > maxTop) return;
+          if (hasEye && top < eye && top > eye - 8) {
+            if (top > bestNear && !this.blocked(px, pz, top)) bestNear = top;
+          }
+          if (top > bestAny && !this.blocked(px, pz, top)) bestAny = top;
+        };
+        consider(baseGround(px, pz));
+        for (let s = 0; s < this.solids.length; s++) {
+          const solid = this.solids[s]!;
+          if (solid.noFloor || px <= solid.x[0] || px >= solid.x[1] || pz <= solid.z[0] || pz >= solid.z[1]) continue;
+          consider(solid.top(px, pz));
+        }
+        const feet = bestNear > -Infinity ? bestNear : bestAny;
+        if (feet > -Infinity) return [px, feet, pz];
       }
     }
     return null;
