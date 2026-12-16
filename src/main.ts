@@ -31,6 +31,8 @@ import { buildKohanim } from './builders/kohanim';
 import type { HarHabayisLifeController } from './builders/harHabayisLife';
 import type { FestivalStagingController } from './builders/festivalStaging';
 import type { PresentDayMode, PresentDayMountController } from './builders/presentDayMount';
+import type { JerusalemCityController } from './builders/jerusalemCity';
+import type { ScaleReferenceController } from './builders/scaleReference';
 import { buildSacredVessels } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
@@ -38,6 +40,8 @@ import type { LightingChoice } from './cinematic/flythrough';
 import { AMAH, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from './data/eras';
 import type { TempleEraId } from './data/eras';
+import { AWE_MOMENTS } from './data/grandeur';
+import type { AweMomentId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
 import { FESTIVAL_IDS } from './data/i18n';
 import type { Lang } from './data/i18n';
@@ -87,6 +91,10 @@ export interface TempleAppApi {
   setEra(era: TempleEraId): Promise<void>;
   /** Compare today's Mount with the current era. Opacity ranges from 0 to 1. */
   setPresentDay(mode: PresentDayMode, opacity?: number): Promise<void>;
+  /** Show or hide the 3D real-world Scale Reference benchmarks. */
+  setScaleReference(on: boolean): Promise<void>;
+  /** Launch one of the curated Awe & Grandeur moments (e.g. 'pilgrims_ascent', 'southern_wall_scale'). */
+  playAweMoment(id: AweMomentId): Promise<void>;
   /**
    * Change some readings, or all of them by a preset. The branches of the Menorah and the bells of the Me'il
    * change in every era. Any other change returns to Bayis Shlishi.
@@ -656,10 +664,52 @@ async function boot(): Promise<Temple> {
   let todayOpacity = 0.35;
   let presentDay: PresentDayMountController | undefined;
   let jump: { id: string; serial: number } | undefined;
+  let scaleRefOn = false;
+  let scaleRef: ScaleReferenceController | undefined;
+  let jerusalemCity: JerusalemCityController | undefined;
+
+  // Surrounding Ancient Jerusalem city quarters + GPU-animated circling doves (lazy-loaded, excluded from GLB export).
+  const syncCity = onDemand(
+    async () => {
+      const { buildJerusalemCity } = await import('./builders/jerusalemCity');
+      jerusalemCity = buildJerusalemCity(materials);
+      engine.scene.add(jerusalemCity.group);
+      freezeStaticTransforms(jerusalemCity.group);
+      engine.visibility.add(jerusalemCity.quarters);
+      engine.addAnimated(jerusalemCity);
+      return jerusalemCity;
+    },
+    (city) => {
+      city.setEra(era);
+      city.setPresentOnly(today === 'present_only');
+    },
+  );
+  syncCity(true);
+
+  // Real-world Scale Reference overlay (lazy-loaded strictly on demand when toggled ON).
+  const syncScaleRef = onDemand(
+    async () => {
+      const { buildScaleReference } = await import('./builders/scaleReference');
+      scaleRef = buildScaleReference();
+      engine.scene.add(scaleRef.group);
+      return scaleRef;
+    },
+    (controller) => {
+      controller.setEra(era);
+      controller.setLanguage(lang);
+      controller.setVisible(scaleRefOn);
+    },
+  );
+  const setScaleReference = (on: boolean): void => {
+    scaleRefOn = on;
+    syncScaleRef(on);
+  };
+
   const syncMountMode = (): void => {
     engine.terrain?.setMountMode(
       today === 'present_only' ? 'none' : era === 'bayis_sheni' ? 'herodian' : 'square',
     );
+    jerusalemCity?.setPresentOnly(today === 'present_only');
   };
   const syncToday = onDemand(
     async () => {
@@ -717,6 +767,8 @@ async function boot(): Promise<Temple> {
       syncEra(inEarlierEra());
       life?.setEra(era);
       presentDay?.setEra(era);
+      jerusalemCity?.setEra(era);
+      scaleRef?.setEra(era);
       film.setEra(next);
       labelPage(next);
     }
@@ -797,6 +849,34 @@ async function boot(): Promise<Temple> {
     request++;
     following = false;
     exitSequence();
+  };
+
+  const playAweMoment = (id: AweMomentId): void => {
+    const momentSpec = AWE_MOMENTS.find((m) => m.id === id);
+    if (!momentSpec) return;
+    if (today === 'present_only') setPresentDay('off');
+    if (momentSpec.preferredEra && momentSpec.switchFromEras?.includes(era)) {
+      setEra(momentSpec.preferredEra, false);
+    }
+    if (momentSpec.sequence) {
+      startSequence(momentSpec.sequence.id, momentSpec.sequence.stage, false, momentSpec.lighting);
+      film.setLighting(momentSpec.lighting);
+      return;
+    }
+    leaveSequence();
+    film.setLighting(momentSpec.lighting);
+    if (momentSpec.glideByEra) {
+      const pts = momentSpec.glideByEra(era).map((w) => ({
+        t: w.t,
+        pos: meters(w.pos),
+        target: meters(w.target),
+        fov: w.fov,
+      }));
+      film.playGlide(pts);
+    } else if (momentSpec.cameraByEra) {
+      const { pos, target, fov } = momentSpec.cameraByEra(era);
+      film.flyTo(meters(pos), meters(target), fov);
+    }
   };
 
   /** Show what happens at this hour. */
@@ -1025,6 +1105,7 @@ async function boot(): Promise<Temple> {
       get events() { return library; },
       get live() { return moment && { moment, following: following && sequence !== null }; },
       get sound() { return audio?.isEnabled() ?? false; },
+      get scaleRef() { return scaleRefOn; },
     },
     loadEvents() {
       if (library) return;
@@ -1034,7 +1115,7 @@ async function boot(): Promise<Temple> {
       });
     },
     refresh, exportGLB, setEra, setShittah, startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
-    enterVR, setPresentDay,
+    enterVR, setPresentDay, setScaleReference, playAweMoment,
     visitLandmark(id) {
       playSequence(false);
       jump = { id, serial: film.viewSerial };
@@ -1042,6 +1123,7 @@ async function boot(): Promise<Temple> {
     },
     setLanguage(next) {
       setLanguage(next);
+      scaleRef?.setLanguage(next);
       try {
         window.localStorage.setItem(LANGUAGE_KEY, next);
       } catch {
@@ -1215,6 +1297,14 @@ async function boot(): Promise<Temple> {
       setPresentDay(mode, opacity);
       return settleScene();
     },
+    setScaleReference(on) {
+      setScaleReference(on);
+      return settleScene();
+    },
+    playAweMoment(id) {
+      playAweMoment(id);
+      return settleScene();
+    },
     setShittah(options) {
       setShittah(typeof options === 'string' ? readShittah(options) : options);
       return settleScene();
@@ -1280,6 +1370,8 @@ window.__TEMPLE_APP__ = {
   setLanguage: (next) => built().setLanguage(next),
   setEra: (era) => built().setEra(era),
   setPresentDay: (mode, opacity) => built().setPresentDay(mode, opacity),
+  setScaleReference: (on) => built().setScaleReference(on),
+  playAweMoment: (id) => built().playAweMoment(id),
   setShittah: (options) => built().setShittah(options),
   startSequence: (id, stageIndex) => built().startSequence(id, stageIndex),
   exitSequence: () => built().exitSequence(),

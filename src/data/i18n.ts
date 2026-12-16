@@ -68,6 +68,13 @@ const messages: Record<string, readonly [string, string]> = {
   appLabel: ['Three-dimensional view of the Beis HaMikdash', 'מראה בית המקדש בתלת־ממד'],
   description: ['A cinematic three-dimensional view of the Third Beis HaMikdash.', 'סיור מצולם בדגם תלת־ממדי של בית המקדש השלישי.'],
   scale: [`1 Amah = ${AMAH} m · ${side} × ${side} Amos`, `אמה אחת = ${AMAH} מ׳ · ${side} × ${side} אמות`],
+  aweSectionTitle: ['Awe & Grandeur', 'עוצמה וקנה מידה'],
+  scaleRefToggle: ['Scale Reference', 'קנה מידה להשוואה'],
+  scaleRefHint: [
+    'Show 15-story height ruler, 1.75 m human silhouette and 100 m football field',
+    'הצגת מד גובה בן 15 קומות, דמות אדם ומגרש כדורגל להשוואה',
+  ],
+  tourStopsHeading: ['Landmarks & Courts', 'נקודות עניין ועזרות'],
   scaleReeds: [`1 Amah = ${AMAH} m · 500 × 500 reeds`, `אמה אחת = ${AMAH} מ׳ · 500 × 500 קנים`],
   amos: ['amos', 'אמות'], metres: ['m', 'מ׳'], seconds: ['seconds', 'שניות'],
   lighting: ['Lighting preset', 'תאורה'],

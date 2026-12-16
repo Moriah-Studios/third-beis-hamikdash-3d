@@ -20,6 +20,7 @@ import type { Span } from '../data/dimensions';
 import type { PresentDayMode } from '../builders/presentDayMount';
 import { TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, TempleEraId } from '../data/eras';
+import type { AweMomentId } from '../data/grandeur';
 import { CHAPTER_HE, FESTIVAL_IDS, POI_HE } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
@@ -70,6 +71,7 @@ export interface SceneState {
   readonly live: { readonly moment: LiveMikdashMoment; readonly following: boolean } | null;
   readonly quality: Quality;
   readonly sound: boolean;
+  readonly scaleRef: boolean;
 }
 
 export interface HudActions {
@@ -82,6 +84,8 @@ export interface HudActions {
   setEra(era: TempleEraId, fly: boolean): void;
   setPresentDay(mode: PresentDayMode, opacity?: number): void;
   visitLandmark(id: string): void;
+  setScaleReference(on: boolean): void;
+  playAweMoment(id: AweMomentId): void;
   enterVR(): Promise<boolean>;
   /** Change readings. One that concerns only the plan of Bayis Shlishi brings that era into view. */
   setShittah(options: Partial<ShittahOptions>): void;
@@ -689,6 +693,11 @@ export class TempleHUD {
       sound.title = label;
       sound.querySelector('.hud-icon-label')!.textContent = label;
     }
+    if (this.changed('scaleRef', state.scaleRef)) {
+      for (const btn of this.element.querySelectorAll<HTMLElement>('[data-scale-ref]')) {
+        btn.setAttribute('aria-pressed', String(state.scaleRef));
+      }
+    }
     if (this.changed('shittah', state.shittah)) this.syncShittah();
     const listed = this.changed('events', state.events) || eraChanged;
     if (listed) this.syncFestivals();
@@ -749,7 +758,7 @@ export class TempleHUD {
     }).join('');
     this.ref('chapters').scrollLeft = 0;
 
-    this.ref('tour').innerHTML = tourRows(lang, DIMENSIONS, era);
+    this.ref('tour').innerHTML = tourRows(lang, DIMENSIONS, era, this.actions.state.scaleRef);
     this.ref('avodah').innerHTML = dailyPanel(lang, era);
     this.listSources();
     this.ref('eraDetail').innerHTML = eraDetail(era, this.lang);
@@ -1032,8 +1041,13 @@ export class TempleHUD {
   /** Returns false for a button that has a listener of its own. */
   private pressInDrawer(button: HTMLElement): boolean {
     const { actions } = this;
-    const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence, list } = button.dataset;
-    if (source) {
+    const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence, list, awe } = button.dataset;
+    if ('scaleRef' in button.dataset) {
+      actions.setScaleReference(!actions.state.scaleRef);
+    } else if (awe) {
+      actions.playAweMoment(awe as AweMomentId);
+      this.makeRoom();
+    } else if (source) {
       this.openSource(source);
       // The catalog also shows the thing itself. The tour has its own button for the camera.
       if (button.classList.contains('src-row')) this.flyToSource(source);

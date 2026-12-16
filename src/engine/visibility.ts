@@ -505,6 +505,8 @@ export class VisibilitySet {
    * map is then redrawn in each frame with a moving caster. It may still be kept for a view without one.
    */
   exact = false;
+  /** Screen-error multiplier driven by quality preset (1 on high/ultra, higher on low/medium for faster LOD stepping). */
+  detailScale = 1;
 
   constructor(private readonly scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     this.bindShadowMap(renderer);
@@ -986,7 +988,8 @@ export class VisibilitySet {
   private casterLevel(item: Item, sun: THREE.Vector3, pixel: number, texel: number, margin: number): number {
     const { box } = item;
     const blur = Math.max(0, box.distanceToPoint(this.eye) - margin) * pixel;
-    if (item.shadowWidth < blur) return NONE;
+    const minWidth = this.detailScale > 1 ? Math.max(blur, texel * 0.75) : blur;
+    if (item.shadowWidth < minWidth) return NONE;
     if (item.inside && !this.sunlit(box, sun)) return NONE;
     // A closed wall already shades the room. Keep the entire shell (including
     // its roof), plus exterior casters aligned with a real opening.
@@ -1033,7 +1036,7 @@ export class VisibilitySet {
       this.region.intersect(this.shadowBounds);
     }
     if (this.fitShadow && !this.region.isEmpty()) shadowTexel = this.fitShadow(this.region);
-    const pixel = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / height;
+    const pixel = ((2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / height) * this.detailScale;
     // Ground, rocks and groves are entirely outdoors. Rewrite buffers only on a patch change.
     for (const batch of this.patches) {
       let changed = false;
