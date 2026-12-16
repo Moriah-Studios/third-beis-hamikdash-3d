@@ -8,7 +8,7 @@ import type { CertaintyInfo, CertaintyLevel } from '../data/certainty';
 import { POI_LIST } from '../data/dimensions';
 import { ERA_COMPARISON_ROWS, ERA_LAYOUT, TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, EraText, TempleEraId } from '../data/eras';
-import { AWE_MOMENTS } from '../data/grandeur';
+import { AWE_MOMENTS, PLAYTHROUGH_MENU } from '../data/grandeur';
 import { HAR_HABAYIS_VIEWS } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
 import { POI_HE, UI_STRINGS, getLocalizedSource } from '../data/i18n';
@@ -491,14 +491,19 @@ const highlightRows = (lang: Lang, era: EarlierEra): string => TEMPLE_ERA_MAP[er
         ${HIGHLIGHT_SOURCE[h.id] ? `<button type="button" class="src-more" data-source="${HIGHLIGHT_SOURCE[h.id]}">${t(lang, 'viewFullSources')}</button>` : ''}
       </li>`).join('');
 
-/** Curated Awe & Grandeur moments plus the real-world Scale Reference toggle at the top of the Tour tab. */
-const aweSection = (lang: Lang, scaleOn: boolean): string => `
+/** Curated Awe & Grandeur moments, Existing Platform & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
+const aweSection = (lang: Lang, scaleOn: boolean, existingPlatformOn: boolean): string => `
   <li class="awe-block">
     <div class="awe-head">
       <span class="awe-title">${t(lang, 'aweSectionTitle')}</span>
-      <button type="button" class="awe-scale-btn" data-scale-ref aria-pressed="${scaleOn}" title="${escapeHtml(t(lang, 'scaleRefHint'))}">
-        <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'scaleRefToggle')}
-      </button>
+      <div class="awe-toggles">
+        <button type="button" class="awe-scale-btn awe-platform-btn" data-existing-platform aria-pressed="${existingPlatformOn}" title="${escapeHtml(t(lang, 'existingPlatformHint'))}">
+          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'existingPlatformToggle')}
+        </button>
+        <button type="button" class="awe-scale-btn" data-scale-ref aria-pressed="${scaleOn}" title="${escapeHtml(t(lang, 'scaleRefHint'))}">
+          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'scaleRefToggle')}
+        </button>
+      </div>
     </div>
     <div class="awe-grid">
       ${AWE_MOMENTS.map((m) => `
@@ -510,11 +515,24 @@ const aweSection = (lang: Lang, scaleOn: boolean): string => `
           <span class="awe-card-sub">${escapeHtml(m[lang].subtitle)}</span>
         </button>`).join('')}
     </div>
+    <div class="awe-divider">${t(lang, 'playthroughSectionTitle')}</div>
+    <div class="awe-grid pt-menu-grid">
+      ${PLAYTHROUGH_MENU.map((p) => `
+        <button type="button" class="awe-card pt-menu-card" data-playthrough="${p.id}">
+          <span class="awe-card-top">
+            <span class="awe-card-title">${escapeHtml(p[lang].title)}</span>
+            <span class="awe-badge pt-menu-badge">${escapeHtml(p[lang].badge)}</span>
+          </span>
+          <span class="awe-card-sub">${escapeHtml(p[lang].subtitle)}</span>
+        </button>`).join('')}
+    </div>
     <div class="awe-divider">${t(lang, 'tourStopsHeading')}</div>
   </li>`;
 
 /** The tour. `dimensions` holds the English measures by point of interest of Bayis Shlishi. */
-export const tourRows = (lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false): string => aweSection(lang, scaleOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era) : POI_LIST.map((p) => {
+export const tourRows = (
+  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false,
+): string => aweSection(lang, scaleOn, existingPlatformOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era) : POI_LIST.map((p) => {
   const he = POI_HE[p.id]!;
   const more = POI_SOURCE.get(p.id);
   const lines = lang === 'he'

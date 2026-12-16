@@ -990,6 +990,11 @@ export class VisibilitySet {
     const blur = Math.max(0, box.distanceToPoint(this.eye) - margin) * pixel;
     const minWidth = this.detailScale > 1 ? Math.max(blur, texel * 0.75) : blur;
     if (item.shadowWidth < minWidth) return NONE;
+    // On wide low/medium shots, skip tiny casters whose entire bounding box is narrower than ~1.6 shadow texels (sub-pixel aliasing).
+    if (this.detailScale > 1 && !item.moving) {
+      const span = Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
+      if (span < texel * 1.6) return NONE;
+    }
     if (item.inside && !this.sunlit(box, sun)) return NONE;
     // A closed wall already shades the room. Keep the entire shell (including
     // its roof), plus exterior casters aligned with a real opening.
@@ -1087,7 +1092,7 @@ export class VisibilitySet {
       close = standing(figure) && marksOf(figure).worldBounds!.distanceToPoint(this.eye) < NEAR_SHADOW;
     }
     this.age++;
-    if (close && this.age >= SHADOW_INTERVAL) due = true;
+    if (close && this.age >= (this.detailScale > 1 ? SHADOW_INTERVAL * 2 : SHADOW_INTERVAL)) due = true;
     if (!due) return false;
 
     for (let i = 0; i < items.length; i++) {

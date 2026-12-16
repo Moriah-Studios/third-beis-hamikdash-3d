@@ -12,11 +12,94 @@ import type { GuideId } from '../ui/hud';
 
 export type AweMomentId =
   | 'pilgrims_ascent'
+  | 'third_on_existing_platform'
   | 'southern_wall_scale'
   | 'ulam_doorway_awe'
   | 'sunrise_shushan'
   | 'yom_kippur_prostration'
   | 'simchas_torchlight';
+
+export type PlaythroughMenuId =
+  | 'oleh_regel_pesach'
+  | 'kohen_morning_payis'
+  | 'bikkurim_shavuos'
+  | 'yom_kippur_kohen_gadol'
+  | 'sukkos_simchas_beis_hashoevah';
+
+export interface PlaythroughMenuItem {
+  readonly id: PlaythroughMenuId;
+  readonly en: { readonly title: string; readonly subtitle: string; readonly badge: string };
+  readonly he: { readonly title: string; readonly subtitle: string; readonly badge: string };
+}
+
+/** Lightweight menu cards for the Tour drawer; full step data & interactive UI lazy-load on first click. */
+export const PLAYTHROUGH_MENU: readonly PlaythroughMenuItem[] = [
+  {
+    id: 'oleh_regel_pesach',
+    en: {
+      title: 'Oleh Regel on Erev Pesach',
+      subtitle: 'Acquire your Korban Pesach, ascend the Chuldah Steps, buy Nesachim seals & stand in the Azarah',
+      badge: '5 Steps · Pilgrim',
+    },
+    he: {
+      title: 'עולה רגל בערב פסח',
+      subtitle: 'בחירת קרבן פסח תמים, עלייה במעלות חולדה, רכישת חותמות נסכים והקרבה בעזרה',
+      badge: '5 שלבים · עולה רגל',
+    },
+  },
+  {
+    id: 'kohen_morning_payis',
+    en: {
+      title: 'Kohen on Watch: The Morning Payis',
+      subtitle: 'Wash at the Kiyor, win the Payis lottery, clear Terumas HaDeshen & offer Ketores in the Heichal',
+      badge: '5 Steps · Kohen',
+    },
+    he: {
+      title: 'כהן במשמר — הפיס השחרי',
+      subtitle: 'קידוש ידיים ורגליים בכיור, זכייה בפיס, תרומת הדשן והקטרת הקטורת בהיכל הזהב',
+      badge: '5 שלבים · כהן',
+    },
+  },
+  {
+    id: 'bikkurim_shavuos',
+    en: {
+      title: 'Bringing Bikkurim on Shavuos',
+      subtitle: 'Select the Seven Species, march behind the gilded ox & recite Arami Oved Avi at the Mizbeach',
+      badge: '4 Steps · Bikkurim',
+    },
+    he: {
+      title: 'עליית הביכורים בשבועות',
+      subtitle: 'בחירת שבעת המינים, תהלוכת השור והחליל, נשיאת הטנא על הכתף ומקרא ביכורים',
+      badge: '4 שלבים · ביכורים',
+    },
+  },
+  {
+    id: 'yom_kippur_kohen_gadol',
+    en: {
+      title: 'Yom Kippur: In the Kohen Gadol’s Footsteps',
+      subtitle: 'Draw the golden Goralos, vest in Bigdei Lavan, enter the Kodesh HaKodashim & see the crimson wool',
+      badge: '4 Steps · Kohen Gadol',
+    },
+    he: {
+      title: 'יום הכיפורים — בעקבות הכהן הגדול',
+      subtitle: 'הטלת הגורלות, לבישת בגדי לבן, הכניסה לקודש הקודשים ולשון של זהורית המלבינה',
+      badge: '4 שלבים · כהן גדול',
+    },
+  },
+  {
+    id: 'sukkos_simchas_beis_hashoevah',
+    en: {
+      title: 'Sukkos: Water Drawing & Torch Dance',
+      subtitle: 'Fill the golden flask at Shiloach, enter Sha’ar HaMayim to trumpets & join the 50-amah lamps',
+      badge: '4 Steps · Sukkos',
+    },
+    he: {
+      title: 'סוכות — שמחת בית השואבה וניסוך המים',
+      subtitle: 'שאיבה בצלוחית הזהב מהשילוח, כניסה בשער המים לתרועת חצוצרות וריקוד האבוקות בלילה',
+      badge: '4 שלבים · שמחת החג',
+    },
+  },
+];
 
 export interface GlideWaypointAmos {
   /** Elapsed seconds from start of the glide. */
@@ -49,6 +132,8 @@ export interface AweMomentSpec {
   readonly glideByEra?: (era: TempleEraId) => readonly GlideWaypointAmos[];
   /** Optional guided Avodah / Festival sequence to launch at a specific stage. */
   readonly sequence?: { readonly id: GuideId; readonly stage: number };
+  /** Seat Bayis Shlishi directly on today's existing Herodian retaining platform (Kotel, Huldah Steps, Wilson's Arch). */
+  readonly existingPlatform?: boolean;
 }
 
 /** Human eye height in amos (1.65 m / 0.48 = 3.44 amos). */
@@ -110,6 +195,28 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
     switchFromEras: ['mishkan', 'shiloh'],
     lighting: 'tamid_afternoon',
     glideByEra: pilgrimsAscentWaypoints,
+  },
+  {
+    id: 'third_on_existing_platform',
+    en: {
+      title: 'Third Temple on Today’s Existing Platform',
+      subtitle: 'See how the 500×500 amah Third Beis HaMikdash fits directly inside today’s Kotel, Huldah Steps & Herodian walls',
+      badge: 'What Will Be',
+    },
+    he: {
+      title: 'המקדש השלישי על הר הבית הקיים',
+      subtitle: 'כיצד משתלב בית המקדש השלישי (500 על 500 אמה) בתוך הכותל המערבי, שערי חולדה וכתלי התמך הקיימים',
+      badge: 'העתיד לבוא',
+    },
+    preferredEra: 'bayis_shlishi',
+    switchFromEras: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni'],
+    existingPlatform: true,
+    lighting: 'tamid_afternoon',
+    cameraByEra: () => ({
+      pos: [-560, 260, 760],
+      target: [-20, 26, 20],
+      fov: 48,
+    }),
   },
   {
     id: 'southern_wall_scale',

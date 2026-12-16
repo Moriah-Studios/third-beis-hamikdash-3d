@@ -1446,6 +1446,8 @@ export interface MenorahFlameOptions {
   lean?: [x: number, z: number];
   /** Add a real point light. Default false: light a seven-lamp Menorah with one or two. */
   light?: boolean;
+  /** Multiplier for the point light intensity when consolidating nearby lamps. Default 1. */
+  lightGain?: number;
   /** Give each lamp its own seed so that they do not flicker together. */
   seed?: number;
 }
@@ -1455,7 +1457,7 @@ export interface MenorahFlameOptions {
  * base of the flame, where the wick leaves the lamp.
  */
 export function createMenorahFlame(scale = 1, options: MenorahFlameOptions = {}): AnimatedEffect {
-  const { lean = [0, 0], light: withLight = false, seed = 1 } = options;
+  const { lean = [0, 0], light: withLight = false, lightGain = 1, seed = 1 } = options;
   const object = new THREE.Group();
   object.name = 'menorah-flame';
   const flame = new THREE.Group();
@@ -1509,7 +1511,7 @@ export function createMenorahFlame(scale = 1, options: MenorahFlameOptions = {})
   const demand = new AnimationDemand(object, (elapsed) => {
     uTime.value = elapsed;
     uFlicker.value = flicker(elapsed, seed, 0.12);
-    if (light) light.intensity = 2.4 * scale * scale * glow * uIntensity.value * uFlicker.value;
+    if (light) light.intensity = 2.4 * lightGain * scale * scale * glow * uIntensity.value * uFlicker.value;
   });
   const effect: AnimatedEffect = {
     object,

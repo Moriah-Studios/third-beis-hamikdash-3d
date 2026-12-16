@@ -33,6 +33,8 @@ import type { FestivalStagingController } from './builders/festivalStaging';
 import type { PresentDayMode, PresentDayMountController } from './builders/presentDayMount';
 import type { JerusalemCityController } from './builders/jerusalemCity';
 import type { ScaleReferenceController } from './builders/scaleReference';
+import type { ExistingPlatformController } from './builders/existingPlatform';
+import type { PlaythroughController } from './ui/playthroughOverlay';
 import { buildSacredVessels } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
@@ -41,7 +43,7 @@ import { AMAH, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from './data/eras';
 import type { TempleEraId } from './data/eras';
 import { AWE_MOMENTS } from './data/grandeur';
-import type { AweMomentId } from './data/grandeur';
+import type { AweMomentId, PlaythroughMenuId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
 import { FESTIVAL_IDS } from './data/i18n';
 import type { Lang } from './data/i18n';
@@ -93,8 +95,12 @@ export interface TempleAppApi {
   setPresentDay(mode: PresentDayMode, opacity?: number): Promise<void>;
   /** Show or hide the 3D real-world Scale Reference benchmarks. */
   setScaleReference(on: boolean): Promise<void>;
+  /** Seat Bayis Shlishi directly on today's existing Herodian retaining platform (Kotel, Huldah Steps, Wilson's Arch). */
+  setExistingPlatform(on: boolean): Promise<void>;
   /** Launch one of the curated Awe & Grandeur moments (e.g. 'pilgrims_ascent', 'southern_wall_scale'). */
   playAweMoment(id: AweMomentId): Promise<void>;
+  /** Start an interactive choice-driven mini playthrough (e.g. 'oleh_regel_pesach', 'kohen_morning_payis'). */
+  startPlaythrough(id: PlaythroughMenuId): Promise<void>;
   /**
    * Change some readings, or all of them by a preset. The branches of the Menorah and the bells of the Me'il
    * change in every era. Any other change returns to Bayis Shlishi.
@@ -666,6 +672,9 @@ async function boot(): Promise<Temple> {
   let jump: { id: string; serial: number } | undefined;
   let scaleRefOn = false;
   let scaleRef: ScaleReferenceController | undefined;
+  let existingPlatformOn = params.get('existingPlatform') === '1';
+  let existingPlatform: ExistingPlatformController | undefined;
+  let playthroughCtrl: PlaythroughController | undefined;
   let jerusalemCity: JerusalemCityController | undefined;
 
   // Surrounding Ancient Jerusalem city quarters + GPU-animated circling doves (lazy-loaded, excluded from GLB export).
@@ -684,7 +693,7 @@ async function boot(): Promise<Temple> {
       city.setPresentOnly(today === 'present_only');
     },
   );
-  syncCity(true);
+  if (deterministic) syncCity(true);
 
   // Real-world Scale Reference overlay (lazy-loaded strictly on demand when toggled ON).
   const syncScaleRef = onDemand(
@@ -705,10 +714,35 @@ async function boot(): Promise<Temple> {
     syncScaleRef(on);
   };
 
+  // Existing Herodian retaining platform seated directly beneath Bayis Shlishi ("what will actually be").
+  const syncExistingPlatform = onDemand(
+    async () => {
+      const { buildExistingPlatform } = await import('./builders/existingPlatform');
+      existingPlatform = buildExistingPlatform(materials);
+      engine.scene.add(existingPlatform.group);
+      freezeStaticTransforms(existingPlatform.group);
+      engine.visibility.add(existingPlatform.group);
+      pickRoots.push(existingPlatform.group);
+      return existingPlatform;
+    },
+    (platform) => {
+      platform.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only');
+      syncMountMode();
+    },
+  );
+  const setExistingPlatform = (on: boolean): void => {
+    existingPlatformOn = on;
+    if (on && era !== 'bayis_shlishi') setEra('bayis_shlishi', false);
+    syncExistingPlatform(on);
+    syncMountMode();
+  };
+
   const syncMountMode = (): void => {
+    const useHerodianMount = era === 'bayis_sheni' || (era === 'bayis_shlishi' && existingPlatformOn);
     engine.terrain?.setMountMode(
-      today === 'present_only' ? 'none' : era === 'bayis_sheni' ? 'herodian' : 'square',
+      today === 'present_only' ? 'none' : useHerodianMount ? 'herodian' : 'square',
     );
+    existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only');
     jerusalemCity?.setPresentOnly(today === 'present_only');
   };
   const syncToday = onDemand(
@@ -753,8 +787,14 @@ async function boot(): Promise<Temple> {
       presentDay.setOpacity(todayOpacity);
       return;
     }
+    if (today === 'overlay' && era === 'bayis_shlishi' && !existingPlatformOn) {
+      // Automatically seat Bayis Shlishi on today's existing Kotel & Herodian platform when overlaying Today's Mount.
+      existingPlatformOn = true;
+      syncExistingPlatform(true);
+    }
     syncToday(today !== 'off');
     syncLife(lifeAllowed());
+    syncMountMode();
   };
 
   /** A sequence that is open goes on in the new era, at the same stage. */
@@ -858,6 +898,11 @@ async function boot(): Promise<Temple> {
     if (momentSpec.preferredEra && momentSpec.switchFromEras?.includes(era)) {
       setEra(momentSpec.preferredEra, false);
     }
+    if (momentSpec.existingPlatform) {
+      existingPlatformOn = true;
+      syncExistingPlatform(true);
+      syncMountMode();
+    }
     if (momentSpec.sequence) {
       startSequence(momentSpec.sequence.id, momentSpec.sequence.stage, false, momentSpec.lighting);
       film.setLighting(momentSpec.lighting);
@@ -877,6 +922,47 @@ async function boot(): Promise<Temple> {
       const { pos, target, fov } = momentSpec.cameraByEra(era);
       film.flyTo(meters(pos), meters(target), fov);
     }
+  };
+
+  /** Launch a lazy-loaded interactive mini playthrough ("Walk in Their Footsteps"). */
+  const startPlaythrough = (id: PlaythroughMenuId): void => {
+    const run = async (): Promise<void> => {
+      if (!playthroughCtrl) {
+        const { createPlaythroughOverlay } = await import('./ui/playthroughOverlay');
+        playthroughCtrl = createPlaythroughOverlay(ui, {
+          applyStep(spec, step) {
+            if (today === 'present_only') setPresentDay('off');
+            if (era !== spec.era) setEra(spec.era, false);
+            if (spec.existingPlatform) {
+              existingPlatformOn = true;
+              syncExistingPlatform(true);
+              syncMountMode();
+            }
+            if (step.sequence) {
+              startSequence(step.sequence.id, step.sequence.stage, false, step.lighting);
+            } else {
+              leaveSequence();
+            }
+            film.pause();
+            film.setLighting(step.lighting);
+            film.flyTo(meters(step.camera.pos), meters(step.camera.target), step.camera.fov);
+            hud.sync();
+          },
+          openSource(sourceId) {
+            hud.openSource(sourceId);
+          },
+          onExit() {
+            leaveSequence();
+            hud.sync();
+          },
+        }, lang);
+      }
+      playthroughCtrl.start(id);
+    };
+    const task = run().catch((error: unknown) => {
+      console.error(error);
+    }).finally(() => pending.delete(task));
+    pending.add(task);
   };
 
   /** Show what happens at this hour. */
@@ -970,6 +1056,8 @@ async function boot(): Promise<Temple> {
     lang = next;
     labelPage(era);
     hud.setLanguage(next);
+    scaleRef?.setLanguage(next);
+    playthroughCtrl?.setLanguage(next);
   };
 
   /** A link that opens the present view. Film time, or the exact camera in explore mode. */
@@ -1106,6 +1194,7 @@ async function boot(): Promise<Temple> {
       get live() { return moment && { moment, following: following && sequence !== null }; },
       get sound() { return audio?.isEnabled() ?? false; },
       get scaleRef() { return scaleRefOn; },
+      get existingPlatform() { return existingPlatformOn; },
     },
     loadEvents() {
       if (library) return;
@@ -1115,7 +1204,7 @@ async function boot(): Promise<Temple> {
       });
     },
     refresh, exportGLB, setEra, setShittah, startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
-    enterVR, setPresentDay, setScaleReference, playAweMoment,
+    enterVR, setPresentDay, setScaleReference, setExistingPlatform, playAweMoment, startPlaythrough,
     visitLandmark(id) {
       playSequence(false);
       jump = { id, serial: film.viewSerial };
@@ -1124,6 +1213,7 @@ async function boot(): Promise<Temple> {
     setLanguage(next) {
       setLanguage(next);
       scaleRef?.setLanguage(next);
+      playthroughCtrl?.setLanguage(next);
       try {
         window.localStorage.setItem(LANGUAGE_KEY, next);
       } catch {
@@ -1194,6 +1284,7 @@ async function boot(): Promise<Temple> {
   // An earlier era opens at its overview, unless the address names a moment of its film.
   if (!startGuide && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
   // Resolve both exclusions before the first request for the people on the Mount.
+  if (existingPlatformOn) syncExistingPlatform(true);
   const initialToday = params.get('today');
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
@@ -1214,11 +1305,12 @@ async function boot(): Promise<Temple> {
     film.land();
   }
   await marbles;
-  await Promise.allSettled([fonts, document.fonts.ready]);
+  if (deterministic) await Promise.allSettled([fonts, document.fonts.ready]);
   started = true;
   settle();
   draw(deterministic);
   document.body.classList.add('is-ready');
+  if (!deterministic) requestAnimationFrame(() => syncCity(true));
 
   if (!deterministic) {
     if (autoplay && film.mode === 'cinematic') film.play();
@@ -1226,7 +1318,13 @@ async function boot(): Promise<Temple> {
     if (!moment) loadSchedule().catch((error: unknown) => console.error(error));
     let checked = 0;
     let last: number | null = null;
+    let idleSince = 0;
+    let lastDraw = 0;
     engine.renderer.setAnimationLoop((now: number) => {
+      if (document.hidden && !vr?.isPresenting) {
+        last = now;
+        return;
+      }
       // Clamp long gaps, so a background tab does not skip part of the film.
       const dt = last === null ? 0 : Math.min(0.25, Math.max(0, (now - last) / 1000));
       last = now;
@@ -1246,12 +1344,21 @@ async function boot(): Promise<Temple> {
         }
         settle();
       }
+      const cameraMoved = !vr?.isPresenting && !lastView.equals(engine.camera.matrixWorld);
+      const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || Boolean(sequence?.playing);
+      if (activeMotion) {
+        idleSince = now;
+      } else if (engine.quality === 'low' && now - idleSince > 600 && now - lastDraw < 38) {
+        // Gently pace static views on 'low' (~26 fps) so idle tabs & mobile GPUs stay cool while snapping instantly to full FPS on any input.
+        return;
+      }
+      lastDraw = now;
       const stage = sequence && stageOf(sequence);
       // The sound rig gives the trumpet signal itself when a stage that has one begins.
       const listener = vr?.isPresenting ? engine.camera.getWorldPosition(ahead) : engine.camera.position;
       audio?.update(listener, { era, stageId: stage?.id ?? null, cue: cueOf(stage) });
       draw();
-      if (!vr?.isPresenting && !lastView.equals(engine.camera.matrixWorld)) {
+      if (cameraMoved) {
         lastView.copy(engine.camera.matrixWorld);
         inspector.viewMoved();
       }
@@ -1301,8 +1408,16 @@ async function boot(): Promise<Temple> {
       setScaleReference(on);
       return settleScene();
     },
+    setExistingPlatform(on) {
+      setExistingPlatform(on);
+      return settleScene();
+    },
     playAweMoment(id) {
       playAweMoment(id);
+      return settleScene();
+    },
+    startPlaythrough(id) {
+      startPlaythrough(id);
       return settleScene();
     },
     setShittah(options) {
@@ -1371,7 +1486,9 @@ window.__TEMPLE_APP__ = {
   setEra: (era) => built().setEra(era),
   setPresentDay: (mode, opacity) => built().setPresentDay(mode, opacity),
   setScaleReference: (on) => built().setScaleReference(on),
+  setExistingPlatform: (on) => built().setExistingPlatform(on),
   playAweMoment: (id) => built().playAweMoment(id),
+  startPlaythrough: (id) => built().startPlaythrough(id),
   setShittah: (options) => built().setShittah(options),
   startSequence: (id, stageIndex) => built().startSequence(id, stageIndex),
   exitSequence: () => built().exitSequence(),

@@ -1548,8 +1548,10 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
     }
     wick.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     mesh(lamp, linen, wick);
-    const flame = createMenorahFlame(0.86, { seed: i + 1, light: true, lean: [dx * 0.12, dz * 0.12] });
-    effect(flame, [p[0] + dx * 0.18, p[1] + 0.178, p[2] + dz * 0.18], 3.4);
+    // One consolidated point light on the central Ner HaMa'aravi illuminates the Heichal identically to 7 overlapping lights 18 cm apart,
+    // cutting 6 PointLights globally from every PBR shader in the engine while keeping all 7 visual flames intact.
+    const flame = createMenorahFlame(0.86, { seed: i + 1, light: i === 3, lightGain: 3.8, lean: [dx * 0.12, dz * 0.12] });
+    effect(flame, [p[0] + dx * 0.18, p[1] + 0.178, p[2] + dz * 0.18], i === 3 ? 5.6 : 0);
   });
 }
 
