@@ -938,7 +938,17 @@ async function boot(): Promise<Temple> {
   const syncCity = onDemand(
     async () => {
       const { buildJerusalemCity } = await import('./builders/jerusalemCity');
-      jerusalemCity = buildJerusalemCity(materials);
+      jerusalemCity = buildJerusalemCity(materials, {
+        onModernAerial: (near, wide, enabled) => {
+          engine.terrain?.setModernAerial(near, wide, enabled);
+          if (!deterministic && started) draw(false);
+        },
+        onModernReady: (modernSubtree) => {
+          freezeStaticTransforms(modernSubtree);
+          engine.visibility.add(modernSubtree);
+          if (!deterministic && started) draw(false);
+        },
+      });
       engine.scene.add(jerusalemCity.group);
       freezeStaticTransforms(jerusalemCity.group);
       engine.visibility.add(jerusalemCity.quarters);
@@ -950,6 +960,7 @@ async function boot(): Promise<Temple> {
       city.setEra(era);
       city.setExistingPlatform(existingPlatformOn);
       city.setPresentOnly(today === 'present_only');
+      if (city.ready) trackAssets(city.ready);
     },
   );
   if (deterministic) syncCity(true);
@@ -1035,6 +1046,7 @@ async function boot(): Promise<Temple> {
     film.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setPresentOnly(today === 'present_only');
+    if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
   };
   const syncToday = onDemand(
     async () => {
@@ -1099,6 +1111,7 @@ async function boot(): Promise<Temple> {
       life?.setEra(era);
       presentDay?.setEra(era);
       jerusalemCity?.setEra(era);
+      if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
       scaleRef?.setEra(era);
       film.setEra(next);
       labelPage(next);
