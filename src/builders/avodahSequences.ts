@@ -6,6 +6,9 @@
  * whole rig is hidden and the model is as it was. The rig adds no lights: a change in their number
  * would make three compile every material again. The coals shine by emission.
  *
+ * The daily service has people of its own: the watch, the lottery, the row of Kohanim on the steps and
+ * so on. All the people of a stage are one mesh with one material, and all its flames are another.
+ *
  * Each of the six eras has its own scene. That of the Third Beis HaMikdash stands in `group`. The
  * others are built when they are first shown, in `eraGroup`, and share figures and offerings with it.
  *
@@ -856,6 +859,497 @@ function buildHolyCloud(source: Vec3, { low, high }: HolyRoom): { group: THREE.G
 }
 
 // ---------------------------------------------------------------------------
+// The people of the daily service
+// ---------------------------------------------------------------------------
+
+/** Writes the time that moves the flames and the cloth. One write serves every stage of every era. */
+interface Clock { readonly uTime: { value: number } }
+
+const linear = (hex: number): RGB => new THREE.Color(hex).toArray() as unknown as RGB;
+const tone = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+const mixed = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const bell = (x: number, centre: number, width: number): number => Math.exp(-(((x - centre) / width) ** 2));
+const TAU = Math.PI * 2;
+
+const LINEN = linear(0xeae4d6);
+const SKIN = linear(0xc7946f);
+const BLACK_HAIR = linear(0x2e2018);
+const BROWN_HAIR = linear(0x5f4029);
+const GREY_HAIR = linear(0xaaa59c);
+const WOOD = linear(0x7d5434);
+const BARK = linear(0x5a3d28);
+const BRONZE: RGB = [0.74, 0.43, 0.18];
+const SILVER: RGB = [0.82, 0.81, 0.78];
+const GOLD: RGB = [0.94, 0.62, 0.2];
+/** The sash of a Kohen is woven from linen and three dyed wools. Rambam, Klei HaMikdash 8:1. */
+const AVNET: readonly RGB[] = [linear(0x9b2129), linear(0x34508f), linear(0x7a3563), linear(0xcfc3ad)];
+
+/**
+ * Cloth, skin and hand-held things in one material, so that all the people of a stage need one draw.
+ * `uv.x` is polish (1 = metal) or, below zero, how far the point moves with the breath or the wind, in metres.
+ * `uv.y` is the light of the fires near it, which `Prop.finish` works out.
+ */
+function castMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ name: 'people of the service', vertexColors: true, roughness: 0.84, side: THREE.DoubleSide });
+  const swap = (source: string, from: string, to: string): string => {
+    if (!source.includes(from)) throw new Error(`avodahSequences: shader text not found: ${from}`);
+    return source.replace(from, to);
+  };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uTime;
+    shader.vertexShader = swap(swap(shader.vertexShader,
+      '#include <common>', '#include <common>\nuniform float uTime;\nvarying vec2 vTbCast;\nvarying vec3 vTbPlace;'),
+      '#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+      vTbCast = uv;
+      vTbPlace = position;
+      float tbMoves = max(-uv.x, 0.0);
+      // A cloth that is waved runs in short ripples. A standing figure only shifts its weight.
+      float tbWaved = step(0.02, tbMoves);
+      float tbPhase = dot(position, mix(vec3(0.9, 0.0, 1.3), vec3(4.0, 7.0, 5.0), tbWaved));
+      transformed.x += tbMoves * sin(uTime * mix(0.83, 3.4, tbWaved) + tbPhase);
+      transformed.z += tbMoves * 0.8 * sin(uTime * mix(0.67, 2.7, tbWaved) + tbPhase * 1.31 + 1.0);`);
+    shader.fragmentShader = swap(swap(swap(swap(shader.fragmentShader,
+      '#include <common>', `#include <common>\nuniform float uTime;\nvarying vec2 vTbCast;\nvarying vec3 vTbPlace;\n${GLSL_NOISE}`),
+      '#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
+      float tbMetal = clamp(vTbCast.x, 0.0, 1.0);
+      float tbThread = tbNoise3(vTbPlace * vec3(58.0, 34.0, 58.0)) - 0.5;
+      diffuseColor.rgb *= 1.0 + tbThread * mix(0.15, 0.06, tbMetal);
+      roughnessFactor = mix(roughnessFactor, 0.28 + tbThread * 0.1, tbMetal);`),
+      '#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, tbMetal);'),
+      '#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.42, 0.13) * vTbCast.y * (0.8 + 0.4 * tbNoise2(vec2(uTime * 2.3, vTbPlace.x * 0.4)));`);
+  };
+  material.customProgramCacheKey = () => 'people-of-the-service';
+  return material;
+}
+
+/** A flame, or with `pool` the light that it throws on the floor. In metres. `glow` is the strength of its halo. */
+interface Flame { at: THREE.Vector3; size: number; broad: number; glow: number; pool: boolean }
+
+/** Flames on cards that turn to the eye, and pools of light that lie on the floor. All of one stage are one draw. */
+function flameMaterial({ uTime }: Clock): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name: 'flames of the service', uniforms: { uTime }, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, premultipliedAlpha: true,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: /* glsl */ `
+      attribute vec4 aSpot;
+      attribute vec4 aFlame;
+      varying vec2 vPlace;
+      varying vec4 vFlame;
+      void main() {
+        vFlame = aFlame;
+        vec3 centre = (modelMatrix * vec4(aSpot.xyz, 1.0)).xyz;
+        vec3 toEye = normalize(cameraPosition - centre);
+        vec3 right = normalize(vec3(toEye.z, 0.0, -toEye.x) + vec3(1e-5, 0.0, 0.0));
+        // It leans a little towards an eye that looks from above, so that the halo stays round.
+        vec3 up = normalize(vec3(0.0, 1.0, 0.0) - toEye * toEye.y * 0.7);
+        vec2 p = position.xy * 4.2;
+        if (aFlame.w > 0.5) { right = vec3(1.0, 0.0, 0.0); up = vec3(0.0, 0.0, 1.0); p = position.xy * 2.0; }
+        else p.y += 0.45;
+        vPlace = p;
+        gl_Position = projectionMatrix * viewMatrix * vec4(centre + (right * p.x + up * p.y) * aSpot.w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vPlace;
+      varying vec4 vFlame;
+      ${GLSL_NOISE}
+      void main() {
+        float seed = vFlame.x * 37.7;
+        float t = uTime * 1.7 + seed;
+        float beat = 0.88 + 0.24 * tbNoise2(vec2(t * 1.9, seed + 3.0));
+        if (vFlame.w > 0.5) {
+          float far = length(vPlace);
+          float fall = smoothstep(1.0, 0.0, far);
+          gl_FragColor = vec4(vec3(1.0, 0.42, 0.13) * fall * fall * beat * vFlame.z, 0.0);
+        } else {
+          float y = max(vPlace.y, 0.0);
+          float x = vPlace.x;
+          // The draught bends the whole flame, and small eddies run up its edges.
+          x += (tbNoise2(vec2(t * 0.6, seed)) - 0.5) * 0.5 * y * y;
+          x += (tbNoise2(vec2(x * 2.1 + seed, y * 2.3 - t * 1.35)) - 0.5) * 0.46 * smoothstep(0.05, 0.85, y);
+          x += (tbNoise2(vec2(x * 5.3 - seed, y * 5.1 - t * 2.6)) - 0.5) * 0.13 * smoothstep(0.15, 0.9, y);
+          float tall = 0.78 + 0.34 * tbNoise2(vec2(seed + 9.0, t * 1.1));
+          float v = y / tall;
+          float wide = vFlame.y * 0.25 * sin(3.1416 * sqrt(clamp(v, 0.0, 1.0))) * (1.0 - 0.35 * v) + 1e-4;
+          float inside = 1.0 - abs(x) / wide;
+          float body = smoothstep(0.0, 0.5, inside) * step(v, 1.0) * smoothstep(-0.01, 0.05, vPlace.y);
+          float heat = clamp(inside * 1.15, 0.0, 1.0) * (1.0 - 0.6 * v);
+          vec3 light = mix(vec3(1.0, 0.10, 0.005), vec3(1.0, 0.25, 0.02), smoothstep(0.02, 0.45, heat));
+          light = mix(light, vec3(1.0, 0.50, 0.11), smoothstep(0.40, 0.95, heat));
+          light *= body * mix(0.85, 1.9, heat);
+          float r = length(vec2(vPlace.x, vPlace.y - 0.45));
+          float halo = (exp(-3.1 * r * r) * 0.30 + exp(-2.6 * r) * 0.16) * smoothstep(2.0, 1.1, r);
+          light += vec3(1.0, 0.50, 0.15) * halo * beat * vFlame.z;
+          gl_FragColor = vec4(light, body * 0.82);
+        }
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function flameMesh(flames: readonly Flame[], material: THREE.Material): THREE.Mesh {
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.setAttribute('aSpot', new THREE.InstancedBufferAttribute(new Float32Array(flames.flatMap(({ at, size }) => [at.x, at.y, at.z, size])), 4));
+  geometry.setAttribute('aFlame', new THREE.InstancedBufferAttribute(new Float32Array(flames.flatMap(({ broad, glow, pool }, i) => [(i * 0.618 + 0.17) % 1, broad, glow, pool ? 1 : 0])), 4));
+  geometry.instanceCount = flames.length;
+  const reach = new THREE.Box3();
+  for (const { at, size } of flames) reach.expandByPoint(at.clone().addScalar(size)).expandByPoint(at.clone().addScalar(-size));
+  geometry.boundingBox = reach;
+  geometry.boundingSphere = reach.getBoundingSphere(new THREE.Sphere());
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'flames';
+  mesh.renderOrder = 22;
+  mesh.raycast = () => undefined;
+  return mesh;
+}
+
+interface Garb {
+  robe: RGB;
+  /** The colours of the woven girdle. */
+  sash: readonly RGB[];
+  /** A coloured band above the hem. */
+  band?: RGB;
+  /** A cloak that is open in front. */
+  mantle?: RGB;
+  hat: 'migbaas' | 'turban' | 'scarf' | 'bare';
+  hatTint?: RGB;
+  hair?: RGB;
+  /** Length of the beard, in amos. */
+  beard?: number;
+  skin?: RGB;
+  /** Kohanim serve with bare feet. */
+  barefoot?: boolean;
+}
+
+const KOHEN: Garb = { robe: LINEN, sash: AVNET, hat: 'migbaas', barefoot: true };
+const LEVI: Garb = { robe: linear(0xe0d5bd), sash: [linear(0x2f5fa6), linear(0x24487f)], band: linear(0x2f5fa6), hat: 'turban', hatTint: linear(0xe6dfce) };
+
+/** Where the hands are and how the body is held, in amos. The right hand is on the side of -X. */
+interface Stance {
+  right?: Vec3;
+  left?: Vec3;
+  elbows?: { right?: Vec3; left?: Vec3 };
+  /** Which way the palms face. */
+  palms?: { right?: Vec3; left?: Vec3 };
+  /** How far the fingers are closed, 0..1: one number, or one for each from the forefinger on. */
+  curl?: number | { right?: readonly number[] | number; left?: readonly number[] | number };
+  /** The fingers are parted in the middle, as in Birkas Kohanim. */
+  parted?: boolean;
+  lean?: number;
+  /** The head turns to the left hand, and nods. */
+  turn?: number;
+  nod?: number;
+}
+
+// The robe by height, in amos: half width, half depth, and the depth of its folds as a share of them.
+const ROBE_W = curve([[0, 0.5], [0.95, 0.425], [1.6, 0.375], [1.98, 0.345], [2.2, 0.385], [2.45, 0.41], [2.64, 0.42], [2.8, 0.375], [2.87, 0.31], [2.94, 0.19], [3.01, 0.135]]);
+const ROBE_D = curve([[0, 0.43], [0.95, 0.345], [1.6, 0.295], [1.98, 0.26], [2.2, 0.295], [2.45, 0.295], [2.64, 0.275], [2.8, 0.215], [2.87, 0.18], [2.94, 0.15], [3.01, 0.13]]);
+const ROBE_FOLD = curve([[0, 0.1], [1, 0.07], [1.75, 0.03], [1.98, 0.012], [2.2, 0.03], [2.6, 0.012], [2.8, 0]]);
+// The skull by height above the neck: half width, half depth and the place of its centre.
+const SKULL_W = curve([[-0.16, 0.12], [-0.06, 0.108], [0, 0.115], [0.06, 0.137], [0.14, 0.156], [0.25, 0.166], [0.34, 0.163], [0.43, 0.125], [0.5, 0]]);
+const SKULL_D = curve([[-0.16, 0.12], [-0.06, 0.115], [0, 0.14], [0.06, 0.172], [0.14, 0.192], [0.25, 0.206], [0.34, 0.2], [0.43, 0.15], [0.5, 0]]);
+const SKULL_Z = curve([[-0.16, -0.03], [-0.06, -0.005], [0, 0.028], [0.06, 0.034], [0.14, 0.022], [0.25, 0.004], [0.34, -0.004], [0.5, -0.01]]);
+const HIP = 1.72;
+const [UPPER_ARM, FOREARM] = [0.64, 0.6];
+
+type Corner = Parameters<Parameters<Sculpt['grid']>[2]>[2];
+
+/** Draws people and what they hold with the one material of `castMaterial`. All lengths are in amos. */
+class Troupe {
+  /** Polish of what is drawn next, or the way that it moves in the wind. */
+  private surface = 0;
+  private seed = 0;
+  constructor(private readonly p: Prop, private readonly material: THREE.Material) {}
+
+  grid(rows: number, cols: number, at: (i: number, j: number, out: Corner) => void, options: Parameters<Sculpt['grid']>[3] = {}): void {
+    this.p.of(this.material).grid(rows, cols, (i, j, o) => { o.u = this.surface; o.v = 0; at(i, j, o); }, options);
+  }
+
+  tube(path: readonly THREE.Vector3[], radius: (t: number, a: number) => number, sides: number, color: RGB | ((t: number, a: number) => RGB), ends: { domeStart?: boolean; domeEnd?: boolean } = { domeStart: true, domeEnd: true }): void {
+    const { surface } = this;
+    this.p.of(this.material).tube(path, radius, sides, { ...ends, color: typeof color === 'function' ? color : () => color, uv: () => [surface, 0] });
+  }
+
+  ball(x: number, y: number, z: number, r: Vec3 | number, color: RGB, sides = 10): void {
+    const [a, b, c] = typeof r === 'number' ? [r, r, r] : r;
+    this.p.of(this.material).blob(place(x, y, z, a, b, c), sides, color, [this.surface, 0]);
+  }
+
+  turned(profile: readonly (readonly [number, number])[], sides: number, color: RGB, ripple?: (i: number, a: number) => number): void {
+    this.grid(profile.length - 1, sides, (i, j, o) => {
+      const a = (j / sides) * TAU;
+      const r = profile[i]![0] * (ripple?.(i, a) ?? 1);
+      o.x = Math.sin(a) * r; o.y = profile[i]![1]; o.z = Math.cos(a) * r;
+      [o.r, o.g, o.b] = color;
+    }, { closed: true });
+  }
+
+  /** What `draw` adds is polished metal (1), cloth in the wind (below 0) or plain (0). */
+  as(surface: number, draw: () => void): void {
+    const before = this.surface;
+    this.surface = surface;
+    draw();
+    this.surface = before;
+  }
+
+  /** One who stands at a place on the floor and faces +Z before the turn. `hold` draws what is in the palms. */
+  person(x: number, z: number, turn: number, garb: Garb, stance: Stance = {}, hold?: (right: THREE.Vector3, left: THREE.Vector3) => void, y = 0, size = 1): void {
+    this.seed = x * 1.7 + z * 2.9 + turn;
+    this.p.within(x, y, z, () => this.body(garb, stance, hold), turn, size);
+  }
+
+  private body(garb: Garb, stance: Stance, hold?: (right: THREE.Vector3, left: THREE.Vector3) => void): void {
+    const { robe, sash, band, mantle, skin = SKIN } = garb;
+    const { lean = 0 } = stance;
+    const { seed } = this;
+    // The trunk bends about the hips, and the skirt less and less towards the floor.
+    const bent = (k: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(0, HIP, 0)
+      .multiply(new THREE.Matrix4().makeRotationX(lean * k)).multiply(new THREE.Matrix4().makeTranslation(0, -HIP, 0));
+    const trunk = bent(1);
+    const point = v3(0, 0, 0);
+    const bends = new Map<number, THREE.Matrix4>();
+    const onBody = (x: number, y: number, z: number): THREE.Vector3 => {
+      const k = smoothstep(y, 1.1, 2.1);
+      let m = bends.get(k);
+      if (!m) bends.set(k, (m = bent(k)));
+      return point.set(x, y, z).applyMatrix4(m);
+    };
+    const folds = (a: number, y: number): number => 0.56 * Math.sin(a * 11 + seed + 0.5 * Math.sin(y * 1.7 + a * 2)) + 0.3 * Math.sin(a * 19 - seed * 2 + y * 0.8) + 0.2 * Math.sin(a * 5 + seed * 3 - y);
+    /** One layer of cloth round the body, `out` further from it. */
+    const layer = (from: number, to: number, rows: number, cols: number, out: (y: number) => number, paint: (y: number, a: number, j: number) => RGB, opening = 0): void => {
+      this.grid(rows, cols, (i, j, o) => {
+        const y = lerp(from, to, i / rows);
+        const gap = opening * lerp(1, 0.75, smoothstep(y, 2.3, 2.9));
+        const a = lerp(gap, TAU - gap, j / cols);
+        const deep = ROBE_FOLD(y);
+        const wave = folds(a, y);
+        const k = 1 + deep * wave;
+        const q = onBody(Math.sin(a) * (ROBE_W(y) * k + out(y)), y, Math.cos(a) * (ROBE_D(y) * k + out(y)));
+        [o.x, o.y, o.z] = [q.x, q.y, q.z];
+        if (this.surface === 0) o.u = -0.0035 * smoothstep(y, 0.2, 3);
+        // The valleys of the folds, the armpits and the hem are in shade.
+        const shade = (1 + Math.min(0, wave) * deep * 4.2) * (1 - 0.14 * bell(y, 2.45, 0.3) * Math.abs(Math.sin(a)) ** 4) * lerp(0.8, 1, smoothstep(y, from, from + 0.12));
+        [o.r, o.g, o.b] = tone(paint(y, a, j), shade);
+      }, { closed: opening === 0 });
+    };
+    layer(garb.barefoot ? 0.13 : 0.03, 3.01, 38, 72, () => 0, (y) => (band && y > 0.2 && y < 0.36 ? band : robe));
+    if (mantle) layer(0.42, 2.97, 32, 60, (y) => 0.055 * smoothstep(y, 3, 2.7) + 0.012, (y) => (Math.abs(y - 0.62) < 0.07 ? tone(mantle, 0.55) : mantle), 0.62);
+    // The girdle, wound with a pattern that runs across it, and its two ends.
+    layer(1.83, 2.13, 7, 72, (y) => 0.026 * Math.sqrt(Math.max(0, 1 - ((y - 1.98) / 0.15) ** 2)) + 0.008, (y, _, j) => sash[Math.floor((j >> 1) + (y - 1.83) * 20) % sash.length]!);
+    for (const [k, x] of [-0.075, 0.07].entries()) {
+      const low = 0.45 + k * 0.13;
+      const way = spline([v3(x * 0.6, 1.95, ROBE_D(1.95) + 0.035), v3(x, 1.3, ROBE_D(1.3) + 0.065), v3(x * 1.25, low, ROBE_D(low) + 0.075)], 22).map((q) => onBody(q.x, q.y, q.z).clone());
+      this.tube(way, (t, a) => (0.034 + 0.016 * t) * (1 - 0.72 * Math.abs(Math.sin(a))), 8, (t) => sash[Math.floor(t * 26 + k) % sash.length]!, {});
+    }
+    for (const s of signs) {
+      if (!garb.barefoot) {
+        this.ball(s * 0.17, 0.05, 0.42, [0.095, 0.07, 0.2], linear(0x4a2f1e), 12);
+        continue;
+      }
+      this.tube(spline([v3(s * 0.15, 0.17, 0.16), v3(s * 0.16, 0.115, 0.3), v3(s * 0.17, 0.065, 0.46), v3(s * 0.175, 0.045, 0.54)], 12), (t, a) => (0.068 + 0.016 * t) * (1 - (0.2 + 0.35 * t) * Math.abs(Math.sin(a)) ** 2), 12, skin);
+      for (let k = 0; k < 5; k++) this.ball(s * (0.11 + k * 0.032), 0.032, 0.605 - 0.016 * k * k * 0.6, [k === 0 ? 0.023 : 0.016, 0.02, 0.034], tone(skin, 1.04), 8);
+    }
+
+    const neck = v3(0, 2.98, 0.02).applyMatrix4(trunk);
+    const headAt = new THREE.Matrix4().makeTranslation(neck.x, neck.y, neck.z)
+      .multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((stance.nod ?? 0) + lean * 0.35, stance.turn ?? 0, 0, 'YXZ')));
+    this.p.posed(headAt, () => this.head(garb));
+
+    const palms: THREE.Vector3[] = [];
+    for (const s of signs) {
+      const key = s < 0 ? 'right' : 'left';
+      // Without a task the hands rest on the girdle.
+      const wrist = v3(...(stance[key] ?? [s * 0.16, 1.98, 0.46] as Vec3));
+      if (!stance[key]) wrist.applyMatrix4(trunk);
+      const shoulder = v3(s * 0.335, 2.7, 0).applyMatrix4(trunk);
+      const span = wrist.clone().sub(shoulder);
+      if (span.length() > 1.23) wrist.copy(shoulder).add(span.setLength(1.23));
+      const length = span.length();
+      const dirTo = span.normalize();
+      const on = (UPPER_ARM ** 2 - FOREARM ** 2 + length ** 2) / (2 * length);
+      const hint = v3(...(stance.elbows?.[key] ?? [s * 0.75, -0.75, -0.35] as Vec3));
+      const side = hint.addScaledVector(dirTo, -hint.dot(dirTo)).normalize();
+      const elbow = shoulder.clone().addScaledVector(dirTo, on).addScaledVector(side, Math.sqrt(Math.max(0, UPPER_ARM ** 2 - on ** 2)));
+      const dir = wrist.clone().sub(elbow).normalize();
+      const cuff = wrist.clone().addScaledVector(dir, -0.07);
+      const cloth = mantle ? mixed(mantle, robe, 0.35) : robe;
+      const way = spline([shoulder.clone().addScaledVector(dirTo, -0.02), shoulder.clone().lerp(elbow, 0.55), elbow, elbow.clone().lerp(cuff, 0.5), cuff], 30);
+      way.push(cuff.clone().addScaledVector(dir, 0.004));
+      const thick = curve([[0, 0.14], [0.1, 0.175], [0.3, 0.158], [0.5, 0.142], [0.75, 0.125], [0.97, 0.108]]);
+      this.tube(way, (t, a) => (t > 0.985 ? 0.07 : thick(t) * (1 + 0.05 * Math.sin(t * 34 + a * 2 + seed) * (0.4 + bell(t, 0.5, 0.18)) + 0.03 * Math.sin(a * 5 + t * 9 + seed))), 22, (t, a) => {
+        if (t > 0.985) return tone(cloth, 0.25);
+        if (band && t > 0.84 && t < 0.95) return band;
+        return tone(cloth, (1 - 0.16 * bell(t, 0.5, 0.1) * (0.5 + 0.5 * Math.sin(t * 60 + a * 2))) * lerp(0.9, 1, smoothstep(t, 0, 0.2)));
+      }, { domeStart: true });
+      this.tube([wrist.clone().addScaledVector(dir, -0.24), wrist.clone().addScaledVector(dir, -0.1), wrist.clone().addScaledVector(dir, 0.01)], (t) => lerp(0.064, 0.049, t), 12, skin);
+      const facing = stance.palms?.[key];
+      const { curl = 0.9 } = stance;
+      const bend = typeof curl === 'object' ? curl[key] ?? 0.9 : curl;
+      this.hand(wrist, dir, facing ? v3(...facing) : v3(-s, 0, 0), typeof bend === 'number' ? [bend, bend, bend, bend] : bend, s, skin, stance.parted ?? false);
+      palms.push(wrist.clone().addScaledVector(dir, 0.13));
+    }
+    this.as(0, () => hold?.(palms[0]!, palms[1]!));
+  }
+
+  private hand(wrist: THREE.Vector3, dir: THREE.Vector3, palm: THREE.Vector3, curl: readonly number[], thumbSide: number, skin: RGB, parted: boolean): void {
+    const n = palm.clone().addScaledVector(dir, -palm.dot(dir));
+    if (n.lengthSq() < 1e-4) n.set(dir.y, dir.z, dir.x).addScaledVector(dir, -(dir.y * dir.x + dir.z * dir.y + dir.x * dir.z));
+    n.normalize();
+    const s = v3(0, 0, 0).crossVectors(dir, n).normalize();
+    // The thumb is on the inner side: of the two ways across the palm, the one that a left or right hand has.
+    const inward = -thumbSide;
+    const at = (along: number, across: number, up: number): THREE.Vector3 => wrist.clone().addScaledVector(dir, along).addScaledVector(s, across * inward).addScaledVector(n, up);
+    const [wide, deep] = [curve([[-0.02, 0.048], [0.06, 0.072], [0.15, 0.08], [0.19, 0.074]]), curve([[-0.02, 0.042], [0.06, 0.04], [0.15, 0.034], [0.19, 0.024]])];
+    this.grid(8, 14, (i, j, o) => {
+      const x = lerp(-0.02, 0.195, i / 8);
+      const a = (j / 14) * TAU;
+      const close = i === 8 ? 0.3 : 1;
+      const q = at(x, Math.cos(a) * wide(x) * close, Math.sin(a) * deep(x) * close);
+      [o.x, o.y, o.z] = [q.x, q.y, q.z];
+      [o.r, o.g, o.b] = skin;
+    }, { closed: true });
+    for (let k = 0; k < 4; k++) {
+      const across = 0.057 - k * 0.038;
+      const length = [0.085, 0.1, 0.095, 0.075][k]!;
+      const splay = (parted ? [0.2, 0.15, -0.15, -0.2][k]! : [0.06, 0.02, -0.02, -0.06][k]!) * (1 - curl[k]!);
+      const points = [at(0.15, across, 0), at(0.18, across, 0)];
+      for (const bend of [0.5, 1.5, 2.2]) {
+        const a = curl[k]! * bend;
+        points.push(points.at(-1)!.clone().addScaledVector(dir, Math.cos(a) * length * 0.72).addScaledVector(n, Math.sin(a) * length * 0.72).addScaledVector(s, splay * inward * length));
+      }
+      this.tube(spline(points, 12), (t) => lerp(0.0215, 0.0155, t), 8, (t) => tone(skin, 0.93 + 0.12 * t));
+    }
+    const shut = curl.reduce((a, b) => a + b, 0) / 4;
+    this.tube(spline([at(0.02, 0.05, 0.01), at(0.09, 0.105, 0.035), at(0.165, 0.112 * (1 - shut * 0.55), 0.045 + shut * 0.045), at(0.2, 0.105 * (1 - shut * 0.8), 0.045 + shut * 0.055)], 10), (t) => lerp(0.03, 0.017, t), 8, skin);
+  }
+
+  private head({ hat, hatTint = LINEN, hair = BLACK_HAIR, beard = 0.11, skin = SKIN }: Garb): void {
+    const bare = hat === 'bare';
+    const lips = linear(0x8c4a3c);
+    const [rows, cols] = [bare ? 40 : 32, 40];
+    const top = bare ? 0.5 : 0.34;
+    this.grid(rows, cols, (i, j, o) => {
+      const y = lerp(-0.15, top, i / rows);
+      const part = j / cols;
+      const way = part <= 0.5 ? part * 2 : (part - 1) * 2;
+      // The columns stand closer together round the nose.
+      const a = Math.sign(way) * Math.PI * Math.abs(way) ** 1.3;
+      const f = Math.abs(a);
+      const hairline = bare ? smoothstep(y + 0.09 * smoothstep(f, 0.5, 1.2), 0.345, 0.375) : 0;
+      let depth = Math.cos(a) * SKULL_D(y) + SKULL_Z(y);
+      depth += 0.055 * bell(f, 0, 0.2) * bell(y, 0.172, 0.05) - 0.02 * bell(f, 0.5, 0.2) * bell(y, 0.245, 0.03);
+      depth += 0.01 * bell(f, 0.35, 0.3) * bell(y, 0.29, 0.022) + 0.008 * bell(f, 0, 0.3) * bell(y, 0.105, 0.016) + 0.006 * bell(f, 0.75, 0.25) * bell(y, 0.17, 0.04);
+      const locks = hairline * (0.016 + 0.006 * Math.sin(a * 15 + y * 60));
+      o.x = Math.sin(a) * (SKULL_W(y) + locks);
+      o.y = y + locks;
+      o.z = depth + Math.cos(a) * locks;
+      let c: RGB = skin;
+      if (beard > 0 && y < 0.115 && f < 1.75) c = mixed(skin, hair, 0.8);
+      else if (f > 1.3 && y > 0.03) c = tone(hair, 0.85 + 0.2 * Math.sin(a * 31 + y * 22));
+      else {
+        c = mixed(c, [0.62, 0.27, 0.18], 0.3 * bell(f, 0.75, 0.3) * bell(y, 0.16, 0.05));
+        c = mixed(c, lips, 0.8 * bell(f, 0, 0.3) * bell(y, 0.105, 0.017));
+        c = tone(c, 1 - 0.32 * bell(f, 0.5, 0.2) * bell(y, 0.245, 0.022));
+        c = mixed(c, hair, 0.85 * bell(f, 0.45, 0.26) * bell(y, 0.292, 0.012));
+        if (beard > 0) c = mixed(c, hair, 0.85 * bell(f, 0.2, 0.32) * bell(y, 0.128, 0.012));
+        c = mixed(c, tone(hair, 0.85 + 0.25 * Math.sin(a * 31 + y * 22)), hairline);
+      }
+      [o.r, o.g, o.b] = c;
+    }, { closed: true });
+    for (const s of signs) {
+      this.ball(s * 0.077, 0.247, 0.163, [0.024, 0.014, 0.014], linear(0xd9d0c4), 10);
+      this.ball(s * 0.077, 0.247, 0.173, [0.011, 0.012, 0.007], linear(0x1c120c), 8);
+      if (hat !== 'scarf') this.ball(s * 0.172, 0.2, 0.012, [0.018, 0.048, 0.032], tone(skin, 0.95), 10);
+    }
+    if (beard > 0) this.grid(12, 48, (i, j, o) => {
+      // A shell round the jaw, which rises to the temples at the sides.
+      const k = Math.max(0, 1 - i / 11);
+      const a = (j / 48) * TAU;
+      const f = Math.min(a, TAU - a);
+      const y = lerp(-0.03 - beard * Math.max(0.15, Math.cos(f * 0.8)), lerp(0.088, 0.25, smoothstep(f, 0.5, 1.35)), k);
+      const wide = i === 12 ? 0 : lerp(0.35, 1, smoothstep(k, -0.12, 0.6));
+      const strand = Math.sin(j * 2.6 + Math.sin(i * 0.8 + j) * 0.9);
+      const lock = wide * (1 + 0.06 * strand * (1 - k));
+      o.x = Math.sin(a) * (SKULL_W(Math.max(0.03, y)) + 0.016) * lock;
+      o.y = y;
+      o.z = (f > 1.9 ? -0.4 : Math.cos(a)) * (SKULL_D(Math.max(0.05, y)) + 0.012) * lock + lerp(0.075, 0.024, k);
+      [o.r, o.g, o.b] = tone(hair, (1 + 0.2 * strand) * lerp(1.12, 0.9, k));
+    }, { closed: true });
+    if (bare) return;
+    if (hat === 'scarf') {
+      const drop = [[-0.32, 0.27, 0.23, -0.07], [-0.08, 0.2, 0.215, -0.045], [0.14, 0.2, 0.24, -0.02], [0.315, 0.19, 0.228, 0], [0.43, 0.15, 0.18, -0.005], [0.49, 0.07, 0.085, -0.008], [0.512, 0, 0, -0.01]] as const;
+      const [w, d, z] = [1, 2, 3].map((k) => curve(drop.map((r) => [r[0], r[k]!] as const))) as [ReturnType<typeof curve>, ReturnType<typeof curve>, ReturnType<typeof curve>];
+      this.grid(26, 52, (i, j, o) => {
+        const y = lerp(-0.32, 0.512, (i / 26) ** 0.85);
+        const a = (j / 52) * TAU;
+        const f = Math.min(a, TAU - a);
+        // In front the cloth goes behind the face.
+        const open = lerp(smoothstep(f, 0.8, 1.35), 1, smoothstep(y, 0.26, 0.31));
+        const fold = 1 + 0.05 * Math.sin(j * 1.3 + y * 3) * smoothstep(y, 0.15, -0.2);
+        o.x = Math.sin(a) * lerp(0.1, w(y), open) * fold;
+        o.y = y;
+        o.z = Math.cos(a) * lerp(0.08, d(y), open) * fold + z(y);
+        const cord = y > 0.3 && y < 0.36;
+        [o.r, o.g, o.b] = tone(hatTint, cord ? 0.35 : 1 - 0.18 * Math.max(0, -Math.sin(j * 1.3 + y * 3)) * smoothstep(y, 0.15, -0.2));
+      }, { closed: true });
+      return;
+    }
+    // Wound linen: that of a Kohen rises to a blunt point. Rambam, Klei HaMikdash 8:2.
+    const profile = hat === 'migbaas'
+      ? [[0.275, 0.18, 0.215], [0.3, 0.2, 0.235], [0.35, 0.212, 0.246], [0.47, 0.196, 0.224], [0.6, 0.14, 0.16], [0.7, 0.07, 0.08], [0.735, 0, 0]] as const
+      : [[0.27, 0.18, 0.215], [0.335, 0.235, 0.265], [0.43, 0.225, 0.25], [0.51, 0.13, 0.15], [0.535, 0, 0]] as const;
+    const [w, d] = [curve(profile.map((r) => [r[0], r[1]] as const)), curve(profile.map((r) => [r[0], r[2]] as const))];
+    const [low, high] = [profile[0][0], profile.at(-1)![0]];
+    this.grid(34, 48, (i, j, o) => {
+      const y = lerp(low, high, 1 - (1 - i / 34) ** 1.4);
+      const a = (j / 48) * TAU;
+      const turnOf = (y - low) * (hat === 'migbaas' ? 46 : 52) + 0.9 * Math.sin(a + 0.6);
+      const roll = Math.abs(Math.sin(turnOf));
+      const k = 1 + 0.045 * (roll - 0.6);
+      o.x = Math.sin(a) * w(y) * k; o.y = y; o.z = Math.cos(a) * d(y) * k;
+      [o.r, o.g, o.b] = tone(hatTint, 0.72 + 0.28 * roll ** 0.6);
+    }, { closed: true });
+  }
+
+  /** The Migba'as by itself, in the hand of the officer. */
+  migbaas(at: THREE.Vector3): void {
+    this.p.within(at.x, at.y, at.z, () => this.p.leaning(0.5, () => this.p.within(0, -0.3, 0, () => {
+      this.grid(34, 48, (i, j, o) => {
+        const y = lerp(0.275, 0.735, 1 - (1 - i / 34) ** 1.4);
+        const a = (j / 48) * TAU;
+        const roll = Math.abs(Math.sin((y - 0.275) * 46 + 0.9 * Math.sin(a + 0.6)));
+        const r = curve([[0.275, 0.19], [0.35, 0.212], [0.47, 0.196], [0.6, 0.14], [0.7, 0.07], [0.735, 0]])(y) * (1 + 0.045 * (roll - 0.6));
+        o.x = Math.sin(a) * r; o.y = y; o.z = Math.cos(a) * r * 1.13;
+        [o.r, o.g, o.b] = tone(LINEN, 0.72 + 0.28 * roll ** 0.6);
+      }, { closed: true });
+    })));
+  }
+
+  /** A torch in the hand. Its flame burns at the far end. */
+  torch(hand: THREE.Vector3, dir: THREE.Vector3, size: number, glow: number): void {
+    const d = dir.clone().normalize();
+    const at = (k: number): THREE.Vector3 => hand.clone().addScaledVector(d, k);
+    this.tube([at(-0.5), at(0), at(0.6)], (t) => lerp(0.034, 0.046, t), 10, (t, a) => tone(WOOD, 0.85 + 0.2 * Math.sin(a * 3 + t * 20)));
+    // A bundle of splints, held together by a collar.
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * TAU;
+      const u = v3(d.z, 0.2, -d.x).cross(d).normalize();
+      const w = v3(0, 0, 0).crossVectors(d, u);
+      const out = (t: number, r: number): THREE.Vector3 => at(t).addScaledVector(u, Math.cos(a) * r).addScaledVector(w, Math.sin(a) * r);
+      this.tube([out(0.5, 0.03), out(0.72, 0.075), out(1.0 + 0.05 * (k % 3), 0.1)], () => 0.036, 7, (t) => mixed(BARK, [0.012, 0.008, 0.006], smoothstep(t, 0.5, 0.9)));
+    }
+    this.as(1, () => this.tube([at(0.6), at(0.72)], (t) => 0.1 + 0.02 * t, 18, BRONZE, {}));
+    const tip = at(0.92);
+    this.p.flame(tip.x, tip.y, tip.z, size, 1, glow);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // The vessels of each stage
 // ---------------------------------------------------------------------------
 
@@ -870,6 +1364,12 @@ interface RiteMaterials {
   ember: THREE.Material;
   /** Wine, blood, oil and water, in the colours of their corners. */
   liquid: THREE.Material;
+  /** The people of the daily service with what they hold, and their flames. */
+  cast: THREE.Material;
+  /** Gold that shows its colour by the light of a torch at dusk. */
+  keys: THREE.Material;
+  flame: THREE.Material;
+  clock: Clock;
 }
 
 function riteMaterials(materials: MaterialLibrary): RiteMaterials {
@@ -881,6 +1381,7 @@ function riteMaterials(materials: MaterialLibrary): RiteMaterials {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.r * vColor.r * vec3( 1.0, 0.45 + 1.1 * vColor.r, 1.0 );');
   };
   ember.customProgramCacheKey = () => 'machtah-coals';
+  const clock: Clock = { uTime: { value: 0 } };
   return {
     gold: materials.pureGold, silver: materials.silverVessel, bronze: materials.corinthianBronze,
     cedar: materials.lebanonCedar, marble: materials.avneiShish, blue: materials.avneiKachal,
@@ -891,6 +1392,9 @@ function riteMaterials(materials: MaterialLibrary): RiteMaterials {
     matter: new THREE.MeshStandardMaterial({ name: 'ash and incense', vertexColors: true, roughness: 0.96 }),
     ember,
     liquid: new THREE.MeshPhysicalMaterial({ name: 'wine, blood and water', vertexColors: true, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04 }),
+    cast: castMaterial(clock),
+    keys: new THREE.MeshStandardMaterial({ name: 'keys of the Azarah', color: 0xf2b640, metalness: 0.7, roughness: 0.3, emissive: 0x7a4408, emissiveIntensity: 0.7 }),
+    flame: flameMaterial(clock), clock,
   };
 }
 
@@ -901,7 +1405,10 @@ const WATER: RGB = [0.16, 0.29, 0.32];
 /** Collects the parts of one scene and joins them to one mesh for each material. In metres. */
 class Prop {
   private readonly parts = new Map<THREE.Material, { source: Sculpt | THREE.BufferGeometry; frame: THREE.Matrix4 }[]>();
+  private readonly flames: Flame[] = [];
   private frame = new THREE.Matrix4();
+
+  constructor(private readonly stock: RiteMaterials) {}
 
   /** Build `fn` in a local frame, turned by `turn` about the vertical and scaled by `size`. */
   within(x: number, y: number, z: number, fn: () => void, turn = 0, size = 1): void {
@@ -909,6 +1416,40 @@ class Prop {
     this.frame = before.clone().multiply(new THREE.Matrix4().makeRotationY(turn).scale(v3(size, size, size)).setPosition(x, y, z));
     fn();
     this.frame = before;
+  }
+
+  /** The same, in any frame. */
+  posed(matrix: THREE.Matrix4, fn: () => void): void {
+    const before = this.frame;
+    this.frame = before.clone().multiply(matrix);
+    fn();
+    this.frame = before;
+  }
+
+  /** A flame with its foot at the point. `size` is its height, and `glow` its halo: little by day, much at night. */
+  flame(x: number, y: number, z: number, size: number, broad: number, glow: number): void {
+    this.flames.push({ at: v3(x, y, z).applyMatrix4(this.frame), size: size * this.frame.getMaxScaleOnAxis(), broad, glow, pool: false });
+  }
+
+  /** Firelight on the floor, in a round of this radius. */
+  pool(x: number, y: number, z: number, radius: number, glow: number): void {
+    this.flames.push({ at: v3(x, y, z).applyMatrix4(this.frame), size: radius * this.frame.getMaxScaleOnAxis(), broad: 1, glow, pool: true });
+  }
+
+  /** The light of the flames on the people near them, which the shader adds to their own colour. */
+  private warm(geometry: THREE.BufferGeometry): void {
+    const [position, normal, uv] = ['position', 'normal', 'uv'].map((name) => geometry.getAttribute(name)) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
+    const fires = this.flames.filter((f) => !f.pool);
+    for (let i = 0; i < position.count; i++) {
+      let light = 0;
+      for (const { at, size, glow } of fires) {
+        const [x, y, z] = [at.x - position.getX(i), at.y + size * 0.4 - position.getY(i), at.z - position.getZ(i)];
+        const far = Math.hypot(x, y, z) + 1e-4;
+        const face = (x * normal.getX(i) + y * normal.getY(i) + z * normal.getZ(i)) / far;
+        light += glow * Math.min(1, size * 2.6) * Math.max(0, (face + 0.25) / 1.25) / (0.22 + far * far);
+      }
+      uv.setY(i, Math.min(1.5, light * 0.85));
+    }
   }
 
   /** The same, leaning by `tilt` about the local x axis. */
@@ -945,11 +1486,13 @@ class Prop {
     group.name = name;
     for (const [material, list] of this.parts) {
       const geometry = mergeGeometries(list.map((part) => (part.source instanceof Sculpt ? part.source.build() : part.source).applyMatrix4(part.frame)));
+      if (material === this.stock.cast && this.flames.length) this.warm(geometry);
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `${name}: ${material.name}`;
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     }
+    if (this.flames.length) group.add(flameMesh(this.flames, this.stock.flame));
     return group;
   }
 }
@@ -1217,8 +1760,8 @@ function immersionScreen(p: Prop, stock: RiteMaterials): void {
   });
 }
 
-/** Embers and ash from the altar in a heap on the floor, and the pan that brought them. Tamid 1:4. */
-function ashesOfTheAltar(p: Prop, stock: RiteMaterials, metal: THREE.Material): void {
+/** Embers and ash from the altar in a heap on the floor. Tamid 1:4. */
+function ashesOfTheAltar(p: Prop, stock: RiteMaterials): void {
   const rand = seededRandom(104);
   const [radius, height] = [0.5, 0.21];
   const top = (x: number, z: number): number => {
@@ -1242,8 +1785,6 @@ function ashesOfTheAltar(p: Prop, stock: RiteMaterials, metal: THREE.Material): 
     const size = 0.012 + 0.016 * rand();
     coal(coals, rand, px, top(px, pz) + size * 0.3, pz, size, rand() < 0.75 - 0.5 * Math.hypot(x, z));
   }
-  // The pan lies with its lip in the heap. Its handle rests on the floor towards the viewer.
-  p.within(0.12, 0.085, 0.47, () => p.leaning(0.22, () => p.within(0, 0, 0, () => firePan(p, stock, metal, 'embers', 14), -Math.PI / 2)), 0.35, 1.55);
 }
 
 /** Lamb, golden cup of water (Tamid 3:4) and bowls for the blood beside it. */
@@ -1313,12 +1854,358 @@ function libationTable(p: Prop, stock: RiteMaterials, tent: boolean): void {
   p.within(0.37, top, -0.04, () => ewer(p, stock.gold), 0.4, 0.86);
 }
 
+// ---------------------------------------------------------------------------
+// The scenes of the day. Places are in amos from the middle of the scene, which faces +Z.
+// ---------------------------------------------------------------------------
+
+/** The way from one point of the floor to another, as a turn about the vertical. */
+const towards = (x: number, z: number, atX: number, atZ: number): number => Math.atan2(atX - x, atZ - z);
+const elder = (garb: Garb, beard = 0.2): Garb => ({ ...garb, hair: GREY_HAIR, beard });
+const brown = (garb: Garb): Garb => ({ ...garb, hair: BROWN_HAIR, skin: linear(0xd2a481) });
+const dark = (garb: Garb): Garb => ({ ...garb, skin: linear(0xa97650), beard: 0.08 });
+const pilgrim = (mantle: number, scarf: number, robe = 0xd6c8ab): Garb => ({ robe: linear(robe), sash: [linear(0x6a4329), linear(0x7c5233)], mantle: linear(mantle), hat: 'scarf', hatTint: linear(scarf) });
+
+/** Puts a vessel that is sculpted in metres into a scene that is laid out in amos. */
+type Vessel = (x: number, y: number, z: number, draw: () => void, turn?: number, size?: number) => void;
+
+/** A low ring of stones with a bed of live coals and flames. */
+function hearth(p: Prop, stock: RiteMaterials, flames: number, glow: number): void {
+  const rand = seededRandom(77);
+  p.of(stock.matter).turned([[0.001, 0.02], [0.3, 0.03], [0.34, 0.1], [0.37, 0.2], [0.43, 0.22], [0.49, 0.19], [0.52, 0.08], [0.53, 0]], 56, UP, {
+    radius: (i, a) => 1 + (i > 1 ? 0.03 * Math.sin(a * 9 + i) + 0.02 * Math.sin(a * 23) : 0),
+    color: (i, a) => tone([0.36, 0.33, 0.29], (i < 3 ? 0.35 : 1) * (0.85 + 0.2 * Math.sin(a * 14 + i * 0.3))),
+  });
+  const coals = p.of(stock.ember);
+  for (let i = 0; i < 120; i++) {
+    const [x, z] = spread(i, 120);
+    coal(coals, rand, x * 0.31, 0.1 + 0.09 * (1 - Math.hypot(x, z)) + 0.02 * rand(), z * 0.31, 0.026 + 0.018 * rand(), rand() < 0.85);
+  }
+  for (let i = 0; i < flames; i++) {
+    const [x, z] = spread(i, flames);
+    p.flame(x * 0.2, 0.15, z * 0.2, 0.26 + 0.16 * rand(), 1.15, i ? glow * 0.25 : glow);
+  }
+  p.pool(0, 0.02, 0, 2.6, glow * 0.22);
+}
+
+/** A round log with rough bark, pale at the ends. Along +X, from its middle. In amos. */
+function log(t: Troupe, at: Vec3, length: number, thick: number, turn: number, seed: number): void {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const end = (k: number): THREE.Vector3 => v3(at[0] + c * k * length, at[1], at[2] - s * k * length);
+  t.tube([-0.5, -0.49, -0.25, 0, 0.25, 0.49, 0.5].map(end), (u, a) => thick * (1 + 0.05 * Math.sin(a * 9 + seed) + 0.035 * Math.sin(a * 17 + u * 12) + 0.03 * Math.sin(u * 15 + seed)), 26, (u, a) => {
+    const cut = u < 0.01 || u > 0.99;
+    return cut ? linear(0xc79a63) : tone(BARK, 0.75 + 0.4 * Math.sin(a * 9 + seed + u * 3) ** 2);
+  }, {});
+  // A stub where a branch was cut.
+  const knot = end(0.18);
+  t.tube([knot, knot.clone().add(v3(0, thick * 1.25, thick * 0.4))], (u) => thick * lerp(0.36, 0.28, u), 10, (u) => (u > 0.98 ? linear(0xc79a63) : BARK), {});
+}
+
+/** The two logs of fig wood that go up with every Tamid. Tamid 2:3, Yoma 2:5. */
+function twoLogs(t: Troupe, y: number, z: number, length = 1.5): void {
+  log(t, [0, y, z], length, 0.135, 0.03, 1);
+  log(t, [0.05, y + 0.02, z + 0.27], length * 0.97, 0.125, -0.04, 5);
+}
+
+/** The round of Ish Har HaBayis past a post, with torches before him. Middos 1:2. */
+function nightWatch(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): void {
+  const officer: Garb = { robe: linear(0xe0d5bd), sash: [linear(0x7a3563), linear(0x9b2129)], mantle: linear(0x2e3f68), hat: 'turban', hatTint: linear(0xe6dfce), hair: GREY_HAIR, beard: 0.19 };
+  // He has a staff for one who sleeps at his post.
+  t.person(-1.5, 0.1, 1.42, officer, { right: [-0.48, 2.12, 0.62], left: [0.46, 2.35, 0.86], palms: { right: [1, 0, 0], left: [-0.5, 0, 1] }, curl: { right: 1.1, left: 0.15 } }, (right) => {
+    t.tube([v3(right.x, 0.02, right.z), v3(right.x, 1.6, right.z), v3(right.x, 3.2, right.z)], (u) => 0.034 + 0.01 * u, 12, (u, a) => tone(WOOD, 0.75 + 0.2 * Math.sin(u * 40 + a * 2)));
+    t.ball(right.x, 3.24, right.z, 0.062, tone(WOOD, 0.7), 14);
+  });
+  const bearer = (x: number, z: number, turn: number, garb: Garb): void => t.person(x, z, turn, garb, {
+    right: [-0.42, 2.45, 0.72], left: [0.18, 1.98, 0.46], palms: { right: [1, 0, 0.2] }, curl: 1.15, nod: -0.05,
+  }, (right) => t.torch(right, v3(-0.12, 1, 0.28), 0.95, 0.85));
+  bearer(0.2, -1.9, 1.45, brown(LEVI));
+  bearer(-3.6, 1.5, 1.3, dark(LEVI));
+  // The guard is awake, so he greets him.
+  t.person(2.9, 0.1, -1.5, { ...LEVI, hair: BROWN_HAIR }, { right: [-0.46, 2.75, 0.62], left: [0.16, 1.98, 0.46], palms: { right: [0, 0, 1] }, curl: { right: 0.08, left: 0.9 } });
+  const post = (x: number, z: number, size: number): void => {
+    // A torch in a bronze foot.
+    t.as(1, () => p.within(x, 0, z, () => {
+      t.turned([[0.001, 0.05], [0.28, 0.05], [0.33, 0], [0.36, 0.02], [0.33, 0.09], [0.16, 0.15], [0.07, 0.24], [0.052, 0.5], [0.05, 1.4], [0.085, 1.45], [0.05, 1.5], [0.048, 2.6], [0.09, 2.68], [0.2, 2.86], [0.24, 3.02], [0.255, 3.03], [0.23, 3.0], [0.001, 2.86]], 28, BRONZE, (i, a) => (i > 3 && i < 6 ? 1 + 0.06 * Math.cos(a * 6) : 1));
+    }));
+    for (let k = 0; k < 6; k++) {
+      const a = k * 1.047;
+      t.tube([v3(x + Math.cos(a) * 0.05, 2.85, z + Math.sin(a) * 0.05), v3(x + Math.cos(a) * 0.13, 3.14 + 0.04 * (k % 2), z + Math.sin(a) * 0.13)], () => 0.05, 8, [0.03, 0.018, 0.01]);
+    }
+    p.flame(x, 3.05, z, size, 1.1, 0.85);
+    p.pool(x, 0.03, z, 5.5, 0.16);
+  };
+  post(4.2, -1.3, 1.15);
+  post(-6.2, -3.4, 1.15);
+  t.person(-5.1, -3.7, 0.5, { ...LEVI, beard: 0.14 }, { right: [-0.2, 1.98, 0.46] });
+  vessel(2.7, 0, 3.3, () => hearth(p, stock, 5, 0.9), 0, 1);
+  t.person(4.5, 3.4, towards(4.5, 3.4, 2.7, 3.3), { ...pilgrim(0x6f5a40, 0xd8cdb6), hair: BLACK_HAIR }, { right: [-0.26, 1.75, 0.95], left: [0.26, 1.75, 0.95], palms: { right: [0, -1, 0.3], left: [0, -1, 0.3] }, curl: 0.12, lean: 0.14, nod: 0.12 });
+  p.pool(-0.6, 0.03, 0, 6, 0.2);
+}
+
+/** The Kohen who won the first lottery, with bare feet, pours the coals from his pan on the heap. Tamid 1:4. */
+function ashBearer(p: Prop, stock: RiteMaterials, metal: THREE.Material, t: Troupe, vessel: Vessel): void {
+  // He stands beside the heap, for the ramp is close behind it.
+  p.within(0, 0, 0, () => {
+    t.person(-0.15, -1.72, 0.06, KOHEN, { right: [-0.1, 1.72, 0.86], left: [0.12, 1.45, 1.14], elbows: { right: [-0.9, -0.2, -0.5], left: [0.9, -0.4, -0.2] }, palms: { right: [0.2, -1, 0], left: [0, 1, 0.2] }, curl: 1.1, lean: 0.36, nod: 0.18 });
+    vessel(0.02, 0.83, 0.1, () => p.leaning(0.55, () => p.within(0, 0, 0, () => firePan(p, stock, metal, 'embers', 14), Math.PI / 2)), 0, 1.55);
+    const rand = seededRandom(9);
+    vessel(0, 0, 0, () => {
+      const coals = p.of(stock.ember);
+      for (let i = 0; i < 16; i++) coal(coals, rand, (rand() - 0.5) * 0.16, 0.22 + 0.16 * (i / 16) * 1.1, 0.16 + 0.07 * rand(), 0.011 + 0.01 * rand(), true);
+    });
+  }, 0.35 - Math.PI / 2);
+  p.flame(0.04, 0.42, 0, 0.36, 1.3, 1);
+  p.flame(-0.2, 0.35, 0.12, 0.24, 1.2, 0.2);
+  p.pool(0, 0.03, 0, 3.4, 0.22);
+}
+
+/** One comes from the Kiyor with wet hands, and one brings the two logs. */
+function fromTheKiyor(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): void {
+  const drop = (x: number, y: number, z: number, r: number): void => { p.of(stock.liquid).blob(place(x, y, z, r * 0.8, r * 1.25, r * 0.8), 9, WATER); };
+  t.person(0.2, -0.5, -0.5, brown(KOHEN), { right: [-0.3, 2.2, 0.78], left: [0.3, 2.2, 0.78], palms: { right: [0.3, 0.2, -1], left: [-0.3, 0.2, -1] }, curl: 0.25, nod: 0.22 }, (right, left) => {
+    const rand = seededRandom(21);
+    for (const hand of [right, left]) for (let i = 0; i < 9; i++) drop(hand.x + (rand() - 0.5) * 0.14, hand.y - 0.12 - 1.5 * rand() ** 1.4, hand.z + (rand() - 0.5) * 0.12, 0.014 + 0.012 * rand());
+  });
+  // A bronze bowl of water, and the drops on the floor around it.
+  vessel(-0.15, 0, 0.75, () => {
+    p.of(stock.bronze).turned([[0.001, 0.012], [0.1, 0.012], [0.12, 0], [0.135, 0.01], [0.13, 0.03], [0.2, 0.07], [0.26, 0.13], [0.28, 0.18], [0.3, 0.188], [0.3, 0.2], [0.27, 0.198], [0.245, 0.14], [0.19, 0.085], [0.001, 0.05]], 64, UP, { radius: (i, a) => (i > 4 && i < 8 ? 1 + 0.02 * Math.abs(Math.sin(a * 12)) : 1) });
+    p.of(stock.liquid).grid(14, 56, (i, j, o) => {
+      const [r, a] = [(i / 14) * 0.262, (j / 56) * TAU];
+      o.x = Math.cos(a) * r; o.z = Math.sin(a) * r; o.y = 0.165 + 0.003 * Math.sin(r * 95);
+      [o.r, o.g, o.b] = WATER;
+    }, { outward: v3(0, 1, 0) });
+  });
+  const rand = seededRandom(5);
+  for (let i = 0; i < 46; i++) {
+    const [x, z] = spread(i, 46);
+    const r = 0.02 + 0.05 * rand() ** 2;
+    p.of(stock.liquid).blob(place(x * 1.3, 0.012, 0.4 + z * 1.2, r, 0.01, r * (0.8 + 0.4 * rand())), 10, WATER);
+  }
+  // In the morning one Kohen brings both logs. Yoma 26b.
+  const carry: Stance = { right: [-0.5, 1.95, 0.78], left: [0.5, 1.95, 0.78], elbows: { right: [-0.5, -1, -0.3], left: [0.5, -1, -0.3] }, palms: { right: [0.2, 1, -0.2], left: [-0.2, 1, -0.2] }, curl: 0.7 };
+  t.person(-2.3, 2.6, -0.95, dark(KOHEN), carry, () => twoLogs(t, 2.16, 0.62));
+}
+
+/** The two logs lie beside the Ma'arachah, and the Kohen who laid them there steps back. */
+function logsOnTheAltar(t: Troupe): void {
+  log(t, [0, 0.2, 0], 2.1, 0.2, 0.1, 2);
+  log(t, [0.06, 0.2, 0.43], 2.05, 0.19, 0.02, 7);
+  t.person(0.1, 1.7, Math.PI, KOHEN, { right: [-0.42, 1.5, 0.78], left: [0.42, 1.5, 0.78], palms: { right: [0.4, -1, 0], left: [-0.4, -1, 0] }, curl: 0.3, lean: 0.3, nod: 0.15 });
+}
+
+/** Those who won the second lottery stand ready with the lamb. Yoma 2:3. */
+function withTheLamb(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, tent: boolean): void {
+  t.person(-0.95, 0.35, 1.5, KOHEN, { right: [-0.2, 1.32, 0.72], left: [0.3, 1.4, 0.86], palms: { right: [0, -1, 0], left: [0, -1, 0] }, curl: 0.35, lean: 0.42, nod: 0.12 });
+  t.person(0.5, -1.75, 0.1, brown(KOHEN), { right: [-0.26, 1.95, 0.72], left: [0.26, 1.95, 0.72], palms: { right: [0.6, 1, 0], left: [-0.6, 1, 0] }, curl: 0.6 }, (right, left) =>
+    vessel((right.x + left.x) / 2, right.y - 0.04, right.z + 0.12, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.25));
+}
+
+/** The lottery: they stand in a circle and hold out their fingers, and the officer counts from the one whose Migba'as he lifts. Yoma 2:1, 25a. */
+function lottery(t: Troupe): void {
+  const radius = 3.15;
+  // The angles of the circle from the one at the back. It is open towards the viewer, and beside him there is room for the officer.
+  const angles = [-2.35, -1.83, -1.31, -0.8, 0, 0.98, 1.42, 1.86, 2.33];
+  angles.forEach((way, i) => {
+    const a = Math.PI - way;
+    const [x, z] = [Math.sin(a) * radius, Math.cos(a) * radius];
+    const chosen = way === 0;
+    const garb = [KOHEN, brown(KOHEN), dark(KOHEN), { ...KOHEN, beard: 0.16 }, { ...KOHEN, hair: BROWN_HAIR, beard: 0.06 }][(i * 3) % 5]!;
+    // One finger or two, and a thumb does not count. Yoma 23a.
+    const out = [0.04, i % 3 === 1 ? 0.04 : 1.35, 1.35, 1.35];
+    t.person(x, z, a + Math.PI, chosen ? { ...garb, hat: 'bare', hair: BLACK_HAIR } : garb, {
+      right: [-0.2, 2.18 + 0.1 * Math.sin(i * 2.3), 0.98], left: [0.16, 1.98, 0.46], palms: { right: [0.5, -1, 0] }, curl: { right: out, left: 0.9 },
+      // They look at the officer.
+      turn: chosen ? 0.3 : clamp(0.5 * Math.sin(way), -0.5, 0.5), nod: 0.06,
+    });
+  });
+  // The Memuneh beside the first one, with the Migba'as in his hand.
+  t.person(1.62, -radius + 0.1, -0.75, elder(KOHEN, 0.22), {
+    right: [-0.2, 3.35, 0.92], left: [0.5, 2.3, 0.86], elbows: { right: [-1, 0, 0], left: [0.7, -0.7, 0] }, palms: { right: [-0.3, 0.5, 1], left: [0, -0.3, 1] }, curl: { right: 0.75, left: [0.04, 1.3, 1.3, 1.3] }, nod: 0,
+  }, (right) => t.migbaas(right.clone().add(v3(-0.04, 0.2, 0.14))));
+}
+
+/** The golden pan of the second one who serves at the Ketores. Tamid 5:5. */
+function goldenPan(p: Prop, stock: RiteMaterials, vessel: Vessel): void {
+  vessel(-0.75, 0, 1.0, () => {
+    firePan(p, stock, stock.gold, 'embers', 515);
+    p.flame(0, 0.08, 0, 0.07, 1.4, 0.5);
+  }, 2.6, 1.35);
+}
+
+/** The Kohanim on the steps. Each lifts his hands above his head and parts his fingers. Tamid 7:2. */
+function blessing(t: Troupe, places: readonly number[]): void {
+  const garbs = [KOHEN, elder(KOHEN), brown(KOHEN), dark(KOHEN), { ...KOHEN, beard: 0.17 }];
+  places.forEach((x, i) => {
+    const high = 3.62 + 0.04 * Math.sin(i * 2.1);
+    t.person(x, 0, 0.03 * Math.sin(i * 3.7), garbs[i % garbs.length]!, {
+      right: [-0.3, high, 0.42], left: [0.3, high, 0.42], elbows: { right: [-1, 0.1, 0.1], left: [1, 0.1, 0.1] },
+      palms: { right: [0.1, -0.25, 1], left: [-0.1, -0.25, 1] }, curl: 0.03, parted: true, nod: 0.16,
+    });
+  });
+}
+
+/** The Segan waves the cloths, Ben Arza strikes the cymbal and two Kohanim stand with trumpets. Tamid 7:3. */
+function signals(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, tent: boolean): void {
+  const flag = (hand: THREE.Vector3, side: number): void => {
+    // A staff with a white cloth that streams in the wind.
+    const tip = hand.clone().add(v3(side * 0.34, 1.5, 0.22));
+    t.tube([hand.clone().add(v3(-side * 0.06, -0.3, -0.04)), hand, tip], () => 0.026, 10, WOOD);
+    t.as(-0.03, () => t.grid(26, 34, (i, j, o) => {
+      const [v, u] = [i / 26, j / 34];
+      const top = hand.clone().lerp(tip, lerp(0.99, 0.26, v));
+      o.x = top.x + side * u * 1.35; o.y = top.y - 0.26 * u * u - 0.05 * Math.sin(u * 8 + v); o.z = top.z + 0.11 * Math.sin(u * 7.5 + v * 2.2) * Math.min(1, u * 2);
+      o.u = -0.034 * Math.min(1, u * 1.4) - 0.0001;
+      const shade = 0.9 + 0.1 * Math.cos(u * 7.5 + v * 2.2);
+      [o.r, o.g, o.b] = tone([0.9, 0.885, 0.85], shade * (v < 0.04 || v > 0.96 || u > 0.97 ? 0.85 : 1));
+    }, { outward: v3(0, 0, 1) }));
+  };
+  t.person(0, 0, 0.75, elder(KOHEN, 0.18), { right: [-0.78, 2.95, 0.5], left: [0.78, 2.95, 0.5], palms: { right: [0.2, 0, 1], left: [-0.2, 0, 1] }, curl: 1.15, nod: -0.05 }, (right, left) => { flag(right, -1); flag(left, 1); });
+  // Ben Arza with the Tziltzal of bronze. Shekalim 5:1.
+  t.person(-2.7, 0.9, 0.8, { ...LEVI, hair: BROWN_HAIR, beard: 0.15 }, { right: [-0.32, 2.35, 0.92], left: [0.32, 2.35, 0.92], elbows: { right: [-1, -0.4, 0], left: [1, -0.4, 0] }, palms: { right: [1, 0, 0], left: [-1, 0, 0] }, curl: 0.95 }, (right, left) => {
+    for (const [hand, side] of [[right, 1], [left, -1]] as const) p.within(hand.x + side * 0.1, hand.y, hand.z + 0.04, () => p.posed(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, side * 0.62, side * (1.36 - (side > 0 ? 0.3 : 0)), 'YXZ')), () => {
+      p.of(stock.bronze).turned([[0.001, -0.13], [0.06, -0.125], [0.1, -0.09], [0.13, -0.05], [0.28, -0.012], [0.46, 0.012], [0.47, 0.02], [0.46, 0.026], [0.28, 0.004], [0.13, -0.034], [0.09, -0.076], [0.001, -0.11]], 64, UP, { radius: (i, a) => 1 + (i > 3 ? 0.004 * Math.cos(a * 30) : 0) });
+      t.tube([v3(0, -0.12, 0), v3(0, -0.2, 0)], () => 0.035, 10, linear(0x6a4329));
+    }));
+  });
+  for (const [x, z] of [[2.7, 0.5], [4.2, 1.1]] as const) {
+    t.person(x, z, 0.55, x > 3 ? brown(KOHEN) : dark(KOHEN), { right: [-0.1, 2.93, 0.88], left: [0.12, 2.9, 0.62], elbows: { right: [-1, -0.5, 0], left: [1, -0.5, 0] }, palms: { right: [0.6, 0.4, 0], left: [-0.6, 0.4, 0] }, curl: 1.15, nod: -0.06 }, () => {
+      // A straight trumpet of beaten silver. Bamidbar 10:2.
+      p.posed(new THREE.Matrix4().makeRotationX(1.36).setPosition(0.005, 3.09, 0.28), () => t.as(1, () => t.turned([[0.001, 0], [0.036, 0], [0.036, 0.02], [0.019, 0.05], [0.021, 0.7], [0.033, 0.71], [0.033, 0.74], [0.023, 0.75], [0.034, 1.1], [0.06, 1.26], [0.15, 1.38], [0.154, 1.385], [0.146, 1.38], [0.02, 1.2]], 32, SILVER)));
+    });
+  }
+  // The silver Sefel of the wine, on a low table. In the court of the tent the Kiyor stands on that side.
+  p.within(tent ? 1.1 : -4.9, 0, tent ? 2.9 : 1.9, () => {
+    vessel(0, 0, 0, () => {
+      const top = sideTable(p, stock, tent, [0.62, 0.52, 0.5]);
+      p.within(0, top, 0, () => {
+        p.of(stock.silver).turned([[0.001, 0.012], [0.07, 0.012], [0.09, 0], [0.1, 0.008], [0.06, 0.04], [0.05, 0.06], [0.1, 0.085], [0.17, 0.13], [0.2, 0.2], [0.204, 0.235], [0.22, 0.245], [0.218, 0.256], [0.196, 0.25], [0.186, 0.2], [0.15, 0.14], [0.001, 0.1]], 64, UP, { radius: (i, a) => (i > 6 && i < 9 ? 1 + 0.025 * Math.abs(Math.sin(a * 12)) : 1) });
+        p.of(stock.liquid).grid(8, 48, (i, j, o) => {
+          const [r, a] = [(i / 8) * 0.192, (j / 48) * TAU];
+          o.x = Math.cos(a) * r; o.z = Math.sin(a) * r; o.y = 0.222 + 0.001 * Math.sin(r * 130);
+          [o.r, o.g, o.b] = WINE;
+        }, { outward: v3(0, 1, 0) });
+      });
+    }, 0.4);
+  });
+}
+
+/** Those who bring their offerings, and the Kohanim with the Mizrakim at the tables. */
+function atTheTables(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, tent: boolean, lamb: (x: number, z: number, turn: number, size: number) => void, goat: (x: number, z: number, turn: number) => void): void {
+  const bowls = tent ? [stock.bronze, stock.bronze, stock.bronze, stock.bronze] : [stock.gold, stock.silver, stock.gold, stock.silver];
+  p.within(1.7, 0, -1.5, () => vessel(0, 0, 0, () => {
+    const top = sideTable(p, stock, tent, [1.9, 0.72, 0.72]);
+    bowls.forEach((metal, i) => p.within(-0.68 + i * 0.4, top, i % 2 ? 0.1 : -0.08, () => mizrakBowl(p, stock, metal, null), i, 1.2));
+    p.within(0.78, top + 0.14, 0.02, () => p.leaning(1.2, () => mizrakBowl(p, stock, bowls[0]!, null)), 0, 1.1);
+  }));
+  t.person(0.9, -2.9, 0.1, KOHEN, { right: [-0.3, 1.9, 0.8], left: [0.3, 1.9, 0.8], palms: { right: [0.6, 1, 0], left: [-0.6, 1, 0] }, curl: 0.6, nod: 0.12 }, (right, left) =>
+    vessel((right.x + left.x) / 2, right.y - 0.04, right.z + 0.12, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.silver, null), 0, 1.25));
+  t.person(3.1, -2.8, -0.35, elder(KOHEN), { right: [-0.5, 2.1, 0.9], left: [0.16, 1.98, 0.46], palms: { right: [0.4, 0.9, 0.3] }, curl: { right: 0.2, left: 0.9 }, turn: 0.2 });
+  // The owner leans both hands on the head of his offering with all his strength. Vayikra 1:4.
+  lamb(-1.9, 0.5, 1.2, 1.18);
+  t.person(-0.55, 1.5, towards(-0.55, 1.5, -1.1, 0.75) + 0.1, { ...pilgrim(0x8c4a3a, 0xd8cdb6), beard: 0.16 }, { right: [-0.1, 1.72, 0.78], left: [0.1, 1.74, 0.8], palms: { right: [0, -1, 0.2], left: [0, -1, 0.2] }, curl: 0.25, lean: 0.36, nod: 0.12 });
+  // Behind him a man with a lamb on his shoulders, and one who leads a goat.
+  t.person(-4.0, -0.6, 1.15, { ...pilgrim(0x5b7391, 0xc9b48d), hair: BROWN_HAIR }, { right: [-0.32, 2.5, 0.62], left: [0.32, 2.5, 0.62], palms: { right: [0.3, 0, -1], left: [-0.3, 0, -1] }, curl: 1.1 }, () => carried(t));
+  t.person(-4.6, 2.3, 1.25, elder(pilgrim(0x73805a, 0xe0d7c0, 0xcdbb98)), { right: [-0.42, 1.65, 0.8], left: [0.16, 1.98, 0.46], palms: { right: [1, 0, 0] }, curl: 1.1 });
+  goat(-3.3, 3.1, 1.3);
+  t.person(4.5, 0.9, -1.1, { ...pilgrim(0xb98d45, 0xd5c6a5), hair: BLACK_HAIR, beard: 0.09 }, { right: [-0.34, 1.75, 0.72], left: [0.34, 1.75, 0.72], elbows: { right: [-0.5, -1, -0.2], left: [0.5, -1, -0.2] }, palms: { right: [0.3, 1, 0], left: [-0.3, 1, 0] }, curl: 0.5 }, () => {
+    // A basket with the fine flour for the Minchah.
+    p.within(0, 1.82, 0.78, () => {
+      t.turned([[0.001, 0.01], [0.24, 0.01], [0.27, 0], ...Array.from({ length: 14 }, (_, i) => [0.28 + 0.008 * i, 0.02 + i * 0.026] as const), [0.4, 0.39], [0.375, 0.39], [0.35, 0.32], [0.001, 0.3]], 64, linear(0xa8794f), (i, a) => 1 + (i > 2 && i < 17 ? 0.018 * Math.sin(a * 22 + (i % 2) * Math.PI) : 0));
+      t.grid(10, 32, (i, j, o) => {
+        const [k, a] = [i / 10, (j / 32) * TAU];
+        o.x = Math.cos(a) * 0.36 * k; o.z = Math.sin(a) * 0.36 * k; o.y = 0.34 + 0.12 * (1 - k * k) + 0.006 * Math.sin(j * 7 + i * 5);
+        [o.r, o.g, o.b] = [0.82, 0.77, 0.66];
+      }, { outward: v3(0, 1, 0) });
+    });
+  });
+}
+
+/** A lamb that lies over both shoulders. */
+function carried(t: Troupe): void {
+  const wool = (t_: number, a: number): RGB => tone([0.64, 0.57, 0.45], 0.82 + 0.2 * Math.sin(a * 9 + t_ * 40) * Math.sin(t_ * 55 + a * 3));
+  t.tube(spline([v3(-0.62, 2.72, 0.1), v3(-0.34, 2.96, -0.16), v3(0, 3.02, -0.27), v3(0.34, 2.96, -0.16), v3(0.56, 2.86, 0.06)], 34), (u, a) => lerp(0.17, 0.2, Math.sin(u * Math.PI)) * (1 + 0.05 * Math.sin(a * 10 + u * 44) * Math.sin(u * 60)), 26, wool);
+  t.tube(spline([v3(0.52, 2.86, 0.02), v3(0.68, 2.98, 0.18), v3(0.74, 2.98, 0.3)], 10), (u) => lerp(0.13, 0.1, u), 18, wool);
+  t.tube(spline([v3(0.73, 3.0, 0.26), v3(0.76, 2.94, 0.42), v3(0.77, 2.86, 0.53)], 12), (u) => lerp(0.1, 0.05, u), 18, (u) => tone([0.6, 0.52, 0.4], 1 - 0.75 * smoothstep(u, 0.85, 1)));
+  for (const s of signs) {
+    t.ball(0.745 + s * 0.085, 2.96, 0.38, 0.016, [0.01, 0.008, 0.006], 8);
+    t.tube(spline([v3(0.73 + s * 0.08, 3.04, 0.26), v3(0.73 + s * 0.17, 3.0, 0.24), v3(0.73 + s * 0.22, 2.93, 0.25)], 8), (u, a) => 0.035 * (1 - 0.5 * u) * (1 - 0.5 * Math.abs(Math.sin(a))), 10, [0.5, 0.42, 0.32]);
+  }
+  // The legs come forward and down into his hands.
+  for (const [x, z] of [[-0.6, 0.12], [-0.5, 0.06], [0.42, 0.08], [0.52, 0.12]] as const) {
+    t.tube(spline([v3(x, 2.8, z), v3(x * 0.8, 2.72, z + 0.3), v3(x * 0.58, 2.46, z + 0.5), v3(x * 0.56, 2.28, z + 0.54)], 16), (u) => lerp(0.07, 0.028, u), 10, (u) => (u > 0.9 ? [0.05, 0.04, 0.03] : [0.5, 0.43, 0.33]));
+  }
+}
+
+/** A Kohen who lights a lamp from a taper. */
+function kindling(p: Prop, t: Troupe, high: number): void {
+  t.person(0, 0, 0, brown(KOHEN), { right: [-0.16, high, 0.86], left: [0.22, 2.1, 0.62], palms: { right: [0.8, 0, 0.4], left: [-0.4, 1, 0] }, curl: { right: 1.1, left: 0.5 }, nod: high > 2.6 ? -0.1 : 0.12 }, (right, left) => {
+    const tip = right.clone().add(v3(0.06, 0.34, 0.34));
+    t.tube([right.clone().add(v3(-0.04, -0.2, -0.2)), right, tip], () => 0.022, 10, [0.72, 0.6, 0.36]);
+    p.flame(tip.x, tip.y - 0.02, tip.z, 0.26, 0.85, 0.55);
+    // A small golden jug of oil in the other hand.
+    p.within(left.x, left.y + 0.02, left.z + 0.05, () => t.as(1, () => t.turned([[0.001, 0.01], [0.06, 0.01], [0.075, 0], [0.11, 0.07], [0.12, 0.13], [0.09, 0.2], [0.045, 0.25], [0.04, 0.3], [0.06, 0.33], [0.05, 0.33], [0.001, 0.28]], 32, GOLD)));
+  });
+}
+
+/** The elders of the Beis Av with the ring of keys, and the coals of the evening. Tamid 1:1, Middos 1:8-9. */
+function atTheGate(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): void {
+  const ringOf = (x: number, y: number, z: number, r: number, thick: number): void => {
+    p.of(stock.keys).tube(Array.from({ length: 41 }, (_, i) => v3(x + Math.sin((i / 40) * TAU) * r, y + Math.cos((i / 40) * TAU) * r, z)), () => thick, 12);
+  };
+  const key = (x: number, y: number, z: number, swing: number, length: number): void => p.within(x, y, z, () => p.posed(new THREE.Matrix4().makeRotationZ(swing), () => {
+    const gold = p.of(stock.keys);
+    const bar = (a: THREE.Vector3, b: THREE.Vector3, r: number): void => { gold.tube([a, b], () => r, 12, { domeStart: true, domeEnd: true }); };
+    ringOf(0, -0.07, 0, 0.066, 0.015);
+    bar(v3(0, -0.13, 0), v3(0, -0.13 - length, 0), 0.02);
+    for (const k of [0.17, 0.24]) gold.blob(place(0, -k, 0, 0.034, 0.02, 0.034), 14);
+    // The bit has three teeth.
+    for (let i = 0; i < 3; i++) bar(v3(0, -length - 0.02 - i * 0.06, 0), v3(0.15 - 0.02 * (i % 2), -length - 0.02 - i * 0.06, 0), 0.018);
+    bar(v3(0.06, -length, 0), v3(0.06, -length - 0.14, 0), 0.014);
+  }), 0, 1.25);
+  t.person(0, 0, 0.05, elder(KOHEN, 0.24), { right: [-0.2, 2.92, 0.86], left: [0.42, 2.0, 0.72], elbows: { right: [-1, -0.5, 0] }, palms: { right: [0.6, -0.2, 0.4], left: [-0.2, 1, 0.1] }, curl: { right: 1.15, left: 0.2 }, nod: 0.1 }, (right) => {
+    // A ring as broad as a hand, with the keys of the Azarah.
+    const ring = v3(right.x + 0.02, right.y - 0.22, right.z + 0.08);
+    ringOf(ring.x, ring.y, ring.z, 0.23, 0.022);
+    for (const [k, a] of [-0.95, -0.5, 0, 0.5, 0.95].entries()) key(ring.x + Math.sin(a) * 0.23, ring.y - Math.cos(a) * 0.23 + 0.03, ring.z + (k % 2 ? 0.035 : -0.02), a * 0.3, 0.62 + 0.08 * ((k * 2) % 3));
+  });
+  t.person(-1.8, -0.35, 0.45, elder(KOHEN, 0.17), { right: [-0.86, 2.5, 0.56], left: [0.16, 1.98, 0.46], palms: { right: [1, 0, 0.2] }, curl: 1.15, turn: 0.3 }, (right) => t.torch(right, v3(-0.28, 1, 0.1), 0.95, 0.85));
+  t.person(1.8, -0.45, -0.5, { ...KOHEN, hair: linear(0x6f675d), beard: 0.2 }, { right: [-0.16, 1.98, 0.46], left: [0.16, 1.98, 0.46], turn: -0.25 });
+  vessel(2.75, 0, 1.15, () => hearth(p, stock, 3, 0.75), 0, 0.72);
+  p.pool(-0.9, 0.03, 0.6, 5.5, 0.26);
+}
+
+/** Limbs of the afternoon lie on the glowing bed until morning. Vayikra 6:2. */
+function eveningEmbers(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): void {
+  vessel(0, 0, 0, () => {
+    const rand = seededRandom(606);
+    const coals = p.of(stock.ember);
+    for (let i = 0; i < 150; i++) {
+      const [x, z] = spread(i, 150);
+      coal(coals, rand, x * 0.85, 0.05 + 0.16 * (1 - Math.hypot(x, z)), z * 0.6, 0.045 + 0.035 * rand(), rand() < 0.9);
+    }
+    for (let i = 0; i < 6; i++) {
+      const [x, z] = spread(i, 6);
+      p.flame(x * 0.55, 0.12, z * 0.35, 0.4 + 0.25 * rand(), 1.1, i ? 0.15 : 0.8);
+    }
+  });
+  log(t, [0, 0.42, -0.2], 2.0, 0.17, 0.5, 3);
+  log(t, [0.1, 0.5, 0.25], 1.9, 0.15, -0.7, 8);
+}
+
 /** Beasts that the stages borrow. Their geometry is shared. */
-interface RiteBeasts { goat: () => THREE.Object3D; lamb: () => THREE.Object3D }
+interface RiteBeasts { goat: () => THREE.Object3D; plainGoat: () => THREE.Object3D; lamb: () => THREE.Object3D }
 
 /** Everything that a stage shows beside the Kohen Gadol, the bull and the lots. Null when the model already has it all. */
 function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts: RiteBeasts): THREE.Object3D | null {
-  const p = new Prop();
+  const p = new Prop(stock);
+  const vessel: Vessel = (x, y, z, draw, turn = 0, size = 1) => p.within(x, y, z, draw, turn, size / AMAH);
+  /** Lay out a scene in amos. */
+  const people = (draw: (t: Troupe) => void): void => p.within(0, 0, 0, () => draw(new Troupe(p, stock.cast)), 0, AMAH);
+  /** The parts of a stage that stand in more than one place. */
+  const together = (...parts: THREE.Object3D[]): THREE.Object3D => {
+    const all = new THREE.Group();
+    all.name = `stage ${stage}`;
+    return all.add(...parts);
+  };
   const tent = era === 'mishkan' || era === 'shiloh';
   // The pans of the altar were of bronze in the Mishkan (Shmos 27:3) and with Shlomo, and of silver in Bayis Sheni (Yoma 4:4).
   const early = tent || era === 'bayis_rishon';
@@ -1335,6 +2222,25 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     copy.rotation.set(0, 0, 0);
     copy.scale.setScalar(1);
     return copy;
+  };
+  const vesselOf = (q: Prop): Vessel => (x, y, z, draw, turn = 0, size = 1) => q.within(x, y, z, draw, turn, size / AMAH);
+  /** People at a second place of the same stage. */
+  const another = (spot: RitePlace, name: string, source: string, draw: (t: Troupe, q: Prop) => void): THREE.Object3D => {
+    const q = new Prop(stock);
+    q.within(0, 0, 0, () => draw(new Troupe(q, stock.cast), q), 0, AMAH);
+    return stand(spot, q.finish(name, source));
+  };
+  /** The golden Kaf with the Bazach on a small table, and the Teni. `pan`: the golden Machtah with its coals beside them. */
+  const ketoresTable = (pan = false): THREE.Group => {
+    const top = sideTable(p, stock, true, [0.5, 0.42, 0.5]);
+    for (const s of signs) {
+      p.block(stock.gold, [0.512, 0.02, 0.012], [0, top - 0.012, s * 0.251], TILE_METERS.pureGold);
+      p.block(stock.gold, [0.012, 0.02, 0.512], [s * 0.251, top - 0.012, 0], TILE_METERS.pureGold);
+    }
+    p.within(-0.05, top, 0.02, () => ladle(p, stock), 0.5, 1.25);
+    p.within(0.52, 0, 0.16, () => teniBasket(p, stock), 0.4);
+    if (pan) p.within(0, 0, 0, () => goldenPan(p, stock, vessel), 0, AMAH);
+    return p.finish('kaf_uvazach', 'avodah_ketores');
   };
   switch (stage) {
     case 'white_linen':
@@ -1357,34 +2263,70 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     }
     case 'azazel':
       return stand('goat', borrowed(beasts.goat()));
-    case 'terumas_hadeshen':
-      ashesOfTheAltar(p, stock, early ? stock.bronze : stock.silver);
+    case 'evening_lamps':
+      return stand('ketores', ketoresTable());
+    case 'daily_night_watch':
+      people((t) => nightWatch(p, stock, t, vessel));
+      return stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards'));
+    case 'daily_terumas_hadeshen':
+      ashesOfTheAltar(p, stock);
+      people((t) => ashBearer(p, stock, early ? stock.bronze : stock.silver, t, vessel));
       return stand('ashes', p.finish('terumas_hadeshen', 'avodah_mizbeach'));
-    case 'shechitah': {
+    case 'daily_maarachah_kiyor': {
+      people((t) => fromTheKiyor(p, stock, t, vessel));
+      const washed = stand('laver', p.finish('kiddush_yadayim', 'avodah_kiyor'));
+      return together(washed, another('logs', 'shnei_gizrei_etzim', 'avodah_mizbeach', (t) => logsOnTheAltar(t)));
+    }
+    case 'daily_morning_tamid_slaughter': {
       offeringTable(p, stock, tent);
+      people((t) => withTheLamb(p, stock, t, vessel, tent));
       const set = p.finish('keves_hatamid', 'beis_hamitbachayim');
       set.add(borrowed(beasts.lamb()));
       return stand('lamb', set);
     }
-    case 'hatavas_haneiros':
+    case 'daily_menorah_dishun':
       teniBasket(p, stock);
       p.within(0.42, 0, 0.08, () => ewer(p, stock.gold), 0.6, 0.92);
       return stand('lamps', p.finish('teni_vekuz', 'menorah'));
-    case 'haktaras_haketores':
-    case 'evening_lamps': {
-      const top = sideTable(p, stock, true, [0.5, 0.42, 0.5]);
-      for (const s of signs) {
-        p.block(stock.gold, [0.512, 0.02, 0.012], [0, top - 0.012, s * 0.251], TILE_METERS.pureGold);
-        p.block(stock.gold, [0.012, 0.02, 0.512], [s * 0.251, top - 0.012, 0], TILE_METERS.pureGold);
-      }
-      p.within(-0.05, top, 0.02, () => ladle(p, stock), 0.5, 1.25);
-      p.within(0.52, 0, 0.16, () => teniBasket(p, stock), 0.4);
-      return stand('ketores', p.finish('kaf_uvazach', 'avodah_ketores'));
-    }
-    case 'nisuch_hayayin':
+    case 'daily_shema_ketores_payis':
+      people((t) => lottery(t));
+      return stand('payis', p.finish('payis', 'kohen_hedyot'));
+    case 'daily_morning_ketores_eivarim':
+      return stand('ketores', ketoresTable(true));
+    case 'daily_birkas_kohanim_shir': {
       if (early) libationTable(p, stock, tent);
       else libationBowls(p, stock);
-      return stand('wine', p.finish('nisuch_hayayin', early ? 'service_vessels_93' : 'mizbeach_haolah'));
+      const wine = stand('wine', p.finish('nisuch_hayayin', early ? 'service_vessels_93' : 'mizbeach_haolah'));
+      // In the court of the tent there is room for Aharon and his sons alone. The stream of the Third House runs down the steps.
+      const row = tent ? [-3.2, -1.6, 0, 1.6, 3.2] : [-8, -5.4, -0.6, 2, 4.6, 7.2];
+      return together(wine,
+        another('blessing', 'birkas_kohanim', 'avodah_birchas_kohanim', (t) => blessing(t, row)),
+        another('signals', 'segan_uven_arza', 'musical_instruments', (t, q) => signals(q, stock, t, vesselOf(q), tent)));
+    }
+    case 'daily_midday_korbanos': {
+      const herd: THREE.Object3D[] = [];
+      const lead = (beast: THREE.Object3D, x: number, z: number, turn: number, size: number): void => {
+        const copy = borrowed(beast);
+        copy.position.set(amah(x), 0, amah(z));
+        copy.rotation.y = turn;
+        copy.scale.setScalar(size);
+        herd.push(copy);
+      };
+      people((t) => atTheTables(p, stock, t, vessel, tent, (x, z, turn, size) => lead(beasts.lamb(), x, z, turn, size), (x, z, turn) => lead(beasts.plainGoat(), x, z, turn, 1)));
+      return stand('midday', p.finish('korbanos_hayachid', 'beis_hamitbachayim').add(...herd));
+    }
+    case 'daily_afternoon_tamid_menorah': {
+      const ketores = stand('ketores', ketoresTable(true));
+      const lamb = stand('lambLate', borrowed(beasts.lamb()));
+      // In every era a Kohen of the model tends the lamps. A second one brings the fire, where there is room for him.
+      if (tent) return together(ketores, lamb);
+      return together(ketores, lamb, another('kindling', 'hadlakas_haneiros', 'avodah_menorah', (t, q) => kindling(q, t, 2.9)));
+    }
+    case 'daily_evening_neilah': {
+      people((t) => atTheGate(p, stock, t, vessel));
+      const gate = stand('gate', p.finish('maftechos_haazarah', era === 'bayis_sheni' ? 'sheni_beis_hamoked' : 'avodah_guards'));
+      return together(gate, another('logs', 'eivarim_shel_erev', 'avodah_mizbeach', (t, q) => eveningEmbers(q, stock, t, vesselOf(q))));
+    }
     default:
       return null;
   }
@@ -1514,6 +2456,7 @@ export function buildAvodahSequences(
   let lamb: THREE.Group | null = null;
   const beasts: RiteBeasts = {
     goat: () => goats.children[1]!,
+    plainGoat: () => goats.children[0]!,
     lamb: () => (lamb ??= sculptBeast('kivsei_hatamid', LAMB, beastMaterials, 31)),
   };
   /** Builds the vessels of a stage when they are first asked for, and keeps them in `root`. */
@@ -1652,6 +2595,7 @@ export function buildAvodahSequences(
   let rites: THREE.Object3D | null = null;
 
   const pose = (elapsed: number): void => {
+    stock.clock.uTime.value = elapsed;
     if (shown) {
       shown.update(elapsed);
       // His Me'il follows the reading that is chosen for the main figure.

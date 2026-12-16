@@ -1,5 +1,6 @@
 import { KOHANIM_STATIONS, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from './eras'
+import type { DailyAvodahSlotId } from './liveSchedule'
 import type { TorahCitation } from './sources'
 
 export type SequenceId = 'yom_kippur' | 'tamid'
@@ -244,147 +245,9 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
   ],
 }
 
-export const TAMID_SEQUENCE: AvodahSequence = {
-  id: 'tamid',
-  en: {
-    title: 'Korban Tamid · morning service',
-    subtitle: 'From the first coals to the song of the day',
-    overview: 'Visit eight stations of the morning service. The view at the basin revisits the washing required before each priest begins his service.',
-  },
-  he: {
-    title: 'סדר תמיד של שחר',
-    subtitle: 'מתרומת הדשן ועד לשיר של יום',
-    overview: 'שמונה תחנות בעבודת הבוקר במקדש. בתחנת הכיור נשוב אל קידוש הידיים והרגליים שכל כהן מקדים לעבודתו.',
-  },
-  stages: [
-    {
-      id: 'terumas_hadeshen', durationSec: 10,
-      cameraAmos: camera([14, 6.9, 38.8], [8.7, 4.85, 36.1], 46),
-      sceneState: { ...ordinary, lighting: 'twilight' },
-      en: {
-        title: 'Terumas HaDeshen', subtitle: 'Before dawn',
-        narration: 'After washing at the basin, the priest chosen by lot takes a pan of spent coals from the altar. He deposits them beside the ramp. His fellow priests gather the remaining ash toward the mound.',
-        citations: [tamid('1:4–2:2', 'The first shovelful and the mound of ash.'), daily('2:10–12', 'Removing a portion of ash begins the daily service.')],
-      },
-      he: {
-        title: 'תרומת הדשן', subtitle: 'לפני עלות השחר',
-        narration: 'לאחר שקידש ידיים ורגליים חותה הכהן שזכה בפיס מן הגחלים המאוכלות ומניחן לצד הכבש. חבריו גורפים את שאר הדשן אל התפוח.',
-        citations: [tamidHe('א, ד–ב, ב', 'חתיית התרומה וצבירת הדשן על התפוח.'), dailyHe('ב, י–יב', 'תרומת הדשן פותחת את עבודת היום.')],
-      },
-    },
-    {
-      id: 'maarachos', durationSec: 10,
-      cameraAmos: camera([18, 37, 19], [0, 13, 0], 59),
-      sceneState: { ...ordinary, lighting: 'twilight' },
-      en: {
-        title: 'Three fires on the altar', subtitle: 'Arranging the Ma’arachos',
-        narration: 'The priests lay wood for the main fire. A second stack supplies glowing coals for the incense. The third keeps fire burning continually on the altar.',
-        citations: [tamid('2:3–5', 'The choice of wood and the first two arrangements.'), daily('2:4–9', 'The three daily fires and their purposes.')],
-      },
-      he: {
-        title: 'שלוש מערכות האש', subtitle: 'סידור העצים על המזבח',
-        narration: 'הכהנים מסדרים עצים למערכה הגדולה. מן המערכה השנייה נוטלים גחלים לקטורת, והשלישית לקיום אש התמיד על המזבח.',
-        citations: [tamidHe('ב, ג–ה', 'בחירת העצים וסידור שתי המערכות הראשונות.'), dailyHe('ב, ד–ט', 'שלוש המערכות שבכל יום ותפקידה של כל אחת.')],
-      },
-    },
-    {
-      id: 'kiddush_yadayim_veraglayim', durationSec: 9,
-      cameraAmos: camera([-22, 9.5, 14], [-28.4, 5.8, 7], 48),
-      sceneState: { ...ordinary },
-      en: {
-        title: 'Kiddush Yadayim VeRaglayim', subtitle: 'Twelve spouts at the copper Kiyor',
-        narration: 'Before serving, each priest bends while standing and places each hand on the foot beneath it. Hands and feet are washed together. Ben Katin’s twelve spouts let twelve priests wash at once.',
-        citations: [tamid('1:4, 2:1', 'Washing precedes work at the altar.'), yoma('3:10', 'Ben Katin expanded the two taps to twelve.'), cite('Bavli Zevachim', '19b', 'The standing posture at the basin.')],
-      },
-      he: {
-        title: 'קידוש ידיים ורגליים', subtitle: 'שנים עשר דדים לכיור הנחושת',
-        narration: 'לפני עבודתו שוחה כל כהן בעמידה, מניח יד ימין על רגל ימין ויד שמאל על רגל שמאל ומקדש אותן יחד. בזכות שנים עשר הדדים שהתקין בן קטין יכולים שנים עשר כהנים לקדש כאחת.',
-        citations: [tamidHe('א, ד וכן ב, א', 'מקדשים לפני העבודה במזבח.'), yomaHe('ג, י', 'בן קטין התקין שנים עשר דדים במקום שניים.'), cite('בבלי זבחים', 'יט ע״ב', 'אופן העמידה בשעת הקידוש.')],
-      },
-    },
-    {
-      id: 'shechitah', durationSec: 11,
-      cameraAmos: camera([-4.2, 7.7, -18.5], [0.3, 5, -23.5], 48),
-      sceneState: { ...ordinary },
-      en: {
-        title: 'Shechitah north of the altar', subtitle: 'The whole eastern sky has grown light',
-        narration: 'Once dawn is confirmed, the morning lamb is brought to the northern rings. The slaughter area has 24 rings, hooks on short posts called Nanasim, and eight marble tables for rinsing.',
-        citations: [tamid('3:2–5, 4:1–2', 'The dawn signal, the golden cup of water for the lamb and the morning offering.'), cite('Mishnah Middos', '3:5', 'The rings and hooks.'), cite('Mishnah Shekalim', '6:4', 'Eight marble tables.')],
-      },
-      he: {
-        title: 'שחיטת התמיד בצפון המזבח', subtitle: 'האיר פני כל המזרח',
-        narration: 'משנודע שהאיר המזרח מביאים את כבש התמיד לטבעות שבצפון. בבית המטבחיים עשרים וארבע טבעות, אונקליות על גבי ננסים ושמונה שולחנות שיש להדחה.',
-        citations: [tamidHe('ג, ב–ה וכן ד, א–ב', 'בדיקת אור השחר, השקיית הכבש בכוס של זהב ושחיטת תמיד של שחר.'), cite('משנה מדות', 'ג, ה', 'הטבעות והאונקליות.'), cite('משנה שקלים', 'ו, ד', 'שמונת שולחנות השיש.')],
-      },
-    },
-    {
-      id: 'hatavas_haneiros', durationSec: 11,
-      cameraAmos: camera([-105, 13.7, 3.9], [-97.6, 10.9, 4], 64),
-      sceneState: { ...ordinary },
-      en: {
-        title: 'Tending the lamps', subtitle: 'The Menorah and the inner altar',
-        narration: 'One priest clears the golden altar. Another tends the Menorah, cleaning the lamps and preparing oil and wicks. The tending of five lamps is separated from that of the remaining two.',
-        citations: [tamid('3:9, 6:1', 'The inner altar and two visits to the lamps.'), daily('3:10–12, 6:1–4', 'Cleaning the lamps and the order of the morning rites.')],
-      },
-      he: {
-        title: 'הטבת הנרות ודישון המזבח הפנימי', subtitle: 'המנורה ומזבח הזהב בהיכל',
-        narration: 'כהן אחד מדשן את מזבח הזהב וחברו מיטיב את נרות המנורה, מנקה אותם ומכין שמן ופתילות. מפסיקים בין הטבת חמישה נרות להטבת שני הנרות הנותרים.',
-        citations: [tamidHe('ג, ט וכן ו, א', 'דישון המזבח ושתי הכניסות להטבת הנרות.'), dailyHe('ג, י–יב וכן ו, א–ד', 'ניקוי הנרות וסדר עבודת השחר.')],
-      },
-    },
-    {
-      id: 'haktaras_haketores', durationSec: 10,
-      cameraAmos: camera([-99, 12.8, -3.4], [-94.6, 11.3, 0], 48),
-      sceneState: { ...ordinary },
-      en: {
-        title: 'The morning Ketores', subtitle: 'The Magrefah sounds outside',
-        narration: 'The signal between the Ulam and the altar calls the priests and Levites to their stations. Inside the Heichal, one priest spreads the coals. When instructed, the next offers the incense.',
-        citations: [tamid('5:6, 6:2–3', 'The signal, coals and incense.'), daily('3:1–9', 'The twice-daily incense service.')],
-      },
-      he: {
-        title: 'הקטרת קטורת של שחר', subtitle: 'קול המגרפה נשמע בעזרה',
-        narration: 'קול המגרפה בין האולם למזבח קורא לכהנים וללויים למקומותיהם. בהיכל מרדד כהן אחד את הגחלים על המזבח, וכשניתנת הרשות מקטיר חברו את הקטורת.',
-        citations: [tamidHe('ה, ו וכן ו, ב–ג', 'קול המגרפה, הגחלים והקטורת.'), dailyHe('ג, א–ט', 'סדר הקטורת פעמיים ביום.')],
-      },
-    },
-    {
-      id: 'birchas_kohanim', durationSec: 9,
-      cameraAmos: camera([-33, 11.8, 0], [-48, 10.5, 0], 48),
-      sceneState: { ...ordinary },
-      en: {
-        title: 'Birchas Kohanim', subtitle: 'On the steps of the Ulam',
-        narration: 'The priests stand on the steps and raise their hands above their heads. In the Temple they recite the three verses of the priestly blessing as a single blessing.',
-        citations: [cite('Bamidbar', '6:22–27', 'The blessing given to Aharon and his sons.'), tamid('7:2', 'The position and manner of blessing in the Temple.')],
-      },
-      he: {
-        title: 'ברכת כהנים', subtitle: 'על מעלות האולם',
-        narration: 'הכהנים עומדים על המעלות ונושאים את כפיהם למעלה מראשיהם. במקדש אומרים את שלושת הפסוקים של ברכת כהנים כברכה אחת.',
-        citations: [cite('במדבר', 'ו, כב–כז', 'הברכה שנמסרה לאהרן ולבניו.'), tamidHe('ז, ב', 'מקום הברכה ואופן נשיאת הכפיים במקדש.')],
-      },
-    },
-    {
-      id: 'nisuch_hayayin', durationSec: 12,
-      cameraAmos: camera([-17.3, 15.9, 12.7], [-11.7, 13.5, 11.8], 46),
-      sceneState: { ...ordinary },
-      en: {
-        title: 'Wine and the song of the day', subtitle: 'Silver trumpets and the Levites on the Duchan',
-        narration: 'Two priests sound silver trumpets. As the wine is poured, the signal is given and the Levites sing the psalm appointed for that day. At each break the trumpets sound and the people bow.',
-        citations: [tamid('7:3–4', 'The libation, the pauses and the daily psalms.'), cite('Mishnah Sukkah', '4:9', 'Silver bowls with two fine spouts at the south-western corner.'), cite('Bamidbar', '10:2, 8–10', 'Silver trumpets in the hands of the priests.')],
-      },
-      he: {
-        title: 'ניסוך היין ושיר של יום', subtitle: 'חצוצרות הכסף והלויים על הדוכן',
-        narration: 'שני כהנים תוקעים בחצוצרות כסף. עם ניסוך היין ניתן האות והלויים שרים את המזמור המיוחד לאותו יום. בכל פרק תוקעים בחצוצרות והעם משתחווה.',
-        citations: [tamidHe('ז, ג–ד', 'הניסוך, הפסקות השירה ומזמורי ימות השבוע.'), cite('משנה סוכה', 'ד, ט', 'ספלי כסף ובהם שני חוטמים דקים בקרן דרומית מערבית.'), cite('במדבר', 'י, ב, ח–י', 'חצוצרות הכסף בידי הכהנים.')],
-      },
-    },
-  ],
-}
-
-export const AVODAH_SEQUENCES: Readonly<Record<SequenceId, AvodahSequence>> = {
-  yom_kippur: YOM_KIPPUR_SEQUENCE,
-  tamid: TAMID_SEQUENCE,
-}
-
+type YomKippurStageId =
+  | 'morning_tamid' | 'white_linen' | 'first_viduy' | 'goat_lottery' | 'inner_ketores'
+  | 'hazaos' | 'azazel' | 'torah_musaf' | 'kaf_machtah' | 'evening_lamps'
 type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>
 type PriestSpot = { pos: Vec3; yaw: number }
 const west = -Math.PI / 2
@@ -449,8 +312,11 @@ export function getEraKohenGadolSpotAmos(spot: KohenGadolPoseSpot, era: TempleEr
 
 /** Where the vessels and offerings of a stage stand. `goat` is the one that is sent to Azazel. */
 export type RitePlace = 'immersion' | 'lots' | 'goat' | 'pan' | 'blood' | 'ashes' | 'lamb' | 'lamps' | 'ketores' | 'wine'
+  // The daily service: the officer's round, the washing, the wood on the altar, the afternoon lamb, the lottery, the row of
+  // Kohanim and those who give the signals below them, the offerings of the people, the lighting of the lamps and the gate.
+  | 'watch' | 'laver' | 'logs' | 'lambLate' | 'payis' | 'blessing' | 'signals' | 'midday' | 'kindling' | 'gate'
 
-const bearing = { southEast: 0.5, southWest: -Math.PI / 4 }
+const bearing = { southEast: 0.5, southWest: -Math.PI / 4, northWest: -2.3 }
 const tentPlaces: Record<RitePlace, PriestSpot> = {
   immersion: standing(-86, 0.04, -11, bearing.southEast),
   lots: standing(mishkanSpots.lottery_north.pos[0] - 1.75, 0.04, mishkanSpots.lottery_north.pos[2]),
@@ -464,6 +330,17 @@ const tentPlaces: Record<RitePlace, PriestSpot> = {
   ketores: standing(mishkanSpots.default_heichal.pos[0] - 0.9, 0.04, 1.9, 0),
   // Clear of the staves of the altar.
   wine: standing(mishkan.altar[0] - 5, 0.04, 5.2, bearing.southWest),
+  // Moshe, Aharon and his sons camped before the gate, on the east. Bamidbar 3:38.
+  watch: standing(-29, 0.04, -7.5, 1.95),
+  laver: standing(mishkan.kiyor[0] + 5.6, 0.04, 2.6, east),
+  logs: standing(mishkan.altar[0] - 1.35, 3.05, 1.2, 0.3),
+  lambLate: standing(mishkan.altar[0] - 0.6, 0.04, -7.6),
+  payis: standing(-73, 0.04, 13.5, 1.2),
+  blessing: standing(-92, 0.04, 0, east),
+  signals: standing(-84.6, 0.04, -4.8, east),
+  midday: standing(-64, 0.04, -14, 1.9),
+  kindling: standing(-105.6, 0.04, 1.6, -1.9),
+  gate: standing(-44.4, 0.04, 0, east),
 }
 const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   immersion: standing(-40, kohanim + 0.04, -24, bearing.southEast),
@@ -473,10 +350,23 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   pan: standing(sacredPoint[0] + 0.5, ulam + 3 / 24),
   blood: standing(-109.4, ulam + 0.08, 2.4, 0),
   ashes: standing(second.altar[0] + 9.4, kohanim + 0.04, 36, east),
-  lamb: standing(second.altar[0], kohanim + 0.04, -23.5),
+  // The morning lamb at the north-western rings and that of the afternoon at the north-eastern ones. Tamid 4:1.
+  lamb: standing(second.altar[0] - 9.6, kohanim + 0.04, -23.5),
+  lambLate: standing(second.altar[0] + 9.6, kohanim + 0.04, -23.5),
   lamps: standing(-98.3, ulam + 0.08, 5.1, 0),
   ketores: standing(secondTempleSpots.default_heichal.pos[0] - 1.1, ulam + 0.08, 2, 0),
   wine: standing(second.altar[0] - 11.9, kohanim + 9, 11.9, bearing.southWest),
+  watch: standing(-38, kohanim + 0.04, -31, bearing.northWest),
+  laver: standing(second.kiyor[0] + 0.4, kohanim + 0.04, 14.4, east),
+  logs: standing(second.altar[0] - 10.4, kohanim + 9, 7, 0.3),
+  payis: standing(-16, kohanim + 0.04, -54, 1.8),
+  // On the twelve steps, half an amah each. Middos 3:6.
+  blessing: standing(-46.5, kohanim + 4, 0, east),
+  signals: standing(-37.6, kohanim + 0.04, -4.6, east),
+  midday: standing(-8, kohanim + 0.04, -46, 1.9),
+  kindling: standing(-99.6, ulam + 0.08, 3.4, 0),
+  // Inside the gate of Nikanor, below the court of the Kohanim.
+  gate: standing(19.4, second.levels.yisrael + 0.04, 0, east),
 }
 const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   mishkan: tentPlaces,
@@ -492,6 +382,16 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     lamps: standing(-93.4, 0.08, 5.1, 0),
     ketores: standing(-110.1, 0.08, 2, 0),
     wine: standing(first.altar[0] - 12, 0.06, 12, bearing.southWest),
+    watch: standing(-36, 0.06, -34, bearing.northWest),
+    laver: standing(-22, 0.06, 46, 0.25),
+    logs: standing(first.altar[0] - 5.6, 10.1, 6.6, 0.3),
+    lambLate: standing(first.altar[0], 0.06, -19.6),
+    payis: standing(-16, 0.06, -44, 1.8),
+    blessing: standing(-50, 0.06, 0, east),
+    signals: standing(-41, 0.06, -4.6, east),
+    midday: standing(-8, 0.06, -33, 1.9),
+    kindling: standing(-97.6, 0.08, 4.2, -0.4),
+    gate: standing(19, 0.06, 0, east),
   },
   bayis_sheni_ezra: secondTemplePlaces,
   bayis_sheni: secondTemplePlaces,
@@ -503,10 +403,22 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     blood: standing(-106.8, 9, 2.4, 0),
     // Ten amos from the foot of the ramp and three tefachim from its side. Tamid 1:4.
     ashes: standing(9.4, 4, 36, east),
-    lamb: standing(0, 4, -23.5),
+    lamb: standing(-9.6, 4, -23.5),
+    lambLate: standing(9.6, 4, -23.5),
     lamps: standing(-100.1, 9, 5.5, 0),
     ketores: standing(gadol.position[0] - 1.1, 9, 2, 0),
     wine: standing(-11.9, MIZBEACH_HAOLAH.topY, 11.9, bearing.southWest),
+    watch: standing(-25, 4, -28, bearing.northWest),
+    laver: standing(-25.6, 4, 9.4, east),
+    logs: standing(-9.2, MIZBEACH_HAOLAH.topY, 9.6, 0.3),
+    payis: standing(22, 4, -42, 1.8),
+    // On the ten steps, north and south of the channel of the stream.
+    blessing: standing(-46.5, 7.5, 0, east),
+    signals: standing(-37.6, 4, -4.6, east),
+    midday: standing(5, 4, -43, 1.9),
+    kindling: standing(-99.6, 9, 3.4, 0),
+    // Between the bronze leaves of the inner eastern gate. The altar is seen through its passage.
+    gate: standing(93.2, 4, 0, east),
   },
 }
 
@@ -529,17 +441,14 @@ const lotteryView = (era: TempleEraId) => {
     ? camera([x - 6.1, y + 4.2, z + 3.4], [x + 0.7, y + 1.7, z + 0.1], 48)
     : camera([x - 5.7, y + 4.1, z + 4.4], [x + 0.7, y + 1.7, z + 0.1], 48)
 }
-const ashesView = (era: TempleEraId) => viewOf('ashes', era, [-2.8, 2.9, 4.6], [-0.1, 0.85, -0.7], 46)
-const lambView = (era: TempleEraId) => viewOf('lamb', era, [5, 3.7, 4.2], [0, 1, -0.3], 48)
 
 const isMishkanPlan = (era: TempleEraId) => era === 'mishkan' || era === 'shiloh'
 const foundationStone: Vec3 = second.stone
 
 // Frame the priest at chest height, except where the object of the rite is on
 // the floor. The altar, steps and veil are at different elevations in each era.
-function serviceCameras(era: EarlierEra): Record<string, SequenceStage['cameraAmos']> {
+function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceStage['cameraAmos']> {
   const spots = priestSpots[era]
-  const [ax] = ERA_LAYOUT[era].altar
   const [tx, ty, tz] = spots.mizbeach_top.pos
   const [ex, ey] = spots.ulam_steps.pos
   const [hx, hy] = spots.default_heichal.pos
@@ -548,8 +457,6 @@ function serviceCameras(era: EarlierEra): Record<string, SequenceStage['cameraAm
   const [bx, by, bz] = spots.azarah_bull.pos
   const tent = isMishkanPlan(era)
   const sheni = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
-  const [kx, ky, kz] = era === 'bayis_rishon' ? first.sea : ERA_LAYOUT[era].kiyor
-  const [mx, mz] = tent ? [-108, 2.9] : sheni ? [-100, 7.5] : [-95, 7.6]
   const reach = tent ? 6 : 11
   const innerTarget: Vec3 = sheni ? foundationStone : [sacredPoint[0], dy + 1.8, 0]
   return {
@@ -570,20 +477,221 @@ function serviceCameras(era: EarlierEra): Record<string, SequenceStage['cameraAm
     torah_musaf: camera([tx - reach, ty + 6, tz + 6], [tx, ty + 1, tz], 55),
     kaf_machtah: camera([dx + (tent ? 1.5 : 4), dy + 3.5, tent ? -4 : -5], innerTarget, 62),
     evening_lamps: camera([hx + 5, hy + 4, tent ? 3.5 : 5], [hx - 1, hy + 2, 0], 59),
-    terumas_hadeshen: ashesView(era),
-    maarachos: camera([ax + reach, ty + reach * 1.7, tz], [ax, ty, 0], 65),
-    kiddush_yadayim_veraglayim: era === 'bayis_rishon'
-      ? camera([kx + 14, ky + 10, kz + 9], [kx, ky + 5, kz], 51)
-      : camera([kx + 4, ky + 4, kz + 5], [kx, ky + 1.5, kz], 47),
-    shechitah: lambView(era),
-    hatavas_haneiros: camera([mx + 5, hy + 4, tent ? -1 : 3], [mx, hy + (tent ? 1.9 : 1.3), mz], tent ? 54 : 58),
-    haktaras_haketores: camera([hx + 3, hy + 4, -3.6], [hx - 2.4, hy + 2, 0], 53),
-    // In a court without steps the Kohanim stand beside the doorway, so the view is wider.
-    birchas_kohanim: isMishkanPlan(era) ? camera([ex + 13, ey + 4.6, 0], [ex, ey + 2.6, 0], 54) : camera([ex + reach, ey + 3, 0], [ex, ey + 1.8, 0], 54),
-    nisuch_hayayin: sheni
-      ? viewOf('wine', era, [-3.25, 3.07, 4.4], [0.1, 0.67, 0.1], 46)
-      : viewOf('wine', era, [-1.5, 3, tent ? 7.4 : 6.4], [0, tent ? 1.8 : 1, -0.5], tent ? 54 : 48),
   }
+}
+
+/** The views of the daily service. Each place is clear of the walls, the furniture and the people of its era. */
+function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage['cameraAmos']> {
+  const tent = isMishkanPlan(era)
+  const third = era === 'bayis_shlishi'
+  const sheni = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
+  const [hx, hy] = priestSpots[era].default_heichal.pos
+  const [mx, mz] = tent ? [-108, 2.9] : sheni ? [-100, 7.5] : third ? [-100, 7.5] : [-95, 7.6]
+  const lampsY = hy + (tent ? 1.9 : 1.3)
+  return {
+    daily_night_watch: viewOf('watch', era, [-2, 4, 11.4], [-0.2, 2, 0], 46),
+    daily_terumas_hadeshen: viewOf('ashes', era, [-3.9, 3.6, 5.9], [0.5, 1.5, -0.4], 46),
+    // From beyond the laver, with the fires of the altar behind it.
+    daily_maarachah_kiyor: tent
+      ? camera([-87, 5.6, 8.4], [-74, 1.9, 1.2], 47)
+      : era === 'bayis_rishon'
+        ? camera([-18, 7.4, 59], [-24.6, 3.9, 43], 52)
+        : sheni
+          ? camera([-44, 28.4, 27], [-28.5, 19.8, 9.5], 47)
+          : camera([-36, 15.5, 22.5], [-21, 8.6, 6.8], 48),
+    daily_morning_tamid_slaughter: viewOf('lamb', era, [5.6, 4.1, 5.8], [-0.2, 1.4, -0.4], 48),
+    daily_menorah_dishun: third
+      ? camera([-105, 13.7, 3.9], [-97.6, 10.9, 4], 64)
+      : camera([mx + 5, hy + 4, tent ? -1 : 3], [mx, lampsY, mz], tent ? 54 : 58),
+    daily_shema_ketores_payis: viewOf('payis', era, [-1.2, 5.2, 8.9], [0.1, 2.0, -0.6], 46),
+    daily_morning_ketores_eivarim: third
+      ? camera([-99, 12.8, -3.4], [-94.6, 11.3, 0], 48)
+      : camera([hx + 3, hy + 4, -3.6], [hx - 2.4, hy + 2, 0], 53),
+    daily_birkas_kohanim_shir: tent
+      ? viewOf('blessing', era, [6.9, 9.4, 18.4], [1.1, 1.1, 3], 48)
+      : viewOf('blessing', era, era === 'bayis_rishon' ? [7.6, 8.6, 20.5] : [7.6, 4.8, 22.4], era === 'bayis_rishon' ? [0.6, 1.6, 2] : [0.9, -0.2, 2], 48),
+    daily_midday_korbanos: viewOf('midday', era, [-2.4, 4.6, 12], [0.3, 1.7, 0], 48),
+    daily_afternoon_tamid_menorah: tent
+      ? camera([mx + 6.4, hy + 3.9, -2], [mx - 1.4, hy + 2.4, 2], 54)
+      // Both the golden altar and the lamps are in view: from the east in the House of Shlomo, and from the west in the others.
+      : era === 'bayis_rishon'
+        ? camera([mx + 9.5, hy + 5, -3.4], [mx - 3.4, hy + 2.2, 3.2], 56)
+        : camera([mx - 7.2, hy + 3.9, -2.6], [mx + 2.9, hy + 1.9, 3.4], 46),
+    daily_evening_neilah: third
+      ? viewOf('gate', era, [-1, 4, 8.8], [0.2, 2.9, 0], 56)
+      : viewOf('gate', era, [-1.4, 3.5, 7.4], [0.1, 2.3, 0], 50),
+  }
+}
+
+const dailyStages = (stages: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'cameraAmos'>>, cameras: Record<DailyAvodahSlotId, SequenceStage['cameraAmos']>): SequenceStage[] =>
+  (Object.keys(stages) as DailyAvodahSlotId[]).map(id => ({ id, cameraAmos: cameras[id], ...stages[id] }))
+
+/** The eleven parts of the day in `liveSchedule.ts`, in the same order. A slot without a stage does not compile. */
+const DAILY_STAGES: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'cameraAmos'>> = {
+  daily_night_watch: {
+    durationSec: 12, sceneState: { ...ordinary, lighting: 'twilight' },
+    en: {
+      title: 'The night watch', subtitle: 'Shemiras HaMikdash at twenty-four posts',
+      narration: 'Kohanim keep watch at three posts and Levi’im at twenty-one. The Ish Har HaBayis makes his rounds with torches burning before him. A fire warms the Beis HaMoked, where the elders of the Beis Av sleep with the keys of the Azarah in their charge.',
+      citations: [cite('Mishnah Middos', '1:1–2', 'The twenty-four posts and the officer’s round.'), tamid('1:1', 'The three posts of the Kohanim, the fire and the keys.'), cite('Rambam, Hilchos Beis HaBechirah', '8:1–10', 'The laws of the watch.')],
+    },
+    he: {
+      title: 'שמירת המקדש בלילה', subtitle: 'עשרים וארבעה מקומות שמירה',
+      narration: 'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. איש הר הבית מחזר על כל משמר ואבוקות דולקות לפניו. בבית המוקד דולקת מדורה, וזקני בית אב ישנים שם ומפתחות העזרה בידם.',
+      citations: [cite('משנה מדות', 'א, א–ב', 'עשרים וארבע המשמרות וסיבובו של איש הר הבית.'), tamidHe('א, א', 'שלושת משמרות הכהנים, המדורה והמפתחות.'), cite('רמב״ם הלכות בית הבחירה', 'ח, א–י', 'הלכות שמירת המקדש.')],
+    },
+  },
+  daily_terumas_hadeshen: {
+    durationSec: 12, sceneState: { ...ordinary, lighting: 'twilight' },
+    en: {
+      title: 'The first lottery and Terumas HaDeshen', subtitle: 'Before dawn, by the light of the altar fire',
+      narration: 'The Kohanim who have immersed draw lots. The one chosen washes at the Kiyor and goes up the ramp barefoot and alone, with the silver Machtah. He takes the spent coals from the inner part of the fire, comes down and heaps them on the floor, east of the ramp.',
+      citations: [tamid('1:2–4', 'The lottery, the silver pan and the place of the coals.'), yoma('2:1–2', 'Why a lottery decides who goes up.'), daily('2:10–12', 'Removing a portion of ash begins the daily service.')],
+    },
+    he: {
+      title: 'הפיס הראשון ותרומת הדשן', subtitle: 'לפני עלות השחר, לאור המערכה',
+      narration: 'הכהנים שטבלו מטילים פיס. הזוכה מקדש ידיו ורגליו מן הכיור ועולה בכבש יחף ויחידי, ומחתת הכסף בידו. הוא חותה מן הגחלים המאוכלות הפנימיות, יורד וצובר אותן על הרצפה במזרחו של הכבש.',
+      citations: [tamidHe('א, ב–ד', 'הפיס, מחתת הכסף ומקום הגחלים.'), yomaHe('ב, א–ב', 'מדוע התקינו פיס לתרומת הדשן.'), dailyHe('ב, י–יב', 'תרומת הדשן פותחת את עבודת היום.')],
+    },
+  },
+  daily_maarachah_kiyor: {
+    durationSec: 13, sceneState: { ...ordinary },
+    en: {
+      title: 'The Ma’arachah and washing at the Kiyor', subtitle: 'Three fires, two logs and twelve spouts',
+      narration: 'Ben Katin’s wheel draws the Kiyor up from its cistern. The other Kohanim hurry to wash, each hand on the foot beneath it. They heap up the ash and lay three fires: the large one, one for the coals of the Ketores and one that keeps the fire alive. One Kohen adds two logs.',
+      citations: [tamid('1:4–2:5', 'The sound of the wheel, the washing and the wood.'), yoma('3:10', 'Ben Katin’s twelve spouts and his wheel.'), daily('2:2–9', 'The two logs and the three fires.'), cite('Bavli Zevachim', '19b', 'The standing posture at the basin.')],
+    },
+    he: {
+      title: 'סידור המערכה וקידוש ידיים ורגליים', subtitle: 'שלוש מערכות, שני גזרי עצים ושנים עשר דדים',
+      narration: 'המוכני שעשה בן קטין מעלה את הכיור מן הבור. שאר הכהנים ממהרים לקדש, יד ימין על רגל ימין ויד שמאל על רגל שמאל. הם מעלים את האפר על התפוח ומסדרים שלוש מערכות: הגדולה, מערכת הקטורת ומערכת קיום האש. כהן אחד מוסיף שני גזרי עצים.',
+      citations: [tamidHe('א, ד–ב, ה', 'קול המוכני, הקידוש וסידור העצים.'), yomaHe('ג, י', 'שנים עשר הדדים והמוכני של בן קטין.'), dailyHe('ב, ב–ט', 'שני הגזרים ושלוש המערכות.'), cite('בבלי זבחים', 'יט ע״ב', 'אופן העמידה בשעת הקידוש.')],
+    },
+  },
+  daily_morning_tamid_slaughter: {
+    durationSec: 13, sceneState: { ...ordinary },
+    en: {
+      title: '“Barkai!” and the morning Tamid', subtitle: 'The great gate of the Heichal opens',
+      narration: 'The lookout calls “Barkai!” Matya ben Shmuel’s version asks whether the whole east is light as far as Chevron. The lamb is checked and drinks from a golden cup. When the great gate is heard opening, it is slaughtered at the north-western rings, and a Kohen dashes its blood on the altar.',
+      citations: [tamid('3:2–7, 4:1', 'The call at dawn, the golden cup, the great gate and the rings.'), yoma('3:1', 'The lookout’s call.'), cite('Mishnah Middos', '3:5', 'The rings, the hooks and the marble tables.')],
+    },
+    he: {
+      title: '״ברקאי״ ותמיד של שחר', subtitle: 'פתיחת השער הגדול של ההיכל',
+      narration: 'הרואה מכריז ״ברקאי״. לדברי מתיא בן שמואל שואלים אותו אם האיר פני כל המזרח עד שבחברון. מבקרים את הכבש ומשקים אותו בכוס של זהב. כשנשמע קול השער הגדול שנפתח, שוחטים אותו בטבעות שבקרן צפונית מערבית וזורקים את דמו על המזבח.',
+      citations: [tamidHe('ג, ב–ז וכן ד, א', 'הכרזת השחר, כוס הזהב, השער הגדול והטבעות.'), yomaHe('ג, א', 'הכרזת הרואה.'), cite('משנה מדות', 'ג, ה', 'הטבעות, האונקליות ושולחנות השיש.')],
+    },
+  },
+  daily_menorah_dishun: {
+    durationSec: 12, sceneState: { ...ordinary },
+    en: {
+      title: 'Hatavas HaNeros and the golden altar', subtitle: 'Five lamps, then two',
+      narration: 'One Kohen gathers the ash of the golden altar into the golden Teni. Another cleans the lamps of the Menorah and prepares oil from the golden Kuz and fresh wicks. He tends five lamps before the blood of the Tamid is dashed, and the other two after it.',
+      citations: [tamid('3:6–9, 6:1', 'The four vessels, the inner altar and two visits to the lamps.'), cite('Bavli Yoma', '33a', 'The blood of the Tamid comes between the five lamps and the two.'), daily('3:10–12', 'Cleaning the lamps.')],
+    },
+    he: {
+      title: 'הטבת הנרות ודישון המזבח הפנימי', subtitle: 'חמישה נרות ואחריהם שניים',
+      narration: 'כהן אחד חופן את דשן מזבח הזהב אל הטני. חברו מנקה את נרות המנורה ומכין פתילות ושמן מן הכוז, שניהם כלים של זהב. הוא מיטיב חמישה נרות לפני זריקת דם התמיד, ואת שני הנרות הנותרים אחריה.',
+      citations: [tamidHe('ג, ו–ט וכן ו, א', 'ארבעת הכלים, המזבח הפנימי ושתי הכניסות להטבת הנרות.'), cite('בבלי יומא', 'לג ע״א', 'דם התמיד מפסיק בין חמישה נרות לשניים.'), dailyHe('ג, י–יב', 'ניקוי הנרות והטבתם.')],
+    },
+  },
+  daily_shema_ketores_payis: {
+    durationSec: 13, sceneState: { ...ordinary },
+    en: {
+      title: 'Shema and the Ketores lottery', subtitle: 'Held in the Lishkas HaGazis, shown here in the court',
+      narration: 'The Kohanim say one blessing, the Ten Commandments and Shema. For the lottery they stand in a circle. The officer lifts the turban of one man, and the count begins from him. Each holds out one or two fingers to be counted. The third lottery is for the Ketores and the fourth for the limbs.',
+      citations: [tamid('5:1–2', 'The blessings, Shema and the two lotteries.'), yoma('2:1–4', 'The fingers and the four lotteries.'), cite('Bavli Yoma', '22b, 25a', 'The fingers are counted, and the count begins from the man whose turban is lifted.'), daily('4:1–8', 'How the count is made.')],
+    },
+    he: {
+      title: 'קריאת שמע ופיס הקטורת', subtitle: 'בלשכת הגזית. כאן מוצג הפיס בעזרה',
+      narration: 'הכהנים מברכים ברכה אחת וקוראים את עשרת הדברות ואת שמע. לפיס הם עומדים בהיקף. הממונה נוטל מצנפת מראשו של אחד מהם, וממנו מתחיל המניין. כל אחד מוציא אצבע אחת או שתיים ועליהן מונים. הפיס השלישי לקטורת והרביעי להעלאת האברים.',
+      citations: [tamidHe('ה, א–ב', 'הברכות, קריאת שמע ושני הפיסות.'), yomaHe('ב, א–ד', 'הוצאת האצבעות וארבעת הפיסות.'), cite('בבלי יומא', 'כב ע״ב, כה ע״א', 'מונים אצבעות, והמניין מתחיל במי שניטלה מצנפתו.'), dailyHe('ד, א–ח', 'כיצד מפיסים.')],
+    },
+  },
+  daily_morning_ketores_eivarim: {
+    durationSec: 13, sceneState: { ...ordinary },
+    en: {
+      title: 'The morning Ketores and the Eivarim', subtitle: 'The Magrefah sounds, and the people withdraw',
+      narration: 'The Magrefah is thrown down between the Ulam and the altar, and Kohanim and Levi’im run to their places. In the Heichal one Kohen spreads the coals. The people withdraw, and another offers the Ketores. The limbs, salted on the ramp, and the Chavitin follow on the altar fire.',
+      citations: [tamid('5:4–6:3', 'The Kaf, the Machtah, the Magrefah and the Ketores.'), tamid('4:3, 7:3', 'The salted limbs and how they are offered.'), daily('3:1–9', 'The twice-daily incense service.'), cite('Vayikra', '6:13–15', 'The Chavitin of the Kohen Gadol.')],
+    },
+    he: {
+      title: 'קטורת של שחר והקטרת האברים', subtitle: 'קול המגרפה נשמע והעם פורש',
+      narration: 'זורקים את המגרפה בין האולם למזבח, והכהנים והלויים רצים למקומותיהם. בהיכל מרדד כהן אחד את הגחלים. העם פורש, וחברו מקטיר את הקטורת. אחריה עולים אל אש המזבח האברים, שנמלחו על הכבש, והחביתין.',
+      citations: [tamidHe('ה, ד–ו, ג', 'הכף, המחתה, המגרפה והקטורת.'), tamidHe('ד, ג וכן ז, ג', 'מליחת האברים והקטרתם.'), dailyHe('ג, א–ט', 'סדר הקטורת פעמיים ביום.'), cite('ויקרא', 'ו, יג–טו', 'חביתי כהן גדול.')],
+    },
+  },
+  daily_birkas_kohanim_shir: {
+    durationSec: 14, sceneState: { ...ordinary },
+    en: {
+      title: 'Birkas Kohanim, the wine and the Shir Shel Yom', subtitle: 'From the steps of the Ulam to the south-western horn',
+      narration: 'The Kohanim raise their hands above their heads and give one blessing, saying the Name as it is written. Silver Chatzotzros sound. When the wine is poured on the altar, the Segan waves his cloths, Ben Arza strikes the cymbal and the Levi’im sing the psalm of the day. They are shown here side by side.',
+      citations: [cite('Bamidbar', '6:22–27', 'The blessing given to Aharon and his sons.'), tamid('7:2–4', 'The blessing, the signals, the wine and the daily psalms.'), cite('Mishnah Shekalim', '5:1', 'Ben Arza is in charge of the cymbal.'), cite('Mishnah Sukkah', '4:9', 'Silver bowls at the south-western corner.')],
+    },
+    he: {
+      title: 'ברכת כהנים, ניסוך היין ושיר של יום', subtitle: 'ממעלות האולם ועד לקרן דרומית מערבית',
+      narration: 'הכהנים נושאים את כפיהם על גבי ראשיהם ומברכים ברכה אחת, ואומרים את השם ככתבו. תוקעים בחצוצרות של כסף. בשעת ניסוך היין על המזבח מניף הסגן בסודרים, בן ארזא מקיש בצלצל והלויים שרים את מזמור היום. כאן הם מוצגים זה לצד זה.',
+      citations: [cite('במדבר', 'ו, כב–כז', 'הברכה שנמסרה לאהרן ולבניו.'), tamidHe('ז, ב–ד', 'הברכה, האותות, הניסוך ומזמורי הימים.'), cite('משנה שקלים', 'ה, א', 'בן ארזא הממונה על הצלצל.'), cite('משנה סוכה', 'ד, ט', 'ספלי הכסף בקרן דרומית מערבית.')],
+    },
+  },
+  daily_midday_korbanos: {
+    durationSec: 13, sceneState: { ...ordinary, lighting: 'midday' },
+    en: {
+      title: 'The offerings of the people', subtitle: 'Nedarim and Nedavos between the two Tamid offerings',
+      narration: 'Pilgrims bring their vows and gifts as Olos and Shelamim, and others bring offerings of atonement. Each owner leans his hands on the head of his animal. Kohanim carry the blood in Mizrakim, and the marble tables serve for rinsing. The Great Sanhedrin sits in the Lishkas HaGazis.',
+      citations: [cite('Vayikra', '1:2–9, 3:1–5, 4:27–31', 'Olos, Shelamim and offerings of atonement.'), daily('1:3', 'Other offerings come between the two of the Tamid.'), cite('Mishnah Middos', '3:5, 5:4', 'The place of slaughter and the Lishkas HaGazis.')],
+    },
+    he: {
+      title: 'קרבנות היחיד', subtitle: 'נדרים ונדבות בין שני התמידים',
+      narration: 'ישראל מביאים את נדריהם ונדבותיהם, עולות ושלמים, ואחרים מביאים חטאות ואשמות. כל בעלים סומך את ידיו על ראש קרבנו. הכהנים מוליכים את הדם במזרקים, ועל שולחנות השיש מדיחים את הבשר. הסנהדרין הגדולה יושבת בלשכת הגזית.',
+      citations: [cite('ויקרא', 'א, ב–ט; ג, א–ה; ד, כז–לא', 'עולות, שלמים וחטאות.'), dailyHe('א, ג', 'שאר הקרבנות קרבים בין שני התמידים.'), cite('משנה מדות', 'ג, ה וכן ה, ד', 'בית המטבחיים ולשכת הגזית.')],
+    },
+  },
+  daily_afternoon_tamid_menorah: {
+    durationSec: 14, sceneState: { ...ordinary, lighting: 'tamid_afternoon' },
+    en: {
+      title: 'The afternoon Tamid and lighting the Menorah', subtitle: 'Tamid Shel Bein HaArbayim and Hadlakas HaNeros',
+      narration: 'The second lamb is slaughtered at eight and a half hours of the day, at the north-eastern rings, and offered at nine and a half. The Ketores is offered again, and all seven lamps of the Menorah are lit to burn until morning. The other half of the Chavitin and the wine go up with trumpets and song.',
+      citations: [cite('Mishnah Pesachim', '5:1', 'The hours of the afternoon Tamid.'), tamid('4:1, 7:3', 'The north-eastern rings, and the wine with its signals.'), cite('Shmos', '27:20–21, 30:8', 'The lamps from evening to morning, and the Ketores with them.'), daily('1:3, 3:10–12', 'The afternoon offering and the lamps.')],
+    },
+    he: {
+      title: 'תמיד של בין הערביים והדלקת הנרות', subtitle: 'העלאת שבעת נרות המנורה',
+      narration: 'הכבש השני נשחט בשמונה שעות ומחצה, בטבעות שבקרן צפונית מזרחית, וקרב בתשע ומחצה. שבים ומקטירים קטורת ומדליקים את כל שבעת נרות המנורה, שיאירו עד הבוקר. מחציתם השנייה של החביתין והיין עולים בתקיעות ובשיר.',
+      citations: [cite('משנה פסחים', 'ה, א', 'שעות התמיד של בין הערביים.'), tamidHe('ד, א וכן ז, ג', 'הטבעות שבצפון מזרח, והניסוך ואותותיו.'), cite('שמות', 'כז, כ–כא וכן ל, ח', 'הנרות מערב עד בוקר והקטורת עמהם.'), dailyHe('א, ג וכן ג, י–יב', 'התמיד השני והנרות.')],
+    },
+  },
+  daily_evening_neilah: {
+    durationSec: 13, sceneState: { ...ordinary, lighting: 'twilight' },
+    en: {
+      title: 'The evening Eivarim and locking the gates', subtitle: 'Ne’ilas HaShe’arim',
+      narration: 'The limbs and fats of the day may burn on the altar all night. In the Beis HaMoked a Kohen lifts the marble slab by its ring and takes the keys from their chain. He locks the gates from inside and hangs the keys in their place again, in the charge of the elders of the Beis Av.',
+      citations: [cite('Mishnah Middos', '1:8–9', 'The elders, the marble slab, the chain and the keys.'), tamid('1:1', 'The keys are with the elders of the Beis Av.'), cite('Mishnah Berachos', '1:1', 'Limbs and fats may burn until dawn.'), cite('Mishnah Shekalim', '5:1', 'Ben Gever is in charge of locking the gates.')],
+    },
+    he: {
+      title: 'הקטרת אברים בערב ונעילת השערים', subtitle: 'מפתחות העזרה בידי זקני בית אב',
+      narration: 'אברי קרבנות היום וחלביהם קרבים על המזבח כל הלילה. בבית המוקד מגביה כהן את טבלת השיש בטבעתה ונוטל את המפתחות מן השלשלת. הוא נועל את השערים מבפנים ומחזיר את המפתחות למקומם, לידי זקני בית אב.',
+      citations: [cite('משנה מדות', 'א, ח–ט', 'הזקנים, טבלת השיש, השלשלת והמפתחות.'), tamidHe('א, א', 'המפתחות בידי זקני בית אב.'), cite('משנה ברכות', 'א, א', 'הקטר חלבים ואברים עד שיעלה עמוד השחר.'), cite('משנה שקלים', 'ה, א', 'בן גבר הממונה על נעילת שערים.')],
+    },
+  },
+}
+
+/** The whole day, as it is shown in the Third Beis HaMikdash. The order of the stages is that of `DAILY_AVODAH_SLOTS`. */
+export const TAMID_SEQUENCE: AvodahSequence = {
+  id: 'tamid',
+  en: {
+    title: 'The daily Avodah · twenty-four hours',
+    subtitle: 'From the night watch to the locking of the gates',
+    overview: 'Follow one day of the Beis HaMikdash in eleven scenes. The sources give the order of the service and a few of its hours. The other hours are a choice of this model.',
+  },
+  he: {
+    title: 'עבודת היום במקדש · עשרים וארבע שעות',
+    subtitle: 'משמירת הלילה ועד לנעילת השערים',
+    overview: 'יום שלם במקדש באחד עשר מעמדים. המקורות מוסרים את סדר העבודה ומקצת משעותיה. שאר השעות נקבעו לצורך הדגם.',
+  },
+  stages: dailyStages(DAILY_STAGES, dailyCameras('bayis_shlishi')),
+}
+
+export const AVODAH_SEQUENCES: Readonly<Record<SequenceId, AvodahSequence>> = {
+  yom_kippur: YOM_KIPPUR_SEQUENCE,
+  tamid: TAMID_SEQUENCE,
 }
 
 type StageChange = {
@@ -591,7 +699,7 @@ type StageChange = {
   he: Partial<StageText>
   sceneState?: Partial<SequenceStage['sceneState']>
 }
-type Changes = Record<string, StageChange>
+type Changes = Partial<Record<YomKippurStageId, StageChange>>
 
 // Do not project Second Temple installations or the later gold lots into the
 // earlier services. Keep the common order, with the source of each change.
@@ -618,38 +726,6 @@ const earlierRites: Changes = {
       citations: [cite('ויקרא', 'טז, כ–כב', 'הווידוי והשילוח ביד איש עתי.')],
     },
   },
-  terumas_hadeshen: {
-    en: {
-      narration: 'Wearing linen, the priest lifts a portion of the ashes left by the burnt offering and sets it beside the altar.',
-      citations: [cite('Vayikra', '6:3–4', 'The linen garments and the removal of ashes.')],
-    },
-    he: {
-      narration: 'הכהן לובש בגדי בד, מרים מן הדשן שנותר משרפת העולה ומניחו אצל המזבח.',
-      citations: [cite('ויקרא', 'ו, ג–ד', 'בגדי הבד ותרומת הדשן.')],
-    },
-  },
-  shechitah: {
-    en: {
-      narration: 'At dawn the priests bring the first of the two yearling lambs to the north side of the altar. The second is offered toward evening.',
-      citations: [cite('Bamidbar', '28:3–4', 'One lamb each morning and one each afternoon.'), cite('Vayikra', '1:11', 'The north side of the altar.')],
-    },
-    he: {
-      narration: 'עם שחר מביאים הכהנים את הראשון משני הכבשים בני השנה אל צפון המזבח. את השני יקריבו בין הערביים.',
-      citations: [cite('במדבר', 'כח, ג–ד', 'כבש אחד בבוקר וכבש שני בין הערביים.'), cite('ויקרא', 'א, יא', 'על ירך המזבח צפונה.')],
-    },
-  },
-  haktaras_haketores: {
-    en: {
-      subtitle: 'The golden altar before the veil',
-      narration: 'As the lamps are tended each morning, fragrant incense burns on the golden altar. The incense is offered again when the lamps are lit toward evening.',
-      citations: [cite('Shmos', '30:6–8', 'The place and times of the incense service.')],
-    },
-    he: {
-      subtitle: 'מזבח הזהב לפני הפרוכת',
-      narration: 'בכל בוקר בשעת הטבת הנרות מקטירים קטורת סמים על מזבח הזהב. בין הערביים בשעת העלאת הנרות שבים ומקטירים.',
-      citations: [cite('שמות', 'ל, ו–ח', 'מקום הקטורת וזמני הקטרתה.')],
-    },
-  },
 }
 
 const mishkanRites: Changes = {
@@ -672,46 +748,6 @@ const mishkanRites: Changes = {
       subtitle: 'קודש הקודשים במשכן, עשר על עשר אמות',
       narration: 'הכהן הגדול נושא גחלים וקטורת אל מעבר לפרוכת היחידה. הוא מניח את המחתה בין בדי הארון ונותן את הקטורת על הגחלים. ענן הקטורת מכסה את הכפורת.',
       citations: [cite('ויקרא', 'טז, יב–יג', 'ענן הקטורת.'), cite('שמות', 'כו, לא–לד', 'הפרוכת והארון.')],
-    },
-  },
-  kiddush_yadayim_veraglayim: {
-    en: {
-      subtitle: 'The copper Kiyor and its stand',
-      narration: 'Between the bronze altar and the Ohel Moed, Aharon and his sons wash hands and feet from the Kiyor before entering the Tent or serving at the altar.',
-      citations: [cite('Shmos', '30:18–21, 38:8', 'The basin, its stand and the mirrors used for the copper.')],
-    },
-    he: {
-      subtitle: 'כיור הנחושת וכנו',
-      narration: 'בין מזבח הנחושת לאוהל מועד רוחצים אהרן ובניו את ידיהם ואת רגליהם מן הכיור לפני הכניסה לאוהל או הגישה לעבודה במזבח.',
-      citations: [cite('שמות', 'ל, יח–כא וכן לח, ח', 'הכיור וכנו ומראות הצובאות שמהן נעשו.')],
-    },
-  },
-  hatavas_haneiros: {
-    en: { subtitle: 'The Menorah in the 10 × 20-amah Kodesh' },
-    he: { subtitle: 'המנורה בקודש שרוחבו עשר אמות ואורכו עשרים' },
-  },
-  birchas_kohanim: {
-    en: {
-      subtitle: 'Aharon and his sons',
-      narration: 'The priests lift their hands and bless Israel with the three verses entrusted to Aharon and his sons.',
-      citations: [cite('Bamidbar', '6:22–27', 'The words of the blessing.'), cite('Vayikra', '9:22', 'Aharon raises his hands.')],
-    },
-    he: {
-      subtitle: 'אהרן ובניו',
-      narration: 'הכהנים נושאים את כפיהם ומברכים את ישראל בשלושת הפסוקים שנמסרו לאהרן ולבניו.',
-      citations: [cite('במדבר', 'ו, כב–כז', 'נוסח הברכה.'), cite('ויקרא', 'ט, כב', 'אהרן נושא את ידיו.')],
-    },
-  },
-  nisuch_hayayin: {
-    en: {
-      title: 'The wine libation', subtitle: 'A quarter of a hin',
-      narration: 'Along with each lamb of the Tamid come fine flour mixed with oil and a libation of a quarter of a hin of wine.',
-      citations: [cite('Shmos', '29:38–42', 'The daily offering at the entrance of the Tent.')],
-    },
-    he: {
-      title: 'ניסוך היין', subtitle: 'רביעית ההין',
-      narration: 'עם כל כבש של התמיד מביאים סולת בלולה בשמן ורביעית ההין יין לנסך.',
-      citations: [cite('שמות', 'כט, לח–מב', 'עולת התמיד בפתח אוהל מועד.')],
     },
   },
 }
@@ -768,22 +804,6 @@ const changesByEra: Record<EarlierEra, Changes> = {
         citations: [cite('שמואל א׳', 'ג, ג', 'הארון בשילה.'), cite('משנה זבחים', 'יד, ו', 'בית אבנים ויריעות מלמעלה.'), cite('ויקרא', 'טז, יב–יג', 'הענן שעל הכפורת.')],
       },
     },
-    kiddush_yadayim_veraglayim: {
-      en: {
-        subtitle: 'The Kiyor in the court of Shiloh',
-        narration: 'Before approaching the altar or entering the stone sanctuary, the priests wash their hands and feet at the copper Kiyor between the altar and the doorway where Eli sat.',
-        citations: [cite('Shmos', '30:18–21', 'The Kiyor and washing before service.'), cite('Shmuel I', '1:9', 'Eli at the doorway.')],
-      },
-      he: {
-        subtitle: 'הכיור בחצר משכן שילה',
-        narration: 'לפני הגישה למזבח או הכניסה לבית האבנים רוחצים הכהנים את ידיהם ואת רגליהם בכיור הנחושת שבין המזבח לפתח שבו ישב עלי.',
-        citations: [cite('שמות', 'ל, יח–כא', 'הכיור והרחצה לפני העבודה.'), cite('שמואל א׳', 'א, ט', 'עלי ליד הפתח.')],
-      },
-    },
-    birchas_kohanim: {
-      en: { ...mishkanRites.birchas_kohanim.en, subtitle: 'At the doorway of Shiloh' },
-      he: { ...mishkanRites.birchas_kohanim.he, subtitle: 'בפתח משכן שילה' },
-    },
   },
   bayis_rishon: {
     ...earlierRites,
@@ -803,34 +823,6 @@ const changesByEra: Record<EarlierEra, Changes> = {
         citations: [cite('מלכים א׳', 'ו, כג–כח וכן ח, ו–ז', 'הכנפיים הפרושות על הארון.'), yomaHe('ה, א', 'המחתה בין הבדים.')],
       },
     },
-    kiddush_yadayim_veraglayim: {
-      en: {
-        subtitle: 'Yam Shel Shlomo and the ten lavers',
-        narration: 'The great Sea supplied water for the priests to wash. The ten smaller lavers served to rinse the burnt offerings. Each priest sanctifies his hands and feet before service.',
-        citations: [cite('Divrei HaYamim II', '4:6', 'Different uses of the Sea and the lavers.'), cite('Shmos', '30:19–21', 'Sanctification before service.')],
-      },
-      he: {
-        subtitle: 'ים שלמה ועשרת הכיורות',
-        narration: 'הים הגדול נועד לרחצת הכהנים, ובעשרת הכיורות הדיחו את חלקי העולה. לפני העבודה מקדש כל כהן את ידיו ואת רגליו.',
-        citations: [cite('דברי הימים ב׳', 'ד, ו', 'התפקידים השונים של הים והכיורות.'), cite('שמות', 'ל, יט–כא', 'קידוש לפני העבודה.')],
-      },
-    },
-    hatavas_haneiros: {
-      en: {
-        subtitle: 'The ten Menoros of Shlomo',
-        narration: 'Shlomo added ten gold Menoros to Moshe’s Menorah. The Sages disagree whether the lamps were lit on Moshe’s alone or on all of them.',
-        citations: [cite('Divrei HaYamim II', '4:7', 'Ten lampstands.'), cite('Bavli Menachos', '99a', 'Which lamps were lit.')],
-      },
-      he: {
-        subtitle: 'עשר המנורות של שלמה',
-        narration: 'שלמה הוסיף עשר מנורות זהב על מנורת משה. נחלקו חכמים אם היו מדליקים במנורת משה בלבד או בכולן.',
-        citations: [cite('דברי הימים ב׳', 'ד, ז', 'עשר מנורות.'), cite('בבלי מנחות', 'צט ע״א', 'באילו מנורות הדליקו.')],
-      },
-    },
-    birchas_kohanim: {
-      en: { subtitle: 'Before the Ulam', narration: 'Facing the people, the priests raise their hands and recite the three verses of Birchas Kohanim as one blessing.' },
-      he: { subtitle: 'לפני האולם', narration: 'הכהנים פונים אל העם ונושאים את כפיהם. את שלושת הפסוקים של ברכת כהנים הם אומרים כברכה אחת.' },
-    },
   },
   bayis_sheni_ezra: {
     ...earlierRites,
@@ -847,22 +839,328 @@ const changesByEra: Record<EarlierEra, Changes> = {
         citations: [yomaHe('ה, ב', 'האבן הגלויה והמחתה.'), cite('בבלי יומא', 'כא ע״ב', 'בבית שני חסר הארון.')],
       },
     },
-    kiddush_yadayim_veraglayim: {
+  },
+  bayis_sheni: secondTempleRites,
+}
+
+// ---------------------------------------------------------------------------
+// The daily service in the earlier eras. The lotteries, the wheel of Ben Katin, the chambers and the
+// officers of the Mishnah belong to Bayis Sheni, so the text says what the sources tell about each era.
+// ---------------------------------------------------------------------------
+
+type DailyChanges = Partial<Record<DailyAvodahSlotId, StageChange>>
+
+const beforeLotteries: DailyChanges = {
+  daily_terumas_hadeshen: {
+    en: {
+      title: 'Terumas HaDeshen', subtitle: 'Before dawn',
+      narration: 'Wearing linen, a Kohen lifts a portion of the ashes that the burnt offering has left on the fire. He sets it on the ground beside the altar.',
+      citations: [cite('Vayikra', '6:3–4', 'The linen garments and the removal of ashes.')],
+    },
+    he: {
+      title: 'תרומת הדשן', subtitle: 'לפני עלות השחר',
+      narration: 'הכהן לובש בגדי בד ומרים מן הדשן שנותר מן העולה על האש. הוא מניח אותו על הארץ אצל המזבח.',
+      citations: [cite('ויקרא', 'ו, ג–ד', 'בגדי הבד ותרומת הדשן.')],
+    },
+  },
+  daily_morning_tamid_slaughter: {
+    en: {
+      title: 'The morning Tamid', subtitle: 'At dawn, north of the altar',
+      narration: 'At dawn the Kohanim bring the first of the two yearling lambs to the north side of the altar. Its blood is received in a Mizrak and dashed on the altar. The second lamb is offered toward evening.',
+      citations: [cite('Bamidbar', '28:3–4', 'One lamb each morning and one each afternoon.'), cite('Vayikra', '1:11', 'The north side of the altar.')],
+    },
+    he: {
+      title: 'תמיד של שחר', subtitle: 'עם שחר, בצפון המזבח',
+      narration: 'עם שחר מביאים הכהנים את הראשון משני הכבשים בני השנה אל צפון המזבח. את דמו מקבלים במזרק וזורקים על המזבח. את הכבש השני מקריבים בין הערביים.',
+      citations: [cite('במדבר', 'כח, ג–ד', 'כבש אחד בבוקר וכבש שני בין הערביים.'), cite('ויקרא', 'א, יא', 'על ירך המזבח צפונה.')],
+    },
+  },
+  daily_menorah_dishun: {
+    en: {
+      subtitle: 'The lamps are tended every morning',
+      narration: 'Each morning a Kohen cleans the lamps and prepares fresh wicks and pure olive oil. The ash of the golden altar is cleared before the Ketores is offered.',
+      citations: [cite('Shmos', '27:20–21, 30:7', 'The oil, the lamps and their tending in the morning.')],
+    },
+    he: {
+      subtitle: 'הטבה בכל בוקר',
+      narration: 'בכל בוקר מנקה הכהן את הנרות ומכין פתילות חדשות ושמן זית זך. את דשן מזבח הזהב מסלקים לפני הקטרת הקטורת.',
+      citations: [cite('שמות', 'כז, כ–כא וכן ל, ז', 'השמן, הנרות והטבתם בבוקר.')],
+    },
+  },
+  daily_morning_ketores_eivarim: {
+    en: {
+      title: 'The morning Ketores', subtitle: 'The golden altar before the veil',
+      narration: 'As the lamps are tended each morning, fragrant Ketores burns on the golden altar. On the outer altar the limbs of the lamb go up salted, and with them half of the Chavitin of the Kohen Gadol.',
+      citations: [cite('Shmos', '30:6–8', 'The place and times of the incense service.'), cite('Vayikra', '2:13, 6:13–15', 'The salt of every offering, and the Chavitin.')],
+    },
+    he: {
+      title: 'קטורת של שחר', subtitle: 'מזבח הזהב לפני הפרוכת',
+      narration: 'בכל בוקר בשעת הטבת הנרות מקטירים קטורת סמים על מזבח הזהב. על המזבח החיצון עולים אברי הכבש מלוחים, ועמם מחצית החביתין של הכהן הגדול.',
+      citations: [cite('שמות', 'ל, ו–ח', 'מקום הקטורת וזמני הקטרתה.'), cite('ויקרא', 'ב, יג וכן ו, יג–טו', 'המלח שעל כל קרבן והחביתין.')],
+    },
+  },
+  daily_afternoon_tamid_menorah: {
+    en: {
+      narration: 'Toward evening the second lamb is offered with its fine flour, oil and wine. The Ketores burns again before the veil, and the Kohen lights the lamps of the Menorah, to burn from evening until morning.',
+      citations: [cite('Bamidbar', '28:4–8', 'The second lamb with its flour and wine.'), cite('Shmos', '27:20–21, 30:8', 'The lamps and the Ketores toward evening.')],
+    },
+    he: {
+      narration: 'בין הערביים מקריבים את הכבש השני עם הסולת, השמן והיין. שבים ומקטירים קטורת לפני הפרוכת, והכהן מעלה את נרות המנורה, שיאירו מערב עד בוקר.',
+      citations: [cite('במדבר', 'כח, ד–ח', 'הכבש השני, מנחתו ונסכו.'), cite('שמות', 'כז, כ–כא וכן ל, ח', 'הנרות והקטורת בין הערביים.')],
+    },
+  },
+}
+
+const mishkanDay: DailyChanges = {
+  ...beforeLotteries,
+  daily_night_watch: {
+    en: {
+      subtitle: 'The camp around the Mishkan',
+      narration: 'Moshe, Aharon and his sons camp before the entrance on the east, and the families of Levi on the other three sides. They keep the watch of the Mishkan, while the fire stays alight on the altar all night. The round with torches illustrates the later custom of the Mishnah.',
+      citations: [cite('Bamidbar', '3:23–38, 18:2–5', 'The camps and the charge of the Mishkan.'), cite('Vayikra', '6:2', 'The fire burns all night.'), cite('Mishnah Middos', '1:2', 'The later round with torches.')],
+    },
+    he: {
+      subtitle: 'המחנה סביב המשכן',
+      narration: 'משה, אהרן ובניו חונים לפני הפתח במזרח, ומשפחות הלוי בשלוש הרוחות האחרות. הם שומרים את משמרת המשכן, ואש המזבח דולקת כל הלילה. הסיבוב באבוקות ממחיש את המנהג המאוחר שבמשנה.',
+      citations: [cite('במדבר', 'ג, כג–לח וכן יח, ב–ה', 'החניות ומשמרת המשכן.'), cite('ויקרא', 'ו, ב', 'האש דולקת כל הלילה.'), cite('משנה מדות', 'א, ב', 'הסיבוב באבוקות בתקופה מאוחרת.')],
+    },
+  },
+  daily_maarachah_kiyor: {
+    en: {
+      title: 'Wood on the fire and washing at the Kiyor', subtitle: 'The copper Kiyor and its stand',
+      narration: 'Every morning the Kohen lays wood on the altar fire, which must not go out. Before they enter the Ohel Moed or come near the altar, Aharon and his sons wash hands and feet from the Kiyor that stands between the two.',
+      citations: [cite('Vayikra', '6:5–6', 'Wood every morning, and the constant fire.'), cite('Shmos', '30:18–21, 38:8', 'The basin, its stand and the mirrors used for the copper.')],
+    },
+    he: {
+      title: 'עצים על האש וקידוש ידיים ורגליים', subtitle: 'כיור הנחושת וכנו',
+      narration: 'בכל בוקר מבער הכהן עצים על אש המזבח, שאינה כבה. לפני הכניסה לאוהל מועד או הגישה למזבח רוחצים אהרן ובניו את ידיהם ואת רגליהם מן הכיור העומד ביניהם.',
+      citations: [cite('ויקרא', 'ו, ה–ו', 'עצים בכל בוקר ואש התמיד.'), cite('שמות', 'ל, יח–כא וכן לח, ח', 'הכיור וכנו ומראות הצובאות שמהן נעשו.')],
+    },
+  },
+  daily_menorah_dishun: {
+    en: { ...beforeLotteries.daily_menorah_dishun!.en, subtitle: 'The Menorah in the 10 × 20-amah Kodesh' },
+    he: { ...beforeLotteries.daily_menorah_dishun!.he, subtitle: 'המנורה בקודש שרוחבו עשר אמות ואורכו עשרים' },
+  },
+  daily_shema_ketores_payis: {
+    en: {
+      title: 'Who offers the Ketores', subtitle: 'The lottery belongs to a later time',
+      narration: 'The Torah gives the daily Ketores to Aharon, together with the tending of the lamps. The four daily lotteries were introduced in Bayis Sheni. The circle of Kohanim shown here illustrates that later custom.',
+      citations: [cite('Shmos', '30:7–8', 'Aharon offers the Ketores morning and evening.'), yoma('2:1–4', 'The lotteries and the reason for them.')],
+    },
+    he: {
+      title: 'מי מקטיר את הקטורת', subtitle: 'הפיס הונהג בתקופה מאוחרת',
+      narration: 'התורה מוסרת לאהרן את קטורת התמיד עם הטבת הנרות. ארבעת הפיסות שבכל יום הותקנו בבית שני. הכהנים העומדים כאן בהיקף ממחישים את המנהג המאוחר.',
+      citations: [cite('שמות', 'ל, ז–ח', 'אהרן מקטיר בבוקר ובין הערביים.'), yomaHe('ב, א–ד', 'הפיסות וטעמן.')],
+    },
+  },
+  daily_birkas_kohanim_shir: {
+    en: {
+      title: 'Birkas Kohanim and the wine', subtitle: 'Aharon and his sons',
+      narration: 'The Kohanim lift their hands and bless Israel with three verses. With each lamb of the Tamid come fine flour mixed with oil and a quarter of a hin of wine. The Torah commands silver trumpets over communal offerings. The cloths and the cymbal are signals of the later Beis HaMikdash.',
+      citations: [cite('Bamidbar', '6:22–27, 10:8–10', 'The blessing and the silver trumpets.'), cite('Vayikra', '9:22', 'Aharon raises his hands.'), cite('Shmos', '29:38–42', 'The flour and the wine of the daily offering.')],
+    },
+    he: {
+      title: 'ברכת כהנים וניסוך היין', subtitle: 'אהרן ובניו',
+      narration: 'הכהנים נושאים את כפיהם ומברכים את ישראל בשלושה פסוקים. עם כל כבש של התמיד מביאים סולת בלולה בשמן ורביעית ההין יין לנסך. התורה מצווה לתקוע בחצוצרות כסף על קרבנות הציבור. הסודרים והצלצל הם אותות של המקדש המאוחר.',
+      citations: [cite('במדבר', 'ו, כב–כז וכן י, ח–י', 'הברכה וחצוצרות הכסף.'), cite('ויקרא', 'ט, כב', 'אהרן נושא את ידיו.'), cite('שמות', 'כט, לח–מב', 'הסולת והיין של עולת התמיד.')],
+    },
+  },
+  daily_midday_korbanos: {
+    en: {
+      subtitle: 'At the entrance of the Ohel Moed',
+      narration: 'Israelites bring their Olos and Shelamim to the entrance of the Ohel Moed. The owner leans his hands on the head of the animal. Aharon’s sons receive the blood and dash it round the altar.',
+      citations: [cite('Vayikra', '1:2–9, 3:1–5', 'The order of the Olah and the Shelamim.')],
+    },
+    he: {
+      subtitle: 'בפתח אוהל מועד',
+      narration: 'ישראל מביאים את עולותיהם ושלמיהם אל פתח אוהל מועד. הבעלים סומך את ידיו על ראש הקרבן. בני אהרן מקבלים את הדם וזורקים אותו על המזבח סביב.',
+      citations: [cite('ויקרא', 'א, ב–ט וכן ג, א–ה', 'סדר העולה והשלמים.')],
+    },
+  },
+  daily_evening_neilah: {
+    en: {
+      title: 'The evening Eivarim and the gate', subtitle: 'The fire burns until morning',
+      narration: 'The Olah stays on the altar fire all night until morning. An embroidered Masach of twenty amos closes the gate of the court. The keys that the elders hold here illustrate the later custom of the Beis HaMikdash.',
+      citations: [cite('Vayikra', '6:2', 'The Olah on the fire through the night.'), cite('Shmos', '27:16', 'The curtain of the gate.'), cite('Mishnah Middos', '1:8–9', 'The keys in later times.')],
+    },
+    he: {
+      title: 'הקטרת אברים בערב ושער החצר', subtitle: 'האש דולקת עד הבוקר',
+      narration: 'העולה נשארת על מוקד המזבח כל הלילה עד הבוקר. מסך רקום בן עשרים אמה סוגר את שער החצר. המפתחות שבידי הזקנים ממחישים את המנהג המאוחר שבמקדש.',
+      citations: [cite('ויקרא', 'ו, ב', 'העולה על המוקד כל הלילה.'), cite('שמות', 'כז, טז', 'מסך שער החצר.'), cite('משנה מדות', 'א, ח–ט', 'המפתחות בתקופה מאוחרת.')],
+    },
+  },
+}
+
+const dailyChangesByEra: Record<EarlierEra, DailyChanges> = {
+  mishkan: mishkanDay,
+  shiloh: {
+    ...mishkanDay,
+    daily_night_watch: {
       en: {
-        subtitle: 'The Kiyor of the returning exiles',
-        narration: 'Between the Ulam and the altar, each priest sanctifies his hands and feet with water from the Kiyor before beginning the Avodah.',
-        citations: [cite('Shmos', '30:18–21', 'Washing before service.'), cite('Mishnah Middos', '3:6', 'The position used for this reconstruction.')],
+        subtitle: 'The night at Shiloh',
+        narration: 'Eli lies in his place, and the young Shmuel in the precinct of the House of Hashem. The lamp of G-d has not yet gone out. Levi’im keep the watch of the Mishkan. The round with torches illustrates the later custom of the Mishnah.',
+        citations: [cite('Shmuel I', '3:2–3', 'Eli and Shmuel at night.'), cite('Bamidbar', '18:2–5', 'The charge of the Mishkan.'), cite('Mishnah Middos', '1:2', 'The later round with torches.')],
       },
       he: {
-        subtitle: 'הכיור בעזרת עולי בבל',
-        narration: 'בין האולם למזבח מקדש כל כהן את ידיו ואת רגליו במי הכיור לפני תחילת העבודה.',
-        citations: [cite('שמות', 'ל, יח–כא', 'רחצה לפני העבודה.'), cite('משנה מידות', 'ג, ו', 'מקום הכיור שנבחר לשחזור.')],
+        subtitle: 'לילה במשכן שילה',
+        narration: 'עלי שוכב במקומו, והנער שמואל בתחום היכל ה׳. נר אלקים טרם יכבה. הלויים שומרים את משמרת המשכן. הסיבוב באבוקות ממחיש את המנהג המאוחר שבמשנה.',
+        citations: [cite('שמואל א׳', 'ג, ב–ג', 'עלי ושמואל בלילה.'), cite('במדבר', 'יח, ב–ה', 'משמרת המשכן.'), cite('משנה מדות', 'א, ב', 'הסיבוב באבוקות בתקופה מאוחרת.')],
       },
     },
-    hatavas_haneiros: {
+    daily_maarachah_kiyor: {
+      en: {
+        title: 'Wood on the fire and washing at the Kiyor', subtitle: 'The Kiyor in the court of Shiloh',
+        narration: 'Every morning the Kohen lays wood on the altar fire. Before service the Kohanim wash their hands and feet at the copper Kiyor, between the altar and the doorway where Eli sat.',
+        citations: [cite('Vayikra', '6:5–6', 'Wood every morning, and the constant fire.'), cite('Shmos', '30:18–21', 'The Kiyor and washing before service.'), cite('Shmuel I', '1:9', 'Eli at the doorway.')],
+      },
+      he: {
+        title: 'עצים על האש וקידוש ידיים ורגליים', subtitle: 'הכיור בחצר משכן שילה',
+        narration: 'בכל בוקר מבער הכהן עצים על אש המזבח. לפני העבודה רוחצים הכהנים את ידיהם ואת רגליהם בכיור הנחושת שבין המזבח לפתח שבו ישב עלי.',
+        citations: [cite('ויקרא', 'ו, ה–ו', 'עצים בכל בוקר ואש התמיד.'), cite('שמות', 'ל, יח–כא', 'הכיור והרחצה לפני העבודה.'), cite('שמואל א׳', 'א, ט', 'עלי ליד הפתח.')],
+      },
+    },
+    daily_birkas_kohanim_shir: {
+      en: { ...mishkanDay.daily_birkas_kohanim_shir!.en, subtitle: 'At the doorway of Shiloh' },
+      he: { ...mishkanDay.daily_birkas_kohanim_shir!.he, subtitle: 'בפתח משכן שילה' },
+    },
+    daily_midday_korbanos: {
+      en: {
+        subtitle: 'The yearly visit of Elkanah',
+        narration: 'Elkanah goes up from his city each year to bow and to bring offerings at Shiloh, and his family eats of the Shelamim. The owner leans his hands on the head of the animal, and the Kohanim dash its blood on the altar.',
+        citations: [cite('Shmuel I', '1:3–5', 'Elkanah and his family at Shiloh.'), cite('Vayikra', '3:1–5', 'The order of the Shelamim.')],
+      },
+      he: {
+        subtitle: 'עלייתו של אלקנה מימים ימימה',
+        narration: 'אלקנה עולה מעירו מדי שנה להשתחוות ולזבוח בשילה, ובני ביתו אוכלים מן השלמים. הבעלים סומך את ידיו על ראש הקרבן, והכהנים זורקים את דמו על המזבח.',
+        citations: [cite('שמואל א׳', 'א, ג–ה', 'אלקנה וביתו בשילה.'), cite('ויקרא', 'ג, א–ה', 'סדר השלמים.')],
+      },
+    },
+    daily_evening_neilah: {
+      en: {
+        title: 'The evening Eivarim and the doors of Shiloh', subtitle: 'Shmuel opens the doors in the morning',
+        narration: 'The Olah stays on the altar fire all night. The House at Shiloh has doors, which Shmuel opens in the morning. The keys that the elders hold here illustrate the later custom of the Beis HaMikdash.',
+        citations: [cite('Vayikra', '6:2', 'The Olah on the fire through the night.'), cite('Shmuel I', '3:15', 'Shmuel opens the doors of the House of Hashem.'), cite('Mishnah Middos', '1:8–9', 'The keys in later times.')],
+      },
+      he: {
+        title: 'הקטרת אברים בערב ודלתות משכן שילה', subtitle: 'שמואל פותח את הדלתות בבוקר',
+        narration: 'העולה נשארת על מוקד המזבח כל הלילה. לבית שבשילה יש דלתות, ושמואל פותח אותן בבוקר. המפתחות שבידי הזקנים ממחישים את המנהג המאוחר שבמקדש.',
+        citations: [cite('ויקרא', 'ו, ב', 'העולה על המוקד כל הלילה.'), cite('שמואל א׳', 'ג, טו', 'שמואל פותח את דלתות בית ה׳.'), cite('משנה מדות', 'א, ח–ט', 'המפתחות בתקופה מאוחרת.')],
+      },
+    },
+  },
+  bayis_rishon: {
+    ...beforeLotteries,
+    daily_night_watch: {
+      en: {
+        subtitle: 'The gatekeepers of the Levi’im',
+        narration: 'The Levi’im draw lots for the gates on the four sides of the House and stand watch facing watch: six on the east, four on the north, four on the south and others at the stores and on the west. The round with torches illustrates the later custom of the Mishnah.',
+        citations: [cite('Divrei HaYamim I', '26:12–18', 'The gates and the number of the watches.'), cite('Mishnah Middos', '1:2', 'The later round with torches.')],
+      },
+      he: {
+        subtitle: 'שוערי הלויים',
+        narration: 'הלויים מטילים גורלות על השערים שבארבע רוחות הבית ועומדים משמר לעומת משמר: שישה במזרח, ארבעה בצפון, ארבעה בדרום, והשאר באסופים ובמערב. הסיבוב באבוקות ממחיש את המנהג המאוחר שבמשנה.',
+        citations: [cite('דברי הימים א׳', 'כו, יב–יח', 'השערים ומניין המשמרות.'), cite('משנה מדות', 'א, ב', 'הסיבוב באבוקות בתקופה מאוחרת.')],
+      },
+    },
+    daily_maarachah_kiyor: {
+      en: {
+        title: 'Wood on the fire and washing at the Sea', subtitle: 'Yam Shel Shlomo and the ten lavers',
+        narration: 'Every morning wood is laid on the fire of the bronze altar. The great Sea holds the water in which the Kohanim wash, and the ten smaller lavers serve to rinse the burnt offerings.',
+        citations: [cite('Vayikra', '6:5–6', 'Wood every morning, and the constant fire.'), cite('Divrei HaYamim II', '4:6', 'Different uses of the Sea and the lavers.'), cite('Shmos', '30:19–21', 'Sanctification before service.')],
+      },
+      he: {
+        title: 'עצים על האש ורחצה מן הים', subtitle: 'ים שלמה ועשרת הכיורות',
+        narration: 'בכל בוקר מבערים עצים על אש מזבח הנחושת. הים הגדול נועד לרחצת הכהנים, ובעשרת הכיורות מדיחים את חלקי העולה.',
+        citations: [cite('ויקרא', 'ו, ה–ו', 'עצים בכל בוקר ואש התמיד.'), cite('דברי הימים ב׳', 'ד, ו', 'התפקידים השונים של הים והכיורות.'), cite('שמות', 'ל, יט–כא', 'קידוש לפני העבודה.')],
+      },
+    },
+    daily_menorah_dishun: {
+      en: {
+        subtitle: 'The ten Menoros of Shlomo',
+        narration: 'Shlomo added ten gold Menoros to Moshe’s Menorah. The Sages disagree whether the lamps were lit on Moshe’s alone or on all of them.',
+        citations: [cite('Divrei HaYamim II', '4:7', 'Ten lampstands.'), cite('Bavli Menachos', '99a', 'Which lamps were lit.')],
+      },
+      he: {
+        subtitle: 'עשר המנורות של שלמה',
+        narration: 'שלמה הוסיף עשר מנורות זהב על מנורת משה. נחלקו חכמים אם היו מדליקים במנורת משה בלבד או בכולן.',
+        citations: [cite('דברי הימים ב׳', 'ד, ז', 'עשר מנורות.'), cite('בבלי מנחות', 'צט ע״א', 'באילו מנורות הדליקו.')],
+      },
+    },
+    daily_shema_ketores_payis: {
+      en: {
+        title: 'The watch of the day', subtitle: 'The daily lottery belongs to a later time',
+        narration: 'David divided the Kohanim into twenty-four watches by lot, and each serves in its turn. The four lotteries of every day were introduced in Bayis Sheni. The circle of Kohanim shown here illustrates that later custom.',
+        citations: [cite('Divrei HaYamim I', '24:1–19', 'The twenty-four watches.'), yoma('2:1–4', 'The daily lotteries and the reason for them.')],
+      },
+      he: {
+        title: 'משמר היום', subtitle: 'הפיס שבכל יום הונהג בתקופה מאוחרת',
+        narration: 'דוד חילק את הכהנים בגורל לעשרים וארבע משמרות, וכל משמר עובד בתורו. ארבעת הפיסות שבכל יום הותקנו בבית שני. הכהנים העומדים כאן בהיקף ממחישים את המנהג המאוחר.',
+        citations: [cite('דברי הימים א׳', 'כד, א–יט', 'עשרים וארבע המשמרות.'), yomaHe('ב, א–ד', 'הפיסות שבכל יום וטעמן.')],
+      },
+    },
+    daily_birkas_kohanim_shir: {
+      en: {
+        subtitle: 'Before the Ulam',
+        narration: 'The Kohanim face the people, raise their hands and say the three verses as one blessing. As the offering goes up, the Kohanim sound trumpets and the Levi’im sing to cymbals, harps and lyres, as David arranged. The Segan’s cloths are a signal known from the later Beis HaMikdash.',
+        citations: [cite('Bamidbar', '6:22–27', 'The words of the blessing.'), cite('Divrei HaYamim II', '29:25–28', 'Song and trumpets over the offering.'), tamid('7:2–3', 'One blessing, and the later signals.')],
+      },
+      he: {
+        subtitle: 'לפני האולם',
+        narration: 'הכהנים פונים אל העם, נושאים את כפיהם ואומרים את שלושת הפסוקים כברכה אחת. בשעת העולה תוקעים הכהנים בחצוצרות והלויים שרים במצלתיים, בנבלים ובכינורות, כתקנת דוד. הסודרים שביד הסגן הם אות הידוע מן המקדש המאוחר.',
+        citations: [cite('במדבר', 'ו, כב–כז', 'נוסח הברכה.'), cite('דברי הימים ב׳', 'כט, כה–כח', 'השיר והחצוצרות על העולה.'), tamidHe('ז, ב–ג', 'ברכה אחת והאותות המאוחרים.')],
+      },
+    },
+    daily_midday_korbanos: {
+      en: {
+        narration: 'Israel brings Olos and Shelamim to the court of Shlomo’s House. The owner leans his hands on the head of the animal. The Kohanim dash the blood on the altar, and the parts of the Olah are rinsed in the ten lavers.',
+        citations: [cite('Vayikra', '1:2–9, 3:1–5', 'The order of the Olah and the Shelamim.'), cite('Divrei HaYamim II', '4:6, 8:12–13', 'The lavers, and the offerings that Shlomo arranged.')],
+      },
+      he: {
+        narration: 'ישראל מביאים עולות ושלמים אל העזרה של בית שלמה. הבעלים סומך את ידיו על ראש הקרבן. הכהנים זורקים את הדם על המזבח, ואת חלקי העולה מדיחים בעשרת הכיורות.',
+        citations: [cite('ויקרא', 'א, ב–ט וכן ג, א–ה', 'סדר העולה והשלמים.'), cite('דברי הימים ב׳', 'ד, ו וכן ח, יב–יג', 'הכיורות והקרבנות שתיקן שלמה.')],
+      },
+    },
+    daily_afternoon_tamid_menorah: {
+      en: {
+        narration: 'Toward evening the second lamb is offered with its flour, oil and wine. “The Menorah of gold and its lamps” are lit “every evening”. The Ketores burns again before the Devir.',
+        citations: [cite('Bamidbar', '28:4–8', 'The second lamb with its flour and wine.'), cite('Divrei HaYamim II', '13:11', 'Offerings, Ketores and lamps, evening by evening.'), cite('Shmos', '30:8', 'The Ketores when the lamps are lit.')],
+      },
+      he: {
+        narration: 'בין הערביים מקריבים את הכבש השני עם הסולת, השמן והיין. מעלים את ״מנורת הזהב ונרותיה״ בכל ערב, ושבים ומקטירים קטורת לפני הדביר.',
+        citations: [cite('במדבר', 'כח, ד–ח', 'הכבש השני, מנחתו ונסכו.'), cite('דברי הימים ב׳', 'יג, יא', 'העולות, הקטורת והנרות בערב בערב.'), cite('שמות', 'ל, ח', 'הקטורת בשעת העלאת הנרות.')],
+      },
+    },
+    daily_evening_neilah: {
+      en: {
+        subtitle: 'The gatekeepers hold the key',
+        narration: 'The Olah stays on the altar fire all night. The Levi’im who keep the gates lodge around the House of G-d, and they are in charge of the key to open it every morning.',
+        citations: [cite('Vayikra', '6:2', 'The Olah on the fire through the night.'), cite('Divrei HaYamim I', '9:23–27', 'The gatekeepers and the key.')],
+      },
+      he: {
+        subtitle: 'השוערים ממונים על המפתח',
+        narration: 'העולה נשארת על מוקד המזבח כל הלילה. הלויים השוערים לנים סביבות הבית, והם ממונים על המפתח לפתוח בכל בוקר.',
+        citations: [cite('ויקרא', 'ו, ב', 'העולה על המוקד כל הלילה.'), cite('דברי הימים א׳', 'ט, כג–כז', 'השוערים והמפתח.')],
+      },
+    },
+  },
+  bayis_sheni_ezra: {
+    ...beforeLotteries,
+    daily_maarachah_kiyor: {
+      en: {
+        title: 'Wood on the fire and washing at the Kiyor', subtitle: 'The Kiyor of the returning exiles',
+        narration: 'Families bring wood for the altar at fixed times of the year. Between the Ulam and the altar each Kohen washes his hands and feet from the Kiyor. Ben Katin made its twelve spouts and its wheel in a later generation.',
+        citations: [cite('Nechemyah', '10:35', 'The families who bring the wood.'), cite('Shmos', '30:18–21', 'Washing before service.'), yoma('3:10', 'What Ben Katin added.')],
+      },
+      he: {
+        title: 'עצים על האש וקידוש ידיים ורגליים', subtitle: 'הכיור בעזרת עולי בבל',
+        narration: 'משפחות מביאות עצים למזבח בזמנים קבועים בשנה. בין האולם למזבח מקדש כל כהן את ידיו ואת רגליו מן הכיור. את שנים עשר הדדים ואת המוכני התקין בן קטין בדור מאוחר יותר.',
+        citations: [cite('נחמיה', 'י, לה', 'המשפחות המביאות את העצים.'), cite('שמות', 'ל, יח–כא', 'רחצה לפני העבודה.'), yomaHe('ג, י', 'מה שהוסיף בן קטין.')],
+      },
+    },
+    daily_menorah_dishun: {
       en: {
         subtitle: 'The Hasmonean Menorah',
-        narration: 'The priest tends the lamps each morning. Generations after Zerubavel, the Hasmoneans began with tin-plated iron spits, then made a silver Menorah and finally a golden one.',
+        narration: 'A Kohen tends the lamps each morning. Generations after Zerubavel, the Hasmoneans began with tin-plated iron spits, then made a silver Menorah and finally a golden one.',
         citations: [cite('Shmos', '30:7', 'Tending the lamps.'), cite('Bavli Menachos', '28b', 'The Hasmonean restoration.')],
       },
       he: {
@@ -871,34 +1169,66 @@ const changesByEra: Record<EarlierEra, Changes> = {
         citations: [cite('שמות', 'ל, ז', 'הטבת הנרות.'), cite('בבלי מנחות', 'כח ע״ב', 'חידוש המנורה בימי החשמונאים.')],
       },
     },
+    daily_shema_ketores_payis: {
+      en: {
+        title: 'The lottery of the Kohanim', subtitle: 'An enactment of Bayis Sheni',
+        narration: 'At first, whoever wished to clear the ashes ran up the ramp. After a Kohen was pushed and broke his leg, the court fixed a lottery. The Kohanim stand in a circle, the officer lifts the turban of one man, and from him he counts the fingers that they hold out.',
+      },
+      he: {
+        title: 'פיס הכהנים', subtitle: 'תקנה של בית שני',
+        narration: 'בראשונה כל מי שרצה לתרום את המזבח היה רץ ועולה בכבש. משנדחף כהן ונשברה רגלו התקינו בית דין פיס. הכהנים עומדים בהיקף, הממונה נוטל מצנפת מראשו של אחד מהם, וממנו הוא מונה את האצבעות שהם מוציאים.',
+      },
+    },
+    daily_birkas_kohanim_shir: {
+      en: {
+        subtitle: 'Trumpets, cymbals and song in the rebuilt House',
+        narration: 'The Kohanim raise their hands above their heads and give one blessing. When the returning exiles laid the foundation, Kohanim stood with trumpets and the Levi’im, sons of Asaf, with cymbals. They accompany the wine at the altar. The Segan’s cloths are known from the Mishnah.',
+        citations: [cite('Ezra', '3:10–11', 'Trumpets, cymbals and praise.'), tamid('7:2–4', 'The blessing, the signals and the daily psalms.')],
+      },
+      he: {
+        subtitle: 'חצוצרות, מצלתיים ושיר בבית שנבנה מחדש',
+        narration: 'הכהנים נושאים את כפיהם על גבי ראשיהם ומברכים ברכה אחת. כשייסדו עולי בבל את ההיכל עמדו הכהנים בחצוצרות והלויים בני אסף במצלתיים. הם מלווים את ניסוך היין במזבח. הסודרים שביד הסגן ידועים מן המשנה.',
+        citations: [cite('עזרא', 'ג, י–יא', 'החצוצרות, המצלתיים וההלל.'), tamidHe('ז, ב–ד', 'הברכה, האותות ומזמורי הימים.')],
+      },
+    },
+    daily_midday_korbanos: {
+      en: {
+        subtitle: 'The gifts of those who returned',
+        narration: 'From the day the altar is rebuilt, Israel brings the daily offering and the gifts of all who volunteer. Each owner leans his hands on the head of his animal. Kohanim carry the blood in Mizrakim to the altar.',
+        citations: [cite('Ezra', '3:3–5', 'The altar, the Tamid and the gifts of the volunteers.'), cite('Vayikra', '1:2–9, 3:1–5', 'The order of the Olah and the Shelamim.')],
+      },
+      he: {
+        subtitle: 'נדבות עולי בבל',
+        narration: 'מיום שנבנה המזבח מחדש מביאים ישראל את עולת התמיד ואת נדבות כל המתנדבים. כל בעלים סומך את ידיו על ראש קרבנו. הכהנים מוליכים את הדם במזרקים אל המזבח.',
+        citations: [cite('עזרא', 'ג, ג–ה', 'המזבח, התמיד ונדבת המתנדבים.'), cite('ויקרא', 'א, ב–ט וכן ג, א–ה', 'סדר העולה והשלמים.')],
+      },
+    },
   },
-  bayis_sheni: secondTempleRites,
+  bayis_sheni: {},
 }
 
 function adaptSequence(sequenceId: SequenceId, era: EarlierEra): AvodahSequence {
   const sequence = AVODAH_SEQUENCES[sequenceId]
-  const cameras = serviceCameras(era)
   const temple = TEMPLE_ERA_MAP[era]
   const yomKippur = sequenceId === 'yom_kippur'
-  const tentMorning = !yomKippur && isMishkanPlan(era)
+  const cameras: Record<string, SequenceStage['cameraAmos']> = yomKippur ? yomKippurCameras(era) : dailyCameras(era)
+  const changes: Record<string, StageChange> = yomKippur ? changesByEra[era] : dailyChangesByEra[era]
   return {
     ...sequence,
     en: {
       ...sequence.en,
-      subtitle: tentMorning ? 'From the first coals to the wine libation' : sequence.en.subtitle,
       overview: temple.en.name + ' · ' + (yomKippur ? temple.en.aronStatus : temple.en.laver),
     },
     he: {
       ...sequence.he,
-      subtitle: tentMorning ? 'מתרומת הדשן ועד לניסוך היין' : sequence.he.subtitle,
       overview: temple.he.name + ' · ' + (yomKippur ? temple.he.aronStatus : temple.he.laver),
     },
     stages: sequence.stages.map(stage => {
-      const change = changesByEra[era][stage.id]
+      const change = changes[stage.id]
       const sceneState = { ...stage.sceneState, ...change?.sceneState }
       if (era !== 'bayis_sheni') sceneState.crimsonThread = 'none'
       return {
-        ...stage, sceneState, cameraAmos: cameras[stage.id],
+        ...stage, sceneState, cameraAmos: cameras[stage.id]!,
         en: { ...stage.en, ...change?.en },
         he: { ...stage.he, ...change?.he },
       }

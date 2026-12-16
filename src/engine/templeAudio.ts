@@ -6,7 +6,13 @@ type CameraPosition = { x: number; y: number; z: number }
 type SoundOptions = { insideSanctuary?: boolean; stageId?: string | null; era?: string; cue?: FestivalAudioCue | null }
 
 // Stage identifiers from the two sequences of the Avodah, in place of fragile numeric indexes.
-const signals = new Set(['morning_tamid', 'torah_musaf', 'nisuch_hayayin'])
+const signals = new Set([
+  'morning_tamid',
+  'torah_musaf',
+  'nisuch_hayayin',
+  'daily_birkas_kohanim_shir',
+  'daily_afternoon_tamid_menorah',
+])
 const melody = [0, 7, 10, 7, 3, 1, 0, -5, 0, 3, 7, 3]
 const fifth = 3 / 2
 const root = 146.83
