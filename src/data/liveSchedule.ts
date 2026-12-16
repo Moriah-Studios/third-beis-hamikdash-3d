@@ -904,10 +904,11 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
     }
   }
 
-  const slot = DAILY_AVODAH_SLOTS.find(candidate => contains(candidate, minute))!
+  const slotIndex = DAILY_AVODAH_SLOTS.findIndex(candidate => contains(candidate, minute))
+  const slot = DAILY_AVODAH_SLOTS[slotIndex >= 0 ? slotIndex : 0]!
   return {
     ...base, kind: 'sequence', sequenceId: 'tamid', dailySlotId: slot.id, description: slot.description,
-    stageId: slot.fallbackStageId, stageIndex: slot.fallbackStageIndex,
+    stageId: slot.id, stageIndex: slotIndex >= 0 ? slotIndex : 0,
     window: windowOf(slot), heading: text('The daily Avodah', 'עבודת היום במקדש'), title: slot.title, source: slot.source,
   }
 }
