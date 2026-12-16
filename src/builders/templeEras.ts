@@ -23,12 +23,14 @@ import type { TempleEraId } from '../data/eras';
 import { getEraKohenGadolSpotAmos } from '../data/sequences';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
+import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { simplifyGeometry } from '../engine/visibility';
 import { loadEraTextures } from '../materials/photoTextures';
 import { addMacroVariation, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import {
+  GLSL_NOISE,
   createAltarFireSystem,
   createKetoresIncenseSystem,
   createMenorahFlame,
@@ -114,11 +116,28 @@ interface Mats {
   linen: THREE.Material;
   tapestry: THREE.Material;
   stone: THREE.Material;
+  granite: THREE.Material;
   earth: THREE.Material;
-  sand: THREE.Material;
+  /** For the ground of `land`, which brings its own colours. */
+  sand: THREE.MeshStandardMaterial;
+  cliff: THREE.MeshStandardMaterial;
   goat: THREE.Material;
   ram: THREE.Material;
   tachash: THREE.Material;
+  fieldstone: THREE.Material;
+  drystone: THREE.Material;
+  /** Fields, which bring their own colours as `sand` does. */
+  soil: THREE.Material;
+  leaves: THREE.Material;
+  /** Grass, which brings its own colours too. */
+  grass: THREE.Material;
+  bark: THREE.Material;
+  tiles: THREE.Material;
+  /** A carved ceiling of cedar, as in the stoas. */
+  coffers: THREE.Material;
+  /** The stone of the Soreg that warns. It has the size of its own face. */
+  warning: THREE.Material;
+  clay: THREE.Material;
   olive: THREE.Material;
   bread: THREE.Material;
   dark: THREE.Material;
@@ -127,16 +146,23 @@ interface Mats {
   wool: THREE.Material;
   /** Separate dressed stones, with the joints modelled and not painted. */
   ashlar: THREE.Material;
+  /** Plaster of lime on flat roofs. */
+  lime: THREE.Material;
   flagstone: THREE.Material;
   /** The Yeri'os with their woven Cheruvim. Needs the UVs of `YERIAH`. */
   yerios: THREE.Material;
   /** Cast bronze with bands of Peka'im and lilies, for the work of Chiram and for the gate of Nikanor. Needs the UVs of `onRelief` or `reliefLathe`. */
   bronzeRelief: THREE.Material;
   nikanor: THREE.Material;
+  /** "Burnished bronze", I Melachim 7:45, for what stands out on the work of Chiram, and the dark ground behind it. */
+  brightBronze: THREE.Material;
+  darkBronze: THREE.Material;
   /** A wall of hand-dressed Judean stone in courses of one amah. */
   judean: THREE.Material;
   /** The same stone for `Masonry`, where each block shows one stone of the photograph. */
   judeanBlock: THREE.Material;
+  /** Judean stone, grey and stained by the weather, for those who built with what they found. */
+  old: THREE.Material;
   gridGold: THREE.MeshBasicMaterial;
 }
 
@@ -195,6 +221,474 @@ function pickStones(material: THREE.MeshStandardMaterial): void {
   material.customProgramCacheKey = () => 'era-judean-block';
 }
 
+// ---------------------------------------------------------------------------
+// Surfaces that the shared library does not have
+// ---------------------------------------------------------------------------
+
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+
+/** Makes a thing when it is first asked for, and keeps it. */
+function once<T>(make: () => T): () => T {
+  let made: T | undefined;
+  return () => (made ??= make());
+}
+
+const wrap = (i: number, n: number): number => ((i % n) + n) % n;
+
+/** Soft noise from 0 to 1 on a tile that repeats, with `across` by `up` cells. */
+function tileNoise(seed: number, across: number, up = across): (u: number, v: number) => number {
+  const rand = seededRandom(seed);
+  const knots = Float32Array.from({ length: across * up }, () => rand());
+  return (u, v) => {
+    const x = u * across;
+    const y = v * up;
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    const fx = x - i;
+    const fy = y - j;
+    const i0 = wrap(i, across);
+    const i1 = wrap(i + 1, across);
+    const j0 = wrap(j, up) * across;
+    const j1 = wrap(j + 1, up) * across;
+    const sx = fx * fx * (3 - 2 * fx);
+    const low = knots[j0 + i0]! + (knots[j0 + i1]! - knots[j0 + i0]!) * sx;
+    const high = knots[j1 + i0]! + (knots[j1 + i1]! - knots[j1 + i0]!) * sx;
+    return low + (high - low) * fy * fy * (3 - 2 * fy);
+  };
+}
+
+/** The same in octaves, each twice as fine and half as strong as the one before. */
+function tileClouds(seed: number, cells: number, octaves = 4): (u: number, v: number) => number {
+  const layers = range(octaves).map((k) => tileNoise(seed + 31 * k, cells << k));
+  const sum = 2 - 2 ** (1 - octaves);
+  return (u, v) => {
+    let total = 0;
+    for (let k = 0; k < octaves; k++) total += layers[k]!(u, v) / (1 << k);
+    return total / sum;
+  };
+}
+
+/** One of many uneven patches: how far its border and its middle are, in patches, and a number from 0 to 1 that is its own. */
+interface Patch { edge: number; core: number; id: number }
+
+/** Uneven patches on a tile that repeats, such as hides that are sewn together or field stones. With `bend`, their borders are not straight. */
+function tilePatches(seed: number, across: number, up: number, loose: number, bend = 0): (u: number, v: number) => Patch {
+  const rand = seededRandom(seed);
+  const dots = Float32Array.from({ length: across * up * 3 }, (_, i) => (i % 3 === 2 ? rand() : 0.5 + (rand() - 0.5) * loose));
+  const at = (i: number, j: number): number => (wrap(j, up) * across + wrap(i, across)) * 3;
+  const [bendX, bendY] = [tileClouds(seed + 7, across * 2, 3), tileClouds(seed + 8, across * 2, 3)];
+  const patch: Patch = { edge: 0, core: 0, id: 0 };
+  return (u, v) => {
+    const x = u * across + (bend ? (bendX(u, v) - 0.5) * bend : 0);
+    const y = v * up + (bend ? (bendY(u, v) - 0.5) * bend : 0);
+    let [bi, bj, bx, by, best] = [0, 0, 0, 0, Infinity];
+    for (let j = Math.floor(y) - 1, j1 = j + 2; j <= j1; j++) for (let i = Math.floor(x) - 1, i1 = i + 2; i <= i1; i++) {
+      const k = at(i, j);
+      const dx = i + dots[k]! - x;
+      const dy = j + dots[k + 1]! - y;
+      const d = dx * dx + dy * dy;
+      if (d < best) { best = d; bi = i; bj = j; bx = dx; by = dy; }
+    }
+    let edge = Infinity;
+    for (let j = bj - 2; j <= bj + 2; j++) for (let i = bi - 2; i <= bi + 2; i++) {
+      if (i === bi && j === bj) continue;
+      const k = at(i, j);
+      const dx = i + dots[k]! - x;
+      const dy = j + dots[k + 1]! - y;
+      const ex = dx - bx;
+      const ey = dy - by;
+      edge = Math.min(edge, ((bx + dx) * ex + (by + dy) * ey) / (2 * Math.sqrt(ex * ex + ey * ey)));
+    }
+    patch.edge = edge;
+    patch.core = Math.sqrt(best);
+    patch.id = dots[at(bi, bj) + 2]!;
+    return patch;
+  };
+}
+
+/** One point of a painted tile: its colour in sRGB from 0 to 1, its height in amos, and how much of it is there, for a tile with holes. */
+interface Dab { r: number; g: number; b: number; h: number; a: number }
+
+/** A surface on a tile of `tile` amos that repeats. `paint` fills in each of its points. */
+function painted(name: string, tile: number, paint: (u: number, v: number, dab: Dab) => void, look: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  const n = 512;
+  const colours = new Uint8Array(n * n * 4).fill(255);
+  const normals = new Uint8Array(n * n * 4).fill(255);
+  const heights = new Float32Array(n * n);
+  const dab: Dab = { r: 0, g: 0, b: 0, h: 0, a: 1 };
+  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
+    paint((i + 0.5) / n, (j + 0.5) / n, dab);
+    heights[k] = dab.h;
+    colours[k * 4] = clamp(dab.r, 0, 1) * 255;
+    colours[k * 4 + 1] = clamp(dab.g, 0, 1) * 255;
+    colours[k * 4 + 2] = clamp(dab.b, 0, 1) * 255;
+    colours[k * 4 + 3] = dab.a * 255;
+  }
+  const rise = n / (2 * tile);
+  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
+    const dx = (heights[j * n + wrap(i + 1, n)]! - heights[j * n + wrap(i - 1, n)]!) * rise;
+    const dy = (heights[wrap(j + 1, n) * n + i]! - heights[wrap(j - 1, n) * n + i]!) * rise;
+    const l = 127 / Math.hypot(dx, dy, 1);
+    normals[k * 4] = 128 - dx * l;
+    normals[k * 4 + 1] = 128 - dy * l;
+    normals[k * 4 + 2] = 128 + l;
+  }
+  const texture = (data: Uint8Array<ArrayBuffer>, colorSpace: THREE.ColorSpace): THREE.DataTexture => {
+    const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 8;
+    t.colorSpace = colorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  const material = new THREE.MeshStandardMaterial({
+    name, roughness: 0.96, map: texture(colours, THREE.SRGBColorSpace), normalMap: texture(normals, THREE.NoColorSpace), ...look,
+  });
+  material.userData.tileMeters = [tile * AMAH, tile * AMAH];
+  return material;
+}
+
+/** Cloth of goat hair, brown and grey as the goats are. A tile is two Yeri'os of 4 amos, sewn together along V. */
+function goatHair(): THREE.MeshStandardMaterial {
+  const [yarn, light, soft] = [tileNoise(11, 256, 5), tileNoise(12, 128, 9), tileClouds(13, 6)];
+  // A Yeri'ah is sewn from strips as wide as a loom on the ground.
+  const strips = [0.92, 1.08, 0.97, 1.12, 0.87, 1.02];
+  return painted('era-goat-hair', YERIAH, (u, v, o) => {
+    const seam = Math.abs(u * 2 - Math.round(u * 2)) * 4;
+    const sewn = Math.max(0, 1 - seam / 0.1);
+    const stitch = sewn > 0 && Math.sin(v * TAU * 30) > 0 ? sewn : 0;
+    const rib = Math.sin(u * TAU * 112);
+    const tone = strips[Math.floor(u * 6) % 6]! * (0.66 + 0.42 * yarn(u, v) + 0.34 * soft(u, v)) * (0.92 + 0.08 * rib) * (1 - 0.4 * sewn) + 0.3 * stitch;
+    const grey = 0.5 * smoothstep(light(u, v), 0.72, 0.95);
+    o.r = lerp(0.31, 0.5, grey) * tone;
+    o.g = lerp(0.245, 0.45, grey) * tone;
+    o.b = lerp(0.195, 0.39, grey) * tone;
+    o.h = 0.004 * rib + 0.008 * yarn(u, v) + 0.03 * Math.sqrt(sewn) + 0.012 * stitch;
+  }, { roughness: 0.98, side: THREE.DoubleSide });
+}
+
+/** Skins of rams, dyed red and sewn together. */
+function ramSkins(): THREE.MeshStandardMaterial {
+  const [hide, dye, grain] = [tilePatches(21, 5, 4, 0.6, 0.75), tileClouds(22, 5, 5), tileNoise(23, 170)];
+  return painted('era-ram-skins', 8, (u, v, o) => {
+    const { edge, id } = hide(u, v);
+    const sewn = 1 - smoothstep(edge, 0.008, 0.035);
+    const stitch = sewn > 0.2 && Math.sin((u + v) * TAU * 52) > 0.2 ? 0.3 : 0;
+    const tone = (0.82 + 0.34 * id) * (0.7 + 0.6 * dye(u, v)) * (0.95 + 0.1 * grain(u, v)) * lerp(0.78, 1, smoothstep(edge, 0.03, 0.3)) * (1 - 0.45 * sewn);
+    o.r = 0.66 * tone + stitch;
+    o.g = 0.19 * tone + stitch * 0.75;
+    o.b = 0.145 * tone + stitch * 0.5;
+    o.h = 0.075 * smoothstep(edge, 0, 0.14) + 0.05 * dye(u, v) + 0.004 * grain(u, v);
+  }, { roughness: 0.84, side: THREE.DoubleSide });
+}
+
+/** Skins of the Tachash, which had many colours and was proud of them (Shabbos 28a): russet at the rim of each hide, then gold, sea green and deep blue. */
+function tachashSkins(): THREE.MeshStandardMaterial {
+  const [hide, mottle, spot] = [tilePatches(31, 4, 3, 0.6, 0.8), tileClouds(32, 6, 5), tilePatches(33, 44, 44, 0.9)];
+  const ramp = [[0.5, 0.24, 0.14], [0.74, 0.53, 0.22], [0.2, 0.47, 0.43], [0.16, 0.25, 0.47], [0.27, 0.17, 0.4]] as const;
+  return painted('era-tachash-skins', 8, (u, v, o) => {
+    const { edge, id } = hide(u, v);
+    const m = mottle(u, v);
+    const t = clamp(edge * 8.2 + (m - 0.5) * 5 + (id - 0.5) * 1.1, 0, 3.999);
+    const [a, b] = [ramp[Math.floor(t)]!, ramp[Math.floor(t) + 1]!];
+    const f = smoothstep(t - Math.floor(t), 0, 1);
+    const sewn = 1 - smoothstep(edge, 0.006, 0.026);
+    const dot = spot(u, v);
+    const gleam = dot.id > 0.5 ? 0.4 * (1 - smoothstep(dot.core, 0.12, 0.34)) : 0;
+    const tone = (0.72 + 0.4 * m) * (1 - 0.5 * sewn);
+    o.r = lerp(lerp(a[0], b[0], f), 0.86, gleam) * tone;
+    o.g = lerp(lerp(a[1], b[1], f), 0.72, gleam) * tone;
+    o.b = lerp(lerp(a[2], b[2], f), 0.42, gleam) * tone;
+    o.h = 0.08 * smoothstep(edge, 0, 0.12) + 0.05 * m;
+  }, { roughness: 0.8, side: THREE.DoubleSide });
+}
+
+/** Sand of the wilderness, with ripples of the wind and a few pebbles. */
+function desertSand(): THREE.MeshStandardMaterial {
+  const [drift, grain, pebble] = [tileClouds(41, 3, 5), tileNoise(42, 256), tilePatches(43, 40, 40, 0.9)];
+  const sand = painted('era-sand', 14, (u, v, o) => {
+    const d = drift(u, v);
+    const wave = Math.sin((v * 21 + u * 4 + drift(v + 0.31, u + 0.17) * 3.2) * TAU);
+    const blown = smoothstep(d, 0.4, 0.6);
+    const tone = 0.87 + 0.2 * d + 0.07 * (grain(u, v) - 0.5) + 0.035 * wave * blown;
+    const { core, id } = pebble(u, v);
+    const size = id > 0.93 ? 0.07 + ((id * 613) % 1) ** 3 * 0.26 : 0;
+    const stone = size ? 1 - smoothstep(core, size * 0.75, size) : 0;
+    o.r = lerp(0.83, 0.68, stone) * tone;
+    o.g = lerp(0.69, 0.555, stone) * tone;
+    o.b = lerp(0.5, 0.43, stone) * tone;
+    o.h = 0.02 * (0.5 + 0.5 * wave) ** 1.5 * blown + 0.06 * d + (stone ? 0.12 * Math.sqrt(Math.max(0, size * size - core * core)) : 0);
+  }, { vertexColors: true });
+  addMacroVariation(sand, 0.2, 34);
+  return sand;
+}
+
+/** Weathered rock for mountains that are seen from afar. It is pale, since the ground brings its colour. */
+function cliffs(): THREE.MeshStandardMaterial {
+  const [mass, cleft, grain] = [tileClouds(71, 5, 6), tileNoise(72, 9), tileClouds(73, 18, 4)];
+  const ridge = (x: number): number => 1 - Math.abs(2 * x - 1);
+  return painted('era-cliffs', 460, (u, v, o) => {
+    const m = mass(u, v);
+    const g = grain(u, v);
+    const crack = ridge(cleft(u + m * 0.22, v + g * 0.12)) ** 6;
+    const tone = 0.5 + 0.62 * m + 0.3 * (g - 0.5) - 0.17 * crack;
+    o.r = tone;
+    o.g = tone * 0.97;
+    o.b = tone * 0.94;
+    o.h = 34 * m + 12 * g - 9 * crack;
+  }, { vertexColors: true, roughness: 1 });
+}
+
+/** Beaten earth of the colour `tint`, with chips of limestone. It varies over many tiles and hardly within one, or the eye would find the pattern. */
+function beatenEarth(name: string, [red, green, blue]: readonly [number, number, number], look: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  const [soil, grain, chip] = [tileClouds(51, 11, 4), tileNoise(52, 200), tilePatches(53, 46, 46, 0.9)];
+  const earth = painted(name, 10, (u, v, o) => {
+    const d = soil(u, v);
+    const { core, id } = chip(u, v);
+    const size = id > 0.85 ? 0.06 + ((id * 613) % 1) ** 2 * 0.22 : 0;
+    const stone = size ? 0.8 * (1 - smoothstep(core, size * 0.7, size)) : 0;
+    const tone = 0.95 + 0.14 * (d - 0.5) + 0.14 * (grain(u, v) - 0.5);
+    o.r = lerp(red, 0.84, stone) * tone;
+    o.g = lerp(green, 0.78, stone) * tone;
+    o.b = lerp(blue, 0.66, stone) * tone;
+    o.h = 0.03 * d + 0.012 * grain(u, v) + 0.035 * stone;
+  }, look);
+  addMacroVariation(earth, 0.3, 37);
+  return earth;
+}
+
+/** A floor of flat field stones, fitted together as they came, with earth in the joints. */
+function fieldStones(): THREE.MeshStandardMaterial {
+  const [stone, wear, grain] = [tilePatches(61, 10, 10, 0.86, 0.35), tileClouds(62, 6, 5), tileNoise(63, 190)];
+  const floor = painted('era-field-stones', 12, (u, v, o) => {
+    const { edge, id } = stone(u, v);
+    const d = wear(u, v);
+    const face = smoothstep(edge, 0.016, 0.06);
+    const grey = (id * 7.31) % 1;
+    const tone = lerp(0.74 + 0.2 * d, (0.82 + 0.24 * id) * (0.8 + 0.4 * d), face) * (0.96 + 0.08 * grain(u, v));
+    o.r = lerp(0.64, lerp(0.86, 0.79, grey), face) * tone;
+    o.g = lerp(0.54, lerp(0.77, 0.73, grey), face) * tone;
+    o.b = lerp(0.4, lerp(0.6, 0.62, grey), face) * tone;
+    o.h = 0.06 * smoothstep(edge, 0.01, 0.13) + (0.05 * d + 0.03 * (id - 0.5)) * face;
+  }, { roughness: 0.9 });
+  addMacroVariation(floor, 0.1, 17);
+  return floor;
+}
+
+/** A wall of field stones without mortar. Most of them lie flat, and the gaps are dark. */
+function dryStones(): THREE.MeshStandardMaterial {
+  const [stone, wear, grain] = [tilePatches(101, 10, 17, 0.62, 0.35), tileClouds(102, 6, 5), tileNoise(103, 190)];
+  const wall = painted('era-dry-stones', 12, (u, v, o) => {
+    const { edge, id } = stone(u, v);
+    const d = wear(u, v);
+    const face = smoothstep(edge, 0.01, 0.1);
+    const grey = (id * 7.31) % 1;
+    const tone = lerp(0.6 + 0.2 * d, (0.72 + 0.34 * id) * (0.78 + 0.42 * d), face) * (0.95 + 0.1 * grain(u, v));
+    o.r = lerp(0.52, lerp(0.8, 0.7, grey), face) * tone;
+    o.g = lerp(0.44, lerp(0.71, 0.67, grey), face) * tone;
+    o.b = lerp(0.33, lerp(0.55, 0.59, grey), face) * tone;
+    o.h = 0.2 * Math.sqrt(smoothstep(edge, 0, 0.3)) + 0.05 * d + 0.06 * id * face;
+  }, { roughness: 0.95 });
+  addMacroVariation(wall, 0.12, 23);
+  return wall;
+}
+
+/**
+ * The long leaves of an olive, in pairs, green above and silver below. The tile has 2 × 2 pictures: three sprays that are cut
+ * out, with their foot in the middle of the lower edge, and close leaves for what lies behind them. `leafage` shows them.
+ */
+function oliveLeaves(): THREE.MeshStandardMaterial {
+  const n = 512;
+  const side = n / 2;
+  const rand = seededRandom(81);
+  const mass = tileClouds(82, 7, 4);
+  const [lit, silver, cover] = [new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n)];
+  /** One leaf of the picture (px, py), in points, from (x, y) along `a`. Those that come later lie on top. */
+  const leaf = (px: number, py: number, x: number, y: number, a: number, long: number, wide: number, light: number): void => {
+    const [c, s, shade, back] = [Math.cos(a), Math.sin(a), light * (0.6 + 0.4 * rand()), rand() < 0.24 ? 1 : 0];
+    const [cx, cy, room] = [x + (c * long) / 2, y + (s * long) / 2, long / 2 + 2];
+    for (let j = Math.floor(cy - room); j <= cy + room; j++) for (let i = Math.floor(cx - room); i <= cx + room; i++) {
+      const [along, across] = [((i - x) * c + (j - y) * s) / long, Math.abs((j - y) * c - (i - x) * s)];
+      if (along < 0 || along > 1) continue;
+      const half = wide * Math.sin(Math.PI * along ** 0.8) ** 0.8;
+      const on = clamp(half - across + 0.5, 0, 1);
+      // The close leaves go on at the other edge of their picture. A spray has nothing near the edge.
+      const k = (py * side + wrap(j, side)) * n + px * side + wrap(i, side);
+      if (on <= 0) continue;
+      lit[k] = lerp(lit[k]!, shade * (1 - 0.3 * Math.min(1, across / Math.max(half, 0.01))) + (across < 0.5 ? 0.12 : 0), on);
+      silver[k] = lerp(silver[k]!, back, on);
+      cover[k] = Math.max(cover[k]!, on);
+    }
+  };
+  const pair = (px: number, py: number, x: number, y: number, a: number, long: number, light: number): void => {
+    for (const turn of signs) leaf(px, py, x, y, a + turn * (0.5 + rand() * 0.45), long * (0.85 + rand() * 0.3), 2.3 + rand() * 1.1, light);
+  };
+  for (let t = 0; t < 250; t++) {
+    let [x, y, a] = [rand() * side, rand() * side, rand() * TAU];
+    for (let k = 0; k < 7; k++) {
+      pair(1, 1, x, y, a, 20, 0.5 + (0.5 * t) / 250);
+      a += (rand() - 0.5) * 0.3;
+      x += Math.cos(a) * 8;
+      y += Math.sin(a) * 8;
+    }
+  }
+  /** How far a spray may go to each side at this height: `leafage` cuts it as a kite. */
+  const within = (x: number, y: number): boolean => Math.abs(x / side - 0.5) < 0.5 * Math.min(y / side / 0.45, (1 - y / side) / 0.55) - 0.045;
+  for (const [px, py] of [[0, 0], [1, 0], [0, 1]] as const) {
+    const twig = (x0: number, y0: number, a0: number, light: number): void => {
+      let [x, y, a] = [x0, y0, a0];
+      const bend = (rand() - 0.5) * 0.06;
+      for (let k = 0; k < 30; k++) {
+        a += bend;
+        const [nx, ny] = [x + Math.cos(a) * 8, y + Math.sin(a) * 8];
+        if (!within(nx, ny)) break;
+        [x, y] = [nx, ny];
+        pair(px, py, x, y, a, 18, light);
+      }
+      leaf(px, py, x, y, a, 15, 2.6, light);
+    };
+    for (let k = 0; k < 11; k++) {
+      const up = 0.07 + 0.068 * k + rand() * 0.02;
+      twig(side / 2, up * side, Math.PI / 2 + (k % 2 ? 1 : -1) * (0.5 + rand() * 0.45), 0.62 + 0.3 * rand());
+    }
+    twig(side / 2, 0.06 * side, Math.PI / 2, 1);
+  }
+  const leaves = painted('era-olive-leaves', 4, (u, v, o) => {
+    const k = Math.floor(v * n) * n + Math.floor(u * n);
+    const close = u > 0.5 && v > 0.5;
+    const on = cover[k]!;
+    const tone = lerp(close ? 0.12 : 0.6, lit[k]! * (0.74 + 0.52 * mass(u, v)), on);
+    const under = silver[k]! * on;
+    o.r = lerp(0.15, lerp(0.72, 0.87, under), tone);
+    o.g = lerp(0.17, lerp(0.77, 0.89, under), tone);
+    o.b = lerp(0.1, lerp(0.51, 0.77, under), tone);
+    o.a = close ? 1 : on;
+  }, { roughness: 0.85, normalMap: null, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true });
+  leaves.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      // Both sides of a spray take the light as the crown does at that place.
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
+      // The small pictures for the distance mix leaves with gaps, and would lose the leaves.
+      .replace('#include <alphatest_fragment>', /* glsl */ `
+        vec2 eraTexel = vMapUv * vec2(textureSize(map, 0));
+        vec2 eraStep = vec2(dot(dFdx(eraTexel), dFdx(eraTexel)), dot(dFdy(eraTexel), dFdy(eraTexel)));
+        diffuseColor.a *= 1.0 + 0.25 * max(0.0, 0.5 * log2(max(max(eraStep.x, eraStep.y), 1.0)));
+        #include <alphatest_fragment>`);
+  };
+  leaves.customProgramCacheKey = () => 'era-olive-leaves';
+  return leaves;
+}
+
+/** A roof of fired clay: flat tiles that overlap down the slope, which is V, and round ones over the joints between them. */
+function roofTiles(): THREE.MeshStandardMaterial {
+  const [kiln, stain, grain] = [tileNoise(111, 14, 10), tileClouds(112, 5, 5), tileNoise(113, 180)];
+  const roof = painted('era-roof-tiles', 7, (u, v, o) => {
+    const x = u * 7;
+    const across = Math.abs(x - Math.round(x));
+    const cover = across < 0.18;
+    const y = v * 5 + (cover ? 0.5 : 0);
+    const down = y - Math.floor(y);
+    const lap = smoothstep(down, 0, 0.1);
+    const id = kiln((Math.round(x * 2) + 0.01) / 14, (wrap(Math.floor(y), 5) * 2 + (cover ? 1.01 : 0.01)) / 10);
+    const tone = (0.88 + 0.2 * id) * (0.8 + 0.4 * stain(u, v)) * lerp(0.78, 1, lap) * (cover ? 1.04 : lerp(0.84, 1, smoothstep(across, 0.18, 0.28))) * (0.95 + 0.1 * grain(u, v));
+    o.r = 0.9 * tone;
+    o.g = lerp(0.665, 0.73, id) * tone;
+    o.b = lerp(0.52, 0.61, id) * tone;
+    o.h = 0.05 * down + (cover ? 0.11 * Math.sqrt(1 - (across / 0.18) ** 2) : 0);
+  }, { roughness: 0.9, normalScale: new THREE.Vector2(0.6, 0.6) });
+  addMacroVariation(roof, 0.16, 19);
+  return roof;
+}
+
+/** Plaster of lime on a flat roof, with stains of rain and a few hairline cracks. */
+function limePlaster(): THREE.MeshStandardMaterial {
+  const [stain, wash, grain, crack] = [tileClouds(141, 4, 5), tileClouds(142, 9, 4), tileNoise(143, 200), tilePatches(144, 5, 5, 0.9)];
+  const plaster = painted('era-lime-plaster', 16, (u, v, o) => {
+    const [d, f] = [stain(u, v), wash(u, v)];
+    const line = 0.16 * (1 - smoothstep(crack(u, v).edge, 0.002, 0.009)) * smoothstep(f, 0.45, 0.6);
+    const tone = (0.86 + 0.2 * d + 0.08 * (f - 0.5)) * (0.975 + 0.05 * grain(u, v)) * (1 - line);
+    o.r = 0.9 * tone;
+    o.g = 0.855 * tone;
+    o.b = 0.765 * tone;
+    o.h = 0.02 * d + 0.012 * f + 0.003 * grain(u, v) - 0.04 * line;
+  }, { roughness: 0.95 });
+  addMacroVariation(plaster, 0.14, 21);
+  return plaster;
+}
+
+/** A ceiling of cedar with sunk panels, a flower and a star in turn, and some gold. A tile has two by two panels. */
+function coffers(): THREE.MeshStandardMaterial {
+  const [fibre, age] = [tileNoise(121, 10, 150), tileClouds(122, 4, 4)];
+  return painted('era-cedar-coffers', 4.5, (u, v, o) => {
+    const [x, y] = [u * 2, v * 2];
+    const [cx, cy] = [x - Math.floor(x) - 0.5, y - Math.floor(y) - 0.5];
+    const out = Math.max(Math.abs(cx), Math.abs(cy));
+    const rise = smoothstep(out, 0.265, 0.285) + smoothstep(out, 0.325, 0.345) + 1.4 * smoothstep(out, 0.395, 0.415);
+    const [q, a] = [Math.hypot(cx, cy), Math.atan2(cy, cx)];
+    const star = (Math.floor(x) + Math.floor(y)) % 2 === 1;
+    const petal = star ? 0.19 * (0.72 + 0.28 * Math.cos(a * 8)) : 0.2 * (0.62 + 0.38 * Math.abs(Math.cos(a * 3)));
+    const flower = smoothstep(q, petal, petal - 0.025);
+    const gilt = Math.max(flower * 0.85, smoothstep(Math.abs(out - 0.305), 0.016, 0.008), smoothstep(q, 0.05, 0.04));
+    // The panels are darker than the frames round them, and there is soot in the corners.
+    const corner = smoothstep(Math.abs(out - 0.4), 0.05, 0.005) + smoothstep(Math.abs(out - 0.275), 0.03, 0.004);
+    const wood = (0.74 + 0.34 * fibre(out === Math.abs(cx) ? u : v, out === Math.abs(cx) ? v : u)) * (0.8 + 0.4 * age(u, v)) * lerp(0.4, 1, smoothstep(rise, 0, 2.6)) * (1 - 0.45 * Math.min(1, corner));
+    o.r = lerp(0.4 * wood, 0.74, gilt * 0.85);
+    o.g = lerp(0.25 * wood, 0.55, gilt * 0.85);
+    o.b = lerp(0.16 * wood, 0.27, gilt * 0.85);
+    o.h = 0.075 * rise + 0.1 * flower * (1 - q * 2.4) + 0.004 * fibre(u, v);
+  }, { roughness: 0.66 });
+}
+
+/** Greek capitals as a mason cuts them, in strokes on a field 4 wide and 6 high. */
+const GREEK: Record<string, string> = {
+  Α: '0 0 2 6 4 0|.7 2 3.3 2', Β: '0 0 0 6 2.6 6 3.4 5.2 3.4 3.8 2.6 3 0 3|2.6 3 3.8 2.2 3.8 .8 2.8 0 0 0', Γ: '0 0 0 6 3.6 6', Δ: '0 0 2 6 4 0 0 0', Ε: '3.6 0 0 0 0 6 3.6 6|0 3 3 3',
+  Η: '0 0 0 6|4 0 4 6|0 3 4 3', Θ: '1.2 0 0 1.4 0 4.6 1.2 6 2.8 6 4 4.6 4 1.4 2.8 0 1.2 0|1.2 3 2.8 3', Ι: '2 0 2 6', Κ: '0 0 0 6|3.8 6 0 2.6|1.3 3.7 4 0', Λ: '0 0 2 6 4 0', Μ: '0 0 .4 6 2 2.4 3.6 6 4 0',
+  Ν: '0 0 0 6 4 0 4 6', Ξ: '0 6 4 6|.6 3 3.4 3|0 0 4 0', Ο: '1.2 0 0 1.4 0 4.6 1.2 6 2.8 6 4 4.6 4 1.4 2.8 0 1.2 0', Π: '0 0 0 6 4 6 4 0', Ρ: '0 0 0 6 2.8 6 3.8 5.2 3.8 3.7 2.8 2.9 0 2.9', Σ: '3.8 6 .2 6 2.2 3 .2 0 3.8 0',
+  Τ: '0 6 4 6|2 6 2 0', Υ: '0 6 2 3 4 6|2 3 2 0', Φ: '2 6.4 2 -.4|1.2 1.2 .2 2.2 .2 3.8 1.2 4.8 2.8 4.8 3.8 3.8 3.8 2.2 2.8 1.2 1.2 1.2', Ω: '0 0 1.2 0 0 2.4 0 4.6 1.2 6 2.8 6 4 4.6 4 2.4 2.8 0 4 0',
+};
+
+/**
+ * The writing on the stones of the Soreg, in the seven lines of the one that was found whole in 1871: no foreigner may go past the fence round the
+ * Mikdash, and whoever is caught has himself to blame for the death that follows. There was red paint in the letters.
+ */
+function warningStone(): THREE.MeshStandardMaterial {
+  const lines = ['ΜΗΘΕΝΑΑΛΛΟΓΕΝΗΕΙΣΠΟ', 'ΡΕΥΕΣΘΑΙΕΝΤΟΣΤΟΥΠΕ', 'ΡΙΤΟΙΕΡΟΝΤΡΥΦΑΚΤΟΥΚΑΙ', 'ΠΕΡΙΒΟΛΟΥΟΣΔΑΝΛΗ', 'ΦΘΗΕΑΥΤΩΙΑΙΤΙΟΣΕΣ', 'ΤΑΙΔΙΑΤΟΕΞΑΚΟΛΟΥ', 'ΘΕΙΝΘΑΝΑΤΟΝ'];
+  const n = 512;
+  const cut = new Float32Array(n * n);
+  const [wide, high] = [(0.94 * n) / 21, (0.94 * n) / 7]; // the room of one letter, in points
+  lines.forEach((line, row) => [...line].forEach((letter, i) => {
+    const place = (x: number, y: number): UV => [0.03 * n + (i + 0.17 + x * 0.165) * wide, n - 0.03 * n - (row + 0.85 - y * 0.118) * high];
+    for (const stroke of GREEK[letter]!.split('|')) {
+      const p = stroke.split(' ').map(Number);
+      for (let q = 0; q + 3 < p.length; q += 2) {
+        const [[ax, ay], [bx, by]] = [place(p[q]!, p[q + 1]!), place(p[q + 2]!, p[q + 3]!)];
+        const square = (bx - ax) ** 2 + (by - ay) ** 2;
+        for (let y = Math.floor(Math.min(ay, by)) - 4; y <= Math.max(ay, by) + 4; y++) for (let x = Math.floor(Math.min(ax, bx)) - 4; x <= Math.max(ax, bx) + 4; x++) {
+          if (x < 0 || y < 0 || x >= n || y >= n) continue;
+          const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / square, 0, 1);
+          // A point is wider than high, as the stone is.
+          const off = Math.hypot((x - lerp(ax, bx, t)) * 1.53, y - lerp(ay, by, t));
+          cut[y * n + x] = Math.max(cut[y * n + x]!, 1 - smoothstep(off, 1.5, 4));
+        }
+      }
+    }
+  }));
+  const [stain, grain] = [tileClouds(131, 4, 5), tileNoise(132, 190)];
+  const stone = painted('era-warning-stone', 1.8, (u, v, o) => {
+    const letter = cut[Math.floor(v * n) * n + Math.floor(u * n)]!;
+    const tone = (0.86 + 0.2 * stain(u, v)) * (0.96 + 0.08 * grain(u, v));
+    o.r = lerp(0.91, 0.5, letter) * tone;
+    o.g = lerp(0.86, 0.13, letter) * tone;
+    o.b = lerp(0.77, 0.09, letter) * tone;
+    o.h = -0.016 * letter + 0.004 * grain(u, v);
+  }, { roughness: 0.8 });
+  delete stone.userData.tileMeters; // one image on one stone
+  return stone;
+}
+
 function makeMats(lib: MaterialLibrary): Mats {
   const ashlar = tinted(lib, 'altarWhitewash', 'era-ashlar', '#e2c394', 0.93);
   ashlar.normalMap = lib.evenHaShtiyah.normalMap;
@@ -202,9 +696,19 @@ function makeMats(lib: MaterialLibrary): Mats {
   const yerios = stand(lib.parochesTapestry, 'era-yerios');
   const bronzeRelief = stand(lib.corinthianBronze, 'era-bronze-relief');
   const nikanor = stand(lib.corinthianBronze, 'era-nikanor-bronze');
+  const toned = (name: string, shade: readonly [number, number, number], roughness: number): THREE.MeshStandardMaterial => {
+    const bronze = lib.corinthianBronze.clone();
+    bronze.name = name;
+    bronze.color.setRGB(...shade);
+    bronze.roughness = roughness;
+    return bronze;
+  };
   const judean = stand(lib.jerusalemLimestone, 'era-judean-ashlar');
   judean.userData.tileMeters = [10 * AMAH, 10 * AMAH];
   addMacroVariation(judean, 0.1, 9);
+  const old = stand(lib.jerusalemLimestone, 'era-old-ashlar');
+  old.userData.tileMeters = [10 * AMAH, 10 * AMAH];
+  addMacroVariation(old, 0.24, 11);
   const judeanBlock = stand(ashlar, 'era-judean-block');
   pickStones(judeanBlock);
   // Nothing waits for this. The eras show at once, and each photograph takes its place when it comes.
@@ -213,15 +717,24 @@ function makeMats(lib: MaterialLibrary): Mats {
     { material: bronzeRelief, photo: 'bronzeRelief', tint: [2.1, 1.65, 1.2] },
     { material: nikanor, photo: 'bronzeRelief', tint: [2.6, 2.1, 1.3] },
     { material: judean, photo: 'judeanAshlar', tint: [0.94, 0.86, 0.74] },
+    { material: old, photo: 'judeanAshlar', tint: [0.8, 0.73, 0.63] },
     { material: judeanBlock, photo: 'judeanAshlar', tint: [0.94, 0.86, 0.74] },
   ], Math.min(8, lib.jerusalemLimestone.map?.anisotropy ?? 1));
+  // These are painted when the first era that has them is built.
+  const [earth, sand, cliff, goat, ram, tachash, fieldstone, drystone, soil, leaves, tiles, coffer, warning, lime] = [
+    () => beatenEarth('era-earth', [0.69, 0.575, 0.43]), desertSand, cliffs, goatHair, ramSkins, tachashSkins, fieldStones, dryStones,
+    () => beatenEarth('era-soil', [0.72, 0.68, 0.58], { vertexColors: true }), oliveLeaves, roofTiles, coffers, warningStone, limePlaster,
+  ].map(once);
   return {
     ashlar,
     yerios,
     bronzeRelief,
     nikanor,
+    brightBronze: toned('era-bright-bronze', [1.32, 1.24, 1.08], 0.8),
+    darkBronze: toned('era-dark-bronze', [0.5, 0.43, 0.36], 1.25),
     judean,
     judeanBlock,
+    old,
     flagstone: tinted(lib, 'courtyardPavement', 'era-flagstone', '#e6cda0', 0.83),
     gold: lib.pureGold,
     relief: lib.goldCheruvimRelief,
@@ -239,13 +752,26 @@ function makeMats(lib: MaterialLibrary): Mats {
     linen: lib.tashbetzLinen,
     tapestry: lib.parochesTapestry,
     stone: lib.evenHaShtiyah,
-    earth: plain('era-earth', '#8a6a46', 0.97),
-    sand: plain('era-sand', '#c8b083', 0.98),
-    goat: plain('era-goat-hair', '#2b2420', 0.96),
-    ram: plain('era-ram-skins', '#a1332c', 0.88),
-    tachash: plain('era-tachash', '#2f6f78', 0.7),
+    get earth() { return earth!(); },
+    get sand() { return sand!(); },
+    get cliff() { return cliff!(); },
+    get goat() { return goat!(); },
+    get ram() { return ram!(); },
+    get tachash() { return tachash!(); },
+    get fieldstone() { return fieldstone!(); },
+    get drystone() { return drystone!(); },
+    get soil() { return soil!(); },
+    get leaves() { return leaves!(); },
+    get tiles() { return tiles!(); },
+    get coffers() { return coffer!(); },
+    get warning() { return warning!(); },
+    get lime() { return lime!(); },
+    grass: new THREE.MeshStandardMaterial({ name: 'era-grass', color: '#b8ad94', roughness: 1, vertexColors: true }),
+    bark: tinted(lib, 'evenHaShtiyah', 'era-bark', '#7d7061', 1.3),
+    granite: tinted(lib, 'evenHaShtiyah', 'era-granite', '#c08a70', 0.8),
     olive: plain('era-olivewood', '#b58d50', 0.6),
     bread: plain('era-bread', '#d49b54', 0.8),
+    clay: plain('era-clay', '#b4876a', 0.97),
     dark: plain('era-dark', '#0b0907', 1),
     ash: plain('era-ash', '#6f6861', 0.98),
     rope: plain('era-rope', '#9c8a63', 0.95),
@@ -265,8 +791,31 @@ function makeMats(lib: MaterialLibrary): Mats {
 // Kit: collects geometry in amos, merges it into one mesh per material
 // ---------------------------------------------------------------------------
 
+/** The faces before `end` that follow those of the span before it. */
+interface Span { end: number; source: string }
+
+/** Parts of one material under several source entries, in one draw. The pointer finds the entry of the part that it hits, as on the men of `kohanim.ts`. */
+class Merged extends THREE.Mesh {
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly spans: readonly Span[]) { super(geometry, material); }
+
+  override raycast(raycaster: THREE.Raycaster, hits: THREE.Intersection[]): void {
+    const first = hits.length;
+    super.raycast(raycaster, hits);
+    let nearest: THREE.Intersection | null = null;
+    for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+    if (!nearest) return;
+    const face = nearest.faceIndex ?? 0;
+    const source = this.spans.find(({ end }) => face < end)?.source;
+    if (source) tagSource(this, source);
+    else delete this.userData.sourceId;
+  }
+}
+
+/** A mesh or a batch with this many triangles has plainer copies for a distance. */
+const RICH = 2400;
+
 class Kit {
-  /** Geometry by source entry and material: one mesh can lead to one entry only. */
+  /** Geometry by source entry and material. */
   private readonly parts = new Map<string, Map<THREE.Material, THREE.BufferGeometry[]>>();
   private entry = '';
 
@@ -370,20 +919,46 @@ class Kit {
     this.wall(mat, 'z', z0, z1, x1, x1 + t, y0, y1, gaps.e, uv);
   }
 
-  flush(): void {
+  /**
+   * One mesh for each material, with what stands in the house apart from what does not. Only a source entry that is rich
+   * enough in one material to have plainer copies for a distance keeps a mesh of its own. `shade` takes over all shadows.
+   */
+  flush(shade: Shade | null, house: Screens | null): void {
+    const plain = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; spans: Span[] }>();
+    const put = (mesh: THREE.Mesh, source: string): void => {
+      mesh.geometry.computeBoundingSphere();
+      mesh.name = `era-${(mesh.material as THREE.Material).name || 'surface'}`;
+      mesh.receiveShadow = true;
+      if (source) tagSource(mesh, source);
+      this.root.add(mesh);
+    };
     for (const [source, byMaterial] of this.parts) {
-      for (const [mat, geos] of byMaterial) {
-        const merged = mergeGeometries(geos, false);
-        if (!merged) continue;
-        merged.computeBoundingSphere();
-        const mesh = new THREE.Mesh(merged, mat);
-        mesh.name = `era-${mat.name || 'surface'}`;
-        mesh.castShadow = !(mat as THREE.MeshStandardMaterial).transparent;
-        mesh.receiveShadow = true;
-        if (source) tagSource(mesh, source);
-        this.root.add(mesh);
-        for (const g of geos) g.dispose();
+      for (const [mat, all] of byMaterial) {
+        const housed = all.map((geo) => {
+          geo.computeBoundingBox();
+          return house !== null && withinScreens(geo.boundingBox!, house, 1);
+        });
+        for (const indoors of [false, true]) {
+          const geos = all.filter((_, i) => housed[i] === indoors);
+          if (!geos.length) continue;
+          if (!mat.transparent && shade) for (const geo of geos) shade.add(geo, IN_AMOS, mat.side === THREE.DoubleSide);
+          const faces = geos.reduce((sum, geo) => sum + trianglesOf(geo), 0);
+          if (mat.transparent || faces >= RICH) {
+            const merged = mergeGeometries(geos, false);
+            if (merged) put(new THREE.Mesh(merged, mat), source);
+            continue;
+          }
+          const key = `${mat.uuid} ${indoors}`;
+          let heap = plain.get(key);
+          if (!heap) plain.set(key, heap = { mat, geos: [], spans: [] });
+          heap.geos.push(...geos);
+          heap.spans.push({ end: (heap.spans.at(-1)?.end ?? 0) + faces, source });
+        }
       }
+    }
+    for (const { mat, geos, spans } of plain.values()) {
+      const merged = mergeGeometries(geos, false);
+      if (merged) put(spans.length > 1 ? new Merged(merged, mat, spans) : new THREE.Mesh(merged, mat), spans[0]!.source);
     }
     this.parts.clear();
   }
@@ -394,14 +969,14 @@ class Kit {
 // ---------------------------------------------------------------------------
 
 /** Marks that the builders of the Third model leave for `engine/visibility.ts`, which does not cover the earlier eras. */
-interface Marks { detailErrors?: readonly number[]; shadowOnly?: boolean; worldBounds?: THREE.Box3; sourceId?: string }
+interface Marks { detailErrors?: readonly number[]; pixel?: number; shadowOnly?: boolean; worldBounds?: THREE.Box3; sourceId?: string }
 const marksOf = (o: THREE.Object3D): Marks => o.userData as Marks;
 const isMesh = (o: THREE.Object3D): o is THREE.Mesh => (o as THREE.Mesh).isMesh === true;
 
 /** Width of one pixel at a distance of one metre, for a frame of about 1000 lines. */
 const PIXEL = 0.0009;
 /** The same for a row of equal vessels, where the eye does not rest on one. */
-const ROW_PIXEL = 0.0022;
+const ROW_PIXEL = 0.0028;
 
 /** The same mesh in another place. Geometry, material and instance matrices are shared. */
 function copyMesh(from: THREE.Mesh): THREE.Mesh {
@@ -472,7 +1047,7 @@ function screenParts(root: THREE.Object3D, screens: Screens): void {
   root.updateWorldMatrix(true, true);
   root.traverse((o) => {
     const lod = o as THREE.LOD;
-    if (!lod.isLOD) return;
+    if (!lod.isLOD || lod instanceof Flock) return;
     const box = new THREE.Box3().setFromObject(lod.levels[0]!.object);
     const p = box.getCenter(new THREE.Vector3()).divideScalar(AMAH);
     // Some room to spare, since the test follows one line to the middle of the part.
@@ -507,30 +1082,19 @@ function screenParts(root: THREE.Object3D, screens: Screens): void {
 const CELLS = [0.016, 0.035, 0.065, 0.088, 0.12, 0.24] as const;
 /** How far a copy strays from the first on most of its surface, as a part of its cell. */
 const STRAY = 0.45;
-/** The shadow map cannot hold detail finer than this, in metres. */
-const SHADOW_CELL = 0.088;
-
-/**
- * How a batch saves detail. `far` are plainer shapes, each from a distance in metres, and `shadow` is the shape that throws
- * the shadow of all of them. `patch` is the side in amos of the parts that choose for themselves.
- */
-interface Plan { far?: readonly { shape: THREE.BufferGeometry; from: number }[]; shadow?: THREE.BufferGeometry; patch?: number }
-const plans = new WeakMap<THREE.Mesh, Plan>();
+/** The shadow map cannot hold detail finer than this, in metres. In the shadow of a long part the eye misses more than that. */
+const SHADOW_CELL = { least: 0.088, most: 0.26, ofLength: 0.045 } as const;
 
 /** Throws a shadow and is not in the picture. */
 const PROXY = new THREE.MeshBasicMaterial({ name: 'era-shadow', colorWrite: false, depthWrite: false });
 /** The same for curtains and sheets, which have no back of their own. */
 const PROXY_SHEET = new THREE.MeshBasicMaterial({ name: 'era-sheet-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 
-/** Throws the shadow of `shape` from each of the places, in the stead of `like`. It leaves the picture itself before anything is drawn. */
-function shadowOf(shape: THREE.BufferGeometry, places: readonly THREE.Matrix4[] | THREE.InstancedBufferAttribute, like?: THREE.Mesh): THREE.InstancedMesh {
-  const shared = places instanceof THREE.InstancedBufferAttribute;
-  const count = shared ? places.count : places.length;
-  const sheet = like && [like.material].flat().some(({ side }) => side === THREE.DoubleSide);
-  const caster = new THREE.InstancedMesh(shape, sheet ? PROXY_SHEET : PROXY, shared ? 0 : count);
-  if (shared) caster.instanceMatrix = places;
-  else places.forEach((m, i) => caster.setMatrixAt(i, m));
-  caster.count = count;
+/** Throws the shadow of `shape` from each of the places. It leaves the picture itself before anything is drawn. */
+function shadowOf(shape: THREE.BufferGeometry, places: readonly THREE.Matrix4[], sheet = false): THREE.InstancedMesh {
+  const count = places.length;
+  const caster = new THREE.InstancedMesh(shape, sheet ? PROXY_SHEET : PROXY, count);
+  places.forEach((m, i) => caster.setMatrixAt(i, m));
   caster.computeBoundingSphere();
   caster.name = 'era-shadow';
   caster.castShadow = true;
@@ -540,6 +1104,237 @@ function shadowOf(shape: THREE.BufferGeometry, places: readonly THREE.Matrix4[] 
   caster.onBeforeRender = () => { caster.count = 0; };
   caster.onAfterRender = () => { caster.count = count; };
   return caster;
+}
+
+const IN_AMOS = new THREE.Matrix4().makeScale(AMAH, AMAH, AMAH);
+/** What throws a shadow is at least this long and this wide, in metres. Less would be about one texel of the shadow map. */
+const CASTS = { long: 0.35, wide: 0.15 } as const;
+
+/**
+ * The shadows of all that stands still in an era. A mesh that casts its own shadow is drawn once more for it, so all
+ * of them share a few plain meshes, which are in the shadow map and nowhere else.
+ */
+class Shade {
+  private readonly parts: { shape: THREE.BufferGeometry; place: THREE.Matrix4; sheet: boolean; box: THREE.Box3 }[] = [];
+
+  /** `place` takes the shape to metres. A `sheet` is open, and throws its shadow from both sides. */
+  add(shape: THREE.BufferGeometry, place: THREE.Matrix4, sheet = false): void {
+    if (!shape.boundingBox) shape.computeBoundingBox();
+    const size = shape.boundingBox!.getSize(new THREE.Vector3()).multiply(new THREE.Vector3().setFromMatrixScale(place));
+    const [, wide, long] = size.toArray().sort((a, b) => a - b) as V3;
+    if (long < CASTS.long || wide < CASTS.wide) return;
+    const box = shape.boundingBox!.clone().applyMatrix4(place);
+    // The ground of a court throws none.
+    if (box.max.y < 0.1) return;
+    const cell = clamp(long * SHADOW_CELL.ofLength, SHADOW_CELL.least, SHADOW_CELL.most);
+    this.parts.push({ shape: trianglesOf(shape) > 40 ? simplifyGeometry(shape, cell / place.getMaxScaleOnAxis()) : shape, place, sheet, box });
+  }
+
+  /** `house` sets apart what only the sun in the doorway can reach. */
+  finish(into: THREE.Object3D, house: Screens | null): void {
+    const corner = new THREE.Vector3();
+    for (const sheet of [false, true]) for (const indoors of [false, true]) {
+      const parts = this.parts.filter((part) => part.sheet === sheet && (house !== null && withinScreens(part.box, house)) === indoors);
+      const corners = new Float32Array(parts.reduce((sum, { shape }) => sum + trianglesOf(shape) * 9, 0));
+      if (!corners.length) continue;
+      let at = 0;
+      for (const { shape: { index, attributes: { position } }, place } of parts) {
+        const count = index?.count ?? position!.count;
+        // A mirrored part would turn its faces inside out.
+        const mirrored = place.determinant() < 0;
+        for (let i = 0; i < count; i++) {
+          const from = mirrored ? i + 2 - 2 * (i % 3) : i;
+          corner.fromBufferAttribute(position!, index ? index.getX(from) : from).applyMatrix4(place).toArray(corners, at);
+          at += 3;
+        }
+      }
+      into.add(shadowOf(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(corners, 3)), [new THREE.Matrix4()], sheet));
+    }
+    this.parts.length = 0;
+  }
+}
+
+/** High walls round a court, in amos: its sides, the tops of its walls, and the gates in them that stand open. */
+interface Court { x0: number; x1: number; half: number; tops: { w: number; e: number; n: number; s: number }; gates: readonly { x: number; z: number; half: number }[] }
+
+/** Whether the walls of the court round the eye hide a thing outside: the line to its highest point meets a wall, and no open gate. */
+function hiddenBy(courts: readonly Court[], from: THREE.Vector3, { center, radius }: THREE.Sphere): boolean {
+  const court = courts.find(({ x0, x1, half }) => from.x > x0 && from.x < x1 && Math.abs(from.z) < half);
+  if (!court) return false;
+  const { x0, x1, half, tops, gates } = court;
+  const [dx, dz] = [center.x - from.x, center.z - from.z];
+  const [toX, toZ] = [((dx > 0 ? x1 : x0) - from.x) / dx, ((dz > 0 ? half : -half) - from.z) / dz];
+  const t = Math.min(toX, toZ);
+  if (!(t > 0 && t < 1)) return false;
+  const top = toX < toZ ? (dx > 0 ? tops.e : tops.w) : (dz > 0 ? tops.s : tops.n);
+  if (from.y + (center.y + radius - from.y) * t > top) return false;
+  const [x, z] = [from.x + dx * t, from.z + dz * t];
+  return !gates.some((gate) => Math.hypot(x - gate.x, z - gate.z) < gate.half + radius * t);
+}
+
+/** A shape for each material of a thing, from this distance in metres on. */
+interface Version { from: number; parts: readonly (readonly [THREE.Material, THREE.BufferGeometry])[] }
+
+/** Numbers that each of the things brings along: its `color`, or an attribute that its material reads. */
+interface Trait { name: string; size: number; values: Float32Array }
+
+const eye = new THREE.Vector3();
+const sight = new THREE.Frustum();
+const toSight = new THREE.Matrix4();
+const toFlock = new THREE.Matrix4();
+
+/**
+ * Equal things in many places. Each picks its own version by its distance, and whatever is out of the picture is left
+ * out. All that show the same version are one draw for each material, however far apart they stand.
+ * With `cluster`, neighbours within cells of that side choose together, for things in very great numbers.
+ */
+class Flock extends THREE.LOD {
+  private readonly clusters: { ball: THREE.Sphere; start: number; count: number }[] = [];
+  private readonly tiers: { from: number; batches: THREE.InstancedMesh[]; lots: { to: THREE.InstancedBufferAttribute; values: Float32Array }[] }[];
+  private readonly shown: Int8Array;
+  /** The walls that may stand between the eye and some of them. */
+  courts: readonly Court[] = [];
+
+  constructor(name: string, places: readonly THREE.Matrix4[], versions: readonly Version[], cluster = 0, traits: readonly Trait[] = []) {
+    super();
+    this.name = name;
+    const cells = new Map<string, number[]>();
+    places.forEach(({ elements: e }, i) => {
+      const key = cluster ? [e[12]!, e[13]!, e[14]!].map((u) => Math.floor(u / cluster)).join() : `${i}`;
+      const cell = cells.get(key);
+      if (cell) cell.push(i);
+      else cells.set(key, [i]);
+    });
+    const order = [...cells.values()].flat();
+
+    const reach = new THREE.Sphere().makeEmpty();
+    for (const [, geo] of versions[0]!.parts) {
+      geo.computeBoundingSphere();
+      reach.union(geo.boundingSphere!);
+    }
+    let start = 0;
+    for (const cell of cells.values()) {
+      const ball = new THREE.Sphere().makeEmpty();
+      for (const i of cell) ball.union(reach.clone().applyMatrix4(places[i]!));
+      this.clusters.push({ ball, start, count: cell.length });
+      start += cell.length;
+    }
+    this.shown = new Int8Array(this.clusters.length).fill(-2);
+
+    const stands = new Float32Array(places.length * 16);
+    order.forEach((i, n) => places[i]!.toArray(stands, n * 16));
+    const brought = traits.map(({ name: trait, size, values }) => {
+      const sorted = new Float32Array(values.length);
+      order.forEach((i, n) => sorted.set(values.subarray(i * size, (i + 1) * size), n * size));
+      return { trait, size, values: sorted };
+    });
+
+    /** A batch of everything, in the box of which the copies for each distance stand too. */
+    const all = (geo: THREE.BufferGeometry, mat: THREE.Material): THREE.InstancedMesh => {
+      const mesh = new THREE.InstancedMesh(geo, mat, 0);
+      mesh.instanceMatrix = new THREE.InstancedBufferAttribute(stands, 16);
+      mesh.count = places.length;
+      mesh.name = name;
+      mesh.receiveShadow = true;
+      return mesh;
+    };
+    // What an export takes. It is never drawn.
+    const whole = new THREE.Group().add(...versions[0]!.parts.map(([mat, geo]) => {
+      const mesh = all(geo, mat);
+      const color = brought.find(({ trait }) => trait === 'color');
+      if (color) mesh.instanceColor = new THREE.InstancedBufferAttribute(color.values, color.size);
+      return mesh;
+    }));
+    whole.visible = false;
+    this.addLevel(whole, 0);
+
+    this.tiers = versions.map(({ from, parts }) => {
+      const lots = [{ trait: '', size: 16, values: stands }, ...brought].map(({ trait, size, values }) => {
+        const to = new THREE.InstancedBufferAttribute(new Float32Array(values.length), size);
+        to.setUsage(THREE.DynamicDrawUsage);
+        return { trait, to, values };
+      });
+      const extra = lots.filter(({ trait }) => trait && trait !== 'color');
+      const batches = parts.map(([mat, geo]) => {
+        let shape = geo;
+        if (extra.length) {
+          // Its own list of attributes, since the traits of this batch go there.
+          shape = new THREE.BufferGeometry().setIndex(geo.index);
+          for (const [key, attribute] of Object.entries(geo.attributes)) shape.setAttribute(key, attribute);
+          for (const { trait, to } of extra) shape.setAttribute(trait, to);
+        }
+        const mesh = all(shape, mat);
+        mesh.computeBoundingBox();
+        mesh.computeBoundingSphere();
+        // These hold for all places, whichever of them are on this version now.
+        mesh.computeBoundingBox = mesh.computeBoundingSphere = () => undefined;
+        mesh.instanceMatrix = lots[0]!.to;
+        mesh.instanceColor = lots.find(({ trait }) => trait === 'color')?.to ?? null;
+        mesh.count = 0;
+        mesh.frustumCulled = false;
+        return mesh;
+      });
+      const level = new THREE.Group();
+      if (batches.length) level.add(...batches); // beyond the last distance there may be nothing to draw
+      this.addLevel(level, from);
+      return { from, batches, lots };
+    });
+  }
+
+  override update(camera: THREE.Camera): void {
+    const { clusters, tiers, shown, courts, matrixWorld } = this;
+    eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(toFlock.copy(matrixWorld).invert());
+    toSight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(matrixWorld);
+    sight.setFromProjectionMatrix(toSight, camera.coordinateSystem, camera.reversedDepth);
+    const unit = matrixWorld.getMaxScaleOnAxis();
+    let changed = false;
+    for (let i = 0; i < clusters.length; i++) {
+      const { ball } = clusters[i]!;
+      let tier = -1;
+      if (sight.intersectsSphere(ball) && !hiddenBy(courts, eye, ball)) {
+        const distance = (eye.distanceTo(ball.center) - ball.radius) * unit;
+        tier = 0;
+        while (tier + 1 < tiers.length && distance >= tiers[tier + 1]!.from) tier++;
+      }
+      if (shown[i] === tier) continue;
+      shown[i] = tier;
+      changed = true;
+    }
+    if (!changed) return;
+    for (let k = 0; k < tiers.length; k++) {
+      const { batches, lots } = tiers[k]!;
+      let n = 0;
+      for (let i = 0; i < clusters.length; i++) {
+        if (shown[i] !== k) continue;
+        const { start, count } = clusters[i]!;
+        for (const { to, values } of lots) to.array.set(values.subarray(start * to.itemSize, (start + count) * to.itemSize), n * to.itemSize);
+        n += count;
+      }
+      if (n) for (const { to } of lots) to.needsUpdate = true;
+      for (const mesh of batches) mesh.count = n;
+      this.levels[k + 1]!.object.visible = n > 0;
+    }
+  }
+}
+
+/** Cells in metres for the plainer versions of a flock. They are fewer than for a single thing, since each version in use is a draw. */
+const FLOCK_CELLS = [0.035, 0.088, 0.24] as const;
+
+/** A thing and its plainer versions. `unit` is the length of its own unit in metres, and `count` is how many there are. */
+function versionsOf(parts: Version['parts'], count: number, unit: number, cells: readonly number[] = FLOCK_CELLS): Version[] {
+  const sum = (list: Version['parts']): number => list.reduce((n, [, geo]) => n + trianglesOf(geo), 0);
+  const versions: Version[] = [{ from: 0, parts }];
+  let last = sum(parts);
+  if (last * count < RICH || !parts.every(([mat]) => (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial)) return versions;
+  for (const cell of cells) {
+    if (last * count < 900) break;
+    const plain = parts.map(([mat, geo]) => [mat, simplifyGeometry(geo, cell / unit)] as const).filter(([, geo]) => trianglesOf(geo) > 0);
+    const triangles = sum(plain);
+    if (!triangles || triangles > last * 0.6) continue;
+    versions.push({ from: (cell * STRAY) / PIXEL, parts: plain });
+    last = triangles;
+  }
+  return versions;
 }
 
 const mid3 = (a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 => a.clone().add(b).multiplyScalar(0.5);
@@ -567,32 +1362,9 @@ function reshaped(from: THREE.Mesh, shape: THREE.BufferGeometry): THREE.Mesh {
   return to;
 }
 
-/** The instances of a batch by the part of the ground on which they stand. */
-function patchesOf(mesh: THREE.InstancedMesh, side: number): THREE.InstancedMesh[] {
-  const places = new Map<string, THREE.Matrix4[]>();
-  for (let i = 0; i < mesh.count; i++) {
-    const m = new THREE.Matrix4();
-    mesh.getMatrixAt(i, m);
-    const key = `${Math.floor(m.elements[12]! / side)},${Math.floor(m.elements[14]! / side)}`;
-    const list = places.get(key);
-    if (list) list.push(m);
-    else places.set(key, [m]);
-  }
-  return [...places.values()].map((list) => {
-    const part = new THREE.InstancedMesh(mesh.geometry, mesh.material, list.length);
-    list.forEach((m, i) => part.setMatrixAt(i, m));
-    part.computeBoundingSphere();
-    part.name = mesh.name;
-    part.castShadow = mesh.castShadow;
-    part.receiveShadow = mesh.receiveShadow;
-    return part;
-  });
-}
-
 /**
- * Give every rich mesh below `root` coarser copies for a distance, at which they stray by less than a pixel. Where the
- * fine one throws a shadow, a coarse one does it instead. With `screens`, whatever stands in the house can be left out too.
- * Parts that have their levels already stay as they are.
+ * Give every rich mesh below `root` coarser copies for a distance, at which they stray by less than a pixel. With `screens`,
+ * whatever stands in the house can be left out too. Parts that have their levels already stay as they are.
  */
 function lighten(root: THREE.Object3D, screens: Screens | null): void {
   root.updateWorldMatrix(true, true);
@@ -609,12 +1381,10 @@ function lighten(root: THREE.Object3D, screens: Screens | null): void {
     const count = many.isInstancedMesh ? many.count : 1;
     const { geometry } = mesh;
     const material = mesh.material as THREE.MeshStandardMaterial;
-    const { far, shadow, patch } = plans.get(mesh) ?? {};
-    const plainest = Math.round(trianglesOf(geometry) * count);
-    const copies: { shape: THREE.BufferGeometry; cell: number; from: number }[] = [];
-    if (far) copies.push(...far.map((copy) => ({ ...copy, cell: SHADOW_CELL })));
-    // Attributes of the instances have no place in a copy.
-    else if (plainest >= 2400 && material.isMeshStandardMaterial && !Object.values(geometry.attributes).some((a) => (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute)) {
+    const copies: { shape: THREE.BufferGeometry; from: number }[] = [];
+    // Plain parts all over the mount are near the eye wherever it is. And attributes of the instances have no place in a copy.
+    if (!(mesh instanceof Merged) && trianglesOf(geometry) * count >= RICH && material.isMeshStandardMaterial
+      && !Object.values(geometry.attributes).some((a) => (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute)) {
       const size = new THREE.Vector3();
       let unit = 1;
       if (many.isInstancedMesh) {
@@ -630,7 +1400,7 @@ function lighten(root: THREE.Object3D, screens: Screens | null): void {
         const shape = simplifyGeometry(geometry, cell / unit);
         if (trianglesOf(shape) > last * 0.66) continue;
         last = trianglesOf(shape);
-        if (last) copies.push({ shape, cell, from: (cell * STRAY) / PIXEL });
+        if (last) copies.push({ shape, from: (cell * STRAY) / (marksOf(mesh).pixel ?? PIXEL) });
       }
     }
     const inRooms = screens && !(screens.windows && mesh.name.startsWith('era-')) && withinScreens(box.setFromObject(mesh), screens);
@@ -638,47 +1408,23 @@ function lighten(root: THREE.Object3D, screens: Screens | null): void {
 
     const parent = mesh.parent!;
     const at = parent.children.indexOf(mesh);
-    const casts = mesh.castShadow;
-    const heavy = shadow ?? (copies.find(({ cell }) => cell >= SHADOW_CELL) ?? copies.at(-1))?.shape;
-    /** One batch at its finest or at copy `n`, with the shape that throws its shadow. */
-    const version = (whole: THREE.Mesh, n: number): THREE.Object3D => {
-      const own = n < 0 ? whole : reshaped(whole, copies[n]!.shape);
-      const shown = n < 0 ? geometry : copies[n]!.shape;
-      if (!casts || !heavy || (trianglesOf(shown) - trianglesOf(heavy)) * count < 1500) return own;
-      const caster = shadowOf(heavy, (whole as THREE.InstancedMesh).isInstancedMesh ? (whole as THREE.InstancedMesh).instanceMatrix : [new THREE.Matrix4()], whole);
-      caster.position.copy(whole.position);
-      caster.quaternion.copy(whole.quaternion);
-      caster.scale.copy(whole.scale);
-      own.castShadow = false;
-      return new THREE.Group().add(own, caster);
-    };
-    const levels = (whole: THREE.Mesh): Detail => {
-      const lod = new Detail();
-      // The copies come first, since the fine one gives up its shadow.
-      const coarse = copies.map((_, n) => version(whole, n));
-      lod.addLevel(version(whole, -1), 0);
-      coarse.forEach((copy, n) => lod.addLevel(copy, copies[n]!.from));
-      return lod;
-    };
-    let lod: Detail;
-    if (patch && many.isInstancedMesh && copies.length) {
-      lod = new Detail();
-      lod.addLevel(new THREE.Group().add(...patchesOf(many, patch).map(levels)), 0);
-      lod.addLevel(version(mesh, copies.length - 1), copies.at(-1)!.from);
-      parent.remove(mesh);
-    } else lod = levels(mesh);
+    const lod = new Detail();
     lod.name = mesh.name;
     const { sourceId } = marksOf(mesh);
-    if (sourceId) lod.userData.sourceId = sourceId;
+    // A merged mesh finds its own entry, which a tag above it would hide where there is none.
+    if (sourceId && !(mesh instanceof Merged)) lod.userData.sourceId = sourceId;
+    const plain = copies.map(({ shape }) => reshaped(mesh, shape));
+    lod.addLevel(mesh, 0);
+    plain.forEach((copy, n) => lod.addLevel(copy, copies[n]!.from));
     parent.add(lod);
     // In the place of the mesh, so that the order of drawing stays.
     parent.children.splice(at, 0, parent.children.pop()!);
   }
 }
 
-/** Whether a box in metres lies in the house. */
-function withinScreens({ min, max }: THREE.Box3, { x0, x1, half, top }: Screens): boolean {
-  return min.x > x0 * AMAH && max.x < x1 * AMAH && min.z > -half * AMAH && max.z < half * AMAH && max.y < top * AMAH;
+/** Whether a box lies in the house. It is in metres, or `unit` is the length of an amah in its own measure. */
+function withinScreens({ min, max }: THREE.Box3, { x0, x1, half, top }: Screens, unit = AMAH): boolean {
+  return min.x > x0 * unit && max.x < x1 * unit && min.z > -half * unit && max.z < half * unit && max.y < top * unit;
 }
 
 /** A copy of a part with all its detail levels. The camera distance picks the level, at which its error is below a pixel. */
@@ -712,6 +1458,12 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
         lod.addLevel(between, (cell * STRAY) / PIXEL);
       }
     });
+    // Such a copy can be plainer than the next version of the Third model, which then has no use here.
+    for (let n = 1; n < lod.levels.length;) {
+      const count = (k: number): number => trianglesOf((lod.levels[k]!.object as THREE.Mesh).geometry);
+      if (count(n) < count(n - 1)) n++;
+      else lod.remove(lod.levels.splice(n, 1)[0]!.object);
+    }
     // The Third model is seen from nearer. Small things in great numbers, such as the grapes of the vine, get a last plain shape.
     const last = from.children.at(-1) as THREE.InstancedMesh;
     if (last.isInstancedMesh && trianglesOf(last.geometry) * last.count > 4000) {
@@ -724,19 +1476,6 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
         plain.position.copy(centre).negate();
         lod.addLevel(plain, Math.max(50, (detailErrors.at(-1)! * scale) / PIXEL + 1));
       }
-    }
-    // As in `lighten`, a plainer level throws the shadow of the rich ones.
-    const caster = lod.levels.find(({ distance }) => distance >= (SHADOW_CELL * STRAY) / PIXEL)?.object as THREE.InstancedMesh | undefined;
-    if (caster) for (const level of lod.levels) {
-      const own = level.object as THREE.InstancedMesh;
-      const spared = (trianglesOf(own.geometry) - trianglesOf(caster.geometry)) * (own.isInstancedMesh ? own.count : 1);
-      if (own === caster || !own.castShadow || spared < 1500) continue;
-      const shadow = shadowOf(caster.geometry, caster.isInstancedMesh ? caster.instanceMatrix : [new THREE.Matrix4()], own);
-      shadow.position.copy(own.position);
-      own.castShadow = false;
-      level.object = new THREE.Group();
-      lod.remove(own);
-      lod.add(level.object.add(own, shadow));
     }
     to = lod;
   } else {
@@ -766,7 +1505,7 @@ function settleCaster(mesh: THREE.Mesh): void {
 /** Beyond these distances in metres a man is less than 57, 35 and 22 pixels tall, and the corners of his body merge in these cells. */
 const DISTANT_MEN = [{ from: 34, cell: 0.025 }, { from: 58, cell: 0.05 }, { from: 92, cell: 0.1 }] as const;
 const distantMen = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
-/** What throws the shadow of a man at that distance: a robe, shoulders and a head, 1.75 m high. */
+/** What throws the shadow of a man from afar: a robe, shoulders and a head, 1.75 m high. */
 const MAN_SHADOW = new THREE.LatheGeometry([[0.27, 0], [0.2, 1.0], [0.25, 1.36], [0.1, 1.5], [0.11, 1.72], [0, 1.75]].map(([r, h]) => new THREE.Vector2(r, h)), 6);
 
 /** The body of a man for a great distance. The pointer finds one garment on all of it. */
@@ -793,12 +1532,56 @@ function distantMan(geometry: THREE.BufferGeometry, cell: number): THREE.BufferG
   return shape;
 }
 
+/** Nearer than this, in metres, a man throws the shadow of his own body and his own gesture. */
+const OWN_SHADOW = 9;
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** The shadows of all men who are further away than that, in one draw. */
+class Crowd {
+  private readonly places: THREE.Matrix4[] = [];
+  private caster: THREE.InstancedMesh | null = null;
+
+  /** He stands in his place now. Returns his number. */
+  join(man: THREE.Object3D): number {
+    man.updateMatrix();
+    return this.places.push(man.matrix.clone()) - 1;
+  }
+
+  /** Whether the man with this number throws his own shadow. */
+  release(i: number, own: boolean): void {
+    if (!this.caster) return;
+    this.caster.setMatrixAt(i, own ? NOWHERE : this.places[i]!);
+    this.caster.instanceMatrix.needsUpdate = true;
+  }
+
+  finish(into: THREE.Object3D): void {
+    if (this.places.length) into.add(this.caster = shadowOf(MAN_SHADOW, this.places));
+  }
+}
+
+/** The body of one man of the crowd, with its versions for each distance. */
+class Man extends THREE.LOD {
+  private own = false;
+  place = -1;
+
+  constructor(private readonly crowd: Crowd) { super(); }
+
+  override update(camera: THREE.Camera): void {
+    super.update(camera);
+    const own = this.levels[this.getCurrentLevel()]!.distance < OWN_SHADOW;
+    if (own === this.own || this.place < 0) return;
+    this.own = own;
+    this.crowd.release(this.place, own);
+  }
+}
+
 /** A copied man, with the joints that follow those of the man he was copied from. */
-interface Double { group: THREE.Group; joints: readonly (readonly [from: THREE.Object3D, to: THREE.Object3D])[] }
+interface Double { group: THREE.Group; body: Man | null; joints: readonly (readonly [from: THREE.Object3D, to: THREE.Object3D])[] }
 
 /** A second man with the same body, garments and gestures. Only his joints are new. */
-function copyFigure(from: THREE.Object3D): Double {
+function copyFigure(from: THREE.Object3D, crowd: Crowd): Double {
   const group = new THREE.Group();
+  let man: Man | null = null;
   group.name = from.name;
   group.scale.copy(from.scale);
   Object.assign(group.userData, from.userData);
@@ -847,9 +1630,21 @@ function copyFigure(from: THREE.Object3D): Double {
   for (const child of from.children) {
     const body = child as THREE.LOD;
     if (!body.isLOD) continue;
-    const lod = new THREE.LOD();
+    const lod = man = new Man(crowd);
     lod.name = body.name;
-    for (const { object, distance } of body.levels) lod.addLevel(copyLevel(object), distance);
+    for (const { object, distance } of body.levels) {
+      const level = copyLevel(object);
+      // From here on the crowd throws his shadow.
+      if (distance >= OWN_SHADOW) {
+        const casters: THREE.Object3D[] = [];
+        level.traverse((o) => {
+          o.castShadow = false;
+          if ((o as THREE.Mesh).material === CASTER) casters.push(o);
+        });
+        for (const caster of casters) caster.removeFromParent();
+      }
+      lod.addLevel(level, distance);
+    }
     // The Third model has no people as far from the eye as these.
     for (const { from: distance, cell } of DISTANT_MEN) {
       const far = copyLevel(body.levels.at(-1)!.object);
@@ -858,11 +1653,11 @@ function copyFigure(from: THREE.Object3D): Double {
         o.geometry = distantMan(o.geometry, cell);
         o.castShadow = false;
       });
-      lod.addLevel(new THREE.Group().add(far, shadowOf(MAN_SHADOW, [new THREE.Matrix4()])), distance);
+      lod.addLevel(far, distance);
     }
     group.add(lod);
   }
-  return { group, joints: [...twin] };
+  return { group, body: man, joints: [...twin] };
 }
 
 /** What the eras borrow: materials, the parts of the Third model, and its people. */
@@ -929,6 +1724,8 @@ const roundBranch: BranchPath = ({ start, end }) => new RoundBranch(start, end);
 
 interface BuiltEra {
   group: THREE.Group;
+  /** The part of `group` that takes the place of the hills of Yerushalayim, if the era was elsewhere. */
+  land: THREE.Object3D | null;
   update: (elapsed: number) => void;
   setAtmosphere: (state: AtmosphereState) => void;
   applyShittah: (options: ShittahOptions) => void;
@@ -1006,11 +1803,26 @@ function flameBatch(flames: readonly Flame[]): AnimatedEffect {
 /** Where a copy stands, in amos: the point that its anchor comes to. */
 interface Spot { at: V3; yaw?: number }
 
+/** A part of an era: its group in metres, its solids in amos, which are scaled when the era is finished, and the shadows of both. */
+interface Site { readonly group: THREE.Group; readonly solids: THREE.Group; readonly kit: Kit; readonly shade: Shade }
+
+function siteOf(name: string): Site {
+  const [group, solids] = [new THREE.Group(), new THREE.Group()];
+  group.name = name;
+  solids.name = `${name} solids`;
+  group.add(solids);
+  return { group, solids, kit: new Kit(solids), shade: new Shade() };
+}
+
+/** West of this, in amos, lies the Kodesh HaKodashim of each era. */
+const DEVIR = -119.5;
+
 class Workshop {
-  readonly group = new THREE.Group();
-  /** Geometry in amos. Scaled by AMAH when the era is finished. */
-  readonly solids = new THREE.Group();
-  readonly kit: Kit;
+  private readonly home: Site;
+  /** The country round the sanctuary, for an era that was not in Yerushalayim. */
+  private land: Site | null = null;
+  /** Where things are added now. */
+  private site: Site;
   readonly m: Mats;
   kohenGadol: THREE.Group | null = null;
   private readonly effects: AnimatedEffect[] = [];
@@ -1024,14 +1836,28 @@ class Workshop {
   private pool: AnimatedMaterial<THREE.MeshPhysicalMaterial> | null = null;
   /** The walls and curtains of the House, where they spare detail on what they hide. */
   screens: Screens | null = null;
+  /** The walls of the courts, for the batches that are added after them. */
+  courts: readonly Court[] = [];
+  private readonly crowd = new Crowd();
 
   constructor(readonly store: Store, name: string) {
     this.m = store.m;
-    this.group.name = name;
-    this.solids.name = `${name} solids`;
+    this.home = this.site = siteOf(name);
     this.straight.name = 'era_menorah_straight';
-    this.group.add(this.solids, this.straight);
-    this.kit = new Kit(this.solids);
+    this.group.add(this.straight);
+  }
+
+  get group(): THREE.Group { return this.site.group; }
+  get solids(): THREE.Group { return this.site.solids; }
+  get kit(): Kit { return this.site.kit; }
+  private get shade(): Shade { return this.site.shade; }
+
+  /** What `build` adds belongs to another country, which takes the place of the hills of Yerushalayim. */
+  abroad(build: () => void): void {
+    const here = this.site;
+    this.site = this.land ??= siteOf(`land of ${this.home.group.name}`);
+    build();
+    this.site = here;
   }
 
   /** Link everything that `build` adds to one entry of `data/sources.ts`. */
@@ -1075,8 +1901,43 @@ class Workshop {
     effect.object.traverse((o) => { if (isMesh(o) && !(o.material as THREE.Material).transparent) solids.push(tagSource(o, source)); });
     if (!solids.length) return;
     // A plain heap throws the shadow of the wood, the ash and the coals.
-    for (const solid of solids) solid.castShadow = false;
-    solids[0]!.parent!.add(shadowOf(new THREE.CylinderGeometry(0.55, 0.75, 0.9, 10).translate(0, 0.45, 0), [new THREE.Matrix4()]));
+    for (const solid of solids) {
+      solid.castShadow = false;
+      // Black wood and grey ash behind flames: the eye does not rest on one log.
+      marksOf(solid).pixel = ROW_PIXEL;
+    }
+    this.cast([new THREE.CylinderGeometry(0.55 * radius, 0.75 * radius, 0.9 * radius, 10).translate(0, 0.45 * radius, 0)], [mx(p)]);
+  }
+
+  /** These shapes throw their shadows from each of the places, all in amos. */
+  cast(shapes: readonly THREE.BufferGeometry[], places: readonly THREE.Matrix4[], sheet = false): void {
+    for (const shape of shapes) for (const place of places) this.shade.add(shape, IN_AMOS.clone().multiply(place), sheet);
+  }
+
+  /**
+   * The copies give their shadows to the others of the era, from a version that is as fine as the shadow map.
+   * Those in the `dark` throw none: the sun does not come behind the Paroches.
+   */
+  private castCopies(root: THREE.Object3D, dark: boolean): void {
+    root.updateWorldMatrix(true, true);
+    const cast = (mesh: THREE.Mesh): void => {
+      const sheet = [mesh.material].flat().some(({ side }) => side === THREE.DoubleSide);
+      const many = mesh as THREE.InstancedMesh;
+      const places = many.isInstancedMesh ? range(many.count).map((i) => {
+        const m = new THREE.Matrix4();
+        many.getMatrixAt(i, m);
+        return m.premultiply(mesh.matrixWorld);
+      }) : [mesh.matrixWorld.clone()];
+      for (const place of places) this.shade.add(mesh.geometry, place, sheet);
+    };
+    const visit = (o: THREE.Object3D): void => {
+      const lod = o as THREE.LOD;
+      const versions = lod.isLOD ? lod.levels.map(({ object }) => object as THREE.Mesh) : isMesh(o) ? [o] : [];
+      if (versions[0]?.castShadow && !dark) cast(versions[lod.isLOD ? Math.max(0, lod.levels.findIndex(({ distance }) => distance >= (SHADOW_CELL.least * STRAY) / PIXEL)) : 0]!);
+      for (const version of versions) version.castShadow = false;
+      if (!lod.isLOD) o.children.forEach(visit);
+    };
+    visit(root);
   }
 
   /** One shared water surface for every basin of the era. */
@@ -1114,47 +1975,70 @@ class Workshop {
       stand.add(copy);
     }
     into.add(stand);
+    this.castCopies(stand, at[0] < DEVIR);
     return stand;
   }
 
   /**
-   * One copy for each spot, drawn together in pairs. Each pair picks its level of detail by its distance, and the
-   * finest is the coarsest with an error of at most `error` metres. They stand in a closed room and throw no sunlit shadows.
+   * One copy for each spot. Each picks its level of detail by its own distance, and the finest is the coarsest with an
+   * error of at most `error` metres. They stand in a closed room and throw no shadows. Broad things, such as tables, keep
+   * their outline when their corners merge, so with `broad` they have plainer versions than the Third model.
    */
-  row(parts: readonly THREE.Object3D[], anchor: V3, spots: readonly Spot[], error: number, source: string, into = this.group): void {
+  row(parts: readonly THREE.Object3D[], anchor: V3, spots: readonly Spot[], error: number, source: string, into = this.group, broad = false): void {
     const toOrigin = new THREE.Matrix4().makeTranslation(-anchor[0] * AMAH, -anchor[1] * AMAH, -anchor[2] * AMAH);
     const places = spots.map(({ at, yaw = 0 }) => mx([at[0] * AMAH, at[1] * AMAH, at[2] * AMAH], [0, yaw, 0]));
-    const runs = range(Math.ceil(places.length / 2)).map((i) => places.slice(i * 2, i * 2 + 2));
-    const draw = (mesh: THREE.Mesh, run: readonly THREE.Matrix4[]): THREE.InstancedMesh => {
-      const own = toOrigin.clone().multiply(mesh.matrixWorld);
-      const many = new THREE.InstancedMesh(mesh.geometry, mesh.material, run.length);
-      run.forEach((place, i) => many.setMatrixAt(i, place.clone().multiply(own)));
-      many.computeBoundingSphere();
-      many.name = `row: ${mesh.name}`;
-      many.receiveShadow = true;
-      return tagSource(many, source);
-    };
-    const visit = (part: THREE.Object3D): void => {
-      const { detailErrors, shadowOnly } = marksOf(part);
-      if (shadowOnly) return;
-      if (detailErrors) {
-        let finest = 0;
-        while (finest + 1 < detailErrors.length && detailErrors[finest + 1]! <= error) finest++;
-        for (const run of runs) {
-          const lod = new Detail();
-          lod.name = `row: ${part.name}`;
-          for (let i = finest; i < detailErrors.length; i++) lod.addLevel(draw(part.children[i] as THREE.Mesh, run), i === finest ? 0 : detailErrors[i]! / ROW_PIXEL);
-          into.add(lod);
+    for (const part of parts) part.updateWorldMatrix(true, true);
+    /** All parts of one material in one shape, none with a greater error than this unless it has nothing finer. */
+    const version = (limit: number): Version['parts'] => {
+      const shapes = new Map<THREE.Material, THREE.BufferGeometry[]>();
+      const take = (mesh: THREE.Mesh): void => {
+        const many = mesh as THREE.InstancedMesh;
+        const own = toOrigin.clone().multiply(mesh.matrixWorld);
+        for (let i = 0; i < (many.isInstancedMesh ? many.count : 1); i++) {
+          const place = new THREE.Matrix4();
+          if (many.isInstancedMesh) many.getMatrixAt(i, place);
+          const material = mesh.material as THREE.Material;
+          const shape = new THREE.BufferGeometry();
+          for (const key of ['position', 'normal', 'uv', ...(material.vertexColors ? ['color'] : [])]) shape.setAttribute(key, mesh.geometry.getAttribute(key).clone());
+          shape.setIndex(mesh.geometry.index ?? range(mesh.geometry.getAttribute('position').count));
+          shape.applyMatrix4(place.premultiply(own));
+          const list = shapes.get(material);
+          if (list) list.push(shape);
+          else shapes.set(material, [shape]);
         }
-        return;
-      }
-      if (isMesh(part)) into.add(draw(part, places));
-      part.children.forEach(visit);
+      };
+      const visit = (part: THREE.Object3D): void => {
+        const { detailErrors, shadowOnly } = marksOf(part);
+        if (shadowOnly) return;
+        if (detailErrors) {
+          let n = 0;
+          while (n + 1 < detailErrors.length && detailErrors[n + 1]! <= limit) n++;
+          take(part.children[n] as THREE.Mesh);
+          return;
+        }
+        if (isMesh(part)) take(part);
+        part.children.forEach(visit);
+      };
+      parts.forEach(visit);
+      return [...shapes].map(([material, list]) => [material, mergeGeometries(list, false)!] as const);
     };
-    for (const part of parts) {
-      part.updateWorldMatrix(true, true);
-      visit(part);
+    const versions: Version[] = [{ from: 0, parts: version(error) }];
+    const triangles = ({ parts: list }: Version): number => list.reduce((n, [, geo]) => n + trianglesOf(geo), 0);
+    const errors = new Set<number>();
+    for (const part of parts) part.traverse((o) => { for (const each of marksOf(o).detailErrors ?? []) if (each > error) errors.add(each); });
+    const plain = (list: Version['parts'], cell: number): Version['parts'] =>
+      list.map(([material, shape]) => [material, simplifyGeometry(shape, cell)] as const).filter(([, shape]) => trianglesOf(shape) > 0);
+    const offer = (next: Version, most: number): void => {
+      if (next.parts.length && triangles(next) < triangles(versions.at(-1)!) * most) versions.push(next);
+    };
+    if (broad) offer({ from: 4, parts: plain(versions[0]!.parts, (4 * ROW_PIXEL) / STRAY) }, 0.8);
+    for (const limit of [...errors].sort((a, b) => a - b)) {
+      const from = limit / ROW_PIXEL;
+      offer({ from, parts: broad ? plain(version(limit), limit / STRAY) : version(limit) }, 0.7);
     }
+    // The Third model has nothing plainer. From the court they are a few points wide behind the doors.
+    for (const cell of [0.045, 0.11]) offer({ from: Math.max(versions.at(-1)!.from + 2, (cell * STRAY) / PIXEL), parts: plain(versions.at(-1)!.parts, cell) }, 0.7);
+    into.add(tagSource(new Flock(`row: ${parts[0]!.name}`, places, versions), source));
   }
 
   /** Lampstands at these places (the floor under each), with seven flames. `lit` are those whose middle lamp casts light. */
@@ -1190,9 +2074,10 @@ class Workshop {
   person(station: string, at: V3, yaw: number): void {
     const from = this.store.person(station);
     if (!from) return;
-    const { group, joints } = copyFigure(from);
+    const { group, body, joints } = copyFigure(from, this.crowd);
     group.position.set(at[0] * AMAH, at[1] * AMAH, at[2] * AMAH);
     group.rotation.y = yaw;
+    if (body) body.place = this.crowd.join(group);
     this.group.add(group);
     updateFigureBounds(group);
     this.joints.push(...joints);
@@ -1231,8 +2116,13 @@ class Workshop {
   }
 
   finish(): BuiltEra {
-    this.kit.flush();
-    this.solids.scale.setScalar(AMAH);
+    for (const { group, solids, kit, shade } of this.land ? [this.home, this.land] : [this.home]) {
+      kit.flush(shade, this.screens);
+      solids.scale.setScalar(AMAH);
+      shade.finish(group, this.screens);
+    }
+    if (this.land) this.group.add(this.land.group);
+    this.crowd.finish(this.group);
     if (this.flames.length) {
       const lamps = flameBatch(this.flames);
       this.group.add(lamps.object);
@@ -1243,6 +2133,7 @@ class Workshop {
     if (this.screens) screenParts(this.group, this.screens);
     return {
       group: this.group,
+      land: this.land?.group ?? null,
       update: (elapsed) => {
         for (const u of this.updates) u.update(elapsed);
         for (const [from, to] of this.joints) {
@@ -1258,25 +2149,39 @@ class Workshop {
   }
 }
 
-/** Studs, rings and bells below this size, in metres, throw no shadow. It would be less than a texel of the shadow map. */
-const SMALL = 0.35;
+/** How a batch is drawn. */
+interface Plan {
+  /** Plainer shapes, each from a distance in metres. Without them a rich batch makes its own. */
+  far?: readonly { shape: THREE.BufferGeometry; from: number }[];
+  /** What throws the shadow of each, or null for none. Else the plainest shape does. */
+  shadow?: THREE.BufferGeometry | null;
+  /** Cells in metres for the plainer versions that a rich batch makes, if not `FLOCK_CELLS`. */
+  cells?: readonly number[];
+  /** For `Flock`, in amos. */
+  cluster?: number;
+  traits?: readonly Trait[];
+}
 
-/** A matrix-instanced batch, in amos. */
-function batch(w: Workshop, mat: THREE.Material, geo: THREE.BufferGeometry, matrices: readonly THREE.Matrix4[], name: string, plan?: Plan): THREE.InstancedMesh | null {
-  if (!matrices.length) return null;
-  const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
-  matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.computeBoundingSphere();
-  mesh.name = name;
-  if (!geo.boundingBox) geo.computeBoundingBox();
-  const size = geo.boundingBox!.getSize(new THREE.Vector3()).multiply(new THREE.Vector3().setFromMatrixScale(matrices[0]!));
-  mesh.castShadow = Math.max(size.x, size.y, size.z) * AMAH >= SMALL;
-  mesh.receiveShadow = true;
-  if (plan) plans.set(mesh, plan);
-  if (w.kit.source) tagSource(mesh, w.kit.source);
-  w.solids.add(mesh);
-  return mesh;
+/** One piece in many places, in amos, with all its versions. */
+function flock(w: Workshop, name: string, matrices: readonly THREE.Matrix4[], versions: readonly Version[], { shadow, cluster, traits }: Omit<Plan, 'far' | 'cells'> = {}): void {
+  if (!matrices.length) return;
+  const all = new Flock(name, matrices, versions, cluster, traits);
+  all.courts = w.courts;
+  if (w.kit.source) tagSource(all, w.kit.source);
+  w.solids.add(all);
+  if (shadow === null) return;
+  const { parts } = versions.at(-1)!;
+  if (shadow) w.cast([shadow], matrices);
+  else for (const [mat, geo] of parts) if (!mat.transparent) w.cast([geo], matrices, mat.side === THREE.DoubleSide);
+}
+
+/** The length of the unit of a piece, in metres, where it is the largest. */
+const unitOf = (matrices: readonly THREE.Matrix4[]): number => AMAH * matrices.reduce((most, m) => Math.max(most, m.getMaxScaleOnAxis()), 0);
+
+/** A matrix-instanced batch of one material, in amos. */
+function batch(w: Workshop, mat: THREE.Material, geo: THREE.BufferGeometry, matrices: readonly THREE.Matrix4[], name: string, { far, cells, ...plan }: Plan = {}): void {
+  const parts = [[mat, geo]] as const;
+  flock(w, name, matrices, far ? [{ from: 0, parts }, ...far.map(({ shape, from }) => ({ from, parts: [[mat, shape]] as const }))] : versionsOf(parts, matrices.length, unitOf(matrices), cells), plan);
 }
 
 // ---------------------------------------------------------------------------
@@ -1378,25 +2283,29 @@ const farKnop = (r: number): THREE.BufferGeometry => new THREE.OctahedronGeometr
 
 type Assemble = (add: (mat: THREE.Material, geo: THREE.BufferGeometry) => void) => void;
 
-/** A piece made once and shown in many places: one instanced mesh for each material. `far` builds a plainer one, for `from` metres and more. For `patch` see `Plan`. */
-function repeated(w: Workshop, name: string, matrices: readonly THREE.Matrix4[], build: Assemble, far?: { from: number; build: Assemble }, patch?: number): void {
-  const shapes = (assemble: Assemble): Map<THREE.Material, THREE.BufferGeometry> => {
-    const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
-    assemble((mat, geo) => {
-      const tile = mat.userData.tileMeters as readonly [number, number] | undefined;
-      const g = tile ? applyBoxUV(geo, [tile[0] / AMAH, tile[1] / AMAH]) : geo.index ? geo.toNonIndexed() : geo;
-      for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
-      const list = parts.get(mat);
-      if (list) list.push(g);
-      else parts.set(mat, [g]);
-    });
-    return new Map([...parts].map(([mat, list]) => [mat, mergeGeometries(list, false)!]));
-  };
-  const plain = far && shapes(far.build);
-  for (const [mat, shape] of shapes(build)) {
-    const other = plain?.get(mat);
-    batch(w, mat, shape, matrices, `${name}: ${mat.name}`, { patch, far: other && [{ shape: other, from: far!.from }] });
-  }
+/** One shape for each material of a piece. */
+function shapesOf(assemble: Assemble): Version['parts'] {
+  const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  assemble((mat, geo) => {
+    const tile = mat.userData.tileMeters as readonly [number, number] | undefined;
+    const g = tile ? applyBoxUV(geo, [tile[0] / AMAH, tile[1] / AMAH]) : geo.index ? geo.toNonIndexed() : geo;
+    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+    const list = parts.get(mat);
+    if (list) list.push(g);
+    else parts.set(mat, [g]);
+  });
+  return [...parts].map(([mat, list]) => [mat, mergeGeometries(list, false)!] as const);
+}
+
+/** A piece of several materials, made once and shown in many places. `far` builds a plainer one, for `from` metres and more. */
+function repeated(w: Workshop, name: string, matrices: readonly THREE.Matrix4[], build: Assemble, far?: { from: number; build: Assemble }, { cells, ...plan }: Omit<Plan, 'far'> = {}): void {
+  const near = shapesOf(build);
+  flock(w, name, matrices, far ? [{ from: 0, parts: near }, { from: far.from, parts: shapesOf(far.build) }] : versionsOf(near, matrices.length, unitOf(matrices), cells), plan);
+}
+
+/** The same for small pieces that nobody sees from more than `reach` metres away, such as beams under a ceiling. They throw no shadow. */
+function nearby(w: Workshop, name: string, reach: number, matrices: readonly THREE.Matrix4[], build: Assemble): void {
+  flock(w, name, matrices, [{ from: 0, parts: shapesOf(build) }, { from: reach, parts: [] }], { shadow: null });
 }
 
 const block = (w: number, h: number, d: number, x = 0, y = 0, z = 0): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -1462,13 +2371,13 @@ const plainRope = (): THREE.BufferGeometry => new THREE.CylinderGeometry(1, 0.85
 function poles(w: Workshop, zs: readonly number[], x: number, socket: THREE.Material): void {
   const { kit: k, m } = w;
   for (const z of zs) {
-    k.cyl(m.gold, x, 0.3, z, 0.2, 9.8, 16);
+    k.cyl(m.gold, x, 0.3, z, 0.2, 9.5, 16);
     k.lathe(socket, x, 0, z, [[0.46, 0], [0.46, 0.2], [0.36, 0.28], [0.34, 0.42], [0.22, 0.46]], 16, true);
     for (const y of [3.3, 6.6, 9.4]) k.lathe(m.gold, x, y, z, [[0.2, 0], [0.26, 0.03], [0.26, 0.13], [0.2, 0.16]], 16);
-    k.lathe(m.gold, x, 9.7, z, [[0.2, 0], [0.31, 0.1], [0.31, 0.3], [0.2, 0.38], [0.001, 0.4]], 16);
-    k.rod(m.gold, [x, 9.62, z], [x + 0.36, 9.62, z], 0.035, 6);
+    k.lathe(m.gold, x, 9.6, z, [[0.2, 0], [0.31, 0.1], [0.31, 0.28], [0.2, 0.36], [0.001, 0.38]], 16);
+    k.rod(m.gold, [x, 9.56, z], [x + 0.36, 9.56, z], 0.035, 6);
   }
-  k.rod(m.gold, [x + 0.3, 9.66, -5], [x + 0.3, 9.66, 5], 0.05, 8);
+  k.rod(m.gold, [x + 0.3, 9.6, -5], [x + 0.3, 9.6, 5], 0.05, 8);
 }
 
 /**
@@ -1478,10 +2387,21 @@ function poles(w: Workshop, zs: readonly number[], x: number, socket: THREE.Mate
 function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed: number): void {
   const { kit: k, m } = w;
   w.about('mishkan_bronze_altar', () => {
-    k.slab(m.bronze, ax - 2.5, ax + 2.5, 0.04, 2.92, az - 2.5, az + 2.5);
+    // In Shiloh it was hollow and full of stones, as Rabbi Nasan holds (Zevachim 61b), and they show inside its rim.
+    const filled = ramp === 'stone';
+    k.slab(m.bronze, ax - 2.5, ax + 2.5, 0.04, filled ? 2.8 : 2.92, az - 2.5, az + 2.5);
     k.ring(m.bronze, ax - 2.5, ax + 2.5, az - 2.5, az + 2.5, 0.36, 1.5, 1.6); // Karkov
     k.ring(m.bronze, ax - 2.6, ax + 2.6, az - 2.6, az + 2.6, 0.2, 1.6, 1.68);
-    k.slab(m.bronze, ax - 2.6, ax + 2.6, 2.9, 3.05, az - 2.6, az + 2.6);
+    if (filled) {
+      k.ring(m.bronze, ax - 2.28, ax + 2.28, az - 2.28, az + 2.28, 0.32, 2.8, 3.05);
+      k.slab(m.drystone, ax - 2.28, ax + 2.28, 2.8, 2.94, az - 2.28, az + 2.28);
+      const rand = seededRandom(seed);
+      const stones = range(64).map((i) => {
+        const [x, z] = [(i % 8) - 3.5, Math.floor(i / 8) - 3.5].map((c) => c * 0.555 + (rand() - 0.5) * 0.14);
+        return mx([ax + x!, 2.96, az + z!], [(rand() - 0.5) * 0.14, rand() * TAU, (rand() - 0.5) * 0.14], [0.5 + rand() * 0.14, 0.17 + rand() * 0.06, 0.42 + rand() * 0.14]);
+      });
+      batch(w, m.granite, applyBoxUV(new THREE.IcosahedronGeometry(0.62, 1), 2), stones, 'altar-stones', { shadow: null });
+    } else k.slab(m.bronze, ax - 2.6, ax + 2.6, 2.9, 3.05, az - 2.6, az + 2.6);
     k.ring(m.bronze, ax - 2.55, ax + 2.55, az - 2.55, az + 2.55, 0.09, 2.74, 2.9);
     // Machbar: a copper net below the ledge, halfway up the altar, with a ring at each corner. Shemos 27:4–5.
     const net = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
@@ -1527,8 +2447,8 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
     }
     if (ramp === 'stone') {
       // Dressed stone between two low kerbs, with no steps.
-      k.prismZY(m.flagstone, ax - 1.4, ax + 1.4, [[az + 2.5, 0.04], [az + 2.5, 3], [az + 11.5, 0.04]]);
-      for (const s of signs) k.prismZY(m.ashlar, ax + s * 1.5 - 0.1, ax + s * 1.5 + 0.1, [[az + 2.5, 0.04], [az + 2.5, 3.14], [az + 2.75, 3.14], [az + 11.95, 0.04]]);
+      k.prismZY(m.fieldstone, ax - 1.4, ax + 1.4, [[az + 2.5, 0.04], [az + 2.5, 3], [az + 11.5, 0.04]]);
+      for (const s of signs) k.prismZY(m.judean, ax + s * 1.5 - 0.14, ax + s * 1.5 + 0.14, [[az + 2.5, 0.04], [az + 2.5, 3.14], [az + 2.75, 3.14], [az + 11.95, 0.04]]);
     } else {
       // The ramp is a bank of earth, since the altar may not have steps. Shemos 20:23.
       const bank = new Sculpt();
@@ -1540,6 +2460,8 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
         o.x = ax + Math.sign(u) * (Math.min(Math.abs(u), 0.62) / 0.62) * 1.4 + Math.sign(u) * side * (0.15 + high * 0.28);
         o.z = az + 2.5 + t * 9;
         o.y = Math.max(0.03, high * (1 - side) + (side > 0 ? 0.6 : 0.25) * rough(o.x, o.z) * Math.min(1, high));
+        o.u = (o.x + side * high * Math.sign(u)) / 10;
+        o.v = -o.z / 10;
       }, { outward: v3(0, 1, 0) });
       k.add(m.earth, bank.build(), false);
     }
@@ -1554,6 +2476,468 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
   function rampAt(z: number): number { return 3 * (1 - (z - 2.5) / 9); }
 }
 
+/** A point of a `Sculpt` grid. */
+type GridPoint = Parameters<Parameters<Sculpt['grid']>[2]>[2];
+
+/** A sheet of cloth or ground. `at` fills in the point at `s` along the rows and `t` along the columns, both from 0 to 1. */
+function sheetOf(rows: number, cols: number, outward: THREE.Vector3, at: (s: number, t: number, o: GridPoint) => void): THREE.BufferGeometry {
+  return new Sculpt().grid(rows, cols, (i, j, o) => at(i / rows, j / cols, o), { outward }).build();
+}
+
+/** The same mountains and hills for any place, in metres: ridges from 0 to 1 that are about `size` metres apart. */
+function ridges(seed: number, size: number, octaves = 4): (x: number, z: number) => number {
+  const layers = range(octaves).map((k) => tileNoise(seed + 13 * k, 64));
+  return (x, z) => {
+    let [sum, all, weight] = [0, 0, 1];
+    for (let k = 0; k < octaves; k++) {
+      const f = 2 ** k / (size * 64);
+      const ridge = 1 - Math.abs(2 * layers[k]!(x * f + 0.37 * k, z * f + 0.71 * k) - 1);
+      sum += ridge * ridge * weight;
+      all += weight;
+      weight *= 0.5;
+    }
+    return sum / all;
+  };
+}
+
+/**
+ * Ground in rings round the mount, in metres, with one colour for each corner. `at` fills in the height and the colour of
+ * a place. It hides the mount and the hills of Yerushalayim, where another land has to be seen.
+ */
+function land(w: Workshop, name: string, mat: THREE.Material, rings: readonly number[], around: number, at: (x: number, z: number, r: number, o: GridPoint) => void): void {
+  const tile = (mat.userData.tileMeters as readonly [number, number])[0];
+  const ground = new Sculpt().grid(rings.length - 1, around, (i, j, o) => {
+    const a = (j / around) * TAU;
+    const r = rings[i]!;
+    o.x = Math.cos(a) * r;
+    o.z = Math.sin(a) * r;
+    at(o.x, o.z, r, o);
+    o.u = o.x / tile;
+    o.v = -o.z / tile;
+  }, { closed: true, outward: v3(0, 1, 0) }).build();
+  const mesh = new THREE.Mesh(ground, mat);
+  mesh.name = name;
+  mesh.receiveShadow = true;
+  w.group.add(mesh);
+}
+
+/** Loose stones that lie about, where `free` allows it, in amos. */
+function strewn(w: Workshop, mat: THREE.Material, count: number, reach: number, seed: number, size: readonly [number, number], free: (x: number, z: number) => boolean): void {
+  const rand = seededRandom(seed);
+  const places: THREE.Matrix4[] = [];
+  for (let n = 0; n < count * 4 && places.length < count; n++) {
+    const a = rand() * TAU;
+    const r = reach * Math.sqrt(0.03 + 0.97 * rand());
+    const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+    if (!free(x, z)) continue;
+    const s = lerp(size[0], size[1], rand() ** 3);
+    places.push(mx([x, 0.04 + s * 0.12, z], [rand() * 0.5, rand() * TAU, rand() * 0.5], [s * (0.8 + rand() * 0.6), s * (0.45 + rand() * 0.35), s]));
+  }
+  const stone = new THREE.IcosahedronGeometry(0.6, 1);
+  const p = stone.getAttribute('position');
+  const lump = tileNoise(seed, 8);
+  for (let i = 0; i < p.count; i++) {
+    const s = 0.78 + 0.5 * lump(p.getX(i) * 0.9 + p.getY(i) * 0.31, p.getZ(i) * 0.9 - p.getY(i) * 0.47);
+    p.setXYZ(i, p.getX(i) * s, p.getY(i) * s, p.getZ(i) * s);
+  }
+  stone.computeVertexNormals();
+  batch(w, mat, stone, places, 'loose stones', { far: [{ shape: new THREE.IcosahedronGeometry(0.56, 0), from: 45 }], shadow: null });
+}
+
+/** The wilderness of Sinai: level sand where the camp stands, and mountains of red granite round it. */
+function wilderness(w: Workshop): void {
+  const { m } = w;
+  const [peaks, crags, swell] = [ridges(7, 430), ridges(19, 130, 4), ridges(29, 190, 2)];
+  const level = 0.04 * AMAH;
+  // Nothing of the land below may show: its olives and cypresses are up to 18 m high.
+  const cover = (x: number, z: number): number => {
+    let most = -Infinity;
+    for (const [dx, dz] of [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]] as const) most = Math.max(most, terrainHeightAt(x * (1 + dx) + z * dz, z * (1 + dx) - x * dz));
+    return most + 21;
+  };
+  const shape = (x: number, z: number, r: number): number => {
+    if (r <= 176) return level;
+    if (r > 1215) return -90;
+    const rock = smoothstep(r, 330, 600);
+    const plain = level + smoothstep(r, 180, 330) * (2 + 5 * swell(x, z)) + Math.max(0, r - 240) * 0.02;
+    const high = 16 + (150 + 80 * smoothstep(r, 600, 1000)) * peaks(x, z) ** 1.35 + 62 * crags(x, z) ** 1.3;
+    return Math.max(lerp(plain, high, rock ** 1.35), r > 205 ? cover(x, z) : level);
+  };
+  const around = 240;
+  land(w, 'sand of the wilderness', m.sand, [0, 60, 120, 176, 205, 240, 280, 320, 350, 380], around, (x, z, r, o) => {
+    o.y = shape(x, z, r);
+    const tan = 1 - 0.1 * smoothstep(r, 150, 380);
+    o.r = o.g = tan;
+    o.b = tan * 0.97;
+  });
+  const rings = [...range(21).map((i) => 380 + 26 * i), 935, 975, 1020, 1070, 1130, 1210, 1240];
+  land(w, 'mountains of the wilderness', m.cliff, rings, around, (x, z, r, o) => {
+    o.y = shape(x, z, r);
+    // Red granite, with sand washed into the foot of the slopes.
+    const steep = Math.hypot(shape(x * 1.02, z * 1.02, r * 1.02) - o.y, shape(x + z * 0.02, z - x * 0.02, r) - o.y) / (0.02 * r);
+    const stone = smoothstep(r, 380, 470) * smoothstep(steep + 0.5 * smoothstep(r, 420, 640), 0.2, 0.6);
+    const shade = 0.82 + 0.42 * crags(x, z);
+    o.r = lerp(1.22, 0.72 * shade, stone);
+    o.g = lerp(0.82, 0.385 * shade, stone);
+    o.b = lerp(0.42, 0.265 * shade, stone);
+  });
+}
+
+/** Tone mapping and colour space at the end of a shader, as in `materials/shaders.ts`. */
+const TO_SCREEN = /* glsl */ `
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+`;
+
+const PILLAR_VERTEX = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vRight;
+varying vec3 vToCam;
+varying vec3 vWorld;
+uniform float uHeight;
+uniform float uHalfWidth;
+void main() {
+  vUv = uv;
+  vec3 base = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  vec3 flatCam = vec3(cameraPosition.x - base.x, 0.0, cameraPosition.z - base.z);
+  vToCam = normalize(flatCam + vec3(0.0, 0.0, 1e-4));
+  vRight = vec3(vToCam.z, 0.0, -vToCam.x);
+  vWorld = base + vRight * position.x * 2.0 * uHalfWidth + vec3(0.0, position.y * uHeight, 0.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+}
+`;
+
+const PILLAR_FRAGMENT = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vRight;
+varying vec3 vToCam;
+varying vec3 vWorld;
+uniform float uTime;
+uniform float uHeight;
+uniform float uHalfWidth;
+uniform float uRadius;
+uniform float uIntensity;
+uniform float uFire;
+uniform vec3 uSunDirection;
+uniform vec3 uSunRadiance;
+uniform vec3 uAmbient;
+${GLSL_NOISE}
+void main() {
+  float y = vUv.y * uHeight;
+  float x = (vUv.x * 2.0 - 1.0) * uHalfWidth;
+  // It spreads where it rests on the Tent, and again where it opens to the sky.
+  float flare = 1.0 + 0.95 * exp(-y / (uRadius * 0.8)) + 0.8 * smoothstep(0.45, 1.0, vUv.y);
+  float rise = y - uTime * 0.5;
+  float side = x < 0.0 ? -5.3 : 5.3;
+  float edge = tbFbm3(vec3(side, rise / (uRadius * 1.5), uTime * 0.035));
+  float R = uRadius * flare * (0.6 + 0.75 * edge);
+  float nx = x / R;
+  if (abs(nx) >= 1.0) discard;
+  float nz = sqrt(1.0 - nx * nx);
+  // Noise on the surface of a column that turns slowly.
+  float turn = atan(nx, nz) + uTime * 0.04 + y * 0.05 / uRadius;
+  vec3 q = vec3(sin(turn) * 1.1, rise / uRadius, cos(turn) * 1.1);
+  float big = tbFbm3(q * 1.25 + vec3(0.0, 0.0, uTime * 0.03));
+  float fine = tbFbm3(q * 3.9 + vec3(big * 1.8, 0.0, uTime * 0.05));
+  float dx = tbFbm3(q * 1.25 + vec3(0.18, 0.0, uTime * 0.03)) - big;
+  float dy = tbFbm3(q * 1.25 + vec3(0.0, 0.18, uTime * 0.03)) - big;
+  vec3 n = normalize(vRight * (nx - dx * 4.0) + vToCam * (nz + 0.2) + vec3(0.0, -dy * 4.0, 0.0));
+  float rim = 1.0 - nx * nx;
+  // Whole in the middle, and billowing at its borders.
+  float body = smoothstep(0.0, 0.8, rim * 1.15 + (fine - 0.5) * 1.1 + (big - 0.5) * 0.9 - 0.18);
+  float ends = smoothstep(0.0, 1.0, y / (uRadius * 0.4) + (fine - 0.5) * 0.6) * (1.0 - smoothstep(0.42, 0.96, vUv.y + (fine - 0.5) * 0.3));
+
+  // By day a cloud in the light of the sun.
+  float lit = clamp(dot(n, uSunDirection) * 0.6 + 0.4, 0.0, 1.0);
+  vec3 viewDir = normalize(vWorld - cameraPosition);
+  float through = pow(max(dot(viewDir, uSunDirection), 0.0), 6.0) * (1.0 - nz * 0.6);
+  vec3 light = uAmbient * (0.8 + 0.35 * n.y) + uSunRadiance * 0.215 * (lit * lit * 1.25 + through * 1.4);
+  vec3 cloud = vec3(0.95, 0.95, 0.945) * mix(0.55, 1.12, smoothstep(0.22, 0.74, fine * 0.55 + big * 0.45)) * light;
+
+  // By night a fire within it, whose tongues climb faster than the cloud.
+  float climb = (y - uTime * 1.9) / uRadius;
+  float tongue = tbFbm3(vec3(sin(turn) * 2.0, climb * 0.62, cos(turn) * 2.0 + uTime * 0.12));
+  float lick = tbFbm3(vec3(sin(turn) * 4.6 + tongue * 1.5, climb * 1.5, cos(turn) * 4.6));
+  float heat = clamp(pow(nz, 1.3) * (0.35 + 0.65 * smoothstep(0.34, 0.66, tongue * 0.7 + lick * 0.35)) * (1.15 - 0.55 * vUv.y), 0.0, 1.0);
+  vec3 fire = mix(vec3(0.62, 0.10, 0.012), mix(vec3(2.1, 0.62, 0.09), vec3(3.4, 2.0, 0.72), smoothstep(0.55, 0.95, heat)), smoothstep(0.12, 0.62, heat));
+
+  float alpha = body * ends * mix(0.74, 0.86, uFire) * min(uIntensity, 1.0);
+  vec3 color = mix(cloud, cloud * 0.5 + fire, uFire);
+  gl_FragColor = vec4(color * alpha, alpha);
+  ${TO_SCREEN}
+}
+`;
+
+/**
+ * The cloud that was on the Mishkan by day, and the fire that was in it by night (Shemos 40:38). In metres. The light of
+ * the fire falls on the court and on the camp.
+ */
+function pillarOfCloud(tall: number, radius: number): AnimatedEffect {
+  const uniforms = {
+    uTime: { value: 0 }, uHeight: { value: tall }, uHalfWidth: { value: radius * 2.6 }, uRadius: { value: radius }, uIntensity: { value: 1 }, uFire: { value: 0 },
+    uSunDirection: { value: new THREE.Vector3(0, 1, 0) }, uSunRadiance: { value: new THREE.Color(1, 1, 1) }, uAmbient: { value: new THREE.Color(0.3, 0.3, 0.3) },
+  };
+  const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  // The shader turns it to the camera, so it may reach this far to every side.
+  quad.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, tall / 2, 0), Math.hypot(tall / 2, radius * 2.6));
+  const material = new THREE.ShaderMaterial({
+    name: 'era-pillar-of-cloud', vertexShader: PILLAR_VERTEX, fragmentShader: PILLAR_FRAGMENT, uniforms, side: THREE.DoubleSide,
+    // The colour is already multiplied by alpha, as in the smoke of the altar.
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  });
+  const pillar = new THREE.Mesh(quad, material);
+  pillar.name = 'pillar of cloud and fire';
+  pillar.renderOrder = 18;
+  const light = new THREE.PointLight('#ff9a4c', 0, 0, 2);
+  light.name = 'light of the pillar of fire';
+  light.position.y = tall * 0.3;
+  const object = new THREE.Group().add(pillar, light);
+  object.name = 'Amud HeAnan and Amud HaEish';
+  return {
+    object,
+    light,
+    update(elapsed) {
+      uniforms.uTime.value = elapsed;
+      light.intensity = 950 * uniforms.uFire.value * uniforms.uIntensity.value * (1 + 0.05 * Math.sin(elapsed * 1.7) + 0.04 * Math.sin(elapsed * 3.1 + 1));
+    },
+    setIntensity(value) { uniforms.uIntensity.value = Math.max(0, value); },
+    setAtmosphere({ sunDirection, sunRadiance, ambientRadiance, lampGlow }) {
+      uniforms.uSunDirection.value.copy(sunDirection);
+      uniforms.uSunRadiance.value.copy(sunRadiance);
+      uniforms.uAmbient.value.copy(ambientRadiance);
+      // Lamps are at their brightest when it is dark.
+      uniforms.uFire.value = smoothstep(lampGlow, 0.5, 0.95);
+    },
+    dispose() {
+      quad.dispose();
+      material.dispose();
+      light.dispose();
+    },
+  };
+}
+
+/**
+ * The four coverings of the Mishkan, one over the other. The ten Yeri'os end two amos above the ground, and the eleven of
+ * goat hair one amah lower, at the top of the sockets. Their sixth is doubled over the front, and at the back they
+ * reach the ground (Shemos 26:9–13, with Rashi). The skins lie on the roof alone, each a covering of its own: that is one of
+ * the two opinions that Rashi brings on Shemos 26:14. On the south, and at the south end of the back, the cloth is rolled
+ * and tied up, so that the eye finds each layer and the boards under it. `x0` and `x1` are the ends of the Tent, and `top` is
+ * that of the boards.
+ */
+function coverings(w: Workshop, x0: number, x1: number, top: number): void {
+  const { kit: k, m } = w;
+  const roof = top + 0.07;
+  const wrinkle = (x: number, z: number): number => 0.022 * Math.sin(x * 2.1 + z * 0.9) + 0.016 * Math.sin(z * 3.3 - x * 1.3);
+  /** How far a cloth stands out from the edge of the roof, `drop` amos below it. It clears the bars and their rings. */
+  const out = (drop: number): number => 0.58 * (1 - Math.exp(-1.6 * drop)) + 0.045 * drop;
+  const within = (drop: number): number => 0.49 * (1 - Math.exp(-1.6 * drop)) + 0.03 * drop;
+  const folds = (t: number, n: number): number => 0.5 + 0.5 * Math.sin(t * TAU * n + 0.9 * Math.sin(t * TAU * n * 0.23));
+  const [hemOfWool, hemOfHair] = [2.04, 1.07];
+  const [west, east, half] = [x0 - 1.06, x1 + 1, 6.05];
+
+  // --- The Yeri'os ------------------------------------------------------------------------
+  for (const s of signs) {
+    const hem = s > 0 ? 8.16 : hemOfWool;
+    k.add(m.yerios, sheetOf(5, s > 0 ? 60 : 24, v3(0, 0, s), (d, t, o) => {
+      const drop = d * (roof - hem);
+      o.x = lerp(west - 0.04 - within(drop), x1 + 0.4, t);
+      o.y = roof - 0.03 - drop;
+      o.z = s * (half - 0.02 + within(drop) + 0.05 * folds(t, 21) * d);
+      o.u = (o.x - x1) / YERIAH;
+      o.v = (o.y - hemOfWool) / YERIAH;
+    }), false);
+  }
+  k.add(m.yerios, sheetOf(6, 40, v3(-1, 0, 0), (d, t, o) => {
+    const drop = d * (roof - hemOfWool);
+    o.z = lerp(-half - 0.3, half + 0.02 + within(drop) * (1 - 0.6 * smoothstep(drop, 1.9, 2.6)), t);
+    o.x = west + 0.02 - within(drop) - 0.04 * folds(t, 9) * d;
+    o.y = roof - 0.03 - drop;
+    o.u = o.z / YERIAH;
+    o.v = (o.y - hemOfWool) / YERIAH;
+  }), false);
+
+  // --- The goat hair ----------------------------------------------------------------------
+  k.add(m.goat, sheetOf(6, 40, v3(0, 1, 0), (s, t, o) => {
+    o.x = lerp(west, east, t);
+    o.z = lerp(-half, half, s);
+    o.y = roof + wrinkle(o.x, o.z);
+    o.u = (x1 - o.x) / YERIAH;
+    o.v = o.z / YERIAH;
+  }), false);
+  for (const s of signs) {
+    const hem = s > 0 ? 9.0 : hemOfHair;
+    k.add(m.goat, sheetOf(s > 0 ? 5 : 14, 96, v3(0, 0, s), (d, t, o) => {
+      const drop = d * (roof - hem);
+      o.x = lerp(west - 0.06 - out(drop), east + 0.02, t);
+      o.z = s * (half + out(drop) + (0.05 + 0.16 * d) * folds(t, 22) * d);
+      o.y = roof + wrinkle(o.x, s * half) * (1 - d) - drop + 0.05 * folds(t, 22) * d;
+      o.u = (x1 - o.x) / YERIAH;
+      o.v = (half + drop) / YERIAH;
+    }), false);
+  }
+  // The back: on the ground at the north, where the hem trails like that of a gown (Shabbos 98b), and tied up at the south.
+  k.add(m.goat, sheetOf(20, 72, v3(-1, 0.2, 0), (d, t, o) => {
+    const reachOut = out(d * (roof - 1)) + 0.12;
+    const z = lerp(-half - reachOut, half + Math.min(0.56, reachOut), t);
+    const up = smoothstep(z, -2.2, 6.2);
+    const hem = 0.07 + 8.3 * up ** 1.25;
+    const trail = 1.5 * (1 - smoothstep(z, -4.5, 0.5));
+    const reach = d * (roof - hem + trail);
+    const drop = Math.min(reach, roof - hem);
+    const lies = reach - drop;
+    const fold = folds(t, 10);
+    const gathered = smoothstep(z, 1.5, 6) * smoothstep(d, 0.25, 1);
+    o.z = z;
+    o.x = west - out(drop) - (0.06 + 0.2 * d) * fold * smoothstep(d, 0, 0.3) - 0.3 * gathered * folds(t, 26) - lies;
+    o.y = roof - drop + (lies > 0 ? 0.1 * fold * (1 - lies / 1.6) : 0);
+    o.u = (x1 - west + reach) / YERIAH;
+    o.v = z / YERIAH;
+  }), false);
+  // The front: half of the sixth Yeri'ah, doubled, hangs two amos over the Masach.
+  k.add(m.goat, sheetOf(12, 44, v3(1, 0, 0), (s, t, o) => {
+    const inner = s > 0.5;
+    const d = inner ? 2 - 2 * s : 2 * s;
+    const drop = d * 2.05;
+    o.z = lerp(-half - 0.35 * d, half + 0.35 * d, t);
+    o.x = east + 0.2 * (1 - Math.exp(-3 * drop)) + 0.1 * folds(t, 9) * d - (inner ? 0.09 * Math.min(1, (1 - d) * 8 + 0.3) : 0);
+    o.y = roof - drop + 0.04 * folds(t, 9) * d;
+    o.u = (o.x - x1 + drop) / YERIAH;
+    o.v = o.z / YERIAH;
+  }), false);
+
+  // --- The rolls along the south, with their ties -------------------------------------------
+  const roll = (mat: THREE.Material, y: number, z: number, r: number, [a, b]: readonly [number, number], turn: number): void => {
+    const bays = 8;
+    const path = range(bays * 6 + 1).map((i) => {
+      const t = i / (bays * 6);
+      return v3(lerp(a, b, t), y - 0.09 * Math.abs(Math.sin(t * bays * Math.PI)), z);
+    });
+    k.add(mat, new Sculpt().tube(path, (t, q) => r * (1 - 0.2 * Math.abs(Math.cos(t * bays * Math.PI)) ** 6) * (1 + 0.07 * Math.sin(q * 3 + t * 40)), 12, {
+      uv: (t, q) => [(lerp(a, b, t) - x1) / YERIAH, turn + (q / TAU) * ((TAU * r) / YERIAH)],
+    }).build(), false);
+    for (const i of range(bays + 1)) {
+      const x = lerp(a, b, clamp(i / bays, 0.008, 0.992));
+      k.add(m.rope, new THREE.TorusGeometry(r * 0.84, 0.035, 5, 12).rotateY(Math.PI / 2).translate(x, y, z), false);
+      k.rod(m.rope, [x, y - r * 0.8, z + r * 0.3], [x + 0.06, y - r * 0.8 - 0.4, z + r * 0.5], 0.025, 4);
+    }
+  };
+  roll(m.yerios, 8.12, half + 0.02 + within(roof - 8.16), 0.2, [x0 - 1.1, x1 + 0.4], 0.1);
+  roll(m.goat, 8.92, half + 0.16 + out(roof - 9), 0.24, [west - 0.35, east], 0);
+
+  // --- The two coverings of skins -----------------------------------------------------------
+  // The hides keep their own outline along the edges. Each covering starts farther from the back than the one below it.
+  const outline = (c: number, hide: number): number => Math.abs(Math.sin((c * Math.PI) / hide)) ** 0.55;
+  const skins = (mat: THREE.Material, lift: number, from: number, lip: number, hide: number, shift: number): void => {
+    const [over, flat, end, long] = [3, 10, 2, 92];
+    k.add(mat, new Sculpt().grid(over * 2 + flat, end * 2 + long, (i, j, o) => {
+      const side = i < over ? i / over - 1 : Math.max(0, i - over - flat) / over;
+      const tip = j < end ? j / end - 1 : Math.max(0, j - end - long) / end;
+      const z = lerp(-half, half, clamp((i - over) / flat, 0, 1));
+      // At the back the edge lies on the layer below, at the front it hangs over.
+      const back = from - 0.55 * outline(z + shift, hide);
+      const x = lerp(back, east, clamp((j - end) / long, 0, 1));
+      const dz = Math.abs(side) * lip * (0.5 + 0.5 * outline(x + shift, hide));
+      const dx = Math.max(0, tip) * lip * (0.5 + 0.5 * outline(z + shift, hide));
+      o.x = x + (tip > 0 ? 0.04 + out(dx) * 0.6 : tip * 0.12);
+      o.z = z + Math.sign(side) * (0.05 + out(dz));
+      o.y = roof + lift + wrinkle(x, z) - Math.max(dx, dz) - (tip < 0 ? -tip * (lift * 0.9) : 0);
+      o.u = x / 8;
+      o.v = (z + side * dz) / 8;
+    }, { outward: v3(0, 1, 0) }).build(), false);
+  };
+  skins(m.ram, 0.09, x0 + 1.5, 0.74, 2.1, 0.4);
+  skins(m.tachash, 0.18, x0 + 5.2, 0.4, 2.6, 1.1);
+
+  // --- Cords and pegs, so that the wind does not lift the cloth (Rashi, Shemos 35:18) ---------
+  const cords: THREE.Matrix4[] = [];
+  const pegs: THREE.Matrix4[] = [];
+  const tie = (a: V3, b: V3): void => {
+    cords.push(link(a, [b[0], 0.3, b[2]], 0.03));
+    pegs.push(mx(b, [(b[2] - a[2]) * 0.16, 0, (a[0] - b[0]) * 0.16], [0.85, 0.85, 0.85]));
+  };
+  for (const i of range(8)) {
+    const x = lerp(x0 - 0.8, x1 + 0.6, i / 7);
+    tie([x, hemOfHair + 0.05, -half - out(roof - hemOfHair) - 0.12], [x, 0, -half - 3.1]);
+  }
+  tie([west - 1.1, 1.6, 0.9], [west - 2.9, 0, 1.2]);
+  // The corner that is drawn up hangs from the roof.
+  cords.push(link([west - 0.98, 8.45, half + 0.32], [west - 0.1, roof + 0.02, half - 0.1], 0.04));
+  batch(w, m.rope, ropeGeometry(14, 4, 3), cords, 'tent-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
+  batch(w, m.bronze, pegGeometry(), pegs, 'tent-pegs');
+}
+
+/** The peg of a tent, with the cord wound round it. Its point is in the ground. */
+function pegGeometry(): THREE.BufferGeometry {
+  const peg = new Sculpt();
+  peg.tube([v3(0, -0.25, 0), v3(0, 0.2, 0), v3(0, 0.46, 0)], (t) => 0.035 + 0.03 * t, 8, { domeEnd: true });
+  peg.blob(place(0, 0.48, 0, 0.11, 0.05, 0.11), 10);
+  peg.tube(range(13).map((i) => v3(Math.cos((i / 12) * TAU) * 0.075, 0.33 + 0.012 * Math.sin(i), Math.sin((i / 12) * TAU) * 0.075)), () => 0.026, 5);
+  return peg.build();
+}
+
+/** A tent of goat hair on poles, 9 amos long and 6 deep, with its long open side to +Z. */
+function campTent(rows: number, cols: number): THREE.BufferGeometry {
+  // From the eave in front over the ridge to the ground behind: depth, height at a pole, height between two poles.
+  const line = [[2.9, 2.5, 2.15], [1.5, 3.2, 2.8], [0.1, 3.95, 3.35], [-1.7, 2.75, 2.35], [-2.8, 1.5, 1.3], [-3.3, 0.02, 0.02]] as const;
+  return sheetOf(rows, cols, v3(0, 1, 0), (s, t, o) => {
+    const f = s * (line.length - 1);
+    const i = Math.min(line.length - 2, Math.floor(f));
+    const [a, b] = [line[i]!, line[i + 1]!];
+    const u = t * 2 - 1;
+    const along = Math.min(1, Math.abs(u) / 0.8);
+    // Poles at the middle and where the ends begin. Beyond them the cloth falls to the ground.
+    const sag = Math.sin(along * Math.PI) ** 2;
+    const fall = smoothstep(Math.abs(u), 0.78, 1) ** 0.8;
+    const tall = lerp(lerp(a[1], b[1], f - i), lerp(a[2], b[2], f - i), sag);
+    o.x = u * 4.6 + Math.sign(u) * 0.35 * fall;
+    o.y = Math.max(0.02, tall * (1 - fall));
+    o.z = lerp(a[0], b[0], f - i) * (1 + 0.06 * fall);
+    o.u = o.x / YERIAH;
+    o.v = s * 0.85;
+  });
+}
+
+/** The camp of the Levi'im round the court: Gershon in the west, Kehas in the south, Merari in the north, and Moshe, Aharon and his sons in the east. Bamidbar 3:23–38. */
+function campOfLevi(w: Workshop): void {
+  const { m } = w;
+  const rand = seededRandom(22273);
+  const tents: THREE.Matrix4[] = [];
+  const shades: number[] = [];
+  const pitch = (x: number, z: number, size: number): void => {
+    // Each looks to the Mishkan from afar, Bamidbar 2:2.
+    const face = Math.atan2(clamp(x, -125, -60) - x, clamp(z, -10, 10) - z);
+    tents.push(mx([x, 0.03, z], [0, face + (rand() - 0.5) * 0.5, 0], [size * (0.85 + rand() * 0.4), size * (0.9 + rand() * 0.2), size * (0.9 + rand() * 0.2)]));
+    const tone = 0.72 + rand() * 0.75;
+    shades.push(tone * (1 + 0.12 * rand()), tone, tone * (1 - 0.1 * rand()));
+  };
+  const field = (xs: readonly [number, number, number], zs: readonly [number, number, number]): void => {
+    for (let x = xs[0]; x <= xs[1]; x += xs[2]) for (let z = zs[0]; z <= zs[1]; z += zs[2]) {
+      // Lanes between the families stay open, and no row is drawn with a ruler.
+      if (rand() > 0.14) pitch(x + (rand() - 0.5) * 6, z + (rand() - 0.5) * 6, 1);
+    }
+  };
+  field([-268, -184, 21], [-105, 105, 17.5]); // Gershon
+  field([-176, 8, 17], [78, 162, 21]); // Kehas
+  field([-176, 8, 17], [-156, -60, 19]); // Merari
+  for (const [x, z] of [[28, -44], [52, -62], [34, 47], [60, 66], [66, -36]] as const) pitch(x, z, 1.45);
+
+  const frame = new Sculpt();
+  for (const x of [-3.6, 0, 3.6]) {
+    frame.tube([v3(x, 0, 2.9), v3(x, 2.62, 2.86)], () => 0.07, 6);
+    frame.tube([v3(x, 0, 0.1), v3(x, 3.9, 0.1)], () => 0.08, 6);
+  }
+  const lines = new Sculpt();
+  for (const x of [-3.6, 0, 3.6]) lines.tube([v3(x, 2.5, 2.9), v3(x * 1.08, 0.04, 5.9)], () => 0.03, 3);
+  for (const x of signs) for (const z of [-1.2, 1.6]) lines.tube([v3(x * 3.75, 2.9, z), v3(x * 6.6, 0.04, z * 1.4)], () => 0.03, 3);
+  const bare = (g: THREE.BufferGeometry): THREE.BufferGeometry => { g.deleteAttribute('color'); return g; };
+  flock(w, 'camp of the Levi\'im', tents, [
+    { from: 0, parts: [[m.goat, bare(campTent(10, 32))], [m.cedar, bare(frame.build())], [m.rope, bare(lines.build())]] },
+    { from: 38, parts: [[m.goat, bare(campTent(5, 10))]] },
+    { from: 95, parts: [[m.goat, bare(campTent(3, 5))]] },
+  ], { traits: [{ name: 'color', size: 3, values: Float32Array.from(shades) }] });
+}
+
 function buildMishkan(store: Store): BuiltEra {
   const w = new Workshop(store, 'Mishkan');
   const { kit: k, m } = w;
@@ -1562,10 +2946,15 @@ function buildMishkan(store: Store): BuiltEra {
   const tentW = L.tent.x0;
   const tentE = L.tent.x1;
 
+  // --- The wilderness, the camp of the Levi'im, and the cloud on the Mishkan -----------------
+  w.abroad(() => {
+    wilderness(w);
+    strewn(w, m.granite, 150, 330, 5, [0.25, 1.7], (x, z) => !(x > cx0 - 8 && x < 25 && Math.abs(z) < cz1 + 8));
+    campOfLevi(w);
+  });
+
   // --- Courtyard: 60 pillars, linen hangings, silver hooks and bands, cords ------------------
   w.about('mishkan_courtyard_pillars', () => {
-    // The sand of the wilderness covers the whole mount.
-    k.slab(m.sand, -250, 250, 0, 0.04, -250, 250, false);
     const pillars: V3[] = [];
     for (let i = 0; i < 20; i++) { pillars.push([cx0 + 5 * i, 0, cz0]); pillars.push([cx0 + 5 * i, 0, cz1]); }
     for (let i = 0; i < 10; i++) pillars.push([cx0, 0, cz0 + 2.5 + 5 * i]); // west
@@ -1600,7 +2989,7 @@ function buildMishkan(store: Store): BuiltEra {
         add(m.silver, turned([[0.25, 4.5], [0.32, 4.57], [0.27, 4.64], [0.37, 4.94], [0.001, 5.06]]));
         for (const h of [1.2, 2.45, 3.7]) add(m.silver, new THREE.CylinderGeometry(0.3, 0.3, 0.13, 8, 1, true).translate(0, h + 0.065, 0));
       },
-    }, 24);
+    });
     // Two cords for each pillar, inside and outside, to copper pegs in the ground.
     const cords: THREE.Matrix4[] = [];
     const pegs: THREE.Matrix4[] = [];
@@ -1616,12 +3005,8 @@ function buildMishkan(store: Store): BuiltEra {
       }
     }
     // The twisted strands show from a few steps away. Beyond that a cord is a plain thin line.
-    batch(w, m.rope, ropeGeometry(16, 4, 3), cords, 'courtyard-cords', { far: [{ shape: plainRope(), from: 7 }], patch: 20 });
-    const peg = new Sculpt();
-    peg.tube([v3(0, -0.25, 0), v3(0, 0.2, 0), v3(0, 0.46, 0)], (t) => 0.035 + 0.03 * t, 8, { domeEnd: true });
-    peg.blob(place(0, 0.48, 0, 0.11, 0.05, 0.11), 10);
-    peg.tube(range(13).map((i) => v3(Math.cos((i / 12) * TAU) * 0.075, 0.33 + 0.012 * Math.sin(i), Math.sin((i / 12) * TAU) * 0.075)), () => 0.026, 5);
-    batch(w, m.bronze, peg.build(), pegs, 'courtyard-pegs', { patch: 24 });
+    batch(w, m.rope, ropeGeometry(16, 4, 3), cords, 'courtyard-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
+    batch(w, m.bronze, pegGeometry(), pegs, 'courtyard-pegs');
     // Hangings of twisted linen. They sag a little between the hooks and end above the sand.
     const hang = (axis: 'x' | 'z', a0: number, a1: number, c: number): void => {
       const sheet = new Sculpt();
@@ -1655,95 +3040,90 @@ function buildMishkan(store: Store): BuiltEra {
   });
 
   // --- Ohel Moed: 48 boards in 96 sockets, bars and rings ----------------------------------
-  const by0 = 0.35;
-  const by1 = 10.35;
+  // The sockets are one amah high. What stands in them counts as part of the ten amos of a board (Rashi, Shemos 26:17).
+  const by0 = 1.04;
+  const by1 = 10.04;
   w.about('mishkan_kerashim_coverings', () => {
     const boardX = (i: number): number => tentW + 1.5 * (i + 0.5);
     const boards: THREE.Matrix4[] = [];
     const sockets: THREE.Matrix4[] = [];
     const rings: THREE.Matrix4[] = [];
-    const ringY = [2.2, 5.35, 8.5];
+    // A quarter of a board from its ends, two rings on each. The bar between them runs through the boards themselves (Rashi, Shemos 26:26).
+    const ringY = [2.54, 7.54];
+    const hidden = 5.04;
     for (const s of signs) {
       for (let i = 0; i < 20; i++) {
         const bx = boardX(i);
         // The face at local -Z looks into the Tent.
-        boards.push(mx([bx, by0 + 5, s * 5.5], [0, s > 0 ? 0 : Math.PI, 0]));
-        for (const d of signs) sockets.push(mx([bx + d * 0.38, 0, s * 5.5]));
-        for (const ry of ringY) rings.push(mx([bx, ry, s * 6.08]));
+        boards.push(mx([bx, mid(by0, by1), s * 5.5], [0, s > 0 ? 0 : Math.PI, 0]));
+        for (const d of signs) sockets.push(mx([bx + d * 0.375, 0, s * 5.5]));
+        for (const ry of ringY) rings.push(mx([bx, ry, s * 6.18], [0, s > 0 ? 0 : Math.PI, 0]));
       }
     }
     // West: six boards across the back and two corner boards.
     for (let i = 0; i < 6; i++) {
       const bz = -4.5 + 1.5 * (i + 0.5);
-      boards.push(mx([tentW - 0.5, by0 + 5, bz], [0, -Math.PI / 2, 0]));
-      for (const d of signs) sockets.push(mx([tentW - 0.5, 0, bz + d * 0.38], [0, Math.PI / 2, 0]));
-      for (const ry of ringY) rings.push(mx([tentW - 1.08, ry, bz], [0, Math.PI / 2, 0]));
+      boards.push(mx([tentW - 0.5, mid(by0, by1), bz], [0, -Math.PI / 2, 0]));
+      for (const d of signs) sockets.push(mx([tentW - 0.5, 0, bz + d * 0.375], [0, Math.PI / 2, 0]));
+      for (const ry of ringY) rings.push(mx([tentW - 1.2, ry, bz], [0, -Math.PI / 2, 0]));
     }
     for (const s of signs) {
-      boards.push(mx([tentW - 0.5, by0 + 5, s * 5.0], [0, -Math.PI / 2, 0], [0.5, 1, 1]));
+      boards.push(mx([tentW - 0.5, mid(by0, by1), s * 5.0], [0, -Math.PI / 2, 0], [0.5, 1, 1]));
       for (const d of signs) sockets.push(mx([tentW - 0.5, 0, s * 5.0 + d * 0.2], [0, Math.PI / 2, 0], [0.4, 1, 1]));
     }
     repeated(w, 'kerashim', boards, (add) => {
-      // Each board has a fine joint to the next one, and two tenons in its sockets.
-      add(m.gold, block(1.44, 10, 0.94));
-      for (const s of signs) add(s < 0 ? store.room.gold : m.gold, block(1.36, 9.9, 0.05, 0, 0, s * 0.485));
-      for (const d of signs) add(m.gold, block(0.3, 0.4, 0.5, d * 0.38, -5.15));
+      // Planed boards with bevelled edges and a slight crown, so each mirrors the light on its own. The tenons are out of sight in the sockets.
+      const half = (by1 - by0) / 2;
+      const strip = (pts: Profile, s: number): THREE.BufferGeometry => sheetOf(1, pts.length - 1, v3(0, 0, s), (u, t, o) => {
+        const [x, z] = pts[Math.round(t * (pts.length - 1))]!;
+        o.x = x;
+        o.y = lerp(-half, half, u);
+        o.z = s * z;
+      });
+      for (const s of signs) {
+        const gold = s < 0 ? store.room.gold : m.gold;
+        add(gold, strip([-1, -0.5, 0, 0.5, 1].map((t) => [t * 0.685, 0.53 - 0.045 * t * t] as const), s));
+        for (const e of signs) add(gold, strip([[e * 0.685, 0.485], [e * 0.75, 0.415]], s));
+      }
+      for (const e of signs) add(m.gold, new THREE.PlaneGeometry(0.83, by1 - by0).rotateY((e * Math.PI) / 2).translate(e * 0.75, 0, 0));
     });
     repeated(w, 'adonim', sockets, (add) => {
-      add(m.silver, block(0.72, 0.2, 1.34, 0, 0.1));
-      add(m.silver, block(0.66, 0.15, 1.2, 0, 0.275));
+      // Cast in one piece: a foot, a hollow body and a lip that the board covers.
+      const side: Profile = [[0.64, 0], [0.64, 0.12], [0.63, 0.19], [0.58, 0.25], [0.535, 0.33], [0.515, 0.46], [0.515, 0.64], [0.535, 0.76], [0.575, 0.83], [0.585, 0.9], [0.575, 0.97], [0.53, 1.04]];
+      // Their edges are round, so that the eye finds two under each board.
+      const across: Profile = [[-0.346, -0.085], [-0.322, -0.03], [-0.26, -0.004], [0.26, -0.004], [0.322, -0.03], [0.346, -0.085]];
+      for (const s of signs) add(m.silver, sheetOf(side.length - 1, across.length - 1, v3(0, 0, s), (u, t, o) => {
+        const [z, y] = side[Math.round(u * (side.length - 1))]!;
+        const [x, back] = across[Math.round(t * (across.length - 1))]!;
+        o.x = x;
+        o.y = y;
+        o.z = s * (z + back);
+      }));
+      add(m.silver, block(0.69, 1.03, 0.86, 0, 0.515));
     });
-    batch(w, m.gold, new THREE.TorusGeometry(0.15, 0.04, 7, 16), rings, 'gold-rings', { patch: 8 });
+    // Each ring stands out from its plate, so that a bar can run through it along the wall.
+    repeated(w, 'gold-rings', rings, (add) => {
+      add(m.gold, new THREE.TorusGeometry(0.165, 0.042, 7, 16).rotateY(Math.PI / 2));
+      add(m.gold, block(0.34, 0.5, 0.05, 0, 0, -0.145));
+    });
     const bar = (axis: 'x' | 'z', a0: number, a1: number, y: number, c: number): void => {
       const [from, to]: [V3, V3] = axis === 'x' ? [[a0, y, c], [a1, y, c]] : [[c, y, a0], [c, y, a1]];
       k.rod(m.gold, from, to, 0.12, 10);
       for (const e of [from, to]) k.sph(m.gold, e[0], e[1], e[2], 0.15, 10);
     };
+    // Five bars on each side. Above and below there are two, which meet in the middle. The fifth runs from end to end
+    // inside the boards (Shemos 26:28), and only its tips show.
     for (const s of signs) {
-      bar('x', tentW, tentE, 5.35, s * 6.18); // the middle bar, whole length
-      for (const y of [2.2, 8.5]) {
-        bar('x', tentW + 0.2, mid(tentW, tentE) - 0.2, y, s * 6.18);
-        bar('x', mid(tentW, tentE) + 0.2, tentE - 0.2, y, s * 6.18);
+      for (const y of ringY) {
+        bar('x', tentW - 0.1, mid(tentW, tentE) - 0.16, y, s * 6.18);
+        bar('x', mid(tentW, tentE) + 0.16, tentE + 0.1, y, s * 6.18);
       }
+      bar('x', tentE - 0.3, tentE + 0.32, hidden, s * 5.5);
     }
-    for (const y of ringY) bar('z', -5.4, 5.4, y, tentW - 1.2);
+    for (const y of ringY) for (const s of signs) bar('z', s * 0.16, s * 5.5, y, tentW - 1.2);
+    for (const s of signs) bar('z', s * 5.2, s * 6.3, hidden, tentW - 0.5);
 
-    // --- The four coverings, drawn back in steps at the rear --------------------------------
-    const th = 0.12;
-    const layers = [
-      { mat: m.yerios, sideBottom: [8.2, 1.0], backBottom: 1.0, west: 0 },
-      { mat: m.goat, sideBottom: [8.7, 0.15], backBottom: 4.3, west: 0.2 },
-      { mat: m.ram, sideBottom: [9.2, 0.15], backBottom: 6.9, west: 1.4 },
-      { mat: m.tachash, sideBottom: [9.7, 0.15], backBottom: 8.9, west: 2.6 },
-    ] as const;
-    layers.forEach((layer, i) => {
-      const o = i * (th + 0.02);
-      const top0 = by1 + o;
-      const xe = tentE + 0.3 - 0.35 * i + (i === 1 ? 0.4 : 0);
-      const xw = tentW - 1.5 - o - th;
-      const wz = 6 + o;
-      // Each Yeri'ah of 4 amos has its own row of Cheruvim. They stand on the hem and look up to the roof.
-      const sheet = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, hem = y0): void => {
-        const geo = block(x1 - x0, y1 - y0, z1 - z0, mid(x0, x1), mid(y0, y1), mid(z0, z1));
-        k.add(layer.mat, i ? geo : applyBoxUV(geo, YERIAH, [-tentE, -hem, 0]), false);
-      };
-      sheet(xw + layer.west, xe, top0, top0 + th, -(wz + th), wz + th);
-      // South side is rolled back so that the boards show; the north side hangs to the ground.
-      sheet(xw + layer.west, xe, layer.sideBottom[0], top0, wz, wz + th);
-      sheet(xw + layer.west, xe, layer.sideBottom[1], top0, -(wz + th), -wz);
-      sheet(xw, xw + th, layer.backBottom, top0 + th, -(wz + th), wz + th);
-      // The roll along the southern edge.
-      const roll = new THREE.CylinderGeometry(0.13, 0.13, xe - xw - layer.west, 10).rotateZ(Math.PI / 2).translate(mid(xw + layer.west, xe), layer.sideBottom[0], wz + th + 0.05);
-      k.add(layer.mat, i ? roll : applyBoxUV(roll, YERIAH), false);
-      // Seams of the skins, each sewn from many hides.
-      if (i >= 2) for (let x = xw + layer.west + 2.2; x < xe - 1; x += 2.6) k.slab(layer.mat, x, x + 0.1, layer.sideBottom[0], top0 + th + 0.035, wz + th, wz + th + 0.035, false);
-      if (i === 3) {
-        for (let x = xw + layer.west + 2.2; x < xe - 1; x += 2.6) k.slab(layer.mat, x, x + 0.1, top0 + th, top0 + th + 0.035, -wz, wz, false);
-        for (const z of [-3.9, -1.3, 1.3, 3.9]) k.slab(layer.mat, xw + layer.west, xe, top0 + th, top0 + th + 0.035, z, z + 0.1, false);
-      }
-    });
-    // The sixth curtain of the Izim is doubled over the front.
-    k.slab(m.goat, tentE + 0.3, tentE + 0.45, 8.3, by1 + 0.3, -6.2, 6.2, false);
+    w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1));
 
     // The ten Yeri'os, each 4 amos wide, sewn in two sets of five. Fifty loops of Techeiles on each
     // set meet in fifty golden clasps (Kersim) above the Paroches. Shemos 26:1–6, 26:33.
@@ -1757,7 +3137,7 @@ function buildMishkan(store: Store): BuiltEra {
       const x = tentE - 4 * i;
       if (Math.abs(x - L.parochesX) > 0.5) k.slab(m.wool, x - 0.035, x + 0.035, ceiling - 0.02, ceiling, -5, 5, false);
     }
-    const clasps = range(50).map((i): V3 => [L.parochesX, ceiling - 0.06, -4.9 + (9.8 * i) / 49]);
+    const clasps = range(50).map((i): V3 => [L.parochesX, ceiling - 0.06, -4.8 + (9.6 * i) / 49]);
     repeated(w, 'kersim', clasps.map((p) => mx(p)), (add) => {
       const clasp = new Sculpt();
       clasp.tube(spline([v3(-0.2, 0.02, 0), v3(-0.14, -0.06, 0), v3(0, -0.02, 0), v3(0.14, -0.06, 0), v3(0.2, 0.02, 0)], 14), () => 0.028, 7, { domeStart: true, domeEnd: true });
@@ -1792,6 +3172,7 @@ function buildMishkan(store: Store): BuiltEra {
 
   // --- Mizbeach HaNechoshes 5 × 5 × 3 -------------------------------------------------------
   bronzeAltar(w, L.altar, 'earth', 21);
+  w.fx(pillarOfCloud(70 * AMAH, 5.4 * AMAH), [L.aron[0], by1 + 0.1, 0]);
 
   // --- Kiyor and Kano between the altar and the Tent ----------------------------------------
   w.about('kiyor', () => kiyor(w, [L.kiyor[0], 0.04, L.kiyor[2]], 1.2));
@@ -1848,8 +3229,8 @@ class Masonry {
     run(at, a1);
   }
 
-  /** Draw the stones. Each has its own shade, up to `contrast` darker or lighter. */
-  finish(name: string, contrast = 0.1): void {
+  /** Draw the stones. Each has its own shade, up to `contrast` darker or lighter. With `aged`, some have turned grey. */
+  finish(name: string, contrast = 0.1, aged = 0): void {
     const [long, high, deep] = this.size;
     const draft = 0.07;
     const outline = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector2(x! * (long / 2 - draft), y! * (high / 2 - draft))));
@@ -1859,19 +3240,22 @@ class Masonry {
     const { across, up } = PHOTO_STONES;
     const tile = photo ? [long * across * AMAH, high * up * AMAH] as const : this.mat.userData.tileMeters as readonly [number, number];
     const faced = applyBoxUV(stone, [tile[0] / AMAH, tile[1] / AMAH], photo ? [long / 2, high / 2, long / 2] : undefined);
+    // From afar the draft is narrower than a pixel, and a plain block is enough.
+    const tileBlock = applyBoxUV(block(long, high, deep), [tile[0] / AMAH, tile[1] / AMAH], photo ? [long / 2, high / 2, long / 2] : undefined);
+    const traits: Trait[] = [];
     if (photo) {
       const picks = this.places.map(() => [Math.floor(this.rand() * across), Math.floor(this.rand() * up)] as const);
-      faced.setAttribute('aStone', new THREE.InstancedBufferAttribute(new Float32Array(picks.flatMap(([i, j]) => [(i + (j % 2) / 2) / across, j / up])), 2));
+      traits.push({ name: 'aStone', size: 2, values: new Float32Array(picks.flatMap(([i, j]) => [(i + (j % 2) / 2) / across, j / up])) });
     }
-    const mesh = batch(this.w, this.mat, faced, this.places, name);
-    if (!mesh) return;
-    const shade = new THREE.Color();
-    this.places.forEach((_, i) => {
-      const [light, warm] = [1 - contrast * this.rand() * 1.6, 0.05 * (this.rand() - 0.5)];
-      mesh.setColorAt(i, shade.setRGB(light * (1 + warm), light, light * (1 - warm * 2)));
+    traits.push({
+      name: 'color', size: 3, values: new Float32Array(this.places.flatMap(() => {
+        const [light, warm] = [1 - contrast * this.rand() * 1.6, 0.05 * (this.rand() - 0.5)];
+        const crust = aged && aged * this.rand() ** 1.6;
+        return [light * (1 + warm) * (1 - 0.5 * crust), light * (1 - 0.46 * crust), light * (1 - warm * 2) * (1 - 0.38 * crust)];
+      })),
     });
     // The wall behind the stones casts the shadow for them.
-    mesh.castShadow = false;
+    batch(this.w, this.mat, faced, this.places, name, { far: [{ shape: tileBlock, from: 24 }], shadow: null, cluster: 12, traits });
   }
 }
 
@@ -1904,34 +3288,497 @@ function ashlarRing(
 // ERA 2: MISHKAN SHILOH
 // ---------------------------------------------------------------------------
 
+/** A round mass of leaves: its middle and its radius in amos. */
+type Mass = readonly [x: number, y: number, z: number, r: number];
+
+/** The crown of an old olive, about 10 amos wide, in masses with the sky between them. And the same from afar. */
+const OLIVE: readonly Mass[] = [
+  [0.2, 8.5, -0.1, 2.0], [2.4, 7.3, 1.2, 1.9], [-2.2, 7.5, 1.3, 1.8], [0.4, 7.1, -2.5, 1.9], [3.6, 5.8, -1.4, 1.5],
+  [-3.5, 5.9, -1.0, 1.6], [-0.4, 5.9, 3.3, 1.65], [2.3, 5.0, 3.5, 1.1], [-2.4, 5.0, -3.2, 1.25],
+];
+const FAR_OLIVE: readonly Mass[] = [[0.1, 8.0, -0.6, 2.7], [2.4, 6.5, 0.9, 2.6], [-2.3, 6.4, 0.6, 2.7]];
+/** A vine that is grown as a bush, along its row. */
+const VINE: readonly Mass[] = [[0, 0.85, -1.55, 0.95], [0.12, 1.2, 0, 1.15], [-0.1, 0.9, 1.5, 0.95]];
+const FAR_VINE: readonly Mass[] = [[0, 0.9, -1.1, 1.25], [0, 0.95, 1.1, 1.25]];
+/** A cushion of thorns, half in the ground. */
+const THORNS: readonly Mass[] = [[0, 0.3, 0, 0.85]];
+
 /**
- * A cloth over the House. It sags between the two long walls, which carry it, and hangs down outside them.
- * Over the end walls it lies level. `out` is its distance from the middle where it passes the wall, `drop` how far it hangs. Its short ends are free.
+ * Leaves in round `masses`: `sprays` cut-out pictures, each about `long` amos, that grow out of a dark middle. `core` is the share of
+ * that in the radius. A version for the distance is `far`: its middles have 8 faces and not 20 and are not dark, and it can bring a stem
+ * of three sides as [height, radius]. It has the first of the same sprays, and larger.
  */
-function canopy(w: Workshop, mat: THREE.Material, x0: number, x1: number, top: number, out: number, drop: number, sag: number, seed: number, cols = 72): void {
-  const half = spline([
-    v3(0, top - sag, 0), v3(0, top - sag * 0.72, out * 0.4), v3(0, top - 0.02, out - 0.8), v3(0, top, out - 0.25),
-    v3(0, top - 0.2, out), v3(0, top - drop * 0.55, out + 0.1), v3(0, top - drop, out + 0.16),
-  ], 20);
-  const line = [...half.map((p) => v3(0, p.y, -p.z)).reverse(), ...half.slice(1)];
+function leafage(masses: readonly Mass[], sprays: number, long: number, core: number, far = false, stem?: readonly [number, number]): THREE.BufferGeometry {
+  const rand = seededRandom(masses.length * 17 + 3);
+  const [at, normals, uvs, tones]: [number[], number[], number[], number[]] = [[], [], [], []];
+  const heart = masses.reduce((sum, [x, y, z]) => sum.add(v3(x, y, z)), v3(0, 0, 0)).divideScalar(masses.length);
+  const [low, high] = [Math.min(...masses.map(([, y, , r]) => Math.max(0, y - r))), Math.max(...masses.map(([, y, , r]) => y + r))];
+  const [soft, p] = [new THREE.Vector3(), new THREE.Vector3()];
+  const put = (q: THREE.Vector3, from: THREE.Vector3, u: number, v: number, tone: number): void => {
+    // The normals point away from the middle, so that a crown takes the light as one mass.
+    soft.copy(q).sub(heart).normalize();
+    p.copy(q).sub(from).normalize();
+    soft.add(p).normalize();
+    const light = tone * lerp(0.6, 1.08, smoothstep(q.y, low, high));
+    at.push(q.x, q.y, q.z);
+    normals.push(soft.x, soft.y, soft.z);
+    uvs.push(u, v);
+    tones.push(light, light, light);
+  };
+  const corner = new THREE.Vector3();
+  for (const [x, y, z, r] of masses) {
+    const from = v3(x, y, z);
+    const ball = far ? new THREE.OctahedronGeometry(r * core) : new THREE.IcosahedronGeometry(r * core);
+    const corners = ball.getAttribute('position');
+    for (let k = 0; k < corners.count; k++) {
+      const a = ((k % 3) / 3) * TAU + Math.floor(k / 3) * 2.4;
+      put(corner.fromBufferAttribute(corners, k).add(from), from, 0.75 + 0.21 * Math.cos(a), 0.75 + 0.21 * Math.sin(a), far ? 0.9 : 0.5);
+    }
+  }
+  if (stem) {
+    const [tall, wide] = stem;
+    const ring = range(3).map((k) => v3(Math.cos((k * TAU) / 3) * wide, 0, Math.sin((k * TAU) / 3) * wide));
+    for (const k of range(3)) {
+      const [a, b] = [ring[k]!, ring[(k + 1) % 3]!];
+      const [c, e] = [a, b].map((q) => v3(q.x * 0.6, tall, q.z * 0.6)) as [THREE.Vector3, THREE.Vector3];
+      for (const q of [a, b, c, c, b, e]) put(q, v3(0, q.y, 0), 0.75, 0.75, 0.34);
+    }
+  }
+  const [way, foot, grow, across, back] = range(5).map(() => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  for (let i = 0; i < sprays; i++) {
+    const [x, y, z, r] = masses[i % masses.length]!;
+    const from = v3(x, y, z);
+    for (let n = 0; n < 9; n++) {
+      const [up, a] = [1 - 1.65 * rand(), rand() * TAU];
+      const out = Math.sqrt(1 - up * up);
+      way.set(Math.cos(a) * out, up, Math.sin(a) * out);
+      foot.copy(from).addScaledVector(way, r * 0.95);
+      // Not in the ground, and not where another mass covers it.
+      if (foot.y > 0.15 && masses.every(([mx0, my, mz, mr], k) => k === i % masses.length || foot.distanceTo(p.set(mx0, my, mz)) > mr * 0.85)) break;
+    }
+    const size = long * (0.78 + rand() * 0.44);
+    across.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).cross(way).normalize();
+    grow.copy(way).multiplyScalar(0.62).add(across.multiplyScalar(0.85));
+    grow.y += 0.3 * (rand() - 0.35);
+    grow.normalize();
+    across.crossVectors(grow, way).normalize().applyAxisAngle(grow, (rand() - 0.5) * 1.5);
+    back.crossVectors(across, grow);
+    if (back.dot(way) < 0) back.negate();
+    // It is a kite that is folded along its stem, and its tip hangs a little.
+    foot.copy(from).addScaledVector(way, r * 0.68).addScaledVector(grow, -0.12 * size);
+    const tone = 0.86 + rand() * 0.28;
+    const [u, v] = [(i % 3) % 2 * 0.5, i % 3 === 2 ? 0.5 : 0];
+    const tip = foot.clone().addScaledVector(grow, size);
+    tip.y -= 0.09 * size;
+    for (const turn of signs) {
+      const wing = foot.clone().addScaledVector(grow, 0.45 * size).addScaledVector(across, turn * 0.47 * size).addScaledVector(back, -0.1 * size);
+      put(foot, from, u + 0.25, v, (far ? 0.75 : 0.5) * tone);
+      put(wing, from, u + 0.25 + turn * 0.25, v + 0.225, tone);
+      put(tip, from, u + 0.25, v + 0.5, 1.14 * tone);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, values, size] of [['position', at, 3], ['normal', normals, 3], ['uv', uvs, 2], ['color', tones, 3]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
+  return g;
+}
+
+/** An old trunk, wide at the foot and twisted, that parts into branches. */
+function trunkOf(sides: number): THREE.BufferGeometry {
+  const trunk = new Sculpt();
+  trunk.tube([v3(0, -0.6, 0), v3(0.1, 0.5, 0.05), v3(-0.14, 1.8, 0.12), v3(0.05, 3.1, -0.05)], (t, a) => lerp(1.15, 0.5, t ** 0.7) * (1 + 0.2 * Math.sin(a * 3 + t * 4) + 0.07 * Math.sin(a * 5 - t * 3)), sides);
+  for (const [x, y, z] of [[2.3, 6.6, 0.9], [-2.0, 6.8, 1.0], [0.3, 6.4, -2.2], [3.2, 5.4, -1.2], [-3.0, 5.5, -0.8], [-0.3, 5.5, 2.8]] as const) {
+    trunk.tube([v3(0.05, 2.7, 0), v3(x * 0.36, lerp(2.7, y, 0.5), z * 0.42), v3(x, y, z)], (t) => lerp(0.4, 0.1, t), Math.max(3, sides - 4));
+  }
+  const g = trunk.build();
+  g.deleteAttribute('color');
+  return applyBoxUV(g, 3);
+}
+
+/** Olive trees at these places in amos. `greens` has the colour of each. Those that are near enough throw a shadow. */
+function oliveTrees(w: Workshop, trees: readonly THREE.Matrix4[], greens: readonly number[]): void {
+  const { m } = w;
+  flock(w, 'olive trees', trees, [
+    { from: 0, parts: [[m.leaves, leafage(OLIVE, 400, 2, 0.72)], [m.bark, trunkOf(9)]] },
+    { from: 22, parts: [[m.leaves, leafage(OLIVE, 135, 2.9, 0.76)], [m.bark, trunkOf(5)]] },
+    { from: 62, parts: [[m.leaves, leafage(OLIVE, 63, 2.9, 0.94, true)], [m.bark, trunkOf(3)]] },
+    { from: 115, parts: [[m.leaves, leafage(FAR_OLIVE, 24, 2.9, 0.98, true, [5, 0.75])]] },
+  ], { shadow: null, traits: [{ name: 'color', size: 3, values: Float32Array.from(greens) }] });
+  const inMap = ({ elements: e }: THREE.Matrix4): boolean => Math.max(Math.abs(e[12]!), Math.abs(e[14]!)) < 262;
+  w.cast([leafage(FAR_OLIVE, 0, 0, 1.04, false, [5, 0.75])], trees.filter(inMap));
+}
+
+/** A tuft of grass of 1 amah: `blades` that lean outward and are dark at the foot. They show from both sides, and take the light as the ground does. */
+function tuftOf(blades: number): THREE.BufferGeometry {
+  const rand = seededRandom(blades + 40);
+  const [at, tones]: [number[], number[]] = [[], []];
+  for (let i = 0; i < blades; i++) {
+    const a = ((i + rand() * 0.8) / blades) * TAU;
+    const [c, s, lean, high, wide] = [Math.cos(a), Math.sin(a), 0.1 + rand() * 0.75, 0.45 + rand() * 0.55, 0.012 + 0.36 / blades];
+    const [left, right, tip] = [[c * 0.14 - s * wide, 0, s * 0.14 + c * wide], [c * 0.14 + s * wide, 0, s * 0.14 - c * wide], [c * lean, high, s * lean]] as const;
+    at.push(...left, ...right, ...tip, ...right, ...left, ...tip);
+    for (const tone of [0.5, 0.5, 1.15, 0.5, 0.5, 1.15]) tones.push(tone, tone, tone);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, values] of [['position', at], ['normal', at.map((_, i) => (i % 3 === 1 ? 1 : 0))], ['color', tones]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(values, 3));
+  return g;
+}
+
+interface Tint { r: number; g: number; b: number }
+
+/**
+ * Wild plants of dry land on level ground, as far as `reach` amos: grass in tufts, and a few thorn bushes. Of `count` places, those are planted
+ * that `thick` chooses, which is from 0 to 1. `tint` gives the colour of the ground. From afar only that is left of them.
+ */
+function wildPlants(w: Workshop, reach: number, count: number, seed: number, thick: (x: number, z: number) => number, tint: (x: number, z: number, o: Tint) => void): void {
+  const { m } = w;
+  const rand = seededRandom(seed);
+  const clump = tileNoise(seed + 5, 70);
+  const [tufts, grass, bushes, leaves]: [THREE.Matrix4[], number[], THREE.Matrix4[], number[]] = [[], [], [], []];
+  const o: Tint = { r: 1, g: 1, b: 1 };
+  for (let n = 0; n < count; n++) {
+    const [x, z] = [(rand() * 2 - 1) * reach, (rand() * 2 - 1) * reach];
+    const [keep, kind, turn, size, tone] = [rand(), rand(), rand() * TAU, rand() ** 2, 0.75 + rand() * 0.4];
+    if (keep > thick(x, z) * smoothstep(clump(x / 600 + 0.5, z / 600 + 0.5), 0.2, 0.62)) continue;
+    if (kind > 0.94) {
+      bushes.push(mx([x, 0, z], [0, turn, 0], [0.7 + size * 0.9, 0.7 + size * 0.7, 0.7 + size * 0.9]));
+      leaves.push(tone * 1.02, tone * 0.92, tone * 0.7);
+      continue;
+    }
+    tint(x, z, o);
+    const s = lerp(0.36, 1, size);
+    tufts.push(mx([x, 0, z], [0, turn, 0], [s, s, s]));
+    grass.push(o.r * tone * 0.88, o.g * tone, o.b * tone * 0.7);
+  }
+  const color = (values: number[]): Trait[] => [{ name: 'color', size: 3, values: Float32Array.from(values) }];
+  flock(w, 'grass', tufts, [{ from: 0, parts: [[m.grass, tuftOf(15)]] }, { from: 11, parts: [[m.grass, tuftOf(6)]] }, { from: 30, parts: [[m.grass, tuftOf(3)]] }, { from: 82, parts: [] }], { cluster: 12, shadow: null, traits: color(grass) });
+  flock(w, 'thorn bushes', bushes, [{ from: 0, parts: [[m.leaves, leafage(THORNS, 44, 0.72, 0.8)]] }, { from: 22, parts: [[m.leaves, leafage(THORNS, 14, 0.85, 0.96, true)]] }, { from: 110, parts: [] }], { cluster: 20, shadow: null, traits: color(leaves) });
+}
+
+/** A point at the foot of a terrace wall, in metres: the ground there, the way uphill, how high the wall is, and how deep the terrace that it holds. */
+interface Foot { at: THREE.Vector3; up: THREE.Vector3; high: number; deep: number }
+
+/** Where walls of terraces stand on a slope: along the lines of equal height on the ground that `land` draws, `step` metres above each other. */
+function contours(rise: (x: number, z: number) => number, rings: readonly number[], around: number, step: number): [Foot, Foot][] {
+  const points = rings.map((r) => range(around).map((j) => {
+    const [x, z] = [Math.cos((j / around) * TAU) * r, Math.sin((j / around) * TAU) * r];
+    return v3(x, rise(x, z), z);
+  }));
+  const foot = (a: THREE.Vector3, b: THREE.Vector3, y: number): Foot => {
+    const at = a.clone().lerp(b, (y - a.y) / (b.y - a.y));
+    const up = v3(rise(at.x + 2, at.z) - rise(at.x - 2, at.z), 0, rise(at.x, at.z + 2) - rise(at.x, at.z - 2)).divideScalar(4);
+    const steep = up.length();
+    const high = clamp(steep * 8, 0.3, 2.3);
+    return { at, up: steep > 1e-5 ? up.divideScalar(steep) : up.set(1, 0, 0), high, deep: Math.min(14, high / Math.max(steep, 0.01)) };
+  };
+  const found: [Foot, Foot][] = [];
+  const cut = (...corners: THREE.Vector3[]): void => {
+    const [low, , high] = corners.map(({ y }) => y).sort((p, q) => p - q);
+    for (let level = Math.ceil((low! - step / 2) / step); (level + 0.5) * step < high!; level++) {
+      const y = (level + 0.5) * step;
+      const sides = corners.map((p, i) => [p, corners[(i + 1) % 3]!] as const).filter(([p, q]) => (p.y - y) * (q.y - y) < 0);
+      if (sides.length === 2) found.push([foot(...sides[0]!, y), foot(...sides[1]!, y)]);
+    }
+  };
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < around; j++) {
+    const [a, b, c, e] = [points[i]![j]!, points[i + 1]![j]!, points[i]![(j + 1) % around]!, points[i + 1]![(j + 1) % around]!];
+    cut(a, b, c);
+    cut(c, b, e);
+  }
+  return found;
+}
+
+/**
+ * The hill country of Efrayim round Shiloh, in metres. The sanctuary stands on a level place, as wide as a visitor can
+ * walk. Round hills rise about it, with terraces that walls of dry stone hold up, and in the south-east the ground falls
+ * to a valley. The town lies on the slope in the west, between olives and the vineyards of Shoftim 21:19–21.
+ */
+function hillsOfEfrayim(w: Workshop): void {
+  const { m } = w;
+  const floor = 0.04 * AMAH;
+  // Each hill: its place, how high it is, and how wide.
+  const hills = [
+    [-345, 30, 64, 190], [-270, -310, 92, 200], [40, -380, 76, 190], [320, -290, 58, 180], [-60, 400, 66, 190], [-330, 350, 84, 190], [430, 330, 40, 170],
+    [250, 210, -24, 190], [470, 20, 34, 170], [-600, -120, 128, 230], [-610, 230, 104, 210], [-150, -640, 124, 230], [240, -650, 108, 220], [620, -200, 92, 220], [180, 640, 88, 210], [-250, 660, 118, 220], [650, 330, 96, 230],
+  ] as const;
+  const crags = ridges(95, 210, 3);
+  const rise = (x: number, z: number): number => {
+    const beyond = (((x / 124) ** 4 + (z / 124) ** 4) ** 0.25 - 1) * 124;
+    if (beyond <= 0) return 0;
+    const sum = hills.reduce((all, [hx, hz, tall, wide]) => all + tall * Math.exp((-1.5 * ((x - hx) ** 2 + (z - hz) ** 2)) / wide ** 2), 0);
+    const r = Math.hypot(x, z);
+    return (sum + 13 * crags(x, z) - 3) * smoothstep(beyond, 0, 150) - 150 * smoothstep(r, 860, 1200);
+  };
+  const [field, tuft, worn] = [tileNoise(92, 34), tileNoise(93, 90), tileNoise(94, 23)];
+  const kindOf = (u: number, v: number): number => field(u + 0.004 * tuft(v, u), v + 0.004 * tuft(u, v));
+  /** Grass, corn and stubble, ploughed red earth, and bare places where the chalk shows. */
+  const sown = (x: number, z: number, o: Tint): void => {
+    const [u, v] = [x / 1300 + 0.5, z / 1300 + 0.5];
+    const kind = kindOf(u, v);
+    const green = smoothstep(kind + 0.1 * (tuft(v * 1.3, u * 1.3) - 0.5), 0.24, 0.52);
+    const red = 0.55 * smoothstep(kind, 0.26, 0.12);
+    const pale = smoothstep(worn(v, u), 0.62, 0.85) * 0.7;
+    const tone = 0.9 + 0.24 * tuft(u * 1.7, v * 1.7);
+    const [r, g, b] = [lerp(lerp(0.9, 0.36, green), 0.95, red), lerp(lerp(0.9, 0.62, green), 0.68, red), lerp(lerp(0.54, 0.2, green), 0.46, red)];
+    o.r = tone * lerp(r, 1.15, pale);
+    o.g = tone * lerp(g, 1.15, pale);
+    o.b = tone * lerp(b, 1.1, pale);
+  };
+  /** How near a place is to one of the ways: from the gate round the court, up to the town, and down to the valley. 1 is on it. */
+  const ways = [[[-16, 0], [22, 2], [66, 18], [124, 40]], [[22, 2], [4, 34], [-44, 42], [-92, 34], [-128, 24]], [[22, 2], [30, -50], [44, -124]]] as const;
+  const trodden = (x: number, z: number): number => {
+    let least = Infinity;
+    for (const way of ways) for (let i = 1; i < way.length; i++) {
+      const [[ax, az], [bx, bz]] = [way[i - 1]!, way[i]!];
+      const t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1);
+      least = Math.min(least, Math.hypot(x - lerp(ax, bx, t), z - lerp(az, bz, t)));
+    }
+    // The ground in front of the gate and round the walls is bare too.
+    const court = Math.hypot(Math.max(0, Math.abs(x + 42.7) - 25), Math.max(0, Math.abs(z) - 13));
+    return Math.max(1 - smoothstep(least, 1.6, 5), 1 - smoothstep(court, 3, 13));
+  };
+  const rings = [0, 20, ...range(25).map((i) => 28 + 4 * i), 130, 137, 145, 154, 164, 175, 187, 200, 214, 229, 245, 262, 280, 300, 322, 346, 372, 400, 430, 462, 498, 540, 590, 650, 720, 800, 880, 960, 1060, 1200];
+  const around = 192;
+  land(w, 'hills of Efrayim', m.soil, rings, around, (x, z, r, o) => {
+    o.y = floor + rise(x, z);
+    sown(x, z, o);
+    const way = r < 150 ? trodden(x, z) : 0;
+    o.r = lerp(o.r, 1.05, way);
+    o.g = lerp(o.g, 0.96, way);
+    o.b = lerp(o.b, 0.8, way);
+    // Far hills are paler and bluer.
+    const haze = 0.5 * smoothstep(r, 420, 950);
+    o.r = lerp(o.r, 0.6, haze);
+    o.g = lerp(o.g, 0.72, haze);
+    o.b = lerp(o.b, 0.82, haze);
+  });
+
+  // --- The terraces ------------------------------------------------------------------------------
+  const tile = (m.soil.userData.tileMeters as readonly [number, number])[0];
+  const stone = (m.drystone.userData.tileMeters as readonly [number, number])[0];
+  const rand = seededRandom(369);
+  const fallow = tileNoise(97, 29);
+  const inTown = ({ x, z }: THREE.Vector3): boolean => x < -118 && x > -262 && z > -62 && z < 124;
+  const inVineyard = ({ x, z }: THREE.Vector3): boolean => z < -104 && z > -290 && x > -230 && x < -34;
+  const feet = contours(rise, rings.filter((r) => r <= 590), around, 4.4)
+    .filter(([{ at }]) => inTown(at) || fallow(at.x / 1300 + 0.5, at.z / 1300 + 0.5) > 0.27);
+  const [walls, beds] = [new Sculpt(), new Sculpt()];
+  for (const pair of feet) {
+    const [{ up }] = pair;
+    const alongX = Math.abs(up.z) > Math.abs(up.x);
+    walls.grid(1, 1, (i, j, o) => {
+      const { at, up: to, high } = pair[j]!;
+      // It leans back into the slope, and its foot is in the ground.
+      const back = i * 0.14 * high;
+      o.x = at.x + to.x * back;
+      o.z = at.z + to.z * back;
+      o.y = floor + at.y + (i ? high + 0.1 : -0.5);
+      o.u = (alongX ? o.x : o.z) / stone;
+      o.v = (i * (high + 0.6)) / stone;
+    }, { outward: up.clone().negate(), normal: (_i, j, out) => out.copy(pair[j]!.up).negate().setY(0.16).normalize() });
+    beds.grid(1, 1, (i, j, o) => {
+      const { at, up: to, high, deep } = pair[j]!;
+      const back = i ? deep : 0.14 * high;
+      o.x = at.x + to.x * back;
+      o.z = at.z + to.z * back;
+      o.y = floor + (i ? Math.min(at.y + high, rise(o.x, o.z) + 0.25) : at.y + high);
+      o.u = o.x / tile;
+      o.v = -o.z / tile;
+      sown(o.x, o.z, o);
+    }, { outward: v3(0, 1, 0), normal: (_i, _j, out) => out.set(0, 1, 0) });
+  }
+  const show = (name: string, mat: THREE.Material, sculpt: Sculpt): void => {
+    const geometry = sculpt.build();
+    if (mat !== m.soil) geometry.deleteAttribute('color');
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    w.group.add(mesh);
+  };
+  show('terrace walls', m.drystone, walls);
+  show('terraces', m.soil, beds);
+
+  // --- What grows and stands there ---------------------------------------------------------------
+  const [trees, greens]: [THREE.Matrix4[], number[]] = [[], []];
+  const inAmos = ({ x, y, z }: THREE.Vector3): V3 => [x / AMAH, (floor + y) / AMAH, z / AMAH];
+  const plant = (p: THREE.Vector3, size: number): void => {
+    trees.push(mx(inAmos(p), [0, rand() * TAU, 0], [size, size * (0.85 + rand() * 0.3), size]));
+    const tone = 0.78 + rand() * 0.44;
+    greens.push(tone * (0.92 + rand() * 0.2), tone, tone * (0.8 + rand() * 0.25));
+  };
+  /** A place on a terrace: `t` of the way along a piece of its wall, and `d` of the way back to the slope. */
+  const onBed = ([a, b]: readonly [Foot, Foot], t: number, d: number): THREE.Vector3 => {
+    const p = a.at.clone().lerp(b.at, t).addScaledVector(a.up.clone().lerp(b.up, t), lerp(a.deep, b.deep, t) * d);
+    return p.setY(lerp(a.at.y + a.high, b.at.y + b.high, t));
+  };
+  // Olive groves on the level ground, in the north and in the west, and some trees on the other sides.
+  const grove = (x0: number, x1: number, z0: number, z1: number, gap: number, share: number): void => {
+    for (let x = x0; x <= x1; x += gap) for (let z = z0; z <= z1; z += gap) {
+      if (rand() < share) plant(v3(x + (rand() - 0.5) * 4, 0, z + (rand() - 0.5) * 4), 0.8 + rand() * 0.5);
+    }
+  };
+  grove(-112, 34, -108, -44, 9.5, 0.55);
+  grove(-114, -92, -28, 16, 10, 0.55);
+  grove(-114, -92, 46, 106, 10, 0.6);
+  grove(-78, -30, 58, 110, 11, 0.4);
+  grove(44, 114, -40, 8, 17, 0.35);
+  const spread = (list: readonly [Foot, Foot][], each: number, put: (pair: [Foot, Foot], t: number) => void): void => {
+    for (const pair of list) {
+      const n = pair[0].at.distanceTo(pair[1].at) / each;
+      for (let i = 0; i < Math.floor(n + rand()); i++) put(pair, (i + rand()) / Math.max(1, n));
+    }
+  };
+  spread(feet.filter(([{ at }]) => !inTown(at) && !inVineyard(at)), 36, (pair, t) => plant(onBed(pair, Math.min(1, t), 0.5), 0.8 + rand() * 0.6));
+
+  const vines: THREE.Matrix4[] = [];
+  const vine = (p: THREE.Vector3, yaw: number): void => {
+    if (rand() > 0.08) vines.push(mx(inAmos(p), [0, yaw, 0], [0.8 + rand() * 0.4, 0.8 + rand() * 0.5, 0.9 + rand() * 0.3]));
+  };
+  for (const pair of feet) {
+    const [{ at, up, deep }, other] = pair;
+    if (!inVineyard(at)) continue;
+    const n = Math.max(1, Math.round(at.distanceTo(other.at) / 2.9));
+    for (const d of deep > 6 ? [0.25, 0.6] : [0.4]) for (const i of range(n)) vine(onBed(pair, (i + 0.5) / n, d), Math.atan2(-up.z, up.x));
+  }
+  for (let z = 54; z < 86; z += 4) for (let x = 2; x < 62; x += 2.9) vine(v3(x, 0, z), Math.PI / 2);
+  const vineGreen = Float32Array.from({ length: vines.length * 3 }, (_, i) => [0.78, 1, 0.5][i % 3]! * (0.8 + 0.3 * rand()));
+  flock(w, 'vineyards of Shiloh', vines, [
+    { from: 0, parts: [[m.leaves, leafage(VINE, 110, 0.95, 0.76, false, [1, 0.14])]] }, { from: 22, parts: [[m.leaves, leafage(VINE, 42, 1.2, 0.92, true)]] },
+    { from: 60, parts: [[m.leaves, leafage(FAR_VINE, 6, 1.5, 1, true)]] },
+  ], { cluster: 24, shadow: null, traits: [{ name: 'color', size: 3, values: vineGreen }] });
+
+  // Low walls of field stones round the plots. They leave the ways open.
+  const fence = new Sculpt();
+  for (const [a, b] of [
+    [[-2, 50], [66, 50]], [[66, 50], [66, 89]], [[66, 89], [-2, 89]], [[-2, 89], [-2, 50]], [[-116, -39], [26, -39]], [[-36, -39], [-32, -112]],
+    [[-88, -39], [-88, 22]], [[-88, 44], [-88, 108]], [[-82, 52], [-26, 52]], [[-26, 52], [-26, 112]], [[38, -34], [52, -116]], [[36, 12], [40, -34]],
+  ] as const) {
+    const [length, wide] = [Math.hypot(b[0] - a[0], b[1] - a[1]), 0.34];
+    const n = Math.ceil(length / 2.4);
+    const [nx, nz] = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+    fence.grid(3, n, (i, j, o) => {
+      const t = j / n;
+      const side = [-1, -0.72, 0.72, 1][i]! * wide + 0.35 * Math.sin(t * 7 + length);
+      o.x = lerp(a[0], b[0], t) + nx * side;
+      o.z = lerp(a[1], b[1], t) + nz * side;
+      o.y = floor + (i % 3 ? 0.56 + 0.2 * tuft(t * 2.1, length / 70) + 0.05 * Math.sin(j * 2.3 + i) : 0);
+      o.u = (t * length) / stone;
+      o.v = [0, 0.6, 1.1, 1.7][i]! / stone;
+    }, { outward: v3(0, 1, 0) });
+  }
+  show('field walls', m.drystone, fence);
+  strewn(w, m.ashlar, 260, 250, 613, [0.35, 1.5], (x, z) => (Math.abs(x + 89) > 62 || Math.abs(z) > 36) && trodden(x * AMAH, z * AMAH) < 0.2);
+
+  wildPlants(w, 250, 46000, 92, (x, z) => {
+    const [px, pz] = [x * AMAH, z * AMAH];
+    return (0.3 + 0.7 * smoothstep(kindOf(px / 1300 + 0.5, pz / 1300 + 0.5), 0.2, 0.46)) * (1 - trodden(px, pz));
+  }, (x, z, o) => sown(x * AMAH, z * AMAH, o));
+
+  // Houses with flat roofs, on the terraces in the west. Their doors look to the sanctuary.
+  const homes: THREE.Vector3[] = [];
+  const houses: { places: THREE.Matrix4[]; tones: number[] }[] = range(3).map(() => ({ places: [], tones: [] }));
+  spread(feet.filter(([{ at }]) => inTown(at)), 7, (pair, t) => {
+    const p = onBed(pair, Math.min(1, t), 0.45);
+    if (homes.length >= 64 || !inTown(p) || homes.some((q) => q.distanceTo(p) < 8.4)) return;
+    const { places, tones } = houses[Math.floor(rand() * 3)]!;
+    homes.push(p);
+    const { up } = pair[0];
+    const [x, y, z] = inAmos(p);
+    places.push(mx([x, y - 0.2, z], [0, Math.atan2(-up.z, up.x) * 0.6 + (rand() - 0.5) * 0.3, 0], [0.8 + rand() * 0.45, 0.85 + rand() * 0.4, 0.8 + rand() * 0.4]));
+    // Bare stone, or plaster of lime that has weathered more or less.
+    const tone = rand() < 0.35 ? 1 + rand() * 0.25 : 0.66 + rand() * 0.3;
+    tones.push(tone, tone * (0.94 + rand() * 0.06), tone * (0.84 + rand() * 0.16));
+  });
+  spread(feet.filter(([{ at }]) => inTown(at)), 12, (pair, t) => {
+    const p = onBed(pair, Math.min(1, t), 0.5);
+    if (homes.every((q) => q.distanceTo(p) > 5.8)) plant(p, 0.5 + rand() * 0.4);
+  });
+  oliveTrees(w, trees, greens);
+  /** A room with a parapet round its roof, and the ends of its beams above the door. The door is at -X. */
+  const roomOf = (add: Parameters<Assemble>[0], wide: number, high: number, deep: number, x: number, z: number, y = 0): void => {
+    add(m.judean, block(wide, high + (y ? 0 : 3), deep, x, y + (y ? high : high - 3) / 2, z));
+    for (const s of signs) {
+      add(m.judean, block(wide, 0.8, 0.55, x, y + high + 0.4, z + s * (deep / 2 - 0.27)));
+      add(m.judean, block(0.55, 0.8, deep - 1.1, x + s * (wide / 2 - 0.27), y + high + 0.4, z));
+    }
+    for (let i = 0; i < 4; i++) add(m.bark, block(0.7, 0.28, 0.28, x - wide / 2 - 0.2, y + high - 0.5, z + ((i - 1.5) * deep) / 4.4));
+  };
+  const opening = (add: Parameters<Assemble>[0], x: number, y: number, z: number, wide: number, high: number): void => {
+    add(m.dark, block(0.12, high, wide, x - 0.02, y + high / 2, z));
+    add(m.bark, block(0.3, 0.3, wide + 0.9, x - 0.05, y + high + 0.15, z));
+  };
+  const kinds: readonly Assemble[] = [
+    // An upper room on one side, and steps outside that lead to the roof.
+    (add) => {
+      roomOf(add, 11, 6, 13, 0, 0);
+      roomOf(add, 5, 3.6, 5.4, 2.8, 3.6, 6);
+      opening(add, -5.5, 0, -2.6, 1.9, 4);
+      for (const z of [1.6, 4.2]) opening(add, -5.5, 3.6, z, 0.7, 0.9);
+      opening(add, 0.3, 6, 3.6, 1.6, 2.7);
+      for (let i = 0; i < 6; i++) add(m.judean, block(1.5, i + 1, 2, -4 + i * 1.5, (i + 1) / 2, -7.5));
+    },
+    // A long low house with a walled yard in front of it.
+    (add) => {
+      roomOf(add, 7, 5, 15, 2.5, 0);
+      opening(add, -1, 0, 1.5, 1.9, 3.8);
+      opening(add, -1, 3, -4.5, 0.7, 0.9);
+      for (const s of signs) add(m.judean, block(6, 5.4, 0.6, -4, -0.3, s * 7.2));
+      add(m.judean, block(0.6, 5.4, 8.4, -7, -0.3, -3.3));
+      add(m.judean, block(0.6, 5.4, 3.4, -7, -0.3, 5.8));
+      // A shelter of branches in the yard.
+      add(m.bark, block(4.4, 0.25, 5, -3.2, 3.5, -4.6));
+      for (const z of [-2.4, -6.6]) add(m.bark, block(0.25, 3.5, 0.25, -5.2, 1.75, z));
+    },
+    // A tall house beside a low one.
+    (add) => {
+      roomOf(add, 8.5, 8.6, 7, 0.8, 3.2);
+      roomOf(add, 10, 4.8, 6.6, 0, -3.6);
+      opening(add, -5, 0, -4.2, 1.9, 3.7);
+      for (const z of [1.8, 4.6]) opening(add, -3.45, 5.6, z, 0.75, 1.1);
+      opening(add, -3.45, 0, 3.4, 1.7, 3.6);
+    },
+  ];
+  houses.forEach(({ places, tones }, i) => repeated(w, 'houses of the town', places, kinds[i]!, undefined, { shadow: null, traits: [{ name: 'color', size: 3, values: Float32Array.from(tones) }] }));
+}
+
+/** A cloth over the House: how far it goes along X, its height where it passes the long walls, how far out that is, how far it hangs, and how much it sinks in the middle. */
+interface Spread { x0: number; x1: number; top: number; out: number; drop: number; sag: number }
+
+/** Half of the line that a cloth takes across the House: from the middle over the wall, and down to the hem. */
+const overWall = ({ top, out, drop, sag }: Spread): THREE.Vector3[] => spline([
+  v3(0, top - sag, 0), v3(0, top - sag * 0.72, out * 0.4), v3(0, top - 0.02, out - 0.8), v3(0, top, out - 0.25),
+  v3(0, top - 0.2, out), v3(0, top - drop * 0.55, out + 0.1), v3(0, top - drop, out + 0.16),
+], 20);
+/** The whole line, from the hem in the north to the one in the south. */
+const acrossHouse = (half: readonly THREE.Vector3[]): THREE.Vector3[] => [...half.map((p) => v3(0, p.y, -p.z)).reverse(), ...half.slice(1)];
+
+/**
+ * A cloth that is stretched over the House. The two long walls carry it, and it hangs down outside them. Cords lie under
+ * its seams from wall to wall, every 4 amos from `seam`, and between two cords it sinks a little. Its short ends are free.
+ */
+function canopy(w: Workshop, mat: THREE.Material, cloth: Spread, seam: number, seed: number, cols = 72): void {
+  const { x0, x1, top, out, drop } = cloth;
+  const half = overWall(cloth);
+  const line = acrossHouse(half);
   const rows = line.length - 1;
   const sheet = new Sculpt();
   // Outside, the woven Cheruvim stand on the hem, one to every 4 amos. Over the room they are upright for those who look
-  // up to the west, as in the Mishkan. The weave turns above the wall, between stone and goat hair, where no one sees it.
+  // up to the west, as in the Mishkan. The weave turns above the wall, where it rests on the stone.
   const reach = half.map((_, i) => half.slice(1, i + 1).reduce((sum, p, n) => sum + p.distanceTo(half[n]!), 0));
   sheet.grid(rows, cols, (i, j, o) => {
     const x = x0 + ((x1 - x0) * j) / cols;
     const p = line[i]!;
-    const hang = THREE.MathUtils.clamp((top - 0.2 - p.y) / drop, 0, 1) * (Math.abs(p.z) >= out - 0.01 ? 1 : 0);
+    const hang = clamp((top - 0.2 - p.y) / drop, 0, 1) * (Math.abs(p.z) >= out - 0.01 ? 1 : 0);
+    const between = Math.sin(((x - seam) * Math.PI) / 4) ** 2;
     // Folds begin at the edge of the wall and deepen towards the hem, which the cords draw up a little.
     const fold = Math.sin(x * 2.9 + seed) + 0.45 * Math.sin(x * 6.7 + seed * 3);
+    const level = 1 - smoothstep(Math.min(x - x0, x1 - x), 1.5, 5);
+    const over = 1 - smoothstep(Math.abs(p.z), out - 5, out - 2.6);
     o.x = x;
-    const level = 1 - THREE.MathUtils.smoothstep(Math.min(x - x0, x1 - x), 1.5, 5);
-    o.y = p.y + (1 - hang) * level * (top - p.y) * (Math.abs(p.z) < out - 0.3 ? 1 : 0) + hang * 0.22 * Math.abs(Math.sin(((x - x0) * Math.PI) / 4)) - (1 - hang) * 0.05 * Math.sin(x * 1.3) ** 2;
+    o.y = p.y + (1 - hang) * level * (top - p.y) * (Math.abs(p.z) < out - 0.3 ? 1 : 0) + hang * 0.22 * between - (1 - hang) * over * 0.34 * between * (1 - level);
     o.z = p.z + Math.sign(p.z) * hang * (0.16 + 0.13 * fold);
     const within = Math.abs(p.z) < out - 1.5;
-    o.u = (within ? -p.z : Math.sign(p.z) * (x - x0)) / YERIAH;
-    o.v = (within ? x - x0 : reach.at(-1)! - reach[Math.abs(i - rows / 2)]!) / YERIAH;
+    o.u = (within ? -p.z : Math.sign(p.z) * (x - seam)) / YERIAH;
+    o.v = (within ? x - seam : reach.at(-1)! - reach[Math.abs(i - rows / 2)]!) / YERIAH;
   }, { outward: v3(0, 1, 0) });
   w.kit.add(mat, sheet.build(), false);
 }
@@ -1965,9 +3812,9 @@ function buildShiloh(store: Store): BuiltEra {
 
   // --- The court, 100 × 50, inside a low wall of stone ---------------------------------------
   w.about('shiloh_kodashim_kalim', () => {
-    // The hill of Shiloh round the court, and the court itself in flat stones.
-    for (const [x0, x1, z0, z1] of [[-250, cx0, -250, 250], [cx1, 250, -250, 250], [cx0, cx1, -250, cz0], [cx0, cx1, cz1, 250]] as const) k.slab(m.earth, x0, x1, 0, floor, z0, z1, false);
-    k.slab(m.flagstone, cx0, cx1, 0, floor, cz0, cz1);
+    w.abroad(() => hillsOfEfrayim(w));
+    // The court is laid with flat stones from the fields, as they came.
+    k.slab(m.fieldstone, cx0 - 1, cx1 + 3, 0, floor + 0.01, cz0 - 1, cz1 + 1);
     const t = 1.5;
     const wallH = L.courtyardWallHeight;
     const gate: Hole[] = [{ a: -8, b: 8, y0: 0, y1: 99 }];
@@ -2011,7 +3858,7 @@ function buildShiloh(store: Store): BuiltEra {
 
   // --- The House: walls of dressed stone and no roof but the curtains ------------------------
   w.about('shiloh_stone_walls_curtains', () => {
-    k.slab(m.flagstone, tx0, wx1, 0, floor + 0.001, -half, half);
+    k.slab(m.judean, tx0, wx1, 0, floor + 0.02, -half, half);
     const stones = new Masonry(w, m.judeanBlock, [2.5, 1.25, T], 118);
     ashlarRing(stones, k, m.judean, wx0, wx1, -wz, wz, T, courses(0, H, 8), { e: [{ a: -door.half, b: door.half, y0: 0, y1: door.top }] });
     stones.finish('shiloh-house-stones', 0.07);
@@ -2024,28 +3871,50 @@ function buildShiloh(store: Store): BuiltEra {
     // Inside, a moulding where the wall meets the cloth.
     for (const s of signs) k.slab(m.ashlar, tx0, east, H - 0.45, H, s < 0 ? -half : half - 0.2, s < 0 ? -half + 0.2 : half);
 
-    // The Yeri'os with their Cheruvim are the ceiling, and the curtains of goat hair lie over them. No wood or stone
-    // is above the walls. Rambam, Beis HaBechirah 1:2.
-    const [x0, x1] = [wx0 - 0.5, wx1 + 0.35];
-    const top = H + 0.55;
-    // The Yeri'os show 3 amos below the goat hair, the height of a whole Cheruv.
-    canopy(w, m.yerios, x0, x1, top, wz + 0.5, 5, 0.32, 2);
-    canopy(w, m.goat, x0 - 0.1, x1 + 0.1, top + 0.12, wz + 0.68, 2, 0.3, 5, 56);
-    hanging(w, m.yerios, wx0 - 0.5, H - 4.6, top, wz + 0.5, -1, 1);
-    hanging(w, m.goat, wx0 - 0.72, H - 1.7, top + 0.12, wz + 0.7, -1, 4);
-    // The sixth curtain of the goat hair is doubled over the front. Shemos 26:9.
-    hanging(w, m.goat, wx1 + 0.45, H - 1.1, top + 0.12, wz + 0.7, 1, 3);
-    // Cords hold the hem down to copper rings in the wall.
+    // The Yeri'os with their Cheruvim are the only roof. No wood or stone is above the walls. Rambam, Beis HaBechirah 1:2.
+    // Their golden clasps stand over the Paroches, as in the Mishkan (Shemos 26:33), and the seams go on from there every 4 amos.
+    const seam = L.parochesX;
+    const yerios: Spread = { x0: wx0 - 0.5, x1: wx1 + 0.35, top: H + 0.55, out: wz + 0.5, drop: 5, sag: 0.5 };
+    canopy(w, m.yerios, yerios, seam, 2);
+    hanging(w, m.yerios, wx1 + 0.45, H - 1.1, yerios.top, wz + 0.5, 1, 3);
+    const clasp = new THREE.TorusGeometry(0.11, 0.04, 5, 10).rotateY(Math.PI / 2).scale(1, 0.5, 1);
+    const across = overWall(yerios).filter((p) => p.z < yerios.out - 0.3);
+    const heightAt = (z: number): number => across.reduce((best, p) => (Math.abs(p.z - Math.abs(z)) < Math.abs(best.z - Math.abs(z)) ? p : best)).y;
+    batch(w, m.gold, clasp, range(50).map((i) => mx([seam, heightAt(-7.1 + (i * 14.2) / 49) + 0.03, -7.1 + (i * 14.2) / 49])), 'shiloh-clasps', { shadow: null });
+
+    // The curtains of goat hair cover all of it in the rain. Here they are drawn back to the west, so that the weave shows,
+    // and they hang one amah lower than the Yeri'os, as the Torah says of them. Shemos 26:13.
+    const edge = seam - 1.5;
+    const hair: Spread = { x0: wx0 - 0.62, x1: edge, top: H + 0.7, out: wz + 0.7, drop: 6, sag: 0.46 };
+    canopy(w, m.goat, hair, seam, 5, 40);
+    hanging(w, m.goat, wx0 - 0.74, H - 5.3, hair.top, wz + 0.72, -1, 4);
+    // Their loose end is rolled up and tied.
+    const roll = acrossHouse(overWall(hair)).map((p) => v3(edge + 0.1, p.y + 0.16, p.z + Math.sign(p.z) * (Math.abs(p.z) > hair.out - 0.01 ? 0.18 : 0)));
+    k.add(m.goat, new Sculpt().tube(roll, (t, a) => 0.3 * (1 + 0.07 * Math.sin(a * 3 + t * 60)), 12, { uv: (t, a) => [(t * 27) / YERIAH, a / TAU / 4] }).build(), false);
+    for (const p of roll.filter((_, i) => i % 5 === 2)) k.add(m.rope, new THREE.TorusGeometry(0.31, 0.035, 5, 14).translate(p.x, p.y, p.z), false);
+
+    // Cords of linen go under each seam from wall to wall and carry the cloth. Others hold it down from above, and are tied
+    // to copper rings in the wall.
+    const cords = new Sculpt();
     const [ties, rings]: [THREE.Matrix4[], THREE.Matrix4[]] = [[], []];
-    for (const s of signs) for (let x = x0 + 2; x < x1; x += 4) {
-      ties.push(link([x, H - 4.65, s * (wz + 0.75)], [x, 3.3, s * (wz + 0.16)], 0.035));
-      rings.push(mx([x, 3.2, s * (wz + 0.12)]));
+    for (const x of range(9).map((i) => seam - 12 + i * 4)) {
+      const wool = x > edge + 0.5;
+      const line = acrossHouse(overWall(wool ? yerios : hair));
+      if (x > tx0 && x < east) cords.tube(line.filter((p) => Math.abs(p.z) < half + 0.4).map((p) => v3(x, p.y - 0.06, p.z)), () => 0.05, 5);
+      cords.tube(line.map((p) => v3(x + 0.12, p.y + 0.05, p.z + Math.sign(p.z) * (Math.abs(p.z) > wz + 0.4 ? 0.2 : 0))), () => 0.045, 5);
+      for (const s of signs) {
+        const hem = line.at(-1)!;
+        ties.push(link([x + 0.12, hem.y + 0.06, s * (hem.z + 0.2)], [x + 0.12, 2.5, s * (wz + 0.16)], 0.04));
+        rings.push(mx([x + 0.12, 2.4, s * (wz + 0.12)]));
+      }
     }
-    batch(w, m.rope, ropeGeometry(8, 4, 3), ties, 'shiloh-cords', { far: [{ shape: plainRope(), from: 7 }], patch: 20 });
-    batch(w, m.bronze, new THREE.TorusGeometry(0.14, 0.035, 6, 14), rings, 'shiloh-rings');
+    const strings = cords.build();
+    k.add(m.rope, strings, false);
+    batch(w, m.rope, ropeGeometry(8, 4, 3), ties, 'shiloh-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
+    batch(w, m.bronze, new THREE.TorusGeometry(0.16, 0.04, 6, 14), rings, 'shiloh-rings');
   });
 
-  // --- The doorway, and the seat of Eli beside its post. Shmuel I 1:9 --------------------------
+    // --- The doorway, and the seat of Eli beside its post. Shmuel I 1:9 --------------------------
   w.about('shiloh_doorpost_eli', () => {
     const { half: d, top } = door;
     for (const s of signs) {
@@ -2119,7 +3988,7 @@ function buildShiloh(store: Store): BuiltEra {
   w.screens = { x0: tx0, x1: wx1, half, top: H, gaps: [{ x: L.parochesX + 0.36, open: 1.75 }, { x: east + 0.55, open: 1.9 }] };
 
   // --- The vessels that Moshe made -------------------------------------------------------------
-  const inside = floor + 0.001;
+  const inside = floor + 0.02;
   aron(w, [L.aron[0], inside, L.aron[2]]);
   w.menorahs([{ at: [-108, inside, 2.9] }], 'menorah', [0]);
   shulchan(w, [-108, inside, -3]);
@@ -2223,14 +4092,12 @@ function oxGeometry(): THREE.BufferGeometry {
 /** The Yam Shel Shlomo on its twelve oxen, three towards each quarter of the sky. I Melachim 7:23–26. */
 function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
   const { kit: k, m } = w;
-  const oxen: THREE.Matrix4[] = [];
-  for (let q = 0; q < 4; q++) {
-    for (const i of [-1, 0, 1]) {
-      const a = (q * Math.PI) / 2 + i * 0.43;
-      oxen.push(mx([cx + Math.cos(a) * 3.75, y0, cz + Math.sin(a) * 3.75], [0, -((q * Math.PI) / 2 + i * 0.15), 0]));
-    }
-  }
-  batch(w, m.bronze, oxGeometry(), oxen, 'yam-oxen', { patch: 6 });
+  // Three stand side by side in each quarter, and look the same way. Their backs are together inside.
+  const oxen = range(4).flatMap((q) => [-1, 0, 1].map((i) => mx([cx, y0 + 0.4, cz], [0, (-q * Math.PI) / 2, 0]).multiply(mx([4.12 - Math.abs(i) * 0.1, 0, i * 1.76]))));
+  const ox = oxGeometry();
+  batch(w, m.bronze, ox, oxen, 'yam-oxen', { cells: [0.035, 0.09, 0.2], shadow: simplifyGeometry(ox, 0.36) });
+  // The Yam lies on their backs with a moulded ring.
+  k.lathe(m.darkBronze, cx, y0 + 0.4, cz, [[2.2, 3.0], [2.2, 2.74], [2.5, 2.68], [4.1, 2.7], [4.36, 2.82], [4.4, 3.02], [4.28, 3.12], [4.5, 3.3], [4.62, 3.9]], 48);
   // A hand's breadth thick, 10 amos across and 5 high. The brim opens like the flower of a lily.
   const petals = 24;
   const bowl: Profile = [
@@ -2246,11 +4113,11 @@ function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
   sea.grid(bowl.length - 1, petals * 6, (i, j, o) => {
     const a = (j / (petals * 6)) * TAU;
     const [r, h] = bowl[i]!;
-    const lip = THREE.MathUtils.smoothstep(h, 7.1, 8.2);
+    const lip = smoothstep(h, 7.1, 8.2);
     const leaf = Math.pow(Math.abs(Math.cos((a * petals) / 2)), 0.7);
     const rr = r + lip * (leaf * 0.5 - 0.22);
     o.x = cx + Math.cos(a) * rr;
-    o.y = y0 + h + lip * (leaf * 0.32 - 0.12);
+    o.y = y0 + 0.4 + h + lip * (leaf * 0.32 - 0.12);
     o.z = cz + Math.sin(a) * rr;
     o.u = (-j / (petals * 6)) * tiles;
     o.v = bands[i]!;
@@ -2267,50 +4134,52 @@ function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
   }, { outward: v3(1, 0, 0) });
   const around = (n: number, r: number, y: number, phase = 0): THREE.Matrix4[] => range(n).map((i) => {
     const a = ((i + phase) / n) * TAU;
-    return mx([cx + Math.cos(a) * r, y0 + y, cz + Math.sin(a) * r], [0, -a, 0]);
+    return mx([cx + Math.cos(a) * r, y0 + 0.4 + y, cz + Math.sin(a) * r], [0, -a, 0]);
   });
-  batch(w, m.bronze, sepal.build(), around(petals, 4.97, 6.62, 0.5), 'yam-sepals');
+  batch(w, m.brightBronze, sepal.build(), around(petals, 4.97, 6.62, 0.5), 'yam-sepals', { shadow: null });
   // Two rows of knops (Peka'im), ten in each amah of the circumference of 30. I Melachim 7:24.
-  batch(w, m.bronze, new THREE.SphereGeometry(0.055, 5, 4).scale(1, 1.25, 1), [...around(300, 5.02, 6.18), ...around(300, 5.02, 5.96, 0.5)], 'yam-knops', { far: [{ shape: farKnop(0.055), from: 9 }] });
-  for (const y of [5.82, 6.32]) k.add(m.bronze, new THREE.TorusGeometry(5.01, 0.045, 6, 96).rotateX(Math.PI / 2).translate(cx, y0 + y, cz), false);
-  w.basin(cx, y0 + 7.35, cz, 4.88);
+  batch(w, m.brightBronze, new THREE.SphereGeometry(0.055, 5, 4).scale(1, 1.25, 1), [...around(300, 5.02, 6.18), ...around(300, 5.02, 5.96, 0.5)], 'yam-knops', { far: [{ shape: farKnop(0.055), from: 9 }] });
+  for (const y of [5.82, 6.32]) k.add(m.brightBronze, new THREE.TorusGeometry(5.01, 0.06, 6, 96).rotateX(Math.PI / 2).translate(cx, y0 + 0.4 + y, cz), false);
+  w.basin(cx, y0 + 0.4 + 7.82, cz, 5.1);
   // Four spouts, between the groups of oxen.
   for (let q = 0; q < 4; q++) {
     const spout = new Sculpt();
     spout.tube(spline([v3(3.5, 3.25, 0), v3(4.5, 2.95, 0), v3(5.4, 2.6, 0), v3(5.82, 2.2, 0), v3(5.9, 1.74, 0)], 20), (t) => 0.17 - 0.07 * t + (t > 0.94 ? 0.02 : 0), 12);
     spout.blob(place(5.3, 2.8, 0, 0.1, 0.16, 0.06), 10);
-    k.add(m.bronze, spout.build().rotateY(Math.PI / 4 + (q * Math.PI) / 2).translate(cx, y0, cz), false);
+    k.add(m.brightBronze, spout.build().rotateY(Math.PI / 4 + (q * Math.PI) / 2).translate(cx, y0 + 0.4, cz), false);
   }
-  const ring = [[4.6, 0.0], [4.6, 0.16], [4.45, 0.22]] as const;
-  k.lathe(m.shish, cx, y0 - 0.16, cz, [...ring.map(([r, h]) => [r + 0.6, h] as const), [0.001, 0.22]], 64);
+  // Two steps of stone under the hooves.
+  k.lathe(m.limestone, cx, y0, cz, [[6.7, 0], [6.7, 0.2], [6.25, 0.2]], 64, true);
+  k.lathe(m.shish, cx, y0, cz, [[6.25, 0.18], [6.25, 0.4], [0.001, 0.4]], 64, true);
 }
 
 /** A lion, an ox and a Cheruv in low relief, side by side, for a panel 3 amos wide. They look along +Z. */
 function mechonahRelief(): THREE.BufferGeometry {
   const s = new Sculpt();
+  s.domeRows = 1;
   const at = (x: number, y: number, rx: number, ry: number, tilt = 0): THREE.Matrix4 =>
     new THREE.Matrix4().makeTranslation(x, y, 0).multiply(new THREE.Matrix4().makeRotationZ(tilt)).multiply(new THREE.Matrix4().makeScale(rx, ry, 0.075));
   const limb = (pts: readonly (readonly [number, number])[], r0: number, r1: number): void => {
-    s.tube(spline(pts.map(([x, y]) => v3(x, y, 0.02)), 7), (t) => r0 + (r1 - r0) * t, 6, { domeEnd: true });
+    s.tube(spline(pts.map(([x, y]) => v3(x, y, 0.02)), 5), (t) => r0 + (r1 - r0) * t, 5, { domeEnd: true });
   };
   // Lion, walking to the left, with a mane and a raised tail.
   const lx = -0.98;
-  s.blob(at(lx + 0.06, 0.04, 0.3, 0.13), 12);
-  s.blob(at(lx - 0.22, 0.14, 0.17, 0.19), 12);
-  s.blob(at(lx - 0.33, 0.2, 0.1, 0.1), 10);
+  s.blob(at(lx + 0.06, 0.04, 0.3, 0.13), 10);
+  s.blob(at(lx - 0.22, 0.14, 0.17, 0.19), 10);
+  s.blob(at(lx - 0.33, 0.2, 0.1, 0.1), 8);
   for (const [a, b] of [[-0.24, -0.3], [-0.12, -0.08], [0.2, 0.14], [0.3, 0.34]] as const) limb([[lx + a, 0], [lx + b, -0.2], [lx + b - 0.04, -0.4]], 0.07, 0.045);
   limb([[lx + 0.34, 0.08], [lx + 0.46, 0.2], [lx + 0.4, 0.38]], 0.035, 0.05);
   // Ox, walking to the right, with horns.
   const ox = 0.98;
-  s.blob(at(ox - 0.05, 0.03, 0.34, 0.17), 12);
-  s.blob(at(ox + 0.3, 0.16, 0.15, 0.1, -0.6), 10);
+  s.blob(at(ox - 0.05, 0.03, 0.34, 0.17), 10);
+  s.blob(at(ox + 0.3, 0.16, 0.15, 0.1, -0.6), 8);
   for (const [a, b] of [[-0.3, -0.32], [-0.18, -0.14], [0.14, 0.1], [0.24, 0.28]] as const) limb([[ox + a, -0.04], [ox + b, -0.22], [ox + b, -0.4]], 0.075, 0.045);
   limb([[ox + 0.24, 0.26], [ox + 0.26, 0.4], [ox + 0.36, 0.44]], 0.035, 0.012);
   limb([[ox - 0.38, 0.1], [ox - 0.48, -0.06], [ox - 0.46, -0.24]], 0.025, 0.045);
   // Cheruv with two raised wings, each of four long feathers.
-  s.blob(at(0, 0.27, 0.085, 0.1), 10);
-  s.blob(at(0, 0.04, 0.12, 0.16), 10);
-  s.blob(at(0, -0.2, 0.14, 0.24), 10);
+  s.blob(at(0, 0.27, 0.085, 0.1), 8);
+  s.blob(at(0, 0.04, 0.12, 0.16), 8);
+  s.blob(at(0, -0.2, 0.14, 0.24), 8);
   for (const d of signs) {
     for (let i = 0; i < 4; i++) {
       const [tx, ty] = [[0.2, 0.47], [0.3, 0.42], [0.38, 0.32], [0.43, 0.19]][i]!;
@@ -2324,62 +4193,76 @@ function mechonahRelief(): THREE.BufferGeometry {
 function mechonos(w: Workshop, places: readonly { at: V3; yaw: number }[]): void {
   const { m } = w;
   const relief = mechonahRelief();
+  const reliefs = [simplifyGeometry(relief, 0.16), simplifyGeometry(relief, 0.085), relief] as const;
   const turned = (pts: Profile, seg: number): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
-  repeated(w, 'mechonah', places.map(({ at, yaw }) => mx(at, [0, yaw, 0])), (add) => {
+  /** `fine` is 2 beside it, 1 from some steps away, and 0 from afar. */
+  const stand = (fine: 0 | 1 | 2): Version['parts'] => shapesOf((add) => {
+    const of = <T>(list: readonly [T, T, T]): T => list[fine];
     const bronze = (g: THREE.BufferGeometry): void => add(m.bronze, g);
     const cast = (g: THREE.BufferGeometry): void => add(m.bronzeRelief, g);
     for (const sx of signs) {
       for (const sz of signs) {
         // Corner post with a moulded foot and a shoulder that carries the basin.
         bronze(block(0.34, 1.9, 0.34, sx * 1.83, 1.75, sz * 1.83));
-        bronze(block(0.46, 0.14, 0.46, sx * 1.8, 0.86, sz * 1.8));
+        if (fine) bronze(block(0.46, 0.14, 0.46, sx * 1.8, 0.86, sz * 1.8));
         const shoulder = new Sculpt();
-        shoulder.tube(spline([v3(sx * 1.8, 2.6, sz * 1.8), v3(sx * 1.66, 2.96, sz * 1.66), v3(sx * 1.28, 3.16, sz * 1.28)], 10), (t) => 0.17 - 0.05 * t, 10, { domeEnd: true });
+        shoulder.domeRows = of([1, 1, 3]);
+        shoulder.tube(spline([v3(sx * 1.8, 2.6, sz * 1.8), v3(sx * 1.66, 2.96, sz * 1.66), v3(sx * 1.28, 3.16, sz * 1.28)], of([3, 5, 7])), (t) => 0.17 - 0.05 * t, of([3, 5, 8]), { domeEnd: true });
         bronze(shoulder.build());
       }
     }
     for (let f = 0; f < 4; f++) {
       const face = (g: THREE.BufferGeometry): void => bronze(g.rotateY((f * Math.PI) / 2));
       // Frame (Shelabim): one band of Peka'im and lilies on each rail.
-      for (const y of [2.53, 0.95]) cast(onRelief(block(3.4, 0.28, 0.2, 0, y, 1.86), 2, [0, y, 0]).rotateY((f * Math.PI) / 2));
-      for (const x of [-0.5, 0.5]) face(block(0.1, 1.4, 0.12, x, 1.75, 1.84));
+      for (const y of [2.53, 0.95]) cast(onRelief(fine ? block(3.4, 0.28, 0.2, 0, y, 1.86) : boss(3.4, 0.28, 0.1, [2, 4]).translate(0, y - 0.14, 1.86), 2, [0, y, 0]).rotateY((f * Math.PI) / 2));
+      if (fine) for (const x of [-0.5, 0.5]) face(block(0.1, 1.4, 0.12, x, 1.75, 1.84));
       // Panel (Misgeros): the animals stand on its plain middle, between the edges of two bands.
-      cast(onRelief(block(3.4, 1.42, 0.08, 0, 1.75, 1.74), 9, [0, 2.945, 0]).rotateY((f * Math.PI) / 2));
-      face(relief.clone().translate(0, 1.82, 1.79));
+      cast(onRelief(boss(3.4, 1.42, 0.08, [4]).translate(0, 1.04, 1.7), 9, [0, 2.945, 0]).rotateY((f * Math.PI) / 2));
+      face(reliefs[fine].clone().translate(0, 1.82, 1.79));
       // Hanging wreaths (Loyos) below the animals.
-      for (const x of [-0.98, 0, 0.98]) {
+      if (fine) for (const x of [-0.98, 0, 0.98]) {
         const wreath = new Sculpt();
-        wreath.tube(spline([v3(x - 0.4, 1.3, 1.82), v3(x - 0.2, 1.17, 1.84), v3(x, 1.12, 1.84), v3(x + 0.2, 1.17, 1.84), v3(x + 0.4, 1.3, 1.82)], 13), (t, a) => 0.045 * (1 + 0.35 * Math.sin(t * 40 + a * 2)), 6);
+        wreath.tube(spline([v3(x - 0.4, 1.3, 1.82), v3(x - 0.2, 1.17, 1.84), v3(x, 1.12, 1.84), v3(x + 0.2, 1.17, 1.84), v3(x + 0.4, 1.3, 1.82)], of([4, 4, 10])), (t, a) => 0.045 * (1 + 0.35 * Math.sin(t * 40 + a * 2)), of([3, 3, 5]));
         face(wreath.build());
       }
     }
     bronze(block(4, 0.14, 4, 0, 2.72, 0));
     bronze(block(3.7, 0.1, 3.7, 0, 0.82, 0));
     // Wheels of 1½ amos "like the work of a chariot wheel": axles, hubs, spokes and rims, all cast.
-    for (const sz of [-1.25, 1.25]) bronze(new THREE.CylinderGeometry(0.1, 0.1, 4.6, 10).rotateZ(Math.PI / 2).translate(0, 0.75, sz));
+    for (const sz of [-1.25, 1.25]) bronze(new THREE.CylinderGeometry(0.1, 0.1, 4.6, of([3, 5, 8]), 1, true).rotateZ(Math.PI / 2).translate(0, 0.75, sz));
     for (const sx of signs) {
       for (const sz of [-1.25, 1.25]) {
         const wx = sx * 2.16;
-        bronze(new THREE.TorusGeometry(0.67, 0.075, 8, 28).rotateY(Math.PI / 2).translate(wx, 0.75, sz));
-        bronze(new THREE.TorusGeometry(0.53, 0.03, 6, 28).rotateY(Math.PI / 2).translate(wx, 0.75, sz));
-        bronze(turned([[0.001, -0.17], [0.11, -0.16], [0.2, -0.08], [0.2, 0.08], [0.13, 0.15], [0.001, 0.2]], 14).rotateZ((-sx * Math.PI) / 2).translate(wx, 0.75, sz));
-        for (let i = 0; i < 8; i++) bronze(new THREE.CylinderGeometry(0.035, 0.055, 0.5, 6).translate(0, 0.42, 0).rotateX((i / 8) * TAU).translate(wx, 0.75, sz));
+        const [round, spoke] = [of([10, 16, 24]), of([3, 3, 5])];
+        bronze(new THREE.TorusGeometry(0.67, 0.075, of([3, 4, 6]), round).rotateY(Math.PI / 2).translate(wx, 0.75, sz));
+        if (fine === 2) bronze(new THREE.TorusGeometry(0.53, 0.03, 4, 24).rotateY(Math.PI / 2).translate(wx, 0.75, sz));
+        if (fine) bronze(turned(of([[], [[0.18, -0.12], [0.2, 0.08], [0.001, 0.2]], [[0.001, -0.17], [0.11, -0.16], [0.2, -0.08], [0.2, 0.08], [0.13, 0.15], [0.001, 0.2]]]), of([0, 6, 10])).rotateZ((-sx * Math.PI) / 2).translate(wx, 0.75, sz));
+        for (let i = 0; i < 8; i++) bronze(new THREE.CylinderGeometry(0.035, 0.055, 0.5, spoke, 1, true).translate(0, 0.42, 0).rotateX((i / 8) * TAU).translate(wx, 0.75, sz));
       }
     }
     // The basin (Kiyor), 4 amos across, on a round collar (Koseres), with one long spout.
-    bronze(turned([[1.3, 2.78], [1.2, 2.9], [0.92, 3.0], [0.86, 3.1], [1.0, 3.18]], 40));
-    cast(reliefLathe([
+    bronze(turned(fine ? [[1.3, 2.78], [1.2, 2.9], [0.92, 3.0], [0.86, 3.1], [1.0, 3.18]] : [[1.2, 2.78], [0.9, 3.15]], of([8, 18, 40])));
+    cast(reliefLathe(fine ? [
       [0.001, 3.06], [0.9, 3.1], [1.45, 3.28], [1.78, 3.56], [1.88, 3.82], [1.99, 3.92], [2.0, 4.0], [1.93, 4.0], [1.8, 3.9], [1.74, 3.7], [1.4, 3.42], [0.001, 3.26],
-    ], 48, 4, 3));
-    bronze(new THREE.TorusGeometry(1.84, 0.045, 6, 48).rotateX(Math.PI / 2).translate(0, 3.74, 0));
+    ] : [[0.9, 3.1], [1.45, 3.28], [1.8, 3.6], [2.0, 4.0], [1.8, 3.8]], of([12, 24, 40]), 4, of([2, 3, 3])));
+    if (fine === 2) bronze(new THREE.TorusGeometry(1.84, 0.045, 5, 40).rotateX(Math.PI / 2).translate(0, 3.74, 0));
     const spout = new Sculpt();
-    spout.tube(spline([v3(0, 3.4, 1.6), v3(0, 3.36, 2.0), v3(0, 3.0, 2.34), v3(0, 2.2, 2.42), v3(0, 1.72, 2.44)], 18), (t) => 0.1 - 0.035 * t, 10);
-    spout.blob(place(0, 3.5, 1.98, 0.05, 0.1, 0.07), 8);
+    spout.tube(spline([v3(0, 3.4, 1.6), v3(0, 3.36, 2.0), v3(0, 3.0, 2.34), v3(0, 2.2, 2.42), v3(0, 1.72, 2.44)], of([4, 7, 12])), (t) => 0.1 - 0.035 * t, of([3, 5, 8]));
+    if (fine === 2) spout.blob(place(0, 3.5, 1.98, 0.05, 0.1, 0.07), 8);
     bronze(spout.build());
-  }, undefined, 8);
+  });
+  flock(w, 'mechonah', places.map(({ at, yaw }) => mx(at, [0, yaw, 0])), [{ from: 0, parts: stand(2) }, { from: 13, parts: stand(1) }, { from: 42, parts: stand(0) }], {
+    shadow: mergeGeometries([
+      block(3.9, 1.95, 3.9, 0, 1.8), new THREE.CylinderGeometry(2, 1.1, 0.9, 10).translate(0, 3.5, 0),
+      ...signs.flatMap((x) => signs.map((z) => new THREE.CylinderGeometry(0.72, 0.72, 0.2, 8).rotateZ(Math.PI / 2).translate(x * 2.16, 0.75, z * 1.25))),
+    ], false)!,
+  });
   const pool = new THREE.CircleGeometry(1.78, 36).rotateX(-Math.PI / 2);
   batch(w, w.water, pool, places.map(({ at }) => mx([at[0], at[1] + 3.84, at[2]])), 'mechonah-water');
 }
+
+/** The two cords with the pomegranates, in amos above the foot of the capital. */
+const FRUIT_CORDS = [1.02, 1.98] as const;
 
 /**
  * Yachin and Boaz, all of bronze: a shaft 18 amos high and 12 round, and a capital of 5 amos with its bowl, its net,
@@ -2390,68 +4273,182 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
   const at = places.map((p) => mx(p));
   const R = 6 / Math.PI;
   const H = 18;
+  // The bowl (Gulah) swells out like a bud, and the lilies grow out of it.
   const bowl: Profile = [
-    [1.72, H - 0.02], [1.8, H + 0.25], [2.12, H + 0.7], [2.34, H + 1.25], [2.36, H + 1.65], [2.2, H + 2.1], [1.92, H + 2.45], [1.62, H + 2.7], [1.5, H + 3.1], [1.6, H + 4], [1.78, H + 4.7], [0.001, H + 4.72],
+    [1.72, H - 0.02], [1.92, H + 0.12], [2.28, H + 0.48], [2.52, H + 1], [2.58, H + 1.5], [2.48, H + 2], [2.2, H + 2.45], [1.84, H + 2.75], [1.62, H + 3], [1.5, H + 3.4], [1.56, H + 4.1], [0.001, H + 4.4],
   ];
-  repeated(w, 'yachin-boaz', at, (add) => {
-    const turned = (pts: Profile, seg = 40): void => add(m.bronze, new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg));
+  const radius = (h: number): number => {
+    const i = Math.max(1, bowl.findIndex(([, y]) => y >= h));
+    const [[r0, y0], [r1, y1]] = [bowl[i - 1]!, bowl[i]!];
+    return r0 + ((r1 - r0) * (h - y0)) / (y1 - y0);
+  };
+  /** `fine` is 2 beside it, 1 from some steps away, and 0 from afar. */
+  const pillar = (fine: 0 | 1 | 2): Version['parts'] => shapesOf((add) => {
+    const of = <T>(list: readonly [T, T, T]): T => list[fine];
+    const turned = (mat: THREE.Material, pts: Profile): void => add(mat, new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), of([12, 24, 40])));
     add(m.bronze, block(4.3, 0.5, 4.3, 0, 0.25));
     add(m.bronze, block(4.05, 0.5, 4.05, 0, 0.75));
-    turned([[2.02, 1], [2.14, 1.1], [2.16, 1.25], [2.08, 1.4], [1.95, 1.46], [1.95, 1.56], [2.03, 1.64], [2.03, 1.78], [1.93, 1.88], [R, 1.96]]);
+    turned(m.bronze, fine ? [[2.02, 1], [2.14, 1.1], [2.16, 1.25], [2.08, 1.4], [1.95, 1.46], [1.95, 1.56], [2.03, 1.64], [2.03, 1.78], [1.93, 1.88], [R, 1.96]] : [[2.16, 1], [2.1, 1.5], [R, 1.96]]);
     // One picture goes round the shaft, so its bands are 1.7 amos high and 3 amos apart.
-    add(m.bronzeRelief, reliefLathe([[R, 1.94], [R * 1.012, 6], [R, 11], [R * 0.95, 15], [R * 0.9, H - 0.68]], 40, 1, 0));
-    turned([[R * 0.9, H - 0.7], [1.9, H - 0.6], [1.98, H - 0.46], [1.9, H - 0.32], [1.78, H - 0.28], [1.78, H - 0.18], [1.88, H - 0.1], [1.72, H]]);
-    add(m.bronzeRelief, reliefLathe(bowl, 40, 2, 4));
+    add(m.bronzeRelief, reliefLathe([[R, 1.94], [R * 1.012, 6], [R, 11], [R * 0.95, 15], [R * 0.9, H - 0.68]], of([12, 24, 40]), 1, 0));
+    turned(m.bronze, fine ? [[R * 0.9, H - 0.7], [1.9, H - 0.6], [1.98, H - 0.46], [1.9, H - 0.32], [1.78, H - 0.28], [1.78, H - 0.18], [1.88, H - 0.1], [1.72, H]] : [[R * 0.9, H - 0.7], [1.95, H - 0.4], [1.72, H]]);
+    turned(m.darkBronze, fine === 2 ? bowl : bowl.filter((_, i) => i % 2 === 0 || i === bowl.length - 1));
     // Net (Sevachah): chains crossed over the bowl, between two cords.
+    const [lo, hi] = [H + 0.3, H + 2.5];
     const net = new Sculpt();
-    const radius = (h: number): number => {
-      const i = Math.max(1, bowl.findIndex(([, y]) => y >= h));
-      const [[r0, y0], [r1, y1]] = [bowl[i - 1]!, bowl[i]!];
-      return r0 + ((r1 - r0) * (h - y0)) / (y1 - y0);
-    };
-    const [lo, hi] = [H + 0.42, H + 2.4];
-    for (const turn of signs) for (let i = 0; i < 18; i++) {
-      net.tube(range(7).map((q) => {
-        const h = lo + ((hi - lo) * q) / 6;
-        const a = (i / 18 + (turn * q) / 54) * TAU;
-        return v3(Math.cos(a) * (radius(h) + 0.04), h, Math.sin(a) * (radius(h) + 0.04));
-      }), () => 0.045, 4);
+    const steps = of([2, 4, 7]);
+    for (const turn of signs) for (let i = 0; i < 16; i++) {
+      net.tube(range(steps + 1).map((q) => {
+        const h = lo + ((hi - lo) * q) / steps;
+        const a = (i / 16 + (turn * q) / steps / 8) * TAU;
+        return v3(Math.cos(a) * (radius(h) + 0.05), h, Math.sin(a) * (radius(h) + 0.05));
+      }), () => 0.07, of([3, 3, 4]));
     }
-    add(m.bronze, net.build());
-    for (const h of [lo, hi]) add(m.bronze, new THREE.TorusGeometry(radius(h) + 0.04, 0.07, 6, 40).rotateX(Math.PI / 2).translate(0, h, 0));
+    add(m.brightBronze, net.build());
+    // Cords close the net above and below, and two more carry the fruit.
+    for (const h of [lo, hi, ...FRUIT_CORDS.map((y) => H + y)]) add(m.brightBronze, new THREE.TorusGeometry(radius(h) + 0.06, 0.085, of([3, 4, 6]), of([12, 24, 40])).rotateX(Math.PI / 2).translate(0, h, 0));
     // Seven festoons of chain to each capital. I Melachim 7:17.
-    const chains = new Sculpt();
-    for (let i = 0; i < 7; i++) {
-      chains.tube(range(9).map((q) => {
-        const a = ((i + q / 8) / 7) * TAU;
-        return v3(Math.cos(a) * 2.02, H - 0.42 - 0.75 * Math.sin((q / 8) * Math.PI), Math.sin(a) * 2.02);
-      }), () => 0.05, 5);
+    if (fine) {
+      const chains = new Sculpt();
+      const links = of([0, 5, 8]);
+      for (let i = 0; i < 7; i++) {
+        chains.tube(range(links + 1).map((q) => {
+          const a = ((i + q / links) / 7) * TAU;
+          return v3(Math.cos(a) * 2.04, H - 0.36 - 0.95 * Math.sin((q / links) * Math.PI), Math.sin(a) * 2.04);
+        }), (t, a) => 0.085 * (1 + 0.3 * Math.sin(t * 60 + a * 2)), of([3, 3, 5]));
+      }
+      add(m.brightBronze, chains.build());
     }
-    add(m.bronze, chains.build());
-    // Lilies (Maaseh Shoshan): two rings of petals that open outwards.
+    // Lilies (Maaseh Shoshan): ten petals that open wide and bend over at their tips, and eight that still stand up between them. Each is hollow, with a rib.
     const lily = new Sculpt();
-    for (const [base, high, out, phase] of [[2.62, 2.0, 0.85, 0], [2.75, 2.25, 0.5, 0.5]] as const) for (let n = 0; n < 10; n++) {
-      const a = ((n + phase) / 10) * TAU;
-      const [c, d] = [Math.cos(a), Math.sin(a)];
-      for (const side of [0, 0.05]) lily.grid(7, 4, (i, j, o) => {
-        const [t, u] = [i / 7, (j / 4) * 2 - 1];
-        const half = 0.52 * Math.sin(Math.PI * (0.2 + 0.79 * t)) ** 0.7;
-        const reach = 1.56 + out * t ** 2.4 + 0.1 * (1 - u * u) - side;
-        o.x = c * reach - d * u * half;
-        o.y = H + base + high * Math.sin(t * Math.PI * 0.52);
-        o.z = d * reach + c * u * half;
-      }, { outward: v3(side ? -c : c, 0, side ? -d : d) });
+    const [rows, cols] = [of([3, 5, 9]), of([2, 4, 6])];
+    for (const { count, base, high, curl, foot, out, bend, wide, phase } of [
+      { count: 10, base: 2.35, high: 1.95, curl: 0.7, foot: 1.62, out: 1.9, bend: 1.7, wide: 0.6, phase: 0 },
+      { count: 8, base: 2.55, high: 2.45, curl: 0.5, foot: 1.36, out: 1.02, bend: 1.9, wide: 0.56, phase: 0.5 },
+    ]) for (let n = 0; n < count; n++) {
+      const a = ((n + phase) / count) * TAU;
+      const [c, e] = [Math.cos(a), Math.sin(a)];
+      for (const side of [0, 0.07]) lily.grid(rows, cols, (i, j, o) => {
+        const [t, u] = [i / rows, (j / cols) * 2 - 1];
+        const half = wide * Math.sin(Math.PI * (0.14 + 0.85 * t)) ** 0.7;
+        // The rib stands out below, and the edges of the petal stand up.
+        const reach = foot + out * t ** bend + (0.3 * (1 - u * u) + 0.07 * Math.max(0, 1 - Math.abs(u) * 4)) * (1 - t * 0.55) - side;
+        o.x = c * reach - e * u * half;
+        o.y = H + base + high * Math.sin(t * Math.PI * curl);
+        o.z = e * reach + c * u * half;
+      }, { outward: v3(side ? -c : c, 0, side ? -e : e) });
     }
-    add(m.bronze, lily.build());
+    add(m.brightBronze, lily.build());
   });
-  // "Two hundred pomegranates in rows round about" each capital. They hang from the two cords of the net.
-  const fruit = new THREE.LatheGeometry([[0.001, -0.2], [0.07, -0.165], [0.072, -0.1], [0.018, -0.04], [0.018, 0.06]].map(([x, y]) => new THREE.Vector2(x, y)), 5);
-  const hung = places.flatMap(([x, y, z]) => [[H + 0.42, 1.98], [H + 2.4, 2.1]].flatMap(([h, out], row) => range(100).map((i) => {
+  flock(w, 'yachin-boaz', at, [{ from: 0, parts: pillar(2) }, { from: 15, parts: pillar(1) }, { from: 75, parts: pillar(0) }]);
+  // "Two hundred pomegranates in rows round about" each capital, a hundred on each of two cords. Each second one hangs lower, so that all have room.
+  const fruit = new THREE.LatheGeometry([[0.001, -0.36], [0.055, -0.3], [0.03, -0.25], [0.105, -0.17], [0.105, -0.07], [0.04, 0], [0.02, 0.14]].map(([x, y]) => new THREE.Vector2(x, y)), 6);
+  const hung = places.flatMap(([x, y, z]) => FRUIT_CORDS.flatMap((h, row) => range(100).map((i) => {
     const a = ((i + row / 2) / 100) * TAU;
-    return mx([x + Math.cos(a) * out!, y + h!, z + Math.sin(a) * out!]);
+    return mx([x + Math.cos(a) * 2.74, y + H + h - 0.08 - (i % 2) * 0.16, z + Math.sin(a) * 2.74]);
   })));
   // The bowl throws the shadow. That of the fruit would not be seen.
-  batch(w, m.bronze, fruit, hung, 'yachin-boaz-pomegranates')!.castShadow = false;
+  batch(w, m.brightBronze, fruit, hung, 'yachin-boaz-pomegranates', { shadow: null, far: [{ shape: new THREE.OctahedronGeometry(0.13).scale(1, 1.35, 1).translate(0, -0.15, 0), from: 24 }] });
+}
+
+/**
+ * A capital as the kings of Yehudah had it on their buildings: two volutes that grow out of a triangle, under a flat slab. Such stones were found at
+ * Ramat Rachel and in the city of David. It is 2.3 wide and 1.15 high, and stands out 0.4 from the wall at z = 0.
+ */
+const voluteCapital = (stone: THREE.Material): Assemble => (add) => {
+  const scrolls = new Sculpt();
+  for (const s of signs) {
+    scrolls.tube([v3(s * 0.1, 0, 0.14), ...range(23).map((i) => {
+      const t = i / 22;
+      const [a, r] = [((-100 + 470 * t) * Math.PI) / 180, lerp(0.42, 0.08, t ** 0.85)];
+      return v3(s * (0.6 + Math.cos(a) * r), 0.5 + Math.sin(a) * r, 0.14);
+    })], (t) => lerp(0.1, 0.06, t), 6, { domeEnd: true });
+  }
+  for (const g of [
+    scrolls.build().scale(1, 1, 1.6), new THREE.ExtrudeGeometry(polygon([[-0.22, 0], [0.22, 0], [0, 0.78]]), { depth: 0.28, bevelEnabled: false }),
+    block(2.3, 0.18, 0.44, 0, 1.06, 0.2), block(1.3, 0.14, 0.4, 0, -0.07, 0.18), block(1.9, 0.96, 0.1, 0, 0.5, 0.03),
+  ]) add(stone, g);
+};
+
+/**
+ * A gate in the wall of a court, which is `x0` to `x1` thick: two piers of dressed stone, beams of cedar over them, and two leaves plated with bronze,
+ * which stand open into the court. II Divrei HaYamim 4:9. `half` is half the width of the way through, and `high` its height.
+ */
+function courtGate(w: Workshop, x0: number, x1: number, y: number, half: number, high: number): void {
+  const { kit: k, m } = w;
+  const thick = 3.4;
+  for (const s of signs) {
+    const side = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, out: number): void =>
+      k.slab(mat, x0 - out, x1 + out, lo, hi, Math.min(s * a, s * b), Math.max(s * a, s * b));
+    side(m.limestone, half, half + thick, y, high + 1.6, 0.5);
+    side(m.limestone, half, half + thick + 0.3, y, y + 0.9, 0.8);
+    side(m.cedar, half - 0.4, half + thick + 0.4, high + 1.6, high + 2, 0.9);
+  }
+  const n = Math.max(2, Math.round((x1 - x0 + 1) / 1.5));
+  for (let i = 0; i < n; i++) {
+    const x = lerp(x0 + 0.1, x1 - 0.1, i / (n - 1));
+    k.slab(m.cedar, x - 0.5, x + 0.5, high, high + 1.1, -half - 0.1, half + 0.1);
+  }
+  k.slab(m.limestone, x0 + 0.1, x1 - 0.1, high + 1.1, high + 1.6, -half, half);
+  k.slab(m.cedar, x0 - 0.4, x1 + 0.4, high + 1.6, high + 1.95, -half + 0.4, half - 0.4);
+  openLeaves(w, m.bronze, x0, y, half, high - 0.3, m.bronzeRelief);
+}
+
+/** Vessels of bronze for the altar, on the ground beside its ramp: pots, shovels, forks, and bowls on a table of stone. I Melachim 7:45, II Divrei HaYamim 4:16. */
+function altarVessels(w: Workshop, x: number, y: number, z: number): void {
+  const { m } = w;
+  fine(w, 'altar vessels', 70, (kit) => {
+    for (const [dx, dz, r] of [[-3.2, 4.6, 1], [-0.9, 5.4, 0.85], [1.5, 4.4, 1.1], [3.6, 5.5, 0.75]] as const) {
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU + dx;
+        kit.rod(m.bronze, [x + dx + Math.cos(a) * r * 0.75, y, z + dz + Math.sin(a) * r * 0.75], [x + dx + Math.cos(a) * r * 0.7, y + r * 0.7, z + dz + Math.sin(a) * r * 0.7], 0.08 * r, 6);
+      }
+      kit.lathe(m.bronze, x + dx, y + r * 0.35, z + dz, [[0, 0], [0.6, 0.08], [0.95, 0.5], [1, 0.95], [0.86, 1.35], [0.98, 1.5], [0.98, 1.58], [0.8, 1.5], [0.8, 1.3], [0, 1.2]].map(([q, h]) => [q! * r, h! * r] as const), 18);
+      for (const s of signs) kit.add(m.bronze, new THREE.TorusGeometry(0.22 * r, 0.045 * r, 5, 10).translate(x + dx + s * r * 1.06, y + r * 1.6, z + dz), false);
+    }
+    // A table of stone with two rows of bowls.
+    kit.slab(m.limestone, x - 3.4, x + 3.4, y + 1.5, y + 1.8, z - 0.9, z + 0.9);
+    for (const s of signs) kit.slab(m.limestone, x + s * 2.6 - 0.35, x + s * 2.6 + 0.35, y, y + 1.5, z - 0.7, z + 0.7);
+    for (let i = 0; i < 7; i++) for (const s of signs) kit.lathe(m.bronze, x - 2.85 + i * 0.95, y + 1.8, z + s * 0.45, [[0, 0.02], [0.16, 0], [0.2, 0.05], [0.36, 0.2], [0.4, 0.34], [0.34, 0.2], [0, 0.08]], 12);
+    // Shovels and forks lean on a rail.
+    for (const s of signs) kit.rod(m.cedar, [x + s * 3, y, z + 2.2], [x + s * 3, y + 2.3, z + 2.2], 0.11, 6);
+    kit.rod(m.cedar, [x - 3.3, y + 2.2, z + 2.2], [x + 3.3, y + 2.2, z + 2.2], 0.09, 6);
+    for (let i = 0; i < 7; i++) {
+      const u = x - 2.6 + i * 0.87;
+      kit.rod(m.bronze, [u, y + 0.5, z + 3], [u, y + 3.1, z + 1.95], 0.055, 6);
+      if (i % 2) for (const e of [-1, 0, 1]) kit.rod(m.bronze, [u + e * 0.16, y, z + 3.2], [u + e * 0.12, y + 0.55, z + 2.98], 0.035, 5);
+      else {
+        kit.add(m.bronze, block(0.62, 0.7, 0.06).rotateX(-0.38).translate(u, y + 0.33, z + 3.07), false);
+        for (const e of signs) kit.add(m.bronze, block(0.06, 0.7, 0.2).rotateX(-0.38).translate(u + e * 0.3, y + 0.35, z + 2.98), false);
+      }
+    }
+  });
+}
+
+/**
+ * The hill round the great court, before there were stoas on it: earth and rock, olive trees, a low wall of field stones at its edge, and a paved way
+ * from the east. How Shlomo laid out the ground there is not told.
+ */
+function hillOfMoriah(w: Workshop, court: Area): void {
+  const { kit: k, m } = w;
+  const [x0, x1, z0, z1] = court;
+  const way: Area = [x1, 250, -8, 8];
+  openMount(w, 0.02, [court, way], [[-60, 246], [20, -246], [-246, 0]], 830, 19000);
+  k.slab(m.fieldstone, way[0], way[1], 0, 0.03, way[2], way[3]);
+  const gap = (c: number, half: number): Hole => ({ a: c - half, b: c + half, y0: 0, y1: 99 });
+  k.ring(m.drystone, -246.5, 246.5, -246.5, 246.5, 3, 0, 4.2, { e: [gap(0, 8)], s: [gap(-60, 5)], n: [gap(20, 5)], w: [gap(0, 5)] });
+  const rand = seededRandom(480);
+  const trees: THREE.Matrix4[] = [];
+  const greens: number[] = [];
+  const free = (x: number, z: number): boolean => !(x > x0 - 12 && x < x1 + 14 && z > z0 - 12 && z < z1 + 12) && Math.abs(x) < 236 && Math.abs(z) < 236 && !(x > x1 && Math.abs(z) < 17);
+  for (let x = -232; x <= 232; x += 19) for (let z = -232; z <= 232; z += 19) {
+    const [px, pz] = [x + (rand() - 0.5) * 13, z + (rand() - 0.5) * 13];
+    const [keep, size, tone] = [rand(), 0.8 + rand() * 0.6, 0.78 + rand() * 0.44];
+    if (keep > 0.52 || !free(px, pz)) continue;
+    trees.push(mx([px, 0, pz], [0, rand() * TAU, 0], [size, size * (0.85 + rand() * 0.3), size]));
+    greens.push(tone * (0.92 + rand() * 0.2), tone, tone * (0.8 + rand() * 0.25));
+  }
+  oliveTrees(w, trees, greens);
 }
 
 function buildRishon(store: Store): BuiltEra {
@@ -2467,11 +4464,33 @@ function buildRishon(store: Store): BuiltEra {
 
   // --- Courts: pavement and walls of three rows of hewn stone and a row of cedar beams ------
   w.about('azarah', () => {
-    k.slab(m.pave, oc.x0 - 4, oc.x1 + 4, 0, 0.03, oc.z0 - 4, oc.z1 + 4);
+    k.slab(m.flagstone, oc.x0 - 4, oc.x1 + 4, 0, 0.03, oc.z0 - 4, oc.z1 + 4);
     k.slab(m.pave, ic.x0 - 3, ic.x1 + 3, 0.03, court, ic.z0 - 3, ic.z1 + 3);
     beamedWall(w, ic.x0, ic.x1, ic.z0, ic.z1, 3, 2, { e: [{ a: -5, b: 5, y0: 0, y1: 99 }] });
+    courtGate(w, ic.x1, ic.x1 + 3, 0.03, 5, 8);
   });
-  w.about('outer_wall', () => beamedWall(w, oc.x0, oc.x1, oc.z0, oc.z1, 4, 2.5, { e: [{ a: -8, b: 8, y0: 0, y1: 99 }] }));
+  w.about('outer_wall', () => {
+    beamedWall(w, oc.x0, oc.x1, oc.z0, oc.z1, 4, 2.5, { e: [{ a: -8, b: 8, y0: 0, y1: 99 }] });
+    courtGate(w, oc.x1, oc.x1 + 4, 0, 8, 10);
+    hillOfMoriah(w, [oc.x0 - 4, oc.x1 + 4, oc.z0 - 4, oc.z1 + 4]);
+  });
+  // Volutes on the piers of both gates, and over the two corners of the Ulam.
+  w.about('rishon_sanctuary_yatzia', () => {
+    for (const s of signs) {
+      const f = new Face(k, [-58, 0, s * 13], EAST);
+      f.box(m.limestone, -1.9, 1.9, 0, 26.3, 0, 0.4);
+      f.box(m.limestone, -2.3, 2.3, 0, 1.2, 0, 0.65);
+    }
+    const gates = [[ic.x1 - 0.5, WEST, 6.7, 8, 1.35], [ic.x1 + 3.5, EAST, 6.7, 8, 1.35], [oc.x1 - 0.5, WEST, 9.7, 10, 1.35], [oc.x1 + 4.5, EAST, 9.7, 10, 1.35], [-58, EAST, 13, 26.6, 2.3]] as const;
+    repeated(w, 'volute capitals', gates.flatMap(([x, yaw, z, y, size]) => signs.map((s) => mx([x, y, s * z], [0, yaw, 0], [size, size, size]))), voluteCapital(m.limestone), {
+      from: 70,
+      build: (add) => {
+        for (const s of signs) add(m.limestone, new THREE.CylinderGeometry(0.46, 0.46, 0.28, 8).rotateX(Math.PI / 2).translate(s * 0.6, 0.5, 0.14));
+        add(m.limestone, boss(2.3, 0.18, 0.42, [0, 1, 2, 3, 4]).translate(0, 0.97, 0));
+        add(m.limestone, boss(0.9, 0.6, 0.24, [0, 1, 4]));
+      },
+    });
+  });
   for (const s of signs) w.person(`usher-${s}`, [30, 0.03, s * 4], EAST);
 
   // --- The House: 60 × 20 × 30, windows, and gold within -------------------------------------
@@ -2523,7 +4542,7 @@ function buildRishon(store: Store): BuiltEra {
       add(m.dark, block(0.5, 1.7, 0.06));
       for (const d of signs) add(m.limestone, block(0.2, 2.1, 0.24, d * 0.35));
       for (const d of signs) add(m.limestone, block(0.9, 0.2, 0.3, 0, d * 0.95));
-    });
+    }, undefined, { shadow: null });
     // The entrance to the side chambers, in the south wall. I Melachim 6:8.
     k.slab(m.cedar, -90.4, -87.6, 0.1, 3.9, 21, 21.12);
     for (const d of signs) k.slab(m.limestone, -89 + d * 1.75 - 0.35, -89 + d * 1.75 + 0.35, 0, 4.1, 21, 21.35);
@@ -2570,7 +4589,7 @@ function buildRishon(store: Store): BuiltEra {
   });
 
   // --- Yachin and Boaz, with their lattice, lilies and pomegranates. I Melachim 7:15–22 ------
-  w.about('yachin_boaz', () => yachinBoaz(w, signs.map((s): V3 => [L.pillarX, court, s * 7.6])));
+  w.about('rishon_yachin_boaz', () => yachinBoaz(w, signs.map((s): V3 => [L.pillarX, court, s * 7.6])));
   for (const s of signs) w.person(`blessing-${s}`, [-60.4, 0.12, s * 3.4], EAST);
 
   // --- Devir: the Aron on the Even HaShtiyah, under the Cheruvim of Shlomo --------------------
@@ -2588,7 +4607,7 @@ function buildRishon(store: Store): BuiltEra {
   w.menorahs([{ at: [placeOf(5), floor, 7.6] }], 'menorah', [0]);
   w.menorahs(others.map((i) => ({ at: [placeOf(i), floor, 7.6] })), 'rishon_ten_menoros_shulchanos', [1, 8]);
   shulchan(w, [placeOf(5), floor, -7.6]);
-  w.row(store.parts(...SHULCHAN_PARTS), SHULCHAN.position, others.map((i) => ({ at: [placeOf(i), floor, -7.6] })), 0.009, 'rishon_ten_menoros_shulchanos');
+  w.row(store.parts(...SHULCHAN_PARTS), SHULCHAN.position, others.map((i) => ({ at: [placeOf(i), floor, -7.6] })), 0.009, 'rishon_ten_menoros_shulchanos', undefined, true);
   incenseAltar(w, [-110.5, floor, 0], 6);
   w.fill('Heichal east', [-83, 18], 46, 15);
   w.fill('Heichal west', [-103, 18], 46, 15);
@@ -2605,7 +4624,7 @@ function buildRishon(store: Store): BuiltEra {
     k.slab(m.bronze, ax - 10, ax + 10, 0, 10, -10, 10);
     // Plinth, the ledge for the Kohanim, and the rim.
     for (const [t, y0, y1] of [[0.5, 0, 0.5], [0.3, 0.5, 0.75], [0.12, 4.2, 4.45], [0.34, 4.6, 4.85], [0.16, 4.85, 5], [0.12, 9.3, 9.5], [0.3, 9.85, 10.1]] as const) {
-      k.ring(m.bronze, ax - 10, ax + 10, -10, 10, t, y0, y1);
+      k.ring(m.brightBronze, ax - 10, ax + 10, -10, 10, t, y0, y1);
     }
     // Reconstruction: the bronze cases an altar of stone, and the fires burn on the stone. Beis HaBechirah 1:13.
     k.slab(m.whitewash, ax - 9.75, ax + 9.75, 10, 10.1, -9.75, 9.75);
@@ -2617,17 +4636,19 @@ function buildRishon(store: Store): BuiltEra {
       for (let i = -2; i <= 2; i++) {
         if (f === 0 && Math.abs(i) <= 1) continue; // behind the ramp
         for (const [y0, y1] of [[1.05, 3.95], [5.3, 9.05]] as const) {
-          const strip = (a: number, b: number, c: number, d: number): void => k.add(m.bronze, block(b - a, d - c, 0.12, mid(a, b), mid(c, d), 10.05).applyMatrix4(turn), false);
+          const strip = (a: number, b: number, c: number, d: number): void => k.add(m.brightBronze, block(b - a, d - c, 0.16, mid(a, b), mid(c, d), 10.06).applyMatrix4(turn), false);
           const x = i * 3.9;
+          // A cast plate with one band of Peka'im and lilies, in a raised frame.
+          k.add(m.bronzeRelief, onRelief(block(3.2, y1 - y0 - 0.3, 0.06, x, mid(y0, y1), 10), 11, [x, mid(y0, y1), 0]).applyMatrix4(turn), false);
           strip(x - 1.75, x + 1.75, y0, y0 + 0.2);
           strip(x - 1.75, x + 1.75, y1 - 0.2, y1);
           strip(x - 1.75, x - 1.55, y0, y1);
           strip(x + 1.55, x + 1.75, y0, y1);
-          for (const px of signs) for (const py of [y0 + 0.1, mid(y0, y1), y1 - 0.1]) studs.push(turn.clone().multiply(mx([x + px * 1.65, py, 10.12])));
+          for (const px of signs) for (const py of [y0 + 0.1, mid(y0, y1), y1 - 0.1]) studs.push(turn.clone().multiply(mx([x + px * 1.65, py, 10.14])));
         }
       }
     }
-    batch(w, m.bronze, new THREE.SphereGeometry(0.075, 8, 6), studs, 'altar-rivets', { far: [{ shape: farKnop(0.075), from: 12 }] });
+    batch(w, m.brightBronze, new THREE.SphereGeometry(0.075, 8, 6), studs, 'altar-rivets', { far: [{ shape: farKnop(0.075), from: 12 }], shadow: null });
     horns(w, m.bronze, ax - 9.2, ax + 9.2, 10, -9.2, 9.2, 1.7, 0.6);
     k.prismZY(m.limestone, ax - 4, ax + 4, [[10, 0], [10, 10], [40, 0]]);
     for (const s of signs) k.prismZY(m.limestone, ax + s * 4.25 - 0.25, ax + s * 4.25 + 0.25, [[10, 0], [10, 10.35], [10.6, 10.35], [41.6, 0]]);
@@ -2641,6 +4662,7 @@ function buildRishon(store: Store): BuiltEra {
   for (const s of signs) w.person(`service-${s}`, [ax + s * 5, court, -15.5 - s * 1.5], SOUTH);
   for (const s of signs) w.person(`silver-${s}`, [13, court, s * 7], WEST);
 
+  w.about('rishon_bronze_altar', () => altarVessels(w, ax + 15, court, 15));
   // --- Yam Shel Shlomo and the ten Mechonos --------------------------------------------------
   const [sx, , sz] = L.sea;
   w.about('rishon_yam_shel_shlomo', () => yamShelShlomo(w, sx, court, sz));
@@ -2669,6 +4691,155 @@ function buildRishon(store: Store): BuiltEra {
 // ERA 4: BAYIS SHENI OF THOSE WHO RETURNED FROM BAVEL, BEFORE HEROD
 // ---------------------------------------------------------------------------
 
+/** A rectangle on the ground. */
+type Area = readonly [x0: number, x1: number, z0: number, z1: number];
+
+const farFrom = (x: number, z: number, [x0, x1, z0, z1]: Area): number => Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, z0 - z, z - z1));
+
+/**
+ * The ground of Har HaBayis where nothing is built or paved, 500 amos square, with its top at `y`. Next to the `paved` places and at the
+ * `gates` it is trodden bare. Elsewhere there is dry grass, with bushes and loose stones. `plants` is how many places are tried.
+ */
+function openMount(w: Workshop, y: number, paved: readonly Area[], gates: readonly (readonly [x: number, z: number])[], seed: number, plants: number): void {
+  const { m } = w;
+  const half = 250;
+  const [field, tuft, chalk] = [tileNoise(seed, 30), tileNoise(seed + 1, 120), tileNoise(seed + 2, 19)];
+  const worn = (x: number, z: number): number => Math.max(
+    1 - smoothstep(Math.min(...paved.map((area) => farFrom(x, z, area))), 1, 15), ...gates.map(([gx, gz]) => 1 - smoothstep(Math.hypot(x - gx, z - gz), 14, 46)));
+  const thick = (x: number, z: number): number => {
+    const [u, v] = [x / 1000 + 0.5, z / 1000 + 0.5];
+    return smoothstep(field(u, v) + 0.35 * (tuft(u, v) - 0.5), 0.28, 0.66) * (1 - worn(x, z));
+  };
+  const tint = (x: number, z: number, o: Tint): void => {
+    const [u, v] = [x / 1000 + 0.5, z / 1000 + 0.5];
+    const green = thick(x, z);
+    const bare = Math.max(worn(x, z), 0.7 * smoothstep(chalk(v, u), 0.62, 0.86));
+    const tone = 0.88 + 0.24 * tuft(v * 1.3, u * 1.3);
+    o.r = tone * lerp(lerp(0.98, 0.6, green), 1.12, bare);
+    o.g = tone * lerp(lerp(0.8, 0.64, green), 1, bare);
+    o.b = tone * lerp(lerp(0.56, 0.3, green), 0.82, bare);
+  };
+
+  const cuts = (edges: readonly number[]): number[] => {
+    const ends = [...new Set([-half, half, ...edges])].filter((c) => Math.abs(c) <= half).sort((p, q) => p - q);
+    return [-half, ...ends.slice(1).flatMap((end, i) => {
+      const n = Math.ceil((end - ends[i]!) / 9);
+      return range(n).map((k) => lerp(ends[i]!, end, (k + 1) / n));
+    })];
+  };
+  const [xs, zs] = [cuts(paved.flatMap((o) => [o[0], o[1]])), cuts(paved.flatMap((o) => [o[2], o[3]]))];
+  const tile = (m.soil.userData.tileMeters as readonly [number, number])[0];
+  const [at, uv, colors, index]: [number[], number[], number[], number[]] = [[], [], [], []];
+  const o: Tint = { r: 1, g: 1, b: 1 };
+  for (const x of xs) for (const z of zs) {
+    tint(x, z, o);
+    at.push(x * AMAH, y * AMAH, z * AMAH);
+    uv.push((x * AMAH) / tile, (-z * AMAH) / tile);
+    colors.push(o.r, o.g, o.b);
+  }
+  for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) {
+    const [x, z, a, b] = [mid(xs[i - 1]!, xs[i]!), mid(zs[j - 1]!, zs[j]!), (i - 1) * zs.length + j, i * zs.length + j];
+    if (paved.some((area) => farFrom(x, z, area) === 0)) continue;
+    index.push(a - 1, a, b - 1, b - 1, a, b);
+  }
+  const ground = new THREE.BufferGeometry().setIndex(index);
+  for (const [name, size, values] of [['position', 3, at], ['normal', 3, at.map((_, i) => (i % 3 === 1 ? 1 : 0))], ['uv', 2, uv], ['color', 3, colors]] as const) ground.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
+  const mesh = new THREE.Mesh(ground, m.soil);
+  mesh.name = 'open ground of the mount';
+  mesh.receiveShadow = true;
+  if (w.kit.source) tagSource(mesh, w.kit.source);
+  w.group.add(mesh);
+
+  wildPlants(w, 242, plants, seed + 3, thick, tint);
+  strewn(w, m.ashlar, 170, 300, seed + 4, [0.3, 1.1], (x, z) => Math.max(Math.abs(x), Math.abs(z)) < 240 && worn(x, z) < 0.5);
+}
+
+/** Heaps of earth with old stones in them, some black from the fire: "the stones out of the heaps of dust, burned as they are" (Nechemyah 3:34). `spots` has the middle and the radius of each. */
+function oldStones(w: Workshop, spots: readonly (readonly [x: number, z: number, wide: number])[]): void {
+  const { kit: k, m } = w;
+  const rand = seededRandom(334);
+  const lump = tileNoise(335, 12);
+  const [places, tones]: [THREE.Matrix4[], number[]] = [[], []];
+  for (const [x, z, wide] of spots) {
+    const rise = (r: number, a: number): number => wide * 0.3 * (1 - r * r) * (0.6 + 0.8 * lump(x / 90 + Math.cos(a) * r * 0.2, z / 90 + Math.sin(a) * r * 0.2)) - 0.06;
+    k.add(m.earth, new Sculpt().grid(5, 16, (i, j, o) => {
+      const [r, a] = [i / 5, (j / 16) * TAU];
+      o.x = x + Math.cos(a) * r * wide;
+      o.z = z + Math.sin(a) * r * wide;
+      o.y = rise(r, a);
+    }, { closed: true, outward: UP }).build());
+    for (let i = 0; i < wide * 8; i++) {
+      const [r, a, s] = [rand() ** 0.75 * 1.05, rand() * TAU, 0.55 + rand() * 0.7];
+      places.push(mx([x + Math.cos(a) * r * wide, Math.max(0, rise(r, a)) + 0.2 * s, z + Math.sin(a) * r * wide], [(rand() - 0.5) * 0.8, rand() * TAU, (rand() - 0.5) * 0.8], [s * (1 + rand() * 0.6), s, s]));
+      const tone = rand() > 0.62 ? 0.28 + rand() * 0.2 : 0.8 + rand() * 0.3;
+      tones.push(tone, tone * 0.97, tone * 0.92);
+    }
+  }
+  repeated(w, 'old stones', places, (add) => add(m.old, block(1.5, 1, 1)), undefined, { traits: [{ name: 'color', size: 3, values: Float32Array.from(tones) }] });
+}
+
+/** A plain gatehouse: two walls of old stone, a roof on beams of cedar as in Nechemyah 2:8, and leaves of cedar with bands of bronze. */
+function plainGate(w: Workshop, at: V3, yaw: number): void {
+  const { kit: k, m } = w;
+  const f = new Face(k, at, yaw);
+  const [back, front, high, top] = [-3, 5, 11, 13.6];
+  for (const s of signs) {
+    const box = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d0: number, d1: number): void => f.box(mat, Math.min(s * a, s * b), Math.max(s * a, s * b), lo, hi, d0, d1);
+    box(m.old, 5, 8, 0, top, back, front);
+    box(m.ashlar, 4.85, 8.25, top, top + 0.5, back - 0.25, front + 0.25);
+    for (const d of [back - 0.25, front]) box(m.ashlar, 4.8, 6, 0, high, d, d + 0.25);
+    box(m.cedar, 4.6, 4.9, 0.1, high - 0.2, back + 0.4, back + 5);
+    for (const y of [1.2, 5.2, 9.2]) box(m.bronze, 4.52, 4.6, y, y + 0.36, back + 0.5, back + 4.9);
+  }
+  for (const d of [back - 0.2, front - 1]) {
+    f.box(m.cedar, -7.4, 7.4, high, high + 1.2, d, d + 1.2);
+    f.box(m.old, -5, 5, high + 1.2, top, d + 0.2, d + 1);
+  }
+  for (let d = back + 1.7; d < front - 1.2; d += 1.4) f.box(m.cedar, -5.4, 5.4, high + 0.2, high + 0.95, d, d + 0.6);
+  f.box(m.cedar, -8.8, 8.8, top + 0.5, top + 0.95, back - 0.9, front + 0.9);
+  gateSteps(f, m.old, 8, front, 4, () => 1.3);
+}
+
+/**
+ * Har HaBayis before Herod, 500 amos square (Middos 2:1). Those who came back from Bavel put a plain wall round it: piers of
+ * dressed stone, and field stones between them, as builders worked in the days of the kings of Persia. It has the five
+ * gates of Middos 1:3, and in the east it is lower (Middos 2:4). `court` is the paved ground round the Azarah.
+ */
+function oldMount(w: Workshop, court: Area): void {
+  const { kit: k, m } = w;
+  const work = workOfReturnees(m);
+  const { at, wall } = work;
+  const [x0, x1, z0, z1] = court;
+  const ways: Area[] = [court, [x1, 250, -8, 8], [-250, x0, -6, 6], [-26, -14, z1, 250], [14, 26, z1, 250], [-6, 6, -250, z0]];
+  openMount(w, 0.04, ways, [[-20, at], [20, at], [at, 0], [0, -at], [-at, 0]], 516, 34000);
+  for (const [a, b, c, d] of ways) k.slab(m.fieldstone, a, b, 0, 0.05, c, d);
+  oldStones(w, [[-222, -206, 13], [-190, -229, 8], [218, -224, 11], [229, 190, 12], [196, 229, 8], [-226, 152, 9], [92, -230, 7]]);
+  for (const { foot, yaw, gates, reach, high } of [
+    { foot: [0, 0, at], yaw: SOUTH, gates: [-20, 20], reach: at + wall, high: 10 },
+    { foot: [at, 0, 0], yaw: EAST, gates: [0], reach: at, high: 6.5 },
+    { foot: [0, 0, -at], yaw: NORTH, gates: [0], reach: at + wall, high: 10 },
+    { foot: [-at, 0, 0], yaw: WEST, gates: [0], reach: at, high: 10 },
+  ] as const) {
+    const f = new Face(k, foot, yaw);
+    const ends = [-reach, ...gates.flatMap((g) => [g - 7.2, g + 7.2]), reach];
+    for (let i = 0; i < ends.length; i += 2) {
+      const [a, b] = [ends[i]!, ends[i + 1]!];
+      f.box(m.drystone, a, b, 0, high, 0.35, wall - 0.35);
+      f.box(m.ashlar, a, b, high, high + 0.45, 0, wall);
+      const n = Math.max(1, Math.round((b - a) / 13));
+      for (let j = 0; j <= n; j++) {
+        const u = lerp(a + 1.1, b - 1.1, j / n);
+        f.box(m.old, u - 1.1, u + 1.1, 0, high + 1, -0.15, wall + 0.15);
+        f.box(m.ashlar, u - 1.3, u + 1.3, high + 1, high + 1.35, -0.35, wall + 0.35);
+      }
+    }
+  }
+  for (const x of [-20, 20]) plainGate(w, [x, 0, at], SOUTH);
+  plainGate(w, [-at, 0, 0], WEST);
+  tadiGate(w, work);
+  w.about('sheni_shushan_gate', () => shushanGate(w, work));
+}
+
 /** "Three courses of great stones and one course of new timber." Ezra 6:4. The House is 60 amos high and 60 wide. */
 function buildEzra(store: Store): BuiltEra {
   const w = new Workshop(store, 'Bayis Sheni before Herod');
@@ -2684,11 +4855,11 @@ function buildEzra(store: Store): BuiltEra {
   const azarahTop = lv.kohanim + 14;
   const gateH = 12;
 
-  // --- The mount: earth, with stone paving only round the walls. No stoas and no marble yet ----
+  // --- The mount: earth, with flat stones only round the Azarah and on the ways. No stoas and no marble yet ----
   w.about('herod_vs_ezra_renovation', () => {
-    const [ax0, ax1, zz] = [wx0 - 12, wx1 + 26, wz + 12];
-    for (const [x0, x1, z0, z1] of [[-250, ax0, -250, 250], [ax1, 250, -250, 250], [ax0, ax1, -250, -zz], [ax0, ax1, zz, 250]] as const) k.slab(m.earth, x0, x1, 0, 0.04, z0, z1, false);
-    k.slab(m.flagstone, ax0, ax1, 0, 0.04, -zz, zz);
+    oldMount(w, [wx0 - 12, wx1 + 26, -wz - 12, wz + 12]);
+    // The Soreg was a lattice of wooden slats, as Rabbi Ovadyah of Bartenura explains it.
+    soreg(w, wx0 - 9, wx1 + 14, -wz - 9, wz + 9, { mat: m.cedar, mesh: 1.2, bar: 0.07, post: 0.28, warning: false });
   });
 
   // --- Ezras Nashim, with plain walls and shelters of cedar ------------------------------------
@@ -2704,11 +4875,11 @@ function buildEzra(store: Store): BuiltEra {
     box(0.7, h + 1.2, h + 1.6, -half - 1.9, half + 1.9);
   };
   w.about('herod_vs_ezra_renovation', () => {
-    k.slab(m.judean, nz.x0, wx1, 0, lv.nashim, -wz, wz);
-    k.slab(m.flagstone, nz.x0, nz.x1, lv.nashim, lv.nashim + 0.04, -HALF, HALF);
-    k.slab(m.flagstone, nz.x1, wx1, lv.nashim, lv.nashim + 0.04, -5, 5);
-    for (const s of signs) k.wall(m.judean, 'x', nz.x0, wx1, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz, 0, nashimTop);
-    k.wall(m.judean, 'z', -HALF, HALF, nz.x1, wx1, lv.nashim, nashimTop, [opening(0, lv.nashim)]);
+    k.slab(m.old, nz.x0, wx1, 0, lv.nashim, -wz, wz);
+    k.slab(m.fieldstone, nz.x0, nz.x1, lv.nashim, lv.nashim + 0.04, -HALF, HALF);
+    k.slab(m.fieldstone, nz.x1, wx1, lv.nashim, lv.nashim + 0.04, -5, 5);
+    for (const s of signs) k.wall(m.old, 'x', nz.x0, wx1, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz, 0, nashimTop);
+    k.wall(m.old, 'z', -HALF, HALF, nz.x1, wx1, lv.nashim, nashimTop, [opening(0, lv.nashim)]);
     for (const s of signs) k.slab(m.ashlar, nz.x0, wx1 + 0.3, nashimTop, nashimTop + 0.6, s < 0 ? -wz - 0.3 : HALF - 0.3, s < 0 ? -HALF + 0.3 : wz + 0.3);
     k.slab(m.ashlar, nz.x1 - 0.3, wx1 + 0.3, nashimTop, nashimTop + 0.6, -HALF + 0.3, HALF - 0.3);
     frame(wx1, 1, lv.nashim);
@@ -2741,9 +4912,9 @@ function buildEzra(store: Store): BuiltEra {
   // --- Fifteen straight steps to the eastern gate of the Azarah --------------------------------
   w.about('herod_vs_ezra_renovation', () => {
     for (let i = 0; i < 15; i++) k.slab(m.ashlar, nz.x0, nz.x0 + 7.5 - 0.5 * i, lv.nashim + 0.5 * i, lv.nashim + 0.5 * (i + 1), -9 + 0.12 * i, 9 - 0.12 * i);
-    k.wall(m.judean, 'z', -wz, wz, az.x1, nz.x0, 0, lv.yisrael + 16, [opening(0, lv.yisrael)]);
+    k.wall(m.old, 'z', -wz, wz, az.x1, nz.x0, 0, lv.yisrael + 16, [opening(0, lv.yisrael)]);
     k.slab(m.ashlar, az.x1 - 0.3, nz.x0 + 0.3, lv.yisrael + 16, lv.yisrael + 16.6, -wz - 0.3, wz + 0.3);
-    k.slab(m.flagstone, az.x1, nz.x0, lv.yisrael, lv.yisrael + 0.04, -5, 5);
+    k.slab(m.old, az.x1, nz.x0, lv.yisrael, lv.yisrael + 0.04, -5, 5);
     frame(nz.x0, 1, lv.yisrael);
     frame(az.x1, -1, lv.yisrael);
     openLeaves(w, m.cedar, nz.x0 - 0.4, lv.yisrael + 0.04, 5, gateH - 0.1);
@@ -2765,21 +4936,21 @@ function buildEzra(store: Store): BuiltEra {
 
   // --- The Azarah ------------------------------------------------------------------------------
   w.about('herod_vs_ezra_renovation', () => {
-    k.slab(m.judean, wx0, 10, 0, lv.kohanim, -wz, wz);
-    k.slab(m.flagstone, az.x0, 10, lv.kohanim, court, -HALF, HALF);
-    k.slab(m.judean, 14, az.x1, 0, lv.yisrael, -wz, wz);
-    k.slab(m.flagstone, 14, az.x1, lv.yisrael, lv.yisrael + 0.04, -HALF, HALF);
-    k.slab(m.judean, 10, 14, 0, lv.yisrael, -wz, wz);
-    k.wall(m.judean, 'z', -HALF, HALF, wx0, az.x0, lv.kohanim, azarahTop);
+    k.slab(m.old, wx0, 10, 0, lv.kohanim, -wz, wz);
+    k.slab(m.old, az.x0, 10, lv.kohanim, court, -HALF, HALF);
+    k.slab(m.old, 14, az.x1, 0, lv.yisrael, -wz, wz);
+    k.slab(m.old, 14, az.x1, lv.yisrael, lv.yisrael + 0.04, -HALF, HALF);
+    k.slab(m.old, 10, 14, 0, lv.yisrael, -wz, wz);
+    k.wall(m.old, 'z', -HALF, HALF, wx0, az.x0, lv.kohanim, azarahTop);
     k.slab(m.ashlar, wx0 - 0.3, az.x0 + 0.3, azarahTop, azarahTop + 0.6, -HALF + 0.3, HALF - 0.3);
     for (const s of signs) {
-      k.wall(m.judean, 'x', wx0, az.x1, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz, lv.yisrael, azarahTop);
+      k.wall(m.old, 'x', wx0, az.x1, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz, lv.yisrael, azarahTop);
       k.slab(m.ashlar, wx0 - 0.3, az.x1 - 0.3, azarahTop, azarahTop + 0.6, s < 0 ? -wz - 0.3 : HALF - 0.3, s < 0 ? -HALF + 0.3 : wz + 0.3);
     }
     // Plain rooms for the wood, the salt and the vessels.
     for (const x of [-158, -134]) {
-      chamber(w, x, x + 20, -HALF, -HALF + 12, lv.kohanim, 10.6, 's', 'roof', m.judean);
-      chamber(w, x, x + 20, HALF - 12, HALF, lv.kohanim, 10.6, 'n', 'roof', m.judean);
+      chamber(w, x, x + 20, -HALF, -HALF + 12, lv.kohanim, 10.6, 's', 'roof', m.old);
+      chamber(w, x, x + 20, HALF - 12, HALF, lv.kohanim, 10.6, 'n', 'roof', m.old);
     }
   });
   w.about('leviim_choir', () => {
@@ -2839,8 +5010,8 @@ function buildEzra(store: Store): BuiltEra {
       ashlarRing(timber, k, null, H.x0 - 0.22, H.x1 + 0.22, -H.halfWidth - 0.22, H.halfWidth + 0.22, t, [[y + 7.2, y + 8.7]], { e: [doorway] });
     }
     ashlarRing(great, k, null, H.x0, H.x1, -H.halfWidth, H.halfWidth, t, [[roof, summit - 0.4]]);
-    great.finish('ezra-great-stones', 0.08);
-    timber.finish('ezra-cedar-courses', 0.12);
+    great.finish('ezra-great-stones', 0.14, 0.62);
+    timber.finish('ezra-cedar-courses', 0.2, 0.3);
     // The ends of the cross-beams that tie the courses of cedar into the wall.
     const ends: THREE.Matrix4[] = [];
     for (let i = 0; i < 6; i++) {
@@ -2861,10 +5032,10 @@ function buildEzra(store: Store): BuiltEra {
   w.about('ezra_sixty_sanctuary', () => {
     // Behind the stones: the mass of the wall, whose face shows as the joints.
     const d = 0.06;
-    k.ring(m.judean, H.x0 + t - d + 1, H.x1 - t + d - 1, -H.halfWidth + t - d + 1, H.halfWidth - t + d - 1, 1, U, roof + 1, gaps);
+    k.ring(m.old, H.x0 + t - d + 1, H.x1 - t + d - 1, -H.halfWidth + t - d + 1, H.halfWidth - t + d - 1, 1, U, roof + 1, gaps);
     k.ring(m.dark, H.x0 + t + 1, H.x1 - t - 1, -H.halfWidth + t + 1, H.halfWidth - t - 1, 0.2, roof - 20, roof - 12, {}, false);
-    k.slab(m.judean, H.x0 - 0.6 + t - d, H.x1 - t + d, lv.kohanim, U, -H.halfWidth - 0.6 + t - d, H.halfWidth + 0.6 - t + d);
-    k.slab(m.flagstone, H.x0 + 1, H.x1 - 1, roof - 0.3, roof, -H.halfWidth + 1, H.halfWidth - 1);
+    k.slab(m.old, H.x0 - 0.6 + t - d, H.x1 - t + d, lv.kohanim, U, -H.halfWidth - 0.6 + t - d, H.halfWidth + 0.6 - t + d);
+    k.slab(m.earth, H.x0 + 1, H.x1 - 1, roof - 0.3, roof, -H.halfWidth + 1, H.halfWidth - 1);
     k.ring(m.ashlar, H.x0 + t, H.x1 - t, -H.halfWidth + t, H.halfWidth - t, t + 0.35, summit - 0.4, summit);
     // The jambs and the threshold of the doorway.
     frame(H.x1, 1, U, door.half, door.top - U - 0.05);
@@ -2899,9 +5070,9 @@ function buildEzra(store: Store): BuiltEra {
   w.about('ezra_sixty_sanctuary', () => {
     k.slab(m.shish, -67, -56, U, U + 0.05, -22, 22);
     k.slab(m.shish, -56, H.x1, U, U + 0.03, -door.half, door.half);
-    k.wall(m.judean, 'z', -22, 22, -56, H.x1 - t - 0.5, U, ceiling, [doorway]);
-    for (const s of signs) k.slab(m.judean, -73, -56, U, ceiling, s < 0 ? -23 : 22, s < 0 ? -22 : 23);
-    k.wall(m.judean, 'z', -22, 22, -72.9, -67, U, ceiling, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
+    k.wall(m.old, 'z', -22, 22, -56, H.x1 - t - 0.5, U, ceiling, [doorway]);
+    for (const s of signs) k.slab(m.old, -73, -56, U, ceiling, s < 0 ? -23 : 22, s < 0 ? -22 : 23);
+    k.wall(m.old, 'z', -22, 22, -72.9, -67, U, ceiling, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
     k.slab(m.cedar, -73, -56, ceiling, ceiling + 0.5, -23, 23);
     for (let z = -20; z <= 20; z += 4) k.slab(m.cedar, -67, -56, ceiling - 1.2, ceiling, z - 0.5, z + 0.5);
   });
@@ -2946,89 +5117,499 @@ function buildEzra(store: Store): BuiltEra {
 // ERA 5: BAYIS SHENI AFTER HEROD
 // ---------------------------------------------------------------------------
 
-/** The nearest level of a row of columns: rows of columns and a roof, as in a stoa along the wall of Har HaBayis. */
+/** Some sides of a box that stands at y = 0, in the order +X, -X, +Y, -Y, +Z and -Z. Without more, those that show on a pier against a wall behind it. */
+function boss(wide: number, high: number, deep: number, keep: readonly number[] = [0, 1, 4]): THREE.BufferGeometry {
+  const box = block(wide, high, deep, 0, high / 2, deep / 2).toNonIndexed();
+  const g = new THREE.BufferGeometry();
+  for (const key of ['position', 'normal', 'uv']) {
+    const { array, itemSize } = box.getAttribute(key) as THREE.BufferAttribute;
+    g.setAttribute(key, new THREE.Float32BufferAttribute(keep.flatMap((side) => [...array.slice(side * 6 * itemSize, (side + 1) * 6 * itemSize)]), itemSize));
+  }
+  return g;
+}
+
+/** The wall of Har HaBayis is smooth at its foot and has flat piers above, as the walls of Herod have in Chevron. */
+function wallPiers(w: Workshop): void {
+  const { m } = w;
+  const places: THREE.Matrix4[] = [];
+  const side = (yaw: number, y0: number, y1: number, free: (u: number) => boolean): void => {
+    const turn = mx([0, 0, 0], [0, yaw, 0]);
+    for (let u = -246; u <= 246; u += 6) if (free(u)) places.push(turn.clone().multiply(mx([u, y0, 250], [0, 0, 0], [1, (y1 - y0) / 10, 1])));
+  };
+  const beside = (u: number): boolean => Math.abs(u) < 9 || Math.abs(u) > 32;
+  side(SOUTH, 1.6, 11.6, beside);
+  side(SOUTH, 12.9, 20.2, (u) => beside(u) && Math.abs(u) < 181);
+  side(WEST, 1.6, 11.6, (u) => Math.abs(u) > 12);
+  side(EAST, 1.2, 6.2, (u) => Math.abs(u) > 11);
+  side(NORTH, 1.6, 11.6, (u) => Math.abs(u) > 11 && u < 150); // u runs to the west here, where the Antonia stands
+  repeated(w, 'wall-piers', places, (add) => {
+    add(m.limestone, boss(2, 10, 0.5));
+    add(m.limestone, boss(2.4, 0.7, 0.7));
+    add(m.limestone, boss(2.4, 0.5, 0.75).translate(0, 9.5, 0));
+  }, { from: 60, build: (add) => add(m.limestone, boss(2, 10, 0.5)) }, { shadow: null });
+}
+
+/**
+ * A Corinthian column: an Attic base, a fluted shaft, and a capital with two rows of acanthus leaves round its bell,
+ * a scroll under each corner and an abacus with hollow sides. `plain` is the same from some steps away.
+ */
+function corinthianColumn(h: number, r: number, plain = false): THREE.BufferGeometry {
+  const neck = h - r * 2.5;
+  const high = r * 2.14; // of the bell
+  const bell = (t: number): number => r * lerp(0.86, 1.12, t * t);
+  const g = new Sculpt();
+  const round = (pts: Profile, sides: number): void => {
+    g.grid(pts.length - 1, sides, (i, j, o) => {
+      const [[q, y], a] = [pts[i]!, (j / sides) * TAU];
+      [o.x, o.y, o.z] = [Math.cos(a) * q, y, Math.sin(a) * q];
+    }, { closed: true });
+  };
+  round(plain ? [[1.44, 0], [1.46, 0.5], [1.14, 0.75], [1.04, 1.2]].map(([q, y]) => [q! * r, y! * r] as const)
+    : [[1.42, 0], [1.42, 0.28], [1.5, 0.42], [1.4, 0.58], [1.16, 0.68], [1.16, 0.8], [1.27, 0.92], [1.06, 1.06], [1.02, 1.25]].map(([q, y]) => [q! * r, y! * r] as const), plain ? 10 : 18);
+  const flutes = plain ? 20 : 40;
+  g.grid(2, flutes, (i, j, o) => {
+    const [t, a] = [i / 2, (j / flutes) * TAU];
+    const q = r * (1 - 0.14 * t ** 1.6) * (j % 2 ? 0.94 : 1.03);
+    [o.x, o.y, o.z] = [Math.cos(a) * q, lerp(r * 1.2, neck, t), Math.sin(a) * q];
+  }, { closed: true });
+  if (plain) {
+    // The leaves are waves in the outline of the bell.
+    const outline = [[0.9, 0], [1.02, 0.28], [1.3, 0.38], [1.0, 0.44], [1.16, 0.62], [1.5, 0.76], [1.12, 0.82], [1.3, 1]] as const;
+    g.grid(outline.length - 1, 16, (i, j, o) => {
+      const [[q, y], a] = [outline[i]!, (j / 16) * TAU];
+      const leaf = i > 0 && i < 6 ? ((j + (i > 3 ? 1 : 0)) % 2 ? 1.06 : 0.86) : 1;
+      [o.x, o.y, o.z] = [Math.cos(a) * q * leaf * r, neck + y * high, Math.sin(a) * q * leaf * r];
+    }, { closed: true });
+  } else {
+    round([[0.86, -0.02], [1.02, 0.03], [1.02, 0.1], [0.88, 0.14]].map(([q, y]) => [q! * r, neck + y! * r] as const), 16);
+    g.grid(3, 16, (i, j, o) => {
+      const [t, a] = [i / 3, (j / 16) * TAU];
+      [o.x, o.y, o.z] = [Math.cos(a) * bell(t), neck + t * high, Math.sin(a) * bell(t)];
+    }, { closed: true });
+    // Each leaf rises along the bell, bends out and lets its tip hang.
+    const leaf = [[0.02, 0, 0.8], [0.06, 0.3, 1.08], [0.09, 0.58, 0.82], [0.17, 0.84, 1], [0.36, 1, 0.66], [0.48, 0.86, 0.16]] as const;
+    for (const [tall, lift, turn] of [[0.46, 0.02, 0], [0.8, 0.04, 0.5]] as const) for (let n = 0; n < 8; n++) {
+      const middle = ((n + turn) / 8) * TAU;
+      const foot = v3(Math.cos(middle), 0.3, Math.sin(middle));
+      g.grid(leaf.length - 1, 4, (i, j, o) => {
+        const [out, up, wide] = leaf[i]!;
+        const s = j / 2 - 1;
+        const y = lift + up * tall;
+        const q = bell(Math.min(1, y)) + r * (out + 0.1 * (1 - s * s) - 0.05 * (j % 2));
+        const a = middle + s * wide * 0.4;
+        [o.x, o.y, o.z] = [Math.cos(a) * q, neck + y * high, Math.sin(a) * q];
+      }, { outward: foot });
+    }
+    // A stalk goes up to each corner, where it rolls up under the abacus.
+    for (let n = 0; n < 4; n++) {
+      const a = ((n + 0.5) / 4) * TAU;
+      const at = (q: number, y: number): THREE.Vector3 => v3(Math.cos(a) * q * r, neck + y * high, Math.sin(a) * q * r);
+      g.tube([at(1.02, 0.58), at(1.2, 0.8), at(1.62, 0.98)], (t) => r * lerp(0.16, 0.11, t), 5);
+    }
+  }
+  const body = g.build().toNonIndexed();
+  for (const key of Object.keys(body.attributes)) if (!['position', 'normal', 'uv'].includes(key)) body.deleteAttribute(key);
+  const parts = [body];
+  for (let n = 0; n < 4; n++) {
+    const roll = new THREE.CylinderGeometry(r * 0.32, r * 0.32, r * 0.42, plain ? 6 : 12).rotateX(Math.PI / 2).translate(r * 1.66, neck + high - r * 0.3, 0).rotateY(((n + 0.5) / 4) * TAU);
+    parts.push(roll.toNonIndexed());
+  }
+  const half = r * 1.5;
+  if (plain) parts.push(block(half * 2, r * 0.36, half * 2, 0, h - r * 0.18).toNonIndexed());
+  else {
+    const sides = range(4).flatMap((n) => [[-1, 1], [-0.86, 1.06], [-0.4, 0.86], [0, 0.82], [0.4, 0.86], [0.86, 1.06]].map(([u, v]) => {
+      const a = (n / 4) * TAU;
+      return [(u! * Math.cos(a) + v! * Math.sin(a)) * half, (v! * Math.cos(a) - u! * Math.sin(a)) * half] as const;
+    }));
+    parts.push(new THREE.ExtrudeGeometry(polygon(sides), { depth: r * 0.36, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h, 0));
+    for (let n = 0; n < 4; n++) parts.push(new THREE.IcosahedronGeometry(r * 0.24).scale(1, 1, 0.6).translate(0, h - r * 0.2, half * 0.88).rotateY((n / 4) * TAU));
+  }
+  return mergeGeometries(parts, false)!;
+}
+
+/**
+ * The stoas in the west, the north and the east: two rows of columns from one piece of white marble each, a ceiling of cedar, and
+ * a flat roof. Josephus, War 5.5.2. They go round the corners in the south as far as the Royal Stoa.
+ */
 function stoas(w: Workshop): void {
   const { kit: k, m } = w;
-  const [fluted, plan] = [dressed(w, flutedColumn(18, 0.85)), {
-    far: [{ shape: dressed(w, plainColumn(18, 0.85)), from: 34 }, { shape: dressed(w, plainColumn(18, 0.85, true)), from: 62 }],
-    shadow: new THREE.CylinderGeometry(0.95, 1.05, 18, 6, 1, true).translate(0, 9, 0).toNonIndexed(),
-    patch: 120,
-  }];
-  const cols: THREE.Matrix4[] = [];
-  const row = (axis: 'x' | 'z', c: number, from: number, to: number, skip: (u: number) => boolean, height: number): void => {
-    for (let u = from; u <= to; u += 8) {
-      if (skip(u)) continue;
-      cols.push(mx(axis === 'x' ? [u, 0, c] : [c, 0, u], [0, 0, 0], [1, height / 18, 1]));
-    }
-  };
-  const gate = (u: number): boolean => Math.abs(u) < 8;
-  // East and west stoas, 22 amos deep. The western one is 18 high, and the eastern one keeps low behind its low wall.
-  for (const s of signs) {
-    const high = s < 0 ? 18 : 12;
-    row('z', s * 226, -232, 232, gate, high);
-    row('z', s * 236, -232, 232, gate, high);
-    for (const [a, b] of [[-240, -7], [7, 240]]) k.slab(m.cedar, s < 0 ? -244 : 222, s < 0 ? -222 : 244, high, high + 1, a, b);
+  const high = 18;
+  const low = 12; // behind the low wall in the east
+  const columns: THREE.Matrix4[] = [];
+  const beams: THREE.Matrix4[] = [];
+  // Turned by quarters, so that neighbours do not show the same veins.
+  const stand = (x: number, z: number, tall: number): void => { columns.push(mx([x, 0, z], [0, ((columns.length * 7) % 4) * (Math.PI / 2), 0], [1, tall / high, 1])); };
+  const along = (reach: number): number[] => range(reach / 4 + 1).map((i) => i * 8 - reach).filter((u) => u !== 0);
+  for (const c of [226, 236]) {
+    for (const u of along(232)) { stand(-c, u, high); stand(c, u, low); }
+    for (const u of along(216)) stand(u, -c, high);
   }
-  // North stoa. The Tadi gate is in the middle.
-  row('x', -226, -216, 216, gate, 18);
-  row('x', -236, -216, 216, gate, 18);
-  for (const [a, b] of [[-222, -7], [7, 222]]) k.slab(m.cedar, a, b, 18, 19, -244, -222);
-  // South stoa: four rows, taller, with the two Huldah gates left open.
-  const south = (u: number): boolean => Math.abs(Math.abs(u) - 20) < 8;
-  batch(w, m.limestone, fluted, cols.splice(0), 'stoa-columns', plan);
-  w.about('herod_vs_ezra_renovation', () => {
-    for (const z of [206, 216, 226, 236]) row('x', z, -216, 216, south, 26);
-    for (const [a, b] of [[-222, -28], [-12, 12], [28, 222]]) k.slab(m.cedar, a, b, 26, 27, 204, 244);
-    batch(w, m.limestone, fluted, cols, 'royal-stoa-columns', plan);
+  for (const z of [206, 216, 226, 236]) for (const s of signs) for (let u = 184; u <= 216; u += 8) stand(s * u, z, high);
+  const marble = (shape: THREE.BufferGeometry): THREE.BufferGeometry => wrapped(shape, m.shish, 0.85);
+  batch(w, m.shish, marble(flutedColumn(high, 0.85)), columns, 'stoa-columns', {
+    far: [{ shape: marble(plainColumn(high, 0.85)), from: 30 }, { shape: marble(plainColumn(high, 0.85, 8)), from: 60 }, { shape: marble(plainColumn(high, 0.85, 6)), from: 105 }],
+    // Inside the column, or its sunny side would be speckled.
+    shadow: new THREE.CylinderGeometry(0.6, 0.7, high, 6, 1, true).translate(0, high / 2, 0).toNonIndexed(),
+  });
+  /**
+   * What the columns carry: a beam over each row, the ceiling, the roof, and in front a frieze and a cornice. `u` runs along the wall
+   * of Har HaBayis, and `d` from it to the plaza. A wall at the back stands on it, except in the east, where piers let the sun in.
+   */
+  const cover = (f: Face, a: number, b: number, y: number, rows: readonly number[]): void => {
+    const front = rows.at(-1)!;
+    for (const d of rows) f.box(m.shish, a, b, y, y + 1.5, d - 1, d + 1);
+    f.box(m.coffers, a, b, y + 1.5, y + 1.8, -0.4, front - 0.9);
+    f.box(m.lime, a, b, y + 1.8, y + 2.7, -0.4, front - 0.9);
+    f.box(m.shish, a, b, y + 1.5, y + 2.5, front - 0.9, front + 0.9);
+    f.box(m.shish, a, b, y + 2.5, y + 3.1, front - 0.9, front + 1.7);
+    if (y === low) {
+      f.box(m.shish, a, b, y, y + 2.5, -2.4, -0.4);
+      f.box(m.shish, a, b, y + 2.5, y + 3.1, -3, -0.4);
+      return;
+    }
+    f.box(m.limestone, a, b, 12, y + 4.1, -1.4, 0);
+    f.box(m.limestone, a, b, y + 3.1, y + 4.1, front - 0.6, front + 0.6);
+    for (const [d0, d1] of [[-1.6, 0.2], [front - 0.8, front + 0.8]] as const) f.box(m.shish, a, b, y + 4.1, y + 4.4, d0, d1);
+  };
+  const [west, north, east, south] = [new Face(k, [-244, 0, 0], EAST), new Face(k, [0, 0, -244], SOUTH), new Face(k, [244, 0, 0], WEST), new Face(k, [0, 0, 244], NORTH)];
+  for (const [a, b] of [[-244, -7], [7, 244]] as const) {
+    cover(west, a, b, high, [8, 18]);
+    cover(east, a, b, low, [8, 18]);
+  }
+  cover(north, -225, -7, high, [8, 18]);
+  cover(north, 7, 222, high, [8, 18]);
+  // `u` runs to the west in the south.
+  cover(south, 180, 225, high, [8, 18, 28, 38]);
+  cover(south, -222, -180, high, [8, 18, 28, 38]);
+  // The walks of 18 amos end above the lower one in the east.
+  k.slab(m.limestone, 220.6, 222, low, high + 4.1, -244, -225);
+  k.slab(m.limestone, 220.6, 222, low, high + 4.1, 205, 244);
+  for (const [z0, z1] of [[-244, -225.2], [205.2, 244]] as const) k.slab(m.shish, 220.4, 222.2, high + 4.1, high + 4.4, z0, z1);
+  // Piers on the low wall in the east.
+  batch(w, m.shish, dressed(w, block(1.5, 4.8, 1.5, 0, 9.6), m.shish), along(240).map((z) => mx([245.4, 0, z])), 'stoa-piers');
+  // Beams of cedar from the wall to the front.
+  for (const u of along(232)) {
+    beams.push(mx([-235, high + 1.1, u], [0, Math.PI / 2, 0], [1, 1, 18]), mx([235, low + 1.1, u], [0, Math.PI / 2, 0], [1, 1, 18]));
+    if (Math.abs(u) <= 216) beams.push(mx([u, high + 1.1, -235], [0, 0, 0], [1, 1, 18]));
+    if (Math.abs(u) >= 184 && Math.abs(u) <= 216) beams.push(mx([u, high + 1.1, 225], [0, 0, 0], [1, 1, 38]));
+  }
+  nearby(w, 'stoa-beams', 60, beams, (add) => add(m.cedar, block(0.9, 0.8, 1)));
+}
+
+/**
+ * Stav HaMalchus, the Royal Stoa along the southern wall. Four rows of Corinthian columns, 162 in all and each 27 feet high, which is 18 amos. The nave between
+ * the two rows in the middle rises to twice the height of the walks at its sides, and has windows above their roofs. Josephus, Antiquities 15.11.5.
+ */
+function royalStoa(w: Workshop): void {
+  const { kit: k, m } = w;
+  const f = new Face(k, [0, 0, 244], NORTH); // `d` is counted from the southern wall
+  const end = 180;
+  const high = 18;
+  const r = 1.02;
+  // --- What stands on the floor ---------------------------------------------------------------------
+  const columns: THREE.Matrix4[] = [];
+  const pier = (x: number, z: number, y0: number): void => {
+    k.slab(m.shish, x - 1, x + 1, y0, high - 0.8, z - 1, z + 1);
+    k.slab(m.shish, x - 1.3, x + 1.3, high - 0.8, high, z - 1.3, z + 1.3);
+  };
+  for (const z of [206, 216, 226, 236]) for (let x = -176; x <= 176; x += 8) {
+    // The passages of the gates of Chuldah come up here. Short piers on their vaults carry the roof.
+    if (Math.abs(Math.abs(x) - 20) < 8) pier(x, z, 12);
+    else if (x === 0 && (z === 206 || z === 236)) {
+      pier(x, z, 0);
+      k.slab(m.shish, -1.4, 1.4, 0, 0.9, z - 1.4, z + 1.4);
+    } else columns.push(mx([x, 0, z], [0, ((columns.length * 7) % 4) * (Math.PI / 2), 0]));
+  }
+  const marble = (shape: THREE.BufferGeometry): THREE.BufferGeometry => wrapped(shape, m.shish, r);
+  batch(w, m.shish, marble(corinthianColumn(high, r)), columns, 'royal-stoa-columns', {
+    far: [
+      { shape: marble(corinthianColumn(high, r, true)), from: 13 }, { shape: marble(plainColumn(high, r, 10, 2.5)), from: 36 },
+      { shape: marble(plainColumn(high, r, 8, 2.5)), from: 66 }, { shape: marble(plainColumn(high, r, 6, 2.5)), from: 110 },
+    ],
+    shadow: new THREE.CylinderGeometry(0.72, 0.84, high, 6, 1, true).translate(0, high / 2, 0).toNonIndexed(),
+  });
+  f.box(m.shish, -end, end, 0, 0.05, 19.4, 26.6);
+  fine(w, 'royal-stoa-floor', 90, (kit) => {
+    const g = new Face(kit, [0, 0, 244], NORTH);
+    const inlay = (mat: THREE.Material, u: number, d: number, half: number): void => g.add(mat, new THREE.CircleGeometry(half, 4).rotateX(-Math.PI / 2).translate(u, 0.075, d));
+    for (let u = -176; u <= 176; u += 8) {
+      inlay(m.kachal, u, 23, 3);
+      for (const s of signs) if (u < 176) inlay(m.marmora, u + 4, 23 + s * 2.2, 1);
+    }
+  });
+  for (const d of [8, 18, 28, 38]) f.box(m.shish, -end, end, 0, 0.06, d - 1.5, d + 1.5);
+
+  // --- The two walks, as high as 50 feet with their roofs -------------------------------------------
+  const top = high + 1.6;
+  for (const d of [8, 18, 28, 38]) {
+    f.box(m.shish, -end, end, high, high + 1.05, d - 0.95, d + 0.95);
+    f.box(m.shish, -end, end, high + 1.05, top, d - 1.08, d + 1.08);
+  }
+  f.box(m.coffers, -end, end, top, top + 0.3, 0, 17.2);
+  f.box(m.coffers, -end, end, top, top + 0.3, 28.8, 37.2);
+  f.box(m.shish, -end, end, top, top + 1, 37.1, 38.9);
+  f.box(m.shish, -end - 0.6, end + 0.6, top + 1, top + 1.8, 37, 39.8);
+  // The southern wall of Har HaBayis goes on as the back of the stoa, with a way along its parapet.
+  f.box(m.limestone, -31, 31, 17.4, 20.6, -6, 0);
+  for (const s of signs) f.box(m.limestone, s < 0 ? -end - 1.4 : 31, s < 0 ? -31 : end + 1.4, 12, 20.6, -6, 0);
+  f.box(m.limestone, -9, 9, 12, 17.4, -6, 0);
+  f.box(m.shish, -end - 1.4, end + 1.4, 20.6, 21.2, -6.5, 7.1);
+  f.box(m.limestone, -end - 1.4, end + 1.4, 21.2, 22.8, -6, -4.9);
+  f.box(m.shish, -end - 1.4, end + 1.4, 22.8, 23.2, -6.2, -4.7);
+
+  // --- The nave -------------------------------------------------------------------------------------
+  const [sill, head, eaves] = [29, 37.4, 40.4];
+  for (const s of signs) {
+    const d = 23 + s * 5;
+    const outer = (from: number, to: number): [number, number] => (s < 0 ? [d - to, d - from] : [d + from, d + to]);
+    f.box(m.limestone, -end, end, top, sill, d - 0.75, d + 0.75);
+    f.box(m.limestone, -end, end, head, eaves, d - 0.75, d + 0.75);
+    for (const e of signs) f.box(m.limestone, e < 0 ? -end : 176, e < 0 ? -176 : end, sill, head, d - 0.75, d + 0.75);
+    f.box(m.shish, -end, end, sill - 1.2, sill - 0.5, ...outer(0.7, 1.15));
+    f.box(m.shish, -end, end, eaves - 1.1, eaves, ...outer(0.7, 1.3));
+    f.box(m.shish, -end - 1.2, end + 1.2, eaves, eaves + 1, ...outer(-0.75, 2));
+    // The roof of the walk, from the front or the parapet up to the wall of the nave.
+    const roof = [[16.4, 21.2], [16.4, 21.7], [5.6, 26.9], [5.6, 26.4]].map(([u, y]) => [244 - 23 - s * u!, y!] as const);
+    k.prismZY(m.tiles, -end - 0.7, end + 0.7, roof);
+  }
+  f.box(m.coffers, -end, end, 39.4, 39.7, 18.7, 27.3);
+  k.prismZY(m.tiles, -end - 0.4, end + 0.4, [[-7.6, 41], [-7.6, 41.5], [0, 46], [7.6, 41.5], [7.6, 41]].map(([u, y]) => [221 + u!, y!] as const));
+  f.box(m.tiles, -end - 0.4, end + 0.4, 45.7, 46.3, 22.6, 23.4);
+  // Both ends are of polished stone, with a great window and a gable.
+  const window: Bay = { c: 0, r: 2.7, spring: 33.6 };
+  for (const s of signs) {
+    const g = new Face(k, [s * end, 0, 221], s < 0 ? WEST : EAST);
+    const front = polygon([[-16, top], [-16, 21.4], [-5.9, 26.3], [-5.9, 41], [0, 45.4], [5.9, 41], [5.9, 26.3], [16, 21.4], [16, top]]);
+    const opening = new THREE.Path().moveTo(-window.r, 28.6).lineTo(window.r, 28.6).lineTo(window.r, window.spring);
+    opening.absarc(0, window.spring, window.r, 0, Math.PI, false);
+    front.holes.push(opening.lineTo(-window.r, 28.6));
+    g.cut(m.shish, front, 0, 1.4, 6);
+    g.cut(m.shish, archRing(0, window.spring, window.r, 3.4), 1.4, 1.75, 6);
+    for (const e of signs) {
+      g.box(m.shish, e * 3.05 - 0.35, e * 3.05 + 0.35, 28.6, window.spring, 1.4, 1.75);
+      g.box(m.shish, e * 5.2 - 0.7, e * 5.2 + 0.7, 26.4, eaves, 1.4, 1.85);
+      g.cut(m.shish, polygon([[e * 17, 20.6], [e * 17, 21.5], [e * 5.9, 27], [e * 5.9, 26.1]]), 1.3, 2.1);
+      g.cut(m.shish, polygon([[e * 8, 41.1], [e * 8, 42.1], [0, 46.9], [0, 45.5]]), -0.3, 2.3);
+    }
+    g.box(m.shish, -3.9, 3.9, 27.9, 28.6, 1.4, 2);
+    g.box(m.shish, -8, 8, eaves, eaves + 1, 1.3, 2.3);
+  }
+  // --- Windows between the piers of the upper wall --------------------------------------------------
+  const bays = [216, 226].flatMap((z) => range(44).map((i) => mx([-172 + 8 * i, 0, z], [0, z === 216 ? Math.PI : 0, 0])));
+  repeated(w, 'royal-stoa-windows', bays, (add) => {
+    const bay: Bay = { c: 0, r: 2.1, spring: 33.8 };
+    add(m.limestone, new THREE.ExtrudeGeometry(archedOutline(-4, 4, sill, head, [bay]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75));
+    add(m.shish, new THREE.ExtrudeGeometry(archRing(0, bay.spring, 2.1, 2.65), { depth: 2, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -1));
+    for (const e of signs) add(m.shish, block(0.5, bay.spring - sill, 2, e * 2.35, mid(sill, bay.spring)));
+    add(m.shish, block(5.6, 0.5, 2.3, 0, sill + 0.1));
+  }, {
+    from: 62,
+    build: (add) => {
+      for (const e of signs) add(m.limestone, boss(2.05, head - sill, 1.5, [0, 1, 4, 5]).translate(e * 2.975, sill, -0.75));
+      add(m.limestone, boss(4, 1.8, 1.5, [3, 4, 5]).translate(0, head - 1.8, -0.75));
+    },
+  }, { shadow: block(4, head - sill, 1.4, 4, mid(sill, head)) });
+  const piers = [216, 226].flatMap((z) => range(45).map((i) => mx([-176 + 8 * i, 0, z], [0, z === 216 ? Math.PI : 0, 0])));
+  repeated(w, 'royal-stoa-piers', piers, (add) => {
+    add(m.shish, boss(1.5, eaves - 1.1 - sill + 0.5, 0.4).translate(0, sill - 0.5, 0.72));
+    add(m.shish, boss(1.9, 0.8, 0.62).translate(0, eaves - 1.9, 0.72));
+    add(m.shish, boss(1.8, 0.6, 0.55).translate(0, sill - 0.5, 0.72));
+    // Half columns in the nave.
+    add(m.shish, new THREE.CylinderGeometry(0.62, 0.7, 17.2, 10, 1, true, Math.PI / 2, Math.PI).translate(0, top + 1.1 + 8.6, -0.72));
+    add(m.shish, block(1.8, 1, 1.6, 0, top + 0.6, -0.8));
+    add(m.shish, block(2, 1.1, 1.8, 0, 38.45, -0.85));
+  }, {
+    from: 62,
+    build: (add) => {
+      add(m.shish, boss(1.5, eaves - 1.1 - sill + 0.5, 0.4).translate(0, sill - 0.5, 0.72));
+      add(m.shish, boss(1.4, 19.4, 0.6, [0, 1, 5]).translate(0, top, -1.35));
+    },
+  }, { shadow: null });
+  // Beams of cedar under the ceilings.
+  nearby(w, 'royal-stoa-beams', 60, range(45).flatMap((i) => {
+    const x = -176 + 8 * i;
+    return [mx([x, 39, 221], [0, 0, 0], [1, 1, 8.6]), mx([x, top - 0.4, 211], [0, 0, 0], [1, 1, 8.2]), mx([x, top - 0.4, 231], [0, 0, 0], [1, 1, 8.2]), mx([x, top - 0.4, 240.6], [0, 0, 0], [1, 1, 7])];
+  }), (add) => add(m.cedar, block(0.9, 0.8, 1)));
+  fine(w, 'royal-stoa-gables', 170, (kit) => {
+    for (const s of signs) {
+      const g = new Face(kit, [s * end, 0, 221], s < 0 ? WEST : EAST);
+      g.add(m.shish, new THREE.TorusGeometry(1.15, 0.14, 6, 24).translate(0, 43, 1.45));
+      for (let p = 0; p < 8; p++) g.add(m.shish, new THREE.OctahedronGeometry(1).scale(0.46, 0.2, 0.16).translate(0.56, 0, 0).rotateZ((p / 8) * TAU).translate(0, 43, 1.45));
+      for (let i = 0; i < 17; i++) g.box(m.shish, i * 0.94 - 7.8, i * 0.94 - 7.24, eaves - 0.45, eaves, 1.4, 2.05);
+      // Palmettes on the corners of the gable.
+      for (const [u, y] of [[-7.6, 42], [0, 46.6], [7.6, 42]] as const) {
+        g.box(m.shish, u - 0.5, u + 0.5, y, y + 0.5, 0.5, 1.5);
+        for (let p = 0; p < 5; p++) g.add(m.shish, new THREE.OctahedronGeometry(1).scale(0.24, 0.85, 0.16).translate(0, 0.85, 0).rotateZ((p - 2) * 0.5).translate(u, y + 0.4, 1));
+      }
+    }
   });
 }
 
+/** The four sides of a block with slanting faces: its top at `y1` between these lines, and its foot at `y0` wider by `out` on the sides that are free. */
+function scarp([x0, x1, z0, z1]: Area, y0: number, y1: number, out: number): THREE.BufferGeometry {
+  const top = [[x0, z1], [x1, z1], [x1, z0], [x0, z0]] as const;
+  const foot = [[x0 - out, z1], [x1 + out, z1], [x1 + out, z0 - out], [x0 - out, z0 - out]] as const;
+  const corners: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const n = (i + 1) % 4;
+    const [a, b, c, d] = [[foot[i]![0], y0, foot[i]![1]], [foot[n]![0], y0, foot[n]![1]], [top[n]![0], y1, top[n]![1]], [top[i]![0], y1, top[i]![1]]] as const;
+    corners.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(corners.length / 3 * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * The Antonia, outside the corner where the western and the northern stoa meet. A rock faced with smooth stones, so that nobody could climb it,
+ * a wall of 3 amos, the fort 40 high, and four towers: three of 50 and the one in the south-east of 70, to look over the whole Mikdash. Josephus, War 5.5.8.
+ */
+function antonia(w: Workshop): void {
+  const { m } = w;
+  const base = 2;
+  const [x0, x1, z0, z1]: Area = [-260, -162, -328, -252];
+  const fort = base + 40;
+  const towers = [[-264, -244, -332, -312, 50], [-178, -158, -332, -312, 50], [-264, -244, -270, -250, 50], [-182, -158, -274, -250, 70]] as const;
+  const build = (k: Kit, rich: boolean): void => {
+    k.add(m.limestone, scarp([-269, -153, -337, -249.9], -40, base, 10));
+    k.slab(m.pave, -269, -153, base - 0.5, base, -337, -249.9);
+    for (const [a, b, c, d] of [[-268.6, -153.4, -336.6, -335.6], [-268.6, -267.6, -335.6, -250], [-154.4, -153.4, -335.6, -250]] as const) {
+      k.slab(m.limestone, a, b, base, base + 2.6, c, d);
+      k.slab(m.shish, a - 0.2, b + 0.2, base + 2.6, base + 3, c - 0.2, d + 0.2);
+    }
+    const deep = 16;
+    const wings: Area[] = [[x0, x1, z0, z0 + deep], [x0, x1, z1 - deep, z1], [x0, x0 + deep, z0 + deep, z1 - deep], [x1 - deep, x1, z0 + deep, z1 - deep]];
+    for (const [a, b, c, d] of wings) k.slab(m.limestone, a, b, base, fort, c, d);
+    /** A course round a building, and the windows and battlements of its four faces. */
+    const belt = ([a, b, c, d]: Area, y: number, h: number, jut: number): void => k.slab(m.shish, a - jut, b + jut, y, y + h, c - jut, d + jut);
+    const crown = ([a, b, c, d]: Area, y: number): void => {
+      const t = 1.1;
+      for (const [p, q, e, g] of [[a, b, c, c + t], [a, b, d - t, d], [a, a + t, c + t, d - t], [b - t, b, c + t, d - t]] as const) k.slab(m.limestone, p, q, y, y + 1.5, e, g);
+      if (!rich) return;
+      const teeth = (from: number, to: number, put: (u0: number, u1: number) => void): void => {
+        const n = Math.round((to - from - 1.5) / 3);
+        for (let i = 0; i <= n; i++) { const u = lerp(from, to - 1.5, i / n); put(u, u + 1.5); }
+      };
+      teeth(a, b, (u, v) => { for (const e of [c, d - t]) k.slab(m.limestone, u, v, y + 1.5, y + 3, e, e + t); });
+      teeth(c + 3, d - 3, (u, v) => { for (const e of [a, b - t]) k.slab(m.limestone, e, e + t, y + 1.5, y + 3, u, v); });
+    };
+    const faces = ([a, b, c, d]: Area): (readonly [Face, number])[] => [
+      [new Face(k, [mid(a, b), 0, d], SOUTH), b - a], [new Face(k, [mid(a, b), 0, c], NORTH), b - a], [new Face(k, [b, 0, mid(c, d)], EAST), d - c], [new Face(k, [a, 0, mid(c, d)], WEST), d - c],
+    ];
+    const slots = (area: Area, gap: number, rows: readonly number[], wide: number, tall: number, inset: number): void => {
+      for (const [f, length] of faces(area)) {
+        const n = Math.floor((length - inset * 2) / gap);
+        for (let i = 0; i <= n; i++) for (const y of rows) {
+          const u = (i - n / 2) * gap;
+          f.box(m.dark, u - wide / 2, u + wide / 2, y, y + tall, -0.5, 0.05);
+          if (!rich) continue;
+          f.box(m.shish, u - wide / 2 - 0.5, u + wide / 2 + 0.5, y + tall, y + tall + 0.6, 0, 0.35);
+          f.box(m.shish, u - wide / 2 - 0.4, u + wide / 2 + 0.4, y - 0.4, y, 0, 0.45);
+        }
+      }
+    };
+    const main: Area = [x0, x1, z0, z1];
+    slots(main, 8, [base + 17.5, base + 30], 1.5, 4, 14);
+    for (const [a, b, c, d] of wings) k.slab(m.lime, a, b, fort, fort + 0.3, c, d);
+    crown(main, fort);
+    if (rich) for (const [y, h, jut] of [[base, 2, 0.6], [base + 13, 0.7, 0.35], [base + 26, 0.7, 0.35], [fort - 1.4, 0.8, 0.5], [fort - 0.6, 0.8, 0.9]] as const) {
+      // Round the outside alone, since the fort has a court in its middle.
+      for (const [f, length] of faces(main)) f.box(m.shish, -length / 2 - jut, length / 2 + jut, y, y + h, -0.2, jut);
+    }
+    // The court, with a cistern in the middle.
+    k.slab(m.pave, x0 + deep, x1 - deep, base, base + 0.1, z0 + deep, z1 - deep);
+    for (const [a, b, c, d, tall] of towers) {
+      const area: Area = [a, b, c, d];
+      const top = base + tall;
+      k.slab(m.limestone, a, b, base, top, c, d);
+      k.slab(m.lime, a, b, top, top + 0.3, c, d);
+      belt(area, top - 1.2, 1.3, 0.8);
+      belt(area, top - 12, 0.7, 0.4);
+      crown(area, top + 0.1);
+      slots(area, 5.4, tall > 50 ? [top - 9.4, top - 21] : [top - 9.4], 2, 5, 3.6);
+      if (rich) {
+        belt(area, base, 2.4, 0.8);
+        belt(area, base + 13, 0.7, 0.4);
+        belt(area, base + 26, 0.7, 0.4);
+        for (const [f, length] of faces(area)) for (const e of signs) f.box(m.shish, e * (length / 2 - 1) - 1, e * (length / 2 - 1) + 1, top - 11.3, top - 1.2, 0, 0.3);
+      }
+    }
+    // The way of the garrison to the roofs of the stoas.
+    k.slab(m.limestone, -216, -208, 12, 22.4, -252, -244);
+    for (let i = 0; i < 3; i++) k.slab(m.shish, -216, -208, 20.7, 22.4 - 0.45 * (i + 1) + 0.1, -244 + i * 1.2, -242.8 + i * 1.2);
+    k.slab(m.dark, -213.6, -210.4, 22.4, 28.4, -252.4, -251.9);
+    if (rich) {
+      for (const u of [-214.1, -209.9]) k.slab(m.shish, u - 0.5, u + 0.5, 22.4, 28.4, -252, -251.5);
+      k.slab(m.shish, -215, -209, 28.4, 29.4, -252, -251.4);
+      for (const u of [-216, -208.5]) k.slab(m.limestone, u, u + 0.5, 22.4, 24.2, -251.5, -244);
+    }
+  };
+  fine(w, 'antonia', 190, (kit) => build(kit, true), (kit) => build(kit, false));
+}
+
+/** How a Soreg is made: how wide its meshes are, how thick its bars and posts, and whether stones with the warning stand at the breaches. */
+interface Fence { mat: THREE.Material; mesh: number; bar: number; post: number; warning: boolean }
+
 /** The Soreg: a latticed fence ten handbreadths high, with thirteen breaches. Middos 2:3. */
-function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number): void {
+function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number, { mat, mesh, bar, post, warning }: Fence): void {
   const { kit: k, m } = w;
   const H = 10 / 6;
-  const sides: { axis: 'x' | 'z'; c: number; a0: number; a1: number }[] = [
-    { axis: 'x', c: z1, a0: x0, a1: x1 },
-    { axis: 'z', c: x1, a0: z1, a1: z0 },
-    { axis: 'x', c: z0, a0: x1, a1: x0 },
-    { axis: 'z', c: x0, a0: z0, a1: z1 },
-  ];
+  const sides = [
+    { axis: 'x', c: z1, a0: x0, a1: x1, yaw: SOUTH }, { axis: 'z', c: x1, a0: z1, a1: z0, yaw: EAST },
+    { axis: 'x', c: z0, a0: x1, a1: x0, yaw: NORTH }, { axis: 'z', c: x0, a0: z0, a1: z1, yaw: WEST },
+  ] as const;
   const total = sides.reduce((n, s) => n + Math.abs(s.a1 - s.a0), 0);
   const gaps = range(13).map((i) => ((i + 0.5) * total) / 13);
   const bars: THREE.Matrix4[] = [];
   const posts: THREE.Matrix4[] = [];
-  const lean = Math.atan2(1.2, H);
+  const stones: THREE.Matrix4[] = [];
+  const lean = Math.atan2(2 * mesh, H); // each bar crosses two meshes
+  const free = warning ? 3.4 : 1.2; // what each side of a breach has no fence for
   let at = 0;
-  for (const side of sides) {
-    const len = Math.abs(side.a1 - side.a0);
-    const dir = Math.sign(side.a1 - side.a0);
-    const holes: Hole[] = [];
-    for (const g of gaps) {
-      if (g >= at && g <= at + len) {
-        const u = side.a0 + dir * (g - at);
-        holes.push({ a: u - 1.2, b: u + 1.2, y0: 0, y1: 99 });
-      }
+  for (const { axis, c, a0, a1, yaw } of sides) {
+    const len = Math.abs(a1 - a0);
+    const spot = (u: number, y: number): V3 => (axis === 'x' ? [u, y, c] : [c, y, u]);
+    const breaches = gaps.filter((g) => g >= at && g <= at + len).map((g) => a0 + Math.sign(a1 - a0) * (g - at));
+    const holes: Hole[] = breaches.map((u) => ({ a: u - free, b: u + free, y0: 0, y1: 99 }));
+    const [lo, hi] = [Math.min(a0, a1), Math.max(a0, a1)];
+    const rail = post * 0.36;
+    k.wall(mat, axis, lo, hi, c - rail * 1.4, c + rail * 1.4, 0, 0.14, holes);
+    k.wall(mat, axis, lo, hi, c - rail, c + rail, H - 0.16, H, holes);
+    const open = (u: number, room: number): boolean => u < lo + room || u > hi - room || holes.some((h) => u > h.a - room && u < h.b + room);
+    const n = Math.round(len / mesh);
+    for (let i = 0; i < n; i++) {
+      const u = lo + ((i + 0.5) * len) / n;
+      if (!open(u, mesh)) for (const s of signs) bars.push(mx(spot(u, H / 2), axis === 'x' ? [0, 0, s * lean] : [s * lean, 0, 0]));
+      if (i % 4 === 2 && !open(u, mesh * 0.5)) posts.push(mx(spot(lo + (i * len) / n, 0)));
     }
-    const lo = Math.min(side.a0, side.a1);
-    const hi = Math.max(side.a0, side.a1);
-    k.wall(m.limestone, side.axis, lo, hi, side.c - 0.08, side.c + 0.08, 0, 0.12, holes);
-    k.wall(m.limestone, side.axis, lo, hi, side.c - 0.08, side.c + 0.08, H - 0.12, H, holes);
-    for (let u = lo + 0.6; u < hi - 0.3; u += 1.2) {
-      if (holes.some((h) => u > h.a - 0.6 && u < h.b + 0.6)) continue;
-      const p: V3 = side.axis === 'x' ? [u, H / 2, side.c] : [side.c, H / 2, u];
-      const axisRot = (sign: number): V3 => (side.axis === 'x' ? [0, 0, sign * lean] : [sign * lean, 0, 0]);
-      bars.push(mx(p, axisRot(1)), mx(p, axisRot(-1)));
-    }
-    for (let u = lo + 2; u < hi - 1; u += 4.8) {
-      if (holes.some((h) => u > h.a - 0.4 && u < h.b + 0.4)) continue;
-      posts.push(mx(side.axis === 'x' ? [u, H / 2, side.c] : [side.c, H / 2, u]));
+    for (const u of breaches) for (const s of signs) {
+      if (u + s * 2.3 < lo || u + s * 2.3 > hi) continue; // one of the breaches is at a corner
+      posts.push(mx(spot(u + s * (free + (warning ? 0 : post / 2)), 0)));
+      if (warning) stones.push(mx(spot(u + s * 2.3, 0), [0, yaw, 0]));
     }
     at += len;
   }
-  batch(w, m.limestone, new THREE.BoxGeometry(0.06, Math.hypot(1.2, H), 0.06), bars, 'soreg-lattice', {
-    far: [{ shape: new THREE.CylinderGeometry(0.037, 0.037, Math.hypot(1.2, H), 3, 1, true).toNonIndexed(), from: 22 }], patch: 60,
-  })!.castShadow = false; // 3 cm thick, less than a texel of the shadow map
-  batch(w, m.limestone, new THREE.BoxGeometry(0.28, H + 0.1, 0.28), posts, 'soreg-posts');
+  const long = Math.hypot(2 * mesh, H) * (1 - 0.2 / H);
+  flock(w, 'soreg-lattice', bars, [
+    { from: 0, parts: [[mat, dressed(w, block(bar, long, bar), mat)]] },
+    { from: 18, parts: [[mat, dressed(w, new THREE.CylinderGeometry(bar * 0.62, bar * 0.62, long, 3, 1, true), mat)]] },
+    { from: 62, parts: [] }, // less than half a pixel wide
+  ], { cluster: 12, shadow: null }); // less than a texel of the shadow map
+  const tall = H + 0.12;
+  batch(w, mat, dressed(w, mergeGeometries([
+    block(post, tall, post, 0, tall / 2), block(post * 1.35, 0.14, post * 1.35, 0, tall + 0.07), block(post * 1.3, 0.2, post * 1.3, 0, 0.1),
+    new THREE.ConeGeometry(post * 0.82, 0.2, 4).rotateY(Math.PI / 4).translate(0, tall + 0.24, 0),
+  ], false)!, mat), posts, 'soreg-posts', { far: [{ shape: dressed(w, boss(post, tall + 0.2, post, [0, 1, 4, 5]).translate(0, 0, -post / 2), mat), from: 30 }] });
+  if (!warning) return;
+  // As wide, as high and as thick as the stone that was found in Yerushalayim: 86 by 57 by 37 cm.
+  repeated(w, 'warning-stones', stones, (add) => {
+    add(mat, block(2.1, 0.3, 1.1, 0, 0.15));
+    add(mat, block(1.8, 0.9, 0.8, 0, 0.75));
+    add(m.shish, block(1.84, 1.2, 0.77, 0, 1.8));
+    add(m.shish, new THREE.CylinderGeometry(0.385, 0.385, 1.84, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 2.4, 0));
+    add(m.warning, new THREE.PlaneGeometry(1.78, 1.16).translate(0, 1.8, 0.39));
+  }, { from: 45, build: (add) => { add(m.shish, boss(1.84, 2.6, 0.77, [0, 1, 2, 4, 5]).translate(0, 0, -0.385)); } }, { shadow: boss(1.84, 2.6, 0.77, [0, 1, 2, 4, 5]).translate(0, 0, -0.385) });
 }
 
 /** A stone column with an Attic base and a plain moulded capital. Height `h`, radius `r` at the foot. */
@@ -3043,18 +5624,37 @@ function columnGeometry(h: number, r: number, sides = 16): THREE.BufferGeometry 
 }
 
 /** Stone courses of the right size on a column. A lathe alone would draw one image over its whole height. */
-const dressed = (w: Workshop, column: THREE.BufferGeometry): THREE.BufferGeometry => {
-  const [across, up] = w.m.limestone.userData.tileMeters as readonly [number, number];
+const dressed = (w: Workshop, column: THREE.BufferGeometry, stone = w.m.limestone): THREE.BufferGeometry => {
+  const [across, up] = stone.userData.tileMeters as readonly [number, number];
   return applyBoxUV(column, [across / AMAH, up / AMAH]);
 };
 
-/** The same column from afar: eight sides with smooth normals, a base, a shaft that tapers, and a capital. From `farther` the base and the capital are one flare each. */
-function plainColumn(h: number, r: number, farther = false): THREE.BufferGeometry {
-  if (farther) {
-    const pts = [[r * 1.3, 0], [r, r * 1.2], [r * 0.9, h - r * 1.5], [r * 1.5, h]] as const;
-    return new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 8).toNonIndexed();
+/** The surface of a column wrapped round it, once or more. Projected from the sides it would break at each flute. */
+const wrapped = (column: THREE.BufferGeometry, stone: THREE.Material, r: number): THREE.BufferGeometry => {
+  const [across, up] = (stone.userData.tileMeters as readonly [number, number]).map((u) => u / AMAH) as [number, number];
+  const turns = Math.max(1, Math.round((TAU * r) / across));
+  const g = column.index ? column.toNonIndexed() : column;
+  const at = g.getAttribute('position');
+  const uv = new Float32Array(at.count * 2);
+  for (let i = 0; i < at.count; i += 3) {
+    const angles = [0, 1, 2].map((q) => Math.atan2(at.getZ(i + q), at.getX(i + q)));
+    const far = Math.max(...angles) - Math.min(...angles) > Math.PI; // across the seam
+    angles.forEach((a, q) => {
+      uv[(i + q) * 2] = (-(far && a < 0 ? a + TAU : a) / TAU) * turns;
+      uv[(i + q) * 2 + 1] = at.getY(i + q) / up;
+    });
   }
-  const shaft = new THREE.LatheGeometry([[r * 1.42, 0], [r * 1.02, r], [r * 0.88, h - r * 1.3], [r * 1.4, h - r * 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 8).toNonIndexed();
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+};
+
+/** The same column from afar: a base, a shaft that tapers, and a capital `cap` times as high as `r`. With eight `sides` or fewer, the base and the capital are one flare each. */
+function plainColumn(h: number, r: number, sides = 10, cap = 1.3): THREE.BufferGeometry {
+  if (sides < 9) {
+    const pts = [[r * 1.3, 0], [r, r * 1.2], [r * 0.9, h - r * (cap + 0.1)], [r * 1.5, h]] as const;
+    return new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), sides).toNonIndexed();
+  }
+  const shaft = new THREE.LatheGeometry([[r * 1.42, 0], [r * 1.02, r], [r * 0.88, h - r * cap], [r * 1.4, h - r * 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), sides).toNonIndexed();
   const abacus = block(r * 3, r * 0.36, r * 3, 0, h - r * 0.18).toNonIndexed();
   return mergeGeometries([shaft, abacus], false)!;
 }
@@ -3180,11 +5780,77 @@ function galleries(w: Workshop, x0: number, x1: number, half: number, floor: num
     for (let u = 0.35; u < length; u += 0.7) { const p = at(u, deep + 0.06); balusters.push(mx([p[0], y + 0.58, p[2]])); }
     for (let u = 0.6; u < length; u += 2) { const p = at(u, deep / 2 + 0.2); joists.push(mx([p[0], y - 0.08, p[2]], [0, yaw, 0])); }
   }
-  batch(w, m.limestone, dressed(w, columnGeometry(11.25, 0.5)), columns, 'gallery-columns', { far: [{ shape: dressed(w, plainColumn(11.25, 0.5)), from: 26 }, { shape: dressed(w, plainColumn(11.25, 0.5, true)), from: 50 }], patch: 60 });
+  batch(w, m.limestone, dressed(w, columnGeometry(11.25, 0.5)), columns, 'gallery-columns', { far: [{ shape: dressed(w, plainColumn(11.25, 0.5)), from: 26 }, { shape: dressed(w, plainColumn(11.25, 0.5, 6)), from: 50 }] });
   const baluster = new THREE.LatheGeometry([[0.05, 0], [0.085, 0.12], [0.05, 0.3], [0.095, 0.62], [0.05, 1.0], [0.08, 1.25], [0.05, 1.38]].map(([r, h]) => new THREE.Vector2(r, h)), 7);
-  batch(w, m.cedar, baluster, balusters, 'gallery-balusters', { far: [{ shape: new THREE.CylinderGeometry(0.07, 0.07, 1.38, 3, 1, true).translate(0, 0.69, 0).toNonIndexed(), from: 18 }], patch: 60 });
+  batch(w, m.cedar, baluster, balusters, 'gallery-balusters', { far: [{ shape: new THREE.CylinderGeometry(0.07, 0.07, 1.38, 3, 1, true).translate(0, 0.69, 0).toNonIndexed(), from: 18 }], cluster: 12, shadow: null });
   // The floor above them shades them already.
-  batch(w, m.cedar, block(0.36, 0.36, deep + 0.7), joists, 'gallery-joists')!.castShadow = false;
+  batch(w, m.cedar, block(0.36, 0.36, deep + 0.7), joists, 'gallery-joists', { shadow: null });
+}
+
+/**
+ * What is done in the four unroofed chambers in the corners of Ezras Nashim, each 40 by 40. Middos 2:5. Nezirim cook their Shelamim in the south-east and lay
+ * their hair under the pot, Kohanim look for worms in the wood in the north-east, Metzora'im immerse in the north-west, and wine and oil are kept in the south-west.
+ */
+function lishkos(w: Workshop, x0: number, x1: number, half: number, y: number): void {
+  const { kit: k, m } = w;
+  const side = 40;
+  const [west, east, north, south] = [x0 + side / 2, x1 - side / 2, -half + side / 2, half - side / 2];
+  for (const x of [x0, x1 - side]) for (const [z0, z1] of [[-half, -half + side], [half - side, half]] as const) k.slab(m.flagstone, x + 0.8, x + side - 0.8, y, y + 0.06, z0 + 0.8, z1 - 0.8);
+  const floor = y + 0.06;
+
+  // --- Lishkas HaNezirim: a hearth under each pot ------------------------------------------------
+  const pots = [[-9, -6], [-1, -9], [7, -5], [-6, 4], [4, 4]].map(([x, z], i) => mx([east + x!, floor, south + z!], [0, i * 1.3, 0]));
+  repeated(w, 'nazir-pots', pots, (add) => {
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * TAU;
+      add(m.old, block(0.9, 0.95, 0.8, 0, 0.45, 1.25).rotateY(a));
+      add(m.cedar, new THREE.CylinderGeometry(0.13, 0.15, 2.4, 6).rotateX(Math.PI / 2 - 0.16).translate(0, 0.22, 0.5).rotateY(a + 0.6));
+    }
+    add(EMBERS, new THREE.SphereGeometry(0.8, 9, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.3, 1));
+    add(m.bronze, new THREE.LatheGeometry([[0, 0.85], [0.7, 0.92], [1.15, 1.3], [1.28, 1.8], [1.1, 2.35], [1.02, 2.5], [1.2, 2.62], [1.2, 2.7], [0.98, 2.62], [0.95, 2.3], [0, 2.28]].map(([r, h]) => new THREE.Vector2(r, h)), 18));
+    for (const s of signs) add(m.bronze, new THREE.TorusGeometry(0.26, 0.05, 5, 10).translate(s * 1.36, 2.2, 0));
+  });
+  // --- Lishkas HaEtzim: tables to look the wood over ----------------------------------------------
+  const tables = [[east - 10, north - 2, 0], [east - 2, north - 2, 0.06], [east + 6, north - 2, -0.05]] as const;
+  repeated(w, 'etzim-tables', tables.map(([x, z, yaw]) => mx([x, floor, z], [0, yaw, 0])), (add) => {
+    add(m.cedar, block(5.4, 0.2, 2, 0, 1.8));
+    for (const s of signs) for (const t of signs) add(m.cedar, block(0.24, 1.7, 0.24, s * 2.3, 0.85, t * 0.75));
+    for (const [i, z] of [-0.6, -0.1, 0.45].entries()) add(m.cedar, new THREE.CylinderGeometry(0.2, 0.22, 3.4, 7).rotateZ(Math.PI / 2).rotateY(0.05 * i).translate(0.3 - i * 0.4, 2.1, z));
+  });
+  // --- Lishkas HaMetzora'im: the mikveh, with steps into the water --------------------------------
+  const [a, b, c, d] = [west - 7, west + 7, north - 4.5, north + 4.5];
+  k.ring(m.shish, a, b, c, d, 0.9, floor, floor + 1.2);
+  k.slab(m.kachal, a, b, floor, floor + 0.08, c, d);
+  k.add(w.water, new THREE.PlaneGeometry(b - a, d - c).rotateX(-Math.PI / 2).translate(mid(a, b), floor + 0.95, mid(c, d)), false);
+  for (let i = 0; i < 3; i++) {
+    k.slab(m.shish, b + 0.9 + i * 0.8, b + 1.7 + i * 0.8, floor, floor + 1.2 - 0.4 * i, c + 2, d - 2); // up to the rim
+    k.slab(m.marmora, b - 0.9 * (i + 1), b - 0.9 * i, floor, floor + 1.15 - 0.36 * i, c, d); // and down into it
+  }
+  for (const z of [-half + 3.4, -half + side - 3]) k.slab(m.limestone, west - 14, west + 12, floor, floor + 0.95, z - 0.8, z + 0.8);
+  // --- Beis Shemaniya: jars of wine and oil in racks, and the marble table with the measures -------
+  const jars = range(3).flatMap((row) => range(11).map((i) => mx([west - 14 + i * 2.5, floor + 0.35, south - 6 + row * 6.5], [0, i * 2.1 + row, 0], [1, 0.94 + ((i * 7 + row * 3) % 5) * 0.03, 1])));
+  repeated(w, 'jars of wine and oil', jars, (add) => {
+    add(m.clay, new THREE.LatheGeometry([[0, 0], [0.22, 0.04], [0.62, 0.7], [0.92, 1.7], [0.86, 2.5], [0.42, 3.1], [0.36, 3.5], [0.52, 3.66], [0.5, 3.74], [0.28, 3.6], [0, 3.3]].map(([r, h]) => new THREE.Vector2(r, h)), 14));
+    for (const s of signs) add(m.clay, new THREE.TorusGeometry(0.42, 0.09, 5, 9, Math.PI).rotateZ(-s * Math.PI / 2).translate(s * 0.5, 2.9, 0));
+  }, { from: 40, build: (add) => add(m.clay, new THREE.LatheGeometry([[0.2, 0], [0.92, 1.7], [0.4, 3.1], [0.5, 3.7]].map(([r, h]) => new THREE.Vector2(r, h)), 7)) });
+  for (let row = 0; row < 3; row++) {
+    const z = south - 6 + row * 6.5;
+    for (const s of signs) k.slab(m.cedar, west - 15.4, west + 12.4, floor + 1.3, floor + 1.55, z + s * 1.02 - 0.1, z + s * 1.02 + 0.1);
+    for (let i = 0; i <= 4; i++) for (const s of signs) k.slab(m.cedar, west - 15.4 + i * 6.9, west - 15.2 + i * 6.9, floor, floor + 1.55, z + s * 1.02 - 0.1, z + s * 1.02 + 0.1);
+  }
+  k.slab(m.shish, west - 6, west + 4, floor + 1.9, floor + 2.2, south - 12.6, south - 10.4);
+  for (const s of signs) k.slab(m.marmora, west - 1 + s * 4 - 0.4, west - 1 + s * 4 + 0.4, floor, floor + 1.9, south - 12.2, south - 10.8);
+  fine(w, 'measures', 45, (kit) => {
+    [0.34, 0.42, 0.5, 0.58, 0.66, 0.76].forEach((r, i) => kit.lathe(i % 2 ? m.silver : m.bronze, west - 5 + i * 1.6, floor + 2.2, south - 11.5, [[r * 0.8, 0], [r, r * 0.3], [r * 0.9, r * 1.5], [r * 1.05, r * 1.8], [r * 0.9, r * 1.7], [r * 0.8, r * 0.3], [0, r * 0.2]], 14));
+  });
+
+  // --- The thirteen chests of the Mikdash, with a horn that is narrow at its mouth. Shekalim 6:5 ---
+  const chests = [71, 75.5, 80, 84.5, 106.5, 111, 115.5].flatMap((x) => signs.map((s) => [x, s] as const)).slice(1);
+  repeated(w, 'shofar chests', chests.map(([x, s]) => mx([x, y + 0.04, s * (half - 9.4)], [0, s > 0 ? Math.PI : 0, 0])), (add) => {
+    add(m.cedar, block(1.5, 1.7, 1.3, 0, 0.95));
+    for (const h of [0.2, 1.7]) add(m.bronze, block(1.6, 0.12, 1.4, 0, h));
+    add(m.bronze, new THREE.LatheGeometry([[0.5, 1.76], [0.34, 2.2], [0.17, 2.9], [0.13, 3.2], [0.18, 3.28], [0.1, 3.2]].map(([r, h]) => new THREE.Vector2(r, h)), 12));
+  });
 }
 
 /** Lishkas HaGazis: the Sanhedrin sat "like half of a round threshing floor", so that each saw the others. Sanhedrin 4:3. */
@@ -3280,7 +5946,8 @@ const polygon = (pts: readonly UV[]): THREE.Shape => new THREE.Shape(pts.map(([u
 class Face {
   private readonly place: THREE.Matrix4;
 
-  constructor(private readonly kit: Kit, at: V3, yaw: number) { this.place = mx(at, [0, yaw, 0]); }
+  /** `size` makes everything wider and higher, but not deeper. */
+  constructor(private readonly kit: Kit, at: V3, yaw: number, size = 1) { this.place = mx(at, [0, yaw, 0], [size, size, 1]); }
 
   add(mat: THREE.Material, geo: THREE.BufferGeometry, uv = true): void { this.kit.add(mat, geo.applyMatrix4(this.place), uv); }
 
@@ -3307,17 +5974,20 @@ class Face {
   }
 }
 
-/** Carving and furniture that is drawn only while the eye is within `reach` metres of it. From there on, it is a few pixels wide. */
-function fine(w: Workshop, name: string, reach: number, build: (kit: Kit) => void): void {
-  const near = new THREE.Group();
-  const kit = new Kit(near);
-  kit.about(w.kit.source, () => build(kit));
-  kit.flush();
-  for (const part of near.children) part.castShadow = false;
+/**
+ * Carving and furniture that is drawn only while the eye is within `reach` metres of it. From there on, it is a few pixels wide.
+ * A whole building has its `plain` version for the distance. Neither throws a shadow.
+ */
+function fine(w: Workshop, name: string, reach: number, build: (kit: Kit) => void, plain: (kit: Kit) => void = () => undefined): void {
   const lod = new Detail();
   lod.name = name;
-  lod.addLevel(near, 0);
-  lod.addLevel(new THREE.Group(), reach);
+  for (const [from, make] of [[0, build], [reach, plain]] as const) {
+    const version = new THREE.Group();
+    const kit = new Kit(version);
+    kit.about(w.kit.source, () => make(kit));
+    kit.flush(null, null);
+    lod.addLevel(version, from);
+  }
   w.solids.add(lod);
 }
 
@@ -3364,6 +6034,11 @@ function gateSteps(f: Face, stone: THREE.Material, half: number, from: number, l
 
 /** Outer face of the wall of Har HaBayis, counted from its inner face. */
 const MOUNT_WALL = 6;
+
+/** How the builders of a time made the gates of Har HaBayis: where the wall stands and how thick it is, its stone and that of the frames, and the size of a gate against those of Herod. */
+interface GateWork { at: number; wall: number; body: THREE.Material; trim: THREE.Material; size: number; plain: boolean }
+const workOfHerod = (m: Mats): GateWork => ({ at: 244, wall: MOUNT_WALL, body: m.limestone, trim: m.shish, size: 1, plain: false });
+const workOfReturnees = (m: Mats): GateWork => ({ at: 246, wall: 3, body: m.old, trim: m.ashlar, size: 0.8, plain: true });
 
 /**
  * One of the two gates of Chuldah: a stone portal with arches that are `wide` across their stones, and the vaulted passage behind it that brings the one
@@ -3481,34 +6156,34 @@ function kiponusGate(w: Workshop): void {
 }
 
 /** The gate of Tadi in the north. It has no lintel: two great stones lean on each other above it. Middos 2:3. */
-function tadiGate(w: Workshop): void {
-  const { kit: k, m } = w;
-  const at: V3 = [0, 0, -244];
-  const f = new Face(k, at, NORTH);
-  const [back, front] = [-0.4, MOUNT_WALL + 0.4];
+function tadiGate(w: Workshop, { at: z, wall, body, trim, size }: GateWork): void {
+  const { kit: k } = w;
+  const at: V3 = [0, 0, -z];
+  const f = new Face(k, at, NORTH, size);
+  const [back, front] = [-0.4, wall + 0.4];
   const [peak, seat] = [14.8, 9.9];
   // The wall follows the two stones in a point.
-  f.cut(m.limestone, polygon([[-9.5, 0], [-5.3, 0], [-5.3, 10.2], [0, peak + 0.5], [5.3, 10.2], [5.3, 0], [9.5, 0], [9.5, 13.4], [0, 22], [-9.5, 13.4]]), back, front);
+  f.cut(body, polygon([[-9.5, 0], [-5.3, 0], [-5.3, 10.2], [0, peak + 0.5], [5.3, 10.2], [5.3, 0], [9.5, 0], [9.5, 13.4], [0, 22], [-9.5, 13.4]]), back, front);
   const lean = Math.atan2(peak - seat, 5.1);
   const thick = 2.7;
   for (const s of signs) {
     const [foot, rise] = [6.4, peak - 6.4 * Math.tan(lean)];
     const slab: UV[] = [[s * 0.04, peak], [s * foot, rise], [s * (foot + thick * Math.sin(lean)), rise + thick * Math.cos(lean)], [s * 0.04, peak + thick / Math.cos(lean)]];
-    f.cut(m.shish, polygon(slab), back - 0.7, front + 0.9);
+    f.cut(trim, polygon(slab), back - 0.7, front + 0.9);
     // Plain jambs under them.
-    f.box(m.shish, s * 5.75 - 0.75, s * 5.75 + 0.75, 0, 9.4, back - 0.3, front + 0.45);
-    f.box(m.shish, s * 5.75 - 0.95, s * 5.75 + 0.95, 0, 0.9, back - 0.45, front + 0.65);
+    f.box(trim, s * 5.75 - 0.75, s * 5.75 + 0.75, 0, 9.4, back - 0.3, front + 0.45);
+    f.box(trim, s * 5.75 - 0.95, s * 5.75 + 0.95, 0, 0.9, back - 0.45, front + 0.65);
     // Coping on the slopes of the wall.
     const [a, b] = [Math.atan2(8.6, 9.5), Math.hypot(8.6, 9.5)];
-    f.add(m.shish, block(b + 0.5, 0.55, front - back + 0.7).rotateZ(-s * a).translate(s * 4.85, 17.95, mid(back, front)));
+    f.add(trim, block(b + 0.5, 0.55, front - back + 0.7).rotateZ(-s * a).translate(s * 4.85, 17.95, mid(back, front)));
   }
-  gateSteps(f, m.limestone, 9.5, MOUNT_WALL, 4.5, () => 1.3);
+  gateSteps(new Face(k, at, NORTH), body, 9.5 * size, wall, 4.5, () => 1.3);
   fine(w, 'tadi-stones', 60, (kit) => {
-    const g = new Face(kit, at, NORTH);
+    const g = new Face(kit, at, NORTH, size);
     // Drafted margins: a raised field on each of the two stones, on both sides of the gate.
     for (const s of signs) for (const d of [back - 0.82, front + 0.88] as const) {
       const [u, y] = [s * 3.75, peak - 3.75 * Math.tan(lean) + thick / 2 / Math.cos(lean) + 0.1];
-      g.add(m.shish, block(6.6, thick - 0.9, 0.2).rotateZ(-s * lean).translate(u, y, d));
+      g.add(trim, block(6.6, thick - 0.9, 0.2).rotateZ(-s * lean).translate(u, y, d));
     }
   });
 }
@@ -3554,31 +6229,32 @@ function shushanRelief(f: Face, stone: THREE.Material, y: number, d: number, out
 }
 
 /** The gate of Shushan in the east, with the picture of Shushan HaBirah above it. Middos 1:3. */
-function shushanGate(w: Workshop): void {
+function shushanGate(w: Workshop, { at: x, wall, body, trim, size, plain }: GateWork): void {
   const { kit: k, m } = w;
-  const at: V3 = [244, 0, 0];
-  const f = new Face(k, at, EAST);
-  const [back, front, half] = [-0.4, MOUNT_WALL + 0.9, 10];
-  f.cut(m.limestone, polygon([[-half, 0], [-5, 0], [-5, 10], [5, 10], [5, 0], [half, 0], [half, 17], [-half, 17]]), back, front);
+  const at: V3 = [x, 0, 0];
+  const f = new Face(k, at, EAST, size);
+  const [back, front, half] = [-0.4, wall + 0.9, 10];
+  f.cut(body, polygon([[-half, 0], [-5, 0], [-5, 10], [5, 10], [5, 0], [half, 0], [half, 17], [-half, 17]]), back, front);
   for (const s of signs) {
-    f.pilaster(m.shish, s * 8.4, 0.8, 0, 11.8, front, 0.5);
-    f.box(m.shish, s * 5.5 - 0.5, s * 5.5 + 0.5, 0, 10, front, front + 0.4);
-    f.box(m.shish, s * 5.5 - 0.5, s * 5.5 + 0.5, 0, 10, back - 0.4, back);
+    if (!plain) f.pilaster(trim, s * 8.4, 0.8, 0, 11.8, front, 0.5);
+    f.box(trim, s * 5.5 - 0.5, s * 5.5 + 0.5, 0, 10, front, front + 0.4);
+    f.box(trim, s * 5.5 - 0.5, s * 5.5 + 0.5, 0, 10, back - 0.4, back);
   }
-  f.box(m.shish, -6.3, 6.3, 10, 11.5, front, front + 0.5);
-  f.box(m.shish, -6.3, 6.3, 10, 11.5, back - 0.5, back);
-  f.course(m.shish, half, 11.8, 12.4, back, front, 0.3);
-  f.course(m.shish, half, 16.5, 17.3, back, front, 0.6);
-  f.course(m.shish, half, 17.3, 17.7, back, front, 0.9);
+  const lintel = plain ? m.cedar : trim;
+  f.box(lintel, -6.3, 6.3, 10, 11.5, front, front + 0.5);
+  f.box(lintel, -6.3, 6.3, 10, 11.5, back - 0.5, back);
+  if (!plain) f.course(trim, half, 11.8, 12.4, back, front, 0.3);
+  f.course(trim, half, 16.5, 17.3, back, front, plain ? 0.2 : 0.6);
+  f.course(trim, half, 17.3, 17.7, back, front, plain ? 0.35 : 0.9);
   // The picture stands on a darker field, so that it is seen from the plaza and from Har HaZeisim.
   for (const [d, out] of [[front, 1], [back, -1]] as const) {
-    f.box(m.ashlar, -9.4, 9.4, 12.4, 16.5, Math.min(d, d + out * 0.06), Math.max(d, d + out * 0.06));
-    shushanRelief(f, m.shish, 12.45, d + out * 0.06, out, false);
+    f.box(plain ? m.cedar : m.ashlar, -9.4, 9.4, 12.4, 16.5, Math.min(d, d + out * 0.06), Math.max(d, d + out * 0.06));
+    shushanRelief(f, trim, 12.45, d + out * 0.06, out, false);
   }
-  gateSteps(f, m.limestone, 10, MOUNT_WALL, 4.5, () => 1.3);
+  gateSteps(new Face(k, at, EAST), body, 10 * size, wall, 4.5, () => 1.3);
   fine(w, 'shushan-relief', 70, (kit) => {
-    const g = new Face(kit, at, EAST);
-    for (const [d, out] of [[front, 1], [back, -1]] as const) shushanRelief(g, m.shish, 12.45, d + out * 0.06, out, true);
+    const g = new Face(kit, at, EAST, size);
+    for (const [d, out] of [[front, 1], [back, -1]] as const) shushanRelief(g, trim, 12.45, d + out * 0.06, out, true);
   });
 }
 
@@ -3634,14 +6310,14 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
     high.box(m.shish, Math.min(s * 5, s * 12.4), Math.max(s * 5, s * 12.4), -0.6, 0.02, thick, thick + 1.25);
     for (const z of [8, 10, 12]) high.box(m.limestone, s * z - 0.25, s * z + 0.25, -1.4, -0.6, thick, thick + 0.9);
     // The stores under Ezras Yisrael open into Ezras Nashim.
-    for (const z of vaults) {
+    for (const z of vaults) w.about('sheni_levite_vaults', () => {
       const v = s * z;
       for (const e of signs) low.box(m.shish, v + e * (vh + 0.35) - 0.35, v + e * (vh + 0.35) + 0.35, 0, vaultHeight - vh, thick, thick + 0.4);
       low.cut(m.shish, archRing(v, vaultHeight - vh, vh, vh + 0.7), thick, thick + 0.4, 8);
       low.box(m.dark, v - vh, v + vh, 0, vaultHeight, 0, 0.06);
       // One leaf of cedar stands open against the side of the doorway.
       low.box(m.cedar, v + s * vh - (s > 0 ? 0.2 : 0), v + s * vh + (s > 0 ? 0 : 0.2), 0.03, vaultHeight - vh, 0.5, thick - 0.2);
-    }
+    });
   }
   fine(w, 'nikanor-doors', 55, (kit) => {
     const [g, under] = [new Face(kit, [x0, yisrael, 0], EAST), new Face(kit, [x0, nashim, 0], EAST)];
@@ -3654,7 +6330,7 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
         for (const y of [0.45, 2.55, 4.55, 6.45]) for (let i = 0; i < 6; i++) g.add(m.bronze, new THREE.SphereGeometry(0.1, 6, 4).translate(u - 1.2 + i * 0.48, y, face + out * 0.1), false);
         g.add(m.bronze, new THREE.TorusGeometry(0.24, 0.045, 6, 16).translate(u - s * 0.75, 3.6, face + out * 0.14), false);
       }
-      for (const z of vaults) {
+      for (const z of vaults) kit.about('sheni_levite_vaults', () => {
         const v = s * z;
         // A shelf with the harps, and lyres that lean below it.
         under.box(m.cedar, v - vh, v + vh, 2.5, 2.66, 0.06, 1.1);
@@ -3662,7 +6338,7 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
         lyre(under, m.cedar, m.gold, v - s * 0.5, 0.05, 0.8, 1.15);
         under.box(m.bronze, v - s * 0.5 + 0.9 * -s, v - s * 0.5 + 0.9 * -s + 0.16, 0.05, 2.3, 0.7, 0.86);
         under.cut(m.shish, archRing(v, vaultHeight - vh, vh + 0.2, vh + 0.45), thick + 0.4, thick + 0.52, 8);
-      }
+      });
     }
   });
 }
@@ -3872,6 +6548,77 @@ function beisHaTevilah(w: Workshop, x: number, y: number, z: number): void {
   });
 }
 
+/**
+ * The outside of the walls round the Azarah and Ezras Nashim: flat piers under a cornice, and gates with frames of marble. The floor of the Azarah is
+ * higher than the ground before its gates in the north and the south, so steps lead up on both sides of each. The sources do not describe these steps.
+ */
+function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: number; x1: number; floor: number; top: number; gates: readonly (readonly [number, 1 | -1])[] }, nashim: { x0: number; x1: number; top: number }): void {
+  const { kit: k, m } = w;
+  const piers = new Map<number, THREE.Matrix4[]>([[azarah.top, []], [nashim.top, []]]);
+  const pier = (x: number, z: number, yaw: number, top: number): void => { piers.get(top)!.push(mx([x, foot, z], [0, yaw, 0])); };
+  const cornice = (a: number, b: number, c: number, d: number, top: number): void => {
+    for (const [lo, hi, jut] of [[1.2, 0.6, 0.3], [0.6, 0, 0.7]] as const) k.slab(m.shish, a - (a < azarah.x0 + 1 ? jut : 0), b + (b > nashim.x1 - 1 ? jut : 0), top - lo, top - hi, c < 0 ? c - jut : c, d > 0 ? d + jut : d);
+  };
+  const middle = mid(nashim.x0, nashim.x1);
+  for (const s of signs) {
+    const yaw = s > 0 ? SOUTH : NORTH;
+    const taken = s > 0 ? [-121, -99] : [MOKED.x0 - 1, MOKED.x1 + 1]; // Lishkas HaGazis and Beis HaMoked
+    const free = (x: number): boolean => (x < taken[0]! || x > taken[1]!) && !azarah.gates.some(([g, side]) => side === s && Math.abs(x - g) < 8);
+    for (let x = -160; x <= 20; x += 10) if (free(x)) pier(x, s * half, yaw, azarah.top);
+    for (let i = -6; i <= 6; i++) if (i) pier(middle + i * 10, s * half, yaw, nashim.top);
+    const [c, d] = s > 0 ? [half - 0.1, half] : [-half, -half + 0.1];
+    if (s > 0) cornice(azarah.x0, azarah.x1, c, d, azarah.top);
+    else for (const [a, b] of [[azarah.x0, MOKED.x0], [MOKED.x1, azarah.x1]] as const) cornice(a, b, c, d, azarah.top);
+    cornice(azarah.x1, nashim.x1, c, d, nashim.top);
+  }
+  for (let i = -6; i <= 6; i++) {
+    pier(azarah.x0, i * 10, WEST, azarah.top);
+    if (i) pier(nashim.x1, i * 10, EAST, nashim.top);
+  }
+  for (const [x, yaw, top] of [[azarah.x0, WEST, azarah.top], [nashim.x1, EAST, nashim.top]] as const) {
+    const f = new Face(k, [x, top, 0], yaw);
+    for (const [lo, hi, jut] of [[1.2, 0.6, 0.3], [0.6, 0, 0.7]] as const) f.box(m.shish, -half - jut, half + jut, -lo, -hi, -0.1, jut);
+  }
+  for (const [top, places] of piers) {
+    const high = top - 1.2 - foot;
+    repeated(w, 'court-piers', places, (add) => {
+      add(m.shish, boss(2.6, high, 0.45));
+      add(m.shish, boss(3, 0.8, 0.7));
+      add(m.shish, boss(3, 0.6, 0.7).translate(0, high - 0.6, 0));
+    }, { from: 130, build: (add) => add(m.shish, boss(2.8, high, 0.5)) }, { shadow: null });
+  }
+
+  /** Two posts and a lintel with a cornice round an opening of 10 by 20. */
+  const frame = (f: Face): void => {
+    for (const s of signs) {
+      f.box(m.shish, s * 5.8 - 0.8, s * 5.8 + 0.8, 0, 20, 0, 0.55);
+      f.box(m.shish, s * 5.8 - 1, s * 5.8 + 1, 0, 1, 0, 0.8);
+    }
+    f.box(m.shish, -7, 7, 20, 21.8, 0, 0.65);
+    f.box(m.shish, -7.6, 7.6, 21.8, 22.5, 0, 1.1);
+  };
+  for (const [x, s] of azarah.gates) {
+    const f = new Face(k, [x, azarah.floor, s * half], s > 0 ? SOUTH : NORTH);
+    frame(f);
+    for (const e of signs) f.box(m.relief, e < 0 ? -5 : 0.05, e < 0 ? -0.05 : 5, 0, 20, 0, 0.14);
+    for (const y of [0.4, 6.6, 13, 19.2]) f.box(m.gold, -5, 5, y, y + 0.35, 0.14, 0.3);
+    // A landing before the gate, and half an amah up and half an amah on for each step, as for all steps of the Mikdash. Middos 2:3.
+    const rise = Math.round((azarah.floor - foot) * 2) - 1;
+    f.box(m.limestone, -5.4, 5.4, -azarah.floor + 1, 0, 0, 4.4);
+    for (const e of signs) {
+      for (let i = 0; i < rise; i++) f.box(m.limestone, Math.min(e * (5.4 + 0.5 * i), e * (5.9 + 0.5 * i)), Math.max(e * (5.4 + 0.5 * i), e * (5.9 + 0.5 * i)), -azarah.floor + 1, -0.5 * (i + 1), 0, 4.4);
+      // A parapet that follows the flight.
+      const [a, b, c] = [5.4, 5.4 + 0.5 * rise, -0.5 * (rise + 1)];
+      f.cut(m.limestone, polygon([[e * a, -0.5], [e * a, 1.5], [e * b, c + 2], [e * b, c - 1]]), 3.95, 4.4);
+      f.cut(m.shish, polygon([[e * a, 1.5], [e * a, 1.75], [e * (b + 0.2), c + 2.2], [e * (b + 0.2), c + 1.95]]), 3.8, 4.55);
+    }
+    f.box(m.limestone, -5.4, 5.4, 0, 1.5, 3.95, 4.4);
+    f.box(m.shish, -5.6, 5.6, 1.5, 1.75, 3.8, 4.55);
+  }
+  for (const s of signs) frame(new Face(k, [middle, foot, s * half], s > 0 ? SOUTH : NORTH));
+  frame(new Face(k, [nashim.x1, foot, 0], EAST));
+}
+
 function buildSheni(store: Store): BuiltEra {
   const w = new Workshop(store, 'Bayis Sheni');
   const { kit: k, m } = w;
@@ -3888,6 +6635,11 @@ function buildSheni(store: Store): BuiltEra {
   const eastTop = lv.yisrael + 22;
   const court = lv.kohanim + 0.04;
 
+  w.courts = [
+    { x0: az.x0, x1: az.x1, half: HALF, tops: { w: wallTop, n: wallTop, s: wallTop, e: eastTop }, gates: [{ x: az.x1, z: 0, half: 5 }] },
+    { x0: nz.x0, x1: nz.x1, half: HALF, tops: { w: eastTop, n: nashimTop, s: nashimTop, e: nashimTop }, gates: [[nz.x0, 0], [nz.x1, 0], [mid(nz.x0, nz.x1), HALF], [mid(nz.x0, nz.x1), -HALF]].map(([x, z]) => ({ x: x!, z: z!, half: 5 })) },
+  ];
+
   // --- Har HaBayis: wall, five gates, stoas ---------------------------------------------------
   w.about('har_habayis', () => {
     // Each gate brings its own piece of the wall. `half` is half its width. The wall reaches a little into it, so that no light comes through the joint.
@@ -3901,13 +6653,20 @@ function buildSheni(store: Store): BuiltEra {
       k.wall(mat, 'z', -a, a, -b, -a, y0, y1, [gap(0, 10.5)]); // Kiponus
       k.wall(mat, 'z', -a, a, a, b, east0, east1, [gap(0, 10)]); // Shushan
     }
+    wallPiers(w);
     stoas(w);
-    chuldahGate(w, -20, [{ c: -4, r: 3, spring: 8 }, { c: 4, r: 3, spring: 8 }], 7, 0.95);
-    chuldahGate(w, 20, [{ c: -6.5, r: 2.5, spring: 8 }, { c: 0, r: 2.5, spring: 8 }, { c: 6.5, r: 2.5, spring: 8 }], 9, 0.62);
-    southernSteps(w);
-    kiponusGate(w);
-    tadiGate(w);
-    shushanGate(w);
+    w.about('herod_vs_ezra_renovation', () => {
+      royalStoa(w);
+      antonia(w);
+    });
+    w.about('sheni_chuldah_gates', () => {
+      chuldahGate(w, -20, [{ c: -4, r: 3, spring: 8 }, { c: 4, r: 3, spring: 8 }], 7, 0.95);
+      chuldahGate(w, 20, [{ c: -6.5, r: 2.5, spring: 8 }, { c: 0, r: 2.5, spring: 8 }, { c: 6.5, r: 2.5, spring: 8 }], 9, 0.62);
+      southernSteps(w);
+    });
+    w.about('sheni_kiponus_gate', () => kiponusGate(w));
+    w.about('sheni_tadi_gate', () => tadiGate(w, workOfHerod(m)));
+    w.about('sheni_shushan_gate', () => shushanGate(w, workOfHerod(m)));
   });
 
   // --- Chel, steps and Soreg ----------------------------------------------------------------
@@ -3920,7 +6679,7 @@ function buildSheni(store: Store): BuiltEra {
       const d = 6 - 0.5 * i;
       k.slab(m.limestone, wx0 - d, wx1 + d, 0.05, 0.5 * (i + 1), -wz - d, wz + d);
     }
-    soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth);
+    soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: m.limestone, mesh: 0.9, bar: 0.1, post: 0.46, warning: true });
   });
 
   // --- Ezras Nashim: 135 × 135, four corner chambers, gallery ----------------------------------
@@ -3949,10 +6708,11 @@ function buildSheni(store: Store): BuiltEra {
         logs.push(mx([px, lv.nashim + 0.35 + row * 0.54, -HALF + 14 + rng() * 0.5], [Math.PI / 2, 0, rng() * 0.08], [0.28 + rng() * 0.05, 3.6 + rng() * 0.5, 0.28 + rng() * 0.05]));
       }
     }
-    batch(w, m.cedar, new THREE.CylinderGeometry(1, 1.06, 1, 9), logs, 'etzim-logs', { far: [{ shape: new THREE.CylinderGeometry(1, 1.06, 1, 5).toNonIndexed(), from: 34 }] })!.castShadow = false;
+    batch(w, m.cedar, new THREE.CylinderGeometry(1, 1.06, 1, 9), logs, 'etzim-logs', { far: [{ shape: new THREE.CylinderGeometry(1, 1.06, 1, 5).toNonIndexed(), from: 34 }], shadow: null });
     // Each pile throws the shadow of one block.
-    w.solids.add(shadowOf(block(4.4, 2.2, 3.8), range(4).map((pile) => mx([nz.x1 - 31 + pile * 6.4, lv.nashim + 1.1, -HALF + 14.25]))));
+    w.cast([block(4.4, 2.2, 3.8)], range(4).map((pile) => mx([nz.x1 - 31 + pile * 6.4, lv.nashim + 1.1, -HALF + 14.25])));
     galleries(w, nz.x0 + 0.4, nz.x1, HALF, lv.nashim);
+    lishkos(w, nz.x0, nz.x1, HALF, lv.nashim);
   });
   for (const s of signs) w.person(`usher-${s}`, [nz.x1 - 3.4, lv.nashim + 0.04, s * 7.4], WEST);
 
@@ -3989,13 +6749,15 @@ function buildSheni(store: Store): BuiltEra {
     const moked: Hole = { a: MOKED.x0 + 0.1, b: MOKED.x1 - 0.1, y0: 0, y1: 999 };
     k.wall(m.limestone, 'x', az.x0 - T, az.x1, -HALF - T, -HALF, 0, wallTop, [moked]);
     // The wall is left open where Lishkas HaGazis passes through it.
-    k.wall(m.limestone, 'x', az.x0 - T, az.x1, HALF, HALF + T, 0, wallTop, [{ a: -119.2, b: -100.8, y0: lv.kohanim, y1: 999 }]);
+    k.wall(m.limestone, 'x', az.x0 - T, az.x1, HALF, HALF + T, 0, wallTop, [{ a: -119.2, b: -100.8, y0: lv.kohanim, y1: lv.kohanim + 12.3 }]);
     for (const s of signs) {
       const [za, zb] = s < 0 ? [-HALF - T - 0.3, -HALF + 0.3] : [HALF - 0.3, HALF + T + 0.3];
-      k.wall(m.shish, 'x', az.x0 - T - 0.3, az.x1, za, zb, wallTop, wallTop + 0.9, [s > 0 ? { a: -119.2, b: -100.8, y0: 0, y1: 999 } : moked]);
+      k.wall(m.shish, 'x', az.x0 - T - 0.3, az.x1, za, zb, wallTop, wallTop + 0.9, s > 0 ? [] : [moked]);
     }
     k.slab(m.shish, az.x0 - T - 0.3, az.x0 + 0.3, wallTop, wallTop + 0.9, -HALF + 0.3, HALF - 0.3);
   });
+  w.about('inner_gates', () => courtFronts(w, HALF + T, lv.nashim,
+    { x0: az.x0 - T, x1: az.x1, floor: lv.kohanim, top: wallTop, gates: [[-50, -1], [-20, -1], [-80, 1], [-50, 1], [-20, 1]] }, { x0: nz.x0, x1: wx1, top: nashimTop }));
   // One high step and the three of the Duchan, between Ezras Yisrael and Ezras Kohanim. Middos 2:6.
   w.about('duchan', () => {
     [14.5, 15, 15.5, 16].forEach((top, i) => k.slab(m.shish, 13 - i, 14 - i, 0, top, -HALF, HALF));
@@ -4029,7 +6791,7 @@ function buildSheni(store: Store): BuiltEra {
     batch(w, m.gold, new THREE.SphereGeometry(0.14, 8, 6), studs, 'azarah-gate-studs', { far: [{ shape: farKnop(0.14), from: 16 }] });
   });
   // --- The gate of Nikanor, whose doors stayed of Corinthian bronze. Middos 2:3, Yoma 38a ------
-  w.about('corinthian_bronze', () => {
+  w.about('sheni_nikanor_doors', () => {
     const y = lv.yisrael + 0.02;
     for (const s of signs) {
       const post = (a: number, b: number, x0: number, x1: number, lo: number, hi: number): void => k.slab(m.bronze, x0, x1, y + lo, y + hi, Math.min(s * a, s * b), Math.max(s * a, s * b));
@@ -4043,13 +6805,13 @@ function buildSheni(store: Store): BuiltEra {
     k.slab(m.bronze, nz.x0, nz.x0 + 0.95, y + 21.5, y + 22, -7.3, 7.3);
     openLeaves(w, m.bronze, az.x1 - 0.4, y, 5, 20, m.nikanor);
   });
-  w.about('sheni_nikanor_fifteen_steps', () => {
+  w.about('sheni_nikanor_doors', () => {
     k.wall(m.shish, 'z', -HALF - T, HALF + T, az.x1 - 0.3, nz.x0 + 0.3, eastTop, eastTop + 0.8, []);
     nikanorDoors(w, az.x1, nz.x0, HALF + T, lv.nashim, lv.yisrael, eastTop);
-    nikanorChambers(w, az.x1 - 8, az.x1, lv.yisrael);
   });
-  w.about('avodah_guards', () => beisHaMoked(w, wallTop, lv.kohanim));
-  w.about('inner_gates', () => beisHaTevilah(w, -20, wallTop + 0.9, HALF + T / 2));
+  w.about('sheni_nikanor_chambers', () => nikanorChambers(w, az.x1 - 8, az.x1, lv.yisrael));
+  w.about('sheni_beis_hamoked', () => beisHaMoked(w, wallTop, lv.kohanim));
+  w.about('sheni_beis_hatevilah', () => beisHaTevilah(w, -20, wallTop + 0.9, HALF + T / 2));
 
   // --- Six chambers: HaMelach, HaParvah, HaMedichin in the north; HaEtz, HaGolah, HaGazis in the south
   const cy = lv.kohanim;
@@ -4157,9 +6919,16 @@ function buildSheni(store: Store): BuiltEra {
       const [qx, qz] = outline[(i + 1) % outline.length]!;
       const len = Math.hypot(qx - px, qz - pz);
       k.slab(m.shish, Math.min(px, qx) - 0.35, Math.max(px, qx) + 0.35, top100, top100 + 3, Math.min(pz, qz) - 0.35, Math.max(pz, qz) + 0.35);
-      for (let u = 0; u < len; u += 1.4) spikes.push(mx([px + ((qx - px) * u) / len, top100 + 3, pz + ((qz - pz) * u) / len]));
+      const n = Math.round(len / 1.1);
+      for (let j = 0; j < n; j++) spikes.push(mx([lerp(px, qx, (j + 0.5) / n), top100 + 3, lerp(pz, qz, (j + 0.5) / n)], [0, px === qx ? Math.PI / 2 : 0, 0]));
     });
-    batch(w, m.gold, new THREE.ConeGeometry(0.1, 1, 5).translate(0, 0.5, 0), spikes, 'kalei-orev');
+    // Blades of an amah, like swords, on which no bird can settle.
+    batch(w, m.gold, new THREE.ConeGeometry(0.3, 1, 4).scale(1, 1, 0.3).translate(0, 0.5, 0), spikes, 'kalei-orev');
+    // The roof within the parapet is plastered with lime. A hatch of cedar leads down to the upper chamber. Middos 4:5–6.
+    k.slab(m.lime, -150.6, -72.6, top100, top100 + 0.06, -34.6, 34.6);
+    k.slab(m.lime, -72.6, E - 0.4, top100, top100 + 0.06, -49.6, 49.6);
+    k.slab(m.lime, -104, -98, top100, top100 + 1, 20, 26);
+    k.slab(m.cedar, -103.5, -98.5, top100 + 1, top100 + 1.25, 20.5, 25.5);
   });
   // Five beams over the Ulam doorway, each one amah longer on each side, with a course of stones between.
   w.about('sanctuary_facade', () => {
@@ -4233,7 +7002,7 @@ function buildSheni(store: Store): BuiltEra {
 // ---------------------------------------------------------------------------
 
 /** The 500 × 500 amos precinct of the Third Beis HaMikdash as a faint gold grid, in metres. */
-function footprintGrid(m: Mats): THREE.Group {
+function footprintGrid(m: Mats, day: { value: number }): THREE.Group {
   const g = new THREE.Group();
   g.name = 'Third Temple footprint';
   const half = 250 * AMAH;
@@ -4264,7 +7033,7 @@ function footprintGrid(m: Mats): THREE.Group {
     const mesh = new THREE.Mesh(merged, m.gridGold);
     const { opacity } = m.gridGold;
     mesh.onBeforeRender = (_renderer, _scene, camera) => {
-      m.gridGold.opacity = opacity * THREE.MathUtils.smoothstep(camera.matrixWorld.elements[13]!, 12, 34);
+      m.gridGold.opacity = opacity * smoothstep(camera.matrixWorld.elements[13]!, 12, 34) * day.value;
     };
     mesh.name = 'footprint-lines';
     mesh.renderOrder = 5;
@@ -4302,8 +7071,24 @@ export function buildTempleEras(
   let grid: THREE.Group | null = null;
   let era: TempleEraId = 'bayis_shlishi';
   let atmosphere: AtmosphereState | null = null;
+  const day = { value: 1 };
   let shittah: ShittahOptions = DEFAULT_SHITTAH;
   let sequenceActive = false;
+
+  /** Whether an era shows its own country now. The hills of Yerushalayim are not drawn then. */
+  let abroad = false;
+  const settle = (): void => {
+    const world = group.parent?.parent?.children ?? [];
+    const land = era === 'bayis_shlishi' ? null : built.get(era)?.land ?? null;
+    // Today's Mount always stands on its own hills.
+    const today = world.some(({ name, visible }) => visible && name === 'Present-day Har HaBayis');
+    const away = land !== null && !today;
+    if (land) land.visible = away;
+    const hills = away === abroad ? undefined : world.find(({ name }) => name === 'jerusalem-terrain');
+    if (!hills) return;
+    hills.visible = !away;
+    abroad = away;
+  };
 
   const show = (id: AlternateEra): BuiltEra => {
     const have = built.get(id);
@@ -4331,19 +7116,22 @@ export function buildTempleEras(
       if (!third) {
         show(next);
         if (!grid) {
-          grid = footprintGrid(store!.m);
+          grid = footprintGrid(store!.m, day);
           group.add(grid);
         }
       }
       for (const [id, b] of built) b.group.visible = id === next;
       if (grid) grid.visible = !third;
+      settle();
     },
     update(elapsed) {
       if (era === 'bayis_shlishi') return;
+      settle();
       built.get(era)?.update(elapsed);
     },
     setAtmosphere(state) {
       atmosphere = state;
+      day.value = 1 - 0.75 * smoothstep(state.lampGlow, 0.5, 1);
       for (const b of built.values()) b.setAtmosphere(state);
     },
     applyShittah(next) {
