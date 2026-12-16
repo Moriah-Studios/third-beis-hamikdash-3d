@@ -1419,12 +1419,12 @@ async function boot(): Promise<Temple> {
 
   const ahead = new THREE.Vector3();
   /** Bring animation and interface in step with the film, without drawing. */
-  const settle = () => {
+  const settle = (dt = 0) => {
     // Every film shows an ordinary day, whichever way it was started.
     if (film.mode === 'cinematic') exitSequence();
     engine.update(0, film.elapsed);
     animateFestival(film.elapsed);
-    syncPlaythroughFrame(0);
+    syncPlaythroughFrame(dt);
     hud.sync();
     engine.camera.getWorldDirection(ahead);
     hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
@@ -1683,21 +1683,21 @@ async function boot(): Promise<Temple> {
       } else {
         film.update(dt);
         advanceSequence(dt);
-        syncPlaythroughFrame(dt);
+        const cameraMovedPre = !lastView.equals(engine.camera.matrixWorld);
+        const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing);
+        if (!activePre && engine.quality === 'low' && now - idleSince > 600 && now - lastDraw < 38) {
+          // Gently pace static views on 'low' (~26 fps) BEFORE doing per-frame shader/NPC updates!
+          return;
+        }
         if (now - checked > 5000) {
           checked = now;
           followClock();
         }
-        settle();
+        settle(dt);
       }
       const cameraMoved = !vr?.isPresenting && !lastView.equals(engine.camera.matrixWorld);
-      const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || Boolean(sequence?.playing);
-      if (activeMotion) {
-        idleSince = now;
-      } else if (engine.quality === 'low' && now - idleSince > 600 && now - lastDraw < 38) {
-        // Gently pace static views on 'low' (~26 fps) so idle tabs & mobile GPUs stay cool while snapping instantly to full FPS on any input.
-        return;
-      }
+      const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing);
+      if (activeMotion) idleSince = now;
       lastDraw = now;
       const stage = sequence && stageOf(sequence);
       // The sound rig gives the trumpet signal itself when a stage that has one begins.
