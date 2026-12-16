@@ -312,9 +312,9 @@ export function getEraKohenGadolSpotAmos(spot: KohenGadolPoseSpot, era: TempleEr
 
 /** Where the vessels and offerings of a stage stand. `goat` is the one that is sent to Azazel. */
 export type RitePlace = 'immersion' | 'lots' | 'goat' | 'pan' | 'blood' | 'ashes' | 'lamb' | 'lamps' | 'ketores' | 'wine'
-  // The daily service: the officer's round, the washing, the wood on the altar, the afternoon lamb, the lottery, the row of
+  // The daily service: the round of the watch and its fire, the washing, the wood on the altar, the afternoon lamb, the lottery, the row of
   // Kohanim and those who give the signals below them, the offerings of the people, the lighting of the lamps and the gate.
-  | 'watch' | 'laver' | 'logs' | 'lambLate' | 'payis' | 'blessing' | 'signals' | 'midday' | 'kindling' | 'gate'
+  | 'watch' | 'hearth' | 'laver' | 'logs' | 'lambLate' | 'payis' | 'blessing' | 'signals' | 'midday' | 'kindling' | 'gate'
 
 const bearing = { southEast: 0.5, southWest: -Math.PI / 4, northWest: -2.3 }
 const tentPlaces: Record<RitePlace, PriestSpot> = {
@@ -332,6 +332,7 @@ const tentPlaces: Record<RitePlace, PriestSpot> = {
   wine: standing(mishkan.altar[0] - 5, 0.04, 5.2, bearing.southWest),
   // Moshe, Aharon and his sons camped before the gate, on the east. Bamidbar 3:38.
   watch: standing(-29, 0.04, -7.5, 1.95),
+  hearth: standing(-34, 0.04, -13, 1.95),
   laver: standing(mishkan.kiyor[0] + 5.6, 0.04, 2.6, east),
   logs: standing(mishkan.altar[0] - 1.35, 3.05, 1.2, 0.3),
   lambLate: standing(mishkan.altar[0] - 0.6, 0.04, -7.6),
@@ -357,6 +358,8 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   ketores: standing(secondTempleSpots.default_heichal.pos[0] - 1.1, ulam + 0.08, 2, 0),
   wine: standing(second.altar[0] - 11.9, kohanim + 9, 11.9, bearing.southWest),
   watch: standing(-38, kohanim + 0.04, -31, bearing.northWest),
+  // In the north-west, where Beis HaMoked stood. Its place in the House of Ezra is not recorded. Middos 1:5-8, Tamid 1:1.
+  hearth: standing(-93, kohanim + 0.04, -60.5, 0),
   laver: standing(second.kiyor[0] + 0.4, kohanim + 0.04, 14.4, east),
   logs: standing(second.altar[0] - 10.4, kohanim + 9, 7, 0.3),
   payis: standing(-16, kohanim + 0.04, -54, 1.8),
@@ -383,6 +386,7 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     ketores: standing(-110.1, 0.08, 2, 0),
     wine: standing(first.altar[0] - 12, 0.06, 12, bearing.southWest),
     watch: standing(-36, 0.06, -34, bearing.northWest),
+    hearth: standing(-93, 0.06, -58, 0),
     laver: standing(-22, 0.06, 46, 0.25),
     logs: standing(first.altar[0] - 5.6, 10.1, 6.6, 0.3),
     lambLate: standing(first.altar[0], 0.06, -19.6),
@@ -394,7 +398,8 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     gate: standing(19, 0.06, 0, east),
   },
   bayis_sheni_ezra: secondTemplePlaces,
-  bayis_sheni: secondTemplePlaces,
+  // The round hearth in the middle of the great hall.
+  bayis_sheni: { ...secondTemplePlaces, hearth: standing(-80, kohanim + 0.05, -68.2, 0) },
   bayis_shlishi: {
     immersion: standing(-32.5, 4, -15.5, bearing.southEast),
     lots: standing(24.3, 4, -26),
@@ -409,6 +414,8 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     ketores: standing(gadol.position[0] - 1.1, 9, 2, 0),
     wine: standing(-11.9, MIZBEACH_HAOLAH.topY, 11.9, bearing.southWest),
     watch: standing(-25, 4, -28, bearing.northWest),
+    // Before the chamber of the Kohanim who keep the watch of the House. Yechezkel 40:44-45.
+    hearth: standing(-24, 4, -37, 0),
     laver: standing(-25.6, 4, 9.4, east),
     logs: standing(-9.2, MIZBEACH_HAOLAH.topY, 9.6, 0.3),
     payis: standing(22, 4, -42, 1.8),
@@ -493,7 +500,10 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
   const lampsY = hy + (tent ? 1.9 : 1.3)
   return {
     daily_night_watch: viewOf('watch', era, [-2, 4, 11.4], [-0.2, 2, 0], 46),
-    daily_terumas_hadeshen: viewOf('ashes', era, [-3.9, 3.6, 5.9], [0.5, 1.5, -0.4], 46),
+    // From low down, so that he stays in the picture from his feet to his head while he is on the ramp.
+    daily_terumas_hadeshen: tent
+      ? viewOf('ashes', era, [-1, 2.4, 6], [3, 2.5, -1], 54)
+      : viewOf('ashes', era, [-4, 2.4, 7], [3, 3.5, -1], 54),
     // From beyond the laver, with the fires of the altar behind it.
     daily_maarachah_kiyor: tent
       ? camera([-87, 5.6, 8.4], [-74, 1.9, 1.2], 47)
@@ -538,13 +548,13 @@ const DAILY_STAGES: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'camera
     durationSec: 12, sceneState: { ...ordinary, lighting: 'twilight' },
     en: {
       title: 'The night watch', subtitle: 'Shemiras HaMikdash at twenty-four posts',
-      narration: 'Kohanim keep watch at three posts and Levi’im at twenty-one. The Ish Har HaBayis makes his rounds with torches burning before him. A fire warms the Beis HaMoked, where the elders of the Beis Av sleep with the keys of the Azarah in their charge.',
-      citations: [cite('Mishnah Middos', '1:1–2', 'The twenty-four posts and the officer’s round.'), tamid('1:1', 'The three posts of the Kohanim, the fire and the keys.'), cite('Rambam, Hilchos Beis HaBechirah', '8:1–10', 'The laws of the watch.')],
+      narration: 'Kohanim keep watch at three posts and Levi’im at twenty-one. A fire warms the Beis HaMoked, where the elders of the Beis Av sleep with the keys of the Azarah in their charge. Before dawn the Kohanim go round the Azarah with two torches, in two groups. Where the groups meet they say: “Shalom, hakol shalom.” All is at peace.',
+      citations: [cite('Mishnah Middos', '1:1–2', 'The twenty-four posts and the officer’s round.'), tamid('1:1', 'The three posts of the Kohanim, the fire and the keys.'), tamid('1:3', 'The two groups with torches, and their greeting.'), cite('Rambam, Hilchos Beis HaBechirah', '8:1–10', 'The laws of the watch.')],
     },
     he: {
       title: 'שמירת המקדש בלילה', subtitle: 'עשרים וארבעה מקומות שמירה',
-      narration: 'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. איש הר הבית מחזר על כל משמר ואבוקות דולקות לפניו. בבית המוקד דולקת מדורה, וזקני בית אב ישנים שם ומפתחות העזרה בידם.',
-      citations: [cite('משנה מדות', 'א, א–ב', 'עשרים וארבע המשמרות וסיבובו של איש הר הבית.'), tamidHe('א, א', 'שלושת משמרות הכהנים, המדורה והמפתחות.'), cite('רמב״ם הלכות בית הבחירה', 'ח, א–י', 'הלכות שמירת המקדש.')],
+      narration: 'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. בבית המוקד דולקת מדורה, וזקני בית אב ישנים שם ומפתחות העזרה בידם. לפני עלות השחר מקיפים הכהנים את העזרה בשתי כתות, ושתי אבוקות של אור בידם. כשהכתות נפגשות הן אומרות: ״שלום, הכל שלום״.',
+      citations: [cite('משנה מדות', 'א, א–ב', 'עשרים וארבע המשמרות וסיבובו של איש הר הבית.'), tamidHe('א, א', 'שלושת משמרות הכהנים, המדורה והמפתחות.'), tamidHe('א, ג', 'שתי הכתות באבוקות וברכת השלום.'), cite('רמב״ם הלכות בית הבחירה', 'ח, א–י', 'הלכות שמירת המקדש.')],
     },
   },
   daily_terumas_hadeshen: {
@@ -923,12 +933,12 @@ const mishkanDay: DailyChanges = {
     en: {
       subtitle: 'The camp around the Mishkan',
       narration: 'Moshe, Aharon and his sons camp before the entrance on the east, and the families of Levi on the other three sides. They keep the watch of the Mishkan, while the fire stays alight on the altar all night. The round with torches illustrates the later custom of the Mishnah.',
-      citations: [cite('Bamidbar', '3:23–38, 18:2–5', 'The camps and the charge of the Mishkan.'), cite('Vayikra', '6:2', 'The fire burns all night.'), cite('Mishnah Middos', '1:2', 'The later round with torches.')],
+      citations: [cite('Bamidbar', '3:23–38, 18:2–5', 'The camps and the charge of the Mishkan.'), cite('Vayikra', '6:2', 'The fire burns all night.'), tamid('1:3', 'The later round with torches.')],
     },
     he: {
       subtitle: 'המחנה סביב המשכן',
       narration: 'משה, אהרן ובניו חונים לפני הפתח במזרח, ומשפחות הלוי בשלוש הרוחות האחרות. הם שומרים את משמרת המשכן, ואש המזבח דולקת כל הלילה. הסיבוב באבוקות ממחיש את המנהג המאוחר שבמשנה.',
-      citations: [cite('במדבר', 'ג, כג–לח וכן יח, ב–ה', 'החניות ומשמרת המשכן.'), cite('ויקרא', 'ו, ב', 'האש דולקת כל הלילה.'), cite('משנה מדות', 'א, ב', 'הסיבוב באבוקות בתקופה מאוחרת.')],
+      citations: [cite('במדבר', 'ג, כג–לח וכן יח, ב–ה', 'החניות ומשמרת המשכן.'), cite('ויקרא', 'ו, ב', 'האש דולקת כל הלילה.'), tamidHe('א, ג', 'הסיבוב באבוקות בתקופה מאוחרת.')],
     },
   },
   daily_maarachah_kiyor: {
@@ -1005,12 +1015,12 @@ const dailyChangesByEra: Record<EarlierEra, DailyChanges> = {
       en: {
         subtitle: 'The night at Shiloh',
         narration: 'Eli lies in his place, and the young Shmuel in the precinct of the House of Hashem. The lamp of G-d has not yet gone out. Levi’im keep the watch of the Mishkan. The round with torches illustrates the later custom of the Mishnah.',
-        citations: [cite('Shmuel I', '3:2–3', 'Eli and Shmuel at night.'), cite('Bamidbar', '18:2–5', 'The charge of the Mishkan.'), cite('Mishnah Middos', '1:2', 'The later round with torches.')],
+        citations: [cite('Shmuel I', '3:2–3', 'Eli and Shmuel at night.'), cite('Bamidbar', '18:2–5', 'The charge of the Mishkan.'), tamid('1:3', 'The later round with torches.')],
       },
       he: {
         subtitle: 'לילה במשכן שילה',
         narration: 'עלי שוכב במקומו, והנער שמואל בתחום היכל ה׳. נר אלקים טרם יכבה. הלויים שומרים את משמרת המשכן. הסיבוב באבוקות ממחיש את המנהג המאוחר שבמשנה.',
-        citations: [cite('שמואל א׳', 'ג, ב–ג', 'עלי ושמואל בלילה.'), cite('במדבר', 'יח, ב–ה', 'משמרת המשכן.'), cite('משנה מדות', 'א, ב', 'הסיבוב באבוקות בתקופה מאוחרת.')],
+        citations: [cite('שמואל א׳', 'ג, ב–ג', 'עלי ושמואל בלילה.'), cite('במדבר', 'יח, ב–ה', 'משמרת המשכן.'), tamidHe('א, ג', 'הסיבוב באבוקות בתקופה מאוחרת.')],
       },
     },
     daily_maarachah_kiyor: {
@@ -1060,12 +1070,12 @@ const dailyChangesByEra: Record<EarlierEra, DailyChanges> = {
       en: {
         subtitle: 'The gatekeepers of the Levi’im',
         narration: 'The Levi’im draw lots for the gates on the four sides of the House and stand watch facing watch: six on the east, four on the north, four on the south and others at the stores and on the west. The round with torches illustrates the later custom of the Mishnah.',
-        citations: [cite('Divrei HaYamim I', '26:12–18', 'The gates and the number of the watches.'), cite('Mishnah Middos', '1:2', 'The later round with torches.')],
+        citations: [cite('Divrei HaYamim I', '26:12–18', 'The gates and the number of the watches.'), tamid('1:3', 'The later round with torches.')],
       },
       he: {
         subtitle: 'שוערי הלויים',
         narration: 'הלויים מטילים גורלות על השערים שבארבע רוחות הבית ועומדים משמר לעומת משמר: שישה במזרח, ארבעה בצפון, ארבעה בדרום, והשאר באסופים ובמערב. הסיבוב באבוקות ממחיש את המנהג המאוחר שבמשנה.',
-        citations: [cite('דברי הימים א׳', 'כו, יב–יח', 'השערים ומניין המשמרות.'), cite('משנה מדות', 'א, ב', 'הסיבוב באבוקות בתקופה מאוחרת.')],
+        citations: [cite('דברי הימים א׳', 'כו, יב–יח', 'השערים ומניין המשמרות.'), tamidHe('א, ג', 'הסיבוב באבוקות בתקופה מאוחרת.')],
       },
     },
     daily_maarachah_kiyor: {

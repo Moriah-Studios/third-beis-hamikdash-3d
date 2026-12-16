@@ -825,8 +825,13 @@ export class TempleHUD {
         const guide = this.sequenceOf(sequence.id);
         const { stages, [this.lang]: text } = guide;
         const currentStage = stages[sequence.stage]!;
-        this.write('stageCount', `${text.title} · ${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)}`);
-        this.write('stageTitle', currentStage[this.lang].title);
+        // The number comes first, so that a long name never hides it. What is cut short can be read in the tooltip.
+        const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${text.title}`;
+        const { title } = currentStage[this.lang];
+        this.write('stageCount', count);
+        this.write('stageTitle', title);
+        this.ref('stageCount').title = count;
+        this.ref('stageTitle').title = title;
         const body = this.ref('stageBody');
         body.innerHTML = stageBody(currentStage, this.lang);
         if ('practice' in guide) {

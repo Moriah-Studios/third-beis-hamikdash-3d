@@ -451,7 +451,7 @@ function createFlameMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
         vec2 q = vec2(vPlace.x, vPlace.y - 0.45);
         float r = length(q);
         float beat = 0.88 + 0.24 * tbNoise2(vec2(t * 1.9, seed + 3.0));
-        float halo = (exp(-3.1 * r * r) * 0.30 + exp(-2.6 * r) * 0.16) * smoothstep(2.0, 1.1, r);
+        float halo = (exp(-3.1 * r * r) * 0.30 + exp(-2.6 * r) * 0.16) * (1.0 - smoothstep(1.1, 2.0, r));
         light += vec3(1.0, 0.50, 0.15) * halo * beat * uGlow * vFlame.z;
         gl_FragColor = vec4(light, body * 0.82);
         ${LIGHT_OUTPUT}
@@ -477,7 +477,7 @@ function createContactMaterial(): THREE.ShaderMaterial {
       varying vec2 vPlace;
       void main() {
         float r = length(vPlace);
-        gl_FragColor = vec4(0.0, 0.0, 0.0, 0.46 * smoothstep(1.0, 0.15, r));
+        gl_FragColor = vec4(0.0, 0.0, 0.0, 0.46 * (1.0 - smoothstep(0.15, 1.0, r)));
       }`,
   });
 }
@@ -1981,8 +1981,8 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const lane = tent ? 1 : 1.7;
     const way = [...range(steps + 1).map((i) => ({ at: up((i / steps) * far, -lane) })), ...range(steps + 1).map((i) => ({ at: up((1 - i / steps) * far, lane) }))];
     const men = kit.living([
-      // "He filled a golden flask of three log from the Shiloach." Sukkah 4:9.
-      { role: 'kohen', action: 'draw_water', at: [x - 0.2, w + 0.02, z - hz + 0.5], yaw: SOUTH + 0.12, seed: 21, name: 'the Kohen with the golden flask', source: 'har_habayis' },
+      // "He filled a golden flask of three log from the Shiloach." Sukkah 4:9. Priestly garments are not worn outside the Mikdash (Yoma 69a).
+      { role: 'israelite', action: 'draw_water', at: [x - 0.2, w + 0.02, z - hz + 0.5], yaw: SOUTH + 0.12, seed: 21, name: 'the Kohen with the golden flask', source: 'har_habayis' },
       ...range(tent ? 4 : 6).map((i): Living => ({
         role: i === 1 ? 'levi' : 'israelite', action: 'stand', way, closed: true, speed: 0.8, phase: 9, behind: i * (tent ? 1.3 : 1.45), seed: 31 + i, detail: 0.025, name: `one who goes up ${i + 1}`, source: 'har_habayis',
       })),
@@ -2074,7 +2074,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const overWine = local(wine.clone().add(v3(0, SEFEL.height * bowlSize, 0)));
     const right: Vec3 = tent ? [overWater.x - 0.1, 3.25, Math.min(1.05, overWater.z - 0.6)] : [-0.92, 3.42, 0.95];
     const left: Vec3 = tent ? [0.5, 1.9, 0.4] : [0.86, 2.3, 1.02];
-    const tilt = { water: v3(0, -0.36, 1), wine: v3(0, -0.5, 1) };
+    const tilt = { water: v3(0, -0.36, 1), wine: v3(0, 1, 0) };
     const kohen = kit.figure(tent ? 'libation in a tent' : 'libation', 'near', KOHEN, {
       right, left, nod: 0.42, turn: -0.28, lean: 0.06, curl: 1.1, elbows: { right: [-1, -0.3, 0], left: [1, -0.5, -0.2] },
       palms: { right: [1, 0.2, 0], left: [-1, 0.1, 0] },
@@ -2083,11 +2083,11 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       m.within(along(hand, tilt.water), () => drawFlask(m));
       const tips = [hand.clone().addScaledVector(tilt.water.clone().normalize(), 0.36)];
       if (!tent) {
+        // Hold the silver wine jug upright in the left hand — left-handed pouring is invalid (Zevachim 2:1).
         const cup = grip.left.clone().add(v3(-0.1, 0.02, 0));
         m.within(along(cup, tilt.wine), () => m.inMetal(() => m.turned([
           [0, -0.3], [0.17, -0.26], [0.23, -0.06], [0.15, 0.08], [0.11, 0.2], [0.16, 0.3], [0.13, 0.28],
         ], 12, { color: SILVER })));
-        tips.push(cup.clone().addScaledVector(tilt.wine.clone().normalize(), 0.28));
       }
       return tips;
     });
@@ -2132,7 +2132,8 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         bayis_shlishi: [[-18.6, -18.8], [18.8, -18.8], [18.8, 17], [10.8, 22], [10.8, 48.6], [-10.8, 48.6], [-10.8, 22], [-18.6, 17]],
       };
     })();
-    const way = new Circuit(lanes[era].map(([x, z]) => v3(x, floor, z)), tent ? 1.2 : 3);
+    // Counterclockwise ("all turnings are to the right", Zevachim 62b).
+    const way = new Circuit(lanes[era].slice().reverse().map(([x, z]) => v3(x, floor, z)), tent ? 1.2 : 3);
     const count = tent ? 4 : 8;
     const walker = kit.figure('lulav', 'far', KOHEN, { right: [-0.16, 2.25, 0.72], left: [0.3, 2.15, 0.62] }, (m, { right, left }) => {
       m.within(frame(right.x, right.y, right.z + 0.06, 0, 0.08), () => drawLulav(m));
@@ -2147,7 +2148,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       update: (t) => {
         for (const i of range(count)) {
           // Two walk side by side.
-          const d = t * 1.5 + (way.length * 0.36) - (tent ? i : i >> 1) * gap * (tent ? 1 : 1.5);
+          const d = t * 1.5 + (way.length * 0.64) - (tent ? i : i >> 1) * gap * (tent ? 1 : 1.5);
           const turn = way.at(d, at);
           const side = tent ? 0 : (i % 2 ? 0.72 : -0.72);
           const step = t * 4.2 + i * 1.9;
@@ -2528,30 +2529,33 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       const m4 = new THREE.Matrix4();
       /** Towards the next man (1) or the one before (-1) in this round. */
       const side = (k: number, n: number): number => ((k + n) % 2 === 0 ? 1 : -1);
+      const stepLen = from.distanceTo(to) / (places - 1);
+      const turnOf = (k: number, row: number, t: number): number => {
+        const u = t / round + row * 0.5;
+        const n = Math.floor(u);
+        const f = smoothstep(u - n, 0, 0.42);
+        return face + lerp(side(k, n - 1), side(k, n), f) * 0.95;
+      };
+      const hands = (p: V3, turn: number, out: THREE.Vector3): THREE.Vector3 =>
+        out.set(p.x + Math.sin(turn) * hold.z, p.y + hold.y, p.z + Math.cos(turn) * hold.z);
       pieces.push(chain, piece(['pesach_mizrakim'], [kohanim, patches, bowls, blood], {
         update: (t) => {
           const living = chain.group.visible;
           const count = living ? few : bearers.length;
-          const turnOf = (k: number, row: number): number => {
-            const u = t / round + row * 0.5;
-            const n = Math.floor(u);
-            const f = smoothstep(u - n, 0, 0.42);
-            return face + lerp(side(k, n - 1), side(k, n), f) * 0.95;
-          };
-          const hands = (p: V3, turn: number, out: THREE.Vector3): THREE.Vector3 => out.set(p.x + Math.sin(turn) * hold.z, p.y + hold.y, p.z + Math.cos(turn) * hold.z);
           for (let i = 0; i < count; i++) {
             const { k, row, at: p } = bearers[i]!;
             const u = t / round + row * 0.5;
             const n = Math.floor(u);
             const pass = smoothstep(u - n, 0.46, 0.8);
-            kohanim.setMatrixAt(i, frame(p.x, p.y, p.z, turnOf(k, row)));
+            const turn = turnOf(k, row, t);
+            kohanim.setMatrixAt(i, m4.makeRotationY(turn).setPosition(p));
             // Each man gives what he holds to his partner of this round: the full bowl goes on, the empty one comes back.
             const partner = k + side(k, n);
             const full = side(k, n) > 0;
-            hands(p, turnOf(k, row), place);
+            hands(p, turn, place);
             let amount = full ? 1 : 0;
             if (partner >= 0 && partner < places && !(living && instead(partner, row))) {
-              hands(other.copy(p).addScaledVector(on, (partner - k) * (from.distanceTo(to) / (places - 1))), turnOf(partner, row), other);
+              hands(other.copy(p).addScaledVector(on, (partner - k) * stepLen), turnOf(partner, row, t), other);
               place.lerp(other, pass);
               place.y += Math.sin(Math.PI * pass) * (full ? 0.16 : -0.14);
             } else {
@@ -3602,7 +3606,9 @@ function createSoundMaterial({ uTime }: Clock, round: number, life: number): THR
       void main() {
         float r = length(vPlace);
         float wide = mix(0.09, 0.035, vAge);
-        float line = exp(-pow((r - 0.86) / wide, 2.0)) + 0.34 * exp(-pow((r - 0.80) / (wide * 4.0), 2.0)) * step(r, 0.9);
+        float g1 = (r - 0.86) / wide;
+        float g2 = (r - 0.80) / (wide * 4.0);
+        float line = exp(-g1 * g1) + 0.34 * exp(-g2 * g2) * step(r, 0.9);
         float a = atan(vPlace.y, vPlace.x);
         float shimmer = 0.62 + 0.76 * tbNoise2(vec2(a * 3.0 + vAge * 5.0, uTime * 1.3));
         float life = smoothstep(0.0, 0.08, vAge) * pow(1.0 - vAge, 1.25);
@@ -3665,7 +3671,9 @@ function createEchoMaterial({ uTime }: Clock, centre: V3, towns: readonly THREE.
       const float PACE = 82.0;
       float ring(float d, float front, float wide) {
         float behind = front - d;
-        return exp(-pow(behind / wide, 2.0)) + 0.3 * step(0.0, behind) * exp(-behind / (wide * 7.0));
+        float x = behind / wide;
+        float tail = exp(-max(behind, 0.0) / (wide * 7.0));
+        return exp(-x * x) + 0.3 * step(0.0, behind) * tail;
       }
       void main() {
         float d = distance(vGround, uCentre);
@@ -3675,15 +3683,16 @@ function createEchoMaterial({ uTime }: Clock, centre: V3, towns: readonly THREE.
           float f = front + float(i) * GAP;
           light += ring(d, f, 5.0 + f * 0.008);
         }
-        light *= smoothstep(16.0, 60.0, d) * smoothstep(1350.0, 420.0, d);
+        light *= smoothstep(16.0, 60.0, d) * (1.0 - smoothstep(420.0, 1350.0, d));
         // Each town sounds its own shofar when the ring arrives.
         for (int i = 0; i < ${TOWNS}; i++) {
           float away = distance(uTowns[i], uCentre);
           float since = mod(uTime * PACE - away, GAP) / PACE;
           float here = distance(vGround, uTowns[i]);
           float reach = since * 34.0;
+          float h7 = here / 7.0;
           light += 1.15 * ring(here, reach, 2.6 + since) * exp(-since * 0.75);
-          light += 1.5 * exp(-pow(here / 7.0, 2.0)) * exp(-since * 1.1);
+          light += 1.5 * exp(-h7 * h7) * exp(-since * 1.1);
         }
         light *= 0.8 + 0.4 * tbNoise2(vGround * 0.045 + uTime * 0.25);
         gl_FragColor = vec4(vec3(1.0, 0.68, 0.26) * light * 0.95, clamp(light * 0.38, 0.0, 0.8));
@@ -4470,13 +4479,18 @@ function createSightMaterial({ uTime }: Clock, from: V3, to: V3): THREE.ShaderMa
         vAlong = distance(uFrom, uTo) * position.x;
         vec3 toEye = cameraPosition - p;
         float away = length(toEye);
-        toEye /= away;
+        toEye = away > 1e-4 ? toEye / away : vec3(0.0, 0.0, 1.0);
         if (vStar > 0.5) {
-          vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
+          vec3 upRef = abs(toEye.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+          vec3 right = normalize(cross(upRef, toEye));
           p += (right * position.x + cross(toEye, right) * position.y) * max(1.5 * amah, away * 0.013);
         } else {
-          vec3 side = cross(normalize(b - a), toEye);
-          p += side / max(length(side), 1e-4) * position.y * max(0.11 * amah, away * 0.0016);
+          vec3 seg = b - a;
+          vec3 segDir = length(seg) > 1e-4 ? normalize(seg) : vec3(1.0, 0.0, 0.0);
+          vec3 side = cross(segDir, toEye);
+          float sideLen = length(side);
+          side = sideLen > 1e-4 ? side / sideLen : normalize(cross(segDir, abs(segDir.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
+          p += side * position.y * max(0.11 * amah, away * 0.0016);
         }
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -4490,7 +4504,7 @@ function createSightMaterial({ uTime }: Clock, from: V3, to: V3): THREE.ShaderMa
         float light;
         if (vStar > 0.5) {
           float r = length(vPlace);
-          light = (exp(-r * r * 22.0) * 1.3 + exp(-r * 4.5) * 0.5) * smoothstep(1.0, 0.6, r) * (0.85 + 0.15 * sin(uTime * 2.1));
+          light = (exp(-r * r * 22.0) * 1.3 + exp(-r * 4.5) * 0.5) * (1.0 - smoothstep(0.6, 1.0, r)) * (0.85 + 0.15 * sin(uTime * 2.1));
         } else {
           float edge = 1.0 - abs(vPlace.y);
           // Soft waves of light run from the eye to the doorway.
@@ -5421,17 +5435,6 @@ function drawSieve(m: Model, radius: number, fine: number, sides: number): void 
   });
 }
 
-/** The golden vessel with the flour of the Omer, and frankincense on it. Its foot is at the origin. */
-function drawOmerVessel(m: Model): void {
-  m.inMetal(() => {
-    m.turned([[0.17, 0], [0.17, 0.04], [0.1, 0.08], [0.22, 0.14], [0.38, 0.28], [0.44, 0.42], [0.47, 0.44], [0.42, 0.41], [0.3, 0.32]], 16, { color: (i) => shade(GOLD, i > 6 ? 0.8 : 1) });
-    for (const s of [-1, 1]) m.limb([v3(s * 0.4, 0.22, 0), v3(s * 0.58, 0.3, 0), v3(s * 0.56, 0.42, 0), v3(s * 0.44, 0.42, 0)], [0.026], 5, GOLD);
-  });
-  m.take(WHITE);
-  m.turned([[0.42, 0.39], [0.3, 0.46], [0.14, 0.52], [0, 0.53]], 12, { color: (i, a) => shade(FLOUR, 0.94 + 0.06 * Math.sin(a * 5 + i * 2)) });
-  for (const k of range(7)) m.ball(v3(0.2 + Math.sin(k * 2.4) * 0.09, 0.52, Math.cos(k * 2.4) * 0.09), 0.035, linear(0xe8cf95), 4, 2);
-}
-
 /** An open sack. Its mouth is rolled back over a heap of flour or of grain. */
 function drawSack(m: Model, fill: RGB): void {
   const jute = linear(0xa98d5f);
@@ -5663,20 +5666,13 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   // --- The waving -------------------------------------------------------------------------------------
   {
     const [x, y, z] = site.loaves;
-    const vessel = kit.shape('vessel of the Omer', () => model(drawOmerVessel));
     const lamb = kit.shape('lamb:far', () => model((m) => drawLamb(m, 'far')));
-    const table = kit.shape('small table', () => model((m) => {
-      const oak = linear(0x86603a);
-      m.take(WHITE);
-      m.box(0, 1.36, 0, 0.9, 0.08, 0.9, oak);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 0.36, 0.66, sz * 0.36, 0.08, 1.32, 0.08, oak, 'yY');
-    }));
     // He stands on the east of the altar and looks to the House, a little to the south.
     const turn = heading(-0.88, 0.47);
     const kohen = { role: 'kohen', source: 'mizbeach_haolah' } as const;
     const men = kit.living([
-      // "He moves it out and brings it back, raises it and lowers it." Menachos 5:6. To all four sides, up and down. Menachos 62a.
-      { ...kohen, action: 'wave_tenufah', prop: 'omer_sheaf', at: [x, y, z], yaw: turn, seed: 51, name: 'the Kohen who waves the Omer', source: 'service_vessels_93' },
+      // "He moves it out and brings it back, raises it and lowers it." Menachos 5:6, 10:4 (sifted flour with oil & frankincense in vessel).
+      { ...kohen, action: 'wave_tenufah', prop: 'omer_vessel', at: [x, y, z], yaw: turn, seed: 51, name: 'the Kohen who waves the Omer', source: 'service_vessels_93' },
       { ...kohen, action: 'stand', prop: 'kuz', at: [x + 2.5, y, z - 0.6], yaw: WEST + 0.35, seed: 52, detail: 0.012, name: 'the Kohen with the oil' },
       { ...kohen, action: 'stand', prop: 'bazich', at: [x + 1.5, y, z - 2.4], yaw: WEST + 0.75, seed: 53, detail: 0.012, name: 'the Kohen with the frankincense' },
       // In the Second Temple the floor steps down to the Duchan 4.4 amos east of the one who waves.
@@ -5684,8 +5680,6 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     ]);
     pieces.push(piece(['omer_waving'], [men.group, kit.still('what is offered with the Omer', 'mizbeach_haolah', [
       { shape: lamb, at: [x + 2.9, y, z + 1.4], turn: WEST + 0.3 },
-      // The sifted flour of the Omer waits in its golden vessel.
-      { shape: table, at: [x - 0.9, y, z - 2.6], turn: 0.3 }, { shape: vessel, at: [x - 0.9, y + 1.4, z - 2.6] },
     ])], {
       // In Ezra's court one of the trumpeters of the daily service stands between the one who waves and the eye.
       hides: era === 'bayis_sheni_ezra' ? [{ name: 'silver-1', near: [6, y, 5] }] : [],
@@ -6036,8 +6030,8 @@ function createCloudMaterial({ uTime }: Clock, sky: Kit['sky'], pace: number, al
         float fine = tbFbm2(q * 2.7 - vec2(slow * 2.0, slow) + n) - 0.5;
         float body = 1.0 - r * r;
         float cover = smoothstep(0.16, 0.86, body + n * 1.25 + fine * 0.5 * (1.2 - body));
-        float life = smoothstep(0.0, 0.24, vPuff.x) * smoothstep(1.0, 0.58, vPuff.x);
-        float alpha = cover * life * uLook.y * smoothstep(1.0, 0.86, r);
+        float life = smoothstep(0.0, 0.24, vPuff.x) * (1.0 - smoothstep(0.58, 1.0, vPuff.x));
+        float alpha = cover * life * uLook.y * (1.0 - smoothstep(0.86, 1.0, r));
         // A round body with lumps: the same noise bends its normal.
         vec2 bend = vPlace * 0.95 + vec2(n, fine) * 1.3;
         vec3 normal = normalize(vRight * bend.x + vUp * bend.y + vEye * (0.35 + 0.65 * body));
@@ -6105,7 +6099,12 @@ function createFireStreamMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial
       varying float vSeed;
       void main() {
         vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;
-        vec3 side = normalize(cross(normalize(mat3(modelMatrix) * aWay), normalize(cameraPosition - p)));
+        vec3 wDir = mat3(modelMatrix) * aWay;
+        wDir = length(wDir) > 1e-4 ? normalize(wDir) : vec3(0.0, 1.0, 0.0);
+        vec3 eyeDir = cameraPosition - p;
+        eyeDir = length(eyeDir) > 1e-4 ? normalize(eyeDir) : vec3(0.0, 0.0, 1.0);
+        vec3 sideRaw = cross(wDir, eyeDir);
+        vec3 side = length(sideRaw) > 1e-4 ? normalize(sideRaw) : normalize(cross(wDir, abs(wDir.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
         p += side * aFire.x * aFire.y * ${FIRE_ROOM.toFixed(1)} * length(modelMatrix[1].xyz);
         vFire = aFire;
         vSeed = aSeed;
@@ -6131,7 +6130,7 @@ function createFireStreamMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial
         vec3 light = mix(vec3(1.0, 0.12, 0.006), vec3(1.0, 0.29, 0.03), smoothstep(0.02, 0.42, heat));
         light = mix(light, vec3(1.0, 0.60, 0.20), smoothstep(0.36, 0.9, heat));
         light *= body * mix(0.9, 2.5, heat);
-        float halo = (exp(-1.5 * side * side) * 0.26 + exp(-1.35 * abs(side)) * 0.12) * smoothstep(${FIRE_ROOM.toFixed(1)}, 1.6, abs(side)) * vFire.w;
+        float halo = (exp(-1.5 * side * side) * 0.26 + exp(-1.35 * abs(side)) * 0.12) * (1.0 - smoothstep(1.6, ${FIRE_ROOM.toFixed(1)}, abs(side))) * vFire.w;
         light += vec3(1.0, 0.50, 0.15) * halo * (0.35 + 0.65 * uGlow);
         gl_FragColor = vec4(light, body * 0.78);
         ${LIGHT_OUTPUT}

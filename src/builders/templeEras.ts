@@ -26,7 +26,7 @@ import type { ShittahOptions } from '../data/shittos';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { simplifyGeometry } from '../engine/visibility';
-import { loadEraTextures } from '../materials/photoTextures';
+import { loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
 import { addMacroVariation, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import {
@@ -44,6 +44,8 @@ import { buildLampstand, createWorkshop } from './sacredVessels';
 import type { BranchPath } from './sacredVessels';
 
 export interface TempleErasController {
+  /** Photos start with the first earlier era. Read after setEra(). */
+  readonly ready: Promise<void>;
   group: THREE.Group;
   setEra: (era: TempleEraId) => void;
   getEra: () => TempleEraId;
@@ -100,6 +102,7 @@ interface Hole { a: number; b: number; y0: number; y1: number }
 
 /** Era-local surfaces that the shared library does not have. */
 interface Mats {
+  readonly ready: Promise<void>;
   gold: THREE.Material;
   relief: THREE.Material;
   bronze: THREE.Material;
@@ -711,21 +714,32 @@ function makeMats(lib: MaterialLibrary): Mats {
   addMacroVariation(old, 0.24, 11);
   const judeanBlock = stand(ashlar, 'era-judean-block');
   pickStones(judeanBlock);
-  // Nothing waits for this. The eras show at once, and each photograph takes its place when it comes.
-  void loadEraTextures([
+  // loadEraTextures iterates the targets after decode. Drop a disposed material
+  // from that list so late photos cannot attach new maps to it.
+  const targets: EraPhotoTarget[] = [
     { material: yerios, photo: 'yerios' },
     { material: bronzeRelief, photo: 'bronzeRelief', tint: [2.1, 1.65, 1.2] },
     { material: nikanor, photo: 'bronzeRelief', tint: [2.6, 2.1, 1.3] },
     { material: judean, photo: 'judeanAshlar', tint: [0.94, 0.86, 0.74] },
     { material: old, photo: 'judeanAshlar', tint: [0.8, 0.73, 0.63] },
     { material: judeanBlock, photo: 'judeanAshlar', tint: [0.94, 0.86, 0.74] },
-  ], Math.min(8, lib.jerusalemLimestone.map?.anisotropy ?? 1));
+  ];
+  const forget = ({ target }: { target: THREE.Material }): void => {
+    const index = targets.findIndex(({ material }) => material === target);
+    if (index >= 0) targets.splice(index, 1);
+    target.removeEventListener('dispose', forget);
+  };
+  for (const { material } of targets) material.addEventListener('dispose', forget);
+  const ready = loadEraTextures(targets, Math.min(8, lib.jerusalemLimestone.map?.anisotropy ?? 1)).finally(() => {
+    for (const { material } of targets) material.removeEventListener('dispose', forget);
+  });
   // These are painted when the first era that has them is built.
   const [earth, sand, cliff, goat, ram, tachash, fieldstone, drystone, soil, leaves, tiles, coffer, warning, lime] = [
     () => beatenEarth('era-earth', [0.69, 0.575, 0.43]), desertSand, cliffs, goatHair, ramSkins, tachashSkins, fieldStones, dryStones,
     () => beatenEarth('era-soil', [0.72, 0.68, 0.58], { vertexColors: true }), oliveLeaves, roofTiles, coffers, warningStone, limePlaster,
   ].map(once);
   return {
+    ready,
     ashlar,
     yerios,
     bronzeRelief,
@@ -7093,6 +7107,7 @@ export function buildTempleEras(
   const group = new THREE.Group();
   group.name = 'Temple eras';
   const built = new Map<AlternateEra, BuiltEra>();
+  const idle = Promise.resolve();
   let store: Store | null = null;
   let grid: THREE.Group | null = null;
   let era: TempleEraId = 'bayis_shlishi';
@@ -7133,6 +7148,7 @@ export function buildTempleEras(
 
   return {
     group,
+    get ready() { return store?.m.ready ?? idle; },
     getEra: () => era,
     setEra(next) {
       if (next === era) return;

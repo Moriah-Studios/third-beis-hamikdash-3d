@@ -18,7 +18,7 @@
  * What is in the frame depends only on the camera, the light and the frame size.
  */
 import * as THREE from 'three';
-import { bindAnimation } from '../materials/shaders';
+import { bindAnimation, unbindAnimation } from '../materials/shaders';
 import { HEICHAL, KODESH_HAKODASHIM, PARTITION, ULAM, amah } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import type { Bounds } from '../data/dimensions';
@@ -451,16 +451,29 @@ function clip(box: THREE.Box3, plane: THREE.Plane): void {
   if (z < 0) max.z = Math.min(max.z, min.z - d / z);
 }
 
+interface RootGroup {
+  root: THREE.Object3D;
+  items: Item[];
+  patches: Map<THREE.Object3D, PatchBatch>;
+  unlisten?: () => void;
+}
+
 export class VisibilitySet {
   private readonly items: Item[] = [];
-  private readonly groups: { root: THREE.Object3D; items: Item[] }[] = [];
-  private readonly lazyGroups: THREE.Object3D[] = [];
+  private readonly groups: RootGroup[] = [];
+  private readonly watched = new Map<THREE.Object3D, () => void>();
+  private readonly pending = new Map<THREE.Object3D, boolean>();
+  private readonly boundMaps = new WeakSet<THREE.WebGLShadowMap>();
   private readonly stripped = new WeakSet<THREE.Mesh>();
   private readonly mixed: { mesh: THREE.InstancedMesh; proxy: THREE.InstancedMesh }[] = [];
   private house = third;
   private readonly region = new THREE.Box3();
   private readonly shell = new THREE.Box3();
   private enclosed = false;
+  /** Includes the court seen through an open doorway. */
+  get exteriorVisible(): boolean { return !this.enabled || !this.enclosed; }
+  /** Runs after the portal test and before shadow planning for this same frame. */
+  onExteriorChange?: () => void;
   private windowLight = false;
   /** The engine can refit its light before shadow LOD selection. */
   fitShadow?: (receivers: THREE.Box3) => number;
@@ -494,10 +507,19 @@ export class VisibilitySet {
   exact = false;
 
   constructor(private readonly scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+    this.bindShadowMap(renderer);
+  }
+
+  /** Three replaces this object when a WebGL context is restored. */
+  bindShadowMap(renderer: THREE.WebGLRenderer): void {
+    const shadowMap = renderer.shadowMap as THREE.WebGLShadowMap;
+    if (this.boundMaps.has(shadowMap)) return;
+    this.boundMaps.add(shadowMap);
+    this.restoreLayers();
+    this.invalidateShadows();
     // three lists the visible meshes first and draws the shadow map after that.
     // Between the two, switch the layers over to the set of casters. three tests
     // the layers once more when it draws the frame, so switch them back after.
-    const shadowMap = renderer.shadowMap as THREE.WebGLShadowMap;
     const draw = shadowMap.render;
     shadowMap.render = (lights, target, camera) => {
       // The last map still holds. Leave the layers alone.
@@ -508,12 +530,7 @@ export class VisibilitySet {
       try {
         draw.call(shadowMap, lights, target, camera);
       } finally {
-        if (own) {
-          for (const { mesh, proxy } of this.mixed) {
-            if (mesh.children.at(-1) === proxy) mesh.children.pop();
-          }
-          this.showSeen();
-        }
+        if (own) this.restoreLayers();
       }
     };
   }
@@ -524,20 +541,89 @@ export class VisibilitySet {
     this.invalidateShadows();
   }
 
-  /** Controllers append earlier models and service scenes on demand. */
-  watchChildren(group: THREE.Object3D): void {
-    this.lazyGroups.push(group);
+  private restoreLayers(): void {
+    for (const { mesh, proxy } of this.mixed) {
+      const index = mesh.children.indexOf(proxy);
+      if (index >= 0) mesh.children.splice(index, 1);
+    }
+    this.showSeen();
+  }
+
+  /** Wait for a child's first visible frame so that its placement and era are final. */
+  watchChildren(parent: THREE.Object3D, { earlier = true }: { earlier?: boolean } = {}): void {
+    if (this.watched.has(parent)) return;
+    const added = ({ child }: { child: THREE.Object3D }): void => {
+      if (!this.roots.has(child)) this.pending.set(child, earlier);
+    };
+    const removed = ({ child }: { child: THREE.Object3D }): void => this.remove(child);
+    for (const child of parent.children) added({ child });
+    parent.addEventListener('childadded', added);
+    parent.addEventListener('childremoved', removed);
+    this.watched.set(parent, () => {
+      parent.removeEventListener('childadded', added);
+      parent.removeEventListener('childremoved', removed);
+      for (const child of parent.children) this.remove(child);
+    });
+  }
+
+  /** Release the index and its shadow proxies. Source geometry belongs to the builder. */
+  remove(root: THREE.Object3D): void {
+    this.pending.delete(root);
+    this.watched.get(root)?.();
+    this.watched.delete(root);
+    if (!this.roots.delete(root)) return;
+    const index = this.groups.findIndex((group) => group.root === root);
+    const [group] = this.groups.splice(index, 1);
+    group!.unlisten?.();
+    this.release(group!);
+  }
+
+  /** An earlier house can also gain or shed a reading inside its registered root. */
+  private release(group: RootGroup, subtree?: THREE.Object3D): void {
+    const removed = new Set<THREE.Object3D>();
+    subtree?.traverse((part) => removed.add(part));
+    for (const [part, batch] of group.patches) {
+      if (subtree && !removed.has(part)) continue;
+      this.patches.splice(this.patches.indexOf(batch), 1);
+      group.patches.delete(part);
+    }
+    group.items = group.items.filter((item) => {
+      if (subtree && !removed.has(item.anchor)) return true;
+      this.figures.delete(item.anchor);
+      this.releaseMeshes(item);
+      return false;
+    });
+    this.strangers.length = 0;
+    this.invalidateShadows();
+    this.rebuildActive();
+  }
+
+  private releaseMeshes(item: Item): void {
+    const release = (object: THREE.Object3D): void => {
+      const mesh = object as THREE.Mesh;
+      unbindAnimation(mesh);
+      mesh.layers.mask = ON;
+      if (this.stripped.delete(mesh)) mesh.castShadow = true;
+      if (!(mesh as THREE.InstancedMesh).isInstancedMesh) return;
+      const index = this.mixed.findIndex((entry) => entry.mesh === mesh);
+      if (index >= 0) this.mixed.splice(index, 1)[0]!.proxy.dispose();
+    };
+    for (const level of item.levels) for (const part of level) release(part);
+    for (const part of item.casters) release(part);
+  }
+
+  private syncRoots(): void {
+    for (const [root, earlier] of this.pending) {
+      if (!standing(root)) continue;
+      this.pending.delete(root);
+      if (!this.roots.has(root)) this.register(root, earlier);
+    }
+    this.rebuildActive();
   }
 
   /** Keep only visible roots in the hot loops. Builders retain ownership of
    * visibility inside each root, including their automatic three.js LODs. */
-  private syncRoots(): void {
-    for (const parent of this.lazyGroups) {
-      for (const root of parent.children) {
-        if (!root.visible) continue;
-        if (!this.roots.has(root) && standing(root)) this.register(root, true);
-      }
-    }
+  private rebuildActive(): void {
     let index = 0;
     for (const { root, items: group } of this.groups) {
       if (!standing(root) || !group.length) continue;
@@ -559,17 +645,18 @@ export class VisibilitySet {
   private register(root: THREE.Object3D, earlier: boolean): void {
     root.updateWorldMatrix(true, true);
     this.roots.add(root);
-    const group: Item[] = [];
-    this.groups.push({ root, items: group });
+    const group: RootGroup = { root, items: [], patches: new Map() };
+    this.groups.push(group);
     this.stale = true;
     const collect = (object: THREE.Object3D): void => {
       const { detailErrors, worldBounds, shadowWidth } = marksOf(object);
       const batch = batches.get(object);
       if (batch) {
+        group.patches.set(object, batch);
         this.patches.push(batch);
       } else if (worldBounds) {
         const item = this.put(object, [[]], [0], worldBounds, 0, true);
-        group.push(item);
+        group.items.push(item);
         this.figures.set(object, item);
         this.refreshObject(object);
       } else if (earlier && (object as THREE.LOD).isLOD) {
@@ -584,23 +671,31 @@ export class VisibilitySet {
           if (m.isSkinnedMesh && m.boundingBox) box.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld));
           else box.union(boundsOf(m));
         });
-        if (meshes.length) group.push(this.put(object, [meshes], [0], box, 0, false, true));
+        if (meshes.length) group.items.push(this.put(object, [meshes], [0], box, 0, false, true));
       } else if (detailErrors) {
         const box = new THREE.Box3();
         for (const version of object.children) box.union(boundsOf(version as THREE.Mesh));
-        group.push(this.put(object, object.children.map((version) => [version]), detailErrors, box, marksOf(object.children[0]!).shadowWidth ?? Infinity));
+        group.items.push(this.put(object, object.children.map((version) => [version]), detailErrors, box, marksOf(object.children[0]!).shadowWidth ?? Infinity));
       } else {
-        if ((object as THREE.Mesh).isMesh) group.push(this.put(object, [[object]], [0], boundsOf(object as THREE.Mesh), shadowWidth ?? Infinity, false, earlier));
+        if ((object as THREE.Mesh).isMesh) group.items.push(this.put(object, [[object]], [0], boundsOf(object as THREE.Mesh), shadowWidth ?? Infinity, false, earlier));
         for (const child of object.children) collect(child);
       }
     };
     collect(root);
-    if (earlier) root.addEventListener('childadded', ({ child }) => {
-      // A new reading (e.g. curved Menorah) can be built after the era.
-      child.updateWorldMatrix(true, true);
-      collect(child);
-      this.invalidateShadows();
-    });
+    if (earlier) {
+      const added = ({ child }: { child: THREE.Object3D }): void => {
+        child.updateWorldMatrix(true, true);
+        collect(child);
+        this.invalidateShadows();
+      };
+      const removed = ({ child }: { child: THREE.Object3D }): void => this.release(group, child);
+      root.addEventListener('childadded', added);
+      root.addEventListener('childremoved', removed);
+      group.unlisten = () => {
+        root.removeEventListener('childadded', added);
+        root.removeEventListener('childremoved', removed);
+      };
+    }
   }
 
   /** A mixed batch keeps its original instance order and picking IDs. Its
@@ -609,10 +704,6 @@ export class VisibilitySet {
     bindAnimation(mesh, this.frustum);
     if (!mesh.castShadow && !this.stripped.has(mesh)) return false;
     const many = mesh as THREE.InstancedMesh;
-    if (many.isInstancedMesh) {
-      const previous = this.mixed.findIndex(({ mesh }) => mesh === many);
-      if (previous >= 0) this.mixed.splice(previous, 1)[0]!.proxy.dispose();
-    }
     const { geometry, matrixWorld } = mesh;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     const radius = geometry.boundingSphere!.radius;
@@ -645,6 +736,7 @@ export class VisibilitySet {
   refreshObject(figure: THREE.Object3D): void {
     const item = this.figures.get(figure);
     if (!item) return;
+    this.releaseMeshes(item);
     figure.updateWorldMatrix(true, true);
     item.casts = false;
     const meshes: THREE.Object3D[] = [];
@@ -915,9 +1007,13 @@ export class VisibilitySet {
     const { items } = this;
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.eye.setFromMatrixPosition(camera.matrixWorld);
-    this.syncRoots();
     this.look();
-    this.enclosed = this.views[0]!.room !== 0 && this.views[this.viewCount - 1]!.room !== 0;
+    const enclosed = this.views[0]!.room !== 0 && this.views[this.viewCount - 1]!.room !== 0;
+    if (enclosed !== this.enclosed) {
+      this.enclosed = enclosed;
+      this.onExteriorChange?.();
+    }
+    this.syncRoots();
     // All clerestory openings of a house have the same section. A grazing
     // ray displaced beyond the splay cannot enter even a very large batch.
     const window = this.house.windows[0];

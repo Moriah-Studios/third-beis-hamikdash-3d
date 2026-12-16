@@ -4075,22 +4075,19 @@ function cutStones(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMate
           return mix(mix(stoneHash(i), stoneHash(i + vec2(1.0, 0.0)), f.x), mix(stoneHash(i + vec2(0.0, 1.0)), stoneHash(i + 1.0), f.x), f.y);
         }
         /** Agate with curved bands, onyx with pale layers, mottled jasper. */
-        vec3 stoneFigure(int stone, vec2 p) {
+        vec3 stoneFigure(int stone, vec2 p, float radius, float soft) {
           float fine = stoneNoise(p * 9.0);
           if (stone == 7) {
-            // The bands bow around a middle outside the stone.
-            float d = length(p - vec2(-1.5, 1.9)) * 4.2 + 0.55 * stoneNoise(p * 1.3 + 7.0) + 0.12 * stoneNoise(p * 4.0);
-            float band = fract(d);
-            float soft = fwidth(d) + 0.03;
+            float band = fract(radius);
             vec3 c = mix(vec3(0.3, 0.1, 0.035), vec3(0.085, 0.024, 0.012), smoothstep(0.0, 0.55, band));
-            c = mix(c, vec3(0.42, 0.19, 0.08), stoneHash(vec2(floor(d), 3.0)) * 0.6);
+            c = mix(c, vec3(0.42, 0.19, 0.08), stoneHash(vec2(floor(radius), 3.0)) * 0.6);
             c = mix(c, vec3(0.7, 0.58, 0.46), smoothstep(0.6, 0.6 + soft, band) * (1.0 - smoothstep(0.78, 0.78 + soft, band)));
             c = mix(c, vec3(0.5, 0.36, 0.25), smoothstep(0.9, 0.9 + soft, band) * 0.7);
             return c * (0.88 + 0.16 * fine);
           }
           if (stone == 10) {
             float d = p.y + 0.22 * p.x + 0.16 * stoneNoise(p * 1.7 + 4.0) - 0.08;
-            float pale = smoothstep(0.1, 0.06, abs(d - 0.16)) + 0.7 * smoothstep(0.045, 0.02, abs(d + 0.28));
+            float pale = 1.0 - smoothstep(0.06, 0.1, abs(d - 0.16)) + 0.7 * (1.0 - smoothstep(0.02, 0.045, abs(d + 0.28)));
             return mix(vec3(0.011, 0.009, 0.01), vec3(0.62, 0.58, 0.52), clamp(pale, 0.0, 1.0)) * (0.9 + 0.15 * fine);
           }
           vec2 q = p + 0.35 * vec2(stoneNoise(p * 2.3 + 31.0), stoneNoise(p * 2.3 + 47.0));
@@ -4098,7 +4095,7 @@ function cutStones(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMate
           vec3 c = mix(vec3(0.014, 0.034, 0.017), vec3(0.06, 0.085, 0.03), smoothstep(0.3, 0.7, cloud));
           c = mix(c, vec3(0.2, 0.026, 0.014), smoothstep(0.52, 0.72, stoneNoise(q * 3.1 + 11.0) * 0.7 + stoneNoise(q * 9.0 + 3.0) * 0.3));
           float vein = abs(stoneNoise(q * 2.7 + 61.0) - 0.5);
-          return mix(c, vec3(0.34, 0.2, 0.06), smoothstep(0.045, 0.012, vein) * 0.75) * (0.75 + 0.5 * fine);
+          return mix(c, vec3(0.34, 0.2, 0.06), (1.0 - smoothstep(0.012, 0.045, vein)) * 0.75) * (0.75 + 0.5 * fine);
         }
         /** Four walls of a stone, one to each side. \`wall\` is its lean, its rise and its distance from the middle. */
         void stoneWalls(vec4 at, vec4 way, float high, float climb, vec3 wall, bool corners, inout float near, inout vec3 normal) {
@@ -4148,21 +4145,26 @@ function cutStones(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMate
         bool clearStone = stone != 7 && stone != 10 && stone != 11;
         vec3 onStone = vec3((fract(vStone.x) - 0.5) / 0.48, (vStone.y - 0.5) / 0.48, vColor.a);
         vec3 stoneTint = vColor.rgb;
+        // The bands bow around a middle outside the stone. Measure their width
+        // across the entire fragment quad before choosing a kind of stone.
+        float stoneRadius = length(onStone.xy - vec2(-1.5, 1.9)) * 4.2
+          + 0.55 * stoneNoise(onStone.xy * 1.3 + 7.0) + 0.12 * stoneNoise(onStone.xy * 4.0);
+        float stoneSoft = fwidth(stoneRadius) + 0.03;
         // A clear stone is lit as if it were white. That measures the light that enters it.
-        diffuseColor.rgb = clearStone ? vec3(1.0) : stoneFigure(stone, onStone.xy);`)
+        diffuseColor.rgb = clearStone ? vec3(1.0) : stoneFigure(stone, onStone.xy, stoneRadius, stoneSoft);`)
       .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+        vec3 seen = -vViewPosition;
+        vec3 dx = dFdx(onStone), dy = dFdy(onStone);
+        vec3 seenDx = dFdx(seen), seenDy = dFdy(seen);
         if (clearStone) {
           vec3 entering = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
-          vec3 seen = -vViewPosition;
-          vec3 dx = dFdx(onStone);
-          vec3 dy = dFdy(onStone);
           // Half widths of the stone in one pixel. In a small picture the facets below merge into one hue.
           float blur = smoothstep(0.03, 0.15, max(length(dx), length(dy)));
           vec3 glow = entering * stoneTint * 0.62;
           if (blur < 1.0) {
             vec3 facet = normalize(cross(dx, dy));
-            vec3 e1 = normalize(dFdx(seen));
-            vec3 e3 = normalize(cross(dFdx(seen), dFdy(seen)));
+            vec3 e1 = normalize(seenDx);
+            vec3 e3 = normalize(cross(seenDx, seenDy));
             mat3 ofView = mat3(e1, cross(e3, e1), e3);
             vec3 s1 = normalize(dx);
             mat3 ofStone = mat3(s1, cross(facet, s1), facet);
@@ -4191,13 +4193,13 @@ function cutStones(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMate
 
 /** Bump from a height in metres, for the thread relief that the shaders below draw. */
 const THREAD_BUMP = /* glsl */ `
-  vec3 threadBump(vec3 normal, float height) {
+  vec3 threadBump(vec3 normal, float height, float visibility) {
     vec3 across = dFdx(-vViewPosition);
     vec3 up = dFdy(-vViewPosition);
     vec3 r1 = cross(up, normal);
     vec3 r2 = cross(normal, across);
     float det = dot(across, r1);
-    return normalize(abs(det) * normal - sign(det) * (dFdx(height) * r1 + dFdy(height) * r2));
+    return normalize(abs(det) * normal - sign(det) * visibility * (dFdx(height) * r1 + dFdy(height) * r2));
   }`;
 
 /**
@@ -4212,7 +4214,7 @@ function spunYarn(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMater
       .replace('#include <common>', '#include <common>\nvarying vec2 vYarn;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvYarn = uv;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vYarn;\nfloat yarnHeight;\n${THREAD_BUMP}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vYarn;\nfloat yarnHeight, yarnVisibility;\n${THREAD_BUMP}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         {
           bool band = vYarn.x > ${(YARN_BAND - 0.5).toFixed(1)};
@@ -4220,9 +4222,10 @@ function spunYarn(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMater
           float around = fruit ? vYarn.x * 24.0 + vYarn.y * 9.0 : vYarn.x * 2.0 + vYarn.y;
           float step_ = fwidth(around);
           float lane = vYarn.x * 6.0;
+          float bandWidth = fwidth(vYarn.y) + fwidth(lane);
           if (band) {
             around = vYarn.y + abs(mod(lane, 2.0) - 1.0) * 0.9;
-            step_ = fwidth(vYarn.y) + fwidth(lane);
+            step_ = bandWidth;
           }
           // Threads too thin for the picture blend into one tone.
           float clear = 1.0 - smoothstep(0.3, 0.8, step_);
@@ -4235,10 +4238,12 @@ function spunYarn(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMater
             diffuseColor.rgb = mix(blend, wool, 1.0 - smoothstep(1.2, 3.6, step_)) * 1.5;
           }
           diffuseColor.rgb *= mix(1.0, 0.42 + 0.78 * ridge, clear);
-          yarnHeight = clear * ridge * (fruit ? 0.0005 : band ? 0.0004 : 0.0009);
+          // Differentiate the raw relief, never the fwidth-based visibility.
+          yarnVisibility = clear;
+          yarnHeight = ridge * (fruit ? 0.0005 : band ? 0.0004 : 0.0009);
         }`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-        normal = threadBump(normal, yarnHeight);`);
+        normal = threadBump(normal, yarnHeight, yarnVisibility);`);
   };
   material.customProgramCacheKey = () => 'kohanim-yarn';
   return material;

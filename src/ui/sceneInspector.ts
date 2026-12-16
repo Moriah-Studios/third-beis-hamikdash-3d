@@ -22,7 +22,8 @@ export class SceneInspector {
   private readonly options: SceneInspectorOptions;
   private readonly listeners = new AbortController();
   private press: { id: number; x: number; y: number; moved: boolean } | null = null;
-  private pointer: { x: number; y: number } | null = null;
+  private readonly pointer = { x: 0, y: 0 };
+  private inside = false;
   private timer = 0;
   private nextSearch = 0;
   private hovered = false;
@@ -40,7 +41,7 @@ export class SceneInspector {
     canvas.addEventListener('pointerup', (e) => this.onUp(e), { signal });
     canvas.addEventListener('pointercancel', () => (this.press = null), { signal });
     canvas.addEventListener('pointerleave', () => {
-      this.pointer = null;
+      this.inside = false;
       this.clear();
     }, { signal });
     canvas.addEventListener('wheel', () => this.clear(), { signal, passive: true });
@@ -48,12 +49,13 @@ export class SceneInspector {
 
   /** Call when the view has changed under a pointer that stands still. */
   viewMoved(): void {
-    if (this.pointer && !this.press) this.schedule();
+    if (this.inside && !this.press) this.schedule();
   }
 
   dispose(): void {
     this.listeners.abort();
-    window.clearTimeout(this.timer);
+    this.inside = false;
+    this.clear();
   }
 
   private onMove(event: PointerEvent): void {
@@ -63,7 +65,9 @@ export class SceneInspector {
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) >= slop) press.moved = true;
     }
     if (event.pointerType === 'touch') return;
-    this.pointer = { x: event.clientX, y: event.clientY };
+    this.inside = true;
+    this.pointer.x = event.clientX;
+    this.pointer.y = event.clientY;
     if (event.buttons === 0) this.schedule();
   }
 
@@ -78,23 +82,22 @@ export class SceneInspector {
 
   private schedule(): void {
     if (this.timer) return;
-    this.timer = window.setTimeout(() => {
-      this.timer = 0;
-      const { pointer } = this;
-      if (!pointer || this.press || !this.options.active()) {
-        this.clear();
-        return;
-      }
-      const start = performance.now();
-      const id = this.search(pointer.x, pointer.y);
-      const end = performance.now();
-      // On a slow machine, spend no more than a quarter of the time on hover.
-      this.nextSearch = end + Math.max(HOVER_INTERVAL, (end - start) * 3);
-      this.hovered = id !== null;
-      this.options.canvas.style.cursor = id ? 'pointer' : '';
-      this.options.hover(id, pointer.x, pointer.y);
-    }, Math.max(0, this.nextSearch - performance.now()));
+    this.timer = window.setTimeout(this.inspect, Math.max(0, this.nextSearch - performance.now()));
   }
+
+  private readonly inspect = (): void => {
+    this.timer = 0;
+    if (!this.inside || this.press || !this.options.active()) return this.clear();
+    const { x, y } = this.pointer;
+    const start = performance.now();
+    const id = this.search(x, y);
+    const end = performance.now();
+    // On a slow machine, spend no more than a quarter of the time on hover.
+    this.nextSearch = end + Math.max(HOVER_INTERVAL, (end - start) * 3);
+    this.hovered = id !== null;
+    this.options.canvas.style.cursor = id ? 'pointer' : '';
+    this.options.hover(id, x, y);
+  };
 
   private search(x: number, y: number): string | null {
     const box = this.options.canvas.getBoundingClientRect();
@@ -102,6 +105,8 @@ export class SceneInspector {
   }
 
   private clear(): void {
+    window.clearTimeout(this.timer);
+    this.timer = 0;
     if (!this.hovered) return;
     this.hovered = false;
     this.options.canvas.style.cursor = '';

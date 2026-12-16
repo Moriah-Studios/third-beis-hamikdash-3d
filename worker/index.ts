@@ -5,6 +5,9 @@
  * using a server-side token. The visitor only ever learns that it worked. The
  * address of the issue is never sent back.
  *
+ * Anyone may be able to read those issues, so no contact details are taken. A
+ * page from an older visit may still send a `contact` field. It is ignored.
+ *
  * Secret (never in the repository):  npx wrangler secret put GITHUB_TOKEN
  * Variables (wrangler.jsonc):        GITHUB_REPO, optional ALLOWED_ORIGIN
  *
@@ -38,7 +41,6 @@ interface Report {
   details: string;
   category: Category;
   torahSource: string;
-  contact: string;
   context: Context;
 }
 
@@ -52,7 +54,7 @@ const CATEGORIES: Readonly<Record<Category, { prefix: string; label: string; bad
   suggestion: { prefix: 'Suggestion', label: 'enhancement', badge: '💡 Feature Suggestion' },
 };
 
-const LIMITS = { title: 200, minTitle: 3, details: 4000, torahSource: 400, contact: 160, field: 400, link: 1500 };
+const LIMITS = { title: 200, minTitle: 3, details: 4000, torahSource: 400, field: 400, link: 1500 };
 const RATE_LIMIT = { max: 6, windowSeconds: 600 };
 const MAX_BODY_BYTES = 32 * 1024;
 
@@ -160,8 +162,6 @@ function parseReport(input: Record<string, unknown>): Report {
 
   const torahSource = oneLine(input.torahSource, LIMITS.torahSource + 1);
   if (torahSource.length > LIMITS.torahSource) throw new Rejected(400, 'invalid_source');
-  const contact = oneLine(input.contact, LIMITS.contact + 1);
-  if (contact.length > LIMITS.contact) throw new Rejected(400, 'invalid_contact');
 
   const c = isRecord(input.context) ? input.context : {};
   const context: Context = {
@@ -175,7 +175,7 @@ function parseReport(input: Record<string, unknown>): Report {
     sourceTitle: oneLine(c.sourceTitle, LIMITS.field),
     viewport: oneLine(c.viewport, 40),
   };
-  return { title, details, category: category as Category, torahSource, contact, context };
+  return { title, details, category: category as Category, torahSource, context };
 }
 
 /** Only web links are kept, so that the issue never holds a script or file link. */
@@ -205,7 +205,6 @@ function markdown(report: Report): string {
     report.details || '_No description was written._',
   ];
   if (report.torahSource) lines.push('', '### Torah Source (Mareh Makom)', report.torahSource);
-  if (report.contact) lines.push('', '### Contact', report.contact);
 
   const rows: [string, string | undefined][] = [
     ['Era', c.era],
