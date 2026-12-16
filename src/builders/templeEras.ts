@@ -1420,6 +1420,32 @@ function lighten(root: THREE.Object3D, screens: Screens | null): void {
     // In the place of the mesh, so that the order of drawing stays.
     parent.children.splice(at, 0, parent.children.pop()!);
   }
+  holdSheer(root);
+}
+
+/**
+ * The contact shade leaves smoke, flames and oil out of its depth picture by hiding their meshes. But every picture asks
+ * an LOD for its level again, and that shows the mesh once more: its bare quads would stand there as a black wall. So
+ * give such a mesh a holder. The LOD shows and hides the holder, and the mesh below it stays as the contact shade left it.
+ */
+function holdSheer(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o as THREE.LOD).isLOD) return;
+    for (const level of (o as THREE.LOD).levels) {
+      const mesh = level.object;
+      if (!isMesh(mesh) || ![mesh.material].flat().some((m) => m.transparent || !m.depthWrite)) continue;
+      const holder = new THREE.Group();
+      holder.name = mesh.name;
+      holder.visible = mesh.visible;
+      mesh.visible = true;
+      // In the place of the mesh, so that the order of drawing stays.
+      o.children[o.children.indexOf(mesh)] = holder;
+      holder.parent = o;
+      mesh.parent = null;
+      holder.add(mesh);
+      level.object = holder;
+    }
+  });
 }
 
 /** Whether a box lies in the house. It is in metres, or `unit` is the length of an amah in its own measure. */
