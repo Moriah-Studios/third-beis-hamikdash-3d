@@ -29,7 +29,18 @@ import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
 import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
 
 export type CameraMode = 'cinematic' | 'explore';
+export type WalkPerspective = 'first_person' | 'overhead';
 export type LightingChoice = TimeOfDay | 'auto';
+export interface WalkerState {
+  readonly feetAmos: Vec3;
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly speed: number;
+  readonly stridePhase: number;
+  readonly walking: boolean;
+  readonly autoWalking: boolean;
+  readonly perspective: WalkPerspective;
+}
 /** A chapter of the film of one era. Those of the earlier eras hold their own words in both languages. */
 export type FilmChapter = FlythroughChapter | EraFilmChapter;
 
@@ -829,6 +840,8 @@ function sheniGround(): Solid[] {
       if (Math.hypot(x - tadi[0], z - tadi[1]) < 9.5) return -Infinity;
       if (Math.hypot(x - wilson[0], z - wilson[1]) < 11) return -Infinity;
       if (Math.hypot(x - robinson[0], z - robinson[1]) < 9) return -Infinity;
+      if (Math.hypot(x - doubleGate[0], z - doubleGate[1]) < 13) return -Infinity;
+      if (Math.hypot(x - tripleGate[0], z - tripleGate[1]) < 12) return -Infinity;
       return 12;
     },
   });
@@ -846,17 +859,21 @@ function sheniGround(): Solid[] {
     slope('z', robinson[1] + 15.8, robinson[1] + 110, 0, -68, robinson[0] - 47, robinson[0] - 32.5),
   ];
 
-  // Walkable Double & Triple Huldah Southern Steps outside the true Southern Retaining Wall.
+  // Walkable Double & Triple Huldah Southern Steps + subterranean passageways up onto the Herodian Esplanade.
   const doubleY = (terrainHeightAt(doubleGate[0] * AMAH, doubleGate[1] * AMAH + 12) + 1.1 + 6.5) / AMAH;
   const tripleY = (terrainHeightAt(tripleGate[0] * AMAH, tripleGate[1] * AMAH + 12) + 1.1 + 6.5) / AMAH;
+  const doubleFootY = terrainHeightAt(doubleGate[0] * AMAH, (doubleGate[1] + 40) * AMAH) / AMAH;
+  const tripleFootY = terrainHeightAt(tripleGate[0] * AMAH, (tripleGate[1] + 40) * AMAH) / AMAH;
   const chuldahSteps: Solid[] = [
-    slope('z', doubleGate[1] + 0.5, doubleGate[1] + 38, doubleY, doubleY - 14.7, doubleGate[0] - 64.5, doubleGate[0] + 64.5),
-    slope('z', tripleGate[1] + 0.5, tripleGate[1] + 38, tripleY, tripleY - 14.7, tripleGate[0] - 25, tripleGate[0] + 25),
+    slope('z', doubleGate[1] + 0.5, doubleGate[1] + 40, doubleY, doubleFootY, doubleGate[0] - 64.5, doubleGate[0] + 64.5),
+    slope('z', doubleGate[1] + 1.5, doubleGate[1] - 58, doubleY, 0.04, doubleGate[0] - 11.5, doubleGate[0] + 11.5),
+    slope('z', tripleGate[1] + 0.5, tripleGate[1] + 40, tripleY, tripleFootY, tripleGate[0] - 25, tripleGate[0] + 25),
+    slope('z', tripleGate[1] + 1.5, tripleGate[1] - 58, tripleY, 0.04, tripleGate[0] - 10.5, tripleGate[0] + 10.5),
   ];
 
-  // Walkable eastern Shushan landing & Kidron stairs + northern Tadi stairs.
+  // Walkable eastern Shushan landing (extended north to meet Kidron stairs cleanly) & northern Tadi stairs.
   const outerStairs: Solid[] = [
-    slab(shushan[0] - 2, shushan[0] + 12, -10, 10, 0),
+    slab(shushan[0] - 2, shushan[0] + 12, -22, 10, 0),
     slope('x', shushan[0] + 12, shushan[0] + 74, 0, -52, -22, -10),
     slab(-9.5, 9.5, tadi[1] - 6, tadi[1] + 2, 0),
     slope('z', tadi[1] - 6, tadi[1] - 50, 0, -32, -9.5, 9.5),
@@ -1177,6 +1194,7 @@ export class CinematicFlythrough {
   private readonly target = new THREE.Vector3();
   private readonly rotation = new THREE.Euler(0, 0, 0, 'YXZ');
   private isWalking = false;
+  private perspective: WalkPerspective = 'first_person';
   /** Feet of the walker, in amos. */
   private feet: Vec3 = EAST_GATE.bayis_shlishi;
   /** Height of his eyes, in amos. It follows the floor with a short delay. */
@@ -1184,6 +1202,19 @@ export class CinematicFlythrough {
   /** Where he looks, in radians. Zero is north, as for a three.js camera. */
   private yaw = 0;
   private pitch = 0;
+  private overheadPitch = 0.64;
+  private overheadDist = 9.5;
+  private walkSpeed = 0;
+  private stridePhase = 0;
+  private autoWalk: {
+    readonly waypoints: readonly (readonly [number, number])[];
+    index: number;
+    readonly stopRadius: number;
+    readonly onArrive?: () => void;
+    stuckTimer: number;
+    lastX: number;
+    lastZ: number;
+  } | null = null;
   private look: { id: number; x: number; y: number } | null = null;
   private stick: Stick = { side: 0, ahead: 0 };
   private serial = 0;
@@ -1213,7 +1244,12 @@ export class CinematicFlythrough {
       this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
       canvas.setPointerCapture(e.pointerId);
     }, { signal });
-    canvas.addEventListener('wheel', () => { this.glide = null; }, { signal, passive: true });
+    canvas.addEventListener('wheel', (e) => {
+      this.glide = null;
+      if (this.isWalking && this.perspective === 'overhead') {
+        this.overheadDist = THREE.MathUtils.clamp(this.overheadDist + e.deltaY * 0.012, 6.5, 28);
+      }
+    }, { signal, passive: true });
     canvas.addEventListener('pointermove', (e) => this.onLook(e), { signal });
     for (const type of ['pointerup', 'pointercancel'] as const) {
       canvas.addEventListener(type, (e) => { if (e.pointerId === this.look?.id) this.look = null; }, { signal });
@@ -1234,8 +1270,29 @@ export class CinematicFlythrough {
   get activePoi(): string | null { return this.poiId; }
   /** True while explore mode goes on foot. */
   get walking(): boolean { return this.isWalking; }
+  /** Active walking camera perspective: eye-level first-person or elevated third-person overhead follow. */
+  get walkPerspective(): WalkPerspective { return this.perspective; }
+  /** True while the walker is smoothly auto-walking along a path. */
+  get autoWalking(): boolean { return this.autoWalk !== null; }
   /** Every era has a ground plan for the walker. */
   get canWalk(): boolean { return true; }
+  /** Snapshot of the walker's feet, heading, stride animation, and perspective. */
+  getWalkerState(): WalkerState {
+    return {
+      feetAmos: this.feet,
+      yaw: this.yaw,
+      pitch: this.pitch,
+      speed: this.walkSpeed,
+      stridePhase: this.stridePhase,
+      walking: this.isWalking,
+      autoWalking: this.autoWalk !== null,
+      perspective: this.perspective,
+    };
+  }
+  /** Find a valid walkable floor coordinate `[x, y, z]` in amos near `(xAmos, zAmos)`. */
+  standPoint(xAmos: number, zAmos: number, preferredEyeAmos?: number): Vec3 {
+    return this.ground.stand(xAmos, zAmos, preferredEyeAmos) ?? [xAmos, groundElevationAt(xAmos, zAmos, this.era), zAmos];
+  }
   /** Query the active walker's floor in world metres without moving the camera. */
   getFloorHeight(x: number, z: number, y: number): number | null {
     const px = x / AMAH, pz = z / AMAH;
@@ -1431,11 +1488,99 @@ export class CinematicFlythrough {
     this.setShittah({ keveshDirection: from });
   }
 
+  /** Switch between first-person eye-level and overhead third-person follow camera while walking. */
+  setWalkPerspective(perspective: WalkPerspective): void {
+    if (this.perspective === perspective) return;
+    this.perspective = perspective;
+    if (this.isWalking) {
+      this.serial++;
+      this.walkView();
+      this.place(this.position, this.target);
+      this.applyExplore(1);
+    }
+  }
+
+  /** Place the walker on valid ground at `(xAmos, zAmos)` facing `lookAtAmos`, in first-person or overhead mode. */
+  placeWalker(
+    xAmos: number,
+    zAmos: number,
+    lookAtAmos?: readonly [number, number] | readonly [number, number, number],
+    opts: { instant?: boolean; perspective?: WalkPerspective; preferredEyeAmos?: number } = {},
+  ): Vec3 {
+    this.autoWalk = null;
+    this.glide = null;
+    this.setMode('explore');
+    if (opts.perspective) this.perspective = opts.perspective;
+    const spot = this.standPoint(xAmos, zAmos, opts.preferredEyeAmos);
+    const forward = new THREE.Vector3(-1, 0, 0);
+    if (lookAtAmos) {
+      const lx = lookAtAmos[0]!;
+      const lz = lookAtAmos.length === 3 ? lookAtAmos[2]! : lookAtAmos[1]!;
+      const ly = lookAtAmos.length === 3 ? lookAtAmos[1]! : spot[1] + EYE;
+      const dx = lx - spot[0];
+      const dz = lz - spot[2];
+      const horiz = Math.hypot(dx, dz);
+      if (horiz > 1e-3) {
+        forward.set(dx, (ly - (spot[1] + EYE)) * 0.45, dz).normalize();
+      }
+    }
+    this.isWalking = true;
+    this.feet = spot;
+    this.eyeHeight = spot[1] + EYE;
+    this.yaw = Math.atan2(-forward.x, -forward.z);
+    this.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)), -0.28, 0.28);
+    this.walkSpeed = 0;
+    this.walkView();
+    if (opts.instant || this.deterministic) {
+      this.flight = null;
+      this.poiId = null;
+      this.serial++;
+      this.controls.enabled = false;
+      this.fixedFov = null;
+      this.place(this.position, this.target);
+      this.applyExplore(1);
+    } else {
+      this.startFlight(this.position.toArray(), this.target.toArray());
+    }
+    return spot;
+  }
+
+  /** Smoothly walk the player along ground waypoints (in amos). Any manual key/stick cancels auto-walk. */
+  autoWalkTo(
+    waypointsAmos: readonly (readonly [number, number])[],
+    stopRadiusAmos = 4.5,
+    onArrive?: () => void,
+  ): void {
+    if (!waypointsAmos.length) {
+      onArrive?.();
+      return;
+    }
+    if (!this.isWalking) this.setWalking(true);
+    this.flight = null;
+    this.glide = null;
+    this.controls.enabled = false;
+    this.autoWalk = {
+      waypoints: waypointsAmos,
+      index: 0,
+      stopRadius: Math.max(1.2, stopRadiusAmos),
+      onArrive,
+      stuckTimer: 0,
+      lastX: this.feet[0],
+      lastZ: this.feet[2],
+    };
+  }
+
+  cancelAutoWalk(): void {
+    this.autoWalk = null;
+  }
+
   /** Go on foot, or fly freely again. Enters explore mode when walking begins. False where nobody can walk. */
   setWalking(on: boolean): boolean {
+    this.autoWalk = null;
     if (!on) {
       if (!this.isWalking) return true;
       this.isWalking = false;
+      this.walkSpeed = 0;
       this.look = null;
       this.flight = null;
       this.controls.enabled = this.currentMode === 'explore';
@@ -1493,7 +1638,30 @@ export class CinematicFlythrough {
   }
 
   private walkView(): void {
+    const bob = !this.deterministic && this.perspective === 'first_person' && this.walkSpeed > 0.2
+      ? Math.sin(this.stridePhase * 2) * 0.032 * Math.min(1, this.walkSpeed / WALK_SPEED)
+      : 0;
+    if (this.perspective === 'overhead') {
+      const wx = this.feet[0] * AMAH;
+      const wy = this.feet[1] * AMAH;
+      const wz = this.feet[2] * AMAH;
+      this.target.set(wx, wy + 1.05, wz);
+      const indoors = interiorAmount(this.target, this.era);
+      const dist = THREE.MathUtils.lerp(this.overheadDist, Math.min(this.overheadDist, 5.4), indoors);
+      const elev = THREE.MathUtils.lerp(this.overheadPitch, Math.min(this.overheadPitch, 0.36), indoors);
+      const horiz = Math.cos(elev) * dist;
+      const vert = Math.sin(elev) * dist;
+      this.position.set(
+        wx + Math.sin(this.yaw) * horiz,
+        wy + 1.15 + vert,
+        wz + Math.cos(this.yaw) * horiz,
+      );
+      const groundHere = terrainHeightAt(this.position.x, this.position.z);
+      if (this.position.y < groundHere + 1.0) this.position.y = groundHere + 1.0;
+      return;
+    }
     this.position.set(this.feet[0], this.eyeHeight, this.feet[2]).multiplyScalar(AMAH);
+    this.position.y += bob;
     this.target.set(0, 0, -3).applyEuler(this.rotation.set(this.pitch, this.yaw, 0, 'YXZ')).add(this.position);
   }
 
@@ -1626,6 +1794,8 @@ export class CinematicFlythrough {
     if (this.currentMode !== 'cinematic') this.serial++;
     this.currentMode = 'cinematic';
     this.isWalking = false;
+    this.autoWalk = null;
+    this.walkSpeed = 0;
     this.look = null;
     this.controls.enabled = false;
     this.flight = null;
@@ -1660,8 +1830,9 @@ export class CinematicFlythrough {
 
   /** The automatic lens: wider inside the House. */
   private roomFov(position = this.engine.camera.position): number {
-    // On foot the lens is wide, as the eye takes in more than a film frame does.
-    return this.isWalking ? 60 : THREE.MathUtils.lerp(46, 56, interiorAmount(position, this.era));
+    // On foot the lens is wide in first-person, and slightly tighter in overhead follow view.
+    if (this.isWalking) return this.perspective === 'overhead' ? 48 : 60;
+    return THREE.MathUtils.lerp(46, 56, interiorAmount(position, this.era));
   }
 
   private setFov(fov: number): void {
@@ -1768,27 +1939,106 @@ export class CinematicFlythrough {
     if (!look || event.pointerId !== look.id || !this.isWalking) return;
     // The scene follows the finger, as if the viewer had hold of it.
     const perPixel = (1.3 * THREE.MathUtils.degToRad(this.engine.camera.fov)) / this.engine.renderer.domElement.clientHeight;
-    this.yaw += (event.clientX - look.x) * perPixel;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + (event.clientY - look.y) * perPixel, -1.35, 1.35);
+    if (this.perspective === 'overhead') {
+      this.yaw -= (event.clientX - look.x) * perPixel * 1.1;
+      this.overheadPitch = THREE.MathUtils.clamp(this.overheadPitch + (event.clientY - look.y) * perPixel * 0.85, 0.28, 1.18);
+    } else {
+      this.yaw += (event.clientX - look.x) * perPixel;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + (event.clientY - look.y) * perPixel, -1.35, 1.35);
+    }
     look.x = event.clientX;
     look.y = event.clientY;
   }
 
   private walk(dt: number): void {
-    const ahead = THREE.MathUtils.clamp(this.axis('KeyW', 'KeyS') + this.axis('ArrowUp', 'ArrowDown') + this.stick.ahead, -1, 1);
-    const side = THREE.MathUtils.clamp(this.axis('KeyD', 'KeyA') + this.stick.side, -1, 1);
-    this.yaw += this.axis('ArrowLeft', 'ArrowRight') * 1.5 * dt;
-    const effort = Math.min(1, Math.hypot(ahead, side));
-    if (effort > 0) {
-      this.poiId = null;
-      this.serial++;
-      const turn = Math.atan2(side, ahead);
-      const way = ((this.hurried ? RUN_SPEED : WALK_SPEED) * effort * dt) / AMAH;
-      // Small steps, so that a slow frame cannot carry him through a wall.
-      const steps = Math.max(1, Math.ceil(way / 0.25));
-      const dx = (-Math.sin(this.yaw - turn) * way) / steps;
-      const dz = (-Math.cos(this.yaw - turn) * way) / steps;
-      for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, dx, dz);
+    const manualAhead = THREE.MathUtils.clamp(this.axis('KeyW', 'KeyS') + this.axis('ArrowUp', 'ArrowDown') + this.stick.ahead, -1, 1);
+    const manualSide = THREE.MathUtils.clamp(this.axis('KeyD', 'KeyA') + this.stick.side, -1, 1);
+    const manualTurn = this.axis('ArrowLeft', 'ArrowRight');
+    const manualEffort = Math.min(1, Math.hypot(manualAhead, manualSide));
+    if (manualEffort > 0.05 || manualTurn !== 0) {
+      this.autoWalk = null;
+    }
+
+    let movedDist = 0;
+    if (this.autoWalk) {
+      const aw = this.autoWalk;
+      const targetPt = aw.waypoints[aw.index]!;
+      const isLast = aw.index === aw.waypoints.length - 1;
+      const dxGoal = targetPt[0] - this.feet[0];
+      const dzGoal = targetPt[1] - this.feet[2];
+      const distGoal = Math.hypot(dxGoal, dzGoal);
+      const arriveR = isLast ? aw.stopRadius : 3.2;
+      if (distGoal <= arriveR) {
+        if (isLast) {
+          // Face the goal cleanly on arrival
+          if (distGoal > 0.25) {
+            this.yaw = Math.atan2(-dxGoal, -dzGoal);
+          }
+          const cb = aw.onArrive;
+          this.autoWalk = null;
+          this.walkSpeed = 0;
+          cb?.();
+        } else {
+          aw.index++;
+          aw.stuckTimer = 0;
+        }
+      } else {
+        const desiredYaw = Math.atan2(-dxGoal, -dzGoal);
+        const diff = THREE.MathUtils.euclideanModulo(desiredYaw - this.yaw + Math.PI, Math.PI * 2) - Math.PI;
+        this.yaw += diff * Math.min(1, dt * 6.5);
+        // Slightly brisk stride during auto-walk so crossing the 500-amah Mount feels lively and smooth.
+        const autoSpeed = distGoal > 35 ? 11.5 : 6.4;
+        const way = Math.min(distGoal, (autoSpeed * dt) / AMAH);
+        const steps = Math.max(1, Math.ceil(way / 0.25));
+        const ux = (dxGoal / distGoal) * (way / steps);
+        const uz = (dzGoal / distGoal) * (way / steps);
+        const beforeX = this.feet[0];
+        const beforeZ = this.feet[2];
+        for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, ux, uz);
+        movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * AMAH;
+        const progress = Math.hypot(this.feet[0] - aw.lastX, this.feet[2] - aw.lastZ);
+        if (progress < 0.08) {
+          aw.stuckTimer += dt;
+          if (aw.stuckTimer > 0.75) {
+            // Smoothly step past an obstacle or gate threshold to the next valid walkable spot toward the waypoint.
+            const leap = Math.min(distGoal, 4.5);
+            const nextSpot = this.ground.stand(this.feet[0] + (dxGoal / distGoal) * leap, this.feet[2] + (dzGoal / distGoal) * leap);
+            if (nextSpot) {
+              this.feet = nextSpot;
+              movedDist = leap * AMAH;
+            }
+            aw.stuckTimer = 0;
+          }
+        } else {
+          aw.stuckTimer = 0;
+          aw.lastX = this.feet[0];
+          aw.lastZ = this.feet[2];
+        }
+        this.poiId = null;
+        this.serial++;
+      }
+    } else {
+      this.yaw += manualTurn * 1.5 * dt;
+      if (manualEffort > 0) {
+        this.poiId = null;
+        this.serial++;
+        const turn = Math.atan2(manualSide, manualAhead);
+        const way = ((this.hurried ? RUN_SPEED : WALK_SPEED) * manualEffort * dt) / AMAH;
+        // Small steps, so that a slow frame cannot carry him through a wall.
+        const steps = Math.max(1, Math.ceil(way / 0.25));
+        const dx = (-Math.sin(this.yaw - turn) * way) / steps;
+        const dz = (-Math.cos(this.yaw - turn) * way) / steps;
+        const beforeX = this.feet[0];
+        const beforeZ = this.feet[2];
+        for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, dx, dz);
+        movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * AMAH;
+      }
+    }
+
+    const instSpeed = dt > 1e-4 ? movedDist / dt : 0;
+    this.walkSpeed = THREE.MathUtils.damp(this.walkSpeed, instSpeed, 10, dt);
+    if (this.walkSpeed > 0.15) {
+      this.stridePhase += this.walkSpeed * dt * 1.85;
     }
     this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, this.feet[1] + EYE, 12, dt);
     this.walkView();

@@ -211,8 +211,8 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   langEn: ['EN', 'אנגלית'],
   tabPlay: ['Play', 'מסלולים'], tabPlayHint: ['Interactive Oleh Regel and Avodah mini playthroughs', 'מסלולי חוויה אינטראקטיביים לעולי רגל ולעבודת המקדש'],
   playPanelIntro: [
-    'Step inside the Beis HaMikdash at eye level — make real halachic choices, earn mitzvah badges, and open Torah sources along the way.',
-    'היכנס לבית המקדש בגובה העין — קבל החלטות הלכתיות, צבור ציוני דרך ועיין במקורות התורניים לאורך המסע.',
+    'Walk in 1st-Person or Overhead view (or switch to guided Story mode) — choose any applicable era, wear period/halachic dress, talk with Kohanim, Leviim & pilgrims for directions, and interact directly with your surroundings.',
+    'צעד בגוף ראשון או במבט על (או עבור למצב סיפור מונחה) — בחר כל תקופה מתאימה, לבש בגדים הלכתיים או תואמי־תקופה, שוחח עם כהנים, לוויים ועולי רגל להכוונה, ופעל ישירות בתוך המקדש.',
   ],
   tabTour: ['Tour', 'סיור'], tabSources: ['Sources', 'מקורות'], tabShittos: ['Shittos', 'שיטות'],
   tabAvodah: ['Avodah', 'עבודה'],

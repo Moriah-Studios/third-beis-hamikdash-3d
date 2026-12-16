@@ -34,7 +34,8 @@ import type { PresentDayMode, PresentDayMountController } from './builders/prese
 import type { JerusalemCityController } from './builders/jerusalemCity';
 import type { ScaleReferenceController } from './builders/scaleReference';
 import type { ExistingPlatformController } from './builders/existingPlatform';
-import type { PlaythroughController } from './ui/playthroughOverlay';
+import type { PlaythroughWorld } from './builders/playthroughWorld';
+import type { PlaythroughController, PlaythroughPlayMode } from './ui/playthroughOverlay';
 import { buildSacredVessels } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
@@ -99,8 +100,14 @@ export interface TempleAppApi {
   setExistingPlatform(on: boolean): Promise<void>;
   /** Launch one of the curated Awe & Grandeur moments (e.g. 'pilgrims_ascent', 'southern_wall_scale'). */
   playAweMoment(id: AweMomentId): Promise<void>;
-  /** Start an interactive choice-driven mini playthrough (e.g. 'oleh_regel_pesach', 'kohen_morning_payis'). */
-  startPlaythrough(id: PlaythroughMenuId): Promise<void>;
+  /** Start an interactive live-walkthrough mini playthrough (e.g. 'oleh_regel_pesach', 'kohen_morning_payis'). */
+  startPlaythrough(id: PlaythroughMenuId, era?: TempleEraId): Promise<void>;
+  /** Switch active playthrough between 'first_person', 'overhead', and optional click-through 'story' mode. */
+  setPlaythroughMode(mode: PlaythroughPlayMode): void;
+  /** Switch the era of an active playthrough (updates sanctuary, station layout & halachic/period dress). */
+  setPlaythroughEra(era: TempleEraId): Promise<void>;
+  /** Interact with the nearest playthrough NPC/station (same as pressing E). */
+  interactPlaythrough(): void;
   /**
    * Change some readings, or all of them by a preset. The branches of the Menorah and the bells of the Me'il
    * change in every era. Any other change returns to Bayis Shlishi.
@@ -862,6 +869,7 @@ async function boot(): Promise<Temple> {
   let existingPlatformOn = params.get('existingPlatform') === '1';
   let existingPlatform: ExistingPlatformController | undefined;
   let playthroughCtrl: PlaythroughController | undefined;
+  let playthroughWorld: PlaythroughWorld | undefined;
   let jerusalemCity: JerusalemCityController | undefined;
 
   // Surrounding Ancient Jerusalem city quarters + GPU-animated circling doves (lazy-loaded, excluded from GLB export).
@@ -1112,46 +1120,164 @@ async function boot(): Promise<Temple> {
     }
   };
 
-  /** Launch a lazy-loaded interactive mini playthrough ("Walk in Their Footsteps"). */
-  const startPlaythrough = (id: PlaythroughMenuId): void => {
+  const standAt = (xAmos: number, zAmos: number): [number, number, number] => {
+    const p = film.standPoint(xAmos, zAmos);
+    return [p[0], p[1], p[2]];
+  };
+
+  const syncPlaythroughFrame = (dt: number): void => {
+    if (!playthroughCtrl?.active || !playthroughWorld) return;
+    const walker = film.getWalkerState();
+    playthroughWorld.update(film.elapsed, dt, walker, standAt);
+    playthroughCtrl.updateProximity({
+      feetAmos: walker.feetAmos,
+      yaw: walker.yaw,
+      autoWalking: walker.autoWalking,
+      nearest: playthroughWorld.nearestInteractable(walker.feetAmos),
+      stationPos: playthroughWorld.getActiveStationPos(),
+    });
+  };
+
+  /** Launch a lazy-loaded interactive living-world mini playthrough ("Walk in Their Footsteps"). */
+  const startPlaythrough = (id: PlaythroughMenuId, eraOverride?: TempleEraId): void => {
     const run = async (): Promise<void> => {
-      if (!playthroughCtrl) {
-        const { createPlaythroughOverlay } = await import('./ui/playthroughOverlay');
-        playthroughCtrl = createPlaythroughOverlay(ui, {
-          applyStep(spec, step) {
-            if (today === 'present_only') setPresentDay('off');
-            if (era !== spec.era) setEra(spec.era, false);
-            if (spec.existingPlatform) {
-              existingPlatformOn = true;
-              syncExistingPlatform(true);
-              syncMountMode();
-            }
-            if (step.sequence) {
-              startSequence(step.sequence.id, step.sequence.stage, false, step.lighting);
-            } else {
+      if (!playthroughCtrl || !playthroughWorld) {
+        const [{ createPlaythroughOverlay }, { createPlaythroughWorld }] = await Promise.all([
+          import('./ui/playthroughOverlay'),
+          import('./builders/playthroughWorld'),
+        ]);
+        if (!playthroughWorld) {
+          playthroughWorld = createPlaythroughWorld();
+          engine.scene.add(playthroughWorld.group);
+        }
+        if (!playthroughCtrl) {
+          playthroughCtrl = createPlaythroughOverlay(ui, {
+            applyScene({ spec, step, era: chosenEra, mode, layout, worldState, repositionWalker }) {
+              if (today === 'present_only') setPresentDay('off');
+              if (era !== chosenEra) setEra(chosenEra, false);
+              if (spec.existingPlatform && chosenEra === 'bayis_shlishi') {
+                existingPlatformOn = true;
+                syncExistingPlatform(true);
+                syncMountMode();
+              }
+              if (step.sequence) {
+                startSequence(step.sequence.id, step.sequence.stage, false, step.lighting);
+              } else {
+                leaveSequence();
+              }
+              film.pause();
+              film.setLighting(step.lighting);
+              playthroughWorld?.sync(worldState, standAt);
+              if (mode === 'story') {
+                film.setWalking(false);
+                film.flyTo(meters(layout.storyCamera.pos), meters(layout.storyCamera.target), layout.storyCamera.fov);
+              } else if (repositionWalker || !film.walking) {
+                film.placeWalker(layout.spawnAmos[0], layout.spawnAmos[1], layout.stationAmos, {
+                  instant: true,
+                  perspective: mode,
+                });
+              } else {
+                film.setWalkPerspective(mode);
+              }
+              syncPlaythroughFrame(0);
+              hud.sync();
+            },
+            setWalkPerspective(perspective) {
+              film.setWalkPerspective(perspective);
+              syncPlaythroughFrame(0);
+              hud.sync();
+            },
+            startAutoWalk(waypoints, stopRadius, onArrive) {
+              film.autoWalkTo(waypoints, stopRadius, onArrive);
+            },
+            cancelAutoWalk() {
+              film.cancelAutoWalk();
+            },
+            openSource(sourceId) {
+              hud.openSource(sourceId);
+            },
+            onExit() {
+              playthroughWorld?.clear();
+              film.cancelAutoWalk();
               leaveSequence();
-            }
-            film.pause();
-            film.setLighting(step.lighting);
-            film.flyTo(meters(step.camera.pos), meters(step.camera.target), step.camera.fov);
-            hud.sync();
-          },
-          openSource(sourceId) {
-            hud.openSource(sourceId);
-          },
-          onExit() {
-            leaveSequence();
-            hud.sync();
-          },
-        }, lang);
+              hud.sync();
+            },
+          }, lang);
+        }
       }
-      playthroughCtrl.start(id);
+      playthroughCtrl.start(id, eraOverride);
     };
     const task = run().catch((error: unknown) => {
       console.error(error);
     }).finally(() => pending.delete(task));
     pending.add(task);
   };
+
+  // Interactive 3D clicking & hover on playthrough NPCs, animals & click-to-walk ground in Overhead mode
+  {
+    const ptCanvas = engine.renderer.domElement;
+    const ptRay = new THREE.Raycaster();
+    const ptNdc = new THREE.Vector2();
+    const ptPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const ptHit = new THREE.Vector3();
+    let ptDown: { id: number; x: number; y: number } | null = null;
+
+    const toNdc = (ev: PointerEvent): [number, number] => {
+      const box = ptCanvas.getBoundingClientRect();
+      return [((ev.clientX - box.left) / box.width) * 2 - 1, 1 - ((ev.clientY - box.top) / box.height) * 2];
+    };
+
+    ptCanvas.addEventListener('pointerdown', (ev) => {
+      if (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story' || ev.button !== 0) {
+        ptDown = null;
+        return;
+      }
+      ptDown = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+    });
+    ptCanvas.addEventListener('pointermove', (ev) => {
+      if (!playthroughCtrl?.active || !playthroughWorld || playthroughCtrl.currentMode === 'story') return;
+      if (ev.buttons !== 0) return;
+      const [nx, ny] = toNdc(ev);
+      const hit = playthroughWorld.pickInteractable(nx, ny, engine.camera);
+      playthroughWorld.setHovered(hit?.id ?? null);
+      ptCanvas.style.cursor = hit ? 'pointer' : '';
+    });
+    ptCanvas.addEventListener('pointerup', (ev) => {
+      if (!ptDown || ev.pointerId !== ptDown.id) return;
+      const moved = Math.hypot(ev.clientX - ptDown.x, ev.clientY - ptDown.y);
+      ptDown = null;
+      if (moved > 8 || !playthroughCtrl?.active || !playthroughWorld || playthroughCtrl.currentMode === 'story') return;
+      const [nx, ny] = toNdc(ev);
+      const hit = playthroughWorld.pickInteractable(nx, ny, engine.camera);
+      const walker = film.getWalkerState();
+      if (hit) {
+        const dist = Math.hypot(hit.posAmos[0] - walker.feetAmos[0], hit.posAmos[2] - walker.feetAmos[2]);
+        if (dist <= hit.interactRadius + 2.5) {
+          playthroughCtrl.interact(hit);
+        } else {
+          film.autoWalkTo([[hit.posAmos[0], hit.posAmos[2]]], Math.min(4.2, hit.interactRadius * 0.65), () => {
+            playthroughCtrl?.interact(hit);
+          });
+        }
+        return;
+      }
+      // In Overhead mode, clicking open ground smoothly walks the player right there!
+      if (playthroughCtrl.currentMode === 'overhead' && !playthroughCtrl.dialogueOpen) {
+        ptNdc.set(nx, ny);
+        ptRay.setFromCamera(ptNdc, engine.camera);
+        ptPlane.constant = -walker.feetAmos[1] * AMAH;
+        if (ptRay.ray.intersectPlane(ptPlane, ptHit)) {
+          const gx = ptHit.x / AMAH;
+          const gz = ptHit.z / AMAH;
+          if (Math.hypot(gx - walker.feetAmos[0], gz - walker.feetAmos[2]) < 140) {
+            const spot = standAt(gx, gz);
+            playthroughWorld.triggerWalkRipple(spot);
+            film.autoWalkTo([[spot[0], spot[2]]], 1.8);
+          }
+        }
+      }
+    });
+  }
 
   /** Show what happens at this hour. */
   const goLive = (): void => {
@@ -1298,6 +1424,7 @@ async function boot(): Promise<Temple> {
     if (film.mode === 'cinematic') exitSequence();
     engine.update(0, film.elapsed);
     animateFestival(film.elapsed);
+    syncPlaythroughFrame(0);
     hud.sync();
     engine.camera.getWorldDirection(ahead);
     hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
@@ -1442,7 +1569,7 @@ async function boot(): Promise<Temple> {
   const inspector = new SceneInspector({
     canvas: engine.renderer.domElement,
     picker,
-    active: () => !vr?.isPresenting && hud.mode === 'full' && !film.flying && exporting === null,
+    active: () => !vr?.isPresenting && hud.mode === 'full' && !film.flying && exporting === null && (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story'),
     hover: (id, x, y) => hud.showTip(id ? SOURCE_MAP[id]! : null, x, y),
     open: (id) => {
       film.pause();
@@ -1556,6 +1683,7 @@ async function boot(): Promise<Temple> {
       } else {
         film.update(dt);
         advanceSequence(dt);
+        syncPlaythroughFrame(dt);
         if (now - checked > 5000) {
           checked = now;
           followClock();
@@ -1634,9 +1762,21 @@ async function boot(): Promise<Temple> {
       playAweMoment(id);
       return settleScene();
     },
-    startPlaythrough(id) {
-      startPlaythrough(id);
+    startPlaythrough(id, eraOverride) {
+      startPlaythrough(id, eraOverride);
       return settleScene();
+    },
+    setPlaythroughMode(mode) {
+      playthroughCtrl?.setMode(mode);
+      settle();
+    },
+    setPlaythroughEra(nextEra) {
+      playthroughCtrl?.setEra(nextEra);
+      return settleScene();
+    },
+    interactPlaythrough() {
+      playthroughCtrl?.interact();
+      settle();
     },
     setShittah(options) {
       setShittah(typeof options === 'string' ? readShittah(options) : options);
@@ -1706,7 +1846,10 @@ window.__TEMPLE_APP__ = {
   setScaleReference: (on) => built().setScaleReference(on),
   setExistingPlatform: (on) => built().setExistingPlatform(on),
   playAweMoment: (id) => built().playAweMoment(id),
-  startPlaythrough: (id) => built().startPlaythrough(id),
+  startPlaythrough: (id, era) => built().startPlaythrough(id, era),
+  setPlaythroughMode: (mode) => built().setPlaythroughMode(mode),
+  setPlaythroughEra: (era) => built().setPlaythroughEra(era),
+  interactPlaythrough: () => built().interactPlaythrough(),
   setShittah: (options) => built().setShittah(options),
   startSequence: (id, stageIndex) => built().startSequence(id, stageIndex),
   exitSequence: () => built().exitSequence(),

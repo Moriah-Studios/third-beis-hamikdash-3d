@@ -1,0 +1,958 @@
+/**
+ * Interactive 3D World Layout, Era Relevance, Halachic/Period Dress & NPCs for Playthroughs.
+ *
+ * Lazy-loaded strictly on demand alongside `playthroughs.ts` and `playthroughWorld.ts`
+ * so zero bytes are added to initial startup.
+ *
+ * Every `he` string is 100% pure Hebrew (zero Latin letters).
+ */
+import type { Vec3 } from './dimensions';
+import type { TempleEraId } from './eras';
+import { HERODIAN_AMOS } from './herodianMount';
+import { PILGRIM_EYE } from './grandeur';
+import type { BilingualText, PlaythroughId } from './playthroughs';
+
+export type PlayerRole = 'pilgrim' | 'kohen' | 'kohen_gadol';
+
+export type PlayerPropId =
+  | 'lamb'
+  | 'seal'
+  | 'bikkurim_basket'
+  | 'machtah'
+  | 'ketores_bazach'
+  | 'shiloach_flask'
+  | 'bigdei_lavan';
+
+export type StationActorKind =
+  | 'shepherd_pen'
+  | 'chuldah_gatekeeper'
+  | 'chosamos_treasurer'
+  | 'azarah_kohen'
+  | 'chaburah_elder'
+  | 'kiyor_basin'
+  | 'payis_memuneh'
+  | 'gate_watch_kohen'
+  | 'ketores_altar'
+  | 'ulam_birkas'
+  | 'bikkurim_stand'
+  | 'gilded_ox_artisan'
+  | 'bikkurim_nikanor'
+  | 'bikkurim_kohen'
+  | 'yk_segan_goats'
+  | 'yk_lavan_screen'
+  | 'yk_devir_stone'
+  | 'yk_crimson_wool'
+  | 'shiloach_spring'
+  | 'water_gate_trumpets'
+  | 'nisuch_sefalim'
+  | 'torch_dancer';
+
+export type BystanderKind = 'pilgrim' | 'kohen' | 'levi' | 'artisan' | 'tablet';
+
+export interface PlaythroughMeta {
+  readonly role: PlayerRole;
+  readonly defaultEra: TempleEraId;
+  /** Strictly the eras where this mitzvah / storyline historically & halachically applies. */
+  readonly availableEras: readonly TempleEraId[];
+}
+
+export interface StepInteractionMeta {
+  readonly actorKind: StationActorKind;
+  readonly actorName: BilingualText;
+  readonly actionVerb: BilingualText;
+  readonly greeting: BilingualText;
+  readonly grantProp?: PlayerPropId;
+}
+
+export interface StepWorldLayout {
+  /** Walkable starting point in amos (used for step 0 and when switching eras/modes). */
+  readonly spawnAmos: readonly [number, number];
+  /** Walkable point in amos where the interactive NPC or sacred object stands. */
+  readonly stationAmos: readonly [number, number];
+  /** Intermediate walkable waypoints (amos) guiding Auto-Walk cleanly through gates & steps. */
+  readonly autoWalkVia: readonly (readonly [number, number])[];
+  /** Distance in amos within which the player can interact directly. */
+  readonly interactRadius: number;
+  /** Optional fallback Story-mode camera adapted to the chosen era. */
+  readonly storyCamera: { readonly pos: Vec3; readonly target: Vec3; readonly fov: number };
+}
+
+export interface JourneyBystander {
+  readonly id: string;
+  readonly kind: BystanderKind;
+  readonly name: BilingualText;
+  readonly role: BilingualText;
+  readonly posAmos: readonly [number, number];
+  readonly facingYaw?: number;
+  readonly speech: BilingualText;
+  readonly citation: BilingualText;
+  readonly sourceId?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Era Relevance & Period / Halachic Attire
+// ---------------------------------------------------------------------------
+
+export const PLAYTHROUGH_META: Record<PlaythroughId, PlaythroughMeta> = {
+  oleh_regel_pesach: {
+    role: 'pilgrim',
+    defaultEra: 'bayis_sheni',
+    // Pesach was brought in the Sinai Wilderness (Bamidbar 9), Shiloh, First Temple (Chizkiyahu/Yoshiyahu),
+    // Ezra's Return (Ezra 6), Herodian Second Temple, and the Future Third Temple (Yechezkel 45).
+    availableEras: ['bayis_sheni', 'bayis_shlishi', 'bayis_rishon', 'bayis_sheni_ezra', 'shiloh', 'mishkan'],
+  },
+  kohen_morning_payis: {
+    role: 'kohen',
+    defaultEra: 'bayis_shlishi',
+    // Daily Tamid, Kiyor, Terumas HaDeshen, Ketores & Birkas Kohanim belong to every Sanctuary era.
+    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+  },
+  bikkurim_shavuos: {
+    role: 'pilgrim',
+    defaultEra: 'bayis_sheni',
+    // Halachah (Bikkurim 1:1, Devarim 26:1): Bikkurim applies only after entering Eretz Yisrael — excludes Sinai Mishkan!
+    availableEras: ['bayis_sheni', 'bayis_shlishi', 'bayis_rishon', 'bayis_sheni_ezra', 'shiloh'],
+  },
+  yom_kippur_kohen_gadol: {
+    role: 'kohen_gadol',
+    defaultEra: 'bayis_shlishi',
+    // Yom Kippur Avodah (Vayikra 16) applies across all six Sanctuary eras.
+    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+  },
+  sukkos_simchas_beis_hashoevah: {
+    role: 'pilgrim',
+    defaultEra: 'bayis_sheni',
+    // Drawing water from the Shiloach spring in Jerusalem & Sha'ar HaMayim belong to the four Jerusalem Temple eras.
+    availableEras: ['bayis_sheni', 'bayis_shlishi', 'bayis_rishon', 'bayis_sheni_ezra'],
+  },
+};
+
+export const ERA_SHORT_LABELS: Record<TempleEraId, BilingualText> = {
+  mishkan: { en: 'Mishkan (Sinai)', he: 'המשכן במדבר' },
+  shiloh: { en: 'Mishkan Shiloh', he: 'משכן שילה' },
+  bayis_rishon: { en: 'First Temple', he: 'בית ראשון' },
+  bayis_sheni_ezra: { en: 'Second Temple (Ezra)', he: 'בית שני — עזרא' },
+  bayis_sheni: { en: 'Second Temple (Herod)', he: 'בית שני — הורדוס' },
+  bayis_shlishi: { en: 'Third Temple', he: 'בית שלישי' },
+};
+
+/** Halachic or period-appropriate attire note shown in the playthrough HUD. */
+export function getDressNote(role: PlayerRole, era: TempleEraId, inBigdeiLavan = false): BilingualText {
+  if (role === 'kohen') {
+    return {
+      en: 'Attire (Halachah): 4 white linen Bigdei Kehunah — Kesones, Michnasayim, Avnet, Migba’as, barefoot',
+      he: 'לבוש כהלכה: ארבעה בגדי לבן — כתונת, מכנסיים, אבנט ומגבעת, יחף בעבודה',
+    };
+  }
+  if (role === 'kohen_gadol') {
+    if (inBigdeiLavan) {
+      return {
+        en: 'Attire (Halachah): 4 pure white Bigdei Lavan for Kodesh HaKodashim (zero gold), barefoot',
+        he: 'לבוש כהלכה: ארבעה בגדי לבן טהורים לפני ולפנים (ללא זהב), יחף בעבודה',
+      };
+    }
+    return {
+      en: 'Attire (Halachah): 8 Bigdei Zahav — blue Me’il with bells, Ephod, 12-gem Choshen, golden Tzitz, barefoot',
+      he: 'לבוש כהלכה: שמונה בגדי זהב — מעיל תכלת ופעמונים, אפוד, חושן המשפט וציץ הזהב, יחף',
+    };
+  }
+  // Civilian / Pilgrim attire: period-appropriate + halachic barefoot reverence & tzitzis
+  switch (era) {
+    case 'mishkan':
+      return {
+        en: 'Period Attire (Sinai): Woven desert linen Simlah with tekheles tzitzis & headcloth, barefoot in court',
+        he: 'לבוש התקופה (המדבר): שמלת פשתן ארוגה עם ציציות תכלת וכיסוי ראש, יחף בחצר',
+      };
+    case 'shiloh':
+      return {
+        en: 'Period Attire (Shiloh): Homespun hill-country wool tunic & fringed mantle, barefoot in the sanctuary',
+        he: 'לבוש התקופה (שילה): כתונת צמר הרי אפרים וטלית מצויצת, יחף במקדש',
+      };
+    case 'bayis_rishon':
+      return {
+        en: 'Period Attire (First Temple): Dyed Judean Ketonet, fringed Tallit & Tzanif wrap, barefoot on the Mount',
+        he: 'לבוש התקופה (בית ראשון): כתונת יהודה צבועה, טלית עם ציצית וצניף, יחף בהר הבית',
+      };
+    case 'bayis_sheni_ezra':
+      return {
+        en: 'Period Attire (Ezra): Persian-era belted Chaluk, striped Glima cloak & Sudar, barefoot on Har HaBayis',
+        he: 'לבוש התקופה (עזרא): חלוק חגור, גלימה מפוספסת וסודר, יחף בהר הבית',
+      };
+    case 'bayis_sheni':
+      return {
+        en: 'Period Attire (Herodian): Mishnaic Chaluk with woven clavi, white Tallit & Sudar, barefoot (Berachos 9:5)',
+        he: 'לבוש התקופה (בית שני): חלוק וטלית לבנה עם ציצית וסודר, יחף בלא מנעל ופונדא (ברכות ט׳, ה׳)',
+      };
+    case 'bayis_shlishi':
+      return {
+        en: 'Modern Frum Yom Tov Attire: Crisp white shirt, black suit jacket & slacks, black hat/kipah, tzitzis, barefoot on Har HaBayis',
+        he: 'לבוש חרדי בן־זמננו ליום טוב: חולצה לבנה, חליפה וכובע שחור, ציציות גלויות, יחף במורא מקדש',
+      };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Per-Step Interactive NPCs & Actions
+// ---------------------------------------------------------------------------
+
+export const STEP_INTERACTIONS: Record<PlaythroughId, readonly StepInteractionMeta[]> = {
+  oleh_regel_pesach: [
+    {
+      actorKind: 'shepherd_pen',
+      actorName: { en: 'Shepherd of the Flock', he: 'רועה הצאן' },
+      actionVerb: { en: 'Inspect the lambs', he: 'בדוק את הכבשים' },
+      greeting: {
+        en: '“Shalom aleichem, Oleh Regel! Look closely at the flock before you choose your chaburah’s Korban Pesach.”',
+        he: '״שלום עליכם עולה רגל! הבט היטב בצאן לפני שתבחר את קרבן הפסח של חבורתך.״',
+      },
+      grantProp: 'lamb',
+    },
+    {
+      actorKind: 'chuldah_gatekeeper',
+      actorName: { en: 'Gatekeeper at the Entrance', he: 'שוער שער העלייה' },
+      actionVerb: { en: 'Speak with Gatekeeper', he: 'שוחח עם השוער' },
+      greeting: {
+        en: '“Welcome to the ascent of Har HaBayis! Check your feet and belongings before stepping onto holy ground.”',
+        he: '״ברוך הבא במעלה הר הבית! בדוק את רגליך וכליך לפני שתיכנס אל אדמת הקודש.״',
+      },
+    },
+    {
+      actorKind: 'chosamos_treasurer',
+      actorName: { en: 'Yochanan — Officer of Seals', he: 'יוחנן הממונה על החותמות' },
+      actionVerb: { en: 'Acquire Nesachim seal', he: 'רכוש חותם נסכים' },
+      greeting: {
+        en: '“Egel, Zachar, Gedi, or Chotei — state which seal you need for your accompanying festival libations!”',
+        he: '״עגל, זכר, גדי או חוטא — איזה חותם תבקש עבור נסכי החגיגה שלך?״',
+      },
+      grantProp: 'seal',
+    },
+    {
+      actorKind: 'azarah_kohen',
+      actorName: { en: 'Kohen of the Blood-Line', he: 'כהן בשורת המזרקים' },
+      actionVerb: { en: 'Stand with the Kohanim', he: 'הצטרף לשורת הכהנים' },
+      greeting: {
+        en: '“Halleluyah! The gates are closed and our rows of silver and gold mizrakim stretch straight to the Altar!”',
+        he: '״הללויה! השערים ננעלו ושורות מזרקי הכסף והזהב שלנו ערוכות עד המזבח!״',
+      },
+    },
+    {
+      actorKind: 'chaburah_elder',
+      actorName: { en: 'Elder of Your Chaburah', he: 'זקן החבורה שלך' },
+      actionVerb: { en: 'Meet your Chaburah', he: 'פגוש את חבורתך' },
+      greeting: {
+        en: '“Baruch Hashem, our Korban Pesach is ready! Come — tell the younger members how we prepare it tonight.”',
+        he: '״ברוך ה׳, קרבן הפסח בידינו! בוא ואמור לבני החבורה כיצד נכין אותו הלילה.״',
+      },
+    },
+  ],
+  kohen_morning_payis: [
+    {
+      actorKind: 'kiyor_basin',
+      actorName: { en: 'The Copper Kiyor', he: 'כיור הנחושת' },
+      actionVerb: { en: 'Sanctify hands & feet', he: 'קדש ידיים ורגליים' },
+      greeting: {
+        en: 'Cool water glints in the copper spouts raised by Ben Katin’s wheel. Stand barefoot to sanctify before Avodah.',
+        he: 'מים צוננים נוצצים בדדי הכיור שהועלה במוכני של בן קטין. עמוד יחף וקדש לפני העבודה.',
+      },
+    },
+    {
+      actorKind: 'payis_memuneh',
+      actorName: { en: 'The Memuneh (Officer of Lots)', he: 'הממונה על הפיסות' },
+      actionVerb: { en: 'Join the Payis circle', he: 'הצטרף למעגל הפיס' },
+      greeting: {
+        en: '“Brothers, form the circle for Terumas HaDeshen! Watch my hand and prepare your count!”',
+        he: '״אחיי הכהנים, עמדו במעגל לתרומת הדשן! הביטו בידי והתכוננו למניין!״',
+      },
+      grantProp: 'machtah',
+    },
+    {
+      actorKind: 'gate_watch_kohen',
+      actorName: { en: 'Watchman of the Great Gate', he: 'שומר השער הגדול' },
+      actionVerb: { en: 'Check the dawn signal', he: 'קבל את אות השחר' },
+      greeting: {
+        en: '“Barkai! The eastern sky shines all the way to Chevron! Listen closely for the signal to the shochet.”',
+        he: '״ברקאי! האיר פני כל המזרח עד שבחברון! הקשב לאות המדויק לשוחט.״',
+      },
+    },
+    {
+      actorKind: 'ketores_altar',
+      actorName: { en: 'Golden Altar of Incense', he: 'מזבח הזהב לקטורת' },
+      actionVerb: { en: 'Offer the Ketores', he: 'הקטר את הקטורת' },
+      greeting: {
+        en: 'Glowing coals shimmer upon the golden Mizbeach HaZahav in hushed silence. Your golden bazach brims with eleven spices.',
+        he: 'גחלים לוחשות על מזבח הזהב בדממת קודש. בידך בזך הזהב המלא באחד עשר סממני הקטורת.',
+      },
+      grantProp: 'ketores_bazach',
+    },
+    {
+      actorKind: 'ulam_birkas',
+      actorName: { en: 'Brother Kohanim on the Steps', he: 'אחיך הכהנים על המעלות' },
+      actionVerb: { en: 'Recite Birkas Kohanim', he: 'שא כפיך לברכת כהנים' },
+      greeting: {
+        en: '“Stand beside us facing the congregation, brother — it is time to bless the Nation of Israel!”',
+        he: '״עמוד לצידנו מול הקהל, אחינו — הגיעה השעה לברך את עם ישראל!״',
+      },
+    },
+  ],
+  bikkurim_shavuos: [
+    {
+      actorKind: 'bikkurim_stand',
+      actorName: { en: 'Orchard Basket Stand', he: 'דוכן סלי הביכורים' },
+      actionVerb: { en: 'Pack your Bikkurim basket', he: 'סדר את טנא הביכורים' },
+      greeting: {
+        en: 'Freshly ripened first fruits of Eretz Yisrael lie ready before you. Choose only what the Torah commands for Bikkurim.',
+        he: 'פירות הביכורים של ארץ ישראל פרוסים לפניך. בחר רק את המינים שנצטווינו עליהם בתורה.',
+      },
+      grantProp: 'bikkurim_basket',
+    },
+    {
+      actorKind: 'gilded_ox_artisan',
+      actorName: { en: 'Jerusalem Artisan & Gilded Ox', he: 'אומן ירושלמי והשור המוזהב' },
+      actionVerb: { en: 'Greet the artisan', he: 'שוחח עם האומן' },
+      greeting: {
+        en: 'The flute plays ahead of the gilded-horn ox crowned with olive leaves as the Jerusalem craftsmen notice your procession!',
+        he: 'החליל מכה לפני השור שקרניו מצופות זהב ועטרת זית בראשו, ובעלי האומנויות מביטים בתהלוכה!',
+      },
+    },
+    {
+      actorKind: 'bikkurim_nikanor',
+      actorName: { en: 'Entrance to the Azarah', he: 'שער הכניסה לעזרה' },
+      actionVerb: { en: 'Step onto Har HaBayis', he: 'עלה אל העזרה עם הטנא' },
+      greeting: {
+        en: '“Here begins the inner ascent! Decide how your basket will be carried before the singing Leviim.”',
+        he: '״כאן מתחילה העלייה אל הפנים! החלט מי יישא את סל הביכורים לפני שירת הלוויים.״',
+      },
+    },
+    {
+      actorKind: 'bikkurim_kohen',
+      actorName: { en: 'Kohen at the Southwest Horn', he: 'כהן בקרן המזבח' },
+      actionVerb: { en: 'Wave & recite Arami Oved Avi', he: 'הנף וקרא מקרא ביכורים' },
+      greeting: {
+        en: '“Hold the rim of your basket while I place my hands beneath yours — now wave it before Hashem!”',
+        he: '״אחוז בשפת הטנא בעוד אני מניח ידיי תחת ידיך — ונניף יחד לפני ה׳!״',
+      },
+    },
+  ],
+  yom_kippur_kohen_gadol: [
+    {
+      actorKind: 'yk_segan_goats',
+      actorName: { en: 'The Segan & Two Identical Goats', he: 'הסגן ושני השעירים' },
+      actionVerb: { en: 'Draw the golden Goralos', he: 'הטל את הגורלות בקלפי' },
+      greeting: {
+        en: '“My master Kohen Gadol, the wooden Kalpi and both goats stand ready to your right and left.”',
+        he: '״אישי כהן גדול, הקלפי ושני השעירים השווים עומדים לימינך ולשמאלך.״',
+      },
+    },
+    {
+      actorKind: 'yk_lavan_screen',
+      actorName: { en: 'Linen Immersion Screen', he: 'סדין הבוץ לטבילה' },
+      actionVerb: { en: 'Change into Bigdei Lavan', he: 'לבש בגדי לבן' },
+      greeting: {
+        en: 'The Kohanim hold up the pure white linen screen as you prepare to remove your eight Bigdei Zahav.',
+        he: 'הכהנים פורסים את סדין הבוץ הלבן בעודך פושט את שמונת בגדי הזהב.',
+      },
+      grantProp: 'bigdei_lavan',
+    },
+    {
+      actorKind: 'yk_devir_stone',
+      actorName: { en: 'Inside Kodesh HaKodashim', he: 'לפני ולפנים — קודש הקודשים' },
+      actionVerb: { en: 'Offer the Yom Kippur Ketores', he: 'הקטר קטורת לפני ולפנים' },
+      greeting: {
+        en: 'Utter awe fills the Holy of Holies. Fragrant incense billows upward as all Israel waits breathlessly outside.',
+        he: 'יראת רוממות ממלאת את קודש הקודשים. ענן הקטורת עולה בעוד כל ישראל ממתינים בחוץ בדממה.',
+      },
+    },
+    {
+      actorKind: 'yk_crimson_wool',
+      actorName: { en: 'Crimson Wool at the Ulam', he: 'לשון של זהורית בפתח האולם' },
+      actionVerb: { en: 'Behold the crimson thread', he: 'הבט בלשון הזהורית' },
+      greeting: {
+        en: 'A hush sweeps the packed Azarah as every eye lifts toward the crimson strip tied at the towering doorway!',
+        he: 'דממת התרגשות אופפת את העזרה כשכל העיניים נשואות אל לשון הזהורית שבפתח האולם!',
+      },
+    },
+  ],
+  sukkos_simchas_beis_hashoevah: [
+    {
+      actorKind: 'shiloach_spring',
+      actorName: { en: 'Water-Drawing Kohen at Shiloach', he: 'הכהן השואב במעיין השילוח' },
+      actionVerb: { en: 'Fill the golden flask', he: 'מלא את צלוחית הזהב' },
+      greeting: {
+        en: '“Chag Sameach! Hear the joyful crowd singing as we dip the golden tzelochis into the living Shiloach spring!”',
+        he: '״חג שמח! שמע את שירת ההמונים כשאנו טובלים את צלוחית הזהב במי מעיין השילוח החיים!״',
+      },
+      grantProp: 'shiloach_flask',
+    },
+    {
+      actorKind: 'water_gate_trumpets',
+      actorName: { en: 'Trumpeters of Sha’ar HaMayim', he: 'תוקעי החצוצרות בשער המים' },
+      actionVerb: { en: 'Enter Sha’ar HaMayim', he: 'היכנס בשער המים' },
+      greeting: {
+        en: '“Tekiah — Teruah — Tekiah! Welcome with the living spring water at Sha’ar HaMayim!”',
+        he: '״תקיעה — תרועה — תקיעה! ברוך הבא עם המים החיים בשער המים!״',
+      },
+    },
+    {
+      actorKind: 'nisuch_sefalim',
+      actorName: { en: 'Silver Sefalim on the Mizbeach', he: 'ספלי הכסף בראש המזבח' },
+      actionVerb: { en: 'Pour Nisuch HaMayim', he: 'נסך את המים בספל הכסף' },
+      greeting: {
+        en: 'Standing atop the towering Altar at the southwest corner, two gleaming silver bowls await the water and wine!',
+        he: 'בראש המזבח בקרן דרומית־מערבית ממתינים שני ספלי הכסף לניסוך המים והיין!',
+      },
+    },
+    {
+      actorKind: 'torch_dancer',
+      actorName: { en: 'Chasidim & 50-Amah Golden Lamps', he: 'חסידים ואנשי מעשה תחת המנורות' },
+      actionVerb: { en: 'Join the Torch Dance', he: 'הצטרף לשמחת בית השואבה' },
+      greeting: {
+        en: '“Come dance beneath the four 50-amah golden lampstands! All Jerusalem shines like midday!”',
+        he: '״בוא ורקוד תחת ארבע המנורות בנות חמישים האמה! כל חצר בירושלים מאירה כאור היום!״',
+      },
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Era-Adapted Walkable Coordinates (verified against WalkGround in flythrough.ts)
+// ---------------------------------------------------------------------------
+
+const DG = HERODIAN_AMOS.doubleGate; // Approx [-99, 491]
+
+function camAt(sx: number, sz: number, tx: number, tz: number, floorY: number, fov = 58): { pos: Vec3; target: Vec3; fov: number } {
+  return {
+    pos: [sx, floorY + PILGRIM_EYE, sz],
+    target: [tx, floorY + 2.8, tz],
+    fov,
+  };
+}
+
+export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: TempleEraId): StepWorldLayout {
+  // --- 1. OLEH REGEL ON EREV PESACH (5 steps) ---
+  if (id === 'oleh_regel_pesach') {
+    if (era === 'mishkan' || era === 'shiloh') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [-10, 14], stationAmos: [-20, 8], autoWalkVia: [[-20, 8]], interactRadius: 9, storyCamera: camAt(-10, 14, -20, 8, 0.04) },
+        { spawnAmos: [-20, 8], stationAmos: [-35, 0], autoWalkVia: [[-35, 0]], interactRadius: 9, storyCamera: camAt(-24, 2, -39, 0, 0.04) },
+        { spawnAmos: [-35, 0], stationAmos: [-46, 8], autoWalkVia: [[-39, 0], [-46, 8]], interactRadius: 9, storyCamera: camAt(-38, 6, -46, 8, 0.04) },
+        { spawnAmos: [-46, 8], stationAmos: [-52, -8], autoWalkVia: [[-48, -4], [-52, -8]], interactRadius: 10, storyCamera: camAt(-44, -8, -59, 0, 0.04) },
+        { spawnAmos: [-52, -8], stationAmos: [-32, -8], autoWalkVia: [[-39, 0], [-32, -8]], interactRadius: 10, storyCamera: camAt(-40, -6, -32, -8, 0.04) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_rishon') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [122, 16], stationAmos: [108, 10], autoWalkVia: [[108, 10]], interactRadius: 10, storyCamera: camAt(122, 16, 108, 10, 0) },
+        { spawnAmos: [108, 10], stationAmos: [92, 0], autoWalkVia: [[92, 0]], interactRadius: 10, storyCamera: camAt(104, 4, 85, 0, 0) },
+        { spawnAmos: [92, 0], stationAmos: [54, 14], autoWalkVia: [[85, 0], [54, 14]], interactRadius: 11, storyCamera: camAt(68, 12, 54, 14, 0) },
+        { spawnAmos: [54, 14], stationAmos: [8, 14], autoWalkVia: [[32, 0], [20, 0], [8, 14]], interactRadius: 11, storyCamera: camAt(18, 14, -13, 0, 0) },
+        { spawnAmos: [8, 14], stationAmos: [60, -18], autoWalkVia: [[25, 0], [60, -18]], interactRadius: 11, storyCamera: camAt(44, -12, 60, -18, 0) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_sheni_ezra') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [222, 16], stationAmos: [204, 10], autoWalkVia: [[204, 10]], interactRadius: 10, storyCamera: camAt(222, 16, 204, 10, 0.04) },
+        { spawnAmos: [204, 10], stationAmos: [176, 0], autoWalkVia: [[176, 0]], interactRadius: 10, storyCamera: camAt(190, 4, 166, 0, 0.04) },
+        { spawnAmos: [176, 0], stationAmos: [110, 14], autoWalkVia: [[164, 0], [110, 14]], interactRadius: 11, storyCamera: camAt(130, 10, 110, 14, 6) },
+        { spawnAmos: [110, 14], stationAmos: [8, 16], autoWalkVia: [[40, 0], [24, 0], [8, 16]], interactRadius: 11, storyCamera: camAt(18, 16, -13, 0, 16) },
+        { spawnAmos: [8, 16], stationAmos: [120, -18], autoWalkVia: [[26, 0], [120, -18]], interactRadius: 11, storyCamera: camAt(95, -14, 120, -18, 6) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_shlishi') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [264, 14], stationAmos: [256, 8], autoWalkVia: [[256, 8]], interactRadius: 12, storyCamera: camAt(264, 14, 256, 8, -3.5) },
+        { spawnAmos: [246, 6], stationAmos: [220, 0], autoWalkVia: [[228, 0], [220, 0]], interactRadius: 10, storyCamera: camAt(236, 4, 210, 0, 0) },
+        { spawnAmos: [220, 0], stationAmos: [152, 16], autoWalkVia: [[195, 0], [152, 16]], interactRadius: 11, storyCamera: camAt(172, 12, 152, 16, 0) },
+        { spawnAmos: [152, 16], stationAmos: [26, 18], autoWalkVia: [[110, 0], [60, 0], [26, 18]], interactRadius: 12, storyCamera: camAt(40, 20, 0, 0, 4) },
+        { spawnAmos: [26, 18], stationAmos: [165, -20], autoWalkVia: [[75, 0], [165, -20]], interactRadius: 12, storyCamera: camAt(140, -16, 165, -20, 0) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    // Default: Herodian bayis_sheni (Southern Steps -> Chuldah -> Herodian Esplanade -> Azarah -> Exit)
+    const steps: StepWorldLayout[] = [
+      {
+        spawnAmos: [DG[0] - 8, DG[1] + 49],
+        stationAmos: [DG[0] - 4, DG[1] + 40],
+        autoWalkVia: [[DG[0] - 4, DG[1] + 40]],
+        interactRadius: 12,
+        storyCamera: { pos: [-112, -48, DG[1] + 58], target: [DG[0] - 4, -42, DG[1] + 40], fov: 58 },
+      },
+      {
+        spawnAmos: [DG[0] - 4, DG[1] + 40],
+        stationAmos: [DG[0], DG[1] + 10],
+        autoWalkVia: [[DG[0], DG[1] + 24], [DG[0], DG[1] + 10]],
+        interactRadius: 10,
+        storyCamera: { pos: [DG[0] - 4, -22, DG[1] + 28], target: [DG[0], -16, DG[1] + 4], fov: 60 },
+      },
+      {
+        spawnAmos: [DG[0], DG[1] - 66],
+        stationAmos: [DG[0] + 14, DG[1] - 96],
+        autoWalkVia: [[DG[0], DG[1] - 12], [DG[0], DG[1] - 58], [DG[0] + 14, DG[1] - 96]],
+        interactRadius: 11,
+        storyCamera: camAt(DG[0] + 8, DG[1] - 72, DG[0] + 14, DG[1] - 96, 0.04),
+      },
+      {
+        spawnAmos: [18, 16],
+        stationAmos: [6, 18],
+        autoWalkVia: [[186, 120], [186, 0], [166, 0], [100, 0], [26, 0], [6, 18]],
+        interactRadius: 12,
+        storyCamera: camAt(20, 18, -13, 0, 16),
+      },
+      {
+        spawnAmos: [6, 18],
+        stationAmos: [120, -18],
+        autoWalkVia: [[26, 0], [80, 0], [120, -18]],
+        interactRadius: 12,
+        storyCamera: camAt(96, -14, 120, -18, 6),
+      },
+    ];
+    return steps[stepIdx] ?? steps[0]!;
+  }
+
+  // --- 2. KOHEN ON WATCH: MORNING PAYIS (5 steps) ---
+  if (id === 'kohen_morning_payis') {
+    if (era === 'mishkan' || era === 'shiloh') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [-72, 10], stationAmos: [-77, 3.5], autoWalkVia: [[-77, 3.5]], interactRadius: 8, storyCamera: camAt(-70, 9, -80, 0, 0.04) },
+        { spawnAmos: [-77, 3.5], stationAmos: [-52, 11], autoWalkVia: [[-66, 10], [-52, 11]], interactRadius: 9, storyCamera: camAt(-46, 12, -59, 0, 0.04) },
+        { spawnAmos: [-52, 11], stationAmos: [-92, 0], autoWalkVia: [[-80, 10], [-92, 0]], interactRadius: 8, storyCamera: camAt(-86, 2, -99, 0, 0.04) },
+        { spawnAmos: [-92, 0], stationAmos: [-111, 0], autoWalkVia: [[-99, 0], [-111, 0]], interactRadius: 7, storyCamera: camAt(-105, 1, -115, 0, 0.04) },
+        { spawnAmos: [-111, 0], stationAmos: [-91, 2], autoWalkVia: [[-99, 0], [-91, 2]], interactRadius: 9, storyCamera: camAt(-94, 2, -65, 0, 0.04) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_rishon') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [-20, 26], stationAmos: [-27, 25], autoWalkVia: [[-27, 25]], interactRadius: 10, storyCamera: camAt(-18, 28, -32, 32, 0.06) },
+        { spawnAmos: [-27, 25], stationAmos: [6, 28], autoWalkVia: [[6, 28]], interactRadius: 10, storyCamera: camAt(16, 30, -13, 0, 0.06) },
+        { spawnAmos: [6, 28], stationAmos: [-50, 0], autoWalkVia: [[-36, 12], [-50, 0]], interactRadius: 10, storyCamera: camAt(-42, 4, -68, 0, 0.06) },
+        { spawnAmos: [-50, 0], stationAmos: [-103, 0], autoWalkVia: [[-68, 0], [-85, 0], [-103, 0]], interactRadius: 8, storyCamera: camAt(-94, 2, -110, 0, 0.08) },
+        { spawnAmos: [-103, 0], stationAmos: [-58, 0], autoWalkVia: [[-70, 0], [-58, 0]], interactRadius: 10, storyCamera: camAt(-60, 0, -10, 0, 0.12) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [-25, 17], stationAmos: [-32, 11], autoWalkVia: [[-32, 11]], interactRadius: 9, storyCamera: camAt(-24, 17, -34.5, 7, 16) },
+        { spawnAmos: [-32, 11], stationAmos: [6, 34], autoWalkVia: [[-20, 24], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 36, -13, 0, 16) },
+        { spawnAmos: [6, 34], stationAmos: [-36, 0], autoWalkVia: [[-28, 12], [-36, 0]], interactRadius: 10, storyCamera: camAt(-28, 4, -52, 0, 16) },
+        { spawnAmos: [-36, 0], stationAmos: [-88, 0], autoWalkVia: [[-45, 0], [-68, 0], [-88, 0]], interactRadius: 8, storyCamera: camAt(-80, 2, -95, 0, 22) },
+        { spawnAmos: [-88, 0], stationAmos: [-46, 0], autoWalkVia: [[-68, 0], [-46, 0]], interactRadius: 10, storyCamera: camAt(-48, 0, 10, 0, 20) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    // Default: bayis_shlishi
+    const steps: StepWorldLayout[] = [
+      { spawnAmos: [-14, 24], stationAmos: [-22, 18], autoWalkVia: [[-22, 18]], interactRadius: 9, storyCamera: camAt(-14, 24, -25, 15, 4) },
+      { spawnAmos: [-22, 18], stationAmos: [24, 30], autoWalkVia: [[14, 30], [24, 30]], interactRadius: 10, storyCamera: camAt(34, 32, 0, 0, 4) },
+      { spawnAmos: [24, 30], stationAmos: [-26, 2], autoWalkVia: [[10, 22], [-26, 2]], interactRadius: 10, storyCamera: camAt(-20, 6, -50, 0, 4) },
+      { spawnAmos: [-26, 2], stationAmos: [-84, 0], autoWalkVia: [[-44, 0], [-66, 0], [-84, 0]], interactRadius: 8, storyCamera: camAt(-76, 2, -94, 0, 12) },
+      { spawnAmos: [-84, 0], stationAmos: [-42, 0], autoWalkVia: [[-64, 0], [-42, 0]], interactRadius: 10, storyCamera: camAt(-42, 0, 20, 0, 10) },
+    ];
+    return steps[stepIdx] ?? steps[0]!;
+  }
+
+  // --- 3. BRINGING BIKKURIM ON SHAVUOS (4 steps) ---
+  if (id === 'bikkurim_shavuos') {
+    if (era === 'shiloh') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [-8, 12], stationAmos: [-18, 6], autoWalkVia: [[-18, 6]], interactRadius: 9, storyCamera: camAt(-8, 12, -18, 6, 0.04) },
+        { spawnAmos: [-18, 6], stationAmos: [-32, 0], autoWalkVia: [[-32, 0]], interactRadius: 9, storyCamera: camAt(-24, 4, -39, 0, 0.04) },
+        { spawnAmos: [-32, 0], stationAmos: [-46, 6], autoWalkVia: [[-39, 0], [-46, 6]], interactRadius: 9, storyCamera: camAt(-39, 4, -59, 0, 0.04) },
+        { spawnAmos: [-46, 6], stationAmos: [-66, 8], autoWalkVia: [[-54, 10], [-66, 8]], interactRadius: 9, storyCamera: camAt(-70, 10, -59, 0, 0.04) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_rishon') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [126, 16], stationAmos: [110, 8], autoWalkVia: [[110, 8]], interactRadius: 10, storyCamera: camAt(126, 16, 110, 8, 0) },
+        { spawnAmos: [110, 8], stationAmos: [72, 10], autoWalkVia: [[85, 0], [72, 10]], interactRadius: 10, storyCamera: camAt(82, 8, 72, 10, 0) },
+        { spawnAmos: [72, 10], stationAmos: [30, 0], autoWalkVia: [[30, 0]], interactRadius: 10, storyCamera: camAt(42, 4, 25, 0, 0) },
+        { spawnAmos: [30, 0], stationAmos: [-27, 14], autoWalkVia: [[20, 0], [-10, 18], [-27, 14]], interactRadius: 11, storyCamera: camAt(-34, 18, -13, 0, 0) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_sheni_ezra') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [224, 16], stationAmos: [204, 8], autoWalkVia: [[204, 8]], interactRadius: 10, storyCamera: camAt(224, 16, 204, 8, 0.04) },
+        { spawnAmos: [204, 8], stationAmos: [140, 10], autoWalkVia: [[164, 0], [140, 10]], interactRadius: 10, storyCamera: camAt(156, 8, 140, 10, 6) },
+        { spawnAmos: [140, 10], stationAmos: [36, 0], autoWalkVia: [[36, 0]], interactRadius: 10, storyCamera: camAt(52, 4, 24, 0, 6) },
+        { spawnAmos: [36, 0], stationAmos: [-32, 16], autoWalkVia: [[22, 0], [-8, 20], [-32, 16]], interactRadius: 11, storyCamera: camAt(-36, 20, -13, 0, 16) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_shlishi') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [262, 12], stationAmos: [246, 4], autoWalkVia: [[246, 4]], interactRadius: 10, storyCamera: camAt(262, 12, 246, 4, -3.5) },
+        { spawnAmos: [246, 4], stationAmos: [174, 12], autoWalkVia: [[224, 0], [174, 12]], interactRadius: 11, storyCamera: camAt(190, 10, 174, 12, 0) },
+        { spawnAmos: [174, 12], stationAmos: [82, 0], autoWalkVia: [[82, 0]], interactRadius: 11, storyCamera: camAt(100, 4, 70, 0, 0) },
+        { spawnAmos: [82, 0], stationAmos: [-22, 18], autoWalkVia: [[60, 0], [10, 22], [-22, 18]], interactRadius: 11, storyCamera: camAt(-28, 22, 0, 0, 4) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    // Default: bayis_sheni
+    const steps: StepWorldLayout[] = [
+      {
+        spawnAmos: [DG[0] - 18, DG[1] + 58],
+        stationAmos: [DG[0] - 8, DG[1] + 44],
+        autoWalkVia: [[DG[0] - 8, DG[1] + 44]],
+        interactRadius: 10,
+        storyCamera: { pos: [DG[0] - 20, -50, DG[1] + 62], target: [DG[0] - 8, -44, DG[1] + 44], fov: 58 },
+      },
+      {
+        spawnAmos: [DG[0] - 8, DG[1] + 44],
+        stationAmos: [DG[0], DG[1] + 18],
+        autoWalkVia: [[DG[0], DG[1] + 30], [DG[0], DG[1] + 18]],
+        interactRadius: 10,
+        storyCamera: { pos: [DG[0] - 6, -32, DG[1] + 34], target: [DG[0], -22, DG[1] + 16], fov: 58 },
+      },
+      {
+        spawnAmos: [66, 8],
+        stationAmos: [38, 0],
+        autoWalkVia: [[DG[0], DG[1] - 58], [186, 100], [186, 0], [164, 0], [38, 0]],
+        interactRadius: 11,
+        storyCamera: camAt(68, 12, 24, 0, 6),
+      },
+      {
+        spawnAmos: [38, 0],
+        stationAmos: [-32, 14],
+        autoWalkVia: [[24, 0], [-4, 22], [-32, 14]],
+        interactRadius: 11,
+        storyCamera: camAt(-34, 18, -13, 0, 16),
+      },
+    ];
+    return steps[stepIdx] ?? steps[0]!;
+  }
+
+  // --- 4. YOM KIPPUR: IN THE KOHEN GADOL'S FOOTSTEPS (4 steps) ---
+  if (id === 'yom_kippur_kohen_gadol') {
+    if (era === 'mishkan' || era === 'shiloh') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [-44, -8], stationAmos: [-50, -10], autoWalkVia: [[-50, -10]], interactRadius: 8, storyCamera: camAt(-44, -8, -55, -10, 0.04) },
+        { spawnAmos: [-50, -10], stationAmos: [-88, 6], autoWalkVia: [[-70, 6], [-88, 6]], interactRadius: 8, storyCamera: camAt(-80, 6, -96, 0, 0.04) },
+        { spawnAmos: [-88, 6], stationAmos: [-121, 0], autoWalkVia: [[-99, 0], [-115, 0], [-121, 0]], interactRadius: 6, storyCamera: camAt(-118, 0, -124, 0, 0.04) },
+        { spawnAmos: [-121, 0], stationAmos: [-92, 0], autoWalkVia: [[-115, 0], [-99, 0], [-92, 0]], interactRadius: 8, storyCamera: camAt(-84, 4, -99, 0, 0.04) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_rishon') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [18, -12], stationAmos: [8, -14], autoWalkVia: [[8, -14]], interactRadius: 10, storyCamera: camAt(18, -12, -10, -8, 0.06) },
+        { spawnAmos: [8, -14], stationAmos: [-44, 6], autoWalkVia: [[-26, -12], [-44, 6]], interactRadius: 10, storyCamera: camAt(-36, 8, -68, 0, 0.06) },
+        { spawnAmos: [-44, 6], stationAmos: [-119, 0], autoWalkVia: [[-66, 0], [-95, 0], [-113, 0], [-119, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 0.08) },
+        { spawnAmos: [-119, 0], stationAmos: [-50, 4], autoWalkVia: [[-113, 0], [-70, 0], [-50, 4]], interactRadius: 10, storyCamera: camAt(-42, 6, -68, 0, 0.06) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+      const steps: StepWorldLayout[] = [
+        { spawnAmos: [18, -14], stationAmos: [8, -18], autoWalkVia: [[8, -18]], interactRadius: 10, storyCamera: camAt(18, -14, -10, -10, 16) },
+        { spawnAmos: [8, -18], stationAmos: [-32, 6], autoWalkVia: [[-22, -10], [-32, 6]], interactRadius: 10, storyCamera: camAt(-24, 6, -52, 0, 16) },
+        { spawnAmos: [-32, 6], stationAmos: [-118, 0], autoWalkVia: [[-45, 0], [-70, 0], [-104, 0], [-113.5, 0], [-118, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 22) },
+        { spawnAmos: [-118, 0], stationAmos: [-34, 4], autoWalkVia: [[-113.5, 0], [-70, 0], [-45, 0], [-34, 4]], interactRadius: 10, storyCamera: camAt(-26, 6, -52, 0, 16) },
+      ];
+      return steps[stepIdx] ?? steps[0]!;
+    }
+    // Default: bayis_shlishi
+    const steps: StepWorldLayout[] = [
+      { spawnAmos: [22, -26], stationAmos: [20, -18], autoWalkVia: [[20, -18]], interactRadius: 12, storyCamera: camAt(26, -28, 20, -18, 4) },
+      { spawnAmos: [24, -18], stationAmos: [-26, 6], autoWalkVia: [[-10, -18], [-26, 6]], interactRadius: 10, storyCamera: camAt(-18, 6, -50, 0, 4) },
+      { spawnAmos: [-26, 6], stationAmos: [-116, 0], autoWalkVia: [[-44, 0], [-68, 0], [-102, 0], [-109, 0], [-116, 0]], interactRadius: 7, storyCamera: camAt(-113, 0, -124, 0, 12) },
+      { spawnAmos: [-116, 0], stationAmos: [-28, 4], autoWalkVia: [[-109, 0], [-68, 0], [-44, 0], [-28, 4]], interactRadius: 10, storyCamera: camAt(-22, 6, -50, 0, 4) },
+    ];
+    return steps[stepIdx] ?? steps[0]!;
+  }
+
+  // --- 5. SUKKOS: WATER DRAWING & TORCH DANCE (4 steps) ---
+  if (era === 'bayis_rishon') {
+    const steps: StepWorldLayout[] = [
+      { spawnAmos: [120, 26], stationAmos: [104, 18], autoWalkVia: [[104, 18]], interactRadius: 10, storyCamera: camAt(120, 26, 104, 18, 0) },
+      { spawnAmos: [104, 18], stationAmos: [20, 26], autoWalkVia: [[85, 0], [25, 0], [20, 26]], interactRadius: 11, storyCamera: camAt(28, 28, -10, 14, 0) },
+      { spawnAmos: [20, 26], stationAmos: [-18, 6], autoWalkVia: [[-13, 38], [-13, 18], [-13, 6], [-18, 6]], interactRadius: 9, storyCamera: camAt(-20, 12, -13, 0, 10) },
+      { spawnAmos: [-18, 6], stationAmos: [54, 14], autoWalkVia: [[-13, 20], [-13, 38], [25, 0], [54, 14]], interactRadius: 12, storyCamera: camAt(68, 20, 40, 0, 0) },
+    ];
+    return steps[stepIdx] ?? steps[0]!;
+  }
+  if (era === 'bayis_shlishi') {
+    const steps: StepWorldLayout[] = [
+      { spawnAmos: [262, 22], stationAmos: [246, 14], autoWalkVia: [[246, 14]], interactRadius: 10, storyCamera: camAt(262, 22, 246, 14, -3.5) },
+      { spawnAmos: [246, 14], stationAmos: [16, 48], autoWalkVia: [[220, 0], [75, 0], [16, 48]], interactRadius: 11, storyCamera: camAt(24, 52, 0, 20, 4) },
+      { spawnAmos: [16, 48], stationAmos: [-8, 10], autoWalkVia: [[0, 46], [0, 24], [0, 10], [-8, 10]], interactRadius: 9, storyCamera: camAt(-14, 14, 0, 0, 14) },
+      { spawnAmos: [-8, 10], stationAmos: [152, 24], autoWalkVia: [[0, 24], [0, 46], [75, 0], [152, 24]], interactRadius: 12, storyCamera: camAt(172, 28, 130, 0, 0) },
+    ];
+    return steps[stepIdx] ?? steps[0]!;
+  }
+  if (era === 'bayis_sheni_ezra') {
+    const steps: StepWorldLayout[] = [
+      { spawnAmos: [224, 24], stationAmos: [204, 14], autoWalkVia: [[204, 14]], interactRadius: 10, storyCamera: camAt(224, 24, 204, 14, 0.04) },
+      { spawnAmos: [204, 14], stationAmos: [8, 48], autoWalkVia: [[164, 0], [26, 0], [8, 48]], interactRadius: 11, storyCamera: camAt(18, 52, -13, 20, 16) },
+      { spawnAmos: [8, 48], stationAmos: [-20, 10], autoWalkVia: [[-13, 46], [-13, 24], [-13, 10], [-20, 10]], interactRadius: 9, storyCamera: camAt(-24, 14, -13, 0, 25) },
+      { spawnAmos: [-20, 10], stationAmos: [106, 22], autoWalkVia: [[-13, 24], [-13, 46], [26, 0], [106, 22]], interactRadius: 12, storyCamera: camAt(126, 26, 76, 0, 6) },
+    ];
+    return steps[stepIdx] ?? steps[0]!;
+  }
+  // Default: bayis_sheni
+  const steps: StepWorldLayout[] = [
+    {
+      spawnAmos: [DG[0] + 18, DG[1] + 54],
+      stationAmos: [DG[0] + 8, DG[1] + 40],
+      autoWalkVia: [[DG[0] + 8, DG[1] + 40]],
+      interactRadius: 10,
+      storyCamera: { pos: [DG[0] + 20, -48, DG[1] + 58], target: [DG[0] + 8, -44, DG[1] + 40], fov: 58 },
+    },
+    {
+      spawnAmos: [12, 50],
+      stationAmos: [-10, 48],
+      autoWalkVia: [[DG[0], DG[1] - 58], [186, 100], [186, 0], [164, 0], [26, 0], [-10, 48]],
+      interactRadius: 11,
+      storyCamera: camAt(12, 52, -13, 20, 16),
+    },
+    {
+      spawnAmos: [-10, 48],
+      stationAmos: [-20, 10],
+      autoWalkVia: [[-13, 46], [-13, 24], [-13, 10], [-20, 10]],
+      interactRadius: 9,
+      storyCamera: camAt(-24, 14, -13, 0, 25),
+    },
+    {
+      spawnAmos: [-20, 10],
+      stationAmos: [106, 24],
+      autoWalkVia: [[-13, 24], [-13, 46], [26, 0], [106, 24]],
+      interactRadius: 12,
+      storyCamera: camAt(124, 28, 76, 0, 6),
+    },
+  ];
+  return steps[stepIdx] ?? steps[0]!;
+}
+
+// ---------------------------------------------------------------------------
+// Ambient Interactive Bystanders & Surroundings (clickable & talkable!)
+// ---------------------------------------------------------------------------
+
+export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): readonly JourneyBystander[] {
+  if (era === 'mishkan' || era === 'shiloh') {
+    return [
+      {
+        id: 'bystander_levi_camp',
+        kind: 'levi',
+        name: { en: 'Levite of Kehas', he: 'לוי מבני קהת' },
+        role: { en: 'Sanctuary Guard', he: 'שומר המשכן' },
+        posAmos: [-33, -10],
+        speech: {
+          en: '“We camp right beside the Courtyard to guard the sacred vessels and lift them on our shoulders whenever the Cloud rises!”',
+          he: '״אנו חונים סביב החצר לשמור את כלי הקודש ולשאתם בכתף בכל עת שיתעלה הענן!״',
+        },
+        citation: { en: 'Bamidbar 3:29–31 · 7:9', he: 'במדבר ג׳, כ״ט–ל״א · ז׳, ט׳' },
+        sourceId: 'aron',
+      },
+      {
+        id: 'bystander_pilgrim_camp',
+        kind: 'pilgrim',
+        name: { en: 'Family from Yehudah', he: 'משפחה משבט יהודה' },
+        role: { en: 'Camp Worshipper', he: 'עולה לרגל' },
+        posAmos: [-26, 14],
+        speech: {
+          en: '“Look toward the eastern screen of tekheles, argaman, and crimson — you can smell the Ketores drifting all the way out here!”',
+          he: '״הבט אל מסך שער החצר מתכלת ארגמן ותולעת שני — ריח הקטורת מגיע עד לכאן!״',
+        },
+        citation: { en: 'Shemos 27:16', he: 'שמות כ״ז, ט״ז' },
+      },
+    ];
+  }
+
+  if (era === 'bayis_shlishi') {
+    return [
+      {
+        id: 'bystander_shlishi_pilgrim',
+        kind: 'pilgrim',
+        name: { en: 'Fellow Oleh Regel', he: 'עולה רגל מירושלים' },
+        role: { en: 'Pilgrim in Yom Tov Attire', he: 'עולה לרגל בלבוש חג' },
+        posAmos: id === 'kohen_morning_payis' || id === 'yom_kippur_kohen_gadol' ? [48, -10] : [232, -10],
+        speech: {
+          en: '“Bimheirah b’yameinu! To finally walk barefoot across the 500×500 amah Mount we learned about in Yechezkel and Middos!”',
+          he: '״במהרה בימינו! סוף סוף לצעוד יחפים ברחבת חמש מאות על חמש מאות אמה שלמדנו ביחזקאל ובמידות!״',
+        },
+        citation: { en: 'Yechezkel 42:15–20 · Middos 2:1', he: 'יחזקאל מ״ב, ט״ו–כ׳ · משנה מידות ב׳, א׳' },
+        sourceId: 'har_habayis',
+      },
+      {
+        id: 'bystander_shlishi_levi',
+        kind: 'levi',
+        name: { en: 'Levite Singer on the Duchan', he: 'לוי מן המשוררים בדוכן' },
+        role: { en: 'Levite Musician', he: 'משורר בלוויים' },
+        posAmos: [44, 16],
+        speech: {
+          en: '“Wait until the wine libation begins — twelve Levitical instruments join together in Shir Shel Yom!”',
+          he: '״המתן לרגע ניסוך היין — שנים עשר כלי נגינה מצטרפים יחד לשיר של יום!״',
+        },
+        citation: { en: 'Arachin 2:3–6 · Tamid 7:3', he: 'משנה ערכין ב׳, ג׳–ו׳ · תמיד ז׳, ג׳' },
+        sourceId: 'duchan',
+      },
+      {
+        id: 'bystander_shlishi_kohen',
+        kind: 'kohen',
+        name: { en: 'Kohen at the Slaughter Rings', he: 'כהן בבית המטבחיים' },
+        role: { en: 'Priestly Watch', he: 'כהן מן המשמר' },
+        posAmos: [6, -24],
+        speech: {
+          en: '“Twenty-four rings fixed in the northern stone pavement, marble tables, and cedar beams — everything stays spotless here.”',
+          he: '״עשרים וארבע טבעות קבועות ברצפת הצפון, שולחנות שיש ועמודי ננסין — הכול ערוך בטהרה.״',
+        },
+        citation: { en: 'Middos 3:5 · Tamid 3:5', he: 'משנה מידות ג׳, ה׳ · תמיד ג׳, ה׳' },
+        sourceId: 'beis_hamitbachayim',
+      },
+    ];
+  }
+
+  if (era === 'bayis_rishon') {
+    return [
+      {
+        id: 'bystander_rishon_levi',
+        kind: 'levi',
+        name: { en: 'Levite of Asaf’s Choir', he: 'לוי ממקהלת אסף' },
+        role: { en: 'Temple Musician', he: 'משורר במקדש' },
+        posAmos: [46, -12],
+        speech: {
+          en: '“King David arranged our twenty-four watches of song — listen to the bronze cymbals echo off the Lebanon cedar!”',
+          he: '״דוד המלך תיקן עשרים וארבע משמרות שיר — שמע את מצלתיים הנחושת מהדהדות בארזי הלבנון!״',
+        },
+        citation: { en: 'Divrei HaYamim I 25:1–8', he: 'דברי הימים א׳ כ״ה, א׳–ח׳' },
+      },
+      {
+        id: 'bystander_rishon_kohen',
+        kind: 'kohen',
+        name: { en: 'Kohen by the Molten Sea', he: 'כהן ליד ים שלמה' },
+        role: { en: 'Watch of Yehoyariv', he: 'משמר יהויריב' },
+        posAmos: [-20, 20],
+        speech: {
+          en: '“Look at the twelve bronze oxen bearing King Shlomo’s Yam — two thousand bas of pure water for the Kohanim!”',
+          he: '״הבט בשנים עשר הבקר מנחושת הנושאים את ים שלמה — אלפיים בת מים טהורים לכהנים!״',
+        },
+        citation: { en: 'Melachim I 7:23–26', he: 'מלכים א׳ ז׳, כ״ג–כ״ו' },
+      },
+    ];
+  }
+
+  // Bayis Sheni (Herodian & Ezra)
+  const isHerod = era === 'bayis_sheni';
+  return [
+    {
+      id: 'bystander_galil_pilgrim',
+      kind: 'pilgrim',
+      name: { en: 'Pilgrim from the Galil', he: 'עולה רגל מן הגליל' },
+      role: { en: 'Fellow Pilgrim', he: 'עולה לרגל' },
+      posAmos: isHerod ? [DG[0] + 12, DG[1] + 28] : [188, -10],
+      speech: {
+        en: '“We walked four days from Tzippori! Look up at those massive ashlar stones — who has ever seen a building like this?”',
+        he: '״צעדנו ארבעה ימים מציפורי! הבט למעלה באבני הגזית העצומות — מי שלא ראה בניין הורדוס לא ראה בניין נאה מימיו!״',
+      },
+      citation: { en: 'Bava Basra 4a', he: 'בבא בתרא ד׳ ע״א' },
+      sourceId: 'herodian_retaining_enclosure',
+    },
+    {
+      id: 'bystander_soreg_tablet',
+      kind: 'tablet',
+      name: { en: 'The Soreg Lattice & Inscription', he: 'הסורג וכתובת האזהרה' },
+      role: { en: 'Ten-Tefach Fence', he: 'מחיצת עשרה טפחים' },
+      posAmos: [174, 14],
+      speech: {
+        en: 'Carved stone warning along the 10-tefach Soreg lattice marking the boundary of the Chel (13 breaches repaired after the Greeks).',
+        he: 'כתובת אבן לאורך הסורג שגובהו עשרה טפחים, המציין את גבול החיל ואת שלוש עשרה הפרצות שפרצו מלכי יוון.',
+      },
+      citation: { en: 'Middos 2:3 · Kelim 1:8', he: 'משנה מידות ב׳, ג׳ · כלים א׳, ח׳' },
+      sourceId: 'soreg',
+    },
+    {
+      id: 'bystander_sheni_levi',
+      kind: 'levi',
+      name: { en: 'Levite on the 15 Steps', he: 'לוי על חמש עשרה המעלות' },
+      role: { en: 'Singer of Shir HaMa’alos', he: 'משורר שירי המעלות' },
+      posAmos: [36, 12],
+      speech: {
+        en: '“Fifteen semi-circular steps corresponding to the fifteen Songs of Ascent in Tehillim — here our harps and lyres ring out!”',
+        he: '״חמש עשרה מעלות כחצי גורן עגולה כנגד חמש עשרה שיר המעלות שבתהילים — כאן מנגנים הלוויים!״',
+      },
+      citation: { en: 'Middos 2:5 · Sukkah 5:4', he: 'משנה מידות ב׳, ה׳ · סוכה ה׳, ד׳' },
+      sourceId: 'ezras_nashim',
+    },
+  ];
+}
+
+/**
+ * Compute halachically & historically appropriate live directions spoken by any Kohen, Levite,
+ * artisan, or fellow pilgrim guiding the player toward their current objective!
+ */
+export function getBystanderDirection(
+  bystander: JourneyBystander,
+  specId: PlaythroughId,
+  stepIdx: number,
+  era: TempleEraId,
+  playerAmos: readonly [number, number, number],
+  stationAmos: readonly [number, number, number] | null,
+): BilingualText | null {
+  if (bystander.kind === 'tablet' || !stationAmos) return null;
+  const interact = STEP_INTERACTIONS[specId][stepIdx];
+  if (!interact) return null;
+
+  const dx = stationAmos[0] - playerAmos[0];
+  const dz = stationAmos[2] - playerAmos[2];
+  const distM = Math.max(1, Math.round(Math.hypot(dx, dz) * 0.48));
+
+  // Temple compass direction (+X = East/Mizrach, -X = West/Ma'arav, -Z = North/Tzafon, +Z = South/Darom)
+  let dirEn = 'straight ahead';
+  let dirHe = 'ישר קדימה';
+  if (Math.abs(dx) > Math.abs(dz) * 1.4) {
+    dirEn = dx > 0 ? 'east (Mizrach)' : 'west (Ma’arav)';
+    dirHe = dx > 0 ? 'מזרחה' : 'מערבה';
+  } else if (Math.abs(dz) > Math.abs(dx) * 1.4) {
+    dirEn = dz > 0 ? 'south (Darom)' : 'north (Tzafon)';
+    dirHe = dz > 0 ? 'דרומה' : 'צפונה';
+  } else {
+    dirEn = `${dz > 0 ? 'south' : 'north'}-${dx > 0 ? 'east' : 'west'}`;
+    dirHe = `${dz > 0 ? 'דרום' : 'צפון'}־${dx > 0 ? 'מזרחה' : 'מערבה'}`;
+  }
+
+  const role = PLAYTHROUGH_META[specId].role;
+  const halachicTip: BilingualText = (() => {
+    if (role === 'kohen_gadol') {
+      return stepIdx >= 2
+        ? {
+          en: 'All Kohanim have withdrawn from Bein HaUlam VeLaMizbeach so you may enter in utter awe.',
+          he: 'כל הכהנים פרשו מבין האולם ולמזבח כדי שתיכנס בקדושה ובדממה.',
+        }
+        : {
+          en: 'The Segan and your brother Kohanim await your step in the Azarah.',
+          he: 'הסגן ואחיך הכהנים ממתינים לך בעזרה.',
+        };
+    }
+    if (role === 'kohen') {
+      return {
+        en: 'Remember: serve barefoot on the sacred pavement and proceed directly with your watch.',
+        he: 'זכור: עבודת הקודש נעשית יחף על הרצפה — המשך ישירות עם אנשי המשמר.',
+      };
+    }
+    if (era === 'mishkan' || era === 'shiloh') {
+      return {
+        en: 'Enter through the eastern Courtyard screen; only Kohanim approach the Tent of Meeting itself.',
+        he: 'היכנס דרך מסך שער החצר שבמזרח; אל אוהל מועד עצמו נכנסים הכהנים בלבד.',
+      };
+    }
+    return bystander.kind === 'kohen' || bystander.kind === 'levi'
+      ? {
+        en: 'Keep to the right as you circle Har HaBayis (Middos 2:2); Yisraelim enter up to Ezras Yisrael while Kohanim serve inside by the Mizbeach.',
+        he: 'היכנס דרך ימין בהר הבית (מידות ב׳, ב׳); ישראלים נכנסים עד עזרת ישראל והכהנים משרתים לפנים ליד המזבח.',
+      }
+      : {
+        en: 'Follow the golden path ahead and keep to the right with the stream of pilgrims (Middos 2:2).',
+        he: 'לך בעקבות סימני הזהב והקף דרך ימין עם קהל עולי הרגל (מידות ב׳, ב׳).',
+      };
+  })();
+
+  return {
+    en: `Directions: Head ${dirEn} (~${distM} m) to ${interact.actorName.en} (${interact.actionVerb.en}). ${halachicTip.en}`,
+    he: `הכוונה: פנה ${dirHe} (כ־${distM} מ׳) אל ${interact.actorName.he} (${interact.actionVerb.he}). ${halachicTip.he}`,
+  };
+}
+
