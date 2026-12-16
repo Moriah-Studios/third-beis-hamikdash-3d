@@ -2274,7 +2274,8 @@ const SHABBOS: EventDraft = {
       id: 'shabbos_entering_watch', durationSec: 16, lighting: 'tamid_morning', audioCue: 'crowd',
       props: ['shabbos_watches'],
       look: (site) => site.loaves, shot: [[13.5, 4.4, 4.5], [-2.2, 2.2, 1.6], 46],
-      shots: { tent: [[9.5, 4.2, 4.6], [-1, 1.8, -0.4], 48] },
+      // In the House of Herod the leaf of the gate of Nikanor is beside the usual place of the eye.
+      shots: { tent: [[9.5, 4.2, 4.6], [-1, 1.8, -0.4], 48], bayis_sheni: [[11, 5.2, 3], [-2.2, 2, 0.4], 48] },
       title: ['The blessing of the watches', 'ברכת המשמרות'],
       subtitle: ['Love, brotherhood, peace and friendship', 'אהבה ואחוה ושלום וריעות'],
       badge: ['Shabbos morning', 'שבת בבוקר'],
@@ -2369,7 +2370,11 @@ const SHABBOS: EventDraft = {
       id: 'shabbos_musaf_song', durationSec: 16, lighting: 'midday', audioCue: 'levite_song',
       props: ['shabbos_choir'],
       look: atDuchan, shot: [[-13, 3.8, -19], [-1, 1.8, -10], 46],
-      shots: { tent: [[-4.5, 3.2, -9], [3, 1.9, 0.2], 50], bayis_rishon: [[-14, 3.8, -25], [-2.4, 1.7, -14.5], 46], bayis_shlishi: [[-15, 3.8, -22.5], [-2, 1.6, -13.5], 46] },
+      // In the second Temple the altar is near to the Duchan, so the eye looks along the row, between the two.
+      shots: {
+        tent: [[-4.5, 3.2, -9], [3, 1.9, 0.2], 50], bayis_rishon: [[-14, 3.8, -25], [-2.4, 1.7, -14.5], 46], bayis_shlishi: [[-15, 3.8, -22.5], [-2, 1.6, -13.5], 46],
+        bayis_sheni_ezra: [[-8, 5.3, -19], [0, 1.6, -8], 50], bayis_sheni: [[-6.5, 4.8, -22], [-0.4, 1.7, -9.5], 48],
+      },
       title: ['The songs of Shabbos', 'שירת השבת'],
       subtitle: ['“A psalm, a song for the day of Shabbos”', '״מזמור שיר ליום השבת״'],
       badge: ['The wine of the Musaf', 'ניסוך היין של המוסף'],
@@ -2648,7 +2653,8 @@ const KORBAN_HAOMER: EventDraft = {
       id: 'omer_parching_sieves', durationSec: 16, lighting: 'twilight', audioCue: 'night_fire',
       props: ['omer_parching'],
       look: atStaves, fixed: true, shot: [[0.8, 4, -12.5], [-0.2, 2.5, 0.4], 50],
-      shots: { tent: [[0.6, 3.6, -8.6], [-0.4, 2, 1], 56] },
+      // In Shiloh stone tables stand along the north wall, so that view looks down over them.
+      shots: { tent: [[0.6, 3.6, -8.6], [-0.4, 2, 1], 56], shiloh: [[-0.2, 5.9, -5.6], [-0.6, 1.5, 2], 60] },
       title: ['Fire, wind and thirteen sieves', 'אור, רוח ושלוש עשרה נפות'],
       subtitle: ['From three se’ah of barley to one issaron', 'משלוש סאים שעורים לעשרון אחד'],
       badge: ['The same night', 'באותו לילה'],
@@ -2988,8 +2994,9 @@ const CHANUKAS_HABAYIS: EventDraft = {
       props: ['dedication_cloud', 'dedication_singers'],
       look: atDoorway, fixed: true, shot: [[92, -6, -34], [8, -4.5, 0], 40],
       shots: {
-        tent: [[36, 0.8, 17], [-4, 2.6, -1.5], 46], bayis_shlishi: [[98, -5, -38], [16, 0, 0], 44],
-        bayis_sheni_ezra: [[94, -7, -31], [40, -7.5, -3], 50], bayis_sheni: [[94, -7, -31], [30, 8, 2], 56],
+        tent: [[36, 0.8, 17], [-4, 2.6, -1.5], 46], bayis_rishon: [[89, -6, -36], [26, -8, 2], 50], bayis_shlishi: [[98, -5, -38], [16, 0, 0], 44],
+        // In the House of Herod the eye is north of the chamber of Pinchas, and it looks up to the clouds of rain.
+        bayis_sheni_ezra: [[94, -7, -31], [40, -7.5, -3], 50], bayis_sheni: [[82, -5, -44], [34, 21, 14], 62],
       },
       title: ['The cloud fills the House', 'הענן ממלא את הבית'],
       subtitle: ['“The Kohanim could not stand to serve”', '״ולא יכלו הכהנים לעמד לשרת״'],
@@ -3075,7 +3082,11 @@ const CHANUKAS_HABAYIS: EventDraft = {
       id: 'chanukah_bayis_fire', durationSec: 18, lighting: 'tamid_afternoon', audioCue: 'pyre',
       props: ['dedication_fire', 'dedication_people'],
       look: atAltar, fixed: true, shot: [[46, 12, -36], [0, 13, 0], 50],
-      shots: { tent: [[21, 5, 12.5], [-9, 3.6, -1.6], 50], bayis_shlishi: [[50, 11, -38], [-3, 15, 0], 52] },
+      // Each eye is inside the court, where it sees the people who bow and the top of the altar.
+      shots: {
+        tent: [[17.6, 5.6, 11.5], [-9, 3.4, -1.6], 52], bayis_rishon: [[34, 10, -38], [-3, 11.5, -4], 56], bayis_shlishi: [[38, 14, -42], [-3, 11.5, -4], 54],
+        bayis_sheni_ezra: [[35, 13, -62], [7, 4, -12], 52], bayis_sheni: [[35, 13, -62], [7, 4, -12], 52],
+      },
       title: ['Fire comes down from heaven', 'האש יורדת מן השמים'],
       subtitle: ['“For He is good, for His kindness is forever”', '״כי טוב, כי לעולם חסדו״'],
       badge: ['On the altar', 'על המזבח'],

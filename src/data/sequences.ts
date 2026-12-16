@@ -94,7 +94,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
   stages: [
     {
       id: 'morning_tamid', durationSec: 10,
-      cameraAmos: camera([23, 26, 16], [1, 14, 2], 56),
+      cameraAmos: camera([14.5, 18.5, 12], [3.5, 14.6, 4], 52),
       sceneState: { ...ordinary, kohenGadolSpot: 'mizbeach_top' },
       en: {
         title: 'The morning Tamid', subtitle: 'First immersion', garmentBadge: 'Bigdei Zahav',
@@ -124,7 +124,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'first_viduy', durationSec: 10,
-      cameraAmos: camera([-19, 11, 11], [-30, 6, -2], 59),
+      cameraAmos: camera([-22.5, 8.6, -9.5], [-30, 5.7, -1.2], 50),
       sceneState: { ...white, kohenGadolSpot: 'azarah_bull', showBullOfferings: true },
       en: {
         title: 'The first Viduy', subtitle: 'Between the Ulam and the altar', garmentBadge: 'Bigdei Lavan',
@@ -199,7 +199,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'torah_musaf', durationSec: 12,
-      cameraAmos: camera([-22, 26, 20], [0, 14, 0], 56),
+      cameraAmos: camera([-1.5, 18.4, 14], [4, 14.6, 3.6], 52),
       sceneState: { ...ordinary, lighting: 'tamid_afternoon', kohenGadolSpot: 'mizbeach_top' },
       en: {
         title: 'Torah reading and Musaf', subtitle: 'Third immersion', garmentBadge: 'Bigdei Zahav',
@@ -476,7 +476,10 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
         : camera([ex + (tent ? 11 : 15), ey + 4.4, 7.5], [ex + 1.5, ey + 1.6, 0.8], 55),
     torah_musaf: camera([tx - reach, ty + 6, tz + 6], [tx, ty + 1, tz], 55),
     kaf_machtah: camera([dx + (tent ? 1.5 : 4), dy + 3.5, tent ? -4 : -5], innerTarget, 62),
-    evening_lamps: camera([hx + 5, hy + 4, tent ? 3.5 : 5], [hx - 1, hy + 2, 0], 59),
+    // In Shiloh a Kohen tends the Menorah just under the usual place, so that view stands west of him.
+    evening_lamps: era === 'shiloh'
+      ? camera([hx + 3.4, hy + 4.1, 3.9], [hx - 1.6, hy + 2, 0.8], 60)
+      : camera([hx + 5, hy + 4, tent ? 3.5 : 5], [hx - 1, hy + 2, 0], 59),
   }
 }
 
@@ -509,7 +512,10 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
       : camera([hx + 3, hy + 4, -3.6], [hx - 2.4, hy + 2, 0], 53),
     daily_birkas_kohanim_shir: tent
       ? viewOf('blessing', era, [6.9, 9.4, 18.4], [1.1, 1.1, 3], 48)
-      : viewOf('blessing', era, era === 'bayis_rishon' ? [7.6, 8.6, 20.5] : [7.6, 4.8, 22.4], era === 'bayis_rishon' ? [0.6, 1.6, 2] : [0.9, -0.2, 2], 48),
+      // In the second Temple the ledge of the altar comes near to the steps, so the eye is above it.
+      : sheni
+        ? viewOf('blessing', era, [9, 8.4, 20.9], [0.9, -1.2, 2], 50)
+        : viewOf('blessing', era, era === 'bayis_rishon' ? [7.6, 8.6, 20.5] : [7.6, 4.8, 22.4], era === 'bayis_rishon' ? [0.6, 1.6, 2] : [0.9, -0.2, 2], 48),
     daily_midday_korbanos: viewOf('midday', era, [-2.4, 4.6, 12], [0.3, 1.7, 0], 48),
     daily_afternoon_tamid_menorah: tent
       ? camera([mx + 6.4, hy + 3.9, -2], [mx - 1.4, hy + 2.4, 2], 54)
