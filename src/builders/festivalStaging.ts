@@ -1,9 +1,9 @@
 /**
  * Set pieces for the festivals and national gatherings in `data/events.ts`.
  *
- * Nothing is built at the start. The first time that an event is shown in an era, its set pieces are
- * built, and after that they are only switched on and off. `FESTIVAL_SITES` gives every place, so the
- * cameras of the stages always point at what stands here.
+ * Nothing is built at the start. When an event is shown in an era, its set pieces are built, and its stages
+ * only switch them on and off. One event in one era is kept at a time: the next one, or leaving the event, frees
+ * it. `FESTIVAL_SITES` gives every place, so the cameras of the stages always point at what stands here.
  *
  * Everything is modelled in amos, inside one group that has the scale of an amah. A man is 3.5 amos tall
  * and faces +Z, so his right hand is at -X.
@@ -1301,6 +1301,12 @@ class Flames {
   }
 }
 
+/** What one event in one era has built, and the names of the shapes that it uses. */
+interface Holding {
+  readonly owned: Set<{ dispose(): void }>;
+  readonly shapes: Set<string>;
+}
+
 /** Materials, shared shapes and the ways to put them in a scene. */
 class Kit {
   readonly clock: Clock = { uTime: { value: 0 }, uGlow: { value: 1 } };
@@ -1314,26 +1320,65 @@ class Kit {
   readonly card = createCardMaterial(this.clock);
   private readonly flame = createFlameMaterial(this.clock);
   private readonly contact = createContactMaterial();
-  private readonly shapes = new Map<string, THREE.BufferGeometry>();
-  private readonly waters: ReturnType<typeof createPropheticWaterMaterial>[] = [];
-  private readonly fires: AnimatedEffect[] = [];
+  private readonly shapes = new Map<string, { readonly geometry: THREE.BufferGeometry; users: number }>();
+  private readonly waters = new Set<ReturnType<typeof createPropheticWaterMaterial>>();
+  private readonly fires = new Set<AnimatedEffect>();
   private air: AtmosphereState | null = null;
-  private readonly owned = new Set<{ dispose(): void }>([this.paint, this.card, this.card.map!, this.flame, this.contact]);
+  /** Takes in what is built now. Null while nothing is being built. */
+  private holding: Holding | null = null;
 
   constructor(readonly library: MaterialLibrary) {}
 
-  /** A shape that more than one era or event may use. It is built once. */
-  shape(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
-    let g = this.shapes.get(key);
-    if (!g) {
-      this.shapes.set(key, (g = this.own(make())));
+  /** Build the pieces of one event in one era. `release` frees all that `build` has made. */
+  hold<T>(build: () => T): { readonly made: T; readonly holding: Holding } {
+    const holding: Holding = { owned: new Set(), shapes: new Set() };
+    this.holding = holding;
+    try {
+      return { made: build(), holding };
+    } catch (error) {
+      this.release(holding);
+      throw error;
+    } finally {
+      this.holding = null;
     }
-    return g;
   }
 
-  /** Remember to free this at the end. */
+  /** Free what an event has built. A shape stays as long as another event that is built uses it. */
+  release({ owned, shapes }: Holding): void {
+    for (const thing of owned) {
+      thing.dispose();
+      for (const moving of [this.waters, this.fires] as Set<unknown>[]) moving.delete(thing);
+    }
+    owned.clear();
+    for (const key of shapes) {
+      const shape = this.shapes.get(key)!;
+      if (--shape.users > 0) continue;
+      shape.geometry.dispose();
+      this.shapes.delete(key);
+    }
+    shapes.clear();
+  }
+
+  private get open(): Holding {
+    if (!this.holding) throw new Error('festivalStaging: shapes are built only inside `Kit.hold`');
+    return this.holding;
+  }
+
+  /** A shape that is used more than once. It is built once, also when the next event uses it too. */
+  shape(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+    const { shapes } = this.open;
+    let shape = this.shapes.get(key);
+    if (!shape) this.shapes.set(key, (shape = { geometry: make(), users: 0 }));
+    if (!shapes.has(key)) {
+      shapes.add(key);
+      shape.users++;
+    }
+    return shape.geometry;
+  }
+
+  /** Remember to free this together with the event that is being built. */
   own<T extends { dispose(): void }>(thing: T): T {
-    this.owned.add(thing);
+    this.open.owned.add(thing);
     return thing;
   }
 
@@ -1449,7 +1494,7 @@ class Kit {
   /** Running water or wine. Its waves follow the UVs of the mesh. */
   liquid(options: Parameters<typeof createPropheticWaterMaterial>[0]): THREE.MeshPhysicalMaterial {
     const material = this.own(createPropheticWaterMaterial(options));
-    this.waters.push(material);
+    this.waters.add(material);
     return material;
   }
 
@@ -1474,7 +1519,7 @@ class Kit {
     fire.object.position.copy(at);
     fire.object.scale.setScalar(1 / AMAH);
     if (this.air) fire.setAtmosphere(this.air);
-    this.fires.push(fire);
+    this.fires.add(fire);
     return fire;
   }
 
@@ -1500,9 +1545,17 @@ class Kit {
     for (const water of this.waters) water.update(elapsed);
   }
 
+  /**
+   * While no event is open, the picture of leaves and parchment leaves the GPU. three.js sends it again when it is
+   * needed. The programs of the materials stay, because to compile them again would hold up the next event.
+   */
+  rest(): void {
+    this.card.map!.dispose();
+  }
+
   dispose(): void {
-    for (const thing of this.owned) thing.dispose();
-    this.owned.clear();
+    this.rest();
+    for (const material of [this.paint, this.card, this.flame, this.contact]) material.dispose();
   }
 }
 
@@ -1525,6 +1578,9 @@ const dyeOf = (i: number): RGB => DYES[(i * 7 + Math.floor(i / DYES.length) * 5)
 
 /** A tent court, where every set piece is smaller and fewer people find room. */
 const isTent = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh';
+
+/** The height of the earth ramp of the tent courts, `dz` amos south of the middle of the altar. `templeEras.ts` builds it. */
+const tentRampAt = (dz: number): number => 3 * (1 - (dz - 2.5) / 9);
 
 /** The lampstand at its full height of fifty amos. It is scaled for lower ones. */
 const LAMPSTAND = { height: 50, armReach: 5.2, bowl: 2.15, ladderFoot: 15.5 };
@@ -2286,7 +2342,7 @@ function choirPlaces(era: TempleEraId, site: FestivalSite): (readonly [number, n
   const [x, y] = site.duchan;
   if (isTent(era)) return range(6).map((i) => [x + 2.4, y, (i - 2.5) * 1.7] as const);
   // In the first Temple the platforms leave the way to the gate open.
-  if (era === 'bayis_rishon') return range(10).map((i) => [x - 1.5, y, (i % 2 ? 1 : -1) * (8 + (i >> 1) * 2.6)] as const);
+  if (era === 'bayis_rishon') return range(10).map((i) => [x - 0.8, y, (i % 2 ? 1 : -1) * (8 + (i >> 1) * 2.6)] as const);
   if (era === 'bayis_shlishi') return range(10).map((i) => [x - 2.4, y, (i % 2 ? 1 : -1) * (7.2 + (i >> 1) * 2.5)] as const);
   return range(12).map((i) => [x - 0.1, y + 0.04, (i - 5.5) * 2.5] as const);
 }
@@ -4038,7 +4094,10 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
       // The Levi'im look away from the sanctuary. The Kohanim watch within, and look into the court. The stand is at the left hand.
       const turn = (!tent && i < kohanim ? heading(ax - x, az - z) : heading(x - ax + 14, z - az)) + Math.sin(i * 2.1) * 0.3;
       const side = turn + EAST;
-      const at = [x + Math.sin(side) * 1.35, y, z + Math.cos(side) * 1.35] as const;
+      // The outer posts of Herod's court are on the stairs of the Chel. There the stand is beside the man on the same step, along the wall.
+      const onStairs = era === 'bayis_sheni' && y > 3 && y < 5;
+      const at = !onStairs ? [x + Math.sin(side) * 1.35, y, z + Math.cos(side) * 1.35] as const
+        : Math.abs(z) > 70 ? [x + (x > ax ? -1.35 : 1.35), y, z] as const : [x, y, z + 1.35] as const;
       // Most posts are far from the places where the night is shown.
       const tier = tent || [site.officer, site.meeting, site.hearth].some((p) => Math.hypot(p[0] - x, p[2] - z) < 32) ? 'far' : 'tiny';
       parts.push({ shape: (i < kohanim ? kohen : levi)(tier), at: [x, y, z], turn, color: dyeOf(i + 5) }, { shape: stand, at, turn: i, size: tent ? 0.9 : 1 });
@@ -4132,7 +4191,8 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
     const fields: Record<TempleEraId, readonly Field[]> = {
       mishkan: court, shiloh: court, bayis_sheni: second, bayis_sheni_ezra: second,
       bayis_rishon: [
-        { box: [-46, -26, -34, -10], y: 0.06, count: 12, priests: true },
+        // West of the altar, south of the lavers on their stands.
+        { box: [-46, -26, -23.5, -10], y: 0.06, count: 12, priests: true },
         { box: [4, 15, -46, -10], y: 0.06, count: 12 }, { box: [4, 15, 10, 46], y: 0.06, count: 12 },
       ],
       bayis_shlishi: [
@@ -4796,7 +4856,7 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     for (const side of [-1, 1]) {
       const face = side < 0 ? SOUTH : NORTH;
       parts.push({ shape: side < 0 ? answering : blessing, at: [x + (tent ? 0.5 : 1), y, z + side * (tent ? 1.3 : 1.55)], turn: face - side * 0.1 });
-      const rows = tent ? [[2.2, -1.2], [1.2, -0.6]] : [[3.6, -1.4, -3.5], [4.6, 2.5, 0.2, -2.4, -4.8]];
+      const rows = tent ? [[2.2, -1.2], [1.2, -0.6]] : [[3.6, -1.4, -3.5], [3.9, 2.1, 0, -2.4, -4.8]];
       rows.forEach((places, row) => places.forEach((dx, i) => parts.push({
         shape: row || i > 1 ? behind : listening, at: [x + dx, y, z + side * ((tent ? 2.5 : 2.9) + row * 1.7 + 0.12 * Math.sin(i * 2.7 + side))],
         turn: face + 0.18 * Math.sin(i * 2.1 + row + side) - side * dx * 0.05, size: 0.96 + ((i * 0.37 + row * 0.21) % 1) * 0.07,
@@ -4874,7 +4934,7 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     }, (m, { right }) => { m.within(frame(right.x + 0.16, right.y + 0.1, right.z + 0.12, 0, 0.85), () => drawBazich(m, 1.05)); });
     const fire = tent ? v3(ax - 0.9, altar.top, az + 1.2) : v3(ax - altar.half + 3.6, altar.top, az + altar.half - 4.6);
     const men: Part[] = tent
-      ? [{ shape: giving, at: [ax - 0.55, 2.35, az + 3.75], turn: heading(-0.35, -2.5), size: 0.95 }, { shape: giving, at: [ax + 0.6, 2.05, az + 5], turn: NORTH, size: 0.95 }]
+      ? [{ shape: giving, at: [ax - 0.55, tentRampAt(3.75), az + 3.75], turn: heading(-0.35, -2.5), size: 0.95 }, { shape: giving, at: [ax + 0.6, tentRampAt(5), az + 5], turn: NORTH, size: 0.95 }]
       : [
         { shape: giving, at: [fire.x - 2, altar.top, fire.z + 0.9], turn: heading(2, -0.9) }, { shape: giving, at: [fire.x + 0.9, altar.top, fire.z + 2], turn: heading(-0.9, -2) },
       ];
@@ -5606,11 +5666,14 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const bowl = kit.many('the Omer', 'service_vessels_93', vessel, [{ at: [x, y + lift, z], turn }], { reach });
     const parts: Part[] = [
       { shape: oil, at: [x + 2.5, y, z - 0.6], turn: WEST + 0.35 }, { shape: levonah, at: [x + 1.5, y, z - 2.4], turn: WEST + 0.75 },
-      { shape: lamb, at: [x + 4.3, y, z + 0.9], turn: WEST + 0.3 }, { shape: keeper, at: [x + 5.4, y, z + 0.4], turn: WEST + 0.2 },
+      // In the Second Temple the floor steps down to the Duchan 4.4 amos east of the one who waves.
+      { shape: lamb, at: [x + 2.9, y, z + 1.4], turn: WEST + 0.3 }, { shape: keeper, at: [x + 4, y, z + 0.9], turn: WEST + 0.2 },
     ];
     const m4 = new THREE.Matrix4();
     const place = new THREE.Vector3();
     pieces.push(piece(['omer_waving'], [body, kit.patches(body), bowl, kit.still('those who help at the waving', 'mizbeach_haolah', parts)], {
+      // In Ezra's court one of the trumpeters of the daily service stands between the one who waves and the eye.
+      hides: era === 'bayis_sheni_ezra' ? [{ name: 'silver-1', near: [6, y, 5] }] : [],
       update: (t) => {
         // "He moves it out and brings it back, raises it and lowers it." Menachos 5:6.
         const beat = t * 0.9 + 0.7;
@@ -6197,7 +6260,8 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
       ]));
     } else if (era === 'shiloh') {
       march(LEVI, 'Levi', [{ shape: trumpet, at: [-1.4, 0, 7.6] }, { shape: trumpet, at: [1.4, 0, 7.9] }]);
-      watching([-40, -12, -11, -4.6], 34, 12, [-30, 15]);
+      // They stand outside the court. The piers of its gate end at x = -36.7.
+      watching([-35, -12, -11, -4.6], 34, 12, [-30, 15]);
     } else if (era === 'bayis_rishon') {
       const king = kit.figure('king before the Aron', 'mid', KING, { right: [-0.5, 2.35, 0.8], left: [0.5, 2.35, 0.8], lean: 0.1, nod: 0.12 });
       march(KOHEN, 'Kohen', [{ shape: trumpet, at: [-1.4, 0, 8.4] }, { shape: trumpet, at: [1.4, 0, 8.8] }]);
@@ -6370,7 +6434,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
     const second: readonly Field[] = [[[14.8, 23, -46, -27], 13.54, era === 'bayis_sheni' ? 13 : 9], [[-4, 8, -42, -22], 16.04, era === 'bayis_sheni' ? 8 : 6, true]];
     const fields: Record<TempleEraId, readonly Field[]> = {
       mishkan: [[[-54, -43, -18, 18], 0.04, 16]], shiloh: [[[-54, -43, -18, 18], 0.04, 16]], bayis_sheni: second, bayis_sheni_ezra: second,
-      bayis_rishon: [[[3, 15, -44, -6], 0.06, 11], [[-46, -26, -34, -10], 0.06, 5, true]],
+      bayis_rishon: [[[3, 15, -44, -6], 0.06, 11], [[-46, -26, -23.5, -10], 0.06, 5, true]],
       bayis_shlishi: [[[17, 30, -24, -4], 4, 12], [[-38.6, -21, -38, -14], 4, 8, true]],
     };
     const parts = fields[era].flatMap(([box, y, count, priests], n) => scatter(71 + n * 5, count, box, 3).map(([bx, bz], i): Part => ({
@@ -6635,16 +6699,18 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       for (const row of range(4)) m.within(frame(0, 0.2 + row * 0.36, 0, row % 2 ? EAST : 0), () => { for (const i of range(4)) drawLog(m, (i - 1.5) * 0.72, 0, Math.sin(i * 5 + row) * 0.1, 1.5 - row * 0.06, 0.19, i + row, 7); });
       for (const i of range(5)) m.limb([v3(-1 + i * 0.5, 0.1, 0.5 * Math.sin(i * 3)), v3(-0.8 + i * 0.5, 1.2, 0.6 * Math.cos(i * 2))], [0.05, 0.03], 4, CUT_WOOD);
     }));
+    /** Where a man stands on the south side of the top. The fire of Shlomo's altar is large, so there he stands on the head of the ramp. */
+    const southSide = (z: number): number => (era === 'bayis_rishon' ? Math.min(top, (10 * (40 - z)) / 30) : top);
     const parts: Part[] = tent
       ? [
         // The ramp is on the south. The fire fills the top of this small altar.
-        { shape: laying, at: [px - 0.5, 2.35, pz + 3.95], turn: NORTH, size: 0.95 }, { shape: carrying, at: [px + 0.6, 1.62, pz + 6.4], turn: NORTH, size: 0.95 },
+        { shape: laying, at: [px - 0.5, tentRampAt(3.95), pz + 3.95], turn: NORTH, size: 0.95 }, { shape: carrying, at: [px + 0.6, tentRampAt(6.4), pz + 6.4], turn: NORTH, size: 0.95 },
         { shape: carrying, at: [px + 5, 0.04, pz - 1.4], turn: heading(-1, 3) }, { shape: kit.shape('stack of good wood', () => model((m) => drawWoodStack(m, 6, 4, 1.8, 0.24, 21))), at: [px + 6.2, 0.04, pz + 2.2], turn: 0.5, size: 0.8 },
       ]
       : [
-        { shape: order, at: [px + 3.4, top, pz + r + 1.5], turn: 0.12 }, { shape: laying, at: [px + 3.2, top, pz + r + 4.1], turn: NORTH + 0.1 },
-        { shape: laying, at: [px + 0.6, top, pz + r + 1.7], turn: EAST + 0.12 }, { shape: carrying, at: [px + r + 3.4, top, pz - 1.2], turn: heading(-r - 3, 1.2) },
-        { shape: carrying, at: [px - 2.4, top, pz + r + 4], turn: heading(2, -1.4) },
+        { shape: order, at: [px + 3.4, top, pz + r + 1.5], turn: 0.12 }, { shape: laying, at: [px + 3.2, southSide(pz + r + 4.1), pz + r + 4.1], turn: NORTH + 0.1 },
+        { shape: laying, at: [px + 0.6, top, pz + r + 1.7], turn: EAST + 0.12 }, { shape: carrying, at: [Math.min(px + r + 3.4, altar.center[0] + altar.half - 2), top, pz - 1.2], turn: heading(-r - 3, 1.2) },
+        { shape: carrying, at: [px - 2.4, southSide(pz + r + 4), pz + r + 4], turn: heading(2, -1.4) },
       ];
     pieces.push(piece(['wood_altar'], [flames.mesh, kit.still('Kohanim who lay the wood in order', 'avodah_mizbeach', parts)], {
       lamps: [{ at: v3(px, top + (tent ? 3 : 7), pz), color: 0xff9a45, power: tent ? 12 : 40, seed: 5 }],
@@ -6845,7 +6911,8 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
   {
     const field = ({
       mishkan: [-46.5, -42, 2, 18, 0.04], shiloh: [-46.5, -42, 2, 18, 0.04], bayis_rishon: [4, 14, 2, 18, 0.06], bayis_sheni_ezra: [14.8, 23.4, -12, 10, 13.54], bayis_sheni: [14.8, 23.4, -12, 10, 13.54],
-      bayis_shlishi: [20, 30, 2, 22, 4],
+      // Between the Duchan and the stream, which comes from the corner of the altar to the gate.
+      bayis_shlishi: [26.5, 33, 5.5, 26, 4],
     } as const)[era];
     const [x0, x1, z0, z1, y] = field;
     const eye = [site.duchan[0] - 13, -17] as const;
@@ -6881,8 +6948,11 @@ const BUILDERS: Record<FestivalEventId, Builder> = {
 };
 
 interface EventSet {
+  /** The event and the era. */
+  readonly key: string;
   readonly group: THREE.Group;
   readonly pieces: readonly Piece[];
+  readonly holding: Holding;
 }
 
 /** How many real lights a stage may have. */
@@ -6905,6 +6975,8 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   group.scale.setScalar(AMAH);
 
   let kit: Kit | null = null;
+  /** The one set that is built. It outlives `active` only until the event is left for good. */
+  let built: EventSet | null = null;
   let active: EventSet | null = null;
   /** The pieces of the active set that the stage shows. */
   let shown: readonly Piece[] = [];
@@ -6915,29 +6987,43 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   /** The time of the first frame that showed this stage. Null until then. */
   let began: number | null = null;
   let air: AtmosphereState | null = null;
-  const sets = new Map<string, EventSet>();
   const lights: THREE.PointLight[] = [];
   /** What the pieces in view have put out of sight. */
   const away: THREE.Object3D[] = [];
 
+  const free = (set: EventSet): void => {
+    group.remove(set.group);
+    kit?.release(set.holding);
+    if (built === set) built = null;
+  };
+
   const setFor = (event: FestivalEventId, era: TempleEraId): EventSet => {
     const key = `${event}:${era}`;
-    let set = sets.get(key);
-    if (!set) {
-      if (!kit) {
-        kit = new Kit(materials);
-        if (air) kit.setAtmosphere(air);
-      }
-      const pieces = BUILDERS[event](kit, era, FESTIVAL_SITES[era]);
-      const root = new THREE.Group();
-      root.name = key;
-      for (const { group: part } of pieces) root.add(part);
-      set = { group: root, pieces };
-      sets.set(key, set);
-      group.add(root);
+    if (built?.key === key) return built;
+    if (!kit) {
+      kit = new Kit(materials);
+      if (air) kit.setAtmosphere(air);
     }
-    return set;
+    const using = kit;
+    const { made: pieces, holding } = using.hold(() => BUILDERS[event](using, era, FESTIVAL_SITES[era]));
+    const root = new THREE.Group();
+    root.name = key;
+    for (const { group: part } of pieces) root.add(part);
+    // The old set goes only now, so that the shapes which both use are not built again.
+    if (built) free(built);
+    group.add(root);
+    return (built = { key, group: root, pieces, holding });
   };
+
+  /**
+   * `main.ts` clears the stage and sets it again at once when the Temple round it changes. So an event that is cleared is
+   * freed a moment later, and only if nothing has opened one by then.
+   */
+  const leave = (): void => queueMicrotask(() => {
+    if (active || !built) return;
+    free(built);
+    kit?.rest();
+  });
 
   /**
    * All four lights come and go together. For each new number of lights three.js compiles every material once
@@ -7002,7 +7088,10 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     group,
     setStage(eventId, stageId, era) {
       const set = eventId ? setFor(eventId, era) : null;
-      if (active && active !== set) active.group.visible = false;
+      if (active && !set) {
+        active.group.visible = false;
+        leave();
+      }
       active = set;
       shown = [];
       if (set && eventId) {
@@ -7034,9 +7123,9 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     },
     dispose() {
       giveBack();
+      if (built) free(built);
       kit?.dispose();
       for (const lamp of lights) lamp.dispose();
-      sets.clear();
       active = kit = null;
       shown = [];
       lit = [];

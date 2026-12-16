@@ -2366,6 +2366,19 @@ interface Scene {
   thread: ReturnType<typeof buildCrimsonThread> | null;
   /** Vessels and offerings of a stage. Built when the stage is first shown. */
   ritesFor: (state: SequenceSceneState) => THREE.Object3D | null;
+  /** Take out what this era alone needs and give its buffers back. It is built again when the era comes back. */
+  free: () => void;
+}
+
+/**
+ * Give back the buffers of every shape below `root`. A beast or a box that another era also shows is sent to the GPU
+ * again when it is next drawn. The materials belong to the library, so they stay.
+ */
+function freeShapes(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    (o as THREE.Mesh).geometry?.dispose();
+    (o as THREE.SkinnedMesh).skeleton?.dispose();
+  });
 }
 
 const stageOf = ({ sequenceId, stageIndex }: SequenceSceneState, era: TempleEraId): string =>
@@ -2459,21 +2472,31 @@ export function buildAvodahSequences(
     plainGoat: () => goats.children[0]!,
     lamb: () => (lamb ??= sculptBeast('kivsei_hatamid', LAMB, beastMaterials, 31)),
   };
-  /** Builds the vessels of a stage when they are first asked for, and keeps them in `root`. */
-  const ritesOf = (era: TempleEraId, root: THREE.Object3D): Scene['ritesFor'] => {
+  /** Builds the vessels of a stage when they are first asked for, and keeps them in `root` while the era is in view. */
+  const ritesOf = (era: TempleEraId, root: THREE.Object3D): Pick<Scene, 'ritesFor' | 'free'> => {
     const built = new Map<string, THREE.Object3D | null>();
-    return (state) => {
-      const stage = stageOf(state, era);
-      let rite = built.get(stage);
-      if (rite === undefined) {
-        rite = buildRite(stage, era, stock, beasts);
-        built.set(stage, rite);
-        if (rite) {
-          root.add(rite);
-          rite.updateMatrixWorld(true);
+    return {
+      ritesFor: (state) => {
+        const stage = stageOf(state, era);
+        let rite = built.get(stage);
+        if (rite === undefined) {
+          rite = buildRite(stage, era, stock, beasts);
+          built.set(stage, rite);
+          if (rite) {
+            root.add(rite);
+            rite.updateMatrixWorld(true);
+          }
         }
-      }
-      return rite;
+        return rite;
+      },
+      free: () => {
+        for (const rite of built.values()) {
+          if (!rite) continue;
+          rite.removeFromParent();
+          freeShapes(rite);
+        }
+        built.clear();
+      },
     };
   };
   // The smoke starts at the fire-pan between the poles.
@@ -2487,7 +2510,7 @@ export function buildAvodahSequences(
       const { kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
       return garments === 'bigdei_zahav' && spot === 'default_heichal' ? null : figureAt(garments, spot, stageOf(state, 'bayis_shlishi'));
     },
-    bull, goats, kalpi, cloud, thread, ritesFor: ritesOf('bayis_shlishi', group),
+    bull, goats, kalpi, cloud, thread, ...ritesOf('bayis_shlishi', group),
   };
   const scenery = [bull, goats, kalpi, thread.group, cloud.group];
   for (const part of scenery) part.visible = false;
@@ -2555,14 +2578,22 @@ export function buildAvodahSequences(
         if (o.name === 'Goralos: plates') o.material = materials.lebanonCedar;
       });
     }
+    const cloud = buildHolyCloud(smokeFrom(era), site.room);
+    const thread = site.thread && buildCrimsonThread(materials, site.thread);
     const scene: Scene = {
       figureFor,
       bull: copyTo(bull, BULL, [bx - 1.13, by, bz - 2.2], root),
       goats: copyTo(goats, KALPI, lots, root),
       kalpi: box,
-      cloud: buildHolyCloud(smokeFrom(era), site.room),
-      thread: site.thread && buildCrimsonThread(materials, site.thread),
-      ritesFor: ritesOf(era, root),
+      cloud,
+      thread,
+      ritesFor: ritesOf(era, root).ritesFor,
+      free: () => {
+        root.removeFromParent();
+        freeShapes(root);
+        // These two have materials of their own.
+        for (const part of [cloud.group, thread?.group]) part?.traverse((o) => { for (const own of [(o as THREE.Mesh).material ?? []].flat()) own.dispose(); });
+      },
     };
     if (atmosphere) scene.cloud.setAtmosphere(atmosphere);
     for (const part of [scene.cloud.group, scene.thread?.group]) {
@@ -2580,6 +2611,12 @@ export function buildAvodahSequences(
     let scene = scenes.get(era);
     if (!scene) scenes.set(era, scene = buildEra(era as EarlierEra));
     return scene;
+  };
+  /** Only the era in view stays built. The others copy from the Third House, so that one loses nothing but the vessels of its stages. */
+  const leave = (era: TempleEraId): void => {
+    scenes.get(era)?.free();
+    if (era !== 'bayis_shlishi') scenes.delete(era);
+    scene = third;
   };
 
   let current: SequenceSceneState = DEFAULT_SEQUENCE_STATE;
@@ -2631,6 +2668,7 @@ export function buildAvodahSequences(
     if (rites) rites.visible = false;
     if (era !== present) {
       for (const part of [scene.bull, scene.goats, scene.kalpi, scene.cloud.group, scene.thread?.group]) if (part) part.visible = false;
+      leave(present);
       present = era;
     }
     if (active || scenes.has(era)) scene = sceneOf(era);
