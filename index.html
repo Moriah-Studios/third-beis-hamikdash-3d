@@ -16,9 +16,15 @@
     <div id="ui"></div>
     <!-- Add the class "is-ready" to <body> to fade this out. -->
     <div id="loader" role="status" aria-live="polite">
-      <p class="hebrew" lang="he" dir="rtl">בית המקדש השלישי</p>
-      <h1>The Third Beis HaMikdash</h1>
-      <p class="status" id="loader-status">Preparing the view…</p>
+      <div class="loader-inner">
+        <div class="loader-top">
+          <p class="hebrew" lang="he" dir="rtl">בית המקדש השלישי</p>
+          <h1>The Third Beis HaMikdash</h1>
+          <p class="status" id="loader-status">Preparing the view…</p>
+        </div>
+        <div id="loader-options" class="loader-options" hidden></div>
+        <div id="loader-actions" class="loader-actions" hidden></div>
+      </div>
     </div>
     <script type="module" src="./src/main.ts"></script>
   </body>
