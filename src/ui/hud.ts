@@ -251,6 +251,7 @@ function template(lang: Lang): string {
     <button type="button" data-lang="en" aria-pressed="${lang === 'en'}">${w('langEn')}</button>
   </div>
   </div>
+  <button type="button" class="hud-button hud-icon hud-quick" data-ref="feedbackQuick" title="${w('feedbackHint')}" aria-label="${w('feedback')}">${ICONS.feedback}</button>
   <button type="button" class="hud-button hud-icon hud-quick" data-ref="hudQuick" title="${w('hideUi')}" aria-label="${w('hideUi')}">${ICONS.eye}</button>
   <button type="button" class="hud-button hud-icon hud-more" data-ref="more" aria-expanded="false" aria-controls="hud-menu" title="${w('menu')}" aria-label="${w('menu')}">${ICONS.more}</button>
 </header>
@@ -962,6 +963,7 @@ export class TempleHUD {
     click(this.ref('export'), () => void this.download());
     click(this.ref('share'), () => void this.share());
     click(this.ref('feedback'), () => this.openFeedback());
+    click(this.ref('feedbackQuick'), () => this.openFeedback());
     click(this.ref('sound'), () => void this.sound());
     click(this.ref('vr'), async () => {
       this.setMore(false);

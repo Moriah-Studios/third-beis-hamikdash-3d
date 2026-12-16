@@ -707,6 +707,7 @@ async function boot(): Promise<Temple> {
     const changed = next !== era;
     if (changed) {
       era = next;
+      engine.terrain?.setWestBridgeVisible(era !== 'bayis_sheni');
       syncEra(inEarlierEra());
       life?.setEra(era);
       presentDay?.setEra(era);
@@ -1097,6 +1098,7 @@ async function boot(): Promise<Temple> {
 
   status(t(lang, 'loadingLight'));
   // What the address asks for: first the era, whose film the time belongs to. The camera comes last, because the rest may move it.
+  engine.terrain?.setWestBridgeVisible(startEra !== 'bayis_sheni');
   setEra(startEra, false);
   film.seek(startTime);
   if (!startGuide && !startLighting) film.setLighting('auto');

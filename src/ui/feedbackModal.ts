@@ -87,9 +87,13 @@ const WORDS = {
   submit: ['Send Feedback', 'שליחת משוב'],
   sending: ['Sending...', 'שולח...'],
   copy: ['Copy Report', 'העתקת הדיווח'],
+  privacyNotice: [
+    'Public feedback: reports may be visible publicly. Please do not submit personal or private information (such as your name, email, or phone number).',
+    'משוב פומבי: הדיווחים עשויים להיות גלויים לציבור. נא לא לשלוח מידע אישי או פרטי (כגון שם, כתובת דואר אלקטרוני או מספר טלפון).',
+  ],
   note: [
-    'Your report is sent to the project team and may be listed publicly. Please do not include private details.',
-    'הדיווח נשלח לצוות הפרויקט ועשוי להתפרסם. נא לא לכלול פרטים אישיים.',
+    'Reminder: this feedback is public — please do not submit personal information.',
+    'תזכורת: המשוב פומבי — נא לא לשלוח מידע אישי.',
   ],
   copied: ['Copied to clipboard', 'הדיווח הועתק ללוח'],
   copyFailed: ['Copying is not available here. Please select the text of your report and copy it by hand.', 'ההעתקה אינה זמינה כאן. אפשר לסמן את הטקסט של הדיווח ולהעתיק אותו ידנית.'],
@@ -326,6 +330,7 @@ export class FeedbackModal {
 <section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-lede">${head}
   <form class="fb-form" novalidate>
     <p class="fb-lede" id="${uid}-lede">${w('lede')}</p>
+    <p class="fb-privacy" role="note">${w('privacyNotice')}</p>
 
     <fieldset class="fb-types">
       <legend>${w('type')}</legend>
@@ -366,12 +371,12 @@ export class FeedbackModal {
       <p class="fb-preview" data-fb="preview"></p>
     </div>
 
+    <p class="fb-status" data-fb="status" role="status" aria-live="polite"></p>
+    <p class="fb-note">${w('note')}</p>
     <div class="fb-actions">
       <button type="submit" class="fb-button fb-primary" data-fb="submit"></button>
       <button type="button" class="fb-button fb-secondary" data-fb="copy">${w('copy')}</button>
     </div>
-    <p class="fb-status" data-fb="status" role="status" aria-live="polite"></p>
-    <p class="fb-note">${w('note')}</p>
   </form>
 </section>`;
     this.rendered = true;

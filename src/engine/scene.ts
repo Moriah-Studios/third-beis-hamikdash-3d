@@ -34,6 +34,44 @@ export const PLATFORM_HALF = 250 * AMAH;
 /** Paved terrace outside the outer wall, at the foot of the seven gate steps. */
 export const APPROACH_LEVEL = -3.5 * AMAH;
 const APRON_WIDTH = 14;
+/** Outer edge of the paved approach terrace, in metres (134 m). */
+const TERRACE_OUTER = PLATFORM_HALF + APRON_WIDTH;
+
+export interface MountApproachSpec {
+  readonly id: 'south' | 'north' | 'west' | 'east';
+  readonly kind: 'viaduct' | 'stairs';
+  /** Travel axis along the approach ('x' for east/west, 'z' for north/south). */
+  readonly axis: 'x' | 'z';
+  /** Coordinate where the approach joins the terrace edge, in metres. */
+  readonly from: number;
+  /** Coordinate where the approach meets the surrounding hillside, in metres. */
+  readonly to: number;
+  /** Centre line along the perpendicular axis, in metres. */
+  readonly cross: number;
+  /** Half-width of the clear walkway between parapets, in metres. */
+  readonly halfWidth: number;
+  /** Elevation at `from` and `to`, in metres. */
+  readonly yFrom: number;
+  readonly yTo: number;
+  /** Number of arched bays (viaduct) or stepped flights/landings (stairs). */
+  readonly spans: number;
+}
+
+/**
+ * The four permanent stone approaches connecting Har HaBayis's approach terrace to Jerusalem's hills:
+ * - South: monumental pilgrim staircase descending toward the Ophel / City of David.
+ * - North: arched limestone viaduct spanning the northern saddle to the Bezetha ridge.
+ * - West: arched limestone viaduct across the Tyropoeon Valley to the Upper City (hidden in Bayis Sheni,
+ *   where Herod's Kiponus Bridge spans the same line at platform level).
+ * - East: terraced Kidron stairway north of the East Gate, clear of the Yechezkel stream and Parah Adumah bridge.
+ */
+export const MOUNT_APPROACHES: readonly MountApproachSpec[] = [
+  { id: 'south', kind: 'stairs', axis: 'z', from: TERRACE_OUTER, to: 216, cross: 0, halfWidth: 7, yFrom: APPROACH_LEVEL, yTo: -34.8, spans: 4 },
+  { id: 'north', kind: 'viaduct', axis: 'z', from: -TERRACE_OUTER, to: -374, cross: 0, halfWidth: 5, yFrom: APPROACH_LEVEL, yTo: APPROACH_LEVEL, spans: 10 },
+  { id: 'west', kind: 'viaduct', axis: 'x', from: -TERRACE_OUTER, to: -396, cross: 0, halfWidth: 5, yFrom: APPROACH_LEVEL, yTo: APPROACH_LEVEL, spans: 11 },
+  { id: 'east', kind: 'stairs', axis: 'x', from: TERRACE_OUTER, to: 196, cross: -18, halfWidth: 3.75, yFrom: APPROACH_LEVEL, yTo: -49.6, spans: 4 },
+];
+
 const SKY_RADIUS = 6000;
 const TERRAIN_RADIUS = 4600;
 
@@ -909,6 +947,8 @@ export interface JerusalemTerrain {
   readonly group: THREE.Group;
   heightAt(x: number, z: number): number;
   setPlatformVisible(visible: boolean): void;
+  /** Hide the shared terrace-level west viaduct in Bayis Sheni, where Kiponus Bridge spans the west valley at y = 0. */
+  setWestBridgeVisible(visible: boolean): void;
   dispose(): void;
 }
 
@@ -1014,36 +1054,161 @@ export function buildJerusalemTerrain(
   const blockTile: [number, number] = [7.2, 7.2]; // courses of 1.2 m, larger than in the buildings
   const stages = Math.ceil((APPROACH_LEVEL - lowest) / stage) + 1;
   const wallParts: THREE.BufferGeometry[] = [];
+  const westBridgeParts: THREE.BufferGeometry[] = [];
+  const addStone = (target: THREE.BufferGeometry[], g: THREE.BufferGeometry) => {
+    const raw = g.index ? g.toNonIndexed() : g;
+    target.push(applyBoxUV(raw, blockTile));
+  };
   for (let i = 0; i < stages; i++) {
     const half = outer + i * 0.3;
     const g = new THREE.BoxGeometry(half * 2, stage, half * 2);
     g.translate(0, APPROACH_LEVEL - stage * (i + 0.5) - 0.02, 0);
-    wallParts.push(applyBoxUV(g, blockTile));
+    addStone(wallParts, g);
   }
   // The short face between the terrace and the platform floor.
   const riser = new THREE.BoxGeometry(PLATFORM_HALF * 2, -APPROACH_LEVEL, PLATFORM_HALF * 2);
   riser.translate(0, APPROACH_LEVEL / 2 - 0.04, 0);
-  wallParts.push(applyBoxUV(riser, blockTile));
+  addStone(wallParts, riser);
   if (parapet) {
-    for (const s of [-1, 1]) {
+    // Cut clean openings in the terrace parapet where each approach connects to the Mount.
+    const openingOf = (along: 'x' | 'z', side: -1 | 1): readonly [number, number] | null => {
+      const a = MOUNT_APPROACHES.find((item) => item.axis !== along && Math.sign(item.from) === side);
+      return a ? [a.cross - a.halfWidth, a.cross + a.halfWidth] : null;
+    };
+    for (const s of [-1, 1] as const) {
       for (const along of ['x', 'z'] as const) {
-        const long = outer * 2;
-        for (const [w, h, y] of [[0.7, 0.95, 0.475], [0.95, 0.2, 1.05]] as const) {
-          const g = along === 'x' ? new THREE.BoxGeometry(long, h, w) : new THREE.BoxGeometry(w, h, long - 1.9);
-          const at = s * (outer - 0.5);
-          g.translate(along === 'x' ? 0 : at, APPROACH_LEVEL + y, along === 'x' ? at : 0);
-          wallParts.push(applyBoxUV(g, blockTile));
+        const minSpan = along === 'x' ? -outer : -(outer - 0.95);
+        const maxSpan = along === 'x' ? outer : outer - 0.95;
+        const gap = openingOf(along, s);
+        const segments: readonly [number, number][] = gap
+          ? [[minSpan, gap[0]], [gap[1], maxSpan]]
+          : [[minSpan, maxSpan]];
+        for (const [a0, a1] of segments) {
+          const len = a1 - a0;
+          if (len <= 0.1) continue;
+          const midSpan = (a0 + a1) / 2;
+          for (const [w, h, y] of [[0.7, 0.95, 0.475], [0.95, 0.2, 1.05]] as const) {
+            const g = along === 'x' ? new THREE.BoxGeometry(len, h, w) : new THREE.BoxGeometry(w, h, len);
+            const at = s * (outer - 0.5);
+            g.translate(along === 'x' ? midSpan : at, APPROACH_LEVEL + y, along === 'x' ? at : midSpan);
+            addStone(wallParts, g);
+          }
         }
       }
     }
   }
+
+  // Monumental stone approaches (arched viaducts & stepped staircases) connecting Har HaBayis to Jerusalem's hills.
+  const buildApproach = (spec: MountApproachSpec, target: THREE.BufferGeometry[]) => {
+    const dir = Math.sign(spec.to - spec.from);
+    const totalLen = Math.abs(spec.to - spec.from);
+    const fullWidth = spec.halfWidth * 2 + 1.4; // deck + 0.7 m parapets on each flank
+    const placeBox = (a0: number, a1: number, y0: number, y1: number, c0: number, c1: number) => {
+      const la = Math.abs(a1 - a0);
+      const ly = Math.abs(y1 - y0);
+      const lc = Math.abs(c1 - c0);
+      if (la <= 0.01 || ly <= 0.01 || lc <= 0.01) return;
+      const ma = (a0 + a1) / 2;
+      const my = (y0 + y1) / 2;
+      const mc = (c0 + c1) / 2;
+      const g = spec.axis === 'x'
+        ? new THREE.BoxGeometry(la, ly, lc).translate(ma, my, mc)
+        : new THREE.BoxGeometry(lc, ly, la).translate(mc, my, ma);
+      addStone(target, g);
+    };
+    const groundUnder = (along: number) => Math.min(
+      terrainHeightAt(spec.axis === 'x' ? along : spec.cross - spec.halfWidth, spec.axis === 'x' ? spec.cross - spec.halfWidth : along),
+      terrainHeightAt(spec.axis === 'x' ? along : spec.cross, spec.axis === 'x' ? spec.cross : along),
+      terrainHeightAt(spec.axis === 'x' ? along : spec.cross + spec.halfWidth, spec.axis === 'x' ? spec.cross + spec.halfWidth : along),
+    );
+
+    if (spec.kind === 'viaduct') {
+      const bayLen = totalLen / spec.spans;
+      const archR = Math.min(bayLen * 0.36, 7.6);
+      const deckY = spec.yFrom;
+      const deckThick = 1.1;
+      // Continuous road deck + slight overlap into terrace and hillside.
+      const startA = spec.from - dir * 0.8;
+      const endA = spec.to + dir * 4;
+      placeBox(startA, endA, deckY - deckThick, deckY, spec.cross - fullWidth / 2, spec.cross + fullWidth / 2);
+      // Flanking parapets with coping stones.
+      for (const s of [-1, 1] as const) {
+        const pCenter = spec.cross + s * (spec.halfWidth + 0.35);
+        placeBox(startA, spec.to, deckY, deckY + 0.95, pCenter - 0.35, pCenter + 0.35);
+        placeBox(startA, spec.to, deckY + 0.95, deckY + 1.15, pCenter - 0.48, pCenter + 0.48);
+      }
+      // Arched masonry bays with piers rooted 4 m below valley terrain.
+      for (let i = 0; i < spec.spans; i++) {
+        const bayMid = spec.from + dir * (i + 0.5) * bayLen;
+        const bottom = Math.min(deckY - 4, groundUnder(bayMid) - 4);
+        const spring = deckY - deckThick - archR - 0.9;
+        const shape = new THREE.Shape();
+        const halfBay = bayLen / 2 + 0.02;
+        shape.moveTo(-halfBay, bottom);
+        if (spring > bottom + 0.5) {
+          shape.lineTo(-archR, bottom);
+          shape.lineTo(-archR, spring);
+          shape.absarc(0, spring, archR, Math.PI, 0, true);
+          shape.lineTo(archR, bottom);
+        }
+        shape.lineTo(halfBay, bottom);
+        shape.lineTo(halfBay, deckY - deckThick + 0.05);
+        shape.lineTo(-halfBay, deckY - deckThick + 0.05);
+        shape.closePath();
+        const arch = new THREE.ExtrudeGeometry(shape, { depth: fullWidth, bevelEnabled: false, curveSegments: 10 });
+        arch.translate(0, 0, -fullWidth / 2);
+        if (spec.axis === 'z') arch.rotateY(Math.PI / 2);
+        arch.translate(spec.axis === 'x' ? bayMid : spec.cross, 0, spec.axis === 'x' ? spec.cross : bayMid);
+        addStone(target, arch);
+      }
+    } else {
+      // Monumental stepped pilgrim staircase with broad landings, arched piers underneath, and stepped parapets.
+      const totalDrop = spec.yFrom - spec.yTo;
+      const steps = Math.max(24, Math.round(totalDrop / 0.72));
+      const tread = totalLen / steps;
+      const rise = totalDrop / steps;
+      for (let i = 0; i < steps; i++) {
+        const a0 = spec.from + dir * i * tread;
+        const a1 = spec.from + dir * (i + 1) * tread + dir * 0.06;
+        const yTop = spec.yFrom - i * rise;
+        const yGround = Math.min(yTop - 2.6, groundUnder((a0 + a1) / 2) - 3.5);
+        // Solid stone masonry bed beneath each broad tread.
+        placeBox(a0, a1, yGround, yTop, spec.cross - fullWidth / 2, spec.cross + fullWidth / 2);
+        // Stepped cheek parapets on both flanks.
+        for (const s of [-1, 1] as const) {
+          const pCenter = spec.cross + s * (spec.halfWidth + 0.35);
+          placeBox(a0, a1, yTop, yTop + 0.95, pCenter - 0.35, pCenter + 0.35);
+          placeBox(a0, a1, yTop + 0.95, yTop + 1.15, pCenter - 0.45, pCenter + 0.45);
+        }
+      }
+      // Foot apron blending cleanly into the hillside.
+      const footStart = spec.to;
+      const footEnd = spec.to + dir * 4.5;
+      const footGround = groundUnder(footEnd) - 3;
+      placeBox(footStart, footEnd, footGround, spec.yTo, spec.cross - fullWidth / 2, spec.cross + fullWidth / 2);
+    }
+  };
+  for (const spec of MOUNT_APPROACHES) {
+    buildApproach(spec, spec.id === 'west' ? westBridgeParts : wallParts);
+  }
+
   const walls = new THREE.Mesh(own(mergeGeometries(wallParts)!), stone);
   walls.name = 'retaining-walls';
   tagSource(walls, 'jerusalem_limestone');
   walls.castShadow = true;
   walls.receiveShadow = true;
   group.add(walls);
+
+  const westBridge = new THREE.Mesh(own(mergeGeometries(westBridgeParts)!), stone);
+  westBridge.name = 'west-approach-bridge';
+  tagSource(westBridge, 'har_habayis');
+  westBridge.castShadow = true;
+  westBridge.receiveShadow = true;
+  group.add(westBridge);
+
   const platform: THREE.Mesh[] = [walls];
+  let platformVisible = true;
+  let westBridgeWanted = true;
   let underlyingHill: THREE.Mesh | undefined;
 
   const pave = (half: number, y: number, name: string) => {
@@ -1066,6 +1231,13 @@ export function buildJerusalemTerrain(
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   /** `shapes` are versions from fine to coarse with their error in metres. `cell` is the size of one culled patch. */
+  const inApproach = (x: number, z: number): boolean => MOUNT_APPROACHES.some((spec) => {
+    const along = spec.axis === 'x' ? x : z;
+    const across = spec.axis === 'x' ? z : x;
+    const lo = Math.min(spec.from, spec.to) - 8;
+    const hi = Math.max(spec.from, spec.to) + 8;
+    return along >= lo && along <= hi && Math.abs(across - spec.cross) <= spec.halfWidth + 7;
+  });
   const scatter = (
     name: string, cell: number, shapes: readonly (readonly [THREE.BufferGeometry, number])[], wanted: number, minR: number, maxR: number,
     density: (x: number, z: number, h: number, s: number) => number,
@@ -1082,7 +1254,7 @@ export function buildJerusalemTerrain(
       const z = Math.sin(a) * r;
       const roll = rand();
       if (Math.max(Math.abs(x), Math.abs(z)) < outer + 9) continue;
-      if (keepClear?.(x, z)) continue;
+      if (inApproach(x, z) || keepClear?.(x, z)) continue;
       const h = terrainHeightAt(x, z);
       if (roll > density(x, z, h, r)) continue;
       dummy.position.set(x, h - sink, z);
@@ -1207,7 +1379,9 @@ export function buildJerusalemTerrain(
     group,
     heightAt: terrainHeightAt,
     setPlatformVisible(visible) {
+      platformVisible = visible;
       for (const mesh of platform) mesh.visible = visible;
+      westBridge.visible = visible && westBridgeWanted;
       // Today's eastern wall sits inside the opening in the terrain grid.
       // Complete its inner ring only when the historical platform is removed.
       if (!visible && !underlyingHill) {
@@ -1222,6 +1396,10 @@ export function buildJerusalemTerrain(
         group.add(underlyingHill);
       }
       if (underlyingHill) underlyingHill.visible = !visible;
+    },
+    setWestBridgeVisible(visible) {
+      westBridgeWanted = visible;
+      westBridge.visible = platformVisible && visible;
     },
     dispose() {
       group.removeFromParent();
