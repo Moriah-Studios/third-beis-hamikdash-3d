@@ -889,7 +889,7 @@ body.deterministic.is-ready #loader { display: none; }
 }
 
 @media (max-width: 1239px) {
-  .hud .hud-more { display: inline-flex; }
+  .hud .hud-more, .hud [data-ref='feedbackQuick'] { display: inline-flex; }
   .hud-extras {
     position: absolute;
     top: calc(100% + 6px);
@@ -1401,6 +1401,17 @@ body.deterministic .hud-restore { display: none !important; }
   scrollbar-color: rgba(212, 175, 55, 0.45) transparent;
 }
 .fb-lede { margin: 0; font: 400 1.04rem/1.4 var(--font-serif); color: var(--hud-dim); }
+.fb-privacy {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-inline-start: 3px solid var(--hud-gold);
+  border-radius: 2px;
+  background: rgba(212, 175, 55, 0.09);
+  font: 500 0.82rem/1.45 var(--font-ui);
+  color: var(--hud-ivory);
+}
+.fb-modal:lang(he) .fb-privacy { font-family: var(--font-hebrew); font-size: 0.94rem; }
 
 .fb-types { min-width: 0; margin: 0; padding: 0; border: 0; }
 .fb-types legend, .fb-field > label { padding: 0; font: 500 0.7rem/1.4 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--hud-dim); }
@@ -1507,19 +1518,29 @@ body.deterministic .hud-restore { display: none !important; }
 
 @media (max-width: 559px) {
   .hud .fb-modal { place-items: end center; padding: 0; }
-  .fb-dialog { width: 100%; max-height: 94%; border-inline: 0; border-bottom: 0; border-radius: 6px 6px 0 0; }
+  .fb-dialog { width: 100%; max-height: 94%; max-height: 94dvh; border-inline: 0; border-bottom: 0; border-radius: 6px 6px 0 0; }
   .fb-head { padding: 14px 14px 10px; }
   .fb-head h2 { font-size: 1.12rem; }
-  .fb-form { gap: 12px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); }
+  .fb-form { gap: 12px; padding: 12px 14px 0; }
   /* 16px stops iOS from zooming into a field. */
   .fb-field input[type='text'], .fb-field textarea { font-size: 16px; }
-  .fb-actions { flex-direction: column; }
+  .fb-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    flex-direction: column;
+    margin: 0 -14px;
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--hud-hair);
+    background: #0d0b08;
+  }
+  .hud .fb-actions .fb-secondary { background: #15110b; }
   .hud .fb-button { width: 100%; flex: none; min-height: 44px; }
   .fb-lede { font-size: 0.98rem; }
 }
 
 @media (max-height: 520px) {
-  .fb-lede, .fb-note { display: none; }
+  .fb-lede { display: none; }
   .fb-field textarea { min-height: 64px; }
 }
 

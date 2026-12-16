@@ -24,7 +24,8 @@ import { ERA_FILMS, ERA_LAYOUT } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import type { TempleEngine, TimeOfDay } from '../engine/scene';
+import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
+import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
 
 export type CameraMode = 'cinematic' | 'explore';
 export type LightingChoice = TimeOfDay | 'auto';
@@ -359,8 +360,87 @@ const DROP = 1.1;
 const HIGHEST: Readonly<Record<TempleEraId, number>> = {
   mishkan: 3.15, shiloh: 3.15, bayis_rishon: 10.2, bayis_sheni_ezra: 25.1, bayis_sheni: 25.1, bayis_shlishi: MIZBEACH_HAOLAH.topY + 0.1,
 };
-/** Half the width of the approach terrace, up to its parapet. */
-const TERRACE = 274;
+/** Half the width of the approach terrace, up to its parapet (134 m). */
+const TERRACE = 134 / AMAH;
+/** Outer walking limit on the surrounding Jerusalem hills and bridges (~576 m from center). */
+const OUTER_WALK = 1200;
+
+/** Ground elevation in amos beneath any point: terrace inside ±TERRACE, Jerusalem hills beyond. */
+const baseGround = (x: number, z: number): number =>
+  Math.abs(x) <= TERRACE && Math.abs(z) <= TERRACE ? LEVELS.approach : terrainHeightAt(x * AMAH, z * AMAH) / AMAH;
+
+/** Walkable solids for the terrace parapets (with clean approach openings) and the four Mount bridges/staircases. */
+function mountApproaches(includeWestViaduct: boolean): Solid[] {
+  const solids: Solid[] = [
+    // Solid retaining wall of the Mount platform, so walkers in the valleys stay outside the cliff.
+    { x: [-TERRACE, TERRACE], z: [-TERRACE, TERRACE], base: -220, top: () => LEVELS.approach },
+  ];
+  // Terrace parapets around the four edges, split cleanly where each approach connects.
+  const parapetH = LEVELS.approach + 2.4;
+  const pThick = 1.6;
+  const wallEdge = TERRACE - 0.8;
+  const openingOf = (along: 'x' | 'z', side: -1 | 1): readonly [number, number] | null => {
+    const a = MOUNT_APPROACHES.find((item) => item.axis !== along && Math.sign(item.from) === side);
+    return a ? [(a.cross - a.halfWidth) / AMAH, (a.cross + a.halfWidth) / AMAH] : null;
+  };
+  for (const s of [-1, 1] as const) {
+    for (const along of ['x', 'z'] as const) {
+      const gap = openingOf(along, s);
+      const segs: readonly [number, number][] = gap ? [[-TERRACE, gap[0]], [gap[1], TERRACE]] : [[-TERRACE, TERRACE]];
+      for (const [a0, a1] of segs) {
+        if (a1 - a0 <= 0.2) continue;
+        const c0 = s * wallEdge - pThick / 2;
+        const c1 = s * wallEdge + pThick / 2;
+        solids.push(
+          along === 'x'
+            ? { x: [a0, a1], z: [c0, c1], base: LEVELS.approach, top: () => parapetH, noFloor: true }
+            : { x: [c0, c1], z: [a0, a1], base: LEVELS.approach, top: () => parapetH, noFloor: true },
+        );
+      }
+    }
+  }
+  const addApproach = (spec: MountApproachSpec) => {
+    const aFrom = spec.from / AMAH;
+    const aTo = spec.to / AMAH;
+    const dir = Math.sign(aTo - aFrom);
+    const cross = spec.cross / AMAH;
+    const half = spec.halfWidth / AMAH;
+    const yFrom = spec.yFrom / AMAH;
+    const yTo = spec.yTo / AMAH;
+    const lo = Math.min(aFrom - dir * 1.2, aTo + dir * 4);
+    const hi = Math.max(aFrom - dir * 1.2, aTo + dir * 4);
+    const surfaceAt = (u: number): number => {
+      const t = THREE.MathUtils.clamp((u - aFrom) / (aTo - aFrom), 0, 1);
+      return THREE.MathUtils.lerp(yFrom, yTo, t);
+    };
+    const deckBase = spec.kind === 'viaduct' ? Math.min(yFrom, yTo) - 3 : -220;
+    // Walkable bridge deck or staircase ramp.
+    solids.push(
+      spec.axis === 'x'
+        ? { x: [lo, hi], z: [cross - half, cross + half], base: deckBase, top: (x) => surfaceAt(x) }
+        : { x: [cross - half, cross + half], z: [lo, hi], base: deckBase, top: (_x, z) => surfaceAt(z) },
+    );
+    // Flanking parapets keeping walkers safely on the bridge or stairs.
+    const pLo = Math.min(aFrom, aTo);
+    const pHi = Math.max(aFrom, aTo);
+    for (const s of [-1, 1] as const) {
+      const c0 = cross + s * (half + 0.7) - 0.7;
+      const c1 = cross + s * (half + 0.7) + 0.7;
+      solids.push(
+        spec.axis === 'x'
+          ? { x: [pLo, pHi], z: [c0, c1], base: deckBase, top: (x) => surfaceAt(x) + 2.4, noFloor: true }
+          : { x: [c0, c1], z: [pLo, pHi], base: deckBase, top: (_x, z) => surfaceAt(z) + 2.4, noFloor: true },
+      );
+    }
+  };
+  for (const spec of MOUNT_APPROACHES) {
+    if (spec.id === 'west' && !includeWestViaduct) continue;
+    addApproach(spec);
+  }
+  return solids;
+}
+const SHARED_APPROACHES = mountApproaches(true);
+const HEROD_APPROACHES = mountApproaches(false);
 
 const flat = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1] });
 const around = ({ position: [x, y, z], size: [w, h, d] }: Item): Solid =>
@@ -396,9 +476,9 @@ function sideRampSolid(
   axis: 'z' | 'x' = 'z',
   junctionPad = 0.35,
 ): Solid {
-  const half = width / 2 + 0.15;
+  const half = width / 2 + 0.3;
   if (axis === 'z') {
-    const zMin = Math.min(foot[2], head[2]);
+    const zMin = Math.min(foot[2], head[2]) - 0.14;
     const zMax = Math.max(foot[2], head[2]) + 1.35;
     const xMin = Math.min(foot[0], head[0]) - half - junctionPad;
     const xMax = Math.max(foot[0], head[0]) + half + junctionPad;
@@ -412,7 +492,7 @@ function sideRampSolid(
         if (z <= foot[2]) {
           const t = THREE.MathUtils.clamp((foot[2] - z) / run, 0, 1);
           const cx = foot[0] + (head[0] - foot[0]) * t;
-          if (Math.abs(x - cx) > half + (t < 0.08 ? junctionPad : 0)) return -Infinity;
+          if (Math.abs(x - cx) > half + (t < 0.12 ? junctionPad : 0)) return -Infinity;
           return foot[1] + (head[1] - foot[1]) * t;
         }
         // Seamless tapered junction landing connecting smoothly into the main Kevesh.
@@ -424,7 +504,7 @@ function sideRampSolid(
     };
   }
   // East-facing Kevesh: ramp runs along X from foot[0] toward head[0], shearing in Z.
-  const xMin = Math.min(foot[0], head[0]);
+  const xMin = Math.min(foot[0], head[0]) - 0.14;
   const xMax = Math.max(foot[0], head[0]) + 1.35;
   const zMin = Math.min(foot[2], head[2]) - half - junctionPad;
   const zMax = Math.max(foot[2], head[2]) + half + junctionPad;
@@ -437,7 +517,7 @@ function sideRampSolid(
       if (x <= foot[0]) {
         const t = THREE.MathUtils.clamp((foot[0] - x) / run, 0, 1);
         const cz = foot[2] + (head[2] - foot[2]) * t;
-        if (Math.abs(z - cz) > half + (t < 0.08 ? junctionPad : 0)) return -Infinity;
+        if (Math.abs(z - cz) > half + (t < 0.12 ? junctionPad : 0)) return -Infinity;
         return foot[1] + (head[1] - foot[1]) * t;
       }
       const f = THREE.MathUtils.clamp((x - foot[0]) / 1.35, 0, 1);
@@ -450,17 +530,19 @@ function sideRampSolid(
 
 /** The Kevesh and its auxiliary side ramps (Yesod and Sovev). Can also rise from the east per Yechezkel 43:17. */
 function kevesh(from: ShittahOptions['keveshDirection']): readonly Solid[] {
-  const along: Span = [KEVESH.head[2], KEVESH.foot[2]];
+  // Overlap head/foot slightly so there is no hairline chasm at the Altar rim or Azarah floor.
+  const along: Span = [KEVESH.head[2] - 0.12, KEVESH.foot[2] + 0.12];
+  const clampRamp = (u: number): number => THREE.MathUtils.clamp(rampY(u), LEVELS.inner, MIZBEACH_HAOLAH.topY);
   if (from === 'south') {
     return [
-      { x: [-KEVESH.width / 2, KEVESH.width / 2], z: along, base: LEVELS.inner, top: (_x, z) => rampY(z) },
-      ...KEVESH.sideRamps.map((r) => sideRampSolid(r.foot, r.head, r.width, LEVELS.inner, 'z')),
+      { x: [-KEVESH.width / 2 - 0.15, KEVESH.width / 2 + 0.15], z: along, base: LEVELS.inner, top: (_x, z) => clampRamp(z) },
+      ...KEVESH.sideRamps.map((r) => sideRampSolid(r.foot, r.head, r.width, LEVELS.inner, 'z', 0.45)),
     ];
   }
   // East Kevesh (width 11.6): rotateY(+PI/2) maps local (x, y, z) -> world (z, y, -x).
   return [
-    { x: along, z: [-5.8, 5.8], base: LEVELS.inner, top: (x) => rampY(x) },
-    sideRampSolid([30, rampY(30), -6.25], [15.04, 4 + 35 / 6, -9.2], 0.9, LEVELS.inner, 'x'),
+    { x: along, z: [-5.95, 5.95], base: LEVELS.inner, top: (x) => clampRamp(x) },
+    sideRampSolid([30, rampY(30), -6.25], [15.04, 4 + 35 / 6, -9.2], 0.9, LEVELS.inner, 'x', 0.45),
   ];
 }
 
@@ -469,6 +551,7 @@ const STEPS = new Set<Bounds>(FLIGHTS.flat());
 /** Colliders that some reading takes away. See `thirdGround`. */
 const DISPUTED = new Set<Bounds>([BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches]);
 const FIXED: readonly Solid[] = [
+  ...SHARED_APPROACHES,
   // The platform itself, above the approach terrace.
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
   ...WALL_COLLIDERS.filter((b) => !STEPS.has(b) && !DISPUTED.has(b)).map(flat),
@@ -497,10 +580,12 @@ const drum = (cx: number, cz: number, r: number, y0: number, y1: number): Solid 
   ({ x: [cx - r, cx + r], z: [cz - r, cz + r], base: y0, top: (x, z) => (Math.hypot(x - cx, z - cz) < r ? y1 : -Infinity), noFloor: true });
 /** An even slope along an axis, from height `ya` at `a` to `yb` at `b`. */
 const slope = (axis: 'x' | 'z', a: number, b: number, ya: number, yb: number, c0: number, c1: number): Solid => {
-  const along: Span = [Math.min(a, b), Math.max(a, b)];
+  const along: Span = [Math.min(a, b) - 0.1, Math.max(a, b) + 0.1];
+  const lo = Math.min(ya, yb);
+  const hi = Math.max(ya, yb);
   return {
-    x: axis === 'x' ? along : [c0, c1], z: axis === 'z' ? along : [c0, c1], base: Math.min(ya, yb) - 1,
-    top: (x, z) => ya + ((yb - ya) * ((axis === 'x' ? x : z) - a)) / (b - a),
+    x: axis === 'x' ? along : [c0, c1], z: axis === 'z' ? along : [c0, c1], base: lo - 1,
+    top: (x, z) => THREE.MathUtils.clamp(ya + ((yb - ya) * ((axis === 'x' ? x : z) - a)) / (b - a), lo, hi),
   };
 };
 function wall(axis: 'x' | 'z', a0: number, a1: number, c0: number, c1: number, y0: number, y1: number, openings: readonly Opening[] = []): Solid[] {
@@ -542,6 +627,7 @@ function mishkanGround(): Solid[] {
   const { courtyard: c } = ERA_LAYOUT.mishkan;
   const floor = 0.04;
   return [
+    ...SHARED_APPROACHES,
     mount(floor),
     ...wall('x', c.x0, c.x1, c.z0 - 0.2, c.z0 + 0.2, floor, 4.8), ...wall('x', c.x0, c.x1, c.z1 - 0.2, c.z1 + 0.2, floor, 4.8),
     ...wall('z', c.z0, c.z1, c.x0 - 0.2, c.x0 + 0.2, floor, 4.8),
@@ -560,6 +646,7 @@ function shilohGround(): Solid[] {
   const { courtyard: c, doorpostX: door } = ERA_LAYOUT.shiloh;
   const floor = 0.04;
   return [
+    ...SHARED_APPROACHES,
     mount(floor),
     // The wall of the court, with the piers of its gate.
     ...enclosure(c.x0, c.x1, c.z0, c.z1, 1.5, floor, 5.35, { e: [{ a: -5, b: 5 }] }),
@@ -583,6 +670,7 @@ function rishonGround(): Solid[] {
   const { innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX } = ERA_LAYOUT.bayis_rishon;
   const [court, floor] = [0.06, 0.08];
   return [
+    ...SHARED_APPROACHES,
     mount(0), slab(oc.x0 - 4, oc.x1 + 4, oc.z0 - 4, oc.z1 + 4, 0.03), slab(ic.x0 - 3, ic.x1 + 3, ic.z0 - 3, ic.z1 + 3, court),
     ...enclosure(oc.x0, oc.x1, oc.z0, oc.z1, 4, 0, 8.4, { e: [{ a: -8, b: 8, to: 7.5 }] }),
     ...enclosure(ic.x0, ic.x1, ic.z0, ic.z1, 3, 0, 6.9, { e: [{ a: -5, b: 5, to: 6 }] }),
@@ -617,9 +705,12 @@ function soregSides(): Solid[] {
   return sides.flatMap(({ axis, plane, from, to }) => {
     const length = Math.abs(to - from);
     const openings = Array.from({ length: 13 }, (_, i) => ((i + 0.5) * total) / 13 - before)
-      .filter((at) => at >= 0 && at <= length).map((at) => from + Math.sign(to - from) * at).sort((a, b) => a - b).map((at) => ({ a: at - 1.2, b: at + 1.2 }));
+      .filter((at) => at >= 0 && at <= length).map((at) => from + Math.sign(to - from) * at);
+    // Keep an explicit axial breach on the east face (z = 0) so walkers can enter straight from Shushan Gate.
+    if (axis === 'z' && plane === x1) openings.push(0);
     before += length;
-    return wall(axis, Math.min(from, to), Math.max(from, to), plane - 0.1, plane + 0.1, 0, 10 / 6, openings);
+    return wall(axis, Math.min(from, to), Math.max(from, to), plane - 0.1, plane + 0.1, 0, 10 / 6,
+      openings.sort((a, b) => a - b).map((at) => ({ a: at - 1.5, b: at + 1.5 })));
   });
 }
 
@@ -635,7 +726,7 @@ function secondTempleAltar([ax, ay]: Vec3, heaps: readonly Vec3[]): Solid[] {
   const mainSouth = kevesh('south')[0]!;
   return [
     slab(ax - 16, ax + 16, -16, 16, ay + 0.85), slab(ax - 15, ax + 15, -15, 15, ay + 5.94), slab(ax - 14, ax + 14, -14, 14, ay + 9),
-    { ...mainSouth, x: [ax - KEVESH.width / 2, ax + KEVESH.width / 2], base: ay, top: (_x, z) => toY(rampY(z)) },
+    { ...mainSouth, x: [ax - KEVESH.width / 2 - 0.15, ax + KEVESH.width / 2 + 0.15], base: ay, top: (_x, z) => THREE.MathUtils.clamp(toY(rampY(z)), ay, ay + 9) },
     ...KEVESH.sideRamps.map((r) =>
       sideRampSolid(
         [r.foot[0] + ax, toY(r.foot[1]), r.foot[2]],
@@ -643,6 +734,7 @@ function secondTempleAltar([ax, ay]: Vec3, heaps: readonly Vec3[]): Solid[] {
         r.width,
         ay,
         'z',
+        0.45,
       ),
     ),
     ...heaps.map(([x, z, r]) => drum(ax + x, z, r, ay + 9, 28)),
@@ -664,6 +756,7 @@ function ezraGround(): Solid[] {
   const [nashim, yisrael, court, hall, floor] = [lv.nashim + 0.04, lv.yisrael + 0.04, lv.kohanim + 0.04, lv.ulam + 0.05, lv.ulam + 0.08];
   const [portico0, portico1] = [nz.x0 + 14, nz.x1 - 6];
   return [
+    ...SHARED_APPROACHES,
     mount(0.04), slope('x', w1 + 6, w1, 0, nashim, -12, 12),
     // Ezras Nashim with its gate, and the shelters along the north and the south.
     slab(nz.x0, w1, -out, out, nashim),
@@ -722,7 +815,15 @@ function sheniGround(): Solid[] {
   }
   for (const side of [-49, 49]) steps.push(body(side - 1, side + 1, 250, edge + 1, LEVELS.approach, 1.3));
   return [
+    ...HEROD_APPROACHES,
     ...steps,
+    // Shushan (East) and Tadi (North) outer gate steps (templeEras.ts:6234, 6308).
+    slope('x', 263.6, 250, LEVELS.approach, 0, -10, 10),
+    slope('z', -263.6, -250, LEVELS.approach, 0, -9.5, 9.5),
+    // Kiponus Bridge in the west: 21 arches at platform level (y = 0) spanning across to the Upper City hill (x = -836).
+    { x: [-836, -249.5], z: [-6.1, 6.1], base: -3.5, top: () => 0 },
+    body(-834, -251, 6.1, 7.2, -3.5, 2.6),
+    body(-834, -251, -7.2, -6.1, -3.5, 2.6),
     mount(0), slab(-175, 176, -80.5, 80.5, 0.05),
     ...enclosure(-244, 244, -244, 244, 6, 0, 12, { e: [{ a: -5, b: 5, to: 10 }], w: [{ a: -5, b: 5, to: 10 }], n: [{ a: -5, b: 5, to: 10 }], s: [
       { a: -27, b: -21, to: 8 }, { a: -19, b: -13, to: 8 },
@@ -866,7 +967,7 @@ class WalkGround {
 
   /** True when a walker whose feet are at that height has no room there. */
   blocked(x: number, z: number, feet: number): boolean {
-    if (Math.abs(x) > TERRACE || Math.abs(z) > TERRACE) return true;
+    if (Math.abs(x) > OUTER_WALK || Math.abs(z) > OUTER_WALK) return true;
     for (let i = 0; i < 9; i++) {
       const reach = i === 8 ? 0 : GIRTH;
       const px = x + reach * Math.cos((i * Math.PI) / 4);
@@ -886,7 +987,7 @@ class WalkGround {
 
   /** The floor under a walker: the highest surface that he can step on from that height. */
   floor(x: number, z: number, feet: number): number {
-    let best: number = LEVELS.approach;
+    let best = baseGround(x, z);
     // A few points, so that the hairline gap between the Kevesh and the altar is not a chasm.
     for (const [dx, dz] of FOOT_PROBES) {
       for (const solid of this.solids) {
@@ -905,7 +1006,7 @@ class WalkGround {
       const mx = i === 2 ? 0 : dx, mz = i === 1 ? 0 : dz;
       if (!mx && !mz) continue;
       const to = this.floor(x + mx, z + mz, feet);
-      if (to >= feet - DROP && !this.blocked(x + mx, z + mz, to)) {
+      if (to <= feet + STEP && to >= feet - DROP && !this.blocked(x + mx, z + mz, to)) {
         this.next[0] = x + mx;
         this.next[1] = to;
         this.next[2] = z + mz;
@@ -915,18 +1016,18 @@ class WalkGround {
     return at;
   }
 
-  /** The nearest place to stand, as feet. A floor just below `eye` comes before the ground level. */
+  /** The nearest place to stand, as feet. A floor just below `eye` comes before the highest walkable surface. */
   stand(x: number, z: number, eye = -Infinity): Vec3 | null {
     for (let ring = 0; ring <= 60; ring++) {
       const points = ring ? Math.min(48, ring * 8) : 1;
       for (let i = 0; i < points; i++) {
         const angle = (i / points) * Math.PI * 2;
         const [px, pz] = [x + ring * Math.cos(angle), z + ring * Math.sin(angle)];
-        const tops = [LEVELS.approach, ...this.solids
+        const tops = [baseGround(px, pz), ...this.solids
           .filter((s) => !s.noFloor && px > s.x[0] && px < s.x[1] && pz > s.z[0] && pz < s.z[1]).map((s) => s.top(px, pz))]
-          .filter((top) => top <= HIGHEST[this.era] && !this.blocked(px, pz, top)).sort((a, b) => a - b);
+          .filter((top) => Number.isFinite(top) && top <= HIGHEST[this.era] && !this.blocked(px, pz, top)).sort((a, b) => a - b);
         const near = tops.filter((top) => top < eye && top > eye - 8).pop();
-        const feet = near ?? tops[0];
+        const feet = near ?? tops.at(-1);
         if (feet !== undefined) return [px, feet, pz];
       }
     }
@@ -1091,7 +1192,7 @@ export class CinematicFlythrough {
   /** Query the active walker's floor in world metres without moving the camera. */
   getFloorHeight(x: number, z: number, y: number): number | null {
     const px = x / AMAH, pz = z / AMAH;
-    if (Math.abs(px) > TERRACE || Math.abs(pz) > TERRACE) {
+    if (Math.abs(px) > OUTER_WALK || Math.abs(pz) > OUTER_WALK) {
       return this.engine.terrain?.heightAt(x, z) ?? null;
     }
     // An aerial starting camera must not make rooftops into walkable floors.
@@ -1232,7 +1333,7 @@ export class CinematicFlythrough {
     if (!this.canWalk) return false;
     this.setMode('explore');
     const { x, y, z } = this.engine.camera.position;
-    const away = Math.max(Math.abs(x), Math.abs(z)) / AMAH > TERRACE + 20;
+    const away = Math.max(Math.abs(x), Math.abs(z)) / AMAH > OUTER_WALK - 40;
     const from: Vec3 = away ? EAST_GATE[this.era] : [x / AMAH, 0, z / AMAH];
     const forward = this.engine.camera.getWorldDirection(new THREE.Vector3());
     if (away || Math.hypot(forward.x, forward.z) < 0.05) forward.set(-1, 0, 0);
@@ -1245,7 +1346,7 @@ export class CinematicFlythrough {
     this.setMode('explore');
     const camera = this.engine.camera;
     const forward = camera.getWorldDirection(new THREE.Vector3());
-    const edge = TERRACE - 2;
+    const edge = OUTER_WALK - 4;
     const spot = this.ground.stand(THREE.MathUtils.clamp(xAmos, -edge, edge), THREE.MathUtils.clamp(zAmos, -edge, edge));
     if (this.isWalking && spot) {
       this.walkTo(spot, forward);
