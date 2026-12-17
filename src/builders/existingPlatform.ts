@@ -242,50 +242,76 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const gateW = bays * 4.4;
     const gateTopY = -12.5;
     const gateBotY = -20.5;
-    // Recessed dark stone portals on the Southern Retaining Wall
+    const baySpan = gateW / bays;
+    // Recessed arched stone portals with flanking piers, carved lintels, and deep stepped threshold
     for (let b = 0; b < bays; b++) {
-      const bu = u - gateW * 0.5 + (b + 0.5) * (gateW / bays);
-      addSegmentBox(darkParts, sw, se, bu - 1.55, bu + 1.55, gateBotY, gateTopY, -0.35, 0.45, 4);
-      // Carved stone lintel & flanking jambs
-      addSegmentBox(stoneParts, sw, se, bu - 1.9, bu + 1.9, gateTopY, gateTopY + 1.15, -0.2, 0.75, 4);
+      const bu = u - gateW * 0.5 + (b + 0.5) * baySpan;
+      // Deep shadow backing strictly recessed inside the archway
+      addSegmentBox(darkParts, sw, se, bu - 1.48, bu + 1.48, gateBotY + 0.4, gateTopY - 0.15, -0.85, 0.12, 4);
+      // Visible ascending interior threshold steps inside each gate bay
+      for (let st = 0; st < 3; st++) {
+        addSegmentBox(stoneParts, sw, se, bu - 1.5, bu + 1.5, gateBotY - 0.6, gateBotY + 0.25 + st * 0.35, -0.55 - st * 0.4, 0.35 - st * 0.35, 4);
+      }
+      // Flanking carved limestone jamb piers + stepped architrave lintel & cornice
+      addSegmentBox(stoneParts, sw, se, bu - baySpan * 0.5, bu - 1.48, gateBotY, gateTopY + 0.2, -0.2, 0.72, 4);
+      addSegmentBox(stoneParts, sw, se, bu + 1.48, bu + baySpan * 0.5, gateBotY, gateTopY + 0.2, -0.2, 0.72, 4);
+      addSegmentBox(stoneParts, sw, se, bu - 1.95, bu + 1.95, gateTopY - 0.1, gateTopY + 1.05, -0.2, 0.85, 4);
+      addSegmentBox(stoneParts, sw, se, bu - 2.1, bu + 2.1, gateTopY + 1.05, gateTopY + 1.55, -0.15, 1.08, 4);
+    }
+    // Broad paved landing terrace flush in front of the gate bays before the steps descend
+    const landC = 3.2;
+    const startC = landC;
+    const runC = 26;
+    const footY = Math.min(gateBotY - 11.5, terrainHeightAt(gate[0], gate[1] + startC + runC) - 2);
+    addSegmentBox(stoneParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, footY - 6, gateBotY - 0.08, 0.1, landC + 0.12, 4.8);
+    addSegmentBox(paveParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, gateBotY - 0.08, gateBotY + 0.02, 0.15, landC + 0.08, 3.6);
+    // Landing cheek parapets
+    for (const s of [-1, 1] as const) {
+      const cx0 = u + s * (stairWidth * 0.5 + 0.6) - 0.65;
+      const cx1 = cx0 + 1.3;
+      addSegmentBox(stoneParts, sw, se, cx0, cx1, footY - 6, gateBotY + 1.05, 0.1, landC + 0.12);
     }
     // Monumental alternating broad/narrow Southern Pilgrim Steps descending into the Ophel plaza
     const steps = 22;
-    const startC = 0.2;
-    const runC = 28;
-    const footY = Math.min(gateBotY - 11.5, terrainHeightAt(gate[0], gate[1] + 28) - 2);
     for (let i = 0; i < steps; i++) {
       const t0 = i / steps, t1 = (i + 1) / steps;
       const sy = gateBotY - t0 * (gateBotY - footY);
-      addSegmentBox(
-        stoneParts, sw, se,
-        u - stairWidth * 0.5, u + stairWidth * 0.5,
-        footY - 6, sy,
-        startC + t0 * runC, startC + t1 * runC + 0.15,
-        4.8,
-      );
+      const c0 = startC + t0 * runC;
+      const c1 = startC + t1 * runC + 0.15;
+      addSegmentBox(stoneParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, footY - 6, sy, c0, c1, 4.8);
+      // Stepped/sloping flanking cheek walls following the stair descent cleanly (no tall protruding box!)
+      for (const s of [-1, 1] as const) {
+        const cx0 = u + s * (stairWidth * 0.5 + 0.6) - 0.65;
+        const cx1 = cx0 + 1.3;
+        addSegmentBox(stoneParts, sw, se, cx0, cx1, footY - 6, sy + 1.05, c0, c1);
+      }
     }
-    // Flanking cheek walls
-    for (const s of [-1, 1] as const) {
-      addSegmentBox(
-        stoneParts, sw, se,
-        u + s * (stairWidth * 0.5 + 0.6) - 0.65, u + s * (stairWidth * 0.5 + 0.6) + 0.65,
-        footY - 6, gateBotY + 1.4,
-        startC, startC + runC,
-      );
-    }
-    // Vaulted pilgrim exit stairway emerging onto the Southern Esplanade directly aligned with the Third Temple's South Gate!
+    // Stone-hooded vaulted pilgrim exit stairway emerging northward onto the Southern Esplanade toward the Third Temple's South Gate
+    // (Along sw -> se, -c is NORTH / inward and +c is SOUTH / outward.)
     const exitMid = lerpPoint(gate, [gate[0], PLATFORM_HALF + 28], 0.55);
     const exitU = proj(sw, se, exitMid);
-    addSegmentBox(darkParts, sw, se, exitU - gateW * 0.45, exitU + gateW * 0.45, ESPLANADE_Y - 2.2, ESPLANADE_Y + 0.08, -86, -68, 4);
-    addSegmentBox(stoneParts, sw, se, exitU - gateW * 0.56, exitU + gateW * 0.56, ESPLANADE_Y, ESPLANADE_Y + 1.2, -88, -85.5, 4);
+    const halfExit = gateW * 0.48;
+    // Covered vaulted limestone hood on the south side (c = -77..-68) where the tunnel arrives from the Southern Wall
+    addSegmentBox(stoneParts, sw, se, exitU - halfExit - 0.9, exitU + halfExit + 0.9, ESPLANADE_Y + 2.6, ESPLANADE_Y + 3.45, -77.2, -68.0, 4.8);
+    addSegmentBox(stoneParts, sw, se, exitU - halfExit - 0.9, exitU + halfExit + 0.9, ESPLANADE_Y, ESPLANADE_Y + 2.8, -69.6, -68.0, 4.8);
     for (const s of [-1, 1] as const) {
-      addSegmentBox(
-        stoneParts, sw, se,
-        exitU + s * (gateW * 0.52) - 0.45, exitU + s * (gateW * 0.52) + 0.45,
-        ESPLANADE_Y, ESPLANADE_Y + 1.1,
-        -88, -68,
-      );
+      const px0 = exitU + s * (halfExit + 0.45) - 0.45;
+      const px1 = px0 + 0.9;
+      // Full-height hood flanks on south half + low balustrade walls flanking the open ascending exit stairs heading north
+      addSegmentBox(stoneParts, sw, se, px0, px1, ESPLANADE_Y, ESPLANADE_Y + 2.8, -77.2, -68.0, 4.8);
+      addSegmentBox(stoneParts, sw, se, px0, px1, ESPLANADE_Y, ESPLANADE_Y + 1.05, -88.2, -77.2, 4.8);
+    }
+    // Deep shadow strictly inside the covered stone archway mouth (no flat black hole on the open deck!)
+    addSegmentBox(darkParts, sw, se, exitU - halfExit + 0.05, exitU + halfExit - 0.05, ESPLANADE_Y - 1.6, ESPLANADE_Y + 2.55, -75.6, -69.7, 4);
+    // Visible rising stone steps emerging northward from beneath the hood up to ESPLANADE_Y
+    const exitSteps = 7;
+    for (let st = 0; st < exitSteps; st++) {
+      const f0 = st / exitSteps;
+      const f1 = (st + 1) / exitSteps;
+      const stepY = ESPLANADE_Y - 1.4 + f1 * 1.4;
+      const sc1 = -75.6 - f0 * 12.6;
+      const sc0 = -75.6 - f1 * 12.6 - 0.1;
+      addSegmentBox(stoneParts, sw, se, exitU - halfExit, exitU + halfExit, ESPLANADE_Y - 2.0, stepY, sc0, sc1, 4.8);
     }
   };
   addChuldahEntrance(doubleGate, 2, 56);

@@ -1647,7 +1647,10 @@ export function buildJerusalemCity(
     const isShlishi = era === 'bayis_shlishi';
 
     // Archaeological Ir David landmarks (lazy per era)
-    landmarks.setVisibility(show, era, registerLazySubtree);
+    // Hide stylized low-poly ancient City of David / Ophel blocks when real Bing aerial Modern Jerusalem is active
+    // in Bayis Shlishi (they remain visible across ancient eras and when Modern City is toggled off).
+    const showAncientLandmarks = show && (!isShlishi || !existingPlatformOn);
+    landmarks.setVisibility(showAncientLandmarks, era, registerLazySubtree);
 
     // Ancient quarters & pilgrims (lazy per era)
     const showRidge = show && !isShlishi;
