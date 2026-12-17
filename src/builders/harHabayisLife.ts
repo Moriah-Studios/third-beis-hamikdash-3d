@@ -372,9 +372,14 @@ const spot = (x: number, y: number, z: number, yaw = 0, pitch = 0): THREE.Matrix
 /** Folds: every second side of a cloth lies a little in the shade. */
 const folds = (deep: number) => (_: number, side: number, c: RGB): RGB => shade(c, side % 2 ? 1 - deep : 1);
 
+type MeshDetail = 'far' | 'near' | 'hi';
+const detailSides = (d: MeshDetail, far: number, near: number, hi: number): number =>
+  (d === 'far' ? far : d === 'hi' ? hi : near);
+
 /** A robe with a sash, from the hem to the neck. */
-function robeShape(distant: boolean): THREE.BufferGeometry {
+function robeShape(detail: MeshDetail): THREE.BufferGeometry {
   const sash: RGB = [0.5, 0.27, 0.25];
+  const sides = detailSides(detail, 8, 14, 22);
   const skirtRipple = (ring: number, a: number): number => 1 + (0.042 * (1 - ring / 3.4)) * cos(7 * a + ring * 0.35);
   const chestRipple = (ring: number, a: number): number => 1 + (ring === 1 || ring === 2 ? 0.024 * cos(5 * a) : 0);
   return new Shape()
@@ -384,25 +389,25 @@ function robeShape(distant: boolean): THREE.BufferGeometry {
       { y: 1.08, w: 0.385, d: 0.335, c: shade(WHITE, 0.91) },
       { y: 1.54, w: 0.355, d: 0.29, c: shade(WHITE, 0.89) },
       { y: 1.9, w: 0.335, d: 0.26, c: shade(WHITE, 0.86) },
-    ], distant ? 8 : 14, { paint: folds(0.14), ripple: skirtRipple })
+    ], sides, { paint: folds(0.14), ripple: skirtRipple })
     .loft([
       { y: 1.88, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
       { y: 1.98, w: 0.356, d: 0.282, c: sash },
       { y: 2.08, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
-    ], distant ? 8 : 14, { color: sash })
+    ], sides, { color: sash })
     .loft([
       { y: 2.06, w: 0.335, d: 0.265, c: shade(WHITE, 0.92) },
       { y: 2.42, w: 0.395, d: 0.275, c: shade(WHITE, 0.96) },
       { y: 2.68, w: 0.42, d: 0.258 },
       { y: 2.88, w: 0.255, d: 0.185, c: shade(WHITE, 0.95) },
-    ], distant ? 8 : 14, { paint: folds(0.07), ripple: chestRipple, top: 3.06 })
+    ], sides, { paint: folds(0.07), ripple: chestRipple, top: 3.06 })
     .build();
 }
 
 /** An elder on a bench, wrapped in his mantle. The bench is an amah high, and the origin is on the floor below him. */
-function seatedShape(distant: boolean): THREE.BufferGeometry {
+function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
   const hem: RGB = [0.5, 0.55, 0.74];
-  // Sculpted draped lap & shin wrap across 9 columns from left outer side -> thigh valley -> right outer side
+  // Sculpted draped lap & shin wrap from left outer side -> thigh valley -> right outer side
   const rows: readonly P3[] = [
     [0.46, 1.12, 0.08],
     [0.46, 1.24, 0.30],
@@ -411,7 +416,7 @@ function seatedShape(distant: boolean): THREE.BufferGeometry {
     [0.44, 0.58, 0.72],
     [0.45, 0.28, 0.74],
   ];
-  const cols = 8;
+  const cols = detail === 'hi' ? 14 : 8;
   const line = ([w, y, z]: P3, r: number): P3[] =>
     range(cols + 1).map((i) => {
       const s = (i / cols) * 2 - 1; // -1..+1
@@ -430,7 +435,7 @@ function seatedShape(distant: boolean): THREE.BufferGeometry {
       { y: 1.95, w: 0.47, d: 0.3, z: -0.08 },
       { y: 2.34, w: 0.41, d: 0.25, z: -0.07 },
       { y: 2.52, w: 0.26, d: 0.18, z: -0.06, c: shade(WHITE, 0.94) },
-    ], distant ? 8 : 12, { paint: folds(0.08), ripple: (r, a) => 1 + (r < 3 ? 0.025 * cos(6 * a) : 0), top: 2.62, topAt: -0.06 })
+    ], detailSides(detail, 8, 12, 20), { paint: folds(0.08), ripple: (r, a) => 1 + (r < 3 ? 0.025 * cos(6 * a) : 0), top: 2.62, topAt: -0.06 })
     .sheet(rows.map((p, r) => line(p, r)), (r, i) => {
       const s = (i / cols) * 2 - 1;
       const valley = Math.exp(-((s / 0.24) ** 2)) * 0.20;
@@ -448,7 +453,7 @@ function seatedShape(distant: boolean): THREE.BufferGeometry {
 }
 
 /** One who sits on the ground with his legs crossed below the robe. */
-function groundedShape(distant: boolean): THREE.BufferGeometry {
+function groundedShape(detail: MeshDetail): THREE.BufferGeometry {
   return new Shape()
     .loft([
       { y: 0.03, w: 0.74, d: 0.62, z: 0.14, c: shade(WHITE, 0.7) },
@@ -457,7 +462,7 @@ function groundedShape(distant: boolean): THREE.BufferGeometry {
       { y: 0.56, w: 0.46, d: 0.36, z: 0.02, c: shade(WHITE, 0.78) },
       { y: 1.02, w: 0.46, d: 0.30, z: -0.04, c: shade(WHITE, 0.92) },
       { y: 1.38, w: 0.40, d: 0.24, z: -0.035 },
-    ], distant ? 8 : 12, {
+    ], detailSides(detail, 8, 12, 20), {
       paint: folds(0.08),
       ripple: (ring, a) => 1 + (ring < 3 ? 0.035 * cos(4 * a) : 0.02 * cos(6 * a)),
       top: 1.74,
@@ -471,18 +476,91 @@ const NECK: Ring = { y: -0.08, w: 0.135, d: 0.15, z: 0.01 };
 const JAW: Ring = { y: 0.08, w: 0.165, d: 0.19, z: 0.03 };
 const CHEEK: Ring = { y: 0.21, w: 0.184, d: 0.198, z: 0.025 };
 const BROW: Ring = { y: 0.34, w: 0.195, d: 0.205, z: 0.02 };
+const EYE_DARK = linear(0x1f1814);
+const LIP_TONE = linear(0xb0755c);
+
+/** High/Ultra sculpted facial features: brows, eyes, sculpted ears, optional lips & peyos. */
+function addFaceSculpt(
+  shape: Shape,
+  hair: RGB,
+  { woman = false, hasBeard = false, peyos = false }: { woman?: boolean; hasBeard?: boolean; peyos?: boolean },
+): void {
+  const earX = woman ? 0.162 : 0.178;
+  const eyeX = woman ? 0.058 : 0.065;
+  const eyeY = woman ? 0.262 : 0.272;
+  const eyeZ = woman ? 0.186 : 0.202;
+  const browY = woman ? 0.302 : 0.312;
+  const browColor = shade(hair, woman ? 0.82 : 0.72);
+  for (const s of signs) {
+    // Sculpted ear shell on each side of the head
+    shape.loft([
+      { y: 0.175, w: 0.026, d: 0.032, c: shade(SKIN, 0.88) },
+      { y: 0.235, w: 0.036, d: 0.044, c: shade(SKIN, 0.96) },
+      { y: 0.285, w: 0.028, d: 0.036, c: shade(SKIN, 0.90) },
+    ], 6, { color: shade(SKIN, 0.92), top: 0.305, base: true, at: spot(s * earX, 0, 0.008) });
+    // Eye sclera/iris & upper brow ridge on +Z
+    shape.loft([
+      { y: eyeY - 0.015, w: 0.022, d: 0.014, c: EYE_DARK },
+      { y: eyeY + 0.015, w: 0.022, d: 0.014, c: EYE_DARK },
+    ], 6, { color: EYE_DARK, top: eyeY + 0.019, base: true, at: spot(s * eyeX, 0, eyeZ) });
+    shape.loft([
+      { y: browY - 0.009, w: 0.038, d: 0.013, c: browColor },
+      { y: browY + 0.009, w: 0.036, d: 0.012, c: browColor },
+    ], 6, { color: browColor, top: browY + 0.012, base: true, at: spot(s * (eyeX + 0.004), 0, eyeZ + 0.006) });
+    // Sculpted Chassidish peyos framing the cheeks when wearing shtreimel/spodik
+    if (peyos) {
+      shape.loft([
+        { y: 0.02, w: 0.022, d: 0.022, z: 0.01, c: shade(hair, 0.86) },
+        { y: 0.14, w: 0.028, d: 0.028, z: 0.006, c: hair },
+        { y: 0.28, w: 0.032, d: 0.030, z: 0.002, c: shade(hair, 0.95) },
+      ], 6, { color: hair, base: true, at: spot(s * 0.168, 0, 0.055) });
+    }
+  }
+  if (!hasBeard) {
+    // Subtle sculpted lip line
+    shape.loft([
+      { y: 0.104, w: woman ? 0.044 : 0.048, d: 0.012, c: LIP_TONE },
+      { y: 0.120, w: woman ? 0.042 : 0.046, d: 0.013, c: shade(LIP_TONE, 1.06) },
+    ], 6, { color: LIP_TONE, top: 0.124, base: true, at: spot(0, 0, woman ? 0.184 : 0.200) });
+  }
+}
+
+/** High/Ultra 3D raised suit lapels, collar fold, and optional tie/buttons on +Z chest. */
+function addSuitLapels(shape: Shape, topY: number, waistY: number, chestZ: number, tie: boolean): void {
+  const midY = lerp(waistY, topY, 0.58);
+  const lapelCol = shade(WHITE, 0.68);
+  for (const s of signs) {
+    const grid: P3[][] = [
+      [[s * 0.045, waistY + 0.14, chestZ + 0.014], [s * 0.135, waistY + 0.16, chestZ + 0.008]],
+      [[s * 0.095, midY, chestZ + 0.024], [s * 0.215, midY + 0.03, chestZ + 0.004]],
+      [[s * 0.125, topY - 0.10, chestZ - 0.010], [s * 0.225, topY - 0.08, chestZ - 0.028]],
+    ];
+    shape.sheet(s > 0 ? grid : grid.map((r) => [r[1]!, r[0]!]), () => lapelCol, 1);
+  }
+  if (tie) {
+    shape.loft([
+      { y: waistY + 0.14, w: 0.036, d: 0.016, c: shade(HAT_DARK, 1.15) },
+      { y: midY, w: 0.032, d: 0.016, c: HAT_DARK },
+      { y: topY - 0.14, w: 0.038, d: 0.018, c: shade(HAT_DARK, 1.1) },
+    ], 6, { color: HAT_DARK, dye: 0, base: true, top: topY - 0.11, at: spot(0, 0, chestZ + 0.012) });
+  }
+}
 
 /** A head on its neck. The origin is the pit of the neck. */
-function headShape(distant: boolean, hair: RGB, { beard, turban }: { beard: number; turban: boolean }): THREE.BufferGeometry {
+function headShape(detail: MeshDetail, hair: RGB, { beard, turban }: { beard: number; turban: boolean }): THREE.BufferGeometry {
   const shape = new Shape();
-  const sides = distant ? 8 : 12;
+  const sides = detailSides(detail, 8, 12, 20);
   // The back of the head is hair, and the brow is in the shade of the cloth above it.
   const back = (side: number): boolean => cos((side / sides) * TAU) < -0.15;
+  const hi = detail === 'hi';
+  const chinRing: Ring = { y: 0.02, w: 0.146, d: 0.172, z: 0.024 };
+  const faceRings = hi ? [NECK, chinRing, JAW, CHEEK, BROW] : [NECK, JAW, CHEEK, BROW];
   if (turban) {
-    shape.loft([NECK, JAW, CHEEK, BROW], sides, {
+    shape.loft(faceRings, sides, {
       paint: (ring, side) => {
-        if (ring >= 2 && back(side)) return hair;
-        const browShade = ring === 3 ? 0.72 : ring === 2 ? 0.95 : ring === 1 ? 0.9 : 0.82;
+        const r = hi && ring >= 1 ? ring - 1 : ring;
+        if (r >= 2 && back(side)) return hair;
+        const browShade = r === 3 ? 0.72 : r === 2 ? 0.95 : r === 1 ? 0.9 : 0.82;
         return shade(SKIN, browShade);
       },
     })
@@ -500,8 +578,11 @@ function headShape(distant: boolean, hair: RGB, { beard, turban }: { beard: numb
       });
   } else {
     const crown: Ring = { y: 0.49, w: 0.15, d: 0.165, z: -0.01 };
-    shape.loft([NECK, JAW, CHEEK, BROW, crown], sides, {
-      paint: (ring, side) => shade(SKIN, ring === 0 ? 0.82 : back(side) ? 0.9 : ring === 3 ? 0.94 : 0.98),
+    shape.loft([...faceRings, crown], sides, {
+      paint: (ring, side) => {
+        const r = hi && ring >= 1 ? ring - 1 : ring;
+        return shade(SKIN, r === 0 ? 0.82 : back(side) ? 0.9 : r === 3 ? 0.94 : 0.98);
+      },
       top: 0.56,
       topAt: -0.02,
     });
@@ -513,10 +594,11 @@ function headShape(distant: boolean, hair: RGB, { beard, turban }: { beard: numb
     [-0.038, 0.15, 0.202], [0, 0.125, 0.216], [0, 0.148, 0.270],
     [0, 0.148, 0.270], [0, 0.125, 0.216], [0.038, 0.15, 0.202],
   ], shade(SKIN, 1.04));
+  if (hi) addFaceSculpt(shape, hair, { hasBeard: beard > 0 });
   if (beard) {
     // Sculpted multi-row curved beard wrapping around cheeks & jaw down to rounded tip
-    const bCols = distant ? 4 : 6;
-    const bRows = distant ? 2 : 4;
+    const bCols = detailSides(detail, 4, 6, 10);
+    const bRows = detailSides(detail, 2, 4, 6);
     const beardGrid: P3[][] = range(bRows + 1).map((r) => {
       const f = r / bRows;
       return range(bCols + 1).map((j) => {
@@ -531,46 +613,56 @@ function headShape(distant: boolean, hair: RGB, { beard, turban }: { beard: numb
     });
     shape.sheet(beardGrid, (r, j) => {
       const u = (j / bCols) * 2 - 1;
-      return shade(hair, 0.90 + 0.10 * (1 - abs(u)) - 0.08 * (r / bRows));
+      const strand = hi ? (j % 2 ? -0.04 : 0.03) : 0;
+      return shade(hair, 0.90 + 0.10 * (1 - abs(u)) - 0.08 * (r / bRows) + strand);
     });
   }
   return shape.build();
 }
 
 /** From the shoulder at y = 0 to the elbow at y = 1. */
-const upperArmShape = (): THREE.BufferGeometry =>
+const upperArmShape = (detail: MeshDetail = 'near'): THREE.BufferGeometry =>
   new Shape()
     .loft([
       { y: -0.03, w: 0.13, d: 0.138, c: shade(WHITE, 0.98) },
       { y: 0.26, w: 0.142, d: 0.146, c: shade(WHITE, 0.96) },
       { y: 0.66, w: 0.136, d: 0.138, c: shade(WHITE, 0.94) },
       { y: 1.02, w: 0.132, d: 0.132, c: shade(WHITE, 0.92) },
-    ], 8, { paint: folds(0.06) })
+    ], detailSides(detail, 6, 8, 14), { paint: folds(0.06) })
     .build();
 /** From the elbow to the wrist, in a wide sleeve. */
-const sleeveShape = (distant: boolean): THREE.BufferGeometry =>
+const sleeveShape = (detail: MeshDetail): THREE.BufferGeometry =>
   new Shape()
     .loft([
       { y: -0.05, w: 0.13, d: 0.132, c: shade(WHITE, 0.95) },
       { y: 0.28, w: 0.148, d: 0.15, c: shade(WHITE, 0.93) },
       { y: 0.62, w: 0.165, d: 0.168, c: shade(WHITE, 0.88) },
       { y: 0.87, w: 0.175, d: 0.178, c: shade(WHITE, 0.81) },
-    ], distant ? 8 : 10, { paint: folds(0.07), ripple: (r, a) => 1 + (r > 1 ? 0.035 * sin(5 * a) : 0) })
+    ], detailSides(detail, 8, 10, 16), { paint: folds(0.07), ripple: (r, a) => 1 + (r > 1 ? 0.035 * sin(5 * a) : 0) })
     .build();
-const handShape = (): THREE.BufferGeometry =>
-  new Shape()
+const handShape = (detail: MeshDetail = 'near'): THREE.BufferGeometry => {
+  const s = new Shape()
     .loft([
       { y: 0.78, w: 0.058, d: 0.044, c: shade(SKIN, 0.92) },
       { y: 0.93, w: 0.084, d: 0.044, c: SKIN },
       { y: 1.09, w: 0.084, d: 0.038, c: shade(SKIN, 1.02) },
       { y: 1.23, w: 0.062, d: 0.026, c: shade(SKIN, 0.98) },
-    ], 8, { color: SKIN, top: 1.3 })
-    .build();
+    ], detail === 'hi' ? 14 : 8, { color: SKIN, top: 1.3 });
+  if (detail === 'hi') {
+    // Sculpted thumb silhouette on inner palm edge
+    s.loft([
+      { y: 0.92, w: 0.026, d: 0.024, c: shade(SKIN, 0.94) },
+      { y: 1.06, w: 0.024, d: 0.022, c: SKIN },
+      { y: 1.15, w: 0.018, d: 0.017, c: shade(SKIN, 1.02) },
+    ], 8, { color: SKIN, top: 1.18, at: spot(0.082, 0, 0.022) });
+  }
+  return s.build();
+};
 
 /** How far the heel is behind the origin of a foot, and the toes in front of it. */
 const FOOT = { heel: 0.13, toes: 0.36 } as const;
 /** A bare foot and its ankle, because nobody comes up to Har HaBayis in his shoes. Berachos 9:5, Beis HaBechirah 7:2. */
-function footShape(distant: boolean): THREE.BufferGeometry {
+function footShape(detail: MeshDetail): THREE.BufferGeometry {
   // A loft that lies on its back: it runs from the heel to the toes, and what is -z for a ring is up for the foot.
   const ring = (y: number, w: number, high: number, c: RGB): Ring => ({ y, w, d: high / 2, z: -0.012 - high / 2, c });
   return new Shape()
@@ -580,14 +672,14 @@ function footShape(distant: boolean): THREE.BufferGeometry {
       ring(0.15, 0.094, 0.118, SKIN),
       ring(0.24, 0.105, 0.085, SKIN),
       ring(0.325, 0.085, 0.058, shade(SKIN, 1.04)),
-    ], distant ? 8 : 10, {
+    ], detailSides(detail, 8, 10, 16), {
       color: shade(SKIN, 1.06), base: true, top: FOOT.toes, topAt: -0.035, at: spot(0, 0, 0, 0, PI / 2),
     })
     .loft([
       { y: 0.07, w: 0.075, d: 0.085, z: -0.03 },
       { y: 0.21, w: 0.072, d: 0.076, z: -0.04 },
       { y: 0.36, w: 0.07, d: 0.07, z: -0.05 },
-    ], 8, { color: shade(SKIN, 0.9) })
+    ], detailSides(detail, 6, 8, 14), { color: shade(SKIN, 0.9) })
     .build();
 }
 
@@ -597,8 +689,8 @@ const frontAngle = (side: number, sides: number): number => {
 };
 
 /** Distinct separated trouser legs from ankle (above bare feet) up to hip. */
-function addTrouserLegs(shape: Shape, topY: number, distant: boolean, color: RGB, dyeVal: number): void {
-  const sides = distant ? 6 : 8;
+function addTrouserLegs(shape: Shape, topY: number, detail: MeshDetail, color: RGB, dyeVal: number): void {
+  const sides = detailSides(detail, 6, 8, 14);
   for (const s of signs) {
     shape.loft([
       { y: 0.14, w: 0.112, d: 0.125, c: shade(color, 0.78) },
@@ -609,21 +701,22 @@ function addTrouserLegs(shape: Shape, topY: number, distant: boolean, color: RGB
 }
 
 /** Dangling white braided tzitzis strings on both hips. */
-function addTzitzis(shape: Shape, topY: number, bottomY: number, xOff: number, distant: boolean): void {
-  const offsets = distant ? [0.02] : [-0.04, 0.05];
+function addTzitzis(shape: Shape, topY: number, bottomY: number, xOff: number, detail: MeshDetail): void {
+  const offsets = detail === 'far' ? [0.02] : detail === 'hi' ? [-0.055, 0.0, 0.055] : [-0.04, 0.05];
+  const sides = detail === 'hi' ? 6 : 4;
   for (const s of signs) {
     for (const dz of offsets) {
       shape.loft([
         { y: bottomY, w: 0.024, d: 0.018, c: shade(SHIRT_WHITE, 0.92) },
         { y: topY, w: 0.016, d: 0.014, c: SHIRT_WHITE },
-      ], 4, { color: SHIRT_WHITE, dye: 0, at: spot(s * xOff, 0, dz) });
+      ], sides, { color: SHIRT_WHITE, dye: 0, at: spot(s * xOff, 0, dz) });
     }
   }
 }
 
 /** Modern Bayis Shlishi tailored suit jacket (Chabad / Sefardi / ModOx) with crisp white shirt V-neck, lapels, tzitzis & separated trousers. */
-function modernSuitShape(distant: boolean): THREE.BufferGeometry {
-  const sides = distant ? 8 : 14;
+function modernSuitShape(detail: MeshDetail): THREE.BufferGeometry {
+  const sides = detailSides(detail, 8, 14, 22);
   const isShirtV = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
     return (ring === 4 && f < 0.56) || (ring === 3 && f < 0.28);
@@ -633,7 +726,7 @@ function modernSuitShape(distant: boolean): THREE.BufferGeometry {
     return (ring === 3 && f >= 0.28 && f < 0.72) || (ring === 2 && f < 0.46);
   };
   const shape = new Shape();
-  addTrouserLegs(shape, 1.66, distant, WHITE, 1);
+  addTrouserLegs(shape, 1.66, detail, WHITE, 1);
   shape.loft([
     { y: 1.48, w: 0.37, d: 0.275, c: shade(WHITE, 0.84) },
     { y: 1.92, w: 0.345, d: 0.258, c: shade(WHITE, 0.92) },
@@ -652,14 +745,15 @@ function modernSuitShape(distant: boolean): THREE.BufferGeometry {
   shape.loft([
     { y: 2.86, w: 0.195, d: 0.175, z: 0.015, c: shade(SHIRT_WHITE, 0.94) },
     { y: 3.02, w: 0.158, d: 0.155, z: 0.015, c: SHIRT_WHITE },
-  ], distant ? 6 : 10, { color: SHIRT_WHITE, dye: 0, top: 3.06, topAt: 0.015 });
-  addTzitzis(shape, 1.52, 1.15, 0.35, distant);
+  ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0, top: 3.06, topAt: 0.015 });
+  if (detail === 'hi') addSuitLapels(shape, 2.88, 1.92, 0.268, true);
+  addTzitzis(shape, 1.52, 1.15, 0.35, detail);
   return shape.build();
 }
 
 /** Modern Chassidish / Yerushalmi / Brisker long kapote or frock coat reaching below the knees with waist gartel, crisp white shirt, subtle silk stripe & dangling tzitzis. */
-function modernKapoteShape(distant: boolean): THREE.BufferGeometry {
-  const sides = distant ? 8 : 14;
+function modernKapoteShape(detail: MeshDetail): THREE.BufferGeometry {
+  const sides = detailSides(detail, 8, 14, 22);
   const isShirtV = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
     return (ring === 3 && f < 0.52) || (ring === 2 && f < 0.25);
@@ -669,7 +763,7 @@ function modernKapoteShape(distant: boolean): THREE.BufferGeometry {
     return (ring === 2 && f >= 0.25 && f < 0.68) || (ring === 1 && f < 0.42);
   };
   const shape = new Shape();
-  addTrouserLegs(shape, 1.02, distant, WHITE, 1);
+  addTrouserLegs(shape, 1.02, detail, WHITE, 1);
   shape.loft([
     { y: 0.84, w: 0.43, d: 0.35, c: shade(WHITE, 0.78) },
     { y: 1.38, w: 0.38, d: 0.305, c: shade(WHITE, 0.88) },
@@ -697,16 +791,17 @@ function modernKapoteShape(distant: boolean): THREE.BufferGeometry {
   shape.loft([
     { y: 2.86, w: 0.195, d: 0.175, z: 0.015, c: shade(SHIRT_WHITE, 0.94) },
     { y: 3.02, w: 0.158, d: 0.155, z: 0.015, c: SHIRT_WHITE },
-  ], distant ? 6 : 10, { color: SHIRT_WHITE, dye: 0, top: 3.06, topAt: 0.015 });
-  addTzitzis(shape, 0.94, 0.56, 0.37, distant);
+  ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0, top: 3.06, topAt: 0.015 });
+  if (detail === 'hi') addSuitLapels(shape, 2.88, 2.04, 0.272, false);
+  addTzitzis(shape, 0.94, 0.56, 0.37, detail);
   return shape.build();
 }
 
 /** Modern Dati Leumi / shirtsleeve ModOx attire: crisp button-down Shabbat shirt (takes light shirt dye), dark belt, navy slacks & dangling white tzitzis. */
-function modernShirtTrousersShape(distant: boolean): THREE.BufferGeometry {
-  const sides = distant ? 8 : 14;
+function modernShirtTrousersShape(detail: MeshDetail): THREE.BufferGeometry {
+  const sides = detailSides(detail, 8, 14, 22);
   const shape = new Shape();
-  addTrouserLegs(shape, 1.88, distant, TROUSER_NAVY, 0);
+  addTrouserLegs(shape, 1.88, detail, TROUSER_NAVY, 0);
   shape.loft([
     { y: 1.56, w: 0.355, d: 0.255, c: shade(TROUSER_NAVY, 0.92) },
     { y: 1.86, w: 0.34, d: 0.248, c: TROUSER_NAVY },
@@ -721,13 +816,20 @@ function modernShirtTrousersShape(distant: boolean): THREE.BufferGeometry {
     { y: 2.68, w: 0.408, d: 0.252 },
     { y: 2.89, w: 0.24, d: 0.18, c: shade(WHITE, 0.96) },
   ], sides, { paint: folds(0.04), dye: 1, top: 3.06 });
-  addTzitzis(shape, 1.86, 1.40, 0.34, distant);
+  if (detail === 'hi') {
+    // Crisp folded shirt collar on High/Ultra
+    shape.loft([
+      { y: 2.86, w: 0.21, d: 0.18, z: 0.012, c: shade(WHITE, 0.92) },
+      { y: 2.98, w: 0.18, d: 0.16, z: 0.014, c: WHITE },
+    ], 14, { color: WHITE, dye: 1 });
+  }
+  addTzitzis(shape, 1.86, 1.40, 0.34, detail);
   return shape.build();
 }
 
 /** Modern Bayis Shlishi seated suit: tailored jacket + crisp white shirt V-neck & collar + dark trousers over knees & shins. */
-function modernSeatedSuitShape(distant: boolean): THREE.BufferGeometry {
-  const sides = distant ? 8 : 12;
+function modernSeatedSuitShape(detail: MeshDetail): THREE.BufferGeometry {
+  const sides = detailSides(detail, 8, 12, 20);
   const isShirtV = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
     return (ring === 4 && f < 0.56) || (ring === 3 && f < 0.28);
@@ -744,7 +846,7 @@ function modernSeatedSuitShape(distant: boolean): THREE.BufferGeometry {
     [0.41, 0.58, 0.72],
     [0.40, 0.14, 0.75],
   ];
-  const cols = 8;
+  const cols = detail === 'hi' ? 14 : 8;
   const line = ([w, y, z]: P3, r: number): P3[] =>
     range(cols + 1).map((i) => {
       const s = (i / cols) * 2 - 1;
@@ -775,7 +877,7 @@ function modernSeatedSuitShape(distant: boolean): THREE.BufferGeometry {
     .loft([
       { y: 2.46, w: 0.19, d: 0.17, z: -0.045, c: shade(SHIRT_WHITE, 0.94) },
       { y: 2.60, w: 0.155, d: 0.15, z: -0.045, c: SHIRT_WHITE },
-    ], distant ? 6 : 10, { color: SHIRT_WHITE, dye: 0, top: 2.64, topAt: -0.045 })
+    ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0, top: 2.64, topAt: -0.045 })
     .sheet(rows.map((p, r) => line(p, r)), (r, i) => {
       const s = (i / cols) * 2 - 1;
       const valley = Math.exp(-((s / 0.18) ** 2)) * 0.32;
@@ -783,6 +885,7 @@ function modernSeatedSuitShape(distant: boolean): THREE.BufferGeometry {
       const lower = r >= 4 ? 0.10 : 0;
       return shade(WHITE, 0.92 - valley - edgeShade - lower);
     });
+  if (detail === 'hi') addSuitLapels(shape, 2.52, 1.56, 0.205, false);
   for (const s of signs) {
     const side: P3[] = [[s * 0.43, 0.14, 0.08], at(s, foot), at(s, shin), at(s, hip)];
     const [a, b, c, d] = (s < 0 ? side : [side[1], side[0], side[3], side[2]]) as [P3, P3, P3, P3];
@@ -792,8 +895,8 @@ function modernSeatedSuitShape(distant: boolean): THREE.BufferGeometry {
 }
 
 /** Modern Bayis Shlishi cross-legged suit on the pavement: dark trousers below + jacket & white shirt V-neck above. */
-function modernGroundedSuitShape(distant: boolean): THREE.BufferGeometry {
-  const sides = distant ? 8 : 12;
+function modernGroundedSuitShape(detail: MeshDetail): THREE.BufferGeometry {
+  const sides = detailSides(detail, 8, 12, 20);
   const isShirtV = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
     return (ring === 5 && f < 0.56) || (ring === 4 && f < 0.28);
@@ -815,24 +918,28 @@ function modernGroundedSuitShape(distant: boolean): THREE.BufferGeometry {
     .loft([
       { y: 1.54, w: 0.185, d: 0.165, z: -0.015, c: shade(SHIRT_WHITE, 0.94) },
       { y: 1.69, w: 0.15, d: 0.145, z: -0.015, c: SHIRT_WHITE },
-    ], distant ? 6 : 10, { color: SHIRT_WHITE, dye: 0, top: 1.74, topAt: -0.015 })
+    ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0, top: 1.74, topAt: -0.015 })
     .build();
 }
 
 /** Modern Bayis Shlishi head with pinched Borsalino fedora, Homburg/Brisker flat hat, fur shtreimel, tall fur spodik, velvet kippah, or knitted kippah serugah. */
 function modernHeadShape(
-  distant: boolean,
+  detail: MeshDetail,
   hair: RGB,
   { beard, hat }: { beard: number; hat: 'fedora' | 'flatHat' | 'shtreimel' | 'spodik' | 'kippah' | 'serugah' },
 ): THREE.BufferGeometry {
   const shape = new Shape();
-  const sides = distant ? 8 : 12;
+  const sides = detailSides(detail, 8, 12, 20);
+  const hi = detail === 'hi';
   const back = (side: number): boolean => cos((side / sides) * TAU) < -0.05;
   const crown: Ring = { y: 0.49, w: 0.15, d: 0.165, z: -0.01 };
-  shape.loft([NECK, JAW, CHEEK, BROW, crown], sides, {
+  const chinRing: Ring = { y: 0.02, w: 0.146, d: 0.172, z: 0.024 };
+  const headRings = hi ? [NECK, chinRing, JAW, CHEEK, BROW, crown] : [NECK, JAW, CHEEK, BROW, crown];
+  shape.loft(headRings, sides, {
     paint: (ring, side) => {
-      if (ring >= 4 || (ring >= 2 && back(side))) return hair;
-      const browShade = ring === 3 ? 0.84 : ring === 2 ? 0.96 : ring === 1 ? 0.9 : 0.82;
+      const r = hi && ring >= 1 ? ring - 1 : ring;
+      if (r >= 4 || (r >= 2 && back(side))) return hair;
+      const browShade = r === 3 ? 0.84 : r === 2 ? 0.96 : r === 1 ? 0.9 : 0.82;
       return shade(SKIN, browShade);
     },
     top: 0.56,
@@ -844,9 +951,10 @@ function modernHeadShape(
     [-0.038, 0.15, 0.202], [0, 0.125, 0.216], [0, 0.148, 0.270],
     [0, 0.148, 0.270], [0, 0.125, 0.216], [0.038, 0.15, 0.202],
   ], shade(SKIN, 1.04));
+  if (hi) addFaceSculpt(shape, hair, { hasBeard: beard > 0, peyos: hat === 'shtreimel' || hat === 'spodik' });
   if (beard) {
-    const bCols = distant ? 4 : 6;
-    const bRows = distant ? 2 : 4;
+    const bCols = detailSides(detail, 4, 6, 10);
+    const bRows = detailSides(detail, 2, 4, 6);
     const beardGrid: P3[][] = range(bRows + 1).map((r) => {
       const f = r / bRows;
       return range(bCols + 1).map((j) => {
@@ -861,9 +969,11 @@ function modernHeadShape(
     });
     shape.sheet(beardGrid, (r, j) => {
       const u = (j / bCols) * 2 - 1;
-      return shade(hair, 0.90 + 0.10 * (1 - abs(u)) - 0.08 * (r / bRows));
+      const strand = hi ? (j % 2 ? -0.04 : 0.03) : 0;
+      return shade(hair, 0.90 + 0.10 * (1 - abs(u)) - 0.08 * (r / bRows) + strand);
     });
   }
+  const hatSides = detailSides(detail, 8, 12, 22);
   if (hat === 'fedora') {
     shape.loft([
       { y: 0.312, w: 0.282, d: 0.324, z: 0.015, c: shade(HAT_DARK, 0.86) },
@@ -872,7 +982,7 @@ function modernHeadShape(
       { y: 0.382, w: 0.198, d: 0.232, z: 0.004, c: HAT_BAND },
       { y: 0.515, w: 0.172, d: 0.208, z: -0.004, c: HAT_DARK },
       { y: 0.552, w: 0.132, d: 0.175, z: -0.006, c: shade(HAT_DARK, 0.92) },
-    ], sides, {
+    ], hatSides, {
       color: HAT_DARK,
       base: true,
       ripple: (r, a) => (r >= 4 ? 1 - 0.07 * abs(sin(a)) * smoothstep(cos(a), 0.1, 0.9) : 1),
@@ -888,7 +998,7 @@ function modernHeadShape(
       { y: 0.376, w: 0.204, d: 0.230, z: 0.004, c: HAT_BAND },
       { y: 0.512, w: 0.200, d: 0.224, z: 0.002, c: HAT_DARK },
       { y: 0.530, w: 0.172, d: 0.194, z: 0.002, c: shade(HAT_DARK, 0.94) },
-    ], sides, {
+    ], hatSides, {
       color: HAT_DARK,
       base: true,
       top: 0.528,
@@ -902,7 +1012,7 @@ function modernHeadShape(
       { y: 0.525, w: 0.248, d: 0.258, z: -0.006, c: shade(SPODIK_FUR, 1.15) },
       { y: 0.625, w: 0.234, d: 0.244, z: -0.008, c: shade(SPODIK_FUR, 0.94) },
       { y: 0.646, w: 0.165, d: 0.174, z: -0.008, c: SHTREIMEL_TOP },
-    ], sides, {
+    ], hatSides, {
       color: SHTREIMEL_TOP,
       base: true,
       paint: (r, s, c) => (r < 4 ? shade(c, s % 2 ? 0.86 : 1.12) : c),
@@ -917,7 +1027,7 @@ function modernHeadShape(
       { y: 0.465, w: 0.308, d: 0.318, z: -0.008, c: shade(SHTREIMEL_FUR, 1.12) },
       { y: 0.530, w: 0.275, d: 0.285, z: -0.01, c: shade(SHTREIMEL_FUR, 0.92) },
       { y: 0.548, w: 0.185, d: 0.195, z: -0.01, c: SHTREIMEL_TOP },
-    ], sides, {
+    ], hatSides, {
       color: SHTREIMEL_TOP,
       base: true,
       paint: (r, s, c) => (r < 4 ? shade(c, s % 2 ? 0.86 : 1.08) : c),
@@ -930,14 +1040,14 @@ function modernHeadShape(
       { y: 0.425, w: 0.156, d: 0.168, z: -0.032, c: shade(KIPPAH_DARK, 0.9) },
       { y: 0.495, w: 0.132, d: 0.145, z: -0.035, c: KIPPAH_DARK },
       { y: 0.548, w: 0.075, d: 0.085, z: -0.032, c: shade(KIPPAH_DARK, 1.15) },
-    ], sides, { color: KIPPAH_DARK, top: 0.576, topAt: -0.028 });
+    ], hatSides, { color: KIPPAH_DARK, top: 0.576, topAt: -0.028 });
   } else {
     shape.loft([
       { y: 0.395, w: 0.175, d: 0.188, z: -0.02, c: SERUGAH_BLUE },
       { y: 0.445, w: 0.168, d: 0.180, z: -0.022, c: SERUGAH_BLUE },
       { y: 0.515, w: 0.135, d: 0.148, z: -0.022, c: shade(SERUGAH_BLUE, 1.08) },
       { y: 0.562, w: 0.075, d: 0.084, z: -0.02, c: shade(SERUGAH_BLUE, 1.16) },
-    ], sides, {
+    ], hatSides, {
       color: SERUGAH_BLUE,
       paint: (r, s, c) => (r === 0 ? (s % 2 === 0 ? SHIRT_WHITE : SERUGAH_GOLD) : r === 1 && s % 3 === 0 ? shade(SHIRT_WHITE, 0.92) : c),
       top: 0.585,
@@ -948,7 +1058,7 @@ function modernHeadShape(
 }
 
 /** Tailored modern jacket / shirt sleeve tapering cleanly to the wrist with a crisp white shirt-cuff peek. */
-const modernSleeveShape = (distant: boolean): THREE.BufferGeometry =>
+const modernSleeveShape = (detail: MeshDetail): THREE.BufferGeometry =>
   new Shape()
     .loft([
       { y: -0.05, w: 0.126, d: 0.128, c: shade(WHITE, 0.96) },
@@ -956,15 +1066,15 @@ const modernSleeveShape = (distant: boolean): THREE.BufferGeometry =>
       { y: 0.78, w: 0.104, d: 0.106, c: shade(WHITE, 0.90) },
       { y: 0.84, w: 0.098, d: 0.10, c: SHIRT_WHITE },
       { y: 0.90, w: 0.094, d: 0.096, c: SHIRT_WHITE },
-    ], distant ? 6 : 8, {
+    ], detailSides(detail, 6, 8, 14), {
       paint: (r, s, c) => (r >= 3 ? SHIRT_WHITE : shade(c, s % 2 ? 0.94 : 1)),
       dye: (r) => (r >= 3 ? 0 : 1),
     })
     .build();
 
 /** Modern Bayis Shlishi modest ankle/floor-length Yom Tov dress: gentle A-line skirt flare, waist seam, modest bodice & jewel neckline (no tzitzis). */
-function modernWomanDressShape(distant: boolean): THREE.BufferGeometry {
-  const sides = distant ? 8 : 14;
+function modernWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
+  const sides = detailSides(detail, 8, 14, 22);
   const skirtRipple = (ring: number, a: number): number => 1 + (0.044 * (1 - ring / 4.2)) * cos(8 * a + ring * 0.24);
   const shape = new Shape()
     .loft([
@@ -991,13 +1101,13 @@ function modernWomanDressShape(distant: boolean): THREE.BufferGeometry {
     .loft([
       { y: 2.84, w: 0.222, d: 0.172, z: 0.012, c: shade(SHIRT_WHITE, 0.92) },
       { y: 2.91, w: 0.194, d: 0.156, z: 0.012, c: shade(SHIRT_WHITE, 0.97) },
-    ], distant ? 6 : 10, { color: SHIRT_WHITE, dye: 0 });
+    ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0 });
   return shape.build();
 }
 
 /** Biblical & Second Temple women's attire: full-length pleated tunic, woven sash & softly draped outer shawl/mantle (radid / himation) over shoulders. */
-function ancientWomanDressShape(distant: boolean): THREE.BufferGeometry {
-  const sides = distant ? 8 : 14;
+function ancientWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
+  const sides = detailSides(detail, 8, 14, 22);
   const skirtRipple = (ring: number, a: number): number => 1 + (0.048 * (1 - ring / 4.2)) * cos(9 * a + ring * 0.28);
   const shape = new Shape()
     .loft([
@@ -1022,7 +1132,7 @@ function ancientWomanDressShape(distant: boolean): THREE.BufferGeometry {
     ], sides, { paint: folds(0.06), top: 3.03, topAt: 0.01 });
 
   // Softly draped outer shawl / radid wrapping around shoulders and upper back, leaving front tunic & sash visible
-  const cols = distant ? 6 : 10;
+  const cols = detailSides(detail, 6, 10, 16);
   const shawlRings: readonly (readonly [number, number, number, number])[] = [
     [2.84, 0.255, 0.195, 0.005],
     [2.64, 0.415, 0.275, -0.005],
@@ -1052,7 +1162,7 @@ const W_JAW: Ring = { y: 0.08, w: 0.146, d: 0.172, z: 0.028 };
 const W_CHEEK: Ring = { y: 0.21, w: 0.168, d: 0.184, z: 0.024 };
 const W_BROW: Ring = { y: 0.34, w: 0.176, d: 0.188, z: 0.018 };
 
-function addWomanFace(shape: Shape, sides: number, crownHair?: RGB): void {
+function addWomanFace(shape: Shape, detail: MeshDetail, sides: number, crownHair?: RGB): void {
   const back = (side: number): boolean => cos((side / sides) * TAU) < -0.10;
   const rings: Ring[] = crownHair
     ? [W_NECK, W_JAW, W_CHEEK, W_BROW, { y: 0.48, w: 0.142, d: 0.156, z: -0.008 }]
@@ -1072,13 +1182,14 @@ function addWomanFace(shape: Shape, sides: number, crownHair?: RGB): void {
     [-0.030, 0.155, 0.186], [0, 0.132, 0.198], [0, 0.152, 0.242],
     [0, 0.152, 0.242], [0, 0.132, 0.198], [0.030, 0.155, 0.186],
   ], shade(SKIN, 1.03));
+  if (detail === 'hi') addFaceSculpt(shape, crownHair ?? SHEITEL_HAIR, { woman: true, hasBeard: false });
 }
 
 /** Modest draped woven head-veil / mitpachat (ancient) or wrapped Yom Tov tichel (Bayis Shlishi). */
-function womanVeilShape(distant: boolean, modern: boolean): THREE.BufferGeometry {
+function womanVeilShape(detail: MeshDetail, modern: boolean): THREE.BufferGeometry {
   const shape = new Shape();
-  const sides = distant ? 8 : 12;
-  addWomanFace(shape, sides);
+  const sides = detailSides(detail, 8, 12, 20);
+  addWomanFace(shape, detail, sides);
   if (modern) {
     // Wrapped modern tichel with folded front band & sculpted back volume
     shape.loft([
@@ -1094,7 +1205,7 @@ function womanVeilShape(distant: boolean, modern: boolean): THREE.BufferGeometry
       topAt: -0.045,
     });
     // Neat draped tichel scarf back covering nape
-    const cols = distant ? 5 : 8;
+    const cols = detailSides(detail, 5, 8, 14);
     const rows: readonly (readonly [number, number, number, number])[] = [
       [0.44, 0.195, 0.225, -0.02],
       [0.24, 0.190, 0.220, -0.03],
@@ -1121,7 +1232,7 @@ function womanVeilShape(distant: boolean, modern: boolean): THREE.BufferGeometry
       top: 0.605,
       topAt: -0.022,
     });
-    const cols = distant ? 6 : 10;
+    const cols = detailSides(detail, 6, 10, 16);
     const rows: readonly (readonly [number, number, number, number])[] = [
       [0.43, 0.210, 0.220, -0.005],
       [0.24, 0.218, 0.224, -0.015],
@@ -1141,17 +1252,17 @@ function womanVeilShape(distant: boolean, modern: boolean): THREE.BufferGeometry
 }
 
 /** Modern modest shoulder-length sculpted hair/sheitel with subtle dark headband & parting (Bayis Shlishi). */
-function womanSheitelShape(distant: boolean): THREE.BufferGeometry {
+function womanSheitelShape(detail: MeshDetail): THREE.BufferGeometry {
   const shape = new Shape();
-  const sides = distant ? 8 : 12;
-  addWomanFace(shape, sides, SHEITEL_HAIR);
+  const sides = detailSides(detail, 8, 12, 20);
+  addWomanFace(shape, detail, sides, SHEITEL_HAIR);
   // Subtle dark velvet headband across the crown
   shape.loft([
     { y: 0.345, w: 0.184, d: 0.198, z: 0.010, c: HEADBAND_DARK },
     { y: 0.405, w: 0.182, d: 0.196, z: 0.005, c: shade(HEADBAND_DARK, 1.15) },
   ], sides, { color: HEADBAND_DARK });
   // Sculpted shoulder-length hair curtain framing the cheeks and falling softly to the shoulders
-  const cols = distant ? 6 : 10;
+  const cols = detailSides(detail, 6, 10, 16);
   const rows: readonly (readonly [number, number, number, number])[] = [
     [0.44, 0.192, 0.205, -0.005],
     [0.26, 0.204, 0.212, -0.012],
@@ -1170,12 +1281,12 @@ function womanSheitelShape(distant: boolean): THREE.BufferGeometry {
 }
 
 /** Modern modest Yom Tov beret / pillbox hat worn over sculpted modest hair (Bayis Shlishi). */
-function womanHatShape(distant: boolean): THREE.BufferGeometry {
+function womanHatShape(detail: MeshDetail): THREE.BufferGeometry {
   const shape = new Shape();
-  const sides = distant ? 8 : 12;
-  addWomanFace(shape, sides, SHEITEL_HAIR);
+  const sides = detailSides(detail, 8, 12, 20);
+  addWomanFace(shape, detail, sides, SHEITEL_HAIR);
   // Neat modest hair framing cheeks & nape beneath the hat
-  const cols = distant ? 5 : 8;
+  const cols = detailSides(detail, 5, 8, 14);
   const hairRows: readonly (readonly [number, number, number, number])[] = [
     [0.36, 0.188, 0.198, -0.006],
     [0.16, 0.196, 0.202, -0.012],
@@ -1216,7 +1327,6 @@ const FIGURE_PARTS = [
 ] as const;
 type FigurePart = (typeof FIGURE_PARTS)[number];
 const SWAPPABLE_PARTS = ['robe', 'seated', 'grounded', 'womanDress', 'man', 'elder', 'womanVeil', 'sleeve'] as const;
-type SwappablePart = (typeof SWAPPABLE_PARTS)[number];
 const LAYERS = [
   ...FIGURE_PARTS, 'hand', 'patch',
   'rod', 'cage', 'basket', 'coin', 'flame', 'glow', 'steam',
@@ -1249,32 +1359,32 @@ function softDisc(r: number, parts: number, color: RGB, rim: RGB = color): Shape
   return new Shape().loft([{ y: 0, w: r, c: rim }], parts, { top: 0, color, paint: (_ring, _side, c) => c });
 }
 
-function layerShape(name: LayerName, distant = false, modern = false): THREE.BufferGeometry {
+function layerShape(name: LayerName, detail: MeshDetail = 'near', modern = false): THREE.BufferGeometry {
   switch (name) {
-    case 'robe': return modern ? modernSuitShape(distant) : robeShape(distant);
-    case 'seated': return modern ? modernSeatedSuitShape(distant) : seatedShape(distant);
-    case 'grounded': return modern ? modernGroundedSuitShape(distant) : groundedShape(distant);
-    case 'kapote': return modernKapoteShape(distant);
-    case 'shirt': return modernShirtTrousersShape(distant);
-    case 'sacredRobe': return robeShape(distant);
-    case 'sacredSeated': return seatedShape(distant);
-    case 'womanDress': return modern ? modernWomanDressShape(distant) : ancientWomanDressShape(distant);
-    case 'man': return modern ? modernHeadShape(distant, DARK_HAIR, { beard: 0.28, hat: 'fedora' }) : headShape(distant, DARK_HAIR, { beard: 0.2, turban: true });
-    case 'elder': return modern ? modernHeadShape(distant, WHITE_HAIR, { beard: 0.44, hat: 'shtreimel' }) : headShape(distant, WHITE_HAIR, { beard: 0.44, turban: true });
-    case 'flatHat': return modernHeadShape(distant, DARK_HAIR, { beard: 0.38, hat: 'flatHat' });
-    case 'spodik': return modernHeadShape(distant, DARK_HAIR, { beard: 0.42, hat: 'spodik' });
-    case 'kippah': return modernHeadShape(distant, DARK_HAIR, { beard: 0.14, hat: 'kippah' });
-    case 'serugah': return modernHeadShape(distant, DARK_HAIR, { beard: 0.12, hat: 'serugah' });
-    case 'sacredHead': return headShape(distant, DARK_HAIR, { beard: 0.24, turban: true });
-    case 'shorn': return headShape(distant, DARK_HAIR, { beard: 0.2, turban: false });
-    case 'bare': return headShape(distant, SKIN, { beard: 0, turban: false });
-    case 'womanVeil': return womanVeilShape(distant, modern);
-    case 'womanSheitel': return womanSheitelShape(distant);
-    case 'womanHat': return womanHatShape(distant);
-    case 'arm': return upperArmShape();
-    case 'sleeve': return modern ? modernSleeveShape(distant) : sleeveShape(distant);
-    case 'hand': return handShape();
-    case 'foot': return footShape(distant);
+    case 'robe': return modern ? modernSuitShape(detail) : robeShape(detail);
+    case 'seated': return modern ? modernSeatedSuitShape(detail) : seatedShape(detail);
+    case 'grounded': return modern ? modernGroundedSuitShape(detail) : groundedShape(detail);
+    case 'kapote': return modernKapoteShape(detail);
+    case 'shirt': return modernShirtTrousersShape(detail);
+    case 'sacredRobe': return robeShape(detail);
+    case 'sacredSeated': return seatedShape(detail);
+    case 'womanDress': return modern ? modernWomanDressShape(detail) : ancientWomanDressShape(detail);
+    case 'man': return modern ? modernHeadShape(detail, DARK_HAIR, { beard: 0.28, hat: 'fedora' }) : headShape(detail, DARK_HAIR, { beard: 0.2, turban: true });
+    case 'elder': return modern ? modernHeadShape(detail, WHITE_HAIR, { beard: 0.44, hat: 'shtreimel' }) : headShape(detail, WHITE_HAIR, { beard: 0.44, turban: true });
+    case 'flatHat': return modernHeadShape(detail, DARK_HAIR, { beard: 0.38, hat: 'flatHat' });
+    case 'spodik': return modernHeadShape(detail, DARK_HAIR, { beard: 0.42, hat: 'spodik' });
+    case 'kippah': return modernHeadShape(detail, DARK_HAIR, { beard: 0.14, hat: 'kippah' });
+    case 'serugah': return modernHeadShape(detail, DARK_HAIR, { beard: 0.12, hat: 'serugah' });
+    case 'sacredHead': return headShape(detail, DARK_HAIR, { beard: 0.24, turban: true });
+    case 'shorn': return headShape(detail, DARK_HAIR, { beard: 0.2, turban: false });
+    case 'bare': return headShape(detail, SKIN, { beard: 0, turban: false });
+    case 'womanVeil': return womanVeilShape(detail, modern);
+    case 'womanSheitel': return womanSheitelShape(detail);
+    case 'womanHat': return womanHatShape(detail);
+    case 'arm': return upperArmShape(detail);
+    case 'sleeve': return modern ? modernSleeveShape(detail) : sleeveShape(detail);
+    case 'hand': return handShape(detail);
+    case 'foot': return footShape(detail);
     // The middle of a disc is its last corner.
     case 'patch': return softDisc(0.82, 8, [0, 0, 0]).build((i) => (i < 8 ? 0 : 0.5)).translate(0, 0.06, 0);
     case 'rod': return new Shape().log([0, 0, 0], [0, 1, 0], 1, shade(WHITE, 0.62), 6).build();
@@ -3152,21 +3262,22 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     'arm', 'sleeve',
   ]);
 
-  // Cache near/far geometries for swappable layers across modern (`bayis_shlishi`) vs ancient eras.
+  // Lazily cache figure geometries across (part, detail='far'|'near'|'hi', modern vs ancient).
+  // The sculpted 'hi' tier (20-22 sides, eyes/brows/ears/lapels/peyos) is built ONLY when High/Ultra is selected.
   const swappableSet = new Set<LayerName>(SWAPPABLE_PARTS);
-  const geomCache: Record<'modern' | 'ancient', Partial<Record<SwappablePart, { near: THREE.BufferGeometry; far: THREE.BufferGeometry }>>> = {
-    modern: {},
-    ancient: {},
-  };
-  const getSwappable = (name: SwappablePart, modern: boolean): { near: THREE.BufferGeometry; far: THREE.BufferGeometry } => {
-    const bucket = modern ? geomCache.modern : geomCache.ancient;
-    let entry = bucket[name];
-    if (!entry) {
-      entry = { near: layerShape(name, false, modern), far: layerShape(name, true, modern) };
-      bucket[name] = entry;
+  const figurePartSet = new Set<LayerName>([...FIGURE_PARTS, 'hand']);
+  const partGeomCache = new Map<string, THREE.BufferGeometry>();
+  const getPartGeom = (name: FigurePart | 'hand', detail: MeshDetail, modern: boolean): THREE.BufferGeometry => {
+    const eraKey = swappableSet.has(name) ? (modern ? 'm' : 'a') : 'x';
+    const key = `${name}:${detail}:${eraKey}`;
+    let g = partGeomCache.get(key);
+    if (!g) {
+      g = layerShape(name, detail, swappableSet.has(name) ? modern : false);
+      partGeomCache.set(key, g);
     }
-    return entry;
+    return g;
   };
+  let currentHi = false;
 
   // --- The shared parts -------------------------------------------------------------------------
   const own = makeMaterials();
@@ -3185,7 +3296,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   for (const name of LAYERS) {
     const room = max(1, stage.countOf(name));
     capacities.set(name, room);
-    const geom = swappableSet.has(name) ? getSwappable(name as SwappablePart, currentModern).near : layerShape(name, false, false);
+    const geom = figurePartSet.has(name)
+      ? getPartGeom(name as FigurePart | 'hand', currentHi ? 'hi' : 'near', currentModern)
+      : layerShape(name, 'near', false);
     const mesh = new THREE.InstancedMesh(geom, own[MATERIAL_OF[name]], room);
     mesh.name = `har-habayis: ${name}`;
     const leader = FOLLOWS[name];
@@ -3202,8 +3315,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     layers.set(name, mesh);
   }
 
-  // Per-person two-tier LOD buckets: near uses full detail (keeping `har-habayis: *` geometry stable),
-  // far uses simplified geometry so close viewers near 1 person don't force 250 distant people to near-LOD.
+  // Per-person two-tier LOD buckets: near uses 'near' (Low/Med) or sculpted 'hi' (High/Ultra),
+  // far uses simplified geometry so close viewers near 1 person don't force 250 distant people to high detail.
   interface PartBucket {
     readonly name: FigurePart;
     readonly mesh: THREE.InstancedMesh;
@@ -3225,9 +3338,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const nearMesh = layers.get(name)!;
     const room = capacities.get(name)!;
     const farGeomOwned = name !== 'arm';
-    const farGeom = swappableSet.has(name)
-      ? getSwappable(name as SwappablePart, currentModern).far
-      : farGeomOwned ? layerShape(name, true, false) : nearMesh.geometry;
+    const farGeom = farGeomOwned ? getPartGeom(name, 'far', currentModern) : nearMesh.geometry;
     const farMesh = new THREE.InstancedMesh(farGeom, own[MATERIAL_OF[name]], room);
     farMesh.name = `har-habayis-far: ${name}`;
     farMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -3387,16 +3498,24 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   // --- State ------------------------------------------------------------------------------------
   const movingProps: { mesh: THREE.InstancedMesh; range: { start: number; count: number } }[] = [];
 
+  const syncFigureGeometries = (modern: boolean, hi: boolean): void => {
+    const nearDetail: MeshDetail = hi ? 'hi' : 'near';
+    for (const pair of parts) {
+      pair.near.mesh.geometry = getPartGeom(pair.name, nearDetail, modern);
+      if (pair.farGeomOwned && swappableSet.has(pair.name)) {
+        pair.far.mesh.geometry = getPartGeom(pair.name, 'far', modern);
+      } else if (!pair.farGeomOwned) {
+        pair.far.mesh.geometry = getPartGeom(pair.name, 'near', modern);
+      }
+    }
+    layers.get('hand')!.geometry = getPartGeom('hand', nearDetail, modern);
+  };
+
   const show = (): void => {
     const wantModern = era === 'bayis_shlishi';
     if (wantModern !== currentModern) {
       currentModern = wantModern;
-      for (const name of SWAPPABLE_PARTS) {
-        const pair = partByName[name];
-        const { near, far } = getSwappable(name, wantModern);
-        pair.near.mesh.geometry = near;
-        pair.far.mesh.geometry = far;
-      }
+      syncFigureGeometries(currentModern, currentHi);
     }
     stage = getStage(era, night, holyDay, ezrasNashim);
     ensureCapacity(stage);
@@ -3641,6 +3760,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     nearPx = NEAR_PX_BY_QUALITY[next];
     const castBodyHead = next === 'high' || next === 'ultra';
     const castUltraArms = next === 'ultra';
+    if (castBodyHead !== currentHi) {
+      currentHi = castBodyHead;
+      syncFigureGeometries(currentModern, currentHi);
+    }
     for (const [name, mesh] of layers) {
       if (BODY_HEAD_SHADOW_LAYERS.has(name)) {
         mesh.castShadow = castBodyHead;
@@ -3653,6 +3776,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       }
     }
     const clothMat = own.cloth as THREE.MeshStandardMaterial;
+    const matteMat = own.matte as THREE.MeshStandardMaterial;
     const lib = materials as ({ linen?: THREE.MeshStandardMaterial } & Partial<MaterialLibrary>) | undefined;
     const clothBump = next === 'ultra' ? (lib?.linen?.bumpMap ?? lib?.tashbetzLinen?.map ?? null) : null;
     if (clothMat.bumpMap !== clothBump) {
@@ -3661,7 +3785,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     clothMat.bumpScale = clothBump ? 0.008 : 0;
     clothMat.roughness = next === 'ultra' ? 0.86 : next === 'high' ? 0.88 : 0.90;
+    matteMat.roughness = next === 'ultra' ? 0.74 : next === 'high' ? 0.78 : 0.84;
     (own.patch as THREE.MeshBasicMaterial).opacity = castBodyHead ? 0.65 : 1.0;
+    if (group.visible) draw(time);
   };
 
   return {
@@ -3713,15 +3839,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (disposed) return;
       disposed = true;
       group.removeFromParent();
-      const geomsToDispose = new Set<THREE.BufferGeometry>();
-      for (const bucket of [geomCache.modern, geomCache.ancient]) {
-        for (const entry of Object.values(bucket)) {
-          if (entry) {
-            geomsToDispose.add(entry.near);
-            geomsToDispose.add(entry.far);
-          }
-        }
-      }
+      const geomsToDispose = new Set<THREE.BufferGeometry>(partGeomCache.values());
       for (const pair of parts) {
         if (pair.farGeomOwned) geomsToDispose.add(pair.far.mesh.geometry);
         pair.far.mesh.dispose();
