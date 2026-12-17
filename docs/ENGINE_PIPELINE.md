@@ -201,7 +201,7 @@ Target directory convention: `engines/godot/` (Desktop, Android/iOS Mobile, Meta
 
 ## Importing into Unity URP
 
-Target UPM package: `engines/unity/` (`org.farbreng.third-beis-hamikdash.engine-pack` — Desktop, Mobile, Meta Quest OpenXR, Apple VisionOS).
+Target UPM package: `engines/unity/` (`org.farbreng.mikdash` — Desktop, Mobile, Meta Quest OpenXR, Apple VisionOS).
 
 1. **Install via Unity Package Manager (Git URL):**
    - In **Unity 6 (URP template)**, open **Window → Package Manager → + → Add package from git URL…** and enter:
@@ -213,7 +213,7 @@ Target UPM package: `engines/unity/` (`org.farbreng.third-beis-hamikdash.engine-
 2. **One-Click Scene Setup & Engine Pack Delivery:**
    - Open **Tools → Third Beis HaMikdash → Setup Scene & Engine Pack** in the Unity Editor to:
      1. Install `com.unity.meshopt.decompress` if not present.
-     2. Generate `Assets/Scenes/Main.unity` wired with `Main Camera`, `Directional Light`, `TemplePackLoader`, and `TemplePackAppController` (Orbit/Walk camera, 6-Era switcher, Highlights, Keilim Studio explode slider, bilingual EN/Hebrew toggle).
+     2. Generate `Assets/Scenes/Main.unity` wired with `Main Camera`, `Directional Light`, `TemplePackLoader`, `TemplePackAppController`, `TemplePackHud` (responsive dark-gold UGUI HUD with Hebrew RTL visual shaping, 6-Era summaries, Keilim Explode + X-Ray Shell, and 122-entry Torah Sources Drawer), and `TemplePackXrRig` (Meta Quest OpenXR locomotion + Keilim tabletop mode + VisionOS World-Space HUD).
      3. Either download the verified `-meshopt.zip` directly into `Assets/StreamingAssets/engine-pack/` for 100% offline builds, or leave `StreamingAssets` empty so `TemplePackDownloader` downloads and SHA-256-verifies the pack into `Application.persistentDataPath/engine-pack/` on first launch.
 3. **Automated Unity Device Builds in GitHub Actions (`.github/workflows/build-unity-apps.yml`):**
    - Create a protected GitHub Environment named **`unity-build`** under **Settings → Environments** (add yourself as Required Reviewer and restrict Deployment Branches to `main`), then store GameCI secrets inside that environment: `UNITY_EMAIL` + `UNITY_PASSWORD` plus either `UNITY_LICENSE` (free Personal `.ulf` via [GameCI activation](https://game.ci/docs/github/activation)) or `UNITY_SERIAL` (Pro/Plus).

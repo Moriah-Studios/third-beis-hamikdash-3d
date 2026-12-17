@@ -10,6 +10,7 @@
 //   - Bilingual English / Hebrew metadata toggle + toggleable built-in HUD
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -74,7 +75,34 @@ namespace ThirdBeisHaMikdash.EnginePack
         private string _currentKliId = "";
         private float _targetExplode;
         private float _currentExplode;
+        private bool _xrayEnabled;
         private string _selectedPartId = "";
+
+        public event Action OnStateChanged;
+        public event Action<float> OnExplodeChanged;
+        public event Action<string, GameObject> OnKliChanged;
+        public event Action OnToggleHudRequested;
+
+        public TemplePackLoader Loader => _loader;
+        public Camera ControlledCamera => controlledCamera;
+        public string ReleaseTag => releaseTag;
+        public ViewMode ActiveViewMode => _viewMode;
+        public CameraControlMode ActiveCameraMode => _cameraMode;
+        public bool IsPackReady => _packReady;
+        public bool IsBusy => _isBusy;
+        public float DownloadProgress => _progress;
+        public string StatusMessage => _statusMessage;
+        public string ErrorMessage => _errorMessage;
+        public string CurrentKliId => _currentKliId;
+        public string SelectedPartId => _selectedPartId;
+        public float ExplodeFactor => _currentExplode;
+        public float TargetExplode => _targetExplode;
+        public bool IsXRayEnabled => _xrayEnabled;
+        public bool ShowBuiltInHud { get => showBuiltInHud; set => showBuiltInHud = value; }
+        public bool PointerOverUi { get; set; }
+        public bool SuspendDesktopCamera { get; set; }
+        public static IReadOnlyList<string> OrderedEraIds => OrderedEras;
+        public static IReadOnlyList<string> OrderedKliIds => OrderedKeilim;
 
         // Orbit camera state
         private Vector3 _orbitTarget = Vector3.zero;
@@ -85,17 +113,13 @@ namespace ThirdBeisHaMikdash.EnginePack
         private bool _isDraggingOrbit;
         private bool _isDraggingPan;
         private float _lastPinchDist;
+        private bool _uiOwnsPinch;
 
         // First-person walk state
         private CharacterController _walker;
         private float _walkYaw;
         private float _walkPitch;
         private Vector2 _hudScroll;
-
-        public ViewMode ActiveViewMode => _viewMode;
-        public CameraControlMode ActiveCameraMode => _cameraMode;
-        public bool IsPackReady => _packReady;
-        public float ExplodeFactor => _currentExplode;
 
         private void Awake()
         {
@@ -140,6 +164,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 else
                 {
                     _statusMessage = $"Engine Pack not found locally. Click Download ({releaseTag}) to fetch it.";
+                    NotifyStateChanged();
                 }
             }
             catch (OperationCanceledException)
@@ -149,6 +174,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             catch (Exception ex)
             {
                 _errorMessage = ex.Message;
+                NotifyStateChanged();
                 Debug.LogException(ex, this);
             }
         }
@@ -184,11 +210,11 @@ namespace ThirdBeisHaMikdash.EnginePack
 #if ENABLE_LEGACY_INPUT_MANAGER
             if (Input.GetKeyDown(KeyCode.H))
             {
-                showBuiltInHud = !showBuiltInHud;
+                ToggleHudVisibility();
             }
 #endif
 
-            if (!_packReady || controlledCamera == null) return;
+            if (!_packReady || controlledCamera == null || SuspendDesktopCamera) return;
 
             if (_cameraMode == CameraControlMode.Walk && _viewMode == ViewMode.Era)
             {
@@ -197,6 +223,18 @@ namespace ThirdBeisHaMikdash.EnginePack
             else
             {
                 UpdateOrbitCamera();
+            }
+        }
+
+        private void ToggleHudVisibility()
+        {
+            if (OnToggleHudRequested != null)
+            {
+                OnToggleHudRequested.Invoke();
+            }
+            else
+            {
+                showBuiltInHud = !showBuiltInHud;
             }
         }
 
@@ -217,6 +255,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                     {
                         _progress = p;
                         _statusMessage = msg;
+                        NotifyStateChanged();
                     },
                     _cts.Token);
 
@@ -235,6 +274,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             finally
             {
                 _isBusy = false;
+                NotifyStateChanged();
             }
         }
 
@@ -249,6 +289,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             finally
             {
                 _isBusy = false;
+                NotifyStateChanged();
             }
         }
 
@@ -256,6 +297,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             _errorMessage = "";
             _statusMessage = "Loading Torah metadata...";
+            NotifyStateChanged();
 
             bool ok = await _loader.LoadPackDataAsync(_cts.Token);
             if (!ok)
@@ -268,6 +310,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 {
                     _statusMessage = "";
                 }
+                NotifyStateChanged();
                 return false;
             }
 
@@ -281,6 +324,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (!_packReady || _isBusy) return;
             _isBusy = true;
+            NotifyStateChanged();
             try
             {
                 await LoadEraInternalAsync(eraId);
@@ -288,6 +332,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             finally
             {
                 _isBusy = false;
+                NotifyStateChanged();
             }
         }
 
@@ -295,6 +340,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             _errorMessage = "";
             _statusMessage = $"Loading era: {eraId}...";
+            NotifyStateChanged();
 
             try
             {
@@ -304,7 +350,10 @@ namespace ThirdBeisHaMikdash.EnginePack
                 if (root != null)
                 {
                     if (_loader.ColliderRoot != null) _loader.ColliderRoot.SetActive(true);
-                    SyncOrbitFromCamera(eraId);
+                    if (!SuspendDesktopCamera)
+                    {
+                        SyncOrbitFromCamera(eraId);
+                    }
                     _statusMessage = "";
                 }
             }
@@ -313,6 +362,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 _errorMessage = ex.Message;
                 Debug.LogException(ex, this);
             }
+            NotifyStateChanged();
         }
 
         public async Task SwitchToKeilimAsync(string kliId)
@@ -321,6 +371,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             _isBusy = true;
             _errorMessage = "";
             _statusMessage = $"Loading vessel: {kliId}...";
+            NotifyStateChanged();
 
             try
             {
@@ -334,12 +385,17 @@ namespace ThirdBeisHaMikdash.EnginePack
                 _currentKliId = kliId;
                 _targetExplode = 0f;
                 _currentExplode = 0f;
+                _xrayEnabled = false;
                 _selectedPartId = "";
 
                 if (_currentKliRoot != null)
                 {
-                    FrameBounds(_currentKliRoot, 2.6f);
+                    if (!SuspendDesktopCamera)
+                    {
+                        FrameBounds(_currentKliRoot, 2.6f);
+                    }
                     _statusMessage = "";
+                    OnKliChanged?.Invoke(kliId, _currentKliRoot);
                 }
             }
             catch (Exception ex)
@@ -350,12 +406,118 @@ namespace ThirdBeisHaMikdash.EnginePack
             finally
             {
                 _isBusy = false;
+                NotifyStateChanged();
             }
         }
 
         public void SetExplode(float factor)
         {
             _targetExplode = Mathf.Clamp01(factor);
+            OnExplodeChanged?.Invoke(_targetExplode);
+        }
+
+        public void SetXRay(bool enabled)
+        {
+            _xrayEnabled = enabled;
+            if (_currentKliRoot != null && !string.IsNullOrEmpty(_currentKliId))
+            {
+                _loader.SetKeilimXRay(_currentKliRoot.transform, _currentKliId, _xrayEnabled);
+            }
+            NotifyStateChanged();
+        }
+
+        public void SelectKliPart(string partId)
+        {
+            _selectedPartId = partId ?? string.Empty;
+            if (_currentKliRoot != null)
+            {
+                _loader.HighlightKliPart(_currentKliRoot.transform, _selectedPartId, _currentKliId);
+                if (!string.IsNullOrEmpty(_selectedPartId) && !SuspendDesktopCamera)
+                {
+                    FocusKliPart(_selectedPartId);
+                }
+            }
+            NotifyStateChanged();
+        }
+
+        public void SetLanguage(string lang)
+        {
+            _loader.Language = lang == "he" ? "he" : "en";
+            NotifyStateChanged();
+        }
+
+        public void FocusEraHighlight(string highlightId)
+        {
+            if (!_packReady || _viewMode != ViewMode.Era || string.IsNullOrEmpty(_loader.CurrentEraId) || SuspendDesktopCamera) return;
+            SetCameraMode(CameraControlMode.Orbit);
+            _loader.FrameEraCamera(controlledCamera, _loader.CurrentEraId, highlightId);
+            SyncOrbitFromCamera(_loader.CurrentEraId, highlightId);
+            NotifyStateChanged();
+        }
+
+        public async Task<bool> FocusSourceAsync(string sourceId)
+        {
+            if (!_packReady || controlledCamera == null || !_loader.TryGetRawSource(sourceId, out SourceEntryData raw))
+            {
+                return false;
+            }
+            if (raw?.focusAmos?.pos == null || raw.focusAmos.target == null
+                || raw.focusAmos.pos.Length < 3 || raw.focusAmos.target.Length < 3)
+            {
+                return false;
+            }
+
+            // Ensure an Era scene is active (never apply era coordinates to a Keilim Studio vessel).
+            string targetEra = !string.IsNullOrEmpty(raw.era) && !string.Equals(raw.era, "all", StringComparison.OrdinalIgnoreCase)
+                ? raw.era
+                : (!string.IsNullOrEmpty(_loader.CurrentEraId) ? _loader.CurrentEraId : "bayis_shlishi");
+
+            if (_viewMode != ViewMode.Era || !string.Equals(_loader.CurrentEraId, targetEra, StringComparison.OrdinalIgnoreCase))
+            {
+                await SwitchToEraAsync(targetEra);
+                if (_viewMode != ViewMode.Era) return false;
+            }
+
+            if (SuspendDesktopCamera) return true;
+
+            SetCameraMode(CameraControlMode.Orbit);
+            Vector3 pos = _loader.AmosToUnityPosition(raw.focusAmos.pos);
+            Vector3 tgt = _loader.AmosToUnityPosition(raw.focusAmos.target);
+            controlledCamera.fieldOfView = raw.focusAmos.fov > 0f ? raw.focusAmos.fov : TemplePackLoader.DefaultCameraFov;
+            SetOrbitFromEndpoints(pos, tgt);
+            NotifyStateChanged();
+            return true;
+        }
+
+        public bool FocusSource(string sourceId)
+        {
+            if (_viewMode != ViewMode.Era)
+            {
+                _ = FocusSourceAsync(sourceId);
+                return true;
+            }
+            if (!_packReady || controlledCamera == null || SuspendDesktopCamera || !_loader.TryGetRawSource(sourceId, out SourceEntryData raw))
+            {
+                return false;
+            }
+            if (raw?.focusAmos?.pos == null || raw.focusAmos.target == null
+                || raw.focusAmos.pos.Length < 3 || raw.focusAmos.target.Length < 3)
+            {
+                return false;
+            }
+
+            SetCameraMode(CameraControlMode.Orbit);
+            Vector3 pos = _loader.AmosToUnityPosition(raw.focusAmos.pos);
+            Vector3 tgt = _loader.AmosToUnityPosition(raw.focusAmos.target);
+            controlledCamera.fieldOfView = raw.focusAmos.fov > 0f ? raw.focusAmos.fov : TemplePackLoader.DefaultCameraFov;
+            SetOrbitFromEndpoints(pos, tgt);
+            NotifyStateChanged();
+            return true;
+        }
+
+        private void NotifyStateChanged()
+        {
+            OnStateChanged?.Invoke();
         }
 
         public void SetCameraMode(CameraControlMode mode)
@@ -494,8 +656,8 @@ namespace ThirdBeisHaMikdash.EnginePack
         private void UpdateOrbitCamera()
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
-            // Ignore pointer drag starting over built-in HUD panel
-            bool overHud = showBuiltInHud && Input.mousePosition.x < 330f;
+            // Ignore pointer drag starting over HUD / UI
+            bool overHud = PointerOverUi || (showBuiltInHud && Input.mousePosition.x < 330f);
 
             if (Input.touchCount == 2)
             {
@@ -504,9 +666,12 @@ namespace ThirdBeisHaMikdash.EnginePack
                 float dist = Vector2.Distance(t0.position, t1.position);
                 if (t0.phase == TouchPhase.Began || t1.phase == TouchPhase.Began)
                 {
+                    _uiOwnsPinch = overHud;
                     _lastPinchDist = dist;
+                    _isDraggingOrbit = false;
+                    _isDraggingPan = false;
                 }
-                else if (_lastPinchDist > 1f)
+                else if (!_uiOwnsPinch && _lastPinchDist > 1f)
                 {
                     float scale = _lastPinchDist / Mathf.Max(dist, 1f);
                     _orbitDistance = Mathf.Clamp(_orbitDistance * scale, 0.6f, 900f);
@@ -515,17 +680,18 @@ namespace ThirdBeisHaMikdash.EnginePack
                 ApplyOrbitTransform();
                 return;
             }
+            _uiOwnsPinch = false;
 
-            if (Input.GetMouseButtonDown(0) && !overHud)
+            if (Input.GetMouseButtonDown(0))
             {
-                _isDraggingOrbit = true;
+                _isDraggingOrbit = !overHud;
                 _lastPointerPos = Input.mousePosition;
             }
             if (Input.GetMouseButtonUp(0)) _isDraggingOrbit = false;
 
-            if (Input.GetMouseButtonDown(1) && !overHud)
+            if (Input.GetMouseButtonDown(1))
             {
-                _isDraggingPan = true;
+                _isDraggingPan = !overHud;
                 _lastPointerPos = Input.mousePosition;
             }
             if (Input.GetMouseButtonUp(1)) _isDraggingPan = false;
@@ -563,7 +729,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             bool sprint = false;
 
 #if ENABLE_LEGACY_INPUT_MANAGER
-            bool overHud = showBuiltInHud && Input.mousePosition.x < 330f;
+            bool overHud = PointerOverUi || (showBuiltInHud && Input.mousePosition.x < 330f);
             if (Input.GetMouseButton(0) && !overHud)
             {
                 _walkYaw += Input.GetAxis("Mouse X") * 3.0f;
@@ -799,11 +965,11 @@ namespace ThirdBeisHaMikdash.EnginePack
         private void HandleImguiInputFallback(Event e)
         {
             if (e == null) return;
-            bool overHud = showBuiltInHud && e.mousePosition.x < 330f;
+            bool overHud = PointerOverUi || (showBuiltInHud && e.mousePosition.x < 330f);
 
             if (e.type == EventType.KeyDown)
             {
-                if (e.keyCode == KeyCode.H) showBuiltInHud = !showBuiltInHud;
+                if (e.keyCode == KeyCode.H) ToggleHudVisibility();
                 else if (e.keyCode == KeyCode.W || e.keyCode == KeyCode.UpArrow) _keyW = true;
                 else if (e.keyCode == KeyCode.S || e.keyCode == KeyCode.DownArrow) _keyS = true;
                 else if (e.keyCode == KeyCode.A || e.keyCode == KeyCode.LeftArrow) _keyA = true;
@@ -819,7 +985,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 else if (e.keyCode == KeyCode.LeftShift || e.keyCode == KeyCode.RightShift) _keyShift = false;
             }
 
-            if (!_packReady || controlledCamera == null || overHud) return;
+            if (!_packReady || controlledCamera == null || SuspendDesktopCamera || overHud) return;
 
             if (e.type == EventType.MouseDrag)
             {
