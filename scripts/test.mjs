@@ -565,6 +565,20 @@ async function checkArchitecturalPass2Guardrails(vite) {
   assert.equal(failures.length, 0, `Architectural Pass #2 Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
 }
 
+/**
+ * Pass #3: the declarative Mishkan and Shiloh era specs must validate with no issues.
+ */
+async function checkEraSpecsPass3(vite) {
+  const { MISHKAN_SPEC, SHILOH_SPEC } = await vite.ssrLoadModule('/src/specs/eras.ts');
+  const { validateEraSpec } = await vite.ssrLoadModule('/src/builders/specCompiler.ts');
+  console.log('\nArchitectural Pass #3 Era Specs');
+  for (const [label, spec] of [['Mishkan', MISHKAN_SPEC], ['Shiloh', SHILOH_SPEC]]) {
+    const issues = validateEraSpec(spec);
+    assert.equal(issues.length, 0, `${label} era spec has issues:\n - ${issues.join('\n - ')}`);
+    console.log(`  PASS  ${label} era spec validates with 0 issues`);
+  }
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -786,6 +800,7 @@ async function main() {
       'src/builders/keilimExtraArchitecture.ts',
       'src/builders/keilimExtraService.ts',
       'src/builders/keilimExtraSpecialist.ts',
+      'src/builders/keilimExtraArchaeology.ts',
     ];
     for (const rel of [...extraBuilders, ...Object.keys(newDataModules).map((n) => `src/data/${n}.ts`)]) {
       checkInlineHeLiterals(path.join(ROOT, rel));
@@ -807,6 +822,7 @@ async function main() {
 
     await checkKodeshDevirKeruvimGuardrails(vite);
     await checkArchitecturalPass2Guardrails(vite);
+    await checkEraSpecsPass3(vite);
 
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {

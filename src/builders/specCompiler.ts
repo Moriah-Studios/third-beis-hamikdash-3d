@@ -5,7 +5,7 @@ import { BASE_AMAH_METERS, toCanonicalAmos } from '../data/units';
 import type { Measure } from '../data/units';
 import type { MaterialLibrary } from '../materials/textures';
 import type {
-  ArchitecturalSpec, Colonnade, Drape, MeasureBounds, MeasureSpan, SpecPrimitive, SpecState, Wall,
+  ArchitecturalSpec, Colonnade, Drape, EraArchitecturalSpec, MeasureBounds, MeasureSpan, SpecPrimitive, SpecState, Wall,
 } from '../specs/schema';
 
 interface Box {
@@ -17,7 +17,7 @@ interface Box {
 type Footprint =
   | { shape: 'circle'; cx: number; cz: number; radius: number }
   | { shape: 'semicircle'; cx: number; cz: number; radius: number; innerRadius: number }
-  | { shape: 'slope'; axis: 'x' | 'z'; from: number; to: number; fromY: number; toY: number };
+  | { shape: 'slope'; axis: 'x' | 'z'; from: number; to: number; fromY: number; toY: number; clampEnds?: true };
 
 /** JSON-safe collider record, with optional canonical coordinates for a curved footprint or slope. */
 export type CompiledSolid = Box & { noFloor?: true } & (Footprint | { shape?: undefined });
@@ -81,7 +81,6 @@ function piecesOf(primitive: SpecPrimitive, resolve: Resolve, collision: boolean
     case 'vfx':
       return [];
     case 'slab':
-      return [box(primitive.bounds, resolve)];
     case 'drape':
       return [box((collision && primitive.collisionBounds) || primitive.bounds, resolve)];
     case 'wall':
@@ -93,8 +92,11 @@ function piecesOf(primitive: SpecPrimitive, resolve: Resolve, collision: boolean
       const [c0, c1] = interval(primitive.across, resolve);
       const from = resolve(primitive.from), to = resolve(primitive.to);
       const fromY = resolve(primitive.fromY), toY = resolve(primitive.toY);
+      const padding = collision ? resolve(primitive.collisionEndPadding ?? { v: 0, unit: 'amah' }) : 0;
       return [{
-        ...along(axis, Math.min(from, to), Math.max(from, to), c0, c1, resolve(primitive.base), Math.max(fromY, toY)),
+        ...along(axis, Math.min(from, to) - padding, Math.max(from, to) + padding, c0, c1,
+          resolve(primitive.base), Math.max(fromY, toY)),
+        ...(padding ? { clampEnds: true as const } : {}),
         shape: 'slope', axis, from, to, fromY, toY,
       }];
     }
@@ -120,16 +122,23 @@ function piecesOf(primitive: SpecPrimitive, resolve: Resolve, collision: boolean
   }
 }
 
+function collisionPieces(primitive: SpecPrimitive, resolve: Resolve, state: SpecState): CompiledSolid[] {
+  if (!primitive.collider || primitive.collider === 'none' || !matches(primitive.when, state)) return [];
+  const pieces = piecesOf(primitive, resolve, true);
+  return primitive.collider === 'noFloor' ? pieces.map((piece) => ({ ...piece, noFloor: true })) : pieces;
+}
+
 export function compileToSolids(spec: ArchitecturalSpec, state: SpecState = {}): CompiledSolid[] {
   const resolve = resolveFor(spec);
-  return spec.primitives.flatMap((primitive): CompiledSolid[] => {
-    if (!primitive.collider || primitive.collider === 'none' || !matches(primitive.when, state)) return [];
-    const pieces = piecesOf(primitive, resolve, true);
-    return primitive.collider === 'noFloor' ? pieces.map((piece) => ({ ...piece, noFloor: true })) : pieces;
-  });
+  return spec.primitives.flatMap((primitive) => collisionPieces(primitive, resolve, state));
 }
 
 function slopeHeight(slope: Extract<Footprint, { shape: 'slope' }>, at: number): number {
+  if (slope.clampEnds) {
+    const { from, to, fromY, toY } = slope;
+    return THREE.MathUtils.clamp(fromY + ((toY - fromY) * (at - from)) / (to - from),
+      Math.min(fromY, toY), Math.max(fromY, toY));
+  }
   const t = (at - slope.from) / (slope.to - slope.from);
   return slope.fromY + t * (slope.toY - slope.fromY);
 }
@@ -342,7 +351,7 @@ export function compileToThree(
     (mats as Readonly<Record<string, THREE.Material | undefined>>)[alias];
 
   // Keep source boundaries within material batches so the existing ray-picking can use sourceId.
-  const enabled = spec.primitives.filter((primitive) => matches(primitive.when, state));
+  const enabled = spec.primitives.filter((primitive) => !primitive.collisionOnly && matches(primitive.when, state));
   for (const { kind, material } of enabled) {
     if (kind !== 'anchor' && kind !== 'vfx' && !(materialFor(material) instanceof THREE.Material)) throw new Error(`${spec.id}: missing material "${material}"`);
   }
@@ -421,4 +430,83 @@ export function compileToThree(
     }
   }
   return group;
+}
+
+export type ColliderSolid = CompiledSolid & { readonly sourceId: string };
+
+export interface CompileEraOptions {
+  /** Supplying materials also builds a disposable structural preview in meters. */
+  readonly materials?: Readonly<Record<string, THREE.Material | undefined>>;
+}
+
+export function compileEraSpec(spec: EraArchitecturalSpec, options: CompileEraOptions = {}): {
+  solids: ColliderSolid[];
+  group?: CompiledSpecGroup;
+} {
+  const resolve = resolveFor(spec);
+  const solids = spec.primitives.flatMap((primitive) =>
+    collisionPieces(primitive, resolve, {}).map((piece) => ({ ...piece, sourceId: primitive.sourceId })));
+  return options.materials ? { solids, group: compileToThree(spec, options.materials) } : { solids };
+}
+
+export function validateEraSpec(spec: EraArchitecturalSpec): string[] {
+  const issues = validateSpec(spec);
+  const resolve = resolveFor(spec);
+  const court = box(spec.courtyard.bounds, resolve);
+  const kodesh = box(spec.kodesh.bounds, resolve);
+  const devir = box(spec.devir.bounds, resolve);
+  const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  const sized = (b: Box, x: number, y: number, z: number) =>
+    validBox(b) && same(b.x1 - b.x0, x) && same(b.y1 - b.y0, y) && same(b.z1 - b.z0, z);
+  const inside = ([x, y, z]: readonly number[], b: Box) =>
+    x! >= b.x0 && x! <= b.x1 && y! >= b.y0 && y! <= b.y1 && z! >= b.z0 && z! <= b.z1;
+
+  if (!sized(court, 100, 5, 50)) issues.push('Courtyard must span 100 × 50 amos and rise 5 amos');
+  const [gateNorth, gateSouth] = interval(spec.courtyard.eastOpening, resolve);
+  if (!(gateNorth > court.z0 && gateSouth < court.z1 && gateNorth < 0 && gateSouth > 0)) {
+    issues.push('East entrance must open across the courtyard axis');
+  }
+  const posts = spec.courtyard.posts.centers.map(([x, z]) => [resolve(x), resolve(z)] as const);
+  const onPerimeter = ([x, z]: readonly [number, number]) =>
+    inside([x, court.y0, z], court) && (same(x, court.x0) || same(x, court.x1) || same(z, court.z0) || same(z, court.z1));
+  if (posts.length !== 60 || new Set(posts.map(([x, z]) => `${x},${z}`)).size !== 60 ||
+      !posts.every(onPerimeter) || ![court.z0, court.z1].every((corner) =>
+        posts.some(([x, z]) => same(x, court.x1) && same(z, corner)))) {
+    issues.push('Courtyard plan must have 60 distinct perimeter posts including both east corners');
+  }
+
+  if (!sized(kodesh, 20, 10, 10) || !sized(devir, 10, 10, 10) || !same(devir.x1, kodesh.x0) ||
+      !same(devir.z0, kodesh.z0) || !same(devir.y0, kodesh.y0) ||
+      !inside([devir.x0, court.y0, devir.z0], court) || !inside([kodesh.x1, court.y0, kodesh.z1], court)) {
+    issues.push('Sanctuary must have adjoining 20 × 10 × 10 Kodesh and 10 × 10 × 10 Devir within the courtyard');
+  }
+  const partitionX = resolve(spec.paroches.at[0]);
+  if (!same(partitionX, kodesh.x0) || spec.paroches.pillars.centers.length !== 4 ||
+      !spec.paroches.pillars.centers.every(([x, z]) =>
+        same(resolve(x), partitionX) && resolve(z) > kodesh.z0 && resolve(z) < kodesh.z1)) {
+    issues.push('Paroches must stand on four pillars at the room boundary');
+  }
+
+  const { menorah, shulchan, mizbeachHaZahav, aron } = spec.vessels;
+  const vesselX = resolve(menorah.at[0]);
+  const incenseX = resolve(mizbeachHaZahav.at[0]);
+  if (!same(vesselX, resolve(shulchan.at[0])) || [vesselX, incenseX].some((x) => x >= -109) ||
+      !(incenseX > vesselX) || ![menorah, shulchan, mizbeachHaZahav].every(({ at }) =>
+        inside(at.map(resolve), kodesh))) {
+    issues.push('Kodesh vessels must stand in the inner half with the incense altar east of the Menorah and Shulchan');
+  }
+  if (!inside(aron.at.map(resolve), devir)) issues.push('Aron must stand in the Devir');
+  if (!(resolve(spec.kiyor.at[2]) > 0) || !inside(spec.kiyor.at.map(resolve), court)) {
+    issues.push('Kiyor must stand south of the courtyard axis');
+  }
+  if (!inside(spec.altar.at.map(resolve), court) ||
+      !spec.altar.size.every((value, i) => same(resolve(value), i === 1 ? 3 : 5)) ||
+      spec.altar.construction !== (spec.id === 'mishkan' ? 'hollow-earth-filled' : 'stone')) {
+    issues.push('Courtyard altar must have the era’s construction and measure 5 × 5 × 3 amos');
+  }
+  for (const element of [spec.courtyard, spec.courtyard.posts, spec.kodesh, spec.devir, spec.paroches,
+    spec.paroches.pillars, spec.altar, spec.kiyor, ...Object.values(spec.vessels)]) {
+    if (!sourceIds.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);
+  }
+  return issues;
 }

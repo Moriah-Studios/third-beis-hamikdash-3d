@@ -19,11 +19,17 @@ interface PrimitiveBase {
   readonly material: string;
   /** Omit to produce a visual only. */
   readonly collider?: ColliderMode;
+  /** Collision envelope with its own separate preview geometry. */
+  readonly collisionOnly?: true;
   /** Exact matches, all of which must hold for this primitive to compile. */
   readonly when?: SpecState;
 }
 
-export type Slab = PrimitiveBase & { readonly kind: 'slab'; readonly bounds: MeasureBounds };
+export type Slab = PrimitiveBase & {
+  readonly kind: 'slab';
+  readonly bounds: MeasureBounds;
+  readonly collisionBounds?: MeasureBounds;
+};
 export type Wall = PrimitiveBase & {
   readonly kind: 'wall';
   readonly bounds: MeasureBounds;
@@ -48,6 +54,8 @@ export type Ramp = PrimitiveBase & {
   readonly base: Measure;
   readonly fromY: Measure;
   readonly toY: Measure;
+  /** Extend the collision footprint past the endpoints at constant height. */
+  readonly collisionEndPadding?: Measure;
 };
 
 export type Colonnade = PrimitiveBase & {
@@ -82,4 +90,34 @@ export interface ArchitecturalSpec {
   readonly primitives: readonly SpecPrimitive[];
   /** Required walkable air volumes, such as portal and tunnel approaches. */
   readonly clearances?: readonly { readonly id: string; readonly bounds: MeasureBounds; readonly when?: SpecState }[];
+}
+
+interface EraZone {
+  readonly sourceId: string;
+  readonly bounds: MeasureBounds;
+}
+
+interface EraFixture {
+  readonly sourceId: string;
+  readonly at: MeasurePoint;
+}
+
+export interface EraArchitecturalSpec extends ArchitecturalSpec {
+  readonly id: 'mishkan' | 'shiloh';
+  readonly courtyard: EraZone & {
+    readonly eastOpening: MeasureSpan;
+    /** The 60-post Mishkan perimeter plan, retained as a reference at stone-walled Shiloh. */
+    readonly posts: Colonnade;
+  };
+  readonly kodesh: EraZone;
+  readonly devir: EraZone;
+  readonly paroches: EraFixture & { readonly pillars: Colonnade };
+  readonly altar: EraFixture & {
+    /** Extents in world axis order: X, Y, Z. */
+    readonly size: MeasurePoint;
+    readonly construction: 'hollow-earth-filled' | 'stone';
+  };
+  readonly kiyor: EraFixture;
+  readonly vessels: Readonly<Record<'menorah' | 'shulchan' | 'mizbeachHaZahav' | 'aron',
+    EraFixture & { readonly size: MeasurePoint }>>;
 }
