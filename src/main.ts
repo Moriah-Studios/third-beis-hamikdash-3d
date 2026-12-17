@@ -416,6 +416,11 @@ function renderLoaderOptions(): void {
           <span class="loader-opt-sub">${copy.sub}</span>
         </button>`;
     }).join('')}
+    <p class="loader-license">
+      ${isHe
+        ? 'קוד פתוח · <a href="/LICENSE" target="_blank" rel="noopener">רישיון ציבורי כללי גנו גירסה 3</a>'
+        : 'Open Source · Licensed under <a href="/LICENSE" target="_blank" rel="noopener">GNU GPL v3.0</a>'}
+    </p>
   `;
   actionsEl.hidden = !sceneLoadedForPicker;
   if (sceneLoadedForPicker) {
@@ -559,6 +564,38 @@ function sampledLike(canvas: HTMLCanvasElement, source: THREE.Texture): THREE.Ca
   return copy;
 }
 
+/** Stamp glTF 2.0 `asset.copyright` into a binary `.glb` buffer (4-byte space-padded JSON chunk). */
+function stampGlbCopyright(buffer: ArrayBuffer, copyright: string): ArrayBuffer {
+  if (buffer.byteLength < 20) return buffer;
+  const view = new DataView(buffer);
+  if (view.getUint32(0, true) !== 0x46546c67 || view.getUint32(16, true) !== 0x4e4f534a) return buffer;
+  const jsonLen = view.getUint32(12, true);
+  if (20 + jsonLen > buffer.byteLength) return buffer;
+  try {
+    const jsonBytes = new Uint8Array(buffer, 20, jsonLen);
+    const parsed = JSON.parse(new TextDecoder().decode(jsonBytes)) as { asset?: Record<string, unknown> };
+    parsed.asset = { version: '2.0', ...(parsed.asset ?? {}), copyright };
+    const encoded = new TextEncoder().encode(JSON.stringify(parsed));
+    const paddedLen = (encoded.byteLength + 3) & ~3;
+    const restOffset = 20 + jsonLen;
+    const restLen = buffer.byteLength - restOffset;
+    const out = new ArrayBuffer(20 + paddedLen + restLen);
+    const outView = new DataView(out);
+    const outBytes = new Uint8Array(out);
+    outView.setUint32(0, 0x46546c67, true);
+    outView.setUint32(4, view.getUint32(4, true), true);
+    outView.setUint32(8, out.byteLength, true);
+    outView.setUint32(12, paddedLen, true);
+    outView.setUint32(16, 0x4e4f534a, true);
+    outBytes.set(encoded, 20);
+    outBytes.fill(0x20, 20 + encoded.byteLength, 20 + paddedLen);
+    if (restLen > 0) outBytes.set(new Uint8Array(buffer, restOffset, restLen), 20 + paddedLen);
+    return out;
+  } catch {
+    return buffer;
+  }
+}
+
 /** Export the groups as binary glTF. Changes to the scene are undone afterwards. */
 async function exportModel(roots: THREE.Object3D[]): Promise<ArrayBuffer> {
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
@@ -613,7 +650,10 @@ async function exportModel(roots: THREE.Object3D[]): Promise<ArrayBuffer> {
       onlyVisible: true,
       maxTextureSize: 1024,
     });
-    return result as ArrayBuffer;
+    return stampGlbCopyright(
+      result as ArrayBuffer,
+      'Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.farbreng.org/LICENSE',
+    );
   } finally {
     for (const restore of undo) restore();
     for (const copy of copies.values()) copy?.dispose();

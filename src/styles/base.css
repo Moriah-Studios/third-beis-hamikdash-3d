@@ -180,6 +180,20 @@ html:lang(he) .loader-opt-badge { font-family: var(--font-hebrew); font-size: 0.
 html:lang(he) .loader-opt-sub { font-family: var(--font-hebrew); font-size: 0.9rem; }
 
 .loader-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.loader-license {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  text-align: center;
+  font: 400 0.72rem/1.35 var(--font-ui);
+  color: var(--parchment-dim);
+}
+html:lang(he) .loader-license { font-family: var(--font-hebrew); font-size: 0.88rem; }
+.loader-license a {
+  color: var(--gold);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(226, 182, 90, 0.35);
+}
+.loader-license a:hover { border-bottom-color: var(--gold); }
 .loader-enter-btn {
   padding: 10px 24px;
   border: 1px solid var(--gold);

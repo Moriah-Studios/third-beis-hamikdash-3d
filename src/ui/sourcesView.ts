@@ -279,6 +279,9 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   audioSfx: ['Steps & Foley', 'צעדים וצלילים'],
   audioUi: ['Studio & UI', 'סטודיו וממשק'],
   audioHrtf: ['3D Headphones', 'אוזניות תלת־ממד'],
+  exportHint: ['Download 3D model (.glb) — licensed under GNU GPL v3.0', 'הורדת דגם תלת־ממד תחת רישיון ציבורי כללי גנו גירסה 3'],
+  gplLicense: ['Licensed under GNU GPL v3.0', 'מופץ תחת רישיון ציבורי כללי גנו גירסה 3'],
+  gplLicenseShort: ['GNU GPL v3.0 License', 'רישיון ציבורי כללי גנו גירסה 3'],
 };
 
 const WORDS: Readonly<Record<Lang, Readonly<Record<string, string>>>> = {

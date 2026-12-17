@@ -986,6 +986,25 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   background: rgba(212, 175, 55, 0.2);
   color: var(--hud-gold);
 }
+.hud-license-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px;
+  font: 400 0.72rem/1.3 var(--font-ui);
+  color: var(--hud-dim);
+  text-decoration: none;
+  border-top: 1px solid rgba(224, 190, 90, 0.16);
+  transition: color 140ms ease;
+}
+.hud:lang(he) .hud-license-link { font-family: var(--font-hebrew); font-size: 0.88rem; }
+.hud-license-link:hover { color: var(--hud-gold); }
+.hud-drawer-footer {
+  margin-top: auto;
+  padding: 8px 14px max(10px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+.hud-drawer-footer .hud-license-link { border-top: 1px solid rgba(224, 190, 90, 0.16); width: 100%; padding-top: 10px; }
 
 /* The drawer and the card of the stage do not fit side by side. */
 @media (max-width: 899px) {

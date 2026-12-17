@@ -268,8 +268,9 @@ function template(lang: Lang): string {
     ${iconButton('vr', 'vr', 'vrHint')}
     ${iconButton('share', 'share')}
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
-    ${iconButton('export', 'export')}
+    ${iconButton('export', 'export', 'exportHint')}
     ${iconButton('hud', 'hud', 'hudHint')}
+    <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicenseShort')}</a>
   </div>
   <div class="hud-segment hud-lang" role="group" aria-label="${w('language')}">
     <button type="button" data-lang="he" lang="he" aria-pressed="${lang === 'he'}">${w('hebrew')}</button>
@@ -387,6 +388,9 @@ function template(lang: Lang): string {
     <div data-ref="avodah"></div>
     <div data-ref="festivals"></div>
   </div>
+  <footer class="hud-drawer-footer">
+    <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicense')}</a>
+  </footer>
 </aside>
 
 <p class="hud-tip" data-ref="tip" aria-hidden="true" hidden>
