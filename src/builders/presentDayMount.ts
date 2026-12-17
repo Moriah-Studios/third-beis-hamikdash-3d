@@ -549,6 +549,8 @@ function glassMaterial(hidden: boolean) {
         #include <opaque_fragment>`)
   }
   material.customProgramCacheKey = () => 'present-day-glass'
+  // The WebGPU port of this material reads the same handle.
+  material.userData.tsl = { kind: 'present-day-glass', uStrength: strength }
   return { material, strength }
 }
 
@@ -974,6 +976,9 @@ function foliageMaterial() {
   return material
 }
 
+/** The plants and rocks of the terrain, with their GLSL shaders and as node materials on WebGPU. */
+const HILLSIDE = /^hillside-(?:detail|opaque)(?: \[TSL\])?$/
+
 /**
  * The trees and rocks of the open hillside also grow where today's courts stand.
  * Fold those instances away while the overlay is on. Their shared material keeps
@@ -983,13 +988,18 @@ function clearHillside(scene: THREE.Object3D) {
   const shown = { value: 0 }
   const found = new Set<THREE.Material>()
   scene.traverse((part) => {
-    if (part instanceof THREE.InstancedMesh && part.material instanceof THREE.MeshStandardMaterial && part.material.name === 'hillside-detail') found.add(part.material)
+    if (part instanceof THREE.InstancedMesh && !Array.isArray(part.material) && HILLSIDE.test(part.material.name)) found.add(part.material)
   })
   const box = (a: Point, b: Point) => `pdInside(pdAt, vec4(${[a[0] + originX, a[1], b[0] + originX, b[1]].map((n) => n.toFixed(1)).join(', ')}))`
   const areas = [
     box(photo(560, 165), photo(1708, 1960)), box(photo(290, 1436), photo(620, 1760)), box(photo(428, 1680), photo(1645, 2052)),
   ].join(' || ')
   const undo = [...found].map((material) => {
+    // The WebGPU ports read this handle in every frame. They were made with the terrain, long before this overlay.
+    material.userData.tsl = { ...(material.userData.tsl ?? {}), uPdClear: shown }
+    const forget = () => { delete material.userData.tsl.uPdClear }
+    // A node material takes no GLSL. On WebGL2 the opaque rocks have always kept their own shader.
+    if (material.name !== 'hillside-detail') return forget
     const { onBeforeCompile, customProgramCacheKey } = material
     const key = customProgramCacheKey.call(material)
     material.onBeforeCompile = (shader, renderer) => {
@@ -1008,6 +1018,7 @@ function clearHillside(scene: THREE.Object3D) {
     material.customProgramCacheKey = () => `${key} present-day`
     material.needsUpdate = true
     return () => {
+      forget()
       material.onBeforeCompile = onBeforeCompile
       material.customProgramCacheKey = customProgramCacheKey
       material.needsUpdate = true
@@ -1228,7 +1239,9 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     const light = () => new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true,
     })
-    const ribbon = new THREE.Mesh(new THREE.BufferGeometry(), light()), ghost = new THREE.Mesh(ribbon.geometry, light())
+    // The outline comes later, but the WebGPU scene looks for vertex colours as soon as a mesh is added.
+    const pending = new THREE.BufferGeometry().setAttribute('color', new THREE.Float32BufferAttribute([], 4))
+    const ribbon = new THREE.Mesh(pending, light()), ghost = new THREE.Mesh(ribbon.geometry, light())
     ghost.material.depthFunc = THREE.GreaterDepth
     ghost.renderOrder = 8
     ribbon.renderOrder = 9

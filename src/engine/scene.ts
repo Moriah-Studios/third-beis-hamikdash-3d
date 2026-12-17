@@ -2237,7 +2237,7 @@ export class TempleEngine {
         groundAerialUniforms: this.terrain?.aerialUniforms ?? null,
         terrainClearUniforms: this.terrain?.clearUniforms ?? null,
       });
-      this.webgpuPost = this.webgpu.createPostProcessing(this.scene, this.camera);
+      this.webgpuPost = this.webgpu.createPostProcessing(this.scene, this.camera, CONTACT_BOX);
     } else {
       this.tslBridge = null;
       this.webgpuPost = null;
@@ -2249,6 +2249,8 @@ export class TempleEngine {
 
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     this.sun.castShadow = true;
+    // `render` asks for a new map when the last one no longer holds (WebGPURenderer).
+    if (this.webgpu) this.sun.shadow.autoUpdate = false;
     this.sun.shadow.bias = -0.00025;
     this.sun.shadow.normalBias = 0.08;
     this.scene.add(this.sun, this.sun.target);
@@ -2340,14 +2342,7 @@ export class TempleEngine {
     this.terrain?.setCoarse(q.coarseTerrain);
     this.visibility.invalidateShadows();
     this.bloom.enabled = q.bloom;
-    if (this.webgpuPost) {
-      this.webgpuPost.setBloom({
-        enabled: preset !== 'low' && q.bloom,
-        strength: this.bloom.strength,
-        radius: this.bloom.radius,
-        threshold: this.bloom.threshold,
-      });
-    }
+    this.syncWebgpuPost(this.renderer.xr.isPresenting);
     if (this.contactShade && this.contactPass) {
       this.contactShade.enabled = q.contactSamples > 0;
       this.contactPass.setResolutionScale(preset === 'ultra' ? 0.75 : 0.5);
@@ -2355,6 +2350,24 @@ export class TempleEngine {
       if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
     }
     this.resize(...this.fixedSize);
+  }
+
+  /** Bring the WebGPU effects in step with the quality, the light and the headset. Nothing happens on WebGL2. */
+  private syncWebgpuPost(stereo: boolean): void {
+    const { contactSamples } = QUALITY[this.qualityPreset];
+    this.webgpuPost?.setEffects({
+      bloom: {
+        enabled: !stereo && this.qualityPreset !== 'low' && this.bloom.enabled,
+        strength: this.bloom.strength,
+        radius: this.bloom.radius,
+        threshold: this.bloom.threshold,
+      },
+      contactShade: {
+        enabled: !stereo && contactSamples > 0,
+        samples: contactSamples,
+        resolutionScale: this.qualityPreset === 'ultra' ? 0.75 : 0.5,
+      },
+    });
   }
 
   setTimeOfDay(name: TimeOfDay): void {
@@ -2749,7 +2762,10 @@ export class TempleEngine {
     const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
     const shadowsNeeded = this.visibility.update(
       cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
+    // WebGPURenderer reads the flags of the light. Never clear them here: three.js also asks for a new map by itself,
+    // when it makes one, and takes the request back once the map is drawn.
     if (!this.webgpu) this.renderer.shadowMap.needsUpdate = shadowsNeeded;
+    else if (shadowsNeeded) this.sun.shadow.needsUpdate = true;
     if (this.skyDirty) {
       this.skyBaker?.bake(this.renderer, this.skyUniforms);
       this.lastSkyBakeTime = this.skyUniforms.uTime.value;
@@ -2758,14 +2774,9 @@ export class TempleEngine {
     this.animateVisible(this.skyUniforms.uTime.value);
     if (this.webgpu && this.tslBridge && this.webgpuPost) {
       this.tslBridge.syncFrame();
-      this.webgpuPost.setBloom({
-        enabled: !stereo && this.qualityPreset !== 'low' && this.bloom.enabled,
-        strength: this.bloom.strength,
-        radius: this.bloom.radius,
-        threshold: this.bloom.threshold,
-      });
-      if (stereo || this.qualityPreset === 'low') this.webgpu.renderer.render(this.scene, cam);
-      else this.webgpuPost.render();
+      // Without effects, on 'low' and in a headset, this draws straight to the canvas.
+      this.syncWebgpuPost(stereo);
+      this.webgpuPost.render();
     } else if (stereo || this.qualityPreset === 'low') {
       // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
       this.renderer.render(this.scene, cam);

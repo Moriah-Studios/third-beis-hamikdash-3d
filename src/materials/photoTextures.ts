@@ -394,6 +394,8 @@ function plainTexture(color: string): THREE.Texture {
 
 /** Upgrade a placeholder Texture in-place with a decoded HTMLImageElement and refresh any derived normal maps. */
 function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture): void {
+  // WebGPU GPUTextures have immutable dimensions; release the small placeholder GPU texture before resizing.
+  if (preferRgbaLinear) target.dispose();
   target.name = loaded.name;
   target.image = loaded.image;
   target.wrapS = loaded.wrapS;
@@ -407,7 +409,8 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture): vo
   for (const [strength, normalTex] of existing.normals) {
     const built = buildNormalData(target, strength, existing.size);
     if (!built) continue;
-    normalTex.image.data = built.data;
+    if (preferRgbaLinear) normalTex.dispose();
+    normalTex.image.data = preferRgbaLinear ? rgbToRgba(built.data) : built.data;
     normalTex.image.width = built.width;
     normalTex.image.height = built.height;
     normalTex.anisotropy = target.anisotropy;

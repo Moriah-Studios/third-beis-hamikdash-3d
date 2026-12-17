@@ -989,6 +989,7 @@ function castMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
       totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.42, 0.13) * vTbCast.y * (0.8 + 0.4 * tbNoise2(vec2(uTime * 2.3, vTbPlace.x * 0.4)));`);
   };
   material.customProgramCacheKey = () => 'people-of-the-service';
+  material.userData.tsl = { uTime };
   return material;
 }
 
@@ -2493,6 +2494,7 @@ function congregationMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
         transformed.z += uv.y * sin(0.93 * uTime + phase);`);
   };
   cloth.customProgramCacheKey = () => 'avodah-congregation';
+  cloth.userData.tsl = { uTime };
   return cloth;
 }
 

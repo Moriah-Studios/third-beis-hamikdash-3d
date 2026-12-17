@@ -766,11 +766,20 @@ function disposeScratchGroup(group: THREE.Group): void {
   group.clear();
 }
 
+/**
+ * On WebGPU the scene has already swapped the materials of a vessel for node materials when they come to be isolated.
+ * Those extend NodeMaterial, so `instanceof` does not find them. Ask for the marks that both kinds carry.
+ */
+const isShaderDriven = (material: THREE.Material): boolean =>
+  material instanceof THREE.ShaderMaterial || material.userData.tslFromShader === true;
+const isStandard = (material: THREE.Material): material is THREE.MeshStandardMaterial =>
+  (material as THREE.MeshStandardMaterial).isMeshStandardMaterial === true;
+
 /** Clone a material cleanly for per-part isolation (clipping, xray, selection tint) without mutating shared library materials. */
 function cloneIsolatedMaterial(src: THREE.Material, isXrayTarget: boolean, hasVertexColor = true): ClonedMatRecord {
   // ShaderMaterials (animated flames, smoke, water) should not be cloned into broken uniforms;
   // they are already freshly allocated per vessel and owned by AnimatedEffect / animatedMats.
-  if (src instanceof THREE.ShaderMaterial) {
+  if (isShaderDriven(src)) {
     return {
       material: src,
       isXrayTarget: false,
@@ -783,7 +792,7 @@ function cloneIsolatedMaterial(src: THREE.Material, isXrayTarget: boolean, hasVe
   const cloned = src.clone();
   if (src.onBeforeCompile) cloned.onBeforeCompile = src.onBeforeCompile;
   if (src.customProgramCacheKey) cloned.customProgramCacheKey = src.customProgramCacheKey;
-  if (cloned instanceof THREE.MeshStandardMaterial || cloned instanceof THREE.MeshPhysicalMaterial) {
+  if (isStandard(cloned)) {
     cloned.defines = { ...cloned.defines, TB_NO_POINT_LIGHTS: '' };
     // Guard against vertexColors:true on geometries that lack a vertex color attribute (prevents black gold!).
     if (cloned.vertexColors && !hasVertexColor) {
@@ -2373,7 +2382,7 @@ export function createKeilimInspector(
           mat.side = clipActive ? THREE.DoubleSide : rec.origSide;
         }
 
-        if (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshPhysicalMaterial) {
+        if (isStandard(mat)) {
           if (rec.origColor) {
             if (hasSelection && !isSelected && !isXrayActive) {
               mat.color.copy(rec.origColor).multiplyScalar(0.56);
@@ -2629,7 +2638,7 @@ export function createKeilimInspector(
           if ((!isXrayTarget && part.info.xrayShell) || (src.vertexColors && !hasVC)) {
             const rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC);
             part.mats.push(rec);
-            if (!(rec.material instanceof THREE.ShaderMaterial)) ownedMaterials.push(rec.material);
+            if (!isShaderDriven(rec.material)) ownedMaterials.push(rec.material);
             return rec.material;
           }
           let rec = partMap.get(src);
@@ -2637,7 +2646,7 @@ export function createKeilimInspector(
             rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC);
             partMap.set(src, rec);
             part.mats.push(rec);
-            if (!(rec.material instanceof THREE.ShaderMaterial)) ownedMaterials.push(rec.material);
+            if (!isShaderDriven(rec.material)) ownedMaterials.push(rec.material);
           }
           return rec.material;
         };

@@ -235,11 +235,11 @@ The web runtime runs on Three.js `r187+`, which ships both `WebGLRenderer` and `
 ### Current Architecture (`src/engine/gpuBackend.ts`, `src/engine/webgpuRuntime.ts`, `src/materials/tslShaders.ts`)
 
 - **Lazy WebGPU/TSL chunks:** `three/webgpu`, `three/tsl`, `src/engine/webgpuRuntime.ts`, and `src/materials/tslShaders.ts` are code-split into dedicated dynamic chunks (`three-webgpu`, `webgpu-tsl`) and are never fetched during default WebGL2 sessions (only minimal renderer capability guards live in the startup bundle). Default WebGL2 sessions render bit-for-bit identically to baseline.
-- **Experimental opt-in `?renderer=webgpu` runtime with automatic WebGL2 fallback:**
-  - `initWebGpuRuntime()` probes `navigator.gpu.requestAdapter()` before creating any canvas, initializes Three.js r187 `WebGPURenderer` (verifying `WebGPUBackend` without creating an extra WebGL context), sets up WebGPU `PMREMGenerator` environment baking, visibility-aware directional shadows, `ClippingGroup` cutaway support in Keilim 3D Studio, and TSL `RenderPipeline` + HDR-clamped `BloomNode` post-processing, and falls back cleanly to `WebGLRenderer` if WebGPU is unavailable or chunk loading fails.
-  - `createTslSceneBridge()` provides bespoke WGSL/TSL `NodeMaterial` ports for core scene shaders and hooks (procedural sky dome, Jerusalem terrain strata + modern aerial orthophoto blending + Herodian/urban tree clearing, world-space `tb-macro` stone/gold/wood variation, prophetic water, volumetric sun shafts, altar fire/sparks/smoke/soot/hearth, ketores incense wisps/motes, Menorah flames/halos, beaten gold, Har HaBayis instanced cloth dye, and Keilim 3D Studio backdrop/gallery floor), while remaining secondary hooks/effects use tagged fallback `NodeMaterial`s (`tslFallbackMaterials`) so WebGPU stays crash-free without misreporting them as bespoke ports.
+- **Opt-in `?renderer=webgpu` runtime with automatic WebGL2 fallback:**
+  - `initWebGpuRuntime()` probes `navigator.gpu.requestAdapter()` before creating any canvas, initializes Three.js r187 `WebGPURenderer` (verifying `WebGPUBackend` without creating an extra WebGL context), sets up WebGPU `PMREMGenerator` environment baking, visibility-aware directional shadows (skipping redundant shadow passes on static frames), `ClippingGroup` cutaway + highlight/dim support in Keilim 3D Studio, and TSL `RenderPipeline` with HDR `[0, 64]`-clamped `BloomNode` (`medium`+) and `GTAONode` contact shade (`high` = 12 samples @ 0.5 scale, `ultra` = 16 samples @ 0.75 scale), falling back cleanly to `WebGLRenderer` if WebGPU is unavailable or chunk loading fails.
+  - `createTslSceneBridge()` provides bespoke WGSL/TSL `NodeMaterial` ports across all 6 eras, Today/Present-Day Mount, Jerusalem City (including animated doves and modern aerial roofs/walls), Kohanim (gemstones, yarn, eyes, distant figures), Living Avodah, all Avodah sequence stages, all 14 Festival sets, terrain aerial haze + valley mist + terrace normals, sacred fire/incense/water/sunbeam VFX, and Keilim 3D Studio (`tslFallbackMaterials: 0`, `readinessPct: 100`), while keeping an explicit `tslFallback` marker on catch-all fallback branches so any future unported shader is honestly reported.
 - **Hardware probe & shader readiness audit:** `probeGpuCapabilities()` and `auditSceneWebGpuReadiness()` inspect `navigator.gpu.requestAdapter()` limits/metadata and traverse the live Three.js scene graph to report:
-  - `activeBackend` (`'webgl2' | 'webgpu'`), `totalMaterials`, `pbrReadyMaterials`, `tslNodeMaterials`, `tslFallbackMaterials`, `glslShaderMaterials`, `glslOnBeforeCompileHooks`, and `readinessPct` (counting only pure PBR + bespoke TSL materials, excluding generic fallbacks).
+  - `activeBackend` (`'webgl2' | 'webgpu'`), `totalMaterials`, `pbrReadyMaterials`, `tslNodeMaterials`, `tslFallbackMaterials`, `glslShaderMaterials`, `glslOnBeforeCompileHooks`, and `readinessPct` (counting only pure PBR + bespoke TSL materials, excluding catch-all fallbacks).
   - Exposed programmatically via `await window.__TEMPLE_APP__.getGpuReport()`.
 
 ### Staged Cutover Status
@@ -247,11 +247,13 @@ The web runtime runs on Three.js `r187+`, which ships both `WebGLRenderer` and `
 1. **Phase 1 — Telemetry & Native Bridge (Complete):**
    - `src/engine/gpuBackend.ts` capability probe, scene readiness audit, and `tryCreateWebGpuRenderer()`.
    - `scripts/export-engine-pack.mjs` headless GLB + JSON pipeline for Godot 4 and Unity URP.
-2. **Phase 2 & 3 — Core Lazy TSL `NodeMaterial` Library & Experimental `?renderer=webgpu` Pipeline (Complete):**
-   - `src/materials/tslShaders.ts` provides WGSL/TSL `NodeMaterial` ports for core architectural, terrain, sky, water, fire/incense/sunbeam VFX, and Keilim 3D Studio shaders, plus reactive PBR texture/uniform syncing and `.dispose()` cleanup.
-   - `src/engine/webgpuRuntime.ts` drives `WebGPURenderer`, WebGPU `PMREMGenerator`, visibility shadow passes, and HDR-clamped TSL `RenderPipeline` + `BloomNode` post-processing when `?renderer=webgpu` is active, with automatic WebGL2 fallback.
-3. **Phase 4 — Remaining Parity & Future Default WebGPU Cutover:**
-   - Port remaining secondary festival/Avodah/character `ShaderMaterial`s and `onBeforeCompile` hooks currently tracked under `tslFallbackMaterials`, plus WebGPU `GTAONode` contact shade, global room-light/AO-tint lighting hooks, and hardware GPU parity benchmarks before switching the default renderer away from WebGL2.
+2. **Phase 2 & 3 — Core Lazy TSL `NodeMaterial` Library & Opt-in `?renderer=webgpu` Pipeline (Complete):**
+   - `src/materials/tslShaders.ts` and `src/engine/webgpuRuntime.ts` with WebGPU shadows, Keilim Studio `ClippingGroup` cutaway, HDR-clamped `BloomNode`, and automatic WebGL2 fallback.
+3. **Phase 4 — Full TSL Shader Parity & WebGPU `GTAONode` Contact Shade (Complete):**
+   - Ported all 30 remaining secondary builder shaders/hooks (Kohanim, Jerusalem City doves & aerial buildings, all 6 eras, Present-Day Mount + hillside clearing, Living Avodah, Avodah Sequences, and all 14 Festival sets) plus terrain haze, valley mist, terrace normals, and linear charcoal coal embers (`readinessPct: 100`, `tslFallbackMaterials: 0`).
+   - Added WebGPU `GTAONode` contact shade for `high`/`ultra` tiers, in-place pipeline effect updates, and static-frame shadow pass skipping.
+4. **Next — Physical GPU Benchmarking & Default Activation:**
+   - Benchmark real-hardware frame times (including optional 4× MSAA on `pass()` at `medium`+), test WebXR/VR on WebGPU, and verify multi-GPU parity before switching the default renderer away from WebGL2.
 
 ---
 
