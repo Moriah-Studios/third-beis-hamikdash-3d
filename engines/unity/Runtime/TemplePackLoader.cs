@@ -9,9 +9,10 @@
 //   so physics, camera presets, and exploded vessels align 1:1 with imported GLB scenes.
 //
 // Compression:
-//   Default engine-pack GLBs use EXT_meshopt_compression + KHR_mesh_quantization while
-//   preserving every `kli-part-*` node name and hierarchy. Install `com.unity.meshopt.decompress`
-//   alongside `com.unity.cloud.gltfast` via Unity Package Manager (or export with `--no-compress`
+//   Default engine-pack GLBs (`-meshopt.zip` release) use EXT_meshopt_compression +
+//   KHR_mesh_quantization + core glTF 2.0 JPEG/PNG PBR textures while preserving every
+//   `kli-part-*` node name and hierarchy. Install `com.unity.meshopt.decompress` alongside
+//   `com.unity.cloud.gltfast` via Unity Package Manager (or use `-godot.zip` / `--no-meshopt`
 //   when targeting an importer without meshopt decompression).
 
 using System;

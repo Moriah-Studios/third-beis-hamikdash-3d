@@ -61,16 +61,19 @@ const GLB_MAGIC = 0x46546c67; // "glTF"
 const GLB_JSON_CHUNK = 0x4e4f534a; // "JSON"
 const GLB_BIN_CHUNK = 0x004e4942; // "BIN\0"
 
+const VALID_TEXTURE_MODES = ['auto', 'webp', 'png', 'none'];
+
 function printHelp() {
   console.log(`Usage: node scripts/validate-engine-pack.mjs [packDir] [options]
 
 Options:
   --dir=<dir>                       Pack directory to validate (default: out/engine-pack)
-  --expect-compression=<mode>       Assert manifest & model compression ("meshopt" or "none")
+  --expect-compression=<mode>       Assert manifest & model geometry compression ("meshopt" or "none")
+  --expect-textures=<mode>          Assert manifest & model texture mode ("auto", "webp", "png", or "none")
   --expect-mode=<mode>              Assert manifest mode ("full" or "data-only")
   --expect-eras=<list|all|none>     Assert exact set of exported era IDs
   --expect-keilim=<list|all|none>   Assert exact set of exported keilim IDs
-  --min-savings-pct=<percent>       Require at least N% total GLB savings when meshopt-compressed
+  --min-savings-pct=<percent>       Require at least N% total GLB savings when compression/textures active
   -h, --help                        Show this help message
 `);
 }
@@ -99,6 +102,7 @@ function parseCliArgs(argv) {
     options: {
       dir: { type: 'string' },
       'expect-compression': { type: 'string' },
+      'expect-textures': { type: 'string' },
       'expect-mode': { type: 'string' },
       'expect-eras': { type: 'string' },
       'expect-keilim': { type: 'string' },
@@ -121,6 +125,11 @@ function parseCliArgs(argv) {
     throw new Error(`Invalid --expect-compression "${expectCompression}". Expected "meshopt" or "none".`);
   }
 
+  const expectTextures = values['expect-textures'] ?? null;
+  if (expectTextures && !VALID_TEXTURE_MODES.includes(expectTextures)) {
+    throw new Error(`Invalid --expect-textures "${expectTextures}". Expected one of: ${VALID_TEXTURE_MODES.join(', ')}.`);
+  }
+
   const expectMode = values['expect-mode'] ?? null;
   if (expectMode && !['full', 'data-only'].includes(expectMode)) {
     throw new Error(`Invalid --expect-mode "${expectMode}". Expected "full" or "data-only".`);
@@ -137,7 +146,7 @@ function parseCliArgs(argv) {
     }
   }
 
-  return { packDir, expectCompression, expectMode, expectEras, expectKeilim, minSavingsPct };
+  return { packDir, expectCompression, expectTextures, expectMode, expectEras, expectKeilim, minSavingsPct };
 }
 
 function sha256Buffer(buf) {
@@ -399,6 +408,10 @@ async function main() {
     manifest.compression === 'meshopt' || manifest.compression === 'none',
     `manifest.compression invalid: ${manifest.compression}`,
   );
+  check(
+    VALID_TEXTURE_MODES.includes(manifest.textures),
+    `manifest.textures invalid: ${manifest.textures}`,
+  );
   check(manifest.license?.spdx === 'GPL-3.0-or-later', `manifest.license.spdx mismatch: ${manifest.license?.spdx}`);
   check(manifest.coordinateSystem?.amahMeters === 0.48, `manifest.coordinateSystem.amahMeters !== 0.48`);
 
@@ -409,6 +422,12 @@ async function main() {
     check(
       manifest.compression === opts.expectCompression,
       `Expected manifest.compression="${opts.expectCompression}", got "${manifest.compression}"`,
+    );
+  }
+  if (opts.expectTextures) {
+    check(
+      manifest.textures === opts.expectTextures,
+      `Expected manifest.textures="${opts.expectTextures}", got "${manifest.textures}"`,
     );
   }
 
@@ -517,6 +536,14 @@ async function main() {
       entry.compression === manifest.compression,
       `${label}: model compression "${entry.compression}" does not match manifest.compression "${manifest.compression}"`,
     );
+    check(
+      VALID_TEXTURE_MODES.includes(entry.textures),
+      `${label}: invalid textures (${entry.textures})`,
+    );
+    check(
+      entry.textures === manifest.textures,
+      `${label}: model textures "${entry.textures}" does not match manifest.textures "${manifest.textures}"`,
+    );
 
     if (opts.expectCompression) {
       check(
@@ -524,13 +551,19 @@ async function main() {
         `${label}: expected compression "${opts.expectCompression}", got "${entry.compression}"`,
       );
     }
+    if (opts.expectTextures) {
+      check(
+        entry.textures === opts.expectTextures,
+        `${label}: expected textures "${opts.expectTextures}", got "${entry.textures}"`,
+      );
+    }
 
-    if (entry.compression === 'none') {
+    if (entry.compression === 'none' && entry.textures === 'none') {
       check(entry.rawBytes === entry.bytes, `${label}: rawBytes (${entry.rawBytes}) !== bytes (${entry.bytes}) for uncompressed GLB`);
-    } else if (entry.compression === 'meshopt') {
+    } else {
       check(
         entry.rawBytes >= entry.bytes,
-        `${label}: compressed bytes (${entry.bytes}) exceeded rawBytes (${entry.rawBytes})`,
+        `${label}: optimized bytes (${entry.bytes}) exceeded rawBytes (${entry.rawBytes})`,
       );
     }
 
@@ -559,6 +592,7 @@ async function main() {
     );
 
     const extsUsed = Array.isArray(gltfJson.extensionsUsed) ? gltfJson.extensionsUsed : [];
+    const imageCount = Array.isArray(gltfJson.images) ? gltfJson.images.length : 0;
     if (entry.compression === 'meshopt') {
       check(
         extsUsed.includes('EXT_meshopt_compression'),
@@ -568,6 +602,22 @@ async function main() {
       check(
         !extsUsed.includes('EXT_meshopt_compression'),
         `${label}: uncompressed GLB unexpectedly uses EXT_meshopt_compression`,
+      );
+      check(
+        !extsUsed.includes('KHR_mesh_quantization'),
+        `${label}: non-meshopt GLB unexpectedly uses KHR_mesh_quantization`,
+      );
+    }
+
+    if (entry.textures === 'webp' && imageCount > 0) {
+      check(
+        extsUsed.includes('EXT_texture_webp'),
+        `${label}: missing EXT_texture_webp in extensionsUsed (${JSON.stringify(extsUsed)})`,
+      );
+    } else if (entry.textures !== 'webp') {
+      check(
+        !extsUsed.includes('EXT_texture_webp'),
+        `${label}: textures="${entry.textures}" GLB unexpectedly uses EXT_texture_webp`,
       );
     }
 
@@ -584,7 +634,7 @@ async function main() {
 
     const savingsPct = entry.rawBytes > 0 ? ((1 - buf.byteLength / entry.rawBytes) * 100).toFixed(1) : '0.0';
     modelSummaries.push(
-      `  - ${entry.path} [${entry.compression}] ${formatBytes(entry.rawBytes)} -> ${formatBytes(buf.byteLength)} (-${savingsPct}%) | meshes=${meshCount}${kliPartsSummary}`,
+      `  - ${entry.path} [${entry.compression}/${entry.textures}] ${formatBytes(entry.rawBytes)} -> ${formatBytes(buf.byteLength)} (-${savingsPct}%) | meshes=${meshCount}${kliPartsSummary}`,
     );
   };
 
@@ -600,7 +650,7 @@ async function main() {
 
   if (
     opts.minSavingsPct !== null &&
-    manifest.compression === 'meshopt' &&
+    (manifest.compression === 'meshopt' || manifest.textures !== 'none') &&
     totalRawGlbBytes > 0
   ) {
     check(
@@ -612,6 +662,7 @@ async function main() {
   console.log(`Engine Pack Validation: ${opts.packDir}`);
   console.log(`  Mode:        ${manifest.mode}`);
   console.log(`  Compression: ${manifest.compression}`);
+  console.log(`  Textures:    ${manifest.textures}`);
   console.log(`  Data files:  ${REQUIRED_DATA_DOMAINS.length} (${formatBytes(totalDataBytes)})`);
   console.log(`  GLB models:  ${eraEntries.length} eras, ${keilimEntries.length} keilim`);
   if (modelSummaries.length > 0) {

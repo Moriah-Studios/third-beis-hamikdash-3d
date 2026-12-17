@@ -78,13 +78,17 @@ const COORDINATE_SYSTEM = {
   handedness: 'right-handed (glTF 2.0)',
 };
 
+const VALID_TEXTURE_MODES = ['auto', 'webp', 'png', 'none'];
+
 function printHelp() {
   console.log(`Usage: node scripts/export-engine-pack.mjs [options]
 
 Options:
   --out=<dir>            Output directory (default: out/engine-pack)
   --data-only            Emit manifest.json, data/*.json, and LICENSE only (skip Chromium GLB export)
-  --no-compress          Keep original GLBs without optimization (default: Meshopt compression)
+  --no-compress          Keep raw untouched GLBs (disables both Meshopt geometry & texture compression)
+  --no-meshopt           Skip EXT_meshopt_compression + KHR_mesh_quantization (Godot 4.3+ compatible; keeps dedup/prune + textures)
+  --textures=<mode>      PBR texture compression: auto (core JPEG+PNG, default), webp (EXT_texture_webp), png (lossless), none
   --eras=<comma-list>    Era IDs to export as GLB (default: ${DEFAULT_ERAS.join(',')})
   --all-eras             Export all 6 historical & prophetic eras (${ALL_ERAS.join(',')})
   --keilim=<comma-list>  Keilim IDs to export as GLB (default: ${ALL_KEILIM.join(',')})
@@ -114,6 +118,8 @@ function parseCliArgs(argv) {
       out: { type: 'string', default: 'out/engine-pack' },
       'data-only': { type: 'boolean', default: false },
       'no-compress': { type: 'boolean', default: false },
+      'no-meshopt': { type: 'boolean', default: false },
+      textures: { type: 'string' },
       eras: { type: 'string' },
       'all-eras': { type: 'boolean', default: false },
       keilim: { type: 'string' },
@@ -147,11 +153,25 @@ function parseCliArgs(argv) {
       : [...ALL_KEILIM];
 
   const outDir = path.resolve(ROOT, values.out);
+  const dataOnly = Boolean(values['data-only']);
+  const noCompress = Boolean(values['no-compress']);
+  const noMeshopt = Boolean(values['no-meshopt']);
+
+  if (values.textures !== undefined && !VALID_TEXTURE_MODES.includes(values.textures)) {
+    throw new Error(`Invalid --textures "${values.textures}". Allowed: ${VALID_TEXTURE_MODES.join(', ')}`);
+  }
+  if (noCompress && values.textures !== undefined && values.textures !== 'none') {
+    throw new Error('Cannot combine --no-compress with --textures (use --no-meshopt --textures=<mode> for uncompressed geometry with texture compression).');
+  }
+
+  const compression = dataOnly || noCompress || noMeshopt ? 'none' : 'meshopt';
+  const textures = dataOnly || noCompress ? 'none' : (values.textures ?? 'auto');
 
   return {
     outDir,
-    dataOnly: Boolean(values['data-only']),
-    compression: values['data-only'] || values['no-compress'] ? 'none' : 'meshopt',
+    dataOnly,
+    compression,
+    textures,
     eras,
     keilim,
     port,
@@ -651,12 +671,12 @@ function kliPartPaths(json, expectedNames, filename) {
   return paths.sort();
 }
 
-// Load the codecs once per Stage 2 run, only when compressing models.
-async function createGlbCompressor() {
+// Load the codecs once per Stage 2 run, only when geometry or texture optimization is active.
+async function createGlbOptimizer({ compression, textures }) {
   const [
     { Logger, NodeIO },
-    { ALL_EXTENSIONS, EXTMeshoptCompression },
-    { dedup, prune, meshopt },
+    { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureWebP },
+    { dedup, prune, meshopt, textureCompress },
     { MeshoptDecoder, MeshoptEncoder },
   ] = await Promise.all([
     import('@gltf-transform/core'),
@@ -665,6 +685,8 @@ async function createGlbCompressor() {
     import('meshoptimizer'),
   ]);
   await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
+  const sharp = textures !== 'none' ? (await import('sharp')).default : null;
+
   const logger = new Logger(Logger.Verbosity.ERROR);
   const io = new NodeIO()
     .setLogger(logger)
@@ -679,18 +701,86 @@ async function createGlbCompressor() {
     document.setLogger(logger);
     const root = document.getRoot();
     const hasGeometry = root.listMeshes().length > 0 || root.listAccessors().length > 0;
-    await document.transform(
+    const hasTextures = root.listTextures().length > 0;
+
+    const transforms = [
       dedup(),
       prune({ keepLeaves: true, keepExtras: true, keepAttributes: false, keepSolidTextures: false }),
-      meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
-    );
+    ];
+
+    if (sharp && hasTextures) {
+      if (textures === 'auto') {
+        // Core glTF 2.0 (zero extra extensions): opaque non-normal maps -> crisp JPEG (4:4:4);
+        // normal maps & alpha-channel textures stay lossless recompressed PNG.
+        transforms.push(
+          textureCompress({
+            encoder: sharp,
+            targetFormat: 'jpeg',
+            slots: /^(baseColorTexture|emissiveTexture|occlusionTexture|metallicRoughnessTexture)$/,
+            quality: 88,
+            chromaSubsampling: '4:4:4',
+          }),
+          textureCompress({
+            encoder: sharp,
+            targetFormat: 'png',
+            formats: /^image\/png$/,
+            effort: 80,
+          }),
+        );
+      } else if (textures === 'webp') {
+        transforms.push(
+          textureCompress({
+            encoder: sharp,
+            targetFormat: 'webp',
+            slots: /^(?!normalTexture$).+$/,
+            quality: 88,
+            effort: 60,
+          }),
+          textureCompress({
+            encoder: sharp,
+            targetFormat: 'webp',
+            slots: /^normalTexture$/,
+            lossless: true,
+            effort: 60,
+          }),
+        );
+      } else if (textures === 'png') {
+        transforms.push(
+          textureCompress({
+            encoder: sharp,
+            targetFormat: 'png',
+            effort: 80,
+          }),
+        );
+      }
+    }
+
+    if (compression === 'meshopt') {
+      transforms.push(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+    }
+
+    await document.transform(...transforms);
     document.getRoot().getAsset().copyright = GLB_COPYRIGHT;
     const data = await io.writeBinary(document);
     const json = readGlbJson(data, filename);
-    const extension = EXTMeshoptCompression.EXTENSION_NAME;
-    if (hasGeometry && !json.extensionsUsed?.includes(extension)) {
-      throw new Error(`${filename}: missing ${extension} after compression`);
+
+    const meshoptExt = EXTMeshoptCompression.EXTENSION_NAME;
+    if (compression === 'meshopt' && hasGeometry && !json.extensionsUsed?.includes(meshoptExt)) {
+      throw new Error(`${filename}: missing ${meshoptExt} after compression`);
     }
+    if (compression === 'none' && json.extensionsUsed?.includes(meshoptExt)) {
+      throw new Error(`${filename}: unexpected ${meshoptExt} when meshopt is disabled`);
+    }
+
+    const webpExt = EXTTextureWebP.EXTENSION_NAME;
+    const hasImages = Array.isArray(json.images) && json.images.length > 0;
+    if (textures === 'webp' && hasImages && !json.extensionsUsed?.includes(webpExt)) {
+      throw new Error(`${filename}: missing ${webpExt} after WebP texture compression`);
+    }
+    if (textures !== 'webp' && json.extensionsUsed?.includes(webpExt)) {
+      throw new Error(`${filename}: unexpected ${webpExt} for textures="${textures}"`);
+    }
+
     return { data, json };
   };
 }
@@ -699,7 +789,7 @@ async function createGlbCompressor() {
  * Stream a binary GLB ArrayBuffer from Chromium straight to disk via the browser
  * download manager so arbitrarily large models never exceed CDP JSON limits.
  */
-async function saveGlbViaDownload(page, outPath, exportMode, id, compress, expectedNames) {
+async function saveGlbViaDownload(page, outPath, exportMode, id, optimizer, { compression, textures }, expectedNames) {
   const filename = path.basename(outPath);
   await fsp.mkdir(path.dirname(outPath), { recursive: true });
   const downloadPromise = page.waitForEvent('download', { timeout: 600_000 });
@@ -743,20 +833,20 @@ async function saveGlbViaDownload(page, outPath, exportMode, id, compress, expec
     assert.equal(raw.byteLength, rawBytes, `${filename}: incomplete download`);
     const rawJson = readGlbJson(raw, filename);
     const paths = expectedNames && kliPartPaths(rawJson, expectedNames, filename);
-    const { data, json } = compress ? await compress(raw, filename) : { data: raw, json: rawJson };
+    const { data, json } = optimizer ? await optimizer(raw, filename) : { data: raw, json: rawJson };
     assert.equal(json.asset?.copyright, GLB_COPYRIGHT, `${filename}: incorrect GPL copyright`);
-    if (paths && compress) {
+    if (paths && optimizer) {
       assert.deepEqual(kliPartPaths(json, expectedNames, filename), paths, `${filename}: Keilim part hierarchy changed`);
     }
 
     // Publish only the verified bytes. A failed transform leaves any previous GLB intact.
-    if (compress) await fsp.writeFile(partPath, data);
+    if (optimizer) await fsp.writeFile(partPath, data);
     await fsp.rename(partPath, outPath);
     const bytes = data.byteLength;
     const change = ((bytes / rawBytes - 1) * 100).toFixed(1);
     const size = (n) => n < 1_000_000 ? `${(n / 1_000).toFixed(1)} kB` : `${(n / 1_000_000).toFixed(1)} MB`;
-    console.log(`    ${filename}: ${size(rawBytes)} -> ${size(bytes)} (${bytes > rawBytes ? '+' : ''}${change}%)`);
-    return { rawBytes, bytes, compression: compress ? 'meshopt' : 'none', sha256: sha256Buffer(data) };
+    console.log(`    ${filename}: ${size(rawBytes)} -> ${size(bytes)} (${bytes > rawBytes ? '+' : ''}${change}%) [${compression}/${textures}]`);
+    return { rawBytes, bytes, compression, textures, sha256: sha256Buffer(data) };
   } finally {
     await fsp.rm(partPath, { force: true });
   }
@@ -766,7 +856,7 @@ async function saveGlbViaDownload(page, outPath, exportMode, id, compress, expec
  * Stage 2: Launch Vite preview + headless Chromium and export requested eras
  * and Keilim as binary glTF 2.0 (.glb) assets, plus capture WebGPU audit report.
  */
-async function exportGlbModels(outDir, { eras, keilim, port, compression }, keilimPartNames) {
+async function exportGlbModels(outDir, { eras, keilim, port, compression, textures }, keilimPartNames) {
   const distIndex = path.join(ROOT, 'dist', 'index.html');
   if (!fs.existsSync(distIndex)) {
     throw new Error('Missing dist/index.html. Run `npm run build` before exporting GLB models (or pass `--data-only`).');
@@ -807,13 +897,17 @@ async function exportGlbModels(outDir, { eras, keilim, port, compression }, keil
       return null;
     });
 
-    const compress = compression === 'meshopt' && (eras.length || keilim.length) ? await createGlbCompressor() : null;
+    const shouldOptimize = compression === 'meshopt' || textures !== 'none';
+    const optimizer = shouldOptimize && (eras.length || keilim.length)
+      ? await createGlbOptimizer({ compression, textures })
+      : null;
+    const optMeta = { compression, textures };
     const eraModels = [];
     for (const eraId of eras) {
       const relPath = `models/eras/${eraId}.glb`;
       const outPath = path.join(outDir, relPath);
       console.log(`  Exporting era: ${eraId} -> ${relPath}`);
-      const metadata = await saveGlbViaDownload(page, outPath, 'era', eraId, compress);
+      const metadata = await saveGlbViaDownload(page, outPath, 'era', eraId, optimizer, optMeta);
       eraModels.push({ id: eraId, path: relPath, ...metadata });
     }
 
@@ -828,7 +922,7 @@ async function exportGlbModels(outDir, { eras, keilim, port, compression }, keil
         console.log(`  Exporting kli: ${kliId} -> ${relPath}`);
         const expectedNames = keilimPartNames.get(kliId);
         assert(expectedNames, `Missing Keilim catalog entry for ${kliId}`);
-        const metadata = await saveGlbViaDownload(page, outPath, 'kli', kliId, compress, expectedNames);
+        const metadata = await saveGlbViaDownload(page, outPath, 'kli', kliId, optimizer, optMeta, expectedNames);
         keilimModels.push({ id: kliId, path: relPath, ...metadata });
       }
     } else if (keilim.length > 0) {
@@ -856,7 +950,7 @@ async function exportGlbModels(outDir, { eras, keilim, port, compression }, keil
 /**
  * Stage 3: Copy GNU GPL v3.0 LICENSE and write manifest.json.
  */
-async function finalizePack(outDir, { dataOnly, compression, dataManifest, models, gpuReport }) {
+async function finalizePack(outDir, { dataOnly, compression, textures, dataManifest, models, gpuReport }) {
   console.log('[stage 3/3] Writing LICENSE and manifest.json...');
   const srcLicense = path.join(ROOT, 'LICENSE');
   const dstLicense = path.join(outDir, 'LICENSE');
@@ -870,6 +964,7 @@ async function finalizePack(outDir, { dataOnly, compression, dataManifest, model
     generatedAt: new Date().toISOString(),
     mode: dataOnly ? 'data-only' : 'full',
     compression,
+    textures,
     license: LICENSE_META,
     coordinateSystem: COORDINATE_SYSTEM,
     data: dataManifest,
@@ -902,6 +997,7 @@ async function main() {
   await finalizePack(opts.outDir, {
     dataOnly: opts.dataOnly,
     compression: opts.compression,
+    textures: opts.textures,
     dataManifest,
     models,
     gpuReport,

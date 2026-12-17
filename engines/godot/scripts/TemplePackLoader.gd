@@ -10,8 +10,8 @@
 # Compression:
 #   Default engine-pack GLBs use EXT_meshopt_compression + KHR_mesh_quantization.
 #   Godot 4.3's built-in GLTFDocument does not include decoders for those required extensions;
-#   export uncompressed GLBs with `npm run export:engine -- --no-compress` (or decompress first)
-#   for direct runtime GLTFDocument.append_from_file() loading.
+#   use the `-godot.zip` release archive or export with `npm run export:engine -- --no-meshopt`
+#   (dedup/prune + core glTF 2.0 JPEG/PNG textures, zero required extensions) for direct loading.
 
 class_name TemplePackLoader
 extends Node3D

@@ -7,8 +7,8 @@
 #
 # Compression:
 #   Default Keilim GLBs use EXT_meshopt_compression + KHR_mesh_quantization (preserving every
-#   `kli-part-*` node name and hierarchy). Godot 4.3's built-in GLTFDocument requires uncompressed
-#   GLBs (`npm run export:engine -- --no-compress` or pre-decoded) unless a meshopt plugin is used.
+#   `kli-part-*` node name and hierarchy). For Godot 4.3's built-in GLTFDocument, use the
+#   `-godot.zip` release archive or export with `npm run export:engine -- --no-meshopt`.
 
 class_name KeilimStudioController
 extends Node3D

@@ -30,21 +30,27 @@ flowchart LR
 
 ## CLI Usage
 
-The exporter is wired into `package.json` as `export:engine`. Stage 2 GLB optimization uses `@gltf-transform/*` + `meshoptimizer` (installed as devDependencies) to apply `EXT_meshopt_compression` + `KHR_mesh_quantization` + `dedup`/`prune` by default; Playwright + Chromium are only needed when exporting `.glb` models:
+The exporter is wired into `package.json` as `export:engine`. Stage 2 GLB optimization uses `@gltf-transform/*`, `meshoptimizer`, and `sharp` (installed as devDependencies) to apply `dedup`/`prune`, core glTF 2.0 PBR texture optimization (`--textures=auto`), and `EXT_meshopt_compression` + `KHR_mesh_quantization` by default; Playwright + Chromium are only needed when exporting `.glb` models:
 
 ```bash
 # Fast data-only build (<2s): emits manifest.json, LICENSE, and all 10 data/*.json files
 npm run export:engine -- --data-only
 
-# Full compressed export (default: bayis_shlishi + bayis_sheni eras + all 6 Keilim GLBs with EXT_meshopt_compression)
+# Full compressed export (default: EXT_meshopt_compression + core JPEG/PNG textures)
 npm run build
 npm run export:engine
+
+# Godot 4.3+ optimized export (dedup/prune + core JPEG/PNG textures, zero geometry/texture extensions)
+npm run export:engine -- --no-meshopt
 
 # Export all 6 historical & prophetic eras + all 6 Keilim (compressed)
 npm run export:engine -- --all-eras
 
-# Uncompressed raw GLB export (opt out of EXT_meshopt_compression + quantization)
+# Uncompressed raw GLB export (disables both geometry & texture compression)
 npm run export:engine -- --no-compress
+
+# WebP texture mode (EXT_texture_webp for Three.js / Web / Blender)
+npm run export:engine -- --textures=webp
 
 # Custom selection and output directory
 npm run export:engine -- \
@@ -69,7 +75,9 @@ node scripts/validate-engine-pack.mjs out/engine-pack
 | `--all-eras` | `false` | Export all 6 eras: `mishkan`, `shiloh`, `bayis_rishon`, `bayis_sheni_ezra`, `bayis_sheni`, `bayis_shlishi`. |
 | `--keilim=<list>` | All 6 Keilim | Comma-separated vessel IDs: `aron_habris`, `menorah`, `shulchan`, `mizbeach_hazahav`, `kiyor`, `mizbeach_haolah`. |
 | `--no-keilim` | `false` | Skip Keilim Studio `.glb` exports. |
-| `--no-compress` | `false` | Disable `EXT_meshopt_compression` + quantization/dedup/prune and emit raw uncompressed `.glb` files. |
+| `--no-meshopt` | `false` | Skip `EXT_meshopt_compression` + `KHR_mesh_quantization` (Godot 4.3+ compatible) while keeping `dedup`/`prune` and texture compression. |
+| `--textures=<mode>` | `auto` | PBR texture compression: `auto` (core glTF 2.0 JPEG for opaque non-normal maps + lossless PNG for normal/alpha maps, zero extra extensions), `webp` (`EXT_texture_webp`), `png` (lossless PNG recompression), or `none`. |
+| `--no-compress` | `false` | Disable all Stage 2 geometry & texture optimization and emit raw untouched `.glb` files. |
 | `--port=<port>` | `4185` | Local static HTTP server port used during headless Chromium capture. |
 
 ### Output Structure
@@ -94,32 +102,35 @@ out/engine-pack/
     └── keilim/<kliId>.glb       # Studio vessel GLB preserving `kli-part-<id>` node hierarchy
 ```
 
-### GLB Optimization & Compression (`EXT_meshopt_compression`)
+### GLB Optimization & Compression (`EXT_meshopt_compression` + PBR Textures)
 
-By default, Stage 2 runs a lossless/near-lossless glTF-Transform pipeline (`@gltf-transform/core`, `@gltf-transform/extensions`, `@gltf-transform/functions`, and `meshoptimizer`) on every captured `.glb`:
+By default, Stage 2 runs a lossless/near-lossless glTF-Transform pipeline (`@gltf-transform/core`, `@gltf-transform/extensions`, `@gltf-transform/functions`, `meshoptimizer`, and `sharp`) on every captured `.glb`:
 
 1. **`dedup()`** — Deduplicates identical accessors, meshes, materials, and embedded PBR textures without altering node hierarchies.
 2. **`prune({ keepLeaves: true, keepExtras: true })`** — Removes orphaned resources and unused vertex attributes while keeping every named scene node and hierarchy intact.
-3. **`meshopt({ encoder: MeshoptEncoder, level: 'medium' })`** — Reorders vertex/index buffers for cache & compression locality, applies `KHR_mesh_quantization` (14-bit positions, 10-bit normals, 12-bit UVs — zero mesh decimation or topology distortion), and encodes buffer views with **`EXT_meshopt_compression`**.
+3. **`textureCompress` (`--textures=auto`, default)** — Uses `sharp` to convert opaque non-normal PBR maps (`baseColorTexture`, `emissiveTexture`, `occlusionTexture`, `metallicRoughnessTexture`) to crisp core glTF 2.0 JPEG (`quality: 88`, `4:4:4` chroma) while keeping normal maps and alpha-channel textures as losslessly recompressed PNG (`effort: 80`). Zero extra glTF texture extensions are required, so textures load universally across Unity, Godot, Blender, and Three.js. (`--textures=webp` enables `EXT_texture_webp` with lossless normal maps; `--textures=png` keeps 100% lossless PNGs.)
+4. **`meshopt({ encoder: MeshoptEncoder, level: 'medium' })`** — Reorders vertex/index buffers for cache & compression locality, applies `KHR_mesh_quantization` (14-bit positions, 10-bit normals, 12-bit UVs — zero mesh decimation or topology distortion), and encodes buffer views with **`EXT_meshopt_compression`**. (Omitted with `--no-meshopt` for Godot 4.3+ compatibility.)
 
 **Preservation & verification invariants (enforced on every export and by `scripts/validate-engine-pack.mjs`):**
 - Every `kli-part-*` node name and parent/child hierarchy in Keilim `.glb` files is preserved identically so Godot `KeilimStudioController.gd` and Unity `TemplePackLoader.cs` explode/cutaway controllers work unchanged.
 - `asset.copyright` (`Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.farbreng.org/LICENSE`) is preserved inside the compressed `.glb` JSON chunk.
-- `manifest.json` records top-level `compression` (`"meshopt"` or `"none"`) and per-model `{ id, path, rawBytes, bytes, compression, sha256 }` so downstream tooling can track exact compression ratios and verify SHA-256 digests.
-- Pass `--no-compress` to skip Stage 2 optimization and emit raw uncompressed `.glb` files (`compression: "none"`, `rawBytes === bytes`).
+- `manifest.json` records top-level `compression` (`"meshopt"` | `"none"`), `textures` (`"auto"` | `"webp"` | `"png"` | `"none"`), and per-model `{ id, path, rawBytes, bytes, compression, textures, sha256 }` so downstream tooling can track exact compression ratios and verify SHA-256 digests.
+- Pass `--no-meshopt` for Godot 4.3+ optimized GLBs (`compression: "none"`, `textures: "auto"`, zero required geometry/texture extensions), or `--no-compress` for raw untouched GLBs (`compression: "none"`, `textures: "none"`, `rawBytes === bytes`).
 
 **Measured size savings (headless Chromium export):**
 
-| Asset | Raw GLB | Meshopt GLB | Reduction | Notes |
+| Asset | Raw GLB | Godot `--no-meshopt` (`none/auto`) | Default (`meshopt/auto`) | Notes |
 | :--- | ---: | ---: | ---: | :--- |
-| `models/eras/bayis_shlishi.glb` | 166.4 MB | 74.1 MB | **-55.5%** | Geometry compressed to 27.3 MB (`EXT_meshopt_compression`); remaining 45.7 MB is embedded lossless PNG PBR textures |
-| `models/keilim/aron_habris.glb` | 9.5 MB | 3.8 MB | **-60.1%** | All 10 `kli-part-*` sub-part nodes & hierarchy preserved identically |
+| `models/eras/bayis_shlishi.glb` | 166.4 MB | 102.5 MB (**-38.4%**) | **38.4 MB (-76.9%)** | Core glTF 2.0 JPEG+PNG textures (zero texture extensions) + Meshopt geometry |
+| `models/keilim/aron_habris.glb` | 9.5 MB | 3.4 MB (**-64.4%**) | **2.6 MB (-72.9%)** | 2.5 MB (`-74.1%`) with `--textures=webp`; all 10 `kli-part-*` nodes preserved |
 
 ### Automated Releases (GitHub Actions)
 
 `.github/workflows/engine-pack.yml` builds, validates, archives, and publishes engine packs automatically:
-- **Manual builds (`workflow_dispatch`):** Configurable `eras` (comma-separated, `all`, or `none`), `keilim` (comma-separated, `all`, or `none`), `compress` (default `true`; set `false` for uncompressed Godot 4 GLBs), and `data_only` (default `false`). Runs with read-only `contents: read` permissions and uploads a `.zip` archive (including `LICENSE`, `manifest.json`, `data/`, and `models/`) plus `.sha256` checksum as a workflow artifact.
-- **GitHub Releases (`release: [published]`):** Automatically exports all 6 eras and all 6 Keilim with `EXT_meshopt_compression`, runs `scripts/validate-engine-pack.mjs` verifying all 12 models, and attaches the verified `.zip` and `.sha256` assets to the published GitHub Release via a dedicated `publish-release` job.
+- **Manual builds (`workflow_dispatch`):** Configurable `eras` (comma-separated, `all`, or `none`), `keilim` (comma-separated, `all`, or `none`), `compress` (default `true`; set `false` for Godot 4.3+ `--no-meshopt`), `textures` (`auto`, `webp`, `png`, `none`), and `data_only` (default `false`). Runs with read-only `contents: read` permissions and uploads a `.zip` archive (including `LICENSE`, `manifest.json`, `data/`, and `models/`) plus `.sha256` checksum as a workflow artifact.
+- **GitHub Releases (`release: [published]`):** Runs a parallel 2-variant matrix exporting all 6 eras and all 6 Keilim, validating all 12 models with `scripts/validate-engine-pack.mjs`, and attaching **both** verified release packs + `.sha256` checksums via a dedicated `publish-release` job:
+  - `third-beis-hamikdash-engine-pack-<tag>-meshopt.zip` — `EXT_meshopt_compression` + core JPEG/PNG textures (Unity URP `glTFast` + `com.unity.meshopt.decompress`, Three.js, web/mobile).
+  - `third-beis-hamikdash-engine-pack-<tag>-godot.zip` — `--no-meshopt` + core JPEG/PNG textures, zero required geometry/texture extensions (direct out-of-the-box Godot 4.3+ import).
 
 ---
 
@@ -169,11 +180,11 @@ Target directory convention: `engines/godot/` (Desktop, Android/iOS Mobile, Meta
    cp -R out/engine-pack engines/godot/assets/engine-pack
    ```
 2. **Import `.glb` scenes:**
-   - **Important — Compression note for Godot 4.3+:** Godot 4.3's built-in `GLTFDocument` does not register decoders for required `EXT_meshopt_compression` or `KHR_mesh_quantization` extensions and will reject compressed GLBs unless a custom glTF extension plugin is installed or the models are decoded first. For direct out-of-the-box Godot 4 import (both editor `PackedScene` import and runtime `GLTFDocument.append_from_file()`), export uncompressed GLBs with **`--no-compress`**:
+   - **Important — Compression note for Godot 4.3+:** Godot 4.3's built-in `GLTFDocument` does not register decoders for required `EXT_meshopt_compression` or `KHR_mesh_quantization` extensions and will reject Meshopt-compressed GLBs unless a custom glTF extension plugin is installed or the models are decoded first. For direct out-of-the-box Godot 4 import (both editor `PackedScene` import and runtime `GLTFDocument.append_from_file()`), download the **`-godot.zip`** GitHub Release archive or export locally with **`--no-meshopt`** (keeps `dedup`/`prune` + core glTF 2.0 JPEG/PNG texture savings with zero required extensions):
      ```bash
-     npm run export:engine -- --no-compress
+     npm run export:engine -- --no-meshopt
      ```
-     *(Or trigger `.github/workflows/engine-pack.yml` via `workflow_dispatch` with `compress: false`, or decompress an existing compressed `.glb` locally with `@gltf-transform/cli`.)*
+     *(Or trigger `.github/workflows/engine-pack.yml` via `workflow_dispatch` with `compress: false`, or pass `--no-compress` for raw untouched GLBs.)*
    - Open the project in Godot 4.3+. Godot automatically imports `models/eras/*.glb` and `models/keilim/*.glb` as `PackedScene`s with PBR `StandardMaterial3D` materials (albedo, metallic/roughness, normal maps).
    - For static architectural eras, either keep `Physics -> Generate Collider` disabled on the raw GLB and spawn lightweight `BoxShape3D` colliders from `data/dimensions.json` (`WALL_COLLIDERS`) for exact parity with the web walker, or selectively enable trimesh collision on stair/ramp meshes.
 3. **Load Torah JSON data & Hebrew RTL text:**

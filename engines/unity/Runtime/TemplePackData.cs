@@ -13,8 +13,10 @@ namespace ThirdBeisHaMikdash.EnginePack
         public string name;
         public string version;
         public string mode;
-        /// <summary>Pack-level GLB compression mode: "meshopt" (EXT_meshopt_compression) or "none".</summary>
+        /// <summary>Pack-level GLB geometry compression mode: "meshopt" (EXT_meshopt_compression) or "none".</summary>
         public string compression;
+        /// <summary>Pack-level PBR texture compression mode: "auto" (core JPEG+PNG), "webp", "png", or "none".</summary>
+        public string textures;
         public ManifestLicenseData license;
         public string generatedAt;
         public float amahMeters = 0.48f;
@@ -95,8 +97,10 @@ namespace ThirdBeisHaMikdash.EnginePack
         public long rawBytes;
         /// <summary>Final on-disk GLB byte length.</summary>
         public long bytes;
-        /// <summary>Compression codec: "meshopt" (EXT_meshopt_compression) or "none".</summary>
+        /// <summary>Geometry compression codec: "meshopt" (EXT_meshopt_compression) or "none".</summary>
         public string compression;
+        /// <summary>Texture compression mode: "auto", "webp", "png", or "none".</summary>
+        public string textures;
         /// <summary>SHA-256 hex digest of the final GLB file.</summary>
         public string sha256;
     }
