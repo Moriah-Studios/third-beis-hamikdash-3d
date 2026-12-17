@@ -1,4 +1,4 @@
-# Third Beis HaMikdash — Unity URP Engine Pack (`org.farbreng.mikdash`)
+# Third Beis HaMikdash — Unity URP Engine Pack (`app.mikdash`)
 
 Drop-in Unity URP package for loading the Third Beis HaMikdash 3D models (`.glb`) and bilingual Torah metadata (`data/*.json`) across **Windows, macOS, Linux, Android, iOS, Meta Quest (OpenXR), and Apple Vision Pro (visionOS / PolySpatial)**.
 

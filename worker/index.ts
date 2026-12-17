@@ -14,8 +14,8 @@
  * Variables (wrangler.jsonc):        GITHUB_REPO, PRIVATE_GITHUB_REPO, optional ALLOWED_ORIGIN
  *
  * ALLOWED_ORIGIN lists the sites that may send feedback, separated by commas. It replaces the
- * default (https://mikdash.farbreng.org), so a preview host or local development must be listed
- * here together with the main site. `*` is not accepted.
+ * defaults (https://mikdash.app and the transitional host), so a preview host or local
+ * development must be listed here together with the main site. `*` is not accepted.
  *
  * No dependencies. The few Cloudflare types that are used are declared here, so
  * that the file type-checks without extra packages.
@@ -58,7 +58,8 @@ interface Report {
 const DEFAULT_REPO = 'shliachtx/third-beis-hamikdash-3d';
 const DEFAULT_PRIVATE_REPO = 'shliachtx/third-beis-hamikdash-feedback-private';
 const FEEDBACK_PATH = '/api/feedback';
-const DEFAULT_ORIGIN = 'https://mikdash.farbreng.org';
+const DEFAULT_ORIGIN = 'https://mikdash.app';
+const LEGACY_ORIGIN = 'https://mikdash.farbreng.org';
 
 const CATEGORIES: Readonly<Record<Category, { prefix: string; label: string; badge: string }>> = {
   torah: { prefix: 'Torah accuracy', label: 'torah-accuracy', badge: '📜 Torah / Halachic Accuracy' },
@@ -86,6 +87,26 @@ class Rejected extends Error {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    // Existing registrations still need a same-origin script update.
+    if (
+      url.hostname.toLowerCase() === 'mikdash.farbreng.org' &&
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      !(request.method === 'GET' && url.pathname === '/sw.js')
+    ) {
+      // Assign the pathname directly so a leading "//" cannot change the hostname.
+      const target = new URL('https://mikdash.app');
+      target.pathname = url.pathname;
+      target.search = url.search;
+      return new Response(null, {
+        status: 301,
+        statusText: 'Moved Permanently',
+        headers: {
+          Location: target.toString(),
+          'Cache-Control': 'public, max-age=3600',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
     if (url.pathname !== FEEDBACK_PATH) return env.ASSETS.fetch(request);
 
     const origins = allowedOrigins(env);
@@ -271,6 +292,7 @@ function parseReport(input: Record<string, unknown>, origins: ReadonlySet<string
 function siteLink(value: unknown, origins: ReadonlySet<string>): string {
   try {
     const url = new URL(oneLine(value, LIMITS.link));
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
     if (url.origin !== DEFAULT_ORIGIN && !origins.has(url.origin)) return '';
     url.username = '';
     url.password = '';
@@ -415,7 +437,7 @@ function allowedOrigins(env: Env): ReadonlySet<string> {
       // Not an address.
     }
   }
-  return origins.size ? origins : new Set([DEFAULT_ORIGIN]);
+  return origins.size ? origins : new Set([DEFAULT_ORIGIN, LEGACY_ORIGIN]);
 }
 
 function corsHeaders(origin: string | null): Record<string, string> {

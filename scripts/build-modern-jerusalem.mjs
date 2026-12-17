@@ -94,7 +94,7 @@ async function fetchBuffer(value, provider, maxBytes, retries = 3) {
         redirect: 'error',
         signal: AbortSignal.timeout(30_000),
         headers: {
-          'User-Agent': 'ThirdBeisHaMikdash3D-AssetBuilder/1.0 (https://mikdash.farbreng.org)',
+          'User-Agent': 'ThirdBeisHaMikdash3D-AssetBuilder/1.0 (https://mikdash.app)',
         },
       });
       if (!res.ok || Number(res.headers.get('content-length')) > maxBytes) {

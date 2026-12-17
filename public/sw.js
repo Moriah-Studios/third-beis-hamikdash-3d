@@ -9,6 +9,7 @@
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
 const CACHE_NAME = 'mikdash-v4';
+const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
 // Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates.
 const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v1';
 const NAV_TIMEOUT_MS = 4500;
@@ -164,10 +165,20 @@ async function precache() {
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(precache().then(() => self.skipWaiting()));
+  // The old origin redirects the app shell, so skip precaching there.
+  event.waitUntil(IS_LEGACY_HOST ? self.skipWaiting() : precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
+  if (IS_LEGACY_HOST) {
+    event.waitUntil(
+      caches.keys()
+        .then((keys) => Promise.all(keys.filter((key) => key.startsWith('mikdash-v')).map((key) => caches.delete(key))))
+        .finally(() => self.registration.unregister()),
+    );
+    return;
+  }
+
   event.waitUntil(
     caches
       .keys()
@@ -181,6 +192,8 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (IS_LEGACY_HOST) return;
+
   const { request } = event;
 
   if (request.method !== 'GET') return;

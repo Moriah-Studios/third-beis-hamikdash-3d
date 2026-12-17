@@ -1,8 +1,8 @@
 # בֵּית הַמִּקְדָּשׁ — The Beis HaMikdash in 3D
 
-[**Open the site: mikdash.farbreng.org**](https://mikdash.farbreng.org) · [**Torah sources catalog**](docs/SOURCES_CATALOG.md) · [**Architectural study**](docs/TORAH_SPEC.md) · [**90-second film (MP4)**](media/third-beis-hamikdash-flythrough.mp4)
+[**Open the site: mikdash.app**](https://mikdash.app) · [**Torah sources catalog**](docs/SOURCES_CATALOG.md) · [**Architectural study**](docs/TORAH_SPEC.md) · [**90-second film (MP4)**](media/third-beis-hamikdash-flythrough.mp4)
 
-[![Dawn over Har HaBayis from the Mount of Olives, looking west across the Kidron Valley](docs/renders/01-dawn-mount-of-olives.png)](https://mikdash.farbreng.org)
+[![Dawn over Har HaBayis from the Mount of Olives, looking west across the Kidron Valley](docs/renders/01-dawn-mount-of-olives.png)](https://mikdash.app)
 
 This is an interactive 3D model of the Beis HaMikdash that runs in the browser. Fly, walk or step in with a VR headset through **six Sanctuaries**, from the Mishkan in the wilderness to the Bayis Shlishi of *Yechezkel* 40–48. The site opens on the service that belongs to the present hour, and every part of the model leads to its Torah sources in English and Hebrew.
 
@@ -18,9 +18,9 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | [Live Hebrew calendar](#live-hebrew-calendar-and-the-daily-avodah) | The Hebrew date and the service of this hour on your own clock, with Kohanim who walk and serve in all 11 stages of the daily Avodah |
 | [Everyday life on Har HaBayis](#everyday-life-on-har-habayis) | Ten stations with pilgrims, courts, offerings, Torah study and the watch, by day and by night |
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
-| [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 5 playable first-person/overhead walkthroughs, 5 animated Tanach & Gemara stories (20 scenes), 7 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
-| [Shittos](#eight-shittos-and-twelve-controls) | 8 presets and 12 separate controls that change the 3D model (persisted locally and in share links) |
-| [Torah sources](#torah-source-explorer) | 90 entries in English and in Hebrew, with a right-to-left interface |
+| [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 5 playable first-person/overhead walkthroughs, 19 animated Tanach & Gemara stories (76 scenes), 7 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
+| [Shittos](#eight-shittos-and-eighteen-controls) | 8 presets and 18 separate controls that change the 3D model (persisted locally and in share links) |
+| [Torah sources](#torah-source-explorer) | 101 entries in English and in Hebrew, with a right-to-left interface |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
@@ -120,16 +120,16 @@ Stages change with the era in view. A note for each era says how it kept the day
 ### Interactive playthroughs, 3D stories and Awe moments
 
 - **5 Interactive Mini Playthroughs** (*Walk in Their Footsteps*): Playable in first-person, overhead follow camera, or story-card mode across eras — *Pesach Oleh Regel*, *Kohen’s Morning Payis*, *Shavuos Bikkurim*, *Yom Kippur Kohen Gadol*, and *Sukkos Simchas Beis HaSho’evah*.
-- **5 Animated 3D Stories (20 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues — *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
+- **19 Animated 3D Stories (76 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues, including *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
 - **Awe & Grandeur, Matmoniyos & Scale Reference**: 7 curated awe moments, a subterranean cutaway of the *Matmoniyos* vault beneath *Even HaShtiyah* (`?matmoniyos=1`), and toggleable real-world scale benchmarks (15-story ruler, human silhouette and 100 m field).
 
-### Eight shittos and twelve controls
+### Eight shittos and eighteen controls
 
 Choose a preset, or change one reading at a time. The 3D model changes at once. In Walk mode, the floors and obstacles follow the reading that you chose.
 
-**Presets** include Rambam and Yechezkel · Rambam & The Rebbe (Beis HaBechirah) · Rashi and Middos · Tosefos Yom Tov and Middos · Study of measures · reeds and amos (URL id `gra_chazon_ish`, kept for old links) · Radak · Metzudos · Malbim. A preset is a starting point for study. It is not a ruling by the named author on all twelve questions.
+**Presets** include Rambam and Yechezkel · Rambam & The Rebbe (Beis HaBechirah) · Rashi and Middos · Tosefos Yom Tov and Middos · Study of measures · reeds and amos (URL id `gra_chazon_ish`, kept for old links) · Radak · Metzudos · Malbim. A preset is a starting point for study. It is not a ruling by the named author on all eighteen questions.
 
-| Control | First reading | Second reading |
+| Control | First reading | Other readings |
 |---|---|---|
 | Menorah branches | Straight | Curved |
 | Altar ramp (*Kevesh*) | South | East |
@@ -143,10 +143,16 @@ Choose a preset, or change one reading at a time. The 3D model changes at once. 
 | Entrance to the Kodesh HaKodashim | Curtains drawn apart | Two offset curtains |
 | Height of the Kodesh HaKodashim | 20 amos | 40 amos |
 | The building in the west | A separate building | The House and its cells |
+| Lechem HaPanim | Box | Boat |
+| Keruvim on the Aron | Facing each other | Facing the House |
+| Shiur HaAmah | 48 cm | 57.6 cm |
+| Vessel orientation | Menorah north–south, Shulchan east–west | Both east–west or both north–south |
+| Sefer Torah | Inside the Aron | On an external shelf |
+| Freestanding Keruvim in the Third Temple | Included | Omitted |
 
 ### Torah source explorer
 
-In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **90 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
+In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **101 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
 
 The Hebrew interface runs from right to left and uses Hebrew text throughout. The [source data](src/data/sources.ts) holds the entries and the 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
 
@@ -276,7 +282,7 @@ The [station list](src/data/dimensions.ts) has 25 ordinary Kohanim, one Kohen Ga
 |---|---|
 | [Kohen Hedyot](docs/SOURCES_CATALOG.md#kohen_hedyot) | Kesones, Michnasayim, Migbaas and embroidered Avnet (Shmos 28:40–43, 39:27–29, Klei HaMikdash 8:1, 16–19). Bare feet touch the pavement (Zevachim 24a). |
 | [Kohen Gadol](docs/SOURCES_CATALOG.md#kohen_gadol) | The patterned Kesones, Michnasayim, Mitznefes and Avnet accompany the four additional garments below (Shmos 28:2–5, 39–43, Yoma 71b–72a, Klei HaMikdash 8:1–3). Vayikra 16:4 describes the separate white garments. |
-| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#eight-shittos-and-twelve-controls) can show. |
+| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#eight-shittos-and-eighteen-controls) can show. |
 | [Ephod](docs/SOURCES_CATALOG.md#ephod) | Woven gold threads and two shoham shoulder stones with six names each (Shmos 28:6–14, 39:2–7, Klei HaMikdash 9:5, 9–11). |
 | [Choshen Mishpat](docs/SOURCES_CATALOG.md#choshen_mishpat) | A folded half-amah square (0.24 × 0.24 m), gold settings, chains, rings and blue ties (Shmos 28:15–30, Klei HaMikdash 9:6–8). |
 | [Tzitz](docs/SOURCES_CATALOG.md#tzitz) | The forehead plate is two fingerbreadths wide (0.04 m), with blue ties and the abbreviated one-line inscription קדש לה׳, spelled without the vav (Shmos 28:36–38, Shabbos 63b, Klei HaMikdash 9:1–2). |
@@ -345,7 +351,7 @@ The scene combines different times of day and week. During the incense offering 
 | `t`, `autoplay` | Seconds in the film, and `0` to start paused |
 | `lang`, `q`, `hud`, `lighting` | `en` or `he`; `low`, `medium`, `high` or `ultra`; `full`, `cinema` or `hidden`; a time of day |
 
-Examples: [the Menorah at 53 seconds](https://mikdash.farbreng.org/?t=53&autoplay=0) · [drawing water from the Shiloach](https://mikdash.farbreng.org/?era=bayis_sheni&event=sukkos&stage=sukkos_shiloach_drawing) · [today’s Mount over the Second Beis HaMikdash](https://mikdash.farbreng.org/?era=bayis_sheni&today=overlay).
+Examples: [the Menorah at 53 seconds](https://mikdash.app/?t=53&autoplay=0) · [drawing water from the Shiloach](https://mikdash.app/?era=bayis_sheni&event=sukkos&stage=sukkos_shiloach_drawing) · [today’s Mount over the Second Beis HaMikdash](https://mikdash.app/?era=bayis_sheni&today=overlay).
 
 ## Build and performance
 
@@ -492,7 +498,7 @@ Failed renders leave their frames in place. An ordinary successful run removes i
 
 ### Publish
 
-The site runs on **Cloudflare Workers** at **[mikdash.farbreng.org](https://mikdash.farbreng.org)**. [wrangler.jsonc](wrangler.jsonc) serves the static files in `dist/`, and [worker/index.ts](worker/index.ts) answers `POST /api/feedback`. Each push to `main` starts a Cloudflare build with `npm run build`. The workflow in [deploy-pages.yml](.github/workflows/deploy-pages.yml) also publishes a mirror.
+The site runs on **Cloudflare Workers** at **[mikdash.app](https://mikdash.app)**. [wrangler.jsonc](wrangler.jsonc) serves the static files in `dist/`, and [worker/index.ts](worker/index.ts) answers `POST /api/feedback`. Each push to `main` starts a Cloudflare build with `npm run build`. The workflow in [deploy-pages.yml](.github/workflows/deploy-pages.yml) also publishes a mirror.
 
 The feedback endpoint needs a token that may write issues in the repository named by `GITHUB_REPO` in `wrangler.jsonc`. Set it once as a secret. Never commit it.
 

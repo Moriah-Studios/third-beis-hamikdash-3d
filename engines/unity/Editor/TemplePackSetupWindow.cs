@@ -80,17 +80,29 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             }
 
             EditorGUILayout.Space(8f);
-            EditorGUILayout.LabelField("Optional XR Packages (Meta Quest / Apple Vision Pro)", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Optional XR Packages (Meta Quest / PCVR / Apple Vision Pro)", EditorStyles.boldLabel);
             EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button("Install OpenXR (Quest/PCVR)", GUILayout.Height(24f)))
             {
-                Client.Add("com.unity.xr.openxr");
-                _status = "Requested com.unity.xr.openxr via Unity Package Manager.";
+                // The versions CI pins for Unity 6000.3 (checked against packages.unity.com).
+                Client.AddAndRemove(TempleXrEditorSetup.PinnedPackages);
+                _status = "Requested OpenXR, XR Plug-in Management and Input System via Unity Package Manager.";
             }
             if (GUILayout.Button("Install PolySpatial (VisionOS)", GUILayout.Height(24f)))
             {
                 Client.Add("com.unity.polyspatial.visionos");
                 _status = "Requested com.unity.polyspatial.visionos via Unity Package Manager.";
+            }
+            EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Configure Meta Quest (Android OpenXR)", GUILayout.Height(24f)))
+            {
+                _status = TempleXrEditorSetup.Configure(TempleXrTarget.Quest);
+            }
+            if (GUILayout.Button("Configure PCVR (Windows OpenXR)", GUILayout.Height(24f)))
+            {
+                _status = TempleXrEditorSetup.Configure(TempleXrTarget.PCVR);
             }
             EditorGUILayout.EndHorizontal();
 
@@ -159,7 +171,7 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
     public static class TemplePackBuildScript
     {
         public const string DefaultScenePath = "Assets/Scenes/Main.unity";
-        public const string DefaultApplicationId = "org.farbreng.mikdash";
+        public const string DefaultApplicationId = "app.mikdash";
         private const string UrpAssetPath = "Assets/Settings/TempleURPAsset.asset";
         private const string UrpRendererPath = "Assets/Settings/TempleURPRenderer.asset";
 
@@ -176,7 +188,12 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             "glTF/PbrMetallicRoughness",
             "glTF/Unlit",
             "Universal Render Pipeline/Lit",
-            "Universal Render Pipeline/Unlit"
+            "Universal Render Pipeline/Unlit",
+            TempleAtmosphere.SkyShaderName,
+            "Hidden/Universal Render Pipeline/UberPost",
+            "Hidden/Universal Render Pipeline/LutBuilderLdr",
+            "Hidden/Universal Render Pipeline/LutBuilderHdr",
+            "Sprites/Default"
         };
 
         /// <summary>
@@ -208,15 +225,21 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             cam.nearClipPlane = 0.15f;
             cam.farClipPlane = 4000f;
             cam.fieldOfView = 50f;
+            cam.allowHDR = true;
             camGo.AddComponent<AudioListener>();
+            // Post-processing on, so the global volume's ACES tonemapping applies (UniversalAdditionalCameraData).
+            TempleAtmosphere.EnablePostProcessing(cam);
 
+            // Warm Jerusalem sun: 1.35 intensity instead of a blown-out 2+, soft shadows tuned for the 240 m Mount.
             var sunGo = new GameObject("Directional Light");
             Light sun = sunGo.AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.intensity = 1.6f;
-            sun.color = new Color(1.0f, 0.96f, 0.88f);
-            sun.shadows = LightShadows.Soft;
+            TempleAtmosphere.TuneSun(sun);
             sunGo.transform.rotation = Quaternion.Euler(42f, -35f, 0f);
+            RenderSettings.sun = sun;
+
+            // Trilight ambient, warm procedural sky (a saved asset, so the shader is never stripped) and haze.
+            TempleAtmosphere.ApplyRenderSettings(CreateOrUpdateSkyMaterial());
+            CreateGlobalVolume();
 
             var appGo = new GameObject("ThirdBeisHaMikdash");
             TemplePackLoader loader = appGo.AddComponent<TemplePackLoader>();
@@ -249,6 +272,49 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             return scenePath;
         }
 
+        private const string SkyMaterialPath = "Assets/Settings/TempleSky.mat";
+        private const string VolumeProfilePath = "Assets/Settings/TempleVolumeProfile.asset";
+
+        private static Material CreateOrUpdateSkyMaterial()
+        {
+            Directory.CreateDirectory("Assets/Settings");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(SkyMaterialPath);
+            if (material == null)
+            {
+                material = TempleAtmosphere.CreateSkyMaterial();
+                if (material == null) return null;
+                AssetDatabase.CreateAsset(material, SkyMaterialPath);
+            }
+            TempleAtmosphere.ConfigureSkyMaterial(material);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>A saved VolumeProfile (ACES tonemapping, post exposure -0.35, gentle warm grade) on a global Volume.</summary>
+        private static void CreateGlobalVolume()
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<ScriptableObject>(VolumeProfilePath);
+            if (profile == null)
+            {
+                profile = TempleAtmosphere.BuildVolumeProfile();
+                if (profile == null) return; // URP is not installed
+                Directory.CreateDirectory("Assets/Settings");
+                AssetDatabase.CreateAsset(profile, VolumeProfilePath);
+                // The effects are sub-assets of the profile, or they would be lost on reload.
+                FieldInfo components = profile.GetType().GetField("components", BindingFlags.Public | BindingFlags.Instance);
+                if (components?.GetValue(profile) is System.Collections.IEnumerable list)
+                {
+                    foreach (object item in list)
+                    {
+                        if (item is ScriptableObject effect) AssetDatabase.AddObjectToAsset(effect, profile);
+                    }
+                }
+                EditorUtility.SetDirty(profile);
+                AssetDatabase.SaveAssets();
+            }
+            TempleAtmosphere.CreateVolume(null, profile);
+        }
+
         /// <summary>
         /// Custom build method invoked by `game-ci/unity-builder` (`buildMethod`).
         /// Configures URP + glTFast runtime shaders, ensures Assets/Scenes/Main.unity exists,
@@ -257,12 +323,14 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
         public static void BuildFromCommandLine()
         {
             BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
+            string[] args = Environment.GetCommandLineArgs();
+            TempleXrTarget xr = TempleXrEditorSetup.ResolveTarget(args, target);
             EnsurePlayerIdentity(target);
             if (target == BuildTarget.Android)
                 PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             EnsureRenderPipelineAndShaders();
+            Debug.Log($"[TemplePackBuildScript] {TempleXrEditorSetup.Configure(xr)}");
 
-            string[] args = Environment.GetCommandLineArgs();
             string rawOutputPath = GetArgValue(args, "-customBuildPath")
                 ?? GetArgValue(args, "-buildPath")
                 ?? "build/ThirdBeisHaMikdash";
@@ -297,8 +365,26 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             Debug.Log($"[TemplePackBuildScript] Built {target} -> {outputPath} ({report.summary.totalSize} bytes)");
         }
 
+        internal static void EnsureBothInputBackends()
+        {
+            // Unity 6.3 exposes the native PlayerSettings object through this internal editor API.
+            MethodInfo getter = typeof(PlayerSettings).GetMethod("GetSerializedObject",
+                BindingFlags.NonPublic | BindingFlags.Static);
+            var settings = getter?.Invoke(null, null) as SerializedObject;
+            settings?.Update();
+            SerializedProperty input = settings?.FindProperty("activeInputHandler");
+            if (input == null)
+                throw new BuildFailedException("Cannot configure Active Input Handling in PlayerSettings.");
+            if (input.intValue == 2) return;
+
+            input.intValue = 2;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.SaveAssets();
+        }
+
         public static void EnsurePlayerIdentity(BuildTarget target)
         {
+            EnsureBothInputBackends();
             if (string.IsNullOrWhiteSpace(PlayerSettings.companyName)
                 || string.Equals(PlayerSettings.companyName, "DefaultCompany", StringComparison.OrdinalIgnoreCase))
             {
@@ -310,6 +396,9 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             {
                 PlayerSettings.productName = "Third Beis HaMikdash";
             }
+
+            // The Unity splash on an obsidian background, so the start is not a flash of another colour.
+            PlayerSettings.SplashScreen.backgroundColor = new Color32(11, 10, 13, 255);
 
             BuildTargetGroup group = BuildPipeline.GetBuildTargetGroup(target);
             if (group == BuildTargetGroup.Unknown) return;
@@ -373,9 +462,57 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
         }
 #endif
 
+        /// <summary>Soft shadows out to 350 m and four-wide shadow cascades. Only our own asset is touched.</summary>
+        private static void TuneUrpAsset(RenderPipelineAsset asset)
+        {
+            if (asset == null || AssetDatabase.GetAssetPath(asset) != UrpAssetPath) return;
+            TempleAtmosphere.TuneRenderPipelineAsset(asset);
+            EditorUtility.SetDirty(asset);
+        }
+
+        private static void EnsurePostProcessResources(ScriptableObject rendererData)
+        {
+            using var serialized = new SerializedObject(rendererData);
+            // URP 17.3 serializes this public field without an m_ prefix.
+            SerializedProperty postProcess = serialized.FindProperty("postProcessData")
+                ?? serialized.FindProperty("m_PostProcessData");
+            if (postProcess == null || postProcess.objectReferenceValue != null) return;
+
+            const string package = "Packages/com.unity.render-pipelines.universal";
+            var resources = AssetDatabase.LoadAssetAtPath<ScriptableObject>(package + "/Runtime/Data/PostProcessData.asset");
+            if (resources == null)
+                throw new BuildFailedException("Cannot find URP's PostProcessData asset.");
+
+            postProcess.objectReferenceValue = resources;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(rendererData);
+        }
+
+        private static void EnsurePipelinePostProcessResources(RenderPipelineAsset pipeline)
+        {
+            if (pipeline == null) return;
+            using var serialized = new SerializedObject(pipeline);
+            SerializedProperty renderers = serialized.FindProperty("m_RendererDataList");
+            if (renderers == null) return;
+
+            for (int i = 0; i < renderers.arraySize; i++)
+            {
+                if (renderers.GetArrayElementAtIndex(i).objectReferenceValue is ScriptableObject renderer)
+                    EnsurePostProcessResources(renderer);
+            }
+            AssetDatabase.SaveAssets();
+        }
+
         private static void EnsureUrpAssetAssigned()
         {
-            if (GraphicsSettings.defaultRenderPipeline != null) return;
+            if (GraphicsSettings.defaultRenderPipeline != null)
+            {
+                TuneUrpAsset(GraphicsSettings.defaultRenderPipeline);
+                EnsurePipelinePostProcessResources(GraphicsSettings.defaultRenderPipeline);
+                if (QualitySettings.renderPipeline != GraphicsSettings.defaultRenderPipeline)
+                    EnsurePipelinePostProcessResources(QualitySettings.renderPipeline);
+                return;
+            }
 
             Type urpAssetType = Type.GetType(
                 "UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset, Unity.RenderPipelines.Universal.Runtime");
@@ -394,6 +531,8 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
                     rendererData = ScriptableObject.CreateInstance(rendererDataType);
                     AssetDatabase.CreateAsset(rendererData, UrpRendererPath);
                 }
+
+                EnsurePostProcessResources(rendererData);
 
                 MethodInfo createMethod = urpAssetType.GetMethod(
                     "Create",
@@ -414,6 +553,8 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
 
             if (existingAsset != null)
             {
+                TuneUrpAsset(existingAsset);
+                EnsurePipelinePostProcessResources(existingAsset);
                 GraphicsSettings.defaultRenderPipeline = existingAsset;
                 QualitySettings.renderPipeline = existingAsset;
                 AssetDatabase.SaveAssets();
@@ -563,6 +704,267 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
                 }
             }
             return null;
+        }
+    }
+
+    public enum TempleXrTarget { None, Quest, PCVR }
+
+    /// <summary>
+    /// Editor setup for Meta Quest (Android OpenXR) and PCVR (Windows OpenXR) builds. XR Plug-in Management and the
+    /// OpenXR plug-in are only in the project for these two targets, and this assembly does not reference them, so
+    /// they are reached by reflection (names checked against com.unity.xr.management 4.6.1 and com.unity.xr.openxr
+    /// 1.18.1). Without the packages every method here reports that and leaves the project alone.
+    /// </summary>
+    public static class TempleXrEditorSetup
+    {
+        /// <summary>Versions CI pins for Unity 6000.3 (verified on packages.unity.com).</summary>
+        public static readonly string[] PinnedPackages =
+        {
+            "com.unity.xr.management@4.6.1",
+            "com.unity.xr.openxr@1.18.1",
+            "com.unity.inputsystem@1.20.2"
+        };
+
+        private const string QuestManifestPath = "Assets/Plugins/Android/AndroidManifest.xml";
+        private const string QuestManifestMarker = "ThirdBeisHaMikdash:quest-manifest";
+        private const string XrSettingsAssetPath = "Assets/XR/XRGeneralSettingsPerBuildTarget.asset";
+
+        private const string ManagementAssembly = "Unity.XR.Management";
+        private const string ManagementEditorAssembly = "Unity.XR.Management.Editor";
+        private const string OpenXrAssembly = "Unity.XR.OpenXR";
+        private const string InteractionNamespace = "UnityEngine.XR.OpenXR.Features.Interactions.";
+
+        /// <summary>-xrTarget Quest|PCVR on the command line, else UNITY_XR_TARGET, else xr-target.txt in the project.</summary>
+        public static TempleXrTarget ResolveTarget(string[] args, BuildTarget buildTarget)
+        {
+            string value = null;
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], "-xrTarget", StringComparison.Ordinal)) value = args[i + 1];
+            }
+            if (string.IsNullOrWhiteSpace(value)) value = Environment.GetEnvironmentVariable("UNITY_XR_TARGET");
+            if (string.IsNullOrWhiteSpace(value) && File.Exists("xr-target.txt")) value = File.ReadAllText("xr-target.txt");
+
+            TempleXrTarget parsed = TempleXrTarget.None;
+            if (!string.IsNullOrWhiteSpace(value)) Enum.TryParse(value.Trim(), true, out parsed);
+            // Quest only exists on Android and PCVR only on Windows. Anything else is a plain build.
+            if (parsed == TempleXrTarget.Quest && buildTarget != BuildTarget.Android) return TempleXrTarget.None;
+            if (parsed == TempleXrTarget.PCVR && buildTarget != BuildTarget.StandaloneWindows64) return TempleXrTarget.None;
+            return parsed;
+        }
+
+        /// <summary>Configures the project for a target. For None it removes what an earlier Quest build left behind.</summary>
+        public static string Configure(TempleXrTarget target)
+        {
+            TemplePackBuildScript.EnsureBothInputBackends();
+            if (target == TempleXrTarget.None)
+            {
+                RemoveQuestManifest();
+                return "Plain build: no XR setup, no VR launcher category.";
+            }
+
+            var report = new List<string>();
+            if (target == TempleXrTarget.Quest)
+            {
+                ConfigureQuestAndroid(report);
+            }
+            else
+            {
+                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, true);
+                report.Add("PCVR: Windows 64-bit standalone");
+                RemoveQuestManifest();
+            }
+
+            BuildTargetGroup group = target == TempleXrTarget.Quest ? BuildTargetGroup.Android : BuildTargetGroup.Standalone;
+            report.Add(ConfigureOpenXr(group, target == TempleXrTarget.Quest));
+            return string.Join("; ", report);
+        }
+
+        private static void ConfigureQuestAndroid(List<string> report)
+        {
+            // Quest 2, Pro, 3 and 3S run Android 10 or later, 64-bit only, and OpenXR needs Vulkan or OpenGL ES 3.
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
+            // The manifest below names UnityPlayerActivity, so the player must be built with the Activity entry point.
+#if UNITY_2023_1_OR_NEWER
+            PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
+#endif
+            SetStereoRenderingInstancing();
+            WriteQuestManifest();
+            report.Add("Quest: minSdk 29, ARM64, Vulkan, Activity entry, instanced stereo, VR manifest");
+        }
+
+        /// <summary>PlayerSettings.stereoRenderingPath is obsolete in newer editors, so it is set by name when present.</summary>
+        private static void SetStereoRenderingInstancing()
+        {
+            PropertyInfo property = typeof(PlayerSettings).GetProperty("stereoRenderingPath", BindingFlags.Public | BindingFlags.Static);
+            if (property == null || !property.CanWrite) return;
+            try
+            {
+                property.SetValue(null, Enum.Parse(property.PropertyType, "Instancing"));
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[TempleXrEditorSetup] stereoRenderingPath not set: {ex.Message}");
+            }
+        }
+
+        private static void WriteQuestManifest()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(QuestManifestPath) ?? "Assets/Plugins/Android");
+            // Only the activity, the Quest launcher category, the device list and the permissions. Unity adds the rest.
+            const string manifest = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<!-- " + QuestManifestMarker + @": written by the Engine Pack for Meta Quest builds. Deleted for phone and tablet builds. -->
+<manifest xmlns:android=""http://schemas.android.com/apk/res/android"" xmlns:tools=""http://schemas.android.com/tools"">
+  <uses-permission android:name=""android.permission.INTERNET"" />
+  <uses-permission android:name=""android.permission.ACCESS_NETWORK_STATE"" />
+  <uses-feature android:name=""android.hardware.vr.headtracking"" android:version=""1"" android:required=""true"" />
+  <application android:label=""Third Beis HaMikdash VR"">
+    <activity android:name=""com.unity3d.player.UnityPlayerActivity""
+              android:label=""Third Beis HaMikdash VR""
+              android:exported=""true""
+              android:configChanges=""density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode""
+              android:launchMode=""singleTask""
+              android:screenOrientation=""landscape"">
+      <intent-filter>
+        <action android:name=""android.intent.action.MAIN"" />
+        <category android:name=""android.intent.category.LAUNCHER"" />
+        <category android:name=""com.oculus.intent.category.VR"" />
+      </intent-filter>
+      <meta-data android:name=""com.oculus.vr.focusaware"" android:value=""true"" />
+      <meta-data android:name=""com.oculus.supportedDevices"" android:value=""quest2|questpro|quest3|quest3s"" />
+    </activity>
+  </application>
+</manifest>
+";
+            File.WriteAllText(QuestManifestPath, manifest);
+            AssetDatabase.ImportAsset(QuestManifestPath);
+        }
+
+        /// <summary>Deletes the Quest manifest if this script wrote it, so a phone build never carries the VR category.</summary>
+        private static void RemoveQuestManifest()
+        {
+            if (!File.Exists(QuestManifestPath)) return;
+            if (!File.ReadAllText(QuestManifestPath).Contains(QuestManifestMarker)) return; // somebody else's manifest
+            AssetDatabase.DeleteAsset(QuestManifestPath);
+        }
+
+        // ------------------------------------------------------------------ XR Plug-in Management and OpenXR
+
+        private static string ConfigureOpenXr(BuildTargetGroup group, bool quest)
+        {
+            Type perTarget = Type.GetType("UnityEditor.XR.Management.XRGeneralSettingsPerBuildTarget, " + ManagementEditorAssembly);
+            Type general = Type.GetType("UnityEngine.XR.Management.XRGeneralSettings, " + ManagementAssembly);
+            Type store = Type.GetType("UnityEditor.XR.Management.Metadata.XRPackageMetadataStore, " + ManagementEditorAssembly);
+            Type loader = Type.GetType("UnityEngine.XR.OpenXR.OpenXRLoader, " + OpenXrAssembly);
+            Type openXrSettings = Type.GetType("UnityEngine.XR.OpenXR.OpenXRSettings, " + OpenXrAssembly);
+            if (perTarget == null || general == null || store == null || loader == null || openXrSettings == null)
+            {
+                return "OpenXR / XR Plug-in Management are not installed in this project, so no loader was configured. "
+                    + "Use 'Install OpenXR (Quest/PCVR)' first.";
+            }
+
+            try
+            {
+                // XRGeneralSettingsPerBuildTarget + XRManagerSettings: create them when the project has none yet.
+                string settingsKey = (string)general.GetField("k_SettingsKey", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+                UnityEngine.Object container = FindOrCreateXrSettings(perTarget, settingsKey);
+                MethodInfo hasManager = perTarget.GetMethod("HasManagerSettingsForBuildTarget");
+                if (!(bool)hasManager.Invoke(container, new object[] { group }))
+                {
+                    perTarget.GetMethod("CreateDefaultManagerSettingsForBuildTarget").Invoke(container, new object[] { group });
+                }
+
+                object manager = perTarget.GetMethod("ManagerSettingsForBuildTarget").Invoke(container, new object[] { group });
+                object generalSettings = perTarget.GetMethod("SettingsForBuildTarget").Invoke(container, new object[] { group });
+                general.GetProperty("InitManagerOnStart").SetValue(generalSettings, true);
+
+                MethodInfo assign = store.GetMethod("AssignLoader", BindingFlags.Public | BindingFlags.Static);
+                bool assigned = (bool)assign.Invoke(null, new object[] { manager, loader.FullName, group });
+                EditorUtility.SetDirty(container);
+
+                string features = EnableOpenXrFeatures(openXrSettings, group, quest);
+                AssetDatabase.SaveAssets();
+                return $"OpenXR loader {(assigned ? "assigned" : "NOT assigned")} for {group} (InitManagerOnStart on); {features}";
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex.InnerException ?? ex;
+                Debug.LogException(inner);
+                return $"OpenXR setup failed: {inner.Message}";
+            }
+        }
+
+        private static UnityEngine.Object FindOrCreateXrSettings(Type perTarget, string settingsKey)
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:XRGeneralSettingsPerBuildTarget"))
+            {
+                var found = AssetDatabase.LoadAssetAtPath(AssetDatabase.GUIDToAssetPath(guid), perTarget);
+                if (found != null)
+                {
+                    EditorBuildSettings.AddConfigObject(settingsKey, found, true);
+                    return found;
+                }
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(XrSettingsAssetPath) ?? "Assets/XR");
+            var created = ScriptableObject.CreateInstance(perTarget);
+            AssetDatabase.CreateAsset(created, XrSettingsAssetPath);
+            EditorBuildSettings.AddConfigObject(settingsKey, created, true);
+            return created;
+        }
+
+        private static string EnableOpenXrFeatures(Type openXrSettings, BuildTargetGroup group, bool quest)
+        {
+            object settings = openXrSettings.GetMethod("GetSettingsForBuildTargetGroup", BindingFlags.Public | BindingFlags.Static)
+                ?.Invoke(null, new object[] { group });
+            if (settings == null) return "OpenXR settings not created yet";
+
+            // Stereo in one pass, as OpenXR's default.
+            TempleAtmosphere.TrySet(settings, "renderMode", "SinglePassInstanced");
+
+            var wanted = new List<string>
+            {
+                InteractionNamespace + "OculusTouchControllerProfile, " + OpenXrAssembly,
+                InteractionNamespace + "HandInteractionProfile, " + OpenXrAssembly,
+            };
+            if (quest)
+            {
+                wanted.Insert(0, "UnityEngine.XR.OpenXR.Features.MetaQuestSupport.MetaQuestFeature, Unity.XR.OpenXR.Features.MetaQuestSupport");
+                wanted.Add(InteractionNamespace + "MetaQuestTouchProControllerProfile, " + OpenXrAssembly);
+                wanted.Add(InteractionNamespace + "MetaQuestTouchPlusControllerProfile, " + OpenXrAssembly);
+            }
+            else
+            {
+                wanted.Add(InteractionNamespace + "ValveIndexControllerProfile, " + OpenXrAssembly);
+                wanted.Add(InteractionNamespace + "HTCViveControllerProfile, " + OpenXrAssembly);
+                wanted.Add(InteractionNamespace + "MicrosoftMotionControllerProfile, " + OpenXrAssembly);
+                wanted.Add(InteractionNamespace + "KHRSimpleControllerProfile, " + OpenXrAssembly);
+            }
+
+            MethodInfo getFeature = settings.GetType().GetMethod("GetFeature", new[] { typeof(Type) });
+            int enabled = 0;
+            var missing = new List<string>();
+            foreach (string typeName in wanted)
+            {
+                Type featureType = Type.GetType(typeName);
+                object feature = featureType != null ? getFeature?.Invoke(settings, new object[] { featureType }) : null;
+                if (feature != null && TempleAtmosphere.TrySet(feature, "enabled", true))
+                {
+                    enabled++;
+                    EditorUtility.SetDirty((UnityEngine.Object)feature);
+                }
+                else
+                {
+                    missing.Add(typeName.Substring(typeName.LastIndexOf('.') + 1).Split(',')[0]);
+                }
+            }
+            EditorUtility.SetDirty((UnityEngine.Object)settings);
+            return missing.Count == 0
+                ? $"{enabled} OpenXR features enabled"
+                : $"{enabled} OpenXR features enabled, not found: {string.Join(", ", missing)}";
         }
     }
 }

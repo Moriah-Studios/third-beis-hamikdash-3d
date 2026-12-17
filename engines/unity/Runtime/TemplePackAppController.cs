@@ -14,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -29,7 +30,7 @@ namespace ThirdBeisHaMikdash.EnginePack
     {
         public enum ViewMode { Era, KeilimStudio }
         public enum CameraControlMode { Orbit, Walk }
-        public enum LoadStage { Idle, Checking, Downloading, Preparing, LoadingData, LoadingEra, LoadingKli }
+        public enum LoadStage { Idle, Checking, Downloading, Preparing, LoadingData, LoadingEra, LoadingKli, ApplyingShittah }
 
         private static readonly string[] OrderedEras =
         {
@@ -160,6 +161,18 @@ namespace ThirdBeisHaMikdash.EnginePack
         private bool _isDraggingPan;
         private bool _customProjection;
 
+        // Look: warm lighting, ground skirt and aspect-aware framing of the opening view
+        private GameObject _groundSkirt;
+        private float _nextSkirtCheck;
+        private bool _skyRevealed;
+        private bool _framedPortrait;
+
+        // The Sanctuary complex the opening view must fit: Heichal, Ulam and the Azarah on the east-west axis.
+        private const float FitHalfWidthAmos = 72f;     // half of the north-south span of the courts
+        private const float FitNearDepthAmos = 45f;     // how far the nearest court wall stands in front of the target
+        private const float FitTargetHeightAmos = 30f;  // aim at the middle of the 100 amos tall Heichal on a tall screen
+        private const float MaxPortraitFieldOfView = 74f;
+
         // Touch and tap state
         private const float TapSeconds = 0.35f;
         private const float TapSlopPixels = 18f;
@@ -210,7 +223,39 @@ namespace ThirdBeisHaMikdash.EnginePack
                 _loader.TargetCamera = controlledCamera;
                 controlledCamera.nearClipPlane = 0.15f;
                 controlledCamera.farClipPlane = 4000f;
+                // Obsidian until the first Era is on screen, so no frame shows an empty grey sky.
+                controlledCamera.clearFlags = CameraClearFlags.SolidColor;
+                controlledCamera.backgroundColor = TempleAtmosphere.Obsidian;
             }
+
+            _groundSkirt = TempleAtmosphere.Apply(controlledCamera, transform);
+            if (_groundSkirt != null) _groundSkirt.SetActive(false);
+        }
+
+        /// <summary>The sky and ground show only once there is something to stand on.</summary>
+        private void RevealScene()
+        {
+            if (controlledCamera != null && controlledCamera.clearFlags != CameraClearFlags.Skybox)
+            {
+                controlledCamera.clearFlags = RenderSettings.skybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+                if (RenderSettings.skybox == null) controlledCamera.backgroundColor = TempleAtmosphere.AmbientEquator;
+            }
+            _skyRevealed = true;
+            UpdateGroundSkirt();
+        }
+
+        /// <summary>The skirt hides itself as soon as the real terrain GLB is loaded.</summary>
+        private void UpdateGroundSkirt()
+        {
+            if (_groundSkirt == null) return;
+            bool terrain = false;
+            if (_loader != null)
+            {
+                Transform root = _loader.TerrainRoot;
+                terrain = root != null && root.GetComponentInChildren<Renderer>(false) != null;
+            }
+            bool show = _skyRevealed && !terrain && _viewMode == ViewMode.Era;
+            if (_groundSkirt.activeSelf != show) _groundSkirt.SetActive(show);
         }
 
         private async void Start()
@@ -348,6 +393,13 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             if (!_packReady || controlledCamera == null || SuspendDesktopCamera) return;
 
+            if (Time.unscaledTime >= _nextSkirtCheck)
+            {
+                _nextSkirtCheck = Time.unscaledTime + 0.5f;
+                UpdateGroundSkirt();
+            }
+            ReframeOnRotation();
+
             if (_cameraMode == CameraControlMode.Walk && _viewMode == ViewMode.Era)
             {
                 UpdateWalkCamera();
@@ -391,12 +443,38 @@ namespace ThirdBeisHaMikdash.EnginePack
             _customProjection = true;
         }
 
+        /// <summary>
+        /// Vertical field of view for a portrait screen. The camera keeps the authored (landscape) value in
+        /// Camera.fieldOfView, and only the projection matrix is widened, so nothing compounds when the loader
+        /// or a source focus writes the value again. The widening follows the square root of the aspect, which
+        /// keeps part of the horizontal view without a fish-eye on a tall phone, and stops at 74 degrees.
+        /// </summary>
         internal static float PortraitFieldOfView(float verticalFov, float aspect)
         {
             if (aspect >= 1f || aspect <= 0f) return verticalFov;
-            float widen = Mathf.Min(1f / aspect, 1.4f);
-            float widened = 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(verticalFov * 0.5f * Mathf.Deg2Rad) * widen);
-            return Mathf.Max(verticalFov, Mathf.Min(widened, 80f));
+            float widened = verticalFov / Mathf.Sqrt(aspect);
+            return Mathf.Max(verticalFov, Mathf.Min(widened, MaxPortraitFieldOfView));
+        }
+
+        /// <summary>
+        /// Distance at which a window of <paramref name="halfWidth"/> meters (plus <paramref name="nearDepth"/> meters
+        /// of content in front of the target) and <paramref name="halfHeight"/> meters fits the screen.
+        /// </summary>
+        internal static float FitDistance(float verticalFov, float aspect, float halfWidth, float nearDepth, float halfHeight)
+        {
+            float effective = PortraitFieldOfView(verticalFov, aspect);
+            float tanV = Mathf.Tan(effective * 0.5f * Mathf.Deg2Rad);
+            float tanH = tanV * Mathf.Max(aspect, 0.2f);
+            return Mathf.Max(halfWidth / tanH + nearDepth, halfHeight / tanV + nearDepth);
+        }
+
+        /// <summary>Re-fits the opening view when the phone turns between portrait and landscape.</summary>
+        private void ReframeOnRotation()
+        {
+            if (_viewMode != ViewMode.Era || _cameraMode != CameraControlMode.Orbit || _isBusy) return;
+            if (IsPortrait == _framedPortrait || string.IsNullOrEmpty(_loader.CurrentEraId)) return;
+            _framedPortrait = IsPortrait;
+            SyncOrbitFromCamera(_lastEraId);
         }
 
         private bool IsPortrait => controlledCamera != null && controlledCamera.aspect < 1f;
@@ -588,6 +666,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 RequireModel(root, eraId);
 
                 _lastEraId = eraId;
+                RevealScene();
                 if (_loader.ColliderRoot != null) _loader.ColliderRoot.SetActive(true);
                 if (!SuspendDesktopCamera) SyncOrbitFromCamera(eraId);
                 _statusMessage = "";
@@ -608,6 +687,43 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (root == null || root.GetComponentInChildren<Renderer>(true) == null)
                 throw new InvalidDataException($"The 3D model '{id}' could not be displayed.");
+        }
+
+        public void SetAmahStandard(string standardId)
+        {
+            if (!_packReady || _isBusy || !_loader.IsModular) return;
+            if (_loader.ApplyAmahStandard(standardId)) NotifyStateChanged();
+        }
+
+        public async Task SetShittahOption(string controlId, string optionId)
+        {
+            if (!_packReady || _isBusy || !_loader.IsModular ||
+                !_loader.CurrentShittah.TryGetValue(controlId, out string current) || current == optionId) return;
+
+            var choices = new Dictionary<string, string>(_loader.CurrentShittah, StringComparer.Ordinal)
+            {
+                [controlId] = optionId
+            };
+            _isBusy = true;
+            try
+            {
+                ClearError();
+                SetStage(LoadStage.ApplyingShittah);
+                await _loader.ApplyShittahAsync(choices, _cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // Component destroyed during the swap.
+            }
+            catch (Exception ex)
+            {
+                Fail(ex, () => SetShittahOption(controlId, optionId));
+            }
+            finally
+            {
+                _isBusy = false;
+                if (this != null) SetStage(LoadStage.Idle);
+            }
         }
 
         public async Task SwitchToKeilimAsync(string kliId)
@@ -861,14 +977,43 @@ namespace ThirdBeisHaMikdash.EnginePack
                 {
                     Vector3 pos = _loader.AmosToUnityPosition(camData.pos);
                     Vector3 tgt = _loader.AmosToUnityPosition(camData.target);
-                    // An overview is outdoors, so a portrait screen can also step back to fit it.
-                    if (string.IsNullOrEmpty(highlightId) && IsPortrait) pos = tgt + (pos - tgt) * 1.25f;
+                    if (string.IsNullOrEmpty(highlightId)) FitOverview(ref pos, ref tgt);
                     SetOrbitFromEndpoints(pos, tgt);
                     return;
                 }
             }
 
             SetOrbitFromEndpoints(controlledCamera.transform.position, Vector3.zero);
+        }
+
+        /// <summary>
+        /// Keeps the whole Heichal and both courts in view on any screen shape. The target moves onto the
+        /// Sanctuary axis (z = 0) and, on a tall screen, up to the middle of the Heichal. The camera then stands
+        /// far enough back that the courts fit the horizontal view, along the direction the pack authored.
+        /// </summary>
+        private void FitOverview(ref Vector3 pos, ref Vector3 target)
+        {
+            _framedPortrait = IsPortrait;
+            if (controlledCamera == null) return;
+            float amah = _loader.AmahMeters;
+            float aspect = Mathf.Max(controlledCamera.aspect, 0.2f);
+            float baseFov = controlledCamera.fieldOfView;
+
+            Vector3 away = pos - target;
+            float authored = away.magnitude;
+            if (authored < 1f) return;
+            Vector3 direction = away / authored;
+
+            if (aspect < 1f)
+            {
+                if (Mathf.Abs(target.z) < 12f * amah) target.z = 0f;
+                target.y = Mathf.Max(target.y, FitTargetHeightAmos * amah);
+            }
+
+            float fit = FitDistance(baseFov, aspect, FitHalfWidthAmos * amah, FitNearDepthAmos * amah, 62f * amah);
+            // Never closer than the authored view, and no further than 2.8 times it.
+            float distance = Mathf.Clamp(fit, authored, authored * 2.8f);
+            pos = target + direction * distance;
         }
 
         private void FrameBounds(GameObject root, float distanceMultiplier)
@@ -1530,6 +1675,333 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
         }
 #endif
+    }
+
+    /// <summary>
+    /// Warm Jerusalem daylight for the Temple: soft ACES tonemapping, a tuned sun, trilight ambient,
+    /// a warm procedural sky and a limestone ground skirt, so the pale pavement is not blown out and the
+    /// Temple Mount does not float in a flat grey void. Everything that touches URP goes through reflection,
+    /// so the package still compiles and runs in a project without URP (the look is then simply plainer).
+    /// The Editor setup calls <see cref="ApplyRenderSettings"/> while it builds the scene, so the values are
+    /// saved with it. The app controller calls <see cref="Apply"/> again at runtime and fills in what is missing.
+    /// </summary>
+    public static class TempleAtmosphere
+    {
+        public static readonly Color SunColor = new Color(1.0f, 0.94f, 0.84f);
+        public const float SunIntensity = 1.35f;
+        public const float ShadowDistanceMeters = 350f;
+        public const float PostExposure = -0.35f;
+        public const float GroundSkirtY = -18f;
+        public const float GroundSkirtRadius = 3400f;
+        public static readonly Color Obsidian = new Color32(11, 10, 13, 255);
+        public static readonly Color AmbientSky = HexColor(0x9B, 0xB8, 0xD8);
+        public static readonly Color AmbientEquator = HexColor(0xD8, 0xC8, 0xAE);
+        public static readonly Color AmbientGround = HexColor(0x8F, 0x7D, 0x65);
+        public static readonly Color SkyTint = HexColor(0x6E, 0x98, 0xC8);
+        public static readonly Color SkyGroundTint = HexColor(0xB5, 0x9E, 0x7C);
+        public static readonly Color LimestoneGround = HexColor(0xB8, 0xA5, 0x85);
+
+        public const string SkyShaderName = "Skybox/Procedural";
+        public const string SkirtName = "TempleGroundSkirt";
+        public const string VolumeName = "TempleGlobalVolume";
+
+        private const string CoreAssembly = "Unity.RenderPipelines.Core.Runtime";
+        private const string UniversalAssembly = "Unity.RenderPipelines.Universal.Runtime";
+        public const string VolumeTypeName = "UnityEngine.Rendering.Volume, " + CoreAssembly;
+        public const string VolumeProfileTypeName = "UnityEngine.Rendering.VolumeProfile, " + CoreAssembly;
+        public const string CameraDataTypeName = "UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, " + UniversalAssembly;
+        private const string TonemappingTypeName = "UnityEngine.Rendering.Universal.Tonemapping, " + UniversalAssembly;
+        private const string ColorAdjustmentsTypeName = "UnityEngine.Rendering.Universal.ColorAdjustments, " + UniversalAssembly;
+
+        private static bool _warned;
+        private static Material _runtimeSky;
+
+        private static Color HexColor(byte r, byte g, byte b) => new Color32(r, g, b, 255);
+
+        /// <summary>Settings that live in the scene's RenderSettings and in assets. Safe to call twice.</summary>
+        public static void ApplyRenderSettings(Material skyMaterial = null)
+        {
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = AmbientSky;
+            RenderSettings.ambientEquatorColor = AmbientEquator;
+            RenderSettings.ambientGroundColor = AmbientGround;
+
+            // A faint warm haze that melts the ground skirt into the sky at the horizon.
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = AmbientEquator;
+            RenderSettings.fogDensity = 0.00032f;
+
+            if (skyMaterial != null) RenderSettings.skybox = skyMaterial;
+        }
+
+        /// <summary>Warm Mediterranean procedural sky. Returns null when the shader is not in this build.</summary>
+        public static Material CreateSkyMaterial()
+        {
+            Shader sky = Shader.Find(SkyShaderName);
+            if (sky == null) return null;
+            var material = new Material(sky) { name = "TempleSky" };
+            ConfigureSkyMaterial(material);
+            return material;
+        }
+
+        public static void ConfigureSkyMaterial(Material material)
+        {
+            if (material == null) return;
+            if (material.HasProperty("_SkyTint")) material.SetColor("_SkyTint", SkyTint);
+            if (material.HasProperty("_GroundColor")) material.SetColor("_GroundColor", SkyGroundTint);
+            if (material.HasProperty("_AtmosphereThickness")) material.SetFloat("_AtmosphereThickness", 0.85f);
+            if (material.HasProperty("_Exposure")) material.SetFloat("_Exposure", 0.9f);
+            if (material.HasProperty("_SunSize")) material.SetFloat("_SunSize", 0.045f);
+        }
+
+        /// <summary>Warm, softly shadowed sun. Shadow bias suits a 240 m Temple Mount.</summary>
+        public static void TuneSun(Light sun)
+        {
+            if (sun == null) return;
+            sun.type = LightType.Directional;
+            sun.color = SunColor;
+            sun.intensity = SunIntensity;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.92f;
+            sun.shadowBias = 0.04f;
+            sun.shadowNormalBias = 0.6f;
+            sun.shadowNearPlane = 0.2f;
+        }
+
+        public static Light FindSun()
+        {
+            if (RenderSettings.sun != null) return RenderSettings.sun;
+            foreach (Light light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (light.type == LightType.Directional) return light;
+            }
+            return null;
+        }
+
+        /// <summary>Runtime pass over the scene. Idempotent. Returns the ground skirt, or null.</summary>
+        public static GameObject Apply(Camera camera, Transform parent)
+        {
+            try
+            {
+                ApplyRenderSettings();
+
+                Material sky = RenderSettings.skybox;
+                if (sky == null || !sky.HasProperty("_SkyTint"))
+                {
+                    _runtimeSky = CreateSkyMaterial();
+                    if (_runtimeSky != null) RenderSettings.skybox = _runtimeSky;
+                }
+                else if (Application.isPlaying)
+                {
+                    // Tune a copy, so that play mode in the Editor never rewrites the sky asset.
+                    _runtimeSky = new Material(sky);
+                    ConfigureSkyMaterial(_runtimeSky);
+                    RenderSettings.skybox = _runtimeSky;
+                }
+
+                TuneSun(FindSun());
+                if (camera != null)
+                {
+                    camera.allowHDR = true;
+                    EnablePostProcessing(camera);
+                }
+                EnsureGlobalVolume(parent);
+                if (!Application.isEditor) TuneRenderPipelineAsset(UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline);
+                return EnsureGroundSkirt(parent);
+            }
+            catch (Exception ex)
+            {
+                Warn(ex);
+                return null;
+            }
+        }
+
+        /// <summary>A flat limestone plain far below the Mount. The caller hides it once the real terrain is loaded.</summary>
+        public static GameObject EnsureGroundSkirt(Transform parent)
+        {
+            Transform existing = parent != null ? parent.Find(SkirtName) : null;
+            if (existing != null) return existing.gameObject;
+
+            var go = new GameObject(SkirtName);
+            if (parent != null) go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(0f, GroundSkirtY, 0f);
+
+            const int segments = 48;
+            var vertices = new Vector3[segments + 1];
+            var normals = new Vector3[segments + 1];
+            var triangles = new int[segments * 3];
+            for (int i = 0; i < segments; i++)
+            {
+                float angle = i * Mathf.PI * 2f / segments;
+                vertices[i + 1] = new Vector3(Mathf.Cos(angle) * GroundSkirtRadius, 0f, Mathf.Sin(angle) * GroundSkirtRadius);
+            }
+            for (int i = 0; i <= segments; i++) normals[i] = Vector3.up;
+            for (int i = 0; i < segments; i++)
+            {
+                // Clockwise seen from above, so the top face is the front face.
+                triangles[i * 3] = 0;
+                triangles[i * 3 + 1] = (i + 1) % segments + 1;
+                triangles[i * 3 + 2] = i + 1;
+            }
+            var mesh = new Mesh { name = "TempleGroundSkirt" };
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default");
+            var material = new Material(shader != null ? shader : Shader.Find("Hidden/InternalErrorShader")) { name = "TempleGroundSkirt" };
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", LimestoneGround);
+            if (material.HasProperty("_Color")) material.SetColor("_Color", LimestoneGround);
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0f);
+            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = true;
+            return go;
+        }
+
+        // ------------------------------------------------------------------ URP, through reflection
+
+        /// <summary>Turns on post-processing for the camera (UniversalAdditionalCameraData.renderPostProcessing).</summary>
+        public static bool EnablePostProcessing(Camera camera)
+        {
+            Type dataType = Type.GetType(CameraDataTypeName);
+            if (dataType == null || camera == null) return false;
+            Component data = camera.GetComponent(dataType);
+            if (data == null) data = camera.gameObject.AddComponent(dataType);
+            return TrySet(data, "renderPostProcessing", true);
+        }
+
+        /// <summary>Adds the global volume with ACES tonemapping unless the scene already has one.</summary>
+        public static Component EnsureGlobalVolume(Transform parent)
+        {
+            Type volumeType = Type.GetType(VolumeTypeName);
+            if (volumeType == null) return null;
+
+            foreach (UnityEngine.Object found in UnityEngine.Object.FindObjectsByType(volumeType, FindObjectsSortMode.None))
+            {
+                if (found != null && found.name == VolumeName) return (Component)found;
+            }
+
+            ScriptableObject profile = BuildVolumeProfile();
+            if (profile == null) return null;
+            return CreateVolume(parent, profile);
+        }
+
+        public static Component CreateVolume(Transform parent, ScriptableObject profile)
+        {
+            Type volumeType = Type.GetType(VolumeTypeName);
+            if (volumeType == null || profile == null) return null;
+            var go = new GameObject(VolumeName);
+            if (parent != null) go.transform.SetParent(parent, false);
+            Component volume = go.AddComponent(volumeType);
+            TrySet(volume, "isGlobal", true);
+            TrySet(volume, "priority", 10f);
+            TrySet(volume, "weight", 1f);
+            TrySet(volume, "sharedProfile", profile);
+            return volume;
+        }
+
+        /// <summary>A VolumeProfile with ACES tonemapping and a gentle warm grade, or null without URP.</summary>
+        public static ScriptableObject BuildVolumeProfile()
+        {
+            Type profileType = Type.GetType(VolumeProfileTypeName);
+            Type tonemapping = Type.GetType(TonemappingTypeName);
+            Type colorAdjustments = Type.GetType(ColorAdjustmentsTypeName);
+            if (profileType == null || tonemapping == null || colorAdjustments == null) return null;
+
+            ScriptableObject profile = ScriptableObject.CreateInstance(profileType);
+            profile.name = "TempleVolumeProfile";
+            MethodInfo add = profileType.GetMethod("Add", new[] { typeof(Type), typeof(bool) });
+            if (add == null) return profile;
+
+            object tone = add.Invoke(profile, new object[] { tonemapping, true });
+            SetParameter(tone, "mode", "ACES");
+
+            object grade = add.Invoke(profile, new object[] { colorAdjustments, true });
+            SetParameter(grade, "postExposure", PostExposure);
+            SetParameter(grade, "contrast", 8f);
+            SetParameter(grade, "saturation", 6f);
+            SetParameter(grade, "colorFilter", new Color(1f, 0.975f, 0.94f));
+            return profile;
+        }
+
+        /// <summary>Soft shadows out to 350 m, so the whole Mount casts and receives shadow.</summary>
+        public static void TuneRenderPipelineAsset(UnityEngine.Rendering.RenderPipelineAsset asset)
+        {
+            if (asset == null) return;
+            TrySet(asset, "shadowDistance", ShadowDistanceMeters);
+            TrySet(asset, "shadowCascadeCount", 3);
+            TrySet(asset, "supportsSoftShadows", true);
+            TrySet(asset, "supportsHDR", true);
+        }
+
+        /// <summary>Sets a field or property, converting numbers and enum names. Returns false when it is not there.</summary>
+        public static bool TrySet(object target, string name, object value)
+        {
+            if (target == null) return false;
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance;
+            try
+            {
+                Type type = target.GetType();
+                PropertyInfo property = type.GetProperty(name, flags);
+                if (property != null && property.CanWrite)
+                {
+                    property.SetValue(target, Convert(value, property.PropertyType));
+                    return true;
+                }
+                FieldInfo field = type.GetField(name, flags);
+                if (field != null)
+                {
+                    field.SetValue(target, Convert(value, field.FieldType));
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Warn(ex);
+            }
+            return false;
+        }
+
+        /// <summary>Sets <c>component.name.value</c> and turns its override on (a URP VolumeParameter).</summary>
+        private static void SetParameter(object component, string name, object value)
+        {
+            if (component == null) return;
+            try
+            {
+                FieldInfo field = component.GetType().GetField(name, BindingFlags.Public | BindingFlags.Instance);
+                object parameter = field?.GetValue(component);
+                if (parameter == null) return;
+                PropertyInfo valueProperty = parameter.GetType().GetProperty("value", BindingFlags.Public | BindingFlags.Instance);
+                valueProperty?.SetValue(parameter, Convert(value, valueProperty.PropertyType));
+                parameter.GetType().GetProperty("overrideState", BindingFlags.Public | BindingFlags.Instance)?.SetValue(parameter, true);
+            }
+            catch (Exception ex)
+            {
+                Warn(ex);
+            }
+        }
+
+        private static object Convert(object value, Type type)
+        {
+            if (value == null || type.IsInstanceOfType(value)) return value;
+            if (type.IsEnum) return value is string text ? Enum.Parse(type, text) : Enum.ToObject(type, value);
+            return System.Convert.ChangeType(value, type, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private static void Warn(Exception ex)
+        {
+            if (_warned) return;
+            _warned = true;
+            Debug.LogWarning($"[TempleAtmosphere] Part of the warm lighting setup was skipped: {ex.Message}");
+        }
     }
 
     /// <summary>

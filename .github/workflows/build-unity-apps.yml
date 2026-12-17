@@ -4,15 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Unity build target (Android covers phones & Meta Quest sideload APK; iOS/VisionOS export Xcode project)'
+        description: 'Unity build target (Android = phone/tablet APK; Quest = Meta Quest OpenXR APK; PCVR = Windows OpenXR build; iOS/VisionOS export an Xcode project)'
         required: true
         default: 'Android'
         type: choice
         options:
           - Android
+          - Quest
+          - PCVR
           - StandaloneWindows64
-          - StandaloneLinux64
           - StandaloneOSX
+          - StandaloneLinux64
           - iOS
           - VisionOS
       release_tag:
@@ -77,18 +79,25 @@ jobs:
           node --input-type=module <<'EOF'
           import fs from 'node:fs';
 
-          const ALLOWED_TARGETS = new Set([
-            'Android',
-            'StandaloneWindows64',
-            'StandaloneLinux64',
-            'StandaloneOSX',
-            'iOS',
-            'VisionOS',
-          ]);
+          // The dispatch choice (target) is what people pick. unity_target is the GameCI
+          // targetPlatform, and xr_target says which OpenXR setup the host project gets.
+          //   Android -> Android (phone/tablet, no VR)   Quest -> Android + OpenXR (UNITY_XR_TARGET=Quest)
+          //   PCVR    -> StandaloneWindows64 + OpenXR (UNITY_XR_TARGET=PCVR)
+          const TARGET_MAP = {
+            Android: { unity: 'Android', xr: 'None' },
+            Quest: { unity: 'Android', xr: 'Quest' },
+            PCVR: { unity: 'StandaloneWindows64', xr: 'PCVR' },
+            StandaloneWindows64: { unity: 'StandaloneWindows64', xr: 'None' },
+            StandaloneLinux64: { unity: 'StandaloneLinux64', xr: 'None' },
+            StandaloneOSX: { unity: 'StandaloneOSX', xr: 'None' },
+            iOS: { unity: 'iOS', xr: 'None' },
+            VisionOS: { unity: 'VisionOS', xr: 'None' },
+          };
           const target = (process.env.INPUT_TARGET || 'Android').trim();
-          if (!ALLOWED_TARGETS.has(target)) {
+          if (!Object.prototype.hasOwnProperty.call(TARGET_MAP, target)) {
             throw new Error(`Unsupported build target: ${target}`);
           }
+          const { unity: unityTarget, xr: xrTarget } = TARGET_MAP[target];
 
           const tag = (process.env.INPUT_TAG || 'v1.1.0').trim();
           if (!/^[A-Za-z0-9._-]+$/.test(tag)) {
@@ -114,6 +123,8 @@ jobs:
             process.env.GITHUB_OUTPUT,
             [
               `target=${target}`,
+              `unity_target=${unityTarget}`,
+              `xr_target=${xrTarget}`,
               `release_tag=${tag}`,
               `bundle_pack=${bundlePack}`,
               `unity_version=${unityVersion}`,
@@ -122,9 +133,36 @@ jobs:
           );
           EOF
 
+      - name: Verify XR package versions on packages.unity.com (Quest / PCVR only)
+        if: steps.cfg.outputs.xr_target != 'None'
+        run: |
+          node --input-type=module <<'EOF'
+          // Unity 6000.3-compatible versions, checked against the registry on every run.
+          // com.unity.xr.openxr 1.18.1 needs unity >= 6000.0 and depends on
+          // com.unity.xr.management >= 4.4.0 and com.unity.inputsystem >= 1.6.3.
+          const pins = {
+            'com.unity.xr.management': '4.6.1',
+            'com.unity.xr.openxr': '1.18.1',
+            'com.unity.inputsystem': '1.20.2',
+          };
+          for (const [name, version] of Object.entries(pins)) {
+            const res = await fetch(`https://packages.unity.com/${name}`);
+            if (!res.ok) throw new Error(`packages.unity.com/${name} returned ${res.status}`);
+            const meta = await res.json();
+            const entry = meta.versions?.[version];
+            if (!entry) throw new Error(`${name}@${version} is not on packages.unity.com`);
+            console.log(`${name}@${version} unity>=${entry.unity}${entry.unityRelease ? '.' + entry.unityRelease : ''}`);
+            // 2022.3 and 6000.0 minimums both load in 6000.3.
+            if (!/^(2022\.3|2023\.\d|6000\.[0-3])$/.test(entry.unity)) {
+              throw new Error(`${name}@${version} needs Unity ${entry.unity}, which does not fit 6000.3`);
+            }
+          }
+          EOF
+
       - name: Generate Unity 6 URP host project referencing engines/unity UPM package
         env:
           UNITY_VERSION: ${{ steps.cfg.outputs.unity_version }}
+          UNITY_XR_TARGET: ${{ steps.cfg.outputs.xr_target }}
         run: |
           set -euo pipefail
           mkdir -p ci-unity-project/Assets/Scenes ci-unity-project/Packages ci-unity-project/ProjectSettings
@@ -133,26 +171,45 @@ jobs:
           m_EditorVersion: ${UNITY_VERSION}
           EOF
 
-          cat > ci-unity-project/Packages/manifest.json <<'EOF'
-          {
-            "dependencies": {
-              "org.farbreng.mikdash": "file:../../engines/unity",
-              "com.unity.cloud.gltfast": "6.10.1",
-              "com.unity.meshopt.decompress": "0.2.0-exp.1",
-              "com.unity.render-pipelines.universal": "17.3.0",
-              "com.unity.ugui": "2.0.0",
-              "com.unity.modules.animation": "1.0.0",
-              "com.unity.modules.audio": "1.0.0",
-              "com.unity.modules.imageconversion": "1.0.0",
-              "com.unity.modules.imgui": "1.0.0",
-              "com.unity.modules.jsonserialize": "1.0.0",
-              "com.unity.modules.physics": "1.0.0",
-              "com.unity.modules.ui": "1.0.0",
-              "com.unity.modules.unitywebrequest": "1.0.0",
-              "com.unity.modules.unitywebrequestassetbundle": "1.0.0",
-              "com.unity.modules.xr": "1.0.0"
-            }
+          # The Editor build script reads the XR target from -xrTarget, UNITY_XR_TARGET or this file.
+          # GameCI forwards only some environment variables into its container, so the file is the fallback.
+          printf '%s' "${UNITY_XR_TARGET}" > ci-unity-project/xr-target.txt
+
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+
+          const dependencies = {
+            'app.mikdash': 'file:../../engines/unity',
+            'com.unity.cloud.gltfast': '6.10.1',
+            'com.unity.meshopt.decompress': '0.2.0-exp.1',
+            'com.unity.render-pipelines.universal': '17.3.0',
+            'com.unity.ugui': '2.0.0',
+            'com.unity.modules.animation': '1.0.0',
+            'com.unity.modules.audio': '1.0.0',
+            'com.unity.modules.imageconversion': '1.0.0',
+            'com.unity.modules.imgui': '1.0.0',
+            'com.unity.modules.jsonserialize': '1.0.0',
+            'com.unity.modules.physics': '1.0.0',
+            'com.unity.modules.ui': '1.0.0',
+            'com.unity.modules.unitywebrequest': '1.0.0',
+            'com.unity.modules.unitywebrequestassetbundle': '1.0.0',
+            'com.unity.modules.xr': '1.0.0',
+          };
+
+          // Quest and PCVR add OpenXR. Plain Android (phone/tablet) and the other targets stay XR-free.
+          const xrTarget = process.env.UNITY_XR_TARGET || 'None';
+          if (xrTarget === 'Quest' || xrTarget === 'PCVR') {
+            Object.assign(dependencies, {
+              'com.unity.xr.management': '4.6.1',
+              'com.unity.xr.openxr': '1.18.1',
+              'com.unity.inputsystem': '1.20.2',
+              'com.unity.modules.androidjni': '1.0.0',
+            });
           }
+          fs.writeFileSync(
+            'ci-unity-project/Packages/manifest.json',
+            JSON.stringify({ dependencies }, null, 2) + '\n',
+          );
           EOF
 
           cp LICENSE ci-unity-project/Assets/LICENSE.txt
@@ -225,7 +282,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ci-unity-project/Library
-          key: unity-lib-${{ runner.os }}-${{ steps.cfg.outputs.unity_version }}-${{ steps.cfg.outputs.target }}-${{ hashFiles('engines/unity/**') }}
+          key: unity-lib-${{ runner.os }}-${{ steps.cfg.outputs.unity_version }}-${{ steps.cfg.outputs.target }}-${{ hashFiles('engines/unity/**', '.github/workflows/build-unity-apps.yml') }}
           restore-keys: |
             unity-lib-${{ runner.os }}-${{ steps.cfg.outputs.unity_version }}-${{ steps.cfg.outputs.target }}-
 
@@ -237,11 +294,15 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
           UNITY_ANDROID_VERSION_CODE: ${{ github.run_number }}
+          UNITY_XR_TARGET: ${{ steps.cfg.outputs.xr_target }}
         with:
           unityVersion: ${{ steps.cfg.outputs.unity_version }}
           containerRegistryImageVersion: '4'
           projectPath: ci-unity-project
-          targetPlatform: ${{ steps.cfg.outputs.target }}
+          targetPlatform: ${{ steps.cfg.outputs.unity_target }}
+          # Quest and PCVR share Android and StandaloneWindows64 with the plain builds. The Editor
+          # build script reads -xrTarget (then UNITY_XR_TARGET, then xr-target.txt) to tell them apart.
+          customParameters: -xrTarget ${{ steps.cfg.outputs.xr_target }}
           buildName: ThirdBeisHaMikdash
           buildMethod: ThirdBeisHaMikdash.EnginePack.Editor.TemplePackBuildScript.BuildFromCommandLine
           versioning: None
@@ -249,27 +310,49 @@ jobs:
           androidExportType: androidPackage
           androidVersionCode: ${{ github.run_number }}
 
-      - name: Verify glTFast in Android IL2CPP metadata
-        if: steps.cfg.outputs.target == 'Android'
+      - name: Verify application ID, glTFast, and VR category (Android and Quest)
+        if: steps.cfg.outputs.unity_target == 'Android'
+        env:
+          XR_TARGET: ${{ steps.cfg.outputs.xr_target }}
         run: |
           python3 - <<'PY'
+          import os
           from pathlib import Path
+          from subprocess import check_output
           from zipfile import ZipFile
 
           apks = list(Path('build/Android').rglob('*.apk'))
           if not apks:
               raise SystemExit('::error::No Android APK found')
+          quest = os.environ['XR_TARGET'] == 'Quest'
+          vr_category = 'com.oculus.intent.category.VR'
+          apkanalyzer = Path(os.environ['ANDROID_HOME']) / 'cmdline-tools/latest/bin/apkanalyzer'
+          expected_app_id = 'app.mikdash'
           for apk in apks:
+              app_id = check_output([apkanalyzer, 'manifest', 'application-id', apk], text=True).strip()
+              if app_id != expected_app_id:
+                  raise SystemExit(f'::error::{apk} application ID is {app_id!r}, expected {expected_app_id!r}')
+              print(f'Checked application ID in {apk}: {app_id}')
+
               with ZipFile(apk) as archive:
                   metadata = archive.read('assets/bin/Data/Managed/Metadata/global-metadata.dat')
+                  manifest = archive.read('AndroidManifest.xml')
               if b'glTFast is not enabled' in metadata or b'GltfImport' not in metadata:
                   raise SystemExit(f'::error::Missing or disabled glTFast importer in {apk}')
               print(f'Checked glTFast metadata in {apk}')
+
+              # The binary manifest keeps its strings as UTF-8 or UTF-16.
+              has_vr = vr_category.encode() in manifest or vr_category.encode('utf-16-le') in manifest
+              if quest and not has_vr:
+                  raise SystemExit(f'::error::Quest APK {apk} lacks {vr_category} in AndroidManifest.xml')
+              if not quest and has_vr:
+                  raise SystemExit(f'::error::Phone/tablet APK {apk} must not carry {vr_category}')
+              print(f'Checked VR launcher category in {apk}: expected={quest}, found={has_vr}')
           PY
 
       - name: Package build output (.zip + .sha256)
         env:
-          TARGET: ${{ steps.cfg.outputs.target }}
+          TARGET: ${{ steps.cfg.outputs.unity_target }}
           ARTIFACT_NAME: ${{ steps.cfg.outputs.artifact_name }}
         run: |
           set -euo pipefail
