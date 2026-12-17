@@ -43,6 +43,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private bool _prevRightTrigger;
         private bool _prevLeftPrimary;
         private readonly List<InputDevice> _devices = new List<InputDevice>();
+        private readonly List<XRDisplaySubsystem> _displaySubsystems = new List<XRDisplaySubsystem>();
 
         public bool IsXrActive => _xrActive;
 
@@ -71,7 +72,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private void Update()
         {
-            bool deviceActive = XRSettings.isDeviceActive;
+            bool deviceActive = IsXrDisplayRunning();
             if (deviceActive != _xrActive)
             {
                 _xrActive = deviceActive;
@@ -81,6 +82,18 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (!_xrActive) return;
 
             PollXrControllers();
+        }
+
+        // Replaces legacy XRSettings.isDeviceActive (needs com.unity.modules.vr, absent in Unity 6 CI manifest).
+        // Reuses a cached list, so no per-frame GC allocation.
+        private bool IsXrDisplayRunning()
+        {
+            SubsystemManager.GetSubsystems(_displaySubsystems);
+            for (int i = 0; i < _displaySubsystems.Count; i++)
+            {
+                if (_displaySubsystems[i].running) return true;
+            }
+            return false;
         }
 
         private void OnXrStateChanged(bool active)
