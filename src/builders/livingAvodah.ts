@@ -837,7 +837,12 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     cloth: role === 'israelite' ? pick([linear(0xe0d7c0), linear(0xc9b48d), linear(0xcdbb98), shade(coat, 1.15)]) : role === 'levi' ? linear(0xddd3ba) : LINEN,
     accent: role === 'levi' ? TECHEILES : undefined,
   });
-  for (const part of head) parts.push(bind(plainer(part.translate(0, MAN.skull, 0)), (_x, y, _z, set) => { const k = smoothstep(y, 1.45, 1.53); set(HEAD, k); set(SPINE, 1 - k); }));
+  head.forEach((part, i) => {
+    // The neck stays on the trunk up to the collar and only turns with the head where it enters the skull (the pivot is at 1.524),
+    // so a bow cannot swing its lower back edge out through the robe. The face and turban follow the head from the chin up.
+    const [from, to] = i === 2 ? [1.49, 1.545] : [1.45, 1.53];
+    parts.push(bind(plainer(part.translate(0, MAN.skull, 0)), (_x, y, _z, set) => { const k = smoothstep(y, from, to); set(HEAD, k); set(SPINE, 1 - k); }));
+  });
 
   const robe = (y: number): RGB => {
     if (role === 'levi') return (y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125) ? TECHEILES : cloth;
@@ -2514,9 +2519,14 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
     : tent ? [spout(0, 2.95), spout(0.8, 2.95)] : [spout(EAST / 2, 3.3), spout(EAST * 1.5, 3.3)];
   const inner = at('lamps').pos[1];
   const way = (a: readonly [number, number], b: readonly [number, number]): readonly [Amos, Amos] => [[a[0], inner, a[1]], [b[0], inner, b[1]]];
-  const [lampsX, lampsZ] = tent ? [-108, 2.9] : rishon ? [-95, 7.6] : [-100, 7.5];
+  // The Menorah of Moshe stands in the south at `vesselsX` in the tents (2.9 amos from the axis, as in `buildMishkan`), and between the two rows of Shlomo's ten.
+  const { mishkan: tentLayout, bayis_rishon: firstLayout } = ERA_LAYOUT;
+  const [lampsX, lampsZ] = tent ? [tentLayout.vesselsX, 2.9] : rishon ? [firstLayout.vesselsX, firstLayout.vesselsZ] : [-100, 7.5];
   const gate = at('gate');
-  const lamps = tent ? way([-108.9, 0.5], [-111.6, 0.6]) : rishon ? way([-96.6, 4.6], [-106, 4.6]) : third ? way([-97.6, 4.4], [-86, 4.4]) : way([-101.6, 4.4], [-110, 4.4]);
+  // In the House of Shlomo he goes along the aisle between the rows of lamps, which is 0.8 amah wide.
+  const lamps = tent ? way([lampsX - 0.9, 0.5], [lampsX - 3.6, 0.6])
+    : rishon ? way([lampsX - 2, lampsZ], [firstLayout.rowsX[0] - 1, lampsZ])
+      : third ? way([-97.6, 4.4], [-86, 4.4]) : way([-101.6, 4.4], [-110, 4.4]);
   return {
     tent, third, floorY,
     altar: { center: [altarX, floorY, altarZ], topY, half },
@@ -2553,7 +2563,10 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
     },
     ketores: {
       // On the side where the viewer sees past the Kohen Gadol.
-      way: tent ? way([-117.2, -2.5], [-114.9, -2.9]) : rishon ? way([-113, -2.4], [-112.4, -8]) : third ? way([-91.6, 2.2], [-82, 2.2]) : way([-98, -2.4], [-96.6, -7.6]),
+      // The golden altar stands at `incenseX`. In the tents and in the House of Shlomo the aisle on the axis, between the Menorah and the Shulchan, is free.
+      way: tent ? way([tentLayout.incenseX - 1.6, -1.2], [tentLayout.incenseX - 5, -1.2])
+        : rishon ? way([firstLayout.incenseX - 2, -1.2], [firstLayout.incenseX - 6, -1.2])
+          : third ? way([-91.6, 2.2], [-82, 2.2]) : way([-98, -2.4], [-96.6, -7.6]),
     },
     // Only the Third House has a passage here, with a wall on each side.
     gate: { ...gate, fire: beside(gate, 2.75, 1.15), leaves: third ? 7.3 : 0 },
@@ -2603,31 +2616,46 @@ function climbers({ ramp, fire, tent }: AvodahAnchors, props: readonly LivingPro
   return props.map((prop, i) => ({ role: 'kohen', action: 'carry_ramp', prop, path, closed: true, speed: 0.85, phase: (period * (i + 0.45)) / props.length, seed: seed + i, empty: prop === 'mizrak', source }));
 }
 
-/** The lamb of the Tamid: the vessels are handed on, and the blood is brought to the altar. Tamid 3:4, 4:1. */
-function tamid(a: AvodahAnchors, place: AvodahAnchor, seed: number, { row: back, way: line }: TamidLines): LivingActorSpec[] {
+/**
+ * The lamb of the Tamid: one Kohen receives the blood in a Mizrak and carries it round the altar. There is no row that hands
+ * the bowls on; that was only for the Korban Pesach (Pesachim 5:5-6, festivalStaging). Tamid 3:4 speaks only of fetching the 93 vessels.
+ * Tamid 4:1; Rambam, Temidin UMusafin 1:9, 6:4. He receives the blood north of the altar and dashes it at the north-eastern corner, which
+ * covers the east and the north. He then walks round the north and the west of the altar, never over its body, and dashes it at the
+ * south-western corner, which covers the west and the south. The rest of the blood he pours at the south side of the Yesod, west of the ramp.
+ */
+function tamid(a: AvodahAnchors, place: AvodahAnchor, seed: number, { way: line }: TamidLines): LivingActorSpec[] {
   const { altar, tent } = a;
   const metal = ofTheAltar(a);
-  // This place faces west, so its left is the south, where the altar is.
-  const row = tent ? [-4.4, -2.4, -0.4] : [-1.4, 0.6, 2.6];
+  // This place faces west, so its left is the south, where the altar is: `a` runs south and `c` runs west.
   const edge = altar.center[2] - altar.half - place.pos[2];
   // The first of the two dashes is at the north-eastern corner. Tamid 4:1.
   const corner = place.pos[0] - (altar.center[0] + altar.half - 1);
   const [near, far] = [edge - 2.2, line - 2.2];
+  // The second is at the south-western corner. A man who goes round keeps 2.2 amos from the foot of the altar.
+  const west = place.pos[0] - (altar.center[0] - altar.half - 2.2);
+  const [south, southWest] = [edge + 2 * altar.half + 2.2, edge + 2 * altar.half - 1];
+  // The Yesod on the south, at its west end. The little ramp to the Yesod and the Kevesh stand east of this place, and so does the ramp of the tent.
+  const pour = place.pos[0] - (altar.center[0] - altar.half + (tent ? 0.5 : -1.2));
+  // The way back keeps 2.2 amos further out on the north, clear of the rings on the floor.
+  const home = tent ? -2.6 : -3;
   // Out by one line and back by another, clear of the rings on the floor. The last number is his turn at a stop.
-  const ways: readonly (readonly [a: number, c: number, pause?: number, face?: number])[] = tent
-    // Round the table on the west, and between it and the altar.
-    ? [[-2.6, 0.5, 2.8, 1.2], [-1.8, 2.6], [3.5, 2.6], [3.5, corner + 1.4], [near, corner, 5.6, EAST]]
-    : corner < line - 1
-      // The corner lies further east than his line.
-      ? [[-3, -0.3, 2.8, 1.6], [-3, line], [near, line], [near, corner, 5.6, EAST], ...(corner < far - 1 ? [[near - 2.2, corner], [near - 2.2, far], [-6.8, far]] as const : [[-6.8, corner]] as const), [-6.8, 1], [-3, 1]]
-      // It lies between the lamb and his line, so he goes out by the outer one.
-      : [[-3, -0.3, 2.8, 1.6], [-3, 1], [-6.8, 1], [-6.8, far], [near, far], [near, corner, 5.6, EAST], [near - 2.2, line], [-3, line]];
-  const path = ways.map(([a, c, pause, face]) => point(beside(place, a, c), pause, face === undefined ? undefined : place.yaw + face));
-  const { period } = new Round(path, !tent, 0.9);
-  return [
-    ...row.map((a, i): LivingActorSpec => ({ role: 'kohen', action: 'pass_bowl', index: i, count: row.length, gap: 2 * AMAH, empty: true, ...metal, ...standing(place, a, back), seed: seed + i, source: 'service_vessels_93' })),
-    ...(tent ? [0] : [0, 1]).map((i): LivingActorSpec => ({ role: 'kohen', action: 'slaughter_dash', path, closed: !tent, speed: 0.9, phase: (period * i) / 2, ...metal, seed: seed + 6 + i, source: 'avodah_mizbeach' })),
+  const ways: readonly (readonly [a: number, c: number, pause?: number, face?: number])[] = [
+    ...(tent
+      // Round the table on the west, and between it and the altar.
+      ? [[-2.6, 0.5, 2.8, 1.2], [-1.8, 2.6], [3.5, 2.6], [3.5, corner + 1.4], [near, corner, 5.6, EAST]] as const
+      : corner < line - 1
+        // The corner lies further east than his line.
+        ? [[-3, -0.3, 2.8, 1.6], [-3, line], [near, line], [near, corner, 5.6, EAST]] as const
+        // It lies between the lamb and his line, so he goes out by the outer one.
+        : [[-3, -0.3, 2.8, 1.6], [-3, 1], [-6.8, 1], [-6.8, far], [near, far], [near, corner, 5.6, EAST]] as const),
+    // West along the north of the altar, south along its west, and east along the south to the Yesod.
+    [near, west], [southWest, west, 5.6, Math.PI], [south, west], [south, pour, 4.2, -EAST],
+    // And back: past the west corner without a stop, round the north, home.
+    [south, west], [near - 2.2, west], [home, west], ...(tent ? [] : [[-3, 1] as const]),
   ];
+  const path = ways.map(([a, c, pause, face]) => point(beside(place, a, c), pause, face === undefined ? undefined : place.yaw + face));
+  const { period } = new Round(path, true, 0.9);
+  return [{ role: 'kohen', action: 'slaughter_dash', path, closed: true, speed: 0.9, phase: period * 0, ...metal, seed: seed + 6, source: 'avodah_mizbeach' }];
 }
 
 /** A round with an officer who has a staff, and men with torches before and behind him. Middos 1:2, Tamid 1:3. */
@@ -2784,13 +2812,13 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
     { role: 'kohen', action: 'stand', prop: 'kuz', ...(tent ? standing(signals, 1.1, 1.97) : standing(signals, 2.6, 0.6, 0.3)), seed: 72, source: 'service_vessels_93' },
   ],
 
-  // The offerings of the people: Kohanim hand on the Mizrakim behind the table. A Yisrael enters Ezras Kohanim only for his Semichah, Shechitah and Tenufah, so the one who leans on his lamb is drawn with the set. Every other actor here is a Kohen: the Minchah is brought near, and the loaves of a Todah are held and waved, by Kohanim. Keilim 1:8, Menachos 5:5-6.
+  // The offerings of the people: one Kohen tends the vessels at the table, and another brings the blood straight to the altar in his Mizrak; the bowls are not passed down a row, as they were only for the Korban Pesach. Pesachim 5:5-6, Rambam, Korban Pesach 1:13-14. A Yisrael enters Ezras Kohanim only for his Semichah, Shechitah and Tenufah, so the one who leans on his lamb is drawn with the set. Every other actor here is a Kohen: the Minchah is brought near, and the loaves of a Todah are held and waved, by Kohanim. Keilim 1:8, Menachos 5:5-6.
   daily_midday_korbanos: (anchors) => {
     const { midday, tent } = anchors;
     const metal = ofTheAltar(anchors);
     const walk = (points: readonly (readonly [number, number])[], pause: number): LivingWaypoint[] => points.map(([a, c], i) => point(beside(midday, a, c), i === 0 ? 3.5 : i === points.length - 1 ? pause : undefined));
     return [
-      ...[-0.3, 1.7, 3.7].map((a, i): LivingActorSpec => ({ role: 'kohen', action: 'pass_bowl', index: i, count: 3, gap: 2 * AMAH, ...metal, ...standing(midday, a, -3.3), seed: 80 + i, source: 'beis_hamitbachayim' })),
+      { role: 'kohen', action: 'stand', prop: 'mizrak', ...metal, ...standing(midday, 1.7, -3.3), seed: 80, source: 'beis_hamitbachayim' },
       { role: 'kohen', action: 'slaughter_dash', path: walk([[-2.6, -3.6], [-1.2, -8.6]], 5.6), speed: 0.85, ...metal, seed: 85, source: 'beis_hamitbachayim' },
       { role: 'kohen', action: 'offer_ketores', prop: 'mincha', path: walk([[1.5, 1.1], [2.4, 6.8]], 3), speed: 0.75, seed: 86, source: 'service_vessels_93' },
       { role: 'kohen', action: 'stand', prop: 'loaves', ...standing(midday, tent ? 5.6 : 3.4, tent ? 2.6 : 3.2, -2.2), seed: 87, source: 'beis_hamitbachayim' },

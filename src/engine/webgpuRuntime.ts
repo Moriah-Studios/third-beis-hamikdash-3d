@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { type Node, PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, clamp, convert, dot, float, getNormalFromDepth, getViewPosition, int, length, max, mix, pass, pow, smoothstep, texture,
+  Fn, If, abs, clamp, convert, dot, float, getNormalFromDepth, getViewPosition, int, length, max, mix, pass, pow, renderOutput, smoothstep, texture,
   textureSize, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
@@ -109,7 +110,7 @@ function createPostProcessing(
   renderer: WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3,
 ) {
   function createPipeline(withContact: boolean) {
-    const scenePass = pass(scene, camera);
+    const scenePass = pass(scene, camera, { samples: 4 });
     const rawColor = scenePass.getTextureNode('output');
     // Match WebGL2's outgoingLight clamp (0..64) so specular/vertex-color spikes never blow up bloom.
     const safeColor = vec4(clamp(rawColor.rgb, vec3(0.0), vec3(64.0)), rawColor.a);
@@ -119,13 +120,19 @@ function createPostProcessing(
     const contact = withContact ? createContactShade(scenePass, safeColor, camera, contactBounds) : null;
     // The picture is opaque. The output pass multiplies by alpha, so the alpha of the last surface must not reach it.
     const picture = (contact?.shaded ?? safeColor.rgb).add((convert(glow, 'vec4') as Node<'vec4'>).rgb);
-    const pipeline = new RenderPipeline(renderer, vec4(picture, 1));
+    // FXAA compares display-space luminance. Convert once, before its intermediate texture.
+    const display = renderOutput(vec4(picture, 1), renderer.toneMapping, renderer.outputColorSpace);
+    const aa = fxaa(display);
+    const pipeline = new RenderPipeline(renderer, aa);
+    pipeline.outputColorTransform = false;
     return {
       glow,
       occlusion: contact?.occlusion ?? null,
       pipeline,
       dispose() {
         pipeline.dispose();
+        aa.textureNode.dispose();
+        aa.dispose();
         contact?.occlusion.dispose();
         glow.dispose();
         scenePass.dispose();
@@ -246,7 +253,7 @@ function createEnvironmentRig(sky: SkyUniformRefs, bridge: TslSceneBridge) {
   };
 }
 
-export async function initWebGpuRuntime(options: {
+export async function initWebGpuRuntime(_options: {
   antialias?: boolean;
   /** Accepted for parity with WebGL options. WebGPU has no preserved swap chain. */
   preserveDrawingBuffer?: boolean;
@@ -260,7 +267,7 @@ export async function initWebGpuRuntime(options: {
     if (!adapter) return { ok: false, reason: 'No compatible WebGPU adapter found.' };
 
     const renderer = candidate = new WebGPURenderer({
-      antialias: options.antialias ?? false,
+      antialias: true,
       powerPreference: 'high-performance',
     });
     // r187 would otherwise open an extra WebGL context if device creation fails.

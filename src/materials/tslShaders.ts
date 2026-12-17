@@ -31,6 +31,7 @@ import {
   diffuseColor,
   materialEmissive,
   materialNormal,
+  materialRoughness,
   mod,
   positionView,
   dFdx,
@@ -2398,6 +2399,15 @@ export function createTslSceneBridge(options: {
       const mirror = { source: src, target: nodeMat, hasUV: geometry.hasAttribute('uv') };
       if (nodeMat instanceof MeshStandardNodeMaterial && !geometry.hasAttribute('normal')) nodeMat.flatShading = true;
       syncMaterialMirror(mirror);
+      // Match the WebGL slope filter. StandardNodeMaterial adds its own geometric
+      // roughness afterwards, so only measure the variation introduced by the map.
+      if (nodeMat instanceof MeshStandardNodeMaterial && nodeMat.normalMap && !nodeMat.roughnessNode) {
+        const slope = normalView.sub(normalViewGeometry);
+        const dx = dFdx(slope);
+        const dy = dFdy(slope);
+        const variance = dot(dx, dx).add(dot(dy, dy)).mul(0.18);
+        nodeMat.roughnessNode = sqrt(materialRoughness.mul(materialRoughness).add(min(variance.mul(2), 0.12)));
+      }
       mirrors.add(mirror);
       nodeMat.addEventListener('dispose', () => mirrors.delete(mirror));
     }

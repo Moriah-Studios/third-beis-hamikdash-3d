@@ -14,7 +14,7 @@
  *                            Ir David (Stepped Stone Structure, Gihon Tower, ridge houses, rock Shiloach)
  *      · bayis_sheni_ezra -> Nehemiah's eastern crest wall/tower + Ir David ridge houses + rock Shiloach
  *      · bayis_sheni      -> Full Herodian Jerusalem (Upper City villas, Bezetha, First/Second walls,
- *                            Ir David, stepped Shiloach Pool, Stepped Pilgrimage Road & Ophel Mikva'os)
+ *                            Ir David, stepped Shiloach Pool & Stepped Pilgrimage Road; the Ophel Mikva'os come from templeEras.ts)
  *      · bayis_shlishi    -> Modern-Day Jerusalem (Jerusalem-stone blocks, western skyline towers,
  *                            Ottoman Old City walls, Hurva dome, Mt Scopus tower, Chords Bridge,
  *                            Har HaZeisim terraces, perimeter ring roads, modern-frum pilgrims) +
@@ -773,6 +773,21 @@ function buildArchaeologicalLandmarks(
     addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 5.2, 0.42, 0.78, 8);
     addRoadStrip(pave, stone, OPHEL_SPUR_PATH, 7.2, paveTile, shishTile, 5.2, 0.42, 0.72, 8);
 
+    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-stone', stone, mats.limestone, 'shiloach_pilgrimage'));
+    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-pave', pave, mats.pave, 'shiloach_pilgrimage', true));
+    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-shish', shish, mats.shish, 'shiloach_pilgrimage'));
+    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-water', water, mats.water, 'shiloach_pilgrimage'));
+  });
+
+  // 5b. Excavated City of David Archaeological Park Ophel Mikva'os (Bayis Shlishi ONLY).
+  // In Bayis Sheni the Chuldah-gate mikva'os of templeEras.ts ('ophel_beis_hamikvaos') stand on the same Ophel
+  // plaza, so this older stub plaza would only duplicate and overlap them there.
+  const setOphelMikvaos = lazyGroup('ir-david-ophel-mikvaos', (ophelMikvaos) => {
+    const stone: THREE.BufferGeometry[] = [];
+    const pave: THREE.BufferGeometry[] = [];
+    const shish: THREE.BufferGeometry[] = [];
+    const water: THREE.BufferGeometry[] = [];
+
     // Ophel Public Mikva'os Complex right below the Southern Huldah Steps (z = 279..313, x = -64..+40)
     const ophelY = -46.2;
     const ophelBase = -58.5;
@@ -808,10 +823,10 @@ function buildArchaeologicalLandmarks(
       addBoxMeshPart(water, mx - mw * 0.41, mx + mw * 0.41, ophelY - 0.35, ophelY - 0.12, cz - md * 0.1, cz + md * 0.42, paveTile);
     }
 
-    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-stone', stone, mats.limestone, 'shiloach_pilgrimage'));
-    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-pave', pave, mats.pave, 'shiloach_pilgrimage', true));
-    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-shish', shish, mats.shish, 'shiloach_pilgrimage'));
-    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-water', water, mats.water, 'shiloach_pilgrimage'));
+    register(ophelMikvaos, makeMergedMesh('ir-david-ophel-mikvaos-stone', stone, mats.limestone, 'shiloach_pilgrimage'));
+    register(ophelMikvaos, makeMergedMesh('ir-david-ophel-mikvaos-pave', pave, mats.pave, 'shiloach_pilgrimage', true));
+    register(ophelMikvaos, makeMergedMesh('ir-david-ophel-mikvaos-shish', shish, mats.shish, 'shiloach_pilgrimage'));
+    register(ophelMikvaos, makeMergedMesh('ir-david-ophel-mikvaos-water', water, mats.water, 'shiloach_pilgrimage'));
   });
 
   return {
@@ -825,6 +840,7 @@ function buildArchaeologicalLandmarks(
       setEzraOphel(show && isEzra, onAdded);
       setShiloachFirst(show && (isRishon || isEzra), onAdded);
       setShiloachHerodian(show && (isSheni || isShlishi), onAdded);
+      setOphelMikvaos(show && isShlishi, onAdded);
     },
     dispose: () => {
       for (const g of ownedGeos) g.dispose();

@@ -1313,127 +1313,60 @@ function patina(g: THREE.BufferGeometry, reach: number): void {
 }
 
 /**
- * A narrow relief stroke: a blade from `root` to `tip` with a raised rib. It bends to its left by
- * `bow`, and its right edge lies `rise / 2` higher than the left one, so that a row of them overlaps like tiles.
+ * One Cheruv of gold-cheruvim-relief-v3.webp (Yechezkel 41:18–19: a child's face and a young lion's, between two palms),
+ * as pixels of that 1024 × 1024 picture with y downwards. The window holds the wings and the body, and a narrower
+ * cap for the two heads. It stops short of the palm trunks, the fronds and the grape bunches beside the Cheruv.
  */
-function plume(root: P3, tip: P3, width: number, bow: number, steps: number, rise: number): Facet[] {
-  const [dx, dy] = [tip[0] - root[0], tip[1] - root[1]];
-  const l = Math.hypot(dx, dy);
-  const left: P2 = [-dy / l, dx / l];
-  const at = (q: number, across: number, up: number): P3 => {
-    const k = bow * Math.sin(Math.PI * q) + across;
-    return [lerp(root[0], tip[0], q) + left[0] * k, lerp(root[1], tip[1], q) + left[1] * k, lerp(root[2], tip[2], q) + up];
-  };
-  const half = (q: number) => width * Math.sin(Math.PI * (0.24 + 0.6 * q));
-  const out: Facet[] = [];
-  for (const i of range(steps)) {
-    const [a, b] = [(i / steps) * 0.84, ((i + 1) / steps) * 0.84];
-    for (const s of signs) {
-      const low = s > 0 ? 0 : rise / 2;
-      const [p, q] = [at(a, s * half(a), low), at(b, s * half(b), low)];
-      out.push([at(a, 0, rise), p, q], [at(a, 0, rise), q, at(b, 0, rise)]);
-      if (i === steps - 1) out.push([at(b, 0, rise), q, at(1, 0, rise * 0.4)]);
-    }
-  }
-  return out;
-}
-
-/** Outline of one head with two faces, from the crown anticlockwise: the child looks to -X and the young lion to +X. */
-const FACES: readonly P2[] = [
-  [0, 0.8], [-0.2, 0.79], [-0.38, 0.71], [-0.5, 0.57], [-0.555, 0.4], [-0.57, 0.26], [-0.525, 0.16], [-0.575, 0.06], [-0.65, -0.06], [-0.735, -0.155], [-0.7, -0.215],
-  [-0.6, -0.235], [-0.585, -0.29], [-0.635, -0.345], [-0.585, -0.385], [-0.62, -0.44], [-0.565, -0.505], [-0.6, -0.6], [-0.54, -0.71], [-0.36, -0.75], [-0.12, -0.8],
-  [0.16, -0.82], [0.44, -0.76], [0.64, -0.72], [0.8, -0.66], [0.9, -0.56], [0.89, -0.45], [0.82, -0.39], [0.95, -0.35], [1.02, -0.25], [0.99, -0.15], [1.05, -0.12],
-  [1.08, -0.03], [1, 0.06], [0.85, 0.13], [0.7, 0.2], [0.63, 0.31], [0.57, 0.44], [0.45, 0.58], [0.28, 0.7], [0.12, 0.78]];
-/** What is worked out of that head: centre, width, height and how far it stands out. Below zero it is cut in. */
-const FEATURES: readonly (readonly [x: number, y: number, w: number, h: number, out: number])[] = [
-  [-0.38, 0.11, 0.11, 0.09, -0.13], [-0.42, 0.28, 0.15, 0.055, 0.06], [-0.32, -0.14, 0.14, 0.12, 0.07], [-0.61, -0.16, 0.055, 0.05, 0.07], [-0.47, -0.375, 0.1, 0.035, -0.07],
-  [0.54, 0.12, 0.1, 0.08, -0.13], [0.5, 0.28, 0.15, 0.06, 0.08], [0.88, -0.2, 0.13, 0.12, 0.16], [0.44, -0.26, 0.18, 0.16, 0.07], [0.76, -0.385, 0.2, 0.035, -0.12], [0.8, -0.54, 0.12, 0.08, 0.08]];
-const HEAD = { x: 0.06, y: 0, height: 0.56 } as const;
-
-/** How far the head stands out at a point: a dome inside the outline, with the features worked into it. */
-function headRelief(x: number, y: number): number {
-  const [dx, dy] = [x - HEAD.x, y - HEAD.y];
-  let share = 1;
-  for (const i of FACES.keys()) {
-    const [ax, ay, bx, by] = [FACES[i]![0] - HEAD.x, FACES[i]![1] - HEAD.y, FACES[(i + 1) % FACES.length]![0] - HEAD.x, FACES[(i + 1) % FACES.length]![1] - HEAD.y];
-    const area = ax * by - ay * bx;
-    const [p, q] = [(dx * by - dy * bx) / area, (ax * dy - ay * dx) / area];
-    // Inside the wedge between two corners of the outline, the rim is where the shares add up to one.
-    if (p >= 0 && q >= 0) share = Math.min(1, p + q);
-  }
-  const dome = HEAD.height * Math.sqrt(1 - share ** 2.6);
-  return FEATURES.reduce((sum, [fx, fy, w, h, out]) => sum + out * Math.exp(-(((x - fx) / w) ** 2) - ((y - fy) / h) ** 2) * Math.min(1, (1 - share) * 6), dome);
-}
-
-function headGeometry(detail: 0 | 1 | 2): THREE.BufferGeometry {
-  const rim = FACES.filter((_, i) => detail === 0 || i % 2 === 0);
-  const n = rim.length;
-  const shares = [[1, 0.93, 0.8, 0.62, 0.36], [1, 0.8, 0.45], [1, 0.6]][detail]!;
-  const position = [...shares.flatMap((share) => rim.flatMap(([x, y]) => {
-    const p: P2 = [lerp(HEAD.x, x, share), lerp(HEAD.y, y, share)];
-    return [...p, headRelief(...p)];
-  })), HEAD.x, HEAD.y, HEAD.height];
-  const index: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    shares.forEach((_, k) => {
-      const [a, b] = [k * n + i, k * n + j];
-      if (k === shares.length - 1) index.push(a, b, shares.length * n);
-      else index.push(a, b, b + n, a, b + n, a + n);
-    });
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  const out = g.toNonIndexed();
-  g.dispose();
-  return out;
-}
+const CHERUV_BODY = { x: [145, 368], y: [289, 516] } as const;
+const CHERUV_HEADS = { x: [215, 301], y: [252, 289] } as const;
+const CHERUV_PICTURE = 1024;
+const CHERUV_SIZE = { width: CHERUV_BODY.x[1] - CHERUV_BODY.x[0], height: CHERUV_BODY.y[1] - CHERUV_HEADS.y[0] } as const;
+/** The moulding round the plaque as [distance out from its edge, height above its face], in amos. The last point meets the wall. */
+const PLAQUE_MOULDING: readonly P2[] = [[0, 0], [0.09, 0.15], [0.13, 0.17], [0.3, 0.17], [0.42, 0.03], [0.44, -0.06]];
+/** Beyond the plaque, the moulding reaches this far, in amos. */
+const PLAQUE_REACH = PLAQUE_MOULDING.at(-1)![0];
 
 /**
- * Shallow wall relief facing +Z. The child and young lion face opposite palms
- * (Yechezkel 41:18–19; Sukkah 5b).
+ * A flat plaque of one Cheruv, `k` amos to a pixel, centred on the origin and facing +Z. Its face wears the texture of
+ * the relief walls at the one place where that Cheruv is, so nothing is stretched. The moulding is a separate gold piece.
  */
-function cheruvGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
-  const parts = [
-    halfTurned([[0.43, 0.3], [0.63, 0.6], [0.65, 4.9], [0.75, 6.55], [0.36, 7.45]], [10, 6, 4][detail]!, 0.42),
-  ];
-  const onHead = (g: THREE.BufferGeometry) => parts.push(g.scale(1.25, 1.25, 0.6).translate(0, 8.2, 0));
-  onHead(headGeometry(detail));
-  onHead(bead([0.43, 0.56, 0.25], [0.14, 0.16, 0.14], true));
-
-  if (detail === 0) {
-    // Brows, lids, lips and eyes: first the child, then the lion. Each stroke lies on the face from one point to the other.
-    const strokes: Facet[] = [];
-    for (const [a, b, width, bow, rise] of [
-      [[-0.54, 0.17], [-0.2, 0.17], 0.05, 0.07, 0.09], [[-0.51, 0.1], [-0.27, 0.07], 0.028, 0.06, 0.06], [[-0.62, -0.335], [-0.42, -0.365], 0.035, 0.02, 0.06], [[-0.6, -0.44], [-0.42, -0.41], 0.04, -0.02, 0.06],
-      [[0.4, 0.2], [0.76, 0.13], 0.06, 0.06, 0.1], [[0.46, 0.1], [0.7, 0.06], 0.03, 0.06, 0.07], [[0.72, -0.35], [1, -0.28], 0.04, -0.03, 0.07], [[0.72, -0.43], [0.88, -0.45], 0.04, -0.02, 0.06],
-    ] as const) {
-      const on = ([x, y]: P2): P3 => [x, y, headRelief(x, y) + 0.01];
-      strokes.push(...plume(on(a), on(b), width, bow, 2, rise));
+function cheruvPlaque(k: number): { face: THREE.BufferGeometry; moulding: THREE.BufferGeometry } {
+  const [cx, cy] = [(CHERUV_BODY.x[0] + CHERUV_BODY.x[1]) / 2, (CHERUV_HEADS.y[0] + CHERUV_BODY.y[1]) / 2];
+  const at = (px: number, py: number): P2 => [(px - cx) * k, (cy - py) * k];
+  const position: number[] = [];
+  const uv: number[] = [];
+  for (const { x: [x0, x1], y: [y0, y1] } of [CHERUV_BODY, CHERUV_HEADS]) {
+    const corners: P2[] = [[x0, y1], [x1, y1], [x1, y0], [x0, y0]];
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      const [px, py] = corners[i]!;
+      position.push(...at(px, py), 0);
+      uv.push(px / CHERUV_PICTURE, 1 - py / CHERUV_PICTURE);
     }
-    onHead(facets(strokes));
-    for (const [x, y, w] of [[-0.4, 0.075, 0.085], [0.58, 0.06, 0.08]] as const) onHead(bead([x, y, headRelief(x, y) + 0.02], [w, 0.048, 0.06], true));
-    onHead(bead([-0.61, -0.17, 0.2], [0.065, 0.045, 0.1], true));
-    onHead(bead([0.99, -0.05, 0.08], [0.085, 0.08, 0.18], true));
   }
+  const face = new THREE.BufferGeometry();
+  face.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  face.setAttribute('normal', new THREE.Float32BufferAttribute(position.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+  face.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
 
-  // Each wing is one continuous relief with shallow feather ridges.
-  const quills = [8, 4, 2][detail]!;
-  for (const s of signs) {
-    parts.push(sheet(quills * (detail === 0 ? 4 : 2), [7, 4, 2][detail]!, (u, v) => {
-      const t = s > 0 ? u : 1 - u;
-      const span = Math.sin(Math.PI * t);
-      const ridge = 0.5 - 0.5 * Math.cos(t * quills * Math.PI * 2);
-      const lower = lerp(6.05, 7.8, t) - span * (1.55 + 0.12 * ridge);
-      const upper = lerp(6.65, 7.8, t) + span * 0.55;
-      const depth = span * Math.sin(Math.PI * v) * (0.13 + (1 - v) * 0.09 * ridge);
-      return [s * lerp(0.4, 2.36, t), lerp(lower, upper, v), depth];
-    }));
+  // The outline, anticlockwise: all its corners are right angles, so each moves out by the sum of the two normals at it.
+  const [{ x: [bx0, bx1], y: [by0, by1] }, { x: [hx0, hx1], y: [hy0] }] = [CHERUV_BODY, CHERUV_HEADS];
+  const outline = ([[bx0, by1], [bx1, by1], [bx1, by0], [hx1, by0], [hx1, hy0], [hx0, hy0], [hx0, by0], [bx0, by0]] as const).map(([px, py]) => at(px, py));
+  const normal = (a: P2, b: P2): P2 => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
+  };
+  const rings = PLAQUE_MOULDING.map(([d, z]) => outline.map(([x, y], i): P3 => {
+    const [n, m] = [normal(outline.at(i - 1)!, outline[i]!), normal(outline[i]!, outline[(i + 1) % outline.length]!)];
+    return [x + (n[0] + m[0]) * d, y + (n[1] + m[1]) * d, z];
+  }));
+  const strips: Facet[] = [];
+  for (const j of range(rings.length - 1)) {
+    for (const i of range(outline.length)) {
+      const [a, b, c, d] = [rings[j]![i]!, rings[j]![(i + 1) % outline.length]!, rings[j + 1]![(i + 1) % outline.length]!, rings[j + 1]![i]!];
+      strips.push([a, b, c], [a, c, d]);
+    }
   }
-  for (const g of parts) applyBoxUV(g, GOLD_TILE);
-  return merge(parts);
+  return { face, moulding: facets(strips) };
 }
 
 /** Open flower with eight petals, radius 1, facing +Z. Each petal has a raised rib and a tip that turns back to the wall. */
@@ -1547,7 +1480,6 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     palm: () => [palm('shish')],
     palmGold: () => [palm('gold')],
     palmIn: () => carved(0.35, applyBoxUV(palms[0]!.clone(), GOLD_TILE), [palms[1]!.clone(), 0.075], [palms[2]!.clone(), 0.17]),
-    cheruvIn: () => carved(0.3, cheruvGeometry(), [cheruvGeometry(1), 0.1], [cheruvGeometry(2), 0.3]),
     baluster: () => [{
       mat: 'shish',
       geometry: lathe([[0.26, 0], [0.26, 0.08], [0.15, 0.12], [0.17, 0.2], [0.27, 0.36], [0.24, 0.5], [0.13, 0.72], [0.12, 0.84], [0.2, 0.9], [0.24, 0.94], [0.24, 1]], 9, 0.4, 0.3),
@@ -2973,9 +2905,9 @@ function buildVine(kit: Kit): void {
 }
 
 /**
- * The carved register of a room: cheruvim between the posts, and a palm on each post that has the width
+ * The carved register of a room: a gold plaque of one Cheruv between the posts, and a palm on each post that has the width
  * for one. "A palm between cheruv and cheruv" (Yechezkel 41:18). A post is its middle and half the width
- * that its palm may take, or 0.
+ * that its palm may take, or 0. Every plaque of a register has one size, the largest that fits its narrowest bay.
  */
 function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2, face: number, out: number, shaft: number, frame: Mat): void {
   const spot = (a: number, y: number, t: number): P3 => (axis === 'x' ? [a, y, face + out * t] : [face + out * t, y, a]);
@@ -2985,6 +2917,11 @@ function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2
     for (const u of [[a, a + wide], [b - wide, b]] as const) kit.slab(mat, axis, u, [c, d], t);
     for (const v of [[c, c + wide], [d - wide, d]] as const) kit.slab(mat, axis, [a + wide, b - wide], v, t);
   };
+  // The plaque keeps clear of the palms, and of the inner border of the bay, which ends 0.95 from its post.
+  const clear = (palm: number): number => Math.max(1.05, palm);
+  const room = (i: number): P2 => [posts[i]![0] + clear(posts[i]![1]), posts[i + 1]![0] - clear(posts[i + 1]![1])];
+  const free = Math.min(...posts.slice(1).map((_, i) => room(i)[1] - room(i)[0]));
+  const k = Math.min((free - 2 * PLAQUE_REACH - 0.2) / CHERUV_SIZE.width, (y1 - y0 - 2 * PLAQUE_REACH - 1.4) / CHERUV_SIZE.height);
   posts.forEach(([at, palm], i) => {
     if (palm) kit.about('pure_gold_relief', () => kit.put('palmIn', spot(at, y0, shaft * 0.7), { ry, s: [palm / 2.31, (y1 - y0) / 11.2, 1] }));
     const next = posts[i + 1];
@@ -2992,8 +2929,14 @@ function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2
     const bay: P2 = [at + 0.5, next[0] - 0.5];
     border(frame, bay, [y0, y1], 0.36, 0.16);
     border('inGold', [bay[0] + 0.36, bay[1] - 0.36], [y0 + 0.36, y1 - 0.36], 0.09, 0.22);
-    const [left, right] = [at + Math.max(0.7, palm), next[0] - Math.max(0.7, next[1])];
-    kit.about('pure_gold_relief', () => kit.put('cheruvIn', spot((left + right) / 2, y0 + 0.4, 0), { ry, s: [Math.min(1, (right - left) / 4.85), (y1 - y0 - 1) / 9.2, 0.5] }));
+    const [left, right] = room(i);
+    kit.about('pure_gold_relief', () => {
+      // The plaque stands a little proud of the wall, in a gold moulding, and its face is the relief of the walls below.
+      const { face, moulding } = cheruvPlaque(k);
+      const where = spot((left + right) / 2, (y0 + y1) / 2, 0.06);
+      kit.fix('inRelief', face, where, { ry });
+      kit.add('inGold', moulding.applyMatrix4(standing(where, { ry })));
+    });
   });
 }
 

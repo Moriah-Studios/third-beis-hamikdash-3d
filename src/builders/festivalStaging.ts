@@ -2296,6 +2296,27 @@ function drawFlask(m: Model): void {
   ], 12, { color: GOLD }));
 }
 
+/** The golden barrel of Shabbos, about 1.8 amos high, standing on its base. Its mouth is open, and the water stands in it. Sukkah 4:10. */
+function drawBarrel(m: Model): void {
+  m.inMetal(() => m.turned([
+    [0, 0], [0.5, 0], [0.54, 0.07], [0.63, 0.32], [0.7, 0.68], [0.72, 1], [0.68, 1.34], [0.6, 1.62], [0.56, 1.74], [0.63, 1.78], [0.63, 1.84],
+    // Inside, down to the water.
+    [0.5, 1.84], [0.5, 1.56], [0, 1.56],
+  ], 16, { color: (i) => (i >= 12 ? linear(0x7fb4bd) : GOLD) }));
+  // Two bands of gold round it.
+  for (const h of [0.5, 1.2]) {
+    m.inMetal(() => m.turned([[0.665, h], [0.7, h + 0.02], [0.7, h + 0.1], [0.665, h + 0.12]], 16, { color: shade(GOLD, 1.12) }));
+  }
+}
+
+/** A golden ladle with the bowl at the foot. The frame has its +Y along the handle, and the hand holds it at the origin. */
+function drawLadle(m: Model): void {
+  m.inMetal(() => {
+    m.limb([v3(0, 0.1, 0), v3(0, -0.6, 0.01), v3(0, -0.96, 0.04)], [0.03, 0.026, 0.024], 6, GOLD);
+    m.turned([[0, -1.1], [0.07, -1.1], [0.14, -1.05], [0.17, -0.97], [0.15, -0.92], [0.13, -0.95], [0.1, -1.02], [0, -1.04]], 10, { color: GOLD });
+  });
+}
+
 function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   const { lampstands, gathering, altar, eastGate } = site;
   const tent = isTent(era);
@@ -2597,7 +2618,9 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         spots.push({ at: at.toArray(), matrix: frame(at.x, at.y, at.z, turn + (rand() - 0.5) * 0.3, 0, (rand() - 0.5) * 0.05).scale(v3(size, size, 1)) });
       }
     }
-    pieces.push(piece(['sukkos_altar'], [bowls, kit.many('willows', 'mizbeach_haolah', shape, spots, { material: kit.card })]));
+    // The bowls also stand alone, for Shabbos, when the willows are not shown.
+    pieces.push(piece(['sukkos_altar', 'sukkos_sefalim'], [bowls]));
+    pieces.push(piece(['sukkos_altar'], [kit.many('willows', 'mizbeach_haolah', shape, spots, { material: kit.card })]));
   }
 
   // --- The libation ---------------------------------------------------------
@@ -2658,6 +2681,28 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       join([pour(waterTip!, overWater, 0.055), ...bowlOf(water, 0.04)], clear, 'water'),
       join([...(wineTip ? [pour(wineTip, overWine, 0.05)] : []), ...bowlOf(wine, 0.065)], red, 'wine'),
     ]));
+  }
+
+  // --- The golden barrel of Shabbos -----------------------------------------
+  {
+    const [bx, bf, bz] = site.barrel;
+    const size = tent ? 0.8 : 1;
+    const stand = 1.1 * size;
+    const stone = kit.solid('stone stand of the golden barrel', 'jerusalem_limestone', 'jerusalemLimestone', [
+      new THREE.BoxGeometry(1.7 * size, stand - 0.14 * size, 1.7 * size).translate(bx, bf + (stand - 0.14 * size) / 2, bz),
+      new THREE.BoxGeometry(2.1 * size, 0.14 * size, 2.1 * size).translate(bx, bf + stand - 0.07 * size, bz),
+    ]);
+    const barrel = kit.still('golden barrel that is not sanctified', 'pure_gold_relief', [{ shape: kit.shape('golden barrel', () => model(drawBarrel)), at: [bx, bf + stand, bz], size }]);
+    // He stands north of the barrel, between it and the altar, and looks south into it. The flask is in his left hand, and the ladle in his right.
+    const at: Vec3 = [bx, bf, bz - 1.55 * size];
+    const kohen = kit.figure(tent ? 'ladle in a tent' : 'ladle', 'near', KOHEN, {
+      right: [-0.22, 3.02, 1.22], left: [0.34, 2.3, 0.72], nod: 0.5, turn: 0, lean: 0.08, curl: 1,
+      elbows: { right: [-1, -0.3, 0], left: [1, -0.5, -0.2] }, palms: { right: [1, 0.2, 0], left: [-1, 0.1, 0] },
+    }, (m, grip) => {
+      m.within(along(grip.right.clone().add(v3(0.04, 0.03, 0)), v3(0.12, 1, -0.2)), () => drawLadle(m));
+      m.within(along(grip.left.clone().add(v3(0, 0.02, 0.08)), v3(0, 1, 0)), () => drawFlask(m));
+    });
+    pieces.push(piece(['sukkos_barrel'], [stone, barrel, kit.still('the Kohen who fills the flask', 'mizbeach_haolah', [{ shape: kohen, at, turn: SOUTH, size }])]));
   }
 
   // --- The circuit ----------------------------------------------------------

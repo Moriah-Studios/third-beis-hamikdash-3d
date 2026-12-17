@@ -5,6 +5,8 @@
  * default that it replaces. The defaults are the named groups of sacredVessels.ts,
  * templeArchitecture.ts and kohanim.ts. With DEFAULT_SHITTAH nothing differs from the plain model.
  *
+ * The earlier eras are built by templeEras.ts. `applyToEra` gives them the readings about vessels that they share.
+ *
  * Lights: a variant has as many lamps as the default that it replaces, so the number of lights in
  * the scene never changes. A change would make three compile every material again.
  *
@@ -12,8 +14,9 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, GIZRAH, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, TEFACH, amah, meters, rampY } from '../data/dimensions';
+import { AMAH, ARON, GIZRAH, KODESH_HAKODASHIM, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, TEFACH, amah, meters, rampY } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
+import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { terrainHeightAt } from '../engine/scene';
@@ -23,7 +26,7 @@ import type { AtmosphereState } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
-import { box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, setCheruvimFacing, setLechemShape } from './sacredVessels';
+import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setCheruvimFacing, setLechemShape, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
 import { buildArea } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
@@ -32,6 +35,13 @@ export interface ShittahController {
   group: THREE.Group;
   /** Show one reading of each dispute. */
   apply: (options: ShittahOptions) => void;
+  /**
+   * The same for the vessels of an earlier era. `root` is the group of that era. Call it each time that the era is shown
+   * or a reading changes, after `apply` with the same options and with the Temple at its own scale (1 amah = AMAH).
+   */
+  applyToEra: (root: THREE.Object3D, era: TempleEraId, options: ShittahOptions) => void;
+  /** Called after vessels came to stand in another place, since the culling keeps their boxes. */
+  onMoved?: () => void;
   update: (elapsed: number) => void;
   /** Light of the hour for the flames and the smoke. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
@@ -140,6 +150,128 @@ function yesodAllRound(w: Workshop): void {
   const h = top - bottom;
   box(g, w.m.altarWhitewash, [(inner + outer) / 2, y, (outer - inner) / 2], [outer - inner, h, outer + inner]);
   box(g, w.m.altarWhitewash, [0, y, (inner + outer) / 2], [2 * inner, h, outer - inner]);
+}
+
+/** What projects from the middle of the Aron: its long face to the east, clear of the poles on the two short sides. */
+const LEDGE = { x: ARON.size[0] / 2 + 0.03, deep: 0.5, long: 1.5, top: 0.92, thick: 0.06 } as const;
+
+/**
+ * "A ledge projected from it, and on it the Sefer Torah lay." Bava Basra 14a–b, for Rabbi Yehudah. Beaten gold on two
+ * brackets, with a low rim that keeps the scroll from rolling off.
+ */
+function scrollLedge(w: Workshop): void {
+  const { m } = w;
+  const gold = beatenGold(m.pureGold, 0.05);
+  const plain = (name: string, color: number, roughness: number): THREE.MeshStandardMaterial => {
+    const mat = new THREE.MeshStandardMaterial({ name, color, roughness });
+    mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+    return mat;
+  };
+  const vellum = plain('Vellum of the scroll', 0xffe9bf, 0.7);
+  const wood = plain('Rollers of the scroll', 0x7a4a24, 0.6);
+  const g = w.section('Sefer Torah on its ledge', 'aron_habris', ARON.position);
+  const { x, deep, long, top, thick } = LEDGE;
+  const middle = x + deep / 2;
+  // The hollows of the beaten work are darker, as on the vessels beside it.
+  const beaten = (at: Vec3, size: Vec3, bevel: number, light = 1): void => { tone(box(g, gold, at, size, bevel).geometry, () => light); };
+  beaten([middle, top - thick / 2, 0], [deep, thick, long], 0.018);
+  beaten([middle, top - thick - 0.018, 0], [deep - 0.08, 0.036, long - 0.08], 0.01, 0.6);
+  beaten([x + deep - 0.022, top + 0.035, 0], [0.044, 0.07, long], 0.012);
+  for (const s of signs) {
+    beaten([middle, top + 0.035, s * (long / 2 - 0.022)], [deep - 0.044, 0.07, 0.044], 0.012);
+    // A bracket: a plate on the face of the Aron and a quarter round under the ledge.
+    const z = s * (long / 2 - 0.3);
+    beaten([x + 0.014, top - 0.29, z], [0.028, 0.4, 0.13], 0.01, 0.8);
+    const arm = new THREE.Shape();
+    arm.moveTo(0, 0).lineTo(deep - 0.09, 0).quadraticCurveTo(0.06, -0.04, 0, -0.38).closePath();
+    const bracket = new THREE.ExtrudeGeometry(arm, { depth: 0.07, bevelEnabled: false, curveSegments: 10 }).translate(x + 0.02, top - thick, z - 0.035);
+    g.add(new THREE.Mesh(tone(bracket, () => 0.85), gold));
+  }
+  // The scroll, rolled from both ends to its middle: six handbreadths long and as many round. Bava Basra 14a.
+  const [roll, half] = [0.083, 0.5];
+  const y = top + roll + 0.002;
+  box(g, vellum, [middle, y + roll * 0.9, 0], [roll * 2, 0.008, half * 1.96]);
+  for (const s of signs) {
+    const at = middle + s * (roll + 0.003);
+    rod(g, vellum, [at, y, -half], [at, y, half], roll, roll, 32);
+    rod(g, wood, [at, y, -0.66], [at, y, 0.66], 0.019);
+    for (const e of signs) {
+      rod(g, wood, [at, y, e * half], [at, y, e * (half + 0.022)], roll + 0.006, roll + 0.006, 28);
+      oval(g, wood, [at, y, e * 0.67], [0.03, 0.03, 0.026]);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Vessels that turn in their place. Menachos 98b–99a.
+// ---------------------------------------------------------------------------
+
+const homesOf = new WeakMap<THREE.Object3D, { readonly position: THREE.Vector3; readonly turn: number }>();
+
+/** Where it was built, in the units of its parent. */
+const homeOf = (object: THREE.Object3D): THREE.Vector3 => homesOf.get(object)?.position ?? object.position;
+
+/** Turn `object` by `angle` about the upright line through `pivot`, counted from where it was built. The pivot is in the units of its parent. */
+function turnAbout(object: THREE.Object3D, pivot: THREE.Vector3, angle: number): void {
+  let home = homesOf.get(object);
+  if (!home) homesOf.set(object, home = { position: object.position.clone(), turn: object.rotation.y });
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const [x, z] = [home.position.x - pivot.x, home.position.z - pivot.z];
+  if (angle) object.position.set(pivot.x + x * cos + z * sin, home.position.y, pivot.z - x * sin + z * cos);
+  else object.position.copy(home.position);
+  object.rotation.y = home.turn + angle;
+  // Fixed vessels do not renew their own matrices.
+  object.updateMatrix();
+  object.updateWorldMatrix(true, true);
+}
+
+/** The vessels are built with the Menorah from north to south and the Shulchan from east to west. */
+const turned = (o: ShittahOptions['vesselOrientation']) => ({ menorah: o === 'east_west', shulchan: o === 'north_south' });
+
+const SHULCHAN_SECTIONS = ['Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah'] as const;
+
+/**
+ * A quarter turn that takes the Kohen who stands at the vessel with it, to the side of the room and away from the wall.
+ * He stands at the end of a vessel once it has turned, and would be in its way. `from` is his place from the middle of
+ * the vessel, before the turn.
+ */
+function quarterTurn(from: THREE.Vector3, wallSide: number): number {
+  // A quarter turn puts (x, z) at (z, -x), and the opposite turn at (-z, x).
+  if (Math.abs(from.x) >= Math.abs(from.z)) return Math.sign(from.x) === Math.sign(wallSide) ? Math.PI / 2 : -Math.PI / 2;
+  return from.z > 0 ? Math.PI / 2 : -Math.PI / 2;
+}
+
+/**
+ * The finest version of every mesh in `source`, in metres. The culling tests a vessel with versions by the rooms of the
+ * Third House, so an earlier era takes plain meshes. It also switches layers off, which a copy must not inherit.
+ */
+function finestCopy(source: THREE.Object3D): THREE.Group {
+  const copy = new THREE.Group();
+  source.updateWorldMatrix(true, true);
+  const inverse = source.matrixWorld.clone().invert();
+  const take = (o: THREE.Object3D): void => {
+    if (o instanceof THREE.Mesh) {
+      const mesh = new THREE.Mesh(o.geometry, o.material);
+      mesh.name = o.name;
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.applyMatrix4(inverse.clone().multiply(o.matrixWorld));
+      copy.add(mesh);
+    } else for (const child of o.userData.detailErrors ? o.children.slice(0, 1) : o.children) take(child);
+  };
+  take(source);
+  return copy;
+}
+
+/** In the chest of the Aron the Luchos alone are of stone, so all else in that section is the scroll and its tray. */
+function showInnerScroll(root: THREE.Object3D, materials: MaterialLibrary, visible: boolean): void {
+  root.traverse((o) => {
+    if (o.name !== 'Luchos and Sefer Torah') return;
+    o.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || part.material === materials.jerusalemLimestone) return;
+      // An LOD of an earlier era chooses which of its meshes are visible in each frame, so switch the whole of it.
+      (part.parent instanceof THREE.LOD ? part.parent : part).visible = visible;
+    });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -865,7 +997,7 @@ function ezrasNashimThird(kit: Kit): void {
  * `meil_hem_rambam_72`, `Kodesh HaKodashim: paroches`, `Gizrah and Binyan Achorai`. Variants:
  * `menorah_curved`, `kevesh_east`, `incense_altar_yechezkel`, `soreg_chel`, `soreg_chel_nashim`,
  * `ezras_nashim_third`, `meil_hem_rashi_36`, `har_habayis_kanim_500`, `yesod_all_round`,
- * `ritzpah_on_columns`, `paroches_offset`, `devir_40`, `open_yard` and `soreg_chel_rear`.
+ * `ritzpah_on_columns`, `paroches_offset`, `devir_40`, `open_yard`, `soreg_chel_rear` and `sefer_torah_outside`.
  */
 export function buildShittahVisuals(
   materials: MaterialLibrary,
@@ -898,6 +1030,7 @@ export function buildShittahVisuals(
   const showKeveshEast = lazyVessel('kevesh_east', eastRamp);
   const showIncenseYechezkel = lazyVessel('incense_altar_yechezkel', cedarAltar);
   const showYesodAllRound = lazyVessel('yesod_all_round', yesodAllRound);
+  const showScrollOutside = lazyVessel('sefer_torah_outside', scrollLedge);
 
   // Lazy area builder helper so unused shittah variants cost zero startup CPU / GPU memory.
   const lazyArea = (name: string, source: string, build: (kit: Kit) => void): ((visible: boolean) => void) => {
@@ -982,6 +1115,39 @@ export function buildShittahVisuals(
     }
   };
 
+  /**
+   * Turn the Menorah of the Third House with its stone, its flames and the Kohen who tends it. Its solids are in amos and
+   * its flames in metres, and so are the round branches, which may be built after the turn was chosen.
+   */
+  const menorahTurn = (visible: boolean): void => {
+    const pivot = MENORAH.position;
+    const lights = figureNamed('lights');
+    const angle = visible ? quarterTurn(homeOf(lights).clone().sub(new THREE.Vector3(...meters(pivot))), pivot[2]) : 0;
+    for (const root of [refs.vessels, group]) {
+      const found: THREE.Object3D[] = [];
+      root.traverse((o) => { if (o.name === 'menorah_straight' || o.name === 'menorah_curved' || o.name === 'Even HaMa’alos') found.push(o); });
+      for (const o of found) turnAbout(o, new THREE.Vector3(...(o.parent!.name === 'Sacred vessels' ? pivot : meters(pivot))), angle);
+    }
+    turnAbout(lights, new THREE.Vector3(...meters(pivot)), angle);
+    updateFigureBounds(lights);
+  };
+  const shulchanTurn = (visible: boolean): void => {
+    const pivot = SHULCHAN.position;
+    const bread = figureNamed('bread');
+    const angle = visible ? quarterTurn(homeOf(bread).clone().sub(new THREE.Vector3(...meters(pivot))), pivot[2]) : 0;
+    const found: THREE.Object3D[] = [];
+    refs.vessels.traverse((o) => { if ((SHULCHAN_SECTIONS as readonly string[]).includes(o.name) && o.parent?.name === 'Sacred vessels') found.push(o); });
+    if (found.length < SHULCHAN_SECTIONS.length) throw new Error('A part of the Shulchan is missing');
+    for (const o of found) turnAbout(o, new THREE.Vector3(...pivot), angle);
+    turnAbout(bread, new THREE.Vector3(...meters(pivot)), angle);
+    updateFigureBounds(bread);
+  };
+  const figureNamed = (name: string): THREE.Object3D => {
+    const figure = refs.kohanim.children.find((o) => o.name === name);
+    if (!figure) throw new Error(`No figure is named "${name}"`);
+    return figure;
+  };
+
   const defaults = [refs.architecture, refs.vessels, refs.kohanim];
   /** One entry for each dispute. It runs only when that answer changes. */
   const appliers: { [K in keyof ShittahOptions]: (value: ShittahOptions[K]) => void } = {
@@ -989,6 +1155,11 @@ export function buildShittahVisuals(
       const on = v === 'curved';
       show(defaults, 'menorah_straight', !on);
       menorahCurved = showMenorahCurved(on);
+      // It may have been built just now, and has to stand as the straight one does.
+      if (on && turned(current.vesselOrientation).menorah) {
+        menorahTurn(true);
+        controller.onMoved?.();
+      }
     },
     keveshDirection: (v) => {
       const on = v === 'east';
@@ -1029,6 +1200,19 @@ export function buildShittahVisuals(
       show([refs.kohanim], MEIL_HEMS.rashi_36, v === 'rashi_36');
     },
     harHaBayisScale: (v) => showBoundary(v === 'kanim_500'),
+    // The whole Temple is scaled in main.ts, without new geometry.
+    amahStandard: () => {},
+    vesselOrientation: (v) => {
+      menorahTurn(turned(v).menorah);
+      shulchanTurn(turned(v).shulchan);
+      controller.onMoved?.();
+    },
+    seferTorahPosition: (v) => {
+      const outside = v === 'outside_ryehudah';
+      showScrollOutside(outside);
+      showInnerScroll(refs.vessels, materials, !outside);
+    },
+    thirdTempleCheruvim: (v) => show([refs.vessels], 'Olivewood cheruv', v === 'included'),
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -1052,13 +1236,71 @@ export function buildShittahVisuals(
     current = { ...options };
     update(last);
   };
-  return {
+
+  const applyToEra = (root: THREE.Object3D, era: TempleEraId, { vesselOrientation, seferTorahPosition }: ShittahOptions): void => {
+    const all = (name: string): THREE.Object3D[] => {
+      const found: THREE.Object3D[] = [];
+      root.traverse((o) => { if (o.name === name) found.push(o); });
+      return found;
+    };
+    // Eleven Menoros and eleven tables stand in close rows in Bayis Rishon, and none of them has room to turn.
+    if (era !== 'bayis_rishon') {
+      const wants = turned(vesselOrientation);
+      let moved = false;
+      /** Turn these about the middle of a vessel, with whoever tends it. He stays in his place if the turned vessel leaves him room. */
+      const turn = (vessel: string, on: boolean, others: readonly string[], station: string, alongX: boolean): void => {
+        const stands = all(vessel);
+        const pivot = stands[0]?.position;
+        if (!pivot) throw new Error(`No vessel is named "${vessel}" in ${era}`);
+        const figures = root.children.filter((o) => o.name === station);
+        const home = (o: THREE.Object3D): THREE.Vector3 => homeOf(o).clone().sub(pivot);
+        const tender = figures.map(home).sort((a, b) => a.lengthSq() - b.lengthSq())[0] ?? new THREE.Vector3(1, 0, 0);
+        const angle = on ? quarterTurn(tender, pivot.z) : 0;
+        const objects = [...stands, ...others.flatMap(all).filter((o) => o.name === 'lamps' || home(o).length() < amah(5))];
+        for (const figure of figures) {
+          const from = home(figure);
+          if (from.length() > amah(4)) continue;
+          if (alongX === Math.abs(from.x) >= Math.abs(from.z)) objects.push(figure);
+        }
+        for (const o of objects) {
+          if (!angle && !homesOf.has(o)) continue;
+          if (homesOf.has(o) && o.rotation.y === homesOf.get(o)!.turn + angle) continue;
+          turnAbout(o, pivot, angle);
+          if (figures.includes(o)) updateFigureBounds(o);
+          moved = true;
+        }
+      };
+      // The flames of an earlier era are one batch, and that of the middle lamp has a light of its own.
+      turn('copy: Menorah', wants.menorah, ['copy: Even HaMa’alos', 'lamps', 'menorah-flame'], 'lights', true);
+      turn('copy: Shulchan', wants.shulchan, [], 'bread', false);
+      if (moved) controller.onMoved?.();
+    }
+    const outside = seferTorahPosition === 'outside_ryehudah';
+    showInnerScroll(root, materials, !outside);
+    for (const stand of all('copy: Aron HaBris')) {
+      let ledge = stand.children.find((o) => o.name === 'sefer_torah_outside');
+      if (!ledge && outside) {
+        // The same shapes as in the Third House. A stand is in metres, from the foot of its Aron.
+        ledge = finestCopy(showScrollOutside(true)!.group);
+        ledge.name = 'sefer_torah_outside';
+        ledge.userData.sourceId = 'aron_habris';
+        ledge.position.set(...meters(ARON.position)).negate();
+        stand.add(ledge);
+        controller.onMoved?.();
+      }
+      if (ledge) ledge.visible = outside;
+    }
+  };
+
+  const controller: ShittahController = {
     group,
     apply,
+    applyToEra,
     update,
     setAtmosphere: (state) => {
       lastAtmosphere = state;
       for (const v of builtVessels) v.setAtmosphere?.(state);
     },
   };
+  return controller;
 }

@@ -664,7 +664,7 @@ const FOOT = { heel: 0.13, toes: 0.36 } as const;
 /** A bare foot and its ankle, because nobody comes up to Har HaBayis in his shoes. Berachos 9:5, Beis HaBechirah 7:2. */
 function footShape(detail: MeshDetail): THREE.BufferGeometry {
   // A loft that lies on its back: it runs from the heel to the toes, and what is -z for a ring is up for the foot.
-  const ring = (y: number, w: number, high: number, c: RGB): Ring => ({ y, w, d: high / 2, z: -0.012 - high / 2, c });
+  const ring = (y: number, w: number, high: number, c: RGB): Ring => ({ y, w, d: high / 2, z: -high / 2, c });
   return new Shape()
     .loft([
       ring(-0.1, 0.065, 0.12, shade(SKIN, 0.88)),
@@ -1890,45 +1890,45 @@ const chelPosts = (z: number, west: number, east: number): readonly Post[] => [
   [-140, 0.05, -z, NORTH], [-110, 0.05, -z, NORTH], [west, 0.05, 0, WEST],
 ];
 
-const nikanorWay = (foot: number, y0: number): readonly Stop[] => {
-  const top = level(13.52);
+const nikanorWay = (foot: number, landing: number): readonly Stop[] => {
+  const top = level(landing);
   const [low, high] = [foot + 0.5, foot - 7];
   return [
-    SHENI_NASHIM(112, -0.2, { stay: 3, face: WEST }), SHENI_NASHIM(low, -0.2), level(13.5)(high, -0.2, { steps: 15 }), top(y0, -0.2, { stay: 6, face: WEST }),
-    top(y0 + 1, 1.3), level(13.5)(high, 1.3), SHENI_NASHIM(low, 1.3, { steps: 15 }), SHENI_NASHIM(112, 1.5),
+    SHENI_NASHIM(112, -0.2, { stay: 3, face: WEST }), SHENI_NASHIM(low, -0.2), level(13.5)(high, -0.2, { steps: 15 }), top(26.2, -0.2, { stay: 6, face: WEST }),
+    top(27.2, 1.3), level(13.5)(high, 1.3), SHENI_NASHIM(low, 1.3, { steps: 15 }), SHENI_NASHIM(112, 1.5),
   ];
 };
 
 const SHENI: Plan = {
-  circuit: { x0: 183, x1: 204, z0: -66, z1: 66, y: 0.05 },
-  sanhedrin: { x: -110, y: 16.1, z: 67.5, turn: SOUTH, built: true },
-  courts: [{ x: 211.6, y: 0.05, z: -22, turn: EAST }, { x: 58, y: 6.04, z: 16, turn: WEST }],
+  circuit: { x0: 183, x1: 204, z0: -66, z1: 66, y: 0.035 },
+  sanhedrin: { x: -110, y: 16.05, z: 67.5, turn: SOUTH, built: true },
+  courts: [{ x: 211.6, y: 0.035, z: -22, turn: EAST }, { x: 58, y: 6.04, z: 16, turn: WEST }],
   chests: { x: 95.5, y: 6.04, z: -58.1, turn: SOUTH, built: [-20, -15.5, -11, 11, 15.5, 20] },
   wood: {
-    x: 141, y: 6.04, z: -46.6, turn: NORTH, built: true,
+    x: 141, y: 6.06, z: -46.6, turn: NORTH, built: true,
     way: [
-      SHENI_NASHIM(143, -38, { stay: 5, face: NORTH }), SHENI_NASHIM(142.2, -24), SHENI_NASHIM(118, -6), SHENI_NASHIM(60, -4.4), SHENI_NASHIM(43.4, -4.4, { stay: 4, face: WEST }),
+      level(6.06)(143, -38, { stay: 5, face: NORTH }), SHENI_NASHIM(142.2, -24), SHENI_NASHIM(118, -6), SHENI_NASHIM(60, -4.4), SHENI_NASHIM(43.4, -4.4, { stay: 4, face: WEST }),
       SHENI_NASHIM(60, -8), SHENI_NASHIM(120, -11), SHENI_NASHIM(144, -24),
     ],
   },
-  nazir: { x: 143, y: 6.1, z: 47.5, turn: SOUTH, built: [[-9, -6], [-1, -9], [7, -5]] },
+  nazir: { x: 143, y: 6.06, z: 47.5, turn: SOUTH, built: [[-9, -6], [-1, -9], [7, -5]] },
   threshold: { x: 26.4, y: 13.52, z: -2.9, turn: WEST, inside: 2.3 },
   sotah: { x: 30.6, y: 13.5, z: -2.6, turn: NORTH },
-  offerings: { way: nikanorWay(41, 26.2), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
-  circles: [{ x: 229.4, y: 0.05, z: -40, turn: EAST }, { x: 229.4, y: 0.05, z: -56, turn: EAST }],
+  offerings: { way: nikanorWay(41, 13.52), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
+  circles: [{ x: 229.4, y: 0.035, z: -40, turn: EAST }, { x: 229.4, y: 0.035, z: -56, turn: EAST }],
   posts: [
-    [258, 0.05, 8.5, WEST], [-324, 0.05, 224, EAST], [8.5, 0.05, -472, SOUTH], [-99, 0.05, 408, NORTH], [55, 0.05, 405, NORTH],
-    [256, 0.05, -445, -0.8], [225, 0.05, 452, -2.35], [-330, 0.05, -470, 0.8], [-306, 0.05, 456, 2.35],
+    [258, 0.015, 8.5, WEST], [-324, 0.015, 224, EAST], [8.5, 0.015, -472, SOUTH], [-99, 0.015, 408, NORTH], [55, 0.015, 405, NORTH],
+    [256, 0.015, -445, -0.8], [225, 0.015, 452, -2.35], [-330, 0.015, -470, 0.8], [-306, 0.015, 456, 2.35],
     ...chelPosts(78.5, -173, 174),
     [-64, 16.04, -61, SOUTH], [-35, 16.04, -62, SOUTH], [-35, 16.04, 62, NORTH],
   ],
-  round: loopOf(-180, 182, 85, 0.05),
+  round: loopOf(-180, 182, 85, 0.035),
 };
 
 const EZRA: Plan = {
   circuit: { x0: 184.6, x1: 200.4, z0: -62, z1: 62, y: 0.05 },
   sanhedrin: { x: 64, y: 6.04, z: 45.2, turn: SOUTH },
-  courts: [{ x: 220, y: 0.05, z: -22, turn: EAST }, { x: 54, y: 6.04, z: 16, turn: WEST }],
+  courts: [{ x: 220, y: 0.04, z: -22, turn: EAST }, { x: 54, y: 6.04, z: 16, turn: WEST }],
   chests: { x: 92, y: 6.04, z: -57.3, turn: SOUTH },
   wood: {
     x: 144, y: 6.04, z: -48, turn: SOUTH,
@@ -1940,11 +1940,11 @@ const EZRA: Plan = {
   nazir: { x: 144, y: 6.04, z: 48, turn: SOUTH },
   threshold: { x: 26.4, y: 13.54, z: -2.9, turn: WEST, inside: 2.3 },
   sotah: { x: 41, y: 6.04, z: -11, turn: WEST },
-  offerings: { way: nikanorWay(35.5, 26.2), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
+  offerings: { way: nikanorWay(35.5, 13.54), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
   circles: [{ x: 140, y: 6.04, z: 18, turn: WEST }, { x: 140, y: 6.04, z: -20, turn: WEST }],
   posts: [
-    [240.2, 0.05, 7.4, WEST], [-240.2, 0.05, 7.4, EAST], [7.4, 0.05, -240.2, SOUTH], [-29, 0.05, 240.2, NORTH], [29, 0.05, 240.2, NORTH],
-    [226, 0.05, -214, -0.8], [222, 0.05, 206, -2.35], [-224, 0.05, -190, 0.8], [-222, 0.05, 222, 2.35],
+    [240.2, 0.05, 7.4, WEST], [-240.2, 0.04, 7.4, EAST], [7.4, 0.04, -240.2, SOUTH], [-29, 0.04, 240.2, NORTH], [29, 0.04, 240.2, NORTH],
+    [226, 0.04, -214, -0.8], [222, 0.04, 206, -2.35], [-224, 0.04, -190, 0.8], [-222, 0.04, 222, 2.35],
     ...chelPosts(75.5, -170, 174),
     [-64, 16.04, -60, SOUTH], [-35, 16.04, -60, SOUTH], [-35, 16.04, 60, NORTH],
   ],
@@ -2934,7 +2934,8 @@ function metzora(stage: Stage, { threshold: at }: Plan): void {
     },
   });
   // He stands a little to the side, so that the ear is within his reach.
-  const kohen = within(at, -0.35, at.inside, PI);
+  // In Herod's court the inner paving is 0.02 above the gate threshold.
+  const kohen = within(at, -0.35, at.inside, PI, stage.era === 'bayis_sheni' ? 0.02 : 0);
   stage.person(id, kohen, {
     dye: LINEN, sacred: true, size: 1,
     act: (t) => {
@@ -3604,7 +3605,15 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     column(body, o, c * wide, 0, -s * wide);
     column(body, o + 4, f.yx * tall * size, f.yy * tall * (1 + rise * 0.3) * size, f.yz * tall * size);
     column(body, o + 8, s * wide, 0, c * wide);
-    column(body, o + 12, f.x, f.y, f.z);
+    // Stationary figures have no separate feet. Rest the actual hem on the
+    // pavement, retaining the clearance above the soles of walking figures.
+    let hem = 0;
+    if (p.feet < 0 && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra')) {
+      const geometry = bodyBucket.mesh.geometry;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      hem = geometry.boundingBox!.min.y * body[o + 5]!;
+    }
+    column(body, o + 12, f.x, f.y - hem, f.z);
 
     out[0] = 0; out[1] = joints.neck * tall + rise; out[2] = joints.neckAt;
     lift(out);

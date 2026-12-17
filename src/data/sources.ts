@@ -117,6 +117,54 @@ const sash = detail('Avnet · embroidered sash', [
 /** The entries whose Hebrew is in i18n.ts. Their ids, citations and details must match it one for one. */
 export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
+    id: 'givati_first_temple_channel', era: 'bayis_rishon', category: 'architecture',
+    titleEn: 'Givati Royal Water Channel · Archaeological Context',
+    titleHe: 'תעלת המים המלכותית בחניון גבעתי · הקשר ארכאולוגי',
+    dimension: 'About 1.1 m high × 1.2 m wide · 156 m documented',
+    summary: 'Excavations at Givati Parking Lot traced a covered stone rainwater channel down the Tyropoeon Valley. Plastered side drains served buildings in a wealthy quarter. The channel dates to the early eighth century BCE or earlier, around the reigns of Yoash and Amatzyah. A reservoir near Shiloach, whose dam was dated to 805–795 BCE, is a proposed destination.',
+    citations: [
+      cite('Israel Antiquities Authority and Tel Aviv University', '2026', 'Nearby elite buildings yielded the bullae of Nathan-Melech and Akar son of Mattanyahu, fire-charred ivory furniture inlays, arrowheads and storage jars with traces of vanilla-flavored wine.'),
+      cite('Melachim II', '12', 'Yoash oversees repairs to the House of Hashem.'),
+      cite('Melachim II', '23:11', 'The verse names Nathan-Melech, a royal official in Yoshiyahu’s day. The nearby bulla reads “Nathan-Melech, servant of the king.”'),
+    ],
+    certainty: {
+      level: 'reconstruction',
+      en: 'Excavation documents the channel and finds. The shortened route, exposed section and courtyard house are interpretive reconstructions.',
+      he: 'החפירה מתעדת את התעלה ואת הממצאים. התוואי המקוצר, הקטע החשוף ומבנה החצר הם שחזור להמחשה.',
+    },
+    focusAmos: view([-55, -38, 353], [-77, -49, 333]),
+  },
+  {
+    id: 'ophel_beis_hamikvaos', category: 'architecture', era: 'bayis_sheni',
+    titleEn: "Ophel Pilgrim Purification Complex (Beis HaMikva'os)", titleHe: 'בית המקוואות בעופל שלמרגלות שער חולדה המשולש',
+    summary: 'Excavations directed by Uzi Leibner and Orit Peleg-Barkat revealed a public complex of ritual baths, including a large stepped pool and a vaulted bath. The layout shown is an interpretation.',
+    citations: [
+      cite('Mishnah Keilim', '1:8', 'The sanctity of the Temple Mount excludes those with certain impurities.'),
+      cite('Rambam, Hilchos Bi’as HaMikdash', '3:1', 'The laws of entry into the Sanctuary in a state of impurity.'),
+      cite('Hebrew University Ophel excavations', '2026', 'Leibner and Peleg-Barkat report a public complex of ritual baths south of the Temple Mount.'),
+    ],
+  },
+  {
+    id: 'royal_stoa_opus_sectile', category: 'materials', era: 'bayis_sheni',
+    titleEn: 'Royal Stoa Polychrome Opus Sectile Floors', titleHe: 'רצפות האבנים הצבעוניות בסטיו המלכותי',
+    summary: 'Geometric reconstructions from stone fragments recovered by the Temple Mount Sifting Project suggest the richness of Herodian paving. The displayed arrangement is conjectural.',
+    citations: [
+      bavli('Sukkah', '51b', 'Herod’s building is praised for its beauty.'),
+      cite('Josephus, Wars', '5.5.2', 'Describes the Temple courts and their stone paving.'),
+      cite('Temple Mount Sifting Project', '2016', 'Geometric reconstructions based on recovered stone fragments.'),
+    ],
+  },
+  {
+    id: 'trumpeting_place_stone', category: 'architecture', era: 'bayis_sheni',
+    titleEn: '“To the Place of Trumpeting” SW Pinnacle Stone', titleHe: 'אבן ״לבית התקיעה להכריז״ בפינה הדרומית־מערבית',
+    summary: 'A stone found in Benjamin Mazar’s excavation bears a partial inscription identifying a place of trumpeting. The final word is a proposed reconstruction.',
+    citations: [
+      bavli('Shabbos', '35b', 'Blasts announce the approach of Shabbos.'),
+      bavli('Sukkah', '53b', 'Blasts announce the beginning and end of Shabbos.'),
+      cite('Benjamin Mazar excavation', '1968', 'The inscribed stone was found below the southwestern corner of the Temple Mount.'),
+    ],
+  },
+  {
     id: 'har_habayis', category: 'architecture', titleEn: 'Har HaBayis · Temple Mount', titleHe: 'הר הבית',
     poiId: 'mount', focusAmos: view([470, 435, 325], [0, 8, 0], 58),
     dimension: '500 × 500 amos · 240 × 240 m',
@@ -416,7 +464,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     dimension: 'Partition 2 amos · 0.96 m. Doorway 6 amos · 2.88 m wide',
     summary: 'Gathered panels on both faces of the partition frame a central view into the Devir.',
     citations: [
-      ex('26:31–33', 'Prescribes cheruvim in patterned weaving, three coloured yarns and linen, and a separation between holy spaces.'),
+      ex('26:1, 31–33', 'Prescribes patterned cheruvim in three coloured yarns and linen. Rashi describes a lion on one side and an eagle on the other; Yoma 71b–72b distinguishes these four yarns from textiles containing gold thread. These woven figures differ from the child-faced Kapores cheruvim and Yechezkel’s wall reliefs.'),
       vision('41:3', 'Supplies the two-amah pier and the six-amah opening used here.'),
       bavli('Yoma', '52b', 'Describes offset openings in the outer and inner curtains and the passage between them.'),
       house('4:2', 'Explains the earlier wall, the one-amah uncertainty and use of two curtains.'),
@@ -624,7 +672,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     subDetails: [
       detail('Gold-lined acacia chest', [ex('25:10–11', 'Gives the measurements and specifies gold inside and outside the wood.')]),
       detail('Zer Zahav · surrounding crown', [ex('25:11', 'Calls for a gold rim around the chest.')]),
-      detail('Four rings and two Badim', [ex('25:12–15', 'Cast gold rings receive gold-clad poles that remain in place.'), bavli('Yoma', '54a', 'Discusses the poles pressing against the curtain.')], 'Model poles 6 amos · 2.88 m each'),
+      detail('Four rings and two Badim', [ex('25:12–15', 'Cast gold rings receive gold-clad poles that remain in place.'), bavli('Yoma', '54a', 'Discusses the House poles reaching and pressing against the curtain; the House poles are understood as ten amos, distinct from the Mishkan poles.')], 'House poles: 10 amos · 4.8 m; Mishkan poles distinct'),
       detail('Kapores · gold cover', [ex('25:17', 'Gives the length and breadth.'), bavli('Sukkah', '5a', 'Derives a thickness of one handbreadth.')], '2½ × 1½ × ⅙ amos · 1.2 × 0.72 × 0.08 m'),
       detail('Two integral Cheruvim', [ex('25:18–20', 'Hammered from the ends of the cover, facing one another with wings spread over it.')]),
       detail('Two Luchos inside', [cite('Devarim', '10:1–5', 'Describes placing the tablets in the Ark.'), bavli('Bava Basra', '14a', 'Gives six by six by three handbreadths per tablet.')], 'Each 1 × 1 × ½ amah · 0.48 × 0.48 × 0.24 m'),
@@ -778,13 +826,14 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       middos('3:5', 'Describes rings, posts, cedar caps, iron hooks and marble tables.'),
       tamid('3:5', 'Places these fittings in the daily offering narrative.'),
       house('5:13–14', 'Sets out the northern service spaces and eight tables.'),
+      tamid('4:1', 'For the daily lamb one Kohen receives the blood in a Mizrak and goes straight to the altar corners. No row of Kohanim hands the bowls on.'),
     ],
     subDetails: [
       detail('24 Taba’os · floor rings', [middos('3:5', 'Gives both six rows of four and four of six. The model uses the second reading.')]),
       detail('Eight Nanasim and Ankalios', [tamid('3:5', 'Describes short posts capped with cedar and three levels of hooks.')], 'Model posts 4 amos · 1.92 m high'),
       detail('Eight rinsing tables', [cite('Mishnah Shekalim', '6:4', 'Counts eight marble tables for washing in this area.')], 'Each model table 2 × 1½ × 1½ amos · 0.96 × 0.72 × 0.72 m'),
     ],
-    reconciliation: 'The spacing, orientation, bronze ring finish and separate lines of tables and posts fit this court.',
+    reconciliation: 'The spacing, orientation, bronze ring finish and separate lines of tables and posts fit this court. The shuros of Kohanim who pass bowls from hand to hand were only for the Korban Pesach, so the Tamid and the ordinary offerings here show one Kohen who carries his Mizrak himself.',
   },
   {
     id: 'ulam_tables', category: 'vessels', titleEn: 'Bread tables of the Ulam', titleHe: 'שולחנות האולם',
@@ -804,7 +853,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     focusAmos: view([-33, 8, -29], [-32, 6, -40.5], 55),
     summary: 'Four cedar shelves hold 88 pieces. Two silver bowls, a smaller gold bowl and two gold scoops on the silver ramp table complete the display of 93.',
     citations: [
-      tamid('3:4', 'Counts ninety-three gold and silver vessels brought out of the chamber.'),
+      tamid('3:4', 'Counts ninety-three gold and silver vessels brought out of Lishkas HaKeilim. It speaks only of fetching the vessels, and does not describe a row that passes bowls.'),
       house('1:18–19', 'Discusses metals used for service vessels and upgrading them to gold.'),
     ],
     subDetails: [
@@ -812,7 +861,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       detail('Machtos and cups', [tamid('5:4–5', 'Distinguishes the incense implements and the silver and gold coal pans. The shelf assortment is illustrative.')]),
       detail('Magrefah and music', [tamid('5:6', 'Describes a signal between the porch and altar.'), vessels('3:4', 'Lists instruments including kinor, nevel and trumpets. The instruments and shofaros are outside the displayed count.')]),
     ],
-    reconciliation: 'The 88 + 5 allocation, shelf location, vessel types and proportions are a display convention. Handheld props illustrate other moments.',
+    reconciliation: 'The 88 + 5 allocation, shelf location, vessel types and proportions are a display convention. Handheld props illustrate other moments. Tamid 3:4 refers only to bringing out the vessels; the passing of bowls along a shurah is not part of it.',
   },
   {
     id: 'magrefah', category: 'vessels', titleEn: 'Magrefah · signal by the porch', titleHe: 'מגרפה',
@@ -1053,8 +1102,10 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       tamid('2:1–5', 'Describes raking ashes, preparing wood and arranging the fires.'),
       bavli('Yoma', '45a', 'Records differing counts of daily arrangements.'),
       daily('2:1–9', 'Gives three daily arrangements and leaves the third location open.'),
+      tamid('4:1', 'One Kohen receives the blood of the daily lamb in a Mizrak and dashes it at the corners of the altar.'),
+      daily('1:9, 6:4', 'Rules the same for the morning and the afternoon Tamid: one Kohen receives the blood and brings it to the altar himself.'),
     ],
-    reconciliation: 'Fire sizes, the northwest position, moving sparks, colours and the three simultaneous work poses belong to the film.',
+    reconciliation: 'Fire sizes, the northwest position, moving sparks, colours and the three simultaneous work poses belong to the film. For the Tamid a single Kohen walks the blood to the altar; the row of Kohanim who pass bowls is only for the Korban Pesach.',
   },
   {
     id: 'avodah_ramp', category: 'avodah', titleEn: 'Ascending the ramp', titleHe: 'עלייה בכבש',
@@ -1070,13 +1121,18 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'avodah_mizrak', category: 'avodah', titleEn: 'Carrying the Mizrak', titleHe: 'הולכת המזרק',
     focusAmos: view([16, 6.7, -7], [20.8, 6.1, -10], 39),
-    summary: 'Pairs of Kohanim carry bowls at the northern tables, inside the north gate, in the court and beside the ramp tables.',
+    summary: 'Pairs of Kohanim carry bowls at the northern tables, inside the north gate, in the court and beside the ramp tables. Each Kohen carries his own Mizrak. The shuros that passed bowls from hand to hand were only for the Korban Pesach.',
     citations: [
       ex('27:3', 'Includes basins in the altar equipment.'),
-      cite('Mishnah Pesachim', '5:5–6', 'Describes priests receiving and passing bowls of gold or silver in the Pesach service.'),
+      cite('Mishnah Pesachim', '5:5–6', 'Describes rows of Kohanim in the Pesach service, in separate rows of silver and gold, who receive the full bowl and hand back the empty one.'),
       house('1:19', 'Discusses provision of gold bowls.'),
+      bavli('Pesachim', '64a–64b', 'Discusses the Pesach service in which the bowls pass along the rows.'),
+      bavli('Zevachim', '14b', 'Mentions the bowl that is passed from Kohen to Kohen in the Pesach service (nayid purta).'),
+      cite('Rambam, Hilchos Korban Pesach', '1:13–14', 'Describes the rows of Kohanim who receive the full bowl and hand back the empty one, in the Pesach service.'),
+      tamid('4:1', 'In the daily Tamid one Kohen receives the blood in a Mizrak and walks it to the altar.'),
+      daily('1:9, 6:4', 'The same law for the daily offerings: the Kohen who receives the blood brings it to the altar himself.'),
     ],
-    reconciliation: 'The eight two-handed carrying poses illustrate vessel transport. The stations do not reenact the entire Pesach sequence.',
+    reconciliation: 'The eight two-handed carrying poses illustrate vessel transport by one Kohen at a time. For the Tamid and the ordinary offerings of an individual a single Kohen receives the blood in a Mizrak and walks it straight to the Mizbeach; passing it down a shurah (the full bowl forward, the empty one back, silver and gold in separate rows) was unique to the Korban Pesach. Tamid 3:4 refers only to bringing out the 93 vessels from Lishkas HaKeilim. The stations do not reenact the entire Pesach sequence.',
   },
   {
     id: 'avodah_kiyor', category: 'avodah', titleEn: 'Kiddush Yadayim VeRaglayim', titleHe: 'קידוש ידיים ורגליים',
@@ -1493,6 +1549,11 @@ const gYoma = sefer('Bavli Yoma', 'בבלי יומא')
 const gMenachos = sefer('Bavli Menachos', 'בבלי מנחות')
 const gZevachim = sefer('Bavli Zevachim', 'בבלי זבחים')
 const gSukkah = sefer('Bavli Sukkah', 'בבלי סוכה')
+const mNegaim = sefer('Mishnah Negaim', 'משנה נגעים')
+const mSotah = sefer('Mishnah Sotah', 'משנה סוטה')
+const gPesachim = sefer('Bavli Pesachim', 'בבלי פסחים')
+const mechusrei = sefer('Rambam, Hilchos Mechusrei Kapparah', 'רמב״ם הלכות מחוסרי כפרה')
+const maaseh = sefer('Rambam, Hilchos Ma’aseh HaKorbanos', 'רמב״ם הלכות מעשה הקרבנות')
 const habechirah = sefer('Rambam, Hilchos Beis HaBechirah', 'רמב״ם הלכות בית הבחירה')
 const temidin = sefer('Rambam, Hilchos Temidin UMusafin', 'רמב״ם הלכות תמידין ומוספין')
 const antiquities = sefer('Josephus, Antiquities', 'יוסף בן מתתיהו, קדמוניות היהודים')
@@ -1533,8 +1594,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     id: 'semichah_yisrael', category: 'avodah',
     title: ['Semichah · Israelite Entering for His Offering', 'סמיכה · כניסת ישראל לעזרת כהנים לצורך קרבנו'],
     summary: [
-      'Ezras Kohanim is closed to a Yisrael except at the moment his offering needs him: for Semichah, for Shechitah and for Tenufah. He leans both hands on the head of his animal, and the slaughter follows at once. Then he goes out to Ezras Yisrael. Only Kohanim stay in Beis HaMitbachayim.',
-      'עזרת כהנים סגורה לפני ישראל, אלא בשעת צורכיהם: לסמיכה, לשחיטה ולתנופה. הבעלים סומך שתי ידיו על ראש קרבנו, והשחיטה באה מיד אחר הסמיכה. אחר כך הוא יוצא לעזרת ישראל. בבית המטבחיים נשארים הכהנים בלבד.',
+      'Ezras Kohanim is closed to a Yisrael except at the moment his offering needs him: for Semichah, for Shechitah and for Tenufah. He leans both hands on the head of his animal, and the slaughter follows at once. Then he goes out to Ezras Yisrael. Only Kohanim stay in Beis HaMitbachayim. One who may not enter the Azarah at all stands outside, in the unsanctified Sha’ar Nikanor, and reaches his hands in: a Mechusar Kapparah, such as a healed Metzora on the eighth day, or a Tamei (after the fact).',
+      'עזרת כהנים סגורה לפני ישראל, אלא בשעת צורכיהם: לסמיכה, לשחיטה ולתנופה. הבעלים סומך שתי ידיו על ראש קרבנו, והשחיטה באה מיד אחר הסמיכה. אחר כך הוא יוצא לעזרת ישראל. בבית המטבחיים נשארים הכהנים בלבד. מי שאסור לו להיכנס לעזרה כלל עומד בחוץ בשער ניקנור שאינו מקודש ומושיט ידיו פנימה: מחוסר כפרה, כגון מצורע מטוהר ביום השמיני, או טמא בדיעבד.',
     ],
     passages: [
       vayikra('1:4', 'The owner leans his hand on the head of the Olah, and it is accepted for him as an atonement.',
@@ -1546,10 +1607,28 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       gMenachos('93a', 'The slaughter follows the Semichah at once, without delay.',
         'שחיטה באה תכף לסמיכה.'),
       mMenachos('5:6', 'The owner joins in the waving of the Tenufah.', 'הבעלים משתתף בתנופה.'),
+      mKeilim('1:9', 'The space between the Ulam and the altar is holier than Ezras Kohanim. A Yisrael who enters Ezras Kohanim for his offering does not go beyond the altar into it.',
+        'בין האולם ולמזבח מקודש מעזרת כהנים. ישראל הנכנס לעזרת כהנים לצורך קרבנו אינו עובר מן המזבח ולפנים אל בין האולם ולמזבח.'),
+      habechirah('7:20', 'Gives the same law: a Yisrael does not pass beyond the altar into the space between the Ulam and the altar.',
+        'ישראל אינו עובר מן המזבח ולפנים אל בין האולם ולמזבח.'),
+      mNegaim('14:8–9', 'On the eighth day the healed Metzora stands in Sha’ar Nikanor, which is not sanctified, and puts in his hands for Semichah, and later his right ear, thumb and great toe for the blood and the oil.',
+        'ביום השמיני המצורע המטוהר עומד בשער ניקנור, שאינו מקודש, ומכניס את ידיו לסמיכה, ואחר כך את אוזנו הימנית, בהונו ובוהן רגלו לדם ולשמן.'),
+      mSotah('1:5', 'The Sotah, and the Metzora, are made to stand in Sha’ar Nikanor.',
+        'את הסוטה ואת המצורע מעמידים בשער ניקנור.'),
+      gPesachim('85b', 'The gateway was not sanctified, because those who still lacked atonement stood there and put in their hands.',
+        'השער עצמו לא נתקדש, שהרי מחוסרי כפרה עומדים שם ומכניסים ידיהם.'),
+      gZevachim('32b–33a', 'Discusses the Mechusar Kapparah who stands outside and puts in his hands, since he may not enter the Azarah.',
+        'דנה במחוסר כפרה העומד בחוץ ומכניס ידיו, שהרי אינו נכנס לעזרה.'),
+      mechusrei('4:2', 'The Metzora stands in Sha’ar Nikanor and puts in his hands for Semichah, and the Kohen applies the blood and the oil to his ear, thumb and toe.',
+        'המצורע עומד בשער ניקנור ומכניס ידיו לסמיכה, והכהן נותן את הדם והשמן על אוזנו, בהונו ובוהן רגלו.'),
+      gZevachim('31b–32b', 'Discusses the Tamei, who may not enter. After the fact he slaughters from outside, since one can make a long knife and slaughter (efshar d’avid sakin aruchah v’shachit), or he puts his hands in for Semichah.',
+        'דנה בטמא שאינו נכנס. בדיעבד שוחט מבחוץ, שהרי אפשר דעביד סכין ארוכה ושחיט, או מכניס ידיו לסמיכה.'),
+      maaseh('3:11', 'The Tamei who is barred from entering the Azarah may, after the fact, slaughter from outside with a long knife, or put in his hands for Semichah, a partial entry.',
+        'טמא שאינו נכנס לעזרה שוחט בדיעבד מבחוץ בסכין ארוכה, או מכניס ידיו לסמיכה, ביאה במקצת.'),
     ],
     reconciliation: [
-      'The model shows one owner at the moment of Semichah, with a Kohen standing ready with a Mizrak. The others who bring offerings wait in Ezras Yisrael and are not drawn. His dress, his stance and the lamb are artistic.',
-      'הדגם מציג בעלים אחד ברגע הסמיכה, וכהן עומד מוכן עם מזרק. שאר המביאים קרבנות ממתינים בעזרת ישראל ואינם מוצגים. לבושו, עמידתו והכבש משוערים.',
+      'The model shows one owner at the moment of Semichah, with a Kohen standing ready with a Mizrak. The others who bring offerings wait in Ezras Yisrael and are not drawn. His dress, his stance and the lamb are artistic. A clean Yisrael does enter Ezras Kohanim for his offering; standing outside and reaching in is only for those who may not enter the Azarah at all: the Mechusar Kapparah (the Metzora of the eighth day at Sha’ar Nikanor) and the Tamei.',
+      'הדגם מציג בעלים אחד ברגע הסמיכה, וכהן עומד מוכן עם מזרק. שאר המביאים קרבנות ממתינים בעזרת ישראל ואינם מוצגים. לבושו, עמידתו והכבש משוערים. ישראל טהור נכנס לעזרת כהנים לצורך קרבנו. עמידה בחוץ והושטת ידיים פנימה היא רק למי שאסור לו להיכנס לעזרה כלל: מחוסר כפרה, הוא המצורע ביום השמיני בשער ניקנור, והטמא.',
     ],
     certainty: ['explicit', 'The Mishnah and the Rambam say when a Yisrael may enter Ezras Kohanim. His dress and posture are the artist’s.',
       'במשנה וברמב״ם מפורש מתי ישראל נכנס לעזרת כהנים. לבושו ועמידתו הם מעשה האמן.'],

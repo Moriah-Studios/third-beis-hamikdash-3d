@@ -1,4 +1,6 @@
 import type { Vec3 } from './dimensions'
+import type { Lang } from './i18n'
+import type { AmahStandardId } from './units'
 
 export type ShittahPresetId =
   | 'rambam_yechezkel'
@@ -25,6 +27,10 @@ export interface ShittahOptions {
   devirCeiling: 'amos_20' | 'amos_40'
   westernBuilding: 'binyan' | 'open_yard'
   ezrasNashim: 'omitted' | 'included'
+  amahStandard: AmahStandardId
+  vesselOrientation: 'rambam_mixed' | 'east_west' | 'north_south'
+  seferTorahPosition: 'inside_rmeir' | 'outside_ryehudah'
+  thirdTempleCheruvim: 'included' | 'omitted'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -42,6 +48,11 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   devirCeiling: 'amos_20',
   westernBuilding: 'binyan',
   ezrasNashim: 'omitted',
+  amahStandard: 'rav_chaim_naeh',
+  // The vessels are built this way: the branches of the Menorah from north to south, the length of the Shulchan from east to west.
+  vesselOrientation: 'rambam_mixed',
+  seferTorahPosition: 'inside_rmeir',
+  thirdTempleCheruvim: 'included',
 }
 
 interface PresetText {
@@ -194,7 +205,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
 ]
 
-interface ChoiceText {
+export interface ChoiceText {
   label: string
   description: string
   citation: string
@@ -204,12 +215,15 @@ interface ControlText {
   title: string
   optionA: ChoiceText
   optionB: ChoiceText
+  /** Only where three opinions are shown. */
+  optionC?: ChoiceText
 }
 
 export type ShittahControl = {
   [K in keyof ShittahOptions]: {
     key: K
-    values: readonly [ShittahOptions[K], ShittahOptions[K]]
+    /** The first is the default. `shittahChoices` gives the words of each, in the same order. */
+    values: readonly [ShittahOptions[K], ShittahOptions[K], ...ShittahOptions[K][]]
     focusAmos: { pos: Vec3; target: Vec3; fov?: number }
     en: ControlText
     he: ControlText
@@ -231,6 +245,18 @@ export function resolveShittahValue<K extends keyof ShittahOptions>(key: K, text
   if (direct !== undefined) return direct
   const aliases = SHITTAH_VALUE_ALIASES[key] as Readonly<Record<string, ShittahOptions[K]>> | undefined
   return aliases && Object.hasOwn(aliases, text) ? aliases[text] : undefined
+}
+
+/** The words for each of `control.values`, in the same order. */
+export function shittahChoices(control: ShittahControl, lang: Lang): readonly ChoiceText[] {
+  const { optionA, optionB, optionC } = control[lang]
+  return optionC ? [optionA, optionB, optionC] : [optionA, optionB]
+}
+
+/** The words for the reading of this control that `options` holds. */
+export function shittahChoice(control: ShittahControl, lang: Lang, options: Readonly<ShittahOptions>): ChoiceText {
+  const at = (control.values as readonly unknown[]).indexOf(options[control.key])
+  return shittahChoices(control, lang)[at] ?? control[lang].optionA
 }
 
 const choice = (label: string, description: string, citation: string): ChoiceText => ({ label, description, citation })
@@ -439,6 +465,64 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
         'חצר מוקפת חומה במזרח העזרה ובה ארבע לשכות בלא תקרה, גזוזטרה וחמש עשרה מעלות עגולות כחצי גורן העולות לשער המזרחי.',
         'משנה מדות ב, ה–ו · רמב״ם הלכות בית הבחירה ה, ז–ט · ליקוטי שיחות חלק יח',
       ),
+    },
+  },
+  {
+    key: 'amahStandard', values: ['rav_chaim_naeh', 'chazon_ish'],
+    focusAmos: { pos: [150, 74, 112], target: [-30, 18, 0], fov: 60 },
+    en: {
+      title: 'Length of the amah',
+      optionA: choice('Rav Chaim Naeh (48 cm)', 'An amah of 48 cm. The thickness of the walls, the height of the rooms and every vessel follow it.', 'Rav Chaim Naeh, Shiurei Torah'),
+      optionB: choice('Chazon Ish (57.6 cm)', 'An amah of 57.6 cm makes every measure of the Mikdash one fifth longer. The walls and the city of today, the scale figures and the height of your eyes stay in metres.', 'Chazon Ish, Shiurin shel Torah'),
+    },
+    he: {
+      title: 'שיעור האמה',
+      optionA: choice('שיעור רבי חיים נאה (48 ס״מ)', 'אמה בת 48 ס״מ. עובי הכתלים, גובה החללים וכל הכלים נמדדים לפיה.', 'הרב חיים נאה, שיעורי תורה'),
+      optionB: choice('שיעור חזון איש (57.6 ס״מ)', 'אמה בת 57.6 ס״מ מאריכה כל מידה במקדש בחמישית. הכתלים והעיר של ימינו, דמויות קנה המידה וגובה העיניים נשארים במטרים.', 'חזון איש, שיעורין של תורה'),
+    },
+  },
+  {
+    key: 'vesselOrientation', values: ['rambam_mixed', 'east_west', 'north_south'],
+    focusAmos: { pos: [-111.2, 15.6, 0], target: [-98, 9.6, 0], fov: 66 },
+    en: {
+      title: 'Direction of the Menorah and the Shulchan',
+      optionA: choice('Rambam · Menorah N–S, Shulchan E–W', 'The lamps face the width of the House, between north and south. The length of the Shulchan follows the length of the House.', 'Rambam, Hilchos Beis HaBechirah 3:12 · Menachos 98b'),
+      optionB: choice('Rabbi · East–West', 'Both stand along the length of the House. Rabbi learns the table from the Menorah, whose western lamp burns before Hashem.', 'Menachos 98b'),
+      optionC: choice('R’ Elazar b’R’ Shimon · North–South', 'Both stand across the width of the House, from north to south.', 'Menachos 98b–99a'),
+    },
+    he: {
+      title: 'כיוון המנורה והשולחן',
+      optionA: choice('רמב״ם · מנורה צפון ודרום, שולחן מזרח ומערב', 'נרות המנורה כנגד רוחב הבית, בין הצפון ובין הדרום. אורך השולחן לאורך הבית.', 'רמב״ם הלכות בית הבחירה ג, יב · בבלי מנחות צח ע״ב'),
+      optionB: choice('רבי · מזרח ומערב', 'שניהם עומדים לאורך הבית. רבי למד את השולחן מן המנורה, שנר מערבי שלה לפני ה׳.', 'בבלי מנחות צח ע״ב'),
+      optionC: choice('רבי אלעזר ברבי שמעון · צפון ודרום', 'שניהם עומדים לרוחב הבית, מצפון לדרום.', 'בבלי מנחות צח ע״ב–צט ע״א'),
+    },
+  },
+  {
+    key: 'seferTorahPosition', values: ['inside_rmeir', 'outside_ryehudah'],
+    focusAmos: { pos: [-119.7, 11.9, 1.9], target: [-123.1, 10, 0], fov: 44 },
+    en: {
+      title: 'Place of the Sefer Torah by the Aron',
+      optionA: choice('Rabbi Meir · Inside Aron (6-tefach amah)', 'The Aron is measured in amos of six handbreadths, which leaves room for the Sefer Torah inside, beside the Luchos.', 'Bava Basra 14a · Keilim 17:9–10'),
+      optionB: choice('Rabbi Yehudah · External Shelf (5-tefach amah)', 'Vessels are measured in amos of five handbreadths, so the Luchos fill the Aron. The Sefer Torah lies on a ledge that projects from it. The model adds the ledge and keeps the Aron at its drawn size. The side and the form of the ledge are reconstructed.', 'Bava Basra 14a–b · Keilim 17:10 · Devarim 31:26'),
+    },
+    he: {
+      title: 'מקום ספר התורה אצל הארון',
+      optionA: choice('רבי מאיר · בתוך הארון (אמה בת שישה טפחים)', 'הארון נמדד באמה בת שישה טפחים, ונשאר בו מקום לספר התורה בצד הלוחות.', 'בבלי בבא בתרא יד ע״א · משנה כלים יז, ט–י'),
+      optionB: choice('רבי יהודה · על מדף מבחוץ (אמה בת חמישה טפחים)', 'הכלים נמדדים באמה בת חמישה טפחים, והלוחות ממלאים את הארון. ספר התורה מונח על דף היוצא ממנו. בדגם נוסף המדף, והארון נשאר במידתו. צד המדף וצורתו הם שחזור.', 'בבלי בבא בתרא יד ע״א–ע״ב · משנה כלים יז, י · דברים לא, כו'),
+    },
+  },
+  {
+    key: 'thirdTempleCheruvim', values: ['included', 'omitted'],
+    focusAmos: { pos: [-115.4, 13.4, 0.6], target: [-126, 14.2, 0], fov: 72 },
+    en: {
+      title: 'Standing Keruvim in the Kodesh HaKodashim',
+      optionA: choice('Included (Solomon Precedent)', 'Two Keruvim of olive wood cased in gold, ten amos high, stand over the Aron as Shlomo made them. Yechezkel does not mention them for the future House.', 'Melachim I 6:23–28'),
+      optionB: choice('Omitted (Yechezkel Wall Carvings Only)', 'Yechezkel describes only the Keruvim and palms carved on the walls. Those on the Kapores stay in their place.', 'Yechezkel 41:18–20'),
+    },
+    he: {
+      title: 'הכרובים העומדים בקודש הקודשים',
+      optionA: choice('כלולים (כבית ראשון)', 'שני כרובי עצי שמן מצופים זהב, גובהם עשר אמות, עומדים מעל הארון כמעשה שלמה. יחזקאל אינו מזכיר אותם בבית העתיד.', 'מלכים א׳ ו, כג–כח'),
+      optionB: choice('ללא כרובים עומדים (כיחזקאל מ״א)', 'יחזקאל מתאר רק את הכרובים והתמרים החקוקים בכתלים. הכרובים שעל הכפורת נשארים במקומם.', 'יחזקאל מא, יח–כ'),
     },
   },
 ]

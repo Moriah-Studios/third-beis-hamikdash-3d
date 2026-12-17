@@ -279,7 +279,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 14, 'Expected 14 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 18, 'Expected 18 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -290,6 +290,26 @@ async function main() {
     }
     checkAllHeFields(shittosMod.SHITTAH_PRESETS, 'SHITTAH_PRESETS');
     checkAllHeFields(shittosMod.SHITTAH_CONTROLS, 'SHITTAH_CONTROLS');
+    const { SHITTAH_CONTROLS, SHITTAH_PRESETS, DEFAULT_SHITTAH, shittahChoice, shittahChoices } = shittosMod;
+    for (const control of SHITTAH_CONTROLS) {
+      const { key, values } = control;
+      assert.ok(values.length >= 2, `${key}: a control needs two or more options`);
+      assert.equal(new Set(values).size, values.length, `${key}: repeated option`);
+      assert.equal(values[0], DEFAULT_SHITTAH[key], `${key}: the first option must be the default`);
+      for (const lang of ['en', 'he']) {
+        const choices = shittahChoices(control, lang);
+        assert.equal(choices.length, values.length, `${key}: ${lang} needs one text for each option`);
+        for (const { label, description, citation } of choices) {
+          assert.ok(label.trim() && description.trim() && citation.trim(), `${key}: ${lang} has an empty label, description or citation`);
+          if (lang === 'he') assert.ok(!/[A-Za-z]/.test(label + description + citation), `${key}: Latin letters in Hebrew`);
+        }
+        values.forEach((value, i) => assert.equal(shittahChoice(control, lang, { ...DEFAULT_SHITTAH, [key]: value }), choices[i], `${key}: wrong ${lang} text for ${value}`));
+      }
+      for (const { id, options } of SHITTAH_PRESETS) assert.ok(values.includes(options[key]), `${id}: unknown value for ${key}`);
+    }
+    assert.equal(SHITTAH_CONTROLS.find(({ key }) => key === 'vesselOrientation').values.length, 3, 'vesselOrientation must have three options');
+    const { AMAH_STANDARDS } = await vite.ssrLoadModule('/src/data/units.ts');
+    assert.deepEqual([...SHITTAH_CONTROLS.find(({ key }) => key === 'amahStandard').values], Object.keys(AMAH_STANDARDS), 'amahStandard must offer every standard');
 
     console.log('5/5 Verifying stories, commentaries, playthroughs, events & UI Hebrew strings...');
     const validCues = new Set([

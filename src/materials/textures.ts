@@ -63,7 +63,7 @@ export function anisotropyFor(
   quality: MaterialQuality | undefined,
   maxAnisotropy: number,
 ): { color: number; orm: number } {
-  const colorCap = quality === 'low' ? 4 : quality === 'ultra' ? 16 : 8;
+  const colorCap = quality === 'high' || quality === 'ultra' ? 16 : 8;
   return {
     color: Math.min(colorCap, maxAnisotropy),
     orm: Math.min(4, maxAnisotropy),

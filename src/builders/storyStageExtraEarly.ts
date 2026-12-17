@@ -1,7 +1,7 @@
 /** Live early-era story cast. Coordinates on the site are in amos, articulated props in metres. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AMAH } from '../data/dimensions';
+import { AMAH, ARON } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import type { BilingualText } from '../data/playthroughs';
 import { getSharedHumanAssetBank, type DetailedHumanRig, type HumanAssetBank } from './humanFigures';
@@ -38,7 +38,10 @@ const kohanim = ezra.levels.kohanim + 0.04;
 const yisrael = ezra.levels.yisrael + 0.04;
 const stoneFloor = ezra.levels.ulam + 0.08;
 const [mx] = mishkan.altar;
-const [kx] = mishkan.kiyor;
+// The Kiyor stands south of the axis (Rashi to Shemos 30:18), so the men who wash at it stand there too.
+const [kx, , kz] = mishkan.kiyor;
+/** Half the space between the poles of the Aron, in metres. */
+const aronPoleX = Math.abs(ARON.poles[0].position[2]) * AMAH;
 const [ax] = first.altar;
 const [sx] = ERA_LAYOUT.sacredPoint;
 const east = Math.PI / 2;
@@ -265,17 +268,17 @@ function eighthDay(s: Stage, id: string) {
   const door = mishkan.tent.x1;
   if (id === 'eighth_avodah') {
     s.replaceFixed('Mishkan', 'wash-east', 'ramp-0', 'ramp-1');
-    const a = s.actor('kohen_gadol_zahav', kx + 3.22, sand, 0, kx, 0, 'idle', aharon);
-    s.actor('pilgrim_biblical', kx + 5.7, sand, -2.3, kx + 3, 0, 'speak_joy', moshe);
+    const a = s.actor('kohen_gadol_zahav', kx + 3.22, sand, kz, kx, kz, 'idle', aharon);
+    s.actor('pilgrim_biblical', kx + 5.7, sand, kz - 2.3, kx + 3, kz, 'speak_joy', moshe);
     const bowl = buildSilverBasinKafProp(s, true);
     const drops = s.instances(s.own(new THREE.SphereGeometry(0.022, 7, 5)), s.m.waterSpark, 14);
-    s.put(drops, kx + 1.67 * 1.2, sand + 1.42 * 1.2, 0);
+    s.put(drops, kx + 1.67 * 1.2, sand + 1.42 * 1.2, kz);
     const matrix = new THREE.Matrix4();
     s.frames.push((t, time) => {
       const walk = smoothstep(time, 2.2, 8.4);
       const climb = smoothstep(time, 8.4, 12.2);
-      // Approach the toe from the south, clear of the bank's western cheek.
-      const z = 11.9 * Math.min(1, walk * 1.34) - 8.9 * climb;
+      // Leave the Kiyor, and approach the toe from the south, clear of the bank's western cheek.
+      const z = lerp(kz, 11.9, Math.min(1, walk * 1.34)) - 8.9 * climb;
       const x = lerp(kx + 3.22, mx + 0.8, walk);
       // Match bronzeAltar's central strip, including its small sand ripples.
       const h = (11.5 - z) / 3;
@@ -688,7 +691,7 @@ function carryAron(s: Stage, descending: boolean) {
     buildCloudGlow(s, [sx, devir + 2.5, 0], [1.62, 1.35, 1.62], 0xffc153, 0.045);
   }
 
-  // buildStoryAron's poles run along local Z at x=±0.46, y=1.12 metres.
+  // buildStoryAron's poles run along local Z at x=±aronPoleX (1.32 amos from the middle, as ARON.poles), y=1.12 metres.
   const load = s.put(new THREE.Group(), sx, devir, 0);
   const aron = s.host.buildStoryAron();
   aron.position.y = -1.12;
@@ -710,7 +713,7 @@ function carryAron(s: Stage, descending: boolean) {
     for (const { direction, side, rig, arm, forearm, palm, pos } of bearers) {
       const x = center + direction * 2.5 * tread;
       const floor = descending ? stepTop(stepAt(x)) : devir;
-      rig.root.position.set(x * AMAH, floor * AMAH, side * (0.46 + Math.abs(arm.position.x)));
+      rig.root.position.set(x * AMAH, floor * AMAH, side * (aronPoleX + Math.abs(arm.position.x)));
       // Crouch until the bottom (0.33 m below the poles) touches the stone.
       const crouch = 0.33 + AMAH * 3 / 24 - arm.position.y - forearm.position.y + 0.317;
       rig.torso.position.y = lerp(crouch, 0.82, lift);

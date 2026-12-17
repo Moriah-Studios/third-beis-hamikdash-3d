@@ -1,6 +1,6 @@
 # Torah sources for the Third Beis HaMikdash
 
-[Explore the model](https://mikdash.farbreng.org/) · [README](../README.md) · [Plan and sections](TORAH_SPEC.md) · [Explorer data](../src/data/sources.ts)
+[Explore the model](https://mikdash.app/) · [README](../README.md) · [Plan and sections](TORAH_SPEC.md) · [Explorer data](../src/data/sources.ts)
 
 Follow the approach through the gates, then compare the fittings, clothes and actions at each station. Each citation explains what the passage contributes. Links open at the first verse, mishnah, halachah or folio named. The link for Rambam’s Menorah drawing leads to a discussion of his reading.
 
@@ -36,7 +36,7 @@ Follow the approach through the gates, then compare the fittings, clothes and ac
 
 **[Everyday life on Har HaBayis](#everyday)** · 10 entries
 
-[The way round and the mourners](#har_hakafah_pilgrims) · [The Great Sanhedrin](#har_sanhedrin_71) · [The courts of 23](#har_courts_23) · [The thirteen Shofaros](#har_thirteen_shofaros) · [The Wood Chamber](#har_wood_chamber) · [The Nazirite Chamber](#har_nazir_chamber) · [The Metzora at Nikanor Gate](#har_metzora_nikanor) · [Individual offerings and the Sotah](#har_sotah_kinnim) · [Torah in the porticoes](#har_torah_porticoes) · [The watch of 24 posts](#har_watch_24_posts)
+[The way round and the mourners](#har_hakafah_pilgrims) · [The Great Sanhedrin](#har_sanhedrin_71) · [The courts of 23](#har_courts_23) · [The thirteen Shofaros](#har_thirteen_shofaros) · [The Wood Chamber](#har_wood_chamber) · [The Nazirite Chamber](#har_nazir_chamber) · [Semichah of a Yisrael](#semichah_yisrael) · [The Metzora at Nikanor Gate](#har_metzora_nikanor) · [Individual offerings and the Sotah](#har_sotah_kinnim) · [Torah in the porticoes](#har_torah_porticoes) · [The watch of 24 posts](#har_watch_24_posts)
 
 [Film chapter references](#film)
 
@@ -804,6 +804,7 @@ North of the altar, four rows of six floor rings precede eight marble tables and
 - Mishnah Middos 3:5 — Describes rings, posts, cedar caps, iron hooks and marble tables.
 - Mishnah Tamid 3:5 — Places these fittings in the daily offering narrative.
 - Rambam, Hilchos Beis HaBechirah 5:13–14 — Sets out the northern service spaces and eight tables.
+- Mishnah Tamid 4:1 — For the daily lamb one Kohen receives the blood in a Mizrak and goes straight to the altar corners. No row of Kohanim hands the bowls on.
 
 | Detail | Text and application |
 |---|---|
@@ -811,7 +812,7 @@ North of the altar, four rows of six floor rings precede eight marble tables and
 | **Eight Nanasim and Ankalios**<br>Model posts 4 amos · 1.92 m high | Mishnah Tamid 3:5 — Describes short posts capped with cedar and three levels of hooks. |
 | **Eight rinsing tables**<br>Each model table 2 × 1½ × 1½ amos · 0.96 × 0.72 × 0.72 m | Mishnah Shekalim 6:4 — Counts eight marble tables for washing in this area. |
 
-**Reading used here.** The spacing, orientation, bronze ring finish and separate lines of tables and posts fit this court.
+**Reading used here.** The spacing, orientation, bronze ring finish and separate lines of tables and posts fit this court. The shuros of Kohanim who pass bowls from hand to hand were only for the Korban Pesach, so the Tamid and the ordinary offerings here show one Kohen who carries his Mizrak himself.
 
 <a id="ulam_tables"></a>
 
@@ -834,7 +835,7 @@ The incoming bread has a marble table and the outgoing bread a gold one, preserv
 
 Four cedar shelves hold 88 pieces. Two silver bowls, a smaller gold bowl and two gold scoops on the silver ramp table complete the display of 93.
 
-- Mishnah Tamid 3:4 — Counts ninety-three gold and silver vessels brought out of the chamber.
+- Mishnah Tamid 3:4 — Counts ninety-three gold and silver vessels brought out of Lishkas HaKeilim. It speaks only of fetching the vessels, and does not describe a row that passes bowls.
 - Rambam, Hilchos Beis HaBechirah 1:18–19 — Discusses metals used for service vessels and upgrading them to gold.
 
 | Detail | Text and application |
@@ -843,7 +844,7 @@ Four cedar shelves hold 88 pieces. Two silver bowls, a smaller gold bowl and two
 | **Machtos and cups** | Mishnah Tamid 5:4–5 — Distinguishes the incense implements and the silver and gold coal pans. The shelf assortment is illustrative. |
 | **Magrefah and music** | Mishnah Tamid 5:6 — Describes a signal between the porch and altar.<br>Rambam, Hilchos Klei HaMikdash 3:4 — Lists instruments including kinor, nevel and trumpets. The instruments and shofaros are outside the displayed count. |
 
-**Reading used here.** The 88 + 5 allocation, shelf location, vessel types and proportions are a display convention. Handheld props illustrate other moments.
+**Reading used here.** The 88 + 5 allocation, shelf location, vessel types and proportions are a display convention. Handheld props illustrate other moments. Tamid 3:4 refers only to bringing out the vessels; the passing of bowls along a shurah is not part of it.
 
 <a id="magrefah"></a>
 
@@ -1062,8 +1063,10 @@ Three priests tend the wood and embers with billets and a rake. The largest fire
 - Mishnah Tamid 2:1–5 — Describes raking ashes, preparing wood and arranging the fires.
 - Bavli Yoma 45a — Records differing counts of daily arrangements.
 - Rambam, Hilchos Temidin UMusafin 2:1–9 — Gives three daily arrangements and leaves the third location open.
+- Mishnah Tamid 4:1 — One Kohen receives the blood of the daily lamb in a Mizrak and dashes it at the corners of the altar.
+- Rambam, Hilchos Temidin UMusafin 1:9, 6:4 — Rules the same for the morning and the afternoon Tamid: one Kohen receives the blood and brings it to the altar himself.
 
-**Reading used here.** Fire sizes, the northwest position, moving sparks, colours and the three simultaneous work poses belong to the film.
+**Reading used here.** Fire sizes, the northwest position, moving sparks, colours and the three simultaneous work poses belong to the film. For the Tamid a single Kohen walks the blood to the altar; the row of Kohanim who pass bowls is only for the Korban Pesach.
 
 <a id="avodah_ramp"></a>
 
@@ -1081,13 +1084,18 @@ Four priests face uphill on the southern incline. Two carry gold bowls and two h
 
 ### Carrying the Mizrak · הולכת המזרק
 
-Pairs of Kohanim carry bowls at the northern tables, inside the north gate, in the court and beside the ramp tables.
+Pairs of Kohanim carry bowls at the northern tables, inside the north gate, in the court and beside the ramp tables. Each Kohen carries his own Mizrak. The shuros that passed bowls from hand to hand were only for the Korban Pesach.
 
 - Shmos 27:3 — Includes basins in the altar equipment.
-- Mishnah Pesachim 5:5–6 — Describes priests receiving and passing bowls of gold or silver in the Pesach service.
+- Mishnah Pesachim 5:5–6 — Describes rows of Kohanim in the Pesach service, in separate rows of silver and gold, who receive the full bowl and hand back the empty one.
 - Rambam, Hilchos Beis HaBechirah 1:19 — Discusses provision of gold bowls.
+- Bavli Pesachim 64a–64b — Discusses the Pesach service in which the bowls pass along the rows.
+- Bavli Zevachim 14b — Mentions the bowl that is passed from Kohen to Kohen in the Pesach service (nayid purta).
+- Rambam, Hilchos Korban Pesach 1:13–14 — Describes the rows of Kohanim who receive the full bowl and hand back the empty one, in the Pesach service.
+- Mishnah Tamid 4:1 — In the daily Tamid one Kohen receives the blood in a Mizrak and walks it to the altar.
+- Rambam, Hilchos Temidin UMusafin 1:9, 6:4 — The same law for the daily offerings: the Kohen who receives the blood brings it to the altar himself.
 
-**Reading used here.** The eight two-handed carrying poses illustrate vessel transport. The stations do not reenact the entire Pesach sequence.
+**Reading used here.** The eight two-handed carrying poses illustrate vessel transport by one Kohen at a time. For the Tamid and the ordinary offerings of an individual a single Kohen receives the blood in a Mizrak and walks it straight to the Mizbeach; passing it down a shurah (the full bowl forward, the empty one back, silver and gold in separate rows) was unique to the Korban Pesach. Tamid 3:4 refers only to bringing out the 93 vessels from Lishkas HaKeilim. The stations do not reenact the entire Pesach sequence.
 
 <a id="avodah_kiyor"></a>
 
@@ -1227,6 +1235,22 @@ Upon completing their vow, Nazirites gathered in Lishkas HaNezirim, cooked their
 
 **Reading used here.** These sources do not say what the pot was made of. Its bronze, its shape, its chain and its beam are artistic choices.
 
+<a id="semichah_yisrael"></a>
+
+### Semichah · Israelite Entering for His Offering · סמיכה · כניסת ישראל לעזרת כהנים לצורך קרבנו
+
+Ezras Kohanim is closed to a Yisrael except at the moment his offering needs him: for Semichah, for Shechitah and for Tenufah. He leans both hands on the head of his animal, and the slaughter follows at once. Then he goes out to Ezras Yisrael. Only Kohanim stay in Beis HaMitbachayim. One who may not enter the Azarah at all stands outside, in the unsanctified Sha’ar Nikanor, and reaches his hands in: a Mechusar Kapparah, such as a healed Metzora on the eighth day, or a Tamei (after the fact).
+
+- Vayikra 1:4 — The owner leans his hand on the head of the Olah, and it is accepted for him as an atonement.
+- Mishnah Keilim 1:8 — Ezras Kohanim is holier than Ezras Yisrael, because Israelites do not enter it except when they need to: for Semichah, for Shechitah and for Tenufah.
+- Rambam, Hilchos Beis HaBechirah 7:19 — Gives the same law: a Yisrael may enter Ezras Kohanim only when his offering requires it.
+- Mishnah Keilim 1:9 — The space between the Ulam and the altar is holier than Ezras Kohanim. A Yisrael who enters Ezras Kohanim for his offering does not go beyond the altar into it.
+- Rambam, Hilchos Beis HaBechirah 7:20 — Gives the same law: a Yisrael does not pass beyond the altar into the space between the Ulam and the altar.
+- Mishnah Negaim 14:8–9; Mishnah Sotah 1:5; Bavli Pesachim 85b; Bavli Zevachim 32b–33a; Rambam, Hilchos Mechusrei Kapparah 4:2 — The healed Metzora of the eighth day, who lacks atonement, stands in Sha’ar Nikanor, which is not sanctified, and puts in his hands for Semichah, and later his right ear, thumb and great toe for the blood and the oil.
+- Bavli Zevachim 31b–32b; Rambam, Hilchos Ma’aseh HaKorbanos 3:11 — The Tamei may not enter. After the fact he slaughters from outside with a long knife (efshar d’avid sakin aruchah v’shachit), or puts his hands in for Semichah.
+
+**Reading used here.** The model shows one owner at the moment of Semichah, with a Kohen standing ready with a Mizrak. The others who bring offerings wait in Ezras Yisrael and are not drawn. His dress, his stance and the lamb are artistic. A clean Yisrael does enter Ezras Kohanim for his offering; standing outside and reaching in is only for those who may not enter the Azarah at all: the Mechusar Kapparah (the Metzora of the eighth day at Sha’ar Nikanor) and the Tamei.
+
 <a id="har_metzora_nikanor"></a>
 
 ### Purification of the Metzora at Nikanor Gate · טהרת המצורע בשער ניקנור
@@ -1239,6 +1263,8 @@ On the eighth day of purification, a healed Metzora stood outside the threshold 
 - Vayikra 14:14–18 — The Asham blood, and then oil from the Kohen’s left palm (14:15), upon the right ear, thumb, and great toe.
 
 **Reading used here.** One round shows the order of the places: from the left palm of the Kohen to the ear, the thumb and the great toe. It stands for both the blood and the oil. In the Mishkan and Shiloh the rite is at the gate of the court.
+
+**Standing outside is for those barred from the Azarah.** A clean Yisrael does enter Ezras Kohanim for his own offering (see [Semichah](#semichah_yisrael)). Standing outside and reaching in applies only to those who may not enter the Azarah at all: the Mechusar Kapparah, such as this Metzora on the eighth day in unsanctified Sha’ar Nikanor (Mishnah Negaim 14:8–9; Mishnah Sotah 1:5; Bavli Pesachim 85b; Bavli Zevachim 32b–33a; Rambam, Hilchos Mechusrei Kapparah 4:2), and the Tamei (Bavli Zevachim 31b–32b; Rambam, Hilchos Ma’aseh HaKorbanos 3:11), who after the fact slaughters from outside with a long knife or puts his hands in for Semichah.
 
 <a id="har_sotah_kinnim"></a>
 
@@ -1291,21 +1317,21 @@ Each time opens the viewer at the chapter’s first frame. The source line cover
 
 | Seconds | Chapter | Lower-third references |
 |---:|---|---|
-| [0](https://mikdash.farbreng.org/?t=0&autoplay=0) | Dawn over the Mount of Olives | Yechezkel 43:1–5, 45:2 · Middos 2:1 · Beis HaBechirah 5:1 |
-| [8](https://mikdash.farbreng.org/?t=8&autoplay=0) | The Eastern Gate | Yechezkel 40:5–16, 22, 44:1–3 · Middos 2:3 · Yoma 38a |
-| [15](https://mikdash.farbreng.org/?t=15&autoplay=0) | The Outer Court | Yechezkel 40:17–19, 23, 27, 46:21–24 · Radak on 40:17 |
-| [18](https://mikdash.farbreng.org/?t=18&autoplay=0) | The Inner Court | Yechezkel 40:28–37, 44–47 · Middos 2:6 · Tamid 7:3 |
-| [23](https://mikdash.farbreng.org/?t=23&autoplay=0) | Fire and ascent | Yechezkel 43:13–17 · Middos 3:1–4 · Tamid 2:1–5 · Avos 5:5 |
-| [32](https://mikdash.farbreng.org/?t=32&autoplay=0) | Water and service | Shmos 30:18–21, 38:8 · Middos 3:6 · Yoma 37a · Zevachim 19b |
-| [34.7](https://mikdash.farbreng.org/?t=34.7&autoplay=0) | The northern service area | Middos 3:5 · Tamid 3:5 · Shekalim 6:4 · Beis HaBechirah 5:14 |
-| [39](https://mikdash.farbreng.org/?t=39&autoplay=0) | The entrance hall | Yechezkel 40:48–49 · Melachim I 7:15–22 · Middos 3:6–8 · Tamid 7:2 |
-| [45](https://mikdash.farbreng.org/?t=45&autoplay=0) | The Holy Place | Yechezkel 41:1–2, 16–25 · Melachim I 6:4, 29–35 · Middos 4:1 |
-| [50.8](https://mikdash.farbreng.org/?t=50.8&autoplay=0) | The golden lampstand | Shmos 25:31–40 · Menachos 28b–29a · Tamid 3:9 · Beis HaBechirah 3:1–12 |
-| [55.7](https://mikdash.farbreng.org/?t=55.7&autoplay=0) | Incense in the Holy Place | Shmos 28:2–39, 30:1–10 · Tamid 6:2–3 · Klei HaMikdash 8:1–3 |
-| [60.8](https://mikdash.farbreng.org/?t=60.8&autoplay=0) | The table of showbread | Shmos 25:23–30 · Vayikra 24:5–9 · Menachos 11:5–7 |
-| [63.4](https://mikdash.farbreng.org/?t=63.4&autoplay=0) | Beyond the curtain | Yechezkel 41:3–4 · Shmos 25:10–22 · Melachim I 6:20–28 · Yoma 53b |
-| [70.2](https://mikdash.farbreng.org/?t=70.2&autoplay=0) | Through the doors | Yechezkel 41:23–26 · Melachim I 6:31–35 · Middos 4:1 |
-| [73.4](https://mikdash.farbreng.org/?t=73.4&autoplay=0) | Water from the threshold | Yechezkel 47:1–12 · Yoma 77b–78a · Middos 2:6 |
-| [85.5](https://mikdash.farbreng.org/?t=85.5&autoplay=0) | The House at twilight | Yechezkel 43:10–12, 45:2 · Middos 4:6–7 · Sukkah 51b |
+| [0](https://mikdash.app/?t=0&autoplay=0) | Dawn over the Mount of Olives | Yechezkel 43:1–5, 45:2 · Middos 2:1 · Beis HaBechirah 5:1 |
+| [8](https://mikdash.app/?t=8&autoplay=0) | The Eastern Gate | Yechezkel 40:5–16, 22, 44:1–3 · Middos 2:3 · Yoma 38a |
+| [15](https://mikdash.app/?t=15&autoplay=0) | The Outer Court | Yechezkel 40:17–19, 23, 27, 46:21–24 · Radak on 40:17 |
+| [18](https://mikdash.app/?t=18&autoplay=0) | The Inner Court | Yechezkel 40:28–37, 44–47 · Middos 2:6 · Tamid 7:3 |
+| [23](https://mikdash.app/?t=23&autoplay=0) | Fire and ascent | Yechezkel 43:13–17 · Middos 3:1–4 · Tamid 2:1–5 · Avos 5:5 |
+| [32](https://mikdash.app/?t=32&autoplay=0) | Water and service | Shmos 30:18–21, 38:8 · Middos 3:6 · Yoma 37a · Zevachim 19b |
+| [34.7](https://mikdash.app/?t=34.7&autoplay=0) | The northern service area | Middos 3:5 · Tamid 3:5 · Shekalim 6:4 · Beis HaBechirah 5:14 |
+| [39](https://mikdash.app/?t=39&autoplay=0) | The entrance hall | Yechezkel 40:48–49 · Melachim I 7:15–22 · Middos 3:6–8 · Tamid 7:2 |
+| [45](https://mikdash.app/?t=45&autoplay=0) | The Holy Place | Yechezkel 41:1–2, 16–25 · Melachim I 6:4, 29–35 · Middos 4:1 |
+| [50.8](https://mikdash.app/?t=50.8&autoplay=0) | The golden lampstand | Shmos 25:31–40 · Menachos 28b–29a · Tamid 3:9 · Beis HaBechirah 3:1–12 |
+| [55.7](https://mikdash.app/?t=55.7&autoplay=0) | Incense in the Holy Place | Shmos 28:2–39, 30:1–10 · Tamid 6:2–3 · Klei HaMikdash 8:1–3 |
+| [60.8](https://mikdash.app/?t=60.8&autoplay=0) | The table of showbread | Shmos 25:23–30 · Vayikra 24:5–9 · Menachos 11:5–7 |
+| [63.4](https://mikdash.app/?t=63.4&autoplay=0) | Beyond the curtain | Yechezkel 41:3–4 · Shmos 25:10–22 · Melachim I 6:20–28 · Yoma 53b |
+| [70.2](https://mikdash.app/?t=70.2&autoplay=0) | Through the doors | Yechezkel 41:23–26 · Melachim I 6:31–35 · Middos 4:1 |
+| [73.4](https://mikdash.app/?t=73.4&autoplay=0) | Water from the threshold | Yechezkel 47:1–12 · Yoma 77b–78a · Middos 2:6 |
+| [85.5](https://mikdash.app/?t=85.5&autoplay=0) | The House at twilight | Yechezkel 43:10–12, 45:2 · Middos 4:6–7 · Sukkah 51b |
 
 [Back to the index](#find-a-detail)

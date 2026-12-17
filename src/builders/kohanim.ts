@@ -5259,7 +5259,11 @@ export function plainHead(look: PlainHead): THREE.BufferGeometry[] {
   }, { outward: v3(0, -0.4, 1) });
   const neck = new Sculpt();
   neck.tint = skin;
-  neck.tube([v3(0, -0.165, -0.03), v3(0, -0.12, -0.026), v3(0, -0.06, -0.022)], () => 0.054, 12);
+  // Wider than deep like the hero neck (0.054 m across, 0.045 m front to back). Its rear edge sits 12 mm inside the robe collar
+  // (torsoBack −0.067 m at y 1.478) and then leans forward under the skull (headBack −0.044 m at its base), so no bump shows on the nape.
+  // The path is in the frame of the head, whose origin is 1.6 m up.
+  neck.tube(spline([v3(0, -0.165, -0.013), v3(0, -0.124, -0.009), v3(0, -0.108, -0.004), v3(0, -0.09, 0.001), v3(0, -0.06, 0.004)], 9),
+    (_t, a) => 1 / Math.hypot(Math.cos(a) / 0.054, Math.sin(a) / 0.045), 12);
   const turban = new Sculpt();
   wrapTurban(turban, { migbaas: MIGBAAS, levi: LEVI_TURBAN, mitznefes: MITZNEFES }[look.turban], PLAIN, look.accent, look.cloth);
   return [head, rest.build(), neck.build(), turban.build()];
@@ -5650,16 +5654,17 @@ function animate(f: Figure, t: number): void {
       m.side = -0.02 * gaze(t, 9.3, p + 5);
       break;
     case 'carrying_mizrak': {
-      // He stirs the blood with a turn of the bowl, so that it does not set.
+      // One Kohen carries his own Mizrak steadily, and stirs the blood with a small turn of the bowl, so that it does not set.
+      // He does not turn from side to side to hand it on: the row that passed the bowls was only for the Korban Pesach (Pesachim 5:5-6).
       const stir = gesture(t, 9.4, p, 0.62);
-      const pass = gaze(t, 7.1, p);
+      const steady = 0.012 * gaze(t, 7.1, p);
       m.armsX += -0.03 - 0.1 * stir + 0.045 * stir * Math.cos(t * 4.4);
-      m.armsY = 0.075 * stir * Math.sin(t * 4.4) - 0.1 * pass;
+      m.armsY = 0.075 * stir * Math.sin(t * 4.4);
       m.armsZ = 0.085 * stir * Math.sin(t * 4.4 + 0.7);
-      m.twist = 0.26 * pass;
+      m.twist = 0.02 * gaze(t, 7.1, p);
       m.bow = 0.02 + 0.06 * stir;
-      m.yaw = m.yaw * 0.5 + 0.2 * pass;
-      m.tilt = 0.018 * gaze(t - 0.3, 7.1, p);
+      m.yaw = m.yaw * 0.5 + 0.03 * gaze(t, 7.1, p);
+      m.tilt = steady;
       break;
     }
     case 'levite_harp': {

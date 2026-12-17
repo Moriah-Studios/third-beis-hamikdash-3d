@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -228,6 +229,17 @@ patchChunk('normal_fragment_maps', 'mapN.xy *= normalScale;', `mapN.xy *= normal
   #ifdef STANDARD
     if ( metalnessFactor > 0.5 ) mapN.xy += tbSheet( vNormalMapUv );
   #endif`);
+
+// Three already filters the geometric normal. Add bounded slope variance from
+// the normal map alone so a smooth face keeps its original specular highlight.
+patchChunk('lights_physical_fragment', 'material.roughness = max( roughnessFactor, 0.045 );', `
+  #ifdef USE_NORMALMAP
+    vec3 tbSlope = normal - nonPerturbedNormal;
+    vec3 tbDx = dFdx( tbSlope ), tbDy = dFdy( tbSlope );
+    float tbVariance = 0.18 * ( dot( tbDx, tbDx ) + dot( tbDy, tbDy ) );
+    roughnessFactor = sqrt( roughnessFactor * roughnessFactor + min( 2.0 * tbVariance, 0.12 ) );
+  #endif
+  material.roughness = max( roughnessFactor, 0.045 );`);
 
 /**
  * Multisampling shades the centre of a pixel even when a thin triangle covers only
@@ -1936,8 +1948,8 @@ interface Quality {
 }
 
 const QUALITY: Record<QualityPreset, Quality> = {
-  low: { pixelRatio: 1, shadowMap: 1024, bloom: false, contactSamples: 0, detailScale: 2.5, coarseTerrain: true },
-  medium: { pixelRatio: 1.25, shadowMap: 2048, bloom: true, contactSamples: 0, detailScale: 1.5, coarseTerrain: false },
+  low: { pixelRatio: 1.25, shadowMap: 1024, bloom: false, contactSamples: 0, detailScale: 2.5, coarseTerrain: true },
+  medium: { pixelRatio: 1.5, shadowMap: 2048, bloom: true, contactSamples: 0, detailScale: 1.5, coarseTerrain: false },
   high: { pixelRatio: 1.5, shadowMap: 3072, bloom: true, contactSamples: 12, detailScale: 1.0, coarseTerrain: false },
   ultra: { pixelRatio: 2, shadowMap: 4096, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false },
 };
@@ -2133,6 +2145,7 @@ export class TempleEngine {
   /** The fill lights of the rooms, with the strength and the reach that their builders gave them. */
   private readonly roomLights = new Map<THREE.PointLight, { power: number; reach: number }>();
   private readonly output: OutputPass | null;
+  private readonly fxaa: FXAAPass | null;
   private readonly eye = new THREE.Vector3();
   private readonly shadowView = new THREE.Matrix4();
   private readonly shadowSeen = new THREE.Box3();
@@ -2192,8 +2205,8 @@ export class TempleEngine {
       this.renderer = gpuRenderer as unknown as THREE.WebGLRenderer;
     } else {
       this.renderer = new THREE.WebGLRenderer({
-        // The composer does the multisampling. The canvas needs its own only when 'low' draws straight to it.
-        antialias: initialQuality === 'low',
+        // Canvas MSAA is immutable, and any preset can switch to direct rendering.
+        antialias: true,
         // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
         // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
         preserveDrawingBuffer: isCapture(),
@@ -2298,6 +2311,7 @@ export class TempleEngine {
       this.contactPass = null;
       this.contactShade = null;
       this.output = null;
+      this.fxaa = null;
       this.bloom = {
         enabled: false,
         strength: 0.25,
@@ -2331,6 +2345,9 @@ export class TempleEngine {
       this.composer.addPass(this.bloom);
       this.output = new OutputPass();
       this.composer.addPass(this.output);
+      // Filter contrast after tone mapping. EffectComposer supplies physical pixel dimensions.
+      this.fxaa = new FXAAPass();
+      this.composer.addPass(this.fxaa);
     }
 
     if (timeOfDay) this.setTimeOfDay(timeOfDay);
@@ -2780,7 +2797,10 @@ export class TempleEngine {
     const away = Math.max(
       Math.abs(eye.x) - PLATFORM_HALF, Math.abs(eye.z) - PLATFORM_HALF, eye.y - 109 * AMAH, 0);
     const minNear = this.interior > 0.2 ? 0.14 : 0.35;
-    const near = THREE.MathUtils.clamp(minNear + away * 0.035, minNear, 1.8);
+    // Walkable stairs and tunnels extend beyond the platform and above the valley floor.
+    // Only increase the near plane when clear of both terrain and the plaza elevation.
+    const clearance = away > 0 ? Math.max(0, eye.y - Math.max(0, terrainHeightAt(eye.x, eye.z)) - 3) : 0;
+    const near = Math.min(minNear + Math.min(away, clearance) * 0.035, 1.8);
     if (!stereo && Math.abs(near - cam.near) > 1e-4) {
       cam.near = near;
       cam.updateProjectionMatrix();
@@ -2866,6 +2886,7 @@ export class TempleEngine {
     this.contactShade?.dispose();
     this.bloom.dispose();
     this.output?.dispose();
+    this.fxaa?.dispose();
     this.composer?.dispose();
     this.webgpuPost?.dispose();
     this.tslBridge?.dispose();

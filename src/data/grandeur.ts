@@ -447,71 +447,214 @@ export interface AweMomentSpec {
 /** Human eye height in amos (1.65 m / 0.48 = 3.44 amos). */
 export const PILGRIM_EYE = 3.44;
 
+/**
+ * Pilgrim's Ascent eye-level glides, all in amos. Every `pos.y` is the walkable floor under that point plus
+ * `PILGRIM_EYE`, measured against the same ground the walker uses (`groundElevationAt` / `WalkGround.floor` in
+ * `flythrough.ts`): the Double Huldah tunnel treads, the 6-amah Ezras Nashim deck, the 15 Maalos and the Azarah.
+ * The routes keep to places a walker can stand (gates, stair lanes and bays, not through walls or the centre pier).
+ * Each route was checked along its whole Catmull-Rom curve (as `playGlide` in `flythrough.ts` plays it): at least 1.4 m (2.92 amos)
+ * above the floor everywhere, and clear of walls, piers and tunnel vaults. Re-check after any change to a floor or a gate.
+ */
 const pilgrimsAscentWaypoints = (era: TempleEraId, existingPlatformOn = true): readonly GlideWaypointAmos[] => {
   if (era === 'bayis_sheni') {
-    // 22-second eye-level ascent through the open Double Huldah Gate tunnel → Herodian esplanade →
-    // East Gate of Ezras Nashim → Nikanor Gate → Bein HaUlam VeLaMizbeach looking straight up the 100-amah Heichal!
+    // 22-second eye-level ascent: Southern Steps (y -93 → -70) → east bay of the Double Huldah Gate (hall at y -70, then the
+    // flights and the exit stair to the esplanade at y 0.035) → across Har HaBayis → through the south gate of Ezras Nashim
+    // (floor 6) → the 15 Maalos up to the Azarah (floor 16) → Bein HaUlam VeLaMizbeach looking up the 100-amah Heichal.
     return [
-      { t: 0, pos: [-100.3, -86.5 + PILGRIM_EYE, 574], target: [-99.2, -32, 512], fov: 62 },
-      { t: 3.5, pos: [-99.1, -69.5 + PILGRIM_EYE, 520], target: [-97.8, -58, 455], fov: 60 },
-      { t: 7.5, pos: [-96.8, -32 + PILGRIM_EYE, 425], target: [-95.2, -6, 358], fov: 58 },
-      { t: 11, pos: [-94.6, PILGRIM_EYE, 342], target: [-30, 36, 120], fov: 58 },
-      { t: 14.5, pos: [148, PILGRIM_EYE, 145], target: [120, 22, 0], fov: 56 },
-      { t: 17.5, pos: [152, PILGRIM_EYE, 0], target: [-45, 36, 0], fov: 56 },
-      { t: 20, pos: [42, 12 + PILGRIM_EYE, 4], target: [-51, 52, 0], fov: 58 },
-      { t: 22.5, pos: [-32, 16 + PILGRIM_EYE, 5], target: [-51, 66, 0], fov: 62 },
+      { t: 0, pos: [-96.2, -89.4, 575], target: [-94, -62, 518], fov: 62 },
+      { t: 0.8, pos: [-94.8, -81.04, 541.6], target: [-94, -57, 484], fov: 62 },
+      { t: 1.52, pos: [-94.2, -66.74, 513.8], target: [-94, -32, 464], fov: 61 },
+      { t: 1.75, pos: [-94.2, -66.72, 503.8], target: [-94, -25, 458], fov: 61 },
+      { t: 2.16, pos: [-94.2, -65.94, 485.8], target: [-94, -12, 448], fov: 61 },
+      { t: 2.23, pos: [-94.2, -63.8, 483.8], target: [-94, -10, 446], fov: 61 },
+      { t: 2.3, pos: [-94.2, -61.11, 481.8], target: [-94, -7, 444], fov: 61 },
+      { t: 2.37, pos: [-94.2, -58.65, 479.8], target: [-94, -4, 442], fov: 61 },
+      { t: 2.52, pos: [-94.2, -53.71, 475.8], target: [-94, 0, 438], fov: 61 },
+      { t: 2.74, pos: [-94.2, -46.31, 469.8], target: [-94, 8, 432], fov: 60 },
+      { t: 3.17, pos: [-94.2, -31.06, 457.8], target: [-95, 11, 413], fov: 60 },
+      { t: 4.13, pos: [-94.2, 1.42, 431.8], target: [-95, 10, 373], fov: 60 },
+      { t: 4.19, pos: [-94.2, 3.46, 429.8], target: [-95, 11, 369], fov: 60 },
+      { t: 4.24, pos: [-94.2, 3.48, 427.8], target: [-95, 10, 367], fov: 60 },
+      { t: 6.07, pos: [-93.3, 3.48, 349.3], target: [-41, 10, 326], fov: 59 },
+      { t: 6.89, pos: [-67, 3.48, 326], target: [-15, 10, 301], fov: 58 },
+      { t: 7.57, pos: [-37.9, 3.48, 323.9], target: [6, 10, 280], fov: 58 },
+      { t: 11.44, pos: [83.3, 3.48, 206], target: [122, 10, 166], fov: 58 },
+      { t: 11.76, pos: [95.8, 3.48, 202.2], target: [132, 10, 156], fov: 58 },
+      { t: 12.3, pos: [112, 3.48, 186.1], target: [144, 10, 137], fov: 57 },
+      { t: 12.62, pos: [114.7, 3.48, 173.3], target: [148, 10, 125], fov: 57 },
+      { t: 13.49, pos: [140, 3.48, 145.7], target: [166, 10, 94], fov: 57 },
+      { t: 14.38, pos: [156.4, 3.48, 112.6], target: [170, 12, 65], fov: 56 },
+      { t: 14.7, pos: [164, 3.48, 101.7], target: [170, 12, 51], fov: 56 },
+      { t: 15.01, pos: [169.9, 3.48, 90.1], target: [170, 12, 37], fov: 56 },
+      { t: 15.37, pos: [178.9, 3.48, 78], target: [170, 12, 21], fov: 56 },
+      { t: 15.51, pos: [173.8, 3.49, 75.8], target: [170, 12, 17], fov: 56 },
+      { t: 15.6, pos: [173, 3.49, 72.1], target: [170, 12, 13], fov: 56 },
+      { t: 15.74, pos: [170, 5.54, 67.4], target: [167, 15, 9], fov: 56 },
+      { t: 17.02, pos: [169.6, 5.98, 11.6], target: [118, 16, 0], fov: 56 },
+      { t: 17.12, pos: [167, 8.54, 8.6], target: [112, 16, 0], fov: 56 },
+      { t: 17.26, pos: [166.7, 8.8, 2.7], target: [108, 16, 0], fov: 56 },
+      { t: 17.3, pos: [165.3, 9.48, 1.3], target: [106, 16, 0], fov: 56 },
+      { t: 17.35, pos: [163.9, 9.48, 0], target: [104, 16, 0], fov: 56 },
+      { t: 18.77, pos: [101.9, 9.48, 0], target: [42, 16, 0], fov: 57 },
+      { t: 19.5, pos: [69.9, 9.48, 0], target: [15, 24, -6], fov: 58 },
+      { t: 19.86, pos: [53.9, 9.48, 0], target: [3, 26, -18], fov: 58 },
+      { t: 20.04, pos: [45.9, 9.48, 0], target: [-5, 26, -18], fov: 58 },
+      { t: 20.13, pos: [41.9, 9.6, 0], target: [-9, 26, -18], fov: 58 },
+      { t: 20.26, pos: [37.9, 13.42, 0], target: [-15, 26, -18], fov: 58 },
+      { t: 20.32, pos: [35.9, 15.42, 0], target: [-17, 26, -18], fov: 59 },
+      { t: 20.38, pos: [33.9, 16.94, 0], target: [-19, 26, -18], fov: 59 },
+      { t: 20.42, pos: [31.9, 16.94, 0], target: [-21, 26, -18], fov: 59 },
+      { t: 20.7, pos: [21.1, 16.98, -3], target: [-30, 26, -13], fov: 59 },
+      { t: 20.92, pos: [13.1, 17.8, -7.9], target: [-30, 27, -3], fov: 59 },
+      { t: 21.07, pos: [8.9, 19.48, -12.1], target: [-33, 29, 2], fov: 60 },
+      { t: 21.25, pos: [3.2, 19.48, -17.8], target: [-36, 33, 2], fov: 60 },
+      { t: 21.38, pos: [-2.7, 19.48, -18], target: [-38, 36, 2], fov: 60 },
+      { t: 22.01, pos: [-30, 19.48, -17.3], target: [-47, 57, 1], fov: 61 },
+      { t: 22.5, pos: [-33, 19.48, 3], target: [-51, 66, 0], fov: 62 },
     ];
   }
   if (era === 'bayis_rishon') {
+    // Kidron stairway up to the terrace (y -3.5), the Har HaBayis court (y 0) and round the Mizbeach to the Ulam.
     return [
-      { t: 0, pos: [380, -76 + PILGRIM_EYE, -37], target: [250, -10, -20], fov: 60 },
-      { t: 5, pos: [264, -3.5 + PILGRIM_EYE, 0], target: [85, 16, 0], fov: 58 },
-      { t: 11, pos: [110, PILGRIM_EYE, 8], target: [-55, 22, 0], fov: 56 },
-      { t: 16, pos: [-34, PILGRIM_EYE, 8], target: [-68, 22, 0], fov: 58 },
+      { t: 0, pos: [380, -77.92, -38.5], target: [333, -34, -36], fov: 60 },
+      { t: 0.36, pos: [373, -72.51, -35.5], target: [325, -29, -36], fov: 60 },
+      { t: 4.05, pos: [281, -1.4, -35.5], target: [253, 9, -5], fov: 58 },
+      { t: 4.12, pos: [279, -0.06, -35.5], target: [251, 10, -5], fov: 58 },
+      { t: 4.19, pos: [277, -0.06, -35.5], target: [249, 10, -5], fov: 58 },
+      { t: 4.49, pos: [269, -0.06, -37.7], target: [239, 10, -5], fov: 58 },
+      { t: 4.87, pos: [266.3, -0.06, -26.8], target: [227, 10, -5], fov: 58 },
+      { t: 5.43, pos: [263, -0.06, -10.2], target: [209, 10, -5], fov: 58 },
+      { t: 5.66, pos: [262.3, 0.16, -7.3], target: [203, 10, -5], fov: 58 },
+      { t: 5.99, pos: [253.3, 3.44, -5], target: [193, 11, -5], fov: 58 },
+      { t: 6.18, pos: [247.3, 3.44, -5], target: [187, 10, -5], fov: 58 },
+      { t: 9.16, pos: [153.8, 3.44, -3.8], target: [100, 10, 7], fov: 57 },
+      { t: 9.86, pos: [137.5, 3.44, 10], target: [78, 10, 7], fov: 56 },
+      { t: 10.8, pos: [109.2, 3.44, 7.6], target: [48, 10, 7], fov: 56 },
+      { t: 13.27, pos: [32.4, 3.47, 5.4], target: [-23, 10, -11], fov: 57 },
+      { t: 13.52, pos: [24.9, 3.5, 4], target: [-26, 10, -6], fov: 57 },
+      { t: 13.65, pos: [20.9, 3.5, 4], target: [-26, 10, -2], fov: 57 },
+      { t: 14.03, pos: [10.1, 3.5, 1.1], target: [-34, 10, 6], fov: 57 },
+      { t: 14.35, pos: [3, 3.5, -6], target: [-37, 10, 7], fov: 57 },
+      { t: 14.54, pos: [-1.2, 3.5, -10.2], target: [-39, 10, 6], fov: 57 },
+      { t: 14.66, pos: [-4.9, 3.5, -11], target: [-42, 11, 6], fov: 57 },
+      { t: 15.34, pos: [-26, 3.5, -10.1], target: [-59, 18, 2], fov: 58 },
+      { t: 15.72, pos: [-28.7, 3.5, 0.7], target: [-66, 21, 0], fov: 58 },
+      { t: 16, pos: [-35, 3.5, 7], target: [-68, 22, 0], fov: 58 },
     ];
   }
   if (era === 'bayis_sheni_ezra') {
+    // Kidron stairway, the court (y 0), the Ezras Nashim deck (floor 6) and the 15 Maalos to the Azarah (floor 16).
     return [
-      { t: 0, pos: [375, -76 + PILGRIM_EYE, -37], target: [250, -8, -18], fov: 60 },
-      { t: 5, pos: [238, PILGRIM_EYE, 0], target: [160, 14, 0], fov: 58 },
-      { t: 11, pos: [85, 6 + PILGRIM_EYE, 4], target: [-51, 38, 0], fov: 56 },
-      { t: 16, pos: [-32, 16 + PILGRIM_EYE, 5], target: [-51, 48, 0], fov: 60 },
+      { t: 0, pos: [374, -73.28, -38.5], target: [327, -29, -42], fov: 60 },
+      { t: 0.36, pos: [367, -67.87, -41.5], target: [319, -24, -42], fov: 60 },
+      { t: 3.76, pos: [281, -1.4, -41.5], target: [248, 10, -6], fov: 58 },
+      { t: 3.83, pos: [279, -0.06, -41.5], target: [246, 11, -6], fov: 58 },
+      { t: 3.89, pos: [277, -0.06, -41.5], target: [244, 10, -6], fov: 58 },
+      { t: 4.34, pos: [265.9, -0.06, -34.4], target: [238, 10, -4], fov: 58 },
+      { t: 4.77, pos: [261, -0.06, -22.5], target: [231, 10, 0], fov: 58 },
+      { t: 5.08, pos: [261, -0.06, -12.5], target: [221, 10, 0], fov: 58 },
+      { t: 5.28, pos: [259.6, 0.76, -7.1], target: [215, 10, 0], fov: 58 },
+      { t: 5.34, pos: [258.2, 1.4, -5.7], target: [213, 10, 0], fov: 58 },
+      { t: 5.47, pos: [254.2, 3.16, -5.5], target: [209, 10, 0], fov: 58 },
+      { t: 5.6, pos: [250.2, 3.46, -5.5], target: [203, 10, 0], fov: 58 },
+      { t: 6.04, pos: [237.3, 3.48, -8.2], target: [191, 10, 0], fov: 58 },
+      { t: 6.2, pos: [238, 3.48, -6.3], target: [185, 10, 0], fov: 58 },
+      { t: 6.48, pos: [237.5, 3.48, 0], target: [177, 10, 0], fov: 58 },
+      { t: 7.54, pos: [203.5, 3.48, 0], target: [143, 16, 0], fov: 57 },
+      { t: 8.55, pos: [171.5, 4.93, 0], target: [113, 16, 2], fov: 57 },
+      { t: 8.78, pos: [165.5, 9.48, 0], target: [106, 17, 5], fov: 57 },
+      { t: 8.9, pos: [161.5, 9.48, 0], target: [102, 16, 5], fov: 57 },
+      { t: 10.46, pos: [112.5, 9.48, 2.5], target: [55, 16, 3], fov: 56 },
+      { t: 11.38, pos: [85.6, 9.48, 3.7], target: [28, 23, 0], fov: 56 },
+      { t: 12.23, pos: [58.8, 9.48, 3], target: [7, 26, -13], fov: 57 },
+      { t: 12.98, pos: [34.8, 10.28, 3], target: [-16, 26, -18], fov: 58 },
+      { t: 13.07, pos: [32.8, 12.28, 3], target: [-18, 26, -18], fov: 58 },
+      { t: 13.15, pos: [31.2, 13.93, 2.2], target: [-20, 26, -18], fov: 58 },
+      { t: 13.22, pos: [29.7, 15.34, 0.7], target: [-22, 26, -18], fov: 58 },
+      { t: 13.29, pos: [28, 16.98, 0], target: [-24, 27, -18], fov: 58 },
+      { t: 13.35, pos: [26, 16.98, 0], target: [-28, 26, -18], fov: 58 },
+      { t: 13.79, pos: [15.8, 17.01, -9], target: [-31, 26, -5], fov: 58 },
+      { t: 13.98, pos: [11, 18.91, -12], target: [-33, 27, 1], fov: 58 },
+      { t: 14.17, pos: [5.9, 19.48, -14.1], target: [-36, 29, 3], fov: 59 },
+      { t: 14.29, pos: [3.1, 19.48, -16.9], target: [-37, 30, 2], fov: 59 },
+      { t: 14.42, pos: [-0.5, 19.48, -18], target: [-38, 31, 2], fov: 59 },
+      { t: 14.6, pos: [-6.5, 19.48, -18], target: [-40, 33, 2], fov: 59 },
+      { t: 15.35, pos: [-29.8, 19.48, -16.2], target: [-48, 43, 1], fov: 59 },
+      { t: 16, pos: [-34, 19.48, 3], target: [-51, 48, 0], fov: 60 },
     ];
   }
   if (existingPlatformOn) {
     // Bayis Shlishi seated on today's existing Herodian platform:
-    // Foot of Double Huldah Steps → open Double Huldah Tunnel → exit onto Herodian esplanade →
-    // straight through Outer South Gate (x=0, z=250→200) → straight through Inner South Gate (x=0, z=100→50) →
-    // curve past Mizbeach to Bein HaUlam VeLaMizbeach gazing straight up the 100-amah Sanctuary!
+    // Southern Steps → east bay of the open Double Huldah Tunnel (hall at y -42.7, flights to the exit at y -3.5) →
+    // Herodian esplanade → straight through Outer South Gate (x=0, z=250→200) → Inner South Gate (x=0, z=100→50) →
+    // Bein HaUlam VeLaMizbeach gazing straight up the 100-amah Sanctuary!
     return [
-      { t: 0, pos: [-100.6, -90.5 + PILGRIM_EYE, 582], target: [-99.2, -26, 512], fov: 62 },
-      { t: 3.5, pos: [-99.1, -42.5 + PILGRIM_EYE, 518], target: [-97.4, -32, 446], fov: 60 },
-      { t: 7, pos: [-97.1, -29.5 + PILGRIM_EYE, 438], target: [-95.4, -14, 366], fov: 58 },
-      { t: 10, pos: [-95.2, -14.5 + PILGRIM_EYE, 362], target: [-94.2, 2, 318], fov: 58 },
-      { t: 12.5, pos: [-94.3, -3.5 + PILGRIM_EYE, 320], target: [-18, 34, 180], fov: 58 },
-      { t: 15.5, pos: [0, -3.5 + PILGRIM_EYE, 266], target: [0, 16, 175], fov: 56 },
-      { t: 18, pos: [0, PILGRIM_EYE, 212], target: [0, 26, 80], fov: 56 },
-      { t: 20.5, pos: [0, 4 + PILGRIM_EYE, 78], target: [-16, 36, 0], fov: 58 },
-      { t: 23, pos: [-24, 4 + PILGRIM_EYE, 16], target: [-50, 56, 0], fov: 62 },
-      { t: 25, pos: [-24, 4 + PILGRIM_EYE, 5], target: [-50, 62, 0], fov: 64 },
+      { t: 0, pos: [-96.5, -90.6, 582], target: [-97, -48, 534], fov: 62 },
+      { t: 0.6, pos: [-96.5, -86.47, 566], target: [-97, -36, 522], fov: 62 },
+      { t: 0.8, pos: [-96.5, -82.49, 562], target: [-97, -33, 518], fov: 62 },
+      { t: 0.9, pos: [-96.5, -80.5, 560], target: [-97, -33, 516], fov: 61 },
+      { t: 1.21, pos: [-96.5, -74.53, 554], target: [-97, -33, 508], fov: 61 },
+      { t: 1.81, pos: [-96.5, -62.6, 542], target: [-97, -33, 490], fov: 61 },
+      { t: 2.92, pos: [-96.5, -40.72, 520], target: [-96, -27, 460], fov: 60 },
+      { t: 3.01, pos: [-96.5, -39.27, 518], target: [-96, -26, 458], fov: 60 },
+      { t: 4.45, pos: [-95.9, -37.36, 478.1], target: [-97, -18, 418], fov: 59 },
+      { t: 4.67, pos: [-96.1, -35.96, 472.1], target: [-98, -16, 412], fov: 59 },
+      { t: 4.89, pos: [-96.2, -34.56, 466.1], target: [-98, -15, 406], fov: 59 },
+      { t: 5.84, pos: [-96.8, -28.95, 440.1], target: [-98, -10, 380], fov: 59 },
+      { t: 6.64, pos: [-97.4, -24.28, 418.1], target: [-99, -3, 358], fov: 58 },
+      { t: 7.6, pos: [-98, -19.01, 392.1], target: [-99, 5, 334], fov: 58 },
+      { t: 8.25, pos: [-98.5, -14.94, 374.1], target: [-100, 7, 317], fov: 58 },
+      { t: 9.92, pos: [-99.5, -0.53, 330.1], target: [-76, 7, 289], fov: 58 },
+      { t: 10.12, pos: [-100.5, -0.06, 324.5], target: [-71, 7, 284], fov: 58 },
+      { t: 10.62, pos: [-95.9, -0.06, 312.4], target: [-57, 7, 284], fov: 58 },
+      { t: 11.12, pos: [-94.5, -0.06, 299], target: [-43, 7, 284], fov: 58 },
+      { t: 11.38, pos: [-90, -0.06, 302], target: [-35, 7, 284], fov: 58 },
+      { t: 12.44, pos: [-67.4, -0.06, 284], target: [-9, 7, 276], fov: 58 },
+      { t: 14.37, pos: [-14.5, -0.06, 281.5], target: [1, 10, 228], fov: 57 },
+      { t: 15.23, pos: [1, -0.06, 263.9], target: [0, 10, 204], fov: 56 },
+      { t: 15.82, pos: [1, 3.44, 247.9], target: [0, 10, 188], fov: 56 },
+      { t: 20.91, pos: [0, 4.41, 106.3], target: [-5, 14, 49], fov: 59 },
+      { t: 21.07, pos: [0, 6.33, 102.3], target: [-8, 14, 48], fov: 59 },
+      { t: 21.22, pos: [0, 7.44, 98.3], target: [-11, 14, 45], fov: 59 },
+      { t: 23.04, pos: [-3.3, 7.44, 49.7], target: [-31, 25, 3], fov: 62 },
+      { t: 23.39, pos: [-11.3, 7.44, 44.7], target: [-35, 33, 3], fov: 62 },
+      { t: 23.6, pos: [-13, 7.44, 39.5], target: [-38, 38, 2], fov: 63 },
+      { t: 24.09, pos: [-16, 7.44, 26.7], target: [-44, 50, 1], fov: 63 },
+      { t: 24.24, pos: [-16, 7.44, 22.7], target: [-46, 53, 1], fov: 63 },
+      { t: 24.37, pos: [-18.3, 7.44, 19.7], target: [-47, 56, 1], fov: 63 },
+      { t: 24.58, pos: [-20.5, 7.44, 14.5], target: [-49, 59, 0], fov: 64 },
+      { t: 25, pos: [-25, 7.44, 4.4], target: [-50, 62, 0], fov: 64 },
     ];
   }
   // Bayis Shlishi (classic standalone 500×500 terrace):
   // South Pilgrim Staircase → straight through Outer South Gate (x=0, z=250→200) → Inner South Gate (x=0, z=100→50) → Heichal!
   return [
-    { t: 0, pos: [0, -72.5 + PILGRIM_EYE, 442], target: [0, -4, 250], fov: 62 },
-    { t: 4.5, pos: [0, -3.5 + PILGRIM_EYE, 272], target: [0, 18, 180], fov: 58 },
-    { t: 8.5, pos: [0, PILGRIM_EYE, 210], target: [0, 28, 70], fov: 56 },
-    { t: 12.5, pos: [0, 4 + PILGRIM_EYE, 76], target: [-18, 38, 0], fov: 58 },
-    { t: 16, pos: [-24, 4 + PILGRIM_EYE, 14], target: [-50, 56, 0], fov: 62 },
-    { t: 18, pos: [-24, 4 + PILGRIM_EYE, 5], target: [-50, 62, 0], fov: 64 },
+    { t: 0, pos: [0, -65.79, 444], target: [0, -37, 388], fov: 62 },
+    { t: 6.78, pos: [0, -0.36, 280], target: [-1, 10, 221], fov: 57 },
+    { t: 7.22, pos: [-1, -0.06, 269], target: [-1, 10, 209], fov: 57 },
+    { t: 7.85, pos: [-1, 1.99, 253], target: [0, 10, 197], fov: 56 },
+    { t: 7.93, pos: [-1, 2.99, 251], target: [0, 10, 195], fov: 56 },
+    { t: 8.16, pos: [-1, 3.44, 245], target: [0, 10, 189], fov: 56 },
+    { t: 9.55, pos: [-1, 3.44, 209], target: [0, 10, 153], fov: 57 },
+    { t: 9.72, pos: [0, 3.44, 209.2], target: [0, 10, 147], fov: 57 },
+    { t: 13.72, pos: [0, 4.91, 105.2], target: [-6, 14, 47], fov: 59 },
+    { t: 13.89, pos: [0, 6.91, 101.2], target: [-11, 14, 45], fov: 60 },
+    { t: 13.97, pos: [0, 7.44, 99.2], target: [-12, 14, 44], fov: 60 },
+    { t: 15.81, pos: [-1.3, 7.44, 51.7], target: [-26, 18, 5], fov: 62 },
+    { t: 16.18, pos: [-9.2, 7.44, 46.8], target: [-30, 25, 4], fov: 62 },
+    { t: 16.41, pos: [-12, 7.44, 41.9], target: [-33, 30, 3], fov: 62 },
+    { t: 16.94, pos: [-15, 7.44, 29.1], target: [-41, 44, 2], fov: 63 },
+    { t: 17.32, pos: [-17.7, 7.44, 20.3], target: [-46, 54, 1], fov: 63 },
+    { t: 17.85, pos: [-24, 7.44, 8.9], target: [-50, 62, 0], fov: 64 },
+    { t: 18, pos: [-24, 7.44, 5], target: [-50, 62, 0], fov: 64 },
   ];
 };
 
 const kotelToSanctuaryWaypoints = (): readonly GlideWaypointAmos[] => [
-  // 14-second emotional reveal: Kotel prayer-plaza eye level (~1.7 m above plaza at y = -39.2 amos) looking up the Herodian courses
-  // → rising past the western parapet → pulling up & back to reveal the gleaming 100-amah Sanctuary directly above the retaining wall!
-  { t: 0, pos: [-382, -35.5, 272], target: [-334, -8, 268], fov: 60 },
+  // 14-second emotional reveal: Kotel prayer-plaza eye level (1.65 m above the excavated plaza at y = -27.5 amos / -13.2 m)
+  // looking up the Herodian courses → rising past the western parapet → pulling up & back to reveal the gleaming
+  // 100-amah Sanctuary directly above the retaining wall!
+  { t: 0, pos: [-382, -24.06, 272], target: [-334, 3.4, 268], fov: 60 },
   { t: 4.5, pos: [-405, -2, 290], target: [-235, 32, 165], fov: 58 },
   { t: 9.5, pos: [-475, 96, 355], target: [-90, 42, 15], fov: 54 },
   { t: 14, pos: [-525, 168, 425], target: [-80, 34, 10], fov: 50 },

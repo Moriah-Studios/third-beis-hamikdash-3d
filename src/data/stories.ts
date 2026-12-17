@@ -7,12 +7,14 @@
 import { EARLY_EXTRA_STORIES } from './storiesExtraEarly';
 import { LATER_EXTRA_STORIES } from './storiesExtraLater';
 import type { Vec3 } from './dimensions';
-import type { TempleEraId } from './eras';
+import { ERA_LAYOUT, type TempleEraId } from './eras';
 import type { TimeOfDay } from '../engine/scene';
 import type { GuideId } from '../ui/hud';
 import type { StoryId } from './grandeur';
 import type { BilingualText } from './playthroughs';
 import type { StoryAudioCue } from '../engine/playthroughSfx';
+
+const { altarTopY } = ERA_LAYOUT.bayis_sheni;
 
 export interface StoryScene {
   readonly id: string;
@@ -106,8 +108,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: '“For This Child I Prayed” — Young Shmuel in the Sanctuary', he: '״אל הנער הזה התפללתי״ — שמואל הנער במשכן' },
         narration: {
-          en: 'Chanah returns with three bulls and dedicates young Shmuel to serve Hashem at Shiloh — where the lamp of Hashem glows beside the Aron HaBris.',
-          he: 'חנה שבה לשילה ומקדישה את שמואל הנער לשרת את ה׳ במשכן — במקום שנר אלוקים מאיר לצד ארון הברית.',
+          en: 'Chanah returns with three bulls and dedicates young Shmuel to serve Hashem at Shiloh. The Ner Elokim burns on the Menorah in the Kodesh. Beyond the Paroches, the Aron HaBris stands in the Devir.',
+          he: 'חנה שבה לשילה ומקדישה את שמואל הנער לשרת את ה׳ במשכן. נר אלוקים דולק במנורה שבקודש. מעבר לפרוכת עומד ארון הברית בדביר.',
         },
         citation: { en: 'Shmuel I 1:27–28 · 3:3', he: 'שמואל א׳ א׳, כ״ז–כ״ח · ג׳, ג׳' },
         sourceId: 'aron_habris',
@@ -155,8 +157,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Melachim I 8:6–11 · Shabbos 30a', he: 'מלכים א׳ ח׳, ו׳–י״א · שבת ל׳ ע״א' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-70, 5.5, 3.2], target: [-94, 2.6, 0], fov: 50 },
-          { t: 11, pos: [-88, 5.4, 2.8], target: [-110, 3.2, 0], fov: 48 },
+          { t: 0, pos: [-90, 6.2, 2.8], target: [-101, 2.6, 0], fov: 50 },
+          { t: 11, pos: [-110, 5.4, 0.8], target: [-122.5, 3.2, 0], fov: 48 },
         ],
       },
       {
@@ -260,10 +262,10 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         lighting: 'twilight',
         durationSec: 11,
         audioCue: 'celestial_fire',
-        title: { en: 'Miracle 4: Two Logs Sustained the Great Altar Fire', he: 'נס רביעי: שתי גזירי עצים הספיקו כל היום' },
+        title: { en: 'Miracle 4: Two Logs Sustained the Great Altar Fire', he: 'נס רביעי: שני גזירי עצים הספיקו כל היום' },
         narration: {
-          en: 'Out on the great Mizbeach, the fire of the Ma’arachah burned so briskly that the Kohanim needed only two logs of wood all day long — and blessing rested in the Omer, Two Loaves, and Lechem HaPanim.',
-          he: 'על גבי המזבח בערה אש המערכה בעוצמה עד שלא נזקקו הכהנים אלא לשני גזירי עצים כל היום, וברכה הייתה משולחת בעומר, בשתי הלחם ובלחם הפנים.',
+          en: 'Once the Kohanim arranged the morning fire on the Mizbeach and added the two required logs, the fire needed no further wood that day — and blessing rested in the Omer, Two Loaves, and Lechem HaPanim.',
+          he: 'לאחר שסידרו הכהנים את המערכה בבוקר והוסיפו את שני גזירי העצים כמצוותם, לא נזקקו עוד לעצים כל אותו היום, וברכה הייתה משולחת בעומר, בשתי הלחם ובלחם הפנים.',
         },
         citation: { en: 'Yoma 39a–b', he: 'יומא ל״ט ע״א–ע״ב' },
         sourceId: 'mizbeach_haolah',
@@ -387,10 +389,10 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'ruin_wind',
         title: { en: '“Just as Uriah’s Prophecy Came True, So Shall Zechariah’s!”', he: '״עכשיו שנתקיימה נבואת אוריה — בידוע שנבואת זכריה מתקיימת!״' },
         narration: {
-          en: '“That is why I laugh,” says Rabbi Akiva. Uriah foretold the ruin — “the Mount of the House like the heights of a forest” (Michah 3:12); Zechariah foretold the comfort — elders and children filling Jerusalem’s streets (8:4–5). Since Uriah’s words came true to the letter, Zechariah’s are certain. The Lubavitcher Rebbe (Likkutei Sichos vol. 19, Devarim; vol. 24, Va’eschanan) explains that Rabbi Akiva did not merely wait with hope: he laughed right then, because the Churban itself is the seed and beginning of the eternal Third Beis HaMikdash — even the fox among the ruins was already the first sign of Zechariah’s promise. “Akiva, nichamtanu! Akiva, nichamtanu!”',
-          he: '״לכך אני מצחק״, אומר רבי עקיבא. אוריה ניבא את החורבן — ״והר הבית לבמות יער״ (מיכה ג׳, י״ב); וזכריה ניבא את הנחמה — זקנים וילדים ממלאים את רחובות ירושלם (ח׳, ד׳–ה׳). מאחר שדברי אוריה התקיימו כלשונם — דברי זכריה בוודאי יתקיימו. ביאר הרבי מליובאוויטש (לקוטי שיחות חלק י״ט, דברים; חלק כ״ד, ואתחנן): רבי עקיבא לא רק המתין בתקווה — הוא צחק באותה שעה, כי החורבן עצמו הוא הזרע וההתחלה של בית המקדש השלישי הנצחי, ואפילו השועל בין החורבות הוא כבר האות הראשון להבטחת זכריה. ״עקיבא, ניחמתנו! עקיבא, ניחמתנו!״',
+          en: '“That is why I laugh,” says Rabbi Akiva. Uriah foretold the ruin (Michah 3:12); Zechariah foretold the comfort (8:4–5). Maharsha: Yeshayahu 8:2 pairs the two as witnesses, so once Uriah’s words came true, Zechariah’s are certain. But the Sages believed that too — and still wept. The Lubavitcher Rebbe (Likkutei Sichos vol. 19, Shabbos Nachamu; vol. 9, Va’eschanan III) adds why Rabbi Akiva laughed right then. Scripture made Zechariah’s prophecy depend on Uriah’s, “Zion shall be plowed like a field.” Nobody plows a field to ruin it: plowing is the first active step of planting a far greater harvest. So the Churban is not only a sign of later comfort. It is part of the preparation of the eternal Third Beis HaMikdash. Hence the double comfort of Shabbos Nachamu: “Akiva, nichamtanu! Akiva, nichamtanu!”',
+          he: '״לכך אני מצחק״, אומר רבי עקיבא. אוריה ניבא את החורבן (מיכה ג׳, י״ב); זכריה ניבא את הנחמה (ח׳, ד׳–ה׳). המהרש״א: ישעיהו ח׳, ב׳ קושר את שניהם כעדים, ולכן משנתקיימו דברי אוריה, דברי זכריה ודאיים. אך גם החכמים האמינו בכך, ובכל זאת בכו. הרבי מליובאוויטש (לקוטי שיחות חלק י״ט, שבת נחמו; חלק ט׳, ואתחנן ג׳) מוסיף מדוע צחק רבי עקיבא דווקא באותה שעה: הכתוב תלה את נבואת זכריה בנבואת אוריה, ״ציון שדה תחרש״. אין חורשים שדה כדי להשחיתו, שהחרישה היא הצעד הראשון והפעיל בזריעת יבול גדול בהרבה. לכן החורבן אינו רק סימן לנחמה שתבוא, אלא חלק מן ההכנה לבית המקדש השלישי הנצחי, וכנגד זה כפל הנחמה של שבת נחמו: ״עקיבא, נחמתנו! עקיבא, נחמתנו!״',
         },
-        citation: { en: 'Makkos 24b · Michah 3:12 · Zechariah 8:4–5 · Likkutei Sichos vol. 19 & 24', he: 'מכות כ״ד ע״ב · מיכה ג׳, י״ב · זכריה ח׳, ד׳–ה׳ · לקוטי שיחות חי״ט וחכ״ד' },
+        citation: { en: 'Makkos 24b · Michah 3:12 · Zechariah 8:4–5 · Likkutei Sichos vol. 19 & 9', he: 'מכות כ״ד ע״ב · מיכה ג׳, י״ב · זכריה ח׳, ד׳–ה׳ · לקוטי שיחות חי״ט וחט׳' },
         glide: [
           { t: 0, pos: [-90, 25, 24], target: [-77, 3, 4], fov: 40 },
           { t: 14, pos: [-86, 25, 20], target: [-75, 3, 3], fov: 34 },
@@ -481,8 +483,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16', he: 'משנה סוכה ד׳, ט׳ · סוכה מ״ח ע״ב · תוספתא סוכה ג׳, ט״ז' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [-35.5, 29.5, 22.5], target: [-24.5, 26.2, 11.5], fov: 46 },
-          { t: 11, pos: [-32.0, 28.2, 20.5], target: [-24.6, 25.8, 11.4], fov: 42 },
+          { t: 0, pos: [-35.5, 29.5, 22.5], target: [-24.5, altarTopY + 1.2, 11.5], fov: 46 },
+          { t: 11, pos: [-32.0, 28.2, 20.5], target: [-24.6, altarTopY + 0.8, 11.4], fov: 42 },
         ],
       },
       {
@@ -500,8 +502,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         sourceId: 'mizbeach_haolah',
         glide: [
           { t: 0, pos: [-42.5, 26.0, 34.0], target: [-26.0, 22.8, 16.5], fov: 54 },
-          { t: 6, pos: [-39.0, 29.0, 27.5], target: [-25.0, 25.2, 13.0], fov: 50 },
-          { t: 11, pos: [-34.5, 28.0, 23.0], target: [-25.0, 26.0, 12.5], fov: 48 },
+          { t: 6, pos: [-39.0, 29.0, 27.5], target: [-25.0, altarTopY + 0.2, 13.0], fov: 50 },
+          { t: 11, pos: [-34.5, 28.0, 23.0], target: [-25.0, altarTopY + 1, 12.5], fov: 48 },
         ],
       },
       {
@@ -512,14 +514,14 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: 'The Lump of Salt & The Cry “Hagbah Yadecha!”', he: 'בול של מלח בקרן המזבח והקריאה ״הגבה ידך!״' },
         narration: {
-          en: 'Because an altar stone chipped by even a fingernail-breadth is invalid, they press a glistening block of Sodom salt into the damaged southwest horn — not to validate it for sacrifice, but out of honor for the Mizbeach so it never stands visibly blemished. Ever after, every Sukkos Israel cries to the officiating Kohen: “Raise your hands!”',
-          he: 'מאחר שאבן מזבח שנפגמה כדי חגירת ציפורן פסולה, מביאים בול של מלח סדומית ומהדקים אותו בקרן הדרומית־מערבית — לא כדי להכשירו לעבודה אלא מפני כבוד המזבח שלא ייראה פגום. ומאותו יום קוראים כל ישראל למנסך: ״הגבה ידך!״',
+          en: 'Because an altar stone chipped by even a fingernail-breadth is invalid, they press a glistening block of Sodom salt into the damaged southwest horn — not to validate it for sacrifice, but out of honor for the Mizbeach so it never stands visibly blemished. After the altar is repaired, at each Sukkos Israel cries to the officiating Kohen: “Raise your hands!”',
+          he: 'מאחר שאבן מזבח שנפגמה כדי חגירת ציפורן פסולה, מביאים בול של מלח סדומית ומהדקים אותו בקרן הדרומית־מערבית — לא כדי להכשירו לעבודה אלא מפני כבוד המזבח שלא ייראה פגום. לאחר תיקון המזבח קוראים כל ישראל למנסך: ״הגבה ידך!״',
         },
         citation: { en: 'Sukkah 48b · Chullin 18a · Mishnah Sukkah 4:9', he: 'סוכה מ״ח ע״ב · חולין י״ח ע״א · משנה סוכה ד׳, ט׳' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [-32.5, 27.6, 19.5], target: [-26.2, 25.7, 13.4], fov: 42 },
-          { t: 11, pos: [-38.5, 26.8, 27.5], target: [-25.2, 24.4, 13.8], fov: 50 },
+          { t: 0, pos: [-32.5, 27.6, 19.5], target: [-26.2, altarTopY + 0.7, 13.4], fov: 42 },
+          { t: 11, pos: [-38.5, 26.8, 27.5], target: [-25.2, altarTopY - 0.6, 13.8], fov: 50 },
         ],
       },
     ],
@@ -618,8 +620,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'celestial_fire',
         title: { en: 'Four Fifty-Amah Golden Lampstands Illuminate Jerusalem', he: 'ארבע מנורות זהב בנות חמישים אמה מאירות את ירושלים' },
         narration: {
-          en: 'At the close of the first festival day of Sukkos, four young Kohanim ascend ladders with 120-log pitchers of pure oil to fill sixteen golden bowls atop four towering lampstands in Ezras Nashim — until not a single courtyard in Jerusalem remains unlit!',
-          he: 'במוצאי יום טוב הראשון של סוכות עולים ארבעה מפרחי כהונה בסולמות עם כדי שמן אל ארבע מנורות הזהב הענקיות בעזרת נשים — ולא הייתה חצר בירושלים שלא הייתה מאירה מאור בית השואבה!',
+          en: 'At the close of the first festival day of Sukkos, four young Kohanim ascend ladders with 30 log of pure oil each, 120 log in all, to fill sixteen golden bowls atop four towering lampstands in Ezras Nashim — until not a single courtyard in Jerusalem remains unlit!',
+          he: 'במוצאי יום טוב הראשון של סוכות עולים ארבעה מפרחי כהונה בסולמות ובידי כל אחד שלושים לוג שמן, מאה ועשרים לוג בסך הכול, אל ארבע מנורות הזהב הענקיות בעזרת נשים — ולא הייתה חצר בירושלים שלא הייתה מאירה מאור בית השואבה!',
         },
         citation: { en: 'Mishnah Sukkah 5:2–3 · Sukkah 52b–53a', he: 'משנה סוכה ה׳, ב׳–ג׳ · סוכה נ״ב ע״ב–נ״ג ע״א' },
         sourceId: 'sheni_ezras_nashim',

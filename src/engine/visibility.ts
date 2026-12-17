@@ -550,7 +550,6 @@ export class VisibilitySet {
       const baseRender = renderer.render.bind(renderer);
       renderer.render = ((target: THREE.Object3D, camera: THREE.Camera) => {
         const isShadowPass =
-          this.enabled &&
           target === this.scene &&
           (camera as THREE.OrthographicCamera).isOrthographicCamera === true;
         if (!isShadowPass) {
@@ -579,7 +578,7 @@ export class VisibilitySet {
     shadowMap.render = (lights, target, camera) => {
       // The last map still holds. Leave the layers alone.
       if (!shadowMap.autoUpdate && !shadowMap.needsUpdate) return;
-      const own = this.enabled && target === this.scene;
+      const own = target === this.scene;
       if (own) this.showCasters();
       // `render` reads the shadow type from `this`.
       try {

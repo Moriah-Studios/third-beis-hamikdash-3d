@@ -109,6 +109,14 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       en: 'Metzudas David explains that the pillar marked the place where the king customarily stood. When Asalyah entered, she found Yoash already standing in the recognized royal place, with the officers and trumpeters beside him.',
       he: 'מצודת דוד מסביר שהעמוד ציין את מקום עמידתו הקבוע של המלך. כשעתליה נכנסה מצאה את יואש עומד כבר במקום המלכות המוכר, ולידו השרים והמחצצרים.',
     }),
+    commentary(
+      { en: 'Archaeological Context', he: 'הקשר ארכאולוגי' },
+      { en: 'IAA and Tel Aviv University · Givati Parking Lot', he: 'רשות העתיקות ואוניברסיטת תל אביב · חניון גבעתי' },
+      {
+        en: 'The rainwater channel dates to the early eighth century BCE or earlier, around the reigns of Yoash and Amatzyah. It offers a glimpse of Jerusalem’s infrastructure around the time Melachim II 12 describes Yoash repairing the House. Its builder is unknown.',
+        he: 'תעלת מי הגשמים נבנתה לכל המאוחר בראשית המאה השמינית לפני הספירה, בסביבות ימי יואש ואמציה. היא ממחישה את תשתיות ירושלים בסביבות התקופה שבה, לפי מלכים ב׳ י״ב, דאג יואש לחיזוק בדק הבית. זהות בוניה אינה ידועה.',
+      },
+    ),
   ],
   yoshiyahu_aron: [
     commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 4:1', he: 'משנה תורה, הלכות בית הבחירה ד׳, א׳' }, {
@@ -124,8 +132,8 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       he: 'לצד דרשת הגניזה, המלבי״ם מפרש לפי הפשט שהציווי השיב את הארון למקומו לאחר שמלכים רשעים הוציאוהו משם. את עבודת העם הנזכרת באותו פסוק הוא מקשר לסיוע הלוויים בהכנת קרבנות הפסח.',
     }),
     commentary(rebbe, { en: 'Likkutei Sichos, Vol. 21, Beshalach II', he: 'לקוטי שיחות חלק כ״א, בשלח ב׳' }, {
-      en: 'The Rebbe explains why Rambam includes Shlomo’s preparations for hiding the Aron in the laws of building the Temple. The hiding place was built into the House from the start, so even in concealment the Aron remained in a place set aside for it within the Temple.',
-      he: 'הרבי מבאר מדוע כלל הרמב״ם בהלכות בניין המקדש את הכנת מקום הגניזה בידי שלמה. מקום הגניזה היה חלק מתכנית הבית מראש, ולכן גם בהסתרו נשאר הארון במקום שיועד לו במקדש.',
+      en: 'The Rebbe explains why Rambam includes Shlomo’s preparations for hiding the Aron in the laws of building the Temple. The hiding place was built into the House from the start, so even in concealment the Aron remained in a place set aside for it within the Temple.\n\nArchaeological context from the IAA and Tel Aviv University excavations at Givati Parking Lot. A clay seal impression reads “Nathan-Melech, servant of the king.” The name recalls the royal official mentioned in Melachim II 23:11 in the account of Yoshiyahu’s reforms.',
+      he: 'הרבי מבאר מדוע כלל הרמב״ם בהלכות בניין המקדש את הכנת מקום הגניזה בידי שלמה. מקום הגניזה היה חלק מתכנית הבית מראש, ולכן גם בהסתרו נשאר הארון במקום שיועד לו במקדש.\n\nהקשר ארכאולוגי מחפירות רשות העתיקות ואוניברסיטת תל אביב בחניון גבעתי. על טביעת חותם בטין נכתב ״לנתן מלך עבד המלך״. השם מזכיר את נתן מלך הסריס הנזכר במלכים ב׳ כ״ג, י״א, בתיאור מעשי יאשיהו.',
     }),
   ],
   ezra_foundation: [
@@ -277,13 +285,13 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     }),
   ],
   rabbi_akiva_promise: [
-    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 19, Shabbos Nachamu · Vol. 9, Va’eschanan III', he: 'לקוטי שיחות חלק י״ט, שבת נחמו · חלק ט׳, ואתחנן ג׳' }, {
-      en: 'The Rebbe explains why Rabbi Akiva laughed when he saw the fox itself. In the depth of the Churban he recognized the beginning of the ascent to redemption and the enduring Third Temple. The Sages found comfort both in the future rebuilding and in what the destruction itself was already bringing about.',
-      he: 'הרבי מסביר מדוע רבי עקיבא צחק דווקא כשראה את השועל. בעומק החורבן הוא הכיר את ראשית העלייה אל הגאולה ואל הבית השלישי הנצחי. החכמים התנחמו הן בבניין העתיד והן במה שהחורבן עצמו כבר החל לפעול.',
+    commentary({ en: 'Maharsha', he: 'מהרש״א' }, { en: 'Chiddushei Aggados, Makkos 24b · Yeshayahu 8:2', he: 'חידושי אגדות, מכות כ״ד ע״ב · ישעיהו ח׳, ב׳' }, {
+      en: 'Maharsha answers why Zechariah’s promise is certain. Yeshayahu 8:2 joins Uriah and Zechariah as two paired witnesses. Once Uriah’s prophecy of ruin came true, Zechariah’s paired prophecy of rebuilding is confirmed. This is a proof about the future: the redemption will surely come. It leaves one question open. The other Sages also believed Zechariah’s prophecy would be fulfilled, yet they wept, while Rabbi Akiva laughed right then.',
+      he: 'המהרש״א מבאר מדוע נבואת זכריה ודאית. ישעיהו ח׳, ב׳ קושר את אוריה וזכריה כשני עדים נאמנים. משנתקיימה נבואת אוריה על החורבן, הוכחה גם נבואת זכריה שנקשרה אליה, על הבנין והישיבה בירושלים. זו הוכחה על העתיד: הגאולה ודאי תבוא. נשארת שאלה אחת: גם שאר החכמים האמינו שנבואת זכריה תתקיים, ובכל זאת בכו, ואילו רבי עקיבא צחק באותה שעה.',
     }),
-    commentary({ en: 'Maharsha', he: 'מהרש״א' }, { en: 'Chiddushei Aggados, Makkos 24b', he: 'חידושי אגדות, מכות כ״ד ע״ב' }, {
-      en: 'Maharsha points out that Rabbi Akiva too rent his garments in mourning. The fox testified that Zion had become like a plowed, unsown field. That very desolation was evidence for the prophecy paired with Uriah’s, in which Jerusalem would again be inhabited by its people.',
-      he: 'המהרש״א מציין שגם רבי עקיבא קרע את בגדיו לאות אבל. השועל העיד שציון נעשתה כשדה חרוש שאינו זרוע, ושממה זו עצמה העידה על הנבואה שנקשרה לנבואת אוריה, שלפיה עתידים ישראל לשוב ולשבת בירושלים.',
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 19, Shabbos Nachamu · Vol. 9, Va’eschanan III', he: 'לקוטי שיחות חלק י״ט, שבת נחמו · חלק ט׳, ואתחנן ג׳' }, {
+      en: 'What the Rebbe adds to Maharsha: the Rebbe asks about the timing. If the fox were only a sign that comfort will come later, Rabbi Akiva could have hoped, and the Sages could have said “you encouraged us.” Instead he laughed while looking at the fox, and they said “Akiva, you have comforted us.” The Gemara says that Scripture made Zechariah’s prophecy depend on Uriah’s. Uriah’s prophecy is “Zion shall be plowed like a field” (Michah 3:12). Nobody plows a field to ruin the land. Plowing is the first active step of planting a far greater harvest. So the Churban is not only a sign or proof, as Maharsha explains, that later comfort will make up for the loss. It is itself part of the preparation of the infinitely greater, eternal Third Beis HaMikdash. That is why Rabbi Akiva laughed right then, when he saw the fox. It is also why the Sages said twice, “Akiva, you have comforted us! Akiva, you have comforted us!” This matches the double comfort of Shabbos Nachamu, “Nachamu, nachamu ami”: comfort not only for the future rebuilding, but for the ruin itself, which becomes comfort.',
+      he: 'מה שהרבי מוסיף על המהרש״א: הרבי שואל על העיתוי. אילו השועל היה רק סימן שהנחמה תבוא בעתיד, רבי עקיבא היה יכול לקוות, והחכמים היו יכולים לומר ״עודדתנו״. אולם הוא צחק בשעה שהביט בשועל, והם אמרו ״עקיבא, נחמתנו״. הגמרא אומרת ״תלה הכתוב נבואתו של זכריה בנבואתו של אוריה״, ונבואת אוריה היא ״ציון שדה תחרש״ (מיכה ג׳, י״ב). אין חורשים שדה כדי להשחית את הארץ: חרישת השדה היא הצעד הראשון והפעיל בזריעת יבול גדול בהרבה. לכן החורבן אינו רק סימן או הוכחה, כדברי המהרש״א, שהנחמה שבעתיד תכסה על האבדה, אלא הוא עצמו חלק מן ההכנה לבית המקדש השלישי, הגדול לאין שיעור והנצחי. משום כך צחק רבי עקיבא דווקא באותה שעה שראה את השועל, ומשום כך אמרו החכמים פעמיים ״עקיבא, נחמתנו! עקיבא, נחמתנו!״, כנגד כפל הנחמה של שבת נחמו, ״נחמו נחמו עמי״: נחמה לא רק על הבנין שבעתיד, אלא על החורבן עצמו, שהופך לנחמה.',
     }),
     commentary({ en: 'Ben Yehoyada', he: 'בן יהוידע' }, { en: 'Makkos 24b · Akiva, you have comforted us', he: 'מכות כ״ד ע״ב · עקיבא נחמתנו' }, {
       en: 'Ben Yehoyada reads the desolation as atonement for the land itself after bloodshed, preparing it for the future revival he sees in Zechariah’s prophecy. That explanation also let the Sages take comfort in retrospect from the earlier encounter at Rome, giving meaning to their doubled reply.',

@@ -93,6 +93,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
   },
   stages: [
     {
+      // The live overnight vigil uses the Tamid watch and ash removal before this stage.
       id: 'morning_tamid', durationSec: 10,
       cameraAmos: camera([14.5, 18.5, 12], [3.5, 14.6, 4], 52),
       sceneState: { ...ordinary, kohenGadolSpot: 'mizbeach_top' },
@@ -289,7 +290,7 @@ const gadol = KOHANIM_STATIONS.find(s => s.id === 'gadol')!
 const fire = MIZBEACH_HAOLAH.maarachos[0].position
 
 const mishkanSpots = {
-  default_heichal: standing(-113.7, 0.04),
+  default_heichal: standing(mishkan.incenseX + 1.5, 0.04),
   azarah_bull: standing(-71, 0.04, -3),
   lottery_north: standing(-49, 0.04, -10),
   kodesh_hakodashim: standing(mishkan.aron[0] + 2.3, 0.04),
@@ -305,16 +306,21 @@ const secondTempleSpots = {
   kodesh_hakodashim: standing(sacredPoint[0] + 2, ulam + 0.08),
   paroches_sprinkle: standing(-110, ulam + 0.08),
   ulam_steps: standing(second.heichalEast + 0.5, ulam, 0, east),
-  mizbeach_top: standing(second.altar[0] + 2, kohanim + 9, 13, Math.PI),
+  mizbeach_top: standing(second.altar[0] + 2, second.altarTopY, 13, Math.PI),
 }
 
 // Feet rest on the finished meshes in templeEras.ts, including the stone pavement
 // and thin gold floors above the structural levels. Yaw is from local +Z.
 const priestSpots: Record<TempleEraId, Record<KohenGadolPoseSpot, PriestSpot>> = {
   mishkan: mishkanSpots,
-  shiloh: mishkanSpots,
+  shiloh: {
+    ...mishkanSpots,
+    default_heichal: standing(mishkan.incenseX + 1.5, 0.06),
+    kodesh_hakodashim: standing(mishkan.aron[0] + 2.3, 0.06),
+    paroches_sprinkle: standing(mishkan.parochesX + 1.5, 0.06),
+  },
   bayis_rishon: {
-    default_heichal: standing(-109, 0.08),
+    default_heichal: standing(first.incenseX + 1.5, 0.08),
     azarah_bull: standing(-38, 0.06, -3),
     lottery_north: standing(9, 0.06, -18),
     kodesh_hakodashim: standing(sacredPoint[0] + 2.3, 0.08),
@@ -356,14 +362,14 @@ const tentPlaces: Record<RitePlace, PriestSpot> = {
   // Beside the altar on the east (Vayikra 1:16), by the foot of the ramp.
   ashes: standing(mishkan.altar[0] + 2.9, 0.04, 8.6, east),
   lamb: standing(mishkan.altar[0] - 0.6, 0.04, -7.6),
-  lamps: standing(-107.4, 0.04, 1.2, 0),
-  ketores: standing(mishkanSpots.default_heichal.pos[0] - 0.9, 0.04, 1.9, 0),
+  lamps: standing(mishkan.vesselsX - 0.8, 0.04, 1.4, 0),
+  ketores: standing(mishkan.incenseX + 0.6, 0.04, 1.9, 0),
   // Clear of the staves of the altar.
   wine: standing(mishkan.altar[0] - 5, 0.04, 5.2, bearing.southWest),
   // Moshe, Aharon and his sons camped before the gate, on the east. Bamidbar 3:38.
   watch: standing(-29, 0.04, -7.5, 1.95),
   hearth: standing(-34, 0.04, -13, 1.95),
-  laver: standing(mishkan.kiyor[0] + 5.6, 0.04, 2.6, east),
+  laver: standing(mishkan.kiyor[0] + 5.6, 0.04, mishkan.kiyor[2] + 2.6, east),
   logs: standing(mishkan.altar[0] - 1.35, 3.05, 1.2, 0.3),
   lambLate: standing(mishkan.altar[0] - 0.6, 0.04, -7.6),
   payis: standing(-73, 0.04, 13.5, 1.2),
@@ -386,12 +392,12 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   lambLate: standing(second.altar[0] + 9.6, kohanim + 0.04, -23.5),
   lamps: standing(-98.3, ulam + 0.08, 5.1, 0),
   ketores: standing(secondTempleSpots.default_heichal.pos[0] - 1.1, ulam + 0.08, 2, 0),
-  wine: standing(second.altar[0] - 11.9, kohanim + 9, 11.9, bearing.southWest),
+  wine: standing(second.altar[0] - 11.9, second.altarTopY, 11.9, bearing.southWest),
   watch: standing(-38, kohanim + 0.04, -31, bearing.northWest),
   // In the north-west, where Beis HaMoked stood. Its place in the House of Ezra is not recorded. Middos 1:5-8, Tamid 1:1.
   hearth: standing(-93, kohanim + 0.04, -60.5, 0),
   laver: standing(second.kiyor[0] + 0.4, kohanim + 0.04, 14.4, east),
-  logs: standing(second.altar[0] - 10.4, kohanim + 9, 7, 0.3),
+  logs: standing(second.altar[0] - 10.4, second.altarTopY, 7, 0.3),
   payis: standing(-16, kohanim + 0.04, -54, 1.8),
   // On the twelve steps, half an amah each. Middos 3:6.
   blessing: standing(-46.5, kohanim + 4, 0, east),
@@ -403,7 +409,12 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
 }
 const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   mishkan: tentPlaces,
-  shiloh: tentPlaces,
+  shiloh: {
+    ...tentPlaces,
+    lamps: standing(mishkan.vesselsX - 0.8, 0.06, 1.4, 0),
+    ketores: standing(mishkan.incenseX + 0.6, 0.06, 1.9, 0),
+    kindling: standing(-105.6, 0.06, 1.6, -1.9),
+  },
   bayis_rishon: {
     immersion: standing(-38, 0.06, -17, bearing.southEast),
     lots: standing(9 - 1.75, 0.06, -18),
@@ -412,8 +423,8 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     blood: standing(-111.4, 0.08, 1.2, 0),
     ashes: standing(first.altar[0] + 5.7, 0.06, 31, east),
     lamb: standing(first.altar[0], 0.06, -19.6),
-    lamps: standing(-93.4, 0.08, 5.1, 0),
-    ketores: standing(-110.1, 0.08, 2, 0),
+    lamps: standing(first.vesselsX - 0.5, 0.08, 2.4, 0),
+    ketores: standing(first.incenseX + 0.4, 0.08, 2, 0),
     wine: standing(first.altar[0] - 12, 0.06, 12, bearing.southWest),
     watch: standing(-36, 0.06, -34, bearing.northWest),
     hearth: standing(-93, 0.06, -58, 0),
@@ -424,7 +435,7 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     blessing: standing(-50, 0.06, 0, east),
     signals: standing(-41, 0.06, -4.6, east),
     midday: standing(-8, 0.06, -33, 1.9),
-    kindling: standing(-97.6, 0.08, 4.2, -0.4),
+    kindling: standing(first.rowsX[4] + 1.4, 0.08, 4.2, -0.4),
     gate: standing(19, 0.06, 0, east),
   },
   bayis_sheni_ezra: secondTemplePlaces,
@@ -520,7 +531,7 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
         : camera([ex + (tent ? 11 : 15), ey + 4.4, 7.5], [ex + 1.5, ey + 1.6, 0.8], 55),
     torah_musaf: camera([tx - reach, ty + 6, tz + 6], [tx, ty + 1, tz], 55),
     retrieve_vessels: camera([dx + (tent ? 1.5 : 4), dy + 3.5, tent ? -4 : -5], innerTarget, 62),
-    // In Shiloh a Kohen tends the Menorah just under the usual place, so that view stands west of him.
+    // Angle the view from the entrance past the altar toward the lamps.
     evening_lamps: era === 'shiloh'
       ? camera([hx + 3.4, hy + 4.1, 3.9], [hx - 1.6, hy + 2, 0.8], 60)
       : camera([hx + 5, hy + 4, tent ? 3.5 : 5], [hx - 1, hy + 2, 0], 59),
@@ -533,7 +544,8 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
   const third = era === 'bayis_shlishi'
   const sheni = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
   const [hx, hy] = priestSpots[era].default_heichal.pos
-  const [mx, mz] = tent ? [-108, 2.9] : sheni ? [-100, 7.5] : third ? [-100, 7.5] : [-95, 7.6]
+  const [mx, mz] = tent ? [mishkan.vesselsX, 2.9] : sheni || third ? [-100, 7.5] : [first.vesselsX, first.vesselsZ]
+  const [kx, , kz] = mishkan.kiyor
   const lampsY = hy + (tent ? 1.9 : 1.3)
   return {
     // In the Third House the view takes in both the meeting of the watch and the hearth of Beis HaMoked with the men warming themselves at it.
@@ -545,7 +557,7 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
       : viewOf('ashes', era, [-4, 2.4, 7], [3, 3.5, -1], 54),
     // From beyond the laver, with the fires of the altar behind it.
     daily_maarachah_kiyor: tent
-      ? camera([-87, 5.6, 8.4], [-74, 1.9, 1.2], 47)
+      ? camera([kx - 7, 5.6, kz + 8.4], [kx + 6, 1.9, kz + 1.2], 47)
       : era === 'bayis_rishon'
         ? camera([-18, 7.4, 59], [-24.6, 3.9, 43], 52)
         : sheni
@@ -558,7 +570,7 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
     daily_shema_ketores_payis: viewOf('payis', era, [-1.2, 5.2, 8.9], [0.1, 2.0, -0.6], 46),
     daily_morning_ketores_eivarim: third
       ? camera([-99, 12.8, -3.4], [-94.6, 11.3, 0], 48)
-      : camera([hx + 3, hy + 4, -3.6], [hx - 2.4, hy + 2, 0], 53),
+      : camera([hx + 3, hy + 4, -3.6], [hx - 1.5, hy + 2, 0], 53),
     daily_birkas_kohanim_shir: tent
       ? viewOf('blessing', era, [6.9, 9.4, 18.4], [1.1, 1.1, 3], 48)
       // In the second Temple the ledge of the altar comes near to the steps, so the eye is above it.
@@ -570,7 +582,7 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
       ? camera([mx + 6.4, hy + 3.9, -2], [mx - 1.4, hy + 2.4, 2], 54)
       // Both the golden altar and the lamps are in view: from the east in the House of Shlomo, and from the west in the others.
       : era === 'bayis_rishon'
-        ? camera([mx + 9.5, hy + 5, -3.4], [mx - 3.4, hy + 2.2, 3.2], 56)
+        ? camera([first.incenseX + 6, hy + 5, -3.4], [first.incenseX - 3, hy + 2.2, 3.2], 56)
         : camera([mx - 7.2, hy + 3.9, -2.6], [mx + 2.9, hy + 1.9, 3.4], 46),
     daily_evening_neilah: third
       ? viewOf('gate', era, [-1, 4, 8.8], [0.2, 2.9, 0], 56)

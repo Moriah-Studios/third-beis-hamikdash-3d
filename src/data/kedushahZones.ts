@@ -12,6 +12,7 @@ export const KEDUSHAH_ROLES = {
   tamei_meis: { en: 'Tamei Meis', he: 'טמא מת' },
   tevul_yom: { en: 'Tevul Yom', he: 'טבול יום' },
   mechusar_kippurim: { en: 'Mechusar Kippurim', he: 'מחוסר כיפורים' },
+  levi: { en: 'Levi on duty', he: 'לוי בתפקידו' },
   kohen_baal_mum: { en: 'Kohen Ba’al Mum', he: 'כהן בעל מום' },
   kohen: { en: 'Kohen Tahor', he: 'כהן טהור' },
   kohen_gadol_yk: { en: 'Kohen Gadol on Yom Kippur', he: 'כהן גדול ביום הכיפורים' },
@@ -30,7 +31,7 @@ const rules = {
   7: { en: 'A Yisrael enters when needed for an offering, such as semichah, shechitah or tenufah.', he: 'ישראל נכנס לצורך קרבנו, כגון לסמיכה, לשחיטה או לתנופה.' },
   8: { en: 'Kohanim with a blemish, overgrown hair or torn garments may not enter.', he: 'כהנים בעלי מום, פרועי ראש או קרועי בגדים אינם נכנסים.' },
   9: { en: 'Kohanim enter for the avodah after sanctifying their hands and feet.', he: 'כהנים נכנסים לעבודה לאחר קידוש ידיים ורגליים.' },
-  10: { en: 'Only the Kohen Gadol enters, during the prescribed Yom Kippur service.', he: 'רק הכהן הגדול נכנס, בשעת עבודת יום הכיפורים.' },
+  10: { en: 'Only the Kohen Gadol may enter, for four entries on Yom Kippur alone, to offer incense, sprinkle the bull’s blood, sprinkle the goat’s blood and retrieve the spoon and firepan.', he: 'רק הכהן הגדול נכנס ביום הכיפורים בארבע הכניסות שנקבעו לעבודה — להקטרת הקטורת, להזאת דם הפר, להזאת דם השעיר ולהוצאת הכף והמחתה.' },
 } as const
 
 type Level = keyof typeof rules
@@ -59,18 +60,27 @@ const hall = zone('heichal', 9, 'Heichal', 'היכל')
 const devir = zone('kodesh_hakodashim', 10, 'Kodesh HaKodashim', 'קודש הקדשים')
 
 const lastLevel: Record<KedushahRoleId, Level> = {
-  all: 10, yisrael: 7, tamei_meis: 3, tevul_yom: 4, mechusar_kippurim: 5,
+  all: 10, yisrael: 7, levi: 7, tamei_meis: 3, tevul_yom: 4, mechusar_kippurim: 5,
   kohen_baal_mum: 7, kohen: 9, kohen_gadol_yk: 10,
 }
 
 export function kedushahAccess({ level }: KedushahZone, role: KedushahRoleId): KedushahAccess {
   if (level > lastLevel[role]) return 'restricted'
-  if ((level === 7 && role === 'yisrael') || (level === 9 && role === 'kohen')) return 'conditional'
+  if (level === 7 && (role === 'yisrael' || role === 'levi')) return 'conditional'
+  if (level === 9 && (role === 'kohen' || role === 'kohen_gadol_yk')) return 'conditional'
+  if (level === 10 && role === 'kohen_gadol_yk') return 'conditional'
   return 'permitted'
 }
 
 /** Explain the first applicable restriction even when the viewer has moved far beyond it. */
 export function kedushahRule(zone: KedushahZone, role: KedushahRoleId): Text {
+  if (role === 'levi' && zone.level >= 7) return zone.camp ? {
+    en: 'A Levi serves at his assigned post. His duties do not permit entry into the Kodesh.',
+    he: 'הלוי עובד במקום שנקבע לו. תפקידו אינו מתיר לו להיכנס לקודש.',
+  } : {
+    en: 'A Levi serves at his assigned gate or on the Duchan for song. He may enter Ezras Kohanim only when needed for his duties or an offering, and may go no farther.',
+    he: 'הלוי משרת בשער שנקבע לו או על הדוכן לשירה. הוא נכנס לעזרת כהנים רק לצורך תפקידו או קרבנו ואינו נכנס לפנים ממנה.',
+  }
   if (kedushahAccess(zone, role) !== 'restricted') return zone.rule
   if (zone.camp) {
     if (lastLevel[role] < 6) return role === 'mechusar_kippurim' ? rules[6] : {

@@ -9,6 +9,8 @@
  * builder and the camera poses share, so the two cannot drift apart.
  */
 
+import { KIYOR, MIZBEACH_HAOLAH } from './dimensions'
+
 export type TempleEraId =
   | 'mishkan'
   | 'shiloh'
@@ -100,7 +102,10 @@ const mishkanPlan = {
   parochesX: -119,
   aron: sacredPoint,
   altar: [-59, 0, 0],
-  kiyor: [-80, 0, 0],
+  // Rashi to Shemos 30:18 places it south of the axis. The offset is illustrative.
+  kiyor: [-80, 0, 3.8],
+  vesselsX: -108,
+  incenseX: -106.5,
 } as const
 
 // Use the later court measurements as a scale reference for the early reconstruction.
@@ -110,7 +115,9 @@ const secondTemplePlan = {
   stone: [sacredPoint[0], secondTempleLevels.ulam + 0.08 + 3 / 24, 0],
   azarah: { x0: -162, x1: 25, halfWidth: 67.5 },
   nashim: { x0: 28, x1: 163, halfWidth: 67.5 },
-  altar: [-13, 16, 0],
+  altar: [-13, secondTempleLevels.kohanim, 0],
+  // Keep the Rambam's 53-tefach hearth and five-tefach horns at their original scale.
+  altarTopY: secondTempleLevels.kohanim + (MIZBEACH_HAOLAH.topY - MIZBEACH_HAOLAH.position[1]),
   kiyor: [-34.5, 16, 7],
   heichalEast: -51,
 } as const
@@ -129,6 +136,13 @@ export const ERA_LAYOUT = {
     house: { x0: -140, x1: -68, halfWidth: 16, height: 30 },
     altar: [-13, 0, 0],
     sea: [-38, 0, 46],
+    // Menachos 98b–99a. Illustrative spacing in the western twenty amos.
+    // Mirror the south (Menoros) coordinates across Z for the northern tables.
+    rowsX: [-111, -108, -105, -102, -99],
+    rowsZ: [3.55, 7.75],
+    vesselsX: -103.5,
+    vesselsZ: 5.65,
+    incenseX: -96,
     pillarX: -55.5,
   },
   bayis_sheni_ezra: {
@@ -138,6 +152,8 @@ export const ERA_LAYOUT = {
   },
   bayis_sheni: {
     ...secondTemplePlan,
+    // Mesibah ascends west along the north, turns south, then east to the Aliyah.
+    mesibah: { startX: -78, endX: -141, z0: -30, z1: -27, steps: 90, aliyahY: secondTempleLevels.ulam + 45 },
     soreg: { x0: -175, x1: 176, halfWidth: 80.5 },
   },
   bayis_shlishi: {
@@ -160,7 +176,7 @@ const MISHKAN: TempleEraSpec = {
     footprint: 'Courtyard 100 × 50 amos (48 × 24 m), closed by 5-amah linen hangings on 60 pillars. The Tent stands in its western half.',
     sanctuarySize: 'Ohel Moed 30 × 10 × 10 amos (14.4 × 4.8 × 4.8 m): Kodesh 20 × 10 and Kodesh HaKodashim 10 × 10. 48 gold-plated boards stand in 96 silver sockets, each 1 amah high, under four coverings.',
     altarSize: 'Mizbeach HaNechoshes 5 × 5 × 3 amos (2.4 × 2.4 × 1.44 m): bronze-clad acacia, four horns, a bronze Machbar lattice and an earth ramp.',
-    laver: 'A copper Kiyor with its Kano between the altar and the Tent. The Torah gives no size (Shemos 30:18).',
+    laver: 'The copper Kiyor and its base stand just south of the line from the altar to the Tent. The Torah gives no size (Shemos 30:18 with Rashi).',
     aronStatus: 'The Aron with its Kapores and two hammered-gold Cheruvim stands in the Kodesh HaKodashim behind the Paroches.',
     courtyardLayout: 'One open courtyard. The east gate is a 20-amah Masach; the altar and Kiyor stand between the gate and the Tent. The Levi’im camp round the court.',
     summary: 'A portable sanctuary of boards, curtains and hangings. Every part is carried by the Levi’im. Gold-plated acacia forms the frame beneath layers of cloth and skins. The cloud stands above it by day, and the fire by night.',
@@ -180,7 +196,7 @@ const MISHKAN: TempleEraSpec = {
     footprint: 'חצר 100 על 50 אמה (48 על 24 מ׳), מוקפת קלעי שש בגובה 5 אמות על 60 עמודים. האוהל עומד בחציה המערבי.',
     sanctuarySize: 'אוהל מועד 30 על 10 על 10 אמות (14.4 על 4.8 על 4.8 מ׳): קודש 20 על 10 וקודש הקדשים 10 על 10. 48 קרשי עצי שטים מצופים זהב עומדים ב־96 אדני כסף בגובה אמה, ומעליהם ארבעה כיסויים.',
     altarSize: 'מזבח הנחושת 5 על 5 על 3 אמות (2.4 על 2.4 על 1.44 מ׳): עצי שטים מצופים נחושת, ארבע קרנות, מכבר רשת נחושת וכבש עפר.',
-    laver: 'כיור נחושת וכנו בין המזבח לאוהל. התורה אינה מפרטת מידות (שמות ל׳:י״ח).',
+    laver: 'כיור הנחושת וכנו עומדים בין המזבח לאוהל, משוכים מעט דרומה. התורה אינה מפרטת מידות (שמות ל׳:י״ח ורש״י שם).',
     aronStatus: 'ארון העדות, הכפורת ושני כרובי זהב מקשה עומדים בקודש הקדשים מאחורי הפרוכת.',
     courtyardLayout: 'חצר אחת פתוחה. שער החצר במזרח הוא מסך של 20 אמה; המזבח והכיור עומדים בין השער לאוהל. מחנה לוויה מקיף את החצר.',
     summary: 'מקדש נייד של קרשים, יריעות וקלעים שהלוויים נושאים. עצי שיטים מצופים זהב נושאים את שכבות האריג והעורות. הענן עומד מעליו ביום והאש בלילה.',
@@ -241,15 +257,15 @@ const MISHKAN: TempleEraSpec = {
       id: 'mishkan-kodesh',
       en: {
         label: 'Through the Masach',
-        detail: 'Past the Masach on its five pillars, the Menorah stands on the south, the Shulchan on the north and the golden altar before the Paroches. The woven Cheruvim of the Yeri’os show overhead.',
-        citation: 'Shemos 26:36–37, 25:23–40, 30:1–10',
+        detail: 'Past the Masach on its five pillars, the Menorah stands on the south, the Shulchan on the north and the golden altar slightly east of both. The woven Cheruvim of the Yeri’os show overhead.',
+        citation: 'Shemos 26:36–37, 25:23–40, 30:1–10 • Yoma 33b',
       },
       he: {
         label: 'דרך המסך',
-        detail: 'מעבר למסך ולחמשת עמודיו עומדים המנורה בדרום, השולחן בצפון ומזבח הזהב לפני הפרוכת. הכרובים הארוגים ביריעות נראים מלמעלה.',
-        citation: `שמות ${hv(26, 36, 37)}, ${hv(25, 23, 40)}, ${hv(30, 1, 10)}`,
+        detail: 'מעבר למסך ולחמשת עמודיו עומדים המנורה בדרום, השולחן בצפון ומזבח הזהב מעט מזרחה מהם. הכרובים הארוגים ביריעות נראים מלמעלה.',
+        citation: `שמות ${hv(26, 36, 37)}, ${hv(25, 23, 40)}, ${hv(30, 1, 10)} • יומא ${daf(33, 'b')}`,
       },
-      cameraAmos: { pos: [-99.3, 5, 1.6], target: [-112, 3.4, 0.6], fov: 60 },
+      cameraAmos: { pos: [-99.3, 5, 1.6], target: [mishkanPlan.vesselsX, 2.4, 0], fov: 60 },
     },
     {
       id: 'mishkan-aron',
@@ -269,15 +285,15 @@ const MISHKAN: TempleEraSpec = {
       id: 'mishkan-altar-kiyor',
       en: {
         label: 'Altar and Kiyor',
-        detail: 'The bronze altar of 5 × 5 × 3 amos has four horns and a lattice below its ledge. An earth ramp rises on the south. The copper Kiyor stands between the altar and the Tent.',
+        detail: 'The bronze altar of 5 × 5 × 3 amos has four horns and a lattice below its ledge. An earth ramp rises on the south. The copper Kiyor stands slightly south of the line from the altar to the Tent.',
         citation: 'Shemos 27:1–8, 30:18–21 • Zevachim 62a',
       },
       he: {
         label: 'המזבח והכיור',
-        detail: 'מזבח הנחושת, 5 על 5 על 3 אמות, יש לו ארבע קרנות ורשת מתחת לכרכוב. כבש עפר עולה בדרום. כיור הנחושת עומד בין המזבח לאוהל.',
+        detail: 'מזבח הנחושת, 5 על 5 על 3 אמות, יש לו ארבע קרנות ורשת מתחת לכרכוב. כבש עפר עולה בדרום. כיור הנחושת עומד בין המזבח לאוהל, משוך מעט דרומה.',
         citation: `שמות ${hv(27, 1, 8)}, ${hv(30, 18, 21)} • זבחים ${daf(62, 'a')}`,
       },
-      cameraAmos: { pos: [-44, 7, 16], target: [-66, 2.5, -1], fov: 55 },
+      cameraAmos: { pos: [-44, 7, 16], target: [-68, 2.5, 1.9], fov: 55 },
     },
     {
       id: 'mishkan-cloud',
@@ -322,7 +338,7 @@ const SHILOH: TempleEraSpec = {
     footprint: 'The model retains the Mishkan’s 100 × 50-amah court and surrounds it with a low stone wall.',
     sanctuarySize: 'The 30 × 10-amah plan follows the Mishkan. Dressed stone replaces the gilded Kerashim. Woven curtains and goat hair span the walls without a wood or stone ceiling.',
     altarSize: 'Shown as a hollow bronze altar filled with stones, following Rabbi Nasan, with a ramp of stone. Rabbi Eliezer ben Yaakov says that the altar was of stone. The model uses the Mishkan’s 5 × 5 × 3 amos.',
-    laver: 'The copper Kiyor stands between the altar and the entrance to the sanctuary.',
+    laver: 'The copper Kiyor stands slightly south of the line from the altar to the sanctuary entrance.',
     aronStatus: 'The Aron HaBris stands behind the Paroches, under the curtains of the Mishkan.',
     courtyardLayout: 'One court with an eastern gate. Kodshei Kodashim were eaten “inside the hangings”, and Kodashim Kalim and Maaser Sheni wherever Shiloh was in sight.',
     summary: 'Channah prayed near the doorway where Eli sat. Inside, the Menorah, Shulchan and Mizbeach HaZahav stand beneath the woven canopy. In the model, terraced hills with vineyards, olive groves and a village surround the court.',
@@ -341,7 +357,7 @@ const SHILOH: TempleEraSpec = {
     footprint: 'בדגם חצר במידות חצר המשכן, 100 על 50 אמה, וסביבה חומת אבן נמוכה.',
     sanctuarySize: 'אורך הבית בדגם 30 אמה ורוחבו 10 אמות כמידות המשכן. אבני גזית באו במקום הקרשים מצופי הזהב. יריעות המשכן ויריעות העזים נפרשו מעל הכתלים ללא תקרת עץ או אבן.',
     altarSize: 'לשיטת רבי נתן היה המזבח של נחושת, חלול ומלא אבנים, וכך הוא בדגם, עם כבש אבן. לדברי רבי אליעזר בן יעקב היה המזבח של אבנים. מידותיו בדגם כמידות מזבח המשכן, 5 על 5 על 3 אמות.',
-    laver: 'כיור הנחושת עומד בין המזבח לפתח ההיכל.',
+    laver: 'כיור הנחושת עומד בין המזבח לפתח ההיכל, משוך מעט דרומה.',
     aronStatus: 'ארון הברית ניצב מעבר לפרוכת, תחת יריעות המשכן.',
     courtyardLayout: 'חצר אחת ושערה במזרח. קודשי קודשים נאכלו לפנים מן הקלעים, וקודשים קלים ומעשר שני בכל מקום שממנו נראתה שילה.',
     summary: 'חנה התפללה ליד הפתח שבו ישב עלי. בתוך הבית עומדים המנורה, השולחן ומזבח הזהב תחת היריעות. בדגם מקיפים את החצר הרים מדורגים ובהם כרמים, עצי זית וכפר.',
@@ -377,7 +393,7 @@ const SHILOH: TempleEraSpec = {
       id: 'shiloh-vessels',
       en: { label: 'The vessels of the Mishkan', detail: 'Walls of stone take the place of the golden boards. The Menorah, the Shulchan, the golden altar and the Paroches are those of the Mishkan, with only the woven Yeri’os overhead.', citation: 'Shemos 26:35, 40:22–27 · Zevachim 118a' },
       he: { label: 'כלי המשכן', detail: 'כותלי אבן באו במקום קרשי הזהב. המנורה, השולחן, מזבח הזהב והפרוכת הם של המשכן, ומעליהם רק היריעות הארוגות.', citation: 'שמות כ״ו:ל״ה, מ׳:כ״ב–כ״ז · זבחים קי״ח ע״א' },
-      cameraAmos: { pos: [-101.2, 4.8, 0.5], target: [-113, 3.6, 0.1], fov: 62 },
+      cameraAmos: { pos: [-101.2, 4.8, 0.5], target: [shiloh.vesselsX, 2.4, 0], fov: 62 },
     },
     {
       id: 'shiloh-aron',
@@ -394,6 +410,7 @@ const SHILOH: TempleEraSpec = {
   ],
 }
 
+const first = ERA_LAYOUT.bayis_rishon
 const RISHON: TempleEraSpec = {
   id: 'bayis_rishon',
   en: {
@@ -406,7 +423,7 @@ const RISHON: TempleEraSpec = {
     laver: 'The Yam Shel Shlomo, 10 amos across and 5 high, rests on 12 bronze oxen; ten wheeled Mechonos with basins stand beside it.',
     aronStatus: 'The Aron stands under the wings of two Cheruvim of olive wood, each 10 amos high, that Solomon made.',
     courtyardLayout: 'Inner and great courts walled in dressed stone and cedar beams. Five Mechonos stand on the right of the House and five on the left; the Yam is south-east.',
-    summary: 'A house of stone, cedar and gold with Yachin and Boaz before the Ulam. Ten Menoros and ten Shulchanos fill the Heichal, and three storeys of Yatzi’a wrap the sides and rear.',
+    summary: 'A house of stone, cedar and gold with Yachin and Boaz before the Ulam. Shlomo adds ten Menoros and ten Shulchanos to those of Moshe, and three storeys of Yatzi’a wrap the sides and rear.',
     citations: [
       { work: 'I Melachim', ref: '6:1–38', note: 'House 60 × 20 × 30, Ulam, Yatzi’a of 5, 6 and 7 amos, Devir 20 × 20 × 20, Cheruvim' },
       { work: 'I Melachim', ref: '7:15–51', note: 'Yachin and Boaz, the Yam, ten Mechonos, ten Menoros and ten Shulchanos' },
@@ -425,7 +442,7 @@ const RISHON: TempleEraSpec = {
     laver: 'ים שלמה, רחבו 10 אמות וגובהו 5, עומד על 12 בקר נחושת; לצדו עשר מכונות על גלגלים ועליהן כיורות.',
     aronStatus: 'הארון עומד תחת כנפי שני כרובי עץ שמן שעשה שלמה, גובה כל אחד 10 אמות.',
     courtyardLayout: 'חצר פנימית וחצר גדולה מוקפות חומה של גזית וכרתות ארזים. חמש מכונות מימין לבית וחמש משמאלו; הים בדרום־מזרח.',
-    summary: 'בית של אבן, ארז וזהב ולפניו יכין ובעז. עשר מנורות ועשרה שולחנות ממלאים את ההיכל, ושלוש קומות של יציע מקיפות את הצדדים ואת האחור.',
+    summary: 'בית של אבן, ארז וזהב ולפניו יכין ובעז. שלמה מוסיף עשר מנורות ועשרה שולחנות על כלי משה, ושלוש קומות של יציע מקיפות את הצדדים ואת האחור.',
     citations: [
       { work: 'מלכים א', ref: hv(6, 1, 38), note: 'הבית 60 על 20 על 30, אולם, יציע של 5, 6 ו־7 אמות, דביר 20 על 20 על 20, כרובים' },
       { work: 'מלכים א', ref: hv(7, 15, 51), note: 'יכין ובעז, הים, עשר מכונות, עשר מנורות ועשרה שולחנות' },
@@ -454,13 +471,13 @@ const RISHON: TempleEraSpec = {
       id: 'rishon-yam',
       en: {
         label: 'Yam Shel Shlomo',
-        detail: 'The molten sea, 10 amos across and 5 high, opens at its brim like a lily, with two rows of Peka’im below. It rests on twelve oxen in four groups of three that face north, west, south and east. Their hindquarters face inward.',
-        citation: 'I Melachim 7:23–26 • II Divrei HaYamim 4:2–5',
+        detail: 'The Yam measures 10 amos across. Its lower three amos are square and its upper two are round. Two rows of Peka’im encircle it below the lily-shaped brim. It rests on twelve oxen in four groups of three that face north, west, south and east. Their hindquarters face inward.',
+        citation: 'I Melachim 7:23–26 • II Divrei HaYamim 4:2–5 • Eruvin 14b',
       },
       he: {
         label: 'ים שלמה',
-        detail: 'הים המוצק, רחבו 10 אמות וגובהו 5, שפתו כפרח שושן ומתחתיה שני טורי פקעים. הוא עומד על שנים עשר בקר בארבע חבורות של שלושה הפונים צפונה, מערבה, דרומה ומזרחה, ואחוריהם פנימה.',
-        citation: `מלכים א ${hv(7, 23, 26)} • דברי הימים ב ${hv(4, 2, 5)}`,
+        detail: 'רוחב הים המוצק עשר אמות. שלוש אמותיו התחתונות מרובעות ושתיים העליונות עגולות. שפתו כפרח שושן ומתחתיה שני טורי פקעים. הוא עומד על שנים עשר בקר בארבע חבורות של שלושה הפונים צפונה, מערבה, דרומה ומזרחה, ואחוריהם פנימה.',
+        citation: `מלכים א ${hv(7, 23, 26)} • דברי הימים ב ${hv(4, 2, 5)} • עירובין ${daf(14, 'b')}`,
       },
       cameraAmos: { pos: [-23, 9, 56], target: [-38, 5, 46], fov: 55 },
     },
@@ -495,16 +512,16 @@ const RISHON: TempleEraSpec = {
     {
       id: 'rishon-heichal',
       en: {
-        label: 'Ten Menoros and ten Shulchanos',
-        detail: 'Ten golden Menoros stand in a row on the south and ten golden Shulchanos on the north. The Menorah and the Shulchan of Moshe are in the middle, with five on each side of them.',
+        label: 'Shlomo’s ten Menoros and ten Shulchanos',
+        detail: 'In the western half of the Heichal, all eleven Menoros stand in the south and all eleven Shulchanos in the north. Shlomo placed five on each side of Moshe’s Menorah and five on each side of his Shulchan.',
         citation: 'I Melachim 7:48–49 • II Divrei HaYamim 4:7–8 • Menachos 98b–99a',
       },
       he: {
-        label: 'עשר מנורות ועשרה שולחנות',
-        detail: 'עשר מנורות זהב עומדות בשורה בדרום ועשרה שולחנות זהב בצפון. מנורת משה ושולחנו באמצע, וחמישה מכל צד שלהם.',
+        label: 'עשר מנורות ועשרה שולחנות של שלמה',
+        detail: 'בחציו המערבי של ההיכל עומדות כל אחת עשרה המנורות בדרום וכל אחד עשר השולחנות בצפון. חמש מנורות מכל צד של מנורת משה וחמישה שולחנות מכל צד של שולחנו.',
         citation: `מלכים א ${hv(7, 48, 49)} • דברי הימים ב ${hv(4, 7, 8)} • מנחות ${daf(98, 'b')}–${daf(99, 'a')}`,
       },
-      cameraAmos: { pos: [-76, 9, 3], target: [-100, 6, -1], fov: 62 },
+      cameraAmos: { pos: [-76, 9, 3], target: [first.vesselsX, 3, 0], fov: 62 },
     },
     {
       id: 'rishon-cheruvim',
@@ -559,7 +576,7 @@ const EZRA: TempleEraSpec = {
     period: 'From the return to Jerusalem through the Hasmoneans, before Herod rebuilt the House. The model uses a schematic span of about 400 years. Avodah Zarah 9a counts 317 years before the Herodian dynasty.',
     footprint: 'The model borrows the later court sizes of 187 × 135 and 135 × 135 amos, and the 500 × 500 amos of the Mishnah for Har HaBayis. The extent of the early enclosure is uncertain.',
     sanctuarySize: 'The decree in Ezra gives 60 amos of height and 60 of breadth (28.8 × 28.8 m). Three courses of great stones alternate with one of new timber.',
-    altarSize: 'The returnees extended the earlier 28 × 28-amah base to 32 × 32. The model shows whitewashed stones and a ramp on the south.',
+    altarSize: 'The returnees extended the earlier 28 × 28-amah base to 32 × 32. The hearth rises 53 tefachim above the court and the horns reach 58 tefachim. The ramp is on the south.',
     laver: 'A simple Kiyor stands south of the axis between the altar and the Ulam.',
     aronStatus: 'The Devir already lacked the Aron. The Even HaShtiyah rose three fingerbreadths above the floor.',
     courtyardLayout: 'Plain walls enclose the Azarah and Ezras Nashim. A wall of field stones with five simple gates encloses Har HaBayis, and the Soreg is of wood. Herod’s retaining walls, Royal Stoa and marble colonnades are not there yet.',
@@ -579,7 +596,7 @@ const EZRA: TempleEraSpec = {
     period: 'משיבת ציון ועד תום ימי החשמונאים, לפני חידוש הבית בידי הורדוס. בדגם הוקצו לתקופה כ־400 שנה. לפי מניין השנים בעבודה זרה ט׳ ע״א עברו 317 שנים עד מלכות בית הורדוס.',
     footprint: 'העזרות בדגם בנויות לפי המידות המאוחרות, 187 על 135 אמה ו־135 על 135 אמה, והר הבית לפי המשנה, 500 על 500 אמה. היקף המתחם הקדום אינו ידוע בוודאות.',
     sanctuarySize: 'בצו המובא בספר עזרא גובה הבית 60 אמה ורוחבו 60 אמה (28.8 על 28.8 מ׳). מעל כל שלושה נדבכי אבנים גדולות מונח נדבך עץ חדש.',
-    altarSize: 'עולי בבל הרחיבו את בסיס המזבח מ־28 על 28 אמה ל־32 על 32 אמה. בדגם אבנים מסוידות וכבש מדרום.',
+    altarSize: 'עולי בבל הרחיבו את בסיס המזבח מ־28 על 28 אמה ל־32 על 32 אמה. גובה גג המזבח 53 טפחים מעל העזרה וגובה הקרנות עד 58 טפחים. הכבש מדרום.',
     laver: 'כיור פשוט עומד בין האולם למזבח, משוך מעט דרומה.',
     aronStatus: 'כבר בימי עולי בבל לא היה ארון בדביר. אבן השתייה בלטה שלוש אצבעות מעל הרצפה.',
     courtyardLayout: 'כתלים פשוטים מקיפים את העזרה ואת עזרת הנשים. חומה של אבני שדה ובה חמישה שערים פשוטים מקיפה את הר הבית, והסורג עשוי עץ. חומות התמך, הסטיו המלכותי ושדרות עמודי השיש של הורדוס טרם נבנו.',
@@ -634,6 +651,7 @@ const EZRA: TempleEraSpec = {
   ],
 }
 
+const second = ERA_LAYOUT.bayis_sheni
 const SHENI: TempleEraSpec = {
   id: 'bayis_sheni',
   en: {
@@ -642,7 +660,7 @@ const SHENI: TempleEraSpec = {
     period: 'From Herod’s rebuilding to the destruction in 3828. Yoma 9a counts 420 years for both phases together.',
     footprint: 'Herod’s retaining enclosure (~488 × 280 m) surrounds the delineated sacred 500 × 500 amah Har HaBayis (240 × 240 m), with the Royal Stoa, Double & Triple Chuldah Gates, Robinson’s Arch, Wilson’s Arch and the Antonia at the north-west corner. The Azarah is 187 × 135 amos and Ezras Nashim 135 × 135.',
     sanctuarySize: 'Heichal 100 amos wide in front, 70 behind and 100 high (48 × 33.6 × 48 m): broad in front and narrow behind, like a lion. Interior Heichal 40 × 20 × 40 amos; Kodesh HaKodashim 20 × 20.',
-    altarSize: 'Mizbeach HaOlah 32 × 32 amos at the base (15.4 m), rising about 10 amos, with a 24 × 24 amah pile. Its Kevesh on the south is 32 × 16 amos.',
+    altarSize: 'Mizbeach HaOlah 32 × 32 amos at the base (15.4 m), with a 24 × 24 amah pile. The hearth rises 53 tefachim above the court and the horns reach 58 tefachim. Its Kevesh on the south is 32 × 16 amos.',
     laver: 'A Kiyor with twelve spigots, made by Ben Katin, stands between the Ulam and the altar a little to the south, with a Muchni to lower it into water.',
     aronStatus: 'There is no Aron. Only the Even HaShtiyah stands in the Kodesh HaKodashim, three finger-breadths above the floor.',
     courtyardLayout: 'The Soreg, ten handbreadths high, then the 10-amah Chel with twelve steps, then Ezras Nashim with fifteen curved steps to the Nikanor gate and the Azarah.',
@@ -662,7 +680,7 @@ const SHENI: TempleEraSpec = {
     period: 'מחידוש הבית בידי הורדוס ועד החורבן בשנת 3828. מניין 420 השנים ביומא ט׳ ע״א כולל את שתי התקופות.',
     footprint: 'כתלי התמך של הורדוס (כ־488 על 280 מ׳) מקיפים את ריבוע הר הבית המקודש המסומן של 500 על 500 אמה (240 על 240 מ׳), ובהם הסטיו המלכותי, שערי חולדה הכפול והמשולש, קשת רובינסון, קשת וילסון ומצודת אנטוניה בצפון־מערב. העזרה 187 על 135 אמה ועזרת נשים 135 על 135.',
     sanctuarySize: 'ההיכל רחב 100 אמה בחזית, 70 מאחור וגבוה 100 (48 על 33.6 על 48 מ׳): רחב מלפנים וצר מאחור, כמין ארי. פנים ההיכל 40 על 20 על 40 אמה; קודש הקדשים 20 על 20.',
-    altarSize: 'מזבח העולה 32 על 32 אמה בבסיסו (15.4 מ׳), עולה כ־10 אמות, ומקום המערכה 24 על 24 אמה. הכבש בדרום 32 על 16 אמה.',
+    altarSize: 'מזבח העולה 32 על 32 אמה בבסיסו (15.4 מ׳), ומקום המערכה 24 על 24 אמה. גובה גג המזבח 53 טפחים מעל העזרה וגובה הקרנות עד 58 טפחים. הכבש בדרום 32 על 16 אמה.',
     laver: 'כיור של שנים עשר דדים, מעשה בן קטין, בין האולם למזבח ומשוך כלפי דרום, ולו מוכני להורידו אל המים.',
     aronStatus: 'אין ארון. רק אבן השתיה עומדת בקודש הקדשים, גבוהה שלוש אצבעות מן הרצפה.',
     courtyardLayout: 'הסורג בגובה עשרה טפחים, אחריו חיל של 10 אמות ובו שתים עשרה מעלות, אחריו עזרת נשים וחמש עשרה מעלות מעוגלות אל שער ניקנור והעזרה.',
@@ -746,7 +764,7 @@ const SHENI: TempleEraSpec = {
         detail: 'העזרה 187 על 135 אמה. המזבח המסוייד עומד בעזרת כהנים וכבשו, 32 אמה, בדרום. שש לשכות לאורך הכותל הצפוני והדרומי.',
         citation: `משנה מידות ${mm(3, 1)}–${mm(3, 4)}, ${mm(5, 1)}–${mm(5, 4)}`,
       },
-      cameraAmos: { pos: [18, 38, 52], target: [-13, 26, 0], fov: 55 },
+      cameraAmos: { pos: [18, 38, 52], target: [-13, second.altarTopY, 0], fov: 55 },
     },
     {
       id: 'sheni-kiyor',
@@ -789,6 +807,20 @@ const SHENI: TempleEraSpec = {
         citation: `משנה מידות ${mm(4, 6)}–${mm(4, 7)} • סוכה ${daf(51, 'b')}`,
       },
       cameraAmos: { pos: [-1, 147, 144], target: [-96, 60, 0], fov: 55 },
+    },
+    {
+      id: 'sheni-taim',
+      en: {
+        label: 'The 38 Ta’im',
+        detail: 'Each side has five chambers on each of three levels. The west has three below, three in the middle and two above. The Mesibah rises westward along the north, turns south, then east to the Aliyah. The spacing of the steps and the sizes of the openings are reconstructed.',
+        citation: 'Middos 4:3–7',
+      },
+      he: {
+        label: 'שלושים ושמונה התאים',
+        detail: 'בצפון ובדרום חמישה תאים בכל אחת משלוש הקומות. במערב שלושה למטה, שלושה באמצע ושניים למעלה. המסיבה עולה לאורך הצפון מערבה, פונה דרומה ואחר כך מזרחה אל פתח העלייה. מרווחי המדרגות ומידות הפתחים משוחזרים.',
+        citation: `משנה מידות ${mm(4, 3)}–${mm(4, 7)}`,
+      },
+      cameraAmos: { pos: [-74.5, 25.5, -19.4], target: [-95, 24.8, -19.5], fov: 67 },
     },
     {
       id: 'sheni-heichal',
@@ -1127,7 +1159,7 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     [
       { en: 'One Menorah of seven lamps, one Shulchan with twelve loaves, one golden altar', he: 'מנורה אחת של שבעה נרות, שולחן אחד ושתים עשרה חלות, ומזבח זהב' },
       { en: 'The Mishkan’s Menorah, Shulchan and golden altar', he: 'מנורת המשכן, השולחן ומזבח הזהב' },
-      { en: 'Ten Menoros and ten Shulchanos. The Menorah and Shulchan of Moshe stand in the middle, with five on each side', he: 'עשר מנורות ועשרה שולחנות. מנורת משה ושולחנו באמצע, וחמישה מכל צד' },
+      { en: 'Shlomo added ten Menoros and ten Shulchanos. The Menorah and Shulchan of Moshe stand in the middle, with five on each side', he: 'שלמה הוסיף עשר מנורות ועשרה שולחנות. מנורת משה ושולחנו באמצע, וחמישה מכל צד' },
       { en: 'One table and one golden altar. The Hasmonean Menorah progressed from tin-plated iron to silver to gold', he: 'שולחן אחד ומזבח זהב אחד. מנורת החשמונאים נעשתה מברזל מצופה בדיל, אחר כך מכסף ולבסוף מזהב' },
       { en: 'One Menorah, one Shulchan and one golden altar', he: 'מנורה אחת, שולחן אחד ומזבח זהב' },
       { en: 'One Menorah of six straight branches, one Shulchan and one golden altar', he: 'מנורה אחת של ששה קנים ישרים, שולחן אחד ומזבח זהב' },
@@ -1248,8 +1280,6 @@ const chapter = (id: string, start: number, end: number, en: FilmCaption, he: Fi
   ({ id, start, end, en, he })
 
 const tent = ERA_LAYOUT.mishkan
-const first = ERA_LAYOUT.bayis_rishon
-const second = ERA_LAYOUT.bayis_sheni
 const { kohanim } = second.levels
 const [stoneX] = ERA_LAYOUT.sacredPoint
 
@@ -1267,7 +1297,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(28, [-103, 17, 18], [-117, 8, 4], 57, 'midday'),
       // The five entrance posts include a central one. Pass one amah south.
       shot(29, [-93, 4.5, 1], [-108, 2, 0], 59, 'midday', true),
-      shot(33, [-102, 3.7, 1], [-109, 1.8, 0], 65, 'midday'),
+      shot(33, [-102, 3.7, 1], [tent.incenseX, 1.8, 0], 65, 'midday'),
       shot(37, [-112, 4, -0.9], [-116, 1.7, 0], 59, 'midday'),
       shot(39, [tent.parochesX + 1, 4, 0], [stoneX, 1.9, 0], 53, 'midday'),
       shot(45, [-121.1, 2.6, 0.45], [stoneX, 1.9, 0], 61, 'midday'),
@@ -1306,7 +1336,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(23, [-89, 11, 19], [-107, 6, 4], 55, 'midday', true),
       shot(27, [-104, 16, 23], [-114, 7, 4], 56, 'midday'),
       shot(30, [-117, 19, 16], [-117, 9, 1], 56, 'midday'),
-      shot(31, [-101, 4, 0], [-109, 2, 0], 64, 'midday', true),
+      shot(31, [-101, 4, 0], [shiloh.incenseX, 2, 0], 64, 'midday', true),
       shot(35, [-104, 3.7, -1], [-108, 2, 2.9], 57, 'midday'),
       shot(38, [-111, 3.6, -1], [-116, 1.9, 0], 59, 'midday'),
       shot(39, [-120, 4, -2], [stoneX, 1.9, 0], 57, 'tamid_afternoon', true),
@@ -1346,8 +1376,8 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(24, [-29, 7, 7], [first.pillarX, 13, 0], 56, 'midday', true),
       shot(29, [-49, 6, 0], [first.pillarX, 12, 6], 63, 'midday'),
       shot(32, [-64, 7, 0], [-86, 4, 0], 57, 'midday'),
-      shot(36, [-78, 6, 0], [-96, 2, 0], 63, 'midday'),
-      shot(41, [-99, 5.5, 0], [-109, 2, 0], 65, 'tamid_afternoon'),
+      shot(36, [-78, 6, 0], [first.incenseX, 2, 0], 63, 'midday'),
+      shot(41, [-99, 5.5, 0], [first.vesselsX, 2, 0], 65, 'tamid_afternoon'),
       shot(43, [-112, 5.2, 0], [stoneX, 4, 0], 59, 'tamid_afternoon'),
       shot(47, [-116, 4, 0], [-126, 5, 0], 65, 'tamid_afternoon'),
       shot(49.5, [-119, 3.5, 1], [stoneX, 2.2, 0], 55, 'tamid_afternoon'),
@@ -1436,7 +1466,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(17, [95, 69, 4], [61, 6, 0], 69),
       shot(19, [71, 19, 8], [30, 15, 0], 54),
       shot(23, [42, 16, 0], [second.nashim.x0, 18, 0], 61),
-      shot(25, [24, 22, 0], [-18, 25, 0], 60),
+      shot(25, [24, 22, 0], [-18, second.altarTopY, 0], 60),
       // The folded bronze doors leave a narrow slit along the centre line.
       shot(26, [18, 26, 0], [-13, 24, 0], 62, 'midday'),
       shot(27, [-36, 127, 99], [-91, 25, 48], 58, 'midday', true),
@@ -1551,7 +1581,7 @@ const ERA_ZONE_GEOM: Record<TempleEraId, EraZoneGeometry> = {
   },
   bayis_shlishi: {
     devirX0: -142, parochesX: -114, heichalEast: -68, houseEast: -50, houseHalfW: 13, floor: 9, ceil: 50,
-    kiyor: [-37, 4, 9], altar: ERA_LAYOUT.bayis_shlishi.altar, azarahX1: 50, azarahHalfW: 52,
+    kiyor: KIYOR.position, altar: ERA_LAYOUT.bayis_shlishi.altar, azarahX1: 50, azarahHalfW: 52,
   },
 }
 
@@ -1600,7 +1630,7 @@ const ERA_ZONE_HIGHLIGHTS: Record<TempleEraId, Record<Exclude<SanctuaryZone, 'ov
     devir: 'shlishi-aron',
     heichal: 'shlishi-heichal',
     ulam: 'shlishi-ulam',
-    kiyor: { pos: [-26, 13, 24], target: [-37, 7, 9], fov: 54 },
+    kiyor: { pos: [-26, 13, 24], target: KIYOR.position, fov: 54 },
     altar_azarah: 'shlishi-azarah',
     outer_court: { pos: [148, 34, 44], target: [20, 12, 0], fov: 54 },
   },

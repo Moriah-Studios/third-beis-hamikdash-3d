@@ -48,7 +48,6 @@ import {
   chasedGold,
   crown,
   crustMaterial,
-  figurePair,
   flowerGeometry,
   frame,
   gobletGeometry,
@@ -72,11 +71,12 @@ import {
   scoop,
   slab,
   softened,
+  solomonCheruvFigure,
+  solomonCheruvWing,
   spout,
   table,
   tube,
   turned,
-  wingPair,
 } from './sacredVessels';
 import { EXTRA_ARCH_KEILIM_IDS, EXTRA_ARCH_KEILIM_META, buildExtraArchVessel, type ExtraArchKliId } from './keilimExtraArchitecture';
 import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
@@ -468,8 +468,8 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Moshe’s Sefer Torah Scroll', he: 'ספר התורה שכתב משה' },
       measure: { en: 'Circumference 6 tefachim · width 2 tefachim', he: 'היקף 6 טפחים · רוחב 2 טפחים' },
       detail: {
-        en: 'The master Torah scroll written by Moshe Rabbeinu’s own hand, placed right beside the Luchos inside the Ark (according to R. Yehudah in Bava Basra 14a–b) on its own golden ledge.',
-        he: 'ספר התורה שכתב משה רבנו בידו, מונח לצד הלוחות על מדף זהב (לשיטת רבי יהודה בבבא בתרא י״ד ע״א–ע״ב).',
+        en: 'This model follows Rabbi Meir, who places Moshe’s Sefer Torah inside the Aron beside the Luchos. Rabbi Yehudah measures the Aron with a five-tefach amah and places the scroll outside on a projecting shelf (Bava Basra 14a–b).',
+        he: 'בדגם ספר התורה שכתב משה רבנו מונח בתוך הארון לצד הלוחות, כדעת רבי מאיר. רבי יהודה מודד את הארון באמה בת חמישה טפחים ולדעתו הספר מונח מבחוץ על דף הבולט מן הארון (בבא בתרא י״ד ע״א–ע״ב).',
       },
       citation: { en: 'Devarim 31:26 · Bava Basra 14a–b', he: 'דברים ל״א, כ״ו · בבא בתרא י״ד ע״א–ע״ב' },
       explodeOffset: [0.42, 0.72, 0.18],
@@ -1106,7 +1106,7 @@ function makeSapphireStoneMat(): THREE.MeshPhysicalMaterial {
   return mat;
 }
 
-/** Dispose all geometries in a scratch group (e.g., unused room-LOD copy from figurePair/wingPair). */
+/** Dispose the unused room-detail geometries after building a studio close-up. */
 function disposeScratchGroup(group: THREE.Group): void {
   group.traverse((obj) => {
     if (obj instanceof THREE.Mesh && obj.geometry) {
@@ -1263,7 +1263,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 6. Sefer Torah on its inner gold ledge
+  // 6. Rabbi Meir places the Sefer Torah inside the Aron (Bava Basra 14a–b).
   {
     const { amosGroup: g } = ctx.addPart(infoOf('sefer_torah'));
     const scroll = at(g, [0.49, 0.15, 0]);
@@ -1410,7 +1410,7 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
   });
   const partsInfo = PARTS_BY_KLI.solomon_cheruvim;
   const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
-  const spec = ARON.solomonCheruvim[0]!;
+  const cheruvIndex = 1; // Southern statue, with its north wing meeting its mate at the center.
 
   // 1. Gilded Devir Floor & 10-Amah Span Reference
   {
@@ -1427,13 +1427,15 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = ctx.addPart(infoOf('olivewood_core'));
     const scratch = new THREE.Group();
-    figurePair(g, scratch, olivewood, spec.size[1], Math.PI / 2, 0.06, { mikshahBase: false });
-    // Inset the shared contour so the gold covers the core at the neck, wrists and feet.
+    solomonCheruvFigure(g, scratch, olivewood, cheruvIndex);
+    // Leave clearance for the gilt surface at the tapered joints and in the folds.
+    g.scale.x *= 0.98;
+    g.scale.z *= 0.98;
     g.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       const positions = part.geometry.getAttribute('position');
       const normals = part.geometry.getAttribute('normal');
-      const inset = 0.0015;
+      const inset = 0.003;
       for (let i = 0; i < positions.count; i++) {
         positions.setXYZ(
           i,
@@ -1450,39 +1452,15 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = ctx.addPart(infoOf('gold_overlay'));
     const scratch = new THREE.Group();
-    figurePair(g, scratch, beaten, spec.size[1], Math.PI / 2, 0.06, { mikshahBase: false });
+    solomonCheruvFigure(g, scratch, beaten, cheruvIndex);
     disposeScratchGroup(scratch);
   }
 
-  // 4 & 5. Outer South 5-Amah Wing & Inner North 5-Amah Wing (I Melachim 6:24–27)
-  for (const [partId, s, seed] of [
-    ['wing_south', 1, 70],
-    ['wing_north', -1, 71],
-  ] as const) {
+  // 4 & 5. Outer south wing and inner north wing (I Melachim 6:24–27).
+  for (const [partId, wingIndex] of [['wing_south', 1], ['wing_north', 0]] as const) {
     const { amosGroup: g } = ctx.addPart(infoOf(partId));
     const scratch = new THREE.Group();
-    wingPair(
-      g,
-      scratch,
-      beaten,
-      [
-        [-0.45, 7.2, s * 0.45],
-        [-0.30, 8.35, s * 1.05],
-        [0.15, 9.25, s * 2.0],
-        [0.85, 9.35, s * 3.1],
-        [1.45, 8.95, s * 4.0],
-      ],
-      [
-        [-0.30, 3.1, s * 0.95],
-        [0.10, 3.35, s * 1.75],
-        [0.75, 4.35, s * 2.9],
-        [1.45, 6.0, s * 4.1],
-        [2.0, 8.0, s * 5.0],
-      ],
-      new THREE.Vector3(1, 0, -s * 0.30).normalize(),
-      0.15,
-      seed,
-    );
+    solomonCheruvWing(g, scratch, beaten, cheruvIndex, wingIndex);
     disposeScratchGroup(scratch);
   }
 

@@ -557,14 +557,24 @@ const at = (start: string, end: string, stageId: string, title: LiveText, source
 
 const YOM_KIPPUR_HEADING = text('Yom Kippur · Seder HaAvodah', 'יום הכיפורים · סדר העבודה')
 
+// Reuse the night scenes without changing the numbered daytime Yom Kippur sequence.
+const YOM_KIPPUR_NIGHT = [
+  {
+    ...span('18:00', '23:59'), id: 'daily_night_watch',
+    title: text('The Kohen Gadol stays awake through the night', 'הכהן הגדול ער כל הלילה'),
+    description: text('The Kohen Gadol studies or listens to readings while the guards keep watch.',
+      'הכהן הגדול לומד או שומע את הקריאה בשעה שהשומרים עומדים על משמרתם.'),
+  },
+  {
+    ...span('00:00', '04:29'), id: 'daily_terumas_hadeshen',
+    title: text('Terumas HaDeshen at midnight', 'תרומת הדשן בחצות הלילה'),
+    description: text('On Yom Kippur the Kohanim begin removing ashes at midnight.',
+      'ביום הכיפורים מתחילים בתרומת הדשן בחצות הלילה.'),
+  },
+] as const
+
 /** `stageIndex` is the place of the stage in the twelve stages of the `yom_kippur` sequence. */
 const YOM_KIPPUR_STAGES: readonly (TimedStage & { stageIndex: number })[] = [
-  {
-    stageIndex: 0,
-    ...at('18:00', '04:29', 'morning_tamid',
-      text('The Kohen Gadol stays awake through the night', 'הכהן הגדול ער כל הלילה'),
-      text('Mishnah Yoma 1:6–7', 'משנה יומא א, ו–ז')),
-  },
   {
     stageIndex: 0,
     ...at('04:30', '07:29', 'morning_tamid',
@@ -912,9 +922,18 @@ const YOVEL: LiveRelatedEvent = {
   eventId: 'yovel', stageId: 'yovel_shofar', title: text('The shofar of Yovel', 'שופר של יובל'),
 }
 
+const SUKKOS_DRAWING_STAGE = 'sukkos_shiloach_drawing'
+
+/** Shabbos morning of Sukkos: the water of the libation comes from the barrel filled on Friday, not from the Shiloach. */
+const SUKKOS_SHABBOS_BARREL_STAGE = {
+  stageId: 'sukkos_shabbos_barrel',
+  title: text('The golden barrel of Shabbos', 'חבית הזהב של שבת'),
+  source: text('Mishnah Sukkah 4:9–10', 'משנה סוכה ד, ט–י'),
+}
+
 /** On these days the Mishnah does not allow what the stage shows. */
 function sukkosNote(hd: HebrewDate, stageId: string): LiveText | null {
-  const night = stageId === 'sukkos_lampstands' || stageId === 'sukkos_torch_dance'
+  const night = stageId === 'sukkos_lampstands' || stageId === 'sukkos_torch_dance' || stageId === 'sukkos_trumpets'
   if (night && (hd.day === 15 || hd.isShabbos)) {
     return text(
       'The flute of the Beis HaSho’evah was not played on Shabbos or on the first day of Yom Tov (Mishnah Sukkah 5:1). On those nights there was no celebration.',
@@ -929,7 +948,7 @@ function sukkosNote(hd: HebrewDate, stageId: string): LiveText | null {
     )
   }
   // The seventh day never falls on Shabbos in the fixed calendar.
-  return stageId === 'sukkos_hoshanos'
+  return stageId === 'sukkos_hoshanos' && hd.day !== 21
     ? text(
       'The willow was taken on Shabbos only when that was the seventh day (Mishnah Sukkah 4:3).',
       'הערבה דוחה את השבת רק כשחל יום שביעי של ערבה בשבת (משנה סוכה ד, ג).',
@@ -946,9 +965,24 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
   const hebrewDate = gregorianToHebrew(date)
   const minute = minuteOfDay(date)
   const today = EVENT_RULES.filter(rule => rule.falls(hebrewDate))
+  const notes: LiveText[] = []
   const current = today.flatMap(rule => {
     const stage = rule.stages.find(candidate => contains(candidate, minute))
-    return stage ? [{ rule, stage }] : []
+    if (!stage) return []
+    // Filter before choosing both the main scene and the secondary links.
+    if (rule.eventId === 'sukkos') {
+      const restriction = sukkosNote(hebrewDate, stage.stageId)
+      if (restriction) {
+        notes.push(restriction)
+        // On Shabbos the morning drawing from the Shiloach becomes the prepared golden barrel (Mishnah Sukkah 4:9–10).
+        if (stage.stageId === SUKKOS_DRAWING_STAGE) {
+          return [{ rule, stage: { ...stage, ...SUKKOS_SHABBOS_BARREL_STAGE } }]
+        }
+        // The other restricted stages show the concurrent Shabbos service. An unknown stage would open the lamp-lighting scene.
+        return []
+      }
+    }
+    return [{ rule, stage }]
   })
 
   const yomKippur = isYomKippur(hebrewDate)
@@ -960,15 +994,12 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
   const also: LiveRelatedEvent[] = current
     .filter(candidate => candidate !== shown)
     .map(({ rule, stage }) => ({ eventId: rule.eventId, stageId: stage.stageId, title: rule.heading }))
-  const notes: LiveText[] = []
 
   if (hebrewDate.isRoshChodesh && lightingAt(minute) === 'twilight') also.push(KIDDUSH_HACHODESH)
   if (yomKippur && yovelYear) {
     also.push(YOVEL)
     notes.push(YOVEL_NOTE)
   }
-  const sukkos = shown?.rule.eventId === 'sukkos' ? sukkosNote(hebrewDate, shown.stage.stageId) : null
-  if (sukkos) notes.push(sukkos)
 
   const base = {
     hebrewDate,
@@ -991,6 +1022,13 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
   }
 
   if (yomKippur) {
+    const night = YOM_KIPPUR_NIGHT.find(candidate => contains(candidate, minute))
+    if (night) return {
+      ...base, kind: 'sequence', sequenceId: 'tamid', dailySlotId: night.id, stageId: night.id,
+      stageIndex: DAILY_AVODAH_SLOTS.findIndex(slot => slot.id === night.id),
+      window: windowOf(night), heading: YOM_KIPPUR_HEADING, title: night.title, description: night.description,
+      source: text('Mishnah Yoma 1:6–8', 'משנה יומא א, ו–ח'),
+    }
     const stage = YOM_KIPPUR_STAGES.find(candidate => contains(candidate, minute))!
     return {
       ...base, kind: 'sequence', sequenceId: 'yom_kippur', stageId: stage.stageId, stageIndex: stage.stageIndex,

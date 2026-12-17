@@ -11,7 +11,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AMAH, WATER_PATH, type Vec3 } from '../data/dimensions';
+import { AMAH, ARON, KEVESH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
+import { ERA_LAYOUT } from '../data/eras';
 import { terrainHeightAt } from '../engine/scene';
 import type { BilingualText } from '../data/playthroughs';
 import {
@@ -277,18 +278,23 @@ function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: Act
   return { ...rig, action, phase, baseYaw: 0 };
 }
 
+const { altarTopY } = ERA_LAYOUT.bayis_sheni;
+const sheniRampY = (z: number): number => z <= KEVESH.head[2] ? altarTopY : altarTopY + (rampY(z) - MIZBEACH_HAOLAH.topY);
+
+// The bearers face local -Z. The poles cross the width, with the long side between them (Menachos 98b).
+const storyPoleX = Math.abs(ARON.poles[0].position[2]) * AMAH;
 function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
   const merged = geo.get('merged:story-aron', () => {
     const parts: THREE.BufferGeometry[] = [
-      coloredPart(geo.box(0.85, 0.72, 1.35), null, [0, 1.15, 0]),
+      coloredPart(geo.box(ARON.size[2] * AMAH, ARON.size[1] * AMAH, ARON.size[0] * AMAH), null, [0, 1.15, 0]),
     ];
     for (const s of [-1, 1]) {
       parts.push(
-        coloredPart(geo.cyl(0.08, 0.11, 0.34, 8), null, [0, 1.66, s * 0.38]),
-        coloredPart(geo.box(0.28, 0.05, 0.54), null, [0, 1.88, s * 0.22], [s * 0.38, 0, 0]),
+        coloredPart(geo.cyl(0.08, 0.11, 0.34, 8), null, [s * 0.38, 1.66, 0]),
+        coloredPart(geo.box(0.54, 0.05, 0.28), null, [s * 0.22, 1.88, 0], [0, 0, -s * 0.38]),
       );
     }
-    for (const sx of [-0.46, 0.46]) {
+    for (const sx of [-storyPoleX, storyPoleX]) {
       parts.push(coloredPart(geo.cyl(0.032, 0.032, 3.8, 8), null, [sx, 1.12, 0], [Math.PI / 2, 0, 0]));
     }
     return mergeAndDispose(parts);
@@ -1190,6 +1196,13 @@ export function createStoryStage(): StoryStageController {
       return p;
     };
 
+    // The fixed exhibits belong to the era. Restore only those visible on entry, even on an early exit.
+    const replaceExhibits = (era: string, ...names: string[]) => {
+      const hidden = group.parent?.getObjectByName(era)?.children.filter(o => o.visible && names.includes(o.name)) ?? [];
+      for (const o of hidden) o.visible = false;
+      disposeExtra = () => { for (const o of hidden) o.visible = true; };
+    };
+
     const onFrame = (update: NonNullable<typeof fxUpdate>) => { fxUpdate = update; };
     if (setupEarlyExtraScene(sceneId, {
       stageGroup: group, mats, spawnActor: place, addProp: putObj,
@@ -1300,10 +1313,11 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'shlomo_aron') {
       // 4 Kohanim carrying the golden Aron HaBris into the First Temple Heichal toward the Devir!
+      replaceExhibits('Bayis Rishon', 'copy: Aron HaBris', 'copy: Aron poles', 'copy: Luchos and Sefer Torah');
       const aronGroup = new THREE.Group();
       aronGroup.add(buildStoryAron(mats, geo));
       // 4 carrying Kohanim attached to the Aron group so they march in perfect lockstep
-      const carrierSpots: readonly [number, number][] = [[-0.55, 1.35], [0.55, 1.35], [-0.55, -1.35], [0.55, -1.35]];
+      const carrierSpots = [-1, 1].flatMap(side => [-1.35, 1.35].map(z => [side * (storyPoleX - 0.16), z] as const));
       const carriers: StoryActorRig[] = [];
       for (const [cx, cz] of carrierSpots) {
         const k = buildStoryActor(humanBank, 'kohen_white', 'walk', cx * 2);
@@ -1315,8 +1329,9 @@ export function createStoryStage(): StoryStageController {
       }
       // Rotate so local -Z points toward -X (west, into Kodesh HaKodashim)
       aronGroup.rotation.y = Math.PI / 2;
-      const startX = -86 * AMAH;
-      const endX = -106 * AMAH;
+      // Start with both pole ends west of the incense altar and pass through the open Devir doorway.
+      const startX = (ERA_LAYOUT.bayis_rishon.incenseX - 5) * AMAH;
+      const endX = (ARON.position[0] + 1.5) * AMAH;
       aronGroup.position.set(startX, 0.08 * AMAH, 0);
       group.add(aronGroup);
       labels.push({
@@ -1434,12 +1449,15 @@ export function createStoryStage(): StoryStageController {
       const boxwoodLot = new THREE.Mesh(geo.box(0.18, 0.24, 0.04), mats.wood);
       shimon.handHold.add(boxwoodLot);
 
-      // Segan on his right, Rosh Beis Av on his left (Yoma 4:1)
-      place('kohen_white', 8.2, -12.5, 2, -15, 'cheer', {
+      // Facing west, the Segan is on his right (north) and the Rosh Beis Av on his left (Yoma 3:9).
+      place('kohen_white', 8.2, -17.5, 2, -15, 'cheer', {
         label: { en: 'Segan HaKohanim', he: 'סגן הכהנים' },
         fixedY: 16,
       });
-      place('kohen_white', 8.2, -17.5, 2, -15, 'cheer', { fixedY: 16 });
+      place('kohen_white', 8.2, -12.5, 2, -15, 'cheer', {
+        label: { en: 'Rosh Beis Av', he: 'ראש בית אב' },
+        fixedY: 16,
+      });
       // The two Yom Kippur goats (Se'irim) standing facing west
       putObj(buildStoryGoat(mats, geo), 3.5, -12.5, -Math.PI / 2, 16);
       putObj(buildStoryGoat(mats, geo), 3.5, -17.5, -Math.PI / 2, 16);
@@ -1521,7 +1539,7 @@ export function createStoryStage(): StoryStageController {
         label: { en: 'Kohanim with Two Logs', he: 'כהנים עם שני גזירי עצים' },
         walkTo: [-13, 10],
         walkDur: 9,
-        fixedY: 22.8,
+        fixedY: sheniRampY(20),
       });
       const log1 = new THREE.Mesh(geo.cyl(0.06, 0.06, 0.72, 7), mats.wood);
       log1.rotation.z = Math.PI / 2;
@@ -1530,7 +1548,7 @@ export function createStoryStage(): StoryStageController {
       const k2 = place('kohen_white', -10, 23, -13, 0, 'walk', {
         walkTo: [-11, 13],
         walkDur: 9,
-        fixedY: 21.8,
+        fixedY: sheniRampY(23),
       });
       const log2 = new THREE.Mesh(geo.cyl(0.06, 0.06, 0.72, 7), mats.wood);
       log2.rotation.z = Math.PI / 2;
@@ -1992,9 +2010,9 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'esrog_feet_pour') {
-      // Two silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach (top y = 25)
+      // Two silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach
       const sefalim = buildSefalimPair(mats, geo);
-      putObj(sefalim, -25.0, 12.25, 0, 25.02);
+      putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
       labels.push({
         id: 'nisuch-sefalim',
         text: { en: 'Silver Sefalim (Water & Wine Bowls)', he: 'שני ספלי הכסף לניסוך' },
@@ -2005,7 +2023,7 @@ export function createStoryStage(): StoryStageController {
       // The Sadducee Kohen Gadol deliberately pouring the Shiloach water DOWN onto his own feet!
       const sadducee = place('kohen_gadol_zahav', -24.4, 10.6, -26.8, 14.5, 'pour_feet', {
         label: { en: 'Sadducee Kohen Gadol Pouring on His Feet', he: 'הכהן הצדוקי מנסך על גבי רגליו' },
-        fixedY: 25,
+        fixedY: altarTopY,
       });
       const tiltedFlask = buildGoldenFlaskProp(mats, geo);
       tiltedFlask.rotation.x = Math.PI * 0.72;
@@ -2022,7 +2040,7 @@ export function createStoryStage(): StoryStageController {
       // Expanding water splash ring at his feet on the whitewashed Mizbeach top
       const puddle = new THREE.Mesh(geo.circle(0.42, 16), mats.waterSpark);
       puddle.rotation.x = -Math.PI / 2;
-      puddle.position.set(-24.65 * AMAH, 25.04 * AMAH, 11.15 * AMAH);
+      puddle.position.set(-24.65 * AMAH, (altarTopY + 0.04) * AMAH, 11.15 * AMAH);
       group.add(puddle);
 
       // Shocked pilgrims below in the Azarah (y = 16.04) lifting hands in protest!
@@ -2044,8 +2062,8 @@ export function createStoryStage(): StoryStageController {
         sceneInstanced.push(esrogInst);
       }
 
-      const startM = new THREE.Vector3(-24.55 * AMAH, 25 * AMAH + 1.04, 11.02 * AMAH);
-      const endM = new THREE.Vector3(-24.65 * AMAH, 25 * AMAH + 0.06, 11.24 * AMAH);
+      const startM = new THREE.Vector3(-24.55 * AMAH, altarTopY * AMAH + 1.04, 11.02 * AMAH);
+      const endM = new THREE.Vector3(-24.65 * AMAH, altarTopY * AMAH + 0.06, 11.24 * AMAH);
       fxUpdate = (elapsed) => {
         updateProps(elapsed);
         _partQuat.identity();
@@ -2069,10 +2087,10 @@ export function createStoryStage(): StoryStageController {
     if (sceneId === 'esrog_pelted') {
       // Silver Sefalim + visibly chipped SW horn (Sukkah 48b) + dropped golden flask
       const sefalim = buildSefalimPair(mats, geo);
-      putObj(sefalim, -25.0, 12.25, 0, 25.02);
+      putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
 
       const chippedHorn = buildSwHornPatch(mats, geo, false);
-      putObj(chippedHorn, -26.5, 13.5, 0, 25.0);
+      putObj(chippedHorn, -26.5, 13.5, 0, altarTopY);
       labels.push({
         id: 'sw-horn-chipped',
         text: { en: 'SW Horn Chipped in the Storm (Sukkah 48b)', he: 'פגימת קרן המזבח ברגימת האתרוגים' },
@@ -2082,12 +2100,12 @@ export function createStoryStage(): StoryStageController {
 
       const droppedFlask = buildGoldenFlaskProp(mats, geo);
       droppedFlask.rotation.set(Math.PI / 2, 0.4, 0.5);
-      putObj(droppedFlask, -23.6, 10.7, 0.6, 25.12);
+      putObj(droppedFlask, -23.6, 10.7, 0.6, altarTopY + 0.12);
 
       // The Sadducee Kohen Gadol recoiling & shielding himself on the SW corner of the Mizbeach!
       place('kohen_gadol_zahav', -24.4, 11.2, -30, 22, 'shield_recoil', {
         label: { en: 'Sadducee Kohen Gadol Pelted with Esrogim!', he: 'הכהן הגדול הצדוקי נרגם באתרוגים!' },
-        fixedY: 25,
+        fixedY: altarTopY,
       });
 
       // 18 pilgrims in the open Azarah SW of the Mizbeach hurling golden esrogim upward!
@@ -2117,13 +2135,13 @@ export function createStoryStage(): StoryStageController {
       const TOTAL_AIR_SEC = FLIGHT_SEC + BOUNCE_SEC;
       const flyingCount = throwers.length * 2;
       const fallenSpots: readonly [number, number, number, number][] = [
-        // Fallen esrogim scattered atop the Mizbeach around the SW corner & horn (y = 25.08)
-        [-26.2, 25.08, 12.9, 0.3], [-25.6, 25.08, 13.3, 1.1], [-24.8, 25.08, 12.6, 2.0],
-        [-25.3, 25.08, 11.6, 0.7], [-24.1, 25.08, 11.9, 1.8], [-23.4, 25.08, 12.7, 2.5],
-        [-26.0, 25.08, 11.0, 0.2], [-25.0, 25.08, 10.2, 1.4], [-23.8, 25.08, 10.1, 2.9],
-        [-22.6, 25.08, 11.4, 0.9], [-24.5, 25.08, 13.4, 1.6], [-23.0, 25.08, 13.2, 2.2],
-        [-26.4, 25.08, 11.9, 0.5], [-25.8, 25.08, 10.5, 1.9], [-22.1, 25.08, 12.9, 2.7],
-        [-24.2, 25.08, 9.6, 1.0],
+        // Fallen esrogim scattered atop the Mizbeach around the SW corner & horn
+        [-26.2, altarTopY + 0.08, 12.9, 0.3], [-25.6, altarTopY + 0.08, 13.3, 1.1], [-24.8, altarTopY + 0.08, 12.6, 2.0],
+        [-25.3, altarTopY + 0.08, 11.6, 0.7], [-24.1, altarTopY + 0.08, 11.9, 1.8], [-23.4, altarTopY + 0.08, 12.7, 2.5],
+        [-26.0, altarTopY + 0.08, 11.0, 0.2], [-25.0, altarTopY + 0.08, 10.2, 1.4], [-23.8, altarTopY + 0.08, 10.1, 2.9],
+        [-22.6, altarTopY + 0.08, 11.4, 0.9], [-24.5, altarTopY + 0.08, 13.4, 1.6], [-23.0, altarTopY + 0.08, 13.2, 2.2],
+        [-26.4, altarTopY + 0.08, 11.9, 0.5], [-25.8, altarTopY + 0.08, 10.5, 1.9], [-22.1, altarTopY + 0.08, 12.9, 2.7],
+        [-24.2, altarTopY + 0.08, 9.6, 1.0],
         // Fallen esrogim scattered on the Azarah stone pavement below (y = 16.12)
         [-29.2, 16.12, 17.5, 0.4], [-27.6, 16.12, 18.2, 1.3], [-25.8, 16.12, 17.8, 2.1],
         [-24.2, 16.12, 18.5, 0.8], [-31.0, 16.12, 18.8, 1.7], [-28.5, 16.12, 21.8, 2.4],
@@ -2161,7 +2179,7 @@ export function createStoryStage(): StoryStageController {
         const r3 = s3 - Math.floor(s3);
         const aimHorn = idx % 5 === 0;
         const tx = aimHorn ? -26.4 + (r1 - 0.5) * 0.6 : -24.5 + (r1 - 0.5) * 3.0;
-        const ty = aimHorn ? 25.6 + r2 * 0.6 : 25.8 + r2 * 2.2;
+        const ty = altarTopY + (aimHorn ? 0.6 + r2 * 0.6 : 0.8 + r2 * 2.2);
         const tz = aimHorn ? 13.3 + (r3 - 0.5) * 0.6 : 11.6 + (r3 - 0.5) * 2.4;
         // Clamp bounce landing strictly onto the Mizbeach top (x in [-26.6, -21.3], z in [9.2, 13.6])
         const bx = THREE.MathUtils.clamp(tx + (aimHorn ? 0.6 + r2 * 1.4 : (r1 - 0.3) * 2.2), -26.6, -21.3);
@@ -2222,14 +2240,14 @@ export function createStoryStage(): StoryStageController {
             const b = (age - FLIGHT_SEC) / BOUNCE_SEC;
             const x = THREE.MathUtils.lerp(f.x1, f.bx, b);
             const z = THREE.MathUtils.lerp(f.z1, f.bz, b);
-            const y = THREE.MathUtils.lerp(f.y1, 25.08, b) + 1.45 * b * (1 - b);
+            const y = THREE.MathUtils.lerp(f.y1, altarTopY + 0.08, b) + 1.45 * b * (1 - b);
             const spinT = elapsed + idx * 0.17;
             _partQuat.setFromEuler(_partEuler.set(spinT * f.spinX * 0.5, f.restRotY, spinT * f.spinZ * 0.5));
             _partMat.compose(_partPos.set(x * AMAH, y * AMAH, z * AMAH), _partQuat, _partScale.set(1.12, 1.12, 1.12));
           } else {
             // Settled squarely on the Mizbeach stone surface before the thrower's next cycle
             _partQuat.setFromEuler(_partEuler.set(Math.PI * 0.48, f.restRotY, 0.2));
-            _partMat.compose(_partPos.set(f.bx * AMAH, 25.08 * AMAH, f.bz * AMAH), _partQuat, _partScale.set(1.05, 1.05, 1.05));
+            _partMat.compose(_partPos.set(f.bx * AMAH, (altarTopY + 0.08) * AMAH, f.bz * AMAH), _partQuat, _partScale.set(1.05, 1.05, 1.05));
           }
           esrogSwarm.setMatrixAt(idx, _partMat);
         }
@@ -2242,10 +2260,10 @@ export function createStoryStage(): StoryStageController {
     if (sceneId === 'esrog_salt_horn') {
       // Silver Sefalim + SW horn patched with a gleaming white crystalline block of Sodom salt!
       const sefalim = buildSefalimPair(mats, geo);
-      putObj(sefalim, -25.0, 12.25, 0, 25.02);
+      putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
 
       const saltHorn = buildSwHornPatch(mats, geo, true);
-      putObj(saltHorn, -26.5, 13.5, 0, 25.0);
+      putObj(saltHorn, -26.5, 13.5, 0, altarTopY);
       labels.push({
         id: 'sodom-salt-horn',
         text: { en: 'Lump of Sodom Salt (Honor of the Altar)', he: 'בול של מלח — מפני כבוד המזבח' },
@@ -2253,16 +2271,15 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 0.95,
       });
 
-      // Faithful Kohen #1 pressing the glistening block of Sodom salt into the chipped SW horn
-      place('kohen_white', -25.1, 11.7, -26.5, 13.5, 'tend_menorah', {
+      const repairer = place('kohen_white', -25.1, 11.7, -26.5, 13.5, 'tend_menorah', {
         label: { en: 'Kohanim Honoring the Mizbeach', he: 'כהנים מניחים בול של מלח בקרן' },
-        fixedY: 25,
+        fixedY: altarTopY,
       });
 
       // Faithful Kohen #2 raising the golden flask HIGH ("Hagbah Yadecha!") pouring into the silver bowl!
       const faithfulPourer = place('kohen_white', -23.1, 10.6, -25.0, 12.25, 'hold_flask_high', {
         label: { en: '“Hagbah Yadecha!” — Hands Raised High', he: '״הגבה ידך!״ — ניסוך המים בגלוי' },
-        fixedY: 25,
+        fixedY: altarTopY,
       });
       const raisedFlask = buildGoldenFlaskProp(mats, geo);
       raisedFlask.rotation.x = Math.PI * 0.38;
@@ -2292,10 +2309,14 @@ export function createStoryStage(): StoryStageController {
         sceneInstanced.push(esrogInst);
       }
 
-      const pourStart = new THREE.Vector3(-23.9 * AMAH, 25 * AMAH + 1.92, 11.45 * AMAH);
-      const pourEnd = new THREE.Vector3(-25.0 * AMAH, 25 * AMAH + 0.44, 12.25 * AMAH);
+      const pourStart = new THREE.Vector3(-23.9 * AMAH, altarTopY * AMAH + 1.92, 11.45 * AMAH);
+      const pourEnd = new THREE.Vector3(-25.0 * AMAH, altarTopY * AMAH + 0.44, 12.25 * AMAH);
       const saltBlock = saltHorn.getObjectByName('sodom-salt-block');
-      fxUpdate = (elapsed) => {
+      fxUpdate = (elapsed, sceneElapsed) => {
+        // Cut to a later, valid service only once the undamaged horn is visible again.
+        const restored = sceneElapsed >= 6;
+        saltHorn.visible = repairer.root.visible = !restored;
+        pourInst.visible = faithfulPourer.root.visible = restored;
         updateProps(elapsed);
         _partQuat.identity();
         for (let i = 0; i < pourDrops; i++) {
@@ -2631,6 +2652,9 @@ export function createStoryStage(): StoryStageController {
       return;
     }
 
+    if (sceneId === 'chanukah_cruse' || sceneId === 'chanukah_kindling') {
+      replaceExhibits('Bayis Sheni before Herod', 'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights');
+    }
     if (sceneId === 'chanukah_cruse') {
       // Unlit iron-and-tin Menorah inside the Heichal + Kohen discovering the single sealed oil cruse!
       const ironMenorah = buildIronSpitMenorahProp(mats, geo, false);
@@ -2719,7 +2743,9 @@ export function createStoryStage(): StoryStageController {
         walking = u < 1;
         a.root.position.set(
           THREE.MathUtils.lerp(a.walkPath.from[0], a.walkPath.to[0], u) * AMAH,
-          THREE.MathUtils.lerp(a.walkPath.from[1], a.walkPath.to[1], u) * AMAH,
+          (currentScene === 'shimon_fire'
+            ? sheniRampY(THREE.MathUtils.lerp(a.walkPath.from[2], a.walkPath.to[2], u))
+            : THREE.MathUtils.lerp(a.walkPath.from[1], a.walkPath.to[1], u)) * AMAH,
           THREE.MathUtils.lerp(a.walkPath.from[2], a.walkPath.to[2], u) * AMAH,
         );
       }
@@ -2989,6 +3015,7 @@ export function createStoryStage(): StoryStageController {
     projected.length = 0;
     if (!labels.length || width < 100 || height < 100) return projected;
     for (const lbl of labels) {
+      if (!lbl.target.visible) continue;
       lbl.target.getWorldPosition(projVec);
       projVec.y += lbl.yOffsetM;
       projVec.project(camera);

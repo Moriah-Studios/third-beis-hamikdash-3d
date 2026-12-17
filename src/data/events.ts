@@ -47,6 +47,8 @@ export type EventStagingKey =
   | 'sukkos_shiloach' // the pool, the Kohen with the golden flask and the people who go up with it
   | 'sukkos_water_gate' // two trumpets at the Water Gate
   | 'sukkos_altar' // the two silver Sefalim and the willows round the altar
+  | 'sukkos_sefalim' // the two silver Sefalim alone, without the willows
+  | 'sukkos_barrel' // the golden barrel of Shabbos on its stone stand, and the Kohen who fills the flask from it
   | 'sukkos_libation' // the Kohen with the golden flask, the water and the wine
   | 'sukkos_circuit' // Kohanim who circle the altar with lulavim
   // Pesach
@@ -241,6 +243,8 @@ export interface FestivalSite {
   menorah: Vec3
   /** The shofar of Rosh Hashanah, before the eastern gate of the Azarah. It looks east. */
   gateSteps: Vec3
+  /** The stone stand of the golden barrel of Shabbos, on the court south-west of the altar and west of its ramp. The barrel stands on it. */
+  barrel: Vec3
   /** Between the two trumpets at the Water Gate. */
   waterGate: Vec3
   /** The pool of the Shiloach, at the height of its water. */
@@ -267,6 +271,10 @@ const add = (a: readonly number[], x: number, y: number, z: number): Vec3 => [a[
 const square = (c: Vec3, x: number, z: number): readonly Vec3[] =>
   [add(c, -x, 0, -z), add(c, x, 0, -z), add(c, -x, 0, z), add(c, x, 0, z)]
 
+/** Where the golden barrel of Shabbos stands: west of the ramp, clear of the little ramp to the Yesod, and south of the altar. */
+const barrelBeside = ({ center: [x, y, z], rampHalf, foot }: FestivalAltar, tent: boolean): Vec3 =>
+  [x - rampHalf - (tent ? 1.8 : 2.4), y, z + foot + (tent ? 2.2 : 3.2)]
+
 const CAUSEWAY_END = { x1: MOUNTAIN_PYRE[0] - 13, y1: MOUNTAIN_PYRE[1] }
 
 /**
@@ -285,13 +293,15 @@ const tentCourt = (): FestivalSite => {
   const [ax, , az] = M.altar
   const gate = M.courtyard.x1
   const gathering: Vec3 = [gate - 9, tentFloor, 0]
+  const altar: FestivalAltar = { center: [ax, tentFloor, az], half: 2.5, top: 3.05, foot: 2.5, rampHalf: 1.5, rampEnd: 11.5, willow: 4.6 }
   return {
     scale: 0.4,
     gathering,
     lampstands: { height: 8.5, at: square([ax + 3, tentFloor, 0], 10, 15) },
     music: [gate - 9, tentFloor, 0],
     eastGate: [gate - 2.6, tentFloor, 0],
-    altar: { center: [ax, tentFloor, az], half: 2.5, top: 3.05, foot: 2.5, rampHalf: 1.5, rampEnd: 11.5, willow: 4.6 },
+    altar,
+    barrel: barrelBeside(altar, true),
     bowlRow: { from: [ax, tentFloor, -13], to: [ax, tentFloor, -4.2], places: 3, rows: 1, gap: 2.6 },
     duchan: [gate - 11, tentFloor, 0],
     staves: [ax - 6, tentFloor, -15],
@@ -309,8 +319,9 @@ const tentCourt = (): FestivalSite => {
     pyre: [130, tentFloor, 0],
     doorway: [M.tent.x1 + 1.2, 4.6, 0],
     causeway: null,
-    table: [-108, tentFloor, -3],
-    menorah: [-108, tentFloor, 2.9],
+    // The Shulchan stands in the north and the Menorah in the south, at `vesselsX`, as `buildMishkan` sets them.
+    table: [M.vesselsX, tentFloor, -3],
+    menorah: [M.vesselsX, tentFloor, 2.9],
     // What lies outside Jerusalem is shown near the court, for teaching.
     gateSteps: [gate + 3.4, tentFloor, 0],
     waterGate: [gate + 3.4, tentFloor, 0],
@@ -330,13 +341,15 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
   const secondFloor = { nashim: S.levels.nashim + 0.04, court: S.levels.kohanim + 0.04, yisrael: S.levels.yisrael + 0.04 }
   const [ax, , az] = S.altar
   const gathering: Vec3 = [(S.nashim.x0 + S.nashim.x1) / 2, secondFloor.nashim, 0]
+  const altar: FestivalAltar = { center: [ax, secondFloor.court, az], half: 14, top: S.altarTopY, foot: 16, rampHalf: 8, rampEnd: 46, willow: 11 }
   return {
     scale: 1,
     gathering,
     lampstands: { height: 50, at: square(gathering, 20, 20) },
     music: [S.nashim.x0, secondFloor.nashim, 0],
     eastGate: [S.nashim.x1 - 10, secondFloor.nashim, 0],
-    altar: { center: [ax, secondFloor.court, az], half: 14, top: 25, foot: 16, rampHalf: 8, rampEnd: 46, willow: 11 },
+    altar,
+    barrel: barrelBeside(altar, false),
     bowlRow: { from: [ax + 18.6, secondFloor.court, -50], to: [ax + 18.6, secondFloor.court, -18], places: 10, rows: 2, gap: 2.9 },
     duchan: [11.6, S.levels.kohanim - 0.5, 0],
     staves: [ax, secondFloor.court, -42.5],
@@ -380,13 +393,15 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
     const outer = 0.03
     // The outer court on the east is 57 amos deep, between the two walls.
     const gathering: Vec3 = [(R.innerCourt.x1 + 3 + R.outerCourt.x1) / 2, outer, 0]
+    const altar: FestivalAltar = { center: [ax, inner, az], half: 10, top: 10.1, foot: 10, rampHalf: 4.5, rampEnd: 41.6, willow: 11 }
     return {
       scale: 0.85,
       gathering,
       lampstands: { height: R.house.height, at: square(gathering, 14, 18) },
       music: [R.innerCourt.x1 + 6, outer, 0],
       eastGate: [R.outerCourt.x1 - 4, outer, 0],
-      altar: { center: [ax, inner, az], half: 10, top: 10.1, foot: 10, rampHalf: 4.5, rampEnd: 41.6, willow: 11 },
+      altar,
+      barrel: barrelBeside(altar, false),
       bowlRow: { from: [ax + 13, inner, -44], to: [ax + 13, inner, -12], places: 10, rows: 2, gap: 2.9 },
       duchan: [19.3, 1.53, 0],
       staves: [ax, inner, -44],
@@ -406,8 +421,9 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       // Flush with the Square approach terrace's axial East parapet opening (x = 134 m = 279.17 amos, y = -3.5 amos).
       causeway: { x0: 278.5, y0: -3.5, ...CAUSEWAY_END, z: 0 },
       ...JERUSALEM,
-      table: [-95, 0.08, -7.6],
-      menorah: [-95, 0.08, 7.6],
+      // Moshe's Shulchan and Menorah stand between the ten tables and the ten lamps. Menachos 98b–99a.
+      table: [R.vesselsX, 0.08, -R.vesselsZ],
+      menorah: [R.vesselsX, 0.08, R.vesselsZ],
       gateSteps: [R.innerCourt.x1 + 9, outer, 0],
       // No southern gate is known in this era. The trumpets stand before the inner gate on the east.
       waterGate: [R.innerCourt.x1 + 8, outer, 0],
@@ -433,13 +449,15 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
   bayis_shlishi: (() => {
     const [ax, floor, az] = T.altar
     const gathering: Vec3 = [154, 0, 0]
+    const altar: FestivalAltar = { center: [ax, floor, az], half: 14, top: 12.8333, foot: 16, rampHalf: 8, rampEnd: 46, willow: 11 }
     return {
       scale: 1,
       gathering,
       lampstands: { height: 50, at: square(gathering, 22, 24) },
       music: [100, 0, 0],
       eastGate: [194, 0, -1],
-      altar: { center: [ax, floor, az], half: 14, top: 12.8333, foot: 16, rampHalf: 8, rampEnd: 46, willow: 11 },
+      altar,
+      barrel: barrelBeside(altar, false),
       bowlRow: { from: [ax + 18.6, floor, -46], to: [ax + 18.6, floor, -18], places: 10, rows: 2, gap: 2.9 },
       duchan: [35, 5.5, 0],
       staves: [ax, floor, -42.5],
@@ -638,6 +656,8 @@ const tents = (change: (here: Both) => SceneChange) => ({
 
 const atGathering = (site: FestivalSite): Vec3 => site.gathering
 const atAltar = (site: FestivalSite): Vec3 => site.altar.center
+/** The stone stand of the golden barrel of Shabbos. */
+const atBarrel = (site: FestivalSite): Vec3 => site.barrel
 /** The south-west corner of the altar, on its top. */
 const atHorn = ({ altar }: FestivalSite): Vec3 => [altar.center[0] - altar.half + 1, altar.top, altar.center[2] + altar.half - 1]
 
@@ -935,6 +955,49 @@ const SUKKOS: EventDraft = {
         ],
         more: [sinaiWillow],
       })),
+    },
+    {
+      // After the other stages, so that the numbers of the stages that the playthroughs name stay as they are.
+      id: 'sukkos_shabbos_barrel', durationSec: 16, lighting: 'tamid_morning', audioCue: 'water',
+      props: ['sukkos_barrel', 'sukkos_sefalim', 'sukkos_libation'],
+      look: atBarrel, shot: [[-5.5, 3.4, 9.5], [-0.8, 4.2, -3.5], 58],
+      shots: { tent: [[-4.2, 3.2, 5.2], [0.6, 2.2, -1.2], 52] },
+      title: ['The golden barrel of Shabbos', 'חבית הזהב של שבת'],
+      subtitle: ['Water kept from Friday, not drawn on Shabbos', 'מים שמולאו מערב שבת'],
+      badge: ['Shabbos morning', 'שחרית של שבת'],
+      narration: [
+        'On Shabbos the water is not drawn from the Shiloach. On Friday a golden barrel that was not sanctified was filled there and kept in a chamber. It was left unsanctified, so that the water would not be disqualified by lodging overnight. On Shabbos morning a Kohen fills the golden flask of three log from the barrel, goes up the ramp, turns left and pours the water into the western silver bowl. If the barrel spilled or was uncovered, they filled from the Kiyor, because uncovered wine and water are not valid for the altar.',
+        'בשבת אין שואבים מן השילוח. מערב שבת ממלאים מן השילוח חבית של זהב שאינה מקודשת ומניחים אותה בלשכה. החבית אינה מקודשת, כדי שלא יפסלו המים בלינה. בשבת בבוקר ממלא כהן מן החבית צלוחית של זהב המחזיקה שלושה לוגים, עולה בכבש, פונה לשמאלו ויוצק את המים בספל הכסף המערבי. נשפכה החבית או נתגלתה, ממלאים מן הכיור, שהיין והמים המגולים פסולים לגבי המזבח.',
+      ],
+      sources: [
+        src('mSukkah', '4:9–10', 'ד, ט–י', 'On Shabbos they filled a golden barrel that was not sanctified from the Shiloach on Friday, and kept it in a chamber. If it spilled or was uncovered, they filled from the Kiyor, because uncovered wine and water are invalid for the altar.', 'בשבת ממלאים מערב שבת חבית של זהב שאינה מקודשת מן השילוח ומניחים אותה בלשכה. נשפכה או נתגלתה – ממלאים מן הכיור, שהיין והמים המגולין פסולין לגבי המזבח.'),
+        src('temidin', '10:7', 'י, ז', 'The water of Shabbos comes from a barrel filled on Friday. It is poured in the same way, at the south-west corner.', 'מי השבת באים מחבית שמולאה מערב שבת, ומנסכים אותם באותו אופן, בקרן דרומית מערבית.'),
+        src('bSukkah', '48b', 'מח ע״ב', 'The libation of water, from the verse “You shall draw water with joy”.', 'ניסוך המים, מן הכתוב ״ושאבתם מים בששון״.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          subtitle: ['Shown for comparison', 'מוצג לשם השוואה'],
+          narration: [
+            `The libation of water is a law that Moshe received at Sinai. The Mishnah describes Shabbos in the Second Temple: a golden barrel that was not sanctified is filled on Friday and kept in a chamber, and on Shabbos morning the golden flask is filled from it. How it was done ${here} is not recorded. The barrel stands on a stone beside the ramp, for comparison.`,
+            `ניסוך המים הוא הלכה למשה מסיני. במשנה מתוארת השבת בבית השני: חבית של זהב שאינה מקודשת מתמלאת מערב שבת ומונחת בלשכה, ובשבת בבוקר ממלאים ממנה את הצלוחית של זהב. כיצד נעשה הדבר ${hereHe} לא נתפרש. החבית מוצגת כאן על אבן שליד הכבש, לשם השוואה.`,
+          ],
+          more: [sinaiWillow],
+        })),
+        bayis_rishon: {
+          narration: [
+            'On Shabbos the water of the libation is not drawn from the Shiloach, “the waters that go slowly”. A golden barrel that was not sanctified is filled on Friday and kept in a chamber. On Shabbos morning a Kohen fills the golden flask from it, goes up the ramp, turns left and pours the water into the western silver bowl. The details come from the Mishnah, which describes the Second Temple.',
+            'בשבת אין שואבים את מי הניסוך מן השילוח, ״מי השלח ההלכים לאט״. חבית של זהב שאינה מקודשת מתמלאת מערב שבת ומונחת בלשכה. בשבת בבוקר ממלא כהן ממנה את הצלוחית של זהב, עולה בכבש, פונה לשמאלו ויוצק את המים בספל הכסף המערבי. הפרטים לקוחים מן המשנה, המתארת את הבית השני.',
+          ],
+          more: [src('yeshayahu', '8:6', 'ח, ו', '“The waters of the Shiloach that go slowly.”', '״מי השלח ההלכים לאט״.')],
+        },
+        bayis_shlishi: {
+          narration: [
+            'On Shabbos the water is not drawn. As in the Second Temple, a golden barrel that was not sanctified is filled from the Shiloach on Friday and kept in a chamber. On Shabbos morning a Kohen fills the golden flask of three log from it, goes up the ramp, turns left and pours the water into the western silver bowl. If the barrel spilled or was uncovered, they fill from the Kiyor.',
+            'בשבת אין שואבים. כמעשה הבית השני, ממלאים מן השילוח מערב שבת חבית של זהב שאינה מקודשת ומניחים אותה בלשכה. בשבת בבוקר ממלא כהן ממנה צלוחית של זהב המחזיקה שלושה לוגים, עולה בכבש, פונה לשמאלו ויוצק את המים בספל הכסף המערבי. נשפכה החבית או נתגלתה, ממלאים מן הכיור.',
+          ],
+          more: [src('zecharyah', '14:8', 'יד, ח', 'Living waters will go out from Jerusalem.', '״יצאו מים חיים מירושלם״.')],
+        },
+      },
     },
   ],
 }

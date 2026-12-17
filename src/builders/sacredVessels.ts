@@ -816,16 +816,6 @@ function modelledGrid(
   return g;
 }
 
-function modelled(
-  around: number, rows: number, shape: (angle: number, v: number, out: THREE.Vector3) => number, finish: 'beaten' | 'smooth' | 'feather' = 'beaten',
-  thin: Thinning = {},
-): THREE.BufferGeometry {
-  const g = modelledGrid(around, rows, shape, finish);
-  const out = thinned(g, around, rows, thin);
-  g.dispose();
-  return out;
-}
-
 /** Build the unthinned grid ONCE and derive both `close` and `room` meshes via `thinned()` (halves Cheruvim CPU build time). */
 function modelledPair(
   around: number, rows: number, shape: (angle: number, v: number, out: THREE.Vector3) => number, finish: 'beaten' | 'smooth' | 'feather' = 'beaten',
@@ -838,43 +828,12 @@ function modelledPair(
   return [close, room];
 }
 
-/** A limb, lock or cord along a path, closed at both ends. `radius` gives the half-width and the half-depth. */
-function limb(
-  path: THREE.Vector3[], facing: THREE.Vector3, steps: number, around: number,
-  radius: (t: number, angle: number) => readonly [number, number], open: (t: number, angle: number) => number = () => 1,
-  { hollow = 0, smooth = false, thin = {}, twist = () => 0 }: { hollow?: number; smooth?: boolean; thin?: Thinning; twist?: (t: number) => number } = {},
-): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
-  const frames = Array.from({ length: steps + 1 }, (_, i) => {
-    const t = i / steps;
-    const along = curve.getTangent(t);
-    const side = along.clone().cross(facing).normalize();
-    return { p: curve.getPoint(t), side, face: side.clone().cross(along) };
-  });
-  return modelled(around, steps + 2, (column, v, out) => {
-    const row = Math.round(v * (steps + 2)) - 1;
-    const i = Math.min(steps, Math.max(0, row));
-    // The columns can wind around the limb, to run along its strands.
-    const angle = column + twist(i / steps);
-    const f = frames[i]!;
-    out.copy(f.p);
-    if (hollow && row > steps) {
-      // An open end, like a sleeve: the surface turns back inside.
-      out.copy(frames[steps - hollow]!.p);
-      return 0;
-    }
-    if (row < 0 || row > steps) return open(i / steps, angle) * 0.6;
-    const [rx, rz] = radius(i / steps, angle);
-    out.addScaledVector(f.side, Math.sin(angle) * rx).addScaledVector(f.face, Math.cos(angle) * rz);
-    return open(i / steps, angle);
-  }, smooth ? 'smooth' : 'beaten', { from: 1, ...thin });
-}
-
+/** A limb or wing spar along a path. `radius` gives the half-width and half-depth. */
 function limbPair(
   path: THREE.Vector3[], facing: THREE.Vector3, steps: number, around: number,
   radius: (t: number, angle: number) => readonly [number, number], open: (t: number, angle: number) => number = () => 1,
-  { hollow = 0, smooth = false, thinClose = {}, thinRoom, twist = () => 0 }: {
-    hollow?: number; smooth?: boolean; thinClose?: Thinning; thinRoom?: Thinning; twist?: (t: number) => number;
+  { smooth = false, thinClose = {}, thinRoom }: {
+    smooth?: boolean; thinClose?: Thinning; thinRoom?: Thinning;
   } = {},
 ): [THREE.BufferGeometry, THREE.BufferGeometry] {
   const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
@@ -884,16 +843,11 @@ function limbPair(
     const side = along.clone().cross(facing).normalize();
     return { p: curve.getPoint(t), side, face: side.clone().cross(along) };
   });
-  return modelledPair(around, steps + 2, (column, v, out) => {
+  return modelledPair(around, steps + 2, (angle, v, out) => {
     const row = Math.round(v * (steps + 2)) - 1;
     const i = Math.min(steps, Math.max(0, row));
-    const angle = column + twist(i / steps);
     const f = frames[i]!;
     out.copy(f.p);
-    if (hollow && row > steps) {
-      out.copy(frames[steps - hollow]!.p);
-      return 0;
-    }
     if (row < 0 || row > steps) return open(i / steps, angle) * 0.6;
     const [rx, rz] = radius(i / steps, angle);
     out.addScaledVector(f.side, Math.sin(angle) * rx).addScaledVector(f.face, Math.cos(angle) * rz);
@@ -917,7 +871,7 @@ function faceGeometryPair(thinClose: Thinning, thinRoom: Thinning): [THREE.Buffe
     sum += weight[i]!;
     while (j <= rows && sum >= (total * j) / rows - 1e-6) { rise.push((i / 599 - 0.5) * Math.PI); j++; }
   }
-  return modelledPair(120, rows, (turn, v, out) => {
+  return modelledPair(144, rows, (turn, v, out) => {
     const t = turn / Math.PI > 1 ? turn / Math.PI - 2 : turn / Math.PI;
     const a = Math.PI * Math.sign(t) * Math.abs(t) ** 1.45;
     const e = v === 0 ? -Math.PI / 2 : v === 1 ? Math.PI / 2 : rise[Math.round(v * rows)]!;
@@ -927,18 +881,18 @@ function faceGeometryPair(thinClose: Thinning, thinRoom: Thinning): [THREE.Buffe
     let d = 0;
     let open = 1;
     if (front > 0) {
-      d -= 0.115 * bell(x - 0.34, 0.20) * bell(Y - 0.03, 0.13);
-      d += 0.098 * bell(x - 0.345, 0.150) * bell(Y + 0.01, 0.088);
+      d -= 0.079 * bell(x - 0.34, 0.20) * bell(Y - 0.03, 0.13);
+      d += 0.069 * bell(x - 0.345, 0.150) * bell(Y + 0.01, 0.088);
       // The edge of the lowered lid, and the crease above it.
       const span = Math.exp(-(((x - 0.345) / 0.135) ** 4));
       const lash = bell(Y + 0.062 - 1.3 * (x - 0.345) ** 2, 0.016) * span;
       const crease = bell(Y - 0.072 + 1.5 * (x - 0.335) ** 2, 0.014) * span;
-      d -= 0.036 * lash + 0.024 * crease;
-      d += 0.050 * bell(Y - 0.185 + 0.55 * (x - 0.30) ** 2, 0.050) * Math.exp(-(((x - 0.34) / 0.25) ** 4));
+      d -= 0.028 * lash + 0.013 * crease;
+      d += 0.030 * bell(Y - 0.173 + 0.55 * (x - 0.30) ** 2, 0.067) * Math.exp(-(((x - 0.34) / 0.25) ** 4));
       const n = clamp01((0.15 - Y) / 0.46);
       const bridge = ease(0.34, 0.06, Y) * ease(-0.365, -0.300, Y);
-      d += (0.065 + 0.185 * n ** 1.4) * bell(x, 0.058 + 0.038 * n) * bridge;
-      d += 0.052 * bell(x - 0.095, 0.042) * bell(Y + 0.285, 0.040);
+      d += (0.044 + 0.138 * n ** 1.4) * bell(x, 0.077 + 0.028 * n) * bridge;
+      d += 0.048 * bell(x - 0.092, 0.048) * bell(Y + 0.285, 0.047);
       const nostril = bell(x - 0.055, 0.030) * bell(Y + 0.335, 0.018);
       d -= 0.020 * nostril;
       // The lips rise a little at the corners.
@@ -949,48 +903,57 @@ function faceGeometryPair(thinClose: Thinning, thinRoom: Thinning): [THREE.Buffe
       d += 0.062 * bell(Y + 0.556 - lift, 0.038) * Math.exp(-((x / 0.135) ** 4));
       d -= 0.034 * gap + 0.022 * bell(Y + 0.645, 0.034) * bell(x, 0.14);
       d -= 0.012 * bell(x, 0.022) * bell(Y + 0.415, 0.035);
-      d += 0.105 * bell(x, 0.20) * bell(Y + 0.80, 0.135);
-      d += 0.050 * bell(x - 0.44, 0.20) * bell(Y + 0.20, 0.20);
-      open = 1 - 0.75 * lash - 0.55 * crease - 0.85 * gap - 0.8 * nostril
+      d += 0.084 * bell(x, 0.25) * bell(Y + 0.80, 0.145);
+      d += 0.078 * bell(x - 0.40, 0.22) * bell(Y + 0.24, 0.22);
+      open = 1 - 0.63 * lash - 0.34 * crease - 0.74 * gap - 0.66 * nostril
         - 0.30 * bell(x - 0.13, 0.05) * bell(Y - 0.05, 0.09) - 0.2 * bell(Y + 0.645, 0.034) * bell(x, 0.14);
     }
-    const jaw = Y < 0 ? 1 - 0.30 * (-Y) ** 1.7 : 1 - 0.03 * Y;
-    // Flatter than a ball in front, rounder at the back.
+    // Model the short hair directly into the skull. It recedes at the temples,
+    // follows the ears and ends at the nape. Shallow ridges sweep off the forehead.
+    const side = Math.abs(a);
+    const hairline = 0.53 - 0.55 * ease(0.64, 1.47, side) - 0.41 * ease(1.55, 2.36, side)
+      + 0.045 * Math.sin(4 * a) * (1 - ease(0.6, 1.6, side));
+    const hair = ease(hairline - 0.035, hairline + 0.095, Y);
+    const grain = Math.cos(15 * a + 6 * Y + 2 * Math.sin(a * 3));
+    const hairRelief = hair * (0.049 + 0.010 * grain * ease(hairline, hairline + 0.19, Y) * (1 - ease(0.76, 0.99, Y)));
+
+    // Each ear's rim and inner bowl are one relief on the side of the head.
+    const earY = (Y + 0.16) / 0.25;
+    const earZ = (side - 1.49 - 0.07 * earY) / 0.22;
+    const ear = Math.hypot(earY, earZ);
+    const rim = 0.104 * bell(ear, 0.80);
+    const bowl = 0.053 * bell(earZ + 0.28, 0.34) * bell(earY - 0.14, 0.49);
+    const lobe = 0.035 * bell(earY + 0.63, 0.31) * bell(earZ, 0.49);
+    const jaw = Y < 0 ? 1 - 0.18 * (-Y) ** 1.7 : 1 - 0.03 * Y;
     const depth = Z > 0 ? Math.sqrt(Math.max(0, 1 - (X * X + Y * Y) ** 1.35)) : Z;
-    out.set(X * 0.0555 * jaw, Y * 0.0760, (Z > 0 ? depth * 0.0575 : depth * 0.0650) + d * front * 0.0600);
+    const skull = 1 + hairRelief;
+    out.set(
+      0.065 * (X * jaw * skull + Math.sign(X) * (rim - bowl + lobe)),
+      Y * 0.096 * skull,
+      (Z > 0 ? depth * 0.063 : depth * 0.069) * skull + d * front * 0.069,
+    );
+    open -= 0.19 * hair * (0.74 - 0.18 * grain) + 0.28 * bell(ear, 0.51);
     return open;
   }, 'smooth', thinClose, thinRoom);
 }
 
-/** A bare foot that points along +Z, with its heel near the origin. */
-function footParts(s: number): THREE.BufferGeometry[] {
-  const outline = (z: number) => 0.0165 + 0.0085 * ease(-0.02, 0.075, z) - 0.002 * bell(z - 0.03, 0.02);
-  const parts = [
-    modelled(28, 18, (a, v, out) => {
-      const z = -0.026 + 0.112 * v;
-      const round = Math.sqrt(clamp01(1 - (2 * v - 1) ** 6));
-      const top = 0.044 * (1 - ease(-0.005, 0.078, z)) + 0.0135;
-      const [c, sn] = [Math.cos(a), Math.sin(a)];
-      // Around +Z the angle runs from the top (cos = 1) to the sole.
-      out.set(sn * outline(z) * round + s * 0.004 * ease(0.02, 0.09, z), Math.max(0, c) ** 0.85 * top * round, z);
-      out.x *= -1;
-      return 0.85 + 0.15 * c;
-    }, 'beaten', { cols: 2, rows: 3 }),
-  ];
-  for (let i = 0; i < 5; i++) {
-    const x = s * (-0.0185 + 0.0092 * i);
-    const size = [0.0070, 0.0056, 0.0053, 0.0049, 0.0045][i]!;
-    const z = 0.083 - 0.0042 * i - (i === 0 ? 0.002 : 0);
-    parts.push(limb([v3(x * 0.92, 0.0070, z - 0.012), v3(x, 0.0078, z + 0.002), v3(x * 1.02, 0.0060, z + 0.012)], up, 5, 6, (t) => {
-      const r = size * Math.sqrt(clamp01(1 - ((t - 0.45) / 0.56) ** 4));
-      return [r, r * 0.86];
-    }, (_, a) => 0.6 + 0.4 * Math.cos(a)));
-  }
-  return parts;
+/** Compact foot with a flat sole, shaped instep, and toes in low relief. */
+function cheruvFoot(s: number) {
+  return modelledPair(36, 26, (a, v, out) => {
+    const z = -0.022 + 0.106 * v;
+    const round = Math.sqrt(clamp01(1 - (2 * v - 1) ** 8));
+    const x = -Math.sin(a) * round * (0.016 + 0.003 * ease(0.45, 0.78, v) - 0.002 * bell(v - 0.43, 0.15));
+    const toe = ease(0.73, 0.89, v) * Math.max(0, Math.cos(a));
+    const groove = (0.5 + 0.5 * Math.cos((x * s + 0.011) * 790)) ** 5 * toe * round;
+    const top = 0.010 + 0.025 * bell(z - 0.006, 0.034);
+    out.set(x - s * 0.003 * ease(0.4, 1, v), Math.max(0, Math.cos(a)) ** 0.85 * round * top - 0.002 * groove,
+      z - x * s * ease(0.65, 1, v) * 0.40);
+    return 0.94 - 0.23 * groove;
+  }, 'smooth', {}, { cols: 2, rows: 2 });
 }
 
 // The sculpt faces local +Z. Both levels share the same pose and proportions.
-export function figurePair(
+function figurePair(
   gClose: Group, gRoom: Group, gold: Mat, height: number, yaw: number, bow: number,
   { mikshahBase, headYaw = 0 }: { mikshahBase: boolean; headYaw?: number },
 ) {
@@ -1026,69 +989,83 @@ export function figurePair(
     mesh(parentC, gold, geoC, p);
     mesh(parentR, gold, geoR, p);
   };
-  const addBoth = (geo: THREE.BufferGeometry, parentC = bodyClose, parentR = bodyRoom, p: Vec3 = origin) => {
-    mesh(parentC, gold, geo, p);
-    mesh(parentR, gold, geo.clone(), p);
-  };
-
-  // Standing evenly on both feet (II Divrei HaYamim 3:13).
   for (const s of sides) {
-    const footPos: Vec3 = [s * 0.047, 0, 0.022];
+    // Both soles meet the floor, with just the ankles showing beneath the hem.
+    const footPos: Vec3 = [s * 0.044, 0, 0.008];
     const footC = at(bodyClose, footPos);
     const footR = at(bodyRoom, footPos);
-    footC.rotation.y = footR.rotation.y = s * 0.10;
-    for (const part of footParts(s)) addBoth(part, footC, footR);
-    const legRadius = [[0, 0.017], [0.26, 0.025], [0.53, 0.022], [0.86, 0.038], [1, 0.028]] as const;
-    addBoth(limb([
-      v3(s * 0.047, 0.025, 0.022), v3(s * 0.047, 0.11, 0.012),
-      v3(s * 0.047, 0.31, 0.013), v3(s * 0.046, 0.55, 0.002),
-    ], v3(0, 0, 1), 12, 16, (t) => {
-      const r = along(legRadius, t);
+    footC.rotation.y = footR.rotation.y = s * 0.09;
+    addPair(cheruvFoot(s), footC, footR);
+    addPair(limbPair([
+      v3(s * 0.044, 0.018, 0.015), v3(s * 0.044, 0.067, 0.010), v3(s * 0.044, 0.15, 0.001),
+    ], v3(0, 0, 1), 12, 20, (t) => {
+      const r = 0.013 + 0.007 * ease(0.16, 1, t);
       return [r, r * 1.12];
     }, undefined, { smooth: true }));
 
-    // Relaxed arms run along the sides of the figure.
-    addBoth(limb([
-      v3(s * 0.083, 0.779, -0.006), v3(s * 0.115, 0.729, -0.005),
-      v3(s * 0.126, 0.647, 0.001), v3(s * 0.121, 0.554, 0.012),
-      v3(s * 0.113, 0.503, 0.017), v3(s * 0.110, 0.481, 0.018),
-    ], v3(0, 0, 1), 16, 16, (t) => {
-      const r = 0.036 - 0.018 * ease(0.15, 0.76, t);
-      const round = 1 - ease(0.85, 1, t);
-      return [r * round, r * 0.88 * round];
-    }, undefined, { smooth: true }));
+    // The sleeve, forearm and lowered hand follow one continuous contour.
+    // A bent wrist and a softer pose on one side let the hands fall independently.
+    const reach = s > 0 ? 0.025 : 0;
+    const armProfile = [
+      [0, 0.021], [0.15, 0.034], [0.32, 0.028], [0.405, 0.025], [0.43, 0.021],
+      [0.56, 0.020], [0.73, 0.013], [0.83, 0.017], [0.91, 0.015], [1, 0],
+    ] as const;
+    addPair(limbPair([
+      v3(s * 0.067, 0.769, -0.006), v3(s * 0.105, 0.727, -0.003),
+      v3(s * 0.130, 0.655, 0.012 + reach * 0.25), v3(s * 0.128, 0.574, 0.027 + reach),
+      v3(s * 0.124, 0.525, 0.039 + reach), v3(s * 0.120, 0.487, 0.046 + reach),
+    ], v3(0, 0, 1), 48, 32, (t, a) => {
+      const sleeve = (1 - ease(0.33, 0.43, t)) * ease(0, 0.20, t);
+      const pinch = 0.003 * sleeve * Math.cos(5 * a + 7 * t);
+      const fingers = 0.0016 * ease(0.86, 0.93, t) * (1 - ease(0.95, 1, t)) * (0.5 + 0.5 * Math.cos(10 * Math.sin(a)));
+      const thumb = 0.005 * bell(t - 0.84, 0.07) * ease(0.62, 0.97, s * Math.sin(a));
+      const r = along(armProfile, t);
+      return [r + pinch + thumb, r * (1 - 0.37 * ease(0.72, 0.94, t)) + pinch - fingers];
+    }, (t, a) => 0.93 + 0.07 * Math.cos(5 * a + 7 * t) * (1 - ease(0.32, 0.58, t)), {
+      smooth: true, thinRoom: { cols: 2, rows: 2 },
+    }));
   }
 
-  const torso: readonly (readonly [number, number, number])[] = [
-    [0.452, 0, 0], [0.472, 0.066, 0.045], [0.505, 0.087, 0.059], [0.56, 0.092, 0.063],
-    [0.625, 0.080, 0.060], [0.705, 0.093, 0.068], [0.766, 0.108, 0.065],
-    [0.807, 0.090, 0.052], [0.836, 0.043, 0.032], [0.847, 0, 0],
-  ];
-  const width = torso.map(([y, x]) => [y, x] as const);
-  const depth = torso.map(([y, , z]) => [y, z] as const);
-  addPair(modelledPair(32, 40, (a, v, out) => {
-    const y = THREE.MathUtils.lerp(torso[0]![0], torso.at(-1)![0], v);
-    out.set(Math.sin(a) * along(width, y), y, Math.cos(a) * along(depth, y));
-    return 1;
-  }, 'smooth', {}, { cols: 2, rows: 2 }));
+  // Unbelted tunic. Broad folds open toward the hem and fade into the shoulders.
+  addPair(modelledPair(96, 43, (a, v, out) => {
+    const row = Math.round(v * 43);
+    const h = clamp01((row - 2) / 40);
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const wave = 11 * a + 0.65 * Math.sin(3 * a + h * 5) + 0.85 * Math.sin(2 * a - h * 2);
+    const fold = 0.5 + 0.5 * Math.cos(wave);
+    const gather = 1 - ease(0.76, 1, h);
+    const drape = (fold ** 0.85 - 0.52) * (0.004 + 0.018 * (1 - h) ** 1.5) * gather;
+    const shoulder = ease(0.89, 1, h);
+    const width = 0.088 + 0.027 * (1 - h) ** 1.6 + 0.023 * bell(h - 0.84, 0.18) - 0.076 * shoulder;
+    const depth = 0.059 + 0.032 * (1 - h) ** 2 + 0.014 * bell(h - 0.82, 0.22) - 0.041 * shoulder;
+    const hem = (0.004 * Math.sin(3 * a) + 0.004 * fold) * (1 - ease(0, 0.09, h));
+    const inside = row === 0 || row === 43 ? 0 : row === 1 ? 0.90 : 1;
+    out.set(s * (width + drape) * inside, 0.113 + 0.71 * h - (hem + 0.014 * c * shoulder) * inside,
+      0.002 + c * (depth + drape) * inside);
+    return 0.97 - (0.12 + 0.19 * (1 - h)) * (1 - fold) * gather;
+  }, 'beaten', {}, { cols: 2, rows: 2, from: 3 }));
 
-  addBoth(limb([v3(0, 0.79, -0.004), v3(0, 0.84, -0.002), v3(0, 0.895, 0.004 + 0.012 * bow)], v3(0, 0, 1), 6, 16,
-    (t) => { const r = 0.040 - 0.0125 * ease(0, 0.5, t); return [r, r * 0.98]; }, (t) => 0.55 + 0.45 * ease(0.1, 0.5, t), { smooth: true }));
+  addPair(limbPair([v3(0, 0.786, -0.007), v3(0, 0.828, -0.004), v3(0, 0.866, 0.009 + 0.020 * bow)],
+    v3(0, 0, 1), 18, 32, (t) => {
+      const r = 0.026 + 0.013 * (1 - ease(0.02, 0.48, t));
+      return [r, r * 0.93];
+    }, undefined, { smooth: true, thinRoom: { cols: 2, rows: 2 } }));
   const headClose = new THREE.Group();
   const headRoom = new THREE.Group();
-  headClose.rotation.x = headRoom.rotation.x = bow;
-  const skullClose = at(headClose, [0, 0.054, 0.010]);
-  const skullRoom = at(headRoom, [0, 0.054, 0.010]);
-  addPair(faceGeometryPair({ cols: 2, rows: 2 }, { cols: 3, rows: 3 }), skullClose, skullRoom);
+  headClose.rotation.set(bow, headYaw, 0);
+  headRoom.rotation.copy(headClose.rotation);
+  const skullClose = at(headClose, [0, 0.064, 0.010]);
+  const skullRoom = at(headRoom, [0, 0.064, 0.010]);
+  addPair(faceGeometryPair({ cols: 2 }, { cols: 3, rows: 2 }), skullClose, skullRoom);
 
   // Both Kapores and Solomon's Keruvim keep youthful childlike proportions (ma'aseh tza'atzu'im,
   // II Divrei HaYamim 3:10; Rashbam, Bava Basra 99a). Measure the bowed crown so the full figure fits height.
+  const neckHeight = 0.858;
+  const crownHeight = new THREE.Box3().setFromObject(headClose, true).max.y;
+  const scale = (1 - base) / (neckHeight + crownHeight);
   for (const [body, head] of [[bodyClose, headClose], [bodyRoom, headRoom]] as const) {
-    const crownHeight = new THREE.Box3().setFromObject(head, true).max.y;
-    const scale = (1 - base) / (0.872 + crownHeight);
     body.scale.setScalar(scale);
-    head.position.set(0, 0.872, 0.006);
-    if (headYaw) head.rotation.y = headYaw;
+    head.position.set(0, neckHeight, 0.006);
     body.add(head);
   }
   return [headClose, headRoom] as const;
@@ -1193,6 +1170,24 @@ export function kaporesCheruv(close: Group, room: Group, gold: Mat, i: number) {
   return heads;
 }
 
+export function solomonCheruvFigure(close: Group, room: Group, material: Mat, i: number): void {
+  const c = ARON.solomonCheruvim[i]!;
+  // Turn each head slightly inward while the body faces the House (Bava Basra 99a).
+  const headYaw = Math.sign(c.position[2]) * 0.24;
+  figurePair(close, room, material, c.size[1], Math.PI / 2, 0.06, { mikshahBase: false, headYaw });
+}
+
+export function solomonCheruvWing(close: Group, room: Group, gold: Mat, i: number, j: number): void {
+  const c = ARON.solomonCheruvim[i]!;
+  // One five-amah wing reaches the wall and the other meets its mate (I Melachim 6:24–27).
+  const [dx, dy, dz] = vec(c.wingTips[j]!).sub(vec(c.position)).toArray();
+  const s = Math.sign(dz);
+  wingPair(close, room, gold,
+    [[-0.45, 7.2, s * 0.45], [-0.30, 8.35, s * 1.05], [0.15, 9.25, s * 2.0], [0.85, 9.35, s * 3.1], [1.45, 8.95, s * 4.0]],
+    [[-0.30, 3.1, s * 0.95], [0.10, 3.35, s * 1.75], [0.75, 4.35, s * 2.9], [1.45, 6.0, s * 4.1], [dx, dy, dz]],
+    v3(1, 0, -s * 0.30).normalize(), 0.15, 70 + i * 2 + j);
+}
+
 export function setLechemShape(root: THREE.Object3D, shape: ShittahOptions['lechemShape']) {
   root.traverse((part) => {
     if (part.userData.lechemShape) part.visible = part.userData.lechemShape === shape;
@@ -1235,18 +1230,10 @@ function cheruvim({ m, section, versions }: Workshop) {
   const large = beatenGold(m.pureGold, 0.10);
   ARON.solomonCheruvim.forEach((c, i) => {
     const olivewood = () => section('Olivewood cheruv', 'solomon_cheruvim', c.position);
-    // Slight inward head turn ("like a student taking leave of his teacher", Bava Basra 99a) while facing East toward the House.
-    const headYaw = Math.sign(c.position[2]) * 0.24;
-    dualVersions(olivewood(), [0, 0.0024], (close, room) => figurePair(close, room, large, c.size[1], Math.PI / 2, 0.06, { mikshahBase: false, headYaw }));
+    dualVersions(olivewood(), [0, 0.0024], (close, room) => solomonCheruvFigure(close, room, large, i));
     // A wing spans half of the room. On its own, it does not bring the figure with it into every view.
-    c.wingTips.forEach((target, j) => {
-      // Five amos to each tip: one touches the wall and one the other cheruv (I Melachim 6:24-27).
-      const [dx, dy, dz] = vec(target).sub(vec(c.position)).toArray();
-      const s = Math.sign(dz);
-      dualVersions(olivewood(), [0, 0.0024], (close, room) => wingPair(close, room, large,
-        [[-0.45, 7.2, s * 0.45], [-0.30, 8.35, s * 1.05], [0.15, 9.25, s * 2.0], [0.85, 9.35, s * 3.1], [1.45, 8.95, s * 4.0]],
-        [[-0.30, 3.1, s * 0.95], [0.10, 3.35, s * 1.75], [0.75, 4.35, s * 2.9], [1.45, 6.0, s * 4.1], [dx, dy, dz]],
-        v3(1, 0, -s * 0.30).normalize(), 0.15, 70 + i * 2 + j));
+    c.wingTips.forEach((_, j) => {
+      dualVersions(olivewood(), [0, 0.0024], (close, room) => solomonCheruvWing(close, room, large, i, j));
     });
   });
 }
@@ -1278,7 +1265,8 @@ function ark(w: Workshop) {
   frame(lid, gold, 0.11, x + 0.012, z + 0.012, 0.025, 0.018);
   cheruvim(w);
 
-  // The chosen inside-scroll reading places the ledge beside the Luchos.
+  // Bava Basra 14a–b. Rabbi Meir places the scroll inside beside the Luchos, as shown here.
+  // Rabbi Yehudah uses a five-tefach amah and places it on a shelf projecting outside.
   const contents = section('Luchos and Sefer Torah', 'aron_habris');
   for (const tablet of ARON.luchos) {
     const [a, b, c] = tablet.position;
