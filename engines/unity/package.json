@@ -1,5 +1,5 @@
 {
-  "name": "org.farbreng.third-beis-hamikdash.engine-pack",
+  "name": "org.farbreng.mikdash",
   "version": "1.1.0",
   "displayName": "Third Beis HaMikdash Engine Pack",
   "description": "Unity URP runtime loader, on-demand release downloader, interactive Era/Keilim controller, and Editor/CI build tools for the Third Beis HaMikdash GLB + Torah metadata engine-pack.",

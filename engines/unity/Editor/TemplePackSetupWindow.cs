@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.PackageManager;
 using UnityEditor.SceneManagement;
@@ -72,6 +73,7 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
                     }
                 }
 
+                TemplePackBuildScript.EnsurePlayerIdentity(EditorUserBuildSettings.activeBuildTarget);
                 TemplePackBuildScript.EnsureRenderPipelineAndShaders();
                 string scenePath = TemplePackBuildScript.CreatePlayableScene(TemplePackBuildScript.DefaultScenePath);
                 _status = $"Configured shaders and created {scenePath}";
@@ -157,6 +159,7 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
     public static class TemplePackBuildScript
     {
         public const string DefaultScenePath = "Assets/Scenes/Main.unity";
+        public const string DefaultApplicationId = "org.farbreng.mikdash";
         private const string UrpAssetPath = "Assets/Settings/TempleURPAsset.asset";
         private const string UrpRendererPath = "Assets/Settings/TempleURPRenderer.asset";
 
@@ -246,10 +249,11 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
         /// </summary>
         public static void BuildFromCommandLine()
         {
+            BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
+            EnsurePlayerIdentity(target);
             EnsureRenderPipelineAndShaders();
 
             string[] args = Environment.GetCommandLineArgs();
-            BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
             string rawOutputPath = GetArgValue(args, "-customBuildPath")
                 ?? GetArgValue(args, "-buildPath")
                 ?? "build/ThirdBeisHaMikdash";
@@ -282,6 +286,34 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             }
 
             Debug.Log($"[TemplePackBuildScript] Built {target} -> {outputPath} ({report.summary.totalSize} bytes)");
+        }
+
+        public static void EnsurePlayerIdentity(BuildTarget target)
+        {
+            if (string.IsNullOrWhiteSpace(PlayerSettings.companyName)
+                || string.Equals(PlayerSettings.companyName, "DefaultCompany", StringComparison.OrdinalIgnoreCase))
+            {
+                PlayerSettings.companyName = "Farbreng";
+            }
+
+            if (string.IsNullOrWhiteSpace(PlayerSettings.productName)
+                || string.Equals(PlayerSettings.productName, "ci-unity-project", StringComparison.OrdinalIgnoreCase))
+            {
+                PlayerSettings.productName = "Third Beis HaMikdash";
+            }
+
+            BuildTargetGroup group = BuildPipeline.GetBuildTargetGroup(target);
+            if (group == BuildTargetGroup.Unknown) return;
+
+            NamedBuildTarget namedTarget = NamedBuildTarget.FromBuildTargetGroup(group);
+            string currentId = PlayerSettings.GetApplicationIdentifier(namedTarget);
+            if (string.IsNullOrWhiteSpace(currentId)
+                || currentId.StartsWith("com.DefaultCompany.", StringComparison.OrdinalIgnoreCase)
+                || currentId.StartsWith("com.Company.", StringComparison.OrdinalIgnoreCase))
+            {
+                PlayerSettings.SetApplicationIdentifier(namedTarget, DefaultApplicationId);
+                Debug.Log($"[TemplePackBuildScript] Set {namedTarget.TargetName} application identifier -> {DefaultApplicationId}");
+            }
         }
 
         private static void EnsureUrpAssetAssigned()

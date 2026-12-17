@@ -201,7 +201,7 @@ Target directory convention: `engines/godot/` (Desktop, Android/iOS Mobile, Meta
 
 ## Importing into Unity URP
 
-Target UPM package: `engines/unity/` (`org.farbreng.third-beis-hamikdash.engine-pack` — Desktop, Mobile, Meta Quest OpenXR, Apple VisionOS).
+Target UPM package: `engines/unity/` (`org.farbreng.mikdash` — Desktop, Mobile, Meta Quest OpenXR, Apple VisionOS).
 
 1. **Install via Unity Package Manager (Git URL):**
    - In **Unity 6 (URP template)**, open **Window → Package Manager → + → Add package from git URL…** and enter:
