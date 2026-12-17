@@ -11,9 +11,12 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AMAH, type Vec3 } from '../data/dimensions';
+import { AMAH, WATER_PATH, type Vec3 } from '../data/dimensions';
+import { terrainHeightAt } from '../engine/scene';
 import type { BilingualText } from '../data/playthroughs';
-import { buildDetailedHuman, getSharedHumanAssetBank, type DetailedDress, type HumanAssetBank } from './humanFigures';
+import {
+  applyProstrationPose, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y, type DetailedDress, type HumanAssetBank,
+} from './humanFigures';
 import { setupEarlyExtraScene } from './storyStageExtraEarly';
 import { setupLaterExtraScene } from './storyStageExtraLater';
 
@@ -41,6 +44,7 @@ type ActorRole =
   | 'child_modern'
   | 'elder_kohen_gadol'
   | 'kohen_gadol_zahav'
+  | 'kohen_gadol_lavan'
   | 'kohen_white'
   | 'levi_choir'
   | 'king_shlomo'
@@ -55,6 +59,10 @@ type ActorAction =
   | 'walk'
   | 'daven'
   | 'seated_watch'
+  | 'seated_staff'
+  | 'comforted'
+  | 'consoling'
+  | 'skip_play'
   | 'bless'
   | 'pray_arms_up'
   | 'prostrate'
@@ -121,6 +129,7 @@ interface StageMats {
   fireCore: THREE.MeshBasicMaterial;
   fireOuter: THREE.MeshBasicMaterial;
   waterSpark: THREE.MeshBasicMaterial;
+  dawnGlow: THREE.MeshBasicMaterial;
   contactShadow: THREE.MeshBasicMaterial;
   all: THREE.Material[];
 }
@@ -154,6 +163,7 @@ function createStageMats(): StageMats {
     fireCore: track(new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.88, depthWrite: false })),
     fireOuter: track(new THREE.MeshBasicMaterial({ color: 0xff7c1f, transparent: true, opacity: 0.56, depthWrite: false })),
     waterSpark: track(new THREE.MeshBasicMaterial({ color: 0x8beeff, transparent: true, opacity: 0.85, depthWrite: false })),
+    dawnGlow: track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending })),
     contactShadow: track(new THREE.MeshBasicMaterial({ color: 0x0a0806, transparent: true, opacity: 0.32, depthWrite: false })),
     all,
   };
@@ -244,6 +254,8 @@ const ROLE_TO_DRESS: Record<ActorRole, { dress: DetailedDress; elder?: boolean; 
   child_modern: { dress: 'child_modern' },
   elder_kohen_gadol: { dress: 'kohen_gadol_zahav', elder: true, beardShade: 'grey' },
   kohen_gadol_zahav: { dress: 'kohen_gadol_zahav', elder: true, beardShade: 'grey' },
+  // Bigdei Lavan: white linen Kesones, white Avnet and Mitznefes, barefoot. No Choshen, Ephod, Me'il or gold Tzitz.
+  kohen_gadol_lavan: { dress: 'kohen_gadol_lavan', elder: true, beardShade: 'grey' },
   kohen_white: { dress: 'kohen', elder: false },
   levi_choir: { dress: 'levi', elder: false },
   king_shlomo: { dress: 'king_shlomo', elder: false, beardShade: 'dark' },
@@ -254,12 +266,13 @@ const ROLE_TO_DRESS: Record<ActorRole, { dress: DetailedDress; elder?: boolean; 
   modern_frum: { dress: 'civilian_shlishi_frum', elder: false },
 };
 
-function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: ActorAction, phase = 0): StoryActorRig {
+function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: ActorAction, phase = 0, elder?: boolean): StoryActorRig {
   const cfg = ROLE_TO_DRESS[role];
+  const isElder = elder ?? cfg.elder;
   const rig = buildDetailedHuman(humanBank, cfg.dress, {
-    elder: cfg.elder,
-    beardShade: cfg.beardShade,
-    seated: action === 'seated_watch',
+    elder: isElder,
+    beardShade: elder && !cfg.beardShade ? 'grey' : cfg.beardShade,
+    seated: action === 'seated_watch' || action === 'seated_staff',
   });
   return { ...rig, action, phase, baseYaw: 0 };
 }
@@ -364,28 +377,124 @@ function buildStoryGoat(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-/** Sculpted Judean red fox for Makkos 24b! */
-function buildStoryFox(mats: StageMats, geo: GeoPool): THREE.Group {
-  const merged = geo.get('merged:story-fox', () => {
-    const ear = geo.cone(0.04, 0.13, 5);
-    const leg = geo.cyl(0.025, 0.02, 0.36, 6);
+interface StoryFoxRig {
+  readonly group: THREE.Group;
+  readonly body: THREE.Group;
+  readonly head: THREE.Group;
+  readonly tail: THREE.Group;
+  readonly legFL: THREE.Group;
+  readonly legFR: THREE.Group;
+  readonly legBL: THREE.Group;
+  readonly legBR: THREE.Group;
+}
+
+/**
+ * Articulated Judean red fox for Makkos 24b: forward is +Z, shoulder height ≈ 0.40 m.
+ * Four hip/shoulder-pivoted legs, a turning head, and a fluffy white-tipped tail, all as pooled merged meshes.
+ */
+function buildStoryFox(mats: StageMats, geo: GeoPool): StoryFoxRig {
+  const RED = 0xb8571f;
+  const DEEP = 0x8f3f16;
+  const CREAM = 0xf2eadb;
+  const SOCK = 0x2c1a10;
+  const bodyGeo = geo.get('merged:fox-body', () => mergeAndDispose([
+    coloredPart(geo.capsule(0.095, 0.30, 4, 10), RED, [0, 0.40, 0], [Math.PI / 2, 0, 0]),
+    coloredPart(geo.sphere(0.102, 9, 7), RED, [0, 0.415, 0.15]),
+    coloredPart(geo.sphere(0.108, 9, 7), DEEP, [0, 0.405, -0.16]),
+    coloredPart(geo.sphere(0.075, 8, 6), CREAM, [0, 0.35, 0.21], undefined, [0.85, 1, 0.9]),
+    coloredPart(geo.sphere(0.072, 8, 6), RED, [0, 0.45, 0.25]),
+  ]));
+  const headGeo = geo.get('merged:fox-head', () => {
+    const ear = geo.cone(0.038, 0.13, 5);
+    const tip = geo.cone(0.022, 0.05, 5);
     const parts: THREE.BufferGeometry[] = [
-      coloredPart(geo.capsule(0.13, 0.42, 4, 8), 0xb55a24, [0, 0.42, 0], [Math.PI / 2, 0, 0]),
-      coloredPart(geo.cone(0.10, 0.28, 8), 0xb55a24, [0, 0.52, 0.38], [Math.PI / 2, 0, 0]),
-      coloredPart(geo.capsule(0.075, 0.34, 4, 8), 0xb55a24, [0, 0.45, -0.44], [Math.PI * 0.42, 0, 0]),
-      coloredPart(geo.sphere(0.065, 7, 5), 0xf2ebe0, [0, 0.48, -0.62]),
+      coloredPart(geo.sphere(0.072, 9, 7), RED, [0, 0.015, 0.06], undefined, [0.95, 0.9, 1.0]),
+      coloredPart(geo.cone(0.042, 0.15, 8), 0xc9692c, [0, -0.005, 0.15], [Math.PI / 2, 0, 0]),
+      coloredPart(geo.sphere(0.016, 6, 5), 0x1a1210, [0, 0.0, 0.228]),
     ];
-    for (const s of [-1, 1]) parts.push(coloredPart(ear, 0xb55a24, [s * 0.065, 0.63, 0.30]));
-    for (const [lx, lz] of [[-0.08, 0.20], [0.08, 0.20], [-0.08, -0.20], [0.08, -0.20]] as const) {
-      parts.push(coloredPart(leg, 0x3f2412, [lx, 0.18, lz]));
+    for (const sx of [-1, 1]) {
+      parts.push(
+        coloredPart(geo.sphere(0.034, 7, 5), CREAM, [sx * 0.046, -0.026, 0.095], undefined, [0.8, 0.7, 1.3]),
+        coloredPart(ear, RED, [sx * 0.048, 0.108, 0.02], [0, 0, -sx * 0.2]),
+        coloredPart(tip, SOCK, [sx * 0.056, 0.178, 0.02], [0, 0, -sx * 0.2]),
+        coloredPart(geo.sphere(0.011, 5, 4), 0x120c08, [sx * 0.043, 0.036, 0.108]),
+      );
+    }
+    return mergeAndDispose(parts);
+  });
+  const tailGeo = geo.get('merged:fox-tail', () => mergeAndDispose([
+    coloredPart(geo.sphere(0.052, 8, 6), RED, [0, 0, -0.05], undefined, [1, 1, 1.3]),
+    coloredPart(geo.sphere(0.072, 8, 6), RED, [0, 0, -0.17], undefined, [1, 1, 1.6]),
+    coloredPart(geo.sphere(0.078, 8, 6), DEEP, [0, 0, -0.30], undefined, [1, 1, 1.6]),
+    coloredPart(geo.sphere(0.068, 8, 6), CREAM, [0, 0, -0.44], undefined, [1, 1, 1.7]),
+  ]));
+  const legGeo = geo.get('merged:fox-leg', () => mergeAndDispose([
+    coloredPart(geo.cyl(0.032, 0.022, 0.19, 7), RED, [0, -0.095, 0]),
+    coloredPart(geo.cyl(0.019, 0.016, 0.17, 6), SOCK, [0, -0.275, 0]),
+    coloredPart(geo.sphere(0.026, 6, 5), SOCK, [0, -0.355, 0.012], undefined, [1, 0.7, 1.5]),
+  ]));
+
+  const group = new THREE.Group();
+  const shadow = new THREE.Mesh(geo.circle(0.36, 12), mats.contactShadow);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.015;
+  const body = new THREE.Group();
+  body.add(new THREE.Mesh(bodyGeo, mats.propVertexColor));
+  const head = new THREE.Group();
+  head.position.set(0, 0.46, 0.27);
+  head.add(new THREE.Mesh(headGeo, mats.propVertexColor));
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.42, -0.22);
+  tail.rotation.x = -0.22;
+  tail.add(new THREE.Mesh(tailGeo, mats.propVertexColor));
+  const mkLeg = (x: number, z: number): THREE.Group => {
+    const g = new THREE.Group();
+    g.position.set(x, 0.37, z);
+    g.add(new THREE.Mesh(legGeo, mats.propVertexColor));
+    return g;
+  };
+  const legFL = mkLeg(-0.07, 0.16);
+  const legFR = mkLeg(0.07, 0.16);
+  const legBL = mkLeg(-0.07, -0.17);
+  const legBR = mkLeg(0.07, -0.17);
+  body.add(head, tail, legFL, legFR, legBL, legBR);
+  group.add(shadow, body);
+  return { group, body, head, tail, legFL, legFR, legBL, legBR };
+}
+
+/** Carved limestone plaza bench (long axis = local X, front = +Z). Seat top at y = 0.40 m. */
+function buildStoneBench(geo: GeoPool, mats: StageMats, length: number): THREE.Group {
+  const merged = geo.get(`merged:stone-bench:${length}`, () => {
+    const STONE = 0xd8cdb4;
+    const EDGE = 0xc2b698;
+    const parts: THREE.BufferGeometry[] = [
+      coloredPart(geo.box(length + 0.5, 0.05, 0.92), EDGE, [0, 0.025, 0]),
+      coloredPart(geo.box(length, 0.12, 0.62), STONE, [0, 0.34, 0]),
+      coloredPart(geo.box(length + 0.06, 0.04, 0.66), EDGE, [0, 0.40 - 0.02, 0]),
+      coloredPart(geo.box(length * 0.96, 0.46, 0.09), STONE, [0, 0.50, -0.30]),
+    ];
+    for (const sx of [-1, 1]) {
+      const x = sx * (length / 2 - 0.12);
+      parts.push(
+        coloredPart(geo.box(0.2, 0.30, 0.58), STONE, [x, 0.20, 0]),
+        coloredPart(geo.cyl(0.075, 0.075, 0.64, 10), EDGE, [sx * (length / 2 + 0.02), 0.44, 0], [Math.PI / 2, 0, 0]),
+      );
     }
     return mergeAndDispose(parts);
   });
   const g = new THREE.Group();
-  const sh = new THREE.Mesh(geo.circle(0.36, 12), mats.contactShadow);
-  sh.rotation.x = -Math.PI / 2;
-  sh.position.y = 0.015;
-  g.add(sh, new THREE.Mesh(merged, mats.propVertexColor));
+  g.add(new THREE.Mesh(merged, mats.propVertexColor));
+  return g;
+}
+
+/** Slender wooden walking staff with a small crook (Zechariah 8:4 "each with his staff in his hand"). Local axis = Y. */
+function buildWalkingStaff(geo: GeoPool, mats: StageMats): THREE.Group {
+  const merged = geo.get('merged:walking-staff', () => mergeAndDispose([
+    coloredPart(geo.cyl(0.018, 0.024, 1.14, 8), 0x7a5230, [0, 0, 0]),
+    coloredPart(geo.torus(0.05, 0.016, 5, 10), 0x7a5230, [0.05, 0.60, 0], [0, 0, 0]),
+  ]));
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(merged, mats.propVertexColor));
   return g;
 }
 
@@ -772,11 +881,17 @@ function buildInstancedCrowdProps(
   return { lulavInst, esrogInst, updateProps };
 }
 
-/** Instanced Yechezkel 47:12 monthly fruit trees (50 meshes -> 2 InstancedMeshes). */
+/** Half-width of Har HaBayis in amos (500 × 500): trees are forbidden inside it (Devarim 16:21). */
+const HAR_HABAYIS_HALF = 250;
+
+/**
+ * Instanced Yechezkel 47:12 monthly fruit trees (50 meshes -> 2 InstancedMeshes).
+ * Each spot is `[xAmos, zAmos, groundYMetres?, scale?]`; callers must keep every spot OUTSIDE Har HaBayis (Devarim 16:21).
+ */
 function buildInstancedSpringTrees(
   mats: StageMats,
   geo: GeoPool,
-  spots: readonly (readonly [number, number])[],
+  spots: readonly (readonly [number, number, number?, number?])[],
 ): [THREE.InstancedMesh, THREE.InstancedMesh] {
   const foliageGeo = geo.get('merged:spring-tree-body', () => {
     const parts: THREE.BufferGeometry[] = [
@@ -801,13 +916,15 @@ function buildInstancedSpringTrees(
     }
     return mergeAndDispose(parts);
   });
-  const bodies = new THREE.InstancedMesh(foliageGeo, mats.propVertexColor, spots.length);
-  const goldFruits = new THREE.InstancedMesh(goldFruitGeo, mats.gold, spots.length);
-  for (let i = 0; i < spots.length; i++) {
-    const [tx, tz] = spots[i]!;
-    _partPos.set(tx * AMAH, 0, tz * AMAH);
+  // Devarim 16:21 · Rambam, Avodas Kochavim 6:9: no tree may stand anywhere on Har HaBayis (x, z ∈ [-250, +250] amos).
+  const outside = spots.filter(([x, z]) => Math.abs(x) > HAR_HABAYIS_HALF || Math.abs(z) > HAR_HABAYIS_HALF);
+  const bodies = new THREE.InstancedMesh(foliageGeo, mats.propVertexColor, outside.length);
+  const goldFruits = new THREE.InstancedMesh(goldFruitGeo, mats.gold, outside.length);
+  for (let i = 0; i < outside.length; i++) {
+    const [tx, tz, ty = 0, ts = 1] = outside[i]!;
+    _partPos.set(tx * AMAH, ty, tz * AMAH);
     _partQuat.setFromEuler(_partEuler.set(0, tx * 0.1, 0));
-    _partScale.set(1, 1, 1);
+    _partScale.set(ts, ts, ts);
     _partMat.compose(_partPos, _partQuat, _partScale);
     bodies.setMatrixAt(i, _partMat);
     goldFruits.setMatrixAt(i, _partMat);
@@ -819,45 +936,140 @@ function buildInstancedSpringTrees(
   return [bodies, goldFruits];
 }
 
-/** Post-Churban Temple Mount ruins (Makkos 24b) merged into 1 single vertex-colored mesh (27 draws -> 1). */
+/** Local (metre) position of the breach in the western wall of the ruined Devir, where the Makkos 24b fox emerges. */
+const RUIN_BREACH_X = -6.2;
+
+/**
+ * Post-Churban Kodesh HaKodashim ruins (Makkos 24b, Michah 3:12: "the Mount of the House like the heights of a forest"),
+ * merged into one vertex-coloured mesh. Local origin = the Even HaShtiyah crest; units are metres, +X east, +Z south.
+ * Only low, dry, tan thorn scrub grows here: this is a ruin, not a planted grove.
+ */
 function buildChurbanRuins(mats: StageMats, geo: GeoPool): THREE.Group {
   const merged = geo.get('merged:churban-ruins', () => {
+    const ASHLAR = 0xd2c2a2;
+    const ASHLAR_LIGHT = 0xe2d5b9;
+    const JOINT = 0x9c8c72;
+    const CHAR = 0x4a392b;
     const parts: THREE.BufferGeometry[] = [
-      coloredPart(geo.box(340, 1.2, 340), 0x8e7d63, [40, -0.62, 0]),
+      coloredPart(geo.box(340, 1.2, 340), 0xa38f6c, [40, -0.62, 0]),
     ];
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const p = new THREE.Vector3();
+    const sc = new THREE.Vector3(1, 1, 1);
+    const placed = (g: THREE.BufferGeometry, pos: readonly [number, number, number], rot: readonly [number, number, number]) => {
+      m.compose(p.set(...pos), q.setFromEuler(e.set(...rot)), sc);
+      g.applyMatrix4(m);
+      parts.push(g);
+    };
+    // A weathered Herodian ashlar: body, bossed face, drafted margin lines. Local box centred on (0,0,0).
+    const ashlar = (pos: readonly [number, number, number], rot: readonly [number, number, number], w: number, h: number, d: number, hex = ASHLAR) => {
+      placed(coloredPart(geo.box(w, h, d), hex), pos, rot);
+      const bossLocal = (lx: number, ly: number, lz: number, sw: number, sh: number, sd: number, c: number) => {
+        const g = coloredPart(geo.box(sw, sh, sd), c, [lx, ly, lz]);
+        placed(g, pos, rot);
+      };
+      bossLocal(0, 0, d / 2 + 0.012, w * 0.72, h * 0.64, 0.05, ASHLAR_LIGHT);
+      bossLocal(0, 0, -d / 2 - 0.012, w * 0.72, h * 0.64, 0.05, ASHLAR_LIGHT);
+      bossLocal(0, h / 2 + 0.012, 0, w * 0.7, 0.05, d * 0.7, ASHLAR_LIGHT);
+    };
+    // Broken wall stub with course joints and a ragged top.
+    const stub = (cx: number, cz: number, w: number, d: number, h: number, ry = 0) => {
+      placed(coloredPart(geo.box(w, h, d), ASHLAR), [cx, h / 2, cz], [0, ry, 0]);
+      for (let k = 1; k * 0.6 < h - 0.1; k++) {
+        placed(coloredPart(geo.box(w + 0.03, 0.035, d + 0.03), JOINT), [cx, k * 0.6, cz], [0, ry, 0]);
+      }
+      placed(coloredPart(geo.box(w * 0.55, 0.28, d * 0.8), ASHLAR_LIGHT), [cx + w * 0.12, h + 0.1, cz], [0.06, ry + 0.2, -0.1]);
+    };
+
+    // Rubble skirt and mounds across the mount
     for (const [mx, mz, r, h] of [[-18, -14, 9, 1.1], [22, -16, 11, 1.3], [16, 18, 10, 0.9], [-24, 15, 8, 1.0], [38, 4, 12, 1.2]] as const) {
-      parts.push(coloredPart(geo.cyl(r * 0.45, r, h, 9), 0x8e7d63, [mx, h * 0.45, mz]));
+      parts.push(coloredPart(geo.cyl(r * 0.45, r, h, 9), 0xa38f6c, [mx, h * 0.45, mz]));
     }
+    parts.push(coloredPart(geo.cyl(3.6, 5.4, 0.5, 11), 0xa89878, [0, 0.24, 0], undefined, [1.25, 1, 1.0]));
+    // Exposed pale Even HaShtiyah bedrock crest at the centre of the ruined Devir
     parts.push(
-      coloredPart(geo.cyl(4.4, 5.4, 1.35, 10), 0xb9a88e, [0, 0.55, 0], undefined, [1.2, 1, 0.85]),
-      coloredPart(geo.cyl(2.6, 3.6, 0.75, 9), 0xb9a88e, [-0.6, 1.35, 0.3]),
+      coloredPart(geo.sphere(1.75, 12, 8), 0xf2ead6, [0, 0.40, 0.1], undefined, [1.25, 0.30, 1.0]),
+      coloredPart(geo.sphere(0.95, 9, 6), 0xdcd2ba, [-1.0, 0.44, -0.8], undefined, [1.1, 0.36, 0.9]),
+      coloredPart(geo.sphere(0.72, 9, 6), 0xefe7d3, [1.1, 0.50, 0.7], undefined, [1.15, 0.38, 0.9]),
+      coloredPart(geo.box(0.05, 0.03, 2.2), 0x9d927c, [0.1, 0.54, 0.1], [0, 0.35, 0]),
     );
-    const blocks: readonly [number, number, number, number, number, number, number][] = [
-      [-4.2, 0.45, -3.5, 2.2, 0.9, 1.1, 0.15],
-      [-1.8, 0.45, -4.4, 2.0, 0.9, 1.1, -0.08],
-      [1.6, 0.42, -4.1, 1.8, 0.85, 1.0, 0.32],
-      [4.4, 0.48, -2.6, 1.9, 0.95, 1.1, -0.45],
-      [-5.2, 0.42, 2.4, 2.1, 0.85, 1.05, 0.52],
-      [3.8, 0.38, 3.8, 1.6, 0.75, 0.95, -0.62],
-      [-2.5, 1.15, -3.9, 1.5, 0.72, 0.92, 0.24],
-      [6.4, 0.36, 1.2, 1.4, 0.7, 0.85, 0.75],
-      [7.8, 0.32, -3.6, 1.5, 0.65, 0.8, -0.22],
-      [-6.8, 0.35, -0.8, 1.7, 0.7, 0.9, 0.41],
+    // Western wall of the Devir footprint with a shadowed breach (the fox's den)
+    stub(-5.2, -2.3, 0.95, 2.6, 2.35, 0.03);
+    stub(-5.2, 2.3, 0.95, 2.6, 1.55, -0.04);
+    parts.push(coloredPart(geo.box(0.6, 2.0, 2.2), 0x120d09, [RUIN_BREACH_X + 0.1, 1.0, 0]));
+    placed(coloredPart(geo.box(0.9, 0.36, 2.05), ASHLAR), [-5.15, 2.2, 0.05], [0, 0.05, 0.05]);
+    // North and south wall stubs, east corner posts
+    stub(-1.4, -5.2, 4.0, 0.95, 1.65);
+    stub(3.4, -5.2, 2.0, 0.95, 0.85);
+    stub(-2.0, 5.2, 3.0, 0.95, 1.35);
+    stub(3.4, 5.2, 1.6, 0.95, 0.8);
+    stub(5.4, -4.9, 1.0, 1.0, 1.2);
+    stub(5.5, 4.9, 0.95, 0.95, 0.7);
+    // Fallen bossed ashlars scattered clear of the fox's trail
+    const blocks: readonly [number, number, number, number, number, number, number, number, number][] = [
+      [-4.2, 0.40, 2.5, 2.2, 0.8, 1.05, 0.2, 0.05, 0.1],
+      [-3.0, 0.38, 3.5, 1.9, 0.76, 1.0, -0.4, 0.0, -0.06],
+      [-1.2, 0.80, 3.9, 1.6, 0.7, 0.95, 0.5, 0.06, 0.04],
+      [0.9, 0.34, 3.3, 1.8, 0.68, 1.0, -0.3, 0.0, 0.0],
+      [2.6, 0.30, 2.6, 1.5, 0.6, 0.9, 0.7, -0.05, 0.05],
+      [-4.4, 0.34, -3.6, 2.0, 0.68, 1.0, 0.4, 0.0, 0.08],
+      [-6.8, 0.32, -0.6, 1.7, 0.64, 0.9, 1.2, 0.0, -0.05],
+      [4.6, 0.28, 2.0, 1.5, 0.56, 0.9, -0.6, 0.04, 0.0],
+      [6.8, 0.30, -1.4, 1.6, 0.6, 0.9, 0.3, 0.0, 0.1],
+      [-2.7, 0.30, 0.55, 1.4, 0.6, 0.85, 0.15, 0.0, 0.05],
     ];
-    for (const [bx, by, bz, w, h, d, ry] of blocks) {
-      parts.push(coloredPart(geo.box(w, h, d), 0xb9a88e, [bx, by, bz], [0, ry, 0]));
+    for (const [bx, by, bz, w, h, d, ry, rx, rz] of blocks) ashlar([bx, by, bz], [rx, ry, rz], w, h, d);
+    // Split fluted column drums (one whole, one split lengthwise, one standing stump)
+    const flutes = (cx: number, cy: number, cz: number, ry: number, rx: number, len: number, rad: number, arc: number) => {
+      const n = Math.round(14 * (arc / (Math.PI * 2)));
+      for (let i = 0; i < n; i++) {
+        const a = (i / Math.max(1, n - 1)) * arc + 0.1;
+        const g = coloredPart(geo.box(0.05, len * 0.95, 0.05), JOINT, [Math.cos(a) * rad, 0, Math.sin(a) * rad], [0, -a, 0]);
+        placed(g, [cx, cy, cz], [rx, ry, 0]);
+      }
+    };
+    const drumFull = geo.cyl(0.55, 0.58, 1.65, 14);
+    placed(coloredPart(drumFull, ASHLAR_LIGHT), [5.2, 0.58, 3.0], [Math.PI / 2, 0.4, 0]);
+    flutes(5.2, 0.58, 3.0, 0.4, Math.PI / 2, 1.65, 0.57, Math.PI * 2);
+    const drumHalf = geo.get('half-drum', () => new THREE.CylinderGeometry(0.56, 0.58, 1.65, 14, 1, false, 0, Math.PI));
+    placed(coloredPart(drumHalf, ASHLAR_LIGHT), [-3.9, 0.56, 5.6], [Math.PI / 2, -0.7, 0]);
+    flutes(-3.9, 0.56, 5.6, -0.7, Math.PI / 2, 1.65, 0.57, Math.PI);
+    placed(coloredPart(drumFull, ASHLAR_LIGHT), [8.4, 0.58, 4.4], [Math.PI / 2 + 0.05, 1.1, 0.06]);
+    placed(coloredPart(geo.cyl(0.58, 0.64, 1.1, 14), ASHLAR_LIGHT), [-6.9, 0.55, 4.6], [0, 0, 0.04]);
+    flutes(-6.9, 0.55, 4.6, 0, 0, 1.1, 0.62, Math.PI * 2);
+    // Charred fallen cedar beams (Lebanon cedar of the Heichal ceiling)
+    for (const [tx, ty, tz, ry, rz, len] of [
+      [2.1, 0.32, 3.9, 0.75, 0.05, 3.4], [-6.0, 0.30, -3.9, -0.5, -0.04, 3.0], [6.6, 0.26, 0.9, 0.25, 0.03, 2.6], [-1.0, 0.64, -4.0, 0.15, 0.1, 2.4],
+    ] as const) {
+      placed(coloredPart(geo.box(len, 0.24, 0.28), CHAR), [tx, ty, tz], [0.04, ry, rz]);
+      placed(coloredPart(geo.box(len * 0.22, 0.26, 0.30), 0x62493a), [tx + Math.cos(ry) * len * 0.36, ty, tz - Math.sin(ry) * len * 0.36], [0.04, ry, rz]);
     }
-    const drumGeo = geo.cyl(0.55, 0.58, 1.65, 12);
-    for (const [cx, cz, ry, rx] of [[5.2, 2.2, 0.4, Math.PI / 2], [-3.2, 4.5, -0.6, Math.PI / 2], [8.5, 4.2, 1.1, Math.PI / 2]] as const) {
-      parts.push(coloredPart(drumGeo, 0xb9a88e, [cx, 0.55, cz], [rx, ry, 0]));
-    }
-    const beamGeo = geo.box(3.4, 0.22, 0.26);
-    for (const [tx, tz, ry] of [[2.8, -1.8, 0.7], [-4.8, -1.2, -0.5], [6.8, -1.5, 0.25]] as const) {
-      parts.push(coloredPart(beamGeo, 0x3f2412, [tx, 0.22, tz], [0.08, ry, 0.05]));
-    }
-    for (const [sx, sz, r] of [[-5.6, -4.6, 0.72], [5.8, -4.4, 0.68], [2.4, 5.2, 0.62], [-6.4, 4.8, 0.75], [9.6, -0.6, 0.58], [-1.2, 5.6, 0.55]] as const) {
-      parts.push(coloredPart(geo.sphere(r, 8, 6), 0x506e3a, [sx, r * 0.48, sz], undefined, [1.25, 0.65, 1.15]));
-    }
+    // Dry wild mountain thorn-scrub among the stones: tan/brown spikes only, no trunks or green canopy
+    const dry = [0x8b7345, 0x6e5b36, 0x9a8450, 0x5e4d2d] as const;
+    const tufts: readonly (readonly [number, number, number])[] = [
+      [-7.6, -3.8, 0.8], [-7.0, 4.0, 0.7], [-2.6, 6.4, 0.6], [1.6, 6.5, 0.7], [6.4, 4.8, 0.55], [7.6, -2.8, 0.6], [5.8, -6.2, 0.75],
+      [-4.6, -6.7, 0.7], [-9.6, 1.6, 0.75], [-1.0, -7.4, 0.65], [3.2, -7.6, 0.6], [-8.8, -7.0, 0.8], [0.9, 0.9, 0.4], [-3.6, -3.4, 0.45], [2.0, 1.8, 0.35],
+    ];
+    const spike = [
+      { g: geo.cone(0.028, 0.52, 4), h: 0.52 },
+      { g: geo.cone(0.028, 0.74, 4), h: 0.74 },
+      { g: geo.cone(0.03, 0.92, 4), h: 0.92 },
+    ] as const;
+    tufts.forEach(([tx, tz, r], ti) => {
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2 + ti * 1.7;
+        const tilt = 0.55 + ((k * 7 + ti * 3) % 5) * 0.12;
+        const { g, h: hgt } = spike[(k + ti) % 3]!;
+        placed(
+          coloredPart(g, dry[(k + ti) % 4]!),
+          [tx + Math.cos(a) * r * 0.25, hgt * 0.45 + 0.02, tz + Math.sin(a) * r * 0.25],
+          [Math.sin(a) * tilt, 0, -Math.cos(a) * tilt],
+        );
+      }
+      placed(coloredPart(geo.sphere(0.22 * r + 0.12, 6, 4), 0x7a6740, [tx, 0.08, tz], undefined, [1.3, 0.35, 1.3]), [0, 0, 0], [0, 0, 0]);
+    });
     return mergeAndDispose(parts);
   });
   const g = new THREE.Group();
@@ -882,6 +1094,20 @@ export function createStoryStage(): StoryStageController {
   let fxUpdate: ((elapsed: number, sceneElapsed: number) => void) | null = null;
   const sceneInstanced: THREE.InstancedMesh[] = [];
   const sceneSkeletons: THREE.Skeleton[] = [];
+  // Walking staffs (Zechariah 8:4) stay world-vertical and planted while the holder's hand moves.
+  const staffed: { rig: StoryActorRig; staff: THREE.Group }[] = [];
+  const _qHand = new THREE.Quaternion();
+  const _pHand = new THREE.Vector3();
+  const _vOff = new THREE.Vector3();
+  const updateStaffs = (): void => {
+    for (const { rig, staff } of staffed) {
+      rig.handHold.getWorldQuaternion(_qHand);
+      rig.handHold.getWorldPosition(_pHand);
+      staff.quaternion.copy(_qHand).invert();
+      const lift = THREE.MathUtils.clamp(rig.root.position.y + 0.575 - _pHand.y, -0.3, 0.5);
+      staff.position.copy(_vOff.set(0, lift, 0).applyQuaternion(staff.quaternion));
+    }
+  };
 
   const projVec = new THREE.Vector3();
   const projected: StoryLabelProjection[] = [];
@@ -895,6 +1121,7 @@ export function createStoryStage(): StoryStageController {
     for (const a of actors) a.skeleton?.dispose();
     for (const im of sceneInstanced) im.dispose();
     sceneInstanced.length = 0;
+    staffed.length = 0;
     while (group.children.length) group.remove(group.children[0]!);
     actors = [];
     labels = [];
@@ -925,9 +1152,11 @@ export function createStoryStage(): StoryStageController {
         walkDur?: number;
         phase?: number;
         fixedY?: number;
+        /** Override the role's default elder look (grey beard / hair). */
+        elder?: boolean;
       } = {},
     ): StoryActorRig => {
-      const rig = buildStoryActor(humanBank, role, action, opts.phase ?? actors.length * 0.9);
+      const rig = buildStoryActor(humanBank, role, action, opts.phase ?? actors.length * 0.9, opts.elder);
       const p0: Vec3 = opts.fixedY !== undefined ? [xA, opts.fixedY, zA] : standAt(xA, zA);
       rig.root.position.set(p0[0] * AMAH, p0[1] * AMAH, p0[2] * AMAH);
       rig.baseYaw = Math.atan2(lookX - xA, lookZ - zA);
@@ -1190,18 +1419,20 @@ export function createStoryStage(): StoryStageController {
     // STORY 3: SHIMON HATZADDIK'S FORTY YEARS OF MIRACLES (Ezra Bayis Sheni)
     // =========================================================================
     if (sceneId === 'shimon_goral') {
-      // Wooden Kalpi urn + Shimon HaTzaddik raising the Golden Lot "LaHashem" in his RIGHT hand!
+      // Wooden Kalpi urn + Shimon HaTzaddik raising the boxwood lot "LaHashem" in his RIGHT hand!
+      // He draws the goat lots in Bigdei Lavan (Yoma 3:8-9; Rambam, Avodas Yom HaKippurim 4:1). The lots were
+      // boxwood (eshkeroa) in his day; Ben Gamla made them gold only later (Yoma 3:9; Rambam 3:1).
       const kalpi = new THREE.Mesh(geo.box(0.75, 0.95, 0.65), mats.wood);
       kalpi.position.y = 0.48;
       putObj(kalpi, 6, -15, 0, 16);
 
-      const shimon = place('kohen_gadol_zahav', 7.5, -15, 2, -15, 'raise_right_lot', {
+      const shimon = place('kohen_gadol_lavan', 7.5, -15, 2, -15, 'raise_right_lot', {
         label: { en: 'Shimon HaTzaddik (Right Hand: “LaHashem”)', he: 'שמעון הצדיק — גורל ״לה׳״ בימינו' },
         fixedY: 16,
       });
-      // Gleaming golden lot tablet in his raised right hand!
-      const goldLot = new THREE.Mesh(geo.box(0.18, 0.24, 0.04), mats.gold);
-      shimon.handHold.add(goldLot);
+      // Plain boxwood lot tablet in his raised right hand.
+      const boxwoodLot = new THREE.Mesh(geo.box(0.18, 0.24, 0.04), mats.wood);
+      shimon.handHold.add(boxwoodLot);
 
       // Segan on his right, Rosh Beis Av on his left (Yoma 4:1)
       place('kohen_white', 8.2, -12.5, 2, -15, 'cheer', {
@@ -1427,125 +1658,286 @@ export function createStoryStage(): StoryStageController {
       return;
     }
 
+    // The Makkos 24b fox: one choreography shared by both ruin scenes. All times are scene-seconds.
+    const addAkivaFox = (ruins: THREE.Group, choreographed: boolean): ((s: number) => void) => {
+      const rig = buildStoryFox(mats, geo);
+      rig.group.scale.setScalar(1.5);
+      ruins.add(rig.group);
+      labels.push({
+        id: 'makkos-fox',
+        text: { en: 'The Fox of Makkos 24b', he: 'השועל ממכות כ״ד ע״ב' },
+        target: rig.group,
+        yOffsetM: 1.0,
+      });
+      const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
+      const pathA = new THREE.CatmullRomCurve3([V(RUIN_BREACH_X - 0.1, 0.0), V(-5.1, -0.1), V(-4.2, -0.5), V(-3.3, -0.9)], false, 'centripetal');
+      const pathB = new THREE.CatmullRomCurve3([V(-3.3, -0.9), V(-1.4, -2.5), V(2.4, -3.3), V(5.6, -3.2), V(9.0, -4.5), V(12.0, -6.4)], false, 'centripetal');
+      const lenA = pathA.getLength();
+      const lenB = pathB.getLength();
+      const ease = (u: number) => u * u * (3 - 2 * u);
+      const smooth = THREE.MathUtils.smoothstep;
+      const wrapLerp = (a0: number, a1: number, k: number) => {
+        const d = ((a1 - a0 + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+        return a0 + d * k;
+      };
+      const tanYaw = (c: THREE.CatmullRomCurve3, u: number) => {
+        const t = c.getTangentAt(THREE.MathUtils.clamp(u, 0, 1));
+        return Math.atan2(t.x, t.z);
+      };
+      const yawEndA = tanYaw(pathA, 1);
+      const yawStartB = tanYaw(pathB, 0);
+      const PAUSE_YAW = 1.95; // body stays on its path; only the head turns toward the four Tannaim (south-east of the fox)
+      // beat 1 (0..3.5): out of the breach; beat 2 (3.5..5.5): pause by the fallen stone; beat 3 (5.5..11): trot away east
+      const arcAt = (ts: number): number => {
+        if (ts < 3.5) return lenA * ease(Math.max(0, ts) / 3.5);
+        if (ts < 5.5) return lenA;
+        return lenA + lenB * ease(Math.min(1, (ts - 5.5) / 5.5));
+      };
+      const standing = !choreographed;
+      return (sceneT: number): void => {
+        const ts = standing ? 3.0 : sceneT;
+        const arc = standing ? lenA : arcAt(ts);
+        const speed = standing ? 0 : (arcAt(ts + 0.06) - arc) / 0.06;
+        let pos: THREE.Vector3;
+        let yaw: number;
+        if (arc <= lenA + 1e-6) {
+          pos = pathA.getPointAt(Math.min(1, arc / lenA));
+          yaw = tanYaw(pathA, arc / lenA);
+        } else {
+          pos = pathB.getPointAt(Math.min(1, (arc - lenA) / lenB));
+          yaw = tanYaw(pathB, (arc - lenA) / lenB);
+        }
+        let headYaw = 0;
+        if (standing) {
+          yaw = 1.2;
+          headYaw = -0.5 + Math.sin(sceneT * 0.8) * 0.12;
+        } else if (ts >= 3.5 && ts < 5.5) {
+          yaw = wrapLerp(yawEndA, PAUSE_YAW, smooth(ts, 3.5, 4.3));
+          yaw = wrapLerp(yaw, yawStartB, smooth(ts, 5.0, 5.5));
+          const bump = smooth(ts, 3.6, 4.3) * (1 - smooth(ts, 5.0, 5.5));
+          headYaw = -0.72 * bump + Math.sin(ts * 2.1) * 0.04;
+        } else if (ts >= 5.5) {
+          yaw = wrapLerp(yawStartB, yaw, smooth(ts, 5.5, 6.3));
+        }
+        const amp = 0.72 * smooth(speed, 0.05, 0.9);
+        const phase = (arc / 0.58) * Math.PI * 2;
+        const sw = Math.sin(phase) * amp;
+        rig.legFL.rotation.x = sw;
+        rig.legBR.rotation.x = sw;
+        rig.legFR.rotation.x = -sw;
+        rig.legBL.rotation.x = -sw;
+        rig.group.position.set(pos.x, 0, pos.z);
+        rig.group.rotation.y = yaw;
+        rig.body.position.y = Math.abs(Math.sin(phase)) * 0.018 * (amp / 0.72);
+        rig.body.rotation.x = -Math.cos(phase) * 0.025 * (amp / 0.72);
+        rig.head.rotation.y = headYaw;
+        rig.head.rotation.x = 0.26 * (1 - smooth(ts, 0.5, 2.8)) + 0.05 + Math.sin(sceneT * 2.3) * 0.035 - amp * 0.06;
+        rig.tail.rotation.y = Math.sin(sceneT * 3.2) * 0.22 + Math.sin(sceneT * 5.7) * 0.06 + Math.sin(phase * 0.5) * 0.10 * (amp / 0.72);
+        rig.tail.rotation.x = -0.22 - (amp / 0.72) * 0.10 + Math.sin(sceneT * 2.0) * 0.05;
+      };
+    };
+
+    // Warm pre-dawn light pooling on the eastern half of the ruins: ONE flat additive disc that fades to black at its rim (no lights).
+    const addEastGlow = (ruins: THREE.Group): void => {
+      const disc = geo.get('dawn-glow-disc', () => {
+        const g = new THREE.CircleGeometry(18, 64);
+        const n = g.getAttribute('position').count;
+        const colors = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          const k = i === 0 ? 1 : 0;
+          colors[i * 3] = k;
+          colors[i * 3 + 1] = k * 0.62;
+          colors[i * 3 + 2] = k * 0.30;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        return g;
+      });
+      const glow = new THREE.Mesh(disc, mats.dawnGlow);
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.set(9, 0.05, 0);
+      glow.renderOrder = 4;
+      ruins.add(glow);
+    };
+
     // =========================================================================
     // STORY 5: RABBI AKIVA'S LAUGHTER & THE THIRD TEMPLE PROMISE
     // =========================================================================
     if (sceneId === 'akiva_twilight') {
-      // Historically accurate POST-CHURBAN ruined Har HaBayis (Makkos 24b — standing Temple hidden!)
-      putObj(buildChurbanRuins(mats, geo), -94, 0, 0, 0);
-      // The Four Tannaim standing before the ruined Kodesh HaKodashim at dusk
-      place('tanna_sage', -70, 8, -94, 0, 'speak_joy', {
-        label: { en: 'Rabbi Akiva (Smiling)', he: 'רבי עקיבא (מצחק)' },
+      // POST-CHURBAN ruined Kodesh HaKodashim (Makkos 24b / Michah 3:12): Bayis Sheni sages in Tannaic dress, Temple hidden
+      const ruins = buildChurbanRuins(mats, geo);
+      putObj(ruins, -94, 0, 0, 0);
+      // Rabban Gamliel, R' Elazar ben Azaryah and R' Yehoshua bowed in grief, facing the ruined Devir (west)
+      place('tanna_sage', -71, 12.4, -94, 0, 'weep', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
+      place('tanna_sage', -70, 4.4, -94, 0, 'weep', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
+      place('tanna_sage', -67, 8.6, -94, 0, 'weep', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
+      // Rabbi Akiva stands calm and radiant, gazing toward the eastern sky
+      place('tanna_sage', -61.5, 7.6, -30, 12, 'speak_joy', {
+        label: { en: 'Rabbi Akiva (Smiling)', he: 'רבי עקיבא (מחייך)' },
         fixedY: 0,
       });
-      place('tanna_sage', -68, 13, -94, 0, 'weep', {
-        label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' },
-        fixedY: 0,
-      });
-      place('tanna_sage', -67, 3, -94, 0, 'weep', {
-        label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' },
-        fixedY: 0,
-      });
-      place('tanna_sage', -64, 9, -94, 0, 'weep', {
-        label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' },
-        fixedY: 0,
-      });
-
-      // The fox of Makkos 24b literally emerging from the ruined Kodesh HaKodashim stones!
-      const fox = buildStoryFox(mats, geo);
-      fox.scale.setScalar(1.38);
-      fox.position.set(-83.5 * AMAH, 0.25, 8.2 * AMAH);
-      group.add(fox);
-      labels.push({
-        id: 'makkos-fox',
-        text: { en: 'Fox Emerging from Ruined Kodesh HaKodashim', he: 'שועל יוצא מחורבות קודש הקודשים' },
-        target: fox,
-        yOffsetM: 1.35,
-      });
-      fxUpdate = (elapsed, sceneElapsed) => {
-        const u = Math.min(1, sceneElapsed / 10);
-        const fx = THREE.MathUtils.lerp(-83.5, -75.0, u);
-        const fz = THREE.MathUtils.lerp(8.2, 11.2, u) + Math.sin(elapsed * 2.5) * 0.45;
-        const stepDown = Math.max(0, 1 - u * 4) * 0.24;
-        fox.position.set(fx * AMAH, stepDown + Math.abs(Math.sin(elapsed * 9)) * 0.09, fz * AMAH);
-        fox.rotation.y = Math.atan2(8.5, 3.0);
-      };
+      const stepFox = addAkivaFox(ruins, true);
+      fxUpdate = (_elapsed, sceneElapsed) => stepFox(sceneElapsed);
       return;
     }
 
     if (sceneId === 'akiva_faith') {
-      // Amid the post-Churban ruins: Rabbi Akiva comforting his three colleagues ("Akiva, nichamtanu!")
-      putObj(buildChurbanRuins(mats, geo), -94, 0, 0, 0);
-      place('tanna_sage', -76, 3, -70, 4, 'speak_joy', {
+      // Amid the ruins Rabbi Akiva consoles his colleagues: solemn, heartfelt comfort ("Akiva, nichamtanu!") as dawn glows in the east
+      const ruins = buildChurbanRuins(mats, geo);
+      putObj(ruins, -94, 0, 0, 0);
+      addEastGlow(ruins);
+      place('tanna_sage', -78.5, 4.5, -69, 4.5, 'consoling', {
         label: { en: 'Rabbi Akiva', he: 'רבי עקיבא' },
         fixedY: 0,
       });
-      place('tanna_sage', -70, 0, -76, 3, 'cheer', {
-        label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' },
-        fixedY: 0,
-      });
-      place('tanna_sage', -69, 4.5, -76, 3, 'cheer', {
-        label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' },
-        fixedY: 0,
-      });
-      place('tanna_sage', -71, 8.5, -76, 3, 'cheer', {
-        label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' },
-        fixedY: 0,
-      });
+      place('tanna_sage', -72.5, 0.6, -78.5, 4.5, 'comforted', { label: { en: 'Rabban Gamliel', he: 'רבן גמליאל' }, fixedY: 0 });
+      place('tanna_sage', -71.5, 4.6, -78.5, 4.5, 'comforted', { label: { en: 'R’ Elazar ben Azaryah', he: 'ר׳ אלעזר בן עזריה' }, fixedY: 0 });
+      place('tanna_sage', -72.5, 8.6, -78.5, 4.5, 'comforted', { label: { en: 'Rabbi Yehoshua', he: 'רבי יהושע' }, fixedY: 0 });
+      // The fox lingers calmly among the stones: the first visible sign of Zechariah's promise beginning
+      const stepFox = addAkivaFox(ruins, false);
+      fxUpdate = (_elapsed, sceneElapsed) => {
+        stepFox(sceneElapsed);
+        mats.dawnGlow.opacity = 0.04 + 0.20 * THREE.MathUtils.smoothstep(sceneElapsed, 0, 26);
+      };
       return;
     }
 
     if (sceneId === 'akiva_shlishi_dawn') {
-      // Zechariah 8:4–5 fulfilled in the Third Beis HaMikdash: modern frum families, elders & children inside the 500x500 esplanade!
-      place('modern_frum', 178, 12, 110, 0, 'walk', {
-        label: { en: 'Pilgrims Ascending to Bayis Shlishi', he: 'עולי רגל לבית המקדש השלישי' },
-        walkTo: [148, 8],
-        walkDur: 11,
-        fixedY: 0,
+      // Zechariah 8:4–5 fulfilled on the sunlit EAST esplanade of the Third Beis HaMikdash: NO trees anywhere on Har HaBayis (Devarim 16:21).
+      // Plaza benches (x≈170) sit well east of the inner gates and west of the east-side chambers (x ≥ 218); the stream runs along z = 3.
+      const seat = (role: ActorRole, x: number, z: number, label?: BilingualText): void => {
+        const rig = place(role, x, z, x + 12, z, 'seated_staff', { elder: true, fixedY: 0, label });
+        const staff = buildWalkingStaff(geo, mats);
+        rig.handHold.add(staff);
+        staffed.push({ rig, staff });
+      };
+      for (const [zc, len] of [[13.0, 5.4], [29.5, 3.6]] as const) {
+        putObj(buildStoneBench(geo, mats, len), 170.9, zc, Math.PI / 2, 0);
+      }
+      // Elderly men (modern_frum) on the first bench, elderly women (woman_modern) on the second
+      seat('modern_frum', 170.9, 10.8, { en: 'Elders Seated with Staffs (Zechariah 8:4)', he: 'זקנים יושבים ואיש משענתו בידו' });
+      seat('modern_frum', 170.9, 13.0);
+      seat('modern_frum', 170.9, 15.2);
+      seat('woman_modern', 170.9, 28.4, { en: 'Elderly Women Seated', he: 'זקנות יושבות ברחובות' });
+      seat('woman_modern', 170.9, 30.6);
+      // Children skipping and playing joyfully in the plaza in front of the elders (Zechariah 8:5)
+      const rings: { cx: number; cz: number; r: number; w: number; kids: StoryActorRig[] }[] = [
+        { cx: 186, cz: 16, r: 3.2, w: 0.85, kids: [] },
+        { cx: 188, cz: 27.5, r: 2.4, w: -0.95, kids: [] },
+      ];
+      rings[0]!.kids.push(
+        place('child_modern', 186, 16, 0, 0, 'skip_play', { fixedY: 0, label: { en: 'Boys and Girls Playing (Zechariah 8:5)', he: 'ילדים וילדות משחקים ברחובותיה' } }),
+        place('child_modern', 186, 16, 0, 0, 'skip_play', { fixedY: 0, phase: 2.1 }),
+        place('child_modern', 186, 16, 0, 0, 'skip_play', { fixedY: 0, phase: 4.2 }),
+      );
+      rings[1]!.kids.push(
+        place('child_modern', 188, 27.5, 0, 0, 'skip_play', { fixedY: 0, phase: 1.0 }),
+        place('child_modern', 188, 27.5, 0, 0, 'skip_play', { fixedY: 0, phase: 3.3 }),
+      );
+      // Contemporary Yom Tov families ascending barefoot toward the Temple (south of the benches, and north of the stream)
+      const ascend: readonly (readonly [ActorRole, number, number, number, number])[] = [
+        ['modern_frum', 204, 38, 150, 36], ['woman_modern', 207, 41, 153, 39], ['child_modern', 202, 40, 148, 38],
+        ['modern_frum', 214, -12, 150, -9], ['woman_modern', 217, -15.5, 153, -12.5], ['child_modern', 212, -14, 148, -11.5],
+      ];
+      ascend.forEach(([role, x0, z0, x1, z1], i) => {
+        place(role, x0, z0, x1, z1, 'walk', {
+          walkTo: [x1, z1], walkDur: 15, fixedY: 0, phase: i * 0.7,
+          label: i === 0 ? { en: 'Families Ascending Barefoot', he: 'משפחות עולות יחפות להר ה׳' } : undefined,
+        });
       });
-      place('woman_modern', 181, 16, 110, 0, 'walk', { walkTo: [151, 12], walkDur: 11, fixedY: 0 });
-      place('child_modern', 176, 17, 110, 0, 'walk', { walkTo: [146, 13], walkDur: 11, fixedY: 0 });
-      place('modern_frum', 186, 6, 110, 0, 'walk', { walkTo: [156, 3], walkDur: 11, fixedY: 0 });
-      place('modern_frum', 184, 20, 110, 0, 'walk', { walkTo: [154, 15], walkDur: 11, fixedY: 0 });
-      place('child_modern', 182, 9, 110, 0, 'walk', { walkTo: [152, 6], walkDur: 11, fixedY: 0 });
-      const k = place('kohen_white', 162, -6, 186, 10, 'blow_trumpet', {
-        label: { en: 'Kohanim Sounding Silver Trumpets', he: 'הכהנים תוקעים בחצוצרות הכסף' },
-        fixedY: 0,
-      });
-      k.handHold.add(buildTrumpetProp(mats, geo));
+      // Two Kohanim sound the silver Chatzotzros to welcome the dawn (Bamidbar 10:2), facing the rising sun
+      for (const [i, kz] of ([13, 21] as const).entries()) {
+        const k = place('kohen_white', 197.5, kz, 230, kz, 'blow_trumpet', {
+          fixedY: 0,
+          label: i === 0 ? { en: 'Kohanim Sounding Silver Chatzotzros', he: 'הכהנים תוקעים בחצוצרות הכסף' } : undefined,
+        });
+        k.handHold.add(buildTrumpetProp(mats, geo));
+      }
+      fxUpdate = (elapsed) => {
+        for (const ring of rings) {
+          ring.kids.forEach((kid, i) => {
+            const th = elapsed * ring.w + (i / ring.kids.length) * Math.PI * 2;
+            const x = ring.cx + Math.cos(th) * ring.r;
+            const z = ring.cz + Math.sin(th) * ring.r;
+            const dir = Math.sign(ring.w);
+            kid.root.position.set(x * AMAH, 0, z * AMAH);
+            kid.root.rotation.y = Math.atan2(-Math.sin(th) * dir, Math.cos(th) * dir);
+          });
+        }
+      };
       return;
     }
 
     if (sceneId === 'akiva_spring') {
-      // Yechezkel 47:12 — lush fruit trees along the open eastern living spring (50 draws -> 2 InstancedMeshes)!
-      const [treeBodies, treeFruits] = buildInstancedSpringTrees(mats, geo, [[138, -7], [156, 8], [174, -7], [192, 8], [208, -7]]);
+      // Yechezkel 47:12 — healing fruit trees line BOTH banks of the widening river, strictly OUTSIDE Har HaBayis (Devarim 16:21;
+      // Rambam, Avodas Kochavim 6:9): the mount is x ∈ [-250, 250] and the Herodian platform ends at x ≈ 270, so every tree stands at x ≥ 286.
+      const zAt = (x: number): number => {
+        for (let i = 1; i < WATER_PATH.length; i++) {
+          const [x1, , z1] = WATER_PATH[i]!;
+          const [x0, , z0] = WATER_PATH[i - 1]!;
+          if (x <= x1) return THREE.MathUtils.lerp(z0, z1, THREE.MathUtils.clamp((x - x0) / (x1 - x0), 0, 1));
+        }
+        return WATER_PATH.at(-1)![2];
+      };
+      const halfAt = (x: number): number => {
+        const table: readonly (readonly [number, number])[] = [[250, 1.05], [257, 1.1], [276, 1.3], [300, 2.6], [425, 6.4]];
+        for (let i = 1; i < table.length; i++) {
+          const [x1, w1] = table[i]!;
+          const [x0, w0] = table[i - 1]!;
+          if (x <= x1) return THREE.MathUtils.lerp(w0, w1, THREE.MathUtils.clamp((x - x0) / (x1 - x0), 0, 1));
+        }
+        return table.at(-1)![1];
+      };
+      const treeSpots: [number, number, number, number][] = [];
+      [288, 297, 307, 318, 330, 343, 357, 372].forEach((tx, i) => {
+        for (const side of [-1, 1] as const) {
+          const jitter = ((i * 3 + (side + 1)) % 4) * 0.9;
+          const tz = zAt(tx) + side * (halfAt(tx) + 5 + jitter);
+          const tzx = tx + (side > 0 ? 4 : 0);
+          treeSpots.push([tzx, tz, terrainHeightAt(tzx * AMAH, tz * AMAH), 1.7 + ((i + side + 2) % 3) * 0.25]);
+        }
+      });
+      const [treeBodies, treeFruits] = buildInstancedSpringTrees(mats, geo, treeSpots);
       group.add(treeBodies, treeFruits);
       sceneInstanced.push(treeBodies, treeFruits);
 
-      place('modern_frum', 144, 8, 174, 2, 'cheer', {
+      // Families and an elder on the eastern approach, just outside the Outer East Gate, looking out over the living stream
+      place('modern_frum', 262, -7.5, 300, -7.5, 'speak_joy', {
         label: { en: 'Joy Beside the Living Spring', he: 'שמחה ליד המעיין החי' },
-        fixedY: 0,
       });
-      place('woman_modern', 148, 10, 174, 2, 'cheer', { fixedY: 0 });
-      place('child_modern', 142, 10, 174, 2, 'cheer', { fixedY: 0 });
-      place('kohen_white', 152, -8, 174, 2, 'bless', { fixedY: 0 });
+      place('woman_modern', 261.5, -4.2, 300, -4.2, 'speak_joy');
+      place('child_modern', 264.5, -5.8, 300, -5.8, 'cheer');
+      const elder = place('modern_frum', 260.5, -10.8, 300, -10.8, 'idle', { elder: true });
+      const elderStaff = buildWalkingStaff(geo, mats);
+      elder.handHold.add(elderStaff);
+      staffed.push({ rig: elder, staff: elderStaff });
+      place('modern_frum', 263.5, -13.2, 300, -13.2, 'speak_joy');
 
-      // Shimmering animated water droplets rising along the living stream (16 draws -> 1 InstancedMesh)!
-      const sparkCount = 16;
-      const sparksInst = new THREE.InstancedMesh(geo.sphere(0.11, 6, 5), mats.waterSpark, sparkCount);
+      // Shimmering water droplets along the stream from the Outer East Gate outward (x = 248..330): 28 draws -> 1 InstancedMesh
+      const sparkXs: number[] = [];
+      for (let i = 0; sparkXs.length < 28; i++) {
+        const x = 248 + i * 3.1;
+        if (x > 269 && x < 281) continue; // the waterfall over the eastern edge of the platform
+        sparkXs.push(x);
+      }
+      const sparkBase = sparkXs.map((x, i) => {
+        const z = zAt(x) + (i % 2 ? 0.45 : -0.45) * halfAt(x);
+        const y = x < 258 ? THREE.MathUtils.lerp(0.04, -3.4 * AMAH, THREE.MathUtils.clamp((x - 250) / 7, 0, 1))
+          : x <= 269 ? -3.4 * AMAH
+            : terrainHeightAt(x * AMAH, z * AMAH) + 0.16;
+        return [x * AMAH, y, z * AMAH] as const;
+      });
+      const sparksInst = new THREE.InstancedMesh(geo.sphere(0.11, 6, 5), mats.waterSpark, sparkBase.length);
       sparksInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       group.add(sparksInst);
       sceneInstanced.push(sparksInst);
       fxUpdate = (elapsed) => {
         _partQuat.identity();
         _partScale.set(1, 1, 1);
-        for (let i = 0; i < sparkCount; i++) {
-          const x = (126 + i * 6.5) * AMAH;
-          const y = 0.25 + Math.abs(Math.sin(elapsed * 2.8 + i * 0.6)) * 0.55;
-          const z = ((i % 2 ? 1 : -1) * 1.1) * AMAH;
-          _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale);
+        sparkBase.forEach(([bx, by, bz], i) => {
+          const y = by + 0.08 + Math.abs(Math.sin(elapsed * 2.8 + i * 0.6)) * 0.5;
+          _partMat.compose(_partPos.set(bx, y, bz), _partQuat, _partScale);
           sparksInst.setMatrixAt(i, _partMat);
-        }
+        });
         sparksInst.instanceMatrix.needsUpdate = true;
       };
       return;
@@ -2339,6 +2731,8 @@ export function createStoryStage(): StoryStageController {
       a.head.rotation.set(0, 0, 0);
       a.leftLeg.rotation.set(0, 0, 0);
       a.rightLeg.rotation.set(0, 0, 0);
+      a.leftLeg.position.y = HIP_PIVOT_Y;
+      a.rightLeg.position.y = HIP_PIVOT_Y;
       a.leftArm.rotation.set(0, 0, 0);
       a.rightArm.rotation.set(0, 0, 0);
       a.leftForearm.rotation.set(-0.18, 0, 0);
@@ -2378,6 +2772,62 @@ export function createStoryStage(): StoryStageController {
           a.leftForearm.rotation.x = -1.30;
           a.rightForearm.rotation.x = -1.30;
           break;
+        case 'seated_staff':
+          // Zechariah 8:4: an elder seated on a limestone bench, one hand resting on a walking staff
+          a.torso.position.y = 0.54;
+          a.torso.rotation.x = 0.03 + Math.sin(t * 0.7) * 0.010;
+          a.head.rotation.x = 0.04;
+          a.head.rotation.y = Math.sin(t * 0.6) * 0.16;
+          a.leftArm.rotation.x = -0.16;
+          a.leftArm.rotation.z = 0.16;
+          a.leftForearm.rotation.x = -1.30;
+          a.rightArm.rotation.x = -0.46;
+          a.rightArm.rotation.z = -0.10;
+          a.rightForearm.rotation.x = -0.62;
+          break;
+        case 'comforted': {
+          // Makkos 24b: grief eases into hope as Rabbi Akiva consoles ("Akiva, nichamtanu!")
+          const k = THREE.MathUtils.smoothstep(sceneElapsed, 1.2, 8.5);
+          const nod = Math.sin(t * 1.7) * 0.07 * k;
+          a.torso.rotation.x = THREE.MathUtils.lerp(0.24, 0.02, k);
+          a.head.rotation.x = THREE.MathUtils.lerp(0.34, -0.10, k) + nod;
+          a.head.rotation.y = Math.sin(t * 0.8) * 0.06;
+          a.rightArm.rotation.x = THREE.MathUtils.lerp(-1.1, -0.72, k);
+          a.rightForearm.rotation.x = THREE.MathUtils.lerp(-1.25, -1.35, k);
+          a.rightArm.rotation.z = THREE.MathUtils.lerp(0.22, 0.10, k);
+          a.leftArm.rotation.x = THREE.MathUtils.lerp(0, -0.30, k);
+          a.leftForearm.rotation.x = THREE.MathUtils.lerp(-0.18, -0.65, k);
+          a.leftArm.rotation.z = THREE.MathUtils.lerp(0, 0.10, k);
+          break;
+        }
+        case 'consoling':
+          // Rabbi Akiva faces his colleagues, one open hand toward them, the other toward the eastern horizon
+          a.torso.rotation.x = -0.03;
+          a.head.rotation.x = -0.12 + Math.sin(t * 0.9) * 0.03;
+          a.head.rotation.y = Math.sin(t * 0.7) * 0.10;
+          a.rightArm.rotation.x = -1.25 + Math.sin(t * 1.4) * 0.07;
+          a.rightForearm.rotation.x = -0.28;
+          a.rightArm.rotation.z = -0.22;
+          a.leftArm.rotation.x = -0.62 + Math.cos(t * 1.9) * 0.06;
+          a.leftForearm.rotation.x = -0.95;
+          a.leftArm.rotation.z = 0.16;
+          break;
+        case 'skip_play': {
+          // Zechariah 8:5: children skipping and playing in the plazas (position & heading come from fxUpdate)
+          const s = Math.sin(t * 7.2);
+          a.leftLeg.rotation.x = s * 0.62;
+          a.rightLeg.rotation.x = -s * 0.62;
+          a.leftArm.rotation.x = -0.95 - s * 0.45;
+          a.rightArm.rotation.x = -0.95 + s * 0.45;
+          a.leftArm.rotation.z = 0.38;
+          a.rightArm.rotation.z = -0.38;
+          a.leftForearm.rotation.x = -0.35;
+          a.rightForearm.rotation.x = -0.35;
+          a.torso.position.y = 0.82 + Math.abs(Math.sin(t * 3.6)) * 0.07;
+          a.head.rotation.y = Math.sin(t * 2.4) * 0.18;
+          a.head.rotation.x = -0.08;
+          break;
+        }
         case 'bless':
           a.leftArm.rotation.x = -1.35 + Math.sin(t * 1.8) * 0.08;
           a.rightArm.rotation.x = -1.35 + Math.sin(t * 1.8) * 0.08;
@@ -2393,12 +2843,7 @@ export function createStoryStage(): StoryStageController {
           a.head.rotation.x = -0.28;
           break;
         case 'prostrate':
-          a.torso.position.y = 0.48;
-          a.torso.rotation.x = 1.15;
-          a.leftArm.rotation.x = -1.2;
-          a.rightArm.rotation.x = -1.2;
-          a.leftLeg.rotation.x = -1.1;
-          a.rightLeg.rotation.x = -1.1;
+          applyProstrationPose(a, THREE.MathUtils.smoothstep(sceneElapsed, 0.5, 2.3));
           break;
         case 'raise_right_lot':
           a.rightArm.rotation.x = -2.65 + Math.sin(t * 2.2) * 0.08;
@@ -2536,6 +2981,7 @@ export function createStoryStage(): StoryStageController {
       a.root.updateMatrixWorld(true);
     }
 
+    updateStaffs();
     fxUpdate?.(elapsed, sceneElapsed);
   };
 

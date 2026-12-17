@@ -63,7 +63,7 @@ func _ready() -> void:
 
 ## Loads manifest.json, data/eras.json, data/sources.json, and data/dimensions.json.
 func load_pack_data() -> bool:
-	manifest = _read_json_dict(_resolve_pack_path("manifest.json"))
+	manifest = _read_json_dict(safe_pack_path(pack_dir, "manifest.json", "manifest"))
 	if manifest.is_empty():
 		push_warning("TemplePackLoader: manifest.json missing or empty in '%s'; falling back to default paths." % pack_dir)
 
@@ -100,7 +100,7 @@ func load_era(era_id: String) -> Node3D:
 		return null
 
 	var glb_path: String = _resolve_era_glb_path(era_id)
-	if not FileAccess.file_exists(glb_path):
+	if glb_path.is_empty() or not FileAccess.file_exists(glb_path):
 		push_error("TemplePackLoader: Era GLB not found at '%s'." % glb_path)
 		return null
 
@@ -333,8 +333,30 @@ func _clear_current_era() -> void:
 	current_era_id = ""
 
 
-func _resolve_pack_path(rel_path: String) -> String:
-	return pack_dir.path_join(rel_path)
+## Only the configured pack root may carry a scheme (res:// or user://).
+static func safe_pack_path(root: String, relative: String, kind: String) -> String:
+	var patterns := {
+		"manifest": "^manifest\\.json\\z",
+		"data": "^data/[A-Za-z0-9_-]+\\.json\\z",
+		"era": "^models/eras/[A-Za-z0-9_-]+\\.glb\\z",
+		"kli": "^models/keilim/[A-Za-z0-9_-]+\\.glb\\z",
+	}
+	if root.is_empty() or not patterns.has(kind) or RegEx.create_from_string(patterns[kind]).search(relative) == null:
+		push_error("Rejected unsafe pack path")
+		return ""
+	var base := root.simplify_path()
+	var resolved := base.path_join(relative).simplify_path()
+	if not resolved.begins_with(base if base.ends_with("/") else base + "/"):
+		push_error("Pack path escapes root")
+		return ""
+	# simplify_path is lexical. Reject links in each component before opening.
+	var parent := base
+	for component in relative.split("/"):
+		var directory := DirAccess.open(parent)
+		if directory == null or directory.is_link(component):
+			return ""
+		parent = parent.path_join(component)
+	return resolved
 
 
 func _resolve_data_path(key: String, default_rel_path: String) -> String:
@@ -342,12 +364,12 @@ func _resolve_data_path(key: String, default_rel_path: String) -> String:
 	if data_section is Dictionary and data_section.has(key):
 		var entry: Variant = data_section[key]
 		if entry is String and not entry.is_empty():
-			return _resolve_pack_path(entry)
+			return safe_pack_path(pack_dir, entry, "data")
 		if entry is Dictionary:
 			var rel: String = str(entry.get("path", ""))
 			if not rel.is_empty():
-				return _resolve_pack_path(rel)
-	return _resolve_pack_path(default_rel_path)
+				return safe_pack_path(pack_dir, rel, "data")
+	return safe_pack_path(pack_dir, default_rel_path, "data")
 
 
 func _resolve_era_glb_path(era_id: String) -> String:
@@ -360,21 +382,21 @@ func _resolve_era_glb_path(era_id: String) -> String:
 			if item is Dictionary and str(item.get("id", "")) == era_id:
 				var rel: String = str(item.get("glb", item.get("path", "")))
 				if not rel.is_empty():
-					return _resolve_pack_path(rel)
+					return safe_pack_path(pack_dir, rel, "era")
 	elif eras_manifest is Dictionary and eras_manifest.has(era_id):
 		var val: Variant = eras_manifest[era_id]
 		if val is String and not val.is_empty():
-			return _resolve_pack_path(val)
+			return safe_pack_path(pack_dir, val, "era")
 		if val is Dictionary:
 			var rel_path: String = str(val.get("glb", val.get("path", "")))
 			if not rel_path.is_empty():
-				return _resolve_pack_path(rel_path)
+				return safe_pack_path(pack_dir, rel_path, "era")
 
-	return _resolve_pack_path("models/eras/%s.glb" % era_id)
+	return safe_pack_path(pack_dir, "models/eras/%s.glb" % era_id, "era")
 
 
 func _read_json(file_path: String) -> Variant:
-	if not FileAccess.file_exists(file_path):
+	if file_path.is_empty() or not FileAccess.file_exists(file_path):
 		push_warning("TemplePackLoader: JSON file not found at '%s'." % file_path)
 		return null
 	var text: String = FileAccess.get_file_as_string(file_path)

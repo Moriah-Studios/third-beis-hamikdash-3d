@@ -2427,6 +2427,77 @@ body.has-story-theater .hud-live-more {
 }
 .st-dot.is-on::after { background: var(--hud-gold); transform: scale(1.25); }
 
+.st-commentary-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.st-commentary-toggle {
+  padding: 4px 10px;
+  border: 1px solid rgba(212, 175, 55, 0.42);
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.09);
+  color: var(--hud-gold);
+  font: 600 0.75rem/1.3 var(--font-ui);
+  cursor: pointer;
+}
+.st-commentary-toggle:hover,
+.st-commentary-toggle[aria-expanded="true"] {
+  background: rgba(212, 175, 55, 0.22);
+}
+.st-commentary-toggle:focus-visible,
+.st-commentary:focus-visible {
+  outline: 2px solid var(--hud-gold);
+  outline-offset: 2px;
+}
+.st-commentary {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--st-commentary-bottom);
+  z-index: var(--z-overlay-bar);
+  width: min(560px, var(--st-commentary-width));
+  max-height: min(42vh, 320px, calc(100dvh - var(--st-commentary-bottom) - max(8px, env(safe-area-inset-top))));
+  margin-inline: auto;
+  padding: 12px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 1px solid rgba(212, 175, 55, 0.46);
+  border-radius: 12px;
+  background: rgba(12, 10, 15, 0.94);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  color: var(--hud-ivory);
+  font: 400 0.88rem/1.55 var(--font-ui);
+  text-align: start;
+}
+.st-commentary[hidden] { display: none; }
+.st-commentary-title { margin: 0; font-size: 0.95rem; }
+.st-commentary-card { padding-block: 8px; }
+.st-commentary-card + .st-commentary-card { border-top: 1px solid rgba(212, 175, 55, 0.25); }
+.st-commentary-name { margin: 0 0 3px; color: #f6d878; font-size: 0.9rem; }
+.st-commentary-work {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(212, 175, 55, 0.12);
+  font-size: 0.77rem;
+}
+.st-commentary-text { margin: 5px 0 0; }
+.st-commentary:lang(he),
+.st-commentary-toggle:lang(he) { font-family: var(--font-hebrew); font-size: 0.96rem; }
+@media (pointer: coarse) {
+  .st-commentary-toggle { min-height: 36px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-commentary:not([hidden]) { animation: st-commentary-open 160ms ease-out both; }
+}
+@keyframes st-commentary-open {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* Floating 3D-projected character nameplates during Tanach & Gemara stories */
 .st-label-layer {
   position: fixed;

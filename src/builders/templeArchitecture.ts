@@ -1313,7 +1313,7 @@ function patina(g: THREE.BufferGeometry, reach: number): void {
 }
 
 /**
- * A feather or a lock of hair: a blade from `root` to `tip` with a raised rib. It bends to its left by
+ * A narrow relief stroke: a blade from `root` to `tip` with a raised rib. It bends to its left by
  * `bow`, and its right edge lies `rise / 2` higher than the left one, so that a row of them overlaps like tiles.
  */
 function plume(root: P3, tip: P3, width: number, bow: number, steps: number, rise: number): Facet[] {
@@ -1338,22 +1338,7 @@ function plume(root: P3, tip: P3, width: number, bow: number, steps: number, ris
   return out;
 }
 
-/** A limb of a relief: a tube along a path, left open towards the wall. There is one radius for each point. */
-function limb(points: readonly P3[], radii: readonly number[], around: number, along: number): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const viewer = new THREE.Vector3(0, 0, 1);
-  return sheet(around, along, (u, v) => {
-    const onwards = curve.getTangent(v);
-    const side = onwards.clone().cross(viewer).normalize();
-    const a = (u - 0.5) * Math.PI * 1.15;
-    const i = Math.min(radii.length - 2, Math.floor(v * (radii.length - 1)));
-    const r = lerp(radii[i]!, radii[i + 1]!, v * (radii.length - 1) - i);
-    return curve.getPoint(v).addScaledVector(side, Math.sin(a) * r)
-      .addScaledVector(side.clone().cross(onwards), Math.cos(a) * r).toArray() as [number, number, number];
-  });
-}
-
-/** Outline of one head with two faces, from the crown anticlockwise: the man looks to -X and the young lion to +X. */
+/** Outline of one head with two faces, from the crown anticlockwise: the child looks to -X and the young lion to +X. */
 const FACES: readonly P2[] = [
   [0, 0.8], [-0.2, 0.79], [-0.38, 0.71], [-0.5, 0.57], [-0.555, 0.4], [-0.57, 0.26], [-0.525, 0.16], [-0.575, 0.06], [-0.65, -0.06], [-0.735, -0.155], [-0.7, -0.215],
   [-0.6, -0.235], [-0.585, -0.29], [-0.635, -0.345], [-0.585, -0.385], [-0.62, -0.44], [-0.565, -0.505], [-0.6, -0.6], [-0.54, -0.71], [-0.36, -0.75], [-0.12, -0.8],
@@ -1381,7 +1366,7 @@ function headRelief(x: number, y: number): number {
 }
 
 function headGeometry(detail: 0 | 1 | 2): THREE.BufferGeometry {
-  const rim = FACES.filter((_, i) => i % (detail + 1) === 0);
+  const rim = FACES.filter((_, i) => detail === 0 || i % 2 === 0);
   const n = rim.length;
   const shares = [[1, 0.93, 0.8, 0.62, 0.36], [1, 0.8, 0.45], [1, 0.6]][detail]!;
   const position = [...shares.flatMap((share) => rim.flatMap(([x, y]) => {
@@ -1406,107 +1391,20 @@ function headGeometry(detail: 0 | 1 | 2): THREE.BufferGeometry {
   return out;
 }
 
-/** The hair of the man falls to his shoulder. The mane of the lion stands around his face in two rows of tufts. */
-function hairAndMane(): THREE.BufferGeometry[] {
-  // The wall side of the figure stands out as far as the chest, where the hair hangs below the head.
-  const under = (x: number, y: number) => Math.max(headRelief(x, y), lerp(0.1, 0.36, THREE.MathUtils.smoothstep(-y, 0.3, 0.85)));
-  const along = (line: readonly P2[], v: number): P2 => {
-    const i = Math.min(line.length - 2, Math.floor(v * (line.length - 1)));
-    const t = v * (line.length - 1) - i;
-    return [lerp(line[i]![0], line[i + 1]![0], t), lerp(line[i]![1], line[i + 1]![1], t)];
-  };
-  const brow: readonly P2[] = [[-0.5, -1.1], [-0.36, -0.78], [-0.21, -0.42], [-0.17, -0.08], [-0.21, 0.22], [-0.35, 0.46], [-0.46, 0.66], [-0.2, 0.86]];
-  const nape: readonly P2[] = [[0.1, -1.24], [0.13, -0.8], [0.17, -0.42], [0.19, -0.08], [0.21, 0.22], [0.26, 0.46], [0.3, 0.66], [0.2, 0.88]];
-  const strands = 12;
-  const hair = sheet(strands, 7, (u, v) => {
-    const [a, b] = [along(brow, v), along(nape, v)];
-    const [x, y] = [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
-    const ridge = Math.round(u * strands) % 2;
-    // The ends curl: the last row hangs a little lower on the ridges.
-    return [x, y - (v < 0.02 ? ridge * 0.07 : 0), under(x, y) * (v > 0.98 ? 0.6 : 1) + (u === 0 ? 0.015 : 0.05 + ridge * 0.05)];
-  });
-  const mane = (tufts: number, from: number, to: number, inner: number, outer: number, raise: number) =>
-    sheet(tufts * 2, 3, (u, v) => {
-      const ridge = Math.round(u * tufts * 2) % 2;
-      const a = lerp(to, from, u);
-      const r = lerp(inner, outer - (1 - ridge) * 0.15, v);
-      // Each tuft bends downwards a little towards its tip.
-      const turn = a + 0.16 * v * v;
-      const [x, y] = [0.64 + Math.cos(turn) * r, -0.06 + Math.sin(turn) * r * 1.18];
-      return [x, y, under(x, y) + raise * Math.min(1, v * 3) + ridge * 0.09 * Math.sin(Math.PI * (0.1 + v * 0.7)) - (v === 1 ? 0.05 : 0)];
-    });
-  return [hair, mane(11, 1.62, 4.9, 0.4, 0.86, 0.1), mane(9, 1.74, 4.78, 0.31, 0.62, 0.17)];
-}
-
 /**
- * Cheruv of the wall reliefs: 9 high, about 5 wide and 1 deep, facing +Z. "Two faces to a cheruv: the face
- * of a man towards the palm on one side, and the face of a young lion towards the palm on the other side"
- * (Yechezkel 41:18–19). The robe, the folded hands and the hanging wings are the model's choice.
+ * Shallow wall relief facing +Z. The child and young lion face opposite palms
+ * (Yechezkel 41:18–19; Sukkah 5b).
  */
 function cheruvGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const feathers: Facet[] = [];
-  const full = detail === 0;
-
-  // Robe: pleats that deepen towards the hem, a border, a belt and its two ends.
-  const folds = [14, 8, 4][detail]!;
-  const waist = 4.7;
-  const robe = (y: number) => lerp(lerp(1.14, 0.9, Math.min(1, y / 2.6)), 0.66, THREE.MathUtils.smoothstep(y, 2, waist));
-  const bulk = 0.62;
-  parts.push(sheet(folds, full ? 4 : 1, (u, v) => {
-    const y = lerp(0.3, waist, v);
-    const a = (u - 0.5) * Math.PI;
-    const ridge = detail < 2 && Math.round(u * folds) % 2 ? -1 : 1;
-    const r = robe(y) * (1 + ridge * lerp(0.075, 0.015, v));
-    return [Math.sin(a) * r, y, Math.cos(a) * r * bulk];
-  }));
-  // Chest and shoulders.
-  const chest = (y: number) => lerp(lerp(0.64, 1, THREE.MathUtils.smoothstep(y, waist, 6.3)), 0.36, THREE.MathUtils.smoothstep(y, 6.45, 7.2));
-  parts.push(sheet(full ? 8 : 4, full ? 4 : 2, (u, v) => {
-    const y = lerp(waist, 7.2, v);
-    const a = (u - 0.5) * Math.PI;
-    return [Math.sin(a) * chest(y), y, Math.cos(a) * chest(y) * 0.56];
-  }));
-  if (full) {
-    parts.push(halfTurned([[robe(0.3) * 1.07, 0.28], [robe(0.6) * 1.08, 0.62]], 10, bulk));
-    parts.push(halfTurned([[0.7, 4.42], [0.75, 4.5], [0.75, 4.86], [0.69, 4.94]], 6, 0.66));
-    for (const s of signs) {
-      parts.push(bead([s * 0.36, 0.2, 0.66], [0.25, 0.17, 0.32], true));
-      const ends = [4.5, 3.6, 2.7, 1.9].map((y): P3 => [s * 0.13 + (4.5 - y) * s * 0.05, y, robe(y) * bulk * 1.08 + 0.05]);
-      for (const i of range(3)) {
-        const [a, b] = [ends[i]!, ends[i + 1]!];
-        const w = 0.1 + i * 0.012;
-        feathers.push([[a[0] - w, a[1], a[2] - 0.04], [a[0] + w, a[1], a[2]], [b[0] + w, b[1], b[2]]], [[a[0] - w, a[1], a[2] - 0.04], [b[0] + w, b[1], b[2]], [b[0] - w, b[1], b[2] - 0.04]]);
-      }
-      // Crossed border of the robe over the chest.
-      const border = [7.02, 6.3, 5.6, 4.9].map((y, i): P3 => {
-        const x = s * lerp(0.42, -0.1, i / 3);
-        return [x, y, Math.sqrt(Math.max(0, 1 - (x / chest(y)) ** 2)) * chest(y) * 0.56 + (s > 0 ? 0.07 : 0.04)];
-      });
-      for (const i of range(3)) {
-        const [a, b] = [border[i]!, border[i + 1]!];
-        feathers.push([[a[0] - 0.1, a[1], a[2] - 0.02], [a[0] + 0.1, a[1], a[2] - 0.02], [b[0] + 0.1, b[1], b[2] - 0.02]], [[a[0] - 0.1, a[1], a[2] - 0.02], [b[0] + 0.1, b[1], b[2] - 0.02], [b[0] - 0.1, b[1], b[2] - 0.02]]);
-      }
-    }
-  }
-  // Sleeves and folded hands.
-  if (detail < 2) {
-    for (const s of signs) {
-      parts.push(limb([[s * 0.88, 6.62, 0.12], [s * 1.14, 5.85, 0.3], [s * 1.02, 5.14, 0.52], [s * 0.6, 5.2, 0.74], [s * 0.26, 5.42, 0.82]],
-        [0.28, 0.32, 0.3, 0.33, 0.42], full ? 5 : 3, full ? 6 : 3));
-      if (full) parts.push(bead([s * 0.1, 5.52, 0.98], [0.22, 0.15, 0.16], true));
-    }
-  }
-
-  // One head with two faces.
-  const up = 8.2;
-  const scale = 1.25;
-  const onHead = (g: THREE.BufferGeometry) => parts.push(g.scale(scale, scale, scale).translate(0, up, 0.1));
-  parts.push(halfTurned([[0.44, 6.95], [0.36, 7.6]], full ? 5 : 2, 0.9));
+  const parts = [
+    halfTurned([[0.43, 0.3], [0.63, 0.6], [0.65, 4.9], [0.75, 6.55], [0.36, 7.45]], [10, 6, 4][detail]!, 0.42),
+  ];
+  const onHead = (g: THREE.BufferGeometry) => parts.push(g.scale(1.25, 1.25, 0.6).translate(0, 8.2, 0));
   onHead(headGeometry(detail));
-  if (full) {
-    for (const g of hairAndMane()) onHead(g);
-    // Brows, lids, lips and eyes: first the man, then the lion. Each stroke lies on the face from one point to the other.
+  onHead(bead([0.43, 0.56, 0.25], [0.14, 0.16, 0.14], true));
+
+  if (detail === 0) {
+    // Brows, lids, lips and eyes: first the child, then the lion. Each stroke lies on the face from one point to the other.
     const strokes: Facet[] = [];
     for (const [a, b, width, bow, rise] of [
       [[-0.54, 0.17], [-0.2, 0.17], 0.05, 0.07, 0.09], [[-0.51, 0.1], [-0.27, 0.07], 0.028, 0.06, 0.06], [[-0.62, -0.335], [-0.42, -0.365], 0.035, 0.02, 0.06], [[-0.6, -0.44], [-0.42, -0.41], 0.04, -0.02, 0.06],
@@ -1518,29 +1416,22 @@ function cheruvGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
     onHead(facets(strokes));
     for (const [x, y, w] of [[-0.4, 0.075, 0.085], [0.58, 0.06, 0.08]] as const) onHead(bead([x, y, headRelief(x, y) + 0.02], [w, 0.048, 0.06], true));
     onHead(bead([-0.61, -0.17, 0.2], [0.065, 0.045, 0.1], true));
-    onHead(bead([0.38, 0.52, 0.42], [0.11, 0.15, 0.12], true));
     onHead(bead([0.99, -0.05, 0.08], [0.085, 0.08, 0.18], true));
   }
 
-  // Wings: long quills, two rows of coverts over them, and the arm of the wing along the top.
-  const arm: P3[] = [[0.62, 6.35, 0.1], [1.12, 6.95, 0.16], [1.66, 7.72, 0.18], [2.06, 7.82, 0.14], [2.26, 7.2, 0.08]];
-  const bone = new THREE.CatmullRomCurve3(arm.map((p) => new THREE.Vector3(...p)));
+  // Each wing is one continuous relief with shallow feather ridges.
+  const quills = [8, 4, 2][detail]!;
   for (const s of signs) {
-    const row = (count: number, from: number, to: number, tip: (t: number) => P2, width: number, base: number, rise: number, steps: number, bow: number) => {
-      for (const i of range(count)) {
-        const t = count > 1 ? i / (count - 1) : 0.5;
-        const p = bone.getPoint(lerp(from, to, t));
-        const [x, y] = tip(t);
-        feathers.push(...plume([s * p.x, p.y - 0.05, base], [s * x, y, base * 0.5], width, s * bow * t, steps, rise));
-      }
-    };
-    const quills = [11, 6, 3][detail]!;
-    row(quills, 0.06, 1, (t) => [lerp(0.92, 1.98, t ** 0.9), lerp(4.2, 0.75, t ** 0.72)], (1.9 / quills) * 0.78, 0.02, 0.1, [2, 1, 1][detail]!, 0.2);
-    if (detail < 2) row([9, 4][detail]!, 0.1, 0.98, (t) => [lerp(0.98, 2.3, t), lerp(5.2, 4.5, t) + Math.sin(t * Math.PI) * 0.45], full ? 0.17 : 0.33, 0.13, 0.1, 1, 0.12);
-    if (full) row(8, 0.16, 0.95, (t) => [lerp(1.0, 2.28, t), lerp(5.8, 5.9, t) + Math.sin(t * Math.PI) * 0.55], 0.18, 0.22, 0.09, 1, 0.06);
-    if (detail < 2) parts.push(limb(arm.map(([x, y, z]): P3 => [s * x, y, z + 0.1]), [0.2, 0.24, 0.24, 0.2, 0.1], full ? 3 : 2, full ? 6 : 3));
+    parts.push(sheet(quills * (detail === 0 ? 4 : 2), [7, 4, 2][detail]!, (u, v) => {
+      const t = s > 0 ? u : 1 - u;
+      const span = Math.sin(Math.PI * t);
+      const ridge = 0.5 - 0.5 * Math.cos(t * quills * Math.PI * 2);
+      const lower = lerp(6.05, 7.8, t) - span * (1.55 + 0.12 * ridge);
+      const upper = lerp(6.65, 7.8, t) + span * 0.55;
+      const depth = span * Math.sin(Math.PI * v) * (0.13 + (1 - v) * 0.09 * ridge);
+      return [s * lerp(0.4, 2.36, t), lerp(lower, upper, v), depth];
+    }));
   }
-  parts.push(facets(feathers));
   for (const g of parts) applyBoxUV(g, GOLD_TILE);
   return merge(parts);
 }

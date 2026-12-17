@@ -11,6 +11,7 @@ import type { Lang } from '../data/i18n';
 import type { StoryId } from '../data/grandeur';
 import type { StoryLabelProjection } from '../builders/storyStage';
 import { TANACH_STORIES, type StoryScene, type TanachStorySpec } from '../data/stories';
+import { STORY_COMMENTARIES } from '../data/storyCommentaries';
 import type { StoryAudioCue } from '../engine/playthroughSfx';
 
 export interface VRStoryView {
@@ -83,6 +84,14 @@ export function createStoryTheater(
   bar.setAttribute('aria-live', 'polite');
   parent.appendChild(bar);
 
+  const commentary = document.createElement('section');
+  commentary.className = 'st-commentary';
+  commentary.id = 'st-commentaries';
+  commentary.hidden = true;
+  commentary.tabIndex = 0;
+  commentary.setAttribute('aria-labelledby', 'st-commentary-title');
+  parent.appendChild(commentary);
+
   let lang: Lang = initialLang;
   let spec: TanachStorySpec | null = null;
   let sceneIdx = 0;
@@ -90,6 +99,36 @@ export function createStoryTheater(
   let playing = true;
   let soundOn = true;
   let progFill: HTMLElement | null = null;
+  let resumeAfterReading = false;
+
+  // The theater bar can scroll on phones. Anchor the card alongside it so the
+  // bar's overflow cannot clip the card.
+  const positionCommentary = (): void => {
+    if (commentary.hidden) return;
+    const rect = bar.getBoundingClientRect();
+    commentary.style.setProperty('--st-commentary-bottom', `${window.innerHeight - rect.top + 8}px`);
+    commentary.style.setProperty('--st-commentary-width', `${rect.width}px`);
+  };
+  const barObserver = new ResizeObserver(positionCommentary);
+  barObserver.observe(bar);
+  window.addEventListener('resize', positionCommentary);
+
+  const commentaryTitle = (): string => lang === 'he' ? 'מפרשים' : 'Commentaries';
+  const renderCommentary = (): void => {
+    if (!spec) return;
+    commentary.lang = lang;
+    commentary.dir = lang === 'he' ? 'rtl' : 'ltr';
+    commentary.innerHTML = `
+      <h3 class="st-commentary-title" id="st-commentary-title">${commentaryTitle()}</h3>
+      ${STORY_COMMENTARIES[spec.id].map(({ commentator, work, explanation }) => `
+        <article class="st-commentary-card">
+          <h4 class="st-commentary-name">${esc(commentator[lang])}</h4>
+          <span class="st-commentary-work">${esc(work[lang])}</span>
+          <p class="st-commentary-text">${esc(explanation[lang])}</p>
+        </article>
+      `).join('')}
+    `;
+  };
 
   const syncBodyClasses = (on: boolean): void => {
     document.body.classList.toggle('story-active', on);
@@ -128,7 +167,10 @@ export function createStoryTheater(
           <button type="button" class="pt-mini-btn" data-st-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
         </div>
       </div>
-      <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(isHe ? 'התקדמות הסצנה' : 'Scene progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
+      <div class="st-commentary-controls">
+        <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(isHe ? 'התקדמות הסצנה' : 'Scene progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
+        <button type="button" class="st-commentary-toggle" lang="${lang}" data-st-commentary aria-controls="${commentary.id}" aria-expanded="${!commentary.hidden}">${commentaryTitle()} <bdi dir="ltr">(${STORY_COMMENTARIES[spec.id].length})</bdi></button>
+      </div>
       <h3 class="st-scene-title">${esc(scene.title[lang])}</h3>
       <p class="st-narration">${esc(scene.narration[lang])}</p>
       <div class="st-foot">
@@ -140,6 +182,7 @@ export function createStoryTheater(
       </div>
     `;
     progFill = bar.querySelector('[data-st-fill]');
+    positionCommentary();
   };
 
   const enterScene = (idx: number): void => {
@@ -157,6 +200,8 @@ export function createStoryTheater(
   };
 
   const start = (id: StoryId): void => {
+    commentary.hidden = true;
+    resumeAfterReading = false;
     spec = TANACH_STORIES[id];
     playing = true;
     syncBodyClasses(true);
@@ -171,6 +216,8 @@ export function createStoryTheater(
     }
     spec = null;
     playing = false;
+    commentary.hidden = true;
+    resumeAfterReading = false;
     render();
     host.onExit();
   };
@@ -203,8 +250,36 @@ export function createStoryTheater(
     render();
   };
 
+  const closeCommentary = (resume: boolean): void => {
+    commentary.hidden = true;
+    if (resume && resumeAfterReading && spec) {
+      playing = true;
+      if (soundOn) host.playStoryCue?.(spec.scenes[sceneIdx]!.audioCue);
+    }
+    resumeAfterReading = false;
+  };
+
+  const toggleCommentary = (): void => {
+    if (commentary.hidden) {
+      resumeAfterReading = playing;
+      if (playing) host.stopStoryAmbience?.();
+      playing = false;
+      renderCommentary();
+      commentary.hidden = false;
+      commentary.scrollTop = 0;
+      render();
+      commentary.focus({ preventScroll: true });
+    } else {
+      closeCommentary(true);
+      render();
+      bar.querySelector<HTMLButtonElement>('[data-st-commentary]')?.focus({ preventScroll: true });
+    }
+  };
+
   const togglePlay = (): void => {
     if (!spec) return;
+    const wasReading = !commentary.hidden;
+    if (wasReading) closeCommentary(false);
     if (!playing && sceneIdx === spec.scenes.length - 1 && elapsed >= spec.scenes[sceneIdx]!.durationSec) {
       playing = true;
       enterScene(0);
@@ -217,6 +292,7 @@ export function createStoryTheater(
       }
       render();
     }
+    if (wasReading) bar.querySelector<HTMLButtonElement>('[data-st-play]')?.focus({ preventScroll: true });
   };
 
   bar.addEventListener('click', (ev) => {
@@ -237,6 +313,7 @@ export function createStoryTheater(
     if ('stClose' in btn.dataset) { close(); return; }
     if ('stSound' in btn.dataset) { toggleSound(); return; }
     if ('stPlay' in btn.dataset) { togglePlay(); return; }
+    if ('stCommentary' in btn.dataset) { toggleCommentary(); return; }
     if ('stPrev' in btn.dataset && sceneIdx > 0) { enterScene(sceneIdx - 1); return; }
     if ('stNext' in btn.dataset && sceneIdx + 1 < spec.scenes.length) { enterScene(sceneIdx + 1); return; }
     if (btn.dataset.stJump !== undefined) { enterScene(Number(btn.dataset.stJump)); return; }
@@ -245,8 +322,12 @@ export function createStoryTheater(
 
   const onKeyDown = (ev: KeyboardEvent): void => {
     if (!spec || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.code !== 'Escape' && ev.code !== 'Space' && ev.code !== 'ArrowLeft' && ev.code !== 'ArrowRight') return;
     const target = ev.target as HTMLElement | null;
     if (target?.closest?.('input, select, textarea')) return;
+    if (document.querySelector('.hud.has-drawer, .hud.has-more')
+      || [...document.querySelectorAll('[aria-modal="true"]')].some(el => el.getClientRects().length > 0)) return;
+    if (ev.code !== 'Escape' && target && commentary.contains(target)) return;
     if (ev.code === 'Space') {
       if (target?.closest?.('button')) return;
       ev.preventDefault();
@@ -261,7 +342,9 @@ export function createStoryTheater(
     } else if (ev.code === 'Escape') {
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      close();
+      if (ev.repeat) return;
+      if (commentary.hidden) close();
+      else toggleCommentary();
     }
   };
   window.addEventListener('keydown', onKeyDown, true);
@@ -336,6 +419,7 @@ export function createStoryTheater(
     close,
     setLanguage(next: Lang) {
       lang = next;
+      if (!commentary.hidden) renderCommentary();
       if (spec) render();
     },
     syncSound(on: boolean) {
@@ -358,10 +442,13 @@ export function createStoryTheater(
     get currentSceneId() { return spec?.scenes[sceneIdx]?.id ?? null; },
     dispose() {
       window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', positionCommentary);
+      barObserver.disconnect();
       host.stopStoryAmbience?.();
       syncBodyClasses(false);
       labelLayer.remove();
       bar.remove();
+      commentary.remove();
     },
   };
 }

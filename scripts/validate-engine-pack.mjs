@@ -361,6 +361,28 @@ function validateKeilimPartNodes(json, expectedNodes, label, check) {
   return reachableKliNames.size;
 }
 
+const PACK_PATHS = {
+  root: /^(?:manifest\.json|LICENSE)$/,
+  data: /^data\/[A-Za-z0-9_-]+\.json$/,
+  era: /^models\/eras\/[A-Za-z0-9_-]+\.glb$/,
+  kli: /^models\/keilim\/[A-Za-z0-9_-]+\.glb$/,
+};
+
+function packFile(root, kind, name) {
+  if (typeof name !== 'string' || !PACK_PATHS[kind].test(name)) {
+    throw new Error('Unsafe ' + kind + ' pack path: ' + JSON.stringify(name));
+  }
+  const candidate = path.resolve(root, name);
+  if (!fs.existsSync(candidate)) return null;
+  const file = fs.realpathSync(candidate);
+  const relative = path.relative(root, file);
+  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) ||
+      path.isAbsolute(relative) || !fs.statSync(file).isFile()) {
+    throw new Error('Unsafe pack file: ' + name);
+  }
+  return file;
+}
+
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   const errors = [];
@@ -374,8 +396,9 @@ async function main() {
   }
 
   // 1. LICENSE check
-  const licensePath = path.join(opts.packDir, 'LICENSE');
-  if (!fs.existsSync(licensePath)) {
+  const root = fs.realpathSync(opts.packDir);
+  const licensePath = packFile(root, 'root', 'LICENSE');
+  if (!licensePath) {
     errors.push('Missing LICENSE file in pack root');
   } else {
     const licenseText = await fsp.readFile(licensePath, 'utf8');
@@ -387,8 +410,8 @@ async function main() {
   }
 
   // 2. manifest.json check
-  const manifestPath = path.join(opts.packDir, 'manifest.json');
-  if (!fs.existsSync(manifestPath)) {
+  const manifestPath = packFile(root, 'root', 'manifest.json');
+  if (!manifestPath) {
     console.error('FAIL: Missing manifest.json');
     process.exit(1);
   }
@@ -412,6 +435,7 @@ async function main() {
     VALID_TEXTURE_MODES.includes(manifest.textures),
     `manifest.textures invalid: ${manifest.textures}`,
   );
+  check(manifest.license?.file === 'LICENSE', 'manifest.license.file must be LICENSE');
   check(manifest.license?.spdx === 'GPL-3.0-or-later', `manifest.license.spdx mismatch: ${manifest.license?.spdx}`);
   check(manifest.coordinateSystem?.amahMeters === 0.48, `manifest.coordinateSystem.amahMeters !== 0.48`);
 
@@ -440,8 +464,8 @@ async function main() {
       errors.push(`manifest.data.${domain} missing`);
       continue;
     }
-    const filePath = path.join(opts.packDir, entry.path);
-    if (!fs.existsSync(filePath)) {
+    const filePath = packFile(root, 'data', entry.path);
+    if (!filePath) {
       errors.push(`Missing data file for ${domain}: ${entry.path}`);
       continue;
     }
@@ -513,8 +537,12 @@ async function main() {
       errors.push(`${label}: invalid manifest model entry`);
       return;
     }
-    const fullPath = path.join(opts.packDir, entry.path);
-    if (!fs.existsSync(fullPath)) {
+    if (entry.glb !== undefined && entry.glb !== entry.path) {
+      errors.push(label + ': glb must match path');
+      return;
+    }
+    const fullPath = packFile(root, kind, entry.path);
+    if (!fullPath) {
       errors.push(`${label}: missing GLB file ${entry.path}`);
       return;
     }
@@ -684,6 +712,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Validator crashed:', err instanceof Error ? err.stack ?? err.message : err);
+  console.error('FAIL:', err instanceof Error ? err.message : err);
   process.exit(1);
 });

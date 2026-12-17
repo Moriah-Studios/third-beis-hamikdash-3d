@@ -9,6 +9,8 @@
  */
 
 export const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v1';
+/** Shell caches of `public/sw.js`, of any version. */
+const SHELL_CACHE_RE = /^mikdash-v\d+$/;
 export const OFFLINE_CACHE_META_KEY = 'mikdash-offline-cache-meta-v1';
 export const FILTERED_NETWORK_KEY = 'mikdash-filtered-network-v1';
 
@@ -29,7 +31,7 @@ export const CORE_TEXTURE_ASSETS: readonly string[] = [
   'textures/avnet-embroidery.webp',
   'textures/choshen-breastplate.webp',
   'textures/courtyard-pavement.webp',
-  'textures/gold-cheruvim-relief-v2.webp',
+  'textures/gold-cheruvim-relief-v3.webp',
   'textures/har-habayis-today-aerial.webp',
   'textures/jerusalem-aerial-near.webp',
   'textures/jerusalem-aerial-wide.webp',
@@ -41,10 +43,10 @@ export const CORE_TEXTURE_ASSETS: readonly string[] = [
   'textures/kohen-young-face-skin.webp',
   'textures/kotel-stones.webp',
   'textures/lebanon-cedar.webp',
-  'textures/paroches-tapestry-v2.webp',
+  'textures/paroches-tapestry-v3.webp',
   'textures/tashbetz-linen.webp',
   'textures/temple-bronze-relief.webp',
-  'textures/yerios-tapestry-v2.webp',
+  'textures/yerios-tapestry-v3.webp',
 ];
 
 export const CORE_DATA_ASSETS: readonly string[] = [
@@ -431,6 +433,35 @@ async function fetchWithAbortAndTimeout(url: string, signal?: AbortSignal): Prom
   }
 }
 
+// Keep in sync with public/sw.js. An extension that is not listed is not stored.
+const ASSET_CONTENT_TYPES: Readonly<Record<string, RegExp>> = {
+  js: /^(?:text|application)\/(?:x-)?javascript$/,
+  mjs: /^(?:text|application)\/(?:x-)?javascript$/,
+  css: /^text\/css$/,
+  woff2: /^(?:font\/woff2|application\/(?:x-)?font-woff2)$/,
+  webp: /^image\/webp$/,
+  png: /^image\/png$/,
+  svg: /^image\/svg\+xml$/,
+  bin: /^application\/octet-stream$/,
+  webmanifest: /^application\/(?:manifest\+)?json$/,
+};
+
+/**
+ * True when `response` is what `url` should hold. A redirect, or the HTML block page of a school
+ * filter in place of a script, image or data file, must not enter the classroom pack.
+ */
+async function isExpectedResponse(url: string, response: Response): Promise<boolean> {
+  if (response.status !== 200 || response.type !== 'basic' || response.redirected) return false;
+  const mediaType = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+  const { pathname } = new URL(url);
+  const extension = /\.([a-z0-9]+)$/i.exec(pathname)?.[1]?.toLowerCase();
+  if (extension && extension !== 'html') return ASSET_CONTENT_TYPES[extension]?.test(mediaType) ?? false;
+  // A page: only the app itself is stored.
+  if (mediaType !== 'text/html') return false;
+  const html = await response.clone().text();
+  return /\bid=["']?app\b/.test(html) && /\bid=["']?loader\b/.test(html);
+}
+
 async function estimateResponseBytes(response: Response): Promise<number> {
   const header = response.headers.get('content-length');
   if (header) {
@@ -509,13 +540,16 @@ export async function precacheForOfflineClassroom(
       try {
         const res = await fetchWithAbortAndTimeout(url, signal);
         if (signal?.aborted) return;
-        if (res.ok && res.status === 200) {
+        if (await isExpectedResponse(url, res)) {
           const bytes = await estimateResponseBytes(res);
           await cache.put(url, res);
           cachedCount += 1;
           bytesEstimate += bytes;
         } else {
           failedCount += 1;
+          // Keep a good older copy, but drop one that an earlier version stored without this check.
+          const old = await cache.match(url);
+          if (old && !(await isExpectedResponse(url, old))) await cache.delete(url);
         }
       } catch {
         if (signal?.aborted) return;
@@ -621,11 +655,14 @@ export async function getOfflineCacheStatus(): Promise<OfflineCacheStatus> {
   }
 }
 
-/** Delete the classroom offline cache and clear its stored metadata. */
+/** Delete the classroom pack and the service worker's shell caches, and clear the stored metadata. */
 export async function clearOfflineCache(): Promise<void> {
   if (isCacheStorageSupported()) {
     try {
-      await window.caches.delete(OFFLINE_CACHE_NAME);
+      const names = await window.caches.keys();
+      await Promise.all(
+        names.filter((name) => name === OFFLINE_CACHE_NAME || SHELL_CACHE_RE.test(name)).map((name) => window.caches.delete(name)),
+      );
     } catch {
       // Ignore cache deletion failures cleanly.
     }

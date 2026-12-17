@@ -1234,6 +1234,15 @@ async function boot(): Promise<Temple> {
     setHumanQuality(quality, materials);
   };
 
+  /**
+   * Today's churches and minarets belong only to the explicit "Today only" comparison, never to the overlay or to a
+   * Temple scene. The city may not offer the switch yet, so it is called only when the city has it.
+   */
+  const syncPresentDayReligiousLandmarks = (city: object | undefined): void => {
+    const target = city as { setShowPresentDayReligiousLandmarks?: (show: boolean) => void } | undefined;
+    target?.setShowPresentDayReligiousLandmarks?.(today === 'present_only');
+  };
+
   // Surrounding Modern / Ancient Jerusalem quarters + Ir David landmarks + GPU-animated doves (excluded from GLB export).
   const syncCity = onDemand(
     async () => {
@@ -1262,6 +1271,7 @@ async function boot(): Promise<Temple> {
       city.setEra(era);
       city.setExistingPlatform(existingPlatformOn);
       city.setPresentOnly(today === 'present_only');
+      syncPresentDayReligiousLandmarks(city);
       if (city.ready) trackAssets(city.ready);
     },
   );
@@ -1396,6 +1406,7 @@ async function boot(): Promise<Temple> {
     festival?.setExistingPlatform?.(existingPlatformOn);
     jerusalemCity?.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setPresentOnly(today === 'present_only');
+    syncPresentDayReligiousLandmarks(jerusalemCity);
     if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
   };
   const syncToday = onDemand(
@@ -1546,6 +1557,8 @@ async function boot(): Promise<Temple> {
     id: GuideId, index: number | string, playing: boolean, lighting: LightingChoice = sequence?.lighting ?? film.lighting,
   ): void => {
     const asked = ++request;
+    // A festival is shown in its own era: no present-day dome or "Today only" view may stay over it.
+    if (isFestival(id) && today !== 'off') setPresentDay('off');
     if (isFestival(id) && !library) {
       film.pause();
       const task: Promise<void> = loadEvents().then(() => {
@@ -1764,7 +1777,8 @@ async function boot(): Promise<Temple> {
         if (!storyTheater) {
           storyTheater = createStoryTheater(ui, {
             applyScene(_spec, scene) {
-              if (today === 'present_only') setPresentDay('off');
+              // Neither "Today only" nor the translucent overlay may stand in a story's Temple scene.
+              if (today !== 'off') setPresentDay('off');
               if (era !== scene.era) setEra(scene.era, false);
               if (scene.sequence) {
                 startSequence(scene.sequence.id, scene.sequence.stage, false, scene.lighting);
@@ -1854,7 +1868,8 @@ async function boot(): Promise<Temple> {
         if (!playthroughCtrl) {
           playthroughCtrl = createPlaythroughOverlay(ui, {
             applyScene({ spec, step, era: chosenEra, mode, layout, worldState, repositionWalker }) {
-              if (today === 'present_only') setPresentDay('off');
+              // Neither "Today only" nor the translucent overlay may stand in a playthrough's Temple scene.
+              if (today !== 'off') setPresentDay('off');
               if (era !== chosenEra) setEra(chosenEra, false);
               if (spec.existingPlatform && chosenEra === 'bayis_shlishi') {
                 existingPlatformOn = true;
@@ -3388,7 +3403,12 @@ const ready = boot().then(
     if (opts) opts.hidden = true;
     if (acts) {
       acts.hidden = false;
-      acts.innerHTML = `<button type="button" class="loader-enter-btn" onclick="window.location.reload()">${t(lang, 'reloadPage')}</button>`;
+      const reload = document.createElement('button');
+      reload.type = 'button';
+      reload.className = 'loader-enter-btn';
+      reload.textContent = t(lang, 'reloadPage');
+      reload.addEventListener('click', () => window.location.reload());
+      acts.replaceChildren(reload);
     }
     console.error(error);
     throw error;

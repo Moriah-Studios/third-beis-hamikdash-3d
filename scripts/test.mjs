@@ -291,7 +291,7 @@ async function main() {
     checkAllHeFields(shittosMod.SHITTAH_PRESETS, 'SHITTAH_PRESETS');
     checkAllHeFields(shittosMod.SHITTAH_CONTROLS, 'SHITTAH_CONTROLS');
 
-    console.log('5/5 Verifying stories, playthroughs, events & UI Hebrew strings...');
+    console.log('5/5 Verifying stories, commentaries, playthroughs, events & UI Hebrew strings...');
     const validCues = new Set([
       'shiloh_whisper',
       'shofar_fanfare',
@@ -304,6 +304,12 @@ async function main() {
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
     assert.equal(storyList.length, 19, 'Expected 19 stories');
+    const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+    assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
+    checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
+    assert.doesNotMatch(JSON.stringify(STORY_COMMENTARIES),
+      /sefaria|septuagint|התרגום היווני|תרגום השבעים|ulam_steps_10|(?:10|ten)[\s-]+steps?[^.!?]{0,24}\bulam\b|\bulam\b[^.!?]{0,24}(?:10|ten)[\s-]+steps?|(?:עשר|עשרת)\s+(?:מעלות|מדרגות)\s+(?:ה?אולם|של האולם)|אולם[^.!?]{0,24}(?:עשר|עשרת)\s+(?:מעלות|מדרגות)/i,
+      'Forbidden source or Ulam step count in story commentaries');
     const { STORY_GROUPS, STORY_MENU } = grandeurMod;
     assert.deepEqual(STORY_MENU.map(s => s.id).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     assert.deepEqual(STORY_GROUPS.map(g => STORY_MENU.filter(s => s.group === g.id).length), [3, 4, 3, 7, 2]);
@@ -313,6 +319,8 @@ async function main() {
     const validSourceIds = new Set(Object.keys(sourcesMod.SOURCE_MAP));
     let sceneCount = 0;
     for (const story of storyList) {
+      const commentaryCount = STORY_COMMENTARIES[story.id].length;
+      assert.ok(commentaryCount >= 3 && commentaryCount <= 4, `Expected 3–4 commentaries for ${story.id}`);
       checkAllHeFields(story, `TANACH_STORIES.${story.id}`);
       assert.equal(story.scenes.length, 4, story.id);
       for (const scene of story.scenes) {

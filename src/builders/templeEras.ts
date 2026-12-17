@@ -37,6 +37,7 @@ import { tagSource } from '../engine/sourceTags';
 import { indexGeometry, simplifyGeometry } from '../engine/visibility';
 import { loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
 import { addMacroVariation, applyBoxUV } from '../materials/textures';
+import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import {
   GLSL_NOISE,
@@ -6900,15 +6901,6 @@ function herodianChuldahGates(w: Workshop): void {
   const archSpring = 5.2 / AMAH; // 10.83 amos above landing
   const portalH = 7.9 / AMAH; // 16.46 amos
 
-  const sconceGlow = w.ownMaterial(eraSurface({
-    name: 'chuldah-sconce-glow',
-    color: '#ffe0a8',
-    emissive: '#ffaa44',
-    emissiveIntensity: 1.85,
-    roughness: 0.4,
-    metalness: 0,
-  }));
-
   /** Segmental barrel-vault arch profile with solid flanking ashlar walls (`hw` clear half-width, `ow` outer half-width). */
   const vaultArch = (hw: number, ow: number, yBot: number, spring: number, rise: number, topY: number, segs = 14): THREE.Shape => {
     const sh = new THREE.Shape().moveTo(-ow, yBot).lineTo(-hw, yBot).lineTo(-hw, spring);
@@ -6937,7 +6929,7 @@ function herodianChuldahGates(w: Workshop): void {
   };
 
   const buildPortalAndSteps = (
-    gateAmos: Point2, gateMeters: Point2, arches: number, stepWidthMeters: number,
+    gateAmos: Point2, gateMeters: Point2, arches: 2 | 3, stepWidthMeters: number,
   ): void => {
     const landingY = (terrainHeightAt(gateMeters[0], gateMeters[1] + 12) + 1.1 + 6.5) / AMAH;
     const f = new Face(k, [gateAmos[0], landingY, gateAmos[1]], yaw);
@@ -6961,58 +6953,17 @@ function herodianChuldahGates(w: Workshop): void {
     f.box(m.limestone, -clearHalf - 0.4, clearHalf + 0.4, -2.5, -0.06, -1.95, 2.0);
     f.box(m.shish, -clearHalf - 0.3, clearHalf + 0.3, -0.18, 0.02, -1.95, 2.0);
 
-    // Continuous navigable subterranean vaulted tunnel climbing from d = -1.8 (y = landingY) to d = -82.0 (y = 0.015)
-    const tunnelStartD = -1.8;
-    const shaftStartD = -63.6;
-    const exitD = -82.0;
-    const yTarget = 0.015 - landingY;
-    const tunnelFloorLocalY = (dVal: number): number =>
-      THREE.MathUtils.clamp((tunnelStartD - dVal) / (tunnelStartD - exitD), 0, 1) * yTarget;
-
-    // 10 continuous stepped barrel-vaulted subterranean bays from portal (d = -1.8) to northern shaft (d = -63.6)
-    const segCount = 10;
-    const segLen = (tunnelStartD - shaftStartD) / segCount; // 6.18 amos each
-    const vaultRise = 4.6;
-    for (let seg = 0; seg < segCount; seg++) {
-      const dFront = tunnelStartD - seg * segLen;
-      const dBack = dFront - segLen;
-      const y0 = tunnelFloorLocalY(dFront);
-      const y1 = tunnelFloorLocalY(dBack);
-      const spring = y1 + 7.2;
-      // Overlap vertical step into the next vault bay while staying strictly beneath the esplanade slab (-1.5)
-      const topY = seg < segCount - 1 ? Math.min(yTarget - 1.55, y1 + 18.0) : yTarget - 1.55;
-      f.cut(m.limestone, vaultArch(clearHalf, outerHalf, y0 - 2.4, spring, vaultRise, topY, 14), dBack - 0.06, dFront + 0.04, 1);
-      // Carved transverse stone vault rib at every subterranean bay junction
-      f.cut(m.shish, vaultRib(clearHalf, spring, vaultRise, 0.55, 14), dBack - 0.04, dBack + 0.62, 1);
-      // Warm emissive oil-lamp wall sconces along both ashlar side walls (zero PointLights)
-      const dMid = (dFront + dBack) * 0.5;
-      const yLamp = tunnelFloorLocalY(dMid) + 4.6;
-      for (const s of signs) {
-        const wallU = s * clearHalf;
-        const inward = -s;
-        const corbel0 = Math.min(wallU, wallU + inward * 0.52);
-        const corbel1 = Math.max(wallU, wallU + inward * 0.52);
-        f.box(m.shish, corbel0, corbel1, yLamp - 0.55, yLamp - 0.15, dMid - 0.42, dMid + 0.42);
-        const bowl0 = Math.min(wallU + inward * 0.1, wallU + inward * 0.46);
-        const bowl1 = Math.max(wallU + inward * 0.1, wallU + inward * 0.46);
-        f.box(m.bronze, bowl0, bowl1, yLamp - 0.15, yLamp + 0.12, dMid - 0.24, dMid + 0.24);
-        const glow0 = Math.min(wallU + inward * 0.04, wallU + inward * 0.36);
-        const glow1 = Math.max(wallU + inward * 0.04, wallU + inward * 0.36);
-        f.box(sconceGlow, glow0, glow1, yLamp + 0.08, yLamp + 0.72, dMid - 0.28, dMid + 0.28, false);
-      }
-    }
-
-    // Continuous 128-step monumental limestone staircase climbing all the way from portal (d = -1.8) up to esplanade (d = -82.0)
-    const totalSteps = 128;
-    const totalRun = tunnelStartD - exitD; // 80.2 amos
-    const stepTread = totalRun / totalSteps;
-    for (let st = 0; st < totalSteps; st++) {
-      const sd1 = tunnelStartD - st * stepTread + 0.06;
-      const sd0 = tunnelStartD - (st + 1) * stepTread;
-      const sy = ((st + 1) / totalSteps) * yTarget;
-      f.box(m.limestone, -clearHalf - 0.18, clearHalf + 0.18, sy - 2.6, sy - 0.18, sd0, sd1);
-      f.box(m.shish, -clearHalf - 0.12, clearHalf + 0.12, sy - 0.18, sy, sd0, sd1);
-    }
+    const interior = huldahLayout(false, arches, landingY * AMAH);
+    const tunnel = buildHuldahInterior(interior, gateMeters, yaw, {
+      material: (mat) => { w.ownMaterial(mat); },
+    });
+    tunnel.traverse((object) => {
+      if (isMesh(object) && k.source) tagSource(object, k.source);
+    });
+    w.group.add(tunnel);
+    const shaftStartD = interior.shaft / AMAH;
+    const exitD = interior.exit / AMAH;
+    const yTarget = interior.exitY / AMAH - landingY;
 
     // Portal pilasters & classical Herodian entablature framing the Southern Wall entrance
     for (const s of signs) f.pilaster(m.shish, s * (halfSpan + 0.6), 0.75, 0, portalH + 1.2, 1.35, 0.65);
@@ -7051,7 +7002,7 @@ function herodianChuldahGates(w: Workshop): void {
     }
 
     // Northern Exit Stairwell & Open Barrel-Vaulted Limestone Hood emerging onto Har HaBayis (d = -82.0..-63.6)
-    const shaftFloorY = tunnelFloorLocalY(shaftStartD);
+    const shaftFloorY = interior.profile(interior.shaft) / AMAH - landingY;
     const hoodSpring = yTarget + 7.6;
     const hoodRise = 4.8;
     const hoodTop = yTarget + 13.8;
@@ -7873,7 +7824,7 @@ function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: numb
   for (const [x, s] of azarah.gates) {
     const f = new Face(k, [x, azarah.floor, s * half], s > 0 ? SOUTH : NORTH);
     frame(f);
-    for (const e of signs) f.box(m.relief, e < 0 ? -5 : 0.05, e < 0 ? -0.05 : 5, 0, 20, 0, 0.14);
+    for (const e of signs) f.box(m.gold, e < 0 ? -5 : 0.05, e < 0 ? -0.05 : 5, 0, 20, 0, 0.14);
     for (const y of [0.4, 6.6, 13, 19.2]) f.box(m.gold, -5, 5, y, y + 0.35, 0.14, 0.3);
     // A landing before the gate, and half an amah up and half an amah on for each step, as for all steps of the Mikdash. Middos 2:3.
     const rise = Math.round((azarah.floor - foot) * 2) - 1;
@@ -8048,7 +7999,7 @@ function buildSheni(store: Store): BuiltEra {
         const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
           k.slab(mat, a, b, court + lo, court + hi, Math.min(zf, zf - s * d), Math.max(zf, zf - s * d));
         for (const d of signs) {
-          out(m.relief, x + (d < 0 ? -4 : 0.06), x + (d < 0 ? -0.06 : 4), 0, 18, 0.25);
+          out(m.gold, x + (d < 0 ? -4 : 0.06), x + (d < 0 ? -0.06 : 4), 0, 18, 0.25);
           for (const [lo, hi] of [[0.5, 5.6], [6.4, 11.6], [12.4, 17.5]] as const) {
             const [a, b] = d < 0 ? [x - 3.6, x - 0.5] : [x + 0.5, x + 3.6];
             out(m.gold, a, b, lo, lo + 0.2, 0.4);
@@ -8235,7 +8186,7 @@ function buildSheni(store: Store): BuiltEra {
     });
     for (const s of signs) {
       k.slab(m.gold, E - 0.2, E + 0.5, U, lowerTop, s < 0 ? -10.8 : 10, s < 0 ? -10 : 10.8);
-      k.slab(m.relief, E - 0.2, E + 0.3, U, lowerTop, s < 0 ? -11.8 : 10.8, s < 0 ? -10.8 : 11.8);
+      k.slab(m.gold, E - 0.2, E + 0.3, U, lowerTop, s < 0 ? -11.8 : 10.8, s < 0 ? -10.8 : 11.8);
     }
   });
   w.about('ulam', () => {
@@ -8246,14 +8197,14 @@ function buildSheni(store: Store): BuiltEra {
   // Gold within: floor, walls and ceiling of the Heichal and the Kodesh HaKodashim.
   const gilded = (x0: number, x1: number): void => {
     w.goldFloor(x0, x1, U, floor, 10);
-    for (const s of signs) k.slab(room.relief, x0, x1, floor, lowerTop, s < 0 ? -10 : 9.8, s < 0 ? -9.8 : 10);
-    w.roof((rk) => rk.slab(room.relief, x0, x1, lowerTop - 0.2, lowerTop, -10, 10));
+    for (const s of signs) k.slab(room.gold, x0, x1, floor, lowerTop, s < 0 ? -10 : 9.8, s < 0 ? -9.8 : 10);
+    w.roof((rk) => rk.slab(room.gold, x0, x1, lowerTop - 0.2, lowerTop, -10, 10));
     // A golden moulding at the foot and the head of the wall.
     for (const s of signs) for (const [lo, hi] of [[floor, floor + 0.7], [U + 19, U + 19.6], [lowerTop - 1.2, lowerTop - 0.2]] as const) k.slab(room.gold, x0, x1, lo, hi, s < 0 ? -9.8 : 9.62, s < 0 ? -9.62 : 9.8);
   };
   w.about('heichal', () => {
     gilded(-113, -73);
-    k.wall(room.relief, 'z', -10, 10, -73, -72.8, floor, lowerTop, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
+    k.wall(room.gold, 'z', -10, 10, -73, -72.8, floor, lowerTop, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
   });
   w.exhibit(store.parts('Ulam: heichal_doors'), [-66, 9, 0], { at: [-67, U, 0] });
   // The golden vine stands on poles over the door of the Heichal. Middos 3:8.
@@ -8299,7 +8250,7 @@ function buildSheni(store: Store): BuiltEra {
   // --- The Devir is empty. Only the Even HaShtiyah stands there, three etzba'os high. Yoma 5:2 ---
   w.about('sheni_empty_devir', () => {
     gilded(-134, -113);
-    k.slab(room.relief, -134, -133.8, floor, lowerTop, -10, 10);
+    k.slab(room.gold, -134, -133.8, floor, lowerTop, -10, 10);
   });
   w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 9, 0], { at: [-124, floor, 0] });
 

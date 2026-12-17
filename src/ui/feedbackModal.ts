@@ -85,6 +85,8 @@ const WORDS = {
   sequence: ['Sequence', 'סדר עבודה'],
   quality: ['Quality', 'איכות'],
   detail: ['Detail', 'פרט'],
+  language: ['Language', 'שפה'],
+  languageName: ['English', 'עברית'],
   submit: ['Send Feedback', 'שליחת משוב'],
   sending: ['Sending...', 'שולח...'],
   copy: ['Copy Report', 'העתקת הדיווח'],
@@ -210,6 +212,8 @@ export class FeedbackModal {
   private sent = false;
   private attach = true;
   private snapshot: FeedbackContext | null = null;
+  /** The window size when the dialog was opened, so that the preview and the report always agree. */
+  private viewport = '';
   private subject: { id: string; title: string } | null = null;
   private titleMissing = false;
   private emailInvalid = false;
@@ -262,6 +266,7 @@ export class FeedbackModal {
     const context = this.getContext();
     this.lang = context.lang;
     this.snapshot = context;
+    this.viewport = `${window.innerWidth}×${window.innerHeight}`;
     if (prefill.category) this.category = prefill.category;
     this.subject = prefill.sourceId ? { id: prefill.sourceId, title: prefill.sourceTitle ?? '' }
       : context.sourceId ? { id: context.sourceId, title: context.sourceTitle ?? '' } : null;
@@ -526,6 +531,7 @@ export class FeedbackModal {
     return rows.filter(([, value]) => value.trim()).map(([key, value]) => [word(lang, key), oneLine(value, MAX_FIELD)]);
   }
 
+  /** Names everything that `payload` puts into `context`. Keep the two in step. */
   private syncPreview(): void {
     const node = this.node('preview');
     const { lang } = this;
@@ -535,9 +541,10 @@ export class FeedbackModal {
     }
     const subject = this.subjectNow();
     const items = [[word(lang, 'viewLink'), ''] as [string, string], ...this.attachments(),
-      ...(subject?.title ? [[word(lang, 'detail'), oneLine(subject.title, MAX_FIELD)] as [string, string]] : [])];
+      ...(subject ? [[word(lang, 'detail'), oneLine(subject.title, MAX_FIELD)] as [string, string]] : []),
+      [word(lang, 'language'), word(lang, 'languageName')] as [string, string]];
     node.innerHTML = `<b>${escapeHtml(word(lang, 'attached'))}:</b> ${items.map(([label, value]) =>
-      `<span class="fb-chip"><i>${escapeHtml(label)}</i>${value ? ` ${escapeHtml(value)}` : ''}</span>`).join('')}`;
+      `<span class="fb-chip"><i>${escapeHtml(label)}</i>${value ? ` ${escapeHtml(value)}` : ''}</span>`).join('')}<span class="fb-chip"><i>${escapeHtml(word(lang, 'rViewport'))}</i> <span dir="ltr">${this.viewport}</span></span>`;
   }
 
   private syncTitle(): void {
@@ -603,7 +610,7 @@ export class FeedbackModal {
       if (scene.length) lines.push('', `### ${w('rContext')}`, ...scene.map(([label, value]) => `- ${label}: ${value}`));
       const agent = oneLine(navigator.userAgent, MAX_AGENT);
       lines.push('', `### ${w('rTech')}`,
-        `- ${w('rViewport')}: ${code(`${window.innerWidth}×${window.innerHeight}`)}`,
+        `- ${w('rViewport')}: ${code(this.viewport)}`,
         `- ${w('rBrowser')}: ${code(agent)}`);
     }
     return lines.join('\n');
@@ -656,7 +663,7 @@ export class FeedbackModal {
         quality: oneLine(snapshot.quality, MAX_FIELD),
         lang: this.lang,
         ...(subject ? { sourceId: subject.id, sourceTitle: oneLine(subject.title, MAX_FIELD) } : {}),
-        viewport: `${window.innerWidth}×${window.innerHeight}`,
+        viewport: this.viewport,
       };
     }
     return data;
@@ -697,7 +704,8 @@ export class FeedbackModal {
         signal: abort.signal,
       });
       if (response.status === 429) return 'rate';
-      if ([404, 405, 501, 503].includes(response.status)) return 'unavailable';
+      // 403: the endpoint does not accept reports from this host, such as a preview.
+      if ([403, 404, 405, 501, 503].includes(response.status)) return 'unavailable';
       const reply = (await response.json().catch(() => null)) as { ok?: unknown } | null;
       if (response.ok && reply?.ok === true) return 'ok';
       // A page that is not a JSON answer comes from a host without the endpoint.

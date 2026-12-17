@@ -54,6 +54,7 @@ export interface JerusalemCityController {
   setEra(era: TempleEraId): void;
   setExistingPlatform(on: boolean): void;
   setPresentOnly(presentOnly: boolean): void;
+  setShowPresentDayReligiousLandmarks(show: boolean): void;
   setQuality(quality: QualityPreset): void;
   update(elapsed: number): void;
   dispose(): void;
@@ -986,6 +987,7 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
 
 function buildModernHeroAccents(
   parent: THREE.Group,
+  religiousLandmarks: THREE.Group,
   limestoneMat: THREE.Material,
   shishMat: THREE.Material,
   domeMat: THREE.Material,
@@ -998,7 +1000,11 @@ function buildModernHeroAccents(
   const whiteDome: THREE.BufferGeometry[] = [];
   const steel: THREE.BufferGeometry[] = [];
   const darkSlate: THREE.BufferGeometry[] = [];
-  const goldDome: THREE.BufferGeometry[] = [];
+  const religiousStone: THREE.BufferGeometry[] = [];
+  const religiousTrim: THREE.BufferGeometry[] = [];
+  const religiousSlate: THREE.BufferGeometry[] = [];
+  const religiousWhiteDomes: THREE.BufferGeometry[] = [];
+  const religiousGoldDomes: THREE.BufferGeometry[] = [];
 
   const stoneTile = TILE_METERS.jerusalemLimestone;
   const shishTile = TILE_METERS.avneiShish;
@@ -1050,10 +1056,10 @@ function buildModernHeroAccents(
     addBoxMeshPart(limestone, dx - 20, dx + 16, dy - 10, dy + 15.5, dz - 4, dz + 24, stoneTile);
     // Iconic slender cylindrical "Tower of David" minaret shaft, balcony ring & spire
     const mx = dx - 11, mz = dz + 12;
-    limestone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(3.2, 3.8, 22, 16).translate(mx, dy + 26, mz), stoneTile));
-    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(4.4, 4.1, 1.5, 16).translate(mx, dy + 35.5, mz), shishTile));
-    limestone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(2.3, 2.6, 7.5, 16).translate(mx, dy + 40, mz), stoneTile));
-    darkSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.15, 2.4, 6.2, 12).translate(mx, dy + 46.8, mz), shishTile));
+    religiousStone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(3.2, 3.8, 22, 16).translate(mx, dy + 26, mz), stoneTile));
+    religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(4.4, 4.1, 1.5, 16).translate(mx, dy + 35.5, mz), shishTile));
+    religiousStone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(2.3, 2.6, 7.5, 16).translate(mx, dy + 40, mz), stoneTile));
+    religiousSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.15, 2.4, 6.2, 12).translate(mx, dy + 46.8, mz), shishTile));
   }
 
   // 4. Damascus Gate (Sha'ar Shechem) Monumental Twin Ottoman Bastions at [-524.2, -393.4]
@@ -1071,15 +1077,15 @@ function buildModernHeroAccents(
     const bx = -675.6, bz = 662.4;
     const by = terrainHeightAt(bx, bz);
     // Circular sandstone rotunda & iconic steep dark-slate conical dome
-    limestone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(13.5, 14.2, 18, 20).translate(bx, by + 6, bz), stoneTile));
-    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(14.6, 14.6, 1.2, 20).translate(bx, by + 15.2, bz), shishTile));
-    darkSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.6, 14.2, 14.5, 20).translate(bx, by + 22.8, bz), shishTile));
-    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.8, 2.0, 3.6, 12).translate(bx, by + 31.2, bz), shishTile));
+    religiousStone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(13.5, 14.2, 18, 20).translate(bx, by + 6, bz), stoneTile));
+    religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(14.6, 14.6, 1.2, 20).translate(bx, by + 15.2, bz), shishTile));
+    religiousSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.6, 14.2, 14.5, 20).translate(bx, by + 22.8, bz), shishTile));
+    religiousWhiteDomes.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.8, 2.0, 3.6, 12).translate(bx, by + 31.2, bz), shishTile));
     // Adjacent tall square bell tower with pyramidal dark-slate roof
     const tx = bx + 20, tz = bz + 12;
-    addBoxMeshPart(limestone, tx - 4.6, tx + 4.6, by - 6, by + 33, tz - 4.6, tz + 4.6, stoneTile);
-    addBoxMeshPart(trim, tx - 5.2, tx + 5.2, by + 32.6, by + 34.0, tz - 5.2, tz + 5.2, shishTile);
-    darkSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.3, 6.2, 9.5, 4).rotateY(Math.PI / 4).translate(tx, by + 38.7, tz), shishTile));
+    addBoxMeshPart(religiousStone, tx - 4.6, tx + 4.6, by - 6, by + 33, tz - 4.6, tz + 4.6, stoneTile);
+    addBoxMeshPart(religiousTrim, tx - 5.2, tx + 5.2, by + 32.6, by + 34.0, tz - 5.2, tz + 5.2, shishTile);
+    religiousSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.3, 6.2, 9.5, 4).rotateY(Math.PI / 4).translate(tx, by + 38.7, tz), shishTile));
   }
 
   // 6. Montefiore Windmill (Yemin Moshe) White Stone Tower, Cap & 4 Slatted Sails at [-1110.9, +711.3]
@@ -1221,9 +1227,9 @@ function buildModernHeroAccents(
   {
     const ax = 1228.4, az = -948.5;
     const ay = terrainHeightAt(ax, az);
-    addBoxMeshPart(limestone, ax - 4.8, ax + 4.8, ay + 10, ay + 54, az - 4.8, az + 4.8, stoneTile);
-    addBoxMeshPart(trim, ax - 5.4, ax + 5.4, ay + 53.5, ay + 55.2, az - 5.4, az + 5.4, shishTile);
-    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.5, 4.2, 13, 8).translate(ax, ay + 61.5, az), shishTile));
+    addBoxMeshPart(religiousStone, ax - 4.8, ax + 4.8, ay + 10, ay + 54, az - 4.8, az + 4.8, stoneTile);
+    addBoxMeshPart(religiousTrim, ax - 5.4, ax + 5.4, ay + 53.5, ay + 55.2, az - 5.4, az + 5.4, shishTile);
+    religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.5, 4.2, 13, 8).translate(ax, ay + 61.5, az), shishTile));
   }
 
   // 16. Church of Mary Magdalene (7 Gleaming Golden Onion Domes on Mount of Olives) at [+450.5, -98.9]
@@ -1231,8 +1237,8 @@ function buildModernHeroAccents(
     const mx = 450.5, mz = -98.9;
     const my = terrainHeightAt(mx, mz);
     const roofY = Math.max(-2.5, my + 12.5);
-    addBoxMeshPart(limestone, mx - 13, mx + 13, my - 10, roofY, mz - 11, mz + 11, stoneTile);
-    addBoxMeshPart(trim, mx - 13.6, mx + 13.6, roofY - 0.5, roofY + 0.8, mz - 11.6, mz + 11.6, shishTile);
+    addBoxMeshPart(religiousStone, mx - 13, mx + 13, my - 10, roofY, mz - 11, mz + 11, stoneTile);
+    addBoxMeshPart(religiousTrim, mx - 13.6, mx + 13.6, roofY - 0.5, roofY + 0.8, mz - 11.6, mz + 11.6, shishTile);
     // Central tall golden onion dome + 6 flanking golden onion cupolas
     const cupolas: readonly [number, number, number, number, number][] = [
       [0, 0, 5.5, 3.6, 6.2],
@@ -1244,8 +1250,8 @@ function buildModernHeroAccents(
       [0, 7.8, 3.2, 1.9, 3.5],
     ];
     for (const [ox, oz, drumH, rad, domeH] of cupolas) {
-      trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(rad * 0.65, rad * 0.72, drumH, 12).translate(mx + ox, roofY + drumH * 0.5, mz + oz), shishTile));
-      goldDome.push(makeOnionDome(mx + ox, roofY + drumH, mz + oz, rad, domeH, 12));
+      religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(rad * 0.65, rad * 0.72, drumH, 12).translate(mx + ox, roofY + drumH * 0.5, mz + oz), shishTile));
+      religiousGoldDomes.push(makeOnionDome(mx + ox, roofY + drumH, mz + oz, rad, domeH, 12));
     }
   }
 
@@ -1273,13 +1279,24 @@ function buildModernHeroAccents(
     makeMergedMesh('modern-hero-domes', whiteDome, domeMat),
     makeMergedMesh('modern-hero-steel', steel, steelWhiteMat),
     makeMergedMesh('modern-hero-slate', darkSlate, darkSlateMat),
-    makeMergedMesh('modern-hero-gold-domes', goldDome, goldDomeMat),
   ];
   const geos: THREE.BufferGeometry[] = [];
   for (const m of built) {
     if (!m) continue;
     geos.push(m.geometry);
     parent.add(m);
+  }
+  const religious = [
+    makeMergedMesh('present-day-religious-stone', religiousStone, limestoneMat),
+    makeMergedMesh('present-day-religious-trim', religiousTrim, shishMat),
+    makeMergedMesh('present-day-religious-slate', religiousSlate, darkSlateMat),
+    makeMergedMesh('present-day-religious-white-domes', religiousWhiteDomes, domeMat),
+    makeMergedMesh('present-day-religious-gold-domes', religiousGoldDomes, goldDomeMat),
+  ];
+  for (const m of religious) {
+    if (!m) continue;
+    geos.push(m.geometry);
+    religiousLandmarks.add(m);
   }
   return geos;
 }
@@ -1679,7 +1696,10 @@ export function buildJerusalemCity(
   // -------------------------------------------------------------------------
   const modernGroup = new THREE.Group();
   modernGroup.name = 'modern-day-jerusalem';
-  quarters.add(modernGroup);
+  const presentDayReligiousLandmarks = new THREE.Group();
+  presentDayReligiousLandmarks.name = 'present-day-religious-landmarks';
+  presentDayReligiousLandmarks.visible = false;
+  quarters.add(modernGroup, presentDayReligiousLandmarks);
 
   let disposed = false;
   let modernNearTex: THREE.Texture | null = null;
@@ -1744,6 +1764,7 @@ export function buildJerusalemCity(
 
         const heroGeos = buildModernHeroAccents(
           modernGroup,
+          presentDayReligiousLandmarks,
           landmarkMats.limestone,
           landmarkMats.shish,
           domeMat,
@@ -1756,6 +1777,7 @@ export function buildJerusalemCity(
         modernLoaded = true;
         clearExternalTileFailure();
         opts.onModernReady?.(modernGroup);
+        opts.onModernReady?.(presentDayReligiousLandmarks);
         opts.onModernAerial?.(modernNearTex, modernWideTex, isModernAerialActive());
       } catch (err) {
         if (disposed) return;
@@ -1965,10 +1987,13 @@ export function buildJerusalemCity(
   let era: TempleEraId = 'bayis_shlishi';
   let existingPlatformOn = true;
   let presentOnly = false;
+  let showPresentDayReligiousLandmarks = false;
 
   const syncVisibility = (): void => {
     const show = isJerusalemEra(era) && !presentOnly;
-    quarters.visible = show;
+    const aerialActive = isModernAerialActive();
+    quarters.visible = show || (presentOnly && aerialActive && showPresentDayReligiousLandmarks);
+    presentDayReligiousLandmarks.visible = aerialActive && showPresentDayReligiousLandmarks;
     const isRishon = era === 'bayis_rishon';
     const isEzra = era === 'bayis_sheni_ezra';
     const isSheni = era === 'bayis_sheni';
@@ -2012,7 +2037,6 @@ export function buildJerusalemCity(
     if (ancientPilgrims) ancientPilgrims.visible = showAncientPilgrims;
 
     // Modern-Day Jerusalem in Bayis Shlishi (gated by existingPlatformOn)
-    const aerialActive = isModernAerialActive();
     const showModern = show && isShlishi && existingPlatformOn && aerialActive;
     modernGroup.visible = showModern;
     if (showModern && !modernPilgrims) {
@@ -2050,7 +2074,12 @@ export function buildJerusalemCity(
       syncVisibility();
     },
     setPresentOnly(on: boolean) {
+      if (presentOnly !== on) showPresentDayReligiousLandmarks = on;
       presentOnly = on;
+      syncVisibility();
+    },
+    setShowPresentDayReligiousLandmarks(show: boolean) {
+      showPresentDayReligiousLandmarks = show;
       syncVisibility();
     },
     setQuality(next: QualityPreset) {

@@ -1,0 +1,311 @@
+import type { StoryId } from './grandeur';
+import type { BilingualText } from './playthroughs';
+
+export interface StoryCommentary {
+  readonly commentator: BilingualText;
+  readonly work: BilingualText;
+  readonly explanation: BilingualText;
+}
+
+const rashi = { en: 'Rashi', he: 'רש״י' };
+const ramban = { en: 'Ramban', he: 'רמב״ן' };
+const rambam = { en: 'Rambam', he: 'רמב״ם' };
+const radak = { en: 'Radak', he: 'רד״ק' };
+const malbim = { en: 'Malbim', he: 'מלבי״ם' };
+const tosafos = { en: 'Tosafos', he: 'תוספות' };
+const bartenura = { en: 'Rabbi Ovadiah of Bartenura', he: 'רבי עובדיה מברטנורא' };
+const metzudos = { en: 'Metzudas David', he: 'מצודת דוד' };
+const rebbe = { en: 'The Lubavitcher Rebbe', he: 'הרבי מליובאוויטש' };
+
+function commentary(
+  commentator: BilingualText,
+  work: BilingualText,
+  explanation: BilingualText,
+): StoryCommentary {
+  return { commentator, work, explanation };
+}
+
+export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
+  mishkan_eighth_day: [
+    commentary(rashi, { en: 'Vayikra 9:7 · Approach the altar', he: 'ויקרא ט׳, ז׳ · קרב אל המזבח' }, {
+      en: 'Aharon was ashamed and afraid to approach the altar. Moshe asked him why he was ashamed and reminded him that this was the very service for which he had been chosen.',
+      he: 'אהרן התבייש וירא לגשת אל המזבח. משה שאלו מדוע הוא מתבייש והזכיר לו שלשם עבודה זו נבחר.',
+    }),
+    commentary({ en: 'Kli Yakar', he: 'כלי יקר' }, { en: 'Vayikra 9:1', he: 'ויקרא ט׳, א׳' }, {
+      en: 'Why call it the eighth day when the days of miluim numbered seven? The Kli Yakar reads eight as a sign of holiness beyond the seven days of the created order, fitting for the day on which Hashem revealed His glory.',
+      he: 'מדוע נקרא היום שמיני, והלא ימי המילואים היו שבעה? הכלי יקר רואה במספר שמונה רמז לקדושה שלמעלה משבעת ימי הבריאה, הראויה ליום שבו נגלה כבוד ה׳.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 17, Shemini I', he: 'לקוטי שיחות חלק י״ז, שמיני א׳' }, {
+      en: 'The seven days of dedication represent the work a person can do within ordinary human capacities. The eighth day reveals a holiness beyond those limits, and the Mishkan shows how that revelation can dwell within the world prepared for it.',
+      he: 'שבעת ימי המילואים מייצגים את העבודה שבכוח האדם לעשות לפי מידתו. ביום השמיני מתגלה קדושה שלמעלה ממידה זו, והמשכן מראה כיצד גילוי זה שורה בתוך העולם שהוכן לקבלו.',
+    }),
+  ],
+  mishkan_nesiim: [
+    commentary(rashi, { en: 'Bamidbar 7:2 · The leaders of Israel brought', he: 'במדבר ז׳, ב׳ · ויקריבו נשיאי ישראל' }, {
+      en: 'At the original collection for the Mishkan, the leaders offered to make up whatever the people left wanting. The people supplied everything needed, so at the dedication the leaders took care to bring their offerings first.',
+      he: 'בנדבת המשכן ביקשו הנשיאים להשלים את מה שיחסיר הציבור. העם הביא את כל הדרוש, ולכן בחנוכת המזבח הקדימו הנשיאים להביא את קרבנותיהם.',
+    }),
+    commentary(ramban, { en: 'Bamidbar 7:2–5', he: 'במדבר ז׳, ב׳–ה׳' }, {
+      en: 'The leaders saw that the Mishkan’s heavy boards and sockets required wagons, so they supplied transport on their own initiative. The wagons were their joint gift, while each leader gave an ox of his own.',
+      he: 'הנשיאים ראו שלקרשי המשכן ולאדניו הכבדים דרושות עגלות, וסיפקו אותן מיוזמתם. את העגלות נתנו בשותפות, וכל נשיא הביא שור משלו.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 28, Nasso, p. 40', he: 'לקוטי שיחות חלק כ״ח, נשא, עמ׳ מ׳' }, {
+      en: 'Why did the leaders share six wagons when they could have brought twelve? The Rebbe explains that the Mishkan teaches that every resource brought into sacred service should be used to its full capacity.',
+      he: 'מדוע הביאו הנשיאים שש עגלות בשותפות, כשיכלו להביא שתים עשרה? הרבי מסביר שהמשכן מלמד שיש לנצל במלואו כל דבר המוקדש לעבודת ה׳.',
+    }),
+  ],
+  chanah_shiloh: [
+    commentary(rashi, { en: 'Berachos 31a · Cut off his voice', he: 'ברכות ל״א ע״א · יחתוך בקולו' }, {
+      en: 'Rashi explains that the Gemara asks whether one should pray aloud. Chanah’s moving lips and inaudible voice show how the words of prayer can be articulated quietly.',
+      he: 'רש״י מסביר שהגמרא שואלת אם ראוי להתפלל בקול רם. שפתיה הנעות של חנה וקולה שלא נשמע מלמדים שיש לבטא את מילות התפילה בשקט.',
+    }),
+    commentary(radak, { en: 'Shmuel I 1:17', he: 'שמואל א׳ א׳, י״ז' }, {
+      en: 'Radak reads Eli’s words as a prayer that Hashem grant Chanah’s request. Eli moves from suspecting her to asking that her own prayer be answered.',
+      he: 'הרד״ק מפרש את דברי עלי כתפילה שה׳ ימלא את בקשתה של חנה. עלי עובר מחשד בחנה לבקשה שתפילתה שלה תתקבל.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 19, Rosh HaShanah–Vav Tishrei', he: 'לקוטי שיחות חלק י״ט, ראש השנה–ו׳ תשרי' }, {
+      en: 'Chanah’s prayer shows how deeply personal requests can express devotion to Hashem. Her promise to dedicate the child to His service reveals what she meant by pouring out her soul.',
+      he: 'תפילת חנה מלמדת שגם בקשה אישית עמוקה יכולה לבטא התמסרות לה׳. נדרה להקדיש את בנה לעבודתו מגלה את משמעות דבריה על שפיכת נפשה לפני ה׳.',
+    }),
+  ],
+  david_aravnah: [
+    commentary(radak, { en: 'Divrei HaYamim I 21:25', he: 'דברי הימים א׳ כ״א, כ״ה' }, {
+      en: 'Radak brings the Sages’ account that each of the twelve tribes contributed fifty shekalim. This reconciles the fifty in Shmuel with the six hundred in Divrei HaYamim and makes the purchase a shared act of Israel.',
+      he: 'הרד״ק מביא את דברי חז״ל שכל אחד משנים עשר השבטים נתן חמישים שקלים. כך מתיישבים חמישים השקלים שבשמואל עם שש מאות השקלים שבדברי הימים, והקנייה משותפת לכל ישראל.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 2:1–2', he: 'משנה תורה, הלכות בית הבחירה ב׳, א׳–ב׳' }, {
+      en: 'Rambam rules that the altar’s site is fixed. He records the tradition that David and Shlomo built on the very place where Avraham bound Yitzchak.',
+      he: 'הרמב״ם פוסק שמקומו של המזבח קבוע. הוא מביא את המסורת שדוד ושלמה בנו אותו במקום שבו עקד אברהם את יצחק.',
+    }),
+    commentary(malbim, { en: 'Divrei HaYamim I 21:28', he: 'דברי הימים א׳ כ״א, כ״ח' }, {
+      en: 'Malbim explains how David recognized the site of the future Temple. Fire came down and the plague stopped, and David had been directed to sacrifice at the threshing floor even though the Mishkan and its altar were in Givon.',
+      he: 'המלבי״ם מסביר כיצד הכיר דוד את מקום המקדש העתיד. אש ירדה מן השמים והמגפה נעצרה, ודוד נצטווה להקריב בגורן אף שהמשכן והמזבח היו אז בגבעון.',
+    }),
+  ],
+  shlomo_dedication: [
+    commentary(rashi, { en: 'Melachim I 8:8 · The ends of the poles', he: 'מלכים א׳ ח׳, ח׳ · ראשי הבדים' }, {
+      en: 'Rashi explains that the ends of the Aron’s poles pressed against the curtain and could be discerned from the Kodesh. The curtain concealed the poles themselves, so the verse can say both that they were seen and that they were invisible from outside.',
+      he: 'רש״י מסביר שראשי בדי הארון דחקו בפרוכת והיו ניכרים מן הקודש. הפרוכת הסתירה את הבדים עצמם, וכך אפשר לומר גם שנראו וגם שלא נראו החוצה.',
+    }),
+    commentary(radak, { en: 'Melachim I 8:12 · To dwell in the thick cloud', he: 'מלכים א׳ ח׳, י״ב · לשכון בערפל' }, {
+      en: 'Radak relates the cloud seen at the dedication to Hashem’s promise to appear in a cloud above the Kapores. Shlomo therefore understood the cloud as a revelation of Divine glory in the newly dedicated House.',
+      he: 'הרד״ק מקשר את ענן החנוכה להבטחת ה׳ להיראות בענן על הכפורת. כך הבין שלמה שהענן מעיד על גילוי כבוד ה׳ בבית שנחנך.',
+    }),
+    commentary(metzudos, { en: 'Melachim I 8:27–30', he: 'מלכים א׳ ח׳, כ״ז–ל׳' }, {
+      en: 'Shlomo asks how a building could contain the One whom even the heavens cannot hold. He asks that Hashem attend to prayers directed toward the House and hear them from heaven.',
+      he: 'שלמה שואל כיצד יוכל בית להכיל את מי שאף השמים אינם יכולים להכילו. הוא מבקש שה׳ יפנה אל התפילות הנישאות כלפי הבית וישמע אותן מן השמים.',
+    }),
+  ],
+  yehoyada_yoash: [
+    commentary(rashi, { en: 'Melachim II 11:2 · In the chamber of beds', he: 'מלכים ב׳ י״א, ב׳ · בחדר המטות' }, {
+      en: 'Rashi locates Yoash’s hiding place in the upper chamber above the Kodesh HaKodashim. He connects the boy’s concealment in the House with David’s words about being hidden in Hashem’s shelter in a time of danger.',
+      he: 'רש״י מזהה את מקום מחבואו של יואש כעליית בית קודש הקודשים. הוא מקשר את הסתרתו בבית ה׳ לדברי דוד על ההצפנה בסוכת ה׳ ביום רעה.',
+    }),
+    commentary(radak, { en: 'Melachim II 11:12 · The testimony', he: 'מלכים ב׳ י״א, י״ב · ואת העדות' }, {
+      en: 'Radak offers royal garments as the plain meaning of the testimony. He also records the Sages’ reading that the crown itself was a witness: it fit those worthy to reign in David’s line.',
+      he: 'הרד״ק מפרש על דרך הפשט שהעדות היא בגדי מלכות. הוא מביא גם את דרשת חז״ל שהנזר עצמו העיד על הראוי למלכות בית דוד, שכן הלם את ראשו.',
+    }),
+    commentary(metzudos, { en: 'Melachim II 11:14 · By the pillar, as was customary', he: 'מלכים ב׳ י״א, י״ד · על העמוד כמשפט' }, {
+      en: 'Metzudas David explains that the pillar marked the place where the king customarily stood. When Asalyah entered, she found Yoash already standing in the recognized royal place, with the officers and trumpeters beside him.',
+      he: 'מצודת דוד מסביר שהעמוד ציין את מקום עמידתו הקבוע של המלך. כשעתליה נכנסה מצאה את יואש עומד כבר במקום המלכות המוכר, ולידו השרים והמחצצרים.',
+    }),
+  ],
+  yoshiyahu_aron: [
+    commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 4:1', he: 'משנה תורה, הלכות בית הבחירה ד׳, א׳' }, {
+      en: 'Rambam records that Shlomo foresaw the destruction and prepared a hiding place deep beneath the House. Yoshiyahu ordered the Aron concealed in that prepared place, together with the sacred objects kept with it.',
+      he: 'הרמב״ם כותב ששלמה ידע שהבית עתיד להיחרב והכין מקום גניזה עמוק מתחת לבית. יאשיהו ציווה לגנוז שם את הארון עם חפצי הקודש שנגנזו עמו.',
+    }),
+    commentary(rashi, { en: 'Divrei HaYamim II 35:3', he: 'דברי הימים ב׳ ל״ה, ג׳' }, {
+      en: 'Rashi brings the interpretation that Yoshiyahu commanded the Levi’im to hide the Aron for fear it would go into exile. On that reading their service could continue in the House even after they no longer carried the Aron.',
+      he: 'רש״י מביא את הפירוש שיאשיהו ציווה על הלוויים לגנוז את הארון מחשש שיגלה עמם. לפי פירוש זה עבודתם בבית נמשכה גם לאחר שפסק משא הארון בכתף.',
+    }),
+    commentary(malbim, { en: 'Divrei HaYamim II 35:3', he: 'דברי הימים ב׳ ל״ה, ג׳' }, {
+      en: 'Alongside the account of concealment, Malbim reads the command on the plain level as a restoration of the Aron to its proper place after earlier wicked kings had displaced it. He connects serving the people in the same verse to the Levi’im’s help in preparing the Pesach offerings.',
+      he: 'לצד דרשת הגניזה, המלבי״ם מפרש לפי הפשט שהציווי השיב את הארון למקומו לאחר שמלכים רשעים הוציאוהו משם. את עבודת העם הנזכרת באותו פסוק הוא מקשר לסיוע הלוויים בהכנת קרבנות הפסח.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 21, Beshalach II', he: 'לקוטי שיחות חלק כ״א, בשלח ב׳' }, {
+      en: 'The Rebbe explains why Rambam includes Shlomo’s preparations for hiding the Aron in the laws of building the Temple. The hiding place was built into the House from the start, so even in concealment the Aron remained in a place set aside for it within the Temple.',
+      he: 'הרבי מבאר מדוע כלל הרמב״ם בהלכות בניין המקדש את הכנת מקום הגניזה בידי שלמה. מקום הגניזה היה חלק מתכנית הבית מראש, ולכן גם בהסתרו נשאר הארון במקום שיועד לו במקדש.',
+    }),
+  ],
+  ezra_foundation: [
+    commentary(rashi, { en: 'Ezra 3:12 · When this House was founded', he: 'עזרא ג׳, י״ב · ביסדו זה הבית' }, {
+      en: 'Rashi explains the tears of the elders by what they remembered of the First Temple’s greatness. The same foundation that gave the younger generation reason to shout for joy reminded those elders of what they had lost.',
+      he: 'רש״י מסביר את בכי הזקנים בזיכרון גדולתו של הבית הראשון. היסוד שהביא את הצעירים להריע בשמחה הזכיר לזקנים את מה שאבד להם.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 6:15–16', he: 'משנה תורה, הלכות בית הבחירה ו׳, ט״ו–ט״ז' }, {
+      en: 'Rambam holds that the sanctity of the Temple site endures through destruction because it rests on the Shechinah. Accordingly, offerings may be brought even before the House is rebuilt, as the restored altar in Ezra’s account illustrates.',
+      he: 'הרמב״ם סובר שקדושת מקום המקדש עומדת גם בחורבנו, מפני שיסודה בשכינה. לפיכך מקריבים אף כשאין בית בנוי, כפי שממחיש חידוש העבודה על המזבח בספר עזרא.',
+    }),
+    commentary(metzudos, { en: 'Chaggai 2:3–4', he: 'חגי ב׳, ג׳–ד׳' }, {
+      en: 'Metzudas David explains that Chaggai calls both Temples “this House” because both stand on the same site. Chaggai acknowledges the disparity that troubled the elders and urges the people to keep building, since Hashem will bless them through this House as well.',
+      he: 'מצודת דוד מסביר שחגי קורא לשני הבתים ״הבית הזה״ מפני ששניהם עומדים באותו מקום. חגי מכיר בהבדל שהכאיב לזקנים ומעודד את העם להמשיך לבנות, כי ה׳ יברך אותם גם באמצעות הבית הזה.',
+    }),
+  ],
+  shimon_hatzaddik: [
+    commentary(rashi, { en: 'Yoma 39a · The strip of crimson wool', he: 'יומא ל״ט ע״א · לשון של זהורית' }, {
+      en: 'Rashi identifies the crimson strip in this passage as dyed wool tied to the head of the goat sent away on Yom Kippur. Its turning white signaled forgiveness, echoing Yeshayahu’s prophecy that sins like scarlet would become white as snow.',
+      he: 'רש״י מזהה את לשון הזהורית שבסוגיה עם צמר צבוע שנקשר בראש השעיר המשתלח ביום הכיפורים. הלבנתו סימנה מחילה, כדברי ישעיהו על חטאים כשנים שילבינו כשלג.',
+    }),
+    commentary(tosafos, { en: 'Shabbos 22b · And with it he concluded', he: 'שבת כ״ב ע״ב · ובה היה מסיים' }, {
+      en: 'Tosafos explains that the kohen first kindled the other lamps from the western lamp while its old wick still burned. He then tended the western lamp and rekindled it from the others, so the lighting began and ended with that lamp.',
+      he: 'תוספות מסבירים שהכהן הדליק תחילה את שאר הנרות מן הנר המערבי בעוד פתילתו הישנה דולקת. אחר כך היטיב את הנר המערבי והדליקו מן האחרים, וכך ההדלקה נפתחה ונחתמה באותו נר.',
+    }),
+    commentary({ en: 'Maharsha', he: 'מהרש״א' }, { en: 'Chiddushei Aggados, Yoma 39a · Each kohen received an olive’s bulk', he: 'חידושי אגדות, יומא ל״ט ע״א · וכל כהן שמגיעו כזית' }, {
+      en: 'Maharsha distinguishes two blessings in the portions distributed in Shimon HaTzaddik’s time. There was enough for each kohen to receive an olive’s bulk, and that small portion itself could satisfy him or even leave him with some to spare.',
+      he: 'המהרש״א מבחין בשתי ברכות במנות שחולקו בימי שמעון הצדיק. היה די לתת לכל כהן כזית, ומנה קטנה זו עצמה יכלה להשביעו ואף להותיר.',
+    }),
+  ],
+  chanukah_menorah: [
+    commentary(rambam, { en: 'Mishneh Torah, Hilchos Megillah VeChanukah 3:1–3', he: 'משנה תורה, הלכות מגילה וחנוכה ג׳, א׳–ג׳' }, {
+      en: 'Rambam recounts the decrees against Torah observance, the Chashmonaim’s victory, and the finding of a single flask of pure oil. He records that the Sages established eight days of rejoicing and praise, with lights at the entrances of homes to make the miracle known.',
+      he: 'הרמב״ם מספר על הגזרות נגד קיום התורה, על ניצחון החשמונאים ועל מציאת פך אחד של שמן טהור. חכמים קבעו שמונה ימי שמחה והלל ובהם מדליקים בפתחי הבתים כדי להודיע את הנס.',
+    }),
+    commentary(tosafos, { en: 'Shabbos 21b · With the seal of the Kohen Gadol', he: 'שבת כ״א ע״ב · שהיה מונח בחותמו של כהן גדול' }, {
+      en: 'Tosafos asks how a seal alone could exclude impurity through moving the flask, if the decree treating gentiles as zavim already applied. On that assumption, the flask had to have been set in the ground in such a way that they could not have moved it.',
+      he: 'תוספות שואלים כיצד חותם לבדו יכול לשלול טומאת היסט, אם כבר חלה הגזרה לדון גויים כזבים. לפי הנחה זו הפך היה מונח בקרקע באופן שלא יכלו להסיטו.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 25, Chanukah, pp. 237–242', he: 'לקוטי שיחות חלק כ״ה, חנוכה, עמ׳ רל״ז–רמ״ב' }, {
+      en: 'The Rebbe explains why the Gemara centers the oil miracle while Al HaNissim recounts the military victory. The victory made it possible to rededicate the House, and the miracle of pure oil expresses the spiritual freedom at the heart of that victory.',
+      he: 'הרבי מסביר מדוע הגמרא מעמידה במרכז את נס השמן, ואילו על הנסים מספר על הניצחון במלחמה. הניצחון אפשר את חידוש העבודה במקדש, ונס השמן הטהור מבטא את החירות הרוחנית שעמדה במרכזו.',
+    }),
+  ],
+  nikanor_doors: [
+    commentary(rashi, { en: 'Yoma 38a · He embraced it', he: 'יומא ל״ח ע״א · כרכה' }, {
+      en: 'Rashi explains that Nikanor clung to the second door when the sailors were about to throw it overboard. His willingness to go into the sea with it gives the moment when the storm abated its force.',
+      he: 'רש״י מסביר שניקנור נאחז בדלת השנייה כשהמלחים ביקשו להשליכה לים. נכונותו לרדת עמה אל הים מעניקה משמעות לרגע שבו נח הים מזעפו.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 5:5', he: 'משנה תורה, הלכות בית הבחירה ה׳, ה׳' }, {
+      en: 'Rambam records that the eastern gate was called both the Upper Gate and the Gate of Nikanor. Its doors retained their gold-like bronze when the other gates were faced with gold.',
+      he: 'הרמב״ם כותב שהשער המזרחי נקרא גם השער העליון וגם שער ניקנור. דלתותיו נותרו מנחושת הדומה לזהב, בעוד שאר השערים חופו בזהב.',
+    }),
+    commentary(bartenura, { en: 'Yoma 3:10 · Miracles befell his doors', he: 'יומא ג׳, י׳ · נעשו נסים לדלתותיו' }, {
+      en: 'Bartenura explains the Mishnah’s reference to miracles by retelling the voyage from Alexandria. When the ship reached the port of Akko, the door that had been thrown overboard emerged from beneath the side of the ship.',
+      he: 'רבי עובדיה מברטנורא מפרש את רמז המשנה לנסים באמצעות סיפור ההפלגה מאלכסנדריה. כשהגיעה הספינה לנמל עכו, בצבצה הדלת שהושלכה לים מתחת לדופן הספינה.',
+    }),
+  ],
+  sanhedrin_gazis: [
+    commentary(rambam, { en: 'Mishneh Torah, Hilchos Mamrim 1:1, 1:4', he: 'משנה תורה, הלכות ממרים א׳, א׳, ד׳' }, {
+      en: 'Rambam traces a difficult question from the local court to the courts at the Temple Mount and the Azarah, and finally to the Great Court in Lishkas HaGazis. If the judges there had no received ruling, they deliberated and decided by a majority.',
+      he: 'הרמב״ם מתאר כיצד שאלה שלא הוכרעה עוברת מבית הדין המקומי לבתי הדין שבהר הבית ובעזרה, ולבסוף לבית הדין הגדול שבלשכת הגזית. בהיעדר הלכה מקובלת נשאו הדיינים ונתנו והכריעו על פי הרוב.',
+    }),
+    commentary(rashi, { en: 'Yoma 25a · Half in sacred space and half in ordinary space', he: 'יומא כ״ה ע״א · חציה בקודש וחציה בחול' }, {
+      en: 'Rashi explains why the chamber contained both sacred and ordinary space. The lottery for the Temple service belonged in the sacred part, and the elders could sit in the ordinary part because sitting in the Azarah is reserved for kings of the House of David.',
+      he: 'רש״י מסביר מדוע היה ללשכה חלק מקודש וחלק של חול. הפיס לעבודת המקדש נערך בקודש, והזקנים יכלו לשבת בחול מפני שהישיבה בעזרה מותרת למלכי בית דוד בלבד.',
+    }),
+    commentary(ramban, { en: 'Devarim 17:11', he: 'דברים י״ז, י״א' }, {
+      en: 'Ramban explains that differences of interpretation could otherwise turn one Torah into many. The Torah makes the ruling of the Great Court at the chosen place binding so that Israel can follow one law.',
+      he: 'הרמב״ן מסביר שריבוי הדעות בפירוש עלול לעשות את התורה לכמה תורות. התורה חייבה לשמוע להכרעת בית הדין הגדול שבמקום הנבחר כדי שתהיה לישראל תורה אחת.',
+    }),
+  ],
+  parah_adumah: [
+    commentary(rashi, { en: 'Bamidbar 19:4 · Toward the front of the Ohel Moed', he: 'במדבר י״ט, ד׳ · אל נכח פני אהל מועד' }, {
+      en: 'Rashi explains that the kohen stood to the east of Yerushalayim and looked toward the entrance of the Heichal when sprinkling the blood. The rite took place outside the Temple, while its orientation still joined it to the Sanctuary.',
+      he: 'רש״י מסביר שהכהן עמד ממזרח לירושלים והביט אל פתח ההיכל בשעת הזאת הדם. המעשה נערך מחוץ למקדש, אך כיוון ההזאה קישר אותו אל ההיכל.',
+    }),
+    commentary({ en: 'Ohr HaChaim', he: 'אור החיים' }, { en: 'Bamidbar 19:2 · This is the statute of the Torah', he: 'במדבר י״ט, ב׳ · זאת חקת התורה' }, {
+      en: 'Ohr HaChaim connects the laws of corpse impurity and its purification to Israel’s receiving the Torah. In his reading, the spiritual distinction conferred at Sinai is the reason this decree is called the statute of the Torah.',
+      he: 'אור החיים קושר את דיני טומאת המת וטהרתה לקבלת התורה בידי ישראל. לפי פירושו, המעלה הרוחנית שניתנה לישראל בסיני היא הטעם לכינוי ״חקת התורה״.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 4, Chukas', he: 'לקוטי שיחות חלק ד׳, חוקת' }, {
+      en: 'The Rebbe reads the red heifer as a model for all mitzvos because it reveals the Divine will that underlies even those commandments whose reasons we grasp. Its ash can restore purity after contact with death, a possibility the Midrash says left Moshe astonished.',
+      he: 'הרבי רואה בפרה האדומה דוגמה לכל המצוות, שכן היא מגלה את הרצון האלוהי שביסודן גם כשיש להן טעם מובן. אפרה מחזיר את הטהרה לאחר מגע במת, אפשרות שעליה תמה משה לפי המדרש.',
+    }),
+  ],
+  hakhel_king: [
+    commentary(rashi, { en: 'Devarim 31:12 · And the children', he: 'דברים ל״א, י״ב · והטף' }, {
+      en: 'Rashi distinguishes the aims of attendance: the men come to learn and the women to hear. The small children are also brought, and bringing them is itself a merit for those who do so.',
+      he: 'רש״י מבחין בין מטרות הבאים: האנשים באים ללמוד והנשים לשמוע. גם הילדים הקטנים מובאים, ועצם הבאתם מזכה את מי שמביא אותם בשכר.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Hilchos Chagigah 3:4–6', he: 'משנה תורה, הלכות חגיגה ג׳, ד׳–ו׳' }, {
+      en: 'Rambam says those at Hakhel should listen with the awe of the day the Torah was given at Sinai, even if they already know what is read. The king acts as a messenger making Hashem’s words heard throughout the assembly.',
+      he: 'הרמב״ם אומר שהבאים להקהל צריכים להקשיב ביראה כביום שניתנה התורה בסיני, גם אם הם כבר יודעים את הנקרא. המלך הוא שליח להשמיע את דברי ה׳ לכל הקהל.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 34, Vayelech I', he: 'לקוטי שיחות חלק ל״ד, וילך א׳' }, {
+      en: 'The Rebbe explains why the king leads Hakhel: his leadership reaches the whole people, as does the mitzvah itself. The gathering is intended to deepen reverence for Hashem and shape the observance of every mitzvah in the years that follow.',
+      he: 'הרבי מבאר מדוע המלך עומד בראש מעמד הקהל: הנהגתו מקיפה את העם כולו, כשם שהמצווה עצמה מקיפה את כולו. המעמד נועד להעמיק את יראת ה׳ ולהשפיע על קיום כל המצוות גם בשנים שלאחריו.',
+    }),
+  ],
+  agrippas_bikkurim: [
+    commentary(rambam, { en: 'Mishneh Torah, Hilchos Bikkurim 3:12', he: 'משנה תורה, הלכות ביכורים ג׳, י״ב' }, {
+      en: 'Rambam permits someone else to carry the basket on the journey to Yerushalayim. Once the bearer reaches the Temple Mount, even a great king of Israel must shoulder his own basket and carry it into the Azarah.',
+      he: 'הרמב״ם מתיר למסור לאחר את נשיאת הטנא בדרך לירושלים. משעה שהמביא מגיע להר הבית, אפילו מלך גדול שבישראל נוטל בעצמו את הטנא על כתפו ונושאו לעזרה.',
+    }),
+    commentary(rashi, { en: 'Devarim 26:3 · And you shall say to him', he: 'דברים כ״ו, ג׳ · ואמרת אליו' }, {
+      en: 'Rashi explains that the spoken declaration keeps the bearer from taking Hashem’s goodness for granted. The farmer acknowledges in words the gift that the basket of first fruits represents.',
+      he: 'רש״י מסביר שהאמירה באה להראות שהמביא אינו כפוי טובה. החקלאי מודה בפיו על המתנה שמייצג טנא הביכורים שבידו.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 2, Ki Savo', he: 'לקוטי שיחות חלק ב׳, כי תבוא' }, {
+      en: 'The Rebbe examines the gratitude of a farmer who has labored over a crop and gives its best first fruits to the kohanim. The gift acknowledges that even the yield produced through human effort comes from Hashem.',
+      he: 'הרבי עומד על הכרת הטוב של חקלאי שעמל על יבולו ונותן לכהנים את ראשית פירותיו המובחרים. בנתינה זו הוא מודה שגם היבול שהושג בעמל ידיו מקורו בברכת ה׳.',
+    }),
+  ],
+  esrog_nisuch: [
+    commentary(rambam, { en: 'Mishneh Torah, Hilchos Temidin UMusafin 10:6–8', he: 'משנה תורה, הלכות תמידין ומוספין י׳, ו׳–ח׳' }, {
+      en: 'Rambam places the libation at the southwest corner, where it flowed down to the shittin. After a kohen poured the water on his feet and was pelted with esrogim, the kohen performing the rite was told to raise his hand so the pouring could be seen.',
+      he: 'הרמב״ם קובע את מקום הניסוך בקרן הדרומית מערבית, שממנה ירדו המים לשיתין. לאחר שכהן ניסך על רגליו והעם רגמו באתרוגים, הורו למנסך להגביה את ידו כדי שפעולתו תיראה.',
+    }),
+    commentary(rashi, { en: 'Sukkah 48b · One wide and one narrow', he: 'סוכה מ״ח ע״ב · אחד מעובה ואחד דק' }, {
+      en: 'Rashi reads the Mishnah’s description of the two spouts as a difference in the size of their openings. The wine needed the wider opening so that it would finish draining at the same time as the water.',
+      he: 'רש״י מפרש את תיאור שני החוטמים במשנה כהבדל בגודל נקביהם. ליין נדרש נקב רחב יותר כדי שיסיים לרדת באותו זמן שבו מסתיים ניסוך המים.',
+    }),
+    commentary(bartenura, { en: 'Sukkah 4:9 · The Water Gate', he: 'סוכה ד׳, ט׳ · שער המים' }, {
+      en: 'Bartenura explains that the Water Gate took its name from the flask brought through it for the Sukkos libation. He connects the trumpet blasts at the gate with Yeshayahu’s image of drawing water in joy.',
+      he: 'רבי עובדיה מברטנורא מסביר ששער המים נקרא על שם צלוחית המים שהכניסו דרכו לניסוך בחג הסוכות. הוא מקשר את התקיעות בשער לדברי ישעיהו על שאיבת מים בששון.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 2, Sukkos', he: 'לקוטי שיחות חלק ב׳, סוכות' }, {
+      en: 'The Rebbe reads the wine and water poured at the altar as two ways of serving Hashem. Wine represents the satisfaction of understanding a mitzvah, while water represents accepting Hashem’s will with a commitment that holds even when understanding falls short.',
+      he: 'הרבי מפרש את היין והמים שנוסכו על המזבח כשתי דרכים בעבודת ה׳. היין מסמל את העונג שבהבנת המצווה, והמים מסמלים קבלת עול הנשארת איתנה גם במקום שבו ההבנה מוגבלת.',
+    }),
+  ],
+  rabban_gamliel_shohevah: [
+    commentary(rambam, { en: 'Mishneh Torah, Hilchos Lulav 8:12–15', he: 'משנה תורה, הלכות לולב ח׳, י״ב–ט״ו' }, {
+      en: 'Rambam describes the scholars, elders, and people of exemplary deeds dancing and making music before the assembled people. He calls the joy of fulfilling a mitzvah and loving its Giver a great mode of Divine service.',
+      he: 'הרמב״ם מתאר את החכמים, הזקנים ואנשי המעשה רוקדים ומנגנים לעיני העם הנאסף. הוא רואה בשמחת המצווה ובאהבת המצווה עליה עבודה גדולה לה׳.',
+    }),
+    commentary(rashi, { en: 'Sukkah 53a · If I am here, all are here', he: 'סוכה נ״ג ע״א · אם אני כאן הכל כאן' }, {
+      en: 'Rashi reads Hillel’s words at the same celebration as spoken in Hashem’s name. The Temple draws everyone while the Shechinah rests there, so the joy also carries a charge to live in a way worthy of that presence.',
+      he: 'רש״י מפרש שהלל אמר את דבריו באותה שמחה בשם הקב״ה. השראת השכינה במקדש מביאה אליו את הכול, והשמחה כרוכה אפוא באחריות שלא לגרום לסילוקה.',
+    }),
+    commentary(tosafos, { en: 'Sukkah 53a · If I am here, all are here', he: 'סוכה נ״ג ע״א · אם אני כאן הכל כאן' }, {
+      en: 'Tosafos cites the Yerushalmi’s reading that Hillel spoke on behalf of Israel. The praise of Israel at the celebration is especially dear to Hashem, even amid the praise of the heavenly hosts.',
+      he: 'תוספות מביאים מן הירושלמי פירוש שלפיו הלל דיבר כנציגם של ישראל. קילוסם של ישראל בשמחה זו חביב במיוחד לפני הקב״ה, גם לצד קילוס צבאות השמים.',
+    }),
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 38, Nasso I', he: 'לקוטי שיחות חלק ל״ח, נשא א׳' }, {
+      en: 'The Rebbe links the extraordinary joy of the water drawing to a rite handed down to Moshe at Sinai whose command is implicit in the Written Torah. He uses the celebration to show how joy can grow when devotion comes from within the person performing the mitzvah.',
+      he: 'הרבי קושר את השמחה הגדולה בשאיבת המים להלכה למשה מסיני שאינה מפורשת בתורה שבכתב. המעמד מדגים כיצד השמחה גדלה כשההתמסרות למצווה נובעת מפנימיותו של האדם המקיים אותה.',
+    }),
+  ],
+  rabbi_akiva_promise: [
+    commentary(rebbe, { en: 'Likkutei Sichos, Vol. 19, Shabbos Nachamu · Vol. 9, Va’eschanan III', he: 'לקוטי שיחות חלק י״ט, שבת נחמו · חלק ט׳, ואתחנן ג׳' }, {
+      en: 'The Rebbe explains why Rabbi Akiva laughed when he saw the fox itself. In the depth of the Churban he recognized the beginning of the ascent to redemption and the enduring Third Temple. The Sages found comfort both in the future rebuilding and in what the destruction itself was already bringing about.',
+      he: 'הרבי מסביר מדוע רבי עקיבא צחק דווקא כשראה את השועל. בעומק החורבן הוא הכיר את ראשית העלייה אל הגאולה ואל הבית השלישי הנצחי. החכמים התנחמו הן בבניין העתיד והן במה שהחורבן עצמו כבר החל לפעול.',
+    }),
+    commentary({ en: 'Maharsha', he: 'מהרש״א' }, { en: 'Chiddushei Aggados, Makkos 24b', he: 'חידושי אגדות, מכות כ״ד ע״ב' }, {
+      en: 'Maharsha points out that Rabbi Akiva too rent his garments in mourning. The fox testified that Zion had become like a plowed, unsown field. That very desolation was evidence for the prophecy paired with Uriah’s, in which Jerusalem would again be inhabited by its people.',
+      he: 'המהרש״א מציין שגם רבי עקיבא קרע את בגדיו לאות אבל. השועל העיד שציון נעשתה כשדה חרוש שאינו זרוע, ושממה זו עצמה העידה על הנבואה שנקשרה לנבואת אוריה, שלפיה עתידים ישראל לשוב ולשבת בירושלים.',
+    }),
+    commentary({ en: 'Ben Yehoyada', he: 'בן יהוידע' }, { en: 'Makkos 24b · Akiva, you have comforted us', he: 'מכות כ״ד ע״ב · עקיבא נחמתנו' }, {
+      en: 'Ben Yehoyada reads the desolation as atonement for the land itself after bloodshed, preparing it for the future revival he sees in Zechariah’s prophecy. That explanation also let the Sages take comfort in retrospect from the earlier encounter at Rome, giving meaning to their doubled reply.',
+      he: 'בן יהוידע מפרש ששממת הארץ כיפרה על הארץ עצמה בעקבות שפיכות הדמים והכינה אותה לתחיית המתים שהוא מוצא בנבואת זכריה. הסבר זה ניחם את החכמים למפרע גם על המעשה הקודם ברומי, ומכאן כפל תשובתם.',
+    }),
+    commentary({ en: 'Sfas Emes', he: 'שפת אמת' }, { en: 'Devarim, 5657 · Yerushalayim remembered', he: 'דברים, תרנ״ז · זכרה ירושלים' }, {
+      en: 'Reading Eichah, the Sfas Emes explains that the gifts Hashem gave Israel are engraved in their souls and survive exile even when their fullness is hidden. This teaching gives a way to reflect on Rabbi Akiva’s ability to discern a future for Jerusalem amid the ruins.',
+      he: 'השפת אמת מפרש באיכה שמתנות ה׳ לישראל חקוקות בנפשותיהם ונשארות בגלות גם כשאינן מתגלות בשלמותן. דבריו מאירים את יכולתו של רבי עקיבא לראות עתיד לירושלים מתוך חורבותיה.',
+    }),
+  ],
+  shechinah_return: [
+    commentary(malbim, { en: 'Yechezkel 43:3', he: 'יחזקאל מ״ג, ג׳' }, {
+      en: 'Malbim distinguishes three visions of the Divine chariot, associated with destruction, Divine accompaniment in exile, and the return to Zion. The last reveals the way Hashem will dwell in the Third Temple forever.',
+      he: 'המלבי״ם מבחין בשלושה מראות של המרכבה הקשורים לחורבן, לליווי ישראל בגלות ולשיבה לציון. המראה האחרון מגלה את אופן השראת השכינה בבית השלישי לעולם.',
+    }),
+    commentary(metzudos, { en: 'Yechezkel 43:2, 43:4–5', he: 'יחזקאל מ״ג, ב׳, ד׳–ה׳' }, {
+      en: 'Metzudas David explains that the prophet compares the sound of the Shechinah with rushing water to describe it in terms familiar to the ear. He identifies the entry in the vision as the eastern gate of Har HaBayis, from which the Divine glory proceeds into the Heichal.',
+      he: 'מצודת דוד מסביר שהנביא מדמה את קול השכינה לקול מים כדי לתארו בלשון המוכרת לאוזן. הוא מזהה את פתח הכניסה בחזון עם שער המזרח של הר הבית, שממנו בא כבוד ה׳ אל ההיכל.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 1:4', he: 'משנה תורה, הלכות בית הבחירה א׳, ד׳' }, {
+      en: 'Rambam associates Yechezkel’s plan with the future Temple and notes that its details are not fully explained in the prophecy. The builders of the Second Temple followed Shlomo’s plan while incorporating features that were clear to them from Yechezkel.',
+      he: 'הרמב״ם מייחס את תבנית יחזקאל למקדש העתיד ומציין שפרטיה אינם מפורשים לגמרי בנבואה. בוני הבית השני בנו כבניין שלמה ושילבו בו פרטים שנתבארו להם מתוך דברי יחזקאל.',
+    }),
+  ],
+};

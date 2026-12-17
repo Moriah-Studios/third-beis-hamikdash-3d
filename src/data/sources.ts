@@ -1487,6 +1487,8 @@ const mTamid = sefer('Mishnah Tamid', 'משנה תמיד')
 const mYoma = sefer('Mishnah Yoma', 'משנה יומא')
 const mShekalim = sefer('Mishnah Shekalim', 'משנה שקלים')
 const mMenachos = sefer('Mishnah Menachos', 'משנה מנחות')
+const vayikra = sefer('Vayikra', 'ויקרא')
+const mKeilim = sefer('Mishnah Keilim', 'משנה כלים')
 const gYoma = sefer('Bavli Yoma', 'בבלי יומא')
 const gMenachos = sefer('Bavli Menachos', 'בבלי מנחות')
 const gZevachim = sefer('Bavli Zevachim', 'בבלי זבחים')
@@ -1526,6 +1528,33 @@ const inBoth = ({ id, era, category, title, dimension, summary, passages, detail
 })
 
 const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
+  // The one Yisrael who stands in Beis HaMitbachayim with his lamb.
+  {
+    id: 'semichah_yisrael', category: 'avodah',
+    title: ['Semichah · Israelite Entering for His Offering', 'סמיכה · כניסת ישראל לעזרת כהנים לצורך קרבנו'],
+    summary: [
+      'Ezras Kohanim is closed to a Yisrael except at the moment his offering needs him: for Semichah, for Shechitah and for Tenufah. He leans both hands on the head of his animal, and the slaughter follows at once. Then he goes out to Ezras Yisrael. Only Kohanim stay in Beis HaMitbachayim.',
+      'עזרת כהנים סגורה לפני ישראל, אלא בשעת צורכיהם: לסמיכה, לשחיטה ולתנופה. הבעלים סומך שתי ידיו על ראש קרבנו, והשחיטה באה מיד אחר הסמיכה. אחר כך הוא יוצא לעזרת ישראל. בבית המטבחיים נשארים הכהנים בלבד.',
+    ],
+    passages: [
+      vayikra('1:4', 'The owner leans his hand on the head of the Olah, and it is accepted for him as an atonement.',
+        'וסמך ידו על ראש העולה, ונרצה לו לכפר עליו.'),
+      mKeilim('1:8', 'Ezras Kohanim is holier than Ezras Yisrael, because Israelites do not enter it except when they need to: for Semichah, for Shechitah and for Tenufah.',
+        'עזרת כהנים מקודשת מעזרת ישראל, שאין ישראל נכנסין לשם אלא בשעת צורכיהן לסמיכה, לשחיטה ולתנופה.'),
+      habechirah('7:19', 'Gives the same law: a Yisrael may enter Ezras Kohanim only when his offering requires it.',
+        'ישראל אינו נכנס לעזרת כהנים אלא בשעת צורך קרבנו.'),
+      gMenachos('93a', 'The slaughter follows the Semichah at once, without delay.',
+        'שחיטה באה תכף לסמיכה.'),
+      mMenachos('5:6', 'The owner joins in the waving of the Tenufah.', 'הבעלים משתתף בתנופה.'),
+    ],
+    reconciliation: [
+      'The model shows one owner at the moment of Semichah, with a Kohen standing ready with a Mizrak. The others who bring offerings wait in Ezras Yisrael and are not drawn. His dress, his stance and the lamb are artistic.',
+      'הדגם מציג בעלים אחד ברגע הסמיכה, וכהן עומד מוכן עם מזרק. שאר המביאים קרבנות ממתינים בעזרת ישראל ואינם מוצגים. לבושו, עמידתו והכבש משוערים.',
+    ],
+    certainty: ['explicit', 'The Mishnah and the Rambam say when a Yisrael may enter Ezras Kohanim. His dress and posture are the artist’s.',
+      'במשנה וברמב״ם מפורש מתי ישראל נכנס לעזרת כהנים. לבושו ועמידתו הם מעשה האמן.'],
+    focusAmos: view([19, 23, -18], [0, 5, -29], 61),
+  },
   // The altar and its ramps. They stand in the plan of the Third House and in both models of the Second.
   {
     id: 'keveshim_ktanim', category: 'vessels',

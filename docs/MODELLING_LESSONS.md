@@ -76,6 +76,11 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
   - Whenever stages are added, split, or reordered in `src/data/sequences.ts`, audit every numeric stage index in `src/data/playthroughs.ts`, `src/data/stories.ts`, and `src/data/liveSchedule.ts`.
 - **Forbidden Citations & Non-Masoretic Variants:**
   - Always cite primary Hebrew/Rabbinic texts directly (Tanach, Mishnah, Bavli, Yerushalmi, Rambam, Rashi, Tosafos, Radak, Metzudos) and keep the Masoretic 12-step Ulam (*Middos* 3:6) — never link third-party web aggregators or non-Masoretic Greek-translation 10-step variants anywhere in `src/` or `docs/` (enforced automatically by `npm test`).
+- **Zero Avodah Zarah / Non-Torah Iconography in Textures, Reliefs & Tapestries:**
+  - Generated or hand-painted art (`public/textures/paroches-tapestry-v2.webp`, `yerios-tapestry-v2.webp`, `gold-cheruvim-relief-v2.webp`, and the procedural fallbacks in `src/materials/textures.ts`) must never borrow Christian, Byzantine, Renaissance, Assyrian, or pagan imagery: no church angels, praying/folded hands, halos, four-winged seraphs, or Mesopotamian bearded genies. Reject any generated image that shows them, even if it looks "ancient".
+  - Draw only what primary sources describe. *Paroches* & *Yerios*: *Shemos* 26:1/31, *Rashi* and *Yoma* 71b–72b — four yarns (*Techeiles*, *Argaman*, *Tola'as Shani*, *Shesh*), **no gold thread**, lion & eagle. The procedural *Paroches* fallback is pure geometric brocade (medallions, rosettes, pomegranates) with no figures, so nothing unsourced shows before the WebP loads.
+  - *Yechezkel* 41:18–19 wall relief: palms (*timoros*), *p'turi tzitzim* (blossoms), and a *keruv* with a clean-shaven *ravyah* (child's) face towards one palm and a young-lion face towards the other (*Sukkah* 5b), with exactly two outstretched wings (`drawKeruv` has no folded lower wing pair).
+  - Tile prep: a vertically tiling relief must contain a whole number of repeats (one blossom band per period). Crop right above the final duplicate band before resizing, and preview a 2×2 tile before installing.
 
 ---
 

@@ -8,7 +8,7 @@ import { HERODIAN_AMOS } from '../data/herodianMount';
 import type { BilingualText } from '../data/playthroughs';
 import { terrainHeightAt } from '../engine/scene';
 import {
-  buildDetailedHuman, getSharedHumanAssetBank, MODERN_STYLES, type DetailedDress, type DetailedHumanRig,
+  applyProstrationPose, buildDetailedHuman, getSharedHumanAssetBank, MODERN_STYLES, type DetailedDress, type DetailedHumanRig,
 } from './humanFigures';
 
 type Role = 'pilgrim_herodian' | 'tanna_sage' | 'kohen_white' | 'levi_choir' | 'king_agrippas';
@@ -1300,14 +1300,8 @@ function shechinahEnters(stage: Staging): void {
     { en: 'Yechezkel', he: 'יחזקאל' });
   stage.animate((_, time) => {
     const fall = ease((time - 2.6) / 1.8);
-    // Torso and knees settle toward the paving as the Prophet bows.
-    prophet.torso.position.y = lerp(0.82, 0.40, fall);
-    prophet.torso.rotation.x = lerp(0, 1.25, fall);
-    prophet.head.rotation.x = -0.33 * fall;
-    prophet.leftLeg.rotation.x = -1.12 * fall;
-    prophet.rightLeg.rotation.x = -1.12 * fall;
-    prophet.leftArm.rotation.x = -1.18 * fall;
-    prophet.rightArm.rotation.x = -1.21 * fall;
+    // Yechezkel 43:3: he falls upon his face. The whole body stretches out on the paving, the forehead toward the stone.
+    applyProstrationPose(prophet, fall);
   });
   const heichal = HEICHAL.interior;
   shechinahCloud(stage, [

@@ -74,17 +74,41 @@ const POS_SCALE = 0.15; // Covers ±4915 m at 15 cm Int16 precision
 // Fetch & Image Utilities
 // ---------------------------------------------------------------------------
 
-async function fetchBuffer(url, retries = 3) {
+function tileUrl(value, provider) {
+  const url = new URL(value);
+  const allowed = provider === 'bing'
+    ? /^(?:[a-z0-9-]+\.)+(?:virtualearth\.net|bing\.com)$/.test(url.hostname)
+    : provider === 'openfreemap' && url.hostname === 'tiles.openfreemap.org';
+  if (!allowed || url.protocol !== 'https:' || url.port || url.username || url.password || url.hash) {
+    throw new Error('Invalid ' + provider + ' tile URL');
+  }
+  return url;
+}
+
+async function fetchBuffer(value, provider, maxBytes, retries = 3) {
+  const url = tileUrl(value, provider);
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetch(url, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(30_000),
         headers: {
           'User-Agent': 'ThirdBeisHaMikdash3D-AssetBuilder/1.0 (https://mikdash.farbreng.org)',
         },
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-      return Buffer.from(await res.arrayBuffer());
+      if (!res.ok || Number(res.headers.get('content-length')) > maxBytes) {
+        await res.body?.cancel();
+        throw new Error('Unexpected tile response status or size for ' + url);
+      }
+      const chunks = [];
+      let bytes = 0;
+      for await (const chunk of res.body) {
+        bytes += chunk.byteLength;
+        if (bytes > maxBytes) throw new Error('Tile response too large for ' + url);
+        chunks.push(chunk);
+      }
+      return Buffer.concat(chunks, bytes);
     } catch (err) {
       lastErr = err;
       if (attempt < retries) await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
@@ -275,7 +299,7 @@ async function buildAerialOrthophoto({
     const q = tileToQuadKey(job.tx, job.ty, zoom);
     const s = (job.tx + job.ty) & 3;
     const url = `https://ecn.t${s}.tiles.virtualearth.net/tiles/a${q}.jpeg?g=14800`;
-    const buf = await fetchBuffer(url, 3);
+    const buf = await fetchBuffer(url, 'bing', 2 * 1024 * 1024);
     if (buf.length < 256 || buf[0] !== 0xff || buf[1] !== 0xd8) {
       throw new Error(`Invalid JPEG tile received at z=${zoom} (${job.tx},${job.ty}): bytes=${buf.length}`);
     }
@@ -850,9 +874,13 @@ async function main() {
     console.log(`  Wrote ${path.relative(ROOT, wideOutPath)} (${(fs.statSync(wideOutPath).size / 1024).toFixed(1)} KB)`);
 
     console.log('3/4 Fetching OpenFreeMap Z14 building vector tiles...');
-    const tileJson = await (await fetch('https://tiles.openfreemap.org/planet')).json();
+    const metadata = await fetchBuffer('https://tiles.openfreemap.org/planet', 'openfreemap', 1024 * 1024);
+    const tileJson = JSON.parse(metadata.toString('utf8'));
     const pbfTemplate = tileJson.tiles?.[0];
-    if (!pbfTemplate) throw new Error('OpenFreeMap TileJSON missing tile URL template');
+    if (typeof pbfTemplate !== 'string' || !pbfTemplate.endsWith('/{z}/{x}/{y}.pbf')) {
+      throw new Error('Invalid OpenFreeMap TileJSON template');
+    }
+    tileUrl(pbfTemplate, 'openfreemap');
 
     const tileCoords = [];
     for (let y = 6664; y <= 6666; y++) {
@@ -867,7 +895,7 @@ async function main() {
         .replace('{z}', String(z))
         .replace('{x}', String(x))
         .replace('{y}', String(y));
-      const pbf = await fetchBuffer(url, 3);
+      const pbf = await fetchBuffer(url, 'openfreemap', 8 * 1024 * 1024);
       const features = decodeMvtBuildingFeatures(pbf);
       rawFeatures.push({ z, x, y, features });
     });

@@ -70,6 +70,10 @@ export interface DetailedHumanRig {
 type RGB = readonly [number, number, number];
 const TAU = Math.PI * 2;
 const TORSO_PIVOT_Y = 0.82; // Matches existing walk/idle animation pivot in playthroughWorld & storyStage
+/** Height of the hip joints above the soles of a standing figure. Walk and idle poses keep the legs here. */
+export const HIP_PIVOT_Y = TORSO_PIVOT_Y;
+/** Bells plus pomegranates on the Me'il hem: 36 of each, alternating. */
+const ME_IL_HEM_COUNT = 72;
 const SEATED_TORSO_Y = 0.54; // Seated hip/torso pivot above plinth so shoulders & elbows match Shiloh throne
 const SHOULDER_X = MAN.shoulder[0]; // 0.158 m
 const SHOULDER_Y = MAN.shoulder[1] - TORSO_PIVOT_Y; // 0.542 m above torso pivot
@@ -714,11 +718,13 @@ function buildSeatedMeilApronGeo(): { clothGeo: THREE.BufferGeometry; goldGeo: T
 
   const pomSculpt = new Sculpt();
   const bellSculpt = new Sculpt();
-  for (let i = 0; i < 28; i++) {
-    const theta = THREE.MathUtils.lerp(-THETA_MAX * 0.96, THETA_MAX * 0.96, i / 27);
+  // The front 54% of the hem is in view: that share of 36 bells and 36 pomegranates, in step with the standing Me'il.
+  const hemCount = 2 * Math.round((ME_IL_HEM_COUNT * (THETA_MAX * 0.96) / Math.PI) / 2);
+  for (let i = 0; i < hemCount; i++) {
+    const theta = THREE.MathUtils.lerp(-THETA_MAX * 0.96, THETA_MAX * 0.96, i / (hemCount - 1));
     const pt = seatedSurfacePoint(U_END, theta, 0.022);
     const zPos = Math.max(0.470, pt.z);
-    const m = place(pt.x, pt.y - 0.012, zPos, 0.013, 0.018, 0.013);
+    const m = place(pt.x, pt.y - 0.012, zPos, 0.0092, 0.0135, 0.0092);
     if (i % 2 === 0) bellSculpt.blob(m, 6, GOLD_RGB);
     else pomSculpt.blob(m, 6, [TOLAAS, ARGAMAN, TECHEILES][Math.floor(i / 2) % 3]!);
   }
@@ -1184,13 +1190,14 @@ function buildDressSet(
         ),
       );
       if (!seated) {
-        // 28 alternating golden bells & woven crimson/tekheles/argaman pomegranates along the Me'il hem
+        // 36 golden bells alternating with 36 woven pomegranates (72 in all) along the Me'il hem
+        // (Rambam, Hilchos Klei HaMikdash 9:4; Zevachim 88b)
         const pomSculpt = new Sculpt();
         const bellSculpt = new Sculpt();
-        for (let i = 0; i < 28; i++) {
-          const a = (i / 28) * TAU;
+        for (let i = 0; i < ME_IL_HEM_COUNT; i++) {
+          const a = (i / ME_IL_HEM_COUNT) * TAU;
           const z = Math.cos(a);
-          const m = place(Math.sin(a) * 0.224, 0.396, z * (z > 0 ? 0.168 : 0.178), 0.013, 0.018, 0.013);
+          const m = place(Math.sin(a) * 0.224, 0.396, z * (z > 0 ? 0.168 : 0.178), 0.0092, 0.0135, 0.0092);
           if (i % 2 === 0) bellSculpt.blob(m, 6, GOLD_RGB);
           else pomSculpt.blob(m, 6, [TOLAAS, ARGAMAN, TECHEILES][Math.floor(i / 2) % 3]!);
         }
@@ -1561,6 +1568,39 @@ function buildDressSet(
 }
 
 /** Build a museum-grade anatomical, gravity-draped 3D human figure sharing cached skinned geometries (1–2 draw calls). */
+/**
+ * Hishtachavayah: falling on the face with the arms and legs stretched out (II Divrei HaYamim 7:3; Yechezkel 43:3).
+ * `amount` 0 is the neutral standing pose, 1 is lying face down. The end pose was measured on the rig (standing
+ * figures only): chest, forehead, hands and toes end 0.00 to 0.05 m above the floor, the head leans toward the
+ * pavement and never back, and nothing sinks below the floor. The caller must reset the pose each frame, because
+ * this also moves the leg joints down to the hips' new height.
+ */
+export function applyProstrationPose(
+  rig: Pick<DetailedHumanRig, 'torso' | 'head' | 'leftArm' | 'rightArm' | 'leftForearm' | 'rightForearm' | 'leftLeg' | 'rightLeg'>,
+  amount: number,
+): void {
+  const k = THREE.MathUtils.clamp(amount, 0, 1);
+  const mix = THREE.MathUtils.lerp;
+  // While falling, the hips stay high enough that the hem of the robe and the feet never dip into the floor.
+  const fall = k * Math.PI / 2;
+  const lift = Math.cos(fall) + 0.12 * Math.sin(2 * fall);
+  rig.torso.position.y = 0.17 + (HIP_PIVOT_Y - 0.17) * lift;
+  rig.torso.rotation.x = fall;
+  rig.head.rotation.x = mix(0, 0.3, k);
+  // The arms reach forward past the head, a little apart, with the hands near the pavement.
+  rig.leftArm.rotation.x = mix(0, -3.04, k);
+  rig.rightArm.rotation.x = mix(0, -3.04, k);
+  rig.leftArm.rotation.z = mix(0, 0.14, k);
+  rig.rightArm.rotation.z = mix(0, -0.14, k);
+  rig.leftForearm.rotation.x = mix(-0.18, 0, k);
+  rig.rightForearm.rotation.x = mix(-0.18, 0, k);
+  // The legs stretch straight back at the height of the hips.
+  for (const leg of [rig.leftLeg, rig.rightLeg]) {
+    leg.position.y = 0.18 + (HIP_PIVOT_Y - 0.18) * lift;
+    leg.rotation.x = mix(0, 1.64, k);
+  }
+}
+
 export function buildDetailedHuman(
   bank: HumanAssetBank,
   dress: DetailedDress,

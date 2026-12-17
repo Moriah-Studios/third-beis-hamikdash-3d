@@ -1,0 +1,57 @@
+name: CI guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check commit identities
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+
+          base, head = os.environ["BASE"], os.environ["HEAD_SHA"]
+          revision = head if base == "0" * 40 else f"{base}..{head}"
+          commits = subprocess.check_output(["git", "rev-list", revision]).splitlines()
+          blocked = False
+          for sha in commits:
+              raw = subprocess.check_output(["git", "show", "-s", "--format=%ae%x00%ce%x00%B", sha])
+              author, committer, body = raw.decode(errors="replace").split("\0", 2)
+              identities = [("author", author), ("committer", committer)]
+              for line in body.splitlines():
+                  if re.match(r"^\s*co-authored-by\s*:", line, re.I):
+                      identities.extend(("co-author", addr) for addr in re.findall(r"[^\s<>@]+@[^\s<>@]+", line))
+              for role, email in identities:
+                  domain = email.strip().lower().rpartition("@")[2].rstrip(".")
+                  if (domain in {"gmail.com", "googlemail.com"} or "." not in domain
+                          or domain.endswith((".local", ".localhost", ".localdomain", ".lan", ".home", ".internal"))
+                          or re.fullmatch(r"\[?[\d.]+\]?", domain)):
+                      print(f"::error::{sha.decode()[:12]} has a private or local {role} address. Use GitHub noreply.")
+                      blocked = True
+          sys.exit(int(blocked))
+          PY
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Validate blueprint
+        run: |
+          node --input-type=module -e "import {validateBlueprint} from './src/data/dimensions.ts'; const issues=validateBlueprint(240); console.log(issues); process.exitCode=Number(issues.length>0)"

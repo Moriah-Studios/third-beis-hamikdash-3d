@@ -34,7 +34,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
 
@@ -537,10 +537,6 @@ async function loadPlaywright() {
     return await import('playwright');
   } catch (err) {
     if (err?.code !== 'ERR_MODULE_NOT_FOUND') throw err;
-    const miseFallback = '/home/ml/.local/share/mise/installs/npm-playwright/latest/node_modules/playwright/index.mjs';
-    if (fs.existsSync(miseFallback)) {
-      return await import(pathToFileURL(miseFallback).href);
-    }
     throw new Error(
       'Playwright not found. Install it with `npm install --no-save playwright && npx playwright install chromium` or run with `--data-only`.',
       { cause: err },
@@ -599,24 +595,37 @@ const MIME_TYPES = {
 };
 
 function startPreviewServer(port) {
-  const distDir = path.join(ROOT, 'dist');
+  const distDir = fs.realpathSync(path.resolve(ROOT, 'dist'));
+  const inside = (file) => {
+    const rel = path.relative(distDir, file);
+    return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+  };
   const server = http.createServer((req, res) => {
-    const cleanUrl = (req.url || '/').split('?')[0] || '/';
-    let filePath = path.join(distDir, cleanUrl === '/' ? 'index.html' : decodeURIComponent(cleanUrl));
-    if (!filePath.startsWith(distDir)) {
-      res.writeHead(403).end();
-      return;
+    let pathname;
+    try {
+      pathname = decodeURIComponent((req.url || '/').split('?')[0]);
+    } catch {
+      return res.writeHead(400).end();
     }
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
-      filePath = path.join(filePath, 'index.html');
+    if (!pathname.startsWith('/') || /[\\\x00-\x1f\x7f]/.test(pathname)) {
+      return res.writeHead(400).end();
     }
-    if (!fs.existsSync(filePath)) {
-      res.writeHead(404).end();
-      return;
+    let file = path.resolve(distDir, pathname.slice(1));
+    if (!inside(file)) return res.writeHead(403).end();
+    try {
+      file = fs.realpathSync(file);
+      if (!inside(file)) return res.writeHead(403).end();
+      if (fs.statSync(file).isDirectory()) {
+        file = fs.realpathSync(path.join(file, 'index.html'));
+        if (!inside(file)) return res.writeHead(403).end();
+      }
+      if (!fs.statSync(file).isFile()) return res.writeHead(404).end();
+    } catch {
+      return res.writeHead(404).end();
     }
-    const ext = path.extname(filePath).toLowerCase();
+    const ext = path.extname(file).toLowerCase();
     res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream' });
-    fs.createReadStream(filePath).pipe(res);
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
   });
   const ready = new Promise((resolve, reject) => {
     server.once('error', reject);

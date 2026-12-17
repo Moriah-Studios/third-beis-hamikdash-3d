@@ -1233,7 +1233,7 @@ class Person implements LivingActor {
     this.group.name = spec.name ?? `${role}: ${action}`;
     this.mover.name = 'man';
     this.group.add(this.mover);
-    const source = spec.source ?? ({ kohen: 'kohen_hedyot', levi: 'leviim_choir', israelite: undefined, kohen_gadol: 'kohen_gadol', kohen_gadol_lavan: 'kohen_gadol' } as const)[role];
+    const source = spec.source ?? ({ kohen: 'kohen_hedyot', levi: 'leviim_choir', israelite: 'semichah_yisrael', kohen_gadol: 'kohen_gadol', kohen_gadol_lavan: 'kohen_gadol' } as const)[role];
     if (source) tagSource(this.group, source);
 
     // What he holds.
@@ -2784,7 +2784,7 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
     { role: 'kohen', action: 'stand', prop: 'kuz', ...(tent ? standing(signals, 1.1, 1.97) : standing(signals, 2.6, 0.6, 0.3)), seed: 72, source: 'service_vessels_93' },
   ],
 
-  // The offerings of the people: Kohanim hand on the Mizrakim behind the table, and Israelites bring the flour of a Minchah and the loaves of a Todah. Menachos 5:6, 7:1.
+  // The offerings of the people: Kohanim hand on the Mizrakim behind the table. A Yisrael enters Ezras Kohanim only for his Semichah, Shechitah and Tenufah, so the one who leans on his lamb is drawn with the set. Every other actor here is a Kohen: the Minchah is brought near, and the loaves of a Todah are held and waved, by Kohanim. Keilim 1:8, Menachos 5:5-6.
   daily_midday_korbanos: (anchors) => {
     const { midday, tent } = anchors;
     const metal = ofTheAltar(anchors);
@@ -2792,9 +2792,9 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
     return [
       ...[-0.3, 1.7, 3.7].map((a, i): LivingActorSpec => ({ role: 'kohen', action: 'pass_bowl', index: i, count: 3, gap: 2 * AMAH, ...metal, ...standing(midday, a, -3.3), seed: 80 + i, source: 'beis_hamitbachayim' })),
       { role: 'kohen', action: 'slaughter_dash', path: walk([[-2.6, -3.6], [-1.2, -8.6]], 5.6), speed: 0.85, ...metal, seed: 85, source: 'beis_hamitbachayim' },
-      { role: 'israelite', action: 'offer_ketores', prop: 'mincha', path: walk([[1.5, 1.1], [2.4, 6.8]], 3), speed: 0.75, seed: 86 },
-      { role: 'israelite', action: 'stand', prop: 'loaves', ...standing(midday, tent ? 5.6 : 3.4, tent ? 2.6 : 3.2, -2.2), seed: 87 },
-      { role: 'kohen', action: 'wave_tenufah', prop: 'loaves', ...standing(midday, 3.5, 0.6, -0.6), seed: 88 },
+      { role: 'kohen', action: 'offer_ketores', prop: 'mincha', path: walk([[1.5, 1.1], [2.4, 6.8]], 3), speed: 0.75, seed: 86, source: 'service_vessels_93' },
+      { role: 'kohen', action: 'stand', prop: 'loaves', ...standing(midday, tent ? 5.6 : 3.4, tent ? 2.6 : 3.2, -2.2), seed: 87, source: 'beis_hamitbachayim' },
+      { role: 'kohen', action: 'wave_tenufah', prop: 'loaves', ...standing(midday, 3.5, 0.6, -0.6), seed: 88, source: 'beis_hamitbachayim' },
     ];
   },
 

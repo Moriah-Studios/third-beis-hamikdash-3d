@@ -903,12 +903,6 @@ function limbPair(
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-/** Hanging cloth: rounded pleats with narrow valleys, no two alike. 0 in a valley, 1 on a ridge. */
-function pleat(angle: number, count: number, seed: number, y: number): number {
-  const x = count * angle + seed + 1.1 * Math.sin(2 * angle + seed * 1.3) + 0.8 * Math.sin(3 * angle - seed * 2.1) + 0.7 * Math.sin(y * 7 + seed + angle);
-  return Math.sqrt(0.5 + 0.5 * Math.cos(x)) * (0.80 + 0.20 * Math.sin(5 * angle + seed * 3.7));
-}
-
 /** A young face (Sukkah 5b), with calm, lowered eyes. Built once and thinned for both `close` and `room`. */
 function faceGeometryPair(thinClose: Thinning, thinRoom: Thinning): [THREE.BufferGeometry, THREE.BufferGeometry] {
   // Rows crowd together where the eyes, the nose and the mouth are.
@@ -968,73 +962,6 @@ function faceGeometryPair(thinClose: Thinning, thinRoom: Thinning): [THREE.Buffe
   }, 'smooth', thinClose, thinRoom);
 }
 
-/** Locks of curly hair that start at the crown, frame the face and fall to the shoulders. Built once for close & room. */
-function hairGeometryPair(rand: () => number): [THREE.BufferGeometry[], THREE.BufferGeometry[]] {
-  const strands = 4;
-  const [capClose, capRoom] = modelledPair(40, 22, (a, v, out) => {
-    const e = (v - 0.5) * Math.PI;
-    // Set back at the front, so that the forehead stays clear.
-    const c = Math.cos(e) * (1 + 0.02 * Math.sin(a * 13 + e * 4));
-    out.set(Math.sin(a) * c * 0.0575, 0.006 + Math.sin(e) * 0.0745, -0.013 + Math.cos(a) * c * 0.0600);
-    return 0.35;
-  }, 'beaten', { cols: 2, rows: 2 });
-  const closeParts: THREE.BufferGeometry[] = [capClose];
-  const roomParts: THREE.BufferGeometry[] = [capRoom];
-  const lock = (turn: number, from: number, to: number, thick: number, lift: number) => {
-    const [phase, wave] = [rand() * tau, 0.75 + rand() * 0.5];
-    const hand = rand() < 0.5 ? 1 : -1;
-    const steps = 30;
-    const ahead = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < 1.1 ? 0.45 : 1;
-    const path = Array.from({ length: 14 }, (_, i) => {
-      const t = i / 13;
-      const e = from + (to - from) * t;
-      const swing = ahead * (0.06 + 0.17 * t) * Math.sin(t * 12 * wave + phase);
-      const a = turn + swing / Math.max(0.35, Math.cos(Math.min(e, 1.2)));
-      // Past the side of the head the hair hangs straight down.
-      const over = Math.max(0, -0.30 - e);
-      const reach = over ? Math.cos(0.30) * (1 - 0.16 * over) : Math.cos(e);
-      const y = over ? -Math.sin(0.30) - over * 1.02 : Math.sin(e);
-      const r = 1 + lift + 0.060 * Math.sin(t * 12 * wave + phase + 1.6);
-      // The end winds up into a curl.
-      const curl = ease(0.45, 1, t) * 0.0090;
-      const w = t * 20 * hand + phase;
-      return v3(
-        Math.sin(a) * reach * 0.0600 * r + Math.cos(a) * Math.cos(w) * curl,
-        0.006 + y * 0.0765 * r + Math.sin(w) * curl * 0.7,
-        -0.008 + Math.cos(a) * reach * 0.0640 * r - Math.sin(a) * Math.cos(w) * curl,
-      );
-    });
-    const facing = v3(Math.sin(turn) * 0.9, 0.45, Math.cos(turn) * 0.9).normalize();
-    const twist = hand * (7 + rand() * 4);
-    const [cGeo, rGeo] = limbPair(path, facing, steps, strands * 4, (t, a) => {
-      const strand = 1 + 0.24 * Math.cos(strands * a + twist * t + phase);
-      const r = thick * strand * Math.sqrt(clamp01(t * 9 + 0.25)) * Math.sqrt(clamp01((1 - t) * 4.5 + 0.03));
-      return [r, r * 0.85];
-    }, (t, a) => 0.50 + 0.50 * Math.cos(strands * a + twist * t + phase), {
-      // Two columns for each strand in close view; coarser columns & rows for room distance.
-      thinClose: { cols: 2, rows: 3 },
-      thinRoom: { cols: 4, rows: 5 },
-      twist: (t) => (Math.PI / 4 - twist * t - phase) / strands,
-    });
-    closeParts.push(cGeo);
-    roomParts.push(rGeo);
-  };
-  // Slightly fuller locks (26 + 28 instead of 38 + 40) keep the exact curly silhouette while cutting ~31% of hair tris.
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * tau + (rand() - 0.5) * 0.14;
-    const away = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-    const to = away < 0.55 ? 0.50 + 0.16 * away : away < 1.05 ? 0.56 - 1.5 * (away - 0.55) : -1.05 - 0.35 * rand();
-    lock(a, 1.36, to, 0.0094, 0.02);
-  }
-  for (let i = 0; i < 28; i++) {
-    const a = ((i + 0.5) / 28) * tau + (rand() - 0.5) * 0.16;
-    const away = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-    const to = away < 0.60 ? 0.55 + 0.1 * rand() : away < 1.15 ? -0.15 - 0.9 * (away - 0.60) : -1.30 - 0.40 * rand();
-    lock(a, 0.98 + 0.2 * rand(), to, 0.0082, 0.08);
-  }
-  return [closeParts, roomParts];
-}
-
 /** A bare foot that points along +Z, with its heel near the origin. */
 function footParts(s: number): THREE.BufferGeometry[] {
   const outline = (z: number) => 0.0165 + 0.0085 * ease(-0.02, 0.075, z) - 0.002 * bell(z - 0.03, 0.02);
@@ -1064,11 +991,9 @@ function footParts(s: number): THREE.BufferGeometry[] {
 
 // The sculpt faces local +Z. Both levels share the same pose and proportions.
 export function figurePair(
-  gClose: Group, gRoom: Group, gold: Mat, height: number, yaw: number, bow: number, seed: number,
-  options?: { monumental?: boolean; mikshahBase?: boolean; headYaw?: number },
+  gClose: Group, gRoom: Group, gold: Mat, height: number, yaw: number, bow: number,
+  { mikshahBase, headYaw = 0 }: { mikshahBase: boolean; headYaw?: number },
 ) {
-  const { monumental = height === ARON.solomonCheruvim[0]!.size[1], mikshahBase = !monumental, headYaw = 0 } = options ?? {};
-  const rand = seededRandom(seed);
   const rootClose = at(gClose, origin);
   const rootRoom = at(gRoom, origin);
   for (const r of [rootClose, rootRoom]) {
@@ -1113,120 +1038,48 @@ export function figurePair(
     const footR = at(bodyRoom, footPos);
     footC.rotation.y = footR.rotation.y = s * 0.10;
     for (const part of footParts(s)) addBoth(part, footC, footR);
-    addBoth(limb([v3(s * 0.047, 0.025, 0.022), v3(s * 0.047, 0.07, 0.012), v3(s * 0.047, 0.16, 0.004)],
-      v3(0, 0, 1), 3, 8, (t) => [0.0155 + 0.010 * t, 0.0165 + 0.012 * t]));
+    const legRadius = [[0, 0.017], [0.26, 0.025], [0.53, 0.022], [0.86, 0.038], [1, 0.028]] as const;
+    addBoth(limb([
+      v3(s * 0.047, 0.025, 0.022), v3(s * 0.047, 0.11, 0.012),
+      v3(s * 0.047, 0.31, 0.013), v3(s * 0.046, 0.55, 0.002),
+    ], v3(0, 0, 1), 12, 16, (t) => {
+      const r = along(legRadius, t);
+      return [r, r * 1.12];
+    }, undefined, { smooth: true }));
+
+    // Relaxed arms run along the sides of the figure.
+    addBoth(limb([
+      v3(s * 0.083, 0.779, -0.006), v3(s * 0.115, 0.729, -0.005),
+      v3(s * 0.126, 0.647, 0.001), v3(s * 0.121, 0.554, 0.012),
+      v3(s * 0.113, 0.503, 0.017), v3(s * 0.110, 0.481, 0.018),
+    ], v3(0, 0, 1), 16, 16, (t) => {
+      const r = 0.036 - 0.018 * ease(0.15, 0.76, t);
+      const round = 1 - ease(0.85, 1, t);
+      return [r * round, r * 0.88 * round];
+    }, undefined, { smooth: true }));
   }
 
-  // The long robe. Its pleats are gathered at the belt and open towards the hem.
-  addPair(modelledPair(168, 52, (a, v, out) => {
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    const row = Math.round(v * 52);
-    const y = 0.050 + 0.575 * clamp01((row - 2) / 50);
-    const open = 1 - (y - 0.05) / 0.575;
-    const deep = 0.0075 + 0.026 * open ** 0.8;
-    const fold = pleat(a, 15, seed, y) * 0.78 + pleat(a, 31, seed + 4, y) * 0.22;
-    const inside = row < 2 ? (row === 0 ? 0 : 0.86) : 1;
-    const rx = along([[0.05, 0.130], [0.28, 0.112], [0.48, 0.102], [0.625, 0.076]], y) + (fold - 0.65) * deep;
-    const rz = along([[0.05, 0.102], [0.28, 0.090], [0.47, 0.084], [0.625, 0.060]], y) + (fold - 0.65) * deep;
-    const hem = row < 3 ? 0.0045 * Math.sin(3 * a + seed) + 0.004 * fold : 0;
-    out.set(s * rx * inside, (row < 2 ? 0.058 : y) - hem, 0.004 + c * rz * inside);
-    return row < 2 ? 0 : 0.18 + 0.95 * fold;
-  }, 'beaten', { cols: 2, rows: 2, from: 4 }, { cols: 2, rows: 4, from: 4 }));
-  // Above the belt the cloth swells a little and hangs from the shoulders.
-  addPair(modelledPair(152, 46, (a, v, out) => {
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    const row = Math.round(v * 46);
-    const y = 0.596 + 0.244 * clamp01((row - 2) / 44);
-    const blouse = bell(y - 0.655, 0.030);
-    const fold = pleat(a, 13, seed + 9, y) * 0.8 + pleat(a, 29, seed + 2, y) * 0.2;
-    const chest = ease(0.66, 0.74, y) * (1 - ease(0.79, 0.83, y));
-    const frontal = ease(0.2, 0.85, c);
-    // Across the chest the cloth falls in shallow curves from shoulder to shoulder.
-    const sag = Math.sin((y - 0.11 * s * s) * 225) * chest * frontal;
-    const deep = 0.0042 + 0.0060 * blouse + 0.0030 * chest;
-    const inside = row === 0 ? 0.55 : row === 1 ? 0.88 : 1;
-    const rx = along([[0.596, 0.076], [0.622, 0.0800], [0.652, 0.0960], [0.745, 0.1090], [0.792, 0.1040], [0.820, 0.066], [0.840, 0.034]], y);
-    const rz = along([[0.596, 0.058], [0.622, 0.0620], [0.652, 0.0770], [0.745, 0.0770], [0.792, 0.0600], [0.820, 0.046], [0.840, 0.032]], y);
-    const out2 = (fold - 0.62) * deep + sag * 0.0030;
-    out.set(s * (rx + out2) * inside, y, (0.004 - 0.006 * ease(0.70, 0.84, y)) + c * (rz + out2) * inside);
-    return row < 2 ? 0 : 0.30 + 0.85 * fold + 0.25 * sag + chest * 0.3 - 0.5 * bell(y - 0.622, 0.010);
-  }, 'beaten', { cols: 2, rows: 1 }, { cols: 4, rows: 2 }));
-  // Belt of three cords, with its ends falling in front (Shemos 28:39 has the priests' belt; this is plain).
-  for (let k = 0; k < 3; k++) {
-    addPair(modelledPair(6, 48, (a, v, out) => {
-      const w = v * tau;
-      const [rx, rz] = [0.0865, 0.0680];
-      const r = 0.0046 * (1 + 0.16 * Math.sin(2 * a + w * 46));
-      out.set(Math.sin(w) * (rx + r * Math.cos(a)), 0.613 + k * 0.0078 + r * Math.sin(a), 0.004 + Math.cos(w) * (rz + r * Math.cos(a)));
-      return 0.65 + 0.35 * Math.cos(a);
-    }, 'beaten', {}, { rows: 2, from: 0 }));
-  }
-  for (const s of sides) {
-    addBoth(limb([v3(s * 0.006, 0.618, 0.078), v3(s * 0.013, 0.585, 0.088), v3(s * 0.018, 0.52, 0.104), v3(s * 0.016, 0.415 + s * 0.012, 0.121)],
-      v3(0, 0, 1), 14, 6, (t, a) => {
-        const r = t > 0.86 ? 0.0065 + 0.004 * (t - 0.86) / 0.14 : 0.0048;
-        return [r * (1 + 0.12 * Math.sin(2 * a + t * 60)), r * 0.7];
-      }, (t) => (t > 0.83 && t < 0.88 ? 0.4 : 0.95)));
-  }
+  const torso: readonly (readonly [number, number, number])[] = [
+    [0.452, 0, 0], [0.472, 0.066, 0.045], [0.505, 0.087, 0.059], [0.56, 0.092, 0.063],
+    [0.625, 0.080, 0.060], [0.705, 0.093, 0.068], [0.766, 0.108, 0.065],
+    [0.807, 0.090, 0.052], [0.836, 0.043, 0.032], [0.847, 0, 0],
+  ];
+  const width = torso.map(([y, x]) => [y, x] as const);
+  const depth = torso.map(([y, , z]) => [y, z] as const);
+  addPair(modelledPair(32, 40, (a, v, out) => {
+    const y = THREE.MathUtils.lerp(torso[0]![0], torso.at(-1)![0], v);
+    out.set(Math.sin(a) * along(width, y), y, Math.cos(a) * along(depth, y));
+    return 1;
+  }, 'smooth', {}, { cols: 2, rows: 2 }));
 
-  for (const s of sides) {
-    const shoulder = v3(s * 0.086, 0.792, -0.004);
-    const elbow = v3(s * 0.137, 0.628, 0.006);
-    const wrist = v3(s * 0.036, 0.606, 0.104);
-    // A wide sleeve with folds that gather at the bend of the arm.
-    addPair(limbPair([shoulder, v3(s * 0.114, 0.755, -0.002), v3(s * 0.132, 0.690, 0), elbow, v3(s * 0.112, 0.604, 0.048), v3(s * 0.088, 0.596, 0.072)],
-      v3(s * 0.3, 0.25, 1).normalize(), 40, 40, (t, a) => {
-        const f = pleat(a, 7, seed + s * 3 + 5, t * 1.4);
-        const bend = 1 - 0.6 * bell(t - 0.58, 0.12);
-        const r = (0.026 + 0.018 * ease(0, 0.16, t) + 0.010 * ease(0.65, 1, t)) * (1 + (f - 0.65) * 0.22 * bend)
-          + 0.0028 * Math.sin(t * 62 + 3 * Math.sin(a + 1)) * bell(t - 0.58, 0.16);
-        return [r, r * 0.94];
-      }, (t, a) => 0.32 + 0.85 * pleat(a, 7, seed + s * 3 + 5, t * 1.4), {
-        hollow: 9, thinClose: { cols: 2, rows: 2 }, thinRoom: { cols: 2, rows: 3 },
-      }));
-    const palm = v3(s * 0.012, 0.606 + (s > 0 ? 0.004 : -0.002), s > 0 ? 0.130 : 0.116);
-    addPair(limbPair([v3(s * 0.112, 0.609, 0.046), wrist.clone().lerp(v3(s * 0.112, 0.609, 0.046), 0.4), wrist, palm], up, 10, 10, (t) => {
-      const hand = ease(0.74, 0.92, t);
-      const r = 0.0185 - 0.0065 * ease(0, 0.72, t);
-      const end = Math.sqrt(clamp01((1 - t) * 9 + 0.12));
-      return [(r + 0.0050 * hand) * end, (r - 0.0040 * hand) * end];
-    }, undefined, { smooth: true, thinClose: {}, thinRoom: { rows: 2 } }));
-    // One hand rests on the other, as a servant stands before his master (Shabbos 10a).
-    for (let i = 0; i < 4; i++) {
-      const y = 0.0115 - 0.0078 * i;
-      const len = [0.030, 0.034, 0.032, 0.026][i]!;
-      addPair(limbPair([
-        palm.clone().add(v3(s * 0.004, y, 0.003)),
-        palm.clone().add(v3(-s * (0.010 + len * 0.25), y * 1.02, 0.006)),
-        palm.clone().add(v3(-s * (0.010 + len * 0.65), y * 1.04, 0.002)),
-        palm.clone().add(v3(-s * (0.010 + len), y * 1.04, -0.008)),
-      ], v3(0, 0, 1), 8, 6, (t) => {
-        const r = (0.0047 - 0.0010 * t) * (1 + 0.10 * bell(t - 0.42, 0.06) + 0.08 * bell(t - 0.72, 0.05)) * Math.sqrt(clamp01((1 - t) * 8 + 0.06));
-        return [r, r];
-      }, (_, a) => 0.55 + 0.45 * Math.cos(a), { smooth: true, thinClose: {}, thinRoom: { rows: 2 } }));
-    }
-    addBoth(limb([palm.clone().add(v3(s * 0.012, 0.010, 0)), palm.clone().add(v3(s * 0.003, 0.020, 0.003)), palm.clone().add(v3(-s * 0.010, 0.023, 0.004))],
-      v3(0, 0, 1), 5, 6, (t) => { const r = 0.0056 * Math.sqrt(clamp01((1 - t) * 6 + 0.08)); return [r, r]; }, undefined, { smooth: true }));
-  }
-
-  // Neck, with the neckline of the robe around it.
   addBoth(limb([v3(0, 0.79, -0.004), v3(0, 0.84, -0.002), v3(0, 0.895, 0.004 + 0.012 * bow)], v3(0, 0, 1), 6, 16,
     (t) => { const r = 0.040 - 0.0125 * ease(0, 0.5, t); return [r, r * 0.98]; }, (t) => 0.55 + 0.45 * ease(0.1, 0.5, t), { smooth: true }));
-  addPair(modelledPair(6, 36, (a, v, out) => {
-    const w = v * tau;
-    const r = 0.0042;
-    out.set(Math.sin(w) * (0.0455 + r * Math.cos(a)), 0.828 - 0.016 * Math.max(0, Math.cos(w)) + r * Math.sin(a), 0.001 + Math.cos(w) * (0.0420 + r * Math.cos(a)));
-    return 0.6 + 0.4 * Math.cos(a);
-  }, 'beaten', {}, { rows: 2, from: 0 }));
   const headClose = new THREE.Group();
   const headRoom = new THREE.Group();
   headClose.rotation.x = headRoom.rotation.x = bow;
   const skullClose = at(headClose, [0, 0.054, 0.010]);
   const skullRoom = at(headRoom, [0, 0.054, 0.010]);
   addPair(faceGeometryPair({ cols: 2, rows: 2 }, { cols: 3, rows: 3 }), skullClose, skullRoom);
-  const [hairClose, hairRoom] = hairGeometryPair(rand);
-  for (const part of hairClose) mesh(skullClose, gold, part);
-  for (const part of hairRoom) mesh(skullRoom, gold, part);
 
   // Both Kapores and Solomon's Keruvim keep youthful childlike proportions (ma'aseh tza'atzu'im,
   // II Divrei HaYamim 3:10; Rashbam, Bava Basra 99a). Measure the bowed crown so the full figure fits height.
@@ -1333,7 +1186,7 @@ export function kaporesWings(close: Group, room: Group, gold: Mat, i: number) {
 export function kaporesCheruv(close: Group, room: Group, gold: Mat, i: number) {
   const c = ARON.cheruvim[i]!;
   const yaw = c.position[2] < 0 ? 0 : Math.PI;
-  const heads = figurePair(close, room, gold, c.size[1], yaw, 0.5, 11 + i * 6, { mikshahBase: true });
+  const heads = figurePair(close, room, gold, c.size[1], yaw, 0.5, { mikshahBase: true });
   close.attach(heads[0]);
   room.attach(heads[1]);
   kaporesWings(close, room, gold, i);
@@ -1384,7 +1237,7 @@ function cheruvim({ m, section, versions }: Workshop) {
     const olivewood = () => section('Olivewood cheruv', 'solomon_cheruvim', c.position);
     // Slight inward head turn ("like a student taking leave of his teacher", Bava Basra 99a) while facing East toward the House.
     const headYaw = Math.sign(c.position[2]) * 0.24;
-    dualVersions(olivewood(), [0, 0.0024], (close, room) => figurePair(close, room, large, c.size[1], Math.PI / 2, 0.06, 23 + i * 6, { monumental: true, mikshahBase: false, headYaw }));
+    dualVersions(olivewood(), [0, 0.0024], (close, room) => figurePair(close, room, large, c.size[1], Math.PI / 2, 0.06, { mikshahBase: false, headYaw }));
     // A wing spans half of the room. On its own, it does not bring the figure with it into every view.
     c.wingTips.forEach((target, j) => {
       // Five amos to each tip: one touches the wall and one the other cheruv (I Melachim 6:24-27).
@@ -1730,14 +1583,8 @@ function createMenorahFlameBatch(lamps: readonly MenorahLampSpec[], centerIndex:
 /** One pair of branches for each entry of MENORAH.branches, as a path from the knop on the shaft to the seat of its lamp. */
 export type BranchPath = (arm: { start: Vec3; end: Vec3 }) => THREE.Curve<THREE.Vector3>;
 
-/** The lampstand with its lamps. Without `path` the branches are straight, as the Rambam drew them. */
-export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPath) {
-  const gold = chasedGold(m);
-  const bent = path && MENORAH.branches.map(path);
-  // Cast from one piece of gold (Shemos 25:36), and drawn as one.
-  const menorah = section('Menorah', 'menorah');
-  const g = at(menorah, MENORAH.position);
-  const base = 3 * hand;
+/** The Menorah's three feet (Rambam, Beis HaBechirah 3:2). */
+export function menorahFeet(g: Group, gold: Mat): void {
   around(g, 3, (leg) => {
     tube(
       leg,
@@ -1751,9 +1598,19 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
       0.061,
       8,
     );
-    oval(leg, gold, [0, 0.068, 0.316], [0.085, 0.062, 0.071], 10);
-    for (const i of [-1, 0, 1]) oval(leg, gold, [0.043 * i, 0.032, 0.361], [0.026, 0.032, 0.038], 8);
+    oval(leg, gold, [0, 0.05, 0.323], [0.080, 0.05, 0.076], 16);
   });
+}
+
+/** The lampstand with its lamps. Without `path` the branches are straight, as the Rambam drew them. */
+export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPath) {
+  const gold = chasedGold(m);
+  const bent = path && MENORAH.branches.map(path);
+  // Cast from one piece of gold (Shemos 25:36), and drawn as one.
+  const menorah = section('Menorah', 'menorah');
+  const g = at(menorah, MENORAH.position);
+  const base = 3 * hand;
+  menorahFeet(g, gold);
   mesh(
     g,
     gold,
@@ -2593,6 +2450,16 @@ function exteriorAltar(w: Workshop) {
   );
 }
 
+/** Plain circular fitting, with the outlet at the spigot datum. */
+export function kiyorSpout(tap: Group, bronze: Mat): void {
+  rod(tap, bronze, [0, 0.124, -0.76], [0, 0.124, -0.50], 0.16, 0.16, 24);
+  rod(tap, bronze, [0, 0.124, -0.50], [0, 0.124, -0.44], 0.16, 0.095, 24);
+  tube(tap, bronze, [[0, 0.124, -0.49], [0, 0.122, -0.184], [0, 0.099, -0.034], origin], 0.069, 9);
+  ring(tap, bronze, [0, 0.014, 0], 0.066, 0.018);
+  rod(tap, bronze, [0, 0.151, -0.206], [0, 0.291, -0.206], 0.032, 0.032, 8);
+  rod(tap, bronze, [-0.116, 0.291, -0.206], [0.116, 0.291, -0.206], 0.026, 0.026, 8);
+}
+
 function basin({ m, section, animate }: Workshop) {
   const bronze = m.corinthianBronze;
   const stand = section('Kano', 'kiyor', KIYOR.kano.position);
@@ -2715,18 +2582,7 @@ function basin({ m, section, animate }: Workshop) {
   const taps = section('Dadim', 'kiyor');
   const facing = (p: Vec3) => Math.atan2(p[0] - KIYOR.position[0], p[2] - KIYOR.position[2]);
   crowd(taps, KIYOR.spigots.map((p) => place(p, facing(p))), (tap) => {
-    // Cast lion escutcheon and curved spout. The outlet is exactly the datum.
-    oval(tap, bronze, [0, 0.209, -0.522], [0.204, 0.241, 0.12], 16);
-    for (const s of sides) {
-      oval(tap, bronze, [s * 0.123, 0.36, -0.497], [0.083, 0.082, 0.06], 8);
-      oval(tap, bronze, [s * 0.075, 0.263, -0.413], [0.042, 0.022, 0.019], 6).rotateZ(-s * 0.32);
-      oval(tap, bronze, [s * 0.061, 0.162, -0.414], [0.082, 0.067, 0.056], 8);
-    }
-    oval(tap, bronze, [0, 0.208, -0.36], [0.061, 0.047, 0.034], 8);
-    tube(tap, bronze, [[0, 0.124, -0.49], [0, 0.122, -0.184], [0, 0.099, -0.034], origin], 0.069, 9);
-    ring(tap, bronze, [0, 0.014, 0], 0.066, 0.018);
-    rod(tap, bronze, [0, 0.151, -0.206], [0, 0.291, -0.206], 0.032, 0.032, 8);
-    rod(tap, bronze, [-0.116, 0.291, -0.206], [0.116, 0.291, -0.206], 0.026, 0.026, 8);
+    kiyorSpout(tap, bronze);
   });
   for (const p of KIYOR.spigots) {
     const tap = at(taps, p);

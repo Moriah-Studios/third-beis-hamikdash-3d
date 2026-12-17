@@ -2159,37 +2159,32 @@ function goldenPan(p: Prop, stock: RiteMaterials, vessel: Vessel): void {
   }, 2.6, 1.35);
 }
 
-/** Those who bring their beasts, and the table with the Mizrakim. The Kohanim and the men with baskets are of the living cast. */
-function atTheTables(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, tent: boolean, era: TempleEraId, lamb: (x: number, z: number, turn: number, size: number) => void, goat: (x: number, z: number, turn: number) => void): void {
+/** Where the one Yisrael who has come in for his offering stands with it, in amos from the place of Beis HaMitbachayim. */
+const SEMICHAH = { lamb: [-1.9, 0.85, Math.PI / 2], owner: [-0.2, 0.85] } as const;
+
+/**
+ * The marble table with the Mizrakim, and the Kohen who stands ready beside the lamb. Only the Kohanim stand in Ezras Kohanim:
+ * a Yisrael comes in just for his Semichah, Shechitah and Tenufah, and goes out again. Keilim 1:8, Rambam, Beis HaBechirah 7:19.
+ * Everyone else who brings an offering waits in Ezras Yisrael and is not shown here.
+ */
+function atTheTables(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, tent: boolean): void {
   const bowls = tent ? [stock.bronze, stock.bronze, stock.bronze, stock.bronze] : [stock.gold, stock.silver, stock.gold, stock.silver];
   p.within(1.7, 0, -1.5, () => vessel(0, 0, 0, () => {
     const top = sideTable(p, stock, tent, [1.9, 0.72, 0.72]);
     bowls.forEach((metal, i) => p.within(-0.68 + i * 0.4, top, i % 2 ? 0.1 : -0.08, () => mizrakBowl(p, stock, metal, null), i, 1.2));
     p.within(0.78, top + 0.14, 0.02, () => p.leaning(1.2, () => mizrakBowl(p, stock, bowls[0]!, null)), 0, 1.1);
   }));
-  // The owner leans both hands on the head of his offering with all his strength. Vayikra 1:4.
-  lamb(-1.9, 0.5, 1.2, 1.18);
-  t.person(-0.55, 1.5, towards(-0.55, 1.5, -1.1, 0.75) + 0.1, pilgrimForEra(era, 0), { right: [-0.1, 1.72, 0.78], left: [0.1, 1.74, 0.8], palms: { right: [0, -1, 0.2], left: [0, -1, 0.2] }, curl: 0.25, lean: 0.36, nod: 0.12 });
-  // Behind him a man with a lamb on his shoulders, and one who leads a goat.
-  t.person(-4.0, -0.6, 1.15, pilgrimForEra(era, 1), { right: [-0.32, 2.5, 0.62], left: [0.32, 2.5, 0.62], palms: { right: [0.3, 0, -1], left: [-0.3, 0, -1] }, curl: 1.1 }, () => carried(t));
-  t.person(-4.6, 2.3, 1.25, pilgrimForEra(era, 2), { right: [-0.42, 1.65, 0.8], left: [0.16, 1.98, 0.46], palms: { right: [1, 0, 0] }, curl: 1.1 });
-  goat(-3.3, 3.1, 1.3);
+  // The Kohen stands to the north of the lamb with a Mizrak ready: the slaughter follows the Semichah at once. Menachos 93a.
+  const [lambX, lambZ] = SEMICHAH.lamb;
+  const [kohenX, kohenZ] = [lambX + 1.25, lambZ - 2];
+  t.person(kohenX, kohenZ, towards(kohenX, kohenZ, lambX + 0.7, lambZ), brown(KOHEN), { right: [-0.24, 1.55, 0.66], left: [0.24, 1.55, 0.66], palms: { right: [0.6, 1, 0], left: [-0.6, 1, 0] }, curl: 0.6, lean: 0.08 }, (right, left) =>
+    vessel((right.x + left.x) / 2, right.y - 0.04, right.z + 0.12, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.25));
 }
 
-/** A lamb that lies over both shoulders. */
-function carried(t: Troupe): void {
-  const wool = (t_: number, a: number): RGB => tone([0.64, 0.57, 0.45], 0.82 + 0.2 * Math.sin(a * 9 + t_ * 40) * Math.sin(t_ * 55 + a * 3));
-  t.tube(spline([v3(-0.62, 2.72, 0.1), v3(-0.34, 2.96, -0.16), v3(0, 3.02, -0.27), v3(0.34, 2.96, -0.16), v3(0.56, 2.86, 0.06)], 34), (u, a) => lerp(0.17, 0.2, Math.sin(u * Math.PI)) * (1 + 0.05 * Math.sin(a * 10 + u * 44) * Math.sin(u * 60)), 26, wool);
-  t.tube(spline([v3(0.52, 2.86, 0.02), v3(0.68, 2.98, 0.18), v3(0.74, 2.98, 0.3)], 10), (u) => lerp(0.13, 0.1, u), 18, wool);
-  t.tube(spline([v3(0.73, 3.0, 0.26), v3(0.76, 2.94, 0.42), v3(0.77, 2.86, 0.53)], 12), (u) => lerp(0.1, 0.05, u), 18, (u) => tone([0.6, 0.52, 0.4], 1 - 0.75 * smoothstep(u, 0.85, 1)));
-  for (const s of signs) {
-    t.ball(0.745 + s * 0.085, 2.96, 0.38, 0.016, [0.01, 0.008, 0.006], 8);
-    t.tube(spline([v3(0.73 + s * 0.08, 3.04, 0.26), v3(0.73 + s * 0.17, 3.0, 0.24), v3(0.73 + s * 0.22, 2.93, 0.25)], 8), (u, a) => 0.035 * (1 - 0.5 * u) * (1 - 0.5 * Math.abs(Math.sin(a))), 10, [0.5, 0.42, 0.32]);
-  }
-  // The legs come forward and down into his hands.
-  for (const [x, z] of [[-0.6, 0.12], [-0.5, 0.06], [0.42, 0.08], [0.52, 0.12]] as const) {
-    t.tube(spline([v3(x, 2.8, z), v3(x * 0.8, 2.72, z + 0.3), v3(x * 0.58, 2.46, z + 0.5), v3(x * 0.56, 2.28, z + 0.54)], 16), (u) => lerp(0.07, 0.028, u), 10, (u) => (u > 0.9 ? [0.05, 0.04, 0.03] : [0.5, 0.43, 0.33]));
-  }
+/** The owner leans both hands on the head of his offering with all his strength, and then he goes out again. Vayikra 1:4, Keilim 1:8. */
+function semichahOfTheOwner(t: Troupe, era: TempleEraId): void {
+  const [x, z] = SEMICHAH.owner;
+  t.person(x, z, towards(x, z, SEMICHAH.lamb[0], SEMICHAH.lamb[1]), pilgrimForEra(era, 0), { right: [-0.13, 1.66, 0.82], left: [0.13, 1.66, 0.82], palms: { right: [0, -1, 0.1], left: [0, -1, 0.1] }, curl: 0.3, lean: 0.4, nod: 0.18 });
 }
 
 /** The fire at the gate of the evening. Tamid 1:1. */
@@ -2336,16 +2331,16 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       return stand('wine', p.finish('nisuch_hayayin', early ? 'service_vessels_93' : 'mizbeach_haolah'));
     }
     case 'daily_midday_korbanos': {
-      const herd: THREE.Object3D[] = [];
-      const lead = (beast: THREE.Object3D, x: number, z: number, turn: number, size: number): void => {
-        const copy = borrowed(beast);
-        copy.position.set(amah(x), 0, amah(z));
-        copy.rotation.y = turn;
-        copy.scale.setScalar(size);
-        herd.push(copy);
-      };
-      people((t) => atTheTables(p, stock, t, vessel, tent, era, (x, z, turn, size) => lead(beasts.lamb(), x, z, turn, size), (x, z, turn) => lead(beasts.plainGoat(), x, z, turn, 1)));
-      return stand('midday', p.finish('korbanos_hayachid', 'beis_hamitbachayim').add(...herd));
+      people((t) => atTheTables(p, stock, t, vessel, tent));
+      const tables = stand('midday', p.finish('korbanos_hayachid', 'beis_hamitbachayim'));
+      // The one Yisrael who has come in for his Semichah has a place of his own, so that a click on him or on his lamb says why he is here.
+      const owner = another('midday', 'semichah_yisrael', 'semichah_yisrael', (t) => semichahOfTheOwner(t, era));
+      const lamb = tagSource(borrowed(beasts.lamb()), 'semichah_yisrael');
+      const [lambX, lambZ, turn] = SEMICHAH.lamb;
+      lamb.position.set(amah(lambX), 0, amah(lambZ));
+      lamb.rotation.y = turn;
+      lamb.scale.setScalar(1.18);
+      return together(tables, owner.add(lamb));
     }
     case 'daily_afternoon_tamid_menorah': {
       // In every era a Kohen of the model tends the lamps, and one of the living cast brings the Kuz of oil.

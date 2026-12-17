@@ -53,11 +53,13 @@ import {
   frame,
   gobletGeometry,
   heapProfile,
-  kaporesWings,
+  kaporesCheruv,
+  kiyorSpout,
   knopGeometry,
   lampLinenMaterial,
   lampOilMaterial,
   loafGeometry,
+  menorahFeet,
   mapped,
   mesh,
   oval,
@@ -488,10 +490,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Two Beaten-Gold Cheruvim (Mikshah)', he: 'שני הכרובים מזהב מקשה' },
       measure: { en: '10 tefachim tall · 10 tefachim clear space under wings · 80 cm', he: 'גובה 10 טפחים · חלל 10 טפחים תחת הכנפיים · 80 ס״מ' },
       detail: {
-        en: 'Hammered integrally from both ends of the Kapores as one solid piece of gold (Mikshah, Shemos 25:18) — remaining joined to the cover in Exploded View. Youthful faces (Sukkah 5b), standing straight on parallel bare feet (II Divrei HaYamim 3:13; Yechezkel 1:7) with hands folded in reverence (Shabbos 10a) and wings arched overhead.',
-        he: 'מעשה מקשה משני קצות הכפורת (שמות כ״ה, י״ח), ולכן נשארים מחוברים לכפורת גם בתצוגה המפורקת. בעלי פני תינוק (סוכה ה׳ ע״ב), עומדים ישר על רגליהם (דברי הימים ב׳ ג׳, י״ג; יחזקאל א׳, ז׳), ידיהם כעבד לפני רבו (שבת י׳ ע״א) וכנפיהם פורשות למעלה.',
+        en: 'Hammered integrally from both ends of the Kapores as one solid piece of gold (Mikshah, Shemos 25:18) — remaining joined to the cover in Exploded View. Their youthful faces look toward each other (Sukkah 5b; Shemos 25:20), and their wings spread upward to shelter the Kapores.',
+        he: 'מעשה מקשה משני קצות הכפורת (שמות כ״ה, י״ח), ולכן נשארים מחוברים לכפורת גם בתצוגה המפורקת. פניהם פני תינוק (סוכה ה׳ ע״ב) ופונים איש אל אחיו, וכנפיהם פרושות למעלה וסוככות על הכפורת (שמות כ״ה, כ׳).',
       },
-      citation: { en: 'Shemos 25:18–20 · Sukkah 5b · Bava Basra 99a · Shabbos 10a', he: 'שמות כ״ה, י״ח–כ׳ · סוכה ה׳ ע״ב · בבא בתרא צ״ט ע״א · שבת י׳ ע״א' },
+      citation: { en: 'Shemos 25:18–20 · Sukkah 5b · Bava Basra 99a', he: 'שמות כ״ה, י״ח–כ׳ · סוכה ה׳ ע״ב · בבא בתרא צ״ט ע״א' },
       explodeOffset: [0, 1.08, 0],
     },
     {
@@ -1298,9 +1300,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
       ];
       const cheruvRoot = at(g, relPos);
       const roomRoot = at(scratch, relPos);
-      const s = -Math.sign(relPos[2]);
-      figurePair(cheruvRoot, roomRoot, beaten, c.size[1], s > 0 ? 0 : Math.PI, 0.5, 11 + i * 6, { mikshahBase: true });
-      kaporesWings(cheruvRoot, roomRoot, beaten, i);
+      kaporesCheruv(cheruvRoot, roomRoot, beaten, i);
     });
     disposeScratchGroup(scratch);
   }
@@ -1427,9 +1427,22 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = ctx.addPart(infoOf('olivewood_core'));
     const scratch = new THREE.Group();
-    const coreRoot = at(g, [-0.03, 0.24, 0]);
-    coreRoot.scale.set(0.88, 0.94, 0.90);
-    figurePair(coreRoot, scratch, olivewood, spec.size[1], Math.PI / 2, 0.06, 23, { monumental: true, mikshahBase: false });
+    figurePair(g, scratch, olivewood, spec.size[1], Math.PI / 2, 0.06, { mikshahBase: false });
+    // Inset the shared contour so the gold covers the core at the neck, wrists and feet.
+    g.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return;
+      const positions = part.geometry.getAttribute('position');
+      const normals = part.geometry.getAttribute('normal');
+      const inset = 0.0015;
+      for (let i = 0; i < positions.count; i++) {
+        positions.setXYZ(
+          i,
+          positions.getX(i) - inset * normals.getX(i),
+          positions.getY(i) - inset * normals.getY(i),
+          positions.getZ(i) - inset * normals.getZ(i),
+        );
+      }
+    });
     disposeScratchGroup(scratch);
   }
 
@@ -1437,7 +1450,7 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = ctx.addPart(infoOf('gold_overlay'));
     const scratch = new THREE.Group();
-    figurePair(g, scratch, beaten, spec.size[1], Math.PI / 2, 0.06, 23, { monumental: true, mikshahBase: false });
+    figurePair(g, scratch, beaten, spec.size[1], Math.PI / 2, 0.06, { mikshahBase: false });
     disposeScratchGroup(scratch);
   }
 
@@ -1577,22 +1590,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   // 2. Menorah Base (3 feet, ribbed bell & foundational flower)
   {
     const { amosGroup: g } = ctx.addPart(infoOf('menorah_base'));
-    around(g, 3, (leg) => {
-      tube(
-        leg,
-        gold,
-        [
-          [0, 0.285, 0],
-          [0, 0.22, 0.185],
-          [0, 0.081, 0.27],
-          [0, 0.062, 0.32],
-        ],
-        0.061,
-        8,
-      );
-      oval(leg, gold, [0, 0.068, 0.316], [0.085, 0.062, 0.071], 10);
-      for (const i of [-1, 0, 1]) oval(leg, gold, [0.043 * i, 0.032, 0.361], [0.026, 0.032, 0.038], 8);
-    });
+    menorahFeet(g, gold);
     mesh(
       g,
       gold,
@@ -2200,24 +2198,14 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
     topWater.userData.noXray = true;
   }
 
-  // 3. Twelve Dadim (lion-escutcheon spouts + flowing streams)
+  // 3. Twelve Dadim with flowing streams
   {
     const { amosGroup: g } = ctx.addPart(infoOf('dadim'));
     for (const p of KIYOR.spigots) {
       const rp = rel(p);
       const tap = at(g, rp);
       tap.rotation.y = Math.atan2(rp[0], rp[2]);
-      oval(tap, bronze, [0, 0.209, -0.522], [0.204, 0.241, 0.12], 14);
-      for (const s of sides) {
-        oval(tap, bronze, [s * 0.123, 0.36, -0.497], [0.083, 0.082, 0.06], 8);
-        oval(tap, bronze, [s * 0.075, 0.263, -0.413], [0.042, 0.022, 0.019], 6).rotateZ(-s * 0.32);
-        oval(tap, bronze, [s * 0.061, 0.162, -0.414], [0.082, 0.067, 0.056], 8);
-      }
-      oval(tap, bronze, [0, 0.208, -0.36], [0.061, 0.047, 0.034], 8);
-      tube(tap, bronze, [[0, 0.124, -0.49], [0, 0.122, -0.184], [0, 0.099, -0.034], origin], 0.069, 9);
-      ring(tap, bronze, [0, 0.014, 0], 0.066, 0.018);
-      rod(tap, bronze, [0, 0.151, -0.206], [0, 0.291, -0.206], 0.032, 0.032, 8);
-      rod(tap, bronze, [-0.116, 0.291, -0.206], [0.116, 0.291, -0.206], 0.026, 0.026, 8);
+      kiyorSpout(tap, bronze);
       const drop = rp[1] - 0.124;
       tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
       for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);

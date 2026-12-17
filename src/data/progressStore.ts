@@ -24,6 +24,7 @@ export const PASSPORT_STORAGE_KEY = 'mikdash-passport-v1';
 export type ShittahControlKey = keyof ShittahOptions;
 
 export interface ShiurCompletionEntry {
+  /** The id of a built-in Shiur, or `link:<hash>` for one that came from a link. */
   readonly id: string;
   readonly title: string;
   readonly score: number;
@@ -259,6 +260,40 @@ function dedupeStrings(raw: unknown, allowed?: ReadonlySet<string>): string[] {
   return out;
 }
 
+const MAX_SHIURIM = 50;
+const MAX_SHIUR_ID = 64;
+const MAX_SHIUR_TITLE = 120;
+
+/** Trim and cut to `max` characters, never inside a surrogate pair. */
+function shortText(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '').trimEnd() : '';
+}
+
+/** An ISO date that can be shown, or the present moment. */
+function shiurDate(value: unknown): string {
+  const text = shortText(value, 40);
+  return text && Number.isFinite(Date.parse(text)) ? text : new Date().toISOString();
+}
+
+/**
+ * Passport id of a Shiur that came from a link. It is made from the content alone, because the id
+ * inside a link is free text and could name a built-in Shiur.
+ */
+export function sharedShiurId(content: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < content.length; i++) hash = Math.imul(hash ^ content.charCodeAt(i), 16777619);
+  return `link:${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+/** Keep at most `MAX_SHIURIM`. The oldest Shiurim from links leave first, so that links cannot push out built-in ones. */
+function capShiurim(entries: ShiurCompletionEntry[]): ShiurCompletionEntry[] {
+  while (entries.length > MAX_SHIURIM) {
+    const at = entries.findIndex(({ id }) => id.startsWith('link:'));
+    entries.splice(Math.max(0, at), 1);
+  }
+  return entries;
+}
+
 function sanitizeShiurim(raw: unknown): ShiurCompletionEntry[] {
   if (!Array.isArray(raw)) return [];
   const out: ShiurCompletionEntry[] = [];
@@ -266,16 +301,16 @@ function sanitizeShiurim(raw: unknown): ShiurCompletionEntry[] {
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
-    const id = typeof rec.id === 'string' ? rec.id.trim() : '';
-    const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+    const id = shortText(rec.id, MAX_SHIUR_ID);
+    const title = shortText(rec.title, MAX_SHIUR_TITLE);
     const score = typeof rec.score === 'number' && Number.isFinite(rec.score) ? Math.max(0, Math.round(rec.score)) : 0;
     const total = typeof rec.total === 'number' && Number.isFinite(rec.total) ? Math.max(0, Math.round(rec.total)) : 0;
-    const dateIso = typeof rec.dateIso === 'string' && rec.dateIso.trim() ? rec.dateIso.trim() : new Date().toISOString();
+    const dateIso = shiurDate(rec.dateIso);
     if (!id || !title || seen.has(id)) continue;
     seen.add(id);
     out.push({ id, title, score: total > 0 ? Math.min(score, total) : score, total, dateIso });
   }
-  return out;
+  return capShiurim(out);
 }
 
 function parsePersistedState(raw: string | null): MutablePassportState {
@@ -518,14 +553,14 @@ export function recordSourceRead(sourceId: string): boolean {
 
 /** Record completion of a 3D Shiur / curriculum module (updates existing entry keeping best score). */
 export function recordShiurCompleted(entry: ShiurCompletionEntry): boolean {
-  const id = entry.id.trim();
-  const title = entry.title.trim();
+  const id = shortText(entry.id, MAX_SHIUR_ID);
+  const title = shortText(entry.title, MAX_SHIUR_TITLE);
   if (!id || !title) return false;
 
   const total = Math.max(0, Math.round(Number.isFinite(entry.total) ? entry.total : 0));
   const rawScore = Math.max(0, Math.round(Number.isFinite(entry.score) ? entry.score : 0));
   const score = total > 0 ? Math.min(rawScore, total) : rawScore;
-  const dateIso = entry.dateIso?.trim() || new Date().toISOString();
+  const dateIso = shiurDate(entry.dateIso);
 
   const existingIdx = state.shiurimCompleted.findIndex((s) => s.id === id);
   if (existingIdx >= 0) {
@@ -541,6 +576,7 @@ export function recordShiurCompleted(entry: ShiurCompletionEntry): boolean {
     };
   } else {
     state.shiurimCompleted.push({ id, title, score, total, dateIso });
+    capShiurim(state.shiurimCompleted);
   }
 
   commitChange();

@@ -21,6 +21,7 @@ import {
   blankShiurStop,
   cloneShiurLesson,
   decodeShiurHash,
+  encodeShiurHash,
   newShiurId,
   sanitizeShiurLesson,
   shiurIssues,
@@ -31,6 +32,7 @@ import {
   type ShiurStop,
   type ShiurText,
 } from '../data/lessonSchema';
+import { sharedShiurId } from '../data/progressStore';
 import type { ShittahOptions } from '../data/shittos';
 import { SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
 
@@ -79,8 +81,11 @@ export interface ShiurStudioCallbacks {
 export interface ShiurStudio {
   /** Open the library and builder modal. */
   openLibrary(tab?: 'library' | 'builder'): void;
-  /** Start a lesson. A `preview` run does not report completion. */
-  startLesson(lesson: ShiurLesson, options?: { preview?: boolean }): void;
+  /**
+   * Start a lesson. A `preview` run does not report completion. Unless the caller says that the lesson
+   * is `builtIn`, it is marked as shared and completes under an id of its own.
+   */
+  startLesson(lesson: ShiurLesson, options?: { preview?: boolean; builtIn?: boolean }): void;
   /** Start the Shiur in a URL hash. Returns false, and shows a notice, when the hash holds none that can be read. */
   openFromHash(hash: string): boolean;
   /** Close the modal and end any active Shiur. */
@@ -183,6 +188,8 @@ const S = {
   exit: ['Exit Shiur', 'יציאה מהשיעור'],
   backToBuilder: ['Back to Builder', 'חזרה לעורך'],
   previewBadge: ['Preview', 'תצוגה מקדימה'],
+  sharedNotice: ['Shared lesson · not reviewed by this site', 'שיעור משותף · לא נבדק על ידי האתר'],
+  sharedAuthor: ['Author named in the link:', 'שם המחבר כפי שנכתב בקישור:'],
   findPrompt: ['Click the structure in 3D…', 'לחצו על המבנה בתצוגה התלת־ממדית…'],
   showHint: ['Hint', 'רמז'],
   showAnswer: ['Show answer', 'הצגת התשובה'],
@@ -295,6 +302,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   let lesson: ShiurLesson | null = null;
   let preview = false;
+  let shared = false;
   let index = 0;
   let phase: 'stop' | 'summary' = 'stop';
   let results: StopResult[] = [];
@@ -412,7 +420,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
           h('p', { class: 'shiur-meta' }, t('meta', starter.stops.length, challenges)),
           h('ol', { class: 'shiur-card-stops' }, ...starter.stops.map((stop) => bi('li', stop.title))),
           h('div', { class: 'shiur-row' },
-            h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => startLesson(cloneShiurLesson(starter)) }, t('start')),
+            h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => startLesson(cloneShiurLesson(starter), { builtIn: true }) }, t('start')),
             h('button', { type: 'button', class: 'shiur-btn', onclick: () => remix(starter) }, t('remix'))));
       })),
       h('section', { class: 'shiur-section' },
@@ -714,7 +722,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   // ---- player -------------------------------------------------------------
 
-  function startLesson(next: ShiurLesson, options: { preview?: boolean } = {}): void {
+  function startLesson(next: ShiurLesson, options: { preview?: boolean; builtIn?: boolean } = {}): void {
     if (disposed) return;
     const clean = sanitizeShiurLesson(next);
     if (!clean) { toast(t('badLink')); return; }
@@ -722,6 +730,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (lesson) callbacks.onExit?.();
     lesson = clean;
     preview = !!options.preview;
+    // Decided by where the lesson came from. The id inside a link may be that of a built-in Shiur.
+    shared = !options.builtIn && !preview;
     index = 0;
     phase = 'stop';
     collapsed = false;
@@ -775,7 +785,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     const { score: got, total } = score();
     if (!preview && !reported) {
       reported = true;
-      try { callbacks.onComplete?.({ id: lesson.id, title: lesson.title.en, score: got, total }); } catch { /* Reporting must not break the summary. */ }
+      try { callbacks.onComplete?.({ id: shared ? sharedShiurId(encodeShiurHash(lesson)) : lesson.id, title: lesson.title.en, score: got, total }); } catch { /* Reporting must not break the summary. */ }
     }
     renderPlayer();
     if (lang === 'he') void ensureHebrewSources().then(() => { if (phase === 'summary' && !disposed) renderPlayer(); }, () => undefined);
@@ -892,6 +902,14 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     return box;
   }
 
+  /** Tells the reader that a lesson from a link is not the site's own. Null for a built-in lesson and for a preview. */
+  function sharedNotice(current: ShiurLesson): HTMLElement | null {
+    if (!shared) return null;
+    return h('p', { class: 'shiur-shared', role: 'note' },
+      h('span', {}, t('sharedNotice')),
+      current.author ? h('span', { class: 'shiur-shared-by' }, t('sharedAuthor'), ' ', h('bdi', {}, current.author)) : null);
+  }
+
   function renderPlayer(): void {
     if (!lesson) return;
     player.lang = lang;
@@ -930,7 +948,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     const nav = h('div', { class: 'shiur-p-nav' },
       h('button', { type: 'button', class: 'shiur-btn', ...(index === 0 ? { disabled: true } : {}), onclick: () => go(index - 1) }, t('prev')),
       h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary shiur-next', onclick: () => go(index + 1) }, last ? t('finish') : t('next')));
-    return h('div', { class: 'shiur-p-card' }, head, dots, body, nav);
+    return h('div', { class: 'shiur-p-card' }, head, sharedNotice(current), dots, body, nav);
   }
 
   function statusText(stop: ShiurStop, result: StopResult): string {
@@ -955,6 +973,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         h('div', { class: 'shiur-p-title' }, h('strong', {}, t('complete')), preview ? h('span', { class: 'shiur-badge' }, t('previewBadge')) : null),
         h('div', { class: 'shiur-row shiur-p-tools' },
           h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('close'), onclick: exitFromPlayer }, '×'))),
+      sharedNotice(current),
       bi('h3', current.title),
       h('p', { class: 'shiur-score' }, total ? t('score', got, total) : t('noQuestions')),
       h('ol', { class: 'shiur-result-list' }, ...current.stops.map((stop, i) => {
@@ -986,7 +1005,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     const { score: got, total } = score();
     const sheet = h('div', { class: 'shiur-print-root', lang, dir: lang === 'he' ? 'rtl' : 'ltr' },
       bi('h1', lesson.title),
-      lesson.author ? h('p', { class: 'shiur-print-by' }, t('by', lesson.author)) : null,
+      sharedNotice(lesson),
+      lesson.author && !shared ? h('p', { class: 'shiur-print-by' }, t('by', lesson.author)) : null,
       h('p', { class: 'shiur-print-score' }, total ? t('score', got, total) : t('noQuestions')),
       h('h2', {}, t('stopsHeading')),
       h('ol', { class: 'shiur-print-stops' }, ...lesson.stops.map((stop, i) => {

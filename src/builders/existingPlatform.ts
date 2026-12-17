@@ -25,6 +25,7 @@ import {
 import { APPROACH_LEVEL, PLATFORM_HALF, terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
+import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
 
 export interface ExistingPlatformController {
   readonly group: THREE.Group;
@@ -406,13 +407,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }
 
   // 8. Existing Double & Triple Sha'arei Chuldah + Monumental Southern Steps + Continuous Navigable Vaulted Tunnels!
-  const tunnelFloorY = (c: number): number => {
-    const cn = Math.max(0, -c);
-    if (cn <= 68.0) return gateBotY + (cn / 68.0) * (-8.6 - gateBotY);
-    return -8.6 + (Math.min(20.0, cn - 68.0) / 20.0) * (ESPLANADE_Y - -8.6);
-  };
-
-  const addChuldahEntrance = (gate: Point2, bays: number, stairWidth: number): void => {
+  const addChuldahEntrance = (gate: Point2, bays: 2 | 3, stairWidth: number): void => {
     const u = proj(sw, se, gate);
     const baySpan = 4.4;
     const gateW = bays * baySpan;
@@ -461,49 +456,20 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       }
     }
 
-    // Continuous receding barrel-vaulted subterranean passage from southern wall (c = -3.2) to northern shaft (c = -68.0)
-    const segCount = 12;
-    const segLen = (68.0 - WALL_THICK) / segCount; // 5.4 m per vaulted bay
-    const vaultRise = 1.95;
-    for (let seg = 0; seg < segCount; seg++) {
-      const cFront = -WALL_THICK - seg * segLen;
-      const cBack = cFront - segLen;
-      const y0 = tunnelFloorY(cFront);
-      const y1 = tunnelFloorY(cBack);
-      const spring = y1 + 3.25;
-      const topY = seg < segCount - 1 ? Math.min(ESPLANADE_Y - 1.22, y1 + 7.2) : ESPLANADE_Y - 1.22;
-      addSegmentExtrusion(stoneParts, sw, se, vaultArchShape(halfClear, outerHalf, y0 - 1.6, spring, vaultRise, topY, 12), u, cBack - 0.05, cFront + 0.05, [6, 6]);
-      // Transverse stone vault rib at each bay junction
-      addSegmentExtrusion(stoneParts, sw, se, vaultRibShape(halfClear, spring, vaultRise, 0.34, 12), u, cBack - 0.03, cBack + 0.36, [4, 4]);
-      // Warm emissive wall sconces along both ashlar side walls (zero dynamic PointLights)
-      const cMid = (cFront + cBack) * 0.5;
-      const yLamp = tunnelFloorY(cMid) + 2.3;
-      for (const s of [-1, 1] as const) {
-        const wallU = u + s * halfClear;
-        const inward = -s;
-        const corb0 = Math.min(wallU, wallU + inward * 0.28);
-        const corb1 = Math.max(wallU, wallU + inward * 0.28);
-        addSegmentBox(stoneParts, sw, se, corb0, corb1, yLamp - 0.26, yLamp - 0.06, cMid - 0.24, cMid + 0.24, 3);
-        const glow0 = Math.min(wallU + inward * 0.03, wallU + inward * 0.22);
-        const glow1 = Math.max(wallU + inward * 0.03, wallU + inward * 0.22);
-        addSegmentBox(sconceParts, sw, se, glow0, glow1, yLamp - 0.04, yLamp + 0.36, cMid - 0.16, cMid + 0.16, 1);
-      }
-    }
-
-    // Continuous 112-step limestone staircase climbing from c = -3.2 (gateBotY) all the way up to c = -88.0 (ESPLANADE_Y)
-    const totalSteps = 112;
-    const totalRun = 88.0 - WALL_THICK;
-    const stepTread = totalRun / totalSteps;
-    for (let st = 0; st < totalSteps; st++) {
-      const sc1 = -WALL_THICK - st * stepTread + 0.06;
-      const sc0 = -WALL_THICK - (st + 1) * stepTread;
-      const sy = tunnelFloorY(sc0);
-      addSegmentBox(stoneParts, sw, se, u - halfClear - 0.12, u + halfClear + 0.12, sy - 1.5, sy - 0.06, sc0, sc1, 4.8);
-      addSegmentBox(paveParts, sw, se, u - halfClear - 0.08, u + halfClear + 0.08, sy - 0.06, sy, sc0, sc1, 3.6);
-    }
+    const layout = huldahLayout(true, bays, gateBotY);
+    const interior = buildHuldahInterior(layout, gate, southYaw, {
+      material: own,
+      mesh: (mesh) => {
+        own(mesh.geometry);
+        if (mesh instanceof THREE.InstancedMesh) own(mesh);
+        tagSource(mesh, 'herodian_retaining_enclosure');
+      },
+      flameParts: sconceParts,
+    });
+    group.add(interior);
 
     // Northern Exit Stairwell & Open Stone Hood emerging onto the Herodian Esplanade (c = -88.0..-68.0)
-    const shaftFloorY = tunnelFloorY(-68.0);
+    const shaftFloorY = layout.profile(layout.shaft);
     // Continuous subterranean shaft side walls beneath the open exit hole
     for (const s of [-1, 1] as const) {
       const px0 = s < 0 ? u - outerHalf : u + halfClear;
@@ -513,8 +479,10 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       addSegmentBox(stoneParts, sw, se, px0, px1, ESPLANADE_Y, ESPLANADE_Y + 2.9, -77.2, -67.9, 4.8);
       addSegmentBox(stoneParts, sw, se, px0, px1, ESPLANADE_Y, ESPLANADE_Y + 1.05, -88.2, -77.2, 4.8);
     }
-    // Covered vaulted limestone hood roof on the south half (c = -77.2..-68.0) — wide open northward at c = -77.2!
-    addSegmentBox(stoneParts, sw, se, u - outerHalf - 0.2, u + outerHalf + 0.2, ESPLANADE_Y + 2.75, ESPLANADE_Y + 3.55, -77.3, -67.8, 4.8);
+    // Hollow barrel-vaulted exit hood, open northward onto the last stair flight.
+    const spring = ESPLANADE_Y + 2.0;
+    addSegmentExtrusion(stoneParts, sw, se, vaultArchShape(halfClear, outerHalf, ESPLANADE_Y, spring, 0.92, ESPLANADE_Y + 3.55), u, -77.3, -68.0, [6, 6]);
+    addSegmentExtrusion(paveParts, sw, se, vaultRibShape(halfClear, spring, 0.92, 0.16), u, -77.43, -77.24, [4, 4]);
     // South gable back wall of hood strictly ABOVE the esplanade structural slab underside (ESPLANADE_Y - 1.2) — OPEN below into tunnel!
     addSegmentBox(stoneParts, sw, se, u - outerHalf, u + outerHalf, ESPLANADE_Y - 1.22, ESPLANADE_Y + 2.9, -68.15, -66.9, 4.8);
   };

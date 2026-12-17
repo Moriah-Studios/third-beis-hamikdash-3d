@@ -1,0 +1,715 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { AMAH } from '../data/dimensions';
+import type { Point2 } from '../data/herodianMount';
+import { applyBoxUV } from '../materials/textures';
+
+type GateBays = 2 | 3;
+type StoneBounds = { u0: number; u1: number; d0: number; d1: number; y0: number; y1: number };
+const lerp = THREE.MathUtils.lerp;
+const HALL_SPRING = 4.55;
+const PENDENTIVE_RISE = 1.85;
+const DOME_RISE = 0.72;
+const VAULT_SPRING = 3.25;
+const VAULT_RISE = 1.85;
+const RIB = 0.18;
+
+/** Metres throughout. Local +u runs SW → SE and negative d runs inward. */
+export function huldahLayout(existing: boolean, bays: GateBays, landingY: number) {
+  const pitch = existing ? 4.4 : 5.4;
+  const half = (bays - 1) * pitch * 0.5 + (existing ? 1.55 : 2.2);
+  const start = existing ? -3.2 : -1.8 * AMAH;
+  const hallEnd = -12.5;
+  const shaft = existing ? -68 : -63.6 * AMAH;
+  const exit = existing ? -88 : -82 * AMAH;
+  const exitY = existing ? -1.68 : 0.015 * AMAH;
+  const deckBase = exitY - (existing ? 1.2 : 1.55 * AMAH);
+  const hallY = landingY + (existing ? 0.02 : 0.02 * AMAH);
+  const shaftY = existing ? -8.6 : Math.min(deckBase - 5.35, lerp(hallY, exitY, (shaft - hallEnd) / (exit - hallEnd)));
+  const middle = (start + hallEnd) * 0.5;
+  const hallEdges = [-half, ...Array.from({ length: bays - 1 }, (_, i) => (i - (bays - 2) * 0.5) * pitch), half];
+  const lanes = bays === 2 ? hallEdges : [-half, half];
+  const flightBays = Math.ceil((hallEnd - shaft) / 4.7);
+  const bayEdge = (i: number): number => lerp(hallEnd, shaft, i / flightBays);
+  const profile = (d: number): number => {
+    if (d >= hallEnd) return hallY;
+    if (d >= shaft) return lerp(hallY, shaftY, (d - hallEnd) / (shaft - hallEnd));
+    return lerp(shaftY, exitY, Math.min(1, (d - shaft) / (exit - shaft)));
+  };
+
+  const rise = exitY - hallY;
+  // The reconstructed Second Temple portals sit much lower than today's platform
+  // entrances. Keep both flights within the shared 0.7-amah walk/VR step limit.
+  const count = Math.max(84, Math.ceil(rise / (0.68 * AMAH)));
+  const shaftSteps = Math.max(Math.ceil((exitY - shaftY) / (0.69 * AMAH)), Math.round(count * (exitY - shaftY) / rise));
+  const flightSteps = Math.max(count - shaftSteps, Math.ceil((shaftY - hallY) / (0.69 * AMAH)));
+  const treads: { d0: number; d1: number; y: number }[] = [];
+  for (const [front, back, steps] of [[hallEnd, shaft, flightSteps], [shaft, exit, shaftSteps]] as const) {
+    const length = Math.floor(steps / 2) * 2 + (steps % 2) * 0.86;
+    let distance = 0;
+    for (let i = 0; i < steps; i++) {
+      const d1 = lerp(front, back, distance / length);
+      distance += i % 2 ? 1.14 : 0.86;
+      const d0 = i === steps - 1 ? back : lerp(front, back, distance / length);
+      treads.push({ d0, d1, y: lerp(profile(front), profile(back), (i + 1) / steps) });
+    }
+  }
+  const floor = (d: number): number => {
+    if (d >= hallEnd) return hallY;
+    if (d <= exit) return exitY;
+    let lo = 0, hi = treads.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (d < treads[mid]!.d0) lo = mid + 1;
+      else hi = mid;
+    }
+    return treads[lo]!.y;
+  };
+
+  const pillars: StoneBounds[] = [];
+  const addPier = (u: number, d: number, halfW: number, halfD: number, top: number): void => {
+    pillars.push({ u0: u - halfW, u1: u + halfW, d0: d - halfD, d1: d + halfD, y0: floor(d + halfD) - 0.04, y1: top });
+  };
+  if (bays === 2) {
+    for (let i = 0; i < flightBays; i++) {
+      const d = bayEdge(i);
+      addPier(0, d - 0.25, 0.42, 0.29, profile(d - 0.25) + VAULT_SPRING);
+    }
+    addPier(0, shaft + 0.31, 0.42, 0.31, profile(shaft) + VAULT_SPRING);
+  } else {
+    for (const u of hallEdges.slice(1, -1)) {
+      for (const d of [start + 0.45, middle, hallEnd + 0.34]) addPier(u, d, 0.43, 0.34, hallY + HALL_SPRING);
+    }
+  }
+
+  return { bays, half, pitch, start, hallEnd, middle, shaft, exit, hallY, exitY, deckBase, hallEdges, lanes, treads, pillars, flightBays, bayEdge, profile, floor };
+}
+
+type Layout = ReturnType<typeof huldahLayout>;
+const COLUMN_FOOT = 0.99;
+
+function archHeight(unitX: number): number {
+  return Math.sqrt(Math.max(0, 1 - unitX * unitX));
+}
+
+function domeHeight(r: number): number {
+  return r <= 1
+    ? HALL_SPRING + PENDENTIVE_RISE + DOME_RISE * (1 - r * r)
+    : HALL_SPRING + PENDENTIVE_RISE * Math.sqrt(Math.max(0, 2 - r * r));
+}
+
+/** The same surfaces drive the walk/VR collision and the spring-arm camera. */
+export function huldahCeiling(layout: Layout, u: number, d: number): number {
+  const { hallEdges, lanes, start, middle, hallEnd, shaft, bays, hallY, profile } = layout;
+  if (d < shaft || d > start || Math.abs(u) > layout.half) return Infinity;
+  const edges = d >= hallEnd ? hallEdges : lanes;
+  let i = 0;
+  while (i < edges.length - 2 && u > edges[i + 1]!) i++;
+  const u0 = edges[i]!, u1 = edges[i + 1]!;
+  const cross = (2 * u - u0 - u1) / (u1 - u0);
+  if (d < hallEnd) return profile(d) + VAULT_SPRING + VAULT_RISE * archHeight(cross);
+  if (bays === 3) return hallY + HALL_SPRING + PENDENTIVE_RISE * archHeight(cross);
+  const [d0, d1] = d > middle ? [middle, start] : [hallEnd, middle];
+  return hallY + domeHeight(Math.hypot(cross, (2 * d - d0 - d1) / (d1 - d0)));
+}
+
+export function huldahColumn(layout: Layout): StoneBounds | undefined {
+  if (layout.bays !== 2) return undefined;
+  return {
+    u0: -COLUMN_FOOT, u1: COLUMN_FOOT,
+    d0: layout.middle - COLUMN_FOOT, d1: layout.middle + COLUMN_FOOT,
+    y0: layout.hallY - 0.03, y1: layout.hallY + HALL_SPRING,
+  };
+}
+
+const SIZE = 512;
+type ReliefPattern = 'vines' | 'rosette';
+type Relief = { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture; users: number };
+const reliefs = new Map<ReliefPattern, Relief>();
+
+function canvas2d(size: number): CanvasRenderingContext2D {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  return canvas.getContext('2d')!;
+}
+
+function bakeRelief(pattern: ReliefPattern): Relief {
+  const relief = canvas2d(SIZE);
+  const center = SIZE / 2;
+  relief.fillStyle = '#202020';
+  relief.fillRect(0, 0, SIZE, SIZE);
+  relief.translate(center, center);
+  relief.lineJoin = 'round';
+  relief.lineCap = 'round';
+
+  const ring = (r: number, width: number, tone: number): void => {
+    relief.strokeStyle = `rgb(${tone} ${tone} ${tone})`;
+    relief.lineWidth = width;
+    relief.beginPath();
+    relief.arc(0, 0, r, 0, Math.PI * 2);
+    relief.stroke();
+  };
+  const outline = (vertices: number, radius: number, inner: number, tone: number): void => {
+    relief.beginPath();
+    for (let i = 0; i < vertices; i++) {
+      const angle = (i / vertices - 0.25) * Math.PI * 2;
+      const r = i % 2 ? inner : radius;
+      const x = r * Math.cos(angle), y = r * Math.sin(angle);
+      if (i === 0) relief.moveTo(x, y);
+      else relief.lineTo(x, y);
+    }
+    relief.closePath();
+    relief.fillStyle = `rgb(${tone} ${tone} ${tone})`;
+    relief.fill();
+  };
+  const leaf = (x: number, y: number, width: number, length: number, angle: number): void => {
+    relief.save();
+    relief.translate(x, y);
+    relief.rotate(angle);
+    const bevel = relief.createLinearGradient(-width, 0, width, 0);
+    bevel.addColorStop(0, '#383838');
+    bevel.addColorStop(0.5, '#c4c4c4');
+    bevel.addColorStop(1, '#383838');
+    relief.fillStyle = bevel;
+    relief.beginPath();
+    relief.moveTo(0, 0);
+    relief.bezierCurveTo(-width, -length * 0.3, -width, -length * 0.7, 0, -length);
+    relief.bezierCurveTo(width, -length * 0.7, width, -length * 0.3, 0, 0);
+    relief.fill();
+    relief.restore();
+  };
+
+  for (const [r, w, v] of [[188, 7, 163], [179, 3, 116], [171, 4, 140], [99, 6, 156], [90, 3, 103]] as const) ring(r, w, v);
+  if (pattern === 'vines') {
+    outline(16, 83, 52, 160);
+    outline(16, 69, 41, 75);
+    outline(16, 56, 34, 177);
+    ring(19, 5, 68);
+    ring(12, 6, 194);
+    for (let i = 0; i < 8; i++) {
+      relief.save();
+      relief.rotate(i * Math.PI / 4);
+      // Paired rinceaux, each with a stem curling inward above its hanging fruit.
+      for (const sign of [-1, 1]) {
+        relief.save();
+        relief.scale(sign, 1);
+        relief.beginPath();
+        relief.moveTo(0, -103);
+        relief.bezierCurveTo(-10, -128, 57, -122, 51, -151);
+        relief.bezierCurveTo(47, -177, 13, -163, 24, -147);
+        relief.bezierCurveTo(28, -142, 34, -148, 34, -152);
+        relief.strokeStyle = '#afafaf';
+        relief.lineWidth = 4.5;
+        relief.stroke();
+        leaf(38, -126, 11, 24, 1.14);
+        relief.restore();
+      }
+      for (let row = 0; row < 4; row++) {
+        for (let j = 0; j <= row; j++) {
+          const x = (j - row / 2) * 9.1, y = -137 - row * 7.4;
+          const grape = relief.createRadialGradient(x - 0.4, y - 0.4, 0.5, x, y, 5.1);
+          grape.addColorStop(0, '#cecece');
+          grape.addColorStop(0.64, '#a3a3a3');
+          grape.addColorStop(1, '#484848');
+          relief.fillStyle = grape;
+          relief.beginPath();
+          relief.arc(x, y, 5.1, 0, Math.PI * 2);
+          relief.fill();
+        }
+      }
+      relief.restore();
+    }
+  } else {
+    relief.beginPath();
+    for (let i = 0; i <= 360; i++) {
+      const a = i * Math.PI / 180;
+      const r = 72 + 7 * Math.cos(12 * a);
+      if (i === 0) relief.moveTo(r, 0);
+      else relief.lineTo(r * Math.cos(a), r * Math.sin(a));
+    }
+    relief.closePath();
+    relief.fillStyle = '#696969';
+    relief.fill();
+    relief.strokeStyle = '#bcbcbc';
+    relief.lineWidth = 5;
+    relief.stroke();
+    for (let i = 0; i < 12; i++) {
+      relief.save();
+      relief.rotate(i * Math.PI / 6);
+      leaf(0, -13, 12, 45, 0);
+      leaf(0, -105, 20, 62, 0);
+      leaf(-5, -110, 9, 41, -0.51);
+      leaf(5, -110, 9, 41, 0.51);
+      relief.restore();
+    }
+    ring(10, 7, 196);
+  }
+  for (let i = 0; i < 4; i++) {
+    relief.save();
+    relief.rotate(Math.PI / 4 + i * Math.PI / 2);
+    for (const sign of [-1, 1]) {
+      for (let row = 0; row < 3; row++) leaf(0, -233 - row * 19, 15, 49 - row * 7, sign * (1.01 + row * 0.25));
+    }
+    leaf(0, -222, 16, 91, 0);
+    relief.restore();
+  }
+
+  const height = relief.getImageData(0, 0, SIZE, SIZE).data;
+  const color = canvas2d(SIZE);
+  const normal = canvas2d(SIZE);
+  const rgb = color.createImageData(SIZE, SIZE);
+  const nrm = normal.createImageData(SIZE, SIZE);
+  const sample = (x: number, y: number): number =>
+    height[(Math.max(0, Math.min(y, SIZE - 1)) * SIZE + Math.max(0, Math.min(x, SIZE - 1))) * 4]!;
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const idx = (y * SIZE + x) * 4;
+      const dx = (sample(x - 2, y) - sample(x + 2, y)) / 102;
+      const dy = (sample(x, y + 2) - sample(x, y - 2)) / 102;
+      const n = Math.hypot(dx, dy, 1);
+      const shade = (0.42 * dx - 0.31 * dy) / n * 37;
+      const grain = ((x * 19 + y * 43 + (x * y) % 23) % 17) * 0.45;
+      const tone = 147 + height[idx]! * 0.31 + shade + grain;
+      rgb.data.set([tone + 19, tone + 7, tone - 11, 255], idx);
+      nrm.data.set([128 + 127 * dx / n, 128 + 127 * dy / n, 128 + 127 / n, 255], idx);
+    }
+  }
+  color.putImageData(rgb, 0, 0);
+  normal.putImageData(nrm, 0, 0);
+  const map = new THREE.CanvasTexture(color.canvas);
+  const normalMap = new THREE.CanvasTexture(normal.canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = normalMap.anisotropy = 8;
+  map.name = `huldah-${pattern}-limestone`;
+  normalMap.name = `huldah-${pattern}-normal`;
+  return { map, normalMap, users: 0 };
+}
+
+function carvedLimestone(pattern: ReliefPattern): THREE.MeshStandardMaterial {
+  const relief = reliefs.get(pattern) ?? bakeRelief(pattern);
+  reliefs.set(pattern, relief);
+  relief.users++;
+  const material = stoneMaterial({
+    name: `huldah-relief-${pattern}`,
+    map: relief.map,
+    normalMap: relief.normalMap,
+    normalScale: new THREE.Vector2(0.82, 0.82),
+    emissive: 0x9e7650,
+    emissiveMap: relief.map,
+    emissiveIntensity: 0.27,
+  });
+  const release = (): void => {
+    material.removeEventListener('dispose', release);
+    if (--relief.users > 0) return;
+    relief.map.dispose();
+    relief.normalMap.dispose();
+    reliefs.delete(pattern);
+  };
+  material.addEventListener('dispose', release);
+  return material;
+}
+
+function stoneMaterial(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.88, ...params });
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+  return material;
+}
+
+function dome(u0: number, u1: number, d0: number, d1: number, y: number): THREE.BufferGeometry {
+  const positions: number[] = [], uv: number[] = [], indices: number[] = [];
+  const around = 96, rings = 24;
+  // One radial band for the saucer and one for the spherical pendentives. The
+  // square perimeter meets the adjacent arch crowns and drops onto the corners.
+  for (let row = 0; row <= rings; row++) {
+    for (let i = 0; i <= around; i++) {
+      const theta = (i / around) * Math.PI * 2;
+      const x = Math.cos(theta), z = Math.sin(theta);
+      const circle = row <= 16;
+      const r = circle ? row / 16 : lerp(1, 1 / Math.max(Math.abs(x), Math.abs(z)), (row - 16) / 8);
+      positions.push(lerp(u0, u1, (1 + x * r) * 0.5), y + domeHeight(r), lerp(d0, d1, (1 + z * r) * 0.5));
+      uv.push(0.5 + 0.36 * x * r, 0.5 - 0.36 * z * r);
+      if (i < around && row < rings) {
+        const a = row * (around + 1) + i, b = a + around + 1;
+        if (row > 0) indices.push(a, b + 1, a + 1);
+        indices.push(a, b, b + 1);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** An annular arch section, its visible soffit facing inward and down. */
+function archSection(half: number, rise: number, thick: number, a: number, b: number): THREE.Shape {
+  const path = new THREE.Shape();
+  const segments = Math.max(2, Math.round((b - a) * 12));
+  for (let i = 0; i <= segments; i++) {
+    const theta = lerp(a, b, i / segments);
+    const x = -half * Math.cos(theta), y = rise * Math.sin(theta);
+    if (i === 0) path.moveTo(x, y);
+    else path.lineTo(x, y);
+  }
+  for (let i = segments; i >= 0; i--) {
+    const theta = lerp(a, b, i / segments);
+    path.lineTo(-(half + thick) * Math.cos(theta), (rise + thick) * Math.sin(theta));
+  }
+  return path.closePath();
+}
+
+function extrude(shape: THREE.Shape, depth: number): THREE.ExtrudeGeometry {
+  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 12 });
+}
+
+interface InteriorOwner {
+  material(material: THREE.Material): void;
+  mesh?(mesh: THREE.Mesh): void;
+  // The existing platform batches its lamp flames together with its retaining-wall decorations.
+  flameParts?: THREE.BufferGeometry[];
+}
+
+export function buildHuldahInterior(
+  layout: Layout, gate: Point2, yaw: number, owner: InteriorOwner,
+): THREE.Group {
+  const { bays, half, start, hallEnd, middle, exit, hallY, hallEdges, lanes, pillars, profile, floor } = layout;
+  const group = new THREE.Group();
+  group.name = bays === 2 ? 'Huldah Double Gate interior' : 'Huldah Triple Gate interior';
+  group.position.set(gate[0], 0, gate[1]);
+  group.rotation.y = yaw;
+  group.updateMatrix();
+
+  const material = <T extends THREE.Material>(mat: T): T => { owner.material(mat); return mat; };
+  const finish = canvas2d(128);
+  const pixels = finish.createImageData(128, 128);
+  for (let i = 0; i < 128 * 128; i++) {
+    const x = i % 128, z = Math.floor(i / 128);
+    const hash = Math.imul(i + 1, 0x45d9f3b);
+    const grain = ((hash ^ (hash >>> 13)) & 31) * 0.70;
+    const strata = 4 * Math.sin((z * 3 + Math.cos(x / 9)) * Math.PI / 32);
+    const tone = 226 + grain + strata;
+    pixels.data.set([tone, tone, tone - 2, 255], i * 4);
+  }
+  finish.putImageData(pixels, 0, 0);
+  const stoneMap = new THREE.CanvasTexture(finish.canvas);
+  stoneMap.colorSpace = THREE.SRGBColorSpace;
+  stoneMap.wrapS = stoneMap.wrapT = THREE.RepeatWrapping;
+  const limestone = material(stoneMaterial({
+    name: 'huldah-ashlar', color: 0xffffff, vertexColors: true, map: stoneMap,
+    emissive: 0xb58b5a, emissiveIntensity: 0.12,
+  }));
+  limestone.addEventListener('dispose', () => stoneMap.dispose());
+  const trim = material(stoneMaterial({
+    name: 'huldah-dressed-stone', color: 0xd0b48f, map: stoneMap, emissive: 0xbc935f, emissiveIntensity: 0.11,
+  }));
+  const mortar = material(stoneMaterial({
+    name: 'huldah-recessed-joints', color: 0x8b785f, emissive: 0x8b785f, emissiveIntensity: 0.09,
+  }));
+  const clay = material(stoneMaterial({ name: 'huldah-terracotta', color: 0x94512f, roughness: 0.72 }));
+  const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material = limestone): void => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    if (g !== geo) geo.dispose();
+    const list = parts.get(mat) ?? [];
+    if (mat === limestone) {
+      const count = g.getAttribute('position').count;
+      const rgb = new Float32Array(count * 3);
+      const tint = new THREE.Color(0xb8a182).multiplyScalar(0.89 + ((list.length * 13) % 19) * 0.013);
+      for (let i = 0; i < count; i++) tint.toArray(rgb, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+    }
+    list.push(mat === limestone || mat === trim ? applyBoxUV(g, [2.8, 2.8]) : g);
+    parts.set(mat, list);
+  };
+  const attach = <T extends THREE.Mesh>(mesh: T): T => {
+    group.add(mesh);
+    owner.mesh?.(mesh);
+    return mesh;
+  };
+  const box = (u0: number, u1: number, y0: number, y1: number, d0: number, d1: number, mat = limestone): void => {
+    if (u1 <= u0 || y1 <= y0 || d1 <= d0) return;
+    add(new THREE.BoxGeometry(u1 - u0, y1 - y0, d1 - d0).translate((u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2), mat);
+  };
+  const arch = (u: number, y: number, d: number, hw: number, rise: number, depth: number, longitudinal = false): void => {
+    for (let i = 0; i < 13; i++) {
+      const a = i * Math.PI / 13 + 0.006, b = (i + 1) * Math.PI / 13 - 0.006;
+      const g = extrude(archSection(hw, rise, RIB, a, b), depth).translate(0, 0, -depth / 2);
+      if (longitudinal) g.rotateY(Math.PI / 2);
+      add(g.translate(u, y, d));
+    }
+    const backing = extrude(archSection(hw + 0.028, rise + 0.028, RIB - 0.028, 0, Math.PI), depth - 0.028)
+      .translate(0, 0, -(depth - 0.028) / 2);
+    if (longitudinal) backing.rotateY(Math.PI / 2);
+    add(backing.translate(u, y, d), mortar);
+  };
+
+  // The flagstones sit flush on a continuous slab. Closed risers support every ascending tread.
+  box(-half - 0.12, half + 0.12, hallY - 0.64, hallY - 0.026, hallEnd, start + 0.02, mortar);
+  const rows = Math.ceil((start - hallEnd) / 1.43);
+  for (let row = 0; row < rows; row++) {
+    const d0 = lerp(start, hallEnd, (row + 1) / rows);
+    const d1 = lerp(start, hallEnd, row / rows);
+    for (let u = -half - (row % 2) * 0.87; u < half; u += 1.74) {
+      box(Math.max(-half, u) + 0.008, Math.min(half, u + 1.74) - 0.008, hallY - 0.031, hallY, d0 + 0.009, d1 - 0.009);
+    }
+  }
+  let previousY = hallY;
+  for (const { d0, d1, y } of layout.treads) {
+    box(-half - 0.11, half + 0.11, Math.min(previousY, y) - 0.36, y - 0.044, d0, d1);
+    box(-half - 0.09, half + 0.09, y - 0.044, y, d0, d1 + 0.012, trim);
+    previousY = y;
+  }
+
+  if (bays === 2) {
+    const columnY = [
+      [0.0, 0.89], [0.10, 0.89], [0.13, 0.84], [0.20, 0.87], [0.26, 0.86], [0.33, 0.77],
+      [0.40, 0.77], [0.45, 0.75], [0.90, 0.738], [3.76, 0.66],
+      [3.87, 0.65], [3.93, 0.69], [4.01, 0.67], [4.21, 0.73], [4.38, 0.84], [4.49, 0.91], [4.55, 0.91],
+    ] as const;
+    box(-COLUMN_FOOT, COLUMN_FOOT, hallY - 0.015, hallY + 0.1, middle - COLUMN_FOOT, middle + COLUMN_FOOT, trim);
+    add(new THREE.LatheGeometry(columnY.map(([y, r]) => new THREE.Vector2(r, y)), 40).translate(0, hallY, middle), trim);
+    box(-0.96, 0.96, hallY + 4.47, hallY + HALL_SPRING, middle - 0.96, middle + 0.96, trim);
+
+    // Two tiers of lanceolate acanthus leaves, flared off the stone basket.
+    const leaf = new THREE.BufferGeometry();
+    leaf.setAttribute('position', new THREE.Float32BufferAttribute([
+      0, 0, 0, -0.105, 0.19, 0.055, 0, 0.23, 0.135, 0.105, 0.19, 0.055, 0, 0.39, 0.22,
+    ], 3));
+    leaf.setIndex([0, 2, 1, 0, 3, 2, 1, 2, 4, 2, 3, 4]);
+    leaf.computeVertexNormals();
+    leaf.setAttribute('uv', new THREE.Float32BufferAttribute([0.5, 0, 0, 0.5, 0.5, 0.6, 1, 0.5, 0.5, 1], 2));
+    const leaves = attach(new THREE.InstancedMesh(leaf, trim, 20));
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < 20; i++) {
+      const a = Math.PI * 2 * (i % 10 + (i < 10 ? 0 : 0.5)) / 10;
+      const radius = i < 10 ? 0.67 : 0.74;
+      matrix.makeRotationY(a).setPosition(Math.sin(a) * radius, hallY + (i < 10 ? 3.96 : 4.08), middle + Math.cos(a) * radius);
+      leaves.setMatrixAt(i, matrix);
+    }
+
+    for (const pattern of ['vines', 'rosette'] as const) {
+      const mat = material(carvedLimestone(pattern));
+      const [d0, d1] = pattern === 'vines' ? [middle, start] : [hallEnd, middle];
+      const pair = [dome(-half, 0, d0, d1, hallY), dome(0, half, d0, d1, hallY)];
+      const ceiling = attach(new THREE.Mesh(mergeGeometries(pair)!, mat));
+      ceiling.name = `Huldah saucer domes (${pattern})`;
+      for (const geo of pair) geo.dispose();
+    }
+    for (const [d0, d1] of [[hallEnd, middle], [middle, start]] as const) {
+      arch(0, hallY + HALL_SPRING, (d0 + d1) / 2, (d1 - d0) / 2 - 0.085, PENDENTIVE_RISE - 0.085, 0.42, true);
+    }
+  }
+
+  for (const d of [start + 0.11, middle, hallEnd + 0.11]) {
+    for (let i = 0; i < bays; i++) {
+      const u0 = hallEdges[i]!, u1 = hallEdges[i + 1]!;
+      arch((u0 + u1) / 2, hallY + HALL_SPRING, d, (u1 - u0) / 2 - 0.09, PENDENTIVE_RISE - 0.095, 0.35);
+    }
+  }
+
+  const shearedVault = (u0: number, u1: number, front: number, back: number, spring: number, rise: number): void => {
+    const profileFront = profile(front), profileBack = profile(back);
+    const center = (u0 + u1) / 2;
+    // Longitudinal voussoir courses give the vault real joints without separate draws.
+    for (let i = 0; i < 15; i++) {
+      const a = i * Math.PI / 15, b = (i + 1) * Math.PI / 15;
+      const g = extrude(archSection((u1 - u0) / 2, rise, 0.26, a + 0.006, b - 0.006), front - back);
+      const p = g.getAttribute('position');
+      for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) + lerp(profileBack, profileFront, p.getZ(j) / (front - back)));
+      g.computeVertexNormals();
+      add(g.translate(center, spring, back));
+    }
+    const backing = extrude(archSection((u1 - u0) / 2 + 0.026, rise + 0.026, 0.18, 0, Math.PI), front - back);
+    const p = backing.getAttribute('position');
+    for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) + lerp(profileBack, profileFront, p.getZ(j) / (front - back)));
+    backing.computeVertexNormals();
+    add(backing.translate(center, spring, back), mortar);
+  };
+
+  if (bays === 3) {
+    for (let i = 0; i < bays; i++) {
+      shearedVault(hallEdges[i]!, hallEdges[i + 1]!, start, hallEnd, HALL_SPRING, PENDENTIVE_RISE);
+    }
+    for (const u of hallEdges.slice(1, -1)) {
+      for (const [d0, d1] of [[hallEnd, middle], [middle, start]] as const) {
+        arch(u, hallY + 3.28, (d0 + d1) / 2, (d1 - d0) / 2, HALL_SPRING - 3.37, 0.73, true);
+      }
+    }
+    // Attic-Ionic jamb at the west end of the vestibule, clear of the portal bay.
+    box(-half - 0.17, -half + 0.14, hallY, hallY + 4.48, start - 0.24, start + 0.09, trim);
+    for (const y of [0.10, 0.22, 4.23, 4.36, 4.48]) {
+      box(-half - 0.23, -half + 0.22, hallY + y, hallY + y + 0.075, start - 0.31, start + 0.14, trim);
+    }
+    for (const sign of [-1, 1]) {
+      const scroll = Array.from({ length: 27 }, (_, i) => {
+        const angle = i * Math.PI / 10;
+        const radius = lerp(0.071, 0.014, i / 26);
+        return new THREE.Vector3(-half + sign * (0.1 + radius * Math.cos(angle)),
+          hallY + 4.34 + radius * Math.sin(angle), start - 0.322);
+      });
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(scroll), 30, 0.018, 6, false), trim);
+    }
+  }
+
+  const transform = new THREE.Object3D();
+  const instances = (
+    geometry: THREE.BufferGeometry, mat: THREE.Material,
+    poses: readonly (readonly [number, number, number, number, number, number, number])[],
+  ): void => {
+    const mesh = attach(new THREE.InstancedMesh(geometry, mat, poses.length));
+    poses.forEach(([u, y, d, w, h, depth, angle], i) => {
+      transform.position.set(u, y, d);
+      transform.scale.set(w, h, depth);
+      transform.rotation.y = angle;
+      transform.updateMatrix();
+      mesh.setMatrixAt(i, transform.matrix);
+    });
+  };
+  type Pose = [u: number, y: number, d: number, w: number, h: number, depth: number, yaw: number];
+  const blocks: Pose[] = [];
+  for (const { u0, u1, y0, y1, d0, d1 } of pillars) {
+    const courses = Math.ceil((y1 - y0) / 0.52);
+    box(u0 + 0.026, u1 - 0.026, y0, y1, d0 + 0.026, d1 - 0.026, mortar);
+    for (let i = 0; i < courses; i++) {
+      const bottom = lerp(y0, y1, i / courses), top = lerp(y0, y1, (i + 1) / courses);
+      blocks.push([(u0 + u1) / 2, (bottom + top) / 2, (d0 + d1) / 2, u1 - u0, top - bottom - 0.016, d1 - d0, 0]);
+    }
+  }
+  instances(new THREE.BoxGeometry(), trim, blocks);
+
+  const ribs = new Map<number, Pose[]>();
+  const baysForWalls: [number, number][] = [[start, middle], [middle, hallEnd]];
+  for (let i = 0; i < layout.flightBays; i++) {
+    const front = layout.bayEdge(i), back = layout.bayEdge(i + 1);
+    baysForWalls.push([front, back]);
+    for (let j = 1; j < lanes.length; j++) {
+      const u0 = lanes[j - 1]!, u1 = lanes[j]!;
+      shearedVault(u0, u1, front, back, VAULT_SPRING, VAULT_RISE);
+      const width = (u1 - u0) / 2;
+      const positions = ribs.get(width) ?? [];
+      positions.push([(u0 + u1) / 2, profile(front - 0.29) + VAULT_SPRING, front - 0.29, 1, 1, 1, 0]);
+      ribs.set(width, positions);
+      if (i === 0) {
+        const head = new THREE.Shape().moveTo(-width, 0);
+        for (let k = 1; k <= 36; k++) {
+          const a = k * Math.PI / 36;
+          head.lineTo(-width * Math.cos(a), VAULT_RISE * Math.sin(a));
+        }
+        const top = HALL_SPRING + PENDENTIVE_RISE - VAULT_SPRING;
+        head.lineTo(width, top).lineTo(-width, top).closePath();
+        const center = (u0 + u1) / 2;
+        add(extrude(head, 0.24).translate(center, hallY + VAULT_SPRING, hallEnd - 0.22));
+      }
+    }
+    if (bays === 2) {
+      const hw = (front - back) / 2;
+      const spine = new THREE.Shape().moveTo(-hw, 2.21);
+      for (let j = 1; j <= 20; j++) {
+        const a = j * Math.PI / 20;
+        spine.lineTo(-hw * Math.cos(a), 2.21 + 0.96 * Math.sin(a));
+      }
+      spine.lineTo(hw, VAULT_SPRING + 0.04).lineTo(-hw, VAULT_SPRING + 0.04).closePath();
+      const g = extrude(spine, 0.67);
+      const p = g.getAttribute('position');
+      for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) + profile((front + back) / 2 - p.getX(j)));
+      g.computeVertexNormals();
+      add(g.rotateY(Math.PI / 2).translate(-0.335, 0, (front + back) / 2));
+    }
+  }
+  for (const [hw, poses] of ribs) {
+    instances(extrude(archSection(hw - 0.11, VAULT_RISE - 0.13, 0.23, 0, Math.PI), 0.24).translate(0, 0, -0.12), trim, poses);
+  }
+
+  const lamps: Pose[] = [], flames: Pose[] = [], corbels: Pose[] = [], glowPoses: Pose[] = [];
+  for (const [front, back] of baysForWalls) {
+    const hall = front > hallEnd;
+    const d = (front + back) / 2;
+    const y = floor(d) + 1.84;
+    for (const s of [-1, 1] as const) {
+      const wallX = s * half;
+      const top = hall ? hallY + HALL_SPRING : profile(back) + VAULT_SPRING;
+      const bottom = profile(front) - 0.5;
+      const wall = (d0: number, d1: number, y0: number, y1: number, inner = 0, outer = 0.55, mat = limestone): void => {
+        const a = wallX + s * inner, b = wallX + s * outer;
+        box(Math.min(a, b), Math.max(a, b), y0, y1, d0, d1, mat);
+      };
+      wall(back, front, bottom, top, 0.45, 0.78, mortar);
+      if (hall) wall(back, front, top, top + PENDENTIVE_RISE + 0.03);
+      for (const [d0, d1] of [[back, d - 0.48], [d + 0.48, front]] as const) {
+        const courses = Math.ceil((top - bottom) / 0.54);
+        for (let i = 0; i < courses; i++) {
+          const y0 = lerp(bottom, top, i / courses), y1 = lerp(bottom, top, (i + 1) / courses);
+          const run = Math.max(1, Math.round((d1 - d0) / 1.11));
+          for (let j = 0; j < run; j++) {
+            const seam = (k: number): number => k === 0 || k === run ? k / run : (k + (i % 2 ? 0.24 : -0.24)) / run;
+            wall(lerp(d0, d1, seam(j)) + 0.006, lerp(d0, d1, seam(j + 1)) - 0.006, y0 + 0.007, y1 - 0.007);
+          }
+        }
+      }
+      wall(d - 0.48, d + 0.48, bottom, y - 0.25);
+      const niche = new THREE.Shape().moveTo(-0.49, y - 0.25).lineTo(-0.34, y - 0.25).lineTo(-0.34, y + 0.46);
+      niche.absarc(0, y + 0.46, 0.34, Math.PI, 0, true);
+      niche.lineTo(0.34, y - 0.25).lineTo(0.49, y - 0.25).lineTo(0.49, top).lineTo(-0.49, top).closePath();
+      add(extrude(niche, 0.48).rotateY(s * Math.PI / 2).translate(wallX - s * 0.012, 0, d));
+      corbels.push([wallX + s * 0.21, y - 0.15, d, 0.43, 0.19, 0.36, 0]);
+      lamps.push([wallX + s * 0.18, y, d, 1, 1, 1, -s * Math.PI / 2]);
+      flames.push([wallX + s * 0.10, y + 0.175, d, 1, 1, 1, 0]);
+      glowPoses.push([wallX + s * 0.443, y + 0.26, d, 0.65, 0.95, 1, -s * Math.PI / 2]);
+    }
+  }
+
+  instances(new THREE.BoxGeometry(), trim, corbels);
+  instances(new THREE.LatheGeometry([
+    new THREE.Vector2(0, -0.061), new THREE.Vector2(0.095, -0.061), new THREE.Vector2(0.143, -0.018),
+    new THREE.Vector2(0.143, 0.031), new THREE.Vector2(0.105, 0.061), new THREE.Vector2(0.03, 0.065),
+  ], 16).scale(1, 1, 1.36), clay, lamps);
+  const cone = new THREE.ConeGeometry(0.041, 0.20, 8).scale(0.86, 1, 1);
+  if (owner.flameParts) {
+    for (const [u, y, d] of flames) {
+      const g = cone.clone().translate(u, y, d).applyMatrix4(group.matrix);
+      const raw = g.toNonIndexed();
+      g.dispose();
+      owner.flameParts.push(raw);
+    }
+    cone.dispose();
+  } else {
+    instances(cone, material(stoneMaterial({ color: 0xffd893, emissive: 0xffa033, emissiveIntensity: 2 })), flames);
+  }
+
+  const glow = canvas2d(128);
+  const gradient = glow.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, 'rgba(255,255,255,0.95)');
+  gradient.addColorStop(0.4, 'rgba(255,255,255,0.42)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  glow.fillStyle = gradient;
+  glow.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(glow.canvas);
+  const spill = material(Object.assign(new THREE.MeshBasicMaterial({
+    map: texture, color: 0xffc17d, transparent: true, opacity: 0.27, depthWrite: false,
+  }), { defines: { TB_NO_POINT_LIGHTS: '' } }));
+  spill.addEventListener('dispose', () => texture.dispose());
+  instances(new THREE.PlaneGeometry(), spill, glowPoses);
+
+  const decalStart = start + 0.04;
+  const decalEnd = Math.max(hallEnd + 0.1, start - 6.4);
+  const portalSpill = new THREE.PlaneGeometry(half * 2, decalStart - decalEnd).rotateX(-Math.PI / 2)
+    .translate(0, hallY + 0.015, (decalStart + decalEnd) / 2);
+  attach(new THREE.Mesh(portalSpill, spill));
+  for (const { d0, d1, y } of layout.treads) {
+    if (d0 > exit + 6) continue;
+    const g = new THREE.PlaneGeometry(half * 2 - 0.02, d1 - d0).rotateX(-Math.PI / 2)
+      .translate(0, y + 0.013, (d0 + d1) / 2);
+    const uv = g.getAttribute('uv'), p = g.getAttribute('position');
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 0.52 + (p.getZ(i) - exit) / 12);
+    add(g, spill);
+  }
+
+  for (const [mat, geometries] of parts) {
+    const combined = mergeGeometries(geometries)!;
+    for (const g of geometries) g.dispose();
+    attach(new THREE.Mesh(combined, mat));
+  }
+  return group;
+}

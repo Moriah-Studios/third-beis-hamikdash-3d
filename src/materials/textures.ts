@@ -589,9 +589,12 @@ function channel(d: Drawing, index: number): Float32Array {
 interface FigureStyle { fill: string; robe: string; line: string; skin: string; lineWidth: number }
 
 /**
- * One keruv with two faces, as in Yechezkel 41:19: a human face towards the
+ * One keruv with two faces, as in Yechezkel 41:18-19: a human face towards the
  * palm on one side and a young lion's face towards the palm on the other.
- * `x` is the centre, `base` the feet, `s` the total height.
+ * The human face is a clean-shaven ravyah (Sukkah 5b), a child's face, with no
+ * beard. Exactly two outstretched wings, one on each side; no folded lower
+ * pair (that would be a four-winged seraph, which the Torah does not describe
+ * for the keruvim). `x` is the centre, `base` the feet, `s` the total height.
  */
 function drawKeruv(ctx: CanvasRenderingContext2D, x: number, base: number, s: number, style: FigureStyle): void {
   ctx.save();
@@ -633,17 +636,6 @@ function drawKeruv(ctx: CanvasRenderingContext2D, x: number, base: number, s: nu
         ctx.stroke();
       }
     }
-    // Lower wing folds down over the body.
-    for (let i = 0; i < 5; i++) {
-      const f = i / 4;
-      ctx.beginPath();
-      ctx.moveTo(0.06, -0.60);
-      ctx.quadraticCurveTo(0.19 - f * 0.05, -0.42, 0.155 - f * 0.085, -0.12 - f * 0.05);
-      ctx.quadraticCurveTo(0.075 - f * 0.03, -0.35, 0.045, -0.56);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
     ctx.restore();
   }
 
@@ -678,7 +670,7 @@ function drawKeruv(ctx: CanvasRenderingContext2D, x: number, base: number, s: nu
     ctx.fill();
     ctx.stroke();
   }
-  // Head: human profile to the left, lion's muzzle to the right.
+  // Head: clean-shaven human profile to the left (no beard), young lion's muzzle to the right.
   ctx.fillStyle = style.skin;
   ctx.beginPath();
   ctx.moveTo(0, -0.835);
@@ -1214,9 +1206,56 @@ const SHANI = hex('#A81C24');
 const SHESH = hex('#F6F3EA');
 const THREAD_GOLD = hex('#E2B24A');
 
+/**
+ * A pomegranate drawn from the four yarns only: a Tola'as Shani body, a crown
+ * of points, and Shesh linen seeds.
+ */
+function drawPomegranate(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, body: string, seed: string, line: string): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = line;
+  ctx.lineWidth = Math.max(1, r * 0.07);
+  ctx.fillStyle = body;
+  // Crown: five short points on top of the fruit.
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * r * 0.11 - r * 0.07, -r * 0.88);
+    ctx.lineTo(i * r * 0.17, -r * 1.2 + Math.abs(i) * r * 0.07);
+    ctx.lineTo(i * r * 0.11 + r * 0.07, -r * 0.88);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = seed;
+  for (let ring = 0; ring < 2; ring++) {
+    const count = ring === 0 ? 5 : 8;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + ring * 0.4;
+      const d = ring === 0 ? r * 0.28 : r * 0.62;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * d, Math.sin(a) * d, r * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * The Paroches is woven from four yarns only (Shemos 26:31; Yoma 71b-72b): Techeiles,
+ * Argaman, Tola'as Shani and Shesh linen, with no gold thread. The fallback is pure
+ * geometric brocade (medallions, rosettes, pomegranates); no human or animal figures
+ * appear until the sourced WebP loads.
+ */
 function parochesPainter(w: number, h: number): Painter {
   const n = noiseBank();
-  const css = { t: '#1A4B8C', a: '#6B1D5E', s: '#A81C24', l: '#F6F3EA', g: '#E2B24A', dark: '#12294f' };
+  const css = { t: '#1A4B8C', a: '#6B1D5E', s: '#A81C24', l: '#F6F3EA', dark: '#12294f' };
   const d = draw(w, h, (ctx) => {
     ctx.fillStyle = css.t;
     ctx.fillRect(0, 0, w, h);
@@ -1230,11 +1269,11 @@ function parochesPainter(w: number, h: number): Painter {
       ctx.lineJoin = 'round';
     };
     frame(0, 2.2, css.l);
-    frame(2.2, 1.0, css.g);
+    frame(2.2, 1.0, css.a);
     frame(3.2, 7.2, css.s);
-    frame(10.4, 0.8, css.g);
+    frame(10.4, 0.8, css.l);
     frame(11.2, 3.6, css.a);
-    frame(14.8, 0.8, css.g);
+    frame(14.8, 0.8, css.l);
     frame(15.6, 1.2, css.l);
 
     // Diamond chain in the scarlet border.
@@ -1265,12 +1304,12 @@ function parochesPainter(w: number, h: number): Painter {
       ctx.fill();
     };
     alongFrame(6.8, 5.8, (x, y, i) => {
-      if (i % 2 === 0) drawRosette(ctx, x, y, 2.9 * u, css.g, css.l, '#5e1015');
-      else { diamond(x, y, 2.4 * u, css.l); diamond(x, y, 1.6 * u, css.t); diamond(x, y, 0.7 * u, css.g); }
+      if (i % 2 === 0) drawRosette(ctx, x, y, 2.9 * u, css.l, css.t, '#5e1015');
+      else { diamond(x, y, 2.4 * u, css.l); diamond(x, y, 1.6 * u, css.t); diamond(x, y, 0.7 * u, css.l); }
     });
-    alongFrame(13, 2.9, (x, y, i) => diamond(x, y, 1.15 * u, i % 2 === 0 ? css.g : css.l));
+    alongFrame(13, 2.9, (x, y, i) => diamond(x, y, 1.15 * u, i % 2 === 0 ? css.s : css.l));
 
-    // Field: three registers of facing keruvim and palms, parted by bands.
+    // Field: three registers of geometric brocade medallions, parted by bands.
     const left = 16.8 * u;
     const right = w - left;
     const top = 16.8 * u;
@@ -1278,8 +1317,21 @@ function parochesPainter(w: number, h: number): Painter {
     const grounds = [css.t, css.a, css.t];
     const registers = grounds.length;
     const rh = (bottom - top) / registers;
-    const gold: FigureStyle = { fill: css.g, robe: css.l, line: '#3a2208', skin: '#f0cf85', lineWidth: 0.26 * u };
-    const palm: FigureStyle = { fill: '#d9a53c', robe: css.l, line: '#3a2208', skin: css.l, lineWidth: 0.22 * u };
+    const ink = '#1c0b17';
+    const medallion = (cx: number, cy: number, r: number, ground: string, petal: string, centre: string) => {
+      ctx.fillStyle = ground;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = css.l;
+      ctx.lineWidth = 0.55 * u;
+      ctx.stroke();
+      ctx.lineWidth = 0.3 * u;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
+      ctx.stroke();
+      drawRosette(ctx, cx, cy, r * 0.72, petal, centre, ink);
+    };
     for (let r = 0; r < registers; r++) {
       const y = top + r * rh;
       ctx.fillStyle = grounds[r]!;
@@ -1300,30 +1352,35 @@ function parochesPainter(w: number, h: number): Painter {
         ctx.stroke();
       }
       ctx.restore();
-      const base = y + rh * 0.885;
-      const tall = rh * 0.83;
-      drawPalm(ctx, w / 2, base, tall * 0.92, palm);
-      drawKeruv(ctx, left + (right - left) * 0.245, base, tall, gold);
-      drawKeruv(ctx, left + (right - left) * 0.755, base, tall, gold);
+      const cy = y + rh * 0.5;
+      const mr = rh * 0.36;
+      const ground = r === 1 ? css.t : css.a;
+      const petal = r === 1 ? css.l : css.s;
+      const fruit = r === 1 ? css.s : css.l;
+      medallion(left + (right - left) * 0.245, cy, mr, ground, petal, css.l);
+      medallion(left + (right - left) * 0.755, cy, mr, ground, petal, css.l);
+      // Centre: a medallion holding a pomegranate between the two rosettes.
+      ctx.fillStyle = ground;
+      ctx.beginPath();
+      ctx.arc(w / 2, cy, mr * 0.92, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = css.l;
+      ctx.lineWidth = 0.55 * u;
+      ctx.stroke();
+      drawPomegranate(ctx, w / 2, cy + mr * 0.14, mr * 0.55, fruit, r === 1 ? css.l : css.s, ink);
       if (r < registers - 1) {
         const by = y + rh;
-        for (const [off, size, color] of [[-2.4, 4.8, css.s], [-2.4, 0.6, css.g], [1.8, 0.6, css.g]] as const) {
+        for (const [off, size, color] of [[-2.4, 4.8, css.s], [-2.4, 0.6, css.l], [1.8, 0.6, css.l]] as const) {
           ctx.fillStyle = color;
           ctx.fillRect(left, by + off * u, right - left, size * u);
         }
-        for (let i = 0; i < 16; i++) diamond(left + ((i + 0.5) / 16) * (right - left), by, 1.2 * u, i % 2 ? css.l : css.g);
+        for (let i = 0; i < 16; i++) diamond(left + ((i + 0.5) / 16) * (right - left), by, 1.2 * u, i % 2 ? css.l : css.a);
       }
     }
   });
   const R = channel(d, 0);
   const G = channel(d, 1);
   const B = channel(d, 2);
-  // Gold thread is yellow: red well above blue, green in between.
-  const goldMask = new Float32Array(R.length);
-  for (let i = 0; i < R.length; i++) {
-    goldMask[i] = smooth(0.25, 0.45, R[i]! - B[i]!) * smooth(0.45, 0.6, G[i]!);
-  }
-  const raised = blur(goldMask, w, h, w / 360);
   return (u, v, t) => {
     // Each stitch takes one colour, so edges step along the threads.
     const tx = 340;
@@ -1341,10 +1398,10 @@ function parochesPainter(w: number, h: number): Painter {
     t.r = r * shade * slub;
     t.g = g * shade * slub;
     t.b = b * shade * slub;
-    const gold = goldMask[i]!;
-    t.h = th.h * 0.28 + raised[i]! * 0.5;
-    t.metal = gold * 0.72;
-    t.rough = lerp(0.88, 0.40, gold);
+    // Four dyed yarns, no metal: matte wool and linen only.
+    t.h = th.h * 0.28;
+    t.metal = 0;
+    t.rough = 0.88;
   };
 }
 

@@ -47,8 +47,8 @@ export interface LoadPhotorealisticOptions {
 }
 
 const FILES = {
-  goldRelief: 'gold-cheruvim-relief-v2',
-  paroches: 'paroches-tapestry-v2',
+  goldRelief: 'gold-cheruvim-relief-v3',
+  paroches: 'paroches-tapestry-v3',
   marbleWave: 'jerusalem-marble-wave',
   limestone: 'jerusalem-limestone-ashlar',
   pavement: 'courtyard-pavement',
@@ -69,7 +69,7 @@ const DERIVED_SIZE = 256;
 
 /** Photographs of the earlier eras. They are fetched only when somebody opens the first of those eras. */
 const ERA_FILES = {
-  yerios: 'yerios-tapestry-v2',
+  yerios: 'yerios-tapestry-v3',
   bronzeRelief: 'temple-bronze-relief',
   judeanAshlar: 'judean-ashlar',
 } as const;

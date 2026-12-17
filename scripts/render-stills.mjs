@@ -19,11 +19,7 @@ async function playwright() {
     return await import('playwright');
   } catch (error) {
     if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
-    try {
-      return await import('file:///home/ml/.local/share/mise/installs/npm-playwright/latest/node_modules/playwright/index.mjs');
-    } catch (cause) {
-      throw new Error('Install Playwright with npm install --no-save playwright && npx playwright install chromium', { cause });
-    }
+    throw new Error('Install Playwright with npm install --no-save playwright && npx playwright install chromium', { cause: error });
   }
 }
 

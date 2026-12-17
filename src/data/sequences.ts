@@ -691,13 +691,13 @@ const DAILY_STAGES: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'camera
     durationSec: 13, sceneState: { ...ordinary, lighting: 'midday' },
     en: {
       title: 'The offerings of the people', subtitle: 'Nedarim and Nedavos between the two Tamid offerings',
-      narration: 'Pilgrims bring their vows and gifts as Olos and Shelamim, and others bring offerings of atonement. Each owner leans his hands on the head of his animal. Kohanim carry the blood in Mizrakim, and the marble tables serve for rinsing. The Great Sanhedrin sits in the Lishkas HaGazis.',
-      citations: [cite('Vayikra', '1:2–9, 3:1–5, 4:27–31', 'Olos, Shelamim and offerings of atonement.'), daily('1:3', 'Other offerings come between the two of the Tamid.'), cite('Mishnah Middos', '3:5, 5:4', 'The place of slaughter and the Lishkas HaGazis.')],
+      narration: 'Pilgrims bring their vows and gifts as Olos and Shelamim, and others bring offerings of atonement. An owner enters Ezras Kohanim only for his Semichah, Shechitah and Tenufah. He leans both hands on the head of his animal, and the Kohen stands ready with a Mizrak. The others who bring offerings wait in Ezras Yisrael. Kohanim carry the blood in Mizrakim, and the marble tables serve for rinsing. The Great Sanhedrin sits in the Lishkas HaGazis.',
+      citations: [cite('Vayikra', '1:2–9, 3:1–5, 4:27–31', 'Olos, Shelamim and offerings of atonement.'), daily('1:3', 'Other offerings come between the two of the Tamid.'), cite('Mishnah Middos', '3:5, 5:4', 'The place of slaughter and the Lishkas HaGazis.'), cite('Mishnah Keilim', '1:8', 'A Yisrael enters Ezras Kohanim only for Semichah, Shechitah and Tenufah.')],
     },
     he: {
       title: 'קרבנות היחיד', subtitle: 'נדרים ונדבות בין שני התמידים',
-      narration: 'ישראל מביאים את נדריהם ונדבותיהם, עולות ושלמים, ואחרים מביאים חטאות ואשמות. כל בעלים סומך את ידיו על ראש קרבנו. הכהנים מוליכים את הדם במזרקים, ועל שולחנות השיש מדיחים את הבשר. הסנהדרין הגדולה יושבת בלשכת הגזית.',
-      citations: [cite('ויקרא', 'א, ב–ט; ג, א–ה; ד, כז–לא', 'עולות, שלמים וחטאות.'), dailyHe('א, ג', 'שאר הקרבנות קרבים בין שני התמידים.'), cite('משנה מדות', 'ג, ה וכן ה, ד', 'בית המטבחיים ולשכת הגזית.')],
+      narration: 'ישראל מביאים את נדריהם ונדבותיהם, עולות ושלמים, ואחרים מביאים חטאות ואשמות. הבעלים נכנס לעזרת כהנים רק לסמיכה, לשחיטה ולתנופה. הוא סומך את שתי ידיו על ראש קרבנו, והכהן עומד מוכן עם המזרק. שאר המביאים ממתינים בעזרת ישראל. הכהנים מוליכים את הדם במזרקים, ועל שולחנות השיש מדיחים את הבשר. הסנהדרין הגדולה יושבת בלשכת הגזית.',
+      citations: [cite('ויקרא', 'א, ב–ט; ג, א–ה; ד, כז–לא', 'עולות, שלמים וחטאות.'), dailyHe('א, ג', 'שאר הקרבנות קרבים בין שני התמידים.'), cite('משנה מדות', 'ג, ה וכן ה, ד', 'בית המטבחיים ולשכת הגזית.'), cite('משנה כלים', 'א, ח', 'ישראל נכנס לעזרת כהנים רק לסמיכה, לשחיטה ולתנופה.')],
     },
   },
   daily_afternoon_tamid_menorah: {

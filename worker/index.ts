@@ -13,6 +13,10 @@
  *                                    npx wrangler secret put PRIVATE_GITHUB_TOKEN (optional if GITHUB_TOKEN covers both repos)
  * Variables (wrangler.jsonc):        GITHUB_REPO, PRIVATE_GITHUB_REPO, optional ALLOWED_ORIGIN
  *
+ * ALLOWED_ORIGIN lists the sites that may send feedback, separated by commas. It replaces the
+ * default (https://mikdash.farbreng.org), so a preview host or local development must be listed
+ * here together with the main site. `*` is not accepted.
+ *
  * No dependencies. The few Cloudflare types that are used are declared here, so
  * that the file type-checks without extra packages.
  */
@@ -54,6 +58,7 @@ interface Report {
 const DEFAULT_REPO = 'shliachtx/third-beis-hamikdash-3d';
 const DEFAULT_PRIVATE_REPO = 'shliachtx/third-beis-hamikdash-feedback-private';
 const FEEDBACK_PATH = '/api/feedback';
+const DEFAULT_ORIGIN = 'https://mikdash.farbreng.org';
 
 const CATEGORIES: Readonly<Record<Category, { prefix: string; label: string; badge: string }>> = {
   torah: { prefix: 'Torah accuracy', label: 'torah-accuracy', badge: '📜 Torah / Halachic Accuracy' },
@@ -64,7 +69,8 @@ const CATEGORIES: Readonly<Record<Category, { prefix: string; label: string; bad
 
 const LIMITS = { title: 200, minTitle: 3, details: 4000, torahSource: 400, name: 120, email: 254, field: 400, link: 1500 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const RATE_LIMIT = { max: 6, windowSeconds: 600 };
+/** `maxDegraded` applies when the edge cache fails and only the memory of this instance can count. */
+const RATE_LIMIT = { max: 6, maxDegraded: 2, windowSeconds: 600 };
 const MAX_BODY_BYTES = 32 * 1024;
 
 class Rejected extends Error {
@@ -82,12 +88,18 @@ export default {
     const url = new URL(request.url);
     if (url.pathname !== FEEDBACK_PATH) return env.ASSETS.fetch(request);
 
-    const cors = corsHeaders(request, env);
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    const origins = allowedOrigins(env);
+    const origin = request.headers.get('Origin');
+    // Browsers send Origin with every POST, also from the same site.
+    const originOk = origin !== null && origins.has(origin);
+    const cors = corsHeaders(originOk ? origin : null);
+    if (request.method === 'OPTIONS') return new Response(null, { status: originOk ? 204 : 403, headers: cors });
     if (request.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405, { ...cors, Allow: 'POST, OPTIONS' });
 
+    if (!originOk) return json({ ok: false, error: 'origin_not_allowed' }, 403, cors);
+
     try {
-      return json(await handleFeedback(request, env), 200, cors);
+      return json(await handleFeedback(request, env, origins), 200, cors);
     } catch (error) {
       if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, cors);
       console.error('feedback: unexpected error', error);
@@ -96,9 +108,10 @@ export default {
   },
 };
 
-async function handleFeedback(request: Request, env: Env): Promise<{ ok: true }> {
-  const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) throw new Rejected(413, 'too_large');
+async function handleFeedback(request: Request, env: Env, origins: ReadonlySet<string>): Promise<{ ok: true }> {
+  const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+  if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
+  const raw = await readBody(request);
   let input: unknown;
   try {
     input = JSON.parse(raw);
@@ -110,7 +123,7 @@ async function handleFeedback(request: Request, env: Env): Promise<{ ok: true }>
   // Honeypot: people never see this field. A bot that fills it is told that all went well.
   if (typeof input.website === 'string' && input.website.trim() !== '') return { ok: true };
 
-  const report = parseReport(input);
+  const report = parseReport(input, origins);
 
   if (!env.GITHUB_TOKEN) throw new Rejected(503, 'not_configured');
   if (!(await withinRateLimit(request))) throw new Rejected(429, 'rate_limited');
@@ -185,6 +198,26 @@ async function handleFeedback(request: Request, env: Env): Promise<{ ok: true }>
 // Input
 // ---------------------------------------------------------------------------
 
+/** The body as text. A declared or real size over the limit is refused without reading the rest. */
+async function readBody(request: Request): Promise<string> {
+  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_BODY_BYTES) throw new Rejected(413, 'too_large');
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    bytes += value.byteLength;
+    if (bytes > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new Rejected(413, 'too_large');
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -200,7 +233,7 @@ function oneLine(value: unknown, max: number): string {
   return clean(value).replace(/\s+/g, ' ').slice(0, max);
 }
 
-function parseReport(input: Record<string, unknown>): Report {
+function parseReport(input: Record<string, unknown>, origins: ReadonlySet<string>): Report {
   const title = oneLine(input.title, LIMITS.title + 1);
   if (title.length < LIMITS.minTitle || title.length > LIMITS.title) throw new Rejected(400, 'invalid_title');
 
@@ -221,7 +254,7 @@ function parseReport(input: Record<string, unknown>): Report {
 
   const c = isRecord(input.context) ? input.context : {};
   const context: Context = {
-    shareUrl: safeLink(c.shareUrl),
+    shareUrl: siteLink(c.shareUrl, origins),
     era: oneLine(c.era, LIMITS.field),
     shittahSummary: oneLine(c.shittahSummary, LIMITS.field),
     sequenceSummary: oneLine(c.sequenceSummary, LIMITS.field),
@@ -234,12 +267,14 @@ function parseReport(input: Record<string, unknown>): Report {
   return { title, details, category: category as Category, torahSource, name, email, context };
 }
 
-/** Only web links are kept, so that the issue never holds a script or file link. */
-function safeLink(value: unknown): string {
-  const text = oneLine(value, LIMITS.link);
+/** Only a link to this site is kept, so that the issue never sends a reader to another host. */
+function siteLink(value: unknown, origins: ReadonlySet<string>): string {
   try {
-    const url = new URL(text);
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+    const url = new URL(oneLine(value, LIMITS.link));
+    if (url.origin !== DEFAULT_ORIGIN && !origins.has(url.origin)) return '';
+    url.username = '';
+    url.password = '';
+    return url.href;
   } catch {
     return '';
   }
@@ -249,8 +284,26 @@ function safeLink(value: unknown): string {
 // Issue text
 // ---------------------------------------------------------------------------
 
+/** A link address without the characters that could end the Markdown link early. */
+const linkTarget = (url: string): string =>
+  url.replace(/[()[\]<>`\\\s]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+
 /** Inline code that cannot be broken out of. */
 const code = (text: string): string => `\`${text.replace(/`/g, "'")}\``;
+
+/**
+ * Visitor text that keeps its words but cannot act on GitHub: no raw HTML and no notifications.
+ * An entity such as `&#64;` is escaped too, because GitHub would turn `&#64;name` into a mention.
+ * Any other `&` stays, so that the links that a visitor pastes keep working.
+ */
+const plain = (text: string): string =>
+  text.replace(/&(?=#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/@/g, '@\u200B');
+
+/** Longer text: the visitor's own Markdown stays, without embedded images. */
+const inert = (text: string): string => plain(text).replace(/!\[/g, '!\\[');
+
+/** One line inside our own Markdown: a backtick, bracket or backslash may not undo what is around it. */
+const inertLine = (text: string): string => plain(text.replace(/`/g, "'").replace(/[\\[\]]/g, '\\$&'));
 
 function markdown(report: Report): string {
   const { context: c } = report;
@@ -258,23 +311,23 @@ function markdown(report: Report): string {
     `**${CATEGORIES[report.category].badge}**`,
     '',
     '### Description',
-    report.details || '_No description was written._',
+    inert(report.details) || '_No description was written._',
   ];
-  if (report.torahSource) lines.push('', '### Torah Source (Mareh Makom)', report.torahSource);
+  if (report.torahSource) lines.push('', '### Torah Source (Mareh Makom)', inertLine(report.torahSource));
 
   const rows: [string, string | undefined][] = [
-    ['Era', c.era],
-    ['Shittah', c.shittahSummary],
-    ['Sequence', c.sequenceSummary],
-    ['Quality', c.quality],
+    ['Era', inertLine(c.era ?? '')],
+    ['Shittah', inertLine(c.shittahSummary ?? '')],
+    ['Sequence', inertLine(c.sequenceSummary ?? '')],
+    ['Quality', inertLine(c.quality ?? '')],
     ['Language', c.lang === 'he' ? 'Hebrew' : c.lang === 'en' ? 'English' : ''],
-    ['Selected detail', c.sourceId ? `${c.sourceTitle ? `${c.sourceTitle} ` : ''}(${code(c.sourceId)})` : ''],
+    ['Selected detail', c.sourceId ? `${c.sourceTitle ? `${inertLine(c.sourceTitle)} ` : ''}(${code(c.sourceId)})` : ''],
     ['Viewport', c.viewport ? code(c.viewport) : ''],
   ];
   const known = rows.filter(([, value]) => value);
   if (c.shareUrl || known.length) {
     lines.push('', '### 3D Context');
-    if (c.shareUrl) lines.push(`[Open this exact 3D view](${c.shareUrl.replace(/[()\s]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})`);
+    if (c.shareUrl) lines.push(`[Open this exact 3D view](${linkTarget(c.shareUrl)})`);
     for (const [label, value] of known) lines.push(`- **${label}:** ${value}`);
   }
   lines.push('', '---', '_Sent from the in-app feedback form._');
@@ -288,30 +341,51 @@ function privateMarkdown(report: Report, publicIssue: { number?: number; url: st
     '',
     '### Private Submitter Details',
   ];
-  if (report.name) lines.push(`- **Name:** ${report.name}`);
-  if (report.email) lines.push(`- **Email:** ${report.email}`);
+  if (report.name) lines.push(`- **Name:** ${inertLine(report.name)}`);
+  if (report.email) lines.push(`- **Email:** ${code(report.email)}`);
   lines.push('', '### Linked Public Report');
   if (publicIssue.url) {
-    lines.push(`- **Public issue:** [${publicIssue.number ? `#${publicIssue.number} — ` : ''}${report.title}](${publicIssue.url})`);
+    lines.push(`- **Public issue:** [${publicIssue.number ? `#${publicIssue.number} — ` : ''}${inertLine(report.title)}](${publicIssue.url})`);
   } else {
-    lines.push(`- **Title:** ${report.title}`);
+    lines.push(`- **Title:** ${inertLine(report.title)}`);
   }
   if (report.details) {
     const excerpt = report.details.length > 600 ? `${report.details.slice(0, 600)}…` : report.details;
-    lines.push('', '### Excerpt', excerpt);
+    lines.push('', '### Excerpt', inert(excerpt));
   }
   lines.push('', '---', '_Private contact record — never posted to the public repository._');
   return lines.join('\n');
 }
 
 // ---------------------------------------------------------------------------
-// Rate limit: best effort, per client address, with the edge cache as the store
+// Rate limit: per client address. The edge cache is the store. The memory of this instance counts
+// as well, so that a cache that fails, or that stores nothing, does not remove the limit.
 // ---------------------------------------------------------------------------
 
+const MEMORY_ENTRIES = 2000;
+const memory = new Map<string, { count: number; until: number }>();
+
+/** How many reports this instance has seen from the address in the current window, with this one. */
+function countInMemory(ip: string): number {
+  const now = Date.now();
+  const entry = memory.get(ip);
+  if (entry && entry.until > now) return ++entry.count;
+  if (memory.size >= MEMORY_ENTRIES) {
+    for (const [key, { until }] of memory) if (until <= now) memory.delete(key);
+    const oldest = memory.keys().next().value;
+    if (memory.size >= MEMORY_ENTRIES && oldest !== undefined) memory.delete(oldest);
+  }
+  memory.delete(ip);
+  memory.set(ip, { count: 1, until: now + RATE_LIMIT.windowSeconds * 1000 });
+  return 1;
+}
+
 async function withinRateLimit(request: Request): Promise<boolean> {
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const seen = countInMemory(ip);
+  if (seen > RATE_LIMIT.max) return false;
   try {
     const cache = (caches as unknown as { default: Cache }).default;
-    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     const key = new Request(`https://rate-limit.invalid/feedback/${encodeURIComponent(ip)}`);
     const hit = await cache.match(key);
     const count = hit ? Number(await hit.text()) || 0 : 0;
@@ -320,33 +394,49 @@ async function withinRateLimit(request: Request): Promise<boolean> {
       headers: { 'Cache-Control': `max-age=${RATE_LIMIT.windowSeconds}` },
     }));
     return true;
-  } catch {
-    // The cache is not available (for example in local development). Do not block the visitor.
-    return true;
+  } catch (error) {
+    console.error('feedback: rate limit cache failed', error);
+    return seen <= RATE_LIMIT.maxDegraded;
   }
 }
 
 // ---------------------------------------------------------------------------
-// Responses
+// Origins and responses
 // ---------------------------------------------------------------------------
 
-function corsHeaders(request: Request, env: Env): Record<string, string> {
-  const allowed = env.ALLOWED_ORIGIN?.trim();
-  const origin = request.headers.get('Origin');
-  const headers: Record<string, string> = {
+/** The origins of ALLOWED_ORIGIN. Entries that are not a web origin (such as `*`) are ignored. */
+function allowedOrigins(env: Env): ReadonlySet<string> {
+  const origins = new Set<string>();
+  for (const entry of (env.ALLOWED_ORIGIN ?? '').split(',')) {
+    try {
+      const url = new URL(entry.trim());
+      if (url.protocol === 'https:' || url.protocol === 'http:') origins.add(url.origin);
+    } catch {
+      // Not an address.
+    }
+  }
+  return origins.size ? origins : new Set([DEFAULT_ORIGIN]);
+}
+
+function corsHeaders(origin: string | null): Record<string, string> {
+  return {
+    ...(origin ? { 'Access-Control-Allow-Origin': origin } : {}),
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
-  if (!allowed || allowed === '*') headers['Access-Control-Allow-Origin'] = '*';
-  else if (origin && allowed.split(',').map((o) => o.trim()).includes(origin)) headers['Access-Control-Allow-Origin'] = origin;
-  return headers;
 }
 
 function json(body: unknown, status: number, headers: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    // `public/_headers` covers the static files only, not the answers of this Worker.
+    headers: {
+      ...headers,
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
   });
 }

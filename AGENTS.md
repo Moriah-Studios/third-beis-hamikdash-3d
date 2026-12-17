@@ -19,6 +19,7 @@ Before modifying 3D builders, colliders, eras, Torah data, or UI overlays in thi
    - **Zero** Sefaria, Septuagint, or 10-step Ulam references anywhere in `src/` or `docs/`.
    - **100% pure Hebrew** (zero Latin `[A-Za-z]`) in every `he` field and inline `he:` string. Wrap `1/4` ratios and L/R arrow pairs in `dir="ltr"`.
    - Every `sourceId` in `stories.ts`, `playthroughs.ts`, and `playthroughWorldData.ts` must exist in `SOURCE_ENTRIES`.
+   - **Zero Avodah Zarah / non-Torah iconography:** Never borrow Christian, Byzantine, Renaissance, Assyrian, or pagan imagery (no church angels, praying/folded hands, halos, four-winged seraphs, or Mesopotamian bearded genies). Whenever figures appear, depict strictly what primary Torah/Chazal sources describe (e.g., *Paroches* & *Yerios*: *Shemos* 26:1/31, *Rashi* & *Yoma* 71b–72b four yarns without gold thread, lion & eagle; *Yechezkel* 41:18–19 walls: palms, *p'turi tzitzim*, and clean-shaven *ravyah* + lion profiles per *Sukkah* 5b).
 4. **3D Performance Budget:**
    - **Zero extra dynamic `PointLight`s.** Define `TB_NO_POINT_LIGHTS: ''` on new `MeshStandardMaterial`s.
    - Batch static geometry by material and use `InstancedMesh` for repeating elements. Keep opaque meshes `FrontSide`.

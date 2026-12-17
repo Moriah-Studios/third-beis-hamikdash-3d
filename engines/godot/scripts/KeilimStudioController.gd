@@ -77,8 +77,8 @@ func _process(delta: float) -> void:
 ## Loads data/keilim.json containing metadata and per-part explodeOffset vectors (in meters).
 func load_catalog() -> bool:
 	keilim_by_id.clear()
-	var json_path: String = pack_dir.path_join("data/keilim.json")
-	if not FileAccess.file_exists(json_path):
+	var json_path: String = TemplePackLoader.safe_pack_path(pack_dir, "data/keilim.json", "data")
+	if json_path.is_empty() or not FileAccess.file_exists(json_path):
 		push_warning("KeilimStudioController: keilim.json not found at '%s'." % json_path)
 		return false
 
@@ -128,8 +128,8 @@ func load_kli(kli_id: String) -> Node3D:
 	if keilim_by_id.is_empty():
 		load_catalog()
 
-	var glb_path: String = pack_dir.path_join("models/keilim/%s.glb" % kli_id)
-	if not FileAccess.file_exists(glb_path):
+	var glb_path: String = TemplePackLoader.safe_pack_path(pack_dir, "models/keilim/%s.glb" % kli_id, "kli")
+	if glb_path.is_empty() or not FileAccess.file_exists(glb_path):
 		push_error("KeilimStudioController: Kli GLB not found at '%s'." % glb_path)
 		return null
 

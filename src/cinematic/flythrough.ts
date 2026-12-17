@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInteriors';
 import {
   AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_TABLES,
@@ -709,7 +710,6 @@ const SHENI_PORTAL_H = (5.2 + 2.2) / AMAH + 0.12;
 const SHENI_HULDAH_SPECS = [
   {
     gate: HERODIAN_AMOS.doubleGate,
-    gateM: HERODIAN_WORLD_METERS.doubleGate,
     arches: 2 as const,
     clearHalf: 0.5 * SHENI_BAY_PITCH + SHENI_ARCH_R,
     stepHalf: (62 / AMAH) / 2,
@@ -718,27 +718,24 @@ const SHENI_HULDAH_SPECS = [
   },
   {
     gate: HERODIAN_AMOS.tripleGate,
-    gateM: HERODIAN_WORLD_METERS.tripleGate,
     arches: 3 as const,
     clearHalf: SHENI_BAY_PITCH + SHENI_ARCH_R,
     stepHalf: (24 / AMAH) / 2,
     landingY: (terrainHeightAt(HERODIAN_WORLD_METERS.tripleGate[0], HERODIAN_WORLD_METERS.tripleGate[1] + 12) + 1.1 + 6.5) / AMAH,
     footY: terrainHeightAt(HERODIAN_WORLD_METERS.tripleGate[0], HERODIAN_WORLD_METERS.tripleGate[1] + 20) / AMAH - 0.8,
   },
-] as const;
+].map((spec) => ({ ...spec, interior: huldahLayout(false, spec.arches, spec.landingY * AMAH) }));
 
 const EXISTING_ESPLANADE_Y = LEVELS.approach; // -3.5 amos = -1.68 m
 const EXISTING_ESPLANADE_BASE = (-1.68 - 1.2) / AMAH; // -6.0 amos = -2.88 m
 const EXISTING_WALL_THICK = 3.2 / AMAH;
 const EXISTING_GATE_BOT_Y = -20.5 / AMAH;
 const EXISTING_GATE_TOP_Y = -12.5 / AMAH;
-const EXISTING_MID_Y = -8.6 / AMAH;
 const EXISTING_SHAFT_D = -68.0 / AMAH;
 const EXISTING_EXIT_D = -88.0 / AMAH;
 const EXISTING_HULDAH_SPECS = [
   {
     gate: HERODIAN_AMOS.doubleGate,
-    gateM: HERODIAN_WORLD_METERS.doubleGate,
     bays: 2 as const,
     clearHalf: (2.2 + 1.55) / AMAH,
     stepHalf: 28 / AMAH,
@@ -746,13 +743,12 @@ const EXISTING_HULDAH_SPECS = [
   },
   {
     gate: HERODIAN_AMOS.tripleGate,
-    gateM: HERODIAN_WORLD_METERS.tripleGate,
     bays: 3 as const,
     clearHalf: (4.4 + 1.55) / AMAH,
     stepHalf: 14 / AMAH,
     footY: Math.min(-20.5 - 11.5, terrainHeightAt(HERODIAN_WORLD_METERS.tripleGate[0], HERODIAN_WORLD_METERS.tripleGate[1] + 29.2) - 2) / AMAH,
   },
-] as const;
+].map((spec) => ({ ...spec, interior: huldahLayout(true, spec.bays, EXISTING_GATE_BOT_Y * AMAH) }));
 
 /** Query whether `(xAmos, zAmos)` lies inside a navigable Huldah tunnel (and whether it's in the open exit stairwell). */
 function huldahTunnelInfo(
@@ -763,41 +759,64 @@ function huldahTunnelInfo(
 ): { floorAmos: number; openShaft: boolean } | null {
   const yaw = HERODIAN_WALLS_AMOS.southYaw;
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
-  if (era === 'bayis_sheni') {
-    for (const spec of SHENI_HULDAH_SPECS) {
-      const dx = xAmos - spec.gate[0], dz = zAmos - spec.gate[1];
-      const u = dx * cos - dz * sin;
-      if (Math.abs(u) > spec.clearHalf + 0.5) continue;
-      const d = dx * sin + dz * cos; // negative is NORTH inward into Mount
-      if (d < -82.4 || d > 2.2) continue;
-      const t = THREE.MathUtils.clamp((-1.8 - d) / (82.0 - 1.8), 0, 1);
-      return {
-        floorAmos: spec.landingY + t * (0.015 - spec.landingY),
-        openShaft: d <= -63.4 && d >= -82.4,
-      };
-    }
-    return null;
-  }
-  if (era === 'bayis_shlishi' && existingPlatformOn) {
-    for (const spec of EXISTING_HULDAH_SPECS) {
-      const dx = xAmos - spec.gate[0], dz = zAmos - spec.gate[1];
-      const u = dx * cos - dz * sin;
-      if (Math.abs(u) > spec.clearHalf + 0.5) continue;
-      const d = dx * sin + dz * cos;
-      if (d < EXISTING_EXIT_D - 0.5 || d > 3.5 / AMAH) continue;
-      const cn = Math.max(0, -d);
-      const shaftN = 68.0 / AMAH;
-      const exitN = 88.0 / AMAH;
-      const floorAmos = cn <= shaftN
-        ? EXISTING_GATE_BOT_Y + (cn / shaftN) * (EXISTING_MID_Y - EXISTING_GATE_BOT_Y)
-        : EXISTING_MID_Y + (Math.min(exitN - shaftN, cn - shaftN) / (exitN - shaftN)) * (EXISTING_ESPLANADE_Y - EXISTING_MID_Y);
-      return {
-        floorAmos,
-        openShaft: d <= EXISTING_SHAFT_D + 0.2 && d >= EXISTING_EXIT_D - 0.5,
-      };
-    }
+  const specs = era === 'bayis_sheni' ? SHENI_HULDAH_SPECS
+    : era === 'bayis_shlishi' && existingPlatformOn ? EXISTING_HULDAH_SPECS : [];
+  const portalLimit = era === 'bayis_sheni' ? 2.2 * AMAH : 3.5;
+  for (const { gate, interior } of specs) {
+    const dx = xAmos - gate[0], dz = zAmos - gate[1];
+    const u = (dx * cos - dz * sin) * AMAH;
+    const d = (dx * sin + dz * cos) * AMAH;
+    if (Math.abs(u) > interior.half + 0.24 || d < interior.exit - 0.24 || d > portalLimit) continue;
+    return { floorAmos: interior.floor(d) / AMAH, openShaft: d <= interior.shaft + 0.08 };
   }
   return null;
+}
+
+/** Shared surveyed tunnel volumes. Rendering and movement use the same treads and pier bounds. */
+function huldahInteriorSolids(
+  gate: Point2, yaw: number, layout: ReturnType<typeof huldahLayout>,
+): Solid[] {
+  const { half, start, shaft, exit, hallY, deckBase } = layout;
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const depth = (x: number, z: number): number => ((x - gate[0]) * sin + (z - gate[1]) * cos) * AMAH;
+  const floor = orientedBox(gate, yaw, -half / AMAH, half / AMAH, exit / AMAH, start / AMAH + 0.1, (hallY - 0.75) / AMAH, hallY / AMAH, false);
+  const column = huldahColumn(layout);
+  const solids = [floor, ...[...layout.pillars, ...(column ? [column] : [])].map(({ u0, u1, d0, d1, y0, y1 }) =>
+    orientedBox(gate, yaw, u0 / AMAH, u1 / AMAH, d0 / AMAH, d1 / AMAH, y0 / AMAH, y1 / AMAH, true))];
+  const hasFloor = floor.top;
+  floor.top = (x, z) => hasFloor(x, z) === -Infinity ? -Infinity : layout.floor(depth(x, z)) / AMAH;
+  // Split the shallow overhead solid into longitudinal slices with a conservative lower
+  // bound. Shorter slices on the ascent preserve headroom as the floor rises.
+  const ys = new Set([start, layout.middle, layout.hallEnd, shaft]);
+  for (let i = 0; i <= layout.flightBays; i++) ys.add(layout.bayEdge(i));
+  const borders = [...ys].sort((a, b) => a - b);
+  for (let i = 1; i < borders.length; i++) {
+    const d0 = borders[i - 1]!, d1 = borders[i]!;
+    const hall = d0 >= layout.hallEnd;
+    const divisions = hall ? (layout.bays === 2 ? 5 : 1)
+      : Math.max(1, Math.ceil((layout.profile(d0) - layout.profile(d1)) / 0.63));
+    // Approximate the arch in narrow lateral strips so the camera can see into the crowns.
+    const edges = hall ? layout.hallEdges : layout.lanes;
+    for (let lane = 1; lane < edges.length; lane++) {
+      const left = edges[lane - 1]!, right = edges[lane]!;
+      const strips = 6;
+      for (let j = 0; j < strips; j++) {
+        const u0 = THREE.MathUtils.lerp(left, right, j / strips);
+        const u1 = THREE.MathUtils.lerp(left, right, (j + 1) / strips);
+        for (let k = 0; k < divisions; k++) {
+          const z0 = THREE.MathUtils.lerp(d0, d1, k / divisions);
+          const z1 = THREE.MathUtils.lerp(d0, d1, (k + 1) / divisions);
+          const height = Math.min(
+            huldahCeiling(layout, u0, z0 + 0.0001), huldahCeiling(layout, u1, z0 + 0.0001),
+            huldahCeiling(layout, u0, z1 - 0.0001), huldahCeiling(layout, u1, z1 - 0.0001),
+          );
+          const bottom = (height - 0.18) / AMAH;
+          solids.push(orientedBox(gate, yaw, u0 / AMAH, u1 / AMAH, z0 / AMAH, z1 / AMAH, bottom, Math.max(deckBase / AMAH, bottom + 0.5), true));
+        }
+      }
+    }
+  }
+  return solids;
 }
 
 /**
@@ -942,19 +961,8 @@ function buildExistingPlatformGround(): readonly Solid[] {
       solids.push(orientedBox(gate, southYaw, cx0, cx1, 0.1, landC + runC + 0.2, footY - 4, EXISTING_GATE_BOT_Y + 2.4, true));
     }
 
-    // Continuous two-slope tunnel floor from southern portal (-WALL_THICK) -> shaft (-68 m) -> esplanade (-88 m)
-    solids.push(
-      orientedSlope(
-        gate, southYaw, -clearHalf - 0.1, clearHalf + 0.1,
-        EXISTING_SHAFT_D - 0.15, -EXISTING_WALL_THICK + 0.15,
-        'd', -EXISTING_WALL_THICK, EXISTING_SHAFT_D, EXISTING_GATE_BOT_Y, EXISTING_MID_Y, EXISTING_GATE_BOT_Y - 3,
-      ),
-      orientedSlope(
-        gate, southYaw, -clearHalf - 0.1, clearHalf + 0.1,
-        EXISTING_EXIT_D - 0.18, EXISTING_SHAFT_D + 0.15,
-        'd', EXISTING_SHAFT_D, EXISTING_EXIT_D, EXISTING_MID_Y, EXISTING_ESPLANADE_Y, EXISTING_MID_Y - 3,
-      ),
-    );
+    solids.push(...huldahInteriorSolids(gate, southYaw, spec.interior));
+    const shaftY = spec.interior.profile(spec.interior.shaft) / AMAH;
 
     // Solid tunnel ashlar side walls + exit hood flanks + low open-stair balustrades (no sideways clipping!)
     for (const s of [-1, 1] as const) {
@@ -964,8 +972,8 @@ function buildExistingPlatformGround(): readonly Solid[] {
       solids.push(orientedBox(gate, southYaw, u0, u1, EXISTING_SHAFT_D, 0.2, EXISTING_GATE_BOT_Y - 3, EXISTING_ESPLANADE_Y, true));
       // Hood flanks (-77.2 m..-68 m) rising above esplanade + open-stair balustrades (-88.2 m..-77.2 m)
       solids.push(
-        orientedBox(gate, southYaw, u0, u1, -77.2 / AMAH, EXISTING_SHAFT_D + 0.1, EXISTING_MID_Y - 3, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
-        orientedBox(gate, southYaw, u0, u1, -88.2 / AMAH, -77.2 / AMAH, EXISTING_MID_Y - 3, EXISTING_ESPLANADE_Y + 1.05 / AMAH, true),
+        orientedBox(gate, southYaw, u0, u1, -77.2 / AMAH, EXISTING_SHAFT_D + 0.1, shaftY - 3, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
+        orientedBox(gate, southYaw, u0, u1, -88.2 / AMAH, -77.2 / AMAH, shaftY - 3, EXISTING_ESPLANADE_Y + 1.05 / AMAH, true),
       );
     }
 
@@ -973,20 +981,8 @@ function buildExistingPlatformGround(): readonly Solid[] {
     solids.push(
       orientedBox(gate, southYaw, -outerHalf, outerHalf, -68.15 / AMAH, -66.9 / AMAH, EXISTING_ESPLANADE_BASE, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
       // Exit hood roof above the south half of the stairwell
-      orientedBox(gate, southYaw, -outerHalf, outerHalf, -77.3 / AMAH, -67.8 / AMAH, EXISTING_ESPLANADE_Y + 2.75 / AMAH, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
+      orientedBox(gate, southYaw, -outerHalf, outerHalf, -77.3 / AMAH, -67.8 / AMAH, EXISTING_ESPLANADE_Y + 1.84 / AMAH, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
     );
-
-    // Segmented tunnel vaulted ceiling colliders so 3rd-person camera stays cleanly inside the vault
-    const segCount = 12;
-    const segLen = (68.0 - 3.2) / segCount / AMAH;
-    for (let seg = 0; seg < segCount; seg++) {
-      const dFront = -EXISTING_WALL_THICK - seg * segLen;
-      const dBack = dFront - segLen;
-      const cnBack = -dBack;
-      const yBack = EXISTING_GATE_BOT_Y + (cnBack / (68.0 / AMAH)) * (EXISTING_MID_Y - EXISTING_GATE_BOT_Y);
-      const ceilBase = yBack + 4.8 / AMAH;
-      solids.push(orientedBox(gate, southYaw, -outerHalf, outerHalf, dBack, dFront, ceilBase, EXISTING_ESPLANADE_Y, true));
-    }
   }
 
   return solids;
@@ -1343,10 +1339,7 @@ function sheniGround(): Solid[] {
       chuldahTunnels.push(orientedBox(gate, southYaw, cx0, cx1, 0.1, 40.2, footY - 12, landingY + 2.2, true));
     }
 
-    // Continuous sloped tunnel floor from southern portal (d = -1.8, y = landingY) up to northern exit (d = -82.0, y = 0.015)
-    chuldahTunnels.push(
-      orientedSlope(gate, southYaw, -clearHalf - 0.12, clearHalf + 0.12, -82.15, -1.7, 'd', -1.8, -82.0, landingY, 0.015, landingY - 3),
-    );
+    chuldahTunnels.push(...huldahInteriorSolids(gate, southYaw, spec.interior));
 
     // Solid tunnel ashlar side walls + exit hood flanks + esplanade exit balustrades (no sideways clipping!)
     for (const s of [-1, 1] as const) {
@@ -1365,17 +1358,6 @@ function sheniGround(): Solid[] {
       // Exit hood vaulted roof over d = -82.0..-63.6
       orientedBox(gate, southYaw, -outerHalf, outerHalf, -82.05, -63.55, 11.2, 14.5, true),
     );
-
-    // Segmented tunnel vaulted ceiling colliders so 3rd-person overhead camera stays cleanly inside the vault
-    const segCount = 10;
-    const segLen = (63.6 - 1.8) / segCount;
-    const yTarget = 0.015 - landingY;
-    for (let seg = 0; seg < segCount; seg++) {
-      const dFront = -1.8 - seg * segLen;
-      const dBack = dFront - segLen;
-      const yBack = landingY + ((-1.8 - dBack) / (82.0 - 1.8)) * yTarget;
-      chuldahTunnels.push(orientedBox(gate, southYaw, -outerHalf, outerHalf, dBack, dFront, yBack + 10.6, 0.015, true));
-    }
   }
 
   // Walkable eastern Shushan landing (extended north to meet Kidron stairs cleanly) & northern Tadi stairs.
