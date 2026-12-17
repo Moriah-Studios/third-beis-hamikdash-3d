@@ -1,0 +1,3 @@
+#include "ThirdBeisHaMikdashEnginePackModule.h"
+
+IMPLEMENT_MODULE(FThirdBeisHaMikdashEnginePackModule, ThirdBeisHaMikdashEnginePack)
