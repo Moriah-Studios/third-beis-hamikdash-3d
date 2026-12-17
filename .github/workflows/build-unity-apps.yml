@@ -26,9 +26,9 @@ on:
         default: false
         type: boolean
       unity_version:
-        description: 'Unity Editor version (6000.0.x LTS recommended for com.unity.meshopt.decompress)'
+        description: 'Approved patched Unity 6.0 LTS Editor version'
         required: false
-        default: '6000.0.32f1'
+        default: '6000.0.86f1'
         type: string
 
 permissions:
@@ -95,9 +95,12 @@ jobs:
             throw new Error(`Invalid release_tag: ${JSON.stringify(tag)}`);
           }
 
-          const unityVersion = (process.env.INPUT_UNITY || '6000.0.32f1').trim();
-          if (!/^[0-9]+\.[0-9]+\.[0-9]+[a-z][0-9]+$/.test(unityVersion)) {
-            throw new Error(`Invalid unity_version: ${JSON.stringify(unityVersion)}`);
+          // CVE-2025-59489 is fixed in 6000.0.58f2 and later 6.0 LTS releases.
+          // Approve a release only after verifying its GameCI image tags.
+          const approvedUnityVersion = '6000.0.86f1';
+          const unityVersion = (process.env.INPUT_UNITY || approvedUnityVersion).trim();
+          if (unityVersion !== approvedUnityVersion) {
+            throw new Error(`Unapproved unity_version: ${JSON.stringify(unityVersion)}. Use ${approvedUnityVersion}.`);
           }
 
           const bundlePack = process.env.INPUT_BUNDLE === 'true' ? 'true' : 'false';
@@ -166,10 +169,16 @@ jobs:
           curl -fSL -o "/tmp/unity-pack/${ZIP_NAME}.sha256" "${BASE_URL}/${ZIP_NAME}.sha256"
           (
             cd /tmp/unity-pack
+            checksum_record=$(cat "${ZIP_NAME}.sha256")
+            expected_sha256=${checksum_record%"  ${ZIP_NAME}"}
+            if [[ "$checksum_record" != "$expected_sha256  $ZIP_NAME" || ! "$expected_sha256" =~ ^[[:xdigit:]]{64}$ ]]; then
+              echo "::error::Invalid SHA-256 record for ${ZIP_NAME}."
+              exit 1
+            fi
             if command -v sha256sum >/dev/null 2>&1; then
-              sha256sum -c "${ZIP_NAME}.sha256"
+              printf '%s  %s\n' "$expected_sha256" "$ZIP_NAME" | sha256sum -c -
             else
-              shasum -a 256 -c "${ZIP_NAME}.sha256"
+              printf '%s  %s\n' "$expected_sha256" "$ZIP_NAME" | shasum -a 256 -c -
             fi
           )
           unzip -q "/tmp/unity-pack/${ZIP_NAME}" -d ci-unity-project/Assets/StreamingAssets/engine-pack
