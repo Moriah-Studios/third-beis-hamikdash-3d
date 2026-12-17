@@ -6,6 +6,12 @@
 #     +X = East, -X = West, +Y = Up, +Z = South, -Z = North.
 #   Exported GLB geometry is in meters; dimensions.json and eras.json camera poses are in
 #   standard amos (1 amah = 0.48 m).
+#
+# Compression:
+#   Default engine-pack GLBs use EXT_meshopt_compression + KHR_mesh_quantization.
+#   Godot 4.3's built-in GLTFDocument does not include decoders for those required extensions;
+#   use the `-godot.zip` release archive or export with `npm run export:engine -- --no-meshopt`
+#   (dedup/prune + core glTF 2.0 JPEG/PNG textures, zero required extensions) for direct loading.
 
 class_name TemplePackLoader
 extends Node3D
@@ -62,7 +68,7 @@ func load_pack_data() -> bool:
 		push_warning("TemplePackLoader: manifest.json missing or empty in '%s'; falling back to default paths." % pack_dir)
 
 	var eras_raw: Variant = _read_json(_resolve_data_path("eras", "data/eras.json"))
-	eras_by_id = _index_records_by_id(eras_raw, ["eras", "items"])
+	eras_by_id = _index_records_by_id(eras_raw, ["TEMPLE_ERAS", "eras", "items"])
 
 	var sources_raw: Variant = _read_json(_resolve_data_path("sources", "data/sources.json"))
 	sources_by_id = _index_records_by_id(sources_raw, ["sources", "entries", "items"])
@@ -79,6 +85,9 @@ func get_amah_meters() -> float:
 		return float(dimensions["AMAH"])
 	if dimensions.has("amahMeters"):
 		return float(dimensions["amahMeters"])
+	var coord_sys: Variant = manifest.get("coordinateSystem", {})
+	if coord_sys is Dictionary and coord_sys.has("amahMeters"):
+		return float(coord_sys["amahMeters"])
 	if manifest.has("amahMeters"):
 		return float(manifest["amahMeters"])
 	return DEFAULT_AMAH
@@ -200,7 +209,9 @@ func get_source(source_id: String, lang: String = "") -> Dictionary:
 	var use_hebrew: bool = effective_lang == "he"
 
 	var he_block: Dictionary = {}
-	if entry.has("hebrew") and entry["hebrew"] is Dictionary:
+	if entry.has("he") and entry["he"] is Dictionary:
+		he_block = entry["he"]
+	elif entry.has("hebrew") and entry["hebrew"] is Dictionary:
 		he_block = entry["hebrew"]
 
 	var title_en: String = str(entry.get("titleEn", source_id))
@@ -329,12 +340,21 @@ func _resolve_pack_path(rel_path: String) -> String:
 func _resolve_data_path(key: String, default_rel_path: String) -> String:
 	var data_section: Variant = manifest.get("data", manifest.get("files", {}))
 	if data_section is Dictionary and data_section.has(key):
-		return _resolve_pack_path(str(data_section[key]))
+		var entry: Variant = data_section[key]
+		if entry is String and not entry.is_empty():
+			return _resolve_pack_path(entry)
+		if entry is Dictionary:
+			var rel: String = str(entry.get("path", ""))
+			if not rel.is_empty():
+				return _resolve_pack_path(rel)
 	return _resolve_pack_path(default_rel_path)
 
 
 func _resolve_era_glb_path(era_id: String) -> String:
-	var eras_manifest: Variant = manifest.get("eras", [])
+	var models_section: Variant = manifest.get("models", {})
+	var eras_manifest: Variant = models_section.get("eras", null) if models_section is Dictionary else null
+	if eras_manifest == null:
+		eras_manifest = manifest.get("eras", [])
 	if eras_manifest is Array:
 		for item in eras_manifest:
 			if item is Dictionary and str(item.get("id", "")) == era_id:

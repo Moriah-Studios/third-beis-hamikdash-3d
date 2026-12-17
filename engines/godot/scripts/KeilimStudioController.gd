@@ -4,6 +4,11 @@
 # Loads any exported `models/keilim/<kli_id>.glb` alongside `data/keilim.json`,
 # recursively discovers every `kli-part-<part_id>` node, caches its assembled Vector3
 # position, and drives smooth Exploded View choreography + Halachic part highlight & focus.
+#
+# Compression:
+#   Default Keilim GLBs use EXT_meshopt_compression + KHR_mesh_quantization (preserving every
+#   `kli-part-*` node name and hierarchy). For Godot 4.3's built-in GLTFDocument, use the
+#   `-godot.zip` release archive or export with `npm run export:engine -- --no-meshopt`.
 
 class_name KeilimStudioController
 extends Node3D
