@@ -434,6 +434,15 @@ const citations = (list: readonly TorahCitation[], lang: Lang): string => `
     </li>`).join('')}
   </ul>`;
 
+const INSPECTABLE_KLI_IDS = new Set([
+  'aron_habris',
+  'menorah',
+  'shulchan',
+  'mizbeach_hazahav',
+  'kiyor',
+  'mizbeach_haolah',
+]);
+
 /** More cards than this start closed, so that the list can be read at a glance. */
 const OPEN_CARDS = 4;
 
@@ -467,7 +476,10 @@ export function sourceDetail(e: SourceEntry, lang: Lang): string {
     </p>
     ${text.dimension ? `<p class="src-dim"><span>${t(lang, 'dimensions')}</span> ${say(lang, text.dimension)}</p>` : ''}
     <p class="src-summary">${say(lang, text.summary)}</p>
-    ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
+    ${(e.focusAmos || e.poiId || INSPECTABLE_KLI_IDS.has(e.id)) ? `<div class="src-actions-row">
+      ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
+      ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
+    </div>` : ''}
     <section>
       <h4>${t(lang, 'primarySources')}</h4>
       ${citations(text.citations, lang)}
@@ -561,6 +573,9 @@ const aweSection = (
         <button type="button" class="awe-scale-btn awe-platform-btn" data-existing-platform aria-pressed="${existingPlatformOn}" title="${escapeHtml(t(lang, 'existingPlatformHint'))}">
           <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'existingPlatformToggle')}
         </button>
+        <button type="button" class="awe-scale-btn" data-keilim-studio title="${escapeHtml(t(lang, 'keilimStudioHint'))}">
+          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'keilimStudio')}
+        </button>
         <button type="button" class="awe-scale-btn" data-sanctuary-cutaway aria-pressed="${cutawayOn}" title="${escapeHtml(t(lang, 'sanctuaryCutawayHint'))}">
           <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'sanctuaryCutaway')}
         </button>
@@ -580,17 +595,6 @@ const aweSection = (
             <span class="awe-badge">${escapeHtml(m[lang].badge)}</span>
           </span>
           <span class="awe-card-sub">${escapeHtml(m[lang].subtitle)}</span>
-        </button>`).join('')}
-    </div>
-    <div class="awe-divider">${t(lang, 'playthroughSectionTitle')}</div>
-    <div class="awe-grid pt-menu-grid">
-      ${PLAYTHROUGH_MENU.map((p) => `
-        <button type="button" class="awe-card pt-menu-card" data-playthrough="${p.id}">
-          <span class="awe-card-top">
-            <span class="awe-card-title">${escapeHtml(p[lang].title)}</span>
-            <span class="awe-badge pt-menu-badge">${escapeHtml(p[lang].badge)}</span>
-          </span>
-          <span class="awe-card-sub">${escapeHtml(p[lang].subtitle)}</span>
         </button>`).join('')}
     </div>
     <div class="awe-divider">${t(lang, 'tourStopsHeading')}</div>

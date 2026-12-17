@@ -106,7 +106,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'חנה שבה לשילה ומקדישה את שמואל הנער לשרת את ה׳ במשכן — במקום שנר אלוקים מאיר לצד ארון הברית.',
         },
         citation: { en: 'Shmuel I 1:27–28 · 3:3', he: 'שמואל א׳ א׳, כ״ז–כ״ח · ג׳, ג׳' },
-        sourceId: 'aron',
+        sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [-80, 5.2, 10], target: [-92, 2.8, 1.0], fov: 48 },
           { t: 10, pos: [-82, 6.5, -10], target: [-93, 3.0, 0.5], fov: 48 },
@@ -149,7 +149,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'הכהנים נושאים את ארון הברית דרך היכל הזהב אל תוך הדביר תחת כנפי הכרובים הענקיים — וענן כבוד ה׳ ממלא את הבית!',
         },
         citation: { en: 'Melachim I 8:6–11 · Shabbos 30a', he: 'מלכים א׳ ח׳, ו׳–י״א · שבת ל׳ ע״א' },
-        sourceId: 'aron',
+        sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [-70, 5.5, 3.2], target: [-94, 2.6, 0], fov: 50 },
           { t: 11, pos: [-88, 5.4, 2.8], target: [-110, 3.2, 0], fov: 48 },
@@ -323,7 +323,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'בהיכנסו בשער ניקנור אל תוך העזרה פוצחים הלוויים בשיר: ״ארוממך ה׳ כי דליתני ולא שימחת אויביי לי!״',
         },
         citation: { en: 'Bikkurim 3:4 · Tehillim 30:2', he: 'משנה ביכורים ג׳, ד׳ · תהילים ל׳, ב׳' },
-        sourceId: 'ezras_nashim',
+        sourceId: 'sheni_nikanor_fifteen_steps',
         glide: [
           { t: 0, pos: [4, 21.0, 16], target: [20, 18.2, 1], fov: 52 },
           { t: 10, pos: [6, 20.5, 12], target: [16, 18.5, 1], fov: 50 },
@@ -421,10 +421,97 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'מתחת מפתן קודש הקודשים יוצאים המים החיים שבנבואת יחזקאל מ״ז, חולפים ליד המזבח והשער המזרחי ומתרחבים לנחל מרפא לעולם כולו — במהרה בימינו!',
         },
         citation: { en: 'Yechezkel 47:1–12 · Yoma 77b', he: 'יחזקאל מ״ז, א׳–י״ב · יומא ע״ז ע״ב' },
-        sourceId: 'east_spring',
+        sourceId: 'prophetic_spring',
         glide: [
           { t: 0, pos: [124, 8.5, 20], target: [156, 3.8, 2], fov: 50 },
           { t: 10, pos: [148, 11.0, 22], target: [184, 4.0, 0], fov: 48 },
+        ],
+      },
+    ],
+  },
+
+  esrog_nisuch: {
+    id: 'esrog_nisuch',
+    title: {
+      en: 'The Esrogim of Sukkos — The Sadducee Kohen Gadol at Nisuch HaMayim',
+      he: 'אתרוגי הסוכות — מעשה הצדוקי בניסוך המים',
+    },
+    sourceBadge: {
+      en: 'Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16',
+      he: 'משנה סוכה ד׳, ט׳ · סוכה מ״ח ע״ב · תוספתא סוכה ג׳, ט״ז',
+    },
+    scenes: [
+      {
+        id: 'esrog_water_gate',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'The Golden Flask from Shiloach', he: 'צלוחית הזהב ממעיין השילוח בשער המים' },
+        narration: {
+          en: 'On Sukkos morning, the joyous procession ascends from the Shiloach spring carrying a gleaming three-log golden flask of living water. Entering Sha’ar HaMayim on the south side of the Azarah, Kohanim sound Tekiah–Teruah–Tekiah on silver trumpets as pilgrims lift their lulavim and golden esrogim.',
+          he: 'בבוקר חג הסוכות עולה התהלוכה השמחה ממעיין השילוח עם צלוחית זהב המכילה שלושה לוגים של מים חיים. עם הכניסה בשער המים שבדרום העזרה תוקעים הכהנים בחצוצרות הכסף תקיעה, תרועה ותקיעה וההמונים מניפים לולבים ואתרוגים.',
+        },
+        citation: { en: 'Mishnah Sukkah 4:9 · Yeshayahu 12:3', he: 'משנה סוכה ד׳, ט׳ · ישעיהו י״ב, ג׳' },
+        sourceId: 'shiloach_pilgrimage',
+        glide: [
+          { t: 0, pos: [-34, 21.5, 45], target: [-19, 18.5, 57], fov: 52 },
+          { t: 10, pos: [-32, 20.5, 41], target: [-16, 18.5, 51], fov: 50 },
+        ],
+      },
+      {
+        id: 'esrog_feet_pour',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 12,
+        audioCue: 'ketores_hush',
+        title: { en: '“Raise Your Hands!” — The Sadducee’s Defiance', he: '״הגבה ידך!״ — הצדוקי מנסך על גבי רגליו' },
+        narration: {
+          en: 'Atop the southwest corner of the Mizbeach stand the two silver bowls (sefalim) for wine and water. Because a Sadducee Kohen Gadol rejected the Oral Law of Nisuch HaMayim (Halachah LeMoshe MiSinai), he deliberately tilts the golden flask downward and pours the sacred water onto his own feet instead of into the silver funnel!',
+          he: 'בקרן הדרומית־מערבית של המזבח קבועים שני ספלי הכסף ליין ולמים. כהן גדול צדוקי שכפר בהלכה למשה מסיני של ניסוך המים מטה במכוון את צלוחית הזהב כלפי מטה ושופך את המים המקודשים על גבי רגליו במקום אל תוך הספל!',
+        },
+        citation: { en: 'Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16', he: 'משנה סוכה ד׳, ט׳ · סוכה מ״ח ע״ב · תוספתא סוכה ג׳, ט״ז' },
+        sourceId: 'mizbeach_haolah',
+        glide: [
+          { t: 0, pos: [-35.5, 29.5, 22.5], target: [-24.5, 26.2, 11.5], fov: 46 },
+          { t: 11, pos: [-32.0, 28.2, 20.5], target: [-24.6, 25.8, 11.4], fov: 42 },
+        ],
+      },
+      {
+        id: 'esrog_pelted',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 12,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'A Storm of Esrogim in the Azarah', he: 'גשם של אתרוגים בעזרה — פגימת קרן המזבח' },
+        narration: {
+          en: 'Instantly the assembled pilgrims in the Azarah cry out in righteous outrage and pelt the rebellious Kohen Gadol with their golden esrogim! Bright citrons arc through the sunlit courtyard onto the southwest corner of the Altar — so fiercely that the corner horn (keren) of the Mizbeach is chipped that very day.',
+          he: 'מיד זועקים כל עולי הרגל הנאספים בעזרה ורוגמים את הכהן הגדול הצדוקי באתרוגיהם! אתרוגים זהובים עפים בקשתות צפופות לעבר הקרן הדרומית־מערבית של המזבח — ובעוצמת הרגימה נפגמה באותו היום קרן המזבח.',
+        },
+        citation: { en: 'Mishnah Sukkah 4:9 · Sukkah 48b', he: 'משנה סוכה ד׳, ט׳ · סוכה מ״ח ע״ב' },
+        sourceId: 'mizbeach_haolah',
+        glide: [
+          { t: 0, pos: [-42.5, 26.0, 34.0], target: [-26.0, 22.8, 16.5], fov: 54 },
+          { t: 6, pos: [-39.0, 29.0, 27.5], target: [-25.0, 25.2, 13.0], fov: 50 },
+          { t: 11, pos: [-34.5, 28.0, 23.0], target: [-25.0, 26.0, 12.5], fov: 48 },
+        ],
+      },
+      {
+        id: 'esrog_salt_horn',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 12,
+        audioCue: 'levitical_choir',
+        title: { en: 'The Lump of Salt & The Cry “Hagbah Yadecha!”', he: 'בול של מלח בקרן המזבח והקריאה ״הגבה ידך!״' },
+        narration: {
+          en: 'Because an altar stone chipped by even a fingernail-breadth is invalid, they press a glistening block of Sodom salt into the damaged southwest horn — not to validate it for sacrifice, but out of honor for the Mizbeach so it never stands visibly blemished. Ever after, every Sukkos Israel cries to the officiating Kohen: “Raise your hands!”',
+          he: 'מאחר שאבן מזבח שנפגמה כדי חגירת ציפורן פסולה, מביאים בול של מלח סדומית ומהדקים אותו בקרן הדרומית־מערבית — לא כדי להכשירו לעבודה אלא מפני כבוד המזבח שלא ייראה פגום. ומאותו יום קוראים כל ישראל למנסך: ״הגבה ידך!״',
+        },
+        citation: { en: 'Sukkah 48b · Chullin 18a · Mishnah Sukkah 4:9', he: 'סוכה מ״ח ע״ב · חולין י״ח ע״א · משנה סוכה ד׳, ט׳' },
+        sourceId: 'mizbeach_haolah',
+        glide: [
+          { t: 0, pos: [-32.5, 27.6, 19.5], target: [-26.2, 25.7, 13.4], fov: 42 },
+          { t: 11, pos: [-38.5, 26.8, 27.5], target: [-25.2, 24.4, 13.8], fov: 50 },
         ],
       },
     ],

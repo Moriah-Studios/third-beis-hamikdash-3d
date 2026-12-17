@@ -116,7 +116,7 @@ export function createStoryTheater(
         <div class="st-meta">
           <span class="st-badge">${esc(isHe ? 'סיפור בתלת־ממד' : '3D Story')}</span>
           <span class="st-story-title">${esc(spec.title[lang])}</span>
-          <span class="st-count">${sceneIdx + 1}/${total}</span>
+          <span class="st-count" dir="ltr">${sceneIdx + 1}/${total}</span>
         </div>
         <div class="st-controls">
           <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}>${esc(isHe ? 'הקודם' : 'Prev')}</button>
@@ -126,7 +126,7 @@ export function createStoryTheater(
           <button type="button" class="pt-mini-btn" data-st-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
         </div>
       </div>
-      <div class="pt-bar"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
+      <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(isHe ? 'התקדמות הסצנה' : 'Scene progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
       <h3 class="st-scene-title">${esc(scene.title[lang])}</h3>
       <p class="st-narration">${esc(scene.narration[lang])}</p>
       <div class="st-foot">
@@ -218,6 +218,18 @@ export function createStoryTheater(
   };
 
   bar.addEventListener('click', (ev) => {
+    const scrub = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-st-scrub]');
+    if (scrub && spec) {
+      const rect = scrub.getBoundingClientRect();
+      if (rect.width > 0) {
+        const raw = (ev.clientX - rect.left) / rect.width;
+        const ratio = Math.max(0, Math.min(0.99, lang === 'he' ? 1 - raw : raw));
+        elapsed = ratio * spec.scenes[sceneIdx]!.durationSec;
+        if (progFill) progFill.style.width = `${(ratio * 100).toFixed(1)}%`;
+        scrub.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+      }
+      return;
+    }
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn || !spec) return;
     if ('stClose' in btn.dataset) { close(); return; }
@@ -228,6 +240,29 @@ export function createStoryTheater(
     if (btn.dataset.stJump !== undefined) { enterScene(Number(btn.dataset.stJump)); return; }
     if (btn.dataset.stSrc) { host.openSource(btn.dataset.stSrc); }
   });
+
+  const onKeyDown = (ev: KeyboardEvent): void => {
+    if (!spec || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const target = ev.target as HTMLElement | null;
+    if (target?.closest?.('input, select, textarea')) return;
+    if (ev.code === 'Space') {
+      if (target?.closest?.('button')) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      togglePlay();
+    } else if (ev.code === 'ArrowRight' || ev.code === 'ArrowLeft') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      const dir = (ev.code === 'ArrowRight') === (lang === 'en') ? 1 : -1;
+      const next = sceneIdx + dir;
+      if (next >= 0 && next < spec.scenes.length) enterScene(next);
+    } else if (ev.code === 'Escape') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      close();
+    }
+  };
+  window.addEventListener('keydown', onKeyDown, true);
 
   const placed = labelEls.map(() => ({ x: 0, y: 0 }));
   const updateLabels = (labels: readonly StoryLabelProjection[]): void => {
@@ -309,6 +344,7 @@ export function createStoryTheater(
     get playing() { return spec !== null && playing; },
     get sceneElapsed() { return elapsed; },
     dispose() {
+      window.removeEventListener('keydown', onKeyDown, true);
       host.stopStoryAmbience?.();
       syncBodyClasses(false);
       labelLayer.remove();

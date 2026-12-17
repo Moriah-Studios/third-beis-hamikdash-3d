@@ -6696,15 +6696,15 @@ function herodianPlatformAndWalls(w: Workshop): void {
       .translate(0, y0, 0);
 
   // 1. Massive Herodian ashlar retaining plinth down to bedrock (-64 m = -133.3 amos).
-  // Recess the southern 44-amah subterranean gallery behind the Double & Triple Huldah Gates so
-  // the vaulted subterranean stairways genuinely penetrate inside the retaining platform!
+  // Recess the southern 98-amah subterranean gallery behind the Double & Triple Huldah Gates so
+  // the continuous vaulted subterranean stairways penetrate all the way to the northern exit hoods!
   const plinthPts = perimeter.map((p) => inset(p, 0.22));
   const [pNW, pNE, pSE, pSW, pBend] = plinthPts as [Point2, Point2, Point2, Point2, Point2];
-  const pSEin = slideAlong(pSE, pNE, 44);
-  const pSWin = slideAlong(pSW, pBend, 44);
+  const pSEin = slideAlong(pSE, pNE, 98);
+  const pSWin = slideAlong(pSW, pBend, 98);
   k.add(m.limestone, extrudeY([pNW, pNE, pSEin, pSWin, pBend], foundation, -1.5));
 
-  // East & west retaining skins closing the 44-amah southern subterranean gallery cleanly
+  // East & west retaining skins closing the 98-amah southern subterranean gallery cleanly
   const closeSkirt = (a: Point2, b: Point2): void => {
     const len = pointDist(a, b);
     const f = new Face(k, [a[0], 0, a[1]], segmentBearing(a, b));
@@ -6739,15 +6739,15 @@ function herodianPlatformAndWalls(w: Workshop): void {
   }
   if (su < southLen) sf.box(m.limestone, su, southLen, foundation, -0.04, -1.6, 0);
 
-  // Esplanade deck holes right inside the northern Huldah Tunnel Exit hoods so stairs genuinely descend below y = 0
-  const inX = -Math.sin(southYaw), inZ = -Math.cos(southYaw);
+  // Esplanade deck holes matching the exact northern Huldah Tunnel Exit stairwells (d = -82.0..-63.6 from south wall)
   const cosS = Math.cos(southYaw), sinS = Math.sin(southYaw);
   const exitHole = (gateAmos: Point2, hw: number): readonly Point2[] => {
-    const ex = gateAmos[0] + inX * 82, ez = gateAmos[1] + inZ * 82;
-    const pt = (u: number, d: number): Point2 => [ex - u * cosS - d * sinS, ez + u * sinS - d * cosS];
-    return [pt(-hw, -17.4), pt(hw, -17.4), pt(hw, -0.4), pt(-hw, -0.4)];
+    const pt = (u: number, d: number): Point2 => [gateAmos[0] + u * cosS + d * sinS, gateAmos[1] - u * sinS + d * cosS];
+    return [pt(-hw, -63.6), pt(hw, -63.6), pt(hw, -82.0), pt(-hw, -82.0)];
   };
-  const esplanadeHoles = [exitHole(doubleGate, 7.35), exitHole(tripleGate, 9.35)];
+  const doubleClearHalf = 0.5 * bayPitch + archR;
+  const tripleClearHalf = bayPitch + archR;
+  const esplanadeHoles = [exitHole(doubleGate, doubleClearHalf), exitHole(tripleGate, tripleClearHalf)];
 
   // 2. Upper retaining slab + outer Herodian esplanade pavement (flagstone) + sacred 500×500 inner pavement (pave)
   k.add(m.limestone, extrudeY(plinthPts, -1.5, -0.04, esplanadeHoles));
@@ -6872,12 +6872,52 @@ function herodianChuldahGates(w: Workshop): void {
   const archSpring = 5.2 / AMAH; // 10.83 amos above landing
   const portalH = 7.9 / AMAH; // 16.46 amos
 
+  const sconceGlow = w.ownMaterial(new THREE.MeshStandardMaterial({
+    name: 'chuldah-sconce-glow',
+    color: '#ffe0a8',
+    emissive: '#ffaa44',
+    emissiveIntensity: 1.85,
+    roughness: 0.4,
+    metalness: 0,
+  }));
+  sconceGlow.defines = { ...sconceGlow.defines, TB_NO_POINT_LIGHTS: '' };
+
+  /** Segmental barrel-vault arch profile with solid flanking ashlar walls (`hw` clear half-width, `ow` outer half-width). */
+  const vaultArch = (hw: number, ow: number, yBot: number, spring: number, rise: number, topY: number, segs = 14): THREE.Shape => {
+    const sh = new THREE.Shape().moveTo(-ow, yBot).lineTo(-hw, yBot).lineTo(-hw, spring);
+    for (let i = 1; i <= segs; i++) {
+      const a = Math.PI * (1 - i / segs);
+      sh.lineTo(Math.cos(a) * hw, spring + Math.sin(a) * rise);
+    }
+    return sh.lineTo(hw, yBot).lineTo(ow, yBot).lineTo(ow, topY).lineTo(-ow, topY).closePath();
+  };
+
+  /** Carved transverse stone vault rib lining the underside of a barrel-vault bay. */
+  const vaultRib = (hw: number, spring: number, rise: number, thick = 0.55, segs = 14): THREE.Shape => {
+    const sh = new THREE.Shape();
+    for (let i = 0; i <= segs; i++) {
+      const a = Math.PI * (1 - i / segs);
+      const px = Math.cos(a) * (hw + 0.14);
+      const py = spring + Math.sin(a) * (rise + 0.14);
+      if (i === 0) sh.moveTo(px, py);
+      else sh.lineTo(px, py);
+    }
+    for (let i = segs; i >= 0; i--) {
+      const a = Math.PI * (1 - i / segs);
+      sh.lineTo(Math.cos(a) * (hw - thick), spring + Math.sin(a) * (rise - thick));
+    }
+    return sh.closePath();
+  };
+
   const buildPortalAndSteps = (
     gateAmos: Point2, gateMeters: Point2, arches: number, stepWidthMeters: number,
   ): void => {
     const landingY = (terrainHeightAt(gateMeters[0], gateMeters[1] + 12) + 1.1 + 6.5) / AMAH;
     const f = new Face(k, [gateAmos[0], landingY, gateAmos[1]], yaw);
-    const halfSpan = ((arches - 1) * bayPitch) / 2 + archR + 2.4;
+    const clearHalf = ((arches - 1) * bayPitch) / 2 + archR;
+    const wallThick = 2.0;
+    const outerHalf = clearHalf + wallThick;
+    const halfSpan = clearHalf + 2.4;
     const bays: Bay[] = range(arches).map((i) => ({
       c: (i - (arches - 1) / 2) * bayPitch,
       r: archR,
@@ -6885,101 +6925,128 @@ function herodianChuldahGates(w: Workshop): void {
     }));
 
     // Recessed Herodian portal facade projecting cleanly from the Southern Retaining Wall
-    f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1, portalH + 3.2, bays), -0.4, 1.35, 10);
-    // Open receding barrel-vaulted stepped subterranean tunnel rising northward inside the retaining platform
+    f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 10);
     for (const bay of bays) {
       f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.1), 1.35, 1.75, 10);
       for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + 0.55) - 0.55, bay.c + s * (bay.r + 0.55) + 0.55, 0, bay.spring, 1.35, 1.75);
     }
-    const segCount = 4;
-    const segLen = 9.0; // 36 amos deep into the mountain
-    const segRise = 3.6; // +14.4 amos visible rise toward the upper esplanade daylight
-    const tunnelHalf = halfSpan - 0.5;
+    // Flush stone threshold floor bridging Southern Steps landing cleanly through the portal bays into the tunnel
+    f.box(m.limestone, -clearHalf - 0.4, clearHalf + 0.4, -2.5, -0.06, -1.95, 2.0);
+    f.box(m.shish, -clearHalf - 0.3, clearHalf + 0.3, -0.18, 0.02, -1.95, 2.0);
+
+    // Continuous navigable subterranean vaulted tunnel climbing from d = -1.8 (y = landingY) to d = -82.0 (y = 0.015)
+    const tunnelStartD = -1.8;
+    const shaftStartD = -63.6;
+    const exitD = -82.0;
+    const yTarget = 0.015 - landingY;
+    const tunnelFloorLocalY = (dVal: number): number =>
+      THREE.MathUtils.clamp((tunnelStartD - dVal) / (tunnelStartD - exitD), 0, 1) * yTarget;
+
+    // 10 continuous stepped barrel-vaulted subterranean bays from portal (d = -1.8) to northern shaft (d = -63.6)
+    const segCount = 10;
+    const segLen = (tunnelStartD - shaftStartD) / segCount; // 6.18 amos each
+    const vaultRise = 4.6;
     for (let seg = 0; seg < segCount; seg++) {
-      const dFront = -0.35 - seg * segLen;
+      const dFront = tunnelStartD - seg * segLen;
       const dBack = dFront - segLen;
-      const yBase = seg * segRise;
-      const segBays: Bay[] = bays.map((b) => ({ c: b.c, r: b.r, spring: b.spring + yBase }));
-      f.cut(m.limestone, archedOutline(-tunnelHalf, tunnelHalf, yBase - 1.5, yBase + portalH + 1.2, segBays), dBack, dFront, 8);
-      // Transverse stone vault rib at every subterranean bay junction
-      for (const bay of segBays) f.cut(m.shish, archRing(bay.c, bay.spring, bay.r - 0.28, bay.r + 0.15), dBack - 0.02, dBack + 0.55, 8);
-      // Six broad carved ascending stone steps per vaulted bay
-      const stepsPerSeg = 6;
-      for (let st = 0; st < stepsPerSeg; st++) {
-        const sd0 = dFront - ((st + 1) * segLen) / stepsPerSeg;
-        const sd1 = dFront - (st * segLen) / stepsPerSeg + 0.08;
-        const sy = yBase + ((st + 1) * segRise) / stepsPerSeg;
-        for (const bay of bays) {
-          f.box(m.shish, bay.c - bay.r - 0.08, bay.c + bay.r + 0.08, yBase - 1.5, sy, sd0, sd1);
-        }
+      const y0 = tunnelFloorLocalY(dFront);
+      const y1 = tunnelFloorLocalY(dBack);
+      const spring = y1 + 7.2;
+      // Overlap vertical step into the next vault bay while staying strictly beneath the esplanade slab (-1.5)
+      const topY = seg < segCount - 1 ? Math.min(yTarget - 1.55, y1 + 18.0) : yTarget - 1.55;
+      f.cut(m.limestone, vaultArch(clearHalf, outerHalf, y0 - 2.4, spring, vaultRise, topY, 14), dBack - 0.06, dFront + 0.04, 1);
+      // Carved transverse stone vault rib at every subterranean bay junction
+      f.cut(m.shish, vaultRib(clearHalf, spring, vaultRise, 0.55, 14), dBack - 0.04, dBack + 0.62, 1);
+      // Warm emissive oil-lamp wall sconces along both ashlar side walls (zero PointLights)
+      const dMid = (dFront + dBack) * 0.5;
+      const yLamp = tunnelFloorLocalY(dMid) + 4.6;
+      for (const s of signs) {
+        const wallU = s * clearHalf;
+        const inward = -s;
+        const corbel0 = Math.min(wallU, wallU + inward * 0.52);
+        const corbel1 = Math.max(wallU, wallU + inward * 0.52);
+        f.box(m.shish, corbel0, corbel1, yLamp - 0.55, yLamp - 0.15, dMid - 0.42, dMid + 0.42);
+        const bowl0 = Math.min(wallU + inward * 0.1, wallU + inward * 0.46);
+        const bowl1 = Math.max(wallU + inward * 0.1, wallU + inward * 0.46);
+        f.box(m.bronze, bowl0, bowl1, yLamp - 0.15, yLamp + 0.12, dMid - 0.24, dMid + 0.24);
+        const glow0 = Math.min(wallU + inward * 0.04, wallU + inward * 0.36);
+        const glow1 = Math.max(wallU + inward * 0.04, wallU + inward * 0.36);
+        f.box(sconceGlow, glow0, glow1, yLamp + 0.08, yLamp + 0.72, dMid - 0.28, dMid + 0.28, false);
       }
     }
-    // Sunlit upper limestone/marmora riser at the far northern bend suggesting the climb into Temple Mount daylight
-    const farD = -0.35 - segCount * segLen;
-    const farY = segCount * segRise;
-    f.box(m.marmora, -tunnelHalf, tunnelHalf, farY - 0.5, farY + portalH + 1.0, farD - 1.4, farD);
-    for (const s of signs) f.pilaster(m.shish, s * (halfSpan + 0.6), 0.75, 0, portalH + 1.2, 1.35, 0.65);
-    f.course(m.shish, halfSpan + 1.5, portalH + 1.2, portalH + 2.1, -0.4, 1.55, 0.45);
-    f.course(m.shish, halfSpan + 1.5, portalH + 2.1, portalH + 2.9, -0.4, 1.55, 0.9);
 
-    // Broad alternating narrow/wide Ma'alos Har HaBayis steps (exact 16-step geometry of presentDayMount.ts)
+    // Continuous 128-step monumental limestone staircase climbing all the way from portal (d = -1.8) up to esplanade (d = -82.0)
+    const totalSteps = 128;
+    const totalRun = tunnelStartD - exitD; // 80.2 amos
+    const stepTread = totalRun / totalSteps;
+    for (let st = 0; st < totalSteps; st++) {
+      const sd1 = tunnelStartD - st * stepTread + 0.06;
+      const sd0 = tunnelStartD - (st + 1) * stepTread;
+      const sy = ((st + 1) / totalSteps) * yTarget;
+      f.box(m.limestone, -clearHalf - 0.18, clearHalf + 0.18, sy - 2.6, sy - 0.18, sd0, sd1);
+      f.box(m.shish, -clearHalf - 0.12, clearHalf + 0.12, sy - 0.18, sy, sd0, sd1);
+    }
+
+    // Portal pilasters & classical Herodian entablature framing the Southern Wall entrance
+    for (const s of signs) f.pilaster(m.shish, s * (halfSpan + 0.6), 0.75, 0, portalH + 1.2, 1.35, 0.65);
+    f.course(m.shish, halfSpan + 1.5, portalH + 1.2, portalH + 2.1, -1.6, 1.55, 0.45);
+    f.course(m.shish, halfSpan + 1.5, portalH + 2.1, portalH + 2.9, -1.6, 1.55, 0.9);
+
+    // Broad alternating narrow/wide Ma'alos Har HaBayis Southern Steps descending smoothly into the Ophel hillside
     const stepHalf = (stepWidthMeters / AMAH) / 2;
-    let d = 0.2;
-    const dropBase = 34; // extends down into hillside cleanly
-    for (let i = 0; i < 16; i++) {
-      const tread = (i % 2 ? 0.8 : 1.5) / AMAH;
-      const top = -(i * 0.44) / AMAH;
-      f.box(m.limestone, -stepHalf, stepHalf, -dropBase, top, d, d + tread + 0.06);
-      f.box(m.shish, -stepHalf, stepHalf, top - 0.18, top + 0.02, d, d + tread + 0.06);
+    const dropBase = 34;
+    // Broad top landing terrace flush with the portal threshold (y = 0) before the descent begins
+    f.box(m.limestone, -stepHalf, stepHalf, -dropBase, -0.18, 0.1, 2.05);
+    f.box(m.shish, -stepHalf, stepHalf, -0.18, 0.02, 0.1, 2.05);
+    let d = 2.0;
+    const footTerrainLocalY = terrainHeightAt(gateMeters[0], gateMeters[1] + 20) / AMAH - landingY - 0.8;
+    const outerSteps = 20;
+    for (let i = 1; i <= outerSteps; i++) {
+      const tread = (i % 2 ? 0.68 : 1.14) / AMAH; // 20 steps span ~37.9 amos -> ends at d ≈ 39.9, clear of Ophel mikva'os
+      const top = (i / outerSteps) * footTerrainLocalY;
+      f.box(m.limestone, -stepHalf, stepHalf, -dropBase, top - 0.18, d, d + tread + 0.08);
+      f.box(m.shish, -stepHalf, stepHalf, top - 0.18, top + 0.02, d, d + tread + 0.08);
+      // Sloped flanking cheek parapets following the step flight cleanly
+      for (const s of signs) {
+        const cx0 = s * (stepHalf + 1.2) - 1.2;
+        const cx1 = cx0 + 2.4;
+        f.box(m.limestone, cx0, cx1, -dropBase, top + 1.6, d, d + tread + 0.08);
+        f.box(m.shish, cx0 - 0.15, cx1 + 0.15, top + 1.6, top + 2.05, d - 0.05, d + tread + 0.12);
+      }
       d += tread;
     }
-    // Flanking stepped cheek walls along the broad flight
+    // Top landing cheek parapets
     for (const s of signs) {
-      f.box(m.limestone, s * (stepHalf + 1.2) - 1.2, s * (stepHalf + 1.2) + 1.2, -dropBase, 1.6, 0.2, d + 1);
-      f.box(m.shish, s * (stepHalf + 1.2) - 1.4, s * (stepHalf + 1.2) + 1.4, 1.6, 2.05, 0.1, d + 1.2);
+      const cx0 = s * (stepHalf + 1.2) - 1.2;
+      const cx1 = cx0 + 2.4;
+      f.box(m.limestone, cx0, cx1, -dropBase, 1.6, 0.1, 2.1);
+      f.box(m.shish, cx0 - 0.15, cx1 + 0.15, 1.6, 2.05, 0.05, 2.15);
     }
 
-    // Twin monumental Huldah Tunnel Exit Portals emerging onto Har HaBayis north of the Royal Stoa (y = 0)
-    const exitDist = 82; // 82 amos north of Southern Retaining Wall (clear of Royal Stoa front at 44 amos)
-    const inX = -Math.sin(yaw), inZ = -Math.cos(yaw);
-    const exitAt: V3 = [gateAmos[0] + inX * exitDist, 0, gateAmos[1] + inZ * exitDist];
-    // +Z of exit Face points NORTH (direction pilgrims emerge onto Har HaBayis)
-    const ef = new Face(k, exitAt, yaw + Math.PI);
-    const exitBays: Bay[] = arches === 2
-      ? [{ c: -4.2, r: 3.1, spring: 7.4 }, { c: 4.2, r: 3.1, spring: 7.4 }]
-      : [{ c: -6.8, r: 2.5, spring: 7.4 }, { c: 0, r: 2.5, spring: 7.4 }, { c: 6.8, r: 2.5, spring: 7.4 }];
-    const eHalf = arches === 2 ? 9.4 : 11.4;
-    const eTop = 13.6;
-    const holeHalf = arches === 2 ? 7.35 : 9.35;
-    // Barrel-vaulted hood descending southward toward the Royal Stoa, with open north arches onto the plaza
-    ef.cut(m.limestone, archedOutline(-eHalf, eHalf, 0, eTop, exitBays), -18, 0, 8);
-    ef.box(m.shish, -eHalf - 0.5, eHalf + 0.5, eTop, eTop + 0.7, -18.4, 0.5);
-    for (const bay of exitBays) ef.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 0.8), 0, 0.35, 8);
-    // Subterranean stepped vaulted descent beneath the esplanade opening (replacing flat dark cap)
+    // Northern Exit Stairwell & Open Barrel-Vaulted Limestone Hood emerging onto Har HaBayis (d = -82.0..-63.6)
+    const shaftFloorY = tunnelFloorLocalY(shaftStartD);
+    const hoodSpring = yTarget + 7.6;
+    const hoodRise = 4.8;
+    const hoodTop = yTarget + 13.8;
+    // Continuous ashlar side walls rising from subterranean shaft floor up to the above-ground hood spring
     for (const s of signs) {
-      ef.box(m.limestone, s < 0 ? -eHalf : holeHalf, s < 0 ? -holeHalf : eHalf, -11.5, 0.02, -26, 0);
+      const u0 = s < 0 ? -outerHalf : clearHalf;
+      const u1 = s < 0 ? -clearHalf : outerHalf;
+      f.box(m.limestone, u0, u1, shaftFloorY - 2.6, yTarget + 0.05, exitD, shaftStartD + 0.06);
     }
-    for (let seg = 0; seg < 2; seg++) {
-      const dFront = -18 - seg * 4.5;
-      const dBack = dFront - 4.5;
-      const drop = (seg + 1) * 2.4;
-      const subBays: Bay[] = exitBays.map((b) => ({ c: b.c, r: b.r, spring: b.spring - drop }));
-      ef.cut(m.limestone, archedOutline(-eHalf, eHalf, -11.5, -0.05, subBays), dBack, dFront, 8);
-      for (const bay of subBays) ef.cut(m.shish, archRing(bay.c, bay.spring, bay.r - 0.25, bay.r + 0.15), dFront - 0.5, dFront, 8);
-    }
-    ef.box(m.limestone, -eHalf, eHalf, -11.5, 0, -27.5, -26.5);
-    // Flanking sloped parapet walls guiding pilgrims out onto the esplanade
+    // Barrel-vaulted stone hood above the open esplanade stairwell, wide open to daylight at north portal (d = -82.0)
+    f.cut(m.limestone, vaultArch(clearHalf, outerHalf, yTarget, hoodSpring, hoodRise, hoodTop, 14), exitD, shaftStartD, 1);
+    f.box(m.shish, -outerHalf - 0.5, outerHalf + 0.5, hoodTop, hoodTop + 0.72, exitD - 0.45, shaftStartD + 0.45);
+    f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.85, 14), exitD - 0.42, exitD + 0.06, 1);
+    // South gable back wall of the exit hood strictly ABOVE the esplanade deck underside (yTarget - 1.55) — OPEN below into tunnel!
+    f.box(m.limestone, -outerHalf, outerHalf, yTarget - 1.55, hoodTop, shaftStartD - 0.2, shaftStartD + 1.35);
+    // Flanking esplanade parapet balustrades guiding pilgrims northward onto Har HaBayis (d = -96.0..-82.0)
     for (const s of signs) {
-      const [u0, u1] = s < 0 ? [-eHalf, -eHalf + 1.6] : [eHalf - 1.6, eHalf];
-      ef.box(m.limestone, u0, u1, 0, 3.6, 0, 18);
-      ef.box(m.shish, u0 - 0.15, u1 + 0.15, 3.6, 4.05, 0, 18.4);
-      ef.box(m.shish, u0 - 0.25, u1 + 0.25, 0, 4.4, 18, 19.8);
-    }
-    // Ascending interior steps climbing from subterranean depth (-10.4 amos) up to the esplanade (y = 0)
-    for (let i = 0; i < 16; i++) {
-      const sy = -10.4 + (i + 1) * 0.65;
-      const sd0 = -26 + i * 1.62;
-      ef.box(m.shish, -holeHalf, holeHalf, -11.5, sy, sd0, sd0 + 1.7);
+      const u0 = s < 0 ? -outerHalf : clearHalf;
+      const u1 = s < 0 ? -clearHalf : outerHalf;
+      f.box(m.limestone, u0, u1, yTarget, yTarget + 3.4, exitD - 14.0, exitD);
+      f.box(m.shish, u0 - 0.15, u1 + 0.15, yTarget + 3.4, yTarget + 3.85, exitD - 14.3, exitD + 0.1);
+      f.box(m.shish, u0 - 0.25, u1 + 0.25, yTarget, yTarget + 4.3, exitD - 15.8, exitD - 14.0);
     }
 
     fine(w, `chuldah-carving-${arches}`, 95, (kit) => {

@@ -1,0 +1,2682 @@
+/**
+ * Lazy-loaded Interactive 3D Keilim Inspector (Studio Mode).
+ *
+ * Mounts a single studio stage group inside the existing Three.js scene and uses the
+ * existing WebGLRenderer (zero second WebGL context, zero extra dynamic PointLights).
+ * Supports 6 flagship sacred vessels with:
+ *   - Smoothly interpolated Exploded View choreography
+ *   - Interactive X / Y / Z world-space Cutaway Slicing with a golden section-frame guide
+ *   - Translucent X-Ray Shell mode revealing nested interiors (Aron triple-nested boxes,
+ *     Luchos, Sefer Torah, Acacia cores, Kiyor water, Mizbeach interior)
+ *   - Clickable Halachic sub-part highlighting & camera focus presets
+ *   - Full `.dispose()` cleanup restoring `renderer.localClippingEnabled`
+ *
+ * Every `he` string is 100% pure Hebrew (zero Latin letters).
+ */
+import * as THREE from 'three';
+import {
+  AMAH,
+  ARON,
+  COLORS,
+  KEVESH,
+  KIYOR,
+  MENORAH,
+  MIZBEACH_HAOLAH,
+  MIZBEACH_HAZAHAV,
+  SHULCHAN,
+  TEFACH,
+  amah,
+  type Vec3,
+} from '../data/dimensions';
+import type { MaterialLibrary } from '../materials/textures';
+import {
+  createAltarFireSystem,
+  createKetoresIncenseSystem,
+  createMenorahFlame,
+  createPropheticWaterMaterial,
+  seededRandom,
+  type AnimatedEffect,
+} from '../materials/shaders';
+import {
+  around,
+  ashHeapGeometry,
+  at,
+  beatenGold,
+  box,
+  chased,
+  chasedGold,
+  crown,
+  crustMaterial,
+  figurePair,
+  flowerGeometry,
+  frame,
+  gobletGeometry,
+  heapProfile,
+  knopGeometry,
+  lampLinenMaterial,
+  lampOilMaterial,
+  loafGeometry,
+  mapped,
+  mesh,
+  oval,
+  panels,
+  poleRings,
+  poleRods,
+  poles,
+  ring,
+  rod,
+  scoop,
+  slab,
+  softened,
+  spout,
+  table,
+  tube,
+  turned,
+  wingPair,
+} from './sacredVessels';
+
+// ---------------------------------------------------------------------------
+// Public Types & Metadata
+// ---------------------------------------------------------------------------
+
+export type InspectableKliId =
+  | 'aron_habris'
+  | 'menorah'
+  | 'shulchan'
+  | 'mizbeach_hazahav'
+  | 'kiyor'
+  | 'mizbeach_haolah';
+
+export type CutawayAxis = 'off' | 'x' | 'y' | 'z';
+
+export interface BilingualText {
+  readonly en: string;
+  readonly he: string;
+}
+
+export interface InspectableKliMeta {
+  readonly id: InspectableKliId;
+  readonly sourceId: InspectableKliId;
+  readonly title: BilingualText;
+  readonly shortTitle: BilingualText;
+  readonly subtitle: BilingualText;
+  readonly measure: BilingualText;
+  readonly summary: BilingualText;
+  readonly citation: BilingualText;
+}
+
+export interface KliPartInfo {
+  readonly id: string;
+  readonly name: BilingualText;
+  readonly measure: BilingualText;
+  readonly detail: BilingualText;
+  readonly citation: BilingualText;
+  /** Displacement vector in local meters when explode = 1. */
+  readonly explodeOffset: readonly [number, number, number];
+  /** True for outer housing shells that turn translucent in X-Ray mode. */
+  readonly xrayShell?: boolean;
+  /** Optional camera focus offset relative to part center (in meters). */
+  readonly focusOffset?: readonly [number, number, number];
+}
+
+export interface KliCameraPreset {
+  readonly pos: THREE.Vector3;
+  readonly target: THREE.Vector3;
+  readonly radius: number;
+}
+
+export interface KliInspectionState {
+  readonly kli: InspectableKliMeta;
+  readonly camera: KliCameraPreset;
+  readonly parts: readonly KliPartInfo[];
+}
+
+export interface KeilimInspectorStage {
+  readonly group: THREE.Group;
+  readonly currentId: InspectableKliId | null;
+  load(id: InspectableKliId): KliInspectionState;
+  setExplode(t: number): void;
+  setCutaway(axis: CutawayAxis, normalizedPos: number, flip?: boolean): void;
+  setXray(on: boolean): void;
+  setTurntable(on: boolean): void;
+  selectPart(partId: string | null): { target: THREE.Vector3; distance: number } | null;
+  update(dt: number, elapsed: number): void;
+  dispose(): void;
+}
+
+// ---------------------------------------------------------------------------
+// Vessel Catalog & Halachic Parts Data (EN & 100% Pure Hebrew)
+// ---------------------------------------------------------------------------
+
+export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
+  {
+    id: 'aron_habris',
+    sourceId: 'aron_habris',
+    title: { en: 'Aron HaBris · Ark of the Covenant', he: 'ארון הברית' },
+    shortTitle: { en: 'Aron HaBris', he: 'ארון הברית' },
+    subtitle: {
+      en: 'Triple-nested gold & acacia ark with Kapores, Cheruvim, Luchos & Sefer Torah',
+      he: 'שלושה ארונות זה בתוך זה, כפורת, כרובים, לוחות הברית וספר התורה',
+    },
+    measure: {
+      en: '2½ × 1½ × 1½ amos · 120 × 72 × 72 cm (1:1 scale)',
+      he: '2.5 × 1.5 × 1.5 אמות · 120 × 72 × 72 ס״מ (קנה מידה מלא)',
+    },
+    summary: {
+      en: 'Betzalel crafted three nested chests (Yoma 72b): pure gold inside and out encasing the acacia wood core, holding the Whole and Broken Luchos and Moshe’s Sefer Torah beneath the Cheruvim.',
+      he: 'בצלאל עשה שלושה ארונות זה בתוך זה (יומא ע״ב ע״ב): ארון זהב חיצוני, ארון עצי שיטים באמצע וארון זהב פנימי, ובתוכו לוחות ושברי לוחות וספר תורה תחת כנפי הכרובים.',
+    },
+    citation: {
+      en: 'Shemos 25:10–22 · Yoma 72b · Bava Basra 14a · Beis HaBechirah 4:1',
+      he: 'שמות כ״ה, י׳–כ״ב · יומא ע״ב ע״ב · בבא בתרא י״ד ע״א · הלכות בית הבחירה ד׳, א׳',
+    },
+  },
+  {
+    id: 'menorah',
+    sourceId: 'menorah',
+    title: { en: 'Menorah · Golden Lampstand', he: 'מנורת הזהב' },
+    shortTitle: { en: 'Menorah', he: 'המנורה' },
+    subtitle: {
+      en: 'Single hammered kikar of pure gold with 22 goblets, 11 knops & 9 flowers',
+      he: 'מקשה אחת מכיכר זהב טהור עם 22 גביעים, 11 כפתורים ו־9 פרחים',
+    },
+    measure: {
+      en: '18 tefachim (3 amos) tall · 144 cm (1:1 scale)',
+      he: 'גובה 18 טפחים (3 אמות) · 144 ס״מ (קנה מידה מלא)',
+    },
+    summary: {
+      en: 'Beaten from one solid talent of pure gold with six straight diagonal branches (Rambam, Menachos 3:7), seven oil lamps angled toward the central Ner HaMa’aravi, and the three-step Even HaMa’alos.',
+      he: 'מקשה אחת מכיכר זהב טהור, שישה קנים אלכסוניים ישרים (רמב״ם מנחות ג׳, ז׳), שבעה נרות הפונים אל הנר המערבי, ואבן המעלות בת שלוש מדרגות.',
+    },
+    citation: {
+      en: 'Shemos 25:31–40 · Menachos 28b–29a · Beis HaBechirah 3:1–12',
+      he: 'שמות כ״ה, ל״א–מ׳ · מנחות כ״ח ע״ב–כ״ט ע״א · הלכות בית הבחירה ג׳, א׳–י״ב',
+    },
+  },
+  {
+    id: 'shulchan',
+    sourceId: 'shulchan',
+    title: { en: 'Shulchan & Lechem HaPanim', he: 'שולחן לחם הפנים' },
+    shortTitle: { en: 'Shulchan', he: 'השולחן' },
+    subtitle: {
+      en: 'Gold-clad acacia table with 4 Senifim, 28 ventilation Kanim, 12 loaves & frankincense',
+      he: 'שולחן עצי שיטים מצופה זהב, 4 סניפים, 28 קנים, 12 חלות ו־2 בזיכי לבונה',
+    },
+    measure: {
+      en: '2 × 1 × 1½ amos · 96 × 48 × 72 cm (1:1 scale)',
+      he: '2 × 1 × 1.5 אמות · 96 × 48 × 72 ס״מ (קנה מידה מלא)',
+    },
+    summary: {
+      en: 'Stands on the north side of the Heichal bearing two six-loaf stacks of folded Lechem HaPanim separated by 28 split golden reeds for air circulation and crowned with two bowls of frankincense.',
+      he: 'עומד בצפון ההיכל ועליו שתי מערכות של שש חלות לחם הפנים, מופרדות ב־28 קנים חלולים לאוורור ועליהן שני בזיכי לבונה זכה.',
+    },
+    citation: {
+      en: 'Shemos 25:23–30 · Vayikra 24:5–9 · Menachos 94b–97a · Beis HaBechirah 3:12–16',
+      he: 'שמות כ״ה, כ״ג–ל׳ · ויקרא כ״ד, ה׳–ט׳ · מנחות צ״ד ע״ב–צ״ז ע״א · בית הבחירה ג׳, י״ב–ט״ז',
+    },
+  },
+  {
+    id: 'mizbeach_hazahav',
+    sourceId: 'mizbeach_hazahav',
+    title: { en: 'Mizbeach HaZahav · Incense Altar', he: 'מזבח הזהב · מזבח הקטורת' },
+    shortTitle: { en: 'Incense Altar', he: 'מזבח הזהב' },
+    subtitle: {
+      en: 'Acacia wood core overlaid with pure gold, crown molding, four horns & Ketores hearth',
+      he: 'ליבת עצי שיטים מצופה זהב טהור, זר זהב, ארבע קרנות וגג הקטורת',
+    },
+    measure: {
+      en: '1 × 1 × 2 amos · 48 × 48 × 96 cm (1:1 scale)',
+      he: '1 × 1 × 2 אמות · 48 × 48 × 96 ס״מ (קנה מידה מלא)',
+    },
+    summary: {
+      en: 'Square acacia wood altar overlaid completely in pure gold — including its top hearth (Gag) — for the twice-daily Ketores incense offering inside the Heichal.',
+      he: 'מזבח רבוע מעצי שיטים המצופה כולו זהב טהור — כולל גגו — להקטרת קטורת הסמים שחרית ובין הערביים בתוך ההיכל.',
+    },
+    citation: {
+      en: 'Shemos 30:1–10 · Yoma 33b · Beis HaBechirah 3:17',
+      he: 'שמות ל׳, א׳–י׳ · יומא ל״ג ע״ב · הלכות בית הבחירה ג׳, י״ז',
+    },
+  },
+  {
+    id: 'kiyor',
+    sourceId: 'kiyor',
+    title: { en: 'Kiyor, Kano & Ben Katin’s Muchni', he: 'הכיור, כנו והמוכני' },
+    shortTitle: { en: 'Kiyor', he: 'הכיור' },
+    subtitle: {
+      en: 'Copper laver forged from the mirrors of the Tzov’os with 12 spouts & immersion pulley',
+      he: 'כיור נחושת ממראות הצובאות עם 12 דדים וגלגל המוכני של בן קטין',
+    },
+    measure: {
+      en: 'Basin 4 × 2 amos · 192 × 96 cm · Wheel 3½ amos (1:1 scale)',
+      he: 'אגן 4 × 2 אמות · 192 × 96 ס״מ · גלגל 3.5 אמות (קנה מידה מלא)',
+    },
+    summary: {
+      en: 'Between the Ulam and Outer Altar, twelve bronze spouts allowed twelve Kohanim to sanctify hands and feet simultaneously, while Ben Katin’s Muchni pulley lowered the laver nightly into its well.',
+      he: 'בין האולם ולמזבח, שנים עשר דדי נחושת איפשרו לשנים עשר כהנים לקדש ידיהם ורגליהם כאחד, וגלגל המוכני של בן קטין השקיע את הכיור בלילה לבל ייפסלו מימיו בלינה.',
+    },
+    citation: {
+      en: 'Shemos 30:18–21, 38:8 · Yoma 3:10, 37a · Beis HaBechirah 3:18',
+      he: 'שמות ל׳, י״ח–כ״א; ל״ח, ח׳ · יומא ג׳, י׳; ל״ז ע״א · הלכות בית הבחירה ג׳, י״ח',
+    },
+  },
+  {
+    id: 'mizbeach_haolah',
+    sourceId: 'mizbeach_haolah',
+    title: { en: 'Mizbeach HaOlah · Outer Altar', he: 'מזבח העולה והכבש' },
+    shortTitle: { en: 'Outer Altar', he: 'מזבח העולה' },
+    subtitle: {
+      en: 'Stepped whole-stone altar (Yesod, Sovev, Ma’arachah, Karnos), Tapuach & 32-amah Kevesh',
+      he: 'מזבח אבנים שלמות (יסוד, סובב, מערכה וקרנות), התפוח והכבש הדרומי',
+    },
+    measure: {
+      en: '32 × 32 amos · 15.36 × 15.36 m · 58 tefachim high (studio scale 1:6.9)',
+      he: '32 × 32 אמות · 15.36 × 15.36 מ׳ · גובה 58 טפחים (דגם מוקטן לתצוגה)',
+    },
+    summary: {
+      en: 'Built of whole unhewn stones bonded in lime, pitch and molten lead without iron. Three stepped tiers rise to the four hollow Karnos, three sacred fires, and the 32-amah southern ramp.',
+      he: 'בנוי מאבנים שלמות שלא הונף עליהן ברזל, יצוקות בסיד, זפת וקוניא. שלוש מדרגות עולות אל ארבע הקרנות החלולות, שלוש המערכות והכבש הדרומי בן 32 אמות.',
+    },
+    citation: {
+      en: 'Yechezkel 43:13–17 · Middos 3:1–4 · Beis HaBechirah 2:5–15',
+      he: 'יחזקאל מ״ג, י״ג–י״ז · מידות ג׳, א׳–ד׳ · הלכות בית הבחירה ב׳, ה׳–ט״ו',
+    },
+  },
+];
+
+export const INSPECTABLE_KLI_IDS: ReadonlySet<string> = new Set(INSPECTABLE_KEILIM.map((k) => k.id));
+
+const PARTS_BY_KLI: Readonly<Record<InspectableKliId, readonly KliPartInfo[]>> = {
+  aron_habris: [
+    {
+      id: 'outer_gold',
+      name: { en: 'Outer Gold Ark (Aron Chitzon)', he: 'ארון הזהב החיצון' },
+      measure: { en: '2½ × 1½ × 1½ amos · 120 × 72 × 72 cm', he: '2.5 × 1.5 × 1.5 אמות · 120 × 72 × 72 ס״מ' },
+      detail: {
+        en: 'Pure hammered gold outer box bearing recessed chased panels, the Zer Zahav crown molding symbolizing the Crown of Torah, and four cast corner rings (Taba’os) for the poles.',
+        he: 'תיבת הזהב החיצונית מזהב טהור, מעוטרת בפיתוחי רוזטות, זר זהב סביב המסמל כתר תורה, וארבע טבעות זהב יצוקות לבדים.',
+      },
+      citation: { en: 'Shemos 25:11–12 · Yoma 72b', he: 'שמות כ״ה, י״א–י״ב · יומא ע״ב ע״ב' },
+      explodeOffset: [0, -0.18, 0.42],
+      xrayShell: true,
+    },
+    {
+      id: 'acacia_core',
+      name: { en: 'Acacia Wood Core (Aron Etz Shittim)', he: 'ארון עצי השיטים הפנימי' },
+      measure: { en: 'Nested wood chest · ~115 × 67 × 69 cm', he: 'ארון עץ שיטים משולב · כ־115 × 67 × 69 ס״מ' },
+      detail: {
+        en: 'Per Rabbi Yochanan (Yoma 72b), Betzalel built three separate boxes: he placed the acacia wood chest inside the outer gold chest, then nested the inner gold chest inside the wood.',
+        he: 'כדברי רבי יוחנן (יומא ע״ב ע״ב), שלוש ארונות עשה בצלאל: נתן את ארון עצי השיטים בתוך ארון הזהב החיצון ואת ארון הזהב הפנימי בתוך העץ.',
+      },
+      citation: { en: 'Shemos 25:10 · Yoma 72b · Rashi', he: 'שמות כ״ה, י׳ · יומא ע״ב ע״ב · רש״י' },
+      explodeOffset: [0, 0.22, -0.35],
+      xrayShell: true,
+    },
+    {
+      id: 'inner_gold',
+      name: { en: 'Inner Gold Ark (Aron Pnimi)', he: 'ארון הזהב הפנימי' },
+      measure: { en: 'Pure gold lining · ~110 × 62 × 67 cm', he: 'ציפוי זהב פנימי · כ־110 × 62 × 67 ס״מ' },
+      detail: {
+        en: 'Pure gold inner chest whose rim rises slightly above and caps the acacia wood edge — teaching that a Torah scholar’s inner integrity must match their outer appearance (tocho k’varo).',
+        he: 'ארון הזהב הפנימי ששפתו עולה ומצפה את שפת העץ — ללמד שתלמיד חכם צריך שיהא תוכו כברו.',
+      },
+      citation: { en: 'Shemos 25:11 · Yoma 72b', he: 'שמות כ״ה, י״א · יומא ע״ב ע״ב' },
+      explodeOffset: [0, 0.05, 0],
+      xrayShell: true,
+    },
+    {
+      id: 'poles',
+      name: { en: 'Carrying Poles (Badim)', he: 'בדי הארון' },
+      measure: { en: 'Acacia clad in gold · span 10 amos in Devir', he: 'עצי שיטים מצופי זהב · אורך 10 אמות בדביר' },
+      detail: {
+        en: 'Two gold-overlaid acacia poles permanently locked in the four rings (lo yasuru mimenu — never removed). In the Temple they extended east until pressing visibly into the Paroches (Yoma 54a).',
+        he: 'שני בדי עצי שיטים מצופי זהב הנתונים תמיד בטבעות (לא יסורו ממנו). בבית המקדש האריכו מזרחה עד שבלטו בפרוכת (יומא נ״ד ע״א).',
+      },
+      citation: { en: 'Shemos 25:13–15 · Yoma 54a · Beis HaBechirah 4:1', he: 'שמות כ״ה, י״ג–ט״ו · יומא נ״ד ע״א · בית הבחירה ד׳, א׳' },
+      explodeOffset: [0, -0.18, 0.72],
+    },
+    {
+      id: 'luchos',
+      name: { en: 'Tablets of the Covenant (Luchos & Shivrei Luchos)', he: 'לוחות הברית ושברי הלוחות' },
+      measure: { en: 'Each 6 × 6 × 3 tefachim · 48 × 48 × 24 cm', he: 'כל לוח 6 × 6 × 3 טפחים · 48 × 48 × 24 ס״מ' },
+      detail: {
+        en: 'Both the Whole Second Tablets carved of heavenly sapphire-stone (Sapir) and the Broken First Tablets (Shivrei Luchos) rested together inside the Ark — honoring both intact and weathered wisdom.',
+        he: 'הלוחות השלמים השניים החצובים מספיר ושברי הלוחות הראשונים מונחים יחד בתוך הארון — ללמד שמכבדים זקן ששכח תלמודו מחמת אונסו.',
+      },
+      citation: { en: 'Devarim 10:1–5 · Bava Basra 14a · Berachos 8b', he: 'דברים י׳, א׳–ה׳ · בבא בתרא י״ד ע״א · ברכות ח׳ ע״ב' },
+      explodeOffset: [0, 0.82, 0],
+    },
+    {
+      id: 'sefer_torah',
+      name: { en: 'Moshe’s Sefer Torah Scroll', he: 'ספר התורה שכתב משה' },
+      measure: { en: 'Circumference 6 tefachim · width 2 tefachim', he: 'היקף 6 טפחים · רוחב 2 טפחים' },
+      detail: {
+        en: 'The master Torah scroll written by Moshe Rabbeinu’s own hand, placed right beside the Luchos inside the Ark (according to R. Yehudah in Bava Basra 14a–b) on its own golden ledge.',
+        he: 'ספר התורה שכתב משה רבנו בידו, מונח לצד הלוחות על מדף זהב (לשיטת רבי יהודה בבבא בתרא י״ד ע״א–ע״ב).',
+      },
+      citation: { en: 'Devarim 31:26 · Bava Basra 14a–b', he: 'דברים ל״א, כ״ו · בבא בתרא י״ד ע״א–ע״ב' },
+      explodeOffset: [0.42, 0.72, 0.18],
+    },
+    {
+      id: 'kapores',
+      name: { en: 'Pure Gold Cover (Kapores)', he: 'הכפורת מזהב טהור' },
+      measure: { en: '2½ × 1½ amos × 1 tefach · 120 × 72 × 8 cm', he: '2.5 × 1.5 אמות × טפח · 120 × 72 × 8 ס״מ' },
+      detail: {
+        en: 'A solid slab of pure gold one handbreadth (tefach) thick resting cleanly over the Ark’s rim without hinges, forming one continuous hammered block with the two Cheruvim.',
+        he: 'לוח שלם מזהב טהור בעובי טפח אחד המכסה את הארון מלמעלה ועשוי מקשה אחת עם שני הכרובים.',
+      },
+      citation: { en: 'Shemos 25:17 · Sukkah 5a', he: 'שמות כ״ה, י״ז · סוכה ה׳ ע״א' },
+      explodeOffset: [0, 1.05, 0],
+    },
+    {
+      id: 'cheruvim',
+      name: { en: 'Two Beaten-Gold Cheruvim', he: 'שני הכרובים מזהב מקשה' },
+      measure: { en: '10 tefachim clear space under wings · 80 cm', he: 'חלל 10 טפחים תחת הכנפיים · 80 ס״מ' },
+      detail: {
+        en: 'Hammered integrally from both ends of the Kapores with youthful faces (Sukkah 5b), turning toward one another and bowing slightly toward the cover with outstretched protective wings.',
+        he: 'מעשה מקשה משני קצות הכפורת, בעלי פני תינוק (סוכה ה׳ ע״ב), פונים איש אל אחיו ופניהם אל הכפורת וכנפיהם פורשות למעלה.',
+      },
+      citation: { en: 'Shemos 25:18–20 · Sukkah 5b · Bava Basra 99a', he: 'שמות כ״ה, י״ח–כ׳ · סוכה ה׳ ע״ב · בבא בתרא צ״ט ע״א' },
+      explodeOffset: [0, 1.52, 0],
+    },
+    {
+      id: 'tzintzenes_haman',
+      name: { en: 'Jar of Manna (Tzintzenes HaMan)', he: 'צנצנת המן' },
+      measure: { en: 'Holds 1 Omer (~2.2 L) · height ~46 cm', he: 'מכילה עומר מן · גובה כ־46 ס״מ' },
+      detail: {
+        en: 'Preserved jar holding an exact Omer of heavenly Manna placed before the Ark as eternal testimony to Israel’s sustenance in the wilderness, later concealed with the Ark by King Yoshiyahu.',
+        he: 'צנצנת ובה מלא העומר מן שהונחה לפני העדות למשמרת לדורות, ונגנזה עם הארון על ידי יאשיהו המלך.',
+      },
+      citation: { en: 'Shemos 16:32–34 · Yoma 52b · Beis HaBechirah 4:1', he: 'שמות ט״ז, ל״ב–ל״ד · יומא נ״ב ע״ב · בית הבחירה ד׳, א׳' },
+      explodeOffset: [0.85, 0.0, 0.55],
+    },
+    {
+      id: 'mateh_aharon',
+      name: { en: 'Aharon’s Blossoming Staff (Mateh Aharon)', he: 'מטה אהרן הפורח' },
+      measure: { en: 'Almond wood with blossoms & ripe almonds', he: 'עץ שקד עם פרחים ושקדים בשלים' },
+      detail: {
+        en: 'Aharon HaKohen’s staff that miraculously sprouted buds, pink-white blossoms, and ripe almonds overnight to affirm the eternal Kehunah, preserved beside the Ark.',
+        he: 'מטה אהרן הכהן שפרח בן לילה והוציא פרח וציץ ויגמול שקדים לאות על כהונת עולם, ונשמר לפני העדות.',
+      },
+      citation: { en: 'Bamidbar 17:23–25 · Yoma 52b', he: 'במדבר י״ז, כ״ג–כ״ה · יומא נ״ב ע״ב' },
+      explodeOffset: [-0.85, 0.0, 0.55],
+    },
+  ],
+
+  menorah: [
+    {
+      id: 'even_hamaalos',
+      name: { en: 'Even HaMa’alos · Three-Step Stone & Tools', he: 'אבן המעלות וכלי ההטבה' },
+      measure: { en: '3 marble steps · tongs, scoop & oil jug', he: '3 מדרגות שיש · מלקחיים, מחתה וכוד שמן' },
+      detail: {
+        en: 'A three-stepped stone stood before the Menorah so the Kohen could ascend to trim the wicks and pour fresh olive oil, placing his gold tongs (Melkachayim), scoop (Machtah) and oil jug (Kuz) on the steps.',
+        he: 'אבן בת שלוש מעלות עמדה לפני המנורה ועליה עלה הכהן להטיב את הנרות ולהניח את המלקחיים, המחתה והכוד של שמן.',
+      },
+      citation: { en: 'Shemos 25:38 · Tamid 3:9 · Beis HaBechirah 3:11', he: 'שמות כ״ה, ל״ח · תמיד ג׳, ט׳ · בית הבחירה ג׳, י״א' },
+      explodeOffset: [0.58, -0.22, 0],
+    },
+    {
+      id: 'menorah_base',
+      name: { en: 'Tripod Base (Yerech) & Base Flower', he: 'ירך המנורה, שלוש הרגליים והפרח' },
+      measure: { en: '3 tefachim tall · 24 cm', he: 'גובה 3 טפחים · 24 ס״מ' },
+      detail: {
+        en: 'The lowest three handbreadths comprise the three sculpted feet (Rambam, Beis HaBechirah 3:2, 10), ribbed chased bell, and the broad foundational almond flower (Perach).',
+        he: 'שלושה טפחים תחתונים שבהם שלוש הרגליים (רמב״ם בית הבחירה ג׳, ב׳, י׳), פעמון המנורה והפרח התחתון.',
+      },
+      citation: { en: 'Shemos 25:31 · Menachos 28b · Beis HaBechirah 3:2, 10', he: 'שמות כ״ה, ל״א · מנחות כ״ח ע״ב · בית הבחירה ג׳, ב׳, י׳' },
+      explodeOffset: [0, -0.25, 0],
+    },
+    {
+      id: 'menorah_shaft',
+      name: { en: 'Central Shaft (Kaneh HaEmtza’i)', he: 'הקנה האמצעי וגביעיו' },
+      measure: { en: '18 tefachim total · 4 goblets, 5 knops, 2 upper flowers', he: 'גובה 18 טפחים · 4 גביעים, 5 כפתורים ו־2 פרחים עליונים' },
+      detail: {
+        en: 'The vertical spine carries four inverted conical almond-embossed goblets (Gevi’im), five knops (Kaftorim) — three of which anchor the branch pairs — and two upper flowers.',
+        he: 'הקנה המרכזי נושא ארבעה גביעים משוקדים הפוכים כגביעי אלכסנדריה, חמישה כפתורים (שלושה מהם למוצא הקנים) ושני פרחים.',
+      },
+      citation: { en: 'Shemos 25:34–35 · Menachos 28b · Beis HaBechirah 3:9–10', he: 'שמות כ״ה, ל״ד–ל״ה · מנחות כ״ח ע״ב · בית הבחירה ג׳, ט׳–י׳' },
+      explodeOffset: [0, 0.08, 0],
+    },
+    {
+      id: 'menorah_branches',
+      name: { en: 'Six Straight Diagonal Branches', he: 'ששת הקנים האלכסוניים' },
+      measure: { en: '3 pairs · 18 goblets, 6 knops, 6 flowers', he: '3 זוגות · 18 גביעים, 6 כפתורים ו־6 פרחים' },
+      detail: {
+        en: 'Following Rambam’s handwritten diagram (Peirush HaMishnayos Menachos 3:7) and Rashi, six straight diagonal arms rise evenly from the three central knops to a single horizontal plane.',
+        he: 'לפי ציור הרמב״ם בכתב ידו (פירוש המשניות מנחות ג׳, ז׳) ורש״י, שישה קנים אלכסוניים ישרים עולים משלושת הכפתורים עד לגובה שווה.',
+      },
+      citation: { en: 'Shemos 25:32–33 · Rambam Menachos 3:7 · Likkutei Sichos 21', he: 'שמות כ״ה, ל״ב–ל״ג · רמב״ם מנחות ג׳, ז׳ · לקוטי שיחות כ״א' },
+      explodeOffset: [0, 0.48, 0],
+    },
+    {
+      id: 'menorah_lamps',
+      name: { en: 'Seven Oil Lamps & Ner HaMa’aravi', he: 'שבעת הנרות והנר המערבי' },
+      measure: { en: '½ log pure olive oil each · flames face center', he: 'חצי לוג שמן זית זך לכל נר · הפתילות פונות לאמצע' },
+      detail: {
+        en: 'Seven pinched-spout golden oil lamps holding clear beaten olive oil (Shemen Zayis Zach). The six outer wicks incline toward the central Ner HaMa’aravi, which burned miraculously continuously.',
+        he: 'שבעה נרות זהב עם שמן זית זך כתית למאור. ששת הנרות הצדדיים פונים אל הנר האמצעי — הנר המערבי שדלק בנס תמיד.',
+      },
+      citation: { en: 'Shemos 25:37, 27:20 · Shabbos 22b · Beis HaBechirah 3:7–8', he: 'שמות כ״ה, ל״ז; כ״ז, כ׳ · שבת כ״ב ע״ב · בית הבחירה ג׳, ז׳–ח׳' },
+      explodeOffset: [0, 0.96, 0],
+    },
+  ],
+
+  shulchan: [
+    {
+      id: 'shulchan_frame',
+      name: { en: 'Gold-Clad Table, Misgeres & Zer Zahav', he: 'גוף השולחן, המסגרת וזר הזהב' },
+      measure: { en: '2 × 1 × 1½ amos · 96 × 48 × 72 cm', he: '2 × 1 × 1.5 אמות · 96 × 48 × 72 ס״מ' },
+      detail: {
+        en: 'Acacia wood tabletop overlaid in pure gold (visible inside in X-Ray mode), surrounded by a one-tefach Misgeres frame, golden Zer crown symbolizing the Crown of Kingship, four legs, rings and poles.',
+        he: 'לוח עצי שיטים מצופה זהב טהור (נראה מבפנים בשקיפות), מוקף מסגרת טפח וזר זהב המסמל כתר מלכות, ארבע רגליים, טבעות ובדים.',
+      },
+      citation: { en: 'Shemos 25:23–28 · Yoma 72b · Beis HaBechirah 3:12', he: 'שמות כ״ה, כ״ג–כ״ח · יומא ע״ב ע״ב · בית הבחירה ג׳, י״ב' },
+      explodeOffset: [0, -0.18, 0],
+      xrayShell: true,
+    },
+    {
+      id: 'senifim',
+      name: { en: 'Four Forked Gold Props (Senifim)', he: 'ארבעת הסניפים המפוצלים' },
+      measure: { en: '4 floor-standing uprights · 5 forked tiers each', he: '4 עמודי זהב מן הרצפה · 5 פיצולים בכל עמוד' },
+      detail: {
+        en: 'Four golden supports standing on the Heichal floor beside the table (Menachos 97a), branching into five levels of two-pronged forks that cradle the ventilation reeds and stabilize the tall bread stacks.',
+        he: 'ארבעה עמודי זהב העומדים על רצפת ההיכל לצד השולחן (מנחות צ״ז ע״א) ומתפצלים לחמש קומות לתמוך בקנים ובחלות.',
+      },
+      citation: { en: 'Mishnah Menachos 11:6 · Menachos 94b, 97a · Beis HaBechirah 3:13', he: 'משנה מנחות י״א, ו׳ · מנחות צ״ד ע״ב, צ״ז ע״א · בית הבחירה ג׳, י״ג' },
+      explodeOffset: [0, 0.0, 0.52],
+    },
+    {
+      id: 'kanim',
+      name: { en: '28 Split Gold Ventilation Reeds (Kanim)', he: '28 קנים חלולים לאוורור' },
+      measure: { en: '14 per stack (3 + 3 + 3 + 3 + 2)', he: '14 לכל מערכה (3 + 3 + 3 + 3 + 2)' },
+      detail: {
+        en: 'Half-hollow golden half-tubes resting between the loaves — three under each middle loaf and two under the top loaf (none under the lowest) — allowing air to circulate so the bread stayed fresh all week.',
+        he: 'חצאי קני זהב חלולים המונחים בין החלות — שלושה תחת כל חלה אמצעית ושניים תחת העליונה — להזרמת אוויר בין החלות.',
+      },
+      citation: { en: 'Menachos 97a · Beis HaBechirah 3:14–15', he: 'מנחות צ״ז ע״א · הלכות בית הבחירה ג׳, י״ד–ט״ו' },
+      explodeOffset: [0, 0.44, -0.46],
+    },
+    {
+      id: 'lechem_hapanim',
+      name: { en: '12 Folded Loaves (Lechem HaPanim)', he: 'שתים עשרה חלות לחם הפנים' },
+      measure: { en: '10 × 5 tefachim flat · folded U-profile · 2 stacks of 6', he: '10 × 5 טפחים לפני קיפול · בצורת תיבה פתוחה · 2 מערכות של 6' },
+      detail: {
+        en: 'Twelve unleavened wheat loaves representing the Twelve Tribes, folded upward at both ends like an open box (R. Chanina, Menachos 94b) and replaced every Shabbos while still miraculously hot.',
+        he: 'שתים עשרה חלות מצה כנגד שנים עשר השבטים, מקופלות משני צדדיהן כתיבה פרוצה (מנחות צ״ד ע״ב), ונשארות חמות בנס משבת לשבת.',
+      },
+      citation: { en: 'Vayikra 24:5–6 · Menachos 94b · Yoma 21a', he: 'ויקרא כ״ד, ה׳–ו׳ · מנחות צ״ד ע״ב · יומא כ״א ע״א' },
+      explodeOffset: [0, 0.85, 0],
+    },
+    {
+      id: 'bazichim',
+      name: { en: 'Two Frankincense Bowls (Bazichei Levonah)', he: 'שני בזיכי הלבונה' },
+      measure: { en: '2 gold cups · 1 kometz frankincense each', he: '2 גביעי זהב · קומץ לבונה זכה בכל אחד' },
+      detail: {
+        en: 'Paired pure gold cups heaped with fragrant white frankincense resin (Levonah Zakah), set beside or atop the two bread rows and burned on the Outer Altar each Shabbos as the Azkarah.',
+        he: 'שני בזיכי זהב טהור מלאים לבונה זכה, מונחים לצד שתי המערכות ומוקטרים על מזבח העולה בכל שבת לאזכרה.',
+      },
+      citation: { en: 'Vayikra 24:7 · Temidin UMusafin 5:2–3', he: 'ויקרא כ״ד, ז׳ · הלכות תמידין ומוספין ה׳, ב׳–ג׳' },
+      explodeOffset: [0, 1.42, 0],
+    },
+  ],
+
+  mizbeach_hazahav: [
+    {
+      id: 'outer_gold',
+      name: { en: 'Outer Pure Gold Overlay & Poles', he: 'ציפוי הזהב החיצון והבדים' },
+      measure: { en: '1 × 1 × 2 amos · 48 × 48 × 96 cm', he: '1 × 1 × 2 אמות · 48 × 48 × 96 ס״מ' },
+      detail: {
+        en: 'Pure hammered gold encasing all four sides, decorative panels, horizontal moldings, corner rings, and gold-clad acacia carrying poles (Badim). Switch on X-Ray to peer directly through to the wood core.',
+        he: 'ציפוי זהב טהור סביב ארבעת הצדדים עם פיתוחים, מסגרות, טבעות ובדים. הפעילו שקיפות מעטפת לצפייה בליבת עצי השיטים שבתוכו.',
+      },
+      citation: { en: 'Shemos 30:3–5 · Beis HaBechirah 3:17', he: 'שמות ל׳, ג׳–ה׳ · הלכות בית הבחירה ג׳, י״ז' },
+      explodeOffset: [0, -0.14, 0.36],
+      xrayShell: true,
+    },
+    {
+      id: 'acacia_core',
+      name: { en: 'Acacia Wood Core (Atzei Shittim)', he: 'ליבת עצי השיטים' },
+      measure: { en: '1 × 1 × 2 amos interior timber block', he: 'גוש עצי שיטים פנימי · 1 × 1 × 2 אמות' },
+      detail: {
+        en: 'Despite glowing coals resting directly on its gold-clad top twice every day, the inner acacia wood core miraculously never scorched or burned throughout the centuries (Chagigah 27a).',
+        he: 'אף שגחלי אש בערה הונחו על גגו המצופה זהב פעמיים בכל יום, עץ השיטים שבפנים לא נשרף בנס לדורות (חגיגה כ״ז ע״א).',
+      },
+      citation: { en: 'Shemos 30:1 · Chagigah 27a', he: 'שמות ל׳, א׳ · חגיגה כ״ז ע״א' },
+      explodeOffset: [0, 0.14, -0.32],
+    },
+    {
+      id: 'zer_and_karnos',
+      name: { en: 'Zer Zahav Crown & Four Corner Horns', he: 'זר הזהב וארבע הקרנות' },
+      measure: { en: 'Integral corner horns · crown of Kehunah', he: 'קרנות מקשה בפינות · זר המסמל כתר כהונה' },
+      detail: {
+        en: 'Four integral corner horns (mimenu yihyu) receiving blood applications on Yom Kippur and bull/he-goat Chatas offerings, framed by the Zer Zahav symbolizing the Crown of Priesthood (Yoma 72b).',
+        he: 'ארבע קרנות ממנו יהיו להזאות הדם ביום הכיפורים ובחטאות פנימיות, וזר זהב סביב המסמל כתר כהונה (יומא ע״ב ע״ב).',
+      },
+      citation: { en: 'Shemos 30:2–3, 10 · Yoma 72b', he: 'שמות ל׳, ב׳–ג׳, י׳ · יומא ע״ב ע״ב' },
+      explodeOffset: [0, 0.68, 0],
+    },
+    {
+      id: 'hearth_ketores',
+      name: { en: 'Golden Top (Gag), Coals & Rising Ketores', he: 'גג המזבח, הגחלים וענן הקטורת' },
+      measure: { en: '1 × 1 amah golden hearth · 11 spices', he: 'גג 1 × 1 אמה מזהב · 11 סממני הקטורת' },
+      detail: {
+        en: 'Unlike the Ark and Shulchan, the Torah explicitly commands overlaying its top (Gago) with gold. Morning and afternoon, a Kohen spread embers from the Outer Altar and burned a half-maneh of Ketores.',
+        he: 'שלא כשאר הכלים, התורה מצווה בפירוש לצפות את גגו בזהב. שחרית ובין הערביים היו מקטירים עליו פרס קטורת מ־11 סממנים על גחלי אש.',
+      },
+      citation: { en: 'Shemos 30:3, 7–8 · Kerisos 6a · Tamid 6:2–3', he: 'שמות ל׳, ג׳, ז׳–ח׳ · כריתות ו׳ ע״א · תמיד ו׳, ב׳–ג׳' },
+      explodeOffset: [0, 1.18, 0],
+    },
+  ],
+
+  kiyor: [
+    {
+      id: 'kano',
+      name: { en: 'Bronze Pedestal (Kano) & Catchment Ring', he: 'כן הכיור ואגן הניקוז' },
+      measure: { en: '3 across × 1 high amos · 144 × 48 cm', he: 'קוטר 3 אמות × גובה אמה · 144 × 48 ס״מ' },
+      detail: {
+        en: 'Turned copper-bronze stand anchoring the heavy basin firmly between the Ulam and Outer Altar, ringed by a dressed marble trough that caught sanctified wash-water.',
+        he: 'כן נחושת מעוצב הנושא את הכיור בין האולם למזבח, מוקף באגן שיש הקולט את מי הקידוש.',
+      },
+      citation: { en: 'Shemos 30:18, 38:8 · Middos 3:6', he: 'שמות ל׳, י״ח; ל״ח, ח׳ · מידות ג׳, ו׳' },
+      explodeOffset: [0, -0.32, 0],
+    },
+    {
+      id: 'kiyor_basin',
+      name: { en: 'Copper Laver Basin & Living Water', he: 'אגן הכיור מן המראות ומי הקידוש' },
+      measure: { en: '4 diameter × 2 high amos · 192 × 96 cm', he: 'קוטר 4 אמות × גובה 2 אמות · 192 × 96 ס״מ' },
+      detail: {
+        en: 'Forged from the polished copper mirrors of the righteous women (Mar’os HaTzov’os, Shemos 38:8). Toggle X-Ray Shell to see the clear water reservoir glistening inside the ribbed copper vessel.',
+        he: 'עשוי ממראות הנחושת של הנשים הצדקניות (מראות הצובאות, שמות ל״ח, ח׳). הפעילו שקיפות מעטפת לראות את המים שבתוכו.',
+      },
+      citation: { en: 'Shemos 30:18–21, 38:8 · Rashi Shemos 38:8', he: 'שמות ל׳, י״ח–כ״א; ל״ח, ח׳ · רש״י שמות ל״ח, ח׳' },
+      explodeOffset: [0, 0.36, 0],
+      xrayShell: true,
+    },
+    {
+      id: 'dadim',
+      name: { en: 'Twelve Spouts (Dadim)', he: 'שנים עשר הדדים' },
+      measure: { en: '12 bronze spigots · simultaneous washing', he: '12 ברזי נחושת · קידוש ל־12 כהנים כאחד' },
+      detail: {
+        en: 'Originally built with two spouts, the Kohen Gadol Ben Katin expanded the Kiyor to twelve Dadim (Mishnah Yoma 3:10) so all twelve Kohanim of the daily Tamid could sanctify hands and feet together.',
+        he: 'מתחילה היו לו שני דדים, והכהן הגדול בן קטין עשה לו שנים עשר דדים (יומא ג׳, י׳) כדי ש־12 כהני התמיד יקדשו בבת אחת.',
+      },
+      citation: { en: 'Mishnah Yoma 3:10 · Beis HaBechirah 3:18', he: 'משנה יומא ג׳, י׳ · הלכות בית הבחירה ג׳, י״ח' },
+      explodeOffset: [0, 0.88, 0],
+    },
+    {
+      id: 'muchni',
+      name: { en: 'Ben Katin’s Pulley Wheel (Muchni)', he: 'גלגל המוכני של בן קטין' },
+      measure: { en: 'Wheel Ø 3½ amos · 168 cm · immersion well', he: 'קוטר גלגל 3.5 אמות · 168 ס״מ · בור השקעה' },
+      detail: {
+        en: 'An ingenious bronze windlass and chain-wheel mechanism built by Ben Katin to lower the Kiyor into its stone water-well every evening, preventing the water from becoming invalidated overnight (linah).',
+        he: 'מנגנון גלגל ושרשראות נחושת שהתקין בן קטין כדי להשקיע את הכיור בבור המים בערב, שלא ייפסלו מימיו בלינה.',
+      },
+      citation: { en: 'Yoma 37a · Tamid 1:4 · Bi’as HaMikdash 5:14', he: 'יומא ל״ז ע״א · תמיד א׳, ד׳ · הלכות ביאת המקדש ה׳, י״ד' },
+      explodeOffset: [-0.95, 0.12, 0],
+    },
+  ],
+
+  mizbeach_haolah: [
+    {
+      id: 'yesod',
+      name: { en: 'Yesod Base & Southwest Shitin Drains', he: 'היסוד והשיתין בקרן דרום־מערב' },
+      measure: { en: '32 × 32 amos × 5 tefachim · missing SE corner', he: '32 × 32 אמות × 5 טפחים · חסר בקרן דרום־מזרח' },
+      detail: {
+        en: 'The foundation ran along the entire North and West sides with 1-amah returns on East and South — deliberately absent in the SE corner, which lay outside Binyamin’s tribal portion. Includes the twin Shitin blood drains.',
+        he: 'היסוד הקיף את הצפון והמערב ואמה אחת בדרום ובמזרח — וחסר בקרן דרום־מזרח שלא הייתה בחלקו של בנימין. כולל שני נקבי השיתין.',
+      },
+      citation: { en: 'Middos 3:1–3 · Zevachim 53b · Beis HaBechirah 2:10–12', he: 'מידות ג׳, א׳–ג׳ · זבחים נ״ג ע״ב · בית הבחירה ב׳, י׳–י״ב' },
+      explodeOffset: [0, -0.28, 0],
+    },
+    {
+      id: 'sovev',
+      name: { en: 'Sovev Middle Tier & Chut HaSikra', he: 'הסובב וחוט הסיקרא' },
+      measure: { en: '30 × 30 amos · top at 35 tefachim · red line at 29', he: '30 × 30 אמות · גובה 35 טפחים · חוט הסיקרא ב־29' },
+      detail: {
+        en: 'Stepped inward by 1 amah to create a walkway for the Kohanim, encircled mid-height by the crimson Chut HaSikra line separating upper and lower blood applications.',
+        he: 'כונס אמה מן היסוד ויוצר שביל להילוך הכהנים, ומוקף באמצעו בחוט הסיקרא האדום המבדיל בין דמים עליונים לתחתונים.',
+      },
+      citation: { en: 'Middos 3:1 · Beis HaBechirah 2:7, 9', he: 'מידות ג׳, א׳ · הלכות בית הבחירה ב׳, ז׳, ט׳' },
+      explodeOffset: [0, 0.14, 0],
+    },
+    {
+      id: 'maarachah_karnos',
+      name: { en: 'Hearth Deck (Ma’arachah) & 4 Hollow Karnos', he: 'מקום המערכה וארבע הקרנות החלולות' },
+      measure: { en: '28 × 28 amos · deck 53 tefachim · horns 1 × 1 × 5/6 amah', he: '28 × 28 אמות · גג 53 טפחים · קרנות אמה על אמה × 5 טפחים' },
+      detail: {
+        en: 'Top altar deck rising to 53 handbreadths with four 1-amah square hollow corner horns (5 tefachim tall). Turn on X-Ray to inspect the whole-stone unhewn masonry core and hollow horn cavities.',
+        he: 'גג המזבח בגובה 53 טפחים ועליו ארבע קרנות חלולות בפינות. הפעילו שקיפות מעטפת לצפייה בליבת האבנים השלמות ובחללי הקרנות.',
+      },
+      citation: { en: 'Yechezkel 43:15–16 · Middos 3:1, 4 · Beis HaBechirah 2:8', he: 'יחזקאל מ״ג, ט״ו–ט״ז · מידות ג׳, א׳, ד׳ · בית הבחירה ב׳, ח׳' },
+      explodeOffset: [0, 0.56, 0],
+      xrayShell: true,
+    },
+    {
+      id: 'tapuach',
+      name: { en: 'Tapuach Ash Mound & Three Sacred Fires', he: 'התפוח ושלוש המערכות' },
+      measure: { en: '3 Ma’arachos · central ash mound ~5 amos wide', he: '3 מערכות אש · תפוח הדשן במרכז כ־5 אמות' },
+      detail: {
+        en: 'The heaped central mound of sacred ash (Tapuach) alongside the three perpetual fires: the Great Pyre for offerings, the Incense Coal Pyre, and the Reserve Fire maintaining eternal flame (Vayikra 6:6).',
+        he: 'תל הדשן המרכזי (התפוח) לצד שלוש המערכות: מערכה גדולה לקרבנות, מערכה שנייה לגחלי הקטורת ומערכה שלישית לקיום האש התמידית.',
+      },
+      citation: { en: 'Vayikra 6:6 · Tamid 2:2 · Yoma 45a · Temidin 2:4', he: 'ויקרא ו׳, ו׳ · תמיד ב׳, ב׳ · יומא מ״ה ע״א · תמידין ב׳, ד׳' },
+      explodeOffset: [0, 1.02, 0],
+    },
+    {
+      id: 'kevesh',
+      name: { en: 'Kevesh Ramp, Side Ramps & Ravuvah', he: 'הכבש הדרומי, כבשים קטנים ורבודה' },
+      measure: { en: '32 × 16 amos · 15.36 × 7.68 m · 0.04 amah gap', he: '32 × 16 אמות · 15.36 × 7.68 מ׳ · אוויר בין הכבש למזבח' },
+      detail: {
+        en: 'Smooth whitewashed ramp fulfilling “Do not ascend My altar by steps” (Shemos 20:23), with the western Ravuvah niche and two 1-amah auxiliary ramps branching to the Yesod and Sovev.',
+        he: 'כבש חלק המגשים את הציווי ״לא תעלה במעלות על מזבחי״ (שמות כ׳, כ״ג), כולל חלון הרבודה במערב ושני כבשים קטנים ליסוד ולסובב.',
+      },
+      citation: { en: 'Shemos 20:23 · Middos 3:3 · Zevachim 62b · Beis HaBechirah 2:13–14', he: 'שמות כ׳, כ״ג · מידות ג׳, ג׳ · זבחים ס״ב ע״ב · בית הבחירה ב׳, י״ג–י״ד' },
+      explodeOffset: [0, -0.05, 0.85],
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Internal Types & Helpers
+// ---------------------------------------------------------------------------
+
+interface ClonedMatRecord {
+  readonly material: THREE.Material;
+  readonly isXrayTarget: boolean;
+  readonly origTransparent: boolean;
+  readonly origOpacity: number;
+  readonly origDepthWrite: boolean;
+  readonly origSide: THREE.Side;
+  readonly origColor?: THREE.Color;
+  readonly origEmissive?: THREE.Color;
+  readonly origEmissiveIntensity?: number;
+}
+
+interface PartRuntime {
+  readonly info: KliPartInfo;
+  readonly root: THREE.Group;
+  readonly amosGroup: THREE.Group;
+  readonly mats: ClonedMatRecord[];
+}
+
+interface VesselBuildContext {
+  readonly materials: MaterialLibrary;
+  readonly unitScale: number;
+  readonly parts: PartRuntime[];
+  readonly effects: AnimatedEffect[];
+  readonly animatedMats: { update(elapsed: number): void }[];
+  readonly ownedTextures: THREE.Texture[];
+  addPart(info: KliPartInfo): { root: THREE.Group; amosGroup: THREE.Group };
+  ownTexture(tex: THREE.Texture): THREE.Texture;
+}
+
+const hand = TEFACH / AMAH;
+const sides = [-1, 1] as const;
+const tau = Math.PI * 2;
+const origin: Vec3 = [0, 0, 0];
+const upVec = new THREE.Vector3(0, 1, 0);
+const mid = (a: number, b: number) => (a + b) / 2;
+
+function clamp01(x: number): number {
+  return Math.min(1, Math.max(0, x));
+}
+
+function ease(a: number, b: number, x: number): number {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+}
+
+function makeNoPointLightStd(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial(params);
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  return mat;
+}
+
+function makeAcaciaMat(m: MaterialLibrary): THREE.MeshStandardMaterial {
+  const acacia = m.lebanonCedar.clone();
+  acacia.name = 'Studio Acacia';
+  acacia.onBeforeCompile = m.lebanonCedar.onBeforeCompile;
+  acacia.customProgramCacheKey = m.lebanonCedar.customProgramCacheKey;
+  acacia.color.set(COLORS.acacia);
+  acacia.defines = { ...acacia.defines, TB_NO_POINT_LIGHTS: '' };
+  return acacia;
+}
+
+function makeSapphireStoneMat(): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
+    name: 'Sapphire Luchos',
+    color: 0x264c8c,
+    roughness: 0.30,
+    metalness: 0.14,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.22,
+  });
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  return mat;
+}
+
+/** Dispose all geometries in a scratch group (e.g., unused room-LOD copy from figurePair/wingPair). */
+function disposeScratchGroup(group: THREE.Group): void {
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.geometry) {
+      obj.geometry.dispose();
+    }
+  });
+  group.clear();
+}
+
+/** Clone a material cleanly for per-part isolation (clipping, xray, selection tint) without mutating shared library materials. */
+function cloneIsolatedMaterial(src: THREE.Material, isXrayTarget: boolean, hasVertexColor = true): ClonedMatRecord {
+  // ShaderMaterials (animated flames, smoke, water) should not be cloned into broken uniforms;
+  // they are already freshly allocated per vessel and owned by AnimatedEffect / animatedMats.
+  if (src instanceof THREE.ShaderMaterial) {
+    return {
+      material: src,
+      isXrayTarget: false,
+      origTransparent: src.transparent,
+      origOpacity: src.opacity,
+      origDepthWrite: src.depthWrite,
+      origSide: src.side,
+    };
+  }
+  const cloned = src.clone();
+  if (src.onBeforeCompile) cloned.onBeforeCompile = src.onBeforeCompile;
+  if (src.customProgramCacheKey) cloned.customProgramCacheKey = src.customProgramCacheKey;
+  if (cloned instanceof THREE.MeshStandardMaterial || cloned instanceof THREE.MeshPhysicalMaterial) {
+    cloned.defines = { ...cloned.defines, TB_NO_POINT_LIGHTS: '' };
+    // Guard against vertexColors:true on geometries that lack a vertex color attribute (prevents black gold!).
+    if (cloned.vertexColors && !hasVertexColor) {
+      cloned.vertexColors = false;
+    }
+    // Give high-metalness gold/bronze subtle museum-studio warmth so polished facets gleam cleanly against dark studio backdrop.
+    if (cloned.metalness >= 0.7) {
+      cloned.envMapIntensity = Math.max(cloned.envMapIntensity ?? 1, 1.55);
+      if (cloned.emissiveIntensity === 0) {
+        cloned.emissive.setHex(0x281b05);
+        cloned.emissiveIntensity = 0.22;
+      }
+    }
+  }
+  const rec: ClonedMatRecord = {
+    material: cloned,
+    isXrayTarget,
+    origTransparent: cloned.transparent,
+    origOpacity: cloned.opacity,
+    origDepthWrite: cloned.depthWrite,
+    origSide: cloned.side,
+    origColor: 'color' in cloned && cloned.color instanceof THREE.Color ? cloned.color.clone() : undefined,
+    origEmissive: 'emissive' in cloned && cloned.emissive instanceof THREE.Color ? cloned.emissive.clone() : undefined,
+    origEmissiveIntensity:
+      'emissiveIntensity' in cloned && typeof cloned.emissiveIntensity === 'number'
+        ? cloned.emissiveIntensity
+        : undefined,
+  };
+  return rec;
+}
+
+// ---------------------------------------------------------------------------
+// Vessel Builders (All 6 Sacred Keilim)
+// ---------------------------------------------------------------------------
+
+function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
+  const { materials: m } = ctx;
+  const gold = chasedGold(m);
+  const brightGold = m.pureGold;
+  const acacia = makeAcaciaMat(m);
+  const sapphire = makeSapphireStoneMat();
+  const goldInk = makeNoPointLightStd({ color: 0xf7d26a, metalness: 0.92, roughness: 0.28, emissive: 0x3b2806, emissiveIntensity: 0.2 });
+  const vellum = makeNoPointLightStd({ color: 0xffe9bf, roughness: 0.72 });
+  const olivewood = makeNoPointLightStd({ color: COLORS.olivewood, roughness: 0.7 });
+  const blossomPink = makeNoPointLightStd({ color: 0xffd9d4, roughness: 0.58 });
+  const beaten = beatenGold(m.pureGold, 0.021);
+  const partsInfo = PARTS_BY_KLI.aron_habris;
+  const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
+
+  const [x, y, z] = ARON.size; // 1.5 × 1.5 × 2.5 amos
+
+  // 1. Outer Gold Ark (Aron Chitzon)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('outer_gold'));
+    box(g, gold, [0, 0.024, 0], [x, 0.048, z], 0.014);
+    frame(g, gold, mid(0.048, y), x, z, y - 0.048, 0.032);
+    panels(g, gold, x, y, z);
+    crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
+    poleRings(g, gold, 0.61, 0.55, 1.32, 0.05);
+  }
+
+  // 2. Middle Acacia Wood Ark (Aron Etz Shittim)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('acacia_core'));
+    const ax = x - 0.076;
+    const az = z - 0.076;
+    box(g, acacia, [0, 0.074, 0], [ax, 0.052, az], 0.01);
+    frame(g, acacia, mid(0.10, y - 0.012), ax, az, y - 0.112, 0.056);
+  }
+
+  // 3. Inner Gold Ark (Aron Pnimi)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('inner_gold'));
+    const ix = x - 0.196;
+    const iz = z - 0.196;
+    box(g, brightGold, [0, 0.12, 0], [ix, 0.04, iz], 0.008);
+    frame(g, brightGold, mid(0.14, y + 0.006), ix, iz, y - 0.134, 0.032);
+    // Raised gold lip capping the wood rim (Yoma 72b)
+    frame(g, brightGold, y - 0.002, x - 0.074, z - 0.074, 0.024, 0.078);
+  }
+
+  // 4. Carrying Poles (Badim) — gold-clad acacia poles passing through the rings
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('poles'));
+    const poleLen = 4.6;
+    poleRods(g, gold, 0.55, 1.32, poleLen, 0.05, 0);
+    // Inner acacia core rods visible when sliced with cutaway
+    for (const s of sides) {
+      rod(g, acacia, [-poleLen / 2 + 0.06, 0.55, s * 1.32], [poleLen / 2 - 0.06, 0.55, s * 1.32], 0.036, 0.036, 16);
+    }
+  }
+
+  // 5. Luchos HaBris (Whole & Broken Tablets)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('luchos'));
+    // Shivrei Luchos (Broken First Tablets resting beneath on the Ark floor)
+    const shardSpecs: readonly [Vec3, Vec3, number][] = [
+      [[-0.30, 0.18, -0.45], [0.42, 0.07, 0.44], 0.14],
+      [[0.08, 0.18, -0.58], [0.34, 0.07, 0.36], -0.22],
+      [[-0.14, 0.18, 0.48], [0.46, 0.07, 0.40], 0.09],
+      [[0.14, 0.18, 0.14], [0.28, 0.07, 0.32], -0.34],
+    ];
+    for (const [pos, sz, rotY] of shardSpecs) {
+      const shard = box(g, sapphire, pos, sz, 0.012);
+      shard.rotation.y = rotY;
+    }
+    // Two Whole Luchos (6 × 6 × 3 tefachim = 1 × 1 × 0.5 amos each)
+    for (const s of sides) {
+      const tablet = at(g, [-0.10, 0.25, s * 0.52]);
+      box(tablet, sapphire, [0, 0.25, 0], [0.96, 0.50, 0.96], 0.022);
+      // Engraved golden border & 5 commandment lines on top face
+      frame(tablet, goldInk, 0.503, 0.84, 0.84, 0.008, 0.016);
+      for (let line = 0; line < 5; line++) {
+        const lx = -0.28 + line * 0.14;
+        box(tablet, goldInk, [lx, 0.504, 0], [0.028, 0.008, 0.66], 0.002);
+      }
+    }
+  }
+
+  // 6. Sefer Torah on its inner gold ledge
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('sefer_torah'));
+    const scroll = at(g, [0.49, 0.15, 0]);
+    box(scroll, gold, [0, 0.012, 0], [0.22, 0.024, 1.17], 0.006);
+    box(scroll, vellum, [0, 0.114, 0], [0.14, 0.008, 0.87]);
+    for (const s of sides) {
+      const a = s * 0.064;
+      rod(scroll, acacia, [a, 0.11, -0.575], [a, 0.11, 0.575], 0.016);
+      rod(scroll, vellum, [a, 0.11, -0.432], [a, 0.11, 0.432], 0.062, 0.062, 28);
+      for (const k of sides) {
+        rod(scroll, gold, [a, 0.11, k * 0.433], [a, 0.11, k * 0.46], 0.069, 0.069, 20);
+        oval(scroll, gold, [a, 0.11, k * 0.55], [0.03, 0.03, 0.024]);
+      }
+    }
+  }
+
+  // 7. Kapores (Pure Gold Cover — 1 tefach thick)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('kapores'));
+    const lid = at(g, [0, y, 0]);
+    box(lid, gold, [0, hand / 2, 0], ARON.kapores.size, 0.026);
+    frame(lid, gold, 0.11, x + 0.012, z + 0.012, 0.025, 0.018);
+  }
+
+  // 8. Two Beaten-Gold Cheruvim (exact close-up sculpt from sacredVessels.ts)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('cheruvim'));
+    const scratch = new THREE.Group();
+    ARON.cheruvim.forEach((c, i) => {
+      const relPos: Vec3 = [
+        c.position[0] - ARON.position[0],
+        c.position[1] - ARON.position[1],
+        c.position[2] - ARON.position[2],
+      ];
+      const cheruvRoot = at(g, relPos);
+      const roomRoot = at(scratch, relPos);
+      const s = -Math.sign(relPos[2]);
+      figurePair(cheruvRoot, roomRoot, beaten, c.size[1], s > 0 ? 0 : Math.PI, 0.5, 11 + i * 6);
+      for (const k of sides) {
+        wingPair(
+          cheruvRoot,
+          roomRoot,
+          beaten,
+          [
+            [k * 0.07, 1.10, -s * 0.10],
+            [k * 0.19, 1.36, -s * 0.30],
+            [k * 0.27, 1.70, -s * 0.31],
+            [k * 0.28, 1.89, -s * 0.06],
+            [k * 0.25, 1.91, s * 0.28],
+          ],
+          [
+            [k * 0.15, 0.50, -s * 0.27],
+            [k * 0.23, 0.92, -s * 0.24],
+            [k * 0.28, 1.36, -s * 0.17],
+            [k * 0.29, 1.672, s * 0.06],
+            [k * 0.26, 1.685, s * 0.45],
+            [k * 0.19, 1.68, s * 0.88],
+          ],
+          new THREE.Vector3(k, 0, 0),
+          0.026,
+          50 + i * 2 + k,
+        );
+      }
+    });
+    disposeScratchGroup(scratch);
+  }
+
+  // 9. Tzintzenes HaMan (Golden Jar of Manna)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('tzintzenes_haman'));
+    const jar = at(g, [0, 0, 1.88]);
+    turned(
+      jar,
+      gold,
+      origin,
+      [
+        [0, 0],
+        [0.21, 0],
+        [0.23, 0.045],
+        [0.16, 0.106],
+        [0.26, 0.21],
+        [0.285, 0.41],
+        [0.26, 0.55],
+        [0.151, 0.68],
+        [0.17, 0.74],
+        [0.19, 0.78],
+        [0, 0.78],
+      ],
+      36,
+      16,
+    );
+    turned(
+      jar,
+      gold,
+      [0, 0.78, 0],
+      [
+        [0, 0],
+        [0.208, 0],
+        [0.2, 0.032],
+        [0.1, 0.102],
+        [0.04, 0.11],
+        [0.05, 0.15],
+        [0, 0.17],
+      ],
+      28,
+    );
+    for (const s of sides) ring(jar, gold, [s * 0.241, 0.59, 0], 0.089, 0.014, 'z');
+  }
+
+  // 10. Mateh Aharon (Almond-Blossoming Staff)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('mateh_aharon'));
+    const staff = at(g, [0, 0, -1.88]);
+    tube(
+      staff,
+      olivewood,
+      [
+        [-1.7, 0.05, 0],
+        [-0.38, 0.05, -0.036],
+        [0.8, 0.06, 0],
+        [1.68, 0.085, 0.022],
+      ],
+      0.049,
+    );
+    for (let i = 0; i < 6; i++) {
+      const a = 0.22 + i * 0.235;
+      const b = sides[i % 2]! * 0.15;
+      const sprig = at(staff, [a, 0.06, 0]);
+      tube(sprig, olivewood, [origin, [0.09, 0.05, b * 0.42], [0.23, 0.136, b]], 0.011, 8);
+      oval(sprig, olivewood, [0.129, 0.056, b * 0.64], [0.036, 0.072, 0.031]).rotateZ(-0.42);
+      const bloom = at(sprig, [0.23, 0.136, b]);
+      around(bloom, 5, (petal) => oval(petal, blossomPink, [0, 0, 0.046], [0.034, 0.015, 0.051]).rotateX(-0.4));
+      oval(bloom, gold, origin, [0.022, 0.023, 0.022]);
+    }
+  }
+
+  // Clean up temporary non-library source materials that were cloned per-part
+  acacia.dispose();
+  sapphire.dispose();
+  goldInk.dispose();
+  vellum.dispose();
+  olivewood.dispose();
+  blossomPink.dispose();
+  beaten.dispose();
+
+  return {
+    pos: new THREE.Vector3(3.75, 2.38, 3.65),
+    target: new THREE.Vector3(0, 1.18, 0),
+    radius: 2.35,
+  };
+}
+
+function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
+  const { materials: m } = ctx;
+  const gold = chasedGold(m);
+  const partsInfo = PARTS_BY_KLI.menorah;
+  const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
+  const [ox, oy, oz] = MENORAH.position;
+  const rel = (p: Vec3): Vec3 => [p[0] - ox, p[1] - oy, p[2] - oz];
+
+  // 1. Even HaMa'alos (3-step stone + tongs, scoop & oil jug)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('even_hamaalos'));
+    for (const step of MENORAH.evenHamaalos) {
+      slab(
+        g,
+        m.avneiShish,
+        {
+          x: [step.x[0] - ox, step.x[1] - ox],
+          y: [step.y[0] - oy, step.y[1] - oy],
+          z: [step.z[0] - oz, step.z[1] - oz],
+        },
+        0.014,
+      );
+    }
+    const tongs = at(g, rel(MENORAH.tongs.position));
+    for (const s of sides) {
+      tube(
+        tongs,
+        gold,
+        [
+          [s * 0.058, 0.02, -0.32],
+          [s * 0.04, 0.03, -0.25],
+          [0, 0.04, -0.04],
+          [-s * 0.036, 0.033, 0.23],
+        ],
+        0.011,
+      );
+      ring(tongs, gold, [-s * 0.036, 0.033, 0.273], 0.032, 0.008);
+    }
+    rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
+    scoop(at(g, rel(MENORAH.scoop.position)), gold, 0.55, 0.22);
+    const kuz = at(g, rel([-96.75, 9.6, 6.69]));
+    turned(
+      kuz,
+      gold,
+      origin,
+      [
+        [0, 0],
+        [0.11, 0],
+        [0.12, 0.025],
+        [0.155, 0.17],
+        [0.145, 0.241],
+        [0.063, 0.322],
+        [0.062, 0.42],
+        [0.092, 0.443],
+        [0.082, 0.46],
+        [0.052, 0.435],
+        [0.046, 0.32],
+        [0, 0.317],
+      ],
+      28,
+      8,
+    );
+    tube(
+      kuz,
+      gold,
+      [
+        [0, 0.36, -0.05],
+        [0, 0.38, -0.15],
+        [0, 0.27, -0.203],
+        [0, 0.16, -0.14],
+      ],
+      0.018,
+    );
+    tube(
+      kuz,
+      gold,
+      [
+        [0, 0.19, 0.124],
+        [0, 0.232, 0.181],
+        [0, 0.379, 0.24],
+      ],
+      0.035,
+    );
+  }
+
+  const baseH = 3 * hand;
+  const gevia = gobletGeometry();
+  const kaftor = knopGeometry();
+  const perach = flowerGeometry();
+
+  // 2. Menorah Base (3 feet, ribbed bell & foundational flower)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('menorah_base'));
+    around(g, 3, (leg) => {
+      tube(
+        leg,
+        gold,
+        [
+          [0, 0.285, 0],
+          [0, 0.22, 0.185],
+          [0, 0.081, 0.27],
+          [0, 0.062, 0.32],
+        ],
+        0.061,
+        8,
+      );
+      oval(leg, gold, [0, 0.068, 0.316], [0.085, 0.062, 0.071], 10);
+      for (const i of [-1, 0, 1]) oval(leg, gold, [0.043 * i, 0.032, 0.361], [0.026, 0.032, 0.038], 8);
+    });
+    mesh(
+      g,
+      gold,
+      chased(
+        [
+          [0, 0.14, 0],
+          [0.175, 0.164, 0.3],
+          [0.24, 0.213],
+          [0.257, 0.232],
+          [0.25, 0.25],
+          [0.232, 0.258, 0.35],
+          [0.178, 0.31],
+          [0.112, 0.35],
+          [0.084, 0.372, 0.3],
+          [0.07, 0.45],
+          [0.049, baseH],
+        ],
+        48,
+        (angle, r, y) => [r * (1 + 0.06 * ease(0.25, 0.3, y) * ease(0.45, 0.34, y) * Math.cos(12 * angle)), y],
+      ),
+    );
+    const baseFlower = at(g, rel(MENORAH.flowers[0]!));
+    baseFlower.scale.setScalar(1.54);
+    mesh(baseFlower, gold, perach.clone());
+  }
+
+  // 3. Central Shaft + its 4 goblets, 5 knops & 2 upper flowers
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('menorah_shaft'));
+    rod(g, gold, [0, baseH, 0], [0, MENORAH.height, 0], 0.043, 0.033, 20);
+    for (let i = 0; i < 4; i++) {
+      const cup = at(g, rel(MENORAH.goblets[i]!));
+      if (i === 0) cup.scale.y = 0.53;
+      mesh(cup, gold, gevia.clone());
+    }
+    const shaftKnopScale = [0.39, 1, 1, 1, 0.56];
+    for (let i = 0; i < 5; i++) {
+      const knob = at(g, rel(MENORAH.knops[i]!));
+      knob.scale.y = shaftKnopScale[i]!;
+      mesh(knob, gold, kaftor.clone());
+    }
+    for (let i = 1; i <= 2; i++) {
+      const calyx = at(g, rel(MENORAH.flowers[i]!));
+      if (i === 1) calyx.scale.y = 0.4;
+      mesh(calyx, gold, perach.clone());
+    }
+  }
+
+  // 4. Six Straight Diagonal Branches + their 18 goblets, 6 knops & 6 flowers
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('menorah_branches'));
+    for (const arm of MENORAH.branches) {
+      const a = rel(arm.start);
+      const b = rel(arm.end);
+      const stem = rod(g, gold, a, b, 0.033, 0.026, 16);
+      const pos = stem.geometry.getAttribute('position');
+      const angle = Math.atan2(b[2] - a[2], b[1] - a[1]);
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > 0) pos.setY(i, pos.getY(i) + pos.getZ(i) * Math.tan(angle));
+      }
+      stem.geometry.computeVertexNormals();
+    }
+    const orientOnBranch = (seat: THREE.Group, branchIdx: number) => {
+      const arm = MENORAH.branches[branchIdx]!;
+      const dir = new THREE.Vector3(
+        arm.end[0] - arm.start[0],
+        arm.end[1] - arm.start[1],
+        arm.end[2] - arm.start[2],
+      ).normalize();
+      seat.quaternion.setFromUnitVectors(upVec, dir);
+    };
+    const nBranches = MENORAH.branches.length;
+    for (let i = 4; i < MENORAH.goblets.length; i++) {
+      const seat = at(g, rel(MENORAH.goblets[i]!));
+      orientOnBranch(seat, (i - 4) % nBranches);
+      mesh(seat, gold, gevia.clone());
+    }
+    for (let i = 5; i < MENORAH.knops.length; i++) {
+      const seat = at(g, rel(MENORAH.knops[i]!));
+      orientOnBranch(seat, (i - 5) % nBranches);
+      seat.scale.setScalar(0.76);
+      mesh(seat, gold, kaftor.clone());
+    }
+    for (let i = 3; i < MENORAH.flowers.length; i++) {
+      const seat = at(g, rel(MENORAH.flowers[i]!));
+      orientOnBranch(seat, (i - 3) % nBranches);
+      mesh(seat, gold, perach.clone());
+      const reach = new THREE.Box3().setFromObject(seat, true).max.y - seat.position.y;
+      const clearance = MENORAH.height - seat.position.y;
+      if (reach > 1e-4) seat.scale.setScalar(Math.min(1, clearance / reach));
+    }
+  }
+
+  gevia.dispose();
+  kaftor.dispose();
+  perach.dispose();
+
+  // 5. Seven Lamps + Olive Oil + Wicks + Animated Flames (ZERO PointLights!)
+  {
+    const { root, amosGroup: g } = ctx.addPart(infoOf('menorah_lamps'));
+    const oil = lampOilMaterial();
+    const linen = lampLinenMaterial();
+    const bowl = chased(
+      [
+        [0, -0.022, 0.4],
+        [0.07, -0.022, 0.6],
+        [0.082, -0.012],
+        [0.077, 0.012, 0.45],
+        [0.083, 0.024, 0.8],
+        [0.124, 0.046],
+        [0.146, 0.086],
+        [0.149, 0.107, 0.6],
+        [0.158, 0.113],
+        [0.158, 0.124],
+        [0.148, 0.128],
+        [0.137, 0.12],
+        [0.133, 0.1, 0.7],
+        [0.098, 0.05, 0.4],
+        [0, 0.042, 0.35],
+      ],
+      30,
+      spout,
+    );
+    MENORAH.lamps.forEach((p, i) => {
+      const rp = rel(p);
+      const lamp = at(g, rp);
+      const dz = Math.sign(3 - i);
+      const dx = dz ? 0 : -1;
+      lamp.rotation.y = Math.atan2(dx, dz);
+      mesh(lamp, gold, bowl.clone());
+      const surface = new THREE.CircleGeometry(0.1335, 30, Math.PI / 2).rotateX(-Math.PI / 2);
+      const pos = surface.getAttribute('position');
+      for (let k = 1; k < pos.count; k++) {
+        const angle = Math.atan2(pos.getX(k), pos.getZ(k));
+        const [r] = spout(angle, 0.1335, 0.102);
+        pos.setXYZ(k, r * Math.sin(angle), 0, r * Math.cos(angle));
+      }
+      mesh(lamp, oil, surface, [0, 0.102, 0]);
+      const path = new THREE.CatmullRomCurve3(
+        [
+          [0, 0.07, 0.012],
+          [0, 0.111, 0.084],
+          [0, 0.143, 0.156],
+          [0, 0.18, 0.181],
+        ].map((q) => new THREE.Vector3(...q)),
+      );
+      const wick = new THREE.TubeGeometry(path, 8, 0.0135, 6);
+      const burnt = wick.getAttribute('position');
+      const colors: number[] = [];
+      for (let k = 0; k < burnt.count; k++) {
+        const pale = 1 - ease(0.132, 0.163, burnt.getY(k));
+        colors.push(0.03 + 0.72 * pale, 0.022 + 0.62 * pale, 0.018 + 0.44 * pale);
+      }
+      wick.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      mesh(lamp, linen, wick);
+
+      // Zero PointLight shader flame positioned in meters on the lamps part root so it moves during explode
+      const flame = createMenorahFlame(0.88, {
+        seed: i + 1,
+        light: false,
+        lean: [dx * 0.12, dz * 0.12],
+      });
+      flame.object.position.set(
+        (rp[0] + dx * 0.18) * ctx.unitScale,
+        (rp[1] + 0.178) * ctx.unitScale,
+        (rp[2] + dz * 0.18) * ctx.unitScale,
+      );
+      root.add(flame.object);
+      ctx.effects.push(flame);
+    });
+    bowl.dispose();
+  }
+
+  return {
+    pos: new THREE.Vector3(2.85, 1.48, 2.05),
+    target: new THREE.Vector3(0.25, 0.82, 0),
+    radius: 1.9,
+  };
+}
+
+function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
+  const { materials: m } = ctx;
+  const gold = chasedGold(m);
+  const acacia = makeAcaciaMat(m);
+  const partsInfo = PARTS_BY_KLI.shulchan;
+  const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
+  const [ox, oy, oz] = SHULCHAN.position;
+  const rel = (p: Vec3): Vec3 => [p[0] - ox, p[1] - oy, p[2] - oz];
+  const [w, h, d] = SHULCHAN.size;
+
+  // 1. Shulchan Frame (gold table, turned legs, Misgeres, Zer Zahav, poles + inner acacia core!)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('shulchan_frame'));
+    const tbl = table(g, gold, { ...SHULCHAN, position: origin }, true);
+    crown(tbl, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
+    poles(tbl, gold, 0.864, h - 0.22, 0.574, 3.1, 0.043);
+    // Inner acacia core slab inside tabletop (remains opaque when X-Ray turns outer gold translucent!)
+    const coreMesh = box(tbl, acacia, [0, h - 0.081, 0], [w - 0.09, 0.095, d - 0.09], 0.012);
+    coreMesh.userData.noXray = true;
+  }
+
+  // 2. Senifim (4 forked gold uprights)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('senifim'));
+    for (const { position, size } of SHULCHAN.senifim) {
+      const stand = at(g, rel(position));
+      const [r, high] = [size[0] / 2, size[1]];
+      const top = h;
+      const courses = Array.from({ length: 5 }, (_, i) => top + 1 / 3 + i * 0.4);
+      mesh(
+        stand,
+        gold,
+        chased(
+          [
+            [0, 0],
+            [0.085, 0, 0.4],
+            [0.085, 0.022],
+            [0.06, 0.045],
+            [0.034, 0.09, 0.4],
+            [r, 0.14],
+            ...courses.flatMap(
+              (cy) =>
+                [
+                  [r, cy - 0.215, 0.5],
+                  [0.057, cy - 0.205],
+                  [0.057, cy - 0.178],
+                  [r, cy - 0.168, 0.5],
+                ] as const,
+            ),
+            [r, high - 0.12, 0.6],
+            [0.054, high - 0.108],
+            [0.034, high - 0.086, 0.3],
+            [0.054, high - 0.044],
+            [0.034, high - 0.006],
+            [0, high],
+          ],
+          10,
+        ),
+      );
+      courses.forEach((cy, i) => {
+        const spread = i === 4 ? 0.14 : 0.28;
+        for (const k of sides) {
+          const arm = new THREE.CatmullRomCurve3(
+            [
+              [k * 0.03, cy - 0.19, 0],
+              [k * spread * 0.6, cy - 0.158, 0],
+              [k * spread, cy - 0.07, 0],
+              [k * spread, cy - 0.014, 0],
+            ].map((p) => new THREE.Vector3(...p)),
+          );
+          mesh(stand, gold, new THREE.TubeGeometry(arm, 6, 0.017, 6));
+          const prongs = new THREE.CatmullRomCurve3(
+            [
+              [-0.052, 0.085],
+              [-0.044, 0.03],
+              [0, -0.014],
+              [0.044, 0.03],
+              [0.052, 0.085],
+            ].map(([px, py]) => new THREE.Vector3(k * spread + px!, cy + py!, 0)),
+          );
+          mesh(stand, gold, new THREE.TubeGeometry(prongs, 8, 0.0115, 5));
+        }
+      });
+    }
+  }
+
+  // 3. Kanim (28 split gold half-reeds)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('kanim'));
+    for (const { position, size } of SHULCHAN.kanim) {
+      const [rx, ry, rz] = rel(position);
+      const across = Math.abs(Math.abs(rx) - 0.55);
+      const length = across > 0.1 ? 1.22 : size[2] + 0.03;
+      const shape = new THREE.Shape();
+      shape.absarc(0, 0, size[0] / 2, Math.PI, tau, false);
+      shape.absarc(0, 0, size[0] / 2 - 0.008, tau, Math.PI, true);
+      shape.closePath();
+      const channel = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, curveSegments: 5 });
+      channel.scale(1, size[1] / (size[0] / 2), 1);
+      mesh(g, gold, softened(channel, 0.9), [rx, ry + size[1], rz - length / 2]);
+    }
+  }
+
+  // 4. Lechem HaPanim (12 boat-shaped folded loaves in two 6-loaf stacks)
+  const bread = crustMaterial();
+  if (bread.map) ctx.ownTexture(bread.map);
+  const rng = seededRandom(183);
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('lechem_hapanim'));
+    for (const { position, size } of SHULCHAN.loaves) {
+      mesh(g, bread, loafGeometry(size, rng() * tau), rel(position));
+    }
+  }
+
+  // 5. Bazichei Levonah (2 golden frankincense bowls)
+  const resin = makeNoPointLightStd({ color: 0xfff6e4, roughness: 0.42, flatShading: true });
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('bazichim'));
+    for (const { position } of SHULCHAN.bazichim) {
+      const cup = at(g, rel(position));
+      mesh(
+        cup,
+        gold,
+        chased(
+          [
+            [0, 0, 0.5],
+            [0.07, 0, 0.7],
+            [0.077, 0.01],
+            [0.07, 0.023],
+            [0.034, 0.042, 0.5],
+            [0.03, 0.066, 0.7],
+            [0.043, 0.074],
+            [0.034, 0.084, 0.4],
+            [0.066, 0.11],
+            [0.086, 0.152],
+            [0.085, 0.19, 0.7],
+            [0.092, 0.197],
+            [0.092, 0.208],
+            [0.083, 0.212],
+            [0.076, 0.19, 0.5],
+            [0, 0.18, 0.3],
+          ],
+          24,
+        ),
+      );
+      const heap = (r: number) => 0.2 + 0.088 * (1 - (r / 0.08) ** 1.6);
+      mesh(cup, resin, new THREE.ConeGeometry(0.076, 0.07, 12, 1, true), [0, 0.228, 0]);
+      for (let i = 0; i < 36; i++) {
+        const r = 0.074 * Math.sqrt(i / 36);
+        const a = 2.4 * i;
+        const grain = 0.0145 + 0.008 * rng();
+        mesh(cup, resin, new THREE.IcosahedronGeometry(grain, 0).scale(1, 1.25, 0.9), [
+          r * Math.cos(a),
+          heap(r) - 0.006 * rng(),
+          r * Math.sin(a),
+        ]).rotation.set(rng() * 6, rng() * 6, rng() * 6);
+      }
+    }
+  }
+
+  acacia.dispose();
+  bread.dispose();
+  resin.dispose();
+
+  return {
+    pos: new THREE.Vector3(2.45, 1.62, 2.35),
+    target: new THREE.Vector3(0, 0.94, 0),
+    radius: 1.75,
+  };
+}
+
+function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
+  const { materials: m } = ctx;
+  const gold = chasedGold(m);
+  const acacia = makeAcaciaMat(m);
+  const partsInfo = PARTS_BY_KLI.mizbeach_hazahav;
+  const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
+  const a = MIZBEACH_HAZAHAV;
+  const [w, h, d] = a.size; // 1 × 2 × 1 amos
+
+  // 1. Outer Gold Overlay (hollow shell so X-Ray & cutaway clearly show Acacia core inside!)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('outer_gold'));
+    box(g, gold, [0, 0.028, 0], [w, 0.056, d], 0.014);
+    frame(g, gold, mid(0.056, h - 0.055), w, d, h - 0.111, 0.044);
+    panels(g, gold, w, h, d);
+    for (const fy of [0.054, 0.134, h - 0.145]) {
+      frame(g, gold, fy, w + 0.064, d + 0.064, 0.079, 0.059);
+    }
+    poles(g, gold, 0.379, 1.61, 0.586, 2.15, 0.044);
+  }
+
+  // 2. Acacia Wood Core (1 × 1 × 2 amos interior timber block)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('acacia_core'));
+    box(g, acacia, [0, h * 0.48, 0], [w - 0.11, h - 0.18, d - 0.11], 0.018);
+  }
+
+  // 3. Zer Zahav Crown & 4 Corner Horns
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('zer_and_karnos'));
+    crown(g, gold, h - 0.067, w + 0.025, d + 0.025, a.zerZahav.height);
+    for (const i of sides) {
+      for (const j of sides) {
+        const horn = at(g, [i * 0.42, h, j * 0.42]);
+        const [hx, hy, hz] = a.hornSize;
+        box(horn, gold, [0, 0.014, 0], [hx, 0.116, hz], 0.017);
+        turned(
+          horn,
+          gold,
+          origin,
+          [
+            [0, 0.04],
+            [0.077, 0.04],
+            [0.062, 0.142],
+            [0.078, hy - 0.032],
+            [0.075, hy],
+            [0.046, hy],
+            [0.043, hy - 0.064],
+            [0, hy - 0.064],
+          ],
+          32,
+          8,
+        );
+      }
+    }
+  }
+
+  // 4. Golden Top Hearth (Gag), Coals & Rising Ketores Smoke (ZERO PointLights!)
+  {
+    const { root, amosGroup: g } = ctx.addPart(infoOf('hearth_ketores'));
+    const top = at(g, [0, h, 0]);
+    frame(top, gold, -0.024, 1, 1, 0.054, 0.092);
+    turned(
+      top,
+      gold,
+      origin,
+      [
+        [0, -0.056],
+        [0.37, -0.056],
+        [0.41, 0],
+        [0.39, 0.019],
+        [0.361, -0.016],
+        [0, -0.016],
+      ],
+      36,
+    );
+    const incenseFX = createKetoresIncenseSystem({ height: 1.55, spread: 1, seed: 3 });
+    const coalsNode = incenseFX.object.getObjectByName('ketores-coals');
+    if (coalsNode) coalsNode.position.y = amah(-0.166);
+    incenseFX.object.position.set(0, (h + 0.15) * ctx.unitScale, 0);
+    root.add(incenseFX.object);
+    ctx.effects.push(incenseFX);
+  }
+
+  acacia.dispose();
+
+  return {
+    pos: new THREE.Vector3(1.62, 1.18, 1.62),
+    target: new THREE.Vector3(0, 0.58, 0),
+    radius: 1.2,
+  };
+}
+
+function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
+  const { materials: m } = ctx;
+  const bronze = m.corinthianBronze;
+  const partsInfo = PARTS_BY_KLI.kiyor;
+  const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
+  const [ox, oy, oz] = KIYOR.kano.position; // [-29, 4, 7]
+  const rel = (p: Vec3): Vec3 => [p[0] - ox, p[1] - oy, p[2] - oz];
+
+  const pool = createPropheticWaterMaterial({
+    mapping: 'world',
+    scale: [3.2, 3.2],
+    flow: [0.04, 0.06],
+    clarity: 0.78,
+  });
+  const streams = createPropheticWaterMaterial({
+    scale: [13, 2],
+    flow: [0.87, 0],
+    ripple: 0.23,
+    foam: 0.22,
+    clarity: 0.58,
+  });
+  ctx.animatedMats.push(pool, streams);
+
+  // 1. Kano (turned bronze pedestal + marble catchment basin)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('kano'));
+    turned(
+      g,
+      bronze,
+      origin,
+      [
+        [0, 0],
+        [1.47, 0],
+        [1.5, 0.08],
+        [1.48, 0.16],
+        [1.29, 0.23],
+        [1.26, 0.3],
+        [1.12, 0.33],
+        [0.85, 0.42],
+        [0.68, 0.55],
+        [0.66, 0.63],
+        [0.75, 0.76],
+        [1.04, 0.86],
+        [1.13, 0.98],
+        [1.12, 1],
+        [0, 1],
+      ],
+      48,
+    );
+    for (const [r, y] of [
+      [1.32, 0.226],
+      [1.13, 0.33],
+      [0.69, 0.58],
+      [0.92, 0.83],
+    ]) {
+      ring(g, bronze, [0, y!, 0], r!, 0.043, 'y', 6, 32);
+    }
+    turned(
+      g,
+      m.avneiShish,
+      origin,
+      [
+        [1.95, 0],
+        [2.681, 0],
+        [2.693, 0.154],
+        [2.668, 0.186],
+        [2.585, 0.188],
+        [2.54, 0.07],
+        [2.13, 0.07],
+        [2.075, 0.174],
+        [1.97, 0.174],
+        [1.95, 0],
+      ],
+      48,
+    );
+    mesh(g, pool, new THREE.RingGeometry(2.108, 2.575, 48).rotateX(-Math.PI / 2), [0, 0.124, 0]);
+  }
+
+  // 2. Kiyor Basin (hammered ribbed copper bowl + living water volume inside)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('kiyor_basin'));
+    const bowl = at(g, [0, 1, 0]);
+    turned(
+      bowl,
+      bronze,
+      origin,
+      [
+        [0, 0],
+        [1.01, 0],
+        [1.21, 0.08],
+        [1.42, 0.28],
+        [1.61, 0.57],
+        [1.76, 0.94],
+        [1.82, 1.23],
+        [1.855, 1.58],
+        [1.92, 1.82],
+        [1.997, 1.91],
+        [1.98, 1.97],
+        [1.912, 2],
+        [1.86, 1.96],
+        [1.81, 1.79],
+        [1.72, 1.29],
+        [1.64, 1],
+        [1.48, 0.64],
+        [1.22, 0.29],
+        [0.96, 0.15],
+        [0, 0.15],
+      ],
+      64,
+    );
+    for (const [r, y] of [
+      [1.76, 0.95],
+      [1.835, 1.31],
+      [1.854, 1.55],
+      [1.936, 1.85],
+    ]) {
+      ring(bowl, bronze, [0, y!, 0], r!, 0.033, 'y', 6, 32);
+    }
+    around(bowl, 32, (rib) => {
+      tube(
+        rib,
+        bronze,
+        [
+          [0, 0.054, 1.12],
+          [0, 0.28, 1.417],
+          [0, 0.61, 1.645],
+          [0, 0.965, 1.748],
+        ],
+        0.033,
+        8,
+      );
+      oval(rib, bronze, [0, 1.435, 1.845], [0.068, 0.108, 0.029], 8).rotateZ(0.51);
+    });
+    // Interior shimmering water reservoir (stays clearly visible in X-Ray mode!)
+    const waterBodyMat = makeNoPointLightStd({
+      color: 0x3eb8c8,
+      roughness: 0.16,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.68,
+    });
+    const waterFill = turned(
+      bowl,
+      waterBodyMat,
+      origin,
+      [
+        [0, 0.17],
+        [0.94, 0.17],
+        [1.20, 0.31],
+        [1.46, 0.64],
+        [1.62, 1.0],
+        [1.70, 1.29],
+        [1.79, 1.74],
+        [0, 1.74],
+      ],
+      48,
+    );
+    waterFill.userData.noXray = true;
+    waterBodyMat.dispose();
+    const topWater = mesh(bowl, pool, new THREE.CircleGeometry(1.813, 48).rotateX(-Math.PI / 2), [0, 1.756, 0]);
+    topWater.userData.noXray = true;
+  }
+
+  // 3. Twelve Dadim (lion-escutcheon spouts + flowing streams)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('dadim'));
+    for (const p of KIYOR.spigots) {
+      const rp = rel(p);
+      const tap = at(g, rp);
+      tap.rotation.y = Math.atan2(rp[0], rp[2]);
+      oval(tap, bronze, [0, 0.209, -0.522], [0.204, 0.241, 0.12], 14);
+      for (const s of sides) {
+        oval(tap, bronze, [s * 0.123, 0.36, -0.497], [0.083, 0.082, 0.06], 8);
+        oval(tap, bronze, [s * 0.075, 0.263, -0.413], [0.042, 0.022, 0.019], 6).rotateZ(-s * 0.32);
+        oval(tap, bronze, [s * 0.061, 0.162, -0.414], [0.082, 0.067, 0.056], 8);
+      }
+      oval(tap, bronze, [0, 0.208, -0.36], [0.061, 0.047, 0.034], 8);
+      tube(tap, bronze, [[0, 0.124, -0.49], [0, 0.122, -0.184], [0, 0.099, -0.034], origin], 0.069, 9);
+      ring(tap, bronze, [0, 0.014, 0], 0.066, 0.018);
+      rod(tap, bronze, [0, 0.151, -0.206], [0, 0.291, -0.206], 0.032, 0.032, 8);
+      rod(tap, bronze, [-0.116, 0.291, -0.206], [0.116, 0.291, -0.206], 0.026, 0.026, 8);
+      const drop = rp[1] - 0.124;
+      tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
+      for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);
+    }
+  }
+
+  // 4. Muchni (Ben Katin's bronze pulley wheel, struts, immersion well & chains)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('muchni'));
+    const wheel = at(g, rel(KIYOR.muchni.position));
+    const r = KIYOR.muchni.size[1] / 2;
+    ring(wheel, bronze, [0, r, 0], r - 0.085, 0.085, 'x');
+    ring(wheel, bronze, [0, r, 0], r - 0.24, 0.039, 'x');
+    for (let i = 0; i < 12; i++) {
+      const a = (i * tau) / 12;
+      rod(wheel, bronze, [0, r, 0], [0, r + (r - 0.1) * Math.cos(a), (r - 0.1) * Math.sin(a)], 0.051, 0.037);
+    }
+    rod(wheel, bronze, [-1.85, r, 0], [0.235, r, 0], 0.13, 0.13, 24);
+    for (const x of [-1.75, -0.36]) {
+      for (const s of sides) rod(wheel, bronze, [x, 0.029, s * 0.58], [x, r, 0], 0.092);
+    }
+    const well = at(wheel, [-1.055, 0, 0]);
+    turned(
+      well,
+      m.avneiShish,
+      origin,
+      [
+        [0.58, 0],
+        [0.76, 0],
+        [0.76, 0.58],
+        [0.806, 0.633],
+        [0.806, 0.754],
+        [0.573, 0.754],
+        [0.573, 0],
+      ],
+      36,
+    );
+    mesh(well, pool, new THREE.CircleGeometry(0.575, 24).rotateX(-Math.PI / 2), [0, 0.074, 0]);
+    rod(well, bronze, [-0.23, r, 0], [0.23, r, 0], 0.234, 0.234, 24);
+    for (const s of sides) {
+      ring(well, bronze, [s * 0.21, r, 0], 0.269, 0.042, 'x');
+      for (let i = 0; i < 24; i++) {
+        const link = ring(well, bronze, [0, r - i * 0.072, s * 0.247], 0.032, 0.008, i % 2 ? 'x' : 'z', 4, 8);
+        link.scale.y = 1.62;
+      }
+    }
+  }
+
+  return {
+    pos: new THREE.Vector3(2.85, 2.05, 3.25),
+    target: new THREE.Vector3(-0.62, 0.82, 0),
+    radius: 2.55,
+  };
+}
+
+function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
+  const { materials: m } = ctx;
+  const a = MIZBEACH_HAOLAH;
+  const lime = m.altarWhitewash;
+  const partsInfo = PARTS_BY_KLI.mizbeach_haolah;
+  const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
+  // Offset so Azarah floor y=4 sits on studio plinth y=0 and altar+ramp sit balanced on stage
+  const yOff = 4;
+  const zOff = -8;
+  const shiftBounds = (b: { readonly x: readonly [number, number]; readonly y: readonly [number, number]; readonly z: readonly [number, number] }) => ({
+    x: b.x,
+    y: [b.y[0] - yOff, b.y[1] - yOff] as const,
+    z: [b.z[0] + zOff, b.z[1] + zOff] as const,
+  });
+
+  // 1. Yesod Base (32×32 amos, missing SE corner, twin SW Shitin drains & marble trapdoor)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('yesod'));
+    for (const b of a.yesod.slice(0, -1)) slab(g, lime, shiftBounds(b));
+    const sw = shiftBounds(a.yesod[a.yesod.length - 1]!);
+    const drain = new THREE.Shape();
+    drain
+      .moveTo(sw.x[0], -sw.z[0])
+      .lineTo(sw.x[1], -sw.z[0])
+      .lineTo(sw.x[1], -sw.z[1])
+      .lineTo(sw.x[0], -sw.z[1])
+      .closePath();
+    const dark = makeNoPointLightStd({ color: 0x261f1c, roughness: 0.8 });
+    const marble = m.avneiKachal;
+    const shitinShifted = a.shitin.map(([sx, sy, sz]): Vec3 => [sx, sy - yOff, sz + zOff]);
+    const [plateX, plateZ] = [shitinShifted[0]![0], mid(shitinShifted[0]![2], shitinShifted[1]![2])];
+    const plate = new THREE.Shape();
+    plate.moveTo(-0.33, -0.48).lineTo(0.33, -0.48).lineTo(0.33, 0.48).lineTo(-0.33, 0.48).closePath();
+    for (const [sx, sy, sz] of shitinShifted) {
+      const hole = new THREE.Path();
+      hole.absarc(sx, -sz, 0.185, 0, tau, false);
+      drain.holes.push(hole);
+      const opening = new THREE.Path();
+      opening.absarc(sx - plateX, plateZ - sz, 0.2, 0, tau, false);
+      plate.holes.push(opening);
+      rod(g, dark, [sx, sy - 0.075, sz], [sx, sy - 0.062, sz], 0.15, 0.15, 24);
+      turned(
+        g,
+        marble,
+        [sx, sy, sz],
+        [
+          [0.216, 0.03],
+          [0.213, 0.052],
+          [0.2, 0.06],
+          [0.184, 0.05],
+          [0.152, 0.008],
+          [0.134, -0.064],
+        ],
+        24,
+      );
+    }
+    const cover = new THREE.ExtrudeGeometry(plate, { depth: 0.032, bevelEnabled: false, curveSegments: 12 });
+    cover.rotateX(-Math.PI / 2);
+    const plateAt: Vec3 = [plateX, shitinShifted[0]![1], plateZ];
+    mesh(g, marble, mapped(cover, marble, plateAt), plateAt);
+    const tablet: Vec3 = [sw.x[0] - 0.62, sw.y[0], plateZ];
+    box(g, marble, [tablet[0], tablet[1] + 0.02, tablet[2]], [1, 0.06, 1], 0.016);
+    ring(g, dark, [tablet[0], tablet[1] + 0.07, tablet[2]], 0.15, 0.023);
+    box(g, dark, [tablet[0] - 0.15, tablet[1] + 0.065, tablet[2]], [0.07, 0.07, 0.11], 0.014);
+    const block = new THREE.ExtrudeGeometry(drain, { depth: sw.y[1] - sw.y[0], bevelEnabled: false });
+    block.rotateX(-Math.PI / 2).translate(0, sw.y[0], 0);
+    mesh(g, lime, mapped(block, lime, origin));
+    dark.dispose();
+  }
+
+  // 2. Sovev Middle Tier (30×30 amos) + Crimson Chut HaSikra
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('sovev'));
+    slab(g, lime, shiftBounds(a.sovev), 0.029);
+    const lineNode = at(g, [0, 0, zOff]);
+    frame(
+      lineNode,
+      m.chutHaSikra,
+      a.chutHasikra.y - yOff,
+      a.widths[1] + 0.06,
+      a.widths[1] + 0.06,
+      a.chutHasikra.height * 1.6,
+      0.04,
+    );
+  }
+
+  // 3. Top Hearth Deck (Ma'arachah, 28×28 amos) & 4 Hollow Karnos + Internal Unhewn Stones Core
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('maarachah_karnos'));
+    slab(g, lime, shiftBounds(a.top), 0.023);
+    for (const { position, size } of a.karnos) {
+      const horn = at(g, [position[0], position[1] - yOff, position[2] + zOff]);
+      frame(horn, lime, size[1] / 2, size[0], size[2], size[1], 0.204);
+      box(horn, lime, [0, 0.19, 0], [0.61, 0.38, 0.61]);
+    }
+    // Internal unhewn fieldstone core visible when X-Ray or Cutaway exposes the altar masonry
+    const stoneCoreMat = makeNoPointLightStd({ color: 0xb9aa93, roughness: 0.92 });
+    const innerRng = seededRandom(4317);
+    const topCenterY = mid(a.top.y[0] - yOff, a.top.y[1] - yOff);
+    for (let ix = -2; ix <= 2; ix++) {
+      for (let iz = -2; iz <= 2; iz++) {
+        const stone = mesh(
+          g,
+          stoneCoreMat,
+          new THREE.DodecahedronGeometry(1.15 + 0.35 * innerRng(), 0).scale(1.2, 0.72, 1.1),
+          [ix * 4.4 + (innerRng() - 0.5) * 0.9, topCenterY, iz * 4.4 + zOff + (innerRng() - 0.5) * 0.9],
+        );
+        stone.rotation.set(innerRng() * 3, innerRng() * 3, innerRng() * 3);
+        stone.userData.noXray = true;
+      }
+    }
+    stoneCoreMat.dispose();
+  }
+
+  // 4. Tapuach Ash Mound & 3 Sacred Ma'arachos Fires (ZERO PointLights!)
+  {
+    const { root, amosGroup: g } = ctx.addPart(infoOf('tapuach'));
+    const mound = at(g, [a.tapuach.position[0], a.tapuach.position[1] - yOff, a.tapuach.position[2] + zOff]);
+    const heap = makeNoPointLightStd({ name: 'Tapuach ash', roughness: 0.97, vertexColors: true });
+    mesh(mound, heap, ashHeapGeometry(a.tapuach.size[0] / 2, a.tapuach.size[1], 340));
+    const rng = seededRandom(340);
+    const [crumbCol, flakeCol] = [new THREE.Color(0x211b18), new THREE.Color(0x8b837b)];
+    for (let i = 0; i < 90; i++) {
+      const r = (a.tapuach.size[0] / 2) * (0.25 + 0.80 * Math.sqrt(rng()));
+      const angle = i * 2.4 + rng();
+      const y = a.tapuach.size[1] * heapProfile(r / (a.tapuach.size[0] * 0.475)) - 0.02;
+      const sz = 0.024 + 0.068 * rng() * rng();
+      const geo = new THREE.IcosahedronGeometry(sz, 0).scale(1, 0.55 + 0.3 * rng(), 0.6 + 0.4 * rng());
+      const c = i % 3 ? crumbCol : flakeCol;
+      const count = geo.getAttribute('position').count;
+      const colors = new Float32Array(count * 3);
+      for (let k = 0; k < count; k++) {
+        colors[k * 3] = c.r;
+        colors[k * 3 + 1] = c.g;
+        colors[k * 3 + 2] = c.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      mesh(mound, heap, geo, [r * Math.cos(angle), y + sz * 0.2, r * Math.sin(angle)]).rotation.set(
+        rng() * 6,
+        rng() * 6,
+        0,
+      );
+    }
+    heap.dispose();
+    a.maarachos.forEach(({ position, radius }, i) => {
+      const fire = createAltarFireSystem(radius * ctx.unitScale, {
+        smoke: false,
+        logs: true,
+        light: false,
+        lean: true,
+        seed: 81 + i,
+      });
+      fire.object.position.set(
+        position[0] * ctx.unitScale,
+        (position[1] - yOff) * ctx.unitScale,
+        (position[2] + zOff) * ctx.unitScale,
+      );
+      root.add(fire.object);
+      ctx.effects.push(fire);
+    });
+  }
+
+  // 5. Kevesh Southern Ramp (32×16 amos) + Ravuvah + Two Auxiliary Side Ramps
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('kevesh'));
+    const rampRoot = at(g, [0, -yOff, zOff]);
+    const { profile, foot, head, width } = KEVESH;
+    const recess = 0.48;
+    const cross = new THREE.Shape(profile.map(([pz, py]) => new THREE.Vector2(pz, py)));
+    const extrude = (ex: number, depth: number) => {
+      const geo = new THREE.ExtrudeGeometry(cross, { depth, bevelEnabled: false });
+      geo.rotateY(-Math.PI / 2).translate(ex, 0, 0);
+      mesh(rampRoot, lime, mapped(geo, lime, origin));
+    };
+    extrude(width / 2, width - recess);
+    const niche = new THREE.Path();
+    niche.moveTo(23, 5.28).lineTo(25, 5.28).lineTo(25, 6.45).quadraticCurveTo(24, 7.02, 23, 6.45).closePath();
+    cross.holes.push(niche);
+    extrude(-width / 2 + recess, recess);
+    box(rampRoot, m.avneiShish, [-7.83, 5.29, 24], [0.54, 0.064, 2.13], 0.018);
+
+    // Side curbs
+    for (const s of sides) {
+      const cx = s * (width / 2 - 0.072);
+      const rise = head[1] - foot[1];
+      const slopeAngle = Math.atan2(rise, KEVESH.length);
+      const gaps = KEVESH.sideRamps
+        .filter((r) => Math.sign(r.foot[0]) === s)
+        .map((r): [number, number] => [r.foot[2] - 1.15, r.foot[2] + 1.15])
+        .sort((p0, p1) => p0[0] - p1[0]);
+      const spans: [number, number][] = [];
+      let zStart = head[2] + 0.016;
+      const zEnd = foot[2] - 0.016;
+      for (const [g0, g1] of gaps) {
+        if (g0 > zStart + 0.2) spans.push([zStart, Math.min(g0, zEnd)]);
+        zStart = Math.max(zStart, g1);
+      }
+      if (zStart < zEnd - 0.2) spans.push([zStart, zEnd]);
+      for (const [z0, z1] of spans) {
+        const y0 = foot[1] + ((foot[2] - z0) * rise) / KEVESH.length;
+        const y1 = foot[1] + ((foot[2] - z1) * rise) / KEVESH.length;
+        const segLen = Math.hypot(z1 - z0, y0 - y1);
+        const curb = box(rampRoot, lime, [cx, mid(y0, y1) + 0.042, mid(z0, z1)], [0.142, 0.094, segLen], 0.014);
+        curb.rotateX(slopeAngle);
+      }
+    }
+
+    // Two 1-amah auxiliary side ramps (Kevesh HaYesod & Kevesh HaSovev)
+    for (const sr of KEVESH.sideRamps) {
+      const pa = new THREE.Vector3(...sr.foot);
+      const pb = new THREE.Vector3(...sr.head);
+      const delta = pb.clone().sub(pa);
+      const run = -delta.z;
+      const baseRel = foot[1] - pa.y;
+      const branch = at(rampRoot, sr.foot);
+      const incline = new THREE.Shape();
+      incline.moveTo(0, 0).lineTo(run, delta.y).lineTo(run, baseRel).lineTo(0, baseRel).closePath();
+      const geo = new THREE.ExtrudeGeometry(incline, { depth: sr.width, bevelEnabled: false });
+      geo.rotateY(Math.PI / 2).translate(-sr.width / 2, 0, 0);
+      const pos = geo.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) - (delta.x * pos.getZ(i)) / run);
+      geo.computeVertexNormals();
+      mesh(branch, lime, mapped(geo, lime, origin));
+    }
+  }
+
+  return {
+    pos: new THREE.Vector3(3.45, 2.55, 4.05),
+    target: new THREE.Vector3(0, 0.42, 0.35),
+    radius: 2.95,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Studio Stage Controller Factory
+// ---------------------------------------------------------------------------
+
+export function createKeilimInspector(
+  materials: MaterialLibrary,
+  renderer: THREE.WebGLRenderer,
+): KeilimInspectorStage {
+  const group = new THREE.Group();
+  group.name = 'KeilimInspectorStage';
+
+  const prevLocalClipping = renderer.localClippingEnabled;
+
+  // Turntable & Vessel Root
+  const vesselPivot = new THREE.Group();
+  vesselPivot.name = 'KeilimStudioPivot';
+  group.add(vesselPivot);
+
+  // Museum-Grade Sanctuary Rotunda Studio Backdrop (0 dynamic PointLights, 3 lightweight draw calls)
+  const studioDomeGeo = new THREE.SphereGeometry(62, 32, 20);
+  const studioDomeMat = new THREE.ShaderMaterial({
+    name: 'keilim-studio-dome',
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vDir;
+      void main() {
+        float h = clamp(vDir.y, -1.0, 1.0);
+        // Deep royal sanctuary twilight zenith -> warm candlelit limestone horizon -> rich espresso ground
+        vec3 zenith = vec3(0.085, 0.088, 0.135);
+        vec3 midVault = vec3(0.185, 0.145, 0.115);
+        vec3 horizonGlow = vec3(0.36, 0.265, 0.165);
+        vec3 floorDark = vec3(0.075, 0.062, 0.052);
+        vec3 col = h >= 0.0
+          ? mix(horizonGlow, mix(midVault, zenith, smoothstep(0.14, 0.78, h)), smoothstep(0.0, 0.36, h))
+          : mix(horizonGlow * 0.78, floorDark, smoothstep(0.0, 0.28, -h));
+        // Soft radial warm gallery spotlight halo around the mid-elevation behind the vessel
+        float halo = exp(-pow((h - 0.10) * 4.2, 2.0)) * 0.18;
+        col += vec3(0.92, 0.72, 0.36) * halo;
+        // Subtle vertical sanctuary vault ribs
+        float az = atan(vDir.z, vDir.x);
+        float rib = smoothstep(0.88, 1.0, abs(cos(az * 6.0))) * smoothstep(0.05, 0.55, h) * 0.045;
+        col += vec3(0.75, 0.62, 0.42) * rib;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const studioDome = new THREE.Mesh(studioDomeGeo, studioDomeMat);
+  studioDome.name = 'KeilimStudioDome';
+  studioDome.renderOrder = -2;
+  group.add(studioDome);
+
+  // Extended Sanctuary Gallery Marble Floor (radially tiled Jerusalem stone fading seamlessly into the horizon)
+  const galleryFloorGeo = new THREE.CircleGeometry(40, 64);
+  galleryFloorGeo.rotateX(-Math.PI / 2);
+  const galleryFloorMat = new THREE.ShaderMaterial({
+    name: 'keilim-gallery-floor',
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying vec2 vXZ;
+      void main() {
+        vXZ = position.xz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 vXZ;
+      void main() {
+        float r = length(vXZ);
+        float fade = 1.0 - smoothstep(5.5, 34.0, r);
+        if (fade <= 0.002) discard;
+        // Polished dark Jerusalem stone tiles with subtle warm golden inlay rings & mortar lines
+        vec2 grid = abs(fract(vXZ * 0.65 - 0.5) - 0.5) / max(fwidth(vXZ * 0.65), vec2(0.015));
+        float line = 1.0 - min(min(grid.x, grid.y), 1.0);
+        float ring1 = smoothstep(0.06, 0.0, abs(r - 4.8));
+        float ring2 = smoothstep(0.08, 0.0, abs(r - 11.2));
+        float pool = exp(-r * r * 0.045);
+        vec3 baseStone = mix(vec3(0.10, 0.085, 0.072), vec3(0.24, 0.19, 0.135), pool);
+        vec3 col = mix(baseStone, vec3(0.45, 0.35, 0.21), line * 0.22 * (0.4 + 0.6 * pool));
+        col += vec3(0.76, 0.60, 0.30) * (ring1 * 0.34 + ring2 * 0.18);
+        gl_FragColor = vec4(col, fade * 0.94);
+      }
+    `,
+  });
+  const galleryFloor = new THREE.Mesh(galleryFloorGeo, galleryFloorMat);
+  galleryFloor.position.y = -0.128;
+  galleryFloor.name = 'KeilimGalleryFloor';
+  group.add(galleryFloor);
+
+  // Distant Sanctuary Treasury Colonnade (12 warm limestone columns with bases, capitals & entablature at r = 24 m)
+  const colonnadeGroup = new THREE.Group();
+  colonnadeGroup.name = 'KeilimStudioColonnade';
+  const colShaftGeo = new THREE.CylinderGeometry(0.42, 0.48, 11.4, 16);
+  colShaftGeo.translate(0, 6.2, 0);
+  const colCapGeo = new THREE.BoxGeometry(1.36, 0.56, 1.36);
+  const colStoneMat = makeNoPointLightStd({
+    color: 0x73614d,
+    roughness: 0.78,
+    metalness: 0.04,
+    emissive: 0x261d14,
+    emissiveIntensity: 0.42,
+  });
+  const colInst = new THREE.InstancedMesh(colShaftGeo, colStoneMat, 12);
+  const colEndsInst = new THREE.InstancedMesh(colCapGeo, colStoneMat, 24);
+  const colDummy = new THREE.Object3D();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    const cx = Math.cos(a) * 24;
+    const cz = Math.sin(a) * 24;
+    colDummy.position.set(cx, -0.13, cz);
+    colDummy.rotation.set(0, -a, 0);
+    colDummy.updateMatrix();
+    colInst.setMatrixAt(i, colDummy.matrix);
+    // Base plinth + molded capital
+    colDummy.position.set(cx, 0.15, cz);
+    colDummy.updateMatrix();
+    colEndsInst.setMatrixAt(i * 2, colDummy.matrix);
+    colDummy.position.set(cx, 12.05, cz);
+    colDummy.updateMatrix();
+    colEndsInst.setMatrixAt(i * 2 + 1, colDummy.matrix);
+  }
+  colInst.instanceMatrix.needsUpdate = true;
+  colEndsInst.instanceMatrix.needsUpdate = true;
+  colonnadeGroup.add(colInst, colEndsInst);
+
+  const architraveGeo = new THREE.TorusGeometry(24, 0.56, 8, 48);
+  architraveGeo.rotateX(Math.PI / 2);
+  const architrave = new THREE.Mesh(architraveGeo, colStoneMat);
+  architrave.position.y = 12.6;
+  colonnadeGroup.add(architrave);
+
+  const goldCorniceGeo = new THREE.TorusGeometry(23.45, 0.09, 6, 48);
+  goldCorniceGeo.rotateX(Math.PI / 2);
+  const plinthTrimMat = makeNoPointLightStd({
+    color: 0xd6b05e,
+    roughness: 0.32,
+    metalness: 0.86,
+    emissive: 0x2b1d06,
+    emissiveIntensity: 0.22,
+  });
+  const goldCornice = new THREE.Mesh(goldCorniceGeo, plinthTrimMat);
+  goldCornice.position.y = 12.08;
+  colonnadeGroup.add(goldCornice);
+  group.add(colonnadeGroup);
+
+  // Subtle Warm Jerusalem-Limestone Studio Plinth (not clipped by cutaway!)
+  const plinthGroup = new THREE.Group();
+  plinthGroup.name = 'KeilimStudioPlinth';
+  group.add(plinthGroup);
+
+  const plinthMat = makeNoPointLightStd({
+    color: 0x332b23,
+    roughness: 0.68,
+    metalness: 0.08,
+    emissive: 0x120d08,
+    emissiveIntensity: 0.25,
+  });
+  const plinthGridMat = new THREE.MeshBasicMaterial({
+    color: 0xe3c274,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+
+  const plinthDiscGeo = new THREE.CylinderGeometry(1, 1.045, 0.12, 64);
+  const plinthDisc = new THREE.Mesh(plinthDiscGeo, plinthMat);
+  plinthDisc.position.y = -0.062;
+  plinthDisc.receiveShadow = true;
+  plinthGroup.add(plinthDisc);
+
+  const plinthRimGeo = new THREE.TorusGeometry(1.0, 0.012, 10, 72);
+  plinthRimGeo.rotateX(Math.PI / 2);
+  const plinthRim = new THREE.Mesh(plinthRimGeo, plinthTrimMat);
+  plinthRim.position.y = -0.004;
+  plinthGroup.add(plinthRim);
+
+  const ringGeos: THREE.BufferGeometry[] = [];
+  for (const frac of [0.38, 0.68]) {
+    const rGeo = new THREE.RingGeometry(frac - 0.005, frac + 0.005, 64);
+    rGeo.rotateX(-Math.PI / 2);
+    ringGeos.push(rGeo);
+    const rMesh = new THREE.Mesh(rGeo, plinthGridMat);
+    rMesh.position.y = 0.002;
+    plinthGroup.add(rMesh);
+  }
+
+  // Golden Cutaway Section-Frame Guide
+  const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 10);
+  const sliceGuideGroup = new THREE.Group();
+  sliceGuideGroup.name = 'KeilimCutawayGuide';
+  sliceGuideGroup.visible = false;
+  group.add(sliceGuideGroup);
+
+  const sliceFrameGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-0.5, -0.5, 0),
+    new THREE.Vector3(0.5, -0.5, 0),
+    new THREE.Vector3(0.5, 0.5, 0),
+    new THREE.Vector3(-0.5, 0.5, 0),
+  ]);
+  const sliceFrameMat = new THREE.LineBasicMaterial({
+    color: 0xf4c458,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const sliceFrameLoop = new THREE.LineLoop(sliceFrameGeo, sliceFrameMat);
+  sliceGuideGroup.add(sliceFrameLoop);
+
+  const sliceSheetGeo = new THREE.PlaneGeometry(1, 1);
+  const sliceSheetMat = new THREE.MeshBasicMaterial({
+    color: 0xf4c458,
+    transparent: true,
+    opacity: 0.06,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const sliceSheet = new THREE.Mesh(sliceSheetGeo, sliceSheetMat);
+  sliceGuideGroup.add(sliceSheet);
+
+  // Live Runtime State
+  let currentId: InspectableKliId | null = null;
+  let parts: PartRuntime[] = [];
+  let effects: AnimatedEffect[] = [];
+  let animatedMats: { update(elapsed: number): void }[] = [];
+  let ownedGeometries: THREE.BufferGeometry[] = [];
+  let ownedMaterials: THREE.Material[] = [];
+  let ownedTextures: THREE.Texture[] = [];
+
+  let targetExplode = 0;
+  let currentExplode = 0;
+  let cutawayAxis: CutawayAxis = 'off';
+  let cutawayNorm = 0.5;
+  let cutawayFlip = false;
+  let xrayOn = false;
+  let turntableOn = false;
+  let selectedPartId: string | null = null;
+  const vesselBounds = new THREE.Box3();
+
+  const highlightEmissive = new THREE.Color(0x735214);
+
+  function clearCurrentVessel(): void {
+    for (const fx of effects) fx.dispose();
+    effects = [];
+    animatedMats = [];
+    for (const g of ownedGeometries) g.dispose();
+    ownedGeometries = [];
+    for (const mat of ownedMaterials) mat.dispose();
+    ownedMaterials = [];
+    for (const tex of ownedTextures) tex.dispose();
+    ownedTextures = [];
+    parts = [];
+    vesselPivot.clear();
+    vesselPivot.rotation.set(0, 0, 0);
+    selectedPartId = null;
+  }
+
+  function applyMaterialStates(): void {
+    const clipActive = cutawayAxis !== 'off';
+    const planes = clipActive ? [clipPlane] : [];
+    const hasSelection = selectedPartId !== null;
+
+    for (const part of parts) {
+      const isSelected = hasSelection && part.info.id === selectedPartId;
+      for (const rec of part.mats) {
+        const mat = rec.material;
+        mat.clippingPlanes = planes;
+
+        const isXrayActive = xrayOn && rec.isXrayTarget;
+        if (isXrayActive) {
+          mat.transparent = true;
+          mat.opacity = isSelected ? 0.42 : 0.24;
+          mat.depthWrite = false;
+          mat.side = THREE.DoubleSide;
+        } else {
+          mat.transparent = rec.origTransparent;
+          mat.opacity = rec.origOpacity;
+          mat.depthWrite = rec.origDepthWrite;
+          mat.side = clipActive ? THREE.DoubleSide : rec.origSide;
+        }
+
+        if (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshPhysicalMaterial) {
+          if (rec.origColor) {
+            if (hasSelection && !isSelected && !isXrayActive) {
+              mat.color.copy(rec.origColor).multiplyScalar(0.56);
+            } else {
+              mat.color.copy(rec.origColor);
+            }
+          }
+          if (isSelected) {
+            mat.emissive.copy(highlightEmissive);
+            mat.emissiveIntensity = 0.46;
+          } else if (rec.origEmissive) {
+            mat.emissive.copy(rec.origEmissive);
+            mat.emissiveIntensity = rec.origEmissiveIntensity ?? 0;
+          }
+        }
+
+        mat.needsUpdate = true;
+      }
+    }
+  }
+
+  function recomputeBounds(): void {
+    vesselPivot.updateMatrixWorld(true);
+    vesselBounds.makeEmpty();
+    for (const part of parts) {
+      vesselBounds.expandByObject(part.root);
+    }
+    if (vesselBounds.isEmpty()) {
+      vesselBounds.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 1.5, 1));
+    }
+  }
+
+  function syncCutawayPlane(): void {
+    const active = cutawayAxis !== 'off';
+    renderer.localClippingEnabled = active;
+    sliceGuideGroup.visible = active;
+    if (!active) return;
+
+    recomputeBounds();
+    const pad = 0.04;
+    const min = vesselBounds.min;
+    const max = vesselBounds.max;
+    const size = vesselBounds.getSize(new THREE.Vector3());
+    const center = vesselBounds.getCenter(new THREE.Vector3());
+    const sign = cutawayFlip ? 1 : -1;
+
+    if (cutawayAxis === 'x') {
+      const coord = THREE.MathUtils.lerp(min.x - pad, max.x + pad, cutawayNorm);
+      clipPlane.set(new THREE.Vector3(sign, 0, 0), -sign * coord);
+      sliceGuideGroup.position.set(coord, center.y, center.z);
+      sliceGuideGroup.rotation.set(0, Math.PI / 2, 0);
+      sliceGuideGroup.scale.set(Math.max(0.6, size.z + 0.35), Math.max(0.6, size.y + 0.35), 1);
+    } else if (cutawayAxis === 'y') {
+      const coord = THREE.MathUtils.lerp(min.y - pad, max.y + pad, cutawayNorm);
+      clipPlane.set(new THREE.Vector3(0, sign, 0), -sign * coord);
+      sliceGuideGroup.position.set(center.x, coord, center.z);
+      sliceGuideGroup.rotation.set(Math.PI / 2, 0, 0);
+      sliceGuideGroup.scale.set(Math.max(0.6, size.x + 0.35), Math.max(0.6, size.z + 0.35), 1);
+    } else {
+      const coord = THREE.MathUtils.lerp(min.z - pad, max.z + pad, cutawayNorm);
+      clipPlane.set(new THREE.Vector3(0, 0, sign), -sign * coord);
+      sliceGuideGroup.position.set(center.x, center.y, coord);
+      sliceGuideGroup.rotation.set(0, 0, 0);
+      sliceGuideGroup.scale.set(Math.max(0.6, size.x + 0.35), Math.max(0.6, size.y + 0.35), 1);
+    }
+  }
+
+  function applyExplodePositions(factor: number): void {
+    for (const part of parts) {
+      const [dx, dy, dz] = part.info.explodeOffset;
+      part.root.position.set(dx * factor, dy * factor, dz * factor);
+    }
+  }
+
+  function load(id: InspectableKliId): KliInspectionState {
+    clearCurrentVessel();
+    currentId = id;
+    targetExplode = 0;
+    currentExplode = 0;
+    cutawayAxis = 'off';
+    cutawayNorm = 0.5;
+    cutawayFlip = false;
+    xrayOn = false;
+    selectedPartId = null;
+    renderer.localClippingEnabled = false;
+    sliceGuideGroup.visible = false;
+
+    const unitScale = id === 'mizbeach_haolah' ? AMAH * 0.145 : AMAH;
+    const ctx: VesselBuildContext = {
+      materials,
+      unitScale,
+      parts,
+      effects,
+      animatedMats,
+      ownedTextures,
+      addPart(info) {
+        const root = new THREE.Group();
+        root.name = `kli-part-${info.id}`;
+        const amosGroup = new THREE.Group();
+        amosGroup.scale.setScalar(unitScale);
+        root.add(amosGroup);
+        vesselPivot.add(root);
+        parts.push({ info, root, amosGroup, mats: [] });
+        return { root, amosGroup };
+      },
+      ownTexture(tex) {
+        ownedTextures.push(tex);
+        return tex;
+      },
+    };
+
+    let camera: KliCameraPreset;
+    switch (id) {
+      case 'aron_habris':
+        camera = buildAronHaBris(ctx);
+        break;
+      case 'menorah':
+        camera = buildMenorah(ctx);
+        break;
+      case 'shulchan':
+        camera = buildShulchan(ctx);
+        break;
+      case 'mizbeach_hazahav':
+        camera = buildMizbeachHaZahav(ctx);
+        break;
+      case 'kiyor':
+        camera = buildKiyor(ctx);
+        break;
+      case 'mizbeach_haolah':
+        camera = buildMizbeachHaOlah(ctx);
+        break;
+    }
+
+    // Isolate materials per part and register all geometries & materials for clean disposal.
+    const matDedupe = new WeakMap<THREE.Group, Map<THREE.Material, ClonedMatRecord>>();
+    for (const part of parts) {
+      const partMap = new Map<THREE.Material, ClonedMatRecord>();
+      matDedupe.set(part.root, partMap);
+
+      part.amosGroup.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        if (obj.geometry) ownedGeometries.push(obj.geometry);
+        obj.castShadow = false;
+        obj.receiveShadow = true;
+
+        const isXrayTarget = Boolean(part.info.xrayShell) && !obj.userData.noXray;
+        const hasVC = Boolean(obj.geometry?.getAttribute('color'));
+        const swap = (src: THREE.Material): THREE.Material => {
+          // Key by (src, isXrayTarget, hasVC) so vertex-colored and plain meshes never clash.
+          if ((!isXrayTarget && part.info.xrayShell) || (src.vertexColors && !hasVC)) {
+            const rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC);
+            part.mats.push(rec);
+            if (!(rec.material instanceof THREE.ShaderMaterial)) ownedMaterials.push(rec.material);
+            return rec.material;
+          }
+          let rec = partMap.get(src);
+          if (!rec) {
+            rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC);
+            partMap.set(src, rec);
+            part.mats.push(rec);
+            if (!(rec.material instanceof THREE.ShaderMaterial)) ownedMaterials.push(rec.material);
+          }
+          return rec.material;
+        };
+
+        if (Array.isArray(obj.material)) {
+          obj.material = obj.material.map(swap);
+        } else if (obj.material) {
+          obj.material = swap(obj.material);
+        }
+      });
+    }
+
+    // Also own animated shader materials (water) for disposal
+    for (const am of animatedMats) {
+      if (am instanceof THREE.Material && !ownedMaterials.includes(am)) {
+        ownedMaterials.push(am);
+      }
+    }
+
+    // Scale studio plinth gracefully to vessel footprint
+    const plinthRadius = Math.max(1.1, camera.radius * 0.96);
+    plinthGroup.scale.set(plinthRadius, 1, plinthRadius);
+
+    applyExplodePositions(0);
+    recomputeBounds();
+    applyMaterialStates();
+
+    const kli = INSPECTABLE_KEILIM.find((k) => k.id === id)!;
+    return {
+      kli,
+      camera,
+      parts: PARTS_BY_KLI[id],
+    };
+  }
+
+  function setExplode(t: number): void {
+    targetExplode = clamp01(t);
+  }
+
+  function setCutaway(axis: CutawayAxis, normalizedPos: number, flip = false): void {
+    cutawayAxis = axis;
+    cutawayNorm = clamp01(normalizedPos);
+    cutawayFlip = flip;
+    syncCutawayPlane();
+    applyMaterialStates();
+  }
+
+  function setXray(on: boolean): void {
+    xrayOn = on;
+    applyMaterialStates();
+  }
+
+  function setTurntable(on: boolean): void {
+    turntableOn = on;
+  }
+
+  function selectPart(partId: string | null): { target: THREE.Vector3; distance: number } | null {
+    selectedPartId = partId;
+    applyMaterialStates();
+    if (!partId) return null;
+
+    const part = parts.find((p) => p.info.id === partId);
+    if (!part) return null;
+
+    // Compute target center at the destination exploded offset so camera frames accurately immediately
+    const savedPos = part.root.position.clone();
+    const [dx, dy, dz] = part.info.explodeOffset;
+    part.root.position.set(dx * targetExplode, dy * targetExplode, dz * targetExplode);
+    part.root.updateMatrixWorld(true);
+
+    const box3 = new THREE.Box3().setFromObject(part.root);
+    part.root.position.copy(savedPos);
+    part.root.updateMatrixWorld(true);
+
+    if (box3.isEmpty()) return null;
+    const sphere = new THREE.Sphere();
+    box3.getBoundingSphere(sphere);
+    const target = sphere.center.clone();
+    if (part.info.focusOffset) {
+      target.x += part.info.focusOffset[0];
+      target.y += part.info.focusOffset[1];
+      target.z += part.info.focusOffset[2];
+    }
+    const distance = Math.max(0.82, Math.min(4.8, sphere.radius * 2.85 + 0.35));
+    return { target, distance };
+  }
+
+  function update(dt: number, elapsed: number): void {
+    // Smoothly interpolate explode factor
+    const diff = targetExplode - currentExplode;
+    if (Math.abs(diff) > 1e-4) {
+      const alpha = 1 - Math.exp(-Math.min(dt, 0.1) * 9.5);
+      currentExplode += diff * alpha;
+      if (Math.abs(targetExplode - currentExplode) < 1e-4) currentExplode = targetExplode;
+      applyExplodePositions(currentExplode);
+      if (cutawayAxis !== 'off') syncCutawayPlane();
+    }
+
+    // Optional gentle studio turntable spin
+    if (turntableOn) {
+      vesselPivot.rotation.y += Math.min(dt, 0.1) * 0.28;
+    }
+
+    // Animate shader flames, incense smoke, and living water
+    for (const fx of effects) fx.update(elapsed);
+    for (const mat of animatedMats) mat.update(elapsed);
+  }
+
+  function dispose(): void {
+    clearCurrentVessel();
+    currentId = null;
+    renderer.localClippingEnabled = prevLocalClipping;
+
+    studioDomeGeo.dispose();
+    studioDomeMat.dispose();
+    galleryFloorGeo.dispose();
+    galleryFloorMat.dispose();
+    colShaftGeo.dispose();
+    colCapGeo.dispose();
+    architraveGeo.dispose();
+    goldCorniceGeo.dispose();
+    colStoneMat.dispose();
+
+    plinthDiscGeo.dispose();
+    plinthRimGeo.dispose();
+    for (const rg of ringGeos) rg.dispose();
+    plinthMat.dispose();
+    plinthTrimMat.dispose();
+    plinthGridMat.dispose();
+
+    sliceFrameGeo.dispose();
+    sliceFrameMat.dispose();
+    sliceSheetGeo.dispose();
+    sliceSheetMat.dispose();
+
+    group.clear();
+  }
+
+  return {
+    group,
+    get currentId() {
+      return currentId;
+    },
+    load,
+    setExplode,
+    setCutaway,
+    setXray,
+    setTurntable,
+    selectPart,
+    update,
+    dispose,
+  };
+}

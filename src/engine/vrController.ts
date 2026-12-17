@@ -315,6 +315,8 @@ export function createVRController(options: VRControllerOptions): VRController {
     transparent: true,
     toneMapped: false,
     side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
   });
   const panelMesh = new THREE.Mesh(panelGeo, panelMat);
   panelMesh.name = 'vr-command-panel';
@@ -344,6 +346,8 @@ export function createVRController(options: VRControllerOptions): VRController {
     transparent: true,
     toneMapped: false,
     side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
   });
   const wristBadge = new THREE.Mesh(wristGeo, wristMat);
   wristBadge.name = 'vr-wrist-menu-badge';
@@ -367,6 +371,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     lastWristBadgeKey = key;
 
     wristCtx.clearRect(0, 0, WRIST_W, WRIST_H);
+    wristCtx.direction = lang === 'he' ? 'rtl' : 'ltr';
     wristCtx.fillStyle = wristHovered ? 'rgba(42, 34, 22, 0.96)' : 'rgba(18, 16, 14, 0.9)';
     wristCtx.strokeStyle = wristHovered || menuOpen ? '#ffd166' : 'rgba(218, 185, 114, 0.72)';
     wristCtx.lineWidth = wristHovered ? 5 : 3;
@@ -523,6 +528,7 @@ export function createVRController(options: VRControllerOptions): VRController {
   function drawPanel(): void {
     const state = currentSnapshot();
     const isHe = state.lang === 'he';
+    panelCtx.direction = isHe ? 'rtl' : 'ltr';
     const ctx = panelCtx;
     rectList = [];
 
@@ -1623,15 +1629,19 @@ export function createVRController(options: VRControllerOptions): VRController {
     const laser = new THREE.Line(laserGeometry, laserMaterial);
     controller.add(laser);
     rig.add(controller);
+    let uiConsumed = false;
 
     function start(): void {
       if (!presenting) return;
+      uiConsumed = false;
       const uiHit = raycastUI(controller);
       if (uiHit?.target === 'wrist') {
+        uiConsumed = true;
         toggleMenu();
         return;
       }
       if (uiHit?.target === 'panel') {
+        uiConsumed = true;
         if (uiHit.buttonId) {
           const btn = rectList.find((r) => r.id === uiHit.buttonId);
           if (btn && !btn.disabled) {
@@ -1648,6 +1658,11 @@ export function createVRController(options: VRControllerOptions): VRController {
 
     function complete(): void {
       if (!presenting) return;
+      if (uiConsumed) {
+        uiConsumed = false;
+        laser.visible = true;
+        return;
+      }
       if (held === controller) {
         if (elapsed >= HOLD_SECONDS) {
           if (ring.visible && controller.visible) teleportTo(landing.x, landing.y, landing.z);
@@ -1663,6 +1678,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     }
 
     function cancel(): void {
+      uiConsumed = false;
       if (held === controller) release();
       laser.visible = true;
     }

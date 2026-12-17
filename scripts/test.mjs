@@ -210,7 +210,8 @@ async function main() {
       'geulah_chorus',
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
-    assert.equal(storyList.length, 5, 'Expected 5 stories');
+    assert.equal(storyList.length, 6, 'Expected 6 stories');
+    const validSourceIds = new Set(Object.keys(sourcesMod.SOURCE_MAP));
     let sceneCount = 0;
     for (const story of storyList) {
       checkAllHeFields(story, `TANACH_STORIES.${story.id}`);
@@ -219,9 +220,24 @@ async function main() {
         assert.ok(Object.hasOwn(erasMod.TEMPLE_ERA_MAP, scene.era), `Invalid era ${scene.era} in story scene ${scene.id}`);
         assert.ok(validCues.has(scene.audioCue), `Missing or invalid audioCue ${scene.audioCue} in story scene ${scene.id}`);
         assert.ok(scene.glide.length >= 2, `Expected >=2 glide keyframes in story scene ${scene.id}`);
+        if (scene.sourceId) assert.ok(validSourceIds.has(scene.sourceId), `Invalid sourceId ${scene.sourceId} in story scene ${scene.id}`);
       }
     }
-    assert.equal(sceneCount, 20, 'Expected 20 story scenes across 5 stories');
+    assert.equal(sceneCount, 24, 'Expected 24 story scenes across 6 stories');
+
+    const checkSourceIds = (node, trace) => {
+      if (Array.isArray(node)) { node.forEach((v, i) => checkSourceIds(v, `${trace}[${i}]`)); return; }
+      if (!node || typeof node !== 'object') return;
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'sourceId' && typeof v === 'string') {
+          assert.ok(validSourceIds.has(v), `Invalid sourceId ${v} at ${trace}.sourceId`);
+        } else {
+          checkSourceIds(v, `${trace}.${k}`);
+        }
+      }
+    };
+    checkSourceIds(playthroughsMod.PLAYTHROUGHS, 'PLAYTHROUGHS');
+    checkSourceIds(worldDataMod, 'playthroughWorldData');
 
     checkAllHeFields(playthroughsMod.PLAYTHROUGHS, 'PLAYTHROUGHS');
     checkAllHeFields(playthroughsMod.PLAYTHROUGH_SUMMARIES, 'PLAYTHROUGH_SUMMARIES');
@@ -229,7 +245,14 @@ async function main() {
     checkAllHeFields(grandeurMod, 'grandeur');
     checkAllHeFields(eventsMod, 'events');
 
-    for (const rel of ['src/builders/storyStage.ts', 'src/ui/playthroughOverlay.ts', 'src/ui/storyTheater.ts', 'src/engine/vrController.ts']) {
+    for (const rel of [
+      'src/builders/storyStage.ts',
+      'src/builders/keilimInspector.ts',
+      'src/ui/keilimInspectorUi.ts',
+      'src/ui/playthroughOverlay.ts',
+      'src/ui/storyTheater.ts',
+      'src/engine/vrController.ts',
+    ]) {
       checkInlineHeLiterals(path.join(ROOT, rel));
     }
 

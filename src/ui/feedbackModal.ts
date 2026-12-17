@@ -346,7 +346,6 @@ export class FeedbackModal {
 <section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-lede">${head}
   <form class="fb-form" novalidate>
     <p class="fb-lede" id="${uid}-lede">${w('lede')}</p>
-    <p class="fb-privacy" role="note">${w('privacyNotice')}</p>
 
     <fieldset class="fb-types">
       <legend>${w('type')}</legend>
@@ -410,7 +409,7 @@ export class FeedbackModal {
     </div>
 
     <p class="fb-status" data-fb="status" role="status" aria-live="polite"></p>
-    <p class="fb-note">${w('note')}</p>
+    <p class="fb-privacy" role="note">${w('privacyNotice')}</p>
     <div class="fb-actions">
       <button type="submit" class="fb-button fb-primary" data-fb="submit"></button>
       <button type="button" class="fb-button fb-secondary" data-fb="copy">${w('copy')}</button>

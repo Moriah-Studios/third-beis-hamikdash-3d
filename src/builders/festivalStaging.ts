@@ -118,10 +118,43 @@ const GOLD: RGB = [0.94, 0.62, 0.2];
 const SILVER: RGB = [0.82, 0.81, 0.78];
 const BRONZE: RGB = [0.74, 0.43, 0.18];
 
-/** Plant dyes of the period: madder, woad, weld, walnut and undyed wool. */
-const DYES: readonly RGB[] = [
-  0xa5563c, 0x5b7391, 0xb98d45, 0x7c5a41, 0xc9b48d, 0x73805a, 0x8c4a4a, 0x4e6274, 0xd5c6a5, 0xa8794f, 0x6d7f8c, 0xbfa06a,
+const SHIRT_WHITE = linear(0xf3f1ea);
+const SHIRT_SKY = linear(0xd6e5f4);
+const HAT_DARK = linear(0x16171d);
+const HAT_BAND = linear(0x0b0c10);
+const SHTREIMEL_FUR = linear(0x3a2315);
+const SHTREIMEL_TOP = linear(0x16161c);
+const SPODIK_FUR = linear(0x231914);
+const YERUSHALMI_GOLD = linear(0xc89a40);
+const YERUSHALMI_CREAM = linear(0xe8d9b0);
+const TIE_DARK = linear(0x151c30);
+const KIPPAH_DARK = linear(0x181c26);
+const SERUGAH_BLUE = linear(0x284e8a);
+const SERUGAH_GOLD = linear(0xc7a24b);
+const GARTEL = linear(0x101116);
+const BELT_DARK = linear(0x271d16);
+const TROUSER_NAVY = linear(0x1e283b);
+const BERET_NAVY = linear(0x242e44);
+
+/** Modern Bayis Shlishi Yom Tov suit/trouser palette: charcoal black, midnight navy, deep slate, dark espresso, oxford grey. */
+const DYES_MODERN: readonly RGB[] = [
+  0x17181e, 0x1b263d, 0x27303e, 0x2e2420, 0x3a404b, 0x1c1f29, 0x14151a, 0x222c42, 0x2c343f, 0x332b29, 0x242933, 0x1f2836,
 ].map(linear);
+/** Modern Bayis Shlishi modest Yom Tov dress palette for women. */
+const DYES_WOMAN_MODERN: readonly RGB[] = [
+  0x1e2c4a, 0x5c2434, 0x23443c, 0x452d4f, 0x7c4a58, 0x364458, 0x2e3b4e, 0x623644, 0x264852, 0x4f3d58, 0x3b4d3f, 0x293246,
+].map(linear);
+/** Second Temple Judean palette: unbleached linen, warm ivory, muted indigo/slate blue, deep wine/argaman, olive, sandstone. */
+const DYES_SHENI: readonly RGB[] = [
+  0xe4dcc8, 0x4d627d, 0x6e3645, 0xd9ceb5, 0x6d7754, 0xc4a87e, 0x7a4854, 0x536e7a, 0xdfd2b4, 0x8a5b46, 0x5b7391, 0xb79658,
+].map(linear);
+/** Biblical wool/linen earth palette: natural fleece cream, ochre, terracotta, cedar brown, desert sage, techeiles trim. */
+const DYES_BIBLICAL: readonly RGB[] = [
+  0xa8553a, 0x3c5f8a, 0xc29346, 0x7b563c, 0xe2d5ba, 0x75825b, 0x945238, 0x664935, 0xd2be94, 0xb27e48, 0x4b6a88, 0xc4a367,
+].map(linear);
+let activeEra: TempleEraId = 'bayis_shlishi';
+const dyesForEra = (era: TempleEraId): readonly RGB[] =>
+  era === 'bayis_shlishi' ? DYES_MODERN : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? DYES_SHENI : DYES_BIBLICAL;
 
 // ---------------------------------------------------------------------------
 // Models
@@ -656,7 +689,8 @@ function createCardMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
 /** `tiny` is only seen across a whole court, `far` stands in a crowd, `mid` is nearer, `close` a few steps away, and `near` fills the picture. */
 type Tier = 'tiny' | 'far' | 'mid' | 'close' | 'near';
 const isFar = (tier: Tier): boolean => tier === 'far' || tier === 'tiny';
-type Hat = 'migbaas' | 'mitznefes' | 'turban' | 'scarf' | 'veil' | 'crown' | 'wreath' | 'bare';
+type Hat = 'migbaas' | 'mitznefes' | 'turban' | 'scarf' | 'veil' | 'crown' | 'wreath' | 'bare' | 'fedora' | 'homburg' | 'uphat' | 'shtreimel' | 'spodik' | 'kippah' | 'serugah' | 'beret';
+type ModernStyle = 'chassidish' | 'chabad' | 'brisk' | 'flat_hat' | 'chazon_ish' | 'yerushalmi' | 'sefardi' | 'modox' | 'dati_leumi' | 'woman' | 'child';
 
 /** How finely a figure is cut: columns round the robe, the head and an arm, and the heights of the rows. */
 const DETAIL: Record<Tier, { robe: number; rows: readonly number[]; head: number; skull: readonly number[]; arm: number }> = {
@@ -705,8 +739,14 @@ interface Garb extends Look {
   open?: RGB;
   /** Half width of a sleeve at the wrist. */
   sleeve?: number;
-  /** Kohanim serve with bare feet. */
+  /** Kohanim and all visitors on Har HaBayis stand barefoot (Berachos 9:5, Beis HaBechirah 7:2). */
   feet?: boolean;
+  /** Modern Bayis Shlishi Klal Yisrael civilian dress style. */
+  modern?: ModernStyle;
+  /** Dress shirt colour for modern civilian attire. */
+  shirt?: RGB;
+  /** Trouser colour override for modern civilian attire. */
+  trousers?: RGB;
 }
 
 interface Pose {
@@ -782,8 +822,9 @@ function sculptHead(m: Model, tier: Tier, look: Look, at: THREE.Matrix4): void {
   const { skin = SKIN, hair = DARK_HAIR, beard = 0.1, hat, hatTint = LINEN } = look;
   const near = tier === 'near' || tier === 'close';
   const bare = hat === 'bare' || hat === 'wreath' || hat === 'crown';
+  const modernHat = hat === 'fedora' || hat === 'homburg' || hat === 'uphat' || hat === 'shtreimel' || hat === 'spodik' || hat === 'kippah' || hat === 'serugah' || hat === 'beret';
   const cloth = hat === 'scarf' || hat === 'veil';
-  const rows = bare ? [...skull, 0.44, 0.5] : skull;
+  const rows = bare || modernHat ? [...skull, 0.44, 0.5] : skull;
   const lips = linear(0x8c4a3c);
   m.within(at, () => {
     m.take(WHITE);
@@ -818,7 +859,8 @@ function sculptHead(m: Model, tier: Tier, look: Look, at: THREE.Matrix4): void {
       const side = f > 1.3;
       let c: RGB = skin;
       // A moustache leaves the cheeks and the lips free.
-      if (jaw) c = near ? blend(skin, hair, 0.8) : y > 0.07 && f < 0.6 ? blend(skin, hair, 0.35) : hair;
+      if (modernHat && y > 0.31) c = hair;
+      else if (jaw) c = near ? blend(skin, hair, 0.8) : y > 0.07 && f < 0.6 ? blend(skin, hair, 0.35) : hair;
       else if (side && y > 0.03) {
         c = cloth && isFar(tier) ? tint : hair;
         if (cloth && isFar(tier)) o.u = clothDye;
@@ -906,6 +948,97 @@ function sculptHead(m: Model, tier: Tier, look: Look, at: THREE.Matrix4): void {
         const a = (k / leaves) * TAU;
         m.ball(v3(Math.sin(a) * 0.18, 0.33 + 0.02 * Math.sin(k * 2.7), Math.cos(a) * 0.215), v3(0.05, 0.035, 0.05), shade(LEAF, 0.8 + 0.5 * ((k * 0.37) % 1)));
       }
+    } else if (hat === 'fedora') {
+      // Pinched black Borsalino fedora: curved brim, grosgrain band & pinched crown.
+      m.dye = 0;
+      const col = hatTint === LINEN ? HAT_DARK : tint;
+      const brim: Ring[] = isFar(tier)
+        ? [{ y: 0.31, w: 0.275, d: 0.315, z: 0.01 }, { y: 0.335, w: 0.195, d: 0.228 }, { y: 0.515, w: 0.162, d: 0.195 }, { y: 0.545, w: 0 }]
+        : [
+          { y: 0.305, w: 0.185, d: 0.215 }, { y: 0.312, w: 0.282, d: 0.326, z: 0.012 }, { y: 0.328, w: 0.28, d: 0.322, z: 0.012 },
+          { y: 0.334, w: 0.192, d: 0.226 }, { y: 0.38, w: 0.188, d: 0.222 }, { y: 0.51, w: 0.162, d: 0.198 }, { y: 0.55, w: 0.118, d: 0.155 }, { y: 0.54, w: 0 },
+        ];
+      m.loft(brim, n, (i, a, o) => {
+        const isBrim = !isFar(tier) && (i === 1 || i === 2);
+        if (isBrim) o.y -= 0.02 * Math.cos(a);
+        const isBand = !isFar(tier) && (i === 3 || i === 4);
+        [o.r, o.g, o.b] = isBand ? HAT_BAND : shade(col, isBrim ? 0.92 : 1);
+      });
+    } else if (hat === 'homburg') {
+      // Yeshivish / Litvish Flat Hat (Homburg): stiff flat curled-edge brim, ribbon band & flatter cylindrical crown (no front pinch).
+      m.dye = 0;
+      const col = hatTint === LINEN ? HAT_DARK : tint;
+      const rings: Ring[] = isFar(tier)
+        ? [{ y: 0.326, w: 0.285, d: 0.315 }, { y: 0.334, w: 0.198, d: 0.226 }, { y: 0.514, w: 0.192, d: 0.218 }, { y: 0.526, w: 0 }]
+        : [
+          { y: 0.308, w: 0.184, d: 0.214 }, { y: 0.320, w: 0.278, d: 0.312 }, { y: 0.342, w: 0.292, d: 0.326 },
+          { y: 0.332, w: 0.195, d: 0.224 }, { y: 0.382, w: 0.193, d: 0.222 }, { y: 0.514, w: 0.188, d: 0.216 },
+          { y: 0.528, w: 0.160, d: 0.184 }, { y: 0.524, w: 0 },
+        ];
+      m.loft(rings, n, (i, _, o) => {
+        const isBand = !isFar(tier) && (i === 2 || i === 3 || i === 4);
+        [o.r, o.g, o.b] = isBand ? HAT_BAND : shade(col, i === 1 ? 0.92 : 1);
+      });
+    } else if (hat === 'uphat') {
+      // Classic Brisker / Litvish upturned wide-brim black scholarly hat (full rounded crown, wide upward-curving brim).
+      m.dye = 0;
+      const col = hatTint === LINEN ? HAT_DARK : tint;
+      const rings: Ring[] = isFar(tier)
+        ? [{ y: 0.358, w: 0.305, d: 0.338 }, { y: 0.332, w: 0.196, d: 0.226 }, { y: 0.530, w: 0.182, d: 0.212 }, { y: 0.558, w: 0 }]
+        : [
+          { y: 0.306, w: 0.184, d: 0.215 }, { y: 0.324, w: 0.268, d: 0.305 }, { y: 0.366, w: 0.316, d: 0.350 },
+          { y: 0.334, w: 0.196, d: 0.226 }, { y: 0.386, w: 0.193, d: 0.224 }, { y: 0.525, w: 0.182, d: 0.214 },
+          { y: 0.562, w: 0.134, d: 0.164 }, { y: 0.556, w: 0 },
+        ];
+      m.loft(rings, n, (i, _, o) => {
+        const isBand = !isFar(tier) && (i === 3 || i === 4);
+        [o.r, o.g, o.b] = isBand ? HAT_BAND : shade(col, i === 1 ? 0.9 : 1);
+      });
+    } else if (hat === 'spodik') {
+      // Tall cylindrical Polish/Gerer Chassidish dark fur spodik: taller & narrower than a wide shtreimel.
+      m.dye = 0;
+      const fur: Ring[] = isFar(tier)
+        ? [{ y: 0.30, w: 0.232, d: 0.244 }, { y: 0.48, w: 0.246, d: 0.258 }, { y: 0.635, w: 0.230, d: 0.242 }, { y: 0.655, w: 0 }]
+        : [
+          { y: 0.295, w: 0.185, d: 0.20 }, { y: 0.312, w: 0.234, d: 0.246 }, { y: 0.43, w: 0.248, d: 0.260 },
+          { y: 0.55, w: 0.246, d: 0.258 }, { y: 0.635, w: 0.230, d: 0.242 }, { y: 0.650, w: 0.162, d: 0.172 }, { y: 0.660, w: 0 },
+        ];
+      m.loft(fur, n, (i, a, o) => {
+        const cap = i >= fur.length - 2;
+        [o.r, o.g, o.b] = cap ? SHTREIMEL_TOP : shade(SPODIK_FUR, 0.85 + 0.24 * Math.abs(Math.sin(a * 7 + i)));
+      });
+    } else if (hat === 'shtreimel') {
+      // Plush Chassidish sable-brown fur shtreimel around dark velvet inner crown.
+      m.dye = 0;
+      const fur: Ring[] = isFar(tier)
+        ? [{ y: 0.30, w: 0.285, d: 0.298 }, { y: 0.43, w: 0.305, d: 0.315 }, { y: 0.535, w: 0.265, d: 0.275 }, { y: 0.555, w: 0 }]
+        : [
+          { y: 0.295, w: 0.19, d: 0.21 }, { y: 0.31, w: 0.288, d: 0.3 }, { y: 0.385, w: 0.312, d: 0.322 },
+          { y: 0.475, w: 0.306, d: 0.316 }, { y: 0.535, w: 0.27, d: 0.28 }, { y: 0.548, w: 0.18, d: 0.19 }, { y: 0.558, w: 0 },
+        ];
+      m.loft(fur, n, (i, a, o) => {
+        const cap = i >= fur.length - 2;
+        [o.r, o.g, o.b] = cap ? SHTREIMEL_TOP : shade(SHTREIMEL_FUR, 0.85 + 0.22 * Math.abs(Math.sin(a * 7 + i)));
+      });
+    } else if (hat === 'kippah' || hat === 'serugah') {
+      // Velvet/suede kippah (Sefardi / ModOx) or blue/white/gold knitted kippah serugah (Dati Leumi).
+      m.dye = 0;
+      const knitted = hat === 'serugah';
+      const col = knitted ? SERUGAH_BLUE : (hatTint === LINEN ? KIPPAH_DARK : tint);
+      const dome: Ring[] = knitted
+        ? [{ y: 0.385, w: 0.168, d: 0.184, z: -0.022 }, { y: 0.44, w: 0.16, d: 0.174, z: -0.024 }, { y: 0.50, w: 0.118, d: 0.132, z: -0.024 }, { y: 0.542, w: 0, z: -0.022 }]
+        : [{ y: 0.415, w: 0.146, d: 0.158, z: -0.026 }, { y: 0.48, w: 0.12, d: 0.132, z: -0.028 }, { y: 0.535, w: 0, z: -0.025 }];
+      m.loft(dome, n, (i, a, o) => {
+        [o.r, o.g, o.b] = knitted && i === 0 ? (Math.sin(a * 6) >= 0 ? SHIRT_WHITE : SERUGAH_GOLD) : shade(col, 0.94 + 0.1 * (i / dome.length));
+      });
+    } else if (hat === 'beret') {
+      // Modest contemporary woman's tichel / beret covering crown & back hair.
+      m.dye = 0;
+      const col = hatTint === LINEN ? BERET_NAVY : tint;
+      m.loft([
+        { y: 0.24, w: 0.185, d: 0.215, z: -0.045 }, { y: 0.35, w: 0.21, d: 0.24, z: -0.04 },
+        { y: 0.47, w: 0.175, d: 0.2, z: -0.03 }, { y: 0.545, w: 0, z: -0.02 },
+      ], n, (i, _, o) => { [o.r, o.g, o.b] = shade(col, 0.88 + i * 0.05); });
     } else if (hat === 'crown') {
       m.inMetal(() => {
         m.grid(2, 20, (i, j, o) => {
@@ -948,34 +1081,207 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
   const trunk = trunkAt(1);
 
   const base = m.take(robe);
-  const rings: Ring[] = [];
-  if (sit) {
-    const knee = seat + 0.2;
-    rings.push(
-      { y: 0.03, z: 0.78, w: 0.44, d: 0.27, fold: 0.07 },
-      { y: knee * 0.62, z: 0.83, w: 0.43, d: 0.25, fold: 0.05 },
-      { y: knee - 0.02, z: 0.76, w: 0.43, d: 0.23, pitch: Math.PI / 4, fold: 0.02 },
-      { y: seat + 0.17, z: 0.3, w: 0.44, d: 0.2, pitch: Math.PI / 2, fold: 0.02 },
-      { y: seat + 0.22, z: -0.06, w: 0.45, d: 0.3, pitch: Math.PI / 4 },
-    );
-  }
+  const modern = garb.modern;
   const place = new THREE.Vector3();
-  for (const y of detail.rows) {
-    if ((sit && y < 1.9) || (open && y === 1.98)) continue;
-    const k = smoothstep(y, 1.1, 2.1);
-    place.set(0, y, 0).applyMatrix4(sit ? trunk : trunkAt(k));
-    rings.push({ y: place.y, z: place.z, w: ROBE_W(y), d: ROBE_D(y), pitch: -lean * (sit ? 1 : k), fold: ROBE_FOLD(y) });
+  if (modern) {
+    const shirtColor = garb.shirt ?? SHIRT_WHITE;
+    const isYerushalmi = modern === 'yerushalmi';
+    const isKapote = modern === 'chassidish' || isYerushalmi;
+    const isFrock = modern === 'brisk' || modern === 'chazon_ish';
+    const isLongCoat = isKapote || isFrock;
+    const isNoTie = modern === 'brisk' || modern === 'chazon_ish';
+    const hasTie = modern === 'flat_hat' || modern === 'sefardi' || modern === 'modox';
+    const isShirtOnly = modern === 'dati_leumi' || modern === 'child';
+    const isWoman = modern === 'woman';
+    const trouserTint: Tint = isYerushalmi ? linear(0x15161c) : isShirtOnly ? (garb.trousers ?? robe) : robe;
+    const trouserColor = m.take(trouserTint);
+    const trouserDye = m.dye;
+    if (sit) {
+      // Seated modern trousers / modest skirt over knees & shins + jacket, kaftan or Shabbat shirt torso
+      const knee = seat + 0.2;
+      const rings: Ring[] = [
+        { y: 0.05, z: 0.78, w: 0.42, d: 0.24, fold: 0.04 },
+        { y: knee * 0.62, z: 0.82, w: 0.41, d: 0.23, fold: 0.03 },
+        { y: knee - 0.02, z: 0.75, w: 0.41, d: 0.22, pitch: Math.PI / 4, fold: 0.02 },
+        { y: seat + 0.17, z: 0.3, w: 0.42, d: 0.2, pitch: Math.PI / 2 },
+        { y: seat + 0.22, z: -0.06, w: 0.44, d: 0.29, pitch: Math.PI / 4 },
+      ];
+      for (const y of detail.rows) {
+        if (y < 1.9) continue;
+        place.set(0, y, 0).applyMatrix4(trunk);
+        rings.push({ y: place.y, z: place.z, w: ROBE_W(y), d: ROBE_D(y), pitch: -lean, fold: ROBE_FOLD(y) * 0.5 });
+      }
+      const totalRows = rings.length;
+      m.loft(rings, detail.robe, (i, a, o) => {
+        const front = Math.min(a, TAU - a);
+        const upper = i >= 5;
+        if (isShirtOnly && upper) {
+          o.u = 0;
+          [o.r, o.g, o.b] = shade(shirtColor, 0.96);
+          return;
+        }
+        if (!isWoman && upper && i >= totalRows - 3 && front < (isNoTie ? 0.34 : 0.45) * ((i - (totalRows - 4)) / 3)) {
+          o.u = 0;
+          [o.r, o.g, o.b] = hasTie && front < 0.09 && i < totalRows - 1 ? TIE_DARK : shirtColor;
+          return;
+        }
+        if (isYerushalmi && upper) {
+          o.u = 0;
+          const stripe = Math.sin(a * 12);
+          [o.r, o.g, o.b] = stripe > 0.1 ? YERUSHALMI_GOLD : stripe < -0.55 ? shade(YERUSHALMI_GOLD, 0.72) : YERUSHALMI_CREAM;
+          return;
+        }
+        const k = i === 0 ? 0.78 : i < 5 ? 0.88 : 1;
+        o.u = trouserDye;
+        o.r *= trouserColor[0] * k;
+        o.g *= trouserColor[1] * k;
+        o.b *= trouserColor[2] * k;
+      });
+    } else if (isWoman) {
+      // Modest contemporary Yom Tov A-line long skirt & tailored blouse/jacket bodice
+      const rings: Ring[] = [];
+      for (const y of detail.rows) {
+        const k = smoothstep(y, 1.1, 2.1);
+        place.set(0, Math.max(0.06, y), 0).applyMatrix4(trunkAt(k));
+        rings.push({ y: place.y, z: place.z, w: ROBE_W(y) * (y < 1.9 ? 1.02 : 0.94), d: ROBE_D(y) * (y < 1.9 ? 1.0 : 0.94), pitch: -lean * k, fold: ROBE_FOLD(y) * 0.65 });
+      }
+      m.loft(rings, detail.robe, (i, a, o) => {
+        const k = i === 0 ? 0.8 : i === 2 ? 0.86 : 1 - 0.12 * Math.abs(Math.sin(a)) ** 4;
+        o.r *= base[0] * k;
+        o.g *= base[1] * k;
+        o.b *= base[2] * k;
+      });
+    } else {
+      // Standing modern male attire: separated trouser legs + tailored jacket / long frock / kapote / Yerushalmi kaftan / Shabbat shirt
+      const legTop = isShirtOnly ? 1.88 : isLongCoat ? 1.02 : 1.66;
+      const legSides = isFar(tier) ? 4 : near ? 8 : 6;
+      for (const s of [-1, 1]) {
+        m.limb(
+          [v3(s * 0.165, 0.08, 0.02), v3(s * 0.168, lerp(0.08, legTop, 0.5), 0.01), v3(s * 0.17, legTop, 0)],
+          [0.11, 0.132, 0.16],
+          legSides,
+          (i) => shade(trouserColor, 0.8 + i * 0.08),
+        );
+      }
+      if (isShirtOnly) {
+        // Trouser waist + dark belt + crisp white/sky-blue Shabbat button-down shirt
+        m.loft([{ y: 1.56, w: 0.35, d: 0.255 }, { y: 1.88, w: 0.34, d: 0.248 }], detail.robe, (_, __, o) => {
+          [o.r, o.g, o.b] = shade(trouserColor, 0.9);
+        });
+        m.take(BELT_DARK);
+        m.loft([{ y: 1.85, w: 0.352, d: 0.26 }, { y: 1.95, w: 0.352, d: 0.26 }], detail.robe);
+        m.take(shirtColor);
+        const shirtRows = [1.94, 2.38, 2.66, 2.86, 3.0];
+        const rings: Ring[] = shirtRows.map((y) => {
+          const k = smoothstep(y, 1.1, 2.1);
+          place.set(0, y, 0).applyMatrix4(trunkAt(k));
+          return { y: place.y, z: place.z, w: ROBE_W(y) * 0.97, d: ROBE_D(y) * 0.97, pitch: -lean * k, fold: 0.01 };
+        });
+        m.loft(rings, detail.robe, (i, a, o) => {
+          const k = i > 1 && i < 4 ? 1 - 0.12 * Math.abs(Math.sin(a)) ** 4 : 1;
+          [o.r, o.g, o.b] = shade(shirtColor, k);
+        });
+      } else {
+        // Suit jacket (Chabad / Flat Hat / Sefardi / ModOx), long frock (Brisk / Chazon Ish), or kapote/Yerushalmi kaftan
+        const jacketBase = m.take(robe);
+        const jacketDye = m.dye;
+        const hemY = isKapote ? 0.84 : modern === 'brisk' ? 0.94 : isFrock ? 1.04 : 1.48;
+        const jacketYs = isLongCoat ? [hemY, 1.38, 1.88, 2.08, 2.42, 2.68, 2.87, 3.0] : [1.48, 1.94, 2.38, 2.66, 2.86, 3.0];
+        const rings: Ring[] = jacketYs.map((y) => {
+          const k = smoothstep(y, 1.1, 2.1);
+          place.set(0, y, 0).applyMatrix4(trunkAt(k));
+          return { y: place.y, z: place.z, w: ROBE_W(y) * (y < 1.9 ? 1.01 : 1), d: ROBE_D(y) * (y < 1.9 ? 1.02 : 1), pitch: -lean * k, fold: ROBE_FOLD(y) * 0.4 };
+        });
+        const vStart = isNoTie ? 2.46 : 2.32;
+        const vMax = isNoTie ? 0.34 : 0.45;
+        m.loft(rings, detail.robe, (i, a, o) => {
+          const y = jacketYs[i]!;
+          const front = Math.min(a, TAU - a);
+          const vSpan = vMax * clamp((y - vStart) / (2.92 - vStart), 0, 1);
+          if (y > vStart && front < vSpan) {
+            o.u = 0;
+            [o.r, o.g, o.b] = hasTie && front < 0.085 && y < 2.90 ? TIE_DARK : shirtColor;
+            return;
+          }
+          if (!isYerushalmi && y > vStart - 0.08 && front >= vSpan && front < vSpan + 0.24) {
+            o.u = jacketDye;
+            [o.r, o.g, o.b] = shade(jacketBase, 0.7);
+            return;
+          }
+          if (isYerushalmi) {
+            o.u = 0;
+            const stripe = Math.sin(a * 12);
+            const k = i === 0 ? 0.84 : 1 - 0.1 * Math.abs(Math.sin(a)) ** 4 * (y > 2.2 ? 1 : 0);
+            const col = stripe > 0.1 ? YERUSHALMI_GOLD : stripe < -0.55 ? shade(YERUSHALMI_GOLD, 0.72) : YERUSHALMI_CREAM;
+            [o.r, o.g, o.b] = shade(col, k);
+            return;
+          }
+          const k = i === 0 ? 0.82 : 1 - 0.14 * Math.abs(Math.sin(a)) ** 4 * (y > 2.2 ? 1 : 0);
+          o.u = jacketDye;
+          o.r *= jacketBase[0] * k;
+          o.g *= jacketBase[1] * k;
+          o.b *= jacketBase[2] * k;
+        });
+        // Crisp white dress-shirt collar around neck
+        m.take(shirtColor);
+        place.set(0, 2.94, 0.015).applyMatrix4(trunk);
+        m.loft([
+          { y: place.y - 0.06, z: place.z, w: 0.185, d: 0.165 },
+          { y: place.y + 0.08, z: place.z, w: 0.148, d: 0.142 },
+        ], Math.min(8, detail.robe));
+        if (isKapote) {
+          // Black silk gartel tied around the waist
+          m.take(GARTEL);
+          place.set(0, 1.96, 0).applyMatrix4(trunk);
+          m.loft([
+            { y: place.y - 0.09, z: place.z, w: ROBE_W(1.88) + 0.022, d: ROBE_D(1.88) + 0.022, pitch: -lean },
+            { y: place.y + 0.09, z: place.z, w: ROBE_W(2.04) + 0.022, d: ROBE_D(2.04) + 0.022, pitch: -lean },
+          ], detail.robe);
+        }
+      }
+      // Dangling pure white wool tzitzis strings at both sides (extra-long & prominent for Brisk & Chazon Ish!).
+      if ((!isKapote || isYerushalmi) && tier !== 'tiny') {
+        m.take(SHIRT_WHITE);
+        const extraLong = isFrock;
+        const tzTop = isShirtOnly ? 1.85 : isFrock ? (modern === 'brisk' ? 1.02 : 1.12) : isYerushalmi ? 0.90 : 1.52;
+        const tzBot = tzTop - (extraLong ? 0.52 : 0.36);
+        const dzs = extraLong && !isFar(tier) ? [-0.03, 0.04] : [0.02];
+        for (const s of [-1, 1]) {
+          for (const dz of dzs) {
+            m.limb([v3(s * (extraLong ? 0.37 : 0.34), tzTop, dz), v3(s * (extraLong ? 0.39 : 0.36), tzBot, dz + 0.02)], [0.015, 0.019], 3, SHIRT_WHITE, true);
+          }
+        }
+      }
+    }
+  } else {
+    const rings: Ring[] = [];
+    if (sit) {
+      const knee = seat + 0.2;
+      rings.push(
+        { y: 0.03, z: 0.78, w: 0.44, d: 0.27, fold: 0.07 },
+        { y: knee * 0.62, z: 0.83, w: 0.43, d: 0.25, fold: 0.05 },
+        { y: knee - 0.02, z: 0.76, w: 0.43, d: 0.23, pitch: Math.PI / 4, fold: 0.02 },
+        { y: seat + 0.17, z: 0.3, w: 0.44, d: 0.2, pitch: Math.PI / 2, fold: 0.02 },
+        { y: seat + 0.22, z: -0.06, w: 0.45, d: 0.3, pitch: Math.PI / 4 },
+      );
+    }
+    for (const y of detail.rows) {
+      if ((sit && y < 1.9) || (open && y === 1.98)) continue;
+      const k = smoothstep(y, 1.1, 2.1);
+      place.set(0, y, 0).applyMatrix4(sit ? trunk : trunkAt(k));
+      rings.push({ y: place.y, z: place.z, w: ROBE_W(y), d: ROBE_D(y), pitch: -lean * (sit ? 1 : k), fold: ROBE_FOLD(y) });
+    }
+    const robeRows = rings.length;
+    m.loft(rings, detail.robe, (i, a, o) => {
+      // Shade under the arms and between the folds, and a darker hem.
+      const k = i === 0 ? 0.8 : i > robeRows - 4 && i < robeRows - 1 ? 1 - 0.16 * Math.abs(Math.sin(a)) ** 4 : 1;
+      const c = open && Math.min(a, TAU - a) < 0.1 && i < robeRows - 1 ? open : base;
+      if (c === open) o.u = 0;
+      o.r *= c[0] * k;
+      o.g *= c[1] * k;
+      o.b *= c[2] * k;
+    });
   }
-  const robeRows = rings.length;
-  m.loft(rings, detail.robe, (i, a, o) => {
-    // Shade under the arms and between the folds, and a darker hem.
-    const k = i === 0 ? 0.8 : i > robeRows - 4 && i < robeRows - 1 ? 1 - 0.16 * Math.abs(Math.sin(a)) ** 4 : 1;
-    const c = open && Math.min(a, TAU - a) < 0.1 && i < robeRows - 1 ? open : base;
-    if (c === open) o.u = 0;
-    o.r *= c[0] * k;
-    o.g *= c[1] * k;
-    o.b *= c[2] * k;
-  });
 
   if (band && !sit) {
     m.take(band);
@@ -1055,19 +1361,26 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
     const hint = pose.elbows?.[key];
     const elbow = bendArm(shoulder, wrist, hint ? toV3(hint) : v3(side * 0.75, -0.75, -0.35));
     const dir = wrist.clone().sub(elbow).normalize();
-    const color = m.take(robe);
+    const sleeveTint: Tint = modern === 'dati_leumi' || modern === 'child' ? (garb.shirt ?? SHIRT_WHITE) : modern === 'yerushalmi' ? YERUSHALMI_GOLD : robe;
+    const color = m.take(sleeveTint);
     const cuff = wrist.clone().addScaledVector(dir, -0.07);
-    const wide = (k: number): number => lerp(0.15, sleeve, k);
+    const sleeveW = modern ? 0.095 : sleeve;
+    const wide = (k: number): number => lerp(modern ? 0.135 : 0.15, sleeveW, k);
     if (near) {
       const points = [
         shoulder, shoulder.clone().lerp(elbow, 0.5), elbow.clone().lerp(shoulder, 0.12), elbow.clone().lerp(cuff, 0.14), elbow.clone().lerp(cuff, 0.55), cuff,
         cuff.clone().addScaledVector(dir, -0.03),
       ];
-      m.limb(points, [0.185, 0.165, 0.145, 0.135, wide(0.7), sleeve, sleeve * 0.6], detail.arm,
+      m.limb(points, [modern ? 0.165 : 0.185, modern ? 0.148 : 0.165, modern ? 0.13 : 0.145, modern ? 0.12 : 0.135, wide(0.7), sleeveW, sleeveW * 0.6], detail.arm,
         (i) => shade(color, [0.92, 1, 0.94, 0.94, 1, 1, 0.35][i]!));
     } else {
-      m.limb(isFar(tier) ? [shoulder, elbow, cuff] : [shoulder, elbow, elbow.clone().lerp(cuff, 0.6), cuff], isFar(tier) ? [0.18, 0.15, sleeve] : [0.18, 0.145, wide(0.7), sleeve],
+      m.limb(isFar(tier) ? [shoulder, elbow, cuff] : [shoulder, elbow, elbow.clone().lerp(cuff, 0.6), cuff], isFar(tier) ? [modern ? 0.16 : 0.18, modern ? 0.135 : 0.15, sleeveW] : [modern ? 0.16 : 0.18, modern ? 0.13 : 0.145, wide(0.7), sleeveW],
         detail.arm, (i) => shade(color, i === 1 ? 0.9 : 1));
+    }
+    if (modern && modern !== 'dati_leumi' && modern !== 'child' && modern !== 'woman' && !isFar(tier)) {
+      const cuffShirt = garb.shirt ?? SHIRT_WHITE;
+      m.take(cuffShirt);
+      m.limb([cuff.clone().addScaledVector(dir, -0.05), cuff.clone().addScaledVector(dir, 0.02)], [sleeveW * 0.94, sleeveW * 0.9], detail.arm, cuffShirt);
     }
     if (band && !isFar(tier)) {
       m.take(band);
@@ -1129,6 +1442,113 @@ const MAN: Garb = { robe: WOOL, mantle: 'dye', sash: LEATHER, hat: 'scarf', slee
 const KING: Garb = {
   robe: linear(0xe6dcc6), band: linear(0xc99b3c), mantle: linear(0x84202f), sash: linear(0xc99b3c), hat: 'crown', beard: 0.2, hair: DARK_HAIR, sleeve: 0.15,
 };
+
+/** Sacred Halachic & royal garments (Kohanim, Kohen Gadol, Levi'im, King, Temple officers) stay unchanged across every era. */
+function isSacredGarb(garb: Garb): boolean {
+  return garb.hat === 'migbaas' || garb.hat === 'mitznefes' || garb.hat === 'crown' || garb.band !== undefined;
+}
+
+function hashKey(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Dress regular civilians authentically for the era in view (leaving Kohanim, Levi'im, King & special garments unchanged). */
+function civilianGarbForEra(era: TempleEraId, key: string, garb: Garb): Garb {
+  if (isSacredGarb(garb) || garb.modern !== undefined) return garb;
+  if (era === 'bayis_shlishi') {
+    const h = hashKey(key);
+    // Modest contemporary Yom Tov dress for women (barefoot on Har HaBayis)
+    if (garb.hat === 'veil') {
+      return { ...garb, modern: 'woman', hat: 'beret', hatTint: BERET_NAVY, robe: 'dye', mantle: undefined, sash: undefined, open: undefined, feet: true };
+    }
+    // Crisp white Shabbat shirt + dark slacks + kippah for children
+    if (garb.hat === 'bare' && garb.beard === 0) {
+      return {
+        ...garb,
+        modern: 'child',
+        hat: h % 2 === 0 ? 'kippah' : 'serugah',
+        hatTint: KIPPAH_DARK,
+        robe: 'dye',
+        shirt: SHIRT_WHITE,
+        mantle: undefined,
+        sash: undefined,
+        open: undefined,
+        feet: true,
+      };
+    }
+    const isElder = garb.hair === GREY_HAIR || (garb.beard ?? 0) >= 0.22;
+    const style: ModernStyle = isElder
+      ? (['chassidish', 'yerushalmi', 'brisk', 'flat_hat', 'chazon_ish', 'chabad', 'sefardi'] as const)[h % 7]!
+      : (['chabad', 'brisk', 'flat_hat', 'dati_leumi', 'chassidish', 'chazon_ish', 'yerushalmi', 'sefardi', 'modox'] as const)[h % 9]!;
+    const usesDye = garb.robe === 'dye' || garb.mantle === 'dye' || garb.hatTint === 'dye';
+    // Preserve halachic Yovel wreath when worn by freed servants; otherwise period-authentic modern headwear.
+    const hat: Hat = garb.hat === 'wreath'
+      ? 'wreath'
+      : style === 'chassidish'
+        ? (h % 2 === 0 ? 'shtreimel' : 'spodik')
+        : style === 'yerushalmi'
+          ? 'shtreimel'
+          : style === 'brisk'
+            ? 'uphat'
+            : style === 'flat_hat'
+              ? 'homburg'
+              : style === 'chabad'
+                ? 'fedora'
+                : style === 'dati_leumi'
+                  ? 'serugah'
+                  : 'kippah';
+    const fixedSuit = style === 'yerushalmi'
+      ? YERUSHALMI_GOLD
+      : style === 'chassidish' || style === 'brisk'
+        ? linear(0x15161c)
+        : style === 'chazon_ish'
+          ? linear(0x1b1c22)
+          : style === 'chabad' || style === 'flat_hat'
+            ? linear(0x17181f)
+            : style === 'sefardi'
+              ? linear(0x1b2842)
+              : style === 'modox'
+                ? linear(0x283446)
+                : TROUSER_NAVY;
+    const shirt = style === 'dati_leumi' ? (h % 3 === 0 ? SHIRT_SKY : SHIRT_WHITE) : style === 'modox' && h % 2 === 1 ? SHIRT_SKY : SHIRT_WHITE;
+    const beard = style === 'chassidish' || style === 'yerushalmi' || style === 'brisk' || style === 'chazon_ish'
+      ? Math.max(garb.beard ?? 0.28, 0.3)
+      : style === 'chabad' || style === 'flat_hat'
+        ? Math.max(garb.beard ?? 0.22, 0.22)
+        : style === 'sefardi'
+          ? (garb.beard ?? 0.16)
+          : (garb.beard ?? 0.1);
+    return {
+      ...garb,
+      modern: style,
+      robe: usesDye && style !== 'yerushalmi' ? 'dye' : fixedSuit,
+      shirt,
+      trousers: style === 'dati_leumi' ? (usesDye ? undefined : TROUSER_NAVY) : undefined,
+      mantle: undefined,
+      sash: undefined,
+      open: undefined,
+      hat,
+      hatTint: hat === 'fedora' || hat === 'homburg' || hat === 'uphat'
+        ? HAT_DARK
+        : hat === 'kippah'
+          ? (style === 'chazon_ish' ? linear(0x111216) : KIPPAH_DARK)
+          : hat === 'serugah'
+            ? SERUGAH_BLUE
+            : garb.hatTint,
+      beard,
+      sleeve: 0.095,
+      feet: true,
+    };
+  }
+  if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+    // Second Temple Judean tunics & draped tallit mantles in Judean tones
+    return { ...garb, feet: true };
+  }
+  // Biblical (Mishkan / Shiloh / Bayis Rishon): wool/linen tunics & woven sashes
+  return { ...garb, feet: true };
+}
 
 // ---------------------------------------------------------------------------
 // Things that people carry
@@ -1355,6 +1775,8 @@ class Kit {
 
   // Keep the lens and the low part of the sightline clear, even when several stages share one crowd.
   shots: readonly { pos: Vec3; target: Vec3 }[] = [];
+  /** Era currently being built, used to select period-appropriate civilian garments and palettes. */
+  era: TempleEraId = 'bayis_shlishi';
 
   viewDistance([x, y, z]: Vec3): number {
     let nearest = Infinity;
@@ -1375,6 +1797,8 @@ class Kit {
   /** Build the pieces of one event in one era. `release` frees all that `build` has made. */
   hold<T>(build: () => T): { readonly made: T; readonly holding: Holding } {
     const holding: Holding = { owned: new Set(), shapes: new Set() };
+    const prevEra = activeEra;
+    activeEra = this.era;
     this.holding = holding;
     try {
       return { made: build(), holding };
@@ -1383,6 +1807,7 @@ class Kit {
       throw error;
     } finally {
       this.holding = null;
+      activeEra = prevEra;
     }
   }
 
@@ -1427,9 +1852,13 @@ class Kit {
 
   /** A figure. `hold` draws what it carries. The points that it returns, such as the head of a torch, are kept for `tips`. */
   figure(key: string, tier: Tier, garb: Garb, pose?: Pose, hold?: (m: Model, grip: Grip) => V3[] | void): THREE.BufferGeometry {
-    return this.shape(`figure:${key}:${tier}`, () => {
+    const dressed = civilianGarbForEra(this.era, key, garb);
+    const eraTag = isSacredGarb(garb)
+      ? ''
+      : `:${this.era === 'bayis_shlishi' ? 'modern' : this.era === 'bayis_sheni' || this.era === 'bayis_sheni_ezra' ? 'sheni' : 'biblical'}`;
+    return this.shape(`figure:${key}:${tier}${eraTag}`, () => {
       let tips: V3[] = [];
-      const g = model((m) => sculptFigure(m, tier, garb, pose, (grip) => { tips = hold?.(m, grip) ?? []; }));
+      const g = model((m) => sculptFigure(m, tier, dressed, pose, (grip) => { tips = hold?.(m, grip) ?? []; }));
       g.userData.tips = tips;
       return g;
     });
@@ -1623,8 +2052,15 @@ function piece(keys: readonly EventStagingKey[], meshes: readonly THREE.Object3D
 
 const tipsOf = (shape: THREE.BufferGeometry): readonly V3[] => shape.userData.tips as V3[];
 
-/** Cloth colours in a fixed, mixed order. Every twelve copies use each dye once. */
-const dyeOf = (i: number): RGB => DYES[(i * 7 + Math.floor(i / DYES.length) * 5) % DYES.length]!;
+/** Cloth colours in a fixed, mixed order for the active era. */
+const dyeOf = (i: number): RGB => {
+  const palette = dyesForEra(activeEra);
+  return palette[(i * 7 + Math.floor(i / palette.length) * 5) % palette.length]!;
+};
+const womanDyeOf = (i: number): RGB => {
+  const palette = activeEra === 'bayis_shlishi' ? DYES_WOMAN_MODERN : dyesForEra(activeEra);
+  return palette[(i * 5 + Math.floor(i / palette.length) * 3) % palette.length]!;
+};
 
 // ---------------------------------------------------------------------------
 // Sukkos
@@ -2329,11 +2765,98 @@ function scatter(
   return places;
 }
 
-/** Men, women and children of the crowd. Their cloaks take the colour of the copy. */
-function people(kit: Kit): Record<'man' | 'elder' | 'praying' | 'woman' | 'child' | 'distant' | 'hooded' | 'veiled' | 'faint', THREE.BufferGeometry> {
-  /** One of the many behind the first rows: 45 triangles. Either the cloak or the head cloth has the colour. */
-  const distant = (hood: boolean, veil = false): THREE.BufferGeometry => kit.shape(`distant:${hood}:${veil}`, () => model((m) => {
+/** Men, women and children of the crowd. Their garments take the period style and dye of the copy. */
+function people(kit: Kit): Record<
+  'man' | 'elder' | 'praying' | 'woman' | 'child' | 'distant' | 'hooded' | 'veiled' | 'faint'
+  | 'chabad' | 'brisk' | 'flatHat' | 'chazonIsh' | 'yerushalmi' | 'chassidish' | 'spodik' | 'datiLeumi' | 'sefardi' | 'modox'
+  | 'chassidishFar' | 'yerushalmiFar' | 'flatHatFar',
+  THREE.BufferGeometry
+> {
+  const modern = kit.era === 'bayis_shlishi';
+  const eraTag = modern ? ':modern' : '';
+  /** One of the many behind the first rows: ~45 triangles. */
+  const distant = (hood: boolean, veil = false, variant: 'default' | 'chassid' | 'yerushalmi' | 'flatHat' = 'default'): THREE.BufferGeometry => kit.shape(`distant:${hood}:${veil}:${variant}${eraTag}`, () => model((m) => {
     m.alive = 1;
+    if (modern) {
+      if (veil) {
+        // Modern modest Yom Tov woman's dress + dark contemporary beret/tichel
+        const dress = m.take('dye');
+        m.loft([{ y: 0.05, w: 0.46, d: 0.39 }, { y: 1.95, w: 0.35, d: 0.27 }, { y: 2.64, w: 0.42, d: 0.28 }, { y: 2.95, w: 0.16, d: 0.15 }], 5, (i, _, o) => {
+          [o.r, o.g, o.b] = shade(dress, i === 0 ? 0.76 : i === 1 ? 0.9 : 1);
+        });
+        m.take(BERET_NAVY);
+        m.loft([{ y: 2.9, z: 0.01, w: 0.19, d: 0.18 }, { y: 3.24, z: 0.01, w: 0.205, d: 0.225 }, { y: 3.46, w: 0 }], 5, (i, a, o) => {
+          const face = i < 2 && Math.cos(a) > 0.85;
+          [o.r, o.g, o.b] = face ? shade(SKIN, i ? 1 : 0.72) : shade(BERET_NAVY, i ? 1 : 0.84);
+        });
+      } else if (hood) {
+        // Dati Leumi distant figure: dark navy/charcoal slacks + crisp white Shabbat shirt + blue knitted kippah serugah!
+        const pants = m.take('dye');
+        m.loft([{ y: 0.06, w: 0.36, d: 0.28 }, { y: 1.88, w: 0.34, d: 0.26 }], 5, (i, _, o) => { [o.r, o.g, o.b] = shade(pants, i ? 0.94 : 0.78); });
+        m.take(SHIRT_WHITE);
+        m.loft([{ y: 1.88, w: 0.35, d: 0.26 }, { y: 2.66, w: 0.43, d: 0.28 }, { y: 2.96, w: 0.16, d: 0.15 }], 5, (i, _, o) => { [o.r, o.g, o.b] = shade(SHIRT_WHITE, i === 0 ? 0.92 : 1); });
+        m.take(SERUGAH_BLUE);
+        m.loft([{ y: 2.9, z: 0.01, w: 0.18, d: 0.18 }, { y: 3.26, z: 0.01, w: 0.185, d: 0.195 }, { y: 3.46, w: 0 }], 5, (i, a, o) => {
+          const face = i < 2 && Math.cos(a) > 0.4;
+          [o.r, o.g, o.b] = face ? shade(SKIN, i ? 1 : 0.7) : i >= 1 ? SERUGAH_BLUE : DARK_HAIR;
+        });
+      } else if (variant === 'yerushalmi') {
+        // Old Yishuv / Yerushalmi distant figure: golden-ochre & cream striped silk kaftan + fur shtreimel!
+        m.take(YERUSHALMI_GOLD);
+        m.loft([{ y: 0.06, w: 0.41, d: 0.34 }, { y: 1.92, w: 0.36, d: 0.27 }, { y: 2.64, w: 0.44, d: 0.29 }, { y: 2.96, w: 0.16, d: 0.15 }], 6, (i, a, o) => {
+          const shirtV = i >= 2 && Math.cos(a) > 0.9;
+          if (shirtV) { [o.r, o.g, o.b] = SHIRT_WHITE; return; }
+          const stripe = Math.sin(a * 6) >= 0 ? YERUSHALMI_GOLD : YERUSHALMI_CREAM;
+          [o.r, o.g, o.b] = shade(stripe, i === 0 ? 0.78 : i === 1 ? 0.92 : 1);
+        });
+        m.take(SHTREIMEL_FUR);
+        m.loft([{ y: 2.9, z: 0.01, w: 0.18, d: 0.18 }, { y: 3.22, z: 0, w: 0.29, d: 0.3 }, { y: 3.45, w: 0.26, d: 0.27 }, { y: 3.5, w: 0 }], 6, (i, a, o) => {
+          const face = i === 0 && Math.cos(a) > 0.4;
+          [o.r, o.g, o.b] = face ? shade(SKIN, 0.8) : i === 3 ? SHTREIMEL_TOP : shade(SHTREIMEL_FUR, i === 1 ? 0.92 : 1.06);
+        });
+      } else if (variant === 'chassid') {
+        // Chassidish distant figure: long dark kapote + tall dark fur spodik / sable shtreimel!
+        const coat = m.take('dye');
+        m.loft([{ y: 0.06, w: 0.41, d: 0.34 }, { y: 1.92, w: 0.36, d: 0.27 }, { y: 2.64, w: 0.44, d: 0.29 }, { y: 2.96, w: 0.16, d: 0.15 }], 5, (i, a, o) => {
+          const shirtV = i >= 2 && Math.cos(a) > 0.9;
+          if (shirtV) { o.u = 0; [o.r, o.g, o.b] = SHIRT_WHITE; return; }
+          [o.r, o.g, o.b] = shade(coat, i === 0 ? 0.72 : i === 1 ? 0.88 : 1);
+        });
+        m.take(SPODIK_FUR);
+        m.loft([{ y: 2.9, z: 0.01, w: 0.18, d: 0.18 }, { y: 3.22, z: 0, w: 0.245, d: 0.255 }, { y: 3.58, w: 0.23, d: 0.24 }, { y: 3.63, w: 0 }], 6, (i, a, o) => {
+          const face = i === 0 && Math.cos(a) > 0.4;
+          [o.r, o.g, o.b] = face ? shade(SKIN, 0.8) : i === 3 ? SHTREIMEL_TOP : shade(SPODIK_FUR, i === 1 ? 0.92 : 1.08);
+        });
+      } else if (variant === 'flatHat') {
+        // Brisker / Litvish Flat Hat distant figure: long dark frock/suit + crisp white shirt + stiff flat-brim Homburg / up-hat!
+        const suit = m.take('dye');
+        m.loft([{ y: 0.06, w: 0.39, d: 0.32 }, { y: 1.85, w: 0.36, d: 0.27 }, { y: 2.64, w: 0.44, d: 0.29 }, { y: 2.96, w: 0.16, d: 0.15 }], 5, (i, a, o) => {
+          const shirtV = i >= 2 && Math.cos(a) > 0.92;
+          if (shirtV) { o.u = 0; [o.r, o.g, o.b] = SHIRT_WHITE; return; }
+          [o.r, o.g, o.b] = shade(suit, i === 0 ? 0.74 : i === 1 ? 0.88 : 1);
+        });
+        m.take(HAT_DARK);
+        m.loft([{ y: 2.9, z: 0.01, w: 0.18, d: 0.18 }, { y: 3.26, z: 0.01, w: 0.295, d: 0.32 }, { y: 3.46, w: 0.195, d: 0.22 }, { y: 3.49, w: 0 }], 5, (i, a, o) => {
+          const face = i === 0 && Math.cos(a) > 0.5;
+          [o.r, o.g, o.b] = face ? shade(SKIN, 0.85) : shade(HAT_DARK, i === 1 ? 0.92 : 1);
+        });
+      } else {
+        // Chabad / Sefardi / ModOx / Chazon Ish distant figure: dark suit jacket + crisp white shirt V + dark fedora!
+        const suit = m.take('dye');
+        m.loft([{ y: 0.06, w: 0.36, d: 0.28 }, { y: 1.65, w: 0.36, d: 0.27 }, { y: 2.64, w: 0.44, d: 0.29 }, { y: 2.96, w: 0.16, d: 0.15 }], 5, (i, a, o) => {
+          const shirtV = i >= 2 && Math.cos(a) > 0.9;
+          if (shirtV) { o.u = 0; [o.r, o.g, o.b] = SHIRT_WHITE; return; }
+          [o.r, o.g, o.b] = shade(suit, i === 0 ? 0.74 : i === 1 ? 0.88 : 1);
+        });
+        m.take(HAT_DARK);
+        m.loft([{ y: 2.9, z: 0.01, w: 0.18, d: 0.18 }, { y: 3.24, z: 0.01, w: 0.27, d: 0.3 }, { y: 3.48, w: 0.16, d: 0.19 }, { y: 3.52, w: 0 }], 5, (i, a, o) => {
+          const face = i === 0 && Math.cos(a) > 0.5;
+          [o.r, o.g, o.b] = face ? shade(SKIN, 0.85) : shade(HAT_DARK, i === 1 ? 0.9 : 1);
+        });
+      }
+      m.take(WHITE);
+      return;
+    }
     const cloak = m.take(hood ? WOOL : 'dye');
     m.loft([{ y: 0, w: 0.47, d: 0.41 }, { y: 1.95, w: 0.37, d: 0.29 }, { y: 2.64, w: 0.46, d: 0.3 }, { y: 2.95, w: 0.17, d: 0.16 }], 5, (i, a, o) => {
       [o.r, o.g, o.b] = shade(cloak, (i === 0 ? 0.72 : i === 1 ? 0.88 : 1) * (Math.cos(a) > 0.9 ? 0.82 : 1));
@@ -2357,22 +2880,68 @@ function people(kit: Kit): Record<'man' | 'elder' | 'praying' | 'woman' | 'child
     }
     m.take(WHITE);
   }));
+  const man = kit.figure('man', 'far', {
+    ...MAN, robe: 'dye', open: WOOL, mantle: undefined, sash: undefined, hatTint: LINEN, hair: BROWN_HAIR,
+  }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] });
+  const chabad = modern
+    ? kit.figure('man chabad', 'far', { robe: 'dye', modern: 'chabad', shirt: SHIRT_WHITE, hat: 'fedora', hatTint: HAT_DARK, hair: DARK_HAIR, beard: 0.26, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const brisk = modern
+    ? kit.figure('man brisk', 'far', { robe: 'dye', modern: 'brisk', shirt: SHIRT_WHITE, hat: 'uphat', hatTint: HAT_DARK, hair: DARK_HAIR, beard: 0.32, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const flatHat = modern
+    ? kit.figure('man flat hat', 'far', { robe: 'dye', modern: 'flat_hat', shirt: SHIRT_WHITE, hat: 'homburg', hatTint: HAT_DARK, hair: DARK_HAIR, beard: 0.22, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const chazonIsh = modern
+    ? kit.figure('man chazon ish', 'far', { robe: 'dye', modern: 'chazon_ish', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: linear(0x111216), hair: DARK_HAIR, beard: 0.30, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const yerushalmi = modern
+    ? kit.figure('man yerushalmi', 'far', { robe: YERUSHALMI_GOLD, modern: 'yerushalmi', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.34, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const chassidish = modern
+    ? kit.figure('man chassidish', 'far', { robe: 'dye', modern: 'chassidish', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.34, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const spodik = modern
+    ? kit.figure('man spodik', 'far', { robe: 'dye', modern: 'chassidish', shirt: SHIRT_WHITE, hat: 'spodik', hair: DARK_HAIR, beard: 0.34, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const datiLeumi = modern
+    ? kit.figure('man dati leumi', 'far', { robe: 'dye', modern: 'dati_leumi', shirt: SHIRT_WHITE, hat: 'serugah', hair: BROWN_HAIR, beard: 0.1, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const sefardi = modern
+    ? kit.figure('man sefardi', 'far', { robe: 'dye', modern: 'sefardi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: KIPPAH_DARK, hair: DARK_HAIR, beard: 0.16, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const modox = modern
+    ? kit.figure('man modox', 'far', { robe: 'dye', modern: 'modox', shirt: SHIRT_SKY, hat: 'kippah', hatTint: KIPPAH_DARK, hair: BROWN_HAIR, beard: 0.09, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    : man;
+  const distantBase = distant(false);
   return {
     veiled: distant(false, true),
-    distant: distant(false),
+    distant: distantBase,
     hooded: distant(true),
-    // The last rows of a great crowd: hardly more than a cloak and a head.
-    faint: kit.shape('faint', () => model((m) => {
+    chassidishFar: modern ? distant(false, false, 'chassid') : distantBase,
+    yerushalmiFar: modern ? distant(false, false, 'yerushalmi') : distantBase,
+    flatHatFar: modern ? distant(false, false, 'flatHat') : distantBase,
+    // The last rows of a great crowd: hardly more than a silhouette and a head.
+    faint: kit.shape(`faint${eraTag}`, () => model((m) => {
       m.alive = 1;
       const cloak = m.take('dye');
-      m.loft([{ y: 0, w: 0.46, d: 0.4 }, { y: 2.6, w: 0.45, d: 0.31 }, { y: 2.95, w: 0.15 }], 4, (i, _, o) => { [o.r, o.g, o.b] = shade(cloak, i ? 1 : 0.74); });
-      m.take(LINEN);
-      m.loft([{ y: 2.9, w: 0.19 }, { y: 3.28, w: 0.2 }, { y: 3.45, w: 0 }], 4, (i, _, o) => { [o.r, o.g, o.b] = shade(LINEN, i ? 1 : 0.7); });
+      m.loft([{ y: 0, w: modern ? 0.38 : 0.46, d: modern ? 0.32 : 0.4 }, { y: 2.6, w: 0.45, d: 0.31 }, { y: 2.95, w: 0.15 }], 4, (i, _, o) => { [o.r, o.g, o.b] = shade(cloak, i ? 1 : 0.74); });
+      const headCol = modern ? HAT_DARK : LINEN;
+      m.take(headCol);
+      m.loft([{ y: 2.9, w: 0.19 }, { y: 3.28, w: modern ? 0.24 : 0.2 }, { y: 3.48, w: 0 }], 4, (i, _, o) => { [o.r, o.g, o.b] = shade(headCol, i ? 1 : 0.7); });
       m.take(WHITE);
     })),
-    man: kit.figure('man', 'far', {
-      ...MAN, robe: 'dye', open: WOOL, mantle: undefined, sash: undefined, hatTint: LINEN, hair: BROWN_HAIR,
-    }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] }),
+    man,
+    chabad,
+    brisk,
+    flatHat,
+    chazonIsh,
+    yerushalmi,
+    chassidish,
+    spodik,
+    datiLeumi,
+    sefardi,
+    modox,
     elder: kit.figure('elder', 'far', { ...MAN, robe: linear(0xd9ccb2), open: LINEN, mantle: undefined, sash: undefined, hatTint: 'dye', hair: GREY_HAIR, beard: 0.2 }),
     praying: kit.figure('praying', 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: WOOL }, { right: [-0.5, 3, 0.75], left: [0.5, 3, 0.75], nod: -0.15 }),
     woman: kit.figure('woman', 'far', { robe: 'dye', hat: 'veil', hatTint: linear(0xe6dcc8), beard: 0 }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] }),
@@ -2459,11 +3028,13 @@ function multitude(
   style: CrowdStyle = 'men', full = 20, name = 'worshipers',
 ): THREE.Mesh[] {
   if (!places.length) return [];
-  const { man, elder, praying, woman, child, distant, hooded, veiled, faint } = people(kit);
+  const modern = kit.era === 'bayis_shlishi';
+  const { man, chabad, brisk, flatHat, chazonIsh, yerushalmi, chassidish, spodik, datiLeumi, sefardi, modox, elder, praying, woman, child, distant, hooded, chassidishFar, yerushalmiFar, flatHatFar, veiled, faint } = people(kit);
+  const modernMen = [chabad, brisk, flatHat, datiLeumi, chassidish, chazonIsh, yerushalmi, spodik, sefardi, modox] as const;
   const bearer = style === 'lambs' ? kit.figure('lamb bearer', 'far', {
     ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN,
   }, { right: [-0.24, 2.32, 0.42], left: [0.24, 2.32, 0.42] }, drawCarriedLamb) : null;
-  const flock = bearer && kit.shape('distant lamb bearer', () => {
+  const flock = bearer && kit.shape(`distant lamb bearer${modern ? ':modern' : ''}`, () => {
     const lamb = model((m) => {
       m.alive = 1;
       m.take(FLEECE);
@@ -2482,14 +3053,32 @@ function multitude(
     const small = style === 'families' && i % 7 === 3;
     const mother = style === 'women' || (style === 'families' && i % 3 === 1);
     const spot: Spot = {
-      at, color: dyeOf(i), turn: heading(focus[0] - at[0], focus[2] - at[2]) + Math.sin(i * 2.7) * 0.13,
+      at, color: mother ? womanDyeOf(i) : dyeOf(i), turn: heading(focus[0] - at[0], focus[2] - at[2]) + Math.sin(i * 2.7) * 0.13,
       size: small ? 0.56 + (i * 0.31) % 0.18 : (mother ? 0.9 : 0.95) + (i * 0.37) % 0.1,
     };
     if (i < full) {
-      const shape = bearer ?? (small ? child : mother ? woman : i % 5 === 2 ? elder : i % 4 ? man : praying);
+      const shape = bearer ?? (small
+        ? child
+        : mother
+          ? woman
+          : i % 6 === 2
+            ? elder
+            : i % 6 === 0
+              ? praying
+              : modern
+                ? modernMen[i % modernMen.length]!
+                : man);
       front.push({ ...spot, shape });
     } else {
-      const shape = flock ?? (small ? distant : mother ? veiled : distance > 45 ** 2 ? faint : i % 3 ? distant : hooded);
+      const shape = flock ?? (small
+        ? (modern ? hooded : distant)
+        : mother
+          ? veiled
+          : distance > 45 ** 2
+            ? faint
+            : modern
+              ? (i % 7 === 1 ? hooded : i % 7 === 2 ? chassidishFar : i % 7 === 3 ? yerushalmiFar : i % 7 === 4 ? flatHatFar : distant)
+              : (i % 3 ? distant : hooded));
       let group = groups.get(shape);
       if (!group) groups.set(shape, group = []);
       group.push(spot);
@@ -2565,15 +3154,17 @@ function bowingMultitude(kit: Kit, era: TempleEraId, dedication: boolean): THREE
   }
   // At this distance four sides of a folded cloak, the headcloth and two extended
   // sleeves are enough. Keep the detailed prostration beside the steps of the Ulam.
-  const bowing = kit.shape('bowing in the distance', () => model((m) => {
+  const modernBowing = era === 'bayis_shlishi';
+  const bowing = kit.shape(`bowing in the distance${modernBowing ? ':modern' : ''}`, () => model((m) => {
     m.take('dye');
     m.loft([
       { y: 0.1, z: -1.55, w: 0.3, d: 0.1, pitch: EAST }, { y: 0.25, z: 0, w: 0.42, d: 0.25, pitch: EAST },
       { y: 0.2, z: 0.82, w: 0.39, d: 0.19, pitch: EAST },
     ], 4);
     for (const side of [-1, 1]) m.limb([v3(side * 0.34, 0.15, 0.65), v3(side * 0.28, 0.06, 1.95)], [0.13, 0.065], 3, WHITE);
-    m.take(LINEN);
-    m.ball(v3(0, 0.21, 1.12), v3(0.2, 0.2, 0.26), LINEN, 4, 2);
+    const headCol = modernBowing ? HAT_DARK : LINEN;
+    m.take(headCol);
+    m.ball(v3(0, 0.21, 1.12), v3(0.2, 0.2, 0.26), headCol, 4, 2);
   }));
   const meshes = [kit.many('people who bow', tent ? courtSource(era) : 'azarah', bowing, spots, { shadow: false })];
   if (!tent) {
@@ -4006,7 +4597,7 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const shape = nasi || n % 6 === 2 ? speaking : n % 3 === 1 ? listening : sitting;
         const seatSpot: Spot = {
           at: [x + Math.cos(a) * at, y + seat - 1.1 + (nasi ? 0.15 : 0), z + Math.sin(a) * at],
-          turn: heading(-Math.cos(a), -Math.sin(a)) + 0.16 * Math.sin(n * 2.7), color: nasi ? LINEN : dyeOf(n), size: 0.97 + ((n * 0.37) % 1) * 0.06,
+          turn: heading(-Math.cos(a), -Math.sin(a)) + 0.16 * Math.sin(n * 2.7), color: nasi ? (era === 'bayis_shlishi' ? linear(0x16171e) : LINEN) : dyeOf(n), size: 0.97 + ((n * 0.37) % 1) * 0.06,
         };
         if (!row) parts.push({ shape, ...seatSpot });
         else {
@@ -5451,8 +6042,8 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
     const [jx, jz] = [x - 4.7, z - 0.1];
     const beside = (d: number, out: number): Vec3 => [jx + Math.cos(face) * d + Math.sin(face) * out, y, jz - Math.sin(face) * d + Math.cos(face) * out];
     const parts: Part[] = [
-      { shape: bench, at: [jx, y, jz], turn: face }, { shape: asking, at: beside(0, 0), turn: face, color: linear(0x3d5673) },
-      { shape: sitting, at: beside(-1.95, 0), turn: face - 0.1, color: linear(0x7a4038) }, { shape: sitting, at: beside(1.95, 0), turn: face + 0.1, color: linear(0x6d7050) },
+      { shape: bench, at: [jx, y, jz], turn: face }, { shape: asking, at: beside(0, 0), turn: face, color: era === 'bayis_shlishi' ? linear(0x17181f) : linear(0x3d5673) },
+      { shape: sitting, at: beside(-1.95, 0), turn: face - 0.1, color: era === 'bayis_shlishi' ? linear(0x1c263d) : linear(0x7a4038) }, { shape: sitting, at: beside(1.95, 0), turn: face + 0.1, color: era === 'bayis_shlishi' ? linear(0x282422) : linear(0x6d7050) },
       { shape: tablet, at: [x - 0.7, y, z - 4], turn: SOUTH + 0.06 },
       // The older one of the pair is asked first. The other waits where he cannot hear.
       { shape: telling, at: [x + 0.9, y, z + 0.9], turn: heading(-1, -0.12), color: dyeOf(0) },
@@ -5485,8 +6076,8 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
       m.box(0.2, 0.56, 0, 2.6, 0.24, 7.4, shade(stone, 1.08), 'y');
     }));
     const parts: Part[] = [
-      { shape: step, at: [x - 4.6, y, z - 0.6] }, { shape: head, at: [x - 4.1, y + 0.68, z - 0.2], turn: EAST, color: LINEN },
-      { shape: judge, at: [x - 5.1, y + 0.68, z - 2.7], turn: EAST + 0.12, color: linear(0x7a4038) }, { shape: judge, at: [x - 5.9, y + 0.44, z + 1.5], turn: EAST - 0.12, color: linear(0x6d7050) },
+      { shape: step, at: [x - 4.6, y, z - 0.6] }, { shape: head, at: [x - 4.1, y + 0.68, z - 0.2], turn: EAST, color: era === 'bayis_shlishi' ? linear(0x16171e) : LINEN },
+      { shape: judge, at: [x - 5.1, y + 0.68, z - 2.7], turn: EAST + 0.12, color: era === 'bayis_shlishi' ? linear(0x1c263d) : linear(0x7a4038) }, { shape: judge, at: [x - 5.9, y + 0.44, z + 1.5], turn: EAST - 0.12, color: era === 'bayis_shlishi' ? linear(0x282422) : linear(0x6d7050) },
       // The two witnesses stand at the side.
       { shape: waiting, at: [x - 1.3, y, z - 4.4], turn: WEST + 0.5, color: dyeOf(0) }, { shape: waiting, at: [x - 0.4, y, z - 5.5], turn: WEST + 0.4, color: dyeOf(7) },
     ];
@@ -7347,6 +7938,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       if (air) kit.setAtmosphere(air);
     }
     const using = kit;
+    using.era = era;
     using.shots = getEventForEra(event, era).stages.map(({ cameraAmos }) => cameraAmos);
     const { made: pieces, holding } = using.hold(() => BUILDERS[event](using, era, FESTIVAL_SITES[era]));
     const root = new THREE.Group();

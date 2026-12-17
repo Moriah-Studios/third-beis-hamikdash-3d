@@ -101,7 +101,7 @@ export function at(parent: Group, p: Vec3, name = '') {
   return node;
 }
 
-function mesh(parent: Group, mat: Mat, geo: THREE.BufferGeometry, p: Vec3 = origin) {
+export function mesh(parent: Group, mat: Mat, geo: THREE.BufferGeometry, p: Vec3 = origin) {
   const part = new THREE.Mesh(geo, mat);
   part.position.set(...p);
   part.castShadow = !mat.transparent;
@@ -112,7 +112,7 @@ function mesh(parent: Group, mat: Mat, geo: THREE.BufferGeometry, p: Vec3 = orig
 
 // Work in amos until the assembly reaches the scene. Project textures at their
 // physical tile size, including the offset between adjoining masonry sections.
-function mapped(g: THREE.BufferGeometry, m: Mat, p: Vec3) {
+export function mapped(g: THREE.BufferGeometry, m: Mat, p: Vec3) {
   const tile = m.userData.tileMeters;
   if (!tile) return g;
   const out = applyBoxUV(g, [tile[0] / AMAH, tile[1] / AMAH], p);
@@ -125,7 +125,7 @@ export function box(parent: Group, mat: Mat, p: Vec3, size: Vec3, bevel = 0) {
   return mesh(parent, mat, mapped(geometry, mat, p), p);
 }
 
-function slab(parent: Group, mat: Mat, { x, y, z }: Bounds, bevel = 0) {
+export function slab(parent: Group, mat: Mat, { x, y, z }: Bounds, bevel = 0) {
   box(parent, mat, [mid(...x), mid(...y), mid(...z)], [x[1] - x[0], y[1] - y[0], z[1] - z[0]], bevel);
 }
 
@@ -230,7 +230,7 @@ export function turned(parent: Group, mat: Mat, p: Vec3, profile: Profile, segme
 
 /** Each library has one gold whose vertex colours hold the brown tone that stays in the hollows of chased work. */
 const chasedGolds = new WeakMap<MaterialLibrary, THREE.MeshStandardMaterial>();
-function chasedGold(m: MaterialLibrary): THREE.MeshStandardMaterial {
+export function chasedGold(m: MaterialLibrary): THREE.MeshStandardMaterial {
   let gold = chasedGolds.get(m);
   if (!gold) {
     gold = m.pureGold.clone();
@@ -246,7 +246,7 @@ function chasedGold(m: MaterialLibrary): THREE.MeshStandardMaterial {
 }
 
 /** Set the tone of every corner: 1 is bright gold, and 0 is the bottom of a hollow. */
-function tone(g: THREE.BufferGeometry, light: (i: number) => number) {
+export function tone(g: THREE.BufferGeometry, light: (i: number) => number) {
   const count = g.getAttribute('position').count;
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) colors.set([0.36, 0.17, 0.05].map((dark) => dark + (1 - dark) * light(i)), i * 3);
@@ -258,7 +258,7 @@ function tone(g: THREE.BufferGeometry, light: (i: number) => number) {
  * A turned body in chased gold. A point that stands twice in the profile makes a sharp edge there.
  * `press` gives each point its place after the punches, from its angle to +Z, its radius and its height.
  */
-function chased(
+export function chased(
   profile: Profile,
   segments: number,
   press?: (angle: number, r: number, y: number) => readonly [r: number, y: number],
@@ -290,7 +290,7 @@ function chased(
   return tone(g, (i) => profile[i % n]![2] ?? 1);
 }
 
-function around(parent: Group, count: number, make: (node: Group, i: number) => void) {
+export function around(parent: Group, count: number, make: (node: Group, i: number) => void) {
   for (let i = 0; i < count; i++) {
     const node = at(parent, origin);
     node.rotation.y = (tau * i) / count;
@@ -551,13 +551,13 @@ export function panels(g: Group, gold: Mat, w: number, h: number, d: number) {
   }
 }
 
-function poles(g: Group, gold: Mat, x: number, y: number, z: number, length: number, radius: number, offset = 0) {
+export function poles(g: Group, gold: Mat, x: number, y: number, z: number, length: number, radius: number, offset = 0) {
   poleRings(g, gold, x, y, z, radius);
   poleRods(g, gold, y, z, length, radius, offset);
 }
 
 /** The four rings fixed to the vessel, `x` from its middle on either side. */
-function poleRings(g: Group, gold: Mat, x: number, y: number, z: number, radius: number) {
+export function poleRings(g: Group, gold: Mat, x: number, y: number, z: number, radius: number) {
   for (const s of sides) {
     for (const end of sides) {
       ring(g, gold, [end * x, y, s * z], radius * 1.48, radius * 0.39, 'x');
@@ -567,7 +567,7 @@ function poleRings(g: Group, gold: Mat, x: number, y: number, z: number, radius:
 }
 
 /** The two poles that run through the rings, with the caps on their ends. */
-function poleRods(g: Group, gold: Mat, y: number, z: number, length: number, radius: number, offset = 0) {
+export function poleRods(g: Group, gold: Mat, y: number, z: number, length: number, radius: number, offset = 0) {
   for (const s of sides) {
     rod(g, gold, [offset - length / 2, y, s * z], [offset + length / 2, y, s * z], radius, radius, 24);
     for (const end of sides) ring(g, gold, [offset + end * (length / 2 - radius), y, s * z], radius, radius * 0.22, 'x');
@@ -673,7 +673,7 @@ function getHammeredDentMap(): THREE.DataTexture {
  * uneven burnish are sampled triplanarly from a pre-baked seamless Voronoi
  * DataTexture so close-up shading is ~10x faster with no seams or tiles.
  */
-function beatenGold(source: THREE.MeshStandardMaterial, mark: number): THREE.MeshStandardMaterial {
+export function beatenGold(source: THREE.MeshStandardMaterial, mark: number): THREE.MeshStandardMaterial {
   const dentMap = getHammeredDentMap();
   const gold = new THREE.MeshStandardMaterial({
     name: 'Beaten gold', color: 0xf3bd4c, metalness: 0.96, roughness: 0.27, vertexColors: true,
@@ -1077,7 +1077,7 @@ function footParts(s: number): THREE.BufferGeometry[] {
 }
 
 // Both pairs use the same carved figure in unit height, facing local +Z. Builds both `close` and `room` in a single pass.
-function figurePair(gClose: Group, gRoom: Group, gold: Mat, height: number, yaw: number, bow: number, seed: number) {
+export function figurePair(gClose: Group, gRoom: Group, gold: Mat, height: number, yaw: number, bow: number, seed: number) {
   const rand = seededRandom(seed);
   const rootClose = at(gClose, origin);
   const rootRoom = at(gRoom, origin);
@@ -1277,7 +1277,7 @@ function featherPair(
  * A wing, spread along `bone` from the shoulder to the last joint. Builds both `close` and `room` in one pass.
  * Keeps all 27 primary flight feathers crisp while trimming ~25% of redundant inner coverts with wider overlap.
  */
-function wingPair(gClose: Group, gRoom: Group, gold: Mat, bone: Vec3[], edge: Vec3[], front: THREE.Vector3, thick: number, seed: number) {
+export function wingPair(gClose: Group, gRoom: Group, gold: Mat, bone: Vec3[], edge: Vec3[], front: THREE.Vector3, thick: number, seed: number) {
   const rand = seededRandom(seed);
   const spline = (p: Vec3[]) => new THREE.CatmullRomCurve3(p.map(vec), false, 'centripetal');
   const [arm, rim] = [spline(bone), spline(edge)];
@@ -1469,7 +1469,7 @@ function ark(w: Workshop) {
 }
 
 /** A coal pan. `edge` is the bevel of its sheets, which the many on the shelves do without. */
-function scoop(g: Group, gold: Mat, length: number, width: number, edge = 0.006) {
+export function scoop(g: Group, gold: Mat, length: number, width: number, edge = 0.006) {
   const l = length * 0.44;
   box(g, gold, [0, 0.012, (l - length) / 2], [width, 0.024, l], edge && 0.009);
   for (const s of sides) box(g, gold, [s * (width / 2 - 0.008), 0.044, (l - length) / 2], [0.016, 0.088, l], edge);
@@ -1489,7 +1489,7 @@ function gobletWall(t: number): [number, number] {
  * below, as in the drawing of the Rambam that the straight branches follow. Six almonds stand out of the wall
  * (meshukadim, Shemos 25:33).
  */
-function gobletGeometry() {
+export function gobletGeometry() {
   const wall = [0, 0.33, 0.67, 1].map((t) => [...gobletWall(t), 0.42] as const);
   const cup = chased(
     [
@@ -1541,7 +1541,7 @@ function gobletGeometry() {
 }
 
 /** A knop (kaftor): a smooth egg between two collars, like the apples of Crete (Menachos 28b). */
-function knopGeometry() {
+export function knopGeometry() {
   const half = [
     [0.034, 0.108, 0.5],
     [0.05, 0.104],
@@ -1556,7 +1556,7 @@ function knopGeometry() {
 }
 
 /** A flower (perach): a bowl whose lip is folded outwards (Beis HaBechirah 3:9), with the five petals of the almond. */
-function flowerGeometry() {
+export function flowerGeometry() {
   const petals = 5;
   return chased(
     [
@@ -1585,14 +1585,14 @@ function flowerGeometry() {
 }
 
 /** How a lamp is pinched into a spout towards +Z, where the wick lies. */
-function spout(angle: number, r: number, y: number): [number, number] {
+export function spout(angle: number, r: number, y: number): [number, number] {
   const share = ease(0.05, 0.125, y);
   const beak = bell(angle, 0.27) * share;
   return [r * (1 + 0.36 * beak - 0.07 * share * bell(Math.abs(angle) - 0.62, 0.26)), y + 0.01 * beak];
 }
 
 let sharedLampOil: THREE.MeshPhysicalMaterial | null = null;
-function lampOilMaterial(): THREE.MeshPhysicalMaterial {
+export function lampOilMaterial(): THREE.MeshPhysicalMaterial {
   if (!sharedLampOil) {
     sharedLampOil = new THREE.MeshPhysicalMaterial({
       name: 'Olive oil',
@@ -1611,7 +1611,7 @@ function lampOilMaterial(): THREE.MeshPhysicalMaterial {
 }
 
 let sharedLampLinen: THREE.MeshStandardMaterial | null = null;
-function lampLinenMaterial(): THREE.MeshStandardMaterial {
+export function lampLinenMaterial(): THREE.MeshStandardMaterial {
   if (!sharedLampLinen) {
     sharedLampLinen = new THREE.MeshStandardMaterial({
       name: 'Linen wick',
@@ -1940,7 +1940,7 @@ function menorahSteps({ m, section }: Workshop) {
   );
 }
 
-function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, drain = false) {
+export function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, drain = false) {
   const g = at(parent, item.position);
   const [w, h, d] = item.size;
   const top = drain ? h - 0.045 : h;
@@ -1988,7 +1988,7 @@ function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, drain =
 
 // The broad browning is vertex colour. Add fine blisters and darker pits in
 // a repeatable tile so that the cut edges hold up in the close pass.
-function crustMaterial() {
+export function crustMaterial() {
   const n = 128;
   const rng = seededRandom(467);
   const data = new Uint8Array(n * n * 4);
@@ -2018,7 +2018,7 @@ function crustMaterial() {
 }
 
 /** Soften the facets of an extruded shape that meet at less than `crease` radians. */
-function softened(g: THREE.BufferGeometry, crease: number) {
+export function softened(g: THREE.BufferGeometry, crease: number) {
   const creased = toCreasedNormals(g, crease);
   if (creased !== g) g.dispose();
   const merged = mergeVertices(creased, 1e-5);
@@ -2030,7 +2030,7 @@ function softened(g: THREE.BufferGeometry, crease: number) {
  * One loaf, with the dough folded up at both ends like an open box (Menachos 94b). `seed` gives each its own
  * blisters. The crust is golden brown, deepest along the rims and below, and the inside stays pale.
  */
-function loafGeometry([width, height, depth]: Vec3, seed: number) {
+export function loafGeometry([width, height, depth]: Vec3, seed: number) {
   const round = 0.018;
   const [b, top] = [depth / 2 - round, height - 2 * round];
   const [wall, floor, outer, inner] = [0.044, 0.044, 0.1, 0.07];
@@ -2393,9 +2393,9 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
 }
 
 /** Height of the ash heap, 1 at the top, at `k` of its radius. Poured ash keeps an even slope and spreads at the foot. */
-const heapProfile = (k: number) => Math.max(0, 1 - Math.min(1, k)) ** 1.35 * (1 - 0.18 * Math.exp(-k * k * 40));
+export const heapProfile = (k: number) => Math.max(0, 1 - Math.min(1, k)) ** 1.35 * (1 - 0.18 * Math.exp(-k * k * 40));
 
-function ashHeapGeometry(radius: number, height: number, seed: number): THREE.BufferGeometry {
+export function ashHeapGeometry(radius: number, height: number, seed: number): THREE.BufferGeometry {
   const [rings, around] = [20, 48];
   const g = new THREE.PlaneGeometry(1, 1, around, rings);
   const p = g.getAttribute('position');
