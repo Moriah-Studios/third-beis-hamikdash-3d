@@ -44,6 +44,14 @@ const side = HAR_HABAYIS.size
 // Keep the two messages together so that adding a control requires both languages.
 // Numeric replacement slots can be interpolated without introducing Latin text.
 const messages: Record<string, readonly [string, string]> = {
+  thisWeek: ['This Week: {0}', 'השבוע: {0}'],
+  guidedTour: ['Guided Tour (Read-Aloud)', 'סיור מודרך בהקראה'],
+  classroomMode: ['Classroom / Shiur Mode', 'מצב כיתה ושיעור'],
+  printSheet: ['Print Source Sheet', 'הדפסת מראי מקומות'],
+  kedushahZones: ['Kedushah Zones', 'תחומי הקדושה'],
+  learningPassport: ['Learning Passport & Offline', 'דרכון לימוד ושימוש ללא רשת'],
+  shiurBuilder: ['3D Shiur & Quiz Builder', 'בניית שיעור וחידון בתלת־ממד'],
+  studyFailed: ['Could not load this activity. Please try again.', 'טעינת הפעילות נכשלה. נסו שוב.'],
   tabEras: ['6 Eras', 'שש תקופות'],
   todayTitle: ['Today’s Mount Overlay', 'הר הבית היום'],
   todayOff: ['Off', 'כבוי'],
@@ -157,6 +165,12 @@ const messages: Record<string, readonly [string, string]> = {
   loadingKohanim: ['The Kohanim take their places…', 'הכהנים נעמדים במקומותיהם…'],
   loadingLight: ['Kindling the morning light…', 'מאירים את אור השחר…'],
   loadingFailed: ['The view could not load', 'טעינת התצוגה נכשלה'],
+  updateReady: ['New version ready — tap to refresh', 'גרסה חדשה מוכנה — לחצו לרענון'],
+  refreshNow: ['Refresh', 'רענון'],
+  rendererLabel: ['Renderer', 'מנוע תצוגה'],
+  rendererWebgl: ['WebGL (Standard)', 'תצוגה רגילה'],
+  rendererWebgpu: ['WebGPU (Beta)', 'מנוע גרפי מתקדם (בטא)'],
+  rendererWebgpuUnsupported: ['WebGPU is not supported in this browser', 'מנוע גרפי מתקדם אינו נתמך בדפדפן זה'],
   shittosTitle: ['Compare Shittos', 'השוואת שיטות'],
   shittosHint: ['Compare interpretations in the model', 'השוואת פירושים בדגם'],
   presets: ['Presets', 'שיטות להשוואה'], custom: ['Custom', 'בחירה אישית'],

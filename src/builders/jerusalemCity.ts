@@ -33,6 +33,7 @@ import {
   type QualityPreset,
 } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
+import { clearExternalTileFailure, detectFilteredOrOfflineNetwork, recordExternalTileFailure } from '../engine/offlineCache';
 import { seededRandom } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV, type MaterialLibrary } from '../materials/textures';
 
@@ -49,6 +50,7 @@ export interface JerusalemCityController {
   readonly pickable: THREE.Group;
   /** Non-null promise resolving when the lazy Modern-Day real aerial scene finishes loading. */
   readonly ready: Promise<void> | null;
+  refreshNetwork(): void;
   setEra(era: TempleEraId): void;
   setExistingPlatform(on: boolean): void;
   setPresentOnly(presentOnly: boolean): void;
@@ -1685,7 +1687,9 @@ export function buildJerusalemCity(
   let modernLoadPromise: Promise<void> | null = null;
   let modernLoaded = false;
 
-  const isModernAerialActive = (): boolean => (era === 'bayis_shlishi' && existingPlatformOn) || presentOnly;
+  const isModernAerialActive = (): boolean =>
+    ((era === 'bayis_shlishi' && existingPlatformOn) || presentOnly)
+    && !detectFilteredOrOfflineNetwork().shouldUseProceduralFallback;
 
   const ensureModernLoaded = (): void => {
     if (disposed || modernLoadPromise) return;
@@ -1750,9 +1754,17 @@ export function buildJerusalemCity(
         for (const g of heroGeos) own(g);
 
         modernLoaded = true;
+        clearExternalTileFailure();
         opts.onModernReady?.(modernGroup);
         opts.onModernAerial?.(modernNearTex, modernWideTex, isModernAerialActive());
       } catch (err) {
+        if (disposed) return;
+        recordExternalTileFailure();
+        // A storage-restricted browser may not retain the failure flag. Avoid a
+        // recursive retry here, and let a later network or era change retry.
+        modernLoadPromise = null;
+        modernGroup.visible = false;
+        opts.onModernAerial?.(null, null, false);
         console.warn('Modern aerial Jerusalem failed to load:', err);
       }
     })();
@@ -2000,7 +2012,8 @@ export function buildJerusalemCity(
     if (ancientPilgrims) ancientPilgrims.visible = showAncientPilgrims;
 
     // Modern-Day Jerusalem in Bayis Shlishi (gated by existingPlatformOn)
-    const showModern = show && isShlishi && existingPlatformOn;
+    const aerialActive = isModernAerialActive();
+    const showModern = show && isShlishi && existingPlatformOn && aerialActive;
     modernGroup.visible = showModern;
     if (showModern && !modernPilgrims) {
       modernPilgrims = buildPilgrims(
@@ -2012,7 +2025,6 @@ export function buildJerusalemCity(
     }
     if (modernPilgrims) modernPilgrims.visible = showModern;
 
-    const aerialActive = isModernAerialActive();
     if (aerialActive) ensureModernLoaded();
     if (modernLoaded || !aerialActive) opts.onModernAerial?.(modernNearTex, modernWideTex, aerialActive);
 
@@ -2028,6 +2040,7 @@ export function buildJerusalemCity(
     get ready() {
       return modernLoadPromise;
     },
+    refreshNetwork: syncVisibility,
     setEra(next: TempleEraId) {
       era = next;
       syncVisibility();

@@ -15,6 +15,7 @@
  *
  * Every `he` string is 100% pure Hebrew (zero Latin letters).
  */
+import { recordPlaythroughCompleted } from '../data/progressStore';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { getLocalizedSource, type Lang } from '../data/i18n';
@@ -1150,6 +1151,7 @@ export function createPlaythroughOverlay(
       enterStep(stepIdx + 1, mode === 'story');
     } else {
       completed = true;
+      recordPlaythroughCompleted(spec.id, badges);
       stationOpen = true;
       applyCurrentScene(false);
       renderAll();

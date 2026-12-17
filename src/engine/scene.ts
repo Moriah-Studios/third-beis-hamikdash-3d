@@ -2168,10 +2168,27 @@ export class TempleEngine {
     let targetFormat: THREE.RenderTargetOptions | null = null;
     if (this.webgpu) {
       const gpuRenderer = this.webgpu.renderer;
-      gpuRenderer.onDeviceLost = (info) => {
+      const lost = (info: { reason: string | null; message: string }) => {
+        if (this.disposed || this.contextLost) return;
         this.contextLost = true;
-        console.warn('WebGPU device lost:', info.reason, info.message);
+        console.error('WebGPU device lost:', info.reason, info.message);
+        // A lost device cannot render again. Keep automated captures on the
+        // requested backend, but let viewers continue in the selected era.
+        if (isCapture()) return;
+        const url = new URL(window.location.href);
+        url.searchParams.set('renderer', 'webgl');
+        for (const item of this.animated) {
+          if (item.getEra) url.searchParams.set('era', item.getEra());
+        }
+        window.location.replace(url);
       };
+      gpuRenderer.onDeviceLost = lost;
+      // r187 suppresses "destroyed" even when the browser tore down the GPU
+      // process unexpectedly. Engine disposal is already guarded above.
+      const { device } = gpuRenderer.backend as { device?: GPUDevice };
+      void device?.lost.then((info) => {
+        if (info.reason === 'destroyed') lost(info);
+      });
       this.renderer = gpuRenderer as unknown as THREE.WebGLRenderer;
     } else {
       this.renderer = new THREE.WebGLRenderer({
@@ -2548,6 +2565,7 @@ export class TempleEngine {
     const light = part as THREE.PointLight;
     if (light.isPointLight && light.decay === ROOM_DECAY) {
       this.roomLights.set(light, { power: light.intensity, reach: light.distance });
+      light.addEventListener('dispose', () => this.roomLights.delete(light));
       this.lightRoom(light);
     }
     const { children } = part;

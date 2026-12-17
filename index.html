@@ -21,16 +21,19 @@
     <main id="app" aria-label="Three-dimensional view of the Beis HaMikdash"></main>
     <div id="ui"></div>
     <!-- Add the class "is-ready" to <body> to fade this out. -->
-    <div id="loader" role="status" aria-live="polite">
+    <div id="loader">
+      <div id="loader-lang" class="loader-lang"></div>
       <div class="loader-inner">
         <div class="loader-top">
           <p class="hebrew" lang="he" dir="rtl">בית המקדש השלישי</p>
           <h1>The Third Beis HaMikdash</h1>
-          <p class="status" id="loader-status">Doing a mitzvah…</p>
-          <div class="loader-progress" id="loader-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8"><i id="loader-progress-fill" style="width:8%"></i></div>
+          <p id="loader-depth" class="loader-depth"></p>
+          <p class="status" id="loader-status" role="status" aria-live="polite">Doing a mitzvah…</p>
+          <div class="loader-progress" id="loader-progress" role="progressbar" aria-labelledby="loader-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8"><i id="loader-progress-fill" style="width:8%"></i></div>
         </div>
-        <div id="loader-options" class="loader-options" hidden></div>
         <div id="loader-actions" class="loader-actions" hidden></div>
+        <div id="loader-options" class="loader-options" hidden></div>
+        <p id="loader-license" class="loader-license"></p>
       </div>
     </div>
     <script type="module" src="./src/main.ts"></script>

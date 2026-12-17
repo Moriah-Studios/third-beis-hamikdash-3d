@@ -1340,6 +1340,12 @@ export function kaporesCheruv(close: Group, room: Group, gold: Mat, i: number) {
   return heads;
 }
 
+export function setLechemShape(root: THREE.Object3D, shape: ShittahOptions['lechemShape']) {
+  root.traverse((part) => {
+    if (part.userData.lechemShape) part.visible = part.userData.lechemShape === shape;
+  });
+}
+
 /** The two inward faces turn in opposite directions to look east (+X). */
 export function setCheruvimFacing(root: THREE.Object3D, facing: ShittahOptions['cheruvimFacing']) {
   root.traverse((part) => {
@@ -1927,6 +1933,12 @@ function menorahSteps({ m, section }: Workshop) {
   }
   rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
   scoop(at(stairs, MENORAH.scoop.position), gold, 0.55, 0.22);
+  // Half-log oil measure and teni for the spent wicks, beside the kuz.
+  const measure = at(stairs, [-96.75, 9.6, 7.15]);
+  turned(measure, gold, origin, [[0, 0], [0.09, 0], [0.11, 0.17], [0.105, 0.19], [0.08, 0.19], [0.075, 0.035], [0, 0.035]], 20);
+  const teni = at(stairs, [-96.75, 9.6, 7.62]);
+  turned(teni, gold, origin, [[0, 0], [0.16, 0], [0.21, 0.23], [0.2, 0.25], [0.18, 0.25], [0.14, 0.035], [0, 0.035]], 20);
+  tube(teni, gold, [[-0.18, 0.2, 0], [-0.17, 0.38, 0], [0, 0.44, 0], [0.17, 0.38, 0], [0.18, 0.2, 0]], 0.015);
   // The jug of oil is set down on the second step. Tamid 3:9.
   const kuz = at(stairs, [-96.75, 9.6, 6.69]);
   turned(
@@ -2063,7 +2075,7 @@ export function softened(g: THREE.BufferGeometry, crease: number) {
  * One loaf, with the dough folded up at both ends like an open box (Menachos 94b). `seed` gives each its own
  * blisters. The crust is golden brown, deepest along the rims and below, and the inside stays pale.
  */
-export function loafGeometry([width, height, depth]: Vec3, seed: number) {
+export function loafGeometry([width, height, depth]: Vec3, seed: number, boat = false) {
   const round = 0.018;
   const [b, top] = [depth / 2 - round, height - 2 * round];
   const [wall, floor, outer, inner] = [0.044, 0.044, 0.1, 0.07];
@@ -2083,6 +2095,15 @@ export function loafGeometry([width, height, depth]: Vec3, seed: number) {
     bevelThickness: round,
     bevelSize: round,
   });
+  if (boat) {
+    const positions = loaf.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i), y = positions.getY(i);
+      const edge = Math.min(1, Math.abs(x) / b);
+      positions.setY(i, y + 0.16 * edge * edge);
+      positions.setZ(i, positions.getZ(i) * (1 - 0.38 * edge * edge));
+    }
+  }
   loaf.translate(0, round, round - width / 2).rotateY(Math.PI / 2);
   const pos = loaf.getAttribute('position');
   const uv = loaf.getAttribute('uv');
@@ -2184,8 +2205,12 @@ function showbread({ m, section }: Workshop) {
   }
   const bread = crustMaterial();
   const rng = seededRandom(183);
-  const loaves = section('Lechem HaPanim', 'shulchan');
-  for (const { position, size } of SHULCHAN.loaves) mesh(loaves, bread, loafGeometry(size, rng() * tau), position);
+  for (const shape of ['rambam_box', 'rashi_boat'] as const) {
+    const loaves = section('Lechem HaPanim', 'shulchan');
+    loaves.userData.lechemShape = shape;
+    loaves.visible = shape === 'rambam_box';
+    for (const { position, size } of SHULCHAN.loaves) mesh(loaves, bread, loafGeometry(size, rng() * tau, shape === 'rashi_boat'), position);
+  }
   // Frankincense: a heap of white tears of resin in each of the two bowls (Vayikra 24:7).
   const resin = new THREE.MeshStandardMaterial({ name: 'Frankincense', color: 0xfff6e4, roughness: 0.42, flatShading: true });
   const bowls = section('Bazichei Levonah', 'shulchan');
@@ -2870,21 +2895,7 @@ function serviceVessels({ m, section }: Workshop) {
       ],
       20,
     );
-    // A cradle supports the pointed base while the vessel is at rest.
-    turned(
-      cup,
-      silver,
-      origin,
-      [
-        [0.194, 0],
-        [0.216, 0],
-        [0.211, 0.022],
-        [0.142, 0.102],
-        [0.124, 0.102],
-        [0.194, 0],
-      ],
-      12,
-    );
+
   }
   // Five of the 93 service vessels rest on the silver table.
   const inService = section('Vessels in service', 'service_vessels_93');
@@ -2915,7 +2926,11 @@ function serviceVessels({ m, section }: Workshop) {
       spots.map(({ level, col }) => ((col + level) % 3 === 0 ? golden : pale)),
     );
   };
-  stored([[0, 0.92], [2, 0.81]], (one) => mizrak(one, silver, origin, 1));
+  stored([[0, 0.92], [2, 0.81]], (one) => {
+    mizrak(one, silver, origin, 1);
+    // Separate shelf support for the pointed vessel.
+    turned(one, silver, origin, [[0.194, 0], [0.216, 0], [0.211, 0.022], [0.142, 0.102], [0.124, 0.102], [0.194, 0]], 12);
+  });
   stored([[1, 1]], (one) => scoop(one, silver, 0.782, 0.361, 0));
   stored([[3, 1]], (one) =>
     turned(

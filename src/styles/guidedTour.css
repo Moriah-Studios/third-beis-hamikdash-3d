@@ -1,0 +1,222 @@
+/* Hands-free guided tours. Loaded with src/ui/guidedTourBar.ts. The colours and z-index tokens are in main.css. */
+
+.guided-tour-bar[hidden], .guided-tour-picker[hidden], .guided-tour-bar [hidden] { display: none !important; }
+
+/* The bar takes the place of the timeline and of the cards at the bottom. */
+body.guided-tour-active :is(.hud-timeline, .hud-help, .hud-stage, .hud-card, .hud-live, .hud-live-more, .hud-pad),
+body.keilim-studio-active .guided-tour-bar { display: none !important; }
+/* Beside a bar of this width the map only fits on a large screen. */
+@media (max-width: 1499px) {
+  body.guided-tour-active .temple-minimap { display: none !important; }
+}
+
+.guided-tour-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  /* Under the story bar (32), the studio (36), the drawer (42) and the dialogs (52). */
+  z-index: 31;
+  width: min(max(980px, 58vw), calc(100vw - 24px));
+  transform: translateX(-50%);
+  padding: 10px 16px 12px;
+  border: 1px solid rgba(212, 175, 55, 0.46);
+  border-radius: 8px;
+  background: rgba(12, 10, 15, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  color: var(--hud-ivory);
+  font-family: var(--font-ui);
+  pointer-events: auto;
+}
+
+.gt-top, .gt-meta, .gt-ends, .gt-controls, .gt-transport, .gt-options, .gt-pick-head, .gt-pick-foot {
+  display: flex;
+  align-items: center;
+}
+.gt-top, .gt-controls { justify-content: space-between; gap: 6px 14px; }
+.gt-meta { flex: 1; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-width: 0; }
+.gt-ends, .gt-options { flex: none; gap: 6px; }
+.gt-title {
+  margin: 0;
+  color: #fff6db;
+  font: 600 clamp(1.05rem, 0.85rem + 0.4vw, 1.4rem)/1.25 var(--font-display);
+}
+.gt-badge {
+  padding: 2px 9px;
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.16);
+  color: #f6d878;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.gt-cite { color: var(--hud-dim); font-size: 0.74rem; line-height: 1.35; }
+/* Two lines are always reserved, so the bar does not jump from caption to caption. Large enough for the back of a classroom. */
+.gt-caption {
+  min-height: 2.8em;
+  margin: 5px 0 6px;
+  color: #f8f1e2;
+  font-size: clamp(1rem, 0.8rem + 0.4vw, 1.4rem);
+  line-height: 1.4;
+}
+
+.guided-tour-bar button, .guided-tour-picker button {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--hud-ivory);
+  font-family: inherit;
+  cursor: pointer;
+}
+:is(.guided-tour-bar, .guided-tour-picker) button:hover:not(:disabled) { border-color: rgba(212, 175, 55, 0.7); }
+:is(.guided-tour-bar, .guided-tour-picker) button:focus-visible { outline: 2px solid var(--hud-gold); outline-offset: 2px; }
+.guided-tour-bar button:disabled { opacity: 0.38; cursor: default; }
+
+.gt-btn {
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.gt-link { color: #f6d878 !important; }
+.gt-read[aria-pressed='true'] { border-color: rgba(92, 225, 230, 0.5); color: #8eecef; }
+.gt-read.is-warn { border-color: rgba(230, 160, 92, 0.65); color: #ffd3a8; }
+.gt-rate { min-width: 58px; font-variant-numeric: tabular-nums; }
+
+.gt-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.guided-tour-bar .gt-play { width: 48px; height: 48px; border-color: var(--hud-gold); background: var(--hud-gold); color: #1a1408; }
+.gt-transport { gap: 8px; }
+.gt-dots { display: flex; margin-left: 4px; }
+/* The button is larger than its mark, for fingers. */
+.guided-tour-bar .gt-dot { width: 32px; height: 36px; padding: 0 3px; border: 0; background: none; }
+.gt-dot::after {
+  content: '';
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.gt-dot:hover::after { background: rgba(255, 255, 255, 0.4); }
+.gt-dot.is-past::after { background: rgba(224, 190, 90, 0.6); }
+.gt-dot[aria-current]::after {
+  height: 8px;
+  background: linear-gradient(var(--hud-gold), var(--hud-gold)) 0 0 / var(--gt-progress, 0%) 100% no-repeat, rgba(255, 255, 255, 0.34);
+  transition: background-size 400ms ease;
+}
+
+.gt-seg { display: inline-flex; }
+.gt-seg button { min-height: 32px; padding: 5px 11px; border-radius: 0; font-size: 0.78rem; line-height: 1.2; white-space: nowrap; }
+.gt-seg button:first-child { border-start-start-radius: 4px; border-end-start-radius: 4px; }
+.gt-seg button:last-child { border-inline-start: 0; border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.gt-seg button[aria-pressed='true'] { background: rgba(212, 175, 55, 0.28); color: #ffe9a8; font-weight: 600; }
+
+/* ---------------------------------------------------------------- picker */
+
+.guided-tour-picker {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 52);
+  display: grid;
+  place-items: safe center center;
+  overflow-y: auto;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(6, 5, 4, 0.66);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+.gt-dialog {
+  box-sizing: border-box;
+  width: min(860px, 100%);
+  padding: 18px 20px 16px;
+  border: 1px solid var(--hud-hair);
+  border-radius: 8px;
+  background: rgba(13, 11, 8, 0.97);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  color: var(--hud-ivory);
+  font-family: var(--font-ui);
+}
+.gt-pick-head { justify-content: space-between; gap: 12px; }
+.gt-pick-head h2 { margin: 0; color: #fff6db; font: 600 1.3rem/1.25 var(--font-display); }
+.gt-pick-lead { margin: 6px 0 14px; color: var(--hud-dim); font-size: 0.92rem; line-height: 1.45; }
+.gt-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.guided-tour-picker .gt-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 14px;
+  border-color: rgba(212, 175, 55, 0.36);
+  border-radius: 6px;
+  text-align: start;
+}
+.guided-tour-picker .gt-card:hover { background: rgba(212, 175, 55, 0.14); }
+.gt-card strong { color: #fff6db; font: 600 1.02rem/1.3 var(--font-display); }
+.gt-card span { color: rgba(244, 236, 220, 0.9); font-size: 0.86rem; line-height: 1.45; }
+.gt-card small { margin-top: auto; color: var(--hud-dim); font-size: 0.78rem; }
+.gt-card em { padding: 6px 14px; border-radius: 4px; background: var(--hud-gold); color: #1a1408; font-size: 0.84rem; font-style: normal; font-weight: 600; }
+.gt-pick-foot { flex-wrap: wrap; gap: 8px 12px; margin-top: 14px; color: var(--hud-dim); font-size: 0.8rem; line-height: 1.4; }
+
+/* ---------------------------------------------------------------- Hebrew, touch and small screens */
+
+/* The Hebrew face is smaller on the line than the Latin one. */
+:is(.guided-tour-bar, .guided-tour-picker):lang(he) :is(.gt-btn, .gt-seg button, .gt-badge, .gt-cite) { font-size: 0.88rem; }
+
+@media (pointer: coarse) {
+  .gt-btn, .gt-seg button { min-height: 44px; }
+  .gt-icon { width: 44px; height: 44px; }
+  .guided-tour-bar .gt-dot { height: 44px; }
+}
+
+@media (max-width: 820px) {
+  .guided-tour-bar {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    width: calc(100vw - 16px);
+    max-height: 56dvh;
+    overflow-y: auto;
+    padding: 8px 10px 10px;
+  }
+  .gt-top { flex-wrap: wrap; }
+  .gt-meta { flex-basis: 100%; }
+  .gt-ends, .gt-options { flex: 0 1 auto; flex-wrap: wrap; gap: 5px; }
+  .gt-controls { flex-wrap: wrap; justify-content: center; }
+  .gt-options { justify-content: center; }
+  .gt-btn, .gt-seg button { padding-inline: 9px; }
+  .guided-tour-bar .gt-dot { flex: 0 1 26px; width: auto; min-width: 16px; }
+  .gt-dots { flex: 0 1 auto; min-width: 0; }
+  .gt-cards { grid-template-columns: 1fr; gap: 9px; }
+  .gt-dialog { padding: 14px; }
+}
+
+/* A phone on its side: one row of controls, and the scene stays open above it. */
+@media (max-height: 500px) {
+  .guided-tour-bar { max-height: 62dvh; overflow-y: auto; padding-block: 6px 8px; }
+  .gt-title { font-size: 1rem; }
+  .gt-caption { min-height: 0; font-size: 0.95rem; line-height: 1.35; }
+  .gt-controls, .gt-top { flex-wrap: nowrap; }
+  .gt-cite { display: none; }
+  .gt-meta { flex-basis: auto; }
+  .guided-tour-picker { place-items: start center; }
+}
+
+@media (max-width: 360px) {
+  .gt-btn, .gt-seg button { padding-inline: 7px; font-size: 0.72rem; }
+  .gt-transport { gap: 5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-dot[aria-current]::after { transition: none; }
+}

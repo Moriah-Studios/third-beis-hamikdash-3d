@@ -2449,7 +2449,7 @@ export interface AvodahAnchors {
    * The middle of the Kevesh at its foot and at its head. They go up `lane` amos to the east of it, and come down as far to the west.
    * `rim`: points between the foot and the head where the stone does not rise evenly.
    */
-  readonly ramp: { readonly start: Amos; readonly end: Amos; readonly lane: number; readonly rim: readonly Amos[] };
+  readonly ramp: { readonly start: Amos; readonly end: Amos; readonly lane: number; readonly rim: readonly Amos[]; readonly east?: boolean };
   /** The great Ma'arachah, where one stands to lay wood on it, and where those with the shovels draw the ashes together. */
   readonly fire: { readonly center: Amos; readonly stand: Amos; readonly shovels: AvodahAnchor };
   /** North of the altar: the place of the morning Tamid, and that of the afternoon. */
@@ -2487,10 +2487,11 @@ const towards = (from: Amos, to: Amos): number => Math.atan2(to[0] - from[0], to
 const EAST = Math.PI / 2;
 
 /** The places of one era, from the same tables that the cameras and the vessels of `sequences.ts` use. */
-export function avodahAnchorsFor(era: TempleEraId): AvodahAnchors {
+export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAnchors {
   const tent = era === 'mishkan' || era === 'shiloh';
   const third = era === 'bayis_shlishi';
   const rishon = era === 'bayis_rishon';
+  const eastRamp = third && eastKevesh;
   const at = (place: RitePlace): AvodahAnchor => getEraRitePlaceAmos(place, era);
   const [altarX, , altarZ] = tent ? ERA_LAYOUT.mishkan.altar : ERA_LAYOUT[era].altar;
   const floorY = at('signals').pos[1];
@@ -2519,11 +2520,19 @@ export function avodahAnchorsFor(era: TempleEraId): AvodahAnchors {
   return {
     tent, third, floorY,
     altar: { center: [altarX, floorY, altarZ], topY, half },
-    ramp: {
-      start: [altarX, floorY, altarZ + head + length], end: [altarX, tent ? 3 : rishon ? 10.06 : topY, altarZ + head], lane,
-      // The altar of Shlomo has a raised rim of bronze, over which they step.
-      rim: rishon ? [[altarX, 9.92, altarZ + 10.36], [altarX, 10.13, altarZ + 10.28]] : [],
-    },
+    ramp: eastRamp
+      ? {
+          start: [altarX + head + length, floorY, altarZ],
+          end: [altarX + head, topY, altarZ],
+          lane: 3.8,
+          rim: [],
+          east: true,
+        }
+      : {
+          start: [altarX, floorY, altarZ + head + length], end: [altarX, tent ? 3 : rishon ? 10.06 : topY, altarZ + head], lane,
+          // The altar of Shlomo has a raised rim of bronze, over which they step.
+          rim: rishon ? [[altarX, 9.92, altarZ + 10.36], [altarX, 10.13, altarZ + 10.28]] : [],
+        },
     // In the Third House they stand at the Tapuach, the heap of ashes in the middle of the altar. Tamid 2:2.
     fire: { center: top(fire), stand: top(stand), shovels: { pos: top(shovels), yaw: towards(shovels, third ? [0, 0, 0] : fire) } },
     azarahNorth: at('lamb'), azarahNorthLate: at('lambLate'),
@@ -2533,7 +2542,7 @@ export function avodahAnchorsFor(era: TempleEraId): AvodahAnchors {
     // The hearth in Beis HaMoked of Bayis Sheni is the great one of the model.
     watch: at('watch'), firePit: { ...at('hearth'), reach: era === 'bayis_sheni' ? 3.5 : 1.85 },
     // A Kohen of the night watch stands in the Third House between the heap and the foot of the ramp.
-    ashes: { ...at('ashes'), round: third ? 2 : 0 },
+    ashes: eastRamp ? { pos: [29.5, floorY, -7.2], yaw: Math.PI, round: 0 } : { ...at('ashes'), round: third ? 2 : 0 },
     laver: { place, spouts },
     // The stream of the Third House runs down between the first two and the others. In the court of the tent there is room for Aharon and his sons alone.
     ulamSteps: { ...at('blessing'), row: tent ? [-3.2, -1.6, 0, 1.6, 3.2] : [-8, -5.4, -0.6, 2, 4.6, 7.2] },
@@ -2565,23 +2574,31 @@ const standing = (place: AvodahAnchor, a: number, c: number, turn = 0): { positi
 /** In the Mishkan and in Shiloh the pans and the bowls of the altar were of bronze. Shmos 27:3, 38:3. */
 const ofTheAltar = ({ tent }: Pick<AvodahAnchors, 'tent'>): Pick<LivingActorSpec, 'metal'> => (tent ? { metal: 'corinthianBronze' } : {});
 
-/** The slope of the ramp from its foot to its head, `x` amos to the east of its middle. */
-const slope = ({ start, end, rim }: AvodahAnchors['ramp'], x: number): LivingWaypoint[] =>
-  [start, ...rim, end].map(([ax, y, z]) => point([ax + x, y, z]));
+/** The slope of the ramp from its foot to its head, `offset` amos to the right of its middle as one climbs. */
+const slope = ({ start, end, rim, east }: AvodahAnchors['ramp'], offset: number): LivingWaypoint[] =>
+  [start, ...rim, end].map(([ax, y, z]) => point(east ? [ax, y, z - offset] : [ax + offset, y, z]));
 
-/** Up on the east side of the ramp with a load, to the fire, and down on the west side. Zevachim 6:3. */
+/** Up on the right side of the ramp with a load, to the fire, and down on the left side. Zevachim 6:3. */
 function climbers({ ramp, fire, tent }: AvodahAnchors, props: readonly LivingProp[], seed: number, source = 'avodah_mizbeach'): LivingActorSpec[] {
-  const { start: [x, y, z], end: [, , headZ], lane } = ramp;
+  const { start: [x, y, z], end: [headX, , headZ], lane, east } = ramp;
   const topY = fire.stand[1];
   // He turns on the flat stone, at both ends of the slope.
-  const below = z + 1.7;
-  const above = Math.max(fire.stand[2], headZ - 1.1);
-  const path: LivingWaypoint[] = [
-    // The ramp of the tent is narrow, and there he needs no more than one corner.
-    ...(tent ? [point([x + lane, y, below], 3)] : [point([x, y, below], 3), point([x + lane, y, below])]), ...slope(ramp, lane), point([x + lane, topY, above]),
-    point(fire.stand, 4.6, towards(fire.stand, fire.center)),
-    point([x - lane, topY, above]), ...slope(ramp, -lane).reverse(), point([x - lane, y, below]),
-  ];
+  const path: LivingWaypoint[] = east
+    ? [
+        point([x + 1.7, y, z], 3), point([x + 1.7, y, z - lane]), ...slope(ramp, lane), point([headX - 1.1, topY, z - lane]),
+        point(fire.stand, 4.6, towards(fire.stand, fire.center)),
+        point([headX - 1.1, topY, z + lane]), ...slope(ramp, -lane).reverse(), point([x + 1.7, y, z + lane]),
+      ]
+    : (() => {
+        const below = z + 1.7;
+        const above = Math.max(fire.stand[2], headZ - 1.1);
+        return [
+          // The ramp of the tent is narrow, and there he needs no more than one corner.
+          ...(tent ? [point([x + lane, y, below], 3)] : [point([x, y, below], 3), point([x + lane, y, below])]), ...slope(ramp, lane), point([x + lane, topY, above]),
+          point(fire.stand, 4.6, towards(fire.stand, fire.center)),
+          point([x - lane, topY, above]), ...slope(ramp, -lane).reverse(), point([x - lane, y, below]),
+        ];
+      })();
   const { period } = new Round(path, true, 0.85);
   return props.map((prop, i) => ({ role: 'kohen', action: 'carry_ramp', prop, path, closed: true, speed: 0.85, phase: (period * (i + 0.45)) / props.length, seed: seed + i, empty: prop === 'mizrak', source }));
 }
@@ -2655,30 +2672,46 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
   // Tamid 1:4: no man goes in with him, and he has no lamp. When his brothers see that he has come down they run, and go up with shovels and forks. Tamid 2:1.
   daily_terumas_hadeshen: (a) => {
     const { ashes, ramp, fire, laver, tent } = a;
-    const { start: [x, y, z], end: [, , headZ], lane } = ramp;
+    const { start: [x, y, z], end: [headX, , headZ], lane, east } = ramp;
     const topY = fire.stand[1];
     const heap = beside(ashes, -1.75, 0);
     const above = Math.max(fire.stand[2], headZ - 1.1);
+    const aboveX = headX - 1.1;
     /** `stay`: seconds from when he comes down to the heap until he goes up again. */
-    const his = (stay: number): LivingWaypoint[] => [
-      point(heap, stay, towards(heap, ashes.pos)), ...(ashes.round ? [point([heap[0] + ashes.round, y, heap[2] + 3])] : []),
-      point([heap[0] + ashes.round, y, z + 1.7]), point([x + lane, y, z + 1.7]),
-      ...slope(ramp, lane), point([x + lane, topY, above]), point(fire.stand, 5.6, towards(fire.stand, fire.center)),
-    ];
+    const his = (stay: number): LivingWaypoint[] => east
+      ? [
+          point(heap, stay, towards(heap, ashes.pos)),
+          point([heap[0], y, -22.5]), point([x + 1.7, y, -22.5]), point([x + 1.7, y, z - lane]),
+          ...slope(ramp, lane), point([aboveX, topY, z - lane]), point(fire.stand, 5.6, towards(fire.stand, fire.center)),
+        ]
+      : [
+          point(heap, stay, towards(heap, ashes.pos)), ...(ashes.round ? [point([heap[0] + ashes.round, y, heap[2] + 3])] : []),
+          point([heap[0] + ashes.round, y, z + 1.7]), point([x + lane, y, z + 1.7]),
+          ...slope(ramp, lane), point([x + lane, topY, above]), point(fire.stand, 5.6, towards(fire.stand, fire.center)),
+        ];
     const [pace, run] = [1.15, 1.3];
     const him = (stay: number): LivingActorSpec => ({ role: 'kohen', action: 'scoop_ashes', path: his(stay), speed: pace, ...ofTheAltar(a), seed: 1, source: 'avodah_mizbeach' });
     const washing = washers(laver.spouts, 12);
     // In the court of the tent the whole ramp is in view, and Aharon has no others with him than his sons.
     if (tent) return [him(6.4), ...washing];
-    // Three go past the heap, up the ramp, and down by its west side. The first goes furthest along the fire, so that none has to pass another. Tamid 2:1-2.
+    // Three go past the heap, up the ramp, and down by its opposite side. The first goes furthest along the fire, so that none has to pass another. Tamid 2:1-2.
     const [near, far] = [ashes.pos[0] + 2.7 + ashes.round * 0.9, ashes.pos[0] + 9 + ashes.round * 0.5];
     const { pos: middle, yaw } = fire.shovels;
     const focus: Amos = [middle[0] + 5 * Math.sin(yaw), topY, middle[2] + 5 * Math.cos(yaw)];
     const west: Amos = [middle[0] - 2.4, topY, middle[2] + 0.1];
     const places = [{ pos: west, yaw: towards(west, focus), prop: 'magrefah' }, { pos: middle, yaw, prop: 'magrefah' }, { pos: fire.stand, yaw: towards(fire.stand, fire.center), prop: 'tzinora' }] as const;
     const WORK = 7;
-    /** From the place where he waits, north of the heap, until he is down from the ramp again. Then the way back. */
+    /** From the place where he waits, beyond the heap, until he is down from the ramp again. Then the way back. */
     const round = (i: number): readonly [LivingWaypoint[], LivingWaypoint[]] => {
+      if (east) {
+        const waitX = ashes.pos[0] - 8 - 1.6 * i;
+        const nearZ = -23.0;
+        const farZ = -27.5;
+        return [[
+          point([waitX, y, nearZ - 2]), point([waitX, y, nearZ]), point([x + 1.6, y, nearZ]), point([x + 1.6, y, z - lane]), ...slope(ramp, lane), point([aboveX, topY, z - lane]),
+          point(places[i]!.pos, WORK, places[i]!.yaw), point([aboveX, topY, z + lane]), ...slope(ramp, -lane).reverse(),
+        ], [point([x + 1.6, y, z + lane]), point([x + 3.2, y, z + 1]), point([x + 3.2, y, farZ]), point([waitX, y, farZ])]];
+      }
       const north = ashes.pos[2] - 12 - 1.6 * i;
       return [[
         point([near + 2, y, north]), point([near, y, north]), point([near, y, z + 1.6]), point([x + lane, y, z + 1.6]), ...slope(ramp, lane), point([x + lane, topY, above]),

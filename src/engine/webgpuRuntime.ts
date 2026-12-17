@@ -170,44 +170,80 @@ function createPostProcessing(
   };
 }
 
-function bakeEnvironment(pmrem: PMREMGenerator, sky: SkyUniformRefs, bridge: TslSceneBridge, size: number) {
+function copySkyUniforms(dst: SkyUniformRefs, src: SkyUniformRefs): void {
+  dst.uSunDirection.value.copy(src.uSunDirection.value);
+  dst.uSunRadiance.value.copy(src.uSunRadiance.value);
+  dst.uZenith.value.copy(src.uZenith.value);
+  dst.uMiddle.value.copy(src.uMiddle.value);
+  dst.uHorizonSun.value.copy(src.uHorizonSun.value);
+  dst.uHorizonAnti.value.copy(src.uHorizonAnti.value);
+  dst.uGlowDirection.value.copy(src.uGlowDirection.value);
+  dst.uGlow.value.copy(src.uGlow.value);
+  dst.uCloudLit.value.copy(src.uCloudLit.value);
+  dst.uCloudShade.value.copy(src.uCloudShade.value);
+  dst.uDisc.value.copy(src.uDisc.value);
+  dst.uClouds.value = src.uClouds.value;
+  dst.uStars.value = src.uStars.value;
+  dst.uMist.value.copy(src.uMist.value);
+  dst.uTime.value = src.uTime.value;
+}
+
+function createEnvironmentRig(sky: SkyUniformRefs, bridge: TslSceneBridge) {
+  const ownSky: SkyUniformRefs = {
+    uSunDirection: { value: sky.uSunDirection.value.clone() },
+    uSunRadiance: { value: sky.uSunRadiance.value.clone() },
+    uZenith: { value: sky.uZenith.value.clone() },
+    uMiddle: { value: sky.uMiddle.value.clone() },
+    uHorizonSun: { value: sky.uHorizonSun.value.clone() },
+    uHorizonAnti: { value: sky.uHorizonAnti.value.clone() },
+    uGlowDirection: { value: sky.uGlowDirection.value.clone() },
+    uGlow: { value: sky.uGlow.value.clone() },
+    uCloudLit: { value: sky.uCloudLit.value.clone() },
+    uCloudShade: { value: sky.uCloudShade.value.clone() },
+    uDisc: { value: sky.uDisc.value.clone() },
+    uClouds: { value: sky.uClouds.value },
+    uStars: { value: sky.uStars.value },
+    uMist: { value: sky.uMist.value.clone() },
+    uTime: { value: sky.uTime.value },
+  };
   const disposables: { dispose(): void }[] = [];
   const own = <T extends { dispose(): void }>(item: T): T => {
     disposables.push(item);
     return item;
   };
-  try {
-    const scene = new THREE.Scene();
-    const domeGeo = own(new THREE.SphereGeometry(400, 32, 20));
-    const domeMat = own(bridge.createSkyDomeMaterial(sky, false));
-    const dome = new THREE.Mesh(domeGeo, domeMat);
-    dome.renderOrder = 1000;
-    dome.frustumCulled = false;
-    scene.add(dome);
-    const stone = own(bridge.createEnvironmentStoneMaterial(sky));
-    const floorGeo = own(new THREE.CircleGeometry(380, 48));
-    const floor = new THREE.Mesh(floorGeo, stone);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -3;
-    scene.add(floor);
+  const scene = new THREE.Scene();
+  const domeGeo = own(new THREE.SphereGeometry(400, 32, 20));
+  const domeMat = own(bridge.createSkyDomeMaterial(ownSky, false));
+  const dome = new THREE.Mesh(domeGeo, domeMat);
+  dome.renderOrder = 1000;
+  dome.frustumCulled = false;
+  scene.add(dome);
+  const stone = own(bridge.createEnvironmentStoneMaterial(ownSky));
+  const floorGeo = own(new THREE.CircleGeometry(380, 48));
+  const floor = new THREE.Mesh(floorGeo, stone);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -3;
+  scene.add(floor);
 
-    // Match the open limestone court in scene.ts. All walls share one unit box.
-    const box = own(new THREE.BoxGeometry());
-    for (let i = 0; i < 10; i++) {
-      const angle = i * Math.PI / 5 + 0.2;
-      const height = i % 3 === 0 ? 17 : 10;
-      const wall = new THREE.Mesh(box, stone);
-      wall.scale.set(17, height, 2);
-      wall.position.set(Math.cos(angle) * 36, height / 2 - 3, Math.sin(angle) * 36);
-      wall.rotation.y = Math.PI / 2 - angle;
-      scene.add(wall);
-    }
-
-    bridge.syncFrame();
-    return pmrem.fromScene(scene, 0.015, 0.1, 1000, { size });
-  } finally {
-    for (const item of disposables) item.dispose();
+  // Match the open limestone court in scene.ts. All walls share one unit box.
+  const box = own(new THREE.BoxGeometry());
+  for (let i = 0; i < 10; i++) {
+    const angle = i * Math.PI / 5 + 0.2;
+    const height = i % 3 === 0 ? 17 : 10;
+    const wall = new THREE.Mesh(box, stone);
+    wall.scale.set(17, height, 2);
+    wall.position.set(Math.cos(angle) * 36, height / 2 - 3, Math.sin(angle) * 36);
+    wall.rotation.y = Math.PI / 2 - angle;
+    scene.add(wall);
   }
+
+  return {
+    scene,
+    sky: ownSky,
+    dispose() {
+      for (const item of disposables) item.dispose();
+    },
+  };
 }
 
 export async function initWebGpuRuntime(options: {
@@ -238,6 +274,7 @@ export async function initWebGpuRuntime(options: {
 
     const { info, limits } = adapter;
     const pmrem = new PMREMGenerator(renderer);
+    let envRig: ReturnType<typeof createEnvironmentRig> | null = null;
     return {
       ok: true,
       runtime: {
@@ -252,8 +289,15 @@ export async function initWebGpuRuntime(options: {
         },
         createTslBridge: createTslSceneBridge,
         createPostProcessing: (scene, camera, bounds) => createPostProcessing(renderer, scene, camera, bounds),
-        bakeEnvironment: (sky, bridge, size) => bakeEnvironment(pmrem, sky, bridge, size),
+        bakeEnvironment: (sky, bridge, size) => {
+          if (!envRig) envRig = createEnvironmentRig(sky, bridge);
+          else copySkyUniforms(envRig.sky, sky);
+          bridge.syncFrame();
+          return pmrem.fromScene(envRig.scene, 0.015, 0.1, 1000, { size });
+        },
         async dispose() {
+          envRig?.dispose();
+          envRig = null;
           pmrem.dispose();
           await renderer.dispose();
         },

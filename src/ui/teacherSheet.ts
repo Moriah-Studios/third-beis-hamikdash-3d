@@ -1,0 +1,51 @@
+import { AMAH } from '../data/dimensions'
+import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras'
+import { ensureHebrewSources, getLocalizedSource } from '../data/i18n'
+import { SOURCE_ENTRIES } from '../data/sources'
+import { SHITTAH_CONTROLS, type ShittahOptions } from '../data/shittos'
+
+export interface PrintableSheetOptions {
+  lang: 'en' | 'he'
+  era: TempleEraId
+  shittah: ShittahOptions
+  title?: string
+  sourceIds?: string[]
+  shareUrl?: string
+}
+
+const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
+
+/** Opens synchronously to preserve the browser's user-gesture popup permission. */
+export async function openPrintableSourceSheet(options: PrintableSheetOptions): Promise<void> {
+  const popup = window.open('', '_blank')
+  if (popup) popup.document.title = 'Preparing source sheet'
+  try {
+    await ensureHebrewSources()
+    const era = TEMPLE_ERA_MAP[options.era]
+    const ids = options.sourceIds ?? (options.era === 'bayis_shlishi' ? ['har_habayis', 'heichal', 'paroches', 'mizbeach_haolah', 'menorah'] : SOURCE_ENTRIES.filter(s => s.era === options.era).slice(0, 8).map(s => s.id))
+    const entries = ids.map(id => SOURCE_ENTRIES.find(s => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s)
+    const readings = SHITTAH_CONTROLS.map(c => {
+      const choice = options.shittah[c.key] === c.values[0] ? 'optionA' : 'optionB'
+      return `<li><span dir="ltr">${escape(c.en.title)}: ${escape(c.en[choice].label)} (${escape(c.en[choice].citation)})</span><br><span dir="rtl">${escape(c.he.title)}: ${escape(c.he[choice].label)} (${escape(c.he[choice].citation)})</span></li>`
+    }).join('')
+    const citations = (lang: 'en' | 'he') => era[lang].citations.map(c => `<li>${escape(c.work)} ${escape(c.ref)} — ${escape(c.note)}</li>`).join('')
+    const cards = entries.map(s => {
+      const en = getLocalizedSource(s.id, 'en'), heb = getLocalizedSource(s.id, 'he')
+      const list = (items: typeof en.citations) => items.map(c => `<li>${escape(c.work)} ${escape(c.ref)} — ${escape(c.note)}</li>`).join('')
+      return `<article><h3>${escape(en.title)} / <span dir="rtl">${escape(heb.title)}</span></h3><div class="columns"><section><p>${escape(en.summary)}</p><ul>${list(en.citations)}</ul></section><section dir="rtl"><p>${escape(heb.summary)}</p><ul>${list(heb.citations)}</ul></section></div></article>`
+    }).join('')
+    const url = options.shareUrl ?? window.location.href
+    const html = `<!doctype html><html lang="${options.lang}" dir="${options.lang === 'he' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${escape(options.title ?? 'Marei Mekomos')}</title><style>body{font:16px/1.5 Georgia,serif;color:#181818;max-width:900px;margin:2em auto;padding:0 1em}h1,h2{text-align:center}h3{margin-bottom:.3em}.columns{display:grid;grid-template-columns:1fr 1fr;gap:2em}article,.box{border:1px solid #888;padding:1em;margin:1em 0;break-inside:avoid}li{margin:.3em 0}a{overflow-wrap:anywhere}button{padding:.7em}@media print{button{display:none}body{margin:0;max-width:none}}</style></head><body><button onclick="window.print()">Print / הדפסה</button><h1>${escape(options.title ?? 'Marei Mekomos / מראי מקומות')}</h1><h2>${escape(era.en.name)} / <span dir="rtl">${escape(era.he.name)}</span></h2><div class="columns"><section><h3>Era sources</h3><ul>${citations('en')}</ul></section><section dir="rtl"><h3>מקורות התקופה</h3><ul>${citations('he')}</ul></section></div><h2>Selected readings / השיטות שנבחרו</h2><ul>${readings}</ul><h2>Sources / מקורות</h2>${cards}<div class="box"><strong>Measurements / מידות</strong><p>1 amah = 6 tefachim = ${AMAH} metres / אמה אחת = שישה טפחים = ${AMAH} מטרים</p><p>${escape(era.en.sanctuarySize)} / <span dir="rtl">${escape(era.he.sanctuarySize)}</span></p></div><h2>Discussion / שאלות לעיון</h2><ol><li>How do the sources describe the sanctuary in ${escape(era.en.name)}, and which features distinguish it from another era?<br><span dir="rtl">כיצד המקורות מתארים את ${escape(era.he.name)}, ואילו פרטים מבדילים אותו מתקופה אחרת?</span></li><li>What evidence supports the selected halachic readings, and what changes under the alternative?<br><span dir="rtl">מהי ראיית השיטות שנבחרו, ומה משתנה לפי הדעה האחרת?</span></li><li>How do the sanctuary's dimensions shape the service and experience of holiness?<br><span dir="rtl">כיצד מידות המקדש משפיעות על העבודה ועל חוויית הקדושה?</span></li></ol><footer><p>View / לצפייה: <a dir="ltr" href="${escape(url)}">${escape(url)}</a></p><p dir="ltr">Open-source project · GNU GPL v3.0</p></footer></body></html>`
+    if (popup) {
+      popup.document.open(); popup.document.write(html); popup.document.close(); popup.focus(); popup.print()
+    } else {
+      const dialog = document.createElement('dialog')
+      dialog.setAttribute('aria-label', options.lang === 'he' ? 'דף מקורות להדפסה' : 'Printable source sheet')
+      dialog.style.cssText = 'position:fixed;z-index:var(--z-modal,52);width:min(95vw,1000px);height:90vh;padding:1rem'
+      const close = document.createElement('button'); close.textContent = options.lang === 'he' ? 'סגירה' : 'Close'
+      const frame = document.createElement('iframe'); frame.title = close.getAttribute('aria-label') ?? 'Printable source sheet'; frame.style.cssText = 'width:100%;height:90%;border:0'; frame.srcdoc = html
+      close.onclick = () => dialog.close(); dialog.addEventListener('close', () => dialog.remove(), { once: true })
+      dialog.append(close, frame); document.body.append(dialog); dialog.showModal()
+    }
+  } catch (error) { popup?.close(); throw error }
+}

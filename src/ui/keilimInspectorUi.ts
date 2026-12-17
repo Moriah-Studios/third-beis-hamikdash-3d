@@ -16,6 +16,7 @@
 import type { Lang } from '../data/i18n';
 import {
   INSPECTABLE_KEILIM,
+  KLI_CATEGORIES,
   type CutawayAxis,
   type InspectableKliId,
   type KliInspectionState,
@@ -54,6 +55,7 @@ const LABELS = {
   en: {
     dialogLabel: '3D Sacred Vessels Studio Inspector',
     studioBadge: '3D Keilim Studio',
+    categorySwitcher: 'Choose a category',
     vesselSwitcher: 'Choose sacred vessel',
     resetView: 'Reset View',
     fullSource: 'Full Torah Source',
@@ -95,6 +97,7 @@ const LABELS = {
   he: {
     dialogLabel: 'מעבדת כלי המקדש בתלת־ממד',
     studioBadge: 'מעבדת כלי המקדש',
+    categorySwitcher: 'בחירת קבוצה',
     vesselSwitcher: 'בחירת כלי מקדש',
     resetView: 'איפוס מבט',
     fullSource: 'מקורות מלאים',
@@ -148,6 +151,8 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
   const root = document.createElement('section');
   root.className = 'ki-overlay';
+  // Keep both navigation rows inside the viewport at every breakpoint.
+  root.style.gridTemplateColumns = 'minmax(0, 1fr)';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'false');
   root.hidden = true;
@@ -192,11 +197,27 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   };
 
   const scrollActiveVesselIntoView = (): void => {
-    const activePill = root.querySelector<HTMLElement>('.ki-vessel-btn.is-active');
-    activePill?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    for (const pill of root.querySelectorAll<HTMLElement>('.ki-nav-row .is-active')) {
+      pill.scrollIntoView({ inline: 'center', block: 'nearest' });
+    }
   };
 
+  const railObserver = new ResizeObserver(() => {
+    const header = root.querySelector('.ki-header');
+    if (!header) return;
+    root.style.setProperty('--ki-nav-bottom', `${Math.ceil(header.getBoundingClientRect().bottom)}px`);
+    for (const row of root.querySelectorAll<HTMLElement>('.ki-nav-row')) {
+      const rail = row.querySelector('nav')!;
+      const content = Array.from(rail.children).reduce((sum, pill) => sum + pill.getBoundingClientRect().width, 0)
+        + (rail.children.length - 1) * parseFloat(getComputedStyle(rail).columnGap);
+      row.classList.toggle('is-scrollable', content > row.clientWidth);
+    }
+    // Arrows narrow the scrollport. Center the selected buttons after layout, including in RTL.
+    scrollActiveVesselIntoView();
+  });
+
   const render = (): void => {
+    railObserver.disconnect();
     if (!active || !state) {
       root.hidden = true;
       root.innerHTML = '';
@@ -206,7 +227,6 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       return;
     }
 
-    const prevVesselScroll = root.querySelector<HTMLElement>('.ki-vessel-tabs')?.scrollLeft ?? 0;
     const prevControlsScroll = root.querySelector<HTMLElement>('.ki-controls')?.scrollTop ?? 0;
     const prevPartsScroll = root.querySelector<HTMLElement>('.ki-parts-list')?.scrollTop ?? 0;
 
@@ -229,10 +249,24 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     root.setAttribute('aria-label', t.dialogLabel);
     syncBodyClass(true);
 
-    const vesselPillsHtml = INSPECTABLE_KEILIM.map((k) => {
+    const category = KLI_CATEGORIES.find((group) => group.vessels.some((id) => id === kli.id))!;
+    const categoryHtml = KLI_CATEGORIES.map((group) => {
+      const current = group === category;
+      return `<button type="button" class="ki-category-btn${current ? ' is-active' : ''}" data-ki-category="${group.id}" aria-pressed="${current}">
+        ${esc(group.title[lang])}<span class="ki-category-count">${group.vessels.length}</span>
+      </button>`;
+    }).join('');
+    const vesselPillsHtml = category.vessels.map((id) => {
+      const k = INSPECTABLE_KEILIM.find((item) => item.id === id)!;
       const isCurrent = k.id === kli.id;
       return `<button type="button" class="ki-vessel-btn${isCurrent ? ' is-active' : ''}" data-ki-kli="${k.id}" aria-pressed="${isCurrent}">${esc(k.shortTitle[lang])}</button>`;
     }).join('');
+    const navRow = (name: string, label: string, buttons: string) => `
+      <div class="ki-nav-row" dir="ltr">
+        <button type="button" class="ki-action-btn" data-ki-scroll="-1" aria-label="${isHe ? 'גלילה שמאלה' : 'Scroll left'}">‹</button>
+        <nav class="ki-${name}-tabs" dir="${isHe ? 'rtl' : 'ltr'}" aria-label="${esc(label)}">${buttons}</nav>
+        <button type="button" class="ki-action-btn" data-ki-scroll="1" aria-label="${isHe ? 'גלילה ימינה' : 'Scroll right'}">›</button>
+      </div>`;
 
     const axisButtons: readonly [CutawayAxis, string][] = [
       ['off', t.axisOff],
@@ -302,7 +336,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const mobileSubtitle = isHe ? kli.subtitle.he : kli.title.he;
 
     root.innerHTML = `
-      <header class="ki-header">
+      <header class="ki-header" style="grid-template-columns:minmax(0,1fr)">
         <div class="ki-header-top">
           <div class="ki-title-group">
             <div class="ki-title-row">
@@ -324,9 +358,8 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
             </button>
           </div>
         </div>
-        <nav class="ki-vessel-tabs" aria-label="${esc(t.vesselSwitcher)}">
-          ${vesselPillsHtml}
-        </nav>
+        ${navRow('category', t.categorySwitcher, categoryHtml)}
+        ${navRow('vessel', t.vesselSwitcher, vesselPillsHtml)}
       </header>
 
       <div class="ki-dock-stack">
@@ -515,8 +548,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       </div>
     `;
 
-    const vesselTabsEl = root.querySelector<HTMLElement>('.ki-vessel-tabs');
-    if (vesselTabsEl && prevVesselScroll !== 0) vesselTabsEl.scrollLeft = prevVesselScroll;
+    railObserver.observe(root.querySelector('.ki-header')!);
     const controlsEl = root.querySelector<HTMLElement>('.ki-controls');
     if (controlsEl && prevControlsScroll !== 0) controlsEl.scrollTop = prevControlsScroll;
     const partsListEl = root.querySelector<HTMLElement>('.ki-parts-list');
@@ -535,10 +567,19 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const btn = target.closest<HTMLElement>('button');
     if (!btn) return;
 
-    const kliId = btn.dataset.kiKli as InspectableKliId | undefined;
+    if (btn.dataset.kiScroll) {
+      const rail = btn.parentElement!.querySelector('nav')!;
+      rail.scrollBy({ left: Number(btn.dataset.kiScroll) * rail.clientWidth * 0.75,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      return;
+    }
+    const group = KLI_CATEGORIES.find(({ id }) => id === btn.dataset.kiCategory);
+    if (group && group.vessels.some((id) => id === state?.kli.id)) return;
+    const kliId = group?.vessels[0] ?? (btn.dataset.kiKli as InspectableKliId | undefined);
     if (kliId && state && kliId !== state.kli.id) {
       resetControlState();
       options.onSelectKli(kliId);
+      root.querySelector<HTMLElement>(group ? '.ki-category-btn.is-active' : '.ki-vessel-btn.is-active')?.focus({ preventScroll: true });
       return;
     }
 
@@ -612,6 +653,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
         }
         options.onCutawayChange(cutawayAxis, cutawayPos, cutawayFlip);
       }
+      if (preset === 'assembled' || preset === 'exploded') options.onSelectPart(selectedPartId);
       render();
       return;
     }
@@ -619,6 +661,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     if (btn.hasAttribute('data-ki-explode-toggle')) {
       explodeVal = explodeVal > 0.5 ? 0 : 1;
       options.onExplodeChange(explodeVal);
+      options.onSelectPart(selectedPartId);
       render();
       return;
     }
@@ -754,6 +797,13 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     }
   };
 
+  // Reframe once the thumb is released, leaving orbit controls alone while dragging.
+  const onChange = (ev: Event): void => {
+    if (ev.target instanceof HTMLInputElement && ev.target.hasAttribute('data-ki-explode')) {
+      options.onSelectPart(selectedPartId);
+    }
+  };
+
   const onPointerCancel = (): void => {
     swipeActive = false;
   };
@@ -770,6 +820,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
   root.addEventListener('click', onClick);
   root.addEventListener('input', onInput);
+  root.addEventListener('change', onChange);
   root.addEventListener('pointerdown', onPointerDown);
   root.addEventListener('pointerup', onPointerUp);
   root.addEventListener('pointercancel', onPointerCancel);
@@ -803,7 +854,10 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     setLanguage(nextLang) {
       if (lang === nextLang) return;
       lang = nextLang;
-      if (active) render();
+      if (active) {
+        render();
+        scrollActiveVesselIntoView();
+      }
     },
     close() {
       if (!active) return;
@@ -824,8 +878,10 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       active = false;
       state = null;
       syncBodyClass(false);
+      railObserver.disconnect();
       root.removeEventListener('click', onClick);
       root.removeEventListener('input', onInput);
+      root.removeEventListener('change', onChange);
       root.removeEventListener('pointerdown', onPointerDown);
       root.removeEventListener('pointerup', onPointerUp);
       root.removeEventListener('pointercancel', onPointerCancel);

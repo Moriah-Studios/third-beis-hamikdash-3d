@@ -11,6 +11,7 @@ export type ShittahPresetId =
   | 'malbim'
 
 export interface ShittahOptions {
+  lechemShape: 'rambam_box' | 'rashi_boat'
   menorahBranches: 'straight' | 'curved'
   keveshDirection: 'south' | 'east'
   incenseAltar: 'shmos_1x1x2' | 'yechezkel_2x2x3'
@@ -27,6 +28,7 @@ export interface ShittahOptions {
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
+  lechemShape: 'rambam_box',
   menorahBranches: 'straight',
   keveshDirection: 'south',
   incenseAltar: 'shmos_1x1x2',
@@ -234,6 +236,12 @@ export function resolveShittahValue<K extends keyof ShittahOptions>(key: K, text
 const choice = (label: string, description: string, citation: string): ChoiceText => ({ label, description, citation })
 
 export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
+  {
+    key: 'lechemShape', values: ['rambam_box', 'rashi_boat'],
+    focusAmos: { pos: [-98, 13, -5], target: [-103, 11, -4], fov: 45 },
+    en: { title: 'Shape of the showbread', optionA: choice('Open box', 'An open rectangular box, according to Rambam.', 'Menachos 94b–97a · Rambam, Hilchos Temidim 5:9'), optionB: choice('Horned boat', 'A curved boat with raised ends, according to Rashi.', 'Menachos 94b · Rashi there') },
+    he: { title: 'צורת לחם הפנים', optionA: choice('תיבה פרוצה', 'כמין תיבה פתוחה כדברי הרמב״ם.', 'מנחות צד ע״ב–צז ע״א · רמב״ם הלכות תמידין ומוספין ה, ט'), optionB: choice('ספינה רוקדת', 'כמין ספינה מעוגלת שקצותיה מורמים כדברי רש״י.', 'מנחות צד ע״ב · רש״י שם') },
+  },
   {
     key: 'menorahBranches', values: ['straight', 'curved'],
     focusAmos: { pos: [-104.3, 11.4, 7.1], target: [-99, 10.8, 7.5], fov: 46 },

@@ -105,7 +105,10 @@ export const PLAYTHROUGH_MENU: readonly PlaythroughMenuItem[] = [
 export type StoryId =
   | 'chanah_shiloh'
   | 'shlomo_dedication'
+  | 'yehoyada_yoash'
   | 'shimon_hatzaddik'
+  | 'chanukah_menorah'
+  | 'rabban_gamliel_shohevah'
   | 'agrippas_bikkurim'
   | 'rabbi_akiva_promise'
   | 'esrog_nisuch';
@@ -194,6 +197,45 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'ניסוך המים וגשם האתרוגים בסוכות',
       subtitle: 'כהן גדול צדוקי שופך את מי השילוח על רגליו בראש המזבח — וכל העם רוגמים אותו באתרוגיהם',
       badge: 'סוכה ד׳, ט׳ · מ״ח ע״ב · תוספתא ג׳, ט״ז',
+    },
+  },
+  {
+    id: 'yehoyada_yoash',
+    en: {
+      title: 'Crowning Seven-Year-Old King Yoash in the Azarah',
+      subtitle: 'Hidden six years inside the First Temple, Yehoyada HaKohen Gadol crowns young Yoash beside the royal pillar to trumpets',
+      badge: 'Melachim II 11–12 · 4 Scenes',
+    },
+    he: {
+      title: 'המלכת יואש בן שבע בעזרת הבית הראשון',
+      subtitle: 'לאחר שש שנים שבהן הוחבא במקדש ממליך יהוידע הכהן הגדול את יואש הנער על העמוד בחצוצרות',
+      badge: 'מלכים ב׳ י״א–י״ב · 4 סצנות',
+    },
+  },
+  {
+    id: 'rabban_gamliel_shohevah',
+    en: {
+      title: 'Rabban Shimon ben Gamliel & The Eight Torches',
+      subtitle: '50-amah golden lampstands blaze over Jerusalem as Rabban Shimon ben Gamliel juggles eight flaming torches in Ezras Nashim',
+      badge: 'Sukkah 51a–53a · 4 Scenes',
+    },
+    he: {
+      title: 'רבן שמעון בן גמליאל ושמונה אבוקות של אור',
+      subtitle: 'מנורות הזהב מאירות את ירושלים ורבן שמעון בן גמליאל מלהטט בשמונה אבוקות של אור בעזרת נשים',
+      badge: 'סוכה נ״א–נ״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'chanukah_menorah',
+    en: {
+      title: 'The Chashmonaim Purify the Temple & The Oil Miracle',
+      subtitle: 'Defiled stones stored away in Beis HaMoked, an iron-spit Menorah kindled with one sealed cruse that burns eight full days',
+      badge: 'Shabbos 21b · Middos 1:6 · 4 Scenes',
+    },
+    he: {
+      title: 'טיהור המקדש בידי החשמונאים ונס פך השמן',
+      subtitle: 'גניזת אבני המזבח בבית המוקד, הדלקת מנורת שפודי הברזל מפך חתום אחד ונס שמונת ימי החנוכה',
+      badge: 'שבת כ״א ע״ב · מדות א׳, ו׳ · 4 סצנות',
     },
   },
 ];

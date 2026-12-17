@@ -442,8 +442,9 @@ export const MIZBEACH_HAOLAH = {
 export const KIYOR = {
   ...item(pt(-29, 5, 7), pt(4, 2, 4), 'bronze', 'Shemos 30:18–21 • Yoma 3:10, 37a • Middos 3:6'),
   kano: item(pt(-29, 4, 7), pt(3, 1, 3), 'bronze', 'Shemos 38:8'),
+  // Outlets sit 1.25 amos above the court, with the fittings on the lower bowl.
   spigots: series(12, (i) =>
-    pt(-29 + 2.3 * Math.cos((i * Math.PI) / 6), 5.8, 7 + 2.3 * Math.sin((i * Math.PI) / 6)),
+    pt(-29 + 2.08 * Math.cos((i * Math.PI) / 6), LEVELS.inner + 1.25, 7 + 2.08 * Math.sin((i * Math.PI) / 6)),
   ),
   muchni: item(pt(-32, 4, 7), pt(0.5, 3.5, 3.5), 'bronze', 'Yoma 37a • Tamid 1:4'),
 } as const

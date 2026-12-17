@@ -5,7 +5,9 @@
 //   - Hashed /assets/*: cache-first (immutable content hashes).
 //   - /textures/*, /icons/*, /data/*, /manifest.webmanifest: cache-first with background refresh.
 
-const CACHE_NAME = 'mikdash-v2';
+const CACHE_NAME = 'mikdash-v3';
+// Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates.
+const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v1';
 const NAV_TIMEOUT_MS = 4500;
 const PRECACHE_URLS = [
   '/',
@@ -40,6 +42,10 @@ async function fetchWithTimeout(request, timeoutMs) {
   }
 }
 
+async function matchAsset(cache, request) {
+  return (await cache.match(request)) || caches.match(request, { cacheName: OFFLINE_CACHE_NAME });
+}
+
 async function handleNavigation(request) {
   const cache = await caches.open(CACHE_NAME);
   try {
@@ -50,7 +56,7 @@ async function handleNavigation(request) {
     }
     return response;
   } catch {
-    const fallback = (await cache.match('/')) || (await cache.match(request));
+    const fallback = (await matchAsset(cache, '/')) || (await matchAsset(cache, request));
     if (fallback) return fallback;
     return new Response('Offline — reconnect to load The Third Beis HaMikdash 3D.', {
       status: 503,
@@ -62,7 +68,7 @@ async function handleNavigation(request) {
 
 async function handleCacheFirst(request, event, revalidateInBackground) {
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
+  const cached = await matchAsset(cache, request);
 
   if (cached) {
     if (revalidateInBackground) {
@@ -101,7 +107,7 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)),
+          keys.filter((key) => key.startsWith('mikdash-v') && key !== CACHE_NAME && key !== OFFLINE_CACHE_NAME).map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),

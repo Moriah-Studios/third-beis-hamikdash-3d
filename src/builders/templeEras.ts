@@ -113,6 +113,7 @@ interface Hole { a: number; b: number; y0: number; y1: number }
 
 /** Era-local surfaces that the shared library does not have. */
 interface Mats {
+  readonly shared: ReadonlySet<THREE.Material>;
   readonly ready: Promise<void>;
   gold: THREE.Material;
   relief: THREE.Material;
@@ -203,8 +204,14 @@ function roomMats(m: Mats, roots: readonly THREE.Object3D[]): RoomMats {
   return room;
 }
 
+function eraSurface(parameters: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial(parameters);
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+  return material;
+}
+
 const plain = (name: string, color: string, roughness = 0.85, metalness = 0): THREE.MeshStandardMaterial =>
-  new THREE.MeshStandardMaterial({ name, color, roughness, metalness });
+  eraSurface({ name, color, roughness, metalness });
 
 /** A surface of the library in another colour. `name` sets it apart from the one that it comes from. */
 function tinted(lib: MaterialLibrary, from: MaterialName, name: string, color: string, repeat: number): THREE.MeshStandardMaterial {
@@ -362,7 +369,7 @@ function painted(name: string, tile: number, paint: (u: number, v: number, dab: 
     t.needsUpdate = true;
     return t;
   };
-  const material = new THREE.MeshStandardMaterial({
+  const material = eraSurface({
     name,
     roughness: 0.96,
     map: texture(colours, THREE.SRGBColorSpace),
@@ -753,13 +760,7 @@ function makeMats(lib: MaterialLibrary): Mats {
   const ready = loadEraTextures(targets, Math.min(8, lib.jerusalemLimestone.map?.anisotropy ?? 1)).finally(() => {
     for (const { material } of targets) material.removeEventListener('dispose', forget);
   });
-  // These are painted when the first era that has them is built.
-  const [earth, sand, cliff, goat, ram, tachash, fieldstone, drystone, soil, leaves, tiles, coffer, warning, lime] = [
-    () => beatenEarth('era-earth', [0.69, 0.575, 0.43]), desertSand, cliffs, goatHair, ramSkins, tachashSkins, fieldStones, dryStones,
-    () => beatenEarth('era-soil', [0.72, 0.68, 0.58], { vertexColors: true }), oliveLeaves, roofTiles, coffers, warningStone, limePlaster,
-  ].map(once);
-  return {
-    ready,
+  const fixed = {
     ashlar,
     yerios,
     bronzeRelief,
@@ -787,6 +788,31 @@ function makeMats(lib: MaterialLibrary): Mats {
     tapestry: lib.parochesTapestry,
     masach: lib.avnetFabric,
     stone: lib.evenHaShtiyah,
+    grass: eraSurface({ name: 'era-grass', color: '#b8ad94', roughness: 1, vertexColors: true }),
+    bark: tinted(lib, 'evenHaShtiyah', 'era-bark', '#7d7061', 1.3),
+    granite: tinted(lib, 'evenHaShtiyah', 'era-granite', '#c08a70', 0.8),
+    olive: plain('era-olivewood', '#b58d50', 0.6),
+    bread: plain('era-bread', '#d49b54', 0.8),
+    clay: plain('era-clay', '#b4876a', 0.97),
+    dark: plain('era-dark', '#0b0907', 1),
+    ash: plain('era-ash', '#6f6861', 0.98),
+    rope: plain('era-rope', '#9c8a63', 0.95),
+    wool: plain('era-techeiles', '#1a4b8c', 0.85),
+  };
+  // Enumerating Mats during eviction bookkeeping used to run every getter on
+  // the first switch. Record shared surfaces as they are actually painted.
+  const shared = new Set<THREE.Material>(Object.values(fixed));
+  // These are painted when the first era that has them is built.
+  const [earth, sand, cliff, goat, ram, tachash, fieldstone, drystone, soil, leaves, tiles, coffer, warning, lime] = [
+    () => beatenEarth('era-earth', [0.69, 0.575, 0.43]), desertSand, cliffs, goatHair, ramSkins, tachashSkins, fieldStones, dryStones,
+    () => beatenEarth('era-soil', [0.72, 0.68, 0.58], { vertexColors: true }), oliveLeaves, roofTiles, coffers, warningStone, limePlaster,
+  ].map((paint) => once(() => {
+    const material = paint();
+    shared.add(material);
+    return material;
+  }));
+  return {
+    ready, shared, ...fixed,
     get earth() { return earth!(); },
     get sand() { return sand!(); },
     get cliff() { return cliff!(); },
@@ -801,16 +827,6 @@ function makeMats(lib: MaterialLibrary): Mats {
     get coffers() { return coffer!(); },
     get warning() { return warning!(); },
     get lime() { return lime!(); },
-    grass: new THREE.MeshStandardMaterial({ name: 'era-grass', color: '#b8ad94', roughness: 1, vertexColors: true }),
-    bark: tinted(lib, 'evenHaShtiyah', 'era-bark', '#7d7061', 1.3),
-    granite: tinted(lib, 'evenHaShtiyah', 'era-granite', '#c08a70', 0.8),
-    olive: plain('era-olivewood', '#b58d50', 0.6),
-    bread: plain('era-bread', '#d49b54', 0.8),
-    clay: plain('era-clay', '#b4876a', 0.97),
-    dark: plain('era-dark', '#0b0907', 1),
-    ash: plain('era-ash', '#6f6861', 0.98),
-    rope: plain('era-rope', '#9c8a63', 0.95),
-    wool: plain('era-techeiles', '#1a4b8c', 0.85),
   };
 }
 
@@ -2287,7 +2303,7 @@ class Workshop {
       PROXY_SHEET,
       GLOW,
       ...Object.values(this.store.library),
-      ...Object.values(this.store.m).filter((v): v is THREE.Material => v instanceof THREE.Material),
+      ...this.store.m.shared,
     ]);
     return {
       group: this.group,
@@ -6884,7 +6900,7 @@ function herodianChuldahGates(w: Workshop): void {
   const archSpring = 5.2 / AMAH; // 10.83 amos above landing
   const portalH = 7.9 / AMAH; // 16.46 amos
 
-  const sconceGlow = w.ownMaterial(new THREE.MeshStandardMaterial({
+  const sconceGlow = w.ownMaterial(eraSurface({
     name: 'chuldah-sconce-glow',
     color: '#ffe0a8',
     emissive: '#ffaa44',
@@ -6892,7 +6908,6 @@ function herodianChuldahGates(w: Workshop): void {
     roughness: 0.4,
     metalness: 0,
   }));
-  sconceGlow.defines = { ...sconceGlow.defines, TB_NO_POINT_LIGHTS: '' };
 
   /** Segmental barrel-vault arch profile with solid flanking ashlar walls (`hw` clear half-width, `ow` outer half-width). */
   const vaultArch = (hw: number, ow: number, yBot: number, spring: number, rise: number, topY: number, segs = 14): THREE.Shape => {
@@ -7662,7 +7677,7 @@ function dome(w: Workshop, x: number, y: number, z: number, r: number, drum: num
 const GLOW = new THREE.MeshBasicMaterial({ name: 'era-hearth-glow', color: '#ff8a3a', vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 
 /** Coals that glow by themselves. */
-const EMBERS = new THREE.MeshStandardMaterial({ name: 'era-embers', color: '#31140a', emissive: '#ff5a14', emissiveIntensity: 1.6, roughness: 1 });
+const EMBERS = eraSurface({ name: 'era-embers', color: '#31140a', emissive: '#ff5a14', emissiveIntensity: 1.6, roughness: 1 });
 
 function glowDisc(radius: number, strength: number): THREE.BufferGeometry {
   const disc = new THREE.RingGeometry(0, radius, 22, 4);
@@ -8389,12 +8404,18 @@ export function buildTempleEras(
     }
     store ??= new Store(materials, makeMats(materials), thirdTempleGroups, options);
     const next = BUILDERS[id](store);
-    next.group.visible = false;
-    if (atmosphere) next.setAtmosphere(atmosphere);
-    next.applyShittah(shittah);
-    if (next.kohenGadol) next.kohenGadol.visible = !sequenceActive;
-    group.add(next.group);
-    next.group.updateMatrixWorld(true);
+    try {
+      next.group.visible = false;
+      if (atmosphere) next.setAtmosphere(atmosphere);
+      next.applyShittah(shittah);
+      if (next.kohenGadol) next.kohenGadol.visible = !sequenceActive;
+      group.add(next.group);
+      next.group.updateMatrixWorld(true);
+    } catch (error) {
+      // childadded can throw during a WebGPU material upgrade after attachment.
+      next.dispose();
+      throw error;
+    }
     built.set(id, next);
     evictLRU(id);
     return next;
@@ -8406,10 +8427,11 @@ export function buildTempleEras(
     getEra: () => era,
     setEra(next) {
       if (next === era) return;
-      era = next;
+      // Keep the current scene intact until the new group has been built and upgraded.
       const third = next === 'bayis_shlishi';
-      for (const o of thirdTempleGroups) o.visible = third;
       const activeEra = third ? null : show(next);
+      era = next;
+      for (const o of thirdTempleGroups) o.visible = third;
       for (const [id, b] of built) b.group.visible = id === next;
       if (options.kohanimGroup) {
         options.kohanimGroup.userData.neededStations = activeEra ? activeEra.borrowedStations : undefined;

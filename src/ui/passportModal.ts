@@ -1,0 +1,971 @@
+/**
+ * Bilingual Local Learning Passport ("Sefer Masa'os") & Offline Classroom Modal.
+ *
+ * Standalone, lazy-loadable UI module:
+ *   - Unified stacking (`z-index: var(--z-modal, 52)`)
+ *   - Hidden with `hidden` (`display: none`) + `inert` when closed
+ *   - Accessible ARIA dialog with Escape trap, focus loop, and focus restoration
+ *   - 100% pure Hebrew (zero Latin `[A-Za-z]` in any Hebrew UI string)
+ *   - Clickable quick-launch items for every Era, Vessel, Story, Playthrough & Shittah
+ *   - One-click Offline Classroom Pre-Cache with live progress, cancel, clear, export & confirmed reset
+ */
+import '../styles/passport.css';
+import type { TempleEraId } from '../data/eras';
+import type { PlaythroughMenuId, StoryId } from '../data/grandeur';
+import type { Lang } from '../data/i18n';
+import type { ShittahOptions } from '../data/shittos';
+import type { InspectableKliId } from '../builders/keilimInspector';
+import {
+  PASSPORT_CATALOG,
+  exportPassportJson,
+  getPassportState,
+  getPassportSummary,
+  resetPassport,
+  subscribePassport,
+  type PassportState,
+  type PassportSummary,
+} from '../data/progressStore';
+import {
+  clearOfflineCache,
+  detectFilteredOrOfflineNetwork,
+  getOfflineCacheStatus,
+  precacheForOfflineClassroom,
+  setFilteredNetworkMode,
+  type FilteredNetworkStatus,
+  type OfflineCacheStatus,
+  type OfflinePrecacheProgress,
+} from '../engine/offlineCache';
+
+// ---------------------------------------------------------------------------
+// Public Interfaces
+// ---------------------------------------------------------------------------
+
+export interface PassportModalCallbacks {
+  readonly onOpenEra?: (eraId: TempleEraId) => void;
+  readonly onOpenStory?: (storyId: StoryId) => void;
+  readonly onOpenKeilim?: (kliId: InspectableKliId) => void;
+  readonly onOpenPlaythrough?: (playthroughId: PlaythroughMenuId) => void;
+  readonly onOpenShittah?: (shittahKey: keyof ShittahOptions) => void;
+  readonly onFilteredNetworkChange?: (filtered: boolean) => void;
+  readonly onClose?: () => void;
+}
+
+export interface PassportModalController {
+  readonly element: HTMLElement;
+  readonly isOpen: boolean;
+  open(): void;
+  close(): void;
+  setLanguage(lang: Lang): void;
+  refresh(): void;
+  dispose(): void;
+}
+
+// ---------------------------------------------------------------------------
+// Bilingual Copy: [English, Pure Hebrew (ZERO Latin characters)]
+// ---------------------------------------------------------------------------
+
+const WORDS = {
+  kicker: ['Sefer Masa’os · Learning Passport', 'ספר מסעות · דרכון למידה'],
+  title: ['Learning Passport & Offline Classroom', 'ספר מסעות והכנה לכיתה לא־מקוונת'],
+  subtitle: [
+    'Track your journey across all six Sanctuaries, sacred vessels, stories, and halachic opinions — stored privately on this device.',
+    'עקבו אחר המסע שלכם בשש תקופות המקדש, בכלי הקודש, בסיפורים ובשיטות ההלכתיות — שמור באופן מקומי ופרטי במכשיר זה בלבד.',
+  ],
+  close: ['Close', 'סגירה'],
+  masteryTitle: ['Overall Sefer Masa’os Mastery', 'שליטה כוללת בספר המסעות'],
+  rankNovice: ['Oleh Regel · Beginner', 'עולה רגל · מתחיל'],
+  rankExplorer: ['Har HaBayis Explorer', 'חוקר הר הבית'],
+  rankScholar: ['Beis HaMikdash Scholar', 'תלמיד בית הבחירה'],
+  rankMaster: ['Master of the Mikdash', 'בקי במעשה המקדש'],
+  statSources: ['Torah Sources Read', 'מקורות שנקראו'],
+  statBadges: ['Mitzvah Badges', 'אותות מצווה'],
+  statShiurim: ['Shiurim Completed', 'שיעורים שהושלמו'],
+  catEras: ['Six Sanctuaries', 'שש תקופות המקדש'],
+  catKeilim: ['Sacred Vessels', 'כלי המקדש'],
+  catStories: ['Animated Stories', 'סיפורי תנ״ך וגמרא'],
+  catPlaythroughs: ['Interactive Playthroughs', 'מסלולי חוויה אינטראקטיביים'],
+  catShittos: ['Halachic Shittos', 'שיטות ומחלוקות'],
+  jumpHint: ['Open', 'פתיחה'],
+  doneLabel: ['Completed', 'הושלם'],
+  todoLabel: ['Not yet explored', 'טרם נצפה'],
+  badgesHeading: ['Earned Mitzvah Badges', 'אותות מצווה שנצברו'],
+  badgesEmpty: [
+    'Complete steps in any Interactive Playthrough to earn permanent Mitzvah Badges here.',
+    'השלימו שלבים במסלולי החוויה האינטראקטיביים כדי לצבור כאן אותות מצווה קבועים.',
+  ],
+  shiurimHeading: ['Completed 3D Shiurim', 'שיעורי תלת־ממד שהושלמו'],
+  shiurimEmpty: [
+    'Completed guided 3D Shiurim and quiz scores will appear here automatically.',
+    'שיעורי תלת־ממד מודרכים וציוני מבדקים שתשלימו יופיעו כאן באופן אוטומטי.',
+  ],
+  offlineHeading: ['Offline Classroom & Filtered Network Mode', 'כיתה לא־מקוונת ורשת מסוננת'],
+  offlineDesc: [
+    'Pre-download the app shell, fonts, textures, and Jerusalem data so the entire classroom can explore smoothly without live internet.',
+    'הורידו מראש את קובצי היישום, הגופנים, המרקמים ונתוני ירושלים כדי שהכיתה תוכל ללמוד בצורה חלקה גם ללא חיבור רשת פעיל.',
+  ],
+  prepareBtn: ['Prepare for Offline Classroom', 'הכנה לכיתה לא־מקוונת'],
+  cancelBtn: ['Cancel Download', 'ביטול הורדה'],
+  clearCacheBtn: ['Clear Cache', 'ניקוי מטמון'],
+  exportBtn: ['Export Progress', 'ייצוא התקדמות'],
+  resetBtn: ['Reset Progress', 'איפוס התקדמות'],
+  filteredModeBtn: ['Filtered Network Mode', 'מצב רשת מסוננת'],
+  filteredModeOn: ['Procedural Terrain: On', 'שטח מקומי (ללא אריחי רשת): פעיל'],
+  filteredModeOff: ['Procedural Terrain: Auto', 'שטח מקומי: אוטומטי'],
+  pillReady: ['Offline Ready', 'מוכן ללא רשת'],
+  pillNotCached: ['Not Pre-Cached', 'טרם נשמר למטמון'],
+  pillUnsupported: ['Cache Unavailable', 'מטמון לא זמין'],
+  pillOnline: ['Online', 'מחובר לרשת'],
+  pillOffline: ['Offline Mode', 'מצב לא־מקוון'],
+  pillFiltered: ['Filtered Network Detected', 'זוהתה רשת מסוננת'],
+  assetsUnit: ['files', 'קבצים'],
+  mbUnit: ['MB', 'מ״ב'],
+  kbUnit: ['KB', 'ק״ב'],
+  cachedPrefix: ['Last prepared', 'הוכן לאחרונה'],
+  cachingNow: ['Preparing classroom files…', 'מכין קובצי כיתה…'],
+  cacheDone: ['Classroom offline pack is ready!', 'חבילת הכיתה הלא־מקוונת מוכנה לשימוש!'],
+  cachePartial: ['Cached with some skipped files.', 'נשמר במטמון (חלק מן הקבצים דולגו).'],
+  cacheCancelled: ['Offline download cancelled.', 'ההורדה הלא־מקוונת בוטלה.'],
+  cacheCleared: ['Offline classroom cache cleared.', 'מטמון הכיתה הלא־מקוונת נוקה.'],
+  cacheUnsupportedMsg: [
+    'This browser context does not support Cache Storage (requires HTTPS or localhost).',
+    'דפדפן זה אינו תומך באחסון מטמון לא־מקוון בסביבה הנוכחית.',
+  ],
+  exportedMsg: ['Progress exported as a local backup file.', 'ההתקדמות יוצאה כקובץ גיבוי מקומי.'],
+  exportFallbackMsg: ['Progress backup copied to clipboard.', 'גיבוי ההתקדמות הועתק ללוח.'],
+  resetConfirmPrompt: [
+    'Reset all local Sefer Masa’os progress and Mitzvah Badges on this device?',
+    'לאפס את כל התקדמות ספר המסעות ואותות המצווה השמורים במכשיר זה?',
+  ],
+  resetConfirmBtn: ['Yes, Reset All', 'כן, אפס הכול'],
+  resetCancelBtn: ['Keep Progress', 'ביטול'],
+  resetDoneMsg: ['Learning Passport reset.', 'ספר המסעות אופס.'],
+  privacyNote: [
+    '100% local on this device · No accounts, no tracking, zero personal data.',
+    'שמור מקומית במכשיר זה בלבד · ללא חשבונות, ללא מעקב וללא איסוף מידע אישי.',
+  ],
+  assetShell: ['App shell', 'מעטפת היישום'],
+  assetFont: ['Typography & Hebrew fonts', 'גופנים ועברית'],
+  assetTexture: ['Temple textures', 'מרקמי המקדש'],
+  assetIcon: ['Application icons', 'סמלי היישום'],
+  assetData: ['Jerusalem terrain data', 'נתוני ירושלים'],
+  assetScript: ['Application bundle', 'קובצי יישום'],
+} as const satisfies Record<string, readonly [string, string]>;
+
+type WordKey = keyof typeof WORDS;
+
+/** Pure Hebrew translations for the 22 canonical playthrough badges in `src/data/playthroughs.ts`. */
+const MITZVAH_BADGE_HE: Readonly<Record<string, string>> = {
+  'Korban Pesach': 'שה תמים לפסח',
+  'Entered Tahor': 'טהרה ומורא מקדש',
+  'Nesachim Seal': 'חותם נסכים',
+  'Azarah Hallel': 'הלל בשלוש כיתות',
+  'Seder in Yerushalayim': 'ליל הסדר בירושלים',
+  'Kiddush Yadayim': 'קידוש ידיים ורגליים',
+  'Terumas HaDeshen': 'תרומת הדשן',
+  'Tamid Shel Shachar': 'תמיד של שחר',
+  'Ketores HaSamim': 'הקטרת הקטורת',
+  'Birkas Kohanim': 'ברכת כהנים במקדש',
+  'Seven Species Basket': 'טנא שבעת המינים',
+  'Jerusalem Welcome': 'קבלת פנים בירושלים',
+  'King Agrippas’s Honor': 'נשיאת הטנא על הכתף',
+  'Mikra Bikkurim': 'מקרא ביכורים ולינה',
+  'Goral LaHashem': 'גורל לה׳ בימין',
+  'Bigdei Lavan': 'בגדי לבן טהורים',
+  'Lifnei VeLifnim': 'עבודת לפני ולפנים',
+  'Kapparah Sealed': 'לשון של זהורית לבנה',
+  'Golden Shiloach Flask': 'צלוחית הזהב מהשילוח',
+  'Sha’ar HaMayim': 'תרועת שער המים',
+  'Nisuch HaMayim': 'ניסוך המים במזבח',
+  'Simchas Beis HaShoevah': 'שמחת בית השואבה',
+};
+
+// Runtime guard ensuring 100% pure Hebrew (zero Latin letters) across all Hebrew copy.
+for (const [key, pair] of Object.entries(WORDS)) {
+  if (/[A-Za-z]/.test(pair[1])) {
+    throw new Error(`Latin characters found in Hebrew UI copy for "${key}"`);
+  }
+}
+for (const [enBadge, heBadge] of Object.entries(MITZVAH_BADGE_HE)) {
+  if (/[A-Za-z]/.test(heBadge)) {
+    throw new Error(`Latin characters found in Hebrew badge copy for "${enBadge}"`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const ESCAPE_MAP: Readonly<Record<string, string>> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+function esc(text: string): string {
+  return text.replace(/[&<>"']/g, (ch) => ESCAPE_MAP[ch] ?? ch);
+}
+
+function w(lang: Lang, key: WordKey): string {
+  return WORDS[key][lang === 'he' ? 1 : 0];
+}
+
+function formatRatio(completed: number, total: number): string {
+  return `<span dir="ltr">${completed} / ${total}</span>`;
+}
+
+function formatPct(pct: number): string {
+  return `<span dir="ltr">${pct}%</span>`;
+}
+
+function formatBytes(bytes: number, lang: Lang): string {
+  if (bytes <= 0) return `<span dir="ltr">0</span> ${esc(w(lang, 'kbUnit'))}`;
+  if (bytes >= 1024 * 1024) {
+    const mb = (bytes / (1024 * 1024)).toFixed(1);
+    return `<span dir="ltr">${mb}</span> ${esc(w(lang, 'mbUnit'))}`;
+  }
+  const kb = Math.max(1, Math.round(bytes / 1024));
+  return `<span dir="ltr">${kb}</span> ${esc(w(lang, 'kbUnit'))}`;
+}
+
+function formatDate(iso: string | null, lang: Lang): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(lang === 'he' ? 'he-IL' : 'en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(d);
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+function formatShortDate(iso: string, lang: Lang): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(lang === 'he' ? 'he-IL' : 'en-US', {
+      month: 'short',
+      day: 'numeric',
+    }).format(d);
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+function formatAssetLabel(url: string, lang: Lang): string {
+  if (lang === 'he') {
+    if (url.includes('/textures/')) return w('he', 'assetTexture');
+    if (url.includes('/icons/')) return w('he', 'assetIcon');
+    if (url.includes('/data/')) return w('he', 'assetData');
+    if (/\.(?:woff2?|ttf|otf)(?:\?|$)/i.test(url)) return w('he', 'assetFont');
+    if (/\.(?:js|mjs|css)(?:\?|$)/i.test(url)) return w('he', 'assetScript');
+    return w('he', 'assetShell');
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.pathname.replace(/^\/+/, '') || '/';
+  } catch {
+    return url;
+  }
+}
+
+function localizeBadge(rawBadge: string, lang: Lang): string {
+  if (lang === 'he') {
+    return MITZVAH_BADGE_HE[rawBadge] ?? rawBadge;
+  }
+  return rawBadge;
+}
+
+function rankKeyForPct(pct: number): WordKey {
+  if (pct >= 85) return 'rankMaster';
+  if (pct >= 50) return 'rankScholar';
+  if (pct >= 20) return 'rankExplorer';
+  return 'rankNovice';
+}
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]):not([hidden]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+let modalCounter = 0;
+
+// ---------------------------------------------------------------------------
+// Factory
+// ---------------------------------------------------------------------------
+
+export function createPassportModal(
+  container: HTMLElement,
+  callbacks: PassportModalCallbacks = {},
+  initialLang: Lang = 'en',
+): PassportModalController {
+  const uid = `pp-${++modalCounter}`;
+  let lang: Lang = initialLang;
+  let opened = false;
+  let openFrame = 0;
+  let returnFocus: HTMLElement | null = null;
+  let confirmResetOpen = false;
+  let feedbackText = '';
+  let feedbackTimer = 0;
+
+  let passportState: PassportState = getPassportState();
+  let passportSummary: PassportSummary = getPassportSummary();
+  let cacheStatus: OfflineCacheStatus = {
+    supported: true,
+    cachedCount: 0,
+    lastCachedIso: null,
+    bytesEstimate: 0,
+    ready: false,
+    swActive: false,
+  };
+  let networkStatus: FilteredNetworkStatus = detectFilteredOrOfflineNetwork();
+
+  let precacheAbort: AbortController | null = null;
+  let precacheProgress: OfflinePrecacheProgress | null = null;
+
+  const listeners = new AbortController();
+  const { signal } = listeners;
+
+  // Root overlay element (hidden + inert when closed per AGENTS.md)
+  const root = document.createElement('div');
+  root.className = 'pp-modal';
+  root.hidden = true;
+  root.inert = true;
+  container.appendChild(root);
+
+  const setFeedback = (msg: string): void => {
+    feedbackText = msg;
+    window.clearTimeout(feedbackTimer);
+    if (msg) {
+      feedbackTimer = window.setTimeout(() => {
+        feedbackText = '';
+        const el = root.querySelector<HTMLElement>('[data-pp-feedback]');
+        if (el) el.textContent = '';
+      }, 6000);
+    }
+    const el = root.querySelector<HTMLElement>('[data-pp-feedback]');
+    if (el) el.textContent = msg;
+  };
+
+  const getFocusable = (): HTMLElement[] =>
+    Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+      (el) => el.offsetParent !== null && !el.closest('[hidden]'),
+    );
+
+  const focusFirst = (): void => {
+    const list = getFocusable();
+    const first = list[0] ?? root.querySelector<HTMLElement>('.pp-dialog');
+    first?.focus({ preventScroll: true });
+  };
+
+  const refreshCacheAndNetwork = async (): Promise<void> => {
+    networkStatus = detectFilteredOrOfflineNetwork();
+    cacheStatus = await getOfflineCacheStatus();
+    if (!signal.aborted && opened) {
+      updateOfflineSection();
+    }
+  };
+
+  const updateOfflineProgressDom = (): void => {
+    const wrap = root.querySelector<HTMLElement>('[data-pp-progress]');
+    const fill = root.querySelector<HTMLElement>('[data-pp-progress-fill]');
+    const bar = root.querySelector<HTMLElement>('[data-pp-progress-bar]');
+    const counts = root.querySelector<HTMLElement>('[data-pp-progress-counts]');
+    const size = root.querySelector<HTMLElement>('[data-pp-progress-size]');
+    const urlEl = root.querySelector<HTMLElement>('[data-pp-progress-url]');
+    if (!wrap || !fill || !bar || !counts || !size || !urlEl) return;
+
+    if (!precacheProgress) {
+      wrap.hidden = true;
+      return;
+    }
+
+    wrap.hidden = false;
+    const pct =
+      precacheProgress.total > 0
+        ? Math.min(100, Math.round((precacheProgress.completed / precacheProgress.total) * 100))
+        : 0;
+    fill.style.width = `${pct}%`;
+    bar.setAttribute('aria-valuenow', String(pct));
+    counts.innerHTML = `${esc(w(lang, 'cachingNow'))} ${formatRatio(
+      precacheProgress.completed,
+      precacheProgress.total,
+    )}`;
+    size.innerHTML = formatBytes(precacheProgress.bytesEstimate, lang);
+    urlEl.textContent = formatAssetLabel(precacheProgress.currentUrl, lang);
+  };
+
+  const renderOfflineCardHtml = (): string => {
+    const isCaching = precacheAbort !== null;
+    const cachePillClass = !cacheStatus.supported
+      ? 'is-offline'
+      : cacheStatus.ready
+        ? 'is-ready'
+        : 'is-warn';
+
+    let cachePillText: string;
+    if (!cacheStatus.supported) {
+      cachePillText = esc(w(lang, 'pillUnsupported'));
+    } else if (cacheStatus.ready) {
+      const dateStr = formatDate(cacheStatus.lastCachedIso, lang);
+      const countPart = `<span dir="ltr">${cacheStatus.cachedCount}</span> ${esc(w(lang, 'assetsUnit'))}`;
+      const sizePart = cacheStatus.bytesEstimate > 0 ? ` · ${formatBytes(cacheStatus.bytesEstimate, lang)}` : '';
+      const datePart = dateStr ? ` · ${esc(w(lang, 'cachedPrefix'))}: ${esc(dateStr)}` : '';
+      cachePillText = `${esc(w(lang, 'pillReady'))} · ${countPart}${sizePart}${datePart}`;
+    } else {
+      cachePillText = esc(w(lang, 'pillNotCached'));
+    }
+
+    const netPillClass = networkStatus.offline
+      ? 'is-offline'
+      : networkStatus.filtered
+        ? 'is-warn'
+        : 'is-ready';
+    const netPillLabel = networkStatus.offline
+      ? w(lang, 'pillOffline')
+      : networkStatus.filtered
+        ? w(lang, 'pillFiltered')
+        : w(lang, 'pillOnline');
+
+    const progressPct =
+      precacheProgress && precacheProgress.total > 0
+        ? Math.min(100, Math.round((precacheProgress.completed / precacheProgress.total) * 100))
+        : 0;
+
+    return `
+      <section class="pp-offline-card" data-pp-offline aria-label="${esc(w(lang, 'offlineHeading'))}">
+        <div class="pp-offline-head">
+          <h3>${esc(w(lang, 'offlineHeading'))}</h3>
+          <div class="pp-status-pills">
+            <span class="pp-pill ${cachePillClass}"><i class="pp-pill-dot" aria-hidden="true"></i>${cachePillText}</span>
+            <span class="pp-pill ${netPillClass}"><i class="pp-pill-dot" aria-hidden="true"></i>${esc(netPillLabel)}</span>
+          </div>
+        </div>
+        <p class="pp-offline-desc">${esc(w(lang, 'offlineDesc'))}</p>
+        <div class="pp-offline-progress" data-pp-progress ${precacheProgress ? '' : 'hidden'}>
+          <div class="pp-progress-meta">
+            <span data-pp-progress-counts>${
+              precacheProgress
+                ? `${esc(w(lang, 'cachingNow'))} ${formatRatio(precacheProgress.completed, precacheProgress.total)}`
+                : ''
+            }</span>
+            <span data-pp-progress-size>${
+              precacheProgress ? formatBytes(precacheProgress.bytesEstimate, lang) : ''
+            }</span>
+          </div>
+          <div class="pp-bar pp-bar-sm" data-pp-progress-bar role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPct}">
+            <i class="pp-bar-fill" data-pp-progress-fill style="width: ${progressPct}%"></i>
+          </div>
+          <p class="pp-progress-url" data-pp-progress-url>${
+            precacheProgress ? esc(formatAssetLabel(precacheProgress.currentUrl, lang)) : ''
+          }</p>
+        </div>
+        <div class="pp-offline-actions">
+          <button
+            type="button"
+            class="pp-btn ${isCaching ? 'pp-btn-danger' : 'pp-btn-primary'}"
+            data-pp-action="${isCaching ? 'cancel-cache' : 'prepare-cache'}"
+            ${!cacheStatus.supported ? 'disabled' : ''}
+          >${esc(w(lang, isCaching ? 'cancelBtn' : 'prepareBtn'))}</button>
+          <button
+            type="button"
+            class="pp-btn"
+            data-pp-action="toggle-filtered"
+            aria-pressed="${networkStatus.manualOverride ? 'true' : 'false'}"
+          >${esc(w(lang, networkStatus.manualOverride ? 'filteredModeOn' : 'filteredModeOff'))}</button>
+          <button
+            type="button"
+            class="pp-btn"
+            data-pp-action="clear-cache"
+            ${isCaching || !cacheStatus.ready ? 'disabled' : ''}
+          >${esc(w(lang, 'clearCacheBtn'))}</button>
+          <button type="button" class="pp-btn" data-pp-action="export">${esc(w(lang, 'exportBtn'))}</button>
+          <button type="button" class="pp-btn pp-btn-danger" data-pp-action="reset-ask">${esc(w(lang, 'resetBtn'))}</button>
+        </div>
+        <div class="pp-confirm-bar" data-pp-confirm ${confirmResetOpen ? '' : 'hidden'}>
+          <p>${esc(w(lang, 'resetConfirmPrompt'))}</p>
+          <div class="pp-confirm-actions">
+            <button type="button" class="pp-btn pp-btn-danger" data-pp-action="reset-confirm">${esc(w(lang, 'resetConfirmBtn'))}</button>
+            <button type="button" class="pp-btn" data-pp-action="reset-cancel">${esc(w(lang, 'resetCancelBtn'))}</button>
+          </div>
+        </div>
+        <p class="pp-feedback" data-pp-feedback role="status" aria-live="polite">${esc(feedbackText)}</p>
+        <p class="pp-privacy-note">${esc(w(lang, 'privacyNote'))}</p>
+      </section>
+    `;
+  };
+
+  const updateOfflineSection = (): void => {
+    const existing = root.querySelector<HTMLElement>('[data-pp-offline]');
+    if (!existing) return;
+    const temp = document.createElement('div');
+    temp.innerHTML = renderOfflineCardHtml().trim();
+    const next = temp.firstElementChild;
+    if (next) existing.replaceWith(next);
+  };
+
+  const renderCategoryCard = (
+    titleKey: WordKey,
+    category: 'era' | 'keilim' | 'story' | 'playthrough' | 'shittah',
+    items: readonly { readonly id: string; readonly en: string; readonly he: string }[],
+    completedSet: ReadonlySet<string>,
+    clickable: boolean,
+    wide = false,
+  ): string => {
+    const doneCount = items.filter((item) => completedSet.has(item.id)).length;
+    const total = items.length;
+    const pct = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+    const arrow = lang === 'he' ? '←' : '→';
+
+    const listHtml = items
+      .map((item) => {
+        const done = completedSet.has(item.id);
+        const label = lang === 'he' ? item.he : item.en;
+        const statusHint = done ? w(lang, 'doneLabel') : w(lang, 'todoLabel');
+        if (!clickable) {
+          return `
+            <li>
+              <div class="pp-item-btn is-static ${done ? 'is-done' : ''}" title="${esc(label)}">
+                <span class="pp-check" aria-hidden="true">${done ? '✓' : ''}</span>
+                <span class="pp-item-text">${esc(label)}</span>
+              </div>
+            </li>
+          `;
+        }
+        return `
+          <li>
+            <button
+              type="button"
+              class="pp-item-btn ${done ? 'is-done' : ''}"
+              data-pp-launch="${category}"
+              data-pp-id="${esc(item.id)}"
+              aria-label="${esc(`${label} — ${statusHint} — ${w(lang, 'jumpHint')}`)}"
+              title="${esc(label)}"
+            >
+              <span class="pp-check" aria-hidden="true">${done ? '✓' : ''}</span>
+              <span class="pp-item-text">${esc(label)}</span>
+              <span class="pp-item-go" aria-hidden="true">${arrow}</span>
+            </button>
+          </li>
+        `;
+      })
+      .join('');
+
+    return `
+      <section class="pp-cat-card ${doneCount === total && total > 0 ? 'is-complete' : ''} ${wide ? 'is-wide' : ''}">
+        <div class="pp-cat-head">
+          <h3>${esc(w(lang, titleKey))}</h3>
+          <span class="pp-cat-count">${formatRatio(doneCount, total)}</span>
+        </div>
+        <div class="pp-bar pp-bar-sm" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+          <i class="pp-bar-fill" style="width: ${pct}%"></i>
+        </div>
+        <ul class="pp-item-list">${listHtml}</ul>
+      </section>
+    `;
+  };
+
+  const render = (): void => {
+    passportState = getPassportState();
+    passportSummary = getPassportSummary();
+    networkStatus = detectFilteredOrOfflineNetwork();
+
+    root.lang = lang;
+    root.dir = lang === 'he' ? 'rtl' : 'ltr';
+
+    const erasSet = new Set<string>(passportState.erasVisited);
+    const keilimSet = new Set<string>(passportState.keilimInspected);
+    const storiesSet = new Set<string>(passportState.storiesWatched);
+    const playthroughsSet = new Set<string>(passportState.playthroughsCompleted);
+    const shittosSet = new Set<string>(passportState.shittosExplored);
+
+    const rankLabel = w(lang, rankKeyForPct(passportSummary.overall.pct));
+
+    const badgesHtml =
+      passportState.mitzvahBadges.length > 0
+        ? `<div class="pp-badge-wrap">${passportState.mitzvahBadges
+            .map((badge) => `<span class="pp-badge-chip">✦ ${esc(localizeBadge(badge, lang))}</span>`)
+            .join('')}</div>`
+        : `<p class="pp-empty">${esc(w(lang, 'badgesEmpty'))}</p>`;
+
+    const shiurimHtml =
+      passportState.shiurimCompleted.length > 0
+        ? `<ul class="pp-shiur-list">${passportState.shiurimCompleted
+            .map(
+              (entry) => `
+                <li class="pp-shiur-row">
+                  <span class="pp-shiur-title">${esc(entry.title)}</span>
+                  <span class="pp-shiur-meta">
+                    ${entry.total > 0 ? `<span class="pp-shiur-score">${formatRatio(entry.score, entry.total)}</span>` : ''}
+                    <span>${esc(formatShortDate(entry.dateIso, lang))}</span>
+                  </span>
+                </li>
+              `,
+            )
+            .join('')}</ul>`
+        : `<p class="pp-empty">${esc(w(lang, 'shiurimEmpty'))}</p>`;
+
+    root.innerHTML = `
+      <div
+        class="pp-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="${uid}-title"
+        aria-describedby="${uid}-sub"
+        tabindex="-1"
+      >
+        <header class="pp-head">
+          <div class="pp-head-titles">
+            <p class="pp-kicker">${esc(w(lang, 'kicker'))}</p>
+            <h2 id="${uid}-title">${esc(w(lang, 'title'))}</h2>
+            <p id="${uid}-sub" class="pp-subtitle">${esc(w(lang, 'subtitle'))}</p>
+          </div>
+          <button
+            type="button"
+            class="pp-close"
+            data-pp-action="close"
+            aria-label="${esc(w(lang, 'close'))}"
+            title="${esc(w(lang, 'close'))}"
+          >×</button>
+        </header>
+
+        <div class="pp-body">
+          <section class="pp-mastery" aria-label="${esc(w(lang, 'masteryTitle'))}">
+            <div class="pp-mastery-top">
+              <div class="pp-mastery-label">
+                <strong>${esc(w(lang, 'masteryTitle'))}</strong>
+                <span class="pp-rank-pill">${esc(rankLabel)}</span>
+              </div>
+              <div class="pp-mastery-nums">
+                <span class="pp-mastery-pct">${formatPct(passportSummary.overall.pct)}</span>
+                <span class="pp-mastery-ratio">${formatRatio(
+                  passportSummary.overall.completed,
+                  passportSummary.overall.total,
+                )}</span>
+              </div>
+            </div>
+            <div
+              class="pp-bar"
+              role="progressbar"
+              aria-label="${esc(w(lang, 'masteryTitle'))}"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="${passportSummary.overall.pct}"
+            >
+              <i class="pp-bar-fill" style="width: ${passportSummary.overall.pct}%"></i>
+            </div>
+            <div class="pp-stat-strip">
+              <span class="pp-stat-chip">${esc(w(lang, 'statSources'))}: <b>${formatRatio(
+                passportSummary.sourcesReadCount,
+                passportSummary.sourcesTotalCount,
+              )}</b></span>
+              <span class="pp-stat-chip">${esc(w(lang, 'statBadges'))}: <b><span dir="ltr">${
+                passportSummary.mitzvahBadgesCount
+              }</span></b></span>
+              <span class="pp-stat-chip">${esc(w(lang, 'statShiurim'))}: <b><span dir="ltr">${
+                passportSummary.shiurimCompletedCount
+              }</span></b></span>
+            </div>
+          </section>
+
+          <div class="pp-categories">
+            ${renderCategoryCard('catEras', 'era', PASSPORT_CATALOG.eras, erasSet, Boolean(callbacks.onOpenEra))}
+            ${renderCategoryCard('catKeilim', 'keilim', PASSPORT_CATALOG.keilim, keilimSet, Boolean(callbacks.onOpenKeilim))}
+            ${renderCategoryCard('catStories', 'story', PASSPORT_CATALOG.stories, storiesSet, Boolean(callbacks.onOpenStory))}
+            ${renderCategoryCard('catPlaythroughs', 'playthrough', PASSPORT_CATALOG.playthroughs, playthroughsSet, Boolean(callbacks.onOpenPlaythrough))}
+            ${renderCategoryCard('catShittos', 'shittah', PASSPORT_CATALOG.shittos, shittosSet, Boolean(callbacks.onOpenShittah), true)}
+          </div>
+
+          <div class="pp-achievements">
+            <section class="pp-section-card">
+              <h3>${esc(w(lang, 'badgesHeading'))}</h3>
+              ${badgesHtml}
+            </section>
+            <section class="pp-section-card">
+              <h3>${esc(w(lang, 'shiurimHeading'))}</h3>
+              ${shiurimHtml}
+            </section>
+          </div>
+
+          ${renderOfflineCardHtml()}
+        </div>
+      </div>
+    `;
+  };
+
+  // -------------------------------------------------------------------------
+  // Actions
+  // -------------------------------------------------------------------------
+
+  const startPrecache = async (): Promise<void> => {
+    if (precacheAbort) return;
+    const controller = new AbortController();
+    precacheAbort = controller;
+    precacheProgress = {
+      completed: 0,
+      total: 1,
+      currentUrl: '',
+      bytesEstimate: 0,
+      failedCount: 0,
+    };
+    updateOfflineSection();
+
+    try {
+      const result = await precacheForOfflineClassroom({
+        concurrency: 4,
+        signal: controller.signal,
+        onProgress: (prog) => {
+          precacheProgress = prog;
+          updateOfflineProgressDom();
+        },
+      });
+      precacheAbort = null;
+      precacheProgress = null;
+      cacheStatus = await getOfflineCacheStatus();
+      networkStatus = detectFilteredOrOfflineNetwork();
+
+      if (!result.supported) {
+        feedbackText = w(lang, 'cacheUnsupportedMsg');
+      } else if (result.aborted) {
+        feedbackText = w(lang, 'cacheCancelled');
+      } else if (result.failedCount > 0) {
+        feedbackText = w(lang, 'cachePartial');
+      } else {
+        feedbackText = w(lang, 'cacheDone');
+      }
+      updateOfflineSection();
+      setFeedback(feedbackText);
+    } catch {
+      precacheAbort = null;
+      precacheProgress = null;
+      cacheStatus = await getOfflineCacheStatus();
+      feedbackText = w(lang, 'cachePartial');
+      updateOfflineSection();
+      setFeedback(feedbackText);
+    }
+  };
+
+  const cancelPrecache = (): void => {
+    if (!precacheAbort) return;
+    precacheAbort.abort();
+  };
+
+  const handleClearCache = async (): Promise<void> => {
+    await clearOfflineCache();
+    cacheStatus = await getOfflineCacheStatus();
+    feedbackText = w(lang, 'cacheCleared');
+    updateOfflineSection();
+    setFeedback(feedbackText);
+  };
+
+  const handleExport = async (): Promise<void> => {
+    const json = exportPassportJson();
+    try {
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = 'mikdash-passport.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+      setFeedback(w(lang, 'exportedMsg'));
+    } catch {
+      try {
+        await navigator.clipboard.writeText(json);
+        setFeedback(w(lang, 'exportFallbackMsg'));
+      } catch {
+        setFeedback(w(lang, 'exportedMsg'));
+      }
+    }
+  };
+
+  const handleToggleFiltered = (): void => {
+    const next = !networkStatus.manualOverride;
+    setFilteredNetworkMode(next);
+    networkStatus = detectFilteredOrOfflineNetwork();
+    callbacks.onFilteredNetworkChange?.(networkStatus.shouldUseProceduralFallback);
+    updateOfflineSection();
+  };
+
+  const open = (): void => {
+    if (!opened) {
+      const active = document.activeElement;
+      returnFocus =
+        active instanceof HTMLElement && active !== document.body && active.matches(':focus-visible')
+          ? active
+          : null;
+    }
+    confirmResetOpen = false;
+    opened = true;
+    root.hidden = false;
+    root.inert = false;
+    render();
+    window.cancelAnimationFrame(openFrame);
+    openFrame = window.requestAnimationFrame(() => root.classList.add('is-open'));
+    focusFirst();
+    void refreshCacheAndNetwork();
+  };
+
+  const close = (): void => {
+    if (!opened) return;
+    opened = false;
+    confirmResetOpen = false;
+    window.cancelAnimationFrame(openFrame);
+    root.classList.remove('is-open');
+    root.hidden = true;
+    root.inert = true;
+    const back = returnFocus;
+    returnFocus = null;
+    if (back?.isConnected) back.focus({ preventScroll: true });
+    callbacks.onClose?.();
+  };
+
+  const handleClick = (event: MouseEvent): void => {
+    if (event.target === root) {
+      close();
+      return;
+    }
+    const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+      '[data-pp-action], [data-pp-launch]',
+    );
+    if (!target) return;
+
+    const action = target.dataset.ppAction;
+    if (action) {
+      if (action === 'close') close();
+      else if (action === 'prepare-cache') void startPrecache();
+      else if (action === 'cancel-cache') cancelPrecache();
+      else if (action === 'clear-cache') void handleClearCache();
+      else if (action === 'toggle-filtered') handleToggleFiltered();
+      else if (action === 'export') void handleExport();
+      else if (action === 'reset-ask') {
+        confirmResetOpen = true;
+        updateOfflineSection();
+      } else if (action === 'reset-cancel') {
+        confirmResetOpen = false;
+        updateOfflineSection();
+      } else if (action === 'reset-confirm') {
+        confirmResetOpen = false;
+        resetPassport();
+        feedbackText = w(lang, 'resetDoneMsg');
+        render();
+        setFeedback(feedbackText);
+      }
+      return;
+    }
+
+    const launch = target.dataset.ppLaunch;
+    const id = target.dataset.ppId;
+    if (!launch || !id) return;
+
+    close();
+    if (launch === 'era') callbacks.onOpenEra?.(id as TempleEraId);
+    else if (launch === 'keilim') callbacks.onOpenKeilim?.(id as InspectableKliId);
+    else if (launch === 'story') callbacks.onOpenStory?.(id as StoryId);
+    else if (launch === 'playthrough') callbacks.onOpenPlaythrough?.(id as PlaythroughMenuId);
+    else if (launch === 'shittah') callbacks.onOpenShittah?.(id as keyof ShittahOptions);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    if (!opened) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      return;
+    }
+    if (event.key === 'Tab') {
+      const list = getFocusable();
+      if (list.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = list[0]!;
+      const last = list[list.length - 1]!;
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !root.contains(active)) {
+          event.preventDefault();
+          last.focus({ preventScroll: true });
+        }
+      } else if (active === last || !root.contains(active)) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+      event.stopPropagation();
+    }
+  };
+
+  root.addEventListener('click', handleClick, { signal });
+  root.addEventListener('keydown', handleKeyDown, { signal });
+
+  // Capture Escape/Tab globally while modal is open so underlying HUD/3D shortcuts never hijack them.
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (!opened) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      } else if (event.key === 'Tab' && !root.contains(event.target as Node | null)) {
+        event.preventDefault();
+        event.stopPropagation();
+        focusFirst();
+      } else if (!root.contains(event.target as Node | null)) {
+        // Prevent single-key HUD shortcuts (Space, I, S, H, arrows) while dialog is open.
+        event.stopPropagation();
+      }
+    },
+    { signal, capture: true },
+  );
+
+  // Reflect live online/offline changes immediately while open.
+  const onConnectivityChange = (): void => {
+    networkStatus = detectFilteredOrOfflineNetwork();
+    if (opened) updateOfflineSection();
+  };
+  window.addEventListener('online', onConnectivityChange, { signal });
+  window.addEventListener('offline', onConnectivityChange, { signal });
+
+  // Live updates if passport state changes while modal is open.
+  const unsubscribePassport = subscribePassport(() => {
+    if (opened) render();
+  });
+
+  return {
+    element: root,
+    get isOpen(): boolean {
+      return opened;
+    },
+    open,
+    close,
+    setLanguage(nextLang: Lang): void {
+      if (nextLang === lang) return;
+      lang = nextLang;
+      if (opened) render();
+    },
+    refresh(): void {
+      if (opened) {
+        render();
+        void refreshCacheAndNetwork();
+      }
+    },
+    dispose(): void {
+      precacheAbort?.abort();
+      precacheAbort = null;
+      unsubscribePassport();
+      listeners.abort();
+      window.cancelAnimationFrame(openFrame);
+      window.clearTimeout(feedbackTimer);
+      opened = false;
+      root.remove();
+    },
+  };
+}

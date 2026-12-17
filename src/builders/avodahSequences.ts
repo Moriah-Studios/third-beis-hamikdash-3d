@@ -36,7 +36,7 @@ import { MEIL_HEMS, Sculpt, createKohenGadolFigure, curve, place, spline, update
 import type { BuiltKohanim } from './kohanim';
 import { avodahAnchorsFor, buildDailyAvodahCast } from './livingAvodah';
 import type { LivingCast } from './livingAvodah';
-import { box, createWorkshop, crown, frame, oval, ring, turned } from './sacredVessels';
+import { box, createWorkshop, oval } from './sacredVessels';
 
 export interface AvodahSequenceController {
   /** The scene in the Third Beis HaMikdash. */
@@ -50,6 +50,8 @@ export interface AvodahSequenceController {
   update: (elapsed: number) => void;
   /** Scale LOD distances, shadow casting, and cloth micro-detail for active and lazily built scenes. */
   setQuality: (quality: QualityPreset) => void;
+  /** Sync Bayis Shlishi daily ramp Kohanim & Terumas HaDeshen ash heap with south/east Kevesh Shittah. */
+  setKeveshDirection?: (dir: 'south' | 'east') => void;
   /** Light of the hour for the cloud of Ketores. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
   /** Hide the scene and give back the buffers of its living people, its vessels and the earlier era in view. */
@@ -492,10 +494,12 @@ function engraved(text: string, gold: boolean): THREE.MeshStandardMaterial {
 }
 
 /** The box for the lots on its stand, with both lots on view at its foot. */
-function buildKalpi(materials: MaterialLibrary, wool: THREE.Material, linen: THREE.Material): THREE.Group {
+function buildKalpi(materials: MaterialLibrary, linen: THREE.Material): THREE.Group {
   const { workshop: w, finish } = createWorkshop(materials, 'kalpi_lottery');
   const { m } = w;
-  const [cedar, gold] = [m.lebanonCedar, m.pureGold];
+  const gold = m.pureGold;
+  const boxwood = new THREE.MeshStandardMaterial({ name: 'Eshkeroa boxwood', color: 0xc8aa70, roughness: 0.8 });
+  boxwood.defines = { TB_NO_POINT_LIGHTS: '' };
   const stand = w.section('Kalpi stand', 'azarah', KALPI);
   // Marble stand: two steps, a moulded shaft and a broad table.
   box(stand, m.avneiKachal, [0, 0.07, 0], [1.62, 0.14, 1.95], 0.02);
@@ -518,46 +522,21 @@ function buildKalpi(materials: MaterialLibrary, wool: THREE.Material, linen: THR
   }
   box(stand, m.avneiShish, [0, 1.51, 0], [1.14, 0.1, 1.44], 0.03);
   box(stand, m.avneiShish, [0, 1.62, 0], [1.42, 0.13, 1.86], 0.035);
-  // Cedar box, open above: wide enough for two hands and no more (Yoma 39a).
+  // Plain boxwood box, open above: wide enough for two hands and no more (Yoma 39a).
   const top = 1.685;
   const chest = w.section('Kalpi', 'kohen_gadol', [KALPI[0], KALPI[1] + top, KALPI[2] - 0.12]);
   const [cw, ch, cd, wall] = [0.8, 0.66, 1.0, 0.07];
-  box(chest, cedar, [0, 0.04, 0], [cw + 0.08, 0.08, cd + 0.08], 0.018);
-  for (const s of signs) {
-    box(chest, cedar, [(s * (cw - wall)) / 2, 0.08 + ch / 2, 0], [wall, ch, cd], 0.012);
-    box(chest, cedar, [0, 0.08 + ch / 2, (s * (cd - wall)) / 2], [cw - 2 * wall, ch, wall], 0.012);
-  }
-  box(chest, cedar, [0, 0.09, 0], [cw - wall, 0.05, cd - wall]);
-  for (const i of signs) {
-    for (const j of signs) {
-      turned(chest, gold, [(i * cw) / 2, 0.0, (j * cd) / 2], [[0, 0], [0.056, 0], [0.056, 0.07], [0.034, 0.1], [0.034, 0.62], [0.056, 0.66], [0.056, 0.74], [0.03, 0.77], [0.045, 0.81], [0.03, 0.85], [0, 0.865]], 18);
-    }
-  }
-  frame(chest, gold, 0.1, cw + 0.045, cd + 0.045, 0.045, 0.05);
-  crown(chest, gold, 0.69, cw + 0.04, cd + 0.04, 0.085);
-  // Rosettes carved in the cedar, in gold frames.
-  for (const s of signs) {
-    for (const turn of [0, 1]) {
-      const face = new THREE.Group();
-      face.position.set(turn ? (s * cw) / 2 : 0, 0.4, turn ? 0 : (s * cd) / 2);
-      face.rotation.y = turn ? (s * Math.PI) / 2 : s > 0 ? 0 : Math.PI;
-      chest.add(face);
-      for (const e of turn ? [-0.21, 0.21] : [0]) {
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2;
-          oval(face, cedar, [e + Math.cos(a) * 0.072, Math.sin(a) * 0.072, 0.006], [0.045, 0.045, 0.02], 10);
-        }
-        ring(face, gold, [e, 0, 0.004], 0.145, 0.009, 'z');
-        oval(face, gold, [e, 0, 0.014], [0.03, 0.03, 0.02], 12);
-      }
-    }
+  box(chest, boxwood, [0, 0.04, 0], [cw + 0.08, 0.08, cd + 0.08], 0.018);
+  for (const side of signs) {
+    box(chest, boxwood, [(side * (cw - wall)) / 2, 0.08 + ch / 2, 0], [wall, ch, cd], 0.012);
+    box(chest, boxwood, [0, 0.08 + ch / 2, (side * (cd - wall)) / 2], [cw - 2 * wall, ch, wall], 0.012);
   }
   const built = finish().group;
 
-  // The lots lean on a rest at the southern end of the table.
+  // The two lots lie inside the open box.
   const lots = tagSource(new THREE.Group(), 'kohen_gadol');
   lots.name = 'Goralos';
-  lots.position.set(...meters([KALPI[0], KALPI[1] + top, KALPI[2] + 0.66]));
+  lots.position.set(...meters([KALPI[0], KALPI[1] + top, KALPI[2] - 0.12]));
   const tilt = (x: number) => new THREE.Matrix4().makeRotationX(-0.32).setPosition(x, 0.078, 0.055);
   const plates: THREE.BufferGeometry[] = [];
   for (const [text, side] of [['לה׳', 1], ['לעזאזל', -1]] as const) {
@@ -569,41 +548,10 @@ function buildKalpi(materials: MaterialLibrary, wool: THREE.Material, linen: THR
   }
   const plate = new THREE.Mesh(mergeGeometries(plates), materials.pureGold);
   plate.name = 'Goralos: plates';
-  const rest = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.022, 0.05).translate(0, 0.0115, 0.098), materials.lebanonCedar);
-  rest.name = 'Goralos: rest';
-  for (const mesh of [plate, rest]) mesh.castShadow = mesh.receiveShadow = true;
-  lots.add(plate, rest);
+  plate.castShadow = plate.receiveShadow = true;
+  lots.add(plate);
   built.add(lots);
-
-  // A crimson ribbon around the box, with a bow on the side of the lots.
-  const ribbon = new Sculpt();
-  const [x, z] = [(cw / 2 + 0.012) * AMAH, (cd / 2 + 0.012) * AMAH];
-  const half = 0.016;
-  const strip = (points: readonly THREE.Vector3[], across: (t: number) => THREE.Vector3, outward: THREE.Vector3): void => {
-    ribbon.grid(points.length - 1, 4, (i, j, o) => {
-      const p = points[i]!;
-      const a = across(i / (points.length - 1));
-      const k = (j / 4) * 2 - 1;
-      o.x = p.x + a.x * k; o.y = p.y + a.y * k; o.z = p.z + a.z * k;
-      o.u = i / points.length * 4; o.v = j / 4;
-    }, { outward });
-  };
-  const y = 0.56 * AMAH;
-  const upright = () => v3(0, half, 0);
-  for (const s of signs) {
-    strip([v3(-x, y, s * z), v3(x, y, s * z)], upright, v3(0, 0, s));
-    strip([v3(s * x, y, -z), v3(s * x, y, z)], upright, v3(s, 0, 0));
-    const bow = spline([v3(0, y, z + 0.006), v3(s * 0.05, y + 0.036, z + 0.028), v3(s * 0.094, y + 0.012, z + 0.02), v3(s * 0.05, y - 0.012, z + 0.012), v3(0, y, z + 0.008)], 26);
-    strip(bow, () => v3(0, half * 0.75, half * 0.5), v3(0, 0.2, 1));
-    const end = spline([v3(0, y, z + 0.01), v3(s * 0.026, y - 0.05, z + 0.022), v3(s * 0.038, y - 0.115, z + 0.012), v3(s * 0.056, y - 0.17, z + 0.018)], 22);
-    strip(end, () => v3(half * 0.95, 0, 0), v3(0, 0, 1));
-  }
-  ribbon.blob(place(0, y, z + 0.012, 0.017, 0.019, 0.013), 14);
-  const tied = tagSource(new THREE.Mesh(ribbon.build(), wool), 'four_sacred_dyes');
-  tied.name = 'Kalpi ribbon';
-  tied.position.set(...meters([KALPI[0], KALPI[1] + top, KALPI[2] - 0.12]));
-  tied.castShadow = tied.receiveShadow = true;
-  built.add(tied);
+  built.userData.kalpiBoxwood = boxwood;
 
   // A linen cloth over the table. It hangs in soft folds down the two long sides.
   const cloth = new Sculpt();
@@ -2272,7 +2220,7 @@ function eveningEmbers(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel)
 interface RiteBeasts { goat: () => THREE.Object3D; plainGoat: () => THREE.Object3D; lamb: () => THREE.Object3D }
 
 /** Everything that a stage shows beside the Kohen Gadol, the bull and the lots. Null when the model already has it all. */
-function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts: RiteBeasts): THREE.Object3D | null {
+function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts: RiteBeasts, eastKevesh = false): THREE.Object3D | null {
   const p = new Prop(stock);
   const vessel: Vessel = (x, y, z, draw, turn = 0, size = 1) => p.within(x, y, z, draw, turn, size / AMAH);
   /** Lay out a scene in amos. */
@@ -2287,7 +2235,9 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
   // The pans of the altar were of bronze in the Mishkan (Shmos 27:3) and with Shlomo, and of silver in Bayis Sheni (Yoma 4:4).
   const early = tent || era === 'bayis_rishon';
   const stand = (spot: RitePlace, group: THREE.Object3D): THREE.Object3D => {
-    const { pos, yaw } = getEraRitePlaceAmos(spot, era);
+    const { pos, yaw } = era === 'bayis_shlishi' && eastKevesh && spot === 'ashes'
+      ? { pos: [29.5, 4, -7.2] as Vec3, yaw: Math.PI }
+      : getEraRitePlaceAmos(spot, era);
     group.position.set(...meters(pos));
     group.rotation.y = yaw;
     return group;
@@ -2835,6 +2785,7 @@ export function buildAvodahSequences(
   const indoors: readonly KohenGadolPoseSpot[] = ['kodesh_hakodashim', 'paroches_sprinkle'];
 
   let quality: QualityPreset = 'medium';
+  let eastKevesh = false;
 
   const clothBumpFor = (q: QualityPreset): THREE.Texture | null => {
     if (q !== 'high' && q !== 'ultra') return null;
@@ -2958,7 +2909,7 @@ export function buildAvodahSequences(
   };
   const getKalpi = (): THREE.Group => {
     if (!kalpiMaster) {
-      kalpiMaster = buildKalpi(materials, wool, stock.linen);
+      kalpiMaster = buildKalpi(materials, stock.linen);
       kalpiMaster.visible = false;
       group.add(kalpiMaster);
       kalpiMaster.updateMatrixWorld(true);
@@ -2988,7 +2939,7 @@ export function buildAvodahSequences(
         const stage = stageOf(state, era);
         let rite = built.get(stage);
         if (rite === undefined) {
-          rite = buildRite(stage, era, stock, beasts);
+          rite = buildRite(stage, era, stock, beasts, era === 'bayis_shlishi' && eastKevesh);
           built.set(stage, rite);
           if (rite) {
             applyQualityToSubtree(rite);
@@ -3020,7 +2971,7 @@ export function buildAvodahSequences(
         if (!stage.startsWith('daily_')) return null;
         let cast = built.get(stage);
         if (!cast) {
-          cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, avodahAnchorsFor(era), materials);
+          cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, avodahAnchorsFor(era, era === 'bayis_shlishi' && eastKevesh), materials);
           built.set(stage, cast);
           applyQualityToSubtree(cast.group);
           root.add(cast.group);
@@ -3408,6 +3359,16 @@ export function buildAvodahSequences(
       applyQualityToSubtree(group);
       applyQualityToSubtree(eraGroup);
     },
+    setKeveshDirection(dir) {
+      const next = dir === 'east';
+      if (next === eastKevesh) return;
+      eastKevesh = next;
+      if (rites) { rites.visible = false; rites = null; }
+      if (people) { people.group.visible = false; people = null; }
+      thirdRites.free();
+      thirdCasts.freeCasts();
+      if (present === 'bayis_shlishi' && current.sequenceId !== null) apply(current, present);
+    },
     setAtmosphere(state) {
       atmosphere = state;
       for (const { cloud } of scenes.values()) cloud?.setAtmosphere(state);
@@ -3426,6 +3387,7 @@ export function buildAvodahSequences(
       for (const part of [bullMaster, goatsMaster, kalpiMaster, lamb]) {
         if (!part) continue;
         part.removeFromParent();
+        if (part.userData.kalpiBoxwood) part.userData.kalpiBoxwood.dispose();
         freeShapes(part);
       }
       for (const fx of [cloudMaster?.group, threadMaster?.group]) {

@@ -21,6 +21,8 @@ import type { PresentDayMode } from '../builders/presentDayMount';
 import { TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, TempleEraId } from '../data/eras';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from '../data/grandeur';
+import type { WeeklyParshaSpotlight } from '../data/parshaLinks';
+import { recordShittahExplored, recordSourceRead } from '../data/progressStore';
 import type { InspectableKliId } from '../builders/keilimInspector';
 import { CHAPTER_HE, FESTIVAL_IDS, POI_HE } from '../data/i18n';
 import type { Lang } from '../data/i18n';
@@ -71,12 +73,17 @@ export interface SceneState {
   /** What the sources place at this hour. `following` is true while the scene shows it. Null until the calendar has loaded. */
   readonly live: { readonly moment: LiveMikdashMoment; readonly following: boolean } | null;
   readonly quality: Quality;
+  readonly renderer?: 'webgl' | 'webgpu';
+  readonly webgpuSupported?: boolean;
   readonly sound: boolean;
   readonly audioMixer?: AudioMixerState;
   readonly scaleRef: boolean;
   readonly existingPlatform: boolean;
   readonly matmoniyos: boolean;
   readonly sanctuaryCutaway: boolean;
+  readonly classroom: boolean;
+  readonly kedushah: boolean;
+  readonly studyModalOpen: boolean;
 }
 
 export interface HudActions {
@@ -93,6 +100,13 @@ export interface HudActions {
   setExistingPlatform(on: boolean): void;
   setMatmoniyos(on: boolean): void;
   setSanctuaryCutaway(on: boolean): void;
+  openSpotlight(spotlight: WeeklyParshaSpotlight): void;
+  openGuidedTour(): void;
+  openShiur(): void;
+  openPassport(): void;
+  printSheet(): void;
+  setClassroom(on: boolean): void;
+  setKedushah(on: boolean): void;
   openKeilimStudio(id?: InspectableKliId): void;
   playAweMoment(id: AweMomentId): void;
   startPlaythrough(id: PlaythroughMenuId): void;
@@ -108,6 +122,7 @@ export interface HudActions {
   playSequence(playing: boolean): void;
   exitSequence(): void;
   setQuality(quality: Quality): void;
+  setRenderer?(mode: 'webgl' | 'webgpu'): void;
   /** Resolves to true when sound plays. */
   toggleSound(): Promise<boolean>;
   setAudioVolume?(target: 'master' | AudioBusName, value: number): void;
@@ -257,6 +272,7 @@ function template(lang: Lang): string {
     <button type="button" class="hud-button hud-walk" data-walk title="${w('walkHint')}">${w('walk')}</button>
     <select class="hud-select" data-ref="lighting" aria-label="${w('lighting')}" title="${w('lighting')}">${options(LIGHTING)}</select>
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
+    <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
     ${iconButton('sound', 'soundOff')}
     <div class="hud-mixer" data-ref="audioMixer" role="group" aria-label="${w('audioMixerLabel')}" hidden>
       <label class="hud-mix-row"><span>${w('audioAmbient')}</span><input type="range" min="0" max="1" step="0.05" value="0.85" data-mix-bus="ambient" /></label>
@@ -265,12 +281,15 @@ function template(lang: Lang): string {
       <label class="hud-mix-row"><span>${w('audioUi')}</span><input type="range" min="0" max="1" step="0.05" value="0.65" data-mix-bus="ui" /></label>
       <button type="button" class="hud-button hud-mix-hrtf" data-ref="audioHrtf" aria-pressed="false">${w('audioHrtf')}</button>
     </div>
+    <button type="button" class="hud-button" data-ref="classroom" aria-pressed="false">${w('classroomMode')}</button>
+    <button type="button" class="hud-button" data-ref="kedushah" aria-pressed="false">${w('kedushahZones')}</button>
+    <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
+    <button type="button" class="hud-button" data-ref="shiurExtras">${w('shiurBuilder')}</button>
     ${iconButton('vr', 'vr', 'vrHint')}
     ${iconButton('share', 'share')}
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
     ${iconButton('export', 'export', 'exportHint')}
     ${iconButton('hud', 'hud', 'hudHint')}
-    <p class="hud-related-note">${w('relatedProjectPrompt')} <a class="hud-related-link" href="https://nightfall-in-yericho.pages.dev/" target="_blank" rel="noopener noreferrer">${w('relatedProjectName')}</a></p>
     <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicenseShort')}</a>
   </div>
   <div class="hud-segment hud-lang" role="group" aria-label="${w('language')}">
@@ -344,7 +363,16 @@ function template(lang: Lang): string {
     </div>
     <button type="button" class="hud-button hud-icon" data-ref="inspectorClose" title="${w('close')}" aria-label="${w('closeInspector')}">${ICONS.close}</button>
   </header>
-  <div class="src-panel" data-panel="play" data-ref="playPanel">${playPanel(lang)}</div>
+  <div class="src-panel" data-panel="play" data-ref="playPanel">
+    <div class="hud-study">
+      <button type="button" class="hud-button hud-button-gold" data-ref="spotlight" hidden></button>
+      <button type="button" class="hud-button" data-ref="guidedTour">${w('guidedTour')}</button>
+      <button type="button" class="hud-button" data-ref="shiur">${w('shiurBuilder')}</button>
+      <button type="button" class="hud-button" data-ref="passport">${w('learningPassport')}</button>
+    </div>
+    ${playPanel(lang)}
+    <p class="hud-related-note hud-related-play">${w('relatedProjectPrompt')} <a class="hud-related-link" href="https://nightfall-in-yericho.pages.dev/" target="_blank" rel="noopener noreferrer">${w('relatedProjectName')}</a></p>
+  </div>
   <ol class="src-tour" data-ref="tour"></ol>
   <div class="src-catalog">
     <div class="src-filter">
@@ -390,7 +418,6 @@ function template(lang: Lang): string {
     <div data-ref="festivals"></div>
   </div>
   <footer class="hud-drawer-footer">
-    <p class="hud-related-note">${w('relatedProjectPrompt')} <a class="hud-related-link" href="https://nightfall-in-yericho.pages.dev/" target="_blank" rel="noopener noreferrer">${w('relatedProjectName')}</a></p>
     <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicense')}</a>
   </footer>
 </aside>
@@ -586,6 +613,7 @@ export class TempleHUD {
     this.draw();
     this.ref<HTMLInputElement>('sourceSearch').value = query;
     if (this.tab === 'sources') this.listSources();
+    if (this.tab === 'play') void this.loadSpotlight();
     if (this.shownSource) {
       this.ref('sourceDetail').innerHTML = sourceDetail(SOURCE_MAP[this.shownSource]!, lang);
       this.ref('sourceDetail').querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
@@ -614,6 +642,7 @@ export class TempleHUD {
     if (!entry || this.currentMode !== 'full') return false;
     const article = this.ref('sourceDetail');
     if (this.shownSource !== id) article.innerHTML = sourceDetail(entry, this.lang);
+    recordSourceRead(id);
     this.shownSource = id;
     if (this.tab !== 'tour') this.tab = 'sources';
     this.ref('drawer').dataset.view = 'detail';
@@ -631,6 +660,12 @@ export class TempleHUD {
     this.setDrawer(false);
     this.setMore(false);
     this.showTip(null, 0, 0);
+  }
+
+  openShittah(key: keyof ShittahOptions): void {
+    if (!this.openTab('shittos')) return;
+    this.viewControl(key);
+    this.element.querySelector<HTMLElement>(`[data-shittah="${key}"][aria-pressed="true"]`)?.focus();
   }
 
   /** Bring up one list of the drawer. False outside the full interface. */
@@ -721,6 +756,8 @@ export class TempleHUD {
       }
     }
     if (this.changed('quality', state.quality)) this.ref<HTMLSelectElement>('quality').value = state.quality;
+    const rendererMode = state.renderer ?? 'webgl';
+    if (this.changed('renderer', rendererMode)) this.ref<HTMLSelectElement>('renderer').value = rendererMode;
     if (this.changed('sound', state.sound)) {
       const sound = this.ref('sound');
       const label = t(lang, state.sound ? 'soundOn' : 'soundOff');
@@ -762,6 +799,8 @@ export class TempleHUD {
         btn.setAttribute('aria-pressed', String(state.sanctuaryCutaway));
       }
     }
+    if (this.changed('classroom', state.classroom)) this.ref('classroom').setAttribute('aria-pressed', String(state.classroom));
+    if (this.changed('kedushah', state.kedushah)) this.ref('kedushah').setAttribute('aria-pressed', String(state.kedushah));
     if (this.changed('shittah', state.shittah)) this.syncShittah();
     const listed = this.changed('events', state.events) || eraChanged;
     if (listed) this.syncFestivals();
@@ -1116,6 +1155,15 @@ export class TempleHUD {
     }
     choose('lighting', (value) => this.film.setLighting(value as LightingChoice));
     choose('quality', (value) => this.actions.setQuality(value as Quality));
+    choose('renderer', (value) => {
+      const next = value === 'webgpu' ? 'webgpu' : 'webgl';
+      if (next === 'webgpu' && !this.actions.state.webgpuSupported) {
+        this.ref<HTMLSelectElement>('renderer').value = this.actions.state.renderer ?? 'webgl';
+        this.toast(t(this.lang, 'rendererWebgpuUnsupported'), 4200);
+        return;
+      }
+      this.actions.setRenderer?.(next);
+    });
     // The pills change with the era, so their row listens for them.
     this.ref('chapters').addEventListener('click', (event) => {
       const pill = (event.target as Element).closest<HTMLElement>('[data-chapter]');
@@ -1125,6 +1173,17 @@ export class TempleHUD {
       if (event.detail > 0) pill.blur();
       this.actions.refresh();
     }, { signal });
+    const study = (name: string, launch: () => void) => click(this.ref(name), () => {
+      this.closeOverlays();
+      launch();
+    });
+    study('guidedTour', this.actions.openGuidedTour);
+    study('shiur', this.actions.openShiur);
+    study('shiurExtras', this.actions.openShiur);
+    study('passport', this.actions.openPassport);
+    study('printSheet', this.actions.printSheet);
+    study('classroom', () => this.actions.setClassroom(!this.actions.state.classroom));
+    study('kedushah', () => this.actions.setKedushah(!this.actions.state.kedushah));
     this.bindDrawer(signal);
     this.bindStage(signal);
     this.bindPad(signal);
@@ -1395,6 +1454,7 @@ export class TempleHUD {
 
   /** Look at the matter in dispute: in the era in view if it has it, otherwise in Bayis Shlishi. */
   private viewControl(key: string): void {
+    recordShittahExplored(key);
     const control = SHITTAH_CONTROLS.find((c) => c.key === key)!;
     const here = sharedReadingView(key, this.actions.state.era);
     if (!here) this.enterEra('bayis_shlishi');
@@ -1459,7 +1519,26 @@ export class TempleHUD {
     this.ref('sourcePills').innerHTML = categoryPills(this.lang, this.category, this.scope, era);
   }
 
+  private async loadSpotlight(): Promise<void> {
+    const button = this.ref<HTMLButtonElement>('spotlight');
+    try {
+      const { getWeeklyParshaSpotlight, isDefaultIsraelTimezone } = await import('../data/parshaLinks');
+      if (!button.isConnected) return;
+      const week = getWeeklyParshaSpotlight(new Date(), { israel: isDefaultIsraelTimezone() });
+      button.textContent = t(this.lang, 'thisWeek', week.parshaName[this.lang]);
+      button.title = week.title[this.lang] + ' · ' + week.actionLabel[this.lang];
+      button.onclick = () => {
+        this.closeOverlays();
+        this.actions.openSpotlight(week);
+      };
+      button.hidden = false;
+    } catch (error) {
+      console.warn('Weekly reading unavailable', error);
+    }
+  }
+
   private showTab(tab: DrawerTab): void {
+    if (tab === 'play') void this.loadSpotlight();
     this.tab = tab;
     this.ref('drawer').dataset.view = tab;
     if (tab === 'avodah') this.actions.loadEvents();
@@ -1568,7 +1647,8 @@ export class TempleHUD {
     if (target?.closest?.('input, select, textarea')) return;
     // Story Theater, Playthroughs, and Keilim 3D Studio own their own keyboard shortcuts.
     if (
-      document.body.classList.contains('story-active')
+      this.actions.state.studyModalOpen
+      || document.body.classList.contains('story-active')
       || document.body.classList.contains('pt-active')
       || document.body.classList.contains('keilim-studio-active')
     ) return;

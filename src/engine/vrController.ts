@@ -102,6 +102,12 @@ export interface VRController {
 type VRTabId = 'move' | 'eras' | 'shittos' | 'play' | 'options';
 type VRShittahSubTab = 'presets' | 'all12';
 type VRPlaySubTab = 'playthroughs' | 'stories' | 'awe';
+type VRHeightMode = 'standing' | 'seated' | 'child';
+
+interface VRComfortSettings {
+  comfortVignette: boolean;
+  heightMode: VRHeightMode;
+}
 
 interface HitRect {
   readonly id: string;
@@ -136,6 +142,33 @@ const PANEL_W = 1024;
 const PANEL_H = 752;
 const WRIST_W = 280;
 const WRIST_H = 96;
+const COMFORT_STORAGE_KEY = 'mikdash-vr-comfort-v1';
+const PLAY_PAGE_SIZE = 6;
+const HEIGHT_OFFSETS: Record<VRHeightMode, number> = { standing: 0, seated: 0.42, child: 0.35 };
+const HEIGHT_MODES = [
+  { id: 'standing', en: 'Standing', he: 'עמידה' },
+  { id: 'seated', en: 'Seated', he: 'ישיבה' },
+  { id: 'child', en: 'Child', he: 'ילדים' },
+] as const;
+const HAPTIC_PULSES = {
+  hover: [0.15, 15],
+  click: [0.35, 25],
+  landing: [0.45, 45],
+  inspect: [0.30, 30],
+} as const;
+
+function loadComfortSettings(): VRComfortSettings {
+  const defaults: VRComfortSettings = { comfortVignette: true, heightMode: 'standing' };
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(COMFORT_STORAGE_KEY) ?? 'null') as Partial<VRComfortSettings> | null;
+    if (typeof saved?.comfortVignette === 'boolean') defaults.comfortVignette = saved.comfortVignette;
+    const heightMode = saved?.heightMode;
+    if (heightMode === 'standing' || heightMode === 'seated' || heightMode === 'child') defaults.heightMode = heightMode;
+  } catch {
+    // Storage can be unavailable or contain invalid JSON.
+  }
+  return defaults;
+}
 
 const VR_VIEWPOINTS: readonly ViewpointSpec[] = [
   { id: 'overview', en: 'Aerial Overview', he: 'מבט על כללי', pos: [115, 58, 95], target: [-45, 8, 0], fly: true },
@@ -233,6 +266,9 @@ export function createVRController(options: VRControllerOptions): VRController {
   const rig = new THREE.Group();
   rig.name = 'XR floor';
   rig.visible = false;
+  // Keep the floor origin available for collision, teleport and playthrough proximity.
+  const trackingRig = new THREE.Group();
+  rig.add(trackingRig);
 
   const desktop = new THREE.PerspectiveCamera();
   let desktopParent: THREE.Object3D | null = null;
@@ -251,12 +287,14 @@ export function createVRController(options: VRControllerOptions): VRController {
   // Locomotion & Menu state
   let movementMode: VRMovementMode = 'walk';
   let turnMode: VRTurnMode = 'snap';
+  const comfort = loadComfortSettings();
   let lastViewId = 'overview';
   let menuOpen = false;
   let panelView: VRPanelView = 'menu';
   let activeTab: VRTabId = 'move';
   let shittahSubTab: VRShittahSubTab = 'presets';
   let playSubTab: VRPlaySubTab = 'playthroughs';
+  const playPages = { stories: 0, awe: 0 };
   let sourceCard: VRSourceCard | null = null;
   let hoveredButtonId: string | null = null;
   let dirty = true;
@@ -300,6 +338,41 @@ export function createVRController(options: VRControllerOptions): VRController {
   ring.name = 'Teleport landing';
   arc.name = 'Teleport arc';
   ring.visible = arc.visible = false;
+
+  // A spherical band keeps the clear opening at a fixed viewing angle in both eyes.
+  const openingAngle = THREE.MathUtils.degToRad(24);
+  const bandAngle = THREE.MathUtils.degToRad(81);
+  const fadeEndAngle = THREE.MathUtils.degToRad(55);
+  const alphaRows = 64;
+  const alphaPixels = new Uint8Array(alphaRows * 4);
+  for (let i = 0; i < alphaRows; i++) {
+    const angle = openingAngle + bandAngle * (1 - i / (alphaRows - 1));
+    // Sphere UVs run from the opening at v=1.
+    const alpha = Math.round(255 * THREE.MathUtils.smoothstep(angle, openingAngle, fadeEndAngle));
+    alphaPixels.fill(alpha, i * 4, i * 4 + 4);
+  }
+  const vignetteAlpha = new THREE.DataTexture(alphaPixels, 1, alphaRows);
+  vignetteAlpha.minFilter = vignetteAlpha.magFilter = THREE.LinearFilter;
+  vignetteAlpha.needsUpdate = true;
+  const vignette = new THREE.Mesh(
+    new THREE.SphereGeometry(4, 48, 10, 0, Math.PI * 2, openingAngle, bandAngle).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      color: 0x241806,
+      alphaMap: vignetteAlpha,
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    }),
+  );
+  vignette.name = 'VR comfort vignette';
+  vignette.frustumCulled = false;
+  vignette.visible = false;
+  vignette.renderOrder = 999;
+  camera.add(vignette);
 
   // --- Spatial Floating Command Panel ---
   const panelCanvas = document.createElement('canvas');
@@ -364,6 +437,15 @@ export function createVRController(options: VRControllerOptions): VRController {
 
   const currentSnapshot = (): VRStateSnapshot => host?.getState() ?? DEFAULT_SNAPSHOT;
 
+  function saveComfortSettings(): void {
+    try {
+      window.localStorage.setItem(COMFORT_STORAGE_KEY, JSON.stringify(comfort));
+    } catch {
+      // Apply settings for this session when storage is unavailable.
+    }
+    dirty = true;
+  }
+
   function drawWristBadge(): void {
     const { lang, playthrough, story } = currentSnapshot();
     const actKey = playthrough ? 'pt' : story ? 'st' : 'menu';
@@ -406,6 +488,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     const eyes = view.cameras;
     if (eyes.length >= 2) head.addVectors(eyes[0]!.position, eyes[1]!.position).multiplyScalar(0.5);
     else head.copy(view.position);
+    head.y += trackingRig.position.y;
     head.applyQuaternion(rig.quaternion).add(rig.position);
     gaze.set(0, 0, -1).applyQuaternion(view.quaternion).applyQuaternion(rig.quaternion).normalize();
     forward.set(gaze.x, 0, gaze.z);
@@ -996,6 +1079,46 @@ export function createVRController(options: VRControllerOptions): VRController {
           onClick: () => jumpToViewpoint(vp),
         });
       });
+
+      const heightX = 342;
+      const heightW = 210;
+      const heightGap = 12;
+      ctx.fillStyle = '#c8beaa';
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isHe ? 'גובה' : 'Height', heightX + (3 * heightW + 2 * heightGap) / 2, 612);
+
+      addButton({
+        id: 'comfort_vignette',
+        x: 28,
+        y: 634,
+        w: 290,
+        h: 48,
+        active: comfort.comfortVignette,
+        label: isHe
+          ? `הצללה היקפית: ${comfort.comfortVignette ? 'פעילה' : 'כבויה'}`
+          : `Comfort Vignette: ${comfort.comfortVignette ? 'On' : 'Off'}`,
+        onClick: () => {
+          comfort.comfortVignette = !comfort.comfortVignette;
+          saveComfortSettings();
+        },
+      });
+      HEIGHT_MODES.forEach((mode, i) => {
+        addButton({
+          id: `height_${mode.id}`,
+          x: heightX + i * (heightW + heightGap),
+          y: 634,
+          w: heightW,
+          h: 48,
+          active: comfort.heightMode === mode.id,
+          label: mode[state.lang],
+          onClick: () => {
+            comfort.heightMode = mode.id;
+            saveComfortSettings();
+          },
+        });
+      });
     } else if (activeTab === 'eras') {
       drawSectionLabel(isHe ? 'שש תקופות המקדש:' : 'Six Sacred Sanctuaries:', 28, 158);
       const ew = (PANEL_W - 56 - 14) / 2;
@@ -1188,9 +1311,9 @@ export function createVRController(options: VRControllerOptions): VRController {
       const hasActive = Boolean(state.playthrough || state.story);
       const pw = hasActive ? (PANEL_W - 56 - 30) / 4 : (PANEL_W - 56 - 20) / 3;
       const playTabs: readonly { id: VRPlaySubTab; en: string; he: string }[] = [
-        { id: 'playthroughs', en: 'Playthroughs (5)', he: 'מסלולי חוויה (5)' },
-        { id: 'stories', en: '3D Stories (5)', he: 'סיפורי תנ״ך וגמרא (5)' },
-        { id: 'awe', en: 'Awe Moments (7)', he: 'מראות הוד (7)' },
+        { id: 'playthroughs', en: `Playthroughs (${PLAYTHROUGH_MENU.length})`, he: `מסלולי חוויה (${PLAYTHROUGH_MENU.length})` },
+        { id: 'stories', en: `3D Stories (${STORY_MENU.length})`, he: `סיפורי תנ״ך וגמרא (${STORY_MENU.length})` },
+        { id: 'awe', en: `Awe Moments (${AWE_MOMENTS.length})`, he: `מראות הוד (${AWE_MOMENTS.length})` },
       ];
       playTabs.forEach((pt, idx) => {
         addButton({
@@ -1243,43 +1366,88 @@ export function createVRController(options: VRControllerOptions): VRController {
             },
           });
         });
-      } else if (playSubTab === 'stories') {
-        STORY_MENU.forEach((item, idx) => {
-          const isCur = state.story?.id === item.id;
+      } else {
+        const pageTab = playSubTab;
+        const page = playPages[pageTab];
+        const first = page * PLAY_PAGE_SIZE;
+        const last = first + PLAY_PAGE_SIZE;
+        const itemCount = pageTab === 'stories' ? STORY_MENU.length : AWE_MOMENTS.length;
+        const pageCount = Math.ceil(itemCount / PLAY_PAGE_SIZE);
+        if (pageTab === 'stories') {
+          STORY_MENU.slice(first, last).forEach((item, idx) => {
+            const isCur = state.story?.id === item.id;
+            addButton({
+              id: `st_start_${item.id}`,
+              x: 28,
+              y: 214 + idx * 70,
+              w: PANEL_W - 56,
+              h: 58,
+              active: isCur,
+              accent: isCur ? 'green' : undefined,
+              label: `${item[state.lang].title} · ${item[state.lang].badge}`,
+              onClick: () => {
+                host?.startStory(item.id, 0);
+                panelView = 'story';
+                dirty = true;
+              },
+            });
+          });
+        } else {
+          const aw = (PANEL_W - 56 - 14) / 2;
+          AWE_MOMENTS.slice(first, last).forEach((moment, idx) => {
+            const col = idx % 2;
+            const row = Math.floor(idx / 2);
+            addButton({
+              id: `awe_${moment.id}`,
+              x: 28 + col * (aw + 14),
+              y: 214 + row * 94,
+              w: aw,
+              h: 80,
+              label: `${moment[state.lang].title} · ${moment[state.lang].badge}`,
+              onClick: () => {
+                host?.playAweMoment(moment.id);
+                toggleMenu(false);
+              },
+            });
+          });
+        }
+
+        if (pageCount > 1) {
           addButton({
-            id: `st_start_${item.id}`,
+            id: `play_${pageTab}_prev`,
             x: 28,
-            y: 214 + idx * 88,
-            w: PANEL_W - 56,
-            h: 74,
-            active: isCur,
-            accent: isCur ? 'green' : undefined,
-            label: `${item[state.lang].title} · ${item[state.lang].badge}`,
+            y: 650,
+            w: 172,
+            h: 44,
+            disabled: page === 0,
+            label: isHe ? 'הקודם' : '< Prev',
             onClick: () => {
-              host?.startStory(item.id, 0);
-              panelView = 'story';
+              playPages[pageTab] = page - 1;
               dirty = true;
             },
           });
-        });
-      } else {
-        const aw = (PANEL_W - 56 - 14) / 2;
-        AWE_MOMENTS.forEach((moment, idx) => {
-          const col = idx % 2;
-          const row = Math.floor(idx / 2);
           addButton({
-            id: `awe_${moment.id}`,
-            x: 28 + col * (aw + 14),
-            y: 214 + row * 94,
-            w: aw,
-            h: 80,
-            label: `${moment[state.lang].title} · ${moment[state.lang].badge}`,
+            id: `play_${pageTab}_next`,
+            x: PANEL_W - 200,
+            y: 650,
+            w: 172,
+            h: 44,
+            disabled: page === pageCount - 1,
+            label: isHe ? 'הבא' : 'Next >',
             onClick: () => {
-              host?.playAweMoment(moment.id);
-              toggleMenu(false);
+              playPages[pageTab] = page + 1;
+              dirty = true;
             },
           });
-        });
+          ctx.save();
+          ctx.direction = 'ltr';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#c8beaa';
+          ctx.font = 'bold 18px system-ui, sans-serif';
+          ctx.fillText(`${page + 1} / ${pageCount}`, PANEL_W / 2, 672);
+          ctx.restore();
+        }
       }
     } else {
       drawSectionLabel(isHe ? 'שעות האור:' : 'Lighting & Time of Day:', 28, 158);
@@ -1539,14 +1707,14 @@ export function createVRController(options: VRControllerOptions): VRController {
       if (hit?.uv) {
         const px = hit.uv.x * PANEL_W;
         const py = (1 - hit.uv.y) * PANEL_H;
-        const found = rectList.find((r) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h);
+        const found = rectList.find((r) => !r.disabled && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h);
         panelHitPoint.copy(hit.point);
         panelMesh.worldToLocal(panelHitPoint);
         return { target: 'panel', buttonId: found?.id, localPoint: panelHitPoint };
       }
     }
 
-    if (wristBadge.visible && wristBadge.parent && wristBadge.parent !== controller) {
+    if (wristBadge.visible && wristBadge.parent?.visible && wristBadge.parent !== controller) {
       hits.length = 0;
       wristBadge.updateWorldMatrix(true, false);
       wristBadge.raycast(raycaster, hits);
@@ -1557,18 +1725,21 @@ export function createVRController(options: VRControllerOptions): VRController {
     return null;
   }
 
-  function pulseHaptic(inputSource?: XRInputSource): void {
+  function pulseHaptic(inputSource: XRInputSource | undefined, kind: keyof typeof HAPTIC_PULSES): void {
+    const [strength, duration] = HAPTIC_PULSES[kind];
     try {
-      const actuator = (inputSource?.gamepad as unknown as { hapticActuators?: { pulse?: (v: number, ms: number) => void }[] })?.hapticActuators?.[0];
-      actuator?.pulse?.(0.35, 25);
+      const actuator = inputSource?.gamepad?.hapticActuators?.[0];
+      const pulse = actuator?.pulse?.(strength, duration);
+      void pulse?.catch(() => { /* The controller can disconnect during a pulse. */ });
     } catch {
       // Optional XR haptic capability.
     }
   }
 
-  function selectWorld(controller: THREE.Group): void {
+  function selectWorld(controller: THREE.Group, inputSource: XRInputSource): void {
     aim(controller);
     if (host?.interactPlaythroughByRay(origin, direction)) {
+      pulseHaptic(inputSource, 'inspect');
       sourceCard = null;
       panelView = 'playthrough';
       menuOpen = true;
@@ -1581,6 +1752,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     if (id && host) {
       const card = host.resolveSource(id);
       if (card) {
+        pulseHaptic(inputSource, 'inspect');
         sourceCard = card;
         panelView = 'source';
         menuOpen = true;
@@ -1600,6 +1772,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     }
     hits.length = 0;
     if (closest) {
+      pulseHaptic(inputSource, 'inspect');
       onSelectObject(closest.object);
       const objId = sourceIdOf(closest.object);
       if (objId && host) {
@@ -1629,15 +1802,21 @@ export function createVRController(options: VRControllerOptions): VRController {
     const controller = xr.getController(index);
     const laser = new THREE.Line(laserGeometry, laserMaterial);
     controller.add(laser);
-    rig.add(controller);
+    trackingRig.add(controller);
     let uiConsumed = false;
+    let inputSource: XRInputSource | undefined;
 
-    function start(): void {
+    function connect(event: { data: XRInputSource }): void {
+      inputSource = event.data;
+    }
+
+    function start(event: { data: XRInputSource }): void {
       if (!presenting) return;
       uiConsumed = false;
       const uiHit = raycastUI(controller);
       if (uiHit?.target === 'wrist') {
         uiConsumed = true;
+        pulseHaptic(event.data, 'click');
         host?.playVrFoley?.('select');
         toggleMenu();
         return;
@@ -1647,6 +1826,7 @@ export function createVRController(options: VRControllerOptions): VRController {
         if (uiHit.buttonId) {
           const btn = rectList.find((r) => r.id === uiHit.buttonId);
           if (btn && !btn.disabled) {
+            pulseHaptic(event.data, 'click');
             host?.playVrFoley?.('select');
             btn.onClick();
             dirty = true;
@@ -1659,7 +1839,7 @@ export function createVRController(options: VRControllerOptions): VRController {
       elapsed = 0;
     }
 
-    function complete(): void {
+    function complete(event: { data: XRInputSource }): void {
       if (!presenting) return;
       if (uiConsumed) {
         uiConsumed = false;
@@ -1669,16 +1849,17 @@ export function createVRController(options: VRControllerOptions): VRController {
       if (held === controller) {
         if (elapsed >= HOLD_SECONDS) {
           if (ring.visible && controller.visible) {
+            pulseHaptic(event.data, 'landing');
             host?.playVrFoley?.('teleport');
             teleportTo(landing.x, landing.y, landing.z);
           }
         } else {
-          selectWorld(controller);
+          selectWorld(controller, event.data);
         }
         release();
       } else if (!menuOpen) {
         const uiHit = raycastUI(controller);
-        if (!uiHit) selectWorld(controller);
+        if (!uiHit) selectWorld(controller, event.data);
       }
       laser.visible = true;
     }
@@ -1689,20 +1870,28 @@ export function createVRController(options: VRControllerOptions): VRController {
       laser.visible = true;
     }
 
+    function disconnect(): void {
+      inputSource = undefined;
+      cancel();
+    }
+
+    controller.addEventListener('connected', connect);
     controller.addEventListener('selectstart', start);
     controller.addEventListener('select', complete);
     controller.addEventListener('selectend', cancel);
-    controller.addEventListener('disconnected', cancel);
+    controller.addEventListener('disconnected', disconnect);
     return {
       controller,
       laser,
+      get inputSource() { return inputSource; },
       detach() {
+        controller.removeEventListener('connected', connect);
         controller.removeEventListener('selectstart', start);
         controller.removeEventListener('select', complete);
         controller.removeEventListener('selectend', cancel);
-        controller.removeEventListener('disconnected', cancel);
+        controller.removeEventListener('disconnected', disconnect);
         controller.remove(laser);
-        rig.remove(controller);
+        trackingRig.remove(controller);
       },
     };
   }
@@ -1723,19 +1912,17 @@ export function createVRController(options: VRControllerOptions): VRController {
     let leftStickPressed = false;
     let rightStickPressed = false;
     let anyMenuPressed = false;
-    let leftHandObj: THREE.Group | null = null;
-    let leftSrc: XRInputSource | undefined;
 
-    const sources = session.inputSources;
-    for (let i = 0; i < sources.length; i++) {
-      const source = sources[i]!;
+    const heightY = trackingRig.position.y;
+    const targetHeightY = HEIGHT_OFFSETS[comfort.heightMode];
+    const easedHeightY = THREE.MathUtils.damp(heightY, targetHeightY, 9, delta);
+    trackingRig.position.y = Math.abs(easedHeightY - targetHeightY) < 0.0005 ? targetHeightY : easedHeightY;
+    if (panelMesh.visible) panelMesh.position.y += trackingRig.position.y - heightY;
+
+    for (const source of session.inputSources) {
       const gp = source.gamepad;
       const axes = gp?.axes;
       const btns = gp?.buttons;
-      if (source.handedness === 'left') {
-        leftHandObj = hands[i]?.controller ?? hands[0]!.controller;
-        leftSrc = source;
-      }
       if (btns) {
         // Primary / Secondary / System Menu buttons (X / Y / A / B) on either controller toggle the Menu
         if ((btns[4]?.pressed ?? false) || (btns[5]?.pressed ?? false)) anyMenuPressed = true;
@@ -1758,8 +1945,9 @@ export function createVRController(options: VRControllerOptions): VRController {
       }
     }
 
-    // Attach wrist badge to active left controller if available
-    if (leftHandObj && wristBadge.parent !== leftHandObj) leftHandObj.add(wristBadge);
+    // Controller slots can outlive individual input sources during a reconnect.
+    const leftHand = hands.find((hand) => hand.inputSource?.handedness === 'left');
+    if (leftHand && wristBadge.parent !== leftHand.controller) leftHand.controller.add(wristBadge);
 
     // Button edge triggers: menu toggle, sprint toggle, flight toggle
     if ((anyMenuPressed && !prevMenuPressed) || (rightGripPressed && !prevRightGripPressed)) {
@@ -1780,10 +1968,12 @@ export function createVRController(options: VRControllerOptions): VRController {
     prevRightStickPressed = rightStickPressed;
 
     // Turning (Snap or Smooth)
+    let smoothTurnStrength = 0;
     if (turnMode === 'smooth') {
       if (Math.abs(turn) > 0.16) {
         readHead();
         teleportTo(head.x, rig.position.y, head.z, rig.rotation.y - turn * SMOOTH_TURN_RAD * delta);
+        smoothTurnStrength = 0.8 * Math.min(1, (Math.abs(turn) - 0.16) / 0.84);
       }
     } else {
       if (Math.abs(turn) < 0.35) snapReady = true;
@@ -1796,6 +1986,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     }
 
     // Horizontal & 3D Locomotion (Walk / Run / Aerial Fly)
+    const { x: startX, y: startY, z: startZ } = rig.position;
     const magnitude = Math.hypot(walk, strafe);
     const sprinting = leftGrip || movementMode === 'run';
     if (magnitude > 0.16 || (movementMode === 'fly' && Math.abs(vertical) > 0.18)) {
@@ -1828,12 +2019,24 @@ export function createVRController(options: VRControllerOptions): VRController {
     }
     rig.updateMatrixWorld(true);
 
+    const verticalDistance = movementMode === 'fly' ? rig.position.y - startY : 0;
+    const speed = delta > 0
+      ? Math.hypot(rig.position.x - startX, verticalDistance, rig.position.z - startZ) / delta
+      : 0;
+    const motion = Math.max(speed / (speed + 2.5), smoothTurnStrength);
+    const targetStrength = comfort.comfortVignette ? 0.9 * motion : 0;
+    const opacity = vignette.material.opacity;
+    const fadeRate = targetStrength > opacity ? 12 : 7;
+    const strength = THREE.MathUtils.damp(opacity, targetStrength, fadeRate, delta);
+    vignette.visible = strength >= 0.002;
+    vignette.material.opacity = targetStrength === 0 && !vignette.visible ? 0 : strength;
+
     // Update UI pointer hover & canvas redraw when changed
     let nextHovered: string | null = null;
-    let nextWrist = false;
+    let panelPointer: XRInputSource | undefined;
+    let wristPointer: XRInputSource | undefined;
     cursorMesh.visible = false;
-    for (let i = 0; i < hands.length; i++) {
-      const h = hands[i]!;
+    for (const h of hands) {
       if (!h.controller.visible) continue;
       const hit = raycastUI(h.controller);
       if (hit?.target === 'panel') {
@@ -1842,19 +2045,24 @@ export function createVRController(options: VRControllerOptions): VRController {
           cursorMesh.visible = true;
         }
         if (hit.buttonId) nextHovered = hit.buttonId;
+        panelPointer = h.inputSource;
         break;
       }
-      if (hit?.target === 'wrist') nextWrist = true;
+      if (hit?.target === 'wrist') wristPointer = h.inputSource;
     }
     if (nextHovered !== hoveredButtonId) {
       if (nextHovered) {
-        pulseHaptic(leftSrc);
+        pulseHaptic(panelPointer, 'hover');
         host?.playVrFoley?.('hover');
       }
       hoveredButtonId = nextHovered;
       dirty = true;
     }
-    wristHovered = nextWrist;
+    if (wristPointer && !wristHovered && !nextHovered) {
+      pulseHaptic(wristPointer, 'hover');
+      host?.playVrFoley?.('hover');
+    }
+    wristHovered = Boolean(wristPointer);
     drawWristBadge();
 
     if (panelMesh.visible) {
@@ -1907,7 +2115,8 @@ export function createVRController(options: VRControllerOptions): VRController {
       }
     }
     spawnSet = false;
-    rig.add(camera);
+    trackingRig.position.y = HEIGHT_OFFSETS[comfort.heightMode];
+    trackingRig.add(camera);
     camera.position.set(0, 0, 0);
     camera.quaternion.identity();
     camera.scale.setScalar(1);
@@ -1929,6 +2138,8 @@ export function createVRController(options: VRControllerOptions): VRController {
     panelView = 'menu';
     sourceCard = null;
     panelMesh.visible = false;
+    vignette.visible = false;
+    vignette.material.opacity = 0;
     cooldown = 0;
     snapReady = true;
     for (const hand of hands) hand.laser.visible = true;
@@ -2048,6 +2259,10 @@ export function createVRController(options: VRControllerOptions): VRController {
       arc.material.dispose();
       ring.geometry.dispose();
       ring.material.dispose();
+      vignette.removeFromParent();
+      vignette.geometry.dispose();
+      vignette.material.dispose();
+      vignetteAlpha.dispose();
       panelGeo.dispose();
       panelMat.dispose();
       panelTex.dispose();

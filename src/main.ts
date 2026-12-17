@@ -2,6 +2,7 @@
  * Application bootstrap.
  *
  * URL parameters:
+ *   ?classroom=1 (projection controls)   #shiur=<encoded lesson>
  *   ?hud=full|cinema|hidden   ?autoplay=0|1 (default 1)   ?t=<seconds in the film of the era>
  *   ?lighting=tamid_morning|midday|tamid_afternoon|twilight
  *   ?deterministic=1 (no animation loop; drive with seek() and renderFrame())
@@ -44,14 +45,22 @@ import type { OverheadAnglePreset, PlaythroughController, PlaythroughPlayMode } 
 import type { StoryTheaterController } from './ui/storyTheater';
 import type { StoryStageController } from './builders/storyStage';
 import type { PlaythroughSfx } from './engine/playthroughSfx';
-import { buildSacredVessels, setCheruvimFacing } from './builders/sacredVessels';
+import type { GuidedTourController } from './ui/guidedTourBar';
+import type { PassportModalController } from './ui/passportModal';
+import type { ShiurStudio, ShiurCapturedView } from './ui/shiurStudio';
+import type { KedushahController } from './builders/kedushahOverlay';
+import {
+  PASSPORT_KEILIM_IDS, recordEraVisited, recordKeliInspected, recordShiurCompleted,
+  recordShittahExplored, recordStoryWatched,
+} from './data/progressStore';
+import { buildSacredVessels, setCheruvimFacing, setLechemShape } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
 import type { LightingChoice, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone } from './data/eras';
-import type { TempleEraId } from './data/eras';
+import type { EraCamera, TempleEraId } from './data/eras';
 import { AWE_MOMENTS } from './data/grandeur';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
@@ -162,6 +171,10 @@ declare global {
 }
 
 const params = new URLSearchParams(window.location.search);
+const startClassroom = params.get('classroom') === '1';
+const startShiur = Boolean(window.location.hash) && await import('./data/lessonSchema')
+  .then(({ hasShiurHash }) => hasShiurHash(window.location.hash))
+  .catch(() => false);
 const deterministic = params.get('deterministic') === '1';
 const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 const autoplay = params.has('autoplay') ? params.get('autoplay') !== '0' : !prefersReducedMotion;
@@ -170,7 +183,7 @@ const startLighting = TIMES_OF_DAY.find((name) => name === params.get('lighting'
 const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?? 'full';
 
 /** The app opens the present hour, unless the address asks for a view of its own. */
-const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay
+const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay && !startClassroom && !startShiur
   && params.get('walk') !== '1' && !['t', 'event', 'seq', 'lighting', 'today', 'at'].some((name) => params.has(name)));
 
 /** The time that counts as the present. With `liveDate` the clock starts there when the page opens. */
@@ -272,118 +285,88 @@ function persistShittah(options: ShittahOptions): void {
 type Temple = Required<Omit<TempleAppApi, 'ready'>>;
 
 type LoaderOptionId = 'live' | 'oleh_regel' | 'existing_platform' | 'pilgrims_ascent' | 'kohen_payis' | 'explore' | 'keilim_studio';
+type LoaderChoice = LoaderOptionId | 'default';
+type LoaderMenuId = 'play' | 'more';
 
-interface LoaderOptionSpec {
-  readonly id: LoaderOptionId;
-  readonly isPlay?: boolean;
-  readonly isStudio?: boolean;
-  readonly en: { readonly title: string; readonly badge: string; readonly sub: string };
-  readonly he: { readonly title: string; readonly badge: string; readonly sub: string };
+interface LoaderText {
+  readonly en: string;
+  readonly he: string;
+}
+interface LoaderItem {
+  readonly title: LoaderText;
+  readonly sub: LoaderText;
 }
 
-const LOADER_OPTIONS: readonly LoaderOptionSpec[] = [
-  {
-    id: 'live',
-    en: {
-      title: 'Happening Right Now',
-      badge: 'Live Clock',
-      sub: 'Jump to the exact Avodah or Yom Tov taking place at this hour in your time zone',
-    },
-    he: {
-      title: 'עכשיו בבית המקדש',
-      badge: 'בשידור חי',
-      sub: 'צפייה בעבודה או במועד המתקיימים בדיוק בשעה זו לפי השעון והלוח העברי',
-    },
+const LOADER_OPTIONS: Readonly<Record<LoaderOptionId, LoaderItem>> = {
+  live: {
+    title: { en: 'Happening Right Now', he: 'עכשיו בבית המקדש' },
+    sub: { en: 'The Avodah of this very hour', he: 'העבודה של השעה הזו ממש' },
   },
-  {
-    id: 'oleh_regel',
-    isPlay: true,
-    en: {
-      title: 'Play: Oleh Regel on Pesach',
-      badge: 'Interactive',
-      sub: 'Acquire your Korban Pesach, ascend Sha’arei Chuldah, buy Nesachim seals & enter the Azarah',
-    },
-    he: {
-      title: 'מסלול חוויה: עולה רגל בפסח',
-      badge: 'אינטראקטיבי',
-      sub: 'בחירת קרבן פסח תמים, עלייה בשערי חולדה, חותמות נסכים והקרבה בעזרה',
-    },
+  oleh_regel: {
+    title: { en: 'Oleh Regel on Pesach', he: 'עולה רגל בפסח' },
+    sub: { en: 'Bring your Korban Pesach to the Azarah', he: 'הבאת קרבן הפסח אל העזרה' },
   },
-  {
-    id: 'existing_platform',
-    en: {
-      title: 'Built on Today’s Platform',
-      badge: 'What Will Be',
-      sub: 'See how the Third Beis HaMikdash fits inside today’s Kotel, Huldah Steps & Herodian walls',
-    },
-    he: {
-      title: 'על הר הבית הקיים היום',
-      badge: 'העתיד לבוא',
-      sub: 'כיצד משתלב בית המקדש השלישי בתוך הכותל המערבי, שערי חולדה וכתלי התמך הקיימים',
-    },
+  kohen_payis: {
+    title: { en: 'Kohen on Watch', he: 'כהן במשמר' },
+    sub: { en: 'Win the morning Payis and offer the Ketores', he: 'זכייה בפיס השחרי והקטרת הקטורת' },
   },
-  {
-    id: 'pilgrims_ascent',
-    en: {
-      title: 'Pilgrim’s Ascent',
-      badge: '1.65 m Eye Level',
-      sub: 'Climb at human eye level from the valley floor up into the shadow of the 100-amah Heichal',
-    },
-    he: {
-      title: 'עליית עולה הרגל',
-      badge: 'בגובה העין',
-      sub: 'עלייה בגובה אדם מן הגיא אל תוך הר הבית ומבט מעלה אל ההיכל שגובהו מאה אמה',
-    },
+  keilim_studio: {
+    title: { en: 'Keilim 3D Studio', he: 'סטודיו כלי המקדש' },
+    sub: { en: 'Open up the sacred vessels', he: 'כלי הקודש מקרוב, מבחוץ ומבפנים' },
   },
-  {
-    id: 'kohen_payis',
-    isPlay: true,
-    en: {
-      title: 'Play: Kohen on Watch',
-      badge: 'Interactive',
-      sub: 'Wash at the Kiyor, win the Morning Payis lottery & offer Ketores in the gilded Heichal',
-    },
-    he: {
-      title: 'מסלול חוויה: כהן במשמר',
-      badge: 'אינטראקטיבי',
-      sub: 'קידוש ידיים ורגליים בכיור, זכייה בפיס השחרי והקטרת הקטורת בהיכל הזהב',
-    },
+  existing_platform: {
+    title: { en: 'Built on Today’s Platform', he: 'על הר הבית הקיים היום' },
+    sub: { en: 'Above the Kotel as it stands now', he: 'מעל הכותל המערבי כפי שהוא היום' },
   },
-  {
-    id: 'explore',
-    en: {
-      title: 'Free Explore & Walk',
-      badge: 'All 6 Eras',
-      sub: 'Roam freely across all six sanctuaries, walk the courtyards & click anything for Torah sources',
-    },
-    he: {
-      title: 'סיור חופשי והליכה',
-      badge: 'שש תקופות',
-      sub: 'שיטוט חופשי בכל שש תקופות המקדש, הליכה בעזרות ולחיצה על כל פרט למקורותיו',
-    },
+  pilgrims_ascent: {
+    title: { en: 'Pilgrim’s Ascent', he: 'עליית עולה הרגל' },
+    sub: { en: 'Climb from the valley at eye level', he: 'עלייה מן הגיא בגובה העין' },
   },
-  {
-    id: 'keilim_studio',
-    isStudio: true,
-    en: {
-      title: 'Keilim 3D Studio',
-      badge: 'Explode & Cutaway',
-      sub: 'Inspect the Aron HaBris, Menorah, Shulchan, Kiyor & Altars up close with Exploded View, Cutaway & X-Ray',
-    },
-    he: {
-      title: 'סטודיו כלי המקדש',
-      badge: 'פירוק וחתך',
-      sub: 'עיון תלת־ממדי בארון הברית, במנורה, בשולחן, בכיור ובמזבחות — פירוק חלקים, חתך ושיקוף',
-    },
+  explore: {
+    title: { en: 'Free Explore', he: 'סיור חופשי' },
+    sub: { en: 'Walk all six eras at your own pace', he: 'הליכה בכל שש התקופות בקצב שלך' },
   },
+};
+
+const LOADER_MENUS: Readonly<Record<LoaderMenuId, LoaderItem>> = {
+  play: {
+    title: { en: 'Interactive Play', he: 'מסלולי חוויה' },
+    sub: { en: 'Step into a role', he: 'להיכנס לתפקיד ולהשתתף' },
+  },
+  more: {
+    title: { en: 'More Ways to Begin', he: 'דרכים נוספות להתחיל' },
+    sub: { en: '', he: '' },
+  },
+};
+
+/** What there is to explore, in two groups so that a narrow screen breaks the line between them. */
+const LOADER_DEPTH: readonly (readonly LoaderText[])[] = [
+  [
+    { en: `${TEMPLE_ERAS.length} Eras`, he: `${TEMPLE_ERAS.length} תקופות` },
+    { en: '9 Animated Stories', he: '9 סיפורים מונפשים' },
+    { en: 'Live Avodah', he: 'העבודה בזמן אמת' },
+  ],
+  [
+    { en: 'Keilim 3D Studio', he: 'סטודיו כלי המקדש' },
+    // Each control is one detail on which the opinions differ.
+    { en: `${SHITTAH_CONTROLS.length} Halachic Debates`, he: `${SHITTAH_CONTROLS.length} מחלוקות בהלכה` },
+  ],
 ];
 
-let pendingStartOption: LoaderOptionId | null = null;
+const LOADER_TEXT = {
+  enter: { en: 'Enter the Beis HaMikdash', he: 'כניסה לבית המקדש' },
+  ready: { en: 'Ready when you are', he: 'הכול מוכן' },
+  chosen: { en: 'Selected — launching as soon as ready…', he: 'נבחר — ייפתח מיד עם סיום הטעינה…' },
+  opensSoon: { en: 'Opens as soon as it is ready', he: 'ייפתח מיד עם סיום הטעינה' },
+} as const satisfies Record<string, LoaderText>;
+
+let pendingStartOption: LoaderChoice | null = null;
+let openLoaderMenu: LoaderMenuId | null = null;
 let sceneLoadedForPicker = false;
-let launchStartOption: ((id: LoaderOptionId | 'default') => void) | null = null;
+let launchStartOption: ((id: LoaderChoice) => void) | null = null;
 let syncLoaderLanguage: ((next: Lang) => void) | null = null;
 
-const bypassLoaderPicker = deterministic
+const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || startHud === 'hidden'
   || params.has('event')
   || params.has('seq')
@@ -395,42 +378,85 @@ const bypassLoaderPicker = deterministic
   || params.has('walk')
   || params.has('inspect');
 
+/** Writes the opening screen in the current language. Choices and open menus change it in place, so the focus stays. */
 function renderLoaderOptions(): void {
   const box = document.getElementById('loader-options');
   const actionsEl = document.getElementById('loader-actions');
   if (!box || !actionsEl || bypassLoaderPicker) return;
   const isHe = lang === 'he';
-  box.hidden = false;
-  const heading = isHe ? 'בחר כיצד להתחיל (ניתן לבחור כבר בזמן הטעינה)' : 'Choose how to begin (pick now while loading)';
-  const switchLabel = isHe ? 'English' : 'עברית';
+  const other: Lang = isHe ? 'en' : 'he';
+  const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
+  const option = (id: LoaderOptionId, className = ''): string => `
+    <button type="button" class="loader-opt ${className}" data-loader-opt="${id}" aria-pressed="false">
+      <span class="loader-opt-title">${LOADER_OPTIONS[id].title[lang]}</span>
+      <span class="loader-opt-sub">${LOADER_OPTIONS[id].sub[lang]}</span>
+    </button>`;
+  const play = LOADER_MENUS.play;
+
+  const langEl = document.getElementById('loader-lang');
+  if (langEl) langEl.innerHTML = `<button type="button" class="loader-lang-btn" data-loader-lang="${other}" lang="${other}">${isHe ? 'English' : 'עברית'}</button>`;
+  const depthEl = document.getElementById('loader-depth');
+  if (depthEl) {
+    depthEl.innerHTML = LOADER_DEPTH
+      .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[lang]}</span>`).join('<i> · </i>')}</span>`)
+      .join('<i class="loader-depth-break"> · </i>');
+  }
+  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false">${LOADER_TEXT.enter[lang]}</button>`;
+  // On a narrow screen, what is-wide marks moves into the second menu, where is-narrow marks it.
   box.innerHTML = `
-    <div class="loader-heading">
-      <span class="loader-heading-label">${heading}</span>
-      <button type="button" class="loader-lang-btn" data-loader-lang="${isHe ? 'en' : 'he'}" lang="${isHe ? 'en' : 'he'}">${switchLabel}</button>
+    <div class="loader-quick">
+      ${option('live')}
+      <button type="button" class="loader-opt is-wide" data-loader-menu="play" aria-expanded="false" aria-controls="loader-menu-play">
+        <span class="loader-opt-title">${play.title[lang]}${chevron}</span>
+        <span class="loader-opt-sub">${play.sub[lang]}</span>
+      </button>
+      ${option('keilim_studio', 'is-wide')}
     </div>
-    ${LOADER_OPTIONS.map((opt) => {
-      const copy = opt[lang];
-      const pressed = pendingStartOption === opt.id;
-      const classes = ['loader-opt', opt.isPlay ? 'is-play' : '', opt.isStudio ? 'is-studio' : ''].filter(Boolean).join(' ');
-      return `
-        <button type="button" class="${classes}" data-loader-opt="${opt.id}" aria-pressed="${pressed}">
-          <span class="loader-opt-top">
-            <span class="loader-opt-title">${copy.title}</span>
-            <span class="loader-opt-badge">${copy.badge}</span>
-          </span>
-          <span class="loader-opt-sub">${copy.sub}</span>
-        </button>`;
-    }).join('')}
-    <p class="loader-license">
-      ${isHe
-        ? 'קוד פתוח · <a href="/LICENSE" target="_blank" rel="noopener">רישיון ציבורי כללי גנו גירסה 3</a>'
-        : 'Open Source · Licensed under <a href="/LICENSE" target="_blank" rel="noopener">GNU GPL v3.0</a>'}
-    </p>
-  `;
-  actionsEl.hidden = !sceneLoadedForPicker;
-  if (sceneLoadedForPicker) {
-    const enterText = isHe ? 'כניסה לבית המקדש' : 'Enter the Beis HaMikdash';
-    actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter>${enterText}</button>`;
+    <div id="loader-menu-play" class="loader-menu is-wide" role="group" aria-label="${play.title[lang]}" hidden>
+      ${option('oleh_regel')}${option('kohen_payis')}
+    </div>
+    <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[lang]}${chevron}</button>
+    <div id="loader-menu-more" class="loader-menu" role="group" aria-label="${LOADER_MENUS.more.title[lang]}" hidden>
+      <div class="loader-play-group is-narrow" role="group" aria-labelledby="loader-play-label">
+        <p id="loader-play-label" class="loader-play-label">${play.title[lang]}</p>
+        ${option('oleh_regel')}${option('kohen_payis')}
+      </div>
+      ${option('keilim_studio', 'is-narrow')}
+      ${option('existing_platform')}${option('pilgrims_ascent')}${option('explore')}
+    </div>`;
+  const licenseEl = document.getElementById('loader-license');
+  if (licenseEl) {
+    licenseEl.innerHTML = isHe
+      ? 'קוד פתוח · <a href="./LICENSE" target="_blank" rel="noopener">רישיון ציבורי כללי גנו גירסה 3</a>'
+      : 'Open Source · <a href="./LICENSE" target="_blank" rel="noopener">GNU GPL v3.0</a>';
+  }
+  box.hidden = false;
+  actionsEl.hidden = false;
+  syncLoaderOptions();
+}
+
+/** Shows which choice waits for the scene and which menu is open. */
+function syncLoaderOptions(): void {
+  const loader = document.getElementById('loader');
+  if (!loader || bypassLoaderPicker) return;
+  const enter = loader.querySelector<HTMLElement>('[data-loader-enter]');
+  if (enter) {
+    const chosen = pendingStartOption === 'default';
+    enter.setAttribute('aria-pressed', String(chosen));
+    enter.textContent = LOADER_TEXT[chosen ? 'opensSoon' : 'enter'][lang];
+  }
+  for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-opt]')) {
+    const id = button.dataset.loaderOpt as LoaderOptionId;
+    const chosen = pendingStartOption === id;
+    button.setAttribute('aria-pressed', String(chosen));
+    const sub = button.querySelector('.loader-opt-sub');
+    if (sub) sub.textContent = chosen ? LOADER_TEXT.opensSoon[lang] : LOADER_OPTIONS[id].sub[lang];
+  }
+  for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-menu]')) {
+    const open = openLoaderMenu === button.dataset.loaderMenu;
+    const menu = document.getElementById(`loader-menu-${button.dataset.loaderMenu}`);
+    button.setAttribute('aria-expanded', String(open));
+    if (menu) menu.hidden = !open;
   }
 }
 
@@ -439,6 +465,15 @@ function initLoaderPicker(): void {
   renderLoaderOptions();
   const loader = document.getElementById('loader');
   if (!loader) return;
+  const choose = (choice: LoaderChoice): void => {
+    if (sceneLoadedForPicker) {
+      launchStartOption?.(choice);
+      return;
+    }
+    pendingStartOption = choice;
+    syncLoaderOptions();
+    status(LOADER_TEXT.chosen[lang]);
+  };
   loader.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn) return;
@@ -450,31 +485,35 @@ function initLoaderPicker(): void {
       try { window.localStorage.setItem(LANGUAGE_KEY, next); } catch { /* ignore */ }
       syncLoaderLanguage?.(next);
       renderLoaderOptions();
-      if (sceneLoadedForPicker) {
-        status(next === 'he' ? 'מוכן — בחר כיצד להתחיל' : 'Ready — choose how to begin');
-      } else if (pendingStartOption) {
-        status(next === 'he' ? 'נבחר — ייפתח מיד עם סיום הטעינה…' : 'Selected — launching as soon as ready…');
-      }
+      loader.querySelector<HTMLElement>('[data-loader-lang]')?.focus({ preventScroll: true });
+      if (sceneLoadedForPicker) status(LOADER_TEXT.ready[next]);
+      else status(pendingStartOption ? LOADER_TEXT.chosen[next] : t(next, 'loading'));
       return;
     }
-    if ('loaderEnter' in btn.dataset && sceneLoadedForPicker) {
-      launchStartOption?.('default');
+    if (btn.dataset.loaderMenu) {
+      const menu = btn.dataset.loaderMenu as LoaderMenuId;
+      openLoaderMenu = openLoaderMenu === menu ? null : menu;
+      syncLoaderOptions();
+      if (openLoaderMenu) document.getElementById(`loader-menu-${menu}`)?.scrollIntoView({ block: 'nearest' });
       return;
     }
-    const optId = btn.dataset.loaderOpt as LoaderOptionId | undefined;
-    if (!optId) return;
-    pendingStartOption = optId;
-    if (sceneLoadedForPicker) {
-      launchStartOption?.(optId);
-    } else {
-      renderLoaderOptions();
-      status(lang === 'he' ? 'נבחר — ייפתח מיד עם סיום הטעינה…' : 'Selected — launching as soon as ready…');
-    }
+    if ('loaderEnter' in btn.dataset) choose('default');
+    else if (btn.dataset.loaderOpt) choose(btn.dataset.loaderOpt as LoaderOptionId);
   });
   window.addEventListener('keydown', (ev) => {
-    if (!sceneLoadedForPicker || document.body.classList.contains('is-ready')) return;
-    const focusedBtn = (ev.target as HTMLElement | null)?.closest('button');
-    if (ev.key === 'Enter' && focusedBtn && loader.contains(focusedBtn)) return;
+    if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
+    if (ev.key === 'Escape' && openLoaderMenu) {
+      // The first Escape closes the menu, the second enters.
+      const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
+      openLoaderMenu = null;
+      syncLoaderOptions();
+      toggle?.focus();
+      ev.preventDefault();
+      return;
+    }
+    if (!sceneLoadedForPicker) return;
+    const focused = (ev.target as HTMLElement | null)?.closest?.('button, a');
+    if (ev.key === 'Enter' && focused && loader.contains(focused)) return;
     if (ev.key === 'Enter' || ev.key === 'Escape') {
       ev.preventDefault();
       launchStartOption?.(pendingStartOption ?? 'default');
@@ -757,7 +796,11 @@ async function boot(): Promise<Temple> {
     return null;
   }) : null;
   status(t(lang, 'loadingMountain'), 16);
-  const webgpuRequested = params.get('renderer') === 'webgpu';
+  const rendererParam = params.get('renderer');
+  const storedRenderer = (() => {
+    try { return deterministic ? null : window.localStorage.getItem('mikdash-renderer'); } catch { return null; }
+  })();
+  const webgpuRequested = rendererParam === 'webgpu' || (rendererParam !== 'webgl' && storedRenderer === 'webgpu');
   let webgpuRuntime: import('./engine/webgpuRuntime').WebGpuRuntimeHandle | null = null;
   let webgpuFallbackReason: string | null = null;
   if (webgpuRequested) {
@@ -806,6 +849,8 @@ async function boot(): Promise<Temple> {
   const architecture = buildTempleArchitecture(materials);
   status(t(lang, 'loadingVessels'), 70);
   const vessels = buildSacredVessels(materials);
+  setCheruvimFacing(vessels.group, DEFAULT_SHITTAH.cheruvimFacing);
+  setLechemShape(vessels.group, DEFAULT_SHITTAH.lechemShape);
   status(t(lang, 'loadingKohanim'), 84);
   const { buildKohanim } = await kohanimModTask;
   const kohanim = buildKohanim(materials, skinMaps);
@@ -956,6 +1001,11 @@ async function boot(): Promise<Temple> {
   // State of the scene. Every change goes through the functions below.
   // ------------------------------------------------------------------------
 
+  let guidedTour: GuidedTourController | undefined;
+  let classroom: ReturnType<typeof import('./ui/classroomBar').createClassroomController> | undefined;
+  let lens: KedushahController | undefined;
+  let passportModal: PassportModalController | undefined;
+  let shiurStudio: ShiurStudio | undefined;
   let era: TempleEraId = 'bayis_shlishi';
   let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
@@ -988,7 +1038,7 @@ async function boot(): Promise<Temple> {
     // Resolving a module may have started another load.
     while (pending.size) await Promise.all(pending);
   };
-  function onDemand<T>(load: () => Promise<T>, apply: (controller: T) => void) {
+  function onDemand<T>(load: () => Promise<T>, apply: (controller: T) => void, onFailure?: () => void) {
     let controller: T | undefined;
     let loading: Promise<void> | undefined;
     const show = (loaded: T): void => {
@@ -1002,6 +1052,9 @@ async function boot(): Promise<Temple> {
       const task = load().then((loaded) => {
         controller = loaded;
         show(loaded);
+      }).catch((err) => {
+        console.error('Lazy module failed:', err);
+        onFailure?.();
       }).finally(() => {
         pending.delete(task);
         loading = undefined;
@@ -1029,6 +1082,8 @@ async function boot(): Promise<Temple> {
     return extra;
   }
 
+  // A pending first import can span several clicks. Only roll back to an era that actually built.
+  let builtEra: TempleEraId = era;
   const syncEra = onDemand(
     async () => {
       void skinMaps.loadCharacterPhotos();
@@ -1041,10 +1096,16 @@ async function boot(): Promise<Temple> {
       controller.applyShittah(shittah);
       controller.setSequenceActive(openAvodah() !== null);
       controller.setEra(era);
+      if (builtEra !== era) recordEraVisited(era);
+      builtEra = era;
       if (cutawayOn) cutaway?.setEra(era, [temples]);
       trackAssets(controller.ready);
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
       if (openFestival()) syncFestival(false);
+    },
+    () => {
+      if (era !== builtEra) setEra(builtEra, true);
+      hud.notify('studyFailed');
     },
   );
   let life: HarHabayisLifeController | undefined;
@@ -1089,6 +1150,7 @@ async function boot(): Promise<Temple> {
       const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, skinMaps, bases), true);
       avodah = service;
       service.setQuality(engine.quality);
+      service.setKeveshDirection?.(shittah.keveshDirection);
       // The scenes of the earlier eras stand outside the rooms of the Third House, so the engine must not cull them by those.
       temples.add(service.eraGroup);
       modelRoots.push(service.eraGroup);
@@ -1310,6 +1372,7 @@ async function boot(): Promise<Temple> {
   );
   const setSanctuaryCutaway = (on: boolean): void => {
     cutawayOn = on;
+    classroom?.setCutawayActive(on);
     if (on) hud.closeOverlays();
     audioEngine?.playStudioFoley(on ? 'cutaway_open' : 'cutaway_close');
     syncCutaway(on);
@@ -1394,10 +1457,19 @@ async function boot(): Promise<Temple> {
     const prevTargetAmos: Vec3 = [prevView.target.x / AMAH, prevView.target.y / AMAH, prevView.target.z / AMAH];
     if (changed) {
       era = next;
+      try {
+        syncEra(inEarlierEra());
+      } catch (error) {
+        era = prevEra;
+        if (openFestival()) syncFestival(false);
+        console.error('Era build failed:', error);
+        hud.notify('studyFailed');
+        return;
+      }
       engine.terrain?.setWestBridgeVisible(era !== 'bayis_sheni');
       syncMountMode();
-      syncEra(inEarlierEra());
       life?.setEra(era);
+      lens?.setEra(era, shittah);
       presentDay?.setEra(era);
       jerusalemCity?.setEra(era);
       if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
@@ -1420,15 +1492,20 @@ async function boot(): Promise<Temple> {
 
   const applyShittah = (options: Partial<ShittahOptions>): void => {
     shittah = { ...shittah, ...options };
+    setCheruvimFacing(vessels.group, shittah.cheruvimFacing);
+    setLechemShape(vessels.group, shittah.lechemShape);
+    lens?.setEra(era, shittah);
     if (matmoniyos) setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
     syncShittah(SHITTAH_CONTROLS.some(({ key }) => shittah[key] !== DEFAULT_SHITTAH[key]));
     syncEra(inEarlierEra());
     life?.setEzrasNashim(shittah.ezrasNashim === 'included');
+    avodah?.setKeveshDirection?.(shittah.keveshDirection);
     film.setShittah(shittah);
   };
   const setShittah = (options: Partial<ShittahOptions>): void => {
     const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
     applyShittah(options);
+    for (const { key } of changed) recordShittahExplored(key);
     if (changed.some(({ key }) => !SHARED_READINGS.includes(key))) setEra('bayis_shlishi', false);
   };
 
@@ -1480,7 +1557,10 @@ async function boot(): Promise<Temple> {
       return;
     }
     const stage = stageIndex(id, index, era);
-    const { id: stageId, sceneState, cameraAmos: { pos, target, fov } } = stageOf({ id, stage });
+    const { id: stageId, sceneState, cameraAmos } = stageOf({ id, stage });
+    const { pos, target, fov } = era === 'bayis_shlishi' && stageId === 'daily_terumas_hadeshen' && shittah.keveshDirection === 'east'
+      ? { pos: [27.5, 6.8, -15.5] as Vec3, target: [28.5, 6.2, -5.0] as Vec3, fov: 54 }
+      : cameraAmos;
     const before = openAvodah();
     // Another stage is the viewer's own choice. From then on the clock moves nothing.
     following = following && moment !== null && guideOf(moment) === id && moment.stageId === stageId;
@@ -1517,6 +1597,8 @@ async function boot(): Promise<Temple> {
   };
 
   const playAweMoment = (id: AweMomentId): void => {
+    guidedTour?.stop();
+    shiurStudio?.close();
     storyTheater?.close();
     playthroughCtrl?.close();
     const momentSpec = AWE_MOMENTS.find((m) => m.id === id);
@@ -1659,6 +1741,8 @@ async function boot(): Promise<Temple> {
 
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
   const startStory = (id: StoryId, sceneIdx = 0): void => {
+    guidedTour?.stop();
+    shiurStudio?.close();
     hud.closeOverlays();
     playthroughCtrl?.close();
     const run = async (): Promise<void> => {
@@ -1734,6 +1818,7 @@ async function boot(): Promise<Temple> {
         }
       }
       storyTheater.start(id);
+      recordStoryWatched(id);
       if (sceneIdx > 0) storyTheater.jumpScene(sceneIdx);
       if (vr?.isPresenting) vr.openPanel('activity');
     };
@@ -1745,6 +1830,8 @@ async function boot(): Promise<Temple> {
 
   /** Launch a lazy-loaded interactive living-world mini playthrough ("Walk in Their Footsteps"). */
   const startPlaythrough = (id: PlaythroughMenuId, eraOverride?: TempleEraId): void => {
+    guidedTour?.stop();
+    shiurStudio?.close();
     hud.closeOverlays();
     playthroughSfx?.stopStoryAmbience();
     storyTheater?.close();
@@ -2101,7 +2188,8 @@ async function boot(): Promise<Temple> {
     });
   }
 
-  const openKeilimStudio = (id: InspectableKliId = 'aron_habris', initialExplode = 0): void => {
+  const openKeilimStudio = (id: InspectableKliId = 'aron_habris', initialExplode = 0, isCurrent = () => true): void => {
+    guidedTour?.pause();
     hud.closeOverlays();
     storyTheater?.close();
     playthroughCtrl?.close();
@@ -2111,6 +2199,7 @@ async function boot(): Promise<Temple> {
         import('./ui/keilimInspectorUi'),
         import('three/examples/jsm/controls/OrbitControls.js'),
       ]);
+      if (!isCurrent()) return;
       if (!studioSaved) {
         const wasMode = film.mode;
         const wasWalking = film.walking;
@@ -2169,6 +2258,7 @@ async function boot(): Promise<Temple> {
         if (!keilimStage) return null;
         const aspect = studioAspect();
         const st = keilimStage.load(kliId, aspect);
+        recordKeliInspected(kliId);
         if (!immediateCam) audioEngine?.playStudioFoley(kliFoleyKind(kliId));
         if (explodePreset > 0) {
           keilimStage.setExplode(explodePreset);
@@ -2243,7 +2333,15 @@ async function boot(): Promise<Temple> {
 
   /** Show what happens at this hour. */
   const goLive = (): void => {
-    if (!schedule) return;
+    if (!schedule) {
+      const task: Promise<void> = loadSchedule().then(() => {
+        if (schedule) goLive();
+      }).catch((error: unknown) => {
+        console.error(error);
+      }).finally(() => pending.delete(task));
+      pending.add(task);
+      return;
+    }
     moment = schedule.getLiveMikdashMoment(liveNow());
     following = true;
     startSequence(guideOf(moment), moment.stageId, false);
@@ -2350,6 +2448,11 @@ async function boot(): Promise<Temple> {
     keilimUi?.setLanguage(next);
     playthroughCtrl?.setLanguage(next);
     storyTheater?.setLanguage(next);
+    guidedTour?.setLanguage(next);
+    classroom?.setLanguage(next);
+    lens?.setLanguage(next);
+    passportModal?.setLanguage(next);
+    shiurStudio?.setLanguage(next);
     syncStoryFrame();
     // Rebuild the drawer once its translations are available. Rendering it
     // earlier leaves an open source card cached with the English fallback.
@@ -2407,6 +2510,16 @@ async function boot(): Promise<Temple> {
   const cueOf = (stage: SequenceStage | FestivalStage | null): FestivalAudioCue | null =>
     (stage && 'audioCue' in stage ? stage.audioCue : null);
 
+  const lensCamera: [number, number, number] = [0, 0, 0];
+  const updateKedushah = (): void => {
+    if (!lens?.enabled) return;
+    if (vr?.isPresenting) vr.getHeadPose(vrHeadPos);
+    const pos = vr?.isPresenting ? vrHeadPos : engine.camera.position;
+    lensCamera[0] = pos.x / AMAH;
+    lensCamera[1] = pos.y / AMAH;
+    lensCamera[2] = pos.z / AMAH;
+    lens.update(lensCamera, !vr?.isPresenting && film.walking ? film.getWalkerState(walkerFrame).feetAmos : undefined);
+  };
   const ahead = new THREE.Vector3();
   /** Bring animation and interface in step with the film, without drawing. */
   const settle = (dt = 0) => {
@@ -2416,6 +2529,7 @@ async function boot(): Promise<Temple> {
     animateFestival(film.elapsed);
     syncPlaythroughFrame(dt);
     syncStoryFrame();
+    if (kedushahOn) updateKedushah();
     hud.sync();
     engine.camera.getWorldDirection(ahead);
     hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
@@ -2565,6 +2679,203 @@ async function boot(): Promise<Temple> {
     }
     return vr.enterVR();
   };
+  const studyError = (error: unknown): void => {
+    console.error('Study activity unavailable:', error);
+    hud.notify('studyFailed');
+  };
+  const moveCamera = ({ pos, target, fov }: EraCamera): void => {
+    if (vr?.isPresenting) teleportVrToAmos(pos, target);
+    else film.flyTo(meters(pos), meters(target), fov);
+  };
+  const openSource = (id: string): void => {
+    if (hud.mode !== 'full') hud.setMode('full');
+    hud.openSource(id);
+  };
+  const prepareStudy = (): void => {
+    guidedTour?.stop();
+    shiurStudio?.close();
+    storyTheater?.close();
+    playthroughCtrl?.close();
+    closeKeilimStudio();
+    leaveSequence();
+    film.pause();
+    if (today === 'present_only') setPresentDay('off');
+  };
+
+  let kedushahOn = false;
+  const syncKedushah = onDemand(
+    async () => {
+      const { createKedushahController } = await import('./builders/kedushahOverlay');
+      lens = createKedushahController(ui, {
+        onClose: () => setKedushah(false),
+        onInspectSource: openSource,
+      });
+      engine.scene.add(lens.group);
+      lens.setEra(era, shittah);
+      lens.setLanguage(lang);
+      return lens;
+    },
+    (controller) => controller.setEnabled(kedushahOn),
+    () => {
+      setKedushah(false);
+      hud.notify('studyFailed');
+    },
+  );
+  const setKedushah = (on: boolean): void => {
+    kedushahOn = on;
+    classroom?.setKedushahActive(on);
+    syncKedushah(on);
+    hud.sync();
+  };
+
+  const openGuidedTour = async (): Promise<void> => {
+    const { createGuidedTourController } = await import('./ui/guidedTourBar');
+    guidedTour ??= createGuidedTourController(ui, {
+      onEnterStop(stop) {
+        shiurStudio?.close();
+        storyTheater?.close();
+        playthroughCtrl?.close();
+        leaveSequence();
+        if (today === 'present_only') setPresentDay('off');
+        setEra(stop.era, false);
+        film.pause();
+        if (stop.sequence) startSequence(stop.sequence.id, stop.sequence.stage, false);
+        film.setLighting(stop.lighting);
+      },
+      onMoveCamera: moveCamera,
+      onInspectSource: openSource,
+      onInspectVessel: openKeilimStudio,
+      onSpeakingChange(speaking) {
+        audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
+        audioEngine?.setDuck('music', speaking ? 0.18 : 1);
+      },
+      onExit: leaveSequence,
+    }, lang);
+    guidedTour.openPicker();
+  };
+
+  const printSheet = async (): Promise<void> => {
+    const { openPrintableSourceSheet } = await import('./ui/teacherSheet');
+    await openPrintableSourceSheet({ lang, era, shittah, shareUrl: shareUrl() });
+  };
+  let landmarkEra: TempleEraId | undefined;
+  let landmarkIndex = -1;
+  const stepLandmark = (delta: number): void => {
+    prepareStudy();
+    const highlights = TEMPLE_ERA_MAP[era].highlights;
+    if (!highlights.length) return;
+    if (landmarkEra !== era) landmarkIndex = delta > 0 ? -1 : 0;
+    landmarkEra = era;
+    landmarkIndex = (landmarkIndex + delta + highlights.length) % highlights.length;
+    moveCamera(highlights[landmarkIndex].cameraAmos);
+  };
+  const setClassroom = async (on: boolean): Promise<void> => {
+    if (on && !classroom) {
+      const [{ createClassroomController }] = await Promise.all([
+        import('./ui/classroomBar'), import('./styles/classroom.css'),
+      ]);
+      classroom ??= createClassroomController(ui, {
+        previous: () => stepLandmark(-1),
+        next: () => stepLandmark(1),
+        setCutaway: setSanctuaryCutaway,
+        setKedushah,
+        setLanguage: actions.setLanguage,
+        print: actions.printSheet,
+        exit: () => actions.setClassroom(false),
+      });
+    }
+    if (on) {
+      guidedTour?.stop();
+      film.pause();
+      landmarkEra = undefined;
+      classroom?.setLanguage(lang);
+      classroom?.setCutawayActive(cutawayOn);
+      classroom?.setKedushahActive(kedushahOn);
+    }
+    classroom?.setEnabled(on);
+    const url = new URL(window.location.href);
+    if (on) url.searchParams.set('classroom', '1');
+    else url.searchParams.delete('classroom');
+    window.history.replaceState(window.history.state, '', url);
+    hud.sync();
+  };
+
+  const openPassport = async (): Promise<void> => {
+    guidedTour?.pause();
+    const { createPassportModal } = await import('./ui/passportModal');
+    passportModal ??= createPassportModal(ui, {
+      onOpenEra(id) {
+        prepareStudy();
+        setEra(id, false);
+        moveCamera(TEMPLE_ERA_MAP[era].overviewCameraAmos);
+        if (era === builtEra) recordEraVisited(era);
+      },
+      onOpenStory: startStory,
+      onOpenKeilim: openKeilimStudio,
+      onOpenPlaythrough: startPlaythrough,
+      onOpenShittah(key) { prepareStudy(); hud.openShittah(key); },
+      onFilteredNetworkChange() { jerusalemCity?.refreshNetwork(); },
+      onClose: () => hud.sync(),
+    }, lang);
+    passportModal.open();
+  };
+
+  const captureCurrentView = (): ShiurCapturedView => {
+    const { position, target } = film.view;
+    const amos = (v: THREE.Vector3): [number, number, number] => [v.x / AMAH, v.y / AMAH, v.z / AMAH];
+    return { era, shittah: { ...shittah }, cameraAmos: { pos: amos(position), target: amos(target), fov: film.heldFov ?? engine.camera.fov } };
+  };
+  let beforeShiur: (ShiurCapturedView & { kedushah: boolean; today: PresentDayMode; mode: HudMode }) | undefined;
+  const loadShiur = async (): Promise<ShiurStudio> => {
+    const [{ createShiurStudio }, { isShiurKeli }] = await Promise.all([
+      import('./ui/shiurStudio'), import('./data/lessonSchema'),
+    ]);
+    shiurStudio ??= createShiurStudio(ui, {
+      captureCurrentView,
+      openSource,
+      async applyStop(stop, context) {
+        guidedTour?.stop();
+        storyTheater?.close();
+        playthroughCtrl?.close();
+        closeKeilimStudio();
+        beforeShiur ??= { ...captureCurrentView(), kedushah: kedushahOn, today, mode: hud.mode };
+        hud.closeOverlays();
+        if (hud.mode !== 'full') hud.setMode('full');
+        if (today === 'present_only') setPresentDay('off');
+        leaveSequence();
+        film.pause();
+        setEra(stop.era, false);
+        applyShittah({ ...beforeShiur.shittah, ...stop.shittah });
+        setKedushah(stop.kedushahOverlay ?? beforeShiur.kedushah);
+        moveCamera(stop.cameraAmos ?? TEMPLE_ERA_MAP[stop.era].overviewCameraAmos);
+        if (isShiurKeli(stop.keilimId)) {
+          // Let scene additions settle before the studio saves and hides the scene.
+          await waitForScene();
+          if (context.isCurrent()) openKeilimStudio(stop.keilimId, 0, context.isCurrent);
+        }
+      },
+      onComplete(result) { recordShiurCompleted({ ...result, dateIso: new Date().toISOString() }); },
+      onExit() {
+        closeKeilimStudio();
+        if (!beforeShiur) return;
+        const saved = beforeShiur;
+        beforeShiur = undefined;
+        setEra(saved.era, false);
+        applyShittah(saved.shittah ?? {});
+        setKedushah(saved.kedushah);
+        if (saved.today !== today) setPresentDay(saved.today);
+        hud.setMode(saved.mode);
+        moveCamera(saved.cameraAmos);
+      },
+      onStateChange({ active, modalOpen }) {
+        document.body.classList.toggle('shiur-active', active);
+        if (modalOpen) guidedTour?.pause();
+        hud.sync();
+      },
+    }, lang);
+    return shiurStudio;
+  };
+
   const actions: HudActions = {
     state: {
       get era() { return era; },
@@ -2577,6 +2888,8 @@ async function boot(): Promise<Temple> {
         return { id, stage, playing, progress: seconds / stageOf(sequence).durationSec };
       },
       get quality() { return engine.quality; },
+      get renderer() { return engine.activeBackend === 'webgpu' ? 'webgpu' : 'webgl'; },
+      get webgpuSupported() { return typeof navigator !== 'undefined' && 'gpu' in navigator; },
       get events() { return library; },
       get live() { return moment && { moment, following: following && sequence !== null }; },
       get sound() { return audioEngine?.enabled ?? false; },
@@ -2585,6 +2898,9 @@ async function boot(): Promise<Temple> {
       get existingPlatform() { return existingPlatformOn; },
       get matmoniyos() { return matmoniyosOn; },
       get sanctuaryCutaway() { return cutawayOn; },
+      get classroom() { return classroom?.enabled ?? false; },
+      get kedushah() { return kedushahOn; },
+      get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen); },
     },
     loadEvents() {
       if (library) return;
@@ -2594,11 +2910,42 @@ async function boot(): Promise<Temple> {
       });
     },
     refresh, exportGLB, setEra,
+    setClassroom(on) { void setClassroom(on).catch(studyError); },
+    setKedushah,
+    printSheet() { void printSheet().catch(studyError); },
+    openPassport() { void openPassport().catch(studyError); },
+    openGuidedTour() { void openGuidedTour().catch(studyError); },
+    openShiur() { void loadShiur().then((studio) => studio.openLibrary()).catch(studyError); },
+    openSpotlight({ action, era: next, sourceId }) {
+      prepareStudy();
+      setEra(next, false);
+      switch (action?.kind) {
+        case 'keilim': openKeilimStudio(action.vesselId); break;
+        case 'story': startStory(action.storyId); break;
+        case 'playthrough': startPlaythrough(action.playthroughId, next); break;
+        case 'sequence': startSequence(action.sequenceId, action.stageId ?? 0, false); break;
+        default:
+          moveCamera(action ?? TEMPLE_ERA_MAP[next].overviewCameraAmos);
+          openSource(sourceId);
+      }
+    },
     setShittah(options) {
       setShittah(options);
       persistShittah(shittah);
     },
     startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
+    setRenderer(mode) {
+      try {
+        if (mode === 'webgpu') window.localStorage.setItem('mikdash-renderer', 'webgpu');
+        else window.localStorage.removeItem('mikdash-renderer');
+      } catch {
+        // Ignore storage restrictions.
+      }
+      const url = new URL(window.location.href);
+      if (mode === 'webgpu') url.searchParams.set('renderer', 'webgpu');
+      else url.searchParams.delete('renderer');
+      window.location.assign(url.toString());
+    },
     enterVR, setPresentDay, setScaleReference, setExistingPlatform,
     setMatmoniyos(on) {
       setMatmoniyos(on);
@@ -2653,9 +3000,11 @@ async function boot(): Promise<Temple> {
   const inspector = new SceneInspector({
     canvas: engine.renderer.domElement,
     picker,
-    active: () => !vr?.isPresenting && !keilimUi?.active && hud.mode === 'full' && !film.flying && exporting === null && (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story'),
+    active: () => !actions.state.studyModalOpen && !vr?.isPresenting && !keilimUi?.active && hud.mode === 'full' && !film.flying && exporting === null && (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story'),
     hover: (id, x, y) => hud.showTip(id ? SOURCE_MAP[id]! : null, x, y),
     open: (id) => {
+      if (shiurStudio?.active && shiurStudio.handleSourcePick(id)) return;
+      guidedTour?.pause();
       film.pause();
       playSequence(false);
       hud.openSource(id);
@@ -2712,8 +3061,14 @@ async function boot(): Promise<Temple> {
     film.setWalking(true);
     film.land();
   }
+  recordEraVisited(era);
+  if (startClassroom) await setClassroom(true).catch(studyError);
+  if (startShiur) {
+    await loadShiur().then((studio) => studio.openFromHash(window.location.hash)).catch(studyError);
+    await waitForScene();
+  }
   const inspectParam = params.get('inspect') as InspectableKliId | null;
-  if (inspectParam && ['aron_habris', 'solomon_cheruvim', 'menorah', 'shulchan', 'mizbeach_hazahav', 'kiyor', 'mizbeach_haolah'].includes(inspectParam)) {
+  if (!shiurStudio?.active && inspectParam && PASSPORT_KEILIM_IDS.includes(inspectParam)) {
     const exp = Number(params.get('explode') ?? 0) || 0;
     openKeilimStudio(inspectParam, THREE.MathUtils.clamp(exp, 0, 1));
     await waitForScene();
@@ -2724,8 +3079,7 @@ async function boot(): Promise<Temple> {
   settle();
   draw(deterministic);
   syncLoaderLanguage = (next) => setLanguage(next);
-  const enterExperience = (choice: LoaderOptionId | 'default'): void => {
-    document.body.classList.remove('is-loaded');
+  const enterExperience = (choice: LoaderChoice): void => {
     document.body.classList.add('is-ready');
     if (choice === 'live') {
       goLive();
@@ -2753,13 +3107,12 @@ async function boot(): Promise<Temple> {
   } else {
     sceneLoadedForPicker = true;
     document.body.classList.add('is-loaded');
-    status(lang === 'he' ? 'מוכן — בחר כיצד להתחיל' : 'Ready — choose how to begin', 100);
-    renderLoaderOptions();
+    status(LOADER_TEXT.ready[lang], 100);
   }
   if (!deterministic) requestAnimationFrame(() => syncCity(true));
 
   if (!deterministic) {
-    if (autoplay && film.mode === 'cinematic') film.play();
+    if (autoplay && !startClassroom && !startShiur && !keilimUi?.active && film.mode === 'cinematic') film.play();
     // Any other view offers the present hour too, once the app has opened.
     if (!moment) loadSchedule().catch((error: unknown) => console.error(error));
     let checked = 0;
@@ -2791,6 +3144,7 @@ async function boot(): Promise<Temple> {
           }
         }
         syncPlaythroughVrFrame(dt);
+        if (kedushahOn) updateKedushah();
       } else if (keilimUi?.active && keilimStage) {
         studioElapsed += dt;
         if (studioCamGoal && keilimControls) {
@@ -2824,7 +3178,7 @@ async function boot(): Promise<Temple> {
         advanceSequence(dt);
         storyTheater?.update(dt);
         const cameraMovedPre = !lastView.equals(engine.camera.matrixWorld);
-        const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing);
+        const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
         const idleInterval = engine.quality === 'low' ? 38 : 33;
         if (!activePre && now - idleSince > 600 && now - lastDraw < idleInterval) {
           // Gently pace completely static views (~26–30 fps) BEFORE per-frame shader/NPC/GTAO work.
@@ -2837,7 +3191,7 @@ async function boot(): Promise<Temple> {
         settle(dt);
       }
       const cameraMoved = !vr?.isPresenting && !lastView.equals(engine.camera.matrixWorld);
-      const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing);
+      const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
       if (activeMotion) idleSince = now;
       lastDraw = now;
       if (audio && audioEngine?.enabled) {
@@ -3079,7 +3433,38 @@ window.__TEMPLE_APP__ = {
 };
 
 if (!deterministic && import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const showUpdateBanner = (): void => {
+    if (document.getElementById('sw-update-banner')) return;
+    const isHe = document.documentElement.lang === 'he';
+    const banner = document.createElement('button');
+    banner.id = 'sw-update-banner';
+    banner.type = 'button';
+    banner.className = 'sw-update-banner hud-panel';
+    banner.setAttribute('role', 'status');
+    banner.setAttribute('aria-live', 'polite');
+    banner.textContent = t(isHe ? 'he' : 'en', 'updateReady');
+    banner.addEventListener('click', () => window.location.reload());
+    document.body.appendChild(banner);
+  };
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js').catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let prompted = false;
+    const notifyUpdate = (): void => {
+      if (prompted) return;
+      prompted = true;
+      showUpdateBanner();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) notifyUpdate();
+    });
+    void navigator.serviceWorker.register('/sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const next = reg.installing;
+        if (!next) return;
+        next.addEventListener('statechange', () => {
+          if (next.state === 'installed' && navigator.serviceWorker.controller) notifyUpdate();
+        });
+      });
+    }).catch(() => {});
   });
 }

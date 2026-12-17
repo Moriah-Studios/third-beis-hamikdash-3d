@@ -1,0 +1,1054 @@
+/**
+ * Zero-Backend 3D Shiur Studio and Player.
+ *
+ * Lazy-loaded on demand. A library and builder modal lets a teacher launch a starter Shiur or
+ * build one. An active Shiur shows a compact player card that moves the 3D scene from stop to
+ * stop, asks the stop's question, and ends with a printable summary. A whole lesson lives in the
+ * `#shiur=...` URL hash, so nothing is stored on a server.
+ *
+ * Every string a lesson holds is rendered with `textContent`. A lesson from a link is untrusted.
+ * Every `he` string here is pure Hebrew.
+ */
+import '../styles/shiur.css';
+import { STARTER_SHIURIM } from '../data/curricula';
+import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
+import { ensureHebrewSources, getLocalizedSource, type Lang } from '../data/i18n';
+import {
+  SHIUR_ERA_IDS,
+  SHIUR_KEILIM_IDS,
+  SHIUR_LIMITS,
+  blankShiurLesson,
+  blankShiurStop,
+  cloneShiurLesson,
+  decodeShiurHash,
+  newShiurId,
+  sanitizeShiurLesson,
+  shiurIssues,
+  shiurShareUrl,
+  type ShiurCameraAmos,
+  type ShiurChallenge,
+  type ShiurLesson,
+  type ShiurStop,
+  type ShiurText,
+} from '../data/lessonSchema';
+import type { ShittahOptions } from '../data/shittos';
+import { SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
+/** What `captureCurrentView` returns: the era, camera and Shittah choices now on screen. */
+export interface ShiurCapturedView {
+  era: TempleEraId;
+  cameraAmos: ShiurCameraAmos;
+  shittah?: Partial<ShittahOptions>;
+}
+
+export interface ShiurStopContext {
+  index: number;
+  total: number;
+  lesson: ShiurLesson;
+  preview: boolean;
+  /** False once a later stop, or the end of the Shiur, has replaced this one. Check it after any await. */
+  isCurrent(): boolean;
+}
+
+export interface ShiurCompletion {
+  id: string;
+  title: string;
+  score: number;
+  total: number;
+}
+
+export interface ShiurStudioCallbacks {
+  /** Move the scene to the stop: era, camera, Keilim Studio vessel, Kedushah overlay and Shittah. May return a promise. */
+  applyStop(stop: ShiurStop, context: ShiurStopContext): void | Promise<void>;
+  /** The era, camera (in amos) and Shittah choices of the scene now on screen. */
+  captureCurrentView(): ShiurCapturedView;
+  /** Open a primary source in the sources drawer. */
+  openSource(sourceId: string): void;
+  /** A Shiur reached its summary. Not called for a builder preview. */
+  onComplete?(result: ShiurCompletion): void;
+  /** The Shiur ended (closed, exited, or dismissed after its summary). Restore the scene here. */
+  onExit?(): void;
+  /** `active` or `modalOpen` changed. Use it to guard global shortcuts and the HUD. */
+  onStateChange?(state: { active: boolean; modalOpen: boolean }): void;
+}
+
+export interface ShiurStudio {
+  /** Open the library and builder modal. */
+  openLibrary(tab?: 'library' | 'builder'): void;
+  /** Start a lesson. A `preview` run does not report completion. */
+  startLesson(lesson: ShiurLesson, options?: { preview?: boolean }): void;
+  /** Start the Shiur in a URL hash. Returns false, and shows a notice, when the hash holds none that can be read. */
+  openFromHash(hash: string): boolean;
+  /** Close the modal and end any active Shiur. */
+  close(): void;
+  /** Close only the modal. */
+  closeLibrary(): void;
+  /**
+   * Forward the `sourceId` of a clicked 3D structure. Returns true when the pick answered a pending
+   * "Find It in 3D!" challenge, right or wrong, so the caller should not also open the source drawer.
+   */
+  handleSourcePick(sourceId: string): boolean;
+  readonly active: boolean;
+  readonly modalOpen: boolean;
+  setLanguage(lang: Lang): void;
+  dispose(): void;
+}
+
+// ---------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------
+
+const S = {
+  kicker: ['Teach in 3D', 'מלמדים בתלת־ממד'],
+  heading: ['Shiur Studio', 'סטודיו שיעורים'],
+  close: ['Close', 'סגירה'],
+  tabStarter: ['Starter Shiurim', 'שיעורי יסוד'],
+  tabBuilder: ['Create / Edit Shiur', 'יצירה ועריכה'],
+  libraryIntro: [
+    'Start a ready-made Shiur, or remix one in the builder. Every Shiur lives inside its own link, so nothing needs a sign-in.',
+    'התחילו שיעור מוכן, או שנו אותו בעורך. כל שיעור נשמר בתוך הקישור שלו, ולכן אין צורך בהרשמה.',
+  ],
+  meta: ['{0} stops · {1} challenges', '{0} תחנות · {1} אתגרים'],
+  start: ['Start Shiur', 'התחלת השיעור'],
+  remix: ['Remix in Builder', 'עריכה בעורך'],
+  openLinkTitle: ['Open a shared Shiur', 'פתיחת שיעור שקיבלתם'],
+  pasteLink: ['Paste a Shiur link', 'הדביקו קישור לשיעור'],
+  open: ['Open', 'פתיחה'],
+  badLink: ['That link does not hold a Shiur that can be read.', 'הקישור אינו מכיל שיעור שאפשר לקרוא.'],
+  details: ['Shiur details', 'פרטי השיעור'],
+  titleEn: ['Title (English)', 'כותרת (אנגלית)'],
+  titleHe: ['Title (Hebrew, optional)', 'כותרת (עברית, לא חובה)'],
+  author: ['Author or teacher', 'מחבר או מורה'],
+  descEn: ['Description (English, optional)', 'תיאור (אנגלית, לא חובה)'],
+  descHe: ['Description (Hebrew, optional)', 'תיאור (עברית, לא חובה)'],
+  stops: ['Stops ({0} of {1})', 'תחנות ({0} מתוך {1})'],
+  stopN: ['Stop {0}', 'תחנה {0}'],
+  untitled: ['Untitled', 'ללא כותרת'],
+  up: ['Move up', 'הזזה למעלה'],
+  down: ['Move down', 'הזזה למטה'],
+  remove: ['Remove stop', 'מחיקת התחנה'],
+  addStop: ['Add stop', 'הוספת תחנה'],
+  stopTitleEn: ['Stop title (English)', 'כותרת התחנה (אנגלית)'],
+  stopTitleHe: ['Stop title (Hebrew, optional)', 'כותרת התחנה (עברית, לא חובה)'],
+  noteEn: ['Teacher note (English)', 'הערת המורה (אנגלית)'],
+  noteHe: ['Teacher note (Hebrew, optional)', 'הערת המורה (עברית, לא חובה)'],
+  era: ['Era', 'תקופה'],
+  capture: ['Capture Current 3D View', 'צילום התצוגה התלת־ממדית הנוכחית'],
+  captured: ['Camera saved: {0}', 'המצלמה נשמרה: {0}'],
+  captureFail: ['The 3D view could not be captured.', 'לא ניתן היה לצלם את התצוגה התלת־ממדית.'],
+  noCapture: ['No camera saved. The 3D view stays where it is.', 'לא נשמרה מצלמה. התצוגה התלת־ממדית נשארת במקומה.'],
+  clearView: ['Clear camera', 'ניקוי המצלמה'],
+  shittahSaved: ['{0} Shittah choices saved', 'נשמרו {0} בחירות בשיטות'],
+  keli: ['Keilim Studio vessel', 'כלי לעיון בסטודיו הכלים'],
+  none: ['None', 'ללא'],
+  kedushah: ['Highlight Kedushah zones on this stop', 'הדגשת אזורי הקדושה בתחנה זו'],
+  source: ['Primary source', 'מקור ראשוני'],
+  filter: ['Search sources', 'חיפוש מקורות'],
+  noSource: ['No source', 'ללא מקור'],
+  challenge: ['Challenge', 'אתגר'],
+  chNone: ['No challenge', 'ללא אתגר'],
+  chMc: ['Multiple choice', 'שאלה עם בחירה'],
+  chFind: ['Find It in 3D!', 'מצאו אותו בתלת־ממד'],
+  promptEn: ['Question (English)', 'שאלה (אנגלית)'],
+  promptHe: ['Question (Hebrew, optional)', 'שאלה (עברית, לא חובה)'],
+  choiceEn: ['Choice {0} (English)', 'תשובה {0} (אנגלית)'],
+  choiceHe: ['Choice {0} (Hebrew, optional)', 'תשובה {0} (עברית, לא חובה)'],
+  correctOne: ['Correct answer', 'התשובה הנכונה'],
+  addChoice: ['Add choice', 'הוספת תשובה'],
+  removeChoice: ['Remove choice', 'מחיקת התשובה'],
+  explainEn: ['Explanation (English)', 'הסבר (אנגלית)'],
+  explainHe: ['Explanation (Hebrew, optional)', 'הסבר (עברית, לא חובה)'],
+  targets: ['Structures to find', 'מבנים לחיפוש'],
+  addTarget: ['Add a structure', 'הוספת מבנה'],
+  hintEn: ['Hint (English, optional)', 'רמז (אנגלית, לא חובה)'],
+  hintHe: ['Hint (Hebrew, optional)', 'רמז (עברית, לא חובה)'],
+  preview: ['Preview Shiur', 'תצוגה מקדימה של השיעור'],
+  copyLink: ['Copy Shareable Link', 'העתקת קישור לשיתוף'],
+  linkCopied: ['Link copied ({0} characters).', 'הקישור הועתק ({0} תווים).'],
+  linkManual: ['Copy the link from the box below.', 'העתיקו את הקישור מהתיבה שלמטה.'],
+  linkLong: ['This link is long ({0} characters). Shorten the notes if a chat app cuts it.', 'הקישור ארוך ({0} תווים). קצרו את ההערות אם אפליקציית הודעות חותכת אותו.'],
+  blank: ['Start a blank Shiur', 'שיעור חדש וריק'],
+  confirmBlank: ['Discard the current draft?', 'למחוק את הטיוטה הנוכחית?'],
+  stopOf: ['Stop {0} of {1}', 'תחנה {0} מתוך {1}'],
+  prev: ['Previous', 'הקודם'],
+  next: ['Next', 'הבא'],
+  finish: ['Finish', 'סיום'],
+  viewSource: ['View Primary Source', 'צפייה במקור'],
+  collapse: ['Minimise', 'צמצום'],
+  expand: ['Expand', 'הרחבה'],
+  exit: ['Exit Shiur', 'יציאה מהשיעור'],
+  backToBuilder: ['Back to Builder', 'חזרה לעורך'],
+  previewBadge: ['Preview', 'תצוגה מקדימה'],
+  findPrompt: ['Click the structure in 3D…', 'לחצו על המבנה בתצוגה התלת־ממדית…'],
+  showHint: ['Hint', 'רמז'],
+  showAnswer: ['Show answer', 'הצגת התשובה'],
+  correct: ['Correct!', 'נכון!'],
+  notQuite: ['Not quite.', 'לא בדיוק.'],
+  found: ['You found it: {0}.', 'מצאתם: {0}.'],
+  pickedWas: ['That is the {0}.', 'זה {0}.'],
+  lookDir: ['Look further {0}.', 'חפשו {0}.'],
+  littleJoin: ['and a little', 'ומעט'],
+  east: ['east', 'מזרחה'],
+  west: ['west', 'מערבה'],
+  north: ['north', 'צפונה'],
+  south: ['south', 'דרומה'],
+  closeBy: ['You are close. Look at the structures right around it.', 'אתם קרובים. עיינו במבנים שסביבו.'],
+  otherPart: ['Try another part of the scene.', 'נסו חלק אחר בסצנה.'],
+  answerWas: ['The answer: {0}.', 'התשובה: {0}.'],
+  complete: ['Shiur complete', 'השיעור הושלם'],
+  score: ['Score: {0} of {1}', 'ציון: {0} מתוך {1}'],
+  noQuestions: ['This Shiur has no questions.', 'בשיעור זה אין שאלות.'],
+  sourcesCited: ['Primary sources cited', 'מקורות שצוטטו'],
+  print: ['Print Summary Sheet', 'הדפסת דף סיכום'],
+  restart: ['Restart', 'התחלה מחדש'],
+  stCorrect: ['Correct', 'נכון'],
+  stMissed: ['Missed', 'לא נכון'],
+  stSkipped: ['Not answered', 'לא נענה'],
+  answerLabel: ['Answer', 'תשובה'],
+  by: ['By {0}', 'מאת {0}'],
+  stopsHeading: ['Stops', 'התחנות'],
+  progress: ['Progress', 'התקדמות'],
+} as const satisfies Record<string, readonly [string, string]>;
+
+type StringKey = keyof typeof S;
+
+// ---------------------------------------------------------------------------
+// DOM helpers. Text always goes in as a text node.
+// ---------------------------------------------------------------------------
+
+type Child = Node | string | null | false | undefined;
+type Attrs = Record<string, unknown>;
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'class') el.className = String(value);
+    else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2).toLowerCase(), value as EventListener);
+    else if (key === 'value') (el as unknown as HTMLInputElement).value = String(value);
+    else if (key === 'checked') (el as unknown as HTMLInputElement).checked = true;
+    else el.setAttribute(key, value === true ? '' : String(value));
+  }
+  for (const kid of kids) if (kid !== null && kid !== false && kid !== undefined) el.append(kid);
+  return el;
+}
+
+const fmt = (template: string, ...args: (string | number)[]): string => template.replace(/\{(\d)\}/g, (_, i: string) => String(args[Number(i)] ?? ''));
+
+const setHidden = (el: HTMLElement, hidden: boolean): void => {
+  el.hidden = hidden;
+  el.toggleAttribute('inert', hidden);
+};
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// ---------------------------------------------------------------------------
+// Results of one run
+// ---------------------------------------------------------------------------
+
+interface StopResult {
+  status: 'open' | 'correct' | 'wrong' | 'revealed';
+  /** A multiple-choice answer that was picked. */
+  picked?: number;
+  /** Wrong clicks in a "Find It in 3D!" challenge. */
+  misses: number;
+  feedback?: string;
+  hintShown: boolean;
+}
+
+const MISSES_ALLOWED = 2;
+
+function pointOf(stop: ShiurStop, result: StopResult): number {
+  const c = stop.challenge;
+  if (!c) return 0;
+  if (c.kind === 'mc') return result.status === 'correct' ? 1 : 0;
+  return result.status === 'correct' && result.misses <= MISSES_ALLOWED ? 1 : 0;
+}
+
+function sourcesOf(lesson: ShiurLesson): string[] {
+  const ids: string[] = [];
+  const add = (id: string | undefined) => { if (id && !ids.includes(id)) ids.push(id); };
+  for (const stop of lesson.stops) {
+    add(stop.sourceId);
+    const c = stop.challenge;
+    if (c?.kind === 'mc') add(c.sourceId);
+    if (c?.kind === 'find3d') c.targetSourceIds.forEach(add);
+  }
+  return ids;
+}
+
+// ---------------------------------------------------------------------------
+// The studio
+// ---------------------------------------------------------------------------
+
+export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudioCallbacks, initialLang: Lang = 'en'): ShiurStudio {
+  let lang: Lang = initialLang;
+  let tab: 'library' | 'builder' = 'library';
+  let modalOpen = false;
+  let draft: ShiurLesson = blankShiurLesson();
+  const openStops = new WeakSet<ShiurStop>();
+  let lastLink = '';
+
+  let lesson: ShiurLesson | null = null;
+  let preview = false;
+  let index = 0;
+  let phase: 'stop' | 'summary' = 'stop';
+  let results: StopResult[] = [];
+  let collapsed = false;
+  let reported = false;
+  let applySeq = 0;
+  let disposed = false;
+
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let printNode: HTMLElement | null = null;
+  let printTimer: ReturnType<typeof setTimeout> | undefined;
+  let returnFocus: HTMLElement | null = null;
+
+  const t = (key: StringKey, ...args: (string | number)[]): string => fmt(S[key][lang === 'he' ? 1 : 0], ...args);
+
+  /** A bilingual element. The element carries its own language, so English text in a Hebrew page reads left to right. */
+  const bi = <K extends keyof HTMLElementTagNameMap>(tag: K, text: ShiurText, cls = ''): HTMLElementTagNameMap[K] => {
+    const he = lang === 'he' && !!text.he;
+    return h(tag, { class: cls, lang: he ? 'he' : 'en', dir: he ? 'rtl' : 'ltr' }, he ? text.he : text.en);
+  };
+  const pick = (text: ShiurText): string => (lang === 'he' && text.he ? text.he : text.en);
+
+  // ---- skeleton -----------------------------------------------------------
+
+  const root = h('div', { class: 'shiur-root' });
+  const modal = h('div', { class: 'shiur-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'shiur-modal-title', tabindex: '-1' });
+  const modalBody = h('div', { class: 'shiur-modal-body' });
+  const tabBar = h('div', { class: 'shiur-tabs', role: 'tablist' });
+  const player = h('section', { class: 'shiur-player', role: 'region' });
+  const toastEl = h('div', { class: 'shiur-toast', role: 'status', 'aria-live': 'polite' });
+  setHidden(modal, true);
+  setHidden(player, true);
+  toastEl.hidden = true;
+  root.append(modal, player, toastEl);
+  container.append(root);
+
+  const emit = (): void => callbacks.onStateChange?.({ active: lesson !== null, modalOpen });
+
+  function toast(message: string): void {
+    toastEl.textContent = message;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4200);
+  }
+
+  // ---- keyboard -----------------------------------------------------------
+
+  root.addEventListener('keydown', (event) => {
+    const target = event.target as HTMLElement | null;
+    const typing = !!target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+    if (modalOpen || typing) event.stopPropagation();
+    if (!modalOpen) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeLibrary();
+    } else if (event.key === 'Tab') {
+      const items = [...modal.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
+      if (!items.length) return;
+      const first = items[0]!, last = items[items.length - 1]!;
+      const here = document.activeElement;
+      if (event.shiftKey && (here === first || !modal.contains(here))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (here === last || !modal.contains(here))) { event.preventDefault(); first.focus(); }
+    }
+  });
+  modal.addEventListener('pointerdown', (event) => { if (event.target === modal) closeLibrary(); });
+
+  // ---- modal --------------------------------------------------------------
+
+  function renderModal(): void {
+    root.lang = lang;
+    root.dir = lang === 'he' ? 'rtl' : 'ltr';
+    const close = h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('close'), onclick: closeLibrary }, '×');
+    const tabButton = (id: 'library' | 'builder', label: string) =>
+      h('button', {
+        type: 'button', role: 'tab', id: 'shiur-tab-' + id, class: 'shiur-tab', 'aria-selected': tab === id ? 'true' : 'false',
+        tabindex: tab === id ? '0' : '-1',
+        onclick: () => { tab = id; renderModal(); },
+      }, label);
+    tabBar.replaceChildren(tabButton('library', t('tabStarter')), tabButton('builder', t('tabBuilder')));
+    modalBody.setAttribute('role', 'tabpanel');
+    modalBody.setAttribute('aria-labelledby', 'shiur-tab-' + tab);
+    const scroll = modalBody.scrollTop;
+    modalBody.replaceChildren(tab === 'library' ? renderLibrary() : renderBuilder());
+    modalBody.scrollTop = scroll;
+    modal.replaceChildren(
+      h('div', { class: 'shiur-dialog' },
+        h('header', { class: 'shiur-head' },
+          h('div', {}, h('p', { class: 'shiur-kicker' }, t('kicker')), h('h2', { id: 'shiur-modal-title' }, t('heading'))),
+          close),
+        tabBar,
+        modalBody));
+  }
+
+  function renderLibrary(): HTMLElement {
+    const linkInput = h('input', { type: 'url', class: 'shiur-input', placeholder: t('pasteLink'), 'aria-label': t('pasteLink'), dir: 'ltr' });
+    const linkError = h('p', { class: 'shiur-error', role: 'alert' });
+    linkError.hidden = true;
+    const openLink = () => {
+      const text = linkInput.value.trim();
+      const at = text.indexOf('#');
+      const lessonFromLink = decodeShiurHash(at >= 0 ? text.slice(at) : text);
+      if (!lessonFromLink) { linkError.textContent = t('badLink'); linkError.hidden = false; return; }
+      linkError.hidden = true;
+      startLesson(lessonFromLink);
+    };
+    linkInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); openLink(); } });
+
+    return h('div', { class: 'shiur-pane' },
+      h('p', { class: 'shiur-intro' }, t('libraryIntro')),
+      h('div', { class: 'shiur-cards' }, ...STARTER_SHIURIM.map((starter) => {
+        const challenges = starter.stops.filter((stop) => stop.challenge).length;
+        return h('article', { class: 'shiur-card' },
+          bi('h3', starter.title),
+          starter.description ? bi('p', starter.description, 'shiur-card-desc') : null,
+          h('p', { class: 'shiur-meta' }, t('meta', starter.stops.length, challenges)),
+          h('ol', { class: 'shiur-card-stops' }, ...starter.stops.map((stop) => bi('li', stop.title))),
+          h('div', { class: 'shiur-row' },
+            h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => startLesson(cloneShiurLesson(starter)) }, t('start')),
+            h('button', { type: 'button', class: 'shiur-btn', onclick: () => remix(starter) }, t('remix'))));
+      })),
+      h('section', { class: 'shiur-section' },
+        h('h3', {}, t('openLinkTitle')),
+        h('div', { class: 'shiur-row' }, linkInput, h('button', { type: 'button', class: 'shiur-btn', onclick: openLink }, t('open'))),
+        linkError));
+  }
+
+  function remix(starter: ShiurLesson): void {
+    draft = cloneShiurLesson(starter);
+    draft.id = newShiurId();
+    delete draft.author;
+    lastLink = '';
+    tab = 'builder';
+    renderModal();
+    modalBody.scrollTop = 0;
+  }
+
+  // ---- builder ------------------------------------------------------------
+
+  function rerenderBuilder(): void {
+    const scroll = modalBody.scrollTop;
+    modalBody.replaceChildren(renderBuilder());
+    modalBody.scrollTop = scroll;
+  }
+
+  function setText(target: Record<string, unknown>, key: string, part: 'en' | 'he', value: string): void {
+    const current = (target[key] as ShiurText | undefined) ?? { en: '' };
+    if (part === 'he') { if (value) current.he = value; else delete current.he; }
+    else current.en = value;
+    if (current.en === '' && !current.he && (key === 'description' || key === 'hint')) delete target[key];
+    else target[key] = current;
+  }
+
+  function textField(labelKey: StringKey, value: string, max: number, onInput: (v: string) => void, opts: { area?: boolean; he?: boolean; labelText?: string } = {}): HTMLElement {
+    const attrs: Attrs = {
+      class: 'shiur-input', maxlength: max, value, dir: opts.he ? 'rtl' : 'ltr', lang: opts.he ? 'he' : 'en',
+      oninput: (event: Event) => onInput((event.target as HTMLInputElement).value),
+    };
+    const control = opts.area ? h('textarea', { ...attrs, rows: 3 }, value) : h('input', { ...attrs, type: 'text' });
+    return h('label', { class: 'shiur-field' }, h('span', {}, opts.labelText ?? t(labelKey)), control);
+  }
+
+  /** Two inputs for one bilingual text, English then Hebrew. */
+  function pairFields(enKey: StringKey, heKey: StringKey, target: Record<string, unknown>, key: string, max: number, area = false, label?: [string, string]): HTMLElement {
+    const text = (target[key] as ShiurText | undefined) ?? { en: '' };
+    return h('div', { class: 'shiur-pair' },
+      textField(enKey, text.en, max, (v) => setText(target, key, 'en', v), { area, labelText: label?.[0] }),
+      textField(heKey, text.he ?? '', max, (v) => setText(target, key, 'he', v), { area, he: true, labelText: label?.[1] }));
+  }
+
+  function selectField(labelKey: StringKey, options: { value: string; label: string }[], value: string, onChange: (v: string) => void): HTMLElement {
+    const select = h('select', { class: 'shiur-input', onchange: (event: Event) => onChange((event.target as HTMLSelectElement).value) },
+      ...options.map((o) => h('option', { value: o.value, ...(o.value === value ? { selected: true } : {}) }, o.label)));
+    return h('label', { class: 'shiur-field' }, h('span', {}, t(labelKey)), select);
+  }
+
+  const sourceLabel = (id: string): string => {
+    const entry = SOURCE_MAP[id];
+    return entry ? `${lang === 'he' ? entry.titleHe : entry.titleEn} · ${id}` : id;
+  };
+
+  const sortedSources = [...SOURCE_LIBRARY].sort((a, b) => a.titleEn.localeCompare(b.titleEn));
+
+  /** A filter box above a select of every source. The picked source stays listed whatever the filter says. */
+  function sourcePicker(current: string | undefined, allowNone: boolean, onPick: (id: string | undefined) => void, labelKey: StringKey): HTMLElement {
+    const select = h('select', { class: 'shiur-input', 'aria-label': t(labelKey), onchange: (event: Event) => {
+      const value = (event.target as HTMLSelectElement).value;
+      selected = value || undefined;
+      onPick(selected);
+    } });
+    let selected = current;
+    const fill = (query: string) => {
+      const needle = query.trim().toLowerCase();
+      select.replaceChildren();
+      if (allowNone) select.append(h('option', { value: '' }, t('noSource')));
+      else select.append(h('option', { value: '', disabled: true, selected: true }, t('addTarget')));
+      for (const entry of sortedSources) {
+        const keep = entry.id === selected || !needle || entry.id.includes(needle) || entry.titleEn.toLowerCase().includes(needle) || entry.titleHe.includes(query.trim());
+        if (keep) select.append(h('option', { value: entry.id, ...(entry.id === selected ? { selected: true } : {}) }, sourceLabel(entry.id)));
+      }
+    };
+    fill('');
+    const filter = h('input', { type: 'search', class: 'shiur-input shiur-filter', placeholder: t('filter'), 'aria-label': t('filter'), oninput: (event: Event) => fill((event.target as HTMLInputElement).value) });
+    return h('div', { class: 'shiur-field' }, h('span', {}, t(labelKey)), filter, select);
+  }
+
+  function renderBuilder(): HTMLElement {
+    const linkBox = h('input', { type: 'text', class: 'shiur-input shiur-link', readonly: true, dir: 'ltr', 'aria-label': t('copyLink'), value: lastLink });
+    linkBox.hidden = !lastLink;
+    linkBox.addEventListener('focus', () => linkBox.select());
+
+    const stopsEl = h('div', { class: 'shiur-stops' }, ...draft.stops.map((stop, i) => renderStopEditor(stop, i)));
+    const addButton = h('button', { type: 'button', class: 'shiur-btn', onclick: () => {
+      if (draft.stops.length >= SHIUR_LIMITS.stops) return;
+      const stop = blankShiurStop(draft.stops[draft.stops.length - 1]?.era ?? 'bayis_sheni');
+      openStops.add(stop);
+      draft.stops.push(stop);
+      rerenderBuilder();
+    } }, t('addStop'));
+    if (draft.stops.length >= SHIUR_LIMITS.stops) addButton.setAttribute('disabled', '');
+
+    return h('div', { class: 'shiur-pane' },
+      h('section', { class: 'shiur-section' },
+        h('h3', {}, t('details')),
+        pairFields('titleEn', 'titleHe', draft as unknown as Record<string, unknown>, 'title', SHIUR_LIMITS.title),
+        textField('author', draft.author ?? '', SHIUR_LIMITS.author, (v) => { if (v) draft.author = v; else delete draft.author; }),
+        pairFields('descEn', 'descHe', draft as unknown as Record<string, unknown>, 'description', SHIUR_LIMITS.description, true)),
+      h('section', { class: 'shiur-section' },
+        h('h3', {}, t('stops', draft.stops.length, SHIUR_LIMITS.stops)),
+        stopsEl,
+        addButton),
+      h('div', { class: 'shiur-actions' },
+        h('div', { class: 'shiur-row' },
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: previewDraft }, t('preview')),
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => { void copyLink(linkBox); } }, t('copyLink')),
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', onclick: () => {
+            if (!window.confirm(t('confirmBlank'))) return;
+            draft = blankShiurLesson();
+            lastLink = '';
+            rerenderBuilder();
+          } }, t('blank'))),
+        linkBox));
+  }
+
+  function renderStopEditor(stop: ShiurStop, i: number): HTMLElement {
+    const asRecord = stop as unknown as Record<string, unknown>;
+    const eraOptions = SHIUR_ERA_IDS.map((id) => ({ value: id, label: lang === 'he' ? TEMPLE_ERA_MAP[id].he.name : TEMPLE_ERA_MAP[id].en.name }));
+    const keliOptions = [{ value: '', label: t('none') }, ...SHIUR_KEILIM_IDS.map((id) => ({ value: id, label: sourceLabel(id) }))];
+    const cam = stop.cameraAmos;
+    const shittahCount = stop.shittah ? Object.keys(stop.shittah).length : 0;
+    const summary = h('summary', {}, h('span', { class: 'shiur-stop-n' }, t('stopN', i + 1)), ' ', h('span', { class: 'shiur-stop-title' }, stop.title.en || t('untitled')));
+
+    const view = h('div', { class: 'shiur-capture' },
+      h('button', { type: 'button', class: 'shiur-btn', onclick: () => {
+        try {
+          const got = callbacks.captureCurrentView();
+          stop.era = got.era;
+          stop.cameraAmos = { pos: [...got.cameraAmos.pos], target: [...got.cameraAmos.target], ...(got.cameraAmos.fov !== undefined ? { fov: got.cameraAmos.fov } : {}) };
+          if (got.shittah && Object.keys(got.shittah).length) stop.shittah = { ...got.shittah }; else delete stop.shittah;
+          rerenderBuilder();
+          toast(t('captured', stop.cameraAmos.pos.map((n) => Math.round(n)).join(', ')));
+        } catch {
+          toast(t('captureFail'));
+        }
+      } }, t('capture')),
+      h('p', { class: 'shiur-note' },
+        cam ? t('captured', cam.pos.map((n) => Math.round(n)).join(', ')) : t('noCapture'),
+        shittahCount ? ' · ' + t('shittahSaved', shittahCount) : ''),
+      cam ? h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', onclick: () => { delete stop.cameraAmos; delete stop.shittah; rerenderBuilder(); } }, t('clearView')) : null);
+
+    const details = h('details', { class: 'shiur-stop', ...(openStops.has(stop) || draft.stops.length === 1 ? { open: true } : {}) },
+      summary,
+      h('div', { class: 'shiur-stop-body' },
+        h('div', { class: 'shiur-row shiur-stop-tools' },
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', ...(i === 0 ? { disabled: true } : {}), onclick: () => move(i, -1) }, '↑ ' + t('up')),
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', ...(i === draft.stops.length - 1 ? { disabled: true } : {}), onclick: () => move(i, 1) }, '↓ ' + t('down')),
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-danger', ...(draft.stops.length <= 1 ? { disabled: true } : {}), onclick: () => { draft.stops.splice(i, 1); rerenderBuilder(); } }, t('remove'))),
+        pairFields('stopTitleEn', 'stopTitleHe', asRecord, 'title', SHIUR_LIMITS.title),
+        pairFields('noteEn', 'noteHe', asRecord, 'note', SHIUR_LIMITS.note, true),
+        selectField('era', eraOptions, stop.era, (v) => { stop.era = v as TempleEraId; }),
+        view,
+        selectField('keli', keliOptions, stop.keilimId ?? '', (v) => { if (v) stop.keilimId = v; else delete stop.keilimId; }),
+        h('label', { class: 'shiur-check' },
+          h('input', { type: 'checkbox', ...(stop.kedushahOverlay ? { checked: true } : {}), onchange: (event: Event) => { if ((event.target as HTMLInputElement).checked) stop.kedushahOverlay = true; else delete stop.kedushahOverlay; } }),
+          h('span', {}, t('kedushah'))),
+        sourcePicker(stop.sourceId, true, (id) => { if (id) stop.sourceId = id; else delete stop.sourceId; }, 'source'),
+        renderChallengeEditor(stop, i)));
+    details.addEventListener('toggle', () => { if (details.open) openStops.add(stop); });
+    return details;
+  }
+
+  function move(i: number, by: -1 | 1): void {
+    const j = i + by;
+    if (j < 0 || j >= draft.stops.length) return;
+    const stops = draft.stops;
+    [stops[i], stops[j]] = [stops[j]!, stops[i]!];
+    rerenderBuilder();
+  }
+
+  function renderChallengeEditor(stop: ShiurStop, stopIndex: number): HTMLElement {
+    const c = stop.challenge;
+    const kindSelect = selectField('challenge', [
+      { value: '', label: t('chNone') }, { value: 'mc', label: t('chMc') }, { value: 'find3d', label: t('chFind') },
+    ], c?.kind ?? '', (kind) => {
+      if (kind === 'mc') stop.challenge = { kind: 'mc', prompt: { en: '' }, choices: [{ en: '' }, { en: '' }], correctIndex: 0, explanation: { en: '' } };
+      else if (kind === 'find3d') stop.challenge = { kind: 'find3d', prompt: { en: '' }, targetSourceIds: [], explanation: { en: '' } };
+      else delete stop.challenge;
+      rerenderBuilder();
+    });
+    const box = h('div', { class: 'shiur-challenge' }, kindSelect);
+    if (!c) return box;
+    const rec = c as unknown as Record<string, unknown>;
+    box.append(pairFields('promptEn', 'promptHe', rec, 'prompt', SHIUR_LIMITS.prompt));
+    if (c.kind === 'mc') {
+      c.choices.forEach((choice, k) => {
+        const choiceRec = choice as unknown as Record<string, unknown>;
+        box.append(h('div', { class: 'shiur-choice-row' },
+          h('label', { class: 'shiur-radio' },
+            h('input', { type: 'radio', name: `shiur-correct-${stopIndex}`, ...(c.correctIndex === k ? { checked: true } : {}), onchange: () => { c.correctIndex = k; } }),
+            h('span', {}, t('correctOne'))),
+          h('div', { class: 'shiur-pair' },
+            textField('choiceEn', choice.en, SHIUR_LIMITS.choice, (v) => { choiceRec.en = v; }, { labelText: t('choiceEn', k + 1) }),
+            textField('choiceHe', choice.he ?? '', SHIUR_LIMITS.choice, (v) => { if (v) choice.he = v; else delete choice.he; }, { he: true, labelText: t('choiceHe', k + 1) })),
+          c.choices.length > SHIUR_LIMITS.minChoices
+            ? h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-danger', onclick: () => {
+              c.choices.splice(k, 1);
+              if (c.correctIndex >= c.choices.length) c.correctIndex = c.choices.length - 1;
+              else if (c.correctIndex > k) c.correctIndex -= 1;
+              rerenderBuilder();
+            } }, t('removeChoice'))
+            : null));
+      });
+      if (c.choices.length < SHIUR_LIMITS.maxChoices) box.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => { c.choices.push({ en: '' }); rerenderBuilder(); } }, t('addChoice')));
+      box.append(pairFields('explainEn', 'explainHe', rec, 'explanation', SHIUR_LIMITS.explanation, true));
+      box.append(sourcePicker(c.sourceId, true, (id) => { if (id) c.sourceId = id; else delete c.sourceId; }, 'source'));
+    } else {
+      box.append(h('div', { class: 'shiur-field' },
+        h('span', {}, t('targets')),
+        h('ul', { class: 'shiur-chips' }, ...c.targetSourceIds.map((id) =>
+          h('li', {}, h('span', {}, sourceLabel(id)),
+            h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('removeChoice'), onclick: () => { c.targetSourceIds = c.targetSourceIds.filter((x) => x !== id); rerenderBuilder(); } }, '×'))))));
+      if (c.targetSourceIds.length < SHIUR_LIMITS.maxTargets) {
+        box.append(sourcePicker(undefined, false, (id) => {
+          if (id && !c.targetSourceIds.includes(id)) { c.targetSourceIds.push(id); rerenderBuilder(); }
+        }, 'addTarget'));
+      }
+      box.append(pairFields('hintEn', 'hintHe', rec, 'hint', SHIUR_LIMITS.hint));
+      box.append(pairFields('explainEn', 'explainHe', rec, 'explanation', SHIUR_LIMITS.explanation, true));
+    }
+    return box;
+  }
+
+  /** The draft as a clean lesson, or null after showing what is missing. */
+  function cleanDraft(): ShiurLesson | null {
+    const issues = shiurIssues(draft);
+    const first = issues[0];
+    if (first) {
+      if (first.stop !== null) {
+        const stop = draft.stops[first.stop - 1];
+        if (stop) openStops.add(stop);
+        rerenderBuilder();
+        modalBody.querySelectorAll<HTMLDetailsElement>('details.shiur-stop')[first.stop - 1]?.scrollIntoView({ block: 'nearest' });
+      }
+      toast((first.stop !== null ? t('stopN', first.stop) + ': ' : '') + first.message);
+      return null;
+    }
+    const clean = sanitizeShiurLesson(draft);
+    if (!clean) toast(t('badLink'));
+    return clean;
+  }
+
+  function previewDraft(): void {
+    const clean = cleanDraft();
+    if (clean) startLesson(clean, { preview: true });
+  }
+
+  async function copyLink(box: HTMLInputElement): Promise<void> {
+    const clean = cleanDraft();
+    if (!clean) return;
+    let url: string;
+    try { url = shiurShareUrl(clean); } catch { toast(t('badLink')); return; }
+    lastLink = url;
+    box.value = url;
+    box.hidden = false;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url); copied = true; }
+    } catch { copied = false; }
+    if (!copied) {
+      box.select();
+      try { copied = document.execCommand('copy'); } catch { copied = false; }
+    }
+    toast(url.length > SHIUR_LIMITS.warnUrlChars ? t('linkLong', url.length) : copied ? t('linkCopied', url.length) : t('linkManual'));
+    if (!copied) box.focus();
+  }
+
+  // ---- modal open and close ----------------------------------------------
+
+  function openLibrary(which?: 'library' | 'builder'): void {
+    if (disposed) return;
+    if (which) tab = which;
+    if (!modalOpen) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modalOpen = true;
+    renderModal();
+    setHidden(modal, false);
+    emit();
+    (modal.querySelector<HTMLElement>('.shiur-tab[aria-selected="true"]') ?? modal)?.focus();
+  }
+
+  function closeLibrary(): void {
+    if (!modalOpen) return;
+    modalOpen = false;
+    setHidden(modal, true);
+    returnFocus?.focus?.();
+    returnFocus = null;
+    emit();
+  }
+
+  // ---- player -------------------------------------------------------------
+
+  function startLesson(next: ShiurLesson, options: { preview?: boolean } = {}): void {
+    if (disposed) return;
+    const clean = sanitizeShiurLesson(next);
+    if (!clean) { toast(t('badLink')); return; }
+    const wasModal = modalOpen;
+    if (lesson) callbacks.onExit?.();
+    lesson = clean;
+    preview = !!options.preview;
+    index = 0;
+    phase = 'stop';
+    collapsed = false;
+    reported = false;
+    results = clean.stops.map(() => ({ status: 'open', misses: 0, hintShown: false }));
+    if (wasModal) { modalOpen = false; setHidden(modal, true); returnFocus = null; }
+    setHidden(player, false);
+    renderPlayer();
+    applyCurrent();
+    emit();
+    player.querySelector<HTMLElement>('.shiur-next')?.focus({ preventScroll: true });
+  }
+
+  function applyCurrent(): void {
+    if (!lesson) return;
+    const stop = lesson.stops[index];
+    if (!stop) return;
+    const seq = ++applySeq;
+    const context: ShiurStopContext = { index, total: lesson.stops.length, lesson, preview, isCurrent: () => seq === applySeq && lesson !== null };
+    try {
+      const out = callbacks.applyStop(stop, context);
+      if (out && typeof (out as Promise<void>).catch === 'function') (out as Promise<void>).catch(() => undefined);
+    } catch { /* A scene error must not break the lesson card. */ }
+  }
+
+  function go(to: number): void {
+    if (!lesson) return;
+    if (to >= lesson.stops.length) { finishRun(); return; }
+    index = Math.max(0, to);
+    phase = 'stop';
+    renderPlayer();
+    applyCurrent();
+  }
+
+  function score(): { score: number; total: number } {
+    if (!lesson) return { score: 0, total: 0 };
+    let total = 0, got = 0;
+    lesson.stops.forEach((stop, i) => {
+      if (!stop.challenge) return;
+      total += 1;
+      got += pointOf(stop, results[i]!);
+    });
+    return { score: got, total };
+  }
+
+  function finishRun(): void {
+    if (!lesson) return;
+    ++applySeq;
+    phase = 'summary';
+    collapsed = false;
+    const { score: got, total } = score();
+    if (!preview && !reported) {
+      reported = true;
+      try { callbacks.onComplete?.({ id: lesson.id, title: lesson.title.en, score: got, total }); } catch { /* Reporting must not break the summary. */ }
+    }
+    renderPlayer();
+    if (lang === 'he') void ensureHebrewSources().then(() => { if (phase === 'summary' && !disposed) renderPlayer(); }, () => undefined);
+  }
+
+  function endLesson(): void {
+    if (!lesson) return;
+    ++applySeq;
+    lesson = null;
+    results = [];
+    cleanupPrint();
+    setHidden(player, true);
+    player.replaceChildren();
+    callbacks.onExit?.();
+    emit();
+  }
+
+  function exitFromPlayer(): void {
+    const wasPreview = preview;
+    endLesson();
+    if (wasPreview) openLibrary('builder');
+  }
+
+  function sourceButton(id: string, label = t('viewSource')): HTMLElement {
+    return h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => callbacks.openSource(id) }, label);
+  }
+
+  function localizedTitle(id: string): string {
+    try { return getLocalizedSource(id, lang).title; } catch { return id; }
+  }
+
+  function directionHint(pickedId: string, targets: readonly string[]): string {
+    const from = SOURCE_MAP[pickedId]?.focusAmos?.target;
+    if (!from) return t('otherPart');
+    let best: { dx: number; dz: number; d: number } | null = null;
+    for (const id of targets) {
+      const to = SOURCE_MAP[id]?.focusAmos?.target;
+      if (!to) continue;
+      const dx = to[0] - from[0], dz = to[2] - from[2], d = Math.hypot(dx, dz);
+      if (!best || d < best.d) best = { dx, dz, d };
+    }
+    if (!best) return t('otherPart');
+    if (best.d < 8) return t('closeBy');
+    const ex = best.dx >= 0 ? t('east') : t('west');
+    const nz = best.dz >= 0 ? t('south') : t('north');
+    const ax = Math.abs(best.dx), az = Math.abs(best.dz);
+    const [major, minor, ratio] = ax >= az ? [ex, nz, az / ax] : [nz, ex, ax / az];
+    return t('lookDir', ratio > 0.4 ? `${major} ${t('littleJoin')} ${minor}` : major);
+  }
+
+  function handleSourcePick(sourceId: string): boolean {
+    if (!lesson || phase !== 'stop') return false;
+    const stop = lesson.stops[index];
+    const c = stop?.challenge;
+    const result = results[index];
+    if (!stop || !c || c.kind !== 'find3d' || !result || result.status !== 'open') return false;
+    if (c.targetSourceIds.includes(sourceId)) {
+      result.status = 'correct';
+      result.feedback = t('found', localizedTitle(sourceId));
+    } else {
+      result.misses += 1;
+      result.feedback = (Object.hasOwn(SOURCE_MAP, sourceId) ? t('pickedWas', localizedTitle(sourceId)) + ' ' : '') + directionHint(sourceId, c.targetSourceIds);
+    }
+    renderPlayer();
+    return true;
+  }
+
+  function renderChallenge(c: ShiurChallenge, result: StopResult): HTMLElement {
+    const box = h('div', { class: 'shiur-q' });
+    box.append(bi('p', c.prompt, 'shiur-q-prompt'));
+    if (c.kind === 'mc') {
+      const locked = result.status !== 'open';
+      const list = h('div', { class: 'shiur-choices', role: 'group' });
+      c.choices.forEach((choice, k) => {
+        const state = locked ? (k === c.correctIndex ? ' is-correct' : k === result.picked ? ' is-wrong' : '') : '';
+        const button = bi('button', choice, 'shiur-choice' + state);
+        button.type = 'button';
+        button.prepend(h('span', { class: 'shiur-choice-mark', 'aria-hidden': 'true' }, String.fromCharCode(65 + k)));
+        if (locked) button.setAttribute('aria-disabled', 'true');
+        button.addEventListener('click', () => {
+          if (result.status !== 'open') return;
+          result.picked = k;
+          result.status = k === c.correctIndex ? 'correct' : 'wrong';
+          renderPlayer();
+        });
+        list.append(button);
+      });
+      box.append(list);
+      if (locked) {
+        box.append(h('div', { class: 'shiur-feedback ' + (result.status === 'correct' ? 'is-correct' : 'is-wrong'), role: 'status' },
+          h('strong', {}, result.status === 'correct' ? t('correct') : t('notQuite')),
+          ' ', bi('span', c.explanation),
+          c.sourceId ? sourceButton(c.sourceId) : null));
+      }
+      return box;
+    }
+    // find3d
+    if (result.status === 'open') {
+      box.append(h('p', { class: 'shiur-pulse' }, t('findPrompt')));
+      if (result.feedback) box.append(h('p', { class: 'shiur-feedback is-wrong', role: 'status' }, result.feedback));
+      if (result.hintShown && c.hint) box.append(bi('p', c.hint, 'shiur-hint'));
+      const tools = h('div', { class: 'shiur-row' });
+      if (c.hint && !result.hintShown) tools.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => { result.hintShown = true; renderPlayer(); } }, t('showHint')));
+      tools.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-quiet', onclick: () => { result.status = 'revealed'; renderPlayer(); } }, t('showAnswer')));
+      box.append(tools);
+    } else {
+      const titles = c.targetSourceIds.slice(0, 1).map(localizedTitle);
+      box.append(h('div', { class: 'shiur-feedback ' + (result.status === 'correct' ? 'is-correct' : 'is-wrong'), role: 'status' },
+        h('strong', {}, result.status === 'correct' ? t('correct') : t('answerWas', titles.join(', '))),
+        ' ', result.status === 'correct' && result.feedback ? h('span', {}, result.feedback + ' ') : null,
+        bi('span', c.explanation),
+        c.targetSourceIds[0] ? sourceButton(c.targetSourceIds[0]) : null));
+    }
+    return box;
+  }
+
+  function renderPlayer(): void {
+    if (!lesson) return;
+    player.lang = lang;
+    player.dir = lang === 'he' ? 'rtl' : 'ltr';
+    player.setAttribute('aria-label', pick(lesson.title));
+    player.classList.toggle('is-collapsed', collapsed && phase === 'stop');
+    player.classList.toggle('is-summary', phase === 'summary');
+    const focusWas = document.activeElement instanceof HTMLElement && player.contains(document.activeElement) ? document.activeElement.className : '';
+    player.replaceChildren(phase === 'summary' ? renderSummary(lesson) : renderStop(lesson));
+    if (focusWas) {
+      const first = focusWas.split(' ').find((name) => name.startsWith('shiur-next') || name.startsWith('shiur-collapse'));
+      if (first) player.querySelector<HTMLElement>('.' + first)?.focus({ preventScroll: true });
+    }
+  }
+
+  function renderStop(current: ShiurLesson): HTMLElement {
+    const stop = current.stops[index]!;
+    const result = results[index]!;
+    const last = index === current.stops.length - 1;
+    const head = h('div', { class: 'shiur-p-head' },
+      h('div', { class: 'shiur-p-title' },
+        h('span', { class: 'shiur-p-count' }, t('stopOf', index + 1, current.stops.length)),
+        preview ? h('span', { class: 'shiur-badge' }, t('previewBadge')) : null,
+        bi('span', current.title, 'shiur-p-lesson')),
+      h('div', { class: 'shiur-row shiur-p-tools' },
+        h('button', { type: 'button', class: 'shiur-icon-btn shiur-collapse', 'aria-expanded': String(!collapsed), 'aria-label': collapsed ? t('expand') : t('collapse'), onclick: () => { collapsed = !collapsed; renderPlayer(); } }, collapsed ? '▴' : '▾'),
+        h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': preview ? t('backToBuilder') : t('exit'), title: preview ? t('backToBuilder') : t('exit'), onclick: exitFromPlayer }, '×')));
+    const dots = h('ol', { class: 'shiur-dots', 'aria-label': t('progress') },
+      ...current.stops.map((_, i) => h('li', { class: i === index ? 'is-here' : i < index ? 'is-past' : '', ...(i === index ? { 'aria-current': 'step' } : {}) })));
+    const body = h('div', { class: 'shiur-p-body' },
+      bi('h3', stop.title),
+      bi('p', stop.note, 'shiur-p-note'),
+      stop.sourceId ? h('div', { class: 'shiur-row' }, sourceButton(stop.sourceId)) : null,
+      stop.challenge ? renderChallenge(stop.challenge, result) : null);
+    body.hidden = collapsed;
+    const nav = h('div', { class: 'shiur-p-nav' },
+      h('button', { type: 'button', class: 'shiur-btn', ...(index === 0 ? { disabled: true } : {}), onclick: () => go(index - 1) }, t('prev')),
+      h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary shiur-next', onclick: () => go(index + 1) }, last ? t('finish') : t('next')));
+    return h('div', { class: 'shiur-p-card' }, head, dots, body, nav);
+  }
+
+  function statusText(stop: ShiurStop, result: StopResult): string {
+    if (!stop.challenge) return '';
+    if (pointOf(stop, result)) return t('stCorrect');
+    return result.status === 'open' || result.status === 'revealed' ? t('stSkipped') : t('stMissed');
+  }
+
+  function sourceRows(ids: string[], withButtons: boolean): HTMLElement {
+    return h('ul', { class: 'shiur-sources' }, ...ids.map((id) => {
+      let citations = '';
+      try { citations = getLocalizedSource(id, lang).citations.slice(0, 4).map((c) => `${c.work} ${c.ref}`).join(' · '); } catch { citations = ''; }
+      return h('li', {}, h('strong', {}, localizedTitle(id)), citations ? h('span', { class: 'shiur-cite' }, ' — ' + citations) : null,
+        withButtons ? sourceButton(id, t('open')) : null);
+    }));
+  }
+
+  function renderSummary(current: ShiurLesson): HTMLElement {
+    const { score: got, total } = score();
+    return h('div', { class: 'shiur-p-card shiur-summary' },
+      h('div', { class: 'shiur-p-head' },
+        h('div', { class: 'shiur-p-title' }, h('strong', {}, t('complete')), preview ? h('span', { class: 'shiur-badge' }, t('previewBadge')) : null),
+        h('div', { class: 'shiur-row shiur-p-tools' },
+          h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('close'), onclick: exitFromPlayer }, '×'))),
+      bi('h3', current.title),
+      h('p', { class: 'shiur-score' }, total ? t('score', got, total) : t('noQuestions')),
+      h('ol', { class: 'shiur-result-list' }, ...current.stops.map((stop, i) => {
+        const status = statusText(stop, results[i]!);
+        const mark = !stop.challenge ? '' : pointOf(stop, results[i]!) ? 'is-correct' : 'is-wrong';
+        return h('li', { class: mark }, bi('span', stop.title), status ? h('span', { class: 'shiur-status' }, status) : null);
+      })),
+      h('h4', {}, t('sourcesCited')),
+      sourceRows(sourcesOf(current), true),
+      h('div', { class: 'shiur-row' },
+        h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: printSummary }, t('print')),
+        h('button', { type: 'button', class: 'shiur-btn', onclick: () => { results = current.stops.map(() => ({ status: 'open', misses: 0, hintShown: false })); reported = true; go(0); } }, t('restart')),
+        h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', onclick: exitFromPlayer }, preview ? t('backToBuilder') : t('close'))));
+  }
+
+  // ---- printing -----------------------------------------------------------
+
+  function cleanupPrint(): void {
+    clearTimeout(printTimer);
+    printNode?.remove();
+    printNode = null;
+    document.body.classList.remove('shiur-printing');
+    window.removeEventListener('afterprint', cleanupPrint);
+  }
+
+  function printSummary(): void {
+    if (!lesson) return;
+    cleanupPrint();
+    const { score: got, total } = score();
+    const sheet = h('div', { class: 'shiur-print-root', lang, dir: lang === 'he' ? 'rtl' : 'ltr' },
+      bi('h1', lesson.title),
+      lesson.author ? h('p', { class: 'shiur-print-by' }, t('by', lesson.author)) : null,
+      h('p', { class: 'shiur-print-score' }, total ? t('score', got, total) : t('noQuestions')),
+      h('h2', {}, t('stopsHeading')),
+      h('ol', { class: 'shiur-print-stops' }, ...lesson.stops.map((stop, i) => {
+        const c = stop.challenge;
+        const answer = c?.kind === 'mc' ? c.choices[c.correctIndex] : undefined;
+        return h('li', {},
+          bi('h3', stop.title), bi('p', stop.note),
+          c ? h('div', { class: 'shiur-print-q' },
+            bi('p', c.prompt, 'shiur-print-prompt'),
+            h('p', {}, h('strong', {}, statusText(stop, results[i]!)), ' '),
+            answer ? h('p', {}, h('strong', {}, t('answerLabel') + ': '), bi('span', answer)) : null,
+            c.kind === 'find3d' ? h('p', {}, h('strong', {}, t('answerLabel') + ': '), c.targetSourceIds.slice(0, 1).map(localizedTitle).join(', ')) : null,
+            bi('p', c.explanation)) : null);
+      })),
+      h('h2', {}, t('sourcesCited')),
+      sourceRows(sourcesOf(lesson), false));
+    printNode = sheet;
+    document.body.append(sheet);
+    document.body.classList.add('shiur-printing');
+    window.addEventListener('afterprint', cleanupPrint, { once: true });
+    printTimer = setTimeout(cleanupPrint, 120_000);
+    window.print();
+  }
+
+  // ---- public -------------------------------------------------------------
+
+  renderModal();
+
+  return {
+    openLibrary,
+    startLesson,
+    openFromHash(hash: string): boolean {
+      const found = decodeShiurHash(hash);
+      if (!found) { toast(t('badLink')); return false; }
+      startLesson(found);
+      return true;
+    },
+    close(): void {
+      closeLibrary();
+      endLesson();
+    },
+    closeLibrary,
+    handleSourcePick,
+    get active(): boolean { return lesson !== null; },
+    get modalOpen(): boolean { return modalOpen; },
+    setLanguage(next: Lang): void {
+      if (next === lang) return;
+      lang = next;
+      renderModal();
+      renderPlayer();
+      if (lang === 'he' && phase === 'summary') void ensureHebrewSources().then(() => { if (!disposed && lesson) renderPlayer(); }, () => undefined);
+    },
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      clearTimeout(toastTimer);
+      cleanupPrint();
+      const hadLesson = lesson !== null;
+      lesson = null;
+      ++applySeq;
+      root.remove();
+      if (hadLesson) callbacks.onExit?.();
+    },
+  };
+}

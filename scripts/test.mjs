@@ -186,7 +186,7 @@ async function main() {
     await checkSceneBatches(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 13, 'Expected 13 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 14, 'Expected 14 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -210,7 +210,7 @@ async function main() {
       'geulah_chorus',
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
-    assert.equal(storyList.length, 6, 'Expected 6 stories');
+    assert.equal(storyList.length, 9, 'Expected 9 stories');
     const validSourceIds = new Set(Object.keys(sourcesMod.SOURCE_MAP));
     let sceneCount = 0;
     for (const story of storyList) {
@@ -223,7 +223,7 @@ async function main() {
         if (scene.sourceId) assert.ok(validSourceIds.has(scene.sourceId), `Invalid sourceId ${scene.sourceId} in story scene ${scene.id}`);
       }
     }
-    assert.equal(sceneCount, 24, 'Expected 24 story scenes across 6 stories');
+    assert.equal(sceneCount, 36, 'Expected 36 story scenes across 9 stories');
 
     const checkSourceIds = (node, trace) => {
       if (Array.isArray(node)) { node.forEach((v, i) => checkSourceIds(v, `${trace}[${i}]`)); return; }
@@ -244,6 +244,34 @@ async function main() {
     checkAllHeFields(worldDataMod, 'playthroughWorldData');
     checkAllHeFields(grandeurMod, 'grandeur');
     checkAllHeFields(eventsMod, 'events');
+
+    // New data modules: pure Hebrew in every `he` field and valid sourceIds in the exported data.
+    const newDataModules = {};
+    for (const name of ['guidedTours', 'parshaLinks', 'kedushahZones', 'curricula']) {
+      newDataModules[name] = await vite.ssrLoadModule(`/src/data/${name}.ts`);
+      checkAllHeFields(newDataModules[name], name);
+      checkSourceIds(newDataModules[name], name);
+    }
+    assert.ok(newDataModules.guidedTours.GUIDED_TOURS.length > 0, 'Expected guided tours');
+    assert.ok(newDataModules.curricula.STARTER_SHIURIM.length > 0, 'Expected starter shiurim');
+    assert.ok(Object.keys(newDataModules.parshaLinks.PARSHA_SPOTLIGHTS).length > 0, 'Expected parsha spotlights');
+
+    // Builder sources: inline `he:` literals and literal sourceId strings.
+    const checkSourceIdLiterals = (rel) => {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      for (const m of src.matchAll(/\bsourceId\s*:\s*(['"])([^'"]+)\1/g)) {
+        assert.ok(validSourceIds.has(m[2]), `Invalid sourceId ${m[2]} in ${rel}`);
+      }
+    };
+    const extraBuilders = [
+      'src/builders/keilimExtraArchitecture.ts',
+      'src/builders/keilimExtraService.ts',
+      'src/builders/keilimExtraSpecialist.ts',
+    ];
+    for (const rel of [...extraBuilders, ...Object.keys(newDataModules).map((n) => `src/data/${n}.ts`)]) {
+      checkInlineHeLiterals(path.join(ROOT, rel));
+      checkSourceIdLiterals(rel);
+    }
 
     for (const rel of [
       'src/builders/storyStage.ts',

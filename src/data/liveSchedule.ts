@@ -190,7 +190,7 @@ const isLeap = (year: number): boolean => modulo(7 * year + 1, 19) < 7
  * The Hebrew day number of 1 Tishrei: the day of the Molad, moved by the four Dehiyos.
  * Day 0 is a Sunday, so the day number modulo 7 is the day of the week.
  */
-function roshHaShanah(year: number): number {
+export function roshHaShanah(year: number): number {
   const monthsBefore = Math.floor((235 * year - 234) / 19)
   const chalakim = BAHARAD_CHALAKIM + MONTH_REMAINDER * monthsBefore
   let day = 1 + 29 * monthsBefore + Math.floor(chalakim / CHALAKIM_PER_DAY)
@@ -284,10 +284,10 @@ const minuteOfDay = (date: Date): number => date.getHours() * 60 + date.getMinut
 const SUNSET_MINUTE = 18 * 60
 
 /**
- * The Hebrew date of a moment, by its local date and hour.
- * From 18:00 it is the next Hebrew day, unless `rollOverAtSunset` is false.
+ * The integer Hebrew day number of a moment (1 = 1 Tishrei of year 1; `day % 7` is weekday, 0 = Sunday .. 6 = Shabbos).
+ * From 18:00 local time it advances to the next Hebrew day, unless `rollOverAtSunset` is false.
  */
-export function gregorianToHebrew(date: Date, rollOverAtSunset = true): HebrewDate {
+export function dateToHebrewDay(date: Date, rollOverAtSunset = true): number {
   if (Number.isNaN(date.getTime())) throw new RangeError('gregorianToHebrew needs a valid date')
 
   // The local date is counted as if it were UTC, so a change of the clock cannot move the day.
@@ -296,6 +296,28 @@ export function gregorianToHebrew(date: Date, rollOverAtSunset = true): HebrewDa
   let hebrewDay = localDay.getTime() / MILLISECONDS_PER_DAY - HEBREW_TO_UNIX_DAY
   if (rollOverAtSunset && minuteOfDay(date) >= SUNSET_MINUTE) hebrewDay += 1
   if (hebrewDay < 1) throw new RangeError('The date is before the first Hebrew year')
+  return hebrewDay
+}
+
+/** Converts an integer Hebrew day number (`>= 1`) into its daytime Gregorian calendar date (`YYYY-MM-DD`). */
+export function hebrewDayToGregorianParts(hebrewDay: number): {
+  readonly year: number
+  readonly month: number
+  readonly day: number
+  readonly iso: string
+} {
+  if (!Number.isInteger(hebrewDay) || hebrewDay < 1) throw new RangeError('The date is before the first Hebrew year')
+  const utc = new Date((hebrewDay + HEBREW_TO_UNIX_DAY) * MILLISECONDS_PER_DAY)
+  const year = utc.getUTCFullYear()
+  const month = utc.getUTCMonth() + 1
+  const day = utc.getUTCDate()
+  const iso = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  return { year, month, day, iso }
+}
+
+/** Converts an integer Hebrew day number (`>= 1`) into a structured `HebrewDate`. */
+export function hebrewDayToDate(hebrewDay: number): HebrewDate {
+  if (!Number.isInteger(hebrewDay) || hebrewDay < 1) throw new RangeError('The date is before the first Hebrew year')
 
   let year = Math.max(1, Math.floor(hebrewDay / 365.2468))
   while (roshHaShanah(year + 1) <= hebrewDay) year += 1
@@ -319,6 +341,14 @@ export function gregorianToHebrew(date: Date, rollOverAtSunset = true): HebrewDa
     monthName: nameOfMonth(month, leapYear),
     formatted: { en: formatHebrewDate(parts, 'en'), he: formatHebrewDate(parts, 'he') },
   }
+}
+
+/**
+ * The Hebrew date of a moment, by its local date and hour.
+ * From 18:00 it is the next Hebrew day, unless `rollOverAtSunset` is false.
+ */
+export function gregorianToHebrew(date: Date, rollOverAtSunset = true): HebrewDate {
+  return hebrewDayToDate(dateToHebrewDay(date, rollOverAtSunset))
 }
 
 /** Shemittah falls in 5782 and 5789, so the year after it leaves 1 when divided by 7. */
