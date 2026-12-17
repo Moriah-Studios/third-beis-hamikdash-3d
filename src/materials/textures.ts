@@ -548,6 +548,7 @@ function mapTextures(
 
 function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels, w: number, h: number, forceRgba = false): void {
   [map, normalMap, orm].forEach((texture, i) => {
+    if (forceRgba && (texture.image.width !== w || texture.image.height !== h)) texture.dispose();
     const raw = pixels[i]!;
     texture.image.data = forceRgba && i > 0 ? rgbToRgba(raw) : raw;
     texture.image.width = w;

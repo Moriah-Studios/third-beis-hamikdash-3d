@@ -432,6 +432,7 @@ function createPaint({ uTime }: Clock): THREE.MeshStandardMaterial {
       '#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, vTbMetal);');
   };
   material.customProgramCacheKey = () => 'festival-paint';
+  material.userData.tsl = { uTime };
   return material;
 }
 
@@ -692,6 +693,7 @@ function createCardMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
         transformed.z += sin(uTime * 0.9 + tbPhase * 1.7) * 0.7 * aSway.y;`);
   };
   material.customProgramCacheKey = () => 'festival-card';
+  material.userData.tsl = { uTime };
   return material;
 }
 

@@ -1,8 +1,12 @@
 /** Dynamic entry point for the optional WebGPU renderer. Keep all runtime TSL imports here. */
 import * as THREE from 'three';
-import { PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
-import { clamp, pass, vec3, vec4 } from 'three/tsl';
+import { type Node, PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
+import {
+  Fn, If, abs, clamp, convert, dot, float, getNormalFromDepth, getViewPosition, int, length, max, mix, pass, pow, smoothstep, texture,
+  textureSize, uniform, uv, vec2, vec3, vec4,
+} from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import type { GpuAdapterReport } from './gpuBackend';
 
@@ -10,20 +14,20 @@ export type { GroundAerialUniformRefs, SkyUniformRefs, TerrainClearUniformRefs, 
 
 type AdapterInfo = NonNullable<GpuAdapterReport['adapterInfo']>;
 
-interface BloomOptions {
-  enabled: boolean;
-  strength: number;
-  radius: number;
-  threshold: number;
+interface PostEffects {
+  bloom: { enabled: boolean; strength: number; radius: number; threshold: number };
+  /** `samples` per pixel, at `resolutionScale` of the width and height of the picture. */
+  contactShade: { enabled: boolean; samples: number; resolutionScale: number };
 }
 
 export interface WebGpuRuntimeHandle {
   readonly renderer: WebGPURenderer;
   readonly adapterInfo: AdapterInfo;
   createTslBridge: typeof createTslSceneBridge;
-  createPostProcessing(scene: THREE.Scene, camera: THREE.PerspectiveCamera): {
+  /** Surfaces outside of `contactBounds`, in world metres, get no contact shade. */
+  createPostProcessing(scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3): {
     render(): void;
-    setBloom(opts: BloomOptions): void;
+    setEffects(effects: PostEffects): void;
     dispose(): void;
   };
   /** The caller owns the returned target, including its texture. */
@@ -35,48 +39,134 @@ export type WebGpuInitResult =
   | { ok: true; runtime: WebGpuRuntimeHandle }
   | { ok: false; reason: string };
 
-function createPostProcessing(renderer: WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-  function createPipeline() {
+type PipelineMode = 'none' | 'bloom' | 'bloom+ao';
+
+/** Reach of the contact shade in metres, as in the WebGL2 ContactShadePass. */
+const CONTACT_RADIUS = 0.9;
+/** Offsets in texels of the contact shade, along each axis. */
+const BLUR_STEPS = [-2.25, -0.75, 0.75, 2.25] as const;
+
+/**
+ * WebGPU port of ContactShadePass in scene.ts. The normals are rebuilt from depth, so no second colour target is
+ * needed: flames, smoke, glass and the sky write no depth and cast no shade, and the scene materials compile to the
+ * same shaders with and without contact shade.
+ */
+function createContactShade(
+  scenePass: ReturnType<typeof pass>, color: Node<'vec4'>, camera: THREE.PerspectiveCamera, bounds: THREE.Box3,
+) {
+  const depth = scenePass.getTextureNode('depth');
+  // The typings ask for a normal node. GTAONode documents null as "reconstruct the normals from depth".
+  const occlusion = ao(depth, null as unknown as Node, camera);
+  occlusion.radius.value = CONTACT_RADIUS;
+  occlusion.scale.value = 1.1;
+  // Reading this node runs the pass. r187 loses the coordinate of a pass texture when `level` follows `sample`, so
+  // the reads beside the pixel go through a plain texture node.
+  const shadeMap = occlusion.getTextureNode();
+
+  const toView = uniform(camera.projectionMatrixInverse);
+  const toWorld = uniform(camera.matrixWorld);
+  const low = uniform(bounds.min);
+  const high = uniform(bounds.max);
+
+  const shaded = Fn(() => {
+    const at = uv();
+    const light = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+    // The shade dims sky light, not the sun or a flame, so bright pixels keep more of their light.
+    const amount = float(1).sub(smoothstep(0.35, 1.2, light).mul(0.45)).mul(float(1).sub(smoothstep(1.2, 2.6, light))).toVar();
+    const here = getViewPosition(at, depth.sample(at).r, toView).toVar();
+    const world = toWorld.mul(vec4(here, 1)).xyz;
+    const outside = length(max(vec3(0), max(low.sub(world), world.sub(high))));
+    amount.mulAssign(float(1).sub(smoothstep(0, CONTACT_RADIUS, outside)));
+
+    const shade = float(1).toVar();
+    If(amount.greaterThan(0.004), () => {
+      // GTAONode leaves grain. Sixteen filtered reads, 1.5 texels apart, average a square of 6 × 6 texels of it.
+      // A read counts where it lies on the same plane, so the shade does not cross an edge. All of them keep a small
+      // share: at a silhouette the rebuilt normal can be wrong, and that one pixel would turn black by itself.
+      const normal = getNormalFromDepth(at, depth.value as unknown as Node, toView).toVar();
+      const texel = vec2(1).div(convert(textureSize(shadeMap, int(0)), 'vec2') as Node<'vec2'>).toVar();
+      const reach = length(here).mul(0.002).add(0.1).toVar();
+      const total = shadeMap.level(float(0)).r.mul(0.5).toVar();
+      const weight = float(0.5).toVar();
+      for (const y of BLUR_STEPS) {
+        for (const x of BLUR_STEPS) {
+          const near = at.add(texel.mul(vec2(x, y))).toVar();
+          const there = getViewPosition(near, depth.sample(near).r, toView);
+          const share = max(float(1).sub(abs(dot(there.sub(here), normal)).div(reach)), 0.02).toVar();
+          total.addAssign(texture(shadeMap.value, near, 0).r.mul(share));
+          weight.addAssign(share);
+        }
+      }
+      shade.assign(total.div(weight));
+    });
+    // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
+    return color.rgb.mul(mix(vec3(1), pow(vec3(shade), vec3(0.90, 1.0, 1.08)), amount));
+  })();
+  return { occlusion, shaded };
+}
+
+function createPostProcessing(
+  renderer: WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3,
+) {
+  function createPipeline(withContact: boolean) {
     const scenePass = pass(scene, camera);
     const rawColor = scenePass.getTextureNode('output');
     // Match WebGL2's outgoingLight clamp (0..64) so specular/vertex-color spikes never blow up bloom.
     const safeColor = vec4(clamp(rawColor.rgb, vec3(0.0), vec3(64.0)), rawColor.a);
+    // Contact shade has faded out where a pixel is bright enough to bloom, so the glow can read the plain colour.
     const glow = bloom(safeColor);
     glow.smoothWidth.value = 0.9;
-    const pipeline = new RenderPipeline(renderer, safeColor.add(glow));
+    const contact = withContact ? createContactShade(scenePass, safeColor, camera, contactBounds) : null;
+    // The picture is opaque. The output pass multiplies by alpha, so the alpha of the last surface must not reach it.
+    const picture = (contact?.shaded ?? safeColor.rgb).add((convert(glow, 'vec4') as Node<'vec4'>).rgb);
+    const pipeline = new RenderPipeline(renderer, vec4(picture, 1));
     return {
       glow,
+      occlusion: contact?.occlusion ?? null,
       pipeline,
       dispose() {
         pipeline.dispose();
+        contact?.occlusion.dispose();
         glow.dispose();
         scenePass.dispose();
       },
     };
   }
 
-  // The low preset passes enabled=false. Allocate no offscreen targets until bloom is needed.
+  // The low preset switches both effects off, and then no offscreen target exists at all.
+  let mode: PipelineMode = 'none';
   let effects: ReturnType<typeof createPipeline> | undefined;
+  const release = () => {
+    effects?.dispose();
+    effects = undefined;
+    mode = 'none';
+  };
   return {
-    setBloom({ enabled, strength, radius, threshold }: BloomOptions) {
-      if (!enabled || strength <= 0) {
-        effects?.dispose();
-        effects = undefined;
-        return;
+    /** Cheap enough for every frame. The targets are only rebuilt when an effect is switched on or off. */
+    setEffects({ bloom: light, contactShade }: PostEffects) {
+      const next: PipelineMode = contactShade.enabled ? 'bloom+ao' : light.enabled ? 'bloom' : 'none';
+      if (next !== mode) {
+        release();
+        if (next !== 'none') effects = createPipeline(next === 'bloom+ao');
+        mode = next;
       }
-      effects ??= createPipeline();
-      effects.glow.strength.value = strength;
-      effects.glow.radius.value = radius;
-      effects.glow.threshold.value = threshold;
+      if (!effects) return;
+      const { glow, occlusion } = effects;
+      // A strength of 0 keeps the pipeline. Daylight blends pass through it, and a rebuild there would stall a frame.
+      glow.strength.value = light.enabled ? light.strength : 0;
+      glow.radius.value = light.radius;
+      glow.threshold.value = light.threshold;
+      if (occlusion) {
+        // GTAONode bakes the sample count into its shader and compiles again by itself when the count changes.
+        occlusion.samples.value = contactShade.samples;
+        occlusion.resolutionScale = contactShade.resolutionScale;
+      }
     },
     render() {
       if (effects) effects.pipeline.render();
       else renderer.render(scene, camera);
     },
-    dispose() {
-      effects?.dispose();
-      effects = undefined;
-    },
+    dispose: release,
   };
 }
 
@@ -161,7 +251,7 @@ export async function initWebGpuRuntime(options: {
           maxBufferSize: limits.maxBufferSize,
         },
         createTslBridge: createTslSceneBridge,
-        createPostProcessing: (scene, camera) => createPostProcessing(renderer, scene, camera),
+        createPostProcessing: (scene, camera, bounds) => createPostProcessing(renderer, scene, camera, bounds),
         bakeEnvironment: (sky, bridge, size) => bakeEnvironment(pmrem, sky, bridge, size),
         async dispose() {
           pmrem.dispose();

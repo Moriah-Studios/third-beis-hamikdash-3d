@@ -21,6 +21,24 @@ import {
 } from 'three/webgpu';
 import {
   Fn,
+  wgsl,
+  wgslFn,
+  context,
+  varying,
+  vertexColor,
+  normalGeometry,
+  normalWorldGeometry,
+  diffuseColor,
+  materialEmissive,
+  materialNormal,
+  mod,
+  positionView,
+  dFdx,
+  dFdy,
+  sign,
+  step,
+  log2,
+  textureSize,
   cameraProjectionMatrix,
   cameraWorldMatrix,
   cameraViewMatrix,
@@ -70,6 +88,7 @@ import {
   vec4,
   instanceColor,
 } from 'three/tsl';
+import { HERODIAN_SURVEY, photoWorldMeters } from '../data/herodianMount';
 import { getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
@@ -105,6 +124,8 @@ export interface GroundAerialUniformRefs {
 export interface TerrainClearUniformRefs {
   herodClear: { value: number };
   modernUrban: { value: number };
+  uPdClear?: { value: number };
+  pdClear?: { value: number };
 }
 
 export interface TslSceneBridge {
@@ -126,7 +147,7 @@ export interface TslSceneBridge {
 // Uniform binding & PBR material mirror helpers
 // ---------------------------------------------------------------------------
 
-const uvMaps = ['map', 'alphaMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap', 'emissiveMap'] as const;
+const uvMaps = ['map', 'alphaMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap', 'emissiveMap', 'lightMap'] as const;
 
 interface MaterialMirror {
   readonly hasUV: boolean;
@@ -153,11 +174,11 @@ function bindUniform(src: Ref, fallback: number | THREE.Vector2 | THREE.Vector3 
 // r187 referenceAttribute is typed as a generic Node, even with an explicit matrix type.
 const instanceMatrix = () => referenceAttribute('instanceMatrix', 'mat4') as unknown as Node<'mat4'>;
 
-// These two shader patches keep their animation handles private in shaders.ts. Run
-// just their uniform registration against empty sources, without a WebGL renderer.
-function effectUniforms(src: THREE.MeshStandardMaterial) {
+// Run the known hooks' uniform registration without a renderer. Festival film
+// wraps the water hook and checks that the opaque output marker exists.
+function effectUniforms(src: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial) {
   const uniforms: Record<string, THREE.IUniform> = {};
-  const shader = { uniforms, vertexShader: '', fragmentShader: '' };
+  const shader = { uniforms, vertexShader: '', fragmentShader: '#include <opaque_fragment>' };
   (src.onBeforeCompile as (params: typeof shader) => void)(shader);
   return uniforms;
 }
@@ -178,7 +199,7 @@ function makeNoiseHelpers(noiseTex: THREE.DataTexture) {
   };
   const sampleNoise3 = (p: Node<'vec3'>) => sampleNoise3Pair(p).x;
 
-  const fbm2Fast = (pIn: Node<'vec2'>) => {
+  const fbm2Fast = (pIn: Node<'vec2'>, fourthOctave = false) => {
     const p0 = pIn;
     const s0 = sampleNoise2(p0).mul(0.5);
     const p1 = vec2(
@@ -191,11 +212,479 @@ function makeNoiseHelpers(noiseTex: THREE.DataTexture) {
       p1.x.mul(0.6).add(p1.y.mul(0.8)),
     ).mul(2.03).add(17.3);
     const s2 = sampleNoise2(p2).mul(0.125);
-    return s0.add(s1).add(s2).div(0.875);
+    const sum = s0.add(s1).add(s2);
+    if (!fourthOctave) return sum.div(0.875);
+    const p3 = vec2(p2.x.mul(0.8).sub(p2.y.mul(0.6)), p2.x.mul(0.6).add(p2.y.mul(0.8))).mul(2.03).add(17.3);
+    return sum.add(sampleNoise2(p3).mul(0.0625)).div(0.9375);
   };
 
   return { sampleNoise2, sampleNoise2Pair, sampleNoise3, sampleNoise3Pair, fbm2Fast };
 }
+
+// Native TSL functions preserve the builders' procedural noise and loop math.
+// Keep the noise here independent of the packed terrain noise texture.
+const effectNoise = wgsl(/* wgsl */ `
+fn tbHash12(p: vec2f) -> f32 {
+  var p3 = fract(vec3f(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+fn tbHash13(p: vec3f) -> f32 {
+  var p3 = fract(p * 0.1031);
+  p3 += dot(p3, p3.zyx + 31.32);
+  return fract((p3.x + p3.y) * p3.z);
+}
+fn tbNoise2(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f = fract(p);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return mix(mix(tbHash12(i), tbHash12(i + vec2f(1.0, 0.0)), f.x),
+             mix(tbHash12(i + vec2f(0.0, 1.0)), tbHash12(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+fn tbNoise3(p: vec3f) -> f32 {
+  let i = floor(p);
+  var f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(tbHash13(i), tbHash13(i + vec3f(1.0, 0.0, 0.0)), f.x),
+        mix(tbHash13(i + vec3f(0.0, 1.0, 0.0)), tbHash13(i + vec3f(1.0, 1.0, 0.0)), f.x), f.y),
+    mix(mix(tbHash13(i + vec3f(0.0, 0.0, 1.0)), tbHash13(i + vec3f(1.0, 0.0, 1.0)), f.x),
+        mix(tbHash13(i + vec3f(0.0, 1.0, 1.0)), tbHash13(i + vec3f(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+const tbRot = mat2x2f(0.80, 0.60, -0.60, 0.80);
+fn tbFbm2(start: vec2f) -> f32 {
+  var p = start;
+  var a = 0.5;
+  var s = 0.0;
+  for (var i = 0; i < 5; i++) { s += a * tbNoise2(p); p = tbRot * p * 2.03 + 17.3; a *= 0.5; }
+  return s / 0.96875;
+}
+fn tbFbm3(start: vec3f) -> f32 {
+  var p = start;
+  var a = 0.5;
+  var s = 0.0;
+  for (var i = 0; i < 4; i++) { s += a * tbNoise3(p); p = vec3f(tbRot * p.xy, p.z); p = p * 2.02 + 11.7; a *= 0.5; }
+  return s / 0.9375;
+}
+`);
+
+const grain3 = wgslFn<[Node<'vec3'>]>(/* wgsl */ `
+fn grain3(p: vec3f) -> f32 { return tbNoise3(p); }
+`, [effectNoise]) as (p: Node<'vec3'>) => Node<'float'>;
+const grain2 = wgslFn<[Node<'vec2'>]>(/* wgsl */ `
+fn grain2(p: vec2f) -> f32 { return tbNoise2(p); }
+`, [effectNoise]) as (p: Node<'vec2'>) => Node<'float'>;
+
+const flameFragment = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn flameFragment(vPlace: vec2f, vFlame: vec4f, uTime: f32, uGlow: f32, detail: f32) -> vec4f {
+  let seed = vFlame.x * 37.7;
+  let t = uTime * 1.7 + seed;
+  if (vFlame.w > 0.5) {
+    let fall = 1.0 - smoothstep(0.0, 1.0, length(vPlace));
+    let pulse = 0.88 + 0.24 * tbNoise2(vec2f(t * 1.9, seed + 3.0));
+    return vec4f(vec3f(1.0, 0.42, 0.13) * fall * fall * pulse * vFlame.z, 0.0);
+  }
+  let y = max(vPlace.y, 0.0);
+  var x = vPlace.x;
+  // The draught bends the whole flame, and small eddies run up its edges.
+  x += (tbNoise2(vec2f(t * 0.6, seed)) - 0.5) * 0.5 * y * y;
+  x += (tbNoise2(vec2f(x * 2.1 + seed, y * 2.3 - t * 1.35)) - 0.5) * 0.46 * smoothstep(0.05, 0.85, y);
+  x += (tbNoise2(vec2f(x * 5.3 - seed, y * 5.1 - t * 2.6)) - 0.5) * detail * 0.13 * smoothstep(0.15, 0.9, y);
+  let tall = 0.78 + 0.34 * tbNoise2(vec2f(seed + 9.0, t * 1.1));
+  let v = y / tall;
+  let wide = vFlame.y * 0.25 * sin(3.1416 * pow(clamp(v, 0.0, 1.0), 0.50)) * (1.0 - 0.35 * v) + 1e-4;
+  let inside = 1.0 - abs(x) / wide;
+  let body = smoothstep(0.0, 0.5, inside) * step(v, 1.0) * smoothstep(-0.01, 0.05, vPlace.y);
+  let heat = clamp(inside * 1.15, 0.0, 1.0) * (1.0 - 0.6 * v);
+  var light = mix(vec3f(1.0, 0.10, 0.005), vec3f(1.0, 0.25, 0.02), smoothstep(0.02, 0.45, heat));
+  light = mix(light, vec3f(1.0, 0.50, 0.11), smoothstep(0.40, 0.95, heat));
+  light *= body * mix(0.85, 1.9, heat);
+
+  let q = vec2f(vPlace.x, vPlace.y - 0.45);
+  let r = length(q);
+  let beat = 0.88 + 0.24 * tbNoise2(vec2f(t * 1.9, seed + 3.0));
+  let halo = (exp(-3.1 * r * r) * 0.30 + exp(-2.6 * r) * 0.16) * (1.0 - smoothstep(1.1, 2.0, r));
+  light += vec3f(1.0, 0.50, 0.15) * halo * beat * uGlow * vFlame.z;
+  return vec4f(light, body * 0.82);
+}
+`, [effectNoise]);
+
+const soundFragment = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn soundFragment(vPlace: vec2f, vAge: f32, vTint: vec3f, uTime: f32) -> vec4f {
+  let r = length(vPlace);
+  let wide = mix(0.09, 0.035, vAge);
+  let g1 = (r - 0.86) / wide;
+  let g2 = (r - 0.80) / (wide * 4.0);
+  let line = exp(-g1 * g1) + 0.34 * exp(-g2 * g2) * step(r, 0.9);
+  let a = select(0.0, atan2(vPlace.y, vPlace.x), r > 0.0);
+  let shimmer = 0.62 + 0.76 * tbNoise2(vec2f(a * 3.0 + vAge * 5.0, uTime * 1.3));
+  let life = smoothstep(0.0, 0.08, vAge) * pow(max(1.0 - vAge, 0.0), 1.25);
+  let k = line * shimmer * life;
+  return vec4f(vTint * k * 1.25, clamp(k * 0.5, 0.0, 1.0));
+}
+`, [effectNoise]);
+
+const echoFragment = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn echoFragment(vGround: vec2f, uTime: f32, uCentre: vec2f,
+    town0: vec2f, town1: vec2f, town2: vec2f, town3: vec2f, town4: vec2f, town5: vec2f, town6: vec2f) -> vec4f {
+  let uTowns = array(town0, town1, town2, town3, town4, town5, town6);
+  let GAP = 330.0;
+  let PACE = 82.0;
+  let d = distance(vGround, uCentre);
+  let front = fract(uTime * PACE / GAP) * GAP;
+  var light = 0.0;
+  for (var i = 0; i < 5; i++) {
+    let f = front + f32(i) * GAP;
+    light += ring(d, f, 5.0 + f * 0.008);
+  }
+  light *= smoothstep(16.0, 60.0, d) * (1.0 - smoothstep(420.0, 1350.0, d));
+  // Each town sounds its own shofar when the ring arrives.
+  for (var i = 0; i < 7; i++) {
+    let away = distance(uTowns[i], uCentre);
+    let since = fract((uTime * PACE - away) / GAP) * GAP / PACE;
+    let here = distance(vGround, uTowns[i]);
+    let reach = since * 34.0;
+    let h7 = here / 7.0;
+    light += 1.15 * ring(here, reach, 2.6 + since) * exp(-since * 0.75);
+    light += 1.5 * exp(-h7 * h7) * exp(-since * 1.1);
+  }
+  light *= 0.8 + 0.4 * tbNoise2(vGround * 0.045 + uTime * 0.25);
+  return vec4f(vec3f(1.0, 0.68, 0.26) * light * 0.95, clamp(light * 0.38, 0.0, 0.8));
+}
+fn ring(d: f32, front: f32, wide: f32) -> f32 {
+  let behind = front - d;
+  let x = behind / wide;
+  return exp(-x * x) + 0.3 * step(0.0, behind) * exp(-max(behind, 0.0) / (wide * 7.0));
+}
+`, [effectNoise]);
+
+const sightFragment = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn sightFragment(vPlace: vec2f, vStar: f32, vAlong: f32, uTime: f32) -> vec4f {
+  let gold = vec3f(1.0, 0.62, 0.18);
+  var light: f32;
+  if (vStar > 0.5) {
+    let r = length(vPlace);
+    light = (exp(-r * r * 22.0) * 1.3 + exp(-r * 4.5) * 0.5) * (1.0 - smoothstep(0.6, 1.0, r)) * (0.85 + 0.15 * sin(uTime * 2.1));
+  } else {
+    let edge = 1.0 - abs(vPlace.y);
+    // Soft waves of light run from the eye to the doorway.
+    let wave = pow(0.5 + 0.5 * cos(vAlong * 0.052 - uTime * 4.2), 6.0);
+    light = smoothstep(0.0, 0.8, edge) * (0.42 + 0.75 * wave) * smoothstep(0.6, 7.0, vAlong);
+  }
+  return vec4f(gold * light * 1.1, clamp(light * 0.5, 0.0, 0.75));
+}
+`, [effectNoise]);
+
+const streamFragment = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn streamFragment(vFire: vec4f, vSeed: f32, uTime: f32, uGlow: f32) -> vec4f {
+  let side = vFire.x * 3.0;
+  // Places along the stream are measured in its own breadth, and they run with the fire.
+  let s = vFire.z - uTime * 1.5;
+  var x = side;
+  x += (tbNoise2(vec2f(s * 0.33, vSeed)) - 0.5) * 0.9;
+  x += (tbNoise2(vec2f(side * 1.1 + vSeed, s * 0.9)) - 0.5) * 0.85;
+  x += (tbNoise2(vec2f(side * 2.9 - vSeed, s * 2.1)) - 0.5) * 0.4;
+  let inside = 1.0 - abs(x);
+  let tongues = tbNoise2(vec2f(side * 1.6 + vSeed * 2.0, s * 0.55));
+  let body = smoothstep(0.0, 0.55, inside) * smoothstep(0.0, 0.35, vFire.w - 0.32 * tongues);
+  let heat = clamp(inside * 1.05 + 0.25 * (tongues - 0.5), 0.0, 1.0) * vFire.w;
+  var light = mix(vec3f(1.0, 0.12, 0.006), vec3f(1.0, 0.29, 0.03), smoothstep(0.02, 0.42, heat));
+  light = mix(light, vec3f(1.0, 0.60, 0.20), smoothstep(0.36, 0.9, heat));
+  light *= body * mix(0.9, 2.5, heat);
+  let halo = (exp(-1.5 * side * side) * 0.26 + exp(-1.35 * abs(side)) * 0.12) * (1.0 - smoothstep(1.6, 3.0, abs(side))) * vFire.w;
+  light += vec3f(1.0, 0.50, 0.15) * halo * (0.35 + 0.65 * uGlow);
+  return vec4f(light, body * 0.78);
+}
+`, [effectNoise]);
+
+const cloudFragment = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn cloudFragment(vPlace: vec2f, vPuff: vec3f, vEye: vec3f, vRight: vec3f, vUp: vec3f,
+    uTime: f32, uLook: vec2f, uSunDirection: vec3f, uSunRadiance: vec3f, uAmbient: vec3f, uAlbedo: vec3f) -> vec4f {
+  let r = length(vPlace);
+  if (r > 1.0) { discard; }
+  let seed = vPuff.y * 91.7;
+  let q = vPlace * 1.55 + seed;
+  let slow = uTime * 0.045;
+  let n = tbFbm2(q + vec2f(slow, -slow * 1.6)) - 0.5;
+  let fine = tbFbm2(q * 2.7 - vec2f(slow * 2.0, slow) + n) - 0.5;
+  let body = 1.0 - r * r;
+  let cover = smoothstep(0.16, 0.86, body + n * 1.25 + fine * 0.5 * (1.2 - body));
+  let life = smoothstep(0.0, 0.24, vPuff.x) * (1.0 - smoothstep(0.58, 1.0, vPuff.x));
+  let alpha = cover * life * uLook.y * (1.0 - smoothstep(0.86, 1.0, r));
+  // A round body with lumps: the same noise bends its normal.
+  let bend = vPlace * 0.95 + vec2f(n, fine) * 1.3;
+  let normal = normalize(vRight * bend.x + vUp * bend.y + vEye * (0.35 + 0.65 * body));
+  let wrap = clamp(dot(normal, uSunDirection) * 0.6 + 0.4, 0.0, 1.0);
+  let light = uAmbient * (0.72 + 0.28 * normal.y) + uSunRadiance * 0.30 * wrap;
+  var color = uAlbedo * light * (0.86 + fine * 0.5);
+  color += vec3f(1.0, 0.69, 0.30) * vPuff.z * (0.35 + 1.2 * max(n + 0.35, 0.0)) * body;
+  return vec4f(color * alpha, alpha);
+}
+`, [effectNoise]);
+
+const ketoresFragment = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn ketoresFragment(vUv: vec2f, vWorld: vec3f, vSeed: f32, vFade: f32, vWarm: f32, cameraPosition: vec3f,
+    uTime: f32, uGlow: vec3f, uLow: vec3f, uHigh: vec3f) -> vec4f {
+  let r = length(vUv) * 2.0;
+  if (r > 1.0) { discard; }
+  let p = vUv * 2.1 + vSeed;
+  let t = uTime * 0.085;
+  let warp = tbFbm3(vec3f(p * 0.9, t + vSeed));
+  let n = tbFbm3(vec3f(p * 1.5 + warp * 1.4, t * 1.4 + vSeed * 0.7));
+  let body = 1.0 - smoothstep(0.1, 1.0, r + (0.5 - n) * 0.85);
+  let density = body * body * smoothstep(0.12, 0.7, n + 0.14);
+  let near = smoothstep(0.5, 2.1, length(vWorld - cameraPosition));
+  let room = smoothstep(vec3f(0.0), vec3f(0.55), vWorld - uLow) * smoothstep(vec3f(0.0), vec3f(0.55), uHigh - vWorld);
+  let alpha = 0.44 * density * vFade * near * room.x * room.y * room.z;
+  if (alpha < 0.002) { discard; }
+  // Rolls of the cloud catch the light above, while the lower pillar catches warm fireglow from the Machtah coals.
+  let light = 0.72 + 0.68 * smoothstep(0.32, 0.78, n) + 0.24 * vUv.y + 0.45 * vWarm;
+  let tint = mix(vec3f(1.0, 0.95, 0.85), vec3f(1.0, 0.62, 0.24), vWarm);
+  return vec4f(uGlow * tint * light * alpha, alpha * 0.86);
+}
+`, [effectNoise]);
+
+const pillarFragment = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn pillarFragment(vUv: vec2f, vWorld: vec3f, vRight: vec3f, vToCam: vec3f, cameraPosition: vec3f,
+    uTime: f32, uHeight: f32, uHalfWidth: f32, uRadius: f32, uIntensity: f32, uFire: f32,
+    uSunDirection: vec3f, uSunRadiance: vec3f, uAmbient: vec3f) -> vec4f {
+  let y = vUv.y * uHeight;
+  let x = (vUv.x * 2.0 - 1.0) * uHalfWidth;
+  // It spreads where it rests on the Tent, and again where it opens to the sky.
+  let flare = 1.0 + 0.95 * exp(-y / (uRadius * 0.8)) + 0.8 * smoothstep(0.45, 1.0, vUv.y);
+  let rise = y - uTime * 0.5;
+  let side = select(5.3, -5.3, x < 0.0);
+  let edge = tbFbm3(vec3f(side, rise / (uRadius * 1.5), uTime * 0.035));
+  let R = uRadius * flare * (0.6 + 0.75 * edge);
+  let nx = x / R;
+  if (abs(nx) >= 1.0) { discard; }
+  let nz = sqrt(1.0 - nx * nx);
+  // Noise on the surface of a column that turns slowly.
+  let turn = atan2(nx, nz) + uTime * 0.04 + y * 0.05 / uRadius;
+  let q = vec3f(sin(turn) * 1.1, rise / uRadius, cos(turn) * 1.1);
+  let big = tbFbm3(q * 1.25 + vec3f(0.0, 0.0, uTime * 0.03));
+  let fine = tbFbm3(q * 3.9 + vec3f(big * 1.8, 0.0, uTime * 0.05));
+  let dx = tbFbm3(q * 1.25 + vec3f(0.18, 0.0, uTime * 0.03)) - big;
+  let dy = tbFbm3(q * 1.25 + vec3f(0.0, 0.18, uTime * 0.03)) - big;
+  let n = normalize(vRight * (nx - dx * 4.0) + vToCam * (nz + 0.2) + vec3f(0.0, -dy * 4.0, 0.0));
+  let rim = 1.0 - nx * nx;
+  // Whole in the middle, and billowing at its borders.
+  let body = smoothstep(0.0, 0.8, rim * 1.15 + (fine - 0.5) * 1.1 + (big - 0.5) * 0.9 - 0.18);
+  let ends = smoothstep(0.0, 1.0, y / (uRadius * 0.4) + (fine - 0.5) * 0.6) * (1.0 - smoothstep(0.42, 0.96, vUv.y + (fine - 0.5) * 0.3));
+
+  // By day a cloud in the light of the sun.
+  let lit = clamp(dot(n, uSunDirection) * 0.6 + 0.4, 0.0, 1.0);
+  let viewDir = normalize(vWorld - cameraPosition);
+  let through = pow(max(dot(viewDir, uSunDirection), 0.0), 6.0) * (1.0 - nz * 0.6);
+  let light = uAmbient * (0.8 + 0.35 * n.y) + uSunRadiance * 0.215 * (lit * lit * 1.25 + through * 1.4);
+  let cloud = vec3f(0.95, 0.95, 0.945) * mix(0.55, 1.12, smoothstep(0.22, 0.74, fine * 0.55 + big * 0.45)) * light;
+
+  // By night a fire within it, whose tongues climb faster than the cloud.
+  let climb = (y - uTime * 1.9) / uRadius;
+  let tongue = tbFbm3(vec3f(sin(turn) * 2.0, climb * 0.62, cos(turn) * 2.0 + uTime * 0.12));
+  let lick = tbFbm3(vec3f(sin(turn) * 4.6 + tongue * 1.5, climb * 1.5, cos(turn) * 4.6));
+  let heat = clamp(pow(nz, 1.3) * (0.35 + 0.65 * smoothstep(0.34, 0.66, tongue * 0.7 + lick * 0.35)) * (1.15 - 0.55 * vUv.y), 0.0, 1.0);
+  let fire = mix(vec3f(0.62, 0.10, 0.012), mix(vec3f(2.1, 0.62, 0.09), vec3f(3.4, 2.0, 0.72), smoothstep(0.55, 0.95, heat)), smoothstep(0.12, 0.62, heat));
+
+  let alpha = body * ends * mix(0.74, 0.86, uFire) * min(uIntensity, 1.0);
+  let color = mix(cloud, cloud * 0.5 + fire, uFire);
+  return vec4f(color * alpha, alpha);
+}
+`, [effectNoise]);
+
+// Columns carry albedo and the bevel's two slopes from a single course lookup.
+const dressedStone = (filtered: boolean) => {
+  // r187 omits sampler bindings for nearest-only textures, including DataTexture placeholders.
+  const sample = (at: string, scale: string) => filtered
+    ? `textureSampleGrad(photoMap, photoSampler, ${at}, pdDx * ${scale}, pdDy * ${scale}).rgb`
+    : `textureLoad(photoMap, vec2i(${at} * vec2f(textureDimensions(photoMap))), 0).rgb`;
+  return wgslFn<Record<string, Node>>(/* wgsl */ `
+fn dressedStone(pdP: vec2f, vCourse: f32, photoMap: texture_2d<f32>${filtered ? ', photoSampler: sampler' : ''}) -> mat3x3f {
+  let pdDx = dpdx(pdP); let pdDy = dpdy(pdP);
+  let pdPixel = max(1e-6, max(length(pdDx), length(pdDy)));
+  var pdTilt = vec2f(0.0);
+  var pdStone: vec3f;
+  if (vCourse > 1.5) {
+    let grainUV = vec2f(0.78, 0.2) + fract(pdP * 0.31) * vec2f(0.19, 0.7);
+    let grain = ${sample('grainUV', '0.1')};
+    pdStone = vec3f(mix(1.0, dot(grain, vec3f(0.333)) / 0.30, 0.22));
+  } else {
+    // Great drafted blocks below, then smaller repairs up to the parapet.
+    let h = pdP.y + 18.8;
+    var size = vec2f(1.15, 0.58);
+    var base = 0.0;
+    var great = false;
+    if (vCourse < 0.5) {
+      if (h < 9.8) { size = vec2f(3.5, 1.4); great = true; }
+      else if (h < 13.4) { size = vec2f(1.9, 0.9); base = 9.8; }
+      else { size = vec2f(0.95, 0.5); base = 13.4; }
+    }
+    let row = floor((h - base) / size.y);
+    let y = h - base - row * size.y;
+    let seed = row + base * 17.0 + vCourse * 91.0;
+    var x = pdP.x / size.x + pdHash(vec2f(seed, 3.0)) * 9.0;
+    var i = floor(x);
+    var a = i + 0.5 * (pdHash(vec2f(i, seed)) - 0.5);
+    var b = i + 1.0 + 0.5 * (pdHash(vec2f(i + 1.0, seed)) - 0.5);
+    if (x < a) { i -= 1.0; b = a; a = i + 0.5 * (pdHash(vec2f(i, seed)) - 0.5); }
+    else if (x >= b) { i += 1.0; a = b; b = i + 1.0 + 0.5 * (pdHash(vec2f(i + 1.0, seed)) - 0.5); }
+    let w = (b - a) * size.x;
+    x = (x - a) * size.x;
+    let r = vec3f(pdHash(vec2f(i, seed + 0.3)), pdHash(vec2f(i, seed + 5.7)), pdHash(vec2f(i, seed + 9.1)));
+    // Stay clear of the open joint in the photograph, at 0.69 to 0.76.
+    let left = select(0.775, 0.02, great); let room = select(0.205, 0.66, great);
+    let k = min(0.145, room / w);
+    let at = vec2f(left + (room - w * k) * r.x + x * k, 0.09 + (0.88 - size.y * k) * r.y + y * k);
+    let photo = ${sample('at', 'k')};
+    let dx = min(x, w - x); let dy = min(y, size.y - y); let d = min(dx, dy);
+    let gap = select(0.016, 0.022, great);
+    let seam = (1.0 - smoothstep(gap, gap + 0.012 + pdPixel, d)) * min(1.0, 2.6 * gap / pdPixel);
+    pdStone = photo * mix(0.84, 1.16, r.z) * mix(vec3f(1.04, 1.0, 0.93), vec3f(0.97, 1.0, 1.06), r.x);
+    if (great) {
+      // Chiselled margins around a raised face.
+      let near = 1.0 - smoothstep(0.03, 0.12, pdPixel);
+      let margin = (1.0 - smoothstep(0.11, 0.13 + pdPixel, d)) * near;
+      pdStone = mix(pdStone, vec3f(dot(photo, vec3f(0.333))) * vec3f(1.32, 1.14, 0.89), margin * 0.5);
+      let outward = select(vec2f(0.0, select(1.0, -1.0, y < size.y * 0.5)), vec2f(select(1.0, -1.0, x < w * 0.5), 0.0), dx < dy);
+      pdTilt = outward * smoothstep(0.1, 0.13, d) * (1.0 - smoothstep(0.15, 0.2, d)) * 0.75 * near;
+    }
+    if (vCourse > 0.5) { pdStone = vec3f(dot(pdStone, vec3f(0.333)) / 0.27); }
+    else {
+      // Weathered gold over the pale bed of the stone.
+      let tone = dot(pdStone, vec3f(0.3, 0.5, 0.2));
+      pdStone = mix(pdStone, tone * vec3f(1.2, 1.0, 0.72), 0.45) * 1.66 + vec3f(0.095, 0.082, 0.058);
+    }
+    pdStone *= 1.0 - 0.7 * seam;
+    // Caper bushes root in the joints above the great courses.
+    if (vCourse < 0.5 && h > 6.0 && h < 16.0) {
+      let plot = vec2f(9.0, 3.3); let cell = floor(vec2f(pdP.x, h) / plot);
+      let root = (cell + 0.25 + 0.5 * vec2f(pdHash(cell + 4.1), pdHash(cell + 8.3))) * plot;
+      let away = (vec2f(pdP.x, h) - root) / (vec2f(0.95, 0.8) * mix(0.55, 1.5, pdHash(cell + 6.9)));
+      let leaf = tbNoise2(pdP * 5.0) * 0.6 + tbNoise2(pdP * 13.0) * 0.4;
+      var bush = step(0.66, pdHash(cell + 2.7)) * smoothstep(0.0, 0.12 + pdPixel, 1.0 - length(away) - (leaf - 0.35) * 1.1);
+      bush *= 1.0 - smoothstep(0.14, 0.36, pdPixel);
+      pdStone = mix(pdStone, vec3f(0.16, 0.2, 0.075) * (0.35 + 1.4 * leaf), bush);
+    }
+  }
+  return mat3x3f(pdStone, vec3f(pdTilt, 0.0), vec3f(0.0));
+}
+fn pdHash(p: vec2f) -> f32 {
+  return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
+}
+`, [effectNoise]);
+};
+
+// Trace through the five sets of pavilion and crown facets. A hit packs
+// its normal in xyz and distance in w, so there are no inout parameters.
+const cutStone = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn cutStone(coords: vec2f, tint: vec4f, seen: vec3f, entering: vec3f, radiance: vec3f) -> vec3f {
+  let stone = i32(floor(coords.x));
+  let surface = vec3f((fract(coords.x) - 0.5) / 0.48, (coords.y - 0.5) / 0.48, tint.a);
+  let radius = length(surface.xy - vec2f(-1.5, 1.9)) * 4.2
+    + 0.55 * stoneNoise(surface.xy * 1.3 + 7.0) + 0.12 * stoneNoise(surface.xy * 4.0);
+  let soft = fwidth(radius) + 0.03;
+  // WGSL derivatives must precede the divergent stone and visibility tests.
+  let dx = dpdx(surface);
+  let dy = dpdy(surface);
+  let seenDx = dpdx(seen);
+  let seenDy = dpdy(seen);
+  if (stone == 7 || stone == 10 || stone == 11) {
+    return entering * stoneFigure(stone, surface.xy, radius, soft);
+  }
+  let blur = smoothstep(0.03, 0.15, max(length(dx), length(dy)));
+  let glow = entering * tint.rgb * 0.62;
+  if (blur >= 1.0 || length(cross(dx, dy)) < 1e-12) { return glow; }
+  let facet = normalize(cross(dx, dy));
+  let e1 = normalize(seenDx);
+  let e3 = normalize(cross(seenDx, seenDy));
+  let ofView = mat3x3f(e1, cross(e3, e1), e3);
+  let s1 = normalize(dx);
+  let ofStone = mat3x3f(s1, cross(facet, s1), facet);
+  let ior = select(1.72, 2.2, stone == 5);
+  let incident = refract(ofStone * (normalize(seen) * ofView), facet, 1.0 / ior);
+  let path = stonePath(surface, incident, select(0.8, 0.74, stone == 5), ior);
+  let leaving = normalize(ofView * (path.xyz * ofStone));
+  let sky = pow(max(0.0, 0.5 + 0.5 * dot(leaving, vec3f(0.24, 0.8, 0.55))), 7.0);
+  var light = entering * (0.09 + 3.6 * sky) + 0.4 * radiance;
+  light *= 1.0 + select(0.1, 0.34, stone == 5) * cos(6.2832 * (leaving.x * 1.7 + leaving.y * 2.3 + vec3f(0.0, 0.33, 0.67)));
+  return mix(light * pow(tint.rgb, vec3f(clamp(path.w * 0.42, 0.7, 2.6))), glow, blur);
+}
+
+fn stoneHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(41.31, 289.17))) * 43758.5453); }
+fn stoneNoise(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f = fract(p);
+  f *= f * (3.0 - 2.0 * f);
+  return mix(mix(stoneHash(i), stoneHash(i + vec2f(1.0, 0.0)), f.x), mix(stoneHash(i + vec2f(0.0, 1.0)), stoneHash(i + 1.0), f.x), f.y);
+}
+/** Agate with curved bands, onyx with pale layers, mottled jasper. */
+fn stoneFigure(stone: i32, p: vec2f, radius: f32, soft: f32) -> vec3f {
+  let fine = stoneNoise(p * 9.0);
+  if (stone == 7) {
+    let band = fract(radius);
+    var c = mix(vec3f(0.3, 0.1, 0.035), vec3f(0.085, 0.024, 0.012), smoothstep(0.0, 0.55, band));
+    c = mix(c, vec3f(0.42, 0.19, 0.08), stoneHash(vec2f(floor(radius), 3.0)) * 0.6);
+    c = mix(c, vec3f(0.7, 0.58, 0.46), smoothstep(0.6, 0.6 + soft, band) * (1.0 - smoothstep(0.78, 0.78 + soft, band)));
+    c = mix(c, vec3f(0.5, 0.36, 0.25), smoothstep(0.9, 0.9 + soft, band) * 0.7);
+    return c * (0.88 + 0.16 * fine);
+  }
+  if (stone == 10) {
+    let d = p.y + 0.22 * p.x + 0.16 * stoneNoise(p * 1.7 + 4.0) - 0.08;
+    let pale = 1.0 - smoothstep(0.06, 0.1, abs(d - 0.16)) + 0.7 * (1.0 - smoothstep(0.02, 0.045, abs(d + 0.28)));
+    return mix(vec3f(0.011, 0.009, 0.01), vec3f(0.62, 0.58, 0.52), clamp(pale, 0.0, 1.0)) * (0.9 + 0.15 * fine);
+  }
+  let q = p + 0.35 * vec2f(stoneNoise(p * 2.3 + 31.0), stoneNoise(p * 2.3 + 47.0));
+  let cloud = stoneNoise(q * 2.2 + 5.0) * 0.55 + stoneNoise(q * 5.3 + 9.0) * 0.3 + stoneNoise(q * 12.0) * 0.15;
+  var c = mix(vec3f(0.014, 0.034, 0.017), vec3f(0.06, 0.085, 0.03), smoothstep(0.3, 0.7, cloud));
+  c = mix(c, vec3f(0.2, 0.026, 0.014), smoothstep(0.52, 0.72, stoneNoise(q * 3.1 + 11.0) * 0.7 + stoneNoise(q * 9.0 + 3.0) * 0.3));
+  let vein = abs(stoneNoise(q * 2.7 + 61.0) - 0.5);
+  return mix(c, vec3f(0.34, 0.2, 0.06), (1.0 - smoothstep(0.012, 0.045, vein)) * 0.75) * (0.75 + 0.5 * fine);
+}
+
+fn stoneWalls(at: vec4f, way: vec4f, high: f32, climb: f32, wall: vec3f, corners: bool, hit: vec4f) -> vec4f {
+  let speed = wall.x * way + wall.y * climb;
+  let far = select(vec4f(1e3), (wall.z - wall.x * at - wall.y * high) / max(speed, vec4f(1e-4)), speed >= vec4f(1e-4));
+  let first = min(min(far.x, far.y), min(far.z, far.w));
+  if (first >= hit.w) { return hit; }
+  var side = vec2f(0.0, -1.0);
+  if (first == far.x) { side = vec2f(1.0, 0.0); }
+  else if (first == far.y) { side = vec2f(-1.0, 0.0); }
+  else if (first == far.z) { side = vec2f(0.0, 1.0); }
+  if (corners) { side = vec2f(side.x + side.y, side.x - side.y) * 0.7071; }
+  return vec4f(side * wall.x, wall.y, first);
+}
+
+fn stonePath(surface: vec3f, incident: vec3f, steep: f32, ior: f32) -> vec4f {
+  var p = surface;
+  var ray = incident;
+  var path = 0.0;
+  let critical = sqrt(1.0 - 1.0 / (ior * ior));
+  let lower = vec2f(sin(steep - 0.2), -cos(steep - 0.2));
+  let upper = vec2f(sin(steep), -cos(steep));
+  let corner = atan(tan(steep) / 1.2445);
+  for (var bounce = 0; bounce < 5; bounce++) {
+    let at = vec4f(p.x, -p.x, p.y, -p.y);
+    let way = vec4f(ray.x, -ray.x, ray.y, -ray.y);
+    let atCorner = vec4f(p.x + p.y, -p.x - p.y, p.x - p.y, p.y - p.x) * 0.7071;
+    let wayCorner = vec4f(ray.x + ray.y, -ray.x - ray.y, ray.x - ray.y, ray.y - ray.x) * 0.7071;
+    var hit = vec4f(0.0, 0.0, 1.0, select(1e3, (0.3 - p.z) / ray.z, ray.z > 1e-4));
+    hit = stoneWalls(at, way, p.z, ray.z, vec3f(0.581, 0.814, 0.581), false, hit);
+    hit = stoneWalls(atCorner, wayCorner, p.z, ray.z, vec3f(0.498, 0.867, 0.6195), true, hit);
+    hit = stoneWalls(at, way, p.z, ray.z, vec3f(upper, upper.x), false, hit);
+    hit = stoneWalls(at, way, p.z, ray.z, vec3f(lower, lower.x * 0.55 - lower.y * 0.45 * tan(steep)), false, hit);
+    hit = stoneWalls(atCorner, wayCorner, p.z, ray.z, vec3f(sin(corner), -cos(corner), sin(corner) * 1.2445), true, hit);
+    let near = max(hit.w, 0.0);
+    path += near;
+    p += ray * near;
+    if (hit.z > 0.0 && dot(ray, hit.xyz) > critical) {
+      return vec4f(refract(ray, -hit.xyz, ior), path);
+    }
+    ray = reflect(ray, hit.xyz);
+    p -= hit.xyz * 1e-3;
+  }
+  return vec4f(ray, path);
+}
+`);
 
 /** Copy core PBR properties and texture slots from a source Standard/Physical material to a NodeMaterial. */
 function copyStandardProps(
@@ -212,6 +701,12 @@ function copyStandardProps(
   dst.bumpScale = src.bumpScale;
   dst.normalScale.copy(src.normalScale);
   dst.aoMapIntensity = src.aoMapIntensity;
+  // The mirror only binds lightMap on variants with texture coordinates.
+  dst.lightMapIntensity = src.lightMapIntensity;
+  dst.alphaHash = src.alphaHash;
+  dst.alphaToCoverage = src.alphaToCoverage;
+  const { tslFromShader, tslFallback, ...metadata } = src.userData;
+  dst.userData = { ...metadata, ...dst.userData };
   dst.side = src.side;
   dst.transparent = src.transparent;
   dst.opacity = src.opacity;
@@ -223,6 +718,9 @@ function copyStandardProps(
   dst.blendSrc = src.blendSrc;
   dst.blendDst = src.blendDst;
   dst.blendEquation = src.blendEquation;
+  dst.blendSrcAlpha = src.blendSrcAlpha;
+  dst.blendDstAlpha = src.blendDstAlpha;
+  dst.blendEquationAlpha = src.blendEquationAlpha;
   dst.premultipliedAlpha = src.premultipliedAlpha;
   dst.polygonOffset = src.polygonOffset;
   dst.polygonOffsetFactor = src.polygonOffsetFactor;
@@ -251,6 +749,8 @@ function copyStandardProps(
     dst.sheenRoughness = src.sheenRoughness;
     dst.sheenColor.copy(src.sheenColor);
     dst.ior = src.ior;
+    dst.specularIntensity = src.specularIntensity;
+    dst.specularColor.copy(src.specularColor);
     dst.transmission = src.transmission;
     dst.thickness = src.thickness;
   }
@@ -296,6 +796,7 @@ function syncMaterialMirror(mirror: MaterialMirror): void {
     target.normalScale.copy(source.normalScale);
     target.aoMapIntensity = source.aoMapIntensity;
     target.bumpScale = source.bumpScale;
+    target.lightMapIntensity = source.lightMapIntensity;
     target.envMapIntensity = source.envMapIntensity;
     // deferMaps getters may load textures on first access. Avoid triggering them
     // on unwrapped variants, which cannot sample a material UV map.
@@ -374,10 +875,13 @@ export function createTslSceneBridge(options: {
 
   const mainSkyNodes = makeSkyNodes(options.skyUniforms);
 
-  const horizonColorNode = (dir: Node<'vec3'>, skyNodes: ReturnType<typeof makeSkyNodes>) => {
+  const horizonCosine = (dir: Node<'vec3'>, skyNodes: ReturnType<typeof makeSkyNodes>) => {
     const eyeLen = max(length(dir.xz), float(1e-6));
     const glowLen = max(length(skyNodes.uGlowDir.xz), float(1e-6));
-    const g = clamp(dot(dir.xz.div(eyeLen), skyNodes.uGlowDir.xz.div(glowLen)), float(-1.0), float(1.0));
+    return clamp(dot(dir.xz.div(eyeLen), skyNodes.uGlowDir.xz.div(glowLen)), float(-1.0), float(1.0));
+  };
+  const horizonColorNode = (dir: Node<'vec3'>, skyNodes: ReturnType<typeof makeSkyNodes>) => {
+    const g = horizonCosine(dir, skyNodes);
     return mix(skyNodes.uHorizonAnti, skyNodes.uHorizonSun, pow(g.mul(0.5).add(0.5), float(3.5)));
   };
 
@@ -549,6 +1053,32 @@ export function createTslSceneBridge(options: {
   // -------------------------------------------------------------------------
   // 4. Jerusalem Terrain Ground (`tb-ground` — strata, terraces, aerial blend)
   // -------------------------------------------------------------------------
+  // Replace ordinary exponential fog after lighting, keeping the scene's live density.
+  const density = uniform(0).onRenderUpdate(({ scene }) =>
+    scene?.fog instanceof THREE.FogExp2 ? scene.fog.density : 0);
+  const useAerialHaze = (mat: MeshStandardNodeMaterial) => {
+    mat.setupFog = (builder, color) => {
+      if (!('fogNode' in builder && builder.fogNode)) return color;
+      const rgba = color as Node<'vec4'>;
+      const { uMist, uTime } = mainSkyNodes;
+      const ray = positionWorld.sub(cameraPosition);
+      const dist = length(ray);
+      const dir = ray.div(max(dist, 1e-6));
+      const air = horizonColorNode(dir, mainSkyNodes);
+      const layer = (h: Node<'float'>) => exp(max(h.add(58), -20).div(-21));
+      const end = layer(positionWorld.y);
+      const fall = ray.y.div(21);
+      const depth = dist.mul(select(abs(fall).lessThan(0.01), end, layer(cameraPosition.y).sub(end).div(fall)));
+      const bank = fbm2Fast(positionWorld.xz.mul(0.0046).add(vec2(0.0035, 0.0012).mul(uTime)), true).mul(1.1).add(0.45);
+      const mist = float(1).sub(exp(uMist.w.negate().mul(max(depth, 0)).mul(bank)));
+      const glow = pow(max(horizonCosine(dir, mainSkyNodes), 0), 3);
+      const gold = mix(uMist.rgb.mul(glow.mul(0.55).add(0.62)), air, smoothstep(900, 3600, dist));
+      const valley = mix(rgba.rgb, gold, select(uMist.w.greaterThan(0.0005), min(mist, 0.8), float(0)));
+      const opticalDepth = density.mul(dist);
+      return vec4(mix(air, valley, exp(opticalDepth.mul(opticalDepth).negate())), rgba.a);
+    };
+  };
+
   const createGroundMaterial = (src: THREE.MeshStandardMaterial): MeshStandardNodeMaterial => {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
@@ -572,14 +1102,35 @@ export function createTslSceneBridge(options: {
     const uAerialNearRect = bindUniform(aerial?.uAerialNearRect, new THREE.Vector4(-1259.52, -1200, 1 / 2400, 1 / 2400));
     const uAerialWideRect = bindUniform(aerial?.uAerialWideRect, new THREE.Vector4(-4459.52, -4400, 1 / 8800, 1 / 8800));
 
-    mat.colorNode = Fn(() => {
-      const p = positionWorld.xz;
-      const n = normalize(normalWorld);
-      const slope = float(1.0).sub(n.y);
-      const broad = fbm2Fast(p.mul(0.0105));
-      const mid = fbm2Fast(p.mul(0.065).add(40.0));
-      const fine = mix(float(0.5), fbm2Fast(p.mul(0.62).add(7.0)), float(1).sub(smoothstep(0.5, 2.6, length(fwidth(p)))));
+    const p = positionWorld.xz;
+    const n = normalWorldGeometry;
+    const slope = float(1.0).sub(n.y);
+    const broad = fbm2Fast(p.mul(0.0105));
+    const mid = fbm2Fast(p.mul(0.065).add(40.0));
+    const near = float(1).sub(smoothstep(0.5, 2.6, max(length(dFdx(p)), length(dFdy(p)))));
+    const fine = mix(float(0.5), fbm2Fast(p.mul(0.62).add(7.0)), near);
 
+    // Dry-stone contour terraces
+    const level = positionWorld.y.div(3.4).add(broad.sub(0.5).mul(1.1));
+    const aa = max(fwidth(level), float(0.01));
+    const stepVal = fract(level);
+    const wallBand = smoothstep(float(0.0), float(0.03).add(aa), stepVal)
+      .mul(float(1.0).sub(smoothstep(float(0.24), float(0.27).add(aa), stepVal)));
+    const terraced = smoothstep(float(0.012), float(0.035), slope)
+      .mul(float(1.0).sub(smoothstep(float(0.30), float(0.42), slope)))
+      .mul(smoothstep(float(0.34), float(0.50), fbm2Fast(p.mul(0.0042).add(12.0))))
+      .mul(float(1.0).sub(smoothstep(float(0.35), float(0.90), aa)));
+    const wall = wallBand.mul(terraced);
+    const g = fbm2Fast(p.mul(0.5));
+    const gx = fbm2Fast(p.add(vec2(0.35, 0)).mul(0.5)).sub(g);
+    const gz = fbm2Fast(p.add(vec2(0, 0.35)).mul(0.5)).sub(g);
+    const rough = normalize(n.sub(vec3(gx, 0, gz).mul(2.6).mul(near)));
+    const downhill = normalize(vec3(n.x, 0.16, n.z).add(1e-5));
+    const relief = normalize(mix(rough, downhill, wall.mul(0.75)));
+    mat.normalNode = normalize(cameraViewMatrix.mul(vec4(mix(relief, n, uAerialBlend.mul(0.82)), 0)).xyz);
+    useAerialHaze(mat);
+
+    mat.colorNode = Fn(() => {
       const soil = mix(vec3(0.335, 0.235, 0.140), vec3(0.455, 0.365, 0.235), mid);
       let grass: Node<'vec3'> = mix(vec3(0.365, 0.330, 0.180), vec3(0.165, 0.198, 0.092), smoothstep(float(0.35), float(0.70), broad));
       grass = mix(grass, vec3(0.300, 0.312, 0.222), smoothstep(float(0.42), float(0.72), fbm2Fast(p.mul(0.019).add(63.0))).mul(0.6));
@@ -591,18 +1142,8 @@ export function createTslSceneBridge(options: {
       const bare = max(bareSlope, bareOutcrop);
       col = mix(col, rock, bare.mul(smoothstep(float(0.25), float(0.60), fine.add(0.15))));
 
-      // Dry-stone contour terraces
-      const level = positionWorld.y.div(3.4).add(broad.sub(0.5).mul(1.1));
-      const aa = max(fwidth(level), float(0.01));
-      const stepVal = fract(level);
-      const wallBand = smoothstep(float(0.0), float(0.03).add(aa), stepVal)
-        .mul(float(1.0).sub(smoothstep(float(0.24), float(0.27).add(aa), stepVal)));
-      const terraced = smoothstep(float(0.012), float(0.035), slope)
-        .mul(float(1.0).sub(smoothstep(float(0.30), float(0.42), slope)))
-        .mul(smoothstep(float(0.34), float(0.50), fbm2Fast(p.mul(0.0042).add(12.0))))
-        .mul(float(1.0).sub(smoothstep(float(0.35), float(0.90), aa)));
       const stones = float(0.62).add(sampleNoise2(vec2(dot(p, vec2(0.8, 0.6)).mul(1.7), positionWorld.y.mul(3.6))).mul(0.55));
-      col = mix(col, vec3(0.64, 0.54, 0.39).mul(stones), wallBand.mul(terraced).mul(0.88));
+      col = mix(col, vec3(0.64, 0.54, 0.39).mul(stones), wall.mul(0.88));
       col = col.mul(float(1.0).sub(terraced.mul(smoothstep(float(0.82), float(1.0), stepVal)).mul(0.45)));
       col = col.mul(float(0.78).add(fine.mul(0.44)));
 
@@ -637,9 +1178,13 @@ export function createTslSceneBridge(options: {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
     const clear = options.terrainClearUniforms;
-    if (clear && mesh instanceof THREE.InstancedMesh) {
-      const herod = bindUniform(clear.herodClear, 0);
-      const modern = bindUniform(clear.modernUrban, 0);
+    useAerialHaze(mat);
+    if (mesh instanceof THREE.InstancedMesh) {
+      const herod = bindUniform(clear?.herodClear, 0);
+      const modern = bindUniform(clear?.modernUrban, 0);
+      // Today can load after this material has already been converted.
+      const today = uniform(0).onRenderUpdate(() => (mat.userData.tsl?.uPdClear ??
+        src.userData.tsl?.uPdClear ?? clear?.uPdClear ?? clear?.pdClear)?.value ?? 0);
       mat.positionNode = Fn(() => {
         // r187 applies instancing before positionNode. Test the instance origin,
         // then collapse the whole instance to a point, including in shadow draws.
@@ -651,7 +1196,11 @@ export function createTslSceneBridge(options: {
           .or(inside(-225, 195, -150, 275)).or(inside(-430, 92, -155, 118));
         const urban = distance(p, vec2(-59.52, 0)).lessThan(2200);
         const cleared = herod.greaterThan(0.5).and(enclosure).or(modern.greaterThan(0.5).and(urban));
-        return select(cleared, vec3(0), positionLocal);
+        if (!near) return select(cleared, vec3(0), positionLocal);
+        const courts = inside(...photoWorldMeters(560, 165), ...photoWorldMeters(1708, 1960))
+          .or(inside(...photoWorldMeters(290, 1436), ...photoWorldMeters(620, 1760)))
+          .or(inside(...photoWorldMeters(428, 1680), ...photoWorldMeters(1645, 2052)));
+        return select(cleared.or(today.greaterThan(0.5).and(courts)), vec3(0), positionLocal);
       })();
     }
 
@@ -662,10 +1211,10 @@ export function createTslSceneBridge(options: {
       : sampleNoise3(positionWorld.mul(0.45));
     if (near && mesh.geometry.hasAttribute('aLeaf')) {
       const eye = normalize(cameraPosition.sub(positionWorld));
-      const rim = abs(dot(normalWorld, eye));
+      const rim = abs(dot(normalWorldGeometry, eye));
       mat.maskNode = leaf.lessThanEqual(0.5).or(noise.mul(0.85).lessThanEqual(rim.add(0.30)));
       const jitter = sampleNoise3Pair(positionWorld.mul(7)).sub(0.5);
-      mat.normalNode = normalize(normalViewGeometry.add(vec3(jitter, 0).mul(leaf).mul(1.5)));
+      mat.normalNode = normalize(normalViewGeometry.add(vec3(jitter, sampleNoise3(positionWorld.mul(7).add(41)).sub(0.5)).mul(leaf).mul(1.5)));
     }
     mat.colorNode = Fn(() => {
       if (!near) {
@@ -717,7 +1266,11 @@ export function createTslSceneBridge(options: {
     const open = float(1).sub(body).mul(float(1).sub(fresnel)).mul(float(1).sub(white));
     const water = mix(deep, shallow, shore.mul(0.4).add(0.34));
     mat.colorNode = mix(water, vec3(0.86, 0.92, 0.93), white.div(max(white.add(body.mul(float(1).sub(white))), 0.001)));
-    mat.opacityNode = float(1).sub(open);
+    // The film's RGBA vertex color carries its edge fade. Water replaces the painted RGB.
+    if (src.customProgramCacheKey() === 'festival-film') {
+      mat.vertexColors = false;
+      mat.opacityNode = float(1).sub(open).mul(vertexColor().a);
+    } else mat.opacityNode = float(1).sub(open);
     return mat;
   };
 
@@ -738,31 +1291,43 @@ export function createTslSceneBridge(options: {
     mat.colorNode = Fn(() => {
       const n = sampleNoise3(hearth.mul(kind === 'ash' ? 9.0 : 16.0));
       if (kind === 'ash') {
-        return mix(vec3(0.11, 0.09, 0.08), vec3(0.48, 0.45, 0.42), n);
+        // Linear equivalents of WebGL2 #1d1815 .. #7a736c ash bed
+        return mix(vec3(0.013, 0.010, 0.008), vec3(0.18, 0.16, 0.14), n);
       }
       if (kind === 'coal') {
-        return mix(vec3(0.08, 0.06, 0.05), vec3(0.22, 0.14, 0.10), n);
+        // Linear charcoal #14100d .. #261b17 so coals read as dark embers rather than pale stone
+        return mix(vec3(0.008, 0.006, 0.005), vec3(0.028, 0.016, 0.012), n);
       }
       const r = length(hearth.xz);
       const charMask = float(1.0).sub(smoothstep(float(0.28), float(0.82), r));
-      return mix(vec3(0.40, 0.28, 0.17).mul(float(0.75).add(n.mul(0.4))), vec3(0.08, 0.06, 0.05), charMask);
+      return mix(vec3(0.16, 0.09, 0.04).mul(float(0.75).add(n.mul(0.45))), vec3(0.009, 0.007, 0.005), charMask);
     })();
 
     const emission = Fn(() => {
-      const pulse = float(0.82).add(sin(uTime.mul(3.4).add(hearth.x.mul(7.0))).mul(0.18));
+      const pulse = float(0.82).add(sin(uTime.mul(3.4).add(hearth.x.mul(7.0)).add(hearth.z.mul(5.3))).mul(0.18));
       const hotNoise = sampleNoise3(hearth.mul(12.0).add(vec3(0.0, uTime.mul(0.25), 0.0)));
+      const fineCrack = sampleNoise3(hearth.mul(26.0).add(vec3(4.1, uTime.mul(0.18), -2.7)));
       const r = length(hearth.xz);
-      const centerHeat = float(1.0).sub(smoothstep(float(0.25), float(0.95), r));
+      const centerHeat = float(1.0).sub(smoothstep(float(0.18), float(1.25), r));
       if (kind === 'coal') {
-        const glow = smoothstep(float(0.32), float(0.78), hotNoise).mul(centerHeat).mul(pulse);
-        return mix(vec3(0.9, 0.14, 0.01), vec3(2.4, 0.72, 0.09), glow).mul(glow.mul(1.8));
+        const heat = clamp(
+          smoothstep(float(0.16), float(0.80), hotNoise.mul(0.65).add(fineCrack.mul(0.35)))
+            .mul(float(0.35).add(centerHeat.mul(0.65)))
+            .mul(pulse),
+          float(0.0),
+          float(1.0),
+        );
+        // Deep crimson -> fiery red-orange -> incandescent amber core (compressed cleanly for bloom)
+        let emberCol: Node<'vec3'> = mix(vec3(0.52, 0.025, 0.003), vec3(1.9, 0.34, 0.022), smoothstep(float(0.08), float(0.55), heat));
+        emberCol = mix(emberCol, vec3(3.4, 1.25, 0.16), smoothstep(float(0.55), float(0.95), heat));
+        return emberCol.mul(heat.mul(1.85));
       }
       if (kind === 'ash') {
-        const ember = smoothstep(float(0.55), float(0.88), hotNoise).mul(centerHeat).mul(pulse);
-        return vec3(1.6, 0.34, 0.04).mul(ember.mul(0.75));
+        const ember = smoothstep(float(0.48), float(0.86), hotNoise).mul(centerHeat).mul(pulse);
+        return mix(vec3(0.65, 0.05, 0.005), vec3(1.8, 0.42, 0.04), ember).mul(ember.mul(0.85));
       }
-      const crack = smoothstep(float(0.62), float(0.90), hotNoise).mul(centerHeat).mul(pulse);
-      return vec3(2.1, 0.48, 0.05).mul(crack.mul(1.1));
+      const crack = smoothstep(float(0.56), float(0.88), hotNoise.mul(0.6).add(fineCrack.mul(0.4))).mul(centerHeat).mul(pulse);
+      return mix(vec3(0.85, 0.08, 0.008), vec3(2.4, 0.62, 0.06), crack).mul(crack.mul(1.25));
     })();
 
     mat.emissiveNode = emission.mul(gain);
@@ -1255,18 +1820,439 @@ export function createTslSceneBridge(options: {
 
   const createGenericStandardNodeMaterial = (
     src: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
-    droppedCustomHook = false,
   ): MeshStandardNodeMaterial | MeshPhysicalNodeMaterial => {
     const mat = src instanceof THREE.MeshPhysicalMaterial
       ? new MeshPhysicalNodeMaterial()
       : new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
-    if (droppedCustomHook) mat.userData.tslFallback = true;
     return mat;
   };
 
-  const createGenericShaderNodeMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
+  // These effects output premultiplied radiance themselves, including additive light
+  // at alpha zero. Do not run NodeMaterial's second premultiplication pass.
+  const project = (p: Node<'vec3'>) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1)));
+  const world = (p: Node<'vec3'>) => modelWorldMatrix.mul(vec4(p, 1)).xyz;
+  const unit = (v: Node<'vec3'>, fallback: Node<'vec3'> = vec3(0, 0, 1)) =>
+    select(length(v).greaterThan(1e-6), normalize(v), fallback);
+  const up = vec3(0, 1, 0);
+  const right = vec3(1, 0, 0);
+  const refAxis = (v: Node<'vec3'>) => select(abs(v.y).greaterThan(0.99), right, up);
+  const stripSide = (dir: Node<'vec3'>, eye: Node<'vec3'>) =>
+    unit(cross(dir, eye), normalize(cross(dir, refAxis(dir))));
+
+  const createStageEffect = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
     const mat = new MeshBasicNodeMaterial();
+    const u = src.uniforms;
+    const uTime = bindUniform(u.uTime, 0);
+    const p = positionGeometry;
+    const lighting = () => ({
+      uSunDirection: bindUniform(u.uSunDirection, new THREE.Vector3(0, 1, 0)),
+      uSunRadiance: bindUniform(u.uSunRadiance, new THREE.Color(1, 1, 1)),
+      uAmbient: bindUniform(u.uAmbient, new THREE.Color(0.3, 0.3, 0.3)),
+    });
+    switch (src.name) {
+      case 'flames of the living Avodah':
+      case 'flames of the service':
+      case 'festival-flame': {
+        const festival = src.name === 'festival-flame';
+        const flame = festival ? vec4(attribute('aFlame', 'vec3'), 0) : attribute('aFlame', 'vec4');
+        const pool = flame.w.greaterThan(0.5);
+        const transform = modelWorldMatrix.mul(instanceMatrix());
+        const spot = attribute('aSpot', 'vec4');
+        const center = festival ? transform.mul(vec4(0, 0, 0, 1)).xyz : world(spot.xyz);
+        const size = festival ? length(transform.mul(vec4(up, 0)).xyz) : spot.w;
+        const eye = unit(cameraPosition.sub(center));
+        const across = select(pool, right, unit(cross(up, eye), right));
+        const vertical = select(pool, vec3(0, 0, 1), normalize(up.sub(eye.mul(eye.y).mul(0.7))));
+        const place = festival ? p.xy : select(pool, p.xy.mul(2), p.xy.mul(4.2).add(vec2(0, 0.45)));
+        mat.vertexNode = project(center.add(across.mul(place.x).add(vertical.mul(place.y)).mul(size)));
+        mat.fragmentNode = flameFragment({
+          vPlace: varying(place), vFlame: flame, uTime, uGlow: bindUniform(u.uGlow, 1),
+          detail: float(src.name === 'flames of the living Avodah' ? 0 : 1),
+        });
+        break;
+      }
+      case 'festival-contact':
+        mat.fragmentNode = vec4(0, 0, 0, float(1).sub(smoothstep(0.15, 1, length(uv().mul(2).sub(1)))).mul(0.46));
+        break;
+      case 'festival-sound': {
+        const ring = attribute('aRing', 'vec2');
+        const round = bindUniform(u.uRound, new THREE.Vector2(1, 1));
+        const age = fract(uTime.div(round.x).sub(ring.x)).mul(round.x).div(round.y);
+        const life = min(age, 1);
+        const point = vec3(p.xy.mul(pow(life, 0.8).mul(2.1).add(0.16)), life.mul(7.5).add(0.12));
+        mat.positionNode = instanceMatrix().mul(vec4(point.mul(ring.y).mul(step(age, 1)), 1)).xyz;
+        mat.fragmentNode = soundFragment({ vPlace: p.xy, vAge: varying(life), vTint: instanceColor, uTime });
+        break;
+      }
+      case 'festival-echo': {
+        const towns = u.uTowns?.value as THREE.Vector2[] | undefined;
+        const town = (i: number) => uniform(towns?.[i] ?? new THREE.Vector2());
+        mat.fragmentNode = echoFragment({
+          vGround: p.xz, uTime, uCentre: bindUniform(u.uCentre, new THREE.Vector2()),
+          town0: town(0), town1: town(1), town2: town(2), town3: town(3),
+          town4: town(4), town5: town(5), town6: town(6),
+        });
+        break;
+      }
+      case 'festival-sightline': {
+        const from = bindUniform(u.uFrom, new THREE.Vector3());
+        const to = bindUniform(u.uTo, new THREE.Vector3());
+        const a = world(from), b = world(to);
+        const star = p.z.greaterThan(0.5);
+        const center = select(star, b, mix(a, b, p.x));
+        const offset = cameraPosition.sub(center);
+        const eye = unit(offset);
+        const across = normalize(cross(refAxis(eye), eye));
+        const scale = length(modelWorldMatrix.mul(vec4(right, 0)).xyz);
+        const flash = across.mul(p.x).add(cross(eye, across).mul(p.y)).mul(max(scale.mul(1.5), length(offset).mul(0.013)));
+        const band = stripSide(unit(b.sub(a), right), eye).mul(p.y).mul(max(scale.mul(0.11), length(offset).mul(0.0016)));
+        mat.vertexNode = project(center.add(select(star, flash, band)));
+        mat.fragmentNode = sightFragment({ vPlace: p.xy, vStar: p.z, vAlong: distance(from, to).mul(p.x), uTime });
+        break;
+      }
+      case 'festival-fire-stream': {
+        const fire = attribute('aFire', 'vec4');
+        const dir = unit(modelWorldMatrix.mul(vec4(attribute('aWay', 'vec3'), 0)).xyz, up);
+        const side = stripSide(dir, unit(cameraPosition.sub(world(p))));
+        const size = length(modelWorldMatrix.mul(vec4(up, 0)).xyz);
+        mat.vertexNode = project(world(p).add(side.mul(fire.x).mul(fire.y).mul(3).mul(size)));
+        mat.fragmentNode = streamFragment({ vFire: fire, vSeed: attribute('aSeed', 'float'), uTime, uGlow: bindUniform(u.uGlow, 1) });
+        break;
+      }
+      case 'festival-cloud': {
+        const drift = attribute('aDrift', 'vec4'), puff = attribute('aPuff', 'vec2');
+        const look = bindUniform(u.uLook, new THREE.Vector2(1, 0.8));
+        const age = fract(uTime.mul(look.x).add(drift.w));
+        const center = world(instanceMatrix().mul(vec4(0, 0, 0, 1)).xyz.add(drift.xyz.mul(age)));
+        const size = puff.x.mul(length(modelWorldMatrix.mul(vec4(up, 0)).xyz)).mul(age.mul(0.52).add(0.74));
+        const eye = unit(cameraPosition.sub(center));
+        const across = unit(cross(up, eye), right);
+        const vertical = cross(eye, across);
+        const point = center.add(across.mul(p.x).add(vertical.mul(p.y)).mul(size));
+        const clip = project(point), front = project(point.add(eye.mul(size).mul(0.4)));
+        mat.vertexNode = vec4(clip.xy, select(front.w.greaterThan(0.1), front.z.div(front.w).mul(clip.w), clip.z), clip.w);
+        mat.fragmentNode = cloudFragment({
+          vPlace: p.xy, vPuff: varying(vec3(age, drift.w, puff.y)), vEye: varying(eye),
+          vRight: varying(across), vUp: varying(vertical), uTime, uLook: look, ...lighting(),
+          uAlbedo: bindUniform(u.uAlbedo, new THREE.Color(1, 1, 1)),
+        });
+        break;
+      }
+      case 'ketores cloud': {
+        const puff = attribute('aPuff', 'vec4'), seed = attribute('aSeed', 'vec4');
+        const rising = attribute('aKind', 'float').lessThan(0.5);
+        const life = fract(uTime.div(15).add(seed.x));
+        const spread = smoothstep(0.45, 1, life);
+        const turn = seed.y.mul(2 * Math.PI).add(life.mul(1.5));
+        const source = bindUniform(u.uSource, new THREE.Vector3());
+        const column = source.add(vec3(cos(turn).mul(spread).mul(1.5), life.mul(3.3), sin(turn).mul(spread).mul(1.9)));
+        const t = uTime.mul(mix(float(0.1), float(0.19), seed.x)).add(seed.y.mul(40));
+        const drift = vec3(sin(t), sin(t.mul(1.31).add(1.7)).mul(0.45), cos(t.mul(0.83)));
+        const bank = puff.xyz.add(drift.mul(seed.z.mul(0.2).add(0.14)));
+        const size = select(rising, pow(life, 0.75).mul(1.34).add(0.16), puff.w.mul(sin(t.mul(1.7)).mul(0.1).add(1)));
+        const fade = smoothstep(0, 0.05, life).mul(float(1).sub(smoothstep(0.72, 1, life)));
+        const warm = float(1).sub(smoothstep(0.28, 2.88, bank.y.sub(bindUniform(u.uFloor, 0)))).mul(0.35);
+        const spin = seed.z.mul(2 * Math.PI).add(uTime.mul(seed.w.sub(0.5)).mul(0.07));
+        const corner = vec2(cos(spin).mul(p.x).sub(sin(spin).mul(p.y)), sin(spin).mul(p.x).add(cos(spin).mul(p.y)));
+        const point = world(select(rising, column, bank)).add(cameraWorldMatrix.mul(vec4(corner.mul(size), 0, 0)).xyz);
+        mat.vertexNode = project(point);
+        mat.fragmentNode = ketoresFragment({
+          vUv: p.xy, vWorld: varying(point), vSeed: seed.w.mul(37), vFade: varying(select(rising, fade, float(1))),
+          vWarm: varying(select(rising, float(1).sub(smoothstep(0, 0.4, life)), warm)), cameraPosition, uTime,
+          uGlow: bindUniform(u.uGlow, new THREE.Color(1, 1, 1)), uLow: bindUniform(u.uLow, new THREE.Vector3()),
+          uHigh: bindUniform(u.uHigh, new THREE.Vector3()),
+        });
+        break;
+      }
+      case 'era-pillar-of-cloud': {
+        const uHeight = bindUniform(u.uHeight, 1), uHalfWidth = bindUniform(u.uHalfWidth, 1);
+        const base = world(vec3(0));
+        const offset = cameraPosition.sub(base);
+        const eye = normalize(vec3(offset.x, 0, offset.z.add(1e-4)));
+        const across = cross(up, eye);
+        const point = base.add(across.mul(p.x).mul(2).mul(uHalfWidth)).add(up.mul(p.y).mul(uHeight));
+        mat.vertexNode = project(point);
+        mat.fragmentNode = pillarFragment({
+          vUv: uv(), vWorld: varying(point), vRight: varying(across), vToCam: varying(eye),
+          cameraPosition, uTime, uHeight, uHalfWidth, ...lighting(), uRadius: bindUniform(u.uRadius, 1),
+          uIntensity: bindUniform(u.uIntensity, 1), uFire: bindUniform(u.uFire, 0),
+        });
+        break;
+      }
+      default: return createGenericShaderNodeMaterial(src, mat);
+    }
+    mat.name = src.name + ' [TSL]';
+    mat.side = src.side;
+    mat.transparent = src.transparent;
+    mat.depthWrite = src.depthWrite;
+    mat.depthTest = src.depthTest;
+    mat.depthFunc = src.depthFunc;
+    mat.blending = src.blending;
+    mat.blendSrc = src.blendSrc;
+    mat.blendDst = src.blendDst;
+    mat.blendEquation = src.blendEquation;
+    mat.blendSrcAlpha = src.blendSrcAlpha;
+    mat.blendDstAlpha = src.blendDstAlpha;
+    mat.blendEquationAlpha = src.blendEquationAlpha;
+    mat.polygonOffset = src.polygonOffset;
+    mat.polygonOffsetFactor = src.polygonOffsetFactor;
+    mat.polygonOffsetUnits = src.polygonOffsetUnits;
+    bridgeShaderHandle(src, mat);
+    return mat;
+  };
+
+  const createBuilderBasic = (src: THREE.MeshBasicMaterial) => {
+    const mat = new MeshBasicNodeMaterial();
+    mat.name = (src.name || src.customProgramCacheKey()) + ' [TSL]';
+    mat.side = src.side;
+    mat.depthTest = src.depthTest;
+    mat.depthWrite = src.depthWrite;
+    mat.depthFunc = src.depthFunc;
+    mat.transparent = src.transparent;
+    mat.fog = src.fog;
+    mat.color.copy(src.color);
+    if (src.customProgramCacheKey() === 'jerusalem-doves') {
+      const orbit = attribute('aOrbit', 'vec4'), motion = attribute('aMotion', 'vec4');
+      const time = bindUniform(src.userData.tsl?.uBirdTime, 0);
+      const angle = motion.y.add(time.mul(motion.x));
+      const flap = sin(time.mul(motion.z).add(motion.y.mul(7))).mul(0.45).mul(abs(positionGeometry.x));
+      const local = positionGeometry.add(vec3(0, flap, 0)).mul(motion.w);
+      const bank = sign(motion.x).mul(0.26);
+      const x = local.x.mul(cos(bank)).sub(local.y.mul(sin(bank)));
+      const y = local.x.mul(sin(bank)).add(local.y.mul(cos(bank)));
+      const fwd = normalize(vec2(sin(angle).negate(), cos(angle).mul(0.78)).mul(sign(motion.x)));
+      const ground = orbit.xz.add(vec2(cos(angle), sin(angle).mul(0.78)).mul(orbit.w))
+        .add(vec2(fwd.y.negate(), fwd.x).mul(x)).add(fwd.mul(local.z));
+      mat.positionNode = vec3(ground.x, orbit.y.add(sin(angle.mul(2).add(motion.y)).mul(2.6)).add(y), ground.y);
+    } else {
+      const strength = bindUniform(src.userData.tsl?.uStrength ?? effectUniforms(src).uStrength, 1);
+      const face = abs(dot(normalViewGeometry, normalize(positionView)));
+      const rim = pow(max(float(1).sub(face), 0), 2.4);
+      const color = vertexColor().rgb;
+      mat.colorNode = mix(color.mul(1.25), color.mul(2.4).add(0.1), rim);
+      mat.opacityNode = strength.mul(rim.mul(0.75).add(0.2));
+    }
+    return mat;
+  };
+
+  const createBuilderMaterial = (src: THREE.MeshStandardMaterial, mesh: THREE.Mesh, key: string) => {
+    const mat = createGenericStandardNodeMaterial(src);
+    const geo = mesh.geometry;
+    const meta = src.userData.tsl;
+    const coords = geo.hasAttribute('uv') ? uv() : vec2(0);
+    const matrix = mesh instanceof THREE.InstancedMesh ? instanceMatrix() : null;
+    const vertex = vertexColor();
+    switch (key) {
+      case 'modern-aerial-roof': {
+        const maps = meta ?? options.groundAerialUniforms;
+        if (!maps?.uAerialNear?.value || !maps?.uAerialWide?.value) break;
+        const near = bindUniform(maps.uAerialNearRect, new THREE.Vector4(-1259.52, -1200, 1 / 2400, 1 / 2400));
+        const wide = bindUniform(maps.uAerialWideRect, new THREE.Vector4(-4459.52, -4400, 1 / 8800, 1 / 8800));
+        const a = positionWorld.xz.sub(near.xy).mul(near.zw);
+        const b = positionWorld.xz.sub(wide.xy).mul(wide.zw);
+        const edge = min(a, vec2(1).sub(a));
+        mat.colorNode = mix(texture(maps.uAerialWide.value, clamp(b, 0, 1)).rgb,
+          texture(maps.uAerialNear.value, clamp(a, 0, 1)).rgb, smoothstep(0, 0.05, min(edge.x, edge.y)));
+        break;
+      }
+      case 'modern-aerial-wall': {
+        mat.vertexColors = false;
+        const tower = geo.hasAttribute('aTowerMix') ? attribute('aTowerMix', 'float') : float(0);
+        const base = vertex.rgb.mul(mix(vec3(1), vec3(0.76, 0.84, 0.94), tower.mul(0.55)));
+        const row = coords.y.div(0.44), col = coords.x.add(floor(row).mul(0.48)).div(0.96);
+        const mortar = max(step(fract(row), 0.08), step(fract(col), 0.05));
+        const stone = base.mul(mortar.mul(-0.19 * 0.65).add(1.03));
+        const story = fract(coords.y.div(3.4));
+        const pane = fract(coords.x.div(tower.mul(-0.3).add(2.5)));
+        const mask = smoothstep(0.26, 0.3, story).mul(float(1).sub(smoothstep(0.72, 0.76, story)))
+          .mul(smoothstep(0.22, 0.26, pane.add(tower.mul(0.12))))
+          .mul(float(1).sub(smoothstep(0.74, 0.78, pane.sub(tower.mul(0.12)))))
+          .mul(smoothstep(1.2, 3, coords.y)).mul(tower.mul(0.1).add(0.78));
+        const glass = mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), tower);
+        mat.colorNode = mix(mix(stone, glass, mask), base, smoothstep(0.25, 1.4, max(length(dFdx(coords)), length(dFdy(coords)))));
+        break;
+      }
+      case 'era-judean-block': {
+        if (geo.hasAttribute('aStone')) {
+          const getUV = () => coords.add(attribute('aStone', 'vec2'));
+          mat.contextNode = context({ getUV });
+          // Normal evaluation has its own UV context in r187.
+          mat.normalNode = materialNormal.context({ getUV });
+        }
+        break;
+      }
+      case 'era-olive-leaves': {
+        mat.normalNode = normalViewGeometry;
+        if (src.map) {
+          const texel = coords.mul(vec2(textureSize(texture(src.map)) as unknown as Node<'uvec2'>));
+          const level = log2(max(max(length(dFdx(texel)), length(dFdy(texel))), 1));
+          mat.opacityNode = level.mul(0.25).add(1);
+        }
+        break;
+      }
+      case 'present-day-leaves-opaque': {
+        const leaf = matrix ? matrix.mul(vec4(positionGeometry, 1)).xyz : positionGeometry;
+        const bump = sin(dot(leaf, vec3(2.1, 2.7, 1.9))).mul(0.09).add(cos(dot(leaf, vec3(4.3, 3.1, 5.1))).mul(0.05));
+        const local = positionGeometry.add(normalGeometry.mul(bump));
+        mat.positionNode = matrix ? matrix.mul(vec4(local, 1)).xyz : local;
+        mat.colorNode = materialColor.mul(grain3(varying(leaf).mul(2.8)).mul(0.85).add(0.55));
+        break;
+      }
+      case 'present-day-stone': {
+        if (!src.map) break;
+        const map = texture(src.map);
+        const course = geo.hasAttribute('course') ? attribute('course', 'float') : float(0);
+        const filtered = src.map.minFilter !== THREE.NearestFilter || src.map.magFilter !== THREE.NearestFilter;
+        const block = (dressedStone(filtered)({ pdP: coords, vCourse: course, photoMap: map, photoSampler: map }) as Node<'mat3'>).toVar();
+        mat.colorNode = block.mul(vec3(1, 0, 0));
+        const tilt = block.mul(vec3(0, 1, 0));
+        const vertical = normalize(cameraViewMatrix.mul(vec4(up, 0)).xyz);
+        const across = cross(vertical, normalViewGeometry);
+        mat.normalNode = normalize(normalViewGeometry.add(across.div(max(length(across), 1e-6)).mul(tilt.x)).add(vertical.mul(tilt.y)));
+        break;
+      }
+      case 'present-day-court': {
+        if (!src.map) break;
+        const p = coords.mul(HERODIAN_SURVEY.span);
+        const dx = length(dFdx(p)), dy = length(dFdy(p));
+        const pixel = max(dx, dy), near = float(1).sub(smoothstep(0.1, 0.28, min(dx, dy)));
+        const tone = (c: Node<'vec3'>) => pow(c, vec3(0.8, 0.82, 0.86)).mul(vec3(0.8, 0.765, 0.7));
+        const calm = tone(texture(src.map, coords).level(float(5.5)).rgb);
+        const paved = near.mul(smoothstep(0.26, 0.42, dot(calm, vec3(0.333))));
+        const cell = vec2(p.x.div(1.05).add(floor(p.y.div(0.62)).mul(0.37)), p.y.div(0.62));
+        const gap = min(fract(cell), vec2(1).sub(fract(cell))).mul(vec2(1.05, 0.62));
+        const shade = fract(sin(dot(floor(cell), vec2(12.9898, 78.233))).mul(43758.5453));
+        const seam = float(1).sub(smoothstep(0.012, pixel.add(0.03), min(gap.x, gap.y))).mul(float(1).sub(smoothstep(0.12, 0.45, pixel)));
+        mat.colorNode = mix(tone(texture(src.map, coords).rgb), calm, paved.mul(0.9))
+          .mul(paved.mul(shade.sub(0.5).mul(0.16).sub(seam.mul(0.26))).add(1));
+        break;
+      }
+      case 'kohanim-distant-std': {
+        const metal = geo.getAttribute('color')?.itemSize === 4 ? smoothstep(0.75, 1, vertex.a) : float(0);
+        mat.metalnessNode = metal;
+        mat.roughnessNode = mix(float(0.82), float(0.3), metal);
+        break;
+      }
+      case 'kohanim-yarn': {
+        const band = coords.x.greaterThan(19.5);
+        const fruit = coords.x.greaterThan(9.5).and(coords.x.lessThanEqual(19.5));
+        const lane = coords.x.mul(6);
+        const thread = select(fruit, coords.x.mul(24).add(coords.y.mul(9)), coords.x.mul(2).add(coords.y));
+        const width = select(band, fwidth(coords.y).add(fwidth(lane)), fwidth(thread));
+        const around = select(band, coords.y.add(abs(mod(lane, 2).sub(1)).mul(0.9)), thread);
+        const clear = float(1).sub(smoothstep(0.3, 0.8, width));
+        const ridge = pow(abs(sin(around.mul(Math.PI))), 0.7)
+          .mul(select(band, sqrt(abs(sin(lane.mul(Math.PI)))).mul(0.45).add(0.55), float(1)));
+        const dye = mod(floor(around.div(4)), 3);
+        const woolColor = (hex: number) => {
+          const c = new THREE.Color(hex);
+          return vec3(c.r, c.g, c.b);
+        };
+        const blue = woolColor(0x1a4b8c), purple = woolColor(0x6b1f5c), red = woolColor(0xa81c2c);
+        const wool = select(dye.lessThan(0.5), blue, select(dye.lessThan(1.5), purple, red));
+        const blend = mix(wool, blue.add(purple).add(red).div(3), smoothstep(1.2, 3.6, width));
+        mat.vertexColors = false;
+        mat.colorNode = select(fruit, blend.mul(1.5), vertex.rgb).mul(mix(float(1), ridge.mul(0.78).add(0.42), clear));
+        mat.roughnessNode = clear.mul(float(0.5).sub(ridge)).mul(0.08).add(src.roughness);
+        const height = ridge.mul(select(fruit, float(0.0005), select(band, float(0.0004), float(0.0009))));
+        const dx = dFdx(positionView), dy = dFdy(positionView);
+        const r1 = cross(dy, normalView), r2 = cross(normalView, dx);
+        const det = dot(dx, r1);
+        const slope = dFdx(height).mul(r1).add(dFdy(height).mul(r2));
+        mat.normalNode = normalize(normalView.mul(max(abs(det), 1e-12)).sub(slope.mul(sign(det)).mul(clear)));
+        break;
+      }
+      case 'kohanim-stones':
+      case 'kohanim-eye': {
+        // Scene environment maps bypass envMapIntensity in r187. Attenuate only
+        // indirect specular, leaving the sun, lamp glints and diffuse light intact.
+        if (key === 'kohanim-stones') mat.vertexColors = false;
+        // The overridden lighting model isn't part of the normal child-node cache key.
+        const baseKey = mat.customProgramCacheKey.bind(mat);
+        mat.customProgramCacheKey = () => key + '/' + baseKey();
+        const setup = mat.setupLightingModel.bind(mat);
+        mat.setupLightingModel = () => {
+          const model = setup();
+          const indirect = model.indirect.bind(model);
+          model.indirect = builder => {
+            indirect(builder);
+            const { reflectedLight, radiance } = builder.context as {
+              reflectedLight: Record<'directDiffuse' | 'indirectDiffuse' | 'indirectSpecular', Node<'vec3'>>;
+              radiance: Node<'vec3'>;
+            };
+            if (key === 'kohanim-eye') {
+              reflectedLight.indirectSpecular.mulAssign(0.3);
+              (model.clearcoatSpecularIndirect as Node<'vec3'> | null)?.mulAssign(0.22);
+            } else {
+              const entering = reflectedLight.directDiffuse.add(reflectedLight.indirectDiffuse);
+              reflectedLight.indirectDiffuse.assign(cutStone({ coords, tint: vertex, seen: positionView, entering, radiance }) as Node<'vec3'>);
+              reflectedLight.directDiffuse.assign(vec3(0));
+            }
+          };
+          return model;
+        };
+        break;
+      }
+      case 'machtah-coals': {
+        mat.vertexColors = false;
+        mat.colorNode = mix(vec3(0.022, 0.018, 0.016), vec3(0.34, 0.315, 0.29), vertex.g);
+        mat.emissiveNode = materialEmissive.mul(vertex.r).mul(vertex.r.mul(0.65).add(0.35))
+          .mul(vec3(1, vertex.r.mul(1.15).add(0.52), 0.95));
+        break;
+      }
+      case 'people-of-the-service':
+      case 'avodah-congregation':
+      case 'festival-paint':
+      case 'festival-card': {
+        const time = bindUniform(meta?.uTime, 0);
+        const cast = key === 'people-of-the-service';
+        const paint = key === 'festival-paint';
+        const origin = matrix ? matrix.mul(vec4(0, 0, 0, 1)).xyz : vec3(0);
+        const place = positionGeometry;
+        mat.positionNode = Fn(() => {
+          if ((paint || key === 'avodah-congregation') && mesh instanceof THREE.InstancedMesh && mesh.instanceColor) {
+            instanceColor.assign(mix(vec3(1), instanceColor, coords.x));
+          }
+          let motion: Node<'vec3'>;
+          if (cast) {
+            const moves = max(coords.x.negate(), 0), waved = step(0.02, moves);
+            const phase = dot(place, mix(vec3(0.9, 0, 1.3), vec3(4, 7, 5), waved));
+            const x = sin(time.mul(waved.mul(2.57).add(0.83)).add(phase));
+            const z = sin(time.mul(waved.mul(2.03).add(0.67)).add(phase.mul(1.31)).add(1));
+            motion = vec3(x, 0, z.mul(0.8)).mul(moves);
+          } else if (key === 'avodah-congregation') {
+            motion = vec3(0, 0, coords.y.mul(sin(time.mul(0.93).add(dot(origin.xz, vec2(2.17, 3.51))))));
+          } else {
+            const sway = geo.hasAttribute('aSway') ? attribute('aSway', 'vec2') : vec2(0);
+            const phase = sway.x.add(dot(origin, paint ? vec3(1.7, 0.9, 2.3) : vec3(0.37, 0, 0.53)));
+            motion = (paint
+              ? vec3(sin(time.mul(0.83).add(phase)).mul(0.011), 0, sin(time.mul(0.67).add(phase.mul(1.31))).mul(0.009))
+              : vec3(sin(time.mul(1.1).add(phase)).add(sin(time.mul(2.7).add(phase.mul(2.1))).mul(0.4)),
+                0, sin(time.mul(0.9).add(phase.mul(1.7))).mul(0.7))).mul(sway.y);
+          }
+          return positionLocal.add(matrix ? matrix.mul(vec4(motion, 0)).xyz : motion);
+        })();
+        if (cast || paint) {
+          const metal = cast ? clamp(coords.x, 0, 1) : coords.y;
+          const grain = grain3(place.mul(cast ? vec3(58, 34, 58) : vec3(13, 9, 13))).sub(0.5);
+          mat.colorNode = materialColor.mul(grain.mul(mix(float(cast ? 0.15 : 0.2), float(cast ? 0.06 : 0.1), metal)).add(1));
+          mat.roughnessNode = mix(float(src.roughness), grain.mul(cast ? 0.1 : 0.16).add(cast ? 0.28 : 0.27), metal);
+          mat.metalnessNode = metal;
+          if (cast) {
+            const flicker = grain2(vec2(time.mul(2.3), place.x.mul(0.4))).mul(0.4).add(0.8);
+            mat.emissiveNode = diffuseColor.rgb.mul(vec3(1, 0.42, 0.13)).mul(coords.y).mul(flicker);
+          }
+        }
+        break;
+      }
+      default:
+        mat.userData.tslFallback = true;
+    }
+    return mat;
+  };
+
+  const createGenericShaderNodeMaterial = (src: THREE.ShaderMaterial, mat: MeshBasicNodeMaterial): MeshBasicNodeMaterial => {
     mat.name = src.name ? `${src.name} [TSL]` : 'effect [TSL]';
     mat.side = src.side;
     mat.transparent = src.transparent;
@@ -1275,13 +2261,13 @@ export function createTslSceneBridge(options: {
     mat.visible = src.visible;
     mat.fog = src.fog;
 
-    if (!src.visible || src.name === 'har-habayis-target') {
+    if (src.name === 'har-habayis-target') {
       mat.visible = false;
       bridgeShaderHandle(src, mat);
       return mat;
     }
 
-    // Flame / warm glow shaders in livingAvodah, festivalStaging, avodahSequences
+    // Unknown effects stay visible and auditable until explicitly ported.
     const u = src.uniforms ?? {};
     const lowerName = (src.name || '').toLowerCase();
     const isWarmEffect = lowerName.includes('flame') || lowerName.includes('fire') || 'uGlow' in u;
@@ -1312,7 +2298,7 @@ export function createTslSceneBridge(options: {
     if (!noColor && (isNode || (!isShader && !custom))) return src;
 
     // Keep variants independent when one material is shared across different LOD geometries.
-    const layout = ['aLeaf', 'aDye', 'aShore', 'uv', 'normal', 'aSlice', 'aTilt', 'aSeed', 'aShape', 'aOffset'];
+    const layout = ['color', 'aSway', 'course', 'aStone', 'aTowerMix', 'aLeaf', 'aDye', 'aShore', 'uv', 'normal', 'aSlice', 'aTilt', 'aSeed', 'aShape', 'aOffset'];
     const key = [noColor, mesh instanceof THREE.InstancedMesh,
       mesh instanceof THREE.InstancedMesh && !!mesh.instanceColor,
       ...layout.map(name => geometry.getAttribute(name)?.itemSize ?? 0)].join('/');
@@ -1360,21 +2346,21 @@ export function createTslSceneBridge(options: {
       } else if (name === 'keilim-gallery-floor') {
         nodeMat = createKeilimGalleryFloorMaterial(sm);
       } else {
-        nodeMat = createGenericShaderNodeMaterial(sm);
+        nodeMat = createStageEffect(sm);
       }
     } else if (src instanceof THREE.MeshStandardMaterial) {
       const cacheKey = typeof src.customProgramCacheKey === 'function' ? src.customProgramCacheKey() : '';
-      const tslMeta = src.userData?.tsl as { kind?: string; amount?: number; metres?: number } | undefined;
+      const tslMeta = src.userData?.tsl as { amount?: number; metres?: number } | undefined;
 
-      if (cacheKey === 'tb-macro' || (tslMeta?.kind === 'macro' && cacheKey !== 'tb-beaten-gold-v2')) {
+      if (cacheKey === 'tb-macro') {
         nodeMat = createMacroStandardMaterial(src, tslMeta?.amount ?? 0.12, tslMeta?.metres ?? 11);
       } else if (cacheKey === 'tb-ground' || src.name === 'jerusalem-ground') {
         nodeMat = createGroundMaterial(src);
-      } else if (cacheKey === 'tb-foliage' || src.name === 'hillside-detail') {
+      } else if (cacheKey === 'tb-foliage' || cacheKey === 'tb-foliage present-day' || src.name === 'hillside-detail') {
         nodeMat = createFoliageMaterial(src, true, mesh);
-      } else if (cacheKey === 'tb-foliage-opaque' || src.name === 'hillside-opaque') {
+      } else if (cacheKey === 'tb-foliage-opaque' || cacheKey === 'tb-foliage-opaque present-day' || src.name === 'hillside-opaque') {
         nodeMat = createFoliageMaterial(src, false, mesh);
-      } else if (cacheKey.startsWith('tb-water-')) {
+      } else if (cacheKey.startsWith('tb-water-') || cacheKey === 'festival-film') {
         nodeMat = createWaterMaterial(src, mesh);
       } else if (cacheKey === 'tb-hearth-ash') {
         nodeMat = createHearthMaterial(src, 'ash');
@@ -1387,8 +2373,10 @@ export function createTslSceneBridge(options: {
       } else if (cacheKey === 'har-habayis-cloth-dye') {
         nodeMat = createHarHabayisClothMaterial(src, mesh);
       } else {
-        nodeMat = createGenericStandardNodeMaterial(src, custom);
+        nodeMat = createBuilderMaterial(src, mesh, cacheKey);
       }
+    } else if (src instanceof THREE.MeshBasicMaterial && ['jerusalem-doves', 'present-day-glass'].includes(src.customProgramCacheKey())) {
+      nodeMat = createBuilderBasic(src);
     } else {
       // Fallback for non-standard materials with onBeforeCompile
       const basic = new MeshBasicNodeMaterial();

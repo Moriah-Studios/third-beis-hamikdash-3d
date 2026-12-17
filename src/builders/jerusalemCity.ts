@@ -461,6 +461,7 @@ uniform float uBirdTime;`)
         transformed = bWorld;`);
   };
   mat.customProgramCacheKey = () => 'jerusalem-doves';
+  mat.userData.tsl = { uBirdTime: timeUniform };
 
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   mesh.name = 'jerusalem-circling-doves';
@@ -1112,6 +1113,10 @@ uniform vec4 uAerialWideRect;`)
         );`);
   };
   mat.customProgramCacheKey = () => 'modern-aerial-roof';
+  mat.userData.tsl = {
+    uAerialNear: { value: nearTex }, uAerialWide: { value: wideTex },
+    uAerialNearRect: { value: MODERN_AERIAL_NEAR_RECT }, uAerialWideRect: { value: MODERN_AERIAL_WIDE_RECT },
+  };
   return mat;
 }
 
