@@ -171,6 +171,17 @@ jobs:
           m_EditorVersion: ${UNITY_VERSION}
           EOF
 
+          # Unity must compile Editor and Player assemblies with the same input defines.
+          cat > ci-unity-project/ProjectSettings/ProjectSettings.asset <<'EOF'
+          %YAML 1.1
+          %TAG !u! tag:unity3d.com,2011:
+          --- !u!129 &1
+          PlayerSettings:
+            m_ObjectHideFlags: 0
+            serializedVersion: 28
+            activeInputHandler: 2
+          EOF
+
           # The Editor build script reads the XR target from -xrTarget, UNITY_XR_TARGET or this file.
           # GameCI forwards only some environment variables into its container, so the file is the fallback.
           printf '%s' "${UNITY_XR_TARGET}" > ci-unity-project/xr-target.txt

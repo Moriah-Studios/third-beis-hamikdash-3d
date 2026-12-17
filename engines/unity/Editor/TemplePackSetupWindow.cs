@@ -376,6 +376,13 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             if (input == null)
                 throw new BuildFailedException("Cannot configure Active Input Handling in PlayerSettings.");
             if (input.intValue == 2) return;
+            if (Application.isBatchMode)
+            {
+                Debug.LogWarning($"[TemplePackBuildScript] Active Input Handling is {input.intValue}. "
+                    + "Set activeInputHandler to 2 (Both) in ProjectSettings.asset before starting Unity batch mode "
+                    + "so Editor and Player assemblies compile with matching input defines.");
+                return;
+            }
 
             input.intValue = 2;
             settings.ApplyModifiedPropertiesWithoutUndo();
@@ -732,7 +739,7 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
         private const string ManagementAssembly = "Unity.XR.Management";
         private const string ManagementEditorAssembly = "Unity.XR.Management.Editor";
         private const string OpenXrAssembly = "Unity.XR.OpenXR";
-        private const string InteractionNamespace = "UnityEngine.XR.OpenXR.Features.Interactions.";
+        private const string OpenXrEditorAssembly = "Unity.XR.OpenXR.Editor";
 
         /// <summary>-xrTarget Quest|PCVR on the command line, else UNITY_XR_TARGET, else xr-target.txt in the project.</summary>
         public static TempleXrTarget ResolveTarget(string[] args, BuildTarget buildTarget)
@@ -862,8 +869,11 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             Type openXrSettings = Type.GetType("UnityEngine.XR.OpenXR.OpenXRSettings, " + OpenXrAssembly);
             if (perTarget == null || general == null || store == null || loader == null || openXrSettings == null)
             {
-                return "OpenXR / XR Plug-in Management are not installed in this project, so no loader was configured. "
+                const string message = "OpenXR / XR Plug-in Management are not installed in this project, so no loader was configured. "
                     + "Use 'Install OpenXR (Quest/PCVR)' first.";
+                if (Application.isBatchMode)
+                    throw new BuildFailedException($"0 OpenXR features enabled for {group}. {message}");
+                return message;
             }
 
             try
@@ -892,6 +902,8 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             catch (Exception ex)
             {
                 Exception inner = ex.InnerException ?? ex;
+                if (Application.isBatchMode)
+                    throw new BuildFailedException($"OpenXR setup failed for {group}: {inner.Message}");
                 Debug.LogException(inner);
                 return $"OpenXR setup failed: {inner.Message}";
             }
@@ -918,53 +930,70 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
 
         private static string EnableOpenXrFeatures(Type openXrSettings, BuildTargetGroup group, bool quest)
         {
+            Type featureHelpers = Type.GetType("UnityEditor.XR.OpenXR.Features.FeatureHelpers, " + OpenXrEditorAssembly, true);
+            featureHelpers.GetMethod("RefreshFeatures", new[] { typeof(BuildTargetGroup) })
+                .Invoke(null, new object[] { group });
+
             object settings = openXrSettings.GetMethod("GetSettingsForBuildTargetGroup", BindingFlags.Public | BindingFlags.Static)
-                ?.Invoke(null, new object[] { group });
-            if (settings == null) return "OpenXR settings not created yet";
+                .Invoke(null, new object[] { group });
+            if (settings == null)
+                throw new BuildFailedException($"0 OpenXR features enabled for {group}. OpenXR settings were not created.");
 
             // Stereo in one pass, as OpenXR's default.
             TempleAtmosphere.TrySet(settings, "renderMode", "SinglePassInstanced");
 
-            var wanted = new List<string>
+            var wanted = new List<(string name, string id)>
             {
-                InteractionNamespace + "OculusTouchControllerProfile, " + OpenXrAssembly,
-                InteractionNamespace + "HandInteractionProfile, " + OpenXrAssembly,
+                ("OculusTouchControllerProfile", "com.unity.openxr.feature.input.oculustouch"),
+                ("HandInteractionProfile", "com.unity.openxr.feature.input.handinteraction"),
             };
             if (quest)
             {
-                wanted.Insert(0, "UnityEngine.XR.OpenXR.Features.MetaQuestSupport.MetaQuestFeature, Unity.XR.OpenXR.Features.MetaQuestSupport");
-                wanted.Add(InteractionNamespace + "MetaQuestTouchProControllerProfile, " + OpenXrAssembly);
-                wanted.Add(InteractionNamespace + "MetaQuestTouchPlusControllerProfile, " + OpenXrAssembly);
+                wanted.Add(("MetaQuestFeature", "com.unity.openxr.feature.metaquest"));
+                wanted.Add(("MetaQuestTouchProControllerProfile", "com.unity.openxr.feature.input.metaquestpro"));
+                wanted.Add(("MetaQuestTouchPlusControllerProfile", "com.unity.openxr.feature.input.metaquestplus"));
             }
             else
             {
-                wanted.Add(InteractionNamespace + "ValveIndexControllerProfile, " + OpenXrAssembly);
-                wanted.Add(InteractionNamespace + "HTCViveControllerProfile, " + OpenXrAssembly);
-                wanted.Add(InteractionNamespace + "MicrosoftMotionControllerProfile, " + OpenXrAssembly);
-                wanted.Add(InteractionNamespace + "KHRSimpleControllerProfile, " + OpenXrAssembly);
+                wanted.Add(("ValveIndexControllerProfile", "com.unity.openxr.feature.input.valveindex"));
+                wanted.Add(("HTCViveControllerProfile", "com.unity.openxr.feature.input.htcvive"));
+                wanted.Add(("MicrosoftMotionControllerProfile", "com.unity.openxr.feature.input.microsoftmotioncontroller"));
+                wanted.Add(("KHRSimpleControllerProfile", "com.unity.openxr.feature.input.khrsimpleprofile"));
             }
 
-            MethodInfo getFeature = settings.GetType().GetMethod("GetFeature", new[] { typeof(Type) });
+            Type featureBase = Type.GetType("UnityEngine.XR.OpenXR.Features.OpenXRFeature, " + OpenXrAssembly, true);
+            var features = (UnityEngine.Object[])openXrSettings.GetMethod("GetFeatures", Type.EmptyTypes)
+                .MakeGenericMethod(featureBase).Invoke(settings, null);
+            PropertyInfo enabledProperty = featureBase.GetProperty("enabled");
             int enabled = 0;
-            var missing = new List<string>();
-            foreach (string typeName in wanted)
+            foreach (UnityEngine.Object feature in features)
             {
-                Type featureType = Type.GetType(typeName);
-                object feature = featureType != null ? getFeature?.Invoke(settings, new object[] { featureType }) : null;
-                if (feature != null && TempleAtmosphere.TrySet(feature, "enabled", true))
-                {
-                    enabled++;
-                    EditorUtility.SetDirty((UnityEngine.Object)feature);
-                }
-                else
-                {
-                    missing.Add(typeName.Substring(typeName.LastIndexOf('.') + 1).Split(',')[0]);
-                }
+                if (feature == null) continue;
+                string name = feature.GetType().Name;
+                // RefreshFeatures copies the registration ID into this serialized OpenXRFeature field.
+                string id = new SerializedObject(feature).FindProperty("featureIdInternal")?.stringValue;
+                Debug.Log($"[TemplePackBuildScript] OpenXR feature for {group}: {id} ({name})");
+
+                int index = wanted.FindIndex(entry =>
+                    string.Equals(entry.id, id, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(entry.name, name, StringComparison.OrdinalIgnoreCase));
+                if (index < 0) continue;
+
+                enabledProperty.SetValue(feature, true);
+                if (!(bool)enabledProperty.GetValue(feature)) continue;
+
+                Debug.Log($"[TemplePackBuildScript] Enabled OpenXR feature for {group}: {id} ({name})");
+                EditorUtility.SetDirty(feature);
+                enabled++;
+                wanted.RemoveAt(index);
             }
+
+            if (enabled == 0)
+                throw new BuildFailedException($"0 OpenXR features enabled for {group}. Check the discovered feature IDs and installed OpenXR package.");
             EditorUtility.SetDirty((UnityEngine.Object)settings);
-            return missing.Count == 0
+            return wanted.Count == 0
                 ? $"{enabled} OpenXR features enabled"
-                : $"{enabled} OpenXR features enabled, not found: {string.Join(", ", missing)}";
+                : $"{enabled} OpenXR features enabled, unavailable: {string.Join(", ", wanted.ConvertAll(entry => entry.name))}";
         }
     }
 }
