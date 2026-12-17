@@ -65,7 +65,11 @@ type ActorAction =
   | 'blow_trumpet'
   | 'carry_shoulder'
   | 'tenufah'
-  | 'tend_menorah';
+  | 'tend_menorah'
+  | 'pour_feet'
+  | 'shield_recoil'
+  | 'hurl_esrog'
+  | 'hold_flask_high';
 
 interface StoryActorRig {
   root: THREE.Group;
@@ -106,6 +110,8 @@ interface StageMats {
   bronze: THREE.MeshStandardMaterial;
   silver: THREE.MeshStandardMaterial;
   wood: THREE.MeshStandardMaterial;
+  esrog: THREE.MeshStandardMaterial;
+  saltCrystal: THREE.MeshStandardMaterial;
   woolRibbon: THREE.MeshStandardMaterial; // dynamically transitions crimson -> snow white!
   cloudGlow: THREE.MeshBasicMaterial;
   fireCore: THREE.MeshBasicMaterial;
@@ -137,6 +143,8 @@ function createStageMats(): StageMats {
     bronze: std(0x9f713a, 0.34, 0.76),
     silver: std(0xd8dde4, 0.22, 0.86),
     wood: std(0x6e4729, 0.86),
+    esrog: std(0xf4cf24, 0.36, 0.04),
+    saltCrystal: std(0xf4faff, 0.16, 0.08),
     woolRibbon,
     cloudGlow: track(new THREE.MeshBasicMaterial({ color: 0xfff8e2, transparent: true, opacity: 0.34, depthWrite: false })),
     fireCore: track(new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.88, depthWrite: false })),
@@ -393,6 +401,163 @@ function buildTrumpetProp(mats: StageMats, geo: GeoPool): THREE.Group {
   tube.position.set(0, 0.12, 0.28);
   g.add(tube);
   return g;
+}
+
+/** Sculpted pointed lemon-yellow esrog (citron with pitom tip) for InstancedMesh swarms. */
+function getEsrogGeo(geo: GeoPool): THREE.BufferGeometry {
+  return geo.lathe('story-esrog', [
+    [0.0, -0.13],
+    [0.032, -0.11],
+    [0.072, -0.065],
+    [0.084, 0.0],
+    [0.074, 0.068],
+    [0.040, 0.118],
+    [0.018, 0.145],
+    [0.0, 0.162],
+  ], 10);
+}
+
+/** Merged green lulav with hadasim, aravos & woven palm rings (1 draw when instanced!). */
+function getLulavGeo(geo: GeoPool): THREE.BufferGeometry {
+  return geo.get('merged:story-lulav', () => mergeAndDispose([
+    coloredPart(geo.cyl(0.014, 0.028, 0.96, 6), 0x4b8730, [0, 0.48, 0]),
+    coloredPart(geo.cone(0.032, 0.28, 6), 0x5c9b3a, [0, 1.04, 0]),
+    coloredPart(geo.cyl(0.012, 0.022, 0.46, 5), 0x2f6324, [-0.04, 0.28, 0.02], [0.06, 0, 0.18]),
+    coloredPart(geo.cyl(0.012, 0.022, 0.44, 5), 0x356e28, [0.04, 0.27, -0.02], [-0.06, 0, -0.18]),
+    coloredPart(geo.cyl(0.036, 0.036, 0.09, 7), 0xc7a552, [0, 0.16, 0]),
+    coloredPart(geo.cyl(0.032, 0.032, 0.06, 7), 0xc7a552, [0, 0.30, 0]),
+  ]));
+}
+
+/** Gleaming three-log golden tzelochis flask for Nisuch HaMayim (Sukkah 4:9). */
+function buildGoldenFlaskProp(mats: StageMats, geo: GeoPool): THREE.Group {
+  const flaskGeo = geo.lathe('story-tzelochis', [
+    [0.0, 0.0],
+    [0.085, 0.01],
+    [0.125, 0.09],
+    [0.12, 0.19],
+    [0.055, 0.27],
+    [0.048, 0.34],
+    [0.072, 0.38],
+    [0.058, 0.38],
+    [0.040, 0.33],
+  ], 12);
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(flaskGeo, mats.gold);
+  body.position.set(0, -0.06, 0.04);
+  g.add(body);
+  return g;
+}
+
+/** Pair of silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach (Sukkah 4:9). */
+function buildSefalimPair(mats: StageMats, geo: GeoPool): THREE.Group {
+  const merged = geo.get('merged:story-sefalim-pair', () => {
+    const bowlLathe = geo.lathe('story-sefel-bowl', [
+      [0.0, 0.0],
+      [0.16, 0.02],
+      [0.18, 0.12],
+      [0.24, 0.34],
+      [0.28, 0.44],
+      [0.24, 0.44],
+      [0.18, 0.24],
+      [0.0, 0.18],
+    ], 12);
+    const spoutThin = geo.cyl(0.018, 0.018, 0.26, 6);
+    const spoutWide = geo.cyl(0.032, 0.032, 0.26, 6);
+    // Western bowl (water, narrower spout) at local x=0; Eastern bowl (wine, wider spout) at +2.2 amos
+    const dx = 2.2 * AMAH;
+    return mergeAndDispose([
+      coloredPart(bowlLathe, null, [0, 0, 0]),
+      coloredPart(spoutThin, null, [0, 0.15, 0.26], [Math.PI * 0.45, 0, 0]),
+      coloredPart(bowlLathe, null, [dx, 0, 0]),
+      coloredPart(spoutWide, null, [dx, 0.15, 0.26], [Math.PI * 0.45, 0, 0]),
+    ]);
+  });
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(merged, mats.silver));
+  return g;
+}
+
+/** Chipped SW horn notch (Sukkah 48b) — optionally patched with a glistening block of Sodom salt. */
+function buildSwHornPatch(mats: StageMats, geo: GeoPool, withSalt: boolean): THREE.Group {
+  const g = new THREE.Group();
+  // Darkened chipped stone recess on the outer SW corner of the 1x1-amah horn
+  const chipGeo = geo.get('merged:sw-horn-chip', () => mergeAndDispose([
+    coloredPart(geo.box(0.24, 0.22, 0.24), 0x6f6454, [-0.16, 0.30, 0.16], [0.12, 0.35, -0.10]),
+    coloredPart(geo.box(0.11, 0.06, 0.09), 0xd9cfc0, [-0.46, 0.03, 0.42], [0.1, 0.6, 0.2]),
+    coloredPart(geo.box(0.08, 0.05, 0.07), 0xd9cfc0, [-0.30, 0.025, 0.56], [-0.1, 1.1, 0.1]),
+    coloredPart(geo.box(0.07, 0.04, 0.07), 0xd9cfc0, [-0.55, 0.02, 0.22], [0.2, 0.2, -0.1]),
+  ]));
+  g.add(new THREE.Mesh(chipGeo, mats.propVertexColor));
+  if (withSalt) {
+    const saltGeo = geo.get('merged:sw-horn-salt', () => mergeAndDispose([
+      coloredPart(geo.box(0.28, 0.27, 0.28), null, [-0.17, 0.31, 0.17], [0.06, 0.22, -0.05]),
+      coloredPart(geo.box(0.18, 0.16, 0.18), null, [-0.24, 0.35, 0.24], [0.35, 0.65, 0.25]),
+      coloredPart(geo.box(0.14, 0.12, 0.14), null, [-0.12, 0.41, 0.20], [-0.25, 0.4, 0.3]),
+    ]));
+    const saltMesh = new THREE.Mesh(saltGeo, mats.saltCrystal);
+    saltMesh.name = 'sodom-salt-block';
+    g.add(saltMesh);
+  }
+  return g;
+}
+
+/** Instanced crowd lulavim (and optional held esrogim) — 1 draw call per prop across all pilgrims! */
+function buildInstancedCrowdProps(
+  mats: StageMats,
+  geo: GeoPool,
+  pilgrims: readonly StoryActorRig[],
+  includeHeldEsrog: boolean,
+): {
+  lulavInst: THREE.InstancedMesh;
+  esrogInst: THREE.InstancedMesh | null;
+  updateProps: (elapsed: number) => void;
+} {
+  const lulavInst = new THREE.InstancedMesh(getLulavGeo(geo), mats.propVertexColor, pilgrims.length);
+  lulavInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  lulavInst.frustumCulled = false;
+  const esrogInst = includeHeldEsrog
+    ? new THREE.InstancedMesh(getEsrogGeo(geo), mats.esrog, pilgrims.length)
+    : null;
+  if (esrogInst) {
+    esrogInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    esrogInst.frustumCulled = false;
+  }
+
+  const updateProps = (elapsed: number): void => {
+    for (let i = 0; i < pilgrims.length; i++) {
+      const p = pilgrims[i]!;
+      const yaw = p.baseYaw;
+      const sx = Math.sin(yaw);
+      const cz = Math.cos(yaw);
+      const rx = cz;
+      const rz = -sx;
+      const t = elapsed + p.phase;
+      const sway = Math.sin(t * 3.1) * 0.14;
+      const bob = Math.abs(Math.sin(t * 3.2)) * 0.04;
+      // Left hand holds the green lulav upright (slightly forward + left of body)
+      const lx = p.root.position.x + sx * 0.32 - rx * 0.22;
+      const ly = p.root.position.y + 1.24 + bob;
+      const lz = p.root.position.z + cz * 0.32 - rz * 0.22;
+      _partQuat.setFromEuler(_partEuler.set(0.14 + sway * 0.5, yaw, sway));
+      _partMat.compose(_partPos.set(lx, ly, lz), _partQuat, _partScale.set(1, 1, 1));
+      lulavInst.setMatrixAt(i, _partMat);
+
+      if (esrogInst) {
+        // Right hand holds a bright golden esrog raised slightly in joy
+        const ex = p.root.position.x + sx * 0.34 + rx * 0.24;
+        const ey = p.root.position.y + 1.48 + Math.cos(t * 3.2) * 0.08;
+        const ez = p.root.position.z + cz * 0.34 + rz * 0.24;
+        _partQuat.setFromEuler(_partEuler.set(0.25, yaw + 0.4, -0.15));
+        _partMat.compose(_partPos.set(ex, ey, ez), _partQuat, _partScale.set(0.95, 0.95, 0.95));
+        esrogInst.setMatrixAt(i, _partMat);
+      }
+    }
+    lulavInst.instanceMatrix.needsUpdate = true;
+    if (esrogInst) esrogInst.instanceMatrix.needsUpdate = true;
+  };
+  updateProps(0);
+  return { lulavInst, esrogInst, updateProps };
 }
 
 /** Instanced Yechezkel 47:12 monthly fruit trees (50 meshes -> 2 InstancedMeshes). */
@@ -1155,6 +1320,335 @@ export function createStoryStage(): StoryStageController {
         }
         sparksInst.instanceMatrix.needsUpdate = true;
       };
+      return;
+    }
+
+    // =========================================================================
+    // STORY 6: THE ESROGIM OF SUKKOS — SADDUCEE KOHEN GADOL AT NISUCH HAMAYIM
+    // (Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16 — Bayis Sheni)
+    // =========================================================================
+    if (sceneId === 'esrog_water_gate') {
+      // Officiating Kohen carrying the gleaming 3-log golden flask from Sha'ar HaMayim (-20, 67.5) toward the Kevesh ramp!
+      const flaskKohen = place('kohen_white', -20, 62, -14, 46, 'hold_flask_high', {
+        label: { en: 'Golden Flask of Shiloach Water', he: 'צלוחית הזהב ממעיין השילוח' },
+        walkTo: [-14, 48],
+        walkDur: 10,
+        fixedY: 16,
+      });
+      flaskKohen.handHold.add(buildGoldenFlaskProp(mats, geo));
+
+      // Two Kohanim blasting silver trumpets (Tekiah-Teruah-Tekiah) flanking Sha'ar HaMayim!
+      for (const [idx, [tx, tz]] of ([[-24.5, 62], [-15.5, 62]] as const).entries()) {
+        const tr = place('kohen_white', tx, tz, -20, 42, 'blow_trumpet', {
+          label: idx === 0 ? { en: 'Trumpeters at Sha’ar HaMayim', he: 'תוקעי החצוצרות בשער המים' } : undefined,
+          fixedY: 16,
+        });
+        tr.handHold.add(buildTrumpetProp(mats, geo));
+      }
+
+      // Joyful Sukkos pilgrims lining both sides of the procession waving lulavim & golden esrogim!
+      const crowdSpots: readonly [number, number][] = [
+        [-26.5, 58], [-25.5, 53], [-24.5, 48.5], [-28.5, 55],
+        [-13.0, 58], [-11.5, 53], [-10.5, 48.5], [-8.5, 55.5],
+      ];
+      const pilgrims = crowdSpots.map(([px, pz], i) =>
+        place('pilgrim_herodian', px, pz, -18, 54, 'cheer', {
+          label: i === 1 ? { en: 'Pilgrims with Lulav & Esrog', he: 'עולי הרגל בלולב ואתרוג' } : undefined,
+          fixedY: 16,
+        }),
+      );
+      const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
+      group.add(lulavInst);
+      sceneInstanced.push(lulavInst);
+      if (esrogInst) {
+        group.add(esrogInst);
+        sceneInstanced.push(esrogInst);
+      }
+      fxUpdate = (elapsed) => {
+        updateProps(elapsed);
+      };
+      return;
+    }
+
+    if (sceneId === 'esrog_feet_pour') {
+      // Two silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach (top y = 25)
+      const sefalim = buildSefalimPair(mats, geo);
+      putObj(sefalim, -25.0, 12.25, 0, 25.02);
+      labels.push({
+        id: 'nisuch-sefalim',
+        text: { en: 'Silver Sefalim (Water & Wine Bowls)', he: 'שני ספלי הכסף לניסוך' },
+        target: sefalim,
+        yOffsetM: 0.95,
+      });
+
+      // The Sadducee Kohen Gadol deliberately pouring the Shiloach water DOWN onto his own feet!
+      const sadducee = place('kohen_gadol_zahav', -24.4, 10.6, -26.8, 14.5, 'pour_feet', {
+        label: { en: 'Sadducee Kohen Gadol Pouring on His Feet', he: 'הכהן הצדוקי מנסך על גבי רגליו' },
+        fixedY: 25,
+      });
+      const tiltedFlask = buildGoldenFlaskProp(mats, geo);
+      tiltedFlask.rotation.x = Math.PI * 0.72;
+      sadducee.handHold.add(tiltedFlask);
+
+      // Animated blue-white water stream arcing from the tilted flask straight onto his feet (1 InstancedMesh)!
+      const dropCount = 14;
+      const dropsInst = new THREE.InstancedMesh(geo.sphere(0.055, 6, 5), mats.waterSpark, dropCount);
+      dropsInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      dropsInst.frustumCulled = false;
+      group.add(dropsInst);
+      sceneInstanced.push(dropsInst);
+
+      // Expanding water splash ring at his feet on the whitewashed Mizbeach top
+      const puddle = new THREE.Mesh(geo.circle(0.42, 16), mats.waterSpark);
+      puddle.rotation.x = -Math.PI / 2;
+      puddle.position.set(-24.65 * AMAH, 25.04 * AMAH, 11.15 * AMAH);
+      group.add(puddle);
+
+      // Shocked pilgrims below in the Azarah (y = 16) lifting hands in protest!
+      const crowdSpots: readonly [number, number][] = [
+        [-34, 21], [-31, 22], [-28, 22.5], [-25, 22],
+        [-35, 26], [-31.5, 27], [-27.5, 27], [-24, 26],
+      ];
+      const pilgrims = crowdSpots.map(([px, pz], i) =>
+        place('pilgrim_herodian', px, pz, -25, 12, 'cheer', {
+          label: i === 1 ? { en: 'Outraged Pilgrims Calling “Hagbah Yadecha!”', he: 'קהל העזרה קורא ״הגבה ידך!״' } : undefined,
+          fixedY: 16,
+        }),
+      );
+      const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
+      group.add(lulavInst);
+      sceneInstanced.push(lulavInst);
+      if (esrogInst) {
+        group.add(esrogInst);
+        sceneInstanced.push(esrogInst);
+      }
+
+      const startM = new THREE.Vector3(-24.55 * AMAH, 25 * AMAH + 1.04, 11.02 * AMAH);
+      const endM = new THREE.Vector3(-24.65 * AMAH, 25 * AMAH + 0.06, 11.24 * AMAH);
+      fxUpdate = (elapsed) => {
+        updateProps(elapsed);
+        _partQuat.identity();
+        for (let i = 0; i < dropCount; i++) {
+          const u = (elapsed * 1.9 + i / dropCount) % 1;
+          const x = THREE.MathUtils.lerp(startM.x, endM.x, u) + Math.sin(elapsed * 9 + i) * 0.02;
+          const z = THREE.MathUtils.lerp(startM.z, endM.z, u) + Math.cos(elapsed * 8 + i) * 0.02;
+          const y = startM.y + (endM.y - startM.y) * (u * u);
+          const sc = 0.75 + 0.45 * Math.sin(u * Math.PI);
+          _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale.set(sc * 0.85, sc * 1.35, sc * 0.85));
+          dropsInst.setMatrixAt(i, _partMat);
+        }
+        dropsInst.instanceMatrix.needsUpdate = true;
+        const ps = 0.88 + 0.16 * Math.sin(elapsed * 4.5);
+        puddle.scale.set(ps, ps, 1);
+      };
+      return;
+    }
+
+    if (sceneId === 'esrog_pelted') {
+      // Silver Sefalim + visibly chipped SW horn (Sukkah 48b) + dropped golden flask
+      const sefalim = buildSefalimPair(mats, geo);
+      putObj(sefalim, -25.0, 12.25, 0, 25.02);
+
+      const chippedHorn = buildSwHornPatch(mats, geo, false);
+      putObj(chippedHorn, -26.5, 13.5, 0, 25.0);
+      labels.push({
+        id: 'sw-horn-chipped',
+        text: { en: 'SW Horn Chipped in the Storm (Sukkah 48b)', he: 'פגימת קרן המזבח ברגימת האתרוגים' },
+        target: chippedHorn,
+        yOffsetM: 1.05,
+      });
+
+      const droppedFlask = buildGoldenFlaskProp(mats, geo);
+      droppedFlask.rotation.set(Math.PI / 2, 0.4, 0.5);
+      putObj(droppedFlask, -23.6, 10.7, 0.6, 25.12);
+
+      // The Sadducee Kohen Gadol recoiling & shielding himself on the SW corner of the Mizbeach!
+      place('kohen_gadol_zahav', -24.4, 11.2, -30, 22, 'shield_recoil', {
+        label: { en: 'Sadducee Kohen Gadol Pelted with Esrogim!', he: 'הכהן הגדול הצדוקי נרגם באתרוגים!' },
+        fixedY: 25,
+      });
+
+      // 18 pilgrims in the open Azarah SW of the Mizbeach hurling golden esrogim upward!
+      const throwSpots: readonly [number, number][] = [
+        [-36.5, 19.5], [-33.5, 20.0], [-30.5, 20.5], [-27.5, 20.5], [-24.5, 20.5], [-22.8, 22.0],
+        [-37.5, 23.5], [-34.5, 24.0], [-31.5, 24.5], [-28.5, 24.5], [-25.5, 24.5], [-23.2, 26.0],
+        [-36.5, 28.0], [-33.0, 28.5], [-29.5, 29.0], [-26.5, 29.0], [-34.5, 32.5], [-29.0, 33.0],
+      ];
+      const throwers = throwSpots.map(([px, pz], i) =>
+        place('pilgrim_herodian', px, pz, -25.0, 12.0, 'hurl_esrog', {
+          label: i === 2 ? { en: 'Pilgrims Hurling Esrogim', he: 'עולי הרגל רוגמים באתרוגים' } : undefined,
+          phase: i * 0.43,
+          fixedY: 16,
+        }),
+      );
+      // 1 InstancedMesh for all 18 green lulavim held in their left hands
+      const { lulavInst, updateProps } = buildInstancedCrowdProps(mats, geo, throwers, false);
+      group.add(lulavInst);
+      sceneInstanced.push(lulavInst);
+
+      // ONE single InstancedMesh for 36 animated flying golden esrogim + 28 fallen esrogim (64 total, 1 draw call!)
+      const flyingCount = 36;
+      const fallenSpots: readonly [number, number, number, number][] = [
+        // Fallen esrogim scattered atop the Mizbeach around the SW corner & horn (y = 25.08)
+        [-26.2, 25.08, 12.9, 0.3], [-25.6, 25.08, 13.3, 1.1], [-24.8, 25.08, 12.6, 2.0],
+        [-25.3, 25.08, 11.6, 0.7], [-24.1, 25.08, 11.9, 1.8], [-23.4, 25.08, 12.7, 2.5],
+        [-26.0, 25.08, 11.0, 0.2], [-25.0, 25.08, 10.2, 1.4], [-23.8, 25.08, 10.1, 2.9],
+        [-22.6, 25.08, 11.4, 0.9], [-24.5, 25.08, 13.4, 1.6], [-23.0, 25.08, 13.2, 2.2],
+        [-26.4, 25.08, 11.9, 0.5], [-25.8, 25.08, 10.5, 1.9], [-22.1, 25.08, 12.9, 2.7],
+        [-24.2, 25.08, 9.6, 1.0],
+        // Fallen esrogim scattered on the Azarah stone pavement below (y = 16.08)
+        [-29.2, 16.08, 17.5, 0.4], [-27.6, 16.08, 18.2, 1.3], [-25.8, 16.08, 17.8, 2.1],
+        [-24.2, 16.08, 18.5, 0.8], [-31.0, 16.08, 18.8, 1.7], [-28.5, 16.08, 21.8, 2.4],
+        [-32.2, 16.08, 22.4, 0.6], [-26.2, 16.08, 22.6, 1.5], [-30.0, 16.08, 26.2, 2.8],
+        [-33.8, 16.08, 25.8, 1.1], [-27.4, 16.08, 27.0, 0.3], [-31.5, 16.08, 17.2, 2.0],
+      ];
+      const totalEsrogim = flyingCount + fallenSpots.length;
+      const esrogSwarm = new THREE.InstancedMesh(getEsrogGeo(geo), mats.esrog, totalEsrogim);
+      esrogSwarm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      esrogSwarm.frustumCulled = false;
+      group.add(esrogSwarm);
+      sceneInstanced.push(esrogSwarm);
+
+      // Deterministic per-esrog ballistic flight specs from crowd hands -> SW corner & Kohen Gadol
+      const flights = Array.from({ length: flyingCount }, (_, i) => {
+        const src = throwSpots[i % throwSpots.length]!;
+        const s1 = Math.sin(i * 12.9898) * 43758.5453;
+        const r1 = s1 - Math.floor(s1);
+        const s2 = Math.sin((i + 17) * 78.233) * 43758.5453;
+        const r2 = s2 - Math.floor(s2);
+        const s3 = Math.sin((i + 53) * 39.346) * 43758.5453;
+        const r3 = s3 - Math.floor(s3);
+        const aimHorn = i % 5 === 0;
+        const tx = aimHorn ? -26.4 + (r1 - 0.5) * 0.7 : -24.5 + (r1 - 0.5) * 3.2;
+        const ty = aimHorn ? 25.6 + r2 * 0.7 : 25.8 + r2 * 2.4;
+        const tz = aimHorn ? 13.4 + (r3 - 0.5) * 0.7 : 11.6 + (r3 - 0.5) * 2.6;
+        return {
+          x0: src[0], y0: 19.3, z0: src[1],
+          x1: tx, y1: ty, z1: tz,
+          apex: 5.5 + r2 * 4.5, // arc height in amos above chord
+          period: 1.35 + r1 * 0.55,
+          offset: (i / flyingCount) * 1.9,
+          spinX: 6.5 + r1 * 6.0,
+          spinZ: 5.0 + r3 * 6.5,
+          bounceDx: (r1 - 0.5) * 2.4,
+          bounceDz: 1.0 + r3 * 2.2,
+        };
+      });
+
+      // Set static matrices for the 28 fallen esrogim once
+      for (let j = 0; j < fallenSpots.length; j++) {
+        const [fx, fy, fz, rotY] = fallenSpots[j]!;
+        _partQuat.setFromEuler(_partEuler.set(Math.PI * 0.48, rotY, 0.2));
+        _partMat.compose(_partPos.set(fx * AMAH, fy * AMAH, fz * AMAH), _partQuat, _partScale.set(1.05, 1.05, 1.05));
+        esrogSwarm.setMatrixAt(flyingCount + j, _partMat);
+      }
+
+      fxUpdate = (elapsed) => {
+        updateProps(elapsed);
+        for (let i = 0; i < flyingCount; i++) {
+          const f = flights[i]!;
+          const u = ((elapsed + f.offset) % f.period) / f.period;
+          let x: number;
+          let y: number;
+          let z: number;
+          if (u < 0.78) {
+            const p = u / 0.78;
+            x = THREE.MathUtils.lerp(f.x0, f.x1, p);
+            z = THREE.MathUtils.lerp(f.z0, f.z1, p);
+            y = THREE.MathUtils.lerp(f.y0, f.y1, p) + 4 * f.apex * p * (1 - p);
+          } else {
+            // Crisp deflection bounce off the Kohen Gadol / SW horn onto the altar stones
+            const b = (u - 0.78) / 0.22;
+            x = f.x1 + f.bounceDx * b;
+            z = f.z1 + f.bounceDz * b;
+            y = Math.max(25.08, f.y1 + 1.6 * b * (1 - b) - 1.9 * b * b);
+          }
+          const spinT = elapsed + f.offset;
+          _partQuat.setFromEuler(_partEuler.set(spinT * f.spinX, spinT * 3.1, spinT * f.spinZ));
+          _partMat.compose(_partPos.set(x * AMAH, y * AMAH, z * AMAH), _partQuat, _partScale.set(1.18, 1.18, 1.18));
+          esrogSwarm.setMatrixAt(i, _partMat);
+        }
+        esrogSwarm.instanceMatrix.needsUpdate = true;
+      };
+      fxUpdate(0, 0);
+      return;
+    }
+
+    if (sceneId === 'esrog_salt_horn') {
+      // Silver Sefalim + SW horn patched with a gleaming white crystalline block of Sodom salt!
+      const sefalim = buildSefalimPair(mats, geo);
+      putObj(sefalim, -25.0, 12.25, 0, 25.02);
+
+      const saltHorn = buildSwHornPatch(mats, geo, true);
+      putObj(saltHorn, -26.5, 13.5, 0, 25.0);
+      labels.push({
+        id: 'sodom-salt-horn',
+        text: { en: 'Lump of Sodom Salt (Honor of the Altar)', he: 'בול של מלח — מפני כבוד המזבח' },
+        target: saltHorn,
+        yOffsetM: 0.95,
+      });
+
+      // Faithful Kohen #1 pressing the glistening block of Sodom salt into the chipped SW horn
+      place('kohen_white', -25.1, 11.7, -26.5, 13.5, 'tend_menorah', {
+        label: { en: 'Kohanim Honoring the Mizbeach', he: 'כהנים מניחים בול של מלח בקרן' },
+        fixedY: 25,
+      });
+
+      // Faithful Kohen #2 raising the golden flask HIGH ("Hagbah Yadecha!") pouring into the silver bowl!
+      const faithfulPourer = place('kohen_white', -23.1, 10.6, -25.0, 12.25, 'hold_flask_high', {
+        label: { en: '“Hagbah Yadecha!” — Hands Raised High', he: '״הגבה ידך!״ — ניסוך המים בגלוי' },
+        fixedY: 25,
+      });
+      const raisedFlask = buildGoldenFlaskProp(mats, geo);
+      raisedFlask.rotation.x = Math.PI * 0.38;
+      faithfulPourer.handHold.add(raisedFlask);
+
+      // Clean shimmering arc of living water pouring openly into the western silver bowl (1 InstancedMesh)
+      const pourDrops = 10;
+      const pourInst = new THREE.InstancedMesh(geo.sphere(0.05, 6, 5), mats.waterSpark, pourDrops);
+      pourInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      pourInst.frustumCulled = false;
+      group.add(pourInst);
+      sceneInstanced.push(pourInst);
+
+      // 10 united pilgrims below in the Azarah raising lulavim & esrogim in harmony!
+      const crowdSpots: readonly [number, number][] = [
+        [-35.5, 20.5], [-32.5, 21.0], [-29.5, 21.5], [-26.5, 21.5], [-24.0, 22.0],
+        [-35.0, 25.5], [-31.5, 26.0], [-28.5, 26.5], [-25.5, 26.5], [-33.0, 29.5],
+      ];
+      const pilgrims = crowdSpots.map(([px, pz]) =>
+        place('pilgrim_herodian', px, pz, -25.0, 12.5, 'cheer', { fixedY: 16 }),
+      );
+      const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
+      group.add(lulavInst);
+      sceneInstanced.push(lulavInst);
+      if (esrogInst) {
+        group.add(esrogInst);
+        sceneInstanced.push(esrogInst);
+      }
+
+      const pourStart = new THREE.Vector3(-23.9 * AMAH, 25 * AMAH + 1.92, 11.45 * AMAH);
+      const pourEnd = new THREE.Vector3(-25.0 * AMAH, 25 * AMAH + 0.44, 12.25 * AMAH);
+      const saltBlock = saltHorn.getObjectByName('sodom-salt-block');
+      fxUpdate = (elapsed) => {
+        updateProps(elapsed);
+        _partQuat.identity();
+        for (let i = 0; i < pourDrops; i++) {
+          const u = (elapsed * 1.7 + i / pourDrops) % 1;
+          const x = THREE.MathUtils.lerp(pourStart.x, pourEnd.x, u);
+          const z = THREE.MathUtils.lerp(pourStart.z, pourEnd.z, u);
+          const y = THREE.MathUtils.lerp(pourStart.y, pourEnd.y, u * u);
+          const sc = 0.72 + 0.38 * Math.sin(u * Math.PI);
+          _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale.set(sc * 0.8, sc * 1.3, sc * 0.8));
+          pourInst.setMatrixAt(i, _partMat);
+        }
+        pourInst.instanceMatrix.needsUpdate = true;
+        if (saltBlock) {
+          const shimmer = 1.0 + 0.03 * Math.sin(elapsed * 3.5);
+          saltBlock.scale.setScalar(shimmer);
+        }
+      };
+      fxUpdate(0, 0);
     }
   };
 
@@ -1299,6 +1793,51 @@ export function createStoryStage(): StoryStageController {
         case 'tend_menorah':
           a.rightArm.rotation.x = -1.45 + Math.sin(t * 1.8) * 0.15;
           a.leftArm.rotation.x = -0.5;
+          break;
+        case 'pour_feet':
+          // Sadducee Kohen Gadol deliberately lowering & tilting the golden flask down onto his own feet
+          a.torso.rotation.x = 0.14;
+          a.head.rotation.x = 0.24;
+          a.rightArm.rotation.x = -0.72 + Math.sin(t * 2.0) * 0.05;
+          a.rightForearm.rotation.x = -0.42;
+          a.rightArm.rotation.z = -0.14;
+          a.leftArm.rotation.x = -0.35;
+          a.leftForearm.rotation.x = -0.45;
+          break;
+        case 'shield_recoil':
+          // Sadducee Kohen Gadol recoiling and shielding his head from the storm of esrogim!
+          a.torso.rotation.x = -0.14 + Math.sin(t * 7.5) * 0.06;
+          a.torso.rotation.y = Math.sin(t * 4.8) * 0.22;
+          a.head.rotation.x = 0.26;
+          a.head.rotation.y = Math.cos(t * 5.2) * 0.24;
+          a.leftArm.rotation.x = -1.85 + Math.sin(t * 6.5) * 0.14;
+          a.rightArm.rotation.x = -2.05 + Math.cos(t * 6.5) * 0.14;
+          a.leftForearm.rotation.x = -1.35;
+          a.rightForearm.rotation.x = -1.35;
+          a.leftArm.rotation.z = -0.34;
+          a.rightArm.rotation.z = 0.34;
+          break;
+        case 'hurl_esrog': {
+          // Staggered energetic overhand throw toward the SW corner of the Mizbeach!
+          const cyc = (t * 0.85) % 1;
+          const throwArm = cyc < 0.35
+            ? THREE.MathUtils.lerp(-0.6, -2.85, cyc / 0.35)
+            : cyc < 0.58
+              ? THREE.MathUtils.lerp(-2.85, -1.15, (cyc - 0.35) / 0.23)
+              : THREE.MathUtils.lerp(-1.15, -0.6, (cyc - 0.58) / 0.42);
+          a.rightArm.rotation.x = throwArm;
+          a.rightForearm.rotation.x = cyc < 0.35 ? -0.95 : -0.35;
+          a.torso.rotation.x = cyc < 0.35 ? -0.08 : cyc < 0.58 ? 0.12 : 0.02;
+          a.leftArm.rotation.x = -0.85;
+          a.leftForearm.rotation.x = -0.65;
+          break;
+        }
+        case 'hold_flask_high':
+          // Holding the golden tzelochis high and clearly visible ("Hagbah Yadecha!")
+          a.rightArm.rotation.x = -2.25 + Math.sin(t * 2.1) * 0.08;
+          a.rightForearm.rotation.x = -0.45;
+          a.leftArm.rotation.x = -0.75;
+          a.leftForearm.rotation.x = -0.6;
           break;
         case 'idle':
         case 'walk':

@@ -31,6 +31,9 @@ import type { HarHabayisLifeController } from './builders/harHabayisLife';
 import type { FestivalStagingController } from './builders/festivalStaging';
 import type { MatmoniyosController } from './builders/matmoniyosCutaway';
 import type { SanctuaryCutawayController } from './builders/sanctuaryCutaway';
+import type { InspectableKliId, KeilimInspectorStage } from './builders/keilimInspector';
+import type { KeilimInspectorUi } from './ui/keilimInspectorUi';
+import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { PresentDayMode, PresentDayMountController } from './builders/presentDayMount';
 import type { JerusalemCityController } from './builders/jerusalemCity';
 import type { ScaleReferenceController } from './builders/scaleReference';
@@ -123,6 +126,10 @@ export interface TempleAppApi {
   interactPlaythrough(): void;
   /** Watch an animated live 3D Tanach or Gemara story play out across the Temple eras (optional 0-based scene index). */
   startStory(id: StoryId, sceneIdx?: number): Promise<void>;
+  /** Open the lazy-loaded 3D Keilim Studio (Exploded View, X-Ray & Cutaway Slicing) for an individual vessel. */
+  openKeilimStudio(id?: InspectableKliId, explode?: number): Promise<void>;
+  /** Close the 3D Keilim Studio and return to the Temple scene. */
+  closeKeilimStudio(): void;
   /**
    * Change some readings, or all of them by a preset. The branches of the Menorah and the bells of the Me'il
    * change in every era. Any other change returns to Bayis Shlishi.
@@ -149,7 +156,8 @@ declare global {
 
 const params = new URLSearchParams(window.location.search);
 const deterministic = params.get('deterministic') === '1';
-const autoplay = params.get('autoplay') !== '0';
+const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+const autoplay = params.has('autoplay') ? params.get('autoplay') !== '0' : !prefersReducedMotion;
 const startTime = Number(params.get('t') ?? 0) || 0;
 const startLighting = TIMES_OF_DAY.find((name) => name === params.get('lighting')) ?? null;
 const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?? 'full';
@@ -362,7 +370,8 @@ const bypassLoaderPicker = deterministic
   || params.has('existingPlatform')
   || params.has('era')
   || params.has('t')
-  || params.has('walk');
+  || params.has('walk')
+  || params.has('inspect');
 
 function renderLoaderOptions(): void {
   const box = document.getElementById('loader-options');
@@ -436,6 +445,8 @@ function initLoaderPicker(): void {
   });
   window.addEventListener('keydown', (ev) => {
     if (!sceneLoadedForPicker || document.body.classList.contains('is-ready')) return;
+    const focusedBtn = (ev.target as HTMLElement | null)?.closest('button');
+    if (ev.key === 'Enter' && focusedBtn && loader.contains(focusedBtn)) return;
     if (ev.key === 'Enter' || ev.key === 'Escape') {
       ev.preventDefault();
       launchStartOption?.(pendingStartOption ?? 'default');
@@ -444,9 +455,16 @@ function initLoaderPicker(): void {
 }
 initLoaderPicker();
 
-function status(message: string): void {
+function status(message: string, progressPct?: number): void {
   const node = document.getElementById('loader-status');
   if (node) node.textContent = message;
+  if (progressPct !== undefined) {
+    const pct = Math.max(0, Math.min(100, Math.round(progressPct)));
+    const bar = document.getElementById('loader-progress');
+    const fill = document.getElementById('loader-progress-fill');
+    if (bar) bar.setAttribute('aria-valuenow', String(pct));
+    if (fill) fill.style.width = `${pct}%`;
+  }
 }
 
 /** No trees or rocks in the stream east of the mount or inside Ir David / Ophel / Kotel forecourts. */
@@ -675,7 +693,7 @@ async function boot(): Promise<Temple> {
     console.error(error);
     return null;
   }) : null;
-  status(t(lang, 'loadingMountain'));
+  status(t(lang, 'loadingMountain'), 16);
   const engine = new TempleEngine({
     container,
     timeOfDay: null,
@@ -687,7 +705,7 @@ async function boot(): Promise<Temple> {
   // The terrain already uses the engine's library, so everything else shares it.
   const materials = engine.materials;
 
-  status(t(lang, 'loadingMaterials'));
+  status(t(lang, 'loadingMaterials'), 34);
   const kohanimModTask = import('./builders/kohanim');
   const hebrewSourcesTask = lang === 'he' ? ensureHebrewSources() : Promise.resolve();
   const photos = loadPhotorealisticTextures(materials, engine.renderer, {
@@ -703,11 +721,11 @@ async function boot(): Promise<Temple> {
   engine.setTimeOfDay(firstLight);
   const skinMaps = await photos;
 
-  status(t(lang, 'loadingHouse'));
+  status(t(lang, 'loadingHouse'), 54);
   const architecture = buildTempleArchitecture(materials);
-  status(t(lang, 'loadingVessels'));
+  status(t(lang, 'loadingVessels'), 70);
   const vessels = buildSacredVessels(materials);
-  status(t(lang, 'loadingKohanim'));
+  status(t(lang, 'loadingKohanim'), 84);
   const { buildKohanim } = await kohanimModTask;
   const kohanim = buildKohanim(materials, skinMaps);
   kohanim.onHydrated = (figure) => {
@@ -1610,6 +1628,8 @@ async function boot(): Promise<Temple> {
                 playthroughWorld = undefined;
               }
               film.cancelAutoWalk();
+              film.setWalkPerspective('first_person');
+              film.setWalking(false);
               leaveSequence();
               hud.sync();
             },
@@ -1720,6 +1740,217 @@ async function boot(): Promise<Temple> {
     });
   }
 
+  // ------------------------------------------------------------------------
+  // Lazy-Loaded 3D Keilim Studio (Exploded View, Cutaway Slicing & X-Ray)
+  // ------------------------------------------------------------------------
+  let keilimStage: KeilimInspectorStage | undefined;
+  let keilimUi: KeilimInspectorUi | undefined;
+  let keilimControls: OrbitControls | undefined;
+  let studioElapsed = 0;
+  let studioCamGoal: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  let studioSaved: {
+    hiddenObjs: THREE.Object3D[];
+    background: THREE.Scene['background'];
+    fogDensity: number;
+    near: number;
+    far: number;
+    fov: number;
+    wasMode: 'cinematic' | 'explore';
+    wasWalking: boolean;
+    wasPlaying: boolean;
+    camPos: THREE.Vector3;
+    camTarget: THREE.Vector3;
+  } | null = null;
+  const STUDIO_BG = new THREE.Color(0x110f14);
+
+  const frameStudioCamera = (pos: THREE.Vector3, target: THREE.Vector3, immediate = false): void => {
+    if (immediate || deterministic) {
+      studioCamGoal = null;
+      engine.camera.position.copy(pos);
+      if (keilimControls) {
+        keilimControls.target.copy(target);
+        keilimControls.update();
+      } else {
+        engine.camera.lookAt(target);
+      }
+      return;
+    }
+    studioCamGoal = { pos: pos.clone(), target: target.clone() };
+  };
+
+  const closeKeilimStudio = (): void => {
+    if (!keilimUi?.active && !studioSaved) return;
+    studioCamGoal = null;
+    keilimUi?.close();
+    if (keilimStage) {
+      engine.scene.remove(keilimStage.group);
+      keilimStage.dispose();
+      keilimStage = undefined;
+    }
+    if (keilimControls) {
+      keilimControls.dispose();
+      keilimControls = undefined;
+    }
+    if (studioSaved) {
+      for (const obj of studioSaved.hiddenObjs) obj.visible = true;
+      engine.scene.background = studioSaved.background;
+      if (engine.scene.fog && 'density' in engine.scene.fog) {
+        (engine.scene.fog as THREE.FogExp2).density = studioSaved.fogDensity;
+      }
+      engine.camera.near = studioSaved.near;
+      engine.camera.far = studioSaved.far;
+      engine.camera.fov = studioSaved.fov;
+      engine.camera.updateProjectionMatrix();
+      film.setCamera(
+        [studioSaved.camPos.x, studioSaved.camPos.y, studioSaved.camPos.z],
+        [studioSaved.camTarget.x, studioSaved.camTarget.y, studioSaved.camTarget.z],
+        studioSaved.fov,
+      );
+      film.setMode(studioSaved.wasMode);
+      if (studioSaved.wasWalking) film.setWalking(true);
+      if (studioSaved.wasPlaying) film.play();
+      studioSaved = null;
+    }
+    engine.visibility.invalidateShadows();
+    hud.sync();
+    refresh();
+  };
+
+  const openKeilimStudio = (id: InspectableKliId = 'aron_habris', initialExplode = 0): void => {
+    storyTheater?.close();
+    playthroughCtrl?.close();
+    const run = async (): Promise<void> => {
+      const [{ createKeilimInspector }, { createKeilimInspectorUi }, { OrbitControls: OrbitControlsCtor }] = await Promise.all([
+        import('./builders/keilimInspector'),
+        import('./ui/keilimInspectorUi'),
+        import('three/examples/jsm/controls/OrbitControls.js'),
+      ]);
+      if (!studioSaved) {
+        const wasMode = film.mode;
+        const wasWalking = film.walking;
+        const wasPlaying = film.playing;
+        const { position: camPos, target: camTarget } = film.view;
+        film.pause();
+        film.setWalking(false);
+        film.setMode('cinematic');
+        const hiddenObjs: THREE.Object3D[] = [];
+        for (const child of engine.scene.children) {
+          if ((child as THREE.Light).isLight) continue;
+          if (child === keilimStage?.group) continue;
+          if (child.visible) {
+            child.visible = false;
+            hiddenObjs.push(child);
+          }
+        }
+        studioSaved = {
+          hiddenObjs,
+          background: engine.scene.background,
+          fogDensity: engine.scene.fog && 'density' in engine.scene.fog ? (engine.scene.fog as THREE.FogExp2).density : 0,
+          near: engine.camera.near,
+          far: engine.camera.far,
+          fov: engine.camera.fov,
+          wasMode,
+          wasWalking,
+          wasPlaying,
+          camPos: camPos.clone(),
+          camTarget: camTarget.clone(),
+        };
+        engine.setTimeOfDay('midday');
+        engine.scene.background = STUDIO_BG;
+        if (engine.scene.fog && 'density' in engine.scene.fog) {
+          (engine.scene.fog as THREE.FogExp2).density = 0;
+        }
+        engine.camera.near = 0.04;
+        engine.camera.far = 160;
+        engine.camera.fov = 42;
+        engine.camera.updateProjectionMatrix();
+      }
+      if (!keilimStage) {
+        keilimStage = createKeilimInspector(materials, engine.renderer);
+        engine.scene.add(keilimStage.group);
+      }
+      if (!keilimControls) {
+        keilimControls = new OrbitControlsCtor(engine.camera, engine.renderer.domElement);
+        keilimControls.enableDamping = true;
+        keilimControls.dampingFactor = 0.08;
+        keilimControls.minDistance = 0.35;
+        keilimControls.maxDistance = 18;
+        keilimControls.minPolarAngle = 0.08;
+        keilimControls.maxPolarAngle = Math.PI - 0.1;
+        keilimControls.addEventListener('start', () => { studioCamGoal = null; });
+      }
+      let currentDefaultCam: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+      const loadVessel = (kliId: InspectableKliId, immediateCam: boolean) => {
+        if (!keilimStage) return null;
+        const st = keilimStage.load(kliId);
+        currentDefaultCam = { pos: st.camera.pos.clone(), target: st.camera.target.clone() };
+        frameStudioCamera(st.camera.pos, st.camera.target, immediateCam);
+        return st;
+      };
+      if (!keilimUi) {
+        keilimUi = createKeilimInspectorUi({
+          parent: ui,
+          initialLang: lang,
+          onSelectKli(nextId) {
+            const st = loadVessel(nextId, false);
+            if (st) keilimUi?.setKli(st);
+          },
+          onExplodeChange(value) {
+            keilimStage?.setExplode(value);
+          },
+          onCutawayChange(axis, pos, flip) {
+            keilimStage?.setCutaway(axis, pos, flip);
+          },
+          onXrayChange(on) {
+            keilimStage?.setXray(on);
+          },
+          onTurntableChange(on) {
+            keilimStage?.setTurntable(on);
+          },
+          onSelectPart(partId) {
+            if (!keilimStage) return;
+            const focus = keilimStage.selectPart(partId);
+            if (focus && keilimControls) {
+              const dir = engine.camera.position.clone().sub(keilimControls.target);
+              if (dir.lengthSq() < 1e-4) dir.set(1, 0.5, 1);
+              dir.normalize();
+              frameStudioCamera(focus.target.clone().addScaledVector(dir, focus.distance), focus.target, false);
+            } else if (!partId && currentDefaultCam) {
+              frameStudioCamera(currentDefaultCam.pos, currentDefaultCam.target, false);
+            }
+          },
+          onResetView() {
+            keilimStage?.selectPart(null);
+            keilimUi?.setSelectedPart(null);
+            if (currentDefaultCam) frameStudioCamera(currentDefaultCam.pos, currentDefaultCam.target, false);
+          },
+          onOpenSource(sourceId) {
+            hud.openSource(sourceId);
+          },
+          onClose() {
+            closeKeilimStudio();
+          },
+        });
+      }
+      const initialState = loadVessel(id, true);
+      if (initialState) {
+        keilimUi.setLanguage(lang);
+        keilimUi.open(initialState, initialExplode);
+        if (initialExplode > 0) {
+          keilimStage.setExplode(initialExplode);
+          // Immediately settle explode for deterministic captures
+          if (deterministic) keilimStage.update(10, 0);
+        }
+      }
+      hud.sync();
+      if (deterministic) draw(true);
+    };
+    const task = run().catch((error: unknown) => {
+      console.error(error);
+    }).finally(() => pending.delete(task));
+    pending.add(task);
+  };
+
   /** Show what happens at this hour. */
   const goLive = (): void => {
     if (!schedule) return;
@@ -1812,6 +2043,7 @@ async function boot(): Promise<Temple> {
     labelPage(era);
     scaleRef?.setLanguage(next);
     cutaway?.setLanguage(next);
+    keilimUi?.setLanguage(next);
     playthroughCtrl?.setLanguage(next);
     storyTheater?.setLanguage(next);
     syncStoryFrame();
@@ -2068,6 +2300,9 @@ async function boot(): Promise<Temple> {
       setSanctuaryCutaway(on);
       hud.sync();
     },
+    openKeilimStudio(id) {
+      openKeilimStudio(id ?? 'aron_habris');
+    },
     playAweMoment, startPlaythrough, watchStory: startStory,
     visitLandmark(id) {
       playSequence(false);
@@ -2117,7 +2352,7 @@ async function boot(): Promise<Temple> {
   const inspector = new SceneInspector({
     canvas: engine.renderer.domElement,
     picker,
-    active: () => !vr?.isPresenting && hud.mode === 'full' && !film.flying && exporting === null && (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story'),
+    active: () => !vr?.isPresenting && !keilimUi?.active && hud.mode === 'full' && !film.flying && exporting === null && (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story'),
     hover: (id, x, y) => hud.showTip(id ? SOURCE_MAP[id]! : null, x, y),
     open: (id) => {
       film.pause();
@@ -2137,7 +2372,7 @@ async function boot(): Promise<Temple> {
   window.addEventListener('resize', resize);
   engine.resize();
 
-  status(t(lang, 'loadingLight'));
+  status(t(lang, 'loadingLight'), 96);
   // What the address asks for: first the era, whose film the time belongs to. The camera comes last, because the rest may move it.
   engine.terrain?.setWestBridgeVisible(startEra !== 'bayis_sheni');
   setEra(startEra, false);
@@ -2172,6 +2407,12 @@ async function boot(): Promise<Temple> {
     film.setWalking(true);
     film.land();
   }
+  const inspectParam = params.get('inspect') as InspectableKliId | null;
+  if (inspectParam && ['aron_habris', 'menorah', 'shulchan', 'mizbeach_hazahav', 'kiyor', 'mizbeach_haolah'].includes(inspectParam)) {
+    const exp = Number(params.get('explode') ?? 0) || 0;
+    openKeilimStudio(inspectParam, THREE.MathUtils.clamp(exp, 0, 1));
+    await waitForScene();
+  }
   await marbles;
   if (deterministic) await Promise.allSettled([fonts, document.fonts.ready]);
   started = true;
@@ -2205,7 +2446,7 @@ async function boot(): Promise<Temple> {
   } else {
     sceneLoadedForPicker = true;
     document.body.classList.add('is-loaded');
-    status(lang === 'he' ? 'מוכן — בחר כיצד להתחיל' : 'Ready — choose how to begin');
+    status(lang === 'he' ? 'מוכן — בחר כיצד להתחיל' : 'Ready — choose how to begin', 100);
     renderLoaderOptions();
   }
   if (!deterministic) requestAnimationFrame(() => syncCity(true));
@@ -2240,6 +2481,26 @@ async function boot(): Promise<Temple> {
           storyStage.update(vrElapsed, storyTheater.sceneElapsed);
         }
         syncPlaythroughVrFrame(dt);
+      } else if (keilimUi?.active && keilimStage) {
+        studioElapsed += dt;
+        if (studioCamGoal && keilimControls) {
+          const alpha = 1 - Math.exp(-8 * dt);
+          engine.camera.position.lerp(studioCamGoal.pos, alpha);
+          keilimControls.target.lerp(studioCamGoal.target, alpha);
+          if (
+            engine.camera.position.distanceToSquared(studioCamGoal.pos) < 1e-4
+            && keilimControls.target.distanceToSquared(studioCamGoal.target) < 1e-4
+          ) {
+            engine.camera.position.copy(studioCamGoal.pos);
+            keilimControls.target.copy(studioCamGoal.target);
+            studioCamGoal = null;
+          }
+        }
+        keilimControls?.update();
+        keilimStage.update(dt, studioElapsed);
+        engine.renderer.info.reset();
+        engine.render();
+        return;
       } else {
         film.update(dt);
         advanceSequence(dt);
@@ -2364,6 +2625,13 @@ async function boot(): Promise<Temple> {
       startStory(id, sceneIdx);
       return settleScene();
     },
+    openKeilimStudio(id, explode = 0) {
+      openKeilimStudio(id ?? 'aron_habris', explode);
+      return settleScene();
+    },
+    closeKeilimStudio() {
+      closeKeilimStudio();
+    },
     setShittah(options) {
       setShittah(typeof options === 'string' ? readShittah(options) : options);
       return settleScene();
@@ -2407,7 +2675,14 @@ const ready = boot().then(
     document.body.classList.add('is-failed');
     // The text of an error is in English, so the Hebrew page leaves it to the console.
     const reason = lang === 'en' ? `: ${error instanceof Error ? error.message : String(error)}` : '';
-    status(t(lang, 'loadingFailed') + reason);
+    status(t(lang, 'loadingFailed') + reason, 100);
+    const opts = document.getElementById('loader-options');
+    const acts = document.getElementById('loader-actions');
+    if (opts) opts.hidden = true;
+    if (acts) {
+      acts.hidden = false;
+      acts.innerHTML = `<button type="button" class="loader-enter-btn" onclick="window.location.reload()">${t(lang, 'reloadPage')}</button>`;
+    }
     console.error(error);
     throw error;
   },
@@ -2441,6 +2716,8 @@ window.__TEMPLE_APP__ = {
   setPlaythroughEra: (era) => built().setPlaythroughEra(era),
   interactPlaythrough: () => built().interactPlaythrough(),
   startStory: (id, sceneIdx) => built().startStory(id, sceneIdx),
+  openKeilimStudio: (id, explode) => built().openKeilimStudio(id, explode),
+  closeKeilimStudio: () => built().closeKeilimStudio(),
   setShittah: (options) => built().setShittah(options),
   startSequence: (id, stageIndex) => built().startSequence(id, stageIndex),
   exitSequence: () => built().exitSequence(),

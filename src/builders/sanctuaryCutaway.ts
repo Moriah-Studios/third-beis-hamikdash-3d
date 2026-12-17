@@ -154,9 +154,9 @@ function svgAmahTraksin(lang: Lang): string {
     <rect x="20" y="38" width="150" height="114" fill="rgba(214,179,106,0.08)" stroke="#9a835a" stroke-width="1.5"/>
     <line x1="95" y1="38" x2="95" y2="152" stroke="#5378b5" stroke-width="3.5" stroke-dasharray="6 3"/>
     <circle cx="52" cy="95" r="7" fill="rgba(228,195,120,0.35)" stroke="#f3c96b" stroke-width="1.2"/>
-    <text x="52" y="114" text-anchor="middle" fill="#d9ccb2" font-size="8.5">${isHe ? 'קודש הקודשים' : 'Holy of Holies'}</text>
-    <text x="135" y="98" text-anchor="middle" fill="#d9ccb2" font-size="8.5">${isHe ? 'היכל' : 'Heichal'}</text>
-    <text x="95" y="167" text-anchor="middle" fill="#b7aa92" font-size="8.5">${isHe ? 'מחיצה אחת (מלחמות ה, ה)' : 'Single curtain (War 5.5.5)'}</text>
+    <text x="52" y="114" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'קודש הקודשים' : 'Holy of Holies'}</text>
+    <text x="135" y="98" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'היכל' : 'Heichal'}</text>
+    <text x="95" y="168" text-anchor="middle" fill="#c9bca4" font-size="9.5">${isHe ? 'מחיצה אחת (מלחמות ה, ה)' : 'Single curtain (War 5.5.5)'}</text>
 
     <!-- Right panel: Mishnah Yoma 5:1 Two Offset Curtains -->
     <rect x="194" y="8" width="220" height="168" rx="8" fill="rgba(28,22,15,0.88)" stroke="rgba(243,201,107,0.55)"/>
@@ -174,9 +174,9 @@ function svgAmahTraksin(lang: Lang): string {
     <rect x="236" y="84" width="20" height="22" rx="4" fill="rgba(220,204,175,0.42)" stroke="#f3c96b" stroke-width="1.3"/>
     <!-- Glowing Z-Path -->
     <path d="M 384 95 L 334 136 L 304 136 L 304 54 L 274 54 L 258 88" fill="none" stroke="#f3c96b" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#tbGoldArr)"/>
-    <text x="246" y="120" text-anchor="middle" fill="#e9dcc2" font-size="8">${isHe ? 'אבן השתייה (6 ס״מ)' : 'Even HaShtiyah (6 cm)'}</text>
-    <text x="364" y="68" text-anchor="middle" fill="#d9ccb2" font-size="8.5">${isHe ? 'היכל' : 'Heichal'}</text>
-    <text x="304" y="167" text-anchor="middle" fill="#f3c96b" font-size="8.5">${isHe ? 'כניסה דרומית ← מעבר אמה (48 ס״מ) ← כניסה צפונית' : 'South opening → 1-amah corridor (48 cm) → North opening'}</text>
+    <text x="246" y="121" text-anchor="middle" fill="#f0e4cc" font-size="9.5">${isHe ? 'אבן השתייה (6 ס״מ)' : 'Even HaShtiyah (6 cm)'}</text>
+    <text x="364" y="68" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'היכל' : 'Heichal'}</text>
+    <text x="304" y="168" text-anchor="middle" fill="#f3c96b" font-size="9.5">${isHe ? 'דרום ← אמה (48 ס״מ) ← צפון' : 'South → 1 amah (48 cm) → North'}</text>
   </svg>`;
 }
 
@@ -196,7 +196,7 @@ function svgHuldahSection(lang: Lang): string {
     <line x1="176" y1="38" x2="176" y2="60" stroke="#c7a562" stroke-width="2"/>
     <line x1="202" y1="38" x2="202" y2="60" stroke="#c7a562" stroke-width="2"/>
     <line x1="228" y1="38" x2="228" y2="60" stroke="#c7a562" stroke-width="2"/>
-    <text x="196" y="52" text-anchor="middle" fill="#f2e4c4" font-size="8.5">${isHe ? 'הסטיו המלכותי' : 'Royal Stoa'}</text>
+    <text x="196" y="53" text-anchor="middle" fill="#f5e9ce" font-size="10">${isHe ? 'הסטיו המלכותי' : 'Royal Stoa'}</text>
     <!-- Herodian retaining platform fill -->
     <path d="M 132 60 L 398 60 L 398 152 L 132 152 Z" fill="rgba(166,143,108,0.22)" stroke="#9a835a" stroke-width="1.3"/>
     <!-- Vaulted ascending subterranean tunnel carved through platform -->
@@ -208,11 +208,11 @@ function svgHuldahSection(lang: Lang): string {
     <rect x="28" y="143" width="22" height="9" fill="rgba(78,150,185,0.55)" stroke="#7cc2e0" stroke-width="1"/>
     <!-- Dimension callout: 14 m rise -->
     <line x1="366" y1="60" x2="366" y2="146" stroke="#d8c8a8" stroke-width="1" stroke-dasharray="2 2"/>
-    <text x="384" y="106" text-anchor="middle" fill="#f3c96b" font-size="9" font-weight="600">${isHe ? '14 מ׳' : '14 m'}</text>
-    <text x="58" y="129" text-anchor="middle" fill="#d9ccb2" font-size="8">${isHe ? 'מקוואות ומעלות' : 'Mikva’os & Steps'}</text>
-    <text x="218" y="142" text-anchor="middle" fill="#e9dcc2" font-size="8">${isHe ? 'מנהרה מקומרת' : 'Vaulted Tunnel'}</text>
-    <text x="338" y="53" text-anchor="middle" fill="#e9dcc2" font-size="8.5">${isHe ? 'רחבת הר הבית' : 'Temple Plaza'}</text>
-    <text x="210" y="169" text-anchor="middle" fill="#b7aa92" font-size="8.5">${isHe ? 'טבילה במדרגות הדרומיות ← שער חולדה ← עלייה מתחת לקרקע ← יציאה לאור הר הבית' : 'Immerse at Southern Steps → Enter Huldah Gate → Climb 14 m under Royal Stoa → Emerge onto Plaza'}</text>
+    <text x="384" y="106" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? '14 מ׳' : '14 m'}</text>
+    <text x="58" y="128" text-anchor="middle" fill="#e6dac2" font-size="9.5">${isHe ? 'מקוואות ומעלות' : 'Mikva’os & Steps'}</text>
+    <text x="218" y="142" text-anchor="middle" fill="#f0e4cc" font-size="9.5">${isHe ? 'מנהרה מקומרת' : 'Vaulted Tunnel'}</text>
+    <text x="338" y="53" text-anchor="middle" fill="#f0e4cc" font-size="10">${isHe ? 'רחבת הר הבית' : 'Temple Plaza'}</text>
+    <text x="210" y="169" text-anchor="middle" fill="#c9bca4" font-size="9.5">${isHe ? 'מקוואות ← שער חולדה ← עלייה 14 מ׳ ← רחבת הר הבית' : 'Mikva’os → Huldah Gate → 14 m Tunnel → Temple Plaza'}</text>
   </svg>`;
 }
 
@@ -336,10 +336,12 @@ export function createSanctuaryCutaway(
   card.className = 'cutaway-card';
   card.hidden = true;
   uiContainer.appendChild(card);
+  let minimized = false;
 
   const renderCard = (): void => {
     const isHe = currentLang === 'he';
     card.dir = isHe ? 'rtl' : 'ltr';
+    card.classList.toggle('is-minimized', minimized);
     const tabBtn = (id: CutawayTab, en: string, he: string) =>
       `<button type="button" class="cutaway-tab" data-cutaway-tab="${id}" aria-selected="${currentTab === id}">${isHe ? he : en}</button>`;
     let body = '';
@@ -353,7 +355,7 @@ export function createSanctuaryCutaway(
       body = `<div class="cutaway-entries">
         ${ENTRIES.map((e) => `
           <button type="button" class="cutaway-entry" data-yk-stage="${e.stageId}">
-            <span class="cutaway-entry-num">${e.num}</span>
+            <span class="cutaway-entry-num" dir="ltr">${e.num}</span>
             <span class="cutaway-entry-text">
               <strong>${isHe ? e.heTitle : e.enTitle}</strong>
               <small>${isHe ? e.heSub : e.enSub}</small>
@@ -373,14 +375,18 @@ export function createSanctuaryCutaway(
           <span class="cutaway-kicker">${isHe ? 'חתך אדריכלי · בית המקדש' : 'Architectural Cutaway & Schematic'}</span>
           <h4>${isHe ? 'אמה טרקסין · 4 כניסות · שערי חולדה' : 'Amah Traksin · 4 Entries · Huldah Section'}</h4>
         </div>
-        <button type="button" class="cutaway-close" data-cutaway-close aria-label="${isHe ? 'סגירה' : 'Close'}">×</button>
+        <div class="cutaway-head-actions">
+          <button type="button" class="cutaway-min" data-cutaway-min aria-expanded="${!minimized}" aria-label="${isHe ? (minimized ? 'הרחב' : 'מזער') : (minimized ? 'Expand' : 'Minimize')}">${minimized ? '+' : '−'}</button>
+          <button type="button" class="cutaway-close" data-cutaway-close aria-label="${isHe ? 'סגירה' : 'Close'}">×</button>
+        </div>
       </div>
+      ${minimized ? '' : `
       <div class="cutaway-tabs" role="tablist">
         ${tabBtn('traksin', 'Amah Traksin', 'אמה טרקסין')}
         ${tabBtn('entries', '4 Entries', '4 כניסות')}
         ${tabBtn('huldah', 'Huldah 14 m', 'שערי חולדה')}
       </div>
-      <div class="cutaway-body">${body}</div>
+      <div class="cutaway-body">${body}</div>`}
     `;
   };
 
@@ -389,6 +395,11 @@ export function createSanctuaryCutaway(
     if (!target) return;
     if ('cutawayClose' in target.dataset) {
       callbacks.onClose();
+      return;
+    }
+    if ('cutawayMin' in target.dataset) {
+      minimized = !minimized;
+      renderCard();
       return;
     }
     const tab = target.dataset.cutawayTab as CutawayTab | undefined;

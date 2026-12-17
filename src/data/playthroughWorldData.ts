@@ -890,7 +890,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
           he: '״אנו חונים סביב החצר לשמור את כלי הקודש ולשאתם בכתף בכל עת שיתעלה הענן!״',
         },
         citation: { en: 'Bamidbar 3:29–31 · 7:9', he: 'במדבר ג׳, כ״ט–ל״א · ז׳, ט׳' },
-        sourceId: 'aron',
+        sourceId: 'aron_habris',
       },
       {
         id: 'bystander_pilgrim_camp',
@@ -1093,7 +1093,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         effect: 'coin',
       },
       citation: { en: 'Shekalim 6:5', he: 'משנה שקלים ו׳, ה׳' },
-      sourceId: 'ezras_nashim',
+      sourceId: 'sheni_ezras_nashim',
     },
     {
       id: 'bystander_soreg_tablet',
@@ -1107,7 +1107,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         he: 'כתובת אבן לאורך הסורג שגובהו עשרה טפחים, המציין את גבול החיל ואת שלוש עשרה הפרצות שפרצו מלכי יוון.',
       },
       citation: { en: 'Middos 2:3 · Kelim 1:8', he: 'משנה מידות ב׳, ג׳ · כלים א׳, ח׳' },
-      sourceId: 'soreg',
+      sourceId: 'sheni_soreg_chel',
     },
     {
       id: 'bystander_sheni_levi',
@@ -1126,7 +1126,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         effect: 'trumpet',
       },
       citation: { en: 'Middos 2:5 · Sukkah 5:4', he: 'משנה מידות ב׳, ה׳ · סוכה ה׳, ד׳' },
-      sourceId: 'ezras_nashim',
+      sourceId: 'sheni_nikanor_fifteen_steps',
     },
   ];
 }

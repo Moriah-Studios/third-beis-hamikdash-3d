@@ -784,7 +784,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
               he: 'עומק עצום! לפני ולפנים נכנס הכהן הגדול בענווה בבגדי לבן טהורים, שלא יזכיר הזהב את חטא העגל.',
             },
             citation: { en: 'Rosh Hashanah 26a · Yoma 3:6', he: 'ראש השנה כ״ו ע״א · משנה יומא ג׳, ו׳' },
-            sourceId: 'bigdei_kehunah',
+            sourceId: 'kohen_gadol',
             badge: { en: 'Bigdei Lavan', he: 'בגדי לבן טהורים' },
           },
           {
@@ -1022,7 +1022,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
               he: 'חג שמח! השמחה, האבוקות ושיר המעלות נמשכו עד עלות השחר, עת תקעו שני הכהנים בשער העליון מול הר הזיתים.',
             },
             citation: { en: 'Sukkah 5:1–4', he: 'משנה סוכה ה׳, א׳–ד׳' },
-            sourceId: 'ezras_nashim',
+            sourceId: 'sheni_ezras_nashim',
             badge: { en: 'Simchas Beis HaShoevah', he: 'שמחת בית השואבה' },
           },
           {

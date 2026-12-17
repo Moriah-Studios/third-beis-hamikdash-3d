@@ -21,6 +21,7 @@ import type { PresentDayMode } from '../builders/presentDayMount';
 import { TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, TempleEraId } from '../data/eras';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from '../data/grandeur';
+import type { InspectableKliId } from '../builders/keilimInspector';
 import { CHAPTER_HE, FESTIVAL_IDS, POI_HE } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
@@ -90,6 +91,7 @@ export interface HudActions {
   setExistingPlatform(on: boolean): void;
   setMatmoniyos(on: boolean): void;
   setSanctuaryCutaway(on: boolean): void;
+  openKeilimStudio(id?: InspectableKliId): void;
   playAweMoment(id: AweMomentId): void;
   startPlaythrough(id: PlaythroughMenuId): void;
   watchStory(id: StoryId): void;
@@ -1064,7 +1066,7 @@ export class TempleHUD {
   /** Returns false for a button that has a listener of its own. */
   private pressInDrawer(button: HTMLElement): boolean {
     const { actions } = this;
-    const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence, list, awe, playthrough, story } = button.dataset;
+    const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence, list, awe, playthrough, story, inspectKli } = button.dataset;
     if ('scaleRef' in button.dataset) {
       actions.setScaleReference(!actions.state.scaleRef);
     } else if ('existingPlatform' in button.dataset) {
@@ -1077,6 +1079,18 @@ export class TempleHUD {
       const next = !actions.state.sanctuaryCutaway;
       actions.setSanctuaryCutaway(next);
       if (next) this.makeRoom();
+    } else if ('keilimStudio' in button.dataset) {
+      actions.openKeilimStudio('aron_habris');
+      this.setDrawer(false);
+    } else if (inspectKli) {
+      actions.openKeilimStudio(inspectKli as InspectableKliId);
+      this.setDrawer(false);
+    } else if ('resetSources' in button.dataset) {
+      this.ref<HTMLInputElement>('sourceSearch').value = '';
+      this.category = 'all';
+      this.scope = 'all';
+      this.written.delete('sourceQuery');
+      this.listSources();
     } else if (playthrough) {
       actions.startPlaythrough(playthrough as PlaythroughMenuId);
       this.makeRoom();
@@ -1323,10 +1337,13 @@ export class TempleHUD {
     this.written.set('sourceQuery', signature);
     const found = findSources(query, this.category, this.scope, era);
     const list = this.ref('sourceList');
-    list.innerHTML = sourceRows(found, this.lang);
+    list.innerHTML = found.length
+      ? sourceRows(found, this.lang)
+      : `<li class="src-empty"><p>${escapeHtml(t(this.lang, 'noResults'))}</p><button type="button" class="hud-button src-empty-reset" data-reset-sources>${escapeHtml(t(this.lang, 'resetFilters'))}</button></li>`;
     list.scrollTop = 0;
+    const scopeTotal = findSources('', 'all', this.scope, era).length;
     this.write('sourceCount', found.length
-      ? t(this.lang, 'sourceCount', found.length, SOURCE_LIBRARY.length)
+      ? t(this.lang, 'sourceCount', found.length, scopeTotal)
       : t(this.lang, 'noResults'));
     this.ref('sourceScope').innerHTML = scopePills(this.lang, this.scope, era);
     this.ref('sourcePills').innerHTML = categoryPills(this.lang, this.category, this.scope, era);
@@ -1424,6 +1441,12 @@ export class TempleHUD {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest?.('input, select, textarea')) return;
+    // Story Theater, Playthroughs, and Keilim 3D Studio own their own keyboard shortcuts.
+    if (
+      document.body.classList.contains('story-active')
+      || document.body.classList.contains('pt-active')
+      || document.body.classList.contains('keilim-studio-active')
+    ) return;
     const full = this.currentMode === 'full';
     const { film, actions } = this;
     const { sequence } = actions.state;

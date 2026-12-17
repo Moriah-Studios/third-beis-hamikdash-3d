@@ -107,7 +107,8 @@ export type StoryId =
   | 'shlomo_dedication'
   | 'shimon_hatzaddik'
   | 'agrippas_bikkurim'
-  | 'rabbi_akiva_promise';
+  | 'rabbi_akiva_promise'
+  | 'esrog_nisuch';
 
 export interface StoryMenuItem {
   readonly id: StoryId;
@@ -180,6 +181,19 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'צחוקו של רבי עקיבא והבטחת הבית השלישי',
       subtitle: 'מהשועל היוצא מבית קודש הקודשים במכות כ״ד ע״ב אל הבטחת הנביאים והמקדש העתיד',
       badge: 'מכות כ״ד ע״ב · 4 סצנות',
+    },
+  },
+  {
+    id: 'esrog_nisuch',
+    en: {
+      title: 'The Rain of Esrogim — Water Libation on Sukkos',
+      subtitle: 'A Sadducee Kohen Gadol pours the Shiloach water onto his feet at the Altar — and all Israel pelts him with esrogim',
+      badge: 'Sukkah 4:9 · 48b · Tosefta 3:16',
+    },
+    he: {
+      title: 'ניסוך המים וגשם האתרוגים בסוכות',
+      subtitle: 'כהן גדול צדוקי שופך את מי השילוח על רגליו בראש המזבח — וכל העם רוגמים אותו באתרוגיהם',
+      badge: 'סוכה ד׳, ט׳ · מ״ח ע״ב · תוספתא ג׳, ט״ז',
     },
   },
 ];

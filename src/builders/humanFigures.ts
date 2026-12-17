@@ -202,6 +202,30 @@ function cleanBeardlessFace(cranium: THREE.BufferGeometry, skin: RGB, hair: RGB)
   col.needsUpdate = true;
 }
 
+export type ModernStyle =
+  | 'chassidish'
+  | 'chabad'
+  | 'brisk'
+  | 'flat_hat'
+  | 'chazon_ish'
+  | 'yerushalmi'
+  | 'sefardi'
+  | 'dati_leumi'
+  | 'modox';
+
+export const MODERN_STYLES: readonly ModernStyle[] = [
+  'chabad',
+  'brisk',
+  'flat_hat',
+  'chassidish',
+  'yerushalmi',
+  'chazon_ish',
+  'dati_leumi',
+  'sefardi',
+  'modox',
+];
+let modernStyleCounter = 0;
+
 /** Build a classic contoured black felt Borsalino hat geometry (centered in skull space). */
 function buildBorsalinoGeo(): THREE.BufferGeometry {
   const brim = new THREE.LatheGeometry(
@@ -219,6 +243,135 @@ function buildBorsalinoGeo(): THREE.BufferGeometry {
     normalizeGeo(brim, SUIT_BLACK),
     normalizeGeo(band, SUIT_LAPEL),
   ]);
+}
+
+/** Build a Yeshivish / Litvish Homburg (Flat Hat): crisp stiff curled flat brim & flatter cylindrical crown (no front pinch). */
+function buildHomburgGeo(): THREE.BufferGeometry {
+  const hat = new THREE.LatheGeometry(
+    [
+      [0.168, 0.056], [0.160, 0.045], [0.105, 0.045],
+      [0.104, 0.136], [0.092, 0.144], [0.042, 0.140], [0.0, 0.137],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    24,
+  );
+  hat.scale(0.96, 1, 1.09);
+  const band = new THREE.CylinderGeometry(0.106, 0.107, 0.028, 22);
+  band.scale(0.96, 1, 1.09);
+  band.translate(0, 0.062, 0);
+  const brimPiping = new THREE.TorusGeometry(0.163, 0.0055, 6, 24);
+  brimPiping.rotateX(Math.PI / 2);
+  brimPiping.scale(0.96, 1, 1.09);
+  brimPiping.translate(0, 0.055, 0);
+  return mergeParts([
+    normalizeGeo(hat, SUIT_BLACK),
+    normalizeGeo(band, SUIT_LAPEL),
+    normalizeGeo(brimPiping, SUIT_LAPEL),
+  ]);
+}
+
+/** Build a classic Brisker / Litvish wide upturned-brim black scholarly hat (unpinched full rounded crown). */
+function buildUpHatGeo(): THREE.BufferGeometry {
+  const hat = new THREE.LatheGeometry(
+    [
+      [0.184, 0.072], [0.156, 0.052], [0.105, 0.046],
+      [0.102, 0.146], [0.082, 0.166], [0.036, 0.162], [0.0, 0.159],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    24,
+  );
+  hat.scale(0.97, 1, 1.10);
+  const band = new THREE.CylinderGeometry(0.105, 0.107, 0.028, 22);
+  band.scale(0.97, 1, 1.10);
+  band.translate(0, 0.064, 0);
+  return mergeParts([
+    normalizeGeo(hat, SUIT_BLACK),
+    normalizeGeo(band, SUIT_LAPEL),
+  ]);
+}
+
+/** Build a plush Chassidish fur shtreimel (wide sable/dark fur ring + velvet crown + subtle side peyos). */
+function buildShtreimelGeo(hair: RGB): THREE.BufferGeometry {
+  const furBase: RGB = [0.052, 0.032, 0.018];
+  const furHighlight: RGB = [0.095, 0.060, 0.034];
+  const crown = new THREE.LatheGeometry(
+    [
+      [0.100, 0.042], [0.158, 0.056], [0.172, 0.095], [0.168, 0.145],
+      [0.142, 0.174], [0.102, 0.176], [0.064, 0.168], [0.0, 0.165],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    24,
+  );
+  crown.scale(1.02, 1, 1.06);
+  const parts: THREE.BufferGeometry[] = [normalizeGeo(crown, furBase)];
+  // Plush fur outer collar texture ring
+  const ring = new THREE.TorusGeometry(0.144, 0.034, 8, 20);
+  ring.rotateX(Math.PI / 2);
+  ring.translate(0, 0.108, 0);
+  parts.push(normalizeGeo(ring, furHighlight));
+  // Subtle curled side peyos framing temples
+  for (const s of [-1, 1]) {
+    const peyah = new THREE.CylinderGeometry(0.011, 0.008, 0.12, 7);
+    peyah.rotateZ(s * 0.08);
+    peyah.translate(s * 0.092, -0.028, 0.022);
+    parts.push(normalizeGeo(peyah, hair));
+  }
+  return mergeParts(parts);
+}
+
+/** Build a tall cylindrical Polish/Gerer Chassidish dark fur spodik + subtle side peyos. */
+function buildSpodikGeo(hair: RGB): THREE.BufferGeometry {
+  const furDark: RGB = [0.030, 0.020, 0.015];
+  const furPlush: RGB = [0.054, 0.036, 0.025];
+  const velvetTop: RGB = [0.014, 0.014, 0.018];
+  const body = new THREE.LatheGeometry(
+    [
+      [0.098, 0.042], [0.126, 0.058], [0.132, 0.125], [0.134, 0.195],
+      [0.128, 0.244], [0.106, 0.256], [0.0, 0.258],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    22,
+  );
+  body.scale(0.98, 1, 1.04);
+  const plushBand = new THREE.CylinderGeometry(0.136, 0.132, 0.155, 20);
+  plushBand.scale(0.98, 1, 1.04);
+  plushBand.translate(0, 0.148, 0);
+  const cap = new THREE.CylinderGeometry(0.092, 0.102, 0.016, 18);
+  cap.scale(0.98, 1, 1.04);
+  cap.translate(0, 0.256, 0);
+  const parts: THREE.BufferGeometry[] = [
+    normalizeGeo(body, furDark),
+    normalizeGeo(plushBand, furPlush),
+    normalizeGeo(cap, velvetTop),
+  ];
+  for (const s of [-1, 1]) {
+    const peyah = new THREE.CylinderGeometry(0.010, 0.008, 0.115, 7);
+    peyah.rotateZ(s * 0.08);
+    peyah.translate(s * 0.092, -0.028, 0.022);
+    parts.push(normalizeGeo(peyah, hair));
+  }
+  return mergeParts(parts);
+}
+
+/** Build a modern kippah: Sefardi embroidered velvet, Dati Leumi knitted serugah, ModOx suede, or Chazon Ish black cloth. */
+function buildKippahGeo(kind: 'sefardi' | 'dati_leumi' | 'modox' | 'chazon_ish'): THREE.BufferGeometry {
+  const baseRgb: RGB = kind === 'dati_leumi'
+    ? [0.08, 0.22, 0.56]
+    : kind === 'chazon_ish'
+      ? [0.016, 0.016, 0.020]
+      : kind === 'sefardi'
+        ? [0.025, 0.026, 0.042]
+        : [0.06, 0.08, 0.14];
+  const rimRgb: RGB = kind === 'dati_leumi'
+    ? [0.88, 0.88, 0.86]
+    : kind === 'chazon_ish'
+      ? [0.022, 0.022, 0.028]
+      : kind === 'sefardi'
+        ? [0.68, 0.54, 0.24]
+        : [0.10, 0.13, 0.21];
+  const coverAngle = kind === 'chazon_ish' ? Math.PI * 0.50 : Math.PI * 0.45;
+  const dome = new THREE.SphereGeometry(0.097, 16, 10, 0, TAU, 0, coverAngle);
+  dome.translate(0, kind === 'chazon_ish' ? 0.032 : 0.036, -0.014);
+  const rim = new THREE.TorusGeometry(kind === 'chazon_ish' ? 0.094 : 0.091, 0.0065, 6, 18);
+  rim.rotateX(Math.PI / 2 + 0.16);
+  rim.translate(0, kind === 'chazon_ish' ? 0.042 : 0.048, -0.018);
+  return mergeParts([normalizeGeo(dome, baseRgb), normalizeGeo(rim, rimRgb)]);
 }
 
 /** Build an 8-spire royal golden crown with crimson velvet cap and faceted jewels. */
@@ -572,11 +725,13 @@ export class HumanAssetBank {
     elder: boolean,
     beardShade: 'dark' | 'brown' | 'grey',
     seated = false,
+    modernStyle: ModernStyle = 'chabad',
   ): CachedDressSet {
-    const key = `${dress}:${elder ? 1 : 0}:${beardShade}:${seated ? 1 : 0}`;
+    const styleKey = dress === 'civilian_shlishi_frum' ? `:${modernStyle}` : '';
+    const key = `${dress}:${elder ? 1 : 0}:${beardShade}:${seated ? 1 : 0}${styleKey}`;
     let set = this.cache.get(key);
     if (!set) {
-      set = buildDressSet(dress, elder, beardShade, seated);
+      set = buildDressSet(dress, elder, beardShade, seated, modernStyle);
       this.cache.set(key, set);
     }
     return set;
@@ -605,6 +760,7 @@ function buildDressSet(
   elder: boolean,
   beardShade: 'dark' | 'brown' | 'grey',
   seated = false,
+  modernStyle: ModernStyle = 'chabad',
 ): CachedDressSet {
   const isChild = dress === 'child_shmuel' || dress === 'child_modern';
   const isWoman = dress === 'woman_shiloh' || dress === 'woman_modern';
@@ -666,41 +822,141 @@ function buildDressSet(
   const torsoClothParts: THREE.BufferGeometry[] = [];
   const torsoGoldParts: THREE.BufferGeometry[] = [];
 
+  const isChassidish = isFrumModern && modernStyle === 'chassidish';
+  const isBrisk = isFrumModern && modernStyle === 'brisk';
+  const isFlatHat = isFrumModern && modernStyle === 'flat_hat';
+  const isChazonIsh = isFrumModern && modernStyle === 'chazon_ish';
+  const isYerushalmi = isFrumModern && modernStyle === 'yerushalmi';
+  const isDatiLeumi = isFrumModern && modernStyle === 'dati_leumi';
+  const isSefardi = isFrumModern && modernStyle === 'sefardi';
+  const isModOx = isFrumModern && modernStyle === 'modox';
+  const isLongFrock = isBrisk || isChazonIsh || (isFlatHat && elder);
+  const isKapoteCoat = isChassidish || isYerushalmi;
+  const isNoTieShirt = isBrisk || isChazonIsh;
+  const yerushalmiGold: RGB = linear(0xc89a40);
+  const yerushalmiCream: RGB = linear(0xebdcb4);
+  const modernJacketRgb: RGB = isYerushalmi
+    ? yerushalmiGold
+    : isSefardi
+      ? [0.024, 0.036, 0.072] // deep Yom Tov navy suit
+      : isModOx
+        ? [0.045, 0.056, 0.088] // slate/navy sport blazer
+        : isChassidish
+          ? [0.015, 0.015, 0.020] // silk bekishe / kapote
+          : isChazonIsh
+            ? [0.022, 0.024, 0.029] // modest charcoal-black scholarly jacket/frock
+            : SUIT_BLACK;
+  const modernTrouserRgb: RGB = isDatiLeumi
+    ? [0.042, 0.052, 0.084] // navy slacks
+    : isModOx
+      ? [0.072, 0.074, 0.082] // charcoal grey slacks
+      : isSefardi
+        ? [0.024, 0.036, 0.072]
+        : SUIT_BLACK;
+  const modernShirtRgb: RGB = isModOx ? [0.76, 0.84, 0.94] : SHIRT_WHITE;
+  const modernTieRgb: RGB = isSefardi
+    ? [0.34, 0.06, 0.09]
+    : isFlatHat
+      ? [0.038, 0.044, 0.078]
+      : [0.08, 0.14, 0.30];
+
   if (isFrumModern) {
-    // Modern-day Frum Yom Tov attire: contoured black suit jacket over crisp white shirt V & lapels + dangling white tzitzis!
-    torsoClothParts.push(
-      addClothWeave(
-        plainSheet({
-          from: 1.474,
-          to: seated ? 0.78 : 0.72,
-          seed: 1,
-          out: 0.014,
-          rows: 11,
-          cols: 32,
-          tint: (y, theta) => {
-            const frontAngle = Math.abs(theta);
-            const inShirtV = frontAngle < 0.44 * THREE.MathUtils.clamp((y - 1.16) / 0.30, 0, 1) && y > 1.16;
-            if (inShirtV) return SHIRT_WHITE;
-            const inLapel = frontAngle >= 0.40 * THREE.MathUtils.clamp((y - 1.16) / 0.30, 0, 1)
-              && frontAngle < 0.68 * THREE.MathUtils.clamp((y - 1.14) / 0.32, 0, 1)
-              && y > 1.15;
-            if (inLapel) return SUIT_LAPEL;
-            return SUIT_BLACK;
-          },
-        }),
-        0.03,
-      ),
-    );
-    // Crisp white dress shirt collar around neck
+    if (isDatiLeumi) {
+      // Dati Leumi Yom Tov style: crisp white Shabbat button-down shirt (no jacket!), tucked into navy trousers + dangling tzitzis
+      torsoClothParts.push(
+        addClothWeave(
+          plainSheet({
+            from: 1.474,
+            to: seated ? 0.80 : 0.78,
+            seed: 2,
+            out: 0.008,
+            rows: 10,
+            cols: 28,
+            tint: (y) => (y < 0.84 ? modernTrouserRgb : SHIRT_WHITE),
+          }),
+          0.025,
+        ),
+      );
+    } else {
+      // Chassidish bekishe, Yerushalmi golden-striped silk kaftan, Brisker/Chazon Ish long frock, Litvish Homburg suit, Chabad/Sefardi/ModOx suit
+      const coatBottom = seated
+        ? 0.78
+        : isYerushalmi
+          ? 0.40
+          : isChassidish
+            ? 0.44
+            : isBrisk
+              ? 0.48
+              : isChazonIsh
+                ? 0.56
+                : isLongFrock
+                  ? 0.52
+                  : 0.72;
+      const isLong = isKapoteCoat || isLongFrock;
+      torsoClothParts.push(
+        addClothWeave(
+          plainSheet({
+            from: 1.474,
+            to: coatBottom,
+            seed: isLong ? 3 : 1,
+            out: isLong ? 0.018 : 0.014,
+            rows: isLong ? 14 : 11,
+            cols: 32,
+            tint: (y, theta) => {
+              const frontAngle = Math.abs(theta);
+              const vStart = isNoTieShirt ? 1.24 : 1.16;
+              const vWidth = isNoTieShirt ? 0.34 : 0.44;
+              const inShirtV = frontAngle < vWidth * THREE.MathUtils.clamp((y - vStart) / (1.46 - vStart), 0, 1) && y > vStart;
+              if (inShirtV) {
+                if (!isNoTieShirt && (isSefardi || isModOx || isFlatHat) && frontAngle < 0.085 && y > 1.18 && y < 1.44) return modernTieRgb;
+                return modernShirtRgb;
+              }
+              const inLapel = !isYerushalmi
+                && frontAngle >= (vWidth - 0.04) * THREE.MathUtils.clamp((y - vStart) / (1.46 - vStart), 0, 1)
+                && frontAngle < (vWidth + 0.24) * THREE.MathUtils.clamp((y - (vStart - 0.02)) / (1.46 - (vStart - 0.02)), 0, 1)
+                && y > vStart - 0.01;
+              if (inLapel) return SUIT_LAPEL;
+              if (isYerushalmi) {
+                // Iconic Old Yishuv / Meah Shearim vertical golden-ochre & cream striped silk kaftan!
+                const stripe = Math.sin(theta * 14);
+                return stripe > 0.15 ? yerushalmiGold : stripe < -0.55 ? shade(yerushalmiGold, 0.72) : yerushalmiCream;
+              }
+              return modernJacketRgb;
+            },
+          }),
+          0.03,
+        ),
+      );
+      if (isKapoteCoat) {
+        // Woven black silk gartel tied cleanly around the waist of the kapote / Yerushalmi kaftan
+        const gartel = new THREE.CylinderGeometry(0.194, 0.198, 0.056, 20);
+        gartel.scale(1.06, 1, 0.78);
+        gartel.translate(0, 0.96, -0.004);
+        torsoClothParts.push(normalizeGeo(gartel, [0.008, 0.008, 0.012]));
+      }
+    }
+    // Crisp dress shirt collar around neck (buttoned cleanly to the collar for Brisk & Chazon Ish)
     const collar = new THREE.CylinderGeometry(0.072, 0.084, 0.068, 16);
     collar.translate(0, 1.48, -0.006);
-    torsoClothParts.push(normalizeGeo(collar, SHIRT_WHITE));
-    // Hanging braided white tzitzis strings at both sides
-    if (!seated) {
+    torsoClothParts.push(normalizeGeo(collar, modernShirtRgb));
+    // Hanging braided pure-white wool tzitzis strings at both sides (extra-long & prominent for Brisk & Chazon Ish!)
+    if (!seated && (modernStyle === 'chabad' || isDatiLeumi || isChassidish || isBrisk || isChazonIsh || isYerushalmi)) {
+      const extraLong = isBrisk || isChazonIsh;
+      const tzLen = extraLong ? 0.34 : 0.24;
+      const tzY = isBrisk
+        ? 0.36
+        : isChazonIsh
+          ? 0.44
+          : isYerushalmi
+            ? 0.36
+            : isChassidish
+              ? 0.56
+              : 0.65;
+      const tzOffsets = extraLong ? [-0.032, 0.0, 0.036] : [-0.025, 0.035];
       for (const s of [-1, 1]) {
-        for (const dz of [-0.025, 0.035]) {
-          const tz = new THREE.CylinderGeometry(0.006, 0.011, 0.24, 6);
-          tz.translate(s * 0.205, 0.65, dz);
+        for (const dz of tzOffsets) {
+          const tz = new THREE.CylinderGeometry(0.0065, 0.0115, tzLen, 6);
+          tz.translate(s * (extraLong ? 0.212 : 0.205), tzY, dz);
           torsoClothParts.push(normalizeGeo(tz, SHIRT_WHITE));
         }
       }
@@ -909,7 +1165,7 @@ function buildDressSet(
 
   if (seated) {
     // Sculpted anatomical seated lower robe wrapping thighs, knees & shins in front of the throne
-    torsoClothParts.push(buildSeatedLowerRobeGeo(isFrumModern ? SUIT_BLACK : tunicRgb, dress));
+    torsoClothParts.push(buildSeatedLowerRobeGeo(isFrumModern ? (isYerushalmi ? yerushalmiGold : modernTrouserRgb) : tunicRgb, dress));
     if (isKGZahav) {
       const meilLap = buildSeatedMeilApronGeo();
       torsoClothParts.push(meilLap.clothGeo);
@@ -933,10 +1189,10 @@ function buildDressSet(
         : LINEN_WARM;
   const beardLen = isWoman || isChild
     ? 0
-    : isKGZahav || isKGLavan || isSage || elder
+    : isKGZahav || isKGLavan || isSage || elder || isChassidish || isYerushalmi || isBrisk || isChazonIsh
       ? 0.078
       : isFrumModern
-        ? 0.055
+        ? (modernStyle === 'chabad' ? 0.064 : isFlatHat ? 0.056 : isSefardi ? 0.034 : isDatiLeumi ? 0.026 : 0.018)
         : 0.042;
 
   const [cranium, eyesAndBeard, neck, turban] = plainHead({
@@ -965,7 +1221,21 @@ function buildDressSet(
   // Headwear matching era & halachah!
   if (isFrumModern) {
     turban.dispose();
-    headClothParts.push(buildBorsalinoGeo());
+    if (isChassidish) {
+      headClothParts.push(elder ? buildSpodikGeo(hair) : buildShtreimelGeo(hair));
+    } else if (isYerushalmi) {
+      headClothParts.push(buildShtreimelGeo(hair));
+    } else if (isBrisk) {
+      headClothParts.push(buildUpHatGeo());
+    } else if (isFlatHat) {
+      headClothParts.push(buildHomburgGeo());
+    } else if (isChazonIsh) {
+      headClothParts.push(buildKippahGeo('chazon_ish'));
+    } else if (modernStyle === 'chabad') {
+      headClothParts.push(buildBorsalinoGeo());
+    } else {
+      headClothParts.push(buildKippahGeo(modernStyle === 'sefardi' ? 'sefardi' : modernStyle === 'dati_leumi' ? 'dati_leumi' : 'modox'));
+    }
   } else if (isKing) {
     turban.dispose();
     const crown = buildRoyalCrownGeo();
@@ -1003,8 +1273,8 @@ function buildDressSet(
   // -------------------------------------------------------------------------
   // 3. DRAPED CLOTH SLEEVES + 5-FINGERED SCULPTED HANDS + SCULPTED BARE FEET
   // -------------------------------------------------------------------------
-  const sleeveRgb = isKGZahav ? LINEN : tunicRgb;
-  const cuffRgb = isFrumModern ? SHIRT_WHITE : isKing ? GOLD_RGB : undefined;
+  const sleeveRgb = isKGZahav ? LINEN : isFrumModern ? (isDatiLeumi ? SHIRT_WHITE : modernJacketRgb) : tunicRgb;
+  const cuffRgb = isFrumModern ? (isDatiLeumi ? undefined : modernShirtRgb) : isKing ? GOLD_RGB : undefined;
   const upperArm = buildDrapedSleeveGeo(sleeveRgb, true, undefined, isFrumModern);
   const forearm = buildDrapedSleeveGeo(sleeveRgb, false, cuffRgb, isFrumModern);
 
@@ -1029,7 +1299,7 @@ function buildDressSet(
     rightFoot.translate(0, -TORSO_PIVOT_Y, 0);
   }
 
-  const trouserLeg = !seated && (isFrumModern || dress === 'child_modern') ? buildTrouserLegGeo(SUIT_BLACK) : null;
+  const trouserLeg = !seated && (isFrumModern || dress === 'child_modern') ? buildTrouserLegGeo(isFrumModern ? modernTrouserRgb : SUIT_BLACK) : null;
 
   // Bone indices: 0=root, 1=torso, 2=head, 3=leftArm, 4=leftForearm, 5=rightArm, 6=rightForearm, 7=leftLeg, 8=rightLeg
   const clothSkinnedParts: { geo: THREE.BufferGeometry; bone: number }[] = [
@@ -1065,7 +1335,7 @@ function buildDressSet(
 export function buildDetailedHuman(
   bank: HumanAssetBank,
   dress: DetailedDress,
-  opts: { elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey'; seated?: boolean } = {},
+  opts: { elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey'; seated?: boolean; modernStyle?: ModernStyle } = {},
 ): DetailedHumanRig {
   const root = new THREE.Group();
   const isChild = dress === 'child_shmuel' || dress === 'child_modern';
@@ -1073,8 +1343,10 @@ export function buildDetailedHuman(
   const elder = opts.elder ?? (isKG || dress === 'tanna_sage');
   const beardShade = opts.beardShade ?? (elder ? 'grey' : 'dark');
   const seated = Boolean(opts.seated);
+  const modernStyle: ModernStyle = opts.modernStyle
+    ?? (dress === 'civilian_shlishi_frum' ? MODERN_STYLES[modernStyleCounter++ % MODERN_STYLES.length]! : 'chabad');
 
-  const set = bank.getDressSet(dress, elder, beardShade, seated);
+  const set = bank.getDressSet(dress, elder, beardShade, seated, modernStyle);
 
   // Soft ground contact shadow
   const shadow = new THREE.Mesh(bank.getShadowGeo(), bank.contactShadow);

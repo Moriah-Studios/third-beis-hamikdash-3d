@@ -233,6 +233,7 @@ export function createPlaythroughOverlay(
   let activeTopicReply: { ask: BilingualText; reply: BilingualText; citation?: BilingualText } | null = null;
   let isAutoWalking = false;
   let lastFeet: Vec3 = [0, 0, 0];
+  let lastYaw = 0;
   let lastStationPos: Vec3 | null = null;
   let nearestTarget: { info: InteractableInfo; distAmos: number } | null = null;
   const badges: BilingualText[] = [];
@@ -245,6 +246,7 @@ export function createPlaythroughOverlay(
   const bikkurimPacked = new Set<string>();
   let bikkurimMsg: { ok: boolean; text: BilingualText } | null = null;
   let payisStage: 'ready' | 'counting' | 'won' = 'ready';
+  let payisWrongMsg: { text: BilingualText; citation: BilingualText; sourceId?: string } | null = null;
   let goralStage: 'ready' | 'shaken' | 'drawn' = 'ready';
 
   let toastTimer = 0;
@@ -275,6 +277,7 @@ export function createPlaythroughOverlay(
     bikkurimPacked.clear();
     bikkurimMsg = null;
     payisStage = 'ready';
+    payisWrongMsg = null;
     goralStage = 'ready';
     activeTopicReply = null;
     bystanderTactileDone = false;
@@ -331,15 +334,15 @@ export function createPlaythroughOverlay(
     controlsHint.textContent = lang === 'he'
       ? (mode === 'overhead'
         ? (touch
-          ? 'השתמש בכפתור התנועה להליכה · גרור לסיבוב הזווית · הקש על רצפה, אנשים או מבנים'
-          : 'חיצים להליכה · גרירה לסיבוב זווית · גלילה לזום · לחיצה על רצפה, אנשים או מבנים')
+          ? 'השתמש בכפתור התנועה להליכה · גרור לסיבוב הזווית · הקש על רצפה להליכה או על אנשים לשיחה'
+          : 'חיצים להליכה · גרירה לסיבוב זווית · גלילה לזום · לחיצה על רצפה להליכה · מקש ההיסט+לחיצה לבדיקת מבנים')
         : (touch
           ? 'השתמש בכפתור התנועה להליכה · גרור למבט סביב · הקש על אנשים, חיות או מבנים במקדש'
           : 'חיצים להליכה · גרירה למבט סביב · לחיצה על אנשים, חפצים או מבנים במקדש'))
       : (mode === 'overhead'
         ? (touch
-          ? 'Use thumbstick to walk · Drag to rotate view · Tap ground, people, or landmarks'
-          : 'WASD walk · Drag to orbit viewing angle · Scroll zoom · Click ground, people, or landmarks')
+          ? 'Use thumbstick to walk · Drag to rotate view · Tap ground to walk or people to talk'
+          : 'WASD walk · Drag to orbit · Scroll zoom · Click ground to walk · Shift-click landmarks to inspect')
         : (touch
           ? 'Use thumbstick to walk · Drag to look around · Tap people, animals, or landmarks'
           : 'WASD walk · Drag to look around · Press E or Click people, animals, or Temple landmarks'));
@@ -368,8 +371,10 @@ export function createPlaythroughOverlay(
       <button type="button" class="pt-act-btn" data-pt-act="ask_dir">${esc(isHe ? 'שאל לדרך' : 'Ask Way (H)')}</button>
       ${hasUsableProp ? `<button type="button" class="pt-act-btn pt-act-gold" data-pt-act="use_item">${esc(propLabel)}</button>` : ''}
       <span class="pt-act-sep" aria-hidden="true"></span>
-      <button type="button" class="pt-act-btn" data-pt-rot="left" title="${isHe ? 'סובב מבט שמאלה' : 'Rotate view left'}" aria-label="${isHe ? 'סובב מבט שמאלה' : 'Rotate view left'}">${ROT_LEFT_SVG}</button>
-      <button type="button" class="pt-act-btn" data-pt-rot="right" title="${isHe ? 'סובב מבט ימינה' : 'Rotate view right'}" aria-label="${isHe ? 'סובב מבט ימינה' : 'Rotate view right'}">${ROT_RIGHT_SVG}</button>
+      <span class="pt-rot-pair" dir="ltr">
+        <button type="button" class="pt-act-btn" data-pt-rot="left" title="${isHe ? 'סובב מבט שמאלה' : 'Rotate view left'}" aria-label="${isHe ? 'סובב מבט שמאלה' : 'Rotate view left'}">${ROT_LEFT_SVG}</button>
+        <button type="button" class="pt-act-btn" data-pt-rot="right" title="${isHe ? 'סובב מבט ימינה' : 'Rotate view right'}" aria-label="${isHe ? 'סובב מבט ימינה' : 'Rotate view right'}">${ROT_RIGHT_SVG}</button>
+      </span>
       ${mode === 'overhead' ? `
         <button type="button" class="pt-act-btn${overheadPreset === 'shoulder' ? ' is-on' : ''}" data-pt-angle="shoulder">${esc(isHe ? 'כתף' : 'Low')}</button>
         <button type="button" class="pt-act-btn${overheadPreset === 'angled' ? ' is-on' : ''}" data-pt-angle="angled">${esc(isHe ? 'אלכסוני' : 'Mid')}</button>
@@ -407,7 +412,7 @@ export function createPlaythroughOverlay(
       <div class="pt-compass-row">
         <div class="pt-compass-left">
           <span class="pt-role">${esc(spec.roleBadge[lang])}</span>
-          <span class="pt-progress">${stepIdx + 1}/${total}</span>
+          <span class="pt-progress" dir="ltr">${stepIdx + 1}/${total}</span>
           <select class="pt-era-select" data-pt-era aria-label="${isHe ? 'בחר תקופה' : 'Choose Era'}">${eraOptions}</select>
         </div>
         <div class="pt-compass-mid">
@@ -520,8 +525,17 @@ export function createPlaythroughOverlay(
     ${payisStage === 'ready' ? `
       <div class="pt-choices">
         <button type="button" class="pt-choice" data-pt-payis="one">${esc(isHe ? 'הושט אצבע אחת (אין מונין את ישראל לגולגולתם)' : 'Extend 1 Finger (never counting people directly)')}</button>
-        <button type="button" class="pt-choice" data-pt-payis="two">${esc(isHe ? 'הושט שתי אצבעות להכפיל את הסיכוי' : 'Extend 2 Fingers to double your chances')}</button>
+        <button type="button" class="pt-choice${payisWrongMsg ? ' is-wrong' : ''}" data-pt-payis="two">${esc(isHe ? 'הושט שתי אצבעות להכפיל את הסיכוי' : 'Extend 2 Fingers to double your chances')}</button>
       </div>
+      ${payisWrongMsg ? `
+        <div class="pt-feedback is-try">
+          <p class="pt-fb-text">${esc(payisWrongMsg.text[lang])}</p>
+          <div class="pt-fb-foot">
+            <span class="pt-cite">${esc(payisWrongMsg.citation[lang])}</span>
+            ${payisWrongMsg.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${payisWrongMsg.sourceId}">${isHe ? 'למקורות' : 'Sources'}</button>` : ''}
+          </div>
+        </div>
+      ` : ''}
     ` : `
       <div class="pt-feedback is-ok">
         <p class="pt-fb-text">${esc(isHe ? 'הממונה מכריז ״שבעים ושבע!״ ומתחיל לספור סביב המעגל: 1... 24... 58... 77 — אצבעך זכתה בפיס!' : 'The Memuneh calls “77!” and counts around the circle: 1… 24… 58… 77 — your finger wins the Payis!')}</p>
@@ -735,7 +749,10 @@ export function createPlaythroughOverlay(
   };
 
   const syncWalkBodyClass = (): void => {
-    document.body.classList.toggle('has-playthrough-walk', !!spec && mode !== 'story' && !completed);
+    const walkingPt = !!spec && mode !== 'story' && !completed;
+    const modalOpen = !!spec && (completed || stationOpen || !!openBystander || !!inspectedLandmark);
+    document.body.classList.toggle('has-playthrough-walk', walkingPt);
+    document.body.classList.toggle('has-pt-modal', walkingPt && modalOpen);
   };
 
   const renderAll = (): void => {
@@ -926,10 +943,10 @@ export function createPlaythroughOverlay(
       const interactMeta = STEP_INTERACTIONS[spec.id][stepIdx]!;
       const st = lastStationPos;
       if (st) {
-        const { arrow, distM } = relativeArrow(lastFeet, 0, st);
+        const { arrow, distM } = relativeArrow(lastFeet, lastYaw, st);
         showToast(isHe
           ? `היעד הבא: ${interactMeta.actorName.he} (${arrow} כ־${distM} מ׳) — לחץ ״הלך ליעד״ להובלה!`
-          : `Next stop: ${interactMeta.actorName.en} (~${distM} m away) — follow the golden dots or click Walk There!`);
+          : `Next stop: ${interactMeta.actorName.en} (${arrow} ~${distM} m away) — follow the golden dots or click Walk There!`);
       }
     }
   };
@@ -939,6 +956,7 @@ export function createPlaythroughOverlay(
   }) => {
     if (!spec) return;
     lastFeet = feetAmos;
+    lastYaw = yaw;
     lastStationPos = stationPos;
     nearestTarget = nearest;
 
@@ -1082,12 +1100,24 @@ export function createPlaythroughOverlay(
 
   const handlePayis = (val: string): void => {
     if (val === 'two') {
+      const wrong = spec?.steps[stepIdx]?.choices.find((c) => c.id === 'two_fingers');
+      payisWrongMsg = wrong
+        ? { text: wrong.feedback, citation: wrong.citation, sourceId: wrong.sourceId }
+        : {
+          text: {
+            en: 'A healthy Kohen extends only one finger — extending two counts as one or is reserved only for the infirm (Yoma 23a). Try extending one finger!',
+            he: 'כהן בריא מוציא אצבע אחת בלבד — הוצאת שתי אצבעות מותרת רק לחולה ואינה נספרת כפליים (יומא כ״ג ע״א). נסה להושיט אצבע אחת!',
+          },
+          citation: { en: 'Yoma 23a', he: 'יומא כ״ג ע״א' },
+        };
       solveCurrentStep('two_fingers');
     } else if (val === 'one') {
+      payisWrongMsg = null;
       payisStage = 'counting';
       host.playSfx('interact');
       renderCard();
     } else if (val === 'claim') {
+      payisWrongMsg = null;
       solveCurrentStep('extend_one_finger');
     }
   };

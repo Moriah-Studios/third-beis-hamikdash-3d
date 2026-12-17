@@ -17,7 +17,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HERODIAN_SURVEY,
   HERODIAN_WORLD_METERS,
-  lerpPoint,
   pointDist,
   segmentBearing,
   type Point2,
@@ -57,17 +56,75 @@ function cloneNoPointLights(src: THREE.MeshStandardMaterial, name: string): THRE
   return m;
 }
 
-/** Build a vertical polygon prism from `yBot` to `yTop` in world XZ coordinates. */
-function extrudePolygonXZ(pts: readonly Point2[], yBot: number, yTop: number): THREE.BufferGeometry {
+/** Build a vertical polygon prism from `yBot` to `yTop` in world XZ coordinates, with optional holes. */
+function extrudePolygonXZ(
+  pts: readonly Point2[],
+  yBot: number,
+  yTop: number,
+  holes: readonly (readonly Point2[])[] = [],
+): THREE.BufferGeometry {
   // THREE.Shape lives in XY; rotateX(-PI/2) maps (x, y) -> (x, 0, -y), so negate Z.
   const shape = new THREE.Shape();
   shape.moveTo(pts[0]![0], -pts[0]![1]);
   for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i]![0], -pts[i]![1]);
   shape.closePath();
+  for (const h of holes) {
+    const path = new THREE.Path();
+    path.moveTo(h[0]![0], -h[0]![1]);
+    for (let i = 1; i < h.length; i++) path.lineTo(h[i]![0], -h[i]![1]);
+    path.closePath();
+    shape.holes.push(path);
+  }
   const g = new THREE.ExtrudeGeometry(shape, { depth: yTop - yBot, bevelEnabled: false });
   g.rotateX(-Math.PI / 2);
   g.translate(0, yBot, 0);
   return toNonIndexedBoxUV(g, [7.2, 7.2]);
+}
+
+/** Extrude a 2D (u, y) cross-section along segment `a -> b` from `c0` to `c1` (offset laterally by `uOffset`). */
+function addSegmentExtrusion(
+  target: THREE.BufferGeometry[],
+  a: Point2,
+  b: Point2,
+  shape: THREE.Shape,
+  uOffset: number,
+  c0: number,
+  c1: number,
+  tile: number | [number, number] = [6.0, 6.0],
+): void {
+  const depth = c1 - c0;
+  if (depth <= 0.02) return;
+  const yaw = segmentBearing(a, b);
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 })
+    .translate(uOffset, 0, c0)
+    .rotateY(yaw)
+    .translate(a[0], 0, a[1]);
+  target.push(toNonIndexedBoxUV(g, tile));
+}
+
+function vaultArchShape(hw: number, ow: number, yBot: number, spring: number, rise: number, topY: number, segs = 12): THREE.Shape {
+  const sh = new THREE.Shape().moveTo(-ow, yBot).lineTo(-hw, yBot).lineTo(-hw, spring);
+  for (let i = 1; i <= segs; i++) {
+    const ang = Math.PI * (1 - i / segs);
+    sh.lineTo(Math.cos(ang) * hw, spring + Math.sin(ang) * rise);
+  }
+  return sh.lineTo(hw, yBot).lineTo(ow, yBot).lineTo(ow, topY).lineTo(-ow, topY).closePath();
+}
+
+function vaultRibShape(hw: number, spring: number, rise: number, thick = 0.34, segs = 12): THREE.Shape {
+  const sh = new THREE.Shape();
+  for (let i = 0; i <= segs; i++) {
+    const ang = Math.PI * (1 - i / segs);
+    const px = Math.cos(ang) * (hw + 0.08);
+    const py = spring + Math.sin(ang) * (rise + 0.08);
+    if (i === 0) sh.moveTo(px, py);
+    else sh.lineTo(px, py);
+  }
+  for (let i = segs; i >= 0; i--) {
+    const ang = Math.PI * (1 - i / segs);
+    sh.lineTo(Math.cos(ang) * (hw - thick), spring + Math.sin(ang) * (rise - thick));
+  }
+  return sh.closePath();
 }
 
 /** Helper to push a box aligned along segment `a -> b` with local u ∈ [u0, u1], y ∈ [y0, y1], cross ∈ [c0, c1]. */
@@ -108,16 +165,76 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   const stoneParts: THREE.BufferGeometry[] = [];
   const paveParts: THREE.BufferGeometry[] = [];
   const accentParts: THREE.BufferGeometry[] = [];
-  const darkParts: THREE.BufferGeometry[] = [];
+  const sconceParts: THREE.BufferGeometry[] = [];
 
-  // 1. Massive Herodian Retaining Wall Plinth (~488 × 280 m) from -64 m up to esplanade (-1.68 m)
-  stoneParts.push(extrudePolygonXZ(perimeter, FOOTING_Y, ESPLANADE_Y - 0.04));
+  // Project a point onto segment a -> b
+  const proj = (a: Point2, b: Point2, p: Point2): number => {
+    const yaw = segmentBearing(a, b);
+    return (p[0] - a[0]) * Math.cos(yaw) - (p[1] - a[1]) * Math.sin(yaw);
+  };
+  const slideAlong = (from: Point2, toward: Point2, dist: number): Point2 => {
+    const len = pointDist(from, toward) || 1;
+    return [from[0] + ((toward[0] - from[0]) / len) * dist, from[1] + ((toward[1] - from[1]) / len) * dist];
+  };
 
-  // 2. Paved Herodian Esplanade Deck (top of the existing platform at y = APPROACH_LEVEL = -1.68 m)
+  // Shared Double & Triple Chuldah Gate coordinates along `sw -> se` (+c is SOUTH/outward, -c is NORTH/inward)
+  const southYaw = segmentBearing(sw, se);
+  const cosS = Math.cos(southYaw);
+  const sinS = Math.sin(southYaw);
+  const southLen = pointDist(sw, se);
+  const gateBotY = -20.5;
+  const gateTopY = -12.5;
+  const doubleHalfClear = 2.2 + 1.55; // 3.75 m (matches outer edges of 2 portal arches)
+  const tripleHalfClear = 4.4 + 1.55; // 5.95 m (matches outer edges of 3 portal arches)
+  const exitHolePoly = (gate: Point2, halfW: number): readonly Point2[] => {
+    const pt = (uOff: number, cVal: number): Point2 => [
+      gate[0] + uOff * cosS + cVal * sinS,
+      gate[1] - uOff * sinS + cVal * cosS,
+    ];
+    return [pt(-halfW, -68.0), pt(halfW, -68.0), pt(halfW, -88.0), pt(-halfW, -88.0)];
+  };
+  const exitHoles = [exitHolePoly(doubleGate, doubleHalfClear), exitHolePoly(tripleGate, tripleHalfClear)];
+
+  // 1. Massive Herodian Retaining Wall Plinth (~488 × 280 m) down to -64 m, recessing the southern 96 m
+  //    subterranean gallery behind Double & Triple Chuldah Gates so vaulted tunnels run continuously inside!
+  const seIn = slideAlong(se, ne, 96);
+  const swIn = slideAlong(sw, bend, 96);
+  stoneParts.push(extrudePolygonXZ([nw, ne, seIn, swIn, bend], FOOTING_Y, ESPLANADE_Y - 1.2));
+  // East & West retaining wall skirts closing the recessed 96 m southern gallery cleanly (+c is INWARD)
+  addSegmentBox(stoneParts, seIn, se, -0.1, pointDist(seIn, se) + 0.1, FOOTING_Y, ESPLANADE_Y - 0.04, 0, WALL_THICK);
+  addSegmentBox(stoneParts, sw, swIn, -0.1, pointDist(sw, swIn) + 0.1, FOOTING_Y, ESPLANADE_Y - 0.04, 0, WALL_THICK);
+  // Southern retaining wall (`sw -> se`, -c is INWARD) with genuine open apertures at Double & Triple Gates
+  const southApertures = [
+    { a: proj(sw, se, doubleGate) - doubleHalfClear, b: proj(sw, se, doubleGate) + doubleHalfClear },
+    { a: proj(sw, se, tripleGate) - tripleHalfClear, b: proj(sw, se, tripleGate) + tripleHalfClear },
+  ].sort((p, q) => p.a - q.a);
+  let su = 0;
+  for (const ap of southApertures) {
+    if (ap.a > su + 0.05) {
+      addSegmentBox(stoneParts, sw, se, su, ap.a, FOOTING_Y, ESPLANADE_Y - 0.04, -WALL_THICK, 0);
+    }
+    addSegmentBox(stoneParts, sw, se, ap.a, ap.b, FOOTING_Y, gateBotY, -WALL_THICK, 0);
+    addSegmentBox(stoneParts, sw, se, ap.a, ap.b, gateTopY, ESPLANADE_Y - 0.04, -WALL_THICK, 0);
+    su = ap.b;
+  }
+  if (su < southLen - 0.05) {
+    addSegmentBox(stoneParts, sw, se, su, southLen, FOOTING_Y, ESPLANADE_Y - 0.04, -WALL_THICK, 0);
+  }
+  // Upper structural esplanade slab (-2.88 m..-1.72 m) with open stairwell cutouts matching `exitHoles`
+  stoneParts.push(extrudePolygonXZ(perimeter, ESPLANADE_Y - 1.2, ESPLANADE_Y - 0.04, exitHoles));
+
+  // 2. Paved Herodian Esplanade Deck (top of the existing platform at y = APPROACH_LEVEL = -1.68 m) with exit cutouts
   const deckShape = new THREE.Shape();
   deckShape.moveTo(perimeter[0]![0], -perimeter[0]![1]);
   for (let i = 1; i < perimeter.length; i++) deckShape.lineTo(perimeter[i]![0], -perimeter[i]![1]);
   deckShape.closePath();
+  for (const h of exitHoles) {
+    const hole = new THREE.Path();
+    hole.moveTo(h[0]![0], -h[0]![1]);
+    for (let i = 1; i < h.length; i++) hole.lineTo(h[i]![0], -h[i]![1]);
+    hole.closePath();
+    deckShape.holes.push(hole);
+  }
   const deckGeo = new THREE.ShapeGeometry(deckShape).rotateX(-Math.PI / 2).translate(0, ESPLANADE_Y, 0);
   paveParts.push(toNonIndexedBoxUV(deckGeo, 4.8));
 
@@ -147,12 +264,6 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       cursor = Math.max(cursor, g1);
     }
     emit(cursor, len);
-  };
-
-  // Project a point onto segment a -> b
-  const proj = (a: Point2, b: Point2, p: Point2): number => {
-    const yaw = segmentBearing(a, b);
-    return (p[0] - a[0]) * Math.cos(yaw) - (p[1] - a[1]) * Math.sin(yaw);
   };
 
   const uWilson = proj(sw, bend, wilson);
@@ -224,7 +335,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }
 
   // 7. Robinson's Arch Monumental Southwestern Stairway (OUTWARD WEST = -c, aligned with HERODIAN_WORLD_METERS.robinson)
-  const robLandY = ESPLANADE_Y - 1.0;
+  const robLandY = ESPLANADE_Y - 0.08;
   const robBotY = Math.min(-24, terrainHeightAt(robinson[0] - 20, robinson[1] + 42) - 2);
   // Pier & landing west of SW corner
   addSegmentBox(stoneParts, sw, bend, uRobinson - 7, uRobinson + 7, robBotY - 6, robLandY, -16, 0);
@@ -236,28 +347,34 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     addSegmentBox(stoneParts, sw, bend, uRobinson - 7 - t1 * 38, uRobinson - 7 - t0 * 38 + 0.1, robBotY - 6, sy, -14.8, -1.2, 4.8);
   }
 
-  // 8. Existing Double & Triple Sha'arei Chuldah + Monumental Southern Steps leading up from the Ophel!
+  // 8. Existing Double & Triple Sha'arei Chuldah + Monumental Southern Steps + Continuous Navigable Vaulted Tunnels!
+  const tunnelFloorY = (c: number): number => {
+    const cn = Math.max(0, -c);
+    if (cn <= 68.0) return gateBotY + (cn / 68.0) * (-8.6 - gateBotY);
+    return -8.6 + (Math.min(20.0, cn - 68.0) / 20.0) * (ESPLANADE_Y - -8.6);
+  };
+
   const addChuldahEntrance = (gate: Point2, bays: number, stairWidth: number): void => {
     const u = proj(sw, se, gate);
-    const gateW = bays * 4.4;
-    const gateTopY = -12.5;
-    const gateBotY = -20.5;
-    const baySpan = gateW / bays;
-    // Recessed arched stone portals with flanking piers, carved lintels, and deep stepped threshold
+    const baySpan = 4.4;
+    const gateW = bays * baySpan;
+    const halfClear = (bays - 1) * (baySpan * 0.5) + 1.55;
+    const wallT = 1.15;
+    const outerHalf = halfClear + wallT;
+
+    // Open arched stone portal piers, lintels & cornices (zero opaque blocking slabs!)
     for (let b = 0; b < bays; b++) {
       const bu = u - gateW * 0.5 + (b + 0.5) * baySpan;
-      // Deep shadow backing strictly recessed inside the archway
-      addSegmentBox(darkParts, sw, se, bu - 1.48, bu + 1.48, gateBotY + 0.4, gateTopY - 0.15, -0.85, 0.12, 4);
-      // Visible ascending interior threshold steps inside each gate bay
-      for (let st = 0; st < 3; st++) {
-        addSegmentBox(stoneParts, sw, se, bu - 1.5, bu + 1.5, gateBotY - 0.6, gateBotY + 0.25 + st * 0.35, -0.55 - st * 0.4, 0.35 - st * 0.35, 4);
-      }
       // Flanking carved limestone jamb piers + stepped architrave lintel & cornice
-      addSegmentBox(stoneParts, sw, se, bu - baySpan * 0.5, bu - 1.48, gateBotY, gateTopY + 0.2, -0.2, 0.72, 4);
-      addSegmentBox(stoneParts, sw, se, bu + 1.48, bu + baySpan * 0.5, gateBotY, gateTopY + 0.2, -0.2, 0.72, 4);
-      addSegmentBox(stoneParts, sw, se, bu - 1.95, bu + 1.95, gateTopY - 0.1, gateTopY + 1.05, -0.2, 0.85, 4);
-      addSegmentBox(stoneParts, sw, se, bu - 2.1, bu + 2.1, gateTopY + 1.05, gateTopY + 1.55, -0.15, 1.08, 4);
+      addSegmentBox(stoneParts, sw, se, bu - baySpan * 0.5, bu - 1.55, gateBotY, gateTopY + 0.2, -WALL_THICK, 0.72, 4);
+      addSegmentBox(stoneParts, sw, se, bu + 1.55, bu + baySpan * 0.5, gateBotY, gateTopY + 0.2, -WALL_THICK, 0.72, 4);
+      addSegmentBox(stoneParts, sw, se, bu - 2.0, bu + 2.0, gateTopY - 0.1, gateTopY + 1.05, -0.35, 0.85, 4);
+      addSegmentBox(stoneParts, sw, se, bu - 2.15, bu + 2.15, gateTopY + 1.05, gateTopY + 1.55, -0.25, 1.08, 4);
     }
+    // Flush stone threshold floor bridging Southern Steps landing cleanly through the open gate bays
+    addSegmentBox(stoneParts, sw, se, u - halfClear - 0.3, u + halfClear + 0.3, gateBotY - 1.4, gateBotY - 0.06, -WALL_THICK - 0.1, 0.25, 4.8);
+    addSegmentBox(paveParts, sw, se, u - halfClear - 0.2, u + halfClear + 0.2, gateBotY - 0.06, gateBotY + 0.02, -WALL_THICK - 0.1, 0.25, 3.6);
+
     // Broad paved landing terrace flush in front of the gate bays before the steps descend
     const landC = 3.2;
     const startC = landC;
@@ -272,47 +389,76 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       addSegmentBox(stoneParts, sw, se, cx0, cx1, footY - 6, gateBotY + 1.05, 0.1, landC + 0.12);
     }
     // Monumental alternating broad/narrow Southern Pilgrim Steps descending into the Ophel plaza
-    const steps = 22;
+    const steps = 24;
     for (let i = 0; i < steps; i++) {
       const t0 = i / steps, t1 = (i + 1) / steps;
       const sy = gateBotY - t0 * (gateBotY - footY);
       const c0 = startC + t0 * runC;
       const c1 = startC + t1 * runC + 0.15;
       addSegmentBox(stoneParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, footY - 6, sy, c0, c1, 4.8);
-      // Stepped/sloping flanking cheek walls following the stair descent cleanly (no tall protruding box!)
       for (const s of [-1, 1] as const) {
         const cx0 = u + s * (stairWidth * 0.5 + 0.6) - 0.65;
         const cx1 = cx0 + 1.3;
         addSegmentBox(stoneParts, sw, se, cx0, cx1, footY - 6, sy + 1.05, c0, c1);
       }
     }
-    // Stone-hooded vaulted pilgrim exit stairway emerging northward onto the Southern Esplanade toward the Third Temple's South Gate
-    // (Along sw -> se, -c is NORTH / inward and +c is SOUTH / outward.)
-    const exitMid = lerpPoint(gate, [gate[0], PLATFORM_HALF + 28], 0.55);
-    const exitU = proj(sw, se, exitMid);
-    const halfExit = gateW * 0.48;
-    // Covered vaulted limestone hood on the south side (c = -77..-68) where the tunnel arrives from the Southern Wall
-    addSegmentBox(stoneParts, sw, se, exitU - halfExit - 0.9, exitU + halfExit + 0.9, ESPLANADE_Y + 2.6, ESPLANADE_Y + 3.45, -77.2, -68.0, 4.8);
-    addSegmentBox(stoneParts, sw, se, exitU - halfExit - 0.9, exitU + halfExit + 0.9, ESPLANADE_Y, ESPLANADE_Y + 2.8, -69.6, -68.0, 4.8);
+
+    // Continuous receding barrel-vaulted subterranean passage from southern wall (c = -3.2) to northern shaft (c = -68.0)
+    const segCount = 12;
+    const segLen = (68.0 - WALL_THICK) / segCount; // 5.4 m per vaulted bay
+    const vaultRise = 1.95;
+    for (let seg = 0; seg < segCount; seg++) {
+      const cFront = -WALL_THICK - seg * segLen;
+      const cBack = cFront - segLen;
+      const y0 = tunnelFloorY(cFront);
+      const y1 = tunnelFloorY(cBack);
+      const spring = y1 + 3.25;
+      const topY = seg < segCount - 1 ? Math.min(ESPLANADE_Y - 1.22, y1 + 7.2) : ESPLANADE_Y - 1.22;
+      addSegmentExtrusion(stoneParts, sw, se, vaultArchShape(halfClear, outerHalf, y0 - 1.6, spring, vaultRise, topY, 12), u, cBack - 0.05, cFront + 0.05, [6, 6]);
+      // Transverse stone vault rib at each bay junction
+      addSegmentExtrusion(stoneParts, sw, se, vaultRibShape(halfClear, spring, vaultRise, 0.34, 12), u, cBack - 0.03, cBack + 0.36, [4, 4]);
+      // Warm emissive wall sconces along both ashlar side walls (zero dynamic PointLights)
+      const cMid = (cFront + cBack) * 0.5;
+      const yLamp = tunnelFloorY(cMid) + 2.3;
+      for (const s of [-1, 1] as const) {
+        const wallU = u + s * halfClear;
+        const inward = -s;
+        const corb0 = Math.min(wallU, wallU + inward * 0.28);
+        const corb1 = Math.max(wallU, wallU + inward * 0.28);
+        addSegmentBox(stoneParts, sw, se, corb0, corb1, yLamp - 0.26, yLamp - 0.06, cMid - 0.24, cMid + 0.24, 3);
+        const glow0 = Math.min(wallU + inward * 0.03, wallU + inward * 0.22);
+        const glow1 = Math.max(wallU + inward * 0.03, wallU + inward * 0.22);
+        addSegmentBox(sconceParts, sw, se, glow0, glow1, yLamp - 0.04, yLamp + 0.36, cMid - 0.16, cMid + 0.16, 1);
+      }
+    }
+
+    // Continuous 112-step limestone staircase climbing from c = -3.2 (gateBotY) all the way up to c = -88.0 (ESPLANADE_Y)
+    const totalSteps = 112;
+    const totalRun = 88.0 - WALL_THICK;
+    const stepTread = totalRun / totalSteps;
+    for (let st = 0; st < totalSteps; st++) {
+      const sc1 = -WALL_THICK - st * stepTread + 0.06;
+      const sc0 = -WALL_THICK - (st + 1) * stepTread;
+      const sy = tunnelFloorY(sc0);
+      addSegmentBox(stoneParts, sw, se, u - halfClear - 0.12, u + halfClear + 0.12, sy - 1.5, sy - 0.06, sc0, sc1, 4.8);
+      addSegmentBox(paveParts, sw, se, u - halfClear - 0.08, u + halfClear + 0.08, sy - 0.06, sy, sc0, sc1, 3.6);
+    }
+
+    // Northern Exit Stairwell & Open Stone Hood emerging onto the Herodian Esplanade (c = -88.0..-68.0)
+    const shaftFloorY = tunnelFloorY(-68.0);
+    // Continuous subterranean shaft side walls beneath the open exit hole
     for (const s of [-1, 1] as const) {
-      const px0 = exitU + s * (halfExit + 0.45) - 0.45;
-      const px1 = px0 + 0.9;
-      // Full-height hood flanks on south half + low balustrade walls flanking the open ascending exit stairs heading north
-      addSegmentBox(stoneParts, sw, se, px0, px1, ESPLANADE_Y, ESPLANADE_Y + 2.8, -77.2, -68.0, 4.8);
+      const px0 = s < 0 ? u - outerHalf : u + halfClear;
+      const px1 = s < 0 ? u - halfClear : u + outerHalf;
+      addSegmentBox(stoneParts, sw, se, px0, px1, shaftFloorY - 1.6, ESPLANADE_Y + 0.04, -88.1, -67.9, 4.8);
+      // Full-height hood flanks on south half (-77.2..-68.0) + low balustrades flanking open ascending stairs (-88.2..-77.2)
+      addSegmentBox(stoneParts, sw, se, px0, px1, ESPLANADE_Y, ESPLANADE_Y + 2.9, -77.2, -67.9, 4.8);
       addSegmentBox(stoneParts, sw, se, px0, px1, ESPLANADE_Y, ESPLANADE_Y + 1.05, -88.2, -77.2, 4.8);
     }
-    // Deep shadow strictly inside the covered stone archway mouth (no flat black hole on the open deck!)
-    addSegmentBox(darkParts, sw, se, exitU - halfExit + 0.05, exitU + halfExit - 0.05, ESPLANADE_Y - 1.6, ESPLANADE_Y + 2.55, -75.6, -69.7, 4);
-    // Visible rising stone steps emerging northward from beneath the hood up to ESPLANADE_Y
-    const exitSteps = 7;
-    for (let st = 0; st < exitSteps; st++) {
-      const f0 = st / exitSteps;
-      const f1 = (st + 1) / exitSteps;
-      const stepY = ESPLANADE_Y - 1.4 + f1 * 1.4;
-      const sc1 = -75.6 - f0 * 12.6;
-      const sc0 = -75.6 - f1 * 12.6 - 0.1;
-      addSegmentBox(stoneParts, sw, se, exitU - halfExit, exitU + halfExit, ESPLANADE_Y - 2.0, stepY, sc0, sc1, 4.8);
-    }
+    // Covered vaulted limestone hood roof on the south half (c = -77.2..-68.0) — wide open northward at c = -77.2!
+    addSegmentBox(stoneParts, sw, se, u - outerHalf - 0.2, u + outerHalf + 0.2, ESPLANADE_Y + 2.75, ESPLANADE_Y + 3.55, -77.3, -67.8, 4.8);
+    // South gable back wall of hood strictly ABOVE the esplanade structural slab underside (ESPLANADE_Y - 1.2) — OPEN below into tunnel!
+    addSegmentBox(stoneParts, sw, se, u - outerHalf, u + outerHalf, ESPLANADE_Y - 1.22, ESPLANADE_Y + 2.9, -68.15, -66.9, 4.8);
   };
   addChuldahEntrance(doubleGate, 2, 56);
   addChuldahEntrance(tripleGate, 3, 28);
@@ -368,20 +514,22 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   tagSource(accentMesh, 'har_habayis');
   group.add(accentMesh);
 
-  const darkMat = own(new THREE.MeshStandardMaterial({
-    name: 'existing-portal-recess',
-    color: 0x0b0a0d,
-    roughness: 0.95,
+  const sconceMat = own(new THREE.MeshStandardMaterial({
+    name: 'existing-chuldah-sconce-glow',
+    color: 0xffe0a8,
+    emissive: 0xffaa44,
+    emissiveIntensity: 1.85,
+    roughness: 0.4,
     metalness: 0,
   }));
-  darkMat.defines = { ...darkMat.defines, TB_NO_POINT_LIGHTS: '' };
+  sconceMat.defines = { ...sconceMat.defines, TB_NO_POINT_LIGHTS: '' };
 
-  const darkMesh = new THREE.Mesh(own(mergeAndDispose(darkParts)), darkMat);
-  darkMesh.name = 'existing-chuldah-portals';
-  darkMesh.castShadow = false;
-  darkMesh.receiveShadow = false;
-  tagSource(darkMesh, 'herodian_retaining_enclosure');
-  group.add(darkMesh);
+  const sconceMesh = new THREE.Mesh(own(mergeAndDispose(sconceParts)), sconceMat);
+  sconceMesh.name = 'existing-chuldah-sconces';
+  sconceMesh.castShadow = false;
+  sconceMesh.receiveShadow = false;
+  tagSource(sconceMesh, 'herodian_retaining_enclosure');
+  group.add(sconceMesh);
 
   group.visible = false;
 
