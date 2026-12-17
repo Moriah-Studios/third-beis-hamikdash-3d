@@ -1,0 +1,39 @@
+; Engine configuration file.
+; Generated as a minimal Godot 4.3+ starter for the Third Beis HaMikdash engine-pack.
+;
+; Quick start:
+;   1. Copy or export the generated `engine-pack/` directory to `res://engine-pack/`.
+;   2. Create `res://scenes/main.tscn` with a Node3D root, attach `res://scripts/TemplePackLoader.gd`,
+;      and add a Camera3D + DirectionalLight3D + WorldEnvironment.
+;   3. Optional: attach `res://scripts/KeilimStudioController.gd` to a Node3D to inspect vessels.
+
+config_version=5
+
+[application]
+
+config/name="The Third Beis HaMikdash"
+config/description="Godot 4 runtime template for the Third Beis HaMikdash GLB + Torah metadata engine-pack."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/stretch/mode="canvas_items"
+
+[gui]
+
+common/text_layout_direction=0
+
+[internationalization]
+
+locale/fallback="en"
+rendering/force_right_to_left_layout_direction=false
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
