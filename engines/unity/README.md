@@ -20,10 +20,12 @@ Drop-in Unity URP package for loading the Third Beis HaMikdash 3D models (`.glb`
 5. Press **Play**.
 
 ## Included Components
-- **`TemplePackLoader`**: Loads `manifest.json` + Torah JSONs, imports Era & Keilim `.glb` models via `glTFast`, spawns X-mirrored `BoxCollider`s from `WALL_COLLIDERS`, frames Era cameras, and drives `kli-part-*` exploded views.
-- **`TemplePackDownloader`**: Downloads `third-beis-hamikdash-engine-pack-<tag>-meshopt.zip` + `.sha256` from GitHub Releases with SHA-256 verification and atomic Zip-Slip-safe extraction.
-- **`TemplePackAppController`**: Ready-to-run Orbit/Walk camera controller, Era switcher (all 6 eras), Keilim Studio mode (explode slider + part focus), bilingual EN/Hebrew toggle, and first-launch downloader HUD.
-- **`TemplePackSetupWindow` & `TemplePackBuildScript`** (`Editor/`): One-click scene setup, package installer, and batch-mode CI build entry point for `.github/workflows/build-unity-apps.yml`.
+- **`TemplePackLoader`**: Loads `manifest.json` + Torah JSONs, imports Era & Keilim `.glb` models via `glTFast`, spawns X-mirrored `BoxCollider`s from `WALL_COLLIDERS`, frames Era cameras, and drives `kli-part-*` exploded views, translucent X-Ray shells, and golden part highlights.
+- **`TemplePackDownloader`**: Downloads `third-beis-hamikdash-engine-pack-<tag>-meshopt.zip` + mandatory `.sha256` from GitHub Releases with SHA-256 verification and crash-recoverable Zip-Slip-safe extraction.
+- **`TemplePackAppController`**: Ready-to-run Orbit/Walk camera controller, Era switcher (all 6 eras), Keilim Studio mode (explode slider, X-Ray shell, part focus), bilingual EN/Hebrew toggle, and Legacy + New Input System fallback support.
+- **`TemplePackHud` & `HebrewRtlHelper`**: Responsive dark-gold UGUI HUD with Era summary cards, Camera Highlights, Keilim Studio controls, searchable 122-entry Torah Sources Drawer (with camera focus), visual-order Hebrew RTL shaping, and World-Space XR panel mode.
+- **`TemplePackXrRig`**: Zero-dependency `UnityEngine.XR` rig supporting Meta Quest (OpenXR) smooth locomotion/snap-turn, Keilim tabletop presentation, right-stick Explode + grip X-Ray, and Apple Vision Pro (PolySpatial) World-Space HUD anchoring.
+- **`TemplePackSetupWindow` & `TemplePackBuildScript`** (`Editor/`): One-click scene setup, `com.unity.meshopt.decompress` / OpenXR / PolySpatial installers, URP + glTFast shader retention, and batch-mode CI build entry point for `.github/workflows/build-unity-apps.yml`.
 
 ## License
 Licensed under **GNU GPL v3.0 (`GPL-3.0-or-later`)** — retain `LICENSE` with any distributed build or asset pack.

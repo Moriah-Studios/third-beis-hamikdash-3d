@@ -64,6 +64,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         public Camera TargetCamera { get => targetCamera; set => targetCamera = value; }
         public IReadOnlyCollection<string> AvailableEraIds => _erasById.Keys;
         public IReadOnlyCollection<string> AvailableKliIds => _keilimById.Keys;
+        public IReadOnlyCollection<string> AvailableSourceIds => _sourcesById.Keys;
 
         private readonly Dictionary<string, EraSpecData> _erasById = new Dictionary<string, EraSpecData>(StringComparer.Ordinal);
         private readonly Dictionary<string, SourceEntryData> _sourcesById = new Dictionary<string, SourceEntryData>(StringComparer.Ordinal);
@@ -72,6 +73,21 @@ namespace ThirdBeisHaMikdash.EnginePack
         // Caches assembled local positions for every `kli-part-*` transform under a loaded vessel root.
         private readonly Dictionary<int, Dictionary<string, KliPartBinding>> _keilimPartCache =
             new Dictionary<int, Dictionary<string, KliPartBinding>>();
+
+        // Unified composed appearance state per loaded vessel (immutable original materials +
+        // recomposed X-Ray shell & golden highlight clones so both effects compose without corruption).
+        private readonly Dictionary<int, KliAppearanceState> _kliAppearance =
+            new Dictionary<int, KliAppearanceState>();
+
+        private sealed class KliAppearanceState
+        {
+            public string KliId;
+            public bool XRayEnabled;
+            public float XRayAlpha = 0.22f;
+            public string HighlightedPartId = "";
+            public readonly Dictionary<Renderer, Material[]> OriginalMaterials = new Dictionary<Renderer, Material[]>();
+            public readonly List<Material> OwnedClones = new List<Material>();
+        }
 
         private bool _packLoaded;
 #if GLTFAST
@@ -174,6 +190,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
             _ownedKliGltfs.Clear();
 #endif
+            DisposeAllKliMaterialCaches();
             _keilimPartCache.Clear();
         }
 
@@ -497,13 +514,40 @@ namespace ThirdBeisHaMikdash.EnginePack
         }
 
         /// <summary>
-        /// Disposes the underlying glTFast import, clears cached part transforms, and destroys
-        /// a previously loaded vessel GameObject returned by <see cref="LoadKliAsync"/>.
+        /// Toggles translucent X-Ray rendering on outer housing shells (`xrayShell == true`)
+        /// so interior Halachic components (e.g., Luchos, Sefer Torah, Tzintzenes HaMan) are visible.
+        /// Composes cleanly with active part highlighting from immutable original materials.
+        /// </summary>
+        public void SetKeilimXRay(Transform kliRoot, string kliId, bool enabled, float shellAlpha = 0.22f)
+        {
+            if (kliRoot == null) return;
+            KliAppearanceState state = GetOrCreateAppearanceState(kliRoot, kliId);
+            state.XRayEnabled = enabled;
+            state.XRayAlpha = Mathf.Clamp(shellAlpha, 0.05f, 0.85f);
+            ApplyComposedKliAppearance(kliRoot, state);
+        }
+
+        /// <summary>
+        /// Applies a subtle golden highlight glow to the specified `kli-part-*` subtree (or clears when empty).
+        /// Composes cleanly with X-Ray mode and updates both glTFast (`emissiveFactor`) and URP (`_EmissionColor`).
+        /// </summary>
+        public void HighlightKliPart(Transform kliRoot, string partId, string kliId = null)
+        {
+            if (kliRoot == null) return;
+            KliAppearanceState state = GetOrCreateAppearanceState(kliRoot, kliId);
+            state.HighlightedPartId = partId ?? string.Empty;
+            ApplyComposedKliAppearance(kliRoot, state);
+        }
+
+        /// <summary>
+        /// Disposes the underlying glTFast import, clears cached part transforms and cloned
+        /// X-Ray/highlight materials, and destroys a previously loaded vessel GameObject.
         /// </summary>
         public void UnloadKli(GameObject kliRoot)
         {
             if (kliRoot == null) return;
             int rootId = kliRoot.transform.GetInstanceID();
+            DisposeKliAppearance(rootId, restoreOriginals: false);
             _keilimPartCache.Remove(rootId);
 #if GLTFAST
             if (_ownedKliGltfs.TryGetValue(rootId, out GltfImport gltf))
@@ -513,6 +557,176 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
 #endif
             Destroy(kliRoot);
+        }
+
+        private KliAppearanceState GetOrCreateAppearanceState(Transform kliRoot, string kliId)
+        {
+            int rootId = kliRoot.GetInstanceID();
+            if (!_kliAppearance.TryGetValue(rootId, out KliAppearanceState state))
+            {
+                state = new KliAppearanceState { KliId = kliId ?? string.Empty };
+                Renderer[] allRenderers = kliRoot.GetComponentsInChildren<Renderer>(true);
+                foreach (Renderer rend in allRenderers)
+                {
+                    if (rend == null) continue;
+                    Material[] mats = rend.sharedMaterials;
+                    if (mats != null && mats.Length > 0)
+                    {
+                        var copy = new Material[mats.Length];
+                        Array.Copy(mats, copy, mats.Length);
+                        state.OriginalMaterials[rend] = copy;
+                    }
+                }
+                _kliAppearance[rootId] = state;
+            }
+            else if (!string.IsNullOrEmpty(kliId))
+            {
+                state.KliId = kliId;
+            }
+            return state;
+        }
+
+        private void ApplyComposedKliAppearance(Transform kliRoot, KliAppearanceState state)
+        {
+            // Dispose previous composed clones before regenerating cleanly from immutable originals
+            foreach (Material clone in state.OwnedClones)
+            {
+                if (clone != null) Destroy(clone);
+            }
+            state.OwnedClones.Clear();
+
+            Dictionary<string, KliPartBinding> bindings = GetOrIndexKeilimParts(kliRoot);
+
+            var xrayRenderers = new HashSet<Renderer>();
+            if (state.XRayEnabled && !string.IsNullOrEmpty(state.KliId)
+                && TryGetKli(state.KliId, out KeilimSpecData spec) && spec?.parts != null)
+            {
+                foreach (KliPartData part in spec.parts)
+                {
+                    if (part == null || !part.xrayShell || string.IsNullOrEmpty(part.id)) continue;
+                    if (!bindings.TryGetValue(part.id, out KliPartBinding binding) || binding.Transform == null) continue;
+                    foreach (Renderer r in binding.Transform.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r != null) xrayRenderers.Add(r);
+                    }
+                }
+            }
+
+            var highlightRenderers = new HashSet<Renderer>();
+            if (!string.IsNullOrEmpty(state.HighlightedPartId)
+                && bindings.TryGetValue(state.HighlightedPartId, out KliPartBinding hiBinding)
+                && hiBinding.Transform != null)
+            {
+                foreach (Renderer r in hiBinding.Transform.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r != null) highlightRenderers.Add(r);
+                }
+            }
+
+            foreach (KeyValuePair<Renderer, Material[]> kvp in state.OriginalMaterials)
+            {
+                Renderer rend = kvp.Key;
+                Material[] originals = kvp.Value;
+                if (rend == null || originals == null) continue;
+
+                bool applyXRay = xrayRenderers.Contains(rend);
+                bool applyHighlight = highlightRenderers.Contains(rend);
+                if (!applyXRay && !applyHighlight)
+                {
+                    rend.sharedMaterials = originals;
+                    continue;
+                }
+
+                var composed = new Material[originals.Length];
+                for (int i = 0; i < originals.Length; i++)
+                {
+                    if (originals[i] == null) continue;
+                    var mat = new Material(originals[i]);
+                    if (applyXRay) ConfigureTransparentXRayMaterial(mat, state.XRayAlpha);
+                    if (applyHighlight) ApplyGoldenHighlight(mat);
+                    state.OwnedClones.Add(mat);
+                    composed[i] = mat;
+                }
+                rend.sharedMaterials = composed;
+            }
+        }
+
+        private static void ApplyGoldenHighlight(Material mat)
+        {
+            Color glow = new Color(0.55f, 0.42f, 0.14f, 1f);
+            mat.EnableKeyword("_EMISSION");
+            // glTFast 6.x Shader Graph / glTF PBR shaders use `emissiveFactor`
+            if (mat.HasProperty("emissiveFactor"))
+            {
+                mat.SetColor("emissiveFactor", glow);
+            }
+            // URP Lit / Built-in Standard shaders use `_EmissionColor`
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.SetColor("_EmissionColor", glow);
+            }
+        }
+
+        private static void ConfigureTransparentXRayMaterial(Material mat, float alpha)
+        {
+            // Configure both URP Lit/glTFast (_Surface, _BaseColor, baseColorFactor) and Standard (_Mode, _Color)
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", 3f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_ALPHABLEND_ON");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+
+            if (mat.HasProperty("_BaseColor"))
+            {
+                Color c = mat.GetColor("_BaseColor");
+                c.a = alpha;
+                mat.SetColor("_BaseColor", c);
+            }
+            if (mat.HasProperty("_Color"))
+            {
+                Color c = mat.GetColor("_Color");
+                c.a = alpha;
+                mat.SetColor("_Color", c);
+            }
+            if (mat.HasProperty("baseColorFactor"))
+            {
+                Color c = mat.GetColor("baseColorFactor");
+                c.a = alpha;
+                mat.SetColor("baseColorFactor", c);
+            }
+        }
+
+        private void DisposeKliAppearance(int rootId, bool restoreOriginals)
+        {
+            if (!_kliAppearance.TryGetValue(rootId, out KliAppearanceState state)) return;
+            if (restoreOriginals)
+            {
+                foreach (KeyValuePair<Renderer, Material[]> kvp in state.OriginalMaterials)
+                {
+                    if (kvp.Key != null && kvp.Value != null)
+                    {
+                        kvp.Key.sharedMaterials = kvp.Value;
+                    }
+                }
+            }
+            foreach (Material clone in state.OwnedClones)
+            {
+                if (clone != null) Destroy(clone);
+            }
+            state.OwnedClones.Clear();
+            _kliAppearance.Remove(rootId);
+        }
+
+        private void DisposeAllKliMaterialCaches()
+        {
+            foreach (int id in new List<int>(_kliAppearance.Keys))
+            {
+                DisposeKliAppearance(id, restoreOriginals: false);
+            }
         }
 
         /// <summary>
@@ -549,6 +763,8 @@ namespace ThirdBeisHaMikdash.EnginePack
         public bool TryGetEra(string eraId, out EraSpecData era) => _erasById.TryGetValue(eraId, out era);
 
         public bool TryGetKli(string kliId, out KeilimSpecData kli) => _keilimById.TryGetValue(kliId, out kli);
+
+        public bool TryGetRawSource(string sourceId, out SourceEntryData source) => _sourcesById.TryGetValue(sourceId, out source);
 
         /// <summary>Converts a position in right-handed amos [x, y, z] into Unity left-handed meters.</summary>
         public Vector3 AmosToUnityPosition(float[] amos)

@@ -78,6 +78,21 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             }
 
             EditorGUILayout.Space(8f);
+            EditorGUILayout.LabelField("Optional XR Packages (Meta Quest / Apple Vision Pro)", EditorStyles.boldLabel);
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Install OpenXR (Quest/PCVR)", GUILayout.Height(24f)))
+            {
+                Client.Add("com.unity.xr.openxr");
+                _status = "Requested com.unity.xr.openxr via Unity Package Manager.";
+            }
+            if (GUILayout.Button("Install PolySpatial (VisionOS)", GUILayout.Height(24f)))
+            {
+                Client.Add("com.unity.polyspatial.visionos");
+                _status = "Requested com.unity.polyspatial.visionos via Unity Package Manager.";
+            }
+            EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.Space(8f);
             _releaseTag = EditorGUILayout.TextField("Release Tag", _releaseTag);
             _variant = EditorGUILayout.TextField("Pack Variant", _variant);
 
@@ -197,7 +212,10 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             TemplePackLoader loader = appGo.AddComponent<TemplePackLoader>();
             loader.TargetCamera = cam;
             loader.LoadOnStart = false;
-            appGo.AddComponent<TemplePackAppController>();
+            TemplePackAppController controller = appGo.AddComponent<TemplePackAppController>();
+            controller.ShowBuiltInHud = false;
+            appGo.AddComponent<TemplePackHud>();
+            appGo.AddComponent<TemplePackXrRig>();
 
             EditorSceneManager.SaveScene(scene, scenePath);
             AssetDatabase.Refresh();

@@ -135,7 +135,7 @@ jobs:
               "com.unity.cloud.gltfast": "6.10.1",
               "com.unity.meshopt.decompress": "0.2.0-exp.1",
               "com.unity.render-pipelines.universal": "17.0.3",
-              "com.unity.textmeshpro": "3.0.7",
+              "com.unity.ugui": "2.0.0",
               "com.unity.modules.animation": "1.0.0",
               "com.unity.modules.audio": "1.0.0",
               "com.unity.modules.imageconversion": "1.0.0",
@@ -144,7 +144,8 @@ jobs:
               "com.unity.modules.physics": "1.0.0",
               "com.unity.modules.ui": "1.0.0",
               "com.unity.modules.unitywebrequest": "1.0.0",
-              "com.unity.modules.unitywebrequestassetbundle": "1.0.0"
+              "com.unity.modules.unitywebrequestassetbundle": "1.0.0",
+              "com.unity.modules.xr": "1.0.0"
             }
           }
           EOF

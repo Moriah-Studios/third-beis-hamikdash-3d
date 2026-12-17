@@ -2,7 +2,8 @@
   "name": "ThirdBeisHaMikdash.EnginePack",
   "rootNamespace": "ThirdBeisHaMikdash.EnginePack",
   "references": [
-    "glTFast"
+    "glTFast",
+    "UnityEngine.UI"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
