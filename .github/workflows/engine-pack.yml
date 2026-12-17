@@ -3,6 +3,16 @@ name: Build & Release Engine Pack
 on:
   workflow_dispatch:
     inputs:
+      profile:
+        description: 'Target profile (all includes web-lite)'
+        required: true
+        type: choice
+        default: quest-vr
+        options: [quest-vr, desktop-hd, godot, all]
+      modular:
+        description: 'Export separate terrain, era, and Shittah models with assembly and collider data'
+        type: boolean
+        default: false
       eras:
         description: 'Comma-separated era IDs, "all" for all 6 eras, or "none" to skip'
         required: false
@@ -14,16 +24,17 @@ on:
         default: 'all'
         type: string
       compress:
-        description: 'Apply EXT_meshopt_compression + KHR_mesh_quantization (set false for Godot 4.3+ compatible geometry)'
+        description: 'Use profile mesh compression (false disables meshopt for every profile)'
         required: false
         default: true
         type: boolean
       textures:
         description: 'PBR texture compression: auto (core JPEG+PNG), webp (EXT_texture_webp), png (lossless), or none'
         required: false
-        default: 'auto'
+        default: 'profile'
         type: choice
         options:
+          - profile
           - auto
           - webp
           - png
@@ -50,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJson(github.event_name == 'release' && '["meshopt","godot"]' || '["custom"]') }}
+        profile: ${{ fromJson(github.event_name == 'release' && '["quest-vr","godot"]' || inputs.profile == 'all' && '["web-lite","quest-vr","desktop-hd","godot"]' || format('[{0}]', toJSON(inputs.profile))) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -70,7 +81,8 @@ jobs:
         id: config
         env:
           EVENT_NAME: ${{ github.event_name }}
-          MATRIX_VARIANT: ${{ matrix.variant }}
+          MATRIX_PROFILE: ${{ matrix.profile }}
+          INPUT_MODULAR: ${{ inputs.modular }}
           INPUT_ERAS: ${{ inputs.eras }}
           INPUT_KEILIM: ${{ inputs.keilim }}
           INPUT_COMPRESS: ${{ inputs.compress }}
@@ -118,7 +130,11 @@ jobs:
           }
 
           const eventName = process.env.EVENT_NAME || 'workflow_dispatch';
-          const variant = process.env.MATRIX_VARIANT || 'custom';
+          const profile = process.env.MATRIX_PROFILE;
+          const sizes = { 'web-lite': 512, 'quest-vr': 1024, 'desktop-hd': 2048, godot: 1024 };
+          if (!Object.hasOwn(sizes, profile)) throw new Error('Invalid export profile');
+          const modular = eventName === 'workflow_dispatch' && process.env.INPUT_MODULAR === 'true';
+          const variant = profile === 'quest-vr' ? 'meshopt' : profile;
           let eras;
           let keilim;
           let compress;
@@ -138,8 +154,9 @@ jobs:
             }
           } else {
             dataOnly = process.env.INPUT_DATA_ONLY === 'true' ? 'true' : 'false';
-            compress = process.env.INPUT_COMPRESS === 'false' ? 'false' : 'true';
-            const rawTex = (process.env.INPUT_TEXTURES || 'auto').trim();
+            compress = profile === 'godot' || process.env.INPUT_COMPRESS === 'false' ? 'false' : 'true';
+            const choice = (process.env.INPUT_TEXTURES || 'profile').trim();
+            const rawTex = choice === 'profile' ? (profile === 'web-lite' ? 'webp' : 'auto') : choice;
             if (!VALID_TEXTURES.includes(rawTex)) {
               throw new Error(`Invalid textures value "${rawTex}". Allowed: ${VALID_TEXTURES.join(', ')}`);
             }
@@ -160,20 +177,15 @@ jobs:
           const expectEras = dataOnly === 'true' ? 'none' : eras;
           const expectKeilim = dataOnly === 'true' ? 'none' : keilim;
 
-          let archiveName;
-          if (eventName === 'release') {
-            archiveName = `third-beis-hamikdash-engine-pack-${safeLabel}-${variant}.zip`;
-          } else if (dataOnly === 'true') {
-            archiveName = `third-beis-hamikdash-engine-pack-data-${safeLabel}.zip`;
-          } else if (compress === 'true') {
-            archiveName = `third-beis-hamikdash-engine-pack-meshopt-${textures}-${safeLabel}.zip`;
-          } else if (textures === 'none') {
-            archiveName = `third-beis-hamikdash-engine-pack-raw-${safeLabel}.zip`;
-          } else {
-            archiveName = `third-beis-hamikdash-engine-pack-godot-${textures}-${safeLabel}.zip`;
-          }
+          // Preserve published asset names for installed downloaders.
+          const archiveName = eventName === 'release'
+            ? `third-beis-hamikdash-engine-pack-${safeLabel}-${variant}.zip`
+            : `third-beis-hamikdash-engine-pack-${profile}-${modular ? 'modular' : 'legacy'}-${expectMode}-${safeLabel}.zip`;
 
           const outputs = {
+            profile,
+            modular,
+            max_texture_size: sizes[profile],
             eras,
             keilim,
             compress,
@@ -206,6 +218,8 @@ jobs:
 
       - name: Export Engine Pack
         env:
+          CFG_PROFILE: ${{ steps.config.outputs.profile }}
+          CFG_MODULAR: ${{ steps.config.outputs.modular }}
           CFG_ERAS: ${{ steps.config.outputs.eras }}
           CFG_KEILIM: ${{ steps.config.outputs.keilim }}
           CFG_COMPRESS: ${{ steps.config.outputs.compress }}
@@ -213,7 +227,10 @@ jobs:
           CFG_DATA_ONLY: ${{ steps.config.outputs.data_only }}
         run: |
           set -euo pipefail
-          ARGS=(--out=out/engine-pack)
+          ARGS=(--out=out/engine-pack "--profile=$CFG_PROFILE")
+          if [ "$CFG_MODULAR" = "true" ]; then
+            ARGS+=(--modular)
+          fi
 
           if [ "$CFG_DATA_ONLY" = "true" ]; then
             ARGS+=(--data-only)
@@ -247,6 +264,9 @@ jobs:
 
       - name: Validate manifest, LICENSE, GLB headers, copyright, and kli-part-* nodes
         env:
+          EXPECT_PROFILE: ${{ steps.config.outputs.profile }}
+          EXPECT_MODULAR: ${{ steps.config.outputs.modular }}
+          EXPECT_SIZE: ${{ steps.config.outputs.max_texture_size }}
           EXPECT_MODE: ${{ steps.config.outputs.expect_mode }}
           EXPECT_COMPRESSION: ${{ steps.config.outputs.expect_compression }}
           EXPECT_TEXTURES: ${{ steps.config.outputs.expect_textures }}
@@ -255,6 +275,9 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/validate-engine-pack.mjs out/engine-pack \
+            --expect-profile="$EXPECT_PROFILE" \
+            --expect-modular="$EXPECT_MODULAR" \
+            --expect-max-texture-size="$EXPECT_SIZE" \
             --expect-mode="$EXPECT_MODE" \
             --expect-compression="$EXPECT_COMPRESSION" \
             --expect-textures="$EXPECT_TEXTURES" \

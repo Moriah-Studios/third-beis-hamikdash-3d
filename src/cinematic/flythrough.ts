@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { compileToSolids, solidTop } from '../builders/specCompiler';
 import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInteriors';
 import {
   AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS,
@@ -35,6 +36,9 @@ import {
 } from '../data/herodianMount';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
+import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/units';
+import type { AmahStandardId } from '../data/units';
+import { SHITTAH_SPECS } from '../specs/shittos';
 import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
 import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
 
@@ -371,19 +375,22 @@ export function interiorAmount(position: THREE.Vector3Like, era: TempleEraId = '
 interface Solid { x: Span; z: Span; base: number; top(x: number, z: number): number; noFloor?: boolean }
 
 /** Eyes of a man of medium height above his feet: 1.65 m. */
-const EYE = 1.65 / AMAH;
+const EYE_HEIGHT_METERS = 1.65;
 /** Headroom that a walker needs. */
-const BODY = 3.8;
+const BODY_HEIGHT_METERS = 3.8 * BASE_AMAH_METERS;
 /** Half the width that a walker needs. Narrow enough to walk the 1-amah side ramps, Sovev and Yesod ledges. */
-const GIRTH = 0.38;
+const GIRTH_METERS = 0.38 * BASE_AMAH_METERS;
 /** The highest rise that counts as a step. The Yesod, at five tefachim, is higher. */
 const STEP = 0.7;
 /** The deepest drop that he takes. Deeper edges hold him back like a rail. */
 const DROP = 1.1;
 /** Nobody walks on a roof: the top of the altar is the highest floor of every era. */
 const HIGHEST: Readonly<Record<TempleEraId, number>> = {
-  mishkan: 3.15, shiloh: 3.15, bayis_rishon: 10.2, bayis_sheni_ezra: 25.1, bayis_sheni: 25.1, bayis_shlishi: MIZBEACH_HAOLAH.topY + 0.1,
+  mishkan: 3.15, shiloh: 3.15, bayis_rishon: 10.2,
+  bayis_sheni_ezra: ERA_LAYOUT.bayis_sheni_ezra.altarTopY + 0.1, bayis_sheni: ERA_LAYOUT.bayis_sheni.altarTopY + 0.1, bayis_shlishi: MIZBEACH_HAOLAH.topY + 0.1,
 };
+/** Upper floors that a walker may already stand on: the Aliyah of the Herodian House, reached by the Mesibah. */
+const UPPER_FLOOR: Partial<Record<TempleEraId, number>> = { bayis_sheni: ERA_LAYOUT.bayis_sheni.mesibah.aliyahY + 0.1 };
 /** Half the width of the approach terrace, up to its parapet (134 m). */
 const TERRACE = 134 / AMAH;
 /** Outer walking limit on the surrounding Jerusalem hills and bridges (~576 m from center). */
@@ -1037,12 +1044,21 @@ const enclosure = (
 /** The platform of the mount, above the approach terrace. */
 const mount = (y: number): Solid => ({ x: [-250, 250], z: [-250, 250], base: LEVELS.approach, top: () => y });
 
+/** The Menorah (2 × 3.4 amos, 3.4 high), the Shulchan (2.4 × 1.6, 2.5 high) and the golden altar (1.1 square, 2.2 high), by their centres. */
+const menorahBody = (x: number, z: number, y: number): Solid => body(x - 1, x + 1, z - 1.7, z + 1.7, y, y + 3.4);
+const shulchanBody = (x: number, z: number, y: number): Solid => body(x - 1.2, x + 1.2, z - 0.8, z + 0.8, y, y + 2.5);
+const censerBody = (x: number, y: number): Solid => body(x - 0.55, x + 0.55, -0.55, 0.55, y, y + 2.2);
+/** Where the builders of the tents set the Menorah and the Shulchan, either side of the axis. */
+const MOSHE_MENORAH_Z = 2.9;
+const MOSHE_SHULCHAN_Z = 3;
+
 /** The Paroches, the vessels, the altar and the Kiyor. They stand in the same places in the Mishkan and at Shiloh. */
 function vesselsOfMoshe(floor: number): Solid[] {
-  const { parochesX, aron, altar: [ax], kiyor } = ERA_LAYOUT.mishkan;
+  const { parochesX, aron, altar: [ax], kiyor, vesselsX, incenseX } = ERA_LAYOUT.mishkan;
   return [
     ...[-1, 1].map((s) => body(parochesX - 0.4, parochesX + 0.6, Math.min(s * 1.45, s * 5), Math.max(s * 1.45, s * 5), floor, 9)),
-    body(-109, -107, 1.2, 4.6, floor, 3.4), body(-109.2, -106.8, -3.8, -2.2, floor, 2.5), body(-115.75, -114.65, -0.55, 0.55, floor, 2.2),
+    // The Menorah in the south and the Shulchan in the north stand at `vesselsX`, the golden altar at `incenseX` (`buildMishkan`).
+    menorahBody(vesselsX, MOSHE_MENORAH_Z, floor), shulchanBody(vesselsX, -MOSHE_SHULCHAN_Z, floor), censerBody(incenseX, floor),
     body(aron[0] - 0.9, aron[0] + 0.9, -1.4, 1.4, floor, 3),
     slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 3.05), drum(ax, 0, 1.4, 3.05, 5), slope('z', 11.5, 2.5, 0.04, 3.05, ax - 1.4, ax + 1.4),
     drum(kiyor[0], kiyor[2], 1.95, floor, 2.4), drum(ax + 4.9, -1.6, 1.1, floor, 0.9),
@@ -1093,7 +1109,7 @@ function shilohGround(): Solid[] {
 }
 
 function rishonGround(): Solid[] {
-  const { innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX } = ERA_LAYOUT.bayis_rishon;
+  const { innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, vesselsX, vesselsZ, incenseX } = ERA_LAYOUT.bayis_rishon;
   const [court, floor] = [0.06, 0.08];
   return [
     ...SHARED_APPROACHES,
@@ -1113,8 +1129,9 @@ function rishonGround(): Solid[] {
     ...wall('z', -10, 10, -114.5, -112.9, 0, 30, [{ a: -2.1, b: 2.1, to: 10 }]),
     slab(h.x1, -57, -10, 10, 0.12), slab(-134, h.x1, -10, 10, floor),
     ...[-7.6, 7.6].map((z) => drum(pillarX, z, 2.6, 0, 23)),
-    // The row of Menoros in the south and the row of tables in the north.
-    body(-109.9, -80.1, 6, 9.2, floor, 3.4), body(-110.1, -79.9, -8.3, -6.9, floor, 2.5), body(-111.05, -109.95, -0.55, 0.55, floor, 2.2),
+    // Ten Menoros in the south and ten Shulchanos in the north, with those of Moshe between them, and the golden altar. Menachos 98b–99a.
+    ...rowsZ.flatMap((z) => rowsX.flatMap((x) => [menorahBody(x, z, floor), shulchanBody(x, -z, floor)])),
+    menorahBody(vesselsX, vesselsZ, floor), shulchanBody(vesselsX, -vesselsZ, floor), censerBody(incenseX, floor),
     body(-124.9, -123.1, -1.4, 1.4, floor, 3), ...[-5, 5].map((z) => drum(-126, z, 1.2, floor, 10)),
     slab(ax - 10.3, ax + 10.3, -10.3, 10.3, 10.1), slope('z', 40, 10, 0, 10, ax - 4, ax + 4),
     drum(ax, 2.2, 5, 10.1, 13), drum(ax, -6.6, 1.7, 10.1, 12),
@@ -1150,15 +1167,16 @@ function soregSides(): Solid[] {
  * The altar of 32 × 32 with its Yesod, its Sovev and its Kevesh, and the tables and posts in the north. Both phases of
  * Bayis Sheni have them. `heaps` are the fires and the ash on the top, as [x, z, radius] from its middle.
  */
-function secondTempleAltar([ax, ay]: Vec3, heaps: readonly Vec3[]): Solid[] {
-  // These parts stand as in the Third model, scaled to Bayis Sheni's 9-amah altar height.
-  const scaleY = 9 / (MIZBEACH_HAOLAH.topY - LEVELS.inner);
+function secondTempleAltar([ax, ay]: Vec3, topY: number, heaps: readonly Vec3[]): Solid[] {
+  // These parts stand as in the Third model, scaled to the hearth of Bayis Sheni (`ERA_LAYOUT.*.altarTopY`: 53 tefachim above the Kohanim's floor).
+  const rise = topY - ay;
+  const scaleY = rise / (MIZBEACH_HAOLAH.topY - LEVELS.inner);
   const toY = (y: number) => ay + (y - LEVELS.inner) * scaleY;
   const moved = (item: Item): Solid => around({ ...item, position: [item.position[0] + ax, item.position[1] + ay - LEVELS.inner, item.position[2]] });
   const mainSouth = kevesh('south')[0]!;
   return [
-    slab(ax - 16, ax + 16, -16, 16, ay + 0.85), slab(ax - 15, ax + 15, -15, 15, ay + 5.94), slab(ax - 14, ax + 14, -14, 14, ay + 9),
-    { ...mainSouth, x: [ax - KEVESH.width / 2 - 0.15, ax + KEVESH.width / 2 + 0.15], base: ay, top: (_x, z) => THREE.MathUtils.clamp(toY(rampY(z)), ay, ay + 9) },
+    slab(ax - 16, ax + 16, -16, 16, ay + 0.85), slab(ax - 15, ax + 15, -15, 15, ay + 5.94), slab(ax - 14, ax + 14, -14, 14, topY),
+    { ...mainSouth, x: [ax - KEVESH.width / 2 - 0.15, ax + KEVESH.width / 2 + 0.15], base: ay, top: (_x, z) => THREE.MathUtils.clamp(toY(rampY(z)), ay, topY) },
     ...KEVESH.sideRamps.map((r) =>
       sideRampSolid(
         [r.foot[0] + ax, toY(r.foot[1]), r.foot[2]],
@@ -1169,8 +1187,8 @@ function secondTempleAltar([ax, ay]: Vec3, heaps: readonly Vec3[]): Solid[] {
         0.45,
       ),
     ),
-    ...heaps.map(([x, z, r]) => drum(ax + x, z, r, ay + 9, 28)),
-    ...[-13.5, 13.5].flatMap((x) => [-13.5, 13.5].map((z) => body(ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, ay + 9, 26.2))),
+    ...heaps.map(([x, z, r]) => drum(ax + x, z, r, topY, topY + 3)),
+    ...[-13.5, 13.5].flatMap((x) => [-13.5, 13.5].map((z) => body(ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, topY, topY + 1.2))),
     ...[...KEVESH.tables, ...BEIS_HAMITBACHAYIM.tables, ...BEIS_HAMITBACHAYIM.nanasim].map((item) => moved(item as Item)),
   ];
 }
@@ -1181,7 +1199,7 @@ const room = (x0: number, x1: number, z0: number, z1: number, y: number, h: numb
 };
 
 function ezraGround(): Solid[] {
-  const { azarah: az, nashim: nz, levels: lv, house: h, altar, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni_ezra;
+  const { azarah: az, nashim: nz, levels: lv, house: h, altar, altarTopY, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni_ezra;
   const half = az.halfWidth;
   const out = half + 3;
   const [w0, w1] = [az.x0 - 3, nz.x1 + 3];
@@ -1211,7 +1229,7 @@ function ezraGround(): Solid[] {
     slab(14, nz.x0, -out, out, yisrael), slope('x', 14, 10, yisrael, court, -half, half), slab(w0, 10, -out, out, court),
     ...wall('z', -half, half, w0, az.x0, 0, 30), ...wall('x', w0, az.x1, -out, -half, 0, 30), ...wall('x', w0, az.x1, half, out, 0, 30),
     ...[-158, -134].flatMap((x) => [...room(x, x + 20, -half, -half + 12, lv.kohanim, 10.6, 's'), ...room(x, x + 20, half - 12, half, lv.kohanim, 10.6, 'n')]),
-    ...secondTempleAltar(altar, [[2, 4.9, 4], [-1, -3.4, 2.2]]), drum(kx, kz, 2.2, ky, 18.8),
+    ...secondTempleAltar(altar, altarTopY, [[2, 4.9, 4], [-1, -3.4, 2.2]]), drum(kx, kz, 2.2, ky, 18.8),
     // Cedar and stone for the builders.
     body(-74, -58, 51, 57.5, court, 19.5), body(-92.4, -81.6, 51.7, 56.3, court, 20.3),
     // Twelve steps to the Ulam, and the rooms of the House.
@@ -1231,8 +1249,61 @@ function ezraGround(): Solid[] {
   ];
 }
 
+/**
+ * The House of Herod round the Heichal, as `sheniChambers()` in builders/templeEras.ts builds it (Middos 4:3–5): the Ta'im on three floors
+ * in the north, south and west, the Mesibah that climbs the north and the west to the Aliyah, and the Aliyah itself.
+ * Ground-floor walls stand to the underside of the ceiling. The Aliyah has its own walls, so a walker on its floor passes over the rooms.
+ */
+function herodianHouse(): Solid[] {
+  const { levels: { ulam: u }, mesibah: { startX, endX, z0, z1, aliyahY } } = ERA_LAYOUT.bayis_sheni;
+  const ceiling = aliyahY - 5; // the ceiling is five amos thick
+  const high = aliyahY + 40; // the Aliyah is forty amos high
+  const doorAt = (centre: number, y: number): Opening => ({ a: centre - 1.25, b: centre + 1.25, to: y + 6 });
+  const along = (side: number, a: number, b: number): Span => (side < 0 ? [-b, -a] : [a, b]);
+  const deck = (x0: number, x1: number, z0_: number, z1_: number, y: number, hole?: (x: number, z: number) => boolean): Solid =>
+    ({ x: [x0, x1], z: [z0_, z1_], base: ceiling, top: (x, z) => (hole?.(x, z) ? -Infinity : y) });
+  const solids: Solid[] = [];
+  for (const side of [-1, 1] as const) {
+    const northEast = side < 0;
+    const [in0, in1] = along(side, 10, 17);
+    const [mid0, mid1] = along(side, 22, 27);
+    solids.push(
+      // The wall of the Heichal, and the wall of the rooms. The north-east room has a wicket in each, at x = -76.
+      ...wall('x', -140, -73, in0, in1, u, ceiling, northEast ? [doorAt(-76, u)] : []),
+      ...wall('x', -146, -73, mid0, mid1, u, ceiling, northEast ? [doorAt(-76, u)] : []),
+      body(-151, -73, ...along(side, 30, 35), u, ceiling), body(-151, -146, ...along(side, 22, 30), u, ceiling),
+      // Partitions between the rooms, each with a door at 19.5 amos from the axis.
+      ...[0, 1, 2, 3, 4].flatMap((i) => {
+        const x = -139 + i * 13.2;
+        const [a, b] = along(side, 17, 22);
+        const door = side * 19.5;
+        return wall('z', a, b, i ? x - 0.45 : -140, i ? x + 0.45 : -139, u, ceiling, [{ a: door - 1.25, b: door + 1.25, to: u + 6 }]);
+      }),
+      // The Aliyah: its walls, the wall between the passage and the room, and the passage along the south.
+      body(-146, -73, ...along(side, 30, 35), aliyahY, high),
+    );
+  }
+  solids.push(
+    // The cells behind the Devir, in three rooms on each floor, with a door in each partition.
+    body(-151, -145, -22, 22, u, ceiling), body(-140, -134, -10, 10, u, ceiling),
+    ...[1, 2].flatMap((i) => wall('x', -145, -140, -22 + (i * 44) / 3 - 0.45, -22 + (i * 44) / 3 + 0.45, u, ceiling, [doorAt(-142.5, u)])),
+    // The wall of the Ulam, with the wicket from the north-east room.
+    ...wall('z', -45, 45, -73, -67, u, ceiling, [{ a: -20.25, b: -17.75, to: u + 6 }, { a: -5, b: 5, to: u + 20 }]),
+    body(-73, -67, -50, 50, aliyahY, high),
+    // The Mesibah climbs from the north-east room, west along the north. It is a ramp of ninety treads, one every 0.7 amah.
+    slope('x', startX, endX, u, aliyahY, z0, z1),
+    // The Aliyah: the west end, the blocks beside the Mesibah and the south passage, and the door at x = -85 into the room.
+    body(-151, -146, -35, 35, aliyahY, high), body(-141, -73, -27, -10, aliyahY, high), body(-141, -134, -10, 10, aliyahY, high),
+    ...wall('x', -141, -73, 10, 27, aliyahY, high, [doorAt(-85, aliyahY)]),
+    // Its floor: the Aliyah, the door, the passage that runs round the west and the south, and the head of the Mesibah.
+    deck(-134, -73, -10, 10, aliyahY, (x, z) => x > -125.3 && x < -122.7 && Math.abs(Math.abs(z) - 5) < 1.3),
+    deck(-86.25, -83.75, 10, 27, aliyahY), deck(-146, -73, 27, 30, aliyahY), deck(-146, -141, -30, 30, aliyahY),
+  );
+  return solids;
+}
+
 function sheniGround(): Solid[] {
-  const { azarah: az, nashim: nz, levels: lv, heichalEast: east, altar, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni;
+  const { azarah: az, nashim: nz, levels: lv, heichalEast: east, altar, altarTopY, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni;
   const half = az.halfWidth;
   const out = half + 3;
   const [w0, w1] = [az.x0 - 3, nz.x1 + 3];
@@ -1408,15 +1479,15 @@ function sheniGround(): Solid[] {
     slab(-120, -100, half, half + 9, court),
     { x: [-118.7, -101.3], z: [half, half + 8.7], base: court, noFloor: true, top: (x, z) => (Math.hypot(x + 110, z - half) > 5.1 ? court + 2 : -Infinity) },
     drum(-130, half - 6, 1.8, court, 21),
-    ...secondTempleAltar(altar, [[2, 6.6, 4], [-8, 8, 2], [-7, -7.4, 1.6], [-1, -1.5, 2.2]]),
+    ...secondTempleAltar(altar, altarTopY, [[2, 6.6, 4], [-8, 8, 2], [-7, -7.4, 1.6], [-1, -1.5, 2.2]]),
     drum(kx, kz, 2.3, ky, 19), body(kx - 3.4, kx - 2.6, kz - 1.8, kz + 1.8, ky, 19.5),
     // Twelve steps to the Ulam, and the rooms of the House.
     slope('x', -39, -51, lv.kohanim, hall, -12, 12),
     slab(-73, east, -50, 50, hall), slab(-151, -73, -35, 35, floor),
     ...wall('z', -50, 50, -56, east, lv.ulam, 112, [{ a: -10, b: 10, to: 62 }]),
     body(-73, -56, 45, 50, lv.ulam, 112), body(-73, -56, -50, -45, lv.ulam, 112),
-    ...wall('z', -45, 45, -73, -67, lv.ulam, 112, [{ a: -5, b: 5, to: 42 }]),
-    body(-151, -73, 10, 35, lv.ulam, 112), body(-151, -73, -35, -10, lv.ulam, 112), body(-151, -134, -10, 10, lv.ulam, 112),
+    // The thirty-eight Ta'im round the Heichal, the Mesibah and the Aliyah (with the wall of the Ulam, whose wicket opens into the north-east room).
+    ...herodianHouse(),
     // Opposite-folded Double Parochos (Amah Traksin, Yoma 5:1):
     // Outer curtain at x ≈ -113.05 open on the SOUTH (+Z: z > 6.2), inner at x ≈ -113.95 open on the NORTH (-Z: z < -6.2).
     body(-113.05, -112.88, -10, 6.2, lv.ulam, 62),
@@ -1430,45 +1501,18 @@ const ERA_GROUNDS: Readonly<Record<EarlierEra, () => Solid[]>> = {
 };
 const eraGrounds = new Map<EarlierEra, readonly Solid[]>();
 
-// --- The readings of the Third model. The numbers are those of `builders/shittahVisuals.ts` ---
-
-/** The Yesod on the east and on the south, where Middos 3:1 leaves it out. The Kevesh runs over it. */
-function restOfYesod(): Solid[] {
-  const [, middle, corner] = MIZBEACH_HAOLAH.yesod;
-  const [inner, outer] = [middle!.x[1], corner!.z[1]];
-  return [
-    flat({ x: [inner, outer], y: middle!.y, z: [-inner, outer] }),
-    flat({ x: [-inner, inner], y: middle!.y, z: [inner, outer] }),
-  ];
+// Compile once. Shittah changes only select which canonical solids to use.
+function shittahGround(id: keyof typeof SHITTAH_SPECS): Solid[] {
+  return compileToSolids(SHITTAH_SPECS[id]).map((solid) => ({
+    x: [solid.x0, solid.x1], z: [solid.z0, solid.z1], base: solid.y0,
+    top: (x, z) => solidTop(solid, x, z),
+    ...(solid.noFloor ? { noFloor: true } : {}),
+  }));
 }
+const YESOD_ALL_ROUND = shittahGround('yesod_all_round');
+const PAROCHES_OFFSET = shittahGround('paroches_offset');
+const RITZPAH_ON_COLUMNS = shittahGround('ritzpah_on_columns');
 
-/** Two curtains on either side of the Amah Traksin. The eastern one is open on the south, the western one on the north. */
-function offsetCurtains(): Solid[] {
-  const [inner, outer] = PARTITION.bounds.x;
-  const [low, high] = PARTITION.bounds.y;
-  return ([[outer + 0.42, 1, -9.85, 1.15], [inner - 0.42, -1, -1.15, 9.85]] as const).flatMap(([x, out, z0, z1]) => [
-    body(x - 0.3, x + 0.3, z0, z1, low, high),
-    ...[-9.62, 9.62].map((z) => drum(x + out * 0.16, z, 0.36, low, high)),
-  ]);
-}
-
-/** The columns under the outer Ritzpah. Its deck is overhead, level with the roofs of the chambers, where nobody walks. */
-function ritzpahColumns(): Solid[] {
-  const [front, gate, kitchen] = [200.6, 13.6, 213.4];
-  const run = (axis: 'x' | 'z', side: number, a0: number, a1: number): Solid[] => {
-    const count = Math.max(2, Math.round((a1 - a0) / 8.2));
-    return [201.7, 209.55].flatMap((across) => Array.from({ length: count + 1 }, (_, i) => {
-      const along = a0 + 1.2 + (i * (a1 - a0 - 2.4)) / count;
-      return axis === 'x' ? drum(along, side * across, 1, 0, 11.3) : drum(side * across, along, 1, 0, 11.3);
-    }));
-  };
-  return [
-    ...run('z', 1, -front, -gate), ...run('z', 1, gate, front),
-    ...[-1, 1].flatMap((s) => [...run('x', s, -kitchen, -gate), ...run('x', s, gate, kitchen)]),
-  ];
-}
-
-/** The height of the ceiling of the Devir and the other disputes leave the ground as it is. */
 const thirdGround = (
   { keveshDirection, westernBuilding, altarYesod, paroches, ritzpah }: ShittahOptions,
   existingPlatformOn = true,
@@ -1477,9 +1521,9 @@ const thirdGround = (
   ...FIXED_TEMPLE,
   ...kevesh(keveshDirection),
   ...(westernBuilding === 'binyan' ? [wallBlock(BINYAN_ACHORAI.bounds), flat(BINYAN_ACHORAI.plinth)] : []),
-  ...(altarYesod === 'all_round' ? restOfYesod() : []),
-  ...(paroches === 'offset' ? offsetCurtains() : PARTITION.paroches.map(wallBlock)),
-  ...(ritzpah === 'on_columns' ? ritzpahColumns() : []),
+  ...(altarYesod === 'all_round' ? YESOD_ALL_ROUND : []),
+  ...(paroches === 'offset' ? PAROCHES_OFFSET : PARTITION.paroches.map(wallBlock)),
+  ...(ritzpah === 'on_columns' ? RITZPAH_ON_COLUMNS : []),
 ];
 
 /** Everything that carries or stops a walker in an era. */
@@ -1534,35 +1578,84 @@ export class WalkGround {
   private existingPlatform = true;
   private solids: readonly Solid[] = groundOf('bayis_shlishi', DEFAULT_SHITTAH, true);
 
+  private amahMeters = BASE_AMAH_METERS;
+
+  get activeAmahMeters(): number { return this.amahMeters; }
+  get eyeHeightAmos(): number { return EYE_HEIGHT_METERS / this.amahMeters; }
+  get walkSpeedAmosPerSec(): number { return WALK_SPEED_METERS_PER_SEC / this.amahMeters; }
+  get girthAmos(): number { return GIRTH_METERS / this.amahMeters; }
+
+  setAmahStandard(id: AmahStandardId): void {
+    this.setAmahMeters(AMAH_STANDARDS[id].meters);
+  }
+
+  setAmahMeters(amahMeters: number): void {
+    if (!Number.isFinite(amahMeters) || amahMeters <= 0) throw new RangeError('Invalid amah length');
+    if (this.amahMeters === amahMeters) return;
+    this.amahMeters = amahMeters;
+    this.refreshSolids();
+  }
+
+  private get xOffset(): number { return SCALE_PIVOT_AMOS[0] * (BASE_AMAH_METERS - this.amahMeters); }
+  worldX(x: number): number { return this.amahMeters === BASE_AMAH_METERS ? x * AMAH : x * this.amahMeters + this.xOffset; }
+  amosX(x: number): number { return this.amahMeters === BASE_AMAH_METERS ? x / AMAH : (x - this.xOffset) / this.amahMeters; }
+
+  private refreshSolids(): void {
+    const solids = groundOf(this.era, this.reading, this.existingPlatform);
+    if (this.amahMeters === BASE_AMAH_METERS) {
+      this.solids = solids;
+      return;
+    }
+    // The surveyed platform and common approaches are siblings of the scaled Temple root.
+    // Read their fixed world coordinates through the current canonical frame.
+    const fixed = new Set(this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : SHARED_APPROACHES);
+    const scale = this.amahMeters / BASE_AMAH_METERS;
+    const fromBaseX = (x: number) => this.amosX(x * AMAH);
+    this.solids = solids.map((solid) => fixed.has(solid) ? {
+      x: [fromBaseX(solid.x[0]), fromBaseX(solid.x[1])],
+      z: [solid.z[0] / scale, solid.z[1] / scale],
+      base: solid.base / scale,
+      top: (x, z) => solid.top(this.worldX(x) / AMAH, z * scale) / scale,
+      noFloor: solid.noFloor,
+    } : solid);
+  }
+
+  private baseFloor(x: number, z: number): number {
+    if (this.amahMeters === BASE_AMAH_METERS) return baseGround(x, z);
+    const scale = this.amahMeters / BASE_AMAH_METERS;
+    return baseGround(this.worldX(x) / AMAH, z * scale) / scale;
+  }
+
   setShittah(options: Partial<ShittahOptions>): void {
     this.reading = { ...this.reading, ...options };
-    this.solids = groundOf(this.era, this.reading, this.existingPlatform);
+    this.refreshSolids();
   }
 
   setEra(era: TempleEraId): void {
     this.era = era;
-    this.solids = groundOf(era, this.reading, this.existingPlatform);
+    this.refreshSolids();
   }
 
   setExistingPlatform(on: boolean): void {
     if (this.existingPlatform === on) return;
     this.existingPlatform = on;
     if (this.era === 'bayis_shlishi') {
-      this.solids = groundOf(this.era, this.reading, this.existingPlatform);
+      this.refreshSolids();
     }
   }
 
   /** True when a walker whose feet are at that height has no room there. */
   blocked(x: number, z: number, feet: number): boolean {
     if (Math.abs(x) > OUTER_WALK || Math.abs(z) > OUTER_WALK) return true;
-    const ceilY = feet + BODY;
+    const ceilY = feet + BODY_HEIGHT_METERS / this.amahMeters;
     const stepY = feet + STEP;
-    const g2 = GIRTH * GIRTH;
+    const girth = this.girthAmos;
+    const g2 = girth * girth;
     for (let s = 0; s < this.solids.length; s++) {
       const solid = this.solids[s]!;
       if (solid.base >= ceilY) continue;
       const x0 = solid.x[0], x1 = solid.x[1], z0 = solid.z[0], z1 = solid.z[1];
-      if (x + GIRTH <= x0 || x - GIRTH >= x1 || z + GIRTH <= z0 || z - GIRTH >= z1) continue;
+      if (x + girth <= x0 || x - girth >= x1 || z + girth <= z0 || z - girth >= z1) continue;
       // Closest point on the solid's AABB prevents tunneling or wedging through razor-thin walls (Soreg, Paroches, curtains).
       const cx = x < x0 ? x0 : x > x1 ? x1 : x;
       const cz = z < z0 ? z0 : z > z1 ? z1 : z;
@@ -1572,11 +1665,11 @@ export class WalkGround {
       // Dual-ring probes catch curved drums, rotated oriented walls, and polygon boundaries cleanly.
       for (let i = 0; i < 8; i++) {
         const [dx, dz] = BODY_PROBE_DIRS[i]!;
-        const mx = x + dx * (GIRTH * 0.5);
-        const mz = z + dz * (GIRTH * 0.5);
+        const mx = x + dx * (girth * 0.5);
+        const mz = z + dz * (girth * 0.5);
         if (mx > x0 && mx < x1 && mz > z0 && mz < z1 && solid.top(mx, mz) > stepY) return true;
-        const ox = x + dx * GIRTH;
-        const oz = z + dz * GIRTH;
+        const ox = x + dx * girth;
+        const oz = z + dz * girth;
         if (ox > x0 && ox < x1 && oz > z0 && oz < z1 && solid.top(ox, oz) > stepY) return true;
       }
     }
@@ -1590,7 +1683,7 @@ export class WalkGround {
 
   /** The floor under a walker: the highest surface that he can step on from that height. */
   floor(x: number, z: number, feet: number): number {
-    let best = baseGround(x, z);
+    let best = this.baseFloor(x, z);
     // A few points, so that the hairline gap between the Kevesh and the altar is not a chasm.
     for (const [dx, dz] of FOOT_PROBES) {
       for (const solid of this.solids) {
@@ -1746,7 +1839,7 @@ export class WalkGround {
           }
           if (top > bestAny && !this.blocked(px, pz, top)) bestAny = top;
         };
-        consider(baseGround(px, pz));
+        consider(this.baseFloor(px, pz));
         for (let s = 0; s < this.solids.length; s++) {
           const solid = this.solids[s]!;
           if (solid.noFloor || px <= solid.x[0] || px >= solid.x[1] || pz <= solid.z[0] || pz >= solid.z[1]) continue;
@@ -1832,8 +1925,8 @@ const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
 /** While walking, the arrows move and turn. */
 const WALK_KEYS = new Set([...MOVE_KEYS, 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 /** Metres per second on foot, and with Shift. */
-const WALK_SPEED = 3.4;
-const RUN_SPEED = 9;
+const WALK_SPEED_METERS_PER_SEC = 3.4;
+const RUN_SPEED_METERS_PER_SEC = 9;
 /** Where a walk begins when the camera is far from the Mount: before the way in from the east. */
 const EAST_GATE: Readonly<Record<TempleEraId, Vec3>> = {
   mishkan: [-22, 0.04, 0],
@@ -1915,6 +2008,28 @@ export class CinematicFlythrough {
   private hasExplorePrevCam = false;
   private readonly exploreDir = new THREE.Vector3();
   private readonly explorePrevCam = new THREE.Vector3();
+  private readonly modelPoint = new THREE.Vector3();
+
+  private get amahMeters(): number { return this.ground.activeAmahMeters; }
+
+  /** Map a surveyed world point back into the original model's metre frame. */
+  private modelMeters(position: THREE.Vector3Like): THREE.Vector3Like {
+    if (this.amahMeters === BASE_AMAH_METERS) return position;
+    const scale = BASE_AMAH_METERS / this.amahMeters;
+    return this.modelPoint.set(this.ground.amosX(position.x) * AMAH, position.y * scale, position.z * scale);
+  }
+
+  private modelToWorld(point: THREE.Vector3): THREE.Vector3 {
+    if (this.amahMeters === BASE_AMAH_METERS) return point;
+    const scale = this.amahMeters / BASE_AMAH_METERS;
+    return point.set(this.ground.worldX(point.x / AMAH), point.y * scale, point.z * scale);
+  }
+
+  private tunnelInfo(worldX: number, worldZ: number): ReturnType<typeof huldahTunnelInfo> {
+    const unit = this.era === 'bayis_sheni' ? this.amahMeters : AMAH;
+    const x = this.era === 'bayis_sheni' ? this.ground.amosX(worldX) : worldX / AMAH;
+    return huldahTunnelInfo(x, worldZ / unit, this.era, this.existingPlatformOn);
+  }
 
   constructor(engine: TempleEngine, options: FlythroughOptions = {}) {
     this.engine = engine;
@@ -2023,16 +2138,14 @@ export class CinematicFlythrough {
   /** True while the camera is inside a subterranean Huldah Gate tunnel vault. */
   isCameraInTunnel(): boolean {
     const cam = this.engine.camera.position;
-    const xAmos = cam.x / AMAH;
-    const zAmos = cam.z / AMAH;
     const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
-    const info = huldahTunnelInfo(xAmos, zAmos, this.era, this.existingPlatformOn);
+    const info = this.tunnelInfo(cam.x, cam.z);
     return info !== null && (info.openShaft || cam.y < esplanadeY);
   }
   /** True while the walker's feet are inside a navigable Huldah Gate tunnel vault. */
   isWalkerInTunnel(): boolean {
     if (!this.isWalking) return false;
-    const info = huldahTunnelInfo(this.feet[0], this.feet[2], this.era, this.existingPlatformOn);
+    const info = this.tunnelInfo(this.ground.worldX(this.feet[0]), this.feet[2] * this.amahMeters);
     return info !== null && !info.openShaft;
   }
   /** Find a valid walkable floor coordinate `[x, y, z]` in amos near `(xAmos, zAmos)`. */
@@ -2041,13 +2154,15 @@ export class CinematicFlythrough {
   }
   /** Query the active walker's floor in world metres without moving the camera. */
   getFloorHeight(x: number, z: number, y: number): number | null {
-    const px = x / AMAH, pz = z / AMAH;
+    const px = this.ground.amosX(x), pz = z / this.amahMeters;
     if (Math.abs(px) > OUTER_WALK || Math.abs(pz) > OUTER_WALK) {
       return this.engine.terrain?.heightAt(x, z) ?? null;
     }
     // An aerial starting camera must not make rooftops into walkable floors.
-    const feet = this.ground.floor(px, pz, Math.min(y / AMAH, HIGHEST[this.era] - STEP));
-    return this.ground.blocked(px, pz, feet) ? null : feet * AMAH;
+    // A walker who has climbed the Mesibah stands on the Aliyah, above the usual limit.
+    const limit = this.isWalking && this.feet[1] > HIGHEST[this.era] ? UPPER_FLOOR[this.era] ?? HIGHEST[this.era] : HIGHEST[this.era];
+    const feet = this.ground.floor(px, pz, Math.min(y / this.amahMeters, limit - STEP));
+    return this.ground.blocked(px, pz, feet) ? null : feet * this.amahMeters;
   }
   /** Changes with every new view that was asked for, and when the viewer moves by key or pad. */
   get viewSerial(): number { return this.serial; }
@@ -2120,7 +2235,9 @@ export class CinematicFlythrough {
   flyToPoi(poiId: string): boolean {
     const view = poiView(poiId);
     if (!view || !POI_LIST.some((p) => p.id === poiId)) return false;
-    this.flyTo(view.position, view.target);
+    const position = this.modelToWorld(new THREE.Vector3(...view.position));
+    const target = this.modelToWorld(new THREE.Vector3(...view.target));
+    this.flyTo(position.toArray(), target.toArray());
     this.poiId = poiId;
     return true;
   }
@@ -2208,7 +2325,7 @@ export class CinematicFlythrough {
     this.useLighting(this.manualLighting ?? lightingAt(0, era));
     if (this.isWalking) {
       // Preserve the walker's current sanctuary room (Heichal, Devir, Ulam, Kiyor, Azarah) across eras!
-      const zone = classifyEraZone(prevEra, [prevFeet[0], prevFeet[1] + EYE, prevFeet[2]], prevLook);
+      const zone = classifyEraZone(prevEra, [prevFeet[0], prevFeet[1] + this.ground.eyeHeightAmos, prevFeet[2]], prevLook);
       const mapped = walkSpotForEraZone(era, zone);
       if (mapped) {
         this.placeWalker(mapped.pos[0], mapped.pos[1], mapped.look, { instant: true, perspective: this.perspective });
@@ -2262,10 +2379,13 @@ export class CinematicFlythrough {
     ) return;
     this.lastClampEra = this.era;
     this.lastClampPlatform = this.existingPlatformOn;
+    const xAmos = this.ground.amosX(cam.x);
+    const zAmos = cam.z / this.amahMeters;
+    const camYAmos = cam.y / this.amahMeters;
     if (this.era === 'mishkan' || this.era === 'shiloh') {
       const clearanceM = 0.75;
-      const solidTop = this.ground.cameraFloor(cam.x / AMAH, cam.z / AMAH, cam.y / AMAH, clearanceM / AMAH + 0.05);
-      const minY = Math.max(clearanceM, solidTop !== null ? solidTop * AMAH + clearanceM : clearanceM);
+      const solidTop = this.ground.cameraFloor(xAmos, zAmos, camYAmos, clearanceM / this.amahMeters + 0.05);
+      const minY = Math.max(clearanceM, solidTop !== null ? solidTop * this.amahMeters + clearanceM : clearanceM);
       if (cam.y < minY) {
         cam.y = minY;
         this.engine.camera.lookAt(tgt);
@@ -2275,23 +2395,24 @@ export class CinematicFlythrough {
       this.lastClampTarget.copy(tgt);
       return;
     }
-    const xAmos = cam.x / AMAH;
-    const zAmos = cam.z / AMAH;
-    const camYAmos = cam.y / AMAH;
+    const surveyX = this.era === 'bayis_sheni' ? xAmos : cam.x / AMAH;
+    const surveyZ = this.era === 'bayis_sheni' ? zAmos : cam.z / AMAH;
+    const surveyUnit = this.era === 'bayis_sheni' ? this.amahMeters : AMAH;
     let floorY = terrainHeightAt(cam.x, cam.z);
     let inTunnel = false;
     // Inside the 500×500 amah sacred square (240×240 m) the floor is at y = 0 (or higher on raised Azarah courts, Kevesh ramp & Mizbeach).
-    if (Math.abs(cam.x) <= 120.5 && Math.abs(cam.z) <= 120.5) {
+    const modelCam = this.modelMeters(cam);
+    if (Math.abs(modelCam.x) <= 120.5 && Math.abs(modelCam.z) <= 120.5) {
       floorY = Math.max(floorY, 0);
     } else if (
       (this.era === 'bayis_sheni' || (this.era === 'bayis_shlishi' && this.existingPlatformOn))
-      && pointInPolygon(xAmos, zAmos, HERODIAN_AMOS.perimeter)
+      && pointInPolygon(surveyX, surveyZ, HERODIAN_AMOS.perimeter)
     ) {
       const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
-      const tunnel = huldahTunnelInfo(xAmos, zAmos, this.era, this.existingPlatformOn);
+      const tunnel = this.tunnelInfo(cam.x, cam.z);
       if (tunnel && (tunnel.openShaft || cam.y < esplanadeY)) {
         // Inside the navigable Double or Triple Huldah tunnel (or open northern exit stairwell): follow tunnel steps!
-        floorY = Math.max(floorY, tunnel.floorAmos * AMAH);
+        floorY = Math.max(floorY, tunnel.floorAmos * surveyUnit);
         inTunnel = true;
       } else {
         // Outside tunnels or above the Herodian esplanade deck: stay above the esplanade.
@@ -2302,9 +2423,9 @@ export class CinematicFlythrough {
     }
     // Never let the orbit/explore camera dip inside raised courtyards, stairs, the Kevesh ramp, or the Mizbeach!
     const clearanceM = inTunnel ? 0.55 : 0.65;
-    const solidTop = this.ground.cameraFloor(xAmos, zAmos, camYAmos, clearanceM / AMAH + 0.05);
+    const solidTop = this.ground.cameraFloor(xAmos, zAmos, camYAmos, clearanceM / this.amahMeters + 0.05);
     if (solidTop !== null) {
-      floorY = Math.max(floorY, solidTop * AMAH);
+      floorY = Math.max(floorY, solidTop * this.amahMeters);
     }
     const minY = floorY + clearanceM;
     if (cam.y < minY) {
@@ -2317,6 +2438,37 @@ export class CinematicFlythrough {
     }
     this.lastClampCam.copy(cam);
     this.lastClampTarget.copy(tgt);
+  }
+
+  setAmahStandard(id: AmahStandardId): void {
+    this.setAmahMeters(AMAH_STANDARDS[id].meters);
+  }
+
+  setAmahMeters(amahMeters: number): void {
+    const previous = this.amahMeters;
+    if (previous === amahMeters) return;
+    const wasInTunnel = this.isWalkerInTunnel();
+    const [x, y, z] = this.feet;
+    const worldX = this.ground.worldX(x);
+    this.ground.setAmahMeters(amahMeters);
+    this.lastClampEra = null;
+    this.hasExplorePrevCam = false;
+    this.clearExploreWallClamp();
+    if (this.currentMode === 'cinematic') {
+      this.applyFilm();
+      return;
+    }
+    if (!this.isWalking) return;
+    // Today's platform is surveyed in metres and does not scale with the Temple root.
+    if (wasInTunnel && this.era === 'bayis_shlishi') {
+      this.feet = [this.ground.amosX(worldX), y * previous / amahMeters, z * previous / amahMeters];
+    }
+    if (!this.ground.holds(this.feet)) this.feet = this.ground.stand(this.feet[0], this.feet[2], this.feet[1]) ?? this.feet;
+    this.eyeHeight = this.feet[1] + this.ground.eyeHeightAmos;
+    this.flight = null;
+    this.walkView();
+    this.place(this.position, this.target);
+    this.serial++;
   }
 
   /** Walk on the ground that the scene shows. Options that are left out stay as they are. */
@@ -2400,17 +2552,17 @@ export class CinematicFlythrough {
     if (lookAtAmos) {
       const lx = lookAtAmos[0]!;
       const lz = lookAtAmos.length === 3 ? lookAtAmos[2]! : lookAtAmos[1]!;
-      const ly = lookAtAmos.length === 3 ? lookAtAmos[1]! : spot[1] + EYE;
+      const ly = lookAtAmos.length === 3 ? lookAtAmos[1]! : spot[1] + this.ground.eyeHeightAmos;
       const dx = lx - spot[0];
       const dz = lz - spot[2];
       const horiz = Math.hypot(dx, dz);
       if (horiz > 1e-3) {
-        forward.set(dx, (ly - (spot[1] + EYE)) * 0.45, dz).normalize();
+        forward.set(dx, (ly - (spot[1] + this.ground.eyeHeightAmos)) * 0.45, dz).normalize();
       }
     }
     this.isWalking = true;
     this.feet = spot;
-    this.eyeHeight = spot[1] + EYE;
+    this.eyeHeight = spot[1] + this.ground.eyeHeightAmos;
     this.yaw = Math.atan2(-forward.x, -forward.z);
     this.overheadYaw = this.yaw;
     this.overheadSpringDist = this.overheadDist;
@@ -2479,11 +2631,14 @@ export class CinematicFlythrough {
     if (!this.canWalk) return false;
     this.setMode('explore');
     const { x, y, z } = this.engine.camera.position;
-    const away = Math.max(Math.abs(x), Math.abs(z)) / AMAH > OUTER_WALK - 40;
-    const from: Vec3 = away ? EAST_GATE[this.era] : [x / AMAH, 0, z / AMAH];
+    const px = this.ground.amosX(x), pz = z / this.amahMeters;
+    const away = this.amahMeters === BASE_AMAH_METERS
+      ? Math.max(Math.abs(x), Math.abs(z)) / AMAH > OUTER_WALK - 40
+      : Math.max(Math.abs(px), Math.abs(pz)) > OUTER_WALK - 40;
+    const from: Vec3 = away ? EAST_GATE[this.era] : [px, 0, pz];
     const forward = this.engine.camera.getWorldDirection(new THREE.Vector3());
     if (away || Math.hypot(forward.x, forward.z) < 0.05) forward.set(-1, 0, 0);
-    this.walkTo(this.ground.stand(from[0], from[2], away ? undefined : y / AMAH) ?? EAST_GATE[this.era], forward);
+    this.walkTo(this.ground.stand(from[0], from[2], away ? undefined : y / this.amahMeters) ?? EAST_GATE[this.era], forward);
     return true;
   }
 
@@ -2499,12 +2654,12 @@ export class CinematicFlythrough {
       return;
     }
     // In the air, keep the height, but stay clear of the ground and come down to eye level for the rooms of the House.
-    const eye = new THREE.Vector3(xAmos * AMAH, 0, zAmos * AMAH);
+    const eye = new THREE.Vector3(this.ground.worldX(xAmos), 0, zAmos * this.amahMeters);
     const { floor, roof } = INTERIORS[this.era];
-    const indoors = interiorAmount({ ...eye, y: ((floor[1] + roof[1]) / 2) * AMAH }, this.era) > 0.5;
+    const indoors = interiorAmount({ x: xAmos * AMAH, y: ((floor[1] + roof[1]) / 2) * AMAH, z: zAmos * AMAH }, this.era) > 0.5;
     const ground = spot?.[1] ?? LEVELS.outer;
-    const level = indoors ? floor[1] + EYE : Math.max(ground + 5, camera.position.y / AMAH);
-    eye.y = level * AMAH;
+    const level = indoors ? floor[1] + this.ground.eyeHeightAmos : Math.max(ground + 5, camera.position.y / this.amahMeters);
+    eye.y = level * this.amahMeters;
     if (indoors) forward.setY(THREE.MathUtils.clamp(forward.y, -0.2, 0.2)).normalize();
     const target = eye.clone().addScaledVector(forward, THREE.MathUtils.clamp(camera.position.distanceTo(this.controls.target), 4, 60));
     this.startFlight(eye.toArray(), target.toArray());
@@ -2518,7 +2673,7 @@ export class CinematicFlythrough {
   private walkTo(feet: Vec3, forward: THREE.Vector3): void {
     this.isWalking = true;
     this.feet = feet;
-    this.eyeHeight = feet[1] + EYE;
+    this.eyeHeight = feet[1] + this.ground.eyeHeightAmos;
     this.yaw = Math.atan2(-forward.x, -forward.z);
     this.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)), -0.35, 0.35);
     this.walkView();
@@ -2527,17 +2682,17 @@ export class CinematicFlythrough {
 
   private walkView(dt = 0): void {
     const bob = !this.deterministic && this.perspective === 'first_person' && this.walkSpeed > 0.2
-      ? Math.sin(this.stridePhase * 2) * 0.032 * Math.min(1, this.walkSpeed / WALK_SPEED)
+      ? Math.sin(this.stridePhase * 2) * 0.032 * Math.min(1, this.walkSpeed / WALK_SPEED_METERS_PER_SEC)
       : 0;
     if (this.perspective === 'overhead') {
-      const wx = this.feet[0] * AMAH;
-      const wy = this.feet[1] * AMAH;
-      const wz = this.feet[2] * AMAH;
+      const wx = this.ground.worldX(this.feet[0]);
+      const wy = this.feet[1] * this.amahMeters;
+      const wz = this.feet[2] * this.amahMeters;
       this.target.set(wx, wy + 1.05, wz);
+      const surveyUnit = this.era === 'bayis_sheni' ? this.amahMeters : AMAH;
       const esplanadeAmos = this.era === 'bayis_sheni' ? 0 : EXISTING_ESPLANADE_Y;
-      const inTunnel = this.feet[1] < esplanadeAmos - 0.5
-        && huldahTunnelInfo(this.feet[0], this.feet[2], this.era, this.existingPlatformOn) !== null;
-      const indoors = inTunnel ? 1 : interiorAmount(this.target, this.era);
+      const inTunnel = wy / surveyUnit < esplanadeAmos - 0.5 && this.tunnelInfo(wx, wz) !== null;
+      const indoors = inTunnel ? 1 : interiorAmount(this.modelMeters(this.target), this.era);
       const desiredDist = THREE.MathUtils.lerp(this.overheadDist, Math.min(this.overheadDist, 5.2), indoors);
       const elev = THREE.MathUtils.lerp(this.overheadPitch, Math.min(this.overheadPitch, 0.36), indoors);
       const horiz = Math.cos(elev) * desiredDist;
@@ -2548,7 +2703,7 @@ export class CinematicFlythrough {
       // Spring-arm wall occlusion check: pull camera smoothly in front of any stone wall/gatehouse!
       const clearFrac = this.ground.rayClearFraction(
         this.feet[0], this.feet[1] + 2.8, this.feet[2],
-        goalX / AMAH, goalY / AMAH, goalZ / AMAH,
+        this.ground.amosX(goalX), goalY / this.amahMeters, goalZ / this.amahMeters,
       );
       const safeDist = clearFrac < 1 ? Math.max(0, desiredDist * clearFrac) : Math.max(2.3, desiredDist);
       this.overheadSpringDist = dt > 0 && !this.deterministic && safeDist > this.overheadSpringDist
@@ -2556,19 +2711,19 @@ export class CinematicFlythrough {
         : safeDist;
       const sHoriz = Math.cos(elev) * this.overheadSpringDist;
       const sVert = Math.sin(elev) * this.overheadSpringDist;
-      const anchorY = THREE.MathUtils.lerp(wy + EYE * AMAH, wy + 1.15, THREE.MathUtils.clamp(this.overheadSpringDist, 0, 1));
+      const anchorY = THREE.MathUtils.lerp(wy + this.ground.eyeHeightAmos * this.amahMeters, wy + 1.15, THREE.MathUtils.clamp(this.overheadSpringDist, 0, 1));
       this.position.set(
         wx + Math.sin(this.overheadYaw) * sHoriz,
         anchorY + sVert,
         wz + Math.cos(this.overheadYaw) * sHoriz,
       );
       const groundHere = terrainHeightAt(this.position.x, this.position.z);
-      const solidHere = this.ground.cameraFloor(this.position.x / AMAH, this.position.z / AMAH, this.position.y / AMAH, 0.65 / AMAH + 0.05);
-      const minOverY = Math.max(groundHere + 1.0, solidHere !== null ? solidHere * AMAH + 0.65 : -Infinity);
+      const solidHere = this.ground.cameraFloor(this.ground.amosX(this.position.x), this.position.z / this.amahMeters, this.position.y / this.amahMeters, 0.65 / this.amahMeters + 0.05);
+      const minOverY = Math.max(groundHere + 1.0, solidHere !== null ? solidHere * this.amahMeters + 0.65 : -Infinity);
       if (this.position.y < minOverY) this.position.y = minOverY;
       return;
     }
-    this.position.set(this.feet[0], this.eyeHeight, this.feet[2]).multiplyScalar(AMAH);
+    this.position.set(this.ground.worldX(this.feet[0]), this.eyeHeight * this.amahMeters, this.feet[2] * this.amahMeters);
     this.position.y += bob;
     this.target.set(0, 0, -3).applyEuler(this.rotation.set(this.pitch, this.yaw, 0, 'YXZ')).add(this.position);
   }
@@ -2591,8 +2746,13 @@ export class CinematicFlythrough {
       return;
     }
     const distance = camera.position.distanceTo(toPosition);
-    const [from, to] = [interiorAmount(camera.position, this.era), interiorAmount(toPosition, this.era)];
-    const sameRoom = from > 0.98 && to > 0.98 && distance < ROOM_FLIGHT && !PARTITION_X[this.era].some((x) => (camera.position.x - x) * (toPosition.x - x) < 0);
+    const fromModel = this.modelMeters(camera.position);
+    const fromX = fromModel.x;
+    const from = interiorAmount(fromModel, this.era);
+    const toModel = this.modelMeters(toPosition);
+    const to = interiorAmount(toModel, this.era);
+    const sameRoom = from > 0.98 && to > 0.98 && distance < ROOM_FLIGHT
+      && !PARTITION_X[this.era].some((x) => (fromX - x) * (toModel.x - x) < 0);
     this.controls.enabled = false;
     this.flight = {
       fromPosition: camera.position.clone(),
@@ -2775,8 +2935,8 @@ export class CinematicFlythrough {
   private applyFilm(): void {
     const pose = samplePose(this.pose, this.currentTime, true, this.era);
     const camera = this.engine.camera;
-    camera.position.set(...pose.position);
-    camera.lookAt(...pose.target);
+    this.modelToWorld(camera.position.set(...pose.position));
+    camera.lookAt(this.modelToWorld(this.target.set(...pose.target)));
     this.setFov(pose.fov);
     const dusk = this.manualLighting || this.era !== 'bayis_shlishi' ? 0 : duskAt(this.currentTime);
     if (dusk > 0 && dusk < 1) this.useDusk(dusk);
@@ -2793,7 +2953,7 @@ export class CinematicFlythrough {
   private roomFov(position = this.engine.camera.position): number {
     // On foot the lens is wide in first-person, and slightly tighter in overhead follow view.
     if (this.isWalking) return this.perspective === 'overhead' ? 48 : 60;
-    return THREE.MathUtils.lerp(46, 56, interiorAmount(position, this.era));
+    return THREE.MathUtils.lerp(46, 56, interiorAmount(this.modelMeters(position), this.era));
   }
 
   private setFov(fov: number): void {
@@ -2827,7 +2987,7 @@ export class CinematicFlythrough {
   }
 
   private applySurroundings(exposureFactor: number): void {
-    const interior = interiorAmount(this.engine.camera.position, this.era);
+    const interior = interiorAmount(this.modelMeters(this.engine.camera.position), this.era);
     // `setInterior` rewrites the exposure, so the dip is applied after it.
     this.engine.setInterior(interior);
     // The grade. White marble clips in daylight, and the lamps and gold of the
@@ -2843,7 +3003,7 @@ export class CinematicFlythrough {
     if (focus !== this.shadowFocused) {
       this.shadowFocused = focus;
       const [centre, reach] = INDOOR_SHADOW[this.era];
-      if (focus) this.engine.focusShadow(this.position.fromArray(centre).multiplyScalar(AMAH), reach * AMAH);
+      if (focus) this.engine.focusShadow(this.position.set(this.ground.worldX(centre[0]), centre[1] * this.amahMeters, centre[2] * this.amahMeters), reach * this.amahMeters);
       else this.engine.focusShadow();
     }
   }
@@ -2950,14 +3110,14 @@ export class CinematicFlythrough {
         this.yaw += diff * Math.min(1, dt * 6.5);
         // Slightly brisk stride during auto-walk so crossing the 500-amah Mount feels lively and smooth.
         const autoSpeed = distGoal > 35 ? 11.5 : 6.4;
-        const way = Math.min(distGoal, (autoSpeed * dt) / AMAH);
+        const way = Math.min(distGoal, (autoSpeed * dt) / this.ground.activeAmahMeters);
         const steps = Math.max(1, Math.ceil(way / 0.25));
         const ux = (dxGoal / distGoal) * (way / steps);
         const uz = (dzGoal / distGoal) * (way / steps);
         const beforeX = this.feet[0];
         const beforeZ = this.feet[2];
         for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, ux, uz);
-        movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * AMAH;
+        movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * this.ground.activeAmahMeters;
         const progress = Math.hypot(this.feet[0] - aw.lastX, this.feet[2] - aw.lastZ);
         if (progress < 0.08) {
           aw.stuckTimer += dt;
@@ -2967,7 +3127,7 @@ export class CinematicFlythrough {
             const nextSpot = this.ground.stand(this.feet[0] + (dxGoal / distGoal) * leap, this.feet[2] + (dzGoal / distGoal) * leap);
             if (nextSpot) {
               this.feet = nextSpot;
-              movedDist = leap * AMAH;
+              movedDist = leap * this.ground.activeAmahMeters;
             }
             aw.stuckTimer = 0;
           }
@@ -2995,7 +3155,7 @@ export class CinematicFlythrough {
           const diff = THREE.MathUtils.euclideanModulo(moveYaw - this.yaw + Math.PI, Math.PI * 2) - Math.PI;
           this.yaw += diff * Math.min(1, dt * 10);
         }
-        const way = ((this.hurried ? RUN_SPEED : WALK_SPEED) * manualEffort * dt) / AMAH;
+        const way = ((this.hurried ? RUN_SPEED_METERS_PER_SEC : WALK_SPEED_METERS_PER_SEC) * manualEffort * dt) / this.ground.activeAmahMeters;
         // Small steps, so that a slow frame cannot carry him through a wall.
         const steps = Math.max(1, Math.ceil(way / 0.25));
         const dx = (-Math.sin(moveYaw) * way) / steps;
@@ -3003,7 +3163,7 @@ export class CinematicFlythrough {
         const beforeX = this.feet[0];
         const beforeZ = this.feet[2];
         for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, dx, dz);
-        movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * AMAH;
+        movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * this.ground.activeAmahMeters;
       }
     }
 
@@ -3012,7 +3172,7 @@ export class CinematicFlythrough {
     if (this.walkSpeed > 0.15) {
       this.stridePhase += this.walkSpeed * dt * 1.85;
     }
-    this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, this.feet[1] + EYE, 12, dt);
+    this.eyeHeight = THREE.MathUtils.damp(this.eyeHeight, this.feet[1] + this.ground.eyeHeightAmos, 12, dt);
     this.walkView(dt);
     this.place(this.position, this.target);
   }
@@ -3032,8 +3192,8 @@ export class CinematicFlythrough {
 
   private pullTargetInsideWalls(cam: THREE.Vector3, tgt: THREE.Vector3): void {
     const tgtFrac = this.ground.rayWallClearFraction(
-      cam.x / AMAH, cam.y / AMAH, cam.z / AMAH,
-      tgt.x / AMAH, tgt.y / AMAH, tgt.z / AMAH,
+      this.ground.amosX(cam.x), cam.y / this.amahMeters, cam.z / this.amahMeters,
+      this.ground.amosX(tgt.x), tgt.y / this.amahMeters, tgt.z / this.amahMeters,
       0.45,
     );
     if (tgtFrac < 1) {
@@ -3053,10 +3213,10 @@ export class CinematicFlythrough {
     }
     const cam = this.engine.camera.position;
     const tgt = this.controls.target;
-    if (interiorAmount(tgt, this.era) > 0.5 && inSanctuaryOuter(cam, this.era)) {
+    if (interiorAmount(this.modelMeters(tgt), this.era) > 0.5 && inSanctuaryOuter(this.modelMeters(cam), this.era)) {
       const clearFrac = this.ground.rayWallClearFraction(
-        tgt.x / AMAH, tgt.y / AMAH, tgt.z / AMAH,
-        cam.x / AMAH, cam.y / AMAH, cam.z / AMAH,
+        this.ground.amosX(tgt.x), tgt.y / this.amahMeters, tgt.z / this.amahMeters,
+        this.ground.amosX(cam.x), cam.y / this.amahMeters, cam.z / this.amahMeters,
         0.75,
       );
       if (clearFrac < 1) {
@@ -3072,16 +3232,16 @@ export class CinematicFlythrough {
         }
       }
     } else if (
-      interiorAmount(prevCam, this.era) > 0.5
-      && !this.ground.hitsTallWall(prevCam.x / AMAH, prevCam.y / AMAH, prevCam.z / AMAH, 0.75)
-      && inSanctuaryOuter(cam, this.era)
+      interiorAmount(this.modelMeters(prevCam), this.era) > 0.5
+      && !this.ground.hitsTallWall(this.ground.amosX(prevCam.x), prevCam.y / this.amahMeters, prevCam.z / this.amahMeters, 0.75)
+      && inSanctuaryOuter(this.modelMeters(cam), this.era)
     ) {
       const segFrac = this.ground.rayWallClearFraction(
-        prevCam.x / AMAH, prevCam.y / AMAH, prevCam.z / AMAH,
-        cam.x / AMAH, cam.y / AMAH, cam.z / AMAH,
+        this.ground.amosX(prevCam.x), prevCam.y / this.amahMeters, prevCam.z / this.amahMeters,
+        this.ground.amosX(cam.x), cam.y / this.amahMeters, cam.z / this.amahMeters,
         0.75,
       );
-      if (segFrac < 1 || this.ground.hitsTallWall(cam.x / AMAH, cam.y / AMAH, cam.z / AMAH, 0.75)) {
+      if (segFrac < 1 || this.ground.hitsTallWall(this.ground.amosX(cam.x), cam.y / this.amahMeters, cam.z / this.amahMeters, 0.75)) {
         const unclampedDist = cam.distanceTo(tgt);
         cam.lerpVectors(prevCam, cam, segFrac < 1 ? segFrac : 0);
         this.pullTargetInsideWalls(cam, tgt);
@@ -3108,16 +3268,16 @@ export class CinematicFlythrough {
     const right = this.target.crossVectors(forward, UP);
     const move = forward.multiplyScalar(ahead).addScaledVector(right, side).addScaledVector(UP, rise).clampLength(0, 1);
     const distance = camera.position.distanceTo(this.controls.target);
-    const inside = interiorAmount(camera.position, this.era) > 0.5;
+    const inside = interiorAmount(this.modelMeters(camera.position), this.era) > 0.5;
     const base = inside ? 4 : THREE.MathUtils.clamp(distance * 0.9, 5, 60);
     move.multiplyScalar(base * (this.hurried ? 3 : 1) * dt);
     if (inside && !this.cutawayOn) {
-      const cx = camera.position.x / AMAH;
-      const cy = camera.position.y / AMAH;
-      const cz = camera.position.z / AMAH;
+      const cx = this.ground.amosX(camera.position.x);
+      const cy = camera.position.y / this.amahMeters;
+      const cz = camera.position.z / this.amahMeters;
       if (!this.ground.hitsTallWall(cx, cy, cz, 0.75)) {
-        const dx = move.x / AMAH;
-        const dz = move.z / AMAH;
+        const dx = move.x / this.amahMeters;
+        const dz = move.z / this.amahMeters;
         if (this.ground.hitsTallWall(cx + dx, cy, cz + dz, 0.75)) {
           if (!this.ground.hitsTallWall(cx + dx, cy, cz, 0.75)) move.z = 0;
           else if (!this.ground.hitsTallWall(cx, cy, cz + dz, 0.75)) move.x = 0;
@@ -3127,7 +3287,7 @@ export class CinematicFlythrough {
     }
     camera.position.add(move);
     this.controls.target.add(move);
-    if (interiorAmount(camera.position, this.era) > 0.5 && !this.cutawayOn) {
+    if (interiorAmount(this.modelMeters(camera.position), this.era) > 0.5 && !this.cutawayOn) {
       this.pullTargetInsideWalls(camera.position, this.controls.target);
     }
   }

@@ -22,6 +22,33 @@ namespace ThirdBeisHaMikdash.EnginePack
         public const string DefaultReleaseTag = "v1.1.0";
         public const string DefaultRepository = "shliachtx/third-beis-hamikdash-3d";
 
+        /// <summary>The pack that every release has. As a variant it also means "the best pack for this device".</summary>
+        public const string StandardVariant = "meshopt";
+        /// <summary>Textures up to 1024 px, for phones, tablets and standalone headsets.</summary>
+        public const string QuestVrProfile = "quest-vr";
+        /// <summary>Textures up to 2048 px, for desktop computers and the headsets they drive.</summary>
+        public const string DesktopHdProfile = "desktop-hd";
+
+        /// <summary>
+        /// The user's own choice of profile, or null to choose by device. Set it to
+        /// <see cref="StandardVariant"/> to download the standard pack and nothing else.
+        /// </summary>
+        public static string ProfileOverride { get; set; }
+
+        /// <summary>The profile that DownloadAndExtractAsync tries first when it is asked for the standard variant.</summary>
+        public static string RecommendedProfile
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(ProfileOverride)) return ProfileOverride;
+#if UNITY_ANDROID || UNITY_IOS
+                return QuestVrProfile; // also in the editor, where the pack is for the app being built
+#else
+                return Application.isMobilePlatform ? QuestVrProfile : DesktopHdProfile;
+#endif
+            }
+        }
+
         private const long MaxDownloadBytes = 512L * 1024 * 1024;
         private const long MaxFileBytes = 256L * 1024 * 1024;
         private const long MaxTotalBytes = 1024L * 1024 * 1024;
@@ -31,17 +58,19 @@ namespace ThirdBeisHaMikdash.EnginePack
         public static string DefaultCacheDirectory =>
             Path.Combine(Application.persistentDataPath, "engine-pack");
 
-        public static string GetReleaseZipUrl(string releaseTag = DefaultReleaseTag, string variant = "meshopt")
+        public static string GetReleaseZipUrl(string releaseTag = DefaultReleaseTag, string variant = StandardVariant)
         {
             foreach (string segment in new[] { releaseTag, variant })
             {
                 if (segment == "." || segment == ".." || !Regex.IsMatch(segment ?? "", @"\A[A-Za-z0-9._-]+\z"))
                     throw new ArgumentException("Invalid Engine Pack release tag or variant.");
             }
+            // Releases publish the quest-vr pack under the older name, so that installed apps still find it.
+            if (variant == QuestVrProfile) variant = StandardVariant;
             return $"https://github.com/{DefaultRepository}/releases/download/{releaseTag}/third-beis-hamikdash-engine-pack-{releaseTag}-{variant}.zip";
         }
 
-        public static string GetReleaseChecksumUrl(string releaseTag = DefaultReleaseTag, string variant = "meshopt")
+        public static string GetReleaseChecksumUrl(string releaseTag = DefaultReleaseTag, string variant = StandardVariant)
         {
             return GetReleaseZipUrl(releaseTag, variant) + ".sha256";
         }
@@ -193,6 +222,16 @@ namespace ThirdBeisHaMikdash.EnginePack
                 }
                 if (!ValidModels(manifest.models.eras, "models/eras/") ||
                     !ValidModels(manifest.models.keilim, "models/keilim/")) return false;
+
+                // Modular packs list more files. JsonUtility may give an empty entry for one that is missing.
+                if (manifest.modular && (string.IsNullOrEmpty(data.assemblies?.path) || string.IsNullOrEmpty(data.colliders?.path)))
+                    return false;
+                foreach (var item in new[] { data.assemblies, data.colliders })
+                {
+                    if (!string.IsNullOrEmpty(item?.path) && !ValidFile(item.path, "data/", item.bytes, item.sha256)) return false;
+                }
+                if (!ValidModels(manifest.models.shared ?? Array.Empty<ManifestModelEntry>(), "models/shared/") ||
+                    !ValidModels(manifest.models.shittos ?? Array.Empty<ManifestModelEntry>(), "models/shittos/")) return false;
                 if (check == PackCheck.Install)
                 {
                     if (string.IsNullOrEmpty(version)) return false;
@@ -214,11 +253,13 @@ namespace ThirdBeisHaMikdash.EnginePack
         /// Downloads the Engine Pack zip + mandatory .sha256 sidecar from GitHub Releases,
         /// verifies the SHA-256 digest, extracts safely into a staging directory, and swaps
         /// into <paramref name="destinationDirectory"/> with crash-recoverable backup handling.
+        /// For the standard variant this first looks for a pack of <see cref="RecommendedProfile"/>, and takes
+        /// the standard pack only if the release has none. Any other variant is downloaded as named.
         /// </summary>
         public static async Task<string> DownloadAndExtractAsync(
             string releaseTag = DefaultReleaseTag,
             string destinationDirectory = null,
-            string variant = "meshopt",
+            string variant = StandardVariant,
             Action<float, string> onProgress = null,
             CancellationToken cancellationToken = default)
         {
@@ -226,8 +267,9 @@ namespace ThirdBeisHaMikdash.EnginePack
                 string.IsNullOrEmpty(destinationDirectory) ? DefaultCacheDirectory : destinationDirectory)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-            string zipUrl = GetReleaseZipUrl(releaseTag, variant);
-            string shaUrl = GetReleaseChecksumUrl(releaseTag, variant);
+            string profile = variant == StandardVariant ? RecommendedProfile : variant;
+            GetReleaseZipUrl(releaseTag, variant); // reject bad names before touching the disk
+            GetReleaseZipUrl(releaseTag, profile);
 
             if (!IsManagedTarget(targetDir) || IsLink(targetDir))
                 throw new IOException("Refusing to install outside a managed engine-pack directory.");
@@ -246,7 +288,19 @@ namespace ThirdBeisHaMikdash.EnginePack
             try
             {
                 onProgress?.Invoke(0.02f, $"Fetching SHA-256 checksum ({releaseTag})...");
-                string expectedHash = await FetchRequiredSha256Async(shaUrl, cancellationToken);
+                string expectedHash;
+                try
+                {
+                    expectedHash = await FetchRequiredSha256Async(GetReleaseChecksumUrl(releaseTag, profile), cancellationToken);
+                    variant = profile;
+                }
+                catch (ReleaseAssetMissingException) when (profile != variant)
+                {
+                    // Releases up to v1.1.0 have no packs by profile. Any other failure, such as a lost
+                    // connection or a wrong digest, must not quietly lead to a different pack.
+                    expectedHash = await FetchRequiredSha256Async(GetReleaseChecksumUrl(releaseTag, variant), cancellationToken);
+                }
+                string zipUrl = GetReleaseZipUrl(releaseTag, variant);
 
                 onProgress?.Invoke(0.05f, $"Downloading Engine Pack ({releaseTag}-{variant})...");
                 using (var zip = new FileStream(tempZipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -324,6 +378,12 @@ namespace ThirdBeisHaMikdash.EnginePack
                 SafeDeleteFile(tempZipPath);
                 SafeDeleteDirectory(stagingDir);
             }
+        }
+
+        /// <summary>GitHub answered that the release has no file of this name.</summary>
+        private sealed class ReleaseAssetMissingException : IOException
+        {
+            public ReleaseAssetMissingException(string message) : base(message) { }
         }
 
         private static async Task<string> FetchRequiredSha256Async(string shaUrl, CancellationToken cancellationToken)
@@ -458,6 +518,8 @@ namespace ThirdBeisHaMikdash.EnginePack
                     await Task.Yield();
                 }
                 cancellationToken.ThrowIfCancellationRequested();
+                if (req.responseCode == 404)
+                    throw new ReleaseAssetMissingException($"Engine Pack download failed (404): {req.error}");
                 if (handler.Failure != null) throw handler.Failure;
                 if (req.responseCode >= 300 && req.responseCode < 400)
                 {
@@ -502,7 +564,9 @@ namespace ThirdBeisHaMikdash.EnginePack
                     entry.Length > MaxCompressionRatio * entry.CompressedLength)
                     throw new InvalidDataException("Unsafe pack entry size or compression ratio.");
 
-                if (name == "data/" || name == "models/" || name == "models/eras/" || name == "models/keilim/")
+                if (name == "data/" || name == "models/" || name == "models/eras/" || name == "models/keilim/" ||
+                    name == "models/shared/" || name == "models/shittos/" ||
+                    name == "models/assets/" || name == "models/assets/lite/" || name == "models/assets/hd/")
                 {
                     if (entry.Length != 0) throw new InvalidDataException("Nonempty pack directory entry.");
                     continue;

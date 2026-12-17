@@ -91,7 +91,7 @@ out/engine-pack/
 │   ├── herodianMount.json       # HERODIAN_AMOS, HERODIAN_WORLD_METERS, HERODIAN_WALLS_AMOS
 │   ├── eras.json                # TEMPLE_ERAS (6 eras) + ERA_LAYOUT
 │   ├── sources.json             # Unified bilingual catalog (122 entries, EN + 100% pure Hebrew)
-│   ├── shittos.json             # DEFAULT_SHITTAH, SHITTAH_CONTROLS (12), SHITTAH_PRESETS (8)
+│   ├── shittos.json             # DEFAULT_SHITTAH, SHITTAH_CONTROLS (18), SHITTAH_PRESETS (8)
 │   ├── sequences.json           # AVODAH_SEQUENCES (Yom Kippur & Tamid)
 │   ├── events.json              # FESTIVAL_EVENTS (14 festivals), FESTIVAL_SITES, practice labels
 │   ├── stories.json             # TANACH_STORIES (6 multi-scene stories)
@@ -113,7 +113,7 @@ By default, Stage 2 runs a lossless/near-lossless glTF-Transform pipeline (`@glt
 
 **Preservation & verification invariants (enforced on every export and by `scripts/validate-engine-pack.mjs`):**
 - Every `kli-part-*` node name and parent/child hierarchy in Keilim `.glb` files is preserved identically so Godot `KeilimStudioController.gd` and Unity `TemplePackLoader.cs` explode/cutaway controllers work unchanged.
-- `asset.copyright` (`Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.farbreng.org/LICENSE`) is preserved inside the compressed `.glb` JSON chunk.
+- `asset.copyright` (`Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.app/LICENSE`) is preserved inside the compressed `.glb` JSON chunk.
 - `manifest.json` records top-level `compression` (`"meshopt"` | `"none"`), `textures` (`"auto"` | `"webp"` | `"png"` | `"none"`), and per-model `{ id, path, rawBytes, bytes, compression, textures, sha256 }` so downstream tooling can track exact compression ratios and verify SHA-256 digests.
 - Pass `--no-meshopt` for Godot 4.3+ optimized GLBs (`compression: "none"`, `textures: "auto"`, zero required geometry/texture extensions), or `--no-compress` for raw untouched GLBs (`compression: "none"`, `textures: "none"`, `rawBytes === bytes`).
 
@@ -201,7 +201,7 @@ Target directory convention: `engines/godot/` (Desktop, Android/iOS Mobile, Meta
 
 ## Importing into Unity URP
 
-Target UPM package: `engines/unity/` (`org.farbreng.mikdash` — Desktop, Mobile, Meta Quest OpenXR, Apple VisionOS).
+Target UPM package: `engines/unity/` (`app.mikdash` — Desktop, Mobile, Meta Quest OpenXR, Apple VisionOS).
 
 1. **Install via Unity Package Manager (Git URL):**
    - In **Unity 6 (URP template)**, open **Window → Package Manager → + → Add package from git URL…** and enter:
@@ -262,6 +262,6 @@ The web runtime runs on Three.js `r187+`, which ships both `WebGLRenderer` and `
 All code, Torah data packs, and exported 3D models are licensed under the **GNU General Public License v3.0 (`GPL-3.0-or-later`)**:
 
 - Every exported `.glb` stamps `asset.copyright` directly in its glTF 2.0 JSON chunk:
-  `Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.farbreng.org/LICENSE`
+  `Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.app/LICENSE`
 - `scripts/export-engine-pack.mjs` copies the repository's root `LICENSE` file into `<out>/LICENSE` and embeds full SPDX license metadata in `manifest.json`.
 - Any downstream Godot or Unity application that distributes the exported `.glb` models, `data/*.json` files, or derived assets must retain `LICENSE` and comply with GNU GPL v3.0.

@@ -15,7 +15,7 @@ import { POI_HE, UI_STRINGS, areHebrewSourcesLoaded, getLocalizedSource } from '
 import type { Lang, LocalizedSourceEntry } from '../data/i18n';
 import { AVODAH_SEQUENCES, getEraKohenGadolSpotAmos, getSequenceForEra } from '../data/sequences';
 import type { SequenceId, SequenceStage } from '../data/sequences';
-import { SHITTAH_CONTROLS, SHITTAH_PRESETS } from '../data/shittos';
+import { SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoices } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { SOURCE_ADDENDA, SOURCE_CATEGORIES, SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
 import type { SourceCategory, SourceEntry, TorahCitation } from '../data/sources';
@@ -60,8 +60,22 @@ function certaintyOf(e: SourceEntry): CertaintyInfo {
 // What an earlier era shares with the others
 // ---------------------------------------------------------------------------
 
-/** These readings concern a vessel and a garment that every era has. The others are about the plan of Bayis Shlishi. */
-export const SHARED_READINGS: readonly (keyof ShittahOptions)[] = ['menorahBranches', 'meilBells'];
+const EVERY_ERA: readonly TempleEraId[] = TEMPLE_ERAS.map(({ id }) => id);
+/** Readings about what other eras have too: a vessel, a garment or the amah itself. The rest are about the plan of Bayis Shlishi. */
+const READING_ERAS: { readonly [K in keyof ShittahOptions]?: readonly TempleEraId[] } = {
+  menorahBranches: EVERY_ERA,
+  meilBells: EVERY_ERA,
+  amahStandard: EVERY_ERA,
+  // Eleven Menoros and eleven tables fill the Heichal of Bayis Rishon. Their rows leave no room to turn one of them.
+  vesselOrientation: EVERY_ERA.filter((era) => era !== 'bayis_rishon'),
+  // There was no Aron in the Second House.
+  seferTorahPosition: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_shlishi'],
+};
+const THIRD_ONLY: readonly TempleEraId[] = ['bayis_shlishi'];
+const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions] ?? THIRD_ONLY;
+
+/** Whether the model of that era changes with this reading. */
+export const readingShownIn = (key: string, era: TempleEraId): boolean => readingEras(key).includes(era);
 
 type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 
@@ -84,10 +98,27 @@ const hemView = (era: EarlierEra): EraCamera => {
   return { pos: [x - 1, y + 1.1, z + 2.4], target: [x, y + 0.95, z], fov: 37 };
 };
 
-/** Where to look at a shared reading in an earlier era. Null for a reading of Bayis Shlishi only. */
+/** The Menorah and the Shulchan together, from the middle of the room. */
+const VESSEL_PAIR_VIEWS: Readonly<Partial<Record<EarlierEra, EraCamera>>> = {
+  mishkan: { pos: [-100.4, 6.4, 0], target: [-108.4, 1.2, 0], fov: 60 },
+  shiloh: { pos: [-100.4, 6.4, 0], target: [-108.4, 1.2, 0], fov: 60 },
+  bayis_sheni_ezra: { pos: [-111.4, 28.6, 0], target: [-99, 22.8, 0], fov: 66 },
+  bayis_sheni: { pos: [-111.4, 28.6, 0], target: [-99, 22.8, 0], fov: 66 },
+};
+/** Beside the long face of the Aron that looks to the Paroches, with the floor under the Aron at this height. */
+const aronFaceView = (floor: number): EraCamera => ({ pos: [-119.9, floor + 2.6, 1.7], target: [-123.1, floor + 0.85, 0], fov: 46 });
+
+/** Where to look at a reading in an earlier era. Null where that era does not show it. */
 export function sharedReadingView(key: string, era: TempleEraId): EraCamera | null {
-  if (era === 'bayis_shlishi') return null;
-  return key === 'menorahBranches' ? LAMP_VIEWS[era] : key === 'meilBells' ? hemView(era) : null;
+  if (era === 'bayis_shlishi' || !readingShownIn(key, era)) return null;
+  switch (key) {
+    case 'menorahBranches': return LAMP_VIEWS[era];
+    case 'meilBells': return hemView(era);
+    case 'amahStandard': return TEMPLE_ERA_MAP[era].overviewCameraAmos;
+    case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
+    case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
+    default: return null;
+  }
 }
 
 /** One camera for each group of sources. */
@@ -271,6 +302,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   eraMishkan: ['Mishkan', 'המשכן'], eraShiloh: ['Shiloh', 'שילה'], eraRishon: ['Bayis Rishon', 'בית ראשון'],
   eraOleiBavel: ['Olei Bavel', 'עולי בבל'], eraSheni: ['Bayis Sheni', 'בית שני'], eraShlishi: ['Bayis Shlishi', 'בית שלישי'],
   inThirdOnly: ['Shown in Bayis Shlishi', 'מוצג בבית השלישי'],
+  inTheseEras: ['Shown in: {0}', 'מוצג ב: {0}'],
   reportDetail: ['Report an issue or suggestion for this detail', 'דיווח על טעות או הצעה לפרט זה'],
   todayQuickHint: ['Overlay today’s Temple Mount retaining walls & landmarks over the Sanctuary', 'הצגת שכבת הר הבית כיום, הכותל והמצודה מעל המקדש'],
   audioMixerLabel: ['Audio levels', 'עוצמות שמע'],
@@ -648,6 +680,14 @@ export const tourRows = (
 // Shittos
 // ---------------------------------------------------------------------------
 
+/** In which eras the model changes with a reading. */
+function shownWhere(lang: Lang, key: keyof ShittahOptions): string {
+  const eras = readingEras(key);
+  if (eras.length === TEMPLE_ERAS.length) return t(lang, 'inEveryEra');
+  if (eras.length === 1) return t(lang, 'inThirdOnly');
+  return t(lang, 'inTheseEras', eras.map((era) => TEMPLE_ERA_MAP[era][lang].name).join(' · '));
+}
+
 /** The choice itself is marked by hud.ts, with aria-pressed. */
 export const shittosPanel = (lang: Lang): string => `
   <header class="panel-head">
@@ -668,20 +708,21 @@ export const shittosPanel = (lang: Lang): string => `
   </div>
   ${SHITTAH_CONTROLS.map((control) => {
     const text = control[lang];
+    const choices = shittahChoices(control, lang);
     return `
   <section class="dispute" role="group" aria-label="${escapeHtml(text.title)}">
     <div class="src-section-head">
       <h5>${say(lang, text.title)}</h5>
       <button type="button" class="hud-button hud-button-gold" data-shittah-view="${control.key}">${t(lang, 'viewIn3d')}</button>
     </div>
-    <div class="choice-pair">${[text.optionA, text.optionB].map((option, i) => `
+    <div class="${choices.length > 2 ? 'choice-list' : 'choice-pair'}">${choices.map((option, i) => `
       <button type="button" class="choice" data-shittah="${control.key}" data-option="${i}" aria-pressed="false">
         <strong>${say(lang, option.label)}</strong>
         <span>${say(lang, option.description)}</span>
         <cite>${say(lang, option.citation)}</cite>
       </button>`).join('')}
     </div>
-    <p class="src-count">${t(lang, SHARED_READINGS.includes(control.key) ? 'inEveryEra' : 'inThirdOnly')}</p>
+    <p class="src-count">${shownWhere(lang, control.key)}</p>
   </section>`;
   }).join('')}`;
 

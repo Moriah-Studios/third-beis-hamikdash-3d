@@ -6,7 +6,7 @@
  * `scripts/export-engine-pack.mjs`:
  *   - GNU GPL v3.0 LICENSE presence
  *   - manifest.json schema, SHA-256 digests, byte counts, and compression metadata
- *   - All 10 engine-agnostic data/*.json files
+ *   - Core JSON domains and modular assembly, collider and anchor contracts
  *   - Binary glTF 2.0 (.glb) headers, chunk/buffer bounds, actual geometry,
  *     asset.copyright, EXT_meshopt_compression usage, and unique reachable
  *     `kli-part-*` node hierarchies
@@ -24,6 +24,8 @@ import { parseArgs } from 'node:util';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const EXPECTED_COPYRIGHT =
+  'Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.app/LICENSE';
+const LEGACY_COPYRIGHT =
   'Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.farbreng.org/LICENSE';
 
 const REQUIRED_DATA_DOMAINS = [
@@ -68,6 +70,9 @@ function printHelp() {
 
 Options:
   --dir=<dir>                       Pack directory to validate (default: out/engine-pack)
+  --expect-profile=<name>           Assert the requested profile
+  --expect-modular=<true|false>     Assert the requested pack layout
+  --expect-max-texture-size=<n>     Assert the effective texture limit
   --expect-compression=<mode>       Assert manifest & model geometry compression ("meshopt" or "none")
   --expect-textures=<mode>          Assert manifest & model texture mode ("auto", "webp", "png", or "none")
   --expect-mode=<mode>              Assert manifest mode ("full" or "data-only")
@@ -101,6 +106,9 @@ function parseCliArgs(argv) {
     allowPositionals: true,
     options: {
       dir: { type: 'string' },
+      'expect-profile': { type: 'string' },
+      'expect-modular': { type: 'string' },
+      'expect-max-texture-size': { type: 'string' },
       'expect-compression': { type: 'string' },
       'expect-textures': { type: 'string' },
       'expect-mode': { type: 'string' },
@@ -146,7 +154,8 @@ function parseCliArgs(argv) {
     }
   }
 
-  return { packDir, expectCompression, expectTextures, expectMode, expectEras, expectKeilim, minSavingsPct };
+  return { packDir, expectProfile: values['expect-profile'], expectModular: values['expect-modular'],
+    expectSize: values['expect-max-texture-size'], expectCompression, expectTextures, expectMode, expectEras, expectKeilim, minSavingsPct };
 }
 
 function sha256Buffer(buf) {
@@ -361,7 +370,103 @@ function validateKeilimPartNodes(json, expectedNodes, label, check) {
   return reachableKliNames.size;
 }
 
+const VARIANTS = [
+  'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel', 'ezras_nashim_third',
+  'yesod_all_round', 'ritzpah_on_columns', 'paroches_offset', 'devir_40', 'open_yard',
+  'har_habayis_kanim_500', 'soreg_chel', 'soreg_chel_nashim', 'soreg_chel_rear',
+];
+
+function validateLayer(json, kind, id, check) {
+  const names = new Set();
+  const seen = new Set();
+  const pending = [...(json.scenes?.[json.scene ?? 0]?.nodes ?? [])];
+  const label = kind + ':' + id;
+  while (pending.length) {
+    const index = pending.pop();
+    if (seen.has(index)) continue;
+    seen.add(index);
+    const node = json.nodes?.[index];
+    if (!node) {
+      check(false, label + ': missing GLB node ' + index);
+      continue;
+    }
+    if (node.name) names.add(node.name);
+    if (node.name?.startsWith('vfx-')) {
+      check(node.mesh === undefined && !node.children?.length, label + ': expected empty anchor ' + node.name);
+      for (const [field, length] of [['matrix', 16], ['translation', 3], ['rotation', 4], ['scale', 3]]) {
+        if (node[field] !== undefined) check(node[field].length === length && node[field].every(Number.isFinite),
+          label + ': invalid anchor transform ' + node.name);
+      }
+    }
+    pending.push(...(node.children ?? []));
+  }
+  const requireNode = (name) => check(names.has(name), label + ': missing reachable node ' + name);
+  if (kind === 'shared') {
+    requireNode('jerusalem-terrain');
+    requireNode('jerusalem-city');
+  } else {
+    check(!names.has('jerusalem-terrain') && !names.has('jerusalem-city'), label + ': contains shared terrain/city');
+  }
+  if (kind === 'era') requireNode('vfx-altar-fire');
+  if (id === 'bayis_shlishi') requireNode('vfx-water-source');
+  if (kind === 'era' || id === 'incense_altar_yechezkel') requireNode('vfx-ketores');
+  if (kind === 'era' || id === 'menorah_curved') {
+    const count = id === 'bayis_rishon' ? 77 : 7;
+    for (let i = 0; i < count; i++) requireNode('vfx-menorah-lamp-' + i);
+  }
+  return names;
+}
+
+function validateAssembly(assembly, colliders, eraNodes, dataOnly, check) {
+  check(assembly?.baseAmahMeters === 0.48, 'Invalid baseAmahMeters');
+  check(JSON.stringify(assembly?.scalePivotMeters) === '[-59.52,0,0]', 'Invalid scalePivotMeters');
+  for (const [id, meters] of [['rav_chaim_naeh', 0.48], ['chazon_ish', 0.576]]) {
+    const value = assembly?.amahStandards?.[id];
+    const he = value?.label?.he;
+    check(value?.meters === meters && typeof he === 'string' && /[א-ת]/.test(he) && !/[a-z]/i.test(he),
+      'Invalid amahStandards.' + id);
+  }
+  const validSolid = (s) => s && [s.x0, s.x1, s.z0, s.z1, s.y0, s.y1].every(Number.isFinite)
+    && s.x0 < s.x1 && s.z0 < s.z1 && s.y0 < s.y1 && (s.shape !== 'heightfield' || s.rows?.length === s.nz);
+  for (const era of ALL_ERAS) {
+    const entry = colliders?.eras?.[era];
+    check(entry?.base?.length > 0 && entry.base.every(validSolid), era + ': invalid base colliders');
+    check(entry?.deltas && typeof entry.deltas === 'object', era + ': missing collider deltas');
+    for (const [id, delta] of Object.entries(entry?.deltas ?? {})) {
+      check(Array.isArray(delta?.remove) && delta.remove.every((i) => Number.isInteger(i) && i >= 0 && i < entry.base.length)
+        && Array.isArray(delta.add) && delta.add.every(validSolid), era + ': invalid collider delta ' + id);
+    }
+  }
+  check(Array.isArray(assembly?.rules), 'Missing assemblies.rules');
+  const mounted = new Set();
+  for (const rule of assembly?.rules ?? []) {
+    const era = rule.when?.eraId;
+    const names = eraNodes.get(era);
+    check(ALL_ERAS.includes(era) && (dataOnly || names), 'Rule references unavailable era ' + era);
+    check(Array.isArray(rule.hideNodes) && Array.isArray(rule.mountGlbs) && Array.isArray(rule.nodeTransformsAmos),
+      era + ': malformed assembly rule');
+    check(Object.hasOwn(colliders?.eras?.[era]?.deltas ?? {}, rule.colliderDelta), era + ': missing colliderDelta ' + rule.colliderDelta);
+    for (const name of rule.hideNodes ?? []) {
+      check(typeof name === 'string' && name && (dataOnly || names?.has(name)), era + ': missing hideNodes target ' + name);
+    }
+    for (const move of rule.nodeTransformsAmos ?? []) {
+      check(typeof move.node === 'string' && (dataOnly || names?.has(move.node)), era + ': missing transform target ' + move.node);
+      if (move.position) check(move.position.length === 3 && move.position.every(Number.isFinite), era + ': invalid move ' + move.node);
+      if (move.rotationYDeltaRadians !== undefined) check(Number.isFinite(move.rotationYDeltaRadians), era + ': invalid turn ' + move.node);
+    }
+    for (const glb of rule.mountGlbs ?? []) {
+      check(VARIANTS.some((id) => glb === 'models/shittos/' + id + '.glb'), era + ': unknown mountGlbs path ' + glb);
+      mounted.add(glb);
+    }
+  }
+  if (dataOnly || eraNodes.has('bayis_shlishi')) {
+    for (const id of VARIANTS) check(mounted.has('models/shittos/' + id + '.glb'), 'No assembly rule for ' + id);
+  }
+}
+
 const PACK_PATHS = {
+  shared: /^models\/shared\/terrain_jerusalem\.glb$/,
+  shittos: /^models\/shittos\/[a-z0-9_]+\.glb$/,
   root: /^(?:manifest\.json|LICENSE)$/,
   data: /^data\/[A-Za-z0-9_-]+\.json$/,
   era: /^models\/eras\/[A-Za-z0-9_-]+\.glb$/,
@@ -439,6 +544,16 @@ async function main() {
   check(manifest.license?.spdx === 'GPL-3.0-or-later', `manifest.license.spdx mismatch: ${manifest.license?.spdx}`);
   check(manifest.coordinateSystem?.amahMeters === 0.48, `manifest.coordinateSystem.amahMeters !== 0.48`);
 
+  const modular = manifest.modular === true;
+  // Packs predating profiles have none of these fields.
+  if (manifest.modular !== undefined || manifest.profile !== undefined || manifest.maxTextureSize !== undefined) {
+    check(typeof manifest.modular === 'boolean', 'Invalid manifest.modular');
+    check(['web-lite', 'quest-vr', 'desktop-hd', 'godot'].includes(manifest.profile), 'Invalid manifest.profile');
+    check(Number.isSafeInteger(manifest.maxTextureSize) && manifest.maxTextureSize > 0, 'Invalid manifest.maxTextureSize');
+  }
+  if (opts.expectProfile !== undefined) check(manifest.profile === opts.expectProfile, 'Unexpected profile');
+  if (opts.expectModular !== undefined) check(String(manifest.modular) === opts.expectModular, 'Unexpected modular layout');
+  if (opts.expectSize !== undefined) check(manifest.maxTextureSize === Number(opts.expectSize), 'Unexpected maxTextureSize');
   if (opts.expectMode) {
     check(manifest.mode === opts.expectMode, `Expected manifest.mode="${opts.expectMode}", got "${manifest.mode}"`);
   }
@@ -455,15 +570,18 @@ async function main() {
     );
   }
 
-  // 3. Data files check (all 10 domains)
+  // 3. Core data plus modular assembly and collider records
   let keilimJsonData = null;
   let totalDataBytes = 0;
-  for (const domain of REQUIRED_DATA_DOMAINS) {
+  const domains = modular ? [...REQUIRED_DATA_DOMAINS, 'assemblies', 'colliders'] : REQUIRED_DATA_DOMAINS;
+  const data = {};
+  for (const domain of domains) {
     const entry = manifest.data?.[domain];
     if (!entry || typeof entry !== 'object') {
       errors.push(`manifest.data.${domain} missing`);
       continue;
     }
+    if (modular) check(entry.path === 'data/' + domain + '.json', domain + ': unexpected path');
     const filePath = packFile(root, 'data', entry.path);
     if (!filePath) {
       errors.push(`Missing data file for ${domain}: ${entry.path}`);
@@ -477,6 +595,7 @@ async function main() {
     try {
       const parsed = JSON.parse(buf.toString('utf8'));
       if (domain === 'keilim') keilimJsonData = parsed;
+      if (domain === 'assemblies' || domain === 'colliders') data[domain] = parsed;
     } catch (err) {
       errors.push(`${entry.path}: invalid JSON (${err instanceof Error ? err.message : err})`);
     }
@@ -500,12 +619,21 @@ async function main() {
   check(Array.isArray(manifest.models?.eras), 'manifest.models.eras must be an array');
   check(Array.isArray(manifest.models?.keilim), 'manifest.models.keilim must be an array');
 
+  const eraNodes = new Map();
+  const layers = [];
+  for (const [kind, ids] of [['shared', ['terrain_jerusalem']], ['shittos', VARIANTS]]) {
+    const entries = manifest.models?.[kind] ?? [];
+    const expected = modular && manifest.mode === 'full' ? ids : [];
+    check(Array.isArray(entries) && entries.length === expected.length && expected.every((id) => entries.some((e) => e.id === id)),
+      'Invalid manifest.models.' + kind);
+    for (const entry of entries) layers.push([kind, entry]);
+  }
   if (manifest.mode === 'data-only') {
     check(eraEntries.length === 0, `data-only mode should have 0 era models, got ${eraEntries.length}`);
     check(keilimEntries.length === 0, `data-only mode should have 0 keilim models, got ${keilimEntries.length}`);
   } else if (manifest.mode === 'full') {
     check(
-      eraEntries.length + keilimEntries.length > 0,
+      eraEntries.length + keilimEntries.length + layers.length > 0,
       'full mode pack contains zero GLB models (expected at least one era or keilim GLB)',
     );
   }
@@ -541,6 +669,9 @@ async function main() {
       errors.push(label + ': glb must match path');
       return;
     }
+    const folder = { kli: 'keilim', era: 'eras', shared: 'shared', shittos: 'shittos' }[kind];
+    check(entry.path === 'models/' + folder + '/' + entry.id + '.glb', label + ': mismatched model path');
+    if (kind === 'era') check(ALL_ERAS.includes(entry.id) && !eraNodes.has(entry.id), label + ': invalid or duplicate era');
     const fullPath = packFile(root, kind, entry.path);
     if (!fullPath) {
       errors.push(`${label}: missing GLB file ${entry.path}`);
@@ -615,7 +746,7 @@ async function main() {
     validateGlbBuffers(gltfJson, binChunkLen, entry.compression, label, check);
 
     check(
-      gltfJson.asset?.copyright === EXPECTED_COPYRIGHT,
+      gltfJson.asset?.copyright === EXPECTED_COPYRIGHT || gltfJson.asset?.copyright === LEGACY_COPYRIGHT,
       `${label}: asset.copyright mismatch (got ${JSON.stringify(gltfJson.asset?.copyright)})`,
     );
 
@@ -649,6 +780,11 @@ async function main() {
       );
     }
 
+    if (modular && kind !== 'kli') {
+      const names = validateLayer(gltfJson, kind, entry.id, check);
+      if (kind === 'era') eraNodes.set(entry.id, names);
+    }
+
     let kliPartsSummary = '';
     if (kind === 'kli') {
       const expectedNodes = keilimExpectedParts.get(entry.id);
@@ -673,6 +809,9 @@ async function main() {
     await validateModel('kli', entry);
   }
 
+  for (const [kind, entry] of layers) await validateModel(kind, entry);
+  if (modular) validateAssembly(data.assemblies, data.colliders, eraNodes, manifest.mode === 'data-only', check);
+
   const totalSavingsPct =
     totalRawGlbBytes > 0 ? (1 - totalFinalGlbBytes / totalRawGlbBytes) * 100 : 0;
 
@@ -691,8 +830,8 @@ async function main() {
   console.log(`  Mode:        ${manifest.mode}`);
   console.log(`  Compression: ${manifest.compression}`);
   console.log(`  Textures:    ${manifest.textures}`);
-  console.log(`  Data files:  ${REQUIRED_DATA_DOMAINS.length} (${formatBytes(totalDataBytes)})`);
-  console.log(`  GLB models:  ${eraEntries.length} eras, ${keilimEntries.length} keilim`);
+  console.log(`  Data files:  ${domains.length} (${formatBytes(totalDataBytes)})`);
+  console.log(`  GLB models:  ${eraEntries.length} eras, ${keilimEntries.length} keilim, ${layers.length} layers`);
   if (modelSummaries.length > 0) {
     for (const line of modelSummaries) console.log(line);
     console.log(

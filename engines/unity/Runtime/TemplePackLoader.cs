@@ -14,6 +14,12 @@
 //   `kli-part-*` node name and hierarchy. Install `com.unity.meshopt.decompress` alongside
 //   `com.unity.cloud.gltfast` via Unity Package Manager (or use `-godot.zip` / `--no-meshopt`
 //   when targeting an importer without meshopt decompression).
+//
+// Modular packs:
+//   When the manifest lists data/assemblies.json, the terrain is a GLB of its own that stays loaded under
+//   TerrainRoot, and ApplyShittahAsync joins the structures of each Shittah to the era under TempleRoot.
+//   ApplyAmahStandard scales TempleRoot only. Terrain, surveyed structures, cameras and XR rigs keep
+//   their size in meters. Packs up to v1.1.0 have one GLB per era with all of that in it, and load as before.
 
 #if !GLTFAST && !UNITY_EDITOR
 #error "glTFast (GLTFAST scripting define) is required for player builds; check ThirdBeisHaMikdash.EnginePack.asmdef versionDefines."
@@ -64,6 +70,20 @@ namespace ThirdBeisHaMikdash.EnginePack
         public string CurrentEraId { get; private set; }
         public GameObject CurrentEraRoot { get; private set; }
         public GameObject ColliderRoot { get; private set; }
+
+        /// <summary>Everything that is measured in amos: the era, the Shittah variants and the colliders.</summary>
+        public Transform TempleRoot => GetRoot(ref _templeRoot, "TempleRoot");
+        /// <summary>Terrain and city in true meters. Stays loaded from era to era. Empty for a pack that is not modular.</summary>
+        public Transform TerrainRoot => GetRoot(ref _terrainRoot, "TerrainRoot");
+        /// <summary>True when the pack can change Shittos and the length of the amah while it runs.</summary>
+        public bool IsModular => Assemblies != null;
+        public TempleAssembliesManifest Assemblies { get; private set; }
+        public TempleCollidersManifest Colliders { get; private set; }
+        /// <summary>The answer to every Shittah question, with the defaults filled in.</summary>
+        public IReadOnlyDictionary<string, string> CurrentShittah => _shittah;
+        public string CurrentAmahStandard { get; private set; }
+        /// <summary>Scale of the Temple against its terrain: the chosen amah over the amah of the models.</summary>
+        public float TempleScale { get; private set; } = 1f;
         public string Language { get => language; set => language = value == "he" ? "he" : "en"; }
         public bool LoadOnStart { get => loadOnStart; set => loadOnStart = value; }
         public Camera TargetCamera { get => targetCamera; set => targetCamera = value; }
@@ -94,11 +114,44 @@ namespace ThirdBeisHaMikdash.EnginePack
             public readonly List<Material> OwnedClones = new List<Material>();
         }
 
+        /// <summary>An instantiated GLB together with the import that owns its meshes and textures.</summary>
+        private sealed class ImportedModel
+        {
+            public GameObject Root;
+            public IDisposable Import;
+
+            public void Release()
+            {
+                Import?.Dispose();
+                if (Root != null) Destroy(Root);
+            }
+        }
+
         private bool _packLoaded;
-#if GLTFAST
-        private GltfImport _activeEraGltf;
-        private readonly Dictionary<int, GltfImport> _ownedKliGltfs = new Dictionary<int, GltfImport>();
-#endif
+        private ImportedModel _activeEra;
+        private readonly Dictionary<int, ImportedModel> _ownedKeilim = new Dictionary<int, ImportedModel>();
+
+        // Modular packs. Both caches hold GLBs by pack path until another pack is loaded.
+        private readonly Dictionary<string, ImportedModel> _sharedLayers = new Dictionary<string, ImportedModel>(StringComparer.Ordinal);
+        private readonly Dictionary<string, ImportedModel> _variants = new Dictionary<string, ImportedModel>(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<Transform>> _eraNodes = new Dictionary<string, List<Transform>>(StringComparer.Ordinal);
+        // What the current assembly changed in the era, to undo before the next one.
+        private readonly List<GameObject> _hiddenNodes = new List<GameObject>();
+        private readonly Dictionary<Transform, (Vector3 Position, Quaternion Rotation)> _movedNodes =
+            new Dictionary<Transform, (Vector3 Position, Quaternion Rotation)>();
+        private Transform _templeRoot;
+        private Transform _terrainRoot;
+        private Transform _surveyRoot; // surveyed structures that came inside an era GLB
+        private IReadOnlyDictionary<string, string> _shittah = new Dictionary<string, string>();
+        private int _packGeneration; // changes when the caches are emptied
+        private int _eraGeneration;  // changes when an era is loaded or cleared
+
+        private bool _collidersWanted;
+        private EraCollidersData _colliderEra;
+        private readonly Dictionary<int, Collider> _removableColliders = new Dictionary<int, Collider>();
+        private readonly List<Mesh> _colliderMeshes = new List<Mesh>();
+        private GameObject _shittahColliders;
+        private Mesh _shittahColliderMesh;
 
         private struct KliPartBinding
         {
@@ -202,28 +255,27 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private void OnDestroy()
         {
-#if GLTFAST
-            _activeEraGltf?.Dispose();
-            _activeEraGltf = null;
-            foreach (GltfImport gltf in _ownedKliGltfs.Values)
-            {
-                gltf?.Dispose();
-            }
-            _ownedKliGltfs.Clear();
-#endif
+            _eraGeneration++;
+            _activeEra?.Release();
+            _activeEra = null;
+            foreach (ImportedModel kli in _ownedKeilim.Values) kli.Release();
+            _ownedKeilim.Clear();
+            ReleaseModularAssets();
+            DestroyColliders();
             DisposeAllKliMaterialCaches();
             _keilimPartCache.Clear();
         }
 
         /// <summary>
         /// Loads manifest.json, data/eras.json, data/sources.json, data/dimensions.json,
-        /// and (when present) data/keilim.json from StreamingAssets/engine-pack.
+        /// and (when present) data/keilim.json, data/assemblies.json and data/colliders.json from StreamingAssets/engine-pack.
         /// </summary>
         public async Task<bool> LoadPackDataAsync(CancellationToken cancellationToken = default)
         {
             _erasById.Clear();
             _sourcesById.Clear();
             _keilimById.Clear();
+            ReleaseModularAssets();
 
             string manifestJson = await ReadTextFileAsync(ResolvePackPath("manifest.json"), cancellationToken);
             if (!string.IsNullOrEmpty(manifestJson))
@@ -296,13 +348,16 @@ namespace ThirdBeisHaMikdash.EnginePack
                 }
             }
 
+            await LoadModularDataAsync(dataSection, cancellationToken);
+
             _packLoaded = _erasById.Count > 0 || _sourcesById.Count > 0 || Dimensions != null;
             return _packLoaded;
         }
 
         /// <summary>
-        /// Loads models/eras/&lt;eraId&gt;.glb via glTFast, builds BoxColliders from WALL_COLLIDERS,
-        /// and frames Camera.main (or targetCamera) from eras.json.
+        /// Loads models/eras/&lt;eraId&gt;.glb via glTFast, builds the colliders, and frames Camera.main
+        /// (or targetCamera) from eras.json. In a modular pack this also shows the shared terrain, which is
+        /// read only the first time, and applies the current Shittah and amah.
         /// </summary>
         public async Task<GameObject> LoadEraAsync(string eraId, CancellationToken cancellationToken = default)
         {
@@ -310,10 +365,40 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (!_packLoaded) await LoadPackDataAsync(cancellationToken);
 
             string glbPath = ResolveEraGlbPath(eraId);
-            ClearCurrentEra();
-            GameObject eraRoot = await ImportModelAsync(glbPath, $"Era_{eraId}", transform, true, cancellationToken);
-            CurrentEraId = eraId;
-            CurrentEraRoot = eraRoot;
+            ReleaseEra();
+            int generation = _eraGeneration;
+            try
+            {
+                await LoadSharedLayersAsync(eraId, cancellationToken);
+                RequireLatestEra(generation);
+                // A modular era holds both answers to some questions, so it stays hidden until it is assembled.
+                ImportedModel era = await ImportModelAsync(glbPath, $"Era_{eraId}", TempleRoot, !IsModular, cancellationToken);
+                if (generation != _eraGeneration) era.Release();
+                RequireLatestEra(generation);
+
+                _activeEra = era;
+                CurrentEraId = eraId;
+                CurrentEraRoot = era.Root;
+                if (buildCollidersOnLoad) _collidersWanted = true;
+                if (IsModular)
+                {
+                    IndexEraNodes(era.Root.transform);
+                    if (_collidersWanted && Colliders?.FindEra(eraId) is EraCollidersData eraColliders)
+                    {
+                        ColliderPlan plan = await Task.Run(() => new ColliderPlan(eraColliders, Assemblies.baseAmahMeters), cancellationToken);
+                        RequireLatestEra(generation);
+                        BuildEraColliders(plan, null);
+                    }
+                    await AssembleAsync(generation, cancellationToken);
+                    RequireLatestEra(generation);
+                    era.Root.SetActive(true);
+                }
+            }
+            catch
+            {
+                if (generation == _eraGeneration) ClearCurrentEra();
+                throw;
+            }
 
             if (buildCollidersOnLoad && ColliderRoot == null)
             {
@@ -329,19 +414,26 @@ namespace ThirdBeisHaMikdash.EnginePack
                 }
             }
 
-            return eraRoot;
+            return CurrentEraRoot;
         }
 
         /// <summary>
-        /// Builds Unity BoxColliders from dimensions.json WALL_COLLIDERS, applying Unity's
-        /// left-handed X-axis flip to match glTFast's coordinate conversion.
+        /// Builds the colliders, applying Unity's left-handed X-axis flip to match glTFast's coordinate
+        /// conversion. They go under TempleRoot unless <paramref name="parent"/> is given.
+        /// A modular pack has solids for each era in colliders.json. Before an era is loaded this returns null,
+        /// and LoadEraAsync builds them. Any other pack has one set, WALL_COLLIDERS in dimensions.json.
         /// </summary>
         public GameObject BuildWallColliders(Transform parent = null)
         {
-            if (ColliderRoot != null)
+            DestroyColliders();
+            _collidersWanted = true;
+            if (Colliders != null)
             {
-                Destroy(ColliderRoot);
-                ColliderRoot = null;
+                EraCollidersData era = Colliders.FindEra(CurrentEraId);
+                if (era == null) return null;
+                BuildEraColliders(new ColliderPlan(era, Assemblies.baseAmahMeters), parent);
+                ApplyColliderDeltas(MatchingRules());
+                return ColliderRoot;
             }
 
             WallColliderData[] colliders = Dimensions?.GetWallColliders();
@@ -356,7 +448,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             {
                 isStatic = true
             };
-            host.transform.SetParent(parent != null ? parent : transform, false);
+            host.transform.SetParent(parent != null ? parent : TempleRoot, false);
 
             foreach (WallColliderData bounds in colliders)
             {
@@ -379,6 +471,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
 
             ColliderRoot = host;
+            ApplyTempleScale();
             return host;
         }
 
@@ -472,15 +565,16 @@ namespace ThirdBeisHaMikdash.EnginePack
             CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrEmpty(kliId)) throw new ArgumentException("Missing vessel ID.", nameof(kliId));
-            GameObject kliHost = await ImportModelAsync(ResolveKliGlbPath(kliId), $"Kli_{kliId}",
-                parent != null ? parent : transform, false, cancellationToken);
-            GetOrIndexKeilimParts(kliHost.transform);
-            return kliHost;
+            ImportedModel kli = await ImportModelAsync(ResolveKliGlbPath(kliId), $"Kli_{kliId}",
+                parent != null ? parent : transform, true, cancellationToken);
+            _ownedKeilim[kli.Root.transform.GetInstanceID()] = kli;
+            GetOrIndexKeilimParts(kli.Root.transform);
+            return kli.Root;
         }
 
 #if GLTFAST
-        private async Task<GameObject> ImportModelAsync(string path, string modelName, Transform parent,
-            bool isEra, CancellationToken cancellationToken)
+        private static async Task<ImportedModel> ImportModelAsync(string path, string modelName, Transform parent,
+            bool active, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var gltf = new GltfImport();
@@ -492,6 +586,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 cancellationToken.ThrowIfCancellationRequested();
 
                 root = new GameObject(modelName);
+                root.SetActive(active);
                 root.transform.SetParent(parent, false);
                 if (!await gltf.InstantiateMainSceneAsync(root.transform, cancellationToken))
                     throw new InvalidDataException($"glTFast failed to instantiate '{modelName}'.");
@@ -499,9 +594,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 if (root.GetComponentInChildren<Renderer>(true) == null)
                     throw new InvalidDataException($"glTFast imported '{modelName}' without any renderers.");
 
-                if (isEra) _activeEraGltf = gltf;
-                else _ownedKliGltfs[root.transform.GetInstanceID()] = gltf;
-                return root;
+                return new ImportedModel { Root = root, Import = gltf };
             }
             catch
             {
@@ -511,9 +604,9 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
         }
 #else
-        private static Task<GameObject> ImportModelAsync(string path, string modelName, Transform parent,
-            bool isEra, CancellationToken cancellationToken) =>
-            Task.FromException<GameObject>(new InvalidOperationException(
+        private static Task<ImportedModel> ImportModelAsync(string path, string modelName, Transform parent,
+            bool active, CancellationToken cancellationToken) =>
+            Task.FromException<ImportedModel>(new InvalidOperationException(
                 $"Cannot import '{modelName}'. Install com.unity.cloud.gltfast 6.0.0 or newer and check the GLTFAST define."));
 #endif
 
@@ -553,14 +646,15 @@ namespace ThirdBeisHaMikdash.EnginePack
             int rootId = kliRoot.transform.GetInstanceID();
             DisposeKliAppearance(rootId, restoreOriginals: false);
             _keilimPartCache.Remove(rootId);
-#if GLTFAST
-            if (_ownedKliGltfs.TryGetValue(rootId, out GltfImport gltf))
+            if (_ownedKeilim.TryGetValue(rootId, out ImportedModel kli))
             {
-                gltf?.Dispose();
-                _ownedKliGltfs.Remove(rootId);
+                _ownedKeilim.Remove(rootId);
+                kli.Release();
             }
-#endif
-            Destroy(kliRoot);
+            else
+            {
+                Destroy(kliRoot);
+            }
         }
 
         private KliAppearanceState GetOrCreateAppearanceState(Transform kliRoot, string kliId)
@@ -771,12 +865,16 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         public bool TryGetRawSource(string sourceId, out SourceEntryData source) => _sourcesById.TryGetValue(sourceId, out source);
 
-        /// <summary>Converts a position in right-handed amos [x, y, z] into Unity left-handed meters.</summary>
+        /// <summary>
+        /// Converts a position in right-handed amos [x, y, z] into Unity left-handed meters. It follows the
+        /// amah that ApplyAmahStandard set, so a camera still points at the same part of the scaled Temple.
+        /// </summary>
         public Vector3 AmosToUnityPosition(float[] amos)
         {
             if (amos == null || amos.Length < 3) return Vector3.zero;
             float amah = AmahMeters;
-            return new Vector3(-amos[0] * amah, amos[1] * amah, amos[2] * amah);
+            var position = new Vector3(-amos[0] * amah, amos[1] * amah, amos[2] * amah);
+            return TempleScale == 1f ? position : ScaleAboutPivot(position);
         }
 
         /// <summary>Converts a local glTF meter vector [x, y, z] into Unity left-handed space.</summary>
@@ -786,18 +884,558 @@ namespace ThirdBeisHaMikdash.EnginePack
             return new Vector3(-meters[0], meters[1], meters[2]);
         }
 
+        /// <summary>Unloads the era. Terrain and variants stay in memory, but nothing of them shows.</summary>
         public void ClearCurrentEra()
         {
-#if GLTFAST
-            _activeEraGltf?.Dispose();
-            _activeEraGltf = null;
-#endif
-            if (CurrentEraRoot != null)
-            {
-                Destroy(CurrentEraRoot);
-                CurrentEraRoot = null;
-            }
+            ReleaseEra();
+            ShowSharedLayers(null);
+        }
+
+        private void ReleaseEra()
+        {
+            _eraGeneration++;
+            _hiddenNodes.Clear();
+            _movedNodes.Clear();
+            _eraNodes.Clear();
+            foreach (ImportedModel variant in _variants.Values) variant.Root.SetActive(false);
+            if (_surveyRoot != null) Destroy(_surveyRoot.gameObject);
+            _surveyRoot = null;
+            // WALL_COLLIDERS serve every era of the older packs. These belong to this era only.
+            if (_colliderEra != null) DestroyColliders();
+
+            _activeEra?.Release();
+            _activeEra = null;
+            CurrentEraRoot = null;
             CurrentEraId = null;
+        }
+
+        // ------------------------------------------------------------------
+        // Modular packs: shared terrain, Shittah assembly, amah scale
+        // ------------------------------------------------------------------
+
+        private Transform GetRoot(ref Transform root, string rootName)
+        {
+            if (root == null)
+            {
+                root = new GameObject(rootName).transform;
+                root.SetParent(transform, false);
+            }
+            return root;
+        }
+
+        private void RequireLatestEra(int generation)
+        {
+            if (generation != _eraGeneration) throw new OperationCanceledException("Another era was loaded or cleared meanwhile.");
+        }
+
+        private async Task LoadModularDataAsync(ManifestDataSection data, CancellationToken cancellationToken)
+        {
+            // Only what the manifest lists has a checked digest. A pack without a manifest uses the default path.
+            string path = Manifest == null ? "data/assemblies.json" : data?.assemblies?.path;
+            string json = string.IsNullOrEmpty(path) ? null
+                : await ReadTextFileAsync(ResolvePackPath(path, "data/"), cancellationToken);
+            if (string.IsNullOrEmpty(json)) return;
+            TempleAssembliesManifest assemblies = TempleAssembliesManifest.FromJson(json);
+
+            path = Manifest == null ? "data/colliders.json" : data?.colliders?.path;
+            json = string.IsNullOrEmpty(path) ? null
+                : await ReadTextFileAsync(ResolvePackPath(path, "data/"), cancellationToken);
+            TempleCollidersManifest colliders = string.IsNullOrEmpty(json) ? null
+                : await Task.Run(() => TempleCollidersManifest.FromJson(json), cancellationToken);
+
+            ReleaseEra();
+            DestroyColliders();
+            Assemblies = assemblies;
+            Colliders = colliders;
+            _shittah = MergeWithDefaults(null);
+        }
+
+        private void ReleaseModularAssets()
+        {
+            _packGeneration++;
+            if (IsModular) ReleaseEra();
+            foreach (ImportedModel model in _sharedLayers.Values) model.Release();
+            foreach (ImportedModel model in _variants.Values) model.Release();
+            _sharedLayers.Clear();
+            _variants.Clear();
+            Assemblies = null;
+            Colliders = null;
+            CurrentAmahStandard = null;
+            TempleScale = 1f;
+            if (_templeRoot != null) ApplyTempleScale();
+        }
+
+        private static bool IsListed(ManifestModelEntry[] entries, string path)
+        {
+            return entries != null && Array.Exists(entries, entry => entry != null && entry.path == path);
+        }
+
+        private async Task LoadSharedLayersAsync(string eraId, CancellationToken cancellationToken)
+        {
+            foreach (SharedLayerData layer in Assemblies?.sharedLayers ?? Array.Empty<SharedLayerData>())
+            {
+                if (Array.IndexOf(layer.eras, eraId) < 0 || _sharedLayers.ContainsKey(layer.path)) continue;
+                if (Manifest != null && !IsListed(Manifest.models?.shared, layer.path))
+                {
+                    Debug.LogWarning($"[TemplePackLoader] This pack has no '{layer.path}'. The era is shown without it.", this);
+                    continue;
+                }
+                await CacheModelAsync(_sharedLayers, layer.path, "models/shared/", TerrainRoot, cancellationToken);
+            }
+            ShowSharedLayers(eraId);
+        }
+
+        private void ShowSharedLayers(string eraId)
+        {
+            foreach (SharedLayerData layer in Assemblies?.sharedLayers ?? Array.Empty<SharedLayerData>())
+            {
+                if (_sharedLayers.TryGetValue(layer.path, out ImportedModel model))
+                    model.Root.SetActive(Array.IndexOf(layer.eras, eraId) >= 0);
+            }
+        }
+
+        /// <summary>Loads a GLB into a cache, hidden. Does nothing if it is there already.</summary>
+        private async Task CacheModelAsync(Dictionary<string, ImportedModel> cache, string path, string prefix,
+            Transform parent, CancellationToken cancellationToken)
+        {
+            if (cache.ContainsKey(path)) return;
+            int generation = _packGeneration;
+            ImportedModel model = await ImportModelAsync(ResolvePackPath(path, prefix), Path.GetFileNameWithoutExtension(path),
+                parent, false, cancellationToken);
+            if (generation != _packGeneration || this == null)
+            {
+                model.Release();
+                throw new OperationCanceledException("Another Engine Pack was loaded meanwhile.");
+            }
+            // Two requests may have loaded the same file.
+            if (cache.ContainsKey(path)) model.Release();
+            else cache.Add(path, model);
+        }
+
+        private Dictionary<string, string> MergeWithDefaults(IDictionary<string, string> options)
+        {
+            var merged = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (ShittahChoiceData choice in Assemblies.defaults) merged[choice.key] = choice.value;
+            if (options == null) return merged;
+            foreach (KeyValuePair<string, string> option in options)
+            {
+                if (merged.ContainsKey(option.Key)) merged[option.Key] = option.Value;
+                else Debug.LogWarning($"[TemplePackLoader] This pack has no Shittah question '{option.Key}'.", this);
+            }
+            return merged;
+        }
+
+        /// <summary>
+        /// Shows the Temple according to a set of Shittah answers, such as { "menorahBranches": "curved" }.
+        /// A question that is left out gets its default answer. Variant GLBs load the first time they are
+        /// needed, and the scene changes only once all of them are ready. The answers stay in force when the
+        /// era changes. Returns false, and changes nothing, for a pack that is not modular.
+        /// </summary>
+        public async Task<bool> ApplyShittahAsync(IDictionary<string, string> options, CancellationToken cancellationToken = default)
+        {
+            if (!_packLoaded) await LoadPackDataAsync(cancellationToken);
+            if (!IsModular) return false;
+
+            IReadOnlyDictionary<string, string> previous = _shittah;
+            Dictionary<string, string> wanted = MergeWithDefaults(options);
+            _shittah = wanted;
+            // Without an era there is nothing to change yet. LoadEraAsync applies the answers.
+            if (CurrentEraRoot == null) return true;
+            try
+            {
+                await AssembleAsync(_eraGeneration, cancellationToken);
+            }
+            catch
+            {
+                if (ReferenceEquals(_shittah, wanted)) _shittah = previous;
+                throw;
+            }
+            return true;
+        }
+
+        private List<AssemblyRuleData> MatchingRules()
+        {
+            var rules = new List<AssemblyRuleData>();
+            foreach (AssemblyRuleData rule in Assemblies.rules)
+            {
+                if (rule.Matches(CurrentEraId, _shittah)) rules.Add(rule);
+            }
+            return rules;
+        }
+
+        private async Task AssembleAsync(int generation, CancellationToken cancellationToken)
+        {
+            List<AssemblyRuleData> rules;
+            IReadOnlyDictionary<string, string> options;
+            do
+            {
+                options = _shittah;
+                rules = MatchingRules();
+                foreach (AssemblyRuleData rule in rules)
+                {
+                    foreach (string path in rule.mountGlbs)
+                    {
+                        if (Manifest != null && !IsListed(Manifest.models?.shittos, path))
+                            throw new InvalidDataException($"The Engine Pack manifest does not list '{path}'.");
+                        await CacheModelAsync(_variants, path, "models/shittos/", TempleRoot, cancellationToken);
+                        if (generation != _eraGeneration) return; // the next era applies the answers itself
+                    }
+                }
+            } while (!ReferenceEquals(options, _shittah)); // the answers changed while a file loaded
+
+            RestoreEraNodes();
+            var mounted = new HashSet<string>(StringComparer.Ordinal);
+            foreach (AssemblyRuleData rule in rules)
+            {
+                foreach (string node in rule.hideNodes)
+                {
+                    // Several nodes may share a name: a vessel has one for its solids and one for its flames.
+                    foreach (Transform found in EraNodes(node))
+                    {
+                        if (!found.gameObject.activeSelf) continue;
+                        found.gameObject.SetActive(false);
+                        _hiddenNodes.Add(found.gameObject);
+                    }
+                }
+                foreach (NodeTransformData move in rule.nodeTransformsAmos)
+                {
+                    foreach (Transform found in EraNodes(move.node)) MoveNode(found, move);
+                }
+                mounted.UnionWith(rule.mountGlbs);
+            }
+            foreach (KeyValuePair<string, ImportedModel> variant in _variants) variant.Value.Root.SetActive(mounted.Contains(variant.Key));
+            if (_surveyRoot != null) _surveyRoot.gameObject.SetActive(true);
+            ApplyColliderDeltas(rules);
+        }
+
+        private void RestoreEraNodes()
+        {
+            foreach (GameObject node in _hiddenNodes)
+            {
+                if (node != null) node.SetActive(true);
+            }
+            foreach (KeyValuePair<Transform, (Vector3 Position, Quaternion Rotation)> home in _movedNodes)
+            {
+                if (home.Key == null) continue;
+                home.Key.localPosition = home.Value.Position;
+                home.Key.localRotation = home.Value.Rotation;
+            }
+            _hiddenNodes.Clear();
+            _movedNodes.Clear();
+        }
+
+        private void MoveNode(Transform node, NodeTransformData move)
+        {
+            if (!_movedNodes.ContainsKey(node)) _movedNodes.Add(node, (node.localPosition, node.localRotation));
+            if (move.position != null)
+            {
+                // Same X flip as glTFast. The scale of the chosen amah comes from TempleRoot.
+                node.localPosition = GltfMetersToUnityVector(move.position) * Assemblies.baseAmahMeters;
+            }
+            // The X flip also reverses the direction of a turn about Y.
+            node.localRotation *= Quaternion.AngleAxis(-move.rotationYDeltaRadians * Mathf.Rad2Deg, Vector3.up);
+        }
+
+        private List<Transform> EraNodes(string nodeName)
+        {
+            if (_eraNodes.TryGetValue(nodeName, out List<Transform> nodes)) return nodes;
+            Debug.LogWarning($"[TemplePackLoader] Era '{CurrentEraId}' has no node '{nodeName}', which assemblies.json names.", this);
+            return _eraNodes[nodeName] = new List<Transform>();
+        }
+
+        private void IndexEraNodes(Transform eraRoot)
+        {
+            foreach (Transform node in eraRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (node == eraRoot) continue;
+                if (!_eraNodes.TryGetValue(node.name, out List<Transform> nodes)) _eraNodes[node.name] = nodes = new List<Transform>();
+                nodes.Add(node);
+            }
+
+            // Move surveyed structures out of the Temple at their own size, so that the amah does not scale them.
+            SetPivotScale(TempleRoot, 1f);
+            foreach (string surveyed in Assemblies.unscaledNodes)
+            {
+                // Most eras have none of these, so a missing node is not worth a warning.
+                if (!_eraNodes.TryGetValue(surveyed, out List<Transform> nodes)) continue;
+                if (_surveyRoot == null) GetRoot(ref _surveyRoot, "SurveyRoot").gameObject.SetActive(false);
+                foreach (Transform node in nodes) node.SetParent(_surveyRoot, true);
+            }
+            ApplyTempleScale();
+        }
+
+        /// <summary>
+        /// Sets the length of the amah, for example "rav_chaim_naeh" or "chazon_ish". This scales the Temple and
+        /// its colliders about the Even HaShtiyah at once, without loading anything. Terrain, surveyed structures,
+        /// cameras and XR rigs keep their size. The choice stays in force when the era changes. Returns false, and
+        /// changes nothing, if the pack does not have that standard. In a pack that is not modular the terrain is
+        /// part of each era and would grow with it, so those packs have none.
+        /// </summary>
+        public bool ApplyAmahStandard(string standardId)
+        {
+            AmahStandardData standard = IsModular
+                ? Array.Find(Assemblies.amahStandards, item => item.id == standardId) : null;
+            if (standard == null)
+            {
+                Debug.LogWarning($"[TemplePackLoader] This Engine Pack has no amah standard '{standardId}'.", this);
+                return false;
+            }
+            CurrentAmahStandard = standard.id;
+            TempleScale = standard.meters / Assemblies.baseAmahMeters;
+            ApplyTempleScale();
+            return true;
+        }
+
+        private void ApplyTempleScale()
+        {
+            SetPivotScale(TempleRoot, TempleScale);
+            // A caller may have put the colliders elsewhere.
+            if (ColliderRoot != null && !ColliderRoot.transform.IsChildOf(TempleRoot)) SetPivotScale(ColliderRoot.transform, TempleScale);
+            Physics.SyncTransforms();
+        }
+
+        private void SetPivotScale(Transform root, float scale)
+        {
+            root.localScale = Vector3.one * scale;
+            root.localPosition = scale == 1f ? Vector3.zero : GltfMetersToUnityVector(Assemblies.scalePivotMeters) * (1f - scale);
+        }
+
+        private Vector3 ScaleAboutPivot(Vector3 position)
+        {
+            return GltfMetersToUnityVector(Assemblies.scalePivotMeters) * (1f - TempleScale) + position * TempleScale;
+        }
+
+        // ------------------------------------------------------------------
+        // Colliders of modular packs
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// The base solids of an era, ready for physics. Boxes become BoxColliders. The other shapes are joined
+        /// in one mesh, except those that a Shittah may remove. Safe to create on a background thread.
+        /// </summary>
+        private sealed class ColliderPlan
+        {
+            public readonly EraCollidersData Era;
+            public readonly float Amah;
+            public readonly HashSet<int> Removable = new HashSet<int>();
+            public readonly ColliderMesh Fixed;
+
+            public ColliderPlan(EraCollidersData era, float amah)
+            {
+                Era = era;
+                Amah = amah;
+                Fixed = new ColliderMesh(amah);
+                foreach (ColliderDeltaData delta in era.deltas) Removable.UnionWith(delta.remove);
+                for (int i = 0; i < era.solids.Length; i++)
+                {
+                    if (era.solids[i].shape != null && !Removable.Contains(i)) Fixed.Add(era.solids[i]);
+                }
+            }
+        }
+
+        /// <summary>Triangles of slopes, columns, curved steps and heightfields in Unity meters, facing outward.</summary>
+        private sealed class ColliderMesh
+        {
+            private const int CircleSides = 16;
+            // The corners of a prism: 0-3 around the bottom, 4-7 above them.
+            private static readonly int[] Faces =
+            {
+                0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7
+            };
+
+            private readonly float _amah;
+            private readonly List<Vector3> _vertices = new List<Vector3>();
+            private readonly List<int> _triangles = new List<int>();
+
+            public ColliderMesh(float amah) => _amah = amah;
+
+            public bool IsEmpty => _triangles.Count == 0;
+
+            public void Add(TempleSolidData solid)
+            {
+                switch (solid.shape)
+                {
+                    case "slope":
+                        float Top(float at) => Mathf.LerpUnclamped(solid.fromY, solid.toY, (at - solid.from) / (solid.to - solid.from));
+                        if (solid.axis == "x") AddBlock(solid.x0, solid.x1, solid.z0, solid.z1, solid.y0, Top(solid.x0), Top(solid.x1));
+                        else AddPrism(new Vector2(solid.x0, solid.z0), new Vector2(solid.x1, solid.z0), new Vector2(solid.x1, solid.z1),
+                            new Vector2(solid.x0, solid.z1), solid.y0, Top(solid.z0), Top(solid.z0), Top(solid.z1), Top(solid.z1));
+                        break;
+                    case "circle":
+                        AddRing(solid, 0f, -Mathf.PI, CircleSides);
+                        break;
+                    case "semicircle":
+                        AddRing(solid, solid.innerRadius, -Mathf.PI / 2f, CircleSides / 2);
+                        break;
+                    case "heightfield":
+                        float cellX = (solid.x1 - solid.x0) / solid.nx, cellZ = (solid.z1 - solid.z0) / solid.nz;
+                        foreach (HeightRunData run in solid.runs)
+                        {
+                            float first = run.y - run.step / 2f;
+                            AddBlock(solid.x0 + run.x0 * cellX, solid.x0 + run.x1 * cellX, solid.z0 + run.z0 * cellZ, solid.z0 + run.z1 * cellZ,
+                                solid.y0, first, first + (run.x1 - run.x0) * run.step);
+                        }
+                        break;
+                    default:
+                        AddBlock(solid.x0, solid.x1, solid.z0, solid.z1, solid.y0, solid.y1, solid.y1);
+                        break;
+                }
+            }
+
+            private void AddBlock(float x0, float x1, float z0, float z1, float y0, float topX0, float topX1)
+            {
+                AddPrism(new Vector2(x0, z0), new Vector2(x1, z0), new Vector2(x1, z1), new Vector2(x0, z1), y0, topX0, topX1, topX1, topX0);
+            }
+
+            /// <summary>Sides from the angle <paramref name="start"/> to its opposite, measured from +X to +Z.</summary>
+            private void AddRing(TempleSolidData solid, float inner, float start, int sides)
+            {
+                Vector2 At(float r, int side)
+                {
+                    float angle = Mathf.Lerp(start, -start, (float)side / sides);
+                    return new Vector2(solid.cx + r * Mathf.Cos(angle), solid.cz + r * Mathf.Sin(angle));
+                }
+                for (int i = 0; i < sides; i++)
+                {
+                    AddPrism(At(inner, i), At(solid.radius, i), At(solid.radius, i + 1), At(inner, i + 1),
+                        solid.y0, solid.y1, solid.y1, solid.y1, solid.y1);
+                }
+            }
+
+            /// <summary>A block over four (x, z) corners in amos, with the height of the top at each.</summary>
+            private void AddPrism(Vector2 a, Vector2 b, Vector2 c, Vector2 d, float y0, float topA, float topB, float topC, float topD)
+            {
+                if (Mathf.Max(Mathf.Max(topA, topB), Mathf.Max(topC, topD)) <= y0) return;
+                int first = _vertices.Count;
+                Vector3 Unity(Vector2 p, float y) => new Vector3(-p.x, Mathf.Max(y, y0), p.y) * _amah;
+                _vertices.Add(Unity(a, y0)); _vertices.Add(Unity(b, y0)); _vertices.Add(Unity(c, y0)); _vertices.Add(Unity(d, y0));
+                _vertices.Add(Unity(a, topA)); _vertices.Add(Unity(b, topB)); _vertices.Add(Unity(c, topC)); _vertices.Add(Unity(d, topD));
+
+                Vector3 center = Vector3.zero;
+                for (int i = first; i < _vertices.Count; i++) center += _vertices[i] / 8f;
+                for (int i = 0; i < Faces.Length; i += 3)
+                {
+                    int p = first + Faces[i], q = first + Faces[i + 1], r = first + Faces[i + 2];
+                    Vector3 normal = Vector3.Cross(_vertices[q] - _vertices[p], _vertices[r] - _vertices[p]);
+                    if (normal.sqrMagnitude < 1e-12f) continue; // the tip of a slope, or the middle of a column
+                    // A mesh collider stops only what meets the front of a triangle.
+                    if (Vector3.Dot(normal, _vertices[p] - center) < 0f) (q, r) = (r, q);
+                    _triangles.Add(p); _triangles.Add(q); _triangles.Add(r);
+                }
+            }
+
+            public Mesh ToMesh(string meshName)
+            {
+                var mesh = new Mesh { name = meshName, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                mesh.SetVertices(_vertices);
+                mesh.SetTriangles(_triangles, 0);
+                return mesh;
+            }
+        }
+
+        private static Collider AddBox(GameObject host, TempleSolidData solid, float amah)
+        {
+            var size = new Vector3(solid.x1 - solid.x0, solid.y1 - solid.y0, solid.z1 - solid.z0);
+            if (size.x <= 0f || size.y <= 0f || size.z <= 0f) return null;
+            BoxCollider box = host.AddComponent<BoxCollider>();
+            box.center = new Vector3(-(solid.x0 + solid.x1), solid.y0 + solid.y1, solid.z0 + solid.z1) * (0.5f * amah);
+            box.size = size * amah;
+            return box;
+        }
+
+        private static Collider AddMesh(GameObject host, ColliderMesh source, out Mesh mesh)
+        {
+            mesh = null;
+            if (source.IsEmpty) return null;
+            mesh = source.ToMesh(host.name);
+            MeshCollider collider = host.AddComponent<MeshCollider>();
+            collider.sharedMesh = mesh;
+            return collider;
+        }
+
+        private void BuildEraColliders(ColliderPlan plan, Transform parent)
+        {
+            DestroyColliders();
+            var host = new GameObject("TempleWallColliders");
+            host.transform.SetParent(parent != null ? parent : TempleRoot, false);
+            AddMesh(host, plan.Fixed, out Mesh mesh);
+            if (mesh != null) _colliderMeshes.Add(mesh);
+
+            for (int i = 0; i < plan.Era.solids.Length; i++)
+            {
+                TempleSolidData solid = plan.Era.solids[i];
+                bool removable = plan.Removable.Contains(i);
+                if (solid.shape != null && !removable) continue;
+                Collider collider;
+                if (solid.shape == null)
+                {
+                    collider = AddBox(host, solid, plan.Amah);
+                }
+                else
+                {
+                    var single = new ColliderMesh(plan.Amah);
+                    single.Add(solid);
+                    collider = AddMesh(host, single, out mesh);
+                    if (mesh != null) _colliderMeshes.Add(mesh);
+                }
+                if (removable && collider != null) _removableColliders[i] = collider;
+            }
+            _colliderEra = plan.Era;
+            ColliderRoot = host;
+            ApplyTempleScale();
+        }
+
+        private void ApplyColliderDeltas(List<AssemblyRuleData> rules)
+        {
+            if (_colliderEra == null || ColliderRoot == null) return;
+            foreach (Collider collider in _removableColliders.Values) collider.enabled = true;
+            DestroyShittahColliders();
+
+            _shittahColliders = new GameObject("ShittahColliders");
+            _shittahColliders.transform.SetParent(ColliderRoot.transform, false);
+            var shapes = new ColliderMesh(Assemblies.baseAmahMeters);
+            foreach (AssemblyRuleData rule in rules)
+            {
+                ColliderDeltaData delta = _colliderEra.FindDelta(rule.colliderDelta);
+                if (delta == null) continue;
+                foreach (int index in delta.remove)
+                {
+                    if (_removableColliders.TryGetValue(index, out Collider collider)) collider.enabled = false;
+                }
+                foreach (TempleSolidData solid in delta.add)
+                {
+                    if (solid.shape == null) AddBox(_shittahColliders, solid, Assemblies.baseAmahMeters);
+                    else shapes.Add(solid);
+                }
+            }
+            AddMesh(_shittahColliders, shapes, out _shittahColliderMesh);
+        }
+
+        private void DestroyShittahColliders()
+        {
+            if (_shittahColliders != null)
+            {
+                _shittahColliders.SetActive(false); // Destroy waits for the end of the frame
+                Destroy(_shittahColliders);
+            }
+            if (_shittahColliderMesh != null) Destroy(_shittahColliderMesh);
+            _shittahColliders = null;
+            _shittahColliderMesh = null;
+        }
+
+        private void DestroyColliders()
+        {
+            DestroyShittahColliders();
+            if (ColliderRoot != null)
+            {
+                ColliderRoot.SetActive(false);
+                Destroy(ColliderRoot);
+            }
+            foreach (Mesh mesh in _colliderMeshes) Destroy(mesh);
+            ColliderRoot = null;
+            _colliderMeshes.Clear();
+            _removableColliders.Clear();
+            _colliderEra = null;
         }
 
         private string ResolveKliGlbPath(string kliId)
@@ -860,7 +1498,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (string.IsNullOrEmpty(relativePath) || Path.IsPathRooted(relativePath)
                 || !relativePath.StartsWith(prefix, StringComparison.Ordinal)
-                || !Regex.IsMatch(relativePath, @"\A(?:manifest\.json|LICENSE|data/[A-Za-z0-9_-]+\.json|models/(?:eras|keilim)/[A-Za-z0-9_-]+\.glb)\z"))
+                || !Regex.IsMatch(relativePath, @"\A(?:manifest\.json|LICENSE|data/[A-Za-z0-9_-]+\.json|models/(?:eras|keilim|shared|shittos|assets/lite|assets/hd)/[A-Za-z0-9_-]+\.glb)\z"))
                 throw new InvalidDataException("Invalid Engine Pack path.");
         }
 

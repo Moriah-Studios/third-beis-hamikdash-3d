@@ -1,0 +1,195 @@
+import { AMAH, GIZRAH, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, PARTITION, RITZPAH, TEFACH } from '../data/dimensions';
+import { SCALE_PIVOT_AMOS } from '../data/units';
+import type { ArchitecturalSpec, MeasureBounds, MeasureSpan, Slab, SpecPrimitive, Wall } from './schema';
+
+const signs = [-1, 1] as const;
+const slab = (id: string, sourceId: string, material: string, bounds: MeasureBounds, collider?: Slab['collider']): Slab =>
+  ({ kind: 'slab', id, sourceId, material, bounds, collider });
+const wall = (id: string, sourceId: string, material: string, axis: 'x' | 'z', bounds: MeasureBounds, holes?: Wall['holes']): Wall =>
+  ({ kind: 'wall', id, sourceId, material, axis, bounds, holes });
+const along = (axis: 'x' | 'z', span: MeasureSpan, y: MeasureSpan, across: MeasureSpan): MeasureBounds =>
+  axis === 'x' ? { x: span, y, z: across } : { x: across, y, z: span };
+const side = (s: number, a: number, b: number): readonly [number, number] => s < 0 ? [-b, -a] : [a, b];
+const spec = (id: string, primitives: readonly SpecPrimitive[], clearances?: ArchitecturalSpec['clearances']): ArchitecturalSpec =>
+  ({ id, datum: SCALE_PIVOT_AMOS, defaultUnit: 'amah', primitives, clearances });
+
+const [, middle, corner] = MIZBEACH_HAOLAH.yesod;
+const [inner, outer] = [middle!.x[1], corner!.z[1]];
+const yesod = spec('yesod_all_round', [
+  slab('east-yesod', 'mizbeach_haolah', 'altarWhitewash', { x: [inner, outer], y: middle!.y, z: [-inner, outer] }, 'walkable'),
+  slab('south-yesod', 'mizbeach_haolah', 'altarWhitewash', { x: [-inner, inner], y: middle!.y, z: [inner, outer] }, 'walkable'),
+]);
+
+const [innerPartition, outerPartition] = PARTITION.bounds.x;
+const curtainCenters = [[outerPartition + 0.42, 1, -9.85, 1.15], [innerPartition - 0.42, -1, -1.15, 9.85]] as const;
+const curtains = spec('paroches_offset', curtainCenters.flatMap(([x, face, z0, z1], i): SpecPrimitive[] => [
+  {
+    kind: 'drape', id: `curtain-${i}`, sourceId: 'paroches', material: 'parochesTapestry', collider: 'noFloor',
+    bounds: { x: [x - 0.3, x + 0.3], y: [9.06, 28.75], z: [-9.85, 9.85] },
+    fold: { open: face, face, claspY: 15.2, hemEdge: 1.15, claspEdge: 0.55 },
+    collisionBounds: { x: [x - 0.3, x + 0.3], y: PARTITION.bounds.y, z: [z0, z1] },
+  },
+  {
+    kind: 'colonnade', id: `curtain-posts-${i}`, sourceId: 'paroches', material: 'lebanonCedar', collider: 'noFloor',
+    centers: [-9.62, 9.62].map((z) => [x + face * 0.16, z]), radius: 0.27, y: [9.2, 27.8],
+    collision: { radius: 0.36, y: PARTITION.bounds.y },
+  },
+]), curtainCenters.map(([x, face], i) => ({
+  id: `curtain-opening-${i}`,
+  bounds: { x: [x - 0.3, x + 0.3], y: [9.06, 12.86], z: side(face, 1.15, 9.26) },
+})));
+
+const gallerySource = 'outer_lishkos';
+const [front, back, soffit, deck, gate, kitchen, spacing] = [200.6, 217.7, 11.3, 14, 13.6, 213.4, 8.2];
+function galleryRun(axis: 'x' | 'z', s: number, a0: number, a1: number): SpecPrimitive[] {
+  const prefix = `gallery-${axis}-${s}-${a0}`;
+  const floor = RITZPAH[0]!.y[1];
+  const count = Math.max(2, Math.round((a1 - a0) / spacing));
+  const strip = (name: string, material: string, y: MeasureSpan, t0: number, t1: number) =>
+    slab(`${prefix}-${name}`, gallerySource, material, along(axis, [a0, a1], y, side(s, t0, t1)));
+  const rows = [201.7, 209.55].flatMap((across, row): SpecPrimitive[] => {
+    const centers: (readonly [number, number])[] = Array.from({ length: count + 1 }, (_, i) => {
+      // Keep the same arithmetic order as the original walking footprints.
+      const u = a0 + 1.2 + (i * (a1 - a0 - 2.4)) / count;
+      return axis === 'x' ? [u, s * across] : [s * across, u];
+    });
+    return [
+      {
+        kind: 'colonnade', id: `${prefix}-columns-${row}`, sourceId: gallerySource, material: 'avneiShish',
+        centers, y: [floor + 0.22, soffit], radius: 0.82, collider: 'noFloor', collision: { radius: 1, y: [0, soffit] },
+      },
+      ...centers.map(([x, z], i) => slab(`${prefix}-foot-${row}-${i}`, gallerySource, 'avneiKachal', {
+        x: [x - 1, x + 1], y: [floor - 0.02, floor + 0.22], z: [z - 1, z + 1],
+      })),
+      strip(`architrave-${row}`, 'jerusalemLimestone', [soffit, soffit + 0.75], across - 0.62, across + 0.62),
+      strip(`fascia-${row}`, 'avneiShish', [soffit + 0.75, soffit + 1.35], across - 0.74, across + 0.74),
+    ];
+  });
+  return [
+    ...rows,
+    strip('boards', 'lebanonCedar', [soffit + 2, soffit + 2.2], front + 0.4, back),
+    strip('deck', 'courtyardPavement', [soffit + 2.2, deck], front + 0.2, back),
+    strip('cornice', 'avneiShish', [soffit + 1.35, soffit + 2.2], front + 0.02, front + 0.5),
+    strip('coping', 'avneiShish', [deck - 0.12, deck + 0.04], front - 0.55, front + 0.6),
+  ];
+}
+const gallery = spec('ritzpah_on_columns', [
+  ...galleryRun('z', 1, -front, -gate), ...galleryRun('z', 1, gate, front),
+  ...signs.flatMap((s) => [...galleryRun('x', s, -kitchen, -gate), ...galleryRun('x', s, gate, kitchen)]),
+]);
+
+// These six structures had no additive WalkGround solids. The open yard still removes the Binyan Achorai via thirdGround.
+const { x: [devirWest, devirEast], y: [, lowCeiling], z: [, halfDevir] } = KODESH_HAKODASHIM.interior;
+const devir = spec('devir_40', [
+  ...signs.map((s) => wall(`devir-side-${s}`, 'kodesh_hakodashim', 'goldCheruvimRelief', 'x',
+    { x: [devirWest - 0.3, devirEast], y: [lowCeiling, 49.55], z: side(s, halfDevir, halfDevir + 0.3) })),
+  wall('devir-west', 'kodesh_hakodashim', 'goldCheruvimRelief', 'z',
+    { x: [devirWest - 0.3, devirWest], y: [lowCeiling, 49.55], z: [-halfDevir, halfDevir] }),
+  wall('devir-east', 'kodesh_hakodashim', 'goldCheruvimRelief', 'z',
+    { x: [devirEast, devirEast + 0.3], y: [lowCeiling, 49.55], z: [-halfDevir, halfDevir] }),
+  slab('devir-ceiling', 'kodesh_hakodashim', 'pureGold',
+    { x: [devirWest, devirEast], y: [48.2, 49.55], z: [-halfDevir, halfDevir] }),
+]);
+
+const yard = spec('open_yard', [
+  slab('gizrah', 'gizrah', 'courtyardPavement', GIZRAH),
+  ...[GIZRAH.x[1] - 1, GIZRAH.x[0] + 0.3].map((x, i) =>
+    slab(`gizrah-border-${i}`, 'gizrah', 'avneiKachal', { x: [x, x + 0.7], y: [0, GIZRAH.y[1] + 0.06], z: GIZRAH.z })),
+  ...signs.flatMap((s) => [
+    slab(`yard-border-${s}`, 'outer_court_ritzpah', 'avneiMarmora', { x: [-243, GIZRAH.x[0]], y: [-0.05, 0.05], z: side(s, 49, 50) }),
+    slab(`yard-band-${s}`, 'outer_court_ritzpah', 'avneiKachal', { x: [-243, GIZRAH.x[0]], y: [-0.05, 0.05], z: side(s, 5.6, 6.4) }),
+  ]),
+  slab('yard-west-border', 'outer_court_ritzpah', 'avneiMarmora', { x: [-244, -243], y: [-0.05, 0.05], z: [-50, 50] }),
+  ...Array.from({ length: 7 }, (_, i) => slab(`yard-crossband-${i}`, 'outer_court_ritzpah', 'avneiKachal',
+    { x: [-236 + i * 9.6, -235 + i * 9.6], y: [-0.05, 0.05], z: [-5.6, 5.6] })),
+]);
+
+const nashimSource = 'sheni_ezras_nashim';
+const [courtWest, courtEast, courtHalf, courtWall, courtHeight, courtFloor] = [100, 186, 67.5, 2.5, 14, 0.07];
+const courtWallHeight = [0, courtHeight] as const;
+const courtInnerEast = courtEast - courtWall;
+const courtInnerHalf = courtHalf - courtWall;
+const nashim = spec('ezras_nashim_third', [
+  {
+    kind: 'stairs', id: 'levitical-steps', sourceId: nashimSource, material: 'avneiShish',
+    layout: {
+      shape: 'semicircular', center: [courtWest, 0], base: 0.02,
+      treads: Array.from({ length: 16 }, (_, i) => ({
+        radius: 11.2 + i * 0.62,
+        top: 4.02 - i * (4.02 - 0.30) / 15,
+      })),
+    },
+  },
+  slab('court-paving', nashimSource, 'courtyardPavement', {
+    x: [courtWest + 0.2, courtInnerEast], y: [0, courtFloor], z: [-courtInnerHalf, courtInnerHalf],
+  }),
+  wall('court-east', nashimSource, 'jerusalemLimestone', 'z',
+    { x: [courtInnerEast, courtEast], y: courtWallHeight, z: [-courtHalf, courtHalf] },
+    [{ start: -6, end: 6, y0: 0, y1: 11 }]),
+  ...signs.flatMap((s) => [
+    wall(`court-west-${s}`, nashimSource, 'jerusalemLimestone', 'z',
+      { x: [courtWest, courtWest + courtWall], y: courtWallHeight, z: side(s, 12.5, courtHalf) }),
+    wall(`court-side-${s}`, nashimSource, 'jerusalemLimestone', 'x',
+      { x: [courtWest, courtEast], y: courtWallHeight, z: side(s, courtInnerHalf, courtHalf) },
+      [{ start: 140, end: 148, y0: 0, y1: 10 }]),
+    slab(`court-side-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [125, 161], y: [6.2, 6.6], z: side(s, 61, 65) }),
+    wall(`court-side-balustrade-${s}`, nashimSource, 'avneiShish', 'x', { x: [125, 161], y: [6.6, 8.4], z: side(s, 60.95, 61.4) }),
+    slab(`court-east-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [179.5, courtInnerEast], y: [6.2, 6.6], z: side(s, 7.2, 42.5) }),
+    wall(`court-east-balustrade-${s}`, nashimSource, 'avneiShish', 'z', { x: [179.5, 179.95], y: [6.6, 8.4], z: side(s, 7.2, 42.5) }),
+    ...[[102.5, 124.5], [161.5, 183.5]].flatMap(([x0, x1], i) => {
+      const x: MeasureSpan = [x0!, x1!];
+      const across: MeasureSpan = i ? [x0!, x0! + 1.6] : [x1! - 1.6, x1!];
+      const z = side(s, 43, 65), y: MeasureSpan = [courtFloor, 10];
+      const [start, end] = side(s, 54 - 2.2, 54 + 2.2);
+      // The original south chamber wall uses the outside edge.
+      const chamberSide = s < 0 ? [-65, -65 + 1.6] as const : [65 - 1.6, 65] as const;
+      return [
+        wall(`lishkah-door-wall-${s}-${i}`, nashimSource, 'jerusalemLimestone', 'z',
+          { x: across, y, z }, [{ start, end, y0: courtFloor, y1: 7.6 }]),
+        wall(`lishkah-side-wall-${s}-${i}`, nashimSource, 'jerusalemLimestone', 'x', { x, y, z: chamberSide }),
+      ];
+    }),
+  ]),
+]);
+
+const fenceSource = 'outer_court_ritzpah';
+const fenceHeight = (10 * TEFACH) / AMAH;
+type Run = { axis: 'x' | 'z'; from: number; to: number; at: number; out: number };
+function fenceRuns(inset: number, eastEdge: number): Run[] {
+  const east = eastEdge - inset, west = -202 + inset, sideoff = 121 - inset;
+  return signs.flatMap((s) => [
+    { axis: 'x', from: west, to: -12.5, at: s * sideoff, out: s },
+    { axis: 'x', from: 12.5, to: east, at: s * sideoff, out: s },
+    { axis: 'z', from: s < 0 ? -sideoff : 12.5, to: s < 0 ? -12.5 : sideoff, at: east, out: 1 },
+    { axis: 'z', from: s < 0 ? -sideoff : 51.5, to: s < 0 ? -51.5 : sideoff, at: west, out: -1 },
+  ]);
+}
+function fence(id: string, runs: (inset: number) => Run[]): ArchitecturalSpec {
+  const inset = 0.25 + 0.09;
+  return spec(id, [
+    ...runs(0).flatMap(({ axis, from, to, at }, i) => [
+      slab(`soreg-plinth-${i}`, fenceSource, 'jerusalemLimestone',
+        along(axis, [from, to], [-0.02, 0.3 - 0.07], [at - 0.25 - 0.07, at + 0.25 + 0.07])),
+      wall(`soreg-${i}`, fenceSource, 'avneiShish', axis,
+        along(axis, [from, to], [0.3 - 0.07, fenceHeight], [at - 0.25, at + 0.25])),
+    ]),
+    ...runs(inset).map(({ axis, from, to, at, out }, i) => {
+      const corner = (v: number) => axis === 'z' && Math.abs(Math.abs(v) - (121 - 0.25 - 0.09)) < 0.01 ? v - Math.sign(v) * 10 : v;
+      const innerEdge = at - out * 10;
+      return slab(`chel-${i}`, fenceSource, 'avneiShish',
+        along(axis, [corner(from), corner(to)], [-0.02, 0.25], [Math.min(innerEdge, at), Math.max(innerEdge, at)]));
+    }),
+  ]);
+}
+
+export const SHITTAH_SPECS = {
+  paroches_offset: curtains,
+  yesod_all_round: yesod,
+  ritzpah_on_columns: gallery,
+  devir_40: devir,
+  open_yard: yard,
+  ezras_nashim_third: nashim,
+  soreg_chel: fence('soreg_chel', (inset) => fenceRuns(inset, 121)),
+  soreg_chel_nashim: fence('soreg_chel_nashim', (inset) => fenceRuns(inset, 197)),
+  soreg_chel_rear: fence('soreg_chel_rear', (inset) => [{ axis: 'z', from: -51.5, to: 51.5, at: -202 + inset, out: -1 }]),
+} as const;

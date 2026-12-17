@@ -1,0 +1,321 @@
+#!/usr/bin/env node
+/**
+ * Compile sculpted Blender masters into the hero models that the viewer and the engine packs load.
+ *
+ *   assets-src/models/<name>.glb
+ *     -> public/models/lite/<name>.glb   512 px WebP textures, simplified mesh, Meshopt
+ *     -> public/models/hd/<name>.glb     up to 2048 px WebP textures, every triangle, Meshopt
+ *     -> <pack>/models/assets/{lite,hd}/<name>.glb   with --out-pack: the same meshes, JPEG and PNG textures
+ *
+ * Only organic sculpted models belong here. Simplifying masonry, stairs or the `kli-part-*` cutaway shells
+ * tears their UV seams and corners, so a master that its name or metadata marks as such stops the run
+ * before anything is written. The detail of the architecture is set by its builders instead.
+ *
+ * Usage:
+ *   node scripts/compile-hero-assets.mjs [options]
+ */
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// Same text as in scripts/export-engine-pack.mjs and scripts/validate-engine-pack.mjs.
+const GLB_COPYRIGHT = 'Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.app/LICENSE';
+/** Same rule as in src/engine/assetLibrary.ts and the engine loaders. */
+const ASSET_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+const TIERS = {
+  lite: { maxTextureSize: 512, simplify: true },
+  hd: { maxTextureSize: 2048, simplify: false },
+};
+
+/** Words that name flat masonry. Each is compared with the whole words of a file, node, mesh or material name. */
+const ARCHITECTURE_WORDS = new Set(`
+  architecture architectural arch arches archway ashlar ashlars masonry brick bricks brickwork wall walls
+  stair stairs staircase stairway step steps ramp ramps kevesh floor floors flooring pavement paving paver pavers
+  ritzpah ceiling ceilings roof roofs parapet parapets cornice cornices lintel lintels doorway doorways plinth plinths
+  column columns colonnade colonnades pillar pillars tower towers terrace terraces platform courtyard azarah
+  heichal ulam devir soreg mizbeach
+`.trim().split(/\s+/));
+const ARCHITECTURE_KINDS = /^(?:architecture|architectural|parametric|masonry|ashlar|stone|stairs?|wall)$/i;
+
+const HELP = `Usage: node scripts/compile-hero-assets.mjs [options]
+
+Options:
+  --in=<dir>           Folder with the .glb masters (default: assets-src/models)
+  --out=<dir>          Output folder for the web tiers (default: public/models)
+  --out-pack=<dir>     Also write <dir>/models/assets/{lite,hd}/ for an engine pack
+  --no-meshopt         Write the pack copies without Meshopt or quantization, as Godot needs. The web files keep them.
+  --lite-ratio=<n>     Share of the triangles that the lite tier aims to keep, above 0 and up to 1 (default: 0.25)
+  --lite-error=<n>     Largest surface error of the lite tier, as a share of the mesh radius (default: 0.01)
+  --dry-run            Check and compile every master, but write nothing
+  -h, --help           Show this help message
+`;
+
+function parseCliArgs(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      in: { type: 'string', default: 'assets-src/models' },
+      out: { type: 'string', default: 'public/models' },
+      'out-pack': { type: 'string' },
+      'no-meshopt': { type: 'boolean', default: false },
+      'lite-ratio': { type: 'string', default: '0.25' },
+      'lite-error': { type: 'string', default: '0.01' },
+      'dry-run': { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+    strict: true,
+  });
+  if (values.help) {
+    process.stdout.write(HELP);
+    process.exit(0);
+  }
+  const share = (flag) => {
+    const value = Number(values[flag]);
+    if (!(value > 0 && value <= 1)) throw new Error(`--${flag} must be above 0 and at most 1 (received "${values[flag]}")`);
+    return value;
+  };
+  if (values['no-meshopt'] && values['out-pack'] === undefined) throw new Error('--no-meshopt applies to --out-pack, which is missing');
+  return {
+    inDir: path.resolve(ROOT, values.in),
+    outDir: path.resolve(ROOT, values.out),
+    packDir: values['out-pack'] === undefined ? null : path.resolve(ROOT, values['out-pack']),
+    packMeshopt: !values['no-meshopt'],
+    ratio: share('lite-ratio'),
+    error: share('lite-error'),
+    dryRun: values['dry-run'],
+  };
+}
+
+function listMasters(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.glb$/i.test(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/** "StoneWall_02" -> ["stone", "wall", "02"] */
+const wordsOf = (name) => name
+  .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+  .toLowerCase()
+  .split(/[^a-z0-9]+/)
+  .flatMap((word) => [word, word.replace(/\d+$/, '')])
+  .filter(Boolean);
+
+/** Why this master must not be simplified, or null when it is an organic model. */
+function architecturalReason(document, name, generator) {
+  const root = document.getRoot();
+  const { copyright = '', extras: assetExtras } = root.getAsset();
+  if (/GLTFExporter/i.test(generator)) return `it was exported from Three.js ("${generator}"), so it is procedural geometry and not a sculpted master`;
+  // Compression replaces the generator, but the copyright still shows where the file came from.
+  if (/glTF-Transform/i.test(generator) && copyright.includes(GLB_COPYRIGHT)) {
+    return 'it is an exported or compiled file of this project and not a master';
+  }
+
+  const word = (label, text) => {
+    if (/kli-part-/.test(text)) return `${label} "${text}" is a Keilim cutaway part`;
+    const match = wordsOf(text).find((w) => ARCHITECTURE_WORDS.has(w));
+    return match ? `${label} "${text}" names architecture ("${match}")` : null;
+  };
+  const mark = (label, extras) => {
+    for (const [key, value] of Object.entries(extras ?? {})) {
+      if (/^(?:parametric|architectural|architecture|noSimplify|no_simplify)$/i.test(key) && value && value !== 'false') {
+        return `${label} is marked ${key}`;
+      }
+      if (/^simplify$/i.test(key) && (value === false || value === 0 || value === 'false')) return `${label} is marked simplify=${value}`;
+      if (/^(?:category|kind|type|class|assetType)$/i.test(key) && typeof value === 'string' && ARCHITECTURE_KINDS.test(value.trim())) {
+        return `${label} is marked ${key}="${value}"`;
+      }
+    }
+    return null;
+  };
+
+  const found = word('file', name) ?? mark('the asset', assetExtras);
+  if (found) return found;
+  for (const [label, items] of [
+    ['scene', root.listScenes()], ['node', root.listNodes()], ['mesh', root.listMeshes()], ['material', root.listMaterials()],
+  ]) {
+    for (const item of items) {
+      const reason = word(label, item.getName()) ?? mark(`${label} "${item.getName()}"`, item.getExtras());
+      if (reason) return reason;
+    }
+  }
+  for (const mesh of root.listMeshes()) {
+    for (const part of mesh.listPrimitives()) {
+      const reason = mark(`a part of mesh "${mesh.getName()}"`, part.getExtras());
+      if (reason) return reason;
+    }
+  }
+  return null;
+}
+
+async function createCompiler({ ratio, error }) {
+  const [
+    { Logger, NodeIO },
+    { ALL_EXTENSIONS },
+    { cloneDocument, dedup, dequantize, meshopt, prune, resample, simplify, textureCompress, weld },
+    { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier },
+    { default: sharp },
+  ] = await Promise.all([
+    import('@gltf-transform/core'),
+    import('@gltf-transform/extensions'),
+    import('@gltf-transform/functions'),
+    import('meshoptimizer'),
+    import('sharp'),
+  ]);
+  await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
+  const logger = new Logger(Logger.Verbosity.ERROR);
+  const io = new NodeIO()
+    .setLogger(logger)
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
+
+  const triangles = (document) => document.getRoot().listMeshes().reduce((sum, mesh) => sum
+    + mesh.listPrimitives().reduce((n, part) => n
+      + (part.getIndices() ?? part.getAttribute('POSITION')).getCount() / (part.getMode() === 4 ? 3 : Infinity), 0), 0);
+
+  /** Textures for the web: WebP, with exact normals. */
+  const webTextures = (resize) => [
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(?!normalTexture$).+$/, resize, quality: 88, effort: 60 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^normalTexture$/, resize, lossless: true, effort: 60 }),
+  ];
+  /** Textures for Unity and Godot: JPEG where there is no alpha, else PNG. Neither needs a glTF extension. */
+  const coreTextures = (resize) => [
+    textureCompress({
+      encoder: sharp, targetFormat: 'jpeg', resize, quality: 88, chromaSubsampling: '4:4:4',
+      slots: /^(?:baseColorTexture|emissiveTexture|occlusionTexture|metallicRoughnessTexture)$/,
+    }),
+    textureCompress({ encoder: sharp, targetFormat: 'png', formats: /^image\/(?!jpeg$)/, resize, effort: 80 }),
+    // A normal map stored as JPEG keeps its format but still has to fit the tier.
+    textureCompress({
+      encoder: sharp, resize, quality: 95, chromaSubsampling: '4:4:4', formats: /^image\/jpeg$/,
+      slots: /^(?!(?:baseColor|emissive|occlusion|metallicRoughness)Texture$).+$/,
+    }),
+  ];
+
+  return {
+    async read(file) {
+      const bytes = await fsp.readFile(file);
+      const document = await io.readBinary(bytes);
+      document.setLogger(logger);
+      // The reader drops `asset.generator`. It has checked by now that the first chunk is the JSON.
+      const { asset } = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+      return { document, generator: String(asset.generator ?? '') };
+    },
+
+    async compile(master, tier, { web, withMeshopt }) {
+      const { maxTextureSize, simplify: reduce } = TIERS[tier];
+      const document = cloneDocument(master);
+      document.setLogger(logger);
+      const root = document.getRoot();
+
+      // The viewer lights every model itself, so a master keeps no lights or cameras of its own.
+      root.listExtensionsUsed().find((e) => e.extensionName === 'KHR_lights_punctual')?.dispose();
+      root.listCameras().forEach((camera) => camera.dispose());
+      // A master may itself be compressed. Start from plain numbers, so that nothing is quantized twice.
+      await document.transform(dequantize());
+      root.listExtensionsUsed().find((e) => e.extensionName === 'EXT_meshopt_compression')?.dispose();
+
+      const before = triangles(document);
+      const resize = [maxTextureSize, maxTextureSize];
+      // Keep empty nodes: they may be anchors, or carry an `extras.sourceId`.
+      const clean = () => prune({ keepLeaves: true, keepExtras: true, keepAttributes: false, keepSolidTextures: false });
+      await document.transform(
+        dedup(), resample(), clean(), weld(),
+        // Locked borders keep the parts of a mesh that use different materials from coming apart.
+        ...(reduce ? [simplify({ simplifier: MeshoptSimplifier, ratio, error, lockBorder: true }), clean()] : []),
+        ...(web ? webTextures(resize) : coreTextures(resize)),
+        ...(withMeshopt ? [meshopt({ encoder: MeshoptEncoder, level: 'medium' })] : []),
+      );
+      const after = triangles(document);
+      if (!after) throw new Error('no triangles are left');
+
+      const asset = root.getAsset();
+      if (!asset.copyright) asset.copyright = GLB_COPYRIGHT;
+      else if (!asset.copyright.includes(GLB_COPYRIGHT)) asset.copyright = `${asset.copyright} — ${GLB_COPYRIGHT}`;
+
+      const data = await io.writeBinary(document);
+      const required = root.listExtensionsRequired().map((e) => e.extensionName);
+      const allowed = [...(web ? ['EXT_texture_webp'] : []), ...(withMeshopt ? ['EXT_meshopt_compression', 'KHR_mesh_quantization'] : [])];
+      const extra = required.filter((name) => !allowed.includes(name));
+      if (extra.length) throw new Error(`the ${web ? 'web' : 'pack'} file would require ${extra.join(', ')}`);
+      const widest = Math.max(0, ...root.listTextures().flatMap((texture) => texture.getSize() ?? [Infinity]));
+      if (widest > maxTextureSize) throw new Error(`a texture is ${widest} px wide, above the ${maxTextureSize} px of "${tier}"`);
+      return { data, before, after };
+    },
+  };
+}
+
+/** A failed run leaves any earlier file as it was. */
+async function writeAtomically(file, data) {
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  const part = `${file}.part`;
+  try {
+    await fsp.writeFile(part, data);
+    await fsp.rename(part, file);
+  } finally {
+    await fsp.rm(part, { force: true });
+  }
+}
+
+async function main() {
+  const opts = parseCliArgs(process.argv.slice(2));
+  const shown = (file) => path.relative(ROOT, file) || '.';
+  const files = listMasters(opts.inDir);
+  if (!files.length) {
+    console.log(`No sculpted masters (*.glb) in ${shown(opts.inDir)}, so there is nothing to compile.`);
+    return;
+  }
+
+  const compiler = await createCompiler(opts);
+  const masters = [];
+  const rejected = [];
+  for (const file of files) {
+    const name = file.replace(/\.glb$/i, '');
+    let reason = ASSET_NAME_RE.test(name) ? null : 'its name may hold only letters, digits, "_" and "-"';
+    if (!reason) {
+      try {
+        const { document, generator } = await compiler.read(path.join(opts.inDir, file));
+        reason = architecturalReason(document, name, generator);
+        masters.push({ name, document });
+      } catch (error) {
+        reason = `it cannot be read (${error.message})`;
+      }
+    }
+    if (reason) rejected.push(`  ${file}: ${reason}`);
+  }
+  if (rejected.length) {
+    throw new Error(`Nothing was written. These files are not sculpted hero masters:\n${rejected.join('\n')}`);
+  }
+
+  // Compile everything first, so that one bad master cannot leave the tiers half updated.
+  const outputs = [];
+  for (const { name, document } of masters) {
+    for (const tier of Object.keys(TIERS)) {
+      const targets = [[path.join(opts.outDir, tier, `${name}.glb`), { web: true, withMeshopt: true }]];
+      if (opts.packDir) {
+        targets.push([path.join(opts.packDir, 'models', 'assets', tier, `${name}.glb`), { web: false, withMeshopt: opts.packMeshopt }]);
+      }
+      for (const [file, format] of targets) {
+        try {
+          outputs.push({ file, ...await compiler.compile(document, tier, format) });
+        } catch (error) {
+          throw new Error(`${name} (${tier}): ${error.message}`, { cause: error });
+        }
+      }
+    }
+  }
+  for (const { file, data, before, after } of outputs) {
+    if (!opts.dryRun) await writeAtomically(file, data);
+    console.log(`${opts.dryRun ? '[dry run] ' : ''}${shown(file)}: ${after} of ${before} triangles, ${(data.byteLength / 1000).toFixed(1)} kB`);
+  }
+}
+
+main().catch((error) => {
+  console.error(`Hero asset compilation failed. ${error.message}`);
+  process.exitCode = 1;
+});

@@ -14,9 +14,9 @@ import {
   AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, GATE, HAR_HABAYIS,
   HEICHAL, INNER_GATES, KEVESH, KIYOR, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH,
   MIZBEACH_HAZAHAV, ARON, OUTER_CHAMBERS, OUTER_GATES, BUDGET_EW, PARTITION, POI_LIST, SHULCHAN, SPRING, ULAM,
-  amah, meters,
+  amah,
 } from '../data/dimensions';
-import type { Span } from '../data/dimensions';
+import type { Span, Vec3 } from '../data/dimensions';
 import type { PresentDayMode } from '../builders/presentDayMount';
 import { TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, TempleEraId } from '../data/eras';
@@ -30,8 +30,9 @@ import type { FestivalEventId, FestivalEventSpec } from '../data/events';
 import { getSequenceForEra } from '../data/sequences';
 import type { AvodahSequence, SequenceId } from '../data/sequences';
 import type { LiveMikdashMoment } from '../data/liveSchedule';
-import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } from '../data/shittos';
+import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoice } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
+import { AMAH_STANDARDS, BASE_AMAH_METERS } from '../data/units';
 import { CHAPTER_SOURCES, SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
 import type { CinematicFlythrough, FilmChapter, LightingChoice } from '../cinematic/flythrough';
@@ -39,8 +40,8 @@ import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
 import { TempleMinimap } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
-  SHARED_READINGS, bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
-  sharedReadingView, shittosPanel, sourceDetail, sourceRows, sourceView, stageBody, t, tourRows,
+  bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
+  readingShownIn, sharedReadingView, shittosPanel, sourceDetail, sourceRows, sourceView, stageBody, t, tourRows,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
 
@@ -114,6 +115,8 @@ export interface HudActions {
   enterVR(): Promise<boolean>;
   /** Change readings. One that concerns only the plan of Bayis Shlishi brings that era into view. */
   setShittah(options: Partial<ShittahOptions>): void;
+  /** A place in the Temple, given in amos, in world metres at the length of the amah in view. */
+  templeMeters(amos: Vec3): Vec3;
   /** Fetch the festivals, for the list of them. */
   loadEvents(): void;
   startSequence(id: GuideId, stage: number, playing: boolean): void;
@@ -257,7 +260,7 @@ function template(lang: Lang): string {
     <span class="hud-brand-he" data-ref="brandHebrew" lang="he" dir="rtl"></span>
     ${lang === 'en' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
   </div>
-  <span class="hud-scale"><span>${unit}</span> <i>·</i> <span data-ref="precinct">${precinct}</span></span>
+  <span class="hud-scale"><span data-ref="unit">${unit}</span> <i>·</i> <span data-ref="precinct">${precinct}</span></span>
   <div class="hud-menu" data-ref="menu" id="hud-menu">
   <div class="hud-segment hud-modes" role="group" aria-label="${w('cameraMode')}">
     <button type="button" data-ref="modeFilm">${w('film')}</button>
@@ -695,6 +698,10 @@ export class TempleHUD {
     // First, because the timeline and the lists below belong to the era.
     const eraChanged = this.changed('era', state.era);
     if (eraChanged) this.syncEra();
+    // The words state the length of the model at its own scale.
+    if (this.changed('amah', state.shittah.amahStandard)) {
+      this.write('unit', t(lang, 'scale').split(' · ')[0]!.replace(String(BASE_AMAH_METERS), String(AMAH_STANDARDS[state.shittah.amahStandard].meters)));
+    }
     if (this.changed('today', state.today)) {
       for (const button of this.element.querySelectorAll<HTMLElement>('[data-today]')) {
         button.setAttribute('aria-pressed', String(button.dataset.today === state.today));
@@ -1425,7 +1432,8 @@ export class TempleHUD {
   // ------------------------------------------------------------------------
 
   private flyTo({ pos, target, fov }: EraCamera): void {
-    this.film.flyTo(meters(pos), meters(target), fov);
+    const { templeMeters } = this.actions;
+    this.film.flyTo(templeMeters(pos), templeMeters(target), fov);
   }
 
   /** Explain the view that was just asked for, until the viewer moves on. */
@@ -1468,8 +1476,7 @@ export class TempleHUD {
     if (!here) this.enterEra('bayis_shlishi');
     this.flyTo(here ?? control.focusAmos);
     this.setFocus(`shittah:${key}:${this.actions.state.shittah[control.key]}`, (lang) => {
-      const second = control.values[1] === this.actions.state.shittah[control.key];
-      const option = (from: Lang) => (second ? control[from].optionB : control[from].optionA);
+      const option = (from: Lang) => shittahChoice(control, from, this.actions.state.shittah);
       return {
         title: `${control[lang].title} · ${option(lang).label}`, hebrew: `${control.he.title} · ${option('he').label}`,
         dimension: '', caption: option(lang).description, source: option(lang).citation,
@@ -1482,7 +1489,7 @@ export class TempleHUD {
     const { era, shittah } = state;
     const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
     this.actions.setShittah(options);
-    const cause = changed.find(({ key }) => !SHARED_READINGS.includes(key));
+    const cause = changed.find(({ key }) => !readingShownIn(key, era));
     // Coming from an earlier era, the old viewpoint means nothing here: look at the matter in dispute.
     if (state.era !== era && cause && !state.sequence) this.viewControl(cause.key);
     // A view that is explained by a card keeps its card in step.
@@ -1741,11 +1748,7 @@ export class TempleHUD {
     const preset = SHITTAH_PRESETS.find(({ options }) => SHITTAH_CONTROLS.every(({ key }) => options[key] === state.shittah[key]));
     const shittahSummary = preset ? preset[lang].name : [t(lang, 'custom'), ...SHITTAH_CONTROLS
       .filter(({ key }) => state.shittah[key] !== DEFAULT_SHITTAH[key])
-      .map((control) => {
-        const text = control[lang];
-        const option = control.values[1] === state.shittah[control.key] ? text.optionB : text.optionA;
-        return `${text.title}: ${option.label}`;
-      })].join(' · ');
+      .map((control) => `${control[lang].title}: ${shittahChoice(control, lang, state.shittah).label}`)].join(' · ');
     const { sequence } = state;
     const stage = sequence ? this.sequenceOf(sequence.id) : null;
     const reading = this.drawerOpen && this.ref('drawer').dataset.view === 'detail' ? this.shownSource : null;

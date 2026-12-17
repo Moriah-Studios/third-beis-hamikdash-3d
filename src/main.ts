@@ -28,6 +28,8 @@
  */
 import './styles/main.css';
 import * as THREE from 'three';
+import type { ShittahController } from './builders/shittahVisuals';
+import type { TempleErasController } from './builders/templeEras';
 import type { HarHabayisLifeController } from './builders/harHabayisLife';
 import type { AvodahSequenceController } from './builders/avodahSequences';
 import type { FestivalStagingController } from './builders/festivalStaging';
@@ -59,6 +61,7 @@ import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flyth
 import type { LightingChoice, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, MOUNTAIN_PYRE, WATER_PATH, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
+import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_METERS, type AmahStandardId } from './data/units';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone } from './data/eras';
 import type { EraCamera, TempleEraId } from './data/eras';
 import { AWE_MOMENTS, STORY_MENU } from './data/grandeur';
@@ -86,7 +89,26 @@ import { loadPhotorealisticTextures } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
 import { SceneInspector } from './ui/sceneInspector';
-import { SHARED_READINGS, t } from './ui/sourcesView';
+import { readingShownIn, t } from './ui/sourcesView';
+
+interface ExportOptions { maxTextureSize?: number }
+
+const VARIANT_OPTIONS = {
+  menorah_curved: { menorahBranches: 'curved' },
+  kevesh_east: { keveshDirection: 'east' },
+  incense_altar_yechezkel: { incenseAltar: 'yechezkel_2x2x3' },
+  ezras_nashim_third: { ezrasNashim: 'included' },
+  yesod_all_round: { altarYesod: 'all_round' },
+  ritzpah_on_columns: { ritzpah: 'on_columns' },
+  paroches_offset: { paroches: 'offset' },
+  devir_40: { devirCeiling: 'amos_40' },
+  open_yard: { westernBuilding: 'open_yard' },
+  har_habayis_kanim_500: { harHaBayisScale: 'kanim_500' },
+  soreg_chel: { outerCourt: 'soreg_chel', ezrasNashim: 'omitted' },
+  soreg_chel_nashim: { outerCourt: 'soreg_chel', ezrasNashim: 'included' },
+  soreg_chel_rear: { outerCourt: 'soreg_chel', westernBuilding: 'open_yard' },
+} satisfies Record<string, Partial<ShittahOptions>>;
+type VariantId = keyof typeof VARIANT_OPTIONS;
 
 export interface TempleAppApi {
   /** Resolves when textures, geometry, lighting and fonts are ready and one frame is drawn. */
@@ -104,7 +126,11 @@ export interface TempleAppApi {
   /** Counts for the last drawn frame, over all passes. `chapter` is the chapter id. */
   getStats(): { triangles: number; calls: number; chapter: string };
   /** Binary glTF of the architecture, vessels and kohanim (no terrain or sky). Metres, Y up. */
-  exportGLB(): Promise<ArrayBuffer>;
+  exportGLB(opts?: ExportOptions): Promise<ArrayBuffer>;
+  exportSharedLayerGLB(layerId: 'terrain_jerusalem', opts?: ExportOptions): Promise<ArrayBuffer>;
+  exportEraArchitectureGLB(eraId: TempleEraId, opts?: ExportOptions): Promise<ArrayBuffer>;
+  exportShittahVariantGLB(variantId: VariantId, opts?: ExportOptions): Promise<ArrayBuffer>;
+  setAmahStandard(id: AmahStandardId): void;
   /** Open the source card of an entry in src/data/sources.ts. False for an unknown id, or when the HUD is not 'full'. */
   openSource?(id: string): boolean;
   /** Open one list of the drawer. False when the HUD is not 'full'. */
@@ -143,8 +169,8 @@ export interface TempleAppApi {
   /** Close the 3D Keilim Studio and return to the Temple scene. */
   closeKeilimStudio(): void;
   /**
-   * Change some readings, or all of them by a preset. The branches of the Menorah and the bells of the Me'il
-   * change in every era. Any other change returns to Bayis Shlishi.
+   * Change some readings, or all of them by a preset. A reading that the era in view does not show returns to
+   * Bayis Shlishi. `readingShownIn` in src/ui/sourcesView.ts lists the eras of each one.
    */
   setShittah(options: Partial<ShittahOptions> | ShittahPresetId): Promise<void>;
   /** Show a stage of a sequence in the era in view, and hold it. The stage counts from 0. */
@@ -157,7 +183,7 @@ export interface TempleAppApi {
   /** Go on foot or fly, in explore mode. False where nobody can walk. */
   setWalking(on: boolean): boolean;
   /** Export a single high-detail Keilim Studio vessel as binary glTF (.glb) preserving named `kli-part-*` sub-parts. */
-  exportKeilimGLB(id: InspectableKliId): Promise<ArrayBuffer>;
+  exportKeilimGLB(id: InspectableKliId, opts?: ExportOptions): Promise<ArrayBuffer>;
   /** Probe WebGPU hardware capabilities and audit active scene WebGPU/TSL shader readiness. */
   getGpuReport(): Promise<GpuAdapterReport>;
   /** The link that "Share Link" copies. */
@@ -642,10 +668,70 @@ function stampGlbCopyright(buffer: ArrayBuffer, copyright: string): ArrayBuffer 
   }
 }
 
+// The live ceiling switch filters triangles and zeroes instances in mixed batches.
+// Reuse its exact selection, exporting the removed portion as one switchable subtree.
+function splitDevirCeiling(architecture: THREE.Group, variants: ShittahController,
+  undo: (() => void)[]): void {
+  const original = new Map<THREE.Mesh, THREE.BufferGeometry>();
+  const instances = new Map<THREE.InstancedMesh, Float32Array>();
+  for (const name of ['Kodesh HaKodashim', 'the House']) {
+    architecture.getObjectByName(name)?.traverse((part) => {
+      if (part instanceof THREE.InstancedMesh) instances.set(part, Float32Array.from(part.instanceMatrix.array));
+      else if (part instanceof THREE.Mesh) original.set(part, part.geometry);
+    });
+  }
+  variants.apply({ ...DEFAULT_SHITTAH, devirCeiling: 'amos_40' });
+  const ceiling = new THREE.Group();
+  ceiling.name = 'devir_20';
+  architecture.add(ceiling);
+  undo.push(() => ceiling.removeFromParent());
+  architecture.updateWorldMatrix(true, true);
+  const inverse = architecture.matrixWorld.clone().invert();
+  const include = (source: THREE.Mesh, part: THREE.Mesh) => {
+    part.applyMatrix4(inverse.clone().multiply(source.matrixWorld));
+    ceiling.add(part);
+  };
+  for (const [mesh, full] of original) {
+    if (mesh.geometry === full) continue;
+    const kept = mesh.geometry.index!;
+    const indices: number[] = [];
+    const index = (i: number) => full.index?.getX(i) ?? i;
+    for (let i = 0, j = 0, n = full.index?.count ?? full.getAttribute('position').count; i < n; i += 3) {
+      if (j < kept.count && [0, 1, 2].every((k) => kept.getX(j + k) === index(i + k))) j += 3;
+      else indices.push(index(i), index(i + 1), index(i + 2));
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const [key, attr] of Object.entries(full.attributes)) geometry.setAttribute(key, attr);
+    geometry.setIndex(indices);
+    undo.push(() => geometry.dispose());
+    include(mesh, new THREE.Mesh(geometry, mesh.material));
+    if (!kept.count && mesh.visible) {
+      mesh.visible = false;
+      undo.push(() => { mesh.visible = true; });
+    }
+  }
+  for (const [mesh, full] of instances) {
+    const open = mesh.instanceMatrix.array;
+    const removed: number[] = [];
+    for (let i = 0; i < mesh.count; i++) {
+      if (full.subarray(i * 16, i * 16 + 16).some((v, k) => v !== open[i * 16 + k])) removed.push(i);
+    }
+    if (!removed.length) continue;
+    const part = new THREE.InstancedMesh(mesh.geometry, mesh.material, removed.length);
+    removed.forEach((i, j) => {
+      part.setMatrixAt(j, new THREE.Matrix4().fromArray(full, i * 16));
+      if (mesh.instanceColor) part.setColorAt(j, new THREE.Color().fromBufferAttribute(mesh.instanceColor, i));
+    });
+    undo.push(() => part.dispose());
+    include(mesh, part);
+  }
+  if (!ceiling.children.length) throw new Error('Missing low Devir ceiling geometry');
+}
+
 /** Export the groups as binary glTF. Changes to the scene are undone afterwards. */
-async function exportModel(roots: THREE.Object3D[]): Promise<ArrayBuffer> {
+async function exportModel(roots: THREE.Object3D[], { maxTextureSize = 1024 }: ExportOptions = {}): Promise<ArrayBuffer> {
+  if (!Number.isSafeInteger(maxTextureSize) || maxTextureSize < 1) throw new Error('Invalid maxTextureSize');
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
-  const hidden: THREE.Object3D[] = [];
   const materials = new Set<THREE.Material>();
   const withTangents = new Set<THREE.Material>();
   // Tiled variants share one image, so the canvas is keyed by image, not by texture.
@@ -655,10 +741,33 @@ async function exportModel(roots: THREE.Object3D[]): Promise<ArrayBuffer> {
   try {
     for (const root of roots) {
       undo.push(onlyFullDetail(root));
-      root.traverse((object) => {
-        if (object.visible && isUnexportable(object)) {
+      // Keep anchors in the effect's own hierarchy so a vessel swap also hides its VFX.
+      const anchors: [THREE.Object3D, THREE.Object3D][] = [];
+      const anchor = (parent: THREE.Object3D, name: string, matrix?: THREE.Matrix4) => {
+        const node = new THREE.Object3D();
+        node.name = name;
+        if (matrix) node.applyMatrix4(matrix);
+        anchors.push([parent, node]);
+      };
+      root.traverseVisible((object) => {
+        if (object.name === 'altar-fire' || object.name === 'ketores') anchor(object, 'vfx-' + object.name);
+        if (object instanceof THREE.Mesh && object.name === 'water: still') {
+          // The middle vertex of the first cross-section is the head of the rendered stream.
+          if (object.matrixAutoUpdate) object.updateMatrix();
+          const source = new THREE.Vector3().fromBufferAttribute(object.geometry.getAttribute('position'), 1);
+          anchor(object.parent!, 'vfx-water-source', new THREE.Matrix4().makeTranslation(source).premultiply(object.matrix));
+        }
+        if (isUnexportable(object)) {
+          if (object.matrixAutoUpdate) object.updateMatrix();
+          if (object instanceof THREE.InstancedMesh && ['menorah-flames', 'lamp flames'].includes(object.name)) {
+            for (let i = 0; i < object.count; i++) {
+              const instance = new THREE.Matrix4();
+              object.getMatrixAt(i, instance);
+              anchor(object.parent!, 'vfx-menorah-lamp-' + i, instance.premultiply(object.matrix));
+            }
+          }
           object.visible = false;
-          hidden.push(object);
+          undo.push(() => { object.visible = true; });
           return;
         }
         const mesh = object as THREE.Mesh;
@@ -668,6 +777,10 @@ async function exportModel(roots: THREE.Object3D[]): Promise<ArrayBuffer> {
           if (mesh.geometry.getAttribute('tangent')) withTangents.add(material);
         }
       });
+      for (const [parent, node] of anchors) {
+        undo.push(() => node.removeFromParent());
+        parent.add(node);
+      }
     }
     for (const material of materials) {
       const slots = material as unknown as Record<string, unknown>;
@@ -694,16 +807,15 @@ async function exportModel(roots: THREE.Object3D[]): Promise<ArrayBuffer> {
     const result = await new GLTFExporter().parseAsync(roots, {
       binary: true,
       onlyVisible: true,
-      maxTextureSize: 1024,
+      maxTextureSize,
     });
     return stampGlbCopyright(
       result as ArrayBuffer,
-      'Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.farbreng.org/LICENSE',
+      'Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.app/LICENSE',
     );
   } finally {
-    for (const restore of undo) restore();
+    for (const restore of undo.reverse()) restore();
     for (const copy of copies.values()) copy?.dispose();
-    for (const object of hidden) object.visible = true;
   }
 }
 
@@ -809,7 +921,6 @@ async function boot(): Promise<Temple> {
     try {
       const { initWebGpuRuntime } = await import('./engine/webgpuRuntime');
       const init = await initWebGpuRuntime({
-        antialias: initialQuality === 'low',
         preserveDrawingBuffer: deterministic,
       });
       if (init.ok) webgpuRuntime = init.runtime;
@@ -854,7 +965,7 @@ async function boot(): Promise<Temple> {
   setCheruvimFacing(vessels.group, DEFAULT_SHITTAH.cheruvimFacing);
   setLechemShape(vessels.group, DEFAULT_SHITTAH.lechemShape);
   status(t(lang, 'loadingKohanim'), 84);
-  const { buildKohanim } = await kohanimModTask;
+  const { buildKohanim, MEIL_HEMS } = await kohanimModTask;
   const kohanim = buildKohanim(materials, skinMaps);
   kohanim.setQuality(engine.quality);
   kohanim.onHydrated = (figure) => {
@@ -870,6 +981,32 @@ async function boot(): Promise<Temple> {
   const temples = new THREE.Group();
   engine.scene.add(temples);
   temples.matrixAutoUpdate = false;
+  // What explains the Temple from outside of the model: the Kedushah lens, the cutaways, and the casts of stories and
+  // playthroughs. Each takes the scale of the Temple, so that it stays on the same floors at every length of the amah.
+  // They stay children of the scene itself, where the shadow plan looks for what comes and goes.
+  const overlays = new Map<THREE.Object3D, THREE.Matrix4>();
+  const placeOverlay = (group: THREE.Object3D): void => {
+    group.matrix.multiplyMatrices(temples.matrix, overlays.get(group)!);
+    group.updateMatrixWorld(true);
+  };
+  const addOverlay = (group: THREE.Object3D): void => {
+    group.updateMatrix();
+    group.matrixAutoUpdate = false;
+    overlays.set(group, group.matrix.clone());
+    engine.scene.add(group);
+    placeOverlay(group);
+  };
+  /** Run something that takes world places for places inside of this overlay, which is true at 1 amah = AMAH. */
+  const overlayAtBase = (group: THREE.Object3D, run: () => void): void => {
+    if (temples.scale.x === 1) return run();
+    try {
+      group.matrix.copy(overlays.get(group)!);
+      group.updateMatrixWorld(true);
+      run();
+    } finally {
+      placeOverlay(group);
+    }
+  };
   for (const module of modules) {
     temples.add(module.group);
     engine.addAnimated(module);
@@ -1084,8 +1221,43 @@ async function boot(): Promise<Temple> {
     return extra;
   }
 
+  /**
+   * Run builders with the Temple at 1 amah = AMAH. They read world places of the model: to copy vessels into an earlier
+   * era, to choose the triangles of a ceiling and to measure the boxes of figures.
+   */
+  const atBaseScale = (run: () => void): void => {
+    if (temples.scale.x === 1) return run();
+    const matrix = temples.matrix.clone();
+    try {
+      temples.matrix.identity();
+      temples.updateMatrixWorld(true);
+      run();
+    } finally {
+      temples.matrix.copy(matrix);
+      temples.updateMatrixWorld(true);
+    }
+  };
+  /** Measure the vessels and the lazy parts again. The culling keeps the boxes from when it first saw them. */
+  const remeasure = (): void => {
+    const { visibility } = engine;
+    visibility.remove(vessels.group);
+    visibility.add(vessels.group);
+    for (const [group, old] of [[variants?.group, false], [avodah?.group, false], [avodah?.eraGroup, true], [earlier?.group, true]] as const) {
+      if (!group) continue;
+      visibility.remove(group);
+      visibility.watchChildren(group, { earlier: old });
+    }
+    visibility.invalidateShadows();
+  };
+  /** The readings about vessels that the era in view shares. */
+  const readEra = (): void => {
+    const root = earlier?.group.children.find((child) => child.visible);
+    if (variants && root && era !== 'bayis_shlishi') variants.applyToEra(root, era, shittah);
+  };
+
   // A pending first import can span several clicks. Only roll back to an era that actually built.
   let builtEra: TempleEraId = era;
+  let earlier: TempleErasController | undefined;
   const syncEra = onDemand(
     async () => {
       void skinMaps.loadCharacterPhotos();
@@ -1095,9 +1267,20 @@ async function boot(): Promise<Temple> {
     },
     (controller) => {
       clearFestival();
-      controller.applyShittah(shittah);
-      controller.setSequenceActive(openAvodah() !== null);
-      controller.setEra(era);
+      earlier = controller;
+      atBaseScale(() => {
+        controller.applyShittah(shittah);
+        controller.setSequenceActive(openAvodah() !== null);
+        // An era that is built now copies the vessels from where they stand in the model, so they stand as they were made.
+        const asTurned = variants && shittah.vesselOrientation !== DEFAULT_SHITTAH.vesselOrientation;
+        if (asTurned) variants!.apply({ ...shittah, vesselOrientation: DEFAULT_SHITTAH.vesselOrientation });
+        try {
+          controller.setEra(era);
+        } finally {
+          if (asTurned) variants!.apply(shittah);
+        }
+        readEra();
+      });
       if (builtEra !== era) recordEraVisited(era);
       builtEra = era;
       if (cutawayOn) cutaway?.setEra(era, [temples]);
@@ -1137,11 +1320,21 @@ async function boot(): Promise<Temple> {
     },
   );
   const inEarlierEra = (): boolean => era !== 'bayis_shlishi';
+  let variants: ShittahController | undefined;
   const syncShittah = onDemand(
-    async () => attach((await import('./builders/shittahVisuals')).buildShittahVisuals(materials, bases), true),
+    async () => {
+      const { buildShittahVisuals } = await import('./builders/shittahVisuals');
+      const controller = buildShittahVisuals(materials, bases);
+      controller.onMoved = remeasure;
+      return attach(controller, true);
+    },
     (controller) => {
       clearFestival();
-      controller.apply(shittah);
+      variants = controller;
+      atBaseScale(() => {
+        controller.apply(shittah);
+        readEra();
+      });
       if (openFestival()) syncFestival(false);
     },
   );
@@ -1326,7 +1519,7 @@ async function boot(): Promise<Temple> {
       matmoniyosCam = MATMONIYOS_CAMERA;
       matmoniyos = buildMatmoniyosCutaway(materials);
       setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
-      engine.scene.add(matmoniyos.group);
+      addOverlay(matmoniyos.group);
       engine.addAnimated(matmoniyos);
       pickRoots.push(matmoniyos.group);
       return matmoniyos;
@@ -1337,8 +1530,8 @@ async function boot(): Promise<Temple> {
         if (!vr?.isPresenting) {
           film.pause();
           film.setWalking(false);
-          const pos = meters(matmoniyosCam.pos);
-          const target = meters(matmoniyosCam.target);
+          const pos = templeMeters(matmoniyosCam.pos);
+          const target = templeMeters(matmoniyosCam.target);
           if (deterministic) film.setCamera(pos, target, matmoniyosCam.fov);
           else film.flyTo(pos, target, matmoniyosCam.fov);
         }
@@ -1365,7 +1558,7 @@ async function boot(): Promise<Temple> {
         },
       });
       cutaway.setLanguage(lang);
-      engine.scene.add(cutaway.group);
+      addOverlay(cutaway.group);
       engine.addAnimated(cutaway);
       return cutaway;
     },
@@ -1377,8 +1570,8 @@ async function boot(): Promise<Temple> {
         film.pause();
         film.setWalking(false);
         const { pos, target, fov } = ctrl.getCutawayCamera(era);
-        if (deterministic) film.setCamera(meters(pos), meters(target), fov);
-        else film.flyTo(meters(pos), meters(target), fov);
+        if (deterministic) film.setCamera(templeMeters(pos), templeMeters(target), fov);
+        else film.flyTo(templeMeters(pos), templeMeters(target), fov);
       }
     },
   );
@@ -1468,8 +1661,9 @@ async function boot(): Promise<Temple> {
     const changed = next !== era;
     const wasWalking = film.walking;
     const prevView = film.view;
-    const prevCamAmos: Vec3 = [prevView.position.x / AMAH, prevView.position.y / AMAH, prevView.position.z / AMAH];
-    const prevTargetAmos: Vec3 = [prevView.target.x / AMAH, prevView.target.y / AMAH, prevView.target.z / AMAH];
+    const unit = AMAH * temples.scale.x;
+    const prevCamAmos: Vec3 = [(prevView.position.x - temples.position.x) / unit, prevView.position.y / unit, prevView.position.z / unit];
+    const prevTargetAmos: Vec3 = [(prevView.target.x - temples.position.x) / unit, prevView.target.y / unit, prevView.target.z / unit];
     if (changed) {
       era = next;
       try {
@@ -1500,18 +1694,48 @@ async function boot(): Promise<Temple> {
       // Preserve the current sanctuary room/zone (Heichal, Devir, Ulam, Kiyor, Azarah, Outer Court) when changing eras!
       const zone = changed && started ? classifyEraZone(prevEra, prevCamAmos, prevTargetAmos) : 'overview';
       const { pos, target, fov } = cameraForEraZone(next, zone);
-      if (!vr?.isPresenting) film.flyTo(meters(pos), meters(target), fov);
+      if (!vr?.isPresenting) film.flyTo(templeMeters(pos), templeMeters(target), fov);
     }
     syncAddress();
   };
 
+  const templeMeters = ([x, y, z]: Vec3): Vec3 => {
+    const unit = AMAH * temples.scale.x;
+    return [temples.position.x + x * unit, y * unit, z * unit];
+  };
+  const templeAmos = ({ x, y, z }: THREE.Vector3): [number, number, number] => {
+    const unit = AMAH * temples.scale.x;
+    return [(x - temples.position.x) / unit, y / unit, z / unit];
+  };
+
+  /** Give the Temple the length of this amah, with the Even HaShtiyah in its place and without new geometry. */
+  const scaleTo = (id: AmahStandardId): void => {
+    const scale = AMAH_STANDARDS[id].meters / BASE_AMAH_METERS;
+    if (scale === temples.scale.x) return;
+    // P + s(X - P). Survey layers, scale reference and camera are siblings of these groups.
+    temples.position.set(...SCALE_PIVOT_METERS).multiplyScalar(1 - scale);
+    temples.scale.setScalar(scale);
+    temples.updateMatrix();
+    temples.updateMatrixWorld(true);
+    for (const group of overlays.keys()) placeOverlay(group);
+    // The room portal planes and cached visibility boxes use canonical metres.
+    // At another scale use Three's transformed frustum bounds instead.
+    engine.visibility.enabled = scale === 1;
+    // Parts that came into view at the other scale were measured there.
+    if (scale === 1) remeasure();
+    film.setAmahStandard(id);
+    engine.visibility.invalidateShadows();
+  };
+
   const applyShittah = (options: Partial<ShittahOptions>): void => {
     shittah = { ...shittah, ...options };
+    scaleTo(shittah.amahStandard);
     setCheruvimFacing(vessels.group, shittah.cheruvimFacing);
     setLechemShape(vessels.group, shittah.lechemShape);
     lens?.setEra(era, shittah);
     if (matmoniyos) setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
-    syncShittah(SHITTAH_CONTROLS.some(({ key }) => shittah[key] !== DEFAULT_SHITTAH[key]));
+    // The length of the amah scales the whole Temple and needs no other geometry.
+    syncShittah(SHITTAH_CONTROLS.some(({ key }) => key !== 'amahStandard' && shittah[key] !== DEFAULT_SHITTAH[key]));
     syncEra(inEarlierEra());
     life?.setEzrasNashim(shittah.ezrasNashim === 'included');
     avodah?.setKeveshDirection?.(shittah.keveshDirection);
@@ -1521,7 +1745,7 @@ async function boot(): Promise<Temple> {
     const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
     applyShittah(options);
     for (const { key } of changed) recordShittahExplored(key);
-    if (changed.some(({ key }) => !SHARED_READINGS.includes(key))) setEra('bayis_shlishi', false);
+    if (changed.some(({ key }) => !readingShownIn(key, era))) setEra('bayis_shlishi', false);
   };
 
   /** Counts what the viewer asked for, so that a festival that loads slowly does not open over a later choice. */
@@ -1545,8 +1769,8 @@ async function boot(): Promise<Temple> {
 
   const teleportVrToAmos = (posAmos: Vec3, targetAmos: Vec3, preferWalk = false): void => {
     if (!vr?.isPresenting) return;
-    const p = meters(posAmos);
-    const tgt = meters(targetAmos);
+    const p = templeMeters(posAmos);
+    const tgt = templeMeters(targetAmos);
     const floorY = film.getFloorHeight(p[0], p[2], p[1] - 1.65);
     const walkOk = preferWalk || (floorY !== null && Math.abs(p[1] - 1.65 - floorY) < 4);
     const y = walkOk ? (floorY ?? p[1]) : p[1] - 1.65;
@@ -1582,7 +1806,7 @@ async function boot(): Promise<Temple> {
     // Another stage is the viewer's own choice. From then on the clock moves nothing.
     following = following && moment !== null && guideOf(moment) === id && moment.stageId === stageId;
     film.pause();
-    if (!vr?.isPresenting) film.flyTo(meters(pos), meters(target), fov);
+    if (!vr?.isPresenting) film.flyTo(templeMeters(pos), templeMeters(target), fov);
     else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false);
     film.setLighting(following ? moment!.lighting : sceneState.lighting);
     sequence = { id, stage, playing, seconds: 0, lighting };
@@ -1636,6 +1860,8 @@ async function boot(): Promise<Temple> {
     }
     leaveSequence();
     film.setLighting(momentSpec.lighting);
+    // The walls of the Mount were surveyed in metres and keep their size.
+    const place = momentSpec.existingPlatform ? meters : templeMeters;
     if (momentSpec.glideByEra) {
       if (audioEngine?.enabled) void ensureSfx().then((sfx) => sfx.playAweSwell(id));
       const rawPts = momentSpec.glideByEra(era, existingPlatformOn);
@@ -1644,8 +1870,8 @@ async function boot(): Promise<Temple> {
       } else {
         const pts = rawPts.map((w) => ({
           t: w.t,
-          pos: meters(w.pos),
-          target: meters(w.target),
+          pos: place(w.pos),
+          target: place(w.target),
           fov: w.fov,
         }));
         film.playGlide(pts);
@@ -1654,7 +1880,7 @@ async function boot(): Promise<Temple> {
       if (audioEngine?.enabled) void ensureSfx().then((sfx) => sfx.playAweSwell(id));
       const { pos, target, fov } = momentSpec.cameraByEra(era);
       if (vr?.isPresenting) teleportVrToAmos(pos, target, false);
-      else film.flyTo(meters(pos), meters(target), fov);
+      else film.flyTo(place(pos), place(target), fov);
     }
   };
 
@@ -1694,9 +1920,10 @@ async function boot(): Promise<Temple> {
   const syncPlaythroughVrFrame = (dt: number): void => {
     if (!vr?.isPresenting || !playthroughCtrl?.active || !playthroughWorld) return;
     const yaw = vr.getHeadPose(vrHeadPos);
-    const fx = vrHeadPos.x / AMAH;
-    const fz = vrHeadPos.z / AMAH;
-    const fy = vr.rig.position.y / AMAH;
+    const unit = AMAH * temples.scale.x;
+    const fx = (vrHeadPos.x - temples.position.x) / unit;
+    const fz = vrHeadPos.z / unit;
+    const fy = vr.rig.position.y / unit;
     const distMoved = Number.isNaN(vrPrevHead.x)
       ? 0
       : Math.hypot(vrHeadPos.x - vrPrevHead.x, vrHeadPos.z - vrPrevHead.y);
@@ -1723,7 +1950,8 @@ async function boot(): Promise<Temple> {
 
   const syncStoryFrame = (): void => {
     if (!storyTheater?.active || !storyStage) return;
-    storyStage.update(film.elapsed, storyTheater.sceneElapsed);
+    const [stage, at] = [storyStage, storyTheater.sceneElapsed];
+    overlayAtBase(stage.group, () => stage.update(film.elapsed, at));
     if (storyTheater.playing && storyTheater.currentSceneId) {
       playthroughSfx?.updateStoryScene(storyTheater.currentSceneId, storyTheater.sceneElapsed);
     }
@@ -1772,7 +2000,7 @@ async function boot(): Promise<Temple> {
         if (!storyStage) {
           await syncHumanQuality(engine.quality);
           storyStage = createStoryStage();
-          engine.scene.add(storyStage.group);
+          addOverlay(storyStage.group);
         }
         if (!storyTheater) {
           storyTheater = createStoryTheater(ui, {
@@ -1789,7 +2017,8 @@ async function boot(): Promise<Temple> {
               film.pause();
               film.setWalking(false);
               film.setLighting(scene.lighting);
-              storyStage?.setScene(scene.id, standAt);
+              const stage = storyStage;
+              if (stage) overlayAtBase(stage.group, () => stage.setScene(scene.id, standAt));
               playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
               if (vr?.isPresenting) {
                 if (scene.glide.length >= 1) {
@@ -1799,13 +2028,13 @@ async function boot(): Promise<Temple> {
               } else if (scene.glide.length >= 2) {
                 film.playGlide(scene.glide.map((w) => ({
                   t: w.t,
-                  pos: meters(w.pos),
-                  target: meters(w.target),
+                  pos: templeMeters(w.pos),
+                  target: templeMeters(w.target),
                   fov: w.fov,
                 })));
               } else if (scene.glide.length === 1) {
                 const w = scene.glide[0]!;
-                film.flyTo(meters(w.pos), meters(w.target), w.fov);
+                film.flyTo(templeMeters(w.pos), templeMeters(w.target), w.fov);
               }
               syncStoryFrame();
               hud.sync();
@@ -1826,6 +2055,7 @@ async function boot(): Promise<Temple> {
               playthroughSfx?.stopStoryAmbience();
               setStoryTempleHidden(false);
               if (storyStage) {
+                overlays.delete(storyStage.group);
                 storyStage.dispose();
                 storyStage = undefined;
               }
@@ -1863,7 +2093,7 @@ async function boot(): Promise<Temple> {
         if (!playthroughWorld) {
           await syncHumanQuality(engine.quality);
           playthroughWorld = createPlaythroughWorld();
-          engine.scene.add(playthroughWorld.group);
+          addOverlay(playthroughWorld.group);
         }
         if (!playthroughCtrl) {
           playthroughCtrl = createPlaythroughOverlay(ui, {
@@ -1896,7 +2126,7 @@ async function boot(): Promise<Temple> {
                 }
               } else if (mode === 'story') {
                 film.setWalking(false);
-                film.flyTo(meters(layout.storyCamera.pos), meters(layout.storyCamera.target), layout.storyCamera.fov);
+                film.flyTo(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
               } else if (repositionWalker || !film.walking) {
                 film.placeWalker(layout.spawnAmos[0], layout.spawnAmos[1], layout.stationAmos, {
                   instant: true,
@@ -1958,6 +2188,7 @@ async function boot(): Promise<Temple> {
             },
             onExit() {
               if (playthroughWorld) {
+                overlays.delete(playthroughWorld.group);
                 playthroughWorld.dispose();
                 playthroughWorld = undefined;
               }
@@ -2060,10 +2291,9 @@ async function boot(): Promise<Temple> {
       if (playthroughCtrl.currentMode === 'overhead' && !playthroughCtrl.dialogueOpen) {
         ptNdc.set(nx, ny);
         ptRay.setFromCamera(ptNdc, engine.camera);
-        ptPlane.constant = -walker.feetAmos[1] * AMAH;
+        ptPlane.constant = -walker.feetAmos[1] * AMAH * temples.scale.x;
         if (ptRay.ray.intersectPlane(ptPlane, ptHit)) {
-          const gx = ptHit.x / AMAH;
-          const gz = ptHit.z / AMAH;
+          const [gx, , gz] = templeAmos(ptHit);
           if (Math.hypot(gx - walker.feetAmos[0], gz - walker.feetAmos[2]) < 140) {
             const spot = standAt(gx, gz);
             playthroughWorld.triggerWalkRipple(spot);
@@ -2424,7 +2654,7 @@ async function boot(): Promise<Temple> {
   const strayed = (): boolean => {
     if (!sequence) return false;
     const { pos, target } = stageOf(sequence).cameraAmos;
-    const [eye, aim] = [new THREE.Vector3(...meters(pos)), new THREE.Vector3(...meters(target))];
+    const [eye, aim] = [new THREE.Vector3(...templeMeters(pos)), new THREE.Vector3(...templeMeters(target))];
     const { position, target: look } = film.view;
     return position.distanceTo(eye) > 0.1 || look.clone().sub(position).angleTo(aim.sub(eye)) > 0.01;
   };
@@ -2534,9 +2764,10 @@ async function boot(): Promise<Temple> {
     if (!lens?.enabled) return;
     if (vr?.isPresenting) vr.getHeadPose(vrHeadPos);
     const pos = vr?.isPresenting ? vrHeadPos : engine.camera.position;
-    lensCamera[0] = pos.x / AMAH;
-    lensCamera[1] = pos.y / AMAH;
-    lensCamera[2] = pos.z / AMAH;
+    const unit = AMAH * temples.scale.x;
+    lensCamera[0] = (pos.x - temples.position.x) / unit;
+    lensCamera[1] = pos.y / unit;
+    lensCamera[2] = pos.z / unit;
     lens.update(lensCamera, !vr?.isPresenting && film.walking ? film.getWalkerState(walkerFrame).feetAmos : undefined);
   };
   const ahead = new THREE.Vector3();
@@ -2575,23 +2806,111 @@ async function boot(): Promise<Temple> {
     draw(immediate);
   };
   const refresh = () => redraw(deterministic);
-  const exportScene = async () => {
-    if (pending.size) await settleScene();
-    kohanim.hydrateAll();
-    // The model includes the people outside even when the camera is indoors.
-    if (life && lifeAllowed()) {
-      life.setVisible(true);
-      life.update(film.elapsed);
-    }
-    return exportModel(modelRoots.filter((root) => root !== beams && root.visible));
-  };
-  const exportGLB = () => {
-    if (exporting) return exporting;
-    exporting = exportScene().finally(() => {
+  const capture = (run: () => Promise<ArrayBuffer>) => {
+    if (exporting) return Promise.reject(new Error('Another GLB capture is in progress'));
+    exporting = run().finally(() => {
       exporting = null;
       syncLifeVisibility();
     });
     return exporting;
+  };
+  const prepareFigures = () => {
+    kohanim.hydrateAll();
+    if (life && lifeAllowed()) {
+      life.setVisible(true);
+      life.update(film.elapsed);
+    }
+  };
+  const exportGLB = (opts?: ExportOptions) => capture(async () => {
+    if (pending.size) await settleScene();
+    prepareFigures();
+    return exportModel(modelRoots.filter((root) => root !== beams && root.visible), opts);
+  });
+  const exportSharedLayerGLB: TempleAppApi['exportSharedLayerGLB'] = (id, opts) => capture(async () => {
+    if (id !== 'terrain_jerusalem') throw new Error('Unknown shared layer: ' + id);
+    syncCity(true);
+    await settleScene();
+    if (!engine.terrain || !jerusalemCity) throw new Error('Missing Jerusalem layers');
+    await jerusalemCity.ready;
+    // The visibility pass compacts terrain indices and groves for the current frustum.
+    // Request every patch at level zero with a temporary overhead camera. No draw is needed.
+    const overview = new THREE.PerspectiveCamera(90, 1, 1, 30000);
+    overview.position.set(0, 12000, 0);
+    overview.lookAt(0, 0, 0);
+    overview.updateMatrixWorld();
+    const { visibility, terrain } = engine;
+    const enabled = visibility.enabled;
+    const update = (camera: THREE.PerspectiveCamera) => visibility.update(
+      camera, engine.atmosphere.sunDirection, 0, engine.renderer.domElement.height);
+    try {
+      terrain.setCoarse(false);
+      visibility.enabled = false;
+      update(overview);
+      return await exportModel([terrain.group, jerusalemCity.group], opts);
+    } finally {
+      visibility.enabled = enabled;
+      terrain.setCoarse(engine.quality === 'low');
+      update(engine.camera);
+      visibility.invalidateShadows();
+    }
+  });
+  const exportShittahVariantGLB: TempleAppApi['exportShittahVariantGLB'] = (id, opts) => capture(async () => {
+    if (!Object.hasOwn(VARIANT_OPTIONS, id)) throw new Error('Unknown variant: ' + id);
+    syncShittah(true);
+    await waitForScene();
+    if (!variants) throw new Error('Shittah module unavailable');
+    try {
+      variants.apply({ ...DEFAULT_SHITTAH, ...VARIANT_OPTIONS[id] });
+      const group = variants.group.children.find((child) => child.name === id || child.name === 'Variant: ' + id);
+      if (!group?.visible) throw new Error('Missing variant: ' + id);
+      return await exportModel([group], opts);
+    } finally {
+      variants.apply(shittah);
+    }
+  });
+  const exportEraArchitectureGLB: TempleAppApi['exportEraArchitectureGLB'] = (id, opts) => capture(async () => {
+    if (!Object.hasOwn(TEMPLE_ERA_MAP, id)) throw new Error('Unknown era: ' + id);
+    const previous = shittah;
+    const undo: (() => void)[] = [];
+    try {
+      applyShittah(DEFAULT_SHITTAH);
+      setEra(id, false);
+      if (id === 'bayis_shlishi') syncShittah(true);
+      await settleScene();
+      if (builtEra !== id) throw new Error('Era unavailable: ' + id);
+      prepareFigures();
+      const roots = id === 'bayis_shlishi' ? modules.map((m) => m.group) : [earlier!.group];
+      if (life?.group.visible) roots.push(life.group);
+      if (id === 'bayis_shlishi') {
+        if (!variants) throw new Error('Shittah module unavailable');
+        splitDevirCeiling(architecture.group, variants, undo);
+        if (existingPlatform?.group.visible) roots.push(existingPlatform.group);
+      } else {
+        earlier!.applyShittah({ ...DEFAULT_SHITTAH, menorahBranches: 'curved' });
+        earlier!.applyShittah(DEFAULT_SHITTAH);
+      }
+      // glTF has no core visibility property. Keep both choices and let assembly rules hide one.
+      for (const root of roots) root.traverse((node) => {
+        const { lechemShape, cheruvTurn } = node.userData;
+        if (lechemShape || cheruvTurn !== undefined) {
+          const old = node.name;
+          node.name = lechemShape ? 'loaves_' + lechemShape : 'cheruv_pivot_' + (cheruvTurn > 0 ? 'north' : 'south');
+          undo.push(() => { node.name = old; });
+        }
+        if (!node.visible && (lechemShape || node.name === 'era_menorah_curved' || node.name === MEIL_HEMS.rashi_36)) {
+          node.visible = true;
+          undo.push(() => { node.visible = false; });
+        }
+      });
+      return await exportModel(roots, opts);
+    } finally {
+      for (const restore of undo.reverse()) restore();
+      applyShittah(previous);
+    }
+  });
+  const setAmahStandard = (id: AmahStandardId): void => {
+    if (!Object.hasOwn(AMAH_STANDARDS, id)) throw new Error('Unknown amah standard: ' + id);
+    applyShittah({ amahStandard: id });
   };
   const teleportVrToStage = (): void => {
     if (!vr?.isPresenting || !sequence) return;
@@ -2704,7 +3023,7 @@ async function boot(): Promise<Temple> {
   };
   const moveCamera = ({ pos, target, fov }: EraCamera): void => {
     if (vr?.isPresenting) teleportVrToAmos(pos, target);
-    else film.flyTo(meters(pos), meters(target), fov);
+    else film.flyTo(templeMeters(pos), templeMeters(target), fov);
   };
   const openSource = (id: string): void => {
     if (hud.mode !== 'full') hud.setMode('full');
@@ -2729,7 +3048,7 @@ async function boot(): Promise<Temple> {
         onClose: () => setKedushah(false),
         onInspectSource: openSource,
       });
-      engine.scene.add(lens.group);
+      addOverlay(lens.group);
       lens.setEra(era, shittah);
       lens.setLanguage(lang);
       return lens;
@@ -2841,8 +3160,7 @@ async function boot(): Promise<Temple> {
 
   const captureCurrentView = (): ShiurCapturedView => {
     const { position, target } = film.view;
-    const amos = (v: THREE.Vector3): [number, number, number] => [v.x / AMAH, v.y / AMAH, v.z / AMAH];
-    return { era, shittah: { ...shittah }, cameraAmos: { pos: amos(position), target: amos(target), fov: film.heldFov ?? engine.camera.fov } };
+    return { era, shittah: { ...shittah }, cameraAmos: { pos: templeAmos(position), target: templeAmos(target), fov: film.heldFov ?? engine.camera.fov } };
   };
   let beforeShiur: (ShiurCapturedView & { kedushah: boolean; today: PresentDayMode; mode: HudMode }) | undefined;
   const loadShiur = async (): Promise<ShiurStudio> => {
@@ -2952,7 +3270,7 @@ async function boot(): Promise<Temple> {
       setShittah(options);
       persistShittah(shittah);
     },
-    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl,
+    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl, templeMeters,
     setRenderer(mode) {
       try {
         if (mode === 'webgpu') window.localStorage.setItem('mikdash-renderer', 'webgpu');
@@ -3157,7 +3475,8 @@ async function boot(): Promise<Temple> {
         engine.update(dt, vrElapsed);
         animateFestival(vrElapsed);
         if (storyTheater?.active && storyStage) {
-          storyStage.update(vrElapsed, storyTheater.sceneElapsed);
+          const [stage, at] = [storyStage, storyTheater.sceneElapsed];
+          overlayAtBase(stage.group, () => stage.update(vrElapsed, at));
           if (storyTheater.playing && storyTheater.currentSceneId) {
             playthroughSfx?.updateStoryScene(storyTheater.currentSceneId, storyTheater.sceneElapsed);
           }
@@ -3264,7 +3583,7 @@ async function boot(): Promise<Temple> {
         chapter: film.getCurrentChapter().id,
       };
     },
-    exportGLB,
+    exportGLB, exportEraArchitectureGLB, exportSharedLayerGLB, exportShittahVariantGLB, setAmahStandard,
     openSource: (id) => hud.openSource(id),
     openTab: (tab) => hud.openTab(tab),
     setLanguage(next) {
@@ -3359,18 +3678,18 @@ async function boot(): Promise<Temple> {
       settle();
       return done;
     },
-    async exportKeilimGLB(id: InspectableKliId) {
+    exportKeilimGLB: (id, opts) => capture(async () => {
       const { createKeilimInspector } = await import('./builders/keilimInspector');
       const stage = createKeilimInspector(materials, engine.renderer);
       try {
         stage.load(id);
         stage.group.updateMatrixWorld(true);
         const pivot = stage.group.getObjectByName('KeilimStudioPivot') ?? stage.group;
-        return await exportModel([pivot]);
+        return await exportModel([pivot], opts);
       } finally {
         stage.dispose();
       }
-    },
+    }),
     async getGpuReport() {
       const { probeGpuCapabilities } = await import('./engine/gpuBackend');
       return probeGpuCapabilities(engine.scene, webgpuRequested, {
@@ -3425,7 +3744,11 @@ window.__TEMPLE_APP__ = {
   setHudMode: (mode) => built().setHudMode(mode),
   renderFrame: () => built().renderFrame(),
   getStats: () => built().getStats(),
-  exportGLB: () => built().exportGLB(),
+  exportGLB: (opts) => built().exportGLB(opts),
+  exportSharedLayerGLB: (id, opts) => built().exportSharedLayerGLB(id, opts),
+  exportEraArchitectureGLB: (id, opts) => built().exportEraArchitectureGLB(id, opts),
+  exportShittahVariantGLB: (id, opts) => built().exportShittahVariantGLB(id, opts),
+  setAmahStandard: (id) => built().setAmahStandard(id),
   openSource: (id) => built().openSource(id),
   openTab: (tab) => built().openTab(tab),
   setLanguage: (next) => built().setLanguage(next),
@@ -3451,7 +3774,7 @@ window.__TEMPLE_APP__ = {
   startEvent: (id, stage) => built().startEvent(id, stage),
   setQuality: (quality) => built().setQuality(quality),
   setWalking: (on) => built().setWalking(on),
-  exportKeilimGLB: (id) => built().exportKeilimGLB(id),
+  exportKeilimGLB: (id, opts) => built().exportKeilimGLB(id, opts),
   getGpuReport: () => built().getGpuReport(),
   getShareUrl: () => built().getShareUrl(),
 };
