@@ -19,7 +19,10 @@
  * maps stay in place.
  */
 import * as THREE from 'three';
-import { anisotropyFor, disposeMaps, type MaterialLibrary, type MaterialName, type MaterialQuality } from './textures';
+import {
+  anisotropyFor, disposeMaps, getRendererMaxAnisotropy, isWebGpuRenderer, rgbToRgba,
+  type MaterialLibrary, type MaterialName, type MaterialQuality,
+} from './textures';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -165,6 +168,9 @@ function boxBlur(src: Uint8ClampedArray, w: number, h: number, radius: number, w
 // Derived maps
 // ---------------------------------------------------------------------------
 
+/** True while driving WebGPURenderer (which forbids 3-channel RGB8 textures). */
+let preferRgbaLinear = false;
+
 /** Wrap 3-channel RGB bytes in a linear DataTexture that samples like `source`, without retaining a Canvas bitmap. */
 function linearTexture(
   data: Uint8Array<ArrayBuffer>,
@@ -173,8 +179,10 @@ function linearTexture(
   source: THREE.Texture,
   anisotropy = source.anisotropy,
 ): THREE.DataTexture {
-  const t = new THREE.DataTexture(data, w, h, THREE.RGBFormat, THREE.UnsignedByteType);
-  t.internalFormat = 'RGB8';
+  const t = preferRgbaLinear
+    ? new THREE.DataTexture(rgbToRgba(data), w, h, THREE.RGBAFormat, THREE.UnsignedByteType)
+    : new THREE.DataTexture(data, w, h, THREE.RGBFormat, THREE.UnsignedByteType);
+  if (!preferRgbaLinear) t.internalFormat = 'RGB8';
   t.unpackAlignment = 1;
   t.colorSpace = THREE.NoColorSpace;
   t.wrapS = source.wrapS;
@@ -466,10 +474,11 @@ export async function loadPhotorealisticTextures(
   renderer: THREE.WebGLRenderer,
   options?: LoadPhotorealisticOptions,
 ): Promise<PhotorealisticSkinMaps> {
+  preferRgbaLinear = isWebGpuRenderer(renderer);
   const loader = new THREE.TextureLoader();
   const { color: anisotropy, orm: ormAnisotropy } = anisotropyFor(
     options?.quality,
-    renderer.capabilities.getMaxAnisotropy(),
+    getRendererMaxAnisotropy(renderer),
   );
   const deferCharacters = options?.deferCharacters ?? false;
   /** Whole pictures. Everything else is a tile and repeats. */

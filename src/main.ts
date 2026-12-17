@@ -521,7 +521,7 @@ function isUnexportable(object: THREE.Object3D): boolean {
   if ((object as THREE.Points).isPoints || (object as THREE.Sprite).isSprite) return true;
   const material = (object as THREE.Mesh).material;
   if (!material) return false;
-  return [material].flat().some((m) => (m as THREE.ShaderMaterial).isShaderMaterial);
+  return [material].flat().some((m) => (m as THREE.ShaderMaterial).isShaderMaterial || m.userData?.tslFromShader === true);
 }
 
 /**
@@ -757,12 +757,30 @@ async function boot(): Promise<Temple> {
     return null;
   }) : null;
   status(t(lang, 'loadingMountain'), 16);
+  const webgpuRequested = params.get('renderer') === 'webgpu';
+  let webgpuRuntime: import('./engine/webgpuRuntime').WebGpuRuntimeHandle | null = null;
+  let webgpuFallbackReason: string | null = null;
+  if (webgpuRequested) {
+    try {
+      const { initWebGpuRuntime } = await import('./engine/webgpuRuntime');
+      const init = await initWebGpuRuntime({
+        antialias: initialQuality === 'low',
+        preserveDrawingBuffer: deterministic,
+      });
+      if (init.ok) webgpuRuntime = init.runtime;
+      else webgpuFallbackReason = init.reason;
+    } catch (error) {
+      webgpuFallbackReason = error instanceof Error ? error.message : String(error);
+    }
+  }
   const engine = new TempleEngine({
     container,
     timeOfDay: null,
     pixelRatio: deterministic ? 1 : undefined,
     terrain: { keepClear: inHillClearing },
     quality: initialQuality,
+    webgpu: webgpuRuntime,
+    webgpuFallbackReason,
   });
   engine.renderer.info.autoReset = false;
   // The terrain already uses the engine's library, so everything else shares it.
@@ -2853,11 +2871,14 @@ async function boot(): Promise<Temple> {
       hud.setMode(mode);
     },
     renderFrame: () => redraw(true),
-    getStats: () => ({
-      triangles: engine.renderer.info.render.triangles,
-      calls: engine.renderer.info.render.calls,
-      chapter: film.getCurrentChapter().id,
-    }),
+    getStats: () => {
+      const renderInfo = engine.renderer.info.render as { triangles: number; calls: number; drawCalls?: number };
+      return {
+        triangles: renderInfo.triangles,
+        calls: renderInfo.drawCalls ?? renderInfo.calls,
+        chapter: film.getCurrentChapter().id,
+      };
+    },
     exportGLB,
     openSource: (id) => hud.openSource(id),
     openTab: (tab) => hud.openTab(tab),
@@ -2967,7 +2988,11 @@ async function boot(): Promise<Temple> {
     },
     async getGpuReport() {
       const { probeGpuCapabilities } = await import('./engine/gpuBackend');
-      return probeGpuCapabilities(engine.scene, params.get('renderer') === 'webgpu');
+      return probeGpuCapabilities(engine.scene, webgpuRequested, {
+        activeBackend: engine.activeBackend,
+        fallbackReason: engine.webgpuFallbackReason,
+        adapterInfo: engine.webgpuAdapterInfo,
+      });
     },
     getShareUrl: shareUrl,
   };

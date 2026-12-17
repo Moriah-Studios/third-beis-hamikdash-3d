@@ -25,7 +25,9 @@ export default defineConfig({
         codeSplitting: {
           includeDependenciesRecursively: false,
           groups: [
-            { name: 'three-vendor', test: /\/node_modules\/three\/(?!.*\/GLTFExporter\.js$)/ },
+            { name: 'three-vendor', test: /\/node_modules\/three\/(?!.*(?:\/GLTFExporter\.js$|\/three\.webgpu(?:\.nodes)?\.js$|\/three\.tsl\.js$|\/tsl\/))/ },
+            { name: 'three-webgpu', test: /\/node_modules\/three\/(?:build\/three\.(?:webgpu(?:\.nodes)?|tsl)\.js|examples\/jsm\/tsl\/)/ },
+            { name: 'webgpu-tsl', test: /\/src\/(?:engine\/webgpuRuntime|materials\/tslShaders)\.ts$/ },
             // Static imports, preloaded in parallel with the entry. Reuse the model across HUD-only releases.
             { name: 'temple-model', test: /\/src\/(builders\/(templeArchitecture|sacredVessels)|engine\/scene)\.ts$/ },
             { name: 'sources-he', test: /\/src\/data\/sourcesHe\.ts$/ },
@@ -50,6 +52,8 @@ export default defineConfig({
             shittahVisuals: 'shittos-3d',
             avodahSequences: 'avodah-3d',
             templeAudio: 'temple-audio',
+            webgpuRuntime: 'webgpu-runtime',
+            tslShaders: 'tsl-shaders',
           };
           return `assets/${lazy[name] ?? '[name]'}-[hash].js`;
         },

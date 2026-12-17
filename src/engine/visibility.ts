@@ -536,7 +536,35 @@ export class VisibilitySet {
 
   /** Three replaces this object when a WebGL context is restored. */
   bindShadowMap(renderer: THREE.WebGLRenderer): void {
-    const shadowMap = renderer.shadowMap as THREE.WebGLShadowMap;
+    if ((renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer) {
+      const marker = renderer.shadowMap as unknown as THREE.WebGLShadowMap;
+      if (this.boundMaps.has(marker)) return;
+      this.boundMaps.add(marker);
+      this.restoreLayers();
+      this.invalidateShadows();
+      // WebGPURenderer runs ShadowNode.renderShadow via renderer.render(scene, shadow.camera).
+      // Swap visible layers to shadow casters for orthographic shadow passes, then restore.
+      const baseRender = renderer.render.bind(renderer);
+      renderer.render = ((target: THREE.Object3D, camera: THREE.Camera) => {
+        const isShadowPass =
+          this.enabled &&
+          target === this.scene &&
+          (camera as THREE.OrthographicCamera).isOrthographicCamera === true;
+        if (!isShadowPass) {
+          baseRender(target, camera);
+          return;
+        }
+        this.showCasters();
+        try {
+          baseRender(target, camera);
+        } finally {
+          this.restoreLayers();
+        }
+      }) as typeof renderer.render;
+      return;
+    }
+    const shadowMap = renderer.shadowMap as THREE.WebGLShadowMap | undefined;
+    if (!shadowMap || typeof shadowMap.render !== 'function') return;
     if (this.boundMaps.has(shadowMap)) return;
     this.boundMaps.add(shadowMap);
     this.restoreLayers();
@@ -1222,8 +1250,11 @@ function roomsOf(levels: Item['levels'], box: THREE.Box3): number {
   for (const object of levels.flat()) {
     const mesh = object as THREE.Mesh;
     const { index, attributes: { position } } = mesh.geometry;
+    const isShaderMat =
+      (mesh.material as THREE.ShaderMaterial).isShaderMaterial ||
+      (mesh.material as THREE.Material).userData?.tslFromShader === true;
     // Copies and shader-drawn parts do not stand where their corners say.
-    if ((mesh as THREE.InstancedMesh).isInstancedMesh || (mesh.material as THREE.ShaderMaterial).isShaderMaterial || !position) return met | open;
+    if ((mesh as THREE.InstancedMesh).isInstancedMesh || isShaderMat || !position) return met | open;
     const count = index?.count ?? position.count;
     for (let i = 0; i < count && open; i += 3) {
       part.makeEmpty();
@@ -1246,7 +1277,10 @@ function boundsOf(mesh: THREE.Mesh): THREE.Box3 {
     instanced.computeBoundingBox();
     return instanced.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
   }
-  if ((mesh.material as THREE.ShaderMaterial).isShaderMaterial && geometry.boundingSphere) {
+  const isShaderMat =
+    (mesh.material as THREE.ShaderMaterial).isShaderMaterial ||
+    (mesh.material as THREE.Material).userData?.tslFromShader === true;
+  if (isShaderMat && geometry.boundingSphere) {
     return geometry.boundingSphere.clone().applyMatrix4(mesh.matrixWorld).getBoundingBox(new THREE.Box3());
   }
   if (!geometry.boundingBox) geometry.computeBoundingBox();
