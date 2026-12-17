@@ -1,0 +1,22 @@
+{
+  "name": "ThirdBeisHaMikdash.EnginePack",
+  "rootNamespace": "ThirdBeisHaMikdash.EnginePack",
+  "references": [
+    "glTFast"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [
+    {
+      "name": "com.unity.cloud.gltfast",
+      "expression": "6.0.0",
+      "define": "GLTFAST"
+    }
+  ],
+  "noEngineReferences": false
+}
