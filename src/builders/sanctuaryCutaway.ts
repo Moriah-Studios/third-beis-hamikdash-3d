@@ -160,7 +160,7 @@ function svgAmahTraksin(lang: Lang): string {
 
     <!-- Right panel: Mishnah Yoma 5:1 Two Offset Curtains -->
     <rect x="194" y="8" width="220" height="168" rx="8" fill="rgba(28,22,15,0.88)" stroke="rgba(243,201,107,0.55)"/>
-    <text x="304" y="25" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? 'שתי פרוכות · אמה טרקסין (יומא ה, א)' : 'Two Offset Curtains · Amah Traksin (Yoma 5:1)'}</text>
+    <text x="304" y="25" text-anchor="middle" fill="#f3c96b" font-size="9.6" font-weight="600">${isHe ? 'אמה טרקסין · שתי פרוכות (יומא ה, א)' : 'Amah Traksin · 2 Curtains (Yoma 5:1)'}</text>
     <rect x="208" y="38" width="192" height="114" fill="rgba(243,201,107,0.09)" stroke="#c7a562" stroke-width="1.5"/>
     <!-- 1-amah corridor shading -->
     <rect x="292" y="39" width="24" height="112" fill="rgba(243,201,107,0.14)"/>
@@ -342,6 +342,7 @@ export function createSanctuaryCutaway(
     const isHe = currentLang === 'he';
     card.dir = isHe ? 'rtl' : 'ltr';
     card.classList.toggle('is-minimized', minimized);
+    document.body.classList.toggle('has-cutaway-expanded', active && !minimized);
     const tabBtn = (id: CutawayTab, en: string, he: string) =>
       `<button type="button" class="cutaway-tab" data-cutaway-tab="${id}" aria-selected="${currentTab === id}">${isHe ? he : en}</button>`;
     let body = '';
@@ -425,10 +426,12 @@ export function createSanctuaryCutaway(
       group.visible = on;
       card.hidden = !on;
       if (on) {
+        minimized = window.matchMedia('(max-height: 500px)').matches;
         rebuildPath(era);
         hideRoofs(roots);
         renderCard();
       } else {
+        document.body.classList.remove('has-cutaway-expanded');
         restoreRoofs();
       }
     },
@@ -467,6 +470,7 @@ export function createSanctuaryCutaway(
     dispose() {
       if (disposed) return;
       disposed = true;
+      document.body.classList.remove('has-cutaway-expanded');
       restoreRoofs();
       card.removeEventListener('click', onClick);
       card.remove();

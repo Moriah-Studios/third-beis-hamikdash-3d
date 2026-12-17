@@ -329,7 +329,7 @@ export class FeedbackModal {
   </header>`;
     if (this.sent) {
       this.element.innerHTML = `
-<section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-thanks">${head}
+<section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-thanks" tabindex="-1">${head}
   <div class="fb-thanks" id="${uid}-thanks" role="status">
     <svg class="fb-thanks-mark" viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="m15 25 6 6 12-14"/></svg>
     <p class="fb-thanks-title">${w('thanksTitle')}</p>
@@ -343,7 +343,7 @@ export class FeedbackModal {
       return;
     }
     this.element.innerHTML = `
-<section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-lede">${head}
+<section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-lede" tabindex="-1">${head}
   <form class="fb-form" novalidate>
     <p class="fb-lede" id="${uid}-lede">${w('lede')}</p>
 
@@ -475,9 +475,12 @@ export class FeedbackModal {
     return this.element.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
   }
 
-  /** The title field, or the first button once the thank-you is shown. */
+  /** The title field on desktop, or the dialog container on touch so the on-screen keyboard does not obscure the form. */
   private focusFirst(): void {
-    const target = this.element.querySelector<HTMLElement>('[name="title"]') ?? this.element.querySelector<HTMLElement>('[data-fb="done"]');
+    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+    const target = isCoarse
+      ? (this.element.querySelector<HTMLElement>('[data-fb="done"]') ?? this.element.querySelector<HTMLElement>('.fb-dialog'))
+      : (this.element.querySelector<HTMLElement>('[name="title"]') ?? this.element.querySelector<HTMLElement>('[data-fb="done"]'));
     target?.focus({ preventScroll: true });
   }
 

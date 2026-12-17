@@ -206,6 +206,10 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       return;
     }
 
+    const prevVesselScroll = root.querySelector<HTMLElement>('.ki-vessel-tabs')?.scrollLeft ?? 0;
+    const prevControlsScroll = root.querySelector<HTMLElement>('.ki-controls')?.scrollTop ?? 0;
+    const prevPartsScroll = root.querySelector<HTMLElement>('.ki-parts-list')?.scrollTop ?? 0;
+
     const t = LABELS[lang];
     const isHe = lang === 'he';
     const { kli, parts } = state;
@@ -510,6 +514,13 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
         </div>
       </div>
     `;
+
+    const vesselTabsEl = root.querySelector<HTMLElement>('.ki-vessel-tabs');
+    if (vesselTabsEl && prevVesselScroll !== 0) vesselTabsEl.scrollLeft = prevVesselScroll;
+    const controlsEl = root.querySelector<HTMLElement>('.ki-controls');
+    if (controlsEl && prevControlsScroll !== 0) controlsEl.scrollTop = prevControlsScroll;
+    const partsListEl = root.querySelector<HTMLElement>('.ki-parts-list');
+    if (partsListEl && prevPartsScroll !== 0) partsListEl.scrollTop = prevPartsScroll;
   };
 
   // Delegated click handler
@@ -714,6 +725,8 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
   // Swipe-down / swipe-up gesture on mobile dock header bar
   const onPointerDown = (ev: PointerEvent): void => {
+    // Clear any leftover swipe suppression so a touch swipe (which emits no click) never swallows the next tap.
+    suppressNextClick = false;
     const target = ev.target as HTMLElement | null;
     if (!target?.closest('[data-ki-swipe-bar]')) return;
     swipeActive = true;

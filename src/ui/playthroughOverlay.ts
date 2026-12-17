@@ -357,6 +357,7 @@ export function createPlaythroughOverlay(
     }
     actionBar.hidden = false;
     const isHe = lang === 'he';
+    const touch = isTouchDevice();
     const hasUsableProp = props.has('lamb') || props.has('bikkurim_basket') || props.has('shiloach_flask') || props.has('machtah');
     const propLabel = props.has('lamb')
       ? (isHe ? 'לטף את השה' : 'Pet Lamb')
@@ -367,9 +368,9 @@ export function createPlaythroughOverlay(
           : (isHe ? 'הרם מחתה' : 'Lift Shovel');
 
     actionBar.innerHTML = `
-      <button type="button" class="pt-act-btn" data-pt-act="greet">${esc(isHe ? 'ברך לשלום' : 'Greet (G)')}</button>
-      <button type="button" class="pt-act-btn" data-pt-act="bow">${esc(isHe ? 'השתחווה' : 'Bow (B)')}</button>
-      <button type="button" class="pt-act-btn" data-pt-act="ask_dir">${esc(isHe ? 'שאל לדרך' : 'Ask Way (H)')}</button>
+      <button type="button" class="pt-act-btn" data-pt-act="greet">${esc(isHe ? 'ברך לשלום' : (touch ? 'Greet' : 'Greet (G)'))}</button>
+      <button type="button" class="pt-act-btn" data-pt-act="bow">${esc(isHe ? 'השתחווה' : (touch ? 'Bow' : 'Bow (B)'))}</button>
+      <button type="button" class="pt-act-btn" data-pt-act="ask_dir">${esc(isHe ? 'שאל לדרך' : (touch ? 'Ask Way' : 'Ask Way (H)'))}</button>
       ${hasUsableProp ? `<button type="button" class="pt-act-btn pt-act-gold" data-pt-act="use_item">${esc(propLabel)}</button>` : ''}
       <span class="pt-act-sep" aria-hidden="true"></span>
       <span class="pt-rot-pair" dir="ltr">
@@ -434,8 +435,8 @@ export function createPlaythroughOverlay(
           <button type="button" class="pt-mini-btn${sfxOn ? ' is-sfx-on' : ''}" data-pt-sfx aria-pressed="${sfxOn}" title="${isHe ? 'צלילי הליכה ואינטראקציה' : 'Toggle walkthrough sounds'}">
             ${esc(sfxOn ? (isHe ? 'צליל' : 'SFX') : (isHe ? 'מושתק' : 'Muted'))}
           </button>
-          <button type="button" class="pt-mini-btn" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
         </div>
+        <button type="button" class="pt-mini-btn pt-compass-exit" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
       </div>
       <div class="pt-compass-sub">
         <span class="pt-dress-note">${esc(dress[lang])}</span>
@@ -988,7 +989,7 @@ export function createPlaythroughOverlay(
       const { info } = nearest;
       const pillText = lang === 'he'
         ? `• ${info.verb.he} — ${info.name.he}`
-        : `[E] ${info.verb.en} — ${info.name.en}`;
+        : (isTouchDevice() ? `• ${info.verb.en} — ${info.name.en}` : `[E] ${info.verb.en} — ${info.name.en}`);
       if (pillText !== lastPillText) {
         lastPillText = pillText;
         interactBtn.textContent = pillText;

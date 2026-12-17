@@ -1308,6 +1308,7 @@ async function boot(): Promise<Temple> {
   );
   const setSanctuaryCutaway = (on: boolean): void => {
     cutawayOn = on;
+    if (on) hud.closeOverlays();
     audioEngine?.playStudioFoley(on ? 'cutaway_open' : 'cutaway_close');
     syncCutaway(on);
   };
@@ -1650,6 +1651,7 @@ async function boot(): Promise<Temple> {
 
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
   const startStory = (id: StoryId, sceneIdx = 0): void => {
+    hud.closeOverlays();
     playthroughCtrl?.close();
     const run = async (): Promise<void> => {
       if (!storyTheater || !storyStage || !playthroughSfx) {
@@ -1735,6 +1737,7 @@ async function boot(): Promise<Temple> {
 
   /** Launch a lazy-loaded interactive living-world mini playthrough ("Walk in Their Footsteps"). */
   const startPlaythrough = (id: PlaythroughMenuId, eraOverride?: TempleEraId): void => {
+    hud.closeOverlays();
     playthroughSfx?.stopStoryAmbience();
     storyTheater?.close();
     const run = async (): Promise<void> => {
@@ -2091,6 +2094,7 @@ async function boot(): Promise<Temple> {
   }
 
   const openKeilimStudio = (id: InspectableKliId = 'aron_habris', initialExplode = 0): void => {
+    hud.closeOverlays();
     storyTheater?.close();
     playthroughCtrl?.close();
     const run = async (): Promise<void> => {

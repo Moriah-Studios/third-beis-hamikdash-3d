@@ -335,7 +335,7 @@ function template(lang: Lang): string {
   <nav class="hud-chapters" data-ref="chapters" aria-label="${w('chapters')}"></nav>
 </footer>
 
-<aside class="hud-drawer hud-panel" data-ref="drawer" data-view="tour" aria-label="${w('guideLabel')}" inert>
+<aside class="hud-drawer hud-panel" data-ref="drawer" data-view="tour" aria-label="${w('guideLabel')}" tabindex="-1" inert>
   <button type="button" class="hud-sheet-handle" data-ref="sheetHandle" aria-expanded="false" aria-label="${w('expandPanel')}" title="${w('expandPanel')}"></button>
   <header>
     <div class="src-tabs" role="group" aria-label="${w('inspectorLists')}">
@@ -520,6 +520,8 @@ export class TempleHUD {
   private toastTimer = 0;
   /** True on a phone or a small tablet, where the drawer is a sheet at the foot of the screen. */
   private readonly compact = window.matchMedia(COMPACT_QUERY);
+  private readonly landscapeShort = window.matchMedia('(max-height: 500px) and (pointer: coarse), (max-width: 820px) and (max-height: 500px)');
+  private stageResizeObserver?: ResizeObserver;
   private sheet: SheetSize = 'normal';
   private dock: SheetDock = 'bottom';
   private drawerOpener: HTMLElement | null = null;
@@ -620,6 +622,13 @@ export class TempleHUD {
     article.parentElement!.scrollTop = 0;
     article.querySelector<HTMLElement>('h3')!.focus({ preventScroll: true });
     return true;
+  }
+
+  /** Close any open HUD drawer, More popover, or hover tooltip (e.g. when entering Studio/Story/Playthrough). */
+  closeOverlays(): void {
+    this.setDrawer(false);
+    this.setMore(false);
+    this.showTip(null, 0, 0);
   }
 
   /** Bring up one list of the drawer. False outside the full interface. */
@@ -763,6 +772,7 @@ export class TempleHUD {
 
   dispose(): void {
     this.listeners.abort();
+    this.stageResizeObserver?.disconnect();
     this.compact.removeEventListener('change', this.onCompactChange);
     window.clearTimeout(this.toastTimer);
     this.minimap.dispose();
@@ -785,7 +795,23 @@ export class TempleHUD {
     // The window of the reporter lives in the root, so that the cinema and hidden modes cover it too.
     if (this.feedback) this.element.appendChild(this.feedback.element);
     this.bind();
+    this.observeStageHeight();
     this.showGuideList(this.guideList);
+  }
+
+  private observeStageHeight(): void {
+    this.stageResizeObserver?.disconnect();
+    const panel = this.ref('stage');
+    const publish = (): void => {
+      const h = panel.hidden ? 0 : Math.ceil(panel.getBoundingClientRect().height);
+      if (h > 0) this.element.style.setProperty('--hud-stage-h', `${h}px`);
+      else this.element.style.removeProperty('--hud-stage-h');
+    };
+    publish();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.stageResizeObserver = new ResizeObserver(publish);
+      this.stageResizeObserver.observe(panel);
+    }
   }
 
   private syncEra(): void {
@@ -926,9 +952,18 @@ export class TempleHUD {
   private syncStageExpanded(): void {
     const panel = this.ref('stage');
     panel.classList.toggle('is-compact', !this.stageExpanded);
+    const active = Boolean(this.actions.state.sequence);
+    this.element.classList.toggle('has-stage-expanded', active && this.stageExpanded);
     const toggle = this.ref('stageToggle');
     toggle.setAttribute('aria-expanded', String(this.stageExpanded));
     this.write('stageToggle', t(this.lang, this.stageExpanded ? 'stageHideDetails' : 'stageShowDetails'));
+    const publish = (): void => {
+      const h = panel.hidden ? 0 : Math.ceil(panel.getBoundingClientRect().height);
+      if (h > 0) this.element.style.setProperty('--hud-stage-h', `${h}px`);
+      else this.element.style.removeProperty('--hud-stage-h');
+    };
+    publish();
+    window.requestAnimationFrame(publish);
   }
 
   private syncCard(chapter: FilmChapter, sequence: SceneState['sequence']): void {
@@ -1016,9 +1051,12 @@ export class TempleHUD {
     // On a phone the eye hides everything at once, and the small eye that stays brings it back.
     click(this.ref('hudQuick'), () => this.setMode('hidden'));
     click(this.ref('restore'), () => this.setMode('full'));
-    // Any choice in the menu of a phone closes it, so that the scene is in view again.
+    // Any choice in the menu of a phone closes it, except Sound & 3D HRTF so the Audio Mixer stays accessible.
     this.ref('menu').addEventListener('click', (event) => {
-      if (this.compact.matches && (event.target as Element).closest('button')) this.setMore(false);
+      const btn = (event.target as Element).closest<HTMLElement>('button');
+      if (!this.compact.matches || !btn) return;
+      if (btn.dataset.ref === 'sound' || btn.dataset.ref === 'audioHrtf') return;
+      this.setMore(false);
     }, { signal });
     // Swipeable mobile bottom sheet: tap toggles normal/tall; vertical swipe up expands, down shrinks/closes.
     const handle = this.ref('sheetHandle');
@@ -1145,7 +1183,7 @@ export class TempleHUD {
     } else if ('sanctuaryCutaway' in button.dataset) {
       const next = !actions.state.sanctuaryCutaway;
       actions.setSanctuaryCutaway(next);
-      if (next) this.makeRoom();
+      if (next) this.setDrawer(false);
     } else if ('keilimStudio' in button.dataset) {
       actions.openKeilimStudio('aron_habris');
       this.setDrawer(false);
@@ -1163,10 +1201,10 @@ export class TempleHUD {
       this.listSources();
     } else if (playthrough) {
       actions.startPlaythrough(playthrough as PlaythroughMenuId);
-      this.makeRoom();
+      this.setDrawer(false);
     } else if (story) {
       actions.watchStory(story as StoryId);
-      this.makeRoom();
+      this.setDrawer(false);
     } else if (awe) {
       actions.playAweMoment(awe as AweMomentId);
       this.makeRoom();
@@ -1471,9 +1509,9 @@ export class TempleHUD {
 
   private setDrawer(open: boolean): void {
     const wasOpen = this.drawerOpen;
-    // A sheet opens at its usual size, unless a tap on a vessel chose a place that leaves the vessel in view.
+    // A sheet opens at its usual size (tall in landscape), unless a tap on a vessel chose a place that leaves the vessel in view.
     if (open && (!this.drawerOpen || this.placement)) {
-      this.sheet = this.placement?.size ?? 'normal';
+      this.sheet = this.placement?.size ?? (this.landscapeShort.matches ? 'tall' : 'normal');
       this.dock = this.placement?.dock ?? 'bottom';
     }
     this.placement = null;
@@ -1486,7 +1524,11 @@ export class TempleHUD {
     this.ref('drawer').inert = !open;
     if (open) {
       this.setMore(false);
-      if (!wasOpen) this.ref('inspectorClose').focus({ preventScroll: true });
+      if (!wasOpen) {
+        // Move focus into the drawer without drawing a focus ring on the Close button on touch taps.
+        if (this.element.classList.contains('has-touch')) this.ref('drawer').focus({ preventScroll: true });
+        else this.ref('inspectorClose').focus({ preventScroll: true });
+      }
     } else if (wasOpen && this.drawerOpener && document.contains(this.drawerOpener)) {
       this.drawerOpener.focus({ preventScroll: true });
       this.drawerOpener = null;
