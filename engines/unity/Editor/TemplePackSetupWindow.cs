@@ -163,10 +163,16 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
         private const string UrpAssetPath = "Assets/Settings/TempleURPAsset.asset";
         private const string UrpRendererPath = "Assets/Settings/TempleURPRenderer.asset";
 
+        private const string GltfPbr = "Shader Graphs/glTF-pbrMetallicRoughness";
+        private const string GltfClearcoat = GltfPbr + "-Clearcoat";
+        private const string GltfUnlit = "Shader Graphs/glTF-unlit";
+        private const string ShaderKeepPath = "Assets/Resources/TempleShaderKeep";
+
         private static readonly string[] RequiredRuntimeShaders =
         {
-            "Shader Graphs/glTF-pbrMetallicRoughness",
-            "Shader Graphs/glTF-unlit",
+            GltfPbr,
+            GltfClearcoat,
+            GltfUnlit,
             "glTF/PbrMetallicRoughness",
             "glTF/Unlit",
             "Universal Render Pipeline/Lit",
@@ -182,6 +188,7 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
         {
             EnsureUrpAssetAssigned();
             EnsureAlwaysIncludedShaders();
+            if (Application.isBatchMode) CreateShaderKeepMaterials();
         }
 
         public static string CreatePlayableScene(string scenePath = DefaultScenePath)
@@ -251,6 +258,8 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
         {
             BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
             EnsurePlayerIdentity(target);
+            if (target == BuildTarget.Android)
+                PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             EnsureRenderPipelineAndShaders();
 
             string[] args = Environment.GetCommandLineArgs();
@@ -306,15 +315,63 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             if (group == BuildTargetGroup.Unknown) return;
 
             NamedBuildTarget namedTarget = NamedBuildTarget.FromBuildTargetGroup(group);
-            string currentId = PlayerSettings.GetApplicationIdentifier(namedTarget);
-            if (string.IsNullOrWhiteSpace(currentId)
-                || currentId.StartsWith("com.DefaultCompany.", StringComparison.OrdinalIgnoreCase)
-                || currentId.StartsWith("com.Company.", StringComparison.OrdinalIgnoreCase))
+            PlayerSettings.SetApplicationIdentifier(namedTarget, DefaultApplicationId);
+            if (PlayerSettings.GetApplicationIdentifier(namedTarget) != DefaultApplicationId)
+                throw new BuildFailedException($"Could not set {namedTarget.TargetName} identifier to {DefaultApplicationId}.");
+
+            if (target == BuildTarget.Android)
             {
-                PlayerSettings.SetApplicationIdentifier(namedTarget, DefaultApplicationId);
-                Debug.Log($"[TemplePackBuildScript] Set {namedTarget.TargetName} application identifier -> {DefaultApplicationId}");
+                // GameCI forwards its androidVersionCode input under ANDROID_VERSION_CODE.
+                string value = Environment.GetEnvironmentVariable("UNITY_ANDROID_VERSION_CODE")
+                    ?? Environment.GetEnvironmentVariable("ANDROID_VERSION_CODE");
+                int code = PlayerSettings.Android.bundleVersionCode;
+                if (!string.IsNullOrEmpty(value) && !int.TryParse(value, out code))
+                    throw new BuildFailedException("Invalid Android version code.");
+                PlayerSettings.Android.bundleVersionCode = Math.Max(2, code);
             }
+
+            // The CI host provides the icons. Leave existing artwork alone in other projects.
+            if (!Application.isBatchMode && !File.Exists("Assets/Icons/icon-legacy.png")) return;
+            Texture2D legacy = ImportIcon("icon-legacy");
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { legacy }, IconKind.Any);
+#if UNITY_ANDROID
+            if (target == BuildTarget.Android)
+            {
+                SetAndroidIcons(UnityEditor.Android.AndroidPlatformIconKind.Adaptive,
+                    ImportIcon("icon-adaptive-bg"), ImportIcon("icon-adaptive-fg"));
+                // Unity 6.3 deprecates these APIs but still exports both pre-26 icon sets.
+#pragma warning disable CS0618
+                SetAndroidIcons(UnityEditor.Android.AndroidPlatformIconKind.Legacy, legacy);
+                SetAndroidIcons(UnityEditor.Android.AndroidPlatformIconKind.Round, legacy);
+#pragma warning restore CS0618
+            }
+#endif
         }
+
+        private static Texture2D ImportIcon(string name)
+        {
+            string path = $"Assets/Icons/{name}.png";
+            if (!(AssetImporter.GetAtPath(path) is TextureImporter importer))
+                throw new BuildFailedException($"Missing icon asset {path}.");
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.isReadable = true;
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = false;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path)
+                ?? throw new BuildFailedException($"Cannot load icon {path}.");
+        }
+
+#if UNITY_ANDROID
+        private static void SetAndroidIcons(PlatformIconKind kind, params Texture2D[] layers)
+        {
+            PlatformIcon[] icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
+            if (icons.Length == 0) throw new BuildFailedException($"No Android icon slots for {kind}.");
+            foreach (PlatformIcon icon in icons) icon.SetTextures(layers);
+            PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, icons);
+        }
+#endif
 
         private static void EnsureUrpAssetAssigned()
         {
@@ -364,14 +421,73 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             }
         }
 
+        // Runtime imports and X-Ray/highlight clones are invisible to the build-time
+        // shader stripper. Reference each combination through tiny Resources assets.
+        private static void CreateShaderKeepMaterials()
+        {
+            Directory.CreateDirectory(ShaderKeepPath);
+            AssetDatabase.Refresh();
+            foreach (string shaderName in new[] { GltfPbr, GltfClearcoat, GltfUnlit,
+                "Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit" })
+            {
+                Shader shader = Shader.Find(shaderName);
+                if (shader == null)
+                {
+                    if (shaderName == GltfClearcoat) continue;
+                    throw new BuildFailedException($"Required runtime shader missing: {shaderName}");
+                }
+
+                bool gltf = shaderName.StartsWith("Shader Graphs/", StringComparison.Ordinal);
+                bool lit = shaderName != GltfUnlit && shaderName != "Universal Render Pipeline/Unlit";
+                string label = shaderName.Substring(shaderName.LastIndexOf('/') + 1);
+                foreach (RenderQueue queue in new[] { RenderQueue.Geometry, RenderQueue.AlphaTest, RenderQueue.Transparent })
+                for (int features = 0; features < (lit ? 4 : 1); features++)
+                {
+                    var material = new Material(shader) { renderQueue = (int)queue };
+                    if (queue == RenderQueue.AlphaTest)
+                    {
+                        material.SetFloat("_AlphaClip", 1);
+                        material.EnableKeyword("_ALPHATEST_ON");
+                    }
+                    if (queue == RenderQueue.Transparent)
+                    {
+                        material.SetFloat("_Surface", 1);
+                        material.SetFloat("_SrcBlend", (int)BlendMode.SrcAlpha);
+                        material.SetFloat("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                        material.SetFloat("_ZWrite", 0);
+                        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    }
+                    if ((features & 1) != 0)
+                    {
+                        material.EnableKeyword(gltf ? "_EMISSIVE" : "_EMISSION");
+                        material.SetColor(gltf ? "emissiveFactor" : "_EmissionColor", Color.white);
+                    }
+                    if ((features & 2) != 0)
+                        material.EnableKeyword(gltf ? "_OCCLUSION" : "_OCCLUSIONMAP");
+                    if (shaderName == GltfClearcoat)
+                    {
+                        material.EnableKeyword("_CLEARCOAT");
+                        material.SetFloat("clearcoatFactor", 1);
+                    }
+                    AssetDatabase.CreateAsset(material, $"{ShaderKeepPath}/{label}-{queue}-{features}.mat");
+                    // glTFast enables this independently for tiled or offset textures.
+                    if (gltf)
+                    {
+                        var transformed = new Material(material);
+                        transformed.EnableKeyword("_TEXTURE_TRANSFORM");
+                        AssetDatabase.CreateAsset(transformed, $"{ShaderKeepPath}/{label}-{queue}-{features}-UV.mat");
+                    }
+                }
+            }
+            AssetDatabase.SaveAssets();
+        }
+
         private static void EnsureAlwaysIncludedShaders()
         {
-            var graphicsAsset = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
-            if (graphicsAsset == null || graphicsAsset.Length == 0) return;
-
-            var serialized = new SerializedObject(graphicsAsset[0]);
+            using var serialized = new SerializedObject(GraphicsSettings.GetGraphicsSettings());
             SerializedProperty prop = serialized.FindProperty("m_AlwaysIncludedShaders");
-            if (prop == null || !prop.isArray) return;
+            if (prop == null || !prop.isArray)
+                throw new BuildFailedException("Cannot configure Always Included Shaders.");
 
             var existing = new HashSet<Shader>();
             for (int i = 0; i < prop.arraySize; i++)

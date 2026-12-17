@@ -4,16 +4,22 @@
 // Features:
 //   - Auto-detects bundled StreamingAssets/engine-pack or persistentDataPath/engine-pack
 //   - One-click first-launch download from GitHub Releases with SHA-256 verification
-//   - Orbit / Pan / Zoom camera (mouse + mobile touch) & First-Person Walk mode (WASD + BoxColliders)
+//   - Orbit / Pan / Zoom camera & First-Person Walk mode (BoxColliders) for mouse, keyboard and touch
+//   - Tap a structure or a vessel part to open its Torah source, and Android Back handling
 //   - 6-Era Switcher + Highlight Camera Presets
 //   - Keilim 3D Studio Mode (all 6 vessels, smooth Explode slider 0..1, part selection & focus)
 //   - Bilingual English / Hebrew metadata toggle + toggleable built-in HUD
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace ThirdBeisHaMikdash.EnginePack
 {
@@ -23,6 +29,7 @@ namespace ThirdBeisHaMikdash.EnginePack
     {
         public enum ViewMode { Era, KeilimStudio }
         public enum CameraControlMode { Orbit, Walk }
+        public enum LoadStage { Idle, Checking, Downloading, Preparing, LoadingData, LoadingEra, LoadingKli }
 
         private static readonly string[] OrderedEras =
         {
@@ -65,6 +72,12 @@ namespace ThirdBeisHaMikdash.EnginePack
         private ViewMode _viewMode = ViewMode.Era;
         private CameraControlMode _cameraMode = CameraControlMode.Orbit;
 
+        private CancellationTokenSource _downloadCts;
+        private LoadStage _stage = LoadStage.Idle;
+        private string _loadingId = "";
+        private string _lastEraId = "bayis_shlishi";
+        private Func<Task> _retry;
+
         private bool _packReady;
         private bool _isBusy;
         private float _progress;
@@ -83,6 +96,13 @@ namespace ThirdBeisHaMikdash.EnginePack
         public event Action<string, GameObject> OnKliChanged;
         public event Action OnToggleHudRequested;
 
+        /// <summary>Source IDs under a tap, best match first (at most three).</summary>
+        public event Action<IReadOnlyList<string>> OnSourcesTapped;
+        /// <summary>The vessel part under a tap in the Keilim Studio.</summary>
+        public event Action<string> OnKliPartTapped;
+        /// <summary>Android Back was pressed with nothing left to close. A second press leaves the app.</summary>
+        public event Action OnExitHint;
+
         public TemplePackLoader Loader => _loader;
         public Camera ControlledCamera => controlledCamera;
         public string ReleaseTag => releaseTag;
@@ -93,6 +113,13 @@ namespace ThirdBeisHaMikdash.EnginePack
         public float DownloadProgress => _progress;
         public string StatusMessage => _statusMessage;
         public string ErrorMessage => _errorMessage;
+        public LoadStage Stage => _stage;
+        /// <summary>Era or vessel being loaded while <see cref="Stage"/> is LoadingEra or LoadingKli.</summary>
+        public string LoadingId => _loadingId;
+        /// <summary>Megabytes received and expected, or 0 while unknown.</summary>
+        public float DownloadedMegabytes { get; private set; }
+        public float DownloadTotalMegabytes { get; private set; }
+        public bool CanRetry => _retry != null && !_isBusy;
         public string CurrentKliId => _currentKliId;
         public string SelectedPartId => _selectedPartId;
         public float ExplodeFactor => _currentExplode;
@@ -101,6 +128,25 @@ namespace ThirdBeisHaMikdash.EnginePack
         public bool ShowBuiltInHud { get => showBuiltInHud; set => showBuiltInHud = value; }
         public bool PointerOverUi { get; set; }
         public bool SuspendDesktopCamera { get; set; }
+
+        /// <summary>Called first on Android Back / Escape. Return true when the HUD closed something.</summary>
+        public Func<bool> BackHandler { get; set; }
+
+        /// <summary>
+        /// How far to move the picture, in normalized device coordinates (2 = the whole screen), so
+        /// that the scene stays centred in the part of the screen an open panel leaves free.
+        /// </summary>
+        public Vector2 ViewShift { get; set; }
+
+        /// <summary>On-screen stick input for Walk mode: x = right, y = forward, length 0..1.</summary>
+        public Vector2 MobileMoveInput
+        {
+            get => _touchMove;
+            set => _touchMove = Vector2.ClampMagnitude(value, 1f);
+        }
+
+        public void SetTouchMoveInput(Vector2 move) => MobileMoveInput = move;
+
         public static IReadOnlyList<string> OrderedEraIds => OrderedEras;
         public static IReadOnlyList<string> OrderedKliIds => OrderedKeilim;
 
@@ -112,8 +158,36 @@ namespace ThirdBeisHaMikdash.EnginePack
         private Vector2 _lastPointerPos;
         private bool _isDraggingOrbit;
         private bool _isDraggingPan;
-        private float _lastPinchDist;
-        private bool _uiOwnsPinch;
+        private bool _customProjection;
+
+        // Touch and tap state
+        private const float TapSeconds = 0.35f;
+        private const float TapSlopPixels = 18f;
+        private const float OrbitDegreesPerDp = 0.45f;
+        private const float LookDegreesPerDp = 0.32f;
+        private const float QuitPressSeconds = 2.5f;
+
+        private struct Finger
+        {
+            public bool OverUi;
+            public bool Moved;
+            public Vector2 Start;
+            public float StartTime;
+        }
+
+        private readonly Dictionary<int, Finger> _fingers = new Dictionary<int, Finger>();
+        private readonly List<RaycastResult> _uiHits = new List<RaycastResult>();
+        private readonly List<string> _tapResults = new List<string>();
+        private TempleTapIndex _tapIndex;
+        private Vector2 _touchMove;
+        private bool _multiTouch;
+        private int _gestureFingerA = -1;
+        private int _gestureFingerB = -1;
+        private Vector2 _gestureCenter;
+        private float _gestureSpread;
+        private Vector2 _clickStart;
+        private float _clickStartTime = -1f;
+        private float _lastBackPress = -100f;
 
         // First-person walk state
         private CharacterController _walker;
@@ -143,7 +217,15 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             try
             {
-                if (_loader.HasLocalPack())
+                // Show the opening screen before the pack check, which may read large files.
+                _isBusy = true;
+                SetStage(LoadStage.Checking);
+                await Task.Yield();
+                if (this == null) return;
+
+                bool hasLocalPack = _loader.HasLocalPack();
+                _isBusy = false;
+                if (hasLocalPack)
                 {
                     await InitializeFromPackAsync();
                     return;
@@ -154,7 +236,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 if (Application.streamingAssetsPath.Contains("://"))
                 {
                     bool loadedBundled = await InitializeFromPackAsync(silentOnMissing: true);
-                    if (loadedBundled) return;
+                    if (loadedBundled || this == null) return;
                 }
 
                 if (autoDownloadIfMissing)
@@ -164,7 +246,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 else
                 {
                     _statusMessage = $"Engine Pack not found locally. Click Download ({releaseTag}) to fetch it.";
-                    NotifyStateChanged();
+                    SetStage(LoadStage.Idle);
                 }
             }
             catch (OperationCanceledException)
@@ -173,16 +255,58 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
             catch (Exception ex)
             {
-                _errorMessage = ex.Message;
+                _isBusy = false;
+                _stage = LoadStage.Idle;
+                Fail(ex, InitializeFromPackRetryAsync);
                 NotifyStateChanged();
-                Debug.LogException(ex, this);
             }
         }
+
+        private Task InitializeFromPackRetryAsync() => InitializeFromPackAsync();
+
+        private void SetStage(LoadStage stage, string id = "")
+        {
+            _stage = stage;
+            _loadingId = id;
+            NotifyStateChanged();
+        }
+
+        private void Fail(Exception ex, Func<Task> retry)
+        {
+            _statusMessage = "";
+            _errorMessage = string.IsNullOrEmpty(ex.Message) ? ex.GetType().Name : ex.Message;
+            _retry = retry;
+            Debug.LogException(ex, this);
+        }
+
+        private void ClearError()
+        {
+            _errorMessage = "";
+            _retry = null;
+        }
+
+        public void DismissError()
+        {
+            ClearError();
+            NotifyStateChanged();
+        }
+
+        /// <summary>Repeats the load or download that failed last.</summary>
+        public Task RetryAsync()
+        {
+            Func<Task> retry = _retry;
+            if (retry == null || _isBusy) return Task.CompletedTask;
+            ClearError();
+            return retry();
+        }
+
+        public void CancelDownload() => _downloadCts?.Cancel();
 
         private void OnDestroy()
         {
             _cts?.Cancel();
             _cts?.Dispose();
+            if (_customProjection && controlledCamera != null) controlledCamera.ResetProjectionMatrix();
             if (_walker != null) Destroy(_walker.gameObject);
             ClearCurrentKli();
         }
@@ -212,6 +336,14 @@ namespace ThirdBeisHaMikdash.EnginePack
             {
                 ToggleHudVisibility();
             }
+            // Android reports the Back button and gesture as Escape.
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                HandleBackButton();
+            }
+            bool sceneReady = _packReady && controlledCamera != null && !SuspendDesktopCamera;
+            TrackTouches(sceneReady);
+            if (sceneReady) TrackMouseClick();
 #endif
 
             if (!_packReady || controlledCamera == null || SuspendDesktopCamera) return;
@@ -224,6 +356,84 @@ namespace ThirdBeisHaMikdash.EnginePack
             {
                 UpdateOrbitCamera();
             }
+        }
+
+        private void LateUpdate()
+        {
+            UpdateProjection();
+        }
+
+        /// <summary>
+        /// Widens the view on a portrait screen, where the usual vertical field of view leaves only a
+        /// narrow strip, and moves the picture clear of an open panel.
+        /// </summary>
+        private void UpdateProjection()
+        {
+            if (controlledCamera == null) return;
+            float aspect = controlledCamera.aspect;
+            bool custom = _packReady && !SuspendDesktopCamera
+                && (aspect < 1f || ViewShift.sqrMagnitude > 0.0001f);
+            if (!custom)
+            {
+                if (_customProjection) controlledCamera.ResetProjectionMatrix();
+                _customProjection = false;
+                return;
+            }
+
+            Matrix4x4 projection = Matrix4x4.Perspective(
+                PortraitFieldOfView(controlledCamera.fieldOfView, aspect),
+                aspect,
+                controlledCamera.nearClipPlane,
+                controlledCamera.farClipPlane);
+            projection.m02 = -ViewShift.x;
+            projection.m12 = -ViewShift.y;
+            controlledCamera.projectionMatrix = projection;
+            _customProjection = true;
+        }
+
+        internal static float PortraitFieldOfView(float verticalFov, float aspect)
+        {
+            if (aspect >= 1f || aspect <= 0f) return verticalFov;
+            float widen = Mathf.Min(1f / aspect, 1.4f);
+            float widened = 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(verticalFov * 0.5f * Mathf.Deg2Rad) * widen);
+            return Mathf.Max(verticalFov, Mathf.Min(widened, 80f));
+        }
+
+        private bool IsPortrait => controlledCamera != null && controlledCamera.aspect < 1f;
+
+        /// <summary>
+        /// Android Back / Escape, one step per press: close the open panel, leave the Keilim Studio,
+        /// leave Walk mode, then (on Android only) leave the app on a second press.
+        /// </summary>
+        public void HandleBackButton()
+        {
+            if (BackHandler != null && BackHandler()) return;
+
+            if (_packReady && _viewMode == ViewMode.KeilimStudio)
+            {
+                ReturnToLastEra();
+                return;
+            }
+            if (_cameraMode == CameraControlMode.Walk)
+            {
+                SetCameraMode(CameraControlMode.Orbit);
+                return;
+            }
+            if (Application.platform != RuntimePlatform.Android) return;
+
+            if (Time.unscaledTime - _lastBackPress <= QuitPressSeconds)
+            {
+                Application.Quit();
+                return;
+            }
+            _lastBackPress = Time.unscaledTime;
+            OnExitHint?.Invoke();
+        }
+
+        /// <summary>Leaves the Keilim Studio for the era that was shown before it.</summary>
+        public void ReturnToLastEra()
+        {
+            if (!_isBusy) _ = SwitchToEraAsync(_lastEraId);
         }
 
         private void ToggleHudVisibility()
@@ -242,8 +452,13 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (_isBusy) return;
             _isBusy = true;
-            _errorMessage = "";
+            ClearError();
             _progress = 0f;
+            DownloadedMegabytes = 0f;
+            DownloadTotalMegabytes = 0f;
+            _downloadCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            Screen.sleepTimeout = SleepTimeout.NeverSleep; // a locked phone pauses the download
+            SetStage(LoadStage.Downloading);
 
             try
             {
@@ -251,31 +466,54 @@ namespace ThirdBeisHaMikdash.EnginePack
                     releaseTag,
                     TemplePackDownloader.DefaultCacheDirectory,
                     packVariant,
-                    (p, msg) =>
-                    {
-                        _progress = p;
-                        _statusMessage = msg;
-                        NotifyStateChanged();
-                    },
-                    _cts.Token);
+                    ReportDownloadProgress,
+                    _downloadCts.Token);
 
                 _loader.SetPackRootOverride(installedPath);
                 await InitializeFromPackInternalAsync(silentOnMissing: false);
             }
             catch (OperationCanceledException)
             {
-                _statusMessage = "Download cancelled.";
+                _statusMessage = "";
             }
             catch (Exception ex)
             {
-                _errorMessage = ex.Message;
-                Debug.LogException(ex, this);
+                Fail(ex, DownloadAndInitializeAsync);
             }
             finally
             {
+                Screen.sleepTimeout = SleepTimeout.SystemSetting;
+                _downloadCts.Dispose();
+                _downloadCts = null;
                 _isBusy = false;
-                NotifyStateChanged();
+                SetStage(LoadStage.Idle);
             }
+        }
+
+        private static readonly Regex DownloadSizePattern = new Regex(@"([\d.,]+) / ([\d.,]+) MiB");
+
+        private void ReportDownloadProgress(float progress, string message)
+        {
+            _progress = progress;
+            _statusMessage = message;
+
+            // The downloader reports sizes only in its message. The HUD counts decimal megabytes.
+            Match size = DownloadSizePattern.Match(message ?? "");
+            if (size.Success
+                && TryParseSize(size.Groups[1].Value, out float done)
+                && TryParseSize(size.Groups[2].Value, out float total))
+            {
+                DownloadedMegabytes = done * 1.048576f;
+                DownloadTotalMegabytes = total * 1.048576f;
+            }
+            bool transferring = message != null && message.StartsWith("Downloading", StringComparison.Ordinal);
+            if (!transferring && progress > 0.5f) _stage = LoadStage.Preparing;
+            NotifyStateChanged();
+        }
+
+        private static bool TryParseSize(string text, out float value)
+        {
+            return float.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         }
 
         public async Task<bool> InitializeFromPackAsync(bool silentOnMissing = false)
@@ -289,22 +527,22 @@ namespace ThirdBeisHaMikdash.EnginePack
             finally
             {
                 _isBusy = false;
-                NotifyStateChanged();
+                SetStage(LoadStage.Idle);
             }
         }
 
         private async Task<bool> InitializeFromPackInternalAsync(bool silentOnMissing)
         {
-            _errorMessage = "";
+            ClearError();
             _statusMessage = "Loading Torah metadata...";
-            NotifyStateChanged();
+            SetStage(LoadStage.LoadingData);
 
             bool ok = await _loader.LoadPackDataAsync(_cts.Token);
             if (!ok)
             {
                 if (!silentOnMissing)
                 {
-                    _errorMessage = $"No Engine Pack data found at '{_loader.PackRootPath}'.";
+                    Fail(new FileNotFoundException($"No Engine Pack data found at '{_loader.PackRootPath}'."), DownloadAndInitializeAsync);
                 }
                 else
                 {
@@ -324,7 +562,6 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (!_packReady || _isBusy) return;
             _isBusy = true;
-            NotifyStateChanged();
             try
             {
                 await LoadEraInternalAsync(eraId);
@@ -332,81 +569,87 @@ namespace ThirdBeisHaMikdash.EnginePack
             finally
             {
                 _isBusy = false;
-                NotifyStateChanged();
+                SetStage(LoadStage.Idle);
             }
         }
 
         private async Task LoadEraInternalAsync(string eraId)
         {
-            _errorMessage = "";
+            ClearError();
             _statusMessage = $"Loading era: {eraId}...";
-            NotifyStateChanged();
+            _viewMode = ViewMode.Era;
+            _tapIndex = null;
+            SetStage(LoadStage.LoadingEra, eraId);
 
             try
             {
                 ClearCurrentKli();
-                _viewMode = ViewMode.Era;
                 GameObject root = await _loader.LoadEraAsync(eraId, _cts.Token);
-                if (root != null)
-                {
-                    if (_loader.ColliderRoot != null) _loader.ColliderRoot.SetActive(true);
-                    if (!SuspendDesktopCamera)
-                    {
-                        SyncOrbitFromCamera(eraId);
-                    }
-                    _statusMessage = "";
-                }
+                RequireModel(root, eraId);
+
+                _lastEraId = eraId;
+                if (_loader.ColliderRoot != null) _loader.ColliderRoot.SetActive(true);
+                if (!SuspendDesktopCamera) SyncOrbitFromCamera(eraId);
+                _statusMessage = "";
+                _ = BuildTapIndexAsync(eraId);
+            }
+            catch (OperationCanceledException)
+            {
+                // Component destroyed during load
             }
             catch (Exception ex)
             {
-                _errorMessage = ex.Message;
-                Debug.LogException(ex, this);
+                Fail(ex, () => SwitchToEraAsync(eraId));
             }
-            NotifyStateChanged();
+        }
+
+        // The loader either throws or returns null / an empty root, depending on its version.
+        private static void RequireModel(GameObject root, string id)
+        {
+            if (root == null || root.GetComponentInChildren<Renderer>(true) == null)
+                throw new InvalidDataException($"The 3D model '{id}' could not be displayed.");
         }
 
         public async Task SwitchToKeilimAsync(string kliId)
         {
             if (!_packReady || _isBusy) return;
             _isBusy = true;
-            _errorMessage = "";
+            ClearError();
             _statusMessage = $"Loading vessel: {kliId}...";
-            NotifyStateChanged();
+            SetStage(LoadStage.LoadingKli, kliId);
 
             try
             {
                 SetCameraMode(CameraControlMode.Orbit);
+                _tapIndex = null;
                 _loader.ClearCurrentEra();
                 if (_loader.ColliderRoot != null) _loader.ColliderRoot.SetActive(false);
                 ClearCurrentKli();
 
                 _viewMode = ViewMode.KeilimStudio;
-                _currentKliRoot = await _loader.LoadKliAsync(kliId, transform, _cts.Token);
-                _currentKliId = kliId;
                 _targetExplode = 0f;
                 _currentExplode = 0f;
                 _xrayEnabled = false;
-                _selectedPartId = "";
+                _currentKliRoot = await _loader.LoadKliAsync(kliId, transform, _cts.Token);
+                RequireModel(_currentKliRoot, kliId);
+                _currentKliId = kliId;
 
-                if (_currentKliRoot != null)
-                {
-                    if (!SuspendDesktopCamera)
-                    {
-                        FrameBounds(_currentKliRoot, 2.6f);
-                    }
-                    _statusMessage = "";
-                    OnKliChanged?.Invoke(kliId, _currentKliRoot);
-                }
+                if (!SuspendDesktopCamera) FrameBounds(_currentKliRoot, 2.6f);
+                _statusMessage = "";
+                OnKliChanged?.Invoke(kliId, _currentKliRoot);
+            }
+            catch (OperationCanceledException)
+            {
+                // Component destroyed during load
             }
             catch (Exception ex)
             {
-                _errorMessage = ex.Message;
-                Debug.LogException(ex, this);
+                Fail(ex, () => SwitchToKeilimAsync(kliId));
             }
             finally
             {
                 _isBusy = false;
-                NotifyStateChanged();
+                SetStage(LoadStage.Idle);
             }
         }
 
@@ -523,7 +766,16 @@ namespace ThirdBeisHaMikdash.EnginePack
         public void SetCameraMode(CameraControlMode mode)
         {
             if (_viewMode == ViewMode.KeilimStudio) mode = CameraControlMode.Orbit;
+            bool changed = _cameraMode != mode;
             _cameraMode = mode;
+            _touchMove = Vector2.zero;
+
+            if (changed && mode == CameraControlMode.Orbit && controlledCamera != null && !SuspendDesktopCamera)
+            {
+                // Orbit what the walker was looking at instead of jumping back to the last orbit.
+                Transform view = controlledCamera.transform;
+                SetOrbitFromEndpoints(view.position, view.position + view.forward * 10f);
+            }
 
             if (mode == CameraControlMode.Walk && controlledCamera != null)
             {
@@ -554,6 +806,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 controlledCamera.transform.position = pos;
                 controlledCamera.transform.rotation = Quaternion.Euler(_walkPitch, _walkYaw, 0f);
             }
+            if (changed) NotifyStateChanged();
         }
 
         private void ClearCurrentKli()
@@ -608,6 +861,8 @@ namespace ThirdBeisHaMikdash.EnginePack
                 {
                     Vector3 pos = _loader.AmosToUnityPosition(camData.pos);
                     Vector3 tgt = _loader.AmosToUnityPosition(camData.target);
+                    // An overview is outdoors, so a portrait screen can also step back to fit it.
+                    if (string.IsNullOrEmpty(highlightId) && IsPortrait) pos = tgt + (pos - tgt) * 1.25f;
                     SetOrbitFromEndpoints(pos, tgt);
                     return;
                 }
@@ -628,6 +883,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             Bounds b = renderers[0].bounds;
             for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
 
+            if (IsPortrait) distanceMultiplier *= 1.3f;
             float radius = Mathf.Max(b.extents.magnitude, 0.35f);
             Vector3 offset = new Vector3(0.65f, 0.42f, 0.85f).normalized * (radius * distanceMultiplier);
             SetOrbitFromEndpoints(b.center + offset, b.center);
@@ -659,28 +915,15 @@ namespace ThirdBeisHaMikdash.EnginePack
             // Ignore pointer drag starting over HUD / UI
             bool overHud = PointerOverUi || (showBuiltInHud && Input.mousePosition.x < 330f);
 
-            if (Input.touchCount == 2)
+            // Touches also arrive as emulated mouse buttons, so handle them here only.
+            if (Input.touchCount > 0)
             {
-                Touch t0 = Input.GetTouch(0);
-                Touch t1 = Input.GetTouch(1);
-                float dist = Vector2.Distance(t0.position, t1.position);
-                if (t0.phase == TouchPhase.Began || t1.phase == TouchPhase.Began)
-                {
-                    _uiOwnsPinch = overHud;
-                    _lastPinchDist = dist;
-                    _isDraggingOrbit = false;
-                    _isDraggingPan = false;
-                }
-                else if (!_uiOwnsPinch && _lastPinchDist > 1f)
-                {
-                    float scale = _lastPinchDist / Mathf.Max(dist, 1f);
-                    _orbitDistance = Mathf.Clamp(_orbitDistance * scale, 0.6f, 900f);
-                    _lastPinchDist = dist;
-                }
+                _isDraggingOrbit = false;
+                _isDraggingPan = false;
+                UpdateOrbitTouch();
                 ApplyOrbitTransform();
                 return;
             }
-            _uiOwnsPinch = false;
 
             if (Input.GetMouseButtonDown(0))
             {
@@ -721,6 +964,254 @@ namespace ThirdBeisHaMikdash.EnginePack
             ApplyOrbitTransform();
         }
 
+#if ENABLE_LEGACY_INPUT_MANAGER
+        /// <summary>
+        /// Follows each finger from its first contact. A finger that lands on the HUD belongs to the
+        /// HUD until it lifts, and a short still contact on the scene is a tap.
+        /// </summary>
+        private void TrackTouches(bool sceneReady)
+        {
+            if (Input.touchCount == 0)
+            {
+                _fingers.Clear();
+                _multiTouch = false;
+                _gestureFingerA = _gestureFingerB = -1;
+                return;
+            }
+
+            float slop = Mathf.Max(TapSlopPixels, 8f * TemplePackHud.PixelsPerDp());
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                Touch touch = Input.GetTouch(i);
+                if (touch.phase == TouchPhase.Began)
+                {
+                    _fingers[touch.fingerId] = new Finger
+                    {
+                        OverUi = IsOverUi(touch.position, touch.fingerId),
+                        Start = touch.position,
+                        StartTime = Time.unscaledTime
+                    };
+                }
+                if (!_fingers.TryGetValue(touch.fingerId, out Finger finger)) continue;
+
+                if (!finger.Moved && (touch.position - finger.Start).magnitude >= slop)
+                {
+                    finger.Moved = true;
+                    _fingers[touch.fingerId] = finger;
+                }
+                if (touch.phase != TouchPhase.Ended && touch.phase != TouchPhase.Canceled) continue;
+
+                _fingers.Remove(touch.fingerId);
+                if (sceneReady && touch.phase == TouchPhase.Ended && !finger.OverUi && !finger.Moved
+                    && !_multiTouch && Time.unscaledTime - finger.StartTime < TapSeconds)
+                {
+                    InspectAt(touch.position);
+                }
+            }
+
+            int onScene = 0;
+            foreach (Finger finger in _fingers.Values)
+            {
+                if (!finger.OverUi) onScene++;
+            }
+            if (onScene > 1) _multiTouch = true;
+        }
+
+        private bool IsOverUi(Vector2 screenPosition, int fingerId)
+        {
+            EventSystem events = EventSystem.current;
+            if (events == null) return false;
+            if (events.IsPointerOverGameObject(fingerId)) return true;
+            // The event system may not have seen a finger that landed this frame, so ask it directly.
+            _uiHits.Clear();
+            events.RaycastAll(new PointerEventData(events) { position = screenPosition }, _uiHits);
+            return _uiHits.Count > 0;
+        }
+
+        /// <summary>The first one or two fingers that move the camera.</summary>
+        private int GetSceneTouches(out Touch first, out Touch second)
+        {
+            first = default;
+            second = default;
+            int count = 0;
+            for (int i = 0; i < Input.touchCount && count < 2; i++)
+            {
+                Touch touch = Input.GetTouch(i);
+                if (!_fingers.TryGetValue(touch.fingerId, out Finger finger) || finger.OverUi) continue;
+                if (count++ == 0) first = touch;
+                else second = touch;
+            }
+            return count;
+        }
+
+        /// <summary>True when the same fingers as in the last frame are still down.</summary>
+        private bool ContinuesGesture(int count, Touch first, Touch second)
+        {
+            int a = count > 0 ? first.fingerId : -1;
+            int b = count > 1 ? second.fingerId : -1;
+            bool same = a == _gestureFingerA && b == _gestureFingerB;
+            _gestureFingerA = a;
+            _gestureFingerB = b;
+            return same;
+        }
+
+        private void UpdateOrbitTouch()
+        {
+            int count = GetSceneTouches(out Touch first, out Touch second);
+            bool continues = ContinuesGesture(count, first, second);
+            if (count == 0) return;
+
+            Vector2 center = count == 2 ? (first.position + second.position) * 0.5f : first.position;
+            float spread = count == 2 ? Vector2.Distance(first.position, second.position) : 0f;
+            Vector2 delta = center - _gestureCenter;
+            float lastSpread = _gestureSpread;
+            // Hold still until the finger has clearly moved, so a tap does not nudge the view.
+            bool holding = count == 1 && !_fingers[first.fingerId].Moved;
+            _gestureCenter = center;
+            _gestureSpread = spread;
+            if (!continues || holding) return;
+
+            if (count == 1)
+            {
+                Vector2 degrees = delta * (OrbitDegreesPerDp / TemplePackHud.PixelsPerDp());
+                _orbitYaw += degrees.x;
+                _orbitPitch = Mathf.Clamp(_orbitPitch - degrees.y, -85f, 85f);
+                return;
+            }
+
+            if (lastSpread > 1f && spread > 1f)
+            {
+                _orbitDistance = Mathf.Clamp(_orbitDistance * lastSpread / spread, 0.6f, 900f);
+            }
+            // Move the target by exactly the distance the fingers covered at its depth.
+            float metersPerPixel = 2f * _orbitDistance
+                / (Mathf.Max(0.1f, controlledCamera.projectionMatrix.m11) * Mathf.Max(1, Screen.height));
+            Transform view = controlledCamera.transform;
+            _orbitTarget -= (view.right * delta.x + view.up * delta.y) * metersPerPixel;
+        }
+
+        private bool TryGetLookDelta(out Vector2 degreesPerDp)
+        {
+            int count = GetSceneTouches(out Touch first, out _);
+            bool continues = ContinuesGesture(Mathf.Min(count, 1), first, default);
+            degreesPerDp = Vector2.zero;
+            if (count == 0) return false;
+
+            Vector2 delta = first.position - _gestureCenter;
+            _gestureCenter = first.position;
+            if (!continues || !_fingers[first.fingerId].Moved) return false;
+            degreesPerDp = delta / TemplePackHud.PixelsPerDp();
+            return true;
+        }
+
+        private void TrackMouseClick()
+        {
+            if (Input.touchCount > 0)
+            {
+                _clickStartTime = -1f;
+                return;
+            }
+            Vector2 position = Input.mousePosition;
+            if (Input.GetMouseButtonDown(0))
+            {
+                bool overHud = PointerOverUi || (showBuiltInHud && position.x < 330f);
+                _clickStart = position;
+                _clickStartTime = overHud ? -1f : Time.unscaledTime;
+            }
+            if (Input.GetMouseButtonUp(0)) FinishClick(position);
+        }
+#endif
+
+        private void FinishClick(Vector2 screenPosition)
+        {
+            bool isClick = _clickStartTime >= 0f && Time.unscaledTime - _clickStartTime < TapSeconds
+                && (screenPosition - _clickStart).magnitude < TapSlopPixels;
+            _clickStartTime = -1f;
+            if (isClick) InspectAt(screenPosition);
+        }
+
+        /// <summary>Finds the vessel part or the tagged structures under a screen point and reports them.</summary>
+        public void InspectAt(Vector2 screenPosition)
+        {
+            if (!_packReady || _isBusy || controlledCamera == null) return;
+            Ray ray = controlledCamera.ScreenPointToRay(screenPosition);
+
+            if (_viewMode == ViewMode.KeilimStudio)
+            {
+                string partId = FindKliPart(ray);
+                if (partId == null) return;
+                SelectKliPart(partId);
+                OnKliPartTapped?.Invoke(partId);
+                return;
+            }
+
+            if (_tapIndex == null || _loader.CurrentEraRoot == null) return;
+            Transform space = _loader.CurrentEraRoot.transform;
+            _tapIndex.Find(
+                space.InverseTransformPoint(ray.origin),
+                space.InverseTransformDirection(ray.direction),
+                id => _loader.TryGetRawSource(id, out _),
+                _tapResults);
+            if (_tapResults.Count > 0) OnSourcesTapped?.Invoke(_tapResults.ToArray());
+        }
+
+        private string FindKliPart(Ray ray)
+        {
+            if (_currentKliRoot == null || !_loader.TryGetKli(_currentKliId, out KeilimSpecData kli) || kli.parts == null)
+            {
+                return null;
+            }
+            string best = null;
+            float bestScore = float.MaxValue;
+            foreach (KliPartData part in kli.parts)
+            {
+                // X-Ray is for looking through the shells, so a tap goes through them too.
+                if (part == null || (_xrayEnabled && part.xrayShell)) continue;
+                Transform node = FindChildRecursive(_currentKliRoot.transform, TemplePackLoader.KliPartPrefix + part.id);
+                if (node == null) continue;
+                foreach (Renderer renderer in node.GetComponentsInChildren<Renderer>())
+                {
+                    Bounds bounds = renderer.bounds;
+                    if (!TempleTapIndex.Hit(ray.origin, ray.direction, bounds.min, bounds.max, out float distance)) continue;
+                    float score = TempleTapIndex.Score(distance, bounds.size.magnitude);
+                    if (score >= bestScore) continue;
+                    bestScore = score;
+                    best = part.id;
+                }
+            }
+            return best;
+        }
+
+        private async Task BuildTapIndexAsync(string eraId)
+        {
+            try
+            {
+                string root = _loader.PackRootPath;
+                // A pack bundled in an Android APK is not a file, so tapping structures is unavailable there.
+                if (root.Contains("://")) return;
+
+                string relative = $"models/eras/{eraId}.glb";
+                ManifestModelEntry[] entries = _loader.Manifest?.models?.eras ?? _loader.Manifest?.eras;
+                foreach (ManifestModelEntry entry in entries ?? Array.Empty<ManifestModelEntry>())
+                {
+                    if (entry == null || entry.id != eraId) continue;
+                    if (!string.IsNullOrEmpty(entry.path)) relative = entry.path;
+                    else if (!string.IsNullOrEmpty(entry.glb)) relative = entry.glb;
+                }
+                string file = Path.Combine(root, relative);
+                TempleTapIndex index = await Task.Run(() => TempleTapIndex.FromGlb(file), _cts.Token);
+                if (this != null && _viewMode == ViewMode.Era && _loader.CurrentEraId == eraId) _tapIndex = index;
+            }
+            catch (OperationCanceledException)
+            {
+                // Component destroyed
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[TemplePackAppController] Tap-to-inspect is unavailable for '{eraId}': {ex.Message}", this);
+            }
+        }
+
         private void UpdateWalkCamera()
         {
             if (_walker == null) EnsureWalker();
@@ -730,7 +1221,15 @@ namespace ThirdBeisHaMikdash.EnginePack
 
 #if ENABLE_LEGACY_INPUT_MANAGER
             bool overHud = PointerOverUi || (showBuiltInHud && Input.mousePosition.x < 330f);
-            if (Input.GetMouseButton(0) && !overHud)
+            if (Input.touchCount > 0)
+            {
+                if (TryGetLookDelta(out Vector2 look))
+                {
+                    _walkYaw += look.x * LookDegreesPerDp;
+                    _walkPitch = Mathf.Clamp(_walkPitch - look.y * LookDegreesPerDp, -80f, 80f);
+                }
+            }
+            else if (Input.GetMouseButton(0) && !overHud)
             {
                 _walkYaw += Input.GetAxis("Mouse X") * 3.0f;
                 _walkPitch = Mathf.Clamp(_walkPitch - Input.GetAxis("Mouse Y") * 3.0f, -80f, 80f);
@@ -744,12 +1243,15 @@ namespace ThirdBeisHaMikdash.EnginePack
             sprint = _keyShift;
 #endif
 
+            h += _touchMove.x;
+            v += _touchMove.y;
+
             Quaternion lookRot = Quaternion.Euler(_walkPitch, _walkYaw, 0f);
             Vector3 forward = Vector3.ProjectOnPlane(lookRot * Vector3.forward, Vector3.up).normalized;
             Vector3 right = Vector3.ProjectOnPlane(lookRot * Vector3.right, Vector3.up).normalized;
 
             float speed = walkSpeedMetersPerSec * (sprint ? sprintMultiplier : 1f);
-            Vector3 horizontalMove = (forward * v + right * h).normalized * speed;
+            Vector3 horizontalMove = Vector3.ClampMagnitude(forward * v + right * h, 1f) * speed;
             _walker.Move(horizontalMove * Time.deltaTime);
 
             // Clamp walker cleanly onto the Har HaBayis ground plane (y = 0) so walking
@@ -970,6 +1472,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (e.type == EventType.KeyDown)
             {
                 if (e.keyCode == KeyCode.H) ToggleHudVisibility();
+                else if (e.keyCode == KeyCode.Escape) HandleBackButton();
                 else if (e.keyCode == KeyCode.W || e.keyCode == KeyCode.UpArrow) _keyW = true;
                 else if (e.keyCode == KeyCode.S || e.keyCode == KeyCode.DownArrow) _keyS = true;
                 else if (e.keyCode == KeyCode.A || e.keyCode == KeyCode.LeftArrow) _keyA = true;
@@ -985,9 +1488,24 @@ namespace ThirdBeisHaMikdash.EnginePack
                 else if (e.keyCode == KeyCode.LeftShift || e.keyCode == KeyCode.RightShift) _keyShift = false;
             }
 
-            if (!_packReady || controlledCamera == null || SuspendDesktopCamera || overHud) return;
+            if (!_packReady || controlledCamera == null || SuspendDesktopCamera || overHud)
+            {
+                if (e.type == EventType.MouseDown || e.type == EventType.MouseUp) _clickStartTime = -1f;
+                return;
+            }
 
-            if (e.type == EventType.MouseDrag)
+            // IMGUI measures from the top of the screen.
+            Vector2 screenPosition = new Vector2(e.mousePosition.x, Screen.height - e.mousePosition.y);
+            if (e.type == EventType.MouseDown && e.button == 0)
+            {
+                _clickStart = screenPosition;
+                _clickStartTime = Time.unscaledTime;
+            }
+            else if (e.type == EventType.MouseUp && e.button == 0)
+            {
+                FinishClick(screenPosition);
+            }
+            else if (e.type == EventType.MouseDrag)
             {
                 if (_cameraMode == CameraControlMode.Walk && _viewMode == ViewMode.Era && e.button == 0)
                 {
@@ -1012,5 +1530,229 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
         }
 #endif
+    }
+
+    /// <summary>
+    /// Finds which Torah sources lie under a tap. The GLB tags its nodes with a source ID, but glTFast
+    /// drops those tags and uploads meshes the CPU cannot read back. This reads the tags and the size of
+    /// each tagged mesh from the JSON part of the GLB, and tests a ray against the boxes.
+    /// Boxes overlap, so a tap returns the three best matches rather than one certain answer.
+    /// </summary>
+    internal sealed class TempleTapIndex
+    {
+        private const int MaxResults = 3;
+        private const uint GlbMagic = 0x46546C67;
+        private const uint JsonChunk = 0x4E4F534A;
+        private const int MaxJsonBytes = 32 * 1024 * 1024;
+
+        private struct Box
+        {
+            public string SourceId;
+            public Vector3 Min;
+            public Vector3 Max;
+        }
+
+        private readonly List<Box> _boxes = new List<Box>();
+        private readonly Dictionary<string, float> _scores = new Dictionary<string, float>(StringComparer.Ordinal);
+
+        public int Count => _boxes.Count;
+
+        /// <summary>Safe to call from a background thread.</summary>
+        public static TempleTapIndex FromGlb(string path)
+        {
+            using var reader = new BinaryReader(File.OpenRead(path));
+            if (reader.ReadUInt32() != GlbMagic) throw new InvalidDataException("Not a GLB file.");
+            reader.ReadUInt32(); // version
+            reader.ReadUInt32(); // total length
+            int length = checked((int)reader.ReadUInt32());
+            if (reader.ReadUInt32() != JsonChunk || length > MaxJsonBytes) throw new InvalidDataException("Unexpected GLB layout.");
+            return FromDocument(JsonUtility.FromJson<Document>(MarkIndices(Encoding.UTF8.GetString(reader.ReadBytes(length)))));
+        }
+
+        /// <summary>
+        /// JsonUtility may read a missing number as 0, which is a valid glTF index. Turning each index into
+        /// a list of one keeps "mesh 0" apart from "no mesh".
+        /// </summary>
+        internal static string MarkIndices(string json)
+        {
+            return System.Text.RegularExpressions.Regex.Replace(json, "\"(mesh|POSITION|TRANSLATION)\"\\s*:\\s*(\\d+)", "\"$1\":[$2]");
+        }
+
+        private static int IndexOrNone(int[] marked) => marked != null && marked.Length > 0 ? marked[0] : -1;
+
+        internal static TempleTapIndex FromDocument(Document gltf)
+        {
+            var index = new TempleTapIndex();
+            if (gltf?.nodes == null || gltf.scenes == null || gltf.scenes.Length == 0) return index;
+            foreach (int root in gltf.scenes[0].nodes ?? Array.Empty<int>())
+            {
+                index.AddNode(gltf, root, Matrix4x4.identity, null, 0);
+            }
+            return index;
+        }
+
+        private void AddNode(Document gltf, int nodeIndex, Matrix4x4 parent, string sourceId, int depth)
+        {
+            if (nodeIndex < 0 || nodeIndex >= gltf.nodes.Length || depth > 64) return;
+            Node node = gltf.nodes[nodeIndex];
+            Matrix4x4 world = parent * LocalMatrix(node);
+            if (!string.IsNullOrEmpty(node.extras?.sourceId)) sourceId = node.extras.sourceId;
+
+            // An instanced mesh is repeated in places its own box says nothing about.
+            bool instanced = IndexOrNone(node.extensions?.EXT_mesh_gpu_instancing?.attributes?.TRANSLATION) >= 0;
+            int mesh = IndexOrNone(node.mesh);
+            if (sourceId != null && !instanced && mesh >= 0 && gltf.meshes != null && mesh < gltf.meshes.Length)
+            {
+                AddMesh(gltf, gltf.meshes[mesh], world, sourceId);
+            }
+
+            foreach (int child in node.children ?? Array.Empty<int>())
+            {
+                AddNode(gltf, child, world, sourceId, depth + 1);
+            }
+        }
+
+        private void AddMesh(Document gltf, Mesh mesh, Matrix4x4 world, string sourceId)
+        {
+            Vector3 min = Vector3.one * float.MaxValue;
+            Vector3 max = Vector3.one * float.MinValue;
+            bool any = false;
+            foreach (Primitive primitive in mesh.primitives ?? Array.Empty<Primitive>())
+            {
+                int accessorIndex = IndexOrNone(primitive.attributes?.POSITION);
+                if (accessorIndex < 0 || gltf.accessors == null || accessorIndex >= gltf.accessors.Length) continue;
+                Accessor accessor = gltf.accessors[accessorIndex];
+                if (accessor.min == null || accessor.max == null || accessor.min.Length < 3 || accessor.max.Length < 3) continue;
+
+                float scale = accessor.normalized ? NormalizedScale(accessor.componentType) : 1f;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    Vector3 point = world.MultiplyPoint3x4(new Vector3(
+                        ((corner & 1) == 0 ? accessor.min[0] : accessor.max[0]) * scale,
+                        ((corner & 2) == 0 ? accessor.min[1] : accessor.max[1]) * scale,
+                        ((corner & 4) == 0 ? accessor.min[2] : accessor.max[2]) * scale));
+                    point.x = -point.x; // glTFast mirrors X
+                    min = Vector3.Min(min, point);
+                    max = Vector3.Max(max, point);
+                    any = true;
+                }
+            }
+            if (any) _boxes.Add(new Box { SourceId = sourceId, Min = min, Max = max });
+        }
+
+        private static float NormalizedScale(int componentType)
+        {
+            return componentType switch
+            {
+                5120 => 1f / 127f,
+                5121 => 1f / 255f,
+                5122 => 1f / 32767f,
+                5123 => 1f / 65535f,
+                _ => 1f
+            };
+        }
+
+        private static Matrix4x4 LocalMatrix(Node node)
+        {
+            Matrix4x4 m = Matrix4x4.identity;
+            if (node.matrix != null && node.matrix.Length == 16)
+            {
+                for (int i = 0; i < 16; i++) m[i] = node.matrix[i]; // both are column-major
+                return m;
+            }
+
+            bool hasRotation = node.rotation != null && node.rotation.Length == 4;
+            float x = hasRotation ? node.rotation[0] : 0f;
+            float y = hasRotation ? node.rotation[1] : 0f;
+            float z = hasRotation ? node.rotation[2] : 0f;
+            float w = hasRotation ? node.rotation[3] : 1f;
+            Vector3 s = ToVector(node.scale, 1f);
+            Vector3 t = ToVector(node.translation, 0f);
+            m.m00 = (1f - 2f * (y * y + z * z)) * s.x;
+            m.m10 = 2f * (x * y + z * w) * s.x;
+            m.m20 = 2f * (x * z - y * w) * s.x;
+            m.m01 = 2f * (x * y - z * w) * s.y;
+            m.m11 = (1f - 2f * (x * x + z * z)) * s.y;
+            m.m21 = 2f * (y * z + x * w) * s.y;
+            m.m02 = 2f * (x * z + y * w) * s.z;
+            m.m12 = 2f * (y * z - x * w) * s.z;
+            m.m22 = (1f - 2f * (x * x + y * y)) * s.z;
+            m.m03 = t.x;
+            m.m13 = t.y;
+            m.m23 = t.z;
+            return m;
+        }
+
+        private static Vector3 ToVector(float[] v, float fallback)
+        {
+            return v != null && v.Length == 3 ? new Vector3(v[0], v[1], v[2]) : new Vector3(fallback, fallback, fallback);
+        }
+
+        /// <summary>Fills <paramref name="results"/> with up to three source IDs, best match first.</summary>
+        public void Find(Vector3 origin, Vector3 direction, Func<string, bool> isKnown, List<string> results)
+        {
+            results.Clear();
+            _scores.Clear();
+            foreach (Box box in _boxes)
+            {
+                if (!Hit(origin, direction, box.Min, box.Max, out float distance)) continue;
+                float score = Score(distance, (box.Max - box.Min).magnitude);
+                if (_scores.TryGetValue(box.SourceId, out float previous) && previous <= score) continue;
+                if (isKnown != null && !isKnown(box.SourceId)) continue;
+                _scores[box.SourceId] = score;
+            }
+            results.AddRange(_scores.Keys);
+            results.Sort((a, b) => _scores[a].CompareTo(_scores[b]));
+            if (results.Count > MaxResults) results.RemoveRange(MaxResults, results.Count - MaxResults);
+        }
+
+        /// <summary>Prefers near boxes, and small ones over the large shells around them. Lower is better.</summary>
+        internal static float Score(float distance, float diagonal) => distance + 0.25f * diagonal;
+
+        /// <summary>Distance along a ray to a box, or 0 from inside it.</summary>
+        internal static bool Hit(Vector3 origin, Vector3 direction, Vector3 min, Vector3 max, out float distance)
+        {
+            float near = 0f;
+            float far = float.MaxValue;
+            distance = 0f;
+            for (int axis = 0; axis < 3; axis++)
+            {
+                if (Mathf.Abs(direction[axis]) < 1e-8f)
+                {
+                    if (origin[axis] < min[axis] || origin[axis] > max[axis]) return false;
+                    continue;
+                }
+                float a = (min[axis] - origin[axis]) / direction[axis];
+                float b = (max[axis] - origin[axis]) / direction[axis];
+                near = Mathf.Max(near, Mathf.Min(a, b));
+                far = Mathf.Min(far, Mathf.Max(a, b));
+                if (near > far) return false;
+            }
+            distance = near;
+            return true;
+        }
+
+        // The few glTF fields needed here, for JsonUtility. Indices are lists: see MarkIndices.
+        [Serializable] internal sealed class Document { public Scene[] scenes; public Node[] nodes; public Mesh[] meshes; public Accessor[] accessors; }
+        [Serializable] internal sealed class Scene { public int[] nodes; }
+        [Serializable] internal sealed class Node
+        {
+            public int[] mesh;
+            public int[] children;
+            public float[] matrix;
+            public float[] translation;
+            public float[] rotation;
+            public float[] scale;
+            public Extras extras;
+            public Extensions extensions;
+        }
+        [Serializable] internal sealed class Extras { public string sourceId; }
+        [Serializable] internal sealed class Extensions { public Instancing EXT_mesh_gpu_instancing; }
+        [Serializable] internal sealed class Instancing { public InstanceAttributes attributes; }
+        [Serializable] internal sealed class InstanceAttributes { public int[] TRANSLATION; }
+        [Serializable] internal sealed class Mesh { public Primitive[] primitives; }
+        [Serializable] internal sealed class Primitive { public PrimitiveAttributes attributes; }
+        [Serializable] internal sealed class PrimitiveAttributes { public int[] POSITION; }
+        [Serializable] internal sealed class Accessor { public int componentType; public bool normalized; public float[] min; public float[] max; }
     }
 }

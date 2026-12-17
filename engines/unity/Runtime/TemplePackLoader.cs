@@ -15,9 +15,14 @@
 //   `com.unity.cloud.gltfast` via Unity Package Manager (or use `-godot.zip` / `--no-meshopt`
 //   when targeting an importer without meshopt decompression).
 
+#if !GLTFAST && !UNITY_EDITOR
+#error "glTFast (GLTFAST scripting define) is required for player builds; check ThirdBeisHaMikdash.EnginePack.asmdef versionDefines."
+#endif
+
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -101,52 +106,68 @@ namespace ThirdBeisHaMikdash.EnginePack
             public Vector3 BaseLocalPosition;
         }
 
+        // Cache the structural check for all path lookups within a single probe.
+        private string _checkedPersistentRoot;
+        private bool _persistentPackValid;
+
+        private string PackSubdirectory
+        {
+            get
+            {
+                if (!Regex.IsMatch(packSubdirectory ?? "", @"\A[A-Za-z0-9_-]+\z"))
+                    throw new InvalidDataException("Invalid Engine Pack subdirectory.");
+                return packSubdirectory;
+            }
+        }
+
+        // Only Unity's own Android StreamingAssets root may bypass filesystem resolution.
+        private static bool IsAndroidAsset(string path)
+        {
+            string root = Application.streamingAssetsPath;
+            return root.StartsWith("jar:file://", StringComparison.Ordinal)
+                && path.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal);
+        }
+
+        private string PersistentRoot()
+        {
+            string path = Path.Combine(Application.persistentDataPath, PackSubdirectory);
+            if (_checkedPersistentRoot != path)
+            {
+                _persistentPackValid = TemplePackDownloader.HasValidPack(path);
+                _checkedPersistentRoot = path;
+            }
+            return _persistentPackValid ? path : null;
+        }
+
         public string PackRootPath
         {
             get
             {
                 if (!string.IsNullOrEmpty(customPackRootPath))
                 {
-                    return customPackRootPath;
+                    if (!Path.IsPathRooted(customPackRootPath) || customPackRootPath.Contains("://"))
+                        throw new InvalidDataException("Expected an absolute local Engine Pack path.");
+                    return Path.GetFullPath(customPackRootPath);
                 }
-
-                // Prefer a downloaded/updated pack in persistentDataPath (works on Android even
-                // when StreamingAssets uses jar:file:// without a bundled offline pack).
-                string persistentPath = Path.Combine(Application.persistentDataPath, packSubdirectory);
-                if (TemplePackDownloader.HasValidPack(persistentPath))
-                {
-                    return persistentPath;
-                }
-
-                return Path.Combine(Application.streamingAssetsPath, packSubdirectory);
+                return PersistentRoot() ?? Path.Combine(Application.streamingAssetsPath, PackSubdirectory);
             }
         }
 
         public bool HasLocalPack()
         {
             if (!string.IsNullOrEmpty(customPackRootPath))
-            {
-                return TemplePackDownloader.HasValidPack(customPackRootPath);
-            }
+                return TemplePackDownloader.HasValidPack(PackRootPath);
 
-            string persistentPath = Path.Combine(Application.persistentDataPath, packSubdirectory);
-            if (TemplePackDownloader.HasValidPack(persistentPath))
-            {
-                return true;
-            }
-
-            string streamingPath = Path.Combine(Application.streamingAssetsPath, packSubdirectory);
-            if (!streamingPath.Contains("://") && TemplePackDownloader.HasValidPack(streamingPath))
-            {
-                return true;
-            }
-
-            return false;
+            _checkedPersistentRoot = null;
+            if (PersistentRoot() != null) return true;
+            string streamingPath = Path.Combine(Application.streamingAssetsPath, PackSubdirectory);
+            return !IsAndroidAsset(streamingPath) && TemplePackDownloader.HasValidPack(streamingPath);
         }
 
         public void SetPackRootOverride(string absolutePackRoot)
         {
             customPackRootPath = absolutePackRoot ?? string.Empty;
+            _checkedPersistentRoot = null;
             _packLoaded = false;
         }
 
@@ -208,6 +229,13 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (!string.IsNullOrEmpty(manifestJson))
             {
                 Manifest = JsonUtility.FromJson<TemplePackManifest>(manifestJson);
+                // Local exports can be read-only and have no installer receipt. Keep
+                // their full integrity check off the main thread. APK assets use jar: URLs.
+                string root = PackRootPath;
+                if (Manifest?.mode == "full" && !IsAndroidAsset(root) &&
+                    !File.Exists(Path.Combine(root, TemplePackDownloader.VerifiedFile)) &&
+                    !await TemplePackDownloader.VerifyPackAsync(root, cancellationToken))
+                    throw new InvalidDataException($"Engine Pack integrity check failed at '{root}'.");
             }
             else
             {
@@ -278,54 +306,12 @@ namespace ThirdBeisHaMikdash.EnginePack
         /// </summary>
         public async Task<GameObject> LoadEraAsync(string eraId, CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrEmpty(eraId))
-            {
-                Debug.LogError("[TemplePackLoader] eraId must not be null or empty.", this);
-                return null;
-            }
-
-            if (!_packLoaded)
-            {
-                await LoadPackDataAsync(cancellationToken);
-            }
+            if (string.IsNullOrEmpty(eraId)) throw new ArgumentException("Missing era ID.", nameof(eraId));
+            if (!_packLoaded) await LoadPackDataAsync(cancellationToken);
 
             string glbPath = ResolveEraGlbPath(eraId);
             ClearCurrentEra();
-
-            GameObject eraRoot = new GameObject($"Era_{eraId}");
-            eraRoot.transform.SetParent(transform, false);
-
-#if GLTFAST
-            var gltf = new GltfImport();
-            string uri = ToFileUri(glbPath);
-            bool loaded = await gltf.Load(uri, cancellationToken: cancellationToken);
-            if (!loaded)
-            {
-                gltf.Dispose();
-                Destroy(eraRoot);
-                Debug.LogError($"[TemplePackLoader] glTFast failed to load '{uri}'.", this);
-                return null;
-            }
-
-            bool instantiated = await gltf.InstantiateMainSceneAsync(eraRoot.transform, cancellationToken);
-            if (!instantiated)
-            {
-                gltf.Dispose();
-                Destroy(eraRoot);
-                Debug.LogError($"[TemplePackLoader] glTFast failed to instantiate main scene for '{eraId}'.", this);
-                return null;
-            }
-
-            _activeEraGltf = gltf;
-#else
-            Debug.LogWarning(
-                $"[TemplePackLoader] glTFast is not enabled (define symbol 'GLTFAST' missing). " +
-                $"Install 'com.unity.cloud.gltfast' via Unity Package Manager and add 'GLTFAST' to " +
-                $"Player Settings > Scripting Define Symbols to import '{glbPath}'. " +
-                "Proceeding with wall colliders and era camera framing.",
-                this);
-#endif
-
+            GameObject eraRoot = await ImportModelAsync(glbPath, $"Era_{eraId}", transform, true, cancellationToken);
             CurrentEraId = eraId;
             CurrentEraRoot = eraRoot;
 
@@ -485,33 +471,51 @@ namespace ThirdBeisHaMikdash.EnginePack
             Transform parent = null,
             CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrEmpty(kliId)) return null;
-
-            string glbPath = ResolveKliGlbPath(kliId);
-            var kliHost = new GameObject($"Kli_{kliId}");
-            kliHost.transform.SetParent(parent != null ? parent : transform, false);
-
-#if GLTFAST
-            var gltf = new GltfImport();
-            string uri = ToFileUri(glbPath);
-            bool loaded = await gltf.Load(uri, cancellationToken: cancellationToken);
-            if (!loaded || !await gltf.InstantiateMainSceneAsync(kliHost.transform, cancellationToken))
-            {
-                gltf.Dispose();
-                Destroy(kliHost);
-                Debug.LogError($"[TemplePackLoader] glTFast failed to load Kli '{kliId}' from '{uri}'.", this);
-                return null;
-            }
-            _ownedKliGltfs[kliHost.transform.GetInstanceID()] = gltf;
-#else
-            Debug.LogWarning(
-                $"[TemplePackLoader] glTFast is not enabled. Install 'com.unity.cloud.gltfast' and define 'GLTFAST' to load '{glbPath}'.",
-                this);
-#endif
-
+            if (string.IsNullOrEmpty(kliId)) throw new ArgumentException("Missing vessel ID.", nameof(kliId));
+            GameObject kliHost = await ImportModelAsync(ResolveKliGlbPath(kliId), $"Kli_{kliId}",
+                parent != null ? parent : transform, false, cancellationToken);
             GetOrIndexKeilimParts(kliHost.transform);
             return kliHost;
         }
+
+#if GLTFAST
+        private async Task<GameObject> ImportModelAsync(string path, string modelName, Transform parent,
+            bool isEra, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var gltf = new GltfImport();
+            GameObject root = null;
+            try
+            {
+                if (!await gltf.Load(ToFileUri(path), cancellationToken: cancellationToken))
+                    throw new InvalidDataException($"glTFast failed to load '{path}'.");
+                cancellationToken.ThrowIfCancellationRequested();
+
+                root = new GameObject(modelName);
+                root.transform.SetParent(parent, false);
+                if (!await gltf.InstantiateMainSceneAsync(root.transform, cancellationToken))
+                    throw new InvalidDataException($"glTFast failed to instantiate '{modelName}'.");
+                cancellationToken.ThrowIfCancellationRequested();
+                if (root.GetComponentInChildren<Renderer>(true) == null)
+                    throw new InvalidDataException($"glTFast imported '{modelName}' without any renderers.");
+
+                if (isEra) _activeEraGltf = gltf;
+                else _ownedKliGltfs[root.transform.GetInstanceID()] = gltf;
+                return root;
+            }
+            catch
+            {
+                if (root != null) Destroy(root);
+                gltf.Dispose();
+                throw;
+            }
+        }
+#else
+        private static Task<GameObject> ImportModelAsync(string path, string modelName, Transform parent,
+            bool isEra, CancellationToken cancellationToken) =>
+            Task.FromException<GameObject>(new InvalidOperationException(
+                $"Cannot import '{modelName}'. Install com.unity.cloud.gltfast 6.0.0 or newer and check the GLTFAST define."));
+#endif
 
         /// <summary>
         /// Toggles translucent X-Ray rendering on outer housing shells (`xrayShell == true`)
@@ -658,6 +662,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             // glTFast 6.x Shader Graph / glTF PBR shaders use `emissiveFactor`
             if (mat.HasProperty("emissiveFactor"))
             {
+                mat.EnableKeyword("_EMISSIVE");
                 mat.SetColor("emissiveFactor", glow);
             }
             // URP Lit / Built-in Standard shaders use `_EmissionColor`
@@ -807,13 +812,13 @@ namespace ThirdBeisHaMikdash.EnginePack
                         string rel = !string.IsNullOrEmpty(entry.glb) ? entry.glb : entry.path;
                         if (!string.IsNullOrEmpty(rel))
                         {
-                            return ResolvePackPath(rel);
+                            return ResolvePackPath(rel, "models/keilim/");
                         }
                     }
                 }
             }
 
-            return ResolvePackPath($"models/keilim/{kliId}.glb");
+            return ResolvePackPath($"models/keilim/{kliId}.glb", "models/keilim/");
         }
 
         private Dictionary<string, KliPartBinding> GetOrIndexKeilimParts(Transform kliRoot)
@@ -851,14 +856,45 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
         }
 
-        private string ResolvePackPath(string relativePath)
+        internal static void RequirePackPath(string relativePath, string prefix)
         {
-            return Path.Combine(PackRootPath, relativePath);
+            if (string.IsNullOrEmpty(relativePath) || Path.IsPathRooted(relativePath)
+                || !relativePath.StartsWith(prefix, StringComparison.Ordinal)
+                || !Regex.IsMatch(relativePath, @"\A(?:manifest\.json|LICENSE|data/[A-Za-z0-9_-]+\.json|models/(?:eras|keilim)/[A-Za-z0-9_-]+\.glb)\z"))
+                throw new InvalidDataException("Invalid Engine Pack path.");
+        }
+
+        internal static string LocalPackFile(string root, string relativePath, string prefix)
+        {
+            RequirePackPath(relativePath, prefix);
+            string basePath = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            string file = Path.GetFullPath(Path.Combine(basePath, relativePath));
+            if (!file.StartsWith(basePath, StringComparison.Ordinal))
+                throw new InvalidDataException("Engine Pack path escapes its root.");
+
+            string current = basePath;
+            foreach (string component in relativePath.Split('/'))
+            {
+                current = Path.Combine(current, component);
+                if ((File.Exists(current) || Directory.Exists(current))
+                    && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Links are not allowed in Engine Packs.");
+            }
+            return file;
+        }
+
+        private string ResolvePackPath(string relativePath, string prefix = "manifest.json")
+        {
+            string root = PackRootPath;
+            if (!IsAndroidAsset(root)) return LocalPackFile(root, relativePath, prefix);
+            RequirePackPath(relativePath, prefix);
+            return root + "/" + relativePath;
         }
 
         private string ResolveDataPath(string manifestOverride, string defaultRelativePath)
         {
-            return ResolvePackPath(!string.IsNullOrEmpty(manifestOverride) ? manifestOverride : defaultRelativePath);
+            return ResolvePackPath(!string.IsNullOrEmpty(manifestOverride) ? manifestOverride : defaultRelativePath, "data/");
         }
 
         private string ResolveEraGlbPath(string eraId)
@@ -873,26 +909,28 @@ namespace ThirdBeisHaMikdash.EnginePack
                         string rel = !string.IsNullOrEmpty(entry.glb) ? entry.glb : entry.path;
                         if (!string.IsNullOrEmpty(rel))
                         {
-                            return ResolvePackPath(rel);
+                            return ResolvePackPath(rel, "models/eras/");
                         }
                     }
                 }
             }
 
-            return ResolvePackPath($"models/eras/{eraId}.glb");
+            return ResolvePackPath($"models/eras/{eraId}.glb", "models/eras/");
         }
 
         private static string ToFileUri(string path)
         {
-            if (path.Contains("://")) return path;
+            if (IsAndroidAsset(path)) return path;
             return new Uri(Path.GetFullPath(path)).AbsoluteUri;
         }
 
         private static async Task<string> ReadTextFileAsync(string path, CancellationToken cancellationToken)
         {
-            if (path.Contains("://"))
+            if (IsAndroidAsset(path))
             {
                 using var request = UnityWebRequest.Get(path);
+                request.redirectLimit = 0;
+                request.timeout = 30;
                 UnityWebRequestAsyncOperation op = request.SendWebRequest();
                 while (!op.isDone)
                 {

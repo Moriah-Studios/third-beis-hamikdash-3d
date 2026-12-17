@@ -157,6 +157,41 @@ jobs:
 
           cp LICENSE ci-unity-project/Assets/LICENSE.txt
 
+      - name: Generate legacy and adaptive Unity app icons
+        run: |
+          set -euo pipefail
+          mkdir -p ci-unity-project/Assets/Icons
+          cp public/icons/icon-512.png ci-unity-project/Assets/Icons/icon-legacy.png
+          npm install --prefix "$RUNNER_TEMP/unity-icons" --ignore-scripts --no-audit --no-fund @resvg/resvg-js@2.6.2
+          NODE_PATH="$RUNNER_TEMP/unity-icons/node_modules" node --input-type=commonjs <<'EOF'
+          const fs = require('node:fs');
+          const { Resvg } = require('@resvg/resvg-js');
+          const svg = fs.readFileSync('public/icons/icon.svg', 'utf8');
+          // Keep the gradients and temple group only. Exclude the background, glow and frame.
+          const defs = svg.match(/<defs>[\s\S]*?<\/defs>/)[0];
+          const temple = svg.match(/<g id="beis-hamikdash">[\s\S]*<\/g>/)[0];
+          const render = body => new Resvg(
+            `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">${body}</svg>`
+          ).render();
+          const bg = render('<rect width="512" height="512" fill="#0b0a0d"/>');
+          // Android guarantees a 66 dp circle within the 108 dp layer. Set the 400-unit
+          // terrace to 78% of that diameter and lift it slightly to protect both corners.
+          const safeRadius = 256 * 66 / 108;
+          const scale = 0.78 * 2 * safeRadius / 400;
+          const fg = render(`${defs}<g transform="translate(256 248) scale(${scale}) translate(-256 -256)">${temple}</g>`);
+          const pixels = fg.pixels;
+          let visible = 0;
+          for (let i = 0; i < 512 * 512; ++i) {
+            if (!pixels[4 * i + 3]) continue;
+            ++visible;
+            if (Math.hypot(i % 512 - 255.5, Math.floor(i / 512) - 255.5) > safeRadius)
+              throw new Error('Adaptive icon extends beyond the safe circle');
+          }
+          if (visible < 10000) throw new Error('Adaptive foreground is incomplete');
+          fs.writeFileSync('ci-unity-project/Assets/Icons/icon-adaptive-bg.png', bg.asPng());
+          fs.writeFileSync('ci-unity-project/Assets/Icons/icon-adaptive-fg.png', fg.asPng());
+          EOF
+
       - name: Download & verify offline Engine Pack into StreamingAssets (when bundle_pack=true)
         if: steps.cfg.outputs.bundle_pack == 'true'
         env:
@@ -201,6 +236,7 @@ jobs:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_ANDROID_VERSION_CODE: ${{ github.run_number }}
         with:
           unityVersion: ${{ steps.cfg.outputs.unity_version }}
           containerRegistryImageVersion: '4'
@@ -211,6 +247,25 @@ jobs:
           versioning: None
           runAsHostUser: ${{ runner.os == 'Linux' }}
           androidExportType: androidPackage
+          androidVersionCode: ${{ github.run_number }}
+
+      - name: Verify glTFast in Android IL2CPP metadata
+        if: steps.cfg.outputs.target == 'Android'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          apks = list(Path('build/Android').rglob('*.apk'))
+          if not apks:
+              raise SystemExit('::error::No Android APK found')
+          for apk in apks:
+              with ZipFile(apk) as archive:
+                  metadata = archive.read('assets/bin/Data/Managed/Metadata/global-metadata.dat')
+              if b'glTFast is not enabled' in metadata or b'GltfImport' not in metadata:
+                  raise SystemExit(f'::error::Missing or disabled glTFast importer in {apk}')
+              print(f'Checked glTFast metadata in {apk}')
+          PY
 
       - name: Package build output (.zip + .sha256)
         env:
@@ -225,7 +280,7 @@ jobs:
           cp LICENSE "$STAGE_DIR/LICENSE"
           (
             cd "$STAGE_DIR"
-            zip -r "${GITHUB_WORKSPACE}/out/unity-release/${ARTIFACT_NAME}.zip" .
+            zip -r "${GITHUB_WORKSPACE}/out/unity-release/${ARTIFACT_NAME}.zip" . -x '*_BurstDebugInformation_DoNotShip/*'
           )
           rm -rf "$STAGE_DIR"
           (
