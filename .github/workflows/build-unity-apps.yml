@@ -26,9 +26,9 @@ on:
         default: false
         type: boolean
       unity_version:
-        description: 'Approved patched Unity 6.0 LTS Editor version'
+        description: 'Approved patched Unity 6.3 LTS (Standard LTS, free Personal license) Editor version'
         required: false
-        default: '6000.0.86f1'
+        default: '6000.3.31f1'
         type: string
 
 permissions:
@@ -95,9 +95,11 @@ jobs:
             throw new Error(`Invalid release_tag: ${JSON.stringify(tag)}`);
           }
 
-          // CVE-2025-59489 is fixed in 6000.0.58f2 and later 6.0 LTS releases.
+          // Unity 6.0 (6000.0.x) is Extended LTS and needs a paid Industry/Enterprise license.
+          // Unity 6.3 LTS (6000.3.x) is Standard LTS, works with free Personal, and includes
+          // the CVE-2025-59489 fix (6000.3.0f1+).
           // Approve a release only after verifying its GameCI image tags.
-          const approvedUnityVersion = '6000.0.86f1';
+          const approvedUnityVersion = '6000.3.31f1';
           const unityVersion = (process.env.INPUT_UNITY || approvedUnityVersion).trim();
           if (unityVersion !== approvedUnityVersion) {
             throw new Error(`Unapproved unity_version: ${JSON.stringify(unityVersion)}. Use ${approvedUnityVersion}.`);
@@ -137,7 +139,7 @@ jobs:
               "org.farbreng.mikdash": "file:../../engines/unity",
               "com.unity.cloud.gltfast": "6.10.1",
               "com.unity.meshopt.decompress": "0.2.0-exp.1",
-              "com.unity.render-pipelines.universal": "17.0.3",
+              "com.unity.render-pipelines.universal": "17.3.0",
               "com.unity.ugui": "2.0.0",
               "com.unity.modules.animation": "1.0.0",
               "com.unity.modules.audio": "1.0.0",
@@ -201,6 +203,7 @@ jobs:
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
         with:
           unityVersion: ${{ steps.cfg.outputs.unity_version }}
+          containerRegistryImageVersion: '4'
           projectPath: ci-unity-project
           targetPlatform: ${{ steps.cfg.outputs.target }}
           buildName: ThirdBeisHaMikdash
