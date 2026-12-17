@@ -113,6 +113,7 @@ export interface PlaythroughController {
   start(id: PlaythroughId, eraOverride?: TempleEraId): void;
   close(): void;
   setLanguage(lang: Lang): void;
+  syncSound(on: boolean): void;
   setMode(mode: PlaythroughPlayMode): void;
   setEra(era: TempleEraId): void;
   interact(target?: InteractableInfo): void;
@@ -1550,6 +1551,11 @@ export function createPlaythroughOverlay(
       lang = next;
       lastDistText = '';
       lastPillText = '';
+      if (spec) renderAll();
+    },
+    syncSound(on: boolean) {
+      if (sfxOn === on) return;
+      sfxOn = on;
       if (spec) renderAll();
     },
     setMode,

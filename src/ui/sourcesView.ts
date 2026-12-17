@@ -273,6 +273,12 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   inThirdOnly: ['Shown in Bayis Shlishi', 'מוצג בבית השלישי'],
   reportDetail: ['Report an issue or suggestion for this detail', 'דיווח על טעות או הצעה לפרט זה'],
   todayQuickHint: ['Overlay today’s Temple Mount retaining walls & landmarks over the Sanctuary', 'הצגת שכבת הר הבית כיום, הכותל והמצודה מעל המקדש'],
+  audioMixerLabel: ['Audio levels', 'עוצמות שמע'],
+  audioAmbient: ['Ambient', 'אווירה'],
+  audioMusic: ['Music & Choir', 'שירה וכלי נגינה'],
+  audioSfx: ['Steps & Foley', 'צעדים וצלילים'],
+  audioUi: ['Studio & UI', 'סטודיו וממשק'],
+  audioHrtf: ['3D Headphones', 'אוזניות תלת־ממד'],
 };
 
 const WORDS: Readonly<Record<Lang, Readonly<Record<string, string>>>> = {
