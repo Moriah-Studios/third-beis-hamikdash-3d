@@ -264,13 +264,13 @@ const choice = (label: string, description: string, citation: string): ChoiceTex
 export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   {
     key: 'lechemShape', values: ['rambam_box', 'rashi_boat'],
-    focusAmos: { pos: [-98, 13, -5], target: [-103, 11, -4], fov: 45 },
+    focusAmos: { pos: [-98, 14, -5], target: [-103, 12, -4], fov: 45 },
     en: { title: 'Shape of the showbread', optionA: choice('Open box', 'An open rectangular box, according to Rambam.', 'Menachos 94b–97a · Rambam, Hilchos Temidim 5:9'), optionB: choice('Horned boat', 'A curved boat with raised ends, according to Rashi.', 'Menachos 94b · Rashi there') },
     he: { title: 'צורת לחם הפנים', optionA: choice('תיבה פרוצה', 'כמין תיבה פתוחה כדברי הרמב״ם.', 'מנחות צד ע״ב–צז ע״א · רמב״ם הלכות תמידין ומוספין ה, ט'), optionB: choice('ספינה רוקדת', 'כמין ספינה מעוגלת שקצותיה מורמים כדברי רש״י.', 'מנחות צד ע״ב · רש״י שם') },
   },
   {
     key: 'menorahBranches', values: ['straight', 'curved'],
-    focusAmos: { pos: [-104.3, 11.4, 7.1], target: [-99, 10.8, 7.5], fov: 46 },
+    focusAmos: { pos: [-104.3, 12.4, 7.1], target: [-99, 11.8, 7.5], fov: 46 },
     en: {
       title: 'Menorah branches',
       optionA: choice('Straight', 'Three pairs rise diagonally to the height of the central lamp.', 'Rashi on Shmos 25:32 · Rambam, Commentary to Menachos 3:7'),
@@ -298,7 +298,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'incenseAltar', values: ['shmos_1x1x2', 'yechezkel_2x2x3'],
-    focusAmos: { pos: [-99.6, 12.1, -3.5], target: [-95, 10.6, 0], fov: 46 },
+    focusAmos: { pos: [-99.6, 13.1, -3.5], target: [-95, 11.6, 0], fov: 46 },
     en: {
       title: 'Incense altar',
       optionA: choice('1 × 1 × 2 amos', 'A square of acacia clad in gold, two amos high.', 'Shmos 30:1–5 · Rambam, Hilchos Beis HaBechirah 3:17'),
@@ -327,7 +327,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   {
     // The legacy value rashi_36 selects the count reported by Rabbi Dosa. Links may also name it r_dosa_36 (SHITTAH_VALUE_ALIASES).
     key: 'meilBells', values: ['rambam_72', 'rashi_36'],
-    focusAmos: { pos: [-94.6, 10.1, 2.4], target: [-93.6, 10, 0], fov: 37 },
+    focusAmos: { pos: [-94.6, 11.1, 2.4], target: [-93.6, 11, 0], fov: 37 },
     en: {
       title: 'Bells on the Me’il',
       optionA: choice('72 bells', 'Thirty-six bells hang on each side, alternating with pomegranates.', 'Rambam, Hilchos Klei HaMikdash 9:3–4 · Zevachim 88b'),
@@ -383,7 +383,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'cheruvimFacing', values: ['facing_each_other', 'facing_house'],
-    focusAmos: { pos: [-120.6, 12.1, 0.5], target: [-124, 12.05, 0], fov: 40 },
+    focusAmos: { pos: [-120.6, 13.1, 0.5], target: [-124, 13.05, 0], fov: 40 },
     en: {
       title: 'Faces of the Keruvim on the Kapores',
       optionA: choice('Facing each other', 'The Keruvim face one another (Shemos 25:20), which Bava Basra 99a teaches reflects a time when Israel fulfills Hashem’s will.', 'Shemos 25:20 · Bava Basra 99a'),
@@ -397,7 +397,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'paroches', values: ['drawn', 'offset'],
-    focusAmos: { pos: [-97.5, 14.5, 1.5], target: [-113, 16.5, 0], fov: 66 },
+    focusAmos: { pos: [-97.5, 15.5, 1.5], target: [-113, 17.5, 0], fov: 66 },
     en: {
       title: 'Entrance to the Kodesh HaKodashim',
       optionA: choice('Curtains drawn apart', 'The two-amah wall of the vision has a doorway six amos wide. Its curtains are shown drawn apart, so that the Aron can be seen.', 'Yechezkel 41:3 · Rashi there'),
@@ -411,7 +411,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'devirCeiling', values: ['amos_20', 'amos_40'],
-    focusAmos: { pos: [-115.2, 12.5, -6.5], target: [-125.5, 30, 1.5], fov: 78 },
+    focusAmos: { pos: [-115.2, 13.5, -6.5], target: [-125.5, 31, 1.5], fov: 78 },
     en: {
       title: 'Height of the Kodesh HaKodashim',
       optionA: choice('20 amos', 'Shlomo’s Devir was a cube of twenty amos. Yechezkel gives its length and width and no height.', 'Melachim I 6:20 · Yechezkel 41:4'),
@@ -483,7 +483,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'vesselOrientation', values: ['rambam_mixed', 'east_west', 'north_south'],
-    focusAmos: { pos: [-111.2, 15.6, 0], target: [-98, 9.6, 0], fov: 66 },
+    focusAmos: { pos: [-111.2, 16.6, 0], target: [-98, 10.6, 0], fov: 66 },
     en: {
       title: 'Direction of the Menorah and the Shulchan',
       optionA: choice('Rambam · Menorah N–S, Shulchan E–W', 'The lamps face the width of the House, between north and south. The length of the Shulchan follows the length of the House.', 'Rambam, Hilchos Beis HaBechirah 3:12 · Menachos 98b'),
@@ -499,7 +499,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'seferTorahPosition', values: ['inside_rmeir', 'outside_ryehudah'],
-    focusAmos: { pos: [-119.7, 11.9, 1.9], target: [-123.1, 10, 0], fov: 44 },
+    focusAmos: { pos: [-119.7, 12.9, 1.9], target: [-123.1, 11, 0], fov: 44 },
     en: {
       title: 'Place of the Sefer Torah by the Aron',
       optionA: choice('Rabbi Meir · Inside Aron (6-tefach amah)', 'The Aron is measured in amos of six handbreadths, which leaves room for the Sefer Torah inside, beside the Luchos.', 'Bava Basra 14a · Keilim 17:9–10'),
@@ -513,7 +513,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     key: 'thirdTempleCheruvim', values: ['included', 'omitted'],
-    focusAmos: { pos: [-115.4, 13.4, 0.6], target: [-126, 14.2, 0], fov: 72 },
+    focusAmos: { pos: [-115.4, 14.4, 0.6], target: [-126, 15.2, 0], fov: 72 },
     en: {
       title: 'Standing Keruvim in the Kodesh HaKodashim',
       optionA: choice('Included (Solomon Precedent)', 'Two Keruvim of olive wood cased in gold, ten amos high, stand over the Aron as Shlomo made them. Yechezkel does not mention them for the future House.', 'Melachim I 6:23–28'),

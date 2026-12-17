@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, ARON, GIZRAH, KODESH_HAKODASHIM, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, TEFACH, amah, meters, rampY } from '../data/dimensions';
+import { AMAH, ARON, GIZRAH, INNER_GATES, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, TEFACH, amah, meters, rampY } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittos';
@@ -343,7 +343,8 @@ function ritzpahOnColumns(kit: Kit): void {
  * folded back and held by a golden clasp, so that half of the doorway stays clear. It faces `out` (+1 = east).
  */
 function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
-  const [bottom, clasp, top] = [9.06, 15.2, 28.75];
+  const floor = LEVELS.sanctuary;
+  const [bottom, clasp, top] = [floor + 0.06, floor + 6.2, floor + 19.75];
   const { smoothstep, lerp } = THREE.MathUtils;
   const edge = (y: number): number => (y < clasp ? lerp(1.15, 0.55, smoothstep(y, bottom, clasp)) : lerp(0.55, 9.85, smoothstep(y, clasp, top) ** 1.25));
   const cloth = (nu: number, nv: number, face: number): THREE.BufferGeometry => {
@@ -393,8 +394,8 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
   for (let i = 0; i < 24; i++) kit.put('curtainRing', [x, top + 0.2, -9.6 + (i * 19.2) / 23], { s: [0.3, 0.34, 0.3] });
   for (const s of signs) {
     const [px, pz] = [x + out * 0.16, s * 9.62];
-    kit.add('inGold', new THREE.CylinderGeometry(0.25, 0.27, 18.6, 16).translate(px, 18.5, pz));
-    for (const [h, r] of [[9, 0.36], [15.5, 0.31], [22, 0.31], [28, 0.36]] as const) gold(new THREE.CylinderGeometry(r, r, 0.6, 16), px, h + 0.3, pz);
+    kit.add('inGold', new THREE.CylinderGeometry(0.25, 0.27, 18.6, 16).translate(px, floor + 9.5, pz));
+    for (const [h, r] of [[floor, 0.36], [floor + 6.5, 0.31], [floor + 13, 0.31], [floor + 19, 0.36]] as const) gold(new THREE.CylinderGeometry(r, r, 0.6, 16), px, h + 0.3, pz);
   }
 }
 
@@ -402,25 +403,28 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
 // The Devir under the ceiling of the Heichal. Middos 4:6.
 // ---------------------------------------------------------------------------
 
-const DEVIR = { x: KODESH_HAKODASHIM.interior.x, half: KODESH_HAKODASHIM.interior.z[1], lowCeiling: KODESH_HAKODASHIM.interior.y[1], cornice: 26.55, top: 49.55 } as const;
+const DEVIR = {
+  x: KODESH_HAKODASHIM.interior.x, half: KODESH_HAKODASHIM.interior.z[1], floor: KODESH_HAKODASHIM.interior.y[0],
+  lowCeiling: KODESH_HAKODASHIM.interior.y[1], cornice: KODESH_HAKODASHIM.interior.y[0] + 17.55, top: KODESH_HAKODASHIM.interior.y[0] + 40.55,
+} as const;
 
 /** The walls above twenty amos, with the registers and the ceiling of the Heichal. */
 function upperDevir(kit: Kit): void {
-  const { x: [x0, x1], half, lowCeiling, top } = DEVIR;
+  const { x: [x0, x1], half, floor, lowCeiling, top } = DEVIR;
   const room = [x0, x1, -half, half] as const;
   const walls = [['x', -half, 1, [x0 - 0.3, x1]], ['x', half, -1, [x0 - 0.3, x1]], ['z', x0, 1, [-half, half]], ['z', x1, -1, [-half, half]]] as const;
   const inward = (profile: readonly (readonly [number, number])[]) => profile.map(([d, h]): [number, number] => [-d, h]);
   for (const [axis, face, out, span] of walls) {
     const through: [number, number] = [face, face - out * 0.3];
-    kit.slab('inRelief', axis, [...span], [lowCeiling, top], through, { from: axis === 'x' ? [x1, 9, 0] : [0, 9, 0] });
+    kit.slab('inRelief', axis, [...span], [lowCeiling, top], through, { from: axis === 'x' ? [x1, floor, 0] : [0, floor, 0] });
     const middle = axis === 'x' ? (x0 + x1) / 2 : 0;
     // The piers of the lower walls go on up to the new cornice.
-    for (const a of [-9.2, -3.27, 3.27, 9.2]) kit.pilaster('inGold', axis, middle + a, 1, [29.4, 46.2], face, out, 0.26);
+    for (const a of [-9.2, -3.27, 3.27, 9.2]) kit.pilaster('inGold', axis, middle + a, 1, [floor + 20.4, floor + 37.2], face, out, 0.26);
   }
   const band = [[-0.05, 0], [0.24, 0.1], [0.36, 0.5], [0.36, 1.5], [0.2, 1.8], [-0.05, 1.9]] as const;
-  kit.ring('inGold', room, 27.2, inward(band));
-  kit.ring('inGold', room, 46.2, inward([[-0.05, 0], [0.22, 0], [0.3, 0.45], [0.62, 0.8], [0.7, 1.25], [1.02, 1.5], [1.1, 2.1], [-0.05, 2.1]]));
-  kit.coffers('inGold', 'inGold', room, 48.2, top, 8, 8, 0.7);
+  kit.ring('inGold', room, floor + 18.2, inward(band));
+  kit.ring('inGold', room, floor + 37.2, inward([[-0.05, 0], [0.22, 0], [0.3, 0.45], [0.62, 0.8], [0.7, 1.25], [1.02, 1.5], [1.1, 2.1], [-0.05, 2.1]]));
+  kit.coffers('inGold', 'inGold', room, floor + 39.2, top, 8, 8, 0.7);
 }
 
 /**
@@ -839,6 +843,28 @@ interface Move { readonly to: Vec3; readonly turn?: number }
 // Mishnah Middos 2:5-6 · Rambam Beis HaBechirah 5:7-9 · Likkutei Sichos Vol. 18.
 // ---------------------------------------------------------------------------
 
+/** The parts of the triangles in `points` (x, y, z flat) that lie at |z| ≥ c, with their winding kept. */
+function beyondZ(points: readonly number[], c: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 8 < points.length; i += 9) {
+    const triangle = [0, 1, 2].map((k): Vec3 => [points[i + 3 * k]!, points[i + 3 * k + 1]!, points[i + 3 * k + 2]!]);
+    for (const side of signs) {
+      const inside = (p: Vec3) => side * p[2] >= c - 1e-9;
+      const kept: Vec3[] = [];
+      triangle.forEach((a, k) => {
+        const b = triangle[(k + 1) % 3]!;
+        if (inside(a)) kept.push(a);
+        if (inside(a) !== inside(b)) {
+          const t = (side * c - a[2]) / (b[2] - a[2]);
+          kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, side * c]);
+        }
+      });
+      for (let k = 1; k + 1 < kept.length; k++) out.push(...kept[0]!, ...kept[k]!, ...kept[k + 1]!);
+    }
+  }
+  return out;
+}
+
 /** Enclosed eastern court with 4 open-sky corner chambers, elevated gallery & 15 semicircular steps. */
 function ezrasNashimThird(kit: Kit): void {
   const [x0, x1] = [100, 186];
@@ -865,6 +891,11 @@ function ezrasNashimThird(kit: Kit): void {
       parts.push(...a, ...c, ...d);
     }
   };
+  // The eight steps of the inner east gate (Yechezkel 40:31) stay as they are. The semicircle is cut back from them,
+  // so its steps and landing flank the gate stair on both sides and never cover it.
+  const gateSteps = INNER_GATES.find((g) => g.side === 'east')!.steps;
+  const notch = Math.max(...gateSteps.map((b) => b.z[1])) + 0.25;
+  const ring = (i: number) => ({ r: 11.2 + i * 0.62, y: 4.02 - i * (4.02 - 0.30) / 15 });
   let inner = 0, previous = 4.02;
   for (let i = 0; i <= 15; i++) {
     const r = 11.2 + i * 0.62;
@@ -883,8 +914,8 @@ function ezrasNashimThird(kit: Kit): void {
     } else band(marble, inner, y, r, y);
     // Close the two ends against the western wall, also visible from the gate.
     for (const z of signs) {
-      const a: Vec3 = [x0, 0.02, z * inner], b: Vec3 = [x0, 0.02, z * r];
-      const c: Vec3 = [x0, top, z * r], d: Vec3 = [x0, top, z * inner];
+      const a: Vec3 = [x0, 0.02, z * Math.max(inner, notch)], b: Vec3 = [x0, 0.02, z * r];
+      const c: Vec3 = [x0, top, z * r], d: Vec3 = [x0, top, z * Math.max(inner, notch)];
       kit.quad('shish', [a, b, c, d], [x0 - 1, 0, 0]);
       if (z > 0) caster.push(...a, ...b, ...c, ...a, ...c, ...d);
       else caster.push(...a, ...c, ...b, ...a, ...d, ...c);
@@ -894,8 +925,16 @@ function ezrasNashimThird(kit: Kit): void {
     if (i === 15) band(marble, r, lip, r, 0.02);
   }
   for (let i = 0; i < segments; i += 2) caster.push(...at(0, 0.02, i), ...at(inner, 0.02, i), ...at(inner, 0.02, i + 2));
-  kit.castOutline(caster);
-  for (const [mat, points] of [['shish', marble], ['gold', gold]] as const) {
+  kit.castOutline(beyondZ(caster, notch));
+  // The cut faces beside the gate stair: the profile of the landing and of the fifteen steps at |z| = notch.
+  const across = (r: number) => x0 + Math.sqrt(r * r - notch * notch);
+  const profile: [number, number][] = [[x0, 0.02], [x0, ring(0).y]];
+  for (let i = 0; i <= 15; i++) {
+    profile.push([across(ring(i).r), ring(i).y]);
+    profile.push([across(ring(i).r), i < 15 ? ring(i + 1).y : 0.02]);
+  }
+  for (const z of signs) kit.plate('shish', 'x', profile, z < 0 ? [-notch - 0.12, -notch] : [notch, notch + 0.12]);
+  for (const [mat, points] of [['shish', beyondZ(marble, notch)], ['gold', beyondZ(gold, notch)]] as const) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     g.computeVertexNormals();
@@ -1097,7 +1136,7 @@ export function buildShittahVisuals(
     eastward[`ramp-${i}`] = { to: [along, rampY(along), i % 2 ? -3 : 3], turn: Math.PI / 2 };
   }
   // He stands back by as much as the wider altar comes forward, so his fire-pan stays clear of it.
-  const back: Record<string, Move> = { gadol: { to: [-92.4, 9, 0] } };
+  const back: Record<string, Move> = { gadol: { to: [-92.4, LEVELS.sanctuary, 0] } };
 
   const homes = new Map<string, { figure: THREE.Object3D; position: THREE.Vector3; turn: number }>();
   for (const name of [eastward, back].flatMap(Object.keys)) {

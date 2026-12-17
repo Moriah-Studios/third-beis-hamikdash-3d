@@ -668,7 +668,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       { spawnAmos: [-15, 23], stationAmos: [-22, 18], autoWalkVia: [[-22, 18]], interactRadius: 12, storyCamera: camAt(-14, 24, -25, 15, 4) },
       { spawnAmos: [-22, 18], stationAmos: [24, 30], autoWalkVia: [[14, 30], [24, 30]], interactRadius: 10, storyCamera: camAt(34, 32, 0, 0, 4) },
       { spawnAmos: [24, 30], stationAmos: [-26, 2], autoWalkVia: [[10, 22], [-26, 2]], interactRadius: 10, storyCamera: camAt(-20, 6, -50, 0, 4) },
-      { spawnAmos: [-26, 2], stationAmos: [-84, 0], autoWalkVia: [[-44, 0], [-66, 0], [-84, 0]], interactRadius: 8, storyCamera: camAt(-76, 2, -94, 0, 12) },
+      { spawnAmos: [-26, 2], stationAmos: [-84, 0], autoWalkVia: [[-44, 0], [-66, 0], [-84, 0]], interactRadius: 8, storyCamera: camAt(-76, 2, -94, 0, 13) },
       { spawnAmos: [-84, 0], stationAmos: [-42, 0], autoWalkVia: [[-64, 0], [-42, 0]], interactRadius: 10, storyCamera: camAt(-42, 0, 20, 0, 10) },
     ];
     return steps[stepIdx] ?? steps[0]!;
@@ -804,7 +804,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     const steps: StepWorldLayout[] = [
       { spawnAmos: [22, -26], stationAmos: [20, -18], autoWalkVia: [[20, -18]], interactRadius: 12, storyCamera: camAt(26, -28, 20, -18, 4) },
       { spawnAmos: [20, -18], stationAmos: [-26, 6], autoWalkVia: [[-10, -18], [-26, 6]], interactRadius: 10, storyCamera: camAt(-18, 6, -50, 0, 4) },
-      { spawnAmos: [-26, 6], stationAmos: [-116, 0], autoWalkVia: [[-44, 0], [-68, 0], [-102, 0], [-109, 0], [-116, 0]], interactRadius: 7, storyCamera: camAt(-113, 0, -124, 0, 12) },
+      { spawnAmos: [-26, 6], stationAmos: [-116, 0], autoWalkVia: [[-44, 0], [-68, 0], [-102, 0], [-109, 0], [-116, 0]], interactRadius: 7, storyCamera: camAt(-113, 0, -124, 0, 13) },
       { spawnAmos: [-116, 0], stationAmos: [-28, 4], autoWalkVia: [[-109, 0], [-68, 0], [-44, 0], [-28, 4]], interactRadius: 10, storyCamera: camAt(-22, 6, -50, 0, 4) },
     ];
     return steps[stepIdx] ?? steps[0]!;

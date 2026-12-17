@@ -144,7 +144,7 @@ async function checkVisibilityAndWallClamping(vite) {
   };
 
   const eraChecks = [
-    { era: 'bayis_shlishi', x: -100, floor: 9, z: 7.5, zPadM: 1.2, cam: [-98, 16, 24], look: [-98, 12, 0] },
+    { era: 'bayis_shlishi', x: -100, floor: 10, z: 7.5, zPadM: 1.2, cam: [-98, 17, 24], look: [-98, 13, 0] },
     { era: 'bayis_sheni', x: -100, floor: 22.08, z: 7.5, zPadM: 1.2, cam: [-98, 28, 24], look: [-98, 25, 0] },
     { era: 'bayis_sheni_ezra', x: -100, floor: 22.08, z: 7.5, zPadM: 1.2, cam: [-98, 28, 24], look: [-98, 25, 0] },
     { era: 'bayis_rishon', x: -100, floor: 0.08, z: 0, zPadM: 0, cam: [-98, 8, 24], look: [-98, 4, 0] },
@@ -172,7 +172,7 @@ async function checkVisibilityAndWallClamping(vite) {
 
     if (spec.era === 'bayis_shlishi') {
       cam.position.set(-98 * AMAH, 43 * AMAH, 24 * AMAH);
-      cam.lookAt(-98 * AMAH, 12 * AMAH, 0);
+      cam.lookAt(-98 * AMAH, 13 * AMAH, 0);
       cam.updateMatrixWorld();
       vis.setCutaway(true);
       vis.update(cam, sun, 0.1, 720);
@@ -199,6 +199,32 @@ async function checkVisibilityAndWallClamping(vite) {
   assert.equal(ground.rayWallClearFraction(-113, 13, 2.1, -113, 13, 0, 0.75), 1, 'Origin-containing Paroches solid must be skipped');
   assert.equal(ground.hitsTallWall(-95, 13, 10.5, 0.75), true, 'South Heichal wall must be flagged by hitsTallWall');
   assert.equal(ground.hitsTallWall(-95, 10.5, 0, 0.75), false, 'Mizbeach HaZahav must not be flagged as tall wall');
+
+  assert.ok(ground.holds([-48.95, 10, -6]), 'Blessing station rests on the top landing');
+  assert.equal(ground.step([-39, 4, 0], -12, 0)[1], 10, 'Shlishi Ulam ascent');
+  for (const era of ['bayis_sheni_ezra', 'bayis_sheni']) {
+    ground.setEra(era);
+    assert.equal(ground.step([-31, 16.04, 0], -22, 0)[1], 22.05, era + ' Ulam ascent');
+    const east = era === 'bayis_sheni' ? 176 : 180;
+    assert.ok(ground.blocked(east, 16, 0.05), era + ' Soreg must stop walkers');
+    assert.ok(!ground.blocked(east, 0, 0.05), era + ' east entrance must stay clear');
+    const arrival = ground.step([east + 2, 0.05, 0], 20 - east, 0);
+    assert.ok(Math.abs(arrival[0] - 22) < 0.01 && Math.abs(arrival[1] - 13.54) < 0.01, era + ' ascent to Nikanor ' + arrival);
+    assert.equal(ground.floor(34, 8, 10), 9.5, era + ' curved tread at radius ten');
+    for (const sign of [-1, 1]) {
+      assert.ok(!ground.blocked(-13 + sign * 8.4, -31.4, 16.04), era + ' service station');
+      if (era === 'bayis_sheni_ezra') {
+        for (const x of [-64, -39, -14]) assert.ok(ground.blocked(x, sign * 67, 16.04), 'Closed Ezra gate');
+      } else {
+        assert.ok(ground.blocked(69, sign * 60.65, 6.04), 'Gallery column');
+        assert.ok(ground.blocked(156.15, sign * 26.5, 6.04), 'East gallery column');
+        assert.ok(!ground.blocked(95.5, sign * 60.65, 6.04), 'Gallery gate');
+        assert.ok(ground.blocked(-65, sign * 35, 22.05), 'Beis HaChalifos partition');
+        assert.ok(!ground.blocked(-61.5, sign * 35, 22.05), 'Beis HaChalifos passage');
+      }
+    }
+  }
+
 }
 
 // ---------------------------------------------------------------------------
@@ -354,7 +380,7 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
     const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
     const stone = ERA_LAYOUT.bayis_sheni.levels.ulam + 0.08 + 3 / 24;
     for (const [era, y] of Object.entries({
-      mishkan: 0.04, shiloh: 0.06, bayis_rishon: 0.08, bayis_sheni_ezra: stone, bayis_sheni: stone, bayis_shlishi: 9,
+      mishkan: 0.04, shiloh: 0.06, bayis_rishon: 0.08, bayis_sheni_ezra: stone, bayis_sheni: stone, bayis_shlishi: 10,
     })) assert.equal(getEraRitePlaceAmos('pan', era).pos[1], y, era);
   });
 
@@ -370,6 +396,173 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
     }
   }
   assert.equal(failures.length, 0, `Kodesh, Devir & Keruvim Accuracy Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
+}
+
+/**
+ * Architectural Pass #2 guardrails (Middos 1–4, Yechezkel 41:8, Shemos 27:8 with Rashi 20:21, Yoma 25a).
+ * Part of these checks read the Bayis Shlishi data and the era builders, which other workers change in parallel.
+ */
+async function checkArchitecturalPass2Guardrails(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  const erasSrc = read('src/builders/templeEras.ts');
+  const archCode = stripComments(archSrc);
+  const erasCode = stripComments(erasSrc);
+  const sheniCode = stripComments(functionSource(erasSrc, 'buildSheni'));
+  const ezraSrc = functionSource(erasSrc, 'buildEzra');
+  const ezraCode = stripComments(ezraSrc);
+  const checks = [];
+  const check = (label, fn) => checks.push([label, fn]);
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+  // 1. The House floor stands 6 amos above the Azarah, reached by 12 steps of half an amah. Yechezkel 41:8; Middos 3:6.
+  check('1. Bayis Shlishi House floor is 6 amos above the Azarah (10 - 4), by 12 Ulam steps of ½ amah', async () => {
+    const { LEVELS, ULAM } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+    const HOUSE_FLOOR = LEVELS.sanctuary;
+    const AZARAH_FLOOR = LEVELS.inner;
+    assert.equal(HOUSE_FLOOR - AZARAH_FLOOR, 6, `House floor ${HOUSE_FLOOR} minus Azarah floor ${AZARAH_FLOOR} must be 6 amos (Yechezkel 41:8, Middos 3:6)`);
+    const steps = ULAM.stairs;
+    assert.equal(steps.length, 12, 'The Ulam has twelve steps');
+    steps.forEach((step, i) => {
+      const rise = step.y[1] - (i ? steps[i - 1].y[1] : step.y[0]);
+      assert.ok(near(rise, 0.5), `Ulam step ${i + 1} rises ${rise} amah; each rises ½ amah (Middos 3:6)`);
+    });
+    assert.ok(near(steps[0].y[0], AZARAH_FLOOR), 'The first Ulam step starts at the Azarah floor');
+    assert.ok(near(steps[11].y[1], HOUSE_FLOOR), 'The top Ulam step meets the House floor');
+    assert.ok(near(ULAM.interior.y[0], HOUSE_FLOOR), 'The Ulam floor is the House floor');
+    // The same 6 amos in Bayis Sheni: Ulam floor over the Ezras Kohanim floor.
+    const lv = ERA_LAYOUT.bayis_sheni.levels;
+    assert.equal(lv.ulam - lv.kohanim, 6, 'Bayis Sheni: 12 steps of ½ amah from Ezras Kohanim to the Ulam');
+  });
+
+  // 2. The Mishkan altar is hollow and filled with earth. Shemos 27:8; Rashi on Shemos 20:21.
+  check('2. Mishkan bronze altar is hollow and filled with earth, with no solid bronze cap (Shemos 27:8; Rashi 20:21)', () => {
+    const body = stripComments(functionSource(erasSrc, 'bronzeAltar'));
+    assert.ok(/k\.slab\(\s*m\.(?:earth|soil|adamah)\s*,\s*ax\s*-/.test(body), 'bronzeAltar must fill the hollow frame of the Mishkan altar with earth (m.earth slab inside the altar)');
+    assert.ok(!/else\s+k\.slab\(\s*m\.bronze\s*,\s*ax\s*-\s*2\.6\s*,\s*ax\s*\+\s*2\.6\s*,\s*2\.9/.test(body), 'bronzeAltar must not cap the Mishkan altar with a solid bronze plate');
+    assert.ok(/stone/.test(body) && /m\.drystone|m\.granite/.test(body), 'Shiloh keeps its stone fill (Zevachim 61b)');
+  });
+
+  // 3. Beis HaMitbachayim: the marble tables stand between the Nanasin. Middos 3:5.
+  check('3. Bayis Shlishi marble tables stand between the Nanasin posts, not in a detached row (Middos 3:5)', async () => {
+    const { BEIS_HAMITBACHAYIM: B } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    assert.equal(B.tables.length, 8, 'Eight marble tables');
+    assert.equal(B.nanasim.length, 8, 'Eight Nanasim');
+    assert.equal(B.rings.length, 24, 'Twenty-four rings');
+    const posts = B.nanasim.map((n) => n.position);
+    const postZ = posts.reduce((n, p) => n + p[2], 0) / posts.length;
+    const postX = posts.map((p) => p[0]);
+    const [minX, maxX] = [Math.min(...postX), Math.max(...postX)];
+    let between = 0;
+    for (const t of B.tables) {
+      const [x, , z] = t.position;
+      assert.ok(Math.abs(z - postZ) <= 2, `Table at z=${z} lies outside the zone of the posts (z≈${postZ}); the tables belong between the posts`);
+      assert.ok(x >= minX - 2.5 && x <= maxX + 2.5, `Table at x=${x} lies outside the row of posts (${minX}..${maxX})`);
+      const sorted = [...postX].sort((a, b) => a - b);
+      if (sorted.some((px, i) => i < sorted.length - 1 && x > px + 0.3 && x < sorted[i + 1] - 0.3)) between++;
+    }
+    assert.ok(between >= 6, `Only ${between} of 8 tables stand between two posts; Middos 3:5 puts the tables between the pillars`);
+  });
+
+  // 4. The roof parapet is 3 amos high. Middos 4:6.
+  check('4. Bayis Shlishi roof parapet (Ma\'akeh) is 3 amos high (Middos 4:6)', async () => {
+    const dims = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    const roof = dims.ROOF ?? dims.HOUSE_ROOF ?? dims.ROOF_PARAPET;
+    const exported = typeof roof === 'number' ? roof : roof?.parapet ?? roof?.maakeh;
+    if (typeof exported === 'number') {
+      assert.equal(exported, 3, `Roof parapet is ${exported} amos; Middos 4:6 gives 3`);
+      return;
+    }
+    const body = stripComments(functionSource(archSrc, 'topOfHouse'));
+    assert.ok(/(?:parapet|ma['’]?akeh|maakeh)\w*\s*[=:]\s*3\b/i.test(body) || /\b(?:PARAPET|MAAKEH)\w*\b[^;\n]*\b3\b/.test(body),
+      'topOfHouse must build a 3-amah parapet (name it parapet/maakeh = 3, or export ROOF.parapet = 3 from dimensions.ts), Middos 4:6');
+  });
+
+  // 5. The Heichal of Bayis Sheni has a pishpash in the north and one in the south. Middos 4:2.
+  check('5. Bayis Sheni Heichal has both a north and a south pishpesh wicket (Middos 4:2)', () => {
+    const mirrored = /k\.wall\([^,]+,\s*'z',\s*-45,\s*45,\s*-73,\s*-67,\s*[^,\[]+,\s*[^,\[]+,\s*\[\s*\{\s*a:\s*-(\d+(?:\.\d+)?)\s*,\s*b:\s*-(\d+(?:\.\d+)?)[^}]*\}\s*,\s*\{\s*a:\s*\2\s*,\s*b:\s*\1\b/;
+    const named = /\bsouth(?:ern)?(?:Door|Wicket|Pishpesh|Pishpash)\b/i;
+    assert.ok(mirrored.test(sheniCode) || named.test(sheniCode), 'buildSheni must cut a wicket on the south of the Heichal as well as on the north (mirrored holes in the Ulam–Heichal wall, or a named south wicket)');
+  });
+
+  // 6. Ezra: whole Soreg, semicircular steps, three side gates. Middos 1:4, 2:3, 2:5.
+  check('6. Ezra Soreg has no Greek breaches; Ezra has 15 semicircular steps and 3 gates on each side (Middos 1:4, 2:3, 2:5)', () => {
+    assert.ok(/soreg\([^;]*breaches:\s*'none'/.test(ezraCode), 'Ezra\'s Soreg must have breaches: none; the Greeks breached it later');
+    assert.ok(/soreg\([^;]*breaches:\s*'repaired'/.test(sheniCode), 'Herod\'s Soreg shows the thirteen repaired breaches (Middos 2:3)');
+    assert.ok(/fifteenSteps\(/.test(ezraCode), 'Ezra must build the 15 semicircular steps with fifteenSteps(...) (Middos 2:5)');
+    const steps = stripComments(functionSource(erasSrc, 'fifteenSteps'));
+    assert.ok(/i\s*<=\s*15/.test(steps) && /Math\.PI/.test(steps) && /CylinderGeometry/.test(steps), 'fifteenSteps builds fifteen half-round steps');
+    const gates = /Middos 1:4[^\n]*\n\s*for \(const \w+ of signs\) for \(const \w+ of \[([^\]]*)\]\)/.exec(ezraSrc);
+    assert.ok(gates, 'Ezra side gates (Middos 1:4) not found');
+    assert.equal(gates[1].split(',').filter((v) => v.trim()).length, 3, 'Ezra has three gates on each of the north and south sides (Middos 1:4)');
+  });
+
+  // 7. The Ulam of the Second and Third Temple has the cedar ties (Middos 3:8) and Beis HaChalifos (Middos 4:7).
+  check('7. Ulam cedar beams (Klonsaos, Middos 3:8) and Beis HaChalifos (Middos 4:7) in templeArchitecture.ts and templeEras.ts', () => {
+    for (const [file, code] of [['templeArchitecture.ts', archCode], ['templeEras.ts', erasCode]]) {
+      assert.ok(/klonsa|klonsos|klonsas/i.test(code), `${file} must build the cedar beams between the Heichal and the Ulam walls (Klonsaos, Middos 3:8)`);
+      assert.ok(/chalifos|chalifot|chalifus/i.test(code), `${file} must build Beis HaChalifos in the Ulam wings (Middos 4:7)`);
+    }
+  });
+
+  // 8. The bilingual source notes carry each Pass #2 correction in English and Hebrew.
+  check('8. Source notes: Hebrew and English entries state each Pass #2 fact', async () => {
+    const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+    const heMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+    const entry = (id) => {
+      const e = sourcesMod.SOURCE_MAP[id];
+      assert.ok(e, `Source entry ${id} missing`);
+      const he = e.hebrew ?? heMod.SOURCE_ENTRIES_HE[id];
+      assert.ok(he, `Hebrew for ${id} missing`);
+      assert.equal(he.citations.length, e.citations.length, `${id}: Hebrew and English citation counts differ`);
+      return { e, he, en: [e.summary, e.dimension, e.reconciliation, ...e.citations.map((c) => c.note), ...(e.subDetails ?? []).flatMap((d) => d.citations.map((c) => c.note))].join(' | '), hebrew: [he.summary, he.dimension, he.reconciliation, ...he.citations.map((c) => c.note), ...(he.subDetails ?? []).flatMap((d) => d.citations.map((c) => c.note))].join(' | ') };
+    };
+    const cited = (e, work, ref) => assert.ok([...e.citations, ...(e.subDetails ?? []).flatMap((d) => d.citations)].some((c) => c.work === work && c.ref.includes(ref)), `${e.id} must cite ${work} ${ref}`);
+    const say = (x, re, what) => { assert.ok(re.test(x.en), `${x.e.id} (English) must say: ${what}`); };
+    const sayHe = (x, re, what) => { assert.ok(re.test(x.hebrew), `${x.e.id} (Hebrew) must say: ${what}`); };
+    const steps = entry('ulam_steps');
+    cited(steps.e, 'Yechezkel', '41:8'); cited(steps.e, 'Mishnah Middos', '3:6');
+    say(steps, /6 amos|6-amah/, 'six amos above the Azarah'); say(steps, /3, 3 and 4|three, three and four/, 'landings of 3, 3 and 4');
+    assert.ok(!/5 amos/.test(steps.e.dimension), 'ulam_steps must not say 5 amos');
+    sayHe(steps, /שש אמות/, 'six amos');
+    const mitb = entry('beis_hamitbachayim');
+    cited(mitb.e, 'Mishnah Middos', '3:5'); say(mitb, /between (?:the|those|two)[^|]*posts/i, 'tables between the posts'); sayHe(mitb, /בין העמודים|בין שני עמודים/, 'tables between the posts');
+    const altar = entry('mishkan_bronze_altar');
+    cited(altar.e, 'Rashi on Shmos', '20:21'); say(altar, /earth/i, 'filled with earth'); say(altar, /Shiloh[^|]*stones/i, 'Shiloh is filled with stones'); sayHe(altar, /עפר/, 'earth');
+    const soreg = entry('sheni_soreg_chel');
+    cited(soreg.e, 'Mishnah Middos', '2:3'); say(soreg, /Ezra[^|]*whole|whole/i, 'whole in the era of Ezra'); say(soreg, /repaired/i, 'breaches repaired'); sayHe(soreg, /שלם/, 'whole in Ezra\'s era');
+    const nashim = entry('sheni_ezras_nashim');
+    cited(nashim.e, 'Mishnah Middos', '2:5'); say(nashim, /open to the sky|unroofed/i, 'four corner chambers open to the sky'); say(nashim, /scaled[^|]*Yechezkel[^|]*inner east gate/i, 'Shlishi layout scaled to fit without overlapping the inner east gate');
+    sayHe(nashim, /ארבעים על ארבעים/, 'chambers forty by forty'); sayHe(nashim, /השער הפנימי המזרחי/, 'inner east gate');
+    const lion = entry('sheni_lion_sanctuary');
+    cited(lion.e, 'Mishnah Middos', '4:6–7'); say(lion, /Beis HaChalifos/, 'Beis HaChalifos'); sayHe(lion, /בית החליפות/, 'Beis HaChalifos');
+    const klon = entry('amaltraos_klonsaos');
+    cited(klon.e, 'Mishnah Middos', '3:8'); say(klon, /cedar/i, 'cedar ties'); say(klon, /chains/i, 'gold chains'); say(klon, /crowns/i, 'crowns');
+    const heichal = entry('heichal');
+    cited(heichal.e, 'Mishnah Middos', '4:2'); say(heichal, /north[^|]*south/i, 'a north and a south wicket'); sayHe(heichal, /פשפש/, 'wicket');
+    const gazis = entry('sheni_azarah_six_chambers');
+    cited(gazis.e, 'Bavli Yoma', '25a'); say(gazis, /half[^|]*kodesh[^|]*half[^|]*chol/i, 'half kodesh and half chol'); sayHe(gazis, /חציה בקודש וחציה בחול/, 'half kodesh and half chol');
+    const roof = entry('roof_kalai_orev');
+    cited(roof.e, 'Mishnah Middos', '4:6'); say(roof, /three amos|3 amos/, 'a parapet of three amos'); sayHe(roof, /שלוש אמות/, 'a parapet of three amos');
+    const yatzia = entry('rishon_sanctuary_yatzia');
+    cited(yatzia.e, 'Divrei HaYamim II', '3:4'); say(yatzia, /120|one hundred and twenty/, 'Ulam height 120 amos'); sayHe(yatzia, /מאה ועשרים/, 'Ulam height 120 amos');
+    const rishonAltar = entry('rishon_bronze_altar');
+    cited(rishonAltar.e, 'Mishnah Middos', '3:1'); say(rishonAltar, /twenty-eight/i, '28 × 28 base'); say(rishonAltar, /not merged/i, 'readings are not merged'); sayHe(rishonAltar, /עשרים ושמונה/, '28 × 28 base');
+  });
+
+  const failures = [];
+  console.log('\nArchitectural Pass #2 Guardrails');
+  for (const [label, fn] of checks) {
+    try {
+      await fn();
+      console.log(`  PASS  ${label}`);
+    } catch (err) {
+      console.log(`  FAIL  ${label}\n        ${String(err?.message ?? err).split('\n')[0]}`);
+      failures.push(`${label}: ${err?.message ?? err}`);
+    }
+  }
+  assert.equal(failures.length, 0, `Architectural Pass #2 Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
 }
 
 async function main() {
@@ -443,8 +636,8 @@ async function main() {
     const { ULAM } = await vite.ssrLoadModule('/src/data/dimensions.ts');
     const ulam = erasMod.TEMPLE_ERA_MAP.bayis_shlishi.highlights.find(({ id }) => id === 'shlishi-ulam');
     assert.equal(ULAM.stairs.length, 12);
-    assert.match(ulam.en.detail, /twelve steps/i);
-    assert.match(ulam.he.detail, /שתים עשרה מעלות/);
+    assert.match(ulam.en.detail, /twelve steps rise six amos/i);
+    assert.match(ulam.he.detail, /שתים עשרה מעלות עולות שש אמות/);
 
     await checkSceneBatches(vite);
     await checkVisibilityAndWallClamping(vite);
@@ -613,6 +806,7 @@ async function main() {
     }
 
     await checkKodeshDevirKeruvimGuardrails(vite);
+    await checkArchitecturalPass2Guardrails(vite);
 
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {

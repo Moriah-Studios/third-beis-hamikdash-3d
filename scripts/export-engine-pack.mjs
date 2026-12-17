@@ -453,7 +453,7 @@ async function modularData(vite, { eras, dataOnly }, { rampY }, { DEFAULT_SHITTA
         const x = 19 + i * 7;
         return { node: 'ramp-' + i, position: [x, rampY(x), i % 2 ? -3 : 3], rotationYDeltaRadians: Math.PI / 2 };
       }),
-      incense_altar_yechezkel: [{ node: 'gadol', position: [-92.4, 9, 0] }],
+      incense_altar_yechezkel: [{ node: 'gadol', position: [-92.4, 10, 0] }],
     };
     for (const [id, [when, hide]] of Object.entries(VARIANTS)) {
       rule(id, when, hide, [`models/shittos/${id}.glb`], moves[id]);

@@ -155,7 +155,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'inner_ketores', durationSec: 12,
-      cameraAmos: camera([-116.6, 13.5, 4.5], [-122.5, 10.8, 0.1], 49),
+      cameraAmos: camera([-116.6, 14.5, 4.5], [-122.5, 11.8, 0.1], 49),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'kodesh_hakodashim', holyOfHoliesIncense: true, crimsonThread: 'red' },
       en: {
         title: 'Entry 1 of 4 · Incense within the veil', subtitle: 'First entry into Kodesh HaKodashim', garmentBadge: 'Bigdei Lavan',
@@ -170,7 +170,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'short_prayer', durationSec: 10,
-      cameraAmos: camera([-101.5, 13.0, 4.2], [-108.5, 11.4, 0], 50),
+      cameraAmos: camera([-101.5, 14, 4.2], [-108.5, 12.4, 0], 50),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'paroches_sprinkle', holyOfHoliesIncense: true, crimsonThread: 'red' },
       en: {
         title: 'Tefillah Ketzarah · The Brief Prayer', subtitle: 'In the outer Heichal, east of the Paroches', garmentBadge: 'Bigdei Lavan',
@@ -185,7 +185,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'hazaos_par', durationSec: 11,
-      cameraAmos: camera([-116.8, 13.0, -4.4], [-122.8, 10.6, 0], 51),
+      cameraAmos: camera([-116.8, 14, -4.4], [-122.8, 11.6, 0], 51),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'kodesh_hakodashim', crimsonThread: 'red' },
       en: {
         title: 'Entry 2 of 4 · Bull’s Blood Sprinkling', subtitle: 'Second entry · 1 upward & 7 downward before the Kapores', garmentBadge: 'Bigdei Lavan',
@@ -200,7 +200,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'hazaos_sair', durationSec: 12,
-      cameraAmos: camera([-101, 13.2, -4.4], [-110, 11.6, 0], 52),
+      cameraAmos: camera([-101, 14.2, -4.4], [-110, 12.6, 0], 52),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'paroches_sprinkle', crimsonThread: 'red' },
       en: {
         title: 'Entry 3 of 4 · Goat’s Blood & Golden Altar', subtitle: 'Third entry · Inside the Devir, before the Paroches & on the Golden Altar', garmentBadge: 'Bigdei Lavan',
@@ -245,7 +245,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'retrieve_vessels', durationSec: 9,
-      cameraAmos: camera([-117.4, 12.8, -4.1], [-122.6, 10.6, 0], 51),
+      cameraAmos: camera([-117.4, 13.8, -4.1], [-122.6, 11.6, 0], 51),
       sceneState: { ...white, lighting: 'tamid_afternoon', kohenGadolSpot: 'kodesh_hakodashim' },
       en: {
         title: 'Entry 4 of 4 · Retrieving the Kaf and Machtah', subtitle: 'Fourth immersion · Final entry into Kodesh HaKodashim', garmentBadge: 'Bigdei Lavan',
@@ -260,7 +260,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'evening_lamps', durationSec: 11,
-      cameraAmos: camera([-89, 14, 6.9], [-96, 11, 3.1], 63),
+      cameraAmos: camera([-89, 15, 6.9], [-96, 12, 3.1], 63),
       sceneState: { ...ordinary, lighting: 'twilight' },
       en: {
         title: 'Evening incense and lamps', subtitle: 'Fifth immersion and the joyful escort', garmentBadge: 'Bigdei Zahav',
@@ -335,9 +335,9 @@ const priestSpots: Record<TempleEraId, Record<KohenGadolPoseSpot, PriestSpot>> =
     default_heichal: { pos: gadol.position, yaw: gadol.facing },
     azarah_bull: standing(-30.2 + 1.13, 4, -2.4 + 2.2),
     lottery_north: standing(24.3 + 1.75, 4, -26),
-    kodesh_hakodashim: standing(-121.3, 9),
-    paroches_sprinkle: standing(-108, 9),
-    ulam_steps: standing(-49.62, 9, 0, east),
+    kodesh_hakodashim: standing(-121.3, 10),
+    paroches_sprinkle: standing(-108, 10),
+    ulam_steps: standing(-49.62, 10, 0, east),
     mizbeach_top: standing(3.5, MIZBEACH_HAOLAH.topY, 4.5, Math.atan2(fire[0] - 3.5, fire[2] - 4.5)),
   },
 }
@@ -446,14 +446,14 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     immersion: standing(-32.5, 4, -15.5, bearing.southEast),
     lots: standing(24.3, 4, -26),
     goat: standing(-37.6, 4, 1.8, east),
-    pan: standing(sacredPoint[0] + 1.75, 9.0),
-    blood: standing(-106.8, 9, 2.4, 0),
+    pan: standing(sacredPoint[0] + 1.75, 10.0),
+    blood: standing(-106.8, 10, 2.4, 0),
     // Ten amos from the foot of the ramp and three tefachim from its side. Tamid 1:4.
     ashes: standing(9.4, 4, 36, east),
     lamb: standing(-9.6, 4, -23.5),
     lambLate: standing(9.6, 4, -23.5),
-    lamps: standing(-100.1, 9, 5.5, 0),
-    ketores: standing(gadol.position[0] - 1.1, 9, 2, 0),
+    lamps: standing(-100.1, 10, 5.5, 0),
+    ketores: standing(gadol.position[0] - 1.1, 10, 2, 0),
     wine: standing(-11.9, MIZBEACH_HAOLAH.topY, 11.9, bearing.southWest),
     watch: standing(-25, 4, -28, bearing.northWest),
     // Before the chamber of the Kohanim who keep the watch of the House. Yechezkel 40:44-45.
@@ -462,10 +462,10 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     logs: standing(-9.2, MIZBEACH_HAOLAH.topY, 9.6, 0.3),
     payis: standing(22, 4, -42, 1.8),
     // On the twelve Ulam steps, north and south of the channel of the stream.
-    blessing: standing(-46.5, 7.5, 0, east),
+    blessing: standing(-48.95, 10, 0, east),
     signals: standing(-37.6, 4, -4.6, east),
     midday: standing(5, 4, -43, 1.9),
-    kindling: standing(-99.6, 9, 3.4, 0),
+    kindling: standing(-99.6, 10, 3.4, 0),
     // Between the bronze leaves of the inner eastern gate. The altar is seen through its passage.
     gate: standing(93.2, 4, 0, east),
   },
@@ -566,11 +566,11 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
           : camera([-36, 15.5, 22.5], [-21, 8.6, 6.8], 48),
     daily_morning_tamid_slaughter: viewOf('lamb', era, [5.6, 4.1, 5.8], [-0.2, 1.4, -0.4], 48),
     daily_menorah_dishun: third
-      ? camera([-105, 13.7, 3.9], [-97.6, 10.9, 4], 64)
+      ? camera([-105, 14.7, 3.9], [-97.6, 11.9, 4], 64)
       : camera([mx + 5, hy + 4, tent ? -1 : 3], [mx, lampsY, mz], tent ? 54 : 58),
     daily_shema_ketores_payis: viewOf('payis', era, [-1.2, 5.2, 8.9], [0.1, 2.0, -0.6], 46),
     daily_morning_ketores_eivarim: third
-      ? camera([-99, 12.8, -3.4], [-94.6, 11.3, 0], 48)
+      ? camera([-99, 13.8, -3.4], [-94.6, 12.3, 0], 48)
       : camera([hx + 3, hy + 4, -3.6], [hx - 1.5, hy + 2, 0], 53),
     daily_birkas_kohanim_shir: tent
       ? viewOf('blessing', era, [6.9, 9.4, 18.4], [1.1, 1.1, 3], 48)

@@ -95,7 +95,7 @@ function service(stage: string, ...later: readonly (readonly [number, EraCamera]
 const OVER_THE_SOUTH_WALL: EraCamera = { pos: [150, 120, 330], target: [70, 4, 40], fov: 52 };
 
 /** Inside the Heichal of Bayis Shlishi. The Kohen stands behind the Menorah from here, so all seven lamps are clear. */
-const MENORAH_FROM_THE_WEST: EraCamera = { pos: [-103.5, 12.4, 4.2], target: [-99, 10.8, 7.5], fov: 48 };
+const MENORAH_FROM_THE_WEST: EraCamera = { pos: [-103.5, 13.4, 4.2], target: [-99, 11.8, 7.5], fov: 48 };
 
 const SHENI = { era: 'bayis_sheni', lighting: 'midday' } as const;
 const SHLISHI = { era: 'bayis_shlishi', lighting: 'midday' } as const;

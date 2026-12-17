@@ -24,7 +24,10 @@ const signs = [-1, 1] as const
 const reflected = (s: number, a: number, b: number): Span => (s < 0 ? [-b, -a] : [a, b])
 export const meters = ([x, y, z]: Vec3): Vec3 => pt(amah(x), amah(y), amah(z))
 export const AXES = { east: '+X', west: '-X', north: '-Z', south: '+Z', up: '+Y' } as const
-export const LEVELS = { approach: -3.5, outer: 0, inner: 4, sanctuary: 9, rear: 6 } as const
+// The House stands 6 amos above the Azarah: a foundation of a full reed (Yechezkel 41:8), twelve steps of ½ amah (Middos 3:6).
+export const LEVELS = { approach: -3.5, outer: 0, inner: 4, sanctuary: 10, rear: 6 } as const
+/** Floor of the House (Ulam, Heichal, Devir). Every height in the House is measured from it. */
+const F = LEVELS.sanctuary
 // Centre of the Parah Adumah terrace in the clearing on Har HaMishchah.
 export const MOUNTAIN_PYRE: Vec3 = [1006, 2, 0]
 export const HAR_HABAYIS = {
@@ -174,14 +177,27 @@ export const HOUSE_EW = [
   ['westCell', -140, -144],
   ['foundation', -144, -150],
 ] as const
+/**
+ * Treads of the twelve Ulam steps from the bottom up, in parts of the run (Middos 3:6): steps of 1 with three
+ * landings (rovadim) of 3, 3 and 4, the widest at the top. Each step rises ½ amah, 6 amos in all.
+ * The Mishnah's treads add up to more than the 10 amos between the Kiyor and the front of the House in the
+ * Yechezkel plan, so the rhythm is kept and scaled into that run. See docs/TORAH_SPEC.md.
+ */
+export const ULAM_STEP_TREADS = [1, 1, 1, 3, 1, 1, 1, 3, 1, 1, 1, 4] as const
+const ULAM_STAIR_RUN = { foot: -40, head: -50 } as const
+const treadEdge = (i: number): number => {
+  const total = ULAM_STEP_TREADS.reduce((a, b) => a + b, 0)
+  const before = ULAM_STEP_TREADS.slice(0, i).reduce((a, b) => a + b, 0)
+  return ULAM_STAIR_RUN.foot + ((ULAM_STAIR_RUN.head - ULAM_STAIR_RUN.foot) * before) / total
+}
 export const ULAM = {
-  interior: box(-66, -55, 9, 49, -10, 10),
-  facade: box(-55, -50, 9, 109, -50, 50),
-  opening: box(-55, -50, 9, 49, -7, 7),
-  stairs: series(12, (i) => box(-40 - ((i + 1) * 10) / 12, -40 - (i * 10) / 12, 4, 4 + ((i + 1) * 5) / 12, -12, 12)),
+  interior: box(-66, -55, F, F + 40, -10, 10),
+  facade: box(-55, -50, F, F + 100, -50, 50),
+  opening: box(-55, -50, F, F + 40, -7, 7),
+  stairs: series(12, (i) => box(treadEdge(i + 1), treadEdge(i), LEVELS.inner, LEVELS.inner + (i + 1) / 2, -12, 12)),
   pillars: signs.map((s) => ({
     name: s < 0 ? 'Boaz' : 'Yachin',
-    position: pt(-57.25, 9, s * 7.6),
+    position: pt(-57.25, F, s * 7.6),
     radius: 6 / Math.PI,
     shaft: 18,
     capital: 5,
@@ -189,37 +205,64 @@ export const ULAM = {
   })),
   source: 'Yechezkel 40:48–49 • Middos 4:6',
 } as const
+/**
+ * Beis HaChalifos (Middos 4:7): the wings of the Ulam that reach past the body of the House, where the knives of the
+ * service were stored. From each side of the Ulam a passage runs through the thick wall to a vaulted room in its wing.
+ */
+export const BEIS_HACHALIFOS = signs.map((s) => ({
+  side: s < 0 ? 'north' : 'south',
+  door: box(-62.5, -59.5, F, F + 7, ...reflected(s, 10, 10.3)),
+  passage: box(-62.5, -59.5, F, F + 7, ...reflected(s, 10, 36)),
+  room: box(-64, -57, F, F + 12, ...reflected(s, 36, 48)),
+  source: 'Middos 4:7',
+}))
+/** `b` less the parts that lie in `holes`, as boxes. Faces only touching a hole are kept whole. */
+export function carve(b: Bounds, holes: readonly Bounds[]): Bounds[] {
+  const hole = holes.find((h) => (['x', 'y', 'z'] as const).every((k) => h[k][0] < b[k][1] - 1e-8 && h[k][1] > b[k][0] + 1e-8))
+  if (!hole) return [b]
+  const rest = holes.filter((h) => h !== hole)
+  const out: Bounds[] = []
+  let left: Bounds = b
+  for (const k of ['y', 'x', 'z'] as const) {
+    const [a0, a1] = left[k]
+    const [h0, h1] = hole[k]
+    if (h0 > a0) out.push({ ...left, [k]: [a0, h0] })
+    if (h1 < a1) out.push({ ...left, [k]: [h1, a1] })
+    left = { ...left, [k]: [Math.max(a0, h0), Math.min(a1, h1)] }
+  }
+  return out.flatMap((piece) => carve(piece, rest))
+}
 export const HEICHAL = {
-  interior: box(-112, -72, 9, 49, -10, 10),
-  doorway: box(-72, -66, 9, 29, -5, 5),
+  interior: box(-112, -72, F, F + 40, -10, 10),
+  doorway: box(-72, -66, F, F + 20, -5, 5),
   doors: signs.flatMap((s) => [
-    box(-71, -66, 9, 29, ...reflected(s, 4.75, 5)),
-    box(-72.25, -72, 9, 29, ...reflected(s, 5, 10)),
+    box(-71, -66, F, F + 20, ...reflected(s, 4.75, 5)),
+    box(-72.25, -72, F, F + 20, ...reflected(s, 5, 10)),
   ]),
   doorFinish: 'gold over cedar • cheruvim and palms',
   windows: signs.flatMap((s) =>
-    series(5, (i) => box(-110 + 8 * i, -107 + 8 * i, 37, 45, ...reflected(s, 10, 14))),
+    series(5, (i) => box(-110 + 8 * i, -107 + 8 * i, F + 28, F + 36, ...reflected(s, 10, 14))),
   ),
   source: 'Yechezkel 41:1–2,16–26 • Middos 4:1,6 • I Melachim 6:4',
 } as const
 export const PARTITION = {
-  bounds: box(-114, -112, 9, 49, -10, 10),
-  opening: box(-114, -112, 9, 29, -3, 3),
+  bounds: box(-114, -112, F, F + 40, -10, 10),
+  opening: box(-114, -112, F, F + 20, -3, 3),
   // Film configuration only. Folded panels leave the central 4 amos open.
-  paroches: signs.map((s) => box(-113.2, -112.8, 9, 29, ...reflected(s, 2, 3))),
+  paroches: signs.map((s) => box(-113.2, -112.8, F, F + 20, ...reflected(s, 2, 3))),
   colors: ['techeles', 'argaman', 'tolaasShani', 'linen'],
   source: 'Yechezkel 41:3 • Shemos 26:31–33',
 } as const
 /** The Foundation Stone stands three etzba'os above the floor: 3/24 of an amah (Yoma 53b). */
-const shtiyahTop = 9 + 3 / 24
+const shtiyahTop = F + 3 / 24
 export const KODESH_HAKODASHIM = {
-  center: pt(-124, 9, 0),
-  interior: box(-134, -114, 9, 29, -10, 10),
-  evenHashtiyah: box(-125.25, -122.75, 9, shtiyahTop, -2, 2),
+  center: pt(-124, F, 0),
+  interior: box(-134, -114, F, F + 20, -10, 10),
+  evenHashtiyah: box(-125.25, -122.75, F, shtiyahTop, -2, 2),
   source: 'Yechezkel 41:4 • I Melachim 6:20 • Yoma 5:2, 53b',
 } as const
 export const TAIM = series(3, (i) => {
-  const y = 9 + i * 7
+  const y = F + i * 7
   const width = 4 + i
   return {
     story: i + 1,
@@ -236,13 +279,15 @@ export const TAIM = series(3, (i) => {
     source: 'Yechezkel 41:5–11 • Rashi 41:6 • I Melachim 6:6',
   }
 })
+/** Top of the House: a parapet of 3 amos and spikes of 1 amah above it (Middos 4:6). */
+export const ROOF = { parapet: 3, spikes: 1, source: 'Middos 4:6' } as const
 export const SANCTUARY = {
-  bounds: box(-150, -50, 9, 109, -50, 50),
-  plinth: box(-150, -50, 0, 9, -50, 50),
-  munach: signs.map((s) => box(-150, -66, 9, 9.1, ...reflected(s, 25, 30))),
+  bounds: box(-150, -50, F, F + 100, -50, 50),
+  plinth: box(-150, -50, 0, F, -50, 50),
+  munach: signs.map((s) => box(-150, -66, F, F + 0.1, ...reflected(s, 25, 30))),
   cellSkins: [
-    box(-149, -144, 9, 30, -25, 25),
-    ...signs.map((s) => box(-144, -66, 9, 30, ...reflected(s, 20, 25))),
+    box(-149, -144, F, F + 21, -25, 25),
+    ...signs.map((s) => box(-144, -66, F, F + 21, ...reflected(s, 20, 25))),
   ],
   ulam: ULAM,
   heichal: HEICHAL,
@@ -303,18 +348,18 @@ export const ARON = {
   poles: signs.map((s) => item(pt(-119.75, shtiyahTop + 0.5, s * 1.32), pt(10.5, 0.1, 0.1), 'gold', 'Shemos 25:13–15 • Yoma 54a • Beis HaBechirah 4:1')),
   luchos: signs.map((s) => item(pt(-124.12, shtiyahTop + 0.12, s * 0.5), pt(1, 0.5, 1), 'limestone', 'Bava Basra 14a')),
   seferTorah: item(pt(-123.45, shtiyahTop + 0.12, 0), pt(0.3, 0.3, 1.15), 'linen', 'Devarim 31:26 • Bava Basra 14a'),
-  tzintzenesHaMan: item(pt(-124, 9, 2.6), pt(0.6, 0.95, 0.6), 'gold', 'Shemos 16:33 • Yoma 52b'),
-  matehAharon: item(pt(-124, 9, -2.6), pt(3.4, 0.1, 0.1), 'olivewood', 'Bamidbar 17:25 • Yoma 52b'),
+  tzintzenesHaMan: item(pt(-124, F, 2.6), pt(0.6, 0.95, 0.6), 'gold', 'Shemos 16:33 • Yoma 52b'),
+  matehAharon: item(pt(-124, F, -2.6), pt(3.4, 0.1, 0.1), 'olivewood', 'Bamidbar 17:25 • Yoma 52b'),
   solomonCheruvim: signs.map((s) => ({
-    ...item(pt(-126, 9, s * 5), pt(1.75, 10, 10), 'gold', 'I Melachim 6:23–28 • 8:6–7'),
+    ...item(pt(-126, F, s * 5), pt(1.75, 10, 10), 'gold', 'I Melachim 6:23–28 • 8:6–7'),
     core: 'olivewood',
     wingLength: 5,
-    wingTips: [pt(-124, 17, 0), pt(-124, 17, s * 10)],
+    wingTips: [pt(-124, F + 8, 0), pt(-124, F + 8, s * 10)],
   })),
 } as const
 const lampSource = 'Shemos 25:31–40, 37:17–24 • Menachos 28b–29a • Beis HaBechirah 3:1–12'
-const lampPos = pt(-99, 9, 7.5)
-const onLamp = (height: number, offset = 0) => pt(lampPos[0], 9 + t(height), 7.5 + offset)
+const lampPos = pt(-99, F, 7.5)
+const onLamp = (height: number, offset = 0) => pt(lampPos[0], F + t(height), 7.5 + offset)
 const branches = signs.flatMap((s) =>
   series(3, (i) => ({
     start: onLamp(8.5 + 2 * i),
@@ -334,13 +379,13 @@ export const MENORAH = {
   goblets: [...[5.2, 15.2, 15.8, 16.4].map((h) => onLamp(h)), ...[0.46, 0.58, 0.7].flatMap(onBranches)],
   knops: [...[5.5, 8.5, 10.5, 12.5, 17].map((h) => onLamp(h)), ...onBranches(0.81)],
   flowers: [...[2.75, 5.8, 17.65].map((h) => onLamp(h)), ...onBranches(0.92)],
-  evenHamaalos: series(3, (i) => box(-97.5 + 0.5 * i, -97 + 0.5 * i, 9, 9 + (3 - i) * 0.3, 6.4, 8.6)),
-  tongs: item(pt(-97.25, 9.9, 8), pt(0.15, 0.08, 0.65), 'gold', 'Shemos 25:38 • Tamid 3:9'),
-  scoop: item(pt(-97.25, 9.9, 7.25), pt(0.22, 0.09, 0.55), 'gold', 'Shemos 25:38 • Tamid 3:9'),
+  evenHamaalos: series(3, (i) => box(-97.5 + 0.5 * i, -97 + 0.5 * i, F, F + (3 - i) * 0.3, 6.4, 8.6)),
+  tongs: item(pt(-97.25, F + 0.9, 8), pt(0.15, 0.08, 0.65), 'gold', 'Shemos 25:38 • Tamid 3:9'),
+  scoop: item(pt(-97.25, F + 0.9, 7.25), pt(0.22, 0.09, 0.55), 'gold', 'Shemos 25:38 • Tamid 3:9'),
 } as const
 const tableSource = 'Shemos 25:23–30 • Vayikra 24:5–9 • Menachos 11 • Beis HaBechirah 3:12–16'
 /** The floor of the Heichal under the Shulchan, and the height of its top above it. */
-const [shulchanFloor, shulchanHeight] = [9, 1.5]
+const [shulchanFloor, shulchanHeight] = [F, 1.5]
 export const SHULCHAN = {
   ...item(pt(-99, shulchanFloor, -7.5), pt(2, shulchanHeight, 1), 'gold', tableSource),
   core: 'acacia',
@@ -352,7 +397,7 @@ export const SHULCHAN = {
   ),
   loaves: signs.flatMap((s) =>
     series(6, (i) => ({
-      ...item(pt(-99 + s * 0.55, 10.5 + i * 0.4, -7.5), pt(0.9, 1 / 3, 1), 'bread', tableSource),
+      ...item(pt(-99 + s * 0.55, shulchanFloor + shulchanHeight + i * 0.4, -7.5), pt(0.9, 1 / 3, 1), 'bread', tableSource),
       profile: 'U',
     })),
   ),
@@ -360,7 +405,7 @@ export const SHULCHAN = {
     series(5, (i) =>
       series(i === 4 ? 2 : 3, (j) =>
         item(
-          pt(-99 + s * 0.55 + (j - (i === 4 ? 0.5 : 1)) * 0.28, 10.5 + 1 / 3 + i * 0.4, -7.5),
+          pt(-99 + s * 0.55 + (j - (i === 4 ? 0.5 : 1)) * 0.28, shulchanFloor + shulchanHeight + 1 / 3 + i * 0.4, -7.5),
           pt(0.06, 1 / 15, 1),
           'gold',
           tableSource,
@@ -368,16 +413,16 @@ export const SHULCHAN = {
       ),
     ).flat(),
   ),
-  bazichim: signs.map((s) => item(pt(-99, 10.5, -7.5 + s * 0.25), pt(0.18, 0.25, 0.18), 'gold', tableSource)),
+  bazichim: signs.map((s) => item(pt(-99, shulchanFloor + shulchanHeight, -7.5 + s * 0.25), pt(0.18, 0.25, 0.18), 'gold', tableSource)),
 } as const
 export const MIZBEACH_HAZAHAV = {
-  ...item(pt(-95, 9, 0), pt(1, 2, 1), 'gold', 'Shemos 30:1–10 • Yoma 33b • Beis HaBechirah 3:17'),
+  ...item(pt(-95, F, 0), pt(1, 2, 1), 'gold', 'Shemos 30:1–10 • Yoma 33b • Beis HaBechirah 3:17'),
   core: 'acacia',
-  horns: signs.flatMap((i) => signs.map((j) => pt(-95 + i * 0.42, 11, j * 0.42))),
+  horns: signs.flatMap((i) => signs.map((j) => pt(-95 + i * 0.42, F + 2, j * 0.42))),
   hornSize: pt(0.16, 0.25, 0.16),
-  zerZahav: { y: 11, height: 0.08 },
-  coals: pt(-95, 11, 0),
-  smoke: pt(-95, 11.15, 0),
+  zerZahav: { y: F + 2, height: 0.08 },
+  coals: pt(-95, F + 2, 0),
+  smoke: pt(-95, F + 2.15, 0),
 } as const
 const altarSource = 'Yechezkel 43:13–17 • Middos 3:1–3 • Beis HaBechirah 2:5–15'
 const altarTop = 4 + t(53)
@@ -431,6 +476,8 @@ export const MIZBEACH_HAOLAH = {
     })),
   ),
   chutHasikra: { y: 4 + t(29), height: 0.1, material: 'tolaasShani' },
+  // Within the horns, one amah all round for the walk of the Kohanim; the 24 × 24 inside it is the place of the fires (Middos 3:1).
+  makomHamaarachah: { x: [-12, 12] as Span, z: [-12, 12] as Span, walkway: 1, source: 'Middos 3:1' },
   maarachos: [
     { position: pt(7, altarTop, 0), radius: 4 },
     { position: pt(-8, altarTop, 8), radius: 2 },
@@ -451,16 +498,24 @@ export const KIYOR = {
   muchni: item(pt(-32, 4, 7), pt(0.5, 3.5, 3.5), 'bronze', 'Yoma 37a • Tamid 1:4'),
 } as const
 const serviceSource = 'Middos 3:5 • Tamid 3:5 • Shekalim 6:4'
+/** The line of the Nanasin and the tables, and the middle of each of their four bays. */
+const SLAUGHTER_ROW = -34
+const slaughterBay = (j: number): number => -12.6 + 8.4 * j
 export const BEIS_HAMITBACHAYIM = {
   rings: series(24, (i) =>
     item(pt(-12.5 + 5 * (i % 6), 4, -19 - 3 * Math.floor(i / 6)), pt(1, 0.15, 1), 'bronze', serviceSource),
   ),
-  tables: series(8, (i) => item(pt(-14 + 4 * i, 4, -32), pt(2, 1.5, 1.5), 'marmora', serviceSource)),
-  nanasim: series(8, (i) => ({
-    ...item(pt(-14 + 4 * i, 4, -37), pt(0.7, 4, 0.7), 'limestone', serviceSource),
-    cap: 'cedar',
-    hooks: [5.5, 6.5, 7.5].map((y) => pt(-14 + 4 * i, y, -36.6)),
-  })),
+  // One row north of the rings: four bays, each a pair of marble tables between two Nanasin (Middos 3:5).
+  tables: series(8, (i) => item(pt(slaughterBay(i >> 1) + (i % 2 ? 1.1 : -1.1), 4, SLAUGHTER_ROW), pt(2, 1.5, 1.5), 'marmora', serviceSource)),
+  nanasim: series(8, (i) => {
+    const x = slaughterBay(i >> 1) + (i % 2 ? 2.6 : -2.6)
+    return {
+      ...item(pt(x, 4, SLAUGHTER_ROW), pt(0.7, 4, 0.7), 'limestone', serviceSource),
+      cap: 'cedar',
+      // On the south face, towards the rings and the altar.
+      hooks: [5.5, 6.5, 7.5].map((y) => pt(x, y, SLAUGHTER_ROW + 0.4)),
+    }
+  }),
   source: serviceSource,
 } as const
 export const NORTH_GATE_SERVICE = {
@@ -474,10 +529,10 @@ export const NORTH_GATE_SERVICE = {
   hookLength: t(1),
 } as const
 export const ULAM_TABLES = [
-  item(pt(-63, 9, -7), pt(2, 1.5, 1), 'marmora', 'Menachos 11:7 • Shekalim 6:4'),
-  item(pt(-61, 9, 7), pt(2, 1.5, 1), 'gold', 'Menachos 11:7 • Shekalim 6:4'),
+  item(pt(-63, F, -7), pt(2, 1.5, 1), 'marmora', 'Menachos 11:7 • Shekalim 6:4'),
+  item(pt(-61, F, 7), pt(2, 1.5, 1), 'gold', 'Menachos 11:7 • Shekalim 6:4'),
 ]
-export const GOLDEN_VINE = item(pt(-65.6, 29.25, 0), pt(0.8, 3, 13), 'gold', 'Middos 3:8')
+export const GOLDEN_VINE = item(pt(-65.6, F + 20.25, 0), pt(0.8, 3, 13), 'gold', 'Middos 3:8')
 export const DUCHAN = {
   wings: signs.map((s) => box(32, 38, 4, 5.5, ...reflected(s, 6, 20))),
   steps: signs.flatMap((s) => series(3, (i) => box(38 + i, 39 + i, 4, 5.5 - i * 0.5, ...reflected(s, 6, 20)))),
@@ -513,9 +568,9 @@ export const KEILIM = {
 
 // Cut a narrow channel in pavement and stair solids. Culvert goes UNDER the ramp.
 export const WATER_PATH: readonly Vec3[] = [
-  pt(-69, 8.9, 3),
-  pt(-56, 8.85, 3),
-  pt(-50, 8.8, 3),
+  pt(-69, F - 0.1, 3),
+  pt(-56, F - 0.15, 3),
+  pt(-50, F - 0.2, 3),
   pt(-40, 3.98, 3),
   pt(-35, 3.97, 12),
   pt(-24, 3.96, 18),
@@ -572,9 +627,9 @@ function station(
   return { id, position, facing, activity, garment }
 }
 export const KOHANIM_STATIONS: readonly Station[] = [
-  station('gadol', pt(-93.5, 9, 0), west, 'incense_offering', 'kohen_gadol'),
-  station('lights', pt(-98, 9, 7.5), west, 'menorah_tending'),
-  station('bread', pt(-99, 9, -5.8), north, 'shulchan_service'),
+  station('gadol', pt(-93.5, F, 0), west, 'incense_offering', 'kohen_gadol'),
+  station('lights', pt(-98, F, 7.5), west, 'menorah_tending'),
+  station('bread', pt(-99, F, -5.8), north, 'shulchan_service'),
   station('wash-east', pt(-25.9, 4, 7), west, 'kiyor_washing'),
   station('wash-south', pt(-29, 4, 10.1), north, 'kiyor_washing'),
   station('wood', pt(7, altarTop, 5.5), north, 'altar_fire'),
@@ -586,10 +641,11 @@ export const KOHANIM_STATIONS: readonly Station[] = [
   ),
   ...signs.flatMap((s) => [
     station('silver-' + s, pt(31.5, 4, s * 10), west, 'trumpet_blowing'),
-    station('blessing-' + s, pt(-48.7, 4 + (11 * 5) / 12, s * 6), east, 'birchas_kohanim'),
+    // On the top landing of the Ulam steps (Tamid 7:2), clear of the front of the House.
+    station('blessing-' + s, pt((ULAM.stairs[11]!.x[0] + ULAM.stairs[11]!.x[1]) / 2, ULAM.stairs[11]!.y[1], s * 6), east, 'birchas_kohanim'),
     station('entry-' + s, pt(48, 4, s * 7), east, 'gate_guard'),
     station('usher-' + s, pt(56 * s, 0, -124), south, 'gate_guard', 'levi'),
-    station('service-' + s, pt(10 * s, 4, -33.75), south, 'carrying_mizrak'),
+    station('service-' + s, pt(8.4 * s, 4, -31.4), south, 'carrying_mizrak'),
     station('north-' + s, pt(2 * s, 4, -87), south, 'carrying_mizrak'),
     station('court-' + s, pt(21, 4, s * 10), west, 'carrying_mizrak'),
     station('vessels-' + s, pt(-20, 4, 26 + 2 * s), east, 'carrying_mizrak'),
@@ -697,7 +753,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'heichal',
     'The Holy Place',
     'ההיכל',
-    pt(-78, 17, 0),
+    pt(-78, F + 8, 0),
     'Carved palms and cherubim ornament the doors. High windows light the room.',
     HEICHAL.source,
   ),
@@ -705,7 +761,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'menorah',
     'The golden lampstand',
     'המנורה',
-    pt(-99, 11, 7.5),
+    pt(-99, F + 2, 7.5),
     'Six straight branches rise from a central shaft. The seven lights run north to south.',
     lampSource,
   ),
@@ -713,7 +769,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'table',
     'The table of showbread',
     'שולחן לחם הפנים',
-    pt(-99, 11, -7.5),
+    pt(-99, F + 2, -7.5),
     'Two stacks of six loaves rest on the northern table.',
     tableSource,
   ),
@@ -721,7 +777,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'incense',
     'The incense altar',
     'מזבח הקטורת',
-    pt(-95, 11.5, 0),
+    pt(-95, F + 2.5, 0),
     'The golden altar stands east of the lampstand and table.',
     MIZBEACH_HAZAHAV.source,
   ),
@@ -729,7 +785,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'curtain',
     'The curtain',
     'הפרוכת',
-    pt(-113, 15, 0),
+    pt(-113, F + 6, 0),
     'Four colours mark the threshold. The parted cloth is a viewing convention.',
     PARTITION.source,
   ),
@@ -737,7 +793,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'ark',
     'The Holy of Holies',
     'קודש הקודשים',
-    pt(-124, 12, 0),
+    pt(-124, F + 3, 0),
     'The Ark rests on the Foundation Stone in this reconstruction of the innermost room.',
     arkSource + ' • Yoma 5:2',
   ),
@@ -800,36 +856,36 @@ export const CAMERA_KEYS: readonly CameraKey[] = [
   key(37.8, -37.5, 14.2, -8.5, -38, 10.5, -31),
   key(39.1, -38.2, 13.2, -6.5, -48.6, 14.5, -16),
   key(40.1, -40, 12, -3.4, -49.3, 16.5, -4),
-  key(41, -42, 11, 0, -62, 16, 0),
-  key(43, -54, 13, 0, -72.8, 13, 0),
-  key(45, -65, 13, 0, -87, 12, 0),
-  key(47, -76, 13, -0.5, -95, 11.5, 0),
-  key(50, -90, 12, 3, -96.5, 11.5, 2.2),
+  key(41, -42, 11, 0, -62, 17, 0),
+  key(43, -54, 14, 0, -72.8, 14, 0),
+  key(45, -65, 14, 0, -87, 13, 0),
+  key(47, -76, 14, -0.5, -95, 12.5, 0),
+  key(50, -90, 13, 3, -96.5, 12.5, 2.2),
   // One sweep through the Heichal: south to the Menorah, east to the Kohen Gadol, who faces west
   // with the doors and the altar fire behind him, north to the Shulchan, and west to the curtains.
-  key(51, -93.9, 12.1, 4.1, -97.2, 11.6, 5.4),
-  key(52.1, -98.7, 12.5, 3.9, -98.5, 11.8, 7.5),
-  key(54.2, -100, 12.7, 3.8, -98.6, 11.8, 7.5),
-  key(55.9, -100.8, 12.4, 2.9, -95.9, 11.3, 4),
-  key(57.3, -100.4, 12.4, 2.7, -94.2, 11.4, -0.2),
-  key(59.2, -98.9, 12.2, 2.3, -93.7, 11.85, 0.1),
-  key(60.3, -98.2, 12.15, 1.9, -93.6, 11.95, 0.05),
-  key(61.1, -99.8, 12.3, 0.2, -95.8, 11.8, -4.6),
-  key(61.9, -102.1, 12.5, -1.9, -98.9, 11.4, -7),
-  key(62.5, -102.9, 12.6, -1.8, -100.9, 11.6, -7.1),
-  key(63.3, -104.2, 12.8, -1.2, -105.75, 12.2, -7),
-  key(64, -106.2, 12.95, -0.4, -109.5, 12.5, -2.7),
-  key(64.8, -109, 13, 0, -117, 12.5, 0),
-  key(66, -113.6, 13, 0, -123, 12, 0),
-  key(67.5, -118.8, 12.3, 0, -124, 11.6, 0),
-  key(68.4, -119.3, 12.8, 0.3, -122.3, 12.7, 3.6),
-  key(69.2, -118.9, 13.3, 0.5, -118.5, 13.3, 5),
-  key(70.1, -117.6, 13.8, 0.4, -115.5, 13.6, 2.2),
-  key(70.9, -115, 14.2, 0.2, -109, 13.5, 0.7),
-  key(71.5, -107.5, 15, 0, -89, 13, 1),
-  key(72.5, -94, 15, 2, -72.5, 13, 1),
-  key(74, -70, 14, 1, -46, 9, 3),
-  key(75, -52, 12, 1, -33, 5, 12),
+  key(51, -93.9, 13.1, 4.1, -97.2, 12.6, 5.4),
+  key(52.1, -98.7, 13.5, 3.9, -98.5, 12.8, 7.5),
+  key(54.2, -100, 13.7, 3.8, -98.6, 12.8, 7.5),
+  key(55.9, -100.8, 13.4, 2.9, -95.9, 12.3, 4),
+  key(57.3, -100.4, 13.4, 2.7, -94.2, 12.4, -0.2),
+  key(59.2, -98.9, 13.2, 2.3, -93.7, 12.85, 0.1),
+  key(60.3, -98.2, 13.15, 1.9, -93.6, 12.95, 0.05),
+  key(61.1, -99.8, 13.3, 0.2, -95.8, 12.8, -4.6),
+  key(61.9, -102.1, 13.5, -1.9, -98.9, 12.4, -7),
+  key(62.5, -102.9, 13.6, -1.8, -100.9, 12.6, -7.1),
+  key(63.3, -104.2, 13.8, -1.2, -105.75, 13.2, -7),
+  key(64, -106.2, 13.95, -0.4, -109.5, 13.5, -2.7),
+  key(64.8, -109, 14, 0, -117, 13.5, 0),
+  key(66, -113.6, 14, 0, -123, 13, 0),
+  key(67.5, -118.8, 13.3, 0, -124, 12.6, 0),
+  key(68.4, -119.3, 13.8, 0.3, -122.3, 13.7, 3.6),
+  key(69.2, -118.9, 14.3, 0.5, -118.5, 14.3, 5),
+  key(70.1, -117.6, 14.8, 0.4, -115.5, 14.6, 2.2),
+  key(70.9, -115, 15.2, 0.2, -109, 14.5, 0.7),
+  key(71.5, -107.5, 16, 0, -89, 14, 1),
+  key(72.5, -94, 16, 2, -72.5, 14, 1),
+  key(74, -70, 15, 1, -46, 10.5, 3),
+  key(75, -52, 13, 1, -33, 5, 12),
   key(76.5, -24, 12, 19, 0, 14, 25),
   key(78, 0, 19, 24, 25, 7, 5),
   key(79.5, 34, 12, 4, 81, 6, 3),
@@ -984,16 +1040,18 @@ export const WALL_COLLIDERS: readonly Bounds[] = [
   BINYAN_ACHORAI.bounds,
   BINYAN_ACHORAI.plinth,
   ...ULAM.stairs,
-  ...portal(ULAM.opening, 50, 109),
-  ...portal(HEICHAL.doorway, 10, 109),
-  ...portal(PARTITION.opening, 10, 109),
+  ...portal(ULAM.opening, 50, F + 100),
+  ...portal(HEICHAL.doorway, 10, F + 100),
+  ...portal(PARTITION.opening, 10, F + 100),
   ...HEICHAL.doors,
   ...PARTITION.paroches,
   ...ULAM.pillars.map(({ position: [x, y, z] }) => box(x - 2.2, x + 2.2, y, y + 23, z - 2.2, z + 2.2)),
-  ...signs.map((s) => box(-150, -55, 9, 109, ...reflected(s, 10, 50))),
-  box(-150, -134, 9, 109, -10, 10),
-  box(-134, -114, 29, 109, -10, 10),
-  box(-112, -55, 49, 109, -10, 10),
+  ...signs.flatMap((s) =>
+    carve(box(-150, -55, F, F + 100, ...reflected(s, 10, 50)), BEIS_HACHALIFOS.flatMap((c) => [c.passage, c.room])),
+  ),
+  box(-150, -134, F, F + 100, -10, 10),
+  box(-134, -114, F + 20, F + 100, -10, 10),
+  box(-112, -55, F + 40, F + 100, -10, 10),
 ]
 // A conservative bounding prism for each narrow branch. Keep the west tables beyond it.
 const branchesOfRamp = KEVESH.sideRamps.map(({ foot, head, width }) =>

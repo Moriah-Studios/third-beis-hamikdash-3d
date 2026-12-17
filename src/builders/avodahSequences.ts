@@ -90,9 +90,9 @@ const SPOTS: Readonly<Record<Exclude<KohenGadolPoseSpot, 'default_heichal'>, { a
   azarah_bull: { at: [BULL[0] + 1.13, 4, BULL[2] + 2.2], facing: WEST, pose: 'viduy' },
   lottery_north: { at: [KALPI[0] + 1.75, 4, KALPI[2]], facing: WEST, pose: 'prayer' },
   // Between the two poles, before the Aron. Yoma 5:1.
-  kodesh_hakodashim: { at: [-121.3, 9, 0], facing: WEST, pose: 'ketores_lifnim' },
-  paroches_sprinkle: { at: [-108, 9, 0], facing: WEST, pose: 'sprinkling' },
-  ulam_steps: { at: [-49.62, 9, 0], facing: EAST, pose: 'prayer' },
+  kodesh_hakodashim: { at: [-121.3, 10, 0], facing: WEST, pose: 'ketores_lifnim' },
+  paroches_sprinkle: { at: [-108, 10, 0], facing: WEST, pose: 'sprinkling' },
+  ulam_steps: { at: [-49.62, 10, 0], facing: EAST, pose: 'prayer' },
   mizbeach_top: { at: TENDING, facing: Math.atan2(fire[0] - TENDING[0], fire[2] - TENDING[2]), pose: 'altar_fire' },
 };
 
@@ -2985,7 +2985,7 @@ export function buildAvodahSequences(
   };
   const getCloud = (): ReturnType<typeof buildHolyCloud> => {
     if (!cloudMaster) {
-      cloudMaster = buildHolyCloud(smokeFrom('bayis_shlishi'), { low: [-134, 9, -10], high: [-114, 29, 10] });
+      cloudMaster = buildHolyCloud(smokeFrom('bayis_shlishi'), { low: [-134, 10, -10], high: [-114, 30, 10] });
       if (atmosphere) cloudMaster.setAtmosphere(atmosphere);
       cloudMaster.group.visible = false;
       group.add(cloudMaster.group);

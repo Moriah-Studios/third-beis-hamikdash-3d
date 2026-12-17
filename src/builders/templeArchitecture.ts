@@ -14,9 +14,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  AMAH, AZARAH, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, GIZRAH, GOLDEN_VINE, HEICHAL,
+  AMAH, AZARAH, BEIS_HACHALIFOS, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, GIZRAH, GOLDEN_VINE, HEICHAL,
   INNER_WALLS, KODESH_HAKODASHIM, KOHANIM_CHAMBERS, LISHKOS_HAKODESH, NORTH_GATE_SERVICE,
-  OUTER_CHAMBERS, OUTER_WALLS, PARTITION, RITZPAH, SANCTUARY, TAIM, ULAM, WATER_PATH,
+  LEVELS, OUTER_CHAMBERS, carve, OUTER_WALLS, PARTITION, RITZPAH, ROOF, SANCTUARY, TAIM, ULAM, WATER_PATH,
 } from '../data/dimensions';
 import type { Bounds } from '../data/dimensions';
 import { terrainHeightAt } from '../engine/scene';
@@ -2425,9 +2425,29 @@ function buildRear(kit: Kit): void {
 // The House: outside
 // ---------------------------------------------------------------------------
 
+/** Floor of the House, 6 amos above the Azarah (Yechezkel 41:8; Middos 3:6). Heights in the House are given from it. */
+const FLOOR = LEVELS.sanctuary;
 /** Courses of the marble are 2 amos high and start at the floor of the House. */
-const FROM_FLOOR = { from: [0, 9, 0] } as const;
+const FROM_FLOOR = { from: [0, FLOOR, 0] } as const;
 const FACE = -50;
+/**
+ * Middles of the high windows of the Ulam, two on each side, with a golden crown in each (Middos 3:8; Zecharyah 6:14).
+ * West of Yachin and Boaz, whose pedestals reach x = −59.4.
+ */
+const ATAROS_WINDOWS = [-64, -61] as const;
+/** Sill and head of those windows: between the second and third klonsaos. */
+const ATAROS_SILL: P2 = [FLOOR + 32.2, FLOOR + 34.8];
+/** How deep the windows of the crowns go into the wall, behind the face of the Ulam. */
+const ATAROS_DEPTH = 1.2;
+/** Heights of the three klonsaos on each side of the Ulam. */
+const KLONSAOS = [FLOOR + 27, FLOOR + 31.3, FLOOR + 35.6] as const;
+/** What is hollow in the solid wings of the Ulam on the side `s`: Beis HaChalifos and the windows of the crowns. */
+function ulamHollows(s: number): Bounds[] {
+  return [
+    ...BEIS_HACHALIFOS.filter(({ room }) => Math.sign(room.z[0]) === s).flatMap(({ passage, room }) => [passage, room]),
+    ...ATAROS_WINDOWS.map((x): Bounds => ({ x: [x - 1, x + 1], y: ATAROS_SILL, z: side(s, 10, 10.3 + ATAROS_DEPTH) })),
+  ];
+}
 
 function buildPlinthAndStairs(kit: Kit): void {
   const { x, y, z } = SANCTUARY.plinth;
@@ -2460,35 +2480,38 @@ function buildPlinthAndStairs(kit: Kit): void {
   kit.about('ulam_steps', () => {
     // A straight string on each bank covers the ends of the steps. Without it their teeth
     // throw a saw-edged shadow on the water.
-    const string: P2[] = [[-50, 8], [-50, 9.1], [-49.04, 9.1], [-39.9, 4.53], [-39.9, 3.2]];
+    // It runs over the nosing of every step, so it climbs the landings as a line without teeth.
+    const nosings = ULAM.stairs.map(({ x, y }): P2 => [x[1], y[1] + 0.1]).reverse();
+    const [foot, head] = [ULAM.stairs[0]!, ULAM.stairs.at(-1)!];
+    const string: P2[] = [[head.x[0], FLOOR - 1], [head.x[0], FLOOR + 0.1], ...nosings.slice(0, -1), [foot.x[1] + 0.1, foot.y[1] + 0.03], [foot.x[1] + 0.1, foot.y[0] - 0.8]];
     kit.prism('shish', string, STAIR_SLOT[0] - STRING_WIDTH, STAIR_SLOT[0], (a, b, t) => [a, b, t]);
     kit.prism('shish', string, STAIR_SLOT[1], STAIR_SLOT[1] + STRING_WIDTH, (a, b, t) => [a, b, t]);
-    kit.prism('shish', [[-50, 4], [-50, 8.35], [-40, 3.5], [-40, 3]], ...STAIR_SLOT, (a, b, t) => [a, b, t]);
+    kit.prism('shish', [[head.x[0], foot.y[0]], [head.x[0], FLOOR - 0.65], [foot.x[1], foot.y[0] - 0.5], [foot.x[1], foot.y[0] - 1]], ...STAIR_SLOT, (a, b, t) => [a, b, t]);
+    // Cheek walls in three stages, each 1.1 amah over the highest step beside it (the landings make the stages uneven).
+    const over = (x0: number, x1: number): number =>
+      Math.max(...ULAM.stairs.filter(({ x }) => x[0] < x1 && x[1] > x0).map(({ y }) => y[1])) + 1.1;
+    const stages = [[head.x[0], -46.6], [-46.6, -43.2], [-43.2, foot.x[1] + 0.6]].map(([x0, x1]) => [x0!, x1!, over(x0!, x1!)] as const);
     for (const s of signs) {
       // Cheek walls in three stages with gilded bowls.
-      for (const [x0, x1, h] of [[-50, -46.6, 10], [-46.6, -43.2, 8.4], [-43.2, -39.4, 6.8]] as const) {
+      for (const [x0, x1, h] of stages) {
         const t = side(s, 12, 14.3);
-        kit.box('wave', x0, x1, 4, h - 0.35, ...t);
+        kit.box('wave', x0, x1, LEVELS.inner, h - 0.35, ...t);
         kit.ring('shish', [x0, x1, ...t], h - 0.35, [[-0.05, 0], [0.14, 0.08], [0.14, 0.3], [0.05, 0.35], [-0.05, 0.35]]);
         kit.box('shish', x0, x1, h - 0.35, h, ...t);
         kit.put('cauldron', [(x0 + x1) / 2, h - 0.03, s * 13.15], { s: 0.8 });
       }
-      kit.mould('shish', 'x', [-50, -39.4], s * 14.3, s, 4, plinth(0.8, 0.2));
+      kit.mould('shish', 'x', [head.x[0], foot.x[1] + 0.6], s * 14.3, s, LEVELS.inner, plinth(0.8, 0.2));
     }
   });
 }
 
 /**
- * `count` broad steps from the Azarah to the Ulam, with the stream running down a slot in them.
- * Any number fills the same run and rise, so the strings, the cheek walls and the water fit them all.
+ * The twelve broad steps from the Azarah to the Ulam, with the stream running down a slot in them. Each rises ½ amah,
+ * and three of them are landings (rovadim) of 3, 3 and 4 parts (Middos 3:6). Every step is its own box in ULAM.stairs.
  */
-export function buildUlamSteps(kit: Kit, count: number): void {
-  const { x: [, east], y: [foot], z } = ULAM.stairs[0]!;
-  const { x: [west], y: [, head] } = ULAM.stairs.at(-1)!;
-  const run = (east - west) / count;
-  for (const i of range(count)) {
-    step(kit, 'shish', east - (i + 1) * run, east - i * run, foot, foot + ((i + 1) * (head - foot)) / count,
-      [[z[0], STAIR_SLOT[0] - STRING_WIDTH / 2], [STAIR_SLOT[1] + STRING_WIDTH / 2, z[1]]]);
+export function buildUlamSteps(kit: Kit): void {
+  for (const { x, y, z } of ULAM.stairs) {
+    step(kit, 'shish', x[0], x[1], y[0], y[1], [[z[0], STAIR_SLOT[0] - STRING_WIDTH / 2], [STAIR_SLOT[1] + STRING_WIDTH / 2, z[1]]]);
   }
 }
 
@@ -2499,17 +2522,19 @@ function buildFront(kit: Kit): void {
   const half = f.z[1];
   const door = opening.z[1];
   const head = opening.y[1];
-  const crown = 105; // underside of the top cornice
+  // Underside of the top cornice. Above it: the roof, the ma'akeh and the kal'ei orev, 100 amos in all (Middos 4:6).
+  const crown = FLOOR + 100 - ROOF_STACK;
 
   kit.about('marble_wave_wall', () => {
     // Sukkah 51b: one course stands out and the next stands back, like waves of the sea.
-    for (let i = 0; i < (crown - 9) / 2; i++) {
-      const y: P2 = [9 + i * 2, 11 + i * 2];
+    for (let i = 0; FLOOR + i * 2 < crown; i++) {
+      const y: P2 = [FLOOR + i * 2, Math.min(crown, FLOOR + 2 + i * 2)];
       const d = i % 2 ? 0.16 : 0;
       const stone = (['waveGreen', 'waveBlue', 'wavePale'] as const)[i % 3]!; // the order of the courses in the picture
       if (y[1] <= head) {
         for (const s of signs) {
-          kit.box(stone, back + d, FACE - d, ...y, ...side(s, 10.3, half - d), FROM_FLOOR);
+          // The wings are solid but for Beis HaChalifos and the windows of the crowns.
+          for (const piece of carve({ x: [back + d, FACE - d], y, z: side(s, 10.3, half - d) }, ulamHollows(s))) kit.bounds(stone, piece, FROM_FLOOR);
           kit.box(stone, -55, FACE - d, ...y, ...side(s, door, 10.3), FROM_FLOOR);
         }
       } else {
@@ -2521,10 +2546,10 @@ function buildFront(kit: Kit): void {
   // Portal: gilded jambs, then the five beams of the amaltra, each 1 amah wider on both sides (Middos 3:7).
   for (const s of signs) {
     const [a, b] = side(s, door, door + 1.5);
-    kit.box('shish', FACE - 0.1, FACE + 0.5, 9, head, a, b);
-    kit.box('gold', FACE - 0.1, FACE + 0.66, 9, head, ...side(s, door, door + 0.35));
-    kit.box('gold', FACE - 0.1, FACE + 0.6, 9, head, ...side(s, door + 1.2, door + 1.5));
-    for (const y of bays(10, head - 1, 9)) kit.put('rosette', [FACE + 0.48, y, s * (door + 0.78)], { ry: Math.PI / 2, s: 0.38 });
+    kit.box('shish', FACE - 0.1, FACE + 0.5, FLOOR, head, a, b);
+    kit.box('gold', FACE - 0.1, FACE + 0.66, FLOOR, head, ...side(s, door, door + 0.35));
+    kit.box('gold', FACE - 0.1, FACE + 0.6, FLOOR, head, ...side(s, door + 1.2, door + 1.5));
+    for (const y of bays(FLOOR + 1, head - 1, 9)) kit.put('rosette', [FACE + 0.48, y, s * (door + 0.78)], { ry: Math.PI / 2, s: 0.38 });
   }
   for (const i of range(5)) {
     const w = door + 1 + i;
@@ -2540,40 +2565,40 @@ function buildFront(kit: Kit): void {
   // Giant pilasters from the base to the main cornice.
   for (const s of signs) {
     for (const [z, w] of [[47.4, 4.4], [32.6, 3.2], [17.4, 3.2]] as const) {
-      kit.pilaster('shish', 'z', s * z, w, [11, 60], FACE, 1, 0.75, 'gold');
-      kit.pilaster('shish', 'z', s * z, w, [63.4, crown], FACE, 1, 0.75, 'gold');
+      kit.pilaster('shish', 'z', s * z, w, [FLOOR + 2, FLOOR + 51], FACE, 1, 0.75, 'gold');
+      kit.pilaster('shish', 'z', s * z, w, [FLOOR + 54.4, crown], FACE, 1, 0.75, 'gold');
     }
-    kit.mould('shish', 'z', side(s, 14.4, half), FACE, 1, 9, plinth(2, 0.85));
-    kit.mould('shish', 'x', [back, FACE], s * half, s, 9, plinth(2, 0.6));
+    kit.mould('shish', 'z', side(s, 14.4, half), FACE, 1, FLOOR, plinth(2, 0.85));
+    kit.mould('shish', 'x', [back, FACE], s * half, s, FLOOR, plinth(2, 0.6));
     for (const x of [-64, -52]) {
-      kit.pilaster('shish', 'x', x, 2.6, [11, 60], s * half, s, 0.5, 'gold');
-      kit.pilaster('shish', 'x', x, 2.6, [63.4, crown], s * half, s, 0.5, 'gold');
+      kit.pilaster('shish', 'x', x, 2.6, [FLOOR + 2, FLOOR + 51], s * half, s, 0.5, 'gold');
+      kit.pilaster('shish', 'x', x, 2.6, [FLOOR + 54.4, crown], s * half, s, 0.5, 'gold');
     }
     // Two storeys of blind arches with palms between the pilasters, then a window above each.
     for (const z of [25, 40]) {
-      for (const [y0, spring, r] of [[14, 24, 3.2], [35, 45, 3.2]] as const) {
+      for (const [y0, spring, r] of [[FLOOR + 5, FLOOR + 15, 3.2], [FLOOR + 26, FLOOR + 36, 3.2]] as const) {
         archedPanel(kit, 'z', s * z, y0, spring, r, FACE, 1);
         kit.put('palmGold', [FACE + 0.12, y0 + 1, s * z], { ry: Math.PI / 2, s: [1.35, 1.12, 1.4] });
       }
-      frontWindow(kit, s * z, 72, 88, 2.5);
+      frontWindow(kit, s * z, FLOOR + 63, FLOOR + 79, 2.5);
     }
-    archedPanel(kit, 'x', s * -58, 14, 24, 3, s * half, s, -58);
-    archedPanel(kit, 'x', s * -58, 35, 45, 3, s * half, s, -58);
+    archedPanel(kit, 'x', s * -58, FLOOR + 5, FLOOR + 15, 3, s * half, s, -58);
+    archedPanel(kit, 'x', s * -58, FLOOR + 26, FLOOR + 36, 3, s * half, s, -58);
   }
   // Middle register between the storeys and the great relief above the portal.
-  kit.ring('shish', [back, FACE, -half, half], 60, cornice(3.4, 1.5));
-  kit.ring('gold', [back, FACE, -half, half], 62.6, [[0.6, 0], [1.56, 0.02], [1.56, 0.5], [0.6, 0.52]]);
-  const relief: P2 = [67, 85];
+  kit.ring('shish', [back, FACE, -half, half], FLOOR + 51, cornice(3.4, 1.5));
+  kit.ring('gold', [back, FACE, -half, half], FLOOR + 53.6, [[0.6, 0], [1.56, 0.02], [1.56, 0.5], [0.6, 0.52]]);
+  const relief: P2 = [FLOOR + 58, FLOOR + 76];
   kit.box('relief', FACE - 0.1, FACE + 0.22, ...relief, -13.5, 13.5, { from: [0, relief[0], 1.5] });
   for (const [y0, y1, z0, z1] of [[relief[0] - 0.9, relief[0], -14.4, 14.4], [relief[1], relief[1] + 0.9, -14.4, 14.4], [...relief, -14.4, -13.5], [...relief, 13.5, 14.4]] as const) {
     kit.box('gold', FACE - 0.1, FACE + 0.45, y0, y1, z0, z1);
   }
   kit.mould('shish', 'z', [-15.4, 15.4], FACE, 1, relief[1] + 0.9, cornice(1.6, 1.1));
   for (const z of bays(-14, 14, 5)) {
-    kit.archivolt('shish', 'z', z, 95, 1.7, 0.45, [FACE - 0.05, FACE + 0.3], 'gold');
-    kit.plate('kachal', 'z', arc(z, 95, 1.7, 0, Math.PI), [FACE, FACE + 0.1]);
-    kit.box('kachal', FACE, FACE + 0.1, 90.5, 95, z - 1.7, z + 1.7);
-    kit.put('palmGold', [FACE + 0.1, 90.7, z], { ry: Math.PI / 2, s: [0.6, 0.58, 1] });
+    kit.archivolt('shish', 'z', z, FLOOR + 86, 1.7, 0.45, [FACE - 0.05, FACE + 0.3], 'gold');
+    kit.plate('kachal', 'z', arc(z, FLOOR + 86, 1.7, 0, Math.PI), [FACE, FACE + 0.1]);
+    kit.box('kachal', FACE, FACE + 0.1, FLOOR + 81.5, FLOOR + 86, z - 1.7, z + 1.7);
+    kit.put('palmGold', [FACE + 0.1, FLOOR + 81.7, z], { ry: Math.PI / 2, s: [0.6, 0.58, 1] });
   }
 
   kit.roof(() => kit.about('roof_kalai_orev', () => topOfHouse(kit, [back, FACE, -half, half], crown)));
@@ -2605,15 +2630,24 @@ function frontWindow(kit: Kit, z: number, y0: number, y1: number, w: number): vo
   for (const v of bays(y0, y1, 11)) kit.box('gold', FACE + 0.12, FACE + 0.2, v - 0.08, v + 0.08, z - w, z + w);
 }
 
-/** Main cornice, gilded parapet (ma'akeh) and rows of golden spikes (kal'ei orev, Middos 4:6). */
+/** Depth of the roof slab under the parapet. */
+const ROOF_SLAB = 1.6;
+/** From the underside of the top cornice to the tips of the spikes. */
+const ROOF_STACK = ROOF_SLAB + ROOF.parapet + ROOF.spikes;
+
+/** Main cornice, gilded parapet (ma'akeh) of 3 amos and rows of golden spikes of 1 amah (kal'ei orev, Middos 4:6). */
 function topOfHouse(kit: Kit, rect: Rect, y: number): void {
   const [x0, x1, z0, z1] = rect;
-  kit.box('shish', x0 + 0.2, x1 - 0.2, y, y + 1.6, z0 + 0.2, z1 - 0.2);
+  const roof = y + ROOF_SLAB;
+  const maakeh = ROOF.parapet;
+  kit.box('shish', x0 + 0.2, x1 - 0.2, y, roof, z0 + 0.2, z1 - 0.2);
   kit.ring('shish', rect, y - 0.6, cornice(2.2, 1.6));
   kit.ring('gold', rect, y + 1.1, [[1, 0], [1.72, 0.03], [1.72, 0.36], [1, 0.4]]);
-  kit.ring('shish', rect, y + 1.6, [[0.6, 0], [0.6, 1.2], [-0.5, 1.2], [-0.5, 0]]);
-  kit.ring('gold', rect, y + 2.8, [[0.75, 0], [0.75, 0.2], [-0.65, 0.2], [-0.65, 0]]);
-  const foot = y + 2.99;
+  // The ma'akeh: a wall of 3 amos round the roof, with a moulded base and a gilded coping.
+  kit.ring('shish', rect, roof, [[0.6, 0], [0.6, maakeh - 0.2], [-0.5, maakeh - 0.2], [-0.5, 0]]);
+  kit.ring('shish', rect, roof, [[0.78, 0], [0.78, 0.35], [0.6, 0.5], [-0.5, 0.5], [-0.5, 0]]);
+  kit.ring('gold', rect, roof + maakeh - 0.2, [[0.75, 0], [0.75, 0.2], [-0.65, 0.2], [-0.65, 0]]);
+  const foot = roof + maakeh - 0.01;
   const row = (axis: Axis, a0: number, a1: number, t: number) => {
     for (const a of bays(a0, a1, Math.round(a1 - a0))) kit.put('spike', axis === 'x' ? [a, foot, t] : [t, foot, a]);
   };
@@ -2632,7 +2666,7 @@ function buildBody(kit: Kit): void {
 
   // Ta'im: three tiers. The inner wall steps back 1 amah on each, so every floor rests on a ledge.
   TAIM.forEach((tier, i) => {
-    const y0 = 9 + i * 7;
+    const y0 = FLOOR + i * 7;
     const y1 = y0 + 7;
     const skin = 25 - i * 0.5;
     // The gold lining of the rooms takes the last 0.3 amah of these walls.
@@ -2683,19 +2717,19 @@ function buildBody(kit: Kit): void {
   });
   // Roof terrace over the side chambers.
   for (const s of signs) {
-    kit.box('pave', -148, east, 30, 30.15, ...side(s, 10, 24));
-    kit.balustrade('shish', 'x', [-147.6, east - 0.2], s * 23.4, 30.1, 2.3, 8.2);
+    kit.box('pave', -148, east, FLOOR + 21, FLOOR + 21.15, ...side(s, 10, 24));
+    kit.balustrade('shish', 'x', [-147.6, east - 0.2], s * 23.4, FLOOR + 21.1, 2.3, 8.2);
   }
-  kit.box('pave', -148, -140, 30, 30.15, -10, 10);
-  kit.balustrade('shish', 'z', [-23, 23], -147.4, 30.1, 2.3, 8.2);
+  kit.box('pave', -148, -140, FLOOR + 21, FLOOR + 21.15, -10, 10);
+  kit.balustrade('shish', 'z', [-23, 23], -147.4, FLOOR + 21.1, 2.3, 8.2);
 
   kit.about('clerestory_windows', () => {
     // Clerestory: the wall of the Heichal with its splayed windows, between deep buttresses.
-    const spring = 46.4;
+    const spring = FLOOR + 37.4;
     for (const s of signs) {
       const windows = HEICHAL.windows.filter((b) => Math.sign(b.z[0] + b.z[1]) === s);
       const openings: Opening[] = windows.map(({ x, y }) => ({ a: [x[0] - 1.1, x[1] + 1.1], y: [y[0] - 0.9, y[1] + 0.9] }));
-      kit.wall('wave', 'x', [-146, east], [30, 50], side(s, 10.3, 14), openings);
+      kit.wall('wave', 'x', [-146, east], [FLOOR + 21, FLOOR + 41], side(s, 10.3, 14), openings);
       for (const o of openings) {
         kit.splay('shish', 'x', o.a, o.y, s * 14, s * 10.3, [1.1, 0.9], null);
         kit.slab('gold', 'x', [o.a[0] - 0.35, o.a[1] + 0.35], [o.y[0] - 0.4, o.y[0]], [s * 14, s * 14.35]);
@@ -2705,10 +2739,10 @@ function buildBody(kit: Kit): void {
       }
       const piers = [-145, ...range(10).map((i) => -136.5 + i * 8).filter((x) => x < east), -67.4];
       for (const x of piers) {
-        kit.box('limestone', x - 1.3, x + 1.3, 30, 50, ...side(s, 14, 20));
-        kit.mould('shish', 'x', [x - 1.3, x + 1.3], s * 20, s, 30.1, plinth(1.4, 0.35));
+        kit.box('limestone', x - 1.3, x + 1.3, FLOOR + 21, FLOOR + 41, ...side(s, 14, 20));
+        kit.mould('shish', 'x', [x - 1.3, x + 1.3], s * 20, s, FLOOR + 21.1, plinth(1.4, 0.35));
         kit.mould('shish', 'x', [x - 1.5, x + 1.5], s * 20, s, spring - 0.8, cornice(0.8, 0.4));
-        kit.pilaster('shish', 'x', x, 1.6, [31.4, spring - 0.8], s * 20, s, 0.28);
+        kit.pilaster('shish', 'x', x, 1.6, [FLOOR + 22.4, spring - 0.8], s * 20, s, 0.28);
       }
       for (let i = 0; i + 1 < piers.length; i++) {
         const a = piers[i]! + 1.3;
@@ -2716,25 +2750,25 @@ function buildBody(kit: Kit): void {
         const r = (b - a) / 2;
         if (r < 0.6) continue;
         const c = (a + b) / 2;
-        const base = Math.min(spring, 49.5 - r);
-        kit.plate('limestone', 'x', [...arc(c, base, r, Math.PI, 0, 16), [b, 50], [a, 50]], side(s, 16.5, 20));
+        const base = Math.min(spring, FLOOR + 40.5 - r);
+        kit.plate('limestone', 'x', [...arc(c, base, r, Math.PI, 0, 16), [b, FLOOR + 41], [a, FLOOR + 41]], side(s, 16.5, 20));
         kit.archivolt('shish', 'x', c, base, r, 0.4, s > 0 ? [19.95, 20.2] : [-20.2, -19.95], 'gold');
       }
-      kit.box('cedar', -146, east, 49.4, 50, ...side(s, 14, 20));
+      kit.box('cedar', -146, east, FLOOR + 40.4, FLOOR + 41, ...side(s, 14, 20));
     }
-    kit.roof(() => kit.box('limestone', -146, -114, 29, 50, -10.3, 10.3));
-    kit.box('limestone', -146.2, -144, 30, 50, -20, 20);
-    kit.pilaster('shish', 'z', 0, 2, [31, 49], -146.2, -1, 0.3);
-    for (const s of signs) kit.pilaster('shish', 'z', s * 10, 2, [31, 49], -146.2, -1, 0.3);
+    kit.roof(() => kit.box('limestone', -146, -114, FLOOR + 20, FLOOR + 41, -10.3, 10.3));
+    kit.box('limestone', -146.2, -144, FLOOR + 21, FLOOR + 41, -20, 20);
+    kit.pilaster('shish', 'z', 0, 2, [FLOOR + 22, FLOOR + 40], -146.2, -1, 0.3);
+    for (const s of signs) kit.pilaster('shish', 'z', s * 10, 2, [FLOOR + 22, FLOOR + 40], -146.2, -1, 0.3);
   });
 
   // Aliyah: the upper storey (tagged as sanctuaryRoof so cutaway reveals the Heichal, Devir & Amah Traksin from above).
   const upper: Rect = [-147, east, -20, 20];
-  const top = 99;
+  const top = FLOOR + 90;
   kit.roof(() => {
     kit.about('marble_wave_wall', () => {
-      kit.box('wave', upper[0] + 1, upper[1], 50, top, -19, 19);
-      for (const [a, b, window] of [[50, 66, { w: 2.4, h: 6, sill: 5, arch: true }], [66, 82, { w: 2.4, h: 6, sill: 5, arch: false }], [82, top, { w: 2.4, h: 6, sill: 5, arch: true }]] as const) {
+      kit.box('wave', upper[0] + 1, upper[1], FLOOR + 41, top, -19, 19);
+      for (const [a, b, window] of [[FLOOR + 41, FLOOR + 57, { w: 2.4, h: 6, sill: 5, arch: true }], [FLOOR + 57, FLOOR + 73, { w: 2.4, h: 6, sill: 5, arch: false }], [FLOOR + 73, top, { w: 2.4, h: 6, sill: 5, arch: true }]] as const) {
         for (const s of signs) facade(kit, 'x', [upper[0], upper[1]], [a, b], s * 20, s, { n: 10, window, mat: 'wave', pilaster: 1.8 });
         facade(kit, 'z', [-19, 19], [a, b], upper[0], -1, { n: 5, window, mat: 'wave', pilaster: 1.8 });
         kit.ring('shish', upper, a - 0.9, cornice(1.8, 1));
@@ -2762,7 +2796,7 @@ function rod(kit: Kit, mat: Mat, points: readonly P3[], radius: number, steps: n
 
 /** Continuous gold-overlaid floor of the Heichal and Devir (Melachim I 6:15, 30). */
 function goldFloor(kit: Kit, [x0, x1, z0, z1]: Rect): void {
-  kit.box('inFloor', x0, x1, 8.9, 9, z0, z1);
+  kit.box('inFloor', x0, x1, FLOOR - 0.1, FLOOR, z0, z1);
 }
 
 /**
@@ -2816,7 +2850,7 @@ function doorFrame(kit: Kit, x: number, out: number, width: number): void {
  * Cedar beam between the wall of the Heichal and the wall of the Ulam, "so that it should not lean"
  * (Middos 3:8). It rests on stepped brackets and has three gilded bands.
  */
-function tieBeam(kit: Kit, [x0, x1]: P2, y: number, z: number): void {
+function klonsa(kit: Kit, [x0, x1]: P2, y: number, z: number): void {
   const [w, h, cut] = [0.45, 0.55, 0.15];
   kit.prism('inCedar', [[-w, cut - h], [cut - w, -h], [w - cut, -h], [w, cut - h], [w, h - cut], [w - cut, h], [cut - w, h], [-w, h - cut]], x0, x1, (a, b, t) => [t, y + b, z + a]);
   for (const [end, out] of [[x0, 1], [x1, -1]] as const) {
@@ -2833,36 +2867,41 @@ function buildUlam(kit: Kit): void {
   const [x0, x1] = ULAM.interior.x;
   // Marble floor with the open stream. The water comes out from under the threshold (Yechezkel 47:1).
   for (const [a, b, z] of [[x0, x1, 10], [x1, FACE, 7]] as const) {
-    for (const s of signs) kit.box('inKachal', a, b, 8.4, 9, ...side(s, z - 0.8, z));
-    kit.box('inShish', a, b, 8.4, 9, -z + 0.8, STAIR_SLOT[0]);
-    kit.box('inShish', a, b, 8.4, 9, STAIR_SLOT[1], z - 0.8);
+    for (const s of signs) kit.box('inKachal', a, b, FLOOR - 0.6, FLOOR, ...side(s, z - 0.8, z));
+    kit.box('inShish', a, b, FLOOR - 0.6, FLOOR, -z + 0.8, STAIR_SLOT[0]);
+    kit.box('inShish', a, b, FLOOR - 0.6, FLOOR, STAIR_SLOT[1], z - 0.8);
   }
-  kit.box('shish', x0, FACE, 8.3, 9 - FLOOR_CUT, ...STAIR_SLOT);
+  kit.box('shish', x0, FACE, FLOOR - 0.7, FLOOR - FLOOR_CUT, ...STAIR_SLOT);
 
+  const [doorA, doorY]: [P2, P2] = [[BEIS_HACHALIFOS[0]!.door.x[0], BEIS_HACHALIFOS[0]!.door.x[1]], [BEIS_HACHALIFOS[0]!.door.y[0], BEIS_HACHALIFOS[0]!.door.y[1]]];
+  const chalifos: Opening[] = [{ a: doorA, y: doorY }];
+  /** The run of the wall on both sides of the door of Beis HaChalifos. */
+  const beside: P2[] = [[x0, doorA[0] - 0.35], [doorA[1] + 0.35, x1]];
   for (const s of signs) {
     const t = side(s, 10, 10.3);
     const face = s * 10;
-    kit.slab('inShish', 'x', [x0, x1], [8.4, 13], t);
-    kit.slab('inWave', 'x', [x0, x1], [13, 33], t, { from: [0, 13, 0] });
-    kit.slab('inRelief', 'x', [x0, x1], [33, 39], t, { from: [x0, 33, 0] });
-    kit.slab('inShish', 'x', [x0, x1], [39, 49], t);
-    kit.mould('inGold', 'x', [x0, x1], face, -s, 9, plinth(1.2, 0.3));
-    for (const y of [12.8, 32.8, 39]) kit.mould('inGold', 'x', [x0, x1], face, -s, y, fillet(0.45, 0.26));
-    kit.mould('inGold', 'x', [x0, x1], face, -s, 45.9, cornice(2, 1));
+    kit.wall('inShish', 'x', [x0, x1], [FLOOR - 0.6, FLOOR + 4], t, chalifos);
+    kit.wall('inWave', 'x', [x0, x1], [FLOOR + 4, FLOOR + 24], t, chalifos, { from: [0, FLOOR + 4, 0] });
+    kit.slab('inRelief', 'x', [x0, x1], [FLOOR + 24, FLOOR + 30], t, { from: [x0, FLOOR + 24, 0] });
+    kit.wall('inShish', 'x', [x0, x1], [FLOOR + 30, FLOOR + 40], t, ATAROS_WINDOWS.map((x): Opening => ({ a: [x - 1, x + 1], y: ATAROS_SILL })));
+    for (const a of beside) kit.mould('inGold', 'x', a, face, -s, FLOOR, plinth(1.2, 0.3));
+    for (const a of beside) kit.mould('inGold', 'x', a, face, -s, FLOOR + 3.8, fillet(0.45, 0.26));
+    for (const y of [FLOOR + 23.8, FLOOR + 30]) kit.mould('inGold', 'x', [x0, x1], face, -s, y, fillet(0.45, 0.26));
+    kit.mould('inGold', 'x', [x0, x1], face, -s, FLOOR + 36.9, cornice(2, 1));
   }
 
   // West wall: the gold-plated portal of the Heichal.
   const [jamb0, jamb1] = HEICHAL.doorway.x;
-  for (const s of signs) kit.box('inRelief', jamb0, jamb1, 8.4, 29, ...side(s, 5, 10.3), { from: [jamb1, 9, 0] });
-  kit.box('inRelief', jamb0, jamb1, 29, 49.6, -10.3, 10.3, { from: [jamb1, 9, 0] });
+  for (const s of signs) kit.box('inRelief', jamb0, jamb1, FLOOR - 0.6, FLOOR + 20, ...side(s, 5, 10.3), { from: [jamb1, FLOOR, 0] });
+  kit.box('inRelief', jamb0, jamb1, FLOOR + 20, FLOOR + 40.6, -10.3, 10.3, { from: [jamb1, FLOOR, 0] });
   kit.about('heichal_doors', () => {
     doorFrame(kit, jamb1, 1, 1.3);
-    kit.mould('inGold', 'z', [-6.3, 6.3], jamb1, 1, 29.95, cornice(0.65, 0.5));
+    kit.mould('inGold', 'z', [-6.3, 6.3], jamb1, 1, FLOOR + 20.95, cornice(0.65, 0.5));
     doorFrame(kit, jamb0, -1, 0.9);
-    kit.mould('inGold', 'z', [-6.3, 6.3], jamb0, -1, 29.9, cornice(0.7, 0.6));
+    kit.mould('inGold', 'z', [-6.3, 6.3], jamb0, -1, FLOOR + 20.9, cornice(0.7, 0.6));
   });
-  kit.mould('inGold', 'z', [-10, 10], jamb1, 1, 45.9, cornice(2, 1));
-  kit.box('inShish', jamb0, jamb1, 8.4, 9, -5, 5);
+  kit.mould('inGold', 'z', [-10, 10], jamb1, 1, FLOOR + 36.9, cornice(2, 1));
+  kit.box('inShish', jamb0, jamb1, FLOOR - 0.6, FLOOR, -5, 5);
 
   kit.about('heichal_doors', () => {
     // Double doors: the outer pair stands in the thickness of the wall, the inner pair lies against it (Middos 4:1).
@@ -2877,13 +2916,105 @@ function buildUlam(kit: Kit): void {
   });
 
   kit.roof(() => kit.about('lebanon_cedar', () => {
-    kit.coffers('inCedar', 'inGold', [x0, x1, -10, 10], 47.9, 48.98, 4, 7, 0.7);
-    for (const s of signs) for (const y of [36, 40.3, 44.6]) tieBeam(kit, [x0, x1], y, s * 8.6);
+    kit.coffers('inCedar', 'inGold', [x0, x1, -10, 10], FLOOR + 38.9, FLOOR + 39.98, 4, 7, 0.7);
+    // Klonsaos: cedar beams from the wall of the Heichal to the wall of the Ulam, so that it should not lean (Middos 3:8).
+    for (const s of signs) for (const y of KLONSAOS) klonsa(kit, [x0, x1], y, s * 8.6);
   }));
+  kit.about('amaltraos_klonsaos', () => ulamChainsAndAtaros(kit));
+  kit.about('ulam', () => buildBeisHaChalifos(kit));
   kit.about('yachin_boaz', () => {
     for (const { position, name } of ULAM.pillars) buildPillar(kit, position, name === 'Yachin' ? 0 : 1);
   });
   kit.about('golden_vine', () => buildVine(kit));
+}
+
+/**
+ * Middos 3:8: chains of gold fixed in the ceiling of the Ulam, by which the young Kohanim climbed to see the crowns, and
+ * the crowns in the windows (Zecharyah 6:14 names four: of Chelem, Tuviyah, Yedayah and Chen). One chain hangs in
+ * front of each window, clear of the klonsaos.
+ */
+function ulamChainsAndAtaros(kit: Kit): void {
+  for (const s of signs) {
+    for (const x of ATAROS_WINDOWS) {
+      const [y0, y1] = ATAROS_SILL;
+      const back = s * (10.3 + ATAROS_DEPTH);
+      // The window: gold reveals, a blue ground at the back, and a sill that juts out to carry the crown.
+      kit.slab('inGold', 'x', [x - 1, x + 1], [y0 - 0.12, y0], [s * 10.3, back]);
+      kit.slab('inGold', 'x', [x - 1, x + 1], [y1, y1 + 0.12], [s * 10.3, back]);
+      for (const e of signs) kit.slab('inGold', 'x', [x + e * 1 - (e > 0 ? 0.12 : 0), x + e * 1 + (e < 0 ? 0.12 : 0)], [y0, y1], [s * 10.3, back]);
+      kit.slab('inKachal', 'x', [x - 1, x + 1], [y0, y1], [back, back - s * 0.08]);
+      kit.slab('inGold', 'x', [x - 1.25, x + 1.25], [y0 - 0.3, y0 - 0.05], [s * 9.8, s * 10.3]);
+      kit.mould('inGold', 'x', [x - 1.3, x + 1.3], s * 10, -s, y1 + 0.12, cornice(0.4, 0.3));
+      // The crown: a band with a beaded rim, rising in points.
+      const cz = s * (10.3 + ATAROS_DEPTH / 2);
+      kit.add('inGold', new THREE.CylinderGeometry(0.46, 0.4, 0.42, 24, 1, true).translate(x, y0 + 0.21, cz));
+      kit.add('inGold', new THREE.CylinderGeometry(0.4, 0.46, 0.42, 24, 1, true).scale(-1, 1, 1).translate(x, y0 + 0.21, cz));
+      for (const h of [0.02, 0.4]) kit.add('inGold', new THREE.TorusGeometry(0.44 + h * 0.05, 0.035, 5, 24).rotateX(Math.PI / 2).translate(x, y0 + h, cz));
+      for (const i of range(8)) {
+        const a = (i / 8) * Math.PI * 2;
+        kit.add('inGold', new THREE.ConeGeometry(0.07, 0.36, 6).translate(x + Math.cos(a) * 0.45, y0 + 0.6, cz + Math.sin(a) * 0.45));
+        kit.add('inGold', new THREE.SphereGeometry(0.05, 8, 6).translate(x + Math.cos(a) * 0.45, y0 + 0.8, cz + Math.sin(a) * 0.45));
+      }
+      // The chain, of oval links turned alternately, from the ceiling down to where a man can reach it.
+      // It hangs between the Ulam tables (|z| ≥ 6.5) and the middle of the hall.
+      const top = ULAM.interior.y[1] - 1.1;
+      const bottom = FLOOR + 3;
+      const pitch = 0.3;
+      const cx = x;
+      const chainZ = s * 5.6;
+      kit.add('inGold', new THREE.CylinderGeometry(0.22, 0.3, 0.2, 12).translate(cx, top + 0.1, chainZ));
+      const links: THREE.BufferGeometry[] = [];
+      for (let i = 0, y = top - 0.12; y > bottom; i++, y -= pitch) {
+        links.push(new THREE.TorusGeometry(0.13, 0.03, 4, 8).scale(1, 1.45, 1).rotateY(i % 2 ? Math.PI / 2 : 0).translate(cx, y, chainZ));
+      }
+      kit.add('inGold', mergeGeometries(links)!);
+      for (const g of links) g.dispose();
+    }
+  }
+}
+
+/**
+ * Beis HaChalifos (Middos 4:7): a room in each wing of the Ulam, where the knives were stored. A gilded door in the side
+ * of the Ulam opens on a passage through the thick wall, and the room has stone racks with knives on three walls.
+ */
+function buildBeisHaChalifos(kit: Kit): void {
+  for (const { door, passage, room } of BEIS_HACHALIFOS) {
+    const s = Math.sign(room.z[0]);
+    // The gilded frame of the door, on the face of the Ulam.
+    const [a0, a1] = door.x;
+    const [, top] = door.y;
+    for (const x of [a0 - 0.35, a1]) kit.slab('inGold', 'x', [x, x + 0.35], [FLOOR, top + 0.35], side(s, 9.85, 10.05));
+    kit.slab('inGold', 'x', [a0 - 0.35, a1 + 0.35], [top, top + 0.35], side(s, 9.85, 10.05));
+    kit.mould('inGold', 'x', [a0 - 0.55, a1 + 0.55], s * 10, -s, top + 0.35, cornice(0.5, 0.35));
+    // A stone threshold and a marble floor through the passage and the room.
+    kit.box('inShish', a0, a1, FLOOR - 0.05, FLOOR + 0.04, ...side(s, 9.9, 10.4));
+    kit.box('inKachal', passage.x[0] + 0.3, passage.x[1] - 0.3, FLOOR, FLOOR + 0.02, ...side(s, 10.4, Math.abs(room.z[0])));
+    kit.box('inKachal', room.x[0] + 0.3, room.x[1] - 0.3, FLOOR, FLOOR + 0.02, Math.min(...room.z) + 0.3, Math.max(...room.z) - 0.3);
+    // Racks: three stone shelves on the west, east and far walls, with knives hung blade down from bronze rails.
+    const [x0, x1] = room.x;
+    const far = s * Math.max(Math.abs(room.z[0]), Math.abs(room.z[1]));
+    const near = s * Math.min(Math.abs(room.z[0]), Math.abs(room.z[1]));
+    const along: P2 = [Math.min(near, far) + 0.8, Math.max(near, far) - 0.8];
+    for (const h of [1.4, 2.6, 3.8]) {
+      const y = FLOOR + h;
+      for (const [wall, out] of [[x0, 1], [x1, -1]] as const) {
+        kit.slab('inShish', 'z', along, [y - 0.12, y], [wall, wall + out * 0.45]);
+        kit.add('inBronze', new THREE.CylinderGeometry(0.03, 0.03, along[1] - along[0], 6).rotateX(Math.PI / 2).translate(wall + out * 0.3, y + 0.75, (along[0] + along[1]) / 2));
+        for (const z of bays(along[0] + 0.3, along[1] - 0.3, 16)) knife(kit, [wall + out * 0.3, y + 0.75, z], 'z');
+      }
+      kit.slab('inShish', 'x', [x0 + 0.6, x1 - 0.6], [y - 0.12, y], [far, far - s * 0.45]);
+      kit.add('inBronze', new THREE.CylinderGeometry(0.03, 0.03, x1 - x0 - 1.2, 6).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, y + 0.75, far - s * 0.3));
+      for (const x of bays(x0 + 0.9, x1 - 0.9, 9)) knife(kit, [x, y + 0.75, far - s * 0.3], 'x');
+    }
+  }
+}
+
+/** A knife hung on a rail at `p`: a ring, a handle and a blade, its flat along `axis`. */
+function knife(kit: Kit, [x, y, z]: P3, axis: Axis): void {
+  const flat = (w: number, h: number, t: number) => (axis === 'z' ? new THREE.BoxGeometry(t, h, w) : new THREE.BoxGeometry(w, h, t));
+  kit.add('inBronze', new THREE.TorusGeometry(0.05, 0.012, 3, 6).rotateY(axis === 'z' ? Math.PI / 2 : 0).translate(x, y - 0.03, z));
+  kit.add('inShish', flat(0.05, 0.22, 0.04).translate(x, y - 0.19, z));
+  kit.add('inBronze', flat(0.08, 0.5, 0.012).translate(x, y - 0.55, z));
 }
 
 /** Yachin or Boaz (I Melachim 7:15–22): pedestal, fluted bronze shaft, network with pomegranates, lily capital. */
@@ -2954,14 +3085,14 @@ function buildVine(kit: Kit): void {
     s: [about(widthScale, 0.14), about(heightScale, 0.18), about(widthScale, 0.14)],
   });
 
-  for (const high of [31.35, 34.15]) rod(kit, 'inCarved', [[x - 0.14, high, -post - 0.45], [x - 0.14, high, 0], [x - 0.14, high, post + 0.45]], 0.12, 2, 6);
+  for (const high of [FLOOR + 22.35, FLOOR + 25.15]) rod(kit, 'inCarved', [[x - 0.14, high, -post - 0.45], [x - 0.14, high, 0], [x - 0.14, high, post + 0.45]], 0.12, 2, 6);
   for (const s of signs) {
-    rod(kit, 'inCarved', [[x, 9, s * post], [x, 19, s * post], [x, 34.8, s * post]], 0.18, 4, 8);
-    kit.box('inCarved', x - 0.34, x + 0.34, 9, 9.55, s * post - 0.34, s * post + 0.34);
+    rod(kit, 'inCarved', [[x, FLOOR, s * post], [x, FLOOR + 10, s * post], [x, FLOOR + 25.8, s * post]], 0.18, 4, 8);
+    kit.box('inCarved', x - 0.34, x + 0.34, FLOOR, FLOOR + 0.55, s * post - 0.34, s * post + 0.34);
     // Stem winding up the post, with fuller golden leaves and monumental man-tall side clusters.
     const climb = (t: number): P3 => {
       const a = t * Math.PI * 2 * 6 + (s > 0 ? 0 : Math.PI);
-      return [x + Math.cos(a) * 0.28, lerp(9.4, 32.0, t), s * post + Math.sin(a) * 0.30];
+      return [x + Math.cos(a) * 0.28, lerp(FLOOR + 0.4, FLOOR + 23, t), s * post + Math.sin(a) * 0.30];
     };
     rod(kit, 'inCarved', range(37).map((i) => climb(i / 36)), 0.115, 84, 5);
     for (const i of range(20)) {
@@ -2969,15 +3100,15 @@ function buildVine(kit: Kit): void {
       const k = i % 2 ? 1 : -1;
       leaf([x + 0.36, high, z + k * 0.22], about(0.64, 0.14), -k * about(1.1, 0.5));
     }
-    grapes([x + 0.26, 20.6, s * (post - 0.45)], 1.45, 2.15);
-    grapes([x + 0.26, 25.8, s * (post + 0.38)], 1.52, 2.25);
-    grapes([x + 0.28, 30.4, s * (post - 0.55)], 1.55, 2.25);
+    grapes([x + 0.26, FLOOR + 11.6, s * (post - 0.45)], 1.45, 2.15);
+    grapes([x + 0.26, FLOOR + 16.8, s * (post + 0.38)], 1.52, 2.25);
+    grapes([x + 0.28, FLOOR + 21.4, s * (post - 0.55)], 1.55, 2.25);
   }
   // Three rich stems weave across the lintel; monumental golden clusters hang dramatically above the doorway.
   for (const [base, rise, waves, phase, thick, bunches, wScale, hScale] of [
-    [31.55, 0.42, 2.5, 0.4, 0.18, 7, 1.42, 2.02],
-    [32.95, 0.52, 3, 1.9, 0.15, 6, 1.24, 1.74],
-    [34.15, 0.36, 2, 3.6, 0.12, 4, 1.08, 1.48],
+    [FLOOR + 22.55, 0.42, 2.5, 0.4, 0.18, 7, 1.42, 2.02],
+    [FLOOR + 23.95, 0.52, 3, 1.9, 0.15, 6, 1.24, 1.74],
+    [FLOOR + 25.15, 0.36, 2, 3.6, 0.12, 4, 1.08, 1.48],
   ] as const) {
     const stem = (t: number): P3 => {
       const a = t * Math.PI * 2 * waves + phase;
@@ -3065,7 +3196,7 @@ function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2
 }
 
 /** The carved register of both rooms, between the middles of its two borders. */
-const CARVED: P2 = [15.3, 26.7];
+const CARVED: P2 = [FLOOR + 6.3, FLOOR + 17.7];
 
 function buildHeichal(kit: Kit): void {
   const [x0, x1] = HEICHAL.interior.x;
@@ -3078,9 +3209,9 @@ function buildHeichal(kit: Kit): void {
     // of the door. Its cedar boards ("from the ground up to the windows", 41:16) are overlaid with gold like
     // the whole House (I Melachim 6:22), so no bare wood shows inside.
     kit.about('pure_gold_relief', () => {
-      const registers = { from: [x1, 9, 0] } as const;
-      kit.slab('inRelief', 'x', [x0, x1], [8.4, CARVED[0]], side(s, 10, 10.3), registers);
-      kit.wall('inRelief', 'x', [x0, x1], [CARVED[1], 49.6], side(s, 10, 10.3), windows.map(({ x, y }) => ({ a: x, y })), registers);
+      const registers = { from: [x1, FLOOR, 0] } as const;
+      kit.slab('inRelief', 'x', [x0, x1], [FLOOR - 0.6, CARVED[0]], side(s, 10, 10.3), registers);
+      kit.wall('inRelief', 'x', [x0, x1], [CARVED[1], FLOOR + 40.6], side(s, 10, 10.3), windows.map(({ x, y }) => ({ a: x, y })), registers);
     });
     const posts = [x0 + 0.7, ...range(4).map((i) => -104.5 + i * 8), x1 - 1.2];
     kit.about('pure_gold_relief', () => {
@@ -3096,17 +3227,17 @@ function buildHeichal(kit: Kit): void {
         kit.slab('inGold', 'x', [x[0] - 0.6, x[1] + 0.6], [y[0] - 0.5, y[0]], [face, face - s * 0.45]);
       }
     });
-    kit.mould('inGold', 'x', [x0, x1 - 0.3], face, -s, 9, plinth(1.4, 0.34));
-    for (const y of [...CARVED, 33]) {
+    kit.mould('inGold', 'x', [x0, x1 - 0.3], face, -s, FLOOR, plinth(1.4, 0.34));
+    for (const y of [...CARVED, FLOOR + 24]) {
       kit.mould('inGold', 'x', [x0, x1], face, -s, y - 0.3, fillet(0.6, 0.24));
       for (const x of bays(x0, x1, 24)) kit.put('rosetteIn', [x, y, face - s * 0.22], { ry: look('x', -s), s: 0.26 });
     }
-    for (const x of posts) kit.pilaster('inGold', 'x', x, 1.15, [10.3, 46.2], face, -s, 0.4);
+    for (const x of posts) kit.pilaster('inGold', 'x', x, 1.15, [FLOOR + 1.3, FLOOR + 37.2], face, -s, 0.4);
   }
-  for (const s of signs) kit.mould('inGold', 'z', side(s, 5.95, 10), x1, -1, 33 - 0.3, fillet(0.6, 0.24));
-  kit.ring('inGold', rect, 46.2, inwards(cornice(2.1, 1.1)));
+  for (const s of signs) kit.mould('inGold', 'z', side(s, 5.95, 10), x1, -1, FLOOR + 24 - 0.3, fillet(0.6, 0.24));
+  kit.ring('inGold', rect, FLOOR + 37.2, inwards(cornice(2.1, 1.1)));
   // Cedar beams and boards, all overlaid with gold (I Melachim 6:15, 22): satin in the hollows, burnished on the trim.
-  kit.roof(() => kit.about('pure_gold_relief', () => kit.coffers('inSatin', 'inGold', rect, 48.2, 49.55, 10, 5, 0.8)));
+  kit.roof(() => kit.about('pure_gold_relief', () => kit.coffers('inSatin', 'inGold', rect, FLOOR + 39.2, FLOOR + 40.55, 10, 5, 0.8)));
 }
 
 function buildDevir(kit: Kit): void {
@@ -3118,13 +3249,13 @@ function buildDevir(kit: Kit): void {
   // The two-amah partition with its doorway.
   const [p0, p1] = PARTITION.bounds.x;
   const gap = PARTITION.opening.z[1];
-  const registers = { from: [p1, 9, 0] } as const;
+  const registers = { from: [p1, FLOOR, 0] } as const;
   for (const s of signs) {
-    kit.box('inRelief', p0, p1, 8.4, 29, ...side(s, gap, 10.3), registers);
-    kit.slab('inGold', 'x', [p0 - 0.04, p1 + 0.04], [9, 29], side(s, gap - 0.04, gap + 0.5));
+    kit.box('inRelief', p0, p1, FLOOR - 0.6, FLOOR + 20, ...side(s, gap, 10.3), registers);
+    kit.slab('inGold', 'x', [p0 - 0.04, p1 + 0.04], [FLOOR, FLOOR + 20], side(s, gap - 0.04, gap + 0.5));
   }
-  kit.roof(() => kit.box('inRelief', p0, p1, 29, 49.6, -10.3, 10.3, registers));
-  kit.box('inGold', p0, p1, 8.4, 9, -gap, gap);
+  kit.roof(() => kit.box('inRelief', p0, p1, FLOOR + 20, FLOOR + 40.6, -10.3, 10.3, registers));
+  kit.box('inGold', p0, p1, FLOOR - 0.6, FLOOR, -gap, gap);
   devirDoors(kit, p1, gap - 0.04);
 
   goldFloor(kit, rect);
@@ -3134,15 +3265,15 @@ function buildDevir(kit: Kit): void {
     const along: P2 = [middle - 10.3, axis === 'x' ? x1 : middle + 10.3];
     const through: P2 = [face, face - out * 0.3];
     const room: P2 = [middle - 10, middle + 10];
-    kit.slab('inRelief', axis, along, [8.4, CARVED[0]], through, { from: axis === 'x' ? [x1, 9, 0] : [0, 9, 0] });
+    kit.slab('inRelief', axis, along, [FLOOR - 0.6, CARVED[0]], through, { from: axis === 'x' ? [x1, FLOOR, 0] : [0, FLOOR, 0] });
     kit.slab('inSatin', axis, along, [CARVED[0], ceiling], through);
-    kit.mould('inGold', axis, room, face, out, 9, plinth(1.2, 0.28));
+    kit.mould('inGold', axis, room, face, out, FLOOR, plinth(1.2, 0.28));
     kit.mould('inGold', axis, room, face, out, CARVED[0] - 0.3, fillet(0.6, 0.2));
-    for (const a of posts) kit.pilaster('inGold', axis, middle + a, 1, [10.2, 26.6], face, out, 0.26);
-    carvedRegister(kit, axis, posts.map((a): P2 => [middle + a, Math.abs(a) < 5 ? 1.18 : 0]), [CARVED[0] + 0.3, 26.5], face, out, 0.18, 'inGold');
+    for (const a of posts) kit.pilaster('inGold', axis, middle + a, 1, [FLOOR + 1.2, FLOOR + 17.6], face, out, 0.26);
+    carvedRegister(kit, axis, posts.map((a): P2 => [middle + a, Math.abs(a) < 5 ? 1.18 : 0]), [CARVED[0] + 0.3, FLOOR + 17.5], face, out, 0.18, 'inGold');
   }
-  kit.ring('inGold', rect, 26.6, inwards(cornice(1.6, 0.8)));
-  kit.roof(() => kit.coffers('inSatin', 'inGold', rect, 28.15, ceiling - 0.02, 8, 8, 0.5));
+  kit.ring('inGold', rect, FLOOR + 17.6, inwards(cornice(1.6, 0.8)));
+  kit.roof(() => kit.coffers('inSatin', 'inGold', rect, FLOOR + 19.15, ceiling - 0.02, 8, 8, 0.5));
 
   kit.about('even_hashtiyah', () => buildFoundationStone(kit, evenHashtiyah));
   kit.about('paroches', () => {
@@ -3160,7 +3291,7 @@ function devirDoors(kit: Kit, p1: number, lining: number): void {
   const leaf = 1.5;
   const thick = 0.11;
   const a: P2 = [p1 - 0.02 - leaf, p1 - 0.02];
-  const y: P2 = [9.02, 28.92];
+  const y: P2 = [FLOOR + 0.02, FLOOR + 19.92];
   for (const s of signs) {
     // The leaf against the jamb shows only its edges. The one folded over it shows its carved face.
     kit.slab('inGold', 'x', a, y, [s * lining, s * (lining - thick)]);
@@ -3218,13 +3349,13 @@ function buildFoundationStone(kit: Kit, { x, y, z }: Bounds): void {
  * follows Yoma 5:1; the opening itself is a film device.
  */
 function buildCurtain(kit: Kit, x: number, out: number): void {
-  const top = 28.75;
-  const bottom = 9.06;
-  const tie = 15.5;
+  const top = FLOOR + 19.75;
+  const bottom = FLOOR + 0.06;
+  const tie = FLOOR + 6.5;
   const inner = (y: number) => {
     const drawn = y < tie
       ? lerp(2.6, 3.3, THREE.MathUtils.smoothstep(y, bottom, tie))
-      : 3.3 * (1 - THREE.MathUtils.smoothstep(y, tie, 26.4));
+      : 3.3 * (1 - THREE.MathUtils.smoothstep(y, tie, FLOOR + 17.4));
     return drawn + 0.02;
   };
   /** A point of the cloth: `u` 0 at the wall and 1 at the parting, `v` 0 at the hem and 1 at the rod. */
@@ -3297,12 +3428,12 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
     // Gold cord that draws the half back, with its boss on the wall side.
     const cord = range(9).map((k): P3 => {
       const t = k / 8;
-      return [x + out * 0.36, lerp(17.2, tie - 0.2, t) - Math.sin(Math.PI * t) * 0.55, s * lerp(9.7, inner(tie) - 0.05, t)];
+      return [x + out * 0.36, lerp(FLOOR + 8.2, tie - 0.2, t) - Math.sin(Math.PI * t) * 0.55, s * lerp(9.7, inner(tie) - 0.05, t)];
     });
     rod(kit, 'inGold', cord, 0.09, 40, 6);
     for (const z of bays(0.2, 9.8, 12)) kit.put('curtainRing', [x, top + 0.2, s * z], { s: [0.3, 0.34, 0.3] });
     // A pillar overlaid with gold, with burnished bands, as the Mishkan's were (Shemos 26:32). No bare wood shows.
-    kit.within([x + out * 0.16, 9, s * 9.62], 0, () => {
+    kit.within([x + out * 0.16, FLOOR, s * 9.62], 0, () => {
       kit.add('inGold', lathe([[0.27, 0.7], [0.25, 19]], 16, 1, 6), { ownUV: true });
       for (const [h, r] of [[0, 0.36], [6.5, 0.31], [13, 0.31], [19, 0.36]] as const) {
         kit.add('inGold', lathe([[r * 0.86, h], [r, h + 0.1], [r, h + 0.6], [r * 0.86, h + 0.7]], 16, 2, 0.4), { ownUV: true });
@@ -3403,8 +3534,8 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
   const lay = (geometry: THREE.BufferGeometry, material: THREE.Material) => laid.get(material)!.push(geometry);
 
   // Through the Ulam, down the steps, across the Azarah and through the inner gate.
-  lay(waterGeometry(rowsOf(reaches(-66, -50, () => 8.8))), calm);
-  lay(waterGeometry(rowsOf(reaches(-50, -40, (x) => lerp(8.8, 3.86, (x + 50) / 10)))), rapid);
+  lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.2))), calm);
+  lay(waterGeometry(rowsOf(reaches(-50, -40, (x) => lerp(FLOOR - 0.2, 3.86, (x + 50) / 10)))), rapid);
   lay(waterGeometry(rowsOf(reaches(-40, 100, (_, y) => Math.min(y, 3.86)))), calm);
   lay(waterGeometry(rowsOf(reaches(100, 108, (x) => lerp(3.8, COURT_WATER, (x - 100) / 8)))), rapid);
 
@@ -3530,7 +3661,7 @@ const DAY_INTENSITY = 4.6;
 function buildLight(group: THREE.Group): Updater[] {
   const warm = '#ffc27a';
   for (const [name, x, y, power, reach] of [
-    ['Ulam', -60.5, 34, 22, 13], ['Heichal east', -81, 27, 28, 14.5], ['Heichal west', -102, 27, 27, 14.5], ['Kodesh HaKodashim', -121, 22.5, 18, 10.5],
+    ['Ulam', -60.5, FLOOR + 25, 22, 13], ['Heichal east', -81, FLOOR + 18, 28, 14.5], ['Heichal west', -102, FLOOR + 18, 27, 14.5], ['Kodesh HaKodashim', -121, FLOOR + 13.5, 18, 10.5],
   ] as const) {
     const light = new THREE.PointLight(warm, power, reach, 1.6);
     light.name = `fill light: ${name}`;
@@ -3622,7 +3753,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   area('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(-40, 50, (_, y) => y)));
   for (const row of LISHKOS_HAKODESH) area(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row), true);
   area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
-  area('ulam_steps_12', 'ulam_steps', (kit) => buildUlamSteps(kit, ULAM.stairs.length));
+  area('ulam_steps_12', 'ulam_steps', buildUlamSteps);
   area('the House', 'taim_side_chambers', (kit) => {
     buildPlinthAndStairs(kit);
     kit.about('sanctuary_facade', () => buildFront(kit));

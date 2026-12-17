@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import type { MaterialLibrary as Materials } from '../materials/textures';
+import { applyBoxUV, TILE_METERS, type MaterialLibrary as Materials } from '../materials/textures';
 
 const SOURCE_ID = 'givati_first_temple_channel';
 const channelX = -74;
@@ -33,6 +33,7 @@ export function buildFirstTempleArchaeology(
     return owned;
   };
   const stone = material(mats.jerusalemLimestone, 0xe7d3b5);
+  const damStone = mats.jerusalemLimestone;
   const floor = material(mats.altarWhitewash, 0x9e886d);
   const lining = material(mats.altarWhitewash, 0x695f50);
   const timber = material(mats.lebanonCedar, 0xbd9b77);
@@ -41,13 +42,22 @@ export function buildFirstTempleArchaeology(
   disposables.push(ceramic);
 
   const add = (mat: THREE.Material, geometry: THREE.BufferGeometry): void => {
+    if (geometry.index) {
+      const indexed = geometry;
+      geometry = indexed.toNonIndexed();
+      indexed.dispose();
+    }
     const batch = batches.get(mat);
     if (batch) batch.push(geometry);
     else batches.set(mat, [geometry]);
   };
+  const tileInAmos = ([u, v]: readonly [number, number]): [number, number] => [u / AMAH, v / AMAH];
+  const limestoneTile = tileInAmos(TILE_METERS.jerusalemLimestone);
   const box = (mat: THREE.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => {
-    add(mat, new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0)
-      .translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
+    const geometry = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0)
+      .translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    add(mat, mat === stone || mat === damStone ? applyBoxUV(geometry, limestoneTile) : geometry.toNonIndexed());
+    geometry.dispose();
   };
 
   // A shortened display trace west of the modeled Ophel wall and ridge houses.
@@ -179,6 +189,7 @@ export function buildFirstTempleArchaeology(
 
   // The Rishon display is translated 15 m south by its caller. Keep the dam
   // near the existing Shiloach landmark, on the projected Givati channel axis.
+  const basinNorth = (573 - 15) / AMAH;
   const damNorth = (595 - 15) / AMAH;
   const damSouth = damNorth + 8.8 / AMAH;
   const west = -48 / AMAH;
@@ -192,32 +203,42 @@ export function buildFirstTempleArchaeology(
     // The upper courses leave an open spillway with a stepped downstream apron.
     const spans = row < 9 ? [[west, east]] : [[west, sluice - 1.5], [sluice + 1.5, east]];
     for (const [left, right] of spans) {
-      box(floor, left, right, bottom, bottom + 1 / AMAH, damNorth, south - 0.18);
+      box(damStone, left, right, bottom, bottom + 1 / AMAH, damNorth, south - 0.18);
       for (let x = left - (row % 2) * 2; x < right; x += 4) {
         const lo = Math.max(left, x) + 0.025;
         const hi = Math.min(right, x + 4) - 0.025;
-        if (hi > lo) box(stone, lo, hi, bottom + 0.025, bottom + 1 / AMAH - 0.025,
+        if (hi > lo) box(damStone, lo, hi, bottom + 0.025, bottom + 1 / AMAH - 0.025,
           south - 0.32, south);
       }
     }
+  }
+  // Key the masonry into both banks below the original twelve-metre face.
+  const bankFoot = (left: number, right: number): number => Math.min(
+    base, terrainY(left, damNorth), terrainY(right, damNorth),
+    terrainY(left, damSouth), terrainY(right, damSouth),
+  ) - 1 / AMAH;
+  box(damStone, west, east, bankFoot(west, east), base, damNorth, damSouth);
+  box(damStone, west - 6 / AMAH, west, bankFoot(west - 6 / AMAH, west), crest, damNorth, damSouth - 1.9 / AMAH);
+  box(damStone, east, east + 10 / AMAH, bankFoot(east, east + 10 / AMAH), crest, basinNorth, damSouth - 1.9 / AMAH);
+  for (const [left, right] of [[west, sluice - 1.5], [sluice + 1.5, east]]) {
+    box(damStone, left, right, crest, crest + 0.32 / AMAH, damNorth, damNorth + 1.2 / AMAH);
   }
   for (let step = 0; step < 5; step++) {
     const start = damSouth - 4 + step * 2;
     const end = start + 2;
     const sill = -69.4 / AMAH - step * 0.6;
-    box(stone, sluice - 1.45, sluice + 1.45, base, sill, start, end);
-    box(stone, sluice - 2.5, sluice - 1.45, base, sill + 1.2, start, end);
-    box(stone, sluice + 1.45, sluice + 2.5, base, sill + 1.2, start, end);
+    box(damStone, sluice - 1.45, sluice + 1.45, base, sill, start, end);
+    box(damStone, sluice - 2.5, sluice - 1.45, base, sill + 1.2, start, end);
+    box(damStone, sluice + 1.45, sluice + 2.5, base, sill + 1.2, start, end);
   }
 
-  const basinNorth = (573 - 15) / AMAH;
   const waterY = crest - 3.6 / AMAH;
   for (const [left, right] of [[west, west + 2], [east - 2, east]]) {
-    box(stone, left, right, base, waterY + 0.8, basinNorth, damNorth);
+    box(damStone, left, right, base, waterY + 0.8, basinNorth, damNorth);
   }
-  box(stone, west + 2, east - 2, base, waterY + 0.8, basinNorth, basinNorth + 2);
+  box(damStone, west + 2, east - 2, base, waterY + 0.8, basinNorth, basinNorth + 2);
   const water = new THREE.MeshStandardMaterial({
-    color: 0x476e69, roughness: 0.27, side: THREE.FrontSide,
+    color: 0x277b88, roughness: 0.27, side: THREE.FrontSide,
   });
   water.defines = { ...water.defines, TB_NO_POINT_LIGHTS: '' };
   disposables.push(water);

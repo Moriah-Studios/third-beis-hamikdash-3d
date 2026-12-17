@@ -74,8 +74,8 @@ const BIGDEI_LAVAN_STAGES = new Set([
 
 /** Extended Ezekiel 47 spring path starting from the Devir threshold (x = -124) through WATER_PATH. */
 const EZEKIEL_SPRING_PATH: readonly Vec3[] = [
-  [-124, 8.95, 0.5],
-  [-112, 8.95, 1.5],
+  [-124, 9.95, 0.5],
+  [-112, 9.95, 1.5],
   ...WATER_PATH,
 ]
 

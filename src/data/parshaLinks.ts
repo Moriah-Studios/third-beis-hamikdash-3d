@@ -287,7 +287,7 @@ export const PARSHA_SPOTLIGHTS: Readonly<Record<ParshaSpotlightId, ParshaSpotlig
     actionLabel: txt('View Even HaShtiyah', 'אל אבן השתייה'),
     era: 'bayis_shlishi',
     sourceId: 'even_hashtiyah',
-    action: cam([-120, 10.25, 2.9], [-123.6, 9.1, 1.35], 38),
+    action: cam([-120, 11.25, 2.9], [-123.6, 10.1, 1.35], 38),
   },
 
   noach: {
@@ -1052,7 +1052,7 @@ export const PARSHA_SPOTLIGHTS: Readonly<Record<ParshaSpotlightId, ParshaSpotlig
     actionLabel: txt('Behold the Kohen Gadol in Bigdei Zahav', 'אל הכהן הגדול בבגדי זהב'),
     era: 'bayis_shlishi',
     sourceId: 'kohen_gadol',
-    action: cam([-97.2, 11.5, 3.2], [-93.6, 10.95, 0], 49),
+    action: cam([-97.2, 12.5, 3.2], [-93.6, 11.95, 0], 49),
   },
 
   // =========================================================================
@@ -1364,7 +1364,7 @@ export const PARSHA_SPOTLIGHTS: Readonly<Record<ParshaSpotlightId, ParshaSpotlig
     actionLabel: txt('Behold the Kohen Gadol in the Heichal', 'מבט אל הכהן הגדול בהיכל'),
     era: 'bayis_shlishi',
     sourceId: 'kohen_gadol',
-    action: cam([-97.2, 11.5, 3.2], [-93.6, 10.95, 0], 49),
+    action: cam([-97.2, 12.5, 3.2], [-93.6, 11.95, 0], 49),
   },
 
   nitzavim_vayeilech: {

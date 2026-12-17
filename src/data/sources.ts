@@ -375,16 +375,17 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'ulam_steps', category: 'architecture', titleEn: 'Ascent to the Ulam', titleHe: 'מעלות האולם',
     focusAmos: view([-25, 12, -6], [-46, 7, 0], 58),
-    dimension: '12 risers · 5 amos or 2.4 m total',
-    summary: 'Twelve broad steps rise from court level at Y = 4 to the House floor at Y = 9, continuing the graduated ascent along Mount Moriah.',
+    dimension: '12 risers of ½ amah · 6 amos or 2.88 m total',
+    summary: 'Twelve broad steps, each half an amah high, lift the floor of the House 6 amos above the Azarah and continue the graduated ascent along Mount Moriah. The Mishnah sets them in flights with landings of 3, 3 and 4 amos.',
     citations: [
       vision('40:49', 'The Hebrew verse mentions steps without giving their number.'),
-      middos('3:6', 'Counts twelve steps with half-amah risers in the Second Temple approach.'),
+      vision('41:8', 'Gives the foundation of the House as a full reed, six amos, above the court.'),
+      middos('3:6', 'Counts twelve steps with half-amah risers in the Second Temple approach, with landings of three, three and four amos between the flights.'),
       house('4:10, 6:3', 'Codifies twelve steps leading up to the Ulam as part of the 22-amah ascent.'),
       cite('Rashi on Yechezkel', '40:49', 'Supplies twelve steps in his explanation of the ascent.'),
       cite('Likkutei Sichos', '29', 'Explains the ascending levels of Mount Moriah in Hilchos Beis HaBechirah (Parshas Re’eh) as rising concentric degrees of holiness.'),
     ],
-    reconciliation: 'The model renders twelve steps per Rambam, Rashi and Middos across the 5-amah rise between Y = 4 and Y = 9.',
+    reconciliation: 'The model renders twelve steps of half an amah each per Rambam, Rashi and Middos. Twelve times a half amah is the 6-amah foundation of Yechezkel 41:8, so the House floor stands 6 amos above the Azarah. The model scales the treads and the 3, 3 and 4 amah landings of Middos 3:6 into a 10-amah run to leave the Kiyor clear.',
   },
   {
     id: 'sanctuary_facade', category: 'architecture', titleEn: 'Sanctuary façade and five lintels', titleHe: 'חזית האולם והאמלתראות',
@@ -418,7 +419,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'golden_vine', category: 'architecture', titleEn: 'Gefen Shel Zahav · golden vine', titleHe: 'גפן של זהב',
-    focusAmos: view([-55.8, 27, 0], [-65.6, 30.5, 0], 54),
+    focusAmos: view([-55.8, 28, 0], [-65.6, 31.5, 0], 54),
     dimension: 'Model spread 13 × 0.8 × 3 amos · 6.24 × 0.384 × 1.44 m',
     summary: 'Gold stems climb posts and spread leaves and grape clusters above the Heichal doorway.',
     citations: [
@@ -429,11 +430,11 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'roof_kalai_orev', category: 'architecture', titleEn: 'Ma’akeh and Kal’ei Orev', titleHe: 'מעקה וכלה עורב',
-    focusAmos: view([-37, 116, 32], [-51, 107, 27], 38),
+    focusAmos: view([-37, 117, 32], [-51, 108, 27], 38),
     dimension: 'Parapet 3 amos · 1.44 m. Points 1 amah · 0.48 m',
-    summary: 'A capped parapet and two rows of gold-coloured points trace the roofline.',
+    summary: 'A capped parapet three amos high and two rows of gold-coloured points, one amah high, trace the roofline.',
     citations: [
-      middos('4:6', 'Includes the parapet and bird deterrent in the height calculation and records a different reckoning by R. Yehudah.'),
+      middos('4:6', 'Counts a parapet of three amos and a Kal’ei Orev of one amah in the height of the House, and records a different reckoning by R. Yehudah.'),
       house('4:3', 'Describes an iron blade one amah high that keeps birds from settling.'),
       bavli('Menachos', '107a', 'Connects the roof fitting with donations of iron.'),
     ],
@@ -441,7 +442,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'ulam', category: 'architecture', titleEn: 'Ulam · entrance hall', titleHe: 'האולם',
-    poiId: 'ulam', focusAmos: view([-48, 14, 0], [-64, 19, 0], 70),
+    poiId: 'ulam', focusAmos: view([-48, 15, 0], [-64, 20, 0], 70),
     dimension: '20 wide × 11 deep amos · 9.6 × 5.28 m',
     summary: 'The porch lies between the columns and the Heichal doors. Two bread tables flank its open approach.',
     citations: [
@@ -450,11 +451,11 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       house('4:5', 'Includes the porch and its walls in the earlier transverse section.'),
       house('4:8', 'Gives a forty-amah entrance height and describes the open front.'),
     ],
-    reconciliation: 'Subtracting two three-amah shoulders from twenty gives the chosen fourteen-amah opening. Middos 3:7 records twenty for the earlier opening.',
+    reconciliation: 'Bayis Sheni has the twenty-amah opening of Middos 3:7. In Bayis Shlishi, two three-amah shoulders leave fourteen amos clear. Both models show the five lintels, cedar ties, gold chains and crowns.',
   },
   {
     id: 'heichal_doors', category: 'architecture', titleEn: 'Folding doors of the Heichal', titleHe: 'דלתות ההיכל',
-    focusAmos: view([-60, 17, -1], [-69, 18, 4], 64),
+    focusAmos: view([-60, 18, -1], [-69, 19, 4], 64),
     dimension: 'Opening 10 × 20 amos · 4.8 × 9.6 m',
     summary: 'Four gold-faced leaves stand open in the jambs and against the inner wall. Look for cheruvim, palms, bosses and ring pulls.',
     citations: [
@@ -467,7 +468,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'heichal', category: 'architecture', titleEn: 'Heichal · Holy Place', titleHe: 'היכל הקודש',
-    poiId: 'heichal', focusAmos: view([-75, 14, 1], [-101, 15, 0], 64),
+    poiId: 'heichal', focusAmos: view([-75, 15, 1], [-101, 16, 0], 64),
     dimension: '40 × 20 × 40 amos · 19.2 × 9.6 × 19.2 m',
     summary: 'The gold-lined hall holds the Menorah to the south, the Shulchan to the north and the incense altar farther east.',
     citations: [
@@ -475,12 +476,13 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       kings('6:17, 29–30', 'Gives an earlier forty-amah hall, carved walls and gold-covered flooring.'),
       house('4:3', 'Supplies forty amos of lower wall height in the earlier House.'),
       house('1:7', 'Locates the three sanctuary vessels in relation to one another.'),
+      middos('4:2', 'Records two small wickets (pishpeshin) in the Heichal doors, one on the north and one on the south. The Mishnah cites Yechezkel 44:2 for the south wicket, which no one entered.'),
     ],
     reconciliation: 'The gilded cornices and coffered ceiling divide the surfaces for the film. Yoma 33b and Menachos 98b place the Shulchan and the Menorah 2½ amos from the north and south walls; the model measures to the centerline of each vessel. I Melachim 6:18 names peka’im (gourds) and p’turi tzitzim (open flowers) in the carved walls. They accompany the dual-profile Keruvim and palms of Yechezkel 41:18–19 in the wall motif.',
   },
   {
     id: 'clerestory_windows', category: 'architecture', titleEn: 'High, outward-splayed windows', titleHe: 'חלוני שקופים אטומים',
-    focusAmos: view([-88, 29, 2], [-93, 41, -10], 56),
+    focusAmos: view([-88, 30, 2], [-93, 42, -10], 56),
     dimension: 'Ten inner openings 3 × 8 amos · 1.44 × 3.84 m',
     summary: 'Five high openings on each side widen toward the outside. The rays visible in the hall are a lighting effect.',
     citations: [
@@ -493,7 +495,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'paroches', category: 'architecture', titleEn: 'Paroches · woven partition', titleHe: 'פרוכת',
-    poiId: 'curtain', focusAmos: view([-103, 15, 1], [-113, 16, 0], 67),
+    poiId: 'curtain', focusAmos: view([-103, 16, 1], [-113, 17, 0], 67),
     dimension: 'Partition 2 amos · 0.96 m. Doorway 6 amos · 2.88 m wide',
     summary: 'Gathered panels on both faces of the partition frame a central view into the Devir.',
     citations: [
@@ -508,7 +510,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'kodesh_hakodashim', category: 'architecture', titleEn: 'Kodesh HaKodashim · Devir', titleHe: 'קודש הקודשים',
-    focusAmos: view([-115, 14, 0], [-125, 15, 0], 76),
+    focusAmos: view([-115, 15, 0], [-125, 16, 0], 76),
     dimension: '20 × 20 × 20 amos · 9.6 × 9.6 × 9.6 m',
     summary: 'The innermost room combines a square floor with the earlier cubical height and gold lining.',
     citations: [
@@ -520,9 +522,9 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'even_hashtiyah', category: 'architecture', titleEn: 'Even HaShtiyah · Foundation Stone', titleHe: 'אבן השתייה',
-    focusAmos: view([-120, 10.25, 2.9], [-123.6, 9.1, 1.35], 38),
+    focusAmos: view([-120, 11.25, 2.9], [-123.6, 10.1, 1.35], 38),
     dimension: '3 etzbaos · ⅛ amah · 0.06 m above the floor',
-    summary: 'A low outcrop supports the Ark at Y = 9.125 amos. Its model footprint is 2½ × 4 amos (1.2 × 1.92 m).',
+    summary: 'A low outcrop supports the Ark at Y = 10.125 amos. Its model footprint is 2½ × 4 amos (1.2 × 1.92 m).',
     citations: [
       cite('Mishnah Yoma', '5:2', 'Measures the stone’s projection after removal of the Ark as three fingerbreadths.'),
       bavli('Yoma', '53b–54b', 'Discusses the stone and the tradition behind its name.'),
@@ -609,7 +611,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'pure_gold_relief', category: 'materials', titleEn: 'Gold covering and carved relief', titleHe: 'ציפוי זהב וכרובים ותמרים',
-    focusAmos: view([-84, 17, 2], [-87, 18, 10], 43),
+    focusAmos: view([-84, 18, 2], [-87, 19, 10], 43),
     summary: 'Cheruvim and palms repeat across the gilded interior and doors. Gold also picks out mouldings, floors and coffers.',
     citations: [
       vision('41:18–20, 25', 'Alternates palms with cheruvim and describes human and lion faces on the wall figures.'),
@@ -621,7 +623,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'corinthian_bronze', category: 'materials', titleEn: 'Burnished copper and bronze', titleHe: 'נחושת מוצהבת',
-    focusAmos: view([-53, 15, 2], [-57.25, 15, 7.6], 50),
+    focusAmos: view([-53, 16, 2], [-57.25, 16, 7.6], 50),
     summary: 'The same warm bronze finish appears on the eastern doors, porch columns and Kiyor.',
     citations: [
       bavli('Yoma', '38a', 'Compares the exceptional shine of Nicanor’s copper to gold.'),
@@ -633,7 +635,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'lebanon_cedar', category: 'materials', titleEn: 'Lebanon cedar and other woods', titleHe: 'ארזי הלבנון',
-    focusAmos: view([-61, 25, 0], [-61, 48, 1], 48),
+    focusAmos: view([-61, 26, 0], [-61, 49, 1], 48),
     summary: 'Cedar-coloured beams and panels frame the porch ceiling. The vessel tradition distinguishes acacia from the olivewood of the great cheruvim.',
     citations: [
       kings('5:20, 28', 'Places the cedar supply in Lebanon.'),
@@ -661,7 +663,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'four_sacred_dyes', category: 'materials', titleEn: 'Three coloured yarns and fine linen', titleHe: 'תכלת ארגמן תולעת שני ושש',
-    focusAmos: view([-107, 14, -2], [-112.4, 15, -5], 44),
+    focusAmos: view([-107, 15, -2], [-112.4, 16, -5], 44),
     summary: 'The curtain and embroidery combine blue, purple, scarlet and pale linen. Shesh names a fibre and thread construction.',
     citations: [
       ex('25:4', 'Lists the three coloured materials and fine linen among the gifts.'),
@@ -691,7 +693,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   // Keilim and their fittings.
   {
     id: 'aron_habris', category: 'vessels', titleEn: 'Aron HaBris · Ark of the Covenant', titleHe: 'ארון הברית',
-    poiId: 'ark', focusAmos: view([-118.6, 12, 3.3], [-124, 10.6, 0], 46),
+    poiId: 'ark', focusAmos: view([-118.6, 13, 3.3], [-124, 11.6, 0], 46),
     dimension: '2½ × 1½ × 1½ amos · 1.2 × 0.72 × 0.72 m',
     summary: 'The Ark rests on the stone beneath two sets of wings. Its long axis runs north–south and its poles extend east–west.',
     citations: [
@@ -717,7 +719,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'solomon_cheruvim', category: 'vessels', titleEn: 'Solomon’s great Cheruvim', titleHe: 'כרובי שלמה',
-    focusAmos: view([-115.5, 14.4, 0], [-126, 14, 0], 67),
+    focusAmos: view([-115.5, 15.4, 0], [-126, 15, 0], 67),
     dimension: 'Each 10 amos high and across · 4.8 m. Each wing 5 amos · 2.4 m',
     summary: 'Two great gold-covered olivewood figures span the Devir. The inner wings meet while the outer tips reach opposite walls.',
     citations: [
@@ -729,7 +731,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'menorah', category: 'vessels', titleEn: 'Menorah · seven lamps', titleHe: 'המנורה',
-    poiId: 'menorah', focusAmos: view([-94.6, 11.8, 4.5], [-99, 10.7, 7.5], 48),
+    poiId: 'menorah', focusAmos: view([-94.6, 12.8, 4.5], [-99, 11.7, 7.5], 48),
     dimension: '18 tefachim · 3 amos · 1.44 m to seats. Model span 3.9 amos · 1.872 m',
     summary: 'Six straight branches rise in pairs from a central shaft on the south side. The seven lamps run north–south.',
     citations: [
@@ -757,7 +759,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'shulchan', category: 'vessels', titleEn: 'Shulchan and Lechem HaPanim', titleHe: 'שולחן ולחם הפנים',
-    poiId: 'table', focusAmos: view([-95, 12.3, -4], [-99, 11, -7.5], 49),
+    poiId: 'table', focusAmos: view([-95, 13.3, -4], [-99, 12, -7.5], 49),
     dimension: '2 × 1 × 1½ amos · 0.96 × 0.48 × 0.72 m',
     summary: 'Two stacks of six loaves stand on the northern table. Its long axis runs east–west.',
     citations: [
@@ -776,7 +778,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'mizbeach_hazahav', category: 'vessels', titleEn: 'Mizbeach HaZahav · incense altar', titleHe: 'מזבח הזהב',
-    poiId: 'incense', focusAmos: view([-91, 12.5, -3.5], [-95, 10.7, 0], 43),
+    poiId: 'incense', focusAmos: view([-91, 13.5, -3.5], [-95, 11.7, 0], 43),
     dimension: '1 × 1 × 2 amos · 0.48 × 0.48 × 0.96 m',
     summary: 'A square gold altar stands between the lampstand and table, four amos farther east in this scene.',
     citations: [
@@ -854,7 +856,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'beis_hamitbachayim', category: 'vessels', titleEn: 'Beis HaMitbachayim · northern service area', titleHe: 'בית המטבחיים',
     poiId: 'rings', focusAmos: view([19, 23, -18], [0, 5, -29], 61),
-    summary: 'North of the altar, four rows of six floor rings precede eight marble tables and eight low posts.',
+    summary: 'North of the altar, four rows of six floor rings lie beside eight low cedar-capped posts, and the eight marble tables stand between those posts.',
     citations: [
       middos('3:5', 'Describes rings, posts, cedar caps, iron hooks and marble tables.'),
       tamid('3:5', 'Places these fittings in the daily offering narrative.'),
@@ -864,13 +866,13 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     subDetails: [
       detail('24 Taba’os · floor rings', [middos('3:5', 'Gives both six rows of four and four of six. The model uses the second reading.')]),
       detail('Eight Nanasim and Ankalios', [tamid('3:5', 'Describes short posts capped with cedar and three levels of hooks.')], 'Model posts 4 amos · 1.92 m high'),
-      detail('Eight rinsing tables', [cite('Mishnah Shekalim', '6:4', 'Counts eight marble tables for washing in this area.')], 'Each model table 2 × 1½ × 1½ amos · 0.96 × 0.72 × 0.72 m'),
+      detail('Eight marble tables between the posts', [middos('3:5', 'Says the marble tables stood between the posts.'), cite('Mishnah Shekalim', '6:4', 'Counts eight marble tables for washing in this area.')], 'Each model table 2 × 1½ × 1½ amos · 0.96 × 0.72 × 0.72 m'),
     ],
-    reconciliation: 'The spacing, orientation, bronze ring finish and separate lines of tables and posts fit this court. The shuros of Kohanim who pass bowls from hand to hand were only for the Korban Pesach, so the Tamid and the ordinary offerings here show one Kohen who carries his Mizrak himself.',
+    reconciliation: 'The spacing, orientation and bronze ring finish fit this court. Each marble table stands in the gap between two neighbouring posts, as Middos 3:5 says. The shuros of Kohanim who pass bowls from hand to hand were only for the Korban Pesach, so the Tamid and the ordinary offerings here show one Kohen who carries his Mizrak himself.',
   },
   {
     id: 'ulam_tables', category: 'vessels', titleEn: 'Bread tables of the Ulam', titleHe: 'שולחנות האולם',
-    focusAmos: view([-59.8, 12.7, -1.4], [-63, 10.3, -7], 45),
+    focusAmos: view([-59.8, 13.7, -1.4], [-63, 11.3, -7], 45),
     dimension: 'Each 2 × 1 × 1½ amos · 0.96 × 0.48 × 0.72 m',
     summary: 'The incoming bread has a marble table and the outgoing bread a gold one, preserving its level of sanctity.',
     citations: [
@@ -987,7 +989,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   // People and vestments. All figure views use the standing station, before animated offsets.
   {
     id: 'kohen_gadol', category: 'garments', titleEn: 'Kohen Gadol · eight Bigdei Zahav', titleHe: 'כהן גדול בבגדי זהב',
-    focusAmos: view([-97.2, 11.5, 3.2], [-93.6, 10.95, 0], 49),
+    focusAmos: view([-97.2, 12.5, 3.2], [-93.6, 11.95, 0], 49),
     summary: 'The High Priest faces west at the golden altar in the eight garments for ordinary service.',
     citations: [
       ex('28:2–5', 'Introduces the garments of honour and beauty, their craftsmanship and materials.'),
@@ -1012,7 +1014,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'choshen_mishpat', category: 'garments', titleEn: 'Choshen Mishpat · twelve stones', titleHe: 'חושן המשפט',
-    focusAmos: view([-95.65, 11.98, 0.18], [-93.97, 11.7, 0], 24),
+    focusAmos: view([-95.65, 12.98, 0.18], [-93.97, 12.7, 0], 24),
     dimension: 'One span square · ½ × ½ amah · 0.24 × 0.24 m nominal',
     summary: 'The folded breastplate holds four rows of three gold settings. Read each row in the order of the stone names in Shmos.',
     citations: [
@@ -1027,7 +1029,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'ephod', category: 'garments', titleEn: 'Ephod and shoulder stones', titleHe: 'אפוד ואבני שוהם',
-    focusAmos: view([-91, 12.7, -1.6], [-93.45, 11.65, 0], 47),
+    focusAmos: view([-91, 13.7, -1.6], [-93.45, 12.65, 0], 47),
     summary: 'A woven back piece and shoulder straps carry paired shoham settings. Gold chains and blue ties connect the breastplate.',
     citations: [
       ex('28:6–14, 22–28', 'Describes patterned cloth, shoulder stones bearing six names each and attachment of the Choshen.'),
@@ -1038,7 +1040,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'tzitz', category: 'garments', titleEn: 'Tzitz · gold forehead plate', titleHe: 'ציץ נזר הקודש',
-    focusAmos: view([-95.6, 12.65, 0.1], [-93.97, 12.53, 0], 21),
+    focusAmos: view([-95.6, 13.65, 0.1], [-93.97, 13.53, 0], 21),
     dimension: '2 etzbaos · 1/12 amah · 0.04 m nominal width',
     summary: 'Blue ties secure a curved gold plate. Its one-line inscription reads קדש לה׳ (spelled without the vav, Shmos 28:36; Rambam, Hilchos Klei HaMikdash 9:1) using an abbreviated Divine Name.',
     citations: [
@@ -1050,7 +1052,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'meil', category: 'garments', titleEn: 'Me’il · robe, bells and pomegranates', titleHe: 'מעיל פעמונים ורימונים',
-    focusAmos: view([-94.6, 10.1, 2.4], [-93.6, 10, 0], 37),
+    focusAmos: view([-94.6, 11.1, 2.4], [-93.6, 11, 0], 37),
     summary: 'A deep blue robe carries 36 gold bells alternating with 36 woven pomegranates in blue, purple and scarlet.',
     citations: [
       ex('28:31–35', 'Describes the robe, woven opening, three-colour fruit and sounding bells.'),
@@ -1092,7 +1094,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   // The eleven station activities combine different points in the service.
   {
     id: 'avodah_ketores', category: 'avodah', titleEn: 'Ketores · incense service', titleHe: 'הקטרת הקטורת',
-    focusAmos: view([-95.8, 12.6, -3.6], [-94.5, 11.4, 0], 45),
+    focusAmos: view([-95.8, 13.6, -3.6], [-94.5, 12.4, 0], 45),
     summary: 'The Kohen Gadol holds a pan above the golden altar. Wisps rising from the coals mark the incense service.',
     citations: [
       ex('30:7–8', 'Connects the morning and afternoon incense with tending the lamps.'),
@@ -1104,7 +1106,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'avodah_menorah', category: 'avodah', titleEn: 'Hatavas HaNeiros · tending the lamps', titleHe: 'הטבת הנרות',
-    focusAmos: view([-96, 12, 3.5], [-98.6, 11.7, 7.3], 44),
+    focusAmos: view([-96, 13, 3.5], [-98.6, 12.7, 7.3], 44),
     summary: 'A priest reaches toward a lamp with wick tongs and holds a small oil jug in his other hand.',
     citations: [
       ex('27:20–21', 'Requires clear beaten olive oil and assigns the lamps to Aharon and his sons.'),
@@ -1116,7 +1118,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'avodah_shulchan', category: 'avodah', titleEn: 'Shabbos · renewal of the bread', titleHe: 'סידור לחם הפנים',
-    focusAmos: view([-95.4, 12.4, -4.5], [-99, 11.2, -6.6], 49),
+    focusAmos: view([-95.4, 13.4, -4.5], [-99, 12.2, -6.6], 49),
     summary: 'A priest holds a frankincense cup by the northern table, recalling the weekly change of bread.',
     citations: [
       cite('Vayikra', '24:5–9', 'Commands a fresh arrangement every Shabbos with pure frankincense.'),
@@ -1179,7 +1181,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'avodah_birchas_kohanim', category: 'avodah', titleEn: 'Birchas Kohanim · priestly blessing', titleHe: 'ברכת כהנים',
-    focusAmos: view([-41, 11.9, -4], [-48.5, 10.6, -6], 41),
+    focusAmos: view([-41, 11.9, -4], [-48.95, 12, -6], 41),
     summary: 'Two priests face east from the Ulam steps with hands raised above their heads.',
     citations: [
       cite('Bamidbar', '6:22–27', 'Gives the blessing entrusted to Aharon and his sons.'),
@@ -1237,13 +1239,14 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'mishkan_bronze_altar', era: 'mishkan', category: 'vessels',
     titleEn: 'Mizbeach HaNechoshes · the portable altar', titleHe: 'מזבח הנחושת במשכן',
     dimension: '5 × 5 × 3 amos · four horns', focusAmos: view([-50, 6, 8], [-59, 2, 0], 55),
-    summary: 'Four horns rise from the bronze-clad acacia frame. The copper Machbar forms a lattice beneath the ledge. Copper rings receive the copper-clad carrying poles.',
+    summary: 'Four horns rise from the bronze-clad acacia frame. The frame is hollow and, where the camp stood, was filled with packed earth. The copper Machbar forms a lattice beneath the ledge. Copper rings receive the copper-clad carrying poles.',
     citations: [
       ex('27:1–8', 'The hollow altar travels on two poles. The grating reaches halfway up.'),
+      cite('Rashi on Shmos', '20:21', 'On the altar of earth, he explains that the hollow of the wooden altar was filled with earth wherever the camp stopped.'),
       bavli('Zevachim', '59b', 'Rabbi Yehudah reads three amos as the full height. Rabbi Yose counts them above the ledge.'),
       bavli('Zevachim', '62b', 'The ascent to the altar is on its southern side.'),
     ],
-    reconciliation: 'The earthen ramp shows how a priest could ascend without steps. The source specifies the direction of ascent and leaves the surface unspecified.',
+    reconciliation: 'The model fills the hollow frame with packed earth and does not cap it with a solid bronze plate. The Shiloh altar differs: it is filled with stones. The earthen ramp shows how a priest could ascend without steps. The source specifies the direction of ascent and leaves the surface unspecified.',
   },
   {
     id: 'shiloh_stone_walls_curtains', era: 'shiloh', category: 'materials',
@@ -1287,9 +1290,10 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'rishon_sanctuary_yatzia', era: 'bayis_rishon', category: 'architecture',
     titleEn: 'Shlomo’s House · Ulam and Yatzi’a', titleHe: 'בית שלמה המלך והיציע',
     dimension: '60 × 20 × 30 amos · Ulam 10 deep × 20 wide', focusAmos: view([-42, 39, -59], [-92, 13, -11], 55),
-    summary: 'The side chambers widen from five to six to seven amos as the wall steps back. The ledges carry the cedar beams of three storeys without cutting into the wall of the House.',
+    summary: 'The side chambers widen from five to six to seven amos as the wall steps back. The ledges carry the cedar beams of three storeys without cutting into the wall of the House. Divrei HaYamim II 3:4 gives the Ulam a height of 120 amos. The model keeps it at the height of the House.',
     citations: [
       kings('6:2–10', 'The Ulam spans the width of the House. Each storey of the Yatzi’a rises five amos.'),
+      chronicles('3:4', 'Gives the Ulam a height of one hundred and twenty amos, a tradition the model does not draw.'),
       kings('6:36', 'Three courses of hewn stone and one course of cedar beams form the inner court wall.'),
     ],
   },
@@ -1334,9 +1338,9 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     citations: [
       chronicles('4:1', 'Twenty amos long, twenty wide and ten high.'),
       bavli('Zevachim', '61b', 'The Gemara discusses the fire in Shlomo’s time and the later enlargement to the south and west.'),
-      middos('3:1', 'Rabbi Yose distinguishes the earlier twenty-amah fire area from the larger base.'),
+      middos('3:1', 'The Mishnah first gives a base of twenty-eight by twenty-eight. Rabbi Yose distinguishes the earlier twenty-amah fire area from the larger base.'),
     ],
-    reconciliation: 'In the account of Rabbi Yose, adding four amos on the south and west extended a base of twenty-eight amos to thirty-two.',
+    reconciliation: 'The model shows the twenty by twenty bronze altar of Divrei HaYamim II 4:1. Middos 3:1 speaks of a base of twenty-eight by twenty-eight before the return from Bavel, and Zevachim 61b discusses the altar in Shlomo’s time and its later enlargement. In the account of Rabbi Yose, adding four amos on the south and west extended a base of twenty-eight amos to thirty-two. The two readings are not merged.',
   },
   {
     id: 'ezra_sixty_sanctuary', era: 'bayis_sheni_ezra', category: 'architecture',
@@ -1409,22 +1413,23 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'sheni_soreg_chel', era: 'bayis_sheni', category: 'architecture',
     titleEn: 'Soreg and Chel', titleHe: 'הסורג והחיל',
     dimension: '10 tefachim high · Chel 10 amos wide · 12 steps', focusAmos: view([193, 10, 22], [172, 2, 10], 55),
-    summary: 'Inside the Soreg, twelve steps lead up across the Chel. The steps rise half an amah and run half an amah. The pierced stone lattice is a reconstruction.',
+    summary: 'Inside the Soreg, twelve steps lead up across the Chel. The steps rise half an amah and run half an amah. The pierced stone lattice is a reconstruction. In the era of Ezra the Soreg is whole. The Greek kings later made thirteen breaches in it, and Herod’s Second Temple shows them repaired.',
     citations: [
-      middos('2:3', 'The Mishnah recalls thirteen breaches in the Soreg and the thirteen bows instituted when they were repaired.'),
+      middos('2:3', 'The Greek kings breached the Soreg in thirteen places. When the breaches were repaired, thirteen bows were instituted facing them.'),
       house('5:3', 'The Rambam describes the Chel as a rampart ten amos high.'),
     ],
-    reconciliation: 'Here the twelve half-amah rises lift the court six amos above the surrounding pavement.',
+    reconciliation: 'Here the twelve half-amah rises lift the court six amos above the surrounding pavement. In the Herodian view the thirteen repaired breaches carry markers for the bows. In the era of Ezra the Soreg shows no breaches, since they came after it.',
   },
   {
     id: 'sheni_ezras_nashim', era: 'bayis_sheni', category: 'architecture',
     titleEn: 'Ezras Nashim · four open chambers', titleHe: 'עזרת נשים וארבע לשכותיה',
     dimension: '135 × 135 amos · four chambers of 40 × 40', focusAmos: view([147, 114, 35], [95, 6, 0], 55),
-    summary: 'The unroofed chambers are HaNezirim in the southeast, HaEtzim in the northeast, HaMetzora’im in the northwest and Beis Shemanim in the southwest. Women watched the festivities from a raised gallery.',
+    summary: 'The four unroofed corner chambers, each forty by forty, are HaNezirim in the southeast, HaEtzim in the northeast, HaMetzora’im in the northwest and Beis Shemanim in the southwest. Women watched the festivities from a raised gallery, the Gezuztra.',
     citations: [
-      middos('2:5', 'The Mishnah gives the dimensions and uses of the four corners. Abba Shaul names the chamber of wine and oil.'),
+      middos('2:5', 'The Mishnah gives the dimensions and uses of the four corners, open to the sky, and the gallery on three sides. Abba Shaul names the chamber of wine and oil.'),
       bavli('Sukkah', '51b', 'The Tikkun Gadol placed women above and men below during Simchas Beis HaShoevah.'),
     ],
+    reconciliation: 'In the Bayis Shlishi toggle (Ezras Nashim per Middos 2:5) the court is scaled to fit inside the outer court of Yechezkel without overlapping the inner east gate, so the Mishnah’s layout is reduced to fit. The model states this openly.',
   },
   {
     id: 'sheni_nikanor_fifteen_steps', era: 'bayis_sheni', category: 'architecture',
@@ -1446,16 +1451,17 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     citations: [
       middos('5:3–4', 'The Kohen Gadol immersed on the roof of HaParvah. Water was drawn from the well in HaGolah.'),
       house('5:17', 'The Rambam reverses the sides and seats the Sanhedrin in the unsanctified half of HaGazis.'),
+      bavli('Yoma', '25a', 'Says that half of Lishkas HaGazis was in the holy area and half in the unconsecrated area.'),
     ],
-    reconciliation: 'The model places the Sanhedrin chamber across the boundary of the Azarah to show its two parts.',
+    reconciliation: 'The model places the Sanhedrin chamber across the boundary of the Azarah, half in the kodesh and half in the chol, to show its two parts.',
   },
   {
     id: 'sheni_lion_sanctuary', era: 'bayis_sheni', category: 'architecture',
     titleEn: 'Herod’s marble sanctuary · the lion of Middos', titleHe: 'היכל הורדוס בדמות ארי',
     dimension: '100 amos high · front 100 wide · rear 70 wide', focusAmos: view([-1, 147, 144], [-96, 60, 0], 55),
-    summary: 'The Ulam extends fifteen amos beyond the body of the House on either side. Seen from above, the broad front and narrower rear suggest the shoulders and flanks of a lion.',
+    summary: 'The Ulam extends fifteen amos beyond the body of the House on either side, north and south. This extension is called Beis HaChalifos, where the knives were kept. Seen from above, the broad front and narrower rear suggest the shoulders and flanks of a lion.',
     citations: [
-      middos('4:6–7', 'The Mishnah totals the height and compares the plan to a lion.'),
+      middos('4:6–7', 'The Mishnah totals the height and compares the plan to a lion. It says the Ulam extended fifteen amos north and fifteen south, and names that space Beis HaChalifos, where the knives were stored.'),
       house('4:5–7', 'The measurements distinguish the main body from the wider Ulam.'),
       bavli('Sukkah', '51b', 'The projecting and recessed courses of marble gave the appearance of waves.'),
     ],
@@ -1770,7 +1776,7 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     ],
     certainty: ['explicit', 'Yechezkel states the two faces and the order of palms and Cheruvim. The posture and dress are artistic.',
       'ביחזקאל מפורשים שני הפנים וסדר הכרובים והתמורות. התנוחה והלבוש הם מעשה האמן.'],
-    focusAmos: view([-91, 18.5, -3], [-92.5, 21, 10], 56),
+    focusAmos: view([-91, 19.5, -3], [-92.5, 22, 10], 56),
   },
   {
     id: 'amaltraos_klonsaos', era: 'bayis_sheni', category: 'architecture',
@@ -1789,8 +1795,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       sefer('Zecharyah', 'זכריה')('6:14', 'The crowns are kept as a memorial in the House.', 'העטרות נשמרות לזיכרון בהיכל.'),
     ],
     reconciliation: [
-      'The Mishnah names the wood of the lintels “milas”. The model shows cedar. The ties inside the Ulam are not modelled.',
-      'במשנה הקורות הן של מילת, ובדגם הן נראות כארז. הכלונסות שבתוך האולם אינן מוצגות.',
+      'The Mishnah names the wood of the lintels “milas”. The model shows cedar. In both Bayis Sheni and Bayis Shlishi the model draws the cedar ties between the Heichal and the Ulam, the gold chains and the crowns of Middos 3:8.',
+      'במשנה הקורות הן של מילת, ובדגם הן נראות כארז. בדגמי הבית השני והבית השלישי מוצגים כלונסות הארז שבין ההיכל לאולם, שרשרות הזהב והעטרות שבמשנה מדות ג, ח.',
     ],
     certainty: ['explicit', 'The Mishnah gives the number of the beams and their overhang, and the purpose of the ties.',
       'במשנה מפורשים מניין הקורות ומידת העודף, וגם תפקיד הכלונסות.'],
@@ -1843,7 +1849,7 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     ],
     certainty: ['locked', 'The number of the parts is explicit. The shape of the loaf follows Rabbi Chanina in a dispute with Rabbi Yochanan.',
       'מניין החלקים מפורש. צורת החלה הולכת אחר רבי חנינא במחלוקתו עם רבי יוחנן.'],
-    focusAmos: view([-96, 12.3, -4.6], [-99, 11.4, -7.5], 42),
+    focusAmos: view([-96, 13.3, -4.6], [-99, 12.4, -7.5], 42),
   },
 
   // The earlier eras.

@@ -22,7 +22,7 @@ import {
   WALL_COLLIDERS, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, Span, Vec3 } from '../data/dimensions';
-import { ERA_FILMS, ERA_LAYOUT, classifyEraZone, walkSpotForEraZone } from '../data/eras';
+import { ERA_FILMS, ERA_LAYOUT, SECOND_TEMPLE_TREADS, classifyEraZone, walkSpotForEraZone } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
 import {
   HERODIAN_AMOS,
@@ -314,7 +314,7 @@ const POI_VIEWS: Record<string, PoiView> = {
   menorah: 53,
   table: 62.2,
   incense: 60,
-  curtain: [[-101, 13.5, 2], [-113, 13, 0]],
+  curtain: [[-101, 14.5, 2], [-113, 14, 0]],
   ark: 67.6,
   water: [[46, 10, -8], [26, 3, 3]],
   west: [[-118, 88, 120], [-205, 22, 0]],
@@ -351,7 +351,7 @@ const INTERIORS: Readonly<Record<TempleEraId, Interior>> = {
   bayis_rishon: { west: [-142, -136], east: [house.x1 + 8, house.x1 - 6], side: [13, 10], floor: [-1, 0], roof: [house.height + 2, house.height - 1] },
   bayis_sheni_ezra: { west: [early.x0, -134], east: [early.x1 + 1, -68], side: [13, 10], floor: [upper - 2, upper], roof: [upper + 33, upper + 29] },
   bayis_sheni: { west: [-142, -136], east: [-50, -68], side: [13, 10], floor: [upper - 2, upper], roof: [upper + 42, upper + 38] },
-  bayis_shlishi: { west: [-142, -136], east: [-50, -68], side: [13, 10], floor: [7, 9], roof: [51, 47] },
+  bayis_shlishi: { west: [-142, -136], east: [-50, -68], side: [13, 10], floor: [8, 10], roof: [52, 48] },
 };
 
 function within([outside, inside]: Span, at: number): number {
@@ -594,7 +594,7 @@ const FIXED_TEMPLE: readonly Solid[] = [
   // The sacred 500×500 amah platform itself, above the approach terrace.
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
   ...WALL_COLLIDERS.filter((b) => !STEPS.has(b) && !DISPUTED.has(b)).map((b) => (FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b))),
-  ...FLIGHTS.map(flight),
+  ...FLIGHTS.flatMap((steps) => steps === ULAM.stairs ? steps.map(flat) : [flight(steps)]),
   ...[...MIZBEACH_HAOLAH.yesod, MIZBEACH_HAOLAH.sovev, MIZBEACH_HAOLAH.top, ...DUCHAN.wings, ...DUCHAN.steps, ...MENORAH.evenHamaalos].map(flat),
   // The fires and the mound of ash, so that nobody walks into them.
   ...MIZBEACH_HAOLAH.maarachos.map(({ position: [x, y, z], radius: r }): Solid =>
@@ -1138,24 +1138,45 @@ function rishonGround(): Solid[] {
   ];
 }
 
-/** The thirteen breaches of the Soreg, as [axis, plane, centre], spread evenly along its four sides. Middos 2:3. */
-function soregSides(): Solid[] {
-  const { x0, x1, halfWidth: z } = ERA_LAYOUT.bayis_sheni.soreg;
-  const sides = [
-    { axis: 'x', plane: z, from: x0, to: x1 }, { axis: 'z', plane: x1, from: z, to: -z },
-    { axis: 'x', plane: -z, from: x1, to: x0 }, { axis: 'z', plane: x0, from: -z, to: z },
-  ] as const;
-  const total = sides.reduce((sum, { from, to }) => sum + Math.abs(to - from), 0);
-  let before = 0;
-  return sides.flatMap(({ axis, plane, from, to }) => {
-    const length = Math.abs(to - from);
-    const openings = Array.from({ length: 13 }, (_, i) => ((i + 0.5) * total) / 13 - before)
-      .filter((at) => at >= 0 && at <= length).map((at) => from + Math.sign(to - from) * at);
-    // Keep an explicit axial breach on the east face (z = 0) so walkers can enter straight from Shushan Gate.
-    if (axis === 'z' && plane === x1) openings.push(0);
-    before += length;
-    return wall(axis, Math.min(from, to), Math.max(from, to), plane - 0.1, plane + 0.1, 0, 10 / 6,
-      openings.sort((a, b) => a - b).map((at) => ({ a: at - 1.5, b: at + 1.5 })));
+/** The east entrance is deliberate. Repaired breaches have no gaps. */
+function soregSides(x0: number, x1: number, z: number, post: number): Solid[] {
+  const d = post / 2;
+  return enclosure(x0 + d, x1 - d, -z + d, z - d, post, 0, 10 / 6, { e: [{ a: -2.5, b: 2.5 }] });
+}
+
+/** Match the three runs in galleries(), leaving the gates and corner chambers clear. */
+function galleryColumns(x0: number, x1: number, half: number, floor: number): Solid[] {
+  const columns: Solid[] = [];
+  for (const side of [-1, 0, 1]) {
+    const length = (side ? x1 - x0 : 2 * half) - 80;
+    const n = Math.round(length / 7);
+    for (let i = 0; i <= n; i++) {
+      const u = THREE.MathUtils.clamp(i * length / n, 1, length - 1);
+      if (Math.abs(u - length / 2) < 6) continue;
+      const x = side ? x0 + 40 + u : x1 - 6.85;
+      const z = side ? side * (half - 6.85) : u - length / 2;
+      columns.push(drum(x, z, 0.5, floor, floor + 11.25));
+    }
+  }
+  return columns;
+}
+
+/** Half-amah rises with a six-amah top landing, as in fifteenSteps(). */
+function nikanorSteps(east: number, floor: number): Solid {
+  return { x: [east, east + 13.05], z: [-13.05, 13.05], base: 0, top: (x, z) => {
+    const r = Math.hypot(x - east, z);
+    return floor + 0.5 * THREE.MathUtils.clamp(1 + Math.floor((13.05 - r) * 2), 0, 15);
+  } };
+}
+
+function ulamFlights(front: number, base: number): Solid[] {
+  let west = front;
+  return SECOND_TEMPLE_TREADS.map((depth, i) => {
+    const east = west + depth;
+    const half = east > front + 13 ? 3.5 : 12;
+    const tread = slab(west, east, -half, half, base + (12 - i) / 2);
+    west = east;
+    return tread;
   });
 }
 
@@ -1204,6 +1225,7 @@ function ezraGround(): Solid[] {
   return [
     ...SHARED_APPROACHES,
     mount(0.04),
+    ...soregSides(w0 - 9, w1 + 14, out + 9, 0.28),
     // Outer gate steps descending from Ezra's 500×500 Mount gates (y = 0) down to the Square approach terrace (y = -3.5)
     slab(249, 253.5, -8, 8, 0), slope('x', 261.3, 253.5, -3.5, 0, -8, 8),
     slab(-28, -12, 249, 255, 0), slope('z', 262.8, 255, -3.5, 0, -28, -12),
@@ -1220,16 +1242,19 @@ function ezraGround(): Solid[] {
       body(w1 - 5.4, w1 - 0.4, s * 4.8 - 0.2, s * 4.8 + 0.2, nashim, 18), body(nz.x0 - 5.4, nz.x0 - 0.4, s * 4.8 - 0.2, s * 4.8 + 0.2, yisrael, 25.5),
     ]),
     ...wall('z', -half, half, nz.x1, w1, 0, 20, [{ a: -5, b: 5, to: 18 }]),
-    slope('x', nz.x0 + 7.5, nz.x0, nashim, yisrael, -7.4, 7.4),
+    nikanorSteps(nz.x0, lv.nashim),
     ...wall('z', -out, out, az.x1, nz.x0, 0, 29.5, [{ a: -5, b: 5, to: 25.5 }]),
     slab(14, nz.x0, -out, out, yisrael), slope('x', 14, 10, yisrael, court, -half, half), slab(w0, 10, -out, out, court),
     ...wall('z', -half, half, w0, az.x0, 0, 30), ...wall('x', w0, az.x1, -out, -half, 0, 30), ...wall('x', w0, az.x1, half, out, 0, 30),
+    // Closed cedar leaves and projecting jambs in front of the solid side walls.
+    ...[-1, 1].flatMap((s) => [-64, -39, -14].map((x) =>
+      body(x - 4.8, x + 4.8, s * (half - 0.225) - 0.225, s * (half - 0.225) + 0.225, court, court + 9.5))),
     ...[-158, -134].flatMap((x) => [...room(x, x + 20, -half, -half + 12, lv.kohanim, 10.6, 's'), ...room(x, x + 20, half - 12, half, lv.kohanim, 10.6, 'n')]),
     ...secondTempleAltar(altar, altarTopY, [[2, 4.9, 4], [-1, -3.4, 2.2]]), drum(kx, kz, 2.2, ky, 18.8),
     // Cedar and stone for the builders.
     body(-74, -58, 51, 57.5, court, 19.5), body(-92.4, -81.6, 51.7, 56.3, court, 20.3),
     // Twelve steps to the Ulam, and the rooms of the House.
-    slope('x', -39, h.x1, lv.kohanim, hall, -12, 12),
+    ...ulamFlights(h.x1, lv.kohanim),
     slab(-73, h.x1, -h.halfWidth, h.halfWidth, hall), slab(h.x0, -73, -h.halfWidth, h.halfWidth, floor),
     ...wall('z', -30.6, 30.6, -56, h.x1, lv.kohanim, 76, [{ a: -7, b: 7, to: 46.6 }]),
     ...[-1, 1].flatMap((s) => [
@@ -1299,7 +1324,7 @@ function herodianHouse(): Solid[] {
 }
 
 function sheniGround(): Solid[] {
-  const { azarah: az, nashim: nz, levels: lv, heichalEast: east, altar, altarTopY, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni;
+  const { soreg, azarah: az, nashim: nz, levels: lv, heichalEast: east, altar, altarTopY, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni;
   const half = az.halfWidth;
   const out = half + 3;
   const [w0, w1] = [az.x0 - 3, nz.x1 + 3];
@@ -1446,7 +1471,7 @@ function sheniGround(): Solid[] {
     ...herodianUpperWalls,
     ...herodianRetainingSkirts,
     slab(-175, 176, -80.5, 80.5, 0.05),
-    ...soregSides(),
+    ...soregSides(soreg.x0, soreg.x1, soreg.halfWidth, 0.46),
     // The twelve steps of the Chel run round the walls on all sides.
     {
       x: [w0 - 6, w1 + 6], z: [-out - 6, out + 6], base: -1,
@@ -1458,8 +1483,9 @@ function sheniGround(): Solid[] {
     ...wall('z', -half, half, nz.x1, w1, 0, 31, [{ a: -5, b: 5, to: 26 }]),
     ...[nz.x1 - 40, nz.x0].flatMap((x) => [...room(x, x + 40, -half, -half + 40, lv.nashim, 10.4, 's'), ...room(x, x + 40, half - 40, half, lv.nashim, 10.4, 'n')]),
     body(nz.x1 - 34, nz.x1 - 8, -half + 12, -half + 16.5, nashim, 9),
+    ...galleryColumns(nz.x0, nz.x1, half, lv.nashim),
     // Half a round threshing floor of fifteen steps.
-    { x: [nz.x0, nz.x0 + 13.71], z: [-13.71, 13.71], base: 0, top: (x, z) => THREE.MathUtils.clamp(lv.yisrael + 6.25 - Math.hypot(x - nz.x0, z), nashim, lv.yisrael) },
+    nikanorSteps(nz.x0, lv.nashim),
     // The gate of Nikanor, with its leaves against the passage, and Ezras Yisrael behind it.
     ...wall('z', -out, out, az.x1, nz.x0, 0, 35, [{ a: -5, b: 5, to: 33 }]),
     body(19.6, 24.6, 4.6, 5, yisrael, 33), body(19.6, 24.6, -5, -4.6, yisrael, 33),
@@ -1478,10 +1504,15 @@ function sheniGround(): Solid[] {
     ...secondTempleAltar(altar, altarTopY, [[2, 6.6, 4], [-8, 8, 2], [-7, -7.4, 1.6], [-1, -1.5, 2.2]]),
     drum(kx, kz, 2.3, ky, 19), body(kx - 3.4, kx - 2.6, kz - 1.8, kz + 1.8, ky, 19.5),
     // Twelve steps to the Ulam, and the rooms of the House.
-    slope('x', -39, -51, lv.kohanim, hall, -12, 12),
+    ...ulamFlights(east, lv.kohanim),
     slab(-73, east, -50, 50, hall), slab(-151, -73, -35, 35, floor),
     ...wall('z', -50, 50, -56, east, lv.ulam, 112, [{ a: -10, b: 10, to: 62 }]),
     body(-73, -56, 45, 50, lv.ulam, 112), body(-73, -56, -50, -45, lv.ulam, 112),
+    // Beis HaChalifos partitions, four-amah passages and knife racks.
+    ...[-1, 1].flatMap((s) => [
+      ...wall('x', -67, -56, s * 35 - 0.25, s * 35 + 0.25, hall, lv.ulam + 4, [{ a: -63.5, b: -59.5 }]),
+      body(-65, -58, s * 44.7 - 0.3, s * 44.7 + 0.3, lv.ulam + 2.16, lv.ulam + 3.81),
+    ]),
     // The thirty-eight Ta'im round the Heichal, the Mesibah and the Aliyah (with the wall of the Ulam, whose wicket opens into the north-east room).
     ...herodianHouse(),
     // Opposite-folded Double Parochos (Amah Traksin, Yoma 5:1):
@@ -1912,7 +1943,7 @@ const INDOOR_SHADOW: Readonly<Record<TempleEraId, readonly [centre: Vec3, reach:
   bayis_rishon: [[-98, 14, 0], 48],
   bayis_sheni_ezra: [[-97, 33, 0], 48],
   bayis_sheni: [[-97, 33, 0], 52],
-  bayis_shlishi: [[-96, 20, 0], 52],
+  bayis_shlishi: [[-96, 21, 0], 52],
 };
 /** Below this distance, in metres, two views in one room are joined by a flight and not a cut. */
 const ROOM_FLIGHT = 8;
@@ -1929,8 +1960,8 @@ const EAST_GATE: Readonly<Record<TempleEraId, Vec3>> = {
   shiloh: [-22, 0.04, 0],
   bayis_rishon: [100, 0, 0],
   bayis_sheni_ezra: [200, 0.04, 0],
-  // Straight before one of the thirteen breaches of the Soreg, see `soregBreaches`.
-  bayis_sheni: [212, 0, -1.7],
+  // Facing the east entrance through the Soreg.
+  bayis_sheni: [212, 0, 0],
   bayis_shlishi: [264, LEVELS.approach, 0],
 };
 const UP = new THREE.Vector3(0, 1, 0);

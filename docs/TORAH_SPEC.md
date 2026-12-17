@@ -54,9 +54,11 @@ Yechezkel 45:2 and Middos 2:1 inform the 500 a / 240 m square. The reed readings
 | Approach outside mount | −3.5 / −1.68 | — | Model datum |
 | Outer pavement | 0 / 0 | 7 × 0.5 / 1.68 total | 40:22,26 applied to east too |
 | Inner court and gate | 4 / 1.92 | 8 × 0.5 / 1.92 total | 40:31,34,37 |
-| House floor | 9 / 4.32 | 12 × 5/12 / 2.40 total | Rashi on Yechezkel 40:49 and Middos 3:6 |
+| House floor | 10 / 4.80 | 12 × ½ / 2.88 total | Rashi on Yechezkel 40:49 and Middos 3:6 |
 
-[Yechezkel 40:49](https://www.chabad.org/library/bible_cdo/aid/16138/showrashi/true) gives the porch depth as 11 amos (5.28 m) and mentions the steps. Rashi counts twelve, as do Middos 3:6 and Rambam in Hilchos Beis HaBechirah 4:10 and 6:3. The model divides its five-amah rise evenly over those twelve steps. Each riser measures 5/12 amah (0.20 m).
+[Yechezkel 40:49](https://www.chabad.org/library/bible_cdo/aid/16138/showrashi/true) gives the porch depth as 11 amos (5.28 m) and mentions the steps. Rashi counts twelve, as do Middos 3:6 and Rambam in Hilchos Beis HaBechirah 4:10 and 6:3. The House rises six amos above the Azarah (Yechezkel 41:8). The model scales the treads and the 3, 3 and 4 amah landings of Middos 3:6 into a 10-amah run to leave the Kiyor clear.
+
+In Bayis Sheni the Cheil extends ten amos from the court walls to the Soreg (Middos 2:3). Its twelve half-amah treads occupy six amos of that width. The east entrance is illustrative. The thirteen repaired breaches remain closed.
 
 Tosefos Yom Tov on Shekalim 6:3 discusses integrating the vision with Middos and refers to *Tzuras HaBayis* §12 in connection with omitting a western gate.
 
@@ -81,9 +83,9 @@ Tosefos Yom Tov on Shekalim 6:3 discusses integrating the vision with Middos and
 | Rear cell | −140 → −144 | 4 / 1.92 | ±10 / ±4.8 |
 | Rear foundation | −144 → −150 | 6 / 2.88 | above ground 5 / 2.4 thick |
 
-**5 + 11 + 6 + 40 + 2 + 20 + 6 + 4 + 6 = 100 a / 48 m.** The exposed west wall ends at −149 a, one amah inside its footing. The Devir centre at (−124,9,0) a = (−59.52,4.32,0) m is the floor datum of the Even HaShtiyah. Its three-etzba projection is 3/24 amah / 0.06 m (Yoma 5:2, 53b). The exact centre follows the commission. The stone’s historical location and footprint cannot be recovered from that Mishnah alone.
+**5 + 11 + 6 + 40 + 2 + 20 + 6 + 4 + 6 = 100 a / 48 m.** The exposed west wall ends at −149 a, one amah inside its footing. The Devir centre at (−124,10,0) a = (−59.52,4.80,0) m is the floor datum of the Even HaShtiyah. Its three-etzba projection is 3/24 amah / 0.06 m (Yoma 5:2, 53b). The exact centre follows the commission. The stone’s historical location and footprint cannot be recovered from that Mishnah alone.
 
-The monumental face is 100 a / 48 m wide and rises 100 a / 48 m above the floor to Y 109 a / 52.32 m. This adapts the overall Middos envelope. The Kodesh ceiling is Y 49 a / 23.52 m. The Devir ceiling at Y 29 a / 13.92 m completes the 20 a / 9.6 m cube of I Melachim 6:20. The clerestory is Y 37–45 a / 17.76–21.6 m. Cut the windows through the upper side walls. The outer mass in the collision model reserves the wings and upper storeys. It is not a prescription to bury the windows.
+The monumental face is 100 a / 48 m wide and rises 100 a / 48 m above the floor to Y 110 a / 52.80 m. This adapts the overall Middos envelope. The Kodesh ceiling is Y 50 a / 24 m. The Devir ceiling at Y 30 a / 14.4 m completes the 20 a / 9.6 m cube of I Melachim 6:20. The clerestory is Y 38–46 a / 18.24–22.08 m. Cut the windows through the upper side walls. The outer mass in the collision model reserves the wings and upper storeys. It is not a prescription to bury the windows.
 
 Yachin south and Boaz north follow the right and left convention looking out eastward, with 18 a / 8.64 m shafts, 12 a / 5.76 m circumference and 5 a / 2.4 m capitals (I Melachim 7:15–22, II Divrei HaYamim 3:17). Open cedar door leaves with gold, palms and cherubim fold alongside the doorway. The golden vine belongs over it (Middos 3:8). The two-amah partition follows 41:3 instead of the Second Temple’s one-amah uncertainty. The four-colour textile borrows from Shemos 26:31–33. The opening between gathered panels is a film device.
 
@@ -99,14 +101,14 @@ Positions below are base centres unless otherwise specified. The exported childr
 
 | Assembly | Anchor a | Anchor m | Design and evidence |
 |---|---|---|---|
-| Aron HaBris | (−124,9.125,0) | (−59.52,4.38,0) | 2.5 N–S × 1.5 E–W × 1.5 high a / 1.2 × 0.72 × 0.72 m. Gold over acacia. One-tefach Kapores, two integral Cheruvim and poles. Shemos 25:10–22, 37:1–9, Sukkah 5a |
-| Solomon’s Cheruvim | (−126,9,±5) | (−60.48,4.32,±2.4) | Two olivewood figures clad in gold. Each stands 10 a / 4.8 m high, with two 5 a / 2.4 m wings. Inner tips meet, outer tips reach walls. I Melachim 6:23–28 |
-| Menorah | (−99,9,7.5) | (−47.52,4.32,3.6) | Hammered gold, 18 tefachim = 3 a / 1.44 m to lamp seats. Seven lamps, 22 goblets, 11 knops, nine flowers. Three-step stone, tongs and scoop. Shemos 25:31–40, 37:17–24, Menachos 28b–29a, Tamid 3:9 |
-| Shulchan | (−99,9,−7.5) | (−47.52,4.32,−3.6) | Gold over acacia, 2 × 1 × 1.5 a / 0.96 × 0.48 × 0.72 m. Long axis east–west. Four forked supports, two stacks of six, two frankincense cups. Shemos 25:23–30, Vayikra 24:5–9, Menachos 11 |
-| Incense altar | (−95,9,0) | (−45.6,4.32,0) | Gold over acacia, 1 × 1 × 2 a / 0.48 × 0.48 × 0.96 m, four horns, gold rim, coals and aromatic smoke. Shemos 30:1–10, Yoma 33b |
+| Aron HaBris | (−124,10.125,0) | (−59.52,4.86,0) | 2.5 N–S × 1.5 E–W × 1.5 high a / 1.2 × 0.72 × 0.72 m. Gold over acacia. One-tefach Kapores, two integral Cheruvim and poles. Shemos 25:10–22, 37:1–9, Sukkah 5a |
+| Solomon’s Cheruvim | (−126,10,±5) | (−60.48,4.80,±2.4) | Two olivewood figures clad in gold. Each stands 10 a / 4.8 m high, with two 5 a / 2.4 m wings. Inner tips meet, outer tips reach walls. I Melachim 6:23–28 |
+| Menorah | (−99,10,7.5) | (−47.52,4.80,3.6) | Hammered gold, 18 tefachim = 3 a / 1.44 m to lamp seats. Seven lamps, 22 goblets, 11 knops, nine flowers. Three-step stone, tongs and scoop. Shemos 25:31–40, 37:17–24, Menachos 28b–29a, Tamid 3:9 |
+| Shulchan | (−99,10,−7.5) | (−47.52,4.80,−3.6) | Gold over acacia, 2 × 1 × 1.5 a / 0.96 × 0.48 × 0.72 m. Long axis east–west. Four forked supports, two stacks of six, two frankincense cups. Shemos 25:23–30, Vayikra 24:5–9, Menachos 11 |
+| Incense altar | (−95,10,0) | (−45.6,4.80,0) | Gold over acacia, 1 × 1 × 2 a / 0.48 × 0.48 × 0.96 m, four horns, gold rim, coals and aromatic smoke. Shemos 30:1–10, Yoma 33b |
 | Outer altar | (0,4,0) | (0,1.92,0) | Whole stones with a lime finish. See the separate altar section below. |
 | Kiyor and Kano | (−29,5,7) basin | (−13.92,2.4,3.36) | Bronze stand from Y 4 a / 1.92 m. Twelve taps and a Muchni represented by a wheel. Shemos 30:18–21, 38:8, Yoma 3:10, 37a |
-| Ulam bread tables | (−63,9,−7), (−61,9,7) | (−30.24,4.32,−3.36), (−29.28,4.32,3.36) | Fresh loaves on marble to the northwest, removed loaves on gold to the southeast. The material/service sequence comes from Menachos 11:7 and Beis HaBechirah 3:16. The compass positions are staged. |
+| Ulam bread tables | (−63,10,−7), (−61,10,7) | (−30.24,4.80,−3.36), (−29.28,4.80,3.36) | Fresh loaves on marble to the northwest, removed loaves on gold to the southeast. The material/service sequence comes from Menachos 11:7 and Beis HaBechirah 3:16. The compass positions are staged. |
 
 **Ark contents and associated relics.** The model chooses the inside-scroll reading of Bava Basra 14a, beside the two Luchos. The manna jar and Aharon’s staff stand separately alongside the stone. Yoma 52b and [Beis HaBechirah 4:1](https://www.chabad.org/library/article_cdo/aid/1007197/jewish/Beit-Habechirah-Chapter-4.htm) discuss concealment. A visible restored Ark with both sets of Cheruvim is an interpretive composite. The finish of the tablets, staff, scroll covering and jar and the display positions are artistic choices.
 

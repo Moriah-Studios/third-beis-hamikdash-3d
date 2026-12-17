@@ -111,6 +111,8 @@ const mishkanPlan = {
 } as const
 
 // Use the later court measurements as a scale reference for the early reconstruction.
+/** Middos 3:6, measured eastward from the Ulam. Shared by both Second Temple models and their walk surfaces. */
+export const SECOND_TEMPLE_TREADS = [4, 1, 1, 1, 3, 1, 1, 1, 3, 1, 1, 1] as const
 const secondTempleLevels = { chel: 0, nashim: 6, yisrael: 13.5, kohanim: 16, ulam: 22 } as const
 const secondTemplePlan = {
   levels: secondTempleLevels,
@@ -958,15 +960,15 @@ const SHLISHI: TempleEraSpec = {
       id: 'shlishi-ulam',
       en: {
         label: 'Ulam and the two pillars',
-        detail: 'Two bronze columns flank the approach to the Ulam. Twelve steps rise five amos to the House floor.',
+        detail: 'Two bronze columns flank the approach to the Ulam. Twelve steps rise six amos to the House floor.',
         citation: 'Yechezkel 40:48–49 • Rashi on 40:49 • I Melachim 7:21',
       },
       he: {
         label: 'האולם ושני העמודים',
-        detail: 'שני עמודי נחושת עומדים משני צדי הגישה אל האולם. שתים עשרה מעלות עולות חמש אמות עד רצפת האולם.',
+        detail: 'שני עמודי נחושת עומדים משני צדי הגישה אל האולם. שתים עשרה מעלות עולות שש אמות עד רצפת האולם.',
         citation: `יחזקאל ${hv(40, 48, 49)} • רש״י שם, ${hv(40, 49)} • מלכים א ${hv(7, 21)}`,
       },
-      cameraAmos: { pos: [-42, 11, 0], target: [-62, 16, 0], fov: 55 },
+      cameraAmos: { pos: [-42, 11, 0], target: [-62, 17, 0], fov: 55 },
     },
     {
       id: 'shlishi-heichal',
@@ -980,7 +982,7 @@ const SHLISHI: TempleEraSpec = {
         detail: 'מנורת ששה קנים ישרים עומדת בדרום, השולחן בצפון ומזבח הזהב ביניהם.',
         citation: `יחזקאל ${hv(41, 21, 22)} • רמב״ם בית הבחירה פרק ג׳`,
       },
-      cameraAmos: { pos: [-98.7, 12.5, 3.9], target: [-98.5, 11.8, 7.5], fov: 55 },
+      cameraAmos: { pos: [-98.7, 13.5, 3.9], target: [-98.5, 12.8, 7.5], fov: 55 },
     },
     {
       id: 'shlishi-aron',
@@ -994,7 +996,7 @@ const SHLISHI: TempleEraSpec = {
         detail: 'בחדר של 20 אמה עומדים הארון וכרוביו על אבן השתיה, תחת כנפי כרובי שלמה.',
         citation: `יחזקאל ${hv(41, 4)} • משנה יומא ${mm(5, 2)}`,
       },
-      cameraAmos: { pos: [-118.8, 12.3, 0], target: [-124, 11.6, 0], fov: 55 },
+      cameraAmos: { pos: [-118.8, 13.3, 0], target: [-124, 12.6, 0], fov: 55 },
     },
     {
       id: 'shlishi-skyline',
@@ -1582,7 +1584,7 @@ const ERA_ZONE_GEOM: Record<TempleEraId, EraZoneGeometry> = {
     kiyor: ERA_LAYOUT.bayis_sheni.kiyor, altar: ERA_LAYOUT.bayis_sheni.altar, azarahX1: 25, azarahHalfW: 68,
   },
   bayis_shlishi: {
-    devirX0: -142, parochesX: -114, heichalEast: -68, houseEast: -50, houseHalfW: 13, floor: 9, ceil: 50,
+    devirX0: -142, parochesX: -114, heichalEast: -68, houseEast: -50, houseHalfW: 13, floor: 10, ceil: 51,
     kiyor: KIYOR.position, altar: ERA_LAYOUT.bayis_shlishi.altar, azarahX1: 50, azarahHalfW: 52,
   },
 }

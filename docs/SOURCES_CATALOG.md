@@ -10,7 +10,7 @@ Follow the approach through the gates, then compare the fittings, clothes and ac
 
 **Reading the measurements.** The [blueprint](../src/data/dimensions.ts) uses 0.48 m per amah, six tefachim per amah and four etzbaos per tefach. East is +X, north is −Z and up is +Y. The origin is below the outer altar at pavement level. Dimensions refer to the design envelope unless a source explicitly supplies them. Art includes the particular textures, hues, ornament spacing, lighting, terrain, faces, movement and camera path.
 
-**Checking the scene.** The [architecture](../src/builders/templeArchitecture.ts), [vessels](../src/builders/sacredVessels.ts) and [figures](../src/builders/kohanim.ts) determine what appears. For example, the current stone datum in the blueprint is three fingerbreadths, or 6 cm. The Ark starts at 9.125 amos (4.38 m) above the outer pavement.
+**Checking the scene.** The [architecture](../src/builders/templeArchitecture.ts), [vessels](../src/builders/sacredVessels.ts) and [figures](../src/builders/kohanim.ts) determine what appears. For example, the current stone datum in the blueprint is three fingerbreadths, or 6 cm. The Ark starts at 10.125 amos (4.86 m) above the outer pavement.
 
 ## Find a detail
 
@@ -251,16 +251,16 @@ Two stone platforms flank the east aisle, each reached by three half-amah steps.
 
 ### Ascent to the Ulam · מעלות האולם
 
-The broad stair rises from court level at Y = 4 to the House floor at Y = 9.
+The broad stair rises from court level at Y = 4 to the House floor at Y = 10.
 
-**12 risers × 5/12 amah · 5 amos or 2.4 m total**
+**12 risers × ½ amah · 6 amos or 2.88 m total**
 
 - Yechezkel 40:49 — The Hebrew verse mentions steps without giving their number.
 - Rambam, Hilchos Beis HaBechirah 4:10 and 6:3 — Counts twelve steps leading to the Ulam.
 - Mishnah Middos 3:6 — Counts twelve steps with half-amah risers in the earlier approach.
 - Rashi on Yechezkel 40:49 — Supplies twelve steps in his explanation of the ascent.
 
-**Reading used here.** The model follows Rashi, Rambam and Middos for the count. The five-amah rise between the two modeled floors gives each step a height of 5/12 amah.
+**Reading used here.** The model follows Rashi, Rambam and Middos for the count. The six-amah rise follows Yechezkel 41:8. The model scales the treads and the 3, 3 and 4 amah landings of Middos 3:6 into a 10-amah run to leave the Kiyor clear.
 
 <a id="sanctuary_facade"></a>
 
@@ -337,7 +337,7 @@ The porch lies between the columns and the Heichal doors. Two bread tables flank
 - Rambam, Hilchos Beis HaBechirah 4:5 — Includes the porch and its walls in the earlier transverse section.
 - Rambam, Hilchos Beis HaBechirah 4:8 — Gives a forty-amah entrance height and describes the open front.
 
-**Reading used here.** Subtracting two three-amah shoulders from twenty gives the chosen fourteen-amah opening. Middos 3:7 records twenty for the earlier opening.
+**Reading used here.** Bayis Sheni has the twenty-amah opening of Middos 3:7. In Bayis Shlishi, two three-amah shoulders leave fourteen amos clear. Both models show the five lintels, cedar ties, gold chains and crowns.
 
 <a id="heichal_doors"></a>
 
@@ -419,7 +419,7 @@ The innermost room combines a square floor with the earlier cubical height and g
 
 ### Even HaShtiyah · Foundation Stone · אבן השתייה
 
-A low outcrop supports the Ark at Y = 9.125 amos. Its model footprint is 2½ × 4 amos (1.2 × 1.92 m).
+A low outcrop supports the Ark at Y = 10.125 amos. Its model footprint is 2½ × 4 amos (1.2 × 1.92 m).
 
 **3 etzbaos · ⅛ amah · 0.06 m above the floor**
 

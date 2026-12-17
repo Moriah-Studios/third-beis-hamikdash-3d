@@ -474,13 +474,13 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       meeting: [28, floor, 0],
       blessing: [-42.5, 5.5, 0],
       pyre: MOUNTAIN_PYRE,
-      doorway: [-70, 19, 0],
+      doorway: [-70, 20, 0],
       // Aligned axially with the Third Temple's Outer East Gate (z = 0) and seated flush into the Eastern Wall (x = 270).
       // The Yechezkel 47 stream curves south of the gate steps to z ≈ +10.2, clear of the bridge's south parapet (z = +6.6).
       causeway: { x0: 269.6, y0: -3.5, ...CAUSEWAY_END, z: 0 },
       ...JERUSALEM,
-      table: [-99, 9, -7.5],
-      menorah: [-99, 9, 7.5],
+      table: [-99, 10, -7.5],
+      menorah: [-99, 10, 7.5],
       // The stream runs out of the gate on the south of its middle.
       gateSteps: [99.2, floor, -1.4],
       // Below the steps of the inner gate on the south.

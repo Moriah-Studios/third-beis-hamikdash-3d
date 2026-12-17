@@ -483,7 +483,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'What must happen right before you pour the Ketores onto the golden coals?', he: 'מה חייב להתרחש רגע לפני שפיכת הקטורת על הגחלים?' },
         lighting: 'tamid_morning',
-        camera: { pos: [-78, 12 + PILGRIM_EYE, 2.5], target: [-101, 14.5, 0], fov: 56 },
+        camera: { pos: [-78, 13 + PILGRIM_EYE, 2.5], target: [-101, 15.5, 0], fov: 56 },
         choices: [
           {
             id: 'wait_haktiru',

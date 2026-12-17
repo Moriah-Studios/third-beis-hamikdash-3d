@@ -88,14 +88,18 @@ export function buildSecondTempleArchaeology(
   const halfWidth = 2;
   const halfLength = 5;
   let bed = -Infinity;
+  let footing = Infinity;
   for (let dx = -halfWidth; dx <= halfWidth; dx += 0.5) {
     for (let dz = -halfLength; dz <= halfLength; dz += 0.5) {
-      bed = Math.max(bed, terrainY(x + dx, z + dz));
+      const ground = terrainY(x + dx, z + dz);
+      bed = Math.max(bed, ground);
+      footing = Math.min(footing, ground);
     }
   }
   bed += 0.08;
   const deck = bed + 1.55;
-  box(4, 0.24, 10, x, bed - 0.12, z);
+  footing -= 1.2;
+  box(4, bed - footing, 10, x, (bed + footing) / 2, z);
   for (const side of [-1, 1]) {
     box(1.35, deck - bed, 10, x + side * 1.325, (bed + deck) / 2, z);
     box(1.3, 0.22, 2, x, deck - 0.11, z + side * 4);

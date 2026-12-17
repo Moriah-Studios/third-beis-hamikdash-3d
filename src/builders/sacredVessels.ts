@@ -1869,14 +1869,15 @@ function menorahSteps({ m, section }: Workshop) {
   }
   rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
   scoop(at(stairs, MENORAH.scoop.position), gold, 0.55, 0.22);
-  // Half-log oil measure and teni for the spent wicks, beside the kuz.
-  const measure = at(stairs, [-96.75, 9.6, 7.15]);
+  // Half-log oil measure and teni for the spent wicks, beside the kuz, on the top of the second step.
+  const secondStep = MENORAH.evenHamaalos[1]!.y[1];
+  const measure = at(stairs, [-96.75, secondStep, 7.15]);
   turned(measure, gold, origin, [[0, 0], [0.09, 0], [0.11, 0.17], [0.105, 0.19], [0.08, 0.19], [0.075, 0.035], [0, 0.035]], 20);
-  const teni = at(stairs, [-96.75, 9.6, 7.62]);
+  const teni = at(stairs, [-96.75, secondStep, 7.62]);
   turned(teni, gold, origin, [[0, 0], [0.16, 0], [0.21, 0.23], [0.2, 0.25], [0.18, 0.25], [0.14, 0.035], [0, 0.035]], 20);
   tube(teni, gold, [[-0.18, 0.2, 0], [-0.17, 0.38, 0], [0, 0.44, 0], [0.17, 0.38, 0], [0.18, 0.2, 0]], 0.015);
   // The jug of oil is set down on the second step. Tamid 3:9.
-  const kuz = at(stairs, [-96.75, 9.6, 6.69]);
+  const kuz = at(stairs, [-96.75, secondStep, 6.69]);
   turned(
     kuz,
     gold,
@@ -2416,6 +2417,20 @@ export function ashHeapGeometry(radius: number, height: number, seed: number): T
   return mendNormals(g);
 }
 
+const sootBeds = new WeakMap<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+/** The whitewash of the altar, darkened where the fires burn. */
+function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  let bed = sootBeds.get(lime);
+  if (!bed) {
+    bed = lime.clone();
+    bed.name = 'Makom HaMa’arachah soot';
+    bed.color.multiplyScalar(0.46);
+    bed.defines = { ...bed.defines, TB_NO_POINT_LIGHTS: '' };
+    sootBeds.set(lime, bed);
+  }
+  return bed;
+}
+
 function exteriorAltar(w: Workshop) {
   const { m, section, effect } = w;
   const a = MIZBEACH_HAOLAH;
@@ -2486,6 +2501,11 @@ function exteriorAltar(w: Workshop) {
     a.chutHasikra.height,
     0.018,
   );
+  // Makom HaMa'arachah (Middos 3:1): the 24 × 24 for the fires, inside the 1-amah walk of the Kohanim and the horns.
+  // A low kerb of the same whitewashed stone marks its edge, and the bed inside is darkened by the soot of the fires.
+  const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
+  slab(tiers, sootBed(lime), { x: [fx0, fx1], y: [a.topY, a.topY + 0.012], z: [fz0, fz1] });
+  frame(tiers, lime, a.topY + 0.05, fx1 - fx0, fz1 - fz0, 0.1, 0.22);
   for (const { position, size } of a.karnos) {
     const horn = at(tiers, position);
     frame(horn, lime, size[1] / 2, size[0], size[2], size[1], 0.204);

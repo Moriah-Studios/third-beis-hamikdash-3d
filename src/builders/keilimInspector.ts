@@ -1524,7 +1524,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
     }
     rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
     scoop(at(g, rel(MENORAH.scoop.position)), gold, 0.55, 0.22);
-    const kuz = at(g, rel([-96.75, 9.6, 6.69]));
+    const kuz = at(g, rel([-96.75, 10.6, 6.69]));
     turned(
       kuz,
       gold,

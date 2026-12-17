@@ -341,7 +341,7 @@ const ROOMS = [EVERYWHERE, ULAM.interior, HEICHAL.interior, KODESH_HAKODASHIM.in
 /** Seen from a room, the open air starts behind the front of the House. */
 const OUTDOORS = new THREE.Box3(new THREE.Vector3(amah(-56), -1e5, -1e5), new THREE.Vector3(1e5, 1e5, 1e5));
 /** Anything wholly within this box can be seen from outside only through an opening. */
-const INSIDE = new THREE.Box3(new THREE.Vector3(amah(-139.9), amah(8), amah(-10.7)), new THREE.Vector3(amah(-54.9), amah(49.8), amah(10.7)));
+const INSIDE = new THREE.Box3(new THREE.Vector3(amah(-139.9), amah(9), amah(-10.7)), new THREE.Vector3(amah(-54.9), amah(50.8), amah(10.7)));
 // Keep the narrow inside edge and the wider splayed outside edge separate.
 // A ray must clear both edges of the SAME window.
 const WINDOWS = HEICHAL.windows.slice(0, 5).map((w) => ({
