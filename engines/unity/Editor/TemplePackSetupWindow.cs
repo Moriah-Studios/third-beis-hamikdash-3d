@@ -828,9 +828,9 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
   <uses-permission android:name=""android.permission.INTERNET"" />
   <uses-permission android:name=""android.permission.ACCESS_NETWORK_STATE"" />
   <uses-feature android:name=""android.hardware.vr.headtracking"" android:version=""1"" android:required=""true"" />
-  <application android:label=""Third Beis HaMikdash VR"">
+  <application android:label=""@string/app_name"">
     <activity android:name=""com.unity3d.player.UnityPlayerActivity""
-              android:label=""Third Beis HaMikdash VR""
+              android:label=""@string/app_name""
               android:exported=""true""
               android:configChanges=""density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode""
               android:launchMode=""singleTask""
