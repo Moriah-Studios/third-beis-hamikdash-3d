@@ -21,7 +21,7 @@ import type { TempleEraId } from '../data/eras';
 import { HAR_HABAYIS_STATIONS } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
 import { SOURCE_MAP } from '../data/sources';
-import type { TimeOfDay } from '../engine/scene';
+import type { QualityPreset, TimeOfDay } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
@@ -40,6 +40,7 @@ export interface HarHabayisLifeController {
   /** Lift crowds at the Inner East Gate cleanly onto the 15 semicircular steps when Ezras Nashim is shown. */
   setEzrasNashim(included: boolean): void;
   setVisible(visible: boolean): void;
+  setQuality(quality: QualityPreset): void;
   /** Set everyone for one moment, in seconds. The same time always gives the same picture. */
   update(elapsed: number): void;
   updateForView(elapsed: number, frustum: THREE.Frustum, camera: THREE.PerspectiveCamera, height: number): void;
@@ -117,12 +118,29 @@ const DYES_SHIRTS = [0xf4f2ec, 0xd8e6f4, 0xf0ece0, 0xe8eff7].map(linear);
 const DYES_SHENI = [0xe4dcc8, 0x4d627d, 0x6e3645, 0xd9ceb5, 0x6d7754, 0xc4a87e, 0x7a4854, 0x536e7a, 0xdfd2b4, 0x8a5b46, 0x5b7391].map(linear);
 /** Biblical wool/linen earth palette: natural fleece cream, ochre, terracotta, cedar brown, desert sage, techeiles trim. */
 const DYES_BIBLICAL = [0xa8553a, 0x3c5f8a, 0xc29346, 0x7b563c, 0xe2d5ba, 0x75825b, 0x945238, 0x664935, 0xd2be94, 0xb27e48, 0x4b6a88].map(linear);
+/** Modern Bayis Shlishi modest Yom Tov women's dress palette: deep navy, burgundy/wine, forest emerald, plum/aubergine, warm cream/champagne, slate blue, charcoal-plum, olive-teal. */
+const DYES_WOMEN_MODERN = [0x1c2b48, 0x6b2234, 0x1f4b3c, 0x4b2848, 0xd8cdb8, 0x3b5370, 0x382b3b, 0x2a5452].map(linear);
+/** Second Temple Judean women's natural wool/linen dyes: terracotta rose, indigo, ochre-gold, sage, madder crimson, warm ivory, dusty plum. */
+const DYES_WOMEN_SHENI = [0xb36454, 0x38527a, 0xc49545, 0x6e8262, 0x8d3540, 0xe4dac4, 0x6e4a60].map(linear);
+/** Biblical women's woven wool/linen dyes: warm cream, indigo, crimson, ochre, olive, russet. */
+const DYES_WOMEN_BIBLICAL = [0xe3d6bc, 0x3b5984, 0x93393e, 0xc39242, 0x6b7850, 0x995338].map(linear);
+const SHEITEL_HAIR = linear(0x3b2618);
+const HEADBAND_DARK = linear(0x1b1d26);
+const TICHEL_NAVY = linear(0x2c4764);
+const TICHEL_GOLD = linear(0xd6bf8a);
+const WOMAN_HAT_PLUM = linear(0x2d2236);
+const WOMAN_HAT_BAND = linear(0x6e3a4b);
 const DYES = DYES_BIBLICAL;
 
 function dyesForEra(era: TempleEraId): readonly RGB[] {
   if (era === 'bayis_shlishi') return DYES_MODERN;
   if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') return DYES_SHENI;
   return DYES_BIBLICAL;
+}
+function womanDyesForEra(era: TempleEraId): readonly RGB[] {
+  if (era === 'bayis_shlishi') return DYES_WOMEN_MODERN;
+  if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') return DYES_WOMEN_SHENI;
+  return DYES_WOMEN_BIBLICAL;
 }
 function mantlesForEra(era: TempleEraId): readonly RGB[] {
   return era === 'bayis_shlishi' ? MANTLES_MODERN : MANTLES;
@@ -326,7 +344,18 @@ class Shape {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
     const colors = alpha ? range(n).flatMap((i) => [...this.colors.slice(i * 3, i * 3 + 3), alpha(i)]) : this.colors;
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, alpha ? 4 : 3));
-    if (!alpha) g.setAttribute('aDye', new THREE.Float32BufferAttribute(this.dyes, 1));
+    if (!alpha) {
+      g.setAttribute('aDye', new THREE.Float32BufferAttribute(this.dyes, 1));
+      const uvs = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        const px = this.positions[i * 3]!;
+        const py = this.positions[i * 3 + 1]!;
+        const pz = this.positions[i * 3 + 2]!;
+        uvs[i * 2] = (atan2(px, pz) / TAU + 0.5) * 3;
+        uvs[i * 2 + 1] = py * 1.4;
+      }
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    }
     g.setIndex(this.index);
     return g;
   }
@@ -933,16 +962,260 @@ const modernSleeveShape = (distant: boolean): THREE.BufferGeometry =>
     })
     .build();
 
+/** Modern Bayis Shlishi modest ankle/floor-length Yom Tov dress: gentle A-line skirt flare, waist seam, modest bodice & jewel neckline (no tzitzis). */
+function modernWomanDressShape(distant: boolean): THREE.BufferGeometry {
+  const sides = distant ? 8 : 14;
+  const skirtRipple = (ring: number, a: number): number => 1 + (0.044 * (1 - ring / 4.2)) * cos(8 * a + ring * 0.24);
+  const shape = new Shape()
+    .loft([
+      { y: 0.10, w: 0.54, d: 0.48, c: shade(WHITE, 0.78) },
+      { y: 0.58, w: 0.475, d: 0.415, c: shade(WHITE, 0.86) },
+      { y: 1.06, w: 0.415, d: 0.355, c: shade(WHITE, 0.91) },
+      { y: 1.52, w: 0.368, d: 0.30, c: shade(WHITE, 0.93) },
+      { y: 1.92, w: 0.285, d: 0.225, c: shade(WHITE, 0.90) },
+    ], sides, { paint: folds(0.11), ripple: skirtRipple })
+    // Subtle tailored waist seam / fabric belt
+    .loft([
+      { y: 1.90, w: 0.296, d: 0.236, c: shade(WHITE, 0.68) },
+      { y: 1.96, w: 0.304, d: 0.244, c: shade(WHITE, 0.60) },
+      { y: 2.02, w: 0.296, d: 0.236, c: shade(WHITE, 0.68) },
+    ], sides, { color: shade(WHITE, 0.64) })
+    // Modest tailored bodice with jewel/round neckline
+    .loft([
+      { y: 2.00, w: 0.288, d: 0.228, c: shade(WHITE, 0.92) },
+      { y: 2.38, w: 0.352, d: 0.258, z: 0.015, c: shade(WHITE, 0.98) },
+      { y: 2.66, w: 0.372, d: 0.232, z: 0.005 },
+      { y: 2.86, w: 0.218, d: 0.168, z: 0.01, c: shade(WHITE, 0.95) },
+    ], sides, { paint: folds(0.05), top: 3.03, topAt: 0.01 })
+    // Modest jewel/round neckline collar trim
+    .loft([
+      { y: 2.84, w: 0.222, d: 0.172, z: 0.012, c: shade(SHIRT_WHITE, 0.92) },
+      { y: 2.91, w: 0.194, d: 0.156, z: 0.012, c: shade(SHIRT_WHITE, 0.97) },
+    ], distant ? 6 : 10, { color: SHIRT_WHITE, dye: 0 });
+  return shape.build();
+}
+
+/** Biblical & Second Temple women's attire: full-length pleated tunic, woven sash & softly draped outer shawl/mantle (radid / himation) over shoulders. */
+function ancientWomanDressShape(distant: boolean): THREE.BufferGeometry {
+  const sides = distant ? 8 : 14;
+  const skirtRipple = (ring: number, a: number): number => 1 + (0.048 * (1 - ring / 4.2)) * cos(9 * a + ring * 0.28);
+  const shape = new Shape()
+    .loft([
+      { y: 0.08, w: 0.52, d: 0.46, c: shade(WHITE, 0.74) },
+      { y: 0.56, w: 0.46, d: 0.40, c: shade(WHITE, 0.85) },
+      { y: 1.06, w: 0.41, d: 0.35, c: shade(WHITE, 0.90) },
+      { y: 1.54, w: 0.37, d: 0.30, c: shade(WHITE, 0.91) },
+      { y: 1.94, w: 0.30, d: 0.24, c: shade(WHITE, 0.88) },
+    ], sides, { paint: folds(0.13), ripple: skirtRipple })
+    // Woven waist girdle
+    .loft([
+      { y: 1.90, w: 0.315, d: 0.252, c: shade(TURBAN, 0.86) },
+      { y: 1.98, w: 0.322, d: 0.258, c: TURBAN },
+      { y: 2.06, w: 0.315, d: 0.252, c: shade(TURBAN, 0.86) },
+    ], sides, { color: TURBAN, dye: 0.32 })
+    // Upper pleated tunic bodice
+    .loft([
+      { y: 2.04, w: 0.305, d: 0.245, c: shade(WHITE, 0.92) },
+      { y: 2.40, w: 0.356, d: 0.262, z: 0.012, c: shade(WHITE, 0.96) },
+      { y: 2.66, w: 0.378, d: 0.238, z: 0.005 },
+      { y: 2.86, w: 0.225, d: 0.175, z: 0.01, c: shade(WHITE, 0.94) },
+    ], sides, { paint: folds(0.06), top: 3.03, topAt: 0.01 });
+
+  // Softly draped outer shawl / radid wrapping around shoulders and upper back, leaving front tunic & sash visible
+  const cols = distant ? 6 : 10;
+  const shawlRings: readonly (readonly [number, number, number, number])[] = [
+    [2.84, 0.255, 0.195, 0.005],
+    [2.64, 0.415, 0.275, -0.005],
+    [2.26, 0.425, 0.305, -0.02],
+    [1.82, 0.41, 0.325, -0.035],
+    [1.38, 0.425, 0.345, -0.045],
+  ];
+  const shawlGrid: P3[][] = shawlRings.map(([y, w, d, zOff], r) =>
+    range(cols + 1).map((j) => {
+      const u = j / cols;
+      // Sweep around the back from front-left (+0.68) through PI (-Z) to front-right (TAU - 0.68)
+      const a = lerp(0.68, TAU - 0.68, u);
+      const wave = 1 + (r > 0 ? 0.025 * cos(6 * a + r * 0.4) : 0);
+      const asymDrop = r === shawlRings.length - 1 ? 0.10 * sin(u * PI) : 0;
+      return [w * wave * sin(a), y - asymDrop, zOff + d * wave * cos(a)];
+    }),
+  );
+  shape.sheet(shawlGrid, (r, j) => {
+    const shadeK = 0.98 - r * 0.045 - (j % 2 ? 0.05 : 0);
+    return shade(TURBAN, shadeK);
+  }, 0.22);
+  return shape.build();
+}
+
+const W_NECK: Ring = { y: -0.08, w: 0.118, d: 0.132, z: 0.01 };
+const W_JAW: Ring = { y: 0.08, w: 0.146, d: 0.172, z: 0.028 };
+const W_CHEEK: Ring = { y: 0.21, w: 0.168, d: 0.184, z: 0.024 };
+const W_BROW: Ring = { y: 0.34, w: 0.176, d: 0.188, z: 0.018 };
+
+function addWomanFace(shape: Shape, sides: number, crownHair?: RGB): void {
+  const back = (side: number): boolean => cos((side / sides) * TAU) < -0.10;
+  const rings: Ring[] = crownHair
+    ? [W_NECK, W_JAW, W_CHEEK, W_BROW, { y: 0.48, w: 0.142, d: 0.156, z: -0.008 }]
+    : [W_NECK, W_JAW, W_CHEEK, W_BROW];
+  shape.loft(rings, sides, {
+    paint: (ring, side) => {
+      if (crownHair && (ring >= 4 || (ring >= 2 && back(side)))) return crownHair;
+      const browShade = ring === 3 ? 0.86 : ring === 2 ? 0.97 : ring === 1 ? 0.93 : 0.85;
+      return shade(SKIN, browShade);
+    },
+    ...(crownHair ? { top: 0.545, topAt: -0.015 } : {}),
+  });
+  // Softer, delicate sculpted nasal bridge on +Z (zero beard)
+  shape.facets([
+    [-0.030, 0.155, 0.186], [0, 0.152, 0.242], [0, 0.285, 0.200],
+    [0, 0.152, 0.242], [0.030, 0.155, 0.186], [0, 0.285, 0.200],
+    [-0.030, 0.155, 0.186], [0, 0.132, 0.198], [0, 0.152, 0.242],
+    [0, 0.152, 0.242], [0, 0.132, 0.198], [0.030, 0.155, 0.186],
+  ], shade(SKIN, 1.03));
+}
+
+/** Modest draped woven head-veil / mitpachat (ancient) or wrapped Yom Tov tichel (Bayis Shlishi). */
+function womanVeilShape(distant: boolean, modern: boolean): THREE.BufferGeometry {
+  const shape = new Shape();
+  const sides = distant ? 8 : 12;
+  addWomanFace(shape, sides);
+  if (modern) {
+    // Wrapped modern tichel with folded front band & sculpted back volume
+    shape.loft([
+      { y: 0.315, w: 0.198, d: 0.212, z: 0.008, c: TICHEL_GOLD },
+      { y: 0.375, w: 0.212, d: 0.228, z: -0.002, c: TICHEL_GOLD },
+      { y: 0.455, w: 0.210, d: 0.248, z: -0.025, c: TICHEL_NAVY },
+      { y: 0.535, w: 0.168, d: 0.215, z: -0.042, c: shade(TICHEL_NAVY, 1.08) },
+    ], sides, {
+      color: TICHEL_NAVY,
+      paint: (r, s, c) => (r <= 1 ? shade(TICHEL_GOLD, s % 2 ? 0.9 : 1.04) : shade(c, s % 2 ? 0.92 : 1.04)),
+      ripple: (r, a) => 1 + (r >= 1 ? 0.028 * sin(a * 4 + r * 1.1) : 0),
+      top: 0.578,
+      topAt: -0.045,
+    });
+    // Neat draped tichel scarf back covering nape
+    const cols = distant ? 5 : 8;
+    const rows: readonly (readonly [number, number, number, number])[] = [
+      [0.44, 0.195, 0.225, -0.02],
+      [0.24, 0.190, 0.220, -0.03],
+      [0.02, 0.175, 0.205, -0.04],
+    ];
+    const grid: P3[][] = rows.map(([y, w, d, zOff]) =>
+      range(cols + 1).map((j) => {
+        const a = lerp(1.05, TAU - 1.05, j / cols);
+        return [w * sin(a), y, zOff + d * cos(a)];
+      }),
+    );
+    shape.sheet(grid, (r, j) => shade(TICHEL_NAVY, 0.96 - r * 0.07 - (j % 2 ? 0.05 : 0)));
+  } else {
+    // Ancient / Biblical woven head-veil (mitpachat) framing the face and falling softly to the shoulders
+    shape.loft([
+      { y: 0.31, w: 0.205, d: 0.218, z: 0.008, c: shade(TURBAN, 0.88) },
+      { y: 0.40, w: 0.224, d: 0.236, z: -0.004, c: TURBAN },
+      { y: 0.50, w: 0.202, d: 0.214, z: -0.015, c: shade(TURBAN, 1.03) },
+      { y: 0.565, w: 0.145, d: 0.155, z: -0.02, c: shade(TURBAN, 0.95) },
+    ], sides, {
+      color: TURBAN,
+      paint: folds(0.06),
+      ripple: (r, a) => 1 + 0.024 * sin(a * 3 + r * 1.2),
+      top: 0.605,
+      topAt: -0.022,
+    });
+    const cols = distant ? 6 : 10;
+    const rows: readonly (readonly [number, number, number, number])[] = [
+      [0.43, 0.210, 0.220, -0.005],
+      [0.24, 0.218, 0.224, -0.015],
+      [0.04, 0.242, 0.238, -0.025],
+      [-0.17, 0.275, 0.258, -0.032],
+    ];
+    const grid: P3[][] = rows.map(([y, w, d, zOff], r) =>
+      range(cols + 1).map((j) => {
+        const a = lerp(0.76, TAU - 0.76, j / cols);
+        const wave = 1 + (r > 0 ? 0.028 * cos(5 * a + r * 0.5) : 0);
+        return [w * wave * sin(a), y, zOff + d * wave * cos(a)];
+      }),
+    );
+    shape.sheet(grid, (r, j) => shade(TURBAN, 0.98 - r * 0.055 - (j % 2 ? 0.05 : 0)));
+  }
+  return shape.build();
+}
+
+/** Modern modest shoulder-length sculpted hair/sheitel with subtle dark headband & parting (Bayis Shlishi). */
+function womanSheitelShape(distant: boolean): THREE.BufferGeometry {
+  const shape = new Shape();
+  const sides = distant ? 8 : 12;
+  addWomanFace(shape, sides, SHEITEL_HAIR);
+  // Subtle dark velvet headband across the crown
+  shape.loft([
+    { y: 0.345, w: 0.184, d: 0.198, z: 0.010, c: HEADBAND_DARK },
+    { y: 0.405, w: 0.182, d: 0.196, z: 0.005, c: shade(HEADBAND_DARK, 1.15) },
+  ], sides, { color: HEADBAND_DARK });
+  // Sculpted shoulder-length hair curtain framing the cheeks and falling softly to the shoulders
+  const cols = distant ? 6 : 10;
+  const rows: readonly (readonly [number, number, number, number])[] = [
+    [0.44, 0.192, 0.205, -0.005],
+    [0.26, 0.204, 0.212, -0.012],
+    [0.06, 0.212, 0.210, -0.018],
+    [-0.13, 0.218, 0.198, -0.022],
+  ];
+  const grid: P3[][] = rows.map(([y, w, d, zOff], r) =>
+    range(cols + 1).map((j) => {
+      const a = lerp(0.90, TAU - 0.90, j / cols);
+      const wave = 1 + (r > 0 ? 0.022 * sin(7 * a + r * 0.6) : 0);
+      return [w * wave * sin(a), y, zOff + d * wave * cos(a)];
+    }),
+  );
+  shape.sheet(grid, (r, j) => shade(SHEITEL_HAIR, 1.06 - r * 0.06 - (j % 2 ? 0.07 : 0)));
+  return shape.build();
+}
+
+/** Modern modest Yom Tov beret / pillbox hat worn over sculpted modest hair (Bayis Shlishi). */
+function womanHatShape(distant: boolean): THREE.BufferGeometry {
+  const shape = new Shape();
+  const sides = distant ? 8 : 12;
+  addWomanFace(shape, sides, SHEITEL_HAIR);
+  // Neat modest hair framing cheeks & nape beneath the hat
+  const cols = distant ? 5 : 8;
+  const hairRows: readonly (readonly [number, number, number, number])[] = [
+    [0.36, 0.188, 0.198, -0.006],
+    [0.16, 0.196, 0.202, -0.012],
+    [-0.06, 0.194, 0.190, -0.018],
+  ];
+  const hairGrid: P3[][] = hairRows.map(([y, w, d, zOff]) =>
+    range(cols + 1).map((j) => {
+      const a = lerp(0.96, TAU - 0.96, j / cols);
+      return [w * sin(a), y, zOff + d * cos(a)];
+    }),
+  );
+  shape.sheet(hairGrid, (r, j) => shade(SHEITEL_HAIR, 1.02 - r * 0.06 - (j % 2 ? 0.06 : 0)));
+  // Modest Yom Tov beret / pillbox hat with satin ribbon trim
+  shape.loft([
+    { y: 0.345, w: 0.204, d: 0.214, z: 0.002, c: WOMAN_HAT_BAND },
+    { y: 0.395, w: 0.212, d: 0.222, z: -0.004, c: WOMAN_HAT_BAND },
+    { y: 0.465, w: 0.244, d: 0.252, z: -0.014, c: WOMAN_HAT_PLUM },
+    { y: 0.535, w: 0.216, d: 0.224, z: -0.018, c: shade(WOMAN_HAT_PLUM, 1.12) },
+    { y: 0.562, w: 0.145, d: 0.152, z: -0.018, c: shade(WOMAN_HAT_PLUM, 1.05) },
+  ], sides, {
+    color: WOMAN_HAT_PLUM,
+    base: true,
+    paint: (r, s, c) => (r <= 1 ? WOMAN_HAT_BAND : shade(c, s % 2 ? 0.93 : 1.04)),
+    top: 0.575,
+    topAt: -0.018,
+  });
+  return shape.build();
+}
+
 // ---------------------------------------------------------------------------
 // Layers: one instanced mesh for each part
 // ---------------------------------------------------------------------------
 
 const FIGURE_PARTS = [
-  'robe', 'seated', 'grounded', 'kapote', 'shirt', 'sacredRobe', 'sacredSeated',
-  'man', 'elder', 'flatHat', 'spodik', 'kippah', 'serugah', 'sacredHead', 'shorn', 'bare', 'arm', 'sleeve', 'foot',
+  'robe', 'seated', 'grounded', 'kapote', 'shirt', 'sacredRobe', 'sacredSeated', 'womanDress',
+  'man', 'elder', 'flatHat', 'spodik', 'kippah', 'serugah', 'sacredHead', 'shorn', 'bare',
+  'womanVeil', 'womanSheitel', 'womanHat', 'arm', 'sleeve', 'foot',
 ] as const;
 type FigurePart = (typeof FIGURE_PARTS)[number];
-const SWAPPABLE_PARTS = ['robe', 'seated', 'grounded', 'man', 'elder', 'sleeve'] as const;
+const SWAPPABLE_PARTS = ['robe', 'seated', 'grounded', 'womanDress', 'man', 'elder', 'womanVeil', 'sleeve'] as const;
 type SwappablePart = (typeof SWAPPABLE_PARTS)[number];
 const LAYERS = [
   ...FIGURE_PARTS, 'hand', 'patch',
@@ -985,6 +1258,7 @@ function layerShape(name: LayerName, distant = false, modern = false): THREE.Buf
     case 'shirt': return modernShirtTrousersShape(distant);
     case 'sacredRobe': return robeShape(distant);
     case 'sacredSeated': return seatedShape(distant);
+    case 'womanDress': return modern ? modernWomanDressShape(distant) : ancientWomanDressShape(distant);
     case 'man': return modern ? modernHeadShape(distant, DARK_HAIR, { beard: 0.28, hat: 'fedora' }) : headShape(distant, DARK_HAIR, { beard: 0.2, turban: true });
     case 'elder': return modern ? modernHeadShape(distant, WHITE_HAIR, { beard: 0.44, hat: 'shtreimel' }) : headShape(distant, WHITE_HAIR, { beard: 0.44, turban: true });
     case 'flatHat': return modernHeadShape(distant, DARK_HAIR, { beard: 0.38, hat: 'flatHat' });
@@ -994,6 +1268,9 @@ function layerShape(name: LayerName, distant = false, modern = false): THREE.Buf
     case 'sacredHead': return headShape(distant, DARK_HAIR, { beard: 0.24, turban: true });
     case 'shorn': return headShape(distant, DARK_HAIR, { beard: 0.2, turban: false });
     case 'bare': return headShape(distant, SKIN, { beard: 0, turban: false });
+    case 'womanVeil': return womanVeilShape(distant, modern);
+    case 'womanSheitel': return womanSheitelShape(distant);
+    case 'womanHat': return womanHatShape(distant);
     case 'arm': return upperArmShape();
     case 'sleeve': return modern ? modernSleeveShape(distant) : sleeveShape(distant);
     case 'hand': return handShape();
@@ -1053,8 +1330,9 @@ function makeMaterials(): Record<'cloth' | 'matte' | 'metal' | 'patch' | 'fire' 
 }
 
 const MATERIAL_OF: Record<LayerName, keyof ReturnType<typeof makeMaterials>> = {
-  robe: 'cloth', seated: 'cloth', grounded: 'cloth', kapote: 'cloth', shirt: 'cloth', sacredRobe: 'cloth', sacredSeated: 'cloth',
-  man: 'matte', elder: 'matte', flatHat: 'matte', spodik: 'matte', kippah: 'matte', serugah: 'matte', sacredHead: 'matte', shorn: 'matte', bare: 'matte', arm: 'cloth', sleeve: 'cloth',
+  robe: 'cloth', seated: 'cloth', grounded: 'cloth', kapote: 'cloth', shirt: 'cloth', sacredRobe: 'cloth', sacredSeated: 'cloth', womanDress: 'cloth',
+  man: 'matte', elder: 'matte', flatHat: 'matte', spodik: 'matte', kippah: 'matte', serugah: 'matte', sacredHead: 'matte', shorn: 'matte', bare: 'matte',
+  womanVeil: 'matte', womanSheitel: 'matte', womanHat: 'matte', arm: 'cloth', sleeve: 'cloth',
   hand: 'matte', foot: 'matte', patch: 'patch', rod: 'matte', cage: 'matte', basket: 'matte', coin: 'metal', flame: 'fire', glow: 'fire', steam: 'steam',
 };
 
@@ -1062,8 +1340,8 @@ const MATERIAL_OF: Record<LayerName, keyof ReturnType<typeof makeMaterials>> = {
 // The pose of one person. One record is enough, because they are set one after another.
 // ---------------------------------------------------------------------------
 
-type Body = 'robe' | 'seated' | 'grounded' | 'kapote' | 'shirt' | 'sacredRobe' | 'sacredSeated';
-type Head = 'man' | 'elder' | 'flatHat' | 'spodik' | 'kippah' | 'serugah' | 'sacredHead' | 'shorn' | 'bare';
+type Body = 'robe' | 'seated' | 'grounded' | 'kapote' | 'shirt' | 'sacredRobe' | 'sacredSeated' | 'womanDress';
+type Head = 'man' | 'elder' | 'flatHat' | 'spodik' | 'kippah' | 'serugah' | 'sacredHead' | 'shorn' | 'bare' | 'womanVeil' | 'womanSheitel' | 'womanHat';
 
 const pose = {
   x: 0, y: 0, z: 0, yaw: 0,
@@ -1099,6 +1377,7 @@ const JOINTS: Record<Body, { readonly wide: number; readonly shoulder: number; r
   kapote: STANDING_JOINTS,
   shirt: STANDING_JOINTS,
   sacredRobe: STANDING_JOINTS,
+  womanDress: STANDING_JOINTS,
   seated: SEATED_JOINTS,
   sacredSeated: SEATED_JOINTS,
   grounded: { wide: 0.35, shoulder: 1.26, back: -0.03, neck: 1.62, neckAt: 0, tall: 2.3 },
@@ -1657,6 +1936,8 @@ interface PersonOptions {
   readonly mourner?: boolean;
   /** Dignified rabbinic / elder mantle palette. */
   readonly elderMantle?: boolean;
+  /** Halachically modest period-accurate woman figure. */
+  readonly woman?: boolean;
   /** With arms that move. The others keep theirs below the mantle. */
   readonly arms?: boolean;
   /** With feet that one can see. The robes of the others reach the ground. */
@@ -1695,7 +1976,8 @@ class Stage {
   person(station: HarHabayisStationId, home: Place, options: PersonOptions = {}): Person {
     const idx = this.people.length;
     const {
-      size = 0.96 + 0.08 * chance(idx + 0.5),
+      woman = false,
+      size = woman ? 0.91 + 0.06 * chance(idx + 0.5) : 0.96 + 0.08 * chance(idx + 0.5),
       arms = true,
       walks = false,
       act = () => undefined,
@@ -1715,7 +1997,16 @@ class Stage {
         ? eraMantles[idx % eraMantles.length]!
         : eraDyes[idx % eraDyes.length]!);
 
-    if (this.era === 'bayis_shlishi') {
+    if (woman) {
+      kind = 'womanDress';
+      const eraWomanDyes = womanDyesForEra(this.era);
+      dye = mourner
+        ? eraMourning[idx % eraMourning.length]!
+        : eraWomanDyes[idx % eraWomanDyes.length]!;
+      face = this.era === 'bayis_shlishi'
+        ? (['womanVeil', 'womanSheitel', 'womanHat'] as const)[idx % 3]!
+        : 'womanVeil';
+    } else if (this.era === 'bayis_shlishi') {
       if (sacred) {
         // Kohanim & Levi'im preserve their Halachic Bigdei Kehunah / Leviyah in Bayis Shlishi!
         if (kind === 'robe') kind = 'sacredRobe';
@@ -1969,8 +2260,9 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan): void {
     const [off, ahead] = outer ? [-0.75, -0.5 - 0.2 * chance(n)] : [0.6, 0.5 + 0.2 * chance(n + 9)];
     const seed = chance(n * 7 + 3);
     const elder = n % 9 === 4;
+    const isWoman = n % 5 === 1 || n % 5 === 3;
     stage.person(id, { x: 0, y, z: 0, turn: 0 }, {
-      walks: true, face: elder ? 'elder' : 'man',
+      walks: true, face: elder ? 'elder' : 'man', woman: isWoman,
       act: (t) => {
         // Seconds since the middle of the last stop of this pair.
         const own = t - kind * beat;
@@ -1996,7 +2288,7 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan): void {
   for (let n = 0; n < MOURNERS; n++) {
     const start = n * turns * between;
     stage.person(id, { x: 0, y, z: 0, turn: 0 }, {
-      walks: true, mourner: true, dye: mourningForEra(stage.era)[n % 4]!,
+      walks: true, mourner: true, woman: n % 3 === 1, dye: mourningForEra(stage.era)[n % 4]!,
       act: (t) => {
         const laps = floor((t + STAY / 2) / beat);
         const since = t - laps * beat;
@@ -2207,7 +2499,7 @@ function donations(stage: Stage, { chests: at }: Plan, m: Matrix): void {
     const well = within(at, chest, 0);
     let drop = -1;
     stage.person(id, { x: 0, y: at.y, z: 0, turn: 0 }, {
-      walks: true, dye: dyesForEra(stage.era)[(n * 5 + 2) % DYES.length]!,
+      walks: true, woman: n % 2 === 1, dye: dyesForEra(stage.era)[(n * 5 + 2) % DYES.length]!,
       act: (t) => {
         errand.at(t + phase);
         walk();
@@ -2587,7 +2879,7 @@ function offerings(stage: Stage, { offerings: { way, kohen }, sotah: at }: Plan,
     const shift = n * apart;
     let time = 0;
     stage.person(id, { x: 0, y: kohen.y, z: 0, turn: 0 }, {
-      walks: true, dye: dyesForEra(stage.era)[(n * 4 + 3) % DYES.length]!, face: n === 2 ? 'elder' : 'man',
+      walks: true, woman: !loaves, dye: dyesForEra(stage.era)[(n * 4 + 3) % DYES.length]!, face: n === 2 ? 'elder' : 'man',
       act: (t) => {
         time = euclideanModulo(t + shift, errand.period);
         errand.at(time);
@@ -2821,9 +3113,26 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let night = false;
   let holyDay = false;
   let ezrasNashim = false;
+  let quality: QualityPreset = 'medium';
+  let nearPx = 24;
   let time = 0;
   let disposed = false;
   let stage = getStage(era, night, holyDay);
+
+  const NEAR_PX_BY_QUALITY: Record<QualityPreset, number> = {
+    low: 30,
+    medium: 24,
+    high: 12,
+    ultra: 4,
+  };
+  const BODY_HEAD_SHADOW_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>([
+    'robe', 'kapote', 'shirt', 'seated', 'grounded', 'sacredRobe', 'sacredSeated', 'womanDress',
+    'man', 'elder', 'flatHat', 'spodik', 'kippah', 'serugah', 'sacredHead',
+    'womanVeil', 'womanSheitel', 'womanHat',
+  ]);
+  const ULTRA_EXTRA_SHADOW_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>([
+    'arm', 'sleeve',
+  ]);
 
   // Cache near/far geometries for swappable layers across modern (`bayis_shlishi`) vs ancient eras.
   const swappableSet = new Set<LayerName>(SWAPPABLE_PARTS);
@@ -3277,7 +3586,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
       pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = 0;
       pose.reach = 0.42;
-      if (p.kind === 'robe' || p.kind === 'kapote' || p.kind === 'shirt' || p.kind === 'sacredRobe') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
+      if (p.kind === 'robe' || p.kind === 'kapote' || p.kind === 'shirt' || p.kind === 'sacredRobe' || p.kind === 'womanDress') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
       else if (p.kind === 'seated' || p.kind === 'sacredSeated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
       else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
       p.act(t);
@@ -3309,6 +3618,34 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
   show();
 
+  const applyQuality = (next: QualityPreset): void => {
+    quality = next;
+    nearPx = NEAR_PX_BY_QUALITY[next];
+    const castBodyHead = next === 'high' || next === 'ultra';
+    const castUltraArms = next === 'ultra';
+    for (const [name, mesh] of layers) {
+      if (BODY_HEAD_SHADOW_LAYERS.has(name)) {
+        mesh.castShadow = castBodyHead;
+        mesh.receiveShadow = true;
+      } else if (ULTRA_EXTRA_SHADOW_LAYERS.has(name)) {
+        mesh.castShadow = castUltraArms;
+        mesh.receiveShadow = true;
+      } else {
+        mesh.castShadow = false;
+      }
+    }
+    const clothMat = own.cloth as THREE.MeshStandardMaterial;
+    const lib = materials as ({ linen?: THREE.MeshStandardMaterial } & Partial<MaterialLibrary>) | undefined;
+    const clothBump = next === 'ultra' ? (lib?.linen?.bumpMap ?? lib?.tashbetzLinen?.map ?? null) : null;
+    if (clothMat.bumpMap !== clothBump) {
+      clothMat.bumpMap = clothBump;
+      clothMat.needsUpdate = true;
+    }
+    clothMat.bumpScale = clothBump ? 0.008 : 0;
+    clothMat.roughness = next === 'ultra' ? 0.86 : next === 'high' ? 0.88 : 0.90;
+    (own.patch as THREE.MeshBasicMaterial).opacity = castBodyHead ? 0.65 : 1.0;
+  };
+
   return {
     group,
     setEra(next) {
@@ -3337,6 +3674,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       group.visible = visible;
       if (visible) draw(time);
     },
+    setQuality(next) {
+      if (next === quality || disposed) return;
+      applyQuality(next);
+    },
     update(elapsed) {
       // The time is kept, so that everyone is in his place when the group is shown again.
       time = elapsed;
@@ -3346,8 +3687,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     updateForView(elapsed, frustum, camera, height) {
       time = elapsed;
       if (!group.visible || disposed) return;
-      // Use the full 8–14 sided figures for people who can reach 24 pixels; distant people stay on low-poly `far`.
-      draw(elapsed, frustum, height * camera.projectionMatrix.elements[5]! * (4 * AMAH) / (2 * 24));
+      // Use the full 8–14 sided figures for people who reach `nearPx` pixels; distant people stay on low-poly `far`.
+      draw(elapsed, frustum, height * camera.projectionMatrix.elements[5]! * (4 * AMAH) / (2 * nearPx));
     },
     dispose() {
       if (disposed) return;

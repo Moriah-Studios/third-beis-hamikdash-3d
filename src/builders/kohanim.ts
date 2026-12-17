@@ -27,6 +27,7 @@ import { AMAH, ETZBA, KEVESH, KOHANIM_STATIONS, amah, meters } from '../data/dim
 import type { Activity, Garment } from '../data/dimensions';
 import type { MaterialLibrary } from '../materials/textures';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
+import type { QualityPreset } from '../engine/scene';
 
 export interface BuiltKohanim {
   group: THREE.Group;
@@ -6175,11 +6176,19 @@ export function createKohenGadolFigure(
 interface StationCast extends BuiltKohanim {
   onHydrated?: (figure: THREE.Group) => void;
   createWorker?: () => Worker;
+  setQuality(quality: QualityPreset): void;
   updateSubset(elapsed: number, needed?: ReadonlySet<string>): void;
   updateForCamera(camera: THREE.Camera, options?: { immediate?: boolean }): void;
   hydrateAtCamera(camera: THREE.Camera): void;
   hydrateAll(): void;
 }
+
+const KOHANIM_LOD_SCALE: Record<QualityPreset, number> = {
+  low: 0.75,
+  medium: 1.0,
+  high: 1.65,
+  ultra: 2.8,
+};
 
 /**
  * Each figure is a child of the group, named after its station: 'gadol', 'ramp-0'… Its detail levels
@@ -6279,9 +6288,44 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   for (const figure of group.children) updateFigureBounds(figure);
   const eye = new THREE.Vector3();
   const position = new THREE.Vector3();
+  let currentQuality: QualityPreset = 'medium';
+  let lodScale = KOHANIM_LOD_SCALE[currentQuality];
+  let richShadows = false;
+
+  const applyShadowQuality = (station: StationFigure): void => {
+    // Update near/hero LOD slots (0 = HERO, 1 = NEAR) once hydrated beyond FAR.
+    for (let k = 0; k <= NEAR.tier; k++) {
+      const slot = station.lod.levels[k]?.object;
+      if (!slot) continue;
+      let hasProxy = false;
+      slot.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && o.userData.shadowOnly) hasProxy = true;
+      });
+      if (!hasProxy) continue;
+      slot.traverse((o) => {
+        if (!(o as THREE.Mesh).isMesh) return;
+        const mesh = o as THREE.Mesh;
+        if (mesh.userData.shadowOnly) {
+          mesh.castShadow = !richShadows;
+          return;
+        }
+        const mat = mesh.material as THREE.Material | undefined;
+        if (mat?.transparent || CASTS_NOTHING.test(mesh.name)) return;
+        mesh.castShadow = richShadows;
+      });
+    }
+  };
+
+  const applyLodDistances = (station: StationFigure): void => {
+    for (let i = 0; i < station.lod.levels.length && i < LEVELS.length; i++) {
+      station.lod.levels[i]!.distance = LEVELS[i]![1] * lodScale;
+    }
+  };
+
   const install = (station: StationFigure, target: number, pieces?: readonly Piece[]): void => {
     if (target >= station.finest) return;
     hydrate(workshop, station, target, pieces);
+    applyShadowQuality(station);
     cast.onHydrated?.(station.figure);
   };
 
@@ -6302,6 +6346,16 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     group, update, updateSubset,
     get createWorker() { return workshop.createWorker; },
     set createWorker(fn: (() => Worker) | undefined) { workshop.createWorker = fn; },
+    setQuality(quality: QualityPreset) {
+      currentQuality = quality;
+      lodScale = KOHANIM_LOD_SCALE[quality];
+      richShadows = quality === 'high' || quality === 'ultra';
+      if (richShadows) void skinMaps.loadCharacterPhotos?.();
+      for (const station of figures) {
+        applyLodDistances(station);
+        applyShadowQuality(station);
+      }
+    },
     hydrateAll() {
       stop();
       for (const station of figures) install(station, HERO.tier);
@@ -6315,12 +6369,18 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       const immediate = options?.immediate;
       camera.getWorldPosition(eye);
       const zoom = (camera as THREE.PerspectiveCamera).zoom || 1;
+      const heroR = 4.5 * lodScale;
+      const nearR = 12 * lodScale;
+      const midR = 30 * lodScale;
+      const heroR2 = heroR * heroR;
+      const nearR2 = nearR * nearR;
+      const midR2 = midR * midR;
       let nearest: StationFigure | undefined;
       let best = Infinity;
       for (const station of figures) {
         if (!station.finest || !station.figure.visible || !station.lod.visible) continue;
         const d = eye.distanceToSquared(position.setFromMatrixPosition(station.figure.matrixWorld)) / (zoom * zoom);
-        const target = d <= 4.5 * 4.5 ? HERO.tier : d <= 12 * 12 ? NEAR.tier : d <= 30 * 30 ? MID.tier : FAR.tier;
+        const target = d <= heroR2 ? HERO.tier : d <= nearR2 ? NEAR.tier : d <= midR2 ? MID.tier : FAR.tier;
         if (target >= station.finest) continue;
         if (immediate) install(station, target);
         else if (d < best) { nearest = station; best = d; }

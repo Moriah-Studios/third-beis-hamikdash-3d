@@ -249,8 +249,8 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   copyFailed: ['The link could not be copied. It is now in the address bar.', 'לא ניתן להעתיק את הקישור. הוא מופיע בשורת הכתובת.'],
   viewIn3d: ['View in 3D', 'הצגה בתלת־ממד'],
   certaintyKey: ['How certain is it?', 'מידת הוודאות'],
-  erasNote: ['Choose an era to see it in the model. Each is shown on the same spot and to the same scale, although the Mishkan and Shiloh stood elsewhere.',
-    'בחרו תקופה כדי לראותה בדגם. כולן מוצגות באותו מקום ובאותו קנה מידה, אף שהמשכן ושילה עמדו במקומות אחרים.'],
+  erasNote: ['Choose an era to explore it in 3D. Every sanctuary is built to the same scale in its own historical setting — Sinai for the Mishkan, the hills of Ephraim for Shiloh, and Har HaBayis for the four Jerusalem Temples. Switching eras keeps your room when viewing inside.',
+    'בחרו תקופה לצפייה בתלת־ממד. כל משכן ומקדש בנויים באותו קנה מידה ובסביבתם ההיסטורית — מדבר סיני למשכן, הרי אפרים לשילה והר הבית לארבע תקופות המקדש בירושלים. מעבר בין תקופות שומר על מיקומכם בתוך המבנה.'],
   highlights: ['Highlights', 'עיקרי התקופה'],
   measures: ['Measures and layout', 'מידות ומבנה'],
   footprint: ['Footprint', 'שטח'], sanctuarySize: ['Sanctuary', 'המבנה'], altarSize: ['Altar', 'המזבח'],
@@ -272,6 +272,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   eraOleiBavel: ['Olei Bavel', 'עולי בבל'], eraSheni: ['Bayis Sheni', 'בית שני'], eraShlishi: ['Bayis Shlishi', 'בית שלישי'],
   inThirdOnly: ['Shown in Bayis Shlishi', 'מוצג בבית השלישי'],
   reportDetail: ['Report an issue or suggestion for this detail', 'דיווח על טעות או הצעה לפרט זה'],
+  todayQuickHint: ['Overlay today’s Temple Mount retaining walls & landmarks over the Sanctuary', 'הצגת שכבת הר הבית כיום, הכותל והמצודה מעל המקדש'],
 };
 
 const WORDS: Readonly<Record<Lang, Readonly<Record<string, string>>>> = {
@@ -564,7 +565,7 @@ export const playPanel = (lang: Lang): string => `
 
 /** Curated Awe & Grandeur moments, Existing Platform, Matmoniyos & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
 const aweSection = (
-  lang: Lang, scaleOn: boolean, existingPlatformOn: boolean, matmoniyosOn: boolean, cutawayOn: boolean,
+  lang: Lang, scaleOn: boolean, existingPlatformOn: boolean, matmoniyosOn: boolean, cutawayOn: boolean, todayOn: boolean,
 ): string => `
   <li class="awe-block">
     <div class="awe-head">
@@ -575,6 +576,9 @@ const aweSection = (
         </button>
         <button type="button" class="awe-scale-btn" data-keilim-studio title="${escapeHtml(t(lang, 'keilimStudioHint'))}">
           <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'keilimStudio')}
+        </button>
+        <button type="button" class="awe-scale-btn" data-today-quick aria-pressed="${todayOn}" title="${escapeHtml(t(lang, 'todayQuickHint'))}">
+          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'todayTitle')}
         </button>
         <button type="button" class="awe-scale-btn" data-sanctuary-cutaway aria-pressed="${cutawayOn}" title="${escapeHtml(t(lang, 'sanctuaryCutawayHint'))}">
           <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'sanctuaryCutaway')}
@@ -602,8 +606,8 @@ const aweSection = (
 
 /** The tour. `dimensions` holds the English measures by point of interest of Bayis Shlishi. */
 export const tourRows = (
-  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false, matmoniyosOn = false, cutawayOn = false,
-): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn, cutawayOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era) : POI_LIST.map((p) => {
+  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false, matmoniyosOn = false, cutawayOn = false, todayOn = false,
+): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn, cutawayOn, todayOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era) : POI_LIST.map((p) => {
   const he = POI_HE[p.id]!;
   const more = POI_SOURCE.get(p.id);
   const lines = lang === 'he'

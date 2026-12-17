@@ -262,7 +262,7 @@ function template(lang: Lang): string {
   </div>
   <div class="hud-segment hud-lang" role="group" aria-label="${w('language')}">
     <button type="button" data-lang="he" lang="he" aria-pressed="${lang === 'he'}">${w('hebrew')}</button>
-    <button type="button" data-lang="en" aria-pressed="${lang === 'en'}">${w('langEn')}</button>
+    <button type="button" data-lang="en" lang="en" aria-pressed="${lang === 'en'}">${lang === 'he' ? 'English' : 'EN'}</button>
   </div>
   </div>
   <button type="button" class="hud-button hud-icon hud-quick" data-ref="feedbackQuick" title="${w('feedbackHint')}" aria-label="${w('feedback')}">${ICONS.feedback}</button>
@@ -507,6 +507,7 @@ export class TempleHUD {
   private readonly compact = window.matchMedia(COMPACT_QUERY);
   private sheet: SheetSize = 'normal';
   private dock: SheetDock = 'bottom';
+  private drawerOpener: HTMLElement | null = null;
   /** Where the next opening of the drawer puts the sheet. Set by a tap on a vessel in the scene. */
   private placement: { size: SheetSize; dock: SheetDock } | null = null;
   private lastTap: { y: number; scene: boolean; at: number } | null = null;
@@ -782,7 +783,7 @@ export class TempleHUD {
     this.ref('chapters').scrollLeft = 0;
 
     this.ref('tour').innerHTML = tourRows(
-      lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos, this.actions.state.sanctuaryCutaway,
+      lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos, this.actions.state.sanctuaryCutaway, this.actions.state.today !== 'off',
     );
     this.ref('avodah').innerHTML = dailyPanel(lang, era);
     if (this.tab === 'sources') this.listSources();
@@ -971,6 +972,7 @@ export class TempleHUD {
     click(this.ref('modeExplore'), () => this.film.setMode('explore'));
     for (const walk of this.element.querySelectorAll('[data-walk]')) {
       click(walk, () => {
+        if (this.film.mode !== 'explore') this.film.setMode('explore');
         this.film.setWalking(!this.film.walking);
         this.element.classList.remove('has-more');
         this.ref('more').setAttribute('aria-expanded', 'false');
@@ -990,10 +992,36 @@ export class TempleHUD {
     this.ref('menu').addEventListener('click', (event) => {
       if (this.compact.matches && (event.target as Element).closest('button')) this.setMore(false);
     }, { signal });
-    this.ref('sheetHandle').addEventListener('click', () => {
-      this.sheet = this.sheet === 'tall' ? 'normal' : 'tall';
-      this.syncSheet();
+    // Swipeable mobile bottom sheet: tap toggles normal/tall; vertical swipe up expands, down shrinks/closes.
+    const handle = this.ref('sheetHandle');
+    let sheetDrag: { id: number; y0: number; moved: boolean } | null = null;
+    handle.addEventListener('pointerdown', (ev) => {
+      sheetDrag = { id: ev.pointerId, y0: ev.clientY, moved: false };
+      handle.setPointerCapture(ev.pointerId);
     }, { signal });
+    handle.addEventListener('pointermove', (ev) => {
+      if (!sheetDrag || ev.pointerId !== sheetDrag.id) return;
+      if (Math.abs(ev.clientY - sheetDrag.y0) > 10) sheetDrag.moved = true;
+    }, { signal });
+    handle.addEventListener('pointerup', (ev) => {
+      if (!sheetDrag || ev.pointerId !== sheetDrag.id) return;
+      const dy = ev.clientY - sheetDrag.y0;
+      const moved = sheetDrag.moved;
+      sheetDrag = null;
+      if (!moved || Math.abs(dy) < 28) {
+        this.sheet = this.sheet === 'tall' ? 'normal' : 'tall';
+        this.syncSheet();
+      } else if (dy < -28) {
+        this.sheet = 'tall';
+        this.syncSheet();
+      } else if (this.sheet === 'tall') {
+        this.sheet = 'normal';
+        this.syncSheet();
+      } else {
+        this.setDrawer(false);
+      }
+    }, { signal });
+    handle.addEventListener('pointercancel', () => { sheetDrag = null; }, { signal });
     click(this.ref('export'), () => void this.download());
     click(this.ref('share'), () => void this.share());
     click(this.ref('feedback'), () => this.openFeedback());
@@ -1082,6 +1110,9 @@ export class TempleHUD {
     } else if ('keilimStudio' in button.dataset) {
       actions.openKeilimStudio('aron_habris');
       this.setDrawer(false);
+    } else if ('todayQuick' in button.dataset) {
+      actions.setPresentDay(actions.state.today === 'off' ? 'overlay' : 'off');
+      button.setAttribute('aria-pressed', String(actions.state.today !== 'off'));
     } else if (inspectKli) {
       actions.openKeilimStudio(inspectKli as InspectableKliId);
       this.setDrawer(false);
@@ -1400,16 +1431,27 @@ export class TempleHUD {
   }
 
   private setDrawer(open: boolean): void {
+    const wasOpen = this.drawerOpen;
     // A sheet opens at its usual size, unless a tap on a vessel chose a place that leaves the vessel in view.
     if (open && (!this.drawerOpen || this.placement)) {
       this.sheet = this.placement?.size ?? 'normal';
       this.dock = this.placement?.dock ?? 'bottom';
     }
     this.placement = null;
+    if (open && !wasOpen) {
+      const active = document.activeElement;
+      this.drawerOpener = active instanceof HTMLElement && !this.ref('drawer').contains(active) ? active : null;
+    }
     this.drawerOpen = open;
     this.element.classList.toggle('has-drawer', open);
     this.ref('drawer').inert = !open;
-    if (open) this.setMore(false);
+    if (open) {
+      this.setMore(false);
+      if (!wasOpen) this.ref('inspectorClose').focus({ preventScroll: true });
+    } else if (wasOpen && this.drawerOpener && document.contains(this.drawerOpener)) {
+      this.drawerOpener.focus({ preventScroll: true });
+      this.drawerOpener = null;
+    }
     this.syncSheet();
     this.syncToggles();
   }

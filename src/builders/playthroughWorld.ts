@@ -277,6 +277,9 @@ type CharacterDress =
   | 'kohen_gadol_zahav'
   | 'kohen_gadol_lavan'
   | 'levi'
+  | 'woman_shiloh'
+  | 'woman_sheni'
+  | 'woman_modern'
   | 'civilian_mishkan'
   | 'civilian_shiloh'
   | 'civilian_rishon'
@@ -311,6 +314,14 @@ function dressForCivilian(era: TempleEraId): CharacterDress {
   }
 }
 
+function dressForWoman(era: TempleEraId): CharacterDress {
+  return era === 'bayis_shlishi'
+    ? 'woman_modern'
+    : era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
+      ? 'woman_sheni'
+      : 'woman_shiloh';
+}
+
 function dressForRole(role: PlayerRole, era: TempleEraId, inBigdeiLavan: boolean): CharacterDress {
   if (role === 'kohen') return 'kohen';
   if (role === 'kohen_gadol') return inBigdeiLavan ? 'kohen_gadol_lavan' : 'kohen_gadol_zahav';
@@ -318,10 +329,11 @@ function dressForRole(role: PlayerRole, era: TempleEraId, inBigdeiLavan: boolean
 }
 
 /** Build a high-detail sculpted & fabric-textured 1.74 m human figure from the shared builder. */
-function buildCharacter(mats: WorldMats, _geo: GeoPool, dress: CharacterDress, elder = false): CharacterRig {
+function buildCharacter(mats: WorldMats, _geo: GeoPool, dress: CharacterDress, elder = false, seed?: number): CharacterRig {
   const rig = buildDetailedHuman(mats.humanBank, dress as DetailedDress, {
     elder,
     beardShade: elder ? 'grey' : dress === 'civilian_shiloh' || dress === 'civilian_ezra' ? 'brown' : 'dark',
+    seed,
   });
   return { ...rig, wavePhase: 0 };
 }
@@ -1309,7 +1321,7 @@ function buildStationActor(
   return g;
 }
 
-function buildBystanderMesh(mats: WorldMats, geo: GeoPool, kind: BystanderKind, era: TempleEraId): { root: THREE.Group; rig?: CharacterRig } {
+function buildBystanderMesh(mats: WorldMats, geo: GeoPool, kind: BystanderKind, era: TempleEraId, seed = 0): { root: THREE.Group; rig?: CharacterRig } {
   if (kind === 'tablet') {
     const g = new THREE.Group();
     const plinth = new THREE.Mesh(geo.box(0.95, 1.35, 0.22), mats.stone);
@@ -1327,10 +1339,11 @@ function buildBystanderMesh(mats: WorldMats, geo: GeoPool, kind: BystanderKind, 
     return { root: buildMikvehPool(mats, geo) };
   }
   const dress: CharacterDress =
-    kind === 'kohen' ? 'kohen' :
-      kind === 'levi' || kind === 'trumpet_stand' ? 'levi' :
-        dressForCivilian(era);
-  const rig = buildCharacter(mats, geo, dress, kind === 'artisan');
+    kind === 'woman' ? dressForWoman(era) :
+      kind === 'kohen' ? 'kohen' :
+        kind === 'levi' || kind === 'trumpet_stand' ? 'levi' :
+          dressForCivilian(era);
+  const rig = buildCharacter(mats, geo, dress, kind === 'artisan', seed);
   return { root: rig.root, rig };
 }
 
@@ -1671,13 +1684,13 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       });
     }
 
-    for (const b of getJourneyBystanders(state.specId, state.era)) {
+    for (const [bIdx, b] of getJourneyBystanders(state.specId, state.era).entries()) {
       const posAmos = standAt(b.posAmos[0], b.posAmos[1]);
       const root = new THREE.Group();
       root.position.set(posAmos[0] * AMAH, posAmos[1] * AMAH, posAmos[2] * AMAH);
       if (b.facingYaw !== undefined) root.rotation.y = b.facingYaw;
 
-      const built = buildBystanderMesh(mats, geo, b.kind, state.era);
+      const built = buildBystanderMesh(mats, geo, b.kind, state.era, bIdx);
       root.add(built.root);
 
       const beacon = buildBeaconMarker(mats, geo, false);

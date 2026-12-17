@@ -1435,7 +1435,7 @@ export function createVRController(options: VRControllerOptions): VRController {
         y: 580,
         w: ow,
         h: 56,
-        label: isHe ? 'החלף לשפה: אנגלית' : 'Language: עברית',
+        label: isHe ? 'Language: English' : 'Language: עברית',
         onClick: () => {
           host?.setLanguage(isHe ? 'en' : 'he');
           dirty = true;

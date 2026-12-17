@@ -2,9 +2,13 @@
  * Floating 3D Keilim Inspector Studio HUD Overlay.
  *
  * Lazy-loaded alongside `src/builders/keilimInspector.ts`.
- * Provides vessel quick-switch pills, Exploded View slider/toggle, X/Y/Z Cutaway Slicing
- * with depth & flip controls, X-Ray Shell & Turntable toggles, and an interactive Halachic
- * Parts Breakdown panel with Torah dimensions and citations.
+ * Provides:
+ *   - Desktop (> 820px): Refined 3-zone museum layout (top header + vessel switcher,
+ *     bottom-start controls with quick-preset chips, collapsible bottom-end Halachic Parts panel).
+ *   - Mobile (<= 820px): Compact 2-row header + single unified collapsible tabbed bottom dock
+ *     (quick 1-row bar by default leaving >70% pure 3D, expandable Controls / Parts tabs,
+ *     and a minimized floating capsule leaving >80% pure 3D) + floating Selected-Part banner
+ *     for direct 3D tap inspection.
  *
  * Uses `.ki-*` CSS classes styled in `src/styles/main.css`, full ARIA labeling, RTL/LTR
  * `dir` awareness, Escape-to-close keyboard handling, and 100% pure Hebrew in `he`.
@@ -16,6 +20,8 @@ import {
   type InspectableKliId,
   type KliInspectionState,
 } from '../builders/keilimInspector';
+
+export type MobileDockMode = 'mini' | 'quick' | 'controls' | 'parts';
 
 export interface KeilimInspectorUiOptions {
   /** Container element for the floating overlay. Defaults to `document.body`. */
@@ -40,6 +46,7 @@ export interface KeilimInspectorUi {
   setLanguage(lang: Lang): void;
   close(): void;
   readonly active: boolean;
+  readonly explode: number;
   dispose(): void;
 }
 
@@ -52,6 +59,11 @@ const LABELS = {
     fullSource: 'Full Torah Source',
     exitStudio: 'Exit Studio',
     controlsLabel: 'Inspection controls',
+    presetsLabel: 'Quick view presets',
+    presetAssembled: 'Assembled',
+    presetExploded: 'Exploded',
+    presetXray: 'X-Ray',
+    presetCutaway: 'Cutaway',
     explodeTitle: 'Exploded View',
     explodeBtn: 'Explode',
     assembleBtn: 'Assemble',
@@ -63,6 +75,7 @@ const LABELS = {
     sliceDepth: 'Slice Depth',
     flipSlice: 'Flip Side',
     xrayShell: 'X-Ray Shell',
+    quickXray: 'X-Ray',
     turntable: 'Spin',
     partsHeading: 'Halachic Parts Breakdown',
     partsCount: (n: number) => `${n} parts`,
@@ -72,6 +85,12 @@ const LABELS = {
     sourceLabel: 'Torah Source',
     collapseParts: 'Toggle parts list',
     studioHint: 'Drag to orbit · Scroll to zoom · Click any part to inspect',
+    mobileHint: 'Drag to orbit · Pinch to zoom · Tap any 3D part',
+    tabControls: 'Controls',
+    tabParts: (n: number) => `Parts (${n})`,
+    minimizeDock: 'Minimize controls',
+    partDetails: 'Details',
+    clearSelection: 'Clear selection',
   },
   he: {
     dialogLabel: 'מעבדת כלי המקדש בתלת־ממד',
@@ -81,6 +100,11 @@ const LABELS = {
     fullSource: 'מקורות מלאים',
     exitStudio: 'יציאה',
     controlsLabel: 'כלי בחינה וחתך',
+    presetsLabel: 'מצבי תצוגה מהירים',
+    presetAssembled: 'מורכב',
+    presetExploded: 'מפורק',
+    presetXray: 'שקיפות',
+    presetCutaway: 'חתך',
     explodeTitle: 'תצוגה מפורקת',
     explodeBtn: 'פירוק',
     assembleBtn: 'הרכבה',
@@ -92,6 +116,7 @@ const LABELS = {
     sliceDepth: 'עומק החתך',
     flipSlice: 'הפוך צד',
     xrayShell: 'שקיפות מעטפת',
+    quickXray: 'שקיפות',
     turntable: 'סיבוב',
     partsHeading: 'פירוט חלקי הכלי בהלכה',
     partsCount: (n: number) => `${n} חלקים`,
@@ -101,6 +126,12 @@ const LABELS = {
     sourceLabel: 'מקור בהלכה',
     collapseParts: 'פתיחה או סגירה של רשימת החלקים',
     studioHint: 'גררו לסיבוב · גללו לתקריב · לחצו על חלק להתמקדות',
+    mobileHint: 'גררו לסיבוב · צבטו לתקריב · הקישו על חלק בכלי',
+    tabControls: 'בקרות',
+    tabParts: (n: number) => `חלקים (${n})`,
+    minimizeDock: 'מזעור סרגל הבקרה',
+    partDetails: 'פרטים',
+    clearSelection: 'ניקוי בחירה',
   },
 } as const;
 
@@ -133,6 +164,13 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   let turntableOn = false;
   let selectedPartId: string | null = null;
   let partsCollapsed = false;
+  let mobileDock: MobileDockMode = 'quick';
+
+  // Pointer swipe tracking on the mobile dock top bar
+  let swipeStartX = 0;
+  let swipeStartY = 0;
+  let swipeActive = false;
+  let suppressNextClick = false;
 
   const syncBodyClass = (on: boolean): void => {
     document.body.classList.toggle('keilim-studio-active', on);
@@ -147,10 +185,23 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     selectedPartId = null;
   };
 
+  const scrollSelectedPartIntoView = (): void => {
+    if (!selectedPartId) return;
+    const card = root.querySelector<HTMLElement>(`[data-ki-part-card="${CSS.escape(selectedPartId)}"]`);
+    card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+
+  const scrollActiveVesselIntoView = (): void => {
+    const activePill = root.querySelector<HTMLElement>('.ki-vessel-btn.is-active');
+    activePill?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  };
+
   const render = (): void => {
     if (!active || !state) {
       root.hidden = true;
       root.innerHTML = '';
+      delete root.dataset.mobileDock;
+      delete root.dataset.partsCollapsed;
       syncBodyClass(false);
       return;
     }
@@ -161,9 +212,16 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const explodePct = Math.round(explodeVal * 100);
     const slicePct = Math.round(cutawayPos * 100);
     const hasXrayParts = parts.some((p) => p.xrayShell);
+    const selectedPart = selectedPartId ? parts.find((p) => p.id === selectedPartId) ?? null : null;
+
+    const isAssembled = explodeVal <= 0.05 && !xrayOn && cutawayAxis === 'off';
+    const isExploded = explodeVal >= 0.85;
+    const isCutaway = cutawayAxis !== 'off';
 
     root.hidden = false;
     root.dir = isHe ? 'rtl' : 'ltr';
+    root.dataset.mobileDock = mobileDock;
+    root.dataset.partsCollapsed = partsCollapsed ? 'true' : 'false';
     root.setAttribute('aria-label', t.dialogLabel);
     syncBodyClass(true);
 
@@ -216,6 +274,29 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       })
       .join('');
 
+    const selectedBannerHtml = selectedPart
+      ? `
+        <div class="ki-part-banner" role="region" aria-label="${esc(selectedPart.name[lang])}">
+          <div class="ki-part-banner-info">
+            <div class="ki-part-banner-head">
+              <strong class="ki-part-banner-name">${esc(selectedPart.name[lang])}</strong>
+              <span class="ki-part-banner-measure">${esc(selectedPart.measure[lang])}</span>
+            </div>
+            <p class="ki-part-banner-note">${esc(selectedPart.detail[lang])}</p>
+          </div>
+          <div class="ki-part-banner-actions">
+            <button type="button" class="ki-banner-btn ki-banner-details" data-ki-banner-details>${esc(t.partDetails)}</button>
+            <button type="button" class="ki-banner-btn ki-banner-close" data-ki-clear-part aria-label="${esc(t.clearSelection)}" title="${esc(t.clearSelection)}">×</button>
+          </div>
+        </div>`
+      : '';
+
+    const quickSecondaryBtn = hasXrayParts
+      ? `<button type="button" class="ki-quick-btn${xrayOn ? ' is-active' : ''}" data-ki-xray aria-pressed="${xrayOn}">${esc(t.quickXray)}</button>`
+      : `<button type="button" class="ki-quick-btn${turntableOn ? ' is-active' : ''}" data-ki-spin aria-pressed="${turntableOn}">${esc(t.turntable)}</button>`;
+
+    const mobileSubtitle = isHe ? kli.subtitle.he : kli.title.he;
+
     root.innerHTML = `
       <header class="ki-header">
         <div class="ki-header-top">
@@ -224,15 +305,18 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               <span class="ki-badge">${esc(t.studioBadge)}</span>
               <span class="ki-measure-pill">${esc(kli.measure[lang])}</span>
             </div>
-            <h2 class="ki-title">${esc(kli.title[lang])}${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}</h2>
+            <h2 class="ki-title">
+              <span class="ki-title-main">${esc(kli.title[lang])}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
+            </h2>
+            <p class="ki-mobile-sub"${isHe ? '' : ' lang="he"'}>${esc(mobileSubtitle)}</p>
             <p class="ki-subtitle">${esc(kli.subtitle[lang])}</p>
           </div>
           <div class="ki-header-actions">
-            <button type="button" class="ki-action-btn" data-ki-reset>${esc(t.resetView)}</button>
-            <button type="button" class="ki-action-btn ki-action-gold" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
+            <button type="button" class="ki-action-btn ki-desktop-only" data-ki-reset>${esc(t.resetView)}</button>
+            <button type="button" class="ki-action-btn ki-action-gold ki-desktop-only" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
             <button type="button" class="ki-close-btn" data-ki-close aria-label="${esc(t.exitStudio)}" title="${esc(t.exitStudio)}">
-              <span>${esc(t.exitStudio)}</span>
-              <span aria-hidden="true">×</span>
+              <span class="ki-close-label">${esc(t.exitStudio)}</span>
+              <span class="ki-close-icon" aria-hidden="true">×</span>
             </button>
           </div>
         </div>
@@ -241,111 +325,199 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
         </nav>
       </header>
 
-      <aside class="ki-controls" aria-label="${esc(t.controlsLabel)}">
-        <div class="ki-control-group">
-          <div class="ki-control-head">
-            <label class="ki-control-label" for="ki-explode-slider">${esc(t.explodeTitle)}</label>
-            <span class="ki-value" data-ki-explode-val>${explodePct}%</span>
+      <div class="ki-dock-stack">
+        ${selectedBannerHtml}
+
+        <div class="ki-dock">
+          <div class="ki-mobile-mini" role="toolbar" aria-label="${esc(t.controlsLabel)}">
+            <button type="button" class="ki-mini-pill-btn${explodeVal > 0.05 ? ' is-active' : ''}" data-ki-explode-toggle>
+              ${esc(explodeVal > 0.5 ? t.assembleBtn : t.explodeBtn)}
+            </button>
+            <span class="ki-mini-sep" aria-hidden="true"></span>
+            <button type="button" class="ki-mini-pill-btn" data-ki-dock-tab="controls">
+              ${esc(t.tabControls)}
+            </button>
+            <span class="ki-mini-sep" aria-hidden="true"></span>
+            <button type="button" class="ki-mini-pill-btn${selectedPartId ? ' has-selection' : ''}" data-ki-dock-tab="parts">
+              ${esc(t.tabParts(parts.length))}
+            </button>
           </div>
-          <div class="ki-slider-row">
+
+          <div class="ki-mobile-tabs" data-ki-swipe-bar>
+            <span class="ki-dock-grabber" aria-hidden="true"></span>
+            <div class="ki-mobile-tabs-row">
+              <button
+                type="button"
+                class="ki-dock-chevron-btn"
+                data-ki-dock-minimize
+                aria-label="${esc(t.minimizeDock)}"
+                title="${esc(t.minimizeDock)}"
+              >
+                <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.5 5.75 8 10.25l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <div class="ki-mobile-tab-pills" role="tablist" aria-label="${esc(t.controlsLabel)}">
+                <button
+                  type="button"
+                  role="tab"
+                  class="ki-dock-tab${mobileDock === 'controls' ? ' is-active' : ''}"
+                  data-ki-dock-tab="controls"
+                  aria-selected="${mobileDock === 'controls'}"
+                >${esc(t.tabControls)}</button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="ki-dock-tab${mobileDock === 'parts' ? ' is-active' : ''}${selectedPartId ? ' has-selection' : ''}"
+                  data-ki-dock-tab="parts"
+                  aria-selected="${mobileDock === 'parts'}"
+                >${esc(t.tabParts(parts.length))}</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ki-mobile-quick">
+            <span class="ki-quick-label">${esc(t.explodeBtn)}</span>
             <input
-              id="ki-explode-slider"
-              class="ki-slider"
+              class="ki-slider ki-quick-slider"
               type="range"
               min="0"
               max="100"
               step="1"
               value="${explodePct}"
+              aria-label="${esc(t.explodeTitle)}"
               data-ki-explode
             />
-            <button type="button" class="ki-mini-btn${explodeVal > 0.05 ? ' is-active' : ''}" data-ki-explode-toggle>
-              ${esc(explodeVal > 0.5 ? t.assembleBtn : t.explodeBtn)}
-            </button>
+            <span class="ki-value ki-quick-val" dir="ltr" data-ki-explode-val>${explodePct}%</span>
+            ${quickSecondaryBtn}
           </div>
-        </div>
 
-        <div class="ki-control-group">
-          <div class="ki-control-head">
-            <span class="ki-control-label">${esc(t.cutawayTitle)}</span>
-            ${cutawayAxis !== 'off' ? `<span class="ki-value" data-ki-slice-val>${slicePct}%</span>` : ''}
-          </div>
-          <div class="ki-seg-group" role="group" aria-label="${esc(t.cutawayTitle)}">
-            ${axisHtml}
-          </div>
-          ${
-            cutawayAxis !== 'off'
-              ? `<div class="ki-slider-row ki-slice-row">
-                  <input
-                    class="ki-slider"
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value="${slicePct}"
-                    aria-label="${esc(t.sliceDepth)}"
-                    data-ki-slice-pos
-                  />
-                  <button type="button" class="ki-mini-btn${cutawayFlip ? ' is-active' : ''}" data-ki-slice-flip aria-pressed="${cutawayFlip}">
-                    ${esc(t.flipSlice)}
-                  </button>
-                </div>`
-              : ''
-          }
-        </div>
+          <aside class="ki-controls" aria-label="${esc(t.controlsLabel)}">
+            <div class="ki-presets-row" role="group" aria-label="${esc(t.presetsLabel)}">
+              <button type="button" class="ki-preset-chip${isAssembled ? ' is-active' : ''}" data-ki-preset="assembled" aria-pressed="${isAssembled}">${esc(t.presetAssembled)}</button>
+              <button type="button" class="ki-preset-chip${isExploded ? ' is-active' : ''}" data-ki-preset="exploded" aria-pressed="${isExploded}">${esc(t.presetExploded)}</button>
+              <button type="button" class="ki-preset-chip${xrayOn ? ' is-active' : ''}" data-ki-preset="xray" aria-pressed="${xrayOn}"${hasXrayParts ? '' : ' disabled'}>${esc(t.presetXray)}</button>
+              <button type="button" class="ki-preset-chip${isCutaway ? ' is-active' : ''}" data-ki-preset="cutaway" aria-pressed="${isCutaway}">${esc(t.presetCutaway)}</button>
+            </div>
 
-        <div class="ki-toggle-row">
-          <button
-            type="button"
-            class="ki-toggle-btn${xrayOn ? ' is-active' : ''}"
-            data-ki-xray
-            aria-pressed="${xrayOn}"
-            ${hasXrayParts ? '' : 'disabled'}
-          >${esc(t.xrayShell)}</button>
-          <button
-            type="button"
-            class="ki-toggle-btn${turntableOn ? ' is-active' : ''}"
-            data-ki-spin
-            aria-pressed="${turntableOn}"
-          >${esc(t.turntable)}</button>
-        </div>
+            <div class="ki-control-group">
+              <div class="ki-control-head">
+                <label class="ki-control-label" for="ki-explode-slider">${esc(t.explodeTitle)}</label>
+                <span class="ki-value" dir="ltr" data-ki-explode-val>${explodePct}%</span>
+              </div>
+              <div class="ki-slider-row">
+                <input
+                  id="ki-explode-slider"
+                  class="ki-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="${explodePct}"
+                  data-ki-explode
+                />
+                <button type="button" class="ki-mini-btn${explodeVal > 0.05 ? ' is-active' : ''}" data-ki-explode-toggle>
+                  ${esc(explodeVal > 0.5 ? t.assembleBtn : t.explodeBtn)}
+                </button>
+              </div>
+            </div>
 
-        <p class="ki-hint">${esc(t.studioHint)}</p>
-      </aside>
+            <div class="ki-control-group">
+              <div class="ki-control-head">
+                <span class="ki-control-label">${esc(t.cutawayTitle)}</span>
+                ${cutawayAxis !== 'off' ? `<span class="ki-value" dir="ltr" data-ki-slice-val>${slicePct}%</span>` : ''}
+              </div>
+              <div class="ki-seg-group" role="group" aria-label="${esc(t.cutawayTitle)}">
+                ${axisHtml}
+              </div>
+              ${
+                cutawayAxis !== 'off'
+                  ? `<div class="ki-slider-row ki-slice-row">
+                      <input
+                        class="ki-slider"
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value="${slicePct}"
+                        aria-label="${esc(t.sliceDepth)}"
+                        data-ki-slice-pos
+                      />
+                      <button type="button" class="ki-mini-btn${cutawayFlip ? ' is-active' : ''}" data-ki-slice-flip aria-pressed="${cutawayFlip}">
+                        ${esc(t.flipSlice)}
+                      </button>
+                    </div>`
+                  : ''
+              }
+            </div>
 
-      <aside class="ki-parts-panel${partsCollapsed ? ' is-collapsed' : ''}" aria-label="${esc(t.partsHeading)}">
-        <div class="ki-parts-head">
-          <div class="ki-parts-head-title">
-            <h3 class="ki-parts-heading">${esc(t.partsHeading)}</h3>
-            <span class="ki-parts-count">${esc(t.partsCount(parts.length))}</span>
-          </div>
-          <div class="ki-parts-head-actions">
-            ${
-              selectedPartId
-                ? `<button type="button" class="ki-link-btn" data-ki-clear-part>${esc(t.showAll)}</button>`
-                : ''
-            }
-            <button
-              type="button"
-              class="ki-collapse-btn"
-              data-ki-collapse-parts
-              aria-expanded="${!partsCollapsed}"
-              aria-label="${esc(t.collapseParts)}"
-            >${partsCollapsed ? '+' : '−'}</button>
-          </div>
+            <div class="ki-toggle-row">
+              <button
+                type="button"
+                class="ki-toggle-btn${xrayOn ? ' is-active' : ''}"
+                data-ki-xray
+                aria-pressed="${xrayOn}"
+                ${hasXrayParts ? '' : 'disabled'}
+              >${esc(t.xrayShell)}</button>
+              <button
+                type="button"
+                class="ki-toggle-btn${turntableOn ? ' is-active' : ''}"
+                data-ki-spin
+                aria-pressed="${turntableOn}"
+              >${esc(t.turntable)}</button>
+            </div>
+
+            <div class="ki-mobile-actions">
+              <button type="button" class="ki-action-btn" data-ki-reset>${esc(t.resetView)}</button>
+              <button type="button" class="ki-action-btn ki-action-gold" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
+            </div>
+
+            <p class="ki-hint ki-hint-desktop">${esc(t.studioHint)}</p>
+            <p class="ki-hint ki-hint-mobile">${esc(t.mobileHint)}</p>
+          </aside>
+
+          <aside class="ki-parts-panel${partsCollapsed ? ' is-collapsed' : ''}" aria-label="${esc(t.partsHeading)}">
+            <div class="ki-parts-head">
+              <div class="ki-parts-head-title">
+                <h3 class="ki-parts-heading">${esc(t.partsHeading)}</h3>
+                <span class="ki-parts-count">${esc(t.partsCount(parts.length))}</span>
+              </div>
+              <div class="ki-parts-head-actions">
+                ${
+                  selectedPartId
+                    ? `<button type="button" class="ki-link-btn" data-ki-clear-part>${esc(t.showAll)}</button>`
+                    : ''
+                }
+                <button
+                  type="button"
+                  class="ki-collapse-btn ki-desktop-only"
+                  data-ki-collapse-parts
+                  aria-expanded="${!partsCollapsed}"
+                  aria-label="${esc(t.collapseParts)}"
+                >${partsCollapsed ? '+' : '−'}</button>
+              </div>
+            </div>
+            <div class="ki-mobile-parts-bar">
+              <button type="button" class="ki-action-btn" data-ki-reset>${esc(t.resetView)}</button>
+              <button type="button" class="ki-action-btn ki-action-gold" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
+            </div>
+            <div class="ki-parts-list">
+              ${partsHtml}
+            </div>
+            <div class="ki-parts-footer">
+              <p class="ki-kli-summary">${esc(kli.summary[lang])}</p>
+              <span class="ki-kli-cite">${esc(kli.citation[lang])}</span>
+            </div>
+          </aside>
         </div>
-        <div class="ki-parts-list">
-          ${partsHtml}
-        </div>
-        <div class="ki-parts-footer">
-          <p class="ki-kli-summary">${esc(kli.summary[lang])}</p>
-          <span class="ki-kli-cite">${esc(kli.citation[lang])}</span>
-        </div>
-      </aside>
+      </div>
     `;
   };
 
   // Delegated click handler
   const onClick = (ev: MouseEvent): void => {
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      return;
+    }
     const target = ev.target as HTMLElement | null;
     if (!target) return;
 
@@ -375,6 +547,61 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const srcId = btn.dataset.kiSource;
     if (srcId) {
       options.onOpenSource(srcId);
+      return;
+    }
+
+    if (btn.hasAttribute('data-ki-dock-minimize')) {
+      mobileDock = mobileDock === 'mini' ? 'quick' : 'mini';
+      render();
+      return;
+    }
+
+    const dockTab = btn.dataset.kiDockTab as 'controls' | 'parts' | undefined;
+    if (dockTab) {
+      mobileDock = mobileDock === dockTab ? 'quick' : dockTab;
+      render();
+      if (mobileDock === 'parts') {
+        scrollSelectedPartIntoView();
+      }
+      return;
+    }
+
+    if (btn.hasAttribute('data-ki-banner-details')) {
+      mobileDock = 'parts';
+      partsCollapsed = false;
+      render();
+      scrollSelectedPartIntoView();
+      return;
+    }
+
+    const preset = btn.dataset.kiPreset as 'assembled' | 'exploded' | 'xray' | 'cutaway' | undefined;
+    if (preset) {
+      if (preset === 'assembled') {
+        explodeVal = 0;
+        xrayOn = false;
+        cutawayAxis = 'off';
+        cutawayFlip = false;
+        options.onExplodeChange(0);
+        options.onXrayChange(false);
+        options.onCutawayChange('off', cutawayPos, false);
+      } else if (preset === 'exploded') {
+        explodeVal = explodeVal >= 0.85 ? 0 : 1;
+        options.onExplodeChange(explodeVal);
+      } else if (preset === 'xray') {
+        xrayOn = !xrayOn;
+        options.onXrayChange(xrayOn);
+      } else if (preset === 'cutaway') {
+        if (cutawayAxis === 'off') {
+          cutawayAxis = 'x';
+          cutawayPos = 0.5;
+          cutawayFlip = false;
+        } else {
+          cutawayAxis = 'off';
+          cutawayFlip = false;
+        }
+        options.onCutawayChange(cutawayAxis, cutawayPos, cutawayFlip);
+      }
+      render();
       return;
     }
 
@@ -436,11 +663,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       selectedPartId = selectedPartId === partId ? null : partId;
       options.onSelectPart(selectedPartId);
       render();
-      // Keep the newly expanded card comfortably in view inside the scrollable list
-      if (selectedPartId) {
-        const card = root.querySelector<HTMLElement>(`[data-ki-part-card="${CSS.escape(selectedPartId)}"]`);
-        card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      }
+      scrollSelectedPartIntoView();
     }
   };
 
@@ -451,14 +674,30 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     if (input.hasAttribute('data-ki-explode')) {
       const pct = Number(input.value);
+      const rounded = Math.round(pct);
       explodeVal = Math.max(0, Math.min(1, pct / 100));
-      const readout = root.querySelector<HTMLElement>('[data-ki-explode-val]');
-      if (readout) readout.textContent = `${Math.round(pct)}%`;
-      const toggleBtn = root.querySelector<HTMLButtonElement>('[data-ki-explode-toggle]');
-      if (toggleBtn) {
-        const t = LABELS[lang];
+      for (const slider of root.querySelectorAll<HTMLInputElement>('[data-ki-explode]')) {
+        if (slider !== input) slider.value = String(rounded);
+      }
+      for (const readout of root.querySelectorAll<HTMLElement>('[data-ki-explode-val]')) {
+        readout.textContent = `${rounded}%`;
+      }
+      const t = LABELS[lang];
+      for (const toggleBtn of root.querySelectorAll<HTMLButtonElement>('[data-ki-explode-toggle]')) {
         toggleBtn.textContent = explodeVal > 0.5 ? t.assembleBtn : t.explodeBtn;
         toggleBtn.classList.toggle('is-active', explodeVal > 0.05);
+      }
+      const assembledChip = root.querySelector<HTMLButtonElement>('[data-ki-preset="assembled"]');
+      const explodedChip = root.querySelector<HTMLButtonElement>('[data-ki-preset="exploded"]');
+      const isAssembled = explodeVal <= 0.05 && !xrayOn && cutawayAxis === 'off';
+      const isExploded = explodeVal >= 0.85;
+      if (assembledChip) {
+        assembledChip.classList.toggle('is-active', isAssembled);
+        assembledChip.setAttribute('aria-pressed', String(isAssembled));
+      }
+      if (explodedChip) {
+        explodedChip.classList.toggle('is-active', isExploded);
+        explodedChip.setAttribute('aria-pressed', String(isExploded));
       }
       options.onExplodeChange(explodeVal);
       return;
@@ -473,6 +712,39 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     }
   };
 
+  // Swipe-down / swipe-up gesture on mobile dock header bar
+  const onPointerDown = (ev: PointerEvent): void => {
+    const target = ev.target as HTMLElement | null;
+    if (!target?.closest('[data-ki-swipe-bar]')) return;
+    swipeActive = true;
+    swipeStartX = ev.clientX;
+    swipeStartY = ev.clientY;
+  };
+
+  const onPointerUp = (ev: PointerEvent): void => {
+    if (!swipeActive) return;
+    swipeActive = false;
+    const dx = ev.clientX - swipeStartX;
+    const dy = ev.clientY - swipeStartY;
+    if (Math.abs(dy) < 34 || Math.abs(dy) <= Math.abs(dx) * 1.25) return;
+
+    if (dy > 0) {
+      // Swipe down: collapse expanded tab -> quick -> mini
+      mobileDock = mobileDock === 'controls' || mobileDock === 'parts' ? 'quick' : 'mini';
+      suppressNextClick = true;
+      render();
+    } else if (mobileDock === 'quick') {
+      // Swipe up from quick bar -> expand Controls
+      mobileDock = 'controls';
+      suppressNextClick = true;
+      render();
+    }
+  };
+
+  const onPointerCancel = (): void => {
+    swipeActive = false;
+  };
+
   // Escape key closes Studio Mode cleanly
   const onKeyDown = (ev: KeyboardEvent): void => {
     if (!active) return;
@@ -485,6 +757,9 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
   root.addEventListener('click', onClick);
   root.addEventListener('input', onInput);
+  root.addEventListener('pointerdown', onPointerDown);
+  root.addEventListener('pointerup', onPointerUp);
+  root.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('keydown', onKeyDown, true);
 
   return {
@@ -492,17 +767,25 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       active = true;
       state = nextState;
       resetControlState();
+      mobileDock = 'quick';
       explodeVal = Math.max(0, Math.min(1, initialExplode));
       render();
+      scrollActiveVesselIntoView();
     },
     setKli(nextState) {
       state = nextState;
       resetControlState();
-      if (active) render();
+      if (active) {
+        render();
+        scrollActiveVesselIntoView();
+      }
     },
     setSelectedPart(partId) {
       selectedPartId = partId;
-      if (active) render();
+      if (active) {
+        render();
+        if (partId) scrollSelectedPartIntoView();
+      }
     },
     setLanguage(nextLang) {
       if (lang === nextLang) return;
@@ -515,10 +798,14 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       state = null;
       resetControlState();
       turntableOn = false;
+      mobileDock = 'quick';
       render();
     },
     get active() {
       return active;
+    },
+    get explode() {
+      return explodeVal;
     },
     dispose() {
       active = false;
@@ -526,6 +813,9 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       syncBodyClass(false);
       root.removeEventListener('click', onClick);
       root.removeEventListener('input', onInput);
+      root.removeEventListener('pointerdown', onPointerDown);
+      root.removeEventListener('pointerup', onPointerUp);
+      root.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyDown, true);
       root.remove();
     },

@@ -24,6 +24,7 @@ import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import type { DailyAvodahSlotId } from '../data/liveSchedule';
 import { DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
 import type { KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
+import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, markShadowOnly, onlyFullDetail, simplifyGeometry } from '../engine/visibility';
 import { GLSL_BILLBOARD, GLSL_NOISE, seededRandom } from '../materials/shaders';
@@ -47,11 +48,21 @@ export interface AvodahSequenceController {
   /** Move the present stage to another Beis HaMikdash. */
   setEra: (era: TempleEraId) => void;
   update: (elapsed: number) => void;
+  /** Scale LOD distances, shadow casting, and cloth micro-detail for active and lazily built scenes. */
+  setQuality: (quality: QualityPreset) => void;
   /** Light of the hour for the cloud of Ketores. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
   /** Hide the scene and give back the buffers of its living people, its vessels and the earlier era in view. */
   dispose: () => void;
 }
+
+const AVODAH_LOD_SCALE: Record<QualityPreset, number> = {
+  low: 0.72,
+  medium: 1.0,
+  high: 1.85,
+  ultra: 3.4,
+};
+const AVODAH_SKIP_SHADOW = /^(Eyes|Tzitz|Choshen|Shoham|Ephod rings|Avnet knot|Paamonim|Rimonim|Techeiles cords|Meil armhole|Meil binding)|(\b(patch|contact|glow|flame|steam|cloud|smoke)\b)/i;
 
 type RGB = readonly [number, number, number];
 type Pose = NonNullable<Parameters<typeof createKohenGadolFigure>[3]>;
@@ -2821,6 +2832,61 @@ export function buildAvodahSequences(
   const glowHome = glow?.position.clone();
   const indoors: readonly KohenGadolPoseSpot[] = ['kodesh_hakodashim', 'paroches_sprinkle'];
 
+  let quality: QualityPreset = 'medium';
+
+  const clothBumpFor = (q: QualityPreset): THREE.Texture | null => {
+    if (q !== 'high' && q !== 'ultra') return null;
+    const lib = materials as ({ linen?: THREE.MeshStandardMaterial } & Partial<MaterialLibrary>) | undefined;
+    return lib?.linen?.bumpMap ?? lib?.tashbetzLinen?.map ?? null;
+  };
+
+  const applyQualityToSubtree = (root: THREE.Object3D): void => {
+    const lodScale = AVODAH_LOD_SCALE[quality];
+    const rich = quality === 'high' || quality === 'ultra';
+    const clothBump = clothBumpFor(quality);
+    const bumpScale = quality === 'ultra' ? 0.012 : 0.008;
+
+    root.traverse((obj) => {
+      if ((obj as THREE.LOD).isLOD) {
+        const lod = obj as THREE.LOD;
+        let base = lod.userData.baseLodDistances as number[] | undefined;
+        if (!base || base.length !== lod.levels.length) {
+          base = lod.levels.map((lvl) => lvl.distance);
+          lod.userData.baseLodDistances = base;
+        }
+        for (let i = 0; i < lod.levels.length; i++) {
+          lod.levels[i]!.distance = base[i]! * lodScale;
+        }
+      }
+      if (!(obj as THREE.Mesh).isMesh) return;
+      const mesh = obj as THREE.Mesh;
+      if (mesh.userData.shadowOnly) return;
+      if (AVODAH_SKIP_SHADOW.test(mesh.name)) return;
+      const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      if (!mat || mat.transparent || (mat as THREE.ShaderMaterial).isShaderMaterial) return;
+      if (mesh.userData.baseCastShadow === undefined) {
+        mesh.userData.baseCastShadow = mesh.castShadow;
+      }
+      const isCharacter = (mesh as THREE.SkinnedMesh).isSkinnedMesh
+        || mat === stock.cast
+        || mat === stock.linen
+        || mat.name === 'people'
+        || mat.name === 'people by the fire'
+        || mat.name === 'congregation linen';
+      if (isCharacter) {
+        mesh.castShadow = rich ? true : Boolean(mesh.userData.baseCastShadow);
+      }
+      if ((mat.name === 'people' || mat.name === 'people by the fire') && (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+        const std = mat as THREE.MeshStandardMaterial;
+        if (std.bumpMap !== clothBump) {
+          std.bumpMap = clothBump;
+          std.needsUpdate = true;
+        }
+        std.bumpScale = clothBump ? bumpScale : 0;
+      }
+    });
+  };
+
   /** Each figure is built when its stage is first shown, and then kept. The daily service needs none of them. */
   const figures = new Map<string, BuiltKohanim>();
   const figureAt = (garments: KohenGadolGarmentMode, spot: KohenGadolPoseSpot, stage = ''): BuiltKohanim => {
@@ -2829,7 +2895,9 @@ export function buildAvodahSequences(
     let figure = figures.get(key);
     if (!figure) {
       const station = own ? { at: own.pos, facing: own.yaw, pose: own.pose } : spot === 'default_heichal' ? null : SPOTS[spot];
-      figure = createKohenGadolFigure(materials, skinMaps, garments, station?.pose ?? 'incense_offering');
+      figure = createKohenGadolFigure(materials, skinMaps, garments, station?.pose ?? 'incense_offering', {
+        onHydrated: (fig) => applyQualityToSubtree(fig),
+      });
       figure.group.name = `kohen_gadol_${key}`;
       figure.group.userData.__sharedKohanim = true;
       figure.group.visible = false;
@@ -2837,6 +2905,7 @@ export function buildAvodahSequences(
       figure.group.position.set(...(station ? meters(station.at) : main.position.toArray()));
       figure.group.rotation.y = station ? station.facing : main.rotation.y;
       updateFigureBounds(figure.group);
+      applyQualityToSubtree(figure.group);
       group.add(figure.group);
       figures.set(key, figure);
     }
@@ -2920,6 +2989,7 @@ export function buildAvodahSequences(
           rite = buildRite(stage, era, stock, beasts);
           built.set(stage, rite);
           if (rite) {
+            applyQualityToSubtree(rite);
             root.add(rite);
             rite.updateMatrixWorld(true);
           }
@@ -2950,6 +3020,7 @@ export function buildAvodahSequences(
         if (!cast) {
           cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, avodahAnchorsFor(era), materials);
           built.set(stage, cast);
+          applyQualityToSubtree(cast.group);
           root.add(cast.group);
           cast.group.updateMatrixWorld(true);
         }
@@ -3037,7 +3108,9 @@ export function buildAvodahSequences(
       let figure = cast.get(key);
       if (!figure) {
         const pose = own?.pose ?? (spot === 'default_heichal' ? 'incense_offering' : SPOTS[spot].pose);
-        figure = createKohenGadolFigure(materials, skinMaps, garments, pose);
+        figure = createKohenGadolFigure(materials, skinMaps, garments, pose, {
+          onHydrated: (fig) => applyQualityToSubtree(fig),
+        });
         const { pos, yaw } = own ?? getEraKohenGadolSpotAmos(spot, era);
         figure.group.name = `kohen_gadol_${key}`;
         figure.group.userData.__sharedKohanim = true;
@@ -3049,6 +3122,7 @@ export function buildAvodahSequences(
           (o as THREE.Mesh).material = CASTER;
           o.raycast = () => undefined;
         });
+        applyQualityToSubtree(figure.group);
         root.add(figure.group);
         updateFigureBounds(figure.group);
         cast.set(key, figure);
@@ -3302,11 +3376,36 @@ export function buildAvodahSequences(
         thread.whiten(thread_ === 'white' && turning === null ? 1 : 0);
       }
     }
-    if (active) pose(last);
+    if (active) {
+      applyQualityToSubtree(group);
+      applyQualityToSubtree(eraGroup);
+      pose(last);
+    }
   };
+
+  const applyStockQuality = (): void => {
+    const linenMat = stock.linen as THREE.MeshPhysicalMaterial;
+    const clothBump = clothBumpFor(quality);
+    if (linenMat.bumpMap !== clothBump) {
+      linenMat.bumpMap = clothBump;
+      linenMat.needsUpdate = true;
+    }
+    linenMat.bumpScale = clothBump ? (quality === 'ultra' ? 0.012 : 0.008) : 0;
+    if (linenMat.normalScale) {
+      const ns = quality === 'ultra' ? 0.55 : quality === 'high' ? 0.45 : quality === 'medium' ? 0.35 : 0.22;
+      linenMat.normalScale.set(ns, ns);
+    }
+  };
+
   return {
     group, eraGroup, apply, update,
     setEra: (era) => { if (era !== present) apply(current, era); },
+    setQuality(next: QualityPreset) {
+      quality = next;
+      applyStockQuality();
+      applyQualityToSubtree(group);
+      applyQualityToSubtree(eraGroup);
+    },
     setAtmosphere(state) {
       atmosphere = state;
       for (const { cloud } of scenes.values()) cloud?.setAtmosphere(state);

@@ -59,7 +59,7 @@ const messages: Record<string, readonly [string, string]> = {
   vrHint: ['Enter virtual reality', 'כניסה למציאות מדומה'],
   vrUnavailable: ['WebXR VR requires a VR headset browser such as Meta Quest or Vision Pro.',
     'לצפייה במציאות מדומה יש לפתוח את האתר בדפדפן של משקפי מציאות מדומה, כגון מטא קווסט או ויז׳ן פרו.'],
-  erasTitle: ['Six Eras on One Ground', 'שש תקופות במקום אחד'],
+  erasTitle: ['Six Sanctuaries Through History', 'שש תקופות המקדש'],
   erasTabHint: ['Mishkan, Shiloh, Bayis Rishon, Bayis Sheni before and after Herod, and Bayis Shlishi',
     'המשכן, שילה, בית ראשון, בית שני בבניין עולי בבל ובבניין הורדוס ובית שלישי'],
   inEveryEra: ['Shown in all six eras', 'מוצג בכל שש התקופות'],

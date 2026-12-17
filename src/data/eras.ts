@@ -875,7 +875,7 @@ const SHLISHI: TempleEraSpec = {
     laver: 'The Kiyor with twelve spigots stands between the Ulam and the altar, a little to the south.',
     aronStatus: 'The reconstruction shows the Aron on the Even HaShtiyah. The Aron was hidden away in the days of King Yoshiyahu.',
     courtyardLayout: 'A 100-amah inner court, an outer court with thirty chambers, and three gates of 50 × 25 amos on the east, north and south.',
-    summary: 'The building described by Yechezkel, drawn to the full detail of this project. The other five eras can be compared with it on the same ground.',
+    summary: 'The building described by Yechezkel, drawn to the full detail of this project and directly comparable at true 1:1 scale with all five earlier Sanctuaries.',
     citations: [
       { work: 'Yechezkel', ref: '40:1–48:35', note: 'Gates, courts, chambers, House, altar and the stream' },
       { work: 'Middos', ref: '3:1–3, 4:6–7', note: 'Altar plan and the 100-amah House' },
@@ -894,7 +894,7 @@ const SHLISHI: TempleEraSpec = {
     laver: 'הכיור ובו שנים עשר דדים עומד בין האולם למזבח, משוך כלפי דרום.',
     aronStatus: 'השחזור מציג את הארון על אבן השתיה. הארון נגנז בימי יאשיהו המלך.',
     courtyardLayout: 'עזרה פנימית של 100 אמה, חצר חיצונה ובה שלושים לשכות, ושלושה שערים של 50 על 25 אמה במזרח, בצפון ובדרום.',
-    summary: 'הבית שתיאר יחזקאל, מצויר בפירוט המלא של פרויקט זה. אפשר להשוות אליו את חמש התקופות האחרות על אותה קרקע.',
+    summary: 'הבית שתיאר יחזקאל, מצויר בפירוט המלא של פרויקט זה וניתן להשוואה ישירה באותו קנה מידה עם חמש התקופות הקודמות.',
     citations: [
       { work: 'יחזקאל', ref: `${hv(40, 1)}–${hv(48, 35)}`, note: 'שערים, חצרות, לשכות, בית, מזבח והנחל' },
       { work: 'משנה מידות', ref: `${mm(3, 1)}–${mm(3, 3)}, ${mm(4, 6)}–${mm(4, 7)}`, note: 'תכנית המזבח והבית של 100 אמה' },
@@ -1499,4 +1499,201 @@ export function sampleEraFilm(era: FilmEra, seconds: number): EraFilmKey {
   const mix = (x: EraCamera['pos'], y: EraCamera['pos']): EraCamera['pos'] =>
     [lerp(x[0], y[0]), lerp(x[1], y[1]), lerp(x[2], y[2])]
   return { t, pos: mix(a.pos, b.pos), target: mix(a.target, b.target), fov: lerp(a.fov ?? 55, b.fov ?? 55), lighting: a.lighting }
+}
+
+// ---------------------------------------------------------------------------
+// Cross-era spatial location preservation (stay in Heichal, Devir, Azarah, etc.)
+// ---------------------------------------------------------------------------
+
+export type SanctuaryZone =
+  | 'devir'
+  | 'heichal'
+  | 'ulam'
+  | 'kiyor'
+  | 'altar_azarah'
+  | 'outer_court'
+  | 'overview'
+
+interface EraZoneGeometry {
+  readonly devirX0: number
+  readonly parochesX: number
+  readonly heichalEast: number
+  readonly houseEast: number
+  readonly houseHalfW: number
+  readonly floor: number
+  readonly ceil: number
+  readonly kiyor: readonly [number, number, number]
+  readonly altar: readonly [number, number, number]
+  readonly azarahX1: number
+  readonly azarahHalfW: number
+}
+
+const ERA_ZONE_GEOM: Record<TempleEraId, EraZoneGeometry> = {
+  mishkan: {
+    devirX0: -129, parochesX: -119, heichalEast: -99, houseEast: -99, houseHalfW: 6.5, floor: 0, ceil: 12,
+    kiyor: ERA_LAYOUT.mishkan.kiyor, altar: ERA_LAYOUT.mishkan.altar, azarahX1: -39, azarahHalfW: 26,
+  },
+  shiloh: {
+    devirX0: -129, parochesX: -119, heichalEast: -99, houseEast: -99, houseHalfW: 6.5, floor: 0, ceil: 12,
+    kiyor: ERA_LAYOUT.shiloh.kiyor, altar: ERA_LAYOUT.shiloh.altar, azarahX1: -39, azarahHalfW: 26,
+  },
+  bayis_rishon: {
+    devirX0: -140, parochesX: -114, heichalEast: -68, houseEast: -56, houseHalfW: 13, floor: 0, ceil: 32,
+    kiyor: ERA_LAYOUT.bayis_rishon.sea, altar: ERA_LAYOUT.bayis_rishon.altar, azarahX1: 25, azarahHalfW: 68,
+  },
+  bayis_sheni_ezra: {
+    devirX0: -140, parochesX: -114, heichalEast: -68, houseEast: -51, houseHalfW: 13, floor: 22, ceil: 64,
+    kiyor: ERA_LAYOUT.bayis_sheni_ezra.kiyor, altar: ERA_LAYOUT.bayis_sheni_ezra.altar, azarahX1: 25, azarahHalfW: 68,
+  },
+  bayis_sheni: {
+    devirX0: -140, parochesX: -113, heichalEast: -68, houseEast: -51, houseHalfW: 13, floor: 22, ceil: 64,
+    kiyor: ERA_LAYOUT.bayis_sheni.kiyor, altar: ERA_LAYOUT.bayis_sheni.altar, azarahX1: 25, azarahHalfW: 68,
+  },
+  bayis_shlishi: {
+    devirX0: -142, parochesX: -114, heichalEast: -68, houseEast: -50, houseHalfW: 13, floor: 9, ceil: 50,
+    kiyor: [-37, 4, 9], altar: ERA_LAYOUT.bayis_shlishi.altar, azarahX1: 50, azarahHalfW: 52,
+  },
+}
+
+const ERA_ZONE_HIGHLIGHTS: Record<TempleEraId, Record<Exclude<SanctuaryZone, 'overview'>, string | EraCamera>> = {
+  mishkan: {
+    devir: 'mishkan-aron',
+    heichal: 'mishkan-kodesh',
+    ulam: 'mishkan-boards',
+    kiyor: 'mishkan-altar-kiyor',
+    altar_azarah: 'mishkan-altar-kiyor',
+    outer_court: 'mishkan-courtyard',
+  },
+  shiloh: {
+    devir: 'shiloh-aron',
+    heichal: 'shiloh-vessels',
+    ulam: 'shiloh-doorpost',
+    kiyor: 'shiloh-court',
+    altar_azarah: 'shiloh-court',
+    outer_court: 'shiloh-walls',
+  },
+  bayis_rishon: {
+    devir: 'rishon-cheruvim',
+    heichal: 'rishon-heichal',
+    ulam: 'rishon-yachin-boaz',
+    kiyor: 'rishon-yam',
+    altar_azarah: 'rishon-altar',
+    outer_court: 'rishon-courts',
+  },
+  bayis_sheni_ezra: {
+    devir: 'ezra-stone',
+    heichal: 'ezra-menorah',
+    ulam: 'ezra-sixty',
+    kiyor: 'ezra-altar',
+    altar_azarah: 'ezra-altar',
+    outer_court: 'ezra-mount',
+  },
+  bayis_sheni: {
+    devir: 'sheni-kodesh-hakodashim',
+    heichal: 'sheni-heichal',
+    ulam: 'sheni-facade',
+    kiyor: 'sheni-kiyor',
+    altar_azarah: 'sheni-azarah',
+    outer_court: 'sheni-nashim',
+  },
+  bayis_shlishi: {
+    devir: 'shlishi-aron',
+    heichal: 'shlishi-heichal',
+    ulam: 'shlishi-ulam',
+    kiyor: { pos: [-26, 13, 24], target: [-37, 7, 9], fov: 54 },
+    altar_azarah: 'shlishi-azarah',
+    outer_court: { pos: [148, 34, 44], target: [20, 12, 0], fov: 54 },
+  },
+}
+
+const dist3 = (a: readonly [number, number, number], b: readonly [number, number, number]): number =>
+  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+/** Classify which sanctuary room/zone the viewer is currently inspecting or standing in (coordinates in amos). */
+export function classifyEraZone(
+  era: TempleEraId,
+  camAmos: readonly [number, number, number],
+  targetAmos: readonly [number, number, number],
+): SanctuaryZone {
+  const g = ERA_ZONE_GEOM[era]
+  const [cx, cy, cz] = camAmos
+  const [tx, ty, tz] = targetAmos
+  const viewDist = dist3(camAmos, targetAmos)
+
+  const inDevir = (x: number, y: number, z: number): boolean =>
+    x >= g.devirX0 - 3 && x <= g.parochesX + 1.5 && Math.abs(z) <= g.houseHalfW && y >= g.floor - 2 && y <= g.ceil
+  if ((inDevir(cx, cy, cz) || inDevir(tx, ty, tz)) && viewDist < 42 && cx <= g.parochesX + 18 && cy <= g.ceil + 4) {
+    return 'devir'
+  }
+
+  const inHeichal = (x: number, y: number, z: number): boolean =>
+    x >= g.parochesX - 1 && x <= g.heichalEast + 2 && Math.abs(z) <= g.houseHalfW && y >= g.floor - 2 && y <= g.ceil
+  if ((inHeichal(cx, cy, cz) || inHeichal(tx, ty, tz)) && viewDist < 65 && cx <= g.houseEast + 24 && Math.abs(cz) <= 24 && cy <= g.ceil + 6) {
+    return 'heichal'
+  }
+
+  if (
+    cx >= g.houseEast - 14 && cx <= g.houseEast + 42
+    && Math.abs(cz) <= 34
+    && cy >= g.floor - 10 && cy <= g.ceil + 18
+    && viewDist < 72
+  ) {
+    if (dist3(targetAmos, g.kiyor) < 20 && dist3(camAmos, g.kiyor) < 48) return 'kiyor'
+    return 'ulam'
+  }
+
+  if (dist3(targetAmos, g.kiyor) < 22 && dist3(camAmos, g.kiyor) < 55) {
+    return 'kiyor'
+  }
+
+  if (
+    cx >= g.devirX0 - 30 && cx <= g.azarahX1 + 35
+    && Math.abs(cz) <= g.azarahHalfW + 18
+    && cy <= g.floor + 58
+    && viewDist < 120
+  ) {
+    return 'altar_azarah'
+  }
+
+  if (
+    cx >= -215 && cx <= 230
+    && Math.abs(cz) <= 170
+    && cy <= g.floor + 82
+    && viewDist < 175
+  ) {
+    return 'outer_court'
+  }
+
+  return 'overview'
+}
+
+/** Return the matching camera in `toEra` so switching eras preserves the user's current sanctuary room/zone. */
+export function cameraForEraZone(toEra: TempleEraId, zone: SanctuaryZone): EraCamera {
+  const spec = TEMPLE_ERA_MAP[toEra]
+  if (zone === 'overview') return spec.overviewCameraAmos
+  const entry = ERA_ZONE_HIGHLIGHTS[toEra][zone]
+  if (typeof entry !== 'string') return entry
+  return spec.highlights.find((h) => h.id === entry)?.cameraAmos ?? spec.overviewCameraAmos
+}
+
+/** Return a walkable eye-level spot `[x, z]` and look direction for preserving walking location across eras. */
+export function walkSpotForEraZone(toEra: TempleEraId, zone: SanctuaryZone): { pos: readonly [number, number]; look: readonly [number, number, number] } | null {
+  const g = ERA_ZONE_GEOM[toEra]
+  if (zone === 'devir') {
+    return { pos: [g.parochesX - 3.5, 0], look: [-124, g.floor + 2.5, 0] }
+  }
+  if (zone === 'heichal') {
+    const midX = (g.parochesX + g.heichalEast) / 2
+    return { pos: [midX + 6, 0], look: [g.parochesX, g.floor + 4, 0] }
+  }
+  if (zone === 'ulam') {
+    return { pos: [g.houseEast + 8, 0], look: [g.houseEast - 12, g.floor + 6, 0] }
+  }
+  if (zone === 'kiyor') {
+    return { pos: [g.kiyor[0] + 8, g.kiyor[2] + 6], look: g.kiyor }
+  }
+  if (zone === 'altar_azarah') {
+    return { pos: [g.altar[0] + 22, 6], look: g.altar }
+  }
+  return null
 }
