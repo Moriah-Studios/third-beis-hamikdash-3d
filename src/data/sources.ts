@@ -150,6 +150,71 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     },
   },
   {
+    id: 'soreg_warning_stone', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'Soreg Warning Inscription in Greek · Archaeological Context',
+    titleHe: 'כתובת האזהרה של הסורג ביוונית · הקשר ארכאולוגי',
+    summary: 'Stones set along the balustrade warned in Greek that no foreigner may pass the fence and enclosure around the Sanctuary, and that whoever is caught bears the blame for the death that follows. One complete stone and one fragment survive, both in Greek. Josephus also mentions stones in Latin letters; none has been found.',
+    citations: [
+      middos('2:3', 'The Soreg, ten tefachim high, stood inside the Temple Mount. The Greek kings breached it in thirteen places.'),
+      cite('Mishnah Keilim', '1:8', 'The Chel is holier than the Temple Mount, for non-Jews and those impure through the dead may not enter it.'),
+      cite('Josephus, Wars', '5.5.2', 'Pillars along the balustrade gave the law of purity, some in Greek and some in Latin letters.'),
+      cite('Temple Warning inscription, complete stone', '1871', 'Found by Clermont-Ganneau; now in the Istanbul Archaeology Museums.'),
+      cite('Temple Warning inscription, fragment', '1935–36', 'Found by J. H. Iliffe outside the Lions’ Gate; now in the Israel Museum.'),
+    ],
+    certainty: {
+      level: 'reconstruction',
+      en: 'Archaeological Context. The Greek text is documented. The block’s proportions, drafting and the fragment’s outline in the studio are illustrative.',
+      he: 'הקשר ארכאולוגי. הנוסח היווני מתועד. היחסים של הגוש, הסיתות וקווי המתאר של השבר בסטודיו להמחשה.',
+    },
+  },
+  {
+    id: 'shiloach_inscription', era: 'bayis_rishon', category: 'architecture',
+    titleEn: 'Shiloach Tunnel Inscription · Archaeological Context',
+    titleHe: 'כתובת נקבת השילוח · הקשר ארכאולוגי',
+    summary: 'Six lines in Ktav Ivri on the wall of the tunnel that brings the Gichon spring to the Shiloach pool tell how two teams of hewers cut toward each other, heard each other’s voices through the rock and met axe upon axe. The water then flowed 1,200 amos from the spring to the pool, under 100 amos of rock. The verses tell that Chizkiyahu brought the water into the city.',
+    citations: [
+      cite('Melachim II', '20:20', 'Chizkiyahu made the pool and the conduit and brought the water into the city.'),
+      chronicles('32:30', 'Chizkiyahu stopped the upper outlet of the waters of Gichon and brought them straight down to the west of the City of David.'),
+      cite('Shiloach tunnel inscription', '1880', 'Found on the tunnel wall and cut out in 1890; now in the Istanbul Archaeology Museums. The text is read from casts made before it was removed.'),
+    ],
+    certainty: {
+      level: 'reconstruction',
+      en: 'Archaeological Context. The six lines are documented; letters lost at the breaks are left blank. The panel size, frame and pickaxes in the studio are illustrative.',
+      he: 'הקשר ארכאולוגי. שש השורות מתועדות; אותיות שאבדו בשברים נשארו ריקות. מידות המשטח, המסגרת והמכושים בסטודיו להמחשה.',
+    },
+  },
+  {
+    id: 'beqa_weight', era: 'bayis_rishon', category: 'architecture',
+    titleEn: 'Beqa Stone Weight · Archaeological Context',
+    titleHe: 'משקולת בקע · הקשר ארכאולוגי',
+    summary: 'A small domed First Temple weight is inscribed בקע in mirror-image Ktav Ivri. It was found in wet-sifted fill from the drainage channel beneath Robinson’s Arch, so it has no stratigraphic context. Its measured weight is not given here. Half of a shekel of 11.33 g is about 5.7 g, which is arithmetic, not a measurement.',
+    citations: [
+      ex('38:26', 'A beqa a head, half a shekel by the holy shekel, for everyone who was counted.'),
+      ex('30:13', 'Each person counted gives half a shekel by the holy shekel.'),
+      cite('City of David wet-sifting report', '2018', 'Announced in 2018: a volunteer found the weight while wet-sifting fill from beneath Robinson’s Arch. The announcement gives the shekel as 11.33 g.'),
+    ],
+    certainty: {
+      level: 'reconstruction',
+      en: 'Archaeological Context. The inscription and the findspot of the fill are documented. Size, stone colour and form in the studio are illustrative, and the weight in grams is derived by arithmetic.',
+      he: 'הקשר ארכאולוגי. הכתובת ומקום העפר שבו נמצאה מתועדים. הגודל, גוון האבן והצורה בסטודיו להמחשה, והמשקל בגרמים נגזר בחשבון.',
+    },
+  },
+  {
+    id: 'tyropoeon_gold_bell', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'Gold Bell from the Drainage Channel · Archaeological Context',
+    titleHe: 'פעמון הזהב מתעלת הניקוז · הקשר ארכאולוגי',
+    summary: 'A small gold bell with a loop, announced in 2011, was found in the drainage channel beneath the main street at the foot of the Temple Mount. The excavators suggest it was sewn on the garment of a high Jerusalem official. They state that it cannot be known whether it belonged to a Kohen Gadol, though the possibility is not ruled out.',
+    citations: [
+      ex('28:33–35', 'Gold bells between the pomegranates on the hem of the Me’il, so that its sound is heard when Aharon enters the Sanctuary.'),
+      cite('Israel Antiquities Authority drainage excavations', '2011', 'Eli Shukron and Ronny Reich report the bell and suggest a high official’s garment. A link to the Kohen Gadol is possible but not proven.'),
+    ],
+    certainty: {
+      level: 'reconstruction',
+      en: 'Archaeological Context. The find and its findspot are documented. Size, alloy, wall thickness and clapper in the studio are illustrative.',
+      he: 'הקשר ארכאולוגי. הממצא ומקום מציאתו מתועדים. הגודל, ההרכב, עובי הדופן והעינבל בסטודיו להמחשה.',
+    },
+  },
+  {
     id: 'givati_first_temple_channel', era: 'bayis_rishon', category: 'architecture',
     titleEn: 'Givati Royal Water Channel · Archaeological Context',
     titleHe: 'תעלת המים המלכותית בחניון גבעתי · הקשר ארכאולוגי',

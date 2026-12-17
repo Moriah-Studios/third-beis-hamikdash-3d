@@ -82,6 +82,7 @@ import {
 import { EXTRA_ARCH_KEILIM_IDS, EXTRA_ARCH_KEILIM_META, buildExtraArchVessel, type ExtraArchKliId } from './keilimExtraArchitecture';
 import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
 import { EXTRA_SPECIALIST_KEILIM_IDS, EXTRA_SPECIALIST_KEILIM_META, buildExtraSpecialistVessel, type ExtraSpecialistKliId } from './keilimExtraSpecialist';
+import { ARCHAEOLOGY_KEILIM_IDS, ARCHAEOLOGY_KEILIM_META, buildArchaeologyArtifact, type ArchaeologyKliId } from './keilimExtraArchaeology';
 
 // ---------------------------------------------------------------------------
 // Public Types & Metadata
@@ -100,7 +101,7 @@ type BaseKliId =
   | 'chatzotzros_instruments'
   | 'ketores_machtah';
 
-export type InspectableKliId = BaseKliId | ExtraArchKliId | ExtraServiceKliId | ExtraSpecialistKliId;
+export type InspectableKliId = BaseKliId | ExtraArchKliId | ExtraServiceKliId | ExtraSpecialistKliId | ArchaeologyKliId;
 
 export const KLI_CATEGORIES = [
   {
@@ -122,6 +123,11 @@ export const KLI_CATEGORIES = [
   {
     id: 'music_treasury', title: { en: 'Music, Festival & Treasury', he: 'שיר, מועד ואוצר' },
     vessels: ['chatzotzros_instruments', 'magrefah', 'thirteen_shofaros', 'kalpi_goralos', 'shohevah_lampstands'],
+  },
+  {
+    // Finds from excavations, shown as Archaeological Context beside the Torah sources, never in their place.
+    id: 'archaeology', title: { en: 'Archaeological Context', he: 'הקשר ארכאולוגי' },
+    vessels: ['soreg_warning_stone', 'shiloach_inscription', 'beqa_weight', 'tyropoeon_gold_bell', 'trumpeting_stone_studio'],
   },
 ] as const satisfies readonly { id: string; title: BilingualText; vessels: readonly InspectableKliId[] }[];
 
@@ -400,6 +406,7 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
   ...EXTRA_ARCH_KEILIM_IDS.map((id) => EXTRA_ARCH_KEILIM_META[id]),
   ...EXTRA_SERVICE_KEILIM_IDS.map((id) => EXTRA_SERVICE_KEILIM_META[id]),
   ...EXTRA_SPECIALIST_KEILIM_IDS.map((id) => EXTRA_SPECIALIST_KEILIM_META[id]),
+  ...ARCHAEOLOGY_KEILIM_IDS.map((id) => ARCHAEOLOGY_KEILIM_META[id]),
 ];
 
 export const INSPECTABLE_KLI_IDS: ReadonlySet<string> = new Set(INSPECTABLE_KEILIM.map((k) => k.id));
@@ -3593,7 +3600,9 @@ export function createKeilimInspector(
           ? buildExtraArchVessel(id, materials, registerPart, addEffect)
           : inPack(EXTRA_SERVICE_KEILIM_IDS, id)
             ? buildExtraServiceVessel(id, materials, registerPart, addEffect)
-            : buildExtraSpecialistVessel(id, materials, registerPart, addEffect);
+            : inPack(EXTRA_SPECIALIST_KEILIM_IDS, id)
+              ? buildExtraSpecialistVessel(id, materials, registerPart, addEffect)
+              : buildArchaeologyArtifact(id, materials, registerPart, addEffect);
         vesselPivot.add(vessel.root);
         disposeVesselExtras = vessel.disposeExtras;
         rawCamera = {

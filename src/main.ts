@@ -1134,7 +1134,15 @@ async function boot(): Promise<Temple> {
   };
 
   const kliFoleyKind = (id: InspectableKliId): StudioFoleyKind =>
-    id === 'kiyor' ? 'bronze' : id === 'mizbeach_haolah' ? 'stone' : 'gold';
+    id === 'kiyor'
+      ? 'bronze'
+      : id === 'mizbeach_haolah' ||
+          id === 'soreg_warning_stone' ||
+          id === 'shiloach_inscription' ||
+          id === 'beqa_weight' ||
+          id === 'trumpeting_stone_studio'
+        ? 'stone'
+        : 'gold';
 
   // ------------------------------------------------------------------------
   // State of the scene. Every change goes through the functions below.

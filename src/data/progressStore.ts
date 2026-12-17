@@ -119,6 +119,11 @@ const KEILIM_ID_ORDER: Record<InspectableKliId, true> = {
   lechem_defusim: true,
   avtinas_machtesh: true,
   chavitin_pans: true,
+  soreg_warning_stone: true,
+  shiloach_inscription: true,
+  beqa_weight: true,
+  tyropoeon_gold_bell: true,
+  trumpeting_stone_studio: true,
 };
 
 export const PASSPORT_ERA_IDS: readonly TempleEraId[] = TEMPLE_ERAS.map((e) => e.id);
@@ -162,6 +167,11 @@ const KEILIM_FALLBACK_LABELS: Readonly<Record<InspectableKliId, { readonly en: s
   lechem_defusim: { en: 'Bread Molds', he: 'דפוסי הלחם' },
   avtinas_machtesh: { en: 'Avtinas Mortar', he: 'מכתשת בית אבטינס' },
   chavitin_pans: { en: 'Machavat & Marcheshet', he: 'מחבת ומרחשת' },
+  soreg_warning_stone: { en: 'Soreg Warning Stone', he: 'אבן האזהרה של הסורג' },
+  shiloach_inscription: { en: 'Shiloach Inscription', he: 'כתובת השילוח' },
+  beqa_weight: { en: 'Beqa Weight', he: 'משקולת בקע' },
+  tyropoeon_gold_bell: { en: 'Gold Bell', he: 'פעמון הזהב' },
+  trumpeting_stone_studio: { en: 'Place of Trumpeting Stone', he: 'אבן בית התקיעה' },
 };
 
 export const PASSPORT_CATALOG = {

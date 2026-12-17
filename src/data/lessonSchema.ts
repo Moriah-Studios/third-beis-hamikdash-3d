@@ -115,6 +115,7 @@ const sourceAliases: Partial<Record<InspectableKliId, string>> = {
   lechem_defusim: 'shulchan',
   avtinas_machtesh: 'avodah_ketores',
   chavitin_pans: 'service_vessels_93',
+  trumpeting_stone_studio: 'trumpeting_place_stone',
 };
 export const KELI_TABLE = PASSPORT_CATALOG.keilim.map((item) => ({
   ...item, sourceId: sourceAliases[item.id] ?? item.id,
