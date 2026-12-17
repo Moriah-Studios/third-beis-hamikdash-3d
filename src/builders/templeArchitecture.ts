@@ -56,7 +56,7 @@ export type Mat =
   | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inCarved' | 'paroches' | 'dark' | 'ember';
 
 interface Palette {
-  get(mat: Mat): THREE.Material;
+  get(mat: Mat, distant?: boolean): THREE.Material;
   tile(mat: Mat): readonly [number, number];
   /** Copy maps again when the library was upgraded after the rooms were built. */
   sync(): void;
@@ -179,11 +179,31 @@ function createPalette(library: MaterialLibrary): Palette {
     linked.push({ mat, copy, source });
     return copy;
   };
+  const distantCache = new WeakMap<THREE.Material, THREE.Material>();
+  const noPointLights = (base: THREE.Material, mat: Mat): THREE.Material => {
+    let copy = distantCache.get(base);
+    if (!copy) {
+      if (base instanceof THREE.MeshStandardMaterial) {
+        const m = base.clone();
+        m.name = `${base.name} (outer)`;
+        m.onBeforeCompile = base.onBeforeCompile;
+        m.customProgramCacheKey = base.customProgramCacheKey;
+        m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
+        const libName = LIBRARY[mat];
+        if (libName) linked.push({ mat, copy: m, source: library[libName] });
+        copy = m;
+      } else {
+        copy = base;
+      }
+      distantCache.set(base, copy);
+    }
+    return copy;
+  };
   return {
-    get(mat) {
+    get(mat, distant = false) {
       let material = made.get(mat);
       if (!material) made.set(mat, (material = make(mat)));
-      return material;
+      return distant && !mat.startsWith('in') ? noPointLights(material, mat) : material;
     },
     tile(mat) {
       if (mat === 'inRelief' || mat === 'relief') return [RELIEF_TILE, RELIEF_TILE];
@@ -363,6 +383,7 @@ export class Kit {
     private source: string,
     private readonly palette: Palette,
     private readonly ornaments: (name: string) => OrnamentPart[],
+    private readonly distant = false,
   ) {
     this.group.name = name;
     tagSource(this.group, source);
@@ -420,11 +441,15 @@ export class Kit {
   add(mat: Mat, geometry: THREE.BufferGeometry, options: AddOptions = {}): void {
     const { ownUV = false, tile = this.palette.tile(mat), from: [x, y, z] = [0, 0, 0], coarse = [] } = options;
     const shapes = [geometry, ...coarse.map((c) => c.geometry)].map((source) => {
-      let g = source.index ? source.toNonIndexed() : source;
-      if (this.frame) g.applyMatrix4(this.frame);
-      g.scale(AMAH, AMAH, AMAH);
-      if (!ownUV) g = applyBoxUV(g, tile, [-x * AMAH, -y * AMAH, -z * AMAH]);
-      return shapeOf(g);
+      const nonIdx = source.index ? source.toNonIndexed() : source;
+      if (this.frame) nonIdx.applyMatrix4(this.frame);
+      nonIdx.scale(AMAH, AMAH, AMAH);
+      const uvGeo = !ownUV ? applyBoxUV(nonIdx, tile, [-x * AMAH, -y * AMAH, -z * AMAH]) : nonIdx;
+      const shape = shapeOf(uvGeo);
+      if (uvGeo !== nonIdx) uvGeo.dispose();
+      if (nonIdx !== source) nonIdx.dispose();
+      source.dispose();
+      return shape;
     });
     const { of, tint } = TINT[mat] ?? { of: mat, tint: undefined };
     const { parts } = this.section();
@@ -558,13 +583,14 @@ export class Kit {
       if (!hole.arch) continue;
       const r = (hole.a[1] - hole.a[0]) / 2;
       const spring = hole.y[1] - r - 0.06;
-      this.plate(mat, axis, [[hole.a[0], hole.y[1]], ...arc((hole.a[0] + hole.a[1]) / 2, spring, r, Math.PI, 0), [hole.a[1], hole.y[1]]], t, o);
+      this.plate(mat, axis, [[hole.a[0], hole.y[1]], ...arc((hole.a[0] + hole.a[1]) / 2, spring, r, Math.PI, 0, 10), [hole.a[1], hole.y[1]]], t, o);
     }
   }
 
   /** Projecting band around the head of an arch, with a keystone. */
   archivolt(mat: Mat, axis: Axis, centre: number, spring: number, r: number, width: number, t: P2, key: Mat | null = mat): void {
-    this.plate(mat, axis, [...arc(centre, spring, r, Math.PI, 0, 20), ...arc(centre, spring, r + width, 0, Math.PI, 20)], t);
+    const segs = r < 1.8 ? 10 : 12;
+    this.plate(mat, axis, [...arc(centre, spring, r, Math.PI, 0, segs), ...arc(centre, spring, r + width, 0, Math.PI, segs)], t);
     if (!key) return;
     const w = width * 0.42;
     const proud = (t[1] - t[0]) * 0.35;
@@ -759,7 +785,7 @@ export class Kit {
       for (const [mat, list] of parts) {
         const levels = range(Math.max(...list.map((part) => part.shapes.length)));
         const versions = levels.map((k) => dress(
-          new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k), this.palette.get(mat)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
+          new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k), this.palette.get(mat, this.distant)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
         // A batch strays from its full shape by as much as the part that strays most.
         const errors = levels.map((k) => Math.max(...list.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
         parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
@@ -773,7 +799,7 @@ export class Kit {
           for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
             const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
             const version = (g: THREE.BufferGeometry, count = crowd.length): THREE.Mesh => {
-              const mesh = new THREE.InstancedMesh(g, this.palette.get(mat), count);
+              const mesh = new THREE.InstancedMesh(g, this.palette.get(mat, this.distant), count);
               for (let i = 0; i < count; i++) mesh.setMatrixAt(i, crowd[i]!);
               mesh.computeBoundingSphere();
               return dress(mesh, name, width);
@@ -789,7 +815,11 @@ export class Kit {
               errors.push(gone * size * AMAH);
             }
             if (shadow instanceof THREE.BufferGeometry) {
-              for (const m of crowd) this.shadows.push(shapeOf(shadow.clone().applyMatrix4(m)).position);
+              for (const m of crowd) {
+                const copy = shadow.clone().applyMatrix4(m);
+                this.shadows.push(shapeOf(copy).position);
+                copy.dispose();
+              }
             }
             parent.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
           }
@@ -846,8 +876,12 @@ function stack(shapes: readonly Shape[]): THREE.BufferGeometry {
 }
 
 /** One geometry from one version of every part. Parts without that version give their last one. */
-const join = (parts: readonly Part[], level: number): THREE.BufferGeometry =>
-  indexGeometry(stack(parts.map(({ shapes }) => shapes[Math.min(level, shapes.length - 1)]!)));
+function join(parts: readonly Part[], level: number): THREE.BufferGeometry {
+  const stacked = stack(parts.map(({ shapes }) => shapes[Math.min(level, shapes.length - 1)]!));
+  const indexed = indexGeometry(stacked);
+  if (indexed !== stacked) stacked.dispose();
+  return indexed;
+}
 
 /** The same, with the tint of each part in its corners. */
 function joinTinted(parts: readonly Part[], level: number): THREE.BufferGeometry {
@@ -857,12 +891,15 @@ function joinTinted(parts: readonly Part[], level: number): THREE.BufferGeometry
     if (list) list.push(part);
     else alike.set(part.tint, [part]);
   }
-  return mergeGeometries([...alike].map(([tint = [1, 1, 1], list]) => {
+  const pieces = [...alike].map(([tint = [1, 1, 1], list]) => {
     const g = join(list, level);
     const corner = [...tint.map((v) => Math.round(v * 255)), 255];
     const color = new Uint8Array(g.getAttribute('position').count * 4).map((_, i) => corner[i % 4]!);
     return g.setAttribute('color', new THREE.BufferAttribute(color, 4, true));
-  }))!;
+  });
+  const merged = mergeGeometries(pieces)!;
+  for (const g of pieces) g.dispose();
+  return merged;
 }
 
 /** Same position rounding and first corner as indexGeometry, without stacking normals or UVs. */
@@ -954,7 +991,9 @@ function lathe(profile: readonly P2[], segments: number, turns = 1, rise = 1): T
   const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments);
   const uv = g.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * turns, uv.getY(i) * rise);
-  return g.toNonIndexed();
+  const out = g.toNonIndexed();
+  g.dispose();
+  return out;
 }
 
 /** Fluted shaft with a slight swelling. `cut` is the flute depth as a share of the radius. */
@@ -985,7 +1024,9 @@ function flutedShaft(r: number, y0: number, y1: number, flutes: number, cut: num
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
-  return g.toNonIndexed();
+  const out = g.toNonIndexed();
+  g.dispose();
+  return out;
 }
 
 /**
@@ -1019,7 +1060,11 @@ function blade(path: (t: number) => P3, width: (t: number) => number, side: (t: 
   return points;
 }
 
-const merge = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => stack(parts.map(shapeOf));
+const merge = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
+  const out = stack(parts.map(shapeOf));
+  for (const p of parts) p.dispose();
+  return out;
+};
 
 /** A curved face. `point` gives the place for u to the right and v upwards, both from 0 to 1. Light runs smoothly over it. */
 function sheet(across: number, along: number, point: (u: number, v: number) => P3): THREE.BufferGeometry {
@@ -1038,7 +1083,9 @@ function sheet(across: number, along: number, point: (u: number, v: number) => P
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  return g.toNonIndexed();
+  const out = g.toNonIndexed();
+  g.dispose();
+  return out;
 }
 
 /** The front half of a turned body, for a relief. `depth` presses it towards the wall. The profile runs upwards. */
@@ -1112,10 +1159,14 @@ function columnParts(gilded: boolean): OrnamentPart[] {
   // and capital, with a single tapered profile for the base, shaft and bell.
   const plinth = new THREE.BoxGeometry(2.8, 0.28, 2.8).translate(0, 0.14, 0);
   const capital = new THREE.BoxGeometry(2.84, 0.32, 2.84).translate(0, 9.84, 0);
+  const plinthNI = plinth.toNonIndexed();
+  const capitalNI = capital.toNonIndexed();
+  plinth.dispose();
+  capital.dispose();
   const shadow = merge([
-    plinth.toNonIndexed(),
+    plinthNI,
     lathe([[1.34, 0.28], [1.34, 0.46], [0.95, 0.95], [0.80, 8.55], [1.22, 9.4], [1.2, 9.68]], 8),
-    capital.toNonIndexed(),
+    capitalNI,
   ]);
   const [full, plain, outline] = ([0, 1, 2] as const).map((detail) => columnShape(gilded, detail)) as [THREE.BufferGeometry[], THREE.BufferGeometry[], THREE.BufferGeometry[]];
   return full.map((geometry, i) => ({
@@ -1338,7 +1389,9 @@ function headGeometry(detail: 0 | 1 | 2): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  return g.toNonIndexed();
+  const out = g.toNonIndexed();
+  g.dispose();
+  return out;
 }
 
 /** The hair of the man falls to his shoulder. The mane of the lion stands around his face in two rows of tufts. */
@@ -1608,6 +1661,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
       mat: 'gold',
       geometry: lathe([[0.2, 0], [0.2, 0.07], [0.08, 0.12], [0.07, 0.3], [0.13, 0.36], [0.1, 0.44], [0, 1]], 7),
       coarse: [{ geometry: lathe([[0.14, 0], [0.08, 0.2], [0.12, 0.4], [0, 1]], 4), error: 0.06 }],
+      gone: 0.4,
     }],
     rosette: () => [rosette('gold')],
     rosetteIn: () => [rosette('inGold')],
@@ -1624,14 +1678,21 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
       geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 10),
       coarse: [{ geometry: lathe([[0, -1], [0.98, -0.2], [0.6, 0.75], [0.22, 1.0], [0.4, 1.4]], 6), error: 0.16 }],
     }],
-    curtainRing: () => [{ mat: 'inGold', geometry: new THREE.TorusGeometry(1, 0.17, 6, 18).toNonIndexed(), coarse: [{ geometry: new THREE.TorusGeometry(1, 0.16, 4, 10).toNonIndexed(), error: 0.07 }] }],
+    curtainRing: () => {
+      const fine = new THREE.TorusGeometry(1, 0.17, 6, 18);
+      const coarse = new THREE.TorusGeometry(1, 0.16, 4, 10);
+      const out: OrnamentPart[] = [{ mat: 'inGold', geometry: fine.toNonIndexed(), coarse: [{ geometry: coarse.toNonIndexed(), error: 0.07 }] }];
+      fine.dispose();
+      coarse.dispose();
+      return out;
+    },
     cauldron: () => [{
       mat: 'bronze',
       geometry: lathe([[0, 0.05], [0.6, 0.1], [0.95, 0.45], [1, 0.85], [0.86, 1.15], [1.02, 1.3], [0.94, 1.32], [0.78, 1.15], [0.9, 0.85], [0, 0.5]], 18),
       coarse: [{ geometry: lathe([[0, 0.05], [0.85, 0.3], [1, 0.85], [0.86, 1.15], [1.0, 1.31], [0.8, 1.1], [0, 0.5]], 9), error: 0.08 }],
       shadow: 0.6,
     }],
-    boulder: () => [{ mat: 'rock', geometry: boulderGeometry(2), coarse: [{ geometry: boulderGeometry(1), error: 0.06 }, { geometry: boulderGeometry(0), error: 0.18 }], shadow: 1 }],
+    boulder: () => [{ mat: 'rock', geometry: boulderGeometry(2), coarse: [{ geometry: boulderGeometry(1), error: 0.06 }, { geometry: boulderGeometry(0), error: 0.18 }] }],
   };
   const made = new Map<string, OrnamentPart[]>();
   return (name) => {
@@ -1642,7 +1703,9 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
         if (part.shadow instanceof THREE.BufferGeometry) part.shadow.scale(AMAH, AMAH, AMAH);
         for (const version of [part, ...part.coarse ?? []]) {
           version.geometry.scale(AMAH, AMAH, AMAH);
-          version.geometry = indexGeometry(version.geometry);
+          const pre = version.geometry;
+          version.geometry = indexGeometry(pre);
+          if (version.geometry !== pre) pre.dispose();
           if (part.patina) patina(version.geometry, part.patina * AMAH);
         }
       }
@@ -3108,7 +3171,7 @@ function buildFoundationStone(kit: Kit, { x, y, z }: Bounds): void {
   const rx = (x[1] - x[0]) / 2;
   const rz = (z[1] - z[0]) / 2;
   const height = y[1] - y[0];
-  const n = 72;
+  const n = 36;
   const rings = [0, 0.3, 0.55, 0.7, 0.78, 0.85, 0.91, 0.96, 1];
   const point = (k: number, i: number): P3 => {
     const a = (i / n) * Math.PI * 2;
@@ -3245,7 +3308,7 @@ function rowsOf(points: readonly Reach[], stepLength = 1.5): WaterRow[] {
 
 /** Ribbon of water in metres. UVs are metres across and metres along, so ripples keep their size. */
 function waterGeometry(rows: readonly WaterRow[], level?: (x: number, z: number) => number): THREE.BufferGeometry {
-  const around = 6;
+  const around = 2;
   const position: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
@@ -3385,7 +3448,10 @@ function buildStream(kit: Kit, group: THREE.Group): Updater[] {
   }
   for (const [name, material] of sheets) {
     material.forceSinglePass = true;
-    const mesh = new THREE.Mesh(mergeGeometries(laid.get(material)!)!, material);
+    const geos = laid.get(material)!;
+    const merged = mergeGeometries(geos)!;
+    for (const g of geos) g.dispose();
+    const mesh = new THREE.Mesh(merged, material);
     mesh.name = `water: ${name}`;
     tagSource(mesh, 'prophetic_spring');
     mesh.receiveShadow = true;
@@ -3423,11 +3489,13 @@ function buildLight(group: THREE.Group): Updater[] {
     const height = (y[1] - y[0]) * AMAH;
     const turn = new THREE.Quaternion().setFromUnitVectors(down, new THREE.Vector3(-0.22, -0.82, -s * 0.56).normalize());
     const back = turn.clone().invert();
-    const geometry = mergeGeometries(windows.map(({ x }) => {
+    const shafts = windows.map(({ x }) => {
       const shaft = createSunbeamGeometry(17, height * 0.44, height * 0.7, (x[1] - x[0]) / (y[1] - y[0]));
       shaft.rotateY(Math.PI / 2); // the narrow side of the window lies along x
       return shaft.translate(...new THREE.Vector3((x[0] - first[0]) * AMAH, 0, 0).applyQuaternion(back).toArray());
-    }))!;
+    });
+    const geometry = mergeGeometries(shafts)!;
+    for (const shaft of shafts) shaft.dispose();
     const strength = s > 0 ? 0.055 : 0.03; // the sun stands in the south
     const material = createVolumetricSunbeamMaterial({ strength, softness: 1.9, dust: 0.75 });
     material.uniforms.uSeed!.value = s * 2.17;
@@ -3460,7 +3528,7 @@ function buildLight(group: THREE.Group): Updater[] {
 // Assembly
 // ---------------------------------------------------------------------------
 
-type AreaBuilder = (name: string, source: string, build: (kit: Kit) => void) => THREE.Group;
+type AreaBuilder = (name: string, source: string, build: (kit: Kit) => void, distant?: boolean) => THREE.Group;
 /** Kits for later additions, by the group that they belong to. They share its palette and ornaments. */
 const areaBuilders = new WeakMap<THREE.Group, AreaBuilder>();
 
@@ -3477,25 +3545,26 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   group.name = 'temple-architecture';
   const palette = createPalette(materials);
   const ornaments = createOrnaments();
-  const make: AreaBuilder = (name, source, build) => {
-    const kit = new Kit(name, source, palette, ornaments);
+  const make: AreaBuilder = (name, source, build, distant = false) => {
+    const kit = new Kit(name, source, palette, ornaments, distant);
     build(kit);
     return kit.finish();
   };
   areaBuilders.set(group, make);
   const area: (...args: Parameters<AreaBuilder>) => void = (...args) => group.add(make(...args));
 
-  area('Har HaBayis', 'outer_wall', buildMount);
+  // Outer-mount areas (60–120 m from any PointLight) use TB_NO_POINT_LIGHTS materials.
+  area('Har HaBayis', 'outer_wall', buildMount, true);
   // The outer gates stand a quarter of a kilometre apart, so each one is an area. The inner gates are always in view together.
-  for (const gate of GATES) if (!gate.inner) area(`${gate.id} gate`, 'outer_gates', (kit) => buildGate(kit, gate));
+  for (const gate of GATES) if (!gate.inner) area(`${gate.id} gate`, 'outer_gates', (kit) => buildGate(kit, gate), true);
   area('inner gates', 'inner_gates', (kit) => {
     for (const gate of GATES) if (gate.inner) kit.wing(gate.id, () => buildGate(kit, gate));
     kit.about('north_inner_gate_porch', () => buildWashRoom(kit));
   });
-  area('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt);
+  area('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt, true);
   area('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(-40, 50, (_, y) => y)));
-  for (const row of LISHKOS_HAKODESH) area(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
-  area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear);
+  for (const row of LISHKOS_HAKODESH) area(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row), true);
+  area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
   area('ulam_steps_12', 'ulam_steps', (kit) => buildUlamSteps(kit, ULAM.stairs.length));
   area('the House', 'taim_side_chambers', (kit) => {
     buildPlinthAndStairs(kit);

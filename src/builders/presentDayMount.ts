@@ -317,6 +317,7 @@ function retouch(image: CanvasImageSource) {
 /** Lays real stones in courses. One closely photographed block covers each stone. */
 function stoneMaterial(map: THREE.Texture) {
   const material = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.93, metalness: 0 })
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' }
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float course;\nflat varying float vCourse;')
@@ -407,6 +408,7 @@ function stoneMaterial(map: THREE.Texture) {
 /** The photograph, with stone slabs where the eye comes closer than its pixels. */
 function courtMaterial(map: THREE.Texture) {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 })
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' }
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
       // Open the deep shade of the photograph and hold back its sunlit paving.
@@ -951,26 +953,24 @@ function silhouettes() {
   return { glass: merge(shells), lines }
 }
 
-/** Breaks the plain crowns into leaves with noise, at the rim and in the light. */
+/** Opaque vertex-displaced multi-lobe foliage with single-noise mottling (full Early-Z, zero discard). */
 function foliageMaterial() {
-  const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide })
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 })
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' }
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPdLeaf;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vPdLeaf = (instanceMatrix * vec4(position, 1.0)).xyz;
-        transformed *= 1.0 + 0.08 * sin(dot(vPdLeaf, vec3(1.7, 2.3, 1.3)));`)
+        float pdBump = 0.09 * sin(dot(vPdLeaf, vec3(2.1, 2.7, 1.9))) + 0.05 * cos(dot(vPdLeaf, vec3(4.3, 3.1, 5.1)));
+        transformed += normal * pdBump;`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vPdLeaf;\n${GLSL_NOISE}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-        float pdLeaf = tbNoise3(vPdLeaf * 2.6) * 0.5 + tbNoise3(vPdLeaf * 7.0) * 0.5;
-        diffuseColor.rgb *= 0.35 + 1.35 * pdLeaf;`)
-      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-        bool pdDiscardLeaf = pdLeaf * 0.9 + 0.08 > abs(dot(normal, normalize(vViewPosition))) + 0.36;
-        normal = normalize(normal + 1.5 * (vec3(tbNoise3(vPdLeaf * 4.0), tbNoise3(vPdLeaf * 4.0 + 19.0), tbNoise3(vPdLeaf * 4.0 + 41.0)) - 0.5));`)
-      .replace('#include <opaque_fragment>', 'if (pdDiscardLeaf) discard;\n#include <opaque_fragment>')
+        float pdLeaf = tbNoise3(vPdLeaf * 2.8);
+        diffuseColor.rgb *= 0.55 + 0.85 * pdLeaf;`)
   }
-  material.customProgramCacheKey = () => 'present-day-leaves'
+  material.customProgramCacheKey = () => 'present-day-leaves-opaque'
   return material
 }
 
@@ -1049,12 +1049,21 @@ function plantGroves(group: THREE.Group, sheet: HTMLCanvasElement) {
   const limit = 205, every = Math.max(1, trees.length / limit)
   const kept = Array.from({ length: Math.min(limit, trees.length) }, (_, i) => trees[Math.floor(i * every)]!)
   const crown = (r: number, x: number, y: number, z: number) => {
-    const ball = new THREE.IcosahedronGeometry(r, 0)
-    ball.setAttribute('normal', ball.getAttribute('position').clone())
-    ball.normalizeNormals()
-    return ball.scale(1, 0.8, 1).translate(x, y, z)
+    const ball = new THREE.IcosahedronGeometry(r, 1)
+    const p = ball.getAttribute('position')
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i)
+      const k = 1 + 0.11 * Math.sin(vx * 3.7 + vy * 2.9) * Math.cos(vz * 3.3 - vx * 2.1)
+      p.setXYZ(i, vx * k, vy * k, vz * k)
+    }
+    ball.computeVertexNormals()
+    return ball.scale(1, 0.78, 1).translate(x, y, z)
   }
-  const leaves = merge([crown(1, 0, 1.15, 0), crown(0.74, 0.6, 1.55, 0.35)])
+  const leaves = merge([
+    crown(0.96, 0, 1.12, 0),
+    crown(0.72, 0.56, 1.48, 0.34),
+    crown(0.66, -0.48, 1.28, -0.34),
+  ])
   const groves = new THREE.InstancedMesh(leaves, foliageMaterial(), kept.length)
   const pose = new THREE.Object3D()
   kept.forEach(({ at: [x, z], tint, size: s, lean }, i) => {
@@ -1192,14 +1201,19 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     sanctuaryStone(inner)
     southernHall(inner, raised)
     add(today, inner.finish(), stone, 'Raised court, arcades and southern hall')
-    add(today, raised.finish(), court, 'Raised court paving and roofs')
+    const raisedMesh = add(today, raised.finish(), court, 'Raised court paving and roofs')
+    raisedMesh.castShadow = false
 
     const facade = facadeTexture()
     textures.push(facade)
     const { tile, gold, lead } = domedParts()
-    add(dome, tile, new THREE.MeshStandardMaterial({ map: facade, roughness: 0.42, metalness: 0.05 }), 'Marble and glazed tile')
-    add(dome, gold, new THREE.MeshStandardMaterial({ color: 0xffc650, metalness: 0.85, roughness: 0.25 }), 'Gilded dome')
-    add(today, lead, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.5 }), 'Lead roofs')
+    const noPt = (m: THREE.MeshStandardMaterial) => {
+      m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' }
+      return m
+    }
+    add(dome, tile, noPt(new THREE.MeshStandardMaterial({ map: facade, roughness: 0.42, metalness: 0.05 })), 'Marble and glazed tile')
+    add(dome, gold, noPt(new THREE.MeshStandardMaterial({ color: 0xffc650, metalness: 0.85, roughness: 0.25 })), 'Gilded dome')
+    add(today, lead, noPt(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.5 })), 'Lead roofs')
 
     const front = glassMaterial(false), behind = glassMaterial(true)
     const { glass, lines } = silhouettes()
@@ -1249,17 +1263,18 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
         plantGroves(today, sheet)
       }),
     ]).then(() => undefined)
-    return { textures, today, overlay, stone, court, front, line, ribbon, ghost, base, drawn: '' }
+    return { textures, today, overlay, walls, stone, court, front, line, ribbon, ghost, base, drawn: '' }
   }
   let model: ReturnType<typeof construct> | undefined
   let hillside: ReturnType<typeof clearHillside> | undefined
 
   function style() {
     if (!model) return
-    const { today, overlay, stone, court, front, line, ribbon, base } = model
+    const { today, overlay, walls, stone, court, front, line, ribbon, base } = model
     const solid = mode === 'present_only'
     today.visible = solid
     overlay.visible = !solid
+    walls.castShadow = solid
     const alpha = solid ? 1 : opacity
     for (const material of [stone, court]) {
       // Translucent walls still write depth, so only their nearest face shows.

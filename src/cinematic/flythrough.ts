@@ -1479,7 +1479,11 @@ export class CinematicFlythrough {
     if (!this.flight) this.applyExplore(1);
   }
 
-  private existingPlatformOn = false;
+  private existingPlatformOn = true;
+  private readonly lastClampCam = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
+  private readonly lastClampTarget = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
+  private lastClampEra: TempleEraId | null = null;
+  private lastClampPlatform = true;
 
   /** Inform explore ground-clamping whether Bayis Shlishi is seated on today's existing Herodian platform. */
   setExistingPlatform(on: boolean): void {
@@ -1488,13 +1492,23 @@ export class CinematicFlythrough {
 
   /** Keep free-explore camera cleanly above terrain & retaining platforms so orbiting never clips underground. */
   private clampCameraAboveGround(): void {
+    const cam = this.engine.camera.position;
+    const tgt = this.controls.target;
+    if (
+      this.lastClampEra === this.era
+      && this.lastClampPlatform === this.existingPlatformOn
+      && cam.distanceToSquared(this.lastClampCam) < 1e-8
+      && tgt.distanceToSquared(this.lastClampTarget) < 1e-8
+    ) return;
+    this.lastClampEra = this.era;
+    this.lastClampPlatform = this.existingPlatformOn;
     if (this.era === 'mishkan' || this.era === 'shiloh') {
-      const cam = this.engine.camera.position;
       if (cam.y < 0.75) cam.y = 0.75;
-      if (this.controls.target.y < 0.2) this.controls.target.y = 0.2;
+      if (tgt.y < 0.2) tgt.y = 0.2;
+      this.lastClampCam.copy(cam);
+      this.lastClampTarget.copy(tgt);
       return;
     }
-    const cam = this.engine.camera.position;
     const xAmos = cam.x / AMAH;
     const zAmos = cam.z / AMAH;
     let floorY = terrainHeightAt(cam.x, cam.z);
@@ -1513,12 +1527,14 @@ export class CinematicFlythrough {
     const minY = floorY + 0.9;
     if (cam.y < minY) {
       cam.y = minY;
-      this.engine.camera.lookAt(this.controls.target);
+      this.engine.camera.lookAt(tgt);
     }
-    const tGround = terrainHeightAt(this.controls.target.x, this.controls.target.z);
-    if (this.controls.target.y < tGround - 2) {
-      this.controls.target.y = tGround - 2;
+    const tGround = terrainHeightAt(tgt.x, tgt.z);
+    if (tgt.y < tGround - 2) {
+      tgt.y = tGround - 2;
     }
+    this.lastClampCam.copy(cam);
+    this.lastClampTarget.copy(tgt);
   }
 
   /** Walk on the ground that the scene shows. Options that are left out stay as they are. */

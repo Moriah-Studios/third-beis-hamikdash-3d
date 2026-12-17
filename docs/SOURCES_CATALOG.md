@@ -367,7 +367,7 @@ The gold-lined hall holds the Menorah to the south, the Shulchan to the north an
 - Rambam, Hilchos Beis HaBechirah 4:3 — Supplies forty amos of lower wall height in the earlier House.
 - Rambam, Hilchos Beis HaBechirah 1:7 — Locates the three sanctuary vessels in relation to one another.
 
-**Reading used here.** The floor grid, gilded cornices and coffered ceiling divide the surfaces for the film.
+**Reading used here.** The gilded cornices and coffered ceiling divide the surfaces for the film.
 
 <a id="clerestory_windows"></a>
 

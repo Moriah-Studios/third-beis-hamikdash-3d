@@ -16,11 +16,25 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { GLSL_NOISE, GLSL_WORLD_POSITION } from './shaders';
+import { GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
+
+export type MaterialQuality = 'low' | 'medium' | 'high' | 'ultra';
+
+/** Quality-aware anisotropy caps: ORM maps stay capped at 4 across all tiers. */
+export function anisotropyFor(
+  quality: MaterialQuality | undefined,
+  maxAnisotropy: number,
+): { color: number; orm: number } {
+  const colorCap = quality === 'low' ? 4 : quality === 'ultra' ? 16 : 8;
+  return {
+    color: Math.min(colorCap, maxAnisotropy),
+    orm: Math.min(4, maxAnisotropy),
+  };
+}
 
 export interface MaterialLibrary {
   /** Creamy-white polished marble with fine calcite veins. */
@@ -61,6 +75,10 @@ export interface MaterialLibrary {
   tiled(name: MaterialName, repeatU: number, repeatV: number): THREE.MeshStandardMaterial;
   /** Build textures now instead of on first use. Builds all when `names` is omitted. */
   prewarm(names?: readonly MaterialName[]): void;
+  /** Adjust texture anisotropy live when picture quality changes. */
+  setQuality(quality: MaterialQuality): void;
+  /** Directly set color/normal and ORM anisotropy across all initialized materials. */
+  setAnisotropy(colorAnisotropy: number, ormAnisotropy?: number): void;
   dispose(): void;
 }
 
@@ -147,20 +165,23 @@ export function applyBoxUV(
 export function addMacroVariation(
   material: THREE.MeshStandardMaterial, amount = 0.12, metres = 11,
 ): void {
+  const noiseTex = getSharedNoise2D();
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTbMacro = { value: new THREE.Vector2(amount, 1 / metres) };
+    shader.uniforms.uNoise2D = { value: noiseTex };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTbMacro;')
       .replace('#include <begin_vertex>',
         `#include <begin_vertex>\n${GLSL_WORLD_POSITION}\nvTbMacro = tbWorld4.xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>',
-        `#include <common>\nvarying vec3 vTbMacro;\nuniform vec2 uTbMacro;\n${GLSL_NOISE}`)
+        `#include <common>\nvarying vec3 vTbMacro;\nuniform vec2 uTbMacro;\n${GLSL_SAMPLE_NOISE_2D}`)
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
-        // Fast 2-octave tri-planar-mixed 2D macro noise (12 2D hashes vs 40 3D hashes — 4x faster on every wall & floor pixel, identical 11 m colour drift).
+        // Fast 2-tap texture macro noise (2 texture2D taps vs 12 2D hashes on every wall & floor pixel).
         vec2 tbMp = (vTbMacro.xz + vec2(vTbMacro.y * 0.61, -vTbMacro.y * 0.47)) * uTbMacro.y;
-        float tbM = (tbNoise2(tbMp) * 0.67 + tbNoise2(tbMp * 2.03 + 17.3) * 0.33) - 0.5;
-        float tbM2 = tbNoise2(tbMp * 0.37 + 31.0) - 0.5;
+        vec2 tbPair = tbTexNoise2Pair(tbMp);
+        float tbM = (tbPair.x * 0.67 + tbTexNoise2(tbMp * 2.03 + 17.3) * 0.33) - 0.5;
+        float tbM2 = tbPair.y - 0.5;
         diffuseColor.rgb *= 1.0 + tbM * 2.0 * uTbMacro.x;
         diffuseColor.rgb *= 1.0 + vec3(0.5, 0.0, -0.8) * tbM2 * uTbMacro.x;`);
   };
@@ -448,19 +469,43 @@ function paintMaps(paint: Painter, options: MapOptions): MapPixels {
   return [albedo, normal, orm];
 }
 
-/** Textures for painted pixels. Without pixels they wait for `fillMaps`, and nothing may draw them until then. */
-function mapTextures(pixels: MapPixels | null, w: number, h: number, anisotropy: number): MapSet {
+/** Textures for painted pixels. Without pixels they start as 1×1 average placeholders until `fillMaps` arrives. */
+function mapTextures(
+  pixels: MapPixels | null,
+  w: number,
+  h: number,
+  colorAniso: number,
+  ormAniso: number,
+  placeholderRgb?: RGB,
+): MapSet {
+  if (!pixels && placeholderRgb) {
+    const albedo = new Uint8Array([
+      (placeholderRgb[0] * 255 + 0.5) | 0,
+      (placeholderRgb[1] * 255 + 0.5) | 0,
+      (placeholderRgb[2] * 255 + 0.5) | 0,
+      255,
+    ]);
+    const normal = new Uint8Array([128, 128, 255]);
+    const orm = new Uint8Array([255, 128, 0]);
+    return {
+      map: dataTexture(albedo, 1, 1, true, colorAniso),
+      normalMap: dataTexture(normal, 1, 1, false, colorAniso),
+      orm: dataTexture(orm, 1, 1, false, ormAniso),
+    };
+  }
   const [color, normal, orm] = pixels ?? [null, null, null];
   return {
-    map: dataTexture(color, w, h, true, anisotropy),
-    normalMap: dataTexture(normal, w, h, false, anisotropy),
-    orm: dataTexture(orm, w, h, false, anisotropy),
+    map: dataTexture(color, w, h, true, colorAniso),
+    normalMap: dataTexture(normal, w, h, false, colorAniso),
+    orm: dataTexture(orm, w, h, false, ormAniso),
   };
 }
 
-function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels): void {
+function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels, w: number, h: number): void {
   [map, normalMap, orm].forEach((texture, i) => {
     texture.image.data = pixels[i]!;
+    texture.image.width = w;
+    texture.image.height = h;
     texture.needsUpdate = true;
   });
 }
@@ -1437,58 +1482,100 @@ const RECIPES: Record<MaterialName, Recipe> = {
   evenHaShtiyah: { size: 1024, bump: 26, cavity: 1.2, painter: shtiyahPainter },
 };
 
-const paintRecipe = (name: MaterialName): MapPixels => {
-  const { painter, size, height, bump, cavity } = RECIPES[name];
-  return paintMaps(painter(), { width: size, height, bump, cavity });
+function recipeDimensions(recipe: Recipe, maxProceduralSize?: number): readonly [width: number, height: number] {
+  const width = maxProceduralSize ? Math.min(recipe.size, maxProceduralSize) : recipe.size;
+  const rawH = recipe.height ?? recipe.size;
+  const height = maxProceduralSize ? Math.min(rawH, Math.round((rawH * width) / recipe.size)) : rawH;
+  return [width, height];
+}
+
+const paintRecipe = (name: MaterialName, maxProceduralSize?: number): MapPixels => {
+  const recipe = RECIPES[name];
+  const [width, height] = recipeDimensions(recipe, maxProceduralSize);
+  return paintMaps(recipe.painter(), { width, height, bump: recipe.bump, cavity: recipe.cavity });
 };
 
 /**
- * What start-up paints away from the main thread. Their maps hold no pixels until the worker has answered, so nothing
- * may read those before the first frame. The figures do read the metals and the cloths, for the colours of distant
- * men, and these must stay off the list. None of the painters here draws on a canvas, which a worker may not have.
+ * All pure-math procedural materials painted off the main thread in one worker sharing one `noiseBank()`.
+ * None of these painters draws on a canvas. While the worker runs, each holds a 1×1 average colour
+ * placeholder so figure builders (`softColours`) can read them safely without triggering a main-thread paint.
  */
-const PAINTED_EARLY = ['avneiShish', 'avneiKachal', 'avneiMarmora', 'evenHaShtiyah', 'chutHaSikra'] as const satisfies readonly MaterialName[];
+const PAINTED_EARLY = [
+  'avneiShish', 'avneiKachal', 'avneiMarmora', 'evenHaShtiyah', 'chutHaSikra',
+  'pureGold', 'corinthianBronze', 'silverVessel', 'meilTecheiles', 'ephodFabric',
+] as const satisfies readonly MaterialName[];
+type EarlyMaterialName = (typeof PAINTED_EARLY)[number];
+
+const EARLY_PLACEHOLDER_RGB: Readonly<Record<EarlyMaterialName, RGB>> = {
+  avneiShish: hex('#ECE6DB'),
+  avneiKachal: hex('#6A8398'),
+  avneiMarmora: hex('#92AC95'),
+  evenHaShtiyah: hex('#A0927D'),
+  chutHaSikra: hex('#B51D24'),
+  pureGold: hex('#E8B750'),
+  corinthianBronze: hex('#B88A4B'),
+  silverVessel: hex('#DEDFE0'),
+  meilTecheiles: hex('#1A4B8C'),
+  ephodFabric: hex('#9A7260'),
+};
 
 // A single worker shares one noise bank across the whole list. Transfer the
 // full-resolution buffers directly, without canvas conversion or readback.
 if (typeof document === 'undefined' && typeof self !== 'undefined') {
-  self.onmessage = () => {
-    const pixels = PAINTED_EARLY.map(paintRecipe);
+  self.onmessage = ({ data }: MessageEvent<{ maxSize?: number } | null>) => {
+    const maxSize = data?.maxSize;
+    const pixels = PAINTED_EARLY.map((name) => paintRecipe(name, maxSize));
     self.postMessage(pixels, { transfer: pixels.flat().map((a) => a.buffer) });
   };
 }
 
 /** Begin painting independently of WebGL. Without workers the deferred map
  * getters on the library continue to work as usual. */
-export function prepareMarbles(create: () => Worker) {
+export function prepareMarbles(create: () => Worker, quality?: MaterialQuality) {
   let worker: Worker;
   try { worker = create(); }
   catch { return () => Promise.resolve(); }
+  const maxSize = quality === 'low' ? 512 : undefined;
   const pixels = new Promise<readonly MapPixels[] | null>((resolve) => {
     worker.onmessage = ({ data }) => resolve(data);
     worker.onerror = worker.onmessageerror = () => resolve(null);
-    worker.postMessage(null);
+    worker.postMessage(maxSize ? { maxSize } : null);
   }).finally(() => worker.terminate());
-  return (materials: MaterialLibrary, renderer: THREE.WebGLRenderer) => attachPainted(materials, renderer, pixels);
+  return (materials: MaterialLibrary, renderer: THREE.WebGLRenderer, attachQuality?: MaterialQuality) =>
+    attachPainted(materials, renderer, pixels, attachQuality ?? quality);
 }
 
 /** Builders can clone the textures immediately. They share their Source,
  * so only the first draw needs to wait for the completed pixels. */
 async function attachPainted(
-  materials: MaterialLibrary, renderer: THREE.WebGLRenderer, pixels: Promise<readonly MapPixels[] | null>,
+  materials: MaterialLibrary,
+  renderer: THREE.WebGLRenderer,
+  pixels: Promise<readonly MapPixels[] | null>,
+  quality?: MaterialQuality,
 ): Promise<void> {
-  const anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+  const { color: colorAniso, orm: ormAniso } = anisotropyFor(quality, renderer.capabilities.getMaxAnisotropy());
+  const maxSize = quality === 'low' ? 512 : undefined;
   const targets = PAINTED_EARLY.map((name) => {
     const material = materials[name];
     // Something has read this one already, so it has its maps.
     if (!Object.getOwnPropertyDescriptor(material, 'map')?.get) return null;
-    const { size, height = size } = RECIPES[name];
-    const maps = mapTextures(null, size, height, anisotropy);
+    const [w, h] = recipeDimensions(RECIPES[name], maxSize);
+    const maps = mapTextures(null, w, h, colorAniso, ormAniso, EARLY_PLACEHOLDER_RGB[name]);
     for (const [slot, channel] of Object.entries(mapSlots)) material[slot as keyof typeof mapSlots] = maps[channel];
     return maps;
   });
   const painted = await pixels;
-  targets.forEach((maps, i) => { if (maps) fillMaps(maps, painted?.[i] ?? paintRecipe(PAINTED_EARLY[i]!)); });
+  targets.forEach((maps, i) => {
+    if (!maps) return;
+    const name = PAINTED_EARLY[i]!;
+    const recipe = RECIPES[name];
+    const data = painted?.[i] ?? paintRecipe(name, maxSize);
+    const texels = data[0].byteLength / 4;
+    const ratio = (recipe.height ?? recipe.size) / recipe.size;
+    const w = Math.round(Math.sqrt(texels / ratio));
+    const h = Math.round(texels / w);
+    fillMaps(maps, data, w, h);
+  });
 }
 
 // Terrain takes material references during engine construction, before the
@@ -1498,17 +1585,26 @@ const mapSlots = {
   map: 'map', normalMap: 'normalMap', aoMap: 'orm', roughnessMap: 'orm', metalnessMap: 'orm',
 } as const;
 
-function deferMaps(material: THREE.MeshStandardMaterial, recipe: Recipe, { maxTextureSize }: THREE.WebGLCapabilities, anisotropy: number): void {
-  // Every WebGL 2 device takes 2048, which is the longest side here. A smaller limit would leave the texture black.
-  const width = Math.min(recipe.size, maxTextureSize);
-  const height = Math.min(recipe.height ?? recipe.size, maxTextureSize);
+function deferMaps(
+  material: THREE.MeshStandardMaterial,
+  recipe: Recipe,
+  { maxTextureSize }: THREE.WebGLCapabilities,
+  getAniso: () => { color: number; orm: number },
+  getMaxSize: () => number | undefined,
+): void {
   let maps: MapSet | undefined;
   for (const [slot, channel] of Object.entries(mapSlots)) {
     Object.defineProperty(material, slot, {
       configurable: true,
       enumerable: true,
       get() {
-        maps ??= mapTextures(paintMaps(recipe.painter(), { width, height, bump: recipe.bump, cavity: recipe.cavity }), width, height, anisotropy);
+        if (!maps) {
+          const [rw, rh] = recipeDimensions(recipe, getMaxSize());
+          const width = Math.min(rw, maxTextureSize);
+          const height = Math.min(rh, maxTextureSize);
+          const { color, orm } = getAniso();
+          maps = mapTextures(paintMaps(recipe.painter(), { width, height, bump: recipe.bump, cavity: recipe.cavity }), width, height, color, orm);
+        }
         material[slot as keyof typeof mapSlots] = maps[channel];
         return maps[channel];
       },
@@ -1531,10 +1627,36 @@ export function disposeMaps(material: THREE.MeshStandardMaterial): void {
 }
 
 /** Create the library. Textures are built the first time a map is read, then cached. */
-export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLibrary {
-  const anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+export function createMaterialLibrary(
+  renderer: THREE.WebGLRenderer,
+  quality?: MaterialQuality,
+): MaterialLibrary {
+  const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+  let currentQuality: MaterialQuality | undefined = quality;
+  let aniso = anisotropyFor(currentQuality, maxAnisotropy);
+  const getAniso = () => aniso;
+  const getMaxSize = () => (currentQuality === 'low' ? 512 : undefined);
   const base = new Map<MaterialName, THREE.MeshStandardMaterial>();
   const tiles = new Map<string, THREE.MeshStandardMaterial>();
+
+  const applyAnisotropyTo = (m: THREE.MeshStandardMaterial): void => {
+    const colorSlots = ['map', 'normalMap'] as const;
+    const ormSlots = ['aoMap', 'roughnessMap', 'metalnessMap'] as const;
+    for (const slot of colorSlots) {
+      const tex = Object.getOwnPropertyDescriptor(m, slot)?.value as THREE.Texture | null | undefined;
+      if (tex && tex.anisotropy !== aniso.color) {
+        tex.anisotropy = aniso.color;
+        tex.needsUpdate = true;
+      }
+    }
+    for (const slot of ormSlots) {
+      const tex = Object.getOwnPropertyDescriptor(m, slot)?.value as THREE.Texture | null | undefined;
+      if (tex && tex.anisotropy !== aniso.orm) {
+        tex.anisotropy = aniso.orm;
+        tex.needsUpdate = true;
+      }
+    }
+  };
 
   const get = (name: MaterialName): THREE.MeshStandardMaterial => {
     const cached = base.get(name);
@@ -1543,7 +1665,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     const material = recipe.cloth
       ? clothMaterial(name, recipe.cloth)
       : new THREE.MeshStandardMaterial({ name, roughness: 1, metalness: 1 });
-    deferMaps(material, recipe, renderer.capabilities, anisotropy);
+    deferMaps(material, recipe, renderer.capabilities, getAniso, getMaxSize);
     if (recipe.macro) addMacroVariation(material, ...recipe.macro);
     material.userData.tileMeters = TILE_METERS[name];
     base.set(name, material);
@@ -1577,6 +1699,19 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
       return material;
     },
     prewarm(names: readonly MaterialName[] = MATERIAL_NAMES) { for (const name of names) void get(name).map; },
+    setAnisotropy(colorAnisotropy: number, ormAnisotropy = Math.min(4, colorAnisotropy)) {
+      aniso = {
+        color: Math.max(1, Math.min(colorAnisotropy, maxAnisotropy)),
+        orm: Math.max(1, Math.min(ormAnisotropy, 4, maxAnisotropy)),
+      };
+      for (const m of base.values()) applyAnisotropyTo(m);
+      for (const m of tiles.values()) applyAnisotropyTo(m);
+    },
+    setQuality(next: MaterialQuality) {
+      currentQuality = next;
+      const { color, orm } = anisotropyFor(next, maxAnisotropy);
+      library.setAnisotropy(color, orm);
+    },
     dispose() {
       for (const m of tiles.values()) disposeMaterial(m);
       for (const m of base.values()) disposeMaterial(m);

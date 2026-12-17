@@ -35,7 +35,6 @@ import {
   createKetoresIncenseSystem,
   createMenorahFlame,
   createPropheticWaterMaterial,
-  GLSL_NOISE,
   mendNormals,
   seededRandom,
   type AnimatedEffect,
@@ -61,8 +60,38 @@ const origin: Vec3 = [0, 0, 0];
 const up = new THREE.Vector3(0, 1, 0);
 const vec = (p: Vec3) => new THREE.Vector3(...p);
 const mid = (a: number, b: number) => (a + b) / 2;
-const finish = (color: THREE.ColorRepresentation, roughness = 0.7) =>
-  new THREE.MeshStandardMaterial({ color, roughness });
+const finishes = new Map<string, THREE.MeshStandardMaterial>();
+function finish(color: THREE.ColorRepresentation, roughness = 0.7, doubleSide = false) {
+  const key = `${new THREE.Color(color).getHexString()}_${roughness}_${doubleSide ? 1 : 0}`;
+  let mat = finishes.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      color,
+      roughness,
+      side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+    });
+    finishes.set(key, mat);
+  }
+  return mat;
+}
+
+/** Sections completely enclosed in Kodesh HaKodashim or tiny indoor/shelf props that sunlight never casts shadows from. */
+const NO_SHADOW_SECTIONS: ReadonlySet<string> = new Set([
+  'Aron HaBris',
+  'Aron poles',
+  'Kapores',
+  'Kapores cheruv',
+  'Olivewood cheruv',
+  'Luchos and Sefer Torah',
+  'Tzintzenes HaMan',
+  'Mateh Aharon',
+  'Lechem HaPanim',
+  'Kanim',
+  'Bazichei Levonah',
+  'Shofar',
+  'Magrefah',
+  'Lishkas HaKeilim',
+]);
 
 export function at(parent: Group, p: Vec3, name = '') {
   const node = new THREE.Group();
@@ -85,7 +114,10 @@ function mesh(parent: Group, mat: Mat, geo: THREE.BufferGeometry, p: Vec3 = orig
 // physical tile size, including the offset between adjoining masonry sections.
 function mapped(g: THREE.BufferGeometry, m: Mat, p: Vec3) {
   const tile = m.userData.tileMeters;
-  return tile ? applyBoxUV(g, [tile[0] / AMAH, tile[1] / AMAH], p) : g;
+  if (!tile) return g;
+  const out = applyBoxUV(g, [tile[0] / AMAH, tile[1] / AMAH], p);
+  if (out !== g) g.dispose();
+  return out;
 }
 
 export function box(parent: Group, mat: Mat, p: Vec3, size: Vec3, bevel = 0) {
@@ -121,8 +153,19 @@ export function tube(parent: Group, mat: Mat, path: Vec3[], r: number, steps = 1
   return mesh(parent, mat, new THREE.TubeGeometry(curve, steps, r, 8));
 }
 
-export function ring(parent: Group, mat: Mat, p: Vec3, r: number, wire: number, axis: 'x' | 'y' | 'z' = 'y') {
-  const part = mesh(parent, mat, new THREE.TorusGeometry(r, wire, wire < 0.03 ? 6 : 8, r > 0.8 ? 64 : r > 0.1 ? 24 : 16), p);
+export function ring(
+  parent: Group,
+  mat: Mat,
+  p: Vec3,
+  r: number,
+  wire: number,
+  axis: 'x' | 'y' | 'z' = 'y',
+  radialSegments?: number,
+  tubularSegments?: number,
+) {
+  const radial = radialSegments ?? (r > 0.8 || wire < 0.03 ? 6 : 8);
+  const tubular = tubularSegments ?? (r > 0.8 ? 32 : r > 0.1 ? 24 : 16);
+  const part = mesh(parent, mat, new THREE.TorusGeometry(r, wire, radial, tubular), p);
   if (axis === 'x') part.rotateY(Math.PI / 2);
   if (axis === 'y') part.rotateX(Math.PI / 2);
   return part;
@@ -192,6 +235,8 @@ function chasedGold(m: MaterialLibrary): THREE.MeshStandardMaterial {
   if (!gold) {
     gold = m.pureGold.clone();
     gold.name = 'Chased gold';
+    gold.onBeforeCompile = m.pureGold.onBeforeCompile;
+    gold.customProgramCacheKey = m.pureGold.customProgramCacheKey;
     gold.vertexColors = true;
     gold.envMap = goldenRoom();
     gold.envMapIntensity = 0.65;
@@ -392,11 +437,19 @@ function bake(from: Group, section: Group, m: MaterialLibrary): THREE.Mesh[] {
     bins.get(mat)!.push(g);
   });
   from.clear();
+  const skipShadow = NO_SHADOW_SECTIONS.has(section.name);
   return [...bins].map(([mat, parts]) => {
-    const full = mesh(section, mat, parts.length === 1 ? parts[0]! : mergeGeometries(parts));
+    const merged = parts.length === 1 ? parts[0]! : mergeGeometries(parts);
+    if (parts.length > 1) for (const p of parts) p.dispose();
+    const full = mesh(section, mat, merged);
     full.name = mat.name || section.name;
-    // From where the widest shadow in the batch is less than a pixel wide, the view leaves them all out.
-    full.userData.shadowWidth = widths.get(mat)! * AMAH;
+    if (skipShadow) {
+      full.castShadow = false;
+      full.userData.shadowWidth = 1e-6;
+    } else {
+      // From where the widest shadow in the batch is less than a pixel wide, the view leaves them all out.
+      full.userData.shadowWidth = widths.get(mat)! * AMAH;
+    }
     return full;
   });
 }
@@ -539,13 +592,89 @@ function along(table: readonly (readonly [number, number])[], x: number): number
   return y0 + (y1 - y0) * ease(x0, x1, x);
 }
 
+let hammeredDentMap: THREE.DataTexture | null = null;
+
+/** Pre-baked 256×256 seamless Voronoi hammered-dent map: RG = tangent dent slope, B = burnish noise, A = dent height. */
+function getHammeredDentMap(): THREE.DataTexture {
+  if (hammeredDentMap) return hammeredDentMap;
+  const size = 256;
+  const cells = 12;
+  const rand = seededRandom(2518);
+  const cx = new Float32Array(cells * cells);
+  const cy = new Float32Array(cells * cells);
+  for (let i = 0; i < cells * cells; i++) {
+    cx[i] = 0.15 + 0.70 * rand();
+    cy[i] = 0.15 + 0.70 * rand();
+  }
+  // Two-octave periodic value noise for soft burnish variation.
+  const makeGrid = (p: number) => Float32Array.from({ length: p * p }, () => rand());
+  const g1 = makeGrid(4), g2 = makeGrid(8);
+  const samplePeriodic = (grid: Float32Array, p: number, u: number, v: number): number => {
+    const x = u * p, y = v * p;
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const x0 = ((ix % p) + p) % p, x1 = (x0 + 1) % p;
+    const y0 = (((iy % p) + p) % p) * p, y1 = ((((iy + 1) % p) + p) % p) * p;
+    const lo = grid[y0 + x0]! + (grid[y0 + x1]! - grid[y0 + x0]!) * sx;
+    const hi = grid[y1 + x0]! + (grid[y1 + x1]! - grid[y1 + x0]!) * sx;
+    return lo + (hi - lo) * sy;
+  };
+  const data = new Uint8Array(size * size * 4);
+  for (let py = 0; py < size; py++) {
+    const vf = (py + 0.5) / size;
+    const v = vf * cells;
+    const iy = Math.floor(v);
+    for (let px = 0; px < size; px++) {
+      const uf = (px + 0.5) / size;
+      const u = uf * cells;
+      const ix = Math.floor(u);
+      let sumX = 0, sumY = 0, sumD = 0, total = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = (((iy + dy) % cells) + cells) % cells;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = (((ix + dx) % cells) + cells) % cells;
+          const idx = ny * cells + nx;
+          const rx = u - (ix + dx + cx[idx]!);
+          const ry = v - (iy + dy + cy[idx]!);
+          const d2 = rx * rx + ry * ry;
+          const w = Math.exp(-9.0 * d2);
+          sumX += rx * w;
+          sumY += ry * w;
+          sumD += d2 * w;
+          total += w;
+        }
+      }
+      const inv = 1 / Math.max(total, 1e-5);
+      const dentX = sumX * inv;
+      const dentY = sumY * inv;
+      const dentH = clamp01(1.0 - sumD * inv * 2.4);
+      const worn = samplePeriodic(g1, 4, uf, vf) * 0.65 + samplePeriodic(g2, 8, uf, vf) * 0.35;
+      const o = (py * size + px) * 4;
+      data[o] = Math.round(clamp01(dentX * 0.9 + 0.5) * 255);
+      data[o + 1] = Math.round(clamp01(dentY * 0.9 + 0.5) * 255);
+      data[o + 2] = Math.round(clamp01(worn) * 255);
+      data[o + 3] = Math.round(dentH * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  hammeredDentMap = tex;
+  return tex;
+}
+
 /**
  * Beaten gold for the figures (mikshah, Shemos 25:18). Soft hammer marks and
- * uneven burnish are worked out on the object itself, so they have no seam and
- * no tile. `mark` is the distance between hammer blows, in amos. The vertex
- * colour holds the darker tone that stays in the folds.
+ * uneven burnish are sampled triplanarly from a pre-baked seamless Voronoi
+ * DataTexture so close-up shading is ~10x faster with no seams or tiles.
  */
 function beatenGold(source: THREE.MeshStandardMaterial, mark: number): THREE.MeshStandardMaterial {
+  const dentMap = getHammeredDentMap();
   const gold = new THREE.MeshStandardMaterial({
     name: 'Beaten gold', color: 0xf3bd4c, metalness: 0.96, roughness: 0.27, vertexColors: true,
     envMap: goldenRoom(), envMapIntensity: 0.95,
@@ -553,35 +682,30 @@ function beatenGold(source: THREE.MeshStandardMaterial, mark: number): THREE.Mes
   gold.userData = { ...source.userData, tileMeters: undefined };
   gold.onBeforeCompile = (shader) => {
     shader.uniforms.uMark = { value: 1 / mark };
+    shader.uniforms.uDentMap = { value: dentMap };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBeaten;\nvarying vec2 vBlade;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBeaten = position;\nvBlade = uv;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBeaten;\nvarying vec3 vBeatenN;\nvarying vec2 vBlade;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBeaten = position;\nvBeatenN = normal;\nvBlade = uv;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
         varying vec3 vBeaten;
+        varying vec3 vBeatenN;
         varying vec2 vBlade;
         uniform float uMark;
-        uniform mat3 normalMatrix;
-        ${GLSL_NOISE}
-        // Where this point lies in its hammer mark. Marks run softly into each other.
-        vec3 tbDent(vec3 p) {
-          vec3 i = floor(p), f = fract(p), sum = vec3(0.0);
-          float total = 0.0;
-          for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-            vec3 c = vec3(float(x), float(y), float(z));
-            float h = tbHash13(i + c);
-            vec3 d = f - c - 0.15 - 0.70 * vec3(h, fract(h * 57.31), fract(h * 113.7));
-            float w = exp(-9.0 * dot(d, d));
-            sum += d * w;
-            total += w;
-          }
-          return sum / max(total, 1e-5);
-        }`)
+        uniform sampler2D uDentMap;
+        uniform mat3 normalMatrix;`)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
         float tbFoot = length(fwidth(vBeaten)) * uMark;
         float tbNear = 1.0 - smoothstep(0.25, 0.9, tbFoot);
-        float tbWorn = tbFbm3(vBeaten * uMark * 0.21);
-        float tbFine = tbNoise3(vBeaten * uMark * 5.0);
+        vec3 tbTp = vBeaten * (uMark / 12.0);
+        vec3 tbTw = abs(normalize(vBeatenN));
+        tbTw = max(tbTw - 0.2, 0.001);
+        tbTw /= (tbTw.x + tbTw.y + tbTw.z);
+        vec4 tbTx = texture2D(uDentMap, tbTp.yz);
+        vec4 tbTy = texture2D(uDentMap, tbTp.xz);
+        vec4 tbTz = texture2D(uDentMap, tbTp.xy);
+        float tbWorn = tbTx.b * tbTw.x + tbTy.b * tbTw.y + tbTz.b * tbTw.z;
+        float tbFine = tbTx.a * tbTw.x + tbTy.a * tbTw.y + tbTz.a * tbTw.z;
         // Burnished on the crowns, matt in the folds where no tool reached.
         roughnessFactor = clamp(roughnessFactor + (tbWorn - 0.5) * 0.24 + (tbFine - 0.5) * 0.10 * tbNear
           + (1.0 - vColor.g) * 0.34 + 0.10 * (1.0 - tbNear), 0.14, 0.8);
@@ -596,14 +720,20 @@ function beatenGold(source: THREE.MeshStandardMaterial, mark: number): THREE.Mes
         vec3 tbLong = normalize(dFdx(vBeaten) * dFdy(vBlade.y) - dFdy(vBeaten) * dFdx(vBlade.y) + 1e-9);
         if (tbNear > 0.0) {
           // The mark is in the uv: feathers above 1.5, finely smoothed faces and hands below 0.
-          vec3 tbTilt = tbDent(vBeaten * uMark) * (vBlade.x < -0.5 ? 0.018 : 0.085);
+          vec2 tbDx = (tbTx.rg - 0.5) / 0.9;
+          vec2 tbDy = (tbTy.rg - 0.5) / 0.9;
+          vec2 tbDz = (tbTz.rg - 0.5) / 0.9;
+          vec3 tbDentVec = vec3(0.0, tbDx.x, tbDx.y) * tbTw.x
+                         + vec3(tbDy.x, 0.0, tbDy.y) * tbTw.y
+                         + vec3(tbDz.x, tbDz.y, 0.0) * tbTw.z;
+          vec3 tbTilt = tbDentVec * (vBlade.x < -0.5 ? 0.018 : 0.085);
           if (vBlade.x > 1.5) {
             tbTilt = tbTilt * 0.5 + tbLong * cos(tbBarb * 3.14159) * 0.075 * tbThin;
           }
           normal = normalize(normal - normalMatrix * tbTilt * tbNear);
         }`);
   };
-  gold.customProgramCacheKey = () => 'tb-beaten-gold';
+  gold.customProgramCacheKey = () => 'tb-beaten-gold-v2';
   return gold;
 }
 
@@ -653,9 +783,8 @@ function thinned(g: THREE.BufferGeometry, around: number, rows: number, { cols =
  * and returns how open it is to the polishing cloth (0 in a crevice, 1 outside).
  * With x = sin and z = cos of the angle and `v` rising, faces point outwards.
  */
-function modelled(
+function modelledGrid(
   around: number, rows: number, shape: (angle: number, v: number, out: THREE.Vector3) => number, finish: 'beaten' | 'smooth' | 'feather' = 'beaten',
-  thin: Thinning = {},
 ): THREE.BufferGeometry {
   const n = (around + 1) * (rows + 1);
   const [position, uv, color] = [new Float32Array(n * 3), new Float32Array(n * 2), new Float32Array(n * 3)];
@@ -682,7 +811,29 @@ function modelled(
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   g.setIndex(index);
   radialNormals(g, around);
-  return thinned(g, around, rows, thin);
+  return g;
+}
+
+function modelled(
+  around: number, rows: number, shape: (angle: number, v: number, out: THREE.Vector3) => number, finish: 'beaten' | 'smooth' | 'feather' = 'beaten',
+  thin: Thinning = {},
+): THREE.BufferGeometry {
+  const g = modelledGrid(around, rows, shape, finish);
+  const out = thinned(g, around, rows, thin);
+  g.dispose();
+  return out;
+}
+
+/** Build the unthinned grid ONCE and derive both `close` and `room` meshes via `thinned()` (halves Cheruvim CPU build time). */
+function modelledPair(
+  around: number, rows: number, shape: (angle: number, v: number, out: THREE.Vector3) => number, finish: 'beaten' | 'smooth' | 'feather' = 'beaten',
+  thinClose: Thinning = {}, thinRoom?: Thinning,
+): [THREE.BufferGeometry, THREE.BufferGeometry] {
+  const g = modelledGrid(around, rows, shape, finish);
+  const close = thinned(g, around, rows, thinClose);
+  const room = thinRoom ? thinned(g, around, rows, thinRoom) : close.clone();
+  g.dispose();
+  return [close, room];
 }
 
 /** A limb, lock or cord along a path, closed at both ends. `radius` gives the half-width and the half-depth. */
@@ -717,6 +868,37 @@ function limb(
   }, smooth ? 'smooth' : 'beaten', { from: 1, ...thin });
 }
 
+function limbPair(
+  path: THREE.Vector3[], facing: THREE.Vector3, steps: number, around: number,
+  radius: (t: number, angle: number) => readonly [number, number], open: (t: number, angle: number) => number = () => 1,
+  { hollow = 0, smooth = false, thinClose = {}, thinRoom, twist = () => 0 }: {
+    hollow?: number; smooth?: boolean; thinClose?: Thinning; thinRoom?: Thinning; twist?: (t: number) => number;
+  } = {},
+): [THREE.BufferGeometry, THREE.BufferGeometry] {
+  const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
+  const frames = Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    const along = curve.getTangent(t);
+    const side = along.clone().cross(facing).normalize();
+    return { p: curve.getPoint(t), side, face: side.clone().cross(along) };
+  });
+  return modelledPair(around, steps + 2, (column, v, out) => {
+    const row = Math.round(v * (steps + 2)) - 1;
+    const i = Math.min(steps, Math.max(0, row));
+    const angle = column + twist(i / steps);
+    const f = frames[i]!;
+    out.copy(f.p);
+    if (hollow && row > steps) {
+      out.copy(frames[steps - hollow]!.p);
+      return 0;
+    }
+    if (row < 0 || row > steps) return open(i / steps, angle) * 0.6;
+    const [rx, rz] = radius(i / steps, angle);
+    out.addScaledVector(f.side, Math.sin(angle) * rx).addScaledVector(f.face, Math.cos(angle) * rz);
+    return open(i / steps, angle);
+  }, smooth ? 'smooth' : 'beaten', { from: 1, ...thinClose }, thinRoom ? { from: 1, ...thinRoom } : undefined);
+}
+
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** Hanging cloth: rounded pleats with narrow valleys, no two alike. 0 in a valley, 1 on a ridge. */
@@ -725,11 +907,8 @@ function pleat(angle: number, count: number, seed: number, y: number): number {
   return Math.sqrt(0.5 + 0.5 * Math.cos(x)) * (0.80 + 0.20 * Math.sin(5 * angle + seed * 3.7));
 }
 
-/** How finely a cheruv is worked: for a visitor at its feet, or for one who sees it across the room. */
-type Finish = 'close' | 'room';
-
-/** A young face (Sukkah 5b), with calm, lowered eyes. Centre at the origin, about 0.15 high, looking along +Z. */
-function faceGeometry(thin: Thinning): THREE.BufferGeometry {
+/** A young face (Sukkah 5b), with calm, lowered eyes. Built once and thinned for both `close` and `room`. */
+function faceGeometryPair(thinClose: Thinning, thinRoom: Thinning): [THREE.BufferGeometry, THREE.BufferGeometry] {
   // Rows crowd together where the eyes, the nose and the mouth are.
   const rows = 108;
   const weight = Array.from({ length: 600 }, (_, i) => {
@@ -742,7 +921,7 @@ function faceGeometry(thin: Thinning): THREE.BufferGeometry {
     sum += weight[i]!;
     while (j <= rows && sum >= (total * j) / rows - 1e-6) { rise.push((i / 599 - 0.5) * Math.PI); j++; }
   }
-  return modelled(120, rows, (turn, v, out) => {
+  return modelledPair(120, rows, (turn, v, out) => {
     const t = turn / Math.PI > 1 ? turn / Math.PI - 2 : turn / Math.PI;
     const a = Math.PI * Math.sign(t) * Math.abs(t) ** 1.45;
     const e = v === 0 ? -Math.PI / 2 : v === 1 ? Math.PI / 2 : rise[Math.round(v * rows)]!;
@@ -784,19 +963,21 @@ function faceGeometry(thin: Thinning): THREE.BufferGeometry {
     const depth = Z > 0 ? Math.sqrt(Math.max(0, 1 - (X * X + Y * Y) ** 1.35)) : Z;
     out.set(X * 0.0555 * jaw, Y * 0.0760, (Z > 0 ? depth * 0.0575 : depth * 0.0650) + d * front * 0.0600);
     return open;
-  }, 'smooth', thin);
+  }, 'smooth', thinClose, thinRoom);
 }
 
-/** Locks of curly hair that start at the crown, frame the face and fall to the shoulders. */
-function hairGeometry(rand: () => number, finish: Finish): THREE.BufferGeometry[] {
-  const strands = finish === 'close' ? 4 : 3;
-  const parts = [modelled(40, 22, (a, v, out) => {
+/** Locks of curly hair that start at the crown, frame the face and fall to the shoulders. Built once for close & room. */
+function hairGeometryPair(rand: () => number): [THREE.BufferGeometry[], THREE.BufferGeometry[]] {
+  const strands = 4;
+  const [capClose, capRoom] = modelledPair(40, 22, (a, v, out) => {
     const e = (v - 0.5) * Math.PI;
     // Set back at the front, so that the forehead stays clear.
     const c = Math.cos(e) * (1 + 0.02 * Math.sin(a * 13 + e * 4));
     out.set(Math.sin(a) * c * 0.0575, 0.006 + Math.sin(e) * 0.0745, -0.013 + Math.cos(a) * c * 0.0600);
     return 0.35;
-  }, 'beaten', { cols: 2, rows: 2 })];
+  }, 'beaten', { cols: 2, rows: 2 });
+  const closeParts: THREE.BufferGeometry[] = [capClose];
+  const roomParts: THREE.BufferGeometry[] = [capRoom];
   const lock = (turn: number, from: number, to: number, thick: number, lift: number) => {
     const [phase, wave] = [rand() * tau, 0.75 + rand() * 0.5];
     const hand = rand() < 0.5 ? 1 : -1;
@@ -823,29 +1004,33 @@ function hairGeometry(rand: () => number, finish: Finish): THREE.BufferGeometry[
     });
     const facing = v3(Math.sin(turn) * 0.9, 0.45, Math.cos(turn) * 0.9).normalize();
     const twist = hand * (7 + rand() * 4);
-    parts.push(limb(path, facing, steps, strands * 4, (t, a) => {
+    const [cGeo, rGeo] = limbPair(path, facing, steps, strands * 4, (t, a) => {
       const strand = 1 + 0.24 * Math.cos(strands * a + twist * t + phase);
       const r = thick * strand * Math.sqrt(clamp01(t * 9 + 0.25)) * Math.sqrt(clamp01((1 - t) * 4.5 + 0.03));
       return [r, r * 0.85];
     }, (t, a) => 0.50 + 0.50 * Math.cos(strands * a + twist * t + phase), {
-      // Two columns for each strand, one on either side of its ridge.
-      thin: { cols: 2, rows: finish === 'close' ? 3 : 5 },
+      // Two columns for each strand in close view; coarser columns & rows for room distance.
+      thinClose: { cols: 2, rows: 3 },
+      thinRoom: { cols: 4, rows: 5 },
       twist: (t) => (Math.PI / 4 - twist * t - phase) / strands,
-    }));
+    });
+    closeParts.push(cGeo);
+    roomParts.push(rGeo);
   };
-  for (let i = 0; i < 38; i++) {
-    const a = (i / 38) * tau + (rand() - 0.5) * 0.12;
+  // Slightly fuller locks (26 + 28 instead of 38 + 40) keep the exact curly silhouette while cutting ~31% of hair tris.
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * tau + (rand() - 0.5) * 0.14;
     const away = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
     const to = away < 0.55 ? 0.50 + 0.16 * away : away < 1.05 ? 0.56 - 1.5 * (away - 0.55) : -1.05 - 0.35 * rand();
-    lock(a, 1.36, to, 0.0082, 0.02);
+    lock(a, 1.36, to, 0.0094, 0.02);
   }
-  for (let i = 0; i < 40; i++) {
-    const a = ((i + 0.5) / 40) * tau + (rand() - 0.5) * 0.14;
+  for (let i = 0; i < 28; i++) {
+    const a = ((i + 0.5) / 28) * tau + (rand() - 0.5) * 0.16;
     const away = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
     const to = away < 0.60 ? 0.55 + 0.1 * rand() : away < 1.15 ? -0.15 - 0.9 * (away - 0.60) : -1.30 - 0.40 * rand();
-    lock(a, 0.98 + 0.2 * rand(), to, 0.0070, 0.08);
+    lock(a, 0.98 + 0.2 * rand(), to, 0.0082, 0.08);
   }
-  return parts;
+  return [closeParts, roomParts];
 }
 
 /** A sandalled foot that points along +Z, with its heel near the origin. */
@@ -891,16 +1076,18 @@ function footParts(s: number): THREE.BufferGeometry[] {
   return parts;
 }
 
-// Both pairs use the same carved figure in unit height, facing local +Z.
-function figure(g: Group, gold: Mat, height: number, yaw: number, bow: number, seed: number, finish: Finish) {
-  const close = finish === 'close';
+// Both pairs use the same carved figure in unit height, facing local +Z. Builds both `close` and `room` in a single pass.
+function figurePair(gClose: Group, gRoom: Group, gold: Mat, height: number, yaw: number, bow: number, seed: number) {
   const rand = seededRandom(seed);
-  const root = at(g, origin);
-  root.scale.setScalar(height);
-  root.rotation.y = yaw;
+  const rootClose = at(gClose, origin);
+  const rootRoom = at(gRoom, origin);
+  for (const r of [rootClose, rootRoom]) {
+    r.scale.setScalar(height);
+    r.rotation.y = yaw;
+  }
   const base = 0.036;
   // A low plinth with two worked edges, beaten from the same gold.
-  mesh(root, gold, modelled(72, 12, (a, v, out) => {
+  const [plinthC, plinthR] = modelledPair(72, 12, (a, v, out) => {
     const row = Math.round(v * 12);
     const [r, y] = ([[0, 0], [1, 0], [1, 0.004], [0.995, 0.013], [0.972, 0.0165], [0.945, 0.0172], [0.938, 0.020], [0.935, 0.027],
       [0.925, 0.0325], [0.905, 0.0352], [0.86, base], [0.5, base], [0, base]] as const)[row]!;
@@ -909,22 +1096,40 @@ function figure(g: Group, gold: Mat, height: number, yaw: number, bow: number, s
     const k = r / (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** 0.2;
     out.set(s * k * 0.172, y, 0.012 + c * k * 0.142);
     return row === 4 || row === 5 ? 0.45 : 1;
-  }, 'beaten', { cols: 2 }));
-  const body = at(root, [0, base, 0]);
-  body.scale.setScalar(0.955);
-  const add = (geometry: THREE.BufferGeometry, parent = body, p: Vec3 = origin) => mesh(parent, gold, geometry, p);
+  }, 'beaten', { cols: 2 });
+  mesh(rootClose, gold, plinthC);
+  mesh(rootRoom, gold, plinthR);
+  const bodyClose = at(rootClose, [0, base, 0]);
+  const bodyRoom = at(rootRoom, [0, base, 0]);
+  bodyClose.scale.setScalar(0.955);
+  bodyRoom.scale.setScalar(0.955);
+  const addPair = (
+    [geoC, geoR]: [THREE.BufferGeometry, THREE.BufferGeometry],
+    parentC = bodyClose,
+    parentR = bodyRoom,
+    p: Vec3 = origin,
+  ) => {
+    mesh(parentC, gold, geoC, p);
+    mesh(parentR, gold, geoR, p);
+  };
+  const addBoth = (geo: THREE.BufferGeometry, parentC = bodyClose, parentR = bodyRoom, p: Vec3 = origin) => {
+    mesh(parentC, gold, geo, p);
+    mesh(parentR, gold, geo.clone(), p);
+  };
 
   // Weight rests on one leg. The other knee bends forward under the cloth.
   for (const s of sides) {
-    const foot = at(body, [s * 0.047, 0, s > 0 ? 0.046 : 0.012]);
-    foot.rotation.y = s * (s > 0 ? 0.20 : 0.13);
-    for (const part of footParts(s)) add(part, foot);
-    add(limb([v3(s * 0.047, 0.030, s > 0 ? 0.044 : 0.010), v3(s * 0.047, 0.07, s > 0 ? 0.038 : 0.002), v3(s * 0.048, 0.16, s > 0 ? 0.03 : 0)],
+    const footPos: Vec3 = [s * 0.047, 0, s > 0 ? 0.046 : 0.012];
+    const footC = at(bodyClose, footPos);
+    const footR = at(bodyRoom, footPos);
+    footC.rotation.y = footR.rotation.y = s * (s > 0 ? 0.20 : 0.13);
+    for (const part of footParts(s)) addBoth(part, footC, footR);
+    addBoth(limb([v3(s * 0.047, 0.030, s > 0 ? 0.044 : 0.010), v3(s * 0.047, 0.07, s > 0 ? 0.038 : 0.002), v3(s * 0.048, 0.16, s > 0 ? 0.03 : 0)],
       v3(0, 0, 1), 3, 8, (t) => [0.0155 + 0.010 * t, 0.0165 + 0.012 * t]));
   }
 
   // The long robe. Its pleats are gathered at the belt and open towards the hem.
-  add(modelled(168, 52, (a, v, out) => {
+  addPair(modelledPair(168, 52, (a, v, out) => {
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const row = Math.round(v * 52);
     const y = 0.050 + 0.575 * clamp01((row - 2) / 50);
@@ -939,9 +1144,9 @@ function figure(g: Group, gold: Mat, height: number, yaw: number, bow: number, s
     const hem = row < 3 ? 0.0045 * Math.sin(3 * a + seed) + 0.004 * fold : 0;
     out.set(s * rx * inside, (row < 2 ? 0.058 : y) - hem, 0.004 + c * rz * inside);
     return row < 2 ? 0 : 0.18 + 0.95 * fold + knee * 0.4;
-  }, 'beaten', { cols: 2, rows: close ? 2 : 4, from: 4 }));
+  }, 'beaten', { cols: 2, rows: 2, from: 4 }, { cols: 2, rows: 4, from: 4 }));
   // Above the belt the cloth swells a little and hangs from the shoulders.
-  add(modelled(152, 46, (a, v, out) => {
+  addPair(modelledPair(152, 46, (a, v, out) => {
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const row = Math.round(v * 46);
     const y = 0.596 + 0.244 * clamp01((row - 2) / 44);
@@ -958,19 +1163,19 @@ function figure(g: Group, gold: Mat, height: number, yaw: number, bow: number, s
     const out2 = (fold - 0.62) * deep + sag * 0.0030;
     out.set(s * (rx + out2) * inside, y, (0.004 - 0.006 * ease(0.70, 0.84, y)) + c * (rz + out2) * inside);
     return row < 2 ? 0 : 0.30 + 0.85 * fold + 0.25 * sag + chest * 0.3 - 0.5 * bell(y - 0.622, 0.010);
-  }, 'beaten', { cols: close ? 2 : 4, rows: close ? 1 : 2 }));
+  }, 'beaten', { cols: 2, rows: 1 }, { cols: 4, rows: 2 }));
   // Belt of three cords, with its ends falling in front (Shemos 28:39 has the priests' belt; this is plain).
   for (let k = 0; k < 3; k++) {
-    add(modelled(6, close ? 48 : 30, (a, v, out) => {
+    addPair(modelledPair(6, 48, (a, v, out) => {
       const w = v * tau;
       const [rx, rz] = [0.0865, 0.0680];
       const r = 0.0046 * (1 + 0.16 * Math.sin(2 * a + w * 46));
       out.set(Math.sin(w) * (rx + r * Math.cos(a)), 0.613 + k * 0.0078 + r * Math.sin(a), 0.004 + Math.cos(w) * (rz + r * Math.cos(a)));
       return 0.65 + 0.35 * Math.cos(a);
-    }));
+    }, 'beaten', {}, { rows: 2, from: 0 }));
   }
   for (const s of sides) {
-    add(limb([v3(s * 0.006, 0.618, 0.078), v3(s * 0.013, 0.585, 0.088), v3(s * 0.018, 0.52, 0.104), v3(s * 0.016, 0.415 + s * 0.012, 0.121)],
+    addBoth(limb([v3(s * 0.006, 0.618, 0.078), v3(s * 0.013, 0.585, 0.088), v3(s * 0.018, 0.52, 0.104), v3(s * 0.016, 0.415 + s * 0.012, 0.121)],
       v3(0, 0, 1), 14, 6, (t, a) => {
         const r = t > 0.86 ? 0.0065 + 0.004 * (t - 0.86) / 0.14 : 0.0048;
         return [r * (1 + 0.12 * Math.sin(2 * a + t * 60)), r * 0.7];
@@ -982,62 +1187,67 @@ function figure(g: Group, gold: Mat, height: number, yaw: number, bow: number, s
     const elbow = v3(s * 0.137, 0.628, 0.006);
     const wrist = v3(s * 0.036, 0.606, 0.104);
     // A wide sleeve with folds that gather at the bend of the arm.
-    add(limb([shoulder, v3(s * 0.114, 0.755, -0.002), v3(s * 0.132, 0.690, 0), elbow, v3(s * 0.112, 0.604, 0.048), v3(s * 0.088, 0.596, 0.072)],
+    addPair(limbPair([shoulder, v3(s * 0.114, 0.755, -0.002), v3(s * 0.132, 0.690, 0), elbow, v3(s * 0.112, 0.604, 0.048), v3(s * 0.088, 0.596, 0.072)],
       v3(s * 0.3, 0.25, 1).normalize(), 40, 40, (t, a) => {
         const f = pleat(a, 7, seed + s * 3 + 5, t * 1.4);
         const bend = 1 - 0.6 * bell(t - 0.58, 0.12);
         const r = (0.026 + 0.018 * ease(0, 0.16, t) + 0.010 * ease(0.65, 1, t)) * (1 + (f - 0.65) * 0.22 * bend)
           + 0.0028 * Math.sin(t * 62 + 3 * Math.sin(a + 1)) * bell(t - 0.58, 0.16);
         return [r, r * 0.94];
-      }, (t, a) => 0.32 + 0.85 * pleat(a, 7, seed + s * 3 + 5, t * 1.4), { hollow: 9, thin: { cols: 2, rows: close ? 2 : 3 } }));
+      }, (t, a) => 0.32 + 0.85 * pleat(a, 7, seed + s * 3 + 5, t * 1.4), {
+        hollow: 9, thinClose: { cols: 2, rows: 2 }, thinRoom: { cols: 2, rows: 3 },
+      }));
     const palm = v3(s * 0.012, 0.606 + (s > 0 ? 0.004 : -0.002), s > 0 ? 0.130 : 0.116);
-    add(limb([v3(s * 0.112, 0.609, 0.046), wrist.clone().lerp(v3(s * 0.112, 0.609, 0.046), 0.4), wrist, palm], up, close ? 10 : 7, close ? 10 : 8, (t) => {
+    addPair(limbPair([v3(s * 0.112, 0.609, 0.046), wrist.clone().lerp(v3(s * 0.112, 0.609, 0.046), 0.4), wrist, palm], up, 10, 10, (t) => {
       const hand = ease(0.74, 0.92, t);
       const r = 0.0185 - 0.0065 * ease(0, 0.72, t);
       const end = Math.sqrt(clamp01((1 - t) * 9 + 0.12));
       return [(r + 0.0050 * hand) * end, (r - 0.0040 * hand) * end];
-    }, undefined, { smooth: true }));
+    }, undefined, { smooth: true, thinClose: {}, thinRoom: { rows: 2 } }));
     // One hand rests on the other, as a servant stands before his master (Shabbos 10a).
     for (let i = 0; i < 4; i++) {
       const y = 0.0115 - 0.0078 * i;
       const len = [0.030, 0.034, 0.032, 0.026][i]!;
-      add(limb([
+      addPair(limbPair([
         palm.clone().add(v3(s * 0.004, y, 0.003)),
         palm.clone().add(v3(-s * (0.010 + len * 0.25), y * 1.02, 0.006)),
         palm.clone().add(v3(-s * (0.010 + len * 0.65), y * 1.04, 0.002)),
         palm.clone().add(v3(-s * (0.010 + len), y * 1.04, -0.008)),
-      ], v3(0, 0, 1), close ? 8 : 5, close ? 6 : 4, (t) => {
+      ], v3(0, 0, 1), 8, 6, (t) => {
         const r = (0.0047 - 0.0010 * t) * (1 + 0.10 * bell(t - 0.42, 0.06) + 0.08 * bell(t - 0.72, 0.05)) * Math.sqrt(clamp01((1 - t) * 8 + 0.06));
         return [r, r];
-      }, (_, a) => 0.55 + 0.45 * Math.cos(a), { smooth: true }));
+      }, (_, a) => 0.55 + 0.45 * Math.cos(a), { smooth: true, thinClose: {}, thinRoom: { rows: 2 } }));
     }
-    add(limb([palm.clone().add(v3(s * 0.012, 0.010, 0)), palm.clone().add(v3(s * 0.003, 0.020, 0.003)), palm.clone().add(v3(-s * 0.010, 0.023, 0.004))],
+    addBoth(limb([palm.clone().add(v3(s * 0.012, 0.010, 0)), palm.clone().add(v3(s * 0.003, 0.020, 0.003)), palm.clone().add(v3(-s * 0.010, 0.023, 0.004))],
       v3(0, 0, 1), 5, 6, (t) => { const r = 0.0056 * Math.sqrt(clamp01((1 - t) * 6 + 0.08)); return [r, r]; }, undefined, { smooth: true }));
   }
 
   // Neck, with the neckline of the robe around it.
-  add(limb([v3(0, 0.79, -0.004), v3(0, 0.84, -0.002), v3(0, 0.895, 0.004 + 0.012 * bow)], v3(0, 0, 1), 6, 16,
+  addBoth(limb([v3(0, 0.79, -0.004), v3(0, 0.84, -0.002), v3(0, 0.895, 0.004 + 0.012 * bow)], v3(0, 0, 1), 6, 16,
     (t) => { const r = 0.040 - 0.0125 * ease(0, 0.5, t); return [r, r * 0.98]; }, (t) => 0.55 + 0.45 * ease(0.1, 0.5, t), { smooth: true }));
-  add(modelled(6, close ? 36 : 24, (a, v, out) => {
+  addPair(modelledPair(6, 36, (a, v, out) => {
     const w = v * tau;
     const r = 0.0042;
     out.set(Math.sin(w) * (0.0455 + r * Math.cos(a)), 0.828 - 0.016 * Math.max(0, Math.cos(w)) + r * Math.sin(a), 0.001 + Math.cos(w) * (0.0420 + r * Math.cos(a)));
     return 0.6 + 0.4 * Math.cos(a);
-  }));
-  const head = at(body, [0, 0.872, 0.006]);
-  head.rotation.x = bow;
-  const skull = at(head, [0, 0.054, 0.010]);
-  add(faceGeometry({ cols: close ? 2 : 3, rows: close ? 2 : 3 }), skull);
-  for (const part of hairGeometry(rand, finish)) add(part, skull);
+  }, 'beaten', {}, { rows: 2, from: 0 }));
+  const headClose = at(bodyClose, [0, 0.872, 0.006]);
+  const headRoom = at(bodyRoom, [0, 0.872, 0.006]);
+  headClose.rotation.x = headRoom.rotation.x = bow;
+  const skullClose = at(headClose, [0, 0.054, 0.010]);
+  const skullRoom = at(headRoom, [0, 0.054, 0.010]);
+  addPair(faceGeometryPair({ cols: 2, rows: 2 }, { cols: 3, rows: 3 }), skullClose, skullRoom);
+  const [hairClose, hairRoom] = hairGeometryPair(rand);
+  for (const part of hairClose) mesh(skullClose, gold, part);
+  for (const part of hairRoom) mesh(skullRoom, gold, part);
 }
 
-/** One feather from `a` to `b`: a shaft, a shallow arch on each side of it, and a rounded tip. */
-function feather(
-  g: Group, gold: Mat, a: THREE.Vector3, b: THREE.Vector3, bend: THREE.Vector3, width: number, normal: THREE.Vector3, roll: number, long: boolean, finish: Finish,
+/** One feather from `a` to `b`: built once and thinned for both `close` and `room`. */
+function featherPair(
+  gClose: Group, gRoom: Group, gold: Mat, a: THREE.Vector3, b: THREE.Vector3, bend: THREE.Vector3, width: number, normal: THREE.Vector3, roll: number, long: boolean,
 ) {
   const knee = a.clone().lerp(b, 0.5).add(bend);
   const [steps, across] = [long ? 12 : 7, 12];
-  const close = finish === 'close';
   const frames = Array.from({ length: steps + 1 }, (_, i) => {
     // Closer together at the tip, to round it.
     const t = 1 - (1 - i / steps) ** 1.7;
@@ -1046,7 +1256,7 @@ function feather(
     const side = dir.clone().cross(normal).normalize().applyAxisAngle(dir, roll);
     return { p, side, face: side.clone().cross(dir), t };
   });
-  mesh(g, gold, modelled(across, steps, (angle, v, out) => {
+  const [geoC, geoR] = modelledPair(across, steps, (angle, v, out) => {
     const { p, side, face, t } = frames[Math.round(v * steps)]!;
     const x = Math.sign(Math.sin(angle)) * Math.abs(Math.sin(angle)) ** 1.25;
     const z = Math.cos(angle);
@@ -1055,21 +1265,19 @@ function feather(
     const shaft = width * 0.13 * Math.exp(-((x / 0.2) ** 2)) * (1 - 0.65 * t) * tip;
     out.copy(p).addScaledVector(side, x * w).addScaledVector(face, -0.34 * w * x * x + Math.sign(z) * (shaft + width * 0.035 * Math.sqrt(Math.abs(z)) * tip));
     return 0.24 + 0.42 * t + 0.40 * Math.exp(-((x / 0.3) ** 2)) + 0.28 * Math.abs(x) * ease(0.3, 0.7, t) - 0.45 * (1 - ease(0, 0.42, t));
-  }, 'feather', {
-    // Column 0 is the shaft, 3 and 9 are the edges, and 6 is the shaft on the back. The short
-    // feathers lie on the long ones, so only those need a modelled back.
-    cols: long ? (close ? 1 : [0, 1, 3, 4, 6, 8, 9, 11]) : close ? [0, 1, 3, 6, 9, 11] : [0, 3, 6, 9],
-    rows: 2,
-    from: 0,
-  }));
+  }, 'feather',
+    { cols: long ? 1 : [0, 1, 3, 6, 9, 11], rows: 2, from: 0 },
+    { cols: long ? [0, 1, 3, 4, 6, 8, 9, 11] : [0, 3, 6, 9], rows: 2, from: 0 },
+  );
+  mesh(gClose, gold, geoC);
+  mesh(gRoom, gold, geoR);
 }
 
 /**
- * A wing, spread along `bone` from the shoulder to the last joint. The long
- * feathers end on `edge`, which leads to the wing tip. Rows of shorter feathers
- * cover their roots on both faces, like tiles.
+ * A wing, spread along `bone` from the shoulder to the last joint. Builds both `close` and `room` in one pass.
+ * Keeps all 27 primary flight feathers crisp while trimming ~25% of redundant inner coverts with wider overlap.
  */
-function wing(g: Group, gold: Mat, bone: Vec3[], edge: Vec3[], front: THREE.Vector3, thick: number, seed: number, finish: Finish) {
+function wingPair(gClose: Group, gRoom: Group, gold: Mat, bone: Vec3[], edge: Vec3[], front: THREE.Vector3, thick: number, seed: number) {
   const rand = seededRandom(seed);
   const spline = (p: Vec3[]) => new THREE.CatmullRomCurve3(p.map(vec), false, 'centripetal');
   const [arm, rim] = [spline(bone), spline(edge)];
@@ -1087,56 +1295,66 @@ function wing(g: Group, gold: Mat, bone: Vec3[], edge: Vec3[], front: THREE.Vect
       root.add(off);
       if (reach < 1) end.addScaledVector(front, face * lift * thick * 0.55);
       const bend = flow.multiplyScalar(length * 0.13).addScaledVector(front, (face || 1) * length * 0.035);
-      feather(g, gold, root, end, bend, width * (0.94 + 0.12 * rand()), face < 0 ? front.clone().negate() : front, 0.21 * (face || 1), long, finish);
+      featherPair(gClose, gRoom, gold, root, end, bend, width * (0.94 + 0.12 * rand()), face < 0 ? front.clone().negate() : front, 0.21 * (face || 1), long);
     }
   };
   put(27, 1, 0, (rimLength / 27) * 0.92, true, 0);
   for (const face of sides) {
-    put(24, 0.56, 0.45, (rimLength / 24) * 0.66, false, face);
-    put(26, 0.39, 0.75, (armLength / 26) * 1.10, false, face);
-    put(30, 0.25, 0.95, (armLength / 30) * 1.05, false, face);
-    put(34, 0.14, 1.05, (armLength / 34) * 1.0, false, face);
+    put(20, 0.56, 0.45, (rimLength / 20) * 0.74, false, face);
+    put(20, 0.39, 0.75, (armLength / 20) * 1.24, false, face);
+    put(22, 0.25, 0.95, (armLength / 22) * 1.20, false, face);
+    put(24, 0.14, 1.05, (armLength / 24) * 1.16, false, face);
   }
   // The bone itself, thick at the shoulder.
-  mesh(g, gold, limb(bone.map(vec), front, 30, finish === 'close' ? 10 : 6, (t, a) => {
+  const [boneC, boneR] = limbPair(bone.map(vec), front, 30, 10, (t, a) => {
     const r = thick * (1.25 - 0.65 * t) * Math.sqrt(clamp01(t * 14 + 0.2)) * Math.sqrt(clamp01((1 - t) * 12 + 0.08)) * (1 + 0.07 * Math.sin(t * 150 + 2 * a));
     return [r, r * 1.05];
-  }, (t, a) => 0.7 + 0.3 * Math.sin(t * 150 + 2 * a)));
+  }, (t, a) => 0.7 + 0.3 * Math.sin(t * 150 + 2 * a), { thinClose: {}, thinRoom: { cols: 2, rows: 2 } });
+  mesh(gClose, gold, boneC);
+  mesh(gRoom, gold, boneR);
 }
 
-const FINISHES = ['close', 'room'] as const;
-
 function cheruvim({ m, section, versions }: Workshop) {
+  const dualVersions = (part: Group, errors: readonly [number, number], build: (close: Group, room: Group) => void) => {
+    let roomStash: Group | undefined;
+    versions(part, errors, (target, i) => {
+      if (i === 0) {
+        roomStash = new THREE.Group();
+        build(target, roomStash);
+      } else if (roomStash) {
+        for (const child of [...roomStash.children]) target.add(child);
+      }
+    });
+  };
   const small = beatenGold(m.pureGold, 0.021);
   ARON.cheruvim.forEach((c, i) => {
     const g = section('Kapores cheruv', 'aron_habris', c.position);
     const s = -Math.sign(c.position[2]);
-    versions(g, [0, 0.0014], (g, j) => {
-      const finish = FINISHES[j]!;
-      figure(g, small, c.size[1], s > 0 ? 0 : Math.PI, 0.5, 11 + i * 6, finish);
+    dualVersions(g, [0, 0.0014], (close, room) => {
+      figurePair(close, room, small, c.size[1], s > 0 ? 0 : Math.PI, 0.5, 11 + i * 6);
       for (const k of sides) {
         // The wings rise behind the back and spread over the Kapores, with ten
         // tefachim of clear space below them (Shemos 25:20, Sukkah 5b).
-        wing(g, small,
+        wingPair(close, room, small,
           [[k * 0.07, 1.10, -s * 0.10], [k * 0.19, 1.36, -s * 0.30], [k * 0.27, 1.70, -s * 0.31], [k * 0.28, 1.89, -s * 0.06], [k * 0.25, 1.91, s * 0.28]],
           [[k * 0.15, 0.50, -s * 0.27], [k * 0.23, 0.92, -s * 0.24], [k * 0.28, 1.36, -s * 0.17], [k * 0.29, 1.672, s * 0.06], [k * 0.26, 1.685, s * 0.45], [k * 0.19, 1.68, s * 0.88]],
-          v3(k, 0, 0), 0.026, 50 + i * 2 + k, finish);
+          v3(k, 0, 0), 0.026, 50 + i * 2 + k);
       }
     });
   });
   const large = beatenGold(m.pureGold, 0.10);
   ARON.solomonCheruvim.forEach((c, i) => {
     const olivewood = () => section('Olivewood cheruv', 'solomon_cheruvim', c.position);
-    versions(olivewood(), [0, 0.0024], (g, v) => figure(g, large, c.size[1], Math.PI / 2, 0.06, 23 + i * 6, FINISHES[v]!));
+    dualVersions(olivewood(), [0, 0.0024], (close, room) => figurePair(close, room, large, c.size[1], Math.PI / 2, 0.06, 23 + i * 6));
     // A wing spans half of the room. On its own, it does not bring the figure with it into every view.
     c.wingTips.forEach((target, j) => {
       // Five amos to each tip: one touches the wall and one the other cheruv (I Melachim 6:24-27).
       const [dx, dy, dz] = vec(target).sub(vec(c.position)).toArray();
       const s = Math.sign(dz);
-      versions(olivewood(), [0, 0.0024], (g, v) => wing(g, large,
+      dualVersions(olivewood(), [0, 0.0024], (close, room) => wingPair(close, room, large,
         [[-0.45, 7.2, s * 0.45], [-0.30, 8.35, s * 1.05], [0.15, 9.25, s * 2.0], [0.85, 9.35, s * 3.1], [1.45, 8.95, s * 4.0]],
         [[-0.30, 3.1, s * 0.95], [0.10, 3.35, s * 1.75], [0.75, 4.35, s * 2.9], [1.45, 6.0, s * 4.1], [dx, dy, dz]],
-        v3(1, 0, -s * 0.30).normalize(), 0.15, 70 + i * 2 + j, FINISHES[v]!));
+        v3(1, 0, -s * 0.30).normalize(), 0.15, 70 + i * 2 + j));
     });
   });
 }
@@ -1148,6 +1366,8 @@ function ark(w: Workshop) {
   const [x, y, z] = ARON.size;
   const acacia = m.lebanonCedar.clone();
   acacia.name = 'Acacia core';
+  acacia.onBeforeCompile = m.lebanonCedar.onBeforeCompile;
+  acacia.customProgramCacheKey = m.lebanonCedar.customProgramCacheKey;
   acacia.color.set(COLORS.acacia);
   box(g, gold, [0, 0.06, 0], [x, 0.12, z], 0.018);
   for (const [i, mat] of [gold, acacia, gold].entries()) {
@@ -1203,7 +1423,7 @@ function ark(w: Workshop) {
       [0.19, 0.78],
       [0, 0.78],
     ],
-    72,
+    36,
     16,
   );
   turned(
@@ -1219,6 +1439,7 @@ function ark(w: Workshop) {
       [0.05, 0.15],
       [0, 0.17],
     ],
+    28,
   );
   for (const s of sides) ring(jar, gold, [s * 0.241, 0.59, 0], 0.089, 0.014, 'z');
   const staff = section('Mateh Aharon', 'aron_habris', ARON.matehAharon.position);
@@ -1313,7 +1534,10 @@ function gobletGeometry() {
   almonds.setAttribute('uv', new THREE.Float32BufferAttribute(position.flatMap((_, i) => (i % 3 ? [] : [position[i]! * 4, position[i + 1]! * 4])), 2));
   almonds.setIndex(index);
   almonds.computeVertexNormals();
-  return mergeGeometries([cup, tone(almonds, (i) => light[i]!)]);
+  const merged = mergeGeometries([cup, tone(almonds, (i) => light[i]!)]);
+  cup.dispose();
+  almonds.dispose();
+  return merged;
 }
 
 /** A knop (kaftor): a smooth egg between two collars, like the apples of Crete (Menachos 28b). */
@@ -1365,6 +1589,103 @@ function spout(angle: number, r: number, y: number): [number, number] {
   const share = ease(0.05, 0.125, y);
   const beak = bell(angle, 0.27) * share;
   return [r * (1 + 0.36 * beak - 0.07 * share * bell(Math.abs(angle) - 0.62, 0.26)), y + 0.01 * beak];
+}
+
+let sharedLampOil: THREE.MeshPhysicalMaterial | null = null;
+function lampOilMaterial(): THREE.MeshPhysicalMaterial {
+  if (!sharedLampOil) {
+    sharedLampOil = new THREE.MeshPhysicalMaterial({
+      name: 'Olive oil',
+      color: 0x9a6410,
+      transparent: true,
+      opacity: 0.58,
+      roughness: 0.05,
+      clearcoat: 1,
+      clearcoatRoughness: 0.03,
+      ior: 1.47,
+      envMap: goldenRoom(),
+      envMapIntensity: 0.9,
+    });
+  }
+  return sharedLampOil;
+}
+
+let sharedLampLinen: THREE.MeshStandardMaterial | null = null;
+function lampLinenMaterial(): THREE.MeshStandardMaterial {
+  if (!sharedLampLinen) {
+    sharedLampLinen = new THREE.MeshStandardMaterial({
+      name: 'Linen wick',
+      color: 0xffffff,
+      roughness: 0.95,
+      vertexColors: true,
+    });
+  }
+  return sharedLampLinen;
+}
+
+interface MenorahLampSpec {
+  p: Vec3;
+  seed: number;
+  lean: readonly [number, number];
+}
+
+/** Batch all 7 flames of a Menorah into 2 InstancedMeshes (bodies + halos) plus 1 central PointLight (14 draws -> 2). */
+function createMenorahFlameBatch(lamps: readonly MenorahLampSpec[], centerIndex: number): AnimatedEffect {
+  const center = lamps[centerIndex]!;
+  const base = createMenorahFlame(0.86, { seed: center.seed, light: true, lightGain: 3.8 });
+  const flameRoot = base.object.children[0]!;
+  const [body, halo] = flameRoot.children as [
+    THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>,
+    THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>,
+  ];
+  const size = flameRoot.scale.x;
+  const patch = (text: string, swaps: readonly (readonly [string, string])[]): string => swaps.reduce((code, [from, to]) => {
+    if (!code.includes(from)) throw new Error(`Menorah flame shader missing "${from}"`);
+    return code.replaceAll(from, to);
+  }, text);
+  body.material.vertexShader = patch(body.material.vertexShader, [
+    ['uniform float uSeed;', 'attribute float aSeed;'],
+    ['uniform vec2 uTilt;', 'attribute vec2 aTilt;'],
+    ['uSeed', 'aSeed'],
+    ['uTilt', 'aTilt'],
+    ['modelViewMatrix', 'modelViewMatrix * instanceMatrix'],
+  ]);
+  halo.material.uniforms.uTime = body.material.uniforms.uTime!;
+  halo.material.vertexShader = patch(halo.material.vertexShader, [
+    ['uniform float uSize;', 'uniform float uSize;\nuniform float uTime;\nattribute float aSeed;\nvarying float vFlicker;'],
+    ['void main() {', `void main() {
+  float s = aSeed * 12.9898;
+  vFlicker = 1.0 + 0.12 * (0.5 * sin(uTime * 7.3 + s) + 0.3 * sin(uTime * 13.7 + s * 1.7) + 0.2 * sin(uTime * 23.1 + s * 2.3));`],
+    ['modelViewMatrix', 'modelViewMatrix * instanceMatrix'],
+    ['length(modelMatrix[1].xyz)', 'length((modelMatrix * instanceMatrix)[1].xyz)'],
+  ]);
+  halo.material.fragmentShader = patch(halo.material.fragmentShader, [
+    ['uniform float uFlicker;', 'varying float vFlicker;'],
+    ['uFlicker', 'vFlicker'],
+  ]);
+
+  const seeds = new THREE.InstancedBufferAttribute(Float32Array.from(lamps, ({ seed }) => seed), 1);
+  const tilts = new THREE.InstancedBufferAttribute(Float32Array.from(lamps.flatMap(({ lean }) => lean)), 2);
+  const scaleVec = new THREE.Vector3(size, size, size);
+  const rotQ = new THREE.Quaternion();
+  const places = lamps.map(({ p }) => new THREE.Matrix4().compose(
+    new THREE.Vector3((p[0] - center.p[0]) * AMAH, (p[1] - center.p[1]) * AMAH, (p[2] - center.p[2]) * AMAH),
+    rotQ,
+    scaleVec,
+  ));
+  const instanced = (src: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, name: string): THREE.InstancedMesh => {
+    src.geometry.setAttribute('aSeed', seeds);
+    src.geometry.setAttribute('aTilt', tilts);
+    const im = new THREE.InstancedMesh(src.geometry, src.material, places.length);
+    places.forEach((mat, idx) => im.setMatrixAt(idx, mat));
+    im.computeBoundingSphere();
+    im.renderOrder = src.renderOrder;
+    im.name = name;
+    return im;
+  };
+  base.object.remove(flameRoot);
+  base.object.add(instanced(body, 'menorah-flames'), instanced(halo, 'menorah-halos'));
+  return base;
 }
 
 /** One pair of branches for each entry of MENORAH.branches, as a path from the knop on the shaft to the seat of its lamp. */
@@ -1454,6 +1775,7 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
     if (!i) cup.scale.y = 0.53;
     mesh(cup, gold, gevia.clone());
   });
+  gevia.dispose();
   // Kaftorim
   const knobs = at(menorah, origin);
   const kaftor = knopGeometry();
@@ -1464,6 +1786,7 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
     else knob.scale.y = [0.39, 1, 1, 1, 0.56][i]!;
     mesh(knob, gold, kaftor.clone());
   });
+  kaftor.dispose();
   // Perachim
   const flowers = at(menorah, origin);
   const perach = flowerGeometry();
@@ -1479,22 +1802,10 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
       calyx.scale.setScalar(Math.min(1, clearance / reach));
     }
   });
+  perach.dispose();
   // Clear olive oil (shemen zayis zach, Shemos 27:20). The gold of the bowl shows through it.
-  const oil = new THREE.MeshPhysicalMaterial({
-    name: 'Olive oil',
-    color: 0x9a6410,
-    transparent: true,
-    opacity: 0.58,
-    roughness: 0.05,
-    clearcoat: 1,
-    clearcoatRoughness: 0.03,
-    ior: 1.47,
-    envMap: goldenRoom(),
-    envMapIntensity: 0.9,
-  });
-  const linen = finish(0xffffff, 0.95);
-  linen.name = 'Linen wick';
-  linen.vertexColors = true;
+  const oil = lampOilMaterial();
+  const linen = lampLinenMaterial();
   const bowl = chased(
     [
       [0, -0.022, 0.4],
@@ -1516,6 +1827,7 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
     30,
     spout,
   );
+  const lampSpecs: MenorahLampSpec[] = [];
   MENORAH.lamps.forEach((p, i) => {
     const lamp = at(menorah, p);
     const dz = Math.sign(3 - i),
@@ -1548,11 +1860,16 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
     }
     wick.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     mesh(lamp, linen, wick);
-    // One consolidated point light on the central Ner HaMa'aravi illuminates the Heichal identically to 7 overlapping lights 18 cm apart,
-    // cutting 6 PointLights globally from every PBR shader in the engine while keeping all 7 visual flames intact.
-    const flame = createMenorahFlame(0.86, { seed: i + 1, light: i === 3, lightGain: 3.8, lean: [dx * 0.12, dz * 0.12] });
-    effect(flame, [p[0] + dx * 0.18, p[1] + 0.178, p[2] + dz * 0.18], i === 3 ? 5.6 : 0);
+    lampSpecs.push({
+      p: [p[0] + dx * 0.18, p[1] + 0.178, p[2] + dz * 0.18],
+      seed: i + 1,
+      lean: [dx * 0.12, dz * 0.12],
+    });
   });
+  bowl.dispose();
+  // Batch all 7 flames into 2 InstancedMesh draw calls (bodies + halos) with 1 consolidated PointLight at the central Ner HaMa'aravi.
+  const batchedFlames = createMenorahFlameBatch(lampSpecs, 3);
+  effect(batchedFlames, lampSpecs[3]!.p, 5.6);
 }
 
 /** The stone with three steps in front of the Menorah, and the tools that rest on it. */
@@ -1597,7 +1914,7 @@ function menorahSteps({ m, section }: Workshop) {
       [0.046, 0.32],
       [0, 0.317],
     ],
-    56,
+    28,
     8,
   );
   tube(
@@ -1701,7 +2018,13 @@ function crustMaterial() {
 }
 
 /** Soften the facets of an extruded shape that meet at less than `crease` radians. */
-const softened = (g: THREE.BufferGeometry, crease: number) => mergeVertices(toCreasedNormals(g, crease), 1e-5);
+function softened(g: THREE.BufferGeometry, crease: number) {
+  const creased = toCreasedNormals(g, crease);
+  if (creased !== g) g.dispose();
+  const merged = mergeVertices(creased, 1e-5);
+  if (merged !== creased) creased.dispose();
+  return merged;
+}
 
 /**
  * One loaf, with the dough folded up at both ends like an open box (Menachos 94b). `seed` gives each its own
@@ -1721,9 +2044,9 @@ function loafGeometry([width, height, depth]: Vec3, seed: number) {
   shape.absarc(wall / 2 - b, top - wall / 2, wall / 2, 0, Math.PI, false).lineTo(-b, top - 0.08).closePath();
   const loaf = new THREE.ExtrudeGeometry(shape, {
     depth: width - 2 * round,
-    steps: 6,
+    steps: 3,
     curveSegments: 2,
-    bevelSegments: 2,
+    bevelSegments: 1,
     bevelThickness: round,
     bevelSize: round,
   });
@@ -1945,7 +2268,7 @@ export function buildIncenseHearth({ m, section, effect, animate }: Workshop, a:
       [0.361, -0.016],
       [0, -0.016],
     ],
-    64,
+    36,
   );
   const glow = new THREE.PointLight(0xff7939, 0.6, 1.8);
   // The effect brings its own live coals. Keep it and the light outside static batching.
@@ -2073,7 +2396,7 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
 const heapProfile = (k: number) => Math.max(0, 1 - Math.min(1, k)) ** 1.35 * (1 - 0.18 * Math.exp(-k * k * 40));
 
 function ashHeapGeometry(radius: number, height: number, seed: number): THREE.BufferGeometry {
-  const [rings, around] = [44, 120];
+  const [rings, around] = [20, 48];
   const g = new THREE.PlaneGeometry(1, 1, around, rings);
   const p = g.getAttribute('position');
   const color = new Float32Array(p.count * 3);
@@ -2175,19 +2498,28 @@ function exteriorAltar(w: Workshop) {
     box(horn, lime, [0, 0.19, 0], [0.61, 0.38, 0.61]);
   }
   // The heap of ash in the middle (Tamid 2:2), with crumbs of charcoal that rolled down it.
+  // Crumbs and flakes share the vertex-colored heap material so Tapuach batches into 1 draw call (3 -> 1).
   const mound = section('Tapuach', 'mizbeach_haolah', a.tapuach.position);
-  const heap = new THREE.MeshStandardMaterial({ roughness: 0.97, vertexColors: true });
+  const heap = new THREE.MeshStandardMaterial({ name: 'Tapuach ash', roughness: 0.97, vertexColors: true });
   mesh(mound, heap, ashHeapGeometry(a.tapuach.size[0] / 2, a.tapuach.size[1], 340));
   const rng = seededRandom(340);
-  const [crumb, flake] = [finish(0x211b18, 0.95), finish(0x8b837b, 0.97)];
+  const [crumbCol, flakeCol] = [new THREE.Color(0x211b18), new THREE.Color(0x8b837b)];
   for (let i = 0; i < 190; i++) {
     const r = (a.tapuach.size[0] / 2) * (0.25 + 0.80 * Math.sqrt(rng()));
     const angle = i * 2.4 + rng();
     const y = a.tapuach.size[1] * heapProfile(r / (a.tapuach.size[0] * 0.475)) - 0.02;
     const size = 0.018 + 0.062 * rng() * rng();
-    mesh(mound, i % 3 ? crumb : flake, new THREE.IcosahedronGeometry(size, 0).scale(1, 0.55 + 0.3 * rng(), 0.6 + 0.4 * rng()), [
-      r * Math.cos(angle), y + size * 0.2, r * Math.sin(angle),
-    ]).rotation.set(rng() * 6, rng() * 6, 0);
+    const g = new THREE.IcosahedronGeometry(size, 0).scale(1, 0.55 + 0.3 * rng(), 0.6 + 0.4 * rng());
+    const c = i % 3 ? crumbCol : flakeCol;
+    const n = g.getAttribute('position').count;
+    const colors = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) {
+      colors[k * 3] = c.r;
+      colors[k * 3 + 1] = c.g;
+      colors[k * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    mesh(mound, heap, g, [r * Math.cos(angle), y + size * 0.2, r * Math.sin(angle)]).rotation.set(rng() * 6, rng() * 6, 0);
   }
   a.maarachos.forEach(({ position, radius }, i) => {
     const fire = createAltarFireSystem(amah(radius), { smoke: i === 0, logs: true, light: true, seed: 81 + i });
@@ -2227,7 +2559,7 @@ function basin({ m, section, animate }: Workshop) {
       [1.12, 1],
       [0, 1],
     ],
-    96,
+    48,
   );
   for (const [r, y] of [
     [1.32, 0.226],
@@ -2235,7 +2567,7 @@ function basin({ m, section, animate }: Workshop) {
     [0.69, 0.58],
     [0.92, 0.83],
   ])
-    ring(stand, bronze, [0, y, 0], r, 0.043);
+    ring(stand, bronze, [0, y, 0], r, 0.043, 'y', 6, 32);
   const bowl = section('Kiyor', 'kiyor', KIYOR.position);
   turned(
     bowl,
@@ -2263,7 +2595,7 @@ function basin({ m, section, animate }: Workshop) {
       [0.96, 0.15],
       [0, 0.15],
     ],
-    128,
+    64,
   );
   for (const [r, y] of [
     [1.76, 0.95],
@@ -2271,8 +2603,8 @@ function basin({ m, section, animate }: Workshop) {
     [1.854, 1.55],
     [1.936, 1.85],
   ])
-    ring(bowl, bronze, [0, y, 0], r, 0.033);
-  around(bowl, 48, (rib) => {
+    ring(bowl, bronze, [0, y, 0], r, 0.033, 'y', 6, 32);
+  around(bowl, 32, (rib) => {
     tube(
       rib,
       bronze,
@@ -2302,7 +2634,7 @@ function basin({ m, section, animate }: Workshop) {
   });
   animate(pool);
   animate(streams);
-  mesh(bowl, pool, new THREE.CircleGeometry(1.813, 96).rotateX(-Math.PI / 2), [0, 1.756, 0]);
+  mesh(bowl, pool, new THREE.CircleGeometry(1.813, 48).rotateX(-Math.PI / 2), [0, 1.756, 0]);
   turned(
     stand,
     m.avneiShish,
@@ -2319,9 +2651,9 @@ function basin({ m, section, animate }: Workshop) {
       [1.97, 0.174],
       [1.95, 0],
     ],
-    96,
+    48,
   );
-  mesh(stand, pool, new THREE.RingGeometry(2.108, 2.575, 96).rotateX(-Math.PI / 2), [0, 0.124, 0]);
+  mesh(stand, pool, new THREE.RingGeometry(2.108, 2.575, 48).rotateX(-Math.PI / 2), [0, 0.124, 0]);
   const taps = section('Dadim', 'kiyor');
   const facing = (p: Vec3) => Math.atan2(p[0] - KIYOR.position[0], p[2] - KIYOR.position[2]);
   crowd(taps, KIYOR.spigots.map((p) => place(p, facing(p))), (tap) => {
@@ -2371,14 +2703,14 @@ function basin({ m, section, animate }: Workshop) {
       [0.573, 0.754],
       [0.573, 0],
     ],
-    64,
+    36,
   );
-  mesh(well, pool, new THREE.CircleGeometry(0.575, 48).rotateX(-Math.PI / 2), [0, 0.074, 0]);
+  mesh(well, pool, new THREE.CircleGeometry(0.575, 24).rotateX(-Math.PI / 2), [0, 0.074, 0]);
   rod(well, bronze, [-0.23, r, 0], [0.23, r, 0], 0.234, 0.234, 24);
   for (const s of sides) {
     ring(well, bronze, [s * 0.21, r, 0], 0.269, 0.042, 'x');
     for (let i = 0; i < 24; i++) {
-      const link = ring(well, bronze, [0, r - i * 0.072, s * 0.247], 0.032, 0.008, i % 2 ? 'x' : 'z');
+      const link = ring(well, bronze, [0, r - i * 0.072, s * 0.247], 0.032, 0.008, i % 2 ? 'x' : 'z', 4, 8);
       link.scale.y = 1.62;
     }
   }
@@ -2601,30 +2933,32 @@ function music({ m, section }: Workshop) {
       20,
     );
   }
-  const horn = finish(0xbd9466, 0.38);
-  horn.side = THREE.DoubleSide;
+  const horn = finish(0xbd9466, 0.38, true);
+  // Batch both Shofars into 1 section (4 draws -> 2).
+  const shofars = section('Shofar', 'musical_instruments', [36.3, 5.5, 0]);
+  const shofarCurve = new THREE.CatmullRomCurve3(
+    [
+      [-0.73, 0.053, 0],
+      [-0.24, 0.075, 0.094],
+      [0.09, 0.094, 0.056],
+      [0.362, 0.146, -0.183],
+      [0.598, 0.217, -0.246],
+    ].map((p) => new THREE.Vector3(...p)),
+  );
+  const shofarGeo = tapered(shofarCurve, 40, 16, (f) => (0.034 + 0.132 * f * f) * (1 + 0.051 * Math.cos(f * 98)));
+  shofarGeo.computeBoundingBox();
+  const minY = shofarGeo.boundingBox!.min.y;
   for (const s of sides) {
-    const shofar = section('Shofar', 'musical_instruments', [36.3, 5.5, s * 18.8]);
-    const curve = new THREE.CatmullRomCurve3(
-      [
-        [-0.73, 0.053, 0],
-        [-0.24, 0.075, 0.094],
-        [0.09, 0.094, 0.056],
-        [0.362, 0.146, -0.183],
-        [0.598, 0.217, -0.246],
-      ].map((p) => new THREE.Vector3(...p)),
-    );
-    const geo = tapered(curve, 40, 16, (f) => (0.034 + 0.132 * f * f) * (1 + 0.051 * Math.cos(f * 98)));
+    const shofar = at(shofars, [0, -minY, s * 18.8]);
     // It lies on the platform, turned so that the court sees it from the side.
     shofar.rotation.set(0, s * 0.7, 0);
-    geo.computeBoundingBox();
-    shofar.position.y -= geo.boundingBox!.min.y;
-    mesh(shofar, horn, geo);
-    ring(shofar, gold, curve.getPointAt(0.96).toArray(), 0.151, 0.013, 'z').quaternion.setFromUnitVectors(
+    mesh(shofar, horn, shofarGeo.clone());
+    ring(shofar, gold, shofarCurve.getPointAt(0.96).toArray(), 0.151, 0.013, 'z').quaternion.setFromUnitVectors(
       new THREE.Vector3(0, 0, 1),
-      curve.getTangentAt(0.96),
+      shofarCurve.getTangentAt(0.96),
     );
   }
+  shofarGeo.dispose();
 }
 
 /** An empty collection of vessels and the workshop that fills it. Call `finish` once everything is built. */

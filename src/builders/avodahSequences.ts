@@ -25,7 +25,7 @@ import type { DailyAvodahSlotId } from '../data/liveSchedule';
 import { DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
 import type { KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import { tagSource } from '../engine/sourceTags';
-import { markShadowOnly, onlyFullDetail, simplifyGeometry } from '../engine/visibility';
+import { detailLevels, markShadowOnly, onlyFullDetail, simplifyGeometry } from '../engine/visibility';
 import { GLSL_BILLBOARD, GLSL_NOISE, seededRandom } from '../materials/shaders';
 import type { AtmosphereState } from '../materials/shaders';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
@@ -88,7 +88,7 @@ const SPOTS: Readonly<Record<Exclude<KohenGadolPoseSpot, 'default_heichal'>, { a
 // ---------------------------------------------------------------------------
 
 /** The owners and beasts keep their full detail in the picture. Their shadows omit the fine folds and fleece. */
-function simplifyShadow(mesh: THREE.Mesh): void {
+function simplifyShadow(mesh: THREE.Mesh, host: THREE.Object3D = mesh): void {
   const { geometry } = mesh;
   if ((geometry.index ?? geometry.getAttribute('position')).count < 3000 * 3) return;
   const coarse = simplifyGeometry(geometry, 0.04);
@@ -99,7 +99,39 @@ function simplifyShadow(mesh: THREE.Mesh): void {
   shadow.castShadow = true;
   markShadowOnly(shadow);
   mesh.castShadow = false;
-  mesh.add(shadow);
+  host.add(shadow);
+}
+
+/** Add a mesh to `parent` with simplified shadow proxy and 2–3 LOD tiers via `detailLevels`. */
+function addWithLOD(parent: THREE.Group, mesh: THREE.Mesh, cells: readonly [number, number], simplifyCast = true): void {
+  if (simplifyCast && mesh.castShadow) simplifyShadow(mesh, parent);
+  const geo = mesh.geometry;
+  const baseTris = (geo.index ? geo.index.count : geo.getAttribute('position').count) / 3;
+  if (baseTris < 1200) {
+    parent.add(mesh);
+    return;
+  }
+  const versions: THREE.Mesh[] = [mesh];
+  const errors: number[] = [0];
+  let prevTris = baseTris;
+  for (const cell of cells) {
+    const simplified = simplifyGeometry(geo, cell);
+    const tris = (simplified.index ? simplified.index.count : simplified.getAttribute('position').count) / 3;
+    if (tris > 0 && tris < prevTris * 0.72) {
+      const tier = new THREE.Mesh(simplified, mesh.material);
+      tier.name = mesh.name;
+      tier.castShadow = mesh.castShadow;
+      tier.receiveShadow = mesh.receiveShadow;
+      tier.visible = false;
+      versions.push(tier);
+      errors.push(cell);
+      prevTris = tris;
+    } else {
+      simplified.dispose();
+    }
+  }
+  if (versions.length > 1) parent.add(detailLevels(versions, errors));
+  else parent.add(mesh);
 }
 
 /** A ring of the trunk: height and length of its centre, half width, and reach above and below. */
@@ -386,10 +418,10 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
     const parts = [ofBody?.build(), ofHead.empty ? undefined : ofHead.build().applyMatrix4(head.matrix)].filter((g) => g !== undefined);
     if (!parts.length) return;
     const mesh = new THREE.Mesh(mergeGeometries(parts), material);
+    for (const g of parts) g.dispose();
     mesh.name = `${name}: ${part}`;
     mesh.castShadow = mesh.receiveShadow = true;
-    simplifyShadow(mesh);
-    group.add(mesh);
+    addWithLOD(group, mesh, [0.022, 0.06], true);
   };
   add('hide', skin, face, materials.coat);
   add('horns, hooves and eyes', horn, horns, materials.horn);
@@ -1449,13 +1481,19 @@ class Prop {
     const group = tagSource(new THREE.Group(), source);
     group.name = name;
     for (const [material, list] of this.parts) {
-      const geometry = mergeGeometries(list.map((part) => (part.source instanceof Sculpt ? part.source.build() : part.source).applyMatrix4(part.frame)));
+      const builtParts = list.map((part) => (part.source instanceof Sculpt ? part.source.build() : part.source).applyMatrix4(part.frame));
+      const geometry = mergeGeometries(builtParts);
+      for (const g of builtParts) g.dispose();
       if (material === this.stock.cast && this.flames.length) this.warm(geometry);
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `${name}: ${material.name}`;
       mesh.castShadow = mesh.receiveShadow = true;
-      if (material === this.stock.cast) simplifyShadow(mesh);
-      group.add(mesh);
+      if (material === this.stock.cast) {
+        addWithLOD(group, mesh, [0.022, 0.065], true);
+      } else {
+        simplifyShadow(mesh, group);
+        group.add(mesh);
+      }
     }
     if (this.flames.length) group.add(flameMesh(this.flames, this.stock.flame));
     return group;
@@ -2194,6 +2232,7 @@ function congregationMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
         float phase = dot(instanceMatrix[3].xz, vec2(2.17, 3.51));
         transformed.z += uv.y * sin(0.93 * uTime + phase);`);
   };
+  cloth.customProgramCacheKey = () => 'avodah-congregation';
   return cloth;
 }
 
@@ -2424,14 +2463,19 @@ const LOTS_OF_WOOD: readonly EarlierEra[] = ['mishkan', 'shiloh', 'bayis_rishon'
 /** Is in the shadow map and nowhere else. The Third model does this through `engine/visibility.ts`. */
 const CASTER = new THREE.MeshBasicMaterial({ name: 'sequence-figure-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 
-/** One of the six eras, with everything that a stage can show there. */
+/** One of the six eras, with everything that a stage can show there. Yom Kippur beasts & props build lazily on first demand. */
 interface Scene {
   figureFor: (state: SequenceSceneState) => BuiltKohanim | null;
-  bull: THREE.Object3D;
-  goats: THREE.Object3D;
-  kalpi: THREE.Object3D;
-  cloud: ReturnType<typeof buildHolyCloud>;
+  bull: THREE.Object3D | null;
+  goats: THREE.Object3D | null;
+  kalpi: THREE.Object3D | null;
+  cloud: ReturnType<typeof buildHolyCloud> | null;
   thread: ReturnType<typeof buildCrimsonThread> | null;
+  ensureBull: () => THREE.Object3D;
+  ensureGoats: () => THREE.Object3D;
+  ensureKalpi: () => THREE.Object3D;
+  ensureCloud: () => ReturnType<typeof buildHolyCloud>;
+  ensureThread: () => ReturnType<typeof buildCrimsonThread> | null;
   /** Vessels and offerings of a stage. Built when the stage is first shown. */
   ritesFor: (state: SequenceSceneState) => THREE.Object3D | null;
   /** The Kohanim who do the service of a stage of the day. Built when the stage is first shown. */
@@ -2462,10 +2506,13 @@ interface InTheCrowd { readonly isLOD?: boolean; readonly own?: boolean; readonl
  * again when it is next drawn. The materials belong to the library, so they stay.
  */
 function freeShapes(root: THREE.Object3D): void {
-  root.traverse((o) => {
-    (o as THREE.Mesh).geometry?.dispose();
+  const walk = (o: THREE.Object3D, sharedGeo: boolean): void => {
+    const isShared = sharedGeo || Boolean(o.userData.__sharedKohanim);
+    if (!isShared) (o as THREE.Mesh).geometry?.dispose();
     (o as THREE.SkinnedMesh).skeleton?.dispose();
-  });
+    for (const child of o.children) walk(child, isShared);
+  };
+  walk(root, false);
 }
 
 const stageOf = ({ sequenceId, stageIndex }: SequenceSceneState, era: TempleEraId): string =>
@@ -2521,6 +2568,7 @@ export function buildAvodahSequences(
       const station = own ? { at: own.pos, facing: own.yaw, pose: own.pose } : spot === 'default_heichal' ? null : SPOTS[spot];
       figure = createKohenGadolFigure(materials, skinMaps, garments, station?.pose ?? 'incense_offering');
       figure.group.name = `kohen_gadol_${key}`;
+      figure.group.userData.__sharedKohanim = true;
       figure.group.visible = false;
       // Before the golden altar he takes the place of the main figure, which a shittah can move.
       figure.group.position.set(...(station ? meters(station.at) : main.position.toArray()));
@@ -2538,25 +2586,64 @@ export function buildAvodahSequences(
     horn: new THREE.MeshPhysicalMaterial({ name: 'horn', vertexColors: true, roughness: 0.36, clearcoat: 0.45, clearcoatRoughness: 0.25 }),
     wool,
   };
-  const bull = sculptBeast('par_kohen_gadol', YOUNG_BULL, beastMaterials, 11);
-  bull.position.set(...meters(BULL));
-  // Both stand by the Kohen Gadol with their faces to the west: one at his right and one at his left.
-  const goats = new THREE.Group();
-  goats.name = 'seirei_yom_hakippurim';
-  for (const side of signs) {
-    const goat = sculptBeast(side < 0 ? 'seir_lashem' : 'seir_laazazel', HE_GOAT, beastMaterials, 23, side > 0);
-    goat.position.set(...meters([KALPI[0] + 0.6, 4, KALPI[2] + side * 2.9]));
-    goat.rotation.y = WEST;
-    goats.add(goat);
-  }
   const stock = riteMaterials(materials);
-  const kalpi = buildKalpi(materials, wool, stock.linen);
-  const thread = buildCrimsonThread(materials, { jamb: ULAM.opening.z[1] + 0.75, front: ULAM.opening.x[1] + 0.82, hook: 21.6 });
-  /** The goat by itself, and a lamb: shared by all the eras. */
+  let atmosphere: AtmosphereState | null = null;
+  // Lazy Yom Kippur beasts & props — never built if the user only opens Daily Tamid.
+  let bullMaster: THREE.Group | null = null;
+  let goatsMaster: THREE.Group | null = null;
+  let kalpiMaster: THREE.Group | null = null;
+  let threadMaster: ReturnType<typeof buildCrimsonThread> | null = null;
+  let cloudMaster: ReturnType<typeof buildHolyCloud> | null = null;
   let lamb: THREE.Group | null = null;
+
+  const getBull = (): THREE.Group => {
+    if (!bullMaster) {
+      bullMaster = sculptBeast('par_kohen_gadol', YOUNG_BULL, beastMaterials, 11);
+      bullMaster.position.set(...meters(BULL));
+      bullMaster.visible = false;
+      group.add(bullMaster);
+      bullMaster.updateMatrixWorld(true);
+    }
+    return bullMaster;
+  };
+  const getGoats = (): THREE.Group => {
+    if (!goatsMaster) {
+      goatsMaster = new THREE.Group();
+      goatsMaster.name = 'seirei_yom_hakippurim';
+      for (const side of signs) {
+        const goat = sculptBeast(side < 0 ? 'seir_lashem' : 'seir_laazazel', HE_GOAT, beastMaterials, 23, side > 0);
+        goat.position.set(...meters([KALPI[0] + 0.6, 4, KALPI[2] + side * 2.9]));
+        goat.rotation.y = WEST;
+        goatsMaster.add(goat);
+      }
+      goatsMaster.visible = false;
+      group.add(goatsMaster);
+      goatsMaster.updateMatrixWorld(true);
+    }
+    return goatsMaster;
+  };
+  const getKalpi = (): THREE.Group => {
+    if (!kalpiMaster) {
+      kalpiMaster = buildKalpi(materials, wool, stock.linen);
+      kalpiMaster.visible = false;
+      group.add(kalpiMaster);
+      kalpiMaster.updateMatrixWorld(true);
+    }
+    return kalpiMaster;
+  };
+  const getThread = (): ReturnType<typeof buildCrimsonThread> => {
+    if (!threadMaster) {
+      threadMaster = buildCrimsonThread(materials, { jamb: ULAM.opening.z[1] + 0.75, front: ULAM.opening.x[1] + 0.82, hook: 21.6 });
+      threadMaster.group.visible = false;
+      group.add(threadMaster.group);
+      threadMaster.group.updateMatrixWorld(true);
+    }
+    return threadMaster;
+  };
+  /** The goat by itself, and a lamb: shared by all the eras. */
   const beasts: RiteBeasts = {
-    goat: () => goats.children[1]!,
-    plainGoat: () => goats.children[0]!,
+    goat: () => getGoats().children[1]!,
+    plainGoat: () => getGoats().children[0]!,
     lamb: () => (lamb ??= sculptBeast('kivsei_hatamid', LAMB, beastMaterials, 31)),
   };
   /** Builds the vessels of a stage when they are first asked for, and keeps them in `root` while the era is in view. */
@@ -2619,7 +2706,16 @@ export function buildAvodahSequences(
     const [x, y, z] = meters(getEraRitePlaceAmos('pan', era).pos);
     return [x, y + 0.1, z];
   };
-  const cloud = buildHolyCloud(smokeFrom('bayis_shlishi'), { low: [-134, 9, -10], high: [-114, 29, 10] });
+  const getCloud = (): ReturnType<typeof buildHolyCloud> => {
+    if (!cloudMaster) {
+      cloudMaster = buildHolyCloud(smokeFrom('bayis_shlishi'), { low: [-134, 9, -10], high: [-114, 29, 10] });
+      if (atmosphere) cloudMaster.setAtmosphere(atmosphere);
+      cloudMaster.group.visible = false;
+      group.add(cloudMaster.group);
+      cloudMaster.group.updateMatrixWorld(true);
+    }
+    return cloudMaster;
+  };
   const thirdRites = ritesOf('bayis_shlishi', group);
   // The engine watches `eraGroup` for moving people, and so it keeps their shadows up to date.
   const thirdCasts = castsOf('bayis_shlishi', eraGroup);
@@ -2629,16 +2725,23 @@ export function buildAvodahSequences(
       const { kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
       return garments === 'bigdei_zahav' && spot === 'default_heichal' ? null : figureAt(garments, spot, stageOf(state, 'bayis_shlishi'));
     },
-    bull, goats, kalpi, cloud, thread, ritesFor: thirdRites.ritesFor, castFor: thirdCasts.castFor,
+    get bull() { return bullMaster; },
+    get goats() { return goatsMaster; },
+    get kalpi() { return kalpiMaster; },
+    get cloud() { return cloudMaster; },
+    get thread() { return threadMaster; },
+    ensureBull: getBull,
+    ensureGoats: getGoats,
+    ensureKalpi: getKalpi,
+    ensureCloud: getCloud,
+    ensureThread: getThread,
+    ritesFor: thirdRites.ritesFor,
+    castFor: thirdCasts.castFor,
     congregation: thirdCongregation,
     free: () => { thirdCongregation.free(); thirdCasts.freeCasts(); thirdRites.free(); },
   };
-  const scenery = [bull, goats, kalpi, thread.group, cloud.group];
-  for (const part of scenery) part.visible = false;
-  group.add(...scenery);
 
   // --- The earlier eras --------------------------------------------------------------------------
-  let atmosphere: AtmosphereState | null = null;
 
   /** The same object in another place, in full detail. `at` is where its point `from` comes to, in amos. */
   const copyTo = (part: THREE.Object3D, from: Vec3, at: Vec3, into: THREE.Object3D): THREE.Object3D => {
@@ -2674,6 +2777,7 @@ export function buildAvodahSequences(
         figure = createKohenGadolFigure(materials, skinMaps, garments, pose);
         const { pos, yaw } = own ?? getEraKohenGadolSpotAmos(spot, era);
         figure.group.name = `kohen_gadol_${key}`;
+        figure.group.userData.__sharedKohanim = true;
         figure.group.visible = false;
         figure.group.position.set(...meters(pos));
         figure.group.rotation.y = yaw;
@@ -2690,45 +2794,94 @@ export function buildAvodahSequences(
     };
     const [bx, by, bz] = getEraKohenGadolSpotAmos('azarah_bull', era).pos;
     const lots = getEraRitePlaceAmos('lots', era).pos;
-    const box = copyTo(kalpi, KALPI, lots, root);
-    onlyFullDetail(box);
-    if (LOTS_OF_WOOD.includes(era)) {
-      box.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return;
-        if (o.name.startsWith('Goral ')) o.material = woodenLot(o.name.slice(6));
-        if (o.name === 'Goralos: plates') o.material = materials.lebanonCedar;
-      });
-    }
-    const cloud = buildHolyCloud(smokeFrom(era), site.room);
-    const thread = site.thread && buildCrimsonThread(materials, site.thread);
+    let eraBull: THREE.Object3D | null = null;
+    let eraGoats: THREE.Object3D | null = null;
+    let eraKalpi: THREE.Object3D | null = null;
+    let eraCloud: ReturnType<typeof buildHolyCloud> | null = null;
+    let eraThread: ReturnType<typeof buildCrimsonThread> | null = null;
+    const ensureEraBull = (): THREE.Object3D => {
+      if (!eraBull) {
+        eraBull = copyTo(getBull(), BULL, [bx - 1.13, by, bz - 2.2], root);
+        eraBull.updateMatrixWorld(true);
+      }
+      return eraBull;
+    };
+    const ensureEraGoats = (): THREE.Object3D => {
+      if (!eraGoats) {
+        eraGoats = copyTo(getGoats(), KALPI, lots, root);
+        eraGoats.updateMatrixWorld(true);
+      }
+      return eraGoats;
+    };
+    const ensureEraKalpi = (): THREE.Object3D => {
+      if (!eraKalpi) {
+        const box = copyTo(getKalpi(), KALPI, lots, root);
+        onlyFullDetail(box);
+        if (LOTS_OF_WOOD.includes(era)) {
+          box.traverse((o) => {
+            if (!(o instanceof THREE.Mesh)) return;
+            if (o.name.startsWith('Goral ')) o.material = woodenLot(o.name.slice(6));
+            if (o.name === 'Goralos: plates') o.material = materials.lebanonCedar;
+          });
+        }
+        box.updateMatrixWorld(true);
+        eraKalpi = box;
+      }
+      return eraKalpi;
+    };
+    const ensureEraCloud = (): ReturnType<typeof buildHolyCloud> => {
+      if (!eraCloud) {
+        eraCloud = buildHolyCloud(smokeFrom(era), site.room);
+        if (atmosphere) eraCloud.setAtmosphere(atmosphere);
+        eraCloud.group.visible = false;
+        root.add(eraCloud.group);
+        eraCloud.group.updateMatrixWorld(true);
+      }
+      return eraCloud;
+    };
+    const ensureEraThread = (): ReturnType<typeof buildCrimsonThread> | null => {
+      if (!site.thread) return null;
+      if (!eraThread) {
+        eraThread = buildCrimsonThread(materials, site.thread);
+        eraThread.group.visible = false;
+        root.add(eraThread.group);
+        eraThread.group.updateMatrixWorld(true);
+      }
+      return eraThread;
+    };
     const { castFor, freeCasts } = castsOf(era, root);
     const congregation = congregationOf(era, root, stock.clock);
+    const eraRites = ritesOf(era, root);
     const scene: Scene = {
       figureFor,
       castFor,
       congregation,
-      bull: copyTo(bull, BULL, [bx - 1.13, by, bz - 2.2], root),
-      goats: copyTo(goats, KALPI, lots, root),
-      kalpi: box,
-      cloud,
-      thread,
-      ritesFor: ritesOf(era, root).ritesFor,
+      get bull() { return eraBull; },
+      get goats() { return eraGoats; },
+      get kalpi() { return eraKalpi; },
+      get cloud() { return eraCloud; },
+      get thread() { return eraThread; },
+      ensureBull: ensureEraBull,
+      ensureGoats: ensureEraGoats,
+      ensureKalpi: ensureEraKalpi,
+      ensureCloud: ensureEraCloud,
+      ensureThread: ensureEraThread,
+      ritesFor: eraRites.ritesFor,
       free: () => {
+        for (const fig of cast.values()) fig.dispose?.();
+        cast.clear();
         congregation.free();
         freeCasts();
+        eraRites.free();
         root.visible = false;
         root.removeFromParent();
+        // Do not dispose geometries cloned from the Third Temple master beasts/kalpi (shared across eras).
+        for (const cloned of [eraBull, eraGoats, eraKalpi]) cloned?.removeFromParent();
         freeShapes(root);
         // These two have materials of their own.
-        for (const part of [cloud.group, thread?.group]) part?.traverse((o) => { for (const own of [(o as THREE.Mesh).material ?? []].flat()) own.dispose(); });
+        for (const part of [eraCloud?.group, eraThread?.group]) part?.traverse((o) => { for (const own of [(o as THREE.Mesh).material ?? []].flat()) own.dispose(); });
       },
     };
-    if (atmosphere) scene.cloud.setAtmosphere(atmosphere);
-    for (const part of [scene.cloud.group, scene.thread?.group]) {
-      if (!part) continue;
-      part.visible = false;
-      root.add(part);
-    }
     eraGroup.add(root);
     root.updateMatrixWorld(true);
     return scene;
@@ -2803,10 +2956,10 @@ export function buildAvodahSequences(
     const bull = scene.bull;
     const goats = scene.goats;
     if (thread?.group.visible) thread.update(elapsed);
-    if (cloud.group.visible) cloud.update(elapsed);
+    if (cloud?.group.visible) cloud.update(elapsed);
     // A calm breath, at most a few millimetres.
-    if (bull.visible) bull.scale.x = 1 + 0.008 * Math.sin(elapsed * 1.5);
-    if (goats.visible) for (let i = 0; i < goats.children.length; i++) goats.children[i]!.scale.x = 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2);
+    if (bull?.visible) bull.scale.x = 1 + 0.008 * Math.sin(elapsed * 1.5);
+    if (goats?.visible) for (let i = 0; i < goats.children.length; i++) goats.children[i]!.scale.x = 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2);
   };
 
   const update = (elapsed: number): void => {
@@ -2829,9 +2982,13 @@ export function buildAvodahSequences(
     if (people) people.group.visible = false;
     comeBack();
     if (era !== present) {
-      for (const part of [scene.bull, scene.goats, scene.kalpi, scene.cloud.group, scene.thread?.group]) if (part) part.visible = false;
+      for (const part of [scene.bull, scene.goats, scene.kalpi, scene.cloud?.group, scene.thread?.group]) if (part) part.visible = false;
       leave(present);
       present = era;
+    }
+    if (!active) {
+      for (const part of [scene.bull, scene.goats, scene.kalpi, scene.cloud?.group, scene.thread?.group]) if (part) part.visible = false;
+      leave(present);
     }
     if (active || scenes.has(era)) scene = sceneOf(era);
     shown = active ? scene.figureFor(state) : null;
@@ -2840,7 +2997,7 @@ export function buildAvodahSequences(
     people = active ? scene.castFor(state) : null;
     if (people) people.group.visible = true;
     const stage = stageOf(state, era);
-    scene.congregation.show(assemblyAt(state, stage));
+    if (active) scene.congregation.show(assemblyAt(state, stage));
     clearing = people && (scene !== third || stage === ALONE) ? MAKE_WAY[stage] ?? '' : '';
     following.length = 0;
     shown?.group.traverse((hem) => {
@@ -2860,12 +3017,20 @@ export function buildAvodahSequences(
       glow.position.copy(glowHome);
       if (shown && inThird && indoors.includes(spot)) main.worldToLocal(shown.group.localToWorld(glow.position));
     }
-    const { bull, goats, kalpi, cloud, thread } = scene;
-    bull.visible = active && state.showBullOfferings;
-    kalpi.visible = active && state.kalpiLotteryVisible;
-    goats.visible = bull.visible && kalpi.visible;
-    cloud.group.visible = active && state.holyOfHoliesIncense;
+    const wantBull = active && state.showBullOfferings;
+    const wantKalpi = active && state.kalpiLotteryVisible;
+    const wantGoats = wantBull && wantKalpi;
+    const wantCloud = active && state.holyOfHoliesIncense;
     const thread_ = active ? state.crimsonThread : 'none';
+    if (wantBull) scene.ensureBull().visible = true;
+    else if (scene.bull) scene.bull.visible = false;
+    if (wantKalpi) scene.ensureKalpi().visible = true;
+    else if (scene.kalpi) scene.kalpi.visible = false;
+    if (wantGoats) scene.ensureGoats().visible = true;
+    else if (scene.goats) scene.goats.visible = false;
+    if (wantCloud) scene.ensureCloud().group.visible = true;
+    else if (scene.cloud) scene.cloud.group.visible = false;
+    const thread = thread_ !== 'none' ? scene.ensureThread() : scene.thread;
     if (thread) {
       thread.group.visible = thread_ !== 'none';
       if (thread_ !== before) {
@@ -2881,11 +3046,53 @@ export function buildAvodahSequences(
     setEra: (era) => { if (era !== present) apply(current, era); },
     setAtmosphere(state) {
       atmosphere = state;
-      for (const { cloud } of scenes.values()) cloud.setAtmosphere(state);
+      for (const { cloud } of scenes.values()) cloud?.setAtmosphere(state);
     },
     dispose() {
       apply(DEFAULT_SEQUENCE_STATE);
       leave(present);
+      // Dispose cached Third Temple Kohen Gadol figures (workers & skeletons; shared workshop geometries stay cached in kohanim.ts).
+      for (const fig of figures.values()) {
+        fig.dispose?.();
+        fig.group.removeFromParent();
+        freeShapes(fig.group);
+      }
+      figures.clear();
+      // Dispose lazy master Yom Kippur beasts, kalpi, thread, cloud, lamb and owned materials.
+      for (const part of [bullMaster, goatsMaster, kalpiMaster, lamb]) {
+        if (!part) continue;
+        part.removeFromParent();
+        freeShapes(part);
+      }
+      for (const fx of [cloudMaster?.group, threadMaster?.group]) {
+        if (!fx) continue;
+        fx.removeFromParent();
+        freeShapes(fx);
+        fx.traverse((o) => {
+          for (const own of [(o as THREE.Mesh).material ?? []].flat()) {
+            if (own !== materials.pureGold && own !== materials.silverVessel && own !== materials.corinthianBronze) own.dispose();
+          }
+        });
+      }
+      bullMaster = goatsMaster = kalpiMaster = lamb = null;
+      cloudMaster = null;
+      threadMaster = null;
+      beastMaterials.coat.dispose();
+      beastMaterials.horn.dispose();
+      wool.dispose();
+      stock.linen.dispose();
+      stock.matter.dispose();
+      stock.ember.dispose();
+      stock.liquid.dispose();
+      stock.cast.dispose();
+      stock.flame.dispose();
+      for (const mat of wooden.values()) {
+        const std = mat as THREE.MeshStandardMaterial;
+        std.map?.dispose();
+        std.bumpMap?.dispose();
+        mat.dispose();
+      }
+      wooden.clear();
       rites = null;
       people = null;
     },

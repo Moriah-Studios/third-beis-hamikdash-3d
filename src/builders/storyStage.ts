@@ -10,9 +10,10 @@
  * Every `he` label is 100% pure Hebrew (zero Latin letters).
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, type Vec3 } from '../data/dimensions';
 import type { BilingualText } from '../data/playthroughs';
-import { buildDetailedHuman, HumanAssetBank, type DetailedDress } from './humanFigures';
+import { buildDetailedHuman, getSharedHumanAssetBank, type DetailedDress, type HumanAssetBank } from './humanFigures';
 
 export interface StoryLabelProjection {
   readonly id: string;
@@ -68,16 +69,17 @@ type ActorAction =
 
 interface StoryActorRig {
   root: THREE.Group;
-  torso: THREE.Group;
-  head: THREE.Group;
-  leftArm: THREE.Group;
-  rightArm: THREE.Group;
-  leftForearm: THREE.Group;
-  rightForearm: THREE.Group;
-  leftLeg: THREE.Group;
-  rightLeg: THREE.Group;
+  torso: THREE.Object3D;
+  head: THREE.Object3D;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
+  leftForearm: THREE.Object3D;
+  rightForearm: THREE.Object3D;
+  leftLeg: THREE.Object3D;
+  rightLeg: THREE.Object3D;
   handHold: THREE.Group;
   shoulderHold: THREE.Group;
+  skeleton?: THREE.Skeleton;
   action: ActorAction;
   phase: number;
   /** Optional smooth world-space walk path in amos `(x0, z0) -> (x1, z1)` over `dur` sec. */
@@ -99,32 +101,11 @@ interface LabelAnchor {
 // ---------------------------------------------------------------------------
 
 interface StageMats {
-  skin: THREE.MeshStandardMaterial;
-  skinLight: THREE.MeshStandardMaterial;
-  eyeDark: THREE.MeshBasicMaterial;
-  hairDark: THREE.MeshStandardMaterial;
-  hairGrey: THREE.MeshStandardMaterial;
-  linenWhite: THREE.MeshStandardMaterial;
-  linenWarm: THREE.MeshStandardMaterial;
-  tekheles: THREE.MeshStandardMaterial;
-  royalPurple: THREE.MeshStandardMaterial;
-  royalCrimson: THREE.MeshStandardMaterial;
-  ochre: THREE.MeshStandardMaterial;
-  olive: THREE.MeshStandardMaterial;
-  indigo: THREE.MeshStandardMaterial;
-  suitBlack: THREE.MeshStandardMaterial;
-  shirtWhite: THREE.MeshStandardMaterial;
+  propVertexColor: THREE.MeshStandardMaterial;
   gold: THREE.MeshStandardMaterial;
   bronze: THREE.MeshStandardMaterial;
   silver: THREE.MeshStandardMaterial;
   wood: THREE.MeshStandardMaterial;
-  foxFur: THREE.MeshStandardMaterial;
-  foxTip: THREE.MeshStandardMaterial;
-  oxBrown: THREE.MeshStandardMaterial;
-  oxDark: THREE.MeshStandardMaterial;
-  woolCream: THREE.MeshStandardMaterial;
-  ruinEarth: THREE.MeshStandardMaterial;
-  ruinStone: THREE.MeshStandardMaterial;
   woolRibbon: THREE.MeshStandardMaterial; // dynamically transitions crimson -> snow white!
   cloudGlow: THREE.MeshBasicMaterial;
   fireCore: THREE.MeshBasicMaterial;
@@ -137,8 +118,8 @@ interface StageMats {
 function createStageMats(): StageMats {
   const all: THREE.Material[] = [];
   const track = <T extends THREE.Material>(m: T): T => { all.push(m); return m; };
-  const std = (color: number, roughness = 0.82, metalness = 0.04) => {
-    const m = track(new THREE.MeshStandardMaterial({ color, roughness, metalness }));
+  const std = (color: number, roughness = 0.82, metalness = 0.04, vertexColors = false) => {
+    const m = track(new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors }));
     m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
     return m;
   };
@@ -151,32 +132,11 @@ function createStageMats(): StageMats {
   woolRibbon.defines = { ...woolRibbon.defines, TB_NO_POINT_LIGHTS: '' };
 
   return {
-    skin: std(0xcfa07c, 0.72),
-    skinLight: std(0xd8b191, 0.72),
-    eyeDark: track(new THREE.MeshBasicMaterial({ color: 0x1a130e })),
-    hairDark: std(0x2a1d14, 0.9),
-    hairGrey: std(0xdcd7cd, 0.86),
-    linenWhite: std(0xf4f0e4, 0.88),
-    linenWarm: std(0xe5dac6, 0.88),
-    tekheles: std(0x1f568a, 0.74),
-    royalPurple: std(0x5b2050, 0.72, 0.08),
-    royalCrimson: std(0x9a262a, 0.74, 0.06),
-    ochre: std(0xc29348, 0.84),
-    olive: std(0x506e3a, 0.84),
-    indigo: std(0x2b4568, 0.82),
-    suitBlack: std(0x17191f, 0.82, 0.03),
-    shirtWhite: std(0xfafaf8, 0.82),
+    propVertexColor: std(0xffffff, 0.88, 0.03, true),
     gold: std(0xe6be4c, 0.22, 0.88),
     bronze: std(0x9f713a, 0.34, 0.76),
     silver: std(0xd8dde4, 0.22, 0.86),
     wood: std(0x6e4729, 0.86),
-    foxFur: std(0xb55a24, 0.9),
-    foxTip: std(0xf2ebe0, 0.9),
-    oxBrown: std(0x6c4022, 0.84),
-    oxDark: std(0x3f2412, 0.82),
-    woolCream: std(0xded0b7, 0.94),
-    ruinEarth: std(0x8e7d63, 0.96),
-    ruinStone: std(0xb9a88e, 0.92),
     woolRibbon,
     cloudGlow: track(new THREE.MeshBasicMaterial({ color: 0xfff8e2, transparent: true, opacity: 0.34, depthWrite: false })),
     fireCore: track(new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.88, depthWrite: false })),
@@ -185,6 +145,55 @@ function createStageMats(): StageMats {
     contactShadow: track(new THREE.MeshBasicMaterial({ color: 0x0a0806, transparent: true, opacity: 0.32, depthWrite: false })),
     all,
   };
+}
+
+const _paintColor = new THREE.Color();
+const _partMat = new THREE.Matrix4();
+const _partPos = new THREE.Vector3();
+const _partQuat = new THREE.Quaternion();
+const _partEuler = new THREE.Euler();
+const _partScale = new THREE.Vector3();
+
+/** Paint uniform linear sRGB color onto a geometry, strip extra attributes, apply optional transform, and return normalized non-indexed copy. */
+function coloredPart(
+  source: THREE.BufferGeometry,
+  hex: number | null,
+  pos?: readonly [number, number, number],
+  rot?: readonly [number, number, number],
+  scale?: readonly [number, number, number],
+): THREE.BufferGeometry {
+  const g = source.index ? source.toNonIndexed() : source.clone();
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  if (pos || rot || scale) {
+    _partPos.set(pos?.[0] ?? 0, pos?.[1] ?? 0, pos?.[2] ?? 0);
+    _partQuat.setFromEuler(_partEuler.set(rot?.[0] ?? 0, rot?.[1] ?? 0, rot?.[2] ?? 0));
+    _partScale.set(scale?.[0] ?? 1, scale?.[1] ?? 1, scale?.[2] ?? 1);
+    _partMat.compose(_partPos, _partQuat, _partScale);
+    g.applyMatrix4(_partMat);
+  }
+  const n = g.getAttribute('position').count;
+  if (hex !== null) {
+    _paintColor.setHex(hex);
+    const colors = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      colors[i * 3] = _paintColor.r;
+      colors[i * 3 + 1] = _paintColor.g;
+      colors[i * 3 + 2] = _paintColor.b;
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  }
+  for (const attr of Object.keys(g.attributes)) {
+    if (attr !== 'position' && attr !== 'normal' && (hex === null || attr !== 'color')) {
+      g.deleteAttribute(attr);
+    }
+  }
+  return g;
+}
+
+function mergeAndDispose(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged;
 }
 
 class GeoPool {
@@ -244,142 +253,127 @@ function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: Act
 }
 
 function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
+  const merged = geo.get('merged:story-aron', () => {
+    const parts: THREE.BufferGeometry[] = [
+      coloredPart(geo.box(0.85, 0.72, 1.35), null, [0, 1.15, 0]),
+    ];
+    for (const s of [-1, 1]) {
+      parts.push(
+        coloredPart(geo.cyl(0.08, 0.11, 0.34, 8), null, [0, 1.66, s * 0.38]),
+        coloredPart(geo.box(0.28, 0.05, 0.54), null, [0, 1.88, s * 0.22], [s * 0.38, 0, 0]),
+      );
+    }
+    for (const sx of [-0.46, 0.46]) {
+      parts.push(coloredPart(geo.cyl(0.032, 0.032, 3.8, 8), null, [sx, 1.12, 0], [Math.PI / 2, 0, 0]));
+    }
+    return mergeAndDispose(parts);
+  });
   const g = new THREE.Group();
-  const box = new THREE.Mesh(geo.box(0.85, 0.72, 1.35), mats.gold);
-  box.position.y = 1.15;
-  g.add(box);
-  // Two golden Cheruvim atop the Kapores with outstretched wings
-  for (const s of [-1, 1]) {
-    const cBody = new THREE.Mesh(geo.cyl(0.08, 0.11, 0.34, 8), mats.gold);
-    cBody.position.set(0, 1.66, s * 0.38);
-    g.add(cBody);
-    const wing = new THREE.Mesh(geo.box(0.28, 0.05, 0.54), mats.gold);
-    wing.position.set(0, 1.88, s * 0.22);
-    wing.rotation.x = s * 0.38;
-    g.add(wing);
-  }
-  // Long gold-plated carrying poles (Badim)
-  for (const sx of [-0.46, 0.46]) {
-    const pole = new THREE.Mesh(geo.cyl(0.032, 0.032, 3.8, 8), mats.gold);
-    pole.rotation.x = Math.PI / 2;
-    pole.position.set(sx, 1.12, 0);
-    g.add(pole);
-  }
+  g.add(new THREE.Mesh(merged, mats.gold));
   return g;
 }
 
 function buildBikkurimBasketProp(mats: StageMats, geo: GeoPool, isGold: boolean): THREE.Group {
   const g = new THREE.Group();
-  const basket = new THREE.Mesh(geo.cyl(0.24, 0.16, 0.24, 12), isGold ? mats.gold : mats.ochre);
-  basket.position.y = 0.12;
-  g.add(basket);
-  const fruitGeo = geo.sphere(0.06, 7, 5);
-  for (const [fx, fy, fz, m] of [
-    [-0.08, 0.27, 0.06, mats.royalCrimson],
-    [0.09, 0.28, 0.05, mats.royalPurple],
-    [0, 0.30, -0.06, mats.olive],
-    [-0.07, 0.27, -0.05, mats.gold],
-    [0.07, 0.28, -0.05, mats.royalCrimson],
-  ] as const) {
-    const f = new THREE.Mesh(fruitGeo, m);
-    f.position.set(fx, fy, fz);
-    g.add(f);
+  if (isGold) {
+    const goldGeo = geo.get('merged:bikkurim-gold-shell', () => mergeAndDispose([
+      coloredPart(geo.cyl(0.24, 0.16, 0.24, 12), null, [0, 0.12, 0]),
+      coloredPart(geo.sphere(0.06, 7, 5), null, [-0.07, 0.27, -0.05]),
+    ]));
+    const fruitGeo = geo.get('merged:bikkurim-gold-fruit', () => {
+      const sp = geo.sphere(0.06, 7, 5);
+      return mergeAndDispose([
+        coloredPart(sp, 0x9a262a, [-0.08, 0.27, 0.06]),
+        coloredPart(sp, 0x5b2050, [0.09, 0.28, 0.05]),
+        coloredPart(sp, 0x506e3a, [0, 0.30, -0.06]),
+        coloredPart(sp, 0x9a262a, [0.07, 0.28, -0.05]),
+      ]);
+    });
+    g.add(new THREE.Mesh(goldGeo, mats.gold), new THREE.Mesh(fruitGeo, mats.propVertexColor));
+  } else {
+    const wickerGeo = geo.get('merged:bikkurim-wicker', () => {
+      const sp = geo.sphere(0.06, 7, 5);
+      return mergeAndDispose([
+        coloredPart(geo.cyl(0.24, 0.16, 0.24, 12), 0xc29348, [0, 0.12, 0]),
+        coloredPart(sp, 0x9a262a, [-0.08, 0.27, 0.06]),
+        coloredPart(sp, 0x5b2050, [0.09, 0.28, 0.05]),
+        coloredPart(sp, 0x506e3a, [0, 0.30, -0.06]),
+        coloredPart(sp, 0xe6be4c, [-0.07, 0.27, -0.05]),
+        coloredPart(sp, 0x9a262a, [0.07, 0.28, -0.05]),
+      ]);
+    });
+    g.add(new THREE.Mesh(wickerGeo, mats.propVertexColor));
   }
   return g;
 }
 
 function buildStoryOx(mats: StageMats, geo: GeoPool): THREE.Group {
+  const bodyGeo = geo.get('merged:story-ox-body', () => {
+    const leg = geo.cyl(0.072, 0.055, 0.78, 8);
+    const parts: THREE.BufferGeometry[] = [
+      coloredPart(geo.capsule(0.38, 0.90, 5, 10), 0x6c4022, [0, 1.05, 0], [Math.PI / 2, 0, 0]),
+      coloredPart(geo.capsule(0.17, 0.26, 4, 8), 0x3f2412, [0, 1.24, 0.92], [Math.PI * 0.56, 0, 0]),
+      coloredPart(geo.torus(0.20, 0.04, 6, 14), 0x506e3a, [0, 1.42, 0.86], [Math.PI / 2, 0, 0]),
+    ];
+    for (const [lx, lz] of [[-0.24, 0.52], [0.24, 0.52], [-0.24, -0.52], [0.24, -0.52]] as const) {
+      parts.push(coloredPart(leg, 0x6c4022, [lx, 0.39, lz]));
+    }
+    return mergeAndDispose(parts);
+  });
+  const hornsGeo = geo.get('merged:story-ox-horns', () => mergeAndDispose([
+    coloredPart(geo.tube('st-ox-h--1', [[-0.13, 1.36, 0.84], [-0.34, 1.56, 0.90], [-0.44, 1.76, 0.95]], 0.036, 10, 6), null),
+    coloredPart(geo.tube('st-ox-h-1', [[0.13, 1.36, 0.84], [0.34, 1.56, 0.90], [0.44, 1.76, 0.95]], 0.036, 10, 6), null),
+  ]));
   const g = new THREE.Group();
   const sh = new THREE.Mesh(geo.circle(0.9, 14), mats.contactShadow);
   sh.rotation.x = -Math.PI / 2;
   sh.position.y = 0.015;
-  g.add(sh);
-  const barrel = new THREE.Mesh(geo.capsule(0.38, 0.90, 5, 10), mats.oxBrown);
-  barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 1.05, 0);
-  g.add(barrel);
-  const head = new THREE.Mesh(geo.capsule(0.17, 0.26, 4, 8), mats.oxDark);
-  head.rotation.x = Math.PI * 0.56;
-  head.position.set(0, 1.24, 0.92);
-  g.add(head);
-  for (const s of [-1, 1]) {
-    const horn = new THREE.Mesh(geo.tube(`st-ox-h-${s}`, [
-      [s * 0.13, 1.36, 0.84], [s * 0.34, 1.56, 0.90], [s * 0.44, 1.76, 0.95],
-    ], 0.036, 10, 6), mats.gold);
-    g.add(horn);
-  }
-  const wreath = new THREE.Mesh(geo.torus(0.20, 0.04, 6, 14), mats.olive);
-  wreath.rotation.x = Math.PI / 2;
-  wreath.position.set(0, 1.42, 0.86);
-  g.add(wreath);
-  for (const [lx, lz] of [[-0.24, 0.52], [0.24, 0.52], [-0.24, -0.52], [0.24, -0.52]] as const) {
-    const leg = new THREE.Mesh(geo.cyl(0.072, 0.055, 0.78, 8), mats.oxBrown);
-    leg.position.set(lx, 0.39, lz);
-    g.add(leg);
-  }
+  g.add(sh, new THREE.Mesh(bodyGeo, mats.propVertexColor), new THREE.Mesh(hornsGeo, mats.gold));
   return g;
 }
 
 function buildStoryGoat(mats: StageMats, geo: GeoPool): THREE.Group {
+  const merged = geo.get('merged:story-goat', () => {
+    const horn = geo.cone(0.024, 0.22, 6);
+    const leg = geo.cyl(0.03, 0.024, 0.56, 6);
+    const parts: THREE.BufferGeometry[] = [
+      coloredPart(geo.capsule(0.18, 0.46, 4, 8), 0xded0b7, [0, 0.62, 0], [Math.PI / 2, 0, 0]),
+      coloredPart(geo.capsule(0.07, 0.15, 4, 8), 0xe5dac6, [0, 0.88, 0.48], [Math.PI * 0.55, 0, 0]),
+      coloredPart(geo.torus(0.09, 0.018, 6, 12), 0x9a262a, [0, 0.80, 0.36], [Math.PI / 2, 0, 0]),
+    ];
+    for (const s of [-1, 1]) parts.push(coloredPart(horn, 0x6e4729, [s * 0.06, 1.02, 0.42], [-0.5, 0, 0]));
+    for (const [lx, lz] of [[-0.11, 0.28], [0.11, 0.28], [-0.11, -0.28], [0.11, -0.28]] as const) {
+      parts.push(coloredPart(leg, 0x6e4729, [lx, 0.28, lz]));
+    }
+    return mergeAndDispose(parts);
+  });
   const g = new THREE.Group();
-  const body = new THREE.Mesh(geo.capsule(0.18, 0.46, 4, 8), mats.woolCream);
-  body.rotation.x = Math.PI / 2;
-  body.position.set(0, 0.62, 0);
-  g.add(body);
-  const head = new THREE.Mesh(geo.capsule(0.07, 0.15, 4, 8), mats.linenWarm);
-  head.rotation.x = Math.PI * 0.55;
-  head.position.set(0, 0.88, 0.48);
-  g.add(head);
-  for (const s of [-1, 1]) {
-    const horn = new THREE.Mesh(geo.cone(0.024, 0.22, 6), mats.wood);
-    horn.position.set(s * 0.06, 1.02, 0.42);
-    horn.rotation.x = -0.5;
-    g.add(horn);
-  }
-  const ribbon = new THREE.Mesh(geo.torus(0.09, 0.018, 6, 12), mats.royalCrimson);
-  ribbon.rotation.x = Math.PI / 2;
-  ribbon.position.set(0, 0.80, 0.36);
-  g.add(ribbon);
-  for (const [lx, lz] of [[-0.11, 0.28], [0.11, 0.28], [-0.11, -0.28], [0.11, -0.28]] as const) {
-    const leg = new THREE.Mesh(geo.cyl(0.03, 0.024, 0.56, 6), mats.wood);
-    leg.position.set(lx, 0.28, lz);
-    g.add(leg);
-  }
+  g.add(new THREE.Mesh(merged, mats.propVertexColor));
   return g;
 }
 
 /** Sculpted Judean red fox for Makkos 24b! */
 function buildStoryFox(mats: StageMats, geo: GeoPool): THREE.Group {
+  const merged = geo.get('merged:story-fox', () => {
+    const ear = geo.cone(0.04, 0.13, 5);
+    const leg = geo.cyl(0.025, 0.02, 0.36, 6);
+    const parts: THREE.BufferGeometry[] = [
+      coloredPart(geo.capsule(0.13, 0.42, 4, 8), 0xb55a24, [0, 0.42, 0], [Math.PI / 2, 0, 0]),
+      coloredPart(geo.cone(0.10, 0.28, 8), 0xb55a24, [0, 0.52, 0.38], [Math.PI / 2, 0, 0]),
+      coloredPart(geo.capsule(0.075, 0.34, 4, 8), 0xb55a24, [0, 0.45, -0.44], [Math.PI * 0.42, 0, 0]),
+      coloredPart(geo.sphere(0.065, 7, 5), 0xf2ebe0, [0, 0.48, -0.62]),
+    ];
+    for (const s of [-1, 1]) parts.push(coloredPart(ear, 0xb55a24, [s * 0.065, 0.63, 0.30]));
+    for (const [lx, lz] of [[-0.08, 0.20], [0.08, 0.20], [-0.08, -0.20], [0.08, -0.20]] as const) {
+      parts.push(coloredPart(leg, 0x3f2412, [lx, 0.18, lz]));
+    }
+    return mergeAndDispose(parts);
+  });
   const g = new THREE.Group();
   const sh = new THREE.Mesh(geo.circle(0.36, 12), mats.contactShadow);
   sh.rotation.x = -Math.PI / 2;
   sh.position.y = 0.015;
-  g.add(sh);
-  const body = new THREE.Mesh(geo.capsule(0.13, 0.42, 4, 8), mats.foxFur);
-  body.rotation.x = Math.PI / 2;
-  body.position.set(0, 0.42, 0);
-  g.add(body);
-  const head = new THREE.Mesh(geo.cone(0.10, 0.28, 8), mats.foxFur);
-  head.rotation.x = Math.PI / 2;
-  head.position.set(0, 0.52, 0.38);
-  g.add(head);
-  for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(geo.cone(0.04, 0.13, 5), mats.foxFur);
-    ear.position.set(s * 0.065, 0.63, 0.30);
-    g.add(ear);
-  }
-  const tail = new THREE.Mesh(geo.capsule(0.075, 0.34, 4, 8), mats.foxFur);
-  tail.rotation.x = Math.PI * 0.42;
-  tail.position.set(0, 0.45, -0.44);
-  g.add(tail);
-  const tailTip = new THREE.Mesh(geo.sphere(0.065, 7, 5), mats.foxTip);
-  tailTip.position.set(0, 0.48, -0.62);
-  g.add(tailTip);
-  for (const [lx, lz] of [[-0.08, 0.20], [0.08, 0.20], [-0.08, -0.20], [0.08, -0.20]] as const) {
-    const leg = new THREE.Mesh(geo.cyl(0.025, 0.02, 0.36, 6), mats.oxDark);
-    leg.position.set(lx, 0.18, lz);
-    g.add(leg);
-  }
+  g.add(sh, new THREE.Mesh(merged, mats.propVertexColor));
   return g;
 }
 
@@ -401,90 +395,96 @@ function buildTrumpetProp(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-function buildSpringTree(mats: StageMats, geo: GeoPool): THREE.Group {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(geo.cyl(0.14, 0.20, 2.2, 8), mats.wood);
-  trunk.position.y = 1.1;
-  g.add(trunk);
-  for (const [cx, cy, cz, r] of [[0, 2.6, 0, 1.05], [-0.6, 2.3, 0.3, 0.72], [0.6, 2.35, -0.25, 0.74]] as const) {
-    const canopy = new THREE.Mesh(geo.sphere(r, 9, 7), mats.olive);
-    canopy.position.set(cx, cy, cz);
-    g.add(canopy);
+/** Instanced Yechezkel 47:12 monthly fruit trees (50 meshes -> 2 InstancedMeshes). */
+function buildInstancedSpringTrees(
+  mats: StageMats,
+  geo: GeoPool,
+  spots: readonly (readonly [number, number])[],
+): [THREE.InstancedMesh, THREE.InstancedMesh] {
+  const foliageGeo = geo.get('merged:spring-tree-body', () => {
+    const parts: THREE.BufferGeometry[] = [
+      coloredPart(geo.cyl(0.14, 0.20, 2.2, 8), 0x6e4729, [0, 1.1, 0]),
+    ];
+    for (const [cx, cy, cz, r] of [[0, 2.6, 0, 1.05], [-0.6, 2.3, 0.3, 0.72], [0.6, 2.35, -0.25, 0.74]] as const) {
+      parts.push(coloredPart(geo.sphere(r, 9, 7), 0x506e3a, [cx, cy, cz]));
+    }
+    const fruitGeo = geo.sphere(0.08, 6, 5);
+    for (let i = 1; i < 6; i += 2) {
+      const a = (i / 6) * Math.PI * 2;
+      parts.push(coloredPart(fruitGeo, 0x9a262a, [Math.cos(a) * 0.85, 2.65, Math.sin(a) * 0.85]));
+    }
+    return mergeAndDispose(parts);
+  });
+  const goldFruitGeo = geo.get('merged:spring-tree-gold-fruit', () => {
+    const fruitGeo = geo.sphere(0.08, 6, 5);
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 6; i += 2) {
+      const a = (i / 6) * Math.PI * 2;
+      parts.push(coloredPart(fruitGeo, null, [Math.cos(a) * 0.85, 2.35, Math.sin(a) * 0.85]));
+    }
+    return mergeAndDispose(parts);
+  });
+  const bodies = new THREE.InstancedMesh(foliageGeo, mats.propVertexColor, spots.length);
+  const goldFruits = new THREE.InstancedMesh(goldFruitGeo, mats.gold, spots.length);
+  for (let i = 0; i < spots.length; i++) {
+    const [tx, tz] = spots[i]!;
+    _partPos.set(tx * AMAH, 0, tz * AMAH);
+    _partQuat.setFromEuler(_partEuler.set(0, tx * 0.1, 0));
+    _partScale.set(1, 1, 1);
+    _partMat.compose(_partPos, _partQuat, _partScale);
+    bodies.setMatrixAt(i, _partMat);
+    goldFruits.setMatrixAt(i, _partMat);
   }
-  // Golden/crimson monthly fruits (Yechezkel 47:12)
-  const fruitGeo = geo.sphere(0.08, 6, 5);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const fr = new THREE.Mesh(fruitGeo, i % 2 === 0 ? mats.gold : mats.royalCrimson);
-    fr.position.set(Math.cos(a) * 0.85, 2.35 + (i % 2) * 0.3, Math.sin(a) * 0.85);
-    g.add(fr);
-  }
-  return g;
+  bodies.instanceMatrix.needsUpdate = true;
+  goldFruits.instanceMatrix.needsUpdate = true;
+  bodies.computeBoundingSphere();
+  goldFruits.computeBoundingSphere();
+  return [bodies, goldFruits];
 }
 
-/** Post-Churban Temple Mount ruins (Makkos 24b): desolate Mount Moriah plateau, bare Even HaShtiyah rock, shattered ashlar blocks, broken marble column drums, charred cedar & wild brush. */
+/** Post-Churban Temple Mount ruins (Makkos 24b) merged into 1 single vertex-colored mesh (27 draws -> 1). */
 function buildChurbanRuins(mats: StageMats, geo: GeoPool): THREE.Group {
+  const merged = geo.get('merged:churban-ruins', () => {
+    const parts: THREE.BufferGeometry[] = [
+      coloredPart(geo.box(340, 1.2, 340), 0x8e7d63, [40, -0.62, 0]),
+    ];
+    for (const [mx, mz, r, h] of [[-18, -14, 9, 1.1], [22, -16, 11, 1.3], [16, 18, 10, 0.9], [-24, 15, 8, 1.0], [38, 4, 12, 1.2]] as const) {
+      parts.push(coloredPart(geo.cyl(r * 0.45, r, h, 9), 0x8e7d63, [mx, h * 0.45, mz]));
+    }
+    parts.push(
+      coloredPart(geo.cyl(4.4, 5.4, 1.35, 10), 0xb9a88e, [0, 0.55, 0], undefined, [1.2, 1, 0.85]),
+      coloredPart(geo.cyl(2.6, 3.6, 0.75, 9), 0xb9a88e, [-0.6, 1.35, 0.3]),
+    );
+    const blocks: readonly [number, number, number, number, number, number, number][] = [
+      [-4.2, 0.45, -3.5, 2.2, 0.9, 1.1, 0.15],
+      [-1.8, 0.45, -4.4, 2.0, 0.9, 1.1, -0.08],
+      [1.6, 0.42, -4.1, 1.8, 0.85, 1.0, 0.32],
+      [4.4, 0.48, -2.6, 1.9, 0.95, 1.1, -0.45],
+      [-5.2, 0.42, 2.4, 2.1, 0.85, 1.05, 0.52],
+      [3.8, 0.38, 3.8, 1.6, 0.75, 0.95, -0.62],
+      [-2.5, 1.15, -3.9, 1.5, 0.72, 0.92, 0.24],
+      [6.4, 0.36, 1.2, 1.4, 0.7, 0.85, 0.75],
+      [7.8, 0.32, -3.6, 1.5, 0.65, 0.8, -0.22],
+      [-6.8, 0.35, -0.8, 1.7, 0.7, 0.9, 0.41],
+    ];
+    for (const [bx, by, bz, w, h, d, ry] of blocks) {
+      parts.push(coloredPart(geo.box(w, h, d), 0xb9a88e, [bx, by, bz], [0, ry, 0]));
+    }
+    const drumGeo = geo.cyl(0.55, 0.58, 1.65, 12);
+    for (const [cx, cz, ry, rx] of [[5.2, 2.2, 0.4, Math.PI / 2], [-3.2, 4.5, -0.6, Math.PI / 2], [8.5, 4.2, 1.1, Math.PI / 2]] as const) {
+      parts.push(coloredPart(drumGeo, 0xb9a88e, [cx, 0.55, cz], [rx, ry, 0]));
+    }
+    const beamGeo = geo.box(3.4, 0.22, 0.26);
+    for (const [tx, tz, ry] of [[2.8, -1.8, 0.7], [-4.8, -1.2, -0.5], [6.8, -1.5, 0.25]] as const) {
+      parts.push(coloredPart(beamGeo, 0x3f2412, [tx, 0.22, tz], [0.08, ry, 0.05]));
+    }
+    for (const [sx, sz, r] of [[-5.6, -4.6, 0.72], [5.8, -4.4, 0.68], [2.4, 5.2, 0.62], [-6.4, 4.8, 0.75], [9.6, -0.6, 0.58], [-1.2, 5.6, 0.55]] as const) {
+      parts.push(coloredPart(geo.sphere(r, 8, 6), 0x506e3a, [sx, r * 0.48, sz], undefined, [1.25, 0.65, 1.15]));
+    }
+    return mergeAndDispose(parts);
+  });
   const g = new THREE.Group();
-  // Continuous desolate rocky/earth Mount Moriah plateau sealing the hidden-Temple cutout
-  const plateau = new THREE.Mesh(geo.box(340, 1.2, 340), mats.ruinEarth);
-  plateau.position.set(40, -0.62, 0);
-  g.add(plateau);
-  // Subtle rubble mounds & barren soil ridges across the ruined mount
-  for (const [mx, mz, r, h] of [[-18, -14, 9, 1.1], [22, -16, 11, 1.3], [16, 18, 10, 0.9], [-24, 15, 8, 1.0], [38, 4, 12, 1.2]] as const) {
-    const mound = new THREE.Mesh(geo.cyl(r * 0.45, r, h, 9), mats.ruinEarth);
-    mound.position.set(mx, h * 0.45, mz);
-    g.add(mound);
-  }
-  // Bare Foundation Stone / ruined Kodesh HaKodashim bedrock outcrop
-  const rock = new THREE.Mesh(geo.cyl(4.4, 5.4, 1.35, 10), mats.ruinStone);
-  rock.scale.set(1.2, 1, 0.85);
-  rock.position.set(0, 0.55, 0);
-  g.add(rock);
-  const rockTop = new THREE.Mesh(geo.cyl(2.6, 3.6, 0.75, 9), mats.ruinStone);
-  rockTop.position.set(-0.6, 1.35, 0.3);
-  g.add(rockTop);
-
-  // Shattered limestone ashlar blocks & ruined sanctuary foundation course
-  const blocks: readonly [number, number, number, number, number, number, number][] = [
-    [-4.2, 0.45, -3.5, 2.2, 0.9, 1.1, 0.15],
-    [-1.8, 0.45, -4.4, 2.0, 0.9, 1.1, -0.08],
-    [1.6, 0.42, -4.1, 1.8, 0.85, 1.0, 0.32],
-    [4.4, 0.48, -2.6, 1.9, 0.95, 1.1, -0.45],
-    [-5.2, 0.42, 2.4, 2.1, 0.85, 1.05, 0.52],
-    [3.8, 0.38, 3.8, 1.6, 0.75, 0.95, -0.62],
-    [-2.5, 1.15, -3.9, 1.5, 0.72, 0.92, 0.24],
-    [6.4, 0.36, 1.2, 1.4, 0.7, 0.85, 0.75],
-    [7.8, 0.32, -3.6, 1.5, 0.65, 0.8, -0.22],
-    [-6.8, 0.35, -0.8, 1.7, 0.7, 0.9, 0.41],
-  ];
-  for (const [bx, by, bz, w, h, d, ry] of blocks) {
-    const b = new THREE.Mesh(geo.box(w, h, d), mats.ruinStone);
-    b.position.set(bx, by, bz);
-    b.rotation.y = ry;
-    g.add(b);
-  }
-
-  // Toppled marble column drums & charred cedar roof beams
-  for (const [cx, cz, ry, rx] of [[5.2, 2.2, 0.4, Math.PI / 2], [-3.2, 4.5, -0.6, Math.PI / 2], [8.5, 4.2, 1.1, Math.PI / 2]] as const) {
-    const drum = new THREE.Mesh(geo.cyl(0.55, 0.58, 1.65, 12), mats.ruinStone);
-    drum.position.set(cx, 0.55, cz);
-    drum.rotation.set(rx, ry, 0);
-    g.add(drum);
-  }
-  for (const [tx, tz, ry] of [[2.8, -1.8, 0.7], [-4.8, -1.2, -0.5], [6.8, -1.5, 0.25]] as const) {
-    const beam = new THREE.Mesh(geo.box(3.4, 0.22, 0.26), mats.oxDark);
-    beam.position.set(tx, 0.22, tz);
-    beam.rotation.set(0.08, ry, 0.05);
-    g.add(beam);
-  }
-
-  // Wild mountain scrub bushes ("LeBamos Ya'ar" — Micah 3:12 / Makkos 24b!)
-  for (const [sx, sz, r] of [[-5.6, -4.6, 0.72], [5.8, -4.4, 0.68], [2.4, 5.2, 0.62], [-6.4, 4.8, 0.75], [9.6, -0.6, 0.58], [-1.2, 5.6, 0.55]] as const) {
-    const bush = new THREE.Mesh(geo.sphere(r, 8, 6), mats.olive);
-    bush.scale.set(1.25, 0.65, 1.15);
-    bush.position.set(sx, r * 0.48, sz);
-    g.add(bush);
-  }
+  g.add(new THREE.Mesh(merged, mats.propVertexColor));
   return g;
 }
 
@@ -495,7 +495,7 @@ function buildChurbanRuins(mats: StageMats, geo: GeoPool): THREE.Group {
 export function createStoryStage(): StoryStageController {
   const mats = createStageMats();
   const geo = new GeoPool();
-  const humanBank = new HumanAssetBank();
+  const humanBank = getSharedHumanAssetBank();
   const group = new THREE.Group();
   group.name = 'Tanach & Gemara Story Cast';
 
@@ -503,11 +503,18 @@ export function createStoryStage(): StoryStageController {
   let actors: StoryActorRig[] = [];
   let labels: LabelAnchor[] = [];
   let fxUpdate: ((elapsed: number, sceneElapsed: number) => void) | null = null;
+  const sceneInstanced: THREE.InstancedMesh[] = [];
+  const sceneSkeletons: THREE.Skeleton[] = [];
 
   const projVec = new THREE.Vector3();
   const projected: StoryLabelProjection[] = [];
 
   const clear = (): void => {
+    for (const sk of sceneSkeletons) sk.dispose();
+    sceneSkeletons.length = 0;
+    for (const a of actors) a.skeleton?.dispose();
+    for (const im of sceneInstanced) im.dispose();
+    sceneInstanced.length = 0;
     while (group.children.length) group.remove(group.children[0]!);
     actors = [];
     labels = [];
@@ -681,6 +688,7 @@ export function createStoryStage(): StoryStageController {
         k.root.position.set(cx, 0, cz);
         k.root.rotation.y = Math.PI; // facing -Z local -> -X world when aronGroup rotated +PI/2
         aronGroup.add(k.root);
+        if (k.skeleton) sceneSkeletons.push(k.skeleton);
         carriers.push(k);
       }
       // Rotate so local -Z points toward -X (west, into Kodesh HaKodashim)
@@ -696,16 +704,17 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 2.4,
       });
 
-      // Radiant Cloud of Glory (Anan HaKavod) softly filling the Heichal!
-      const cloudGroup = new THREE.Group();
-      const cloudPuffs: THREE.Mesh[] = [];
-      for (let i = 0; i < 8; i++) {
-        const puff = new THREE.Mesh(geo.sphere(1.8 + (i % 3) * 0.7, 10, 8), mats.cloudGlow);
-        puff.position.set((-92 - i * 3.5) * AMAH, (4 + (i % 3) * 2.2) * AMAH, ((i % 2 ? 1 : -1) * 3.2) * AMAH);
-        cloudGroup.add(puff);
-        cloudPuffs.push(puff);
-      }
-      group.add(cloudGroup);
+      // Radiant Cloud of Glory (Anan HaKavod) softly filling the Heichal — 1 InstancedMesh instead of 8 draws!
+      const puffSpecs = Array.from({ length: 8 }, (_, i) => ({
+        x: (-92 - i * 3.5) * AMAH,
+        y: (4 + (i % 3) * 2.2) * AMAH,
+        z: ((i % 2 ? 1 : -1) * 3.2) * AMAH,
+        baseR: 1.8 + (i % 3) * 0.7,
+      }));
+      const cloudInst = new THREE.InstancedMesh(geo.sphere(1, 10, 8), mats.cloudGlow, puffSpecs.length);
+      cloudInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      group.add(cloudInst);
+      sceneInstanced.push(cloudInst);
 
       fxUpdate = (elapsed, sceneElapsed) => {
         const u = Math.min(1, sceneElapsed / 10.5);
@@ -717,10 +726,14 @@ export function createStoryStage(): StoryStageController {
           c.leftArm.rotation.x = -0.7;
           c.rightArm.rotation.x = -0.7;
         }
-        for (let i = 0; i < cloudPuffs.length; i++) {
-          const p = cloudPuffs[i]!;
-          p.scale.setScalar(0.85 + 0.35 * Math.sin(elapsed * 0.9 + i * 0.8));
+        _partQuat.identity();
+        for (let i = 0; i < puffSpecs.length; i++) {
+          const p = puffSpecs[i]!;
+          const s = p.baseR * (0.85 + 0.35 * Math.sin(elapsed * 0.9 + i * 0.8));
+          _partMat.compose(_partPos.set(p.x, p.y, p.z), _partQuat, _partScale.set(s, s, s));
+          cloudInst.setMatrixAt(i, _partMat);
         }
+        cloudInst.instanceMatrix.needsUpdate = true;
       };
       return;
     }
@@ -1111,10 +1124,11 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'akiva_spring') {
-      // Yechezkel 47:12 — lush fruit trees along the open eastern living spring + Kohanim & modern frum families rejoicing!
-      for (const [tx, tz] of [[138, -7], [156, 8], [174, -7], [192, 8], [208, -7]] as const) {
-        putObj(buildSpringTree(mats, geo), tx, tz, tx * 0.1, 0);
-      }
+      // Yechezkel 47:12 — lush fruit trees along the open eastern living spring (50 draws -> 2 InstancedMeshes)!
+      const [treeBodies, treeFruits] = buildInstancedSpringTrees(mats, geo, [[138, -7], [156, 8], [174, -7], [192, 8], [208, -7]]);
+      group.add(treeBodies, treeFruits);
+      sceneInstanced.push(treeBodies, treeFruits);
+
       place('modern_frum', 144, 8, 174, 2, 'cheer', {
         label: { en: 'Joy Beside the Living Spring', he: 'שמחה ליד המעיין החי' },
         fixedY: 0,
@@ -1123,19 +1137,23 @@ export function createStoryStage(): StoryStageController {
       place('child_modern', 142, 10, 174, 2, 'cheer', { fixedY: 0 });
       place('kohen_white', 152, -8, 174, 2, 'bless', { fixedY: 0 });
 
-      // Shimmering animated water droplets rising along the living stream
-      const sparks: THREE.Mesh[] = [];
-      for (let i = 0; i < 16; i++) {
-        const sp = new THREE.Mesh(geo.sphere(0.11, 6, 5), mats.waterSpark);
-        sp.position.set((126 + i * 6.5) * AMAH, 0.35, ((i % 2 ? 1 : -1) * 1.1) * AMAH);
-        group.add(sp);
-        sparks.push(sp);
-      }
+      // Shimmering animated water droplets rising along the living stream (16 draws -> 1 InstancedMesh)!
+      const sparkCount = 16;
+      const sparksInst = new THREE.InstancedMesh(geo.sphere(0.11, 6, 5), mats.waterSpark, sparkCount);
+      sparksInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      group.add(sparksInst);
+      sceneInstanced.push(sparksInst);
       fxUpdate = (elapsed) => {
-        for (let i = 0; i < sparks.length; i++) {
-          const sp = sparks[i]!;
-          sp.position.y = 0.25 + Math.abs(Math.sin(elapsed * 2.8 + i * 0.6)) * 0.55;
+        _partQuat.identity();
+        _partScale.set(1, 1, 1);
+        for (let i = 0; i < sparkCount; i++) {
+          const x = (126 + i * 6.5) * AMAH;
+          const y = 0.25 + Math.abs(Math.sin(elapsed * 2.8 + i * 0.6)) * 0.55;
+          const z = ((i % 2 ? 1 : -1) * 1.1) * AMAH;
+          _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale);
+          sparksInst.setMatrixAt(i, _partMat);
         }
+        sparksInst.instanceMatrix.needsUpdate = true;
       };
     }
   };

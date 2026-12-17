@@ -395,7 +395,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       house('4:3', 'Supplies forty amos of lower wall height in the earlier House.'),
       house('1:7', 'Locates the three sanctuary vessels in relation to one another.'),
     ],
-    reconciliation: 'The floor grid, gilded cornices and coffered ceiling divide the surfaces for the film.',
+    reconciliation: 'The gilded cornices and coffered ceiling divide the surfaces for the film.',
   },
   {
     id: 'clerestory_windows', category: 'architecture', titleEn: 'High, outward-splayed windows', titleHe: 'חלוני שקופים אטומים',

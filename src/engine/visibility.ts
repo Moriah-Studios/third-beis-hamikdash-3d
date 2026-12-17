@@ -99,7 +99,9 @@ export function mergeRigidParts(parent: THREE.Object3D, parts: readonly THREE.Me
     const g = mesh.geometry.index ? mesh.geometry.clone() : indexGeometry(mesh.geometry);
     return g.applyMatrix4(local.multiplyMatrices(inverse, mesh.matrixWorld));
   });
-  return mergeGeometries(shapes, false);
+  const merged = mergeGeometries(shapes, false);
+  for (const g of shapes) g.dispose();
+  return merged;
 }
 
 /** The numbers of an attribute, one after another. Plain arrays are used as they are. */
@@ -499,6 +501,10 @@ export class VisibilitySet {
   private readonly roots = new Set<THREE.Object3D>();
   readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
+  private readonly lastPatchMatrix = new THREE.Matrix4();
+  private lastPatchPixel = -1;
+  private lastPatchEnabled = false;
+  private lastPatchCount = -1;
   private readonly eye = new THREE.Vector3();
   private readonly sweep = new THREE.Vector3();
   private readonly views: View[] = [];
@@ -612,6 +618,7 @@ export class VisibilitySet {
       return false;
     });
     this.strangers.length = 0;
+    this.lastPatchPixel = -1;
     this.invalidateShadows();
     this.rebuildActive();
   }
@@ -1058,19 +1065,30 @@ export class VisibilitySet {
     }
     if (this.fitShadow && !this.region.isEmpty()) shadowTexel = this.fitShadow(this.region);
     const pixel = ((2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / height) * this.detailScale;
-    // Ground, rocks and groves are entirely outdoors. Rewrite buffers only on a patch change.
-    for (const batch of this.patches) {
-      let changed = false;
-      for (let i = 0; i < batch.patches.length; i++) {
-        const { box, spheres } = batch.patches[i]!;
-        let level = !this.enabled ? 0 : this.seesBox(box, false, 1) ? this.levelFor(batch, box.distanceToPoint(this.eye) * pixel) : NONE;
-        // This was three's second test when each patch had its own draw.
-        if (level !== NONE && !this.frustum.intersectsSphere(spheres[level]!)) level = NONE;
-        if (batch.levels[i] === level) continue;
-        batch.levels[i] = level;
-        changed = true;
+    // Ground, rocks and groves are entirely outdoors. Skip the patch pass when camera & settings are unchanged.
+    const patchesDirty = this.stale
+      || this.lastPatchPixel !== pixel
+      || this.lastPatchEnabled !== this.enabled
+      || this.lastPatchCount !== this.patches.length
+      || !this.matrix.equals(this.lastPatchMatrix);
+    if (patchesDirty) {
+      this.lastPatchMatrix.copy(this.matrix);
+      this.lastPatchPixel = pixel;
+      this.lastPatchEnabled = this.enabled;
+      this.lastPatchCount = this.patches.length;
+      for (const batch of this.patches) {
+        let changed = false;
+        for (let i = 0; i < batch.patches.length; i++) {
+          const { box, spheres } = batch.patches[i]!;
+          let level = !this.enabled ? 0 : this.seesBox(box, false, 1) ? this.levelFor(batch, box.distanceToPoint(this.eye) * pixel) : NONE;
+          // This was three's second test when each patch had its own draw.
+          if (level !== NONE && !this.frustum.intersectsSphere(spheres[level]!)) level = NONE;
+          if (batch.levels[i] === level) continue;
+          batch.levels[i] = level;
+          changed = true;
+        }
+        if (changed) batch.compact(batch.levels);
       }
-      if (changed) batch.compact(batch.levels);
     }
     if (!this.enabled) {
       for (const item of items) { item.seen = 0; item.planned = 0; }

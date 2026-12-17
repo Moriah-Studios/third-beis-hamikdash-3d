@@ -73,9 +73,21 @@ const WEST = -Math.PI / 2;
 const SOUTH = 0;
 const NORTH = Math.PI;
 
+const _framePos = new THREE.Vector3();
+const _frameScale = new THREE.Vector3();
+const _frameEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+const _frameQuat = new THREE.Quaternion();
+const _frameMatA = new THREE.Matrix4();
+const _frameMatB = new THREE.Matrix4();
+const _frameVecA = new THREE.Vector3();
+
 /** A place, turned about Y, then X, then Z. */
 const frame = (x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0, scale = 1): THREE.Matrix4 =>
   new THREE.Matrix4().compose(v3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), v3(scale, scale, scale));
+
+/** Fill `out` with a place turned about Y, then X, then Z — zero heap allocations for per-frame loops. */
+const frameInto = (out: THREE.Matrix4, x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0, scale = 1): THREE.Matrix4 =>
+  out.compose(_framePos.set(x, y, z), _frameQuat.setFromEuler(_frameEuler.set(pitch, yaw, roll, 'YXZ')), _frameScale.set(scale, scale, scale));
 
 /** A frame whose Y axis points along `dir`. */
 const along = (origin: V3, dir: V3): THREE.Matrix4 =>
@@ -2186,13 +2198,13 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const gap = tent ? way.length / count : 4.6;
     pieces.push(piece(['sukkos_circuit'], [walkers, kit.patches(walkers)], {
       update: (t) => {
-        for (const i of range(count)) {
+        for (let i = 0; i < count; i++) {
           // Two walk side by side.
           const d = t * 1.5 + (way.length * 0.64) - (tent ? i : i >> 1) * gap * (tent ? 1 : 1.5);
           const turn = way.at(d, at);
           const side = tent ? 0 : (i % 2 ? 0.72 : -0.72);
           const step = t * 4.2 + i * 1.9;
-          walkers.setMatrixAt(i, frame(at.x + Math.cos(turn) * side, at.y + 0.05 * Math.abs(Math.sin(step)), at.z - Math.sin(turn) * side, turn, 0, 0.022 * Math.sin(step)));
+          walkers.setMatrixAt(i, frameInto(_frameMatA, at.x + Math.cos(turn) * side, at.y + 0.05 * Math.abs(Math.sin(step)), at.z - Math.sin(turn) * side, turn, 0, 0.022 * Math.sin(step)));
         }
         walkers.instanceMatrix.needsUpdate = true;
       },
@@ -3246,12 +3258,12 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const out = Math.sin(beat);
         const high = Math.sin(beat * 2 - 0.6);
         const lean = out * 0.085;
-        const step = side.clone().multiplyScalar(out * 0.2);
-        m4.makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(turn));
-        pair[0]!.setMatrixAt(0, m4.clone().multiply(frame(0, 0, -gap, 0, lean)));
-        pair[1]!.setMatrixAt(0, m4.clone().multiply(frame(0, 0, gap, Math.PI, -lean)));
-        pair[2]!.setMatrixAt(0, frame(x + step.x, y + lift + 0.03 + high * 0.07, z + step.z, turn + EAST, 0, 0));
-        for (const mesh of pair) mesh.instanceMatrix.needsUpdate = true;
+        _frameVecA.copy(side).multiplyScalar(out * 0.2);
+        m4.makeTranslation(x, y, z).multiply(_frameMatA.makeRotationY(turn));
+        pair[0]!.setMatrixAt(0, _frameMatB.copy(m4).multiply(frameInto(_frameMatA, 0, 0, -gap, 0, lean)));
+        pair[1]!.setMatrixAt(0, _frameMatB.copy(m4).multiply(frameInto(_frameMatA, 0, 0, gap, Math.PI, -lean)));
+        pair[2]!.setMatrixAt(0, frameInto(_frameMatA, x + _frameVecA.x, y + lift + 0.03 + high * 0.07, z + _frameVecA.z, turn + EAST, 0, 0));
+        for (let i = 0; i < pair.length; i++) pair[i]!.instanceMatrix.needsUpdate = true;
       },
     }));
   }
@@ -3672,12 +3684,13 @@ function buildHakhel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     };
     pieces.push(piece(['hakhel_scroll'], [...men, kit.patchesAt(places), scroll], {
       update: (_, t) => {
-        men.forEach((mesh, i) => {
+        for (let i = 0; i < men.length; i++) {
+          const mesh = men[i]!;
           const p = places[i]!;
           const near = Math.abs(t - (first + every * (i - 1))) < 0.9 || Math.abs(t - (first + every * i)) < 0.9;
-          mesh.setMatrixAt(0, frame(p.x, p.y, p.z, turnOf(i, t), near ? 0.04 : 0));
+          mesh.setMatrixAt(0, frameInto(_frameMatA, p.x, p.y, p.z, turnOf(i, t), near ? 0.04 : 0));
           mesh.instanceMatrix.needsUpdate = true;
-        });
+        }
         const step = clamp(Math.floor((t - first + 0.45) / every), -1, 3);
         const at = first + every * step;
         const giver = Math.max(0, step);
@@ -3687,7 +3700,7 @@ function buildHakhel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         from.lerp(to, f);
         from.y += 0.12 * Math.sin(Math.PI * f);
         const turn = lerp(turnOf(giver, t), turnOf(Math.min(4, giver + 1), t) + Math.PI, f);
-        scroll.setMatrixAt(0, frame(from.x, from.y, from.z, turn));
+        scroll.setMatrixAt(0, frameInto(_frameMatA, from.x, from.y, from.z, turn));
         scroll.instanceMatrix.needsUpdate = true;
       },
     }));
@@ -4269,13 +4282,15 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
       lamps: [fireLight(glow, 10, 3)],
       update: (_, since) => {
         const left = 11 * (1 - smoothstep(since, -1.5, 8.5));
-        const step = (n: number): number => Math.min(1, left) * 0.06 * Math.abs(Math.sin(since * 4.4 + n * 1.7));
-        marks.forEach(([dx, dz], i) => {
-          m4.copy(frame(x + dx - left, y + step(i), z + dz, EAST, 0, Math.min(1, left) * 0.02 * Math.sin(since * 4.4 + i * 1.7)));
+        const gait = Math.min(1, left);
+        for (let i = 0; i < marks.length; i++) {
+          const [dx, dz] = marks[i]!;
+          const phase = since * 4.4 + i * 1.7;
+          frameInto(m4, x + dx - left, y + gait * 0.06 * Math.abs(Math.sin(phase)), z + dz, EAST, 0, gait * 0.02 * Math.sin(phase));
           bearers.setMatrixAt(i, m4);
           fire.move(i, at.copy(tip).applyMatrix4(m4), 1.05);
-        });
-        man.setMatrixAt(0, frame(x - 3.4 - left, y + step(7), z, EAST));
+        }
+        man.setMatrixAt(0, frameInto(m4, x - 3.4 - left, y + gait * 0.06 * Math.abs(Math.sin(since * 4.4 + 7 * 1.7)), z, EAST));
         bearers.instanceMatrix.needsUpdate = man.instanceMatrix.needsUpdate = true;
         glow.x = x - 1.5 - left;
       },
@@ -4303,10 +4318,12 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
       lamps: glow.map((p, i) => fireLight(p, tent ? 7 : 11, 5 + i)),
       update: (_, since) => {
         const left = way * (1 - smoothstep(since, -2, 10));
-        for (const [g, s] of [-1, 1].entries()) {
-          for (const k of range(count)) {
-            const walk = Math.min(1, left) * Math.sin(since * 4.6 + k * 1.3 + g);
-            m4.copy(frame(x + (k % 2 ? 0.28 : -0.12) * s, y + 0.05 * Math.abs(walk), z + s * (1.55 + k * gap + left), s < 0 ? SOUTH : NORTH, 0, 0.018 * walk, size));
+        const gait = Math.min(1, left);
+        for (let g = 0; g < 2; g++) {
+          const s = g ? 1 : -1;
+          for (let k = 0; k < count; k++) {
+            const walk = gait * Math.sin(since * 4.6 + k * 1.3 + g);
+            frameInto(m4, x + (k % 2 ? 0.28 : -0.12) * s, y + 0.05 * Math.abs(walk), z + s * (1.55 + k * gap + left), s < 0 ? SOUTH : NORTH, 0, 0.018 * walk, size);
             if (k) others.setMatrixAt(g * (count - 1) + k - 1, m4);
             else {
               leaders.setMatrixAt(g, m4);
@@ -4880,15 +4897,17 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const gone = way * (1 - Math.exp(-since / 17));
         const pace = 1 / (1 + since / 14);
         march.position.set(startX + gone, startY + (startX + gone - (causeway?.x0 ?? 0)) * slope + 0.02 * Math.abs(Math.sin(gone * 3)), startZ);
-        legs.forEach((leg, h) => {
-          for (const [i, s] of [-1, 1].entries()) {
+        for (let h = 0; h < legs.length; h++) {
+          const leg = legs[h]!;
+          for (let i = 0; i < 2; i++) {
+            const s = i ? 1 : -1;
             const a = 0.3 * Math.min(1, pace * 2.5) * Math.sin(gone * 2.9 + (s > 0 ? Math.PI : 0) + h * 1.3);
             swing.makeTranslation(s * 0.34, hip, (h ? -1.62 : 1.02) * 0.94)
               .multiply(scratch.matrix.makeRotationX(a)).multiply(scratch.matrix.makeScale(0.94, 0.94, 0.94)).multiply(scratch.matrix.makeTranslation(0, -1.75, 0));
             leg.setMatrixAt(i, swing);
           }
           leg.instanceMatrix.needsUpdate = true;
-        });
+        }
       },
     }));
   }
@@ -4943,14 +4962,14 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const now = t - turn * 1.75;
         const busy = turn >= 0 && turn < 7;
         body.rotation.x = busy ? 0.05 * Math.sin(Math.min(1, now / 0.7) * Math.PI) : 0;
-        range(each).forEach((i) => {
+        for (let i = 0; i < each; i++) {
           const fly = now - 0.22 - i * 0.03;
           const on = busy && fly > 0 && fly < 0.95;
           const speed = 5.6 + i * 0.7;
           m4.makeScale(on ? 1 : 0, on ? 1 : 0, on ? 1 : 0);
           m4.setPosition(origin.x - speed * fly, origin.y + 1.3 * fly - 4.2 * fly * fly, origin.z + (i - 1.5) * 0.16 * fly);
           drops.setMatrixAt(i, m4);
-        });
+        }
         drops.instanceMatrix.needsUpdate = true;
       },
     }));
@@ -5013,8 +5032,8 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const k = clamp((since - 8.5) / 1.1, 0, 1);
         const gone = since > 9.6 ? 0 : 1;
         const ask = k > 0 ? 0 : 0.14 * Math.sin(since * 2.2);
-        const p = from.clone().lerp(to, k);
-        m4.copy(frame(p.x, p.y + 4.6 * k * (1 - k) + ask * 0.5, p.z, 0.4, k * 5, 0.25 + ask, gone));
+        const p = _frameVecA.copy(from).lerp(to, k);
+        frameInto(m4, p.x, p.y + 4.6 * k * (1 - k) + ask * 0.5, p.z, 0.4, k * 5, 0.25 + ask, gone);
         bundle.setMatrixAt(0, m4);
         bundle.instanceMatrix.needsUpdate = true;
       },
@@ -5088,10 +5107,11 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const m4 = new THREE.Matrix4();
     pieces.push(piece(['parah_ashes'], meshes, {
       update: (elapsed) => {
-        standing.forEach(({ at: p, turn }, i) => {
+        for (let i = 0; i < standing.length; i++) {
+          const { at: p, turn } = standing[i]!;
           const beat = Math.sin(elapsed * 2.3 + i * 2.4);
-          beaters.setMatrixAt(i, m4.copy(frame(...p, turn, 0.16 * Math.max(-0.4, beat) ** 3 * 1.6, 0, size)));
-        });
+          beaters.setMatrixAt(i, frameInto(m4, p[0], p[1], p[2], turn, 0.16 * Math.max(-0.4, beat) ** 3 * 1.6, 0, size));
+        }
         beaters.instanceMatrix.needsUpdate = true;
       },
     }));
@@ -5530,15 +5550,16 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
         const sideways = smoothstep(which, 0.25, 0.6);
         const angle = 0.34 * Math.sin(t * 1.7 + 0.8) * lerp(0.2, 1, sideways);
         const lift = 0.75 * Math.sin(t * 2.1 + 0.4) * (1 - 0.85 * sideways);
-        m4.copy(frame(foot.x, foot.y, foot.z, turn, 0, angle * 0.16));
+        frameInto(m4, foot.x, foot.y, foot.z, turn, 0, angle * 0.16);
         men.setMatrixAt(0, m4);
-        m4.multiply(frame(hands.x, hands.y, hands.z, 0, 0.1, angle)).multiply(scratch.matrix.makeTranslation(0, lift, 0));
+        m4.multiply(frameInto(_frameMatA, hands.x, hands.y, hands.z, 0, 0.1, angle)).multiply(scratch.matrix.makeTranslation(0, lift, 0));
         poles.setMatrixAt(0, m4);
         men.instanceMatrix.needsUpdate = poles.instanceMatrix.needsUpdate = true;
-        tongues.forEach(({ up, size, a }, i) => {
+        for (let i = 0; i < tongues.length; i++) {
+          const { up, size, a } = tongues[i]!;
           fire.move(i, tip.set(Math.sin(a) * 0.22, up, Math.cos(a) * 0.22).applyMatrix4(m4), size);
           if (i === 2) glow.copy(tip);
-        });
+        }
       },
     }));
   }
@@ -5561,7 +5582,7 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
     const place = new THREE.Vector3();
     pieces.push(piece(['beacon_chain'], [flames.mesh], {
       update: (t) => {
-        for (const i of range(moving)) {
+        for (let i = 0; i < moving; i++) {
           const hill = Math.floor(i / 3);
           const { at, size } = fires[i]!;
           const big = hills[hill]![3];
@@ -5850,7 +5871,7 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       update: (t) => {
         // He draws the sickle towards him and bends down again.
         const pull = Math.max(0, Math.sin(t * 1.5 + 0.5)) ** 2;
-        reaper.setMatrixAt(0, m4.copy(frame(...cutter.at, cutter.turn + pull * 0.16, -pull * 0.13)));
+        reaper.setMatrixAt(0, frameInto(m4, cutter.at[0], cutter.at[1], cutter.at[2], cutter.turn + pull * 0.16, -pull * 0.13));
         reaper.instanceMatrix.needsUpdate = true;
       },
     }));
@@ -5959,7 +5980,7 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       ],
       update: (t) => {
         // He rocks the pipe, so that the grain rolls in it.
-        drum.setMatrixAt(0, frame(...pipe, 0, 0.5 * Math.sin(t * 1.9)));
+        drum.setMatrixAt(0, frameInto(_frameMatA, pipe[0], pipe[1], pipe[2], 0, 0.5 * Math.sin(t * 1.9)));
         drum.instanceMatrix.needsUpdate = true;
       },
     }));
@@ -7348,21 +7369,23 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   });
 
   /**
-   * All four lights come and go together. For each new number of lights three.js compiles every material once
-   * more, and then keeps that version. So there are two numbers only: with the four, and without them.
+   * Keep the four pooled PointLights permanently visible once allocated (setting intensity = 0 when unlit)
+   * so switching between day and night festival stages never changes NUM_POINT_LIGHTS or triggers shader recompiles.
    */
   const light = (): void => {
     lit = shown.flatMap(({ lamps = [] }) => lamps).slice(0, LAMPS);
     if (lit.length && !lights.length) {
-      for (const i of range(LAMPS)) {
+      for (let i = 0; i < LAMPS; i++) {
         const lamp = new THREE.PointLight(0xffa14a, 0, 0, 1.35);
         lamp.name = `festival-light-${i + 1}`;
+        lamp.visible = true;
         lights.push(lamp);
         group.add(lamp);
       }
     }
-    for (const lamp of lights) {
-      lamp.visible = lit.length > 0;
+    for (let i = 0; i < lights.length; i++) {
+      const lamp = lights[i]!;
+      lamp.visible = true;
       lamp.intensity = 0;
     }
   };
