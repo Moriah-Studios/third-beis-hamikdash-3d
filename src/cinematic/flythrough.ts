@@ -828,21 +828,28 @@ function buildExistingPlatformGround(): readonly Solid[] {
     top: (x, z) => (pointInPolygon(x, z, perimeter) && !inExitHole(x, z) ? EXISTING_ESPLANADE_Y : -Infinity),
   });
 
-  // 2. Perimeter Parapet along all 5 Herodian walls (with openings at Wilson's Arch, Robinson's Arch, East Stream)
+  // 2. Perimeter Parapet along all 5 Herodian walls (with openings at Wilson's Arch on BOTH sw->bend & bend->nw, Robinson's Arch, East Gate & East Stream)
   const uWilson = projectOnEdge(sw, bend, wilson);
+  const uWilsonUp = projectOnEdge(bend, nw, wilson);
   const uRobinson = projectOnEdge(sw, bend, robinson);
-  const uStream = projectOnEdge(ne, se, [128 / AMAH, 11.2 / AMAH]);
+  const uEastGate = projectOnEdge(ne, se, HERODIAN_AMOS.shushan);
+  const uStream = projectOnEdge(ne, se, [HERODIAN_AMOS.shushan[0] - 0.19 / AMAH, 10.26]);
   const parapetTop = EXISTING_ESPLANADE_Y + 1.62 / AMAH;
   const parapetThick = (3.2 * 0.48) / AMAH;
   solids.push(
     ...edgeWallSolids(nw, ne, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop),
-    ...edgeWallSolids(ne, se, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop, [[uStream - 4.2 / AMAH, uStream + 4.2 / AMAH]]),
+    ...edgeWallSolids(ne, se, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop, [
+      [uEastGate - 3.1 / AMAH, uEastGate + 3.1 / AMAH],
+      [uStream - 1.25 / AMAH, uStream + 1.25 / AMAH],
+    ]),
     ...edgeWallSolids(se, sw, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop),
     ...edgeWallSolids(sw, bend, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop, [
       [uRobinson - 6.5 / AMAH, uRobinson + 6.5 / AMAH],
       [uWilson - 7.5 / AMAH, uWilson + 7.5 / AMAH],
     ]),
-    ...edgeWallSolids(bend, nw, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop),
+    ...edgeWallSolids(bend, nw, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop, [
+      [0, uWilsonUp + 7.5 / AMAH],
+    ]),
   );
 
   // 3. Solid Subterranean Retaining-Wall Skirts below ESPLANADE_Y with clean open portals at Double & Triple Gates
@@ -866,40 +873,42 @@ function buildExistingPlatformGround(): readonly Solid[] {
     );
   }
 
-  // 4. Excavated Kotel Prayer Plaza, west terrace parapet, and ceremonial steps up to Wilson's Bridge
+  // 4. Excavated Kotel Prayer Plaza, west/south terrace parapets, and ceremonial steps + landing up to Wilson's Bridge
   const westLowYaw = segmentBearing(sw, bend);
   const kotelY = -13.2 / AMAH;
   solids.push(
-    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uWilson - 12 / AMAH, -46 / AMAH, -0.1, kotelY - 1.5, kotelY, false),
-    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uWilson - 12 / AMAH, -48 / AMAH, -45.5 / AMAH, foundation, kotelY + 1.1 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uWilson - 10 / AMAH, -46.2 / AMAH, -0.1, kotelY - 1.5, kotelY, false),
+    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uWilson - 10 / AMAH, -47.4 / AMAH, -45.8 / AMAH, foundation, kotelY + 1.15 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uRobinson + 15.2 / AMAH, -47.4 / AMAH, -0.1, foundation, kotelY + 1.15 / AMAH, true),
     orientedSlope(
       sw, westLowYaw,
       uWilson - 24 / AMAH, uWilson - 10 / AMAH,
-      -14 / AMAH, -1.8 / AMAH,
+      -14 / AMAH, -0.1,
       'u', uWilson - 24 / AMAH, uWilson - 10 / AMAH, kotelY, EXISTING_ESPLANADE_Y, kotelY - 2,
     ),
     orientedBox(sw, westLowYaw, uWilson - 10.2 / AMAH, uWilson + 6 / AMAH, -14 / AMAH, 0.2, EXISTING_ESPLANADE_Y - 2, EXISTING_ESPLANADE_Y, false),
   );
 
-  // 5. Wilson's Bridge deck & parapets spanning west to Upper City
+  // 5. Wilson's Bridge deck & parapets spanning west to Upper City (south parapet opens where Kotel stairs landing joins!)
   const bridgeEndX = -415 / AMAH;
   const bridgeHalfW = 6.2 / AMAH;
   solids.push(
     { x: [bridgeEndX, wilson[0] + 4], z: [wilson[1] - bridgeHalfW, wilson[1] + bridgeHalfW], base: EXISTING_ESPLANADE_Y - 3, top: () => EXISTING_ESPLANADE_Y },
-    body(bridgeEndX, wilson[0] - 0.5, wilson[1] + bridgeHalfW, wilson[1] + bridgeHalfW + 1.6, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 2.5),
-    body(bridgeEndX, wilson[0] - 0.5, wilson[1] - bridgeHalfW - 1.6, wilson[1] - bridgeHalfW, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 2.5),
+    body(bridgeEndX, wilson[0] - 14.0 / AMAH, wilson[1] + bridgeHalfW, wilson[1] + bridgeHalfW + 1.6, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 2.5),
+    body(wilson[0] - 1.2 / AMAH, wilson[0] + 0.8 / AMAH, wilson[1] + bridgeHalfW, wilson[1] + bridgeHalfW + 1.6, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 2.5),
+    body(bridgeEndX, wilson[0] + 0.8 / AMAH, wilson[1] - bridgeHalfW - 1.6, wilson[1] - bridgeHalfW, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 2.5),
   );
 
-  // 6. Robinson's Arch landing & descending southern staircase
+  // 6. Robinson's Arch vaulted landing & descending southern staircase from the western pier
   const robLandY = (-1.68 - 0.08) / AMAH;
-  const robBotY = Math.min(-24, terrainHeightAt(HERODIAN_WORLD_METERS.robinson[0] - 20, HERODIAN_WORLD_METERS.robinson[1] + 42) - 2) / AMAH;
+  const robBotY = Math.min(-24, terrainHeightAt(HERODIAN_WORLD_METERS.robinson[0] - 16, HERODIAN_WORLD_METERS.robinson[1] + 34) - 2) / AMAH;
   solids.push(
-    orientedBox(sw, westLowYaw, uRobinson - 7 / AMAH, uRobinson + 7 / AMAH, -16 / AMAH, 0.8, robBotY - 6, robLandY, false),
+    orientedBox(sw, westLowYaw, uRobinson - 7 / AMAH, uRobinson + 7 / AMAH, -17 / AMAH, 0.8, robBotY - 6, robLandY, false),
     orientedSlope(
       sw, westLowYaw,
-      uRobinson - 45 / AMAH, uRobinson - 6.8 / AMAH,
-      -14.8 / AMAH, -1.2 / AMAH,
-      'u', uRobinson - 7 / AMAH, uRobinson - 45 / AMAH, robLandY, robBotY, robBotY - 6,
+      uRobinson - 39 / AMAH, uRobinson - 6.8 / AMAH,
+      -16.4 / AMAH, -11.1 / AMAH,
+      'u', uRobinson - 7 / AMAH, uRobinson - 39 / AMAH, robLandY, robBotY, robBotY - 6,
     ),
   );
 
@@ -1091,7 +1100,13 @@ function rishonGround(): Solid[] {
   const [court, floor] = [0.06, 0.08];
   return [
     ...SHARED_APPROACHES,
-    mount(0), slab(oc.x0 - 4, oc.x1 + 4, oc.z0 - 4, oc.z1 + 4, 0.03), slab(ic.x0 - 3, ic.x1 + 3, ic.z0 - 3, ic.z1 + 3, court),
+    mount(0),
+    // Outer gate steps descending from the 500×500 Har HaBayis plateau (y = 0) down to the Square approach terrace (y = -3.5)
+    slab(249.5, 253.0, -8.5, 8.5, 0), slope('x', 260.8, 253.0, -3.5, 0, -8.5, 8.5),
+    slab(-8.5, 8.5, 249.5, 253.0, 0), slope('z', 260.8, 253.0, -3.5, 0, -8.5, 8.5),
+    slab(14.5, 25.5, -253.0, -249.5, 0), slope('z', -260.8, -253.0, -3.5, 0, 14.5, 25.5),
+    slab(-253.0, -249.5, -5.5, 5.5, 0), slope('x', -260.8, -253.0, -3.5, 0, -5.5, 5.5),
+    slab(oc.x0 - 4, oc.x1 + 4, oc.z0 - 4, oc.z1 + 4, 0.03), slab(ic.x0 - 3, ic.x1 + 3, ic.z0 - 3, ic.z1 + 3, court),
     ...enclosure(oc.x0, oc.x1, oc.z0, oc.z1, 4, 0, 8.4, { e: [{ a: -8, b: 8, to: 7.5 }] }),
     ...enclosure(ic.x0, ic.x1, ic.z0, ic.z1, 3, 0, 6.9, { e: [{ a: -5, b: 5, to: 6 }] }),
     // The House with the Yatzi'a round it, then its rooms from the east.
@@ -1177,7 +1192,14 @@ function ezraGround(): Solid[] {
   const [portico0, portico1] = [nz.x0 + 14, nz.x1 - 6];
   return [
     ...SHARED_APPROACHES,
-    mount(0.04), slope('x', w1 + 6, w1, 0, nashim, -12, 12),
+    mount(0.04),
+    // Outer gate steps descending from Ezra's 500×500 Mount gates (y = 0) down to the Square approach terrace (y = -3.5)
+    slab(249, 253.5, -8, 8, 0), slope('x', 261.3, 253.5, -3.5, 0, -8, 8),
+    slab(-28, -12, 249, 255, 0), slope('z', 262.8, 255, -3.5, 0, -28, -12),
+    slab(12, 28, 249, 255, 0), slope('z', 262.8, 255, -3.5, 0, 12, 28),
+    slab(-7.6, 7.6, -253.5, -249, 0), slope('z', -261.3, -253.5, -3.5, 0, -7.6, 7.6),
+    slab(-255, -249, -8, 8, 0), slope('x', -262.8, -255, -3.5, 0, -8, 8),
+    slope('x', w1 + 6, w1, 0, nashim, -12, 12),
     // Ezras Nashim with its gate, and the shelters along the north and the south.
     slab(nz.x0, w1, -out, out, nashim),
     ...[-1, 1].flatMap((s) => [
@@ -1291,8 +1313,8 @@ function sheniGround(): Solid[] {
 
   // Walkable Robinson's Arch bridge deck + descending southern staircase at the SW corner.
   const robinsonSteps: Solid[] = [
-    { x: [robinson[0] - 48, robinson[0] + 6], z: [robinson[1] - 14.5, robinson[1] + 14.5], base: -82, top: () => 0 },
-    slope('z', robinson[1] + 15.8, robinson[1] + 110, 0, -68, robinson[0] - 47, robinson[0] - 32.5),
+    { x: [robinson[0] - 48, robinson[0] + 6], z: [robinson[1] - 14.5, robinson[1] + 14.5], base: -84, top: () => 0 },
+    slope('z', robinson[1] + 15.8, robinson[1] + 110, 0, -81, robinson[0] - 47, robinson[0] - 32.5),
   ];
 
   // Navigable Double & Triple Huldah Southern Steps + continuous vaulted subterranean tunnels + exit hoods (aligned to southYaw!).
@@ -1356,9 +1378,11 @@ function sheniGround(): Solid[] {
   }
 
   // Walkable eastern Shushan landing (extended north to meet Kidron stairs cleanly) & northern Tadi stairs.
+  const shushanFootY = terrainHeightAt((shushan[0] + 117.6) * AMAH, -16 * AMAH) / AMAH;
+  const shushanDrop = Math.max(84, Math.ceil(-shushanFootY + 1.5));
   const outerStairs: Solid[] = [
     slab(shushan[0] - 2, shushan[0] + 12, -22, 10, 0),
-    slope('x', shushan[0] + 12, shushan[0] + 74, 0, -52, -22, -10),
+    slope('x', shushan[0] + 12, shushan[0] + 117.6, 0, -shushanDrop, -22, -10),
     slab(-9.5, 9.5, tadi[1] - 6, tadi[1] + 2, 0),
     slope('z', tadi[1] - 6, tadi[1] - 50, 0, -32, -9.5, 9.5),
   ];

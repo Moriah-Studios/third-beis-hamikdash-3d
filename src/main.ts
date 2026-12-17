@@ -1120,6 +1120,7 @@ async function boot(): Promise<Temple> {
         return null;
       }
       festival.setQuality(engine.quality);
+      festival.setExistingPlatform?.(existingPlatformOn);
       // Inside `temples`, where the source picker already looks. The set pieces belong to every era, so the
       // engine must not cull them by the rooms of the Third House.
       temples.add(festival.group);
@@ -1324,6 +1325,7 @@ async function boot(): Promise<Temple> {
     if (herodianOutlet) herodianOutlet.visible = existingPlatformOn;
     if (squareOutlet) squareOutlet.visible = !existingPlatformOn;
     film.setExistingPlatform(existingPlatformOn);
+    festival?.setExistingPlatform?.(existingPlatformOn);
     jerusalemCity?.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setPresentOnly(today === 'present_only');
     if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);

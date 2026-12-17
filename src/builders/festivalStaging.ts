@@ -44,6 +44,8 @@ export interface FestivalStagingController {
   update(elapsed: number): void;
   setQuality(quality: QualityPreset): void;
   setAtmosphere(state: AtmosphereState): void;
+  /** Align Bayis Shlishi's Parah Adumah bridgehead to either Herodian East Wall (269.6) or Square Terrace (278.5). */
+  setExistingPlatform?(on: boolean): void;
   dispose(): void;
 }
 
@@ -8001,6 +8003,10 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   let began: number | null = null;
   let air: AtmosphereState | null = null;
   let quality: QualityPreset = 'medium';
+  let existingPlatformOn = true;
+  let lastEventId: FestivalEventId | null = null;
+  let lastStageId: string | null = null;
+  let lastEra: TempleEraId = 'bayis_shlishi';
   const lights: THREE.PointLight[] = [];
   /** What the pieces in view have put out of sight. */
   const away: THREE.Object3D[] = [];
@@ -8074,7 +8080,8 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   };
 
   const setFor = (event: FestivalEventId, era: TempleEraId): EventSet => {
-    const key = `${event}:${era}`;
+    const modeTag = event === 'parah_adumah' && era === 'bayis_shlishi' ? (existingPlatformOn ? ':herod' : ':sq') : '';
+    const key = `${event}:${era}${modeTag}`;
     if (built?.key === key) return built;
     if (!kit) {
       kit = new Kit(materials);
@@ -8083,7 +8090,11 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     const using = kit;
     using.era = era;
     using.shots = getEventForEra(event, era).stages.map(({ cameraAmos }) => cameraAmos);
-    const { made: pieces, holding } = using.hold(() => BUILDERS[event](using, era, FESTIVAL_SITES[era]));
+    const baseSite = FESTIVAL_SITES[era];
+    const site: FestivalSite = event === 'parah_adumah' && era === 'bayis_shlishi' && !existingPlatformOn && baseSite.causeway
+      ? { ...baseSite, causeway: { ...baseSite.causeway, x0: 278.5 } }
+      : baseSite;
+    const { made: pieces, holding } = using.hold(() => BUILDERS[event](using, era, site));
     const root = new THREE.Group();
     root.name = key;
     for (const { group: part } of pieces) root.add(part);
@@ -8168,6 +8179,9 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   return {
     group,
     setStage(eventId, stageId, era) {
+      lastEventId = eventId;
+      lastStageId = stageId;
+      lastEra = era;
       const set = eventId ? setFor(eventId, era) : null;
       if (active && !set) {
         active.group.visible = false;
@@ -8205,6 +8219,13 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     setAtmosphere(state) {
       air = state;
       kit?.setAtmosphere(state);
+    },
+    setExistingPlatform(on) {
+      if (existingPlatformOn === on) return;
+      existingPlatformOn = on;
+      if (lastEventId === 'parah_adumah' && lastEra === 'bayis_shlishi') {
+        this.setStage(lastEventId, lastStageId, lastEra);
+      }
     },
     dispose() {
       giveBack();

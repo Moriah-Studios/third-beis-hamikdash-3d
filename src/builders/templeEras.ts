@@ -4964,6 +4964,11 @@ function hillOfMoriah(w: Workshop, court: Area): void {
   k.slab(m.fieldstone, southWay[0], southWay[1], 0, 0.03, southWay[2], southWay[3]);
   const gap = (c: number, half: number): Hole => ({ a: c - half, b: c + half, y0: 0, y1: 99 });
   k.ring(m.drystone, -246.5, 246.5, -246.5, 246.5, 3, 0, 4.2, { e: [gap(0, 8)], s: [gap(0, 8)], n: [gap(20, 5)], w: [gap(0, 5)] });
+  // Broad dressed-stone steps descending from all four gate openings (y = 0) down to the Square approach terrace (y = -3.5).
+  gateSteps(new Face(k, [246.5, 0, 0], EAST), m.drystone, 8.5, 3, 3.5, () => 1.3);
+  gateSteps(new Face(k, [0, 0, 246.5], SOUTH), m.drystone, 8.5, 3, 3.5, () => 1.3);
+  gateSteps(new Face(k, [20, 0, -246.5], NORTH), m.drystone, 5.5, 3, 3.5, () => 1.3);
+  gateSteps(new Face(k, [-246.5, 0, 0], WEST), m.drystone, 5.5, 3, 3.5, () => 1.3);
 }
 
 function buildRishon(store: Store): BuiltEra {
@@ -7182,7 +7187,7 @@ function robinsonsArch(w: Workshop): void {
   // Grand stepped staircase turning SOUTH (+u = +15.8..+110 amos) supported on 5 descending stone arches!
   const stairU0 = archHalfW;
   const stairLen = 94;
-  const stairDrop = 80;
+  const stairDrop = 81;
   const stairSteps = 32;
   for (let i = 0; i < stairSteps; i++) {
     const u0 = stairU0 + (i * stairLen) / stairSteps;
@@ -7196,48 +7201,64 @@ function robinsonsArch(w: Workshop): void {
       f.box(m.shish, u0, u1, topY + 2.1, topY + 2.45, p0 - 0.12, p1 + 0.12);
     }
   }
-  // Five graduated supporting arches beneath the southern flight down to the street (-82 amos)
+  // Five graduated supporting arches beneath the southern flight down to the street (-90 amos)
   const arches = 5;
   const bayLen = stairLen / arches;
   for (let i = 0; i < arches; i++) {
     const bu0 = stairU0 + i * bayLen;
     const buMid = bu0 + bayLen / 2;
     const topHere = -((i + 0.85) * stairDrop) / arches - 3.2;
-    const r = Math.min(bayLen * 0.34, Math.max(2.5, (topHere + 78) * 0.35));
+    const r = Math.min(bayLen * 0.34, Math.max(2.5, (topHere + 80) * 0.35));
     const sp = topHere - r - 1.2;
-    if (sp > -76) {
+    if (sp > -78) {
       const subArch = new THREE.ExtrudeGeometry(
-        archedOutline(-bayLen / 2, bayLen / 2, -82, topHere + 2.2, [{ c: 0, r, spring: sp }]),
+        archedOutline(-bayLen / 2, bayLen / 2, -90, topHere + 2.2, [{ c: 0, r, spring: sp }]),
         { depth: pierD1 - pierD0, bevelEnabled: false, curveSegments: 8 },
       ).translate(buMid, 0, pierD0);
       f.add(m.limestone, subArch);
     } else {
-      f.box(m.limestone, bu0, bu0 + bayLen, -82, topHere + 2.2, pierD0, pierD1);
+      f.box(m.limestone, bu0, bu0 + bayLen, -90, topHere + 2.2, pierD0, pierD1);
     }
   }
 
-  // Tyropoeon Flagstone Street & Vaulted Commercial Shops beneath Robinson's Arch (B. Mazar / Reich & Shukron excavations)
-  const streetY = -80;
-  f.box(m.pave, -44, 126, streetY - 6, streetY, 0.2, pierD0);
-  f.box(m.shish, -44, 126, streetY - 6, streetY + 0.35, 0.2, 8.8);
-  f.box(m.shish, -44, 126, streetY - 6, streetY + 0.35, 29.8, pierD0);
-  // Row of vaulted stone pilgrim shop bays built along the base of the Kotel
-  for (const [shopU0, count] of [[-38, 2], [22, 5]] as const) {
+  // Terraced Tyropoeon Flagstone Street & Vaulted Commercial Shops beneath Robinson's Arch (B. Mazar / Reich & Shukron excavations)
+  // Upper street terrace (u = -44..+46, y = -65.5) sits cleanly above the northern slope, stepping down to the lower street (u = +74..+126, y = -81.0)
+  // flush with Robinson's southern staircase foot and the Stepped Pilgrimage Road!
+  const upperStreetY = -65.5;
+  const lowerStreetY = -81.0;
+  f.box(m.limestone, -44, 46, -90, upperStreetY - 0.3, 0.2, pierD0);
+  f.box(m.pave, -44, 46, upperStreetY - 0.3, upperStreetY, 0.2, pierD0);
+  f.box(m.shish, -44, 46, upperStreetY - 0.3, upperStreetY + 0.35, 0.2, 8.8);
+  f.box(m.shish, -44, 46, upperStreetY - 0.3, upperStreetY + 0.35, 29.8, pierD0);
+  // Broad stepped Tyropoeon street descent connecting upper (-65.5) to lower (-81.0) terrace across u = 46..74
+  const streetSteps = 16;
+  for (let i = 0; i < streetSteps; i++) {
+    const su0 = 46 + (i * 28) / streetSteps;
+    const su1 = 46 + ((i + 1) * 28) / streetSteps + 0.08;
+    const sy = lerp(upperStreetY, lowerStreetY, (i + 1) / streetSteps);
+    f.box(m.limestone, su0, su1, -90, sy - 0.25, 0.2, pierD0);
+    f.box(m.pave, su0, su1, sy - 0.25, sy, 0.2, pierD0);
+  }
+  f.box(m.limestone, 74, 126, -92, lowerStreetY - 0.3, 0.2, pierD1 + 2);
+  f.box(m.pave, 74, 126, lowerStreetY - 0.3, lowerStreetY, 0.2, pierD1 + 2);
+  f.box(m.shish, 74, 126, lowerStreetY - 0.3, lowerStreetY + 0.35, 0.2, 8.8);
+  // Vaulted stone pilgrim shop bays along the base of the Kotel on both upper and lower street terraces
+  for (const [shopU0, count, shopY] of [[-38, 2, upperStreetY], [18, 2, upperStreetY], [78, 3, lowerStreetY]] as const) {
     const shopPitch = 14;
     const shopLen = count * shopPitch;
     const shopBays: Bay[] = range(count).map((i) => ({
       c: (i - (count - 1) / 2) * shopPitch,
       r: 3.6,
-      spring: streetY + 4.4,
+      spring: shopY + 4.4,
     }));
     const facade = new THREE.ExtrudeGeometry(
-      archedOutline(-shopLen / 2, shopLen / 2, streetY, streetY + 10.2, shopBays),
+      archedOutline(-shopLen / 2, shopLen / 2, shopY, shopY + 10.2, shopBays),
       { depth: 7.4, bevelEnabled: false, curveSegments: 8 },
     ).translate(shopU0 + shopLen / 2, 0, 0.2);
     f.add(m.limestone, facade);
-    f.box(m.pave, shopU0 - 0.3, shopU0 + shopLen + 0.3, streetY + 10.2, streetY + 10.7, 0.2, 7.9);
+    f.box(m.pave, shopU0 - 0.3, shopU0 + shopLen + 0.3, shopY + 10.2, shopY + 10.7, 0.2, 7.9);
     for (const bay of shopBays) {
-      f.box(m.dark, shopU0 + shopLen / 2 + bay.c - 3.4, shopU0 + shopLen / 2 + bay.c + 3.4, streetY + 0.2, streetY + 4.4, 0.4, 1.2);
+      f.box(m.dark, shopU0 + shopLen / 2 + bay.c - 3.4, shopU0 + shopLen / 2 + bay.c + 3.4, shopY + 0.2, shopY + 4.4, 0.4, 1.2);
     }
   }
 }
@@ -7455,18 +7476,33 @@ function shushanGate(
     // staircase arrives cleanly onto a full stone terrace flush with the Shushan Gate threshold.
     const sf = new Face(k, at, yaw);
     const drop = place.stepDrop;
-    sf.box(body, -10, 22, -drop - 12, 0, 0, 12);
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const groundUnder = (u: number, d: number): number =>
+      terrainHeightAt((at[0] + u * cosY + d * sinY) * AMAH, (at[2] - u * sinY + d * cosY) * AMAH) / AMAH;
+    const landFoot = Math.min(-drop - 12, groundUnder(6, 12) - 10);
+    sf.box(body, -10, 22, landFoot, 0, 0, 12);
     sf.box(trim, -10.2, 22.2, -0.3, 0.02, 0, 12.2);
-    // Low stone balustrades around the outer terrace edges (leaving the stair mouth u = 10..22 at d = 12 open).
+    // Low stone balustrades around the outer terrace edges, leaving BOTH the northern Kidron stair mouth
+    // (u = 10..22) AND the axial Parah Adumah bridgehead (u = -6.0..+6.0) cleanly open!
     sf.box(trim, -10.2, -9.2, 0.02, 1.85, 0, 12.2);
     sf.box(trim, 21.2, 22.2, 0.02, 1.85, 0, 12.2);
-    sf.box(trim, -10.2, 10.5, 0.02, 1.85, 11.2, 12.2);
-    // Stepped Kidron descent north of the z = 0 Parah Adumah axis (u = +10..+22 is north in East-facing Face)
-    const steps = 26;
+    sf.box(trim, -10.2, -6.0, 0.02, 1.85, 11.2, 12.2);
+    sf.box(trim, 6.0, 10.5, 0.02, 1.85, 11.2, 12.2);
+    // Flanking bridgehead piers marking the axial z = 0 Parah Adumah causeway opening
+    for (const s of signs) sf.box(trim, s * 6.3 - 0.55, s * 6.3 + 0.55, 0.02, 2.35, 11.0, 12.4);
+    // Stepped Kidron descent north of the z = 0 Parah Adumah axis (u = +10..+22 is north in East-facing Face),
+    // descending all the way into the Kidron Valley slope with grounded masonry skirts so zero treads float!
+    const steps = 44;
+    const tread = 2.4;
+    const footGroundY = groundUnder(16, 12 + steps * tread);
+    const fullDrop = Math.max(drop, Math.ceil(-footGroundY + 1.5));
     for (let i = 0; i < steps; i++) {
-      const y = -((i + 1) * drop) / steps;
-      sf.box(body, 10, 22, -drop - 12, y, 12 + i * 2.4, 12 + (i + 1) * 2.4 + 0.06);
-      for (const p of [10, 22]) sf.box(trim, p - 0.5, p + 0.5, y, y + 1.8, 12 + i * 2.4, 12 + (i + 1) * 2.4 + 0.06);
+      const d0 = 12 + i * tread;
+      const d1 = d0 + tread + 0.06;
+      const y = -((i + 1) * fullDrop) / steps;
+      const skirtBot = Math.min(y - 10, groundUnder(16, (d0 + d1) * 0.5) - 10);
+      sf.box(body, 10, 22, skirtBot, y, d0, d1);
+      for (const p of [10, 22]) sf.box(trim, p - 0.5, p + 0.5, y, y + 1.8, d0, d1);
     }
   } else {
     gateSteps(new Face(k, at, yaw), body, 10 * size, wall, 4.5, () => 1.3);
@@ -7887,7 +7923,7 @@ function buildSheni(store: Store): BuiltEra {
     w.about('sheni_shushan_gate', () => shushanGate(w, workOfHerod(m), {
       at: [HERODIAN_AMOS.shushan[0], 0, HERODIAN_AMOS.shushan[1]],
       yaw: HERODIAN_WALLS_AMOS.eastYaw + Math.PI,
-      stepDrop: 52,
+      stepDrop: 84,
     }));
   });
 

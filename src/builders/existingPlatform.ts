@@ -268,6 +268,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   };
 
   const uWilson = proj(sw, bend, wilson);
+  const uWilsonUp = proj(bend, nw, wilson);
   const uRobinson = proj(sw, bend, robinson);
   const { shushan } = HERODIAN_WORLD_METERS;
   const uEastGate = proj(ne, se, shushan); // Axial Third Temple East Gate & Parah Adumah bridgehead (z = 0)
@@ -277,40 +278,58 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   addParapetWall(ne, se, [[uEastGate - 3.1, uEastGate + 3.1], [uStream - 1.25, uStream + 1.25]]);
   addParapetWall(se, sw);
   addParapetWall(sw, bend, [[uRobinson - 6.5, uRobinson + 6.5], [uWilson - 7.5, uWilson + 7.5]]);
-  addParapetWall(bend, nw);
+  addParapetWall(bend, nw, [[0, uWilsonUp + 7.5]]);
 
   // 5. Excavated Kotel Prayer Plaza along the Western Wall (OUTWARD WEST = -c, between Robinson's Arch and Wilson's Arch, y = -13.2 m)
   const kotelPlazaY = -13.2;
-  addSegmentBox(paveParts, sw, bend, uRobinson + 14, uWilson - 12, kotelPlazaY - 0.5, kotelPlazaY, -46, -0.2, 3.6);
-  // Retaining terrace wall bordering the west side of the Kotel Plaza
-  addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uWilson - 12, FOOTING_Y + 18, kotelPlazaY + 1.1, -48.0, -45.5);
-  // Broad ceremonial steps connecting the Kotel Plaza up to Wilson's Bridge promenade
+  // Solid masonry terrace foundation beneath the entire Kotel Plaza so it never floats above the Tyropoeon slope
+  addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uWilson - 10, FOOTING_Y + 18, kotelPlazaY - 0.15, -46.5, -0.1, [7.2, 7.2]);
+  addSegmentBox(paveParts, sw, bend, uRobinson + 14, uWilson - 10, kotelPlazaY - 0.15, kotelPlazaY, -46.2, -0.1, 3.6);
+  // Retaining parapet wall bordering the west and south edges of the Kotel Plaza
+  addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uWilson - 10, kotelPlazaY, kotelPlazaY + 1.15, -47.4, -45.8);
+  addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uRobinson + 15.2, kotelPlazaY, kotelPlazaY + 1.15, -47.4, -0.1);
+  // Broad ceremonial steps connecting the Kotel Plaza flush up to a top landing meeting Wilson's Bridge (c = -14.0..0)
   const kotelSteps = 18;
+  const kotelStartU = uWilson - 24;
+  const kotelTopU = uWilson - 10;
   for (let i = 0; i < kotelSteps; i++) {
-    const t = i / kotelSteps;
-    const sy = kotelPlazaY + t * (ESPLANADE_Y - kotelPlazaY);
-    addSegmentBox(stoneParts, sw, bend, uWilson - 24 + t * 14, uWilson - 10, kotelPlazaY - 1, sy, -14.0, -2.0, 4.8);
+    const t0 = i / kotelSteps;
+    const t1 = (i + 1) / kotelSteps;
+    const su0 = kotelStartU + t0 * (kotelTopU - kotelStartU);
+    const su1 = kotelStartU + t1 * (kotelTopU - kotelStartU) + 0.08;
+    const sy = kotelPlazaY + t1 * (ESPLANADE_Y - kotelPlazaY);
+    addSegmentBox(stoneParts, sw, bend, su0, su1, kotelPlazaY - 1, sy, -14.0, -0.1, 4.8);
+    // Stepped west cheek parapet flanking the Kotel stairs
+    addSegmentBox(stoneParts, sw, bend, su0, su1, kotelPlazaY - 1, sy + 1.15, -14.85, -14.0, 4.8);
   }
+  // Flush upper stone landing joining the Kotel staircase smoothly into the south side of Wilson's Bridge
+  addSegmentBox(stoneParts, sw, bend, kotelTopU, uWilson - 6.0, kotelPlazaY - 1, ESPLANADE_Y - 0.12, -14.0, 0.2, 4.8);
+  addSegmentBox(paveParts, sw, bend, kotelTopU, uWilson - 6.0, ESPLANADE_Y - 0.12, ESPLANADE_Y, -14.0, 0.2, 3.6);
+  addSegmentBox(stoneParts, sw, bend, kotelTopU, uWilson - 6.0, ESPLANADE_Y, ESPLANADE_Y + 1.15, -14.85, -14.0, 4.8);
 
   // 6. Existing Wilson's Arch / Great Western Viaduct (connecting Upper City directly onto the existing platform)
-  const bridgeStartX = wilson[0] - 0.5;
+  const bridgeStartX = wilson[0] + 0.8;
   const bridgeEndX = -415;
   const bridgeZ = wilson[1];
   const bridgeHalfW = 6.2;
   const bridgeDeckY = ESPLANADE_Y;
-  // Road deck + parapets
+  // Road deck + parapets (with a clean 12.8 m opening on the south parapet where the Kotel stairs landing joins!)
   stoneParts.push(toNonIndexedBoxUV(
     new THREE.BoxGeometry(bridgeStartX - bridgeEndX, 1.3, bridgeHalfW * 2 + 1.6)
       .translate((bridgeStartX + bridgeEndX) * 0.5, bridgeDeckY - 0.65, bridgeZ),
     [6, 6],
   ));
-  for (const s of [-1, 1] as const) {
+  const addBridgeParapet = (x0: number, x1: number, s: -1 | 1): void => {
+    if (x1 - x0 <= 0.2) return;
     stoneParts.push(toNonIndexedBoxUV(
-      new THREE.BoxGeometry(bridgeStartX - bridgeEndX, 1.15, 0.75)
-        .translate((bridgeStartX + bridgeEndX) * 0.5, bridgeDeckY + 0.575, bridgeZ + s * (bridgeHalfW + 0.4)),
+      new THREE.BoxGeometry(x1 - x0, 1.15, 0.75)
+        .translate((x0 + x1) * 0.5, bridgeDeckY + 0.575, bridgeZ + s * (bridgeHalfW + 0.4)),
       [6, 6],
     ));
-  }
+  };
+  addBridgeParapet(bridgeEndX, bridgeStartX, -1);
+  addBridgeParapet(bridgeEndX, wilson[0] - 14.0, 1);
+  addBridgeParapet(wilson[0] - 1.2, bridgeStartX, 1);
   // 11 vaulted masonry arches spanning the Tyropoeon Valley
   const spans = 11;
   const bayLen = (bridgeStartX - bridgeEndX) / spans;
@@ -337,17 +356,53 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     stoneParts.push(toNonIndexedBoxUV(arch, [7.2, 7.2]));
   }
 
-  // 7. Robinson's Arch Monumental Southwestern Stairway (OUTWARD WEST = -c, aligned with HERODIAN_WORLD_METERS.robinson)
+  // 7. Robinson's Arch Monumental Southwestern Arch & Stairway (OUTWARD WEST = -c, aligned with HERODIAN_WORLD_METERS.robinson)
   const robLandY = ESPLANADE_Y - 0.08;
-  const robBotY = Math.min(-24, terrainHeightAt(robinson[0] - 20, robinson[1] + 42) - 2);
-  // Pier & landing west of SW corner
-  addSegmentBox(stoneParts, sw, bend, uRobinson - 7, uRobinson + 7, robBotY - 6, robLandY, -16, 0);
-  // Broad stepped flight descending southward from Robinson's landing into the Tyropoeon street
-  const robSteps = 28;
+  const robBotY = Math.min(-24, terrainHeightAt(robinson[0] - 16, robinson[1] + 34) - 2);
+  // Genuine vaulted Robinson's Arch spanning west across the Tyropoeon street (c = -10.5..+0.4, open street underneath!)
+  {
+    const archC0 = -10.6;
+    const archC1 = 0.5;
+    const archMidC = (archC0 + archC1) * 0.5;
+    const rArch = 4.4;
+    const springY = robLandY - 1.2 - rArch;
+    const sh = new THREE.Shape();
+    sh.moveTo(archC0, robBotY - 6);
+    sh.lineTo(archMidC - rArch, robBotY - 6);
+    sh.lineTo(archMidC - rArch, springY);
+    sh.absarc(archMidC, springY, rArch, Math.PI, 0, true);
+    sh.lineTo(archMidC + rArch, robBotY - 6);
+    sh.lineTo(archC1, robBotY - 6);
+    sh.lineTo(archC1, robLandY - 0.12);
+    sh.lineTo(archC0, robLandY - 0.12);
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 14, bevelEnabled: false, curveSegments: 10 })
+      .rotateY(-Math.PI / 2)
+      .translate(uRobinson + 7, 0, 0)
+      .rotateY(segmentBearing(sw, bend))
+      .translate(sw[0], 0, sw[1]);
+    stoneParts.push(toNonIndexedBoxUV(g, [7.2, 7.2]));
+  }
+  // Monumental western landing pier supporting Robinson's Arch & top of the southern staircase (c = -17.0..-10.5)
+  addSegmentBox(stoneParts, sw, bend, uRobinson - 7, uRobinson + 7, robBotY - 6, robLandY - 0.12, -17.0, -10.4);
+  // Flush stone roadway pavement across the arch and western pier landing
+  addSegmentBox(paveParts, sw, bend, uRobinson - 7, uRobinson + 7, robLandY - 0.12, robLandY, -17.0, 0.5, 3.6);
+  // Landing parapets on the north, west, and south-over-arch edges (leaving the southern staircase mouth c = -16.2..-11.2 open)
+  addSegmentBox(stoneParts, sw, bend, uRobinson + 6.2, uRobinson + 7.0, robLandY, robLandY + 1.15, -17.0, 0.4);
+  addSegmentBox(stoneParts, sw, bend, uRobinson - 7.0, uRobinson + 7.0, robLandY, robLandY + 1.15, -17.0, -16.2);
+  addSegmentBox(stoneParts, sw, bend, uRobinson - 7.0, uRobinson - 6.2, robLandY, robLandY + 1.15, -10.5, 0.4);
+  // Monumental stepped flight descending southward from the western pier (clear of the open Tyropoeon street beneath the arch)
+  const robSteps = 26;
+  const robRun = 32;
   for (let i = 0; i < robSteps; i++) {
     const t0 = i / robSteps, t1 = (i + 1) / robSteps;
-    const sy = robLandY - t0 * (robLandY - robBotY);
-    addSegmentBox(stoneParts, sw, bend, uRobinson - 7 - t1 * 38, uRobinson - 7 - t0 * 38 + 0.1, robBotY - 6, sy, -14.8, -1.2, 4.8);
+    const sy = robLandY - t1 * (robLandY - robBotY);
+    const su0 = uRobinson - 7 - t1 * robRun;
+    const su1 = uRobinson - 7 - t0 * robRun + 0.1;
+    addSegmentBox(stoneParts, sw, bend, su0, su1, robBotY - 6, sy, -16.4, -11.1, 4.8);
+    // Stepped cheek parapets following the stair slope on both flanks
+    addSegmentBox(stoneParts, sw, bend, su0, su1, robBotY - 6, sy + 1.1, -17.0, -16.2, 4.8);
+    addSegmentBox(stoneParts, sw, bend, su0, su1, robBotY - 6, sy + 1.1, -11.3, -10.5, 4.8);
   }
 
   // 8. Existing Double & Triple Sha'arei Chuldah + Monumental Southern Steps + Continuous Navigable Vaulted Tunnels!

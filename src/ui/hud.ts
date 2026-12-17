@@ -270,6 +270,7 @@ function template(lang: Lang): string {
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
     ${iconButton('export', 'export', 'exportHint')}
     ${iconButton('hud', 'hud', 'hudHint')}
+    <p class="hud-related-note">${w('relatedProjectPrompt')} <a class="hud-related-link" href="https://nightfall-in-yericho.pages.dev/" target="_blank" rel="noopener noreferrer">${w('relatedProjectName')}</a></p>
     <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicenseShort')}</a>
   </div>
   <div class="hud-segment hud-lang" role="group" aria-label="${w('language')}">
@@ -389,6 +390,7 @@ function template(lang: Lang): string {
     <div data-ref="festivals"></div>
   </div>
   <footer class="hud-drawer-footer">
+    <p class="hud-related-note">${w('relatedProjectPrompt')} <a class="hud-related-link" href="https://nightfall-in-yericho.pages.dev/" target="_blank" rel="noopener noreferrer">${w('relatedProjectName')}</a></p>
     <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicense')}</a>
   </footer>
 </aside>

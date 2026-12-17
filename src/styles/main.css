@@ -1006,12 +1006,33 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
 }
 .hud:lang(he) .hud-license-link { font-family: var(--font-hebrew); font-size: 0.88rem; }
 .hud-license-link:hover { color: var(--hud-gold); }
+.hud-related-note {
+  margin: 0;
+  padding: 6px 8px 4px;
+  font: 400 0.72rem/1.4 var(--font-ui);
+  color: var(--hud-dim);
+  text-align: center;
+  border-top: 1px solid rgba(224, 190, 90, 0.16);
+}
+.hud:lang(he) .hud-related-note { font-family: var(--font-hebrew); font-size: 0.88rem; }
+.hud-related-link {
+  color: rgba(235, 202, 118, 0.9);
+  text-decoration: underline;
+  text-decoration-color: rgba(235, 202, 118, 0.42);
+  text-underline-offset: 2px;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+.hud-related-link:hover {
+  color: var(--hud-gold);
+  text-decoration-color: var(--hud-gold);
+}
 .hud-drawer-footer {
   margin-top: auto;
   padding: 8px 14px max(10px, env(safe-area-inset-bottom));
   text-align: center;
 }
-.hud-drawer-footer .hud-license-link { border-top: 1px solid rgba(224, 190, 90, 0.16); width: 100%; padding-top: 10px; }
+.hud-drawer-footer .hud-related-note { padding: 10px 4px 6px; }
+.hud-drawer-footer .hud-license-link { border-top: 0; width: 100%; padding-top: 2px; }
 
 /* The drawer and the card of the stage do not fit side by side. */
 @media (max-width: 899px) {
@@ -1190,7 +1211,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   }
   .hud .hud-menu .hud-extras > * { width: 100%; min-height: 42px; justify-content: flex-start; }
   .hud .hud-menu .hud-icon-label { display: inline; }
-  .hud .hud-menu .hud-extras :is(.hud-mixer, .hud-license-link, [data-ref='sound'][aria-pressed='true']) { grid-column: 1 / -1; }
+  .hud .hud-menu .hud-extras :is(.hud-mixer, .hud-related-note, .hud-license-link, [data-ref='sound'][aria-pressed='true']) { grid-column: 1 / -1; }
   .hud .hud-menu .hud-mix-row { min-height: 38px; grid-template-columns: minmax(80px, 1fr) 1.4fr; font-size: 0.8rem; }
   .hud .hud-menu .hud-mix-row input[type='range'] { height: 36px; }
   .hud .hud-menu .hud-mix-hrtf { min-height: 40px !important; font-size: 0.8rem; }

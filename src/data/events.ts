@@ -328,7 +328,7 @@ const tentCourt = (): FestivalSite => {
 }
 
 /** Ezra's Temple and the later one share the plan of Maseches Middos, and the same levels. */
-const secondTemple = (eastWallX = 250): FestivalSite => {
+const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
   const secondFloor = { nashim: S.levels.nashim + 0.04, court: S.levels.kohanim + 0.04, yisrael: S.levels.yisrael + 0.04 }
   const [ax, , az] = S.altar
   const gathering: Vec3 = [(S.nashim.x0 + S.nashim.x1) / 2, secondFloor.nashim, 0]
@@ -356,7 +356,7 @@ const secondTemple = (eastWallX = 250): FestivalSite => {
     blessing: [-42.5, 18, 0],
     pyre: MOUNTAIN_PYRE,
     doorway: [-70, 27, 0],
-    causeway: { x0: eastWallX, y0: -0.04, ...CAUSEWAY_END, z: 0 },
+    causeway: { x0: eastWallX, y0: eastWallY, ...CAUSEWAY_END, z: 0 },
     ...JERUSALEM,
     table: [-100, S.levels.ulam + 0.08, -7.5],
     menorah: [-100, S.levels.ulam + 0.08, 7.5],
@@ -405,7 +405,8 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       blessing: [R.pillarX + 4.5, inner, 0],
       pyre: MOUNTAIN_PYRE,
       doorway: [R.house.x1 + 2, 16.5, 0],
-      causeway: { x0: 250, y0: -0.04, ...CAUSEWAY_END, z: 0 },
+      // Flush with the Square approach terrace's axial East parapet opening (x = 134 m = 279.17 amos, y = -3.5 amos).
+      causeway: { x0: 278.5, y0: -3.5, ...CAUSEWAY_END, z: 0 },
       ...JERUSALEM,
       table: [-95, 0.08, -7.6],
       menorah: [-95, 0.08, 7.6],
@@ -426,7 +427,8 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
   })(),
   // Here Beis HaMoked stands with its hearth in the north, and two chambers stand beside the gate of Nikanor.
   bayis_sheni: (() => {
-    const site = secondTemple(270)
+    // Joins flush with Sha'ar Shushan's eastern stone terrace (d = 12 amos -> x ≈ 282.2, y = 0) through its axial opening.
+    const site = secondTemple(281.8, 0)
     const [, court] = site.altar.center
     return { ...site, hearth: [-80, court + 0.05, -68.2], officer: [-84, court, -50.5], meeting: [15.6, site.meeting[1], 0] }
   })(),
