@@ -36,8 +36,11 @@ namespace ThirdBeisHaMikdash.EnginePack
         public const string KliPartPrefix = "kli-part-";
 
         [Header("Engine Pack Configuration")]
-        [Tooltip("Subdirectory inside Application.streamingAssetsPath containing manifest.json, data/, and models/.")]
+        [Tooltip("Subdirectory inside StreamingAssets or persistentDataPath containing manifest.json, data/, and models/.")]
         [SerializeField] private string packSubdirectory = "engine-pack";
+
+        [Tooltip("Optional absolute path override for the engine-pack directory (leave empty to auto-detect StreamingAssets then persistentDataPath).")]
+        [SerializeField] private string customPackRootPath = "";
 
         [Tooltip("Era ID loaded automatically on Start when loadOnStart is enabled.")]
         [SerializeField] private string initialEra = "bayis_shlishi";
@@ -56,6 +59,11 @@ namespace ThirdBeisHaMikdash.EnginePack
         public string CurrentEraId { get; private set; }
         public GameObject CurrentEraRoot { get; private set; }
         public GameObject ColliderRoot { get; private set; }
+        public string Language { get => language; set => language = value == "he" ? "he" : "en"; }
+        public bool LoadOnStart { get => loadOnStart; set => loadOnStart = value; }
+        public Camera TargetCamera { get => targetCamera; set => targetCamera = value; }
+        public IReadOnlyCollection<string> AvailableEraIds => _erasById.Keys;
+        public IReadOnlyCollection<string> AvailableKliIds => _keilimById.Keys;
 
         private readonly Dictionary<string, EraSpecData> _erasById = new Dictionary<string, EraSpecData>(StringComparer.Ordinal);
         private readonly Dictionary<string, SourceEntryData> _sourcesById = new Dictionary<string, SourceEntryData>(StringComparer.Ordinal);
@@ -68,7 +76,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private bool _packLoaded;
 #if GLTFAST
         private GltfImport _activeEraGltf;
-        private readonly List<GltfImport> _ownedKliGltfs = new List<GltfImport>();
+        private readonly Dictionary<int, GltfImport> _ownedKliGltfs = new Dictionary<int, GltfImport>();
 #endif
 
         private struct KliPartBinding
@@ -77,7 +85,54 @@ namespace ThirdBeisHaMikdash.EnginePack
             public Vector3 BaseLocalPosition;
         }
 
-        public string PackRootPath => Path.Combine(Application.streamingAssetsPath, packSubdirectory);
+        public string PackRootPath
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(customPackRootPath))
+                {
+                    return customPackRootPath;
+                }
+
+                // Prefer a downloaded/updated pack in persistentDataPath (works on Android even
+                // when StreamingAssets uses jar:file:// without a bundled offline pack).
+                string persistentPath = Path.Combine(Application.persistentDataPath, packSubdirectory);
+                if (TemplePackDownloader.HasValidPack(persistentPath))
+                {
+                    return persistentPath;
+                }
+
+                return Path.Combine(Application.streamingAssetsPath, packSubdirectory);
+            }
+        }
+
+        public bool HasLocalPack()
+        {
+            if (!string.IsNullOrEmpty(customPackRootPath))
+            {
+                return TemplePackDownloader.HasValidPack(customPackRootPath);
+            }
+
+            string persistentPath = Path.Combine(Application.persistentDataPath, packSubdirectory);
+            if (TemplePackDownloader.HasValidPack(persistentPath))
+            {
+                return true;
+            }
+
+            string streamingPath = Path.Combine(Application.streamingAssetsPath, packSubdirectory);
+            if (!streamingPath.Contains("://") && TemplePackDownloader.HasValidPack(streamingPath))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        public void SetPackRootOverride(string absolutePackRoot)
+        {
+            customPackRootPath = absolutePackRoot ?? string.Empty;
+            _packLoaded = false;
+        }
 
         public float AmahMeters
         {
@@ -113,7 +168,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 #if GLTFAST
             _activeEraGltf?.Dispose();
             _activeEraGltf = null;
-            foreach (GltfImport gltf in _ownedKliGltfs)
+            foreach (GltfImport gltf in _ownedKliGltfs.Values)
             {
                 gltf?.Dispose();
             }
@@ -415,7 +470,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (string.IsNullOrEmpty(kliId)) return null;
 
-            string glbPath = ResolvePackPath($"models/keilim/{kliId}.glb");
+            string glbPath = ResolveKliGlbPath(kliId);
             var kliHost = new GameObject($"Kli_{kliId}");
             kliHost.transform.SetParent(parent != null ? parent : transform, false);
 
@@ -430,7 +485,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 Debug.LogError($"[TemplePackLoader] glTFast failed to load Kli '{kliId}' from '{uri}'.", this);
                 return null;
             }
-            _ownedKliGltfs.Add(gltf);
+            _ownedKliGltfs[kliHost.transform.GetInstanceID()] = gltf;
 #else
             Debug.LogWarning(
                 $"[TemplePackLoader] glTFast is not enabled. Install 'com.unity.cloud.gltfast' and define 'GLTFAST' to load '{glbPath}'.",
@@ -439,6 +494,25 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             GetOrIndexKeilimParts(kliHost.transform);
             return kliHost;
+        }
+
+        /// <summary>
+        /// Disposes the underlying glTFast import, clears cached part transforms, and destroys
+        /// a previously loaded vessel GameObject returned by <see cref="LoadKliAsync"/>.
+        /// </summary>
+        public void UnloadKli(GameObject kliRoot)
+        {
+            if (kliRoot == null) return;
+            int rootId = kliRoot.transform.GetInstanceID();
+            _keilimPartCache.Remove(rootId);
+#if GLTFAST
+            if (_ownedKliGltfs.TryGetValue(rootId, out GltfImport gltf))
+            {
+                gltf?.Dispose();
+                _ownedKliGltfs.Remove(rootId);
+            }
+#endif
+            Destroy(kliRoot);
         }
 
         /// <summary>
@@ -491,7 +565,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             return new Vector3(-meters[0], meters[1], meters[2]);
         }
 
-        private void ClearCurrentEra()
+        public void ClearCurrentEra()
         {
 #if GLTFAST
             _activeEraGltf?.Dispose();
@@ -503,6 +577,27 @@ namespace ThirdBeisHaMikdash.EnginePack
                 CurrentEraRoot = null;
             }
             CurrentEraId = null;
+        }
+
+        private string ResolveKliGlbPath(string kliId)
+        {
+            ManifestModelEntry[] kliEntries = Manifest?.models?.keilim ?? Manifest?.keilim;
+            if (kliEntries != null)
+            {
+                foreach (ManifestModelEntry entry in kliEntries)
+                {
+                    if (entry != null && entry.id == kliId)
+                    {
+                        string rel = !string.IsNullOrEmpty(entry.glb) ? entry.glb : entry.path;
+                        if (!string.IsNullOrEmpty(rel))
+                        {
+                            return ResolvePackPath(rel);
+                        }
+                    }
+                }
+            }
+
+            return ResolvePackPath($"models/keilim/{kliId}.glb");
         }
 
         private Dictionary<string, KliPartBinding> GetOrIndexKeilimParts(Transform kliRoot)

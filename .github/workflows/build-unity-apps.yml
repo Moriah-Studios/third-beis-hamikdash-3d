@@ -1,0 +1,233 @@
+name: Build Unity URP Device Apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Unity build target (Android covers phones & Meta Quest sideload APK; iOS/VisionOS export Xcode project)'
+        required: true
+        default: 'Android'
+        type: choice
+        options:
+          - Android
+          - StandaloneWindows64
+          - StandaloneLinux64
+          - StandaloneOSX
+          - iOS
+          - VisionOS
+      release_tag:
+        description: 'Engine Pack GitHub Release tag to bundle (only used when bundle_pack=true)'
+        required: false
+        default: 'v1.1.0'
+        type: string
+      bundle_pack:
+        description: 'Bundle full -meshopt.zip into StreamingAssets for 100% offline builds (false = thin app that downloads on first launch)'
+        required: false
+        default: false
+        type: boolean
+      unity_version:
+        description: 'Unity Editor version (6000.0.x LTS recommended for com.unity.meshopt.decompress)'
+        required: false
+        default: '6000.0.32f1'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-apps-${{ inputs.target }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-unity:
+    # GameCI requires macOS runners for VisionOS builds; all other targets run on ubuntu-latest.
+    runs-on: ${{ inputs.target == 'VisionOS' && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: Verify Unity CI license secrets
+        env:
+          HAS_EMAIL: ${{ secrets.UNITY_EMAIL != '' }}
+          HAS_PASSWORD: ${{ secrets.UNITY_PASSWORD != '' }}
+          HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+          HAS_SERIAL: ${{ secrets.UNITY_SERIAL != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_EMAIL" != "true" ] || [ "$HAS_PASSWORD" != "true" ] || { [ "$HAS_LICENSE" != "true" ] && [ "$HAS_SERIAL" != "true" ]; }; then
+            echo "::error::Unity CI secrets missing. GameCI requires UNITY_EMAIL + UNITY_PASSWORD plus either UNITY_LICENSE (free Personal .ulf via https://game.ci/docs/github/activation) or UNITY_SERIAL (Pro/Plus) in repository/environment Secrets."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate workflow inputs
+        id: cfg
+        env:
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_BUNDLE: ${{ inputs.bundle_pack }}
+          INPUT_UNITY: ${{ inputs.unity_version }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+
+          const ALLOWED_TARGETS = new Set([
+            'Android',
+            'StandaloneWindows64',
+            'StandaloneLinux64',
+            'StandaloneOSX',
+            'iOS',
+            'VisionOS',
+          ]);
+          const target = (process.env.INPUT_TARGET || 'Android').trim();
+          if (!ALLOWED_TARGETS.has(target)) {
+            throw new Error(`Unsupported build target: ${target}`);
+          }
+
+          const tag = (process.env.INPUT_TAG || 'v1.1.0').trim();
+          if (!/^[A-Za-z0-9._-]+$/.test(tag)) {
+            throw new Error(`Invalid release_tag: ${JSON.stringify(tag)}`);
+          }
+
+          const unityVersion = (process.env.INPUT_UNITY || '6000.0.32f1').trim();
+          if (!/^[0-9]+\.[0-9]+\.[0-9]+[a-z][0-9]+$/.test(unityVersion)) {
+            throw new Error(`Invalid unity_version: ${JSON.stringify(unityVersion)}`);
+          }
+
+          const bundlePack = process.env.INPUT_BUNDLE === 'true' ? 'true' : 'false';
+          const shortSha = (process.env.SHORT_SHA || 'manual').slice(0, 7);
+          const modeSuffix = bundlePack === 'true' ? `offline-${tag}` : 'online';
+          const artifactName = `third-beis-hamikdash-unity-${target.toLowerCase()}-${modeSuffix}-${shortSha}`;
+
+          fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            [
+              `target=${target}`,
+              `release_tag=${tag}`,
+              `bundle_pack=${bundlePack}`,
+              `unity_version=${unityVersion}`,
+              `artifact_name=${artifactName}`,
+            ].join('\n') + '\n',
+          );
+          EOF
+
+      - name: Generate Unity 6 URP host project referencing engines/unity UPM package
+        env:
+          UNITY_VERSION: ${{ steps.cfg.outputs.unity_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p ci-unity-project/Assets/Scenes ci-unity-project/Packages ci-unity-project/ProjectSettings
+
+          cat > ci-unity-project/ProjectSettings/ProjectVersion.txt <<EOF
+          m_EditorVersion: ${UNITY_VERSION}
+          EOF
+
+          cat > ci-unity-project/Packages/manifest.json <<'EOF'
+          {
+            "dependencies": {
+              "org.farbreng.third-beis-hamikdash.engine-pack": "file:../../engines/unity",
+              "com.unity.cloud.gltfast": "6.10.1",
+              "com.unity.meshopt.decompress": "0.2.0-exp.1",
+              "com.unity.render-pipelines.universal": "17.0.3",
+              "com.unity.textmeshpro": "3.0.7",
+              "com.unity.modules.animation": "1.0.0",
+              "com.unity.modules.audio": "1.0.0",
+              "com.unity.modules.imageconversion": "1.0.0",
+              "com.unity.modules.imgui": "1.0.0",
+              "com.unity.modules.jsonserialize": "1.0.0",
+              "com.unity.modules.physics": "1.0.0",
+              "com.unity.modules.ui": "1.0.0",
+              "com.unity.modules.unitywebrequest": "1.0.0",
+              "com.unity.modules.unitywebrequestassetbundle": "1.0.0"
+            }
+          }
+          EOF
+
+          cp LICENSE ci-unity-project/Assets/LICENSE.txt
+
+      - name: Download & verify offline Engine Pack into StreamingAssets (when bundle_pack=true)
+        if: steps.cfg.outputs.bundle_pack == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.cfg.outputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ZIP_NAME="third-beis-hamikdash-engine-pack-${RELEASE_TAG}-meshopt.zip"
+          BASE_URL="https://github.com/${REPO}/releases/download/${RELEASE_TAG}"
+          mkdir -p /tmp/unity-pack ci-unity-project/Assets/StreamingAssets/engine-pack
+          curl -fSL -o "/tmp/unity-pack/${ZIP_NAME}" "${BASE_URL}/${ZIP_NAME}"
+          curl -fSL -o "/tmp/unity-pack/${ZIP_NAME}.sha256" "${BASE_URL}/${ZIP_NAME}.sha256"
+          (
+            cd /tmp/unity-pack
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum -c "${ZIP_NAME}.sha256"
+            else
+              shasum -a 256 -c "${ZIP_NAME}.sha256"
+            fi
+          )
+          unzip -q "/tmp/unity-pack/${ZIP_NAME}" -d ci-unity-project/Assets/StreamingAssets/engine-pack
+          rm -rf /tmp/unity-pack
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: ci-unity-project/Library
+          key: unity-lib-${{ runner.os }}-${{ steps.cfg.outputs.unity_version }}-${{ steps.cfg.outputs.target }}-${{ hashFiles('engines/unity/**') }}
+          restore-keys: |
+            unity-lib-${{ runner.os }}-${{ steps.cfg.outputs.unity_version }}-${{ steps.cfg.outputs.target }}-
+
+      - name: Build Unity application via GameCI
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          unityVersion: ${{ steps.cfg.outputs.unity_version }}
+          projectPath: ci-unity-project
+          targetPlatform: ${{ steps.cfg.outputs.target }}
+          buildName: ThirdBeisHaMikdash
+          buildMethod: ThirdBeisHaMikdash.EnginePack.Editor.TemplePackBuildScript.BuildFromCommandLine
+          versioning: None
+          runAsHostUser: ${{ runner.os == 'Linux' }}
+          androidExportType: androidPackage
+
+      - name: Package build output (.zip + .sha256)
+        env:
+          TARGET: ${{ steps.cfg.outputs.target }}
+          ARTIFACT_NAME: ${{ steps.cfg.outputs.artifact_name }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR="/tmp/unity-stage-${TARGET}"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR" out/unity-release
+          cp -R "build/${TARGET}/." "$STAGE_DIR/"
+          cp LICENSE "$STAGE_DIR/LICENSE"
+          (
+            cd "$STAGE_DIR"
+            zip -r "${GITHUB_WORKSPACE}/out/unity-release/${ARTIFACT_NAME}.zip" .
+          )
+          rm -rf "$STAGE_DIR"
+          (
+            cd out/unity-release
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "${ARTIFACT_NAME}.zip" > "${ARTIFACT_NAME}.zip.sha256"
+            else
+              shasum -a 256 "${ARTIFACT_NAME}.zip" > "${ARTIFACT_NAME}.zip.sha256"
+            fi
+            ls -lh "${ARTIFACT_NAME}.zip" "${ARTIFACT_NAME}.zip.sha256"
+          )
+
+      - name: Upload Unity build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.cfg.outputs.artifact_name }}
+          path: |
+            out/unity-release/${{ steps.cfg.outputs.artifact_name }}.zip
+            out/unity-release/${{ steps.cfg.outputs.artifact_name }}.zip.sha256
+          retention-days: 30
+          if-no-files-found: error

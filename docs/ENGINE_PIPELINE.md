@@ -201,21 +201,28 @@ Target directory convention: `engines/godot/` (Desktop, Android/iOS Mobile, Meta
 
 ## Importing into Unity URP
 
-Target directory convention: `engines/unity/` (Desktop, Mobile, Meta Quest OpenXR, Apple VisionOS).
+Target UPM package: `engines/unity/` (`org.farbreng.third-beis-hamikdash.engine-pack` — Desktop, Mobile, Meta Quest OpenXR, Apple VisionOS).
 
-1. **Install glTFast & Meshopt Decompressor:**
-   - In Unity 2022.3 LTS or Unity 6 (URP template), open **Window → Package Manager → + → Add package by name** and install:
-     - `com.unity.cloud.gltfast`
-     - `com.unity.meshopt.decompress` *(required by glTFast to decode default `EXT_meshopt_compression` `.glb` files; omit only if exporting raw models via `--no-compress`)*
-     - `com.unity.textmeshpro` (for UI)
-2. **Place the engine pack in the Unity project:**
-   - **Editor-time prefabs (recommended for baked lightmaps):** Copy `out/engine-pack/models/` into `engines/unity/Assets/TemplePack/Models/`. glTFast imports each `.glb` as a URP `Universal Render Pipeline/Lit` prefab with embedded textures.
-   - **Runtime streaming (recommended for JSON + on-demand eras):** Copy `out/engine-pack/` into `engines/unity/Assets/StreamingAssets/engine-pack/` and load `.glb` files via `GltfImport.Load()` and `data/*.json` via `UnityWebRequest` / `File.ReadAllText`.
-3. **Collisions & Navigable Geometry:**
-   - Instantiate `BoxCollider`s directly from `data/dimensions.json` → `WALL_COLLIDERS` using `AmosToUnity()` (with X mirrored) so player movement matches the web app's halachic boundaries and portal gaps.
-4. **Hebrew RTL Text (TextMeshPro):**
+1. **Install via Unity Package Manager (Git URL):**
+   - In **Unity 6 (URP template)**, open **Window → Package Manager → + → Add package from git URL…** and enter:
+     ```text
+     https://github.com/shliachtx/third-beis-hamikdash-3d.git?path=/engines/unity
+     ```
+   - `com.unity.cloud.gltfast` installs automatically and `ThirdBeisHaMikdash.EnginePack.asmdef` automatically defines `GLTFAST` via `versionDefines` (no manual Scripting Define Symbols required).
+   - Also install `com.unity.meshopt.decompress` (via **Add package by name** or the setup window below) so glTFast decodes the compressed `-meshopt.zip` GLBs.
+2. **One-Click Scene Setup & Engine Pack Delivery:**
+   - Open **Tools → Third Beis HaMikdash → Setup Scene & Engine Pack** in the Unity Editor to:
+     1. Install `com.unity.meshopt.decompress` if not present.
+     2. Generate `Assets/Scenes/Main.unity` wired with `Main Camera`, `Directional Light`, `TemplePackLoader`, and `TemplePackAppController` (Orbit/Walk camera, 6-Era switcher, Highlights, Keilim Studio explode slider, bilingual EN/Hebrew toggle).
+     3. Either download the verified `-meshopt.zip` directly into `Assets/StreamingAssets/engine-pack/` for 100% offline builds, or leave `StreamingAssets` empty so `TemplePackDownloader` downloads and SHA-256-verifies the pack into `Application.persistentDataPath/engine-pack/` on first launch.
+3. **Automated Unity Device Builds in GitHub Actions (`.github/workflows/build-unity-apps.yml`):**
+   - Add GameCI secrets under **Settings → Secrets and variables → Actions** (or inside a protected GitHub Environment with required reviewers): `UNITY_EMAIL` + `UNITY_PASSWORD` plus either `UNITY_LICENSE` (free Personal `.ulf` via [GameCI activation](https://game.ci/docs/github/activation)) or `UNITY_SERIAL` (Pro/Plus).
+   - Run **Build Unity URP Device Apps** via `workflow_dispatch`, selecting `target` (`Android` for phones & Meta Quest `.apk`, `StandaloneWindows64`, `StandaloneLinux64`, `StandaloneOSX`, `iOS`, or `VisionOS` on `macos-15`), optional `bundle_pack=true` for offline binaries, and `release_tag`.
+4. **Collisions & Navigable Geometry:**
+   - `TemplePackLoader.BuildWallColliders()` instantiates `BoxCollider`s directly from `data/dimensions.json` → `WALL_COLLIDERS` using `AmosToUnityPosition()` (with X mirrored) so player movement matches the web app's halachic boundaries and portal gaps.
+5. **Hebrew RTL Text (TextMeshPro):**
    - Generate a TextMeshPro Font Asset from `Frank Ruhl Libre` covering Unicode blocks `U+0590–U+05FF` (Hebrew) plus punctuation (`U+2000–U+206F`), and enable `isRightToLeftText` or use an RTL shaping helper (`RTLTMPro`) for mixed Hebrew/digit ratios.
-5. **XR Targets (Meta Quest & Apple VisionOS):**
+6. **XR Targets (Meta Quest & Apple VisionOS):**
    - **Meta Quest / PCVR:** Enable **OpenXR** in `Project Settings → XR Plug-in Management`, set Stereo Rendering Mode to `Single Pass Instanced`, and configure URP Renderer MSAA 4x.
    - **Apple VisionOS:** Add **Unity PolySpatial** (`com.unity.polyspatial.visionos`), ensure all materials resolve to URP Lit / Shader Graph (which glTFast handles automatically for exported `.glb` models), and present `models/keilim/*.glb` as bounded tabletop volumes alongside full-scale immersive era scenes.
 

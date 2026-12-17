@@ -1,0 +1,28 @@
+{
+  "name": "org.farbreng.third-beis-hamikdash.engine-pack",
+  "version": "1.1.0",
+  "displayName": "Third Beis HaMikdash Engine Pack",
+  "description": "Unity URP runtime loader, on-demand release downloader, interactive Era/Keilim controller, and Editor/CI build tools for the Third Beis HaMikdash GLB + Torah metadata engine-pack.",
+  "unity": "2022.3",
+  "license": "GPL-3.0-or-later",
+  "keywords": [
+    "beis-hamikdash",
+    "third-temple",
+    "gltf",
+    "meshopt",
+    "urp",
+    "xr",
+    "visionos"
+  ],
+  "author": {
+    "name": "Third Beis HaMikdash 3D Contributors",
+    "url": "https://mikdash.farbreng.org"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shliachtx/third-beis-hamikdash-3d.git"
+  },
+  "dependencies": {
+    "com.unity.cloud.gltfast": "6.10.1"
+  }
+}
