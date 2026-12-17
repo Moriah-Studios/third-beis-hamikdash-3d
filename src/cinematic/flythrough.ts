@@ -15,8 +15,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  AMAH, ARON, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, HEICHAL, KEVESH, KIYOR, LEVELS,
-  MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, PARTITION, POI_LIST, SHULCHAN, ULAM, ULAM_TABLES,
+  AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS,
+  MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_TABLES,
   WALL_COLLIDERS, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, Span, Vec3 } from '../data/dimensions';
@@ -464,6 +464,7 @@ function mountApproaches(includeWestViaduct: boolean): Solid[] {
 const SHARED_APPROACHES = mountApproaches(true);
 
 const flat = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1] });
+const wallBlock = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1], noFloor: true });
 const around = ({ position: [x, y, z], size: [w, h, d] }: Item): Solid =>
   ({ x: [x - w / 2, x + w / 2], z: [z - d / 2, z + d / 2], base: y, top: () => y + h, noFloor: true });
 
@@ -569,12 +570,21 @@ function kevesh(from: ShittahOptions['keveshDirection']): readonly Solid[] {
 
 const FLIGHTS: readonly (readonly Bounds[])[] = [...GATES.map((g) => g.steps), ULAM.stairs];
 const STEPS = new Set<Bounds>(FLIGHTS.flat());
+/** Walkable floor/plinth entries inside WALL_COLLIDERS; all other WALL_COLLIDERS are vertical walls/roofs (`noFloor: true`). */
+const FLOOR_COLLIDERS = new Set<Bounds>([
+  ...GATE_FOUNDATIONS,
+  ...OUTER_FOUNDATIONS,
+  AZARAH.floor,
+  SANCTUARY.plinth,
+  BINYAN_ACHORAI.plinth,
+  ...GATES.flatMap((g) => (g.plinth ? [g.plinth] : [])),
+]);
 /** Colliders that some reading takes away. See `thirdGround`. */
 const DISPUTED = new Set<Bounds>([BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches]);
 const FIXED_TEMPLE: readonly Solid[] = [
   // The sacred 500×500 amah platform itself, above the approach terrace.
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
-  ...WALL_COLLIDERS.filter((b) => !STEPS.has(b) && !DISPUTED.has(b)).map(flat),
+  ...WALL_COLLIDERS.filter((b) => !STEPS.has(b) && !DISPUTED.has(b)).map((b) => (FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b))),
   ...FLIGHTS.map(flight),
   ...[...MIZBEACH_HAOLAH.yesod, MIZBEACH_HAOLAH.sovev, MIZBEACH_HAOLAH.top, ...DUCHAN.wings, ...DUCHAN.steps, ...MENORAH.evenHamaalos].map(flat),
   // The fires and the mound of ash, so that nobody walks into them.
@@ -1459,9 +1469,9 @@ const thirdGround = (
   ...(existingPlatformOn ? existingPlatformGround() : SHARED_APPROACHES),
   ...FIXED_TEMPLE,
   ...kevesh(keveshDirection),
-  ...(westernBuilding === 'binyan' ? [flat(BINYAN_ACHORAI.bounds), flat(BINYAN_ACHORAI.plinth)] : []),
+  ...(westernBuilding === 'binyan' ? [wallBlock(BINYAN_ACHORAI.bounds), flat(BINYAN_ACHORAI.plinth)] : []),
   ...(altarYesod === 'all_round' ? restOfYesod() : []),
-  ...(paroches === 'offset' ? offsetCurtains() : PARTITION.paroches.map(flat)),
+  ...(paroches === 'offset' ? offsetCurtains() : PARTITION.paroches.map(wallBlock)),
   ...(ritzpah === 'on_columns' ? ritzpahColumns() : []),
 ];
 
@@ -1568,6 +1578,39 @@ class WalkGround {
         const top = solid.top(x + dx, z + dz);
         if (top <= feet + STEP && top > best) best = top;
       }
+    }
+    return best;
+  }
+
+  /**
+   * Highest solid floor, ramp, staircase, or altar surface that would bury a free-explore
+   * camera at `(x, z, camY)` (all in amos). Iterates to resolve stacked solids (e.g. Azarah +
+   * Kevesh ramp + Mizbeach) in a single frame while ignoring ceilings/roofs (`base > probeY + 0.2`)
+   * so interior views inside the Heichal, Devir, and Huldah Tunnels remain unobstructed.
+   */
+  cameraFloor(x: number, z: number, camY: number, clearanceAmos = 1.4): number | null {
+    const maxWalkTop = HIGHEST[this.era] + 0.5;
+    let probeY = camY;
+    let best: number | null = null;
+    for (let pass = 0; pass < 4; pass++) {
+      let raised = false;
+      for (let s = 0; s < this.solids.length; s++) {
+        const solid = this.solids[s]!;
+        if (solid.noFloor) continue;
+        if (x < solid.x[0] - 0.35 || x > solid.x[1] + 0.35 || z < solid.z[0] - 0.35 || z > solid.z[1] + 0.35) continue;
+        const cx = Math.max(solid.x[0], Math.min(solid.x[1], x));
+        const cz = Math.max(solid.z[0], Math.min(solid.z[1], z));
+        const top = solid.top(cx, cz);
+        if (!Number.isFinite(top) || top > maxWalkTop) continue;
+        if (solid.base <= probeY + 0.2 && top + clearanceAmos > probeY) {
+          if (best === null || top > best) {
+            best = top;
+            probeY = top + clearanceAmos;
+            raised = true;
+          }
+        }
+      }
+      if (!raised) break;
     }
     return best;
   }
@@ -2126,7 +2169,13 @@ export class CinematicFlythrough {
     this.lastClampEra = this.era;
     this.lastClampPlatform = this.existingPlatformOn;
     if (this.era === 'mishkan' || this.era === 'shiloh') {
-      if (cam.y < 0.75) cam.y = 0.75;
+      const clearanceM = 0.75;
+      const solidTop = this.ground.cameraFloor(cam.x / AMAH, cam.z / AMAH, cam.y / AMAH, clearanceM / AMAH + 0.05);
+      const minY = Math.max(clearanceM, solidTop !== null ? solidTop * AMAH + clearanceM : clearanceM);
+      if (cam.y < minY) {
+        cam.y = minY;
+        this.engine.camera.lookAt(tgt);
+      }
       if (tgt.y < 0.2) tgt.y = 0.2;
       this.lastClampCam.copy(cam);
       this.lastClampTarget.copy(tgt);
@@ -2134,9 +2183,10 @@ export class CinematicFlythrough {
     }
     const xAmos = cam.x / AMAH;
     const zAmos = cam.z / AMAH;
+    const camYAmos = cam.y / AMAH;
     let floorY = terrainHeightAt(cam.x, cam.z);
     let inTunnel = false;
-    // Inside the 500×500 amah sacred square (240×240 m) the floor is at y = 0 (or higher on raised Azarah courts).
+    // Inside the 500×500 amah sacred square (240×240 m) the floor is at y = 0 (or higher on raised Azarah courts, Kevesh ramp & Mizbeach).
     if (Math.abs(cam.x) <= 120.5 && Math.abs(cam.z) <= 120.5) {
       floorY = Math.max(floorY, 0);
     } else if (
@@ -2156,7 +2206,13 @@ export class CinematicFlythrough {
     } else if (Math.abs(cam.x) <= 134.5 && Math.abs(cam.z) <= 134.5) {
       floorY = Math.max(floorY, -1.68);
     }
-    const minY = floorY + (inTunnel ? 0.65 : 0.9);
+    // Never let the orbit/explore camera dip inside raised courtyards, stairs, the Kevesh ramp, or the Mizbeach!
+    const clearanceM = inTunnel ? 0.55 : 0.65;
+    const solidTop = this.ground.cameraFloor(xAmos, zAmos, camYAmos, clearanceM / AMAH + 0.05);
+    if (solidTop !== null) {
+      floorY = Math.max(floorY, solidTop * AMAH);
+    }
+    const minY = floorY + clearanceM;
     if (cam.y < minY) {
       cam.y = minY;
       this.engine.camera.lookAt(tgt);
@@ -2410,7 +2466,9 @@ export class CinematicFlythrough {
         wz + Math.cos(this.overheadYaw) * sHoriz,
       );
       const groundHere = terrainHeightAt(this.position.x, this.position.z);
-      if (this.position.y < groundHere + 1.0) this.position.y = groundHere + 1.0;
+      const solidHere = this.ground.cameraFloor(this.position.x / AMAH, this.position.z / AMAH, this.position.y / AMAH, 0.65 / AMAH + 0.05);
+      const minOverY = Math.max(groundHere + 1.0, solidHere !== null ? solidHere * AMAH + 0.65 : -Infinity);
+      if (this.position.y < minOverY) this.position.y = minOverY;
       return;
     }
     this.position.set(this.feet[0], this.eyeHeight, this.feet[2]).multiplyScalar(AMAH);

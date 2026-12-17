@@ -10,7 +10,8 @@
     "test": "node scripts/test.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "export:engine": "node scripts/export-engine-pack.mjs"
   },
   "dependencies": {
     "@fontsource-variable/cinzel": "^5.3.1",

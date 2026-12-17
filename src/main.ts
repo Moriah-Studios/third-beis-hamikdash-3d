@@ -67,6 +67,7 @@ import { QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms } f
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
 import type { AudioBusName, AudioEngine, FootstepSurface, StudioFoleyKind } from './engine/audioEngine';
+import type { GpuAdapterReport } from './engine/gpuBackend';
 import type { VRController, VRSourceCard } from './engine/vrController';
 import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
@@ -146,6 +147,10 @@ export interface TempleAppApi {
   setQuality(quality: QualityPreset): void;
   /** Go on foot or fly, in explore mode. False where nobody can walk. */
   setWalking(on: boolean): boolean;
+  /** Export a single high-detail Keilim Studio vessel as binary glTF (.glb) preserving named `kli-part-*` sub-parts. */
+  exportKeilimGLB(id: InspectableKliId): Promise<ArrayBuffer>;
+  /** Probe WebGPU hardware capabilities and audit active scene WebGPU/TSL shader readiness. */
+  getGpuReport(): Promise<GpuAdapterReport>;
   /** The link that "Share Link" copies. */
   getShareUrl(): string;
 }
@@ -2948,6 +2953,22 @@ async function boot(): Promise<Temple> {
       settle();
       return done;
     },
+    async exportKeilimGLB(id: InspectableKliId) {
+      const { createKeilimInspector } = await import('./builders/keilimInspector');
+      const stage = createKeilimInspector(materials, engine.renderer);
+      try {
+        stage.load(id);
+        stage.group.updateMatrixWorld(true);
+        const pivot = stage.group.getObjectByName('KeilimStudioPivot') ?? stage.group;
+        return await exportModel([pivot]);
+      } finally {
+        stage.dispose();
+      }
+    },
+    async getGpuReport() {
+      const { probeGpuCapabilities } = await import('./engine/gpuBackend');
+      return probeGpuCapabilities(engine.scene, params.get('renderer') === 'webgpu');
+    },
     getShareUrl: shareUrl,
   };
 }
@@ -3015,6 +3036,8 @@ window.__TEMPLE_APP__ = {
   startEvent: (id, stage) => built().startEvent(id, stage),
   setQuality: (quality) => built().setQuality(quality),
   setWalking: (on) => built().setWalking(on),
+  exportKeilimGLB: (id) => built().exportKeilimGLB(id),
+  getGpuReport: () => built().getGpuReport(),
   getShareUrl: () => built().getShareUrl(),
 };
 

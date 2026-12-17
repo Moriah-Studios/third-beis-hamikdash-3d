@@ -42,8 +42,9 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
   - An upper plaza deck above walkable tunnels MUST NOT have `base: -134` — that treats the entire subterranean volume as solid rock and blocks walkers inside tunnels. Give the deck a thin slab (`base: -2.0`) with cutouts over stairwell exits, add perimeter retaining skirts below `y = 0` with openings at the gates, and add explicit tunnel side-wall colliders (`noFloor: true`) so walkers cannot clip sideways out of a tunnel.
 - **Sub-stepped continuous movement (`WalkGround.step()`):**
   - Checking only the destination `(x + dx, z + dz)` lets Shift-sprint or lag spikes tunnel straight through thin walls (Parochos, Soreg, chamber partitions). Always sub-step movement in `<= 0.30`-amah increments with wall sliding at each sub-step.
-- **Tunnel-aware camera clamping (`clampCameraAboveGround()`):**
+- **Tunnel-aware camera clamping (`clampCameraAboveGround()` & `WalkGround.cameraFloor()`):**
   - Free-explore ground clamping must check whether the camera is inside a Huldah tunnel corridor footprint before clamping `y` up to the esplanade deck (`0` / `-1.68 m`); otherwise orbiting or flying into tunnels snaps the camera out onto the roof.
+  - It MUST also clamp against every raised walkable solid (`!solid.noFloor` — Azarah floors, Sanctuary plinths, Kevesh ramp, Mizbeach, stairs) via iterative `cameraFloor()` resolution so orbiting low can never slip underneath `FrontSide` marble pavements or inside the hollow Kevesh ramp (which makes Kohanim and coals on top appear to float in mid-air). Keep non-floor entries in `WALL_COLLIDERS` tagged `noFloor: true` so vertical walls never catapult the explore camera up to roof height.
 - **Verify `validateBlueprint(240)` after any dimension/station edit:**
   - Run `node --input-type=module -e "import {validateBlueprint} from './src/data/dimensions.ts'; const issues=validateBlueprint(240); console.log(issues); process.exitCode=Number(issues.length>0)"` — output must be `[]`.
 
