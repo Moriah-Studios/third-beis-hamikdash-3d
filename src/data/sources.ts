@@ -117,6 +117,39 @@ const sash = detail('Avnet · embroidered sash', [
 /** The entries whose Hebrew is in i18n.ts. Their ids, citations and details must match it one for one. */
 export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
+    id: 'siloam_first_temple_dam', era: 'bayis_rishon', category: 'architecture',
+    titleEn: 'First Temple Siloam Dam · Archaeological Context',
+    titleHe: 'סכר השילוח מימי הבית הראשון · הקשר ארכאולוגי',
+    dimension: 'About 12 m high, over 8 m thick, at least 21 m exposed',
+    summary: 'A monumental masonry dam impounded water at the southern end of the Tyropoeon Valley. Radiocarbon analysis places construction around 805–795 BCE, in the time of Yoash or Amatzyah. The dam collected runoff and redirected spring water. The Givati channel may have fed this reservoir.',
+    citations: [
+      cite('Regev et al., Proceedings of the National Academy of Sciences', '2025', 'Article e2510396122. Radiocarbon dates derive from short-lived plant material embedded in construction mortar.'),
+      cite('Yeshayahu', '22:9–11', 'The lower pool and a reservoir between two walls provide thematic context for Jerusalem’s waterworks.'),
+    ],
+    certainty: {
+      level: 'reconstruction',
+      en: 'Archaeological Context. The excavated dam and its dating are documented. The full span, masonry profile, sluice and basin shown here are interpretive.',
+      he: 'הקשר ארכאולוגי. הסכר שנחשף ותיארוכו מתועדים. האורך המלא, צורת הבנייה, המגלש והמאגר מוצגים כשחזור משוער.',
+    },
+  },
+  {
+    id: 'pilgrimage_road_measures', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'Pilgrimage Road Measuring Table and Drain · Archaeological Context',
+    titleHe: 'שולחן המידות ותעלת הניקוז בדרך עולי הרגל · הקשר ארכאולוגי',
+    summary: 'A fragment of a limestone volume-standard table had two cavities with bottom outlets. Nearby weights and paving suggest market activity. Ronny Reich’s proposal that a market inspector’s office stood here is a scholarly hypothesis. A drainage channel ran beneath the stepped street.',
+    citations: [
+      cite('Israel Antiquities Authority measuring-table announcement', '2020', 'Plugging a cavity outlet allowed it to be filled, then drained into a vessel to check its volume.'),
+      cite('Israel Antiquities Authority drainage excavations', '2011', 'The excavators suggested that the gold bell belonged to a high official’s garment. Its association with a Kohen Gadol remains unverified.'),
+      cite('City of David wet-sifting report', '2024', 'The First Temple stone weight came from wet-sifted excavation fill from beneath Robinson’s Arch.'),
+      cite('Vayikra', '19:35–36', 'Torah requires honest weights and measures.'),
+    ],
+    certainty: {
+      level: 'reconstruction',
+      en: 'Archaeological Context. The cutaway, table supports and placement are interpretive. The display illustrates the drainage system and does not locate the exact findspots.',
+      he: 'הקשר ארכאולוגי. החתך, רגלי השולחן ומיקומם משוערים. התצוגה ממחישה את מערכת הניקוז, ומקומות הגילוי המדויקים אינם מסומנים.',
+    },
+  },
+  {
     id: 'givati_first_temple_channel', era: 'bayis_rishon', category: 'architecture',
     titleEn: 'Givati Royal Water Channel · Archaeological Context',
     titleHe: 'תעלת המים המלכותית בחניון גבעתי · הקשר ארכאולוגי',
@@ -430,7 +463,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       middos('4:1', 'Describes the four leaves, their open positions and an alternative folding arrangement.'),
       house('4:7', 'Gives the ten-by-twenty portal with inner and outer pairs.'),
     ],
-    reconciliation: 'Cedar frames, the embossed surface, pulls and the open viewing position are choices. The scene uses curtains at the Devir.',
+    reconciliation: 'Cedar frames, the embossed surface, pulls and the open viewing position are choices. Bayis Rishon (I Melachim 6:31–32: gilded olivewood folding doors, with the Paroches and the golden chains of 6:21) and Bayis Shlishi (Yechezkel 41:23–25: two doors of two folding leaves each) both model folding Devir doors alongside the Paroches. The parted curtains in Shlishi and Rishon are a viewing convention. The paroches_offset Shittah shows the opposite-folded arrangement of Yoma 5:1.',
   },
   {
     id: 'heichal', category: 'architecture', titleEn: 'Heichal · Holy Place', titleHe: 'היכל הקודש',
@@ -443,7 +476,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       house('4:3', 'Supplies forty amos of lower wall height in the earlier House.'),
       house('1:7', 'Locates the three sanctuary vessels in relation to one another.'),
     ],
-    reconciliation: 'The gilded cornices and coffered ceiling divide the surfaces for the film.',
+    reconciliation: 'The gilded cornices and coffered ceiling divide the surfaces for the film. Yoma 33b and Menachos 98b place the Shulchan and the Menorah 2½ amos from the north and south walls; the model measures to the centerline of each vessel. I Melachim 6:18 names peka’im (gourds) and p’turi tzitzim (open flowers) in the carved walls. They accompany the dual-profile Keruvim and palms of Yechezkel 41:18–19 in the wall motif.',
   },
   {
     id: 'clerestory_windows', category: 'architecture', titleEn: 'High, outward-splayed windows', titleHe: 'חלוני שקופים אטומים',

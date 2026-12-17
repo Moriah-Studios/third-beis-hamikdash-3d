@@ -346,7 +346,7 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
   const [bottom, clasp, top] = [9.06, 15.2, 28.75];
   const { smoothstep, lerp } = THREE.MathUtils;
   const edge = (y: number): number => (y < clasp ? lerp(1.15, 0.55, smoothstep(y, bottom, clasp)) : lerp(0.55, 9.85, smoothstep(y, clasp, top) ** 1.25));
-  const cloth = (nu: number, nv: number): THREE.BufferGeometry => {
+  const cloth = (nu: number, nv: number, face: number): THREE.BufferGeometry => {
     const position: number[] = [];
     const uv: number[] = [];
     const index: number[] = [];
@@ -363,13 +363,13 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
         const fold = Math.sin(turn) + 0.22 * Math.sin(u * Math.PI * 2 * 33 + v * 5);
         const roll = gather * 0.2 * smoothstep(u, 0.93, 1);
         position.push(x + out * (fold * depth * 0.6 + roll), y, open * lerp(-9.85, end, u ** (1 - 0.12 * gather)));
-        uv.push(0.5 - (out * open * (u * 20 - 10)) / 20, v);
+        uv.push(0.5 - (face * open * (u * 20 - 10)) / 20, v);
       }
     }
     for (let j = 0; j < nv; j++) {
       for (let i = 0; i < nu; i++) {
         const p = j * (nu + 1) + i;
-        index.push(...(open * out < 0 ? [p, p + nu + 2, p + 1, p, p + nu + 1, p + nu + 2] : [p, p + 1, p + nu + 2, p, p + nu + 2, p + nu + 1]));
+        index.push(...(open * face > 0 ? [p, p + nu + 2, p + 1, p, p + nu + 1, p + nu + 2] : [p, p + 1, p + nu + 2, p, p + nu + 2, p + nu + 1]));
       }
     }
     const g = new THREE.BufferGeometry();
@@ -379,8 +379,8 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
     g.computeVertexNormals();
     return g;
   };
-  kit.add('paroches', cloth(240, 34), {
-    ownUV: true, coarse: ([[120, 17, 0.045], [60, 9, 0.12]] as const).map(([nu, nv, error]) => ({ geometry: cloth(nu, nv), error })),
+  for (const face of signs) kit.add(face > 0 ? 'paroches' : 'parochesBack', cloth(240, 34, face), {
+    ownUV: true, coarse: ([[120, 17, 0.045], [60, 9, 0.12]] as const).map(([nu, nv, error]) => ({ geometry: cloth(nu, nv, face), error })),
   });
   const gold = (g: THREE.BufferGeometry, px: number, py: number, pz: number) => kit.add('inGold', g.translate(px, py, pz));
   // Clasp: a broad ring with a boss, and a pin through the fold.
@@ -393,7 +393,7 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
   for (let i = 0; i < 24; i++) kit.put('curtainRing', [x, top + 0.2, -9.6 + (i * 19.2) / 23], { s: [0.3, 0.34, 0.3] });
   for (const s of signs) {
     const [px, pz] = [x + out * 0.16, s * 9.62];
-    kit.add('inCedar', new THREE.CylinderGeometry(0.25, 0.27, 18.6, 16).translate(px, 18.5, pz));
+    kit.add('inGold', new THREE.CylinderGeometry(0.25, 0.27, 18.6, 16).translate(px, 18.5, pz));
     for (const [h, r] of [[9, 0.36], [15.5, 0.31], [22, 0.31], [28, 0.36]] as const) gold(new THREE.CylinderGeometry(r, r, 0.6, 16), px, h + 0.3, pz);
   }
 }

@@ -38,7 +38,7 @@ import { indexGeometry, simplifyGeometry } from '../engine/visibility';
 import { loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
 import { addMacroVariation, applyBoxUV } from '../materials/textures';
 import { buildFirstTempleArchaeology } from './firstTempleArchaeology';
-import { opusSectileTexture, trumpetingInscriptionTextures } from './secondTempleArchaeology';
+import { buildSecondTempleArchaeology, opusSectileTexture, trumpetingInscriptionTextures } from './secondTempleArchaeology';
 import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import {
@@ -133,6 +133,7 @@ interface Mats {
   pave: THREE.Material;
   linen: THREE.Material;
   tapestry: THREE.Material;
+  tapestryBack: THREE.Material;
   /** Embroidered four-color Masach (ma'aseh rokem, Shemos 26:36, 27:16 — without Keruvim). */
   masach: THREE.Material;
   stone: THREE.Material;
@@ -187,7 +188,7 @@ interface Mats {
 
 /** Materials for the rooms of the House. They mirror a golden room where the plain ones mirror the open sky. */
 interface RoomMats { gold: THREE.Material; floor: THREE.Material; relief: THREE.Material; cedar: THREE.Material; joint: THREE.Material }
-/** Tile sizes in metres, where they differ from that of the library. The relief has registers of 3 amos, as in the Third model. */
+/** Tile sizes in metres, where they differ from that of the library. The relief has registers of 6 amos, as in the Third model. */
 const ROOM_TILES = new WeakMap<THREE.Material, readonly [number, number]>();
 
 /** Find them in the Third model, which makes them. Without it the plain ones serve. */
@@ -726,6 +727,7 @@ function makeMats(lib: MaterialLibrary): Mats {
   ashlar.normalMap = lib.evenHaShtiyah.normalMap;
   ashlar.normalScale.set(0.45, 0.45);
   const yerios = stand(lib.parochesTapestry, 'era-yerios');
+  yerios.side = THREE.DoubleSide;
   const bronzeRelief = stand(lib.corinthianBronze, 'era-bronze-relief');
   const nikanor = stand(lib.corinthianBronze, 'era-nikanor-bronze');
   const toned = (name: string, shade: readonly [number, number, number], roughness: number): THREE.MeshStandardMaterial => {
@@ -789,6 +791,7 @@ function makeMats(lib: MaterialLibrary): Mats {
     pave: lib.courtyardPavement,
     linen: lib.tashbetzLinen,
     tapestry: lib.parochesTapestry,
+    tapestryBack: lib.parochesBackTapestry,
     masach: lib.avnetFabric,
     stone: lib.evenHaShtiyah,
     grass: eraSurface({ name: 'era-grass', color: '#b8ad94', roughness: 1, vertexColors: true }),
@@ -2425,17 +2428,12 @@ const [SOUTH, EAST, NORTH, WEST] = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 function aron(w: Workshop, at: V3, inTent = false): void {
   w.exhibit(w.store.parts('Aron HaBris', 'Kapores', 'Kapores cheruv'), ARON.position, { at });
   const poles = w.store.parts('Aron poles');
-  if (!inTent) {
-    // In a Devir of twenty amos they reach east until they press on the Paroches. Yoma 54a.
-    w.exhibit(poles, ARON.position, { at });
-    return;
-  }
-  // The Kodesh HaKodashim of the tent is ten amos, and its Paroches hangs five amos east of the Aron. The same poles are
-  // drawn shorter, from just behind the Aron to just before the Paroches, so that they stay inside.
+  // Keep the western ends fixed. In Shlomo's House the eastern ends press the Paroches (Yoma 54a).
   const [pole] = ARON.poles;
   const west = pole.position[0] - pole.size[0] / 2;
-  const reach = 5.7;
-  w.exhibit(poles, [west, ARON.position[1], ARON.position[2]], { at: [at[0] + west - ARON.position[0], at[1], at[2]] }, [reach / pole.size[0], 1, 1]);
+  const start = at[0] + west - ARON.position[0];
+  const reach = inTent ? 5.7 : -113.1 - start;
+  w.exhibit(poles, [west, ARON.position[1], ARON.position[2]], { at: [start, at[1], at[2]] }, [reach / pole.size[0], 1, 1]);
 }
 
 const SHULCHAN_PARTS = ['Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah'] as const;
@@ -2650,7 +2648,7 @@ function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: numb
   const [cols, rows] = [72, 12];
   const tall = (y1 - y0) / tiers;
   for (const s of signs) {
-    for (let tier = 0; tier < tiers; tier++) {
+    for (const face of mat === w.m.tapestry ? signs : [1]) for (let tier = 0; tier < tiers; tier++) {
       const sheet = new Sculpt();
       sheet.grid(rows, cols, (i, j, o) => {
         const [u, v] = [j / cols, i / rows];
@@ -2658,10 +2656,10 @@ function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: numb
         o.x = x + fold * depth * (0.35 + 0.65 * u) * 0.5;
         o.y = y0 + (tier + v) * tall;
         o.z = z0 + s * (half + (open - half) * u);
-        o.u = 0.5 + (s * (1 - u)) / 2;
+        o.u = 0.5 - (face * s * (1 - u)) / 2;
         o.v = v;
-      }, { outward: v3(1, 0, 0) });
-      w.kit.add(mat, sheet.build(), false);
+      }, { outward: v3(face, 0, 0) });
+      w.kit.add(face > 0 ? mat : w.m.tapestryBack, sheet.build(), false);
     }
     // The cord that holds the folds back.
     const y = y0 + (y1 - y0) * 0.38;
@@ -2684,7 +2682,7 @@ function foldedDrape(
   half: number,
   out: 1 | -1,
   open: 1 | -1,
-  { depth = 0.28, gapWidth = 3.5 } = {},
+  { tiers = 2, depth = 0.28, gapWidth = 3.5 } = {},
 ): void {
   const { smoothstep } = THREE.MathUtils;
   const clasp = y0 + Math.min(11, (y1 - y0) * 0.35);
@@ -2694,12 +2692,14 @@ function foldedDrape(
       ? lerp(clearEdge + 0.12, clearEdge - 0.15, smoothstep(y, y0, clasp))
       : lerp(clearEdge - 0.15, half, smoothstep(y, clasp, y1) ** 1.3)
   );
-  const cloth = (nu: number, nv: number): THREE.BufferGeometry => {
+  const cloth = (nu: number, nv: number, face: number): THREE.BufferGeometry => {
     const position: number[] = [];
     const uv: number[] = [];
     const index: number[] = [];
-    for (let j = 0; j <= nv; j++) {
-      const v = j / nv;
+    // The tapestry clamps at its hem. Duplicate the shared row so each tier has UVs from 0 to 1.
+    const rows = Math.ceil(nv / tiers);
+    for (let tier = 0; tier < tiers; tier++) for (let j = 0; j <= rows; j++) {
+      const v = (tier + j / rows) / tiers;
       const y = lerp(y0, y1, v);
       const end = edge(y);
       const gather = (half - end) / half;
@@ -2714,13 +2714,13 @@ function foldedDrape(
           y,
           open * lerp(-half, end, u ** (1 - 0.1 * gather)),
         );
-        uv.push(0.5 - out * open * (u - 0.5), v);
+        uv.push(0.5 - face * open * (u - 0.5), j / rows);
       }
     }
-    for (let j = 0; j < nv; j++) {
+    for (let tier = 0; tier < tiers; tier++) for (let j = 0; j < rows; j++) {
       for (let i = 0; i < nu; i++) {
-        const p = j * (nu + 1) + i;
-        index.push(...(open * out < 0 ? [p, p + nu + 2, p + 1, p, p + nu + 1, p + nu + 2] : [p, p + 1, p + nu + 2, p, p + nu + 2, p + nu + 1]));
+        const p = (tier * (rows + 1) + j) * (nu + 1) + i;
+        index.push(...(open * face > 0 ? [p, p + nu + 2, p + 1, p, p + nu + 1, p + nu + 2] : [p, p + 1, p + nu + 2, p, p + nu + 2, p + nu + 1]));
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -2734,12 +2734,16 @@ function foldedDrape(
   const lod = new Detail();
   lod.name = `era-paroches-${open > 0 ? 'south-open' : 'north-open'}`;
   for (const [nu, nv, dist] of [[108, 22, 0], [52, 12, 14], [22, 6, 30]] as const) {
-    const mesh = new THREE.Mesh(cloth(nu, nv), mat);
-    mesh.name = lod.name;
-    mesh.receiveShadow = true;
-    mesh.castShadow = false;
-    tagSource(mesh, w.kit.source);
-    lod.addLevel(mesh, dist);
+    const level = new THREE.Group();
+    for (const face of signs) {
+      const mesh = new THREE.Mesh(cloth(nu, nv, face), face > 0 ? mat : w.m.tapestryBack);
+      mesh.name = lod.name;
+      mesh.receiveShadow = true;
+      if (dist === 30 && face > 0) w.cast([mesh.geometry], [new THREE.Matrix4()], true);
+      tagSource(mesh, w.kit.source);
+      level.add(mesh);
+    }
+    lod.addLevel(level, dist);
   }
   tagSource(lod, w.kit.source);
   w.solids.add(lod);
@@ -3635,6 +3639,9 @@ function buildMishkan(store: Store): BuiltEra {
       }
       for (const e of signs) add(m.gold, new THREE.PlaneGeometry(0.83, by1 - by0).rotateY((e * Math.PI) / 2).translate(e * 0.75, 0, 0));
     });
+    // Recess the silver backing behind the rounded lips, closing the seams between sockets.
+    k.slab(m.silver, tentW - 0.6, tentW - 0.4, 0, by0, -5.55, 5.55);
+    for (const s of signs) k.slab(m.silver, tentW - 0.5, tentE, 0, by0, s * 5.5 - 0.1, s * 5.5 + 0.1);
     repeated(w, 'adonim', sockets, (add) => {
       // Cast in one piece: a foot, a hollow body and a lip that the board covers.
       const side: Profile = [[0.64, 0], [0.64, 0.12], [0.63, 0.19], [0.58, 0.25], [0.535, 0.33], [0.515, 0.46], [0.515, 0.64], [0.535, 0.76], [0.575, 0.83], [0.585, 0.9], [0.575, 0.97], [0.53, 1.04]];
@@ -3709,14 +3716,14 @@ function buildMishkan(store: Store): BuiltEra {
 
   // --- Vessels of the Kodesh and the Aron ---------------------------------------------------
   aron(w, [L.aron[0], 0.04, L.aron[2]], true);
-  w.menorahs([{ at: [L.vesselsX, 0.04, 2.9] }], 'menorah', [0]);
+  w.menorahs([{ at: [L.vesselsX, 0.04, L.vesselsZ] }], 'menorah', [0]);
   w.fill('Kodesh', [-107.5, 7.4], 9, 5);
   w.fill('Kodesh HaKodashim', [-123, 7.4], 9, 5);
-  shulchan(w, [L.vesselsX, 0.04, -3]);
+  shulchan(w, [L.vesselsX, 0.04, -L.vesselsZ]);
   incenseAltar(w, [L.incenseX, 0.04, 0], 4);
   w.kohenGadolAt('mishkan');
-  w.person('lights', [-107, 0.04, 2.9], WEST);
-  w.person('bread', [-105.9, 0.04, -3], WEST);
+  w.person('lights', [L.vesselsX + 1.25, 0.04, L.vesselsZ], WEST);
+  w.person('bread', [L.vesselsX + 2.1, 0.04, -L.vesselsZ], WEST);
 
   // --- Mizbeach HaNechoshes 5 × 5 × 3 -------------------------------------------------------
   bronzeAltar(w, L.altar, 'earth', 21);
@@ -4539,16 +4546,16 @@ function buildShiloh(store: Store): BuiltEra {
   // --- The vessels that Moshe made -------------------------------------------------------------
   const inside = floor + 0.02;
   aron(w, [L.aron[0], inside, L.aron[2]], true);
-  w.menorahs([{ at: [L.vesselsX, inside, 2.9] }], 'menorah', [0]);
-  shulchan(w, [L.vesselsX, inside, -3]);
+  w.menorahs([{ at: [L.vesselsX, inside, L.vesselsZ] }], 'menorah', [0]);
+  shulchan(w, [L.vesselsX, inside, -L.vesselsZ]);
   incenseAltar(w, [L.incenseX, inside, 0], 14);
   w.fill('Kodesh', [-107.5, 7.2], 12, 5.5);
   w.fill('Kodesh HaKodashim', [-123, 7.2], 12, 5.5);
   w.kohenGadolAt('shiloh');
   // He tends the lamps from the west, so that a visitor who comes in sees the Menorah and not his back.
-  w.person('lights', [-109, inside, 2.9], EAST);
+  w.person('lights', [L.vesselsX - 1.25, inside, L.vesselsZ], EAST);
   // Behind the table, so that the way to the Paroches stays free.
-  w.person('bread', [-108, inside, -4.4], SOUTH);
+  w.person('bread', [L.vesselsX, inside, -L.vesselsZ - 1.55], SOUTH);
 
   // --- The court: the altar of bronze, the Kiyor, and the Kohanim ------------------------------
   bronzeAltar(w, L.altar, 'stone', 71);
@@ -5000,6 +5007,17 @@ function hillOfMoriah(w: Workshop, court: Area): void {
   gateSteps(new Face(k, [-246.5, 0, 0], WEST), m.drystone, 5.5, 3, 3.5, () => 1.3);
 }
 
+/** Gild the wooden frames on these copies only. The original meshes belong to the shared model. */
+function gildedDoors(w: Workshop, at: V3, source?: string): void {
+  const { room } = w.store;
+  const doors = w.exhibit(w.store.parts('Ulam: heichal_doors'), [-66, 9, 0], { at }, 1, source);
+  doors.traverse(o => {
+    if (!isMesh(o)) return;
+    const gild = (m: THREE.Material): THREE.Material => m === room.cedar || m === w.m.cedar ? room.gold : m;
+    o.material = Array.isArray(o.material) ? o.material.map(gild) : gild(o.material);
+  });
+}
+
 function buildRishon(store: Store): BuiltEra {
   const w = new Workshop(store, 'Bayis Rishon');
   const { kit: k, m } = w;
@@ -5044,22 +5062,32 @@ function buildRishon(store: Store): BuiltEra {
 
   // --- The House: 60 × 20 × 30, windows, and gold within -------------------------------------
   const windows: Hole[] = range(5).map((i) => ({ a: -111.5 + 8 * i, b: -108.5 + 8 * i, y0: 20, y1: 26 }));
+  const outerWindows = windows.map(h => ({ ...h, a: h.a - 1, b: h.b + 1 }));
   w.about('rishon_sanctuary_yatzia', () => {
-    k.wall(m.limestone, 'x', hx0, hx1, 10, 16, 0, H, windows);
-    k.wall(m.limestone, 'x', hx0, hx1, -16, -10, 0, H, windows);
+    k.wall(m.limestone, 'x', hx0, hx1, 10, 16, 0, H, outerWindows);
+    k.wall(m.limestone, 'x', hx0, hx1, -16, -10, 0, H, outerWindows);
     k.wall(m.limestone, 'z', -10, 10, hx0, -134, 0, H);
     k.wall(m.limestone, 'z', -10, 10, -74, hx1, 0, H, [{ a: -5, b: 5, y0: 0, y1: 20 }]);
     for (const s of signs) {
       const f = s * 16;
-      // Frames of the windows, narrow outside and wide inside, with a lattice.
-      for (const h of windows) {
+      // Shkufim atumim (Menachos 86b): three amos inside, five outside, four at the lattice.
+      for (const h of outerWindows) {
+        for (const side of signs) {
+          const edge = side < 0 ? h.a : h.b;
+          const reveal = new THREE.Shape();
+          reveal.moveTo(edge, s * 10);
+          reveal.lineTo(edge - side, s * 10);
+          reveal.lineTo(edge, f);
+          k.add(room.gold, new THREE.ExtrudeGeometry(reveal, { depth: h.y1 - h.y0, bevelEnabled: false })
+            .rotateX(-Math.PI / 2).translate(0, h.y0, 0));
+        }
         const out = (a: number, b: number, y0: number, y1: number, d: number): void => k.slab(m.cedar, a, b, y0, y1, Math.min(f, f + s * d), Math.max(f, f + s * d));
-        out(h.a - 0.4, h.a + 0.3, h.y0 - 0.4, h.y1 + 0.4, 0.3);
-        out(h.b - 0.3, h.b + 0.4, h.y0 - 0.4, h.y1 + 0.4, 0.3);
+        out(h.a - 0.6, h.a, h.y0 - 0.4, h.y1 + 0.4, 0.3);
+        out(h.b, h.b + 0.6, h.y0 - 0.4, h.y1 + 0.4, 0.3);
         out(h.a - 0.6, h.b + 0.6, h.y1, h.y1 + 0.5, 0.45);
         out(h.a - 0.6, h.b + 0.6, h.y0 - 0.5, h.y0, 0.45);
-        for (let i = 1; i < 4; i++) k.slab(m.cedar, h.a + i * 0.75 - 0.06, h.a + i * 0.75 + 0.06, h.y0, h.y1, s * 13 - 0.06, s * 13 + 0.06);
-        for (let i = 1; i < 6; i++) k.slab(m.cedar, h.a, h.b, h.y0 + i - 0.05, h.y0 + i + 0.05, s * 13 - 0.05, s * 13 + 0.05);
+        for (let i = 1; i < 4; i++) k.slab(room.gold, h.a + 0.5 + i - 0.06, h.a + 0.5 + i + 0.06, h.y0, h.y1, s * 13 - 0.06, s * 13 + 0.06);
+        for (let i = 1; i < 6; i++) k.slab(room.gold, h.a + 0.5, h.b - 0.5, h.y0 + i - 0.05, h.y0 + i + 0.05, s * 13 - 0.05, s * 13 + 0.05);
       }
       k.slab(m.limestone, hx0 - 0.2, -57.8, H - 1.2, H - 0.5, Math.min(f, f + s * 0.45), Math.max(f, f + s * 0.45));
     }
@@ -5107,29 +5135,82 @@ function buildRishon(store: Store): BuiltEra {
       rk.ring(m.cedar, hx0 + 0.2, -58.2, -15.8, 15.8, 0.7, H + 1, H + 2.2);
     });
   });
+  // Gilded cedar coffers (I Melachim 6:9,22). Keep the carved figures on upright surfaces.
+  const coffers = (west: number, east: number, top: number): void => w.roof(rk => {
+    rk.slab(room.gold, west, east, top, top + 0.2, -10, 10);
+    for (let x = west + 4; x < east - 1; x += 4)
+      rk.slab(room.floor, x - 0.22, x + 0.22, top - 0.5, top, -9.82, 9.82);
+    for (let z = -6; z <= 6; z += 4)
+      rk.slab(room.gold, west, east, top - 0.38, top, z - 0.18, z + 0.18);
+  });
   w.about('heichal', () => {
     w.goldFloor(-113.5, -74, 0, floor, 10);
-    for (const s of signs) k.wall(room.relief, 'x', -113.5, -74, s < 0 ? -10 : 9.82, s < 0 ? -9.82 : 10, floor, H, windows);
-    k.wall(room.relief, 'z', -10, 10, -74, -73.82, floor, H, [{ a: -5, b: 5, y0: 0, y1: 20 }]);
-    k.slab(room.relief, -114.5, -113.5, 20, H, -10, 10);
+    // Lay out whole registers between openings. The photo tile contains four palm/figure pairs
+    // across and two rows vertically. Start and end each run at the centre of a palm.
+    const panel = (x: number, z: number, yaw: number, width: number, lo: number, hi: number, rows: number): void => {
+      const face = new THREE.PlaneGeometry(width, hi - lo).rotateY(yaw).translate(x, mid(lo, hi), z);
+      const uv = face.getAttribute('uv');
+      const repeats = Math.round(width / 2.5) / 4;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.125 + uv.getX(i) * repeats, uv.getY(i) * rows / 2);
+      k.add(room.relief, face, false);
+    };
+    for (const s of signs) {
+      k.wall(room.gold, 'x', -113.5, -74, s < 0 ? -10 : 9.82, s < 0 ? -9.82 : 10, floor, H, windows);
+      const yaw = s < 0 ? 0 : Math.PI;
+      const z = s * 9.81;
+      panel(-93.75, z, yaw, 39.5, 1.2, 11.7, 2);
+      panel(-93.75, z, yaw, 39.5, 12.3, 20, 2);
+      panel(-112.5, z, yaw, 2, 20, 26, 1);
+      for (const h of windows) {
+        const end = Math.min(h.b + 5, -74);
+        panel(mid(h.b, end), z, yaw, end - h.b, 20, 26, 1);
+        // Gild the sill and soffit across the full depth of the splayed reveal.
+        for (const y of [20, 26]) k.slab(room.gold, h.a - 1, h.b + 1, y - 0.025, y + 0.025, s * 13 - 3, s * 13 + 3);
+      }
+      panel(-74.01, s * 7.5, -Math.PI / 2, 5, floor, 20, 4);
+    }
+    k.wall(room.gold, 'z', -10, 10, -74, -73.82, floor, H, [{ a: -5, b: 5, y0: 0, y1: 20 }]);
+    k.slab(room.gold, -114.5, -113.5, 20, H, -10, 10);
+    panel(-74.01, 0, -Math.PI / 2, 19.6, 20, H - 1.4, 2);
+    panel(-113.49, 0, Math.PI / 2, 19.6, 20, H - 1.4, 2);
     // Golden mouldings along the walls, and a ceiling of cedar beams (tagged for cutaway).
     for (const s of signs) for (const [lo, hi] of [[floor, 1.2], [11.7, 12.3], [H - 1.4, H - 0.2]] as const) k.slab(room.gold, -113.5, -74, lo, hi, s < 0 ? -9.82 : 9.6, s < 0 ? -9.6 : 9.82);
-    w.roof((rk) => {
-      rk.slab(room.relief, -113.5, -74, H - 0.2, H, -10, 10);
-      for (let x = -111; x < -75; x += 4) rk.slab(room.cedar, x - 0.4, x + 0.4, H - 1, H - 0.2, -9.6, 9.6);
-    });
+    coffers(-113.5, -74, H - 0.2);
   });
   w.about('kodesh_hakodashim', () => {
     w.goldFloor(-134, -113.5, 0, floor, 10);
-    for (const s of signs) k.slab(room.relief, -134, -114.5, floor, 20, s < 0 ? -10 : 9.82, s < 0 ? -9.82 : 10);
-    k.slab(room.relief, -134, -133.82, floor, 20, -10, 10);
-    w.roof((rk) => rk.slab(room.relief, -134, -114.5, 20, 20.4, -10, 10));
-    k.wall(room.relief, 'z', -10, 10, -114.5, -113.5, 0, 20, [{ a: -3, b: 3, y0: 0, y1: 10 }]);
+    // Two registers per tile, four complete five-amah registers. Put vertical seams on palms.
+    for (const side of signs) {
+      k.add(room.relief, onRelief(block(19.5, 20, 0.18, -124.25, 10, side * 9.91), 10, [-124.25 + side * 1.25, 0, 0]), false);
+    }
+    k.add(room.relief, onRelief(block(0.18, 20, 20, -133.91, 10), 10, [0, 0, 1.25]), false);
+    coffers(-134, -114.5, 20);
+    k.wall(room.gold, 'z', -10, 10, -114.5, -113.5, 0, 20, [{ a: -3, b: 3, y0: 0, y1: 10 }]);
+    // Olivewood leaves folded flat under the parted veil. The two jambs, sloping shoulders
+    // and lintel form the five-sided surround (I Melachim 6:31–32).
+    const devirLeaf = (side: number): void => {
+      const z = side * 4.52;
+      k.slab(room.gold, -113.49, -113.39, floor, 9.98, z - 1.5, z + 1.5);
+      for (const dz of [-1.38, 0, 1.38])
+        k.slab(room.floor, -113.4, -113.32, floor, 9.98, z + dz - 0.1, z + dz + 0.1);
+      for (const y of [0.27, 5, 9.79])
+        k.slab(room.gold, -113.39, -113.31, y - 0.16, y + 0.16, z - 1.5, z + 1.5);
+      for (const y of [2.63, 7.37]) for (const dz of [-0.69, 0.69]) {
+        const panel = new THREE.PlaneGeometry(1.16, 4.38).rotateY(Math.PI / 2).translate(-113.38, y, z + dz);
+        const uv = panel.getAttribute('uv');
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.125 + uv.getX(i) / 4, uv.getY(i) / 2);
+        k.add(room.relief, panel, false);
+      }
+      k.rod(room.gold, [-113.42, floor, side * 3], [-113.42, 10, side * 3], 0.12, 10);
+      k.rod(room.gold, [-113.42, 10, side * 3], [-113.42, 10.85, side * 2], 0.12, 10);
+    };
+    signs.forEach(devirLeaf);
+    k.rod(room.gold, [-113.42, 10.85, -2], [-113.42, 10.85, 2], 0.12, 10);
   });
   // The doors of the Heichal are 20 high, as in the Third model. The wall there is at x = -66.
-  w.exhibit(store.parts('Ulam: heichal_doors'), [-66, 9, 0], { at: [hx1, 0, 0] });
+  gildedDoors(w, [hx1, 0, 0]);
   w.about('paroches', () => {
-    drape(w, m.tapestry, -113.1, 0.15, 10.2, 4.6, 2.1, { depth: 0.36 });
+    drape(w, m.tapestry, -113.1, floor, 10.2, 4.6, 2.1, { depth: 0.28 });
     k.rod(m.gold, [-113.1, 10.35, -5], [-113.1, 10.35, 5], 0.09, 10);
     // "He drew chains of gold across before the Devir." I Melachim 6:21.
     for (const [y, sag] of [[11.2, 0.7], [11.9, 1.0]] as const) {
@@ -5149,7 +5230,7 @@ function buildRishon(store: Store): BuiltEra {
   w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 9, 0], { at: [-124, floor, 0] });
   aron(w, [-124, floor + 0.125, 0]);
   w.exhibit(store.parts('Luchos and Sefer Torah', 'Tzintzenes HaMan', 'Mateh Aharon'), [-124, 9, 0], { at: [-124, floor, 0] });
-  w.exhibit(store.parts('Olivewood cheruv'), [-126, 9, 0], { at: [-126, floor, 0] });
+  w.exhibit(store.parts('Olivewood cheruv'), [-126, 9, 0], { at: [-126, floor, 0] }, [1, 1, 9.82 / 10]);
 
   // --- Heichal: ten Menoros and that of Moshe between them, and so the tables ---------------
   // All lamps stand in the south and all tables in the north, with those of Moshe in the middle
@@ -5617,23 +5698,33 @@ function buildEzra(store: Store): BuiltEra {
   for (const z of [3.4, 6.5, 9.6]) for (const s of signs) w.person(`blessing-${s}`, [-48.5, lv.kohanim + 5, s * z], EAST);
 
   // --- Within: walls of cedar over a foot of plain marble, and a little gold ---------------------
+  // One complete band of rosettes between the mouldings. Use the floral border of the gold relief.
+  const frieze = (length: number, x: number, z: number, yaw: number): void => {
+    const strip = new THREE.PlaneGeometry(length, 2.75).rotateY(yaw).translate(x, floor + 15.625, z);
+    const uv = strip.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(length / 2.5) / 16, 0.92 + uv.getY(i) * 0.08);
+    k.add(room.relief, strip, false);
+  };
   /** Boards, posts and mouldings on both long walls of a room, its ceiling of beams, and its floor. */
   const lined = (x0: number, x1: number, half: number): void => {
-    k.slab(m.shish, x0, x1, U, floor, -half, half);
+    w.goldFloor(x0, x1, U, floor, half);
     w.roof((rk) => {
-      rk.slab(room.cedar, x0, x1, ceiling, ceiling + 0.5, -half, half);
-      for (let x = x0 + 2; x < x1 - 1; x += 3.6) rk.slab(room.cedar, x - 0.45, x + 0.45, ceiling - 1.1, ceiling, -half, half);
+      rk.slab(room.gold, x0, x1, ceiling, ceiling + 0.5, -half, half);
+      for (let x = x0 + 2; x < x1 - 1; x += 3.6) rk.slab(room.gold, x - 0.45, x + 0.45, ceiling - 1.1, ceiling, -half, half);
     });
     for (const s of signs) {
       const face = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, depth: number): void => k.slab(mat, a, b, lo, hi, s < 0 ? -half : half - depth, s < 0 ? -half + depth : half);
-      face(room.cedar, x0, x1, floor, ceiling, 0.2);
-      face(m.shish, x0, x1, floor, floor + 2.6, 0.32);
+      face(room.gold, x0, x1, floor, ceiling, 0.2);
+      face(room.floor, x0, x1, floor, floor + 2.6, 0.32);
       for (const [lo, hi, depth] of [[floor + 2.6, floor + 2.85, 0.42], [floor + 14, floor + 14.25, 0.34], [floor + 17, floor + 17.25, 0.34], [ceiling - 1.6, ceiling - 1.2, 0.42]] as const) face(room.gold, x0, x1, lo, hi, depth);
-      face(room.relief, x0, x1, floor + 14.25, floor + 17, 0.26);
+
       const n = Math.round((x1 - x0) / 5);
+      const spacing = (x1 - x0 - 1) / n;
+      for (let i = 0; i < n; i++)
+        frieze(spacing - 0.8, x0 + 0.5 + (i + 0.5) * spacing, s * (half - 0.26), s < 0 ? 0 : Math.PI);
       for (let i = 0; i <= n; i++) {
         const x = x0 + 0.5 + ((x1 - x0 - 1) * i) / n;
-        face(room.cedar, x - 0.4, x + 0.4, floor + 2.85, ceiling - 1.6, 0.5);
+        face(room.gold, x - 0.4, x + 0.4, floor + 2.85, ceiling - 1.6, 0.5);
         face(room.gold, x - 0.5, x + 0.5, ceiling - 2.4, ceiling - 1.6, 0.6);
       }
     }
@@ -5649,14 +5740,14 @@ function buildEzra(store: Store): BuiltEra {
       for (let z = -20; z <= 20; z += 4) rk.slab(m.cedar, -67, -56, ceiling - 1.2, ceiling, z - 0.5, z + 0.5);
     });
   });
-  w.exhibit(store.parts('Ulam: heichal_doors'), [-66, 9, 0], { at: [-67, U, 0] }, 1, 'ezra_sixty_sanctuary');
+  gildedDoors(w, [-67, U, 0], 'ezra_sixty_sanctuary');
   w.about('ezra_sixty_sanctuary', () => {
     lined(-113, -73, 10);
-    k.wall(room.cedar, 'z', -10, 10, -73, -72.8, U, ceiling, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
+    k.wall(room.gold, 'z', -10, 10, -73, -72.8, U, ceiling, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
   });
-  // Opposite-folded Double Parochos with 1-amah Amah Traksin stone corridor between them. Mishnah Yoma 5:1.
+  // Opposite-folded Double Parochos with 1-amah Amah Traksin corridor between them. Mishnah Yoma 5:1.
   w.about('paroches', () => {
-    k.slab(m.shish, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.75, 9.75);
+    k.slab(room.floor, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.75, 9.75);
     foldedDrape(w, m.tapestry, -113.05, floor + 0.1, ceiling - 1.4, 9.75, 1, 1, { depth: 0.28, gapWidth: 3.5 });
     foldedDrape(w, m.tapestry, -113.95, floor + 0.1, ceiling - 1.4, 9.75, -1, -1, { depth: 0.28, gapWidth: 3.5 });
   });
@@ -5684,9 +5775,9 @@ function buildEzra(store: Store): BuiltEra {
   // "When the Aron was taken away, a stone was there from the days of the first prophets." Yoma 5:2.
   w.about('sheni_empty_devir', () => {
     lined(-134, -113, 10);
-    k.slab(room.cedar, -134, -133.8, floor, ceiling, -10, 10);
-    k.slab(room.relief, -133.8, -133.72, floor + 14.25, floor + 17, -9.8, 9.8);
-    k.slab(m.shish, -133.8, -133.66, floor, floor + 2.6, -9.7, 9.7);
+    k.slab(room.gold, -134, -133.8, floor, ceiling, -10, 10);
+    frieze(19.6, -133.72, 0, Math.PI / 2);
+    k.slab(room.floor, -133.8, -133.66, floor, floor + 2.6, -9.7, 9.7);
   });
   w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 9, 0], { at: [-124, floor, 0] }, 1, 'sheni_empty_devir');
 
@@ -8390,14 +8481,14 @@ function buildSheni(store: Store): BuiltEra {
     gilded(-113, -73);
     k.wall(room.gold, 'z', -10, 10, -73, -72.8, floor, lowerTop, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
   });
-  w.exhibit(store.parts('Ulam: heichal_doors'), [-66, 9, 0], { at: [-67, U, 0] });
+  gildedDoors(w, [-67, U, 0]);
   // The golden vine stands on poles over the door of the Heichal. Middos 3:8.
   w.exhibit(store.parts('Ulam: golden_vine'), [-66, 9, 0], { at: [-67, U, 0] });
   // Outer embroidered Paroches at the Heichal doorway, parted cleanly aside to preserve interior sightlines
   // (Shekalim 8:5, Tamid 7:1, Middos 3:7/4:1, Rambam Klei HaMikdash 7:17, Josephus War 5.5.4), plus
-  // opposite-folded Double Parochos with the 1-amah Amah Traksin stone corridor (Yoma 5:1).
+  // opposite-folded Double Parochos with the 1-amah Amah Traksin corridor (Yoma 5:1).
   w.about('paroches', () => {
-    drape(w, m.tapestry, -66.7, floor + 0.1, U + 19.75, 4.92, 3.15, { tiers: 1, depth: 0.22 });
+    drape(w, m.tapestry, -66.7, floor + 0.1, U + 19.75, 4.92, 3.15, { tiers: 2, depth: 0.22 });
     k.rod(m.gold, [-66.7, U + 19.88, -5.05], [-66.7, U + 19.88, 5.05], 0.11, 10);
     for (const s of signs) {
       for (let i = 0; i < 6; i++) {
@@ -8405,7 +8496,7 @@ function buildSheni(store: Store): BuiltEra {
         k.add(m.gold, new THREE.TorusGeometry(0.18, 0.036, 6, 12).rotateY(Math.PI / 2).translate(-66.7, U + 19.82, rz), false);
       }
     }
-    k.slab(m.shish, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.7, 9.7);
+    k.slab(room.floor, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.7, 9.7);
     foldedDrape(w, m.tapestry, -113.05, floor + 0.1, lowerTop - 0.9, 9.7, 1, 1, { depth: 0.28, gapWidth: 3.5 });
     foldedDrape(w, m.tapestry, -113.95, floor + 0.1, lowerTop - 0.9, 9.7, -1, -1, { depth: 0.28, gapWidth: 3.5 });
   });
@@ -8438,7 +8529,16 @@ function buildSheni(store: Store): BuiltEra {
   });
   w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 9, 0], { at: [-124, floor, 0] });
 
-  return w.finish();
+  const built = w.finish();
+  const archaeology = buildSecondTempleArchaeology();
+  built.group.add(archaeology.group);
+  const dispose = built.dispose;
+  built.dispose = () => {
+    archaeology.group.removeFromParent();
+    for (const resource of archaeology.disposables) resource.dispose();
+    dispose();
+  };
+  return built;
 }
 
 // ---------------------------------------------------------------------------

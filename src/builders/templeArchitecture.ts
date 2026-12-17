@@ -53,7 +53,7 @@ const DEG = THREE.MathUtils.DEG2RAD;
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
 export type Mat =
   | 'limestone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
-  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inCarved' | 'paroches' | 'dark' | 'ember';
+  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember';
 
 interface Palette {
   get(mat: Mat, distant?: boolean): THREE.Material;
@@ -109,8 +109,8 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
   limestone: 'jerusalemLimestone', wave: 'marbleWaveWall',
   wavePale: 'marbleWaveWall', waveBlue: 'marbleWaveWall', waveGreen: 'marbleWaveWall', shish: 'avneiShish', kachal: 'avneiKachal',
   marmora: 'avneiMarmora', pave: 'courtyardPavement', gold: 'pureGold', relief: 'goldCheruvimRelief', bronze: 'corinthianBronze',
-  cedar: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry',
-  inShish: 'avneiShish', inKachal: 'avneiKachal', inWave: 'marbleWaveWall', inGold: 'pureGold', inFloor: 'pureGold', inBronze: 'corinthianBronze',
+  cedar: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry', parochesBack: 'parochesBackTapestry',
+  inShish: 'avneiShish', inKachal: 'avneiKachal', inWave: 'marbleWaveWall', inGold: 'pureGold', inSatin: 'pureGold', inFloor: 'pureGold', inBronze: 'corinthianBronze',
   inRelief: 'goldCheruvimRelief', inCedar: 'lebanonCedar', inCarved: 'pureGold',
 };
 /**
@@ -118,10 +118,19 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
  * the House, so polished metal and white stone that face east would burn out.
  * `shade` multiplies the colour, `rough` replaces the roughness factor.
  */
-const FINISH: Partial<Record<Mat, { shade?: number; rough?: number }>> = {
+const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; tint?: P3 }>> = {
   limestone: { shade: 0.82 }, wave: { shade: 0.8, rough: 0.5 },
   shish: { shade: 0.72, rough: 2 }, marmora: { shade: 0.85, rough: 1.8 }, kachal: { rough: 1.7 }, gold: { rough: 1.6 },
-  relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.8, rough: 1.3 }, inGold: { rough: 1.15 }, inFloor: { shade: 0.85, rough: 1.25 }, inCarved: { rough: 1.2 },
+  relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.8, rough: 1.3 },
+  // Every surface of the Heichal and the Devir is gold (I Melachim 6:22), told apart by how it was worked.
+  // Bright burnished gold on mouldings, stiles, rosettes and pillars.
+  inGold: { rough: 0.85 },
+  // Brushed, warmer old gold on the grounds of the walls and the hollows of the ceilings.
+  inSatin: { shade: 0.9, rough: 1.8, tint: [1, 0.92, 0.78] },
+  // A quiet floor, so the vessels on it stand out.
+  inFloor: { shade: 0.78, rough: 1.55, tint: [1, 0.95, 0.86] },
+  // The carved figures and the plaques have the highest polish.
+  inCarved: { rough: 1.05 },
 };
 /**
  * The three courses of Sukkah 51b, told apart in strong light. They are cut from one marble, so they
@@ -136,14 +145,14 @@ const TINT: Partial<Record<Mat, { of: Mat; tint: P3 }>> = {
 const SHADE: P3 = [0.016, 0.012, 0.008];
 /** The materials that read a tint. Every mesh of theirs must carry one. */
 const TINTED: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'inCarved']);
-/** One relief register is a quarter of its tile. At this size it is 3 amos high. */
+/** One relief register is half of its tile (gold-cheruvim-relief-v3.webp has two rows). At this size it is 6 amos high. */
 const RELIEF_TILE = 12 * AMAH;
 
 function createPalette(library: MaterialLibrary): Palette {
   const made = new Map<Mat, THREE.Material>();
   const linked: { mat: Mat; copy: THREE.MeshStandardMaterial; source: THREE.MeshStandardMaterial }[] = [];
   const inherit = (mat: Mat, copy: THREE.MeshStandardMaterial, source: THREE.MeshStandardMaterial) => {
-    const { shade = 1, rough } = FINISH[mat] ?? {};
+    const { shade = 1, rough, tint } = FINISH[mat] ?? {};
     copy.map = source.map;
     copy.normalMap = source.normalMap;
     copy.aoMap = source.aoMap;
@@ -152,6 +161,7 @@ function createPalette(library: MaterialLibrary): Palette {
     copy.roughness = rough ?? source.roughness;
     copy.metalness = source.metalness;
     copy.color.copy(source.color).multiplyScalar(shade);
+    if (tint) copy.color.multiply(new THREE.Color(...tint));
     copy.needsUpdate = true;
   };
   const make = (mat: Mat): THREE.Material => {
@@ -165,11 +175,13 @@ function createPalette(library: MaterialLibrary): Palette {
     const indoors = mat.startsWith('in');
     if (!indoors && !FINISH[mat]) return source;
     const copy = source.clone();
-    copy.name = `${source.name} (${mat === 'inCarved' ? 'carved' : indoors ? 'room' : 'masonry'})`;
+    copy.name = `${source.name} (${mat === 'inCarved' ? 'carved' : mat === 'inSatin' ? 'satin' : indoors ? 'room' : 'masonry'})`;
     copy.vertexColors = TINTED.has(mat);
     if (indoors) {
+      // templeEras.ts takes the 'pureGold (room)' copy that mirrors least for its mouldings and the one that mirrors most for
+      // its floors, so inFloor must keep a higher envMapIntensity than inGold. Its roughness keeps it quiet.
       copy.envMap = goldenRoom();
-      copy.envMapIntensity = { inGold: 0.62, inFloor: 0.7, inBronze: 0.95, inRelief: 0.85, inCedar: 0.6, inCarved: 0.85 }[mat as string] ?? 0.55;
+      copy.envMapIntensity = { inGold: 0.72, inSatin: 0.5, inFloor: 0.76, inBronze: 0.95, inRelief: 0.9, inCedar: 0.6, inCarved: 0.92 }[mat as string] ?? 0.55;
     } else {
       // Material.clone drops the shader patch that breaks up visible repetition.
       copy.onBeforeCompile = source.onBeforeCompile;
@@ -1198,13 +1210,16 @@ function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
   parts.push(halfTurned(detail < 2 ? [[1, 0], [0.96, 0.24], [0.72, 0.42], [0.5, 0.8]] : [[0.95, 0], [0.5, 0.8]], around, 0.36));
   if (detail) parts.push(halfTurned([[0.5, 0.7], [0.36, 6.9]], around, 0.6));
   else {
+    // Each ring of old frond bases swells gently and tucks under the next, with no hard step between them.
     const rings = 10;
     const radius = (i: number) => lerp(0.5, 0.36, i / rings);
     for (const i of range(rings)) {
       const [y0, y1] = [lerp(0.7, 6.7, i / rings), lerp(0.7, 6.7, (i + 1) / rings)];
-      parts.push(halfTurned([[radius(i) * 0.82, y0], [radius(i) * 1.06, y1]], around, 0.6));
-      parts.push(halfTurned([[radius(i) * 1.06, y1], [radius(i) * 0.8, y1 + 0.03]], around, 0.6));
+      const r = radius(i);
+      parts.push(halfTurned([[r * 0.86, y0], [r * 1.0, lerp(y0, y1, 0.4)], [r * 1.05, y1 - 0.07], [r * 0.88, y1]], around, 0.6));
     }
+    // A collar where the crown springs from the stem.
+    parts.push(halfTurned([[0.36, 6.5], [0.45, 6.68], [0.43, 6.82], [0.3, 6.95]], around, 0.62));
   }
   const leaves: (readonly [P3, P3, P3])[] = [];
   const count = 11;
@@ -1225,14 +1240,24 @@ function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
       return [at[0] + ((q[1] - p[1]) / l) * reach, at[1] - ((q[0] - p[0]) / l) * reach, at[2] - 0.13];
     };
     const width = (t: number) => 0.44 * Math.pow(Math.sin(Math.PI * (0.14 + 0.82 * t)), 0.75);
-    const steps = [10, 3, 2][detail]!;
+    const steps = [14, 3, 2][detail]!;
     for (const k of range(steps)) {
       const t0 = 0.1 + (0.9 * k) / steps;
       const t1 = 0.1 + (0.9 * (k + 1)) / steps;
       for (const s of signs) {
-        // A leaflet points along the frond and reaches past the root of the next one.
-        if (detail === 0) leaves.push([rib(t0), edge(Math.min(1.05, t1 + 0.09), s * width(lerp(t0, t1, 0.6))), rib(t1)]);
-        else {
+        if (detail === 0) {
+          // A slender leaflet that points along the frond, swells, arches off the rib and droops to its tip.
+          const [b0, b1] = [rib(t0), rib(t1)];
+          const reach = width(lerp(t0, t1, 0.6)) * 1.08;
+          const [tx, ty, tz] = edge(Math.min(1.05, t1 + 0.1), s * reach);
+          const tip: P3 = [tx, ty - reach * 0.22, tz];
+          const [cx, cy, cz] = edge(lerp(t0, t1, 0.5) + 0.04, s * reach * 0.5);
+          const centre: P3 = [cx, cy - reach * 0.05, cz + 0.07];
+          const half: P3 = [(b1[0] - b0[0]) * 0.42, (b1[1] - b0[1]) * 0.42, 0];
+          const c0: P3 = [centre[0] - half[0], centre[1] - half[1], centre[2] - 0.02];
+          const c1: P3 = [centre[0] + half[0], centre[1] + half[1], centre[2] - 0.02];
+          leaves.push([b0, c0, centre], [b0, centre, b1], [b1, centre, c1], [c0, tip, centre], [centre, tip, c1]);
+        } else {
           const [a, b] = [edge(t0, s * width(t0) * 0.82), edge(t1, s * width(t1) * 0.82)];
           leaves.push([rib(t0), a, b], [rib(t0), b, rib(t1)]);
         }
@@ -1459,7 +1484,7 @@ const SPECK = 1.3;
 function createOrnaments(): (name: string) => OrnamentPart[] {
   const palms = ([0, 1, 2] as const).map((detail) => palmGeometry(detail));
   const palm = (mat: Mat): OrnamentPart => ({
-    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.075 }, { geometry: palms[2]!.clone(), error: 0.17 }],
+    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.1 }, { geometry: palms[2]!.clone(), error: 0.17 }],
   });
   /** Carved gold for the rooms, finest first. Each version after the first comes with its error. */
   const carved = (hollow: number, geometry: THREE.BufferGeometry, ...coarse: [THREE.BufferGeometry, number][]): OrnamentPart[] => [{
@@ -1479,7 +1504,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     columnGilt: () => columnParts(true),
     palm: () => [palm('shish')],
     palmGold: () => [palm('gold')],
-    palmIn: () => carved(0.35, applyBoxUV(palms[0]!.clone(), GOLD_TILE), [palms[1]!.clone(), 0.075], [palms[2]!.clone(), 0.17]),
+    palmIn: () => carved(0.35, applyBoxUV(palms[0]!.clone(), GOLD_TILE), [palms[1]!.clone(), 0.1], [palms[2]!.clone(), 0.17]),
     baluster: () => [{
       mat: 'shish',
       geometry: lathe([[0.26, 0], [0.26, 0.08], [0.15, 0.12], [0.17, 0.2], [0.27, 0.36], [0.24, 0.5], [0.13, 0.72], [0.12, 0.84], [0.2, 0.9], [0.24, 0.94], [0.24, 1]], 9, 0.4, 0.3),
@@ -1683,10 +1708,21 @@ function step(kit: Kit, mat: Mat, x0: number, x1: number, bottom: number, top: n
   }
 }
 
-interface DoorOptions { frame: Mat; panel: Mat; boss: string; ring: string; rows?: number; free: 0 | 1 }
+interface DoorOptions {
+  frame: Mat; panel: Mat; boss: string; ring: string; rows?: number; free: 0 | 1;
+  /**
+   * Carved panels instead of a tiled relief: every panel holds its own palm or open flowers (Yechezkel 41:25;
+   * I Melachim 6:32), sized to sit inside its frame, so no rail ever cuts through a figure. The names are ornaments.
+   */
+  carved?: { palm: string; flower: string };
+}
 
 /** Door leaf standing in front of `face`, with raised panels, bosses and a ring by the free edge. */
 function doorLeaf(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number, depth: number, o: DoorOptions): void {
+  if (o.carved) {
+    carvedLeaf(kit, axis, a, y, face, out, depth, o, o.carved);
+    return;
+  }
   const rows = o.rows ?? 5;
   const w = a[1] - a[0];
   const h = y[1] - y[0];
@@ -1720,6 +1756,71 @@ function doorLeaf(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number,
   const u = o.free ? a[1] - stile * 2.2 : a[0] + stile * 2.2;
   const p: P3 = axis === 'x' ? [u, y[0] + h * 0.3, face + out * core] : [face + out * core, y[0] + h * 0.3, u];
   kit.put(o.ring, p, { ry: look(axis, out), s: [w * 0.09, w * 0.09, 0.25] });
+}
+
+/**
+ * Gilded leaf with framed panels. A palm stands in every other panel between two open flowers, and the panels
+ * between hold open flowers alone. Each figure is scaled to its own panel and stays clear of stiles and rails.
+ */
+function carvedLeaf(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number, depth: number, o: DoorOptions, carved: { palm: string; flower: string }): void {
+  const rows = o.rows ?? 5;
+  const [w, h] = [a[1] - a[0], y[1] - y[0]];
+  const stile = THREE.MathUtils.clamp(w * 0.1, 0.16, 0.5);
+  const rail = stile * 0.9;
+  const core = depth * 0.5;
+  const ry = look(axis, out);
+  const at = (u: number, v: number, d: number): P3 => (axis === 'x' ? [u, v, face + out * d] : [face + out * d, v, u]);
+  const raise = (p: P2, q: P2, d: number, mat: Mat = o.frame) => kit.slab(mat, axis, p, q, [face, face + out * d]);
+  // The board behind the panels, and the frame of stiles and rails standing proud of it.
+  raise(a, y, core, o.panel);
+  raise([a[0], a[0] + stile], y, depth);
+  raise([a[1] - stile, a[1]], y, depth);
+  const lines = range(rows + 1).map((i) => THREE.MathUtils.clamp(y[0] + (h * i) / rows, y[0] + rail / 2, y[1] - rail / 2));
+  for (const m of lines) raise([a[0] + stile, a[1] - stile], [m - rail / 2, m + rail / 2], depth * 0.96);
+  lines.forEach((m, i) => {
+    for (const u of [a[0] + stile / 2, a[1] - stile / 2]) kit.put(o.boss, at(u, m, depth * 0.94), { ry, s: [stile * 0.36, stile * 0.36, 0.12] });
+    if (i > 0 && i < rows) kit.put(o.boss, at((a[0] + a[1]) / 2, m, depth * 0.94), { ry, s: [rail * 0.34, rail * 0.34, 0.1] });
+  });
+  const across: P2 = [a[0] + stile, a[1] - stile];
+  for (let i = 0; i < rows; i++) {
+    const high: P2 = [lines[i]! + rail / 2, lines[i + 1]! - rail / 2];
+    // A bead moulding inside the frame, and a sunk field within it.
+    const bead = Math.min(across[1] - across[0], high[1] - high[0]) * 0.06;
+    const lip = core + (depth - core) * 0.45;
+    raise([across[0], across[0] + bead], high, lip);
+    raise([across[1] - bead, across[1]], high, lip);
+    raise([across[0] + bead, across[1] - bead], [high[0], high[0] + bead], lip);
+    raise([across[0] + bead, across[1] - bead], [high[1] - bead, high[1]], lip);
+    const inset = bead * 2.2;
+    const [u0, u1] = [across[0] + inset, across[1] - inset];
+    const [v0, v1] = [high[0] + inset, high[1] - inset];
+    const [fw, fh] = [u1 - u0, v1 - v0];
+    const middle = (u0 + u1) / 2;
+    // The ornaments stand on the field, in front of the board.
+    const on = core + 0.01;
+    if (i % 2 === 0) {
+      const sy = (fh * 0.96) / 10;
+      const sx = Math.min(sy * 1.7, (fw * (fw > 1.6 ? 0.3 : 0.47)) / 2.31);
+      kit.put(carved.palm, at(middle, v0 + fh * 0.02, on), { ry, s: [sx, sy, 0.32] });
+      if (fw > 1.6) {
+        const r = Math.min(fw * 0.1, fh * 0.16);
+        for (const sgn of signs) kit.put(carved.flower, at(middle + sgn * (fw / 2 - r * 1.25), v0 + fh * 0.42, on), { ry, s: r });
+      }
+    } else if (fw > fh * 0.7) {
+      // One large open flower with four smaller ones in the corners.
+      const r = Math.min(fw, fh) * 0.34;
+      kit.put(carved.flower, at(middle, (v0 + v1) / 2, on), { ry, s: r });
+      const small = r * 0.42;
+      for (const su of signs) for (const sv of signs) kit.put(carved.flower, at(middle + su * (fw / 2 - small * 1.2), (v0 + v1) / 2 + sv * (fh / 2 - small * 1.2), on), { ry, s: small });
+    } else {
+      // A narrow panel: open flowers one above the other.
+      const n = Math.max(1, Math.round(fh / fw));
+      const r = Math.min(fw, fh / n) * 0.36;
+      for (const v of bays(v0, v1, n)) kit.put(carved.flower, at(middle, v, on), { ry, s: r });
+    }
+  }
+  const u = o.free ? a[1] - stile / 2 : a[0] + stile / 2;
+  kit.put(o.ring, at(u, y[0] + h * 0.42, depth), { ry, s: [stile * 0.62, stile * 0.62, 0.25] });
 }
 
 interface FacadeOptions {
@@ -2767,7 +2868,8 @@ function buildUlam(kit: Kit): void {
     // Double doors: the outer pair stands in the thickness of the wall, the inner pair lies against it (Middos 4:1).
     HEICHAL.doors.forEach(({ x, y, z }, i) => {
       const s = Math.sign(z[0]);
-      const look0 = { frame: 'inCedar', panel: 'inRelief', boss: 'bossIn', ring: 'ringIn' } as const;
+      // Cedar overlaid with gold (Middos 4:1; I Melachim 6:32, 35): burnished stiles, a satin field and carved panels.
+      const look0 = { frame: 'inGold', panel: 'inSatin', boss: 'bossIn', ring: 'ringIn', carved: { palm: 'palmIn', flower: 'rosetteIn' } } as const;
       const height: P2 = [y[0] + 0.08, y[1] - 0.08];
       if (i % 2 === 0) doorLeaf(kit, 'x', [x[0] + 0.03, x[1] - 0.03], height, s * 5, -s, 0.25, { ...look0, free: 1 });
       else doorLeaf(kit, 'z', [z[0] + (s > 0 ? 0.95 : 0.1), z[1] - (s > 0 ? 0.1 : 0.95)], height, x[1], -1, 0.25, { ...look0, free: s > 0 ? 1 : 0 });
@@ -2905,9 +3007,10 @@ function buildVine(kit: Kit): void {
 }
 
 /**
- * The carved register of a room: a gold plaque of one Cheruv between the posts, and a palm on each post that has the width
- * for one. "A palm between cheruv and cheruv" (Yechezkel 41:18). A post is its middle and half the width
- * that its palm may take, or 0. Every plaque of a register has one size, the largest that fits its narrowest bay.
+ * The carved register of a room: in each bay two gold plaques of one Cheruv, one above the other, with a band of open
+ * flowers (p'turei tzitzim, I Melachim 6:29) between them, and a palm on each post that has the width for one. "A palm
+ * between cheruv and cheruv" (Yechezkel 41:18). A post is its middle and half the width that its palm may take, or 0.
+ * Every plaque of a register has one size: the largest that fits its narrowest bay twice over, with the band between.
  */
 function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2, face: number, out: number, shaft: number, frame: Mat): void {
   const spot = (a: number, y: number, t: number): P3 => (axis === 'x' ? [a, y, face + out * t] : [face + out * t, y, a]);
@@ -2921,7 +3024,15 @@ function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2
   const clear = (palm: number): number => Math.max(1.05, palm);
   const room = (i: number): P2 => [posts[i]![0] + clear(posts[i]![1]), posts[i + 1]![0] - clear(posts[i + 1]![1])];
   const free = Math.min(...posts.slice(1).map((_, i) => room(i)[1] - room(i)[0]));
-  const k = Math.min((free - 2 * PLAQUE_REACH - 0.2) / CHERUV_SIZE.width, (y1 - y0 - 2 * PLAQUE_REACH - 1.4) / CHERUV_SIZE.height);
+  // Inside the inner border: two plaques in their mouldings, a little air, and at least this much band.
+  const inner: P2 = [y0 + 0.47, y1 - 0.47];
+  const [air, least] = [0.1, 0.9];
+  const k = Math.min(
+    (free - 2 * PLAQUE_REACH - 0.2) / CHERUV_SIZE.width,
+    ((inner[1] - inner[0] - least - 4 * air) / 2 - 2 * PLAQUE_REACH) / CHERUV_SIZE.height);
+  const tall = CHERUV_SIZE.height * k + 2 * PLAQUE_REACH;
+  const plaques = [inner[0] + air + tall / 2, inner[1] - air - tall / 2];
+  const band: P2 = [inner[0] + 2 * air + tall, inner[1] - 2 * air - tall];
   posts.forEach(([at, palm], i) => {
     if (palm) kit.about('pure_gold_relief', () => kit.put('palmIn', spot(at, y0, shaft * 0.7), { ry, s: [palm / 2.31, (y1 - y0) / 11.2, 1] }));
     const next = posts[i + 1];
@@ -2930,12 +3041,25 @@ function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2
     border(frame, bay, [y0, y1], 0.36, 0.16);
     border('inGold', [bay[0] + 0.36, bay[1] - 0.36], [y0 + 0.36, y1 - 0.36], 0.09, 0.22);
     const [left, right] = room(i);
+    const middle = (left + right) / 2;
     kit.about('pure_gold_relief', () => {
-      // The plaque stands a little proud of the wall, in a gold moulding, and its face is the relief of the walls below.
-      const { face, moulding } = cheruvPlaque(k);
-      const where = spot((left + right) / 2, (y0 + y1) / 2, 0.06);
-      kit.fix('inRelief', face, where, { ry });
-      kit.add('inGold', moulding.applyMatrix4(standing(where, { ry })));
+      // Each plaque stands a little proud of the wall, in a stepped gold moulding, and its face is the relief of the walls.
+      for (const y of plaques) {
+        const { face: picture, moulding } = cheruvPlaque(k);
+        const where = spot(middle, y, 0.06);
+        kit.fix('inRelief', picture, where, { ry });
+        kit.add('inGold', moulding.applyMatrix4(standing(where, { ry })));
+      }
+      // The band: a burnished fillet above and below, and one or two rows of open flowers between them.
+      const span: P2 = [bay[0] + 0.5, bay[1] - 0.5];
+      for (const [v0, v1] of [[band[0], band[0] + 0.1], [band[1] - 0.1, band[1]]] as const) kit.slab('inGold', axis, span, [v0, v1], [face - out * 0.02, face + out * 0.16]);
+      const open: P2 = [band[0] + 0.1, band[1] - 0.1];
+      const lines = open[1] - open[0] > 1.5 ? 2 : 1;
+      const r = Math.min(0.42, ((open[1] - open[0]) / lines) * 0.4);
+      const count = Math.max(1, Math.floor((span[1] - span[0]) / (r * 2.6)));
+      for (const v of bays(open[0], open[1], lines)) {
+        for (const u of bays(span[0], span[1], count)) kit.put('rosetteIn', spot(u, v, 0.03), { ry, s: r });
+      }
     });
   });
 }
@@ -2950,17 +3074,18 @@ function buildHeichal(kit: Kit): void {
   for (const s of signs) {
     const face = s * 10;
     const windows = HEICHAL.windows.filter((b) => Math.sign(b.z[0] + b.z[1]) === s);
-    // Gold relief in registers 3 amos high (41:17–20). One tall register of carved cedar stands between them
-    // at the height of the door. The wood is in the verse too: "from the ground up to the windows" (41:16).
+    // Gold relief in registers 6 amos high (41:17–20). One tall carved register stands between them at the height
+    // of the door. Its cedar boards ("from the ground up to the windows", 41:16) are overlaid with gold like
+    // the whole House (I Melachim 6:22), so no bare wood shows inside.
     kit.about('pure_gold_relief', () => {
       const registers = { from: [x1, 9, 0] } as const;
       kit.slab('inRelief', 'x', [x0, x1], [8.4, CARVED[0]], side(s, 10, 10.3), registers);
       kit.wall('inRelief', 'x', [x0, x1], [CARVED[1], 49.6], side(s, 10, 10.3), windows.map(({ x, y }) => ({ a: x, y })), registers);
     });
     const posts = [x0 + 0.7, ...range(4).map((i) => -104.5 + i * 8), x1 - 1.2];
-    kit.about('lebanon_cedar', () => {
-      kit.slab('inCedar', 'x', [x0, x1], CARVED, side(s, 10, 10.3), { from: [x0, CARVED[0], 0] });
-      carvedRegister(kit, 'x', posts.map((x, i): P2 => [x, i === 0 ? 0 : i === 5 ? 1.1 : 1.38]), [CARVED[0] + 0.3, CARVED[1] - 0.3], face, -s, 0.28, 'inCedar');
+    kit.about('pure_gold_relief', () => {
+      kit.slab('inSatin', 'x', [x0, x1], CARVED, side(s, 10, 10.3), { from: [x0, CARVED[0], 0] });
+      carvedRegister(kit, 'x', posts.map((x, i): P2 => [x, i === 0 ? 0 : i === 5 ? 1.1 : 1.38]), [CARVED[0] + 0.3, CARVED[1] - 0.3], face, -s, 0.28, 'inGold');
     });
     kit.about('clerestory_windows', () => {
       for (const { x, y } of windows) {
@@ -2980,7 +3105,8 @@ function buildHeichal(kit: Kit): void {
   }
   for (const s of signs) kit.mould('inGold', 'z', side(s, 5.95, 10), x1, -1, 33 - 0.3, fillet(0.6, 0.24));
   kit.ring('inGold', rect, 46.2, inwards(cornice(2.1, 1.1)));
-  kit.roof(() => kit.about('lebanon_cedar', () => kit.coffers('inCedar', 'inGold', rect, 48.2, 49.55, 10, 5, 0.8)));
+  // Cedar beams and boards, all overlaid with gold (I Melachim 6:15, 22): satin in the hollows, burnished on the trim.
+  kit.roof(() => kit.about('pure_gold_relief', () => kit.coffers('inSatin', 'inGold', rect, 48.2, 49.55, 10, 5, 0.8)));
 }
 
 function buildDevir(kit: Kit): void {
@@ -2999,6 +3125,7 @@ function buildDevir(kit: Kit): void {
   }
   kit.roof(() => kit.box('inRelief', p0, p1, 29, 49.6, -10.3, 10.3, registers));
   kit.box('inGold', p0, p1, 8.4, 9, -gap, gap);
+  devirDoors(kit, p1, gap - 0.04);
 
   goldFloor(kit, rect);
   // The same registers as in the Heichal, and here the carved one is gold too: "He overlaid it with pure gold" (I Melachim 6:20).
@@ -3008,20 +3135,43 @@ function buildDevir(kit: Kit): void {
     const through: P2 = [face, face - out * 0.3];
     const room: P2 = [middle - 10, middle + 10];
     kit.slab('inRelief', axis, along, [8.4, CARVED[0]], through, { from: axis === 'x' ? [x1, 9, 0] : [0, 9, 0] });
-    kit.slab('inFloor', axis, along, [CARVED[0], ceiling], through);
+    kit.slab('inSatin', axis, along, [CARVED[0], ceiling], through);
     kit.mould('inGold', axis, room, face, out, 9, plinth(1.2, 0.28));
     kit.mould('inGold', axis, room, face, out, CARVED[0] - 0.3, fillet(0.6, 0.2));
     for (const a of posts) kit.pilaster('inGold', axis, middle + a, 1, [10.2, 26.6], face, out, 0.26);
     carvedRegister(kit, axis, posts.map((a): P2 => [middle + a, Math.abs(a) < 5 ? 1.18 : 0]), [CARVED[0] + 0.3, 26.5], face, out, 0.18, 'inGold');
   }
   kit.ring('inGold', rect, 26.6, inwards(cornice(1.6, 0.8)));
-  kit.roof(() => kit.coffers('inGold', 'inGold', rect, 28.15, ceiling - 0.02, 8, 8, 0.5));
+  kit.roof(() => kit.coffers('inSatin', 'inGold', rect, 28.15, ceiling - 0.02, 8, 8, 0.5));
 
   kit.about('even_hashtiyah', () => buildFoundationStone(kit, evenHashtiyah));
   kit.about('paroches', () => {
     buildCurtain(kit, p1 + 0.42, 1);
     buildCurtain(kit, p0 - 0.42, -1);
   });
+}
+
+/**
+ * The doors of the Devir (Yechezkel 41:23–24): two doors, each of two leaves that fold. Each leaf of 1.5 amos is
+ * hinged to the next, and the two of each side lie folded back against the jamb, inside the thickness of the
+ * partition. The doorway between them stays wholly open. `lining` is where the gold of the jamb faces the opening.
+ */
+function devirDoors(kit: Kit, p1: number, lining: number): void {
+  const leaf = 1.5;
+  const thick = 0.11;
+  const a: P2 = [p1 - 0.02 - leaf, p1 - 0.02];
+  const y: P2 = [9.02, 28.92];
+  for (const s of signs) {
+    // The leaf against the jamb shows only its edges. The one folded over it shows its carved face.
+    kit.slab('inGold', 'x', a, y, [s * lining, s * (lining - thick)]);
+    doorLeaf(kit, 'x', a, y, s * (lining - thick), -s, thick, {
+      frame: 'inGold', panel: 'inSatin', boss: 'bossIn', ring: 'ringIn', rows: 6, free: 1, carved: { palm: 'palmIn', flower: 'rosetteIn' },
+    });
+    // Hinge knuckles: leaf to jamb on the Heichal side, and leaf to leaf where they fold.
+    for (const [x, z0, z1] of [[a[1] + 0.02, lining - thick, lining], [a[0], lining - thick * 2, lining]] as const) {
+      for (const k of bays(y[0], y[1], 4)) kit.box('inGold', x - 0.07, x + 0.07, k - 0.5, k + 0.5, ...side(s, z0 - 0.02, z1));
+    }
+  }
 }
 
 /** Even HaShtiyah: natural rock rising from the floor, level on top where the Aron stands. */
@@ -3077,30 +3227,40 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
       : 3.3 * (1 - THREE.MathUtils.smoothstep(y, tie, 26.4));
     return drawn + 0.02;
   };
-  const cloth = (s: number, nu: number, nv: number): THREE.BufferGeometry => {
+  /** A point of the cloth: `u` 0 at the wall and 1 at the parting, `v` 0 at the hem and 1 at the rod. */
+  const point = (s: number, u: number, v: number): P3 => {
+    const y = lerp(bottom, top, v);
+    const edge = inner(y);
+    const gather = 1 - (9.85 - edge) / 9.85;
+    const swing = Math.sin(v * 3.1 + s) * 0.25;
+    // Where it is drawn back, the cloth bunches in deeper folds towards the parting, and the last fold there
+    // rolls out into the room, away from the partition.
+    const turn = THREE.MathUtils.smoothstep(u, 0.84, 1) * (0.35 + gather);
+    const depth = (0.12 + gather * 0.34 * (0.5 + 0.5 * u)) * (1 + 0.55 * turn);
+    const fold = Math.sin(u * Math.PI * 2 * 9 + swing) + 0.28 * Math.sin(u * Math.PI * 2 * 21 + v * 4 + s);
+    // The partition stands 0.42 behind the rod. No fold may reach it.
+    const off = Math.max(-0.34, fold * depth * 0.62) + turn * 0.2 * Math.sin(Math.PI * THREE.MathUtils.smoothstep(u, 0.9, 1));
+    return [x + out * off, y, s * lerp(9.85, edge, u)];
+  };
+  const cloth = (s: number, nu: number, nv: number, face: number): THREE.BufferGeometry => {
     const position: number[] = [];
     const uv: number[] = [];
     const index: number[] = [];
     for (let j = 0; j <= nv; j++) {
       const v = j / nv;
-      const y = lerp(bottom, top, v);
-      const edge = inner(y);
-      const gather = 1 - (9.85 - edge) / 9.85;
       for (let i = 0; i <= nu; i++) {
-        const u = i / nu; // 0 at the wall, 1 at the parting
-        const swing = Math.sin(v * 3.1 + s) * 0.25;
-        const depth = 0.12 + gather * 0.34 * (0.5 + 0.5 * u);
-        const fold = Math.sin(u * Math.PI * 2 * 9 + swing) + 0.28 * Math.sin(u * Math.PI * 2 * 21 + v * 4 + s);
-        position.push(x + out * fold * depth * 0.62, y, s * lerp(9.85, edge, u));
+        const u = i / nu;
+        const [px, py, pz] = point(s, u, v);
+        position.push(px, py, pz);
         // Flat cloth coordinates, read from left to right by someone facing the curtain.
         const flat = s * 10 * (1 - u);
-        uv.push(0.5 - (out * flat) / 20, v);
+        uv.push(0.5 - (face * flat) / 20, v);
       }
     }
     for (let j = 0; j < nv; j++) {
       for (let i = 0; i < nu; i++) {
         const p = j * (nu + 1) + i;
-        const quad = s * out > 0 ? [p, p + nu + 2, p + 1, p, p + nu + 1, p + nu + 2] : [p, p + 1, p + nu + 2, p, p + nu + 2, p + nu + 1];
+        const quad = s * face < 0 ? [p, p + nu + 2, p + 1, p, p + nu + 1, p + nu + 2] : [p, p + 1, p + nu + 2, p, p + nu + 2, p + nu + 1];
         index.push(...quad);
       }
     }
@@ -3112,11 +3272,27 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
     return g;
   };
   for (const s of signs) {
-    // Each error is the widest gap to the true folds.
-    kit.add('paroches', cloth(s, 132, 28), {
-      ownUV: true,
-      coarse: ([[66, 14, 0.042], [44, 10, 0.092], [22, 7, 0.2]] as const).map(([nu, nv, error]) => ({ geometry: cloth(s, nu, nv), error })),
-    });
+    // Identical folds, opposing winding at every level of detail.
+    for (const face of signs) {
+      kit.add(face > 0 ? 'paroches' : 'parochesBack', cloth(s, 132, 28, face), {
+        ownUV: true,
+        coarse: ([[66, 14, 0.06], [44, 10, 0.13], [22, 7, 0.28]] as const).map(([nu, nv, error]) => ({ geometry: cloth(s, nu, nv, face), error })),
+      });
+    }
+    // Roll the horizontal diamond band of the lion weave along both edges.
+    for (const path of [
+      range(161).map((i) => point(s, i / 160, 0)),
+      range(29).map((i) => point(s, 1, i / 28)),
+    ]) {
+      const curve = new THREE.CatmullRomCurve3(path.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)));
+      const along = path.length > 100;
+      const hem = new THREE.TubeGeometry(curve, along ? 240 : 56, 0.075, 5);
+      const uvs = hem.getAttribute('uv');
+      for (let i = 0; i < uvs.count; i++) {
+        uvs.setXY(i, uvs.getX(i), lerp(0.087, 0.134, uvs.getY(i)));
+      }
+      kit.add('paroches', hem, { ownUV: true });
+    }
 
     // Gold cord that draws the half back, with its boss on the wall side.
     const cord = range(9).map((k): P3 => {
@@ -3125,9 +3301,9 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
     });
     rod(kit, 'inGold', cord, 0.09, 40, 6);
     for (const z of bays(0.2, 9.8, 12)) kit.put('curtainRing', [x, top + 0.2, s * z], { s: [0.3, 0.34, 0.3] });
-    // The model uses a cedar pillar with gold bands here. The Mishkan's pillars in Shemos 26:32 were acacia.
+    // A pillar overlaid with gold, with burnished bands, as the Mishkan's were (Shemos 26:32). No bare wood shows.
     kit.within([x + out * 0.16, 9, s * 9.62], 0, () => {
-      kit.add('inCedar', lathe([[0.27, 0.7], [0.25, 19]], 16, 1, 6), { ownUV: true });
+      kit.add('inGold', lathe([[0.27, 0.7], [0.25, 19]], 16, 1, 6), { ownUV: true });
       for (const [h, r] of [[0, 0.36], [6.5, 0.31], [13, 0.31], [19, 0.36]] as const) {
         kit.add('inGold', lathe([[r * 0.86, h], [r, h + 0.1], [r, h + 0.6], [r * 0.86, h + 0.7]], 16, 2, 0.4), { ownUV: true });
       }

@@ -2519,9 +2519,9 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
     : tent ? [spout(0, 2.95), spout(0.8, 2.95)] : [spout(EAST / 2, 3.3), spout(EAST * 1.5, 3.3)];
   const inner = at('lamps').pos[1];
   const way = (a: readonly [number, number], b: readonly [number, number]): readonly [Amos, Amos] => [[a[0], inner, a[1]], [b[0], inner, b[1]]];
-  // The Menorah of Moshe stands in the south at `vesselsX` in the tents (2.9 amos from the axis, as in `buildMishkan`), and between the two rows of Shlomo's ten.
+  // The Menorah of Moshe stands in the south at `vesselsX` in the tents (2.5 amos from the axis, as in `buildMishkan`), and between the two rows of Shlomo's ten.
   const { mishkan: tentLayout, bayis_rishon: firstLayout } = ERA_LAYOUT;
-  const [lampsX, lampsZ] = tent ? [tentLayout.vesselsX, 2.9] : rishon ? [firstLayout.vesselsX, firstLayout.vesselsZ] : [-100, 7.5];
+  const [lampsX, lampsZ] = tent ? [tentLayout.vesselsX, tentLayout.vesselsZ] : rishon ? [firstLayout.vesselsX, firstLayout.vesselsZ] : [-100, 7.5];
   const gate = at('gate');
   // In the House of Shlomo he goes along the aisle between the rows of lamps, which is 0.8 amah wide.
   const lamps = tent ? way([lampsX - 0.9, 0.5], [lampsX - 3.6, 0.6])
@@ -2564,7 +2564,7 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
     ketores: {
       // On the side where the viewer sees past the Kohen Gadol.
       // The golden altar stands at `incenseX`. In the tents and in the House of Shlomo the aisle on the axis, between the Menorah and the Shulchan, is free.
-      way: tent ? way([tentLayout.incenseX - 1.6, -1.2], [tentLayout.incenseX - 5, -1.2])
+      way: tent ? way([tentLayout.incenseX - 1.6, -0.85], [tentLayout.incenseX - 5, -0.85])
         : rishon ? way([firstLayout.incenseX - 2, -1.2], [firstLayout.incenseX - 6, -1.2])
           : third ? way([-91.6, 2.2], [-82, 2.2]) : way([-98, -2.4], [-96.6, -7.6]),
     },

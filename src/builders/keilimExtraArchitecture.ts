@@ -782,11 +782,12 @@ function curtainPoint(side: number, u: number, v: number, depth: number): Vec3 {
   return [side * (0.5 + parochesThickness / 2 + fold + depth), parochesFloor + v * parochesHeight, z];
 }
 
-function curtainShell(group: THREE.Group, m: THREE.Material, trim: THREE.Material, side: number): void {
+function curtainShell(group: THREE.Group, lion: THREE.Material, eagle: THREE.Material, trim: THREE.Material, side: number): void {
   const half = parochesThickness / 2;
   const p = (u: number, v: number, depth: number) => curtainPoint(side, u, v, depth);
-  mesh(group, m, gridSurface(32, 112, (u, v) => p(u, v, half), true));
-  mesh(group, m, gridSurface(32, 112, (u, v) => p(u, v, -half)));
+  // Each curtain has a lion facing east and an eagle facing west, even where the folds reverse.
+  mesh(group, lion, gridSurface(32, 112, (u, v) => p(side > 0 ? 1 - u : u, v, side * half)));
+  mesh(group, eagle, gridSurface(32, 112, (u, v) => p(side > 0 ? u : 1 - u, v, -side * half)));
   mesh(group, trim, gridSurface(1, 112, (u, v) => p(u, 0, half * (1 - 2 * v))));
   mesh(group, trim, gridSurface(1, 112, (u, v) => p(u, 1, half * (2 * v - 1))));
   mesh(group, trim, gridSurface(32, 1, (u, v) => p(0, v, half * (2 * u - 1)), true));
@@ -801,19 +802,20 @@ function curtainShell(group: THREE.Group, m: THREE.Material, trim: THREE.Materia
 
 function buildParoches(studio: ArchitectureBuild): void {
   const { materials: m } = studio;
-  const tapestry = studio.copy(m.parochesTapestry, 'Woven Paroches');
-  const trim = studio.metal(0xaf8257, 0.65, 0.28);
+  const lion = studio.copy(m.parochesTapestry, 'Woven Paroches · Lion');
+  const eagle = studio.copy(m.parochesBackTapestry, 'Woven Paroches · Eagle');
+  const trim = studio.metal(0xbd382d, 0.88, 0);
 
   const outer = studio.part(part('outer_paroches', label('Outer Paroches · South Opening', 'הפרוכת החיצונה · פתח בדרום'),
     label('East side · 1 tefach thick', 'במזרח · עובי טפח'),
     label('The outer curtain gathers at its southern edge, allowing entry from the Heichal into the corridor.', 'הפרוכת החיצונה פרופה בצדה הדרומי ומאפשרת כניסה מן ההיכל אל המעבר.'),
     curtainsText, [1.05, 0, 0.24], true, [0, -0.16, 0.19]));
-  curtainShell(outer, tapestry, trim, 1);
+  curtainShell(outer, lion, eagle, trim, 1);
   const inner = studio.part(part('inner_paroches', label('Inner Paroches · North Opening', 'הפרוכת הפנימית · פתח בצפון'),
     label('West side · 1 tefach thick', 'במערב · עובי טפח'),
     label('The western curtain gathers at its northern edge, where the Kohen Gadol turns into the Kodesh HaKodashim.', 'הפרוכת המערבית פרופה בצדה הצפוני. שם פונה הכהן הגדול ונכנס לקודש הקודשים.'),
     curtainsText, [-1.04, 0, -0.3], false, [0, -0.16, -0.19]));
-  curtainShell(inner, tapestry, trim, -1);
+  curtainShell(inner, lion, eagle, trim, -1);
 
   const core = studio.part(part('thread_core', label('24-Ply Multi-Thread Core', 'ליבת אריג בת עשרים וארבעה חוטים'),
     label('Four materials · six threads each', 'ארבעה מינים · שישה חוטים מכל מין'),
@@ -848,12 +850,12 @@ function buildParoches(studio: ArchitectureBuild): void {
   for (const side of signs) {
     const x = side * 0.65;
     box(suspension, gold, [x, top + 0.55, 0], [0.48, 0.54, 20.75], 0.08);
-    box(suspension, trim, [x, top + 0.87, 0], [0.65, 0.19, 20.90], 0.04);
+    box(suspension, gold, [x, top + 0.87, 0], [0.65, 0.19, 20.90], 0.04);
     box(suspension, gold, [x, top + 0.32, 0], [0.62, 0.15, 20.84], 0.03);
     for (const index of range(29)) {
       const u = 0.018 + index * 0.965 / 28;
       const [clipX, , clipZ] = curtainPoint(side, u, 1, 0);
-      box(suspension, trim, [x, top + 0.53, clipZ], [0.54, 0.20, 0.18], 0.035);
+      box(suspension, gold, [x, top + 0.53, clipZ], [0.54, 0.20, 0.18], 0.035);
       ring(suspension, gold, [clipX, top + 0.13, clipZ], 0.156, 0.037, 'x', 9, 26);
     }
   }

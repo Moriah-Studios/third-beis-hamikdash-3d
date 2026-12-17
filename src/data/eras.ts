@@ -104,8 +104,10 @@ const mishkanPlan = {
   altar: [-59, 0, 0],
   // Rashi to Shemos 30:18 places it south of the axis. The offset is illustrative.
   kiyor: [-80, 0, 3.8],
-  vesselsX: -108,
-  incenseX: -106.5,
+  // Western half of the Kodesh, 2½ amos from either side wall (Rashi, Shemos 26:35).
+  vesselsX: -112,
+  vesselsZ: 2.5,
+  incenseX: -110,
 } as const
 
 // Use the later court measurements as a scale reference for the early reconstruction.
@@ -1296,7 +1298,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(24, [-91, 13, 21], [-111, 7, 5], 56, 'midday'),
       shot(28, [-103, 17, 18], [-117, 8, 4], 57, 'midday'),
       // The five entrance posts include a central one. Pass one amah south.
-      shot(29, [-93, 4.5, 1], [-108, 2, 0], 59, 'midday', true),
+      shot(29, [-93, 4.5, 1], [tent.vesselsX, 2, 0], 59, 'midday', true),
       shot(33, [-102, 3.7, 1], [tent.incenseX, 1.8, 0], 65, 'midday'),
       shot(37, [-112, 4, -0.9], [-116, 1.7, 0], 59, 'midday'),
       shot(39, [tent.parochesX + 1, 4, 0], [stoneX, 1.9, 0], 53, 'midday'),
@@ -1337,7 +1339,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(27, [-104, 16, 23], [-114, 7, 4], 56, 'midday'),
       shot(30, [-117, 19, 16], [-117, 9, 1], 56, 'midday'),
       shot(31, [-101, 4, 0], [shiloh.incenseX, 2, 0], 64, 'midday', true),
-      shot(35, [-104, 3.7, -1], [-108, 2, 2.9], 57, 'midday'),
+      shot(35, [-104, 3.7, -1], [shiloh.vesselsX, 2, shiloh.vesselsZ], 57, 'midday'),
       shot(38, [-111, 3.6, -1], [-116, 1.9, 0], 59, 'midday'),
       shot(39, [-120, 4, -2], [stoneX, 1.9, 0], 57, 'tamid_afternoon', true),
       shot(45, [-121, 2.6, 0.5], [stoneX, 1.9, 0], 60, 'tamid_afternoon'),

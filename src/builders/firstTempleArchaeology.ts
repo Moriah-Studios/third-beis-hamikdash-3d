@@ -163,14 +163,66 @@ export function buildFirstTempleArchaeology(
       .translate(roofX + 0.8 + (i % 2) * 0.93, terrace - 0.018, z0 + 1.4 + i * 1.65));
   }
 
-  for (const [mat, parts] of batches) {
-    const geometry = mergeGeometries(parts);
-    for (const part of parts) part.dispose();
-    if (!geometry) throw new Error('Could not batch Givati archaeology geometry');
-    disposables.push(geometry);
-    const mesh = tagSource(new THREE.Mesh(geometry, mat), SOURCE_ID);
-    mesh.receiveShadow = true;
-    group.add(mesh);
+  const flush = (sourceId: string): void => {
+    for (const [mat, parts] of batches) {
+      const geometry = mergeGeometries(parts);
+      for (const part of parts) part.dispose();
+      if (!geometry) throw new Error('Could not batch First Temple archaeology geometry');
+      disposables.push(geometry);
+      const mesh = tagSource(new THREE.Mesh(geometry, mat), sourceId);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    batches.clear();
+  };
+  flush(SOURCE_ID);
+
+  // The Rishon display is translated 15 m south by its caller. Keep the dam
+  // near the existing Shiloach landmark, on the projected Givati channel axis.
+  const damNorth = (595 - 15) / AMAH;
+  const damSouth = damNorth + 8.8 / AMAH;
+  const west = -48 / AMAH;
+  const east = -8 / AMAH;
+  const base = -77 / AMAH;
+  const crest = -65 / AMAH;
+  const sluice = channelX + 5;
+  for (let row = 0; row < 12; row++) {
+    const bottom = base + row / AMAH;
+    const south = damSouth - row * 0.17 / AMAH;
+    // The upper courses leave an open spillway with a stepped downstream apron.
+    const spans = row < 9 ? [[west, east]] : [[west, sluice - 1.5], [sluice + 1.5, east]];
+    for (const [left, right] of spans) {
+      box(floor, left, right, bottom, bottom + 1 / AMAH, damNorth, south - 0.18);
+      for (let x = left - (row % 2) * 2; x < right; x += 4) {
+        const lo = Math.max(left, x) + 0.025;
+        const hi = Math.min(right, x + 4) - 0.025;
+        if (hi > lo) box(stone, lo, hi, bottom + 0.025, bottom + 1 / AMAH - 0.025,
+          south - 0.32, south);
+      }
+    }
   }
+  for (let step = 0; step < 5; step++) {
+    const start = damSouth - 4 + step * 2;
+    const end = start + 2;
+    const sill = -69.4 / AMAH - step * 0.6;
+    box(stone, sluice - 1.45, sluice + 1.45, base, sill, start, end);
+    box(stone, sluice - 2.5, sluice - 1.45, base, sill + 1.2, start, end);
+    box(stone, sluice + 1.45, sluice + 2.5, base, sill + 1.2, start, end);
+  }
+
+  const basinNorth = (573 - 15) / AMAH;
+  const waterY = crest - 3.6 / AMAH;
+  for (const [left, right] of [[west, west + 2], [east - 2, east]]) {
+    box(stone, left, right, base, waterY + 0.8, basinNorth, damNorth);
+  }
+  box(stone, west + 2, east - 2, base, waterY + 0.8, basinNorth, basinNorth + 2);
+  const water = new THREE.MeshStandardMaterial({
+    color: 0x476e69, roughness: 0.27, side: THREE.FrontSide,
+  });
+  water.defines = { ...water.defines, TB_NO_POINT_LIGHTS: '' };
+  disposables.push(water);
+  add(water, new THREE.PlaneGeometry(east - west - 4, damNorth - basinNorth - 2)
+    .rotateX(-Math.PI / 2).translate((west + east) / 2, waterY, (basinNorth + 2 + damNorth) / 2));
+  flush('siloam_first_temple_dam');
   return { group, disposables };
 }

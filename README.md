@@ -1,6 +1,6 @@
 # בֵּית הַמִּקְדָּשׁ — The Beis HaMikdash in 3D
 
-[**Open the site: mikdash.app**](https://mikdash.app) · [**Torah sources catalog**](docs/SOURCES_CATALOG.md) · [**Architectural study**](docs/TORAH_SPEC.md) · [**90-second film (MP4)**](media/third-beis-hamikdash-flythrough.mp4)
+[**Open the site: mikdash.app**](https://mikdash.app) · [**Project Constitution**](CONSTITUTION.md) · [**Torah sources catalog**](docs/SOURCES_CATALOG.md) · [**Architectural study**](docs/TORAH_SPEC.md) · [**90-second film (MP4)**](media/third-beis-hamikdash-flythrough.mp4)
 
 [![Dawn over Har HaBayis from the Mount of Olives, looking west across the Kidron Valley](docs/renders/01-dawn-mount-of-olives.png)](https://mikdash.app)
 

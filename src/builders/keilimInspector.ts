@@ -73,6 +73,7 @@ import {
   softened,
   solomonCheruvFigure,
   solomonCheruvWing,
+  solomonCheruvWingCore,
   spout,
   table,
   tube,
@@ -565,6 +566,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       },
       citation: { en: 'I Melachim 6:24, 27', he: 'מלכים א׳ ו׳, כ״ד, כ״ז' },
       explodeOffset: [0, 0.2, 0.56],
+      xrayShell: true,
     },
     {
       id: 'wing_north',
@@ -576,6 +578,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       },
       citation: { en: 'I Melachim 6:27, 8:6–7', he: 'מלכים א׳ ו׳, כ״ז; ח׳, ו׳–ז׳' },
       explodeOffset: [0, 0.2, -0.56],
+      xrayShell: true,
     },
   ],
 
@@ -1291,6 +1294,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
   // 8. Two Beaten-Gold Cheruvim (exact close-up sculpt from sacredVessels.ts)
   {
     const { amosGroup: g } = ctx.addPart(infoOf('cheruvim'));
+    g.userData.batchStatic = true;
     const scratch = new THREE.Group();
     ARON.cheruvim.forEach((c, i) => {
       const relPos: Vec3 = [
@@ -1423,9 +1427,12 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
+  const { amosGroup: core } = ctx.addPart(infoOf('olivewood_core'));
+  core.userData.batchStatic = true;
+
   // 2. Carved Olivewood Core (Atzei Shemen — I Melachim 6:23), nested strictly inside the gold overlay
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('olivewood_core'));
+    const g = at(core, [0, 0, 0]);
     const scratch = new THREE.Group();
     solomonCheruvFigure(g, scratch, olivewood, cheruvIndex);
     // Leave clearance for the gilt surface at the tapered joints and in the folds.
@@ -1461,6 +1468,8 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
     const { amosGroup: g } = ctx.addPart(infoOf(partId));
     const scratch = new THREE.Group();
     solomonCheruvWing(g, scratch, beaten, cheruvIndex, wingIndex);
+    solomonCheruvWingCore(core, scratch, olivewood, cheruvIndex, wingIndex);
+    g.userData.batchStatic = true;
     disposeScratchGroup(scratch);
   }
 
@@ -3248,6 +3257,7 @@ export function createKeilimInspector(
 
     for (const part of parts) {
       const isSelected = hasSelection && part.info.id === selectedPartId;
+      const layeredWing = part.info.id === 'wing_south' || part.info.id === 'wing_north';
       for (const rec of part.mats) {
         const mat = rec.material;
         mat.clippingPlanes = planes;
@@ -3255,9 +3265,10 @@ export function createKeilimInspector(
         const isXrayActive = xrayOn && rec.isXrayTarget;
         if (isXrayActive) {
           mat.transparent = true;
-          mat.opacity = isSelected ? 0.42 : 0.24;
+          // Stacked feather faces accumulate opacity much faster than a single shell.
+          mat.opacity = layeredWing ? (isSelected ? 0.14 : 0.07) : (isSelected ? 0.42 : 0.24);
           mat.depthWrite = false;
-          mat.side = THREE.DoubleSide;
+          mat.side = layeredWing ? THREE.FrontSide : THREE.DoubleSide;
         } else {
           mat.transparent = rec.origTransparent;
           mat.opacity = rec.origOpacity;
@@ -3541,10 +3552,39 @@ export function createKeilimInspector(
       default: {
         // Each pack supplies a metre-space shell around its already scaled solids.
         // Explode moves the shell, while material isolation visits only its solids.
+        const repeatedCurtains = new Set<THREE.MeshStandardMaterial>();
         const registerPart = (info: KliPartInfo, root: THREE.Object3D) => {
           const solids = root.children[0];
           if (!(root instanceof THREE.Group) || !(solids instanceof THREE.Group)) {
             throw new Error(`Missing studio part group for ${id}.${info.id}`);
+          }
+          if (id === 'double_paroches' && (info.id === 'outer_paroches' || info.id === 'inner_paroches')) {
+            solids.traverse((node) => {
+              if (!(node instanceof THREE.Mesh) || !node.material.name?.startsWith('Woven Paroches · ')) return;
+              const fabric = node.material;
+              if (!isStandard(fabric) || !fabric.map?.image) return;
+              const { width, height } = fabric.map.image as { width: number; height: number };
+              // The square photo needs two tiers. The procedural fallback already has a 1:2 aspect.
+              const tiers = Math.max(1, Math.round(2 * width / height));
+              if (!(tiers > 1)) return;
+              const uv = node.geometry.getAttribute('uv');
+              for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * tiers);
+              if (repeatedCurtains.has(fabric)) return;
+              repeatedCurtains.add(fabric);
+              const textureCopies = new Map<THREE.Texture, THREE.Texture>();
+              for (const slot of ['map', 'normalMap', 'bumpMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const) {
+                const original = fabric[slot];
+                if (!original) continue;
+                let repeated = textureCopies.get(original);
+                if (!repeated) {
+                  repeated = ctx.ownTexture(original.clone());
+                  repeated.wrapT = THREE.RepeatWrapping;
+                  repeated.needsUpdate = true;
+                  textureCopies.set(original, repeated);
+                }
+                fabric[slot] = repeated;
+              }
+            });
           }
           parts.push({ info, root, amosGroup: solids, mats: [] });
         };

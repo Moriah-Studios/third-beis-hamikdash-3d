@@ -357,7 +357,7 @@ const tentPlaces: Record<RitePlace, PriestSpot> = {
   immersion: standing(-86, 0.04, -11, bearing.southEast),
   lots: standing(mishkanSpots.lottery_north.pos[0] - 1.75, 0.04, mishkanSpots.lottery_north.pos[2]),
   goat: standing(mishkan.tent.x1 + 4.4, 0.04, 2.2, east),
-  pan: standing(mishkan.aron[0] + 1.75, 0.05),
+  pan: standing(mishkan.aron[0] + 1.75, 0.04),
   blood: standing(mishkan.parochesX + 2.4, 0.04, 2, 0),
   // Beside the altar on the east (Vayikra 1:16), by the foot of the ramp.
   ashes: standing(mishkan.altar[0] + 2.9, 0.04, 8.6, east),
@@ -411,6 +411,7 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   mishkan: tentPlaces,
   shiloh: {
     ...tentPlaces,
+    pan: standing(mishkan.aron[0] + 1.75, 0.06),
     lamps: standing(mishkan.vesselsX - 0.8, 0.06, 1.4, 0),
     ketores: standing(mishkan.incenseX + 0.6, 0.06, 1.9, 0),
     kindling: standing(-105.6, 0.06, 1.6, -1.9),
@@ -419,7 +420,7 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     immersion: standing(-38, 0.06, -17, bearing.southEast),
     lots: standing(9 - 1.75, 0.06, -18),
     goat: standing(first.house.x1 + 13, 0.06, 2.2, east),
-    pan: standing(sacredPoint[0] + 1.75, 0.09),
+    pan: standing(sacredPoint[0] + 1.75, 0.08),
     blood: standing(-111.4, 0.08, 1.2, 0),
     ashes: standing(first.altar[0] + 5.7, 0.06, 31, east),
     lamb: standing(first.altar[0], 0.06, -19.6),
@@ -445,7 +446,7 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     immersion: standing(-32.5, 4, -15.5, bearing.southEast),
     lots: standing(24.3, 4, -26),
     goat: standing(-37.6, 4, 1.8, east),
-    pan: standing(sacredPoint[0] + 1.75, 9.05),
+    pan: standing(sacredPoint[0] + 1.75, 9.0),
     blood: standing(-106.8, 9, 2.4, 0),
     // Ten amos from the foot of the ramp and three tefachim from its side. Tamid 1:4.
     ashes: standing(9.4, 4, 36, east),

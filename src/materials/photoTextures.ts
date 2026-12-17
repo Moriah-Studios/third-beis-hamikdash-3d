@@ -48,7 +48,8 @@ export interface LoadPhotorealisticOptions {
 
 const FILES = {
   goldRelief: 'gold-cheruvim-relief-v3',
-  paroches: 'paroches-tapestry-v3',
+  paroches: 'paroches-lion-v4',
+  parochesBack: 'paroches-eagle-v4',
   marbleWave: 'jerusalem-marble-wave',
   limestone: 'jerusalem-limestone-ashlar',
   pavement: 'courtyard-pavement',
@@ -485,7 +486,7 @@ export async function loadPhotorealisticTextures(
   );
   const deferCharacters = options?.deferCharacters ?? false;
   /** Whole pictures. Everything else is a tile and repeats. */
-  const pictures = new Set<PhotoName>(['paroches', 'choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
+  const pictures = new Set<PhotoName>(['paroches', 'parochesBack', 'choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
 
   const load = async (name: PhotoName): Promise<[PhotoName, THREE.Texture | null]> => {
     const url = `./textures/${FILES[name]}.webp`;
@@ -518,10 +519,13 @@ export async function loadPhotorealisticTextures(
   apply('goldCheruvimRelief', 'goldRelief', {
     strength: 2.15, roughness: 0.24, metalness: 0.9, metal: 'all', polish: 0.35, cavity: 1.6, tint: [1.5, 1.4, 1.15],
   });
-  apply('parochesTapestry', 'paroches', {
+  // Rashi, Shemos 26:1 and Yoma 72b: lion east, eagle west.
+  const paroches: Upgrade = {
     // Yoma 71b: the Paroches uses the four woven materials without gold thread.
-    strength: 1.2, roughness: 0.88, metalness: 0.02, metal: 'none', polish: 0.05, cavity: 0.6, tint: [1.08, 1.06, 1.08],
-  });
+    strength: 1.2, roughness: 0.88, metalness: 0, metal: 'none', polish: 0.05, cavity: 0.6, tint: [1.08, 1.06, 1.08],
+  };
+  apply('parochesTapestry', 'paroches', paroches);
+  apply('parochesBackTapestry', 'parochesBack', paroches);
   apply('lebanonCedar', 'cedar', { strength: 1.6, roughness: 0.55, polish: 0.25, cavity: 1.4 });
   apply('altarWhitewash', 'whitewash', { strength: 2.6, roughness: 0.88, polish: 0.1, cavity: 1.4 });
   apply('tashbetzLinen', 'tashbetz', { strength: 1.4, roughness: 0.9, polish: 0.1, cavity: 0.8 });

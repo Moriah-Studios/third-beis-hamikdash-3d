@@ -82,8 +82,8 @@ type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 const lamps = (pos: EraCamera['pos'], target: EraCamera['target']): EraCamera => ({ pos, target, fov: 50 });
 /** From the side that is free of the Kohen who tends the lamps: the east at Shiloh and before Herod, and the west in the others. */
 const LAMP_VIEWS: Readonly<Record<EarlierEra, EraCamera>> = {
-  mishkan: lamps([-111.4, 2.7, 0.3], [-108, 1.9, 2.9]),
-  shiloh: lamps([-104.6, 2.7, 0.3], [-108, 1.9, 2.9]),
+  mishkan: lamps([-115.4, 2.7, -0.1], [ERA_LAYOUT.mishkan.vesselsX, 1.9, ERA_LAYOUT.mishkan.vesselsZ]),
+  shiloh: lamps([-108.6, 2.7, -0.1], [ERA_LAYOUT.shiloh.vesselsX, 1.9, ERA_LAYOUT.shiloh.vesselsZ]),
   bayis_rishon: lamps([-98.8, 3.2, 3], [-95, 2, 7.6]),
   bayis_sheni_ezra: lamps([-96, 25.2, 3], [-100, 24.1, 7.5]),
   bayis_sheni: lamps([-104, 25.2, 3], [-100, 24.1, 7.5]),

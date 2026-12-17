@@ -94,6 +94,7 @@ export interface MaterialLibrary {
   readonly corinthianBronze: THREE.MeshStandardMaterial;
   readonly lebanonCedar: THREE.MeshStandardMaterial;
   /** One whole curtain: map UV 0..1 across the full Paroches, not per metre. */
+  readonly parochesBackTapestry: THREE.MeshPhysicalMaterial;
   readonly parochesTapestry: THREE.MeshPhysicalMaterial;
   readonly tashbetzLinen: THREE.MeshPhysicalMaterial;
   readonly avnetFabric: THREE.MeshPhysicalMaterial;
@@ -119,7 +120,7 @@ export interface MaterialLibrary {
 export const MATERIAL_NAMES = [
   'avneiShish', 'avneiKachal', 'avneiMarmora', 'marbleWaveWall', 'jerusalemLimestone',
   'courtyardPavement', 'altarWhitewash', 'chutHaSikra', 'pureGold', 'goldCheruvimRelief',
-  'corinthianBronze', 'lebanonCedar', 'parochesTapestry', 'tashbetzLinen', 'avnetFabric',
+  'corinthianBronze', 'lebanonCedar', 'parochesTapestry', 'parochesBackTapestry', 'tashbetzLinen', 'avnetFabric',
   'meilTecheiles', 'ephodFabric', 'silverVessel', 'evenHaShtiyah',
 ] as const;
 export type MaterialName = (typeof MATERIAL_NAMES)[number];
@@ -138,6 +139,7 @@ export const TILE_METERS: Readonly<Record<MaterialName, readonly [u: number, v: 
   goldCheruvimRelief: [2.88, 2.88],
   corinthianBronze: [0.8, 0.8],
   lebanonCedar: [1.92, 1.92],
+  parochesBackTapestry: [9.6, 19.2],
   parochesTapestry: [9.6, 19.2], // the whole curtain, 20 × 40 amos
   tashbetzLinen: [0.16, 0.16],
   avnetFabric: [0.16, 0.16],
@@ -1093,38 +1095,39 @@ function metalPainter(color: RGB, patina: RGB, o: {
   };
 }
 
+/**
+ * Fallback for gold-cheruvim-relief-v3.webp, drawn in the same layout so that everything that crops it (the
+ * Cheruv plaques of the carved registers) finds the same figure in the same place: two rows, each with a band of
+ * sixteen open flowers at its top, four palms at 1/8, 3/8, 5/8 and 7/8 of the width, and a Cheruv between each
+ * two palms, centred on 0, 1/4, 1/2 and 3/4 so that it wraps across the edge of the tile.
+ */
 function reliefPainter(size: number): Painter {
   const n = noiseBank();
   const style: FigureStyle = { fill: '#e6e6e6', robe: '#ffffff', line: '#4a4a4a', skin: '#ffffff', lineWidth: size / 320 };
   const d = draw(size, size, (ctx) => {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, size, size);
-    const band = size * 0.105;
-    for (const y of [0, size - band]) {
-      // Raised border strips with rosettes between them.
+    const half = size / 2;
+    for (const top of [0, half]) {
+      // Raised border strips with the flowers between them, at the top of each row (rows 15-85 of 512 in the picture).
+      const [b0, b1] = [top + half * 0.03, top + half * 0.165];
+      const band = b1 - b0;
       ctx.fillStyle = '#9a9a9a';
-      ctx.fillRect(0, y + band * 0.04, size, band * 0.11);
-      ctx.fillRect(0, y + band * 0.85, size, band * 0.11);
-      for (let i = 0; i < 8; i++) {
-        drawRosette(ctx, ((i + 0.5) / 8) * size, y + band * 0.5, band * 0.31, '#d8d8d8', '#ffffff', '#383838');
-        ctx.fillStyle = '#bdbdbd';
-        ctx.beginPath();
-        ctx.arc((i / 8) * size, y + band * 0.5, band * 0.085, 0, Math.PI * 2);
-        ctx.fill();
-        if (i === 0) {
-          ctx.beginPath();
-          ctx.arc(size, y + band * 0.5, band * 0.085, 0, Math.PI * 2);
-          ctx.fill();
-        }
+      ctx.fillRect(0, b0, size, band * 0.09);
+      ctx.fillRect(0, b1 - band * 0.09, size, band * 0.09);
+      for (let i = 0; i <= 16; i++) drawRosette(ctx, (i / 16) * size, (b0 + b1) / 2, half * 0.05, '#d8d8d8', '#ffffff', '#383838');
+      // Feet on row 510 of 512 and the heads on row 252, as in the picture.
+      const base = top + half * 0.996;
+      for (let i = 0; i <= 4; i++) drawKeruv(ctx, (i / 4) * size, base, half * 0.6, style);
+      for (let i = 0; i < 4; i++) {
+        // A palm a little narrower than drawn, so that its fronds keep clear of the wings beside it.
+        ctx.save();
+        ctx.translate(((i + 0.5) / 4) * size, 0);
+        ctx.scale(0.8, 1);
+        drawPalm(ctx, 0, base, half * 0.79, style);
+        ctx.restore();
       }
     }
-    const base = size * 0.865;
-    const tall = size * 0.75;
-    drawKeruv(ctx, size * 0.27, base, tall, style);
-    // The palm sits across the seam, so the repeat reads keruv, palm, keruv, palm.
-    drawPalm(ctx, size * 0.77, base, tall, style);
-    ctx.fillStyle = '#8a8a8a';
-    ctx.fillRect(0, base, size, size * 0.011);
   });
   const mask = channel(d, 0);
   const soft = blur(mask, size, size, size / 420);
@@ -1546,6 +1549,11 @@ const clothMaterial = (name: string, { sheen, amount, roughness = 0.55 }: Cloth)
   sheenColor: new THREE.Color().setRGB(sheen[0], sheen[1], sheen[2], THREE.SRGBColorSpace),
 });
 
+const parochesRecipe: Recipe = {
+  size: 1024, height: 2048, bump: 5, cavity: 0.5, painter: () => parochesPainter(1024, 2048),
+  cloth: { sheen: [0.52, 0.54, 0.74], amount: 0.62, roughness: 0.42 },
+};
+
 const RECIPES: Record<MaterialName, Recipe> = {
   avneiShish: { size: 1024, bump: 9, painter: () => marblePainter(SHISH, 0.11), macro: [0.05, 9] },
   avneiKachal: { size: 1024, bump: 9, painter: () => marblePainter(KACHAL, 1.37), macro: [0.10, 9] },
@@ -1569,10 +1577,8 @@ const RECIPES: Record<MaterialName, Recipe> = {
     }),
   },
   lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4] },
-  parochesTapestry: {
-    size: 1024, height: 2048, bump: 5, cavity: 0.5, painter: () => parochesPainter(1024, 2048),
-    cloth: { sheen: [0.52, 0.54, 0.74], amount: 0.62, roughness: 0.42 },
-  },
+  parochesTapestry: parochesRecipe,
+  parochesBackTapestry: parochesRecipe,
   tashbetzLinen: { size: 512, bump: 9, cavity: 0.7, painter: tashbetzPainter, cloth: { sheen: [1, 0.98, 0.94], amount: 0.25 } },
   avnetFabric: { size: 512, bump: 9, cavity: 0.7, painter: avnetPainter, cloth: { sheen: [0.9, 0.85, 0.9], amount: 0.25 } },
   meilTecheiles: { size: 512, bump: 9, cavity: 0.7, painter: meilPainter, cloth: { sheen: [0.35, 0.55, 0.92], amount: 0.8, roughness: 0.45 } },
@@ -1773,6 +1779,11 @@ export function createMaterialLibrary(
     const material = recipe.cloth
       ? clothMaterial(name, recipe.cloth)
       : new THREE.MeshStandardMaterial({ name, roughness: 1, metalness: 1 });
+    if (recipe === parochesRecipe) {
+      material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+      material.side = THREE.FrontSide;
+      material.metalness = 0;
+    }
     deferMaps(material, recipe, maxTextureSize, getAniso, getMaxSize, forceRgba);
     if (recipe.macro) addMacroVariation(material, ...recipe.macro);
     material.userData.tileMeters = TILE_METERS[name];

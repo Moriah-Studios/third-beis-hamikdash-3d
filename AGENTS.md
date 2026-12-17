@@ -1,5 +1,7 @@
 # Project Guidelines & Modelling Guardrails
 
+> **Supreme authority:** [CONSTITUTION.md](CONSTITUTION.md) governs this repository. If any rule below conflicts with it, the Constitution prevails.
+
 Before modifying 3D builders, colliders, eras, Torah data, or UI overlays in this repository, read [docs/MODELLING_LESSONS.md](docs/MODELLING_LESSONS.md).
 
 ## Non-Negotiable Invariants

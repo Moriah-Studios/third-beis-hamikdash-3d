@@ -1048,17 +1048,13 @@ const mount = (y: number): Solid => ({ x: [-250, 250], z: [-250, 250], base: LEV
 const menorahBody = (x: number, z: number, y: number): Solid => body(x - 1, x + 1, z - 1.7, z + 1.7, y, y + 3.4);
 const shulchanBody = (x: number, z: number, y: number): Solid => body(x - 1.2, x + 1.2, z - 0.8, z + 0.8, y, y + 2.5);
 const censerBody = (x: number, y: number): Solid => body(x - 0.55, x + 0.55, -0.55, 0.55, y, y + 2.2);
-/** Where the builders of the tents set the Menorah and the Shulchan, either side of the axis. */
-const MOSHE_MENORAH_Z = 2.9;
-const MOSHE_SHULCHAN_Z = 3;
-
 /** The Paroches, the vessels, the altar and the Kiyor. They stand in the same places in the Mishkan and at Shiloh. */
 function vesselsOfMoshe(floor: number): Solid[] {
-  const { parochesX, aron, altar: [ax], kiyor, vesselsX, incenseX } = ERA_LAYOUT.mishkan;
+  const { parochesX, aron, altar: [ax], kiyor, vesselsX, vesselsZ, incenseX } = ERA_LAYOUT.mishkan;
   return [
     ...[-1, 1].map((s) => body(parochesX - 0.4, parochesX + 0.6, Math.min(s * 1.45, s * 5), Math.max(s * 1.45, s * 5), floor, 9)),
     // The Menorah in the south and the Shulchan in the north stand at `vesselsX`, the golden altar at `incenseX` (`buildMishkan`).
-    menorahBody(vesselsX, MOSHE_MENORAH_Z, floor), shulchanBody(vesselsX, -MOSHE_SHULCHAN_Z, floor), censerBody(incenseX, floor),
+    menorahBody(vesselsX, vesselsZ, floor), shulchanBody(vesselsX, -vesselsZ, floor), censerBody(incenseX, floor),
     body(aron[0] - 0.9, aron[0] + 0.9, -1.4, 1.4, floor, 3),
     slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 3.05), drum(ax, 0, 1.4, 3.05, 5), slope('z', 11.5, 2.5, 0.04, 3.05, ax - 1.4, ax + 1.4),
     drum(kiyor[0], kiyor[2], 1.95, floor, 2.4), drum(ax + 4.9, -1.6, 1.1, floor, 0.9),

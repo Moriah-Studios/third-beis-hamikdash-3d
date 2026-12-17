@@ -201,6 +201,177 @@ async function checkVisibilityAndWallClamping(vite) {
   assert.equal(ground.hitsTallWall(-95, 10.5, 0, 0.75), false, 'Mizbeach HaZahav must not be flagged as tall wall');
 }
 
+// ---------------------------------------------------------------------------
+// Kodesh, Devir & Keruvim Accuracy Guardrails
+// Permanent halachic-accuracy assertions. Each group is reported on its own line; any failure fails the suite.
+// ---------------------------------------------------------------------------
+
+/** Removes // and block comments so that a rule is checked against code, not against prose that mentions it. */
+function stripComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+}
+
+/** The text of `function name(...) { ... }`, found by matching braces, or throws if the function is missing. */
+function functionSource(src, name) {
+  const head = new RegExp(`(?:export\\s+)?function\\s+${name}\\s*\\(`).exec(src);
+  assert.ok(head, `function ${name} not found`);
+  const open = src.indexOf('{', src.indexOf('):', head.index) >= 0 ? src.indexOf('):', head.index) : head.index);
+  assert.ok(open >= 0, `body of ${name} not found`);
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) return src.slice(head.index, i + 1);
+  }
+  throw new Error(`unbalanced braces in ${name}`);
+}
+
+/** The text from `function from(` up to (not including) `function until(`, e.g. the whole of one era builder. */
+function sourceBetween(src, from, until) {
+  const a = src.search(new RegExp(`function\\s+${from}\\s*\\(`));
+  const b = src.search(new RegExp(`function\\s+${until}\\s*\\(`));
+  assert.ok(a >= 0 && b > a, `Could not isolate ${from}..${until}`);
+  return src.slice(a, b);
+}
+
+async function checkKodeshDevirKeruvimGuardrails(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  const erasSrc = read('src/builders/templeEras.ts');
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  const rishonSrc = functionSource(erasSrc, 'buildRishon');
+  const ezraSrc = functionSource(erasSrc, 'buildEzra');
+  const sheniSrc = functionSource(erasSrc, 'buildSheni');
+  const devirSrc = functionSource(archSrc, 'buildDevir');
+  const checks = [];
+  const check = (label, fn) => checks.push([label, fn]);
+
+  // 1. No bare wood inside the Heichal or the Devir. I Melachim 6:22; Rambam, Beis HaBechirah 1:12 (everything overlaid with gold).
+  check('1. Zero bare cedar (inCedar) in the Heichal, Devir, carved registers, Paroches pillars and Heichal doors', () => {
+    const interiors = ['buildHeichal', 'buildDevir', 'carvedRegister', 'buildCurtain', 'doorFrame'];
+    for (const name of interiors) {
+      const body = stripComments(functionSource(archSrc, name));
+      assert.ok(!/inCedar|lebanon_cedar|lebanonCedar/.test(body), `${name} in templeArchitecture.ts must not use bare cedar (inCedar); the Kodesh and Devir are overlaid with gold (I Melachim 6:22, Beis HaBechirah 1:12)`);
+    }
+    // The leaves of the Heichal doors are built inside buildUlam, so check their look there.
+    const leafLook = /look0\s*=\s*\{[^}]*\}/.exec(stripComments(functionSource(archSrc, 'buildUlam')));
+    assert.ok(leafLook, 'Heichal door-leaf look (look0) not found in buildUlam');
+    assert.ok(!/inCedar/.test(leafLook[0]), `Heichal door leaves must not have bare cedar frames: ${leafLook[0]}`);
+  });
+
+  // 2. Shkufim Atumim of Bayis Rishon are narrow inside and wide outside. I Melachim 6:4; Menachos 86b.
+  check('2. Bayis Rishon Shkufim Atumim splay: narrow inside, wide outside', () => {
+    const inverted = /narrow\s+(?:outside|without|externally)\s*(?:,|and)?\s*(?:and\s+)?(?:wide|broad)\s+(?:inside|within|internally)/i;
+    assert.ok(!inverted.test(rishonSrc), 'buildRishon describes the windows as narrow outside and wide inside; Menachos 86b says narrow inside and wide outside');
+    assert.ok(!inverted.test(erasSrc), 'templeEras.ts must not describe any window as narrow outside and wide inside');
+  });
+
+  // 3. Kodesh vessel placement of the Mishkan and Shiloh. Rashi Shemos 26:35; Yoma 33b.
+  check('3. Mishkan & Shiloh: Shulchan–Menorah line and golden altar in the inner western half of the Kodesh', async () => {
+    const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+    for (const era of ['mishkan', 'shiloh']) {
+      const { vesselsX, incenseX } = ERA_LAYOUT[era];
+      assert.ok(vesselsX < -109, `${era}.vesselsX (${vesselsX}) must lie in the inner western half of the Kodesh (-119..-99): < -109`);
+      assert.ok(incenseX < -109, `${era}.incenseX (${incenseX}) must lie in the inner western half of the Kodesh (-119..-99): < -109`);
+      assert.ok(incenseX > vesselsX, `${era}: the golden altar (${incenseX}) must stand slightly east of the Shulchan–Menorah line (${vesselsX}), Yoma 33b`);
+    }
+  });
+
+  // 4. Keruvim dimensions and era isolation.
+  check('4a. Kapores Keruvim are 10 tefachim (10/6 amos) high; Solomon\'s are 10 amos high with 5-amah wings (20 amos in all)', async () => {
+    const { ARON } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    assert.equal(ARON.cheruvim.length, 2, 'Expected two Kapores Keruvim');
+    for (const c of ARON.cheruvim) assert.ok(Math.abs(c.size[1] - 10 / 6) < 1e-9, `Kapores Keruv height ${c.size[1]} must be 10 tefachim = 10/6 amos (Sukkah 5b)`);
+    assert.equal(ARON.solomonCheruvim.length, 2, 'Expected two Keruvim of Shlomo');
+    let span = 0;
+    for (const c of ARON.solomonCheruvim) {
+      assert.equal(c.size[1], 10, 'Keruv of Shlomo must be 10 amos high (I Melachim 6:23)');
+      assert.equal(c.wingLength, 5, 'Each wing of a Keruv of Shlomo reaches 5 amos (I Melachim 6:24)');
+      span += 2 * c.wingLength;
+      for (const tip of c.wingTips) assert.ok(Math.abs(tip[2]) <= 10, `Wing tip ${tip} lies outside the 20-amah Devir`);
+    }
+    assert.equal(span, 20, 'Four wings of 5 amos must span the 20 amos of the Devir (I Melachim 6:27)');
+  });
+  check('4b. Bayis Sheni & Ezra Devir hold only the Even HaShtiyah (3/24 amah) and the opposite-folded double Parochos; no Aron or Keruvim', async () => {
+    const { KODESH_HAKODASHIM } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    assert.ok(Math.abs(KODESH_HAKODASHIM.evenHashtiyah.y[1] - KODESH_HAKODASHIM.evenHashtiyah.y[0] - 3 / 24) < 1e-9, 'Even HaShtiyah must rise 3/24 amah (3 etzba\'os, Yoma 5:2)');
+    for (const [era, src] of [['bayis_sheni_ezra', ezraSrc], ['bayis_sheni', sheniSrc]]) {
+      const code = stripComments(src);
+      for (const banned of [/\baron\s*\(/, /Aron HaBris/, /Kapores/, /Cheruv/i, /Keruv/i, /Mateh Aharon/, /Luchos/, /Tzintzenes/, /ARON\.(?:cheruvim|solomon)/]) {
+        assert.ok(!banned.test(code), `${era} Devir must be empty of Aron and Keruvim, found ${banned}`);
+      }
+      assert.ok(/Kodesh HaKodashim: even_hashtiyah/.test(code), `${era} must show the Even HaShtiyah`);
+      assert.ok(/sheni_empty_devir/.test(code), `${era} must mark the empty Devir`);
+      assert.ok(/Yoma 5:1/.test(src) && /Amah Traksin/.test(src) && /w\.about\('paroches'/.test(code), `${era} must build the opposite-folded double Parochos with the Amah Traksin (Yoma 5:1)`);
+    }
+  });
+
+  // 5. Folding doors of the Devir, not bare cutouts. I Melachim 6:31–32; Yechezkel 41:23–25.
+  check('5. Devir folding doors exist in Bayis Shlishi (buildDevir) and Bayis Rishon (buildRishon)', () => {
+    const doorMarker = /doorLeaf\s*\(|devir[\s_.-]*doors?|devirLeaf|devirLeaves/i;
+    assert.ok(doorMarker.test(stripComments(devirSrc)), 'buildDevir (templeArchitecture.ts) must construct Devir folding doors (doorLeaf(...) or a devir door part), not a bare doorway');
+    assert.ok(doorMarker.test(stripComments(rishonSrc)), 'buildRishon (templeEras.ts) must construct Devir folding doors (doorLeaf(...) or a devir door part), not a bare doorway');
+  });
+
+  // 6. No non-Torah iconography; check both woven faces.
+  check('6. Zero Avodah Zarah iconography; v4 Paroches faces and v3 Keruv/Yerios textures', () => {
+    // "halo" is also the glow mesh of a lamp flame, so it is only banned in the files that draw Keruvim and walls.
+    const iconography = /\b(?:seraph(?:im)?|angels?|praying hands|folded hands|four-winged|genie|church|byzantine)\b/i;
+    const keruvIconography = /\b(?:seraph(?:im)?|angels?|halos?|praying hands|folded hands|four-winged|genie|church|byzantine)\b/i;
+    const cheruvFunctions = ['kaporesCheruv', 'solomonCheruvFigure', 'solomonCheruvWing', 'cheruvim'].map((n) => functionSource(vesselsSrc, n)).join('\n');
+    const scanned = {
+      'templeArchitecture.ts': [archSrc, keruvIconography],
+      'templeEras.ts': [erasSrc, iconography],
+      'sacredVessels.ts (Keruv builders)': [cheruvFunctions, keruvIconography],
+      'photoTextures.ts': [read('src/materials/photoTextures.ts'), iconography],
+    };
+    for (const [file, [src, banned]] of Object.entries(scanned)) {
+      const hit = banned.exec(stripComments(src));
+      assert.ok(!hit, `${file} contains non-Torah iconography "${hit?.[0]}"`);
+    }
+    const photos = read('src/materials/photoTextures.ts');
+    const textures = fs.readdirSync(path.join(ROOT, 'public/textures'));
+    for (const name of ['gold-cheruvim-relief-v3', 'yerios-tapestry-v3', 'paroches-lion-v4', 'paroches-eagle-v4']) {
+      assert.ok(textures.includes(`${name}.webp`), `Missing ${name}.webp`);
+      assert.ok(photos.includes(`'${name}'`), `Missing runtime reference to ${name}`);
+    }
+    for (const file of walkFiles(path.join(ROOT, 'src'), ['.ts'])) {
+      const code = fs.readFileSync(file, 'utf8');
+      for (const match of code.matchAll(/(?:gold-cheruvim-relief|yerios-tapestry|paroches-lion|paroches-eagle)[\w-]*\.webp/g)) {
+        assert.ok(match[0].endsWith(match[0].startsWith('paroches') ? '-v4.webp' : '-v3.webp'), match[0]);
+      }
+      assert.doesNotMatch(code, /paroches-tapestry-v|-v2\.webp/, `Legacy texture in ${file}`);
+    }
+    assert.ok(!textures.some((f) => /-v2\.webp$/.test(f) || /angel|seraph/i.test(f)), 'public/textures must not hold legacy -v2 or angel textures');
+  });
+
+  check('7. Gilded pillars, daily Teni, Yom Kippur floor heights and Constitution', async () => {
+    assert.doesNotMatch(read('src/builders/shittahVisuals.ts'), /inCedar/);
+    const ketores = read('src/builders/avodahSequences.ts').match(/const ketoresOnTheFloor = [\s\S]*?\n  };/);
+    assert.ok(ketores && ketores[0].includes('teniBasket'));
+    assert.doesNotMatch(ketores[0], /sideTable|goldenPan|firePan/);
+    assert.doesNotMatch(read('CONSTITUTION.md'), /sefaria/i);
+    const { getEraRitePlaceAmos } = await vite.ssrLoadModule('/src/data/sequences.ts');
+    const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+    const stone = ERA_LAYOUT.bayis_sheni.levels.ulam + 0.08 + 3 / 24;
+    for (const [era, y] of Object.entries({
+      mishkan: 0.04, shiloh: 0.06, bayis_rishon: 0.08, bayis_sheni_ezra: stone, bayis_sheni: stone, bayis_shlishi: 9,
+    })) assert.equal(getEraRitePlaceAmos('pan', era).pos[1], y, era);
+  });
+
+  const failures = [];
+  console.log('\nKodesh, Devir & Keruvim Accuracy Guardrails');
+  for (const [label, fn] of checks) {
+    try {
+      await fn();
+      console.log(`  PASS  ${label}`);
+    } catch (err) {
+      console.log(`  FAIL  ${label}\n        ${String(err?.message ?? err).split('\n')[0]}`);
+      failures.push(`${label}: ${err?.message ?? err}`);
+    }
+  }
+  assert.equal(failures.length, 0, `Kodesh, Devir & Keruvim Accuracy Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -440,6 +611,8 @@ async function main() {
     ]) {
       checkInlineHeLiterals(path.join(ROOT, rel));
     }
+
+    await checkKodeshDevirKeruvimGuardrails(vite);
 
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {

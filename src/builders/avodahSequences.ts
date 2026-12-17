@@ -1735,8 +1735,8 @@ function ketoresHeap(p: Prop, stock: RiteMaterials, radius: number, rim: number,
   }, { outward: v3(0, 1, 0) });
 }
 
-/** The golden Kaf, with the Bazach heaped with Ketores in it. Its handle points to +X. Tamid 5:4. */
-function ladle(p: Prop, stock: RiteMaterials): void {
+/** The golden Kaf, with the Bazach heaped with Ketores in it (`full`) or empty after the Kohen Gadol has poured it out. Its handle points to +X. Tamid 5:4, Yoma 5:1. */
+function ladle(p: Prop, stock: RiteMaterials, full = true): void {
   const gold = p.of(stock.gold);
   gold.turned([[0.001, 0.005], [0.034, 0.005], [0.04, 0], [0.05, 0.003], [0.056, 0.014], [0.086, 0.03], [0.104, 0.062], [0.108, 0.092], [0.115, 0.098], [0.114, 0.105], [0.106, 0.104], [0.1, 0.09], [0.094, 0.062], [0.076, 0.036], [0.001, 0.02]], 48, UP, {
     radius: (i, a) => (i > 4 && i < 8 ? 1 + 0.028 * Math.abs(Math.sin(a * 8)) : 1),
@@ -1744,7 +1744,7 @@ function ladle(p: Prop, stock: RiteMaterials): void {
   gold.tube(spline([v3(0.106, 0.086, 0), v3(0.17, 0.104, 0), v3(0.28, 0.112, 0), v3(0.36, 0.1, 0)], 24), (t, a) => (0.009 + 0.004 * t) * (1 + 0.35 * Math.cos(a) ** 2), 12, { domeEnd: true });
   gold.blob(place(0.362, 0.1, 0, 0.018, 0.016, 0.018), 14);
   gold.turned([[0.001, 0.022], [0.034, 0.022], [0.05, 0.04], [0.066, 0.08], [0.073, 0.112], [0.077, 0.115], [0.074, 0.121], [0.068, 0.118], [0.06, 0.1], [0.001, 0.09]], 40, UP);
-  ketoresHeap(p, stock, 0.068, 0.114, 0.152);
+  if (full) ketoresHeap(p, stock, 0.068, 0.114, 0.152);
 }
 
 /** A sprinkling bowl with fluted sides. `fill` is what it holds. */
@@ -2151,14 +2151,6 @@ function withTheLamb(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, t
     vessel((right.x + left.x) / 2, right.y - 0.04, right.z + 0.12, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.25));
 }
 
-/** The golden pan of the second one who serves at the Ketores. Tamid 5:5. */
-function goldenPan(p: Prop, stock: RiteMaterials, vessel: Vessel): void {
-  vessel(-0.75, 0, 1.0, () => {
-    firePan(p, stock, stock.gold, 'embers', 515);
-    p.flame(0, 0.08, 0, 0.07, 1.4, 0.5);
-  }, 2.6, 1.35);
-}
-
 /** Where the one Yisrael who has come in for his offering stands with it, in amos from the place of Beis HaMitbachayim. */
 const SEMICHAH = { lamb: [-1.9, 0.85, Math.PI / 2], owner: [-0.2, 0.85] } as const;
 
@@ -2229,12 +2221,16 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
   const tent = era === 'mishkan' || era === 'shiloh';
   // The pans of the altar were of bronze in the Mishkan (Shmos 27:3) and with Shlomo, and of silver in Bayis Sheni (Yoma 4:4).
   const early = tent || era === 'bayis_rishon';
+  // Without the Aron (Bayis Sheni and Ezra) the golden Machtah rests on the Even HaShtiyah, three etzba'os above the floor (Yoma 5:2).
+  // With the Aron it rests on the floor of the Devir between the two Badim (Yoma 5:1). The Aron stands on the stone, the Machtah
+  // east of it. These are the finished floors of the Devir in templeEras.ts and templeArchitecture.ts.
+  const onStone = era === 'bayis_sheni_ezra' || era === 'bayis_sheni';
   const stand = (spot: RitePlace, group: THREE.Object3D): THREE.Object3D => {
-    const { pos, yaw } = era === 'bayis_shlishi' && eastKevesh && spot === 'ashes'
+    const at = era === 'bayis_shlishi' && eastKevesh && spot === 'ashes'
       ? { pos: [29.5, 4, -7.2] as Vec3, yaw: Math.PI }
       : getEraRitePlaceAmos(spot, era);
-    group.position.set(...meters(pos));
-    group.rotation.y = yaw;
+    group.position.set(...meters(at.pos));
+    group.rotation.y = at.yaw;
     return group;
   };
   const borrowed = (beast: THREE.Object3D): THREE.Object3D => {
@@ -2252,17 +2248,25 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     q.within(0, 0, 0, () => draw(new Troupe(q, stock.cast), q), 0, AMAH);
     return stand(spot, q.finish(name, source));
   };
-  /** The golden Kaf with the Bazach on a small table, and the Teni. `pan`: the golden Machtah with its coals beside them. */
-  const ketoresTable = (pan = false): THREE.Group => {
-    const top = sideTable(p, stock, true, [0.5, 0.42, 0.5]);
-    for (const s of signs) {
-      p.block(stock.gold, [0.512, 0.02, 0.012], [0, top - 0.012, s * 0.251], TILE_METERS.pureGold);
-      p.block(stock.gold, [0.012, 0.02, 0.512], [s * 0.251, top - 0.012, 0], TILE_METERS.pureGold);
-    }
-    p.within(-0.05, top, 0.02, () => ladle(p, stock), 0.5, 1.25);
+  // Tamid 6:1–2. Only the Teni rests here. The Kohen takes the emptied Machtah out with him.
+  const ketoresOnTheFloor = (): THREE.Group => {
     p.within(0.52, 0, 0.16, () => teniBasket(p, stock), 0.4);
-    if (pan) p.within(0, 0, 0, () => goldenPan(p, stock, vessel), 0, AMAH);
-    return p.finish('kaf_uvazach', 'avodah_ketores');
+    return p.finish('teni', 'avodah_ketores');
+  };
+  /**
+   * The golden Machtah of Yom Kippur with its Ketores, and the empty Kaf beside it (`kaf`): the Kohen Gadol pours the Ketores out of the
+   * Kaf and leaves both in the Devir, and he comes back for them after the Minchah. Yoma 5:1, 7:4.
+   */
+  const machtah = (q: Prop, kaf: boolean): THREE.Object3D => {
+    firePan(q, stock, stock.gold, 'incense', 502);
+    // On the stone the handle points north and the Kaf lies on its west, so that nothing hangs over the edge of the stone.
+    if (kaf) {
+      if (onStone) q.within(-0.36, 0, 0, () => ladle(q, stock, false), 0);
+      else q.within(0.05, 0, 0.36, () => ladle(q, stock, false), 0.35);
+    }
+    const set = stand('pan', q.finish('machtah_vekaf', 'avodah_ketores'));
+    set.rotation.y = onStone ? Math.PI / 2 : 0.5;
+    return set;
   };
   switch (stage) {
     case 'white_linen':
@@ -2270,30 +2274,21 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       return stand('immersion', p.finish('sadin_shel_butz', 'kohen_gadol'));
     case 'inner_ketores':
     case 'short_prayer':
-    case 'hazaos_par': {
-      firePan(p, stock, stock.gold, 'incense', 502);
-      if (stage === 'inner_ketores') p.within(0.05, 0, 0.36, () => ladle(p, stock), 0.35);
-      const set = stand('pan', p.finish('machtah_vekaf', 'avodah_ketores'));
-      set.rotation.y = 0.5;
-      return set;
-    }
+    case 'hazaos_par':
+      return machtah(p, true);
     case 'hazaos_sair': {
       // Two golden stands in the outer Heichal before the Paroches for the bull's and goat's blood (Yoma 5:4),
-      // while the glowing golden Machtah remains resting on the Even HaShtiyah inside the Devir.
+      // while the glowing golden Machtah and the Kaf remain inside the Devir (Yoma 5:1–2, 7:4).
       const top = goldenStand(p, stock);
       p.within(0, top, 0, () => mizrakBowl(p, stock, stock.gold, BLOOD));
       p.within(0.62, 0, 0, () => { p.within(0, goldenStand(p, stock), 0, () => mizrakBowl(p, stock, stock.gold, BLOOD)); });
       const stands = stand('blood', p.finish('mizrakim_yom_hakippurim', 'service_vessels_93'));
-      const panProp = new Prop(stock);
-      firePan(panProp, stock, stock.gold, 'incense', 502);
-      const panSet = stand('pan', panProp.finish('machtah_vekaf', 'avodah_ketores'));
-      panSet.rotation.y = 0.5;
-      return together(stands, panSet);
+      return together(stands, machtah(new Prop(stock), true));
     }
     case 'azazel':
       return stand('goat', borrowed(beasts.goat()));
     case 'evening_lamps':
-      return stand('ketores', ketoresTable());
+      return stand('ketores', ketoresOnTheFloor());
     case 'daily_night_watch': {
       people((t) => nightWatch(p, t));
       const watch = stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards'));
@@ -2324,7 +2319,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       p.within(0.42, 0, 0.08, () => ewer(p, stock.gold), 0.6, 0.92);
       return stand('lamps', p.finish('teni_vekuz', 'menorah'));
     case 'daily_morning_ketores_eivarim':
-      return stand('ketores', ketoresTable(true));
+      return stand('ketores', ketoresOnTheFloor());
     case 'daily_birkas_kohanim_shir': {
       if (early) libationTable(p, stock, tent);
       else libationBowls(p, stock);
@@ -2344,7 +2339,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     }
     case 'daily_afternoon_tamid_menorah': {
       // In every era a Kohen of the model tends the lamps, and one of the living cast brings the Kuz of oil.
-      return together(stand('ketores', ketoresTable(true)), stand('lambLate', borrowed(beasts.lamb())));
+      return together(stand('ketores', ketoresOnTheFloor()), stand('lambLate', borrowed(beasts.lamb())));
     }
     case 'daily_evening_neilah': {
       people(() => fireAtTheGate(p, stock, vessel));

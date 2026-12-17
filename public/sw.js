@@ -8,7 +8,7 @@
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v4';
+const CACHE_NAME = 'mikdash-v5';
 const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
 // Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates.
 const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v1';
@@ -17,6 +17,8 @@ const APP_SHELL_URL = '/';
 const PRECACHE_ASSET_URLS = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
+  '/textures/paroches-lion-v4.webp',
+  '/textures/paroches-eagle-v4.webp',
 ];
 
 // Keep in sync with engine/offlineCache.ts. An extension that is not listed is not stored.
