@@ -14,13 +14,14 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | Feature | What you get |
 |---|---|
 | [Six Sanctuaries](#six-sanctuaries) | A model, a film, a minimap and a comparison table for each era |
-| [Today’s Har HaBayis](#todays-har-habayis) | The present-day Mount, built on an aerial photograph, beside or through any Sanctuary |
+| [Today’s Mount & Modern Jerusalem](#todays-har-habayis) | Bayis Shlishi opens seated inside today’s existing Kotel & Herodian retaining walls surrounded by reconstructed 3D Modern Jerusalem (toggle off to hide both), plus Overlay and Today Only comparison modes |
 | [Live Hebrew calendar](#live-hebrew-calendar-and-the-daily-avodah) | The Hebrew date and the service of this hour on your own clock, with Kohanim who walk and serve in all 11 stages of the daily Avodah |
 | [Everyday life on Har HaBayis](#everyday-life-on-har-habayis) | Ten stations with pilgrims, courts, offerings, Torah study and the watch, by day and by night |
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
-| [Shittos](#eight-shittos-and-twelve-controls) | 8 presets and 12 separate controls that change the 3D model |
-| [Torah sources](#torah-source-explorer) | 119 entries in English and in Hebrew, with a right-to-left interface |
-| [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, WebXR and a GLB download |
+| [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 5 playable first-person/overhead walkthroughs, 5 animated Tanach & Gemara stories (20 scenes), 7 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
+| [Shittos](#eight-shittos-and-twelve-controls) | 8 presets and 12 separate controls that change the 3D model (persisted locally and in share links) |
+| [Torah sources](#torah-source-explorer) | 90 entries in English and in Hebrew, with a right-to-left interface |
+| [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
 ### Six Sanctuaries
@@ -38,12 +39,14 @@ Each era has its own overview, film, minimap and points of interest. The compari
 
 ### Today’s Har HaBayis
 
-Two modes place the present-day Mount at the scale of the model, aligned on the Even HaShtiyah.
+By default, *Bayis Shlishi* opens seated directly inside today’s existing Herodian retaining walls (Kotel, Huldah Steps, Wilson’s Arch and Southern Steps) surrounded by reconstructed aerial 3D **Modern Jerusalem** (Bing Aerial orthophotos draped over terrain + OpenFreeMap 3D buildings). Toggle **Today’s Mount & City** off (or add `?existingPlatform=0`) to hide both the Herodian retaining platform and the modern city and view the standalone 500 × 500 amah square on the Judean hills.
+
+Two additional comparison modes place the present-day Mount at the scale of the model, aligned on the Even HaShtiyah:
 
 - **Overlay** shows today’s Mount through the Sanctuary in view. A slider sets its opacity.
 - **Today Only** hides the Sanctuary and shows the Mount as it stands now.
 
-The ground is an aerial photograph, 560 m across, and the stones of the Kotel come from a photograph of masonry. Guided views lead to the Kotel, the Even HaShtiyah, the Huldah steps with Robinson’s Arch, the Golden Gate, and the outline of the 500 × 500 amah square over the present platform.
+The present-day Mount uses a 560 m aerial photograph and photographed Kotel masonry. Guided views lead to the Kotel, the Even HaShtiyah, the Huldah steps with Robinson’s Arch, the Golden Gate, and the outline of the 500 × 500 amah square over the present platform.
 
 ### Live Hebrew calendar and the daily Avodah
 
@@ -114,6 +117,12 @@ Each one has its own figures, vessels, light, sound and camera. In six of them, 
 
 Stages change with the era in view. A note for each era says how it kept the day, or that it is shown there for teaching.
 
+### Interactive playthroughs, 3D stories and Awe moments
+
+- **5 Interactive Mini Playthroughs** (*Walk in Their Footsteps*): Playable in first-person, overhead follow camera, or story-card mode across eras — *Pesach Oleh Regel*, *Kohen’s Morning Payis*, *Shavuos Bikkurim*, *Yom Kippur Kohen Gadol*, and *Sukkos Simchas Beis HaSho’evah*.
+- **5 Animated 3D Stories (20 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues — *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
+- **Awe & Grandeur, Matmoniyos & Scale Reference**: 7 curated awe moments, a subterranean cutaway of the *Matmoniyos* vault beneath *Even HaShtiyah* (`?matmoniyos=1`), and toggleable real-world scale benchmarks (15-story ruler, human silhouette and 100 m field).
+
 ### Eight shittos and twelve controls
 
 Choose a preset, or change one reading at a time. The 3D model changes at once. In Walk mode, the floors and obstacles follow the reading that you chose.
@@ -137,7 +146,7 @@ Choose a preset, or change one reading at a time. The 3D model changes at once. 
 
 ### Torah source explorer
 
-In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **119 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
+In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **90 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
 
 The Hebrew interface runs from right to left and uses Hebrew text throughout. The [source data](src/data/sources.ts) holds the entries and the 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
 
@@ -330,6 +339,8 @@ The scene combines different times of day and week. During the incense offering 
 | `live`, `liveDate` | `1` or `0`, and a local time such as `2026-12-08T17:00` |
 | `shittah` | The id of a preset, or pairs such as `menorahBranches:curved` |
 | `today`, `todayOpacity` | `overlay` or `present_only`, and a number from 0 to 1 |
+| `existingPlatform` | `0` to hide today’s Herodian retaining walls and Modern Jerusalem in *Bayis Shlishi* (defaults to `1`) |
+| `matmoniyos` | `1` to open the subterranean *Matmoniyos* vault beneath *Even HaShtiyah* |
 | `at`, `look`, `fov`, `walk` | A camera position and target in metres, a field of view in degrees, and `1` to start on foot |
 | `t`, `autoplay` | Seconds in the film, and `0` to start paused |
 | `lang`, `q`, `hud`, `lighting` | `en` or `he`; `low`, `medium`, `high` or `ultra`; `full`, `cinema` or `hidden`; a time of day |
@@ -342,64 +353,70 @@ Measured on 16 December 2026 with Vite 8 and three.js 0.187. The sizes will chan
 
 ### What the browser downloads
 
-Every visit loads four scripts, the styles, the fonts in use and the photographs of the materials, and then the people of Har HaBayis. The site opens on the present hour, so an ordinary visit also loads the live calendar, the Avodah scene and its living people. That makes about 655 kB of scripts and styles after compression. On a festival it loads the festival files in place of the Avodah scene, about 781 kB in all. The other files wait until a visitor needs them.
+Core code is split into parallel chunks (`index`, `three-vendor`, `temple-model`, `sources`, `shaders`, `textures`, `visibility`, `dimensions`, `kohanim` and styles — ~665 kB gzipped in total), followed asynchronously by `har-habayis`, `jerusalemCity` and `existingPlatform` (on default *Bayis Shlishi*). Opening on the live hour also loads `liveSchedule` and either the daily Avodah (`avodah-3d` + `living-avodah`) or the active festival (`events-data` + `festival-staging`). Everything else — earlier eras, shittos variants, stories, playthroughs, VR, audio, Hebrew sources and GLB export — loads only on demand.
 
-| File | Size | Gzip | Loaded |
+| Chunk | Size | Gzip | Loaded |
 |---|---:|---:|---|
-| `index` | 841 kB | 297 kB | On every visit |
-| `three-vendor` | 679 kB | 170 kB | On every visit |
-| `textures` | 238 kB | 83 kB | On every visit |
-| `dimensions` | 19 kB | 9 kB | On every visit |
-| Styles | 61 kB | 13 kB | On every visit |
-| `har-habayis` | 45 kB | 19 kB | On every visit, after the rest: everyday life on Har HaBayis |
-| `liveSchedule` | 27 kB | 10 kB | When the site opens on the present hour, for the live calendar |
-| `avodah-3d` | 68 kB | 28 kB | On an ordinary visit, or with the first Avodah scene |
-| `living-avodah` | 65 kB | 26 kB | With the first Avodah or festival scene: the people who walk and serve |
-| `events-data` | 286 kB | 79 kB | On a festival, or with the first festival |
-| `festival-staging` | 196 kB | 75 kB | On a festival, or with the first festival scene |
-| `kohanim` worker | 406 kB | — | When figures need more detail |
-| `eras` | 181 kB | 72 kB | With the first earlier Sanctuary |
-| `present-day` | 36 kB | 15 kB | With today’s Har HaBayis |
-| `shittos-3d` | 17 kB | 8 kB | With the first change of shittah |
-| `temple-audio` | 12 kB | 5 kB | When sound is turned on |
-| `vr-xr` | 6 kB | 3 kB | With VR |
-| `gltf-exporter` | 37 kB | 11 kB | With the GLB export |
+| `index` | 468 kB | 157 kB | On every visit |
+| `three-vendor` | 688 kB | 172 kB | On every visit |
+| `temple-model` | 201 kB | 77 kB | On every visit (Sanctuary architecture & vessels) |
+| `sources` | 177 kB | 60 kB | On every visit |
+| `kohanim` | 134 kB | 54 kB | On every visit (stationed figures) |
+| `shaders` / `textures` / `visibility` / `dimensions` | 125 kB | 49 kB | On every visit (shared rendering modules) |
+| Styles | 86 kB | 17 kB | On every visit |
+| `har-habayis` | 51 kB | 22 kB | After boot: everyday life on Har HaBayis |
+| `jerusalemCity` + `existingPlatform` | 34 kB | 14 kB | After boot: Herodian retaining walls & Modern Jerusalem |
+| `liveSchedule` | 27 kB | 10 kB | When opening on the present hour |
+| `avodah-3d` + `living-avodah` | 142 kB | 57 kB | With the daily Avodah or Yom Kippur sequence |
+| `events-data` + `festival-staging` | 488 kB | 157 kB | On a festival, or with the first festival scene |
+| `kohanim` worker | 226 kB | — | Off-thread figure hydration when approaching close-ups |
+| `eras` | 191 kB | 75 kB | With the first earlier Sanctuary |
+| `playthroughs` + `humanFigures` | 201 kB | 68 kB | With the first interactive playthrough |
+| `story-stage` + `stories-data` + `storyTheater` | 50 kB | 18 kB | With the first 3D Tanach/Gemara story |
+| `present-day` | 36 kB | 15 kB | With Overlay or Today Only mode |
+| `vr-xr` | 30 kB | 12 kB | With WebXR VR |
+| `shittos-3d` | 21 kB | 10 kB | With the first change of shittah |
+| `matmoniyos` / `scaleReference` | 15 kB | 7 kB | When opening the vault or scale benchmarks |
+| `temple-audio` / `playthroughSfx` | 21 kB | 8 kB | When sound or story/playthrough SFX are enabled |
+| `sources-he` | 79 kB | 23 kB | When switching to Hebrew |
+| `gltf-exporter` | 37 kB | 11 kB | With GLB export |
 
 ### What the graphics card draws
 
-At quality `low`, 1280 × 720, in the film of Bayis Shlishi. The counts cover all passes, shadows included.
+At quality `low`, 1280 × 720, in the film of *Bayis Shlishi* with today’s Herodian retaining walls, Modern Jerusalem and everyday life on Har HaBayis active. Counts cover all passes, shadows included.
 
 | View | Film time | Draw calls | Triangles |
 |---|---:|---:|---:|
-| First frame | 4 s | 471 | 1,155,779 |
-| Overview | 4 s | 429 | 1,155,275 |
-| Azarah | 30 s | 308 | 844,515 |
-| Ulam | 44 s | 136 | 347,211 |
-| Heichal and Menorah | 53 s | 51 | 150,102 |
-| Kodesh HaKodashim | 67 s | 36 | 228,970 |
-| Spring | 75 s | 279 | 1,085,446 |
-| Twilight | 88.5 s | 371 | 1,108,467 |
+| First frame | 4 s | 413 | 1,203,208 |
+| Overview | 4 s | 412 | 1,203,207 |
+| Azarah | 30 s | 314 | 901,110 |
+| Ulam | 44 s | 128 | 317,688 |
+| Heichal and Menorah | 53 s | 42 | 200,699 |
+| Kodesh HaKodashim | 67 s | 40 | 195,911 |
+| Spring | 75 s | 297 | 1,054,005 |
+| Twilight | 88.5 s | 353 | 1,051,138 |
 
-These counts were taken before everyday life was added to Har HaBayis. Its people add at most 21 draw calls and about 38,000 triangles by day, and 12 draw calls and about 6,000 triangles by night.
+Toggling **Today’s Mount & City** off (`?existingPlatform=0`) drops the overview to ~407 draw calls and ~967k triangles.
 
-The textures take about 110 MB at the start and 158 MB after the film has passed through the House. On an 8-core machine without a graphics card, the first frame took 21 to 25 seconds. That figure is useful for comparing two builds. It does not tell you how fast the site opens on a normal computer.
+Uncompressed boot texture VRAM is roughly ~75–85 MB on `low` (512² low-tier procedural marbles, photographed `courtyard-pavement.webp`, 3-channel `RGB8` derived maps and deferred close-up character textures) and grows on demand when approaching figures or opening Modern Jerusalem / earlier eras.
 
 ### How the scene stays light
 
-- Surfaces of one material are merged within each part of the model, so that each part keeps its own source card.
-- Rooms that the camera cannot see are skipped, and so are shadows that nothing in view could show.
-- Distant figures, vessels and walls use simpler shapes. Figures gain detail as you come near.
-- The people on Har HaBayis share a few instanced shapes. Each frame sends only the positions in use to the graphics card, and none at all while the people are hidden.
-- A worker paints the marble, the Even HaShtiyah stone and the scarlet line while the scene is built.
+- **Pre-baked noise & Voronoi textures**: Flames, smoke, ketores, volumetric sunbeams, hearth embers, water, terrain, foliage and hammered gold sample shared 2D/3D noise and crackle textures instead of running heavy per-fragment GLSL hash or 3D Voronoi loops.
+- **Hardware Early-Z & front-face culling**: Altar flames avoid `gl_FragDepth`, hearth ash and present-day foliage avoid `discard`, and sunbeams and camera-facing billboards render `FrontSide`.
+- **Portal, frustum & shadow culling**: Rooms outside the camera’s portals and casters whose swept shadow volumes cannot reach a visible surface are skipped; enclosed Kodesh HaKodashim vessels do not cast directional shadows, moving actors use simplified skinned shadow proxies, and shadow maps update only on change.
+- **Distant lighting opt-out (`TB_NO_POINT_LIGHTS`)**: Terrain, foliage, city landmarks, retaining walls and outer-mount structures skip the interior/altar point-light loop.
+- **Instancing, skinning & LOD**: Merged architectural batches, per-person near/far instanced Har HaBayis crowds, instanced Menorah flames, 1–2 draw-call `SkinnedMesh` figures in playthroughs and stories, and worker-hydrated 4-tier `THREE.LOD` Kohanim.
+- **Off-thread painting & bounded memory**: All active procedural textures paint in a Web Worker (`MarbleWorker`); photo decoding runs off the main thread (`image.decode()`); alternate eras use LRU eviction (at most 2 resident); `festivalStaging`, `playthroughWorld`, `storyStage` and inactive composer targets free GPU resources on exit or downgrade; and static views gently pace their frame rate.
 
 ### Quality settings
 
-| Setting | Pixel ratio, up to | Shadow map | Bloom | Contact shadows |
-|---|---:|---:|---|---|
-| `low` (default) | 1 | 1024 | No | No |
-| `medium` | 1.25 | 2048 | Yes | No |
-| `high` | 1.5 | 3072 | Yes | Yes |
-| `ultra` | 2 | 4096 | Yes | Yes |
+| Setting | Pixel ratio, up to | Shadow map | Procedural maps / Anisotropy | Bloom | Contact shadows (GTAO) |
+|---|---:|---:|---|---|---|
+| `low` (default) | 1 | 1024 | 512² / 4× | No | No |
+| `medium` | 1.25 | 2048 | 1024² / 8× | Half-res | No |
+| `high` | 1.5 | 3072 | 1024² / 8× | Half-res | Half-res (12 samples) |
+| `ultra` | 2 | 4096 | 1024² / 16× | Half-res | 0.75× res (16 samples) |
 
 The automated checks run in Chromium with software rendering. Before you release a change to materials or shaders, also try it in Safari, on a phone and in a VR headset.
 
