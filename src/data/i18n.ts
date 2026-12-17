@@ -84,6 +84,11 @@ const messages: Record<string, readonly [string, string]> = {
     'Subterranean vault beneath Even HaShtiyah',
     'מערת שלמה תחת אבן השתייה',
   ],
+  sanctuaryCutaway: ['Sanctuary Cutaway', 'חתך ההיכל'],
+  sanctuaryCutawayHint: [
+    'Lift the Sanctuary roof to trace the Amah Traksin Z-path, 4 Yom Kippur entries and 14 m Huldah tunnel section',
+    'הרמת גג ההיכל לצפייה במסלול אמה טרקסין, 4 הכניסות ביום הכיפורים וחתך שערי חולדה',
+  ],
   playthroughSectionTitle: ['Interactive Mini Playthroughs', 'מסלולי חוויה אינטראקטיביים'],
   tourStopsHeading: ['Landmarks & Courts', 'נקודות עניין ועזרות'],
   scaleReeds: [`1 Amah = ${AMAH} m · 500 × 500 reeds`, `אמה אחת = ${AMAH} מ׳ · 500 × 500 קנים`],

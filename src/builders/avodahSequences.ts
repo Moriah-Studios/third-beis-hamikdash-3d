@@ -834,12 +834,12 @@ void main() {
   float density = body * body * smoothstep(0.12, 0.7, n + 0.14);
   float near = smoothstep(0.5, 2.1, length(vWorld - cameraPosition));
   vec3 room = smoothstep(vec3(0.0), vec3(0.55), vWorld - uLow) * smoothstep(vec3(0.0), vec3(0.55), uHigh - vWorld);
-  float alpha = 0.34 * density * vFade * near * room.x * room.y * room.z;
+  float alpha = 0.44 * density * vFade * near * room.x * room.y * room.z;
   if (alpha < 0.002) discard;
-  // Rolls of the cloud catch the light on their upper side.
-  float light = 0.68 + 0.6 * smoothstep(0.35, 0.8, n) + 0.22 * vUv.y;
-  vec3 tint = mix(vec3(1.0, 0.94, 0.82), vec3(1.0, 0.7, 0.38), vWarm);
-  gl_FragColor = vec4(uGlow * tint * light * alpha, alpha * 0.82);
+  // Rolls of the cloud catch the light above, while the lower pillar catches warm fireglow from the Machtah coals.
+  float light = 0.72 + 0.68 * smoothstep(0.32, 0.78, n) + 0.24 * vUv.y + 0.45 * vWarm;
+  vec3 tint = mix(vec3(1.0, 0.95, 0.85), vec3(1.0, 0.62, 0.24), vWarm);
+  gl_FragColor = vec4(uGlow * tint * light * alpha, alpha * 0.86);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -853,7 +853,7 @@ function buildHolyCloud(source: Vec3, { low, high }: HolyRoom): { group: THREE.G
   const group = new THREE.Group();
   group.name = 'holy_of_holies_incense';
   const rand = seededRandom(1613);
-  const [rising, resting, veil] = [16, 60, 16];
+  const [rising, resting, veil] = [22, 66, 18];
   const count = rising + resting + veil;
   const puffs: number[] = [];
   const seeds: number[] = [];
@@ -885,7 +885,7 @@ function buildHolyCloud(source: Vec3, { low, high }: HolyRoom): { group: THREE.G
     uFloor: { value: amah(low[1]) },
     uTime: { value: 0 },
     uSource: { value: v3(...source) },
-    uGlow: { value: new THREE.Color(1.25, 1.08, 0.8) },
+    uGlow: { value: new THREE.Color(1.38, 1.18, 0.86) },
   };
   const cloud = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     name: 'ketores cloud', vertexShader: CLOUD_VERTEX, fragmentShader: CLOUD_FRAGMENT, uniforms,
@@ -900,7 +900,7 @@ function buildHolyCloud(source: Vec3, { low, high }: HolyRoom): { group: THREE.G
   return {
     group,
     update(elapsed) { uniforms.uTime.value = elapsed; },
-    setAtmosphere({ beamStrength }) { uniforms.uGlow.value.setRGB(0.86, 0.69, 0.45).lerp(new THREE.Color(1.25, 1.08, 0.8), beamStrength); },
+    setAtmosphere({ beamStrength }) { uniforms.uGlow.value.setRGB(0.96, 0.78, 0.52).lerp(new THREE.Color(1.38, 1.18, 0.86), beamStrength); },
   };
 }
 
@@ -1371,11 +1371,11 @@ interface RiteMaterials {
 
 function riteMaterials(materials: MaterialLibrary): RiteMaterials {
   const weave = materials.tashbetzLinen;
-  const ember = new THREE.MeshStandardMaterial({ name: 'machtah coals', vertexColors: true, roughness: 0.95, emissive: 0xff4208, emissiveIntensity: 2.2 });
+  const ember = new THREE.MeshStandardMaterial({ name: 'machtah coals', vertexColors: true, roughness: 0.94, emissive: 0xff5212, emissiveIntensity: 3.4 });
   ember.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_fragment>', 'diffuseColor.rgb = mix( vec3( 0.022, 0.018, 0.016 ), vec3( 0.34, 0.315, 0.29 ), vColor.g );')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.r * vColor.r * vec3( 1.0, 0.45 + 1.1 * vColor.r, 1.0 );');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.r * ( 0.35 + 0.65 * vColor.r ) * vec3( 1.0, 0.52 + 1.15 * vColor.r, 0.95 );');
   };
   ember.customProgramCacheKey = () => 'machtah-coals';
   const clock: Clock = { uTime: { value: 0 } };
@@ -1546,7 +1546,9 @@ function firePan(p: Prop, stock: RiteMaterials, metal: THREE.Material, load: 'in
     coal(coals, rand, x * 0.1, 0.056 + 0.03 * (1 - r * 9) + 0.008 * rand(), z * 0.1, size, load === 'incense' || i % 4 !== 0);
   }
   if (load !== 'incense') return;
-  // "He heaps the incense on the coals." Yoma 5:1.
+  // "He heaps the incense on the coals." Yoma 5:1. Warm shader glow accents the coals on the Even HaShtiyah without adding any PointLight.
+  p.pool(0, 0.015, 0, 1.45, 0.48);
+  p.flame(0, 0.085, 0, 0.16, 1.6, 0.65);
   for (let i = 0; i < 110; i++) {
     const [x, z] = spread(i, 110);
     const r = Math.hypot(x, z);
@@ -2079,19 +2081,26 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       immersionScreen(p, stock);
       return stand('immersion', p.finish('sadin_shel_butz', 'kohen_gadol'));
     case 'inner_ketores':
-    case 'hazaos': {
-      if (stage === 'hazaos' && !WITHOUT_ARON.includes(era as EarlierEra)) {
-        const top = goldenStand(p, stock);
-        p.within(0, top, 0, () => mizrakBowl(p, stock, stock.gold, BLOOD));
-        // The second stand, for the blood of the goat. Rabbi Yehudah says that there was only one. Yoma 5:4.
-        p.within(0.62, 0, 0, () => { p.within(0, goldenStand(p, stock), 0, () => mizrakBowl(p, stock, stock.gold, BLOOD)); });
-        return stand('blood', p.finish('mizrakim_yom_hakippurim', 'service_vessels_93'));
-      }
+    case 'short_prayer':
+    case 'hazaos_par': {
       firePan(p, stock, stock.gold, 'incense', 502);
       if (stage === 'inner_ketores') p.within(0.05, 0, 0.36, () => ladle(p, stock), 0.35);
       const set = stand('pan', p.finish('machtah_vekaf', 'avodah_ketores'));
       set.rotation.y = 0.5;
       return set;
+    }
+    case 'hazaos_sair': {
+      // Two golden stands in the outer Heichal before the Paroches for the bull's and goat's blood (Yoma 5:4),
+      // while the glowing golden Machtah remains resting on the Even HaShtiyah inside the Devir.
+      const top = goldenStand(p, stock);
+      p.within(0, top, 0, () => mizrakBowl(p, stock, stock.gold, BLOOD));
+      p.within(0.62, 0, 0, () => { p.within(0, goldenStand(p, stock), 0, () => mizrakBowl(p, stock, stock.gold, BLOOD)); });
+      const stands = stand('blood', p.finish('mizrakim_yom_hakippurim', 'service_vessels_93'));
+      const panProp = new Prop(stock);
+      firePan(panProp, stock, stock.gold, 'incense', 502);
+      const panSet = stand('pan', panProp.finish('machtah_vekaf', 'avodah_ketores'));
+      panSet.rotation.y = 0.5;
+      return together(stands, panSet);
     }
     case 'azazel':
       return stand('goat', borrowed(beasts.goat()));
@@ -2169,8 +2178,8 @@ function assemblyAt(state: SequenceSceneState, stage: string): Assembly | null {
   if (!state.active || !stage) return null;
   if (state.sequenceId === 'yom_kippur') {
     if (stage === 'first_viduy' || stage === 'azazel') return 'bowing';
-    // During the inner rites the people remain outside and the space before the Ulam is clear.
-    return stage === 'inner_ketores' || stage === 'hazaos' ? 'bowing_inside' : 'standing';
+    // During the inner rites and outer Heichal brief prayer the people remain outside and Bein HaUlam VeLaMizbeach is clear.
+    return stage === 'inner_ketores' || stage === 'short_prayer' || stage === 'hazaos_par' || stage === 'hazaos_sair' ? 'bowing_inside' : 'standing';
   }
   if (state.sequenceId !== 'tamid' || ['daily_night_watch', 'daily_terumas_hadeshen', 'daily_maarachah_kiyor'].includes(stage)) return null;
   return stage === 'daily_birkas_kohanim_shir' ? 'blessing' : 'maamad';
@@ -2526,12 +2535,18 @@ function stationFor(stage: string, spot: KohenGadolPoseSpot, era: TempleEraId): 
     const [a, c] = [0.75, 1.9];
     return { pos: [x + a * Math.cos(yaw) + c * Math.sin(yaw), y, z - a * Math.sin(yaw) + c * Math.cos(yaw)], yaw, pose: 'prayer' };
   }
+  if (stage === 'short_prayer') {
+    // Brief prayer in the outer Heichal, just east of the Paroches facing west (Yoma 5:1, 53b).
+    const { pos: [x, y, z], yaw } = getEraKohenGadolSpotAmos('paroches_sprinkle', era);
+    const px = (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') ? -108 : x;
+    return { pos: [px, y, z], yaw, pose: 'prayer' };
+  }
   const stone = (WITHOUT_ARON as readonly TempleEraId[]).includes(era);
   if (spot !== 'kodesh_hakodashim') return null;
   const { pos: [x, y, z], yaw } = getEraKohenGadolSpotAmos(spot, era);
   // The pan is down. He keeps his hands at his sash here. The short prayer comes outside the Devir (Yoma 5:1).
   if (stage === 'inner_ketores') return { pos: [x + (stone ? 0 : 0.95), y, z], yaw, pose: 'hands_lowered' };
-  if (stage === 'hazaos') return { pos: [x, y, z], yaw, pose: 'sprinkling' };
+  if (stage === 'hazaos_par' || stage === 'hazaos_sair') return { pos: [x, y, z], yaw, pose: 'sprinkling' };
   return null;
 }
 

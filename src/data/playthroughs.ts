@@ -713,7 +713,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
 
   yom_kippur_kohen_gadol: {
     id: 'yom_kippur_kohen_gadol',
-    era: 'bayis_shlishi',
+    era: 'bayis_sheni',
     title: { en: 'Yom Kippur: In the Kohen Gadol’s Footsteps', he: 'יום הכיפורים — בעקבות הכהן הגדול' },
     subtitle: {
       en: 'Experience the awe of the holiest day in the holiest place on Earth',
@@ -736,8 +736,8 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'When the lot "LaHashem" comes up in your right hand, what does the Segan announce?', he: 'כשעולה הגורל ״לה׳״ בימינך, מה אומר הסגן?' },
         lighting: 'tamid_morning',
-        camera: { pos: [30, 4 + PILGRIM_EYE, -18], target: [-25, 22, 0], fov: 56 },
-        sequence: { id: 'yom_kippur', stage: 1 },
+        camera: { pos: [19, 16 + PILGRIM_EYE, -14], target: [-2, 16 + 3.2, -18], fov: 56 },
+        sequence: { id: 'yom_kippur', stage: 3 },
         choices: [
           {
             id: 'raise_right_hand',
@@ -773,7 +773,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'Why does the Kohen Gadol NEVER wear gold inside the Kodesh HaKodashim?', he: 'מדוע אין הכהן הגדול נכנס לקודש הקודשים בבגדי זהב?' },
         lighting: 'midday',
-        camera: { pos: [-22, 4 + PILGRIM_EYE, 5], target: [-50, 52, 0], fov: 62 },
+        camera: { pos: [-29, 16 + PILGRIM_EYE, 6], target: [-51, 56, 0], fov: 62 },
         choices: [
           {
             id: 'no_prosecutor',
@@ -809,8 +809,8 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'How do you exit the Kodesh HaKodashim after the room fills with incense cloud?', he: 'כיצד יוצא הכהן הגדול מקודש הקודשים לאחר שהתמלא הבית עשן?' },
         lighting: 'midday',
-        camera: { pos: [-110, 12 + PILGRIM_EYE, 0], target: [-124, 14, 0], fov: 56 },
-        sequence: { id: 'yom_kippur', stage: 2 },
+        camera: { pos: [-116.5, 22.08 + PILGRIM_EYE, 3.2], target: [-124, 22.8, 0], fov: 54 },
+        sequence: { id: 'yom_kippur', stage: 4 },
         choices: [
           {
             id: 'back_out_short_prayer',
@@ -846,7 +846,8 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'Which verse of Yeshayahu is fulfilled before the nation’s eyes?', he: 'איזה פסוק מישעיהו מתקיים לעיני כל העם?' },
         lighting: 'tamid_afternoon',
-        camera: { pos: [-24, 4 + PILGRIM_EYE, 6], target: [-50, 56, 0], fov: 64 },
+        camera: { pos: [-26, 16 + PILGRIM_EYE, 14], target: [-50, 34, 6], fov: 60 },
+        sequence: { id: 'yom_kippur', stage: 8 },
         choices: [
           {
             id: 'yeshayahu_white',

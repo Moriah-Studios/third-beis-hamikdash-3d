@@ -252,8 +252,8 @@ interface OrnamentPart {
 interface Shape { position: Float32Array; normal: Float32Array; uv: Float32Array }
 /** One part of a batch: its full shape and then any coarser ones, with their errors in metres. */
 interface Part { shapes: Shape[]; errors: number[]; tint?: P3; casts: boolean }
-/** The parts of a kit that share one entry in the Torah sources. */
-interface Section { parts: Map<Mat, Part[]>; placed: Map<string, THREE.Matrix4[]> }
+/** The parts of a kit that share one entry in the Torah sources (kept separate when part of the cutaway sanctuary roof). */
+interface Section { source: string; roof: boolean; parts: Map<Mat, Part[]>; placed: Map<string, THREE.Matrix4[]> }
 
 /** A crowd of ornaments or a shadow with more triangles than this is cut in two, so that a view needs only the near half in full. */
 const SECTOR = 60000;
@@ -376,6 +376,7 @@ export class Kit {
   private frame: THREE.Matrix4 | null = null;
   private part = '';
   private silent = false;
+  private inRoof = false;
 
   constructor(
     name: string,
@@ -398,9 +399,18 @@ export class Kit {
   }
 
   private section(): Section {
-    let section = this.sections.get(this.source);
-    if (!section) this.sections.set(this.source, (section = { parts: new Map(), placed: new Map() }));
+    const key = this.inRoof ? `roof|${this.source}` : this.source;
+    let section = this.sections.get(key);
+    if (!section) this.sections.set(key, (section = { source: this.source, roof: this.inRoof, parts: new Map(), placed: new Map() }));
     return section;
+  }
+
+  /** Tag what `fn` builds as part of the sanctuary roof/upper ceiling so the lazy Sanctuary Cutaway can hide it cleanly. */
+  roof(fn: () => void): void {
+    const before = this.inRoof;
+    this.inRoof = true;
+    fn();
+    this.inRoof = before;
   }
 
   /** Ornaments placed in `fn` are drawn apart from others of their kind. A view beside one wing then keeps the other wings plain. */
@@ -460,8 +470,9 @@ export class Kit {
     else parts.set(of, [part]);
   }
 
-  /** Note a block that is solid, so that nothing inside it is drawn. */
+  /** Note a block that is solid, so that nothing inside it is drawn. Roof/Aliyah blocks skip culling so walls below stay capped when cutaway hides the roof. */
   private solid(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
+    if (this.inRoof) return;
     const block = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
     if (this.frame) {
       // Turned by anything but right angles it is no longer a block along the axes.
@@ -759,11 +770,12 @@ export class Kit {
       made.push(mesh);
       return mesh;
     };
-    for (const [source, { parts, placed }] of this.sections) {
+    for (const { source, roof: isRoof, parts, placed } of this.sections.values()) {
       let parent = this.group;
-      if (source !== this.source) {
+      if (isRoof || source !== this.source) {
         parent = new THREE.Group();
-        parent.name = `${this.group.name}: ${source}`;
+        parent.name = isRoof ? `${this.group.name}: sanctuary-roof (${source})` : `${this.group.name}: ${source}`;
+        if (isRoof) parent.userData.sanctuaryRoof = true;
         this.group.add(tagSource(parent, source));
       }
       for (const [mat, list] of parts) {
@@ -2640,7 +2652,7 @@ function buildFront(kit: Kit): void {
     kit.put('palmGold', [FACE + 0.1, 90.7, z], { ry: Math.PI / 2, s: [0.6, 0.58, 1] });
   }
 
-  kit.about('roof_kalai_orev', () => topOfHouse(kit, [back, FACE, -half, half], crown));
+  kit.roof(() => kit.about('roof_kalai_orev', () => topOfHouse(kit, [back, FACE, -half, half], crown)));
 }
 
 /** Blind arch with a blue marble ground. `a` is its middle along the wall. */
@@ -2786,26 +2798,28 @@ function buildBody(kit: Kit): void {
       }
       kit.box('cedar', -146, east, 49.4, 50, ...side(s, 14, 20));
     }
-    kit.box('limestone', -146, -114, 29, 50, -10.3, 10.3);
+    kit.roof(() => kit.box('limestone', -146, -114, 29, 50, -10.3, 10.3));
     kit.box('limestone', -146.2, -144, 30, 50, -20, 20);
     kit.pilaster('shish', 'z', 0, 2, [31, 49], -146.2, -1, 0.3);
     for (const s of signs) kit.pilaster('shish', 'z', s * 10, 2, [31, 49], -146.2, -1, 0.3);
   });
 
-  // Aliyah: the upper storey.
+  // Aliyah: the upper storey (tagged as sanctuaryRoof so cutaway reveals the Heichal, Devir & Amah Traksin from above).
   const upper: Rect = [-147, east, -20, 20];
   const top = 99;
-  kit.about('marble_wave_wall', () => {
-    kit.box('wave', upper[0] + 1, upper[1], 50, top, -19, 19);
-    for (const [a, b, window] of [[50, 66, { w: 2.4, h: 6, sill: 5, arch: true }], [66, 82, { w: 2.4, h: 6, sill: 5, arch: false }], [82, top, { w: 2.4, h: 6, sill: 5, arch: true }]] as const) {
-      for (const s of signs) facade(kit, 'x', [upper[0], upper[1]], [a, b], s * 20, s, { n: 10, window, mat: 'wave', pilaster: 1.8 });
-      facade(kit, 'z', [-19, 19], [a, b], upper[0], -1, { n: 5, window, mat: 'wave', pilaster: 1.8 });
-      kit.ring('shish', upper, a - 0.9, cornice(1.8, 1));
-      kit.ring('gold', upper, a + 0.9, [[-0.1, 0], [0.42, 0.02], [0.42, 0.26], [-0.1, 0.28]]);
-    }
-    kit.box('pave', upper[0], upper[1], top + 0.9, top + 1.7, -20, 20);
+  kit.roof(() => {
+    kit.about('marble_wave_wall', () => {
+      kit.box('wave', upper[0] + 1, upper[1], 50, top, -19, 19);
+      for (const [a, b, window] of [[50, 66, { w: 2.4, h: 6, sill: 5, arch: true }], [66, 82, { w: 2.4, h: 6, sill: 5, arch: false }], [82, top, { w: 2.4, h: 6, sill: 5, arch: true }]] as const) {
+        for (const s of signs) facade(kit, 'x', [upper[0], upper[1]], [a, b], s * 20, s, { n: 10, window, mat: 'wave', pilaster: 1.8 });
+        facade(kit, 'z', [-19, 19], [a, b], upper[0], -1, { n: 5, window, mat: 'wave', pilaster: 1.8 });
+        kit.ring('shish', upper, a - 0.9, cornice(1.8, 1));
+        kit.ring('gold', upper, a + 0.9, [[-0.1, 0], [0.42, 0.02], [0.42, 0.26], [-0.1, 0.28]]);
+      }
+      kit.box('pave', upper[0], upper[1], top + 0.9, top + 1.7, -20, 20);
+    });
+    kit.about('roof_kalai_orev', () => topOfHouse(kit, upper, top));
   });
-  kit.about('roof_kalai_orev', () => topOfHouse(kit, upper, top));
 }
 
 // ---------------------------------------------------------------------------
@@ -2937,10 +2951,10 @@ function buildUlam(kit: Kit): void {
     });
   });
 
-  kit.about('lebanon_cedar', () => {
+  kit.roof(() => kit.about('lebanon_cedar', () => {
     kit.coffers('inCedar', 'inGold', [x0, x1, -10, 10], 47.9, 48.98, 4, 7, 0.7);
     for (const s of signs) for (const y of [36, 40.3, 44.6]) tieBeam(kit, [x0, x1], y, s * 8.6);
-  });
+  }));
   kit.about('yachin_boaz', () => {
     for (const { position, name } of ULAM.pillars) buildPillar(kit, position, name === 'Yachin' ? 0 : 1);
   });
@@ -2995,7 +3009,11 @@ function buildPillar(kit: Kit, [px, py, pz]: P3, seed: number): void {
   });
 }
 
-/** Golden vine over the portal, trained over poles (Middos 3:8). It climbs two of them and spreads above the lintel. */
+/**
+ * Monumental golden vine over the portal, trained over cedar/gold poles (Middos 3:8; Josephus War 5.5.4).
+ * Hanging golden grape clusters are scaled toward man-tall proportions (~2.6–3.4 amos) while keeping
+ * instanced ornament batches with zero extra draw calls.
+ */
 function buildVine(kit: Kit): void {
   const [x, y] = GOLDEN_VINE.position;
   const half = GOLDEN_VINE.size[2] / 2;
@@ -3006,53 +3024,61 @@ function buildVine(kit: Kit): void {
   const leaf = (p: P3, size: number, turn: number) => kit.put('leaf', [0, 0, 0], {
     matrix: new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(about(0, 0.5), about(Math.PI / 2, 0.8), turn, 'YXZ')).setPosition(...p), s: size,
   });
-  const grapes = (p: P3, size: number) => kit.put('grapes', p, { ry: about(Math.PI / 2, 0.7), s: about(size, 0.16) });
+  const grapes = (p: P3, widthScale: number, heightScale = widthScale * 1.42) => kit.put('grapes', p, {
+    ry: about(Math.PI / 2, 0.7),
+    s: [about(widthScale, 0.14), about(heightScale, 0.18), about(widthScale, 0.14)],
+  });
 
-  for (const high of [31.05, 33.55]) rod(kit, 'inCarved', [[x - 0.14, high, -post - 0.35], [x - 0.14, high, 0], [x - 0.14, high, post + 0.35]], 0.1, 2, 6);
+  for (const high of [31.35, 34.15]) rod(kit, 'inCarved', [[x - 0.14, high, -post - 0.45], [x - 0.14, high, 0], [x - 0.14, high, post + 0.45]], 0.12, 2, 6);
   for (const s of signs) {
-    rod(kit, 'inCarved', [[x, 9, s * post], [x, 18, s * post], [x, 34, s * post]], 0.16, 4, 8);
-    kit.box('inCarved', x - 0.3, x + 0.3, 9, 9.5, s * post - 0.3, s * post + 0.3);
-    // Stem winding up the post, with a leaf at every half turn.
+    rod(kit, 'inCarved', [[x, 9, s * post], [x, 19, s * post], [x, 34.8, s * post]], 0.18, 4, 8);
+    kit.box('inCarved', x - 0.34, x + 0.34, 9, 9.55, s * post - 0.34, s * post + 0.34);
+    // Stem winding up the post, with fuller golden leaves and monumental man-tall side clusters.
     const climb = (t: number): P3 => {
       const a = t * Math.PI * 2 * 6 + (s > 0 ? 0 : Math.PI);
-      return [x + Math.cos(a) * 0.26, lerp(9.4, 31.4, t), s * post + Math.sin(a) * 0.28];
+      return [x + Math.cos(a) * 0.28, lerp(9.4, 32.0, t), s * post + Math.sin(a) * 0.30];
     };
-    rod(kit, 'inCarved', range(37).map((i) => climb(i / 36)), 0.1, 84, 5);
-    for (const i of range(18)) {
-      const [, high, z] = climb((i + 1.5) / 20);
+    rod(kit, 'inCarved', range(37).map((i) => climb(i / 36)), 0.115, 84, 5);
+    for (const i of range(20)) {
+      const [, high, z] = climb((i + 1.2) / 21.5);
       const k = i % 2 ? 1 : -1;
-      leaf([x + 0.34, high, z + k * 0.2], about(0.5, 0.12), -k * about(1.1, 0.5));
+      leaf([x + 0.36, high, z + k * 0.22], about(0.64, 0.14), -k * about(1.1, 0.5));
     }
-    grapes([x + 0.22, 23.2, s * (post - 0.45)], 0.95);
-    grapes([x + 0.22, 27.6, s * (post + 0.35)], 0.95);
+    grapes([x + 0.26, 20.6, s * (post - 0.45)], 1.45, 2.15);
+    grapes([x + 0.26, 25.8, s * (post + 0.38)], 1.52, 2.25);
+    grapes([x + 0.28, 30.4, s * (post - 0.55)], 1.55, 2.25);
   }
-  // Three stems weave across the lintel. Leaves stand on both sides of them and the bunches hang below.
-  for (const [base, rise, waves, phase, thick, bunches] of [[31.2, 0.4, 2.5, 0.4, 0.16, 9], [32.4, 0.5, 3, 1.9, 0.13, 6], [33.4, 0.35, 2, 3.6, 0.11, 0]] as const) {
+  // Three rich stems weave across the lintel; monumental golden clusters hang dramatically above the doorway.
+  for (const [base, rise, waves, phase, thick, bunches, wScale, hScale] of [
+    [31.55, 0.42, 2.5, 0.4, 0.18, 7, 1.42, 2.02],
+    [32.95, 0.52, 3, 1.9, 0.15, 6, 1.24, 1.74],
+    [34.15, 0.36, 2, 3.6, 0.12, 4, 1.08, 1.48],
+  ] as const) {
     const stem = (t: number): P3 => {
       const a = t * Math.PI * 2 * waves + phase;
-      return [x + 0.06 + Math.cos(a * 1.3) * 0.14, base + Math.sin(a) * rise + 0.4 * Math.sin(Math.PI * t), lerp(-post, post, t)];
+      return [x + 0.08 + Math.cos(a * 1.3) * 0.15, base + Math.sin(a) * rise + 0.45 * Math.sin(Math.PI * t), lerp(-post, post, t)];
     };
     rod(kit, 'inCarved', range(29).map((i) => stem(i / 28)), thick, 60, 6);
-    for (const i of range(30)) {
-      const [sx, sy, sz] = stem((i + 0.5) / 30);
+    for (const i of range(32)) {
+      const [sx, sy, sz] = stem((i + 0.5) / 32);
       const up = i % 2 === 0;
-      leaf([sx + about(0.24, 0.12), sy + (up ? 0.28 : -0.2), sz], about(0.54, 0.16), up ? Math.PI + about(0, 1.1) : about(0, 1.2));
+      leaf([sx + about(0.26, 0.12), sy + (up ? 0.32 : -0.22), sz], about(0.68, 0.16), up ? Math.PI + about(0, 1.1) : about(0, 1.2));
     }
-    for (const t of bays(0.04, 0.96, bunches)) {
+    for (const t of bays(0.05, 0.95, bunches)) {
       const [sx, sy, sz] = stem(t);
-      grapes([sx + 0.22, sy - 0.05, sz], base < 32 ? 1.25 : 0.95);
+      grapes([sx + 0.25, sy - 0.04, sz], wScale, hScale);
     }
     // Curled tendrils.
     for (const i of range(5)) {
       const [sx, sy, sz] = stem((i + 0.35) / 5);
       rod(kit, 'inCarved', range(13).map((k): P3 => {
         const a = k * 0.85;
-        const r = 0.32 * (1 - k / 15);
-        return [sx + 0.26, sy + 0.4 + Math.sin(a) * r, sz + 0.3 + Math.cos(a) * r];
-      }), 0.035, 22, 3);
+        const r = 0.36 * (1 - k / 15);
+        return [sx + 0.28, sy + 0.44 + Math.sin(a) * r, sz + 0.32 + Math.cos(a) * r];
+      }), 0.038, 22, 3);
     }
   }
-  kit.mould('inCarved', 'z', [-half - 1.5, half + 1.5], HEICHAL.doorway.x[1], 1, y + 5.6, fillet(0.5, 0.4));
+  kit.mould('inCarved', 'z', [-half - 1.5, half + 1.5], HEICHAL.doorway.x[1], 1, y + 6.1, fillet(0.55, 0.44));
 }
 
 /**
@@ -3120,7 +3146,7 @@ function buildHeichal(kit: Kit): void {
   }
   for (const s of signs) kit.mould('inGold', 'z', side(s, 5.95, 10), x1, -1, 33 - 0.3, fillet(0.6, 0.24));
   kit.ring('inGold', rect, 46.2, inwards(cornice(2.1, 1.1)));
-  kit.about('lebanon_cedar', () => kit.coffers('inCedar', 'inGold', rect, 48.2, 49.55, 10, 5, 0.8));
+  kit.roof(() => kit.about('lebanon_cedar', () => kit.coffers('inCedar', 'inGold', rect, 48.2, 49.55, 10, 5, 0.8)));
 }
 
 function buildDevir(kit: Kit): void {
@@ -3137,7 +3163,7 @@ function buildDevir(kit: Kit): void {
     kit.box('inRelief', p0, p1, 8.4, 29, ...side(s, gap, 10.3), registers);
     kit.slab('inGold', 'x', [p0 - 0.04, p1 + 0.04], [9, 29], side(s, gap - 0.04, gap + 0.5));
   }
-  kit.box('inRelief', p0, p1, 29, 49.6, -10.3, 10.3, registers);
+  kit.roof(() => kit.box('inRelief', p0, p1, 29, 49.6, -10.3, 10.3, registers));
   kit.box('inGold', p0, p1, 8.4, 9, -gap, gap);
 
   goldFloor(kit, rect);
@@ -3155,7 +3181,7 @@ function buildDevir(kit: Kit): void {
     carvedRegister(kit, axis, posts.map((a): P2 => [middle + a, Math.abs(a) < 5 ? 1.18 : 0]), [CARVED[0] + 0.3, 26.5], face, out, 0.18, 'inGold');
   }
   kit.ring('inGold', rect, 26.6, inwards(cornice(1.6, 0.8)));
-  kit.coffers('inGold', 'inGold', rect, 28.15, ceiling - 0.02, 8, 8, 0.5);
+  kit.roof(() => kit.coffers('inGold', 'inGold', rect, 28.15, ceiling - 0.02, 8, 8, 0.5));
 
   kit.about('even_hashtiyah', () => buildFoundationStone(kit, evenHashtiyah));
   kit.about('paroches', () => {
@@ -3473,7 +3499,7 @@ const DAY_INTENSITY = 4.6;
 function buildLight(group: THREE.Group): Updater[] {
   const warm = '#ffc27a';
   for (const [name, x, y, power, reach] of [
-    ['Ulam', -60.5, 34, 34, 13], ['Heichal east', -81, 27, 46, 15], ['Heichal west', -102, 27, 46, 15], ['Kodesh HaKodashim', -121, 22.5, 34, 11],
+    ['Ulam', -60.5, 34, 22, 13], ['Heichal east', -81, 27, 28, 14.5], ['Heichal west', -102, 27, 27, 14.5], ['Kodesh HaKodashim', -121, 22.5, 18, 10.5],
   ] as const) {
     const light = new THREE.PointLight(warm, power, reach, 1.6);
     light.name = `fill light: ${name}`;

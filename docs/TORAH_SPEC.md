@@ -81,7 +81,7 @@ Tosefos Yom Tov on Shekalim 6:3 discusses integrating the vision with Middos and
 | Rear cell | −140 → −144 | 4 / 1.92 | ±10 / ±4.8 |
 | Rear foundation | −144 → −150 | 6 / 2.88 | above ground 5 / 2.4 thick |
 
-**5 + 11 + 6 + 40 + 2 + 20 + 6 + 4 + 6 = 100 a / 48 m.** The exposed west wall ends at −149 a, one amah inside its footing. The Devir centre at (−124,9,0) a = (−59.52,4.32,0) m is the floor datum of the Even HaShtiyah. Its half-amah projection is 0.24 m (Yoma 5:2). The exact centre follows the commission. The stone’s historical location and footprint cannot be recovered from that Mishnah alone.
+**5 + 11 + 6 + 40 + 2 + 20 + 6 + 4 + 6 = 100 a / 48 m.** The exposed west wall ends at −149 a, one amah inside its footing. The Devir centre at (−124,9,0) a = (−59.52,4.32,0) m is the floor datum of the Even HaShtiyah. Its three-etzba projection is 3/24 amah / 0.06 m (Yoma 5:2, 53b). The exact centre follows the commission. The stone’s historical location and footprint cannot be recovered from that Mishnah alone.
 
 The monumental face is 100 a / 48 m wide and rises 100 a / 48 m above the floor to Y 109 a / 52.32 m. This adapts the overall Middos envelope. The Kodesh ceiling is Y 49 a / 23.52 m. The Devir ceiling at Y 29 a / 13.92 m completes the 20 a / 9.6 m cube of I Melachim 6:20. The clerestory is Y 37–45 a / 17.76–21.6 m. Cut the windows through the upper side walls. The outer mass in the collision model reserves the wings and upper storeys. It is not a prescription to bury the windows.
 
@@ -99,7 +99,7 @@ Positions below are base centres unless otherwise specified. The exported childr
 
 | Assembly | Anchor a | Anchor m | Design and evidence |
 |---|---|---|---|
-| Aron HaBris | (−124,9.5,0) | (−59.52,4.56,0) | 2.5 N–S × 1.5 E–W × 1.5 high a / 1.2 × 0.72 × 0.72 m. Gold over acacia. One-tefach Kapores, two integral Cheruvim and poles. Shemos 25:10–22, 37:1–9, Sukkah 5a |
+| Aron HaBris | (−124,9.125,0) | (−59.52,4.38,0) | 2.5 N–S × 1.5 E–W × 1.5 high a / 1.2 × 0.72 × 0.72 m. Gold over acacia. One-tefach Kapores, two integral Cheruvim and poles. Shemos 25:10–22, 37:1–9, Sukkah 5a |
 | Solomon’s Cheruvim | (−126,9,±5) | (−60.48,4.32,±2.4) | Two olivewood figures clad in gold. Each stands 10 a / 4.8 m high, with two 5 a / 2.4 m wings. Inner tips meet, outer tips reach walls. I Melachim 6:23–28 |
 | Menorah | (−99,9,7.5) | (−47.52,4.32,3.6) | Hammered gold, 18 tefachim = 3 a / 1.44 m to lamp seats. Seven lamps, 22 goblets, 11 knops, nine flowers. Three-step stone, tongs and scoop. Shemos 25:31–40, 37:17–24, Menachos 28b–29a, Tamid 3:9 |
 | Shulchan | (−99,9,−7.5) | (−47.52,4.32,−3.6) | Gold over acacia, 2 × 1 × 1.5 a / 0.96 × 0.48 × 0.72 m. Long axis east–west. Four forked supports, two stacks of six, two frankincense cups. Shemos 25:23–30, Vayikra 24:5–9, Menachos 11 |

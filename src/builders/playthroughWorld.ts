@@ -988,19 +988,48 @@ function buildShofarChest(mats: WorldMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-/** Stepped limestone Pilgrim Mikveh basin with divider wall (Chagigah 3:6). */
+/** Stepped Second Temple Pilgrim Mikveh with carved descending stairs & central purity divider (Shekalim 8:2; Chagigah 3:6). */
 function buildMikvehPool(mats: WorldMats, geo: GeoPool): THREE.Group {
   const g = new THREE.Group();
-  const rim = new THREE.Mesh(geo.box(2.1, 0.42, 1.6), mats.stone);
-  rim.position.y = 0.21;
-  g.add(rim);
-  const water = new THREE.Mesh(geo.box(1.75, 0.06, 1.25), mats.water);
-  water.position.y = 0.41;
+  // Recessed limestone floor slab & enclosing stone walls
+  const floor = new THREE.Mesh(geo.box(2.16, 0.08, 2.56), mats.stone);
+  floor.position.y = 0.04;
+  g.add(floor);
+  for (const side of [-1, 1]) {
+    const sideWall = new THREE.Mesh(geo.box(0.18, 0.50, 2.60), mats.stone);
+    sideWall.position.set(side * 1.01, 0.25, 0);
+    g.add(sideWall);
+    const entryPier = new THREE.Mesh(geo.box(0.24, 0.54, 0.18), mats.stone);
+    entryPier.position.set(side * 0.88, 0.27, 1.21);
+    g.add(entryPier);
+  }
+  const backWall = new THREE.Mesh(geo.box(1.84, 0.50, 0.18), mats.stone);
+  backWall.position.set(0, 0.25, -1.21);
+  g.add(backWall);
+
+  // Four carved descending limestone steps + stepped central divider separating impure descending from pure ascending
+  const steps: readonly [z: number, depth: number, height: number, divH: number][] = [
+    [1.00, 0.36, 0.36, 0.18],
+    [0.66, 0.34, 0.27, 0.18],
+    [0.34, 0.32, 0.18, 0.18],
+    [0.02, 0.32, 0.09, 0.16],
+  ];
+  for (const [sz, sd, sh, dh] of steps) {
+    const tread = new THREE.Mesh(geo.box(1.84, sh, sd), mats.stone);
+    tread.position.set(0, 0.08 + sh * 0.5, sz);
+    g.add(tread);
+    const divider = new THREE.Mesh(geo.box(0.14, dh, sd), mats.stone);
+    divider.position.set(0, 0.08 + sh + dh * 0.5, sz);
+    g.add(divider);
+  }
+
+  // Batch all opaque limestone masonry (walls, floor, carved steps, central stair divider) into 1 draw call
+  geo.batch(g, 'mikveh-pool');
+
+  // Clear translucent mikveh water submerging the lower carved steps & immersion basin
+  const water = new THREE.Mesh(geo.box(1.82, 0.04, 1.66), mats.water);
+  water.position.set(0, 0.29, -0.29);
   g.add(water);
-  // Low central stone step divider separating those descending impure vs ascending pure!
-  const divider = new THREE.Mesh(geo.box(0.12, 0.18, 1.25), mats.stone);
-  divider.position.set(0, 0.46, 0);
-  g.add(divider);
   return g;
 }
 

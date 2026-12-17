@@ -30,6 +30,7 @@ import * as THREE from 'three';
 import type { HarHabayisLifeController } from './builders/harHabayisLife';
 import type { FestivalStagingController } from './builders/festivalStaging';
 import type { MatmoniyosController } from './builders/matmoniyosCutaway';
+import type { SanctuaryCutawayController } from './builders/sanctuaryCutaway';
 import type { PresentDayMode, PresentDayMountController } from './builders/presentDayMount';
 import type { JerusalemCityController } from './builders/jerusalemCity';
 import type { ScaleReferenceController } from './builders/scaleReference';
@@ -104,6 +105,8 @@ export interface TempleAppApi {
   setExistingPlatform(on: boolean): Promise<void>;
   /** Reveal or hide the subterranean Matmoniyos vault directly beneath Even HaShtiyah. */
   setMatmoniyos(on: boolean): Promise<void>;
+  /** Toggle roof-off Sanctuary cutaway, Amah Traksin Z-path & interactive architectural schematic. */
+  setSanctuaryCutaway(on: boolean): Promise<void>;
   /** Launch one of the curated Awe & Grandeur moments (e.g. 'pilgrims_ascent', 'southern_wall_scale'). */
   playAweMoment(id: AweMomentId): Promise<void>;
   /** Start an interactive live-walkthrough mini playthrough (e.g. 'oleh_regel_pesach', 'kohen_morning_payis'). */
@@ -836,6 +839,7 @@ async function boot(): Promise<Temple> {
       controller.applyShittah(shittah);
       controller.setSequenceActive(openAvodah() !== null);
       controller.setEra(era);
+      if (cutawayOn) cutaway?.setEra(era, [temples]);
       trackAssets(controller.ready);
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
       if (openFestival()) syncFestival(false);
@@ -935,6 +939,8 @@ async function boot(): Promise<Temple> {
   let matmoniyosOn = params.get('matmoniyos') === '1';
   let matmoniyos: MatmoniyosController | undefined;
   let matmoniyosCam: { pos: readonly [number, number, number]; target: readonly [number, number, number]; fov: number } | undefined;
+  let cutawayOn = params.get('cutaway') === '1';
+  let cutaway: SanctuaryCutawayController | undefined;
   let playthroughCtrl: PlaythroughController | undefined;
   let playthroughWorld: PlaythroughWorld | undefined;
   let playthroughSfx: PlaythroughSfx | undefined;
@@ -1047,6 +1053,42 @@ async function boot(): Promise<Temple> {
     syncMatmoniyos(on);
   };
 
+  // Lazy-loaded Sanctuary Cutaway (roof-off Heichal/Devir, glowing Amah Traksin Z-path & architectural schematics).
+  const syncCutaway = onDemand(
+    async () => {
+      const { createSanctuaryCutaway } = await import('./builders/sanctuaryCutaway');
+      cutaway = createSanctuaryCutaway(ui, {
+        onJumpYomKippurStage(stageId) {
+          startSequence('yom_kippur', stageId, false);
+        },
+        onClose() {
+          setSanctuaryCutaway(false);
+          hud.sync();
+        },
+      });
+      cutaway.setLanguage(lang);
+      engine.scene.add(cutaway.group);
+      engine.addAnimated(cutaway);
+      return cutaway;
+    },
+    (ctrl) => {
+      ctrl.setLanguage(lang);
+      ctrl.setActive(cutawayOn, era, [temples]);
+      engine.visibility.invalidateShadows();
+      if (cutawayOn && !vr?.isPresenting) {
+        film.pause();
+        film.setWalking(false);
+        const { pos, target, fov } = ctrl.getCutawayCamera(era);
+        if (deterministic) film.setCamera(meters(pos), meters(target), fov);
+        else film.flyTo(meters(pos), meters(target), fov);
+      }
+    },
+  );
+  const setSanctuaryCutaway = (on: boolean): void => {
+    cutawayOn = on;
+    syncCutaway(on);
+  };
+
   const syncMountMode = (): void => {
     const useHerodianMount = era === 'bayis_sheni' || (era === 'bayis_shlishi' && existingPlatformOn);
     engine.terrain?.setMountMode(
@@ -1124,6 +1166,7 @@ async function boot(): Promise<Temple> {
       jerusalemCity?.setEra(era);
       if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
       scaleRef?.setEra(era);
+      if (cutawayOn) cutaway?.setEra(era, [temples]);
       film.setEra(next);
       labelPage(next);
     }
@@ -1768,6 +1811,7 @@ async function boot(): Promise<Temple> {
     lang = next;
     labelPage(era);
     scaleRef?.setLanguage(next);
+    cutaway?.setLanguage(next);
     playthroughCtrl?.setLanguage(next);
     storyTheater?.setLanguage(next);
     syncStoryFrame();
@@ -2000,6 +2044,7 @@ async function boot(): Promise<Temple> {
       get scaleRef() { return scaleRefOn; },
       get existingPlatform() { return existingPlatformOn; },
       get matmoniyos() { return matmoniyosOn; },
+      get sanctuaryCutaway() { return cutawayOn; },
     },
     loadEvents() {
       if (library) return;
@@ -2017,6 +2062,10 @@ async function boot(): Promise<Temple> {
     enterVR, setPresentDay, setScaleReference, setExistingPlatform,
     setMatmoniyos(on) {
       setMatmoniyos(on);
+      hud.sync();
+    },
+    setSanctuaryCutaway(on) {
+      setSanctuaryCutaway(on);
       hud.sync();
     },
     playAweMoment, startPlaythrough, watchStory: startStory,
@@ -2103,6 +2152,7 @@ async function boot(): Promise<Temple> {
   // Resolve both exclusions before the first request for the people on the Mount.
   if (existingPlatformOn) syncExistingPlatform(true);
   if (matmoniyosOn) syncMatmoniyos(true);
+  if (cutawayOn) syncCutaway(true);
   const initialToday = params.get('today');
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
@@ -2278,6 +2328,10 @@ async function boot(): Promise<Temple> {
       setMatmoniyos(on);
       return settleScene();
     },
+    setSanctuaryCutaway(on) {
+      setSanctuaryCutaway(on);
+      return settleScene();
+    },
     playAweMoment(id) {
       playAweMoment(id);
       return settleScene();
@@ -2378,6 +2432,7 @@ window.__TEMPLE_APP__ = {
   setScaleReference: (on) => built().setScaleReference(on),
   setExistingPlatform: (on) => built().setExistingPlatform(on),
   setMatmoniyos: (on) => built().setMatmoniyos(on),
+  setSanctuaryCutaway: (on) => built().setSanctuaryCutaway(on),
   playAweMoment: (id) => built().playAweMoment(id),
   startPlaythrough: (id, era) => built().startPlaythrough(id, era),
   setPlaythroughMode: (mode) => built().setPlaythroughMode(mode),
