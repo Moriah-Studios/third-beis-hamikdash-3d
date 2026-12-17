@@ -1,129 +1,85 @@
 import { AMAH, DUCHAN, HEICHAL, KIYOR, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, WATER_PATH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import type { FestivalAudioCue } from '../data/events'
+import type { AudioBusName, AudioEngine, ReverbPreset } from './audioEngine'
 
-type CameraPosition = { x: number; y: number; z: number }
-type SoundOptions = { insideSanctuary?: boolean; stageId?: string | null; era?: string; cue?: FestivalAudioCue | null }
+export type CameraPosition = { x: number; y: number; z: number }
 
-// Stage identifiers from the two sequences of the Avodah, in place of fragile numeric indexes.
-const signals = new Set([
+export interface TempleAudioUpdateOptions {
+  era?: TempleEraId
+  stageId?: string | null
+  cue?: FestivalAudioCue | null
+  festivalId?: string | null
+  insideSanctuary?: boolean
+  inTunnel?: boolean
+  existingPlatformOn?: boolean
+  todayOverlay?: boolean
+  dayOfWeek?: number
+  studioActive?: boolean
+}
+
+type AcousticZone = 'devir' | 'heichal' | 'tunnel' | 'kotel' | 'valley' | 'courtyard'
+
+const ROOT_HZ = 146.83 // D3
+const FIFTH = 3 / 2
+
+/** Semitones above ROOT_HZ. */
+const pitch = (semitones: number): number => ROOT_HZ * 2 ** (semitones / 12)
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
+const clamp01 = (v: number): number => clamp(v, 0, 1)
+const falloff = (distance: number, radius: number): number => 1 / (1 + (distance / radius) ** 2)
+
+/**
+ * Seven distinct Shir Shel Yom Levitical harp motifs (Tamid 7:4), indexed 0 (Sunday) .. 6 (Shabbos).
+ * Values are semitones above D4 (`ROOT_HZ * 2`).
+ */
+const SHIR_SHEL_YOM_MOTIFS: readonly (readonly number[])[] = [
+  // 0 Sunday · Psalm 24 — L'Hashem HaAretz U'Meloah (majestic ascending creation)
+  [0, 4, 7, 12, 11, 7, 9, 7, 4, 2, 0, 7],
+  // 1 Monday · Psalm 48 — Gadol Hashem U'Mehulal Me'od (regal peaks of Zion)
+  [0, 7, 12, 14, 12, 9, 7, 5, 7, 12, 7, 0],
+  // 2 Tuesday · Psalm 82 — Elokim Nitzav BaAdas E-l (solemn Phrygian gravity)
+  [0, 1, 4, 5, 7, 5, 4, 1, 0, -2, 0, 4],
+  // 3 Wednesday · Psalm 94 — E-l Nekamos Hashem (intense minor resolution)
+  [0, 3, 7, 8, 7, 3, 5, 3, 2, 0, -2, 0],
+  // 4 Thursday · Psalm 81 — Harninu L'Elokim Uzenu (joyful harp & timbrel cadence)
+  [0, 7, 10, 12, 10, 7, 5, 7, 10, 12, 15, 12],
+  // 5 Friday · Psalm 93 — Hashem Malach Ge'us Lavesh (flowing waters & sovereignty)
+  [0, 2, 5, 7, 12, 10, 7, 5, 4, 2, 0, -5],
+  // 6 Shabbos · Psalm 92 — Mizmor Shir L'Yom HaShabbos (serene luminous contemplation)
+  [0, 7, 12, 16, 14, 12, 9, 7, 5, 4, 2, 0],
+]
+
+/** Yom Kippur Bigdei Zahav stages — ONLY these carry the 72 golden pa'amonim bells. */
+const BIGDEI_ZAHAV_STAGES = new Set([
   'morning_tamid',
   'torah_musaf',
-  'nisuch_hayayin',
-  'daily_birkas_kohanim_shir',
-  'daily_afternoon_tamid_menorah',
+  'evening_lamps',
 ])
-const melody = [0, 7, 10, 7, 3, 1, 0, -5, 0, 3, 7, 3]
-const fifth = 3 / 2
-const root = 146.83
 
-function gain(ctx: AudioContext, output: AudioNode, value = 0): GainNode {
-  const node = ctx.createGain()
-  node.gain.value = value
-  node.connect(output)
-  return node
-}
+/** Yom Kippur Bigdei Lavan stages — stark silence, zero golden bells. */
+const BIGDEI_LAVAN_STAGES = new Set([
+  'white_linen',
+  'first_viduy',
+  'confession_goat',
+  'goat_lottery',
+  'inner_ketores',
+  'short_prayer',
+  'hazaos_par',
+  'hazaos_sair',
+  'hazaos',
+  'azazel',
+  'retrieve_vessels',
+])
 
-function filter(ctx: AudioContext, output: AudioNode, type: BiquadFilterType, hz: number) {
-  const node = ctx.createBiquadFilter()
-  node.type = type
-  node.frequency.value = hz
-  node.Q.value = 0.72
-  node.connect(output)
-  return node
-}
+/** Extended Ezekiel 47 spring path starting from the Devir threshold (x = -124) through WATER_PATH. */
+const EZEKIEL_SPRING_PATH: readonly Vec3[] = [
+  [-124, 8.95, 0.5],
+  [-112, 8.95, 1.5],
+  ...WATER_PATH,
+]
 
-function tone(ctx: AudioContext, output: AudioNode, frequency: number, type: OscillatorType, start: number, end?: number) {
-  const oscillator = ctx.createOscillator()
-  oscillator.type = type
-  oscillator.frequency.value = frequency
-  oscillator.connect(output)
-  oscillator.start(start)
-  if (end !== undefined) oscillator.stop(end)
-}
-
-// A mixture of low-pass poles approximates the 3 dB/octave falloff of pink noise.
-function pinkNoise(ctx: AudioContext) {
-  const buffer = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate)
-  const data = buffer.getChannelData(0)
-  let slow = 0, mid = 0, fast = 0
-  for (let i = 0; i < data.length; i++) {
-    const white = Math.random() * 2 - 1
-    slow = 0.997 * slow + 0.025 * white
-    mid = 0.965 * mid + 0.085 * white
-    fast = 0.57 * fast + 0.31 * white
-    data[i] = (slow + mid + fast + 0.11 * white) * 0.44
-  }
-  return buffer
-}
-
-function reverberate(ctx: AudioContext, input: AudioNode, output: AudioNode) {
-  const response = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 1.8), ctx.sampleRate)
-  for (let channel = 0; channel < response.numberOfChannels; channel++) {
-    const data = response.getChannelData(channel)
-    for (let i = Math.floor(ctx.sampleRate * 0.025); i < data.length; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-5 * i / data.length)
-    }
-  }
-  const room = ctx.createConvolver()
-  room.buffer = response
-  input.connect(room)
-  room.connect(filter(ctx, gain(ctx, output, 0.4), 'lowpass', 1500))
-}
-
-function createMix(ctx: AudioContext) {
-  const master = gain(ctx, ctx.destination)
-  const fire = gain(ctx, master)
-  const wind = gain(ctx, master)
-  const water = gain(ctx, master)
-  const strings = gain(ctx, master)
-  const hush = gain(ctx, master)
-  const noise = pinkNoise(ctx)
-  const now = ctx.currentTime
-  function bed(destination: AudioNode, offset: number) {
-    const source = ctx.createBufferSource()
-    source.buffer = noise
-    source.loop = true
-    source.connect(destination)
-    source.start(now, offset)
-  }
-  bed(filter(ctx, fire, 'lowpass', 440), 0)
-  bed(filter(ctx, wind, 'lowpass', 210), 2)
-  const flow = filter(ctx, water, 'bandpass', 1700)
-  bed(flow, 4)
-  const shimmer = ctx.createGain()
-  shimmer.gain.value = 370
-  shimmer.connect(flow.frequency)
-  tone(ctx, shimmer, 0.32, 'sine', now)
-
-  tone(ctx, hush, root, 'sine', now)
-  tone(ctx, gain(ctx, hush, 0.42), root * fifth, 'sine', now)
-  tone(ctx, gain(ctx, hush, 0.16), root * 2.002, 'sine', now)
-  reverberate(ctx, hush, master)
-  // The court answers the instruments of the festivals.
-  const hall = ctx.createGain()
-  reverberate(ctx, hall, master)
-  master.gain.setTargetAtTime(0.23, now, 0.35)
-  return { master, fire, wind, water, strings, hush, hall, noise }
-}
-
-type Mix = ReturnType<typeof createMix>
-
-// Distance to the entire channel, including the long stretches between waypoints.
-function channelDistance(x: number, y: number, z: number) {
-  let nearest = Infinity
-  for (let i = 1; i < WATER_PATH.length; i++) {
-    const [ax, ay, az] = WATER_PATH[i - 1]
-    const [bx, by, bz] = WATER_PATH[i]
-    const dx = bx - ax, dy = by - ay, dz = bz - az
-    const projection = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz)
-    const t = Math.max(0, Math.min(1, projection))
-    nearest = Math.min(nearest, Math.hypot(x - ax - dx * t, y - ay - dy * t, z - az - dz * t))
-  }
-  return nearest
-}
-
-const waterPoints: Record<TempleEraId, Vec3> = {
+const WATER_POINTS: Record<TempleEraId, Vec3> = {
   mishkan: ERA_LAYOUT.mishkan.kiyor,
   shiloh: ERA_LAYOUT.shiloh.kiyor,
   bayis_rishon: ERA_LAYOUT.bayis_rishon.sea,
@@ -132,35 +88,341 @@ const waterPoints: Record<TempleEraId, Vec3> = {
   bayis_shlishi: KIYOR.position,
 }
 
-const wing = DUCHAN.wings[1]
-const duchanX = (wing.x[0] + wing.x[1]) / 2
-const duchanZ = (wing.z[0] + wing.z[1]) / 2
-const tentPlan = (era: TempleEraId) => era === 'mishkan' || era === 'shiloh'
-const secondHouse = (era: TempleEraId) => era === 'bayis_sheni_ezra' || era === 'bayis_sheni'
-const falloff = (distance: number, radius: number) => 1 / (1 + (distance / radius) ** 2)
+const wing = DUCHAN.wings[1]!
+const DUCHAN_X = (wing.x[0] + wing.x[1]) / 2
+const DUCHAN_Z = (wing.z[0] + wing.z[1]) / 2
 
-// The host may supply a cutaway-aware override. Otherwise, keep a camera
-// flying above the roof outdoors even when it crosses the rooms on the map.
-function inSanctuary(era: TempleEraId, x: number, y: number, z: number) {
-  if (tentPlan(era)) {
+const isTentEra = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh'
+const isSecondTemple = (era: TempleEraId): boolean => era === 'bayis_sheni_ezra' || era === 'bayis_sheni'
+
+function closestPointOnSpring(x: number, y: number, z: number): { point: Vec3; distance: number; progress: number } {
+  let nearest = Infinity
+  let bestX = EZEKIEL_SPRING_PATH[0]![0]
+  let bestY = EZEKIEL_SPRING_PATH[0]![1]
+  let bestZ = EZEKIEL_SPRING_PATH[0]![2]
+  for (let i = 1; i < EZEKIEL_SPRING_PATH.length; i++) {
+    const [ax, ay, az] = EZEKIEL_SPRING_PATH[i - 1]!
+    const [bx, by, bz] = EZEKIEL_SPRING_PATH[i]!
+    const dx = bx - ax
+    const dy = by - ay
+    const dz = bz - az
+    const lenSq = dx * dx + dy * dy + dz * dz
+    const t = lenSq > 1e-6 ? clamp01(((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / lenSq) : 0
+    const px = ax + dx * t
+    const py = ay + dy * t
+    const pz = az + dz * t
+    const dist = Math.hypot(x - px, y - py, z - pz)
+    if (dist < nearest) {
+      nearest = dist
+      bestX = px
+      bestY = py
+      bestZ = pz
+    }
+  }
+  // Progress 0 at Devir threshold (x = -124) -> 1 past East Gate into the healing river (x >= 240).
+  const progress = clamp01((bestX - -124) / (240 - -124))
+  return { point: [bestX, bestY, bestZ], distance: nearest, progress }
+}
+
+function inSanctuaryBounds(era: TempleEraId, x: number, y: number, z: number): boolean {
+  if (isTentEra(era)) {
     const { tent } = ERA_LAYOUT.mishkan
     return x >= tent.x0 && x <= tent.x1 && Math.abs(z) <= tent.halfWidth && y >= 0 && y <= tent.height
   }
-  const hall = HEICHAL.interior, inner = KODESH_HAKODASHIM.interior
-  const east = era === 'bayis_rishon' ? -74 : secondHouse(era) ? -73 : hall.x[1]
-  const floor = era === 'bayis_rishon' ? 0 : secondHouse(era) ? ERA_LAYOUT.bayis_sheni.levels.ulam : hall.y[0]
-  const height = era === 'bayis_sheni_ezra' ? 30 : x <= inner.x[1] ? 20 : era === 'bayis_rishon' ? ERA_LAYOUT.bayis_rishon.house.height : 40
+  const hall = HEICHAL.interior
+  const inner = KODESH_HAKODASHIM.interior
+  const east = era === 'bayis_rishon' ? -74 : isSecondTemple(era) ? -73 : hall.x[1]
+  const floor = era === 'bayis_rishon' ? 0 : isSecondTemple(era) ? ERA_LAYOUT.bayis_sheni.levels.ulam : hall.y[0]
+  const height = era === 'bayis_sheni_ezra'
+    ? 30
+    : x <= inner.x[1]
+      ? 20
+      : era === 'bayis_rishon'
+        ? ERA_LAYOUT.bayis_rishon.house.height
+        : 40
   return x >= inner.x[0] && x <= east && Math.abs(z) <= hall.z[1] && y >= floor && y <= floor + height
 }
 
+function inDevirBounds(era: TempleEraId, x: number, y: number, z: number): boolean {
+  if (isTentEra(era)) {
+    const { tent, parochesX } = ERA_LAYOUT.mishkan
+    return x >= tent.x0 && x <= parochesX && Math.abs(z) <= tent.halfWidth && y >= 0 && y <= tent.height
+  }
+  const inner = KODESH_HAKODASHIM.interior
+  const floor = era === 'bayis_rishon' ? 0 : isSecondTemple(era) ? ERA_LAYOUT.bayis_sheni.levels.ulam : inner.y[0]
+  return x >= inner.x[0] && x <= inner.x[1] && Math.abs(z) <= inner.z[1] && y >= floor && y <= floor + 20
+}
+
 // ---------------------------------------------------------------------------
-// The sounds of the festivals
+// Audio Graph Helpers
 // ---------------------------------------------------------------------------
 
-/** A semitone above the root of the house melody, in the octave of a low voice. */
-const pitch = (semitones: number) => root * 2 ** (semitones / 12)
+function makeGain(ctx: AudioContext, output: AudioNode, value = 0): GainNode {
+  const node = ctx.createGain()
+  node.gain.value = value
+  node.connect(output)
+  return node
+}
 
-interface Note {
+function makeFilter(
+  ctx: AudioContext,
+  output: AudioNode,
+  type: BiquadFilterType,
+  hz: number,
+  q = 0.72,
+): BiquadFilterNode {
+  const node = ctx.createBiquadFilter()
+  node.type = type
+  node.frequency.value = hz
+  node.Q.value = q
+  node.connect(output)
+  return node
+}
+
+function safeDisconnect(nodes: readonly AudioNode[]): void {
+  for (const n of nodes) {
+    try { n.disconnect() } catch { /* already disconnected */ }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Continuous Ambient + 3D Spatial Graph (Shared AudioEngine, Zero Duplicate Contexts)
+// ---------------------------------------------------------------------------
+
+interface AmbientGraph {
+  readonly sources: AudioScheduledSourceNode[]
+  readonly nodes: AudioNode[]
+  readonly windGain: GainNode
+  readonly windLowFilter: BiquadFilterNode
+  readonly windGustGain: GainNode
+  readonly windGustFilter: BiquadFilterNode
+  readonly windGustLfoDepth: GainNode
+  readonly clothGain: GainNode
+  readonly fireGain: GainNode
+  readonly firePanner: PannerNode
+  readonly fireRevSend: GainNode
+  readonly waterGain: GainNode
+  readonly waterFilter: BiquadFilterNode
+  readonly waterShimmerDepth: GainNode
+  readonly waterRiverGain: GainNode
+  readonly waterRiverFilter: BiquadFilterNode
+  readonly waterPanner: PannerNode
+  readonly waterRevSend: GainNode
+  readonly musicGain: GainNode
+  readonly musicPanner: PannerNode
+  readonly musicRevSend: GainNode
+  readonly crowdGain: GainNode
+  readonly kotelGain: GainNode
+  readonly crowdPanner: PannerNode
+  readonly crowdRevSend: GainNode
+  readonly heichalGain: GainNode
+  readonly heichalWarmFilter: BiquadFilterNode
+  readonly heichalRevSend: GainNode
+  readonly menorahGain: GainNode
+  readonly ketoresShimmerGain: GainNode
+  readonly devirGain: GainNode
+  readonly tunnelGain: GainNode
+  readonly tunnelRevSend: GainNode
+  readonly tunnelMurmurGain: GainNode
+}
+
+function createAmbientGraph(engine: AudioEngine): AmbientGraph {
+  const ctx = engine.ctx
+  const now = ctx.currentTime
+  const sources: AudioScheduledSourceNode[] = []
+  const nodes: AudioNode[] = []
+
+  const track = <T extends AudioNode>(n: T): T => {
+    nodes.push(n)
+    return n
+  }
+
+  const loopNoise = (buf: AudioBuffer, dest: AudioNode, offset: number): AudioBufferSourceNode => {
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    src.loop = true
+    src.connect(dest)
+    src.start(now, offset % Math.max(0.5, buf.duration - 0.1))
+    sources.push(src)
+    nodes.push(src)
+    return src
+  }
+
+  const loopOsc = (hz: number, type: OscillatorType, dest: AudioNode | AudioParam): OscillatorNode => {
+    const osc = ctx.createOscillator()
+    osc.type = type
+    osc.frequency.value = hz
+    if (dest instanceof AudioParam) osc.connect(dest)
+    else osc.connect(dest)
+    osc.start(now)
+    sources.push(osc)
+    nodes.push(osc)
+    return osc
+  }
+
+  // 1. Wind + Desert/Highland Gusts -> ambient bus
+  const windGain = track(makeGain(ctx, engine.buses.ambient, 0))
+  const windLowFilter = track(makeFilter(ctx, windGain, 'lowpass', 210, 0.7))
+  loopNoise(engine.pinkNoise, windLowFilter, 0.4)
+
+  const windGustGain = track(makeGain(ctx, windGain, 0.35))
+  const windGustFilter = track(makeFilter(ctx, windGustGain, 'bandpass', 380, 1.35))
+  loopNoise(engine.pinkNoise, windGustFilter, 2.7)
+  const windGustLfoDepth = track(ctx.createGain())
+  windGustLfoDepth.gain.value = 110
+  windGustLfoDepth.connect(windGustFilter.frequency)
+  loopOsc(0.085, 'sine', windGustLfoDepth)
+
+  // 2. Tent-cloth woven fabric flutter (Mishkan & Shiloh) -> ambient bus
+  const clothGain = track(makeGain(ctx, engine.buses.ambient, 0))
+  const clothMod = track(makeGain(ctx, clothGain, 0.75))
+  const clothFilter = track(makeFilter(ctx, clothMod, 'bandpass', 270, 1.5))
+  loopNoise(engine.pinkNoise, clothFilter, 4.1)
+  const clothLfoDepth = track(ctx.createGain())
+  clothLfoDepth.gain.value = 0.28
+  clothLfoDepth.connect(clothMod.gain)
+  loopOsc(1.65, 'sine', clothLfoDepth)
+
+  // 3. Mizbeach HaOlah 3D spatial fire emitter -> ambient bus + courtyard reverb
+  const firePanner = track(engine.createPanner({ refDistance: 9, maxDistance: 130, rolloffFactor: 0.75 }))
+  firePanner.connect(engine.buses.ambient)
+  const fireRevSend = track(makeGain(ctx, engine.reverbs.courtyard, 0.22))
+  firePanner.connect(fireRevSend)
+  const fireGain = track(makeGain(ctx, firePanner, 0))
+  const fireFilter = track(makeFilter(ctx, fireGain, 'lowpass', 430, 0.72))
+  loopNoise(engine.pinkNoise, fireFilter, 0.0)
+
+  // 4. Water (Kiyor / Molten Sea / Ezekiel 47 Living Spring / Southern Mikva'os) 3D spatial emitter
+  const waterPanner = track(engine.createPanner({ refDistance: 7.5, maxDistance: 120, rolloffFactor: 0.8 }))
+  waterPanner.connect(engine.buses.ambient)
+  const waterRevSend = track(makeGain(ctx, engine.reverbs.courtyard, 0.26))
+  waterPanner.connect(waterRevSend)
+
+  const waterGain = track(makeGain(ctx, waterPanner, 0))
+  const waterFilter = track(makeFilter(ctx, waterGain, 'bandpass', 1700, 0.9))
+  loopNoise(engine.pinkNoise, waterFilter, 3.8)
+  const waterShimmerDepth = track(ctx.createGain())
+  waterShimmerDepth.gain.value = 340
+  waterShimmerDepth.connect(waterFilter.frequency)
+  loopOsc(0.32, 'sine', waterShimmerDepth)
+
+  const waterRiverGain = track(makeGain(ctx, waterPanner, 0))
+  const waterRiverFilter = track(makeFilter(ctx, waterRiverGain, 'lowpass', 360, 0.75))
+  loopNoise(engine.pinkNoise, waterRiverFilter, 1.9)
+
+  // 5. Levi'im Duchan / Nikanor 15-steps 3D spatial music emitter -> music bus + courtyard reverb
+  const musicPanner = track(engine.createPanner({ refDistance: 11, maxDistance: 145, rolloffFactor: 0.65 }))
+  musicPanner.connect(engine.buses.music)
+  const musicRevSend = track(makeGain(ctx, engine.reverbs.courtyard, 0.36))
+  musicPanner.connect(musicRevSend)
+  const musicGain = track(makeGain(ctx, musicPanner, 0))
+
+  // 6. Har HaBayis Courtyard Crowd & Kotel Prayer Murmur 3D spatial emitter -> ambient bus + courtyard reverb
+  const crowdPanner = track(engine.createPanner({ refDistance: 14, maxDistance: 170, rolloffFactor: 0.65 }))
+  crowdPanner.connect(engine.buses.ambient)
+  const crowdRevSend = track(makeGain(ctx, engine.reverbs.courtyard, 0.24))
+  crowdPanner.connect(crowdRevSend)
+
+  const crowdGain = track(makeGain(ctx, crowdPanner, 0))
+  const crowdLow = track(makeFilter(ctx, crowdGain, 'bandpass', 340, 1.9))
+  const crowdMid = track(makeFilter(ctx, crowdGain, 'bandpass', 760, 2.2))
+  loopNoise(engine.pinkNoise, crowdLow, 1.1)
+  loopNoise(engine.pinkNoise, crowdMid, 4.7)
+  const crowdSwell = track(ctx.createGain())
+  crowdSwell.gain.value = 95
+  crowdSwell.connect(crowdMid.frequency)
+  loopOsc(0.27, 'sine', crowdSwell)
+
+  const kotelGain = track(makeGain(ctx, crowdPanner, 0))
+  const kotelVoiceA = track(makeFilter(ctx, kotelGain, 'bandpass', 245, 2.8))
+  const kotelVoiceB = track(makeFilter(ctx, kotelGain, 'bandpass', 560, 3.1))
+  loopNoise(engine.pinkNoise, kotelVoiceA, 2.2)
+  loopNoise(engine.pinkNoise, kotelVoiceB, 5.0)
+  const kotelSway = track(ctx.createGain())
+  kotelSway.gain.value = 55
+  kotelSway.connect(kotelVoiceB.frequency)
+  loopOsc(0.42, 'sine', kotelSway)
+
+  // 7. Heichal Interior Sanctuary (warm tall-hall reverb + Menorah oil warmth + Ketores shimmer)
+  const heichalGain = track(makeGain(ctx, engine.buses.ambient, 0))
+  const heichalRevSend = track(makeGain(ctx, engine.reverbs.heichal, 0.72))
+  heichalGain.connect(heichalRevSend)
+  const heichalWarmFilter = track(makeFilter(ctx, heichalGain, 'lowpass', 1100, 0.7))
+  loopOsc(ROOT_HZ, 'sine', heichalWarmFilter)
+  loopOsc(ROOT_HZ * FIFTH, 'sine', track(makeGain(ctx, heichalWarmFilter, 0.38)))
+  loopOsc(ROOT_HZ * 2.002, 'sine', track(makeGain(ctx, heichalWarmFilter, 0.14)))
+
+  const menorahGain = track(makeGain(ctx, heichalGain, 0))
+  const menorahFilter = track(makeFilter(ctx, menorahGain, 'lowpass', 310, 0.85))
+  loopNoise(engine.pinkNoise, menorahFilter, 3.1)
+
+  const ketoresShimmerGain = track(makeGain(ctx, heichalGain, 0))
+  const ketoresFilter = track(makeFilter(ctx, ketoresShimmerGain, 'bandpass', 2650, 3.4))
+  loopNoise(engine.whiteNoise, ketoresFilter, 0.3)
+
+  // 8. Devir (Kodesh HaKodashim) — near-silent pure sub-harmonic sacred stillness
+  const devirGain = track(makeGain(ctx, engine.buses.ambient, 0))
+  const devirRevSend = track(makeGain(ctx, engine.reverbs.heichal, 0.32))
+  devirGain.connect(devirRevSend)
+  loopOsc(ROOT_HZ * 0.5, 'sine', devirGain)
+  loopOsc(ROOT_HZ, 'sine', track(makeGain(ctx, devirGain, 0.22)))
+
+  // 9. Huldah Subterranean Tunnel — damp vault air + faint echoing pilgrim murmur through tunnel reverb
+  const tunnelGain = track(makeGain(ctx, engine.buses.ambient, 0))
+  const tunnelRevSend = track(makeGain(ctx, engine.reverbs.tunnel, 0.85))
+  tunnelGain.connect(tunnelRevSend)
+  const tunnelVaultLow = track(makeFilter(ctx, tunnelGain, 'bandpass', 135, 1.9))
+  const tunnelVaultDamp = track(makeFilter(ctx, tunnelGain, 'bandpass', 490, 2.4))
+  loopNoise(engine.pinkNoise, tunnelVaultLow, 0.9)
+  loopNoise(engine.pinkNoise, tunnelVaultDamp, 3.4)
+
+  const tunnelMurmurGain = track(makeGain(ctx, engine.reverbs.tunnel, 0))
+  const tunnelMurmurFilter = track(makeFilter(ctx, tunnelMurmurGain, 'bandpass', 420, 2.6))
+  loopNoise(engine.pinkNoise, tunnelMurmurFilter, 5.2)
+
+  return {
+    sources,
+    nodes,
+    windGain,
+    windLowFilter,
+    windGustGain,
+    windGustFilter,
+    windGustLfoDepth,
+    clothGain,
+    fireGain,
+    firePanner,
+    fireRevSend,
+    waterGain,
+    waterFilter,
+    waterShimmerDepth,
+    waterRiverGain,
+    waterRiverFilter,
+    waterPanner,
+    waterRevSend,
+    musicGain,
+    musicPanner,
+    musicRevSend,
+    crowdGain,
+    kotelGain,
+    crowdPanner,
+    crowdRevSend,
+    heichalGain,
+    heichalWarmFilter,
+    heichalRevSend,
+    menorahGain,
+    ketoresShimmerGain,
+    devirGain,
+    tunnelGain,
+    tunnelRevSend,
+    tunnelMurmurGain,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Festival Synthesis (All 11 FestivalAudioCue types, enriched by festivalId & stageId)
+// ---------------------------------------------------------------------------
+
+interface NoteSpec {
   hz: number
   at: number
   length: number
@@ -169,95 +431,163 @@ interface Note {
   release?: number
 }
 
-/** Overtones of each instrument, from the fundamental up. */
+interface Motion {
+  rate: number
+  depth: number
+}
+
 const TIMBRES = {
-  // A ram's horn is strong in its lower overtones and rough at the top.
   horn: [1, 0.82, 0.66, 0.5, 0.3, 0.2, 0.12, 0.08, 0.05],
-  // A thin silver tube rings higher.
   trumpet: [0.7, 1, 0.9, 0.72, 0.6, 0.44, 0.34, 0.24, 0.17, 0.11],
   flute: [1, 0.2, 0.11, 0.03],
   string: [1, 0.46, 0.3, 0.14, 0.09, 0.05],
   throat: [1, 0.74, 0.6, 0.46, 0.36, 0.29, 0.23, 0.18, 0.14, 0.11, 0.08, 0.06],
+  bell: [1, 0.35, 0.62, 0.18, 0.42, 0.14],
 } as const
 type Timbre = keyof typeof TIMBRES
 
-/** The joy of the Levi'im: steps of a harp, a flute over it. Semitones above the root, or null for a rest. */
 const HARP = [0, 7, 12, 16, 19, 16, 12, 7, 5, 12, 17, 21, 24, 21, 17, 12, 7, 14, 19, 23, 26, 23, 19, 14, 0, 7, 12, 16, 19, 24, 19, 16]
 const DANCE = [24, null, 28, 31, null, 28, 26, null, 24, 26, 28, null, 29, 28, 26, null]
-/** A shepherd's tune, as [semitones above the root, seconds]. */
 const PASTORAL = [[19, 1.1], [21, 0.45], [24, 1.5], [21, 0.5], [19, 0.9], [16, 1.6], [null, 0.8], [17, 0.5], [19, 0.5], [21, 1.2], [19, 0.6], [16, 0.6], [14, 0.8], [12, 2.1], [null, 1.6]] as const
 const HALLEL = [0, 2, 4, 5, 7, 5, 4, 2, 0, -3, 0, 2, 4, 2, 0, 0]
-/** The voice of one who reads: it rises a little, and falls at the end of the verse. */
 const VERSE = [0, 0, 2, 2, 3, 2, 2, 0, null, null, 2, 3, 5, 3, 2, 2, 0, -2, 0, null, null, null]
 const VOWELS = [[640, 1150], [430, 1850], [390, 820], [520, 1500]] as const
 
-/**
- * The sound of one stage. Notes are placed on the audio clock by `update`, a moment ahead, so nothing
- * runs when the scene is paused. Each note takes itself apart when it ends, and `stop` fades out the rest.
- */
+function festivalBusForCue(cue: FestivalAudioCue): AudioBusName {
+  return cue === 'water' || cue === 'night_fire' || cue === 'pyre' || cue === 'wind' || cue === 'crowd'
+    ? 'sfx'
+    : 'music'
+}
+
 class FestivalScene {
+  private readonly ctx: AudioContext
   private readonly out: GainNode
-  private readonly running: AudioScheduledSourceNode[] = []
+  private readonly revSend?: GainNode
+  private readonly bedSources: AudioScheduledSourceNode[] = []
+  private readonly bedNodes: AudioNode[] = []
   private readonly waves = new Map<Timbre, PeriodicWave>()
+  private cleanupTimer: number | null = null
+  private stopped = false
   private next: number
   private nextPop: number
   private step = 0
 
-  constructor(private readonly ctx: AudioContext, private readonly mix: Mix, private readonly cue: FestivalAudioCue) {
-    const now = ctx.currentTime
-    this.out = gain(ctx, mix.master)
-    this.out.gain.setTargetAtTime(1, now, 0.5)
-    this.next = now + 0.35
+  constructor(
+    private readonly engine: AudioEngine,
+    private readonly cue: FestivalAudioCue,
+    private readonly festivalId: string | null,
+    private readonly stageId: string | null,
+  ) {
+    this.ctx = engine.ctx
+    const now = this.ctx.currentTime
+    const bus = festivalBusForCue(cue)
+    this.out = makeGain(this.ctx, engine.buses[bus], 0)
+    this.out.gain.setTargetAtTime(0.68, now, 0.42)
+    this.next = now + 0.32
     this.nextPop = now
-    if (!['water', 'night_fire', 'pyre', 'wind', 'crowd'].includes(cue)) this.out.connect(mix.hall)
+
+    const reverbTarget: ReverbPreset | null =
+      bus === 'music'
+        ? 'courtyard'
+        : stageId === 'chanukah_menorah_miracle' || stageId === 'chanukah_cruse_of_oil'
+          ? 'heichal'
+          : stageId === 'kh_mekudash' || stageId === 'sukkos_nisuch_hamayim' || stageId === 'sukkos_hoshanos'
+            ? 'courtyard'
+            : null
+
+    if (reverbTarget) {
+      this.revSend = makeGain(this.ctx, engine.reverbs[reverbTarget], bus === 'music' ? 0.48 : 0.32)
+      this.out.connect(this.revSend)
+    }
+
     this.startBeds()
   }
 
-  stop(): void {
-    const { ctx, out } = this
-    const now = ctx.currentTime
-    out.gain.cancelScheduledValues(now)
-    out.gain.setTargetAtTime(0, now, 0.28)
-    // This silent source is a clock: when it ends, the fade is over.
-    const clock = ctx.createConstantSource()
-    clock.offset.value = 0
-    clock.connect(out)
-    clock.onended = () => out.disconnect()
-    clock.start(now)
-    for (const source of [...this.running, clock]) source.stop(now + 1.6)
+  stop(immediate = false): void {
+    if (this.stopped) return
+    this.stopped = true
+    if (this.cleanupTimer !== null) {
+      window.clearTimeout(this.cleanupTimer)
+      this.cleanupTimer = null
+    }
+    const now = this.ctx.currentTime
+    this.out.gain.cancelScheduledValues(now)
+    if (immediate) {
+      this.out.gain.setValueAtTime(0, now)
+      for (const s of this.bedSources) {
+        try { s.stop(now) } catch { /* already stopped */ }
+      }
+      this.disconnectBeds()
+      return
+    }
+    this.out.gain.setTargetAtTime(0, now, 0.22)
+    for (const s of this.bedSources) {
+      try { s.stop(now + 0.95) } catch { /* already stopped */ }
+    }
+    this.cleanupTimer = window.setTimeout(() => {
+      this.cleanupTimer = null
+      this.disconnectBeds()
+    }, 1050)
+  }
+
+  private disconnectBeds(): void {
+    for (const s of this.bedSources) {
+      try { s.stop() } catch { /* already stopped */ }
+    }
+    safeDisconnect(this.bedNodes)
+    if (this.revSend) safeDisconnect([this.revSend])
+    safeDisconnect([this.out])
+    this.bedSources.length = 0
+    this.bedNodes.length = 0
   }
 
   update(now: number): void {
-    // After a pause the music goes on from here. It does not catch up.
+    if (this.stopped) return
     if (this.next < now - 0.5) this.next = now + 0.1
     while (this.next < now + 0.2) this.next += this.play(this.next, this.step++)
+
     if ((this.cue === 'night_fire' || this.cue === 'pyre') && now >= this.nextPop) {
       const pyre = this.cue === 'pyre'
-      this.nextPop = now + (pyre ? 0.05 : 0.12) + Math.random() * (pyre ? 0.3 : 0.6)
-      this.burst(now, 0.04 + Math.random() * 0.1, (pyre ? 0.3 : 0.2) * (0.4 + Math.random()), 'bandpass', 900 + Math.random() * 2400)
+      this.nextPop = now + (pyre ? 0.08 : 0.18) + Math.random() * (pyre ? 0.32 : 0.65)
+      this.burst(
+        now,
+        0.045 + Math.random() * 0.09,
+        (pyre ? 0.26 : 0.16) * (0.4 + Math.random() * 0.8),
+        'bandpass',
+        950 + Math.random() * 2300,
+      )
     }
   }
 
-  /** The part of the sound that does not stop. */
   private startBeds(): void {
     switch (this.cue) {
       case 'water':
-        this.bed('bandpass', 1500, 0.42, { rate: 0.4, depth: 420 })
-        this.bed('lowpass', 420, 0.2)
+        if (this.stageId === 'sukkos_nisuch_hamayim') {
+          // Dual silver-bowl libation streams: brighter water + slightly warmer wine pour.
+          this.bed('bandpass', 1750, 0.36, { rate: 0.45, depth: 360 })
+          this.bed('bandpass', 920, 0.28, { rate: 0.33, depth: 210 })
+        } else {
+          this.bed('bandpass', 1500, 0.38, { rate: 0.4, depth: 400 })
+          this.bed('lowpass', 420, 0.18)
+        }
         break
       case 'night_fire':
-        this.bed('lowpass', 420, 0.34, undefined, { rate: 2.3, depth: 0.1 })
+        this.bed('lowpass', 410, this.stageId === 'chanukah_menorah_miracle' ? 0.22 : 0.32, undefined, { rate: 2.3, depth: 0.09 })
         break
       case 'pyre':
-        this.bed('lowpass', 240, 0.7, undefined, { rate: 1.7, depth: 0.16 })
-        this.bed('bandpass', 900, 0.16, { rate: 0.7, depth: 260 })
+        this.bed('lowpass', 240, 0.62, undefined, { rate: 1.7, depth: 0.14 })
+        this.bed('bandpass', 900, 0.15, { rate: 0.7, depth: 240 })
         break
       case 'wind':
-        this.bed('bandpass', 420, 0.5, { rate: 0.11, depth: 210 }, { rate: 0.17, depth: 0.2 })
-        this.bed('lowpass', 170, 0.3)
+        if (this.stageId === 'chanukah_cruse_of_oil') {
+          this.bed('lowpass', 220, 0.12)
+        } else {
+          this.bed('bandpass', 420, 0.42, { rate: 0.11, depth: 190 }, { rate: 0.17, depth: 0.16 })
+          this.bed('lowpass', 170, 0.26)
+        }
         break
       case 'crowd':
-        this.murmur(0.26)
+        this.murmur(this.stageId === 'kh_mekudash' ? 0.18 : 0.24)
         break
       case 'instruments':
         this.murmur(0.08)
@@ -268,11 +598,108 @@ class FestivalScene {
     }
   }
 
-  /** Place the next notes, and return the seconds until the ones after them. */
   private play(at: number, step: number): number {
+    // Festival- & stage-specific enrichments before generic cue synthesis
+    if (this.festivalId === 'rosh_hashanah' || this.stageId === 'rh_shofar_trumpets') {
+      if (this.cue === 'shofar') {
+        // RH 3:3: Shofar + 2 Chatzotzros together; silver trumpets cut short while Shofar sustains!
+        const phase = step % 3
+        if (phase === 0) {
+          this.horn(at, 3.2, 0.2)
+          this.trumpets(at + 0.04, 1.15, 0.09)
+          return 3.9
+        }
+        if (phase === 1) {
+          for (let i = 0; i < 3; i++) this.horn(at + i * 0.88, 0.76, 0.17)
+          this.trumpets(at + 0.05, 0.95, 0.08)
+          return 3.5
+        }
+        this.horn(at, 6.2, 0.24, 2.2)
+        this.trumpets(at + 0.06, 1.35, 0.095)
+        return 12.2
+      }
+    }
+
+    if (this.stageId === 'sukkos_hoshanos') {
+      // Rhythmic Lulav & Aravah palm-willow rustle during the altar circuits.
+      const cycle = step % 4
+      this.burst(at, 0.18, cycle === 0 ? 0.16 : 0.11, 'bandpass', 2600 + cycle * 350, true)
+      if (cycle === 2) {
+        this.burst(at + 0.16, 0.14, 0.1, 'bandpass', 3400, true)
+      }
+      return 0.72
+    }
+
+    if (this.stageId === 'sukkos_nisuch_hamayim') {
+      // Alternating crystalline water & wine bowl droplets into the twin silver Sefalim.
+      const isWater = step % 2 === 0
+      this.note(
+        'flute',
+        { hz: isWater ? 880 + Math.random() * 640 : 520 + Math.random() * 340, at, length: 0.14, level: 0.032, attack: 0.005 },
+        this.out,
+        isWater ? 1.42 : 1.24,
+      )
+      return 0.18 + Math.random() * 0.36
+    }
+
+    if (this.stageId === 'chanukah_altar_stones') {
+      // Heavy stone-clearing rumble & ashlar knocks as the defiled altar stones are carried away.
+      this.burst(at, 0.42, 0.24, 'lowpass', 190)
+      this.burst(at + 0.09, 0.12, 0.18, 'bandpass', 540)
+      return 2.4 + Math.random() * 1.4
+    }
+
+    if (this.stageId === 'chanukah_cruse_of_oil') {
+      // Delicate olive-oil pour: warm soft viscous glug drops into the golden cups.
+      const hz = 420 + (step % 5) * 85 + Math.random() * 50
+      this.note('flute', { hz, at, length: 0.16, level: 0.042, attack: 0.015, release: 0.08 }, this.out, 1.32)
+      return step % 4 === 3 ? 1.15 : 0.28 + Math.random() * 0.12
+    }
+
+    if (this.stageId === 'chanukah_menorah_miracle') {
+      // Luminous 7-lamp ascending golden chime progression.
+      const lampNotes = [12, 14, 16, 19, 21, 24, 28] as const
+      const idx = step % 8
+      if (idx < 7) {
+        const hz = pitch(lampNotes[idx]!)
+        this.note('bell', { hz, at, length: 1.9, level: 0.085, attack: 0.015, release: 1.25 }, this.out)
+        this.burst(at, 0.12, 0.04, 'bandpass', 2400, true)
+        return 1.35
+      }
+      return 3.4
+    }
+
+    if (this.stageId === 'eitzim_lishkah') {
+      // Warm dry timber rustle & cedar wood inspection knocks in the Lishkas HaEtz.
+      this.burst(at, 0.16, 0.13, 'bandpass', 760 + Math.random() * 480)
+      if (step % 2 === 0) {
+        this.note('string', { hz: 195 + Math.random() * 55, at: at + 0.12, length: 0.09, level: 0.06, attack: 0.004, release: 0.06 }, this.out, 0.85)
+      }
+      return 1.05 + Math.random() * 0.9
+    }
+
+    if (this.stageId === 'kh_mekudash') {
+      // Unison "Me-ku-dash! Me-ku-dash!" cadence from Beis Din answered by the assembly.
+      const phase = step % 6
+      if (phase === 0 || phase === 3) {
+        // 3 syllables: Me - ku - dash!
+        const syllables: readonly (readonly [number, number, number])[] = [
+          [0, 0.24, 0],
+          [0.28, 0.26, 2],
+          [0.58, 0.72, 5],
+        ]
+        const boost = phase === 3 ? 1.25 : 0.95
+        for (const [dt, dur, semi] of syllables) {
+          this.sing(at + dt, pitch(semi), dur, 0.11 * boost, 0, 0.04)
+          this.sing(at + dt, pitch(semi + 7), dur, 0.075 * boost, 1, 0.04)
+        }
+        return phase === 0 ? 1.9 : 4.2
+      }
+      return 0.65
+    }
+
     switch (this.cue) {
       case 'shofar': {
-        // Tekiah, three broken sounds of Shevarim, and a long Tekiah that grows.
         if (step % 3 === 0) {
           this.horn(at, 2.5, 0.2)
           return 3.1
@@ -281,27 +708,29 @@ class FestivalScene {
           for (let i = 0; i < 3; i++) this.horn(at + i * 0.86, 0.74, 0.17)
           return 3.2
         }
-        this.horn(at, 6.8, 0.26, 2.6)
-        return 13
+        this.horn(at, 6.4, 0.25, 2.4)
+        return 12.6
       }
       case 'trumpets': {
-        // Tekiah, Teruah, Tekiah, by two silver trumpets a fifth apart with the octave below.
+        // Pesach three-group Tekiah-Teruah-Tekiah uses crisp triple-cadence spacing.
+        const isPesach = this.festivalId === 'pesach' || this.stageId === 'pesach_three_groups'
         if (step % 3 === 1) {
-          for (let i = 0; i < 9; i++) this.trumpets(at + i * 0.19, 0.15, 0.1)
-          return 2.1
+          const count = isPesach ? 9 : 7
+          for (let i = 0; i < count; i++) this.trumpets(at + i * 0.19, 0.14, 0.095)
+          return isPesach ? 2.0 : 2.1
         }
-        this.trumpets(at, step % 3 ? 2.9 : 1.9, 0.11)
-        return step % 3 ? 10.5 : 2.2
+        this.trumpets(at, step % 3 ? 2.7 : 1.85, 0.105)
+        return step % 3 ? (isPesach ? 6.8 : 9.8) : 2.15
       }
       case 'instruments': {
-        const beat = 0.21
-        this.pluck(at, pitch(HARP[step % HARP.length]!), 0.15)
-        if (step % 8 === 0) this.pluck(at, pitch(HARP[step % HARP.length]! - 12), 0.14)
+        const beat = 0.22
+        this.pluck(at, pitch(HARP[step % HARP.length]!), 0.14)
+        if (step % 8 === 0) this.pluck(at, pitch(HARP[step % HARP.length]! - 12), 0.13)
         if (step % 2 === 0) {
           const tune = DANCE[(step / 2) % DANCE.length]
           if (tune != null) this.reed(at, pitch(tune), beat * 1.85, 0.05)
         }
-        if (step % 16 === 8) this.burst(at, 1.1, 0.035, 'highpass', 6200)
+        if (step % 16 === 8) this.burst(at, 0.9, 0.032, 'highpass', 6000, true)
         return beat
       }
       case 'flute': {
@@ -311,23 +740,29 @@ class FestivalScene {
       }
       case 'levite_song': {
         const tune = HALLEL[step % HALLEL.length]!
-        // Three parts: the tune, a fifth under the octave, and a held low note.
-        this.sing(at, pitch(tune), 2.5, 0.12, step)
-        this.sing(at, pitch(tune + 7), 2.5, 0.06, step)
-        if (step % 2 === 0) this.sing(at, pitch(-12), 4.8, 0.08, 2)
-        for (let i = 0; i < 4; i++) this.pluck(at + i * 0.55, pitch(tune + [12, 19, 24, 19][i]!), 0.055)
+        this.sing(at, pitch(tune), 2.4, 0.115, step)
+        this.sing(at, pitch(tune + 7), 2.4, 0.058, step)
+        if (step % 2 === 0) this.sing(at, pitch(-12), 4.6, 0.075, 2)
+        // Pesach Hallel layers the Chalil flute over the Levitical choir (Arachin 2:3).
+        if (this.festivalId === 'pesach' || this.stageId === 'pesach_hallel') {
+          this.reed(at + 0.12, pitch(tune + 12), 1.65, 0.068)
+        }
+        for (let i = 0; i < 3; i++) {
+          this.pluck(at + i * 0.68, pitch(tune + [12, 19, 24][i]!), 0.05)
+        }
         return 2.2
       }
       case 'reading': {
         const tune = VERSE[step % VERSE.length]
-        const seconds = 0.27 + Math.random() * 0.11
-        if (tune != null) this.sing(at, pitch(tune - 3), seconds * 1.1, 0.15, Math.floor(Math.random() * VOWELS.length), 0.05)
+        const seconds = 0.28 + Math.random() * 0.11
+        if (tune != null) {
+          this.sing(at, pitch(tune - 3), seconds * 1.1, 0.14, Math.floor(Math.random() * VOWELS.length), 0.05)
+        }
         return seconds
       }
       case 'water':
-        // Drops that fall into the bowl.
-        this.note('flute', { hz: 620 + Math.random() * 900, at, length: 0.12, level: 0.022, attack: 0.004 }, this.out, 1.5)
-        return 0.14 + Math.random() * 0.5
+        this.note('flute', { hz: 620 + Math.random() * 900, at, length: 0.12, level: 0.024, attack: 0.004 }, this.out, 1.5)
+        return 0.16 + Math.random() * 0.48
       default:
         return 1
     }
@@ -343,28 +778,39 @@ class FestivalScene {
     return wave
   }
 
-  /** One tone that swells, holds and dies away. `bend` is the share of the pitch that it ends on. */
-  private note(timbre: Timbre, { hz, at, length, level, attack = 0.04, release = 0.1 }: Note, output: AudioNode, bend = 1): OscillatorNode {
-    const { ctx } = this
-    const envelope = gain(ctx, output)
+  private note(
+    timbre: Timbre,
+    { hz, at, length, level, attack = 0.04, release = 0.1 }: NoteSpec,
+    output: AudioNode,
+    bend = 1,
+    extraNodes: readonly AudioNode[] = [],
+  ): OscillatorNode | null {
+    const ctx = this.ctx
+    const envelope = makeGain(ctx, output, 0)
     const held = Math.max(at + attack, at + length - release)
-    envelope.gain.setValueAtTime(0, at)
+    envelope.gain.setValueAtTime(0.0001, at)
     envelope.gain.linearRampToValueAtTime(level, at + attack)
     envelope.gain.linearRampToValueAtTime(level * 0.8, held)
-    envelope.gain.linearRampToValueAtTime(0, held + release)
-    const oscillator = ctx.createOscillator()
-    oscillator.setPeriodicWave(this.wave(timbre))
-    oscillator.frequency.setValueAtTime(hz, at)
-    if (bend !== 1) oscillator.frequency.exponentialRampToValueAtTime(hz * bend, at + length)
-    oscillator.connect(envelope)
-    oscillator.onended = () => envelope.disconnect()
-    oscillator.start(at)
-    oscillator.stop(held + release + 0.02)
-    return oscillator
+    envelope.gain.linearRampToValueAtTime(0.0001, held + release)
+
+    const osc = ctx.createOscillator()
+    osc.setPeriodicWave(this.wave(timbre))
+    osc.frequency.setValueAtTime(hz, at)
+    if (bend !== 1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, hz * bend), at + length)
+    osc.connect(envelope)
+
+    const nodes: AudioNode[] = [osc, envelope, ...extraNodes]
+    if (!this.engine.trackTransient(osc, nodes)) {
+      safeDisconnect(nodes)
+      return null
+    }
+    osc.start(at)
+    osc.stop(held + release + 0.02)
+    return osc
   }
 
   private vibrato(oscillator: OscillatorNode, at: number, length: number, rate: number, hz: number): void {
-    const { ctx } = this
+    const ctx = this.ctx
     const depth = ctx.createGain()
     depth.gain.setValueAtTime(0, at)
     depth.gain.linearRampToValueAtTime(hz, at + Math.min(0.6, length * 0.6))
@@ -372,172 +818,208 @@ class FestivalScene {
     const wobble = ctx.createOscillator()
     wobble.frequency.value = rate
     wobble.connect(depth)
-    wobble.onended = () => depth.disconnect()
+    if (!this.engine.trackTransient(wobble, [wobble, depth])) {
+      safeDisconnect([wobble, depth])
+      return
+    }
     wobble.start(at)
-    wobble.stop(at + length + 0.2)
+    wobble.stop(at + length + 0.18)
   }
 
-  /** The horn slides up to its note, and a long sound grows and leaps a fifth at its end. */
   private horn(at: number, length: number, level: number, attack = 0.12): void {
     const base = pitch(7)
     const long = length > 2
-    for (const [share, loud] of [[1, 1], [1.004, 0.5]] as const) {
-      const tone = this.note('horn', { hz: base * 0.93 * share, at, length, level: level * loud, attack, release: 0.22 }, this.out)
-      tone.frequency.exponentialRampToValueAtTime(base * share, at + 0.16)
+    for (const [share, loud] of [[1, 1], [1.004, 0.45]] as const) {
+      const osc = this.note('horn', { hz: base * 0.93 * share, at, length, level: level * loud, attack, release: 0.22 }, this.out)
+      if (!osc) continue
+      osc.frequency.exponentialRampToValueAtTime(base * share, at + 0.16)
       if (long) {
-        tone.frequency.setValueAtTime(base * share, at + length * 0.62)
-        tone.frequency.exponentialRampToValueAtTime(base * fifth * share, at + length * 0.62 + 0.14)
+        osc.frequency.setValueAtTime(base * share, at + length * 0.62)
+        osc.frequency.exponentialRampToValueAtTime(base * FIFTH * share, at + length * 0.62 + 0.14)
       } else {
-        tone.frequency.exponentialRampToValueAtTime(base * fifth * share, at + length * 0.75)
+        osc.frequency.exponentialRampToValueAtTime(base * FIFTH * share, at + length * 0.75)
       }
-      this.vibrato(tone, at, length, 5.1, base * 0.006)
+      if (share === 1 && long) this.vibrato(osc, at, length, 5.1, base * 0.006)
     }
-    // Breath at the mouthpiece.
-    this.burst(at, Math.min(length, 0.5), level * 0.22, 'bandpass', 1900)
+    this.burst(at, Math.min(length, 0.45), level * 0.2, 'bandpass', 1900)
   }
 
   private trumpets(at: number, length: number, level: number): void {
-    const attack = Math.min(0.05, length * 0.3)
-    for (const [semitones, loud] of [[12, 1], [19, 0.75], [24, 0.4], [12.06, 0.5]] as const) {
+    const attack = Math.min(0.045, length * 0.3)
+    for (const [semitones, loud] of [[12, 1], [19, 0.72]] as const) {
       this.note('trumpet', { hz: pitch(semitones), at, length, level: level * loud, attack, release: attack * 2 }, this.out)
     }
   }
 
   private reed(at: number, hz: number, length: number, level: number): void {
-    const tone = this.note('flute', { hz, at, length, level, attack: Math.min(0.09, length * 0.3), release: Math.min(0.16, length * 0.35) }, this.out)
-    if (length > 0.5) this.vibrato(tone, at, length, 4.7, hz * 0.008)
-    this.burst(at, Math.min(0.22, length), level * 0.16, 'bandpass', hz * 2)
+    const osc = this.note(
+      'flute',
+      { hz, at, length, level, attack: Math.min(0.08, length * 0.3), release: Math.min(0.15, length * 0.35) },
+      this.out,
+    )
+    if (osc && length > 0.7) this.vibrato(osc, at, length, 4.7, hz * 0.007)
+    this.burst(at, Math.min(0.2, length), level * 0.14, 'bandpass', hz * 2)
   }
 
   private pluck(at: number, hz: number, level: number): void {
-    const { ctx, out } = this
-    const envelope = gain(ctx, out)
-    envelope.gain.setValueAtTime(0, at)
+    const ctx = this.ctx
+    const envelope = makeGain(ctx, this.out, 0)
+    envelope.gain.setValueAtTime(0.0001, at)
     envelope.gain.linearRampToValueAtTime(level, at + 0.008)
-    envelope.gain.exponentialRampToValueAtTime(0.0001, at + 1.5)
-    const string = ctx.createOscillator()
-    string.setPeriodicWave(this.wave('string'))
-    string.frequency.value = hz
-    string.connect(envelope)
-    string.onended = () => envelope.disconnect()
-    string.start(at)
-    string.stop(at + 1.55)
+    envelope.gain.exponentialRampToValueAtTime(0.0001, at + 1.45)
+    const str = ctx.createOscillator()
+    str.setPeriodicWave(this.wave('string'))
+    str.frequency.value = hz
+    str.connect(envelope)
+    if (!this.engine.trackTransient(str, [str, envelope])) {
+      safeDisconnect([str, envelope])
+      return
+    }
+    str.start(at)
+    str.stop(at + 1.5)
   }
 
-  /** A voice: a rough tone through the two resonances of a vowel. */
-  private sing(at: number, hz: number, length: number, level: number, vowel: number, attack = 0.5): void {
-    const { ctx, out } = this
+  private sing(at: number, hz: number, length: number, level: number, vowel: number, attack = 0.45): void {
+    const ctx = this.ctx
     const voice = ctx.createGain()
     const mouth = VOWELS[vowel % VOWELS.length]!.map((resonance, i) => {
-      const band = filter(ctx, out, 'bandpass', resonance)
-      band.Q.value = i ? 5 : 3
+      const band = makeFilter(ctx, this.out, 'bandpass', resonance, i ? 4.8 : 2.9)
       voice.connect(band)
       return band
     })
-    const chest = filter(ctx, out, 'lowpass', 260)
+    const chest = makeFilter(ctx, this.out, 'lowpass', 260)
     voice.connect(chest)
-    const tone = this.note('throat', { hz, at, length, level, attack, release: Math.min(0.5, length * 0.35) }, voice)
-    const { onended } = tone
-    tone.onended = (event) => {
-      onended?.call(tone, event)
-      for (const node of [voice, chest, ...mouth]) node.disconnect()
-    }
-    if (length > 1) this.vibrato(tone, at, length, 4.6 + Math.random() * 0.6, hz * 0.009)
+    this.note(
+      'throat',
+      { hz, at, length, level, attack, release: Math.min(0.45, length * 0.35) },
+      voice,
+      1,
+      [voice, chest, ...mouth],
+    )
   }
 
-  /** A short piece of noise that dies away. */
-  private burst(at: number, length: number, level: number, type: BiquadFilterType, hz: number): void {
-    const { ctx, mix, out } = this
-    const envelope = gain(ctx, out)
-    envelope.gain.setValueAtTime(level, at)
+  private burst(
+    at: number,
+    length: number,
+    level: number,
+    type: BiquadFilterType,
+    hz: number,
+    useWhite = false,
+  ): void {
+    const ctx = this.ctx
+    const envelope = makeGain(ctx, this.out, 0)
+    envelope.gain.setValueAtTime(Math.max(0.0001, level), at)
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + length)
-    const source = ctx.createBufferSource()
-    source.buffer = mix.noise
-    source.connect(filter(ctx, envelope, type, hz))
-    source.onended = () => envelope.disconnect()
-    source.start(at, Math.random() * 4, length)
+    const flt = makeFilter(ctx, envelope, type, hz)
+    const src = ctx.createBufferSource()
+    src.buffer = useWhite ? this.engine.whiteNoise : this.engine.pinkNoise
+    src.connect(flt)
+    if (!this.engine.trackTransient(src, [src, flt, envelope])) {
+      safeDisconnect([src, flt, envelope])
+      return
+    }
+    src.start(at, Math.random() * Math.max(0.2, src.buffer.duration - length - 0.1), length + 0.01)
   }
 
-  /** Noise that goes on. `sweep` moves the filter, in hertz, and `swell` the loudness. */
   private bed(type: BiquadFilterType, hz: number, level: number, sweep?: Motion, swell?: Motion): void {
-    const { ctx, mix, out, running } = this
-    const loudness = gain(ctx, out, level)
-    const tone = filter(ctx, loudness, type, hz)
-    const source = ctx.createBufferSource()
-    source.buffer = mix.noise
-    source.loop = true
-    source.connect(tone)
-    source.start(ctx.currentTime, Math.random() * 5)
-    running.push(source)
+    const ctx = this.ctx
+    const loudness = makeGain(ctx, this.out, level)
+    const tone = makeFilter(ctx, loudness, type, hz)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.pinkNoise
+    src.loop = true
+    src.connect(tone)
+    src.start(ctx.currentTime, Math.random() * 4.5)
+    this.bedSources.push(src)
+    this.bedNodes.push(loudness, tone, src)
+
     for (const [motion, target] of [[sweep, tone.frequency], [swell, loudness.gain]] as const) {
       if (!motion) continue
       const depth = ctx.createGain()
       depth.gain.value = motion.depth
       depth.connect(target)
-      const wave = ctx.createOscillator()
-      wave.frequency.value = motion.rate
-      wave.connect(depth)
-      wave.start()
-      running.push(wave)
+      const lfo = ctx.createOscillator()
+      lfo.frequency.value = motion.rate
+      lfo.connect(depth)
+      lfo.start()
+      this.bedSources.push(lfo)
+      this.bedNodes.push(depth, lfo)
     }
   }
 
-  /** Many voices at a distance. Each layer swells at the speed of speech. */
   private murmur(level: number): void {
-    this.bed('bandpass', 310, level, undefined, { rate: 2.1, depth: level * 0.3 })
-    this.bed('bandpass', 620, level * 0.7, { rate: 0.23, depth: 120 }, { rate: 3.3, depth: level * 0.3 })
-    this.bed('bandpass', 1250, level * 0.28, { rate: 0.31, depth: 260 }, { rate: 4.4, depth: level * 0.14 })
+    this.bed('bandpass', 310, level, undefined, { rate: 2.1, depth: level * 0.28 })
+    this.bed('bandpass', 620, level * 0.68, { rate: 0.23, depth: 115 }, { rate: 3.3, depth: level * 0.26 })
+    this.bed('bandpass', 1240, level * 0.24, { rate: 0.31, depth: 240 }, { rate: 4.4, depth: level * 0.12 })
   }
 }
 
-interface Motion {
-  rate: number
-  depth: number
-}
+// ---------------------------------------------------------------------------
+// Main TempleAudio Controller (Layered on Shared AudioEngine)
+// ---------------------------------------------------------------------------
 
 export class TempleAudio {
-  private context?: AudioContext
-  private mix?: Mix
-  private enabled = false
+  private readonly engine: AudioEngine
+  private readonly unsubscribeEngine: () => void
+  private graph?: AmbientGraph
+  private festival?: FestivalScene
   private disposed = false
+
   private stage: string | null = null
   private cue: FestivalAudioCue | null = null
-  private festival?: FestivalScene
+  private festivalId: string | null = null
+  private studioDucked = false
+
+  private nextMix = 0
   private nextNote = 0
   private nextCrackle = 0
   private nextEcho = 0
-  private note = 0
-  private nextMix = 0
+  private nextNature = 0
+  private nextStageAccent = 0
+  private noteIndex = 0
 
-  /** `ready` is a context that the caller opened inside a click. The first start uses it. */
-  constructor(private ready?: AudioContext) {}
+  constructor(engine: AudioEngine) {
+    this.engine = engine
+    this.unsubscribeEngine = engine.onChange((state) => {
+      if (!state.enabled && this.festival) {
+        this.festival.stop()
+        this.festival = undefined
+        this.cue = null
+        this.stage = null
+      }
+    })
+  }
+
+  get enabled(): boolean {
+    return !this.disposed && this.engine.enabled
+  }
 
   isEnabled(): boolean {
     return this.enabled
   }
 
-  async setEnabled(enabled: boolean): Promise<void> {
-    if (this.disposed || enabled === this.enabled) return
-    if (!enabled) {
-      this.release()
+  async enable(): Promise<void> {
+    await this.setEnabled(true)
+  }
+
+  async disable(): Promise<void> {
+    await this.setEnabled(false)
+  }
+
+  async setEnabled(on: boolean): Promise<void> {
+    if (this.disposed) return
+    if (!on) {
+      this.festival?.stop()
+      this.festival = undefined
+      this.cue = null
+      this.stage = null
+      this.festivalId = null
+      await this.engine.setEnabled(false)
       return
     }
-    if (typeof AudioContext === 'undefined') return
-    let context: AudioContext | undefined
-    try {
-      context = this.ready ?? new AudioContext()
-      this.ready = undefined
-      this.context = context
-      this.enabled = true
-      if (context.state === 'suspended') await context.resume()
-      if (this.context !== context) return
-      this.mix = createMix(context)
-      this.nextMix = this.nextNote = this.nextCrackle = 0
-      this.nextEcho = context.currentTime + 7
-      this.stage = this.cue = null
-    } catch {
-      // A missing output device or denied playback must leave the viewer usable.
-      if (this.context === context) this.release()
+    await this.engine.setEnabled(true)
+    if (!this.disposed && this.engine.enabled) {
+      this.ensureGraph()
     }
   }
 
@@ -546,123 +1028,1135 @@ export class TempleAudio {
     return this.enabled
   }
 
-  update(cameraMeters: CameraPosition, opts: SoundOptions = {}): void {
-    const ctx = this.context, mix = this.mix
-    if (!ctx || !mix || !this.enabled) return
-    const stage = opts.stageId ?? null
-    if (stage && stage !== this.stage && signals.has(stage)) this.triggerTrumpetSignal()
-    const cue = opts.cue ?? null
-    if (cue !== this.cue || (cue && stage !== this.stage)) {
+  private ensureGraph(): AmbientGraph | undefined {
+    if (this.disposed) return undefined
+    if (!this.graph) {
+      this.graph = createAmbientGraph(this.engine)
+      const now = this.engine.ctx.currentTime
+      this.nextMix = 0
+      this.nextNote = now + 0.8
+      this.nextCrackle = now + 0.5
+      this.nextEcho = now + 8
+      this.nextNature = now + 6
+      this.nextStageAccent = now + 5
+    }
+    return this.graph
+  }
+
+  update(cameraMeters: CameraPosition, options: TempleAudioUpdateOptions = {}): void {
+    if (this.disposed) return
+
+    // Smoothly duck ambient & music beds when Keilim 3D Studio is active instead of freezing.
+    const wantStudioDuck = Boolean(options.studioActive)
+    if (wantStudioDuck !== this.studioDucked) {
+      this.studioDucked = wantStudioDuck
+      this.engine.setDuck('ambient', wantStudioDuck ? 0.14 : 1, 0.22)
+      this.engine.setDuck('music', wantStudioDuck ? 0.1 : 1, 0.22)
+    }
+
+    if (!this.engine.enabled || this.engine.ctx.state !== 'running') return
+    const graph = this.ensureGraph()
+    if (!graph) return
+
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    const era: TempleEraId = options.era && Object.hasOwn(WATER_POINTS, options.era)
+      ? options.era
+      : 'bayis_shlishi'
+
+    // Handle stage / festival transitions immediately on the frame they occur.
+    const stage = options.stageId ?? null
+    const cue = options.cue ?? null
+    const festivalId = options.festivalId ?? null
+
+    if (cue !== this.cue || (cue && (stage !== this.stage || festivalId !== this.festivalId))) {
       this.festival?.stop()
-      this.festival = cue ? new FestivalScene(ctx, mix, cue) : undefined
+      this.festival = cue ? new FestivalScene(this.engine, cue, festivalId, stage) : undefined
       this.cue = cue
     }
-    this.stage = stage
 
-    // Drive events from the audio clock. No background timers survive pause or disposal.
-    const now = ctx.currentTime
+    if (stage !== this.stage) {
+      this.stage = stage
+      this.festivalId = festivalId
+      if (stage && !cue && !wantStudioDuck) {
+        this.triggerAvodahStageEntry(stage, era, options.dayOfWeek)
+        this.nextStageAccent = now + 4.4 + Math.random() * 2.4
+      }
+    } else {
+      this.festivalId = festivalId
+    }
+
     if (now < this.nextMix) return
     this.nextMix = now + 1 / 30
-    this.festival?.update(now)
-    const x = cameraMeters.x / AMAH, y = cameraMeters.y / AMAH, z = cameraMeters.z / AMAH
-    if (![x, y, z].every(Number.isFinite)) return
-    const era = opts.era && Object.hasOwn(waterPoints, opts.era) ? opts.era as TempleEraId : 'bayis_shlishi'
-    const [ax, ay, az] = ERA_LAYOUT[era].altar
-    const fireHeight = tentPlan(era) ? 3 : era === 'bayis_rishon' ? 10
-      : MIZBEACH_HAOLAH.topY - MIZBEACH_HAOLAH.position[1]
-    const fire = falloff(Math.hypot(x - ax, y - ay - fireHeight, z - az), tentPlan(era) ? 10 : 28)
-    const [wx, wy, wz] = waterPoints[era]
-    let waterDistance = Math.hypot(x - wx, y - wy, z - wz)
-    if (era === 'bayis_shlishi') waterDistance = Math.min(waterDistance, channelDistance(x, y, z))
-    const platform = era === 'bayis_shlishi' ? duchanX : 12
-    const duchanMusic = tentPlan(era) ? 0 : falloff(Math.hypot(x - platform, y - ay, Math.abs(z) - duchanZ), 24)
-    // In Bayis Sheni, ascending the 15 semicircular steps toward Sha'ar Nikanor swells the Levitical Shir HaMa'alos!
-    const stepsMusic = secondHouse(era) ? falloff(Math.hypot(x - 34, y - 9.5, z), 30) * 0.85 : 0
-    const music = Math.max(duchanMusic, stepsMusic)
-    const inside = opts.insideSanctuary ?? inSanctuary(era, x, y, z)
-    // Outside the Mount walls or down in the valleys, open hillside wind swells and distant trumpets echo across the ridge.
-    const inValley = !inside && !tentPlan(era) && (Math.max(Math.abs(x), Math.abs(z)) > 245 || y < -6)
-    const open = inside ? 0.04 : 1
-    mix.wind.gain.setTargetAtTime((inValley ? 0.145 : 0.095) * open, now, 0.65)
-    mix.fire.gain.setTargetAtTime(0.55 * fire * open, now, 0.32)
-    mix.water.gain.setTargetAtTime(0.43 * falloff(waterDistance, 13) * open, now, 0.35)
-    mix.strings.gain.setTargetAtTime(this.cue ? 0 : 0.11 * music * open, now, 0.5)
-    mix.hush.gain.setTargetAtTime(inside ? 0.052 : 0, now, 0.75)
 
-    // Distant reverberant silver trumpet call echoing from the Mount when gazing up from the surrounding valleys.
-    if (!this.cue && inValley && now >= this.nextEcho) {
+    if (!wantStudioDuck) {
+      this.festival?.update(now)
+    }
+
+    const x = cameraMeters.x / AMAH
+    const y = cameraMeters.y / AMAH
+    const z = cameraMeters.z / AMAH
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return
+
+    // 1. Acoustic Zone Classification (6 distinct zones, honoring Sanctuary Cutaway & Huldah Tunnels)
+    const inTunnel = Boolean(options.inTunnel)
+    let inDevir = false
+    let inHeichal = false
+    if (!inTunnel && options.insideSanctuary !== false) {
+      if (options.insideSanctuary === true) {
+        const devirEast = isTentEra(era) ? ERA_LAYOUT.mishkan.parochesX : KODESH_HAKODASHIM.interior.x[1]
+        inDevir = x <= devirEast
+        inHeichal = !inDevir
+      } else {
+        inDevir = inDevirBounds(era, x, y, z)
+        inHeichal = !inDevir && inSanctuaryBounds(era, x, y, z)
+      }
+    }
+    const inside = inDevir || inHeichal
+
+    const herodianPlatformActive = era === 'bayis_sheni' || (era === 'bayis_shlishi' && Boolean(options.existingPlatformOn))
+    // Prevent Herodian southern esplanade (z in [245, 520]) from falsely triggering open-valley wind.
+    const onHerodianEsplanade = herodianPlatformActive && x >= -310 && x <= 260 && z >= 245 && z <= 520 && y >= -25
+
+    const kotelActive = Boolean(options.todayOverlay || options.existingPlatformOn) && !inTunnel && !inside
+    const kotelFactor = kotelActive
+      ? falloff(Math.hypot(Math.max(0, x - -280), Math.max(0, 100 - z), Math.max(0, Math.abs(y + 18) - 24)), 75)
+      : 0
+    const inKotelPlaza = kotelActive && x < -280 && z > 100
+
+    const inValley = !inside
+      && !inTunnel
+      && !isTentEra(era)
+      && !onHerodianEsplanade
+      && !inKotelPlaza
+      && (Math.max(Math.abs(x), Math.abs(z)) > 245 || y < -6)
+
+    const zone: AcousticZone = inTunnel
+      ? 'tunnel'
+      : inDevir
+        ? 'devir'
+        : inHeichal
+          ? 'heichal'
+          : inKotelPlaza
+            ? 'kotel'
+            : inValley
+              ? 'valley'
+              : 'courtyard'
+
+    // Exterior attenuation by zone: Devir is near-silent sacred awe (0.004), Heichal muffled (0.04), Tunnel muffled (0.08).
+    const exteriorOpen = zone === 'devir' ? 0.004 : zone === 'heichal' ? 0.04 : zone === 'tunnel' ? 0.08 : 1
+
+    // 2. Position 3D Spatial Emitters (in world meters)
+    // 2a. Mizbeach HaOlah fire
+    const [ax, ay, az] = ERA_LAYOUT[era].altar
+    const fireHeight = isTentEra(era)
+      ? 3
+      : era === 'bayis_rishon'
+        ? 10
+        : MIZBEACH_HAOLAH.topY - MIZBEACH_HAOLAH.position[1]
+    this.engine.setPannerPosition(graph.firePanner, ax * AMAH, (ay + fireHeight) * AMAH, az * AMAH, 0.08)
+    const fireDist = Math.hypot(x - ax, y - (ay + fireHeight), z - az)
+    const fireLevel = falloff(fireDist, isTentEra(era) ? 14 : 34)
+
+    // 2b. Kiyor / Yam Shel Shlomo / Ezekiel 47 Living Spring / Southern Steps Mikva'os water
+    let waterPos: Vec3 = WATER_POINTS[era]
+    let waterDist = Math.hypot(x - waterPos[0], y - waterPos[1], z - waterPos[2])
+    let springProgress = 0.4
+    let waterTargetFreq = 1680
+    let waterTargetQ = 0.95
+    let waterRiverLevel = 0
+
+    if (era === 'bayis_shlishi') {
+      const spring = closestPointOnSpring(x, y, z)
+      if (spring.distance < waterDist + 6) {
+        waterPos = spring.point
+        waterDist = spring.distance
+      }
+      springProgress = spring.progress
+      // Graduate Ezekiel 47 spring from delicate high trickle at Devir (x ~ -124) to rushing healing river past East Gate (x > 100).
+      waterTargetFreq = 2400 - springProgress * 1250
+      waterTargetQ = 2.2 - springProgress * 1.55
+      waterRiverLevel = Math.max(0, (springProgress - 0.3) / 0.7) * 0.42
+    } else if (era === 'bayis_rishon') {
+      // Deeper resonant bronze Yam Shel Shlomo basin.
+      waterTargetFreq = 920
+      waterTargetQ = 1.45
+      waterRiverLevel = 0.24
+    } else if (isTentEra(era)) {
+      // Brighter bronze Kiyor splash.
+      waterTargetFreq = 1980
+      waterTargetQ = 1.15
+    } else if (era === 'bayis_sheni') {
+      // Southern Steps mikva'os water proximity when south of the Hulda Gates.
+      const mikvehX = clamp(x, -110, 110)
+      const mikvehPos: Vec3 = [mikvehX, -14, 305]
+      const mikvehDist = Math.hypot(x - mikvehPos[0], y - mikvehPos[1], z - mikvehPos[2])
+      if (mikvehDist < waterDist) {
+        waterPos = mikvehPos
+        waterDist = mikvehDist
+        waterTargetFreq = 1320
+        waterTargetQ = 1.1
+        waterRiverLevel = 0.1
+      }
+    }
+
+    this.engine.setPannerPosition(graph.waterPanner, waterPos[0] * AMAH, (waterPos[1] + 1) * AMAH, waterPos[2] * AMAH, 0.08)
+    const springVolumeScale = era === 'bayis_shlishi' ? 0.22 + springProgress * 0.85 : 1
+    const waterProximity = falloff(waterDist, era === 'bayis_shlishi' ? 16 + springProgress * 18 : 16)
+
+    // 2c. Levi'im Duchan / Nikanor 15-steps music emitter
+    const musicPos: Vec3 = era === 'bayis_shlishi'
+      ? [DUCHAN_X, 5.8, z >= 0 ? DUCHAN_Z : -DUCHAN_Z]
+      : isSecondTemple(era)
+        ? (x > 18 ? [34, 9.5, 0] : [12, 16.5, z >= 0 ? 12 : -12])
+        : era === 'bayis_rishon'
+          ? [12, 1.5, z >= 0 ? 12 : -12]
+          : [-48, 1.5, 0]
+    this.engine.setPannerPosition(graph.musicPanner, musicPos[0] * AMAH, musicPos[1] * AMAH, musicPos[2] * AMAH, 0.08)
+
+    const duchanMusic = isTentEra(era)
+      ? 0
+      : falloff(Math.hypot(x - musicPos[0], y - musicPos[1], z - musicPos[2]), 34)
+    const stepsMusic = isSecondTemple(era)
+      ? falloff(Math.hypot(x - 34, y - 9.5, z), 32) * 0.88
+      : 0
+    const eraMusicScale = era === 'bayis_sheni_ezra' ? 0.65 : 1
+    const musicProximity = Math.max(duchanMusic, stepsMusic) * eraMusicScale
+
+    // 2d. Courtyard crowd & Kotel prayer murmur emitter
+    let crowdPos: Vec3 = [95, 6, 0]
+    if (kotelFactor > 0.16) {
+      crowdPos = [-310, -18, clamp(z, 105, 270)]
+    } else if (isTentEra(era)) {
+      crowdPos = [-32, 1.5, 0]
+    } else if (era === 'bayis_rishon') {
+      crowdPos = [55, 1.5, 0]
+    } else if (herodianPlatformActive && z > 150) {
+      crowdPos = [clamp(x, -120, 120), -12, 290]
+    }
+    this.engine.setPannerPosition(graph.crowdPanner, crowdPos[0] * AMAH, crowdPos[1] * AMAH, crowdPos[2] * AMAH, 0.12)
+
+    const crowdDist = Math.hypot(x - crowdPos[0], y - crowdPos[1], z - crowdPos[2])
+    const eraCrowdBase = era === 'bayis_sheni'
+      ? 0.14
+      : era === 'bayis_shlishi'
+        ? 0.115
+        : era === 'bayis_rishon'
+          ? 0.105
+          : era === 'bayis_sheni_ezra'
+            ? 0.055
+            : 0.04
+    const crowdTarget = !this.cue && !inTunnel
+      ? eraCrowdBase * falloff(crowdDist, 90) * exteriorOpen * (1 - kotelFactor * 0.7)
+      : 0
+    const kotelTarget = !this.cue && kotelFactor > 0.02
+      ? 0.145 * kotelFactor * exteriorOpen
+      : 0
+
+    // 3. Era Wind & Tent-Cloth Signatures
+    const windBase = era === 'mishkan'
+      ? 0.14
+      : era === 'shiloh'
+        ? 0.115
+        : zone === 'valley'
+          ? 0.155
+          : era === 'bayis_sheni_ezra'
+            ? 0.075
+            : 0.095
+    const windGustHz = era === 'mishkan' ? 470 : era === 'shiloh' ? 390 : zone === 'valley' ? 350 : 310
+    const windGustDepth = era === 'mishkan' ? 210 : era === 'shiloh' ? 130 : 95
+    const windGustMix = era === 'mishkan' ? 0.62 : era === 'shiloh' ? 0.44 : zone === 'valley' ? 0.48 : 0.25
+
+    const clothTarget = era === 'mishkan'
+      ? (zone === 'devir' ? 0.008 : zone === 'heichal' ? 0.042 : 0.068 * falloff(Math.hypot(x + 100, z), 65))
+      : era === 'shiloh'
+        ? (zone === 'devir' ? 0.004 : zone === 'heichal' ? 0.022 : 0.03 * falloff(Math.hypot(x + 100, z), 55))
+        : 0
+
+    // 4. Apply Smooth Continuous Mix Parameters
+    graph.windLowFilter.frequency.setTargetAtTime(zone === 'tunnel' ? 120 : era === 'mishkan' ? 260 : 210, now, 0.4)
+    graph.windGustFilter.frequency.setTargetAtTime(windGustHz, now, 0.5)
+    graph.windGustLfoDepth.gain.setTargetAtTime(windGustDepth, now, 0.5)
+    graph.windGustGain.gain.setTargetAtTime(windGustMix, now, 0.45)
+    graph.windGain.gain.setTargetAtTime(windBase * exteriorOpen, now, 0.55)
+    graph.clothGain.gain.setTargetAtTime(clothTarget, now, 0.45)
+
+    graph.fireGain.gain.setTargetAtTime(0.52 * fireLevel * exteriorOpen, now, 0.3)
+    graph.waterFilter.frequency.setTargetAtTime(waterTargetFreq, now, 0.35)
+    graph.waterFilter.Q.setTargetAtTime(waterTargetQ, now, 0.35)
+    graph.waterShimmerDepth.gain.setTargetAtTime(era === 'bayis_shlishi' ? 220 + springProgress * 220 : 320, now, 0.35)
+    graph.waterGain.gain.setTargetAtTime(0.46 * waterProximity * springVolumeScale * exteriorOpen, now, 0.32)
+    graph.waterRiverFilter.frequency.setTargetAtTime(era === 'bayis_rishon' ? 270 : 340 + springProgress * 180, now, 0.35)
+    graph.waterRiverGain.gain.setTargetAtTime(waterRiverLevel * waterProximity * exteriorOpen, now, 0.35)
+
+    // Keep Levitical ambient harp quiet during Yom Kippur Bigdei Lavan silence, night watch, or active festival cues.
+    const silentStage = stage !== null && BIGDEI_LAVAN_STAGES.has(stage)
+    const isNightWatch = stage === 'daily_night_watch'
+    const musicTarget = this.cue || silentStage || isNightWatch ? 0 : 0.16 * musicProximity * exteriorOpen
+    graph.musicGain.gain.setTargetAtTime(musicTarget, now, 0.45)
+
+    const crowdScale = silentStage ? 0.2 : isNightWatch ? 0.14 : 1
+    graph.crowdGain.gain.setTargetAtTime(crowdTarget * crowdScale, now, 0.55)
+    graph.kotelGain.gain.setTargetAtTime(kotelTarget, now, 0.55)
+
+    // Heichal vs Devir vs Tunnel architectural acoustic zones
+    const heichalTarget = zone === 'heichal' ? (era === 'bayis_rishon' ? 0.068 : 0.056) : 0
+    graph.heichalWarmFilter.frequency.setTargetAtTime(era === 'bayis_rishon' ? 760 : 1120, now, 0.4)
+    graph.heichalGain.gain.setTargetAtTime(heichalTarget, now, 0.6)
+    graph.menorahGain.gain.setTargetAtTime(zone === 'heichal' ? 0.18 : 0, now, 0.5)
+    graph.ketoresShimmerGain.gain.setTargetAtTime(zone === 'heichal' ? 0.042 : 0, now, 0.55)
+
+    graph.devirGain.gain.setTargetAtTime(zone === 'devir' ? 0.028 : 0, now, 0.7)
+
+    graph.tunnelGain.gain.setTargetAtTime(zone === 'tunnel' ? 0.16 : 0, now, 0.45)
+    graph.tunnelMurmurGain.gain.setTargetAtTime(zone === 'tunnel' && !this.cue ? 0.052 : 0, now, 0.5)
+
+    if (wantStudioDuck) return
+
+    // 5. Periodic Ambient Transients (all voice-budgeted via engine.trackTransient)
+
+    // 5a. Distant echoed Chatzotzros from the Mount when outdoors in the valleys (never in tunnels or esplanade)
+    if (!this.cue && !silentStage && zone === 'valley' && now >= this.nextEcho) {
       this.nextEcho = now + 19 + Math.random() * 12
       this.triggerDistantTrumpet()
     }
 
-    if (now >= this.nextCrackle && fire * open > 0.03) {
-      this.nextCrackle = now + 0.16 + Math.random() * 0.88
-      const pop = ctx.createBufferSource()
-      pop.buffer = mix.noise
-      const envelope = gain(ctx, mix.fire)
-      pop.connect(filter(ctx, envelope, 'bandpass', 1200 + Math.random() * 2000))
-      envelope.gain.setValueAtTime(0, now)
-      envelope.gain.linearRampToValueAtTime(0.24 + Math.random() * 0.55, now + 0.004)
-      envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.055 + Math.random() * 0.1)
-      pop.start(now, Math.random() * 5, 0.16)
+    // 5b. Spatialized Mizbeach fire crackles
+    if (now >= this.nextCrackle && fireLevel * exteriorOpen > 0.03) {
+      this.nextCrackle = now + 0.18 + Math.random() * 0.9
+      this.spawnFireCrackle(graph.fireGain, 0.2 + Math.random() * 0.46)
     }
-    // The Levi'im have their own song while a festival is open.
-    if (!this.cue && now >= this.nextNote && music * open > 0.035) {
-      const hz = root * 2 * 2 ** (melody[this.note++ % melody.length] / 12)
-      this.nextNote = now + 1.45 + Math.random() * 1.15
-      const pluck = gain(ctx, mix.strings)
-      pluck.gain.setValueAtTime(0, now)
-      pluck.gain.linearRampToValueAtTime(1, now + 0.018)
-      pluck.gain.exponentialRampToValueAtTime(0.0001, now + 3.5)
-      const body = filter(ctx, pluck, 'lowpass', 1650)
-      body.frequency.exponentialRampToValueAtTime(480, now + 1.2)
-      tone(ctx, body, hz, 'triangle', now, now + 3.5)
-      tone(ctx, gain(ctx, body, 0.24), hz * 2.003, 'sine', now, now + 3.5)
+
+    // 5c. Shiloh Judean highland subtle bird/cicada texture outdoors
+    if (era === 'shiloh' && !inside && !inTunnel && !this.cue && now >= this.nextNature) {
+      this.nextNature = now + 5.5 + Math.random() * 7.5
+      this.triggerShilohHighlandBird()
+    }
+
+    // 5d. Day-of-week Shir Shel Yom Levitical harp plucks (0..6)
+    if (!this.cue && !silentStage && now >= this.nextNote && musicProximity * exteriorOpen > 0.035) {
+      const dayIdx = ((Math.floor(options.dayOfWeek ?? new Date().getDay()) % 7) + 7) % 7
+      const motif = SHIR_SHEL_YOM_MOTIFS[dayIdx]!
+      const semi = motif[this.noteIndex++ % motif.length]!
+      const hz = ROOT_HZ * 2 * 2 ** (semi / 12)
+      const cadence = dayIdx === 4 ? 1.05 : dayIdx === 6 ? 1.85 : 1.4
+      this.nextNote = now + cadence + Math.random() * 0.95
+      this.spawnLevitePluck(graph.musicGain, hz)
+    }
+
+    // 5e. Subtle periodic Avodah stage accents while an Avodah stage remains active
+    if (stage && !this.cue && now >= this.nextStageAccent) {
+      this.nextStageAccent = now + 4.8 + Math.random() * 3.4
+      this.triggerAvodahStageAccent(stage, options.dayOfWeek)
     }
   }
 
-  triggerTrumpetSignal(): void {
-    const ctx = this.context, mix = this.mix
-    if (!ctx || !mix || !this.enabled) return
-    const now = ctx.currentTime
-    const signal = gain(ctx, mix.master)
-    signal.gain.setValueAtTime(0, now)
-    signal.gain.linearRampToValueAtTime(0.042, now + 0.14)
-    signal.gain.linearRampToValueAtTime(0.032, now + 0.86)
-    signal.gain.exponentialRampToValueAtTime(0.0001, now + 1.95)
-    for (const hz of [root * 2, root * 2 * fifth]) {
-      tone(ctx, signal, hz, 'triangle', now, now + 2)
-      tone(ctx, gain(ctx, signal, 0.21), hz * 2, 'sine', now, now + 2)
+  // -------------------------------------------------------------------------
+  // Public & Ceremonial Avodah Sound Synthesizers
+  // -------------------------------------------------------------------------
+
+  /** Two silver Chatzotzros sounding a clear ceremonial fifth over the Azarah. */
+  triggerTrumpetSignal(delaySec = 0): void {
+    if (this.disposed || !this.engine.enabled || this.engine.ctx.state !== 'running') return
+    const ctx = this.engine.ctx
+    const at = ctx.currentTime + Math.max(0, delaySec)
+    for (const [hz, level] of [
+      [ROOT_HZ * 2, 0.075],
+      [ROOT_HZ * 2 * FIFTH, 0.058],
+    ] as const) {
+      const env = makeGain(ctx, this.engine.buses.music, 0)
+      const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.42)
+      env.connect(wet)
+      env.gain.setValueAtTime(0.0001, at)
+      env.gain.linearRampToValueAtTime(level, at + 0.14)
+      env.gain.linearRampToValueAtTime(level * 0.78, at + 0.9)
+      env.gain.exponentialRampToValueAtTime(0.0001, at + 1.95)
+      const osc = ctx.createOscillator()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(hz, at)
+      osc.connect(env)
+      if (!this.engine.trackTransient(osc, [osc, env, wet])) {
+        safeDisconnect([osc, env, wet])
+        continue
+      }
+      osc.start(at)
+      osc.stop(at + 2.0)
     }
   }
 
-  /** Soft, reverberant silver chatzotzros echoing across the valleys from the distant Temple Mount. */
   private triggerDistantTrumpet(): void {
-    const ctx = this.context, mix = this.mix
-    if (!ctx || !mix || !this.enabled) return
-    const now = ctx.currentTime
-    const echo = gain(ctx, mix.hall)
-    echo.gain.setValueAtTime(0, now)
-    echo.gain.linearRampToValueAtTime(0.034, now + 0.35)
-    echo.gain.linearRampToValueAtTime(0.024, now + 1.8)
-    echo.gain.exponentialRampToValueAtTime(0.0001, now + 3.2)
-    const soften = filter(ctx, echo, 'lowpass', 1100)
-    for (const hz of [root * 2, root * 2 * fifth]) {
-      tone(ctx, soften, hz, 'triangle', now, now + 3.25)
-      tone(ctx, gain(ctx, soften, 0.16), hz * 2, 'sine', now, now + 3.25)
+    const ctx = this.engine.ctx
+    const at = ctx.currentTime
+    for (const [hz, level] of [
+      [ROOT_HZ * 2, 0.052],
+      [ROOT_HZ * 2 * FIFTH, 0.036],
+    ] as const) {
+      const env = makeGain(ctx, this.engine.reverbs.courtyard, 0)
+      env.gain.setValueAtTime(0.0001, at)
+      env.gain.linearRampToValueAtTime(level, at + 0.35)
+      env.gain.linearRampToValueAtTime(level * 0.7, at + 1.8)
+      env.gain.exponentialRampToValueAtTime(0.0001, at + 3.2)
+      const lp = makeFilter(ctx, env, 'lowpass', 1050)
+      const osc = ctx.createOscillator()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(hz, at)
+      osc.connect(lp)
+      if (!this.engine.trackTransient(osc, [osc, lp, env])) {
+        safeDisconnect([osc, lp, env])
+        continue
+      }
+      osc.start(at)
+      osc.stop(at + 3.25)
     }
   }
 
-  private release() {
-    const ctx = this.context
-    this.enabled = false
-    this.festival = undefined
-    this.context = this.mix = undefined
-    if (ctx && ctx.state !== 'closed') void ctx.close().catch(() => {})
+  private spawnFireCrackle(dest: AudioNode, peak: number): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    const dur = 0.055 + Math.random() * 0.095
+    const env = makeGain(ctx, dest, 0)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(peak, now + 0.004)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+    const bp = makeFilter(ctx, env, 'bandpass', 1200 + Math.random() * 2100, 1.4)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.pinkNoise
+    src.connect(bp)
+    if (!this.engine.trackTransient(src, [src, bp, env])) {
+      safeDisconnect([src, bp, env])
+      return
+    }
+    src.start(now, Math.random() * 4.8, dur + 0.02)
+  }
+
+  private spawnLevitePluck(dest: AudioNode, hz: number, delaySec = 0, peak = 0.95): void {
+    const ctx = this.engine.ctx
+    const at = ctx.currentTime + Math.max(0, delaySec)
+    const env = makeGain(ctx, dest, 0)
+    env.gain.setValueAtTime(0.0001, at)
+    env.gain.linearRampToValueAtTime(peak, at + 0.016)
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 3.1)
+    const body = makeFilter(ctx, env, 'lowpass', 1750, 0.8)
+    body.frequency.exponentialRampToValueAtTime(480, at + 1.15)
+    const osc = ctx.createOscillator()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(hz, at)
+    osc.connect(body)
+    if (!this.engine.trackTransient(osc, [osc, body, env])) {
+      safeDisconnect([osc, body, env])
+      return
+    }
+    osc.start(at)
+    osc.stop(at + 3.15)
+  }
+
+  private triggerShilohHighlandBird(): void {
+    const ctx = this.engine.ctx
+    const at = ctx.currentTime
+    const base = 2400 + Math.random() * 1100
+    for (let i = 0; i < 2; i++) {
+      const t = at + i * 0.14
+      const env = makeGain(ctx, this.engine.buses.ambient, 0)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.014, t + 0.02)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.11)
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(base, t)
+      osc.frequency.exponentialRampToValueAtTime(base * (i === 0 ? 1.18 : 0.92), t + 0.09)
+      osc.connect(env)
+      if (!this.engine.trackTransient(osc, [osc, env])) {
+        safeDisconnect([osc, env])
+        continue
+      }
+      osc.start(t)
+      osc.stop(t + 0.13)
+    }
+  }
+
+  /** Dispatch authentic ceremonial cues when entering a Yom Kippur or Daily Tamid stage. */
+  private triggerAvodahStageEntry(stage: string, era: TempleEraId, dayOfWeek?: number): void {
+    switch (stage) {
+      // --- Yom Kippur (Bigdei Zahav: golden pa'amonim bells) ---
+      case 'morning_tamid':
+      case 'torah_musaf':
+        this.triggerTrumpetSignal()
+        this.triggerPaamonimBells(0.25, 1.0)
+        break
+      case 'evening_lamps':
+        this.triggerPaamonimBells(0.1, 1.0)
+        this.triggerMenorahKindling(0.55)
+        break
+
+      // --- Yom Kippur (Bigdei Lavan: stark silence — ZERO golden bells!) ---
+      case 'white_linen':
+        this.triggerMikvehSplash()
+        break
+      case 'first_viduy':
+      case 'confession_goat':
+        this.triggerProstrationSwell()
+        break
+      case 'goat_lottery':
+        this.triggerKalpiLottery()
+        break
+      case 'inner_ketores':
+        // Dead-silent Devir pause -> crisp sizzle of Ketores hitting glowing coals.
+        this.triggerKetoresSizzle(0.55)
+        break
+      case 'short_prayer':
+        this.triggerShortPrayerTension()
+        break
+      case 'hazaos_par':
+      case 'hazaos_sair':
+      case 'hazaos':
+        this.triggerHazaosSprinkle()
+        break
+      case 'azazel':
+        this.triggerAzazelMiracle()
+        break
+      case 'retrieve_vessels':
+        this.triggerSubtleVesselPick()
+        break
+
+      // --- Daily Tamid ---
+      case 'daily_night_watch':
+        this.triggerTorchCrackle()
+        break
+      case 'daily_terumas_hadeshen':
+        this.triggerMachtahScrape()
+        break
+      case 'daily_maarachah_kiyor':
+        this.triggerMuchniWinch(isTentEra(era))
+        break
+      case 'daily_morning_tamid_slaughter':
+        this.triggerGreatGateGroan(isTentEra(era))
+        this.triggerTrumpetSignal(1.15)
+        break
+      case 'daily_menorah_dishun':
+        this.triggerMenorahKindling(0.15)
+        break
+      case 'daily_shema_ketores_payis':
+        this.triggerProstrationSwell(0.7)
+        break
+      case 'daily_morning_ketores_eivarim':
+        this.triggerMagrefah()
+        this.triggerKetoresSizzle(1.1)
+        break
+      case 'daily_birkas_kohanim_shir':
+        this.triggerTrumpetSignal(0)
+        this.triggerBenArzaCymbal(0.65)
+        this.triggerLiquidPour(0.95)
+        this.triggerShirShelYomPhrase(dayOfWeek, 1.25, 4)
+        break
+      case 'daily_afternoon_tamid_menorah':
+        this.triggerTrumpetSignal(0)
+        this.triggerMenorahKindling(0.7)
+        break
+      case 'daily_evening_neilah':
+        this.triggerGateNeilah()
+        break
+    }
+  }
+
+  /** Subtle periodic ceremonial accents while an Avodah stage stays active. */
+  private triggerAvodahStageAccent(stage: string, dayOfWeek?: number): void {
+    if (BIGDEI_ZAHAV_STAGES.has(stage)) {
+      this.triggerPaamonimBells(0, 0.55)
+      return
+    }
+    if (stage === 'inner_ketores') {
+      this.triggerKetoresSizzle(0, 0.45)
+    } else if (stage === 'daily_night_watch') {
+      this.triggerTorchCrackle(0.65)
+    } else if (stage === 'daily_maarachah_kiyor') {
+      this.triggerLiquidPour(0, 0.55)
+    } else if (stage === 'daily_birkas_kohanim_shir') {
+      this.triggerShirShelYomPhrase(dayOfWeek, 0, 3)
+    }
+  }
+
+  /** Play a short day-of-week Shir Shel Yom Levitical harp phrase routed into the music bus. */
+  private triggerShirShelYomPhrase(dayOfWeek?: number, delaySec = 0, count = 3): void {
+    const dest = this.graph ? this.graph.musicGain : this.engine.buses.music
+    const dayIdx = ((Math.floor(dayOfWeek ?? new Date().getDay()) % 7) + 7) % 7
+    const motif = SHIR_SHEL_YOM_MOTIFS[dayIdx]!
+    for (let i = 0; i < count; i++) {
+      const semi = motif[(this.noteIndex + i) % motif.length]!
+      this.spawnLevitePluck(dest, ROOT_HZ * 2 * 2 ** (semi / 12), delaySec + i * 0.42, 0.68)
+    }
+    this.noteIndex += count
+  }
+
+  /** Delicate crystalline jingle of the 72 golden pa'amonim bells on the Me'il (Bigdei Zahav ONLY). */
+  private triggerPaamonimBells(delaySec = 0, scale = 1): void {
+    const ctx = this.engine.ctx
+    const baseAt = ctx.currentTime + delaySec
+    const freqs = [2637, 3136, 3520, 4186]
+    freqs.forEach((hz, i) => {
+      const t = baseAt + i * 0.065 + Math.random() * 0.03
+      const env = makeGain(ctx, this.engine.buses.sfx, 0)
+      const wet = makeGain(ctx, this.engine.reverbs.heichal, 0.35)
+      env.connect(wet)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.032 * scale, t + 0.006)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.48)
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(hz * (0.985 + Math.random() * 0.03), t)
+      osc.connect(env)
+      if (!this.engine.trackTransient(osc, [osc, env, wet])) {
+        safeDisconnect([osc, env, wet])
+        return
+      }
+      osc.start(t)
+      osc.stop(t + 0.52)
+    })
+  }
+
+  /** Mikveh immersion water splash for the Kohen Gadol's tevilah. */
+  private triggerMikvehSplash(): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    // Plunge body
+    const env = makeGain(ctx, this.engine.buses.sfx, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.42)
+    env.connect(wet)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.24, now + 0.07)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 1.35)
+    const bp = makeFilter(ctx, env, 'bandpass', 520, 1.1)
+    bp.frequency.exponentialRampToValueAtTime(1450, now + 0.25)
+    bp.frequency.exponentialRampToValueAtTime(640, now + 1.25)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.pinkNoise
+    src.connect(bp)
+    if (this.engine.trackTransient(src, [src, bp, env, wet])) {
+      src.start(now, Math.random() * 2, 1.4)
+    } else {
+      safeDisconnect([src, bp, env, wet])
+    }
+    // Gentle ripple droplets
+    for (let i = 0; i < 3; i++) {
+      const t = now + 0.35 + i * 0.24
+      const dEnv = makeGain(ctx, this.engine.buses.sfx, 0)
+      dEnv.gain.setValueAtTime(0.0001, t)
+      dEnv.gain.linearRampToValueAtTime(0.035, t + 0.006)
+      dEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      const hz = 540 + i * 170
+      osc.frequency.setValueAtTime(hz, t)
+      osc.frequency.exponentialRampToValueAtTime(hz * 1.45, t + 0.12)
+      osc.connect(dEnv)
+      if (this.engine.trackTransient(osc, [osc, dEnv])) {
+        osc.start(t)
+        osc.stop(t + 0.16)
+      } else {
+        safeDisconnect([osc, dEnv])
+      }
+    }
+  }
+
+  /** Hushed awe crowd prostration swell ("Baruch Shem Kevod Malchuso L'Olam Va'ed"). */
+  private triggerProstrationSwell(scale = 1): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    for (const [hz, peak] of [[240, 0.14], [520, 0.095]] as const) {
+      const env = makeGain(ctx, this.engine.buses.sfx, 0)
+      const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.55)
+      env.connect(wet)
+      env.gain.setValueAtTime(0.0001, now)
+      env.gain.linearRampToValueAtTime(peak * scale, now + 0.85)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 2.8)
+      const bp = makeFilter(ctx, env, 'bandpass', hz, 2.5)
+      const src = ctx.createBufferSource()
+      src.buffer = this.engine.pinkNoise
+      src.connect(bp)
+      if (this.engine.trackTransient(src, [src, bp, env, wet])) {
+        src.start(now, Math.random() * 2, 2.85)
+      } else {
+        safeDisconnect([src, bp, env, wet])
+      }
+    }
+  }
+
+  /** Wooden Kalpi box shake + two golden Goralos clinking (Yoma 3:9, 39a). */
+  private triggerKalpiLottery(): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    // Wooden box shake
+    for (let i = 0; i < 3; i++) {
+      const t = now + i * 0.16
+      const env = makeGain(ctx, this.engine.buses.sfx, 0)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.16, t + 0.015)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.12)
+      const bp = makeFilter(ctx, env, 'bandpass', 480 + i * 90, 2.2)
+      const src = ctx.createBufferSource()
+      src.buffer = this.engine.pinkNoise
+      src.connect(bp)
+      if (this.engine.trackTransient(src, [src, bp, env])) {
+        src.start(t, Math.random() * 3, 0.14)
+      } else {
+        safeDisconnect([src, bp, env])
+      }
+    }
+    // Two golden lots drawn & clinking
+    for (const [dt, hz] of [[0.58, 1760], [0.76, 2217]] as const) {
+      const t = now + dt
+      const env = makeGain(ctx, this.engine.buses.sfx, 0)
+      const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.35)
+      env.connect(wet)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.06, t + 0.005)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.65)
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(hz, t)
+      osc.connect(env)
+      if (this.engine.trackTransient(osc, [osc, env, wet])) {
+        osc.start(t)
+        osc.stop(t + 0.68)
+      } else {
+        safeDisconnect([osc, env, wet])
+      }
+    }
+  }
+
+  /** Crisp aromatic sizzle/hiss of Ketores placed onto glowing coals. */
+  private triggerKetoresSizzle(delaySec = 0, scale = 1): void {
+    const ctx = this.engine.ctx
+    const at = ctx.currentTime + delaySec
+    const env = makeGain(ctx, this.engine.buses.sfx, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.heichal, 0.52)
+    env.connect(wet)
+    env.gain.setValueAtTime(0.0001, at)
+    env.gain.linearRampToValueAtTime(0.14 * scale, at + 0.08)
+    env.gain.linearRampToValueAtTime(0.08 * scale, at + 0.8)
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 2.3)
+    const bp = makeFilter(ctx, env, 'bandpass', 3600, 1.3)
+    bp.frequency.exponentialRampToValueAtTime(1850, at + 2.1)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.whiteNoise
+    src.connect(bp)
+    if (this.engine.trackTransient(src, [src, bp, env, wet])) {
+      src.start(at, Math.random() * 0.5, 2.35)
+    } else {
+      safeDisconnect([src, bp, env, wet])
+    }
+  }
+
+  /** Hushed outer-Heichal whisper tension for Tefillah Ketzarah (Yoma 5:1). */
+  private triggerShortPrayerTension(): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    const env = makeGain(ctx, this.engine.buses.sfx, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.heichal, 0.65)
+    env.connect(wet)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.055, now + 0.6)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 2.4)
+    const bp = makeFilter(ctx, env, 'bandpass', 720, 3.2)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.pinkNoise
+    src.connect(bp)
+    if (this.engine.trackTransient(src, [src, bp, env, wet])) {
+      src.start(now, Math.random() * 2, 2.45)
+    } else {
+      safeDisconnect([src, bp, env, wet])
+    }
+  }
+
+  /** Soft rhythmic 1 upward + 7 downward sprinkling droplets in sacred silence (Yoma 5:3-4). */
+  private triggerHazaosSprinkle(): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime + 0.25
+    // 1 upward (slightly higher) + pause + 7 downward droplets
+    const schedule: readonly (readonly [number, number])[] = [
+      [0.0, 960],
+      [0.72, 740],
+      [1.18, 720],
+      [1.64, 705],
+      [2.10, 690],
+      [2.56, 680],
+      [3.02, 665],
+      [3.48, 650],
+    ]
+    for (const [dt, hz] of schedule) {
+      const t = now + dt
+      const env = makeGain(ctx, this.engine.buses.sfx, 0)
+      const wet = makeGain(ctx, this.engine.reverbs.heichal, 0.48)
+      env.connect(wet)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.042, t + 0.008)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.18)
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(hz, t)
+      osc.frequency.exponentialRampToValueAtTime(hz * 0.78, t + 0.16)
+      osc.connect(env)
+      if (this.engine.trackTransient(osc, [osc, env, wet])) {
+        osc.start(t)
+        osc.stop(t + 0.2)
+      } else {
+        safeDisconnect([osc, env, wet])
+      }
+    }
+  }
+
+  /** Azazel mountain ridge wind gust dissolving into a radiant major chord as the crimson wool turns white. */
+  private triggerAzazelMiracle(): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    // Ridge wind sweep
+    const wEnv = makeGain(ctx, this.engine.buses.sfx, 0)
+    wEnv.gain.setValueAtTime(0.0001, now)
+    wEnv.gain.linearRampToValueAtTime(0.18, now + 0.45)
+    wEnv.gain.exponentialRampToValueAtTime(0.0001, now + 2.2)
+    const bp = makeFilter(ctx, wEnv, 'bandpass', 520, 1.5)
+    bp.frequency.exponentialRampToValueAtTime(1100, now + 1.0)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.pinkNoise
+    src.connect(bp)
+    if (this.engine.trackTransient(src, [src, bp, wEnv])) {
+      src.start(now, Math.random() * 2, 2.25)
+    } else {
+      safeDisconnect([src, bp, wEnv])
+    }
+    // Radiant major chord shimmer (D major: D4, F#4, A4, D5)
+    const chord = [12, 16, 19, 24] as const
+    chord.forEach((semi, idx) => {
+      const t = now + 0.55 + idx * 0.09
+      const env = makeGain(ctx, this.engine.buses.music, 0)
+      const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.55)
+      env.connect(wet)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.044, t + 0.45)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 3.1)
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(pitch(semi), t)
+      osc.connect(env)
+      if (this.engine.trackTransient(osc, [osc, env, wet])) {
+        osc.start(t)
+        osc.stop(t + 3.15)
+      } else {
+        safeDisconnect([osc, env, wet])
+      }
+    })
+  }
+
+  /** Quiet metallic glint when retrieving the golden Kaf and Machtah (zero bells). */
+  private triggerSubtleVesselPick(): void {
+    const ctx = this.engine.ctx
+    const at = ctx.currentTime + 0.2
+    const env = makeGain(ctx, this.engine.buses.sfx, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.heichal, 0.4)
+    env.connect(wet)
+    env.gain.setValueAtTime(0.0001, at)
+    env.gain.linearRampToValueAtTime(0.024, at + 0.01)
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.45)
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(1174.66, at)
+    osc.connect(env)
+    if (this.engine.trackTransient(osc, [osc, env, wet])) {
+      osc.start(at)
+      osc.stop(at + 0.48)
+    } else {
+      safeDisconnect([osc, env, wet])
+    }
+  }
+
+  /** Night watch torch & Beis HaMoked hearth crackle. */
+  private triggerTorchCrackle(scale = 1): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    for (let i = 0; i < 3; i++) {
+      const t = now + i * 0.24 + Math.random() * 0.1
+      const env = makeGain(ctx, this.engine.buses.sfx, 0)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.11 * scale, t + 0.008)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
+      const bp = makeFilter(ctx, env, 'bandpass', 1100 + Math.random() * 1400, 1.6)
+      const src = ctx.createBufferSource()
+      src.buffer = this.engine.pinkNoise
+      src.connect(bp)
+      if (this.engine.trackTransient(src, [src, bp, env])) {
+        src.start(t, Math.random() * 3, 0.16)
+      } else {
+        safeDisconnect([src, bp, env])
+      }
+    }
+  }
+
+  /** Silver Machtah scraping glowing coals on the Mizbeach (Terumas HaDeshen). */
+  private triggerMachtahScrape(): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    // Metallic silver scrape
+    const env = makeGain(ctx, this.engine.buses.sfx, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.3)
+    env.connect(wet)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.14, now + 0.08)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.95)
+    const bp = makeFilter(ctx, env, 'bandpass', 1450, 2.8)
+    bp.frequency.exponentialRampToValueAtTime(2600, now + 0.55)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.whiteNoise
+    src.connect(bp)
+    if (this.engine.trackTransient(src, [src, bp, env, wet])) {
+      src.start(now, Math.random() * 0.5, 1.0)
+    } else {
+      safeDisconnect([src, bp, env, wet])
+    }
+    // Subtle silver pan ring
+    const rEnv = makeGain(ctx, this.engine.buses.sfx, 0)
+    rEnv.gain.setValueAtTime(0.0001, now + 0.18)
+    rEnv.gain.linearRampToValueAtTime(0.036, now + 0.19)
+    rEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.85)
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(1680, now + 0.18)
+    osc.connect(rEnv)
+    if (this.engine.trackTransient(osc, [osc, rEnv])) {
+      osc.start(now + 0.18)
+      osc.stop(now + 0.88)
+    } else {
+      safeDisconnect([osc, rEnv])
+    }
+  }
+
+  /** Ben Katin's wooden muchni winch creak + 12 Kiyor spouts splashing + firewood crackle (Tamid 1:4, Yoma 3:10). */
+  private triggerMuchniWinch(isTent: boolean): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    // Wooden winch creak (skipped in Mishkan/Shiloh which had no muchni wheel)
+    if (!isTent) {
+      for (let i = 0; i < 3; i++) {
+        const t = now + i * 0.36
+        const env = makeGain(ctx, this.engine.buses.sfx, 0)
+        const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.35)
+        env.connect(wet)
+        env.gain.setValueAtTime(0.0001, t)
+        env.gain.linearRampToValueAtTime(0.095, t + 0.06)
+        env.gain.exponentialRampToValueAtTime(0.0001, t + 0.32)
+        const osc = ctx.createOscillator()
+        osc.type = 'sawtooth'
+        osc.frequency.setValueAtTime(118 + i * 12, t)
+        osc.frequency.exponentialRampToValueAtTime(92 + i * 8, t + 0.28)
+        const lp = makeFilter(ctx, env, 'bandpass', 340, 2.4)
+        osc.connect(lp)
+        if (this.engine.trackTransient(osc, [osc, lp, env, wet])) {
+          osc.start(t)
+          osc.stop(t + 0.34)
+        } else {
+          safeDisconnect([osc, lp, env, wet])
+        }
+      }
+    }
+    // 12 spouts splashing + firewood crackle
+    this.triggerLiquidPour(isTent ? 0.1 : 0.72, 1.0)
+    this.triggerTorchCrackle(0.8)
+  }
+
+  /** Great Heichal Gate deep bronze/cedar groan heard as far as Jericho (Tamid 3:7). */
+  private triggerGreatGateGroan(isTent: boolean): void {
+    if (isTent) return
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    const env = makeGain(ctx, this.engine.buses.sfx, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.65)
+    env.connect(wet)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.16, now + 0.28)
+    env.gain.linearRampToValueAtTime(0.12, now + 1.1)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 1.95)
+    const bp = makeFilter(ctx, env, 'lowpass', 310, 2.2)
+    bp.frequency.exponentialRampToValueAtTime(135, now + 1.8)
+    const osc = ctx.createOscillator()
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(74, now)
+    osc.frequency.exponentialRampToValueAtTime(52, now + 1.85)
+    osc.connect(bp)
+    if (this.engine.trackTransient(osc, [osc, bp, env, wet])) {
+      osc.start(now)
+      osc.stop(now + 2.0)
+    } else {
+      safeDisconnect([osc, bp, env, wet])
+    }
+  }
+
+  /** Warm golden Menorah lamp tending & oil kindling shimmer. */
+  private triggerMenorahKindling(delaySec = 0): void {
+    const ctx = this.engine.ctx
+    const at = ctx.currentTime + delaySec
+    const env = makeGain(ctx, this.engine.buses.sfx, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.heichal, 0.45)
+    env.connect(wet)
+    env.gain.setValueAtTime(0.0001, at)
+    env.gain.linearRampToValueAtTime(0.045, at + 0.04)
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.75)
+    const bp = makeFilter(ctx, env, 'bandpass', 2200, 2.2)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.pinkNoise
+    src.connect(bp)
+    if (this.engine.trackTransient(src, [src, bp, env, wet])) {
+      src.start(at, Math.random() * 3, 0.8)
+    } else {
+      safeDisconnect([src, bp, env, wet])
+    }
+  }
+
+  /** Booming resonant Magrefah signaling Kohanim, Levi'im, and Rosh HaMa'amad (Tamid 5:6). */
+  private triggerMagrefah(): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    // Resonant multi-pipe bronze chord boom echoing across courtyard & Heichal
+    for (const [hz, level] of [[98, 0.14], [147, 0.11], [220, 0.08], [330, 0.055]] as const) {
+      const env = makeGain(ctx, this.engine.buses.sfx, 0)
+      const wetC = makeGain(ctx, this.engine.reverbs.courtyard, 0.6)
+      const wetH = makeGain(ctx, this.engine.reverbs.heichal, 0.45)
+      env.connect(wetC)
+      env.connect(wetH)
+      env.gain.setValueAtTime(0.0001, now)
+      env.gain.linearRampToValueAtTime(level, now + 0.045)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 2.4)
+      const lp = makeFilter(ctx, env, 'lowpass', 780)
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.frequency.setValueAtTime(hz, now)
+      osc.frequency.exponentialRampToValueAtTime(hz * 0.96, now + 2.3)
+      osc.connect(lp)
+      if (this.engine.trackTransient(osc, [osc, lp, env, wetC, wetH])) {
+        osc.start(now)
+        osc.stop(now + 2.45)
+      } else {
+        safeDisconnect([osc, lp, env, wetC, wetH])
+      }
+    }
+  }
+
+  /** Ben Arza's bronze cymbal (tziltzal) signaling the Levi'im to begin Shir Shel Yom (Tamid 7:3). */
+  private triggerBenArzaCymbal(delaySec = 0): void {
+    const ctx = this.engine.ctx
+    const at = ctx.currentTime + delaySec
+    const env = makeGain(ctx, this.engine.buses.music, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.55)
+    env.connect(wet)
+    env.gain.setValueAtTime(0.0001, at)
+    env.gain.linearRampToValueAtTime(0.11, at + 0.008)
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 1.85)
+    const hp = makeFilter(ctx, env, 'highpass', 3800, 0.9)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.whiteNoise
+    src.connect(hp)
+    if (this.engine.trackTransient(src, [src, hp, env, wet])) {
+      src.start(at, Math.random() * 0.4, 1.9)
+    } else {
+      safeDisconnect([src, hp, env, wet])
+    }
+    // Metallic shimmer ring
+    const rEnv = makeGain(ctx, this.engine.buses.music, 0)
+    rEnv.gain.setValueAtTime(0.0001, at)
+    rEnv.gain.linearRampToValueAtTime(0.042, at + 0.008)
+    rEnv.gain.exponentialRampToValueAtTime(0.0001, at + 1.6)
+    const osc = ctx.createOscillator()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(2489, at)
+    osc.connect(rEnv)
+    if (this.engine.trackTransient(osc, [osc, rEnv])) {
+      osc.start(at)
+      osc.stop(at + 1.65)
+    } else {
+      safeDisconnect([osc, rEnv])
+    }
+  }
+
+  /** Wine libation / Kiyor spouts pouring stream. */
+  private triggerLiquidPour(delaySec = 0, scale = 1): void {
+    const ctx = this.engine.ctx
+    const at = ctx.currentTime + delaySec
+    const env = makeGain(ctx, this.engine.buses.sfx, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.28)
+    env.connect(wet)
+    env.gain.setValueAtTime(0.0001, at)
+    env.gain.linearRampToValueAtTime(0.14 * scale, at + 0.12)
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 1.35)
+    const bp = makeFilter(ctx, env, 'bandpass', 1350, 1.2)
+    bp.frequency.exponentialRampToValueAtTime(1950, at + 0.9)
+    const src = ctx.createBufferSource()
+    src.buffer = this.engine.pinkNoise
+    src.connect(bp)
+    if (this.engine.trackTransient(src, [src, bp, env, wet])) {
+      src.start(at, Math.random() * 2.5, 1.4)
+    } else {
+      safeDisconnect([src, bp, env, wet])
+    }
+  }
+
+  /** Evening Ne'ilah: metallic ring/key jingle followed by heavy bronze gates bolting shut. */
+  private triggerGateNeilah(): void {
+    const ctx = this.engine.ctx
+    const now = ctx.currentTime
+    // Metallic keys jingling
+    for (const [dt, hz] of [[0, 2960], [0.09, 3440], [0.18, 2720]] as const) {
+      const t = now + dt
+      const env = makeGain(ctx, this.engine.buses.sfx, 0)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.04, t + 0.005)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.24)
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(hz, t)
+      osc.connect(env)
+      if (this.engine.trackTransient(osc, [osc, env])) {
+        osc.start(t)
+        osc.stop(t + 0.26)
+      } else {
+        safeDisconnect([osc, env])
+      }
+    }
+    // Heavy bronze gate thud + iron bolt locking
+    const thudAt = now + 0.45
+    const tEnv = makeGain(ctx, this.engine.buses.sfx, 0)
+    const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.62)
+    tEnv.connect(wet)
+    tEnv.gain.setValueAtTime(0.0001, thudAt)
+    tEnv.gain.linearRampToValueAtTime(0.24, thudAt + 0.015)
+    tEnv.gain.exponentialRampToValueAtTime(0.0001, thudAt + 0.65)
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(105, thudAt)
+    osc.frequency.exponentialRampToValueAtTime(42, thudAt + 0.32)
+    osc.connect(tEnv)
+    if (this.engine.trackTransient(osc, [osc, tEnv, wet])) {
+      osc.start(thudAt)
+      osc.stop(thudAt + 0.68)
+    } else {
+      safeDisconnect([osc, tEnv, wet])
+    }
   }
 
   dispose(): void {
+    if (this.disposed) return
     this.disposed = true
-    this.release()
+    this.unsubscribeEngine()
+    if (this.studioDucked) {
+      this.studioDucked = false
+      this.engine.setDuck('ambient', 1, 0.1)
+      this.engine.setDuck('music', 1, 0.1)
+    }
+    this.festival?.stop(true)
+    this.festival = undefined
+    if (this.graph) {
+      const now = this.engine.ctx.currentTime
+      for (const s of this.graph.sources) {
+        try { s.stop(now) } catch { /* already stopped */ }
+      }
+      safeDisconnect(this.graph.nodes)
+      this.graph = undefined
+    }
   }
 }

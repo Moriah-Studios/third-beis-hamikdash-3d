@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="The Third Beis HaMikdash 3D">
+  <defs>
+    <!-- Ambient sanctuary glow on obsidian -->
+    <radialGradient id="bgGlow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#e2b65a" stop-opacity="0.22" />
+      <stop offset="48%" stop-color="#8f6724" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#0b0a0d" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Inner sanctuary portal light -->
+    <radialGradient id="portalGlow" cx="50%" cy="38%" r="54%">
+      <stop offset="0%" stop-color="#f5d88c" stop-opacity="0.24" />
+      <stop offset="55%" stop-color="#c49135" stop-opacity="0.07" />
+      <stop offset="100%" stop-color="#0b0a0d" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Primary bright gold for Menorah & highlights (userSpaceOnUse so vertical strokes always render) -->
+    <linearGradient id="goldBright" gradientUnits="userSpaceOnUse" x1="256" y1="175" x2="256" y2="395">
+      <stop offset="0%" stop-color="#fce8a6" />
+      <stop offset="38%" stop-color="#f5d88c" />
+      <stop offset="72%" stop-color="#e2b65a" />
+      <stop offset="100%" stop-color="#b8842c" />
+    </linearGradient>
+
+    <!-- Burnished architectural gold for Sanctuary facade -->
+    <linearGradient id="goldStone" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d4a74d" />
+      <stop offset="50%" stop-color="#a87c30" />
+      <stop offset="100%" stop-color="#6e4f1c" />
+    </linearGradient>
+
+    <!-- Subtle horizontal sheen for cornice & steps -->
+    <linearGradient id="goldBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#9e742b" />
+      <stop offset="28%" stop-color="#e2b65a" />
+      <stop offset="50%" stop-color="#f5d88c" />
+      <stop offset="72%" stop-color="#e2b65a" />
+      <stop offset="100%" stop-color="#9e742b" />
+    </linearGradient>
+
+    <!-- Flame gradient -->
+    <linearGradient id="flameGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#e2b65a" />
+      <stop offset="45%" stop-color="#f7de94" />
+      <stop offset="100%" stop-color="#fff9e2" />
+    </linearGradient>
+  </defs>
+
+  <!-- Obsidian canvas -->
+  <rect width="512" height="512" fill="#0b0a0d" />
+  <rect width="512" height="512" fill="url(#bgGlow)" />
+
+  <!-- Subtle monumental gold framing hairline -->
+  <rect x="24" y="24" width="464" height="464" rx="56" fill="none" stroke="#e2b65a" stroke-opacity="0.16" stroke-width="2" />
+
+  <!-- THIRD BEIS HAMIKDASH SANCTUARY SILHOUETTE -->
+  <g id="sanctuary">
+    <!-- Upper Sanctuary crown / Heichal attic tier -->
+    <rect x="148" y="102" width="216" height="24" fill="url(#goldStone)" stroke="#e2b65a" stroke-width="2" />
+    <!-- Parapet crenellations (kalei orev / roof finials) -->
+    <g fill="url(#goldBright)">
+      <rect x="150" y="90" width="16" height="12" rx="1" />
+      <rect x="180" y="90" width="16" height="12" rx="1" />
+      <rect x="210" y="90" width="16" height="12" rx="1" />
+      <rect x="246" y="84" width="20" height="18" rx="1.5" />
+      <rect x="286" y="90" width="16" height="12" rx="1" />
+      <rect x="316" y="90" width="16" height="12" rx="1" />
+      <rect x="346" y="90" width="16" height="12" rx="1" />
+    </g>
+
+    <!-- Broad Ulam crowning cornice -->
+    <rect x="86" y="124" width="340" height="14" rx="2" fill="url(#goldBar)" />
+    <rect x="96" y="138" width="320" height="8" fill="#8f6825" />
+
+    <!-- Broad Ulam outer sanctuary facade -->
+    <rect x="98" y="146" width="316" height="248" fill="url(#goldStone)" stroke="#e2b65a" stroke-width="2" />
+
+    <!-- Architectural wing pilasters (left & right) -->
+    <g fill="#0b0a0d" fill-opacity="0.34">
+      <rect x="112" y="164" width="12" height="214" rx="1" />
+      <rect x="132" y="164" width="10" height="214" rx="1" />
+      <rect x="370" y="164" width="10" height="214" rx="1" />
+      <rect x="388" y="164" width="12" height="214" rx="1" />
+    </g>
+
+    <!-- Stepped Amaltarah portal lintel beams (Middos 3:7) -->
+    <rect x="138" y="148" width="236" height="7" rx="1" fill="url(#goldBar)" />
+    <rect x="148" y="158" width="216" height="7" rx="1" fill="url(#goldBar)" />
+    <rect x="158" y="168" width="196" height="7" rx="1" fill="url(#goldBar)" />
+
+    <!-- Recessed obsidian Sanctuary portal (Pesach HaUlam) -->
+    <rect x="160" y="175" width="192" height="219" fill="#0b0a0d" />
+    <rect x="160" y="175" width="192" height="219" fill="url(#portalGlow)" />
+
+    <!-- Twin portal columns flanking the opening -->
+    <rect x="150" y="175" width="12" height="219" fill="url(#goldBright)" />
+    <rect x="350" y="175" width="12" height="219" fill="url(#goldBright)" />
+    <!-- Column capitals & plinths -->
+    <rect x="146" y="175" width="20" height="8" rx="1.5" fill="#f5d88c" />
+    <rect x="346" y="175" width="20" height="8" rx="1.5" fill="#f5d88c" />
+    <rect x="146" y="384" width="20" height="10" rx="1" fill="#e2b65a" />
+    <rect x="346" y="384" width="20" height="10" rx="1" fill="#e2b65a" />
+
+    <!-- Stepped Sanctuary ascent / Temple Mount tiers -->
+    <rect x="108" y="394" width="296" height="12" rx="1.5" fill="url(#goldBar)" />
+    <rect x="88" y="408" width="336" height="12" rx="1.5" fill="url(#goldBar)" opacity="0.88" />
+    <rect x="68" y="422" width="376" height="14" rx="2" fill="url(#goldBar)" opacity="0.76" />
+  </g>
+
+  <!-- SEVEN-BRANCHED GOLDEN MENORAH (RAMBAM STRAIGHT DIAGONAL BRANCHES) -->
+  <g id="menorah">
+    <!-- Tripod legs (3-legged base) -->
+    <g stroke="url(#goldBright)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M 256 364 C 241 367, 230 374, 220 385" />
+      <path d="M 256 364 C 271 367, 282 374, 292 385" />
+    </g>
+    <rect x="251.5" y="363" width="9" height="24" rx="4.5" fill="url(#goldBright)" />
+    <!-- Base bell collar -->
+    <path d="M 237 368 Q 256 351 275 368 Z" fill="url(#goldBright)" />
+    <ellipse cx="256" cy="368" rx="21" ry="4.5" fill="#f5d88c" />
+
+    <!-- Central shaft (tapered golden stem) -->
+    <path d="M 250.5 364 L 261.5 364 L 260 232 L 252 232 Z" fill="url(#goldBright)" />
+
+    <!-- Three pairs of straight diagonal branches (45 deg, level top at y=232) -->
+    <g stroke="url(#goldBright)" stroke-width="8" stroke-linecap="round" fill="none">
+      <!-- Outer pair: x = 181, 331 (dx = 75 -> start y = 307) -->
+      <line x1="256" y1="307" x2="181" y2="232" />
+      <line x1="256" y1="307" x2="331" y2="232" />
+      <!-- Middle pair: x = 206, 306 (dx = 50 -> start y = 282) -->
+      <line x1="256" y1="282" x2="206" y2="232" />
+      <line x1="256" y1="282" x2="306" y2="232" />
+      <!-- Inner pair: x = 231, 281 (dx = 25 -> start y = 257) -->
+      <line x1="256" y1="257" x2="231" y2="232" />
+      <line x1="256" y1="257" x2="281" y2="232" />
+    </g>
+
+    <!-- Sculpted central shaft knops (kaftorim) & lower calyx -->
+    <g fill="#f5d88c" stroke="#b8842c" stroke-width="1.2">
+      <circle cx="256" cy="336" r="7.5" />
+      <circle cx="256" cy="307" r="8.2" />
+      <circle cx="256" cy="282" r="7.6" />
+      <circle cx="256" cy="257" r="7.2" />
+    </g>
+
+    <!-- Seven golden oil lamps (neiros) at y=227 -->
+    <g fill="url(#goldBright)">
+      <path d="M 173 226 L 189 226 L 186 234 L 176 234 Z" />
+      <path d="M 198 226 L 214 226 L 211 234 L 201 234 Z" />
+      <path d="M 223 226 L 239 226 L 236 234 L 226 234 Z" />
+      <path d="M 248 226 L 264 226 L 261 234 L 251 234 Z" />
+      <path d="M 273 226 L 289 226 L 286 234 L 276 234 Z" />
+      <path d="M 298 226 L 314 226 L 311 234 L 301 234 Z" />
+      <path d="M 323 226 L 339 226 L 336 234 L 326 234 Z" />
+    </g>
+
+    <!-- Seven luminous flames (outer six subtly inclined toward the central Ner Ma'aravi) -->
+    <g fill="url(#flameGrad)">
+      <!-- Left 3 flames leaning right -->
+      <path d="M 181 223 C 175 215, 178 205, 185 198 C 187 207, 188 216, 181 223 Z" />
+      <path d="M 206 223 C 200 215, 203 205, 209 197 C 211 206, 212 216, 206 223 Z" />
+      <path d="M 231 223 C 225 215, 228 205, 233 196 C 236 206, 237 216, 231 223 Z" />
+      <!-- Central Ner Ma'aravi flame upright and tallest -->
+      <path d="M 256 223 C 249 214, 250 202, 256 192 C 262 202, 263 214, 256 223 Z" />
+      <!-- Right 3 flames leaning left -->
+      <path d="M 281 223 C 275 216, 276 206, 279 196 C 284 205, 287 215, 281 223 Z" />
+      <path d="M 306 223 C 300 216, 301 206, 303 197 C 309 205, 312 215, 306 223 Z" />
+      <path d="M 331 223 C 324 216, 325 207, 327 198 C 334 205, 337 215, 331 223 Z" />
+    </g>
+  </g>
+</svg>

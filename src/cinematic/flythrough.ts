@@ -1901,6 +1901,21 @@ export class CinematicFlythrough {
     out.perspective = this.perspective;
     return out;
   }
+  /** True while the camera is inside a subterranean Huldah Gate tunnel vault. */
+  isCameraInTunnel(): boolean {
+    const cam = this.engine.camera.position;
+    const xAmos = cam.x / AMAH;
+    const zAmos = cam.z / AMAH;
+    const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
+    const info = huldahTunnelInfo(xAmos, zAmos, this.era, this.existingPlatformOn);
+    return info !== null && (info.openShaft || cam.y < esplanadeY);
+  }
+  /** True while the walker's feet are inside a navigable Huldah Gate tunnel vault. */
+  isWalkerInTunnel(): boolean {
+    if (!this.isWalking) return false;
+    const info = huldahTunnelInfo(this.feet[0], this.feet[2], this.era, this.existingPlatformOn);
+    return info !== null && !info.openShaft;
+  }
   /** Find a valid walkable floor coordinate `[x, y, z]` in amos near `(xAmos, zAmos)`. */
   standPoint(xAmos: number, zAmos: number, preferredEyeAmos?: number): Vec3 {
     return this.ground.stand(xAmos, zAmos, preferredEyeAmos) ?? [xAmos, groundElevationAt(xAmos, zAmos, this.era), zAmos];

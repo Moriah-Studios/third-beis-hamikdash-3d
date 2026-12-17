@@ -69,6 +69,7 @@ export interface VRHostBridge {
   startStory(id: StoryId, sceneIdx?: number): void;
   runStoryAction(action: 'prev' | 'next' | 'toggle_play' | 'toggle_sound' | 'close'): void;
   playAweMoment(id: AweMomentId): void;
+  playVrFoley?(kind: 'hover' | 'select' | 'teleport'): void;
 }
 
 export interface VRControllerOptions {
@@ -1637,6 +1638,7 @@ export function createVRController(options: VRControllerOptions): VRController {
       const uiHit = raycastUI(controller);
       if (uiHit?.target === 'wrist') {
         uiConsumed = true;
+        host?.playVrFoley?.('select');
         toggleMenu();
         return;
       }
@@ -1645,6 +1647,7 @@ export function createVRController(options: VRControllerOptions): VRController {
         if (uiHit.buttonId) {
           const btn = rectList.find((r) => r.id === uiHit.buttonId);
           if (btn && !btn.disabled) {
+            host?.playVrFoley?.('select');
             btn.onClick();
             dirty = true;
           }
@@ -1665,7 +1668,10 @@ export function createVRController(options: VRControllerOptions): VRController {
       }
       if (held === controller) {
         if (elapsed >= HOLD_SECONDS) {
-          if (ring.visible && controller.visible) teleportTo(landing.x, landing.y, landing.z);
+          if (ring.visible && controller.visible) {
+            host?.playVrFoley?.('teleport');
+            teleportTo(landing.x, landing.y, landing.z);
+          }
         } else {
           selectWorld(controller);
         }
@@ -1841,7 +1847,10 @@ export function createVRController(options: VRControllerOptions): VRController {
       if (hit?.target === 'wrist') nextWrist = true;
     }
     if (nextHovered !== hoveredButtonId) {
-      if (nextHovered) pulseHaptic(leftSrc);
+      if (nextHovered) {
+        pulseHaptic(leftSrc);
+        host?.playVrFoley?.('hover');
+      }
       hoveredButtonId = nextHovered;
       dirty = true;
     }

@@ -33,6 +33,7 @@ import type { ShittahOptions } from '../data/shittos';
 import { CHAPTER_SOURCES, SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
 import type { CinematicFlythrough, FilmChapter, LightingChoice } from '../cinematic/flythrough';
+import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
 import { TempleMinimap } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
@@ -71,6 +72,7 @@ export interface SceneState {
   readonly live: { readonly moment: LiveMikdashMoment; readonly following: boolean } | null;
   readonly quality: Quality;
   readonly sound: boolean;
+  readonly audioMixer?: AudioMixerState;
   readonly scaleRef: boolean;
   readonly existingPlatform: boolean;
   readonly matmoniyos: boolean;
@@ -108,6 +110,8 @@ export interface HudActions {
   setQuality(quality: Quality): void;
   /** Resolves to true when sound plays. */
   toggleSound(): Promise<boolean>;
+  setAudioVolume?(target: 'master' | AudioBusName, value: number): void;
+  setAudioHrtf?(on: boolean): void;
   /** A link that opens the present view again. */
   shareUrl(): string;
 }
@@ -254,6 +258,13 @@ function template(lang: Lang): string {
     <select class="hud-select" data-ref="lighting" aria-label="${w('lighting')}" title="${w('lighting')}">${options(LIGHTING)}</select>
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
     ${iconButton('sound', 'soundOff')}
+    <div class="hud-mixer" data-ref="audioMixer" role="group" aria-label="${w('audioMixerLabel')}" hidden>
+      <label class="hud-mix-row"><span>${w('audioAmbient')}</span><input type="range" min="0" max="1" step="0.05" value="0.85" data-mix-bus="ambient" /></label>
+      <label class="hud-mix-row"><span>${w('audioMusic')}</span><input type="range" min="0" max="1" step="0.05" value="0.82" data-mix-bus="music" /></label>
+      <label class="hud-mix-row"><span>${w('audioSfx')}</span><input type="range" min="0" max="1" step="0.05" value="0.90" data-mix-bus="sfx" /></label>
+      <label class="hud-mix-row"><span>${w('audioUi')}</span><input type="range" min="0" max="1" step="0.05" value="0.65" data-mix-bus="ui" /></label>
+      <button type="button" class="hud-button hud-mix-hrtf" data-ref="audioHrtf" aria-pressed="false">${w('audioHrtf')}</button>
+    </div>
     ${iconButton('vr', 'vr', 'vrHint')}
     ${iconButton('share', 'share')}
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
@@ -702,6 +713,19 @@ export class TempleHUD {
       sound.setAttribute('aria-label', label);
       sound.title = label;
       sound.querySelector('.hud-icon-label')!.textContent = label;
+      this.ref('audioMixer').hidden = !state.sound;
+    }
+    const mix = state.audioMixer;
+    if (mix) {
+      const mixKey = `${mix.ambient.toFixed(2)}|${mix.music.toFixed(2)}|${mix.sfx.toFixed(2)}|${mix.ui.toFixed(2)}|${mix.hrtf}`;
+      if (this.changed('audioMixer', mixKey)) {
+        for (const slider of this.ref('audioMixer').querySelectorAll<HTMLInputElement>('[data-mix-bus]')) {
+          const bus = slider.dataset.mixBus as AudioBusName;
+          const nextVal = String(mix[bus]);
+          if (slider.value !== nextVal) slider.value = nextVal;
+        }
+        this.ref('audioHrtf').setAttribute('aria-pressed', String(mix.hrtf));
+      }
     }
     if (this.changed('scaleRef', state.scaleRef)) {
       for (const btn of this.element.querySelectorAll<HTMLElement>('[data-scale-ref]')) {
@@ -1027,6 +1051,17 @@ export class TempleHUD {
     click(this.ref('feedback'), () => this.openFeedback());
     click(this.ref('feedbackQuick'), () => this.openFeedback());
     click(this.ref('sound'), () => void this.sound());
+    for (const slider of this.ref('audioMixer').querySelectorAll<HTMLInputElement>('[data-mix-bus]')) {
+      slider.addEventListener('input', () => {
+        const bus = slider.dataset.mixBus as AudioBusName;
+        this.actions.setAudioVolume?.(bus, Number(slider.value));
+      }, { signal });
+    }
+    click(this.ref('audioHrtf'), () => {
+      const next = !(this.actions.state.audioMixer?.hrtf ?? false);
+      this.actions.setAudioHrtf?.(next);
+      this.actions.refresh();
+    });
     click(this.ref('vr'), async () => {
       this.setMore(false);
       const entered = await this.actions.enterVR().catch(() => false);
@@ -1500,6 +1535,9 @@ export class TempleHUD {
       else film.toggle();
     } else if (event.code === 'KeyH' && !event.repeat) {
       this.cycle();
+    } else if (event.code === 'KeyM' && !event.repeat) {
+      void this.sound();
+      return;
     } else if (event.code === 'KeyC' && !event.repeat) {
       film.setMode(film.mode === 'cinematic' ? 'explore' : 'cinematic');
     } else if (event.code === 'KeyF' && !event.repeat && film.mode === 'explore') {

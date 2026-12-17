@@ -952,6 +952,41 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .hud-extras .hud-button { padding: 0 10px; }
 }
 
+/* Compact Audio Mixer inside the Settings/More popover */
+.hud-mixer {
+  display: grid;
+  gap: 6px;
+  padding: 8px 9px;
+  border: 1px solid rgba(224, 190, 90, 0.24);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.hud-mixer[hidden] { display: none; }
+.hud-mix-row {
+  display: grid;
+  grid-template-columns: 1fr 92px;
+  align-items: center;
+  gap: 8px;
+  font: 500 0.72rem/1.2 var(--font-ui);
+  color: var(--hud-dim);
+}
+.hud:lang(he) .hud-mix-row { font-family: var(--font-hebrew); font-size: 0.88rem; }
+.hud-mix-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--hud-gold);
+  cursor: pointer;
+}
+.hud-mix-hrtf {
+  min-height: 30px !important;
+  justify-content: center !important;
+  font-size: 0.72rem;
+}
+.hud-mix-hrtf[aria-pressed='true'] {
+  border-color: var(--hud-gold);
+  background: rgba(212, 175, 55, 0.2);
+  color: var(--hud-gold);
+}
+
 /* The drawer and the card of the stage do not fit side by side. */
 @media (max-width: 899px) {
   .hud.has-drawer :is(.hud-stage, .temple-minimap, .hud-pad) { display: none !important; }

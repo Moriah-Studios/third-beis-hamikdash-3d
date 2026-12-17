@@ -42,6 +42,7 @@ export interface StoryTheaterController {
   jumpScene(idx: number): void;
   close(): void;
   setLanguage(lang: Lang): void;
+  syncSound(on: boolean): void;
   update(dt: number): void;
   updateLabels(labels: readonly StoryLabelProjection[]): void;
   getVrView(): VRStoryView | null;
@@ -49,6 +50,7 @@ export interface StoryTheaterController {
   readonly active: boolean;
   readonly playing: boolean;
   readonly sceneElapsed: number;
+  readonly currentSceneId: string | null;
   dispose(): void;
 }
 
@@ -336,6 +338,16 @@ export function createStoryTheater(
       lang = next;
       if (spec) render();
     },
+    syncSound(on: boolean) {
+      if (soundOn === on) return;
+      soundOn = on;
+      if (!soundOn) host.stopStoryAmbience?.();
+      else if (spec && playing) {
+        const sc = spec.scenes[sceneIdx];
+        if (sc) host.playStoryCue?.(sc.audioCue);
+      }
+      if (spec) render();
+    },
     update,
     updateLabels,
     getVrView,
@@ -343,6 +355,7 @@ export function createStoryTheater(
     get active() { return spec !== null; },
     get playing() { return spec !== null && playing; },
     get sceneElapsed() { return elapsed; },
+    get currentSceneId() { return spec?.scenes[sceneIdx]?.id ?? null; },
     dispose() {
       window.removeEventListener('keydown', onKeyDown, true);
       host.stopStoryAmbience?.();

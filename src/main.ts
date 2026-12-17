@@ -66,6 +66,7 @@ import { SOURCE_MAP } from './data/sources';
 import { QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
+import type { AudioBusName, AudioEngine, FootstepSurface, StudioFoleyKind } from './engine/audioEngine';
 import type { VRController, VRSourceCard } from './engine/vrController';
 import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
@@ -785,6 +786,108 @@ async function boot(): Promise<Temple> {
   const pickRoots = [temples, ...(engine.terrain ? [engine.terrain.group] : [])];
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
   let audio: TempleAudio | undefined;
+  let audioEngine: AudioEngine | undefined;
+  let audioInitTask: Promise<AudioEngine | null> | undefined;
+  let userMutedAudio = false;
+  let lastFootY = NaN;
+  let lastDialogueOpen = false;
+
+  const ensureAudioRig = async (existingContext?: AudioContext): Promise<AudioEngine | null> => {
+    if (audioEngine && audio) {
+      if (existingContext && existingContext !== audioEngine.ctx) void existingContext.close().catch(() => {});
+      return audioEngine;
+    }
+    if (audioInitTask) {
+      if (existingContext) void existingContext.close().catch(() => {});
+      return audioInitTask;
+    }
+    audioInitTask = (async () => {
+      try {
+        const [{ ensureAudioEngine }, { TempleAudio: TempleAudioCtor }] = await Promise.all([
+          import('./engine/audioEngine'),
+          import('./engine/templeAudio'),
+        ]);
+        const eng = ensureAudioEngine(existingContext);
+        if (!eng) return null;
+        audioEngine = eng;
+        if (!audio) audio = new TempleAudioCtor(eng);
+        eng.onChange((st) => {
+          playthroughCtrl?.syncSound(st.enabled);
+          storyTheater?.syncSound(st.enabled);
+          if (started) hud.sync();
+        });
+        return eng;
+      } catch (error) {
+        console.error(error);
+        void existingContext?.close().catch(() => {});
+        return null;
+      } finally {
+        audioInitTask = undefined;
+      }
+    })();
+    return audioInitTask;
+  };
+
+  const setUnifiedSound = async (on: boolean): Promise<boolean> => {
+    userMutedAudio = !on;
+    if (!on && !audioEngine) return false;
+    // Create & resume AudioContext synchronously inside the user gesture for iOS Safari reliability.
+    let preCtx: AudioContext | undefined;
+    if (on && !audioEngine && !audioInitTask && typeof window !== 'undefined') {
+      const Ctor = window.AudioContext
+        ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (Ctor) {
+        try {
+          preCtx = new Ctor();
+          void preCtx.resume().catch(() => {});
+        } catch {
+          preCtx = undefined;
+        }
+      }
+    }
+    const eng = await ensureAudioRig(preCtx);
+    if (!eng || !audio) return false;
+    await audio.setEnabled(on);
+    playthroughCtrl?.syncSound(eng.enabled);
+    storyTheater?.syncSound(eng.enabled);
+    return eng.enabled;
+  };
+
+  const footstepSurfaceAt = (feetAmos: readonly [number, number, number], inTunnel: boolean): FootstepSurface => {
+    if (inTunnel) return 'tunnel_stone';
+    const [fx, fy, fz] = feetAmos;
+    if (era === 'bayis_shlishi' && fx >= -125 && fx <= 265 && Math.abs(fz - 3) < 2.3) return 'water_shallow';
+    if (era !== 'mishkan' && era !== 'shiloh' && fx < -64 && fx > -145 && Math.abs(fz) < 14 && fy >= 3.5) {
+      return 'marble_sanctuary';
+    }
+    if (era === 'mishkan') return 'desert_sand';
+    if (era === 'shiloh' || (fy < -1 && Math.abs(fx) > 255 && fz < 460)) return 'earth_grass';
+    return 'ashlar_stone';
+  };
+
+  const stepWalkFootstep = (
+    feetAmos: readonly [number, number, number],
+    speed: number,
+    stridePhase: number,
+    inTunnel: boolean,
+  ): void => {
+    if (!audioEngine?.enabled) return;
+    if (speed > 0.45) {
+      const stepIdx = Math.floor(stridePhase / Math.PI);
+      if (stepIdx !== lastFootstepIdx) {
+        lastFootstepIdx = stepIdx;
+        const stair = Number.isFinite(lastFootY) && Math.abs(feetAmos[1] - lastFootY) > 0.08;
+        lastFootY = feetAmos[1];
+        audioEngine.playFootstep(footstepSurfaceAt(feetAmos, inTunnel), { stair, speed });
+      }
+    } else if (speed <= 0.2) {
+      lastFootstepIdx = -1;
+      lastFootY = feetAmos[1];
+    }
+  };
+
+  const kliFoleyKind = (id: InspectableKliId): StudioFoleyKind =>
+    id === 'kiyor' ? 'bronze' : id === 'mizbeach_haolah' ? 'stone' : 'gold';
 
   // ------------------------------------------------------------------------
   // State of the scene. Every change goes through the functions below.
@@ -1105,6 +1208,7 @@ async function boot(): Promise<Temple> {
   );
   const setMatmoniyos = (on: boolean): void => {
     matmoniyosOn = on;
+    audioEngine?.playStudioFoley(on ? 'cutaway_open' : 'cutaway_close');
     syncMatmoniyos(on);
   };
 
@@ -1141,6 +1245,7 @@ async function boot(): Promise<Temple> {
   );
   const setSanctuaryCutaway = (on: boolean): void => {
     cutawayOn = on;
+    audioEngine?.playStudioFoley(on ? 'cutaway_open' : 'cutaway_close');
     syncCutaway(on);
   };
 
@@ -1361,6 +1466,7 @@ async function boot(): Promise<Temple> {
     leaveSequence();
     film.setLighting(momentSpec.lighting);
     if (momentSpec.glideByEra) {
+      if (audioEngine?.enabled) void ensureSfx().then((sfx) => sfx.playAweSwell(id));
       const rawPts = momentSpec.glideByEra(era, existingPlatformOn);
       if (vr?.isPresenting && rawPts.length) {
         teleportVrToAmos(rawPts[0]!.pos, rawPts[0]!.target, true);
@@ -1374,6 +1480,7 @@ async function boot(): Promise<Temple> {
         film.playGlide(pts);
       }
     } else if (momentSpec.cameraByEra) {
+      if (audioEngine?.enabled) void ensureSfx().then((sfx) => sfx.playAweSwell(id));
       const { pos, target, fov } = momentSpec.cameraByEra(era);
       if (vr?.isPresenting) teleportVrToAmos(pos, target, false);
       else film.flyTo(meters(pos), meters(target), fov);
@@ -1390,15 +1497,14 @@ async function boot(): Promise<Temple> {
     if (!playthroughCtrl?.active || !playthroughWorld) return;
     const walker = film.getWalkerState(walkerFrame);
     playthroughWorld.update(film.elapsed, dt, walker, standAt);
-    if (playthroughSfx && walker.walking && walker.speed > 0.45 && playthroughCtrl.currentMode !== 'story') {
-      const stepIdx = Math.floor(walker.stridePhase / Math.PI);
-      if (stepIdx !== lastFootstepIdx) {
-        lastFootstepIdx = stepIdx;
-        const onStone = era !== 'mishkan' && walker.feetAmos[1] >= -1;
-        playthroughSfx.playFootstep(onStone);
-      }
-    } else if (walker.speed <= 0.2) {
-      lastFootstepIdx = -1;
+    if (walker.walking && playthroughCtrl.currentMode !== 'story') {
+      stepWalkFootstep(walker.feetAmos, walker.speed, walker.stridePhase, film.isWalkerInTunnel());
+    }
+    const dlgOpen = playthroughCtrl.dialogueOpen;
+    if (dlgOpen !== lastDialogueOpen) {
+      lastDialogueOpen = dlgOpen;
+      playthroughSfx?.setDialogueDuck(dlgOpen);
+      if (dlgOpen) playthroughSfx?.play('dialogue');
     }
     proximity.callouts = playthroughWorld.getVisibleCallouts(
       engine.camera,
@@ -1432,14 +1538,8 @@ async function boot(): Promise<Temple> {
     vrWalkerFrame.speed = speed;
     vrWalkerFrame.stridePhase += distMoved * 2.4;
     playthroughWorld.update(vrElapsed, dt, vrWalkerFrame, standAt);
-    if (playthroughSfx && speed > 0.45 && playthroughCtrl.currentMode !== 'story') {
-      const stepIdx = Math.floor(vrWalkerFrame.stridePhase / Math.PI);
-      if (stepIdx !== lastFootstepIdx) {
-        lastFootstepIdx = stepIdx;
-        playthroughSfx.playFootstep(era !== 'mishkan' && fy >= -1);
-      }
-    } else if (speed <= 0.2) {
-      lastFootstepIdx = -1;
+    if (playthroughCtrl.currentMode !== 'story') {
+      stepWalkFootstep(vrFeetAmos, speed, vrWalkerFrame.stridePhase, film.isCameraInTunnel());
     }
     proximity.callouts = [];
     proximity.feetAmos = vrFeetAmos;
@@ -1453,6 +1553,9 @@ async function boot(): Promise<Temple> {
   const syncStoryFrame = (): void => {
     if (!storyTheater?.active || !storyStage) return;
     storyStage.update(film.elapsed, storyTheater.sceneElapsed);
+    if (storyTheater.playing && storyTheater.currentSceneId) {
+      playthroughSfx?.updateStoryScene(storyTheater.currentSceneId, storyTheater.sceneElapsed);
+    }
     storyTheater.updateLabels(
       storyStage.getProjectedLabels(
         engine.camera,
@@ -1471,9 +1574,13 @@ async function boot(): Promise<Temple> {
   };
 
   const ensureSfx = async (): Promise<PlaythroughSfx> => {
+    const eng = await ensureAudioRig();
     if (!playthroughSfx) {
       const { createPlaythroughSfx } = await import('./engine/playthroughSfx');
-      playthroughSfx = createPlaythroughSfx(!deterministic);
+      playthroughSfx = createPlaythroughSfx(eng ?? !deterministic);
+    }
+    if (!deterministic && !userMutedAudio && eng && !eng.enabled) {
+      await setUnifiedSound(true);
     }
     return playthroughSfx;
   };
@@ -1508,6 +1615,7 @@ async function boot(): Promise<Temple> {
               film.setWalking(false);
               film.setLighting(scene.lighting);
               storyStage?.setScene(scene.id, standAt);
+              playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
               if (vr?.isPresenting) {
                 if (scene.glide.length >= 1) {
                   const w = scene.glide[0]!;
@@ -1537,7 +1645,7 @@ async function boot(): Promise<Temple> {
               playthroughSfx?.stopStoryAmbience();
             },
             setSfxEnabled(on) {
-              playthroughSfx?.setEnabled(on);
+              void setUnifiedSound(on);
             },
             onExit() {
               playthroughSfx?.stopStoryAmbience();
@@ -1652,7 +1760,7 @@ async function boot(): Promise<Temple> {
               playthroughSfx?.play(kind);
             },
             setSfxEnabled(on) {
-              playthroughSfx?.setEnabled(on);
+              void setUnifiedSound(on);
             },
             openSource(sourceId) {
               hud.openSource(sourceId);
@@ -1986,6 +2094,7 @@ async function boot(): Promise<Temple> {
         if (!keilimStage) return null;
         const aspect = studioAspect();
         const st = keilimStage.load(kliId, aspect);
+        if (!immediateCam) audioEngine?.playStudioFoley(kliFoleyKind(kliId));
         if (explodePreset > 0) {
           keilimStage.setExplode(explodePreset);
           const cam = keilimStage.getCameraPreset(aspect, explodePreset);
@@ -2005,17 +2114,22 @@ async function boot(): Promise<Temple> {
           },
           onExplodeChange(value) {
             keilimStage?.setExplode(value);
+            audioEngine?.playStudioFoley('slide', value);
           },
           onCutawayChange(axis, pos, flip) {
             keilimStage?.setCutaway(axis, pos, flip);
+            audioEngine?.playStudioFoley('tick');
           },
           onXrayChange(on) {
             keilimStage?.setXray(on);
+            audioEngine?.playStudioFoley('xray');
           },
           onTurntableChange(on) {
             keilimStage?.setTurntable(on);
+            audioEngine?.playStudioFoley('tick');
           },
           onSelectPart(partId) {
+            if (partId) audioEngine?.playStudioFoley('part_tap');
             focusStudioPart(partId);
           },
           onResetView() {
@@ -2286,7 +2400,9 @@ async function boot(): Promise<Temple> {
         getFloorHeight: (x, z, y) => film.getFloorHeight(x, z, y),
         onSessionChange(active) {
           ui.hidden = active;
+          audioEngine?.setBackgroundProtected(active);
           if (active) {
+            audioEngine?.setHrtf(true);
             film.pause();
             playSequence(false);
             vrElapsed = film.elapsed;
@@ -2368,6 +2484,7 @@ async function boot(): Promise<Temple> {
           startStory(id, sceneIdx = 0) { startStory(id, sceneIdx); },
           runStoryAction(action) { storyTheater?.runVrAction(action); },
           playAweMoment(id) { playAweMoment(id); },
+          playVrFoley(kind) { audioEngine?.playVrFoley(kind); },
         },
       });
     }
@@ -2387,7 +2504,8 @@ async function boot(): Promise<Temple> {
       get quality() { return engine.quality; },
       get events() { return library; },
       get live() { return moment && { moment, following: following && sequence !== null }; },
-      get sound() { return audio?.isEnabled() ?? false; },
+      get sound() { return audioEngine?.enabled ?? false; },
+      get audioMixer() { return audioEngine?.state; },
       get scaleRef() { return scaleRefOn; },
       get existingPlatform() { return existingPlatformOn; },
       get matmoniyos() { return matmoniyosOn; },
@@ -2439,20 +2557,13 @@ async function boot(): Promise<Temple> {
       }
     },
     async toggleSound() {
-      if (audio) return audio.toggle();
-      // The browser lets sound start only inside the click, so the context comes before the import.
-      const context = typeof AudioContext === 'undefined' ? undefined : new AudioContext();
-      void context?.resume().catch(() => {});
-      try {
-        const { TempleAudio } = await import('./engine/templeAudio');
-        if (!audio) audio = new TempleAudio(context);
-        else void context?.close();
-        return await audio.toggle();
-      } catch (error) {
-        console.error(error);
-        void context?.close();
-        return false;
-      }
+      return setUnifiedSound(!(audioEngine?.enabled ?? false));
+    },
+    setAudioVolume(target: 'master' | AudioBusName, value: number) {
+      audioEngine?.setVolume(target, value);
+    },
+    setAudioHrtf(on: boolean) {
+      audioEngine?.setHrtf(on);
     },
   };
   await hebrewSourcesTask;
@@ -2600,6 +2711,9 @@ async function boot(): Promise<Temple> {
         animateFestival(vrElapsed);
         if (storyTheater?.active && storyStage) {
           storyStage.update(vrElapsed, storyTheater.sceneElapsed);
+          if (storyTheater.playing && storyTheater.currentSceneId) {
+            playthroughSfx?.updateStoryScene(storyTheater.currentSceneId, storyTheater.sceneElapsed);
+          }
         }
         syncPlaythroughVrFrame(dt);
       } else if (keilimUi?.active && keilimStage) {
@@ -2619,11 +2733,19 @@ async function boot(): Promise<Temple> {
         }
         keilimControls?.update();
         keilimStage.update(dt, studioElapsed);
+        if (audio && audioEngine?.enabled) {
+          audioEngine.syncListener(engine.camera);
+          audio.update(engine.camera.position, { era, studioActive: true });
+        }
         engine.renderer.info.reset();
         engine.render();
         return;
       } else {
         film.update(dt);
+        if (film.walking && !playthroughCtrl?.active) {
+          const w = film.getWalkerState(walkerFrame);
+          stepWalkFootstep(w.feetAmos, w.speed, w.stridePhase, film.isWalkerInTunnel());
+        }
         advanceSequence(dt);
         storyTheater?.update(dt);
         const cameraMovedPre = !lastView.equals(engine.camera.matrixWorld);
@@ -2643,12 +2765,20 @@ async function boot(): Promise<Temple> {
       const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing);
       if (activeMotion) idleSince = now;
       lastDraw = now;
-      if (audio) {
+      if (audio && audioEngine?.enabled) {
+        audioEngine.syncListener(engine.camera);
         const stage = sequence && stageOf(sequence);
-        // The sound rig gives the trumpet signal itself when a stage that has one begins.
+        // The sound rig gives the trumpet/ceremonial signal itself when a stage begins.
         sound.era = era;
         sound.stageId = stage?.id ?? null;
         sound.cue = cueOf(stage);
+        sound.festivalId = openFestival();
+        sound.insideSanctuary = cutawayOn ? false : undefined;
+        sound.inTunnel = film.isCameraInTunnel();
+        sound.existingPlatformOn = existingPlatformOn;
+        sound.todayOverlay = today !== 'off';
+        sound.dayOfWeek = moment?.hebrewDate.dayOfWeek ?? liveNow().getDay();
+        sound.studioActive = false;
         audio.update(vr?.isPresenting ? engine.camera.getWorldPosition(ahead) : engine.camera.position, sound);
       }
       draw();
@@ -2847,3 +2977,9 @@ window.__TEMPLE_APP__ = {
   setWalking: (on) => built().setWalking(on),
   getShareUrl: () => built().getShareUrl(),
 };
+
+if (!deterministic && import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

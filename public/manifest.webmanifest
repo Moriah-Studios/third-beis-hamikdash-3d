@@ -1,0 +1,79 @@
+{
+  "name": "The Third Beis HaMikdash 3D",
+  "short_name": "Beis HaMikdash",
+  "description": "Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English and Hebrew.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0a0d",
+  "theme_color": "#0b0a0d",
+  "categories": ["education", "reference"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Keilim 3D Studio",
+      "short_name": "Keilim Studio",
+      "description": "Inspect the sacred vessels in 3D starting with the Aron HaBris.",
+      "url": "/?inspect=aron_habris",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Happening Right Now",
+      "short_name": "Live Avodah",
+      "description": "See the daily Temple service happening at this Jerusalem hour.",
+      "url": "/?live=1",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Bayis Sheni",
+      "short_name": "Bayis Sheni",
+      "description": "Explore the Second Temple reconstruction.",
+      "url": "/?era=bayis_sheni",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
