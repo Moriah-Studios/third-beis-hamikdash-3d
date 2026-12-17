@@ -12,6 +12,7 @@ Before modifying 3D builders, colliders, eras, Torah data, or UI overlays in thi
    - Never block tunnels with opaque `m.dark` caps or solid plinths (`base: -134`) over walkable passages. Carve real hollow vaults + deck holes + thin deck slabs + tunnel side-wall colliders (`noFloor: true`) + tunnel-aware camera clamping.
    - Keep `WalkGround.step()` sub-stepped (`<= 0.30` amos) so fast movement never tunnels through walls.
    - Stairs over sloped terrain must have stepped cheek walls following the tread slope; hide stylized ancient Ir David/Ophel placeholder blocks whenever Bing aerial Modern Jerusalem is active.
+   - Check Har HaBayis stations, benches, circuits, and patrols against Shittah-variant structures (especially `ezrasNashimThird` walls, corner Lishkos, balconies, and 15 semicircular steps), not just base `WALL_COLLIDERS`.
 3. **Halachic & Content Guardrails:**
    - Bayis Sheni & Ezra use opposite-folded double *Parochos* (*Amah Traksin*, *Yoma* 5:1 — outer open south `+Z`, inner open north `-Z`), never a centered gap; keep colliders, portal gaps, and Devir cameras aligned.
    - **Period-appropriate civilian dress:** Regular people (not Kohanim/Levi'im/Melech in special Torah garments) wear contemporary Yom Tov dress in `bayis_shlishi`, Second Temple tunics/tallit mantles in `bayis_sheni`/`bayis_sheni_ezra`, and Biblical tunics/sashes in `mishkan`/`shiloh`/`bayis_rishon` (still barefoot on Har HaBayis per *Berachos* 9:5).
