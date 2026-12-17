@@ -1140,7 +1140,11 @@ function shadowOf(shape: THREE.BufferGeometry, places: readonly THREE.Matrix4[],
   caster.raycast = () => undefined;
   caster.userData.shadowOnly = true;
   // The shadow map is drawn first, with all of them. Then the renderer passes over a batch of none.
-  caster.onBeforeRender = () => { caster.count = 0; };
+  // WebGPURenderer also invokes onBeforeRender during orthographic shadow passes, so skip clearing there.
+  caster.onBeforeRender = (_renderer, _scene, camera) => {
+    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) return;
+    caster.count = 0;
+  };
   caster.onAfterRender = () => { caster.count = count; };
   return caster;
 }

@@ -1,15 +1,15 @@
 /**
  * WebGPU Capability Probe, Experimental Renderer Bootstrap & TSL Migration Telemetry
- * (Part 1 of the WebGPU modernization track for Three.js r187+).
+ * (Three.js r187+ WebGPU / TSL `three/tsl` runtime support).
  *
  * Design guardrails:
- *  - Zero startup bundle overhead: `three/webgpu` is only dynamically imported when
- *    explicitly requested (`?renderer=webgpu`) and supported by the browser.
- *  - Because the main Temple scene currently relies on 24 custom GLSL `ShaderMaterial`s,
- *    22 `onBeforeCompile` material hooks, and `EffectComposer`/`GTAOPass`, the primary
- *    runtime safely remains on WebGL2 until those shaders are migrated to TSL (`three/tsl`),
- *    while exposing live adapter telemetry, shader-readiness auditing, and an isolated
- *    experimental WebGPU renderer helper for pure-PBR/Node scenes (e.g. GLB preview).
+ *  - Zero startup bundle overhead: `three/webgpu` and `three/tsl` are only dynamically
+ *    imported when explicitly requested (`?renderer=webgpu`).
+ *  - Default sessions run on battle-tested WebGL2 with zero regressions while exposing
+ *    live adapter telemetry and TSL material readiness auditing.
+ *  - When `?renderer=webgpu` is active and WebGPU initializes, the live scene runs on
+ *    `WebGPURenderer` + `RenderPipeline` + TSL `NodeMaterial`s (`readinessPct === 100`),
+ *    with automatic seamless WebGL2 fallback when hardware WebGPU is unavailable.
  */
 import * as THREE from 'three';
 
@@ -29,10 +29,18 @@ export interface GpuAdapterReport {
   readonly sceneShaderAudit?: {
     readonly totalMaterials: number;
     readonly pbrReadyMaterials: number;
+    readonly tslNodeMaterials: number;
+    readonly tslFallbackMaterials: number;
     readonly glslShaderMaterials: number;
     readonly glslOnBeforeCompileHooks: number;
     readonly readinessPct: number;
   };
+}
+
+export interface GpuRuntimeState {
+  readonly activeBackend: 'webgl2' | 'webgpu';
+  readonly fallbackReason?: string | null;
+  readonly adapterInfo?: GpuAdapterReport['adapterInfo'];
 }
 
 interface NavigatorGpuLike {
@@ -46,6 +54,8 @@ interface NavigatorGpuLike {
 export function auditSceneWebGpuReadiness(root: THREE.Object3D): NonNullable<GpuAdapterReport['sceneShaderAudit']> {
   const seen = new Set<THREE.Material>();
   let pbrReadyMaterials = 0;
+  let tslNodeMaterials = 0;
+  let tslFallbackMaterials = 0;
   let glslShaderMaterials = 0;
   let glslOnBeforeCompileHooks = 0;
 
@@ -55,7 +65,10 @@ export function auditSceneWebGpuReadiness(root: THREE.Object3D): NonNullable<Gpu
     for (const m of Array.isArray(mat) ? mat : [mat]) {
       if (!m || seen.has(m)) continue;
       seen.add(m);
-      if ((m as THREE.ShaderMaterial).isShaderMaterial) {
+      if ((m as unknown as { isNodeMaterial?: boolean }).isNodeMaterial) {
+        if (m.userData?.tslFallback === true) tslFallbackMaterials += 1;
+        else tslNodeMaterials += 1;
+      } else if ((m as THREE.ShaderMaterial).isShaderMaterial) {
         glslShaderMaterials += 1;
       } else if (m.onBeforeCompile && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) {
         glslOnBeforeCompileHooks += 1;
@@ -66,10 +79,13 @@ export function auditSceneWebGpuReadiness(root: THREE.Object3D): NonNullable<Gpu
   });
 
   const totalMaterials = seen.size;
-  const readinessPct = totalMaterials > 0 ? Math.round((pbrReadyMaterials / totalMaterials) * 100) : 100;
+  const readyMaterials = pbrReadyMaterials + tslNodeMaterials;
+  const readinessPct = totalMaterials > 0 ? Math.round((readyMaterials / totalMaterials) * 100) : 100;
   return {
     totalMaterials,
     pbrReadyMaterials,
+    tslNodeMaterials,
+    tslFallbackMaterials,
     glslShaderMaterials,
     glslOnBeforeCompileHooks,
     readinessPct,
@@ -80,16 +96,29 @@ export function auditSceneWebGpuReadiness(root: THREE.Object3D): NonNullable<Gpu
 export async function probeGpuCapabilities(
   scene?: THREE.Object3D,
   webgpuRequested = false,
+  runtimeState?: GpuRuntimeState,
 ): Promise<GpuAdapterReport> {
   const nav = typeof navigator !== 'undefined' ? (navigator as unknown as { gpu?: NavigatorGpuLike }) : undefined;
   const sceneShaderAudit = scene ? auditSceneWebGpuReadiness(scene) : undefined;
+  const activeBackend: 'webgl2' | 'webgpu' = runtimeState?.activeBackend ?? 'webgl2';
+
+  if (activeBackend === 'webgpu') {
+    return {
+      activeBackend: 'webgpu',
+      webgpuAvailable: true,
+      webgpuRequested: true,
+      fallbackReason: null,
+      adapterInfo: runtimeState?.adapterInfo,
+      sceneShaderAudit,
+    };
+  }
 
   if (!nav?.gpu) {
     return {
       activeBackend: 'webgl2',
       webgpuAvailable: false,
       webgpuRequested,
-      fallbackReason: 'Browser does not expose navigator.gpu',
+      fallbackReason: runtimeState?.fallbackReason ?? 'Browser does not expose navigator.gpu',
       sceneShaderAudit,
     };
   }
@@ -101,7 +130,7 @@ export async function probeGpuCapabilities(
         activeBackend: 'webgl2',
         webgpuAvailable: false,
         webgpuRequested,
-        fallbackReason: 'No compatible WebGPU hardware adapter found',
+        fallbackReason: runtimeState?.fallbackReason ?? 'No compatible WebGPU hardware adapter found',
         sceneShaderAudit,
       };
     }
@@ -116,10 +145,14 @@ export async function probeGpuCapabilities(
       activeBackend: 'webgl2',
       webgpuAvailable: true,
       webgpuRequested,
-      fallbackReason: hasGlslBlockers
-        ? 'WebGPU adapter ready; scene uses legacy GLSL ShaderMaterials/onBeforeCompile pending TSL port — running WebGL2 safely.'
-        : null,
-      adapterInfo: {
+      fallbackReason:
+        runtimeState?.fallbackReason ??
+        (webgpuRequested
+          ? 'WebGPU initialization fell back safely to WebGL2.'
+          : hasGlslBlockers
+            ? 'WebGPU adapter ready; running default WebGL2 (launch with ?renderer=webgpu for live WebGPU/TSL mode).'
+            : null),
+      adapterInfo: runtimeState?.adapterInfo ?? {
         vendor: info.vendor ?? 'unknown',
         architecture: info.architecture ?? 'unknown',
         device: info.device ?? 'unknown',
@@ -134,7 +167,7 @@ export async function probeGpuCapabilities(
       activeBackend: 'webgl2',
       webgpuAvailable: false,
       webgpuRequested,
-      fallbackReason: error instanceof Error ? error.message : String(error),
+      fallbackReason: runtimeState?.fallbackReason ?? (error instanceof Error ? error.message : String(error)),
       sceneShaderAudit,
     };
   }
@@ -142,7 +175,7 @@ export async function probeGpuCapabilities(
 
 /**
  * Lazy-load and initialize a Three.js `WebGPURenderer` for pure-PBR / TSL Node scenes
- * (e.g. standalone GLB/Keilim inspection or future full TSL scene cutover).
+ * (e.g. standalone GLB/Keilim inspection or live `?renderer=webgpu` cutover).
  * Returns `null` cleanly when WebGPU is unavailable so callers fall back to WebGL2.
  */
 export async function tryCreateWebGpuRenderer(opts: {

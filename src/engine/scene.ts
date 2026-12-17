@@ -22,8 +22,14 @@ import {
   createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
-import { applyBoxUV, createMaterialLibrary } from '../materials/textures';
+import { applyBoxUV, createMaterialLibrary, getRendererMaxTextureSize } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
+import type {
+  GroundAerialUniformRefs,
+  TerrainClearUniformRefs,
+  TslSceneBridge,
+  WebGpuRuntimeHandle,
+} from './webgpuRuntime';
 import { tagSource } from './sourceTags';
 import { VisibilitySet, registerPatches, simplifyGeometry, indexGeometry } from './visibility';
 
@@ -1181,6 +1187,10 @@ export interface JerusalemTerrain {
   setCoarse(coarse: boolean): void;
   /** Enable/disable real-aerial orthophoto draping and urban tree clearing for Bayis Shlishi / Today. */
   setModernAerial(near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean): void;
+  /** Live aerial uniform handles shared with the lazy TSL terrain shader in WebGPU mode. */
+  readonly aerialUniforms?: GroundAerialUniformRefs;
+  /** Live Herodian/modern clearing handles shared with the lazy TSL foliage shader in WebGPU mode. */
+  readonly clearUniforms?: TerrainClearUniformRefs;
   dispose(): void;
 }
 
@@ -1666,6 +1676,8 @@ export function buildJerusalemTerrain(
   return {
     group,
     heightAt: terrainHeightAt,
+    aerialUniforms,
+    clearUniforms: { herodClear, modernUrban },
     setMountMode,
     setPlatformVisible(visible) {
       setMountMode(visible ? 'square' : 'none');
@@ -2043,17 +2055,24 @@ export interface TempleEngineOptions {
   terrain?: JerusalemTerrainOptions | false;
   /** Wide shafts over the Azarah. Default true. */
   azarahBeams?: boolean;
+  /** Optional pre-initialized WebGPU runtime (only supplied when `?renderer=webgpu` succeeded). */
+  webgpu?: WebGpuRuntimeHandle | null;
+  /** Optional diagnostic reason recorded when `?renderer=webgpu` fell back to WebGL2. */
+  webgpuFallbackReason?: string | null;
 }
 
 export class TempleEngine {
   readonly renderer: THREE.WebGLRenderer;
+  readonly activeBackend: 'webgl2' | 'webgpu';
+  readonly webgpuFallbackReason: string | null;
+  readonly webgpuAdapterInfo: WebGpuRuntimeHandle['adapterInfo'] | undefined;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
-  readonly composer: EffectComposer;
+  readonly composer: EffectComposer | null;
   readonly bloom: UnrealBloomPass;
-  /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets. */
-  readonly contactShade: GTAOPass;
-  private readonly contactPass: ContactShadePass;
+  /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets (WebGL2). */
+  readonly contactShade: GTAOPass | null;
+  private readonly contactPass: ContactShadePass | null;
   readonly materials: MaterialLibrary;
   /** The sun, or the moon at twilight. */
   readonly sun: THREE.DirectionalLight;
@@ -2070,16 +2089,19 @@ export class TempleEngine {
     lampGlow: 1,
   };
 
+  private readonly webgpu: WebGpuRuntimeHandle | null;
+  private readonly tslBridge: TslSceneBridge | null;
+  private readonly webgpuPost: ReturnType<WebGpuRuntimeHandle['createPostProcessing']> | null;
   private readonly container: HTMLElement;
   private readonly fixedPixelRatio: number | undefined;
   private readonly skyUniforms = createSkyUniforms();
-  private readonly skyBaker: SkyBaker;
-  private readonly envSkyBaker: SkyBaker;
+  private readonly skyBaker: SkyBaker | null;
+  private readonly envSkyBaker: SkyBaker | null;
   private skyDirty = true;
   private lastSkyBakeTime = -1e9;
   private readonly sky: ReturnType<typeof createSkyDome>;
-  private readonly pmrem: THREE.PMREMGenerator;
-  private readonly environments = new Map<TimeOfDay | number, THREE.WebGLRenderTarget>();
+  private readonly pmrem: THREE.PMREMGenerator | null;
+  private readonly environments = new Map<TimeOfDay | number, { texture: THREE.Texture; dispose(): void }>();
   private environmentKey: TimeOfDay | number = 'tamid_morning';
   private environmentLight = PRESETS.tamid_morning;
   private readonly stepLight = structuredClone(PRESETS.tamid_morning);
@@ -2101,7 +2123,7 @@ export class TempleEngine {
   private readonly onPart = ({ child }: { child: THREE.Object3D }): void => this.receive(child);
   /** The fill lights of the rooms, with the strength and the reach that their builders gave them. */
   private readonly roomLights = new Map<THREE.PointLight, { power: number; reach: number }>();
-  private readonly output: OutputPass;
+  private readonly output: OutputPass | null;
   private readonly eye = new THREE.Vector3();
   private readonly shadowView = new THREE.Matrix4();
   private readonly shadowSeen = new THREE.Box3();
@@ -2129,31 +2151,47 @@ export class TempleEngine {
     const initialQuality = options.quality ?? requestedQuality() ?? DEFAULT_QUALITY;
     this.qualityPreset = initialQuality;
 
-    this.renderer = new THREE.WebGLRenderer({
-      // The composer does the multisampling. The canvas needs its own only when 'low' draws straight to it.
-      antialias: initialQuality === 'low',
-      // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
-      // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
-      preserveDrawingBuffer: isCapture(),
-      powerPreference: 'high-performance',
-    });
-    const targetFormat = targetOptions(this.renderer, samples);
-    const { domElement } = this.renderer;
-    const { signal } = this.contextEvents;
-    domElement.addEventListener('webglcontextlost', (event) => {
-      event.preventDefault();
-      this.contextLost = true;
-    }, { signal });
-    domElement.addEventListener('webglcontextrestored', () => {
-      this.contextLost = false;
-      this.visibility.bindShadowMap(this.renderer);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-      this.skyDirty = true;
-      this.resetEnvironments();
-      this.visibility.invalidateShadows();
-      this.render();
-    }, { signal });
+    this.webgpu = options.webgpu ?? null;
+    this.activeBackend = this.webgpu ? 'webgpu' : 'webgl2';
+    this.webgpuFallbackReason = this.webgpu ? null : (options.webgpuFallbackReason ?? null);
+    this.webgpuAdapterInfo = this.webgpu?.adapterInfo;
+
+    let targetFormat: THREE.RenderTargetOptions | null = null;
+    if (this.webgpu) {
+      const gpuRenderer = this.webgpu.renderer;
+      gpuRenderer.onDeviceLost = (info) => {
+        this.contextLost = true;
+        console.warn('WebGPU device lost:', info.reason, info.message);
+      };
+      this.renderer = gpuRenderer as unknown as THREE.WebGLRenderer;
+    } else {
+      this.renderer = new THREE.WebGLRenderer({
+        // The composer does the multisampling. The canvas needs its own only when 'low' draws straight to it.
+        antialias: initialQuality === 'low',
+        // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
+        // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
+        preserveDrawingBuffer: isCapture(),
+        powerPreference: 'high-performance',
+      });
+      targetFormat = targetOptions(this.renderer, samples);
+      const { domElement } = this.renderer;
+      const { signal } = this.contextEvents;
+      domElement.addEventListener('webglcontextlost', (event) => {
+        event.preventDefault();
+        this.contextLost = true;
+      }, { signal });
+      domElement.addEventListener('webglcontextrestored', () => {
+        this.contextLost = false;
+        this.visibility.bindShadowMap(this.renderer);
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+        this.skyDirty = true;
+        this.resetEnvironments();
+        this.visibility.invalidateShadows();
+        this.render();
+      }, { signal });
+    }
+
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // Update the headset pose before our visibility pass, once per stereo frame.
     this.renderer.xr.cameraAutoUpdate = false;
@@ -2161,8 +2199,8 @@ export class TempleEngine {
     this.renderer.shadowMap.enabled = true;
     // three r187 removed PCFSoftShadowMap. PCFShadowMap is now the soft filter.
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    // `render` asks for a new map when the last one no longer holds.
-    this.renderer.shadowMap.autoUpdate = false;
+    // `render` asks for a new map when the last one no longer holds (WebGLRenderer).
+    if (!this.webgpu) this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setClearColor(0x0b0a0d, 1);
     this.renderer.domElement.style.display = 'block';
     container.appendChild(this.renderer.domElement);
@@ -2174,12 +2212,38 @@ export class TempleEngine {
     // The scene is an identity container. Re-composing it would force every
     // static descendant to multiply its world matrix on every pass.
     this.scene.matrixAutoUpdate = false;
-    this.receive(this.scene);
     this.scene.fog = new THREE.FogExp2(0xffffff, 0.0004);
-    this.skyBaker = createSkyBaker(targetFormat.type, initialQuality === 'low' ? 1024 : 2048, initialQuality === 'low' ? 512 : 1024);
-    this.envSkyBaker = createSkyBaker(targetFormat.type, 512, 256);
-    this.skyUniforms.uSkyMap.value = this.skyBaker.target.texture;
-    this.skyUniforms.uSkyDecode.value = this.skyBaker.decode;
+    if (this.webgpu) {
+      this.skyBaker = null;
+      this.envSkyBaker = null;
+      this.pmrem = null;
+    } else {
+      const formatType = targetFormat!.type!;
+      this.skyBaker = createSkyBaker(formatType, initialQuality === 'low' ? 1024 : 2048, initialQuality === 'low' ? 512 : 1024);
+      this.envSkyBaker = createSkyBaker(formatType, 512, 256);
+      this.skyUniforms.uSkyMap.value = this.skyBaker.target.texture;
+      this.skyUniforms.uSkyDecode.value = this.skyBaker.decode;
+      this.pmrem = environmentGenerator(this.renderer, formatType);
+    }
+
+    this.materials = createMaterialLibrary(this.renderer, initialQuality);
+    this.terrain = options.terrain === false
+      ? null
+      : buildJerusalemTerrain(this.materials, this.skyUniforms, options.terrain);
+
+    if (this.webgpu) {
+      this.tslBridge = this.webgpu.createTslBridge({
+        skyUniforms: this.skyUniforms,
+        groundAerialUniforms: this.terrain?.aerialUniforms ?? null,
+        terrainClearUniforms: this.terrain?.clearUniforms ?? null,
+      });
+      this.webgpuPost = this.webgpu.createPostProcessing(this.scene, this.camera);
+    } else {
+      this.tslBridge = null;
+      this.webgpuPost = null;
+    }
+
+    this.receive(this.scene);
     this.sky = createSkyDome(this.skyUniforms, SKY_RADIUS);
     this.scene.add(this.sky);
 
@@ -2194,11 +2258,6 @@ export class TempleEngine {
     this.visibility = new VisibilitySet(this.scene, this.renderer);
     this.visibility.exact = isCapture();
     this.visibility.fitShadow = (region) => this.fitShadow(region);
-    this.pmrem = environmentGenerator(this.renderer, targetFormat.type);
-    this.materials = createMaterialLibrary(this.renderer, initialQuality);
-    this.terrain = options.terrain === false
-      ? null
-      : buildJerusalemTerrain(this.materials, this.skyUniforms, options.terrain);
     if (this.terrain) {
       this.scene.add(this.terrain.group);
       freezeStaticTransforms(this.terrain.group);
@@ -2206,31 +2265,45 @@ export class TempleEngine {
     }
     if (options.azarahBeams ?? true) this.addAzarahBeams();
 
-    const target = new THREE.WebGLRenderTarget(16, 16, targetFormat);
-    this.composer = new EffectComposer(this.renderer, target);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.contactPass = new ContactShadePass(this.scene, this.camera);
-    this.contactShade = this.contactPass;
-    this.composer.addPass(this.contactPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
-    if (targetFormat.type === THREE.UnsignedByteType) {
-      for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
-        ...this.bloom.renderTargetsVertical, this.contactShade.gtaoRenderTarget, this.contactShade.pdRenderTarget]) {
-        buffer.texture.type = THREE.UnsignedByteType;
+    if (this.webgpu) {
+      this.composer = null;
+      this.contactPass = null;
+      this.contactShade = null;
+      this.output = null;
+      this.bloom = {
+        enabled: false,
+        strength: 0.25,
+        radius: 0.55,
+        threshold: 2.4,
+        dispose() {},
+      } as unknown as UnrealBloomPass;
+    } else {
+      const target = new THREE.WebGLRenderTarget(16, 16, targetFormat!);
+      this.composer = new EffectComposer(this.renderer, target);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.contactPass = new ContactShadePass(this.scene, this.camera);
+      this.contactShade = this.contactPass;
+      this.composer.addPass(this.contactPass);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
+      if (targetFormat!.type === THREE.UnsignedByteType) {
+        for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
+          ...this.bloom.renderTargetsVertical, this.contactShade.gtaoRenderTarget, this.contactShade.pdRenderTarget]) {
+          buffer.texture.type = THREE.UnsignedByteType;
+        }
+        this.contactShade.normalTexture.type = THREE.UnsignedByteType;
       }
-      this.contactShade.normalTexture.type = THREE.UnsignedByteType;
+      // Ease in above the threshold, so highlights do not pop while the camera moves.
+      (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
+      // A glow has no fine detail, so half of the resolution in each direction is enough.
+      const setBloomSize = this.bloom.setSize.bind(this.bloom);
+      this.bloom.setSize = (width, height) => setBloomSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
+      // At half the size each of its five blurs reaches twice as far across the picture. Share their weights out
+      // again, so that the halo keeps the width that it has at full size.
+      HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
+      this.composer.addPass(this.bloom);
+      this.output = new OutputPass();
+      this.composer.addPass(this.output);
     }
-    // Ease in above the threshold, so highlights do not pop while the camera moves.
-    (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
-    // A glow has no fine detail, so half of the resolution in each direction is enough.
-    const setBloomSize = this.bloom.setSize.bind(this.bloom);
-    this.bloom.setSize = (width, height) => setBloomSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
-    // At half the size each of its five blurs reaches twice as far across the picture. Share their weights out
-    // again, so that the halo keeps the width that it has at full size.
-    HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
-    this.composer.addPass(this.bloom);
-    this.output = new OutputPass();
-    this.composer.addPass(this.output);
 
     if (timeOfDay) this.setTimeOfDay(timeOfDay);
     this.setQuality(initialQuality);
@@ -2246,7 +2319,7 @@ export class TempleEngine {
     const resizeSky = (this.qualityPreset === 'low') !== (preset === 'low');
     this.qualityPreset = preset;
     if (resizeSky) {
-      this.skyBaker.resize(preset === 'low' ? 1024 : 2048, preset === 'low' ? 512 : 1024);
+      this.skyBaker?.resize(preset === 'low' ? 1024 : 2048, preset === 'low' ? 512 : 1024);
       this.skyDirty = true;
       this.resetEnvironments();
       if (!this.visibility.exact) this.scene.traverse((part) => {
@@ -2255,7 +2328,7 @@ export class TempleEngine {
     }
     const q = QUALITY[preset];
     const { shadow } = this.sun;
-    const size = Math.min(q.shadowMap, this.renderer.capabilities.maxTextureSize);
+    const size = Math.min(q.shadowMap, getRendererMaxTextureSize(this.renderer));
     if (shadow.mapSize.x !== size) {
       shadow.mapSize.set(size, size);
       // three makes a new map of the right size in the next frame.
@@ -2267,10 +2340,20 @@ export class TempleEngine {
     this.terrain?.setCoarse(q.coarseTerrain);
     this.visibility.invalidateShadows();
     this.bloom.enabled = q.bloom;
-    this.contactShade.enabled = q.contactSamples > 0;
-    this.contactPass.setResolutionScale(preset === 'ultra' ? 0.75 : 0.5);
-    this.contactPass.invalidateTransparents();
-    if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
+    if (this.webgpuPost) {
+      this.webgpuPost.setBloom({
+        enabled: preset !== 'low' && q.bloom,
+        strength: this.bloom.strength,
+        radius: this.bloom.radius,
+        threshold: this.bloom.threshold,
+      });
+    }
+    if (this.contactShade && this.contactPass) {
+      this.contactShade.enabled = q.contactSamples > 0;
+      this.contactPass.setResolutionScale(preset === 'ultra' ? 0.75 : 0.5);
+      this.contactPass.invalidateTransparents();
+      if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
+    }
     this.resize(...this.fixedSize);
   }
 
@@ -2315,7 +2398,10 @@ export class TempleEngine {
       // atmosphere stay at the exact time, even after a context restoration.
       const sky = createSkyUniforms();
       this.setSky(sky, this.environmentLight);
-      env = bakeEnvironment(this.renderer, this.pmrem, this.envSkyBaker, sky, this.qualityPreset === 'low' ? 128 : 256);
+      const envSize = this.qualityPreset === 'low' ? 128 : 256;
+      env = this.webgpu && this.tslBridge
+        ? this.webgpu.bakeEnvironment(sky, this.tslBridge, envSize)
+        : bakeEnvironment(this.renderer, this.pmrem!, this.envSkyBaker!, sky, envSize);
       this.environments.set(key, env);
     }
     this.scene.environment = env.texture;
@@ -2433,6 +2519,9 @@ export class TempleEngine {
       this.checked.add(geometry);
       mendNormals(geometry);
       if (!Array.isArray(material)) markShore(geometry, material);
+    }
+    if (this.tslBridge && material && geometry) {
+      this.tslBridge.upgradeObject(part);
     }
     const light = part as THREE.PointLight;
     if (light.isPointLight && light.decay === ROOM_DECAY) {
@@ -2658,17 +2747,31 @@ export class TempleEngine {
     }
     const shadow = this.sun.shadow.camera;
     const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
-    this.renderer.shadowMap.needsUpdate = this.visibility.update(
+    const shadowsNeeded = this.visibility.update(
       cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
+    if (!this.webgpu) this.renderer.shadowMap.needsUpdate = shadowsNeeded;
     if (this.skyDirty) {
-      this.skyBaker.bake(this.renderer, this.skyUniforms);
+      this.skyBaker?.bake(this.renderer, this.skyUniforms);
       this.lastSkyBakeTime = this.skyUniforms.uTime.value;
       this.skyDirty = false;
     }
     this.animateVisible(this.skyUniforms.uTime.value);
-    // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
-    if (stereo || this.qualityPreset === 'low') this.renderer.render(this.scene, cam);
-    else this.composer.render(0);
+    if (this.webgpu && this.tslBridge && this.webgpuPost) {
+      this.tslBridge.syncFrame();
+      this.webgpuPost.setBloom({
+        enabled: !stereo && this.qualityPreset !== 'low' && this.bloom.enabled,
+        strength: this.bloom.strength,
+        radius: this.bloom.radius,
+        threshold: this.bloom.threshold,
+      });
+      if (stereo || this.qualityPreset === 'low') this.webgpu.renderer.render(this.scene, cam);
+      else this.webgpuPost.render();
+    } else if (stereo || this.qualityPreset === 'low') {
+      // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
+      this.renderer.render(this.scene, cam);
+    } else {
+      this.composer!.render(0);
+    }
   }
 
   private composerActive = false;
@@ -2683,15 +2786,17 @@ export class TempleEngine {
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     // On 'low' quality we render straight to the canvas — keep composer render targets dormant (16x16) to save ~40-60 MB VRAM.
-    if (this.qualityPreset !== 'low') {
-      this.composer.setPixelRatio(ratio);
-      this.composer.setSize(w, h);
-      this.composerActive = true;
-    } else if (this.composerActive) {
-      // Reclaim ~40-60 MB VRAM when downgrading back from medium/high/ultra to low.
-      this.composer.setPixelRatio(1);
-      this.composer.setSize(16, 16);
-      this.composerActive = false;
+    if (this.composer) {
+      if (this.qualityPreset !== 'low') {
+        this.composer.setPixelRatio(ratio);
+        this.composer.setSize(w, h);
+        this.composerActive = true;
+      } else if (this.composerActive) {
+        // Reclaim ~40-60 MB VRAM when downgrading back from medium/high/ultra to low.
+        this.composer.setPixelRatio(1);
+        this.composer.setSize(16, 16);
+        this.composerActive = false;
+      }
     }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -2714,17 +2819,24 @@ export class TempleEngine {
     this.materials.dispose();
     for (const env of this.environments.values()) env.dispose();
     this.environments.clear();
-    this.pmrem.dispose();
-    this.skyBaker.dispose();
-    this.envSkyBaker.dispose();
+    this.pmrem?.dispose();
+    this.skyBaker?.dispose();
+    this.envSkyBaker?.dispose();
     this.sky.geometry.dispose();
     this.sky.material.dispose();
     this.sun.shadow.dispose();
-    this.contactShade.dispose();
+    this.contactShade?.dispose();
     this.bloom.dispose();
-    this.output.dispose();
-    this.composer.dispose();
-    this.renderer.dispose();
-    this.renderer.domElement.remove();
+    this.output?.dispose();
+    this.composer?.dispose();
+    this.webgpuPost?.dispose();
+    this.tslBridge?.dispose();
+    const canvas = this.renderer.domElement;
+    if (this.webgpu) {
+      void this.webgpu.dispose();
+    } else {
+      this.renderer.dispose();
+    }
+    canvas.remove();
   }
 }

@@ -2091,7 +2091,7 @@ export function createKeilimInspector(
 
   const prevLocalClipping = renderer.localClippingEnabled;
 
-  // Turntable & Vessel Root
+  // Turntable & Vessel Root (also carries Three.js r187 WebGPU ClippingGroup contract for cutaway slicing)
   const vesselPivot = new THREE.Group();
   vesselPivot.name = 'KeilimStudioPivot';
   group.add(vesselPivot);
@@ -2286,13 +2286,14 @@ export function createKeilimInspector(
     new THREE.Vector3(0.5, -0.5, 0),
     new THREE.Vector3(0.5, 0.5, 0),
     new THREE.Vector3(-0.5, 0.5, 0),
+    new THREE.Vector3(-0.5, -0.5, 0),
   ]);
   const sliceFrameMat = new THREE.LineBasicMaterial({
     color: 0xf4c458,
     transparent: true,
     opacity: 0.85,
   });
-  const sliceFrameLoop = new THREE.LineLoop(sliceFrameGeo, sliceFrameMat);
+  const sliceFrameLoop = new THREE.Line(sliceFrameGeo, sliceFrameMat);
   sliceGuideGroup.add(sliceFrameLoop);
 
   const sliceSheetGeo = new THREE.PlaneGeometry(1, 1);
@@ -2408,6 +2409,13 @@ export function createKeilimInspector(
   function syncCutawayPlane(): void {
     const active = cutawayAxis !== 'off';
     renderer.localClippingEnabled = active;
+    Object.assign(vesselPivot, {
+      isClippingGroup: true,
+      clippingPlanes: [clipPlane],
+      enabled: active,
+      clipIntersection: false,
+      clipShadows: true,
+    });
     sliceGuideGroup.visible = active;
     if (!active) return;
 
@@ -2548,6 +2556,7 @@ export function createKeilimInspector(
     xrayOn = false;
     selectedPartId = null;
     renderer.localClippingEnabled = false;
+    (vesselPivot as unknown as { enabled?: boolean }).enabled = false;
     sliceGuideGroup.visible = false;
 
     const unitScale = id === 'mizbeach_haolah' ? AMAH * 0.145 : AMAH;

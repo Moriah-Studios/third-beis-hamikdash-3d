@@ -314,7 +314,11 @@ export class SourcePicker {
 }
 
 function letsLightThrough(material: THREE.Material): boolean {
-  return material.transparent || (material as THREE.ShaderMaterial).isShaderMaterial === true;
+  return (
+    material.transparent ||
+    (material as THREE.ShaderMaterial).isShaderMaterial === true ||
+    material.userData?.tslFromShader === true
+  );
 }
 
 /** Sunbeams, flames and smoke have no tag. They let the ray through to what stands behind them. */

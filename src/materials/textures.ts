@@ -24,6 +24,40 @@ import { GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, getSharedNoise2D } from './s
 
 export type MaterialQuality = 'low' | 'medium' | 'high' | 'ultra';
 
+/** Return true when `renderer` is Three.js's WebGPURenderer (which forbids 3-channel RGB8 textures). */
+export function isWebGpuRenderer(renderer: THREE.WebGLRenderer): boolean {
+  return Boolean((renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer);
+}
+
+/** Expand packed 3-channel RGB bytes into 4-channel RGBA bytes (alpha = 255) for WebGPU `rgba8unorm`. */
+export function rgbToRgba(rgb: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array((rgb.length / 3) * 4);
+  for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
+    out[j] = rgb[i]!;
+    out[j + 1] = rgb[i + 1]!;
+    out[j + 2] = rgb[i + 2]!;
+    out[j + 3] = 255;
+  }
+  return out;
+}
+
+/** Read max texture anisotropy safely across both WebGLRenderer and WebGPURenderer. */
+export function getRendererMaxAnisotropy(renderer: THREE.WebGLRenderer): number {
+  const cap = (renderer as unknown as { capabilities?: { getMaxAnisotropy?: () => number } }).capabilities;
+  if (cap && typeof cap.getMaxAnisotropy === 'function') return cap.getMaxAnisotropy();
+  const webgpu = renderer as unknown as { getMaxAnisotropy?: () => number };
+  if (typeof webgpu.getMaxAnisotropy === 'function') return webgpu.getMaxAnisotropy();
+  return 8;
+}
+
+/** Read max 2D texture dimension safely across both WebGLRenderer and WebGPURenderer. */
+export function getRendererMaxTextureSize(renderer: THREE.WebGLRenderer): number {
+  const cap = (renderer as unknown as { capabilities?: { maxTextureSize?: number } }).capabilities;
+  if (cap && typeof cap.maxTextureSize === 'number') return cap.maxTextureSize;
+  const webgpu = renderer as unknown as { backend?: { device?: { limits?: { maxTextureDimension2D?: number } } } };
+  return webgpu.backend?.device?.limits?.maxTextureDimension2D ?? 8192;
+}
+
 /** Quality-aware anisotropy caps: ORM maps stay capped at 4 across all tiers. */
 export function anisotropyFor(
   quality: MaterialQuality | undefined,
@@ -186,6 +220,7 @@ export function addMacroVariation(
         diffuseColor.rgb *= 1.0 + vec3(0.5, 0.0, -0.8) * tbM2 * uTbMacro.x;`);
   };
   material.customProgramCacheKey = () => 'tb-macro';
+  material.userData.tsl = { kind: 'macro', amount, metres };
 }
 
 // ---------------------------------------------------------------------------
@@ -406,10 +441,19 @@ function blur(src: Float32Array, w: number, h: number, radius: number, b = new F
   return a;
 }
 
-function dataTexture(data: Uint8Array<ArrayBuffer> | null, w: number, h: number, srgb: boolean, aniso: number): THREE.DataTexture {
-  // Albedo needs sRGB + alpha. The two linear maps have exactly three channels.
-  const t = new THREE.DataTexture(data, w, h, srgb ? THREE.RGBAFormat : THREE.RGBFormat, THREE.UnsignedByteType);
-  if (!srgb) t.internalFormat = 'RGB8';
+function dataTexture(
+  data: Uint8Array<ArrayBuffer> | null,
+  w: number,
+  h: number,
+  srgb: boolean,
+  aniso: number,
+  forceRgba = false,
+): THREE.DataTexture {
+  // Albedo needs sRGB + alpha. Linear maps use 3-channel RGB8 on WebGL2 and RGBA8 on WebGPU (which forbids RGB8).
+  const useRgba = srgb || forceRgba;
+  const payload = !srgb && forceRgba && data ? rgbToRgba(data) : data;
+  const t = new THREE.DataTexture(payload, w, h, useRgba ? THREE.RGBAFormat : THREE.RGBFormat, THREE.UnsignedByteType);
+  if (!useRgba) t.internalFormat = 'RGB8';
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -477,6 +521,7 @@ function mapTextures(
   colorAniso: number,
   ormAniso: number,
   placeholderRgb?: RGB,
+  forceRgba = false,
 ): MapSet {
   if (!pixels && placeholderRgb) {
     const albedo = new Uint8Array([
@@ -488,22 +533,23 @@ function mapTextures(
     const normal = new Uint8Array([128, 128, 255]);
     const orm = new Uint8Array([255, 128, 0]);
     return {
-      map: dataTexture(albedo, 1, 1, true, colorAniso),
-      normalMap: dataTexture(normal, 1, 1, false, colorAniso),
-      orm: dataTexture(orm, 1, 1, false, ormAniso),
+      map: dataTexture(albedo, 1, 1, true, colorAniso, forceRgba),
+      normalMap: dataTexture(normal, 1, 1, false, colorAniso, forceRgba),
+      orm: dataTexture(orm, 1, 1, false, ormAniso, forceRgba),
     };
   }
   const [color, normal, orm] = pixels ?? [null, null, null];
   return {
-    map: dataTexture(color, w, h, true, colorAniso),
-    normalMap: dataTexture(normal, w, h, false, colorAniso),
-    orm: dataTexture(orm, w, h, false, ormAniso),
+    map: dataTexture(color, w, h, true, colorAniso, forceRgba),
+    normalMap: dataTexture(normal, w, h, false, colorAniso, forceRgba),
+    orm: dataTexture(orm, w, h, false, ormAniso, forceRgba),
   };
 }
 
-function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels, w: number, h: number): void {
+function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels, w: number, h: number, forceRgba = false): void {
   [map, normalMap, orm].forEach((texture, i) => {
-    texture.image.data = pixels[i]!;
+    const raw = pixels[i]!;
+    texture.image.data = forceRgba && i > 0 ? rgbToRgba(raw) : raw;
     texture.image.width = w;
     texture.image.height = h;
     texture.needsUpdate = true;
@@ -1553,14 +1599,15 @@ async function attachPainted(
   pixels: Promise<readonly MapPixels[] | null>,
   quality?: MaterialQuality,
 ): Promise<void> {
-  const { color: colorAniso, orm: ormAniso } = anisotropyFor(quality, renderer.capabilities.getMaxAnisotropy());
+  const forceRgba = isWebGpuRenderer(renderer);
+  const { color: colorAniso, orm: ormAniso } = anisotropyFor(quality, getRendererMaxAnisotropy(renderer));
   const maxSize = quality === 'low' ? 512 : undefined;
   const targets = PAINTED_EARLY.map((name) => {
     const material = materials[name];
     // Something has read this one already, so it has its maps.
     if (!Object.getOwnPropertyDescriptor(material, 'map')?.get) return null;
     const [w, h] = recipeDimensions(RECIPES[name], maxSize);
-    const maps = mapTextures(null, w, h, colorAniso, ormAniso, EARLY_PLACEHOLDER_RGB[name]);
+    const maps = mapTextures(null, w, h, colorAniso, ormAniso, EARLY_PLACEHOLDER_RGB[name], forceRgba);
     for (const [slot, channel] of Object.entries(mapSlots)) material[slot as keyof typeof mapSlots] = maps[channel];
     return maps;
   });
@@ -1574,7 +1621,7 @@ async function attachPainted(
     const ratio = (recipe.height ?? recipe.size) / recipe.size;
     const w = Math.round(Math.sqrt(texels / ratio));
     const h = Math.round(texels / w);
-    fillMaps(maps, data, w, h);
+    fillMaps(maps, data, w, h, forceRgba);
   });
 }
 
@@ -1588,9 +1635,10 @@ const mapSlots = {
 function deferMaps(
   material: THREE.MeshStandardMaterial,
   recipe: Recipe,
-  { maxTextureSize }: THREE.WebGLCapabilities,
+  maxTextureSize: number,
   getAniso: () => { color: number; orm: number },
   getMaxSize: () => number | undefined,
+  forceRgba = false,
 ): void {
   let maps: MapSet | undefined;
   for (const [slot, channel] of Object.entries(mapSlots)) {
@@ -1603,7 +1651,7 @@ function deferMaps(
           const width = Math.min(rw, maxTextureSize);
           const height = Math.min(rh, maxTextureSize);
           const { color, orm } = getAniso();
-          maps = mapTextures(paintMaps(recipe.painter(), { width, height, bump: recipe.bump, cavity: recipe.cavity }), width, height, color, orm);
+          maps = mapTextures(paintMaps(recipe.painter(), { width, height, bump: recipe.bump, cavity: recipe.cavity }), width, height, color, orm, undefined, forceRgba);
         }
         material[slot as keyof typeof mapSlots] = maps[channel];
         return maps[channel];
@@ -1631,7 +1679,9 @@ export function createMaterialLibrary(
   renderer: THREE.WebGLRenderer,
   quality?: MaterialQuality,
 ): MaterialLibrary {
-  const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+  const maxAnisotropy = getRendererMaxAnisotropy(renderer);
+  const maxTextureSize = getRendererMaxTextureSize(renderer);
+  const forceRgba = isWebGpuRenderer(renderer);
   let currentQuality: MaterialQuality | undefined = quality;
   let aniso = anisotropyFor(currentQuality, maxAnisotropy);
   const getAniso = () => aniso;
@@ -1665,7 +1715,7 @@ export function createMaterialLibrary(
     const material = recipe.cloth
       ? clothMaterial(name, recipe.cloth)
       : new THREE.MeshStandardMaterial({ name, roughness: 1, metalness: 1 });
-    deferMaps(material, recipe, renderer.capabilities, getAniso, getMaxSize);
+    deferMaps(material, recipe, maxTextureSize, getAniso, getMaxSize, forceRgba);
     if (recipe.macro) addMacroVariation(material, ...recipe.macro);
     material.userData.tileMeters = TILE_METERS[name];
     base.set(name, material);
