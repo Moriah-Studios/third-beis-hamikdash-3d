@@ -109,6 +109,98 @@ async function checkSceneBatches(vite) {
   base.dispose();
 }
 
+async function checkVisibilityAndWallClamping(vite) {
+  const THREE = await import('three');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { VisibilitySet, HOUSES } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+  const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+
+  // 1. Bayis Sheni & Ezra Amah Traksin portals cover both opposite-folded Yoma 5:1 openings (south +Z and north -Z).
+  for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
+    const portal = HOUSES[era].portals[2];
+    assert.ok(portal, `Expected PORTALS[2] in ${era}`);
+    assert.ok(portal.containsPoint(new THREE.Vector3(-113.5 * AMAH, 25 * AMAH, 8 * AMAH)), `${era} PORTALS[2] must cover south (+Z) Amah Traksin opening`);
+    assert.ok(portal.containsPoint(new THREE.Vector3(-113.5 * AMAH, 25 * AMAH, -8 * AMAH)), `${era} PORTALS[2] must cover north (-Z) Amah Traksin opening`);
+  }
+
+  // 2. Moving-figure inside classification across all 6 eras + cutaway override.
+  const stubRenderer = { shadowMap: { render: () => {}, autoUpdate: true, needsUpdate: true } };
+  const scene = new THREE.Scene();
+  const vis = new VisibilitySet(scene, stubRenderer);
+  const sun = new THREE.Vector3(0.4, 0.8, 0.4).normalize();
+  const makeFigure = (xAmos, floorAmos, zAmos, zPadM = 0) => {
+    const group = new THREE.Group();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.7, 0.4), new THREE.MeshBasicMaterial());
+    group.add(mesh);
+    group.position.set(xAmos * AMAH, floorAmos * AMAH, zAmos * AMAH);
+    group.updateWorldMatrix(true, true);
+    // Replicate kohanim.ts double-padding (-0.55 m below floor, plus Menorah Z expansion).
+    const bounds = new THREE.Box3(
+      new THREE.Vector3((xAmos - 0.8) * AMAH, floorAmos * AMAH - 0.55, zAmos * AMAH - 0.6 - zPadM),
+      new THREE.Vector3((xAmos + 0.8) * AMAH, floorAmos * AMAH + 2.0, zAmos * AMAH + 0.6 + zPadM),
+    );
+    group.userData.worldBounds = bounds;
+    return { group, mesh };
+  };
+
+  const eraChecks = [
+    { era: 'bayis_shlishi', x: -100, floor: 9, z: 7.5, zPadM: 1.2, cam: [-98, 16, 24], look: [-98, 12, 0] },
+    { era: 'bayis_sheni', x: -100, floor: 22.08, z: 7.5, zPadM: 1.2, cam: [-98, 28, 24], look: [-98, 25, 0] },
+    { era: 'bayis_sheni_ezra', x: -100, floor: 22.08, z: 7.5, zPadM: 1.2, cam: [-98, 28, 24], look: [-98, 25, 0] },
+    { era: 'bayis_rishon', x: -100, floor: 0.08, z: 0, zPadM: 0, cam: [-98, 8, 24], look: [-98, 4, 0] },
+    { era: 'mishkan', x: -110, floor: 0.04, z: 0, zPadM: 0, cam: [-110, 5, 16], look: [-110, 3, 0] },
+    { era: 'shiloh', x: -110, floor: 0.04, z: 0, zPadM: 0, cam: [-110, 5, 16], look: [-110, 3, 0] },
+  ];
+
+  for (const spec of eraChecks) {
+    const root = new THREE.Group();
+    const insideFig = makeFigure(spec.x, spec.floor, spec.z, spec.zPadM);
+    const outsideFig = makeFigure(spec.cam[0], spec.floor + 2, spec.cam[2] - 6, 0);
+    root.add(insideFig.group, outsideFig.group);
+    scene.add(root);
+    vis.setEra(spec.era);
+    vis.add(root);
+
+    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 1000);
+    cam.position.set(...spec.cam.map((v) => v * AMAH));
+    cam.lookAt(...spec.look.map((v) => v * AMAH));
+    cam.updateMatrixWorld();
+    vis.update(cam, sun, 0.1, 720);
+
+    assert.equal(insideFig.mesh.layers.mask, 0, `${spec.era}: padded interior Kohen must be culled from exterior side view`);
+    assert.equal(outsideFig.mesh.layers.mask, 1, `${spec.era}: exterior figure must remain visible`);
+
+    if (spec.era === 'bayis_shlishi') {
+      cam.position.set(-98 * AMAH, 43 * AMAH, 24 * AMAH);
+      cam.lookAt(-98 * AMAH, 12 * AMAH, 0);
+      cam.updateMatrixWorld();
+      vis.setCutaway(true);
+      vis.update(cam, sun, 0.1, 720);
+      assert.equal(insideFig.mesh.layers.mask, 1, 'Sanctuary cutaway must keep interior figures visible from z=24');
+      vis.setCutaway(false);
+    }
+
+    vis.remove(root);
+    scene.remove(root);
+    insideFig.mesh.geometry.dispose();
+    insideFig.mesh.material.dispose();
+    outsideFig.mesh.geometry.dispose();
+    outsideFig.mesh.material.dispose();
+  }
+
+  // 3. WalkGround.rayWallClearFraction blocks Heichal/Partition walls, ignores vessels and origin-containing solids.
+  const ground = new WalkGround();
+  const wallFrac = ground.rayWallClearFraction(-95, 13, 0, -95, 13, 15, 0.75);
+  assert.ok(wallFrac < 1 && wallFrac * 15 < 10, `Expected Heichal south wall hit inside z<10, got frac=${wallFrac}`);
+  const partFrac = ground.rayWallClearFraction(-105, 13, 5, -120, 13, 5, 0.75);
+  assert.ok(partFrac < 1 && -105 - partFrac * 15 > -112, `Expected Partition wall hit before x=-112, got frac=${partFrac}`);
+  assert.equal(ground.rayWallClearFraction(-92, 10.5, 0, -98, 10.5, 0, 0.75), 1, 'Mizbeach HaZahav must not block orbit camera');
+  assert.equal(ground.rayWallClearFraction(-98, 10.5, -7.5, -102, 10.5, -7.5, 0.75), 1, 'Shulchan must not block orbit camera');
+  assert.equal(ground.rayWallClearFraction(-113, 13, 2.1, -113, 13, 0, 0.75), 1, 'Origin-containing Paroches solid must be skipped');
+  assert.equal(ground.hitsTallWall(-95, 13, 10.5, 0.75), true, 'South Heichal wall must be flagged by hitsTallWall');
+  assert.equal(ground.hitsTallWall(-95, 10.5, 0, 0.75), false, 'Mizbeach HaZahav must not be flagged as tall wall');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -184,6 +276,7 @@ async function main() {
     assert.match(ulam.he.detail, /שתים עשרה מעלות/);
 
     await checkSceneBatches(vite);
+    await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
     assert.equal(shittosMod.SHITTAH_CONTROLS.length, 14, 'Expected 14 Shittos controls');

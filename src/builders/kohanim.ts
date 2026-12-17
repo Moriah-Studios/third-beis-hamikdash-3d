@@ -6132,6 +6132,7 @@ export function createKohenGadolFigure(
       if (workshop.has(workshop.key(role, variant, look, nextDetail))) {
         hydrate(workshop, station, nextDetail.tier);
         options?.onHydrated?.(figure);
+        figure.dispatchEvent({ type: 'visibility-refresh' } as never);
         launchNext();
         return;
       }
@@ -6143,12 +6144,14 @@ export function createKohenGadolFigure(
           if (!disposed) {
             hydrate(workshop, station, HERO.tier);
             options?.onHydrated?.(figure);
+            figure.dispatchEvent({ type: 'visibility-refresh' } as never);
           }
         };
         asyncWorker.onmessage = ({ data }: MessageEvent<PackedPiece[]>) => {
           if (disposed) return;
           hydrate(workshop, station, nextDetail.tier, data.map(unpackPiece));
           options?.onHydrated?.(figure);
+          figure.dispatchEvent({ type: 'visibility-refresh' } as never);
           launchNext();
         };
         asyncWorker.postMessage(workshop.job(role, variant, look, nextDetail));
@@ -6158,6 +6161,7 @@ export function createKohenGadolFigure(
         if (!disposed) {
           hydrate(workshop, station, HERO.tier);
           options?.onHydrated?.(figure);
+          figure.dispatchEvent({ type: 'visibility-refresh' } as never);
         }
       }
     };
@@ -6327,6 +6331,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     hydrate(workshop, station, target, pieces);
     applyShadowQuality(station);
     cast.onHydrated?.(station.figure);
+    station.figure.dispatchEvent({ type: 'visibility-refresh' } as never);
   };
 
   // Only one sculpt is in flight. Choose again from the current camera on

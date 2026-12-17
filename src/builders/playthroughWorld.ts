@@ -1765,7 +1765,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     if (playerGreetTimer > 0) playerGreetTimer = Math.max(0, playerGreetTimer - safeDt);
     if (lambHopBoost > 0) lambHopBoost = Math.max(0, lambHopBoost - safeDt);
 
-    playerGroup.visible = walker.walking && walker.perspective === 'overhead';
+    playerGroup.visible = walker.walking && walker.perspective === 'overhead'
+      && (walker.overheadDistance === undefined || walker.overheadDistance >= 0.75);
     if (playerRig) {
       playerGroup.position.set(px, py, pz);
       playerGroup.rotation.y = walker.yaw + Math.PI;

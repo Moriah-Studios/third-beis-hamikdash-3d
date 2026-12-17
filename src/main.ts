@@ -1374,6 +1374,8 @@ async function boot(): Promise<Temple> {
   );
   const setSanctuaryCutaway = (on: boolean): void => {
     cutawayOn = on;
+    engine.visibility.setCutaway(on);
+    film.setCutaway(on);
     classroom?.setCutawayActive(on);
     if (on) hud.closeOverlays();
     audioEngine?.playStudioFoley(on ? 'cutaway_open' : 'cutaway_close');

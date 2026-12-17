@@ -366,12 +366,12 @@ function house(west: number, floor: number, top: number, half: number, portals: 
   }
   const outside = EVERYWHERE.clone();
   outside.min.x = portals[0]!.min.x - amah(1);
-  const inside = span(west, 0, floor, top, half);
+  const inside = span(west - 0.5, 0, floor - 1, top, half);
   inside.max.x = portals[0]!.min.x;
   return { rooms, portals, outside, inside, windows };
 }
 
-const HOUSES: Record<TempleEraId, House> = {
+export const HOUSES: Record<TempleEraId, House> = {
   bayis_shlishi: third,
   mishkan: house(-129, 0, 10.35, 5, [span(-99, -98, 0, 10, 2.6), span(-119, -118.6, 0, 10, 1.85)]),
   shiloh: house(-129, 0, 10, 5, [span(-99, -97, 0, 7.5, 2.7), span(-119, -118.6, 0, 10, 1.85)]),
@@ -380,8 +380,8 @@ const HOUSES: Record<TempleEraId, House> = {
       const inner = toBox({ x: [-111.5 + 8 * i, -108.5 + 8 * i], y: [20, 26], z: [-16, -10] });
       return { inner, outer: inner };
     })),
-  bayis_sheni_ezra: house(-134, 22, 52, 10, [span(-56, -51, 22, 46.6, 7), span(-73, -67, 22, 42, 5), span(-114, -113, 22, 52, 2.4)], 22),
-  bayis_sheni: house(-134, 22, 62, 10, [span(-56, -51, 22, 62, 10), span(-73, -67, 22, 42, 5), span(-114, -113, 22, 62, 2.4)], 45),
+  bayis_sheni_ezra: house(-134, 22, 52, 10, [span(-56, -51, 22, 46.6, 7), span(-73, -67, 22, 42, 5), span(-114, -113, 22, 52, 9.75)], 22),
+  bayis_sheni: house(-134, 22, 62, 10, [span(-56, -51, 22, 62, 10), span(-73, -67, 22, 42, 5), span(-114, -113, 22, 62, 9.75)], 45),
 };
 /** Lowest ground that the shadow map covers. */
 const SHADOW_FLOOR = amah(-4);
@@ -453,6 +453,7 @@ const SHADOW_MARGIN = 12;
 const MIN_CASTER = 0.35;
 const instance = new THREE.Matrix4();
 const transform = new THREE.Matrix4();
+const movingCenter = new THREE.Vector3();
 
 /** Restrict one axis at a time to the part that could lie on the positive
  * side. Repeating this for all the planes gives a conservative receiver box. */
@@ -488,6 +489,7 @@ export class VisibilitySet {
   private readonly region = new THREE.Box3();
   private readonly shell = new THREE.Box3();
   private enclosed = false;
+  private cutaway = false;
   /** Includes the court seen through an open doorway. */
   get exteriorVisible(): boolean { return !this.enabled || !this.enclosed; }
   /** Runs after the portal test and before shadow planning for this same frame. */
@@ -498,6 +500,7 @@ export class VisibilitySet {
   readonly shadowBounds = MOUNT.clone();
   private readonly patches: PatchBatch[] = [];
   private readonly figures = new WeakMap<THREE.Object3D, Item>();
+  private readonly figureListeners = new Map<THREE.Object3D, () => void>();
   private readonly roots = new Set<THREE.Object3D>();
   readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
@@ -593,6 +596,12 @@ export class VisibilitySet {
     this.invalidateShadows();
   }
 
+  setCutaway(open: boolean): void {
+    if (this.cutaway === open) return;
+    this.cutaway = open;
+    this.invalidateShadows();
+  }
+
   private restoreLayers(): void {
     for (const { mesh, proxy } of this.mixed) {
       const index = mesh.children.indexOf(proxy);
@@ -641,6 +650,11 @@ export class VisibilitySet {
     }
     group.items = group.items.filter((item) => {
       if (subtree && !removed.has(item.anchor)) return true;
+      const unlisten = this.figureListeners.get(item.anchor);
+      if (unlisten) {
+        unlisten();
+        this.figureListeners.delete(item.anchor);
+      }
       this.figures.delete(item.anchor);
       this.releaseMeshes(item);
       return false;
@@ -708,9 +722,16 @@ export class VisibilitySet {
         group.patches.set(object, batch);
         this.patches.push(batch);
       } else if (worldBounds) {
-        const item = this.put(object, [[]], [0], worldBounds, 0, true);
+        const item = this.put(object, [[]], [0], worldBounds, 0, true, earlier);
         group.items.push(item);
         this.figures.set(object, item);
+        const onRefresh = (): void => this.refreshObject(object);
+        const dispatcher = object as unknown as {
+          addEventListener(type: string, listener: () => void): void;
+          removeEventListener(type: string, listener: () => void): void;
+        };
+        dispatcher.addEventListener('visibility-refresh', onRefresh);
+        this.figureListeners.set(object, () => dispatcher.removeEventListener('visibility-refresh', onRefresh));
         this.refreshObject(object);
       } else if (earlier && (object as THREE.LOD).isLOD) {
         // All versions share a single demand decision. The renderer picks the
@@ -813,9 +834,13 @@ export class VisibilitySet {
     const alone = (o: THREE.Object3D): boolean => marksOf(o).shadowOnly === true;
     let casts = false;
     for (const level of levels) for (const mesh of level) if (this.eligible(mesh as THREE.Mesh)) casts = true;
+    const insideBox = earlier ? this.house.inside : INSIDE;
+    const inside = moving
+      ? !box.isEmpty() && insideBox.containsPoint(box.getCenter(movingCenter))
+      : insideBox.containsBox(box);
     return {
       casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors, box,
-      inside: (earlier ? this.house.inside : INSIDE).containsBox(box), rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, box), shadowWidth: shadowWidth || Infinity, moving, anchor,
+      inside, rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, box), shadowWidth: shadowWidth || Infinity, moving, anchor,
       seen: NONE, needed: NONE, planned: NONE, drawn: NONE, drawnAt: new THREE.Vector3(), drawnParts: 0,
     };
   }
@@ -902,7 +927,7 @@ export class VisibilitySet {
         if (eye.x >= (portal.min.x + portal.max.x) / 2) break;
         room++;
       }
-      if (room && Math.abs(eye.z) > rooms[room]!.max.z - amah(this.house === third ? 4.1 : 1.5)) room = 0;
+      if (room && Math.abs(eye.z) > rooms[room]!.max.z - amah(this.house === third ? 2.9 : 1.0)) room = 0;
     }
     this.view(rooms[room]!, room, 0, room === 0);
     this.follow(room, 1);
@@ -928,7 +953,7 @@ export class VisibilitySet {
   private seesBox(box: THREE.Box3, inside: boolean, rooms: number): boolean {
     for (let i = 0; i < this.viewCount; i++) {
       const view = this.views[i]!;
-      if (view.open && inside) continue;
+      if (view.open && inside && !this.cutaway) continue;
       if (!(rooms & (1 << view.room))) continue;
       if (view.box.intersectsBox(box) && this.within(box, view.from, view.to, 0)) return true;
     }
@@ -1129,7 +1154,7 @@ export class VisibilitySet {
       const item = items[i]!;
       const { box } = item;
       const visible = standing(item.anchor);
-      if (item.moving) item.inside = this.house.inside.containsBox(box);
+      if (item.moving) item.inside = !box.isEmpty() && this.house.inside.containsPoint(box.getCenter(movingCenter));
       // A non-casting effect can be switched on by its controller after this
       // pass (e.g. daylight returning). Its mask records spatial demand only.
       item.seen = (visible || !item.casts) && this.seesBox(box, item.inside, item.rooms) ? this.levelFor(item, box.distanceToPoint(this.eye) * pixel) : NONE;

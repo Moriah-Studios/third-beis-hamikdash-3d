@@ -49,6 +49,7 @@ export interface WalkerState {
   readonly walking: boolean;
   readonly autoWalking: boolean;
   readonly perspective: WalkPerspective;
+  readonly overheadDistance?: number;
 }
 type WalkerBuffer = { -readonly [K in keyof WalkerState]: WalkerState[K] };
 /** A chapter of the film of one era. Those of the earlier eras hold their own words in both languages. */
@@ -1526,12 +1527,25 @@ export function groundElevationAt(x: number, z: number, era: TempleEraId = 'bayi
 }
 
 
+function isTallWallHit(solid: Solid, x: number, y: number, z: number, pad: number): boolean {
+  if (!solid.noFloor) return false;
+  if (x < solid.x[0] - pad || x > solid.x[1] + pad || z < solid.z[0] - pad || z > solid.z[1] + pad) return false;
+  if (y < solid.base - 0.3) return false;
+  const top = solid.top(x, z);
+  return top - solid.base >= 6 && y <= top + 0.3;
+}
+
+function solidContainsPoint(solid: Solid, x: number, y: number, z: number): boolean {
+  if (x < solid.x[0] || x > solid.x[1] || z < solid.z[0] || z > solid.z[1] || y < solid.base) return false;
+  return y <= solid.top(x, z);
+}
+
 const FOOT_PROBES = [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const;
 const BODY_PROBE_DIRS: readonly (readonly [number, number])[] = Array.from(
   { length: 8 },
   (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)] as const,
 );
-class WalkGround {
+export class WalkGround {
   private readonly next: Triple = [0, 0, 0];
   private era: TempleEraId = 'bayis_shlishi';
   private reading: ShittahOptions = DEFAULT_SHITTAH;
@@ -1676,12 +1690,12 @@ class WalkGround {
 
   /**
    * Spring-arm wall & tunnel ceiling occlusion check in amos: probes along `(x0,y0,z0) -> (x1,y1,z1)` and returns
-   * the largest clear fraction `0.18..1.0` so the overhead camera pulls smoothly inside walls and tunnel vaults.
+   * the largest clear fraction `0..1.0` so the overhead camera pulls smoothly inside walls and tunnel vaults.
    */
   rayClearFraction(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number {
     const rayLen = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
-    const samples = Math.max(12, Math.min(28, Math.ceil(rayLen / 0.8)));
-    const pad = 0.65;
+    const samples = Math.max(16, Math.min(48, Math.ceil(rayLen / 0.35)));
+    const pad = 0.75;
     for (let k = 1; k <= samples; k++) {
       const f = k / samples;
       const px = x0 + (x1 - x0) * f;
@@ -1693,11 +1707,42 @@ class WalkGround {
         if (py < solid.base - 0.45) continue;
         const top = solid.top(px, pz);
         if (top > y0 + 0.4 && py <= top + 0.85) {
-          return Math.max(0.18, (k - 1) / samples);
+          return Math.max(0, (k - 1) / samples);
         }
       }
     }
     return 1;
+  }
+
+  /**
+   * Tall structural wall occlusion check in amos for Explore mode orbiting: ignores floors and low interior
+   * vessels (`top - base < 6`) and skips any solid that already contains the target origin `(x0, y0, z0)`.
+   */
+  rayWallClearFraction(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, pad = 0.75): number {
+    const rayLen = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+    if (rayLen < 1e-6) return 1;
+    const samples = Math.max(16, Math.min(80, Math.ceil(rayLen / 0.30)));
+    for (let k = 1; k <= samples; k++) {
+      const f = k / samples;
+      const px = x0 + (x1 - x0) * f;
+      const py = y0 + (y1 - y0) * f;
+      const pz = z0 + (z1 - z0) * f;
+      for (let s = 0; s < this.solids.length; s++) {
+        const solid = this.solids[s]!;
+        if (!isTallWallHit(solid, px, py, pz, pad)) continue;
+        if (solidContainsPoint(solid, x0, y0, z0)) continue;
+        return (k - 1) / samples;
+      }
+    }
+    return 1;
+  }
+
+  /** True when `(x, y, z)` in amos lies within `pad` amos of any tall (`>= 6` amos) `noFloor` wall solid. */
+  hitsTallWall(x: number, y: number, z: number, pad = 0.75): boolean {
+    for (let s = 0; s < this.solids.length; s++) {
+      if (isTallWallHit(this.solids[s]!, x, y, z, pad)) return true;
+    }
+    return false;
   }
 
   /** The nearest place to stand, as feet. Zero-allocation hot loop: a floor just below `eye` comes before the highest walkable surface. */
@@ -1761,6 +1806,24 @@ interface Flight {
 
 /** Analogue input of the touch pad, each from -1 to 1. */
 interface Stick { side: number; ahead: number }
+
+/** Visual outer Sanctuary envelope in amos, used to release Explore wall clamping when zooming out. */
+const SANCTUARY_OUTER: Readonly<Record<TempleEraId, { x: Span; y: Span; z: Span }>> = {
+  bayis_shlishi: { x: [-150, -50], y: [8, 52], z: [-26, 26] },
+  bayis_sheni: { x: [-151, -50], y: [21, 65], z: [-36, 36] },
+  bayis_sheni_ezra: { x: [-142, -50], y: [21, 55], z: [-24, 24] },
+  bayis_rishon: { x: [-142, -58], y: [-1, 33], z: [-18, 18] },
+  mishkan: { x: [-131, -97], y: [-1, 12], z: [-7, 7] },
+  shiloh: { x: [-131, -96], y: [-1, 12], z: [-8, 8] },
+};
+
+function inSanctuaryOuter(position: THREE.Vector3Like, era: TempleEraId): boolean {
+  const b = SANCTUARY_OUTER[era];
+  const x = position.x / AMAH;
+  const y = position.y / AMAH;
+  const z = position.z / AMAH;
+  return x >= b.x[0] && x <= b.x[1] && y >= b.y[0] && y <= b.y[1] && z >= b.z[0] && z <= b.z[1];
+}
 
 /** Walls between the rooms of the House, in world metres along x. */
 const PARTITION_X: Readonly<Record<TempleEraId, readonly number[]>> = {
@@ -1864,6 +1927,12 @@ export class CinematicFlythrough {
   private look: { id: number; x: number; y: number } | null = null;
   private stick: Stick = { side: 0, ahead: 0 };
   private serial = 0;
+  private cutawayOn = false;
+  private exploreOrbitDist: number | null = null;
+  private exploreClampedDist: number | null = null;
+  private hasExplorePrevCam = false;
+  private readonly exploreDir = new THREE.Vector3();
+  private readonly explorePrevCam = new THREE.Vector3();
 
   constructor(engine: TempleEngine, options: FlythroughOptions = {}) {
     this.engine = engine;
@@ -1966,6 +2035,7 @@ export class CinematicFlythrough {
     out.walking = this.isWalking;
     out.autoWalking = this.autoWalk !== null;
     out.perspective = this.perspective;
+    out.overheadDistance = this.overheadSpringDist;
     return out;
   }
   /** True while the camera is inside a subterranean Huldah Gate tunnel vault. */
@@ -2036,6 +2106,8 @@ export class CinematicFlythrough {
 
   setMode(mode: CameraMode): void {
     if (mode === this.currentMode) return;
+    this.clearExploreWallClamp();
+    this.hasExplorePrevCam = false;
     if (mode === 'cinematic') {
       this.enterCinematic();
       this.applyFilm();
@@ -2073,6 +2145,8 @@ export class CinematicFlythrough {
 
   /** Fly to a view in world metres. Without `fov` the lens follows the place. Pauses the film and enters explore mode. */
   flyTo(position: Vec3, target: Vec3, fov?: number): void {
+    this.clearExploreWallClamp();
+    this.hasExplorePrevCam = false;
     this.glide = null;
     this.setMode('explore');
     this.isWalking = false;
@@ -2082,6 +2156,8 @@ export class CinematicFlythrough {
   /** Play a multi-waypoint eye-level glide (e.g. Pilgrim's Ascent) in world metres. Any pointer/key input cancels it. */
   playGlide(waypoints: readonly { readonly t: number; readonly pos: Vec3; readonly target: Vec3; readonly fov: number }[]): void {
     if (!waypoints.length) return;
+    this.clearExploreWallClamp();
+    this.hasExplorePrevCam = false;
     this.setMode('explore');
     this.isWalking = false;
     this.flight = null;
@@ -2114,6 +2190,7 @@ export class CinematicFlythrough {
 
   private cancelGlide(): void {
     if (!this.glide) return;
+    this.clearExploreWallClamp();
     this.glide = null;
     if (!this.isWalking && this.currentMode === 'explore') {
       this.controls.enabled = true;
@@ -2126,6 +2203,8 @@ export class CinematicFlythrough {
    */
   setEra(era: TempleEraId): void {
     if (era === this.era) return;
+    this.clearExploreWallClamp();
+    this.hasExplorePrevCam = false;
     const prevEra = this.era;
     const prevFeet: Vec3 = [this.feet[0], this.feet[1], this.feet[2]];
     const prevLook: Vec3 = [
@@ -2170,6 +2249,15 @@ export class CinematicFlythrough {
   private readonly lastClampTarget = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
   private lastClampEra: TempleEraId | null = null;
   private lastClampPlatform = true;
+
+  /** Inform Explore clamping when Sanctuary Cutaway removes the roofs/walls visually. */
+  setCutaway(on: boolean): void {
+    this.cutawayOn = on;
+    if (on) {
+      this.clearExploreWallClamp();
+      this.hasExplorePrevCam = false;
+    }
+  }
 
   /** Inform explore ground-clamping and walk colliders whether Bayis Shlishi is seated on today's existing Herodian platform. */
   setExistingPlatform(on: boolean): void {
@@ -2392,6 +2480,8 @@ export class CinematicFlythrough {
 
   /** Go on foot, or fly freely again. Enters explore mode when walking begins. False where nobody can walk. */
   setWalking(on: boolean): boolean {
+    this.clearExploreWallClamp();
+    this.hasExplorePrevCam = false;
     this.autoWalk = null;
     if (!on) {
       if (!this.isWalking) return true;
@@ -2478,15 +2568,16 @@ export class CinematicFlythrough {
         this.feet[0], this.feet[1] + 2.8, this.feet[2],
         goalX / AMAH, goalY / AMAH, goalZ / AMAH,
       );
-      const safeDist = Math.max(2.3, desiredDist * clearFrac);
-      this.overheadSpringDist = dt > 0 && !this.deterministic
-        ? THREE.MathUtils.damp(this.overheadSpringDist, safeDist, safeDist < this.overheadSpringDist ? 18 : 6, dt)
+      const safeDist = clearFrac < 1 ? Math.max(0, desiredDist * clearFrac) : Math.max(2.3, desiredDist);
+      this.overheadSpringDist = dt > 0 && !this.deterministic && safeDist > this.overheadSpringDist
+        ? THREE.MathUtils.damp(this.overheadSpringDist, safeDist, 6, dt)
         : safeDist;
       const sHoriz = Math.cos(elev) * this.overheadSpringDist;
       const sVert = Math.sin(elev) * this.overheadSpringDist;
+      const anchorY = THREE.MathUtils.lerp(wy + EYE * AMAH, wy + 1.15, THREE.MathUtils.clamp(this.overheadSpringDist, 0, 1));
       this.position.set(
         wx + Math.sin(this.overheadYaw) * sHoriz,
-        wy + 1.15 + sVert,
+        anchorY + sVert,
         wz + Math.cos(this.overheadYaw) * sHoriz,
       );
       const groundHere = terrainHeightAt(this.position.x, this.position.z);
@@ -2501,6 +2592,8 @@ export class CinematicFlythrough {
   }
 
   private startFlight(position: Vec3, target: Vec3, fov?: number): void {
+    this.clearExploreWallClamp();
+    this.hasExplorePrevCam = false;
     this.poiId = null;
     this.serial++;
     this.look = null;
@@ -2546,6 +2639,7 @@ export class CinematicFlythrough {
 
   /** Hold an exact camera, in world metres. Pauses the film and enters explore mode. */
   setCamera(position: readonly [number, number, number], target: readonly [number, number, number], fov?: number): void {
+    this.clearExploreWallClamp();
     this.setMode('explore');
     this.isWalking = false;
     this.flight = null;
@@ -2589,9 +2683,38 @@ export class CinematicFlythrough {
     if (this.isWalking) {
       this.walk(dt);
     } else {
+      const moving = this.hasMoveInput();
+      const cam = this.engine.camera.position;
+      const tgt = this.controls.target;
+      if (!this.hasExplorePrevCam) {
+        this.explorePrevCam.copy(cam);
+        this.hasExplorePrevCam = true;
+      }
+      if (!moving && this.exploreOrbitDist !== null && this.exploreClampedDist !== null && !this.cutawayOn && !this.deterministic) {
+        this.exploreDir.subVectors(cam, tgt);
+        const liveDist = this.exploreDir.length();
+        if (liveDist > 1e-6) {
+          if (liveDist < this.exploreClampedDist - 1e-3) {
+            // OrbitControls already zoomed IN synchronously on wheel/pinch: accept the closer distance immediately.
+            this.clearExploreWallClamp();
+          } else {
+            // Preserve pure orbit radius, or accumulate synchronous wheel/pinch zoom-out factor.
+            const zoomFactor = liveDist > this.exploreClampedDist + 1e-3
+              ? liveDist / this.exploreClampedDist
+              : 1;
+            const nextUnclamped = this.exploreOrbitDist * zoomFactor;
+            cam.copy(tgt).addScaledVector(this.exploreDir, nextUnclamped / liveDist);
+          }
+        } else {
+          this.clearExploreWallClamp();
+        }
+      }
       this.moveByKeys(dt);
       this.controls.update();
+      this.clampExploreWalls(this.explorePrevCam);
       this.clampCameraAboveGround();
+      this.explorePrevCam.copy(cam);
+      this.hasExplorePrevCam = true;
     }
     this.applyExplore(1);
   }
@@ -2642,6 +2765,8 @@ export class CinematicFlythrough {
   }
 
   private enterCinematic(): void {
+    this.clearExploreWallClamp();
+    this.hasExplorePrevCam = false;
     if (this.currentMode !== 'cinematic') this.serial++;
     this.currentMode = 'cinematic';
     this.isWalking = false;
@@ -2657,9 +2782,12 @@ export class CinematicFlythrough {
   }
 
   private place(position: THREE.Vector3, target: THREE.Vector3): void {
+    this.clearExploreWallClamp();
     this.engine.camera.position.copy(position);
     this.controls.target.copy(target);
     this.engine.camera.lookAt(target);
+    this.explorePrevCam.copy(position);
+    this.hasExplorePrevCam = true;
   }
 
   private applyFilm(): void {
@@ -2907,11 +3035,89 @@ export class CinematicFlythrough {
     this.place(this.position, this.target);
   }
 
+  private clearExploreWallClamp(): void {
+    this.exploreOrbitDist = null;
+    this.exploreClampedDist = null;
+  }
+
+  private hasMoveInput(): boolean {
+    return this.axis('KeyW', 'KeyS') !== 0
+      || this.axis('KeyD', 'KeyA') !== 0
+      || this.axis('KeyE', 'KeyQ') !== 0
+      || this.stick.ahead !== 0
+      || this.stick.side !== 0;
+  }
+
+  private pullTargetInsideWalls(cam: THREE.Vector3, tgt: THREE.Vector3): void {
+    const tgtFrac = this.ground.rayWallClearFraction(
+      cam.x / AMAH, cam.y / AMAH, cam.z / AMAH,
+      tgt.x / AMAH, tgt.y / AMAH, tgt.z / AMAH,
+      0.45,
+    );
+    if (tgtFrac < 1) {
+      const tDist = cam.distanceTo(tgt);
+      const nextDist = Math.max(1.2, tDist * tgtFrac);
+      if (nextDist < tDist && tDist > 1e-6) {
+        this.exploreDir.subVectors(tgt, cam).multiplyScalar(nextDist / tDist);
+        tgt.copy(cam).add(this.exploreDir);
+      }
+    }
+  }
+
+  private clampExploreWalls(prevCam: THREE.Vector3): void {
+    if (this.cutawayOn || this.deterministic) {
+      this.clearExploreWallClamp();
+      return;
+    }
+    const cam = this.engine.camera.position;
+    const tgt = this.controls.target;
+    if (interiorAmount(tgt, this.era) > 0.5 && inSanctuaryOuter(cam, this.era)) {
+      const clearFrac = this.ground.rayWallClearFraction(
+        tgt.x / AMAH, tgt.y / AMAH, tgt.z / AMAH,
+        cam.x / AMAH, cam.y / AMAH, cam.z / AMAH,
+        0.75,
+      );
+      if (clearFrac < 1) {
+        this.exploreDir.subVectors(cam, tgt);
+        const unclampedDist = this.exploreDir.length();
+        if (unclampedDist > 1e-6) {
+          const clampedDist = Math.max(0.5, unclampedDist * clearFrac);
+          this.exploreOrbitDist = unclampedDist;
+          this.exploreClampedDist = clampedDist;
+          cam.copy(tgt).addScaledVector(this.exploreDir, clampedDist / unclampedDist);
+          this.engine.camera.lookAt(tgt);
+          return;
+        }
+      }
+    } else if (
+      interiorAmount(prevCam, this.era) > 0.5
+      && !this.ground.hitsTallWall(prevCam.x / AMAH, prevCam.y / AMAH, prevCam.z / AMAH, 0.75)
+      && inSanctuaryOuter(cam, this.era)
+    ) {
+      const segFrac = this.ground.rayWallClearFraction(
+        prevCam.x / AMAH, prevCam.y / AMAH, prevCam.z / AMAH,
+        cam.x / AMAH, cam.y / AMAH, cam.z / AMAH,
+        0.75,
+      );
+      if (segFrac < 1 || this.ground.hitsTallWall(cam.x / AMAH, cam.y / AMAH, cam.z / AMAH, 0.75)) {
+        const unclampedDist = cam.distanceTo(tgt);
+        cam.lerpVectors(prevCam, cam, segFrac < 1 ? segFrac : 0);
+        this.pullTargetInsideWalls(cam, tgt);
+        this.exploreOrbitDist = unclampedDist;
+        this.exploreClampedDist = cam.distanceTo(tgt);
+        this.engine.camera.lookAt(tgt);
+        return;
+      }
+    }
+    this.clearExploreWallClamp();
+  }
+
   private moveByKeys(dt: number): void {
     const ahead = this.axis('KeyW', 'KeyS') + this.stick.ahead;
     const side = this.axis('KeyD', 'KeyA') + this.stick.side;
     const rise = this.axis('KeyE', 'KeyQ');
     if (!ahead && !side && !rise) return;
+    this.clearExploreWallClamp();
     this.poiId = null;
     this.serial++;
     this.fixedFov = null;
@@ -2920,9 +3126,27 @@ export class CinematicFlythrough {
     const right = this.target.crossVectors(forward, UP);
     const move = forward.multiplyScalar(ahead).addScaledVector(right, side).addScaledVector(UP, rise).clampLength(0, 1);
     const distance = camera.position.distanceTo(this.controls.target);
-    const base = interiorAmount(camera.position, this.era) > 0.5 ? 4 : THREE.MathUtils.clamp(distance * 0.9, 5, 60);
+    const inside = interiorAmount(camera.position, this.era) > 0.5;
+    const base = inside ? 4 : THREE.MathUtils.clamp(distance * 0.9, 5, 60);
     move.multiplyScalar(base * (this.hurried ? 3 : 1) * dt);
+    if (inside && !this.cutawayOn) {
+      const cx = camera.position.x / AMAH;
+      const cy = camera.position.y / AMAH;
+      const cz = camera.position.z / AMAH;
+      if (!this.ground.hitsTallWall(cx, cy, cz, 0.75)) {
+        const dx = move.x / AMAH;
+        const dz = move.z / AMAH;
+        if (this.ground.hitsTallWall(cx + dx, cy, cz + dz, 0.75)) {
+          if (!this.ground.hitsTallWall(cx + dx, cy, cz, 0.75)) move.z = 0;
+          else if (!this.ground.hitsTallWall(cx, cy, cz + dz, 0.75)) move.x = 0;
+          else { move.x = 0; move.z = 0; }
+        }
+      }
+    }
     camera.position.add(move);
     this.controls.target.add(move);
+    if (interiorAmount(camera.position, this.era) > 0.5 && !this.cutawayOn) {
+      this.pullTargetInsideWalls(camera.position, this.controls.target);
+    }
   }
 }
