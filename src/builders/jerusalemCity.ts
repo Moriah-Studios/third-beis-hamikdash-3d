@@ -30,6 +30,7 @@ import {
   MODERN_AERIAL_WIDE_RECT,
   MOUNT_APPROACHES,
   terrainHeightAt,
+  type QualityPreset,
 } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { seededRandom } from '../materials/shaders';
@@ -51,6 +52,7 @@ export interface JerusalemCityController {
   setEra(era: TempleEraId): void;
   setExistingPlatform(on: boolean): void;
   setPresentOnly(presentOnly: boolean): void;
+  setQuality(quality: QualityPreset): void;
   update(elapsed: number): void;
   dispose(): void;
 }
@@ -1592,10 +1594,91 @@ export function buildJerusalemCity(
     return modernPilgrimGeo;
   };
 
+  let ancientWomanPilgrimGeo: THREE.BufferGeometry | undefined;
+  const getAncientWomanPilgrimGeo = (): THREE.BufferGeometry => {
+    if (ancientWomanPilgrimGeo) return ancientWomanPilgrimGeo;
+    // Modest ancient floor-length A-line tunic + draped shawl & woven head-veil (mitpachat)
+    const profile: [number, number][] = [
+      [0.29, 0.0], [0.24, 0.54], [0.165, 0.96], [0.21, 1.34],
+      [0.135, 1.48], [0.125, 1.62], [0.115, 1.74], [0.0, 1.79],
+    ];
+    const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 6);
+    g.scale(1.0, 1, 0.82);
+    const pos = g.getAttribute('position');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const ang = Math.atan2(x, z);
+      const fold = 0.88 + 0.12 * Math.cos(ang * 6);
+      let r = fold, gr = fold, b = fold;
+      if (y > 0.88 && y < 1.04) { r *= 0.72; gr *= 0.66; b *= 0.60; }
+      else if (y >= 1.46 && y < 1.66) {
+        if (z > 0.025) { r = 0.85; gr = 0.68; b = 0.55; }
+        else { r = 0.94; gr = 0.90; b = 0.82; }
+      } else if (y >= 1.66) {
+        r = 0.95; gr = 0.91; b = 0.84;
+      }
+      col[i * 3] = r; col[i * 3 + 1] = gr; col[i * 3 + 2] = b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    ancientWomanPilgrimGeo = own(g);
+    return ancientWomanPilgrimGeo;
+  };
+
+  let modernWomanPilgrimGeo: THREE.BufferGeometry | undefined;
+  const getModernWomanPilgrimGeo = (): THREE.BufferGeometry => {
+    if (modernWomanPilgrimGeo) return modernWomanPilgrimGeo;
+    // Modest modern Yom Tov floor/ankle-length A-line dress + tichel / modest hair covering
+    const profile: [number, number][] = [
+      [0.27, 0.0], [0.22, 0.54], [0.155, 0.98], [0.195, 1.36],
+      [0.08, 1.48], [0.118, 1.62], [0.125, 1.72], [0.0, 1.79],
+    ];
+    const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 6);
+    g.scale(0.98, 1, 0.80);
+    const pos = g.getAttribute('position');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const ang = Math.atan2(x, z);
+      const fold = 0.90 + 0.10 * Math.cos(ang * 6);
+      let r = fold, gr = fold, b = fold;
+      if (y > 0.90 && y < 1.04) { r *= 0.72; gr *= 0.72; b *= 0.72; }
+      else if (y >= 1.46 && y < 1.66) {
+        if (z > 0.025) { r = 0.88; gr = 0.72; b = 0.60; }
+        else { r = 0.34; gr = 0.25; b = 0.20; }
+      } else if (y >= 1.66) {
+        r = 0.82; gr = 0.78; b = 0.74;
+      }
+      col[i * 3] = r; col[i * 3 + 1] = gr; col[i * 3 + 2] = b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    modernWomanPilgrimGeo = own(g);
+    return modernWomanPilgrimGeo;
+  };
+
+  const ANCIENT_WOMEN_PALETTE = [0xb36454, 0x3b5882, 0x6f8463, 0xe4dac4, 0x704a62, 0xc49545] as const;
+  const MODERN_WOMEN_PALETTE = [0x1c2b48, 0x6b2234, 0x1f4b3c, 0x4b2848, 0x3b5370, 0xd8cdb8, 0x2f5448] as const;
+
+  let quality: QualityPreset = 'medium';
+
+  const applyPilgrimQuality = (holder: THREE.Group | undefined): void => {
+    if (!holder) return;
+    const recv = quality === 'high' || quality === 'ultra';
+    const cast = quality === 'ultra';
+    holder.traverse((obj) => {
+      if ((obj as THREE.InstancedMesh).isInstancedMesh) {
+        obj.receiveShadow = recv;
+        obj.castShadow = cast;
+      }
+    });
+  };
+
   const buildPilgrims = (
     name: string,
     geo: THREE.BufferGeometry,
     palette: readonly number[],
+    womanGeo: THREE.BufferGeometry,
+    womanPalette: readonly number[],
     path: readonly [number, number][],
   ): THREE.Group => {
     const holder = new THREE.Group();
@@ -1603,6 +1686,8 @@ export function buildJerusalemCity(
     const count = 140;
     const mats: THREE.Matrix4[] = [];
     const cols: THREE.Color[] = [];
+    const womanMats: THREE.Matrix4[] = [];
+    const womanCols: THREE.Color[] = [];
     for (let i = 0; i < count; i++) {
       const u = (i / count) * (path.length - 1);
       const seg = Math.min(path.length - 2, Math.floor(u));
@@ -1612,15 +1697,23 @@ export function buildJerusalemCity(
       const px = THREE.MathUtils.lerp(a[0], b[0], frac) + (pilgrimRand() - 0.5) * 4.2;
       const pz = THREE.MathUtils.lerp(a[1], b[1], frac) + (pilgrimRand() - 0.5) * 4.2;
       const py = terrainHeightAt(px, pz) + 0.42;
+      const isWoman = i % 5 === 1 || i % 5 === 3;
       dummy.position.set(px, py, pz);
       dummy.rotation.set(0, pilgrimRand() * Math.PI * 2, 0);
-      const s = 0.88 + pilgrimRand() * 0.22;
+      const s = (isWoman ? 0.85 : 0.88) + pilgrimRand() * 0.21;
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
-      mats.push(dummy.matrix.clone());
-      cols.push(new THREE.Color().setHex(palette[i % palette.length]!));
+      if (isWoman) {
+        womanMats.push(dummy.matrix.clone());
+        womanCols.push(new THREE.Color().setHex(womanPalette[womanCols.length % womanPalette.length]!));
+      } else {
+        mats.push(dummy.matrix.clone());
+        cols.push(new THREE.Color().setHex(palette[cols.length % palette.length]!));
+      }
     }
     makeBatch(holder, name, geo, pilgrimMat, mats, cols);
+    makeBatch(holder, `${name}-women`, womanGeo, pilgrimMat, womanMats, womanCols);
+    applyPilgrimQuality(holder);
     quarters.add(holder);
     registerLazySubtree(holder);
     return holder;
@@ -1663,13 +1756,23 @@ export function buildJerusalemCity(
 
     const showRidgePilgrims = show && (isRishon || isEzra);
     if (showRidgePilgrims && !ridgePilgrims) {
-      ridgePilgrims = buildPilgrims('city-pilgrim-stream-ridge', getAncientPilgrimGeo(), [0xd8ccb2, 0xc7a77b, 0x8a5a44, 0x5c6f7e, 0xa86b4c, 0xe2d9c5], OPHEL_RIDGE_PATH);
+      ridgePilgrims = buildPilgrims(
+        'city-pilgrim-stream-ridge',
+        getAncientPilgrimGeo(), [0xd8ccb2, 0xc7a77b, 0x8a5a44, 0x5c6f7e, 0xa86b4c, 0xe2d9c5],
+        getAncientWomanPilgrimGeo(), ANCIENT_WOMEN_PALETTE,
+        OPHEL_RIDGE_PATH,
+      );
     }
     if (ridgePilgrims) ridgePilgrims.visible = showRidgePilgrims;
 
     const showAncientPilgrims = show && isSheni;
     if (showAncientPilgrims && !ancientPilgrims) {
-      ancientPilgrims = buildPilgrims('city-pilgrim-stream-ancient', getAncientPilgrimGeo(), [0xd8ccb2, 0xc7a77b, 0x8a5a44, 0x5c6f7e, 0xa86b4c, 0xe2d9c5], PILGRIMAGE_PATH);
+      ancientPilgrims = buildPilgrims(
+        'city-pilgrim-stream-ancient',
+        getAncientPilgrimGeo(), [0xd8ccb2, 0xc7a77b, 0x8a5a44, 0x5c6f7e, 0xa86b4c, 0xe2d9c5],
+        getAncientWomanPilgrimGeo(), ANCIENT_WOMEN_PALETTE,
+        PILGRIMAGE_PATH,
+      );
     }
     if (ancientPilgrims) ancientPilgrims.visible = showAncientPilgrims;
 
@@ -1677,7 +1780,12 @@ export function buildJerusalemCity(
     const showModern = show && isShlishi && existingPlatformOn;
     modernGroup.visible = showModern;
     if (showModern && !modernPilgrims) {
-      modernPilgrims = buildPilgrims('city-pilgrim-stream-modern', getModernPilgrimGeo(), [0x1c1e24, 0x262933, 0x1a2234, 0x33353c, 0x3a2a32, 0x21242b], PILGRIMAGE_PATH);
+      modernPilgrims = buildPilgrims(
+        'city-pilgrim-stream-modern',
+        getModernPilgrimGeo(), [0x1c1e24, 0x262933, 0x1a2234, 0x33353c, 0x3a2a32, 0x21242b],
+        getModernWomanPilgrimGeo(), MODERN_WOMEN_PALETTE,
+        PILGRIMAGE_PATH,
+      );
     }
     if (modernPilgrims) modernPilgrims.visible = showModern;
 
@@ -1708,6 +1816,13 @@ export function buildJerusalemCity(
     setPresentOnly(on: boolean) {
       presentOnly = on;
       syncVisibility();
+    },
+    setQuality(next: QualityPreset) {
+      if (next === quality || disposed) return;
+      quality = next;
+      applyPilgrimQuality(ridgePilgrims);
+      applyPilgrimQuality(ancientPilgrims);
+      applyPilgrimQuality(modernPilgrims);
     },
     update(elapsed: number) {
       if (doves.mesh.visible) doves.timeUniform.value = elapsed;

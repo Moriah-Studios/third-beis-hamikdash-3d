@@ -134,7 +134,9 @@ export interface KliInspectionState {
 export interface KeilimInspectorStage {
   readonly group: THREE.Group;
   readonly currentId: InspectableKliId | null;
-  load(id: InspectableKliId): KliInspectionState;
+  load(id: InspectableKliId, aspect?: number): KliInspectionState;
+  getCameraPreset(aspect?: number, explodeFactor?: number): KliCameraPreset;
+  pickPart(ndcX: number, ndcY: number, camera: THREE.Camera): string | null;
   setExplode(t: number): void;
   setCutaway(axis: CutawayAxis, normalizedPos: number, flip?: boolean): void;
   setXray(on: boolean): void;
@@ -2321,7 +2323,11 @@ export function createKeilimInspector(
   let xrayOn = false;
   let turntableOn = false;
   let selectedPartId: string | null = null;
+  let baseCamera: KliCameraPreset | null = null;
+  let lastAspect: number | undefined;
   const vesselBounds = new THREE.Box3();
+  const raycaster = new THREE.Raycaster();
+  const ndcVec = new THREE.Vector2();
 
   const highlightEmissive = new THREE.Color(0x735214);
 
@@ -2339,6 +2345,7 @@ export function createKeilimInspector(
     vesselPivot.clear();
     vesselPivot.rotation.set(0, 0, 0);
     selectedPartId = null;
+    baseCamera = null;
   }
 
   function applyMaterialStates(): void {
@@ -2440,9 +2447,99 @@ export function createKeilimInspector(
     }
   }
 
-  function load(id: InspectableKliId): KliInspectionState {
+  function getCameraPreset(aspect?: number, explodeFactor?: number): KliCameraPreset {
+    if (aspect !== undefined && Number.isFinite(aspect) && aspect > 0) {
+      lastAspect = aspect;
+    }
+    const base = baseCamera ?? {
+      pos: new THREE.Vector3(3.2, 2.0, 3.2),
+      target: new THREE.Vector3(0, 0.9, 0),
+      radius: 2.0,
+    };
+
+    const effAspect = aspect !== undefined && Number.isFinite(aspect) && aspect > 0 ? aspect : lastAspect;
+    const exp = clamp01(explodeFactor ?? targetExplode);
+
+    const target = base.target.clone();
+    const offset = base.pos.clone().sub(base.target);
+
+    // Scale distance cleanly on narrow portrait screens so wide vessels (Aron poles,
+    // Menorah branches, Kiyor Muchni, Mizbeach HaOlah) never crop horizontally.
+    const aspectScale =
+      effAspect !== undefined && effAspect < 0.9
+        ? Math.min(1.75, 0.95 / Math.max(0.45, effAspect))
+        : 1;
+
+    // Pull back and lift aim slightly as parts expand outward & upward during Exploded View.
+    let maxUp = 0.9;
+    let maxHoriz = 0.45;
+    if (parts.length > 0) {
+      maxUp = 0;
+      maxHoriz = 0;
+      for (const p of parts) {
+        maxUp = Math.max(maxUp, p.info.explodeOffset[1]);
+        maxHoriz = Math.max(maxHoriz, Math.hypot(p.info.explodeOffset[0], p.info.explodeOffset[2]));
+      }
+    }
+    const explodeScale = 1 + exp * (0.22 + Math.min(0.14, maxHoriz * 0.1));
+
+    offset.multiplyScalar(aspectScale * explodeScale);
+    if (exp > 0) {
+      target.y += exp * maxUp * 0.34;
+      offset.y += exp * maxUp * 0.12;
+    }
+
+    return {
+      pos: target.clone().add(offset),
+      target,
+      radius: base.radius * explodeScale,
+    };
+  }
+
+  function pickPart(ndcX: number, ndcY: number, camera: THREE.Camera): string | null {
+    if (!currentId || parts.length === 0) return null;
+    vesselPivot.updateMatrixWorld(true);
+    ndcVec.set(ndcX, ndcY);
+    raycaster.setFromCamera(ndcVec, camera);
+
+    const hits = raycaster.intersectObjects(vesselPivot.children, true);
+    const clipActive = cutawayAxis !== 'off';
+    let shellFallbackId: string | null = null;
+
+    for (const hit of hits) {
+      if (!(hit.object instanceof THREE.Mesh) || !hit.object.visible) continue;
+      if (clipActive && clipPlane.distanceToPoint(hit.point) < -1e-3) continue;
+
+      let cur: THREE.Object3D | null = hit.object;
+      let matchedPart: PartRuntime | undefined;
+      while (cur && cur !== vesselPivot) {
+        if (cur.name.startsWith('kli-part-')) {
+          const partId = cur.name.slice('kli-part-'.length);
+          matchedPart = parts.find((p) => p.info.id === partId);
+          if (matchedPart) break;
+        }
+        cur = cur.parent;
+      }
+      if (!matchedPart) continue;
+
+      // In X-Ray mode, allow tapping straight through translucent outer shells onto inner parts
+      // (Luchos, Acacia core, Sefer Torah, water), falling back to the shell if nothing inner is hit.
+      if (xrayOn && matchedPart.info.xrayShell) {
+        if (!shellFallbackId) shellFallbackId = matchedPart.info.id;
+        continue;
+      }
+      return matchedPart.info.id;
+    }
+
+    return shellFallbackId;
+  }
+
+  function load(id: InspectableKliId, aspect?: number): KliInspectionState {
     clearCurrentVessel();
     currentId = id;
+    if (aspect !== undefined && Number.isFinite(aspect) && aspect > 0) {
+      lastAspect = aspect;
+    }
     targetExplode = 0;
     currentExplode = 0;
     cutawayAxis = 'off';
@@ -2477,27 +2574,32 @@ export function createKeilimInspector(
       },
     };
 
-    let camera: KliCameraPreset;
+    let rawCamera: KliCameraPreset;
     switch (id) {
       case 'aron_habris':
-        camera = buildAronHaBris(ctx);
+        rawCamera = buildAronHaBris(ctx);
         break;
       case 'menorah':
-        camera = buildMenorah(ctx);
+        rawCamera = buildMenorah(ctx);
         break;
       case 'shulchan':
-        camera = buildShulchan(ctx);
+        rawCamera = buildShulchan(ctx);
         break;
       case 'mizbeach_hazahav':
-        camera = buildMizbeachHaZahav(ctx);
+        rawCamera = buildMizbeachHaZahav(ctx);
         break;
       case 'kiyor':
-        camera = buildKiyor(ctx);
+        rawCamera = buildKiyor(ctx);
         break;
       case 'mizbeach_haolah':
-        camera = buildMizbeachHaOlah(ctx);
+        rawCamera = buildMizbeachHaOlah(ctx);
         break;
     }
+    baseCamera = {
+      pos: rawCamera.pos.clone(),
+      target: rawCamera.target.clone(),
+      radius: rawCamera.radius,
+    };
 
     // Isolate materials per part and register all geometries & materials for clean disposal.
     const matDedupe = new WeakMap<THREE.Group, Map<THREE.Material, ClonedMatRecord>>();
@@ -2547,13 +2649,14 @@ export function createKeilimInspector(
     }
 
     // Scale studio plinth gracefully to vessel footprint
-    const plinthRadius = Math.max(1.1, camera.radius * 0.96);
+    const plinthRadius = Math.max(1.1, rawCamera.radius * 0.96);
     plinthGroup.scale.set(plinthRadius, 1, plinthRadius);
 
     applyExplodePositions(0);
     recomputeBounds();
     applyMaterialStates();
 
+    const camera = getCameraPreset(aspect, 0);
     const kli = INSPECTABLE_KEILIM.find((k) => k.id === id)!;
     return {
       kli,
@@ -2610,7 +2713,11 @@ export function createKeilimInspector(
       target.y += part.info.focusOffset[1];
       target.z += part.info.focusOffset[2];
     }
-    const distance = Math.max(0.82, Math.min(4.8, sphere.radius * 2.85 + 0.35));
+    const portraitFactor =
+      lastAspect !== undefined && lastAspect < 0.9
+        ? Math.min(1.5, 0.92 / Math.max(0.45, lastAspect))
+        : 1;
+    const distance = Math.max(0.82, Math.min(6.5, (sphere.radius * 2.85 + 0.35) * portraitFactor));
     return { target, distance };
   }
 
@@ -2671,6 +2778,8 @@ export function createKeilimInspector(
       return currentId;
     },
     load,
+    getCameraPreset,
+    pickPart,
     setExplode,
     setCutaway,
     setXray,

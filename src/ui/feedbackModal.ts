@@ -409,6 +409,7 @@ export class FeedbackModal {
     </div>
 
     <p class="fb-status" data-fb="status" role="status" aria-live="polite"></p>
+    <textarea class="fb-copy-fallback" data-fb="fallback" readonly hidden aria-label="${w('copy')}"></textarea>
     <p class="fb-privacy" role="note">${w('privacyNotice')}</p>
     <div class="fb-actions">
       <button type="submit" class="fb-button fb-primary" data-fb="submit"></button>
@@ -710,6 +711,15 @@ export class FeedbackModal {
     const text = `# ${this.heading()}\n\n${this.body()}\n`;
     const button = this.node('copy');
     const done = await copyText(text, button);
+    const fallback = this.element.querySelector<HTMLTextAreaElement>('[data-fb="fallback"]');
+    if (fallback) {
+      fallback.hidden = done;
+      if (!done) {
+        fallback.value = text;
+        fallback.focus();
+        fallback.select();
+      }
+    }
     this.setStatus(done ? { kind: 'ok', key: 'copied' } : { kind: 'error', key: 'copyFailed' }, done ? 4000 : 8000);
   }
 

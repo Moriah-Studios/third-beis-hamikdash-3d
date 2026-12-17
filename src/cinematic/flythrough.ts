@@ -20,7 +20,7 @@ import {
   WALL_COLLIDERS, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, Span, Vec3 } from '../data/dimensions';
-import { ERA_FILMS, ERA_LAYOUT } from '../data/eras';
+import { ERA_FILMS, ERA_LAYOUT, classifyEraZone, walkSpotForEraZone } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
 import {
   HERODIAN_AMOS,
@@ -1749,6 +1749,9 @@ export class CinematicFlythrough {
   private flight: Flight | null = null;
   private glide: {
     readonly waypoints: readonly { t: number; pos: THREE.Vector3; target: THREE.Vector3; fov: number }[];
+    readonly posCurve: THREE.CatmullRomCurve3 | null;
+    readonly targetCurve: THREE.CatmullRomCurve3 | null;
+    readonly totalDuration: number;
     elapsed: number;
   } | null = null;
   private poiId: string | null = null;
@@ -1814,8 +1817,22 @@ export class CinematicFlythrough {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal });
     window.addEventListener('blur', () => this.keys.clear(), { signal });
     const canvas = engine.renderer.domElement;
+    const activeTouches = new Map<number, { x: number; y: number }>();
+    let lastPinchDist = 0;
+    const pinchDist = (): number => {
+      const pts = [...activeTouches.values()];
+      return pts.length >= 2 ? Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y) : 0;
+    };
     canvas.addEventListener('pointerdown', (e) => {
-      this.glide = null;
+      this.cancelGlide();
+      if (e.pointerType === 'touch') {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 2 && this.isWalking && this.perspective === 'overhead') {
+          this.look = null;
+          lastPinchDist = pinchDist();
+          return;
+        }
+      }
       if (!this.isWalking || this.flight || this.look || (e.button !== 0 && e.button !== 2)) return;
       this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
       canvas.setPointerCapture(e.pointerId);
@@ -1824,14 +1841,31 @@ export class CinematicFlythrough {
       if (this.isWalking) e.preventDefault();
     }, { signal });
     canvas.addEventListener('wheel', (e) => {
-      this.glide = null;
+      this.cancelGlide();
       if (this.isWalking && this.perspective === 'overhead') {
         this.overheadDist = THREE.MathUtils.clamp(this.overheadDist + e.deltaY * 0.012, 4.5, 32);
       }
     }, { signal, passive: true });
-    canvas.addEventListener('pointermove', (e) => this.onLook(e), { signal });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 2 && this.isWalking && this.perspective === 'overhead') {
+          const d = pinchDist();
+          if (lastPinchDist > 0 && d > 0) {
+            this.overheadDist = THREE.MathUtils.clamp(this.overheadDist - (d - lastPinchDist) * 0.045, 4.5, 32);
+          }
+          lastPinchDist = d;
+          return;
+        }
+      }
+      this.onLook(e);
+    }, { signal });
     for (const type of ['pointerup', 'pointercancel'] as const) {
-      canvas.addEventListener(type, (e) => { if (e.pointerId === this.look?.id) this.look = null; }, { signal });
+      canvas.addEventListener(type, (e) => {
+        activeTouches.delete(e.pointerId);
+        if (activeTouches.size < 2) lastPinchDist = 0;
+        if (e.pointerId === this.look?.id) this.look = null;
+      }, { signal });
     }
 
     this.applyFilm();
@@ -1844,7 +1878,7 @@ export class CinematicFlythrough {
   get playing(): boolean { return this.isPlaying; }
   get mode(): CameraMode { return this.currentMode; }
   /** True while the camera is on its way to a view. */
-  get flying(): boolean { return this.flight !== null; }
+  get flying(): boolean { return this.flight !== null || this.glide !== null; }
   /** The point of interest last flown to, in explore mode. */
   get activePoi(): string | null { return this.poiId; }
   /** True while explore mode goes on foot. */
@@ -1978,12 +2012,30 @@ export class CinematicFlythrough {
       fov: w.fov,
     }));
     const first = parsed[0]!;
+    const last = parsed[parsed.length - 1]!;
     this.fixedFov = first.fov;
     this.place(first.pos, first.target);
     this.controls.enabled = false;
-    this.glide = parsed.length > 1 && !this.deterministic ? { waypoints: parsed, elapsed: 0 } : null;
+    const useCurve = parsed.length >= 3;
+    this.glide = parsed.length > 1 && !this.deterministic
+      ? {
+        waypoints: parsed,
+        posCurve: useCurve ? new THREE.CatmullRomCurve3(parsed.map((p) => p.pos), false, 'centripetal') : null,
+        targetCurve: useCurve ? new THREE.CatmullRomCurve3(parsed.map((p) => p.target), false, 'centripetal') : null,
+        totalDuration: Math.max(1e-4, last.t),
+        elapsed: 0,
+      }
+      : null;
     if (!this.glide) this.controls.enabled = true;
     this.applyExplore(1);
+  }
+
+  private cancelGlide(): void {
+    if (!this.glide) return;
+    this.glide = null;
+    if (!this.isWalking && this.currentMode === 'explore') {
+      this.controls.enabled = true;
+    }
   }
 
   /**
@@ -1992,6 +2044,13 @@ export class CinematicFlythrough {
    */
   setEra(era: TempleEraId): void {
     if (era === this.era) return;
+    const prevEra = this.era;
+    const prevFeet: Vec3 = [this.feet[0], this.feet[1], this.feet[2]];
+    const prevLook: Vec3 = [
+      this.feet[0] - Math.sin(this.yaw) * 10,
+      this.eyeHeight + Math.sin(this.pitch) * 10,
+      this.feet[2] - Math.cos(this.yaw) * 10,
+    ];
     this.era = era;
     this.ground.setEra(era);
     this.engine.visibility.setEra(era);
@@ -2005,7 +2064,19 @@ export class CinematicFlythrough {
     }
     this.useLighting(this.manualLighting ?? lightingAt(0, era));
     if (this.isWalking) {
-      // The old floor is gone. He goes on from the way in to the new court.
+      // Preserve the walker's current sanctuary room (Heichal, Devir, Ulam, Kiyor, Azarah) across eras!
+      const zone = classifyEraZone(prevEra, [prevFeet[0], prevFeet[1] + EYE, prevFeet[2]], prevLook);
+      const mapped = walkSpotForEraZone(era, zone);
+      if (mapped) {
+        this.placeWalker(mapped.pos[0], mapped.pos[1], mapped.look, { instant: true, perspective: this.perspective });
+        return;
+      }
+      // If standing in an open courtyard that exists in the new era, keep the same (x, z) snapped onto its floor.
+      const snapped = this.ground.stand(prevFeet[0], prevFeet[2], prevFeet[1]);
+      if (snapped) {
+        this.placeWalker(snapped[0], snapped[2], prevLook, { instant: true, perspective: this.perspective });
+        return;
+      }
       this.walkTo(EAST_GATE[era], new THREE.Vector3(-1, 0, 0));
       return;
     }
@@ -2431,24 +2502,39 @@ export class CinematicFlythrough {
   private advanceGlide(dt: number): void {
     const g = this.glide;
     if (!g) return;
-    g.elapsed += Math.min(dt, 0.1);
+    g.elapsed += Math.min(dt, 0.08);
     const pts = g.waypoints;
     const last = pts[pts.length - 1]!;
-    if (g.elapsed >= last.t) {
+    if (g.elapsed >= g.totalDuration) {
       this.fixedFov = last.fov;
       this.place(last.pos, last.target);
       this.glide = null;
       this.controls.enabled = true;
       return;
     }
+    // Smooth global ease-in at launch & ease-out at arrival without stalling at interior waypoints.
+    const rawFrac = g.elapsed / g.totalDuration;
+    const smoothFrac = rawFrac < 0.08
+      ? 0.08 * (rawFrac / 0.08) * (rawFrac / 0.08) * (3 - 2 * (rawFrac / 0.08))
+      : rawFrac > 0.90
+        ? 0.90 + 0.10 * (1 - Math.pow(1 - (rawFrac - 0.90) / 0.10, 2))
+        : rawFrac;
+    const sampleT = smoothFrac * g.totalDuration;
     let idx = 0;
-    while (idx + 1 < pts.length - 1 && pts[idx + 1]!.t <= g.elapsed) idx++;
+    while (idx + 1 < pts.length - 1 && pts[idx + 1]!.t <= sampleT) idx++;
     const a = pts[idx]!, b = pts[idx + 1]!;
-    const u = Math.max(0, Math.min(1, (g.elapsed - a.t) / Math.max(1e-4, b.t - a.t)));
-    const s = u * u * (3 - 2 * u);
-    this.position.lerpVectors(a.pos, b.pos, s);
-    this.target.lerpVectors(a.target, b.target, s);
-    this.fixedFov = THREE.MathUtils.lerp(a.fov, b.fov, s);
+    const u = Math.max(0, Math.min(1, (sampleT - a.t) / Math.max(1e-4, b.t - a.t)));
+    if (g.posCurve && g.targetCurve) {
+      const curveU = (idx + u) / (pts.length - 1);
+      g.posCurve.getPoint(curveU, this.position);
+      g.targetCurve.getPoint(curveU, this.target);
+      this.fixedFov = THREE.MathUtils.lerp(a.fov, b.fov, u);
+    } else {
+      const s = u * u * (3 - 2 * u);
+      this.position.lerpVectors(a.pos, b.pos, s);
+      this.target.lerpVectors(a.target, b.target, s);
+      this.fixedFov = THREE.MathUtils.lerp(a.fov, b.fov, s);
+    }
     this.place(this.position, this.target);
   }
 
@@ -2592,6 +2678,7 @@ export class CinematicFlythrough {
     if (!shift && !(this.isWalking ? WALK_KEYS : MOVE_KEYS).has(event.code)) return;
     if (event.code.startsWith('Arrow')) event.preventDefault();
     this.keys.add(event.code);
+    if (!shift) this.cancelGlide();
     if (!shift && !this.deterministic && this.currentMode === 'cinematic') this.setMode('explore');
   }
 

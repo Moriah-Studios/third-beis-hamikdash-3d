@@ -226,7 +226,7 @@ export interface AweMomentSpec {
   /** Static dramatic eye-level camera (for single-shot awe views). */
   readonly cameraByEra?: (era: TempleEraId) => { pos: Vec3; target: Vec3; fov: number };
   /** Animated multi-waypoint eye-level glide (Pilgrim's Ascent). */
-  readonly glideByEra?: (era: TempleEraId) => readonly GlideWaypointAmos[];
+  readonly glideByEra?: (era: TempleEraId, existingPlatformOn?: boolean) => readonly GlideWaypointAmos[];
   /** Optional guided Avodah / Festival sequence to launch at a specific stage. */
   readonly sequence?: { readonly id: GuideId; readonly stage: number };
   /** Seat Bayis Shlishi directly on today's existing Herodian retaining platform (Kotel, Huldah Steps, Wilson's Arch). */
@@ -236,17 +236,19 @@ export interface AweMomentSpec {
 /** Human eye height in amos (1.65 m / 0.48 = 3.44 amos). */
 export const PILGRIM_EYE = 3.44;
 
-const pilgrimsAscentWaypoints = (era: TempleEraId): readonly GlideWaypointAmos[] => {
+const pilgrimsAscentWaypoints = (era: TempleEraId, existingPlatformOn = true): readonly GlideWaypointAmos[] => {
   if (era === 'bayis_sheni') {
-    // 18-second pilgrim's ascent: foot of Herod's Southern Steps → rising past the towering 45 m retaining wall
-    // → emerging from the Huldah Tunnel onto Har HaBayis → stepping across the 500×500 sacred boundary
-    // → stopping at human eye level looking straight up the 100-amah (48 m) marble-and-gold Heichal!
+    // 22-second eye-level ascent through the open Double Huldah Gate tunnel → Herodian esplanade →
+    // East Gate of Ezras Nashim → Nikanor Gate → Bein HaUlam VeLaMizbeach looking straight up the 100-amah Heichal!
     return [
-      { t: 0, pos: [-99, -81.5 + PILGRIM_EYE, 558], target: [-99, -15, 505], fov: 62 },
-      { t: 4.5, pos: [-99, -71 + PILGRIM_EYE, 518], target: [-99, -38, 495], fov: 60 },
-      { t: 8.5, pos: [-99, PILGRIM_EYE, 412], target: [-60, 42, 0], fov: 58 },
-      { t: 13.5, pos: [65, 6 + PILGRIM_EYE, 18], target: [-52, 54, 0], fov: 58 },
-      { t: 18, pos: [-32, 16 + PILGRIM_EYE, 5], target: [-51, 66, 0], fov: 62 },
+      { t: 0, pos: [-100.3, -86.5 + PILGRIM_EYE, 574], target: [-99.2, -32, 512], fov: 62 },
+      { t: 3.5, pos: [-99.1, -69.5 + PILGRIM_EYE, 520], target: [-97.8, -58, 455], fov: 60 },
+      { t: 7.5, pos: [-96.8, -32 + PILGRIM_EYE, 425], target: [-95.2, -6, 358], fov: 58 },
+      { t: 11, pos: [-94.6, PILGRIM_EYE, 342], target: [-30, 36, 120], fov: 58 },
+      { t: 14.5, pos: [148, PILGRIM_EYE, 145], target: [120, 22, 0], fov: 56 },
+      { t: 17.5, pos: [152, PILGRIM_EYE, 0], target: [-45, 36, 0], fov: 56 },
+      { t: 20, pos: [42, 12 + PILGRIM_EYE, 4], target: [-51, 52, 0], fov: 58 },
+      { t: 22.5, pos: [-32, 16 + PILGRIM_EYE, 5], target: [-51, 66, 0], fov: 62 },
     ];
   }
   if (era === 'bayis_rishon') {
@@ -265,13 +267,33 @@ const pilgrimsAscentWaypoints = (era: TempleEraId): readonly GlideWaypointAmos[]
       { t: 16, pos: [-32, 16 + PILGRIM_EYE, 5], target: [-51, 48, 0], fov: 60 },
     ];
   }
-  // Bayis Shlishi: climb the South Pilgrim Staircase → across the 240 m plateau → through the East Gate → Bein HaUlam VeLaMizbeach gaze up 100 amos!
+  if (existingPlatformOn) {
+    // Bayis Shlishi seated on today's existing Herodian platform:
+    // Foot of Double Huldah Steps → open Double Huldah Tunnel → exit onto Herodian esplanade →
+    // straight through Outer South Gate (x=0, z=250→200) → straight through Inner South Gate (x=0, z=100→50) →
+    // curve past Mizbeach to Bein HaUlam VeLaMizbeach gazing straight up the 100-amah Sanctuary!
+    return [
+      { t: 0, pos: [-100.6, -90.5 + PILGRIM_EYE, 582], target: [-99.2, -26, 512], fov: 62 },
+      { t: 3.5, pos: [-99.1, -42.5 + PILGRIM_EYE, 518], target: [-97.4, -32, 446], fov: 60 },
+      { t: 7, pos: [-97.1, -29.5 + PILGRIM_EYE, 438], target: [-95.4, -14, 366], fov: 58 },
+      { t: 10, pos: [-95.2, -14.5 + PILGRIM_EYE, 362], target: [-94.2, 2, 318], fov: 58 },
+      { t: 12.5, pos: [-94.3, -3.5 + PILGRIM_EYE, 320], target: [-18, 34, 180], fov: 58 },
+      { t: 15.5, pos: [0, -3.5 + PILGRIM_EYE, 266], target: [0, 16, 175], fov: 56 },
+      { t: 18, pos: [0, PILGRIM_EYE, 212], target: [0, 26, 80], fov: 56 },
+      { t: 20.5, pos: [0, 4 + PILGRIM_EYE, 78], target: [-16, 36, 0], fov: 58 },
+      { t: 23, pos: [-24, 4 + PILGRIM_EYE, 16], target: [-50, 56, 0], fov: 62 },
+      { t: 25, pos: [-24, 4 + PILGRIM_EYE, 5], target: [-50, 62, 0], fov: 64 },
+    ];
+  }
+  // Bayis Shlishi (classic standalone 500×500 terrace):
+  // South Pilgrim Staircase → straight through Outer South Gate (x=0, z=250→200) → Inner South Gate (x=0, z=100→50) → Heichal!
   return [
-    { t: 0, pos: [0, -72.5 + PILGRIM_EYE, 442], target: [0, -6, 250], fov: 62 },
-    { t: 5, pos: [0, -3.5 + PILGRIM_EYE, 290], target: [-25, 42, 0], fov: 58 },
-    { t: 10.5, pos: [220, PILGRIM_EYE, 0], target: [-50, 48, 0], fov: 56 },
-    { t: 14.5, pos: [90, PILGRIM_EYE, 4], target: [-50, 56, 0], fov: 58 },
-    { t: 18, pos: [-23, 4 + PILGRIM_EYE, 5], target: [-50, 58, 0], fov: 64 },
+    { t: 0, pos: [0, -72.5 + PILGRIM_EYE, 442], target: [0, -4, 250], fov: 62 },
+    { t: 4.5, pos: [0, -3.5 + PILGRIM_EYE, 272], target: [0, 18, 180], fov: 58 },
+    { t: 8.5, pos: [0, PILGRIM_EYE, 210], target: [0, 28, 70], fov: 56 },
+    { t: 12.5, pos: [0, 4 + PILGRIM_EYE, 76], target: [-18, 38, 0], fov: 58 },
+    { t: 16, pos: [-24, 4 + PILGRIM_EYE, 14], target: [-50, 56, 0], fov: 62 },
+    { t: 18, pos: [-24, 4 + PILGRIM_EYE, 5], target: [-50, 62, 0], fov: 64 },
   ];
 };
 
@@ -289,12 +311,12 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
     id: 'pilgrims_ascent',
     en: {
       title: 'Pilgrim’s Ascent',
-      subtitle: '18s eye-level climb from the valley floor up into the shadow of the 100-amah Heichal',
+      subtitle: 'Eye-level climb from the Southern Steps through Sha’arei Chuldah into the shadow of the 100-amah Heichal',
       badge: '1.65 m Eye Level',
     },
     he: {
       title: 'עליית עולה הרגל',
-      subtitle: 'עלייה בגובה העין מן הגיא אל תוך הר הבית ומבט מעלה אל ההיכל שגובהו מאה אמה',
+      subtitle: 'עלייה בגובה העין ממדרגות הדרום דרך שערי חולדה אל תוך הר הבית ומבט מעלה אל ההיכל שגובהו מאה אמה',
       badge: 'בגובה העין',
     },
     preferredEra: 'bayis_sheni',

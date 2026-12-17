@@ -28,6 +28,7 @@
 import './styles/main.css';
 import * as THREE from 'three';
 import type { HarHabayisLifeController } from './builders/harHabayisLife';
+import type { AvodahSequenceController } from './builders/avodahSequences';
 import type { FestivalStagingController } from './builders/festivalStaging';
 import type { MatmoniyosController } from './builders/matmoniyosCutaway';
 import type { SanctuaryCutawayController } from './builders/sanctuaryCutaway';
@@ -49,7 +50,7 @@ import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flyth
 import type { LightingChoice, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
-import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from './data/eras';
+import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone } from './data/eras';
 import type { TempleEraId } from './data/eras';
 import { AWE_MOMENTS } from './data/grandeur';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
@@ -264,11 +265,12 @@ function persistShittah(options: ShittahOptions): void {
 
 type Temple = Required<Omit<TempleAppApi, 'ready'>>;
 
-type LoaderOptionId = 'live' | 'oleh_regel' | 'existing_platform' | 'pilgrims_ascent' | 'kohen_payis' | 'explore';
+type LoaderOptionId = 'live' | 'oleh_regel' | 'existing_platform' | 'pilgrims_ascent' | 'kohen_payis' | 'explore' | 'keilim_studio';
 
 interface LoaderOptionSpec {
   readonly id: LoaderOptionId;
   readonly isPlay?: boolean;
+  readonly isStudio?: boolean;
   readonly en: { readonly title: string; readonly badge: string; readonly sub: string };
   readonly he: { readonly title: string; readonly badge: string; readonly sub: string };
 }
@@ -354,6 +356,20 @@ const LOADER_OPTIONS: readonly LoaderOptionSpec[] = [
       sub: 'שיטוט חופשי בכל שש תקופות המקדש, הליכה בעזרות ולחיצה על כל פרט למקורותיו',
     },
   },
+  {
+    id: 'keilim_studio',
+    isStudio: true,
+    en: {
+      title: 'Keilim 3D Studio',
+      badge: 'Explode & Cutaway',
+      sub: 'Inspect the Aron HaBris, Menorah, Shulchan, Kiyor & Altars up close with Exploded View, Cutaway & X-Ray',
+    },
+    he: {
+      title: 'סטודיו כלי המקדש',
+      badge: 'פירוק וחתך',
+      sub: 'עיון תלת־ממדי בארון הברית, במנורה, בשולחן, בכיור ובמזבחות — פירוק חלקים, חתך ושיקוף',
+    },
+  },
 ];
 
 let pendingStartOption: LoaderOptionId | null = null;
@@ -380,17 +396,18 @@ function renderLoaderOptions(): void {
   const isHe = lang === 'he';
   box.hidden = false;
   const heading = isHe ? 'בחר כיצד להתחיל (ניתן לבחור כבר בזמן הטעינה)' : 'Choose how to begin (pick now while loading)';
-  const switchLabel = isHe ? 'אנגלית' : 'עברית';
+  const switchLabel = isHe ? 'English' : 'עברית';
   box.innerHTML = `
     <div class="loader-heading">
       <span class="loader-heading-label">${heading}</span>
-      <button type="button" class="loader-lang-btn" data-loader-lang="${isHe ? 'en' : 'he'}">${switchLabel}</button>
+      <button type="button" class="loader-lang-btn" data-loader-lang="${isHe ? 'en' : 'he'}" lang="${isHe ? 'en' : 'he'}">${switchLabel}</button>
     </div>
     ${LOADER_OPTIONS.map((opt) => {
       const copy = opt[lang];
       const pressed = pendingStartOption === opt.id;
+      const classes = ['loader-opt', opt.isPlay ? 'is-play' : '', opt.isStudio ? 'is-studio' : ''].filter(Boolean).join(' ');
       return `
-        <button type="button" class="loader-opt${opt.isPlay ? ' is-play' : ''}" data-loader-opt="${opt.id}" aria-pressed="${pressed}">
+        <button type="button" class="${classes}" data-loader-opt="${opt.id}" aria-pressed="${pressed}">
           <span class="loader-opt-top">
             <span class="loader-opt-title">${copy.title}</span>
             <span class="loader-opt-badge">${copy.badge}</span>
@@ -728,6 +745,7 @@ async function boot(): Promise<Temple> {
   status(t(lang, 'loadingKohanim'), 84);
   const { buildKohanim } = await kohanimModTask;
   const kohanim = buildKohanim(materials, skinMaps);
+  kohanim.setQuality(engine.quality);
   kohanim.onHydrated = (figure) => {
     void skinMaps.loadCharacterPhotos();
     engine.visibility.refreshObject(figure);
@@ -877,11 +895,13 @@ async function boot(): Promise<Temple> {
   const syncLife = onDemand(
     async () => {
       const outdoors = attach((await import('./builders/harHabayisLife')).buildHarHabayisLife(materials), false);
+      outdoors.setQuality(engine.quality);
       engine.onAtmosphere(() => outdoors.setTimeOfDay(engine.timeOfDay));
       return outdoors;
     },
     (outdoors) => {
       life = outdoors;
+      outdoors.setQuality(engine.quality);
       outdoors.setEra(era);
       outdoors.setEzrasNashim(shittah.ezrasNashim === 'included');
       syncLifeVisibility();
@@ -896,16 +916,20 @@ async function boot(): Promise<Temple> {
       if (openFestival()) syncFestival(false);
     },
   );
+  let avodah: AvodahSequenceController | undefined;
   const syncSequence = onDemand(
     async () => {
       void skinMaps.loadCharacterPhotos();
       const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, skinMaps, bases), true);
+      avodah = service;
+      service.setQuality(engine.quality);
       // The scenes of the earlier eras stand outside the rooms of the Third House, so the engine must not cull them by those.
       temples.add(service.eraGroup);
       modelRoots.push(service.eraGroup);
       return service;
     },
     (controller) => {
+      controller.setQuality(engine.quality);
       const id = openAvodah();
       if (!sequence || !id) return controller.apply(DEFAULT_SEQUENCE_STATE, era);
       const { sceneState } = stageOf(sequence);
@@ -929,6 +953,7 @@ async function boot(): Promise<Temple> {
         hud.notify('eventFailed');
         return null;
       }
+      festival.setQuality(engine.quality);
       // Inside `temples`, where the source picker already looks. The set pieces belong to every era, so the
       // engine must not cull them by the rooms of the Third House.
       temples.add(festival.group);
@@ -937,6 +962,7 @@ async function boot(): Promise<Temple> {
       return festival;
     },
     (controller) => {
+      controller?.setQuality(engine.quality);
       const id = openFestival();
       controller?.setStage(id, id && stageOf(sequence!).id, era);
     },
@@ -967,6 +993,15 @@ async function boot(): Promise<Temple> {
   let storyStage: StoryStageController | undefined;
   let storyHidingTemple = false;
   let jerusalemCity: JerusalemCityController | undefined;
+  let setHumanQuality: ((quality: QualityPreset, mats?: typeof materials) => void) | undefined;
+
+  const syncHumanQuality = async (quality: QualityPreset): Promise<void> => {
+    if (!setHumanQuality) {
+      const mod = await import('./builders/humanFigures');
+      setHumanQuality = mod.setSharedHumanQuality;
+    }
+    setHumanQuality(quality, materials);
+  };
 
   // Surrounding Modern / Ancient Jerusalem quarters + Ir David landmarks + GPU-animated doves (excluded from GLB export).
   const syncCity = onDemand(
@@ -983,6 +1018,7 @@ async function boot(): Promise<Temple> {
           if (!deterministic && started) draw(false);
         },
       });
+      jerusalemCity.setQuality(engine.quality);
       engine.scene.add(jerusalemCity.group);
       freezeStaticTransforms(jerusalemCity.group);
       engine.visibility.add(jerusalemCity.quarters);
@@ -991,6 +1027,7 @@ async function boot(): Promise<Temple> {
       return jerusalemCity;
     },
     (city) => {
+      city.setQuality(engine.quality);
       city.setEra(era);
       city.setExistingPlatform(existingPlatformOn);
       city.setPresentOnly(today === 'present_only');
@@ -1173,7 +1210,12 @@ async function boot(): Promise<Temple> {
 
   /** A sequence that is open goes on in the new era, at the same stage. */
   const setEra = (next: TempleEraId, fly: boolean): void => {
+    const prevEra = era;
     const changed = next !== era;
+    const wasWalking = film.walking;
+    const prevView = film.view;
+    const prevCamAmos: Vec3 = [prevView.position.x / AMAH, prevView.position.y / AMAH, prevView.position.z / AMAH];
+    const prevTargetAmos: Vec3 = [prevView.target.x / AMAH, prevView.target.y / AMAH, prevView.target.z / AMAH];
     if (changed) {
       era = next;
       engine.terrain?.setWestBridgeVisible(era !== 'bayis_sheni');
@@ -1190,9 +1232,11 @@ async function boot(): Promise<Temple> {
     }
     if (sequence && changed) {
       startSequence(sequence.id, sequence.stage, sequence.playing);
-    } else if (fly) {
+    } else if (fly && !wasWalking) {
       playSequence(false);
-      const { pos, target, fov } = TEMPLE_ERA_MAP[next].overviewCameraAmos;
+      // Preserve the current sanctuary room/zone (Heichal, Devir, Ulam, Kiyor, Azarah, Outer Court) when changing eras!
+      const zone = changed && started ? classifyEraZone(prevEra, prevCamAmos, prevTargetAmos) : 'overview';
+      const { pos, target, fov } = cameraForEraZone(next, zone);
       if (!vr?.isPresenting) film.flyTo(meters(pos), meters(target), fov);
     }
     syncAddress();
@@ -1317,7 +1361,7 @@ async function boot(): Promise<Temple> {
     leaveSequence();
     film.setLighting(momentSpec.lighting);
     if (momentSpec.glideByEra) {
-      const rawPts = momentSpec.glideByEra(era);
+      const rawPts = momentSpec.glideByEra(era, existingPlatformOn);
       if (vr?.isPresenting && rawPts.length) {
         teleportVrToAmos(rawPts[0]!.pos, rawPts[0]!.target, true);
       } else {
@@ -1445,6 +1489,7 @@ async function boot(): Promise<Temple> {
           ensureSfx(),
         ]);
         if (!storyStage) {
+          await syncHumanQuality(engine.quality);
           storyStage = createStoryStage();
           engine.scene.add(storyStage.group);
         }
@@ -1529,6 +1574,7 @@ async function boot(): Promise<Temple> {
           ensureSfx(),
         ]);
         if (!playthroughWorld) {
+          await syncHumanQuality(engine.quality);
           playthroughWorld = createPlaythroughWorld();
           engine.scene.add(playthroughWorld.group);
         }
@@ -1816,6 +1862,63 @@ async function boot(): Promise<Temple> {
     refresh();
   };
 
+  const studioAspect = (): number => engine.camera.aspect || (engine.renderer.domElement.clientWidth / Math.max(1, engine.renderer.domElement.clientHeight));
+
+  const focusStudioPart = (partId: string | null): void => {
+    if (!keilimStage) return;
+    const focus = keilimStage.selectPart(partId);
+    if (focus && keilimControls) {
+      const dir = engine.camera.position.clone().sub(keilimControls.target);
+      if (dir.lengthSq() < 1e-4) dir.set(1, 0.5, 1);
+      dir.normalize();
+      frameStudioCamera(focus.target.clone().addScaledVector(dir, focus.distance), focus.target, false);
+    } else if (!partId) {
+      const cam = keilimStage.getCameraPreset(studioAspect(), keilimUi?.explode ?? 0);
+      frameStudioCamera(cam.pos, cam.target, false);
+    }
+  };
+
+  // Direct 3D tap-to-pick on vessel sub-parts while Keilim 3D Studio is open (ignores OrbitControls drags & pinches)
+  {
+    const studioCanvas = engine.renderer.domElement;
+    let tapDown: { id: number; x: number; y: number; at: number } | null = null;
+    let activePointers = 0;
+    studioCanvas.addEventListener('pointerdown', (ev) => {
+      if (!keilimUi?.active || !keilimStage) {
+        tapDown = null;
+        return;
+      }
+      activePointers += 1;
+      if (activePointers > 1 || (ev.pointerType === 'mouse' && ev.button !== 0)) {
+        tapDown = null;
+        return;
+      }
+      tapDown = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, at: performance.now() };
+    });
+    const clearTap = () => {
+      activePointers = Math.max(0, activePointers - 1);
+    };
+    studioCanvas.addEventListener('pointercancel', () => {
+      clearTap();
+      tapDown = null;
+    });
+    studioCanvas.addEventListener('pointerup', (ev) => {
+      clearTap();
+      if (!tapDown || ev.pointerId !== tapDown.id) return;
+      const moved = Math.hypot(ev.clientX - tapDown.x, ev.clientY - tapDown.y);
+      const elapsedMs = performance.now() - tapDown.at;
+      tapDown = null;
+      if (moved > 7 || elapsedMs > 500 || !keilimUi?.active || !keilimStage) return;
+      const rect = studioCanvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = 1 - ((ev.clientY - rect.top) / rect.height) * 2;
+      const hitPart = keilimStage.pickPart(ndcX, ndcY, engine.camera);
+      focusStudioPart(hitPart);
+      keilimUi.setSelectedPart(hitPart);
+    });
+  }
+
   const openKeilimStudio = (id: InspectableKliId = 'aron_habris', initialExplode = 0): void => {
     storyTheater?.close();
     playthroughCtrl?.close();
@@ -1879,12 +1982,17 @@ async function boot(): Promise<Temple> {
         keilimControls.maxPolarAngle = Math.PI - 0.1;
         keilimControls.addEventListener('start', () => { studioCamGoal = null; });
       }
-      let currentDefaultCam: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
-      const loadVessel = (kliId: InspectableKliId, immediateCam: boolean) => {
+      const loadVessel = (kliId: InspectableKliId, immediateCam: boolean, explodePreset = 0) => {
         if (!keilimStage) return null;
-        const st = keilimStage.load(kliId);
-        currentDefaultCam = { pos: st.camera.pos.clone(), target: st.camera.target.clone() };
-        frameStudioCamera(st.camera.pos, st.camera.target, immediateCam);
+        const aspect = studioAspect();
+        const st = keilimStage.load(kliId, aspect);
+        if (explodePreset > 0) {
+          keilimStage.setExplode(explodePreset);
+          const cam = keilimStage.getCameraPreset(aspect, explodePreset);
+          frameStudioCamera(cam.pos, cam.target, immediateCam);
+        } else {
+          frameStudioCamera(st.camera.pos, st.camera.target, immediateCam);
+        }
         return st;
       };
       if (!keilimUi) {
@@ -1908,21 +2016,15 @@ async function boot(): Promise<Temple> {
             keilimStage?.setTurntable(on);
           },
           onSelectPart(partId) {
-            if (!keilimStage) return;
-            const focus = keilimStage.selectPart(partId);
-            if (focus && keilimControls) {
-              const dir = engine.camera.position.clone().sub(keilimControls.target);
-              if (dir.lengthSq() < 1e-4) dir.set(1, 0.5, 1);
-              dir.normalize();
-              frameStudioCamera(focus.target.clone().addScaledVector(dir, focus.distance), focus.target, false);
-            } else if (!partId && currentDefaultCam) {
-              frameStudioCamera(currentDefaultCam.pos, currentDefaultCam.target, false);
-            }
+            focusStudioPart(partId);
           },
           onResetView() {
             keilimStage?.selectPart(null);
             keilimUi?.setSelectedPart(null);
-            if (currentDefaultCam) frameStudioCamera(currentDefaultCam.pos, currentDefaultCam.target, false);
+            if (keilimStage) {
+              const cam = keilimStage.getCameraPreset(studioAspect(), keilimUi?.explode ?? 0);
+              frameStudioCamera(cam.pos, cam.target, false);
+            }
           },
           onOpenSource(sourceId) {
             hud.openSource(sourceId);
@@ -1932,14 +2034,13 @@ async function boot(): Promise<Temple> {
           },
         });
       }
-      const initialState = loadVessel(id, true);
+      const initialState = loadVessel(id, true, initialExplode);
       if (initialState) {
         keilimUi.setLanguage(lang);
         keilimUi.open(initialState, initialExplode);
-        if (initialExplode > 0) {
-          keilimStage.setExplode(initialExplode);
+        if (initialExplode > 0 && deterministic) {
           // Immediately settle explode for deterministic captures
-          if (deterministic) keilimStage.update(10, 0);
+          keilimStage.update(10, 0);
         }
       }
       hud.sync();
@@ -2033,8 +2134,22 @@ async function boot(): Promise<Temple> {
     else sequence.playing = playing;
   };
 
+  const applyPeopleQuality = (quality: QualityPreset): void => {
+    kohanim.setQuality(quality);
+    life?.setQuality(quality);
+    avodah?.setQuality(quality);
+    festival?.setQuality(quality);
+    jerusalemCity?.setQuality(quality);
+    setHumanQuality?.(quality, materials);
+    if (quality === 'high' || quality === 'ultra') {
+      void skinMaps.loadCharacterPhotos();
+    }
+    engine.visibility.invalidateShadows();
+  };
+
   const setQuality = (quality: QualityPreset): void => {
     engine.setQuality(quality);
+    applyPeopleQuality(quality);
     film.refresh();
   };
 
@@ -2366,6 +2481,10 @@ async function boot(): Promise<Temple> {
   const resize = () => {
     if (engine.renderer.xr.isPresenting) return;
     engine.resize();
+    if (keilimUi?.active && keilimStage) {
+      const cam = keilimStage.getCameraPreset(studioAspect(), keilimUi.explode);
+      frameStudioCamera(cam.pos, cam.target, false);
+    }
     film.refresh();
     if (started) refresh();
   };
@@ -2436,6 +2555,8 @@ async function boot(): Promise<Temple> {
       leaveSequence();
       film.pause();
       hud.sync();
+    } else if (choice === 'keilim_studio') {
+      openKeilimStudio('aron_habris', 0);
     }
   };
   launchStartOption = enterExperience;

@@ -23,6 +23,7 @@ import type { TempleEraId } from '../data/eras';
 import { FESTIVAL_SITES, getEventForEra } from '../data/events';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
 import { terrainHeightAt } from '../engine/scene';
+import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { GLSL_BILLBOARD, GLSL_NOISE, createAltarFireSystem, createPropheticWaterMaterial } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
@@ -41,9 +42,18 @@ export interface FestivalStagingController {
   setStage(eventId: FestivalEventId | null, stageId: string | null, era: TempleEraId): void;
   /** Evaluate every movement at an absolute time in seconds. What happens once starts with the first frame of a stage. */
   update(elapsed: number): void;
+  setQuality(quality: QualityPreset): void;
   setAtmosphere(state: AtmosphereState): void;
   dispose(): void;
 }
+
+const FESTIVAL_LOD_SCALE: Record<QualityPreset, number> = {
+  low: 0.72,
+  medium: 1.0,
+  high: 1.85,
+  ultra: 3.4,
+};
+const FESTIVAL_SKIP_SHADOW = /\b(contact|patch|flames?|glow|smoke|cloud|water|sound)\b/i;
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -135,14 +145,17 @@ const GARTEL = linear(0x101116);
 const BELT_DARK = linear(0x271d16);
 const TROUSER_NAVY = linear(0x1e283b);
 const BERET_NAVY = linear(0x242e44);
+const TICHEL_PLUM = linear(0x522a48);
+const TICHEL_CREAM = linear(0xded2bc);
+const SHEITEL_BROWN = linear(0x4a3121);
 
 /** Modern Bayis Shlishi Yom Tov suit/trouser palette: charcoal black, midnight navy, deep slate, dark espresso, oxford grey. */
 const DYES_MODERN: readonly RGB[] = [
   0x17181e, 0x1b263d, 0x27303e, 0x2e2420, 0x3a404b, 0x1c1f29, 0x14151a, 0x222c42, 0x2c343f, 0x332b29, 0x242933, 0x1f2836,
 ].map(linear);
-/** Modern Bayis Shlishi modest Yom Tov dress palette for women. */
+/** Modern Bayis Shlishi modest Yom Tov dress palette for women: deep navy, burgundy, forest green, plum, warm cream, slate blue, olive. */
 const DYES_WOMAN_MODERN: readonly RGB[] = [
-  0x1e2c4a, 0x5c2434, 0x23443c, 0x452d4f, 0x7c4a58, 0x364458, 0x2e3b4e, 0x623644, 0x264852, 0x4f3d58, 0x3b4d3f, 0x293246,
+  0x1e2c4a, 0x5e2234, 0x22463a, 0x4b2b54, 0xdfd3bc, 0x364c64, 0x515c3b, 0x6b3244, 0x254852, 0x533b5c, 0x3b4d3f, 0x29354d,
 ].map(linear);
 /** Second Temple Judean palette: unbleached linen, warm ivory, muted indigo/slate blue, deep wine/argaman, olive, sandstone. */
 const DYES_SHENI: readonly RGB[] = [
@@ -689,7 +702,7 @@ function createCardMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
 /** `tiny` is only seen across a whole court, `far` stands in a crowd, `mid` is nearer, `close` a few steps away, and `near` fills the picture. */
 type Tier = 'tiny' | 'far' | 'mid' | 'close' | 'near';
 const isFar = (tier: Tier): boolean => tier === 'far' || tier === 'tiny';
-type Hat = 'migbaas' | 'mitznefes' | 'turban' | 'scarf' | 'veil' | 'crown' | 'wreath' | 'bare' | 'fedora' | 'homburg' | 'uphat' | 'shtreimel' | 'spodik' | 'kippah' | 'serugah' | 'beret';
+type Hat = 'migbaas' | 'mitznefes' | 'turban' | 'scarf' | 'veil' | 'crown' | 'wreath' | 'bare' | 'fedora' | 'homburg' | 'uphat' | 'shtreimel' | 'spodik' | 'kippah' | 'serugah' | 'beret' | 'sheitel';
 type ModernStyle = 'chassidish' | 'chabad' | 'brisk' | 'flat_hat' | 'chazon_ish' | 'yerushalmi' | 'sefardi' | 'modox' | 'dati_leumi' | 'woman' | 'child';
 
 /** How finely a figure is cut: columns round the robe, the head and an arm, and the heights of the rows. */
@@ -822,7 +835,7 @@ function sculptHead(m: Model, tier: Tier, look: Look, at: THREE.Matrix4): void {
   const { skin = SKIN, hair = DARK_HAIR, beard = 0.1, hat, hatTint = LINEN } = look;
   const near = tier === 'near' || tier === 'close';
   const bare = hat === 'bare' || hat === 'wreath' || hat === 'crown';
-  const modernHat = hat === 'fedora' || hat === 'homburg' || hat === 'uphat' || hat === 'shtreimel' || hat === 'spodik' || hat === 'kippah' || hat === 'serugah' || hat === 'beret';
+  const modernHat = hat === 'fedora' || hat === 'homburg' || hat === 'uphat' || hat === 'shtreimel' || hat === 'spodik' || hat === 'kippah' || hat === 'serugah' || hat === 'beret' || hat === 'sheitel';
   const cloth = hat === 'scarf' || hat === 'veil';
   const rows = bare || modernHat ? [...skull, 0.44, 0.5] : skull;
   const lips = linear(0x8c4a3c);
@@ -927,7 +940,10 @@ function sculptHead(m: Model, tier: Tier, look: Look, at: THREE.Matrix4): void {
           o.z = Math.cos(a) * lerp(0.08, d, open) * fold + z;
           [o.r, o.g, o.b] = shade(tint, y > 0.3 && y < 0.4 ? 0.82 : j % 2 && y < 0 ? 0.86 : 1);
         }, { closed: true });
-      } else wrap([{ y: 0.27, w: 0.19, d: 0.228 }, { y: 0.44, w: 0.14, d: 0.17 }, { y: 0.5, w: 0 }]);
+      } else {
+        wrap([{ y: 0.25, w: 0.195, d: 0.232, z: -0.015 }, { y: 0.43, w: 0.155, d: 0.195, z: -0.035 }, { y: 0.51, w: 0, z: -0.025 }], 0.12);
+        if (long) m.ball(v3(0, 0.28, -0.18), v3(0.115, 0.11, 0.10), shade(tint, 0.9), 5, 3);
+      }
     } else if (hat === 'migbaas') {
       // Wound linen that rises to a blunt point. Rambam, Klei HaMikdash 8:2.
       const full: Ring[] = [
@@ -1032,13 +1048,44 @@ function sculptHead(m: Model, tier: Tier, look: Look, at: THREE.Matrix4): void {
         [o.r, o.g, o.b] = knitted && i === 0 ? (Math.sin(a * 6) >= 0 ? SHIRT_WHITE : SERUGAH_GOLD) : shade(col, 0.94 + 0.1 * (i / dome.length));
       });
     } else if (hat === 'beret') {
-      // Modest contemporary woman's tichel / beret covering crown & back hair.
+      // Modest contemporary woman's pillbox/beret hat over sculpted hair.
       m.dye = 0;
       const col = hatTint === LINEN ? BERET_NAVY : tint;
+      m.grid(2, n, (i, j, o) => {
+        const a = (j / n) * TAU;
+        const f = Math.min(a, TAU - a);
+        const open = smoothstep(f, 0.85, 1.35);
+        const y = [-0.14, 0.08, 0.28][i]!;
+        const w = [0.21, 0.195, 0.182][i]!;
+        const d = [0.21, 0.215, 0.205][i]!;
+        o.x = Math.sin(a) * lerp(0.08, w, open);
+        o.y = y;
+        o.z = Math.cos(a) * lerp(0.06, d, open) - 0.035;
+        [o.r, o.g, o.b] = shade(hair, 0.84 + 0.14 * (i / 2));
+      }, { closed: true });
       m.loft([
-        { y: 0.24, w: 0.185, d: 0.215, z: -0.045 }, { y: 0.35, w: 0.21, d: 0.24, z: -0.04 },
-        { y: 0.47, w: 0.175, d: 0.2, z: -0.03 }, { y: 0.545, w: 0, z: -0.02 },
-      ], n, (i, _, o) => { [o.r, o.g, o.b] = shade(col, 0.88 + i * 0.05); });
+        { y: 0.28, w: 0.192, d: 0.222, z: -0.025 }, { y: 0.37, w: 0.222, d: 0.248, z: -0.025 },
+        { y: 0.48, w: 0.188, d: 0.212, z: -0.02 }, { y: 0.545, w: 0, z: -0.015 },
+      ], n, (i, _, o) => { [o.r, o.g, o.b] = shade(col, 0.86 + i * 0.055); });
+    } else if (hat === 'sheitel') {
+      // Sculpted modest shoulder-length hair / sheitel framing cheeks & shoulders.
+      m.dye = 0;
+      const col = hatTint === LINEN ? SHEITEL_BROWN : tint;
+      const drop: readonly (readonly [number, number, number, number])[] = [
+        [-0.24, 0.255, 0.225, -0.045], [-0.04, 0.215, 0.22, -0.03], [0.18, 0.195, 0.22, -0.015],
+        [0.34, 0.185, 0.215, -0.008], [0.46, 0.14, 0.165, -0.008], [0.515, 0, 0, -0.01],
+      ];
+      m.grid(drop.length - 1, n, (i, j, o) => {
+        const [y, w, d, z] = drop[i]!;
+        const a = (j / n) * TAU;
+        const f = Math.min(a, TAU - a);
+        const open = y < 0.34 ? smoothstep(f, 0.78, 1.32) : 1;
+        const wave = y < 0.05 ? 1 + 0.045 * Math.sin(j * 2.5) : 1;
+        o.x = Math.sin(a) * lerp(0.09, w, open) * wave;
+        o.y = y;
+        o.z = Math.cos(a) * lerp(0.07, d, open) * wave + z;
+        [o.r, o.g, o.b] = shade(col, 0.82 + 0.18 * (i / (drop.length - 1)) * (j % 2 ? 0.92 : 1.04));
+      }, { closed: true });
     } else if (hat === 'crown') {
       m.inMetal(() => {
         m.grid(2, 20, (i, j, o) => {
@@ -2057,8 +2104,8 @@ const dyeOf = (i: number): RGB => {
   const palette = dyesForEra(activeEra);
   return palette[(i * 7 + Math.floor(i / palette.length) * 5) % palette.length]!;
 };
-const womanDyeOf = (i: number): RGB => {
-  const palette = activeEra === 'bayis_shlishi' ? DYES_WOMAN_MODERN : dyesForEra(activeEra);
+const womanDyeOf = (i: number, modern = activeEra === 'bayis_shlishi'): RGB => {
+  const palette = modern ? DYES_WOMAN_MODERN : dyesForEra(activeEra);
   return palette[(i * 5 + Math.floor(i / palette.length) * 3) % palette.length]!;
 };
 
@@ -2767,7 +2814,7 @@ function scatter(
 
 /** Men, women and children of the crowd. Their garments take the period style and dye of the copy. */
 function people(kit: Kit): Record<
-  'man' | 'elder' | 'praying' | 'woman' | 'child' | 'distant' | 'hooded' | 'veiled' | 'faint'
+  'man' | 'elder' | 'praying' | 'woman' | 'womanTichel' | 'womanSheitel' | 'womanHat' | 'child' | 'distant' | 'hooded' | 'veiled' | 'veiledTichel' | 'veiledSheitel' | 'faint'
   | 'chabad' | 'brisk' | 'flatHat' | 'chazonIsh' | 'yerushalmi' | 'chassidish' | 'spodik' | 'datiLeumi' | 'sefardi' | 'modox'
   | 'chassidishFar' | 'yerushalmiFar' | 'flatHatFar',
   THREE.BufferGeometry
@@ -2775,20 +2822,33 @@ function people(kit: Kit): Record<
   const modern = kit.era === 'bayis_shlishi';
   const eraTag = modern ? ':modern' : '';
   /** One of the many behind the first rows: ~45 triangles. */
-  const distant = (hood: boolean, veil = false, variant: 'default' | 'chassid' | 'yerushalmi' | 'flatHat' = 'default'): THREE.BufferGeometry => kit.shape(`distant:${hood}:${veil}:${variant}${eraTag}`, () => model((m) => {
+  const distant = (hood: boolean, veil = false, variant: 'default' | 'chassid' | 'yerushalmi' | 'flatHat' | 'tichel' | 'sheitel' = 'default'): THREE.BufferGeometry => kit.shape(`distant:${hood}:${veil}:${variant}${eraTag}`, () => model((m) => {
     m.alive = 1;
     if (modern) {
       if (veil) {
-        // Modern modest Yom Tov woman's dress + dark contemporary beret/tichel
+        // Modern modest Yom Tov woman's dress + contemporary beret/hat, wrapped tichel, or sculpted sheitel
         const dress = m.take('dye');
         m.loft([{ y: 0.05, w: 0.46, d: 0.39 }, { y: 1.95, w: 0.35, d: 0.27 }, { y: 2.64, w: 0.42, d: 0.28 }, { y: 2.95, w: 0.16, d: 0.15 }], 5, (i, _, o) => {
           [o.r, o.g, o.b] = shade(dress, i === 0 ? 0.76 : i === 1 ? 0.9 : 1);
         });
-        m.take(BERET_NAVY);
-        m.loft([{ y: 2.9, z: 0.01, w: 0.19, d: 0.18 }, { y: 3.24, z: 0.01, w: 0.205, d: 0.225 }, { y: 3.46, w: 0 }], 5, (i, a, o) => {
-          const face = i < 2 && Math.cos(a) > 0.85;
-          [o.r, o.g, o.b] = face ? shade(SKIN, i ? 1 : 0.72) : shade(BERET_NAVY, i ? 1 : 0.84);
-        });
+        const headCol = variant === 'tichel' ? TICHEL_CREAM : variant === 'sheitel' ? SHEITEL_BROWN : BERET_NAVY;
+        m.take(headCol);
+        if (variant === 'sheitel') {
+          m.loft([{ y: 2.74, z: -0.02, w: 0.22, d: 0.2 }, { y: 3.06, z: 0, w: 0.195, d: 0.205 }, { y: 3.34, z: 0, w: 0.185, d: 0.195 }, { y: 3.47, w: 0 }], 5, (i, a, o) => {
+            const face = i === 1 && Math.cos(a) > 0.7;
+            [o.r, o.g, o.b] = face ? shade(SKIN, 0.92) : shade(headCol, 0.85 + i * 0.06);
+          });
+        } else if (variant === 'tichel') {
+          m.loft([{ y: 2.9, z: 0.01, w: 0.19, d: 0.18 }, { y: 3.24, z: -0.02, w: 0.21, d: 0.24 }, { y: 3.46, z: -0.03, w: 0 }], 5, (i, a, o) => {
+            const face = i < 2 && Math.cos(a) > 0.82;
+            [o.r, o.g, o.b] = face ? shade(SKIN, i ? 1 : 0.74) : shade(headCol, i ? 0.96 : 0.82);
+          });
+        } else {
+          m.loft([{ y: 2.9, z: 0.01, w: 0.19, d: 0.18 }, { y: 3.24, z: 0.01, w: 0.21, d: 0.23 }, { y: 3.46, w: 0 }], 5, (i, a, o) => {
+            const face = i < 2 && Math.cos(a) > 0.85;
+            [o.r, o.g, o.b] = face ? shade(SKIN, i ? 1 : 0.72) : shade(headCol, i ? 1 : 0.84);
+          });
+        }
       } else if (hood) {
         // Dati Leumi distant figure: dark navy/charcoal slacks + crisp white Shabbat shirt + blue knitted kippah serugah!
         const pants = m.take('dye');
@@ -2914,8 +2974,21 @@ function people(kit: Kit): Record<
     ? kit.figure('man modox', 'far', { robe: 'dye', modern: 'modox', shirt: SHIRT_SKY, hat: 'kippah', hatTint: KIPPAH_DARK, hair: BROWN_HAIR, beard: 0.09, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
     : man;
   const distantBase = distant(false);
+  const veiledBase = distant(false, true);
+  const woman = kit.figure('woman', 'far', { robe: 'dye', hat: 'veil', hatTint: linear(0xe6dcc8), beard: 0 }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] });
+  const womanTichel = modern
+    ? kit.figure('woman tichel', 'far', { robe: 'dye', modern: 'woman', hat: 'veil', hatTint: TICHEL_PLUM, hair: DARK_HAIR, beard: 0, sleeve: 0.095, feet: true }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] })
+    : woman;
+  const womanSheitel = modern
+    ? kit.figure('woman sheitel', 'far', { robe: 'dye', modern: 'woman', hat: 'sheitel', hatTint: SHEITEL_BROWN, hair: SHEITEL_BROWN, beard: 0, sleeve: 0.095, feet: true }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] })
+    : woman;
+  const womanHat = modern
+    ? kit.figure('woman hat', 'far', { robe: 'dye', modern: 'woman', hat: 'beret', hatTint: BERET_NAVY, hair: DARK_HAIR, beard: 0, sleeve: 0.095, feet: true }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] })
+    : woman;
   return {
-    veiled: distant(false, true),
+    veiled: veiledBase,
+    veiledTichel: modern ? distant(false, true, 'tichel') : veiledBase,
+    veiledSheitel: modern ? distant(false, true, 'sheitel') : veiledBase,
     distant: distantBase,
     hooded: distant(true),
     chassidishFar: modern ? distant(false, false, 'chassid') : distantBase,
@@ -2944,7 +3017,10 @@ function people(kit: Kit): Record<
     modox,
     elder: kit.figure('elder', 'far', { ...MAN, robe: linear(0xd9ccb2), open: LINEN, mantle: undefined, sash: undefined, hatTint: 'dye', hair: GREY_HAIR, beard: 0.2 }),
     praying: kit.figure('praying', 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: WOOL }, { right: [-0.5, 3, 0.75], left: [0.5, 3, 0.75], nod: -0.15 }),
-    woman: kit.figure('woman', 'far', { robe: 'dye', hat: 'veil', hatTint: linear(0xe6dcc8), beard: 0 }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] }),
+    woman,
+    womanTichel,
+    womanSheitel,
+    womanHat,
     child: kit.figure('child', 'far', { robe: 'dye', hat: 'bare', beard: 0 }),
   };
 }
@@ -3029,8 +3105,10 @@ function multitude(
 ): THREE.Mesh[] {
   if (!places.length) return [];
   const modern = kit.era === 'bayis_shlishi';
-  const { man, chabad, brisk, flatHat, chazonIsh, yerushalmi, chassidish, spodik, datiLeumi, sefardi, modox, elder, praying, woman, child, distant, hooded, chassidishFar, yerushalmiFar, flatHatFar, veiled, faint } = people(kit);
+  const { man, chabad, brisk, flatHat, chazonIsh, yerushalmi, chassidish, spodik, datiLeumi, sefardi, modox, elder, praying, woman, womanTichel, womanSheitel, womanHat, child, distant, hooded, chassidishFar, yerushalmiFar, flatHatFar, veiled, veiledTichel, veiledSheitel, faint } = people(kit);
   const modernMen = [chabad, brisk, flatHat, datiLeumi, chassidish, chazonIsh, yerushalmi, spodik, sefardi, modox] as const;
+  const modernWomen = [womanTichel, womanSheitel, womanHat] as const;
+  const modernWomenFar = [veiledTichel, veiledSheitel, veiled] as const;
   const bearer = style === 'lambs' ? kit.figure('lamb bearer', 'far', {
     ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN,
   }, { right: [-0.24, 2.32, 0.42], left: [0.24, 2.32, 0.42] }, drawCarriedLamb) : null;
@@ -3053,14 +3131,14 @@ function multitude(
     const small = style === 'families' && i % 7 === 3;
     const mother = style === 'women' || (style === 'families' && i % 3 === 1);
     const spot: Spot = {
-      at, color: mother ? womanDyeOf(i) : dyeOf(i), turn: heading(focus[0] - at[0], focus[2] - at[2]) + Math.sin(i * 2.7) * 0.13,
+      at, color: mother ? womanDyeOf(i, modern) : dyeOf(i), turn: heading(focus[0] - at[0], focus[2] - at[2]) + Math.sin(i * 2.7) * 0.13,
       size: small ? 0.56 + (i * 0.31) % 0.18 : (mother ? 0.9 : 0.95) + (i * 0.37) % 0.1,
     };
     if (i < full) {
       const shape = bearer ?? (small
         ? child
         : mother
-          ? woman
+          ? (modern ? modernWomen[i % modernWomen.length]! : woman)
           : i % 6 === 2
             ? elder
             : i % 6 === 0
@@ -3073,7 +3151,7 @@ function multitude(
       const shape = flock ?? (small
         ? (modern ? hooded : distant)
         : mother
-          ? veiled
+          ? (modern ? modernWomenFar[i % modernWomenFar.length]! : veiled)
           : distance > 45 ** 2
             ? faint
             : modern
@@ -3116,7 +3194,7 @@ function congregation(kit: Kit, era: TempleEraId, focus: Vec3, total: number, se
   const outer = tent ? [] : fill(outerCourt(era), seed + 1, total - inside, 1.52, avoid);
   return [
     ...multitude(kit, tent ? courtSource(era) : 'azarah', inner, focus, 'men', 18),
-    ...multitude(kit, courtSource(era), outer, focus, 'men', 6),
+    ...multitude(kit, courtSource(era), outer, focus, 'families', 10),
   ];
 }
 
@@ -7920,9 +7998,72 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   /** The time of the first frame that showed this stage. Null until then. */
   let began: number | null = null;
   let air: AtmosphereState | null = null;
+  let quality: QualityPreset = 'medium';
   const lights: THREE.PointLight[] = [];
   /** What the pieces in view have put out of sight. */
   const away: THREE.Object3D[] = [];
+
+  const clothBumpFor = (q: QualityPreset): THREE.Texture | null => {
+    if (q !== 'high' && q !== 'ultra') return null;
+    const lib = materials as ({ linen?: THREE.MeshStandardMaterial } & Partial<MaterialLibrary>) | undefined;
+    return lib?.linen?.bumpMap ?? lib?.tashbetzLinen?.map ?? null;
+  };
+
+  const applyQuality = (root: THREE.Object3D): void => {
+    const lodScale = FESTIVAL_LOD_SCALE[quality];
+    const isHigh = quality === 'high';
+    const isUltra = quality === 'ultra';
+    const rich = isHigh || isUltra;
+    const clothBump = clothBumpFor(quality);
+    const bumpScale = isUltra ? 0.012 : 0.008;
+
+    if (kit) {
+      kit.paint.roughness = isUltra ? 0.80 : isHigh ? 0.83 : 0.86;
+    }
+
+    root.traverse((obj) => {
+      if ((obj as THREE.LOD).isLOD) {
+        const lod = obj as THREE.LOD;
+        let base = lod.userData.baseLodDistances as number[] | undefined;
+        if (!base || base.length !== lod.levels.length) {
+          base = lod.levels.map((lvl) => lvl.distance);
+          lod.userData.baseLodDistances = base;
+        }
+        for (let i = 0; i < lod.levels.length; i++) {
+          lod.levels[i]!.distance = base[i]! * lodScale;
+        }
+      }
+      if (!(obj as THREE.Mesh).isMesh) return;
+      const mesh = obj as THREE.Mesh;
+      if (mesh.userData.shadowOnly) return;
+      if (FESTIVAL_SKIP_SHADOW.test(mesh.name)) return;
+      const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      if (!mat || mat.transparent || (mat as THREE.ShaderMaterial).isShaderMaterial) return;
+      if (mesh.userData.baseCastShadow === undefined) {
+        mesh.userData.baseCastShadow = mesh.castShadow;
+      }
+      const isLivingActor = (mesh as THREE.SkinnedMesh).isSkinnedMesh
+        || mat.name === 'people'
+        || mat.name === 'people by the fire';
+      const isPaintMesh = kit !== null && mat === kit.paint;
+      if (isLivingActor) {
+        mesh.castShadow = rich ? true : Boolean(mesh.userData.baseCastShadow);
+        if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+          const std = mat as THREE.MeshStandardMaterial;
+          if (std.bumpMap !== clothBump) {
+            std.bumpMap = clothBump;
+            std.needsUpdate = true;
+          }
+          std.bumpScale = clothBump ? bumpScale : 0;
+        }
+      } else if (isPaintMesh) {
+        const isCrowd = (mesh as THREE.InstancedMesh).isInstancedMesh && (mesh as THREE.InstancedMesh).count > 40;
+        if (isUltra) mesh.castShadow = true;
+        else if (isHigh) mesh.castShadow = isCrowd ? Boolean(mesh.userData.baseCastShadow) : true;
+        else mesh.castShadow = Boolean(mesh.userData.baseCastShadow);
+      }
+    });
+  };
 
   const free = (set: EventSet): void => {
     group.remove(set.group);
@@ -7946,6 +8087,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     for (const { group: part } of pieces) root.add(part);
     // The old set goes only now, so that the shapes which both use are not built again.
     if (built) free(built);
+    applyQuality(root);
     group.add(root);
     return (built = { key, group: root, pieces, holding });
   };
@@ -8053,6 +8195,10 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       // If the time jumps back, the stage begins again.
       if (active && (began === null || elapsed < began)) began = elapsed;
       pose();
+    },
+    setQuality(next) {
+      quality = next;
+      applyQuality(group);
     },
     setAtmosphere(state) {
       air = state;

@@ -19,6 +19,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { QualityPreset } from '../engine/scene';
+import type { MaterialLibrary } from '../materials/textures';
 import {
   MAN,
   Sculpt,
@@ -39,6 +41,7 @@ export type DetailedDress =
   | 'king_agrippas'
   | 'tanna_sage'
   | 'woman_shiloh'
+  | 'woman_sheni'
   | 'woman_modern'
   | 'child_shmuel'
   | 'child_modern'
@@ -109,6 +112,22 @@ const HAIR_DARK = linear(0x2d1f15);
 const HAIR_BROWN = linear(0x4d3422);
 const HAIR_GREY = linear(0xd5d0c6);
 const HAIR_WOMAN = linear(0x2d1d14);
+const HAIR_CHESTNUT = linear(0x523421);
+
+const WOMAN_SHENI_PALETTES: readonly { tunic: RGB; mantle: RGB; veil: RGB; trim: RGB; sash: RGB }[] = [
+  { tunic: linear(0x9c4f3b), mantle: linear(0xe8dec9), veil: linear(0xefe6d4), trim: linear(0x6d2940), sash: linear(0x7c3a2b) }, // Judean terracotta & cream
+  { tunic: linear(0x324c6e), mantle: linear(0xe1d5bc), veil: linear(0xe8ddc8), trim: linear(0xb58a48), sash: linear(0x263954) }, // Judean indigo & sandstone
+  { tunic: linear(0xe3d8c2), mantle: linear(0x7a3a44), veil: linear(0xf0e9da), trim: linear(0x627053), sash: linear(0x6a313a) }, // Unbleached linen & wine
+  { tunic: linear(0x5c6d52), mantle: linear(0xe7ddc9), veil: linear(0xeae0cc), trim: linear(0x98523c), sash: linear(0x47553e) }, // Judean sage & ivory
+];
+
+const WOMAN_MODERN_PALETTES: readonly { dress: RGB; jacket: RGB; belt: RGB; head: RGB; accent: RGB; hair: RGB }[] = [
+  { dress: linear(0x1d2c4a), jacket: linear(0x16223a), belt: linear(0x121b2e), head: linear(0x5e2438), accent: linear(0xdfd3bc), hair: HAIR_WOMAN }, // Deep navy + burgundy tichel
+  { dress: linear(0x622235), jacket: linear(0x4a1828), belt: linear(0x3b121f), head: linear(0x1e2b45), accent: linear(0xd8cbb4), hair: HAIR_WOMAN }, // Burgundy + navy beret
+  { dress: linear(0x21473b), jacket: linear(0x19372e), belt: linear(0x132b24), head: HAIR_CHESTNUT, accent: linear(0xdfd3bc), hair: HAIR_CHESTNUT }, // Forest emerald + chestnut sheitel
+  { dress: linear(0x4b2a54), jacket: linear(0x391f40), belt: linear(0x2d1833), head: linear(0xe2d6be), accent: linear(0x5e2e66), hair: HAIR_WOMAN }, // Plum + cream tichel
+  { dress: linear(0xdfd3bc), jacket: linear(0x223250), belt: linear(0x1b2842), head: linear(0x5b2234), accent: linear(0xe8dec8), hair: HAIR_BROWN }, // Warm cream + navy cardigan + burgundy beret
+];
 
 const GEM_RGB: readonly RGB[] = [
   0xc8222a, 0x2e944c, 0xd8a02a,
@@ -431,6 +450,83 @@ function buildHeadVeilGeo(veilColor: RGB, trimColor: RGB): THREE.BufferGeometry 
   return mergeParts([s.build(), normalizeGeo(band, trimColor)]);
 }
 
+/** Build a contemporary wrapped headscarf / tichel covering the crown and gathered into a soft rear bun. */
+function buildModernTichelGeo(scarfColor: RGB, bandColor: RGB): THREE.BufferGeometry {
+  const crown = new THREE.SphereGeometry(0.104, 18, 12, 0, TAU, 0, Math.PI * 0.62);
+  crown.scale(0.98, 1.04, 1.06);
+  crown.translate(0, 0.022, -0.014);
+  const bun = new THREE.SphereGeometry(0.068, 14, 10);
+  bun.scale(1.05, 0.94, 0.92);
+  bun.translate(0, 0.028, -0.105);
+  const band = new THREE.TorusGeometry(0.098, 0.015, 6, 18);
+  band.rotateX(Math.PI / 2 - 0.16);
+  band.translate(0, 0.056, -0.008);
+  const knot = new THREE.TorusGeometry(0.058, 0.013, 6, 14);
+  knot.translate(0, 0.026, -0.092);
+  return mergeParts([
+    normalizeGeo(crown, scarfColor),
+    normalizeGeo(bun, shade(scarfColor, 0.9)),
+    normalizeGeo(band, bandColor),
+    normalizeGeo(knot, shade(bandColor, 0.92)),
+  ]);
+}
+
+/** Build sculpted modest shoulder-length hair / sheitel framing cheeks and shoulders (clean face in front). */
+function buildModernSheitelGeo(hairColor: RGB): THREE.BufferGeometry {
+  const s = new Sculpt();
+  s.grid(10, 18, (i, j, o) => {
+    const u = i / 10; // 0 = crown top, 1 = shoulder-length ends
+    const ang = THREE.MathUtils.lerp(-Math.PI * 0.70, Math.PI * 0.70, j / 18) + Math.PI;
+    const wave = 1 + 0.045 * Math.sin(j * 2.4 + u * 4) * u;
+    const r = u < 0.28
+      ? THREE.MathUtils.lerp(0.014, 0.106, u / 0.28)
+      : THREE.MathUtils.lerp(0.106, 0.132, (u - 0.28) / 0.72) * wave;
+    const y = THREE.MathUtils.lerp(0.122, -0.165, u ** 1.12);
+    const zShift = -0.012 - u * 0.022;
+    o.x = Math.sin(ang) * r;
+    o.y = y;
+    o.z = Math.cos(ang) * r + zShift;
+    const c = shade(hairColor, 0.84 + 0.16 * Math.sin(j * 2.1 + u * 3));
+    o.r = c[0]; o.g = c[1]; o.b = c[2];
+  });
+  const topCap = new THREE.SphereGeometry(0.102, 16, 10, 0, TAU, 0, Math.PI * 0.48);
+  topCap.scale(0.98, 1.0, 1.05);
+  topCap.translate(0, 0.024, -0.008);
+  return mergeParts([s.build(), normalizeGeo(topCap, shade(hairColor, 0.96))]);
+}
+
+/** Build an elegant modest contemporary pillbox/beret hat perched over sculpted hair. */
+function buildModernBeretGeo(hatColor: RGB, trimColor: RGB, hairColor: RGB): THREE.BufferGeometry {
+  const hairBack = new Sculpt();
+  hairBack.grid(7, 16, (i, j, o) => {
+    const u = i / 7;
+    const ang = THREE.MathUtils.lerp(-Math.PI * 0.66, Math.PI * 0.66, j / 16) + Math.PI;
+    const r = THREE.MathUtils.lerp(0.102, 0.118, u);
+    o.x = Math.sin(ang) * r;
+    o.y = THREE.MathUtils.lerp(0.065, -0.125, u);
+    o.z = Math.cos(ang) * r - 0.016 - u * 0.014;
+    const c = shade(hairColor, 0.85 + 0.12 * (1 - u));
+    o.r = c[0]; o.g = c[1]; o.b = c[2];
+  });
+  const beret = new THREE.LatheGeometry(
+    [
+      [0.098, 0.048], [0.126, 0.072], [0.122, 0.108], [0.092, 0.132], [0.044, 0.140], [0.0, 0.142],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    20,
+  );
+  beret.scale(1.02, 1, 1.08);
+  beret.rotateX(-0.14);
+  beret.translate(0, 0.006, -0.012);
+  const band = new THREE.TorusGeometry(0.102, 0.009, 6, 18);
+  band.rotateX(Math.PI / 2 - 0.14);
+  band.translate(0, 0.058, -0.012);
+  return mergeParts([
+    hairBack.build(),
+    normalizeGeo(beret, hatColor),
+    normalizeGeo(band, trimColor),
+  ]);
+}
+
 /** Build a sculpted draped sleeve segment (upper or forearm) using `plainSleeve(t)` radius profile. */
 function buildDrapedSleeveGeo(
   color: RGB,
@@ -562,7 +658,7 @@ function buildSeatedLowerRobeGeo(
   const rows = 20;
   const cols = 34;
   const isLevi = dress === 'levi';
-  const isWoman = dress === 'woman_shiloh' || dress === 'woman_modern';
+  const isWoman = dress === 'woman_shiloh' || dress === 'woman_sheni' || dress === 'woman_modern';
   s.grid(rows, cols, (i, j, o) => {
     const u = i / rows;
     const theta = THREE.MathUtils.lerp(-Math.PI, Math.PI, j / cols);
@@ -672,6 +768,18 @@ interface CachedDressSet {
 
 let sharedHumanBank: HumanAssetBank | null = null;
 let sharedHumanBankUsers = 0;
+let sharedHumanQuality: QualityPreset = 'medium';
+let sharedHumanMaterials: MaterialLibrary | undefined;
+const liveHumanBanks = new Set<HumanAssetBank>();
+
+/** Update rendering quality for all active and future shared/standalone detailed human figures. */
+export function setSharedHumanQuality(quality: QualityPreset, materials?: MaterialLibrary): void {
+  sharedHumanQuality = quality;
+  if (materials) sharedHumanMaterials = materials;
+  for (const bank of liveHumanBanks) {
+    bank.setQuality(quality, materials ?? sharedHumanMaterials);
+  }
+}
 
 /** Shared singleton HumanAssetBank so playthroughWorld and storyStage never duplicate dress geometry/material caches. */
 export function getSharedHumanAssetBank(): HumanAssetBank {
@@ -685,6 +793,8 @@ export class HumanAssetBank {
   private readonly cache = new Map<string, CachedDressSet>();
   private readonly shadowGeo: THREE.CircleGeometry;
   private readonly isShared: boolean;
+  private readonly liveMeshes = new Set<WeakRef<THREE.SkinnedMesh>>();
+  private castShadowEnabled = false;
   readonly clothMat: THREE.MeshStandardMaterial;
   readonly goldMat: THREE.MeshStandardMaterial;
   readonly contactShadow: THREE.MeshBasicMaterial;
@@ -714,6 +824,48 @@ export class HumanAssetBank {
       depthWrite: false,
     });
     this.shadowGeo = new THREE.CircleGeometry(0.36, 18);
+    liveHumanBanks.add(this);
+    if (sharedHumanQuality !== 'medium' || sharedHumanMaterials) {
+      this.setQuality(sharedHumanQuality, sharedHumanMaterials);
+    }
+  }
+
+  registerMesh(mesh: THREE.SkinnedMesh): void {
+    mesh.castShadow = this.castShadowEnabled;
+    mesh.receiveShadow = this.castShadowEnabled;
+    if (this.liveMeshes.size > 64) {
+      for (const ref of this.liveMeshes) {
+        if (!ref.deref()) this.liveMeshes.delete(ref);
+      }
+    }
+    this.liveMeshes.add(new WeakRef(mesh));
+  }
+
+  setQuality(quality: QualityPreset, materials?: MaterialLibrary): void {
+    const rich = quality === 'high' || quality === 'ultra';
+    this.castShadowEnabled = rich;
+    const lib = (materials ?? sharedHumanMaterials) as ({ linen?: THREE.MeshStandardMaterial } & Partial<MaterialLibrary>) | undefined;
+    const clothBump = rich ? (lib?.linen?.bumpMap ?? lib?.tashbetzLinen?.map ?? null) : null;
+    const prevBump = this.clothMat.bumpMap;
+    this.clothMat.bumpMap = clothBump;
+    this.clothMat.bumpScale = clothBump ? (quality === 'ultra' ? 0.014 : 0.009) : 0;
+    this.clothMat.roughness = rich ? 0.80 : 0.84;
+    if (this.clothMat.bumpMap !== prevBump || rich) this.clothMat.needsUpdate = true;
+
+    this.goldMat.envMapIntensity = quality === 'ultra' ? 1.55 : quality === 'high' ? 1.3 : 1.0;
+    this.goldMat.needsUpdate = true;
+
+    this.contactShadow.opacity = rich ? (quality === 'ultra' ? 0.16 : 0.20) : 0.30;
+
+    for (const ref of this.liveMeshes) {
+      const mesh = ref.deref();
+      if (!mesh) {
+        this.liveMeshes.delete(ref);
+        continue;
+      }
+      mesh.castShadow = rich;
+      mesh.receiveShadow = rich;
+    }
   }
 
   getShadowGeo(): THREE.CircleGeometry {
@@ -726,12 +878,17 @@ export class HumanAssetBank {
     beardShade: 'dark' | 'brown' | 'grey',
     seated = false,
     modernStyle: ModernStyle = 'chabad',
+    womanVariant = 0,
   ): CachedDressSet {
-    const styleKey = dress === 'civilian_shlishi_frum' ? `:${modernStyle}` : '';
+    const styleKey = dress === 'civilian_shlishi_frum'
+      ? `:${modernStyle}`
+      : dress === 'woman_modern' || dress === 'woman_sheni'
+        ? `:w${womanVariant}`
+        : '';
     const key = `${dress}:${elder ? 1 : 0}:${beardShade}:${seated ? 1 : 0}${styleKey}`;
     let set = this.cache.get(key);
     if (!set) {
-      set = buildDressSet(dress, elder, beardShade, seated, modernStyle);
+      set = buildDressSet(dress, elder, beardShade, seated, modernStyle, womanVariant);
       this.cache.set(key, set);
     }
     return set;
@@ -743,12 +900,15 @@ export class HumanAssetBank {
       if (sharedHumanBankUsers > 0) return;
       sharedHumanBank = null;
     }
+    liveHumanBanks.delete(this);
+    this.liveMeshes.clear();
     for (const set of this.cache.values()) {
       set.clothGeo.dispose();
       set.goldGeo?.dispose();
     }
     this.cache.clear();
     this.shadowGeo.dispose();
+    this.clothMat.bumpMap = null;
     this.clothMat.dispose();
     this.goldMat.dispose();
     this.contactShadow.dispose();
@@ -761,9 +921,10 @@ function buildDressSet(
   beardShade: 'dark' | 'brown' | 'grey',
   seated = false,
   modernStyle: ModernStyle = 'chabad',
+  womanVariant = 0,
 ): CachedDressSet {
   const isChild = dress === 'child_shmuel' || dress === 'child_modern';
-  const isWoman = dress === 'woman_shiloh' || dress === 'woman_modern';
+  const isWoman = dress === 'woman_shiloh' || dress === 'woman_sheni' || dress === 'woman_modern';
   const isKing = dress === 'king_shlomo' || dress === 'king_agrippas';
   const isKGZahav = dress === 'kohen_gadol_zahav';
   const isKGLavan = dress === 'kohen_gadol_lavan';
@@ -772,14 +933,19 @@ function buildDressSet(
   const isFrumModern = dress === 'civilian_shlishi_frum';
   const isSage = dress === 'tanna_sage';
 
+  const sheniWomanPal = WOMAN_SHENI_PALETTES[((womanVariant % WOMAN_SHENI_PALETTES.length) + WOMAN_SHENI_PALETTES.length) % WOMAN_SHENI_PALETTES.length]!;
+  const modernWomanPal = WOMAN_MODERN_PALETTES[((womanVariant % WOMAN_MODERN_PALETTES.length) + WOMAN_MODERN_PALETTES.length) % WOMAN_MODERN_PALETTES.length]!;
+
   const skin = isWoman || isChild ? SKIN_LIGHT : SKIN_MALE;
-  const hair = isWoman
-    ? HAIR_WOMAN
-    : beardShade === 'grey' || elder
-      ? HAIR_GREY
-      : beardShade === 'brown'
-        ? HAIR_BROWN
-        : HAIR_DARK;
+  const hair = dress === 'woman_modern'
+    ? modernWomanPal.hair
+    : isWoman
+      ? HAIR_WOMAN
+      : beardShade === 'grey' || elder
+        ? HAIR_GREY
+        : beardShade === 'brown'
+          ? HAIR_BROWN
+          : HAIR_DARK;
 
   const tunicRgb: RGB = (() => {
     switch (dress) {
@@ -796,8 +962,10 @@ function buildDressSet(
         return ROYAL_PURPLE;
       case 'woman_shiloh':
         return INDIGO;
+      case 'woman_sheni':
+        return sheniWomanPal.tunic;
       case 'woman_modern':
-        return ARGAMAN;
+        return modernWomanPal.dress;
       case 'tanna_sage':
       case 'civilian_sheni':
         return LINEN_WARM;
@@ -988,7 +1156,8 @@ function buildDressSet(
           edges: seated ? [] : isLevi ? [0.185, 0.15, 0.125, 0.11] : isWoman ? [0.16, 0.11] : [],
           tint: (y, theta) => {
             if (!seated && isLevi && ((y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125))) return TECHEILES;
-            if (!seated && isWoman && y > 0.11 && y < 0.16) return GOLD_RGB;
+            if (!seated && dress === 'woman_shiloh' && y > 0.11 && y < 0.16) return GOLD_RGB;
+            if (!seated && dress === 'woman_sheni' && y > 0.11 && y < 0.155) return sheniWomanPal.trim;
             if (dress === 'civilian_sheni' && Math.abs(Math.abs(theta) - 0.34) < 0.08) return ARGAMAN;
             return tunicRgb;
           },
@@ -1103,9 +1272,50 @@ function buildDressSet(
       torsoGoldParts.push(
         plainSheet({ from: 1.09, to: 0.99, seed: 0, out: 0.018, rows: 4, cols: 24, flat: true, tint: () => GOLD_RGB }),
       );
+    } else if (dress === 'woman_modern') {
+      // Contemporary modest Yom Tov tailored cardigan/jacket bodice & clean waist belt
+      torsoClothParts.push(
+        addClothWeave(
+          plainSheet({
+            from: 1.464,
+            to: seated ? 0.88 : 0.92,
+            seed: 2,
+            out: 0.016,
+            theta: [0.24, TAU - 0.24],
+            rows: 7,
+            cols: 28,
+            tint: (y, theta) => {
+              const nearLapel = theta < 0.34 || theta > TAU - 0.34;
+              return nearLapel ? shade(modernWomanPal.jacket, 0.86) : y < 0.96 ? modernWomanPal.belt : modernWomanPal.jacket;
+            },
+          }),
+          0.03,
+        ),
+        plainSheet({ from: 1.04, to: 0.97, seed: 0, out: 0.019, rows: 4, cols: 24, flat: true, tint: () => modernWomanPal.belt }),
+      );
+    } else if (dress === 'woman_sheni') {
+      // Second Temple Judean woman: draped outer mantle/shawl with woven hem band + modest waist sash
+      torsoClothParts.push(
+        addClothWeave(
+          plainSheet({
+            from: 1.462,
+            to: seated ? 0.78 : 0.42,
+            seed: 3,
+            out: 0.023,
+            theta: [0.32, TAU - 0.32],
+            rows: 10,
+            cols: 28,
+            tint: (y, theta) => {
+              const border = y < 0.49 || theta < 0.44 || theta > TAU - 0.44;
+              return border ? sheniWomanPal.trim : sheniWomanPal.mantle;
+            },
+          }),
+          0.04,
+        ),
+        plainSheet({ from: 1.07, to: 0.98, seed: 0, out: 0.016, rows: 4, cols: 24, flat: true, tint: () => sheniWomanPal.sash }),
+      );
     } else if (isWoman) {
-      // Draped modest shawl over shoulders & gold waist sash
-      const shawlRgb = dress === 'woman_shiloh' ? LINEN_WARM : LINEN;
+      // Draped modest shawl over shoulders & gold waist sash (Biblical / Shiloh)
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
@@ -1115,7 +1325,7 @@ function buildDressSet(
             out: 0.024,
             rows: 7,
             cols: 28,
-            tint: (y) => (y < 1.15 ? GOLD_RGB : shawlRgb),
+            tint: (y) => (y < 1.15 ? GOLD_RGB : LINEN_WARM),
           }),
           0.035,
         ),
@@ -1241,9 +1451,22 @@ function buildDressSet(
     const crown = buildRoyalCrownGeo();
     headClothParts.push(crown.clothGeo);
     headGoldParts.push(crown.goldGeo);
+  } else if (dress === 'woman_modern') {
+    turban.dispose();
+    const headStyle = womanVariant % 3;
+    if (headStyle === 0) {
+      headClothParts.push(buildModernTichelGeo(modernWomanPal.head, modernWomanPal.accent));
+    } else if (headStyle === 1) {
+      headClothParts.push(buildModernBeretGeo(modernWomanPal.head, modernWomanPal.accent, modernWomanPal.hair));
+    } else {
+      headClothParts.push(buildModernSheitelGeo(modernWomanPal.hair));
+    }
+  } else if (dress === 'woman_sheni') {
+    turban.dispose();
+    headClothParts.push(buildHeadVeilGeo(sheniWomanPal.veil, sheniWomanPal.trim));
   } else if (isWoman) {
     turban.dispose();
-    headClothParts.push(buildHeadVeilGeo(dress === 'woman_shiloh' ? LINEN_WARM : LINEN, GOLD_RGB));
+    headClothParts.push(buildHeadVeilGeo(LINEN_WARM, GOLD_RGB));
   } else if (dress === 'child_modern') {
     turban.dispose();
     const kipah = new THREE.SphereGeometry(0.094, 14, 10, 0, TAU, 0, Math.PI * 0.46);
@@ -1273,10 +1496,16 @@ function buildDressSet(
   // -------------------------------------------------------------------------
   // 3. DRAPED CLOTH SLEEVES + 5-FINGERED SCULPTED HANDS + SCULPTED BARE FEET
   // -------------------------------------------------------------------------
-  const sleeveRgb = isKGZahav ? LINEN : isFrumModern ? (isDatiLeumi ? SHIRT_WHITE : modernJacketRgb) : tunicRgb;
+  const sleeveRgb = isKGZahav
+    ? LINEN
+    : isFrumModern
+      ? (isDatiLeumi ? SHIRT_WHITE : modernJacketRgb)
+      : dress === 'woman_modern'
+        ? modernWomanPal.jacket
+        : tunicRgb;
   const cuffRgb = isFrumModern ? (isDatiLeumi ? undefined : modernShirtRgb) : isKing ? GOLD_RGB : undefined;
-  const upperArm = buildDrapedSleeveGeo(sleeveRgb, true, undefined, isFrumModern);
-  const forearm = buildDrapedSleeveGeo(sleeveRgb, false, cuffRgb, isFrumModern);
+  const upperArm = buildDrapedSleeveGeo(sleeveRgb, true, undefined, isFrumModern || dress === 'woman_modern');
+  const forearm = buildDrapedSleeveGeo(sleeveRgb, false, cuffRgb, isFrumModern || dress === 'woman_modern');
 
   // `plainHand` points fingers along +Z; rotate +PI/2 around X so fingers hang naturally along -Y!
   const leftHand = plainHand('relaxed', true, skin);
@@ -1335,7 +1564,7 @@ function buildDressSet(
 export function buildDetailedHuman(
   bank: HumanAssetBank,
   dress: DetailedDress,
-  opts: { elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey'; seated?: boolean; modernStyle?: ModernStyle } = {},
+  opts: { elder?: boolean; beardShade?: 'dark' | 'brown' | 'grey'; seated?: boolean; modernStyle?: ModernStyle; seed?: number } = {},
 ): DetailedHumanRig {
   const root = new THREE.Group();
   const isChild = dress === 'child_shmuel' || dress === 'child_modern';
@@ -1345,8 +1574,13 @@ export function buildDetailedHuman(
   const seated = Boolean(opts.seated);
   const modernStyle: ModernStyle = opts.modernStyle
     ?? (dress === 'civilian_shlishi_frum' ? MODERN_STYLES[modernStyleCounter++ % MODERN_STYLES.length]! : 'chabad');
+  const womanVariant = dress === 'woman_modern'
+    ? (opts.seed !== undefined ? ((Math.floor(opts.seed) % WOMAN_MODERN_PALETTES.length) + WOMAN_MODERN_PALETTES.length) % WOMAN_MODERN_PALETTES.length : (elder ? 1 : 0))
+    : dress === 'woman_sheni'
+      ? (opts.seed !== undefined ? ((Math.floor(opts.seed) % WOMAN_SHENI_PALETTES.length) + WOMAN_SHENI_PALETTES.length) % WOMAN_SHENI_PALETTES.length : (elder ? 1 : 0))
+      : 0;
 
-  const set = bank.getDressSet(dress, elder, beardShade, seated, modernStyle);
+  const set = bank.getDressSet(dress, elder, beardShade, seated, modernStyle, womanVariant);
 
   // Soft ground contact shadow
   const shadow = new THREE.Mesh(bank.getShadowGeo(), bank.contactShadow);
@@ -1394,6 +1628,7 @@ export function buildDetailedHuman(
   clothMesh.bind(skeleton, new THREE.Matrix4());
   clothMesh.boundingBox = HUMAN_BOUNDS_BOX.clone();
   clothMesh.boundingSphere = HUMAN_BOUNDS_SPHERE.clone();
+  bank.registerMesh(clothMesh);
   root.add(rootBone, clothMesh);
 
   if (set.goldGeo) {
@@ -1401,6 +1636,7 @@ export function buildDetailedHuman(
     goldMesh.bind(skeleton, new THREE.Matrix4());
     goldMesh.boundingBox = HUMAN_BOUNDS_BOX.clone();
     goldMesh.boundingSphere = HUMAN_BOUNDS_SPHERE.clone();
+    bank.registerMesh(goldMesh);
     root.add(goldMesh);
   }
 

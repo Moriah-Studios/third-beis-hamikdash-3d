@@ -48,7 +48,7 @@ export type StationActorKind =
   | 'nisuch_sefalim'
   | 'torch_dancer';
 
-export type BystanderKind = 'pilgrim' | 'kohen' | 'levi' | 'artisan' | 'tablet' | 'shofar_chest' | 'mikveh_pool' | 'trumpet_stand';
+export type BystanderKind = 'pilgrim' | 'woman' | 'kohen' | 'levi' | 'artisan' | 'tablet' | 'shofar_chest' | 'mikveh_pool' | 'trumpet_stand';
 
 export type TactileEffectKind = 'water' | 'coin' | 'trumpet' | 'incense' | 'embers' | 'sparkle';
 
@@ -904,6 +904,20 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         },
         citation: { en: 'Shemos 27:16', he: 'שמות כ״ז, ט״ז' },
       },
+      {
+        id: 'bystander_woman_shiloh_camp',
+        kind: 'woman',
+        name: { en: 'Woman of Ephraim at the Entrance', he: 'אישה משבט אפרים בפתח החצר' },
+        role: { en: 'Pilgrim Mother in the Outer Camp', he: 'עולה לרגל במחנה החיצון' },
+        posAmos: [-24, -14],
+        ambientCallout: { en: '“Pray from the heart, like Chanah at Shiloh.”', he: '״תפילה מן הלב, כחנה בשילה.״' },
+        speech: {
+          en: '“Here by the outer entrance we pour out our hearts in quiet prayer — just as Chanah’s lips moved silently at Shiloh and her prayer became the guide for every generation of Israel.”',
+          he: '״כאן בפתח המחנה אנו שופכות את ליבנו בתפילה חרישית — כשם ששפתיה של חנה נעות וקולה לא יישמע בשילה, ותפילתה הפכה למופת לכל הדורות בישראל.״',
+        },
+        citation: { en: 'Shmuel I 1:13 · Berachos 31a', he: 'שמואל א׳ א׳, י״ג · ברכות ל״א ע״א' },
+        sourceId: era === 'shiloh' ? 'shiloh_stone_walls_curtains' : 'mishkan_courtyard_pillars',
+      },
     ];
   }
 
@@ -922,6 +936,20 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         },
         citation: { en: 'Yechezkel 42:15–20 · Middos 2:1', he: 'יחזקאל מ״ב, ט״ו–כ׳ · משנה מידות ב׳, א׳' },
         sourceId: 'har_habayis',
+      },
+      {
+        id: 'bystander_shlishi_woman',
+        kind: 'woman',
+        name: { en: 'Jewish Pilgrim on the Outer Plaza', he: 'עולת רגל ברחבה החיצונה' },
+        role: { en: 'Pilgrim in Modest Yom Tov Dress', he: 'עולה לרגל בלבוש חג צנוע' },
+        posAmos: [176, 14],
+        ambientCallout: { en: '“Look at Yechezkel’s living spring!”', he: '״הבט במעיין החי של יחזקאל!״' },
+        speech: {
+          en: '“Standing barefoot on the rebuilt Outer Ritzpah, watching the living waters flow eastward from beneath the Sanctuary threshold just as Yechezkel prophesied — our mothers’ prayers for two thousand years have been answered!”',
+          he: '״לעמוד יחפות על הרצפה החיצונה של הבית הבנוי, ולראות את המים החיים נובעים מזרחה מתחת מפתן הבית כנבואת יחזקאל — תפילות האימהות מאלפיים שנות גלות נענו!״',
+        },
+        citation: { en: 'Yechezkel 40:17–19 · 47:1–12', he: 'יחזקאל מ׳, י״ז–י״ט · מ״ז, א׳–י״ב' },
+        sourceId: 'outer_court_ritzpah',
       },
       {
         id: 'bystander_shlishi_shofar',
@@ -1058,6 +1086,20 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       sourceId: 'herodian_retaining_enclosure',
     },
     {
+      id: 'bystander_sheni_huldah_mother',
+      kind: 'woman',
+      name: { en: 'Galil Mother on the Southern Steps', he: 'אם מן הגליל במעלות הדרומיות' },
+      role: { en: 'Pilgrim Family at Sha’arei Chuldah', he: 'משפחת עולי רגל בשערי חולדה' },
+      posAmos: isHerod ? [DG[0] - 8, DG[1] + 24] : [184, 12],
+      ambientCallout: { en: '“Ascending with our whole family for the Regel!”', he: '״עולים עם כל המשפחה לשלוש רגלים!״' },
+      speech: {
+        en: '“Three times a year our whole family ascends from the Galil up these broad Southern Steps toward the Double Chuldah Gate — parents and children rejoicing together before Hashem on the Shalosh Regalim!”',
+        he: '״שלוש פעמים בשנה עולה משפחתנו מן הגליל במעלות הדרומיות הרחבות אל שער חולדה הכפול — הורים וילדים שמחים יחד לפני ה׳ בשלוש הרגלים!״',
+      },
+      citation: { en: 'Devarim 16:16 · Pesachim 64b', he: 'דברים ט״ז, ט״ז · פסחים ס״ד ע״ב' },
+      sourceId: 'sheni_chuldah_gates',
+    },
+    {
       id: 'bystander_mikveh_pool',
       kind: 'mikveh_pool',
       name: { en: 'Pilgrim Mikveh Steps', he: 'מקווה טהרה לעולי הרגל' },
@@ -1093,6 +1135,20 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         effect: 'coin',
       },
       citation: { en: 'Shekalim 6:5', he: 'משנה שקלים ו׳, ה׳' },
+      sourceId: 'sheni_ezras_nashim',
+    },
+    {
+      id: 'bystander_sheni_ezras_nashim_woman',
+      kind: 'woman',
+      name: { en: 'Jerusalem Mother in Ezras Nashim', he: 'אם מירושלים בעזרת הנשים' },
+      role: { en: 'Worshipper by the Shofar Chests', he: 'מתפללת ליד שלושה עשר השופרות' },
+      posAmos: [120, 14],
+      ambientCallout: { en: '“Here we bring Kinnim & watch from the balconies!”', he: '״כאן מביאות קינים וצופות מן הגזוזטרה!״' },
+      speech: {
+        en: '“Here in Ezras Nashim new mothers drop coins into the Kinnim Shofar chest for their bird offerings, and on Sukkos nights we fill the surrounding wooden balconies (Gezuztrah) to watch the torch-dance of Simchas Beis HaShoevah!”',
+        he: '״כאן בעזרת הנשים נותנות היולדות את מעות הקינים בשופר המיועד לכך, ובלילות סוכות אנו ממלאות את הגזוזטרה הסובבת כדי לצפות בשמחת בית השואבה ובריקוד האבוקות!״',
+      },
+      citation: { en: 'Middos 2:5 · Shekalim 6:5 · Sukkah 51b', he: 'משנה מידות ב׳, ה׳ · שקלים ו׳, ה׳ · סוכה נ״א ע״ב' },
       sourceId: 'sheni_ezras_nashim',
     },
     {
