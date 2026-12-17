@@ -1,6 +1,13 @@
 ; Engine configuration file.
 ; Generated as a minimal Godot 4.3+ starter for the Third Beis HaMikdash engine-pack.
 ;
+; GLB Compression:
+;   Default engine-pack `.glb` models use EXT_meshopt_compression + KHR_mesh_quantization.
+;   Godot 4.3's built-in GLTFDocument does not ship decoders for those required extensions;
+;   use the `-godot.zip` GitHub Release archive, or export locally with
+;   `npm run export:engine -- --no-meshopt` (core glTF 2.0 JPEG/PNG textures + dedup/prune,
+;   zero required extensions) or `--no-compress` for direct Godot 4 import.
+;
 ; Quick start:
 ;   1. Copy or export the generated `engine-pack/` directory to `res://engine-pack/`.
 ;   2. Create `res://scenes/main.tscn` with a Node3D root, attach `res://scripts/TemplePackLoader.gd`,

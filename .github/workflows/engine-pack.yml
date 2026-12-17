@@ -1,0 +1,319 @@
+name: Build & Release Engine Pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      eras:
+        description: 'Comma-separated era IDs, "all" for all 6 eras, or "none" to skip'
+        required: false
+        default: 'bayis_shlishi,bayis_sheni'
+        type: string
+      keilim:
+        description: 'Comma-separated vessel IDs, "all" for all 6, or "none" to skip'
+        required: false
+        default: 'all'
+        type: string
+      compress:
+        description: 'Apply EXT_meshopt_compression + KHR_mesh_quantization (set false for Godot 4.3+ compatible geometry)'
+        required: false
+        default: true
+        type: boolean
+      textures:
+        description: 'PBR texture compression: auto (core JPEG+PNG), webp (EXT_texture_webp), png (lossless), or none'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - webp
+          - png
+          - none
+      data_only:
+        description: 'Skip Chromium GLB capture and emit JSON data + LICENSE only'
+        required: false
+        default: false
+        type: boolean
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-pack-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-engine-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJson(github.event_name == 'release' && '["meshopt","godot"]' || '["custom"]') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve and validate export configuration
+        id: config
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          MATRIX_VARIANT: ${{ matrix.variant }}
+          INPUT_ERAS: ${{ inputs.eras }}
+          INPUT_KEILIM: ${{ inputs.keilim }}
+          INPUT_COMPRESS: ${{ inputs.compress }}
+          INPUT_TEXTURES: ${{ inputs.textures }}
+          INPUT_DATA_ONLY: ${{ inputs.data_only }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+
+          const ALL_ERAS = [
+            'mishkan',
+            'shiloh',
+            'bayis_rishon',
+            'bayis_sheni_ezra',
+            'bayis_sheni',
+            'bayis_shlishi',
+          ];
+          const ALL_KEILIM = [
+            'aron_habris',
+            'menorah',
+            'shulchan',
+            'mizbeach_hazahav',
+            'kiyor',
+            'mizbeach_haolah',
+          ];
+          const VALID_TEXTURES = ['auto', 'webp', 'png', 'none'];
+
+          function normalizeSelection(raw, allowed, fallback, name) {
+            if (/[\r\n]/.test(raw)) {
+              throw new Error(`Input "${name}" must not contain newlines.`);
+            }
+            const trimmed = raw.trim();
+            if (trimmed === '') return fallback;
+            if (trimmed === 'all' || trimmed === 'none') return trimmed;
+            const parts = trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+            if (parts.length === 0) return 'none';
+            for (const id of parts) {
+              if (!allowed.includes(id)) {
+                throw new Error(`Invalid "${name}" value "${id}". Allowed: ${allowed.join(', ')}, all, none`);
+              }
+            }
+            return [...new Set(parts)].join(',');
+          }
+
+          const eventName = process.env.EVENT_NAME || 'workflow_dispatch';
+          const variant = process.env.MATRIX_VARIANT || 'custom';
+          let eras;
+          let keilim;
+          let compress;
+          let textures;
+          let dataOnly;
+          let rawLabel;
+
+          if (eventName === 'release') {
+            eras = 'all';
+            keilim = 'all';
+            dataOnly = 'false';
+            textures = 'auto';
+            compress = variant === 'godot' ? 'false' : 'true';
+            rawLabel = (process.env.RELEASE_TAG || '').trim();
+            if (!rawLabel || /[\r\n]/.test(rawLabel)) {
+              throw new Error(`Invalid release tag: ${JSON.stringify(rawLabel)}`);
+            }
+          } else {
+            dataOnly = process.env.INPUT_DATA_ONLY === 'true' ? 'true' : 'false';
+            compress = process.env.INPUT_COMPRESS === 'false' ? 'false' : 'true';
+            const rawTex = (process.env.INPUT_TEXTURES || 'auto').trim();
+            if (!VALID_TEXTURES.includes(rawTex)) {
+              throw new Error(`Invalid textures value "${rawTex}". Allowed: ${VALID_TEXTURES.join(', ')}`);
+            }
+            textures = dataOnly === 'true' ? 'none' : rawTex;
+            eras = normalizeSelection(process.env.INPUT_ERAS || '', ALL_ERAS, 'bayis_shlishi,bayis_sheni', 'eras');
+            keilim = normalizeSelection(process.env.INPUT_KEILIM || '', ALL_KEILIM, 'all', 'keilim');
+            rawLabel = (process.env.SHORT_SHA || 'manual').slice(0, 7);
+          }
+
+          if (dataOnly !== 'true' && eras === 'none' && keilim === 'none') {
+            throw new Error('Cannot set both eras="none" and keilim="none" when data_only is false. Use data_only=true instead.');
+          }
+
+          const safeLabel = rawLabel.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'pack';
+          const expectMode = dataOnly === 'true' ? 'data-only' : 'full';
+          const expectCompression = dataOnly === 'true' || compress !== 'true' ? 'none' : 'meshopt';
+          const expectTextures = dataOnly === 'true' ? 'none' : textures;
+          const expectEras = dataOnly === 'true' ? 'none' : eras;
+          const expectKeilim = dataOnly === 'true' ? 'none' : keilim;
+
+          let archiveName;
+          if (eventName === 'release') {
+            archiveName = `third-beis-hamikdash-engine-pack-${safeLabel}-${variant}.zip`;
+          } else if (dataOnly === 'true') {
+            archiveName = `third-beis-hamikdash-engine-pack-data-${safeLabel}.zip`;
+          } else if (compress === 'true') {
+            archiveName = `third-beis-hamikdash-engine-pack-meshopt-${textures}-${safeLabel}.zip`;
+          } else if (textures === 'none') {
+            archiveName = `third-beis-hamikdash-engine-pack-raw-${safeLabel}.zip`;
+          } else {
+            archiveName = `third-beis-hamikdash-engine-pack-godot-${textures}-${safeLabel}.zip`;
+          }
+
+          const outputs = {
+            eras,
+            keilim,
+            compress,
+            textures,
+            data_only: dataOnly,
+            expect_mode: expectMode,
+            expect_compression: expectCompression,
+            expect_textures: expectTextures,
+            expect_eras: expectEras,
+            expect_keilim: expectKeilim,
+            archive_name: archiveName,
+          };
+
+          const lines = Object.entries(outputs).map(([k, v]) => {
+            if (/[\r\n]/.test(String(v))) throw new Error(`Unsafe output value for ${k}`);
+            return `${k}=${v}`;
+          });
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`);
+          console.log('Resolved Engine Pack config:', outputs);
+          EOF
+
+      - name: Install Playwright & Chromium (for GLB export)
+        if: steps.config.outputs.data_only != 'true'
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Build production viewer bundle
+        run: npm run build
+
+      - name: Export Engine Pack
+        env:
+          CFG_ERAS: ${{ steps.config.outputs.eras }}
+          CFG_KEILIM: ${{ steps.config.outputs.keilim }}
+          CFG_COMPRESS: ${{ steps.config.outputs.compress }}
+          CFG_TEXTURES: ${{ steps.config.outputs.textures }}
+          CFG_DATA_ONLY: ${{ steps.config.outputs.data_only }}
+        run: |
+          set -euo pipefail
+          ARGS=(--out=out/engine-pack)
+
+          if [ "$CFG_DATA_ONLY" = "true" ]; then
+            ARGS+=(--data-only)
+          else
+            if [ "$CFG_ERAS" = "all" ]; then
+              ARGS+=(--all-eras)
+            elif [ "$CFG_ERAS" = "none" ]; then
+              ARGS+=(--eras=)
+            else
+              ARGS+=("--eras=$CFG_ERAS")
+            fi
+
+            if [ "$CFG_KEILIM" = "none" ]; then
+              ARGS+=(--no-keilim)
+            elif [ "$CFG_KEILIM" != "all" ]; then
+              ARGS+=("--keilim=$CFG_KEILIM")
+            fi
+
+            if [ "$CFG_COMPRESS" != "true" ] && [ "$CFG_TEXTURES" = "none" ]; then
+              ARGS+=(--no-compress)
+            else
+              if [ "$CFG_COMPRESS" != "true" ]; then
+                ARGS+=(--no-meshopt)
+              fi
+              ARGS+=("--textures=$CFG_TEXTURES")
+            fi
+          fi
+
+          echo "Running: npm run export:engine -- ${ARGS[*]}"
+          npm run export:engine -- "${ARGS[@]}"
+
+      - name: Validate manifest, LICENSE, GLB headers, copyright, and kli-part-* nodes
+        env:
+          EXPECT_MODE: ${{ steps.config.outputs.expect_mode }}
+          EXPECT_COMPRESSION: ${{ steps.config.outputs.expect_compression }}
+          EXPECT_TEXTURES: ${{ steps.config.outputs.expect_textures }}
+          EXPECT_ERAS: ${{ steps.config.outputs.expect_eras }}
+          EXPECT_KEILIM: ${{ steps.config.outputs.expect_keilim }}
+        run: |
+          set -euo pipefail
+          node scripts/validate-engine-pack.mjs out/engine-pack \
+            --expect-mode="$EXPECT_MODE" \
+            --expect-compression="$EXPECT_COMPRESSION" \
+            --expect-textures="$EXPECT_TEXTURES" \
+            --expect-eras="$EXPECT_ERAS" \
+            --expect-keilim="$EXPECT_KEILIM"
+
+      - name: Archive Engine Pack (.zip + .sha256)
+        env:
+          ARCHIVE_NAME: ${{ steps.config.outputs.archive_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/release
+          (
+            cd out/engine-pack
+            ZIP_ITEMS=(LICENSE manifest.json data)
+            if [ -d models ]; then
+              ZIP_ITEMS+=(models)
+            fi
+            zip -r "../release/${ARCHIVE_NAME}" "${ZIP_ITEMS[@]}"
+          )
+          (
+            cd out/release
+            sha256sum "${ARCHIVE_NAME}" > "${ARCHIVE_NAME}.sha256"
+            ls -lh "${ARCHIVE_NAME}" "${ARCHIVE_NAME}.sha256"
+          )
+
+      - name: Upload Engine Pack workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.config.outputs.archive_name }}
+          path: |
+            out/release/${{ steps.config.outputs.archive_name }}
+            out/release/${{ steps.config.outputs.archive_name }}.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+  publish-release:
+    if: github.event_name == 'release'
+    needs: build-engine-pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all verified Engine Pack release archives
+        uses: actions/download-artifact@v4
+        with:
+          path: out/release
+          merge-multiple: true
+
+      - name: Attach Engine Pack archives to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          FILES=(out/release/*.zip out/release/*.sha256)
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No release archives found to upload." >&2
+            exit 1
+          fi
+          ls -lh "${FILES[@]}"
+          gh release upload "$RELEASE_TAG" "${FILES[@]}" --clobber
