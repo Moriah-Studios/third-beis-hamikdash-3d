@@ -25,6 +25,8 @@ const reflected = (s: number, a: number, b: number): Span => (s < 0 ? [-b, -a] :
 export const meters = ([x, y, z]: Vec3): Vec3 => pt(amah(x), amah(y), amah(z))
 export const AXES = { east: '+X', west: '-X', north: '-Z', south: '+Z', up: '+Y' } as const
 export const LEVELS = { approach: -3.5, outer: 0, inner: 4, sanctuary: 9, rear: 6 } as const
+// Centre of the Parah Adumah terrace in the clearing on Har HaMishchah.
+export const MOUNTAIN_PYRE: Vec3 = [1006, 2, 0]
 export const HAR_HABAYIS = {
   size: 500,
   half: 250,

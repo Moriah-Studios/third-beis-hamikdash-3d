@@ -1,0 +1,1425 @@
+/** Additive staging for the later Story Theater scenes. All world anchors are in amos. */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { AMAH, HEICHAL, INNER_GATES, OUTER_GATES, type Vec3 } from '../data/dimensions';
+import { ERA_LAYOUT } from '../data/eras';
+import { FESTIVAL_SITES } from '../data/events';
+import { HERODIAN_AMOS } from '../data/herodianMount';
+import type { BilingualText } from '../data/playthroughs';
+import { terrainHeightAt } from '../engine/scene';
+import {
+  buildDetailedHuman, getSharedHumanAssetBank, MODERN_STYLES, type DetailedDress, type DetailedHumanRig,
+} from './humanFigures';
+
+type Role = 'pilgrim_herodian' | 'tanna_sage' | 'kohen_white' | 'levi_choir' | 'king_agrippas';
+type Action = 'idle' | 'walk' | 'seated_watch' | 'speak_joy' | 'prostrate' | 'blow_trumpet' | 'play_harp';
+type Tick = (elapsed: number, sceneElapsed: number) => void;
+
+export interface StoryStageLaterHost {
+  place(
+    role: Role, x: number, z: number, lookX: number, lookZ: number, action: Action,
+    options?: { label?: BilingualText; fixedY?: number; phase?: number; walkTo?: readonly [number, number]; walkDur?: number },
+  ): DetailedHumanRig;
+  putObj(object: THREE.Object3D, x: number, z: number, yaw?: number, fixedY?: number): Vec3;
+  /** Called once with the effects pass. Run it after StoryStage poses and updates its actors. */
+  onFrame(update: Tick): void;
+  /** Call before clearing the stage. The callback releases the resources this module owns. */
+  onDispose(dispose: () => void): void;
+  /** Set when the active festival sequence already draws the Kidron crossing and its landing. */
+  readonly existingParahCauseway?: boolean;
+}
+
+const SHENI = ERA_LAYOUT.bayis_sheni;
+const SITE = FESTIVAL_SITES.bayis_sheni;
+const OUTER_EAST = OUTER_GATES[0]!;
+const INNER_EAST = INNER_GATES[0]!;
+const SIGNS = [-1, 1] as const;
+const TAU = 2 * Math.PI;
+const NASHIM_FLOOR = SHENI.levels.nashim + 0.04;
+const NIKANOR_SILL = SHENI.levels.yisrael + 0.02;
+const AZARAH_FLOOR = SHENI.levels.kohanim + 0.04;
+const PAVEMENT = 0.035;
+const GAZIS_FLOOR = SHENI.levels.kohanim + 0.05;
+const GAZIS_X = SITE.sanhedrin[0];
+const GAZIS_Z = SITE.sanhedrin[2];
+const BIMAH_X = SITE.gathering[0];
+const BIMAH_HEIGHT = SITE.bimah.height;
+const lerp = THREE.MathUtils.lerp;
+const ease = (t: number) => THREE.MathUtils.smoothstep(t, 0, 1);
+const world = ([x, y, z]: Vec3): THREE.Vector3 => new THREE.Vector3(x * AMAH, y * AMAH, z * AMAH);
+
+const finishes = {
+  bronze: [0xad733e, 0.29, 0.70],
+  relief: [0xc79755, 0.35, 0.58],
+  gold: [0xe7ba59, 0.29, 0.72],
+  silver: [0xcbd6e2, 0.29, 0.70],
+  cedar: [0x865033, 0.82, 0.03],
+  endgrain: [0xb47946, 0.86, 0.02],
+  cord: [0xbd9c6a, 0.98, 0],
+  stone: [0xcdb99b, 0.87, 0],
+  marble: [0xe4d7bf, 0.58, 0.02],
+  parchment: [0xf0d8a4, 0.85, 0],
+  ink: [0x574032, 0.93, 0],
+  wool: [0x9f242d, 0.94, 0],
+  hyssop: [0x536744, 0.97, 0],
+  hide: [0x8a3024, 0.8, 0],
+  muzzle: [0x70231c, 0.69, 0],
+  horn: [0x7e4b37, 0.66, 0],
+  bread: [0xc28a44, 0.92, 0],
+} as const;
+type Finish = keyof typeof finishes;
+
+function standard(color: number, roughness: number, metalness: number, vertexColors = false): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors, side: THREE.FrontSide });
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  return mat;
+}
+
+/** One draw per finish, with transient component geometries discarded after the merge. */
+class PropModel {
+  private readonly parts = new Map<Finish, THREE.BufferGeometry[]>();
+
+  add(finish: Finish, geometry: THREE.BufferGeometry): void {
+    const part = geometry.index ? geometry.toNonIndexed() : geometry;
+    if (part !== geometry) geometry.dispose();
+    for (const attribute of Object.keys(part.attributes)) {
+      if (attribute !== 'position' && attribute !== 'normal') part.deleteAttribute(attribute);
+    }
+    const list = this.parts.get(finish);
+    if (list) list.push(part);
+    else this.parts.set(finish, [part]);
+  }
+
+  box(finish: Finish, size: Vec3, at: Vec3): void {
+    this.add(finish, new THREE.BoxGeometry(...size).translate(...at));
+  }
+
+  rod(finish: Finish, from: Vec3, to: Vec3, radius: number, top = radius): void {
+    const origin = new THREE.Vector3(...from);
+    const end = new THREE.Vector3(...to);
+    const delta = end.clone().sub(origin);
+    const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.clone().normalize());
+    this.add(finish, new THREE.CylinderGeometry(top, radius, delta.length(), 8)
+      .applyQuaternion(rotation).translate(...origin.lerp(end, 0.5).toArray()));
+  }
+
+  oval(finish: Finish, scale: Vec3, at: Vec3): void {
+    this.add(finish, new THREE.SphereGeometry(1, 10, 7).scale(...scale).translate(...at));
+  }
+
+  finish(name: string): THREE.Group {
+    const group = new THREE.Group();
+    group.name = name;
+    for (const [finish, parts] of this.parts) {
+      const geometry = mergeGeometries(parts)!;
+      for (const part of parts) part.dispose();
+      const [color, roughness, metalness] = finishes[finish];
+      group.add(new THREE.Mesh(geometry, standard(color, roughness, metalness)));
+    }
+    this.parts.clear();
+    return group;
+  }
+}
+
+/** Standalone prop builders return caller-owned groups. Width/height arguments are in amos. */
+export function buildBronzeDoorLeafProp(width = 4.94, height = 19.9): THREE.Group {
+  const w = width * AMAH;
+  const h = height * AMAH;
+  const p = new PropModel();
+  const frame = 0.065;
+  p.box('bronze', [w, h, 0.14], [0, h / 2, 0]);
+  for (const face of SIGNS) {
+    for (const side of SIGNS) p.box('relief', [frame, h - frame, 0.026], [side * (w / 2 - frame), h / 2, face * 0.079]);
+    for (let row = 0; row <= 5; row++) {
+      const y = lerp(0.15, h - 0.15, row / 5);
+      p.box('relief', [w - frame, frame, 0.034], [0, y, face * 0.08]);
+      for (let i = 0; i < 7; i++) {
+        p.oval('gold', [0.032, 0.032, 0.029], [lerp(-w / 2 + 0.13, w / 2 - 0.13, i / 6), y, face * 0.103]);
+      }
+      if (row === 5) continue;
+      const panelY = y + (h - 0.3) / 10;
+      p.box('relief', [w * 0.69, 0.034, 0.024], [0, panelY, face * 0.078]);
+      for (let j = -2; j <= 2; j++) {
+        const x = (j * w) / 8;
+        p.add('relief', new THREE.TorusGeometry(0.07, 0.012, 5, 10)
+          .scale(0.76, 1.48, 1).rotateZ(j * 0.19).translate(x, panelY, face * 0.093));
+      }
+    }
+    p.add('gold', new THREE.TorusGeometry(0.116, 0.022, 6, 16).translate(w * 0.33, h * 0.29, face * 0.12));
+  }
+  return p.finish('Corinthian bronze leaf');
+}
+
+/** Two cedar shear legs stand on the same tread. Lifting lines are animated separately. */
+export function buildTimberHoistProp(height = 24, span = 9.6): THREE.Group {
+  const h = height * AMAH;
+  const w = span * AMAH;
+  const p = new PropModel();
+  for (const side of SIGNS) {
+    const z = side * w / 2;
+    p.rod('cedar', [0, 0.06, z], [-0.31, h, z * 0.85], 0.14);
+    p.rod('cedar', [0.68, 0.06, z - side * 0.2], [-0.26, h - 0.26, z * 0.85], 0.12);
+    p.box('endgrain', [0.42, 0.12, 0.44], [0, 0.06, z]);
+    for (let turn = 0; turn < 5; turn++) {
+      p.add('cord', new THREE.TorusGeometry(0.19, 0.018, 5, 12).rotateX(Math.PI / 2)
+        .translate(-0.3, h - 0.27 + turn * 0.046, z * 0.85));
+    }
+  }
+  p.box('cedar', [0.26, 0.27, w + 0.25], [-0.35, h, 0]);
+  for (const side of SIGNS) {
+    p.add('bronze', new THREE.CylinderGeometry(0.15, 0.15, 0.11, 12).rotateX(Math.PI / 2)
+      .translate(-0.35, h - 0.26, side * w * 0.25));
+  }
+  return p.finish('Cedar timber hoist');
+}
+
+const GAZIS_ROWS = [
+  { inner: 5.1, rise: 0.9, count: 19 },
+  { inner: 6.3, rise: 1.65, count: 23 },
+  { inner: 7.5, rise: 2.4, count: 29 },
+] as const;
+
+function halfRing(r0: number, r1: number, y: number, height: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, r1 * AMAH, Math.PI, TAU, false);
+  shape.absarc(0, 0, r0 * AMAH, TAU, Math.PI, true);
+  return new THREE.ExtrudeGeometry(shape, { depth: height * AMAH, bevelEnabled: false, curveSegments: 32 })
+    .rotateX(-Math.PI / 2).translate(0, y * AMAH, 0);
+}
+
+/** Origin is the dividing line of Lishkas HaGazis. Seat caps can dress the existing three tiers. */
+export function buildSanhedrinAmphitheaterProp(existingBenches = false): THREE.Group {
+  const p = new PropModel();
+  for (const { inner, rise } of GAZIS_ROWS) {
+    if (!existingBenches) p.add('stone', halfRing(inner, inner + 1.2, 0, rise));
+    p.add('marble', halfRing(inner + 0.43, inner + 1.19, rise + 0.002, 0.21));
+  }
+  if (!existingBenches) {
+    for (const side of SIGNS) {
+      const x = side * 2.6 * AMAH;
+      p.box('cedar', [0.67, 0.058, 0.43], [x, 1.81 * AMAH, -0.95 * AMAH]);
+      for (const a of SIGNS) for (const b of SIGNS) {
+        p.box('cedar', [0.054, 1.75 * AMAH, 0.054], [x + a * 0.27, 0.875 * AMAH, -0.95 * AMAH + b * 0.16]);
+      }
+    }
+  }
+  return p.finish('Semicircular stone benches of Lishkas HaGazis');
+}
+
+/** Ezras Nashim dais with a solid eastern access stair and an open western reading edge. */
+export function buildHakhelBimahProp(): THREE.Group {
+  const p = new PropModel();
+  const h = BIMAH_HEIGHT * AMAH;
+  p.box('cedar', [4.6, 0.16, SITE.bimah.width * AMAH], [0, h - 0.08, 0]);
+  for (const s of SIGNS) {
+    for (const x of [-2, 0, 2]) {
+      p.box('cedar', [0.25, h - 0.16, 0.25], [x, (h - 0.16) / 2, s * 1.92]);
+      p.box('endgrain', [0.38, 0.14, 0.38], [x, 0.07, s * 1.92]);
+      p.rod('cedar', [x - 0.11, h - 0.2, s * 1.92], [x - 0.66, 0.25, s * 1.92], 0.065);
+    }
+    p.box('endgrain', [4.44, 0.10, 0.12], [0, h - 0.19, s * 2.17]);
+    p.box('cedar', [4.1, 0.08, 0.1], [0, h + 0.74, s * 2.05]);
+    for (let i = 0; i < 10; i++) {
+      const x = -1.95 + i * (3.9 / 9);
+      p.rod('endgrain', [x, h, s * 2.05], [x, h + 0.74, s * 2.05], 0.035);
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = -1.87 + 0.75 * i;
+      p.add('endgrain', new THREE.TorusGeometry(0.11, 0.019, 6, 14).scale(1.25, 0.55, 1)
+        .translate(x, h - 0.35, s * 2.224));
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    const step = h * (9 - i) / 9;
+    p.box('cedar', [0.34, step, 1.78], [2.45 + i * 0.32, step / 2, 0]);
+  }
+  p.box('cedar', [0.50, 0.84, 0.16], [-0.99, h + 0.42, 0]);
+  p.box('endgrain', [0.52, 0.065, 1.21], [-0.99, h + 0.85, 0]);
+  return p.finish('Carved cedar Hakhel Bimah');
+}
+
+/** Local palm origin. Etzei chayim run vertically when closed and along the reading plane when open. */
+export function buildSeferTorahProp(open = false): THREE.Group {
+  const p = new PropModel();
+  const separation = open ? 0.21 : 0.085;
+  for (const s of SIGNS) {
+    const x = s * separation;
+    p.rod('cedar', [x, -0.30, 0], [x, 0.30, 0], 0.025);
+    p.rod(open ? 'parchment' : 'wool', [x, -0.19, 0], [x, 0.19, 0], open ? 0.042 : 0.081);
+    for (const end of SIGNS) {
+      p.oval('gold', [0.056, 0.038, 0.054], [x, end * 0.27, 0]);
+      p.oval('gold', [0.030, 0.022, 0.030], [x, end * 0.32, 0]);
+    }
+  }
+  if (open) {
+    p.box('parchment', [0.42, 0.37, 0.016], [0, 0, 0.005]);
+    // Small irregular ink strokes suggest text from the story camera's reading distance.
+    for (const side of SIGNS) for (let row = 0; row < 13; row++) {
+      for (let word = 0; word < 4; word++) {
+        const length = 0.012 + ((row + word * 3) % 5) * 0.003;
+        p.box('ink', [length, 0.004, 0.002], [side * 0.091 + (word - 1.5) * 0.035, 0.145 - row * 0.024, 0.015]);
+      }
+    }
+  } else {
+    for (const y of [-0.17, 0, 0.17]) p.box('gold', [0.32, 0.04, 0.17], [0, y, 0]);
+  }
+  return p.finish(open ? 'Open Sefer Torah' : 'Gilded Sefer Torah');
+}
+
+/** Pivot groups rotate about their jambs; rotate both by equal and opposite angles to close. */
+export function buildSealedGateLeavesProp(): { group: THREE.Group; north: THREE.Group; south: THREE.Group } {
+  const group = new THREE.Group();
+  group.name = 'Outer East Gate closing leaves';
+  const leaf = (side: number): THREE.Group => {
+    const hinge = new THREE.Group();
+    hinge.position.z = side * 4.99 * AMAH;
+    const panel = buildBronzeDoorLeafProp(4.93, 14.1);
+    panel.rotation.y = side * -Math.PI / 2;
+    panel.position.z = side * -2.465 * AMAH;
+    hinge.add(panel);
+    group.add(hinge);
+    return hinge;
+  };
+  return { group, north: leaf(-1), south: leaf(1) };
+}
+
+/** A cedar stack with alternating air channels, based at ground level. */
+export function buildParahPyreProp(): THREE.Group {
+  const p = new PropModel();
+  for (let layer = 0; layer < 7; layer++) {
+    const y = 0.123 + layer * 0.212;
+    for (let i = -2; i <= 2; i++) {
+      const span = 1.38 - layer * 0.06 + (i % 2) * 0.06;
+      const offset = i * 0.43 + Math.sin(i * 3 + layer) * 0.08;
+      const a: Vec3 = layer % 2 ? [-span, y, offset] : [offset, y, -span];
+      const b: Vec3 = layer % 2 ? [span, y + 0.035, offset] : [offset, y + 0.035, span];
+      p.rod('cedar', a, b, 0.104);
+      const cap: Vec3 = layer % 2 ? [b[0] + 0.023, b[1], b[2]] : [b[0], b[1], b[2] + 0.023];
+      p.rod('endgrain', b, cap, 0.091);
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = i * TAU / 16;
+    p.oval('stone', [0.26, 0.14, 0.24], [Math.cos(a) * 1.79, 0.12, Math.sin(a) * 1.64]);
+  }
+  return p.finish('Cedarwood pyre');
+}
+
+type Causeway = NonNullable<typeof SITE.causeway>;
+const BRIDGE = SITE.causeway!;
+const bridgeY = (bridge: Causeway, x: number) => lerp(bridge.y0, bridge.y1, (x - bridge.x0) / (bridge.x1 - bridge.x0));
+const terrainY = (x: number, z: number) => terrainHeightAt(x * AMAH, z * AMAH) / AMAH;
+
+/** Hollow two-tier bridge with the upper openings staggered over the lower piers. */
+export function buildCausewayArchProp(bridge: Causeway = BRIDGE): THREE.Group {
+  const p = new PropModel();
+  const span = bridge.x1 - bridge.x0;
+  const bays = Math.max(1, Math.round(span / 24.8));
+  const bay = span / bays;
+  const r = bay * 0.35;
+  const slope = (bridge.y1 - bridge.y0) / span;
+  const shear = new THREE.Matrix4().set(1, 0, 0, 0, slope, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+  const block = (finish: Finish, x: number, width: number, y0: number, y1: number, z: number, depth: number): void => {
+    p.add(finish, new THREE.BoxGeometry(width * AMAH, (y1 - y0) * AMAH, depth * AMAH)
+      .translate(x * AMAH, (y0 + y1) * AMAH / 2, z * AMAH).applyMatrix4(shear));
+  };
+  // Each extruded spandrel is cut open from below between its two legs.
+  const arch = (x: number, top: number, a: number, b: number): void => {
+    const spring = top - r - 1.7;
+    const angle = (at: number) => Math.acos(THREE.MathUtils.clamp((at - x) / r, -1, 1));
+    const shape = new THREE.Shape();
+    shape.moveTo(a * AMAH, spring * AMAH);
+    for (let i = 0; i <= 16; i++) {
+      const t = lerp(angle(a), angle(b), i / 16);
+      shape.lineTo((x + Math.cos(t) * r) * AMAH, (spring + Math.sin(t) * r) * AMAH);
+    }
+    shape.lineTo(b * AMAH, spring * AMAH);
+    shape.lineTo(b * AMAH, top * AMAH);
+    shape.lineTo(a * AMAH, top * AMAH);
+    shape.closePath();
+    p.add('stone', new THREE.ExtrudeGeometry(shape, { depth: 12 * AMAH, bevelEnabled: false })
+      .translate(0, 0, -6 * AMAH).applyMatrix4(shear));
+  };
+  for (let i = 0; i < bays; i++) {
+    const x = (i + 0.5) * bay;
+    arch(x, -0.5, x - bay / 2, x + bay / 2);
+    const ground = Math.min(...[-6, 0, 6].map(z => terrainY(bridge.x0 + x, bridge.z + z))) - bridgeY(bridge, bridge.x0 + x);
+    if (ground < -20 - r - 1.7) block('stone', x, bay - 2 * r, ground - 3, -20 - r - 1.7, 0, 12);
+  }
+  for (let i = 0; i <= bays; i++) {
+    const x = i * bay;
+    arch(x, -20, Math.max(0, x - bay / 2), Math.min(span, x + bay / 2));
+    const width = bay - 2 * r;
+    if (i > 0 && i < bays) block('stone', x, width, -20, -0.5 - r - 1.7, 0, 12);
+    else block('stone', x + (i === 0 ? width / 4 : -width / 4), width / 2, -20, -0.5 - r - 1.7, 0, 12);
+  }
+  block('marble', span / 2, span, -0.53, 0, 0, 12.35);
+  for (const side of SIGNS) block('stone', span / 2, span, 0, 1.15, side * 5.84, 0.47);
+  return p.finish('Kidron arches upon arches');
+}
+
+class Staging {
+  private readonly owned: THREE.Object3D[] = [];
+  private readonly ticks: Tick[] = [];
+  private readonly cleaners: (() => void)[] = [];
+
+  constructor(readonly host: StoryStageLaterHost) {}
+
+  put<T extends THREE.Object3D>(object: T, [x, y, z]: Vec3, yaw = 0): T {
+    this.owned.push(object);
+    this.host.putObj(object, x, z, yaw, y);
+    return object;
+  }
+
+  grip<T extends THREE.Object3D>(object: T, palm: THREE.Object3D): T {
+    this.owned.push(object);
+    palm.add(object);
+    return object;
+  }
+
+  actor(role: Role, [x, y, z]: Vec3, [lookX, lookZ]: readonly [number, number], action: Action, label?: BilingualText): DetailedHumanRig {
+    return this.host.place(role, x, z, lookX, lookZ, action, { label, fixedY: y });
+  }
+
+  walk(role: Role, from: Vec3, to: Vec3, seconds: number, floor: (x: number, z: number) => number = () => from[1],
+    label?: BilingualText): DetailedHumanRig {
+    const a = this.host.place(role, from[0], from[2], to[0], to[2], 'walk', {
+      label, fixedY: from[1], walkTo: [to[0], to[2]], walkDur: seconds,
+    });
+    this.animate(() => { a.root.position.y = AMAH * floor(a.root.position.x / AMAH, a.root.position.z / AMAH); });
+    return a;
+  }
+
+  animate(tick: Tick): void { this.ticks.push(tick); }
+
+  figure(dress: DetailedDress, at: Vec3, yaw: number): DetailedHumanRig {
+    const bank = getSharedHumanAssetBank();
+    const rig = buildDetailedHuman(bank, dress);
+    this.host.putObj(rig.root, at[0], at[2], yaw, at[1]);
+    this.cleaners.push(() => {
+      rig.root.removeFromParent();
+      rig.skeleton?.dispose();
+      bank.dispose();
+    });
+    return rig;
+  }
+
+  connect(): void {
+    this.host.onDispose(() => this.dispose());
+    const update: Tick = (elapsed, sceneElapsed) => {
+      for (const tick of this.ticks) tick(elapsed, sceneElapsed);
+    };
+    update(0, 0);
+    this.host.onFrame(update);
+  }
+
+  dispose(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    for (const object of this.owned) {
+      object.traverse(child => {
+        if (!(child instanceof THREE.Mesh)) return;
+        if (child instanceof THREE.BatchedMesh) child.dispose();
+        else geometries.add(child.geometry);
+        for (const mat of Array.isArray(child.material) ? child.material : [child.material]) materials.add(mat);
+        if (child instanceof THREE.InstancedMesh) child.dispose();
+      });
+      object.removeFromParent();
+    }
+    for (const g of geometries) g.dispose();
+    for (const m of materials) {
+      if (m instanceof THREE.MeshBasicMaterial) m.alphaMap?.dispose();
+      m.dispose();
+    }
+    for (const clear of this.cleaners) clear();
+    this.owned.length = 0;
+    this.ticks.length = 0;
+    this.cleaners.length = 0;
+  }
+}
+
+function leftPalm(rig: DetailedHumanRig): THREE.Group {
+  const palm = new THREE.Group();
+  palm.position.copy(rig.handHold.position);
+  rig.leftForearm.add(palm);
+  return palm;
+}
+
+type CrowdDress = 'elder' | 'herodian' | 'woman_sheni' | 'child_sheni' | 'modern_frum' | 'woman_modern';
+type CrowdSpot = { at: Vec3; yaw: number; width?: number; scale?: number; variant?: number };
+const crowdDress: Record<CrowdDress, DetailedDress> = {
+  elder: 'tanna_sage',
+  herodian: 'civilian_sheni',
+  woman_sheni: 'woman_sheni',
+  child_sheni: 'civilian_sheni',
+  modern_frum: 'civilian_shlishi_frum',
+  woman_modern: 'woman_modern',
+};
+
+/** Bake the shared skinned human into reusable instanced poses. Normals follow the same bones. */
+function bakePose(mesh: THREE.SkinnedMesh): { position: THREE.BufferAttribute; normal: THREE.BufferAttribute } {
+  mesh.updateWorldMatrix(true, false);
+  mesh.skeleton.update();
+  const { position, normal } = mesh.geometry.attributes;
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const positions = new Float32Array(position.count * 3);
+  const normals = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i);
+    n.fromBufferAttribute(normal, i).add(p);
+    mesh.applyBoneTransform(i, p).toArray(positions, i * 3);
+    mesh.applyBoneTransform(i, n).sub(p).normalize().toArray(normals, i * 3);
+  }
+  return { position: new THREE.BufferAttribute(positions, 3), normal: new THREE.BufferAttribute(normals, 3) };
+}
+
+function poseCrowd(rig: DetailedHumanRig, seated: boolean, raised: boolean): void {
+  rig.torso.rotation.x = seated ? 0.04 : 0;
+  rig.head.rotation.x = seated ? 0.08 : 0.024;
+  rig.leftArm.rotation.set(raised ? -2.35 : -0.17, 0, raised ? 0.37 : 0.12);
+  rig.rightArm.rotation.set(raised ? -2.16 : -0.24, 0, raised ? -0.34 : -0.12);
+  rig.leftForearm.rotation.x = raised ? -0.25 : seated ? -1.2 : -0.12;
+  rig.rightForearm.rotation.x = raised ? -0.42 : seated ? -1.25 : -0.23;
+  rig.root.updateMatrixWorld(true);
+}
+
+function crowd(stage: Staging, dress: CrowdDress, spots: CrowdSpot[], seated = false, wave = false): void {
+  const variants = new Map<number, CrowdSpot[]>();
+  for (const spot of spots) {
+    const variant = spot.variant ?? 0;
+    const sameDress = variants.get(variant);
+    if (sameDress) sameDress.push(spot);
+    else variants.set(variant, [spot]);
+  }
+  const bank = getSharedHumanAssetBank();
+  try {
+    for (const [variant, batch] of variants) {
+      const rig = buildDetailedHuman(bank, crowdDress[dress], {
+        seed: variant, seated, beardShade: dress === 'elder' ? 'grey' : variant % 2 ? 'brown' : 'dark',
+        modernStyle: MODERN_STYLES[variant % MODERN_STYLES.length],
+      });
+      for (const child of rig.root.children) {
+        if (!(child instanceof THREE.SkinnedMesh)) continue;
+        poseCrowd(rig, seated, false);
+        const geometry = child.geometry.clone();
+        const rest = bakePose(child);
+        geometry.setAttribute('position', rest.position);
+        geometry.setAttribute('normal', rest.normal);
+        geometry.deleteAttribute('skinIndex');
+        geometry.deleteAttribute('skinWeight');
+        if (wave) {
+          poseCrowd(rig, seated, true);
+          const raised = bakePose(child);
+          geometry.morphAttributes.position = [raised.position];
+          geometry.morphAttributes.normal = [raised.normal];
+        }
+        geometry.computeBoundingSphere();
+        const material = child.material === bank.goldMat ? standard(0xffffff, 0.27, 0.73, true) : standard(0xffffff, 0.86, 0.03, true);
+        const inst = new THREE.InstancedMesh(geometry, material, batch.length);
+        inst.name = dress === 'elder' ? 'Seated elders' : `Crowd: ${dress}`;
+        const transform = new THREE.Object3D();
+        // One shared pose per crowd section, distributed by row as a wave of raised arms.
+        const pose = new THREE.Mesh(geometry, material);
+        batch.forEach(({ at, yaw, scale = 1, width = 1 }, i) => {
+          transform.position.copy(world(at));
+          transform.rotation.y = yaw;
+          transform.scale.set(scale * width, scale, scale);
+          transform.updateMatrix();
+          inst.setMatrixAt(i, transform.matrix);
+          if (wave) inst.setMorphAt(i, pose);
+        });
+        stage.put(inst, [0, 0, 0]);
+        if (wave) {
+          stage.animate((elapsed, time) => {
+            batch.forEach((spot, i) => {
+              pose.morphTargetInfluences![0] = ease((time - 0.65 - (spot.at[0] % 4 + i % 5) * 0.1) * 1.3)
+                * (0.72 + 0.28 * Math.sin(elapsed * 2.4 - spot.at[2] * 0.14));
+              inst.setMorphAt(i, pose);
+            });
+            inst.morphTexture!.needsUpdate = true;
+          });
+        }
+      }
+      rig.skeleton?.dispose();
+    }
+  } finally {
+    bank.dispose();
+  }
+}
+
+const facing = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z);
+
+function setWorldPosition(object: THREE.Object3D, position: THREE.Vector3): void {
+  object.position.copy(position);
+  object.parent?.worldToLocal(object.position);
+}
+
+function playTrumpet(): THREE.Group {
+  const p = new PropModel();
+  // The right hand grips the shaft, just forward of the mouthpiece.
+  p.rod('silver', [0, -0.12, -0.015], [0, 0.38, 0.04], 0.013, 0.026);
+  p.rod('silver', [0, 0.38, 0.04], [0, 0.50, 0.056], 0.025, 0.084);
+  p.add('silver', new THREE.TorusGeometry(0.079, 0.008, 6, 14).rotateX(Math.PI / 2).translate(0, 0.50, 0.056));
+  return p.finish('Hammered silver trumpet');
+}
+
+function playLyre(): THREE.Group {
+  const p = new PropModel();
+  p.oval('cedar', [0.26, 0.135, 0.064], [0, -0.04, 0.02]);
+  for (const s of SIGNS) {
+    p.rod('cedar', [s * 0.15, 0, 0.02], [s * 0.25, 0.43, 0.02], 0.027, 0.019);
+    p.oval('relief', [0.052, 0.040, 0.041], [s * 0.25, 0.43, 0.02]);
+  }
+  p.rod('cedar', [-0.25, 0.40, 0.02], [0.25, 0.40, 0.02], 0.025);
+  for (let i = -3; i <= 3; i++) p.rod('gold', [i * 0.041, 0, 0.077], [i * 0.055, 0.40, 0.047], 0.0028);
+  return p.finish('Seven-string cedar lyre');
+}
+
+function musicOnSteps(stage: Staging, role: 'kohen_white' | 'levi_choir', mixed: boolean): void {
+  const gateX = SHENI.nashim.x0;
+  // The rim is 0.05 amah proud of the cylinder. The actors stand just inside
+  // that rim, with the staircase dropping away in front of them to the east.
+  for (const [j, [tread, angle]] of [[5, -68], [5, -42], [5, -20], [5, 0], [5, 20], [5, 42], [5, 68]].entries()) {
+    const a = THREE.MathUtils.degToRad(angle);
+    const r = 6 + 0.5 * (15 - tread) - 0.19;
+    const x = gateX + r * Math.cos(a);
+    const z = r * Math.sin(a);
+    const harp = mixed && j % 2 === 0;
+    const player = stage.actor(role, [x, SHENI.levels.nashim + tread * 0.5, z], [x + 8, z],
+      harp ? 'play_harp' : 'blow_trumpet');
+    const instrument = stage.grip(harp ? playLyre() : playTrumpet(), harp ? leftPalm(player) : player.handHold);
+    instrument.rotation.x = harp ? 1.33 : -2.62;
+    if (!mixed) {
+      stage.animate((_, time) => {
+        // Seven breaths punctuate the finale without setting an audio clock.
+        const beat = Math.min(6, Math.floor(time / 1.8));
+        const breath = ease((time - beat * 1.8) / 0.18) * (1 - ease((time - beat * 1.8 - 0.82) / 0.38));
+        player.rightArm.rotation.x = lerp(-0.48, -1.05, breath);
+        player.rightForearm.rotation.x = lerp(-0.74, -1.05, breath);
+      });
+    }
+  }
+}
+
+function doorGleam(stage: Staging, leaves: readonly THREE.Group[] | undefined, x: number, y: number): void {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffd888, transparent: true, opacity: 0.25,
+    depthWrite: false, blending: THREE.AdditiveBlending });
+  const gleam = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 7, 5), mat, 14);
+  gleam.frustumCulled = false;
+  stage.put(gleam, [x, y, 0]);
+  const transform = new THREE.Object3D();
+  const origin = new THREE.Vector3();
+  stage.animate((elapsed) => {
+    for (let i = 0; i < 14; i++) {
+      const s = i < 7 ? -1 : 1;
+      const progress = (elapsed * 0.30 + (i % 7) * 0.13) % 1;
+      const y = (1.2 + (i % 7) * 2.75) * AMAH;
+      const leaf = leaves?.[i < 7 ? 0 : 1];
+      if (leaf) {
+        origin.set((progress - 0.5) * 2.0, y, 0.14);
+        gleam.worldToLocal(leaf.localToWorld(origin));
+        transform.position.copy(origin);
+      } else {
+        transform.position.set((-3.0 - progress * 4.65) * AMAH, y, s * 4.52 * AMAH);
+      }
+      const shimmer = Math.sin(progress * Math.PI);
+      transform.scale.set(0.26 * shimmer, 0.019 + 0.025 * shimmer, 0.023);
+      transform.updateMatrix();
+      gleam.setMatrixAt(i, transform.matrix);
+    }
+    gleam.instanceMatrix.needsUpdate = true;
+    mat.opacity = 0.22 + 0.15 * Math.sin(elapsed * 1.9);
+  });
+}
+
+function nikanorHarbor(stage: Staging): void {
+  const start = 230;
+  stage.walk('pilgrim_herodian', [start - 17, PAVEMENT, 0], [start - 37, PAVEMENT, 0], 11, undefined,
+    { en: 'Nikanor', he: 'ניקנור' });
+  for (const side of SIGNS) {
+    const z = side * 5.1;
+    const p = new PropModel();
+    for (const rail of SIGNS) {
+      p.box('cedar', [11.85, 0.23, 0.23], [0, -0.102, rail * 0.78]);
+      for (const x of [-5.63, -1.1, 1.1, 5.63]) p.box('cord', [0.125, 0.245, 0.25], [x, -0.102, rail * 0.78]);
+    }
+    for (const x of [-4.66, -1.4, 1.4, 4.66]) p.box('endgrain', [0.21, 0.16, 1.9], [x, 0.04, 0]);
+    const load = stage.put(p.finish('Cedar carrying frame'), [start, PAVEMENT, z]);
+    const leaf = buildBronzeDoorLeafProp();
+    // Local +Y runs down the long timber, local +Z faces the sky.
+    leaf.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0),
+    ));
+    leaf.position.set(-19.9 * AMAH / 2, 0.20, 0);
+    load.add(leaf);
+    const bearers: DetailedHumanRig[] = [];
+    for (const x of [-11.2, -3.6, 3.6, 11.2]) {
+      for (const dz of [-2.3, 2.3]) {
+        const bearer = stage.walk('pilgrim_herodian', [start + x, PAVEMENT, z + dz], [start + x - 20, PAVEMENT, z + dz], 11);
+        bearers.push(bearer);
+      }
+    }
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const hand = leftPalm(bearers[0]!);
+    stage.animate((elapsed) => {
+      for (const [i, actor] of bearers.entries()) {
+        const arm = i % 2 ? actor.rightArm : actor.leftArm;
+        const forearm = i % 2 ? actor.rightForearm : actor.leftForearm;
+        arm.rotation.set(-0.42, 0, i % 2 ? -0.56 : 0.56);
+        forearm.rotation.x = -1.34 + 0.04 * Math.sin(elapsed * 5.2);
+      }
+      bearers[1]!.handHold.getWorldPosition(a);
+      hand.getWorldPosition(b);
+      a.add(b).multiplyScalar(0.5);
+      // The front two palms determine the bearer frame's travel and height.
+      a.x = (bearers[0]!.root.position.x + bearers[6]!.root.position.x) / 2;
+      a.y += 0.23;
+      setWorldPosition(load, a);
+    });
+  }
+}
+
+function rope(stage: Staging): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 7), standard(0xc4a16d, 0.97, 0));
+  return stage.put(mesh, [0, 0, 0]);
+}
+
+function nikanorHoist(stage: Staging): void {
+  const x = SHENI.nashim.x0 + 2.55;
+  const hoist = stage.put(buildTimberHoistProp(), [x, SHENI.levels.yisrael, 0]);
+  const crew = SIGNS.map((s) => stage.actor('pilgrim_herodian', [x + 1.7, SHENI.levels.yisrael, s * 2.6], [x, s * 2.4], 'idle'));
+  const leafTop = new THREE.Vector3();
+  const pulley = new THREE.Vector3();
+  const hand = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const drawRope = (mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3): void => {
+    setWorldPosition(mesh, from.clone().lerp(to, 0.5));
+    mesh.scale.y = from.distanceTo(to);
+    mesh.quaternion.setFromUnitVectors(up, to.clone().sub(from).normalize());
+  };
+  const leaves = SIGNS.map((side, i) => {
+    const z = side * 2.48;
+    const leaf = stage.put(buildBronzeDoorLeafProp(), [x - 0.9, NIKANOR_SILL, z], Math.PI / 2);
+    const lift = rope(stage);
+    const pull = rope(stage);
+    const worker = crew[i]!;
+    stage.animate((elapsed, time) => {
+      const raise = ease((time - 0.7) / 8.0);
+      const lower = ease((time - 8.1) / 2.1);
+      const seat = ease((time - 10.2) / 1.7);
+      // Lower to lintel clearance before sliding the plate into the jamb.
+      leaf.position.set(lerp(x - 0.9, SHENI.nashim.x0 + 0.41, seat) * AMAH,
+        (NIKANOR_SILL + raise * 1.25 - lower * 1.25) * AMAH, z * AMAH);
+      worker.rightArm.rotation.x = -0.95 - 0.34 * Math.sin(elapsed * 3.7);
+      worker.rightForearm.rotation.x = -0.77 + 0.25 * Math.sin(elapsed * 3.7);
+      worker.handHold.getWorldPosition(hand);
+      hoist.localToWorld(pulley.set(-0.35, 24 * AMAH - 0.26, side * 9.6 * AMAH * 0.25));
+      leaf.localToWorld(leafTop.set(0, 19.9 * AMAH, 0));
+      drawRope(lift, leafTop, pulley);
+      drawRope(pull, pulley, hand);
+    });
+    return leaf;
+  });
+  doorGleam(stage, leaves, x, NIKANOR_SILL);
+}
+
+function nikanorSages(stage: Staging): void {
+  const floor = SHENI.levels.yisrael + 0.04;
+  for (const [x, z, aimX, aimZ] of [[17.3, -4, 22, -4.7], [17.9, 1.6, 23, 4.6], [16.9, 7.1, 18, 1.6], [16.5, -8.3, 18, -4]]) {
+    stage.actor('tanna_sage', [x, floor, z], [aimX, aimZ], 'speak_joy');
+  }
+  // A second pair is framed by the gilded southern gate on the higher court floor.
+  stage.actor('tanna_sage', [-20.8, AZARAH_FLOOR, 62.3], [-20, 67.5], 'speak_joy');
+  stage.actor('tanna_sage', [-17.6, AZARAH_FLOOR, 63.5], [-20.8, 62.3], 'idle');
+  doorGleam(stage, undefined, SHENI.nashim.x0, NIKANOR_SILL);
+}
+
+function nikanorGleam(stage: Staging): void {
+  doorGleam(stage, undefined, SHENI.nashim.x0, NIKANOR_SILL);
+  musicOnSteps(stage, 'levi_choir', true);
+}
+
+function gazisAscent(stage: Staging): void {
+  // The first court meets outside the Soreg. The second meets on the Azarah
+  // side of Nikanor, north of the axial aisle and east of the Duchan.
+  for (const [x, y, z, spacing] of [[211, PAVEMENT, -25, 2.4], [19.8, SHENI.levels.yisrael + 0.04, -9.3, 1.8]]) {
+    const court = Array.from({ length: 23 }, (_, i) => {
+      const a = 0.15 + ((i % 12) / 11) * 2.84;
+      const r = (i < 12 ? 1.9 : 2.85) * spacing;
+      const px = x + Math.cos(a) * r * 0.46;
+      const pz = z - Math.sin(a) * r;
+      return { at: [px, y, pz] as Vec3, yaw: facing(px, pz, x, z + 1), width: 0.9 };
+    });
+    crowd(stage, 'elder', court, true);
+  }
+  const scholar = stage.actor('tanna_sage', [220, PAVEMENT, -22], [201, -22], 'idle',
+    { en: 'Visiting scholar', he: 'תלמיד חכם הבא לבקר' });
+  // Breathing room for three views of the pilgrimage. Covered travel between
+  // the courts is represented by a brief exit and re-entry of the scholar.
+  const routes: readonly (readonly [Vec3, Vec3])[] = [
+    [[220, PAVEMENT, -22], [201, PAVEMENT, -22]],
+    [[21.8, SHENI.levels.yisrael + 0.04, -3], [15.5, SHENI.levels.yisrael + 0.04, -3]],
+    [[-90, AZARAH_FLOOR, 51], [-110, AZARAH_FLOOR, 53.8]],
+  ];
+  stage.animate((elapsed, time) => {
+    const segment = Math.min(routes.length - 1, Math.floor(time / 4.8));
+    const [from, to] = routes[segment]!;
+    const step = Math.min(1, (time - segment * 4.8) / 4.35);
+    scholar.root.visible = step < 1 || segment === routes.length - 1;
+    scholar.root.position.set(lerp(from[0], to[0], step) * AMAH, from[1] * AMAH, lerp(from[2], to[2], step) * AMAH);
+    scholar.root.rotation.y = facing(from[0], from[2], to[0], to[2]);
+    const swing = step < 1 ? Math.sin(elapsed * 6.2) * 0.38 : 0;
+    scholar.leftLeg.rotation.x = swing;
+    scholar.rightLeg.rotation.x = -swing;
+    scholar.leftArm.rotation.x = -swing * 0.7;
+    scholar.rightArm.rotation.x = swing * 0.7;
+  });
+}
+
+function documentProp(): THREE.Group {
+  const p = new PropModel();
+  p.rod('parchment', [-0.15, 0, 0], [0.15, 0, 0], 0.039);
+  p.rod('cord', [-0.015, 0, 0], [0.015, 0, 0], 0.043);
+  p.oval('wool', [0.023, 0.015, 0.022], [0, 0.042, 0]);
+  return p.finish('Sealed written ruling');
+}
+
+function writingTableDress(): THREE.Group {
+  const p = new PropModel();
+  p.box('parchment', [0.39, 0.012, 0.32], [0, 0.007, 0]);
+  for (let i = 0; i < 7; i++) p.box('ink', [0.18 + (i % 3) * 0.047, 0.002, 0.006], [0.02, 0.014, -0.105 + i * 0.033]);
+  p.oval('ink', [0.048, 0.029, 0.039], [0.25, 0.029, -0.11]);
+  return p.finish('Scribe’s parchment and inkwell');
+}
+
+function gazisCourt(stage: Staging, approval: boolean): void {
+  stage.put(buildSanhedrinAmphitheaterProp(true), [GAZIS_X, SHENI.levels.kohanim, GAZIS_Z]);
+  const elders: CrowdSpot[] = [];
+  for (const { inner, rise, count } of GAZIS_ROWS) {
+    for (let i = 0; i < count; i++) {
+      const angle = lerp(0.10, Math.PI - 0.10, i / (count - 1));
+      const centerSeat = inner === GAZIS_ROWS[0].inner && i === (count - 1) / 2;
+      const radius = centerSeat ? 5.34 : inner + 0.59;
+      const x = GAZIS_X + Math.cos(angle) * radius;
+      const z = GAZIS_Z + Math.sin(angle) * radius;
+      elders.push({
+        at: [x, SHENI.levels.kohanim + (centerSeat ? 1.04 : rise), z],
+        yaw: facing(x, z, GAZIS_X, GAZIS_Z - 2), width: 0.73,
+      });
+    }
+  }
+  crowd(stage, 'elder', elders, true, approval);
+
+  for (const s of SIGNS) {
+    const x = GAZIS_X + s * 2.6;
+    const scribe = stage.actor('pilgrim_herodian', [x, GAZIS_FLOOR, GAZIS_Z - 2.64], [x, GAZIS_Z], 'seated_watch',
+      s === -1 ? { en: 'Scribes of the court', he: 'סופרי הדיינים' } : undefined);
+    stage.put(writingTableDress(), [x, SHENI.levels.kohanim + 1.87, GAZIS_Z - 0.95]);
+    const p = new PropModel();
+    p.rod('cedar', [0, -0.14, 0], [0, 0.075, 0], 0.005);
+    stage.grip(p.finish('Reed pen'), scribe.handHold);
+    stage.animate((elapsed) => {
+      scribe.head.rotation.set(0.40, 0, 0);
+      scribe.rightArm.rotation.x = -0.66;
+      scribe.rightForearm.rotation.x = -0.91 + 0.13 * Math.sin(elapsed * 4 + s);
+      scribe.rightForearm.rotation.z = 0.10 * Math.sin(elapsed * 3.3 + s);
+    });
+  }
+
+  const disciples: CrowdSpot[] = [];
+  for (let row = 0; row < 3; row++) {
+    for (let i = -4; i <= 4; i++) {
+      if (i === 0) continue;
+      const x = GAZIS_X + i * 1.56;
+      const z = GAZIS_Z - 4.6 - row * 2.48;
+      disciples.push({ at: [x, GAZIS_FLOOR, z], yaw: facing(x, z, GAZIS_X, GAZIS_Z), scale: 0.87 });
+    }
+  }
+  crowd(stage, 'herodian', disciples, true);
+  if (approval) {
+    const candidate = stage.walk('kohen_white', [GAZIS_X, GAZIS_FLOOR, GAZIS_Z - 9], [GAZIS_X, GAZIS_FLOOR, GAZIS_Z - 2.5], 4,
+      undefined, { en: 'Kohen in white garments', he: 'כהן בבגדי לבן' });
+    stage.animate((_, time) => {
+      const bow = ease((time - 4.5) / 1.3) * (1 - ease((time - 8) / 1.6));
+      candidate.head.rotation.x = 0.34 * bow;
+      candidate.torso.rotation.x = 0.19 * bow;
+    });
+  }
+}
+
+function gazisTorah(stage: Staging): void {
+  const foot = SHENI.azarah.halfWidth + 3;
+  const stairs = (z: number): number => {
+    const tread = Math.floor((foot + 6 - z) / 0.5) + 1;
+    return z > foot + 6 ? 0.05 : Math.min(12, tread) * 0.5;
+  };
+  for (const [x, delay] of [[-83, 0], [-86.1, 1.1], [-89.3, 2.2]]) {
+    const courier = stage.walk('pilgrim_herodian', [x, 6, foot + 0.18], [x, 0.05, 79.1], 9 + delay, (_, z) => stairs(z));
+    stage.grip(documentProp(), courier.handHold);
+    stage.animate(() => {
+      courier.rightArm.rotation.set(-0.55, 0, -0.18);
+      courier.rightForearm.rotation.x = -1.45;
+    });
+  }
+  const people: CrowdSpot[] = [];
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 10; i++) {
+    const x = -107 + i * 4.5 + row * 0.6;
+    const z = 85 + row * 4.6 + Math.sin(i) * 0.7;
+    people.push({ at: [x, PAVEMENT, z], yaw: facing(x, z, -86, 76) });
+  }
+  crowd(stage, 'herodian', people);
+}
+
+function heiferBody(): { group: THREE.Group; head: THREE.Group; legs: THREE.Group[] } {
+  // Same capsule/leg proportions as StoryStage's ox. Separate the joints so
+  // the unmarked red body can walk and turn its head along with the procession.
+  const p = new PropModel();
+  p.add('hide', new THREE.CapsuleGeometry(0.36, 0.83, 5, 12).rotateX(Math.PI / 2).translate(0, 1.01, 0));
+  p.oval('hide', [0.30, 0.39, 0.34], [0, 1.04, 0.47]);
+  p.rod('hide', [0, 1.19, -0.71], [0.03, 0.67, -0.99], 0.036, 0.018);
+  p.oval('muzzle', [0.037, 0.085, 0.031], [0.035, 0.636, -1.015]);
+  const group = p.finish('Red heifer');
+  const h = new PropModel();
+  h.oval('hide', [0.183, 0.213, 0.29], [0, -0.09, 0.16]);
+  h.oval('muzzle', [0.143, 0.112, 0.125], [0, -0.17, 0.37]);
+  for (const s of SIGNS) {
+    h.oval('hide', [0.115, 0.044, 0.065], [s * 0.198, 0.018, 0.063]);
+    h.oval('ink', [0.018, 0.023, 0.017], [s * 0.152, -0.07, 0.255]);
+    h.rod('horn', [s * 0.105, 0.055, 0.054], [s * 0.166, 0.147, 0.024], 0.032, 0.024);
+    h.rod('horn', [s * 0.166, 0.147, 0.024], [s * 0.218, 0.21, 0.061], 0.023, 0.004);
+  }
+  const head = h.finish('Red heifer head');
+  head.position.set(0, 1.27, 0.63);
+  group.add(head);
+  const legs: THREE.Group[] = [];
+  for (const [x, z] of [[-0.233, 0.48], [0.233, 0.48], [-0.233, -0.46], [0.233, -0.46]]) {
+    const l = new PropModel();
+    l.rod('hide', [0, 0, 0], [0, -0.44, 0.015], 0.083, 0.051);
+    l.rod('hide', [0, -0.44, 0.015], [0, -0.70, -0.019], 0.050, 0.043);
+    l.box('muzzle', [0.112, 0.092, 0.14], [0, -0.714, 0.002]);
+    const leg = l.finish('Heifer leg');
+    leg.position.set(x, 0.76, z);
+    group.add(leg);
+    legs.push(leg);
+  }
+  return { group, head, legs };
+}
+
+type ProcessionRoute = {
+  from: number;
+  to: number;
+  duration: number;
+  floor: (x: number, z: number) => number;
+};
+
+function parahProcession(stage: Staging, crossing: ProcessionRoute, departure?: ProcessionRoute): void {
+  const first = departure ?? crossing;
+  const heifer = heiferBody();
+  stage.put(heifer.group, [first.from, first.floor(first.from, 0), 0], Math.PI / 2);
+  const kohen = stage.figure('kohen_gadol_lavan', [first.from + 5.6, first.floor(first.from + 5.6, 1.6), 1.6], Math.PI / 2);
+  const escort = [[8.5, -2.4], [10.7, 1.9], [-5.4, -2.5], [-7.4, 2.7]].map(([dx, z]) => ({
+    dx, z, rig: stage.actor('tanna_sage', [first.from + dx, first.floor(first.from + dx, z), z], [first.from + dx + 1, z], 'idle'),
+  }));
+  stage.animate((elapsed, time) => {
+    const offset = departure?.duration ?? 0;
+    const inAzarah = departure && time < offset;
+    const { from, to, floor, duration } = inAzarah ? departure : crossing;
+    const progress = THREE.MathUtils.clamp((inAzarah ? time : time - offset) / duration, 0, 1);
+    const x = lerp(from, to, progress);
+    setWorldPosition(heifer.group, world([x, floor(x, 0), 0]));
+    heifer.head.rotation.set(0.08 * Math.sin(elapsed * 2.7), 0.10 * Math.sin(elapsed * 1.6), 0);
+    const speed = (1 - ease((progress - 0.95) / 0.05)) * ease(progress * 17);
+    heifer.legs.forEach((leg, i) => { leg.rotation.x = (i === 0 || i === 3 ? 1 : -1) * speed * Math.sin(elapsed * 5) * 0.24; });
+    const march = (rig: DetailedHumanRig, dx: number, z: number, phase: number) => {
+      const px = x + dx;
+      setWorldPosition(rig.root, world([px, floor(px, z), z]));
+      const swing = Math.sin(elapsed * 5.2 + phase) * speed * 0.35;
+      rig.leftLeg.rotation.x = swing;
+      rig.rightLeg.rotation.x = -swing;
+      rig.leftArm.rotation.x = -swing * 0.64;
+      rig.rightArm.rotation.x = swing * 0.64;
+    };
+    march(kohen, 5.6, 1.6, 0);
+    escort.forEach(({ rig, dx, z }, i) => march(rig, dx, z, i * 0.8));
+  });
+}
+
+function parahHeifer(stage: Staging): void {
+  const shushan = HERODIAN_AMOS.shushan[0];
+  // Represent the stretch across Ezras Nashim with a cut after the animal
+  // reaches Nikanor's threshold. The escort uses the real treads.
+  parahProcession(stage,
+    {
+      from: shushan - 23, to: shushan - 0.8, duration: 8.6,
+      floor: (x) => x < 250 ? PAVEMENT : x < shushan - 6.4 ? 0.015 : x > shushan + 0.7 ? 0.02 : 0,
+    },
+    {
+      from: 20.7, to: 26.3, duration: 2.0,
+      floor: (x, z) => {
+        if (x < 14) return SHENI.levels.kohanim - Math.max(0, Math.floor(x) - 10) * 0.5;
+        if (x <= SHENI.azarah.x1) return SHENI.levels.yisrael + 0.04;
+        if (x < SHENI.nashim.x0) return NIKANOR_SILL;
+        const radius = Math.hypot(x - SHENI.nashim.x0, z);
+        const tread = THREE.MathUtils.clamp(Math.floor((13.05 - radius) / 0.5) + 1, 0, 15);
+        return tread ? SHENI.levels.nashim + 0.5 * tread : NASHIM_FLOOR;
+      },
+    });
+}
+
+function mountTerrace(stage: Staging): void {
+  if (stage.host.existingParahCauseway) return;
+  // This matches the event's deck and pyre datum. The retaining skirt
+  // reaches below the valley-facing hillside instead of hanging in midair.
+  stage.put(buildCausewayArchProp(), [BRIDGE.x0, BRIDGE.y0, BRIDGE.z]);
+  const [x, y, z] = SITE.pyre;
+  const west = BRIDGE.x1;
+  const east = x + 13;
+  const bottom = Math.min(...[west, east].flatMap(px => [-14, 0, 16].map(pz => terrainY(px, pz)))) - 2;
+  const p = new PropModel();
+  p.box('stone', [(east - west) * AMAH, (y - bottom) * AMAH, 30 * AMAH],
+    [((west + east) / 2 - x) * AMAH, (bottom - y) * AMAH / 2, AMAH]);
+  for (const side of SIGNS) {
+    p.box('marble', [(east - west) * AMAH, 0.32, 0.34], [((west + east) / 2 - x) * AMAH, 0.16, (1 + side * 14.8) * AMAH]);
+  }
+  stage.put(p.finish('Har HaMishchah ritual terrace'), [x, y, z]);
+}
+
+function parahCauseway(stage: Staging): void {
+  mountTerrace(stage);
+  parahProcession(stage, {
+    from: BRIDGE.x0 + 7.9, to: BRIDGE.x0 + 41, duration: 11.7,
+    floor: (x) => bridgeY(BRIDGE, x),
+  });
+}
+
+function parahSightline(stage: Staging): void {
+  mountTerrace(stage);
+  const [x, y] = SITE.pyre;
+  const kohen = stage.figure('kohen_gadol_lavan', [x, y, 0], -Math.PI / 2);
+  const dish = new PropModel();
+  dish.add('silver', new THREE.LatheGeometry([[0.0, 0], [0.073, 0], [0.16, 0.073], [0.155, 0.078], [0.072, 0.016], [0, 0.015]]
+    .map(([r, h]) => new THREE.Vector2(r, h)), 16));
+  dish.oval('wool', [0.108, 0.012, 0.108], [0, 0.034, 0]);
+  const bowl = stage.grip(dish.finish('Sprinkling basin'), leftPalm(kohen));
+  bowl.rotation.x = 1.53;
+
+  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(0.021, 6, 5),
+    new THREE.MeshBasicMaterial({ color: 0x9f2820 }), 7);
+  drops.frustumCulled = false;
+  stage.put(drops, [x, y, 0]);
+  const palm = new THREE.Vector3();
+  const transform = new THREE.Object3D();
+  stage.animate((_, time) => {
+    const pulse = (time - 1.2) / 1.52;
+    const fraction = pulse - Math.floor(pulse);
+    const active = pulse >= 0 && pulse < 7;
+    const flick = active ? ease(fraction * 5.0) * (1 - ease((fraction - 0.28) * 2.1)) : 0;
+    kohen.leftArm.rotation.set(-0.55, 0, 0.21);
+    kohen.leftForearm.rotation.x = -1.05;
+    kohen.rightArm.rotation.set(lerp(-0.6, -1.58, flick), 0.12, lerp(0.29, -0.27, flick));
+    kohen.rightForearm.rotation.x = lerp(-1.45, -0.30, flick);
+    kohen.head.rotation.x = -0.10 - 0.08 * flick;
+    drops.worldToLocal(kohen.handHold.getWorldPosition(palm));
+    for (let i = 0; i < 7; i++) {
+      const flight = (fraction - 0.19 - i * 0.009) / 0.33;
+      drops.count = active ? 7 : 0;
+      transform.position.set(palm.x - Math.max(0, flight) * (1.65 + i * 0.06),
+        palm.y + Math.sin(flight * Math.PI) * 0.18 - 0.42 * flight ** 2, palm.z + flight * (i - 3) * 0.038);
+      transform.scale.setScalar(active && flight >= 0 && flight <= 1 ? 1 : 0);
+      transform.updateMatrix();
+      drops.setMatrixAt(i, transform.matrix);
+    }
+    drops.instanceMatrix.needsUpdate = true;
+  });
+}
+
+/** Soft translucent lobes. Three intersecting cards keep their profile from any camera angle. */
+function veil(stage: Staging, name: string, count: number, tint: number, blend: THREE.Blending, at: Vec3) {
+  const size = 48;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const x = (i + 0.5) / size * 2 - 1;
+      const y = (j + 0.5) / size * 2 - 1;
+      const r = Math.hypot(x, y);
+      const ripple = Math.sin(x * 8 + y * 5) * Math.sin(y * 11) * 0.10 * r;
+      const edge = 1 - THREE.MathUtils.smoothstep(r + ripple, 0.04, 0.94);
+      pixels.fill(Math.round(255 * edge * edge), (j * size + i) * 4, (j * size + i + 1) * 4);
+    }
+  }
+  const alphaMap = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
+  alphaMap.minFilter = THREE.LinearFilter;
+  alphaMap.magFilter = THREE.LinearFilter;
+  alphaMap.needsUpdate = true;
+  const material = new THREE.MeshBasicMaterial({
+    color: tint, alphaMap, transparent: true, blending: blend, depthWrite: false,
+    side: THREE.DoubleSide, forceSinglePass: true,
+  });
+  const cards = [0, Math.PI / 2, Math.PI / 4].map((angle, i) => {
+    const card = new THREE.PlaneGeometry(2, 2);
+    if (i === 2) card.rotateX(Math.PI / 3);
+    return card.rotateY(angle);
+  });
+  const geometry = mergeGeometries(cards)!;
+  for (const card of cards) card.dispose();
+  const batch = new THREE.BatchedMesh(count, geometry.getAttribute('position').count, geometry.index!.count, material);
+  const shape = batch.addGeometry(geometry);
+  geometry.dispose();
+  for (let i = 0; i < count; i++) batch.addInstance(shape);
+  batch.name = name;
+  batch.frustumCulled = false;
+  batch.perObjectFrustumCulled = false;
+  batch.sortObjects = blend === THREE.NormalBlending;
+  stage.put(batch, at);
+  const transform = new THREE.Object3D();
+  const color = new THREE.Vector4();
+  return {
+    set(index: number, x: number, y: number, z: number, rx: number, ry: number, opacity: number) {
+      transform.position.set(x, y, z);
+      transform.rotation.y = index * 0.729;
+      transform.scale.set(rx, ry, rx);
+      transform.updateMatrix();
+      batch.setMatrixAt(index, transform.matrix);
+      batch.setColorAt(index, color.set(1, 1, 1, opacity * 0.75));
+    },
+  };
+}
+
+function parahAshes(stage: Staging): void {
+  mountTerrace(stage);
+  const [x, y, z] = SITE.pyre;
+  stage.put(buildParahPyreProp(), SITE.pyre);
+  const kit = new PropModel();
+  for (let i = 0; i < 3; i++) {
+    const px = (i - 1) * 0.64;
+    kit.add('marble', new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.21, 0.10], [0.22, 0.24],
+      [0.145, 0.43], [0.17, 0.49], [0.128, 0.49], [0.116, 0.35], [0.05, 0.13], [0, 0.13]]
+      .map(([r, h]) => new THREE.Vector2(r, h)), 14).translate(px, 0, 0.37));
+    kit.oval('stone', [0.115, 0.025, 0.115], [px, 0.355, 0.37]);
+  }
+  for (let i = 0; i < 7; i++) {
+    const dx = (i - 3) * 0.028;
+    kit.rod('hyssop', [dx, 0.043, -0.23], [dx * 2.7, 0.06 + i * 0.009, -0.56 - (i % 2) * 0.08], 0.009, 0.005);
+    kit.oval('hyssop', [0.043, 0.028, 0.055], [dx * 2.7, 0.06 + i * 0.009, -0.57]);
+  }
+  kit.rod('cedar', [-0.55, 0.05, -0.24], [0.46, 0.07, -0.24], 0.041);
+  kit.oval('wool', [0.12, 0.052, 0.087], [0.38, 0.05, -0.47]);
+  for (let i = 0; i < 5; i++) {
+    kit.add('wool', new THREE.TorusGeometry(0.062, 0.008, 6, 12).rotateY(Math.PI / 2)
+      .translate(0.035 * i, 0.055, -0.24));
+  }
+  stage.put(kit.finish('Ash urns, cedar, hyssop and crimson wool'), [x + 6.5, y, z + 3.2], -0.27);
+  stage.actor('kohen_white', [x + 6.8, y, z - 2.7], [x, z], 'speak_joy');
+  stage.actor('tanna_sage', [x + 4.4, y, z + 6.9], [x, z], 'idle');
+  stage.actor('tanna_sage', [x - 6.2, y, z + 4.3], [x, z], 'idle');
+  const flame = veil(stage, 'Amber flame', 24, 0xff691a, THREE.AdditiveBlending, SITE.pyre);
+  const core = veil(stage, 'Yellow-white flame cores', 12, 0xffda73, THREE.AdditiveBlending, SITE.pyre);
+  const smoke = veil(stage, 'Rising wood smoke', 27, 0x706259, THREE.NormalBlending, SITE.pyre);
+  stage.animate((elapsed) => {
+    for (let i = 0; i < 24; i++) {
+      const age = (elapsed * (0.52 + (i % 3) * 0.14) + i * 0.618) % 1;
+      const x = Math.cos(i * 1.76) * (0.18 + (i % 4) * 0.20) * (1 - age * 0.51);
+      const z = Math.sin(i * 1.76) * (0.18 + (i % 4) * 0.17);
+      const alpha = Math.sin(age * Math.PI);
+      flame.set(i, x + 0.18 * age, 0.82 + age * 2.16, z, lerp(0.56, 0.26, age), 0.72 + 0.30 * alpha, 0.83 * alpha);
+      if (i < 12) core.set(i, x * 0.8, 0.91 + age * 1.16, z, 0.21, 0.52, 0.7 * alpha);
+    }
+    for (let i = 0; i < 27; i++) {
+      const age = (elapsed * 0.13 + i / 27) % 1;
+      smoke.set(i, age * 3.45 + Math.sin(i * 2.3 + elapsed) * age * 0.55, 2.0 + age * 9.4,
+        0.21 * Math.sin(i * 1.7) - age * 0.7, 0.41 + age * 1.43, 0.58 + age * 0.93,
+        0.33 * Math.sin(age * Math.PI));
+    }
+  });
+}
+
+function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void {
+  const people: Record<'herodian' | 'woman_sheni' | 'child_sheni', CrowdSpot[]> = { herodian: [], woman_sheni: [], child_sheni: [] };
+  // Split floor blocks leave the Temple axis and the Bimah's eastern stair clear.
+  for (const s of SIGNS) for (let row = 0; row < (dense ? 6 : 5); row++) {
+    for (let col = 0; col < (dense ? 14 : 12); col++) {
+      const i = row * 14 + col;
+      const x = BIMAH_X - 32 + col * 5.1 + Math.sin(i * 2.4) * 1.0;
+      const z = s * (7.7 + row * 3.5 + Math.cos(i * 1.3) * 0.73);
+      const kind = i % 7 === 5 ? 'child_sheni' : i % 4 < 2 ? 'woman_sheni' : 'herodian';
+      people[kind].push({
+        at: [x, NASHIM_FLOOR, z], yaw: facing(x, z, BIMAH_X, 0),
+        scale: kind === 'child_sheni' ? 0.65 : 0.91 + (i % 6) * 0.027,
+        variant: i % 3,
+      });
+    }
+  }
+  // Same offset into each gallery as templeEras.galleries: 5.4 amos is on
+  // the floorboards, beyond the first riser and short of the rail.
+  const boards = SHENI.levels.nashim + 12.45;
+  const gallery = SHENI.nashim.halfWidth - 5.4;
+  for (const s of SIGNS) for (let i = 0; i < 24; i++) {
+    const x = SHENI.nashim.x0 + 6.0 + i * 5.25;
+    const z = s * gallery;
+    const depth = i % 2 === 0 ? 0 : 1.9;
+    const stand = z + s * depth;
+    const floor = boards + (depth ? 0.60 : 0);
+    people.woman_sheni.push({ at: [x, floor, stand], yaw: facing(x, stand, BIMAH_X, 0), variant: i % 3 });
+  }
+  for (let i = 0; i < 22; i++) {
+    const x = SHENI.nashim.x1 - 5.4;
+    const z = -55.5 + i * 5.26;
+    people.woman_sheni.push({ at: [x, boards, z], yaw: facing(x, z, BIMAH_X, 0), variant: i % 3 });
+  }
+  crowd(stage, 'herodian', people.herodian, false, cheering);
+  crowd(stage, 'woman_sheni', people.woman_sheni, false, cheering);
+  crowd(stage, 'child_sheni', people.child_sheni, false, cheering);
+}
+
+function hakhelDais(stage: Staging): void {
+  stage.put(buildHakhelBimahProp(), [BIMAH_X, NASHIM_FLOOR, 0]);
+}
+
+function hakhelRelay(stage: Staging): void {
+  hakhelDais(stage);
+  hakhelAudience(stage, false, false);
+  // Five palms form a visible chain from the foot to the top of the eastern stair.
+  const chain = [
+    { role: 'pilgrim_herodian', dx: 12.0, z: 0.55, dy: 0, title: { en: 'Chazzan HaKnesses', he: 'חזן הכנסת' } },
+    { role: 'tanna_sage', dx: 10.43, z: -0.48, dy: BIMAH_HEIGHT / 9, title: { en: 'Rosh HaKnesses', he: 'ראש הכנסת' } },
+    { role: 'kohen_white', dx: 8.43, z: 0.48, dy: BIMAH_HEIGHT * 4 / 9, title: { en: 'Segan', he: 'סגן הכהנים' } },
+    { role: 'kohen_white', dx: 6.43, z: -0.46, dy: BIMAH_HEIGHT * 7 / 9, title: { en: 'Kohen Gadol', he: 'כהן גדול' } },
+    { role: 'king_agrippas', dx: 4.12, z: 0.20, dy: BIMAH_HEIGHT, title: { en: 'King Agrippas', he: 'אגריפס המלך' } },
+  ] as const;
+  const actors = chain.map(({ role, dx, z, dy, title }, i) => {
+    const next = chain[i + 1] ?? chain[i - 1]!;
+    const at: Vec3 = [BIMAH_X + dx, NASHIM_FLOOR + dy, z];
+    if (i === 3) {
+      return stage.figure('kohen_gadol_zahav', at, facing(at[0], z, BIMAH_X + next.dx, next.z));
+    }
+    return stage.actor(role, at, [BIMAH_X + next.dx, next.z], 'idle', title);
+  });
+  const scroll = stage.grip(buildSeferTorahProp(), actors[0]!.handHold);
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  stage.animate((elapsed, time) => {
+    const beat = Math.min(4, Math.max(0, (time - 0.55) / 2.65));
+    const current = Math.floor(beat);
+    const next = Math.min(4, current + 1);
+    const handover = ease((beat % 1 - 0.55) / 0.45);
+    actors.forEach((rig, i) => {
+      const a = chain[i]!;
+      const receiver = i === current && i > 0 && beat % 1 < 0.30;
+      const other = chain[receiver || i === next ? Math.max(0, i - 1) : Math.min(4, i + 1)]!;
+      if (other !== a) rig.root.rotation.y = facing(a.dx, a.z, other.dx, other.z);
+      const holding = i === current || i === next;
+      rig.rightArm.rotation.set(holding ? -0.91 : -0.29, 0, holding ? 0.14 : -0.14);
+      rig.rightForearm.rotation.x = holding ? -0.94 - 0.14 * Math.sin(elapsed * 2.5) : -0.65;
+      rig.leftArm.rotation.x = holding ? -0.61 : -0.15;
+      rig.leftForearm.rotation.x = holding ? -1.13 : -0.38;
+    });
+    const palm = actors[current]!.handHold;
+    if (scroll.parent !== palm) palm.add(scroll);
+    palm.getWorldPosition(from);
+    actors[next]!.handHold.getWorldPosition(to);
+    from.lerp(to, handover);
+    from.y += 0.075 * Math.sin(Math.PI * handover);
+    scroll.position.copy(palm.worldToLocal(from));
+    scroll.rotation.set(1.02 - handover * 0.42, 0, 0.18 + handover * 0.20);
+  });
+}
+
+function hakhelBrother(stage: Staging): void {
+  hakhelDais(stage);
+  hakhelAudience(stage, true, true);
+  const king = stage.actor('king_agrippas', [BIMAH_X - 0.70, NASHIM_FLOOR + BIMAH_HEIGHT, 0], [BIMAH_X - 18, 0], 'idle',
+    { en: 'King Agrippas', he: 'אגריפס המלך' });
+  const scroll = stage.grip(buildSeferTorahProp(true), king.handHold);
+  scroll.position.x = 0.157;
+  scroll.rotation.set(1.25, 0, 0.13);
+  stage.animate((elapsed, time) => {
+    const emotion = ease((time - 2.0) / 3);
+    king.head.rotation.x = 0.26 + emotion * 0.26 + 0.03 * Math.sin(elapsed * 1.6);
+    king.torso.rotation.x = emotion * 0.19;
+    king.rightArm.rotation.set(-0.86, 0, 0);
+    king.rightForearm.rotation.x = -1.16;
+    king.leftArm.rotation.set(-0.86, 0, -0.10);
+    king.leftForearm.rotation.x = -1.16;
+  });
+}
+
+function hakhelTrumpets(stage: Staging): void {
+  hakhelDais(stage);
+  hakhelAudience(stage, false, true);
+  stage.actor('king_agrippas', [BIMAH_X, NASHIM_FLOOR + BIMAH_HEIGHT, 0], [SHENI.nashim.x0, 0], 'speak_joy');
+  musicOnSteps(stage, 'kohen_white', false);
+}
+
+type CloudStop = { time: number; x: number; y: number; width: number; height: number; alpha?: number };
+
+function shechinahCloud(stage: Staging, stops: readonly CloudStop[]): void {
+  const mantle = veil(stage, 'Billowing golden veil', 36, 0xffb74c, THREE.AdditiveBlending, [0, 0, 0]);
+  const interior = veil(stage, 'Radiant inner cloud', 19, 0xffe7b1, THREE.AdditiveBlending, [0, 0, 0]);
+  stage.animate((elapsed, time) => {
+    const index = stops.findIndex(stop => time < stop.time);
+    const end = index < 0 ? stops.at(-1)! : stops[index]!;
+    const start = stops[Math.max(0, (index < 0 ? stops.length : index) - 1)]!;
+    const u = end === start ? 0 : (time - start.time) / (end.time - start.time);
+    const x = lerp(start.x, end.x, u) * AMAH;
+    const y = lerp(start.y, end.y, u) * AMAH;
+    const width = lerp(start.width, end.width, ease(u)) * AMAH;
+    const height = lerp(start.height, end.height, ease(u)) * AMAH;
+    const glow = lerp(start.alpha ?? 1, end.alpha ?? 1, ease(u));
+    for (let i = 0; i < 36; i++) {
+      const phase = i * 2.399963 + elapsed * 0.20;
+      const swell = 0.88 + 0.16 * Math.sin(elapsed * 1.1 + i * 0.81);
+      const fringe = 0.23 + 0.77 * (i % 11) / 10;
+      mantle.set(i, x + width * Math.cos(i * 1.7 + elapsed * 0.42) * fringe,
+        y + height * 0.47 * Math.sin(phase * 1.9) * fringe,
+        width * 0.50 * Math.sin(phase) * fringe,
+        width * (0.40 + (i % 5) * 0.033) * swell, height * 0.73 * swell, 0.075 * glow * swell);
+      if (i < 19) {
+        interior.set(i, x + width * 0.5 * Math.sin(phase * 1.3), y + height * 0.23 * Math.sin(phase),
+          width * Math.cos(phase) * 0.30, width * 0.29 * swell, height * 0.46 * swell, 0.10 * glow);
+      }
+    }
+  });
+}
+
+function shechinahEast(stage: Staging): void {
+  const origin = SITE.pyre[0];
+  shechinahCloud(stage, [
+    { time: 0, x: origin + 38, y: Math.max(52, terrainY(origin + 38, 0) + 34), width: 53, height: 23, alpha: 0.65 },
+    { time: 4, x: 685, y: 38, width: 47, height: 22 },
+    { time: 9, x: 390, y: 31, width: 33, height: 17 },
+    { time: 14, x: OUTER_EAST.face + 11, y: OUTER_EAST.floor + 8.8, width: 6.7, height: 5.6 },
+  ]);
+}
+
+function shechinahEnters(stage: Staging): void {
+  const ox = OUTER_EAST.face;
+  const ix = INNER_EAST.face;
+  const prophet = stage.actor('tanna_sage', [ix + 12, 0, -8.5], [ix - 4, 0], 'prostrate',
+    { en: 'Yechezkel', he: 'יחזקאל' });
+  stage.animate((_, time) => {
+    const fall = ease((time - 2.6) / 1.8);
+    // Torso and knees settle toward the paving as the Prophet bows.
+    prophet.torso.position.y = lerp(0.82, 0.40, fall);
+    prophet.torso.rotation.x = lerp(0, 1.25, fall);
+    prophet.head.rotation.x = -0.33 * fall;
+    prophet.leftLeg.rotation.x = -1.12 * fall;
+    prophet.rightLeg.rotation.x = -1.12 * fall;
+    prophet.leftArm.rotation.x = -1.18 * fall;
+    prophet.rightArm.rotation.x = -1.21 * fall;
+  });
+  const heichal = HEICHAL.interior;
+  shechinahCloud(stage, [
+    { time: 0, x: ox + 11, y: OUTER_EAST.floor + 8.8, width: 6.7, height: 5.6 },
+    { time: 2.4, x: ox - 47, y: OUTER_EAST.floor + 9.3, width: 5.1, height: 4.8 },
+    { time: 4.3, x: 158, y: 11, width: 15, height: 5.6 },
+    { time: 6.0, x: ix + 5, y: INNER_EAST.floor + 9.8, width: 5.4, height: 4.8 },
+    { time: 8.1, x: ix - 47, y: INNER_EAST.floor + 10.3, width: 4.7, height: 4.5 },
+    { time: 10.1, x: 7, y: 23, width: 11, height: 5.6 },
+    { time: 12.8, x: HEICHAL.doorway.x[1] + 1, y: heichal.y[0] + 8.6, width: 4.5, height: 5.6 },
+    { time: 15.5, x: heichal.x[1] - 18, y: heichal.y[0] + 10.8, width: 7.6, height: 7.3 },
+  ]);
+}
+
+function shechinahSealed(stage: Staging): void {
+  const at: Vec3 = [OUTER_EAST.face - 0.65, OUTER_EAST.floor + 0.012, 0];
+  const { group, north, south } = buildSealedGateLeavesProp();
+  stage.put(group, at);
+  stage.animate((_, time) => {
+    const angle = (Math.PI / 2 - 0.06) * (1 - ease((time - 0.7) / 8.8));
+    north.rotation.y = -angle;
+    south.rotation.y = angle;
+  });
+  shechinahCloud(stage, [
+    { time: 0, x: OUTER_EAST.face + 4, y: OUTER_EAST.floor + 8, width: 7.5, height: 5.7, alpha: 0.49 },
+    { time: 7.5, x: OUTER_EAST.face + 0.9, y: OUTER_EAST.floor + 7.9, width: 5.5, height: 5.1, alpha: 0.37 },
+    { time: 13.5, x: OUTER_EAST.face - 0.1, y: OUTER_EAST.floor + 7.7, width: 5.1, height: 4.4, alpha: 0.12 },
+  ]);
+}
+
+function shechinahNasi(stage: Staging): void {
+  // The court-facing vestibule of the Outer East Gate is at x=200–207.
+  // Its west-facing aisle is clear of the gatehouses' piers and the water slot.
+  const x = OUTER_EAST.passage.x[0] + 6.5;
+  const z = -1.6;
+  const y = OUTER_EAST.floor;
+  const king = stage.actor('king_agrippas', [x, y, z], [x - 6, z], 'seated_watch', { en: 'The Nasi', he: 'הנשיא' });
+  stage.animate((elapsed) => {
+    king.head.rotation.set(0.14 + 0.036 * Math.sin(elapsed * 1.8), 0.015, 0);
+    king.rightArm.rotation.set(-0.55, 0, -0.16);
+    king.rightForearm.rotation.x = -0.97 + 0.09 * Math.sin(elapsed * 2.1);
+  });
+
+  const table = new PropModel();
+  table.box('cedar', [0.63, 0.066, 1.20], [0, 0.72, 0]);
+  for (const a of SIGNS) for (const b of SIGNS) {
+    table.box('cedar', [0.061, 0.69, 0.061], [a * 0.25, 0.345, b * 0.51]);
+  }
+  table.add('silver', new THREE.CylinderGeometry(0.215, 0.16, 0.035, 20).translate(0.025, 0.766, 0.10));
+  for (const a of SIGNS) {
+    table.oval('bread', [0.17, 0.064, 0.084], [0.016, 0.833, 0.10 + a * 0.083]);
+    table.rod('silver', [-0.076, 0.755, 0.10 + a * 0.46], [-0.076, 0.91, 0.10 + a * 0.46], 0.05, 0.082);
+  }
+  stage.put(table.finish('Ceremonial bread and vessels'), [x - 1.68, y, z]);
+  const seat = new PropModel();
+  seat.box('cedar', [0.28, 0.37, 0.54], [0.08, 0.185, 0]);
+  seat.box('endgrain', [0.12, 0.93, 0.58], [0.25, 0.465, 0]);
+  for (const s of SIGNS) {
+    seat.box('gold', [0.31, 0.055, 0.044], [0.075, 0.44, s * 0.28]);
+  }
+  stage.put(seat.finish('Nasi’s cedar seat'), [x, y, z]);
+
+  const men: CrowdSpot[] = [];
+  const women: CrowdSpot[] = [];
+  for (const s of SIGNS) for (let row = 0; row < 5; row++) for (let i = 0; i < 12; i++) {
+    const px = 139 + i * 4.75 + Math.sin(i * 1.5 + row) * 1.2;
+    const pz = s * (7.6 + row * 4.8 + Math.cos(i * 2.8 + row) * 0.7);
+    const spot: CrowdSpot = { at: [px, 0, pz], yaw: facing(px, pz, x, z), scale: 0.91 + (i % 5) * 0.034 };
+    if ((i + row) % 3 === 0) women.push({ ...spot, variant: (i + row * 2) % 4 });
+    else men.push({ ...spot, variant: (i + row * 2) % MODERN_STYLES.length });
+  }
+  crowd(stage, 'modern_frum', men);
+  crowd(stage, 'woman_modern', women);
+}
+
+const scenes = {
+  nikanor_harbor: nikanorHarbor,
+  nikanor_hoist: nikanorHoist,
+  nikanor_sages: nikanorSages,
+  nikanor_gleam: nikanorGleam,
+  gazis_ascent: gazisAscent,
+  gazis_semicircle: (stage: Staging) => gazisCourt(stage, false),
+  gazis_lineage: (stage: Staging) => gazisCourt(stage, true),
+  gazis_torah: gazisTorah,
+  parah_heifer: parahHeifer,
+  parah_causeway: parahCauseway,
+  parah_sightline: parahSightline,
+  parah_ashes: parahAshes,
+  hakhel_galleries: (stage: Staging) => {
+    hakhelDais(stage);
+    hakhelAudience(stage, false, true);
+  },
+  hakhel_relay: hakhelRelay,
+  hakhel_brother: hakhelBrother,
+  hakhel_trumpets: hakhelTrumpets,
+  shechinah_east: shechinahEast,
+  shechinah_enters: shechinahEnters,
+  shechinah_sealed: shechinahSealed,
+  shechinah_nasi: shechinahNasi,
+} satisfies Record<string, (stage: Staging) => void>;
+
+export const LATER_EXTRA_SCENE_IDS: ReadonlySet<string> = new Set(Object.keys(scenes));
+
+export function setupLaterExtraScene(sceneId: string, host: StoryStageLaterHost): boolean {
+  if (!LATER_EXTRA_SCENE_IDS.has(sceneId)) return false;
+  const stage = new Staging(host);
+  try {
+    scenes[sceneId as keyof typeof scenes](stage);
+    stage.connect();
+    return true;
+  } catch (error) {
+    stage.dispose();
+    throw error;
+  }
+}

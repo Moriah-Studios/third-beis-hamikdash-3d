@@ -57,11 +57,11 @@ import { buildSacredVessels, setCheruvimFacing, setLechemShape } from './builder
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
 import type { LightingChoice, WalkerState } from './cinematic/flythrough';
-import { AMAH, HEICHAL, WATER_PATH, amah, meters } from './data/dimensions';
+import { AMAH, HEICHAL, MOUNTAIN_PYRE, WATER_PATH, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone } from './data/eras';
 import type { EraCamera, TempleEraId } from './data/eras';
-import { AWE_MOMENTS } from './data/grandeur';
+import { AWE_MOMENTS, STORY_MENU } from './data/grandeur';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
 import { FESTIVAL_IDS, areHebrewSourcesLoaded, ensureHebrewSources, getLocalizedSource } from './data/i18n';
@@ -343,7 +343,7 @@ const LOADER_MENUS: Readonly<Record<LoaderMenuId, LoaderItem>> = {
 const LOADER_DEPTH: readonly (readonly LoaderText[])[] = [
   [
     { en: `${TEMPLE_ERAS.length} Eras`, he: `${TEMPLE_ERAS.length} תקופות` },
-    { en: '9 Animated Stories', he: '9 סיפורים מונפשים' },
+    { en: `${STORY_MENU.length} Animated Stories`, he: `${STORY_MENU.length} סיפורים מונפשים` },
     { en: 'Live Avodah', he: 'העבודה בזמן אמת' },
   ],
   [
@@ -536,6 +536,8 @@ function status(message: string, progressPct?: number): void {
 
 /** No trees or rocks in the stream east of the mount or inside Ir David / Ophel / Kotel forecourts. */
 function inHillClearing(x: number, z: number): boolean {
+  // Keep olive crowns outside the 26 × 30 amah terrace and its approach.
+  if (Math.abs(x - MOUNTAIN_PYRE[0] * AMAH) <= 26 * AMAH && Math.abs(z - MOUNTAIN_PYRE[2] * AMAH) <= 28 * AMAH) return true;
   if (inStream(x, z)) return true;
   if (x >= -95 && x <= 148 && z >= 134 && z <= 675) return true;
   if (x >= -245 && x <= 125 && z >= 105 && z <= 315) return true;
@@ -3170,13 +3172,13 @@ async function boot(): Promise<Temple> {
         engine.render();
         return;
       } else {
-        film.update(dt);
+        storyTheater?.update(dt);
+        film.update(dt, storyTheater?.active ? storyTheater.sceneElapsed : undefined);
         if (film.walking && !playthroughCtrl?.active) {
           const w = film.getWalkerState(walkerFrame);
           stepWalkFootstep(w.feetAmos, w.speed, w.stridePhase, film.isWalkerInTunnel());
         }
         advanceSequence(dt);
-        storyTheater?.update(dt);
         const cameraMovedPre = !lastView.equals(engine.camera.matrixWorld);
         const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
         const idleInterval = engine.quality === 'low' ? 38 : 33;

@@ -4,6 +4,8 @@
  * Lazy-loaded strictly on demand when the user chooses a story (0 bytes at startup).
  * Every `he` string is 100% pure Hebrew (zero Latin letters).
  */
+import { EARLY_EXTRA_STORIES } from './storiesExtraEarly';
+import { LATER_EXTRA_STORIES } from './storiesExtraLater';
 import type { Vec3 } from './dimensions';
 import type { TempleEraId } from './eras';
 import type { TimeOfDay } from '../engine/scene';
@@ -38,6 +40,8 @@ export interface TanachStorySpec {
 }
 
 export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
+  ...EARLY_EXTRA_STORIES,
+  ...LATER_EXTRA_STORIES,
   chanah_shiloh: {
     id: 'chanah_shiloh',
     title: { en: 'Chanah’s Silent Prayer at Shiloh', he: 'תפילת חנה בשילה ועלי הכהן' },

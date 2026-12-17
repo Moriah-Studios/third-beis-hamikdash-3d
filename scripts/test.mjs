@@ -210,12 +210,21 @@ async function main() {
       'geulah_chorus',
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
-    assert.equal(storyList.length, 9, 'Expected 9 stories');
+    assert.equal(storyList.length, 19, 'Expected 19 stories');
+    const { STORY_GROUPS, STORY_MENU } = grandeurMod;
+    assert.deepEqual(STORY_MENU.map(s => s.id).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
+    assert.deepEqual(STORY_GROUPS.map(g => STORY_MENU.filter(s => s.group === g.id).length), [3, 4, 3, 7, 2]);
+    const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
+    assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
+    const sceneIds = new Set();
     const validSourceIds = new Set(Object.keys(sourcesMod.SOURCE_MAP));
     let sceneCount = 0;
     for (const story of storyList) {
       checkAllHeFields(story, `TANACH_STORIES.${story.id}`);
+      assert.equal(story.scenes.length, 4, story.id);
       for (const scene of story.scenes) {
+        assert.ok(!sceneIds.has(scene.id), `Duplicate scene ${scene.id}`);
+        sceneIds.add(scene.id);
         sceneCount += 1;
         assert.ok(Object.hasOwn(erasMod.TEMPLE_ERA_MAP, scene.era), `Invalid era ${scene.era} in story scene ${scene.id}`);
         assert.ok(validCues.has(scene.audioCue), `Missing or invalid audioCue ${scene.audioCue} in story scene ${scene.id}`);
@@ -223,7 +232,7 @@ async function main() {
         if (scene.sourceId) assert.ok(validSourceIds.has(scene.sourceId), `Invalid sourceId ${scene.sourceId} in story scene ${scene.id}`);
       }
     }
-    assert.equal(sceneCount, 36, 'Expected 36 story scenes across 9 stories');
+    assert.equal(sceneCount, 76, 'Expected 76 story scenes across 19 stories');
 
     const checkSourceIds = (node, trace) => {
       if (Array.isArray(node)) { node.forEach((v, i) => checkSourceIds(v, `${trace}[${i}]`)); return; }
@@ -247,7 +256,7 @@ async function main() {
 
     // New data modules: pure Hebrew in every `he` field and valid sourceIds in the exported data.
     const newDataModules = {};
-    for (const name of ['guidedTours', 'parshaLinks', 'kedushahZones', 'curricula']) {
+    for (const name of ['guidedTours', 'parshaLinks', 'kedushahZones', 'curricula', 'storiesExtraEarly', 'storiesExtraLater']) {
       newDataModules[name] = await vite.ssrLoadModule(`/src/data/${name}.ts`);
       checkAllHeFields(newDataModules[name], name);
       checkSourceIds(newDataModules[name], name);
@@ -255,6 +264,31 @@ async function main() {
     assert.ok(newDataModules.guidedTours.GUIDED_TOURS.length > 0, 'Expected guided tours');
     assert.ok(newDataModules.curricula.STARTER_SHIURIM.length > 0, 'Expected starter shiurim');
     assert.ok(Object.keys(newDataModules.parshaLinks.PARSHA_SPOTLIGHTS).length > 0, 'Expected parsha spotlights');
+
+    // Exercise both lazy scene registries, including skips between the two casts.
+    const { createStoryStage } = await vite.ssrLoadModule('/src/builders/storyStage.ts');
+    const stage = createStoryStage();
+    try {
+      const extras = { ...newDataModules.storiesExtraEarly.EARLY_EXTRA_STORIES, ...newDataModules.storiesExtraLater.LATER_EXTRA_STORIES };
+      for (const story of Object.values(extras)) {
+        assert.equal(storiesMod.TANACH_STORIES[story.id], story);
+        for (const scene of story.scenes) {
+          stage.setScene(scene.id, (x, z, y = 0) => [x, y, z]);
+          assert.ok(stage.group.children.length, `Missing staging for ${scene.id}`);
+          for (const t of [0, scene.durationSec / 2, scene.durationSec]) {
+            stage.update(t, t);
+            stage.group.updateMatrixWorld(true);
+            stage.group.traverse(o => {
+              assert.ok(o.matrixWorld.elements.every(Number.isFinite), `Invalid transform in ${scene.id}`);
+              if (o.isInstancedMesh) assert.ok(o.instanceMatrix.array.every(Number.isFinite), `Invalid instances in ${scene.id}`);
+            });
+          }
+        }
+      }
+    } finally {
+      stage.dispose();
+    }
+    assert.equal(stage.group.children.length, 0);
 
     // Builder sources: inline `he:` literals and literal sourceId strings.
     const checkSourceIdLiterals = (rel) => {
@@ -275,6 +309,8 @@ async function main() {
 
     for (const rel of [
       'src/builders/storyStage.ts',
+      'src/builders/storyStageExtraEarly.ts',
+      'src/builders/storyStageExtraLater.ts',
       'src/builders/keilimInspector.ts',
       'src/ui/keilimInspectorUi.ts',
       'src/ui/playthroughOverlay.ts',

@@ -8,7 +8,7 @@ import type { CertaintyInfo, CertaintyLevel } from '../data/certainty';
 import { POI_LIST } from '../data/dimensions';
 import { ERA_COMPARISON_ROWS, ERA_LAYOUT, TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, EraText, TempleEraId } from '../data/eras';
-import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_MENU } from '../data/grandeur';
+import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_GROUPS, STORY_MENU } from '../data/grandeur';
 import { HAR_HABAYIS_VIEWS } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
 import { POI_HE, UI_STRINGS, areHebrewSourcesLoaded, getLocalizedSource } from '../data/i18n';
@@ -563,8 +563,15 @@ export const playPanel = (lang: Lang): string => `
     <h3>${t(lang, 'storiesSectionTitle')}</h3>
     <p>${t(lang, 'storiesSectionIntro')}</p>
   </div>
-  <div class="awe-grid pt-menu-grid">
-    ${STORY_MENU.map((s) => `
+  <div class="src-pills story-groups" role="group" aria-label="${t(lang, 'storiesSectionTitle')}">
+    ${STORY_GROUPS.map((group, i) => `
+      <button type="button" data-story-group="${group.id}" aria-pressed="${i === 0}">
+        ${escapeHtml(group[lang])} <span>(${STORY_MENU.filter(s => s.group === group.id).length})</span>
+      </button>`).join('')}
+  </div>
+  ${STORY_GROUPS.map((group, i) => `
+  <div class="awe-grid pt-menu-grid" data-story-list="${group.id}" ${i ? 'hidden' : ''}>
+    ${STORY_MENU.filter(s => s.group === group.id).map((s) => `
       <button type="button" class="awe-card story-menu-card" data-story="${s.id}">
         <span class="awe-card-top">
           <span class="awe-card-title">${escapeHtml(s[lang].title)}</span>
@@ -572,7 +579,7 @@ export const playPanel = (lang: Lang): string => `
         </span>
         <span class="awe-card-sub">${escapeHtml(s[lang].subtitle)}</span>
       </button>`).join('')}
-  </div>`;
+  </div>`).join('')}`;
 
 /** Curated Awe & Grandeur moments, Existing Platform, Matmoniyos & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
 const aweSection = (

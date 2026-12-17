@@ -1215,7 +1215,7 @@ export class TempleHUD {
       if (!button || !this.pressInDrawer(button)) return;
       // As elsewhere: after a pointer click, Space and the arrows go back to the film.
       if (event.detail > 0) button.blur();
-      this.actions.refresh();
+      if (!button.dataset.storyGroup) this.actions.refresh();
     }, { signal });
     const search = this.ref<HTMLInputElement>('sourceSearch');
     search.addEventListener('input', () => this.listSources(), { signal });
@@ -1263,6 +1263,14 @@ export class TempleHUD {
     } else if (playthrough) {
       actions.startPlaythrough(playthrough as PlaythroughMenuId);
       this.setDrawer(false);
+    } else if (button.dataset.storyGroup) {
+      const panel = this.ref('playPanel');
+      for (const filter of panel.querySelectorAll('[data-story-group]')) {
+        filter.setAttribute('aria-pressed', String(filter === button));
+      }
+      for (const grid of panel.querySelectorAll<HTMLElement>('[data-story-list]')) {
+        grid.hidden = grid.dataset.storyList !== button.dataset.storyGroup;
+      }
     } else if (story) {
       actions.watchStory(story as StoryId);
       this.setDrawer(false);

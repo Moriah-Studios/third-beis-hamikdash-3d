@@ -14,6 +14,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { AMAH, type Vec3 } from '../data/dimensions';
 import type { BilingualText } from '../data/playthroughs';
 import { buildDetailedHuman, getSharedHumanAssetBank, type DetailedDress, type HumanAssetBank } from './humanFigures';
+import { setupEarlyExtraScene } from './storyStageExtraEarly';
+import { setupLaterExtraScene } from './storyStageExtraLater';
 
 export interface StoryLabelProjection {
   readonly id: string;
@@ -884,7 +886,10 @@ export function createStoryStage(): StoryStageController {
   const projVec = new THREE.Vector3();
   const projected: StoryLabelProjection[] = [];
 
+  let disposeExtra: (() => void) | undefined;
   const clear = (): void => {
+    disposeExtra?.();
+    disposeExtra = undefined;
     for (const sk of sceneSkeletons) sk.dispose();
     sceneSkeletons.length = 0;
     for (const a of actors) a.skeleton?.dispose();
@@ -955,6 +960,19 @@ export function createStoryStage(): StoryStageController {
       group.add(obj);
       return p;
     };
+
+    const onFrame = (update: NonNullable<typeof fxUpdate>) => { fxUpdate = update; };
+    if (setupEarlyExtraScene(sceneId, {
+      stageGroup: group, mats, spawnActor: place, addProp: putObj,
+      buildStoryOx: () => buildStoryOx(mats, geo),
+      buildStoryAron: () => buildStoryAron(mats, geo),
+      addFx: onFrame,
+      trackDisposable(resource) { disposeExtra = () => resource.dispose(); },
+    })) return;
+    if (setupLaterExtraScene(sceneId, {
+      place, putObj, onFrame,
+      onDispose(dispose) { disposeExtra = dispose; },
+    })) return;
 
     // =========================================================================
     // STORY 1: CHANAH'S SILENT PRAYER AT SHILOH

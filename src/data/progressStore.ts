@@ -490,7 +490,7 @@ export function recordPlaythroughCompleted(
   return changed;
 }
 
-/** Record that the learner watched one of the 9 animated Tanach & Gemara stories. */
+/** Record that the learner watched one of the animated Tanach & Gemara stories. */
 export function recordStoryWatched(id: StoryId): boolean {
   if (!STORY_ID_SET.has(id) || state.storiesWatched.includes(id)) return false;
   state.storiesWatched.push(id);

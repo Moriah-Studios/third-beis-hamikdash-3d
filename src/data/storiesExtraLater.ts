@@ -1,0 +1,572 @@
+/**
+ * Additional Live 3D Animated Stories — Second & Third Beis HaMikdash (5 Stories, 20 Scenes).
+ *
+ * Coordinates are in amos (+X east, -X west, -Z north, +Z south, +Y up; 1 amah = 0.48 m),
+ * verified against `src/builders/templeEras.ts` (Bayis Sheni), `src/data/herodianMount.ts`,
+ * and `src/data/dimensions.ts` (Bayis Shlishi).
+ *
+ * Every `he` string is 100% pure Hebrew (zero Latin letters).
+ */
+import type { TanachStorySpec } from './stories';
+
+export const LATER_EXTRA_STORIES = {
+  nikanor_doors: {
+    id: 'nikanor_doors',
+    title: {
+      en: 'The Miracle of Nikanor’s Bronze Doors',
+      he: 'נס דלתות ניקנור',
+    },
+    sourceBadge: {
+      en: 'Yoma 38a · Middos 2:3 · Beis HaBechirah 5:4–5',
+      he: 'יומא ל״ח ע״א · מדות ב׳, ג׳ · בית הבחירה ה׳, ד׳–ה׳',
+    },
+    scenes: [
+      {
+        id: 'nikanor_harbor',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 12,
+        audioCue: 'ruin_wind',
+        title: {
+          en: 'From Alexandria’s Storm to the Harbor of Akko',
+          he: 'מן הסערה באלכסנדריה אל נמלה של עכו',
+        },
+        narration: {
+          en: 'Sailing from Alexandria with two monumental bronze doors for the Beis HaMikdash, Nikanor faces a furious tempest. Sailors heave one door into the sea; when they reach for the second, Nikanor clings to it crying, “Throw me in with it!” Instantly the sea calms — and upon docking at Akko, the lost door rises miraculously from beneath the ship’s hull.',
+          he: 'בהפליגו מאלכסנדריה של מצרים עם שתי דלתות נחושת אדירות למקדש פורצת סערה עזה בים. המלחים מטילים דלת אחת לים, וכשהם מבקשים להטיל את חברתה כורך ניקנור עצמו בה וקורא: ״הטילוני עמה!״ מיד נח הים מזעפו — ובהגיעם לנמל עכו שבה הדלת האבודה ועולה בנס מתחת לספינה.',
+        },
+        citation: {
+          en: 'Yoma 38a · Mishnah Yoma 3:10',
+          he: 'יומא ל״ח ע״א · משנה יומא ג׳, י׳',
+        },
+        sourceId: 'sheni_nikanor_doors',
+        glide: [
+          { t: 0, pos: [204, 8.8, 22], target: [230, 3.2, 0], fov: 52 },
+          { t: 11, pos: [188, 9.2, 18], target: [212, 3.5, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'nikanor_hoist',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: {
+          en: 'Hoisting the Twin Doors Atop the Fifteen Steps',
+          he: 'העלאת הדלתות בראש חמש עשרה המעלות',
+        },
+        narration: {
+          en: 'Escorted up to Jerusalem with trumpets and song, both burnished bronze leaves are carried across Ezras Nashim and hoisted up the fifteen semicircular steps to crown the ten-by-twenty-amah Upper Gate dividing Ezras Nashim from Ezras Yisrael.',
+          he: 'בתרועה ובשמחה מעלים את שתי דלתות הנחושת לירושלים, נושאים אותן בעזרת נשים ומציבים אותן בראש חמש עשרה המעלות העגולות שבשער העליון — הפתח שגובהו עשרים אמה ורוחבו עשר בין עזרת נשים לעזרת ישראל.',
+        },
+        citation: {
+          en: 'Mishnah Middos 2:3, 2:5–6 · Yoma 38a',
+          he: 'משנה מדות ב׳, ג׳, ה׳–ו׳ · יומא ל״ח ע״א',
+        },
+        sourceId: 'sheni_nikanor_fifteen_steps',
+        glide: [
+          { t: 0, pos: [56, 11.2, -14], target: [30, 17.5, 0], fov: 54 },
+          { t: 10, pos: [48, 14.8, -8], target: [28, 21.5, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'nikanor_sages',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: {
+          en: 'Why the Sages Left Them Unplated in Bronze',
+          he: 'מדוע הותירו חכמים את דלתות ניקנור בנחושתן',
+        },
+        narration: {
+          en: 'When every other gate of the Azarah was later replaced with pure gold, the Sages ruled that Nikanor’s doors must stay unchanged — both in eternal tribute to the open miracle wrought for them at sea, and because their fine Corinthian bronze shone with a splendor rivaling gold.',
+          he: 'כשנשתנו כל שאר שערי העזרה להיות של זהב פסקו חכמים שלא להחליף את דלתות ניקנור — הן מפני שנעשה בהן נס גלוי בים, והן מפני שנחושתן המובחרת מצהיבה ומאירה כשל זהב.',
+        },
+        citation: {
+          en: 'Mishnah Middos 2:3 · Yoma 38a · Rambam, Beis HaBechirah 5:4–5',
+          he: 'משנה מדות ב׳, ג׳ · יומא ל״ח ע״א · רמב״ם בית הבחירה ה׳, ד׳–ה׳',
+        },
+        sourceId: 'corinthian_bronze',
+        glide: [
+          { t: 0, pos: [6, 19.2, 11], target: [21, 17.8, 0], fov: 50 },
+          { t: 10, pos: [5, 19.0, -10], target: [21, 18.0, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'nikanor_gleam',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: {
+          en: '“Remembered With Praise” — A Golden Glow Across the Courts',
+          he: '״מזכירים אותו לשבח״ — זוהר הנחושת מול ההיכל',
+        },
+        narration: {
+          en: 'Flanked by its two side wickets and framing the sunlit Azarah, Mizbeach, and towering Heichal beyond, Sha’ar Nikanor gleams for every generation of pilgrims — fulfilling the Mishnah’s eternal tribute: “Miracles were done for Nikanor’s doors, and he was remembered with praise!”',
+          he: 'בין שני הפשפשין שמימינו ומשמאלו מאיר שער ניקנור אל מול העזרה, המזבח וההיכל המתנשא מעבר לו — וכך קבעה המשנה זיכרון עולם: ״ניקנור נעשו ניסים לדלתותיו, והיו מזכירים אותו לשבח!״',
+        },
+        citation: {
+          en: 'Mishnah Yoma 3:10 · Yoma 38a · Rambam, Beis HaBechirah 5:5',
+          he: 'משנה יומא ג׳, י׳ · יומא ל״ח ע״א · רמב״ם בית הבחירה ה׳, ה׳',
+        },
+        sourceId: 'sheni_nikanor_doors',
+        glide: [
+          { t: 0, pos: [62, 17.5, 10], target: [30, 15.5, 0], fov: 52 },
+          { t: 10, pos: [46, 17.8, 4], target: [24, 19.0, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  sanhedrin_gazis: {
+    id: 'sanhedrin_gazis',
+    title: {
+      en: 'The Sanhedrin of Seventy-One in Lishkas HaGazis',
+      he: 'הסנהדרין הגדולה בלשכת הגזית',
+    },
+    sourceBadge: {
+      en: 'Sanhedrin 4:3–4, 11:2, 86b–88b · Middos 5:4',
+      he: 'סנהדרין ד׳, ג׳–ד׳; י״א, ב׳; פ״ו–פ״ח · מדות ה׳, ד׳',
+    },
+    scenes: [
+      {
+        id: 'gazis_ascent',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: {
+          en: 'Three Ascending Courts Across Har HaBayis',
+          he: 'שלושה בתי דין עולים מהר הבית אל העזרה',
+        },
+        narration: {
+          en: 'Whenever a difficult halachic question arises in any town in Israel, the local sage ascends to Jerusalem — first to the Court of Twenty-Three at the entrance of Har HaBayis, then to the second Court of Twenty-Three at the gate of the Azarah, and if still unresolved, onward to the Great Sanhedrin of Seventy-One.',
+          he: 'כשמתעוררת שאלת הלכה חמורה בעיר מערי ישראל עולה החכם לירושלים — תחילה אל בית הדין של עשרים ושלושה בפתח הר הבית, אחר כך אל בית הדין של עשרים ושלושה בפתח העזרה, ואם לא שמעו הלכה ברורה עולים אל הסנהדרין הגדולה.',
+        },
+        citation: {
+          en: 'Mishnah Sanhedrin 11:2 · Sanhedrin 86b, 88b · Rambam, Mamrim 1:4',
+          he: 'משנה סנהדרין י״א, ב׳ · סנהדרין פ״ו ע״ב, פ״ח ע״ב · רמב״ם ממרים א׳, ד׳',
+        },
+        sourceId: 'har_courts_23',
+        glide: [
+          { t: 0, pos: [196, 9.2, -38], target: [211, 2.2, -22], fov: 50 },
+          { t: 10, pos: [184, 12.0, -24], target: [158, 10.5, -6], fov: 52 },
+        ],
+      },
+      {
+        id: 'gazis_semicircle',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 12,
+        audioCue: 'ketores_hush',
+        title: {
+          en: '“Like Half a Round Threshing Floor” in Lishkas HaGazis',
+          he: '״כחצי גורן עגולה״ בלשכת הגזית',
+        },
+        narration: {
+          en: 'Straddling the southern Azarah wall — half on holy ground and half on non-holy ground, since only kings of the House of David may sit in the Azarah — Lishkas HaGazis seats the seventy-one elders in a grand semicircle so every judge sees his fellows, with two scribes recording arguments and three rows of scholars seated before them.',
+          he: 'לשכת הגזית בנויה חציה בקודש וחציה בחול, שאין ישיבה בעזרה אלא למלכי בית דוד בלבד. בחציה שבחול יושבים שבעים ואחד הזקנים כחצי גורן עגולה כדי שיראו זה את זה, ולפניהם שני סופרי הדיינים ושלוש שורות של תלמידי חכמים.',
+        },
+        citation: {
+          en: 'Mishnah Sanhedrin 4:3–4 · Yoma 25a · Sanhedrin 88b',
+          he: 'משנה סנהדרין ד׳, ג׳–ד׳ · יומא כ״ה ע״א · סנהדרין פ״ח ע״ב',
+        },
+        sourceId: 'har_sanhedrin_71',
+        glide: [
+          { t: 0, pos: [-115, 23.2, 56], target: [-110, 17.8, 70.5], fov: 62 },
+          { t: 11, pos: [-105, 22.8, 57], target: [-110, 17.8, 71.0], fov: 60 },
+        ],
+      },
+      {
+        id: 'gazis_lineage',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: {
+          en: 'Judging the Priesthood — Dressed in White for the Avodah',
+          he: 'בדיקת הכהונה — לובש לבנים ונכנס לעבוד עם אחיו',
+        },
+        narration: {
+          en: 'Here too the Great Sanhedrin examines the lineage and fitness of Kohanim. A Kohen confirmed pure and unblemished wraps himself in radiant white linen, steps across the boundary into the Azarah to serve beside his brothers, and celebrates a festive day crying: “Blessed be the Omnipresent that no blemish was found in the seed of Aharon!”',
+          he: 'כאן ישבה הסנהדרין הגדולה ודנה את הכהונה. כהן שלא נמצא בו פסול לובש לבנים ומתעטף לבנים, נכנס אל העזרה ומשמש עם אחיו הכהנים — ויום טוב היו עושים ואומרים: ״ברוך המקום שלא נמצא פסול בזרעו של אהרן הכהן!״',
+        },
+        citation: {
+          en: 'Mishnah Middos 5:4 · Kiddushin 76b',
+          he: 'משנה מדות ה׳, ד׳ · קידושין ע״ו ע״ב',
+        },
+        sourceId: 'sheni_azarah_six_chambers',
+        glide: [
+          { t: 0, pos: [-104, 21.8, 59], target: [-110, 18.2, 69.5], fov: 54 },
+          { t: 10, pos: [-102, 22.4, 51], target: [-109, 18.0, 64.0], fov: 54 },
+        ],
+      },
+      {
+        id: 'gazis_torah',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: {
+          en: '“From Tziyon Shall Go Forth Torah”',
+          he: '״כי מציון תצא תורה ודבר ה׳ מירושלים״',
+        },
+        narration: {
+          en: 'Seated from the morning Tamid until the afternoon Tamid directly beside the Altar and Sanctuary, the Sanhedrin takes its vote and sends forth clear, unified Torah law to every community — keeping all of Israel bound together in one living Halachah.',
+          he: 'מישיבתם מתמיד של שחר עד תמיד של בין הערביים בצד המזבח וההיכל מכריעים חכמי הסנהדרין את הדין ומוציאים הוראה ברורה אחת לכל ישראל — לקיים את הנאמר ״כי מציון תצא תורה ודבר ה׳ מירושלים״.',
+        },
+        citation: {
+          en: 'Sanhedrin 88b · Devarim 17:8–11 · Yeshayahu 2:3',
+          he: 'סנהדרין פ״ח ע״ב · דברים י״ז, ח׳–י״א · ישעיהו ב׳, ג׳',
+        },
+        sourceId: 'har_sanhedrin_71',
+        glide: [
+          { t: 0, pos: [-108, 25.0, 50], target: [-110, 18.5, 68], fov: 56 },
+          { t: 10, pos: [-86, 35.0, 34], target: [-108, 24.0, 62], fov: 54 },
+        ],
+      },
+    ],
+  },
+
+  parah_adumah: {
+    id: 'parah_adumah',
+    title: {
+      en: 'The Parah Adumah Procession Across the Eastern Causeway',
+      he: 'תהלוכת הפרה האדומה משער המזרח להר הזיתים',
+    },
+    sourceBadge: {
+      en: 'Bamidbar 19:1–10 · Parah 3:6–11 · Middos 1:3, 2:4',
+      he: 'במדבר י״ט, א׳–י׳ · פרה ג׳, ו׳–י״א · מדות א׳, ג׳; ב׳, ד׳',
+    },
+    scenes: [
+      {
+        id: 'parah_heifer',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: {
+          en: 'The Unblemished Red Heifer Approaches Sha’ar Shushan',
+          he: 'הפרה האדומה התמימה יוצאת אל שער שושן',
+        },
+        narration: {
+          en: 'After seven days of stringent purification, the Kohen Gadol dressed in white linen prepares to lead the wholly red, unblemished heifer — upon which no yoke has ever rested — across the eastern esplanade toward Sha’ar Shushan, crowned with the carved relief of Shushan HaBirah.',
+          he: 'לאחר שבעת ימי הפרשה וטהרה מוביל הכהן הגדול בבגדי לבן את הפרה האדומה התמימה — אשר אין בה מום ואשר לא עלה עליה עול — אל שער המזרח שעליו חקוקה צורת שושן הבירה.',
+        },
+        citation: {
+          en: 'Bamidbar 19:2–3 · Mishnah Middos 1:3 · Parah 3:1, 3:7',
+          he: 'במדבר י״ט, ב׳–ג׳ · משנה מדות א׳, ג׳ · פרה ג׳, א׳, ז׳',
+        },
+        sourceId: 'sheni_shushan_gate',
+        glide: [
+          { t: 0, pos: [228, 7.2, 16], target: [262, 4.5, 0], fov: 50 },
+          { t: 10, pos: [244, 6.8, 11], target: [270, 5.8, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'parah_causeway',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 12,
+        audioCue: 'bikkurim_flute',
+        title: {
+          en: 'Arches Upon Arches Across the Kidron Valley',
+          he: 'כבש כיפין על גבי כיפין מעל נחל קדרון',
+        },
+        narration: {
+          en: 'From Sha’ar Shushan stretches a towering stone causeway built of arches upon arches, each arch centered over a solid pier below so no hidden grave in the valley can convey impurity upward. The elders of Israel walk ahead on foot as the Kohen, the heifer, and all their helpers cross toward Har HaMishchah.',
+          he: 'משער שושן נמתח כבש אבן אדיר להר המשחה — כיפין על גבי כיפין וכיפה כנגד האוטם מפני קבר התהום שבעמק. זקני ישראל מקדימים ברגליהם אל ההר, והכהן השורף, הפרה וכל מסעדיה צועדים מזרחה על פני הכבש.',
+        },
+        citation: {
+          en: 'Mishnah Parah 3:6–7 · Middos 1:3 · Rambam, Parah Adumah 3:1',
+          he: 'משנה פרה ג׳, ו׳–ז׳ · מדות א׳, ג׳ · רמב״ם פרה אדומה ג׳, א׳',
+        },
+        sourceId: 'parah_adumah_causeway',
+        glide: [
+          { t: 0, pos: [308, 12.5, 26], target: [282, 4.5, 0], fov: 54 },
+          { t: 11, pos: [362, 14.5, 28], target: [320, 2.5, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'parah_sightline',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 12,
+        audioCue: 'shiloh_whisper',
+        title: {
+          en: 'Over the Low Eastern Wall Straight Into the Heichal Doorway',
+          he: 'מעל כותל המזרח הנמוך אל פתחו של היכל',
+        },
+        narration: {
+          en: 'Every wall of Har HaBayis rose high except the eastern wall, deliberately built low so that the Kohen standing on Har HaMishchah facing west could gaze straight over it, through the aligned eastern gates, directly into the doorway of the Heichal while sprinkling the blood seven times toward Kodesh HaKodashim.',
+          he: 'כל הכתלים שהיו שם היו גבוהים חוץ מכותל המזרחי, כדי שיעמוד הכהן השורף את הפרה בראש הר המשחה ופניו למערב, יתכוון ויראה מעל הכותל הנמוך ודרך השערים את פתחו של היכל ויזה מן הדם שבע פעמים כנגד בית קודש הקודשים.',
+        },
+        citation: {
+          en: 'Bamidbar 19:4 · Mishnah Middos 2:4 · Parah 3:9 · Yoma 16a',
+          he: 'במדבר י״ט, ד׳ · משנה מדות ב׳, ד׳ · פרה ג׳, ט׳ · יומא ט״ז ע״א',
+        },
+        sourceId: 'heichal',
+        glide: [
+          { t: 0, pos: [1015, 6.7, 5], target: [1005, 4.2, 0], fov: 46 },
+          { t: 7, pos: [1011, 5.7, 2.5], target: [1002, 4.7, 0], fov: 49 },
+          { t: 11, pos: [1006.8, 5.4, 1.1], target: [-70, 27, 0], fov: 42 },
+        ],
+      },
+      {
+        id: 'parah_ashes',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: {
+          en: 'Cedar, Hyssop & Crimson Wool — Ashes Divided in Three',
+          he: 'עץ ארז, אזוב ושני תולעת — וחלוקת האפר לשלושה חלקים',
+        },
+        narration: {
+          en: 'Cedar wood, hyssop, and scarlet wool are cast into the blazing tower of timber. Once burned, the ashes are beaten, sifted, and divided into three portions — for the Chel, for Har HaMishchah, and for all twenty-four priestly watches — purifying Israel until the tenth red heifer is prepared by Melech HaMashiach.',
+          he: 'עץ ארז, אזוב ושני תולעת מושלכים אל תוך מערכת האש, ולאחר השריפה חובטים, כוברים וחולקים את האפר לשלושה חלקים — לחיל, להר המשחה ולכל המשמרות — לטהר את ישראל עד שיעשה המלך המשיח את הפרה העשירית.',
+        },
+        citation: {
+          en: 'Bamidbar 19:5–10 · Mishnah Parah 3:8–11 · Rambam, Parah Adumah 3:3–4',
+          he: 'במדבר י״ט, ה׳–י׳ · משנה פרה ג׳, ח׳–י״א · רמב״ם פרה אדומה ג׳, ג׳–ד׳',
+        },
+        sourceId: 'kohen_gadol',
+        glide: [
+          { t: 0, pos: [1018, 11, -12], target: [1007, 4, 0], fov: 50 },
+          { t: 10, pos: [1017, 7.5, 7], target: [1009, 3.5, 1.5], fov: 54 },
+        ],
+      },
+    ],
+  },
+
+  hakhel_king: {
+    id: 'hakhel_king',
+    title: {
+      en: 'Hakhel — The King Reads the Torah in Ezras Nashim',
+      he: 'מעמד הקהל — קריאת המלך בתורה בעזרת נשים',
+    },
+    sourceBadge: {
+      en: 'Devarim 31:10–13 · Sotah 7:8, 41a–b · Chagigah 3:1–6',
+      he: 'דברים ל״א, י׳–י״ג · סוטה ז׳, ח׳; מ״א ע״א–ע״ב · הלכות חגיגה ג׳, א׳–ו׳',
+    },
+    scenes: [
+      {
+        id: 'hakhel_galleries',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: {
+          en: 'Men, Women & Children Fill Ezras Nashim',
+          he: 'האנשים, הנשים והטף ממלאים את עזרת נשים',
+        },
+        narration: {
+          en: 'At the close of the first festival day of Sukkos following the Shemittah year, trumpets ring throughout Jerusalem. A tall wooden Bimah rises in the center of Ezras Nashim as men, women, and even little children fill the courtyard and galleries — brought so reward is given to those who carry them.',
+          he: 'במוצאי יום טוב הראשון של סוכות שבמוצאי שביעית תוקעים בחצוצרות בכל ירושלים ומעמידים בימה גדולה של עץ באמצע עזרת נשים. אנשים, נשים ואף טף ממלאים את הרחבה והגזוזטרות — כדי ליתן שכר למביאיהם.',
+        },
+        citation: {
+          en: 'Devarim 31:10–12 · Mishnah Sotah 7:8 · Chagigah 3a',
+          he: 'דברים ל״א, י׳–י״ב · משנה סוטה ז׳, ח׳ · חגיגה ג׳ ע״א',
+        },
+        sourceId: 'hakhel_bimah',
+        glide: [
+          { t: 0, pos: [128, 22.0, 25], target: [95.5, 9.2, 0], fov: 54 },
+          { t: 10, pos: [118, 16.5, 22], target: [95.5, 9.5, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'hakhel_relay',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: {
+          en: 'The Sefer Torah Passes From Hand to Hand',
+          he: 'ספר התורה עובר מיד ליד ברוב כבוד והדר',
+        },
+        narration: {
+          en: 'To glorify the Torah through many honored hands, the synagogue attendant takes the Sefer Torah and hands it to the head of the synagogue; he gives it to the Segan, the Segan gives it to the Kohen Gadol, and the Kohen Gadol presents it to the King, who stands in reverence to receive it.',
+          he: 'כדי להדר את ספר התורה ברוב בני אדם נוטל חזן הכנסת ספר תורה ונותנו לראש הכנסת, ראש הכנסת נותנו לסגן, הסגן לכהן גדול וכהן גדול נותנו למלך — והמלך עומד ומקבלו ביראת כבוד.',
+        },
+        citation: {
+          en: 'Mishnah Sotah 7:8 · Rambam, Hilchos Chagigah 3:4',
+          he: 'משנה סוטה ז׳, ח׳ · רמב״ם הלכות חגיגה ג׳, ד׳',
+        },
+        sourceId: 'hakhel_bimah',
+        glide: [
+          { t: 0, pos: [110, 14.0, 14], target: [95.5, 11.2, 0], fov: 46 },
+          { t: 10, pos: [105, 13.6, 10], target: [95.5, 11.6, 0], fov: 44 },
+        ],
+      },
+      {
+        id: 'hakhel_brother',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 12,
+        audioCue: 'shiloh_whisper',
+        title: {
+          en: '“Do Not Fear, Agrippas — You Are Our Brother!”',
+          he: '״אל תתירא אגריפס — אחינו אתה, אחינו אתה!״',
+        },
+        narration: {
+          en: 'Though permitted to sit, King Agrippas stands to read from Devarim — from “Eleh HaDevarim” and Shema through the tithes, the king’s passage, and the blessings and curses — earning the Sages’ praise. When he reaches “You may not set a foreigner over you,” tears stream from his eyes, and the multitude calls out: “You are our brother, you are our brother!”',
+          he: 'אף שהמלך רשאי לשבת, אגריפס המלך עומד וקורא בפרשיות ספר דברים — ושבחוהו חכמים. כשהגיע לפסוק ״לא תוכל לתת עליך איש נכרי״ זלגו עיניו דמעות, וקראו לעומתו: ״אל תתירא אגריפס, אחינו אתה, אחינו אתה!״',
+        },
+        citation: {
+          en: 'Mishnah Sotah 7:8 · Sotah 41a–b · Rambam, Chagigah 3:3–4',
+          he: 'משנה סוטה ז׳, ח׳ · סוטה מ״א ע״א–ע״ב · רמב״ם הלכות חגיגה ג׳, ג׳–ד׳',
+        },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [106, 14.8, -9], target: [95.5, 12.4, 0], fov: 44 },
+          { t: 11, pos: [104, 14.4, 7], target: [95.5, 12.4, 0], fov: 42 },
+        ],
+      },
+      {
+        id: 'hakhel_trumpets',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: {
+          en: 'Eight Blessings & Silver Trumpets — As at Mount Sinai',
+          he: 'שמונה ברכות וחצוצרות כסף — כיום שניתנה תורה בסיני',
+        },
+        narration: {
+          en: 'The King recites eight blessings — over the Torah, Avodah, thanksgiving, forgiveness, the Mikdash, Israel, the Kohanim, and prayer. As silver trumpets echo across Ezras Nashim, every listener hears the Torah with awe and trembling joy as if standing anew at Mount Sinai.',
+          he: 'לאחר הקריאה מברך המלך שמונה ברכות — על התורה, העבודה, ההודיה, המחילה, המקדש, ישראל, הכהנים והתפילה. לקול חצוצרות הכסף מקשיב כל העם באימה ויראה וגילה ברעדה, כאילו מפי הגבורה הוא שומע כיום שניתנה תורה בסיני.',
+        },
+        citation: {
+          en: 'Mishnah Sotah 7:8 · Rambam, Hilchos Chagigah 3:4–6 · Devarim 31:12–13',
+          he: 'משנה סוטה ז׳, ח׳ · רמב״ם הלכות חגיגה ג׳, ד׳–ו׳ · דברים ל״א, י״ב–י״ג',
+        },
+        sourceId: 'avodah_chatzotzros',
+        glide: [
+          { t: 0, pos: [60, 16, 11], target: [36, 10, 0], fov: 52 },
+          { t: 10, pos: [51, 12, -5], target: [37, 10, 0], fov: 55 },
+        ],
+      },
+    ],
+  },
+
+  shechinah_return: {
+    id: 'shechinah_return',
+    title: {
+      en: 'The Return of the Shechinah & The Sealed Eastern Gate',
+      he: 'שוב כבוד ה׳ אל הבית השלישי והשער הסגור',
+    },
+    sourceBadge: {
+      en: 'Yechezkel 43:1–12 · 44:1–3 · Rambam, Melachim 11:1',
+      he: 'יחזקאל מ״ג, א׳–י״ב · מ״ד, א׳–ג׳ · רמב״ם מלכים י״א, א׳',
+    },
+    scenes: [
+      {
+        id: 'shechinah_east',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 14,
+        audioCue: 'geulah_chorus',
+        title: {
+          en: '“Behold, the Glory of the G-d of Israel Came From the East!”',
+          he: '״והנה כבוד אלוקי ישראל בא מדרך הקדים!״',
+        },
+        narration: {
+          en: 'Led to the grand Eastern Gate of the Future Sanctuary, Yechezkel beholds the Glory of Hashem approaching from the east — His voice like the thunder of mighty waters, and the entire earth shining with His radiant Presence.',
+          he: 'בהולכתו אל השער הפונה דרך הקדים רואה יחזקאל את כבוד אלוקי ישראל בא מן המזרח — וקולו כקול מים רבים, והארץ האירה מכבודו.',
+        },
+        citation: {
+          en: 'Yechezkel 43:1–3',
+          he: 'יחזקאל מ״ג, א׳–ג׳',
+        },
+        sourceId: 'outer_gates',
+        glide: [
+          { t: 0, pos: [1160, 81, 54], target: [1044, 52, 0], fov: 54 },
+          { t: 4, pos: [786, 66, 40], target: [685, 38, 0], fov: 54 },
+          { t: 9, pos: [463, 48, 20], target: [390, 31, 0], fov: 52 },
+          { t: 14, pos: [281, 11, 0], target: [261, 8.8, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'shechinah_enters',
+        era: 'bayis_shlishi',
+        lighting: 'midday',
+        durationSec: 16,
+        audioCue: 'celestial_fire',
+        title: {
+          en: 'The Glory of Hashem Fills the Third Beis HaMikdash',
+          he: 'כבוד ה׳ ממלא את בית המקדש השלישי',
+        },
+        narration: {
+          en: 'Passing through the Eastern Gates into the hundred-amah House, the Glory of Hashem fills the entire Third Sanctuary. A voice calls out from within: “This is the place of My throne and the place of the soles of My feet, where I shall dwell among the Children of Israel forever!”',
+          he: 'כבוד ה׳ בא אל הבית דרך השער הפונה קדים וממלא את הבית השלישי כולו, וקול נשמע מתוך הבית: ״את מקום כסאי ואת מקום כפות רגליי אשר אשכון שם בתוך בני ישראל לעולם!״',
+        },
+        citation: {
+          en: 'Yechezkel 43:4–7, 43:10–12',
+          he: 'יחזקאל מ״ג, ד׳–ז׳, י׳–י״ב',
+        },
+        sourceId: 'sanctuary_facade',
+        glide: [
+          { t: 0, pos: [281, 11, 0], target: [261, 8.8, 0], fov: 54 },
+          { t: 2.4, pos: [222, 10, 0], target: [203, 9.3, 0], fov: 56 },
+          { t: 4.3, pos: [182, 13, 0], target: [158, 11, 0], fov: 54 },
+          { t: 6, pos: [124, 15, 0], target: [105, 13.8, 0], fov: 54 },
+          { t: 8.1, pos: [71, 15, 0], target: [53, 14.3, 0], fov: 56 },
+          { t: 10.1, pos: [30, 22, 0], target: [7, 23, 0], fov: 56 },
+          { t: 11.4, pos: [-1, 24, 0], target: [-28, 22, 0], fov: 55 },
+          { t: 12.8, pos: [-46, 20, 0], target: [-65, 17.6, 0], fov: 54 },
+          { t: 15.5, pos: [-77, 19, 0], target: [-90, 19.8, 0], fov: 58 },
+        ],
+      },
+      {
+        id: 'shechinah_sealed',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: {
+          en: '“This Gate Shall Be Shut — It Shall Not Be Opened”',
+          he: '״השער הזה סגור יהיה — לא ייפתח!״',
+        },
+        narration: {
+          en: 'Returning to the outer Eastern Gate of the Sanctuary, Yechezkel sees its monumental bronze doors closed fast. Hashem declares: “This gate shall remain shut; no man shall enter by it, because Hashem, the G-d of Israel, has entered through it — therefore it shall remain shut forever!”',
+          he: 'בשובו אל שער המקדש החיצון הפונה קדים רואה יחזקאל את דלתות הנחושת האדירות סגורות, וה׳ אומר לו: ״השער הזה סגור יהיה, לא ייפתח ואיש לא יבוא בו — כי ה׳ אלוקי ישראל בא בו, והיה סגור!״',
+        },
+        citation: {
+          en: 'Yechezkel 44:1–2 · Rashi & Radak on Yechezkel 44:2',
+          he: 'יחזקאל מ״ד, א׳–ב׳ · רש״י ורד״ק שם',
+        },
+        sourceId: 'east_gate_bronze_doors',
+        glide: [
+          { t: 0, pos: [266, 9.5, 10], target: [248, 9.0, 0], fov: 48 },
+          { t: 10, pos: [264, 10.2, -9], target: [248, 9.5, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'shechinah_nasi',
+        era: 'bayis_shlishi',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: {
+          en: 'The Nasi in the Gate Vestibule — “Hashem Shammah!”',
+          he: 'הנשיא באולם השער — ״ה׳ שמה״ לעולם',
+        },
+        narration: {
+          en: 'Yet the Nasi — whom Radak identifies with King Mashiach — enters through the gate’s western vestibule to sit and partake of sacred bread before Hashem and departs by that same way, while the rebuilt Sanctuary stands in eternal peace and the city’s name from that day onward is “Hashem Shammah — Hashem is There!”',
+          he: 'רק הנשיא — שלדברי הרד״ק הוא המלך המשיח — נכנס דרך אולם השער המערבי לשבת ולאכול לחם לפני ה׳ ומדרכו יצא, וכל ישראל מתכנסים בשלום נצח בהר הבית השלישי ושם העיר מיום ההוא ״ה׳ שמה״!',
+        },
+        citation: {
+          en: 'Yechezkel 44:3, 48:35 · Radak on 44:3 · Rambam, Melachim 11:1',
+          he: 'יחזקאל מ״ד, ג׳; מ״ח, ל״ה · רד״ק שם · רמב״ם מלכים י״א, א׳',
+        },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [176, 8.2, 14], target: [200, 5.5, 0], fov: 48 },
+          { t: 10, pos: [162, 14.0, 24], target: [204, 8.0, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+} satisfies Record<string, TanachStorySpec>;

@@ -12,7 +12,7 @@
  * one in another era, `eraNote` quotes it. Where none does, `eraNote` and the narration say so.
  * Where the sources give no measurement, the note of the citation says that the model chose one.
  */
-import type { Vec3 } from './dimensions'
+import { MOUNTAIN_PYRE, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, type TempleEraId } from './eras'
 import type { SequenceSceneState, SequenceStage } from './sequences'
 import type { TorahCitation } from './sources'
@@ -267,9 +267,7 @@ const add = (a: readonly number[], x: number, y: number, z: number): Vec3 => [a[
 const square = (c: Vec3, x: number, z: number): readonly Vec3[] =>
   [add(c, -x, 0, -z), add(c, x, 0, -z), add(c, -x, 0, z), add(c, x, 0, z)]
 
-/** On the slope of Har HaMishchah, in a clearing between the olive trees. The terrace of the pyre is level with its foot. */
-const MOUNTAIN_PYRE: Vec3 = [1006, 2, 0]
-const CAUSEWAY_END = { x1: 993, y1: MOUNTAIN_PYRE[1] }
+const CAUSEWAY_END = { x1: MOUNTAIN_PYRE[0] - 13, y1: MOUNTAIN_PYRE[1] }
 
 /**
  * Places in the land round Jerusalem. The pool lies in the valley south of Har HaBayis, about 500 metres from

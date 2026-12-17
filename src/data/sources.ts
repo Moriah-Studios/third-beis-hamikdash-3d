@@ -1383,6 +1383,82 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       house('4:1–2', 'The Rambam records the hiding place and explains the two curtains a cubit apart.'),
     ],
   },
+  {
+    id: 'parah_adumah_causeway', era: 'bayis_sheni', category: 'architecture',
+    titleEn: 'Kevesh HaParah · causeway to Har HaMishchah', titleHe: 'כבש הפרה · הדרך להר המשחה',
+    focusAmos: view([345, 34, -58], [430, 2, 0], 55),
+    summary: 'A raised causeway led from Har HaBayis across the valley to Har HaMishchah. It stood on arches above arches, with each arch set over a solid pier, so that impurity from a hidden grave below could not rise through it.',
+    citations: [
+      cite('Mishnah Parah', '3:6', 'Describes the arches above arches. The Kohen, the heifer and all who helped went out over them to Har HaMishchah.'),
+      cite('Mishnah Parah', '3:7', 'The elders of Israel went ahead on foot to Har HaMishchah.'),
+      middos('1:3', 'The heifer and those who went with it left Har HaBayis by the eastern gate.'),
+      middos('2:4', 'The eastern wall was low, so that the Kohen on the mountain could see the doorway of the Heichal when he sprinkled.'),
+      cite('Mishnah Shekalim', '4:2', 'Discusses who paid for the causeway. Abba Shaul says that the Kohanim Gedolim built it at their own expense.'),
+      cite('Rambam, Hilchos Parah Adumah', '3:1', 'Records the causeway and explains that the space under the arches guards against a grave in the depths.'),
+    ],
+    reconciliation: 'The model draws the causeway during the Parah Adumah scenes. The Mishnah gives its form and gives no measurements, so its width, its height and the number of arches are reconstructed.',
+    certainty: {
+      level: 'explicit',
+      en: 'The Mishnah describes the two tiers of arches and their purpose. The measurements and the stonework are reconstructed.',
+      he: 'במשנה מפורשים הכיפין שעל גבי כיפין וטעמם. המידות ומלאכת האבן משוחזרות.',
+    },
+  },
+  {
+    id: 'hakhel_bimah', era: 'bayis_sheni', category: 'avodah',
+    titleEn: 'Bimas Hakhel · the king’s wooden platform', titleHe: 'בימת ההקהל',
+    focusAmos: view([119.5, 19, 20], [93.5, 8, -1], 52),
+    summary: 'After the first day of Sukkos in the year following Shemittah, a wooden platform was set up in the Azarah for the king. Men, women and children gathered round it to hear him read from the book of Devarim.',
+    citations: [
+      cite('Devarim', '31:10–12', 'Commands the gathering of men, women, children and strangers on Sukkos, after every seven years.'),
+      cite('Mishnah Sotah', '7:8', 'Describes the wooden platform, how the Torah scroll was passed to the king, the passages he read and the eight blessings.'),
+      bavli('Sotah', '41b', 'Places the reading in Ezras Nashim, because only kings of the House of David may sit in the Azarah itself.'),
+      cite('Rambam, Hilchos Chagigah', '3:3–4', 'Trumpets call the people together, and the large wooden platform stands in the middle of Ezras Nashim.'),
+    ],
+    reconciliation: 'The sources do not give the size of the platform. The model shows it 10 amos wide and 3½ amos high during the Hakhel scenes.',
+    certainty: {
+      level: 'explicit',
+      en: 'The Mishnah states that the platform was of wood, and the Rambam gives its place. Its size and railing are reconstructed.',
+      he: 'במשנה מפורש שהבימה של עץ, והרמב״ם כותב היכן עמדה. גודלה והמעקה שלה משוחזרים.',
+    },
+  },
+  {
+    id: 'mishkan_nesiim_wagons', era: 'mishkan', category: 'avodah',
+    titleEn: 'The Nesi’im’s six covered wagons', titleHe: 'עגלות הצב של הנשיאים',
+    dimension: '6 wagons · 12 oxen', focusAmos: view([-2, 10, 25], [-28, 2, 0], 55),
+    summary: 'When the Mishkan was set up, the twelve Nesi’im brought six covered wagons and twelve oxen. Moshe gave two wagons to the family of Gershon and four to the family of Merari. The family of Kehas received none, because they carried the holiest vessels on their shoulders.',
+    citations: [
+      cite('Bamidbar', '7:1–3', 'The Nesi’im bring one wagon for every two of them and one ox for each.'),
+      cite('Bamidbar', '7:4–9', 'Two wagons and four oxen go to Gershon, four wagons and eight oxen go to Merari, and Kehas carries on the shoulder.'),
+      cite('Bamidbar', '7:10–89', 'Records the offerings of the twelve days and the Voice that spoke to Moshe from above the Kapores.'),
+      cite('Rashi on Bamidbar', '7:3', 'The Nesi’im had waited too long to give to the building of the Mishkan, so now they came first.'),
+      bavli('Shabbos', '99a', 'Discusses the length, width and spacing of the wagons that carried the boards.'),
+    ],
+    reconciliation: 'The wagons appear only in the story of the Nesi’im. Their cloth covers, wheels and yokes are reconstructed.',
+    certainty: {
+      level: 'explicit',
+      en: 'The Torah gives the number of wagons and oxen and how they were divided. Their appearance is reconstructed.',
+      he: 'בתורה מפורשים מניין העגלות והבקר וחלוקתם. מראה העגלות משוחזר.',
+    },
+  },
+  {
+    id: 'goren_aravnah', era: 'bayis_rishon', category: 'architecture',
+    titleEn: 'Goren Aravnah · the place of the Mizbeach', titleHe: 'גורן ארוונה היבוסי',
+    dimension: '50 silver shekels · 600 gold shekels', focusAmos: view([18, 18, 28], [-13, 6, 2], 55),
+    summary: 'King David bought the threshing floor of Aravnah the Yevusi, built an altar there and was answered with fire from Heaven. Shlomo built the Beis HaMikdash on that site, and the place of its altar may never be changed.',
+    citations: [
+      cite('Shmuel II', '24:18–25', 'Gad sends David to the threshing floor. David refuses it as a gift and buys the floor and the oxen for fifty silver shekels.'),
+      cite('Divrei HaYamim I', '21:18–22:1', 'Gives six hundred gold shekels for the place and records the fire from Heaven. David declares that this is the House of Hashem.'),
+      chronicles('3:1', 'Shlomo builds the House on Har HaMoriah, on the threshing floor that David had prepared.'),
+      bavli('Zevachim', '116b', 'Reconciles the two prices. One answer is that David collected fifty shekels from each of the twelve tribes.'),
+      house('2:1–2', 'The place of the altar is exact and never changes. Here Avraham bound Yitzchak, and Noach, Kayin, Hevel and Adam brought offerings.'),
+    ],
+    reconciliation: 'Scripture calls him Aravnah in Shmuel and Ornan in Divrei HaYamim. The view shows Shlomo’s altar, which stands on the site of the threshing floor.',
+    certainty: {
+      level: 'explicit',
+      en: 'Scripture records the purchase, the altar and the place. The look of the threshing floor in the story is reconstructed.',
+      he: 'הקנייה, המזבח והמקום מפורשים בכתובים. מראה הגורן בסיפור משוחזר.',
+    },
+  },
 ]
 
 // ---------------------------------------------------------------------------

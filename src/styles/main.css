@@ -1825,6 +1825,9 @@ body.deterministic .hud-restore { display: none !important; }
 .hud .awe-scale-btn.awe-platform-btn:hover { background: rgba(212, 175, 55, 0.2); }
 .hud .awe-scale-btn.awe-platform-btn[aria-pressed='true'] { background: var(--hud-gold); border-color: var(--hud-gold); color: #120e07; }
 .pt-menu-grid { margin-top: 10px; }
+.src-pills.story-groups { flex-wrap: wrap; overflow: visible; margin-top: 12px; }
+.story-groups button { min-height: 36px; }
+.awe-grid[data-story-list][hidden] { display: none; }
 .hud-tabs [data-open='play'] { color: #8eecef; }
 .hud-tabs [data-open='play'][aria-expanded='true'] { color: #091316; background: #5ce1e6; border-color: #5ce1e6; }
 .pt-rot-pair { display: inline-flex; gap: 4px; align-items: center; }

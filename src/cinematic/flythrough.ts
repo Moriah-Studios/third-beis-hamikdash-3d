@@ -2565,7 +2565,7 @@ export class CinematicFlythrough {
   }
 
   /** Advance the interactive loop. Frame capture uses `seek` instead. */
-  update(dt: number): void {
+  update(dt: number, glideTime?: number): void {
     if (this.currentMode === 'cinematic') {
       if (this.isPlaying && !this.deterministic) {
         this.currentTime = clampTime(this.currentTime + dt, this.era);
@@ -2578,7 +2578,7 @@ export class CinematicFlythrough {
     }
     if (!this.deterministic) this.idle += dt;
     if (this.glide) {
-      this.advanceGlide(dt);
+      this.advanceGlide(dt, glideTime);
       this.applyExplore(1);
       return;
     }
@@ -2596,10 +2596,11 @@ export class CinematicFlythrough {
     this.applyExplore(1);
   }
 
-  private advanceGlide(dt: number): void {
+  private advanceGlide(dt: number, glideTime?: number): void {
     const g = this.glide;
     if (!g) return;
-    g.elapsed += Math.min(dt, 0.08);
+    // Story glides follow the cast's clock, including pauses and slow frames.
+    g.elapsed = glideTime ?? (g.elapsed + Math.min(dt, 0.08));
     const pts = g.waypoints;
     const last = pts[pts.length - 1]!;
     if (g.elapsed >= g.totalDuration) {
