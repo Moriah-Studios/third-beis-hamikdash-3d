@@ -9,14 +9,69 @@ namespace ThirdBeisHaMikdash.EnginePack
     [Serializable]
     public class TemplePackManifest
     {
+        public string schemaVersion;
         public string name;
         public string version;
-        public string license;
+        public string mode;
+        /// <summary>Pack-level GLB compression mode: "meshopt" (EXT_meshopt_compression) or "none".</summary>
+        public string compression;
+        public ManifestLicenseData license;
         public string generatedAt;
         public float amahMeters = 0.48f;
-        public string coordinateSystem;
-        public ManifestDataPaths data;
+        public ManifestCoordinateSystemData coordinateSystem;
+        public ManifestDataSection data;
         public ManifestDataPaths files;
+        public ManifestModelsSection models;
+        public ManifestModelEntry[] eras;
+        public ManifestModelEntry[] keilim;
+    }
+
+    [Serializable]
+    public class ManifestLicenseData
+    {
+        public string name;
+        public string spdx;
+        public string url;
+        public string file;
+    }
+
+    [Serializable]
+    public class ManifestCoordinateSystemData
+    {
+        public string up;
+        public string east;
+        public string south;
+        public string unit;
+        public float amahMeters = 0.48f;
+        public string handedness;
+    }
+
+    [Serializable]
+    public class ManifestDataEntry
+    {
+        public string path;
+        public long bytes;
+        public string sha256;
+    }
+
+    [Serializable]
+    public class ManifestDataSection
+    {
+        public ManifestDataEntry dimensions;
+        public ManifestDataEntry herodianMount;
+        public ManifestDataEntry eras;
+        public ManifestDataEntry sources;
+        public ManifestDataEntry shittos;
+        public ManifestDataEntry sequences;
+        public ManifestDataEntry events;
+        public ManifestDataEntry stories;
+        public ManifestDataEntry playthroughs;
+        public ManifestDataEntry keilim;
+    }
+
+    [Serializable]
+    public class ManifestModelsSection
+    {
         public ManifestModelEntry[] eras;
         public ManifestModelEntry[] keilim;
     }
@@ -36,6 +91,14 @@ namespace ThirdBeisHaMikdash.EnginePack
         public string id;
         public string glb;
         public string path;
+        /// <summary>Uncompressed GLB byte length prior to meshopt optimization.</summary>
+        public long rawBytes;
+        /// <summary>Final on-disk GLB byte length.</summary>
+        public long bytes;
+        /// <summary>Compression codec: "meshopt" (EXT_meshopt_compression) or "none".</summary>
+        public string compression;
+        /// <summary>SHA-256 hex digest of the final GLB file.</summary>
+        public string sha256;
     }
 
     [Serializable]
@@ -161,6 +224,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         public string reconciliation;
         public string poiId;
         public EraCameraData focusAmos;
+        public SourceHebrewData he;
         public SourceHebrewData hebrew;
         public SourceCertaintyData certainty;
     }
@@ -264,6 +328,7 @@ namespace ThirdBeisHaMikdash.EnginePack
     [Serializable]
     internal class ErasFileWrapper
     {
+        public EraSpecData[] TEMPLE_ERAS;
         public EraSpecData[] eras;
         public EraSpecData[] items;
     }

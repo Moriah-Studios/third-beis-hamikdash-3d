@@ -30,18 +30,21 @@ flowchart LR
 
 ## CLI Usage
 
-The exporter is wired into `package.json` as `export:engine` and requires zero extra npm dependencies beyond the repository's existing `vite` + `three` (plus Playwright + Chromium only when exporting `.glb` models):
+The exporter is wired into `package.json` as `export:engine`. Stage 2 GLB optimization uses `@gltf-transform/*` + `meshoptimizer` (installed as devDependencies) to apply `EXT_meshopt_compression` + `KHR_mesh_quantization` + `dedup`/`prune` by default; Playwright + Chromium are only needed when exporting `.glb` models:
 
 ```bash
 # Fast data-only build (<2s): emits manifest.json, LICENSE, and all 10 data/*.json files
 npm run export:engine -- --data-only
 
-# Full export (default: bayis_shlishi + bayis_sheni eras + all 6 Keilim GLBs)
+# Full compressed export (default: bayis_shlishi + bayis_sheni eras + all 6 Keilim GLBs with EXT_meshopt_compression)
 npm run build
 npm run export:engine
 
-# Export all 6 historical & prophetic eras + all 6 Keilim
+# Export all 6 historical & prophetic eras + all 6 Keilim (compressed)
 npm run export:engine -- --all-eras
+
+# Uncompressed raw GLB export (opt out of EXT_meshopt_compression + quantization)
+npm run export:engine -- --no-compress
 
 # Custom selection and output directory
 npm run export:engine -- \
@@ -51,6 +54,9 @@ npm run export:engine -- \
 
 # Eras only (skip Keilim Studio GLBs) on a custom local preview port
 npm run export:engine -- --all-eras --no-keilim --port=4195
+
+# Validate an exported pack (LICENSE, manifest SHA-256s, GLB headers, copyright, kli-part-* nodes)
+node scripts/validate-engine-pack.mjs out/engine-pack
 ```
 
 ### CLI Flags
@@ -63,6 +69,7 @@ npm run export:engine -- --all-eras --no-keilim --port=4195
 | `--all-eras` | `false` | Export all 6 eras: `mishkan`, `shiloh`, `bayis_rishon`, `bayis_sheni_ezra`, `bayis_sheni`, `bayis_shlishi`. |
 | `--keilim=<list>` | All 6 Keilim | Comma-separated vessel IDs: `aron_habris`, `menorah`, `shulchan`, `mizbeach_hazahav`, `kiyor`, `mizbeach_haolah`. |
 | `--no-keilim` | `false` | Skip Keilim Studio `.glb` exports. |
+| `--no-compress` | `false` | Disable `EXT_meshopt_compression` + quantization/dedup/prune and emit raw uncompressed `.glb` files. |
 | `--port=<port>` | `4185` | Local static HTTP server port used during headless Chromium capture. |
 
 ### Output Structure
@@ -86,6 +93,33 @@ out/engine-pack/
     ├── eras/<eraId>.glb         # Full architectural era GLB (meters, Y-up, PBR textures baked)
     └── keilim/<kliId>.glb       # Studio vessel GLB preserving `kli-part-<id>` node hierarchy
 ```
+
+### GLB Optimization & Compression (`EXT_meshopt_compression`)
+
+By default, Stage 2 runs a lossless/near-lossless glTF-Transform pipeline (`@gltf-transform/core`, `@gltf-transform/extensions`, `@gltf-transform/functions`, and `meshoptimizer`) on every captured `.glb`:
+
+1. **`dedup()`** — Deduplicates identical accessors, meshes, materials, and embedded PBR textures without altering node hierarchies.
+2. **`prune({ keepLeaves: true, keepExtras: true })`** — Removes orphaned resources and unused vertex attributes while keeping every named scene node and hierarchy intact.
+3. **`meshopt({ encoder: MeshoptEncoder, level: 'medium' })`** — Reorders vertex/index buffers for cache & compression locality, applies `KHR_mesh_quantization` (14-bit positions, 10-bit normals, 12-bit UVs — zero mesh decimation or topology distortion), and encodes buffer views with **`EXT_meshopt_compression`**.
+
+**Preservation & verification invariants (enforced on every export and by `scripts/validate-engine-pack.mjs`):**
+- Every `kli-part-*` node name and parent/child hierarchy in Keilim `.glb` files is preserved identically so Godot `KeilimStudioController.gd` and Unity `TemplePackLoader.cs` explode/cutaway controllers work unchanged.
+- `asset.copyright` (`Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.farbreng.org/LICENSE`) is preserved inside the compressed `.glb` JSON chunk.
+- `manifest.json` records top-level `compression` (`"meshopt"` or `"none"`) and per-model `{ id, path, rawBytes, bytes, compression, sha256 }` so downstream tooling can track exact compression ratios and verify SHA-256 digests.
+- Pass `--no-compress` to skip Stage 2 optimization and emit raw uncompressed `.glb` files (`compression: "none"`, `rawBytes === bytes`).
+
+**Measured size savings (headless Chromium export):**
+
+| Asset | Raw GLB | Meshopt GLB | Reduction | Notes |
+| :--- | ---: | ---: | ---: | :--- |
+| `models/eras/bayis_shlishi.glb` | 166.4 MB | 74.1 MB | **-55.5%** | Geometry compressed to 27.3 MB (`EXT_meshopt_compression`); remaining 45.7 MB is embedded lossless PNG PBR textures |
+| `models/keilim/aron_habris.glb` | 9.5 MB | 3.8 MB | **-60.1%** | All 10 `kli-part-*` sub-part nodes & hierarchy preserved identically |
+
+### Automated Releases (GitHub Actions)
+
+`.github/workflows/engine-pack.yml` builds, validates, archives, and publishes engine packs automatically:
+- **Manual builds (`workflow_dispatch`):** Configurable `eras` (comma-separated, `all`, or `none`), `keilim` (comma-separated, `all`, or `none`), `compress` (default `true`; set `false` for uncompressed Godot 4 GLBs), and `data_only` (default `false`). Runs with read-only `contents: read` permissions and uploads a `.zip` archive (including `LICENSE`, `manifest.json`, `data/`, and `models/`) plus `.sha256` checksum as a workflow artifact.
+- **GitHub Releases (`release: [published]`):** Automatically exports all 6 eras and all 6 Keilim with `EXT_meshopt_compression`, runs `scripts/validate-engine-pack.mjs` verifying all 12 models, and attaches the verified `.zip` and `.sha256` assets to the published GitHub Release via a dedicated `publish-release` job.
 
 ---
 
@@ -135,6 +169,11 @@ Target directory convention: `engines/godot/` (Desktop, Android/iOS Mobile, Meta
    cp -R out/engine-pack engines/godot/assets/engine-pack
    ```
 2. **Import `.glb` scenes:**
+   - **Important — Compression note for Godot 4.3+:** Godot 4.3's built-in `GLTFDocument` does not register decoders for required `EXT_meshopt_compression` or `KHR_mesh_quantization` extensions and will reject compressed GLBs unless a custom glTF extension plugin is installed or the models are decoded first. For direct out-of-the-box Godot 4 import (both editor `PackedScene` import and runtime `GLTFDocument.append_from_file()`), export uncompressed GLBs with **`--no-compress`**:
+     ```bash
+     npm run export:engine -- --no-compress
+     ```
+     *(Or trigger `.github/workflows/engine-pack.yml` via `workflow_dispatch` with `compress: false`, or decompress an existing compressed `.glb` locally with `@gltf-transform/cli`.)*
    - Open the project in Godot 4.3+. Godot automatically imports `models/eras/*.glb` and `models/keilim/*.glb` as `PackedScene`s with PBR `StandardMaterial3D` materials (albedo, metallic/roughness, normal maps).
    - For static architectural eras, either keep `Physics -> Generate Collider` disabled on the raw GLB and spawn lightweight `BoxShape3D` colliders from `data/dimensions.json` (`WALL_COLLIDERS`) for exact parity with the web walker, or selectively enable trimesh collision on stair/ramp meshes.
 3. **Load Torah JSON data & Hebrew RTL text:**
@@ -153,9 +192,10 @@ Target directory convention: `engines/godot/` (Desktop, Android/iOS Mobile, Meta
 
 Target directory convention: `engines/unity/` (Desktop, Mobile, Meta Quest OpenXR, Apple VisionOS).
 
-1. **Install glTFast:**
+1. **Install glTFast & Meshopt Decompressor:**
    - In Unity 2022.3 LTS or Unity 6 (URP template), open **Window → Package Manager → + → Add package by name** and install:
      - `com.unity.cloud.gltfast`
+     - `com.unity.meshopt.decompress` *(required by glTFast to decode default `EXT_meshopt_compression` `.glb` files; omit only if exporting raw models via `--no-compress`)*
      - `com.unity.textmeshpro` (for UI)
 2. **Place the engine pack in the Unity project:**
    - **Editor-time prefabs (recommended for baked lightmaps):** Copy `out/engine-pack/models/` into `engines/unity/Assets/TemplePack/Models/`. glTFast imports each `.glb` as a URP `Universal Render Pipeline/Lit` prefab with embedded textures.

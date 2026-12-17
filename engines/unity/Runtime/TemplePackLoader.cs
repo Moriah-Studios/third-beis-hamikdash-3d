@@ -7,6 +7,12 @@
 //   flipping the X axis: (x, y, z)_glTF -> (-x, y, z)_Unity.
 //   Wall colliders, era cameras, and Keilim explode offsets apply the exact same X-axis flip
 //   so physics, camera presets, and exploded vessels align 1:1 with imported GLB scenes.
+//
+// Compression:
+//   Default engine-pack GLBs use EXT_meshopt_compression + KHR_mesh_quantization while
+//   preserving every `kli-part-*` node name and hierarchy. Install `com.unity.meshopt.decompress`
+//   alongside `com.unity.cloud.gltfast` via Unity Package Manager (or export with `--no-compress`
+//   when targeting an importer without meshopt decompression).
 
 using System;
 using System.Collections.Generic;
@@ -77,6 +83,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             get
             {
                 if (Dimensions != null) return Dimensions.GetAmahMeters();
+                if (Manifest?.coordinateSystem != null && Manifest.coordinateSystem.amahMeters > 0f) return Manifest.coordinateSystem.amahMeters;
                 if (Manifest != null && Manifest.amahMeters > 0f) return Manifest.amahMeters;
                 return DefaultAmahMeters;
             }
@@ -134,14 +141,15 @@ namespace ThirdBeisHaMikdash.EnginePack
                 Debug.LogWarning($"[TemplePackLoader] manifest.json not found at '{ResolvePackPath("manifest.json")}'. Using default paths.", this);
             }
 
-            ManifestDataPaths dataPaths = Manifest?.data ?? Manifest?.files;
+            ManifestDataSection dataSection = Manifest?.data;
+            ManifestDataPaths legacyPaths = Manifest?.files;
 
-            string erasJson = await ReadTextFileAsync(ResolveDataPath(dataPaths?.eras, "data/eras.json"), cancellationToken);
+            string erasJson = await ReadTextFileAsync(ResolveDataPath(dataSection?.eras?.path ?? legacyPaths?.eras, "data/eras.json"), cancellationToken);
             if (!string.IsNullOrEmpty(erasJson))
             {
                 EraSpecData[] eras = ParseArrayOrWrapper<ErasFileWrapper, EraSpecData>(
                     erasJson,
-                    w => w.eras ?? w.items);
+                    w => w.TEMPLE_ERAS ?? w.eras ?? w.items);
                 foreach (EraSpecData era in eras)
                 {
                     if (era != null && !string.IsNullOrEmpty(era.id))
@@ -151,7 +159,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 }
             }
 
-            string sourcesJson = await ReadTextFileAsync(ResolveDataPath(dataPaths?.sources, "data/sources.json"), cancellationToken);
+            string sourcesJson = await ReadTextFileAsync(ResolveDataPath(dataSection?.sources?.path ?? legacyPaths?.sources, "data/sources.json"), cancellationToken);
             if (!string.IsNullOrEmpty(sourcesJson))
             {
                 SourceEntryData[] sources = ParseArrayOrWrapper<SourcesFileWrapper, SourceEntryData>(
@@ -166,13 +174,13 @@ namespace ThirdBeisHaMikdash.EnginePack
                 }
             }
 
-            string dimensionsJson = await ReadTextFileAsync(ResolveDataPath(dataPaths?.dimensions, "data/dimensions.json"), cancellationToken);
+            string dimensionsJson = await ReadTextFileAsync(ResolveDataPath(dataSection?.dimensions?.path ?? legacyPaths?.dimensions, "data/dimensions.json"), cancellationToken);
             if (!string.IsNullOrEmpty(dimensionsJson))
             {
                 Dimensions = JsonUtility.FromJson<DimensionsData>(dimensionsJson);
             }
 
-            string keilimJson = await ReadTextFileAsync(ResolveDataPath(dataPaths?.keilim, "data/keilim.json"), cancellationToken);
+            string keilimJson = await ReadTextFileAsync(ResolveDataPath(dataSection?.keilim?.path ?? legacyPaths?.keilim, "data/keilim.json"), cancellationToken);
             if (!string.IsNullOrEmpty(keilimJson))
             {
                 KeilimSpecData[] keilim = ParseArrayOrWrapper<KeilimFileWrapper, KeilimSpecData>(
@@ -444,7 +452,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             string effectiveLang = string.IsNullOrEmpty(lang) ? language : lang;
             bool useHebrew = effectiveLang == "he";
-            SourceHebrewData he = entry.hebrew;
+            SourceHebrewData he = entry.he ?? entry.hebrew;
 
             return new LocalizedSourceView
             {
@@ -543,9 +551,10 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private string ResolveEraGlbPath(string eraId)
         {
-            if (Manifest?.eras != null)
+            ManifestModelEntry[] eraEntries = Manifest?.models?.eras ?? Manifest?.eras;
+            if (eraEntries != null)
             {
-                foreach (ManifestModelEntry entry in Manifest.eras)
+                foreach (ManifestModelEntry entry in eraEntries)
                 {
                     if (entry != null && entry.id == eraId)
                     {
