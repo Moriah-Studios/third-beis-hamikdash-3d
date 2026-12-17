@@ -881,17 +881,19 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
                 // XRGeneralSettingsPerBuildTarget + XRManagerSettings: create them when the project has none yet.
                 string settingsKey = (string)general.GetField("k_SettingsKey", BindingFlags.Public | BindingFlags.Static).GetValue(null);
                 UnityEngine.Object container = FindOrCreateXrSettings(perTarget, settingsKey);
-                MethodInfo hasManager = perTarget.GetMethod("HasManagerSettingsForBuildTarget");
+                MethodInfo hasManager = RequireMethod(perTarget, "HasManagerSettingsForBuildTarget", BindingFlags.Instance, typeof(BuildTargetGroup));
                 if (!(bool)hasManager.Invoke(container, new object[] { group }))
                 {
-                    perTarget.GetMethod("CreateDefaultManagerSettingsForBuildTarget").Invoke(container, new object[] { group });
+                    RequireMethod(perTarget, "CreateDefaultManagerSettingsForBuildTarget", BindingFlags.Instance, typeof(BuildTargetGroup)).Invoke(container, new object[] { group });
                 }
 
-                object manager = perTarget.GetMethod("ManagerSettingsForBuildTarget").Invoke(container, new object[] { group });
-                object generalSettings = perTarget.GetMethod("SettingsForBuildTarget").Invoke(container, new object[] { group });
+                object manager = RequireMethod(perTarget, "ManagerSettingsForBuildTarget", BindingFlags.Instance, typeof(BuildTargetGroup)).Invoke(container, new object[] { group });
+                object generalSettings = RequireMethod(perTarget, "SettingsForBuildTarget", BindingFlags.Instance, typeof(BuildTargetGroup)).Invoke(container, new object[] { group });
                 general.GetProperty("InitManagerOnStart").SetValue(generalSettings, true);
 
-                MethodInfo assign = store.GetMethod("AssignLoader", BindingFlags.Public | BindingFlags.Static);
+                Type managerType = Type.GetType("UnityEngine.XR.Management.XRManagerSettings, " + ManagementAssembly, true);
+                MethodInfo assign = RequireMethod(store, "AssignLoader", BindingFlags.Static,
+                    managerType, typeof(string), typeof(BuildTargetGroup));
                 bool assigned = (bool)assign.Invoke(null, new object[] { manager, loader.FullName, group });
                 EditorUtility.SetDirty(container);
 
@@ -907,6 +909,25 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
                 Debug.LogException(inner);
                 return $"OpenXR setup failed: {inner.Message}";
             }
+        }
+
+        private static MethodInfo RequireMethod(Type type, string name, BindingFlags scope, params Type[] parameterTypes)
+        {
+            foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.DeclaredOnly | scope))
+            {
+                if (method.Name != name || method.IsGenericMethodDefinition) continue;
+
+                ParameterInfo[] parameters = method.GetParameters();
+                if (parameters.Length != parameterTypes.Length) continue;
+
+                int index = 0;
+                while (index < parameters.Length && parameters[index].ParameterType == parameterTypes[index])
+                    index++;
+
+                if (index == parameters.Length) return method;
+            }
+
+            throw new MissingMethodException(type.FullName, name);
         }
 
         private static UnityEngine.Object FindOrCreateXrSettings(Type perTarget, string settingsKey)
@@ -931,10 +952,10 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
         private static string EnableOpenXrFeatures(Type openXrSettings, BuildTargetGroup group, bool quest)
         {
             Type featureHelpers = Type.GetType("UnityEditor.XR.OpenXR.Features.FeatureHelpers, " + OpenXrEditorAssembly, true);
-            featureHelpers.GetMethod("RefreshFeatures", new[] { typeof(BuildTargetGroup) })
+            RequireMethod(featureHelpers, "RefreshFeatures", BindingFlags.Static, typeof(BuildTargetGroup))
                 .Invoke(null, new object[] { group });
 
-            object settings = openXrSettings.GetMethod("GetSettingsForBuildTargetGroup", BindingFlags.Public | BindingFlags.Static)
+            object settings = RequireMethod(openXrSettings, "GetSettingsForBuildTargetGroup", BindingFlags.Static, typeof(BuildTargetGroup))
                 .Invoke(null, new object[] { group });
             if (settings == null)
                 throw new BuildFailedException($"0 OpenXR features enabled for {group}. OpenXR settings were not created.");
@@ -962,8 +983,8 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             }
 
             Type featureBase = Type.GetType("UnityEngine.XR.OpenXR.Features.OpenXRFeature, " + OpenXrAssembly, true);
-            var features = (UnityEngine.Object[])openXrSettings.GetMethod("GetFeatures", Type.EmptyTypes)
-                .MakeGenericMethod(featureBase).Invoke(settings, null);
+            var features = (UnityEngine.Object[])RequireMethod(openXrSettings, "GetFeatures", BindingFlags.Instance)
+                .Invoke(settings, null);
             PropertyInfo enabledProperty = featureBase.GetProperty("enabled");
             int enabled = 0;
             foreach (UnityEngine.Object feature in features)
