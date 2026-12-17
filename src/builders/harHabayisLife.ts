@@ -1713,7 +1713,7 @@ const THIRD: Plan = {
   circuit: { x0: 122, x1: 190, z0: -56, z1: 24, y: 0 },
   bridges: [[112.6, 127.4], [184.6, 197]],
   sanhedrin: anchorOf('har_sanhedrin_71', SOUTH),
-  courts: [anchorOf('har_courts_23', EAST), { x: 108, y: 0, z: -27, turn: WEST }],
+  courts: [anchorOf('har_courts_23', EAST), { x: 112.5, y: 0, z: -31, turn: WEST }],
   chests: anchorOf('har_thirteen_shofaros', SOUTH),
   wood: {
     ...anchorOf('har_wood_chamber', SOUTH),
@@ -1751,6 +1751,23 @@ const THIRD: Plan = {
   // Past the eastern gate, the two eastern corners of the inner court, and its gate.
   round: [
     ...[[195, 62], [195, 7.2]], ...[[195, -1.2], [195, -62], [62, -62], [62, -17], [114.6, -17], [114.6, -1.2]], ...[[114.6, 7.2], [114.6, 17], [62, 17], [62, 62]],
+  ].map(([x, z]) => thirdCourt(x!, z!)),
+};
+
+const THIRD_EZRAS_NASHIM: Plan = {
+  ...THIRD,
+  // Stay strictly inside the open central plaza of Ezras Nashim (x ∈ [102.5, 183.5], clearing the 15 steps r=20.5,
+  // the 4 corner Lishkos |z|>=43, and the East Balcony columns x=179.6).
+  circuit: { x0: 128, x1: 174, z0: -38, z1: 38, y: 0.08 },
+  bridges: [[124, 132], [170, 178]],
+  // Clear of West Wall (x=102.5), NW Lishkah (z=-43), and 15 semicircular steps (r=20.5 at x=100).
+  courts: [anchorOf('har_courts_23', EAST), { x: 112.5, y: 0.08, z: -31, turn: WEST }],
+  // Centered in the open northern bay between NW Lishkah (x=124.5) and NE Lishkah (x=161.5), south of North Balcony (-61).
+  chests: { x: 143, y: 0.08, z: -55, turn: SOUTH },
+  // Patrol outside the Ezras Nashim perimeter walls (z=±67.5) without clipping any wall.
+  round: [
+    [195, 74], [195, 7.2], [195, -1.2], [195, -74], [62, -74], [62, -17], [96, -17],
+    [62, -17], [62, 17], [96, 17], [62, 17], [62, 74],
   ].map(([x, z]) => thirdCourt(x!, z!)),
 };
 
@@ -3045,9 +3062,9 @@ function holdTorch(m: Matrix, pole: number, { flame, glow }: Torch, t: number, s
   upright(m('glow'), glow, out, 0, size, 1);
 }
 
-function makeStage(era: TempleEraId, night: boolean, holyDay: boolean, m: Matrix): Stage {
+function makeStage(era: TempleEraId, night: boolean, holyDay: boolean, ezrasNashim: boolean, m: Matrix): Stage {
   const stage = new Stage(era);
-  const plan = PLANS[era];
+  const plan = era === 'bayis_shlishi' && ezrasNashim ? THIRD_EZRAS_NASHIM : PLANS[era];
   const here = (id: HarHabayisStationId): boolean => {
     const { eras, schedule, weekdayOnly } = HAR_HABAYIS_STATIONS.find((s) => s.id === id)!;
     return eras.includes(era) && (!night || schedule === 'always') && !(holyDay && weekdayOnly);
@@ -3095,14 +3112,15 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const matrices = new Map<LayerName, Matrices>();
   const capacities = new Map<LayerName, number>();
   const m: Matrix = (name) => matrices.get(name)!;
-  // Build stages lazily per (era, night, holyDay) instead of eagerly constructing all 24 upfront.
-  const stageKey = (id: TempleEraId, dark: boolean, holy: boolean): string => `${id}:${dark}:${holy}`;
+  // Build stages lazily per (era, night, holyDay, ezrasNashim) instead of eagerly constructing all upfront.
+  const stageKey = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): string =>
+    `${id}:${dark}:${holy}:${id === 'bayis_shlishi' && nashim}`;
   const stages = new Map<string, Stage>();
-  const getStage = (id: TempleEraId, dark: boolean, holy: boolean): Stage => {
-    const key = stageKey(id, dark, holy);
+  const getStage = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): Stage => {
+    const key = stageKey(id, dark, holy, nashim);
     let built = stages.get(key);
     if (!built) {
-      built = makeStage(id, dark, holy, m);
+      built = makeStage(id, dark, holy, nashim, m);
       stages.set(key, built);
     }
     return built;
@@ -3117,7 +3135,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let nearPx = 24;
   let time = 0;
   let disposed = false;
-  let stage = getStage(era, night, holyDay);
+  let stage = getStage(era, night, holyDay, ezrasNashim);
 
   const NEAR_PX_BY_QUALITY: Record<QualityPreset, number> = {
     low: 30,
@@ -3380,7 +3398,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         pair.far.mesh.geometry = far;
       }
     }
-    stage = getStage(era, night, holyDay);
+    stage = getStage(era, night, holyDay, ezrasNashim);
     ensureCapacity(stage);
     movingProps.length = 0;
     for (const [name, mesh] of layers) {
@@ -3667,7 +3685,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     setEzrasNashim(included) {
       if (included === ezrasNashim || disposed) return;
       ezrasNashim = included;
-      if (group.visible) draw(time);
+      if (era === 'bayis_shlishi') show();
+      else if (group.visible) draw(time);
     },
     setVisible(visible) {
       if (visible === group.visible || disposed) return;
