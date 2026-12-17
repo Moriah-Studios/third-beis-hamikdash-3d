@@ -63,6 +63,7 @@ import {
   max,
   min,
   mix,
+  modelNormalMatrix,
   modelViewMatrix,
   modelWorldMatrix,
   modelWorldMatrixInverse,
@@ -1108,7 +1109,7 @@ export function createTslSceneBridge(options: {
     const slope = float(1.0).sub(n.y);
     const broad = fbm2Fast(p.mul(0.0105));
     const mid = fbm2Fast(p.mul(0.065).add(40.0));
-    const near = float(1).sub(smoothstep(0.5, 2.6, max(length(dFdx(p)), length(dFdy(p)))));
+    const near = float(1).sub(smoothstep(0.16, 1.35, max(length(dFdx(p)), length(dFdy(p)))));
     const fine = mix(float(0.5), fbm2Fast(p.mul(0.62).add(7.0)), near);
 
     // Dry-stone contour terraces
@@ -1125,27 +1126,31 @@ export function createTslSceneBridge(options: {
     const g = fbm2Fast(p.mul(0.5));
     const gx = fbm2Fast(p.add(vec2(0.35, 0)).mul(0.5)).sub(g);
     const gz = fbm2Fast(p.add(vec2(0, 0.35)).mul(0.5)).sub(g);
-    const rough = normalize(n.sub(vec3(gx, 0, gz).mul(2.6).mul(near)));
+    const rough = normalize(n.sub(vec3(gx, 0, gz).mul(1.15).mul(near)));
     const downhill = normalize(vec3(n.x, 0.16, n.z).add(1e-5));
-    const relief = normalize(mix(rough, downhill, wall.mul(0.75)));
+    const relief = normalize(mix(rough, downhill, wall.mul(0.48)));
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(mix(relief, n, uAerialBlend.mul(0.82)), 0)).xyz);
     useAerialHaze(mat);
 
     mat.colorNode = Fn(() => {
-      const soil = mix(vec3(0.335, 0.235, 0.140), vec3(0.455, 0.365, 0.235), mid);
-      let grass: Node<'vec3'> = mix(vec3(0.365, 0.330, 0.180), vec3(0.165, 0.198, 0.092), smoothstep(float(0.35), float(0.70), broad));
+      const soil = mix(vec3(0.385, 0.299, 0.183), vec3(0.526, 0.434, 0.292), mid);
+      let grass: Node<'vec3'> = mix(vec3(0.445, 0.396, 0.210), vec3(0.184, 0.215, 0.104), smoothstep(float(0.35), float(0.70), broad));
       grass = mix(grass, vec3(0.300, 0.312, 0.222), smoothstep(float(0.42), float(0.72), fbm2Fast(p.mul(0.019).add(63.0))).mul(0.6));
-      const rock = mix(vec3(0.46, 0.39, 0.29), vec3(0.70, 0.63, 0.50), fine);
+      const bedding = positionWorld.y.mul(0.58).add(broad.mul(0.9)).add(mid.mul(0.22));
+      const seam = float(1).sub(smoothstep(0, 0.15, abs(fract(bedding).sub(0.5))))
+        .mul(float(1).sub(smoothstep(0.08, 0.5, fwidth(bedding))));
+      const rock = mix(vec3(0.46, 0.39, 0.29), vec3(0.70, 0.63, 0.50), fine)
+        .mul(float(1).sub(seam.mul(0.17)));
 
       let col: Node<'vec3'> = mix(soil, grass, smoothstep(float(0.36), float(0.62), mid.mul(0.6).add(fine.mul(0.4))));
-      const bareSlope = smoothstep(float(0.10), float(0.30), slope.add(mid.sub(0.5).mul(0.28)));
+      const bareSlope = smoothstep(float(0.035), float(0.16), slope.add(mid.sub(0.5).mul(0.16)));
       const bareOutcrop = smoothstep(float(0.60), float(0.72), fbm2Fast(p.mul(0.030).add(90.0))).mul(0.8);
       const bare = max(bareSlope, bareOutcrop);
       col = mix(col, rock, bare.mul(smoothstep(float(0.25), float(0.60), fine.add(0.15))));
 
       const stones = float(0.62).add(sampleNoise2(vec2(dot(p, vec2(0.8, 0.6)).mul(1.7), positionWorld.y.mul(3.6))).mul(0.55));
-      col = mix(col, vec3(0.64, 0.54, 0.39).mul(stones), wall.mul(0.88));
-      col = col.mul(float(1.0).sub(terraced.mul(smoothstep(float(0.82), float(1.0), stepVal)).mul(0.45)));
+      col = mix(col, vec3(0.64, 0.54, 0.39).mul(stones), wall.mul(0.65));
+      col = col.mul(float(1.0).sub(terraced.mul(smoothstep(float(0.82), float(1.0), stepVal)).mul(0.26)));
       col = col.mul(float(0.78).add(fine.mul(0.44)));
 
       if (nearMap && wideMap) {
@@ -1159,7 +1164,7 @@ export function createTslSceneBridge(options: {
           nearMap.sample(uvNear).rgb,
           nearMask,
         );
-        col = mix(col, aerialCol, uAerialBlend.mul(wideMask));
+        col = mix(col, aerialCol, uAerialBlend.mul(wideMask).mul(float(1).sub(bare.mul(0.12))));
       }
 
       return col;
@@ -1800,6 +1805,33 @@ export function createTslSceneBridge(options: {
   const createBeatenGoldMaterial = (src: THREE.MeshStandardMaterial): MeshStandardNodeMaterial => {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
+    const { uMark, uDentMap } = effectUniforms(src);
+    if (uMark && uDentMap) {
+      // Match the v3 triplanar hammer map and its fine feather grooves.
+      const mark = float(uMark.value as number);
+      const tex = texture(uDentMap.value as THREE.Texture);
+      const p = positionGeometry.mul(mark.div(12));
+      const weights = max(abs(normalize(normalGeometry)).sub(0.2), vec3(0.001));
+      const w = weights.div(dot(weights, vec3(1)));
+      const a = tex.sample(p.yz), b = tex.sample(p.xz), c = tex.sample(p.xy);
+      const wear = a.ba.mul(w.x).add(b.ba.mul(w.y)).add(c.ba.mul(w.z));
+      const near = float(1).sub(smoothstep(0.25, 0.9, length(fwidth(positionGeometry)).mul(mark)));
+      mat.colorNode = materialColor.mul(wear.x.mul(0.2).add(0.9));
+      mat.roughnessNode = clamp(materialRoughness.add(wear.x.sub(0.5).mul(0.24))
+        .add(wear.y.sub(0.5).mul(0.1).mul(near)).add(float(1).sub(vertexColor().g).mul(0.34))
+        .add(float(1).sub(near).mul(0.1)), 0.14, 0.8);
+      const blade = uv();
+      const dent = vec3(0, a.rg.sub(0.5)).mul(w.x).add(vec3(b.r.sub(0.5), 0, b.g.sub(0.5)).mul(w.y))
+        .add(vec3(c.rg.sub(0.5), 0).mul(w.z)).div(0.9);
+      const tilt = dent.mul(select(blade.x.lessThan(-0.5), float(0.018), float(0.085)));
+      const barb = blade.y.mul(53).sub(abs(blade.x.mul(2).sub(5)).mul(8)).add(sin(blade.y.mul(19)).mul(0.8));
+      const thin = float(1).sub(smoothstep(0.7, 2.4, fwidth(barb)));
+      const axis = normalize(dFdx(positionGeometry).mul(dFdy(blade.y)).sub(dFdy(positionGeometry).mul(dFdx(blade.y))).add(1e-9));
+      const feather = tilt.mul(0.5).add(axis.mul(cos(barb.mul(3.14159))).mul(0.026).mul(thin));
+      const offset = select(blade.x.greaterThan(1.5), feather, tilt);
+      mat.normalNode = normalize(normalViewGeometry.sub(modelNormalMatrix.mul(offset).mul(near)));
+      return mat;
+    }
     mat.colorNode = Fn(() => {
       const hammer = sampleNoise3(positionLocal.mul(28.0)).sub(0.5);
       return (convert(materialColor, 'vec4') as Node<'vec4'>).mul(vec4(vec3(hammer.mul(0.14).add(1)), 1));
@@ -2369,7 +2401,7 @@ export function createTslSceneBridge(options: {
         nodeMat = createHearthMaterial(src, 'coal');
       } else if (cacheKey === 'tb-hearth-log') {
         nodeMat = createHearthMaterial(src, 'log');
-      } else if (cacheKey === 'tb-beaten-gold-v2') {
+      } else if (cacheKey === 'tb-beaten-gold-v2' || cacheKey === 'tb-beaten-gold-v3') {
         nodeMat = createBeatenGoldMaterial(src);
       } else if (cacheKey === 'har-habayis-cloth-dye') {
         nodeMat = createHarHabayisClothMaterial(src, mesh);

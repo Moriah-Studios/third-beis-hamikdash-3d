@@ -29,6 +29,7 @@ import {
   MODERN_AERIAL_NEAR_RECT,
   MODERN_AERIAL_WIDE_RECT,
   MOUNT_APPROACHES,
+  modernPerimeter,
   terrainHeightAt,
   type QualityPreset,
 } from '../engine/scene';
@@ -962,6 +963,69 @@ function srgbByteToLinear(byte: number): number {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
+// Extrude each face independently so the curb has a sharp arris, with shared
+// stations along its length. The paint lives in the asphalt map (no decals).
+function roadSurface(photo: boolean, pavement: boolean): THREE.BufferGeometry {
+  const { stations, deck } = modernPerimeter(photo);
+  const pos: number[] = [], uv: number[] = [], indices: number[] = [];
+  const strip = (a: number, h: number, b: number, k: number) => {
+    for (let i = 0; i <= stations.length; i++) {
+      const p = stations[i % stations.length]!;
+      const start = pos.length / 3;
+      pos.push(p.x + a * p.nx, p.y + h, p.z + a * p.nz,
+        p.x + b * p.nx, p.y + k, p.z + b * p.nz);
+      if (pavement) uv.push(0, i / 5, 1, i / 5);
+      else uv.push(i / 3, (a + h) / 6, i / 3, (b + k) / 6);
+      if (i === stations.length) break;
+      // The photo already includes urban pavements. Only reinforce the
+      // exposed Kidron escarpment, away from intersections.
+      if (photo && (p.x < 165 || p.x > 190 || p.z < -145 || p.z > 180)) continue;
+      indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
+    }
+  };
+  if (pavement) strip(-4, deck, 4, deck);
+  else {
+    const edge = photo ? 5.6 : 4;
+    const top = photo ? 0.55 : deck + 0.23;
+    for (const side of photo ? [1] : [-1, 1]) {
+      const left = side < 0 ? -edge - 0.62 : edge;
+      const right = left + 0.62;
+      strip(left, -5, left, top);
+      strip(left, top, right, top);
+      strip(right, top, right, -5);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function asphaltMap(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d')!;
+  const pixels = ctx.createImageData(256, 320);
+  const random = seededRandom(986);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const tone = 79 + random() * 24;
+    pixels.data.set([tone, tone, tone - 2, 255], i);
+  }
+  ctx.putImageData(pixels, 0, 0);
+  ctx.fillStyle = '#c9c5b6';
+  ctx.fillRect(126, 0, 4, 104);
+  ctx.fillStyle = '#bfb298';
+  for (const x of [9, 243]) ctx.fillRect(x, 0, 4, 320);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  return map;
+}
+
 function decodeJ3dbV2(buffer: ArrayBuffer): {
   roofGeo: THREE.BufferGeometry;
   wallGeo: THREE.BufferGeometry;
@@ -1018,9 +1082,9 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       x1 = Math.max(x1, x);
       z1 = Math.max(z1, z);
     }
-    if (nearArchaeologicalLandmark(
-      (x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2,
-    )) {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const radius = Math.hypot(x1 - x0, z1 - z0) / 2;
+    if (nearArchaeologicalLandmark(cx, cz, radius) || modernPerimeter(true).nearest(cx, cz, radius + 7)) {
       off += n * 4 + triCount * 3;
       continue;
     }
@@ -1612,7 +1676,35 @@ export function buildJerusalemCity(
     return mesh;
   };
 
-  // -------------------------------------------------------------------------
+  // Cultivated shelves on the western face of Har HaZeisim. Trace each
+  // contour from its seed, skipping gullies rather than bridging them.
+  const fieldStones: THREE.Matrix4[] = [], tones: THREE.Color[] = [];
+  const fieldRand = seededRandom(748);
+  for (const [x0, z0, rows] of [[335, -175, 5], [394, -20, 6], [353, 140, 4], [468, 225, 5]]) {
+    for (let row = 0; row < rows; row++) {
+      const seed = x0 + row * 15;
+      const level = terrainHeightAt(seed, z0);
+      let x = seed;
+      for (let z = z0; z < z0 + 85 + row * 5; z += 3) {
+        const gradient = (terrainHeightAt(x + 2, z) - terrainHeightAt(x - 2, z)) / 4;
+        if (gradient < 0.08) break;
+        const dx = THREE.MathUtils.clamp((level - terrainHeightAt(x, z + 3)) / gradient, -2, 2);
+        const y = terrainHeightAt(x + dx / 2, z + 1.5);
+        if (Math.abs(y - level) < 1.2 && fieldRand() > 0.045) {
+          dummy.position.set(x + dx / 2, y - 0.38, z + 1.5);
+          dummy.rotation.set(0, Math.atan2(dx, 3), 0);
+          dummy.scale.set(0.85, 2.45 + fieldRand() * 0.35, Math.hypot(dx, 3) + 0.18);
+          dummy.updateMatrix();
+          fieldStones.push(dummy.matrix.clone());
+          tones.push(new THREE.Color().setScalar(0.72 + fieldRand() * 0.21));
+        }
+        x += dx;
+      }
+    }
+  }
+  const terraces = makeBatch(quarters, 'kidron-dry-stone-terraces', own(new THREE.BoxGeometry()),
+    landmarkMats.limestone, fieldStones, tones);
+
   // Lazy Ancient Jerusalem Groups (Bayis Rishon, Ezra, and Herodian Bayis Sheni)
   // -------------------------------------------------------------------------
   const irDavidRidgeGroup = new THREE.Group();
@@ -1841,6 +1933,27 @@ export function buildJerusalemCity(
     ((era === 'bayis_shlishi' && existingPlatformOn) || presentOnly)
     && !detectFilteredOrOfflineNetwork().shouldUseProceduralFallback;
 
+  const asphalt = own(noPtLights(new THREE.MeshStandardMaterial({
+    name: 'ofel-asphalt', roughness: 0.97, map: own(asphaltMap()),
+  })));
+  const perimeter = new THREE.Group();
+  perimeter.name = 'modern-perimeter';
+  perimeter.add(new THREE.Mesh(own(roadSurface(false, true)), asphalt),
+    new THREE.Mesh(own(roadSurface(false, false)), landmarkMats.limestone));
+  const kidronParapet = new THREE.Mesh(own(roadSurface(true, false)), landmarkMats.limestone);
+  quarters.add(perimeter, kidronParapet);
+
+  // Enabled selects the modern grade. Null maps keep the procedural road
+  // visible while offline, on the square mount, or during a failed download.
+  const syncRoad = () => {
+    const modern = era === 'bayis_shlishi' && !presentOnly;
+    const photo = modernLoaded && isModernAerialActive();
+    if (terraces) terraces.visible = !photo;
+    perimeter.visible = modern && !photo;
+    kidronParapet.visible = modern && photo;
+    opts.onModernAerial?.(photo ? modernNearTex : null, photo ? modernWideTex : null, modern || photo);
+  };
+
   const ensureModernLoaded = (): void => {
     if (disposed || modernLoadPromise) return;
     const loader = new THREE.TextureLoader();
@@ -1908,7 +2021,7 @@ export function buildJerusalemCity(
         clearExternalTileFailure();
         opts.onModernReady?.(modernGroup);
         opts.onModernReady?.(presentDayReligiousLandmarks);
-        opts.onModernAerial?.(modernNearTex, modernWideTex, isModernAerialActive());
+        syncRoad();
       } catch (err) {
         if (disposed) return;
         recordExternalTileFailure();
@@ -1916,7 +2029,7 @@ export function buildJerusalemCity(
         // recursive retry here, and let a later network or era change retry.
         modernLoadPromise = null;
         modernGroup.visible = false;
-        opts.onModernAerial?.(null, null, false);
+        syncRoad();
         console.warn('Modern aerial Jerusalem failed to load:', err);
       }
     })();
@@ -2180,7 +2293,7 @@ export function buildJerusalemCity(
     if (modernPilgrims) modernPilgrims.visible = showModern;
 
     if (aerialActive) ensureModernLoaded();
-    if (modernLoaded || !aerialActive) opts.onModernAerial?.(modernNearTex, modernWideTex, aerialActive);
+    syncRoad();
 
     doves.mesh.visible = !presentOnly;
   };

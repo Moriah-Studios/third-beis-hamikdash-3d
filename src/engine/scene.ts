@@ -841,6 +841,74 @@ export function terrainHeightAt(x: number, z: number): number {
 }
 function lerp(a: number, b: number, t: number): number { return a + (b - a) * t; }
 
+// Approximate centreline traced in world metres from the bundled near aerial.
+// Follow Ma'ale HaShalom past Dung Gate, Ofel, Jericho, Sultan Suleiman,
+// then the western perimeter. The square reconstruction needs room for its
+// eastern stair, which extends beyond the photographed road.
+function perimeterRoute(aerial: boolean) {
+  const corners = [
+    [-510, 488], [-395, 478], [-238, 368],
+    ...(aerial ? [[-137, 356], [62, 345], [141, 258], [173, 198], [181, -36], [161, -235]]
+      : [[-130, 366], [180, 376], [220, 185], [220, -197]]),
+    [222, -264], [300, -420], [182, -549], [108, -659],
+    [-237, -589], [-345, -531], [-465, -531], [-627, -420],
+    [-765, -363], [-794, -257], [-1040, -97], [-820, 135], [-842, 320], [-786, 486],
+  ].map(([x, z]) => new THREE.Vector2(x, z));
+  const path = new THREE.CurvePath<THREE.Vector2>();
+  const turns = corners.map((p, i) => {
+    const a = corners[(i + corners.length - 1) % corners.length]!;
+    const b = corners[(i + 1) % corners.length]!;
+    const trim = Math.min(65, 0.44 * p.distanceTo(a), 0.44 * p.distanceTo(b));
+    return new THREE.QuadraticBezierCurve(p.clone().lerp(a, trim / p.distanceTo(a)), p,
+      p.clone().lerp(b, trim / p.distanceTo(b)));
+  });
+  turns.forEach((turn, i) => {
+    path.add(turn);
+    path.add(new THREE.LineCurve(turn.v2, turns[(i + 1) % turns.length]!.v0));
+  });
+  const length = path.getLength();
+  const count = Math.ceil(length / 10) * 5;
+  const points = Array.from({ length: count }, (_, i) => path.getPoint(i / count));
+  const heights = points.map(p => terrainHeightAt(p.x, p.y));
+  const cells = new Map<number, number[]>();
+  const key = (x: number, z: number) => x * 1024 + z;
+  const stations = points.map((p, i) => {
+    // Symmetric triangular filter over 80 metres, wrapping across the seam.
+    let y = 0;
+    for (let j = -19; j <= 19; j++) y += heights[(i + count + j) % count]! * (20 - Math.abs(j)) / 400;
+    const dir = points[(i + 1) % count]!.clone().sub(points[(i + count - 1) % count]!).normalize();
+    const k = key(Math.floor(p.x / 64), Math.floor(p.y / 64));
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k)!.push(i);
+    return { x: p.x, z: p.y, nx: -dir.y, nz: dir.x, y };
+  });
+  function nearest(x: number, z: number, radius: number) {
+    let best = radius * radius, index = -1;
+    for (let a = Math.floor((x - radius) / 64); a <= (x + radius) / 64; a++) {
+      for (let b = Math.floor((z - radius) / 64); b <= (z + radius) / 64; b++) {
+        const cell = cells.get(key(a, b));
+        if (!cell) continue;
+        for (const i of cell) {
+          const p = stations[i]!;
+          const d = (x - p.x) ** 2 + (z - p.z) ** 2;
+          if (d < best) { best = d; index = i; }
+        }
+      }
+    }
+    if (index < 0) return;
+    const p = stations[index]!;
+    const along = (x - p.x) * p.nz - (z - p.z) * p.nx;
+    const rise = stations[(index + 1) % count]!.y - stations[(index + count - 1) % count]!.y;
+    return { distance: Math.sqrt(best), height: p.y + along * rise * count / (2 * length) };
+  }
+  // Clearance includes the interpolation error of the stride-two terrain.
+  return { stations, nearest, deck: aerial ? 0 : 0.85 };
+}
+const routes: Partial<Record<'photo' | 'model', ReturnType<typeof perimeterRoute>>> = {};
+export function modernPerimeter(aerial: boolean) {
+  return routes[aerial ? 'photo' : 'model'] ??= perimeterRoute(aerial);
+}
+
 /** Height where the valley mist has the density of `uMist.w`, and how fast it thins upwards, in metres. */
 const MIST_FLOOR = -58;
 const MIST_DEPTH = 21;
@@ -931,30 +999,34 @@ uniform vec4 uAerialWideRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
         float tbMid = tbFbm2Fast(tbP * 0.065 + 40.0);
         // Noise finer than a pixel only flickers. Fade it to its mean before that.
         float tbPixel = max(length(dFdx(tbP)), length(dFdy(tbP)));
-        float tbNear = 1.0 - smoothstep(0.5, 2.6, tbPixel);
+        float tbNear = 1.0 - smoothstep(0.16, 1.35, tbPixel);
         float tbFine = tbNear > 0.001 ? mix(0.5, tbFbm2Fast(tbP * 0.62 + 7.0), tbNear) : 0.5;
         // Ochre terra rossa, dry straw and sage scrub.
-        vec3 tbSoil = mix(vec3(0.335, 0.235, 0.140), vec3(0.455, 0.365, 0.235), tbMid);
-        vec3 tbGrass = mix(vec3(0.365, 0.330, 0.180), vec3(0.165, 0.198, 0.092), smoothstep(0.35, 0.7, tbBroad));
+        vec3 tbSoil = mix(vec3(0.385, 0.299, 0.183), vec3(0.526, 0.434, 0.292), tbMid);
+        vec3 tbGrass = mix(vec3(0.445, 0.396, 0.210), vec3(0.184, 0.215, 0.104), smoothstep(0.35, 0.7, tbBroad));
         tbGrass = mix(tbGrass, vec3(0.300, 0.312, 0.222), smoothstep(0.42, 0.72, tbFbm2Fast(tbP * 0.019 + 63.0)) * 0.6);
         vec3 tbRock = mix(vec3(0.46, 0.39, 0.29), vec3(0.70, 0.63, 0.50), tbFine);
         vec3 tbCol = mix(tbSoil, tbGrass, smoothstep(0.36, 0.62, tbMid * 0.6 + tbFine * 0.4));
         // Bare limestone on steep ground and in scattered outcrops.
-        float tbBare = smoothstep(0.10, 0.30, tbSlope + (tbMid - 0.5) * 0.28);
+        float tbBedding = vTbWorld.y * 0.58 + tbBroad * 0.9 + tbMid * 0.22;
+        float tbSeam = (1.0 - smoothstep(0.0, 0.15, abs(fract(tbBedding) - 0.5)))
+          * (1.0 - smoothstep(0.08, 0.5, fwidth(tbBedding)));
+        tbRock *= 1.0 - 0.17 * tbSeam;
+        float tbBare = smoothstep(0.035, 0.16, tbSlope + (tbMid - 0.5) * 0.16);
         tbBare = max(tbBare, smoothstep(0.60, 0.72, tbFbm2Fast(tbP * 0.030 + 90.0)) * 0.8);
         tbCol = mix(tbCol, tbRock, tbBare * smoothstep(0.25, 0.6, tbFine + 0.15));
 
         // Dry-stone terraces follow the contour lines.
         float tbLevel = vTbWorld.y / 3.4 + (tbBroad - 0.5) * 1.1;
-        float tbAA = fwidth(tbLevel);
+        float tbAA = max(fwidth(tbLevel), 0.01);
         float tbStep = fract(tbLevel);
         float tbWallBand = smoothstep(0.0, 0.03 + tbAA, tbStep) * (1.0 - smoothstep(0.24, 0.27 + tbAA, tbStep));
         float tbTerraced = smoothstep(0.012, 0.035, tbSlope) * (1.0 - smoothstep(0.30, 0.42, tbSlope));
         tbTerraced *= smoothstep(0.34, 0.50, tbFbm2Fast(tbP * 0.0042 + 12.0)) * (1.0 - smoothstep(0.35, 0.9, tbAA));
         float tbStones = 0.62 + 0.55 * tbTexNoise2(vec2(dot(tbP, vec2(0.8, 0.6)) * 1.7, vTbWorld.y * 3.6));
         float tbWall = tbWallBand * tbTerraced;
-        tbCol = mix(tbCol, vec3(0.64, 0.54, 0.39) * tbStones, tbWall * 0.88);
-        tbCol *= 1.0 - 0.45 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
+        tbCol = mix(tbCol, vec3(0.64, 0.54, 0.39) * tbStones, tbWall * 0.65);
+        tbCol *= 1.0 - 0.26 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
         diffuseColor.rgb = tbCol * (0.78 + 0.44 * tbFine);
         if (uAerialBlend > 0.001) {
           vec2 tbUvNear = (tbP - uAerialNearRect.xy) * uAerialNearRect.zw;
@@ -967,7 +1039,7 @@ uniform vec4 uAerialWideRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
             texture2D(uAerialNear, clamp(tbUvNear, 0.0, 1.0)).rgb,
             tbNearMask
           );
-          diffuseColor.rgb = mix(diffuseColor.rgb, tbAerial, uAerialBlend * tbWideMask);
+          diffuseColor.rgb = mix(diffuseColor.rgb, tbAerial, uAerialBlend * tbWideMask * (1.0 - 0.12 * tbBare));
         }`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         vec3 tbNw = tbN;
@@ -975,11 +1047,11 @@ uniform vec4 uAerialWideRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
           vec2 tbE = vec2(0.35, 0.0);
           float tbG0 = tbFbm2Fast(tbP * 0.5);
           vec2 tbG = vec2(tbFbm2Fast((tbP + tbE.xy) * 0.5) - tbG0, tbFbm2Fast((tbP + tbE.yx) * 0.5) - tbG0);
-          tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 2.6 * tbNear);
+          tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 1.15 * tbNear);
         }
         // A terrace wall faces downhill.
         vec3 tbDown = normalize(vec3(tbN.x, 0.16, tbN.z) + 1e-5);
-        tbNw = normalize(mix(tbNw, tbDown, tbWall * 0.75));
+        tbNw = normalize(mix(tbNw, tbDown, tbWall * 0.48));
         tbNw = normalize(mix(tbN, tbNw, 1.0 - uAerialBlend * 0.82));
         normal = normalize((viewMatrix * vec4(tbNw, 0.0)).xyz);`);
     useAerialHaze(shader, sky);
@@ -1197,7 +1269,7 @@ export interface JerusalemTerrain {
   setWestBridgeVisible(visible: boolean): void;
   /** Toggle 2×2 decimated ground grid (4× fewer terrain triangles, zero cracks) for low quality. */
   setCoarse(coarse: boolean): void;
-  /** Enable/disable real-aerial orthophoto draping and urban tree clearing for Bayis Shlishi / Today. */
+  /** Enable the modern grade. With both maps, drape the aerial and clear urban trees. */
   setModernAerial(near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean): void;
   /** Live aerial uniform handles shared with the lazy TSL terrain shader in WebGPU mode. */
   readonly aerialUniforms?: GroundAerialUniformRefs;
@@ -1324,6 +1396,37 @@ export function buildJerusalemTerrain(
   };
   whole.index!.setUsage(THREE.DynamicDrawUsage);
   registerPatches(ground, tileBounds, [0], compactGround);
+
+  // Keep the natural relief intact for historical eras. Recompute normals
+  // against the complete grid, never the camera-compacted draw index.
+  const natural = new Float32Array(positions.length / 3);
+  for (let i = 0; i < natural.length; i++) natural[i] = positions[3 * i + 1]!;
+  let grade: ReturnType<typeof modernPerimeter> | undefined;
+  const gradedHeight = (x: number, z: number, h = terrainHeightAt(x, z)) => {
+    if (!grade || x < -1120 || x > 390 || z < -750 || z > 590) return h;
+    const road = grade.nearest(x, z, 64);
+    if (!road) return h;
+    const bed = 6 + Math.hypot(x, z) * 0.017;
+    return lerp(road.height, h, THREE.MathUtils.smoothstep(road.distance, bed, bed + 24));
+  };
+  const reseat: (() => void)[] = [];
+  const setGrade = (next: typeof grade) => {
+    if (grade === next) return;
+    grade = next;
+    for (const update of reseat) update();
+    for (let i = 0; i < natural.length; i++) {
+      positions[3 * i + 1] = gradedHeight(positions[3 * i]!, positions[3 * i + 2]!, natural[i]);
+    }
+    whole.getAttribute('position').needsUpdate = true;
+    // The immutable tile lists already contain every triangle.
+    let offset = 0;
+    for (const tile of tiles) {
+      index.set(tile, offset);
+      offset += tile.length;
+    }
+    whole.computeVertexNormals();
+    if (lastGroundLevels) compactGround(lastGroundLevels);
+  };
 
   // Retaining walls: stacked stages, each 0.3 m wider than the one above.
   const stage = 4.8;
@@ -1550,6 +1653,9 @@ export function buildJerusalemTerrain(
       const z = Math.sin(a) * r;
       const roll = rand();
       if (Math.max(Math.abs(x), Math.abs(z)) < outer + 9) continue;
+      // Also exclude the complete Herodian survey envelope (metres),
+      // including canopy clearance, even when its wall meshes are hidden.
+      if (x > -183 && x < 148 && z > -250 && z < 259) continue;
       if (inApproach(x, z) || keepClear?.(x, z)) continue;
       const h = terrainHeightAt(x, z);
       if (roll > density(x, z, h, r)) continue;
@@ -1612,7 +1718,9 @@ export function buildJerusalemTerrain(
       mesh.computeBoundingBox();
       mesh.computeBoundingSphere();
     }
-    registerPatches(grove, bounds, shapes.map(([, error]) => error), (levels) => {
+    let lastLevels: Int8Array | undefined;
+    const compact = (levels: Int8Array) => {
+      lastLevels = levels;
       for (const mesh of versions) mesh.count = 0;
       for (let i = 0; i < levels.length; i++) {
         const mesh = versions[levels[i]!];
@@ -1632,13 +1740,27 @@ export function buildJerusalemTerrain(
         mesh.instanceMatrix.needsUpdate = true;
         mesh.instanceColor!.needsUpdate = true;
       }
+    };
+    registerPatches(grove, bounds, shapes.map(([, error]) => error), compact);
+    // Restore natural roots on era switches. Move a whole instance below
+    // ground when the road occupies its footprint, including its canopy.
+    reseat.push(() => {
+      for (let i = 0; i < matrices.length; i += 16) {
+        const x = matrices[i + 12]!, z = matrices[i + 14]!;
+        matrices[i + 13] = grade?.nearest(x, z, 12) ? -200 : gradedHeight(x, z) - sink;
+      }
+      if (lastLevels) compact(lastLevels);
+      else for (const mesh of versions) {
+        mesh.instanceMatrix.array.set(matrices);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
     });
   };
   // Groves cover the western face of Har HaZeisim. Elsewhere trees stand in patches.
   const grove = (x: number, z: number) => {
     const east = THREE.MathUtils.smoothstep(x, 250, 340) * (1 - THREE.MathUtils.smoothstep(Math.abs(z) - x * 0.75, 0, 160));
     const patch = THREE.MathUtils.smoothstep(fbm(x * 0.006 + 2, z * 0.006 + 9, 3), 0.02, 0.32);
-    return Math.max(east * (0.45 + 0.55 * patch), patch * 0.55);
+    return Math.max(east * (0.16 + 0.84 * patch), patch * 0.55);
   };
   const olive = (o: THREE.Object3D, c: THREE.Color) => {
     const s = 0.75 + rand() * 0.75;
@@ -1664,12 +1786,32 @@ export function buildJerusalemTerrain(
   const copse = (x: number, z: number) => THREE.MathUtils.smoothstep(fbm(x * 0.009 + 31, z * 0.009 - 4, 3), 0.05, 0.3);
   const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
-  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.85]], 1500, 145, 620, grove, olive, 0.25, detailNear);
+  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.85]], 1740, 145, 620, grove, olive, 0.25, detailNear);
   scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.55]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
-  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.8]], 380, 145, 620, (x, z) => copse(x, z) * 0.8 + 0.03, cypress, 0.3, detailNear);
+  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.8]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
   scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.55]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
   scatter('outcrops', 200, [[rockGeometry(2), 0], [rockGeometry(1), 0.1], [rockGeometry(0), 0.26]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
+
+  // Shallow fractured ledges emerging from the foot of the square walls.
+  // Share the hillside shader and keep the bridge and stair mouths clear.
+  const ledges = own(new THREE.InstancedMesh(own(rockGeometry(1)), detailOpaque, 240));
+  ledges.count = 0;
+  for (const side of [-1, 1]) for (const eastWest of [true, false]) {
+    for (let t = -outer; t < outer; t += 5) {
+      const edge = side * (outer + 1 + rand() * 2);
+      const x = eastWest ? edge : t, z = eastWest ? t : edge;
+      if (inApproach(x, z) || keepClear?.(x, z)) continue;
+      dummy.position.set(x, terrainHeightAt(x, z) - 0.45, z);
+      dummy.rotation.set(0, (eastWest ? Math.PI / 2 : 0) + rand() * 0.3, 0);
+      dummy.scale.set(3 + rand() * 4, 1.4 + rand() * 2, 2 + rand() * 3);
+      dummy.updateMatrix();
+      ledges.setMatrixAt(ledges.count++, dummy.matrix);
+    }
+  }
+  ledges.name = 'moriah-bedrock';
+  group.add(ledges);
+  platform.push(ledges);
 
   const setMountMode = (mode: MountTerrainMode) => {
     mountMode = mode;
@@ -1696,7 +1838,10 @@ export function buildJerusalemTerrain(
 
   return {
     group,
-    heightAt: terrainHeightAt,
+    heightAt(x, z) {
+      const road = grade?.nearest(x, z, 4.7);
+      return grade && road ? road.height + grade.deck : gradedHeight(x, z);
+    },
     aerialUniforms,
     clearUniforms: { herodClear, modernUrban },
     setMountMode,
@@ -1716,6 +1861,7 @@ export function buildJerusalemTerrain(
       aerialUniforms.uAerialNear.value = near ?? dummyAerialTex;
       aerialUniforms.uAerialWide.value = wide ?? dummyAerialTex;
       const active = enabled && near !== null && wide !== null;
+      setGrade(enabled ? modernPerimeter(active) : undefined);
       aerialUniforms.uAerialBlend.value = active ? 1 : 0;
       modernUrban.value = active ? 1 : 0;
     },
