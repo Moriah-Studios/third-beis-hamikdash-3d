@@ -173,7 +173,7 @@ const DEFAULT_SNAPSHOT: VRStateSnapshot = {
   todayOpacity: 0.72,
   quality: 'low',
   sound: false,
-  existingPlatform: false,
+  existingPlatform: true,
   matmoniyos: false,
   scaleRef: false,
   lang: 'en',
@@ -1058,8 +1058,8 @@ export function createVRController(options: VRControllerOptions): VRController {
         active: state.existingPlatform,
         accent: 'green',
         label: isHe
-          ? (state.existingPlatform ? 'הרחבה הקיימת והכותל: פועל' : 'בנה על הכותל הקיים: כבוי')
-          : (state.existingPlatform ? 'Existing Kotel Platform: ON' : 'Build on Existing Platform: OFF'),
+          ? (state.existingPlatform ? 'הר הבית והעיר של היום: פועל' : 'הר הבית והעיר של היום: כבוי')
+          : (state.existingPlatform ? 'Today’s Mount & City: ON' : 'Today’s Mount & City: OFF'),
         onClick: () => {
           host?.setExistingPlatform(!state.existingPlatform);
           dirty = true;

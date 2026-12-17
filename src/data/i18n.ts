@@ -74,10 +74,10 @@ const messages: Record<string, readonly [string, string]> = {
     'Show 15-story height ruler, 1.75 m human silhouette and 100 m football field',
     'הצגת מד גובה בן 15 קומות, דמות אדם ומגרש כדורגל להשוואה',
   ],
-  existingPlatformToggle: ['On Today’s Platform', 'על הר הבית הקיים'],
+  existingPlatformToggle: ['Today’s Mount & City', 'הר הבית והעיר של היום'],
   existingPlatformHint: [
-    'Seat the Third Beis HaMikdash directly inside today’s existing Kotel, Huldah Steps and Herodian retaining walls',
-    'הצבת בית המקדש השלישי בתוך הכותל המערבי, שערי חולדה וכתלי התמך הקיימים היום',
+    'Show the Third Beis HaMikdash on today’s existing Kotel & Herodian retaining walls with modern Jerusalem (turn off to hide both)',
+    'הצגת בית המקדש השלישי על הכותל המערבי וכתלי התמך הקיימים עם ירושלים של היום (כבה להסתרת שניהם)',
   ],
   matmoniyos: ['Matmoniyos · Hidden Ark', 'מטמוניות · גניזת הארון'],
   matmoniyosSub: [

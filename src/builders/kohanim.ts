@@ -30,7 +30,8 @@ import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 
 export interface BuiltKohanim {
   group: THREE.Group;
-  update: (elapsed: number) => void;
+  update: (elapsed: number, onlyStations?: ReadonlySet<string>) => void;
+  dispose?: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -3390,10 +3391,10 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
   return { plate: plate.build(), trim: trim.build(), ties: ties.build() };
 }
 
-/** קדש לה׳ raised from beaten gold, written without the vav as in Shmos 28:36 and Rambam, Hilchos Klei HaMikdash 9:1. The artwork is redrawn once the web font is ready. */
+/** קדש לה׳ raised from beaten gold, written without the vav as in Shmos 28:36 and Rambam, Hilchos Klei HaMikdash 9:1. Drawn once the web font is ready. */
 function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
-  const w = 2048;
-  const h = 384;
+  const w = 1024;
+  const h = 256;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -3405,7 +3406,7 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   const text = 'קדש לה׳';
   /** The words take 10 cm of the 25 cm around the brow, so a viewer ahead or beside him can read them whole. */
   const write = (c: CanvasRenderingContext2D, grow = 0): void => {
-    c.font = '700 300px "Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
+    c.font = '700 200px "Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.direction = 'rtl';
@@ -3417,7 +3418,7 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   };
   // Shallow facets left by the hammer.
   const rand = randomFrom(99);
-  const blow = 58;
+  const blow = 32;
   const across = Math.ceil(w / blow) + 2;
   const blows = Array.from({ length: across * (Math.ceil(h / blow) + 2) }, () => rand());
   const beaten = (x: number, y: number): number => {
@@ -3428,21 +3429,27 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
     const at = j * across + i;
     return lerp(lerp(blows[at]!, blows[at + 1]!, fx), lerp(blows[at + across]!, blows[at + across + 1]!, fx), fy);
   };
+  // Base gold fill immediately so the texture is valid while the web font loads.
+  paint.fillStyle = '#b57f22';
+  paint.fillRect(0, 0, w, h);
   const map = new THREE.CanvasTexture(albedo);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   const material = new THREE.MeshPhysicalMaterial({
     name: 'tzitz', map, color: 0xffffff, metalness: 1, roughness: 0.24, clearcoat: 0.12, clearcoatRoughness: 0.15,
   });
+  let drawn = false;
   const draw = (): void => {
+    if (drawn) return;
+    drawn = true;
     ctx.filter = 'none';
     ctx.fillStyle = '#404040';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#8a8a8a';
-    ctx.lineWidth = 9;
-    ctx.strokeRect(34, 34, w - 68, h - 68);
+    ctx.lineWidth = 5;
+    ctx.strokeRect(20, 20, w - 40, h - 40);
     ctx.fillStyle = '#f4f4f4';
-    ctx.filter = 'blur(3px)';
+    ctx.filter = 'blur(2px)';
     write(ctx);
     ctx.filter = 'none';
     const data = ctx.getImageData(0, 0, w, h).data;
@@ -3459,19 +3466,23 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
     paint.fillStyle = '#b57f22';
     paint.fillRect(0, 0, w, h);
     paint.strokeStyle = '#f7cf6a';
-    paint.lineWidth = 9;
-    paint.strokeRect(34, 34, w - 68, h - 68);
-    paint.filter = 'blur(4px)';
+    paint.lineWidth = 5;
+    paint.strokeRect(20, 20, w - 40, h - 40);
+    paint.filter = 'blur(2.5px)';
     paint.fillStyle = paint.strokeStyle = '#1f1002';
-    write(paint, 20);
+    write(paint, 11);
     paint.filter = 'none';
     paint.fillStyle = '#ffeab2';
     write(paint);
     map.needsUpdate = true;
   };
-  draw();
-  const fonts = document.fonts as FontFaceSet | undefined;
-  fonts?.load('700 100px "Frank Ruhl Libre Variable"', text).then((faces) => { if (faces.length) draw(); }).catch(() => undefined);
+  const fontSpec = '700 100px "Frank Ruhl Libre Variable"';
+  const fonts = typeof document !== 'undefined' ? (document.fonts as FontFaceSet | undefined) : undefined;
+  if (!fonts || fonts.check(fontSpec, text)) {
+    draw();
+  } else {
+    fonts.load(fontSpec, text).then(draw, draw);
+  }
   return material;
 }
 
@@ -4265,6 +4276,8 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   }
   const physical = (p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial =>
     new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0, ...p });
+  const standard = (p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial =>
+    new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...p });
 
   const faces: Readonly<Record<ScanName, THREE.Texture>> = { gadol: maps.kohenGadolFace, kohen: maps.kohenFace, young: maps.kohenYoungFace };
   const skinTones: Readonly<Record<ScanName, readonly number[]>> = {
@@ -4296,27 +4309,38 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     eye[name] = gloss;
   }
 
-  // All colours use one strand layout, so they share the coverage and the relief.
-  const fibres = layFibres(14);
-  const dense = createFibreAlpha(fibres, 3);
-  const thin = createFibreAlpha(fibres.filter((f) => f.stray), 4);
-  const strandNormal = createFibreNormal(fibres);
-  const hairSet = (name: string, ground: string, palette: readonly (readonly [string, number])[], sheen: number, color = 0xffffff): HairSet => {
-    const map = createFibreColor(fibres, ground, palette);
-    const hair = (part: string, p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial => physical({
-      name: `hair-${name}-${part}`, map, normalMap: strandNormal, normalScale: new THREE.Vector2(0.55, 0.55), side: THREE.DoubleSide,
-      roughness: 0.65, specularIntensity: 0.22, sheen: 0.04, sheenRoughness: 0.4, sheenColor: new THREE.Color(sheen), color, ...p,
-    });
-    // One pass: the cards are already in order from the inside outwards.
-    const soft = { transparent: true, depthWrite: false, forceSinglePass: true } as const;
+  // Defer procedural hair CanvasTextures & tzitz until first hydration past FAR.
+  let hairCache: Readonly<Record<ScanName, HairSet>> | undefined;
+  let tzitzCache: THREE.Material | undefined;
+  const buildHairSets = (): Readonly<Record<ScanName, HairSet>> => {
+    const fibres = layFibres(14);
+    const dense = createFibreAlpha(fibres, 3);
+    const thin = createFibreAlpha(fibres.filter((f) => f.stray), 4);
+    const strandNormal = createFibreNormal(fibres);
+    const hairSet = (name: string, ground: string, palette: readonly (readonly [string, number])[], sheen: number, color = 0xffffff): HairSet => {
+      const map = createFibreColor(fibres, ground, palette);
+      const hair = (part: string, p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial => physical({
+        name: `hair-${name}-${part}`, map, normalMap: strandNormal, normalScale: new THREE.Vector2(0.55, 0.55), side: THREE.DoubleSide,
+        roughness: 0.65, specularIntensity: 0.22, sheen: 0.04, sheenRoughness: 0.4, sheenColor: new THREE.Color(sheen), color, ...p,
+      });
+      // One pass: the cards are already in order from the inside outwards.
+      const soft = { transparent: true, depthWrite: false, forceSinglePass: true } as const;
+      return {
+        core: hair('core', { alphaMap: dense, alphaTest: 0.25, alphaToCoverage: true }),
+        wisps: hair('wisps', { alphaMap: dense, ...soft }),
+        flyaways: hair('flyaways', { alphaMap: thin, ...soft }),
+      };
+    };
     return {
-      core: hair('core', { alphaMap: dense, alphaTest: 0.25, alphaToCoverage: true }),
-      wisps: hair('wisps', { alphaMap: dense, ...soft }),
-      flyaways: hair('flyaways', { alphaMap: thin, ...soft }),
+      gadol: hairSet('gadol', '#1d1815', [
+        ['#26201c', 20], ['#3a312b', 25], ['#4f453c', 20], ['#8b857b', 14], ['#9c968b', 12], ['#aca8a0', 9],
+      ], 0xb8a894, 0xf8eee4),
+      kohen: hairSet('kohen', '#150f0c', [['#221914', 34], ['#30231b', 34], ['#3d2c22', 24], ['#543d2d', 8]], 0x8a6a50),
+      young: hairSet('young', '#130e0b', [['#1f1712', 38], ['#2b1f18', 34], ['#3a2a20', 22], ['#4c3728', 6]], 0x846650),
     };
   };
 
-  const linenNormal = maps.normalFromAlbedo(maps.tashbetzLinen, 1.3);
+  const linenNormal = maps.normalFromAlbedo(maps.tashbetzLinen, 1.4);
   const linen = (name: string, color: number): THREE.Material => physical({
     name, color, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
     roughness: 0.84, sheen: 0.34, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff),
@@ -4344,13 +4368,9 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     skin,
     tone: { gadol: measureSkin(faces.gadol), kohen: measureSkin(faces.kohen), young: measureSkin(faces.young) },
     eye,
-    // Tones measured on the photographed beards.
-    hair: {
-      gadol: hairSet('gadol', '#1d1815', [
-        ['#26201c', 20], ['#3a312b', 25], ['#4f453c', 20], ['#8b857b', 14], ['#9c968b', 12], ['#aca8a0', 9],
-      ], 0xb8a894, 0xf8eee4),
-      kohen: hairSet('kohen', '#150f0c', [['#221914', 34], ['#30231b', 34], ['#3d2c22', 24], ['#543d2d', 8]], 0x8a6a50),
-      young: hairSet('young', '#130e0b', [['#1f1712', 38], ['#2b1f18', 34], ['#3a2a20', 22], ['#4c3728', 6]], 0x846650),
+    // Tones measured on the photographed beards (built lazily on first close hydration).
+    get hair(): Readonly<Record<ScanName, HairSet>> {
+      return (hairCache ??= buildHairSets());
     },
     linen: linen('kesones', 0xfffcf4),
     lavan: lavan(),
@@ -4368,17 +4388,19 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       roughness: 0.8, sheen: 0.75, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x3d74c4),
     }),
     ephod,
-    choshen: physical({ name: 'choshen', map: maps.choshenBreastplate, normalMap: maps.normalFromAlbedo(maps.choshenBreastplate, 1.6), roughness: 0.5, metalness: 0.25 }),
+    choshen: standard({ name: 'choshen', map: maps.choshenBreastplate, normalMap: maps.normalFromAlbedo(maps.choshenBreastplate, 1.6), roughness: 0.5, metalness: 0.25 }),
     gem: cutStones(physical({ name: 'choshen-stones', roughness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.03, ior: 1.72 })),
-    tzitz: createTzitzMaterial(),
+    get tzitz(): THREE.Material {
+      return (tzitzCache ??= createTzitzMaterial());
+    },
     wool: spunYarn(physical({ name: 'dyed-wool', roughness: 0.86, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xc8b4c8), side: THREE.DoubleSide })),
     props: {
       gold,
       silver: materials.silverVessel,
       wood: materials.lebanonCedar,
       bronze: materials.corinthianBronze,
-      matte: physical({ name: 'grains', roughness: 0.9 }),
-      ember: physical({ name: 'live-coals', roughness: 0.9, emissive: 0xff4a12, emissiveIntensity: 1.5 }),
+      matte: standard({ name: 'grains', roughness: 0.9 }),
+      ember: standard({ name: 'live-coals', roughness: 0.9, emissive: 0xff4a12, emissiveIntensity: 1.5 }),
     },
   };
 }
@@ -4592,23 +4614,27 @@ function softColours(map: THREE.Texture, size = 64): (u: number, v: number, out:
 }
 
 /** One material for a whole man far away: skin, linen, wool and gold differ by vertex colour alone. */
-function createDistantMaterial(): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({
-    name: 'distant-figure', vertexColors: true, metalness: 1, roughness: 1, side: THREE.DoubleSide,
-    sheen: 0.34, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff),
+function createDistantMaterial(): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    name: 'distant-figure', vertexColors: true, metalness: 1, roughness: 1, side: THREE.FrontSide,
   });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <metalnessmap_fragment>', /* glsl */ `#include <metalnessmap_fragment>
         float figureMetal = smoothstep(0.75, 1.0, vColor.a);
         metalnessFactor = figureMetal;
-        roughnessFactor = mix(0.82, 0.3, figureMetal);`)
-      .replace('#include <lights_physical_fragment>', /* glsl */ `#include <lights_physical_fragment>
-        material.sheenColor *= 1.0 - abs(vColor.a * 2.0 - 1.0);`);
+        roughnessFactor = mix(0.82, 0.3, figureMetal);`);
   };
-  material.customProgramCacheKey = () => 'kohanim-distant';
+  material.customProgramCacheKey = () => 'kohanim-distant-std';
   return material;
 }
+
+const DISTANT_HAIR_COLOR: Readonly<Record<ScanName, THREE.Color>> = {
+  gadol: new THREE.Color('#5a4f46'),
+  kohen: new THREE.Color('#2d211a'),
+  young: new THREE.Color('#281e17'),
+};
+const DISTANT_TZITZ_COLOR = new THREE.Color('#d6aa44');
 
 class FigureWorkshop {
   // Only the renderer needs this material. The worker only makes the geometry.
@@ -4618,6 +4644,7 @@ class FigureWorkshop {
   private readonly cache = new Map<string, THREE.BufferGeometry>();
   private readonly distant = createDistantMaterial();
   private readonly colours = new Map<THREE.Texture, ReturnType<typeof softColours>>();
+  createWorker?: () => Worker;
   constructor(private readonly wardrobe: Wardrobe) {}
 
   private material(key: Surface, look: Look): THREE.Material {
@@ -4642,13 +4669,34 @@ class FigureWorkshop {
 
   /** Colours of a part as its material would show them from far away, with the kind of surface as opacity. */
   private paint({ geometry, material, name }: Piece, look: Look): Float32Array {
-    const m = this.material(material, look) as THREE.MeshPhysicalMaterial;
     const own = geometry.getAttribute('color');
+    const out = new Float32Array(own.count * 4);
+    // Avoid triggering lazy procedural CanvasTextures (hair / tzitz) during FAR assembly.
+    if (material === 'core' || material === 'wisps' || material === 'flyaways') {
+      const c = DISTANT_HAIR_COLOR[look.scan];
+      for (let i = 0; i < own.count; i++) {
+        out[i * 4] = c.r * own.getX(i);
+        out[i * 4 + 1] = c.g * own.getY(i);
+        out[i * 4 + 2] = c.b * own.getZ(i);
+        out[i * 4 + 3] = MATTE;
+      }
+      return out;
+    }
+    if (material === 'tzitz') {
+      const c = DISTANT_TZITZ_COLOR;
+      for (let i = 0; i < own.count; i++) {
+        out[i * 4] = c.r;
+        out[i * 4 + 1] = c.g;
+        out[i * 4 + 2] = c.b;
+        out[i * 4 + 3] = METAL;
+      }
+      return out;
+    }
+    const m = this.material(material, look) as THREE.MeshPhysicalMaterial;
     const uv = geometry.getAttribute('uv');
     const kind = m.metalness > 0.5 || name.startsWith('Tzitz') ? METAL : /^(Kesones|Robe|Sleeve|Migbaas|Mitznefes|Turban)/.test(name) ? CLOTH : MATTE;
     let soft = m.map ? this.colours.get(m.map) : undefined;
     if (m.map && !soft) this.colours.set(m.map, (soft = softColours(m.map)));
-    const out = new Float32Array(own.count * 4);
     const c = new THREE.Color();
     const lit = m.vertexColors;
     for (let i = 0; i < own.count; i++) {
@@ -6046,24 +6094,88 @@ export function updateFigureBounds(figure: THREE.Object3D): void {
  * Feet on y = 0, forward = +Z. Place and turn `group`, then call `updateFigureBounds`.
  */
 export function createKohenGadolFigure(
-  materials: MaterialLibrary, skinMaps: PhotorealisticSkinMaps, mode: 'bigdei_zahav' | 'bigdei_lavan', pose: Pose = 'incense_offering',
+  materials: MaterialLibrary,
+  skinMaps: PhotorealisticSkinMaps,
+  mode: 'bigdei_zahav' | 'bigdei_lavan',
+  pose: Pose = 'incense_offering',
+  options?: { immediate?: boolean; onHydrated?: (figure: THREE.Group) => void },
 ): BuiltKohanim {
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
   const garment: Garb = mode === 'bigdei_zahav' ? 'kohen_gadol' : 'kohen_gadol_lavan';
   // Variant 1 of the altar fire holds the rake. All other poses of his have one form.
-  const station = assemble(workshop, { garment, activity: pose }, pose === 'altar_fire' ? 1 : 0, gadolLook(wardrobe), KOHEN_GADOL_HEIGHT, 0);
-  hydrate(workshop, station, HERO.tier);
+  const variant = pose === 'altar_fire' ? 1 : 0;
+  const look = gadolLook(wardrobe);
+  const role: Role = { garment, activity: pose };
+  const station = assemble(workshop, role, variant, look, KOHEN_GADOL_HEIGHT, 0);
   const { figure, motion } = station;
   figure.name = `kohen_gadol_${mode}_${pose}`;
   tagSource(figure, 'kohen_gadol');
+  const allCached = workshop.has(workshop.key(role, variant, look, HERO))
+    && workshop.has(workshop.key(role, variant, look, NEAR))
+    && workshop.has(workshop.key(role, variant, look, MID));
+  let asyncWorker: Worker | undefined;
+  let disposed = false;
+  if (options?.immediate === true || !workshop.createWorker || allCached) {
+    hydrate(workshop, station, HERO.tier);
+  } else {
+    // Hydrate MID synchronously so shadow proxies & MEIL_HEMS groups exist immediately,
+    // then upgrade NEAR -> HERO off the main thread via the sculpting worker.
+    hydrate(workshop, station, MID.tier);
+    const launchNext = (): void => {
+      if (disposed || station.finest <= HERO.tier) {
+        asyncWorker?.terminate();
+        asyncWorker = undefined;
+        return;
+      }
+      const nextDetail = LEVELS[station.finest - 1]![0];
+      if (workshop.has(workshop.key(role, variant, look, nextDetail))) {
+        hydrate(workshop, station, nextDetail.tier);
+        options?.onHydrated?.(figure);
+        launchNext();
+        return;
+      }
+      try {
+        if (!asyncWorker) asyncWorker = workshop.createWorker!();
+        asyncWorker.onerror = () => {
+          asyncWorker?.terminate();
+          asyncWorker = undefined;
+          if (!disposed) {
+            hydrate(workshop, station, HERO.tier);
+            options?.onHydrated?.(figure);
+          }
+        };
+        asyncWorker.onmessage = ({ data }: MessageEvent<PackedPiece[]>) => {
+          if (disposed) return;
+          hydrate(workshop, station, nextDetail.tier, data.map(unpackPiece));
+          options?.onHydrated?.(figure);
+          launchNext();
+        };
+        asyncWorker.postMessage(workshop.job(role, variant, look, nextDetail));
+      } catch {
+        asyncWorker?.terminate();
+        asyncWorker = undefined;
+        if (!disposed) {
+          hydrate(workshop, station, HERO.tier);
+          options?.onHydrated?.(figure);
+        }
+      }
+    };
+    launchNext();
+  }
   const update = (elapsed: number): void => animate(motion, elapsed);
+  const dispose = (): void => {
+    disposed = true;
+    asyncWorker?.terminate();
+    asyncWorker = undefined;
+  };
   update(0);
-  return { group: figure, update };
+  return { group: figure, update, dispose };
 }
 
 interface StationCast extends BuiltKohanim {
   onHydrated?: (figure: THREE.Group) => void;
   createWorker?: () => Worker;
+  updateSubset(elapsed: number, needed?: ReadonlySet<string>): void;
   updateForCamera(camera: THREE.Camera, options?: { immediate?: boolean }): void;
   hydrateAtCamera(camera: THREE.Camera): void;
   hydrateAll(): void;
@@ -6084,7 +6196,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   // Reuse the common faces and garments within the FAR pass, then let all
   // intermediate parts go. Neither the workshop nor the cast retains this batch.
   const farBatch = new Sculptor();
-  const climbers: RampWalk[] = [];
+  const climbers: { id: string; walker: RampWalk }[] = [];
   const kevesh = new RampRound(amah(KEVESH.foot[2] - KEVESH.head[2]), amah(KEVESH.head[1] - KEVESH.foot[1]), amah(3));
   KOHANIM_STATIONS.forEach((station, index) => {
     const variant = seen.get(station.activity) ?? 0;
@@ -6112,7 +6224,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     figure.rotation.y = station.facing;
     if (station.activity === 'ascending_ramp') {
       // He faces north on his way up, so the west is on his left.
-      climbers.push(new RampWalk(figure, kevesh, -amah(station.position[0]), amah(KEVESH.foot[2] - station.position[2])));
+      climbers.push({ id: station.id, walker: new RampWalk(figure, kevesh, -amah(station.position[0]), amah(KEVESH.foot[2] - station.position[2])) });
     }
     if (gadol) {
       // The doors are behind him. The lamps of the Menorah, ahead on his left, light his face and the Choshen.
@@ -6124,11 +6236,44 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     group.add(figure);
   });
 
-  const update = (elapsed: number): void => {
-    for (const figure of figures) animate(figure.motion, elapsed);
-    for (const climber of climbers) climber.update(elapsed);
+  const isGroupHierarchyVisible = (): boolean => {
+    for (let o: THREE.Object3D | null = group; o; o = o.parent) {
+      if (!o.visible) return false;
+    }
+    return true;
   };
-  update(0);
+
+  const updateSubset = (elapsed: number, needed?: ReadonlySet<string>): void => {
+    if (needed) {
+      if (needed.size === 0) return;
+      for (const figure of figures) {
+        if (needed.has(figure.figure.name)) animate(figure.motion, elapsed);
+      }
+      for (const climber of climbers) {
+        if (needed.has(climber.id)) climber.walker.update(elapsed);
+      }
+      return;
+    }
+    for (const figure of figures) animate(figure.motion, elapsed);
+    for (const climber of climbers) climber.walker.update(elapsed);
+  };
+
+  const update = (elapsed: number, onlyStations?: ReadonlySet<string>): void => {
+    if (onlyStations) {
+      updateSubset(elapsed, onlyStations);
+      return;
+    }
+    if (!isGroupHierarchyVisible()) {
+      // When the Third Temple kohanim group is hidden (e.g. during an earlier era or story mode),
+      // only animate stations explicitly borrowed by an active visible era.
+      if (group.parent && !group.parent.visible) return;
+      const needed = group.userData.neededStations as ReadonlySet<string> | undefined;
+      if (needed) updateSubset(elapsed, needed);
+      return;
+    }
+    updateSubset(elapsed);
+  };
+  updateSubset(0);
   // The culling needs a box that holds each figure in every pose.
   group.updateMatrixWorld(true);
   for (const figure of group.children) updateFigureBounds(figure);
@@ -6154,7 +6299,9 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     cast.createWorker = undefined;
   };
   const cast: StationCast = {
-    group, update,
+    group, update, updateSubset,
+    get createWorker() { return workshop.createWorker; },
+    set createWorker(fn: (() => Worker) | undefined) { workshop.createWorker = fn; },
     hydrateAll() {
       stop();
       for (const station of figures) install(station, HERO.tier);

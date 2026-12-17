@@ -210,6 +210,265 @@ float tbFbm3(vec3 p) {
 }
 `;
 
+// ---------------------------------------------------------------------------
+// Shared procedural noise & Voronoi textures (lazily baked once on CPU)
+// ---------------------------------------------------------------------------
+
+/** Fast deterministic integer hash in [0, 1). */
+function hash2i(x: number, y: number, seed: number): number {
+  let h = Math.imul(x + 374761393, 668265263) ^ Math.imul(y + 144665, 2147483647) ^ Math.imul(seed + 1, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function smoothstepJS(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+let sharedNoise2D: THREE.DataTexture | null = null;
+/**
+ * Lazily baked seamless 256×256 RGBA value-noise texture.
+ * R and B hold two independent lattice fields; G and A hold their exact (+37, +17) shifted copies
+ * so GLSL can evaluate smooth 3D value noise (or two independent channels) in a single texture2D tap.
+ */
+export function getSharedNoise2D(): THREE.DataTexture {
+  if (sharedNoise2D) return sharedNoise2D;
+  const size = 256;
+  const mask = size - 1;
+  const l1 = new Uint8Array(size * size);
+  const l2 = new Uint8Array(size * size);
+  for (let y = 0, i = 0; y < size; y++) {
+    for (let x = 0; x < size; x++, i++) {
+      l1[i] = (hash2i(x, y, 101) * 255 + 0.5) | 0;
+      l2[i] = (hash2i(x, y, 733) * 255 + 0.5) | 0;
+    }
+  }
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0, i = 0; y < size; y++) {
+    const sy = ((y + 17) & mask) * size;
+    const row = y * size;
+    for (let x = 0; x < size; x++, i++) {
+      const o = i * 4;
+      const sx = (x + 37) & mask;
+      data[o] = l1[row + x]!;
+      data[o + 1] = l1[sy + sx]!;
+      data[o + 2] = l2[row + x]!;
+      data[o + 3] = l2[sy + sx]!;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  sharedNoise2D = tex;
+  return tex;
+}
+
+let sharedNoise3D: THREE.Data3DTexture | null = null;
+/**
+ * Lazily baked seamless 64×64×64 RGBA 3D noise texture (<15 ms single-pass CPU bake).
+ * R, G: two independent 64-period lattice value-noise fields;
+ * B: smooth 2-octave periodic FBM (16-period smooth + 64-period detail); A: third independent lattice channel.
+ */
+export function getSharedNoise3D(): THREE.Data3DTexture {
+  if (sharedNoise3D) return sharedNoise3D;
+  const size = 64;
+  const g16 = new Uint8Array(16 * 16 * 16);
+  for (let i = 0; i < g16.length; i++) {
+    let h = Math.imul(i + 374761393, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    g16[i] = (h ^ (h >>> 16)) >>> 24;
+  }
+  const c16 = new Uint8Array(size);
+  const n16 = new Uint8Array(size);
+  const e16 = new Float32Array(size);
+  for (let i = 0; i < size; i++) {
+    const c = i >> 2;
+    const f = (i & 3) * 0.25;
+    c16[i] = c;
+    n16[i] = (c + 1) & 15;
+    e16[i] = f * f * (3 - 2 * f);
+  }
+  const data = new Uint8Array(size * size * size * 4);
+  for (let z = 0, o = 0; z < size; z++) {
+    const z0 = c16[z]! << 8, z1 = n16[z]! << 8, ez = e16[z]!, iz = 1 - ez;
+    const hz = Math.imul(z + 2654435761, 1597334677);
+    for (let y = 0; y < size; y++) {
+      const y0 = c16[y]! << 4, y1 = n16[y]! << 4, ey = e16[y]!;
+      const a00 = z0 + y0, a01 = z0 + y1, a10 = z1 + y0, a11 = z1 + y1;
+      const hyz = hz ^ Math.imul(y + 144665, 2147483647);
+      for (let x = 0; x < size; x++, o += 4) {
+        let h = Math.imul(x + 374761393, 668265263) ^ hyz;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        h = Math.imul(h ^ (h >>> 15), 2246822519);
+        h ^= h >>> 16;
+        const r = h >>> 24;
+        const g = (h >>> 16) & 255;
+        const x0 = c16[x]!, x1 = n16[x]!, ex = e16[x]!;
+        const r0 = g16[a00 + x0]! + (g16[a00 + x1]! - g16[a00 + x0]!) * ex;
+        const r1 = g16[a01 + x0]! + (g16[a01 + x1]! - g16[a01 + x0]!) * ex;
+        const r2 = g16[a10 + x0]! + (g16[a10 + x1]! - g16[a10 + x0]!) * ex;
+        const r3 = g16[a11 + x0]! + (g16[a11 + x1]! - g16[a11 + x0]!) * ex;
+        const v16 = ((r0 + (r1 - r0) * ey) * iz + (r2 + (r3 - r2) * ey) * ez) | 0;
+        data[o] = r;
+        data[o + 1] = g;
+        data[o + 2] = (v16 * 164 + r * 92) >> 8;
+        data[o + 3] = (h >>> 8) & 255;
+      }
+    }
+  }
+  const tex = new THREE.Data3DTexture(data, size, size, size);
+  tex.format = THREE.RGBAFormat;
+  tex.type = THREE.UnsignedByteType;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  sharedNoise3D = tex;
+  return tex;
+}
+
+let sharedCrackleTexture: THREE.DataTexture | null = null;
+/**
+ * Lazily baked seamless 256×256 RGBA Voronoi crackle/dent texture (8×8 periodic cells).
+ * R: cell border distance (0 at crack, ~0.85 at centre); G: crack edge mask (1 in crack);
+ * B, A: tangent-space normal xy of domed plates.
+ */
+export function getSharedCrackleTexture(): THREE.DataTexture {
+  if (sharedCrackleTexture) return sharedCrackleTexture;
+  const size = 256;
+  const cells = 8;
+  const px = new Float32Array(cells * cells);
+  const py = new Float32Array(cells * cells);
+  const cid = new Float32Array(cells * cells);
+  for (let cy = 0, k = 0; cy < cells; cy++) {
+    for (let cx = 0; cx < cells; cx++, k++) {
+      px[k] = 0.12 + 0.76 * hash2i(cx, cy, 41);
+      py[k] = 0.12 + 0.76 * hash2i(cx, cy, 83);
+      cid[k] = hash2i(cx, cy, 127);
+    }
+  }
+  const data = new Uint8Array(size * size * 4);
+  const height = new Float32Array(size * size);
+  const scale = cells / size;
+  for (let y = 0, i = 0; y < size; y++) {
+    const gy = (y + 0.5) * scale;
+    const iy = Math.floor(gy);
+    for (let x = 0; x < size; x++, i++) {
+      const gx = (x + 0.5) * scale;
+      const ix = Math.floor(gx);
+      let f1 = 9, f2 = 9, id = 0;
+      for (let oy = -1; oy <= 1; oy++) {
+        const ny = (iy + oy + cells) % cells;
+        const row = ny * cells;
+        for (let ox = -1; ox <= 1; ox++) {
+          const nx = (ix + ox + cells) % cells;
+          const k = row + nx;
+          const dx = ix + ox + px[k]! - gx;
+          const dy = iy + oy + py[k]! - gy;
+          const d = dx * dx + dy * dy;
+          if (d < f1) { f2 = f1; f1 = d; id = cid[k]!; }
+          else if (d < f2) { f2 = d; }
+        }
+      }
+      const dEdge = Math.max(0, Math.sqrt(f2) - Math.sqrt(f1));
+      const o = i * 4;
+      data[o] = (Math.min(1, dEdge * 1.15) * 255 + 0.5) | 0;
+      data[o + 1] = ((1 - smoothstepJS(0, 0.14, dEdge)) * 255 + 0.5) | 0;
+      height[i] = smoothstepJS(0, 0.35, dEdge) * (0.72 + 0.28 * id);
+    }
+  }
+  const mask = size - 1;
+  const slopeGain = 2.8;
+  for (let y = 0, i = 0; y < size; y++) {
+    const up = ((y + 1) & mask) * size;
+    const down = ((y - 1) & mask) * size;
+    const row = y * size;
+    for (let x = 0; x < size; x++, i++) {
+      const dx = (height[row + ((x + 1) & mask)]! - height[row + ((x - 1) & mask)]!) * slopeGain;
+      const dy = (height[up + x]! - height[down + x]!) * slopeGain;
+      const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      const o = i * 4;
+      data[o + 2] = ((-dx * inv * 0.5 + 0.5) * 255 + 0.5) | 0;
+      data[o + 3] = ((-dy * inv * 0.5 + 0.5) * 255 + 0.5) | 0;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  sharedCrackleTexture = tex;
+  return tex;
+}
+
+/** Fast 2D/3D noise sampling from `getSharedNoise2D()`. Works in both GLSL1 and GLSL3. */
+export const GLSL_SAMPLE_NOISE_2D = /* glsl */ `
+uniform sampler2D uNoise2D;
+const mat2 tbTexRot = mat2(0.80, 0.60, -0.60, 0.80);
+float tbTexNoise2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return texture2D(uNoise2D, (mod(i, 256.0) + f + 0.5) * (1.0 / 256.0)).r;
+}
+vec2 tbTexNoise2Pair(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return texture2D(uNoise2D, (mod(i, 256.0) + f + 0.5) * (1.0 / 256.0)).rb;
+}
+float tbTexNoise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 uv = mod(i.xy + vec2(37.0, 17.0) * mod(i.z, 256.0), 256.0) + f.xy;
+  vec2 rg = texture2D(uNoise2D, (uv + 0.5) * (1.0 / 256.0)).rg;
+  return mix(rg.x, rg.y, f.z);
+}
+vec2 tbTexNoise3Pair(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 uv = mod(i.xy + vec2(37.0, 17.0) * mod(i.z, 256.0), 256.0) + f.xy;
+  vec4 c = texture2D(uNoise2D, (uv + 0.5) * (1.0 / 256.0));
+  return mix(c.rb, c.ga, f.z);
+}
+float tbTexFbm2(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 4; i++) { s += a * tbTexNoise2(p); p = tbTexRot * p * 2.03 + 17.3; a *= 0.5; }
+  return s / 0.9375;
+}
+float tbTexFbm3(vec3 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 3; i++) { s += a * tbTexNoise3(p); p.xy = tbTexRot * p.xy; p = p * 2.02 + 11.7; a *= 0.5; }
+  return s / 0.875;
+}
+`;
+
+/** Native WebGL2 / GLSL3 3D noise sampling from `getSharedNoise3D()`. */
+export const GLSL_SAMPLE_NOISE_3D = /* glsl */ `
+uniform sampler3D uNoise3D;
+vec4 tbSampleNoise3D(vec3 p) {
+  return texture(uNoise3D, p * (1.0 / 64.0));
+}
+float tbTex3DNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return texture(uNoise3D, (i + f + 0.5) * (1.0 / 64.0)).r;
+}
+float tbTex3DFbm(vec3 p) {
+  return texture(uNoise3D, p * (1.0 / 16.0)).b;
+}
+`;
+
 /** A camera at the centre or directly above a card still needs a definite frame. */
 export const GLSL_BILLBOARD = /* glsl */ `
 void tbBillboard(vec3 offsetToEye, out vec3 eye, out vec3 right) {
@@ -356,8 +615,6 @@ attribute float aSlice;
 uniform float uSliceDepth;
 varying vec3 vFire;
 varying vec3 vAway;
-varying vec3 vView;
-varying vec3 vViewAway;
 void main() {
   vec3 eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
   vec3 centre = vec3(0.0, ${FLAME_CENTRE.toFixed(2)}, 0.0);
@@ -367,37 +624,25 @@ void main() {
   vFire = centre + (toEye * aSlice + right * position.x + up * position.y) * ${FLAME_REACH.toFixed(2)};
   // One step from this slice towards the next, along the line of sight.
   vAway = normalize(vFire - eye) * uSliceDepth;
-  vViewAway = mat3(modelViewMatrix) * vAway;
-  vec4 mv = modelViewMatrix * vec4(vFire, 1.0);
-  vView = mv.xyz;
-  gl_Position = projectionMatrix * mv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(vFire, 1.0);
 }
 `;
 
 const FLAME_FRAGMENT = /* glsl */ `
 varying vec3 vFire;
 varying vec3 vAway;
-varying vec3 vView;
-varying vec3 vViewAway;
-uniform mat4 projectionMatrix;
 uniform float uTime;
 uniform float uIntensity;
 uniform float uSeed;
 uniform float uSliceDepth;
-${GLSL_NOISE}
+${GLSL_SAMPLE_NOISE_2D}
 void main() {
-  // Each pixel of a slice stands a little nearer or farther, so that the fire fades out against a log
-  // instead of ending on a row of steps. Only the depth varies, or the flames themselves would look grainy.
-  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-  vec4 clip = projectionMatrix * vec4(vView + vViewAway * jitter, 1.0);
-  float safeW = clip.w < 0.0 ? min(clip.w, -1e-6) : max(clip.w, 1e-6);
-  gl_FragDepth = clamp(clip.z / safeW * 0.5 + 0.5, 0.0, 1.0);
   vec3 p = vFire;
   if (p.y < 0.0 || p.y > 2.95 || dot(p.xz, p.xz) > 1.45) discard;
   float t = uTime;
   // The hot column rolls as it rises. Higher up it swings wider.
   vec3 drift = vec3(p.x, p.y * 0.72 - t * 1.35, p.z) * 1.55 + uSeed;
-  vec2 roll = vec2(tbNoise3(drift), tbNoise3(drift + 31.7)) - 0.5;
+  vec2 roll = tbTexNoise3Pair(drift) - 0.5;
   p.xz += roll * (0.10 + 0.42 * p.y);
   // Air drawn in from the sides gathers the flames towards the middle.
   float r = length(p.xz) * (1.0 + 0.20 * p.y);
@@ -407,17 +652,17 @@ void main() {
   vec3 along = vAway / uSliceDepth;
   vec3 f = p - along * dot(p - vec3(0.0, ${FLAME_CENTRE.toFixed(2)}, 0.0), along) * 0.8;
   // Every tongue has its own height, and the heights wander.
-  float tongue = smoothstep(0.12, 0.88, tbNoise2(f.xz * 3.1 + vec2(t * 0.42, -t * 0.33) + uSeed));
+  float tongue = smoothstep(0.12, 0.88, tbTexNoise2(f.xz * 3.1 + vec2(t * 0.42, -t * 0.33) + uSeed));
   float top = mix(0.75, 2.35, exp(-r * r * 2.0)) * (0.55 + 0.80 * tongue);
   float h = p.y / top;
   if (h > 1.75) discard;
   // Long licks, then fine tearing that runs faster than the body.
   vec3 lick = vec3(f.x * 3.3 + roll.x * 1.6, f.y * 1.45 - t * 2.35, f.z * 3.3 + roll.y * 1.6) + uSeed * 1.7;
-  float fine = tbNoise3(lick * vec3(2.3, 1.7, 2.3) + vec3(0.0, -t * 1.3, 4.1));
-  float tear = tbNoise3(lick) * 0.48 + fine * 0.33
-             + tbNoise3(lick * vec3(4.9, 3.1, 4.9) + vec3(9.2, -t * 2.1, 0.0)) * 0.19;
+  float fine = tbTexNoise3(lick * vec3(2.3, 1.7, 2.3) + vec3(0.0, -t * 1.3, 4.1));
+  float tear = tbTexNoise3(lick) * 0.48 + fine * 0.33
+             + tbTexNoise3(lick * vec3(4.9, 3.1, 4.9) + vec3(9.2, -t * 2.1, 0.0)) * 0.19;
   float d = tear * 2.5 - 0.66 - h * 0.92;
-  d *= (1.0 - smoothstep(0.55, 1.0, r)) * smoothstep(0.02, 0.26, p.y);
+  d *= (1.0 - smoothstep(0.55, 1.0, r)) * smoothstep(0.02, 0.28, p.y);
   // Between the logs there is only thin gas. The wood itself shows the heat there.
   d *= mix(0.42, 1.0, smoothstep(0.45, 1.05, p.y));
   if (d < 0.004) discard;
@@ -451,19 +696,23 @@ void main() {
 
 type HearthKind = 'log' | 'ash' | 'coal';
 
-/** Cracked cells. x: distance to the nearest border, y: a random number for the cell. */
-const GLSL_CRACKLE = /* glsl */ `
-vec2 tbCrackle(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  float a = 8.0, b = 8.0, id = 0.0;
-  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec3 c = vec3(float(x), float(y), float(z));
-    float h = tbHash13(i + c);
-    vec3 q = c + 0.12 + 0.76 * vec3(h, fract(h * 57.31), fract(h * 113.7)) - f;
-    float d = dot(q, q);
-    if (d < a) { b = a; a = d; id = fract(h * 31.7); } else if (d < b) b = d;
-  }
-  return vec2(sqrt(b) - sqrt(a), id);
+/** Triplanar lookup into the pre-baked 8×8 tiled 2D Voronoi crackle texture. x: border distance, y: cell tone. */
+const GLSL_CRACKLE_TEX = /* glsl */ `
+uniform sampler2D uCrackle;
+vec2 tbCrackleTex(vec3 p, vec3 n) {
+  vec3 w = abs(n);
+  w = w * w; w = w * w;
+  w /= (w.x + w.y + w.z + 1e-5);
+  vec4 cx = texture2D(uCrackle, p.yz * 0.125);
+  vec4 cy = texture2D(uCrackle, p.xz * 0.125);
+  vec4 cz = texture2D(uCrackle, p.xy * 0.125);
+  float dist = cx.r * w.x + cy.r * w.y + cz.r * w.z;
+  float minD = min(cx.r, min(cy.r, cz.r));
+  // Keep crack seams sharp where two projection axes meet.
+  dist = mix(dist, minD, 0.35 * (1.0 - max(w.x, max(w.y, w.z))));
+  float tone = clamp(0.5 + (cx.b - 0.5) * w.x + (cy.b - 0.5) * w.y + (cz.b - 0.5) * w.z
+    + (cx.a - 0.5) * 0.45 * w.x + (cy.a - 0.5) * 0.45 * w.y + (cz.a - 0.5) * 0.45 * w.z, 0.0, 1.0);
+  return vec2(dist, tone);
 }
 `;
 
@@ -491,10 +740,14 @@ function createHearthMaterial(
     roughness: 0.92, metalness: 0,
   });
   material.envMapIntensity = 0.7;
+  const noiseTex = getSharedNoise2D();
+  const crackleTex = kind === 'ash' ? null : getSharedCrackleTexture();
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uHTime: shared.uTime, uHIntensity: shared.uIntensity,
       uHFrequency: { value: frequency }, uHHeat: { value: heat },
+      uNoise2D: { value: noiseTex },
+      ...(crackleTex ? { uCrackle: { value: crackleTex } } : {}),
       uChar: tone('#14100d'), uBark: tone('#231912'), uDryBark: tone('#54443a'), uWood: tone('#7a5636'),
       uAshDark: tone('#1d1815'), uAshPale: tone('#7a736c'), uCoal: tone('#1c1412'),
     });
@@ -510,72 +763,77 @@ function createHearthMaterial(
         float tbR = length(tbP.xz);
         float tbIn = 0.5 + 0.5 * dot(tbN, normalize(vec3(-tbP.x, -0.42, -tbP.z) + 1e-4));
         // 1 in the middle of the pile, 0 at the ends that stick out.
-        float tbBurn = 1.0 - smoothstep(0.30, 0.82, tbR + (tbNoise3(tbP * 5.0 + tbSeed) - 0.5) * 0.34 + tbP.y * 0.10);
+        float tbBurn = 1.0 - smoothstep(0.30, 0.82, tbR + (tbTexNoise3(tbP * 5.0 + tbSeed) - 0.5) * 0.34 + tbP.y * 0.10);
         vec3 g = vGrain + vec3(0.0, 0.0, tbSeed);
-        float tbFibre = tbNoise3(g * vec3(58.0, 58.0, 5.0)) * 0.6 + tbNoise3(g * vec3(130.0, 130.0, 14.0)) * 0.4;
+        vec3 tbGN = vLog.z > 1.5 ? vec3(0.0, 0.0, 1.0) : normalize(vec3(vGrain.xy, 0.0) + vec3(1e-4, 0.0, 0.0));
+        float tbFibre = tbTexNoise3(g * vec3(58.0, 58.0, 5.0)) * 0.6 + tbTexNoise3(g * vec3(130.0, 130.0, 14.0)) * 0.4;
         // Burnt wood shrinks into scales: long cracks with the grain and short ones across it.
-        vec3 tbWarp = vec3(tbNoise3(g * 19.0), tbNoise3(g * 19.0 + 7.0), tbNoise3(g * 23.0 + 3.0)) - 0.5;
-        vec2 tbScaleCell = tbCrackle(g * vec3(17.0, 17.0, 10.5) + tbWarp * 0.75);
-        vec2 tbFineCell = tbCrackle(g * vec3(43.0, 43.0, 15.0) + tbWarp * 1.3 + 9.0);
+        vec2 tbW12 = tbTexNoise3Pair(g * 19.0) - 0.5;
+        vec3 tbWarp = vec3(tbW12, tbTexNoise3(g * 23.0 + 3.0) - 0.5);
+        vec2 tbScaleCell = tbCrackleTex(g * vec3(17.0, 17.0, 10.5) + tbWarp * 0.75, tbGN);
+        vec2 tbFineCell = tbCrackleTex(g * vec3(43.0, 43.0, 15.0) + tbWarp * 1.3 + 9.0, tbGN);
         float tbPlates = smoothstep(0.0, 0.42, tbScaleCell.x) * (0.62 + 0.38 * smoothstep(0.0, 0.4, tbFineCell.x)) * (0.70 + 0.30 * tbScaleCell.y);
         // The cracks open and close along their length.
-        float tbGape = 0.02 + 0.16 * smoothstep(0.30, 0.75, tbNoise3(g * vec3(13.0, 13.0, 8.0) + 33.0));
+        float tbGape = 0.02 + 0.16 * smoothstep(0.30, 0.75, tbTexNoise3(g * vec3(13.0, 13.0, 8.0) + 33.0));
         float tbCrack = 1.0 - smoothstep(0.0, tbGape + 0.05, tbScaleCell.x);
         tbCrack = max(tbCrack, 0.5 * (1.0 - smoothstep(0.0, 0.14, tbFineCell.x)));
         float tbFissure = 1.0 - smoothstep(0.0, tbGape, tbScaleCell.x);
         vec3 tbSpecies = vLog.y < 0.5 ? vec3(1.0, 1.02, 1.04) : vLog.y < 1.5 ? vec3(1.0, 0.94, 0.84) : vec3(1.14, 0.92, 0.76);
         vec3 tbBarkC = mix(uBark, uDryBark, smoothstep(0.25, 0.85, tbPlates * 0.7 + tbFibre * 0.45) * 0.62) * tbSpecies;
-        float tbRings = 0.5 + 0.5 * sin(length(vGrain.xy) * 190.0 + tbNoise3(g * 20.0) * 4.0);
+        float tbRings = 0.5 + 0.5 * sin(length(vGrain.xy) * 190.0 + tbTexNoise3(g * 20.0) * 4.0);
         vec3 tbWoodC = uWood * tbSpecies * (0.58 + 0.42 * tbFibre);
         tbWoodC *= vLog.z > 1.5 ? 0.72 + 0.28 * tbRings : 0.92;
         vec3 tbCol = mix(tbBarkC, tbWoodC, step(0.5, vLog.z));
         tbCol = mix(tbCol, uChar * (0.7 + 0.9 * tbFibre), smoothstep(0.02, 0.42, tbBurn + (tbFibre - 0.5) * 0.25));
         tbCol *= (1.0 - 0.72 * tbCrack) * (0.70 + 0.55 * tbScaleCell.y);
         // A skin of pale ash on the upper side of what has burnt.
-        float tbDust = smoothstep(0.35, 0.95, tbN.y) * smoothstep(0.42, 0.75, tbNoise3(tbP * 13.0 + tbSeed) * 0.7 + tbFibre * 0.4) * smoothstep(0.15, 0.6, tbBurn);
+        float tbDust = smoothstep(0.35, 0.95, tbN.y) * smoothstep(0.42, 0.75, tbTexNoise3(tbP * 13.0 + tbSeed) * 0.7 + tbFibre * 0.4) * smoothstep(0.15, 0.6, tbBurn);
         tbCol = mix(tbCol, uAshPale * (0.7 + 0.4 * tbFibre), tbDust * 0.62 * (1.0 - tbCrack));
         float tbBreath = 0.70 + 0.30 * sin(uHTime * 1.7 + tbSeed + tbP.y * 5.0) * sin(uHTime * 0.71 + tbP.x * 4.0 + tbSeed * 2.0);
-        float tbLive = smoothstep(0.30, 0.95, tbBurn * (0.35 + 0.85 * tbIn) + (tbNoise3(tbP * 6.5 + 13.0 + tbSeed) - 0.5) * 0.55);
+        float tbLive = smoothstep(0.30, 0.95, tbBurn * (0.35 + 0.85 * tbIn) + (tbTexNoise3(tbP * 6.5 + 13.0 + tbSeed) - 0.5) * 0.55);
         float tbGlow = tbFissure * tbLive * tbBreath + pow(tbLive, 3.0) * 0.16 * tbBreath * (0.5 + tbFibre);
         float tbHeight = tbFibre * 0.0035 - tbCrack * 0.005 + tbPlates * 0.011;`,
       ash: /* glsl */ `
         float tbR = length(tbP.xz);
-        float tbLump = tbFbm3(tbP * 5.2);
-        float tbGrit = tbNoise3(tbP * 47.0) * 0.6 + tbNoise3(tbP * 110.0) * 0.4;
-        float tbPatch = tbFbm3(tbP * 2.3 + 17.0);
+        float tbLump = tbTexFbm3(tbP * 5.2);
+        float tbGrit = tbTexNoise3(tbP * 47.0) * 0.6 + tbTexNoise3(tbP * 110.0) * 0.4;
+        float tbPatch = tbTexFbm3(tbP * 2.3 + 17.0);
         // Grey ash lies on top and around the rim. Black crumbs show where it has fallen in.
         float tbPale = smoothstep(0.36, 0.66, tbPatch * 0.62 + tbLump * 0.30 + tbR * 0.10);
         // The small, hot bed of the incense altar is nearly all ember, with little grey on it.
         float tbHot = smoothstep(1.2, 1.6, uHHeat);
         tbPale *= 1.0 - 0.80 * tbHot;
         vec3 tbCol = mix(uAshDark, uAshPale * 1.25, tbPale) * (0.66 + 0.60 * tbGrit);
-        tbCol = mix(tbCol, uChar, smoothstep(0.66, 0.78, tbNoise3(tbP * 21.0 + 3.0)) * 0.75);
+        tbCol = mix(tbCol, uChar, smoothstep(0.66, 0.78, tbTexNoise3(tbP * 21.0 + 3.0)) * 0.75);
+        // Blend the outer rim into soot so the mound needs no fragment discard (preserves Early-Z).
+        float tbRimFade = smoothstep(0.74, 0.98, tbR + (tbLump - 0.5) * 0.16);
+        tbCol = mix(tbCol, uAshDark * 0.55, tbRimFade * 0.75);
         float tbBreath = 0.72 + 0.28 * sin(uHTime * 1.3 + tbPatch * 19.0) * sin(uHTime * 0.57 + tbP.x * 5.0);
-        float tbVein = 1.0 - smoothstep(0.0, 0.10, abs(tbNoise3(tbP * 12.0 + 8.0) - 0.5) + abs(tbLump - 0.5) * 0.28);
+        float tbVein = 1.0 - smoothstep(0.0, 0.10, abs(tbTexNoise3(tbP * 12.0 + 8.0) - 0.5) + abs(tbLump - 0.5) * 0.28);
         // Embers show through where the ash has cracked, in broken grains and not in lines.
-        float tbLive = smoothstep(0.46, 0.74, tbNoise3(tbP * 4.1 + 41.0) * 0.7 + tbLump * 0.4 - smoothstep(0.35, 0.95, tbR) * 0.30);
+        float tbLive = smoothstep(0.46, 0.74, tbTexNoise3(tbP * 4.1 + 41.0) * 0.7 + tbLump * 0.4 - smoothstep(0.35, 0.95, tbR) * 0.30);
         float tbGlow = tbLive * (smoothstep(0.50, 0.80, tbGrit) * 0.75 + tbVein * 0.40 * smoothstep(0.35, 0.65, tbGrit)) * tbBreath;
         tbGlow += tbHot * (0.10 + 0.34 * smoothstep(0.30, 0.75, tbPatch) + 0.30 * tbGrit * tbLump) * tbBreath * (1.0 - smoothstep(0.55, 1.0, tbR));
-        bool tbDiscardAsh = tbR > 0.80 + 0.34 * tbLump * (0.45 + tbGrit);
-        float tbHeight = tbLump * 0.055 + tbNoise3(tbP * 15.0) * 0.022 + tbGrit * 0.009;`,
+        tbGlow *= 1.0 - tbRimFade;
+        float tbHeight = (tbLump * 0.055 + tbTexNoise3(tbP * 15.0) * 0.022 + tbGrit * 0.009) * (1.0 - tbRimFade * 0.6);`,
       coal: /* glsl */ `
         // x: own seed, y: how hot this piece is, z: 0 at the heart of the piece, 1 on its corners.
         float tbSeed = vLog.x * 53.0;
-        float tbGrit = tbNoise3(tbP * 70.0 + tbSeed) * 0.55 + tbNoise3(tbP * 160.0) * 0.45;
-        vec2 tbCell = tbCrackle(tbP * 21.0 + tbSeed + 0.9 * (tbNoise3(tbP * 37.0) - 0.5));
+        float tbGrit = tbTexNoise3(tbP * 70.0 + tbSeed) * 0.55 + tbTexNoise3(tbP * 160.0) * 0.45;
+        vec2 tbCell = tbCrackleTex(tbP * 21.0 + tbSeed + 0.9 * (tbTexNoise3(tbP * 37.0) - 0.5), tbN);
         float tbSplit = tbCell.x * 1.4;
         float tbCrack = 1.0 - smoothstep(0.02, 0.22, tbSplit);
         vec3 tbCol = uCoal * (0.45 + 1.1 * tbGrit);
-        float tbDust = smoothstep(0.25, 0.9, tbN.y) * smoothstep(0.40, 0.72, tbNoise3(tbP * 24.0 + tbSeed * 2.0) * 0.65 + tbGrit * 0.45);
+        float tbDust = smoothstep(0.25, 0.9, tbN.y) * smoothstep(0.40, 0.72, tbTexNoise3(tbP * 24.0 + tbSeed * 2.0) * 0.65 + tbGrit * 0.45);
         tbCol = mix(tbCol, uAshPale * 0.95, tbDust * mix(0.50, 0.20, vLog.y));
         tbCol *= 1.0 - 0.7 * tbCrack;
         float tbBreath = 0.66 + 0.34 * sin(uHTime * mix(0.9, 1.9, vLog.x) + tbSeed) * sin(uHTime * 0.61 + tbSeed * 1.7);
         // Light comes up between the pieces, so the undersides glow and the crowns stay dark.
         float tbUnder = 1.0 - smoothstep(-0.75, 0.25, tbN.y);
-        float tbBroken = smoothstep(0.42, 0.68, tbNoise3(tbP * 31.0 + tbSeed * 3.0));
+        float tbBroken = smoothstep(0.42, 0.68, tbTexNoise3(tbP * 31.0 + tbSeed * 3.0));
         float tbGlow = (1.0 - smoothstep(0.0, 0.16, tbSplit)) * (0.10 + 0.40 * vLog.y) * tbBroken;
         tbGlow += tbUnder * (0.30 + 0.55 * vLog.y) * (0.55 + 0.7 * tbGrit);
-        tbGlow += smoothstep(0.72, 1.0, vLog.y) * smoothstep(0.45, 0.75, tbNoise3(tbP * 11.0 + tbSeed)) * 0.5;
+        tbGlow += smoothstep(0.72, 1.0, vLog.y) * smoothstep(0.45, 0.75, tbTexNoise3(tbP * 11.0 + tbSeed)) * 0.5;
         tbGlow *= tbBreath * (1.0 - tbDust * 0.6);
         float tbHeight = tbGrit * 0.0022 - tbCrack * 0.006;`,
     }[kind];
@@ -584,8 +842,8 @@ function createHearthMaterial(
         varying vec3 vHearth, vHearthN, vGrain, vLog;
         uniform float uHTime, uHIntensity, uHFrequency, uHHeat;
         uniform vec3 uChar, uBark, uDryBark, uWood, uAshDark, uAshPale, uCoal;
-        ${GLSL_NOISE}
-        ${GLSL_CRACKLE}`)
+        ${GLSL_SAMPLE_NOISE_2D}
+        ${crackleTex ? GLSL_CRACKLE_TEX : ''}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 tbP = vHearth * uHFrequency;
         vec3 tbN = normalize(vHearthN);
@@ -616,8 +874,6 @@ function createHearthMaterial(
         reflectedLight.directDiffuse = mix(vec3(dot(reflectedLight.directDiffuse, vec3(0.3, 0.6, 0.1))), reflectedLight.directDiffuse, ${kind === 'ash' ? '0.25' : '0.55'});
         reflectedLight.directDiffuse /= 1.0 + 3.2 * max(reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g);
         reflectedLight.directSpecular *= 0.15;`);
-    if (kind === 'ash') shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>', 'if (tbDiscardAsh) discard;\n#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => `tb-hearth-${kind}`;
   return material;
@@ -764,21 +1020,24 @@ function coalGeometry(rand: () => number, detail: number): THREE.BufferGeometry 
   return mendNormals(g);
 }
 
-/** Low, uneven mound of ash with a torn edge. `height` at its centre, radius about 1. */
+/** Low, uneven mound of ash with a torn edge tucked cleanly into the soot bed. `height` at its centre, radius about 1. */
 function ashGeometry(height: number, seed: number, rings = 22, around = 84): THREE.BufferGeometry {
   const position: number[] = [];
   const index: number[] = [];
   for (let j = 0; j <= rings; j++) {
     const k = j / rings;
+    // Tuck the outermost ring slightly below the soot disc so no fragment discard is needed.
+    const rimTuck = k > 0.88 ? smoothstepJS(0.88, 1.0, k) : 0;
     for (let i = 0; i < around; i++) {
       const a = (i / around) * Math.PI * 2;
       const c = Math.cos(a);
       const s = Math.sin(a);
-      const edge = 1 + 0.05 * wobble(c * 2.1, s * 2.1, 0.4, seed) + 0.035 * wobble(c * 6.3, s * 6.3, 1.7, seed + 9);
+      const edge = 0.88 + 0.11 * wobble(c * 2.1, s * 2.1, 0.4, seed) + 0.07 * wobble(c * 6.3, s * 6.3, 1.7, seed + 9);
       const r = k * edge;
       const swell = (1 - k * k) ** 1.15;
       const lumps = 0.30 * wobble(c * r * 4.2, 0.7, s * r * 4.2, seed + 3) + 0.16 * wobble(c * r * 11, 2.1, s * r * 11, seed + 6);
-      position.push(c * r, height * Math.max(0, swell * (1 + lumps) + 0.05 * (1 - k)) + 0.001, s * r);
+      const y = height * Math.max(0, swell * (1 + lumps) + 0.05 * (1 - k)) * (1 - rimTuck) + 0.001 - rimTuck * 0.003;
+      position.push(c * r, y, s * r);
       if (j < rings) {
         const n = (i + 1) % around;
         const p = j * around;
@@ -793,20 +1052,77 @@ function ashGeometry(height: number, seed: number, rings = 22, around = 84): THR
   return mendNormals(g);
 }
 
+/** CPU 2D value noise matching GLSL `tbNoise2` for pre-baking static altar soot. */
+function cpuNoise2(x: number, y: number): number {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  let fx = x - ix, fy = y - iy;
+  fx = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  fy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const a = hash2i(ix, iy, 19), b = hash2i(ix + 1, iy, 19);
+  const c = hash2i(ix, iy + 1, 19), d = hash2i(ix + 1, iy + 1, 19);
+  return a + (b - a) * fx + (c - a + (a - b + d - c) * fx) * fy;
+}
+
+function cpuFbm2(x: number, y: number): number {
+  let a = 0.5, s = 0, px = x, py = y;
+  for (let i = 0; i < 5; i++) {
+    s += a * cpuNoise2(px, py);
+    const nx = (0.80 * px - 0.60 * py) * 2.03 + 17.3;
+    const ny = (0.60 * px + 0.80 * py) * 2.03 + 17.3;
+    px = nx; py = ny; a *= 0.5;
+  }
+  return s / 0.96875;
+}
+
+const SOOT_RADIUS = 1.95;
+let sharedSootTexture: THREE.DataTexture | null = null;
+/** Pre-baked 128×128 RGBA altar soot texture (zero fragment noise ALU). */
+function getSharedSootTexture(): THREE.DataTexture {
+  if (sharedSootTexture) return sharedSootTexture;
+  const size = 128;
+  const reach = 1.80;
+  const data = new Uint8Array(size * size * 4);
+  const toSRGB = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+  for (let y = 0, i = 0; y < size; y++) {
+    const pz = ((y + 0.5) / size * 2 - 1) * SOOT_RADIUS;
+    for (let x = 0; x < size; x++, i++) {
+      const px = ((x + 0.5) / size * 2 - 1) * SOOT_RADIUS;
+      const r = Math.hypot(px, pz);
+      const cloud = cpuFbm2(px * 3.1 + 5.0, pz * 3.1 + 5.0);
+      const fleck = cpuNoise2(px * 34.0, pz * 34.0) * 0.6 + cpuNoise2(px * 71.0, pz * 71.0) * 0.4;
+      let a = 1 - smoothstepJS(0.72, reach, r + (cloud - 0.5) * 0.95);
+      a = a * (0.55 + 0.60 * cloud) * (1 + (0.75 + 0.5 * fleck - 1) * smoothstepJS(0.9, 1.3, r));
+      a += smoothstepJS(0.64, 0.80, fleck) * (1 - smoothstepJS(0.9, reach, r)) * 0.45;
+      a = Math.max(0, Math.min(0.90, a));
+      const f = smoothstepJS(0.45, 0.75, fleck);
+      const cr = 0.012 + (0.17 - 0.012) * f;
+      const cg = 0.010 + (0.155 - 0.010) * f;
+      const cb = 0.009 + (0.14 - 0.009) * f;
+      const o = i * 4;
+      data[o] = (Math.min(1, Math.max(0, toSRGB(cr))) * 255 + 0.5) | 0;
+      data[o + 1] = (Math.min(1, Math.max(0, toSRGB(cg))) * 255 + 0.5) | 0;
+      data[o + 2] = (Math.min(1, Math.max(0, toSRGB(cb))) * 255 + 0.5) | 0;
+      data[o + 3] = (a * 255 + 0.5) | 0;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  sharedSootTexture = tex;
+  return tex;
+}
+
 const SOOT_FRAGMENT = /* glsl */ `
 varying vec2 vPlace;
-uniform float uReach;
-${GLSL_NOISE}
+uniform sampler2D uSoot;
 void main() {
-  float r = length(vPlace);
-  float cloud = tbFbm2(vPlace * 3.1 + 5.0);
-  float fleck = tbNoise2(vPlace * 34.0) * 0.6 + tbNoise2(vPlace * 71.0) * 0.4;
-  float a = 1.0 - smoothstep(0.72, uReach, r + (cloud - 0.5) * 0.95);
-  a = a * (0.55 + 0.60 * cloud) * mix(1.0, 0.75 + 0.5 * fleck, smoothstep(0.9, 1.3, r));
-  a += smoothstep(0.64, 0.80, fleck) * (1.0 - smoothstep(0.9, uReach, r)) * 0.45;
-  vec3 ash = mix(vec3(0.012, 0.010, 0.009), vec3(0.17, 0.155, 0.14), smoothstep(0.45, 0.75, fleck));
-  a = clamp(a, 0.0, 0.90);
-  gl_FragColor = vec4(ash * a, a);
+  vec4 s = texture2D(uSoot, vPlace * ${(0.5 / SOOT_RADIUS).toFixed(6)} + 0.5);
+  gl_FragColor = vec4(s.rgb * s.a, s.a);
   ${FRAGMENT_OUTPUT}
 }
 `;
@@ -893,8 +1209,8 @@ uniform vec3 uSunDirection;
 uniform vec3 uSunRadiance;
 uniform vec3 uAmbient;
 uniform vec3 uFireGlow;
-${GLSL_NOISE}
-float heap(vec3 q) { return tbNoise3(q) * 0.64 + tbNoise3(q * 2.07 + 5.1) * 0.36; }
+${GLSL_SAMPLE_NOISE_2D}
+float heap(vec3 q) { return tbTexNoise3(q) * 0.64 + tbTexNoise3(q * 2.07 + 5.1) * 0.36; }
 void main() {
   float y = vUv.y * uHeight;
   float x = (vUv.x * 2.0 - 1.0) * uHalfWidth;
@@ -902,8 +1218,8 @@ void main() {
   float yy = y - uTime * uRise;
   // Billowing silhouette. Each side varies on its own; the centre line stays fixed.
   float side = x < 0.0 ? -7.3 : 7.3;
-  float edge = tbNoise3(vec3(side, yy / uRadius1, uTime * 0.07)) * 0.62
-             + tbNoise3(vec3(side * 1.9, yy / (uRadius1 * 0.42), uTime * 0.13)) * 0.38;
+  float edge = tbTexNoise3(vec3(side, yy / uRadius1, uTime * 0.07)) * 0.62
+             + tbTexNoise3(vec3(side * 1.9, yy / (uRadius1 * 0.42), uTime * 0.13)) * 0.38;
   float nx = x / (radius * (0.64 + 0.60 * edge));
   if (abs(nx) >= 1.0) discard;
   float rim = 1.0 - nx * nx;
@@ -913,8 +1229,8 @@ void main() {
   float big = heap(q);
   float dx = heap(q + vec3(0.24, 0.0, 0.0)) - big;
   float dy = heap(q + vec3(0.0, 0.24, 0.0)) - big;
-  float fine = tbNoise3(q * 3.1 + big * 2.4) * 0.62
-             + tbNoise3(q * 7.3 + big * 3.1 - vec3(0.0, uTime * 0.2, 0.0)) * 0.38;
+  float fine = tbTexNoise3(q * 3.1 + big * 2.4) * 0.62
+             + tbTexNoise3(q * 7.3 + big * 3.1 - vec3(0.0, uTime * 0.2, 0.0)) * 0.38;
   vec3 n = normalize(vRight * (nx - dx * 3.4) + vToCam * (nz + 0.20) - vec3(0.0, dy * 3.4, 0.0));
   // Light goes on from drop to drop inside the smoke. So it shades softly, the folds between two billows
   // are darker, and even in full sun it is less bright than white stone.
@@ -975,14 +1291,14 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
   const shared = { uTime, uIntensity, uSunDirection, uSunRadiance, uAmbient };
 
   if (logs) {
-    const soot = new THREE.Mesh(new THREE.CircleGeometry(1.95, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    const soot = new THREE.Mesh(new THREE.CircleGeometry(SOOT_RADIUS, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       ...PREMULTIPLIED,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
       vertexShader: /* glsl */ `
         varying vec2 vPlace;
         void main() { vPlace = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: SOOT_FRAGMENT,
-      uniforms: { uReach: { value: 1.80 } },
+      uniforms: { uSoot: { value: getSharedSootTexture() } },
     }));
     soot.name = 'soot';
     soot.position.y = 0.006 / scale;
@@ -1057,13 +1373,14 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
   const flames = new THREE.Mesh(flameGeometry, new THREE.ShaderMaterial({
     ...PREMULTIPLIED,
     defines: { TB_OWN_COVER: '' },
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     vertexShader: FLAME_VERTEX,
     fragmentShader: FLAME_FRAGMENT,
     uniforms: {
       uTime, uIntensity,
       uSeed: { value: (seed * 3.71) % 50 },
       uSliceDepth: { value: 0 },
+      uNoise2D: { value: getSharedNoise2D() },
     },
   }));
   setFireSlices(flames, false);
@@ -1101,7 +1418,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     quad.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, smokeHeight / 2, 0), smokeHeight / 2 + halfWidth);
     const pillar = new THREE.Mesh(quad, new THREE.ShaderMaterial({
       ...PREMULTIPLIED,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       vertexShader: SMOKE_VERTEX,
       fragmentShader: SMOKE_FRAGMENT,
       uniforms: {
@@ -1114,6 +1431,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
         uDensity: { value: 0.95 },
         uTint: { value: new THREE.Color(0.96, 0.92, 0.84) },
         uFireGlow,
+        uNoise2D: { value: getSharedNoise2D() },
       },
     }));
     pillar.name = 'altar-smoke-pillar';
@@ -1172,7 +1490,7 @@ uniform float uTime;
 uniform float uIntensity;
 uniform vec3 uSunDirection;
 uniform vec3 uGlow;
-${GLSL_NOISE}
+${GLSL_SAMPLE_NOISE_2D}
 void main() {
   float y = vUv.y;
   float x = vUv.x * 2.0 - 1.0;
@@ -1180,13 +1498,13 @@ void main() {
   float s = vSeed * 13.1;
   // The thread rises straight like a staff, then begins to curl.
   float loose = smoothstep(0.10, 0.92, y);
-  float sway = (tbNoise2(vec2(y * 2.5 - t * 1.6, s)) - 0.5) * 0.95
-             + (tbNoise2(vec2(y * 6.2 - t * 3.1, s + 9.0)) - 0.5) * 0.26;
-  float centre = sway * loose + (tbNoise2(vec2(y * 9.0 - t * 4.6, s + 4.0)) - 0.5) * 0.05 * smoothstep(0.01, 0.10, y);
+  float sway = (tbTexNoise2(vec2(y * 2.5 - t * 1.6, s)) - 0.5) * 0.95
+             + (tbTexNoise2(vec2(y * 6.2 - t * 3.1, s + 9.0)) - 0.5) * 0.26;
+  float centre = sway * loose + (tbTexNoise2(vec2(y * 9.0 - t * 4.6, s + 4.0)) - 0.5) * 0.05 * smoothstep(0.01, 0.10, y);
   float d = 0.0;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    float swing = tbNoise2(vec2(y * (4.2 + fi * 1.7) - t * (2.3 + fi * 0.6), s + fi * 5.3)) - 0.5;
+    float swing = tbTexNoise2(vec2(y * (4.2 + fi * 1.7) - t * (2.3 + fi * 0.6), s + fi * 5.3)) - 0.5;
     float dist = (x - centre - swing * (0.07 * smoothstep(0.0, 0.12, y) + 0.78 * loose)) / mix(0.010, 0.085 + 0.05 * fi, loose);
     // Where a ribbon of smoke folds over, it is thicker.
     d += exp(-dist * dist) * mix(0.85, 0.30, loose) * (0.55 + 0.90 * smoothstep(-0.35, 0.35, swing * (fi - 0.9)));
@@ -1194,8 +1512,8 @@ void main() {
   // Soft veil around the threads.
   float veilDist = (x - centre) / mix(0.035, 0.50, loose);
   d = d * 0.62 + exp(-veilDist * veilDist) * mix(0.16, 0.20, loose);
-  float grain = tbNoise3(vec3(x * 5.2 + sway * 2.0, y * 8.4 - t * 4.2, s + t * 0.5)) * 0.6
-              + tbNoise3(vec3(x * 12.0 - sway * 3.0, y * 17.0 - t * 7.0, s + 7.0 + t)) * 0.4;
+  float grain = tbTexNoise3(vec3(x * 5.2 + sway * 2.0, y * 8.4 - t * 4.2, s + t * 0.5)) * 0.6
+              + tbTexNoise3(vec3(x * 12.0 - sway * 3.0, y * 17.0 - t * 7.0, s + 7.0 + t)) * 0.4;
   d *= smoothstep(0.18, 0.80, grain + 0.10);
   d *= smoothstep(0.0, 0.03, y) * (1.0 - smoothstep(0.50, 1.0, y)) * (1.0 - smoothstep(0.7, 1.0, abs(x)));
   vec3 viewDir = normalize(vWorld - cameraPosition);
@@ -1324,10 +1642,10 @@ export function createKetoresIncenseSystem(options: KetoresOptions = {}): Animat
     sheetGeometry(sheets, new THREE.Sphere(new THREE.Vector3(0, height / 2, 0), height * 0.6 + 0.6)),
     new THREE.ShaderMaterial({
       ...PREMULTIPLIED,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       vertexShader: SHEET_VERTEX,
       fragmentShader: KETORES_FRAGMENT,
-      uniforms: { uTime, uIntensity, uSunDirection, uGlow, uLean: { value: 0.4 } },
+      uniforms: { uTime, uIntensity, uSunDirection, uGlow, uLean: { value: 0.4 }, uNoise2D: { value: getSharedNoise2D() } },
     }));
   wisps.renderOrder = 22;
   object.add(wisps);
@@ -1586,7 +1904,7 @@ varying float vTbShore;
 uniform float uTbTime, uTbFoam, uTbClarity;
 uniform vec2 uTbScale, uTbFlow, uTbRipple;
 uniform vec3 uTbDeep, uTbShallow;
-${GLSL_NOISE}
+${GLSL_SAMPLE_NOISE_2D}
 ${GLSL_WAVES}`;
 
 const WATER_SURFACE = /* glsl */ `#include <normal_fragment_maps>
@@ -1606,7 +1924,7 @@ const WATER_SURFACE = /* glsl */ `#include <normal_fragment_maps>
   vec2 tbQ = (tbP - uTbFlow * uTbTime) * uTbScale;
   float tbPixel = max(length(dFdx(tbQ)), length(dFdy(tbQ)));
   // Slow noise bends the trains of waves, so that they never line up in a pattern.
-  tbQ += vec2(tbNoise2(tbQ * 0.55 + vec2(uTbTime * 0.10, 0.0)), tbNoise2(tbQ * 0.55 + vec2(31.7, -uTbTime * 0.10))) - 0.5;
+  tbQ += vec2(tbTexNoise2(tbQ * 0.55 + vec2(uTbTime * 0.10, 0.0)), tbTexNoise2(tbQ * 0.55 + vec2(31.7, -uTbTime * 0.10))) - 0.5;
 
   // Waves finer than a pixel would only flicker. From far off they count as a rougher surface instead.
   float tbNear = 1.0 - smoothstep(0.25, 1.1, tbPixel);
@@ -1637,7 +1955,7 @@ const WATER_SURFACE = /* glsl */ `#include <normal_fragment_maps>
   float tbBody = uTbClarity * uTbClarity * (1.0 - 0.70 * tbShore);
   float tbWhite = 0.0;
   if (uTbFoam > 0.15) {
-    float tbFroth = tbNoise2(tbQ * 1.7 + 3.0) * 0.50 + tbNoise2(tbRot * tbQ * 3.9) * 0.30 + tbNoise2(tbQ * 8.3 + 9.0) * 0.20;
+    float tbFroth = tbTexNoise2(tbQ * 1.7 + 3.0) * 0.50 + tbTexNoise2(tbTexRot * tbQ * 3.9) * 0.30 + tbTexNoise2(tbQ * 8.3 + 9.0) * 0.20;
     tbWhite = uTbFoam * smoothstep(0.48, 0.74, tbFroth + 0.10 * tbShore) * (1.0 - 0.5 * tbShore);
   }
   diffuseColor.rgb = mix(uTbDeep, uTbShallow, 0.34 + 0.40 * tbShore);
@@ -1665,8 +1983,9 @@ const WATER_LIGHT = /* glsl */ `#include <lights_fragment_end>
   diffuseColor.a = tbCover;`;
 
 /**
- * Clear flowing water. It is a patched MeshPhysicalMaterial, so it takes
- * shadows, fog, lamps and environment reflections like everything else.
+ * Clear flowing water. Uses MeshStandardMaterial at runtime (custom Schlick Fresnel in
+ * WATER_SURFACE replaces physical IOR, avoiding the heavier physical shader permutation)
+ * while preserving the exported return type for callers.
  */
 export function createPropheticWaterMaterial(
   options: PropheticWaterOptions = {},
@@ -1689,12 +2008,12 @@ export function createPropheticWaterMaterial(
     uTbDeep: { value: new THREE.Color(deepColor) },
     uTbShallow: { value: new THREE.Color(shallowColor) },
     uTbClarity: { value: clarity },
+    uNoise2D: { value: getSharedNoise2D() },
   };
-  const material = new THREE.MeshPhysicalMaterial({
+  const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.08,
     metalness: 0,
-    ior: 1.333,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -1719,7 +2038,7 @@ export function createPropheticWaterMaterial(
   const demand = new AnimationDemand(material, (elapsed) => { uniforms.uTbTime.value = elapsed; });
   return Object.assign(material, {
     update(elapsed: number) { demand.update(elapsed); },
-  });
+  }) as unknown as AnimatedMaterial<THREE.MeshPhysicalMaterial>;
 }
 
 /** Which way each water material flows over its UVs: 0 along U, 1 along V, and null for a pool. */
@@ -1800,7 +2119,7 @@ export function createVolumetricSunbeamMaterial(
   const { color = '#ffdf9e', strength = 0.35, softness = 2.2, dust = 0.5 } = options;
   const material = new THREE.ShaderMaterial({
     ...PREMULTIPLIED,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(color) },
@@ -1808,6 +2127,7 @@ export function createVolumetricSunbeamMaterial(
       uSoftness: { value: softness },
       uDust: { value: dust },
       uSeed: { value: 0 },
+      uNoise2D: { value: getSharedNoise2D() },
     },
     vertexShader: /* glsl */ `
       varying vec3 vNormalW;
@@ -1829,7 +2149,7 @@ export function createVolumetricSunbeamMaterial(
       varying float vAlong;
       uniform float uTime, uStrength, uSoftness, uDust, uSeed;
       uniform vec3 uColor;
-      ${GLSL_NOISE}
+      ${GLSL_SAMPLE_NOISE_2D}
       void main() {
         vec3 v = normalize(cameraPosition - vWorld);
         // Angle measured around the shaft, so the edge is equally soft from any height.
@@ -1838,11 +2158,13 @@ export function createVolumetricSunbeamMaterial(
         float facing = abs(dot(normalize(vNormalW), vPerp / max(len, 1e-3)));
         float soft = pow(facing, uSoftness) * smoothstep(0.02, 0.30, len);
         float along = smoothstep(0.0, 0.10, vAlong) * pow(max(1.0 - vAlong, 0.0), 0.9);
-        float streak = tbFbm3(vec3(vWorld.xz * 0.35, uSeed * 7.0) + vAxis * uTime * 0.02);
-        float motes = tbFbm3(vWorld * 1.1 + vec3(uTime * 0.05, -uTime * 0.03, uTime * 0.04));
+        // 2 single-tap 3D noise lookups instead of 2× tbFbm3 (64 hashes/frag).
+        float streak = tbTexNoise3(vec3(vWorld.xz * 0.42, uSeed * 7.0) + vAxis * uTime * 0.02);
+        float motes = tbTexNoise3(vWorld * 1.45 + vec3(uTime * 0.05, -uTime * 0.03, uTime * 0.04));
         float air = mix(1.0, 0.35 + 1.3 * streak * (0.45 + 1.1 * motes), uDust);
         float nearFade = smoothstep(0.3, 5.0, distance(cameraPosition, vWorld));
-        gl_FragColor = vec4(uColor * uStrength * soft * along * air * nearFade, 0.0);
+        // FrontSide draws half as many fragments as DoubleSide; 1.35× preserves visual luminance.
+        gl_FragColor = vec4(uColor * (uStrength * 1.35) * soft * along * air * nearFade, 0.0);
         ${FRAGMENT_OUTPUT}
       }`,
   });

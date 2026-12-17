@@ -51,16 +51,17 @@ export type DetailedDress =
 
 export interface DetailedHumanRig {
   root: THREE.Group;
-  torso: THREE.Group;
-  head: THREE.Group;
-  leftArm: THREE.Group;
-  rightArm: THREE.Group;
-  leftForearm: THREE.Group;
-  rightForearm: THREE.Group;
-  leftLeg: THREE.Group;
-  rightLeg: THREE.Group;
+  torso: THREE.Object3D;
+  head: THREE.Object3D;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
+  leftForearm: THREE.Object3D;
+  rightForearm: THREE.Object3D;
+  leftLeg: THREE.Object3D;
+  rightLeg: THREE.Object3D;
   handHold: THREE.Group;
   shoulderHold: THREE.Group;
+  skeleton?: THREE.Skeleton;
 }
 
 type RGB = readonly [number, number, number];
@@ -480,29 +481,63 @@ function buildSeatedMeilApronGeo(): { clothGeo: THREE.BufferGeometry; goldGeo: T
   return { clothGeo, goldGeo };
 }
 
+const HUMAN_BOUNDS_BOX = new THREE.Box3(
+  new THREE.Vector3(-0.65, -0.05, -0.65),
+  new THREE.Vector3(0.65, 2.05, 0.65),
+);
+const HUMAN_BOUNDS_SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.35);
+const BONE_COUNT = 9;
+const IDENTITY_BIND_INVERSES: readonly THREE.Matrix4[] = Array.from({ length: BONE_COUNT }, () => new THREE.Matrix4());
+
+/** Merge bone-local part geometries into a single rigid-skinned BufferGeometry (1 draw call per material). */
+function mergeSkinnedParts(parts: readonly { geo: THREE.BufferGeometry; bone: number }[]): THREE.BufferGeometry {
+  const prepared: THREE.BufferGeometry[] = [];
+  for (const { geo, bone } of parts) {
+    const g = normalizeGeo(geo);
+    const count = g.getAttribute('position').count;
+    const indices = new Uint16Array(count * 4);
+    const weights = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      indices[i * 4] = bone;
+      weights[i * 4] = 1;
+    }
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+    prepared.push(g);
+  }
+  const merged = mergeGeometries(prepared, false);
+  for (const g of prepared) g.dispose();
+  merged.boundingBox = HUMAN_BOUNDS_BOX.clone();
+  merged.boundingSphere = HUMAN_BOUNDS_SPHERE.clone();
+  return merged;
+}
+
 interface CachedDressSet {
-  torsoCloth: THREE.BufferGeometry;
-  torsoGold: THREE.BufferGeometry | null;
-  headCloth: THREE.BufferGeometry;
-  headGold: THREE.BufferGeometry | null;
-  upperArm: THREE.BufferGeometry;
-  forearm: THREE.BufferGeometry;
-  leftHand: THREE.BufferGeometry;
-  rightHand: THREE.BufferGeometry;
-  leftFoot: THREE.BufferGeometry;
-  rightFoot: THREE.BufferGeometry;
-  trouserLeg: THREE.BufferGeometry | null;
+  clothGeo: THREE.BufferGeometry;
+  goldGeo: THREE.BufferGeometry | null;
+}
+
+let sharedHumanBank: HumanAssetBank | null = null;
+let sharedHumanBankUsers = 0;
+
+/** Shared singleton HumanAssetBank so playthroughWorld and storyStage never duplicate dress geometry/material caches. */
+export function getSharedHumanAssetBank(): HumanAssetBank {
+  if (!sharedHumanBank) sharedHumanBank = new HumanAssetBank(true);
+  sharedHumanBankUsers += 1;
+  return sharedHumanBank;
 }
 
 /** Shared geometry & material cache per scene controller so disposal is 100% clean. */
 export class HumanAssetBank {
   private readonly cache = new Map<string, CachedDressSet>();
   private readonly shadowGeo: THREE.CircleGeometry;
+  private readonly isShared: boolean;
   readonly clothMat: THREE.MeshStandardMaterial;
   readonly goldMat: THREE.MeshStandardMaterial;
   readonly contactShadow: THREE.MeshBasicMaterial;
 
-  constructor() {
+  constructor(isShared = false) {
+    this.isShared = isShared;
     this.clothMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
@@ -548,18 +583,14 @@ export class HumanAssetBank {
   }
 
   dispose(): void {
+    if (this.isShared) {
+      sharedHumanBankUsers = Math.max(0, sharedHumanBankUsers - 1);
+      if (sharedHumanBankUsers > 0) return;
+      sharedHumanBank = null;
+    }
     for (const set of this.cache.values()) {
-      set.torsoCloth.dispose();
-      set.torsoGold?.dispose();
-      set.headCloth.dispose();
-      set.headGold?.dispose();
-      set.upperArm.dispose();
-      set.forearm.dispose();
-      set.leftHand.dispose();
-      set.rightHand.dispose();
-      set.leftFoot.dispose();
-      set.rightFoot.dispose();
-      set.trouserLeg?.dispose();
+      set.clothGeo.dispose();
+      set.goldGeo?.dispose();
     }
     this.cache.clear();
     this.shadowGeo.dispose();
@@ -1000,22 +1031,37 @@ function buildDressSet(
 
   const trouserLeg = !seated && (isFrumModern || dress === 'child_modern') ? buildTrouserLegGeo(SUIT_BLACK) : null;
 
+  // Bone indices: 0=root, 1=torso, 2=head, 3=leftArm, 4=leftForearm, 5=rightArm, 6=rightForearm, 7=leftLeg, 8=rightLeg
+  const clothSkinnedParts: { geo: THREE.BufferGeometry; bone: number }[] = [
+    { geo: mergeParts(torsoClothParts), bone: 1 },
+    { geo: mergeParts(headClothParts), bone: 2 },
+    { geo: upperArm, bone: 3 },
+    { geo: upperArm.clone(), bone: 5 },
+    { geo: forearm, bone: 4 },
+    { geo: forearm.clone(), bone: 6 },
+    { geo: leftHand, bone: 4 },
+    { geo: rightHand, bone: 6 },
+    { geo: leftFoot, bone: 7 },
+    { geo: rightFoot, bone: 8 },
+  ];
+  if (trouserLeg) {
+    clothSkinnedParts.push(
+      { geo: trouserLeg, bone: 7 },
+      { geo: trouserLeg.clone(), bone: 8 },
+    );
+  }
+
+  const goldSkinnedParts: { geo: THREE.BufferGeometry; bone: number }[] = [];
+  if (torsoGoldParts.length) goldSkinnedParts.push({ geo: mergeParts(torsoGoldParts), bone: 1 });
+  if (headGoldParts.length) goldSkinnedParts.push({ geo: mergeParts(headGoldParts), bone: 2 });
+
   return {
-    torsoCloth: mergeParts(torsoClothParts),
-    torsoGold: torsoGoldParts.length ? mergeParts(torsoGoldParts) : null,
-    headCloth: mergeParts(headClothParts),
-    headGold: headGoldParts.length ? mergeParts(headGoldParts) : null,
-    upperArm,
-    forearm,
-    leftHand,
-    rightHand,
-    leftFoot,
-    rightFoot,
-    trouserLeg,
+    clothGeo: mergeSkinnedParts(clothSkinnedParts),
+    goldGeo: goldSkinnedParts.length ? mergeSkinnedParts(goldSkinnedParts) : null,
   };
 }
 
-/** Build a museum-grade anatomical, gravity-draped 3D human figure sharing cached geometries. */
+/** Build a museum-grade anatomical, gravity-draped 3D human figure sharing cached skinned geometries (1–2 draw calls). */
 export function buildDetailedHuman(
   bank: HumanAssetBank,
   dress: DetailedDress,
@@ -1037,59 +1083,62 @@ export function buildDetailedHuman(
   if (isChild) shadow.scale.setScalar(0.68);
   root.add(shadow);
 
-  // Articulated legs + sculpted anatomical bare feet
-  const makeLeg = (xOff: number, isLeft: boolean): THREE.Group => {
-    const leg = new THREE.Group();
-    leg.position.set(xOff, TORSO_PIVOT_Y, 0);
-    if (set.trouserLeg) {
-      leg.add(new THREE.Mesh(set.trouserLeg, bank.clothMat));
-    }
-    leg.add(new THREE.Mesh(isLeft ? set.leftFoot : set.rightFoot, bank.clothMat));
-    root.add(leg);
-    return leg;
-  };
-  const leftLeg = makeLeg(seated ? 0.115 : 0.098, true);
-  const rightLeg = makeLeg(seated ? -0.115 : -0.098, false);
-
-  // Torso with draped multi-fold garments
-  const torso = new THREE.Group();
+  // 9-bone skeleton matching the exact anatomical limb pivots
+  const rootBone = new THREE.Bone();
+  const torso = new THREE.Bone();
   torso.position.y = seated ? SEATED_TORSO_Y : TORSO_PIVOT_Y;
-  torso.add(new THREE.Mesh(set.torsoCloth, bank.clothMat));
-  if (set.torsoGold) torso.add(new THREE.Mesh(set.torsoGold, bank.goldMat));
-  root.add(torso);
+  rootBone.add(torso);
 
-  // Two-segment articulated draped sleeves + 5-fingered sculpted hands
-  const makeArm = (xOff: number, isLeft: boolean): { arm: THREE.Group; forearm: THREE.Group } => {
-    const arm = new THREE.Group();
-    arm.position.set(xOff, SHOULDER_Y, SHOULDER_Z);
-    arm.add(new THREE.Mesh(set.upperArm, bank.clothMat));
+  const head = new THREE.Bone();
+  head.position.y = HEAD_PIVOT_Y;
+  torso.add(head);
 
-    const forearm = new THREE.Group();
-    forearm.position.set(0, -MAN.upperArm, 0);
-    forearm.add(new THREE.Mesh(set.forearm, bank.clothMat));
-    forearm.add(new THREE.Mesh(isLeft ? set.leftHand : set.rightHand, bank.clothMat));
-    arm.add(forearm);
+  const leftArm = new THREE.Bone();
+  leftArm.position.set(SHOULDER_X, SHOULDER_Y, SHOULDER_Z);
+  torso.add(leftArm);
+  const leftForearm = new THREE.Bone();
+  leftForearm.position.set(0, -MAN.upperArm, 0);
+  leftArm.add(leftForearm);
 
-    torso.add(arm);
-    return { arm, forearm };
-  };
-  const leftA = makeArm(SHOULDER_X, true);
-  const rightA = makeArm(-SHOULDER_X, false);
+  const rightArm = new THREE.Bone();
+  rightArm.position.set(-SHOULDER_X, SHOULDER_Y, SHOULDER_Z);
+  torso.add(rightArm);
+  const rightForearm = new THREE.Bone();
+  rightForearm.position.set(0, -MAN.upperArm, 0);
+  rightArm.add(rightForearm);
+
+  const leftLeg = new THREE.Bone();
+  leftLeg.position.set(seated ? 0.115 : 0.098, TORSO_PIVOT_Y, 0);
+  rootBone.add(leftLeg);
+
+  const rightLeg = new THREE.Bone();
+  rightLeg.position.set(seated ? -0.115 : -0.098, TORSO_PIVOT_Y, 0);
+  rootBone.add(rightLeg);
+
+  const bones = [rootBone, torso, head, leftArm, leftForearm, rightArm, rightForearm, leftLeg, rightLeg];
+  const skeleton = new THREE.Skeleton(bones, IDENTITY_BIND_INVERSES as THREE.Matrix4[]);
+
+  const clothMesh = new THREE.SkinnedMesh(set.clothGeo, bank.clothMat);
+  clothMesh.bind(skeleton, new THREE.Matrix4());
+  clothMesh.boundingBox = HUMAN_BOUNDS_BOX.clone();
+  clothMesh.boundingSphere = HUMAN_BOUNDS_SPHERE.clone();
+  root.add(rootBone, clothMesh);
+
+  if (set.goldGeo) {
+    const goldMesh = new THREE.SkinnedMesh(set.goldGeo, bank.goldMat);
+    goldMesh.bind(skeleton, new THREE.Matrix4());
+    goldMesh.boundingBox = HUMAN_BOUNDS_BOX.clone();
+    goldMesh.boundingSphere = HUMAN_BOUNDS_SPHERE.clone();
+    root.add(goldMesh);
+  }
 
   const handHold = new THREE.Group();
   handHold.position.set(0, -(MAN.foreArm + 0.04), 0.07);
-  rightA.forearm.add(handHold);
+  rightForearm.add(handHold);
 
   const shoulderHold = new THREE.Group();
   shoulderHold.position.set(-SHOULDER_X, SHOULDER_Y + 0.16, 0.02);
   torso.add(shoulderHold);
-
-  // Sculpted anatomical head + neck + beard + era/halachic headwear
-  const head = new THREE.Group();
-  head.position.y = HEAD_PIVOT_Y;
-  head.add(new THREE.Mesh(set.headCloth, bank.clothMat));
-  if (set.headGold) head.add(new THREE.Mesh(set.headGold, bank.goldMat));
-  torso.add(head);
 
   if (isChild) root.scale.setScalar(0.64);
 
@@ -1097,13 +1146,14 @@ export function buildDetailedHuman(
     root,
     torso,
     head,
-    leftArm: leftA.arm,
-    rightArm: rightA.arm,
-    leftForearm: leftA.forearm,
-    rightForearm: rightA.forearm,
+    leftArm,
+    rightArm,
+    leftForearm,
+    rightForearm,
     leftLeg,
     rightLeg,
     handHold,
     shoulderHold,
+    skeleton,
   };
 }

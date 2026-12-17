@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { tagSource } from '../engine/sourceTags';
-import { simplifyGeometry } from '../engine/visibility';
+import { markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import { GLSL_NOISE } from '../materials/shaders';
 import { AMAH, MIZBEACH_HAOLAH, KEVESH, KIYOR } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
@@ -1031,6 +1031,11 @@ class Stock {
     return this.material('stuff', owner, () => new THREE.MeshStandardMaterial({ name: 'things in their hands', vertexColors: true, roughness: 0.72, metalness: 0, side: THREE.DoubleSide }));
   }
   flame(owner: string[]): THREE.ShaderMaterial { return this.material('flame', owner, flameMaterial); }
+  shadowCaster(owner: string[]): THREE.Material {
+    return this.material('shadow-caster', owner, () => new THREE.MeshBasicMaterial({
+      name: 'living-shadow-caster', colorWrite: false, depthWrite: false, side: THREE.DoubleSide, shadowSide: THREE.BackSide,
+    }));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1137,7 +1142,8 @@ class Held {
         return s.build();
       }), material);
       mesh.name = `${name}: ${key}`;
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
       this.group.add(mesh);
       return mesh;
     };
@@ -1258,13 +1264,32 @@ class Person implements LivingActor {
     });
     const { detail = 0 } = spec;
     const key = `${role} ${seed} ${shapes.join(' ')} ${detail}`;
-    this.body = new THREE.SkinnedMesh(stock.geometry(key, owner, () => sculptPerson(role, seed, shapes, detail)), stock.cloth(owner, warm));
+    const bodyGeo = stock.geometry(key, owner, () => sculptPerson(role, seed, shapes, detail));
+    this.body = new THREE.SkinnedMesh(bodyGeo, stock.cloth(owner, warm));
     this.body.name = 'body';
-    this.body.castShadow = this.body.receiveShadow = true;
+    this.body.castShadow = false;
+    this.body.receiveShadow = true;
     this.body.add(...this.bones);
     this.body.bind(new THREE.Skeleton(this.bones, INVERSES.map((m) => m.clone())), new THREE.Matrix4());
-    this.body.boundingSphere = this.body.geometry.boundingSphere!;
+    this.body.boundingSphere = bodyGeo.boundingSphere!;
     this.mover.add(this.body);
+
+    // Lightweight skinned silhouette shadow proxy (~350-450 tris vs ~6k tris) sharing the same skeleton.
+    const shadowGeo = stock.geometry(`shadow ${key}`, owner, () => {
+      const proxy = simplifyGeometry(bodyGeo, 0.085);
+      proxy.deleteAttribute('normal');
+      proxy.deleteAttribute('color');
+      proxy.boundingSphere = bodyGeo.boundingSphere;
+      return proxy;
+    });
+    const shadowProxy = new THREE.SkinnedMesh(shadowGeo, stock.shadowCaster(owner));
+    shadowProxy.name = 'body-shadow';
+    shadowProxy.castShadow = true;
+    shadowProxy.receiveShadow = false;
+    shadowProxy.bind(this.body.skeleton, new THREE.Matrix4());
+    shadowProxy.boundingSphere = bodyGeo.boundingSphere!;
+    markShadowOnly(shadowProxy);
+    this.mover.add(shadowProxy);
     this.scale = (role.startsWith('kohen_gadol') ? 1.78 : 1.72 * (0.97 + 0.06 * randomFrom(seed + 7)())) / MAN.height;
     this.mover.scale.setScalar(this.scale);
 

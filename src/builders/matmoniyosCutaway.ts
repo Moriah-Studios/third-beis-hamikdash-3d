@@ -82,6 +82,8 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   ): THREE.MeshStandardMaterial => {
     const m = src.clone();
     m.name = name;
+    m.onBeforeCompile = src.onBeforeCompile;
+    m.customProgramCacheKey = src.customProgramCacheKey;
     m.emissive = new THREE.Color(emissiveHex);
     m.emissiveIntensity = emissiveIntensity;
     if (roughness !== undefined) m.roughness = roughness;
@@ -730,7 +732,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   return {
     group,
     update(elapsed: number): void {
-      if (disposed) return;
+      if (disposed || !group.visible) return;
       beamOuterMat.opacity = 0.12 + 0.035 * Math.sin(elapsed * 1.9);
       beamCoreMat.opacity = 0.23 + 0.055 * Math.sin(elapsed * 2.5 + 0.7);
       glowHaloMat.opacity = 0.085 + 0.025 * Math.cos(elapsed * 1.6);

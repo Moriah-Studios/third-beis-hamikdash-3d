@@ -17,13 +17,14 @@
  *  - Pooled geometries & materials with TB_NO_POINT_LIGHTS and zero per-frame allocations.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
 import { mergeRigidParts } from '../engine/visibility';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import type { WalkerState } from '../cinematic/flythrough';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
-import { buildDetailedHuman, HumanAssetBank, type DetailedDress } from './humanFigures';
+import { buildDetailedHuman, getSharedHumanAssetBank, type DetailedDress, type HumanAssetBank } from './humanFigures';
 import {
   getJourneyBystanders,
   PLAYTHROUGH_META,
@@ -87,24 +88,10 @@ export interface PlaythroughWorld {
 // Shared Material Palette (TB_NO_POINT_LIGHTS for crisp fast shading)
 // ---------------------------------------------------------------------------
 
-const GEM_HEX = [
-  0xd83232, 0x3ea852, 0xe8b931,
-  0x267956, 0x2a54b8, 0xdff0ff,
-  0xe5862e, 0x8e56b5, 0x7a48a8,
-  0x39b6b2, 0x2e829c, 0xc97b52,
-] as const;
-
 interface WorldMats {
-  skin: THREE.MeshStandardMaterial;
-  skinNose: THREE.MeshStandardMaterial;
   eyeDark: THREE.MeshBasicMaterial;
-  eyeWhite: THREE.MeshBasicMaterial;
-  hairDark: THREE.MeshStandardMaterial;
-  hairBrown: THREE.MeshStandardMaterial;
-  hairGrey: THREE.MeshStandardMaterial;
   linenWhite: THREE.MeshStandardMaterial;
   linenWarm: THREE.MeshStandardMaterial;
-  tekheles: THREE.MeshStandardMaterial;
   argaman: THREE.MeshStandardMaterial;
   crimson: THREE.MeshStandardMaterial;
   woolWhiteGlow: THREE.MeshStandardMaterial;
@@ -115,9 +102,6 @@ interface WorldMats {
   woodLight: THREE.MeshStandardMaterial;
   straw: THREE.MeshStandardMaterial;
   stone: THREE.MeshStandardMaterial;
-  suitBlack: THREE.MeshStandardMaterial;
-  suitLapel: THREE.MeshStandardMaterial;
-  shirtWhite: THREE.MeshStandardMaterial;
   woolWhite: THREE.MeshStandardMaterial;
   woolCream: THREE.MeshStandardMaterial;
   woolSpotted: THREE.MeshStandardMaterial;
@@ -128,25 +112,18 @@ interface WorldMats {
   oxDark: THREE.MeshStandardMaterial;
   oliveLeaf: THREE.MeshStandardMaterial;
   water: THREE.MeshStandardMaterial;
+  sheepVertexColor: THREE.MeshStandardMaterial;
   beaconGold: THREE.MeshBasicMaterial;
   beaconCyan: THREE.MeshBasicMaterial;
   crumbGold: THREE.MeshBasicMaterial;
   rippleMat: THREE.MeshBasicMaterial;
   contactShadow: THREE.MeshBasicMaterial;
-  tunicMishkan: THREE.MeshStandardMaterial;
-  tunicShiloh: THREE.MeshStandardMaterial;
-  tunicRishon: THREE.MeshStandardMaterial;
-  tunicEzra: THREE.MeshStandardMaterial;
-  tunicSheni: THREE.MeshStandardMaterial;
   mantleOchre: THREE.MeshStandardMaterial;
-  mantleBlue: THREE.MeshStandardMaterial;
   flameGlow: THREE.MeshBasicMaterial;
   incenseWisp: THREE.MeshBasicMaterial;
-  waterDrop: THREE.MeshBasicMaterial;
-  sparkGold: THREE.MeshBasicMaterial;
+  particleDot: THREE.MeshBasicMaterial;
   waveRing: THREE.MeshBasicMaterial;
   invisibleHit: THREE.MeshBasicMaterial;
-  gems: readonly THREE.MeshStandardMaterial[];
   humanBank: HumanAssetBank;
   all: readonly THREE.Material[];
 }
@@ -154,24 +131,16 @@ interface WorldMats {
 function createMaterials(): WorldMats {
   const all: THREE.Material[] = [];
   const track = <T extends THREE.Material>(m: T): T => { all.push(m); return m; };
-  const std = (color: number, roughness = 0.8, metalness = 0.04) => {
-    const m = track(new THREE.MeshStandardMaterial({ color, roughness, metalness }));
+  const std = (color: number, roughness = 0.8, metalness = 0.04, vertexColors = false) => {
+    const m = track(new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors }));
     m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
     return m;
   };
-  const gems = GEM_HEX.map((c) => std(c, 0.18, 0.28));
 
   return {
-    skin: std(0xcfa07c, 0.72),
-    skinNose: std(0xc4926e, 0.74),
     eyeDark: track(new THREE.MeshBasicMaterial({ color: 0x1a130e })),
-    eyeWhite: track(new THREE.MeshBasicMaterial({ color: 0xf4efe8 })),
-    hairDark: std(0x2d1f15, 0.9),
-    hairBrown: std(0x4b3524, 0.88),
-    hairGrey: std(0xd8d3c9, 0.86),
     linenWhite: std(0xf4f0e4, 0.88),
     linenWarm: std(0xe7ddcc, 0.88),
-    tekheles: std(0x1f568a, 0.76),
     argaman: std(0x6d254b, 0.78),
     crimson: std(0xb32626, 0.72),
     woolWhiteGlow: track(new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8e0, emissiveIntensity: 0.45, roughness: 0.6 })),
@@ -182,9 +151,6 @@ function createMaterials(): WorldMats {
     woodLight: std(0x946b42, 0.88),
     straw: std(0xd2b368, 0.95),
     stone: std(0xd7cbb4, 0.9),
-    suitBlack: std(0x17191f, 0.82, 0.03),
-    suitLapel: std(0x0f1116, 0.52, 0.08),
-    shirtWhite: std(0xfafaf8, 0.82),
     woolWhite: std(0xf3eee2, 0.96),
     woolCream: std(0xded0b7, 0.96),
     woolSpotted: std(0xc4b59c, 0.96),
@@ -195,26 +161,19 @@ function createMaterials(): WorldMats {
     oxDark: std(0x422614, 0.82),
     oliveLeaf: std(0x4c7436, 0.78),
     water: track(new THREE.MeshStandardMaterial({ color: 0x3ba6c4, roughness: 0.14, metalness: 0.1, transparent: true, opacity: 0.86 })),
+    sheepVertexColor: std(0xffffff, 0.95, 0.02, true),
     beaconGold: track(new THREE.MeshBasicMaterial({ color: 0xf0c954, transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false })),
     beaconCyan: track(new THREE.MeshBasicMaterial({ color: 0x6ce8ee, transparent: true, opacity: 0.54, side: THREE.DoubleSide, depthWrite: false })),
     crumbGold: track(new THREE.MeshBasicMaterial({ color: 0xf2cf62, transparent: true, opacity: 0.64, side: THREE.DoubleSide, depthWrite: false })),
     rippleMat: track(new THREE.MeshBasicMaterial({ color: 0xf0c954, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })),
     contactShadow: track(new THREE.MeshBasicMaterial({ color: 0x090705, transparent: true, opacity: 0.3, depthWrite: false })),
-    tunicMishkan: std(0xd4be96, 0.88),
-    tunicShiloh: std(0x787451, 0.88),
-    tunicRishon: std(0x883b3a, 0.84),
-    tunicEzra: std(0x4a6375, 0.84),
-    tunicSheni: std(0xebe3d3, 0.88),
     mantleOchre: std(0xb98d45, 0.86),
-    mantleBlue: std(0x3f5e7a, 0.86),
     flameGlow: track(new THREE.MeshBasicMaterial({ color: 0xffb338 })),
     incenseWisp: track(new THREE.MeshBasicMaterial({ color: 0xf5eedc, transparent: true, opacity: 0.34, depthWrite: false })),
-    waterDrop: track(new THREE.MeshBasicMaterial({ color: 0x7ce6ff, transparent: true, opacity: 0.88 })),
-    sparkGold: track(new THREE.MeshBasicMaterial({ color: 0xffd764, transparent: true, opacity: 0.92 })),
+    particleDot: track(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, depthWrite: false })),
     waveRing: track(new THREE.MeshBasicMaterial({ color: 0xf6d878, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })),
     invisibleHit: track(new THREE.MeshBasicMaterial({ visible: false })),
-    gems,
-    humanBank: new HumanAssetBank(),
+    humanBank: getSharedHumanAssetBank(),
     all,
   };
 }
@@ -327,16 +286,17 @@ type CharacterDress =
 
 interface CharacterRig {
   root: THREE.Group;
-  leftLeg: THREE.Group;
-  rightLeg: THREE.Group;
-  leftArm: THREE.Group;
-  rightArm: THREE.Group;
-  leftForearm: THREE.Group;
-  rightForearm: THREE.Group;
-  torso: THREE.Group;
-  head: THREE.Group;
+  leftLeg: THREE.Object3D;
+  rightLeg: THREE.Object3D;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
+  leftForearm: THREE.Object3D;
+  rightForearm: THREE.Object3D;
+  torso: THREE.Object3D;
+  head: THREE.Object3D;
   handHold: THREE.Group;
   shoulderHold: THREE.Group;
+  skeleton?: THREE.Skeleton;
   wavePhase: number;
 }
 
@@ -769,7 +729,93 @@ function buildIncensePlume(mats: WorldMats, geo: GeoPool): THREE.Group {
   return plume;
 }
 
-/** Sculpted cedar hurdle sheep-pen fence + straw bedding + water trough + 12 living sheep & lambs! */
+const _flockColor = new THREE.Color();
+const _flockMat = new THREE.Matrix4();
+const _flockPos = new THREE.Vector3();
+const _flockQuat = new THREE.Quaternion();
+const _flockEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+const _flockScale = new THREE.Vector3();
+
+function paintPart(
+  source: THREE.BufferGeometry,
+  hex: number,
+  pos?: readonly [number, number, number],
+  rot?: readonly [number, number, number],
+  scale?: readonly [number, number, number],
+): THREE.BufferGeometry {
+  const g = source.index ? source.toNonIndexed() : source.clone();
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  if (pos || rot || scale) {
+    _flockPos.set(pos?.[0] ?? 0, pos?.[1] ?? 0, pos?.[2] ?? 0);
+    _flockQuat.setFromEuler(_flockEuler.set(rot?.[0] ?? 0, rot?.[1] ?? 0, rot?.[2] ?? 0));
+    _flockScale.set(scale?.[0] ?? 1, scale?.[1] ?? 1, scale?.[2] ?? 1);
+    _flockMat.compose(_flockPos, _flockQuat, _flockScale);
+    g.applyMatrix4(_flockMat);
+  }
+  const n = g.getAttribute('position').count;
+  _flockColor.setHex(hex);
+  const colors = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    colors[i * 3] = _flockColor.r;
+    colors[i * 3 + 1] = _flockColor.g;
+    colors[i * 3 + 2] = _flockColor.b;
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  for (const attr of Object.keys(g.attributes)) {
+    if (attr !== 'position' && attr !== 'normal' && attr !== 'color') g.deleteAttribute(attr);
+  }
+  return g;
+}
+
+/** Build merged unit-scale vertex-colored sheep body & head geometries for instancing the 12-sheep flock (~90 draws -> 4). */
+function getInstancedSheepGeos(geo: GeoPool): { body: THREE.BufferGeometry; head: THREE.BufferGeometry } {
+  const body = geo.get('instanced:sheep-body', () => {
+    const parts: THREE.BufferGeometry[] = [
+      paintPart(geo.capsule(0.23, 0.36, 5, 10), 0xffffff, [0, 0.56, 0], [Math.PI / 2, 0, 0], [1.02, 1.0, 0.96]),
+      paintPart(geo.capsule(0.055, 0.11, 4, 6), 0xffffff, [0, 0.52, -0.42], [0.35, 0, 0]),
+    ];
+    const puffGeo = geo.sphere(0.185, 8, 7);
+    for (const [px, py, pz, ps] of [
+      [0, 0.66, 0.16, 1.05], [0, 0.67, -0.14, 1.08], [0.14, 0.58, 0.08, 0.92],
+      [-0.14, 0.58, 0.08, 0.92], [0.13, 0.57, -0.16, 0.95], [-0.13, 0.57, -0.16, 0.95], [0, 0.56, 0.29, 0.88],
+    ] as const) {
+      parts.push(paintPart(puffGeo, 0xffffff, [px, py, pz], undefined, [ps, ps, ps]));
+    }
+    const legGeo = geo.cyl(0.036, 0.026, 0.42, 7);
+    const hoofGeo = geo.cyl(0.027, 0.031, 0.055, 7);
+    for (const [lx, lz] of [[-0.14, 0.22], [0.14, 0.22], [-0.14, -0.22], [0.14, -0.22]] as const) {
+      parts.push(
+        paintPart(legGeo, 0xd8cdb8, [lx, 0.25, lz]),
+        paintPart(hoofGeo, 0x28211b, [lx, 0.028, lz]),
+      );
+    }
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    return merged;
+  });
+
+  const head = geo.get('instanced:sheep-head', () => {
+    const earGeo = geo.capsule(0.028, 0.095, 4, 6);
+    const parts: THREE.BufferGeometry[] = [
+      paintPart(geo.capsule(0.095, 0.16, 4, 8), 0xffffff, [0, 0.07, 0.08], [0.55, 0, 0]),
+      paintPart(geo.sphere(0.115, 9, 7), 0xd8cdb8, [0, 0.15, 0.19], undefined, [0.86, 0.92, 1.15]),
+      paintPart(geo.capsule(0.056, 0.09, 4, 7), 0xd8cdb8, [0, 0.11, 0.30], [Math.PI * 0.58, 0, 0]),
+      paintPart(geo.sphere(0.032, 6, 5), 0x28211b, [0, 0.095, 0.365], undefined, [1.1, 0.8, 0.8]),
+      paintPart(geo.sphere(0.085, 7, 6), 0xffffff, [0, 0.24, 0.17], undefined, [1.0, 0.68, 1.0]),
+      paintPart(geo.sphere(0.018, 6, 5), 0x1a130e, [-0.085, 0.175, 0.24]),
+      paintPart(geo.sphere(0.018, 6, 5), 0x1a130e, [0.085, 0.175, 0.24]),
+      paintPart(earGeo, 0xd8cdb8, [-0.125, 0.175, 0.16], [0.2, 0, 1.05], [1, 1, 0.55]),
+      paintPart(earGeo, 0xd8cdb8, [0.125, 0.175, 0.16], [0.2, 0, -1.05], [1, 1, 0.55]),
+    ];
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    return merged;
+  });
+
+  return { body, head };
+}
+
+/** Sculpted cedar hurdle sheep-pen fence + straw bedding + water trough + 12 instanced living sheep & lambs (~90 draws -> 4)! */
 function buildShepherdFlockPen(mats: WorldMats, geo: GeoPool, shepherdDress: CharacterDress): THREE.Group {
   const g = new THREE.Group();
 
@@ -829,7 +875,7 @@ function buildShepherdFlockPen(mats: WorldMats, geo: GeoPool, shepherdDress: Cha
 
   geo.batch(g, 'sheep-pen');
 
-  // Authentic bustling Paschal flock: 12 sculpted woolly sheep & lambs!
+  // Authentic bustling Paschal flock: 12 sculpted woolly sheep & lambs instanced into 4 draw calls!
   const flock: readonly [SheepVariant, number, number, number][] = [
     // Front 4 inspection candidates right beside the Shepherd:
     ['old_ram', -1.55, 0.45, 0.45],
@@ -846,12 +892,76 @@ function buildShepherdFlockPen(mats: WorldMats, geo: GeoPool, shepherdDress: Cha
     ['ear_blemish', 1.85, -2.45, -2.1],
     ['valid_lamb', 0.15, -2.1, 0.1],
   ];
-  for (const [variant, fx, fz, rot] of flock) {
-    const animal = buildSheep(mats, geo, variant);
-    animal.position.set(fx, 0, fz);
-    animal.rotation.y = rot;
-    g.add(animal);
+  const { body: bodyGeo, head: headGeo } = getInstancedSheepGeos(geo);
+  const bodiesInst = new THREE.InstancedMesh(bodyGeo, mats.sheepVertexColor, flock.length);
+  const headsInst = new THREE.InstancedMesh(headGeo, mats.sheepVertexColor, flock.length);
+  headsInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const shadowsInst = new THREE.InstancedMesh(geo.circle(0.45, 14), mats.contactShadow, flock.length);
+
+  // Curved horns on candidate #0 (`old_ram`) attached to a tiny animated pivot that mirrors head #0
+  const ramHornsGeo = geo.get('merged:ram-horns', () => {
+    const h0 = geo.tube('ram-horn--1', [[-0.06, 0.25, 0.15], [-0.17, 0.30, 0.07], [-0.22, 0.21, 0.04], [-0.19, 0.12, 0.14], [-0.22, 0.14, 0.23]], 0.032, 14, 6);
+    const h1 = geo.tube('ram-horn-1', [[0.06, 0.25, 0.15], [0.17, 0.30, 0.07], [0.22, 0.21, 0.04], [0.19, 0.12, 0.14], [0.22, 0.14, 0.23]], 0.032, 14, 6);
+    const c0 = h0.clone();
+    const c1 = h1.clone();
+    const merged = mergeGeometries([c0, c1], false);
+    c0.dispose();
+    c1.dispose();
+    return merged;
+  });
+  const ramHorns = new THREE.Mesh(ramHornsGeo, mats.hornBone);
+  g.add(bodiesInst, headsInst, shadowsInst, ramHorns);
+
+  const headBases: { x: number; y: number; z: number; yaw: number; s: number }[] = [];
+  for (let i = 0; i < flock.length; i++) {
+    const [variant, fx, fz, rot] = flock[i]!;
+    const s = variant === 'old_ram' ? 1.2 : variant === 'ewe' ? 1.06 : 0.86;
+    const tint = variant === 'ear_blemish' ? 0xc4b59c : variant === 'old_ram' ? 0xded0b7 : 0xf3eee2;
+    _flockColor.setHex(tint);
+    bodiesInst.setColorAt(i, _flockColor);
+    headsInst.setColorAt(i, _flockColor);
+
+    _flockMat.compose(_flockPos.set(fx, 0, fz), _flockQuat.setFromEuler(_flockEuler.set(0, rot, 0)), _flockScale.set(s, s, s));
+    bodiesInst.setMatrixAt(i, _flockMat);
+
+    _flockMat.compose(_flockPos.set(fx, 0.015, fz), _flockQuat.setFromEuler(_flockEuler.set(-Math.PI / 2, 0, 0)), _flockScale.set(s, s, s));
+    shadowsInst.setMatrixAt(i, _flockMat);
+
+    const hx = fx + Math.sin(rot) * 0.34 * s;
+    const hy = 0.64 * s;
+    const hz = fz + Math.cos(rot) * 0.34 * s;
+    headBases.push({ x: hx, y: hy, z: hz, yaw: rot, s });
+    _flockMat.compose(_flockPos.set(hx, hy, hz), _flockQuat.setFromEuler(_flockEuler.set(0, rot, 0)), _flockScale.set(s, s, s));
+    headsInst.setMatrixAt(i, _flockMat);
   }
+  bodiesInst.instanceMatrix.needsUpdate = true;
+  if (bodiesInst.instanceColor) bodiesInst.instanceColor.needsUpdate = true;
+  if (headsInst.instanceColor) headsInst.instanceColor.needsUpdate = true;
+  shadowsInst.instanceMatrix.needsUpdate = true;
+  bodiesInst.computeBoundingSphere();
+  headsInst.computeBoundingSphere();
+  shadowsInst.computeBoundingSphere();
+
+  const updateFlock = (elapsed: number): void => {
+    for (let h = 0; h < headBases.length; h++) {
+      const b = headBases[h]!;
+      const pitch = Math.max(0, Math.sin(elapsed * 0.9 + h * 1.7)) * 0.42;
+      const yawOff = Math.sin(elapsed * 0.65 + h * 2.3) * 0.18;
+      _flockPos.set(b.x, b.y, b.z);
+      _flockQuat.setFromEuler(_flockEuler.set(pitch, b.yaw + yawOff, 0, 'YXZ'));
+      _flockScale.set(b.s, b.s, b.s);
+      _flockMat.compose(_flockPos, _flockQuat, _flockScale);
+      headsInst.setMatrixAt(h, _flockMat);
+      if (h === 0) {
+        ramHorns.position.copy(_flockPos);
+        ramHorns.quaternion.copy(_flockQuat);
+        ramHorns.scale.setScalar(b.s);
+      }
+    }
+    headsInst.instanceMatrix.needsUpdate = true;
+  };
+  updateFlock(0);
+  g.userData.updateFlock = updateFlock;
   return g;
 }
 
@@ -1200,7 +1310,12 @@ function buildBystanderMesh(mats: WorldMats, geo: GeoPool, kind: BystanderKind, 
 // ---------------------------------------------------------------------------
 
 interface LiveParticle {
-  mesh: THREE.Mesh;
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  color: number;
   vx: number;
   vy: number;
   vz: number;
@@ -1233,28 +1348,41 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   const playerGroup = new THREE.Group();
   group.add(actorsGroup, roamGroup, crumbsGroup, fxGroup, playerGroup);
 
-  // Pooled particle slots (24 reusable meshes, zero per-frame allocation)
+  // Instanced pooled tactile particles & breadcrumbs (40 draws -> 2 active InstancedMeshes, 0 when idle!)
+  const DOT_SLOTS = 20;
+  const RING_SLOTS = 4;
+  const CRUMB_SLOTS = 16;
   const particles: LiveParticle[] = [];
   const pDotGeo = geo.sphere(0.055, 6, 5);
   const pRingGeo = geo.ring(0.35, 0.48, 22);
-  for (let i = 0; i < 24; i++) {
-    const isRing = i >= 20;
-    const m = new THREE.Mesh(isRing ? pRingGeo : pDotGeo, isRing ? mats.waveRing : mats.sparkGold);
-    if (isRing) m.rotation.x = -Math.PI / 2;
-    m.visible = false;
-    fxGroup.add(m);
-    particles.push({ mesh: m, vx: 0, vy: 0, vz: 0, gravity: 0, age: 99, life: 1, isRing });
+  const dotInst = new THREE.InstancedMesh(pDotGeo, mats.particleDot, DOT_SLOTS);
+  dotInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  dotInst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DOT_SLOTS * 3).fill(1), 3);
+  dotInst.count = 0;
+  dotInst.visible = false;
+  dotInst.frustumCulled = false;
+
+  const ringInst = new THREE.InstancedMesh(pRingGeo, mats.waveRing, RING_SLOTS);
+  ringInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  ringInst.count = 0;
+  ringInst.visible = false;
+  ringInst.frustumCulled = false;
+  fxGroup.add(dotInst, ringInst);
+
+  for (let i = 0; i < DOT_SLOTS + RING_SLOTS; i++) {
+    particles.push({
+      active: false, x: 0, y: 0, z: 0, scale: 1, color: 0xffd764,
+      vx: 0, vy: 0, vz: 0, gravity: 0, age: 99, life: 1, isRing: i >= DOT_SLOTS,
+    });
   }
 
-  const crumbMeshes: THREE.Mesh[] = [];
   const crumbGeo = geo.circle(0.22, 10);
-  for (let i = 0; i < 16; i++) {
-    const m = new THREE.Mesh(crumbGeo, mats.crumbGold);
-    m.rotation.x = -Math.PI / 2;
-    m.visible = false;
-    crumbsGroup.add(m);
-    crumbMeshes.push(m);
-  }
+  const crumbInst = new THREE.InstancedMesh(crumbGeo, mats.crumbGold, CRUMB_SLOTS);
+  crumbInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  crumbInst.count = 0;
+  crumbInst.visible = false;
+  crumbInst.frustumCulled = false;
+  crumbsGroup.add(crumbInst);
 
   const rippleMesh = new THREE.Mesh(geo.ring(0.32, 0.46, 20), mats.rippleMat);
   rippleMesh.rotation.x = -Math.PI / 2;
@@ -1267,6 +1395,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     readonly root: THREE.Group;
     readonly rig?: CharacterRig;
     readonly animalHeads: THREE.Object3D[];
+    readonly updateFlock?: (elapsed: number) => void;
     readonly hitBox: THREE.Mesh;
     readonly beacon: { group: THREE.Group; ring: THREE.Mesh; diamond: THREE.Mesh };
     greetTimer: number;
@@ -1285,6 +1414,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   }
 
   const nodes: LiveNode[] = [];
+  const pickTargets: THREE.Object3D[] = [];
+  const pickHits: THREE.Intersection[] = [];
   const callouts: ScreenCallout[] = [];
   const roamers: Roamer[] = [];
   let activeStationPos: Vec3 | null = null;
@@ -1309,10 +1440,23 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
+  const disposeActorResources = (root: THREE.Object3D): void => {
+    root.traverse((o) => {
+      if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).skeleton?.dispose();
+    });
+  };
+
   const clearActors = (): void => {
-    for (const n of nodes) actorsGroup.remove(n.root);
-    nodes.length = callouts.length = 0;
-    for (const r of roamers) roamGroup.remove(r.rig.root);
+    for (const n of nodes) {
+      disposeActorResources(n.root);
+      actorsGroup.remove(n.root);
+    }
+    nodes.length = pickTargets.length = callouts.length = 0;
+    for (const r of roamers) {
+      r.rig.skeleton?.dispose();
+      roamGroup.remove(r.rig.root);
+    }
     roamers.length = 0;
     activeStationPos = null;
     lastCrumbX = NaN;
@@ -1328,10 +1472,11 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       let spawned = 0;
       for (const p of particles) {
         if (!p.isRing) continue;
-        p.mesh.position.set(wx, wy + 1.45 + spawned * 0.15, wz);
-        p.mesh.scale.setScalar(0.5);
-        p.mesh.material = mats.waveRing;
-        p.mesh.visible = true;
+        p.x = wx;
+        p.y = wy + 1.45 + spawned * 0.15;
+        p.z = wz;
+        p.scale = 0.5;
+        p.active = true;
         p.age = -spawned * 0.16;
         p.life = 1.05;
         spawned++;
@@ -1340,25 +1485,27 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       return;
     }
 
-    const mat = kind === 'water'
-      ? mats.waterDrop
+    const colorHex = kind === 'water'
+      ? 0x7ce6ff
       : kind === 'coin'
-        ? mats.silver
+        ? 0xd7dce2
         : kind === 'incense'
-          ? mats.incenseWisp
+          ? 0xf5eedc
           : kind === 'embers'
-            ? mats.flameGlow
-            : mats.sparkGold;
+            ? 0xffb338
+            : 0xffd764;
     const count = kind === 'incense' ? 10 : 14;
     let spawned = 0;
     for (const p of particles) {
       if (p.isRing) continue;
       const a = (spawned / count) * Math.PI * 2 + Math.random() * 0.4;
       const sp = kind === 'incense' ? 0.25 + Math.random() * 0.35 : 0.8 + Math.random() * 1.3;
-      p.mesh.material = mat;
-      p.mesh.position.set(wx + Math.cos(a) * 0.25, wy + (kind === 'coin' ? 1.15 : 0.95), wz + Math.sin(a) * 0.25);
-      p.mesh.scale.setScalar(kind === 'incense' ? 2.6 : kind === 'coin' ? 0.75 : 1.0);
-      p.mesh.visible = true;
+      p.color = colorHex;
+      p.x = wx + Math.cos(a) * 0.25;
+      p.y = wy + (kind === 'coin' ? 1.15 : 0.95);
+      p.z = wz + Math.sin(a) * 0.25;
+      p.scale = kind === 'incense' ? 2.6 : kind === 'coin' ? 0.75 : 1.0;
+      p.active = true;
       p.vx = Math.cos(a) * sp;
       p.vz = Math.sin(a) * sp;
       p.vy = kind === 'incense' ? 0.9 + Math.random() * 0.6 : kind === 'coin' ? 2.1 + Math.random() * 0.8 : 1.8 + Math.random() * 1.4;
@@ -1417,6 +1564,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     playerDressKey = nextDress;
     playerPropKey = nextPropKey;
 
+    playerRig?.skeleton?.dispose();
     while (playerGroup.children.length) playerGroup.remove(playerGroup.children[0]!);
     playerRig = buildCharacter(mats, geo, nextDress, role === 'kohen_gadol');
     playerGroup.add(playerRig.root);
@@ -1475,6 +1623,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       root.add(hitBox);
 
       actorsGroup.add(root);
+      pickTargets.push(hitBox);
       nodes.push({
         info: {
           id: 'station',
@@ -1486,6 +1635,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         },
         root,
         animalHeads,
+        updateFlock: actor.userData.updateFlock as ((elapsed: number) => void) | undefined,
         hitBox,
         beacon,
         greetTimer: 0,
@@ -1510,6 +1660,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       root.add(hitBox);
 
       actorsGroup.add(root);
+      pickTargets.push(hitBox);
       nodes.push({
         info: {
           id: b.id,
@@ -1632,6 +1783,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         animateCharacterWalk(n.rig, 0, 0, elapsed + idx, 0, gAmt);
       }
       // Subtle living grazing / nodding animation on sheep, goats & ox!
+      n.updateFlock?.(elapsed);
       for (let h = 0; h < n.animalHeads.length; h++) {
         const headObj = n.animalHeads[h]!;
         headObj.rotation.x = Math.max(0, Math.sin(elapsed * 0.9 + h * 1.7)) * 0.42;
@@ -1657,31 +1809,58 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       animateCharacterWalk(r.rig, elapsed * 4.5 + i * 2, strideSpd, elapsed, 0, r.greetTimer > 0 ? 0.85 : 0);
     }
 
-    // Update tactile particles (zero allocations!)
-    for (const p of particles) {
-      if (!p.mesh.visible) continue;
-      p.age += Math.max(dt, 0.016);
+    // Update instanced tactile particles (zero allocations, 0 draws when idle!)
+    let dotCount = 0;
+    let ringCount = 0;
+    const stepDt = Math.max(dt, 0.016);
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i]!;
+      if (!p.active) continue;
+      p.age += stepDt;
       if (p.age < 0) continue;
       if (p.age >= p.life) {
-        p.mesh.visible = false;
+        p.active = false;
         continue;
       }
       const frac = p.age / p.life;
       if (p.isRing) {
-        const s = 0.5 + frac * 6.5;
-        p.mesh.scale.setScalar(s);
+        p.scale = 0.5 + frac * 6.5;
         mats.waveRing.opacity = (1 - frac) * 0.65;
+        _flockMat.compose(
+          _flockPos.set(p.x, p.y, p.z),
+          _flockQuat.setFromEuler(_flockEuler.set(-Math.PI / 2, 0, 0)),
+          _flockScale.set(p.scale, p.scale, 1),
+        );
+        ringInst.setMatrixAt(ringCount++, _flockMat);
       } else {
-        const stepDt = Math.max(dt, 0.016);
         p.vy -= p.gravity * stepDt;
-        p.mesh.position.x += p.vx * stepDt;
-        p.mesh.position.y += p.vy * stepDt;
-        p.mesh.position.z += p.vz * stepDt;
-        p.mesh.scale.multiplyScalar(0.985);
+        p.x += p.vx * stepDt;
+        p.y += p.vy * stepDt;
+        p.z += p.vz * stepDt;
+        p.scale *= 0.985;
+        _flockQuat.identity();
+        _flockMat.compose(
+          _flockPos.set(p.x, p.y, p.z),
+          _flockQuat,
+          _flockScale.set(p.scale, p.scale, p.scale),
+        );
+        dotInst.setMatrixAt(dotCount, _flockMat);
+        _flockColor.setHex(p.color);
+        dotInst.setColorAt(dotCount, _flockColor);
+        dotCount++;
       }
     }
+    dotInst.count = dotCount;
+    dotInst.visible = dotCount > 0;
+    if (dotCount > 0) {
+      dotInst.instanceMatrix.needsUpdate = true;
+      if (dotInst.instanceColor) dotInst.instanceColor.needsUpdate = true;
+    }
+    ringInst.count = ringCount;
+    ringInst.visible = ringCount > 0;
+    if (ringCount > 0) ringInst.instanceMatrix.needsUpdate = true;
 
-    // Cached golden floor breadcrumbs
+    // Cached instanced golden floor breadcrumbs (16 draws -> 1 InstancedMesh)
     if (activeStationPos && walker.walking) {
       const bucket = Math.floor(elapsed * 4);
       const moved = Number.isNaN(lastCrumbX) || Math.hypot(walker.feetAmos[0] - lastCrumbX, walker.feetAmos[2] - lastCrumbZ) > 0.4;
@@ -1692,29 +1871,28 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         const dxA = activeStationPos[0] - walker.feetAmos[0];
         const dzA = activeStationPos[2] - walker.feetAmos[2];
         const distA = Math.hypot(dxA, dzA);
-        const count = distA < 7 ? 0 : Math.min(crumbMeshes.length, Math.floor(distA / 6));
+        const count = distA < 7 ? 0 : Math.min(CRUMB_SLOTS, Math.floor(distA / 6));
         const shift = (elapsed * 0.45) % 1;
-        for (let i = 0; i < crumbMeshes.length; i++) {
-          const m = crumbMeshes[i]!;
-          if (i >= count) {
-            m.visible = false;
-            continue;
-          }
+        let visibleCrumbs = 0;
+        _flockQuat.setFromEuler(_flockEuler.set(-Math.PI / 2, 0, 0));
+        _flockScale.set(1, 1, 1);
+        for (let i = 0; i < count; i++) {
           const frac = (i + 0.65 + shift) / (count + 0.5);
-          if (frac >= 0.94 || frac <= 0.06) {
-            m.visible = false;
-            continue;
-          }
+          if (frac >= 0.94 || frac <= 0.06) continue;
           const cx = walker.feetAmos[0] + dxA * frac;
           const cz = walker.feetAmos[2] + dzA * frac;
           const groundPt = standAt(cx, cz);
-          m.position.set(cx * AMAH, groundPt[1] * AMAH + 0.07, cz * AMAH);
-          m.visible = true;
+          _flockMat.compose(_flockPos.set(cx * AMAH, groundPt[1] * AMAH + 0.07, cz * AMAH), _flockQuat, _flockScale);
+          crumbInst.setMatrixAt(visibleCrumbs++, _flockMat);
         }
+        crumbInst.count = visibleCrumbs;
+        crumbInst.visible = visibleCrumbs > 0;
+        if (visibleCrumbs > 0) crumbInst.instanceMatrix.needsUpdate = true;
       }
     } else if (!Number.isNaN(lastCrumbX)) {
       lastCrumbX = NaN;
-      for (const m of crumbMeshes) m.visible = false;
+      crumbInst.count = 0;
+      crumbInst.visible = false;
     }
 
     if (rippleAge < 0.75) {
@@ -1757,10 +1935,10 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   };
 
   const pickWithRay = (): InteractableInfo | null => {
-    const targets = nodes.map((n) => n.hitBox);
-    const hits = raycaster.intersectObjects(targets, false);
-    if (!hits.length) return null;
-    const hitId = hits[0]!.object.userData.interactId as string | undefined;
+    pickHits.length = 0;
+    raycaster.intersectObjects(pickTargets, false, pickHits);
+    if (!pickHits.length) return null;
+    const hitId = pickHits[0]!.object.userData.interactId as string | undefined;
     return nodes.find((n) => n.info.id === hitId)?.info ?? null;
   };
 
@@ -1799,8 +1977,13 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     clearActors();
     playerGroup.visible = false;
     if (followerLamb) followerLamb.visible = false;
-    for (const m of crumbMeshes) m.visible = false;
-    for (const p of particles) p.mesh.visible = false;
+    crumbInst.count = 0;
+    crumbInst.visible = false;
+    dotInst.count = 0;
+    dotInst.visible = false;
+    ringInst.count = 0;
+    ringInst.visible = false;
+    for (const p of particles) p.active = false;
     rippleMesh.visible = false;
   };
 
@@ -1820,6 +2003,10 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     clear,
     dispose() {
       clear();
+      playerRig?.skeleton?.dispose();
+      dotInst.dispose();
+      ringInst.dispose();
+      crumbInst.dispose();
       group.removeFromParent();
       group.clear();
       geo.dispose();

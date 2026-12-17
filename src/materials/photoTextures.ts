@@ -19,7 +19,7 @@
  * maps stay in place.
  */
 import * as THREE from 'three';
-import { disposeMaps, type MaterialLibrary, type MaterialName } from './textures';
+import { anisotropyFor, disposeMaps, type MaterialLibrary, type MaterialName, type MaterialQuality } from './textures';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -32,7 +32,15 @@ export interface PhotorealisticSkinMaps {
   choshenBreastplate: THREE.Texture;
   tashbetzLinen: THREE.Texture;
   avnetEmbroidery: THREE.Texture;
-  normalFromAlbedo: (tex: THREE.Texture, strength?: number) => THREE.CanvasTexture;
+  normalFromAlbedo: (tex: THREE.Texture, strength?: number) => THREE.DataTexture;
+  /** Load deferred character textures (faces + choshen) in-place when `deferCharacters: true` was used. */
+  loadCharacterPhotos: () => Promise<void>;
+}
+
+export interface LoadPhotorealisticOptions {
+  quality?: MaterialQuality;
+  /** Keep face and choshen photos as tiny 4×4 placeholders until `loadCharacterPhotos()` is called. */
+  deferCharacters?: boolean;
 }
 
 const FILES = {
@@ -40,6 +48,7 @@ const FILES = {
   paroches: 'paroches-tapestry',
   marbleWave: 'jerusalem-marble-wave',
   limestone: 'jerusalem-limestone-ashlar',
+  pavement: 'courtyard-pavement',
   choshen: 'choshen-breastplate',
   kohenFace: 'kohen-face-skin',
   kohenGadolFace: 'kohen-gadol-face-skin',
@@ -50,6 +59,7 @@ const FILES = {
   whitewash: 'altar-whitewash',
 } as const;
 type PhotoName = keyof typeof FILES;
+const CHARACTER_PHOTOS = new Set<PhotoName>(['choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
 
 /** Derived maps are never larger than this, which keeps start-up fast. */
 const DERIVED_SIZE = 256;
@@ -155,13 +165,17 @@ function boxBlur(src: Uint8ClampedArray, w: number, h: number, radius: number, w
 // Derived maps
 // ---------------------------------------------------------------------------
 
-/** Wrap RGBA bytes in a linear CanvasTexture that samples exactly like `source`. */
-function linearTexture(data: Uint8ClampedArray<ArrayBuffer>, w: number, h: number, source: THREE.Texture): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  canvas.getContext('2d')!.putImageData(new ImageData(data, w, h), 0, 0);
-  const t = new THREE.CanvasTexture(canvas);
+/** Wrap 3-channel RGB bytes in a linear DataTexture that samples like `source`, without retaining a Canvas bitmap. */
+function linearTexture(
+  data: Uint8Array<ArrayBuffer>,
+  w: number,
+  h: number,
+  source: THREE.Texture,
+  anisotropy = source.anisotropy,
+): THREE.DataTexture {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBFormat, THREE.UnsignedByteType);
+  t.internalFormat = 'RGB8';
+  t.unpackAlignment = 1;
   t.colorSpace = THREE.NoColorSpace;
   t.wrapS = source.wrapS;
   t.wrapT = source.wrapT;
@@ -170,7 +184,7 @@ function linearTexture(data: Uint8ClampedArray<ArrayBuffer>, w: number, h: numbe
   t.center.copy(source.center);
   t.rotation = source.rotation;
   t.flipY = source.flipY;
-  t.anisotropy = source.anisotropy;
+  t.anisotropy = anisotropy;
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
@@ -187,35 +201,71 @@ interface SurfaceOptions {
   metal?: 'all' | 'thread' | 'none';
   /** Longest side of the derived maps, in pixels. */
   size?: number;
+  /** Anisotropy cap for packed ORM maps (defaults to min(4, source.anisotropy)). */
+  ormAnisotropy?: number;
 }
 
 interface DerivedMaps {
-  // Keep the slopes so a second strength (e.g. garment linen) needs no new
-  // readback, blur or Sobel pass. Heights use 4 fractional bits.
-  slopes: Int16Array;
-  normals: Map<number, THREE.CanvasTexture>;
-  surface: THREE.CanvasTexture | null;
-  width: number;
-  height: number;
+  normals: Map<number, THREE.DataTexture>;
+  surface: THREE.DataTexture | null;
+  size: number;
 }
 
 const derived = new WeakMap<THREE.Texture, DerivedMaps>();
 
-function encodeNormal(out: Uint8ClampedArray, o: number, x: number, y: number): void {
+function encodeNormal(out: Uint8Array, o: number, x: number, y: number): void {
   const k = 127.5 / Math.sqrt(x * x + y * y + 1);
   out[o] = x * k + 127.5;
   out[o + 1] = y * k + 127.5;
   out[o + 2] = k + 127.5;
-  out[o + 3] = 255;
 }
 
-/** One readback and one shared output pass for the normal and packed surface. */
+/** Encode tangent-space normal RGB bytes from an albedo texture's luminance Sobel gradients. */
+function buildNormalData(
+  tex: THREE.Texture,
+  strength: number,
+  size = DERIVED_SIZE,
+  metal: 'all' | 'thread' | 'none' = 'none',
+): { data: Uint8Array<ArrayBuffer>; width: number; height: number } | null {
+  const pixels = readPixels(tex, size);
+  if (!pixels) return null;
+  const { width: w, height: h } = pixels;
+  const wrapX = tex.wrapS !== THREE.ClampToEdgeWrapping;
+  const wrapY = tex.wrapT !== THREE.ClampToEdgeWrapping;
+  const lum = luminance(pixels);
+  const soft = metal === 'all' ? lum : boxBlur(lum, w, h, 1, wrapX, wrapY);
+  const height = new Uint16Array(w * h);
+  for (let i = 0; i < height.length; i++) height[i] = Math.round(16 * (soft[i]! * 0.65 + lum[i]! * 0.35));
+  const xs = neighbours(w, wrapX, 1);
+  const ys = neighbours(h, wrapY, 1);
+  const normal = new Uint8Array(w * h * 3);
+  const gain = strength * Math.max(w, h) / (DERIVED_SIZE * 255 * 16);
+  const signY = tex.flipY ? 1 : -1;
+  for (let y = 0, o = 0; y < h; y++) {
+    const up = ys[y]! * w;
+    const row = y * w;
+    const down = ys[y + 2]! * w;
+    for (let x = 0; x < w; x++, o += 3) {
+      const l = xs[x]!;
+      const r = xs[x + 2]!;
+      const nx = height[up + l]! + 2 * height[row + l]! + height[down + l]!
+        - height[up + r]! - 2 * height[row + r]! - height[down + r]!;
+      const ny = signY * (height[down + l]! + 2 * height[down + x]! + height[down + r]!
+        - height[up + l]! - 2 * height[up + x]! - height[up + r]!);
+      encodeNormal(normal, o, nx * gain, ny * gain);
+    }
+  }
+  return { data: normal, width: w, height: h };
+}
+
+/** One readback and one shared output pass for the normal and packed surface. No temporary slopes are retained. */
 function derive(tex: THREE.Texture, strength: number, options?: SurfaceOptions): DerivedMaps {
   const cached = derived.get(tex);
   if (cached) return cached;
-  const pixels = readPixels(tex, options?.size);
+  const targetSize = options?.size ?? DERIVED_SIZE;
+  const pixels = readPixels(tex, targetSize);
   if (!pixels) {
-    const flat: DerivedMaps = { slopes: new Int16Array(2), normals: new Map(), surface: null, width: 1, height: 1 };
+    const flat: DerivedMaps = { normals: new Map(), surface: null, size: targetSize };
     derived.set(tex, flat);
     return flat;
   }
@@ -231,62 +281,58 @@ function derive(tex: THREE.Texture, strength: number, options?: SurfaceOptions):
   const around = options && boxBlur(lum, w, h, Math.round(w / 48), wrapX, wrapY);
   // Retain the original 65% smoothing to suppress high-frequency sparkle.
   const height = new Uint16Array(w * h);
-  for (let i = 0; i < height.length; i++) height[i] = Math.round(16 * (soft[i] * 0.65 + lum[i] * 0.35));
+  for (let i = 0; i < height.length; i++) height[i] = Math.round(16 * (soft[i]! * 0.65 + lum[i]! * 0.35));
   const xs = neighbours(w, wrapX, 1);
   const ys = neighbours(h, wrapY, 1);
-  const slopes = new Int16Array(w * h * 2);
-  const normal = new Uint8ClampedArray(w * h * 4);
-  const packed = options && new Uint8ClampedArray(normal.length);
+  const normal = new Uint8Array(w * h * 3);
+  const packed = options && new Uint8Array(w * h * 3);
   const gain = strength * Math.max(w, h) / (DERIVED_SIZE * 255 * 16);
   const signY = tex.flipY ? 1 : -1;
   for (let y = 0, i = 0, o = 0; y < h; y++) {
-    const up = ys[y] * w;
+    const up = ys[y]! * w;
     const row = y * w;
-    const down = ys[y + 2] * w;
-    for (let x = 0; x < w; x++, i++, o += 4) {
-      const l = xs[x];
-      const r = xs[x + 2];
-      const nx = height[up + l] + 2 * height[row + l] + height[down + l]
-        - height[up + r] - 2 * height[row + r] - height[down + r];
-      const ny = signY * (height[down + l] + 2 * height[down + x] + height[down + r]
-        - height[up + l] - 2 * height[up + x] - height[up + r]);
-      slopes[i * 2] = nx;
-      slopes[i * 2 + 1] = ny;
+    const down = ys[y + 2]! * w;
+    for (let x = 0; x < w; x++, i++, o += 3) {
+      const l = xs[x]!;
+      const r = xs[x + 2]!;
+      const nx = height[up + l]! + 2 * height[row + l]! + height[down + l]!
+        - height[up + r]! - 2 * height[row + r]! - height[down + r]!;
+      const ny = signY * (height[down + l]! + 2 * height[down + x]! + height[down + r]!
+        - height[up + l]! - 2 * height[up + x]! - height[up + r]!);
       encodeNormal(normal, o, nx * gain, ny * gain);
       if (!packed || !around) continue;
-      const delta = (lum[i] - around[i]) / 255;
+      const delta = (lum[i]! - around[i]!) / 255;
       let rough = 1 - polish * Math.min(1, Math.max(0, 0.5 + delta * 4));
       let metalness = metal === 'all' ? 1 : 0;
       if (metal === 'thread') {
-        const b = data[o + 2];
-        metalness = THREE.MathUtils.smoothstep((data[o] - b) / 255, 0.14, 0.34)
-          * THREE.MathUtils.smoothstep((data[o + 1] - b) / 255, 0.08, 0.22);
+        const rgba = i * 4;
+        const b = data[rgba + 2]!;
+        metalness = THREE.MathUtils.smoothstep((data[rgba]! - b) / 255, 0.14, 0.34)
+          * THREE.MathUtils.smoothstep((data[rgba + 1]! - b) / 255, 0.08, 0.22);
         rough *= 1 - metalness * 0.45;
       }
       packed[o] = 255 * (1 - Math.min(0.65, Math.max(0, -delta) * cavity * 2));
       packed[o + 1] = rough * 255;
       packed[o + 2] = metalness * 255;
-      packed[o + 3] = 255;
     }
   }
+  const ormAniso = options?.ormAnisotropy ?? Math.min(4, tex.anisotropy);
   const normals = new Map([[strength, linearTexture(normal, w, h, tex)]]);
-  const surface = packed ? linearTexture(packed, w, h, tex) : null;
-  const result = { slopes, normals, surface, width: w, height: h };
+  const surface = packed ? linearTexture(packed, w, h, tex, ormAniso) : null;
+  const result: DerivedMaps = { normals, surface, size: targetSize };
   derived.set(tex, result);
   return result;
 }
 
-function normalFromAlbedo(tex: THREE.Texture, strength = 2): THREE.CanvasTexture {
-  const { normals, slopes, width, height } = derive(tex, strength);
-  const cached = normals.get(strength);
+function normalFromAlbedo(tex: THREE.Texture, strength = 2): THREE.DataTexture {
+  const entry = derive(tex, strength);
+  const cached = entry.normals.get(strength);
   if (cached) return cached;
-  const gain = strength * Math.max(width, height) / (DERIVED_SIZE * 255 * 16);
-  const out = new Uint8ClampedArray(width * height * 4);
-  for (let i = 0; i < slopes.length; i += 2) {
-    encodeNormal(out, i * 2, slopes[i] * gain, slopes[i + 1] * gain);
-  }
-  const normal = linearTexture(out, width, height, tex);
-  normals.set(strength, normal);
+  const built = buildNormalData(tex, strength, entry.size);
+  const normal = built
+    ? linearTexture(built.data, built.width, built.height, tex)
+    : linearTexture(new Uint8Array([128, 128, 255]), 1, 1, tex);
+  entry.normals.set(strength, normal);
   return normal;
 }
 
@@ -321,16 +367,44 @@ function upgrade(material: THREE.MeshStandardMaterial, photo: THREE.Texture | nu
   material.needsUpdate = true;
 }
 
-/** One flat colour, for a face whose photo is missing. */
+/** Tiny 4×4 neutral placeholder (plain THREE.Texture so it works with drawImage and upgrades in-place). */
 function plainTexture(color: string): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 4;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, 4, 4);
-  const t = new THREE.CanvasTexture(canvas);
+  const t = new THREE.Texture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
   return t;
+}
+
+/** Upgrade a placeholder Texture in-place with a decoded HTMLImageElement and refresh any derived normal maps. */
+function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture): void {
+  target.name = loaded.name;
+  target.image = loaded.image;
+  target.wrapS = loaded.wrapS;
+  target.wrapT = loaded.wrapT;
+  target.anisotropy = loaded.anisotropy;
+  target.flipY = loaded.flipY;
+  target.colorSpace = loaded.colorSpace;
+  target.needsUpdate = true;
+  const existing = derived.get(target);
+  if (!existing || existing.normals.size === 0) return;
+  for (const [strength, normalTex] of existing.normals) {
+    const built = buildNormalData(target, strength, existing.size);
+    if (!built) continue;
+    normalTex.image.data = built.data;
+    normalTex.image.width = built.width;
+    normalTex.image.height = built.height;
+    normalTex.anisotropy = target.anisotropy;
+    normalTex.needsUpdate = true;
+  }
 }
 
 /** Set how a photograph is sampled. Everything but a whole picture is a tile and repeats. */
@@ -365,14 +439,17 @@ export interface EraPhotoTarget {
  */
 export async function loadEraTextures(targets: readonly EraPhotoTarget[], anisotropy: number): Promise<void> {
   const loader = new THREE.TextureLoader();
+  const ormAnisotropy = Math.min(4, anisotropy);
   await Promise.all((Object.keys(ERA_FILES) as EraPhotoName[]).map(async (name) => {
     const url = `./textures/${ERA_FILES[name]}.webp`;
     try {
       const photo = prepare(await loader.loadAsync(url), ERA_FILES[name], anisotropy);
       // Decoded away from the main thread, so the first frame that shows it does not wait.
-      await (photo.image as HTMLImageElement).decode();
+      await (photo.image as HTMLImageElement).decode?.().catch(() => {});
       for (const { material, photo: wanted, tint } of targets) {
-        if (wanted === name) upgrade(material, photo, { ...ERA_LOOKS[name], size: ERA_DERIVED_SIZE, tint }, true);
+        if (wanted === name) {
+          upgrade(material, photo, { ...ERA_LOOKS[name], size: ERA_DERIVED_SIZE, ormAnisotropy, tint }, true);
+        }
       }
     } catch {
       console.warn(`Texture ${url} did not load. The plainer surface stays in use.`);
@@ -387,9 +464,14 @@ export async function loadEraTextures(targets: readonly EraPhotoTarget[], anisot
 export async function loadPhotorealisticTextures(
   materials: MaterialLibrary,
   renderer: THREE.WebGLRenderer,
+  options?: LoadPhotorealisticOptions,
 ): Promise<PhotorealisticSkinMaps> {
   const loader = new THREE.TextureLoader();
-  const anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 16);
+  const { color: anisotropy, orm: ormAnisotropy } = anisotropyFor(
+    options?.quality,
+    renderer.capabilities.getMaxAnisotropy(),
+  );
+  const deferCharacters = options?.deferCharacters ?? false;
   /** Whole pictures. Everything else is a tile and repeats. */
   const pictures = new Set<PhotoName>(['paroches', 'choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
 
@@ -397,25 +479,30 @@ export async function loadPhotorealisticTextures(
     const url = `./textures/${FILES[name]}.webp`;
     try {
       const wrap = pictures.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-      return [name, prepare(await loader.loadAsync(url), FILES[name], anisotropy, wrap)];
+      const tex = prepare(await loader.loadAsync(url), FILES[name], anisotropy, wrap);
+      await (tex.image as HTMLImageElement).decode?.().catch(() => {});
+      return [name, tex];
     } catch {
       console.warn(`Texture ${url} did not load. The procedural version stays in use.`);
       return [name, null];
     }
   };
-  const photos = Object.fromEntries(
-    await Promise.all((Object.keys(FILES) as PhotoName[]).map(load)),
-  ) as Record<PhotoName, THREE.Texture | null>;
 
-  const apply = (name: MaterialName, photo: PhotoName, options: Upgrade): void => {
+  const bootNames = (Object.keys(FILES) as PhotoName[]).filter((n) => !deferCharacters || !CHARACTER_PHOTOS.has(n));
+  const photos = Object.fromEntries(
+    await Promise.all(bootNames.map(load)),
+  ) as Partial<Record<PhotoName, THREE.Texture | null>>;
+
+  const apply = (name: MaterialName, photo: PhotoName, opts: Upgrade): void => {
     try {
-      upgrade(materials[name], photos[photo], options);
+      upgrade(materials[name], photos[photo] ?? null, { ...opts, ormAnisotropy });
     } catch (error) {
       console.warn(`Could not upgrade ${name}. The procedural version stays in use.`, error);
     }
   };
   apply('marbleWaveWall', 'marbleWave', { strength: 1.1, roughness: 0.26, polish: 0.3 });
   apply('jerusalemLimestone', 'limestone', { strength: 2.0, roughness: 0.78, polish: 0.15, cavity: 1.5 });
+  apply('courtyardPavement', 'pavement', { strength: 1.6, roughness: 0.58, polish: 0.2, cavity: 1.3 });
   apply('goldCheruvimRelief', 'goldRelief', {
     strength: 2.15, roughness: 0.24, metalness: 0.9, metal: 'all', polish: 0.35, cavity: 1.6, tint: [1.5, 1.4, 1.15],
   });
@@ -427,13 +514,38 @@ export async function loadPhotorealisticTextures(
   apply('tashbetzLinen', 'tashbetz', { strength: 1.4, roughness: 0.9, polish: 0.1, cavity: 0.8 });
   apply('avnetFabric', 'avnet', { strength: 1.8, roughness: 0.82, polish: 0.15, cavity: 0.8 });
 
+  const kohenGadolFace = photos.kohenGadolFace ?? plainTexture('#b98a68');
+  const kohenFace = photos.kohenFace ?? plainTexture('#b98a68');
+  const kohenYoungFace = photos.kohenYoungFace ?? plainTexture('#c4977a');
+  const choshenBreastplate = deferCharacters
+    ? plainTexture('#b8923c')
+    : (photos.choshen ?? materials.ephodFabric.map ?? plainTexture('#b8923c'));
+
+  let characterTask: Promise<void> | null = null;
+  const loadCharacterPhotos = (): Promise<void> => {
+    if (!deferCharacters) return Promise.resolve();
+    if (characterTask) return characterTask;
+    const targets: readonly [PhotoName, THREE.Texture][] = [
+      ['kohenGadolFace', kohenGadolFace],
+      ['kohenFace', kohenFace],
+      ['kohenYoungFace', kohenYoungFace],
+      ['choshen', choshenBreastplate],
+    ];
+    characterTask = Promise.all(targets.map(async ([name, placeholder]) => {
+      const [, loaded] = await load(name);
+      if (loaded) upgradeTextureInPlace(placeholder, loaded);
+    })).then(() => undefined);
+    return characterTask;
+  };
+
   return {
-    kohenGadolFace: photos.kohenGadolFace ?? plainTexture('#b98a68'),
-    kohenFace: photos.kohenFace ?? plainTexture('#b98a68'),
-    kohenYoungFace: photos.kohenYoungFace ?? plainTexture('#c4977a'),
-    choshenBreastplate: photos.choshen ?? materials.ephodFabric.map ?? plainTexture('#b8923c'),
+    kohenGadolFace,
+    kohenFace,
+    kohenYoungFace,
+    choshenBreastplate,
     tashbetzLinen: photos.tashbetz ?? materials.tashbetzLinen.map ?? plainTexture('#f5f1e6'),
     avnetEmbroidery: photos.avnet ?? materials.avnetFabric.map ?? plainTexture('#8c3d52'),
     normalFromAlbedo,
+    loadCharacterPhotos,
   };
 }

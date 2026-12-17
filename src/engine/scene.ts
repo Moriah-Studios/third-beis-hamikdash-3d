@@ -18,8 +18,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  GLSL_NOISE, GLSL_WORLD_POSITION, animationVisible, createSunbeamGeometry, createVolumetricSunbeamMaterial, markShore,
-  mendNormals, seededRandom, setFireSlices,
+  GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, animationVisible, createSunbeamGeometry,
+  createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV, createMaterialLibrary } from '../materials/textures';
@@ -854,7 +854,7 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
         float tbFall = tbRay.y / ${MIST_DEPTH.toFixed(1)};
         float tbDepth = tbDist * (abs(tbFall) < 0.01 ? tbEnd : (tbEye - tbEnd) / tbFall);
         // Slow drifting banks, and more light where the ray looks towards the glow.
-        float tbBank = 0.45 + 1.1 * tbFbm2(vTbWorld.xz * 0.0046 + vec2(uMistTime * 0.0035, uMistTime * 0.0012));
+        float tbBank = 0.45 + 1.1 * tbTexFbm2(vTbWorld.xz * 0.0046 + vec2(uMistTime * 0.0035, uMistTime * 0.0012));
         float tbMist = 1.0 - exp(-uMist.w * max(tbDepth, 0.0) * tbBank);
         float tbToGlow = pow(max(tbHorizonCosine(tbDir), 0.0), 3.0);
         vec3 tbGold = uMist.rgb * (0.62 + 0.55 * tbToGlow);
@@ -883,6 +883,7 @@ function createGroundMaterial(sky: SkyUniforms, aerial: GroundAerialUniforms): T
   });
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uNoise2D = { value: getSharedNoise2D() };
     shader.uniforms.uAerialNear = aerial.uAerialNear;
     shader.uniforms.uAerialWide = aerial.uAerialWide;
     shader.uniforms.uAerialBlend = aerial.uAerialBlend;
@@ -898,10 +899,10 @@ uniform sampler2D uAerialNear;
 uniform sampler2D uAerialWide;
 uniform float uAerialBlend;
 uniform vec4 uAerialNearRect;
-uniform vec4 uAerialWideRect;\n${GLSL_NOISE}\n${GLSL_HORIZON}
+uniform vec4 uAerialWideRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
         float tbFbm2Fast(vec2 p) {
           float a = 0.5, s = 0.0;
-          for (int i = 0; i < 3; i++) { s += a * tbNoise2(p); p = tbRot * p * 2.03 + 17.3; a *= 0.5; }
+          for (int i = 0; i < 3; i++) { s += a * tbTexNoise2(p); p = tbTexRot * p * 2.03 + 17.3; a *= 0.5; }
           return s / 0.875;
         }`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
@@ -932,7 +933,7 @@ uniform vec4 uAerialWideRect;\n${GLSL_NOISE}\n${GLSL_HORIZON}
         float tbWallBand = smoothstep(0.0, 0.03 + tbAA, tbStep) * (1.0 - smoothstep(0.24, 0.27 + tbAA, tbStep));
         float tbTerraced = smoothstep(0.012, 0.035, tbSlope) * (1.0 - smoothstep(0.30, 0.42, tbSlope));
         tbTerraced *= smoothstep(0.34, 0.50, tbFbm2Fast(tbP * 0.0042 + 12.0)) * (1.0 - smoothstep(0.35, 0.9, tbAA));
-        float tbStones = 0.62 + 0.55 * tbNoise2(vec2(dot(tbP, vec2(0.8, 0.6)) * 1.7, vTbWorld.y * 3.6));
+        float tbStones = 0.62 + 0.55 * tbTexNoise2(vec2(dot(tbP, vec2(0.8, 0.6)) * 1.7, vTbWorld.y * 3.6));
         float tbWall = tbWallBand * tbTerraced;
         tbCol = mix(tbCol, vec3(0.64, 0.54, 0.39) * tbStones, tbWall * 0.88);
         tbCol *= 1.0 - 0.45 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
@@ -982,6 +983,7 @@ function createFoliageMaterial(
   });
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uNoise2D = { value: getSharedNoise2D() };
     shader.uniforms.uHerodClear = herodClear;
     shader.uniforms.uModernUrban = modernUrban;
     shader.vertexShader = shader.vertexShader
@@ -1007,20 +1009,20 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
           }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vLeaf;\nvarying vec3 vTbWorld;\n${GLSL_NOISE}\n${GLSL_HORIZON}`)
+      .replace('#include <common>', `#include <common>\nvarying float vLeaf;\nvarying vec3 vTbWorld;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}`)
       .replace('#include <color_fragment>', allowDiscard ? /* glsl */ `#include <color_fragment>
-        float tbLeafNoise = tbNoise3(vTbWorld * 5.5) * 0.6 + tbNoise3(vTbWorld * 13.0) * 0.4;
+        float tbLeafNoise = tbTexNoise3(vTbWorld * 5.5) * 0.6 + tbTexNoise3(vTbWorld * 13.0) * 0.4;
         // Leaves merge with distance: less contrast, and the pale light that passes between them.
         float tbFarLeaf = smoothstep(120.0, 900.0, distance(vTbWorld, cameraPosition));
         float tbLeafTone = mix(tbLeafNoise, 0.56, tbFarLeaf * 0.7);
         diffuseColor.rgb *= mix(0.8 + 0.4 * tbLeafTone, 0.38 + 1.15 * tbLeafTone, vLeaf);
         // The silver underside of some of the leaves.
-        float tbSilver = smoothstep(0.50, 0.72, tbNoise3(vTbWorld * 3.1 + 7.0)) * (1.0 - 0.5 * tbFarLeaf);
+        float tbSilver = smoothstep(0.50, 0.72, tbTexNoise3(vTbWorld * 3.1 + 7.0)) * (1.0 - 0.5 * tbFarLeaf);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.42, 1.46, 1.26), vLeaf * tbSilver * 0.55);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + vec3(0.018, 0.016, 0.010), tbFarLeaf * vLeaf);`
       : /* glsl */ `#include <color_fragment>
         // Opaque rocks & far ridge trees (620..2300 m): full hardware Early-Z, lightweight single-noise modulation.
-        float tbLeafNoise = tbNoise3(vTbWorld * 0.45);
+        float tbLeafNoise = tbTexNoise3(vTbWorld * 0.45);
         diffuseColor.rgb *= mix(0.84 + 0.32 * tbLeafNoise, 0.76 + 0.48 * tbLeafNoise, vLeaf);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + vec3(0.016, 0.014, 0.009), vLeaf * 0.65);`);
     if (allowDiscard) {
@@ -1030,7 +1032,8 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
           if (vLeaf > 0.5) {
             float tbRim = abs(dot(normal, normalize(vViewPosition)));
             tbDiscardLeaf = tbLeafNoise * 0.85 + 0.12 > tbRim + 0.42;
-            vec3 tbJit = vec3(tbNoise3(vTbWorld * 7.0), tbNoise3(vTbWorld * 7.0 + 19.0), tbNoise3(vTbWorld * 7.0 + 41.0)) - 0.5;
+            vec2 tbJitXY = tbTexNoise3Pair(vTbWorld * 7.0);
+            vec3 tbJit = vec3(tbJitXY, tbTexNoise3(vTbWorld * 7.0 + 41.0)) - 0.5;
             normal = normalize(normal + tbJit * 1.5);
           }`)
         .replace('#include <opaque_fragment>', 'if (tbDiscardLeaf) discard;\n#include <opaque_fragment>');
@@ -1763,6 +1766,25 @@ class ContactShadePass extends GTAOPass {
   });
   private readonly screen = new FullScreenQuad(this.shade);
   private readonly hidden: THREE.Object3D[] = [];
+  private readonly cachedTransparents: THREE.Object3D[] = [];
+  private transparentsDirty = true;
+  private scanTick = 0;
+  private lastSceneChildren = -1;
+  private resolutionScale = 0.5;
+
+  setResolutionScale(scale: number): void {
+    this.resolutionScale = scale;
+  }
+
+  invalidateTransparents(): void {
+    this.transparentsDirty = true;
+  }
+
+  override setSize(width: number, height: number): void {
+    const w = Math.max(1, Math.floor(width * this.resolutionScale));
+    const h = Math.max(1, Math.floor(height * this.resolutionScale));
+    super.setSize(w, h);
+  }
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     super(scene, camera, 16, 16);
@@ -1786,14 +1808,26 @@ class ContactShadePass extends GTAOPass {
     renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget,
     deltaTime: number, maskActive: boolean,
   ): void {
-    const { hidden } = this;
-    this.scene.traverseVisible((object) => {
-      const material = (object as THREE.Mesh).material;
-      if (!material) return;
-      const first = Array.isArray(material) ? material[0] : material;
-      if (first && (first.transparent || !first.depthWrite)) hidden.push(object);
-    });
-    for (const object of hidden) object.visible = false;
+    const { hidden, cachedTransparents } = this;
+    const childCount = this.scene.children.length;
+    if (this.transparentsDirty || childCount !== this.lastSceneChildren || (this.scanTick++ % 30 === 0)) {
+      cachedTransparents.length = 0;
+      this.scene.traverse((object) => {
+        const material = (object as THREE.Mesh).material;
+        if (!material) return;
+        const first = Array.isArray(material) ? material[0] : material;
+        if (first && (first.transparent || !first.depthWrite)) cachedTransparents.push(object);
+      });
+      this.transparentsDirty = false;
+      this.lastSceneChildren = childCount;
+    }
+    for (let i = 0; i < cachedTransparents.length; i++) {
+      const object = cachedTransparents[i]!;
+      if (object.visible) {
+        object.visible = false;
+        hidden.push(object);
+      }
+    }
     // The sun's shadow map of this frame is ready. Do not draw it again for the depth picture.
     const { autoUpdate, needsUpdate } = renderer.shadowMap;
     renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
@@ -2019,6 +2053,7 @@ export class TempleEngine {
   readonly bloom: UnrealBloomPass;
   /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets. */
   readonly contactShade: GTAOPass;
+  private readonly contactPass: ContactShadePass;
   readonly materials: MaterialLibrary;
   /** The sun, or the moon at twilight. */
   readonly sun: THREE.DirectionalLight;
@@ -2160,7 +2195,7 @@ export class TempleEngine {
     this.visibility.exact = isCapture();
     this.visibility.fitShadow = (region) => this.fitShadow(region);
     this.pmrem = environmentGenerator(this.renderer, targetFormat.type);
-    this.materials = createMaterialLibrary(this.renderer);
+    this.materials = createMaterialLibrary(this.renderer, initialQuality);
     this.terrain = options.terrain === false
       ? null
       : buildJerusalemTerrain(this.materials, this.skyUniforms, options.terrain);
@@ -2174,8 +2209,9 @@ export class TempleEngine {
     const target = new THREE.WebGLRenderTarget(16, 16, targetFormat);
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.contactShade = new ContactShadePass(this.scene, this.camera);
-    this.composer.addPass(this.contactShade);
+    this.contactPass = new ContactShadePass(this.scene, this.camera);
+    this.contactShade = this.contactPass;
+    this.composer.addPass(this.contactPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
     if (targetFormat.type === THREE.UnsignedByteType) {
       for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
@@ -2226,11 +2262,14 @@ export class TempleEngine {
       shadow.map?.dispose();
       shadow.map = null;
     }
+    this.materials.setQuality(preset);
     this.visibility.detailScale = q.detailScale;
     this.terrain?.setCoarse(q.coarseTerrain);
     this.visibility.invalidateShadows();
     this.bloom.enabled = q.bloom;
     this.contactShade.enabled = q.contactSamples > 0;
+    this.contactPass.setResolutionScale(preset === 'ultra' ? 0.75 : 0.5);
+    this.contactPass.invalidateTransparents();
     if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
     this.resize(...this.fixedSize);
   }
@@ -2632,6 +2671,8 @@ export class TempleEngine {
     else this.composer.render(0);
   }
 
+  private composerActive = false;
+
   /** Fit the container, or set an exact size such as 1920 × 1080 for capture. */
   resize(width?: number, height?: number): void {
     if (this.renderer.xr.isPresenting) return;
@@ -2645,6 +2686,12 @@ export class TempleEngine {
     if (this.qualityPreset !== 'low') {
       this.composer.setPixelRatio(ratio);
       this.composer.setSize(w, h);
+      this.composerActive = true;
+    } else if (this.composerActive) {
+      // Reclaim ~40-60 MB VRAM when downgrading back from medium/high/ultra to low.
+      this.composer.setPixelRatio(1);
+      this.composer.setSize(16, 16);
+      this.composerActive = false;
     }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

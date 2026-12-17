@@ -1153,9 +1153,15 @@ class Person {
   readonly head: number;
   readonly arms: number;
   readonly feet: number;
+  readonly boundR: number;
 
   constructor(stage: Stage, readonly station: HarHabayisStationId, readonly home: Place, readonly kind: Body, readonly face: Head,
     readonly size: number, dye: RGB, armed: boolean, walks: boolean, readonly act: Act, readonly then: Act | null) {
+    this.x = home.x;
+    this.y = home.y;
+    this.z = home.z;
+    this.yaw = home.turn;
+    this.boundR = (then ? 4.2 : 3.2) * size * AMAH;
     const n = stage.people.length;
     const tone = 0.84 + 0.22 * chance(n * 3 + 1);
     this.body = stage.slot(kind, dye);
@@ -2192,9 +2198,22 @@ function makeStage(era: TempleEraId, night: boolean, holyDay: boolean, m: Matrix
 // The controller
 // ---------------------------------------------------------------------------
 
-const ERAS = Object.keys(PLANS) as TempleEraId[];
 /** The whole mount and the ground round it. Everything that moves stays within it, in every era. */
 const REACH = new THREE.Box3(new THREE.Vector3(-260, -6, -260), new THREE.Vector3(260, 40, 260));
+
+function makeIdentityMatrices(count: number): THREE.InstancedBufferAttribute {
+  const arr = new Float32Array(count * 16);
+  for (let i = 0; i < count; i++) {
+    const o = i * 16;
+    arr[o] = 1;
+    arr[o + 5] = 1;
+    arr[o + 10] = 1;
+    arr[o + 15] = 1;
+  }
+  const attr = new THREE.InstancedBufferAttribute(arr, 16);
+  attr.setUsage(THREE.DynamicDrawUsage);
+  return attr;
+}
 
 export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeController {
   const group = new THREE.Group();
@@ -2203,18 +2222,46 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
   const layers = new Map<LayerName, THREE.InstancedMesh>();
   const matrices = new Map<LayerName, Matrices>();
+  const capacities = new Map<LayerName, number>();
   const m: Matrix = (name) => matrices.get(name)!;
-  // Every era by day and by night, on a weekday and on Shabbos or Yom Tov. A holy-day stage holds a subset of the weekday one.
+  // Build stages lazily per (era, night, holyDay) instead of eagerly constructing all 24 upfront.
   const stageKey = (id: TempleEraId, dark: boolean, holy: boolean): string => `${id}:${dark}:${holy}`;
-  const stages = new Map<string, Stage>(
-    ERAS.flatMap((id) => [false, true].flatMap((dark) => [false, true].map((holy) => [stageKey(id, dark, holy), makeStage(id, dark, holy, m)] as const))),
-  );
+  const stages = new Map<string, Stage>();
+  const getStage = (id: TempleEraId, dark: boolean, holy: boolean): Stage => {
+    const key = stageKey(id, dark, holy);
+    let built = stages.get(key);
+    if (!built) {
+      built = makeStage(id, dark, holy, m);
+      stages.set(key, built);
+    }
+    return built;
+  };
+
+  let era: TempleEraId = 'bayis_shlishi';
+  let night = false;
+  let holyDay = false;
+  let ezrasNashim = false;
+  let time = 0;
+  let disposed = false;
+  let stage = getStage(era, night, holyDay);
 
   // --- The shared parts -------------------------------------------------------------------------
   const own = makeMaterials();
   const ball = REACH.getBoundingSphere(new THREE.Sphere());
+  const configureLayerMesh = (mesh: THREE.InstancedMesh, name: LayerName): void => {
+    mesh.boundingBox = REACH.clone();
+    mesh.boundingSphere = ball.clone();
+    mesh.castShadow = false;
+    mesh.receiveShadow = MATERIAL_OF[name] !== 'patch' && MATERIAL_OF[name] !== 'fire' && MATERIAL_OF[name] !== 'steam';
+    mesh.renderOrder = name === 'patch' || name === 'glow' ? 1 : name === 'flame' || name === 'steam' ? 6 : 0;
+    // The pointer finds people by the blocks below. One mesh holds the people of all stations.
+    mesh.raycast = () => undefined;
+    group.add(mesh);
+  };
+
   for (const name of LAYERS) {
-    const room = max(1, ...[...stages.values()].map((stage) => stage.countOf(name)));
+    const room = max(1, stage.countOf(name));
+    capacities.set(name, room);
     const mesh = new THREE.InstancedMesh(layerShape(name), own[MATERIAL_OF[name]], room);
     mesh.name = `har-habayis: ${name}`;
     const leader = FOLLOWS[name];
@@ -2227,28 +2274,85 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       mesh.instanceColor = name === 'sleeve' ? layers.get('arm')!.instanceColor
         : new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
     }
-    mesh.boundingBox = REACH.clone();
-    mesh.boundingSphere = ball.clone();
-    mesh.castShadow = false;
-    mesh.receiveShadow = MATERIAL_OF[name] !== 'patch' && MATERIAL_OF[name] !== 'fire' && MATERIAL_OF[name] !== 'steam';
-    mesh.renderOrder = name === 'patch' || name === 'glow' ? 1 : name === 'flame' || name === 'steam' ? 6 : 0;
-    // The pointer finds people by the blocks below. One mesh holds the people of all stations.
-    mesh.raycast = () => undefined;
+    configureLayerMesh(mesh, name);
     layers.set(name, mesh);
-    group.add(mesh);
   }
-  // Keep the original slots as stable colour IDs. Only the densely packed prefix
-  // is submitted. Props, including ones held out beyond the body, stay independent.
-  const parts = FIGURE_PARTS.map((name) => {
-    const mesh = layers.get(name)!;
+
+  // Per-person two-tier LOD buckets: near uses full detail (keeping `har-habayis: *` geometry stable),
+  // far uses simplified geometry so close viewers near 1 person don't force 250 distant people to near-LOD.
+  interface PartBucket {
+    readonly name: FigurePart;
+    readonly mesh: THREE.InstancedMesh;
+    matrices: Matrices;
+    sources: Int32Array;
+    dirty: boolean;
+    count: number;
+    readonly range: { start: number; count: number };
+  }
+  interface PartPair {
+    readonly name: FigurePart;
+    readonly near: PartBucket;
+    readonly far: PartBucket;
+    readonly farGeomOwned: boolean;
+  }
+
+  const farMeshes = new Map<LayerName, THREE.InstancedMesh>();
+  const parts: PartPair[] = FIGURE_PARTS.map((name) => {
+    const nearMesh = layers.get(name)!;
+    const room = capacities.get(name)!;
+    const farGeomOwned = name !== 'arm';
+    const farGeom = farGeomOwned ? layerShape(name, true) : nearMesh.geometry;
+    const farMesh = new THREE.InstancedMesh(farGeom, own[MATERIAL_OF[name]], room);
+    farMesh.name = `har-habayis-far: ${name}`;
+    farMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    farMesh.instanceColor = name === 'sleeve'
+      ? farMeshes.get('arm')!.instanceColor
+      : new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
+    farMesh.count = 0;
+    farMesh.visible = false;
+    configureLayerMesh(farMesh, name);
+    farMeshes.set(name, farMesh);
     return {
-      name, mesh, near: mesh.geometry, far: name === 'arm' ? mesh.geometry : layerShape(name, true),
-      sources: new Int32Array(mesh.count).fill(-1), dirty: false, count: 0,
+      name,
+      farGeomOwned,
+      near: {
+        name,
+        mesh: nearMesh,
+        matrices: nearMesh.instanceMatrix.array as Matrices,
+        sources: new Int32Array(room).fill(-1),
+        dirty: false,
+        count: 0,
+        range: { start: 0, count: 0 },
+      },
+      far: {
+        name,
+        mesh: farMesh,
+        matrices: farMesh.instanceMatrix.array as Matrices,
+        sources: new Int32Array(room).fill(-1),
+        dirty: false,
+        count: 0,
+        range: { start: 0, count: 0 },
+      },
     };
   });
-  const partByName = Object.fromEntries(parts.map((part) => [part.name, part])) as Record<FigurePart, typeof parts[number]>;
-  const arms = m('arm'), sleeves = m('sleeve'), feet = m('foot');
-  const followers = (['hand', 'patch'] as const).map((name) => ({ mesh: layers.get(name)!, leader: layers.get(FOLLOWS[name]!)! }));
+  const partByName = Object.fromEntries(parts.map((part) => [part.name, part])) as Record<FigurePart, PartPair>;
+
+  const followers: { name: LayerName; leaderName: LayerName; mesh: THREE.InstancedMesh; leader: THREE.InstancedMesh; isFar: boolean }[] = [];
+  for (const name of ['hand', 'patch'] as const) {
+    const leaderName = FOLLOWS[name]!;
+    const nearMesh = layers.get(name)!;
+    followers.push({ name, leaderName, mesh: nearMesh, leader: layers.get(leaderName)!, isFar: false });
+    const farLeader = farMeshes.get(leaderName)!;
+    const farFollower = new THREE.InstancedMesh(nearMesh.geometry, own[MATERIAL_OF[name]], capacities.get(name)!);
+    farFollower.name = `har-habayis-far: ${name}`;
+    farFollower.instanceMatrix = farLeader.instanceMatrix;
+    farFollower.count = 0;
+    farFollower.visible = false;
+    configureLayerMesh(farFollower, name);
+    farMeshes.set(name, farFollower);
+    followers.push({ name, leaderName, mesh: farFollower, leader: farLeader, isFar: true });
+  }
+
   const furniture = [materials[STONE], materials[BRONZE], own.matte].map((material, i) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     mesh.name = `har-habayis: ${['stone', 'bronze', 'wares'][i]}`;
@@ -2265,22 +2369,23 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   // put in place only when somebody points. As a shader material it also stays out of an exported model.
   const unseen = new THREE.ShaderMaterial({ name: 'har-habayis-target', visible: false, side: THREE.DoubleSide });
   const cube = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const targetsIn = (stage: Stage, id: HarHabayisStationId): number => stage.people.filter((p) => p.station === id).length + (stage.targets.get(id)?.length ?? 0);
+  const targetsIn = (s: Stage, id: HarHabayisStationId): number => s.people.filter((p) => p.station === id).length + (s.targets.get(id)?.length ?? 0);
   const pickRay = new THREE.Ray();
   const pickInverse = new THREE.Matrix4();
   const center = new THREE.Vector3();
   const targets = HAR_HABAYIS_STATIONS.map(({ id }) => {
-    const mesh = new THREE.InstancedMesh(cube, unseen, max(1, ...[...stages.values()].map((stage) => targetsIn(stage, id))));
+    const initCap = max(1, targetsIn(stage, id));
+    const mesh = new THREE.InstancedMesh(cube, unseen, initCap);
     mesh.name = `har-habayis target: ${id}`;
     mesh.boundingBox = REACH.clone();
     mesh.boundingSphere = ball.clone();
-    const blocks = mesh.instanceMatrix.array as Matrices;
-    const people: Person[] = [];
+    const state = { id, mesh, people: [] as Person[], capacity: initCap, blocks: mesh.instanceMatrix.array as Matrices };
     mesh.raycast = (raycaster, hits) => {
       // Conservative sphere first. The original oriented boxes decide every hit.
       pickRay.copy(raycaster.ray).applyMatrix4(pickInverse.copy(mesh.matrixWorld).invert());
+      const blocks = state.blocks;
       let n = 0;
-      for (const p of people) {
+      for (const p of state.people) {
         const w = 1.15 * p.size;
         const h = JOINTS[p.kind].tall * p.size;
         if (pickRay.distanceSqToPoint(center.set(p.x, p.y + h * 0.5, p.z)) > (2 * w * w + h * h) * 0.25) continue;
@@ -2303,32 +2408,77 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     if (Object.hasOwn(SOURCE_MAP, id)) tagSource(mesh, id);
     else mesh.userData.sourceId = id;
     group.add(mesh);
-    return { id, mesh, people };
+    return state;
   });
 
+  // Grow instance buffers in place when switching to a larger lazy-built stage, keeping geometries identical.
+  const ensureCapacity = (next: Stage): void => {
+    for (const name of LAYERS) {
+      const needed = max(1, next.countOf(name));
+      if (needed <= capacities.get(name)!) continue;
+      capacities.set(name, needed);
+      const mesh = layers.get(name)!;
+      const leader = FOLLOWS[name];
+      if (!leader) {
+        const nextMat = makeIdentityMatrices(needed);
+        mesh.instanceMatrix = nextMat;
+        matrices.set(name, nextMat.array as Matrices);
+        if (name === 'sleeve') {
+          mesh.instanceColor = layers.get('arm')!.instanceColor;
+        } else {
+          mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
+        }
+        const pair = partByName[name as FigurePart];
+        if (pair) {
+          pair.near.matrices = nextMat.array as Matrices;
+          pair.near.sources = new Int32Array(needed).fill(-1);
+          const nextFarMat = makeIdentityMatrices(needed);
+          pair.far.mesh.instanceMatrix = nextFarMat;
+          pair.far.matrices = nextFarMat.array as Matrices;
+          pair.far.sources = new Int32Array(needed).fill(-1);
+          if (name === 'sleeve') {
+            pair.far.mesh.instanceColor = partByName.arm.far.mesh.instanceColor;
+          } else {
+            pair.far.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
+          }
+        }
+      }
+    }
+    // Re-sync follower instanceMatrix references after any leader grew.
+    for (const f of followers) {
+      f.mesh.instanceMatrix = f.leader.instanceMatrix;
+    }
+    for (const t of targets) {
+      const needed = max(1, targetsIn(next, t.id));
+      if (needed <= t.capacity) continue;
+      t.capacity = needed;
+      const nextMat = makeIdentityMatrices(needed);
+      t.mesh.instanceMatrix = nextMat;
+      t.blocks = nextMat.array as Matrices;
+    }
+  };
+
   // --- State ------------------------------------------------------------------------------------
-  let era: TempleEraId = 'bayis_shlishi';
-  let night = false;
-  let holyDay = false;
-  let ezrasNashim = false;
-  let time = 0;
-  let disposed = false;
-  let stage = stages.get(stageKey(era, night, holyDay))!;
-  const moving: { mesh: THREE.InstancedMesh; range: { start: number; count: number } }[] = [];
+  const movingProps: { mesh: THREE.InstancedMesh; range: { start: number; count: number } }[] = [];
 
   const show = (): void => {
-    stage = stages.get(stageKey(era, night, holyDay))!;
-    moving.length = 0;
+    stage = getStage(era, night, holyDay);
+    ensureCapacity(stage);
+    movingProps.length = 0;
     for (const [name, mesh] of layers) {
       const count = stage.countOf(name);
       mesh.count = count;
       mesh.visible = count > 0;
       if (FOLLOWS[name] || !count) continue;
-      moving.push({ mesh, range: { start: 0, count: 0 } });
       if (name in partByName) {
-        partByName[name as FigurePart].sources.fill(-1);
+        const pair = partByName[name as FigurePart];
+        pair.near.sources.fill(-1);
+        pair.far.sources.fill(-1);
+        pair.far.mesh.count = 0;
+        pair.far.mesh.visible = false;
         continue;
       }
+      movingProps.push({ mesh, range: { start: 0, count: 0 } });
       const colors = mesh.instanceColor!;
       stage.colors.get(name)!.forEach(([r, g, b], i) => colors.setXYZ(i, r, g, b));
       colors.needsUpdate = true;
@@ -2337,33 +2487,32 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       furniture[i]!.geometry = geometry ?? nothing[i]!;
       furniture[i]!.visible = geometry !== null;
     });
-    for (const { id, mesh, people } of targets) {
-      people.length = 0;
-      for (const p of stage.people) if (p.station === id) people.push(p);
-      mesh.visible = people.length > 0 || !!stage.targets.get(id)?.length;
+    for (const target of targets) {
+      target.people.length = 0;
+      for (const p of stage.people) if (p.station === target.id) target.people.push(p);
+      target.mesh.visible = target.people.length > 0 || !!stage.targets.get(target.id)?.length;
     }
     if (!night) captain.x = captain.z = 1e6;
     if (group.visible) draw(time);
   };
 
-  const slot = (part: typeof parts[number], source: number, count = 1): number => {
-    const i = part.count;
-    part.count += count;
+  const slot = (bucket: PartBucket, source: number, count = 1): number => {
+    const i = bucket.count;
+    bucket.count += count;
     // Each pair of arms or feet is contiguous and has the same colour.
-    if (part.sources[i] !== source) {
-      part.sources[i] = source;
-      const color = stage.colors.get(part.name)![source]!;
-      const attr = part.mesh.instanceColor!;
+    if (bucket.sources[i] !== source) {
+      bucket.sources[i] = source;
+      const color = stage.colors.get(bucket.name)![source]!;
+      const attr = bucket.mesh.instanceColor!;
       attr.setXYZ(i, color[0], color[1], color[2]);
       if (count === 2) attr.setXYZ(i + 1, color[0], color[1], color[2]);
-      part.dirty = true;
+      bucket.dirty = true;
     }
     return i;
   };
   const bounds = new THREE.Sphere();
-  let distant = false;
   /** Set the parts of one person from `pose`. */
-  const place = (p: Person, frustum: THREE.Frustum | undefined, detailDepth: number): void => {
+  const place = (p: Person, frustum: THREE.Frustum | undefined, detailDepth: number, alreadyTestedVisible: boolean): void => {
     if (ezrasNashim && era === 'bayis_shlishi' && pose.x >= 100 && pose.x <= 121.2 && abs(pose.z) <= 21.2 && pose.y < 4.02) {
       const r = hypot(pose.x - 100, pose.z);
       if (r <= 11.2) pose.y = max(pose.y, 4.02);
@@ -2383,16 +2532,17 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     f.yx = s * pose.lean + c * pose.side; f.yz = c * pose.lean - s * pose.side; f.yy = 1 - 0.4 * pose.lean * pose.lean;
     f.x = pose.x; f.y = pose.y; f.z = pose.z; f.size = size;
     p.x = pose.x; p.y = pose.y; p.z = pose.z; p.yaw = pose.yaw;
-    // Keep the pose and the frame current even off screen for picking and p.then().
+    // Per-person frustum cull and distance-tier selection (far vs near).
+    let useFar = false;
     if (frustum) {
       bounds.center.set(f.x * AMAH, (f.y + 1.8 * size) * AMAH, f.z * AMAH);
       bounds.radius = 3.2 * size * AMAH;
-      if (!frustum.intersectsSphere(bounds)) return;
-      // One detail level per batch. The near plane gives a conservative eye depth.
-      if (distant && frustum.planes[5]!.distanceToPoint(bounds.center) < detailDepth + bounds.radius) distant = false;
+      if (!alreadyTestedVisible && !frustum.intersectsSphere(bounds)) return;
+      useFar = frustum.planes[5]!.distanceToPoint(bounds.center) >= detailDepth + bounds.radius;
     }
-    const body = m(p.kind);
-    let o = slot(partByName[p.kind], p.body) * 16;
+    const bodyBucket = useFar ? partByName[p.kind].far : partByName[p.kind].near;
+    const body = bodyBucket.matrices;
+    let o = slot(bodyBucket, p.body) * 16;
     // One who goes down to the ground is shorter, and his robe spreads a little.
     const tall = 1 - pose.low;
     const wide = (1 + 0.25 * pose.low) * size;
@@ -2411,22 +2561,27 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const cr = cos(pose.tilt);
     const sr = sin(pose.tilt);
     // Turn about Y, then about X, then about Z.
-    const head = m(p.face);
-    o = slot(partByName[p.face], p.head) * 16;
+    const headBucket = useFar ? partByName[p.face].far : partByName[p.face].near;
+    const head = headBucket.matrices;
+    o = slot(headBucket, p.head) * 16;
     column(head, o, (cy * cr + sy * sp * sr) * size, cp * sr * size, (-sy * cr + cy * sp * sr) * size);
     column(head, o + 4, (-cy * sr + sy * sp * cr) * size, cp * cr * size, (sy * sr + cy * sp * cr) * size);
     column(head, o + 8, sy * cp * size, -sp * size, cy * cp * size);
     column(head, o + 12, out[0]!, out[1]!, out[2]!);
 
     if (p.arms >= 0) {
+      const armBucket = useFar ? partByName.arm.far : partByName.arm.near;
+      const sleeveBucket = useFar ? partByName.sleeve.far : partByName.sleeve.near;
       shoulder[1] = joints.shoulder * tall + rise;
-      const first = slot(partByName.arm, p.arms, 2);
-      arm(first, -1, joints);
+      const first = slot(armBucket, p.arms, 2);
+      arm(armBucket.matrices, sleeveBucket.matrices, first, -1, joints);
       shoulder[1] = joints.shoulder * tall + rise;
-      arm(first + 1, 1, joints);
+      arm(armBucket.matrices, sleeveBucket.matrices, first + 1, 1, joints);
     }
     if (p.feet >= 0) {
-      const first = slot(partByName.foot, p.feet, 2);
+      const footBucket = useFar ? partByName.foot.far : partByName.foot.near;
+      const feet = footBucket.matrices;
+      const first = slot(footBucket, p.feet, 2);
       for (let i = 0; i < 2; i++) {
         const a = euclideanModulo(pose.steps + i * 0.5, 1);
         const swing = a < 0.6 ? 0 : (a - 0.6) / 0.4;
@@ -2450,7 +2605,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   };
 
   /** Bend one arm so that the hand comes to a place. The elbow goes down, outwards and a little back. `shoulder` has its height already. */
-  const arm = (slot: number, side: -1 | 1, joints: (typeof JOINTS)[Body]): void => {
+  const arm = (armMats: Matrices, sleeveMats: Matrices, slotIdx: number, side: -1 | 1, joints: (typeof JOINTS)[Body]): void => {
     const sx = side * joints.wide;
     const sy = shoulder[1]!;
     const sz = joints.back;
@@ -2472,17 +2627,43 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     elbow[0] = sx + dx * along + (ex / l) * bend; elbow[1] = sy + dy * along + (ey / l) * bend; elbow[2] = sz + dz * along + (ez / l) * bend;
     wrist[0] = sx + dx * d; wrist[1] = sy + dy * d; wrist[2] = sz + dz * d;
     lift(shoulder); lift(elbow); lift(wrist);
-    span(arms, slot, shoulder, elbow, 1);
-    span(sleeves, slot, elbow, wrist, 1);
+    span(armMats, slotIdx, shoulder, elbow, 1);
+    span(sleeveMats, slotIdx, elbow, wrist, 1);
+  };
+
+  const commitBucket = (bucket: PartBucket): void => {
+    bucket.mesh.count = bucket.count;
+    bucket.mesh.visible = bucket.count > 0;
+    if (bucket.dirty) {
+      bucket.mesh.instanceColor!.needsUpdate = true;
+      bucket.dirty = false;
+    }
+    if (bucket.count > 0) {
+      const attribute = bucket.mesh.instanceMatrix;
+      attribute.clearUpdateRanges();
+      bucket.range.count = bucket.count * 16;
+      attribute.updateRanges.push(bucket.range);
+      attribute.needsUpdate = true;
+    }
   };
 
   const draw = (t: number, frustum?: THREE.Frustum, detailDepth = 0): void => {
     const { acts, people } = stage;
-    distant = !!frustum;
-    for (const part of parts) part.count = 0;
+    for (const pair of parts) {
+      pair.near.count = 0;
+      pair.far.count = 0;
+    }
     for (let i = 0; i < acts.length; i++) acts[i]!(t);
     for (let i = 0; i < people.length; i++) {
       const p = people[i]!;
+      // Pre-cull stationary people (~200+ seated judges, disciples, guards) BEFORE running pose math `p.act(t)`.
+      let testedVisible = false;
+      if (frustum && p.feet < 0) {
+        bounds.center.set(p.x * AMAH, (p.y + 1.8 * p.size) * AMAH, p.z * AMAH);
+        bounds.radius = p.boundR;
+        if (!frustum.intersectsSphere(bounds)) continue;
+        testedVisible = true;
+      }
       const { home } = p;
       pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
       pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = 0;
@@ -2491,27 +2672,23 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       else if (p.kind === 'seated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
       else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
       p.act(t);
-      place(p, frustum, detailDepth);
+      place(p, frustum, detailDepth, testedVisible);
       if (p.then) p.then(t);
     }
     // Sleeves use the same dye and the same order as upper arms.
-    partByName.sleeve.count = partByName.arm.count;
-    for (const part of parts) {
-      part.mesh.count = part.count;
-      part.mesh.geometry = distant ? part.far : part.near;
-      part.mesh.visible = part.mesh.count > 0;
-      if (part.dirty) {
-        part.mesh.instanceColor!.needsUpdate = true;
-        part.dirty = false;
-      }
+    partByName.sleeve.near.count = partByName.arm.near.count;
+    partByName.sleeve.far.count = partByName.arm.far.count;
+    for (const pair of parts) {
+      commitBucket(pair.near);
+      commitBucket(pair.far);
     }
     for (const { mesh, leader } of followers) {
       mesh.count = leader.count;
       mesh.visible = mesh.count > 0;
     }
-    // Only the matrices in use go to the GPU. By night that is a small part of them.
-    for (let i = 0; i < moving.length; i++) {
-      const { mesh, range } = moving[i]!;
+    // Upload prop matrices that are in use.
+    for (let i = 0; i < movingProps.length; i++) {
+      const { mesh, range } = movingProps[i]!;
       if (!mesh.count) continue;
       const attribute = mesh.instanceMatrix;
       attribute.clearUpdateRanges();
@@ -2560,16 +2737,19 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     updateForView(elapsed, frustum, camera, height) {
       time = elapsed;
       if (!group.visible || disposed) return;
-      // Use the full 8–14 sided figures as soon as anyone can reach 24 pixels.
+      // Use the full 8–14 sided figures for people who can reach 24 pixels; distant people stay on low-poly `far`.
       draw(elapsed, frustum, height * camera.projectionMatrix.elements[5]! * (4 * AMAH) / (2 * 24));
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       group.removeFromParent();
-      for (const { mesh, near, far } of parts) {
-        mesh.geometry = near;
-        if (far !== near) far.dispose();
+      for (const pair of parts) {
+        if (pair.farGeomOwned) pair.far.mesh.geometry.dispose();
+        pair.far.mesh.dispose();
+      }
+      for (const f of followers) {
+        if (f.isFar) f.mesh.dispose();
       }
       for (const mesh of layers.values()) {
         mesh.geometry.dispose();

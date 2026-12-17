@@ -11,19 +11,20 @@
  * Dimensions are in amos: +X east, -Z north, +Y up.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, GIZRAH, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, TEFACH, amah, meters, rampY } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import { detailLevels } from '../engine/visibility';
+import { detailLevels, markShadowOnly } from '../engine/visibility';
 import type { AtmosphereState } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
 import { box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame } from './sacredVessels';
-import type { BranchPath, Workshop } from './sacredVessels';
+import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
 import { buildArea } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
 
@@ -431,20 +432,32 @@ function trellis(width: number, height: number, fine: boolean): THREE.BufferGeom
   return geometry.translate(0, 0, fine ? -(depth - 0.05) / 2 : -depth / 2);
 }
 
+/** Throws a shadow for the pierced Soreg trellis without sending 250k beveled tris to the shadow map. */
+const SOREG_CASTER = new THREE.MeshBasicMaterial({ name: 'soreg shadow', colorWrite: false, depthWrite: false });
+
 /** A library material on geometry in amos. */
 function stone(geometry: THREE.BufferGeometry, material: MaterialName): THREE.BufferGeometry {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  if (g !== geometry) geometry.dispose();
   g.scale(AMAH, AMAH, AMAH);
   return applyBoxUV(g, TILE_METERS[material]);
 }
 
-/** Instances of `versions`, finest first, in cells of about 24 m, so that far parts of the fence are drawn in less detail. */
-function inCells(name: string, source: string, material: THREE.Material, versions: readonly THREE.BufferGeometry[], errors: readonly number[], places: readonly THREE.Matrix4[]): THREE.Group {
+/** Instances of `versions`, finest first, in cells of 72 m, with a lightweight box shadow proxy per cell. */
+function inCells(
+  name: string,
+  source: string,
+  material: THREE.Material,
+  versions: readonly THREE.BufferGeometry[],
+  errors: readonly number[],
+  places: readonly THREE.Matrix4[],
+  shadowProxy?: THREE.BufferGeometry,
+): THREE.Group {
   const group = tagSource(new THREE.Group(), source);
   group.name = name;
   const cells = new Map<string, THREE.Matrix4[]>();
   for (const m of places) {
-    const key = `${Math.floor(m.elements[12]! / 24)},${Math.floor(m.elements[14]! / 24)}`;
+    const key = `${Math.floor(m.elements[12]! / 72)},${Math.floor(m.elements[14]! / 72)}`;
     const list = cells.get(key);
     if (list) list.push(m);
     else cells.set(key, [m]);
@@ -455,10 +468,21 @@ function inCells(name: string, source: string, material: THREE.Material, version
       cell.forEach((m, i) => mesh.setMatrixAt(i, m));
       mesh.computeBoundingSphere();
       mesh.name = name;
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = !shadowProxy;
+      mesh.receiveShadow = true;
       return mesh;
     });
     group.add(meshes.length > 1 ? detailLevels(meshes, errors) : meshes[0]!);
+    if (shadowProxy) {
+      const caster = new THREE.InstancedMesh(shadowProxy, SOREG_CASTER, cell.length);
+      cell.forEach((m, i) => caster.setMatrixAt(i, m));
+      caster.computeBoundingSphere();
+      caster.name = `${name}: shadow`;
+      caster.castShadow = true;
+      caster.receiveShadow = false;
+      markShadowOnly(caster);
+      group.add(caster);
+    }
   }
   return group;
 }
@@ -559,11 +583,20 @@ function reedBoundary(materials: MaterialLibrary): THREE.Group {
 
   const limestone = materials.jerusalemLimestone.clone();
   limestone.name = 'boundary limestone';
+  limestone.onBeforeCompile = materials.jerusalemLimestone.onBeforeCompile;
+  limestone.customProgramCacheKey = materials.jerusalemLimestone.customProgramCacheKey;
+  limestone.defines = { ...limestone.defines, TB_NO_POINT_LIGHTS: '' };
   limestone.color.multiply(new THREE.Color(1.06, 0.96, 0.78));
   limestone.emissive.set(0xffc566);
   limestone.emissiveIntensity = 0.16;
+  const gold = materials.pureGold.clone();
+  gold.name = 'boundary gold';
+  gold.onBeforeCompile = materials.pureGold.onBeforeCompile;
+  gold.customProgramCacheKey = materials.pureGold.customProgramCacheKey;
+  gold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
   // A soft warm line, so that the square can be read from high above the hills.
   const glow = new THREE.MeshStandardMaterial({ name: 'boundary glow', color: 0xe9c681, roughness: 0.6, emissive: 0xffb84a, emissiveIntensity: 0.5 });
+  glow.defines = { ...glow.defines, TB_NO_POINT_LIGHTS: '' };
 
   // A low wall follows the ground between the pillars, with a luminous course on top.
   const points: number[] = [];
@@ -600,37 +633,50 @@ function reedBoundary(materials: MaterialLibrary): THREE.Group {
     group.add(mesh);
   }
 
-  // A pillar every fifty reeds, and greater ones at the corners.
+  // A pillar every fifty reeds, and greater ones at the corners. Merge pillar parts by material (8 InstancedMeshes -> 3).
   const block = (m: THREE.Material, size: Vec3, y: number, top = 1): { m: THREE.Material; g: THREE.BufferGeometry } => {
-    const g = new THREE.BoxGeometry(...size).toNonIndexed();
+    const raw = new THREE.BoxGeometry(...size);
+    const g = raw.toNonIndexed();
+    raw.dispose();
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * top, p.getY(i), p.getZ(i) * top);
     g.computeVertexNormals();
     return { m, g: applyBoxUV(g.translate(0, y + size[1] / 2, 0), TILE_METERS.jerusalemLimestone) };
   };
-  const cap = new THREE.ConeGeometry(2.5, 2.6, 4, 1).rotateY(Math.PI / 4).toNonIndexed().translate(0, 23.9, 0);
+  const capRaw = new THREE.ConeGeometry(2.5, 2.6, 4, 1).rotateY(Math.PI / 4);
+  const cap = capRaw.toNonIndexed().translate(0, 23.9, 0);
+  capRaw.dispose();
   cap.computeVertexNormals();
   const parts = [
     block(limestone, [6.4, 8, 6.4], -6.6),
     block(limestone, [5.4, 1, 5.4], 1.4),
     block(limestone, [4.3, 17.2, 4.3], 2.4, 0.84),
-    block(materials.pureGold, [4.5, 0.5, 4.5], 14.2, 0.99),
+    block(gold, [4.5, 0.5, 4.5], 14.2, 0.99),
     block(limestone, [4.6, 0.7, 4.6], 19.6),
     block(limestone, [5.4, 0.8, 5.4], 20.3),
     block(glow, [4.4, 1.6, 4.4], 21.1),
-    { m: materials.pureGold, g: applyBoxUV(cap, TILE_METERS.pureGold) },
+    { m: gold, g: applyBoxUV(cap, TILE_METERS.pureGold) },
   ];
+  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  for (const { m, g } of parts) {
+    const list = byMat.get(m);
+    if (list) list.push(g);
+    else byMat.set(m, [g]);
+  }
   const spots = series(4, (k) => series(10, (i) => {
     const [x, z] = side(k, -half + (2 * half * i) / 10);
     const size = i ? 1 : 1.7;
     return new THREE.Matrix4().makeScale(size, size, size).setPosition(x, ground(x, z, 3.2 * size).high, z);
   })).flat();
-  for (const { m, g } of parts) {
-    const pillars = new THREE.InstancedMesh(g, m, spots.length);
+  for (const [m, geos] of byMat) {
+    const merged = geos.length === 1 ? geos[0]! : mergeGeometries(geos, false)!;
+    if (geos.length > 1) for (const g of geos) g.dispose();
+    const pillars = new THREE.InstancedMesh(merged, m, spots.length);
     spots.forEach((spot, i) => pillars.setMatrixAt(i, spot));
     pillars.computeBoundingSphere();
     pillars.name = '500 kanim: pillars';
-    pillars.castShadow = pillars.receiveShadow = true;
+    pillars.castShadow = false;
+    pillars.receiveShadow = true;
     group.add(pillars);
   }
   return group;
@@ -828,25 +874,57 @@ export function buildShittahVisuals(
   const group = new THREE.Group();
   group.name = 'Shittah variants';
 
-  const { workshop, finish } = createWorkshop(materials, 'Variant vessels');
-  workshop.named('menorah_curved', () => buildLampstand(workshop, curvedBranch));
-  workshop.named('kevesh_east', () => eastRamp(workshop));
-  workshop.named('incense_altar_yechezkel', () => cedarAltar(workshop));
-  workshop.named('yesod_all_round', () => yesodAllRound(workshop));
-  const vessels = finish();
-  group.add(vessels.group);
+  let lastAtmosphere: AtmosphereState | undefined;
+  const builtVessels: BuiltVessels[] = [];
+  const lazyVessel = (name: string, build: (w: Workshop) => void): ((visible: boolean) => BuiltVessels | undefined) => {
+    let built: BuiltVessels | undefined;
+    return (visible: boolean) => {
+      if (!built && visible) {
+        const { workshop, finish } = createWorkshop(materials, `Variant: ${name}`);
+        workshop.named(name, () => build(workshop));
+        built = finish();
+        if (lastAtmosphere) built.setAtmosphere?.(lastAtmosphere);
+        builtVessels.push(built);
+        group.add(built.group);
+      }
+      if (built) built.group.visible = visible;
+      return built;
+    };
+  };
+
+  let menorahCurved: BuiltVessels | undefined;
+  let incenseYechezkel: BuiltVessels | undefined;
+  const showMenorahCurved = lazyVessel('menorah_curved', (w) => buildLampstand(w, curvedBranch));
+  const showKeveshEast = lazyVessel('kevesh_east', eastRamp);
+  const showIncenseYechezkel = lazyVessel('incense_altar_yechezkel', cedarAltar);
+  const showYesodAllRound = lazyVessel('yesod_all_round', yesodAllRound);
+
+  // Lazy area builder helper so unused shittah variants cost zero startup CPU / GPU memory.
+  const lazyArea = (name: string, source: string, build: (kit: Kit) => void): ((visible: boolean) => void) => {
+    let area: THREE.Group | undefined;
+    return (visible: boolean): void => {
+      if (!area && visible) {
+        area = buildArea(refs.architecture, name, source, build);
+        group.add(area);
+      }
+      if (area) area.visible = visible;
+    };
+  };
 
   // The two eastern boundaries are mutually exclusive. Build each only on its first use.
   let lattice: THREE.BufferGeometry[] | undefined;
+  let latticeShadow: THREE.BufferGeometry | undefined;
   const fence = (name: string, runs: (inset: number) => Run[]) => {
     let court: THREE.Group | undefined;
     return (visible: boolean): void => {
       if (!court && visible) {
         const pane = [SOREG.bay - 0.4, SOREG.height - 0.5] as const;
         lattice ??= [stone(trellis(...pane, true), 'avneiShish'), stone(trellis(...pane, false), 'avneiShish')];
+        latticeShadow ??= new THREE.BoxGeometry(pane[0] * AMAH, pane[1] * AMAH, 0.15 * AMAH)
+          .translate(0, (pane[1] * AMAH) / 2, 0);
         const bays: THREE.Matrix4[] = [];
         court = buildArea(refs.architecture, name, 'outer_court_ritzpah', (kit) => soregAndChel(kit, bays, runs));
-        court.add(inCells('Soreg trellis', 'outer_court_ritzpah', materials.avneiShish, lattice, [0, 0.03], bays));
+        court.add(inCells('Soreg trellis', 'outer_court_ritzpah', materials.avneiShish, lattice, [0, 0.03], bays, latticeShadow));
         group.add(court);
       }
       if (court) court.visible = visible;
@@ -855,23 +933,27 @@ export function buildShittahVisuals(
   const showFence = fence('soreg_chel', fenceRuns);
   const showExtendedFence = fence('soreg_chel_nashim', fenceRunsNashim);
   const showRear = fence('soreg_chel_rear', rearRun);
-  let nashim: THREE.Group | undefined;
 
-  group.add(
-    buildArea(refs.architecture, 'ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns),
-    buildArea(refs.architecture, 'open_yard', 'gizrah', openYard),
-    buildArea(refs.architecture, 'devir_40', 'kodesh_hakodashim', upperDevir),
-    buildArea(refs.architecture, 'paroches_offset', 'paroches', (kit) => {
-      const [inner, outer] = PARTITION.bounds.x;
-      foldedCurtain(kit, outer + 0.42, 1, 1);
-      foldedCurtain(kit, inner - 0.42, -1, -1);
-    }),
-  );
-  const showLowCeiling = lowCeiling(refs.architecture);
+  const showNashim = lazyArea('ezras_nashim_third', 'sheni_ezras_nashim', ezrasNashimThird);
+  const showRitzpahColumns = lazyArea('ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns);
+  const showOpenYard = lazyArea('open_yard', 'gizrah', openYard);
+  const showDevir40 = lazyArea('devir_40', 'kodesh_hakodashim', upperDevir);
+  const showParochesOffset = lazyArea('paroches_offset', 'paroches', (kit) => {
+    const [inner, outer] = PARTITION.bounds.x;
+    foldedCurtain(kit, outer + 0.42, 1, 1);
+    foldedCurtain(kit, inner - 0.42, -1, -1);
+  });
 
-  const boundary = reedBoundary(materials);
-  boundary.name = 'har_habayis_kanim_500';
-  group.add(boundary);
+  let toggleLowCeiling: ((shown: boolean) => void) | undefined;
+  let boundary: THREE.Group | undefined;
+  const showBoundary = (visible: boolean): void => {
+    if (!boundary && visible) {
+      boundary = reedBoundary(materials);
+      boundary.name = 'har_habayis_kanim_500';
+      group.add(boundary);
+    }
+    if (boundary) boundary.visible = visible;
+  };
 
   // Figures that stand on or at something that changes.
   const eastward: Record<string, Move> = {};
@@ -901,49 +983,59 @@ export function buildShittahVisuals(
   };
 
   const defaults = [refs.architecture, refs.vessels, refs.kohanim];
-  const variants = [group];
-  const swap = (standard: string, variant: string, chosen: boolean): void => {
-    show(defaults, standard, !chosen);
-    show(variants, variant, chosen);
-  };
   /** One entry for each dispute. It runs only when that answer changes. */
   const appliers: { [K in keyof ShittahOptions]: (value: ShittahOptions[K]) => void } = {
-    menorahBranches: (v) => swap('menorah_straight', 'menorah_curved', v === 'curved'),
-    keveshDirection: (v) => { swap('kevesh_south', 'kevesh_east', v === 'east'); move(eastward, v === 'east'); },
+    menorahBranches: (v) => {
+      const on = v === 'curved';
+      show(defaults, 'menorah_straight', !on);
+      menorahCurved = showMenorahCurved(on);
+    },
+    keveshDirection: (v) => {
+      const on = v === 'east';
+      show(defaults, 'kevesh_south', !on);
+      showKeveshEast(on);
+      move(eastward, on);
+    },
     incenseAltar: (v) => {
-      swap('incense_altar_shmos', 'incense_altar_yechezkel', v === 'yechezkel_2x2x3');
-      move(back, v === 'yechezkel_2x2x3');
+      const on = v === 'yechezkel_2x2x3';
+      show(defaults, 'incense_altar_shmos', !on);
+      incenseYechezkel = showIncenseYechezkel(on);
+      move(back, on);
     },
     outerCourt: () => {},
-    ezrasNashim: (v) => {
-      if (!nashim && v === 'included') {
-        nashim = buildArea(refs.architecture, 'ezras_nashim_third', 'sheni_ezras_nashim', ezrasNashimThird);
-        group.add(nashim);
-      }
-      if (nashim) nashim.visible = v === 'included';
+    ezrasNashim: (v) => showNashim(v === 'included'),
+    altarYesod: (v) => showYesodAllRound(v === 'all_round'),
+    ritzpah: (v) => showRitzpahColumns(v === 'on_columns'),
+    paroches: (v) => {
+      const on = v === 'offset';
+      show(defaults, 'Kodesh HaKodashim: paroches', !on);
+      showParochesOffset(on);
     },
-    altarYesod: (v) => show(variants, 'yesod_all_round', v === 'all_round'),
-    ritzpah: (v) => show(variants, 'ritzpah_on_columns', v === 'on_columns'),
-    paroches: (v) => swap('Kodesh HaKodashim: paroches', 'paroches_offset', v === 'offset'),
-    devirCeiling: (v) => { showLowCeiling(v === 'amos_20'); show(variants, 'devir_40', v === 'amos_40'); },
-    westernBuilding: (v) => swap('Gizrah and Binyan Achorai', 'open_yard', v === 'open_yard'),
+    devirCeiling: (v) => {
+      const high = v === 'amos_40';
+      if (high && !toggleLowCeiling) toggleLowCeiling = lowCeiling(refs.architecture);
+      toggleLowCeiling?.(!high);
+      showDevir40(high);
+    },
+    westernBuilding: (v) => {
+      const on = v === 'open_yard';
+      show(defaults, 'Gizrah and Binyan Achorai', !on);
+      showOpenYard(on);
+    },
     meilBells: (v) => {
       show([refs.kohanim], MEIL_HEMS.rambam_72, v === 'rambam_72');
       show([refs.kohanim], MEIL_HEMS.rashi_36, v === 'rashi_36');
     },
-    harHaBayisScale: (v) => show(variants, 'har_habayis_kanim_500', v === 'kanim_500'),
+    harHaBayisScale: (v) => showBoundary(v === 'kanim_500'),
   };
-  for (const name of [
-    'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel',
-    'har_habayis_kanim_500', 'yesod_all_round', 'ritzpah_on_columns', 'paroches_offset', 'devir_40', 'open_yard',
-  ]) show(variants, name, false);
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
   let last = 0;
   const update = (elapsed: number): void => {
     last = elapsed;
     // Hidden flames need no work. `apply` brings them up to date.
-    if (current.menorahBranches === 'curved' || current.incenseAltar === 'yechezkel_2x2x3') vessels.update(elapsed);
+    if (current.menorahBranches === 'curved') menorahCurved?.update(elapsed);
+    if (current.incenseAltar === 'yechezkel_2x2x3') incenseYechezkel?.update(elapsed);
   };
   const apply = (options: ShittahOptions): void => {
     const set = <K extends keyof ShittahOptions>(key: K): void => {
@@ -958,5 +1050,13 @@ export function buildShittahVisuals(
     current = { ...options };
     update(last);
   };
-  return { group, apply, update, setAtmosphere: (state) => vessels.setAtmosphere?.(state) };
+  return {
+    group,
+    apply,
+    update,
+    setAtmosphere: (state) => {
+      lastAtmosphere = state;
+      for (const v of builtVessels) v.setAtmosphere?.(state);
+    },
+  };
 }

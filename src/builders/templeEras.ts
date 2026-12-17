@@ -323,26 +323,29 @@ interface Dab { r: number; g: number; b: number; h: number; a: number }
 /** A surface on a tile of `tile` amos that repeats. `paint` fills in each of its points. */
 function painted(name: string, tile: number, paint: (u: number, v: number, dab: Dab) => void, look: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   const n = 512;
+  const needNormal = look.normalMap !== null;
   const colours = new Uint8Array(n * n * 4).fill(255);
-  const normals = new Uint8Array(n * n * 4).fill(255);
-  const heights = new Float32Array(n * n);
+  const normals = needNormal ? new Uint8Array(n * n * 4).fill(255) : null;
+  const heights = needNormal ? new Float32Array(n * n) : null;
   const dab: Dab = { r: 0, g: 0, b: 0, h: 0, a: 1 };
   for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
     paint((i + 0.5) / n, (j + 0.5) / n, dab);
-    heights[k] = dab.h;
+    if (heights) heights[k] = dab.h;
     colours[k * 4] = clamp(dab.r, 0, 1) * 255;
     colours[k * 4 + 1] = clamp(dab.g, 0, 1) * 255;
     colours[k * 4 + 2] = clamp(dab.b, 0, 1) * 255;
     colours[k * 4 + 3] = dab.a * 255;
   }
-  const rise = n / (2 * tile);
-  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
-    const dx = (heights[j * n + wrap(i + 1, n)]! - heights[j * n + wrap(i - 1, n)]!) * rise;
-    const dy = (heights[wrap(j + 1, n) * n + i]! - heights[wrap(j - 1, n) * n + i]!) * rise;
-    const l = 127 / Math.hypot(dx, dy, 1);
-    normals[k * 4] = 128 - dx * l;
-    normals[k * 4 + 1] = 128 - dy * l;
-    normals[k * 4 + 2] = 128 + l;
+  if (normals && heights) {
+    const rise = n / (2 * tile);
+    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
+      const dx = (heights[j * n + wrap(i + 1, n)]! - heights[j * n + wrap(i - 1, n)]!) * rise;
+      const dy = (heights[wrap(j + 1, n) * n + i]! - heights[wrap(j - 1, n) * n + i]!) * rise;
+      const l = 127 / Math.hypot(dx, dy, 1);
+      normals[k * 4] = 128 - dx * l;
+      normals[k * 4 + 1] = 128 - dy * l;
+      normals[k * 4 + 2] = 128 + l;
+    }
   }
   const texture = (data: Uint8Array<ArrayBuffer>, colorSpace: THREE.ColorSpace): THREE.DataTexture => {
     const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
@@ -356,7 +359,11 @@ function painted(name: string, tile: number, paint: (u: number, v: number, dab: 
     return t;
   };
   const material = new THREE.MeshStandardMaterial({
-    name, roughness: 0.96, map: texture(colours, THREE.SRGBColorSpace), normalMap: texture(normals, THREE.NoColorSpace), ...look,
+    name,
+    roughness: 0.96,
+    map: texture(colours, THREE.SRGBColorSpace),
+    ...(normals ? { normalMap: texture(normals, THREE.NoColorSpace) } : {}),
+    ...look,
   });
   material.userData.tileMeters = [tile * AMAH, tile * AMAH];
   return material;
@@ -1599,7 +1606,11 @@ class Crowd {
   }
 
   finish(into: THREE.Object3D): void {
-    if (this.places.length) into.add(this.caster = shadowOf(MAN_SHADOW, this.places));
+    if (this.places.length) {
+      this.caster = shadowOf(MAN_SHADOW, this.places);
+      this.caster.userData.__eraSharedGeo = true;
+      into.add(this.caster);
+    }
   }
 }
 
@@ -1775,6 +1786,10 @@ interface BuiltEra {
   applyShittah: (options: ShittahOptions) => void;
   /** Stands before the golden altar on every day without a guided sequence. */
   kohenGadol: THREE.Group | null;
+  /** Station IDs borrowed from the Third Temple kohanim cast (so only those need animation while this era is active). */
+  borrowedStations: ReadonlySet<string>;
+  /** Thoroughly dispose all era-owned geometries, InstancedMeshes, lights, and era-specific materials. */
+  dispose: () => void;
 }
 
 /** Scale of the flames on the lampstands. */
@@ -1877,6 +1892,10 @@ class Workshop {
   private site: Site;
   readonly m: Mats;
   kohenGadol: THREE.Group | null = null;
+  private kohenGadolBuilt: { dispose?: () => void } | null = null;
+  private lastShittah: ShittahOptions = DEFAULT_SHITTAH;
+  private readonly borrowedStations = new Set<string>();
+  private readonly ownedEffects: THREE.Object3D[] = [];
   private readonly effects: AnimatedEffect[] = [];
   private readonly updates: { update(elapsed: number): void }[] = [];
   private readonly joints: Double['joints'][number][] = [];
@@ -1928,6 +1947,7 @@ class Workshop {
     if (effect.light && range > 0) effect.light.distance = range;
     this.group.add(effect.object);
     this.effects.push(effect);
+    this.ownedEffects.push(effect.object);
     this.updates.push(effect);
     return effect;
   }
@@ -2021,6 +2041,7 @@ class Workshop {
     const size: V3 = typeof scale === 'number' ? [scale, scale, scale] : scale;
     const stand = new THREE.Group();
     stand.name = `copy: ${parts[0]!.name}`;
+    stand.userData.__eraShared = true;
     stand.position.set(at[0] * AMAH, at[1] * AMAH, at[2] * AMAH);
     stand.rotation.y = yaw;
     stand.scale.set(...size);
@@ -2133,7 +2154,9 @@ class Workshop {
   person(station: string, at: V3, yaw: number): void {
     const from = this.store.person(station);
     if (!from) return;
+    this.borrowedStations.add(station);
     const { group, body, joints } = copyFigure(from, this.crowd);
+    group.userData.__eraShared = true;
     group.position.set(at[0] * AMAH, at[1] * AMAH, at[2] * AMAH);
     group.rotation.y = yaw;
     if (body) body.place = this.crowd.join(group);
@@ -2146,7 +2169,15 @@ class Workshop {
   kohenGadolAt(era: AlternateEra): void {
     const { skinMaps } = this.store.options;
     if (!skinMaps) return;
-    const figure = createKohenGadolFigure(this.store.library, skinMaps, 'bigdei_zahav', 'incense_offering');
+    const figure = createKohenGadolFigure(this.store.library, skinMaps, 'bigdei_zahav', 'incense_offering', {
+      onHydrated: (fig) => {
+        fig.traverse((o) => { if (marksOf(o).shadowOnly) settleCaster(o as THREE.Mesh); });
+        const worn: string = MEIL_HEMS[this.lastShittah.meilBells];
+        const hems: readonly string[] = Object.values(MEIL_HEMS);
+        fig.traverse((o) => { if (hems.includes(o.name)) o.visible = o.name === worn; });
+      },
+    });
+    figure.group.userData.__eraShared = true;
     const { pos: [x, y, z], yaw } = getEraKohenGadolSpotAmos('default_heichal', era);
     figure.group.position.set(x * AMAH, y * AMAH, z * AMAH);
     figure.group.rotation.y = yaw;
@@ -2155,9 +2186,12 @@ class Workshop {
     updateFigureBounds(figure.group);
     this.updates.push(figure);
     this.kohenGadol = figure.group;
+    this.kohenGadolBuilt = figure;
   }
 
-  private applyShittah({ menorahBranches, meilBells }: ShittahOptions): void {
+  private applyShittah(options: ShittahOptions): void {
+    this.lastShittah = options;
+    const { menorahBranches, meilBells } = options;
     const curved = menorahBranches === 'curved';
     if (curved && !this.round) {
       this.round = new THREE.Group();
@@ -2186,10 +2220,19 @@ class Workshop {
       const lamps = flameBatch(this.flames);
       this.group.add(lamps.object);
       this.effects.push(lamps);
+      this.ownedEffects.push(lamps.object);
       this.updates.push(lamps);
     }
     lighten(this.group, this.screens);
     if (this.screens) screenParts(this.group, this.screens);
+    const sharedMats = new Set<THREE.Material>([
+      CASTER,
+      PROXY,
+      PROXY_SHEET,
+      GLOW,
+      ...Object.values(this.store.library),
+      ...Object.values(this.store.m).filter((v): v is THREE.Material => v instanceof THREE.Material),
+    ]);
     return {
       group: this.group,
       land: this.land?.group ?? null,
@@ -2204,6 +2247,53 @@ class Workshop {
       setAtmosphere: (state) => { for (const e of this.effects) e.setAtmosphere(state); },
       applyShittah: (options) => this.applyShittah(options),
       kohenGadol: this.kohenGadol,
+      borrowedStations: this.borrowedStations,
+      dispose: () => {
+        this.kohenGadolBuilt?.dispose?.();
+        this.kohenGadolBuilt = null;
+        this.pool?.dispose();
+        this.pool = null;
+        const geos = new Set<THREE.BufferGeometry>();
+        const mats = new Set<THREE.Material>();
+        const walk = (o: THREE.Object3D, inEffect: boolean): void => {
+          if (o.userData?.__eraShared) return;
+          if ((o as THREE.InstancedMesh).isInstancedMesh) {
+            (o as THREE.InstancedMesh).dispose();
+          }
+          if ((o as THREE.Light).isLight) {
+            (o as THREE.Light).dispose?.();
+          }
+          const mesh = o as THREE.Mesh;
+          if (mesh.geometry && !o.userData?.__eraSharedGeo) geos.add(mesh.geometry);
+          if (inEffect && mesh.material) {
+            const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            for (const mat of list) if (!sharedMats.has(mat)) mats.add(mat);
+          }
+          for (const child of o.children) walk(child, inEffect);
+        };
+        const effectRoots = new Set<THREE.Object3D>(this.ownedEffects);
+        const visit = (o: THREE.Object3D): void => {
+          if (o.userData?.__eraShared) return;
+          if (effectRoots.has(o)) {
+            walk(o, true);
+            return;
+          }
+          if ((o as THREE.InstancedMesh).isInstancedMesh) {
+            (o as THREE.InstancedMesh).dispose();
+          }
+          if ((o as THREE.Light).isLight) {
+            (o as THREE.Light).dispose?.();
+          }
+          const mesh = o as THREE.Mesh;
+          if (mesh.geometry && !o.userData?.__eraSharedGeo) geos.add(mesh.geometry);
+          for (const child of o.children) visit(child);
+        };
+        visit(this.group);
+        for (const g of geos) g.dispose();
+        for (const mat of mats) mat.dispose();
+        this.group.removeFromParent();
+        this.group.clear();
+      },
     };
   }
 }
@@ -7702,24 +7792,72 @@ export function buildTempleEras(
   let shittah: ShittahOptions = DEFAULT_SHITTAH;
   let sequenceActive = false;
 
+  const MAX_RESIDENT_ERAS = 2;
   /** Whether an era shows its own country now. The hills of Yerushalayim are not drawn then. */
   let abroad = false;
+  let cachedWorld: THREE.Object3D | null = null;
+  let cachedWorldLen = -1;
+  let cachedTodayObj: THREE.Object3D | null = null;
+  let cachedHillsObj: THREE.Object3D | null = null;
+  const resolveWorldRefs = (): void => {
+    const world = group.parent?.parent ?? null;
+    const len = world ? world.children.length : -1;
+    if (
+      world !== cachedWorld
+      || len !== cachedWorldLen
+      || (cachedTodayObj && cachedTodayObj.parent !== world)
+      || (cachedHillsObj && cachedHillsObj.parent !== world)
+    ) {
+      cachedWorld = world;
+      cachedWorldLen = len;
+      cachedTodayObj = null;
+      cachedHillsObj = null;
+      if (world) {
+        for (let i = 0; i < world.children.length; i++) {
+          const child = world.children[i]!;
+          if (child.name === 'Present-day Har HaBayis') cachedTodayObj = child;
+          else if (child.name === 'jerusalem-terrain') cachedHillsObj = child;
+        }
+      }
+    }
+  };
   const settle = (): void => {
-    const world = group.parent?.parent?.children ?? [];
+    resolveWorldRefs();
     const land = era === 'bayis_shlishi' ? null : built.get(era)?.land ?? null;
     // Today's Mount always stands on its own hills.
-    const today = world.some(({ name, visible }) => visible && name === 'Present-day Har HaBayis');
+    const today = !!cachedTodayObj && cachedTodayObj.visible;
     const away = land !== null && !today;
-    if (land) land.visible = away;
-    const hills = away === abroad ? undefined : world.find(({ name }) => name === 'jerusalem-terrain');
-    if (!hills) return;
-    hills.visible = !away;
+    if (land && land.visible !== away) land.visible = away;
+    if (away === abroad) return;
+    if (!cachedHillsObj) return;
+    cachedHillsObj.visible = !away;
     abroad = away;
+  };
+
+  const evictLRU = (keep: AlternateEra): void => {
+    while (built.size > MAX_RESIDENT_ERAS) {
+      let oldest: AlternateEra | null = null;
+      for (const id of built.keys()) {
+        if (id !== keep) {
+          oldest = id;
+          break;
+        }
+      }
+      if (!oldest) break;
+      const stale = built.get(oldest)!;
+      built.delete(oldest);
+      stale.dispose();
+    }
   };
 
   const show = (id: AlternateEra): BuiltEra => {
     const have = built.get(id);
-    if (have) return have;
+    if (have) {
+      // Refresh LRU recency.
+      built.delete(id);
+      built.set(id, have);
+      return have;
+    }
     store ??= new Store(materials, makeMats(materials), thirdTempleGroups, options);
     const next = BUILDERS[id](store);
     next.group.visible = false;
@@ -7729,6 +7867,7 @@ export function buildTempleEras(
     group.add(next.group);
     next.group.updateMatrixWorld(true);
     built.set(id, next);
+    evictLRU(id);
     return next;
   };
 
@@ -7741,8 +7880,11 @@ export function buildTempleEras(
       era = next;
       const third = next === 'bayis_shlishi';
       for (const o of thirdTempleGroups) o.visible = third;
-      if (!third) show(next);
+      const activeEra = third ? null : show(next);
       for (const [id, b] of built) b.group.visible = id === next;
+      if (options.kohanimGroup) {
+        options.kohanimGroup.userData.neededStations = activeEra ? activeEra.borrowedStations : undefined;
+      }
       settle();
     },
     update(elapsed) {

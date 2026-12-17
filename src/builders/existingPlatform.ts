@@ -38,7 +38,23 @@ const WALL_THICK = 3.2;
 
 function toNonIndexedBoxUV(g: THREE.BufferGeometry, tile: number | [number, number]): THREE.BufferGeometry {
   const raw = g.index ? g.toNonIndexed() : g;
+  if (raw !== g) g.dispose();
   return applyBoxUV(raw, tile);
+}
+
+function mergeAndDispose(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false)!;
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
+function cloneNoPointLights(src: THREE.MeshStandardMaterial, name: string): THREE.MeshStandardMaterial {
+  const m = src.clone();
+  m.name = name;
+  m.onBeforeCompile = src.onBeforeCompile;
+  m.customProgramCacheKey = src.customProgramCacheKey;
+  m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
+  return m;
 }
 
 /** Build a vertical polygon prism from `yBot` to `yTop` in world XZ coordinates. */
@@ -291,22 +307,18 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }
 
   // Finalize into 4 clean merged draw calls (zero shadow-map overhead; crisp Herodian stone & pavement).
-  const stoneMat = own(materials.jerusalemLimestone.clone());
-  stoneMat.name = 'existing-platform-stone';
-  stoneMat.defines = { ...stoneMat.defines, TB_NO_POINT_LIGHTS: '' };
+  const stoneMat = own(cloneNoPointLights(materials.jerusalemLimestone, 'existing-platform-stone'));
 
-  const stoneMesh = new THREE.Mesh(own(mergeGeometries(stoneParts, false)!), stoneMat);
+  const stoneMesh = new THREE.Mesh(own(mergeAndDispose(stoneParts)), stoneMat);
   stoneMesh.name = 'existing-herodian-walls';
   stoneMesh.castShadow = false;
   stoneMesh.receiveShadow = true;
   tagSource(stoneMesh, 'herodian_retaining_enclosure');
   group.add(stoneMesh);
 
-  const paveMat = own(materials.courtyardPavement.clone());
-  paveMat.name = 'existing-platform-pavement';
-  paveMat.defines = { ...paveMat.defines, TB_NO_POINT_LIGHTS: '' };
+  const paveMat = own(cloneNoPointLights(materials.courtyardPavement, 'existing-platform-pavement'));
 
-  const paveMesh = new THREE.Mesh(own(mergeGeometries(paveParts, false)!), paveMat);
+  const paveMesh = new THREE.Mesh(own(mergeAndDispose(paveParts)), paveMat);
   paveMesh.name = 'existing-herodian-esplanade';
   paveMesh.castShadow = false;
   paveMesh.receiveShadow = true;
@@ -323,7 +335,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }));
   accentMat.defines = { ...accentMat.defines, TB_NO_POINT_LIGHTS: '' };
 
-  const accentMesh = new THREE.Mesh(own(mergeGeometries(accentParts, false)!), accentMat);
+  const accentMesh = new THREE.Mesh(own(mergeAndDispose(accentParts)), accentMat);
   accentMesh.name = 'existing-sacred-500-boundary';
   accentMesh.castShadow = false;
   accentMesh.receiveShadow = false;
@@ -338,7 +350,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }));
   darkMat.defines = { ...darkMat.defines, TB_NO_POINT_LIGHTS: '' };
 
-  const darkMesh = new THREE.Mesh(own(mergeGeometries(darkParts, false)!), darkMat);
+  const darkMesh = new THREE.Mesh(own(mergeAndDispose(darkParts)), darkMat);
   darkMesh.name = 'existing-chuldah-portals';
   darkMesh.castShadow = false;
   darkMesh.receiveShadow = false;

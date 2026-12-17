@@ -58,7 +58,7 @@ import type { SequenceId, SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_MAP } from './data/sources';
-import { TIMES_OF_DAY, TempleEngine, freezeStaticTransforms } from './engine/scene';
+import { QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
 import type { VRController, VRSourceCard } from './engine/vrController';
@@ -622,8 +622,9 @@ async function boot(): Promise<Temple> {
   const ui = document.getElementById('ui');
   if (!container || !ui) throw new Error('index.html must contain #app and #ui');
 
+  const initialQuality: QualityPreset = QUALITY_PRESETS.find((name) => name === params.get('q')) ?? 'low';
   // Paint while the browser fetches fonts, the calendar and photographs.
-  const attachMarbles = prepareMarbles(() => new MarbleWorker());
+  const attachMarbles = prepareMarbles(() => new MarbleWorker(), initialQuality);
   const fonts = Promise.allSettled([
     document.fonts.load('500 16px "Cinzel Variable"'),
     document.fonts.load('400 16px "Cormorant Garamond Variable"'),
@@ -677,8 +678,7 @@ async function boot(): Promise<Temple> {
     timeOfDay: null,
     pixelRatio: deterministic ? 1 : undefined,
     terrain: { keepClear: inHillClearing },
-    // The engine reads `?q=` by itself and defaults to 'low'.
-    quality: undefined,
+    quality: initialQuality,
   });
   engine.renderer.info.autoReset = false;
   // The terrain already uses the engine's library, so everything else shares it.
@@ -687,7 +687,10 @@ async function boot(): Promise<Temple> {
   status(t(lang, 'loadingMaterials'));
   const kohanimModTask = import('./builders/kohanim');
   const hebrewSourcesTask = lang === 'he' ? ensureHebrewSources() : Promise.resolve();
-  const photos = loadPhotorealisticTextures(materials, engine.renderer);
+  const photos = loadPhotorealisticTextures(materials, engine.renderer, {
+    quality: initialQuality,
+    deferCharacters: !deterministic,
+  });
   const marbles = attachMarbles(materials, engine.renderer);
   const [startEvent, startMoment] = await Promise.all([eventTask, momentTask]);
   const startGuide: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
@@ -704,7 +707,10 @@ async function boot(): Promise<Temple> {
   status(t(lang, 'loadingKohanim'));
   const { buildKohanim } = await kohanimModTask;
   const kohanim = buildKohanim(materials, skinMaps);
-  kohanim.onHydrated = (figure) => engine.visibility.refreshObject(figure);
+  kohanim.onHydrated = (figure) => {
+    void skinMaps.loadCharacterPhotos();
+    engine.visibility.refreshObject(figure);
+  };
   if (!deterministic && typeof Worker !== 'undefined') {
     kohanim.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
   }
@@ -819,9 +825,12 @@ async function boot(): Promise<Temple> {
   }
 
   const syncEra = onDemand(
-    async () => attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple, {
-      skinMaps, kohanimGroup: kohanim.group,
-    }), false),
+    async () => {
+      void skinMaps.loadCharacterPhotos();
+      return attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple, {
+        skinMaps, kohanimGroup: kohanim.group,
+      }), false);
+    },
     (controller) => {
       clearFestival();
       controller.applyShittah(shittah);
@@ -867,6 +876,7 @@ async function boot(): Promise<Temple> {
   );
   const syncSequence = onDemand(
     async () => {
+      void skinMaps.loadCharacterPhotos();
       const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, skinMaps, bases), true);
       // The scenes of the earlier eras stand outside the rooms of the Third House, so the engine must not cull them by those.
       temples.add(service.eraGroup);
@@ -920,7 +930,7 @@ async function boot(): Promise<Temple> {
   let jump: { id: string; serial: number } | undefined;
   let scaleRefOn = false;
   let scaleRef: ScaleReferenceController | undefined;
-  let existingPlatformOn = params.get('existingPlatform') === '1';
+  let existingPlatformOn = params.get('existingPlatform') !== '0';
   let existingPlatform: ExistingPlatformController | undefined;
   let matmoniyosOn = params.get('matmoniyos') === '1';
   let matmoniyos: MatmoniyosController | undefined;
@@ -1053,6 +1063,7 @@ async function boot(): Promise<Temple> {
       const { buildPresentDayMount, PRESENT_DAY_LANDMARKS } = await import('./builders/presentDayMount');
       presentDay = buildPresentDayMount(() => [temples]);
       engine.scene.add(presentDay.group);
+      engine.visibility.add(presentDay.group);
       pickRoots.push(presentDay.group);
       return { mount: presentDay, landmarks: PRESENT_DAY_LANDMARKS };
     },
@@ -1425,7 +1436,10 @@ async function boot(): Promise<Temple> {
             onExit() {
               playthroughSfx?.stopStoryAmbience();
               setStoryTempleHidden(false);
-              storyStage?.clear();
+              if (storyStage) {
+                storyStage.dispose();
+                storyStage = undefined;
+              }
               leaveSequence();
               hud.sync();
             },
@@ -1548,7 +1562,10 @@ async function boot(): Promise<Temple> {
               syncPlaythroughVrFrame(0);
             },
             onExit() {
-              playthroughWorld?.clear();
+              if (playthroughWorld) {
+                playthroughWorld.dispose();
+                playthroughWorld = undefined;
+              }
               film.cancelAutoWalk();
               leaveSequence();
               hud.sync();
@@ -1574,6 +1591,7 @@ async function boot(): Promise<Temple> {
     const ptHit = new THREE.Vector3();
     let ptDown: { id: number; x: number; y: number } | null = null;
     let lastPtHoverAt = 0;
+    let lastPtInteractHoverAt = 0;
 
     const toNdc = (ev: PointerEvent): [number, number] => {
       const box = ptCanvas.getBoundingClientRect();
@@ -1593,6 +1611,9 @@ async function boot(): Promise<Temple> {
         hud.showTip(null, 0, 0);
         return;
       }
+      const now = performance.now();
+      if (now - lastPtInteractHoverAt < 65) return;
+      lastPtInteractHoverAt = now;
       const [nx, ny] = toNdc(ev);
       const hit = playthroughWorld.pickInteractable(nx, ny, engine.camera);
       playthroughWorld.setHovered(hit?.id ?? null);
@@ -1602,7 +1623,6 @@ async function boot(): Promise<Temple> {
         return;
       }
       // Throttled Temple landmark hover tooltip while walking in 1st-Person so surroundings feel alive & inspectable
-      const now = performance.now();
       if (playthroughCtrl.currentMode === 'first_person' && !playthroughCtrl.dialogueOpen && now - lastPtHoverAt > 85) {
         lastPtHoverAt = now;
         const landmarkId = picker.pick(nx, ny);
@@ -1768,6 +1788,7 @@ async function boot(): Promise<Temple> {
     const query = new URLSearchParams({ lang });
     const numbers = (v: THREE.Vector3): string => v.toArray().map((n) => String(Math.round(n * 100) / 100)).join(',');
     if (era !== 'bayis_shlishi') query.set('era', era);
+    if (!existingPlatformOn) query.set('existingPlatform', '0');
     if (today !== 'off') {
       query.set('today', today);
       query.set('todayOpacity', String(todayOpacity));
@@ -2175,8 +2196,9 @@ async function boot(): Promise<Temple> {
         storyTheater?.update(dt);
         const cameraMovedPre = !lastView.equals(engine.camera.matrixWorld);
         const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing);
-        if (!activePre && engine.quality === 'low' && now - idleSince > 600 && now - lastDraw < 38) {
-          // Gently pace static views on 'low' (~26 fps) BEFORE doing per-frame shader/NPC updates!
+        const idleInterval = engine.quality === 'low' ? 38 : 33;
+        if (!activePre && now - idleSince > 600 && now - lastDraw < idleInterval) {
+          // Gently pace completely static views (~26–30 fps) BEFORE per-frame shader/NPC/GTAO work.
           return;
         }
         if (now - checked > 5000) {
