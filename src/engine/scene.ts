@@ -1341,18 +1341,27 @@ export function buildJerusalemTerrain(
   addStone(wallParts, riser);
   if (parapet) {
     // Cut clean openings in the terrace parapet where each approach connects to the Mount.
-    const openingOf = (along: 'x' | 'z', side: -1 | 1): readonly [number, number] | null => {
-      const a = MOUNT_APPROACHES.find((item) => item.axis !== along && Math.sign(item.from) === side);
-      return a ? [a.cross - a.halfWidth, a.cross + a.halfWidth] : null;
+    const openingsOf = (along: 'x' | 'z', side: -1 | 1): readonly [number, number][] => {
+      const out: [number, number][] = [];
+      for (const a of MOUNT_APPROACHES) {
+        if (a.axis !== along && Math.sign(a.from) === side) out.push([a.cross - a.halfWidth, a.cross + a.halfWidth]);
+      }
+      // Also leave a clean axial opening at z = 0 on the East parapet for the Parah Adumah causeway.
+      if (along === 'z' && side === 1) out.push([-3.1, 3.1]);
+      return out.sort((p, q) => p[0] - q[0]);
     };
     for (const s of [-1, 1] as const) {
       for (const along of ['x', 'z'] as const) {
         const minSpan = along === 'x' ? -outer : -(outer - 0.95);
         const maxSpan = along === 'x' ? outer : outer - 0.95;
-        const gap = openingOf(along, s);
-        const segments: readonly [number, number][] = gap
-          ? [[minSpan, gap[0]], [gap[1], maxSpan]]
-          : [[minSpan, maxSpan]];
+        const gaps = openingsOf(along, s);
+        const segments: [number, number][] = [];
+        let cursor = minSpan;
+        for (const [g0, g1] of gaps) {
+          if (g0 > cursor) segments.push([cursor, Math.min(g0, maxSpan)]);
+          cursor = Math.max(cursor, g1);
+        }
+        if (cursor < maxSpan) segments.push([cursor, maxSpan]);
         for (const [a0, a1] of segments) {
           const len = a1 - a0;
           if (len <= 0.1) continue;

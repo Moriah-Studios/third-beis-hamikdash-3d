@@ -988,11 +988,15 @@ function buildModernHeroAccents(
   shishMat: THREE.Material,
   domeMat: THREE.Material,
   steelWhiteMat: THREE.Material,
+  darkSlateMat: THREE.Material,
+  goldDomeMat: THREE.Material,
 ): THREE.BufferGeometry[] {
   const limestone: THREE.BufferGeometry[] = [];
   const trim: THREE.BufferGeometry[] = [];
   const whiteDome: THREE.BufferGeometry[] = [];
   const steel: THREE.BufferGeometry[] = [];
+  const darkSlate: THREE.BufferGeometry[] = [];
+  const goldDome: THREE.BufferGeometry[] = [];
 
   const stoneTile = TILE_METERS.jerusalemLimestone;
   const shishTile = TILE_METERS.avneiShish;
@@ -1000,6 +1004,17 @@ function buildModernHeroAccents(
     const ni = g.index ? g.toNonIndexed() : g;
     if (ni !== g) g.dispose();
     return applyBoxUV(ni, tile);
+  };
+  const makeOnionDome = (cx: number, baseY: number, cz: number, r: number, h: number, segs = 12): THREE.BufferGeometry => {
+    const pts = [
+      new THREE.Vector2(r * 0.62, 0),
+      new THREE.Vector2(r * 0.96, h * 0.24),
+      new THREE.Vector2(r * 1.0, h * 0.44),
+      new THREE.Vector2(r * 0.72, h * 0.68),
+      new THREE.Vector2(r * 0.26, h * 0.86),
+      new THREE.Vector2(0.02, h),
+    ];
+    return nonIndexedBoxUV(new THREE.LatheGeometry(pts, segs).translate(cx, baseY, cz), shishTile);
   };
 
   // 1. Hurva Synagogue Iconic White Drum & Dome at conformal coords [-439.4, +307.0] above its 24 m sanctuary crown (topY ≈ 9.8)
@@ -1011,7 +1026,153 @@ function buildModernHeroAccents(
     whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(8.4, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(hx, crownY + 5.8, hz), shishTile));
   }
 
-  // 2. Chords Bridge (Gesher HaMeitarim) Canted White Harp Pylon & Tension Cables at [-3455.9, -1226.8]
+  // 2. Tiferet Yisrael Synagogue (Reconstructed Jewish Quarter Landmark) at [-347.2, +244.5]
+  {
+    const tx = -347.2, tz = 244.5;
+    const ty = terrainHeightAt(tx, tz);
+    addBoxMeshPart(limestone, tx - 10.5, tx + 10.5, ty - 8, ty + 20.5, tz - 10.5, tz + 10.5, stoneTile);
+    addBoxMeshPart(trim, tx - 11.1, tx + 11.1, ty + 20.2, ty + 21.6, tz - 11.1, tz + 11.1, shishTile);
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(6.8, 7.2, 5.4, 16).translate(tx, ty + 24.1, tz), shishTile));
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(7.3, 7.3, 0.8, 16).translate(tx, ty + 26.8, tz), shishTile));
+    whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(6.7, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(tx, ty + 27.0, tz), shishTile));
+  }
+
+  // 3. Tower of David / Jerusalem Citadel (Migdal David & Phasael Bastion) at [-727.6, +166.7]
+  {
+    const dx = -727.6, dz = 166.7;
+    const dy = terrainHeightAt(dx, dz);
+    // Massive Herodian Phasael bastion (northeast tower of the Citadel)
+    addBoxMeshPart(limestone, dx - 12, dx + 12, dy - 10, dy + 22, dz - 26, dz - 4, stoneTile);
+    addBoxMeshPart(trim, dx - 12.6, dx + 12.6, dy + 21.5, dy + 23.2, dz - 26.6, dz - 3.4, shishTile);
+    // Citadel courtyard keep & southwestern bastion supporting the Ottoman minaret
+    addBoxMeshPart(limestone, dx - 20, dx + 16, dy - 10, dy + 15.5, dz - 4, dz + 24, stoneTile);
+    // Iconic slender cylindrical "Tower of David" minaret shaft, balcony ring & spire
+    const mx = dx - 11, mz = dz + 12;
+    limestone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(3.2, 3.8, 22, 16).translate(mx, dy + 26, mz), stoneTile));
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(4.4, 4.1, 1.5, 16).translate(mx, dy + 35.5, mz), shishTile));
+    limestone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(2.3, 2.6, 7.5, 16).translate(mx, dy + 40, mz), stoneTile));
+    darkSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.15, 2.4, 6.2, 12).translate(mx, dy + 46.8, mz), shishTile));
+  }
+
+  // 4. Damascus Gate (Sha'ar Shechem) Monumental Twin Ottoman Bastions at [-524.2, -393.4]
+  {
+    const gx = -524.2, gz = -393.4;
+    const gy = terrainHeightAt(gx, gz);
+    addBoxMeshPart(limestone, gx - 22, gx - 8, gy - 8, gy + 17.5, gz - 8, gz + 8, stoneTile);
+    addBoxMeshPart(limestone, gx + 8, gx + 22, gy - 8, gy + 17.5, gz - 8, gz + 8, stoneTile);
+    addBoxMeshPart(limestone, gx - 9, gx + 9, gy + 9.5, gy + 16.2, gz - 6.5, gz + 6.5, stoneTile);
+    addBoxMeshPart(trim, gx - 22.5, gx + 22.5, gy + 16.2, gy + 18.0, gz - 8.4, gz + 8.4, shishTile);
+  }
+
+  // 5. Dormition Abbey on Mount Zion (Conical Dark Dome & Tall Square Bell Tower) at [-675.6, +662.4]
+  {
+    const bx = -675.6, bz = 662.4;
+    const by = terrainHeightAt(bx, bz);
+    // Circular sandstone rotunda & iconic steep dark-slate conical dome
+    limestone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(13.5, 14.2, 18, 20).translate(bx, by + 6, bz), stoneTile));
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(14.6, 14.6, 1.2, 20).translate(bx, by + 15.2, bz), shishTile));
+    darkSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.6, 14.2, 14.5, 20).translate(bx, by + 22.8, bz), shishTile));
+    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.8, 2.0, 3.6, 12).translate(bx, by + 31.2, bz), shishTile));
+    // Adjacent tall square bell tower with pyramidal dark-slate roof
+    const tx = bx + 20, tz = bz + 12;
+    addBoxMeshPart(limestone, tx - 4.6, tx + 4.6, by - 6, by + 33, tz - 4.6, tz + 4.6, stoneTile);
+    addBoxMeshPart(trim, tx - 5.2, tx + 5.2, by + 32.6, by + 34.0, tz - 5.2, tz + 5.2, shishTile);
+    darkSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.3, 6.2, 9.5, 4).rotateY(Math.PI / 4).translate(tx, by + 38.7, tz), shishTile));
+  }
+
+  // 6. Montefiore Windmill (Yemin Moshe) White Stone Tower, Cap & 4 Slatted Sails at [-1110.9, +711.3]
+  {
+    const wx = -1110.9, wz = 711.3;
+    const wy = terrainHeightAt(wx, wz);
+    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(3.2, 4.9, 18.5, 16).translate(wx, wy + 7.5, wz), shishTile));
+    darkSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.4, 3.8, 5.2, 16).translate(wx, wy + 19.2, wz), shishTile));
+    // 4 iconic angled wooden/dark-metal windmill sails facing east toward Har HaBayis
+    const hubX = wx + 3.8, hubY = wy + 16.5, hubZ = wz;
+    for (let s = 0; s < 4; s++) {
+      const ang = (s * Math.PI) / 2 + Math.PI / 4;
+      const sail = new THREE.BoxGeometry(0.45, 9.2, 1.5);
+      sail.translate(0, 4.8, 0);
+      sail.rotateX(ang);
+      sail.translate(hubX, hubY, hubZ);
+      darkSlate.push(nonIndexedBoxUV(sail, shishTile));
+    }
+  }
+
+  // 7. King David Hotel Monumental Stepped Limestone Facade Crown at [-1268.9, +409.0]
+  {
+    const kx = -1268.9, kz = 409.0;
+    const ky = Math.max(76.0, terrainHeightAt(kx, kz) + 31.0);
+    // Long main cornice & flanking pavilion crowns rising crisply above the King David ridge
+    addBoxMeshPart(trim, kx - 14, kx + 14, ky + 7.5, ky + 9.4, kz - 56, kz + 56, shishTile);
+    addBoxMeshPart(limestone, kx - 13, kx + 13, ky + 9.4, ky + 14.5, kz - 54, kz - 34, stoneTile);
+    addBoxMeshPart(limestone, kx - 13, kx + 13, ky + 9.4, ky + 14.5, kz + 34, kz + 54, stoneTile);
+    addBoxMeshPart(trim, kx - 10, kx + 10, ky + 9.4, ky + 13.0, kz - 16, kz + 16, shishTile);
+  }
+
+  // 8. YMCA Tower Iconic Limestone Shaft & Cupola Spire at [-1392.9, 398.5]
+  {
+    const yx = -1392.9, yz = 398.5;
+    const yy = terrainHeightAt(yx, yz);
+    addBoxMeshPart(limestone, yx - 4.2, yx + 4.2, yy + 8, yy + 46, yz - 4.2, yz + 4.2, shishTile);
+    addBoxMeshPart(trim, yx - 4.8, yx + 4.8, yy + 45.5, yy + 47.0, yz - 4.8, yz + 4.8, shishTile);
+    whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(3.8, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(yx, yy + 47.0, yz), shishTile));
+    steel.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.18, 0.7, 5.5, 6).translate(yx, yy + 52.5, yz), shishTile));
+  }
+
+  // 9. Jerusalem Great Synagogue & Heichal Shlomo on King George Street at [-1808.3, +244.5]
+  {
+    const sx = -1808.3, sz = 244.5;
+    const sy = terrainHeightAt(sx, sz);
+    addBoxMeshPart(limestone, sx - 20, sx + 20, sy - 6, sy + 27, sz - 18, sz + 18, stoneTile);
+    addBoxMeshPart(trim, sx - 21.5, sx + 21.5, sy + 26.5, sy + 29.0, sz - 19.5, sz + 19.5, shishTile);
+    // Rhythmic vertical Jerusalem-stone facade fins
+    for (let f = -14; f <= 14; f += 5.6) {
+      addBoxMeshPart(trim, sx + 19.5, sx + 21.6, sy + 2, sy + 26.5, sz + f - 0.8, sz + f + 0.8, shishTile);
+    }
+  }
+
+  // 10. The Knesset (Israeli Parliament) Monumental Colonnade & Cantilevered Roof on Givat Ram at [-2901.3, +154.5]
+  {
+    const knx = -2901.3, knz = 154.5;
+    const kny = terrainHeightAt(knx, knz);
+    // Ceremonial podium & core sanctuary block
+    addBoxMeshPart(limestone, knx - 52, knx + 52, kny - 10, kny + 5, knz - 42, knz + 42, stoneTile);
+    addBoxMeshPart(limestone, knx - 36, knx + 36, kny + 5, kny + 22, knz - 30, knz + 30, stoneTile);
+    // Iconic perimeter vertical stone pillars & dramatic overhanging cantilevered flat roof
+    for (let p = -36; p <= 36; p += 9) {
+      addBoxMeshPart(trim, knx + p - 1.0, knx + p + 1.0, kny + 5, kny + 22.5, knz - 33.5, knz - 31.2, shishTile);
+      addBoxMeshPart(trim, knx + p - 1.0, knx + p + 1.0, kny + 5, kny + 22.5, knz + 31.2, knz + 33.5, shishTile);
+    }
+    for (let p = -28; p <= 28; p += 9.3) {
+      addBoxMeshPart(trim, knx + 36.8, knx + 39.0, kny + 5, kny + 22.5, knz + p - 1.0, knz + p + 1.0, shishTile);
+      addBoxMeshPart(trim, knx - 39.0, knx - 36.8, kny + 5, kny + 22.5, knz + p - 1.0, knz + p + 1.0, shishTile);
+    }
+    addBoxMeshPart(trim, knx - 43, knx + 43, kny + 22.2, kny + 26.2, knz - 37, knz + 37, shishTile);
+  }
+
+  // 11. Shrine of the Book (Heichal HaSefer, Israel Museum) White Ribbed Jar Dome + Black Basalt Wall at [-3135.1, +545.7]
+  {
+    const shx = -3135.1, shz = 545.7;
+    const shy = terrainHeightAt(shx, shz);
+    addBoxMeshPart(trim, shx - 24, shx + 24, shy - 8, shy + 3.5, shz - 22, shz + 22, shishTile);
+    whiteDome.push(makeOnionDome(shx, shy + 3.2, shz, 13.5, 16.5, 24));
+    // Contrasting black basalt monolith wall beside the white dome (Sons of Light vs Sons of Darkness)
+    addBoxMeshPart(darkSlate, shx + 17, shx + 20.5, shy + 2, shy + 21.5, shz - 16, shz + 16, shishTile);
+  }
+
+  // 12. Belz Great Synagogue (Beis HaMidrash HaGadol) Crowning Northwest Jerusalem at [-2724.4, -1882.6]
+  {
+    const blx = -2724.4, blz = -1882.6;
+    const bly = terrainHeightAt(blx, blz);
+    addBoxMeshPart(limestone, blx - 30, blx + 30, bly - 10, bly + 32, blz - 24, blz + 24, stoneTile);
+    addBoxMeshPart(trim, blx - 31.8, blx + 31.8, bly + 31.5, bly + 35.0, blz - 25.8, blz + 25.8, shishTile);
+    addBoxMeshPart(limestone, blx - 22, blx + 22, bly + 35.0, bly + 39.5, blz - 16, blz + 16, shishTile);
+    for (let p = -24; p <= 24; p += 8) {
+      addBoxMeshPart(trim, blx + p - 1.1, blx + p + 1.1, bly + 2, bly + 31.5, blz + 23.6, blz + 25.2, shishTile);
+    }
+  }
+
+  // 13. Chords Bridge (Gesher HaMeitarim) Canted White Harp Pylon & Tension Cables at [-3455.9, -1226.8]
   {
     const cx = -3455.9, cz = -1226.8;
     const cy = terrainHeightAt(cx, cz);
@@ -1044,7 +1205,17 @@ function buildModernHeroAccents(
     }
   }
 
-  // 3. Augusta Victoria Bell Tower Spire on Mount Scopus / Olive Ridge at [1228.4, -948.5]
+  // 14. Hebrew University Mount Scopus Observation Tower at [+710.8, -1632.5]
+  {
+    const ux = 710.8, uz = -1632.5;
+    const uy = terrainHeightAt(ux, uz);
+    addBoxMeshPart(limestone, ux - 18, ux + 18, uy - 10, uy + 14, uz - 16, uz + 16, stoneTile);
+    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(5.0, 5.8, 42, 16).translate(ux, uy + 33, uz), shishTile));
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(6.8, 6.2, 4.5, 16).translate(ux, uy + 53, uz), shishTile));
+    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(4.6, 5.2, 4.0, 16).translate(ux, uy + 57, uz), shishTile));
+  }
+
+  // 15. Augusta Victoria Bell Tower Spire on Mount Scopus / Olive Ridge at [1228.4, -948.5]
   {
     const ax = 1228.4, az = -948.5;
     const ay = terrainHeightAt(ax, az);
@@ -1053,14 +1224,45 @@ function buildModernHeroAccents(
     trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.5, 4.2, 13, 8).translate(ax, ay + 61.5, az), shishTile));
   }
 
-  // 4. YMCA Tower Iconic Limestone Shaft & Cupola Spire at [-1392.9, 398.5]
+  // 16. Church of Mary Magdalene (7 Gleaming Golden Onion Domes on Mount of Olives) at [+450.5, -98.9]
   {
-    const yx = -1392.9, yz = 398.5;
-    const yy = terrainHeightAt(yx, yz);
-    addBoxMeshPart(limestone, yx - 4.2, yx + 4.2, yy + 8, yy + 46, yz - 4.2, yz + 4.2, shishTile);
-    addBoxMeshPart(trim, yx - 4.8, yx + 4.8, yy + 45.5, yy + 47.0, yz - 4.8, yz + 4.8, shishTile);
-    whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(3.8, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(yx, yy + 47.0, yz), shishTile));
-    steel.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.18, 0.7, 5.5, 6).translate(yx, yy + 52.5, yz), shishTile));
+    const mx = 450.5, mz = -98.9;
+    const my = terrainHeightAt(mx, mz);
+    const roofY = Math.max(-2.5, my + 12.5);
+    addBoxMeshPart(limestone, mx - 13, mx + 13, my - 10, roofY, mz - 11, mz + 11, stoneTile);
+    addBoxMeshPart(trim, mx - 13.6, mx + 13.6, roofY - 0.5, roofY + 0.8, mz - 11.6, mz + 11.6, shishTile);
+    // Central tall golden onion dome + 6 flanking golden onion cupolas
+    const cupolas: readonly [number, number, number, number, number][] = [
+      [0, 0, 5.5, 3.6, 6.2],
+      [-7.2, -5.8, 3.8, 2.3, 4.1],
+      [7.2, -5.8, 3.8, 2.3, 4.1],
+      [-7.2, 5.8, 3.8, 2.3, 4.1],
+      [7.2, 5.8, 3.8, 2.3, 4.1],
+      [0, -7.8, 3.2, 1.9, 3.5],
+      [0, 7.8, 3.2, 1.9, 3.5],
+    ];
+    for (const [ox, oz, drumH, rad, domeH] of cupolas) {
+      trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(rad * 0.65, rad * 0.72, drumH, 12).translate(mx + ox, roofY + drumH * 0.5, mz + oz), shishTile));
+      goldDome.push(makeOnionDome(mx + ox, roofY + drumH, mz + oz, rad, domeH, 12));
+    }
+  }
+
+  // 17. Yad Avshalom (Pillar of Absalom) Rock-Cut Monument & Conical Spire in Kidron Valley at [+277.4, +106.7]
+  {
+    const vx = 277.4, vz = 106.7;
+    const vy = terrainHeightAt(vx, vz);
+    addBoxMeshPart(limestone, vx - 3.6, vx + 3.6, vy - 5, vy + 7.2, vz - 3.6, vz + 3.6, stoneTile);
+    addBoxMeshPart(trim, vx - 4.1, vx + 4.1, vy + 7.2, vy + 8.4, vz - 4.1, vz + 4.1, shishTile);
+    limestone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(2.9, 3.2, 3.4, 14).translate(vx, vy + 10.1, vz), stoneTile));
+    // Concave conical funnel roof crowned with lotus finial
+    const conePts = [
+      new THREE.Vector2(3.0, 0),
+      new THREE.Vector2(1.9, 2.8),
+      new THREE.Vector2(0.95, 5.8),
+      new THREE.Vector2(0.45, 8.2),
+      new THREE.Vector2(0.05, 9.2),
+    ];
+    trim.push(nonIndexedBoxUV(new THREE.LatheGeometry(conePts, 14).translate(vx, vy + 11.8, vz), shishTile));
   }
 
   const built = [
@@ -1068,6 +1270,8 @@ function buildModernHeroAccents(
     makeMergedMesh('modern-hero-trim', trim, shishMat),
     makeMergedMesh('modern-hero-domes', whiteDome, domeMat),
     makeMergedMesh('modern-hero-steel', steel, steelWhiteMat),
+    makeMergedMesh('modern-hero-slate', darkSlate, darkSlateMat),
+    makeMergedMesh('modern-hero-gold-domes', goldDome, goldDomeMat),
   ];
   const geos: THREE.BufferGeometry[] = [];
   for (const m of built) {
@@ -1211,6 +1415,12 @@ export function buildJerusalemCity(
   })));
   const steelWhiteMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-modern-steel', color: 0xf4f1ea, roughness: 0.45, metalness: 0.25,
+  })));
+  const darkSlateMat = own(noPtLights(new THREE.MeshStandardMaterial({
+    name: 'city-modern-slate', color: 0x26282e, roughness: 0.78, metalness: 0.14,
+  })));
+  const goldDomeMat = own(noPtLights(new THREE.MeshStandardMaterial({
+    name: 'city-modern-gold-dome', color: 0xd9a73e, roughness: 0.28, metalness: 0.78,
   })));
 
   // Reference anchor to ensure HERODIAN_WORLD_METERS stays cleanly synchronized
@@ -1528,7 +1738,15 @@ export function buildJerusalemCity(
         wallMesh.receiveShadow = false;
         modernGroup.add(wallMesh);
 
-        const heroGeos = buildModernHeroAccents(modernGroup, landmarkMats.limestone, landmarkMats.shish, domeMat, steelWhiteMat);
+        const heroGeos = buildModernHeroAccents(
+          modernGroup,
+          landmarkMats.limestone,
+          landmarkMats.shish,
+          domeMat,
+          steelWhiteMat,
+          darkSlateMat,
+          goldDomeMat,
+        );
         for (const g of heroGeos) own(g);
 
         modernLoaded = true;

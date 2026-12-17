@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { AMAH } from '../data/dimensions';
 import {
   HERODIAN_SURVEY,
   HERODIAN_WORLD_METERS,
@@ -268,10 +269,12 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
 
   const uWilson = proj(sw, bend, wilson);
   const uRobinson = proj(sw, bend, robinson);
-  const uStream = proj(ne, se, [128, 11.2]); // Yechezkel 47 living stream exit on east wall
+  const { shushan } = HERODIAN_WORLD_METERS;
+  const uEastGate = proj(ne, se, shushan); // Axial Third Temple East Gate & Parah Adumah bridgehead (z = 0)
+  const uStream = proj(ne, se, [shushan[0] - 0.19, 10.26 * AMAH]); // Yechezkel 47 living stream sluice south of bridge (z ≈ +10.3 amos)
 
   addParapetWall(nw, ne);
-  addParapetWall(ne, se, [[uStream - 4.2, uStream + 4.2]]);
+  addParapetWall(ne, se, [[uEastGate - 3.1, uEastGate + 3.1], [uStream - 1.25, uStream + 1.25]]);
   addParapetWall(se, sw);
   addParapetWall(sw, bend, [[uRobinson - 6.5, uRobinson + 6.5], [uWilson - 7.5, uWilson + 7.5]]);
   addParapetWall(bend, nw);

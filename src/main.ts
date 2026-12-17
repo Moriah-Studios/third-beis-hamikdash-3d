@@ -1319,6 +1319,10 @@ async function boot(): Promise<Temple> {
       today === 'present_only' ? 'none' : useHerodianMount ? 'herodian' : 'square',
     );
     existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only');
+    const herodianOutlet = architecture.group.getObjectByName('spring-outlet-herodian');
+    const squareOutlet = architecture.group.getObjectByName('spring-outlet-square');
+    if (herodianOutlet) herodianOutlet.visible = existingPlatformOn;
+    if (squareOutlet) squareOutlet.visible = !existingPlatformOn;
     film.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setExistingPlatform(existingPlatformOn);
     jerusalemCity?.setPresentOnly(today === 'present_only');

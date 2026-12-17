@@ -527,8 +527,9 @@ export const WATER_PATH: readonly Vec3[] = [
   pt(200, -0.1, 3),
   pt(250, -0.1, 3),
   pt(257, -3.6, 3),
-  pt(295, -10, 4),
-  pt(350, -30, 11),
+  pt(265.5, -3.6, 10.2),
+  pt(295, -10, 10.6),
+  pt(350, -30, 13),
   pt(425, -52, 26),
 ]
 export const SPRING = { points: WATER_PATH, width: 0.6, bedDepth: 0.3, source: 'Yechezkel 47:1–12' } as const

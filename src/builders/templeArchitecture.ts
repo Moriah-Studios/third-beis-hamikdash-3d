@@ -3310,8 +3310,10 @@ type Updater = (elapsed: number) => void;
 
 /** Water stands this far above the paving where the court has a raised channel. */
 const COURT_WATER = 0.09;
-/** Edge of the approach terrace, in amos: the retaining wall drops away beyond it. */
+/** Edge of the square approach terrace, in amos: the retaining wall drops away beyond it. */
 const TERRACE_EDGE = 279.2;
+/** Edge of the existing Herodian Eastern Retaining Wall at z ≈ +10.2 amos. */
+const HERODIAN_EAST_EDGE = 269.85;
 
 interface WaterRow { north: P2; south: P2; y: number }
 
@@ -3381,7 +3383,7 @@ function raisedChannel(kit: Kit, points: readonly Reach[], floor: number): void 
   }
 }
 
-function buildStream(kit: Kit, group: THREE.Group): Updater[] {
+function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updater[] {
   const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.1, clarity: 0.5 });
   const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.75, clarity: 0.62, shallowColor: '#b5ece8' });
   const river = createPropheticWaterMaterial({ scale: [1.1, 0.6], flow: [0, 1.5], ripple: 0.34, foam: 0.35, clarity: 0.74 });
@@ -3401,39 +3403,58 @@ function buildStream(kit: Kit, group: THREE.Group): Updater[] {
   raisedChannel(kit, court, 0);
   lay(waterGeometry(rowsOf(court)), calm);
   lay(waterGeometry(rowsOf(reaches(250, 257, (x) => lerp(COURT_WATER, -3.5 + COURT_WATER, (x - 250) / 7)))), rapid);
-  const terrace = reaches(257, TERRACE_EDGE - 2.6, () => -3.5 + COURT_WATER);
-  raisedChannel(kit, terrace, -3.5);
-  lay(waterGeometry(rowsOf(terrace)), calm);
 
-  // Sluice through the parapet of the terrace, then a fall down the retaining wall.
-  const { z: zs } = terrace.at(-1)!;
-  const half = streamHalfWidth(TERRACE_EDGE);
-  const x0 = TERRACE_EDGE - 2.6;
-  const x1 = TERRACE_EDGE + 0.6;
-  kit.box('limestone', x0, x1, -4, 0.4, zs - half - 1.2, zs + half + 1.2);
-  kit.ring('shish', [x0, x1, zs - half - 1.2, zs + half + 1.2], -0.3, cornice(0.8, 0.35));
-  for (const [x, out] of [[x0, -1], [x1, 1]] as const) {
-    const at = (z: number, y: number): P3 => [x + out * 0.03, y, z];
-    kit.quad('dark', [at(zs - half, -3.5), at(zs + half, -3.5), at(zs + half, -2.2), at(zs - half, -2.2)], [x + out * 5, -3, zs]);
-    const outline = arc(zs, -2.2, half, 0, Math.PI);
-    kit.plate('dark', 'z', outline, out > 0 ? [x - 0.02, x + 0.03] : [x - 0.03, x + 0.02]);
-    kit.archivolt('shish', 'z', zs, -2.2, half, 0.4, out > 0 ? [x - 0.05, x + 0.25] : [x - 0.25, x + 0.05]);
-  }
-  kit.box('shish', x1, x1 + 0.7, -4.1, -3.5, zs - half - 0.4, zs + half + 0.4);
+  const addWaterMesh = (target: THREE.Group, name: string, geometry: THREE.BufferGeometry, material: THREE.Material): void => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    tagSource(mesh, 'prophetic_spring');
+    mesh.receiveShadow = true;
+    mesh.userData.shadowWidth = NO_SHADOW;
+    mesh.renderOrder = 5;
+    target.add(mesh);
+  };
 
-  const start = (x1 + 0.7) * AMAH;
-  const brink = (-3.5 + COURT_WATER) * AMAH;
-  const foot = terrainHeightAt(start + 2.4, zs * AMAH);
-  const fallX = (drop: number) => start + Math.min(0.55, Math.sqrt(Math.max(0, drop)) * 0.4) + drop * 0.075;
-  const fall: WaterRow[] = [-0.35, ...range(40).map((i) => (i / 39) * (brink - foot + 0.6))].map((drop) => {
-    const x = (drop < 0 ? start + drop : fallX(drop)) / AMAH;
-    const y = (brink - Math.max(0, drop)) / AMAH;
-    return { north: [x, zs - half * (1 + Math.max(0, drop) * 0.012)], south: [x, zs + half * (1 + Math.max(0, drop) * 0.012)], y };
-  });
-  lay(waterGeometry(fall), rapid);
+  // Build one toggleable Eastern Wall sluice + waterfall per mount mode (Herodian Eastern Wall vs Square Terrace).
+  const buildOutlet = (name: string, edge: number, initialVisible: boolean): { landing: number; zs: number; half: number } => {
+    const terrace = reaches(257, edge - 2.6, () => -3.5 + COURT_WATER);
+    const { z: zs } = terrace.at(-1)!;
+    const half = streamHalfWidth(edge);
+    const x0 = edge - 2.6;
+    const x1 = edge + 0.6;
+    const start = (x1 + 0.7) * AMAH;
+    const brink = (-3.5 + COURT_WATER) * AMAH;
+    const foot = terrainHeightAt(start + 2.4, zs * AMAH);
+    const fallX = (drop: number) => start + Math.min(0.55, Math.sqrt(Math.max(0, drop)) * 0.4) + drop * 0.075;
+    const fall: WaterRow[] = [-0.35, ...range(40).map((i) => (i / 39) * (brink - foot + 0.6))].map((drop) => {
+      const x = (drop < 0 ? start + drop : fallX(drop)) / AMAH;
+      const y = (brink - Math.max(0, drop)) / AMAH;
+      return { north: [x, zs - half * (1 + Math.max(0, drop) * 0.012)], south: [x, zs + half * (1 + Math.max(0, drop) * 0.012)], y };
+    });
+
+    const outlet = makeArea(name, 'prophetic_spring', (oKit) => {
+      raisedChannel(oKit, terrace, -3.5);
+      oKit.box('limestone', x0, x1, -4, 0.4, zs - half - 1.2, zs + half + 1.2);
+      oKit.ring('shish', [x0, x1, zs - half - 1.2, zs + half + 1.2], -0.3, cornice(0.8, 0.35));
+      for (const [x, out] of [[x0, -1], [x1, 1]] as const) {
+        const at = (z: number, y: number): P3 => [x + out * 0.03, y, z];
+        oKit.quad('dark', [at(zs - half, -3.5), at(zs + half, -3.5), at(zs + half, -2.2), at(zs - half, -2.2)], [x + out * 5, -3, zs]);
+        const outline = arc(zs, -2.2, half, 0, Math.PI);
+        oKit.plate('dark', 'z', outline, out > 0 ? [x - 0.02, x + 0.03] : [x - 0.03, x + 0.02]);
+        oKit.archivolt('shish', 'z', zs, -2.2, half, 0.4, out > 0 ? [x - 0.05, x + 0.25] : [x - 0.25, x + 0.05]);
+      }
+      oKit.box('shish', x1, x1 + 0.7, -4.1, -3.5, zs - half - 0.4, zs + half + 0.4);
+    }, true);
+    addWaterMesh(outlet, `${name}: still`, waterGeometry(rowsOf(terrace)), calm);
+    addWaterMesh(outlet, `${name}: falling`, waterGeometry(fall), rapid);
+    outlet.visible = initialVisible;
+    group.add(outlet);
+    return { landing: fallX(brink - foot) / AMAH, zs, half };
+  };
+
+  const { landing, zs, half } = buildOutlet('spring-outlet-herodian', HERODIAN_EAST_EDGE, true);
+  buildOutlet('spring-outlet-square', TERRACE_EDGE, false);
 
   // Down the slope along WATER_PATH, then south with the Kidron. The level follows the ground.
-  const landing = fallX(brink - foot) / AMAH;
   const line = new THREE.CatmullRomCurve3([
     new THREE.Vector3(landing - 1.5, 0, zs), ...WATER_PATH.filter((p) => p[0] > landing + 4).map((p) => new THREE.Vector3(p[0], 0, p[2])),
     new THREE.Vector3(478, 0, 42), new THREE.Vector3(522, 0, 84), new THREE.Vector3(541, 0, 160), new THREE.Vector3(541, 0, 280), new THREE.Vector3(526, 0, 400),
@@ -3601,7 +3622,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   area('Heichal', 'heichal', buildHeichal);
   area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
   const updaters: Updater[] = [];
-  area('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group)));
+  area('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)));
   updaters.push(...buildLight(group));
 
   return {
