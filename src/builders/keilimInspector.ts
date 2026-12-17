@@ -1189,6 +1189,19 @@ function cloneIsolatedMaterial(src: THREE.Material, isXrayTarget: boolean, hasVe
 // Vessel Builders (All 6 Sacred Keilim)
 // ---------------------------------------------------------------------------
 
+/**
+ * Add a selectable part whose solids never animate on their own. The inspector bakes such a part into one mesh per
+ * material, so a vessel of hundreds of small pieces costs a handful of draw calls. The part keeps its own group,
+ * so explode, X-Ray, cutaway and picking still address it independently.
+ */
+function addStaticPart(ctx: VesselBuildContext, info: KliPartInfo) {
+  const assembly = ctx.addPart(info);
+  assembly.amosGroup.userData.batchStatic = true;
+  // X-Ray shows the inside faces of a shell, so a shell part keeps its authored sidedness.
+  if (info.xrayShell) assembly.amosGroup.userData.keepSides = true;
+  return assembly;
+}
+
 function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
   const { materials: m } = ctx;
   const gold = chasedGold(m);
@@ -1207,7 +1220,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 1. Outer Gold Ark (Aron Chitzon)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('outer_gold'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold'));
     box(g, gold, [0, 0.024, 0], [x, 0.048, z], 0.014);
     frame(g, gold, mid(0.048, y), x, z, y - 0.048, 0.032);
     panels(g, gold, x, y, z);
@@ -1217,7 +1230,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 2. Middle Acacia Wood Ark (Aron Etz Shittim)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('acacia_core'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('acacia_core'));
     const ax = x - 0.076;
     const az = z - 0.076;
     box(g, acacia, [0, 0.074, 0], [ax, 0.052, az], 0.01);
@@ -1226,7 +1239,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 3. Inner Gold Ark (Aron Pnimi)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('inner_gold'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('inner_gold'));
     const ix = x - 0.196;
     const iz = z - 0.196;
     box(g, brightGold, [0, 0.12, 0], [ix, 0.04, iz], 0.008);
@@ -1237,7 +1250,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 4. Carrying Poles (Badim) — gold-clad acacia poles passing through the rings
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('poles'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('poles'));
     const poleLen = 4.6;
     poleRods(g, gold, 0.55, 1.32, poleLen, 0.05, 0);
     // Inner acacia core rods visible when sliced with cutaway
@@ -1248,7 +1261,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 5. Luchos HaBris (Whole & Broken Tablets)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('luchos'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('luchos'));
     // Shivrei Luchos (Broken First Tablets resting beneath on the Ark floor)
     const shardSpecs: readonly [Vec3, Vec3, number][] = [
       [[-0.30, 0.18, -0.45], [0.42, 0.07, 0.44], 0.14],
@@ -1275,7 +1288,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 6. Rabbi Meir places the Sefer Torah inside the Aron (Bava Basra 14a–b).
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('sefer_torah'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('sefer_torah'));
     const scroll = at(g, [0.49, 0.15, 0]);
     box(scroll, gold, [0, 0.012, 0], [0.22, 0.024, 1.17], 0.006);
     box(scroll, vellum, [0, 0.114, 0], [0.14, 0.008, 0.87]);
@@ -1292,7 +1305,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 7. Kapores (Pure Gold Cover — 1 tefach thick)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('kapores'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('kapores'));
     const lid = at(g, [0, y, 0]);
     box(lid, gold, [0, hand / 2, 0], ARON.kapores.size, 0.026);
     frame(lid, gold, 0.11, x + 0.012, z + 0.012, 0.025, 0.018);
@@ -1300,8 +1313,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 8. Two Beaten-Gold Cheruvim (exact close-up sculpt from sacredVessels.ts)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('cheruvim'));
-    g.userData.batchStatic = true;
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('cheruvim'));
     const scratch = new THREE.Group();
     ARON.cheruvim.forEach((c, i) => {
       const relPos: Vec3 = [
@@ -1318,7 +1330,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 9. Tzintzenes HaMan (Golden Jar of Manna)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('tzintzenes_haman'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('tzintzenes_haman'));
     const jar = at(g, [0, 0, 1.88]);
     turned(
       jar,
@@ -1360,7 +1372,7 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   // 10. Mateh Aharon (Almond-Blossoming Staff)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('mateh_aharon'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('mateh_aharon'));
     const staff = at(g, [0, 0, -1.88]);
     tube(
       staff,
@@ -1425,7 +1437,7 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
 
   // 1. Gilded Devir Floor & 10-Amah Span Reference
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('devir_floor'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('devir_floor'));
     box(g, cedar, [0, -0.24, 0], [4.6, 0.36, 10.6], 0.04);
     box(g, gold, [0, -0.03, 0], [4.4, 0.06, 10.4], 0.02);
     // Subtle raised gold boundary bars at z = ±5 marking the exact 10-amah span (wall to center)
@@ -1464,7 +1476,7 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
 
   // 3. Beaten-Gold Overlay Shell (I Melachim 6:28 — turns translucent in X-Ray mode)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('gold_overlay'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('gold_overlay'));
     const scratch = new THREE.Group();
     solomonCheruvFigure(g, scratch, beaten, cheruvIndex);
     disposeScratchGroup(scratch);
@@ -1501,7 +1513,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 1. Even HaMa'alos (3-step stone + tongs, scoop & oil jug)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('even_hamaalos'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('even_hamaalos'));
     for (const step of MENORAH.evenHamaalos) {
       slab(
         g,
@@ -1583,7 +1595,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 2. Menorah Base (3 feet, ribbed bell & foundational flower)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('menorah_base'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_base'));
     menorahFeet(g, gold);
     mesh(
       g,
@@ -1613,7 +1625,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 3. Central Shaft + its 4 goblets, 5 knops & 2 upper flowers
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('menorah_shaft'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_shaft'));
     rod(g, gold, [0, baseH, 0], [0, MENORAH.height, 0], 0.043, 0.033, 20);
     for (let i = 0; i < 4; i++) {
       const cup = at(g, rel(MENORAH.goblets[i]!));
@@ -1635,7 +1647,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 4. Six Straight Diagonal Branches + their 18 goblets, 6 knops & 6 flowers
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('menorah_branches'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_branches'));
     for (const arm of MENORAH.branches) {
       const a = rel(arm.start);
       const b = rel(arm.end);
@@ -1684,7 +1696,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 5. Seven Lamps + Olive Oil + Wicks + Animated Flames (ZERO PointLights!)
   {
-    const { root, amosGroup: g } = ctx.addPart(infoOf('menorah_lamps'));
+    const { root, amosGroup: g } = addStaticPart(ctx, infoOf('menorah_lamps'));
     const oil = lampOilMaterial();
     const linen = lampLinenMaterial();
     const bowl = chased(
@@ -1777,7 +1789,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
 
   // 1. Shulchan Frame (gold table, turned legs, Misgeres, Zer Zahav, poles + inner acacia core!)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('shulchan_frame'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('shulchan_frame'));
     const tbl = table(g, gold, { ...SHULCHAN, position: origin }, true);
     crown(tbl, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
     poles(tbl, gold, 0.864, h - 0.22, 0.574, 3.1, 0.043);
@@ -1788,7 +1800,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
 
   // 2. Senifim (4 forked gold uprights)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('senifim'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('senifim'));
     for (const { position, size } of SHULCHAN.senifim) {
       const stand = at(g, rel(position));
       const [r, high] = [size[0] / 2, size[1]];
@@ -1853,7 +1865,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
 
   // 3. Kanim (28 split gold half-reeds)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('kanim'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('kanim'));
     for (const { position, size } of SHULCHAN.kanim) {
       const [rx, ry, rz] = rel(position);
       const across = Math.abs(Math.abs(rx) - 0.55);
@@ -1873,7 +1885,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   if (bread.map) ctx.ownTexture(bread.map);
   const rng = seededRandom(183);
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('lechem_hapanim'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('lechem_hapanim'));
     for (const { position, size } of SHULCHAN.loaves) {
       mesh(g, bread, loafGeometry(size, rng() * tau), rel(position));
     }
@@ -1882,7 +1894,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   // 5. Bazichei Levonah (2 golden frankincense bowls)
   const resin = makeNoPointLightStd({ color: 0xfff6e4, roughness: 0.42, flatShading: true });
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('bazichim'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('bazichim'));
     for (const { position } of SHULCHAN.bazichim) {
       const cup = at(g, rel(position));
       mesh(
@@ -1947,7 +1959,7 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
 
   // 1. Outer Gold Overlay (hollow shell so X-Ray & cutaway clearly show Acacia core inside!)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('outer_gold'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold'));
     box(g, gold, [0, 0.028, 0], [w, 0.056, d], 0.014);
     frame(g, gold, mid(0.056, h - 0.055), w, d, h - 0.111, 0.044);
     panels(g, gold, w, h, d);
@@ -1959,13 +1971,13 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
 
   // 2. Acacia Wood Core (1 × 1 × 2 amos interior timber block)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('acacia_core'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('acacia_core'));
     box(g, acacia, [0, h * 0.48, 0], [w - 0.11, h - 0.18, d - 0.11], 0.018);
   }
 
   // 3. Zer Zahav Crown & 4 Corner Horns
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('zer_and_karnos'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('zer_and_karnos'));
     crown(g, gold, h - 0.067, w + 0.025, d + 0.025, a.zerZahav.height);
     for (const i of sides) {
       for (const j of sides) {
@@ -2054,7 +2066,7 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
 
   // 1. Kano (turned bronze pedestal + marble catchment basin)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('kano'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('kano'));
     turned(
       g,
       bronze,
@@ -2194,7 +2206,7 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
 
   // 3. Twelve Dadim with flowing streams
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('dadim'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('dadim'));
     for (const p of KIYOR.spigots) {
       const rp = rel(p);
       const tap = at(g, rp);
@@ -2208,7 +2220,7 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
 
   // 4. Muchni (Ben Katin's bronze pulley wheel, struts, immersion well & chains)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('muchni'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('muchni'));
     const wheel = at(g, rel(KIYOR.muchni.position));
     const r = KIYOR.muchni.size[1] / 2;
     ring(wheel, bronze, [0, r, 0], r - 0.085, 0.085, 'x');
@@ -2272,7 +2284,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 1. Yesod Base (32×32 amos, missing SE corner, twin SW Shitin drains & marble trapdoor)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('yesod'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('yesod'));
     for (const b of a.yesod.slice(0, -1)) slab(g, lime, shiftBounds(b));
     const sw = shiftBounds(a.yesod[a.yesod.length - 1]!);
     const drain = new THREE.Shape();
@@ -2327,7 +2339,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 2. Sovev Middle Tier (30×30 amos) + Crimson Chut HaSikra
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('sovev'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('sovev'));
     slab(g, lime, shiftBounds(a.sovev), 0.029);
     const lineNode = at(g, [0, 0, zOff]);
     frame(
@@ -2343,7 +2355,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 3. Top Hearth Deck (Ma'arachah, 28×28 amos) & 4 Hollow Karnos + Internal Unhewn Stones Core
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('maarachah_karnos'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('maarachah_karnos'));
     slab(g, lime, shiftBounds(a.top), 0.023);
     for (const { position, size } of a.karnos) {
       const horn = at(g, [position[0], position[1] - yOff, position[2] + zOff]);
@@ -2352,7 +2364,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('poured_core'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('poured_core'));
     // Recess each successive band to keep the material key visible from above.
     const base = a.top.y[0] - yOff;
     const bands = [
@@ -2428,7 +2440,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 5. Kevesh Southern Ramp (32×16 amos) + Ravuvah + Two Auxiliary Side Ramps
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('kevesh'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('kevesh'));
     const rampRoot = at(g, [0, -yOff, zOff]);
     const { profile, foot, head, width } = KEVESH;
     const recess = 0.48;
@@ -2501,7 +2513,8 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
 // Static pieces are built in amos. Bake their local transforms once per selectable
 // part so the entire relief, including chains and embroidery, shares draw calls.
 function batchStudioGroup(group: THREE.Group): void {
-  const batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  // Meshes flagged `noXray` (water, solid cores) stay in their own batch so X-Ray still leaves them opaque.
+  const batches = new Map<THREE.Material, { pieces: THREE.BufferGeometry[]; noXray: boolean }[]>();
   const instances: THREE.InstancedMesh[] = [];
   const visit = (node: THREE.Object3D, parent: THREE.Matrix4): void => {
     node.updateMatrix();
@@ -2514,9 +2527,12 @@ function batchStudioGroup(group: THREE.Group): void {
       if (!geometry.index) {
         geometry.setIndex(Array.from({ length: geometry.attributes.position.count }, (_, i) => i));
       }
-      const batch = batches.get(node.material) ?? [];
-      batch.push(geometry);
-      batches.set(node.material, batch);
+      const noXray = Boolean(node.userData.noXray);
+      const lists = batches.get(node.material) ?? [];
+      let batch = lists.find((entry) => entry.noXray === noXray);
+      if (!batch) lists.push((batch = { pieces: [], noXray }));
+      batch.pieces.push(geometry);
+      batches.set(node.material, lists);
     } else {
       for (const child of node.children) visit(child, matrix);
     }
@@ -2524,12 +2540,40 @@ function batchStudioGroup(group: THREE.Group): void {
   for (const child of group.children) visit(child, new THREE.Matrix4());
   group.clear();
   for (const instance of instances) group.add(instance);
-  for (const [material, pieces] of batches) {
-    if (pieces.length === 1) mesh(group, material, pieces[0]);
-    else {
-      const joined = mergeGeometries(pieces);
-      for (const piece of pieces) piece.dispose();
-      mesh(group, material, joined);
+  for (const [material, lists] of batches) {
+    for (const { pieces, noXray } of lists) {
+      // One material may collect pieces with different attribute sets (some with vertex colours, some without).
+      // A neutral fill keeps every piece looking as it did on its own, then only true mismatches split a batch.
+      const fill: Record<string, number> = { color: 1, uv: 0 };
+      for (const name of Object.keys(fill)) {
+        const donor = pieces.find((piece) => piece.getAttribute(name));
+        if (!donor) continue;
+        const { itemSize } = donor.getAttribute(name);
+        for (const piece of pieces) {
+          if (piece.getAttribute(name)) continue;
+          const count = piece.getAttribute('position').count;
+          piece.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * itemSize).fill(fill[name]!), itemSize));
+        }
+      }
+      const compatible = new Map<string, THREE.BufferGeometry[]>();
+      for (const piece of pieces) {
+        const key = Object.keys(piece.attributes)
+          .sort()
+          .map((name) => `${name}:${piece.getAttribute(name).itemSize}:${piece.getAttribute(name).array.constructor.name}`)
+          .join('|');
+        const list = compatible.get(key) ?? [];
+        list.push(piece);
+        compatible.set(key, list);
+      }
+      for (const list of compatible.values()) {
+        let geometry = list[0]!;
+        if (list.length > 1) {
+          geometry = mergeGeometries(list) ?? geometry;
+          for (const piece of list) if (piece !== geometry) piece.dispose();
+        }
+        const batch = mesh(group, material, geometry);
+        if (noXray) batch.userData.noXray = true;
+      }
     }
   }
 }
@@ -3640,6 +3684,7 @@ export function createKeilimInspector(
     for (const effect of effects) effect.object.traverse((node) => effectObjects.add(node));
     for (const part of parts) {
       const staticAssembly = part.amosGroup.userData.batchStatic === true;
+      const frontOnly = staticAssembly && part.amosGroup.userData.keepSides !== true;
       if (staticAssembly) batchStudioGroup(part.amosGroup);
       const partMap = new Map<THREE.Material, ClonedMatRecord>();
 
@@ -3654,14 +3699,14 @@ export function createKeilimInspector(
         const swap = (src: THREE.Material): THREE.Material => {
           // Key by (src, isXrayTarget, hasVC) so vertex-colored and plain meshes never clash.
           if ((!isXrayTarget && part.info.xrayShell) || (src.vertexColors && !hasVC)) {
-            const rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC, staticAssembly);
+            const rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC, frontOnly);
             part.mats.push(rec);
             if (!isShaderDriven(rec.material)) ownedMaterials.push(rec.material);
             return rec.material;
           }
           let rec = partMap.get(src);
           if (!rec) {
-            rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC, staticAssembly);
+            rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC, frontOnly);
             partMap.set(src, rec);
             part.mats.push(rec);
             if (!isShaderDriven(rec.material)) ownedMaterials.push(rec.material);

@@ -470,7 +470,57 @@ function clip(box: THREE.Box3, plane: THREE.Plane): void {
   if (z < 0) max.z = Math.min(max.z, min.z - d / z);
 }
 
+/** One depth draw for fixed, indexed outlines in the same coordinate system.
+ * Keep each original as the visibility anchor, including its parent switches.
+ * Only the index stream changes, and only when a different subset is needed. */
+const shadowBatches = new WeakMap<THREE.Mesh, () => void>();
+
+export function batchShadowOutlines(root: THREE.Group, parts: THREE.Mesh[]): void {
+  if (parts.length < 2) return;
+  const geometry = mergeGeometries(parts.map(part => part.geometry), false);
+  const mesh = new THREE.Mesh(geometry, parts[0]!.material);
+  mesh.name = 'Static architectural shadows';
+  mesh.castShadow = true;
+  mesh.layers.mask = OFF;
+  mesh.raycast = () => undefined;
+  markShadowOnly(mesh);
+  root.add(mesh);
+
+  const index = geometry.index!;
+  index.setUsage(THREE.DynamicDrawUsage);
+  const source = index.array.slice();
+  let start = 0;
+  const ranges = parts.map(part => {
+    const end = start + part.geometry.index!.count;
+    const range = { part, indices: source.subarray(start, end), active: true };
+    start = end;
+    return range;
+  });
+  shadowBatches.set(mesh, () => {
+    let changed = false;
+    for (const range of ranges) {
+      const { part } = range;
+      const active = part.layers.mask === ON && part.castShadow && standing(part);
+      part.layers.mask = OFF;
+      if (range.active !== active) changed = true;
+      range.active = active;
+    }
+    if (changed) {
+      let count = 0;
+      for (const range of ranges) {
+        if (!range.active) continue;
+        index.array.set(range.indices, count);
+        count += range.indices.length;
+      }
+      geometry.setDrawRange(0, count);
+      index.needsUpdate = true;
+    }
+    mesh.layers.mask = geometry.drawRange.count ? ON : OFF;
+  });
+}
+
 interface RootGroup {
+  shadowBatch?: { mesh: THREE.Mesh; compact: () => void };
   root: THREE.Object3D;
   items: Item[];
   patches: Map<THREE.Object3D, PatchBatch>;
@@ -602,6 +652,7 @@ export class VisibilitySet {
   }
 
   private restoreLayers(): void {
+    for (const { shadowBatch } of this.groups) if (shadowBatch) shadowBatch.mesh.layers.mask = OFF;
     for (const { mesh, proxy } of this.mixed) {
       const index = mesh.children.indexOf(proxy);
       if (index >= 0) mesh.children.splice(index, 1);
@@ -716,6 +767,11 @@ export class VisibilitySet {
     this.stale = true;
     const collect = (object: THREE.Object3D): void => {
       const { detailErrors, worldBounds, shadowWidth } = marksOf(object);
+      const compact = shadowBatches.get(object as THREE.Mesh);
+      if (compact) {
+        group.shadowBatch = { mesh: object as THREE.Mesh, compact };
+        return;
+      }
       const batch = batches.get(object);
       if (batch) {
         group.patches.set(object, batch);
@@ -1152,11 +1208,12 @@ export class VisibilitySet {
     for (let i = 0; i < items.length; i++) {
       const item = items[i]!;
       const { box } = item;
-      const visible = standing(item.anchor);
+      const visible = !item.casts || standing(item.anchor);
       if (item.moving) item.inside = !box.isEmpty() && this.house.inside.containsPoint(box.getCenter(movingCenter));
       // A non-casting effect can be switched on by its controller after this
       // pass (e.g. daylight returning). Its mask records spatial demand only.
-      item.seen = (visible || !item.casts) && this.seesBox(box, item.inside, item.rooms) ? this.levelFor(item, box.distanceToPoint(this.eye) * pixel) : NONE;
+      item.seen = visible && item.levels[0]!.length && this.seesBox(box, item.inside, item.rooms)
+        ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel)) : NONE;
       item.needed = visible && item.casts ? this.casterLevel(item, sun, pixel, shadowTexel, 0) : NONE;
       if (item.drawn !== NONE && !visible) due = true;
       if (item.needed === NONE) continue;
@@ -1183,7 +1240,7 @@ export class VisibilitySet {
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i]!;
-      item.planned = this.exact || !item.casts || !standing(item.anchor)
+      item.planned = this.exact || item.needed === 0 || !item.casts || !standing(item.anchor)
         ? item.needed : this.casterLevel(item, sun, pixel, shadowTexel, this.views[0]!.room ? 0.6 : SHADOW_MARGIN);
       item.drawn = item.planned;
       if (!item.moving) continue;
@@ -1234,6 +1291,9 @@ export class VisibilitySet {
       const { levels, casters, planned } = items[i]!;
       for (let k = 0; k < levels.length; k++) mask(levels[k]!, k === planned ? ON : OFF);
       mask(casters, planned === NONE ? OFF : ON);
+    }
+    for (const { root, shadowBatch } of this.groups) {
+      if (shadowBatch && standing(root)) shadowBatch.compact();
     }
     for (const { mesh, proxy } of this.mixed) {
       if (mesh.layers.mask !== ON || !standing(mesh)) continue;

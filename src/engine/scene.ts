@@ -2197,7 +2197,7 @@ export function freezeStaticTransforms(root: THREE.Object3D, live?: ReadonlySet<
     const mesh = part as THREE.SkinnedMesh;
     if (live?.has(part.name) || part instanceof THREE.LOD || part instanceof THREE.Bone || part instanceof THREE.Light
       || mesh.isSkinnedMesh || mesh.morphTargetInfluences || part.animations.length || part.userData.worldBounds
-      || part.userData.detailErrors || part.userData.poseSource || mesh.material instanceof THREE.ShaderMaterial
+      || (part.userData.detailErrors && root.name !== 'temple-architecture') || part.userData.poseSource || mesh.material instanceof THREE.ShaderMaterial
       || (mesh.material && 'update' in mesh.material)) return;
     part.matrixAutoUpdate = false;
     for (const child of part.children) freeze(child);
@@ -2522,9 +2522,12 @@ export class TempleEngine {
     const size = Math.min(q.shadowMap, getRendererMaxTextureSize(this.renderer));
     if (shadow.mapSize.x !== size) {
       shadow.mapSize.set(size, size);
-      // three makes a new map of the right size in the next frame.
-      shadow.map?.dispose();
-      shadow.map = null;
+      // WebGPU's ShadowNode owns and resizes the same target on its next
+      // pass. Only WebGL needs a fresh allocation when the preset changes.
+      if (!this.webgpu) {
+        shadow.map?.dispose();
+        shadow.map = null;
+      }
     }
     this.materials.setQuality(preset);
     this.visibility.detailScale = q.detailScale;

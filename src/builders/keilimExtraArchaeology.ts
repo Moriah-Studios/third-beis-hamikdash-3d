@@ -470,9 +470,15 @@ const FINALS: Readonly<Record<string, string>> = { ך: 'כ', ם: 'מ', ן: 'נ',
 /**
  * The six lines of the Shiloach inscription after the transcription on Hebrew Wikisource
  * (“כתובת השילוח”, section “הכתובת בציטוט מדויק, כצורתו”), with `#` for every letter that page
- * marks as lost or restored, so only letters it prints as preserved are cut. That page is marked
- * unchecked; check each letter against a museum edition before treating this as final.
- * Line 3 opens with a lost letter: the page prints only the alef of what is usually read קרא.
+ * marks as lost or restored, so only letters it prints as preserved are cut. Pass #4 compared every
+ * line, word division and lacuna against that page's “exact shape” block (line 2 ends in a qof, line 3
+ * opens with an alef, and each `#` run sits where the page prints `[----?]`, `[..?]`, `[מ .ו]`,
+ * `[---?]` or `[-?]`), and the reading against its prose editions and the Hebrew Wikipedia
+ * article (line 3 divided as “ובים / הנקבה”; line 6 ends `החצב`, the mem lost). No letter changed.
+ * The edition itself (KAI 189, Ahituv, Echoes from the Past) was not readable from here, so confirm
+ * the lacunae there before treating them as final.
+ * Line 3 opens with a lost letter: the page prints only the alef of what is usually read קרא, with
+ * the resh restored in brackets, so the resh stays a cell of broken stone (`#`) and is not cut.
  */
 const SHILOACH_LINES: readonly string[] = [
   '##הנקבה.וזה.היה.דבר.הנקבה.בעוד##',

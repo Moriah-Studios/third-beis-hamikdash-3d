@@ -21,7 +21,7 @@ import {
 import type { Bounds } from '../data/dimensions';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import { detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
+import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
   createPropheticWaterMaterial, createSunbeamGeometry, createVolumetricSunbeamMaterial, seededRandom,
 } from '../materials/shaders';
@@ -3762,6 +3762,13 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   area('Ulam', 'ulam', buildUlam);
   area('Heichal', 'heichal', buildHeichal);
   area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
+  // These area outlines are already in metres, with identity local transforms.
+  // Leave the animated stream and later shittah additions independent.
+  const outlines: THREE.Mesh[] = [];
+  group.traverse(part => {
+    if (part instanceof THREE.Mesh && part.material === CASTER) outlines.push(part);
+  });
+  batchShadowOutlines(group, outlines);
   const updaters: Updater[] = [];
   area('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)));
   updaters.push(...buildLight(group));

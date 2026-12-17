@@ -138,6 +138,23 @@ const LABELS = {
   },
 } as const;
 
+/**
+ * Finds from excavations are Archaeological Context beside the Torah sources, never in their place,
+ * so the vessel panel names them as such instead of calling them Halachic parts or Torah sources.
+ */
+const ARCHAEOLOGY_LABELS = {
+  en: {
+    fullSource: 'Archaeological Context Source',
+    partsHeading: 'Archaeological Parts Breakdown',
+    sourceLabel: 'Archaeological Source',
+  },
+  he: {
+    fullSource: 'מקור והקשר ארכאולוגי',
+    partsHeading: 'פירוט חלקים ארכאולוגי',
+    sourceLabel: 'מקור ארכאולוגי',
+  },
+} as const;
+
 function esc(s: string): string {
   return s
     .replaceAll('&', '&amp;')
@@ -230,9 +247,10 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const prevControlsScroll = root.querySelector<HTMLElement>('.ki-controls')?.scrollTop ?? 0;
     const prevPartsScroll = root.querySelector<HTMLElement>('.ki-parts-list')?.scrollTop ?? 0;
 
-    const t = LABELS[lang];
-    const isHe = lang === 'he';
     const { kli, parts } = state;
+    const category = KLI_CATEGORIES.find((group) => group.vessels.some((id) => id === kli.id))!;
+    const t = { ...LABELS[lang], ...(category.id === 'archaeology' ? ARCHAEOLOGY_LABELS[lang] : {}) };
+    const isHe = lang === 'he';
     const explodePct = Math.round(explodeVal * 100);
     const slicePct = Math.round(cutawayPos * 100);
     const hasXrayParts = parts.some((p) => p.xrayShell);
@@ -249,7 +267,6 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     root.setAttribute('aria-label', t.dialogLabel);
     syncBodyClass(true);
 
-    const category = KLI_CATEGORIES.find((group) => group.vessels.some((id) => id === kli.id))!;
     const categoryHtml = KLI_CATEGORIES.map((group) => {
       const current = group === category;
       return `<button type="button" class="ki-category-btn${current ? ' is-active' : ''}" data-ki-category="${group.id}" aria-pressed="${current}">

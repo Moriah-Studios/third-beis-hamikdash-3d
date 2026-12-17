@@ -1260,6 +1260,11 @@ class Flock extends THREE.LOD {
   private readonly clusters: { ball: THREE.Sphere; start: number; count: number }[] = [];
   private readonly tiers: { from: number; batches: THREE.InstancedMesh[]; lots: { to: THREE.InstancedBufferAttribute; values: Float32Array }[] }[];
   private readonly shown: Int8Array;
+  private readonly lastView = new THREE.Matrix4();
+  private readonly lastEye = new THREE.Vector3();
+  private lastUnit = -1;
+  private lastSystem?: THREE.CoordinateSystem;
+  private lastReversed?: boolean;
   /** The walls that may stand between the eye and some of them. */
   courts: readonly Court[] = [];
 
@@ -1353,8 +1358,15 @@ class Flock extends THREE.LOD {
     const { clusters, tiers, shown, courts, matrixWorld } = this;
     eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(toFlock.copy(matrixWorld).invert());
     toSight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(matrixWorld);
-    sight.setFromProjectionMatrix(toSight, camera.coordinateSystem, camera.reversedDepth);
     const unit = matrixWorld.getMaxScaleOnAxis();
+    if (this.lastUnit === unit && this.lastSystem === camera.coordinateSystem && this.lastReversed === camera.reversedDepth
+      && this.lastEye.equals(eye) && this.lastView.equals(toSight)) return;
+    this.lastUnit = unit;
+    this.lastSystem = camera.coordinateSystem;
+    this.lastReversed = camera.reversedDepth;
+    this.lastEye.copy(eye);
+    this.lastView.copy(toSight);
+    sight.setFromProjectionMatrix(toSight, camera.coordinateSystem, camera.reversedDepth);
     let changed = false;
     for (let i = 0; i < clusters.length; i++) {
       const { ball } = clusters[i]!;
@@ -2304,6 +2316,17 @@ class Workshop {
     }
     lighten(this.group, this.screens);
     if (this.screens) screenParts(this.group, this.screens);
+    // LOD selection changes visibility and instance buffers, never the local
+    // transforms of the masonry. Effects, borrowed figures and joints stay live.
+    for (const site of [this.home, this.land, this.roofSite]) {
+      if (!site) continue;
+      site.group.updateMatrix();
+      site.group.matrixAutoUpdate = false;
+      site.solids.traverse(part => {
+        part.updateMatrix();
+        part.matrixAutoUpdate = false;
+      });
+    }
     const sharedMats = new Set<THREE.Material>([
       CASTER,
       PROXY,
