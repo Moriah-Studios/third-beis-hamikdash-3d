@@ -579,6 +579,112 @@ async function checkEraSpecsPass3(vite) {
   }
 }
 
+/**
+ * Pass #4: declarative specs for all five historical eras. Each validates with no issues, keeps the structure its sources
+ * fix, and the validator rejects a spec that breaks that structure.
+ */
+async function checkEraSpecsPass4(vite) {
+  const specs = await vite.ssrLoadModule('/src/specs/eras.ts');
+  const { validateEraSpec, compileEraSpec } = await vite.ssrLoadModule('/src/builders/specCompiler.ts');
+  const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const THREE = await import('three');
+  const stub = new THREE.MeshStandardMaterial();
+  const materials = new Proxy({}, { get: () => stub });
+  const { MISHKAN_SPEC, SHILOH_SPEC, BAYIS_RISHON_SPEC: rishon, BAYIS_SHENI_EZRA_SPEC: ezra, BAYIS_SHENI_SPEC: sheni } = specs;
+  console.log('\nArchitectural Pass #4 Era Specs (all five eras)');
+  const all = [['Mishkan', MISHKAN_SPEC], ['Shiloh', SHILOH_SPEC], ['Bayis Rishon', rishon], ['Bayis Sheni (Ezra)', ezra], ['Bayis Sheni', sheni]];
+  assert.deepEqual(Object.keys(specs.ERA_SPECS).sort(), ['bayis_rishon', 'bayis_sheni', 'bayis_sheni_ezra', 'mishkan', 'shiloh']);
+  for (const [label, spec] of all) {
+    const issues = validateEraSpec(spec);
+    assert.equal(issues.length, 0, `${label} era spec has issues:\n - ${issues.join('\n - ')}`);
+    const { solids } = compileEraSpec(spec);
+    assert.ok(solids.length > 0 && solids.every((s) => [s.x0, s.x1, s.y0, s.y1, s.z0, s.z1].every(Number.isFinite)), `${label}: invalid compiled solids`);
+    // Build the structural preview: every footprint (aprons, branch ramps, notched and opened slabs) must make finite geometry.
+    const { group } = compileEraSpec(spec, { materials });
+    let triangles = 0;
+    group.traverse((o) => {
+      if (!o.isMesh) return;
+      const positions = o.geometry.getAttribute('position');
+      assert.ok(positions.array.every(Number.isFinite), `${label}: non-finite preview geometry in ${o.name}`);
+      triangles += (o.geometry.index?.count ?? positions.count) / 3;
+    });
+    assert.ok(triangles > 0, `${label}: empty preview`);
+    group.dispose();
+    assert.equal(group.children.length, 0);
+    console.log(`  PASS  ${label} era spec validates with 0 issues (${spec.primitives.length} primitives, ${solids.length} solids, ${Math.round(triangles)} preview triangles)`);
+  }
+
+  const byId = (spec) => new Map(spec.primitives.map((p) => [p.id, p]));
+  const resolve = (m) => (typeof m === 'number' ? m : m.unit === 'etzba' ? m.v / 24 : m.unit === 'tefach' ? m.v / 6 : m.v);
+  // Bayis Rishon: 10 + 1 Menoros and Shulchanos, the Yam at its place, folding Devir doors and Shlomo's Keruvim.
+  assert.equal(rishon.vessels.menoros.primitiveIds.length, 11);
+  assert.equal(rishon.vessels.shulchanos.primitiveIds.length, 11);
+  assert.equal(rishon.partition.kind, 'amah-traksin-wall');
+  assert.equal(rishon.partition.doors.leaves, 2);
+  assert.equal(rishon.partition.doors.wood, 'olive');
+  assert.deepEqual([...rishon.yamShelShlomo.at], [-38, 0, 46]);
+  assert.deepEqual(rishon.altar.size, [20, 10, 20]);
+  assert.deepEqual(rishon.courts.map((c) => [c.key, c.bounds.x, c.bounds.z]), [
+    ['outer', [-205, 85], [-105, 105]], ['inner', [-162, 25], [-67.5, 67.5]]]);
+  console.log('  PASS  Bayis Rishon: 10+1 Menoros & Shulchanos, Yam shel Shlomo, 20×20×10 altar, folding olivewood Devir doors');
+
+  // Both phases of Bayis Sheni: levels, altar hearth, double Parochos and an empty Devir.
+  for (const [label, spec, era] of [['Ezra', ezra, 'bayis_sheni_ezra'], ['Sheni', sheni, 'bayis_sheni']]) {
+    const lv = ERA_LAYOUT[era].levels;
+    assert.deepEqual(spec.courts.filter((c) => c.key !== 'cheil').map((c) => [c.key, c.level]),
+      [['ezrasNashim', lv.nashim], ['ezrasYisrael', lv.yisrael], ['ezrasKohanim', lv.kohanim]]);
+    assert.equal(spec.altar.topY, lv.kohanim + 53 / 6);
+    assert.equal(spec.fifteenSteps.count, 15);
+    assert.deepEqual([spec.ulamSteps.from, spec.ulamSteps.to, spec.ulamSteps.depths.length], [lv.kohanim, lv.ulam, 12]);
+    assert.equal(spec.partition.kind, 'double-paroches');
+    assert.deepEqual([spec.partition.outer.open, spec.partition.inner.open], [1, -1]);
+    assert.equal(spec.house.floor, lv.ulam + 0.08);
+    assert.equal(resolve(spec.evenHaShtiyah.height), 3 / 24);
+    assert.equal(spec.vessels.aron, undefined);
+    console.log(`  PASS  ${label}: levels 6 → 13.5 → 16 → 22, altar top 16 + 53/6, opposite-folded Parochos, Devir holds only the Even HaShtiyah`);
+  }
+  assert.equal(ezra.soreg.breaches.primitiveIds.length, 0);
+  assert.deepEqual([ezra.sideGates.north.primitiveIds.length, ezra.sideGates.south.primitiveIds.length], [3, 3]);
+  console.log('  PASS  Ezra: intact Soreg (0 breaches), three closed side gates north and south');
+  const sheniIds = byId(sheni);
+  assert.equal(sheni.soreg.breaches.primitiveIds.length, 13);
+  assert.ok(sheni.soreg.breaches.repaired);
+  assert.equal(sheni.cheil.steps, 12);
+  assert.equal(sheni.cornerLishkos.rooms.length, 4);
+  assert.equal([...sheni.taim.north, ...sheni.taim.south, ...sheni.taim.west].reduce((a, b) => a + b, 0), 38);
+  assert.equal(sheni.taim.aliyah.y, 67);
+  assert.equal(sheniIds.get('mesibah').toY, 67);
+  assert.ok(sheni.wickets.north.open && !sheni.wickets.south.open);
+  assert.ok(sheni.wickets.south.primitiveIds.some((id) => sheniIds.get(id)?.collisionOnly));
+  console.log('  PASS  Sheni: 13 repaired Soreg breaches, 12 Cheil steps, 4 corner Lishkos, 38 Ta’im, Mesibah to the Aliyah at y = 67, both pishpeshin');
+
+  // The validator must reject specs that break these rules.
+  const mutate = (spec, change) => {
+    const copy = structuredClone(spec);
+    change(copy);
+    return validateEraSpec(copy);
+  };
+  const dropPrimitive = (spec, id) => { spec.primitives = spec.primitives.filter((p) => p.id !== id); };
+  const mutations = [
+    ['Sheni with a breach missing', sheni, (s) => { dropPrimitive(s, 'soreg-breach-13'); s.soreg.breaches.primitiveIds = s.soreg.breaches.primitiveIds.slice(0, 12); }, /thirteen breaches/],
+    ['Sheni with an open southern pishpesh', sheni, (s) => { s.primitives = s.primitives.filter((p) => !p.id.endsWith('-seal')); s.wickets.south.primitiveIds = s.wickets.south.primitiveIds.filter((id) => !id.endsWith('-seal')); }, /southern pishpesh/],
+    ['Sheni with an Aron in the Devir', sheni, (s) => { s.primitives.push({ kind: 'slab', id: 'aron', sourceId: 'aron_habris', material: 'gold', collider: 'noFloor', bounds: { x: [-124.9, -123.1], y: [22.08, 24.5], z: [-1.4, 1.4] } }); }, /Devir must be empty/],
+    ['Sheni with the outer Paroches open north', sheni, (s) => { s.primitives.find((p) => p.id === 'paroches-outer').bounds.z = [-6.2, 10]; }, /close the north/],
+    ['Sheni with 37 Ta’im', sheni, (s) => { s.taim.west = [3, 3, 1]; }, /thirty-eight/],
+    ['Sheni with the Aliyah too low', sheni, (s) => { s.taim.aliyah.y = 60; }, /Mesibah/],
+    ['Ezra with a Greek breach', ezra, (s) => { s.primitives.push({ kind: 'anchor', id: 'soreg-breach-1', sourceId: 'sheni_soreg_chel', material: 'cedar', at: [0, 0, 79.5] }); s.soreg.breaches.primitiveIds = ['soreg-breach-1']; }, /no breaches/],
+    ['Ezra with a side gate missing', ezra, (s) => { s.sideGates.north.primitiveIds = s.sideGates.north.primitiveIds.slice(1); }, /three closed gates in its north/],
+    ['Rishon with nine Menoros of Shlomo', rishon, (s) => { dropPrimitive(s, 'menorah-10'); s.vessels.menoros.primitiveIds = s.vessels.menoros.primitiveIds.filter((id) => id !== 'menorah-10'); }, /ten Menoros/],
+    ['Rishon with a solid Devir door', rishon, (s) => { s.primitives.find((p) => p.id === 'devir-door-south-inner').collider = 'noFloor'; }, /folding olivewood/],
+    ['Rishon with the Yam moved north', rishon, (s) => { s.primitives.find((p) => p.id === 'yam-shel-shlomo').centers = [[-38, -46]]; }, /Yam shel Shlomo/],
+  ];
+  for (const [label, spec, change, expected] of mutations) {
+    const issues = mutate(spec, change);
+    assert.ok(issues.some((issue) => expected.test(issue)), `${label}: expected an issue matching ${expected}, got:\n - ${issues.join('\n - ')}`);
+  }
+  console.log(`  PASS  validator rejects ${mutations.length} broken specs (breaches, pishpesh, Devir, Parochos, Ta’im, Aliyah, gates, Menoros, doors, Yam)`);
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -823,6 +929,7 @@ async function main() {
     await checkKodeshDevirKeruvimGuardrails(vite);
     await checkArchitecturalPass2Guardrails(vite);
     await checkEraSpecsPass3(vite);
+    await checkEraSpecsPass4(vite);
 
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {
