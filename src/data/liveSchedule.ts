@@ -527,7 +527,7 @@ const at = (start: string, end: string, stageId: string, title: LiveText, source
 
 const YOM_KIPPUR_HEADING = text('Yom Kippur · Seder HaAvodah', 'יום הכיפורים · סדר העבודה')
 
-/** `stageIndex` is the place of the stage in the ten stages of the `yom_kippur` sequence. */
+/** `stageIndex` is the place of the stage in the twelve stages of the `yom_kippur` sequence. */
 const YOM_KIPPUR_STAGES: readonly (TimedStage & { stageIndex: number })[] = [
   {
     stageIndex: 0,
@@ -561,36 +561,48 @@ const YOM_KIPPUR_STAGES: readonly (TimedStage & { stageIndex: number })[] = [
   },
   {
     stageIndex: 4,
-    ...at('10:30', '11:29', 'inner_ketores',
-      text('The Ketores in the Kodesh HaKodashim', 'הקטורת בקודש הקודשים'),
+    ...at('10:30', '10:59', 'inner_ketores',
+      text('Entry 1 of 4 · The Ketores in the Kodesh HaKodashim', 'כניסה ראשונה · הקטורת בקודש הקודשים'),
       text('Mishnah Yoma 5:1–2', 'משנה יומא ה, א–ב')),
   },
   {
     stageIndex: 5,
-    ...at('11:30', '12:29', 'hazaos',
-      text('The Haza’os of the blood', 'הזאות הדם'),
-      text('Mishnah Yoma 5:3–6', 'משנה יומא ה, ג–ו')),
+    ...at('11:00', '11:29', 'short_prayer',
+      text('Tefillah Ketzarah · The brief prayer in the outer Heichal', 'תפילה קצרה בהיכל החיצון'),
+      text('Mishnah Yoma 5:1; Yoma 53b', 'משנה יומא ה, א; יומא נג ע״ב')),
   },
   {
     stageIndex: 6,
+    ...at('11:30', '11:59', 'hazaos_par',
+      text('Entry 2 of 4 · Sprinkling the blood of the bull', 'כניסה שנייה · הזאות מדם הפר'),
+      text('Mishnah Yoma 5:3', 'משנה יומא ה, ג')),
+  },
+  {
+    stageIndex: 7,
+    ...at('12:00', '12:29', 'hazaos_sair',
+      text('Entry 3 of 4 · Sprinkling the blood of the goat', 'כניסה שלישית · הזאות מדם השעיר'),
+      text('Mishnah Yoma 5:4–6', 'משנה יומא ה, ד–ו')),
+  },
+  {
+    stageIndex: 8,
     ...at('12:30', '13:59', 'azazel',
       text('The goat is sent to Azazel', 'שילוח השעיר לעזאזל'),
       text('Mishnah Yoma 6:2–8', 'משנה יומא ו, ב–ח')),
   },
   {
-    stageIndex: 7,
+    stageIndex: 9,
     ...at('14:00', '15:29', 'torah_musaf',
       text('The Kohen Gadol reads the Torah, and the Musaf', 'קריאת הכהן הגדול וקרבנות המוסף'),
       text('Mishnah Yoma 7:1–3', 'משנה יומא ז, א–ג')),
   },
   {
-    stageIndex: 8,
-    ...at('15:30', '16:29', 'kaf_machtah',
-      text('Bringing out the Kaf and the Machtah', 'הוצאת הכף והמחתה'),
+    stageIndex: 10,
+    ...at('15:30', '16:29', 'retrieve_vessels',
+      text('Entry 4 of 4 · Bringing out the Kaf and the Machtah', 'כניסה רביעית · הוצאת הכף והמחתה'),
       text('Mishnah Yoma 7:4', 'משנה יומא ז, ד')),
   },
   {
-    stageIndex: 9,
+    stageIndex: 11,
     ...at('16:30', '17:59', 'evening_lamps',
       text('The evening Ketores, the lamps and Ne’ilah', 'קטורת של בין הערביים, הדלקת הנרות ונעילה'),
       text('Mishnah Yoma 7:4; Mishnah Taanis 4:1', 'משנה יומא ז, ד; משנה תענית ד, א')),

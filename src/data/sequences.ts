@@ -83,13 +83,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
   id: 'yom_kippur',
   en: {
     title: 'Yom Kippur · Seder HaAvodah',
-    subtitle: 'Five immersions and ten sanctifications',
-    overview: 'Follow the Kohen Gadol as he changes between gold and white. Ten scenes trace the order in Yoma and the Rambam, with the Ark shown as in the First Temple.',
+    subtitle: 'Five immersions, ten sanctifications & four inner entries',
+    overview: 'Follow the Kohen Gadol as he changes between gold and white. Twelve scenes trace the order in Yoma and the Rambam — including all four entries into the Kodesh HaKodashim and the brief prayer outside the veil — with the Ark shown as in the First Temple.',
   },
   he: {
     title: 'סדר עבודת יום הכיפורים',
-    subtitle: 'חמש טבילות ועשרה קידושי ידיים ורגליים',
-    overview: 'בעשרה מעמדים נלווה את הכהן הגדול בחילופי בגדי הזהב והלבן, על פי מסכת יומא וסדר העבודה שברמב״ם. הארון מוצג כבימי הבית הראשון.',
+    subtitle: 'חמש טבילות, עשרה קידושי ידיים ורגליים וארבע כניסות',
+    overview: 'בשנים עשר מעמדים נלווה את הכהן הגדול בחילופי בגדי הזהב והלבן, על פי מסכת יומא וסדר העבודה שברמב״ם — כולל ארבע הכניסות לקודש הקודשים והתפילה הקצרה בהיכל. הארון מוצג כבימי הבית הראשון.',
   },
   stages: [
     {
@@ -157,29 +157,59 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       cameraAmos: camera([-116.6, 13.5, 4.5], [-122.5, 10.8, 0.1], 49),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'kodesh_hakodashim', holyOfHoliesIncense: true, crimsonThread: 'red' },
       en: {
-        title: 'Incense within the veil', subtitle: 'Kodesh HaKodashim', garmentBadge: 'Bigdei Lavan',
+        title: 'Entry 1 of 4 · Incense within the veil', subtitle: 'First entry into Kodesh HaKodashim', garmentBadge: 'Bigdei Lavan',
         narration: 'After the bull is slaughtered, he carries coals and finely ground incense inside. He sets the pan between the poles of the Ark and places the incense on the coals. A cloud fills the room.',
         citations: [cite('Vayikra', '16:12–13', 'The cloud covers the Kapores.'), yoma('4:3, 5:1–2', 'After the Ark was removed, the pan rested on the Foundation Stone.')],
       },
       he: {
-        title: 'הקטרת הקטורת לפנים ולפנים', subtitle: 'קודש הקודשים', garmentBadge: 'בגדי לבן',
+        title: 'כניסה 1 מתוך 4 · הקטרת הקטורת לפנים ולפנים', subtitle: 'הכניסה הראשונה לקודש הקודשים', garmentBadge: 'בגדי לבן',
         narration: 'לאחר שחיטת הפר נכנס הכהן הגדול ובידיו מחתת גחלים וכף קטורת דקה מן הדקה. הוא מניח את המחתה בין בדי הארון ונותן את הקטורת על הגחלים. הבית מתמלא עשן.',
         citations: [cite('ויקרא', 'טז, יב–יג', 'ענן הקטורת מכסה את הכפורת.'), yomaHe('ד, ג וכן ה, א–ב', 'משניטל הארון הניח את המחתה על אבן השתייה.')],
       },
     },
     {
-      id: 'hazaos', durationSec: 12,
+      id: 'short_prayer', durationSec: 10,
+      cameraAmos: camera([-101.5, 13.0, 4.2], [-108.5, 11.4, 0], 50),
+      sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'paroches_sprinkle', holyOfHoliesIncense: true, crimsonThread: 'red' },
+      en: {
+        title: 'Tefillah Ketzarah · The Brief Prayer', subtitle: 'In the outer Heichal, east of the Paroches', garmentBadge: 'Bigdei Lavan',
+        narration: 'Walking backward out of the Kodesh HaKodashim, the Kohen Gadol pauses in the outer Heichal just east of the Paroches to offer a brief prayer — asking for a year of dew, rain, and peace, and that the prayers of travelers for dry roads not interfere. He cuts it short lest the waiting nation fear he died inside.',
+        citations: [yoma('5:1', 'He offered a brief prayer in the outer Sanctuary and did not prolong it lest Israel be terrified.'), cite('Bavli Yoma', '53b', 'The prayer for rain, dew, peace, and against travelers’ prayers.')],
+      },
+      he: {
+        title: 'תפילה קצרה בהיכל', subtitle: 'בבית החיצון, ממזרח לפרוכת', garmentBadge: 'בגדי לבן',
+        narration: 'הכהן הגדול יוצא מקודש הקודשים לאחוריו ועומד בהיכל החיצון ממזרח לפרוכת להתפלל תפילה קצרה — לשנת טל, גשם ושלום, ושלא תיכנס לפניך תפילת עוברי דרכים לעניין הגשם. אין הוא מאריך בתפילתו כדי שלא להבעית את ישראל הממתינים בחוץ.',
+        citations: [yomaHe('ה, א', 'מתפלל תפילה קצרה בבית החיצון ולא היה מאריך שלא להבעית את ישראל.'), cite('בבלי יומא', 'נג ע״ב', 'נוסח התפילה הקצרה לשנת גשמים, טל ושלום ונגד תפילת עוברי דרכים.')],
+      },
+    },
+    {
+      id: 'hazaos_par', durationSec: 11,
+      cameraAmos: camera([-116.8, 13.0, -4.4], [-122.8, 10.6, 0], 51),
+      sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'kodesh_hakodashim', crimsonThread: 'red' },
+      en: {
+        title: 'Entry 2 of 4 · Bull’s Blood Sprinkling', subtitle: 'Second entry · 1 upward & 7 downward before the Kapores', garmentBadge: 'Bigdei Lavan',
+        narration: 'Receiving the bowl of his bull’s blood from the Kohen stirring it outside, the Kohen Gadol enters the Kodesh HaKodashim a second time. Standing between the poles of the Ark, he sprinkles once upward and seven times downward toward the Kapores, counting each stroke aloud.',
+        citations: [yoma('5:3', 'The second entry: once upward and seven times downward with the bull’s blood.'), cite('Vayikra', '16:14', 'Sprinkling the bull’s blood eastward before the Kapores.')],
+      },
+      he: {
+        title: 'כניסה 2 מתוך 4 · הזאות מדם הפר', subtitle: 'כניסה שנייה · אחת למעלה ושבע למטה כנגד הכפורת', garmentBadge: 'בגדי לבן',
+        narration: 'הכהן הגדול מקבל את מזרק דם הפר מן הכהן הממרס בו בחוץ ונכנס שנית לקודש הקודשים. בעומדו בין בדי הארון הוא מזה אחת למעלה ושבע למטה כנגד הכפורת, ומונה כל הזאה בקול.',
+        citations: [yomaHe('ה, ג', 'הכניסה השנייה: אחת למעלה ושבע למטה מדם הפר.'), cite('ויקרא', 'טז, יד', 'הזאת דם הפר קדמה על פני הכפורת.')],
+      },
+    },
+    {
+      id: 'hazaos_sair', durationSec: 12,
       cameraAmos: camera([-101, 13.2, -4.4], [-110, 11.6, 0], 52),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'paroches_sprinkle', crimsonThread: 'red' },
       en: {
-        title: 'The Haza’os', subtitle: 'Inside, before the Paroches, then at the golden altar', garmentBadge: 'Bigdei Lavan',
-        narration: 'First with the bull’s blood and then the goat’s, he sprinkles once upward and seven times downward inside. He repeats the sets toward the curtain, then applies the mixed blood to the golden altar.',
-        citations: [yoma('5:3–6', 'Separate sprinklings, mixing and applications to the altar.'), cite('Vayikra', '16:14–19', 'Atonement for the inner sanctuary, Tent and altar.')],
+        title: 'Entry 3 of 4 · Goat’s Blood & Golden Altar', subtitle: 'Third entry · Inside the Devir, before the Paroches & on the Golden Altar', garmentBadge: 'Bigdei Lavan',
+        narration: 'After slaughtering the goat for Hashem, he enters the Kodesh HaKodashim a third time to sprinkle its blood once upward and seven times downward. Emerging into the Heichal, he repeats both sets toward the Paroches, mixes the two bloods, and applies them to the Golden Altar.',
+        citations: [yoma('5:4–6', 'The third entry with the goat’s blood, sprinklings before the Paroches, and the Golden Altar.'), cite('Vayikra', '16:15–19', 'Atonement for the inner sanctuary, Tent of Meeting, and altar.')],
       },
       he: {
-        title: 'הזאות הדם', subtitle: 'לפנים, כנגד הפרוכת ועל מזבח הזהב', garmentBadge: 'בגדי לבן',
-        narration: 'תחילה מדם הפר ואחר כך מדם השעיר מזה הכהן הגדול אחת למעלה ושבע למטה בקודש הקודשים. הוא חוזר על ההזאות כנגד הפרוכת ונותן מן הדמים המעורבים על מזבח הזהב.',
-        citations: [yomaHe('ה, ג–ו', 'ההזאות בנפרד, עירוב הדמים והמתנות על המזבח.'), cite('ויקרא', 'טז, יד–יט', 'כפרת הקודש, אוהל מועד והמזבח.')],
+        title: 'כניסה 3 מתוך 4 · הזאות דם השעיר ומזבח הזהב', subtitle: 'כניסה שלישית · בדביר, כנגד הפרוכת ועל מזבח הזהב', garmentBadge: 'בגדי לבן',
+        narration: 'לאחר שחיטת השעיר לה׳ נכנס הכהן הגדול פעם שלישית לקודש הקודשים ומזה מדמו אחת למעלה ושבע למטה. בצאתו להיכל הוא חוזר על הזאות הפר והשעיר כנגד הפרוכת, מערב את הדמים ונותן על מזבח הזהב.',
+        citations: [yomaHe('ה, ד–ו', 'הכניסה השלישית בדם השעיר, ההזאות כנגד הפרוכת ומזבח הזהב.'), cite('ויקרא', 'טז, טו–יט', 'כפרת הקודש, אוהל מועד והמזבח.')],
       },
     },
     {
@@ -213,17 +243,17 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       },
     },
     {
-      id: 'kaf_machtah', durationSec: 9,
+      id: 'retrieve_vessels', durationSec: 9,
       cameraAmos: camera([-117.4, 12.8, -4.1], [-122.6, 10.6, 0], 51),
       sceneState: { ...white, lighting: 'tamid_afternoon', kohenGadolSpot: 'kodesh_hakodashim' },
       en: {
-        title: 'Retrieving the Kaf and Machtah', subtitle: 'Fourth immersion', garmentBadge: 'Bigdei Lavan',
-        narration: 'In fresh white linen, the Kohen Gadol enters the innermost room once more. He carries out the incense spoon and the pan that held the glowing coals.',
+        title: 'Entry 4 of 4 · Retrieving the Kaf and Machtah', subtitle: 'Fourth immersion · Final entry into Kodesh HaKodashim', garmentBadge: 'Bigdei Lavan',
+        narration: 'In fresh white linen, the Kohen Gadol enters the innermost room a fourth and final time. He carries out the incense spoon and the golden pan that held the glowing coals.',
         citations: [yoma('7:4–5', 'The final entry in white.'), order('He retrieves both vessels before the last change of garments.')],
       },
       he: {
-        title: 'הוצאת הכף והמחתה', subtitle: 'טבילה רביעית', garmentBadge: 'בגדי לבן',
-        narration: 'בבגדי לבן של בין הערביים נכנס הכהן הגדול פעם אחרונה לקודש הקודשים. הוא מוציא את כף הקטורת ואת המחתה שבה הכניס את הגחלים.',
+        title: 'כניסה 4 מתוך 4 · הוצאת הכף והמחתה', subtitle: 'טבילה רביעית · הכניסה האחרונה לקודש הקודשים', garmentBadge: 'בגדי לבן',
+        narration: 'בבגדי לבן של בין הערביים נכנס הכהן הגדול בפעם הרביעית והאחרונה לקודש הקודשים. הוא מוציא את כף הקטורת ואת מחתת הזהב שבה הכניס את הגחלים.',
         citations: [yomaHe('ז, ד–ה', 'הכניסה האחרונה בבגדי לבן.'), orderHe('שני הכלים מוצאים לפני החלפת הבגדים האחרונה לעבודה.')],
       },
     },
@@ -246,8 +276,8 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
 }
 
 type YomKippurStageId =
-  | 'morning_tamid' | 'white_linen' | 'first_viduy' | 'goat_lottery' | 'inner_ketores'
-  | 'hazaos' | 'azazel' | 'torah_musaf' | 'kaf_machtah' | 'evening_lamps'
+  | 'morning_tamid' | 'white_linen' | 'first_viduy' | 'goat_lottery' | 'inner_ketores' | 'short_prayer'
+  | 'hazaos_par' | 'hazaos_sair' | 'azazel' | 'torah_musaf' | 'retrieve_vessels' | 'evening_lamps'
 type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>
 type PriestSpot = { pos: Vec3; yaw: number }
 const west = -Math.PI / 2
@@ -348,7 +378,7 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   lots: standing(secondTempleSpots.lottery_north.pos[0] - 1.75, kohanim + 0.04, secondTempleSpots.lottery_north.pos[2]),
   // South of the steps. On the other side the laver would hide it.
   goat: standing(-42.5, kohanim + 0.04, 14.6, east),
-  pan: standing(sacredPoint[0] + 0.5, ulam + 3 / 24),
+  pan: standing(sacredPoint[0] + 0.5, ulam + 0.08 + 3 / 24),
   blood: standing(-109.4, ulam + 0.08, 2.4, 0),
   ashes: standing(second.altar[0] + 9.4, kohanim + 0.04, 36, east),
   // The morning lamb at the north-western rings and that of the afternoon at the north-eastern ones. Tamid 4:1.
@@ -471,9 +501,16 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
     white_linen: immersionView(era),
     first_viduy: camera([bx + 2, by + 5, bz + 8], [bx - 1, by + 1.5, bz], 55),
     goat_lottery: lotteryView(era),
+    // Devir cameras sit cleanly inside the Devir (x < -114.2) so opposite-folded Bayis Sheni Parochos never block sightlines.
     inner_ketores: camera([dx + (tent ? 1.6 : 4), dy + 4, tent ? 3.8 : 5], innerTarget, tent ? 65 : 59),
-    hazaos: sheni
-      ? camera([-118, ulam + 4.7, -5.5], foundationStone, 60)
+    short_prayer: sheni
+      ? camera([-101.5, ulam + 4.4, 4.2], [-109.5, ulam + 2.4, 0], 54)
+      : camera([px + (tent ? 4.5 : 5.5), py + (tent ? 3.8 : 4.2), tent ? 2.8 : 3.2], [px - 0.5, py + 2.0, pz], 54),
+    hazaos_par: sheni
+      ? camera([-117.5, ulam + 4.5, -5.0], foundationStone, 58)
+      : camera([dx + (tent ? 1.6 : 4.2), dy + 3.8, tent ? -3.6 : -4.8], innerTarget, tent ? 64 : 58),
+    hazaos_sair: sheni
+      ? camera([-103.5, ulam + 4.4, -4.6], [-110.5, ulam + 2.4, 0], 56)
       : camera([px + 5, py + 4.6, -3.7], [px, py + 2, pz], 57),
     // In the House of Hordos the wool hangs high in the doorway, so that view stands far back, south of the altar.
     azazel: era === 'bayis_sheni'
@@ -482,7 +519,7 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
         ? camera([-31, ulam + 1.8, 21], [-46.5, ulam - 1.2, 5.5], 55)
         : camera([ex + (tent ? 11 : 15), ey + 4.4, 7.5], [ex + 1.5, ey + 1.6, 0.8], 55),
     torah_musaf: camera([tx - reach, ty + 6, tz + 6], [tx, ty + 1, tz], 55),
-    kaf_machtah: camera([dx + (tent ? 1.5 : 4), dy + 3.5, tent ? -4 : -5], innerTarget, 62),
+    retrieve_vessels: camera([dx + (tent ? 1.5 : 4), dy + 3.5, tent ? -4 : -5], innerTarget, 62),
     // In Shiloh a Kohen tends the Menorah just under the usual place, so that view stands west of him.
     evening_lamps: era === 'shiloh'
       ? camera([hx + 3.4, hy + 4.1, 3.9], [hx - 1.6, hy + 2, 0.8], 60)
@@ -773,32 +810,45 @@ const mishkanRites: Changes = {
 const secondTempleRites: Changes = {
   inner_ketores: {
     en: {
-      subtitle: 'The golden Machtah on the Even HaShtiyah',
-      narration: 'With the Aron hidden, the Kohen Gadol passes between the two curtains and sets the golden Machtah of coals directly on the Even HaShtiyah. He adds the incense and the room fills with smoke.',
+      subtitle: 'First entry · The golden Machtah on the Even HaShtiyah',
+      narration: 'With the Aron hidden, the Kohen Gadol walks north through the 1-amah Amah Traksin between the two opposite-folded curtains and sets the golden Machtah of coals directly on the Even HaShtiyah. He adds the incense and the room fills with smoke.',
       citations: [yoma('4:4, 5:1', 'The golden pan and the two curtains.'), yoma('5:2', 'He places the pan on the stone.'), cite('Bavli Yoma', '52b', 'Yoshiyahu hid the Aron.')],
     },
     he: {
-      subtitle: 'מחתת הזהב על אבן השתייה',
-      narration: 'משנגנז הארון עובר הכהן הגדול בין שתי הפרוכות ומניח את מחתת הזהב ובה הגחלים ישירות על אבן השתייה. הוא נותן קטורת על הגחלים והבית מתמלא עשן.',
+      subtitle: 'כניסה ראשונה · מחתת הזהב על אבן השתייה',
+      narration: 'משנגנז הארון צועד הכהן הגדול צפונה באמה טרקסין בין שתי הפרוכות הפרופות זו כנגד זו ומניח את מחתת הזהב ובה הגחלים ישירות על אבן השתייה. הוא נותן קטורת על הגחלים והבית מתמלא עשן.',
       citations: [yomaHe('ד, ד וכן ה, א', 'מחתת הזהב ושתי הפרוכות.'), yomaHe('ה, ב', 'הנחת המחתה על האבן.'), cite('בבלי יומא', 'נב ע״ב', 'יאשיהו גנז את הארון.')],
     },
   },
-  hazaos: {
+  hazaos_par: {
     sceneState: { kohenGadolSpot: 'kodesh_hakodashim' },
     en: {
-      subtitle: 'Returning to the Even HaShtiyah',
-      narration: 'With the Aron hidden, the golden Machtah of coals stays where he placed it on the Even HaShtiyah. He returns with the bull’s blood, then the goat’s, sprinkling each once up and seven times down. The curtain and golden altar follow.',
-      citations: [yoma('5:2–6', 'The stone, the separate sprinklings and the mixed blood on the altar.')],
+      subtitle: 'Second entry · 1 upward & 7 downward toward the Even HaShtiyah',
+      narration: 'With the Aron hidden, the golden Machtah of coals stays glowing upon the Even HaShtiyah. Passing again through the double Parochos with his bull’s blood, he sprinkles once upward and seven times downward toward the place of the Ark.',
+      citations: [yoma('5:2–3', 'The stone and the second entry with the bull’s blood.')],
     },
     he: {
-      subtitle: 'בחזרה אל אבן השתייה',
-      narration: 'משנגנז הארון נשארת מחתת הזהב ובה הגחלים במקום שהניח אותה על אבן השתייה. הכהן הגדול חוזר עם דם הפר ואחר כך עם דם השעיר ומזה מכל אחד אחת למעלה ושבע למטה. אחר כך הוא מזה כנגד הפרוכת ונותן על מזבח הזהב.',
-      citations: [yomaHe('ה, ב–ו', 'אבן השתייה, ההזאות בנפרד ומתן הדמים המעורבים על המזבח.')],
+      subtitle: 'כניסה שנייה · אחת למעלה ושבע למטה כנגד אבן השתייה',
+      narration: 'משנגנז הארון נשארת מחתת הזהב ובה הגחלים לוחשת על אבן השתייה. הכהן הגדול עובר שוב בין שתי הפרוכות עם דם הפר ומזה אחת למעלה ושבע למטה כנגד מקום הארון.',
+      citations: [yomaHe('ה, ב–ג', 'אבן השתייה והכניסה השנייה בדם הפר.')],
     },
   },
-  kaf_machtah: {
-    en: { narration: 'In fresh white linen the Kohen Gadol returns through the double Paroches. He retrieves the incense spoon and lifts the golden Machtah from the Even HaShtiyah.' },
-    he: { narration: 'בבגדי לבן של בין הערביים שב הכהן הגדול ועובר בין שתי הפרוכות. הוא מוציא את כף הקטורת ונוטל את מחתת הזהב מעל אבן השתייה.' },
+  hazaos_sair: {
+    sceneState: { kohenGadolSpot: 'paroches_sprinkle' },
+    en: {
+      subtitle: 'Third entry · Inside the Devir, before the outer Paroches & on the Golden Altar',
+      narration: 'He enters the Devir a third time to sprinkle the goat’s blood toward the Even HaShtiyah, then stands east of the outer Paroches to repeat both sets toward the veil before mixing the bloods and applying them to the Golden Altar.',
+      citations: [yoma('5:4–6', 'The third entry with the goat’s blood, sprinklings before the Paroches, and the mixed blood on the altar.')],
+    },
+    he: {
+      subtitle: 'כניסה שלישית · בדביר, כנגד הפרוכת החיצונה ועל מזבח הזהב',
+      narration: 'הוא נכנס לדביר פעם שלישית להזות מדם השעיר כנגד אבן השתייה, ואחר כך עומד ממזרח לפרוכת החיצונה וחוזר על הזאות הפר והשעיר כנגד הפרוכת לפני עירוב הדמים ומתנם על מזבח הזהב.',
+      citations: [yomaHe('ה, ד–ו', 'הכניסה השלישית בדם השעיר, ההזאות כנגד הפרוכת ומתן הדמים המעורבים על המזבח.')],
+    },
+  },
+  retrieve_vessels: {
+    en: { narration: 'In fresh white linen the Kohen Gadol returns a fourth and final time through the double Parochos. He retrieves the incense spoon and lifts the golden Machtah from the Even HaShtiyah.' },
+    he: { narration: 'בבגדי לבן של בין הערביים שב הכהן הגדול בפעם הרביעית והאחרונה ועובר בין שתי הפרוכות. הוא מוציא את כף הקטורת ונוטל את מחתת הזהב מעל אבן השתייה.' },
   },
 }
 

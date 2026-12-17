@@ -73,6 +73,7 @@ export interface SceneState {
   readonly scaleRef: boolean;
   readonly existingPlatform: boolean;
   readonly matmoniyos: boolean;
+  readonly sanctuaryCutaway: boolean;
 }
 
 export interface HudActions {
@@ -88,6 +89,7 @@ export interface HudActions {
   setScaleReference(on: boolean): void;
   setExistingPlatform(on: boolean): void;
   setMatmoniyos(on: boolean): void;
+  setSanctuaryCutaway(on: boolean): void;
   playAweMoment(id: AweMomentId): void;
   startPlaythrough(id: PlaythroughMenuId): void;
   watchStory(id: StoryId): void;
@@ -713,6 +715,11 @@ export class TempleHUD {
         btn.setAttribute('aria-pressed', String(state.matmoniyos));
       }
     }
+    if (this.changed('sanctuaryCutaway', state.sanctuaryCutaway)) {
+      for (const btn of this.element.querySelectorAll<HTMLElement>('[data-sanctuary-cutaway]')) {
+        btn.setAttribute('aria-pressed', String(state.sanctuaryCutaway));
+      }
+    }
     if (this.changed('shittah', state.shittah)) this.syncShittah();
     const listed = this.changed('events', state.events) || eraChanged;
     if (listed) this.syncFestivals();
@@ -773,7 +780,7 @@ export class TempleHUD {
     this.ref('chapters').scrollLeft = 0;
 
     this.ref('tour').innerHTML = tourRows(
-      lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos,
+      lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos, this.actions.state.sanctuaryCutaway,
     );
     this.ref('avodah').innerHTML = dailyPanel(lang, era);
     if (this.tab === 'sources') this.listSources();
@@ -1065,6 +1072,10 @@ export class TempleHUD {
     } else if ('matmoniyos' in button.dataset) {
       const next = !actions.state.matmoniyos;
       actions.setMatmoniyos(next);
+      if (next) this.makeRoom();
+    } else if ('sanctuaryCutaway' in button.dataset) {
+      const next = !actions.state.sanctuaryCutaway;
+      actions.setSanctuaryCutaway(next);
       if (next) this.makeRoom();
     } else if (playthrough) {
       actions.startPlaythrough(playthrough as PlaythroughMenuId);

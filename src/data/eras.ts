@@ -107,7 +107,7 @@ const mishkanPlan = {
 const secondTempleLevels = { chel: 0, nashim: 6, yisrael: 13.5, kohanim: 16, ulam: 22 } as const
 const secondTemplePlan = {
   levels: secondTempleLevels,
-  stone: [sacredPoint[0], secondTempleLevels.ulam + 3 / 24, 0],
+  stone: [sacredPoint[0], secondTempleLevels.ulam + 0.08 + 3 / 24, 0],
   azarah: { x0: -162, x1: 25, halfWidth: 67.5 },
   nashim: { x0: 28, x1: 163, halfWidth: 67.5 },
   altar: [-13, 16, 0],
@@ -805,18 +805,32 @@ const SHENI: TempleEraSpec = {
       cameraAmos: { pos: [-58, 27.6, 0], target: [-100, 25.2, 0], fov: 44 },
     },
     {
+      id: 'sheni-amah-traksin',
+      en: {
+        label: 'Amah Traksin · Between the Two Parochos',
+        detail: 'Stand inside the 1-amah (48 cm) corridor between the two opposite-folded Parochos: the outer curtain pinned open at the south, the inner at the north. On Yom Kippur the Kohen Gadol walked north down this hushed aisle to reach the 3-etzba (6 cm) Even HaShtiyah — the innermost point of a sanctuary rising 14 m above the southern Huldah passages and ringed by the surviving Istanbul Soreg stele.',
+        citation: 'Yoma 5:1–2, 51b–52b · Middos 2:3, 4:7',
+      },
+      he: {
+        label: 'אמה טרקסין · בין שתי הפרוכות',
+        detail: 'עמידה בתוך המעבר הצר בן אמה אחת (48 ס״מ) שבין שתי הפרוכות הפרופות זו כנגד זו: החיצונה פתוחה בדרום והפנימית בצפון. ביום הכיפורים צעד הכהן הגדול צפונה לאורך פרוזדור זה אל אבן השתייה הבולטת שלוש אצבעות (6 ס״מ) — לב המקדש המתנשא כ־14 מ׳ מעל מנהרות שערי חולדה ומוקף בגדר הסורג שעליה ניצבה כתובת הסורג המקורית השמורה באיסטנבול.',
+        citation: `משנה יומא ${mm(5, 1)}–${mm(5, 2)}, ${daf(51, 'b')}–${daf(52, 'b')} · משנה מידות ${mm(2, 3)}, ${mm(4, 7)}`,
+      },
+      cameraAmos: { pos: [-113.5, 25.5, 8.8], target: [-113.5, 24.8, -7.5], fov: 58 },
+    },
+    {
       id: 'sheni-kodesh-hakodashim',
       en: {
         label: 'The empty Kodesh HaKodashim',
-        detail: 'There is no Aron. The Even HaShtiyah, three finger-breadths high, marks the place where the Aron stood.',
+        detail: 'There is no Aron. The Even HaShtiyah, three finger-breadths (6 cm) high, marks the place where the Aron stood beyond the opposite-folded double Parochos.',
         citation: 'Yoma 5:2, 53b',
       },
       he: {
         label: 'קודש הקדשים הריק',
-        detail: 'אין ארון. אבן השתיה, גבוהה שלוש אצבעות, מסמנת את המקום שבו עמד הארון.',
+        detail: 'אין ארון. אבן השתיה, גבוהה שלוש אצבעות (6 ס״מ), מסמנת את המקום שבו עמד הארון מעבר לשתי הפרוכות הפרופות זו כנגד זו.',
         citation: `משנה יומא ${mm(5, 2)}, ${daf(53, 'b')}`,
       },
-      cameraAmos: { pos: [-100, 27, 0.5], target: [-124, 22.2, 0], fov: 58 },
+      cameraAmos: { pos: [-116.5, 26.2, 2.8], target: secondTemplePlan.stone, fov: 54 },
     },
     {
       id: 'sheni-stoa',
@@ -1236,7 +1250,7 @@ const chapter = (id: string, start: number, end: number, en: FilmCaption, he: Fi
 const tent = ERA_LAYOUT.mishkan
 const first = ERA_LAYOUT.bayis_rishon
 const second = ERA_LAYOUT.bayis_sheni
-const { kohanim, ulam } = second.levels
+const { kohanim } = second.levels
 const [stoneX] = ERA_LAYOUT.sacredPoint
 
 export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
@@ -1436,8 +1450,8 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(46, [-76, 29, 0], [-99, 25, 0], 56, 'midday'),
       shot(50, [-89, 27, 1], [-100, 24, 0], 70, 'tamid_afternoon'),
       shot(53, [-103, 27, 1], [-114, 26, 0], 59, 'tamid_afternoon'),
-      shot(56, [-115, 26, 0], [stoneX, ulam + 3 / 24, 0], 52, 'tamid_afternoon'),
-      shot(59.5, [-120, 24.5, 1], [stoneX, ulam + 3 / 24, 0], 53, 'tamid_afternoon'),
+      shot(56, [-116, 26, -2.5], second.stone, 52, 'tamid_afternoon', true),
+      shot(59.5, [-120, 24.5, 1], second.stone, 53, 'tamid_afternoon'),
       shot(60, [100, 148, 205], [-63, 47, 0], 47, 'twilight', true),
       shot(65, [375, 255, 545], [-30, 18, 70], 56, 'twilight'),
     ],

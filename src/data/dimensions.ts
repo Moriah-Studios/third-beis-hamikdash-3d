@@ -582,7 +582,7 @@ export const KOHANIM_STATIONS: readonly Station[] = [
   ),
   ...signs.flatMap((s) => [
     station('silver-' + s, pt(31.5, 4, s * 10), west, 'trumpet_blowing'),
-    station('blessing-' + s, pt(-48.75, 4 + (11 * 5) / 12, s * 6), east, 'birchas_kohanim'),
+    station('blessing-' + s, pt(-48.7, 4 + (11 * 5) / 12, s * 6), east, 'birchas_kohanim'),
     station('entry-' + s, pt(48, 4, s * 7), east, 'gate_guard'),
     station('usher-' + s, pt(56 * s, 0, -124), south, 'gate_guard', 'levi'),
     station('service-' + s, pt(10 * s, 4, -33.75), south, 'carrying_mizrak'),

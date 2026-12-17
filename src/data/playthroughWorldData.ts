@@ -234,9 +234,9 @@ export const PLAYTHROUGH_META: Record<PlaythroughId, PlaythroughMeta> = {
   },
   yom_kippur_kohen_gadol: {
     role: 'kohen_gadol',
-    defaultEra: 'bayis_shlishi',
-    // Yom Kippur Avodah (Vayikra 16) applies across all six Sanctuary eras.
-    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+    defaultEra: 'bayis_sheni',
+    // Yom Kippur Avodah (Vayikra 16; Mishnah Yoma) defaults to Bayis Sheni and applies across all six Sanctuary eras.
+    availableEras: ['bayis_sheni', 'bayis_sheni_ezra', 'bayis_shlishi', 'bayis_rishon', 'shiloh', 'mishkan'],
   },
   sukkos_simchas_beis_hashoevah: {
     role: 'pilgrim',
@@ -768,10 +768,35 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [16, -16], stationAmos: [8, -18], autoWalkVia: [[8, -18]], interactRadius: 12, storyCamera: camAt(18, -14, -10, -10, 16) },
-        { spawnAmos: [8, -18], stationAmos: [-32, 6], autoWalkVia: [[-22, -10], [-32, 6]], interactRadius: 10, storyCamera: camAt(-24, 6, -52, 0, 16) },
-        { spawnAmos: [-32, 6], stationAmos: [-118, 0], autoWalkVia: [[-45, 0], [-70, 0], [-104, 0], [-113.5, 0], [-118, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 22) },
-        { spawnAmos: [-118, 0], stationAmos: [-34, 4], autoWalkVia: [[-113.5, 0], [-70, 0], [-45, 0], [-34, 4]], interactRadius: 10, storyCamera: camAt(-26, 6, -52, 0, 16) },
+        {
+          spawnAmos: [16, -16],
+          stationAmos: [8, -18],
+          autoWalkVia: [[8, -18]],
+          interactRadius: 12,
+          storyCamera: { pos: [19, 16 + PILGRIM_EYE, -14], target: [-2, 16 + 3.2, -18], fov: 56 },
+        },
+        {
+          spawnAmos: [8, -18],
+          stationAmos: [-32, 6],
+          autoWalkVia: [[-22, -10], [-32, 6]],
+          interactRadius: 10,
+          storyCamera: { pos: [-29, 16 + PILGRIM_EYE, 6], target: [-51, 56, 0], fov: 62 },
+        },
+        {
+          spawnAmos: [-32, 6],
+          stationAmos: [-118, 0],
+          // Authentic Amah Traksin path: outer Paroches open at south (+Z), inner Paroches open at north (-Z).
+          autoWalkVia: [[-45, 0], [-70, 0], [-106, 0], [-111.5, 7.6], [-113.5, 7.6], [-113.5, -7.6], [-116.5, -7.6], [-118, 0]],
+          interactRadius: 7,
+          storyCamera: { pos: [-116.5, 22.08 + PILGRIM_EYE, 3.2], target: [-124, 22.8, 0], fov: 54 },
+        },
+        {
+          spawnAmos: [-118, 0],
+          stationAmos: [-34, 6],
+          autoWalkVia: [[-116.5, -7.6], [-113.5, -7.6], [-113.5, 7.6], [-111.5, 7.6], [-70, 0], [-45, 0], [-34, 6]],
+          interactRadius: 10,
+          storyCamera: { pos: [-26, 16 + PILGRIM_EYE, 14], target: [-50, 34, 6], fov: 60 },
+        },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
@@ -984,7 +1009,40 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
 
   // Bayis Sheni (Herodian & Ezra)
   const isHerod = era === 'bayis_sheni';
+  const azarahKohanim: JourneyBystander[] = (id === 'yom_kippur_kohen_gadol' || id === 'kohen_morning_payis')
+    ? [
+      {
+        id: 'bystander_sheni_azarah_kohen',
+        kind: 'kohen',
+        name: { en: 'Kohen of the Azarah Watch', he: 'כהן ממשמר העזרה' },
+        role: { en: 'Ezras Kohanim', he: 'עזרת הכהנים' },
+        posAmos: [16, 10],
+        ambientCallout: { en: '“All Israel awaits your Avodah!”', he: '״כל ישראל מצפים לעבודתך!״' },
+        speech: {
+          en: '“Here on the 16-amah Azarah floor before Nikanor, the Kohanim keep the bull’s blood stirred and watch the Ulam entrance in hushed awe.”',
+          he: '״כאן בעזרת הכהנים לפני שער ניקנור ממרסים הכהנים את דם הפר ומביטים אל פתח האולם ביראת קודש.״',
+        },
+        citation: { en: 'Yoma 4:3 · Middos 2:6', he: 'משנה יומא ד׳, ג׳ · מידות ב׳, ו׳' },
+        sourceId: 'azarah',
+      },
+      {
+        id: 'bystander_sheni_rings_kohen',
+        kind: 'kohen',
+        name: { en: 'Kohen at the Northern Rings', he: 'כהן בבית המטבחיים שבצפון' },
+        role: { en: 'Beis HaMitbachayim', he: 'בית המטבחיים' },
+        posAmos: [-12, -26],
+        ambientCallout: { en: '“The northern rings stand ready.”', he: '״טבעות הצפון ערוכות לשחיטה.״' },
+        speech: {
+          en: '“Twenty-four rings north of the 32×32-amah Mizbeach, eight marble tables, and the cedar pillars of Beis HaMitbachayim.”',
+          he: '״עשרים וארבע טבעות מצפון למזבח שמידותיו 32 על 32 אמה, שמונה שולחנות שיש ועמודי הננסין של בית המטבחיים.״',
+        },
+        citation: { en: 'Middos 3:5 · Yoma 4:3', he: 'משנה מידות ג׳, ה׳ · יומא ד׳, ג׳' },
+        sourceId: 'beis_hamitbachayim',
+      },
+    ]
+    : [];
   return [
+    ...azarahKohanim,
     {
       id: 'bystander_galil_pilgrim',
       kind: 'pilgrim',

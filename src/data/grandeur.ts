@@ -13,6 +13,7 @@ import type { GuideId } from '../ui/hud';
 export type AweMomentId =
   | 'pilgrims_ascent'
   | 'third_on_existing_platform'
+  | 'kotel_to_sanctuary'
   | 'southern_wall_scale'
   | 'ulam_doorway_awe'
   | 'sunrise_shushan'
@@ -260,6 +261,15 @@ const pilgrimsAscentWaypoints = (era: TempleEraId): readonly GlideWaypointAmos[]
   ];
 };
 
+const kotelToSanctuaryWaypoints = (): readonly GlideWaypointAmos[] => [
+  // 14-second emotional reveal: Kotel prayer-plaza eye level (~1.7 m above plaza at y = -39.2 amos) looking up the Herodian courses
+  // → rising past the western parapet → pulling up & back to reveal the gleaming 100-amah Sanctuary directly above the retaining wall!
+  { t: 0, pos: [-382, -35.5, 272], target: [-334, -8, 268], fov: 60 },
+  { t: 4.5, pos: [-405, -2, 290], target: [-235, 32, 165], fov: 58 },
+  { t: 9.5, pos: [-475, 96, 355], target: [-90, 42, 15], fov: 54 },
+  { t: 14, pos: [-525, 168, 425], target: [-80, 34, 10], fov: 50 },
+];
+
 export const AWE_MOMENTS: readonly AweMomentSpec[] = [
   {
     id: 'pilgrims_ascent',
@@ -299,6 +309,24 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
       target: [-20, 26, 20],
       fov: 48,
     }),
+  },
+  {
+    id: 'kotel_to_sanctuary',
+    en: {
+      title: 'Kotel Today → Sanctuary Above',
+      subtitle: '14s glide from Kotel prayer-plaza eye level up past the Herodian courses to reveal the Sanctuary above',
+      badge: 'Kotel to Heichal',
+    },
+    he: {
+      title: 'מהכותל המערבי אל ההיכל שמעליו',
+      subtitle: 'מעוף מרחבת הכותל המערבי בגובה העין כלפי מעלה לאורך הנדבכים ההרודיאניים עד לחשיפת בית המקדש שמעל כתלי התמך',
+      badge: 'מהכותל להיכל',
+    },
+    preferredEra: 'bayis_sheni',
+    switchFromEras: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra'],
+    existingPlatform: true,
+    lighting: 'tamid_afternoon',
+    glideByEra: kotelToSanctuaryWaypoints,
   },
   {
     id: 'southern_wall_scale',

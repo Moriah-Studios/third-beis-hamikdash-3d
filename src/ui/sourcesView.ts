@@ -551,13 +551,18 @@ export const playPanel = (lang: Lang): string => `
   </div>`;
 
 /** Curated Awe & Grandeur moments, Existing Platform, Matmoniyos & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
-const aweSection = (lang: Lang, scaleOn: boolean, existingPlatformOn: boolean, matmoniyosOn: boolean): string => `
+const aweSection = (
+  lang: Lang, scaleOn: boolean, existingPlatformOn: boolean, matmoniyosOn: boolean, cutawayOn: boolean,
+): string => `
   <li class="awe-block">
     <div class="awe-head">
       <span class="awe-title">${t(lang, 'aweSectionTitle')}</span>
       <div class="awe-toggles">
         <button type="button" class="awe-scale-btn awe-platform-btn" data-existing-platform aria-pressed="${existingPlatformOn}" title="${escapeHtml(t(lang, 'existingPlatformHint'))}">
           <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'existingPlatformToggle')}
+        </button>
+        <button type="button" class="awe-scale-btn" data-sanctuary-cutaway aria-pressed="${cutawayOn}" title="${escapeHtml(t(lang, 'sanctuaryCutawayHint'))}">
+          <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'sanctuaryCutaway')}
         </button>
         <button type="button" class="awe-scale-btn" data-matmoniyos aria-pressed="${matmoniyosOn}" title="${escapeHtml(t(lang, 'matmoniyosSub'))}">
           <span class="awe-scale-dot" aria-hidden="true"></span>${t(lang, 'matmoniyos')}
@@ -593,8 +598,8 @@ const aweSection = (lang: Lang, scaleOn: boolean, existingPlatformOn: boolean, m
 
 /** The tour. `dimensions` holds the English measures by point of interest of Bayis Shlishi. */
 export const tourRows = (
-  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false, matmoniyosOn = false,
-): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era) : POI_LIST.map((p) => {
+  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false, matmoniyosOn = false, cutawayOn = false,
+): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn, cutawayOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era) : POI_LIST.map((p) => {
   const he = POI_HE[p.id]!;
   const more = POI_SOURCE.get(p.id);
   const lines = lang === 'he'
