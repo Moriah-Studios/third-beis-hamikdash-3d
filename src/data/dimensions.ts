@@ -296,7 +296,7 @@ export const ARON = {
   ...item(pt(-124, shtiyahTop, 0), pt(1.5, 1.5, 2.5), 'gold', arkSource),
   core: 'acacia',
   kapores: item(pt(-124, shtiyahTop + 1.5, 0), pt(1.5, t(1), 2.5), 'gold', 'Shemos 25:17 • Sukkah 5a'),
-  cheruvim: signs.map((s) => item(pt(-124, shtiyahTop + 1.5 + t(1), s * 0.93), pt(0.8, 1.5, 0.55), 'gold', arkSource)),
+  cheruvim: signs.map((s) => item(pt(-124, shtiyahTop + 1.5 + t(1), s * 0.93), pt(0.8, t(10), 0.55), 'gold', 'Shemos 25:18–20 • Sukkah 5b • Bava Basra 99a')),
   // The poles reach east from behind the Aron until they press on the Paroches, clear of the Cheruvim and the jars. Yoma 54a.
   poles: signs.map((s) => item(pt(-119.75, shtiyahTop + 0.5, s * 1.32), pt(10.5, 0.1, 0.1), 'gold', 'Shemos 25:13–15 • Yoma 54a • Beis HaBechirah 4:1')),
   luchos: signs.map((s) => item(pt(-124.12, shtiyahTop + 0.12, s * 0.5), pt(1, 0.5, 1), 'limestone', 'Bava Basra 14a')),

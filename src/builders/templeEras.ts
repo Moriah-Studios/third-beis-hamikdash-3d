@@ -129,6 +129,8 @@ interface Mats {
   pave: THREE.Material;
   linen: THREE.Material;
   tapestry: THREE.Material;
+  /** Embroidered four-color Masach (ma'aseh rokem, Shemos 26:36, 27:16 — without Keruvim). */
+  masach: THREE.Material;
   stone: THREE.Material;
   granite: THREE.Material;
   earth: THREE.Material;
@@ -783,6 +785,7 @@ function makeMats(lib: MaterialLibrary): Mats {
     pave: lib.courtyardPavement,
     linen: lib.tashbetzLinen,
     tapestry: lib.parochesTapestry,
+    masach: lib.avnetFabric,
     stone: lib.evenHaShtiyah,
     get earth() { return earth!(); },
     get sand() { return sand!(); },
@@ -3554,8 +3557,8 @@ function buildMishkan(store: Store): BuiltEra {
     hang('z', cz0, cz1, cx0);
     hang('z', cz0, -10, cx1);
     hang('z', 10, cz1, cx1);
-    // The 20-amah Masach of the gate, drawn aside to each side.
-    drape(w, m.tapestry, cx1, 0.2, 4.75, 9.95, 6.4, { depth: 0.34 });
+    // The 20-amah Masach of the gate, embroidered without Keruvim (ma'aseh rokem, Shemos 27:16).
+    drape(w, m.masach, cx1, 0.2, 4.75, 9.95, 6.4, { depth: 0.34 });
     for (const s of signs) k.rod(m.silver, [cx1, 4.8, s * 10], [cx1, 4.8, s * 3.33], 0.045, 6);
     // Links between the sand, the Levi'im and the gate.
     w.person('usher-1', [cx1 + 1.9, 0.04, 5.1], EAST);
@@ -3669,9 +3672,9 @@ function buildMishkan(store: Store): BuiltEra {
       for (const s of signs) add(m.wool, new THREE.TorusGeometry(0.085, 0.018, 5, 12).rotateX(Math.PI / 2).translate(s * 0.24, 0.02, 0));
     });
 
-    // Pillars of the entrance: five, cased in gold, with golden hooks, in copper sockets. Shemos 26:37.
+    // Pillars of the entrance: five, cased in gold, with golden hooks, in copper sockets. Shemos 26:36–37 (ma'aseh rokem).
     poles(w, [-4, -2, 0, 2, 4], tentE + 0.5, m.bronze);
-    drape(w, m.tapestry, tentE + 0.72, 0.4, 9.6, 4.85, 2.4, { depth: 0.36 });
+    drape(w, m.masach, tentE + 0.72, 0.4, 9.6, 4.85, 2.4, { depth: 0.36 });
   });
 
   // --- Paroches on four pillars in silver sockets --------------------------------------------
@@ -4502,8 +4505,8 @@ function buildShiloh(store: Store): BuiltEra {
     k.slab(m.bronze, sx + 0.74, sx + 0.78, 1.16, 1.24, sz - 0.84, sz + 0.84);
   });
   w.about('paroches', () => {
-    // The Masach of the doorway, and the Paroches on its four pillars in silver sockets.
-    drape(w, m.tapestry, east + 0.55, 0.25, door.top - 0.2, door.half - 0.03, 1.9, { depth: 0.24 });
+    // The Masach of the doorway (ma'aseh rokem without Keruvim), and the Paroches on its four pillars in silver sockets.
+    drape(w, m.masach, east + 0.55, 0.25, door.top - 0.2, door.half - 0.03, 1.9, { depth: 0.24 });
     k.rod(m.gold, [east + 0.55, door.top - 0.15, -door.half], [east + 0.55, door.top - 0.15, door.half], 0.07, 10);
     poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, m.silver);
     drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.45, 4.95, 1.75, { depth: 0.34 });

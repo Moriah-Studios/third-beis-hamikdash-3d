@@ -19,6 +19,7 @@ export interface ShittahOptions {
   harHaBayisScale: 'amos_500' | 'kanim_500'
   altarYesod: 'partial' | 'all_round'
   ritzpah: 'on_ground' | 'on_columns'
+  cheruvimFacing: 'facing_each_other' | 'facing_house'
   paroches: 'drawn' | 'offset'
   devirCeiling: 'amos_20' | 'amos_40'
   westernBuilding: 'binyan' | 'open_yard'
@@ -34,6 +35,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   harHaBayisScale: 'amos_500',
   altarYesod: 'partial',
   ritzpah: 'on_ground',
+  cheruvimFacing: 'facing_each_other',
   paroches: 'drawn',
   devirCeiling: 'amos_20',
   westernBuilding: 'binyan',
@@ -54,7 +56,7 @@ export interface ShittahPreset {
 }
 
 // Each preset is a study comparison. Its names identify starting points, not
-// rulings by the named authors on all twelve independent questions. Each summary
+// rulings by the named authors on every independent question. Each summary
 // says which readings come from the named commentary.
 export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
@@ -343,6 +345,20 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'הרצפה שלפני הלשכות',
       optionA: choice('על הקרקע', 'לפי המלבי״ם הרצפה היא ריצוף אבנים מוגבה על הקרקע, ושלושים הלשכות לאורכה.', 'יחזקאל מ, יז–יח · מלבי״ם שם'),
       optionB: choice('על עמודים', 'רצפה עליונה על עמודים מקיפה את החצר כגזוזטרא. גובהה והמרווח שבין העמודים הם שחזור.', 'יחזקאל מ, יז; מב, ו · רש״י, רד״ק ומצודת דוד על מ, יז'),
+    },
+  },
+  {
+    key: 'cheruvimFacing', values: ['facing_each_other', 'facing_house'],
+    focusAmos: { pos: [-120.6, 12.1, 0.5], target: [-124, 12.05, 0], fov: 40 },
+    en: {
+      title: 'Faces of the Keruvim on the Kapores',
+      optionA: choice('Facing each other', 'The Keruvim face one another (Shemos 25:20), which Bava Basra 99a teaches reflects a time when Israel fulfills Hashem’s will.', 'Shemos 25:20 · Bava Basra 99a'),
+      optionB: choice('Facing the House', 'Both Keruvim turn eastward toward the Heichal (II Divrei HaYamim 3:13) — in Bava Basra 99a, either reflecting a time when Israel does not fulfill Hashem’s will or describing Solomon’s freestanding pair.', 'II Divrei HaYamim 3:13 · Bava Basra 99a'),
+    },
+    he: {
+      title: 'פני הכרובים שעל הכפורת',
+      optionA: choice('איש אל אחיו', 'בשעה שישראל עושין רצונו של מקום, פני הכרובים איש אל אחיו (שמות כה, כ).', 'שמות כה, כ · בבלי בבא בתרא צט ע״א'),
+      optionB: choice('ופניהם לבית', 'שני הכרובים מפנים את פניהם מזרחה אל ההיכל (דברי הימים ב ג, יג) — בבבא בתרא צט ע״א מבואר הדבר בזמן שאין ישראל עושין רצונו של מקום, או בכרובים של שלמה.', 'דברי הימים ב ג, יג · בבלי בבא בתרא צט ע״א'),
     },
   },
   {

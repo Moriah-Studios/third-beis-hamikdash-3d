@@ -47,8 +47,8 @@ export interface LoadPhotorealisticOptions {
 }
 
 const FILES = {
-  goldRelief: 'gold-cheruvim-relief',
-  paroches: 'paroches-tapestry',
+  goldRelief: 'gold-cheruvim-relief-v2',
+  paroches: 'paroches-tapestry-v2',
   marbleWave: 'jerusalem-marble-wave',
   limestone: 'jerusalem-limestone-ashlar',
   pavement: 'courtyard-pavement',
@@ -69,7 +69,7 @@ const DERIVED_SIZE = 256;
 
 /** Photographs of the earlier eras. They are fetched only when somebody opens the first of those eras. */
 const ERA_FILES = {
-  yerios: 'yerios-tapestry',
+  yerios: 'yerios-tapestry-v2',
   bronzeRelief: 'temple-bronze-relief',
   judeanAshlar: 'judean-ashlar',
 } as const;
@@ -519,7 +519,8 @@ export async function loadPhotorealisticTextures(
     strength: 2.15, roughness: 0.24, metalness: 0.9, metal: 'all', polish: 0.35, cavity: 1.6, tint: [1.5, 1.4, 1.15],
   });
   apply('parochesTapestry', 'paroches', {
-    strength: 1.2, roughness: 0.85, metalness: 0.45, metal: 'thread', polish: 0.1, cavity: 0.6, tint: [1.15, 1.12, 1.15],
+    // Yoma 71b: the Paroches uses the four woven materials without gold thread.
+    strength: 1.2, roughness: 0.88, metalness: 0.02, metal: 'none', polish: 0.05, cavity: 0.6, tint: [1.08, 1.06, 1.08],
   });
   apply('lebanonCedar', 'cedar', { strength: 1.6, roughness: 0.55, polish: 0.25, cavity: 1.4 });
   apply('altarWhitewash', 'whitewash', { strength: 2.6, roughness: 0.88, polish: 0.1, cavity: 1.4 });

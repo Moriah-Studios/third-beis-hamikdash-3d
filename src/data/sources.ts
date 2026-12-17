@@ -644,7 +644,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       kings('8:6–7', 'Places the Ark under their wings.'),
       bavli('Bava Basra', '99a', 'Discusses the problem of fitting bodies and wings into the room.'),
     ],
-    reconciliation: 'The curved feathers, faces and posture are artistic. These freestanding figures are distinct from the pair on the Kapores.',
+    reconciliation: 'I Melachim 6:23–28 describes Solomon’s ten-amah olivewood pair in the First Temple, whereas Yechezkel 41 does not mention them in the Third Temple (they are included in the Third Temple model as a study choice). Their curved feathers, youthful faces (ma’aseh tza’atzu’im, II Divrei HaYamim 3:10; Rashbam, Bava Basra 99a) and garments are illustrative.',
   },
   {
     id: 'menorah', category: 'vessels', titleEn: 'Menorah · seven lamps', titleHe: 'המנורה',

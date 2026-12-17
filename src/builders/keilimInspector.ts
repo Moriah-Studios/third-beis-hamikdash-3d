@@ -52,6 +52,7 @@ import {
   frame,
   gobletGeometry,
   heapProfile,
+  kaporesWings,
   knopGeometry,
   lampLinenMaterial,
   lampOilMaterial,
@@ -81,6 +82,7 @@ import {
 
 export type InspectableKliId =
   | 'aron_habris'
+  | 'solomon_cheruvim'
   | 'menorah'
   | 'shulchan'
   | 'mizbeach_hazahav'
@@ -171,6 +173,28 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
     citation: {
       en: 'Shemos 25:10–22 · Yoma 72b · Bava Basra 14a · Beis HaBechirah 4:1',
       he: 'שמות כ״ה, י׳–כ״ב · יומא ע״ב ע״ב · בבא בתרא י״ד ע״א · הלכות בית הבחירה ד׳, א׳',
+    },
+  },
+  {
+    id: 'solomon_cheruvim',
+    sourceId: 'solomon_cheruvim',
+    title: { en: 'Solomon’s Great Olivewood Cheruvim', he: 'כרובי שלמה מעצי שמן' },
+    shortTitle: { en: 'Solomon’s Cheruvim', he: 'כרובי שלמה' },
+    subtitle: {
+      en: 'Ten-amah olivewood Cheruv overlaid in pure gold with two five-amah outstretched wings',
+      he: 'כרוב בגובה עשר אמות מעצי שמן מצופה זהב טהור ומוטת כנפיים של עשר אמות',
+    },
+    measure: {
+      en: '10 amos tall · 10 amos wingspan · 4.8 × 4.8 m (studio scale 1:4.2)',
+      he: 'גובה 10 אמות · מוטת כנפיים 10 אמות · 4.8 × 4.8 מ׳ (דגם מוקטן לתצוגה)',
+    },
+    summary: {
+      en: 'King Shlomo carved two monumental Cheruvim of olivewood (Atzei Shemen) and overlaid them completely in pure gold (I Melachim 6:23–28). Standing barefoot on the Devir floor facing the House (II Divrei HaYamim 3:13), their wings spanned the entire twenty-amah width of Kodesh HaKodashim.',
+      he: 'שלמה המלך עשה בדביר שני כרובים מעצי שמן בגובה עשר אמות וציפם זהב טהור (מלכים א׳ ו׳, כ״ג–כ״ח). עומדים על רגליהם ופניהם לבית (דברי הימים ב׳ ג׳, י״ג), וכנפיהם פרושות לכל עשרים אמות רוחב קודש הקודשים.',
+    },
+    citation: {
+      en: 'I Melachim 6:23–28, 8:6–7 · II Divrei HaYamim 3:10–13 · Bava Basra 99a',
+      he: 'מלכים א׳ ו׳, כ״ג–כ״ח; ח׳, ו׳–ז׳ · דברי הימים ב׳ ג׳, י׳–י״ג · בבא בתרא צ״ט ע״א',
     },
   },
   {
@@ -363,22 +387,22 @@ const PARTS_BY_KLI: Readonly<Record<InspectableKliId, readonly KliPartInfo[]>> =
       name: { en: 'Pure Gold Cover (Kapores)', he: 'הכפורת מזהב טהור' },
       measure: { en: '2½ × 1½ amos × 1 tefach · 120 × 72 × 8 cm', he: '2.5 × 1.5 אמות × טפח · 120 × 72 × 8 ס״מ' },
       detail: {
-        en: 'A solid slab of pure gold one handbreadth (tefach) thick resting cleanly over the Ark’s rim without hinges, forming one continuous hammered block with the two Cheruvim.',
-        he: 'לוח שלם מזהב טהור בעובי טפח אחד המכסה את הארון מלמעלה ועשוי מקשה אחת עם שני הכרובים.',
+        en: 'A solid slab of pure gold one handbreadth (tefach) thick resting cleanly over the Ark’s rim without hinges, forming one continuous hammered ingot (Mikshah) with the two Cheruvim — they rise together in Exploded View to preserve that halachic unity.',
+        he: 'לוח שלם מזהב טהור בעובי טפח אחד המכסה את הארון מלמעלה ועשוי מקשה אחת עם שני הכרובים — לכן הם מתרוממים יחד כגוש אחד בתצוגה המפורקת.',
       },
-      citation: { en: 'Shemos 25:17 · Sukkah 5a', he: 'שמות כ״ה, י״ז · סוכה ה׳ ע״א' },
-      explodeOffset: [0, 1.05, 0],
+      citation: { en: 'Shemos 25:17–18 · Sukkah 5a', he: 'שמות כ״ה, י״ז–י״ח · סוכה ה׳ ע״א' },
+      explodeOffset: [0, 1.08, 0],
     },
     {
       id: 'cheruvim',
-      name: { en: 'Two Beaten-Gold Cheruvim', he: 'שני הכרובים מזהב מקשה' },
-      measure: { en: '10 tefachim clear space under wings · 80 cm', he: 'חלל 10 טפחים תחת הכנפיים · 80 ס״מ' },
+      name: { en: 'Two Beaten-Gold Cheruvim (Mikshah)', he: 'שני הכרובים מזהב מקשה' },
+      measure: { en: '10 tefachim tall · 10 tefachim clear space under wings · 80 cm', he: 'גובה 10 טפחים · חלל 10 טפחים תחת הכנפיים · 80 ס״מ' },
       detail: {
-        en: 'Hammered integrally from both ends of the Kapores with youthful faces (Sukkah 5b), turning toward one another and bowing slightly toward the cover with outstretched protective wings.',
-        he: 'מעשה מקשה משני קצות הכפורת, בעלי פני תינוק (סוכה ה׳ ע״ב), פונים איש אל אחיו ופניהם אל הכפורת וכנפיהם פורשות למעלה.',
+        en: 'Hammered integrally from both ends of the Kapores as one solid piece of gold (Mikshah, Shemos 25:18) — remaining joined to the cover in Exploded View. Youthful faces (Sukkah 5b), standing straight on parallel bare feet (II Divrei HaYamim 3:13; Yechezkel 1:7) with hands folded in reverence (Shabbos 10a) and wings arched overhead.',
+        he: 'מעשה מקשה משני קצות הכפורת (שמות כ״ה, י״ח), ולכן נשארים מחוברים לכפורת גם בתצוגה המפורקת. בעלי פני תינוק (סוכה ה׳ ע״ב), עומדים ישר על רגליהם (דברי הימים ב׳ ג׳, י״ג; יחזקאל א׳, ז׳), ידיהם כעבד לפני רבו (שבת י׳ ע״א) וכנפיהם פורשות למעלה.',
       },
-      citation: { en: 'Shemos 25:18–20 · Sukkah 5b · Bava Basra 99a', he: 'שמות כ״ה, י״ח–כ׳ · סוכה ה׳ ע״ב · בבא בתרא צ״ט ע״א' },
-      explodeOffset: [0, 1.52, 0],
+      citation: { en: 'Shemos 25:18–20 · Sukkah 5b · Bava Basra 99a · Shabbos 10a', he: 'שמות כ״ה, י״ח–כ׳ · סוכה ה׳ ע״ב · בבא בתרא צ״ט ע״א · שבת י׳ ע״א' },
+      explodeOffset: [0, 1.08, 0],
     },
     {
       id: 'tzintzenes_haman',
@@ -401,6 +425,65 @@ const PARTS_BY_KLI: Readonly<Record<InspectableKliId, readonly KliPartInfo[]>> =
       },
       citation: { en: 'Bamidbar 17:23–25 · Yoma 52b', he: 'במדבר י״ז, כ״ג–כ״ה · יומא נ״ב ע״ב' },
       explodeOffset: [-0.85, 0.0, 0.55],
+    },
+  ],
+
+  solomon_cheruvim: [
+    {
+      id: 'devir_floor',
+      name: { en: 'Gilded Devir Floor & 10-Amah Span', he: 'רצפת הדביר ומידת עשר האמות' },
+      measure: { en: '10 amos wide · half the 20-amah Devir breadth', he: 'רוחב 10 אמות · מחצית רוחב הדביר בן 20 האמות' },
+      detail: {
+        en: 'Each great Cheruv stood directly on the gold-overlaid cedar floor of Kodesh HaKodashim (II Divrei HaYamim 3:13), spanning ten amos from the Devir wall to the exact center where its inner wing met its companion.',
+        he: 'כל כרוב עמד על רגליו על רצפת קודש הקודשים המצופה זהב (דברי הימים ב׳ ג׳, י״ג), ופרש כנפיו לאורך עשר אמות מקיר הדביר ועד למרכז הבית.',
+      },
+      citation: { en: 'I Melachim 6:27, 30 · II Divrei HaYamim 3:13', he: 'מלכים א׳ ו׳, כ״ז, ל׳ · דברי הימים ב׳ ג׳, י״ג' },
+      explodeOffset: [0, -0.34, 0],
+    },
+    {
+      id: 'olivewood_core',
+      name: { en: 'Carved Olivewood Core (Atzei Shemen)', he: 'ליבת עצי השמן המגולפת' },
+      measure: { en: '10 amos tall · 4.8 m · Atzei Shemen timber', he: 'גובה 10 אמות · 4.8 מ׳ · מגולף בעצי שמן' },
+      detail: {
+        en: 'Unlike the Kapores Cheruvim beaten from solid gold, King Shlomo sculpted these colossal Cheruvim from dense, aromatic olivewood (Atzei Shemen) before overlaying them with gold. Toggle X-Ray or Cutaway to inspect the carved wood core inside.',
+        he: 'בניגוד לכרובי הכפורת העשויים זהב מקשה, שלמה המלך גילף את הכרובים הגדולים בעצי שמן לפני שציפם בזהב. הפעילו מצב שיקוף או חתך כדי לראות את ליבת העץ שבתוך הציפוי.',
+      },
+      citation: { en: 'I Melachim 6:23 · Radak & Rashi ad loc.', he: 'מלכים א׳ ו׳, כ״ג · רש״י ורד״ק שם' },
+      explodeOffset: [0, 0, 0],
+    },
+    {
+      id: 'gold_overlay',
+      name: { en: 'Beaten-Gold Overlay Shell', he: 'ציפוי הזהב הטהור' },
+      measure: { en: 'Continuous gold sheathing over all carved detail', he: 'ציפוי זהב רציף המיושר על המלאכה המגולפת' },
+      detail: {
+        en: '“And he overlaid the Cheruvim with gold” (I Melachim 6:28), hammered closely onto every contour of the carved olivewood figure facing eastward toward the Heichal (II Divrei HaYamim 3:13).',
+        he: '״ויצף את הכרובים זהב״ (מלכים א׳ ו׳, כ״ח) — ציפוי זהב מיושר על כל פרטי הגילוף בעץ, כשהפנים פונות מזרחה אל ההיכל (דברי הימים ב׳ ג׳, י״ג).',
+      },
+      citation: { en: 'I Melachim 6:28 · II Divrei HaYamim 3:13', he: 'מלכים א׳ ו׳, כ״ח · דברי הימים ב׳ ג׳, י״ג' },
+      explodeOffset: [0, 0.44, 0],
+      xrayShell: true,
+    },
+    {
+      id: 'wing_south',
+      name: { en: 'Outer 5-Amah Wing (To Devir Wall)', he: 'הכנף החיצונית בת חמש האמות (אל הקיר)' },
+      measure: { en: '5 amos long · 2.4 m · touches the Devir wall', he: 'אורך 5 אמות · 2.4 מ׳ · נוגעת בקיר הדביר' },
+      detail: {
+        en: 'Five amos from shoulder to tip (I Melachim 6:24), sweeping outward until the outermost feathers touch the gilded cedar wall of Kodesh HaKodashim.',
+        he: 'חמש אמות מן הכתף ועד הקצה (מלכים א׳ ו׳, כ״ד), פרושה החוצה עד שקצה הכנף נוגע בקיר קודש הקודשים.',
+      },
+      citation: { en: 'I Melachim 6:24, 27', he: 'מלכים א׳ ו׳, כ״ד, כ״ז' },
+      explodeOffset: [0, 0.2, 0.56],
+    },
+    {
+      id: 'wing_north',
+      name: { en: 'Inner 5-Amah Wing (Meeting at Center)', he: 'הכנף הפנימית בת חמש האמות (פוגשת באמצע הבית)' },
+      measure: { en: '5 amos long · 2.4 m · meets companion Cheruv at center', he: 'אורך 5 אמות · 2.4 מ׳ · נוגעת בכנף הכרוב השני באמצע הבית' },
+      detail: {
+        en: 'The inner five-amah wing extends over the Aron HaBris and its poles, meeting the companion Cheruv’s wingtip precisely in the middle of the Devir (I Melachim 6:27, 8:7).',
+        he: 'הכנף הפנימית בת חמש האמות סוככת מעל ארון הברית ובדיו ונוגעת בכנף הכרוב שכנגדה בדיוק באמצע הדביר (מלכים א׳ ו׳, כ״ז; ח׳, ז׳).',
+      },
+      citation: { en: 'I Melachim 6:27, 8:6–7', he: 'מלכים א׳ ו׳, כ״ז; ח׳, ו׳–ז׳' },
+      explodeOffset: [0, 0.2, -0.56],
     },
   ],
 
@@ -950,32 +1033,8 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
       const cheruvRoot = at(g, relPos);
       const roomRoot = at(scratch, relPos);
       const s = -Math.sign(relPos[2]);
-      figurePair(cheruvRoot, roomRoot, beaten, c.size[1], s > 0 ? 0 : Math.PI, 0.5, 11 + i * 6);
-      for (const k of sides) {
-        wingPair(
-          cheruvRoot,
-          roomRoot,
-          beaten,
-          [
-            [k * 0.07, 1.10, -s * 0.10],
-            [k * 0.19, 1.36, -s * 0.30],
-            [k * 0.27, 1.70, -s * 0.31],
-            [k * 0.28, 1.89, -s * 0.06],
-            [k * 0.25, 1.91, s * 0.28],
-          ],
-          [
-            [k * 0.15, 0.50, -s * 0.27],
-            [k * 0.23, 0.92, -s * 0.24],
-            [k * 0.28, 1.36, -s * 0.17],
-            [k * 0.29, 1.672, s * 0.06],
-            [k * 0.26, 1.685, s * 0.45],
-            [k * 0.19, 1.68, s * 0.88],
-          ],
-          new THREE.Vector3(k, 0, 0),
-          0.026,
-          50 + i * 2 + k,
-        );
-      }
+      figurePair(cheruvRoot, roomRoot, beaten, c.size[1], s > 0 ? 0 : Math.PI, 0.5, 11 + i * 6, { mikshahBase: true });
+      kaporesWings(cheruvRoot, roomRoot, beaten, i);
     });
     disposeScratchGroup(scratch);
   }
@@ -1062,6 +1121,100 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     pos: new THREE.Vector3(3.75, 2.38, 3.65),
     target: new THREE.Vector3(0, 1.18, 0),
     radius: 2.35,
+  };
+}
+
+function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
+  const { materials: m } = ctx;
+  const gold = chasedGold(m);
+  const beaten = beatenGold(m.pureGold, 0.10);
+  const olivewood = makeNoPointLightStd({
+    color: COLORS.olivewood,
+    map: m.lebanonCedar.map ?? null,
+    bumpMap: m.lebanonCedar.bumpMap ?? null,
+    bumpScale: 0.015,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const cedar = makeNoPointLightStd({
+    color: 0x6f4a28,
+    map: m.lebanonCedar.map ?? null,
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+  const partsInfo = PARTS_BY_KLI.solomon_cheruvim;
+  const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
+  const spec = ARON.solomonCheruvim[0]!;
+
+  // 1. Gilded Devir Floor & 10-Amah Span Reference
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('devir_floor'));
+    box(g, cedar, [0, -0.24, 0], [4.6, 0.36, 10.6], 0.04);
+    box(g, gold, [0, -0.03, 0], [4.4, 0.06, 10.4], 0.02);
+    // Subtle raised gold boundary bars at z = ±5 marking the exact 10-amah span (wall to center)
+    for (const s of sides) {
+      box(g, gold, [0, 0.03, s * 5.05], [4.4, 0.06, 0.16], 0.015);
+    }
+  }
+
+  // 2. Carved Olivewood Core (Atzei Shemen — I Melachim 6:23), nested strictly inside the gold overlay
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('olivewood_core'));
+    const scratch = new THREE.Group();
+    const coreRoot = at(g, [-0.03, 0.24, 0]);
+    coreRoot.scale.set(0.88, 0.94, 0.90);
+    figurePair(coreRoot, scratch, olivewood, spec.size[1], Math.PI / 2, 0.06, 23, { monumental: true, mikshahBase: false });
+    disposeScratchGroup(scratch);
+  }
+
+  // 3. Beaten-Gold Overlay Shell (I Melachim 6:28 — turns translucent in X-Ray mode)
+  {
+    const { amosGroup: g } = ctx.addPart(infoOf('gold_overlay'));
+    const scratch = new THREE.Group();
+    figurePair(g, scratch, beaten, spec.size[1], Math.PI / 2, 0.06, 23, { monumental: true, mikshahBase: false });
+    disposeScratchGroup(scratch);
+  }
+
+  // 4 & 5. Outer South 5-Amah Wing & Inner North 5-Amah Wing (I Melachim 6:24–27)
+  for (const [partId, s, seed] of [
+    ['wing_south', 1, 70],
+    ['wing_north', -1, 71],
+  ] as const) {
+    const { amosGroup: g } = ctx.addPart(infoOf(partId));
+    const scratch = new THREE.Group();
+    wingPair(
+      g,
+      scratch,
+      beaten,
+      [
+        [-0.45, 7.2, s * 0.45],
+        [-0.30, 8.35, s * 1.05],
+        [0.15, 9.25, s * 2.0],
+        [0.85, 9.35, s * 3.1],
+        [1.45, 8.95, s * 4.0],
+      ],
+      [
+        [-0.30, 3.1, s * 0.95],
+        [0.10, 3.35, s * 1.75],
+        [0.75, 4.35, s * 2.9],
+        [1.45, 6.0, s * 4.1],
+        [2.0, 8.0, s * 5.0],
+      ],
+      new THREE.Vector3(1, 0, -s * 0.30).normalize(),
+      0.15,
+      seed,
+    );
+    disposeScratchGroup(scratch);
+  }
+
+  beaten.dispose();
+  olivewood.dispose();
+  cedar.dispose();
+
+  return {
+    pos: new THREE.Vector3(2.45, 1.28, 1.35),
+    target: new THREE.Vector3(0.05, 0.58, 0),
+    radius: 1.5,
   };
 }
 
@@ -2568,7 +2721,10 @@ export function createKeilimInspector(
     (vesselPivot as unknown as { enabled?: boolean }).enabled = false;
     sliceGuideGroup.visible = false;
 
-    const unitScale = id === 'mizbeach_haolah' ? AMAH * 0.145 : AMAH;
+    const unitScale =
+      id === 'mizbeach_haolah' ? AMAH * 0.145
+      : id === 'solomon_cheruvim' ? AMAH * 0.22
+      : AMAH;
     const ctx: VesselBuildContext = {
       materials,
       unitScale,
@@ -2596,6 +2752,9 @@ export function createKeilimInspector(
     switch (id) {
       case 'aron_habris':
         rawCamera = buildAronHaBris(ctx);
+        break;
+      case 'solomon_cheruvim':
+        rawCamera = buildSolomonCheruv(ctx);
         break;
       case 'menorah':
         rawCamera = buildMenorah(ctx);

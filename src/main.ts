@@ -44,7 +44,7 @@ import type { OverheadAnglePreset, PlaythroughController, PlaythroughPlayMode } 
 import type { StoryTheaterController } from './ui/storyTheater';
 import type { StoryStageController } from './builders/storyStage';
 import type { PlaythroughSfx } from './engine/playthroughSfx';
-import { buildSacredVessels } from './builders/sacredVessels';
+import { buildSacredVessels, setCheruvimFacing } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
 import type { LightingChoice, WalkerState } from './cinematic/flythrough';
@@ -1251,6 +1251,7 @@ async function boot(): Promise<Temple> {
       const { buildMatmoniyosCutaway, MATMONIYOS_CAMERA } = await import('./builders/matmoniyosCutaway');
       matmoniyosCam = MATMONIYOS_CAMERA;
       matmoniyos = buildMatmoniyosCutaway(materials);
+      setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
       engine.scene.add(matmoniyos.group);
       engine.addAnimated(matmoniyos);
       pickRoots.push(matmoniyos.group);
@@ -1419,6 +1420,7 @@ async function boot(): Promise<Temple> {
 
   const applyShittah = (options: Partial<ShittahOptions>): void => {
     shittah = { ...shittah, ...options };
+    if (matmoniyos) setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
     syncShittah(SHITTAH_CONTROLS.some(({ key }) => shittah[key] !== DEFAULT_SHITTAH[key]));
     syncEra(inEarlierEra());
     life?.setEzrasNashim(shittah.ezrasNashim === 'included');
@@ -2711,7 +2713,7 @@ async function boot(): Promise<Temple> {
     film.land();
   }
   const inspectParam = params.get('inspect') as InspectableKliId | null;
-  if (inspectParam && ['aron_habris', 'menorah', 'shulchan', 'mizbeach_hazahav', 'kiyor', 'mizbeach_haolah'].includes(inspectParam)) {
+  if (inspectParam && ['aron_habris', 'solomon_cheruvim', 'menorah', 'shulchan', 'mizbeach_hazahav', 'kiyor', 'mizbeach_haolah'].includes(inspectParam)) {
     const exp = Number(params.get('explode') ?? 0) || 0;
     openKeilimStudio(inspectParam, THREE.MathUtils.clamp(exp, 0, 1));
     await waitForScene();

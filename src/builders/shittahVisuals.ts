@@ -23,7 +23,7 @@ import type { AtmosphereState } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
-import { box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame } from './sacredVessels';
+import { box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, setCheruvimFacing } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
 import { buildArea } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
@@ -1006,6 +1006,7 @@ export function buildShittahVisuals(
     ezrasNashim: (v) => showNashim(v === 'included'),
     altarYesod: (v) => showYesodAllRound(v === 'all_round'),
     ritzpah: (v) => showRitzpahColumns(v === 'on_columns'),
+    cheruvimFacing: (v) => setCheruvimFacing(refs.vessels, v),
     paroches: (v) => {
       const on = v === 'offset';
       show(defaults, 'Kodesh HaKodashim: paroches', !on);

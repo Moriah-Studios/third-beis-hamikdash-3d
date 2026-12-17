@@ -5,7 +5,7 @@
 //   - Hashed /assets/*: cache-first (immutable content hashes).
 //   - /textures/*, /icons/*, /data/*, /manifest.webmanifest: cache-first with background refresh.
 
-const CACHE_NAME = 'mikdash-v1';
+const CACHE_NAME = 'mikdash-v2';
 const NAV_TIMEOUT_MS = 4500;
 const PRECACHE_URLS = [
   '/',

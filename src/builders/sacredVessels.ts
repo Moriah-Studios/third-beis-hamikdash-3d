@@ -26,6 +26,7 @@ import {
   type Item,
   type Vec3,
 } from '../data/dimensions';
+import type { ShittahOptions } from '../data/shittos';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, simplifyGeometry } from '../engine/visibility';
 import { goldenRoom } from './templeArchitecture';
@@ -679,6 +680,7 @@ export function beatenGold(source: THREE.MeshStandardMaterial, mark: number): TH
     name: 'Beaten gold', color: 0xf3bd4c, metalness: 0.96, roughness: 0.27, vertexColors: true,
     envMap: goldenRoom(), envMapIntensity: 0.95,
   });
+  gold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
   gold.userData = { ...source.userData, tileMeters: undefined };
   gold.onBeforeCompile = (shader) => {
     shader.uniforms.uMark = { value: 1 / mark };
@@ -1033,7 +1035,7 @@ function hairGeometryPair(rand: () => number): [THREE.BufferGeometry[], THREE.Bu
   return [closeParts, roomParts];
 }
 
-/** A sandalled foot that points along +Z, with its heel near the origin. */
+/** A bare foot that points along +Z, with its heel near the origin. */
 function footParts(s: number): THREE.BufferGeometry[] {
   const outline = (z: number) => 0.0165 + 0.0085 * ease(-0.02, 0.075, z) - 0.002 * bell(z - 0.03, 0.02);
   const parts = [
@@ -1043,41 +1045,29 @@ function footParts(s: number): THREE.BufferGeometry[] {
       const top = 0.044 * (1 - ease(-0.005, 0.078, z)) + 0.0135;
       const [c, sn] = [Math.cos(a), Math.sin(a)];
       // Around +Z the angle runs from the top (cos = 1) to the sole.
-      out.set(sn * outline(z) * round + s * 0.004 * ease(0.02, 0.09, z), 0.008 + Math.max(0, c) ** 0.85 * top * round, z);
+      out.set(sn * outline(z) * round + s * 0.004 * ease(0.02, 0.09, z), Math.max(0, c) ** 0.85 * top * round, z);
       out.x *= -1;
       return 0.85 + 0.15 * c;
     }, 'beaten', { cols: 2, rows: 3 }),
-    // The sole of the sandal, a little wider than the foot.
-    modelled(20, 3, (a, v, out) => {
-      const z = 0.034 + 0.068 * Math.cos(a);
-      const r = v === 0 || v === 1 ? 0 : 1;
-      out.set(Math.sin(a) * (outline(z) + 0.0045) * r, v < 0.5 ? 0.0005 : 0.0085, r ? z : 0.034);
-      return 0.7;
-    }),
   ];
   for (let i = 0; i < 5; i++) {
     const x = s * (-0.0185 + 0.0092 * i);
     const size = [0.0070, 0.0056, 0.0053, 0.0049, 0.0045][i]!;
     const z = 0.083 - 0.0042 * i - (i === 0 ? 0.002 : 0);
-    parts.push(limb([v3(x * 0.92, 0.0150, z - 0.012), v3(x, 0.0158, z + 0.002), v3(x * 1.02, 0.0125, z + 0.012)], up, 5, 6, (t) => {
+    parts.push(limb([v3(x * 0.92, 0.0070, z - 0.012), v3(x, 0.0078, z + 0.002), v3(x * 1.02, 0.0060, z + 0.012)], up, 5, 6, (t) => {
       const r = size * Math.sqrt(clamp01(1 - ((t - 0.45) / 0.56) ** 4));
       return [r, r * 0.86];
     }, (_, a) => 0.6 + 0.4 * Math.cos(a)));
   }
-  const strap = (points: THREE.Vector3[]) =>
-    parts.push(limb(points, up, 8, 4, () => [0.0042, 0.0016], () => 0.8));
-  const bridge = (z0: number, z1: number, h: number) => {
-    const w = outline((z0 + z1) / 2) + 0.0015;
-    strap([v3(-w, 0.008, z0), v3(-w * 0.72, h * 0.80, z0 * 0.7 + z1 * 0.3), v3(0, h, (z0 + z1) / 2), v3(w * 0.72, h * 0.80, z1 * 0.7 + z0 * 0.3), v3(w, 0.008, z1)]);
-  };
-  bridge(0.060, 0.052, 0.0315);
-  bridge(0.018, 0.048, 0.0410);
-  bridge(0.048, 0.018, 0.0410);
   return parts;
 }
 
-// Both pairs use the same carved figure in unit height, facing local +Z. Builds both `close` and `room` in a single pass.
-export function figurePair(gClose: Group, gRoom: Group, gold: Mat, height: number, yaw: number, bow: number, seed: number) {
+// The sculpt faces local +Z. Both levels share the same pose and proportions.
+export function figurePair(
+  gClose: Group, gRoom: Group, gold: Mat, height: number, yaw: number, bow: number, seed: number,
+  options?: { monumental?: boolean; mikshahBase?: boolean; headYaw?: number },
+) {
+  const { monumental = height === ARON.solomonCheruvim[0]!.size[1], mikshahBase = !monumental, headYaw = 0 } = options ?? {};
   const rand = seededRandom(seed);
   const rootClose = at(gClose, origin);
   const rootRoom = at(gRoom, origin);
@@ -1085,24 +1075,23 @@ export function figurePair(gClose: Group, gRoom: Group, gold: Mat, height: numbe
     r.scale.setScalar(height);
     r.rotation.y = yaw;
   }
-  const base = 0.036;
-  // A low plinth with two worked edges, beaten from the same gold.
-  const [plinthC, plinthR] = modelledPair(72, 12, (a, v, out) => {
-    const row = Math.round(v * 12);
-    const [r, y] = ([[0, 0], [1, 0], [1, 0.004], [0.995, 0.013], [0.972, 0.0165], [0.945, 0.0172], [0.938, 0.020], [0.935, 0.027],
-      [0.925, 0.0325], [0.905, 0.0352], [0.86, base], [0.5, base], [0, base]] as const)[row]!;
-    // Between an ellipse and a rectangle.
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    const k = r / (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** 0.2;
-    out.set(s * k * 0.172, y, 0.012 + c * k * 0.142);
-    return row === 4 || row === 5 ? 0.45 : 1;
-  }, 'beaten', { cols: 2 });
-  mesh(rootClose, gold, plinthC);
-  mesh(rootRoom, gold, plinthR);
+  // On the Kapores, a shallow flange flares seamlessly into the gold plate (mikshah, Shemos 25:18).
+  // Solomon's freestanding olivewood Keruvim stand barefoot directly on the Devir floor (II Divrei HaYamim 3:13) with no pedestal.
+  const base = mikshahBase ? 0.007 : 0;
+  if (mikshahBase) {
+    const profile: Profile = [[0, -0.001], [1, -0.001], [0.96, 0], [0.90, 0.001], [0.81, 0.005], [0.75, base], [0, base]];
+    const [baseC, baseR] = modelledPair(48, profile.length - 1, (a, v, out) => {
+      const [r, y] = profile[Math.round(v * (profile.length - 1))]!;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const k = r / (c ** 4 + s ** 4) ** 0.25;
+      out.set(s * k * 0.155, y, 0.036 + c * k * 0.138);
+      return 1;
+    }, 'beaten', {}, { cols: 2 });
+    mesh(rootClose, gold, baseC);
+    mesh(rootRoom, gold, baseR);
+  }
   const bodyClose = at(rootClose, [0, base, 0]);
   const bodyRoom = at(rootRoom, [0, base, 0]);
-  bodyClose.scale.setScalar(0.955);
-  bodyRoom.scale.setScalar(0.955);
   const addPair = (
     [geoC, geoR]: [THREE.BufferGeometry, THREE.BufferGeometry],
     parentC = bodyClose,
@@ -1117,14 +1106,14 @@ export function figurePair(gClose: Group, gRoom: Group, gold: Mat, height: numbe
     mesh(parentR, gold, geo.clone(), p);
   };
 
-  // Weight rests on one leg. The other knee bends forward under the cloth.
+  // Standing evenly on both feet (II Divrei HaYamim 3:13).
   for (const s of sides) {
-    const footPos: Vec3 = [s * 0.047, 0, s > 0 ? 0.046 : 0.012];
+    const footPos: Vec3 = [s * 0.047, 0, 0.022];
     const footC = at(bodyClose, footPos);
     const footR = at(bodyRoom, footPos);
-    footC.rotation.y = footR.rotation.y = s * (s > 0 ? 0.20 : 0.13);
+    footC.rotation.y = footR.rotation.y = s * 0.10;
     for (const part of footParts(s)) addBoth(part, footC, footR);
-    addBoth(limb([v3(s * 0.047, 0.030, s > 0 ? 0.044 : 0.010), v3(s * 0.047, 0.07, s > 0 ? 0.038 : 0.002), v3(s * 0.048, 0.16, s > 0 ? 0.03 : 0)],
+    addBoth(limb([v3(s * 0.047, 0.025, 0.022), v3(s * 0.047, 0.07, 0.012), v3(s * 0.047, 0.16, 0.004)],
       v3(0, 0, 1), 3, 8, (t) => [0.0155 + 0.010 * t, 0.0165 + 0.012 * t]));
   }
 
@@ -1134,16 +1123,14 @@ export function figurePair(gClose: Group, gRoom: Group, gold: Mat, height: numbe
     const row = Math.round(v * 52);
     const y = 0.050 + 0.575 * clamp01((row - 2) / 50);
     const open = 1 - (y - 0.05) / 0.575;
-    const knee = bell((a > Math.PI ? a - tau : a) - 0.46, 0.36) * bell(y - 0.30, 0.11);
-    const shin = bell((a > Math.PI ? a - tau : a) - 0.50, 0.30) * (1 - ease(0.30, 0.42, y));
-    const deep = (0.0075 + 0.026 * open ** 0.8) * (1 - 0.75 * Math.max(knee, shin * 0.8));
+    const deep = 0.0075 + 0.026 * open ** 0.8;
     const fold = pleat(a, 15, seed, y) * 0.78 + pleat(a, 31, seed + 4, y) * 0.22;
     const inside = row < 2 ? (row === 0 ? 0 : 0.86) : 1;
     const rx = along([[0.05, 0.130], [0.28, 0.112], [0.48, 0.102], [0.625, 0.076]], y) + (fold - 0.65) * deep;
-    const rz = along([[0.05, 0.102], [0.28, 0.090], [0.47, 0.084], [0.625, 0.060]], y) + (fold - 0.65) * deep + knee * 0.030 + shin * 0.012;
+    const rz = along([[0.05, 0.102], [0.28, 0.090], [0.47, 0.084], [0.625, 0.060]], y) + (fold - 0.65) * deep;
     const hem = row < 3 ? 0.0045 * Math.sin(3 * a + seed) + 0.004 * fold : 0;
     out.set(s * rx * inside, (row < 2 ? 0.058 : y) - hem, 0.004 + c * rz * inside);
-    return row < 2 ? 0 : 0.18 + 0.95 * fold + knee * 0.4;
+    return row < 2 ? 0 : 0.18 + 0.95 * fold;
   }, 'beaten', { cols: 2, rows: 2, from: 4 }, { cols: 2, rows: 4, from: 4 }));
   // Above the belt the cloth swells a little and hangs from the shoulders.
   addPair(modelledPair(152, 46, (a, v, out) => {
@@ -1231,8 +1218,8 @@ export function figurePair(gClose: Group, gRoom: Group, gold: Mat, height: numbe
     out.set(Math.sin(w) * (0.0455 + r * Math.cos(a)), 0.828 - 0.016 * Math.max(0, Math.cos(w)) + r * Math.sin(a), 0.001 + Math.cos(w) * (0.0420 + r * Math.cos(a)));
     return 0.6 + 0.4 * Math.cos(a);
   }, 'beaten', {}, { rows: 2, from: 0 }));
-  const headClose = at(bodyClose, [0, 0.872, 0.006]);
-  const headRoom = at(bodyRoom, [0, 0.872, 0.006]);
+  const headClose = new THREE.Group();
+  const headRoom = new THREE.Group();
   headClose.rotation.x = headRoom.rotation.x = bow;
   const skullClose = at(headClose, [0, 0.054, 0.010]);
   const skullRoom = at(headRoom, [0, 0.054, 0.010]);
@@ -1240,6 +1227,18 @@ export function figurePair(gClose: Group, gRoom: Group, gold: Mat, height: numbe
   const [hairClose, hairRoom] = hairGeometryPair(rand);
   for (const part of hairClose) mesh(skullClose, gold, part);
   for (const part of hairRoom) mesh(skullRoom, gold, part);
+
+  // Both Kapores and Solomon's Keruvim keep youthful childlike proportions (ma'aseh tza'atzu'im,
+  // II Divrei HaYamim 3:10; Rashbam, Bava Basra 99a). Measure the bowed crown so the full figure fits height.
+  for (const [body, head] of [[bodyClose, headClose], [bodyRoom, headRoom]] as const) {
+    const crownHeight = new THREE.Box3().setFromObject(head, true).max.y;
+    const scale = (1 - base) / (0.872 + crownHeight);
+    body.scale.setScalar(scale);
+    head.position.set(0, 0.872, 0.006);
+    if (headYaw) head.rotation.y = headYaw;
+    body.add(head);
+  }
+  return [headClose, headRoom] as const;
 }
 
 /** One feather from `a` to `b`: built once and thinned for both `close` and `room`. */
@@ -1314,6 +1313,43 @@ export function wingPair(gClose: Group, gRoom: Group, gold: Mat, bone: Vec3[], e
   mesh(gRoom, gold, boneR);
 }
 
+// The roots spring from the shoulders. Turn the trailing edge upward behind
+// the figures so even the curved feather tips clear ten tefachim over the lid.
+export function kaporesWings(close: Group, room: Group, gold: Mat, i: number) {
+  const c = ARON.cheruvim[i]!;
+  const s = -Math.sign(c.position[2]);
+  const h = c.size[1];
+  for (const k of sides) {
+    wingPair(close, room, gold,
+      [[k * 0.10, h * 0.755, -s * 0.075], [k * 0.19, h * 0.895, -s * 0.28], [k * 0.27, h + 0.10, -s * 0.30],
+        [k * 0.28, h + 0.29, -s * 0.06], [k * 0.25, h + 0.31, s * 0.28]],
+      [[k * 0.15, h * 0.34, -s * 0.27], [k * 0.23, h * 0.60, -s * 0.24], [k * 0.28, h * 0.88, -s * 0.20],
+        [k * 0.29, h + 0.07, -s * 0.055], [k * 0.26, h + 0.06, s * 0.45], [k * 0.19, h + 0.04, s * 0.88]],
+      v3(k, 0, 0), 0.026, 50 + i * 2 + k);
+  }
+}
+
+/** Return the heads in the same local amos as the wings, ready for independent batching. */
+export function kaporesCheruv(close: Group, room: Group, gold: Mat, i: number) {
+  const c = ARON.cheruvim[i]!;
+  const yaw = c.position[2] < 0 ? 0 : Math.PI;
+  const heads = figurePair(close, room, gold, c.size[1], yaw, 0.5, 11 + i * 6, { mikshahBase: true });
+  close.attach(heads[0]);
+  room.attach(heads[1]);
+  kaporesWings(close, room, gold, i);
+  return heads;
+}
+
+/** The two inward faces turn in opposite directions to look east (+X). */
+export function setCheruvimFacing(root: THREE.Object3D, facing: ShittahOptions['cheruvimFacing']) {
+  root.traverse((part) => {
+    if (part.userData.cheruvTurn === undefined) return;
+    part.rotation.y = facing === 'facing_house' ? part.userData.cheruvTurn : 0;
+    part.updateMatrix(); // The workshop freezes static section transforms after batching.
+    part.updateMatrixWorld(true);
+  });
+}
+
 function cheruvim({ m, section, versions }: Workshop) {
   const dualVersions = (part: Group, errors: readonly [number, number], build: (close: Group, room: Group) => void) => {
     let roomStash: Group | undefined;
@@ -1327,25 +1363,22 @@ function cheruvim({ m, section, versions }: Workshop) {
     });
   };
   const small = beatenGold(m.pureGold, 0.021);
+  const errors = [0, 0.0014] as const;
   ARON.cheruvim.forEach((c, i) => {
-    const g = section('Kapores cheruv', 'aron_habris', c.position);
-    const s = -Math.sign(c.position[2]);
-    dualVersions(g, [0, 0.0014], (close, room) => {
-      figurePair(close, room, small, c.size[1], s > 0 ? 0 : Math.PI, 0.5, 11 + i * 6);
-      for (const k of sides) {
-        // The wings rise behind the back and spread over the Kapores, with ten
-        // tefachim of clear space below them (Shemos 25:20, Sukkah 5b).
-        wingPair(close, room, small,
-          [[k * 0.07, 1.10, -s * 0.10], [k * 0.19, 1.36, -s * 0.30], [k * 0.27, 1.70, -s * 0.31], [k * 0.28, 1.89, -s * 0.06], [k * 0.25, 1.91, s * 0.28]],
-          [[k * 0.15, 0.50, -s * 0.27], [k * 0.23, 0.92, -s * 0.24], [k * 0.28, 1.36, -s * 0.17], [k * 0.29, 1.672, s * 0.06], [k * 0.26, 1.685, s * 0.45], [k * 0.19, 1.68, s * 0.88]],
-          v3(k, 0, 0), 0.026, 50 + i * 2 + k);
-      }
+    const body = section('Kapores cheruv', 'aron_habris', c.position);
+    const pivot = section('Kapores cheruv', 'aron_habris', c.position);
+    pivot.userData.cheruvTurn = -Math.sign(c.position[2]) * Math.PI / 2;
+    dualVersions(body, errors, (close, room) => {
+      const heads = kaporesCheruv(close, room, small, i);
+      versions(pivot, errors, (target, level) => target.add(heads[level]!));
     });
   });
   const large = beatenGold(m.pureGold, 0.10);
   ARON.solomonCheruvim.forEach((c, i) => {
     const olivewood = () => section('Olivewood cheruv', 'solomon_cheruvim', c.position);
-    dualVersions(olivewood(), [0, 0.0024], (close, room) => figurePair(close, room, large, c.size[1], Math.PI / 2, 0.06, 23 + i * 6));
+    // Slight inward head turn ("like a student taking leave of his teacher", Bava Basra 99a) while facing East toward the House.
+    const headYaw = Math.sign(c.position[2]) * 0.24;
+    dualVersions(olivewood(), [0, 0.0024], (close, room) => figurePair(close, room, large, c.size[1], Math.PI / 2, 0.06, 23 + i * 6, { monumental: true, mikshahBase: false, headYaw }));
     // A wing spans half of the room. On its own, it does not bring the figure with it into every view.
     c.wingTips.forEach((target, j) => {
       // Five amos to each tip: one touches the wall and one the other cheruv (I Melachim 6:24-27).

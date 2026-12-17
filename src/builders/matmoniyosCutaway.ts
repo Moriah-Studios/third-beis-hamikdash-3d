@@ -12,7 +12,8 @@
  * and zero runtime allocations in `update(elapsed)`.
  */
 import * as THREE from 'three';
-import { AMAH, type Vec3 } from '../data/dimensions';
+import { AMAH, ARON, type Vec3 } from '../data/dimensions';
+import { at, kaporesCheruv } from './sacredVessels';
 import { mergeRigidParts } from '../engine/visibility';
 import { tagSource } from '../engine/sourceTags';
 import { TILE_METERS, applyBoxUV, type MaterialLibrary } from '../materials/textures';
@@ -495,7 +496,8 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   }
 
   // Golden Kapores lid (1.5 × 2.5 × 1 tefach ≈ 0.17 amos)
-  addBox(aron, goldMat, -0.78, 0.78, 1.50, 1.68, -1.28, 1.28);
+  const lidTop = ARON.size[1] + ARON.kapores.size[1];
+  addBox(aron, goldMat, -0.78, 0.78, ARON.size[1], lidTop, -1.28, 1.28);
 
   // Twin Badim carrying poles running East–West + 4 rings
   for (const sz of [-0.56, 0.56]) {
@@ -513,39 +515,31 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
     }
   }
 
-  // Twin sculpted golden Cheruvim atop the Kapores with outspread arching wings
-  for (const s of [-1, 1]) {
-    const cz = s * 0.74;
-    const basePed = new THREE.CylinderGeometry(0.18, 0.22, 0.10, 12);
-    addMesh(aron, basePed, goldMat, 0, 1.73, cz);
-    const torsoGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.44, 10);
-    addMesh(aron, torsoGeo, goldMat, 0, 1.98, cz);
-    const headGeo = new THREE.SphereGeometry(0.115, 10, 8);
-    addMesh(aron, headGeo, goldMat, 0, 2.28, cz - s * 0.03);
-
-    for (const sideX of [-1, 1]) {
-      const wingCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(sideX * 0.08, 2.10, cz + s * 0.06),
-        new THREE.Vector3(sideX * 0.26, 2.52, cz + s * 0.20),
-        new THREE.Vector3(sideX * 0.34, 2.74, cz - s * 0.16),
-        new THREE.Vector3(sideX * 0.24, 2.66, cz - s * 0.56),
-      ]);
-      const wingMain = new THREE.TubeGeometry(wingCurve, 14, 0.065, 8, false);
-      wingMain.translate(0, -2.10, 0);
-      wingMain.scale(0.65, 1.35, 1.0);
-      wingMain.translate(0, 2.10, 0);
-      addMesh(aron, wingMain, goldMat);
-
-      const wingEdgeCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(sideX * 0.08, 2.02, cz + s * 0.05),
-        new THREE.Vector3(sideX * 0.24, 2.34, cz + s * 0.14),
-        new THREE.Vector3(sideX * 0.29, 2.50, cz - s * 0.22),
-        new THREE.Vector3(sideX * 0.19, 2.48, cz - s * 0.58),
-      ]);
-      const wingSub = new THREE.TubeGeometry(wingEdgeCurve, 12, 0.045, 7, false);
-      addMesh(aron, wingSub, goldMat);
-    }
-  }
+  // Keep the sculpt's room detail and vertex shading in the chamber light.
+  // Only the two heads need separate batches to turn toward the Heichal.
+  const cheruvGold = cloneLit(materials.pureGold, 'matmoniyos-cheruvim', 0x735212, 0.38, 0.27);
+  cheruvGold.vertexColors = true;
+  const heads = ARON.cheruvim.map((c, i) => {
+    const close = new THREE.Group();
+    const room = at(aron, [0, lidTop, c.position[2]]);
+    const [, head] = kaporesCheruv(close, room, cheruvGold, i);
+    close.traverse((part) => {
+      if (part instanceof THREE.Mesh) part.geometry.dispose();
+    });
+    room.traverse((part) => {
+      if (part instanceof THREE.Mesh) trackGeo(part.geometry);
+    });
+    const parts: THREE.Mesh[] = [];
+    head.traverse((part) => {
+      if (part instanceof THREE.Mesh) parts.push(part);
+    });
+    room.updateWorldMatrix(true, true);
+    const pivot = new THREE.Mesh(mergeRigidParts(room, parts), cheruvGold);
+    pivot.position.copy(group.worldToLocal(room.getWorldPosition(new THREE.Vector3())));
+    pivot.userData.cheruvTurn = -Math.sign(c.position[2]) * Math.PI / 2;
+    head.removeFromParent();
+    return pivot;
+  });
 
   // --- (B) Tzintzenes HaMan (Golden Jar of Manna) ----------------------------
   const mannaJar = new THREE.Group();
@@ -697,6 +691,10 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
     group.add(mesh);
   }
   group.remove(vaultGroup, shaftGroup);
+  for (const head of heads) {
+    trackGeo(head.geometry);
+    group.add(head);
+  }
   for (const geometry of originals) geometry.dispose();
   batches.clear();
   group.matrixAutoUpdate = false;
@@ -736,7 +734,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
       beamOuterMat.opacity = 0.12 + 0.035 * Math.sin(elapsed * 1.9);
       beamCoreMat.opacity = 0.23 + 0.055 * Math.sin(elapsed * 2.5 + 0.7);
       glowHaloMat.opacity = 0.085 + 0.025 * Math.cos(elapsed * 1.6);
-      goldMat.emissiveIntensity = 0.34 + 0.07 * Math.sin(elapsed * 1.5);
+      cheruvGold.emissiveIntensity = goldMat.emissiveIntensity = 0.34 + 0.07 * Math.sin(elapsed * 1.5);
       for (let i = 0; i < motes.length; i++) {
         const m = motes[i]!;
         const progress = ((elapsed * m.speed + m.phase) % m.ySpan + m.ySpan) % m.ySpan;
