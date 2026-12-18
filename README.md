@@ -164,6 +164,18 @@ The Hebrew interface runs from right to left and uses Hebrew text throughout. Th
 - **GLB export:** Download the architecture, vessels and figures as binary glTF in metres, Y up. The sky, terrain, particles and shader effects are left out.
 - **Sound:** The browser synthesizes the instruments, the voices of the court, the water and the fire.
 
+### Engine Packs
+
+GitHub Releases provide the models from [mikdash.app](https://mikdash.app) as modular packs with separate terrain, era models, Shittah variants, assembly instructions and colliders. Choose the ZIP for your engine and verify it against the matching `.sha256` file.
+
+| Engine | Release ZIP suffix | Integration |
+|---|---|---|
+| Unity / Quest | `-meshopt.zip` | [Unity setup](engines/unity/README.md) |
+| Unreal Engine 5.4/5.5 | `-desktop-hd.zip` | [MIT-licensed C++ plugin and setup](engines/unreal/README.md) in `engines/unreal/` |
+| Godot | `-godot.zip` | [Godot project](engines/godot/) |
+
+The exported models and data retain their own GPL-3.0 license.
+
 ### Feedback
 
 The feedback form in the site takes a correction to a source, a visual comment, a bug or a suggestion. It can attach a link to the exact camera view. The report goes to the site’s own `/api/feedback` address, so the visitor stays on the page and needs no account. Reports may be listed publicly, so the form asks for no contact details and tells visitors to leave out anything private.

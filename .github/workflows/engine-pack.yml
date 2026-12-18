@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: ${{ fromJson(github.event_name == 'release' && '["quest-vr","godot"]' || inputs.profile == 'all' && '["web-lite","quest-vr","desktop-hd","godot"]' || format('[{0}]', toJSON(inputs.profile))) }}
+        profile: ${{ fromJson(github.event_name == 'release' && '["quest-vr","desktop-hd","godot"]' || inputs.profile == 'all' && '["web-lite","quest-vr","desktop-hd","godot"]' || format('[{0}]', toJSON(inputs.profile))) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -133,7 +133,7 @@ jobs:
           const profile = process.env.MATRIX_PROFILE;
           const sizes = { 'web-lite': 512, 'quest-vr': 1024, 'desktop-hd': 2048, godot: 1024 };
           if (!Object.hasOwn(sizes, profile)) throw new Error('Invalid export profile');
-          const modular = eventName === 'workflow_dispatch' && process.env.INPUT_MODULAR === 'true';
+          const modular = eventName === 'release' || process.env.INPUT_MODULAR === 'true';
           const variant = profile === 'quest-vr' ? 'meshopt' : profile;
           let eras;
           let keilim;
@@ -287,6 +287,7 @@ jobs:
       - name: Archive Engine Pack (.zip + .sha256)
         env:
           ARCHIVE_NAME: ${{ steps.config.outputs.archive_name }}
+          MODULAR: ${{ steps.config.outputs.modular }}
         run: |
           set -euo pipefail
           mkdir -p out/release
@@ -300,6 +301,9 @@ jobs:
           )
           (
             cd out/release
+            if [[ "$MODULAR" == true ]]; then
+              unzip -tq "$ARCHIVE_NAME" manifest.json data/assemblies.json data/colliders.json
+            fi
             sha256sum "${ARCHIVE_NAME}" > "${ARCHIVE_NAME}.sha256"
             ls -lh "${ARCHIVE_NAME}" "${ARCHIVE_NAME}.sha256"
           )

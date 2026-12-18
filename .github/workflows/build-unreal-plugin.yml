@@ -1,0 +1,139 @@
+name: Build & Verify Unreal Engine 5 Plugin
+
+on:
+  push:
+    paths: ['engines/unreal/**', '.github/workflows/build-unreal-plugin.yml']
+  pull_request:
+    paths: ['engines/unreal/**', '.github/workflows/build-unreal-plugin.yml']
+  workflow_dispatch:
+    inputs:
+      ue_version:
+        description: Unreal Engine version
+        type: choice
+        options: ['5.5', '5.4']
+        default: '5.5'
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  PLUGIN: ThirdBeisHaMikdashEnginePack
+
+jobs:
+  verify-unreal-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check descriptor, MIT license, content and reflection headers
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          root = Path('engines/unreal')
+          name = os.environ['PLUGIN']
+          plugin = root / name
+          descriptor = json.loads((plugin / f'{name}.uplugin').read_text())
+          assert descriptor['FileVersion'] == 3
+          assert any(m['Name'] == name and m['Type'] == 'Runtime' and m['LoadingPhase'] == 'Default'
+                     for m in descriptor['Modules']), 'Missing runtime module'
+          # The bridge declares its license in LICENSE. UE descriptors may omit License.
+          license_text = (root / 'LICENSE').read_text()
+          assert license_text.startswith('MIT License') and 'Permission is hereby granted' in license_text
+          assert 'THE SOFTWARE IS PROVIDED "AS IS"' in license_text
+          for field in ('License', 'LicenseName', 'SPDXLicenseIdentifier'):
+              if field in descriptor:
+                  assert descriptor[field] in ('MIT', 'MIT License'), field
+
+          forbidden = re.compile(r'sefaria|septuagint|mikdash\.farbreng\.org|org\.farbreng\.mikdash', re.I)
+          literals = re.compile(r'''"((?:\\.|[^"\\\n])*)"|'((?:\\.|[^'\\\n])*)' ''', re.X)
+          for file in subprocess.check_output(['git', 'ls-files', '-z', str(root)]).decode().split('\0'):
+              if not file:
+                  continue
+              text = Path(file).read_text()
+              assert not forbidden.search(text), f'Forbidden reference in {file}'
+              for match in literals.finditer(text):
+                  value = match[1] or match[2] or ''
+                  if re.search('[א-ת]', value) and re.search('[a-zA-Z]', value):
+                      raise ValueError(f'Mixed Hebrew literal in {file}: {value}')
+
+          headers = list((plugin / 'Source').rglob('*.h'))
+          assert headers, 'Missing headers'
+          for header in headers:
+              code = re.sub(r'//[^\n]*|/\*.*?\*/', '', header.read_text(), flags=re.S)
+              includes = re.findall(r'^\s*#\s*include\s*[<"]([^">]+)', code, re.M)
+              generated = [i for i in includes if i.endswith('.generated.h')]
+              macros = re.findall(r'\b(UCLASS|USTRUCT|UENUM|UFUNCTION)\b\s*(\(?)', code)
+              if not macros and not generated:
+                  continue
+              assert generated == [header.stem + '.generated.h'] == includes[-1:], header
+              assert all(paren for _, paren in macros), header
+              code = literals.sub('', code)
+              assert len(re.findall(r'\bGENERATED_BODY\s*\(', code)) == sum(
+                  kind in ('UCLASS', 'USTRUCT') for kind, _ in macros), header
+              stack = []
+              for token in re.findall(r'[(){}\[\]]', code):
+                  if token in '({[':
+                      stack.append(token)
+                  else:
+                      assert stack and stack.pop() == {')':'(', '}':'{', ']':'['}[token], header
+              assert not stack, header
+          PY
+
+      - name: Check codec installer syntax and test archive extraction
+        run: |
+          python3 -m py_compile engines/unreal/install_codec.py
+          python3 engines/unreal/test_archive.py
+
+  compile-ue5-plugin:
+    needs: verify-unreal-plugin
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      UE_VERSION: ${{ inputs.ue_version || '5.5' }}
+    steps:
+      - name: Check Epic container access
+        id: epic
+        env:
+          EPIC_USER: ${{ secrets.EPIC_GHCR_USER }}
+          EPIC_TOKEN: ${{ secrets.EPIC_GHCR_TOKEN }}
+        run: |
+          if [[ -z "$EPIC_USER" || -z "$EPIC_TOKEN" ]]; then
+            echo 'Skipped Unreal compilation. Both EPIC_GHCR_USER and EPIC_GHCR_TOKEN are required.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf '%s' "$EPIC_TOKEN" | docker login ghcr.io -u "$EPIC_USER" --password-stdin
+          echo 'enabled=true' >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.epic.outputs.enabled == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Package Linux plugin with Unreal Automation Tool
+        if: steps.epic.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io' EXIT
+          python3 engines/unreal/install_codec.py
+          mkdir package
+          chmod 777 package
+          docker run --rm \
+            -v "$PWD/engines/unreal/$PLUGIN:/plugin:ro" \
+            -v "$PWD/package:/package" \
+            --entrypoint /home/ue4/UnrealEngine/Engine/Build/BatchFiles/RunUAT.sh \
+            "ghcr.io/epicgames/unreal-engine:dev-slim-$UE_VERSION" \
+            BuildPlugin -Plugin="/plugin/$PLUGIN.uplugin" -Package="/package/$PLUGIN" -TargetPlatforms=Linux
+          sudo cp engines/unreal/LICENSE "package/$PLUGIN/"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.epic.outputs.enabled == 'true'
+        with:
+          name: ${{ env.PLUGIN }}-UE${{ env.UE_VERSION }}-Linux
+          path: package/
+          if-no-files-found: error
