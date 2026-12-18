@@ -153,6 +153,7 @@ export class Walkthrough {
   dispose(): void {
     this.listeners.abort();
     this.stop();
+    document.body.classList.remove('has-walkthrough');
     this.element.remove();
   }
 
@@ -208,6 +209,7 @@ export class Walkthrough {
   private setVisible(on: boolean): void {
     if (on === this.visible) return;
     this.visible = on;
+    document.body.classList.toggle('has-walkthrough', on);
     if (on) {
       const active = document.activeElement;
       this.returnFocus = active instanceof HTMLElement && active !== document.body ? active : null;

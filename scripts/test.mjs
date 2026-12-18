@@ -2543,6 +2543,40 @@ async function checkPass21(vite) {
   assert.equal(nextEraFor('bayis_shlishi', DEFAULT_SHITTAH, { taimPlan: 'rambam_nested' }), 'bayis_sheni',
     'Single Bayis Sheni toggle from bayis_shlishi should switch to bayis_sheni');
   console.log('  PASS  setShittah preset/toggle era-retention matrix verified');
+
+  // 3. Pass #21C visual/UI regression checks.
+  const presentDaySrc = stripComments(fs.readFileSync(path.join(ROOT, 'src/builders/presentDayMount.ts'), 'utf8'));
+  assert.ok(!/\brampSegs\s*=\s*8\b/.test(presentDaySrc), 'presentDayMount.ts must not revert Mughrabi Ramp to 8 disconnected blocks');
+  assert.ok(presentDaySrc.includes('rotateX(rampPitch)'), 'presentDayMount.ts must build a continuous pitched Mughrabi Ramp deck');
+  assert.ok(presentDaySrc.includes("trunks.name = 'Olive trunks'") && presentDaySrc.includes('new THREE.InstancedMesh(bark, barkMat, kept.length)'),
+    'presentDayMount.ts must render olive trunks via InstancedMesh');
+  assert.ok(presentDaySrc.includes('TB_NO_POINT_LIGHTS'), 'presentDayMount.ts olive trunk material must define TB_NO_POINT_LIGHTS');
+
+  const korbanosStageSrc = stripComments(fs.readFileSync(path.join(ROOT, 'src/builders/korbanosStage.ts'), 'utf8'));
+  assert.ok(korbanosStageSrc.includes('THREE.NormalBlending'), 'korbanosStage.ts Classroom rings must use THREE.NormalBlending');
+  assert.ok(!korbanosStageSrc.includes('THREE.AdditiveBlending'), 'korbanosStage.ts must not use THREE.AdditiveBlending for Classroom rings');
+
+  const hudSrc = stripComments(fs.readFileSync(path.join(ROOT, 'src/ui/hud.ts'), 'utf8'));
+  const whatsNewMatch = hudSrc.match(/private async openWhatsNew\(\): Promise<void> \{([\s\S]*?)\n  \}/);
+  assert.ok(whatsNewMatch && whatsNewMatch[1].includes('this.setMore(false);'),
+    'hud.ts openWhatsNew() must call this.setMore(false) to close #hud-menu');
+
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'src/styles/main.css'), 'utf8');
+  assert.ok(/\.apps-modal\s*\{[\s\S]*?padding:\s*max\(20px,/.test(cssSrc),
+    'main.css .apps-modal must have generous viewport padding (>= 20px)');
+  assert.ok(/@media\s*\(max-width:\s*520px\)\s*\{[\s\S]*?\.src-tabs\s*\{[\s\S]*?display:\s*grid;/.test(cssSrc),
+    'main.css must define a mobile grid rule for .src-tabs at max-width: 520px');
+
+  const { UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  assertPureHebrewValue(UI_STRINGS.he.presentOnlyTitle, 'i18n.he.presentOnlyTitle');
+
+  const bridgeCalls = [...mainSrc.matchAll(/setWestBridgeVisible\(([^)]*)\)/g)].map((m) => m[1].trim());
+  assert.ok(bridgeCalls.length >= 3, `Expected >=3 setWestBridgeVisible calls in src/main.ts, got ${bridgeCalls.length}`);
+  for (const arg of bridgeCalls) {
+    assert.match(arg, /^(?:startEra|era) === 'bayis_shlishi' && !existingPlatformOn$/,
+      `setWestBridgeVisible must be gated to bayis_shlishi && !existingPlatformOn, got: ${arg}`);
+  }
+  console.log('  PASS  Pass #21C visual/UI regression checks (Mughrabi ramp, olive trunks, NormalBlending rings, What\'s New modal, mobile Hebrew tabs, presentOnlyTitle, west bridge gating)');
 }
 
 async function checkPass16(vite) {

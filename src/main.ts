@@ -289,14 +289,15 @@ const storedShittah = (): string | null => storedValue(SHITTAH_KEY);
 let lang: Lang = (params.get('lang') ?? storedLanguage()) === 'he' ? 'he' : 'en';
 
 /** The name of the Beis HaMikdash in view. */
-const templeName = (era: TempleEraId): string => (era === 'bayis_shlishi' ? t(lang, 'title') : TEMPLE_ERA_MAP[era][lang].name);
+const templeName = (era: TempleEraId, presentOnly = false): string =>
+  (presentOnly ? t(lang, 'presentOnlyTitle') : era === 'bayis_shlishi' ? t(lang, 'title') : TEMPLE_ERA_MAP[era][lang].name);
 
 /** The parts of index.html that show or speak words. */
-function labelPage(era: TempleEraId = 'bayis_shlishi'): void {
+function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): void {
   const root = document.documentElement;
   root.lang = lang;
   root.dir = lang === 'he' ? 'rtl' : 'ltr';
-  document.title = templeName(era);
+  document.title = templeName(era, presentOnly);
   document.querySelector('meta[name="description"]')?.setAttribute('content', t(lang, 'description'));
   document.getElementById('app')?.setAttribute('aria-label', t(lang, 'appLabel'));
   const title = document.querySelector<HTMLElement>('#loader h1');
@@ -1754,6 +1755,7 @@ async function boot(): Promise<Temple> {
     const useHerodianMount = era === 'bayis_sheni' || (era === 'bayis_shlishi' && existingPlatformOn);
     const mountMode = today === 'present_only' ? 'none' : useHerodianMount ? 'herodian' : 'square';
     engine.terrain?.setMountMode(mountMode);
+    engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
     engine.setMountShadowMode(mountMode);
     engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
     existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only');
@@ -1813,6 +1815,7 @@ async function boot(): Promise<Temple> {
     syncToday(today !== 'off');
     syncLife(lifeAllowed());
     syncMountMode();
+    labelPage(era, today === 'present_only');
   };
 
   /** A sequence that is open goes on in the new era, at the same stage. */
@@ -1845,7 +1848,7 @@ async function boot(): Promise<Temple> {
         hud.notify('studyFailed');
         return;
       }
-      engine.terrain?.setWestBridgeVisible(era !== 'bayis_sheni');
+      engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
       syncMountMode();
       life?.setEra(era);
       lens?.setEra(era, shittah);
@@ -1855,7 +1858,7 @@ async function boot(): Promise<Temple> {
       scaleRef?.setEra(era);
       if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
       film.setEra(next);
-      labelPage(next);
+      labelPage(next, today === 'present_only');
     }
     if (sequence && changed) {
       startSequence(sequence.id, sequence.stage, sequence.playing);
@@ -2763,6 +2766,12 @@ async function boot(): Promise<Temple> {
           onSelectKli(nextId) {
             const st = loadVessel(nextId, false);
             if (st) keilimUi?.setKli(st);
+            if (deterministic && !exporting) {
+              keilimStage?.update(0, 0);
+              engine.scene.updateMatrixWorld(true);
+              engine.renderer.info.reset();
+              engine.render();
+            }
           },
           onExplodeChange(value) {
             keilimStage?.setExplode(value);
@@ -2810,7 +2819,13 @@ async function boot(): Promise<Temple> {
         }
       }
       hud.sync();
-      if (deterministic) draw(true);
+      if (deterministic && !exporting) {
+        // Render directly instead of draw(true), which skips while this open task is still in `pending`.
+        keilimStage.update(initialExplode > 0 ? 10 : 0, 0);
+        engine.scene.updateMatrixWorld(true);
+        engine.renderer.info.reset();
+        engine.render();
+      }
     };
     const task = run().catch((error: unknown) => {
       console.error(error);
@@ -2944,7 +2959,7 @@ async function boot(): Promise<Temple> {
 
   const setLanguage = (next: Lang): void => {
     lang = next;
-    labelPage(era);
+    labelPage(era, today === 'present_only');
     scaleRef?.setLanguage(next);
     cutaway?.setLanguage(next);
     keilimUi?.setLanguage(next);
@@ -3865,7 +3880,7 @@ async function boot(): Promise<Temple> {
 
   status(t(lang, 'loadingLight'), 96);
   // What the address asks for: first the era, whose film the time belongs to. The camera comes last, because the rest may move it.
-  engine.terrain?.setWestBridgeVisible(startEra !== 'bayis_sheni');
+  engine.terrain?.setWestBridgeVisible(startEra === 'bayis_shlishi' && !existingPlatformOn);
   setEra(startEra, false);
   film.seek(startTime);
   if (startHour !== null && !startGuide && !startLighting) film.setSolarHour(startHour);
@@ -3892,7 +3907,7 @@ async function boot(): Promise<Temple> {
   if (startHour !== null && !startLighting && !startMoment) film.setSolarHour(startHour);
   await waitForScene();
   film.land();
-  if (!deterministic && !filmRequested) openExplore();
+  if (!filmRequested) openExplore();
   const [at, look] = [point('at'), point('look')];
   if (at) {
     const held = params.has('fov') ? THREE.MathUtils.clamp(Number(params.get('fov')) || 46, 15, 100) : undefined;

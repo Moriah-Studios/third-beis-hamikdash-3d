@@ -283,13 +283,13 @@ html[lang='he'] {
   max-width: min(560px, calc(100vw - 48px));
   padding: 12px 20px;
   border-inline-start: 2px solid var(--hud-gold);
-  background: linear-gradient(90deg, rgba(13, 11, 8, 0.78), rgba(13, 11, 8, 0.5) 70%, rgba(13, 11, 8, 0));
+  background: linear-gradient(90deg, rgba(13, 11, 8, 0.88), rgba(13, 11, 8, 0.68) 72%, rgba(13, 11, 8, 0));
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
   pointer-events: none;
 }
 .hud-card p, .hud-card h2 { margin: 0; }
 .hud-card :is(p, h2):empty { display: none; }
-[dir='rtl'] .hud-card { background: linear-gradient(270deg, rgba(13, 11, 8, 0.78), rgba(13, 11, 8, 0.5) 70%, rgba(13, 11, 8, 0)); }
+[dir='rtl'] .hud-card { background: linear-gradient(270deg, rgba(13, 11, 8, 0.88), rgba(13, 11, 8, 0.68) 72%, rgba(13, 11, 8, 0)); }
 .hud:lang(he) .hud-card-dim { font-size: 0.95rem; }
 .hud-card-he { width: fit-content; font: 500 1.6rem/1.25 var(--font-hebrew); color: var(--hud-gold); }
 .hud-card-title { font: 500 1.15rem/1.3 var(--font-display); letter-spacing: 0.05em; }
@@ -1599,6 +1599,52 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     opacity: 0.88;
     pointer-events: auto;
   }
+}
+
+@media (max-width: 520px) {
+  .src-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    overflow-x: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+    padding-inline-end: 0;
+    padding-block: 4px;
+  }
+  [dir='rtl'] .src-tabs {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .src-tabs button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 36px;
+    padding: 5px 4px;
+    border: 1px solid rgba(212, 175, 55, 0.16);
+    border-radius: 6px;
+    font-size: 0.74rem;
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hud:lang(he) .src-tabs button { font-size: 0.8rem; }
+  .src-tabs span { margin-inline-start: 0; font-size: 0.72em; }
+  .src-tabs button[aria-pressed='true'] {
+    border-color: var(--hud-gold);
+    border-bottom-color: var(--hud-gold);
+    background: rgba(212, 175, 55, 0.14);
+  }
+  .hud-drawer > header { align-items: flex-start; padding-top: 2px; }
+  .hud .hud-drawer > header .hud-icon { margin-top: 4px; }
+}
+
+@media (max-width: 480px) {
+  .hud-scrub i { display: none; }
 }
 
 @media (max-width: 420px) {
@@ -3253,21 +3299,21 @@ body.keilim-studio-active .cutaway-card {
 
 /* Quick-Preset Chips */
 .ki-presets-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .ki-preset-chip {
+  flex: 1 0 auto;
   min-height: 32px;
-  padding: 4px 6px;
+  padding: 4px 7px;
   border: 1px solid rgba(224, 190, 90, 0.32);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--hud-dim);
   font: 600 0.71rem/1.2 var(--font-ui);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: center;
 }
 .ki-preset-chip:hover:not(:disabled) {
   color: var(--hud-ivory);
@@ -4092,14 +4138,15 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   position: absolute;
   z-index: var(--z-modal);
   inset: 0;
+  box-sizing: border-box;
   display: grid;
   /* One row and column of the window's own size, so that a long dialog scrolls inside and is not cut off. */
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  background: rgba(6, 5, 4, 0.66);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgba(6, 5, 4, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   pointer-events: auto;
   overscroll-behavior: contain;
   opacity: 0;
@@ -4111,11 +4158,12 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   display: flex;
   flex-direction: column;
   width: min(700px, 100%);
-  max-height: min(100%, 820px);
+  max-height: min(calc(100vh - 40px), 780px);
+  max-height: min(calc(100dvh - 40px), 780px);
   border: 1px solid var(--hud-hair);
   border-radius: 3px;
-  background: rgba(13, 11, 8, 0.97);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(212, 175, 55, 0.18);
+  background: rgba(13, 11, 8, 0.98);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(212, 175, 55, 0.18);
   color: var(--hud-ivory);
   transform: translateY(8px);
   transition: transform 220ms ease;
@@ -4133,8 +4181,10 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
 .apps-head h2 { margin: 0; font: 500 1.34rem/1.2 var(--font-display); letter-spacing: 0.02em; }
 .apps-body {
   display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 14px;
-  padding: 14px 18px 18px;
+  padding: 14px 18px 24px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(212, 175, 55, 0.45) transparent;
@@ -4172,7 +4222,14 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
 
 /* What each version added, in the same window. */
 .whats-new .apps-dialog { width: min(620px, 100%); }
-.whats-new .apps-body { min-height: 0; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.whats-new .apps-body {
+  min-height: 0;
+  padding-bottom: 28px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+}
 .hud .whats-new .apps-body:focus-visible { outline: 2px solid var(--hud-gold); outline-offset: -3px; }
 .news-entry { padding-top: 14px; border-top: 1px solid var(--hud-hair); }
 .news-entry :is(h3, p, ul) { margin: 0; }
@@ -4364,6 +4421,8 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
 html:lang(he) .loader-enter-sub { font-family: var(--font-hebrew); font-size: 0.92rem; }
 
 /* The layer takes no pointer input, so the scene around the card stays free. */
+body.has-walkthrough .hud-help,
+.hud:has(.onb:not([hidden])) .hud-help { display: none !important; }
 .hud .onb { position: fixed; z-index: var(--z-walkthrough); inset: 0; pointer-events: none; }
 .hud .onb:is([hidden], [inert]) { display: none !important; }
 .onb-ring {
@@ -4408,6 +4467,8 @@ html:lang(he) .loader-enter-sub { font-family: var(--font-hebrew); font-size: 0.
 .hud .onb-card .onb-next { padding: 0 14px; border-color: var(--hud-gold); background: var(--hud-gold); color: #1a1409; font-weight: 600; }
 .hud .onb-card .onb-next:hover { background: #efd07a; }
 @media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {
+  /* Avoid thumbstick peeking behind the docked walkthrough card on mobile. */
+  body.has-walkthrough .hud-pad { visibility: hidden; pointer-events: none; }
   /* It may lie over the stage panel, whose words must not show through. */
   .onb-card { padding: 12px 14px 10px; background: #100d09; }
   .hud.has-stage .onb-card.is-docked { bottom: max(8px, env(safe-area-inset-bottom)); }

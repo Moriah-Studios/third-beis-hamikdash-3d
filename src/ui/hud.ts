@@ -1099,6 +1099,7 @@ export class TempleHUD {
         button.setAttribute('aria-pressed', String(button.dataset.today === state.today));
       }
       this.ref('opacityRow').hidden = state.today !== 'overlay';
+      this.syncBrand();
     }
     const opacity = Math.round(state.todayOpacity * 100);
     if (this.changed('todayOpacity', opacity)) {
@@ -1294,14 +1295,21 @@ export class TempleHUD {
     }
   }
 
+  private syncBrand(): void {
+    const { lang } = this;
+    const { era, today } = this.actions.state;
+    const presentOnly = today === 'present_only';
+    const third = era === 'bayis_shlishi';
+    this.write('brandHebrew', presentOnly ? t('he', 'presentOnlyTitle') : third ? t(lang, 'brandHebrew') : TEMPLE_ERA_MAP[era].he.name);
+    // The bar is one row, so a long name goes without its second part in brackets. The eras tab has it in full.
+    if (lang === 'en') this.write('brandTitle', presentOnly ? t('en', 'presentOnlyTitle') : third ? t(lang, 'title') : TEMPLE_ERA_MAP[era].en.name.split(' (')[0]!);
+  }
+
   private syncEra(): void {
     const { lang, film } = this;
     const { era } = this.actions.state;
-    const third = era === 'bayis_shlishi';
     this.element.dataset.era = era;
-    this.write('brandHebrew', third ? t(lang, 'brandHebrew') : TEMPLE_ERA_MAP[era].he.name);
-    // The bar is one row, so a long name goes without its second part in brackets. The eras tab has it in full.
-    if (lang === 'en') this.write('brandTitle', third ? t(lang, 'title') : TEMPLE_ERA_MAP[era].en.name.split(' (')[0]!);
+    this.syncBrand();
     // The mount of 500 amos is that of Bayis Sheni and Bayis Shlishi.
     this.ref('precinct').hidden = !['bayis_sheni', 'bayis_shlishi'].includes(era);
     for (const row of this.element.querySelectorAll<HTMLElement>('[data-broad-wall-row]')) row.hidden = era !== 'bayis_rishon';
@@ -2425,8 +2433,9 @@ export class TempleHUD {
     this.apps.open();
   }
 
-  /** Settings stay open under the window, so that the focus can return to the button that opened it. */
+  /** Close Settings first so the dropdown never bleeds through behind the modal backdrop; restore focus on close. */
   private async openWhatsNew(): Promise<void> {
+    this.setMore(false);
     this.showTip(null, 0, 0);
     if (this.measuring) this.actions.setMeasure(false);
     try {
@@ -2435,7 +2444,7 @@ export class TempleHUD {
       this.whatsNew ??= new WhatsNewModal(this.lang, CHANGELOG_ENTRIES, () => {
         const button = this.ref('whatsNew');
         button.focus({ preventScroll: true });
-        // The menu was closed in the meantime, and the button with it.
+        // The menu is closed, so focus returns to the visible More button (or Guide toggle).
         this.focusVisibleOpener(button);
       });
       this.whatsNew.setLanguage(this.lang);
