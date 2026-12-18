@@ -129,7 +129,7 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     FTempleData Pack;
     FString Directory;
     TSet<FString> Pending;
-    TMap<FString, TWeakObjectPtr<USceneComponent>> Layers;
+    TMap<FString, TWeakObjectPtr<USceneComponent>> MountedLayers;
     TMap<FString, TWeakObjectPtr<USceneComponent>> SurveyLayers;
     TMap<TWeakObjectPtr<USceneComponent>, FTransform> Originals;
     TArray<TWeakObjectPtr<USceneComponent>> Collisions;

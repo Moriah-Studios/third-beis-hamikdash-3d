@@ -1,5 +1,6 @@
 #include "TemplePackLoader.h"
 #include "Components/BoxComponent.h"
+#include "Engine/EngineTypes.h"
 #include "ProceduralMeshComponent.h"
 
 namespace

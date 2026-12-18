@@ -3,7 +3,9 @@
 #include "TemplePackData.h"
 #include "HAL/FileManager.h"
 #if __has_include("Codec/meshoptimizer.h")
+THIRD_PARTY_INCLUDES_START
 #include "Codec/meshoptimizer.h"
+THIRD_PARTY_INCLUDES_END
 #endif
 
 namespace Temple
@@ -182,7 +184,7 @@ void FTempleGlb::Prepare(const FString &Source)
             Read(12) <= uint32(Raw.Num() - 28));
     int32 N = Read(12);
     FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR *>(Raw.GetData() + 20), N);
-    J Doc = J::Parse(FString(Text.Length(), Text.Get()));
+    J Doc = J::Parse(FString(FStringView(Text.Get(), Text.Length())));
     Require(Read(24 + N) == 0x004e4942 && Read(20 + N) == uint32(Raw.Num() - 28 - N));
     TArray<uint8> Bin;
     Bin.Append(Raw.GetData() + 28 + N, Raw.Num() - 28 - N);

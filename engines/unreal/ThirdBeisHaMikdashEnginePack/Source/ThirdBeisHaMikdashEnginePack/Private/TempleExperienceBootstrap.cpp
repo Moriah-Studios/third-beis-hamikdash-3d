@@ -59,7 +59,7 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Moon->SetAtmosphereSunLightIndex(1);
     Sun->SetUseTemperature(true);
     Moon->SetUseTemperature(true);
-    Sky->SetRealTimeCapture(true);
+    Sky->bRealTimeCapture = true;
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     Shape = Sphere.Object;
@@ -189,7 +189,7 @@ void ATempleExperienceBootstrap::RebindEffects()
         {
             if (auto System = Asset.LoadSynchronous())
             {
-                auto FX = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Socket, FVector::ZeroVector,
+                auto FX = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Socket, NAME_None, FVector::ZeroVector,
                     FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
                 if (FX)
                     Spawned.Add(FX);

@@ -17,6 +17,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "InterchangeManager.h"
+#include "InterchangeSourceData.h"
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
 
@@ -158,8 +159,8 @@ void ATemplePackLoader::RemoveLayer(const FString &Path)
 {
     auto Survey = SurveyLayers.FindRef(Path).Get();
     SurveyLayers.Remove(Path);
-    auto Main = Layers.FindRef(Path).Get();
-    Layers.Remove(Path);
+    auto Main = MountedLayers.FindRef(Path).Get();
+    MountedLayers.Remove(Path);
     Pending.Remove(Path);
     for (auto Layer : {Main, Survey})
     {
@@ -177,13 +178,13 @@ void ATemplePackLoader::CancelPending()
 {
     // A cancelled import may already have completed one hidden layer.
     for (const auto &Path : Wanted)
-        if (auto Layer = Layers.FindRef(Path).Get())
+        if (auto Layer = MountedLayers.FindRef(Path).Get())
             if (Layer->GetOwner()->IsHidden() &&
                 (Pending.Contains(Path) || !Path.StartsWith(TEXT("models/shared/"))))
                 RemoveLayer(Path);
     RequestedEra.Reset();
     Wanted.Reset();
-    for (const auto &Entry : Layers)
+    for (const auto &Entry : MountedLayers)
         if (Entry.Value.IsValid() && !Entry.Value->GetOwner()->IsHidden() &&
             !Entry.Key.StartsWith(TEXT("models/keilim/")))
             Wanted.Add(Entry.Key);
@@ -218,7 +219,7 @@ void ATemplePackLoader::UnloadPack()
         Effects->DestroyComponent();
     Effects = nullptr;
     TArray<FString> Paths;
-    Layers.GetKeys(Paths);
+    MountedLayers.GetKeys(Paths);
     for (auto &Path : Paths)
         RemoveLayer(Path);
     Originals.Reset();
@@ -272,7 +273,7 @@ void ATemplePackLoader::CommitLayers()
     if (RequestedEra.IsEmpty())
         return;
     for (const auto &Path : Wanted)
-        if (Pending.Contains(Path) || !Layers.FindRef(Path).IsValid())
+        if (Pending.Contains(Path) || !MountedLayers.FindRef(Path).IsValid())
             return;
 
     // All Interchange callbacks and this transaction run on the game thread.
@@ -293,12 +294,12 @@ void ATemplePackLoader::CommitLayers()
     ResetNodes();
     RebuildColliders();
     DiscoverVfxAnchors();
-    auto Main = Layers.FindChecked(FindModel(Pack.Manifest.Eras, ActiveEra)->Path).Get();
+    auto Main = MountedLayers.FindChecked(FindModel(Pack.Manifest.Eras, ActiveEra)->Path).Get();
     auto Previous = Effects.Get();
     Effects = Part<UTemplePackFxComponent>(Main->GetOwner(), Main);
     Effects->Build(ActiveEra, Anchors, Pack.WaterPath, Pack.Assembly.BaseAmahMeters, RootComponent);
     for (const auto &Path : Wanted)
-        Effects->BindWater(Layers.FindChecked(Path).Get());
+        Effects->BindWater(MountedLayers.FindChecked(Path).Get());
     // Do not let the bootstrap add opaque placeholder shapes over native effects.
     if (auto Host = Cast<ATempleExperienceBootstrap>(UGameplayStatics::GetActorOfClass(
         this, ATempleExperienceBootstrap::StaticClass())))
@@ -314,17 +315,17 @@ void ATemplePackLoader::CommitLayers()
         Host->bFailed = false;
     }
     for (const auto &Path : Wanted)
-        Layers.FindChecked(Path)->GetOwner()->SetActorHiddenInGame(false);
+        MountedLayers.FindChecked(Path)->GetOwner()->SetActorHiddenInGame(false);
     if (IsValid(Previous))
         Previous->DestroyComponent();
 
     TArray<FString> Paths;
-    Layers.GetKeys(Paths);
+    MountedLayers.GetKeys(Paths);
     for (const auto &Path : Paths)
         if (!Wanted.Contains(Path) && !Path.StartsWith(TEXT("models/keilim/")))
         {
             if (Path.StartsWith(TEXT("models/shared/")))
-                Layers.FindChecked(Path)->GetOwner()->SetActorHiddenInGame(true);
+                MountedLayers.FindChecked(Path)->GetOwner()->SetActorHiddenInGame(true);
             else
                 RemoveLayer(Path);
         }
@@ -341,7 +342,7 @@ void ATemplePackLoader::CommitLayers()
 
 void ATemplePackLoader::Mount(FString Path, USceneComponent *Parent)
 {
-    if (Layers.FindRef(Path).IsValid())
+    if (MountedLayers.FindRef(Path).IsValid())
         return;
     auto Actor = GetWorld()->SpawnActor<AActor>();
     if (!Actor)
@@ -355,7 +356,7 @@ void ATemplePackLoader::Mount(FString Path, USceneComponent *Parent)
     Actor->SetRootComponent(Layer);
     Layer->SetupAttachment(Parent);
     Layer->RegisterComponent();
-    Layers.Add(Path, Layer);
+    MountedLayers.Add(Path, Layer);
     Pending.Add(Path);
     TWeakObjectPtr<ATemplePackLoader> Weak(this);
     TWeakObjectPtr<USceneComponent> Ticket(Layer);
@@ -371,7 +372,7 @@ void ATemplePackLoader::Mount(FString Path, USceneComponent *Parent)
             Failure = Why;
         }
         AsyncTask(ENamedThreads::GameThread, [Weak, Ticket, File, Path, Failure]() {
-            if (!Weak.IsValid() || !Ticket.IsValid() || Weak->Layers.FindRef(Path) != Ticket)
+            if (!Weak.IsValid() || !Ticket.IsValid() || Weak->MountedLayers.FindRef(Path) != Ticket)
                 return;
             if (!Failure.IsEmpty())
             {
@@ -409,11 +410,11 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                     Meshes.Add(0, Mesh);
             }
         }
-        if (!Weak.IsValid() || !Ticket.IsValid() || Weak->Layers.FindRef(Path) != Ticket)
+        if (!Weak.IsValid() || !Ticket.IsValid() || Weak->MountedLayers.FindRef(Path) != Ticket)
             return;
-        auto Owner = Weak.Get();
+        auto Self = Weak.Get();
 #if WITH_EDITOR
-        if (Owner->bEnableNaniteOnImportedMeshes)
+        if (Self->bEnableNaniteOnImportedMeshes)
             for (auto& Entry : Meshes)
             {
                 UStaticMesh* Mesh = Entry.Value;
@@ -426,7 +427,7 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
 #endif
         if (Meshes.Num() != File->MeshCount)
         {
-            Owner->FailedLayer(Path, TEXT("Interchange mesh mapping failed for ") + Path);
+            Self->FailedLayer(Path, TEXT("Interchange mesh mapping failed for ") + Path);
             return;
         }
         TArray<USceneComponent *> Nodes;
@@ -451,52 +452,52 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
             if (N.Parent >= 0)
                 C->AttachToComponent(Nodes[N.Parent], FAttachmentTransformRules::KeepRelativeTransform);
             C->SetRelativeTransform(N.Local);
-            Owner->Originals.Add(C, N.Local);
+            Self->Originals.Add(C, N.Local);
         }
-        if (Ticket->IsAttachedTo(Owner->TempleRoot))
+        if (Ticket->IsAttachedTo(Self->TempleRoot))
         {
             // Reparent survey nodes using their unscaled transform without moving
             // the visible era even temporarily.
             for (int I = 0; I < Nodes.Num(); ++I)
-                if (Owner->Pack.Assembly.UnscaledNodes.Contains(File->Nodes[I].Name))
+                if (Self->Pack.Assembly.UnscaledNodes.Contains(File->Nodes[I].Name))
                 {
-                    auto &Survey = Owner->SurveyLayers.FindOrAdd(Path);
+                    auto &Survey = Self->SurveyLayers.FindOrAdd(Path);
                     if (!Survey.IsValid())
-                        Survey = Part<USceneComponent>(Ticket->GetOwner(), Owner->GetRootComponent());
+                        Survey = Part<USceneComponent>(Ticket->GetOwner(), Self->GetRootComponent());
                     auto Local = Nodes[I]->GetComponentTransform().GetRelativeTransform(Ticket->GetComponentTransform());
                     Nodes[I]->AttachToComponent(Survey.Get(), FAttachmentTransformRules::KeepRelativeTransform);
                     Nodes[I]->SetRelativeTransform(Local);
                 }
 
         }
-        Owner->Pending.Remove(Path);
-        if (Ticket->IsAttachedTo(Owner->InspectionRoot))
+        Self->Pending.Remove(Path);
+        if (Ticket->IsAttachedTo(Self->InspectionRoot))
         {
             Ticket->GetOwner()->SetActorHiddenInGame(false);
-            if (auto Key = Owner->Pack.KliCameras.Find(Owner->InspectedKli))
-                if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(Owner, 0)))
+            if (auto Key = Self->Pack.KliCameras.Find(Self->InspectedKli))
+                if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(Self, 0)))
                 {
-                    auto Transform = Owner->InspectionRoot->GetComponentTransform();
+                    auto Transform = Self->InspectionRoot->GetComponentTransform();
                     Pawn->FlyTo(Transform.TransformPosition(GltfMetersToUnrealCm(Key->Position)),
                                 Transform.TransformPosition(GltfMetersToUnrealCm(Key->Target)), Key->Fov, 1.2);
                 }
-            Owner->OnLayersChanged.Broadcast();
+            Self->OnLayersChanged.Broadcast();
         }
         else
-            Owner->CommitLayers();
+            Self->CommitLayers();
     });
 }
 void ATemplePackLoader::ResetNodes()
 {
     TArray<USceneComponent *> Hidden;
     auto Era = FindModel(Pack.Manifest.Eras, ActiveEra);
-    auto Layer = Era ? Layers.FindRef(Era->Path).Get() : nullptr;
+    auto Layer = Era ? MountedLayers.FindRef(Era->Path).Get() : nullptr;
     TSet<FString> Names;
     TArray<USceneComponent *> Turn;
     TSet<AActor *> VariantActors;
     for (const auto &Path : Wanted)
         if (Path.StartsWith(TEXT("models/shittos/")))
-            if (auto Variant = Layers.FindRef(Path).Get())
+            if (auto Variant = MountedLayers.FindRef(Path).Get())
                 VariantActors.Add(Variant->GetOwner());
     const FString Orientation = Options.FindRef(TEXT("vesselOrientation"));
     const bool Lamp = Orientation == "east_west";
@@ -530,8 +531,8 @@ void ATemplePackLoader::ResetNodes()
             if (ActiveEra != "bayis_rishon")
             {
                 if (Lamp && (Id == "menorah_straight" || Id == "menorah_curved" ||
-                    Id == "copy: Menorah" || Id == "lamps" || Id == "Even HaMa’alos" ||
-                    Id == "copy: Even HaMa’alos" || Id == "lights"))
+                    Id == "copy: Menorah" || Id == "lamps" || Id == TEXT("Even HaMa\u2019alos") ||
+                    Id == TEXT("copy: Even HaMa\u2019alos") || Id == "lights"))
                     Turn.Add(C);
                 if (Orientation == "north_south" && (Id == "copy: Shulchan" || Id == "bread" ||
                     (Third && (Id == "Shulchan" || Id == "Senifim" || Id == "Kanim" ||
@@ -580,7 +581,7 @@ void ATemplePackLoader::ResetNodes()
                                        Rotation * C->GetComponentQuat());
     }
     for (const auto &Path : Wanted)
-        if (auto C = Layers.FindRef(Path).Get())
+        if (auto C = MountedLayers.FindRef(Path).Get())
             C->SetVisibility(true, true);
     for (auto C : Hidden)
         C->SetVisibility(false, true);
@@ -590,11 +591,11 @@ void ATemplePackLoader::DiscoverVfxAnchors()
     Anchors.Reset();
     TArray<USceneComponent *> All;
     for (const auto &Path : Wanted)
-        if (auto Layer = Layers.FindRef(Path).Get())
+        if (auto Layer = MountedLayers.FindRef(Path).Get())
         {
-            TArray<USceneComponent *> Children;
-            Layer->GetChildrenComponents(true, Children);
-            All.Append(Children);
+            TArray<USceneComponent *> LayerChildren;
+            Layer->GetChildrenComponents(true, LayerChildren);
+            All.Append(LayerChildren);
         }
     for (auto C : All)
         if (C->IsVisible())
@@ -699,7 +700,7 @@ void ATemplePackLoader::ToggleCutaway()
 
 void ATemplePackLoader::UpdatePicking()
 {
-    for (const auto &Entry : Layers)
+    for (const auto &Entry : MountedLayers)
     {
         if (!Entry.Value.IsValid())
             continue;

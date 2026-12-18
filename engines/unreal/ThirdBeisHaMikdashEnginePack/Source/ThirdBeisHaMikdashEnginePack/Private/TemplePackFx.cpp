@@ -295,10 +295,12 @@ void UTemplePackFxComponent::Animate(bool bCreate)
             if (!Surface || !White)
                 B.Tint->SetVectorParameterValue(TEXT("Color"), C);
         }
+        static const TArray<FColor> EmptyColors;
+        static const TArray<FProcMeshTangent> EmptyTangents;
         if (bCreate)
-            B.Mesh->CreateMeshSection(0, B.Points, B.Triangles, B.Normals, B.UV, {}, {}, false);
+            B.Mesh->CreateMeshSection(0, B.Points, B.Triangles, B.Normals, B.UV, EmptyColors, EmptyTangents, false);
         else
-            B.Mesh->UpdateMeshSection(0, B.Points, B.Normals, B.UV, {}, {});
+            B.Mesh->UpdateMeshSection(0, B.Points, B.Normals, B.UV, EmptyColors, EmptyTangents);
     }
 }
 

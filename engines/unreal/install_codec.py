@@ -23,6 +23,13 @@ for name, digest in pins.items():
         if sha256(data).hexdigest() != digest:
             raise ValueError(name)
         path.write_bytes(data)
-    # Keep third-party code out of Unreal unity builds and avoid PCH conflicts.
+    # Keep third-party code out of Unreal unity builds, avoid PCH conflicts,
+    # and silence UE5 strict -Werror/-Wshadow/-Wundef checks on vendor sources.
     if name.endswith(".cpp"):
-        (target / name).write_text('#include "meshoptimizer.h"\n#include "' + path.name + '"\n')
+        (target / name).write_text(
+            '#include "HAL/Platform.h"\n'
+            'THIRD_PARTY_INCLUDES_START\n'
+            '#include "meshoptimizer.h"\n'
+            '#include "' + path.name + '"\n'
+            'THIRD_PARTY_INCLUDES_END\n'
+        )

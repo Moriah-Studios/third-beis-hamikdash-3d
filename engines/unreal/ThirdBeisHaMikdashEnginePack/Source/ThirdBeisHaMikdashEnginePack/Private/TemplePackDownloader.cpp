@@ -17,6 +17,7 @@ void UTemplePackDownloader::Cancel()
     if (Request)
     {
         auto Old = MoveTemp(Request);
+        Old->OnRequestProgress64().Unbind();
         Old->OnProcessRequestComplete().Unbind();
         Old->CancelRequest();
     }
@@ -56,17 +57,17 @@ void UTemplePackDownloader::Fetch(bool Hd, FString Expected)
     Http->SetURL(Url);
     Http->SetVerb(TEXT("GET"));
     const uint32 Token = Generation;
-    const int32 Limit = Expected.IsEmpty() ? 4096 : 512 * 1024 * 1024;
-    Http->OnRequestProgress64().BindWeakLambda(this, [this, Limit](FHttpRequestPtr R, int64, int64 Bytes) {
+    const uint64 Limit = Expected.IsEmpty() ? 4096ull : 512ull * 1024ull * 1024ull;
+    Http->OnRequestProgress64().BindWeakLambda(this, [this, Limit](FHttpRequestPtr R, uint64, uint64 Bytes) {
         if (Request != R)
             return;
-        if (Bytes < 0 || Bytes > Limit)
+        if (Bytes > Limit)
         {
             Cancel();
             OnCompleted.Broadcast(false, TEXT("Download limit exceeded"));
             return;
         }
-        OnProgress.Broadcast(Bytes);
+        OnProgress.Broadcast(static_cast<int64>(Bytes));
     });
     Http->OnProcessRequestComplete().BindWeakLambda(this, [this, Hd, Expected, Token, Limit](
                                                               FHttpRequestPtr R, FHttpResponsePtr Reply, bool Ok) {
@@ -78,7 +79,7 @@ void UTemplePackDownloader::Fetch(bool Hd, FString Expected)
             Fetch(false, {});
             return;
         }
-        if (!Ok || !Reply || Reply->GetResponseCode() != 200 || Reply->GetContent().Num() > Limit)
+        if (!Ok || !Reply || Reply->GetResponseCode() != 200 || uint64(Reply->GetContent().Num()) > Limit)
         {
             OnCompleted.Broadcast(false, TEXT("Release request failed"));
             return;

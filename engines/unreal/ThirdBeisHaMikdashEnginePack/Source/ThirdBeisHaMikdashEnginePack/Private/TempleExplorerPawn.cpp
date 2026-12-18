@@ -4,6 +4,7 @@
 #include "TemplePackLoader.h"
 #include "Engine/World.h"
 #include "Engine/EngineTypes.h"
+#include "Engine/HitResult.h"
 #include "CollisionQueryParams.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/CapsuleComponent.h"

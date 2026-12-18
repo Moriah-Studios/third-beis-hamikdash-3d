@@ -337,15 +337,15 @@ static void ReadJourneys(FTempleData &D, J Catalog)
         J V{Item.Value};
         J Layouts = Catalog["stepLayoutsByEra"][TCHAR_TO_UTF8(*Item.Key)];
         J Contexts = Catalog["eraStepContexts"][TCHAR_TO_UTF8(*Item.Key)];
-        for (const auto &Entry : Layouts.Obj()->Values)
+        for (const auto &LayoutEntry : Layouts.Obj()->Values)
         {
-            auto &P = Program(D, V, TEXT("play"), Entry.Key, Pair(V["title"]));
+            auto &P = Program(D, V, TEXT("play"), LayoutEntry.Key, Pair(V["title"]));
             P.Badge = Pair(V["roleBadge"]);
             P.Overview = Pair(V["subtitle"]);
             P.CompletionTitle = Pair(V["completionTitle"]);
             P.CompletionSummary = Pair(V["completionSummary"]);
-            auto Places = J{Entry.Value}.List();
-            auto Notes = Contexts[TCHAR_TO_UTF8(*Entry.Key)].List(true);
+            auto Places = J{LayoutEntry.Value}.List();
+            auto Notes = Contexts[TCHAR_TO_UTF8(*LayoutEntry.Key)].List(true);
             for (J Task : V["steps"].List())
             {
                 int32 I = P.Steps.Num();
@@ -379,13 +379,13 @@ static void ReadEvents(FTempleData &D, J Catalog)
     for (J V : Catalog["FESTIVAL_EVENTS"].List())
     {
         J Base = Sites[TCHAR_TO_UTF8(*V["era"].Str())];
-        for (const auto &Entry : Sites.Obj()->Values)
+        for (const auto &SiteEntry : Sites.Obj()->Values)
         {
-            auto &P = Program(D, V, TEXT("festival"), Entry.Key, Field(V, "title"));
+            auto &P = Program(D, V, TEXT("festival"), SiteEntry.Key, Field(V, "title"));
             ReadStages(P, V);
-            if (Entry.Key == V.Get("era"))
+            if (SiteEntry.Key == V.Get("era"))
                 continue;
-            J To{Entry.Value};
+            J To{SiteEntry.Value};
             const double Scale = To["scale"].Num() / Base["scale"].Num();
             for (auto &S : P.Steps)
             {
