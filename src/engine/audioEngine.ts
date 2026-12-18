@@ -264,6 +264,12 @@ export class AudioEngine {
         this.resumeSilently();
       }
     };
+    this.ctx.addEventListener('statechange', () => {
+      // Safari also reports 'interrupted' after a call or app switch.
+      if (String(this.ctx.state) === 'interrupted' && this._state.enabled && !document.hidden) {
+        void this.resumeSilently();
+      }
+    }, { signal: this.ac.signal });
     document.addEventListener('visibilitychange', onVisibility, { signal: this.ac.signal });
     window.addEventListener('pagehide', () => {
       if (!this.disposed) this.suspendSilently();
@@ -311,11 +317,26 @@ export class AudioEngine {
     }, 140);
   }
 
-  private resumeSilently(): void {
+  private readonly unlock = (): void => {
+    window.removeEventListener('pointerdown', this.unlock);
+    window.removeEventListener('keydown', this.unlock);
+    if (this._state.enabled && !document.hidden) void this.resumeSilently();
+  };
+
+  private async resumeSilently(): Promise<void> {
     this.clearSuspendTimer();
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
+    if (this.ctx.state === 'closed') return;
+    if (this.ctx.state !== 'running') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        // Stable listener identity deduplicates retries across repeated rejections.
+        const options = { once: true, signal: this.ac.signal };
+        window.addEventListener('pointerdown', this.unlock, options);
+        window.addEventListener('keydown', this.unlock, options);
+      }
     }
+    if (this.disposed || !this._state.enabled || (document.hidden && !this.vrProtected)) return;
     const now = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this._state.master * 0.48, now, 0.06);
   }
@@ -332,16 +353,7 @@ export class AudioEngine {
     const prev = this._state.enabled;
     this._state = { ...this._state, enabled: on };
     if (on) {
-      this.clearSuspendTimer();
-      if (this.ctx.state === 'suspended') {
-        try {
-          await this.ctx.resume();
-        } catch {
-          // Will unlock on the next user gesture if called before interaction.
-        }
-      }
-      const now = this.ctx.currentTime;
-      this.master.gain.setTargetAtTime(this._state.master * 0.48, now, 0.06);
+      await this.resumeSilently();
     } else {
       this.suspendSilently();
     }
@@ -421,7 +433,6 @@ export class AudioEngine {
   /** Create a managed 3D PannerNode that follows desktop `equalpower` vs VR/headphone `HRTF`. */
   createPanner(opts: {
     refDistance?: number;
-    maxDistance?: number;
     rolloffFactor?: number;
     forceHrtf?: boolean;
   } = {}): PannerNode {
@@ -429,7 +440,6 @@ export class AudioEngine {
     panner.panningModel = opts.forceHrtf || this._state.hrtf || this.vrProtected ? 'HRTF' : 'equalpower';
     panner.distanceModel = 'inverse';
     panner.refDistance = opts.refDistance ?? 3.5;
-    panner.maxDistance = opts.maxDistance ?? 140;
     panner.rolloffFactor = opts.rolloffFactor ?? 1.15;
     if (typeof WeakRef !== 'undefined') this.panners.add(new WeakRef(panner));
     return panner;

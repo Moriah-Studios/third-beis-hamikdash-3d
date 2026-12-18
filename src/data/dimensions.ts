@@ -156,6 +156,61 @@ export const LISHKOS_HAKODESH = signs.map((s) => ({
   kitchen: box(-190, -150, 0, 14, ...reflected(s, 55, 85)),
   source: 'Yechezkel 42:1–14, 46:19–20',
 }))
+/**
+ * The line of the Soreg round the Inner Court, in amos (Middos 2:3), and the Chel inside it. Shared by the picture
+ * (`soregAndChel` in shittahVisuals.ts) and by the walkers' ground, so the two cannot drift apart.
+ * Behind the House the Soreg ends against the Binyan Achorai.
+ */
+export const SOREG_LINE = { east: 121, nashimEast: 197, side: 121, west: -202, rear: 51.5, opening: 12.5, thickness: 0.5 } as const
+/**
+ * The Chel is ten amos wide, and twelve steps climb it toward the court (Middos 2:3). The model keeps all twelve in
+ * the ten amos and scales the rise to ⅓ amah, so that the top step is at the level of the Inner Court (4 amos).
+ * Steps are counted from the Soreg inward: step j covers `width / steps` of the width and rises to (j + 1) × `rise`.
+ */
+export const CHEL = { width: 10, steps: 12, rise: LEVELS.inner / 12, margin: SOREG_LINE.thickness / 2 + 0.09 } as const
+export type SoregKind = 'ring' | 'nashim' | 'rear'
+export interface SoregRun {
+  readonly axis: 'x' | 'z'
+  readonly from: number
+  readonly to: number
+  readonly at: number
+  /** Direction away from the House: +1 or -1 along the other axis. */
+  readonly out: 1 | -1
+}
+/** Straight lengths of the Soreg at `inset` amos inside its line. 'ring' is the plain line, 'nashim' the one with the wider east side, and 'rear' the length behind the House. */
+export function soregRuns(kind: SoregKind, inset: number): SoregRun[] {
+  const { west, rear, opening, side: lineSide } = SOREG_LINE
+  if (kind === 'rear') return [{ axis: 'z', from: -rear, to: rear, at: west + inset, out: -1 }]
+  const east = (kind === 'nashim' ? SOREG_LINE.nashimEast : SOREG_LINE.east) - inset
+  const side = lineSide - inset
+  return signs.flatMap((s): SoregRun[] => [
+    { axis: 'x', from: west + inset, to: -opening, at: s * side, out: s },
+    { axis: 'x', from: opening, to: east, at: s * side, out: s },
+    { axis: 'z', from: s < 0 ? -side : opening, to: s < 0 ? -opening : side, at: east, out: 1 },
+    { axis: 'z', from: s < 0 ? -side : rear, to: s < 0 ? -rear : side, at: west + inset, out: -1 },
+  ])
+}
+/** One strip of the Chel: along `axis` from `a` to `b`, its inner (high) edge at `inner`, and the Soreg `out` of it. */
+export interface ChelStrip {
+  readonly axis: 'x' | 'z'
+  readonly a: number
+  readonly b: number
+  readonly inner: number
+  readonly out: 1 | -1
+}
+/** The strips of the Chel. At the corners the strips along x run through and those along z stop against them. */
+export function chelStrips(kind: SoregKind): ChelStrip[] {
+  const corner = Math.abs(SOREG_LINE.side - CHEL.margin)
+  return soregRuns(kind, CHEL.margin).map(({ axis, from, to, at, out }) => {
+    const cut = (v: number) => (axis === 'z' && Math.abs(Math.abs(v) - corner) < 0.01 ? v - Math.sign(v) * CHEL.width : v)
+    return { axis, a: cut(from), b: cut(to), inner: at - out * CHEL.width, out }
+  })
+}
+/** Height of the Chel at `t` amos from its inner edge: a flight of twelve equal steps, the lowest at the Soreg. */
+export function chelHeightAt(t: number): number {
+  const j = Math.floor((CHEL.width - t) / (CHEL.width / CHEL.steps))
+  return (Math.min(CHEL.steps - 1, Math.max(0, j)) + 1) * CHEL.rise
+}
 export const GIZRAH = box(-170, -150, 0, 0.1, -50, 50)
 export const BINYAN_ACHORAI = {
   bounds: box(-250, -170, 6, 36, -50, 50),
@@ -178,13 +233,13 @@ export const HOUSE_EW = [
   ['foundation', -144, -150],
 ] as const
 /**
- * Treads of the twelve Ulam steps from the bottom up, in parts of the run (Middos 3:6): steps of 1 with three
- * landings (rovadim) of 3, 3 and 4, the widest at the top. Each step rises ½ amah, 6 amos in all.
- * The Mishnah's treads add up to more than the 10 amos between the Kiyor and the front of the House in the
- * Yechezkel plan, so the rhythm is kept and scaled into that run. See docs/TORAH_SPEC.md.
+ * Treads of the twelve Ulam steps from the bottom up, in amos (Middos 3:6): nine steps of 1 amah with three
+ * landings (rovadim) of 3, 3 and 4, the widest at the top. They add up to 19 amos, and each step rises ½ amah,
+ * 6 amos in all. The run is the full 19 amos, from the front of the Ulam at x = -50 down to x = -31, so every tread
+ * is one amah for one amah. The Kiyor stands clear of it, between the Ulam steps and the altar. See docs/TORAH_SPEC.md.
  */
 export const ULAM_STEP_TREADS = [1, 1, 1, 3, 1, 1, 1, 3, 1, 1, 1, 4] as const
-const ULAM_STAIR_RUN = { foot: -40, head: -50 } as const
+const ULAM_STAIR_RUN = { foot: -31, head: -50 } as const
 const treadEdge = (i: number): number => {
   const total = ULAM_STEP_TREADS.reduce((a, b) => a + b, 0)
   const before = ULAM_STEP_TREADS.slice(0, i).reduce((a, b) => a + b, 0)
@@ -489,13 +544,15 @@ export const MIZBEACH_HAOLAH = {
   kevesh: KEVESH,
 } as const
 export const KIYOR = {
-  ...item(pt(-29, 5, 7), pt(4, 2, 4), 'bronze', 'Shemos 30:18–21 • Yoma 3:10, 37a • Middos 3:6'),
-  kano: item(pt(-29, 4, 7), pt(3, 1, 3), 'bronze', 'Shemos 38:8'),
+  // Between the Ulam and the altar, leaning to the south (Middos 3:6, Zevachim 58b). It stands clear of the Ulam steps
+  // (x = -31 to -50, |z| ≤ 12) and of the altar (x ≥ -16).
+  ...item(pt(-23.5, 5, 11.5), pt(4, 2, 4), 'bronze', 'Shemos 30:18–21 • Yoma 3:10, 37a • Middos 3:6'),
+  kano: item(pt(-23.5, 4, 11.5), pt(3, 1, 3), 'bronze', 'Shemos 38:8'),
   // Outlets sit 1.25 amos above the court, with the fittings on the lower bowl.
   spigots: series(12, (i) =>
-    pt(-29 + 2.08 * Math.cos((i * Math.PI) / 6), LEVELS.inner + 1.25, 7 + 2.08 * Math.sin((i * Math.PI) / 6)),
+    pt(-23.5 + 2.08 * Math.cos((i * Math.PI) / 6), LEVELS.inner + 1.25, 11.5 + 2.08 * Math.sin((i * Math.PI) / 6)),
   ),
-  muchni: item(pt(-32, 4, 7), pt(0.5, 3.5, 3.5), 'bronze', 'Yoma 37a • Tamid 1:4'),
+  muchni: item(pt(-26.5, 4, 11.5), pt(0.5, 3.5, 3.5), 'bronze', 'Yoma 37a • Tamid 1:4'),
 } as const
 const serviceSource = 'Middos 3:5 • Tamid 3:5 • Shekalim 6:4'
 /** The line of the Nanasin and the tables, and the middle of each of their four bays. */
@@ -549,7 +606,7 @@ export const INSTRUMENTS = {
   mizrakim: signs.map((s) =>
     item(pt(-18 + s * 0.5, 5.5, 28), pt(0.75, 0.4, 0.75), 'silver', 'Shemos 27:3 • Pesachim 5:5'),
   ),
-  magrefah: item(pt(-34, 4, -8), pt(2, 0.6, 1), 'bronze', 'Tamid 5:6'),
+  magrefah: item(pt(-24, 4, -10), pt(2, 0.6, 1), 'bronze', 'Tamid 5:6'),
 } as const
 export const KEILIM = {
   aron: ARON,
@@ -571,8 +628,8 @@ export const WATER_PATH: readonly Vec3[] = [
   pt(-69, F - 0.1, 3),
   pt(-56, F - 0.15, 3),
   pt(-50, F - 0.2, 3),
-  pt(-40, 3.98, 3),
-  pt(-35, 3.97, 12),
+  pt(-31, 3.98, 3),
+  pt(-30, 3.97, 12),
   pt(-24, 3.96, 18),
   pt(-17, 3.95, 20),
   pt(-9, 3.8, 20),
@@ -590,6 +647,32 @@ export const WATER_PATH: readonly Vec3[] = [
   pt(350, -30, 13),
   pt(425, -52, 26),
 ]
+/** Top of the Ulam stair at (x, z) in amos, or null where no tread stands (max over `ULAM.stairs` boxes holding the point). */
+export function ulamTopAt(x: number, z: number): number | null {
+  let top: number | null = null
+  for (const { x: [x0, x1], y: [, y1], z: [z0, z1] } of ULAM.stairs) {
+    if (x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && z >= z0 && z <= z1 && (top === null || y1 > top)) top = y1
+  }
+  return top
+}
+
+/**
+ * Distance in amos from (x, y, z) to the nearest point of the stream `WATER_PATH` (closest point on each segment, 3D).
+ * Footsteps and spatial audio use this, so that water is only heard where the water runs.
+ */
+export function distanceToWaterPath(x: number, y: number, z: number): number {
+  let best = Infinity
+  for (let i = 1; i < WATER_PATH.length; i++) {
+    const [ax, ay, az] = WATER_PATH[i - 1]!
+    const [bx, by, bz] = WATER_PATH[i]!
+    const dx = bx - ax, dy = by - ay, dz = bz - az
+    const len = dx * dx + dy * dy + dz * dz || 1
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / len))
+    const d = Math.hypot(x - (ax + dx * t), y - (ay + dy * t), z - (az + dz * t))
+    if (d < best) best = d
+  }
+  return best
+}
 export const SPRING = { points: WATER_PATH, width: 0.6, bedDepth: 0.3, source: 'Yechezkel 47:1–12' } as const
 
 export type Garment = 'kohen_gadol' | 'kohen_hedyot' | 'levi'
@@ -630,8 +713,8 @@ export const KOHANIM_STATIONS: readonly Station[] = [
   station('gadol', pt(-93.5, F, 0), west, 'incense_offering', 'kohen_gadol'),
   station('lights', pt(-98, F, 7.5), west, 'menorah_tending'),
   station('bread', pt(-99, F, -5.8), north, 'shulchan_service'),
-  station('wash-east', pt(-25.9, 4, 7), west, 'kiyor_washing'),
-  station('wash-south', pt(-29, 4, 10.1), north, 'kiyor_washing'),
+  station('wash-east', pt(-20.4, 4, 11.5), west, 'kiyor_washing'),
+  station('wash-south', pt(-23.5, 4, 14.6), north, 'kiyor_washing'),
   station('wood', pt(7, altarTop, 5.5), north, 'altar_fire'),
   station('embers', pt(-5, altarTop, 8), west, 'altar_fire'),
   station('watch-fire', pt(-7, altarTop, -10), south, 'altar_fire'),
@@ -729,7 +812,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'basin',
     'The copper basin',
     'הכיור',
-    pt(-29, 6, 7),
+    pt(-23.5, 6, 11.5),
     'Twelve spouts serve the priests between the porch and the altar.',
     KIYOR.source,
   ),
@@ -850,7 +933,7 @@ export const CAMERA_KEYS: readonly CameraKey[] = [
   key(30, -33, 30, 43, -11, 5, 9),
   key(31.4, -43, 25, 33, -17, 5, 7),
   // Down to the Kiyor, then over the rings and tables to the north.
-  key(33.4, -40.5, 12.5, 15.5, -28.5, 6.2, 6.6),
+  key(33.4, -38, 12.5, 24, -23.5, 6.2, 11.5),
   key(35.2, -39.5, 13.5, 2, -17, 5.5, -13),
   key(36.6, -38, 14.5, -6, -15, 6, -31),
   key(37.8, -37.5, 14.2, -8.5, -38, 10.5, -31),
@@ -884,8 +967,8 @@ export const CAMERA_KEYS: readonly CameraKey[] = [
   key(70.9, -115, 15.2, 0.2, -109, 14.5, 0.7),
   key(71.5, -107.5, 16, 0, -89, 14, 1),
   key(72.5, -94, 16, 2, -72.5, 14, 1),
-  key(74, -70, 15, 1, -46, 10.5, 3),
-  key(75, -52, 13, 1, -33, 5, 12),
+  key(74, -70, 15, 1, -46, 12, 3),
+  key(75, -52, 13, 1, -31, 8, 12),
   key(76.5, -24, 12, 19, 0, 14, 25),
   key(78, 0, 19, 24, 25, 7, 5),
   key(79.5, 34, 12, 4, 81, 6, 3),

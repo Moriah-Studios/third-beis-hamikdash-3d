@@ -16,9 +16,9 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, MENORAH } from '../data/dimensions';
+import { AMAH, MENORAH, ulamTopAt } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
-import { ERA_LAYOUT } from '../data/eras';
+import { ERA_LAYOUT, SECOND_TEMPLE_GALLERY, secondTempleUlamTopAt } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import { FESTIVAL_SITES, getEventForEra } from '../data/events';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
@@ -46,6 +46,11 @@ export interface FestivalStagingController {
   setAtmosphere(state: AtmosphereState): void;
   /** Align Bayis Shlishi's Parah Adumah bridgehead to either Herodian East Wall (269.6) or Square Terrace (278.5). */
   setExistingPlatform?(on: boolean): void;
+  /**
+   * Tell the crowds which Shittos stand in Bayis Shlishi: the Soreg and the twelve-step Chel, and the walled Ezras Nashim. They keep
+   * clear of what stands there. Both are off until this is called. An open set is built again if it changes.
+   */
+  setShittah?: (shittos: { soregChel?: boolean; ezrasNashim?: boolean }) => void;
   dispose(): void;
 }
 
@@ -418,6 +423,8 @@ const SWAY_VERTEX = /* glsl */ `
 /** Cloth, skin, wood and metal in one material. See `Model`. */
 function createPaint({ uTime }: Clock): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ name: 'festival-paint', vertexColors: true, roughness: 0.86, metalness: 0 });
+  // No real light shines on the set (Constitution VI.2). Lamps glow with `LampGlow`, which is not a light.
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uTime;
     shader.vertexShader = swap(swap(swap(shader.vertexShader,
@@ -694,6 +701,7 @@ function createCardMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
         transformed.x += (sin(uTime * 1.1 + tbPhase) + 0.4 * sin(uTime * 2.7 + tbPhase * 2.1)) * aSway.y;
         transformed.z += sin(uTime * 0.9 + tbPhase * 1.7) * 0.7 * aSway.y;`);
   };
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.customProgramCacheKey = () => 'festival-card';
   material.userData.tsl = { uTime };
   return material;
@@ -1713,11 +1721,11 @@ interface Part extends Spot {
   shape: THREE.BufferGeometry;
 }
 
-/** A real light. The four lights of the kit go to the first four of the pieces in view. */
+/** A lamp that glows. The glows of the kit go to the first of the lamps of the pieces in view. It lights nothing round it. */
 interface Lamp {
   at: V3;
   color: number;
-  /** Candela at full glow. */
+  /** Strength at full glow. The size and the brightness of the halo grow with it. */
   power: number;
   seed: number;
 }
@@ -2436,8 +2444,8 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const z = (k - 3.5) * 1.9;
         spots.push([gathering[0] + 6.4 - Math.abs(z) * 0.12, gathering[1], z, WEST + z * 0.03]);
       }
-    } else if (era === 'bayis_sheni') {
-      // Levi'im already stand on the flanks of the round steps. These fill the middle and the floor before them.
+    } else if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+      // Both Second Temples have the fifteen round steps of Nikanor (Middos 2:5). Levi'im already stand on the flanks of the round steps. These fill the middle and the floor before them.
       const step = (i: number, a: number): void => {
         const r = 6 + 0.5 * (15 - i) - 0.27;
         spots.push([28 + Math.cos(a) * r, 6 + 0.5 * i + 0.04, Math.sin(a) * r, EAST - a]);
@@ -2446,10 +2454,6 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       for (const a of [-0.15, 0.15]) step(7, a);
       for (const a of [-0.36, 0.36]) step(10, a);
       for (const a of [-0.9, -0.55, 0.55, 0.9]) step(0, a);
-    } else if (era === 'bayis_sheni_ezra') {
-      for (const [i, zs] of [[2, [-7.4, -3.8, 3.8, 7.4]], [6, [-5.6, -2, 2, 5.6]], [10, [-3.8, 3.8]]] as const) {
-        for (const z of zs) spots.push([35.7 - 0.5 * i + 0.02, 6 + 0.5 * i + 0.04, z, EAST - z * 0.03]);
-      }
     } else if (era === 'bayis_rishon') {
       for (const k of range(10)) {
         const side = k % 2 ? 1 : -1;
@@ -3122,15 +3126,27 @@ function innerCourt(era: TempleEraId): Field {
 
 const camp: Field = { box: [-33, -3, -23, 23], floor: 0.04 };
 
+/** The Shittos of Bayis Shlishi that change where a crowd may stand. See `setShittah`. */
+const shittos = { soregChel: false, ezrasNashim: false };
+
 /** Public floor at each site. Only the later Second Temple has four walled corners and a gallery. */
 function outerCourt(era: TempleEraId): Field {
   if (isTent(era)) return innerCourt(era);
   if (era === 'bayis_rishon') return { box: [37, 81, -96, 96], floor: 0.03 };
-  if (era === 'bayis_shlishi') return {
+  if (era === 'bayis_shlishi') {
+    const stream = (z: number): boolean => Math.abs(z - 3) < 2.2;
+    // The walled court (x = 100 to 186, |z| ≤ 67.5, paved at 0.07). The fifteen round steps reach x = 120.5, and the corner Lishkos fill
+    // x ≤ 124.5 and x ≥ 161.5 beyond |z| = 43. The gallery stands on posts at |z| = 61.3 and at x ≥ 179.5.
+    if (shittos.ezrasNashim) return {
+      box: [126, 178, -58, 58], floor: 0.07, blocked: (x, z) => stream(z) || (Math.abs(z) > 41 && x > 159.5),
+    };
+    // The Soreg is at x = 121, and the twelve steps of the Chel rise to 4 amos in the ten amos inside it (x = 111 to 121).
+    if (shittos.soregChel) return { box: [123, 197, -75, 75], floor: 0, blocked: (_, z) => stream(z) };
     // Beyond the eight steps, before the raised pavement. The stream runs east at z = 3.
-    box: [113, 197, -75, 75], floor: 0, blocked: (_, z) => Math.abs(z - 3) < 2.2,
-  };
-  if (era === 'bayis_sheni_ezra') return { box: [38, 157, -56, 56], floor: 6.04 };
+    return { box: [113, 197, -75, 75], floor: 0, blocked: (_, z) => stream(z) };
+  }
+  // The round steps of Nikanor (radius 16 about x = 28) rise from the court of the women, in the Second Temple of Ezra as in Herod's.
+  if (era === 'bayis_sheni_ezra') return { box: [38, 157, -56, 56], floor: 6.04, blocked: (x, z) => (x - 28) ** 2 + z * z < 16 ** 2 };
   return {
     box: [31, 154, -58, 58], floor: 6.04, blocked: (x, z) =>
       (Math.abs(z) > 26 && (x < 70 || x > 121)) || (x - 28) ** 2 + z * z < 16 ** 2,
@@ -3221,14 +3237,17 @@ function galleries(kit: Kit, era: TempleEraId, focus: Vec3): THREE.Mesh[] {
   if (era !== 'bayis_sheni') return [];
   const { levels, nashim: { x0, x1, halfWidth } } = ERA_LAYOUT.bayis_sheni;
   const places: Vec3[] = [];
+  // The four 40-amah corner chambers are unroofed (Middos 2:5), so the gallery runs only between them. Nobody stands over them.
+  const { corner } = SECOND_TEMPLE_GALLERY;
+  const rail = halfWidth - corner;
   for (const [row, depth] of [5.6, 2.25].entries()) {
-    const y = levels.nashim + 12.45 + row * 1.2;
+    const y = levels.nashim + SECOND_TEMPLE_GALLERY.rise + 0.45 + row * 1.2;
     for (const sign of [-1, 1]) {
-      for (let x = x0 + 3 + row; x < x1 - 8; x += 1.85) {
+      for (let x = x0 + corner + 1 + row; x < x1 - corner - 1; x += 1.85) {
         if (Math.abs(x - 95.5) > 6) places.push([x, y, sign * (halfWidth - depth)]);
       }
     }
-    for (let z = -58 + row; z < 58; z += 1.85) {
+    for (let z = -rail + 1 + row; z < rail - 1; z += 1.85) {
       if (Math.abs(z) > 6) places.push([x1 - depth, y, z]);
     }
   }
@@ -5216,8 +5235,10 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
       // Aharon and his four sons.
       for (const k of [-2, -1, 1, 2]) parts.push({ shape: front, at: [x - 0.5, y, z + k * 1.75], turn: EAST, size: 0.95 });
     } else {
-      // The three wide steps of the Ulam lie three amos apart, each an amah and a half higher. The First Temple has no such steps.
-      const rise = era === 'bayis_rishon' ? 0 : 1.5;
+      // The first row stands on the top landing of the Ulam stair and the second three amos lower, east of it. Each Kohen takes
+      // his height from the real tread under him (`ulamTopAt`, `secondTempleUlamTopAt`). The First Temple has no such steps.
+      const onStairs = era !== 'bayis_rishon';
+      const stairAt = (px: number, pz: number): number | null => era === 'bayis_shlishi' ? ulamTopAt(px, pz) : secondTempleUlamTopAt(px);
       const rows = [{ n: 8, half: 9.6, gadol: true }, { n: 8, half: 9.2, gadol: false }];
       rows.forEach(({ n, half, gadol: middle }, r) => {
         for (const i of range(n)) {
@@ -5225,7 +5246,9 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
           const k = s < 0 ? i : i - n / 2;
           const dz = middle ? s * (2.3 + k * ((half - 2.3) / (n / 2 - 1))) : -half + (i * 2 * half) / (n - 1);
           // The northern half of the first row is the nearest to the camera.
-          parts.push({ shape: r || s > 0 ? back : front, at: [x - r * 3 + (rise ? 0 : r * 0.6), y + r * rise, z + dz], turn: EAST });
+          const px = onStairs ? x + r * 3 : x - r * 3 + r * 0.6;
+          const py = onStairs ? (stairAt(px, z + dz) ?? y) + 0.02 : y;
+          parts.push({ shape: r || s > 0 ? back : front, at: [px, py, z + dz], turn: EAST });
         }
       });
     }
@@ -8015,8 +8038,26 @@ interface EventSet {
   readonly holding: Holding;
 }
 
-/** How many real lights a stage may have. */
-const LAMPS = 4;
+/** How many glowing halos a stage may have. They are additive sprites, not lights, so they cost no shader variant. */
+const LAMPS = 8;
+
+/** Soft round halo, white at the middle and clear at the edge. The colour of the lamp tints it. */
+function haloTexture(): THREE.Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.18, 'rgba(255,255,255,0.62)');
+  gradient.addColorStop(0.5, 'rgba(255,255,255,0.16)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.name = 'festival-halo';
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
 /** Where an object stands, in amos. Figures stand at their own origin, and the vessels are modelled at their place. */
 function placeOf(object: THREE.Object3D, out: V3): V3 {
@@ -8052,7 +8093,9 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   let lastEventId: FestivalEventId | null = null;
   let lastStageId: string | null = null;
   let lastEra: TempleEraId = 'bayis_shlishi';
-  const lights: THREE.PointLight[] = [];
+  /** The pooled halos of the lamps. */
+  const halos: THREE.Sprite[] = [];
+  let haloMap: THREE.Texture | null = null;
   /** What the pieces in view have put out of sight. */
   const away: THREE.Object3D[] = [];
 
@@ -8125,7 +8168,8 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   };
 
   const setFor = (event: FestivalEventId, era: TempleEraId): EventSet => {
-    const modeTag = event === 'parah_adumah' && era === 'bayis_shlishi' ? (existingPlatformOn ? ':herod' : ':sq') : '';
+    const modeTag = (event === 'parah_adumah' && era === 'bayis_shlishi' ? (existingPlatformOn ? ':herod' : ':sq') : '')
+      + (era === 'bayis_shlishi' ? `${shittos.soregChel ? ':chel' : ''}${shittos.ezrasNashim ? ':nashim' : ''}` : '');
     const key = `${event}:${era}${modeTag}`;
     if (built?.key === key) return built;
     if (!kit) {
@@ -8161,25 +8205,26 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   });
 
   /**
-   * Keep the four pooled PointLights permanently visible once allocated (setting intensity = 0 when unlit)
-   * so switching between day and night festival stages never changes NUM_POINT_LIGHTS or triggers shader recompiles.
+   * Lamps shine as warm additive halos, not as lights (Constitution VI.2: no extra dynamic light). The pool is allocated
+   * once, the first time a stage has a lamp, and a halo that has no lamp is hidden.
    */
   const light = (): void => {
     lit = shown.flatMap(({ lamps = [] }) => lamps).slice(0, LAMPS);
-    if (lit.length && !lights.length) {
+    if (lit.length && !halos.length) {
+      haloMap = haloTexture();
       for (let i = 0; i < LAMPS; i++) {
-        const lamp = new THREE.PointLight(0xffa14a, 0, 0, 1.35);
-        lamp.name = `festival-light-${i + 1}`;
-        lamp.visible = true;
-        lights.push(lamp);
-        group.add(lamp);
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          name: 'festival-halo', map: haloMap, color: 0xffa14a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+          depthWrite: false, fog: false,
+        }));
+        halo.name = `festival-halo-${i + 1}`;
+        halo.visible = false;
+        halo.renderOrder = 5;
+        halos.push(halo);
+        group.add(halo);
       }
     }
-    for (let i = 0; i < lights.length; i++) {
-      const lamp = lights[i]!;
-      lamp.visible = true;
-      lamp.intensity = 0;
-    }
+    for (const halo of halos) halo.visible = false;
   };
 
   const giveBack = (): void => {
@@ -8214,10 +8259,16 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     kit.update(elapsedNow);
     for (const { update: move } of shown) move?.(elapsedNow, since);
     lit.forEach(({ at, color, power, seed }, i) => {
-      const lamp = lights[i]!;
-      lamp.position.copy(at);
-      lamp.color.set(color);
-      lamp.intensity = power * glow * flicker(elapsedNow, seed);
+      const halo = halos[i]!;
+      const strength = glow * flicker(elapsedNow, seed);
+      // About 15 amos wide round the great lampstands (power 46) and 7 round a small fire. Day has no lamp glow.
+      const opacity = Math.min(0.7, 0.2 * strength * Math.sqrt(power / 20));
+      halo.visible = opacity > 0.012;
+      if (!halo.visible) return;
+      halo.position.copy(at);
+      halo.scale.setScalar(2.2 * Math.sqrt(power) * (0.9 + 0.1 * strength));
+      (halo.material as THREE.SpriteMaterial).color.set(color);
+      (halo.material as THREE.SpriteMaterial).opacity = opacity;
     });
   };
 
@@ -8265,6 +8316,15 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       air = state;
       kit?.setAtmosphere(state);
     },
+    setShittah(next) {
+      const soregChel = next.soregChel ?? shittos.soregChel;
+      const ezrasNashim = next.ezrasNashim ?? shittos.ezrasNashim;
+      if (shittos.soregChel === soregChel && shittos.ezrasNashim === ezrasNashim) return;
+      shittos.soregChel = soregChel;
+      shittos.ezrasNashim = ezrasNashim;
+      // The crowds of the open event stand where the old ones did not leave room. Build them again.
+      if (lastEventId && lastEra === 'bayis_shlishi') this.setStage(lastEventId, lastStageId, lastEra);
+    },
     setExistingPlatform(on) {
       if (existingPlatformOn === on) return;
       existingPlatformOn = on;
@@ -8276,11 +8336,14 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       giveBack();
       if (built) free(built);
       kit?.dispose();
-      for (const lamp of lights) lamp.dispose();
+      for (const halo of halos) halo.material.dispose();
+      haloMap?.dispose();
+      haloMap = null;
       active = kit = null;
       shown = [];
       lit = [];
-      lights.length = 0;
+      halos.length = 0;
+      shittos.soregChel = shittos.ezrasNashim = false;
       group.clear();
       group.removeFromParent();
     },

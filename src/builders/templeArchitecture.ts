@@ -1619,6 +1619,8 @@ function streamHalfWidth(x: number): number {
   return table.at(-1)![1];
 }
 
+/** Where the twelve steps of the Ulam end in the Azarah, at the foot of the lowest one. */
+const STAIR_FOOT = ULAM.stairs[0]!.x[1];
 const FLOOR_CUT = 0.5;
 /** The slot through the stairs and through the inner gate: constant, along z = 3. */
 const STAIR_SLOT: P2 = [3 - 0.3, 3 + 0.3];
@@ -2264,8 +2266,8 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
   const y = AZARAH.floor.y[1];
   // Solid body below, then the paving with the channel cut into it.
   kit.box('limestone', -50, 50, 0, y - FLOOR_CUT - 0.05, -50, 50);
-  channelFloor(kit, 'pave', [-40, 50, -50, 50], y, stream);
-  for (const s of signs) kit.floor('pave', -50, -40, ...side(s, 12, 50), y);
+  channelFloor(kit, 'pave', [ULAM.stairs[0]!.x[1], 50, -50, 50], y, stream);
+  for (const s of signs) kit.floor('pave', -50, ULAM.stairs[0]!.x[1], ...side(s, 12, 50), y);
 
   // Walls: arcaded inside and outside, with battlements.
   for (const b of INNER_WALLS) {
@@ -2490,7 +2492,8 @@ function buildPlinthAndStairs(kit: Kit): void {
     // Cheek walls in three stages, each 1.1 amah over the highest step beside it (the landings make the stages uneven).
     const over = (x0: number, x1: number): number =>
       Math.max(...ULAM.stairs.filter(({ x }) => x[0] < x1 && x[1] > x0).map(({ y }) => y[1])) + 1.1;
-    const stages = [[head.x[0], -46.6], [-46.6, -43.2], [-43.2, foot.x[1] + 0.6]].map(([x0, x1]) => [x0!, x1!, over(x0!, x1!)] as const);
+    // They break at landings: the top one and the three steps below it, the second landing, and the lower flight.
+    const stages = [[head.x[0], -43], [-43, -37], [-37, foot.x[1] + 0.6]].map(([x0, x1]) => [x0!, x1!, over(x0!, x1!)] as const);
     for (const s of signs) {
       // Cheek walls in three stages with gilded bowls.
       for (const [x0, x1, h] of stages) {
@@ -3535,8 +3538,8 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
 
   // Through the Ulam, down the steps, across the Azarah and through the inner gate.
   lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.2))), calm);
-  lay(waterGeometry(rowsOf(reaches(-50, -40, (x) => lerp(FLOOR - 0.2, 3.86, (x + 50) / 10)))), rapid);
-  lay(waterGeometry(rowsOf(reaches(-40, 100, (_, y) => Math.min(y, 3.86)))), calm);
+  lay(waterGeometry(rowsOf(reaches(-50, STAIR_FOOT, (x) => lerp(FLOOR - 0.2, 3.86, (x + 50) / (STAIR_FOOT + 50))))), rapid);
+  lay(waterGeometry(rowsOf(reaches(STAIR_FOOT, 100, (_, y) => Math.min(y, 3.86)))), calm);
   lay(waterGeometry(rowsOf(reaches(100, 108, (x) => lerp(3.8, COURT_WATER, (x - 100) / 8)))), rapid);
 
   // The engine paves the mount just below y = 0, so the court channel has kerbs instead of a cutting.
@@ -3750,7 +3753,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     kit.about('north_inner_gate_porch', () => buildWashRoom(kit));
   });
   area('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt, true);
-  area('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(-40, 50, (_, y) => y)));
+  area('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(STAIR_FOOT, 50, (_, y) => y)));
   for (const row of LISHKOS_HAKODESH) area(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row), true);
   area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
   area('ulam_steps_12', 'ulam_steps', buildUlamSteps);

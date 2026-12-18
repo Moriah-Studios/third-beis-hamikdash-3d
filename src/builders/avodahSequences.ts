@@ -2499,7 +2499,8 @@ function prayerCourts(era: TempleEraId): PrayerCourt[] {
       return [
         { source: 'azarah', floor: ERA_LAYOUT.bayis_shlishi.azarahLevel, numbers: [340, 120, 228],
           plots: [...sides(42, 46.8, 9, 18.4), ...sides(29.5, 38, 22, 45), [38.5, 47, -45, -22]],
-          kohanim: [-37, -34, -24, -2] },
+          // North of the twelve Ulam steps and their cheek walls (x = -31 to -50, |z| ≤ 14.3), which the Kohanim bow beside.
+          kohanim: [-37, -34, -24, -15] },
         { source: 'har_habayis', floor: 0, numbers: [1860, 2080, 0], plots: [...sides(58, 101, 16, 88), ...sides(125, 185, 9, 87)] },
       ];
   }
@@ -2538,7 +2539,7 @@ function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly): Rows 
     reserve(-45, -14, 1.8, 1.8); // watchman
     if (era === 'shiloh') for (const x of [-92, -80, -68]) reserve(x, -20, 4.4, 3.5); // tables and benches
   }
-  if (era === 'bayis_shlishi') reserve(-34, -8, 3.1, 1.8); // Magrefah
+  if (era === 'bayis_shlishi') reserve(-24, -10, 3.1, 1.8); // Magrefah
 
   const [bx, , bz] = getEraRitePlaceAmos('blessing', era).pos;
   const random = seededRandom(610 + limit);

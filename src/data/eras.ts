@@ -113,6 +113,24 @@ const mishkanPlan = {
 // Use the later court measurements as a scale reference for the early reconstruction.
 /** Middos 3:6, measured eastward from the Ulam. Shared by both Second Temple models and their walk surfaces. */
 export const SECOND_TEMPLE_TREADS = [4, 1, 1, 1, 3, 1, 1, 1, 3, 1, 1, 1] as const
+/** Women's gallery of the Second Temple Ezras Nashim (Middos 2:5): four unroofed 40-amah corner chambers, 7 deep, 12 above the court. */
+export const SECOND_TEMPLE_GALLERY = { corner: 40, deep: 7, rise: 12 } as const
+/** Front of the Second Temple Ulam flight (`ulamFlights(front = -51, base = 16)` in `templeEras.ts`). */
+const SECOND_TEMPLE_ULAM_FRONT = -51
+const SECOND_TEMPLE_ULAM_BASE = 16
+/**
+ * Walking surface of the Second Temple Ulam stair at x in amos, or null off the flight. It matches `ulamFlights()`:
+ * twelve treads of `SECOND_TEMPLE_TREADS` eastward from x = -51, the top tread at base + 6 and each next ½ amah lower.
+ */
+export function secondTempleUlamTopAt(x: number): number | null {
+  let west = SECOND_TEMPLE_ULAM_FRONT
+  for (const [i, depth] of SECOND_TEMPLE_TREADS.entries()) {
+    const east = west + depth
+    if (x >= west && x <= east) return SECOND_TEMPLE_ULAM_BASE + (12 - i) * 0.5
+    west = east
+  }
+  return null
+}
 const secondTempleLevels = { chel: 0, nashim: 6, yisrael: 13.5, kohanim: 16, ulam: 22 } as const
 const secondTemplePlan = {
   levels: secondTempleLevels,

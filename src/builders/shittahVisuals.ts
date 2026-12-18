@@ -14,8 +14,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, ARON, GIZRAH, INNER_GATES, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, TEFACH, amah, meters, rampY } from '../data/dimensions';
-import type { Vec3 } from '../data/dimensions';
+import { AMAH, ARON, CHEL, GIZRAH, INNER_GATES, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, SOREG_LINE, TEFACH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
+import type { SoregKind, SoregRun, Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
@@ -501,32 +501,11 @@ function openYard(kit: Kit): void {
 
 /** The Soreg surrounds the Inner Court. Behind the House it ends against the Binyan Achorai. */
 const SOREG = {
-  east: 121, side: 121, west: -202, rear: 51.5,
+  ...SOREG_LINE,
   /** Ten tefachim. */
   height: (10 * TEFACH) / AMAH,
-  /** Half the width of the opening before each of the three inner gates. */
-  opening: 12.5,
   bay: 4.1,
-  thickness: 0.5,
 } as const;
-const CHEL = { width: 10, height: 0.25 } as const;
-
-type Run = { readonly axis: 'x' | 'z'; readonly from: number; readonly to: number; readonly at: number; readonly out: 1 | -1 };
-
-/** Straight lengths of a fence at `inset` amos inside the line of the Soreg. */
-function fenceRuns(inset: number, eastEdge: number = SOREG.east): Run[] {
-  const { west, rear, opening } = SOREG;
-  const east = eastEdge - inset;
-  const side = SOREG.side - inset;
-  return signs.flatMap((s): Run[] => [
-    { axis: 'x', from: west + inset, to: -opening, at: s * side, out: s },
-    { axis: 'x', from: opening, to: east, at: s * side, out: s },
-    { axis: 'z', from: s < 0 ? -side : opening, to: s < 0 ? -opening : side, at: east, out: 1 },
-    { axis: 'z', from: s < 0 ? -side : rear, to: s < 0 ? -rear : side, at: west + inset, out: -1 },
-  ]);
-}
-
-const fenceRunsNashim = (inset: number): Run[] => fenceRuns(inset, 197);
 
 /** One bay of the fence: crossed diagonal laths around open diamonds, cut from one slab of stone. */
 function trellis(width: number, height: number, fine: boolean): THREE.BufferGeometry {
@@ -623,11 +602,9 @@ function inCells(
   return group;
 }
 
-/** The length behind the House, for the reading without a building there. */
-const rearRun = (inset: number): Run[] => [{ axis: 'z', from: -SOREG.rear, to: SOREG.rear, at: SOREG.west + inset, out: -1 }];
-
-/** Plinth, posts and rail of the Soreg, with the raised Chel behind it. Returns the places of the pierced bays. */
-function soregAndChel(kit: Kit, bays: THREE.Matrix4[], runs: (inset: number) => Run[] = fenceRuns): void {
+/** Plinth, posts and rail of the Soreg, with the twelve steps of the Chel behind it. Returns the places of the pierced bays. `rear` is the length behind the House, for the reading without a building there. */
+function soregAndChel(kit: Kit, bays: THREE.Matrix4[], kind: SoregKind = 'ring'): void {
+  const runs = (inset: number): SoregRun[] => soregRuns(kind, inset);
   const { height, opening, bay, thickness } = SOREG;
   const foot = 0.3;
   const rail = height - 0.2;
@@ -642,7 +619,7 @@ function soregAndChel(kit: Kit, bays: THREE.Matrix4[], runs: (inset: number) => 
     for (let i = 0; i <= count; i++) {
       const u = from + i * pitch;
       // The end posts of the length behind the House belong to its neighbours.
-      const shared = runs === rearRun && (i === 0 || i === count);
+      const shared = kind === 'rear' && (i === 0 || i === count);
       const gate = Math.abs(Math.abs(u) - opening) < 0.01;
       const w = gate ? 0.48 : 0.24;
       const top = gate ? height + 0.42 : height + 0.05;
@@ -672,31 +649,28 @@ function soregAndChel(kit: Kit, bays: THREE.Matrix4[], runs: (inset: number) => 
       bays.push(m);
     }
   }
-  // The Chel: ten amos of pale marble, one low step above the Outer Court, with a band of blue along its edge.
+  // The Chel: ten amos wide, with twelve steps climbing from the Soreg toward the court (Middos 2:3). Each rises ⅓ amah
+  // (see CHEL), so the top step meets the level of the Inner Court. A body of limestone with a cap of pale marble, a band
+  // of blue along the Soreg, and a plain face on the inside, which stands on the Outer Court. The strips touch only at
+  // their ends, so no two surfaces share a plane. Everything is part of the limestone and marble batches.
   kit.about('outer_court_ritzpah', () => {
-    const { width, height: h } = CHEL;
-    const lip = 1;
-    for (const { axis, from, to, at, out } of runs(half + 0.09)) {
-      const inner = at - out * width;
-      // At the corners the strips along x run through, and those along z stop against them.
-      const corner = (v: number) => axis === 'z' && Math.abs(Math.abs(v) - (SOREG.side - half - 0.09)) < 0.01 ? v - Math.sign(v) * width : v;
-      const [a, b] = [corner(from), corner(to)];
-      const strip = (mat: 'shish' | 'kachal' | 'limestone', t0: number, t1: number, y: number) =>
-        kit.slab(mat, axis, [a, b], [-0.02, y], [inner + out * t0, inner + out * t1]);
-      strip('limestone', -0.12, 0.5, h * 0.5);
-      strip('shish', 0, lip, h);
-      strip('kachal', lip, lip + 0.4, h);
-      const cells = Math.max(1, Math.round((b - a) / 4));
-      const step = (b - a) / cells;
-      for (let i = 0; i < cells; i++) {
-        for (let k = 0; k < 2; k++) {
-          const t0 = lip + 0.4 + k * 4.1;
-          // Fine joints between the slabs, over a darker bed.
-          kit.slab('shish', axis, [a + i * step + 0.02, a + (i + 1) * step - 0.02], [0, h], [inner + out * (t0 + 0.02), inner + out * (t0 + 4.08)], { from: [(i * 7) % 5, 0, (i * 3 + k * 5) % 4] });
-        }
+    const { width, steps, rise } = CHEL;
+    const tread = width / steps;
+    const cap = 0.05;
+    for (const { axis, a, b, inner, out } of chelStrips(kind)) {
+      for (let j = 0; j < steps; j++) {
+        const y = (j + 1) * rise;
+        // Distance from the inner edge: the lowest step is at the Soreg.
+        const [t0, t1] = [width - (j + 1) * tread, width - j * tread];
+        const put = (mat: 'shish' | 'kachal' | 'limestone', from: number, to: number, y0: number, y1: number) =>
+          kit.slab(mat, axis, [a, b], [y0, y1], [inner + out * from, inner + out * to]);
+        put('limestone', t0, t1, -0.02, y - cap);
+        if (j === 0) {
+          // The blue band along the Soreg.
+          put('shish', t0, t1 - 0.4, y - cap, y);
+          put('kachal', t1 - 0.4, t1, y - cap, y);
+        } else put('shish', t0, t1, y - cap, y);
       }
-      strip('limestone', lip + 0.4, width - 0.4, h - 0.03);
-      strip('kachal', width - 0.4, width, h);
     }
   });
 }
@@ -1086,7 +1060,7 @@ export function buildShittahVisuals(
   // The two eastern boundaries are mutually exclusive. Build each only on its first use.
   let lattice: THREE.BufferGeometry[] | undefined;
   let latticeShadow: THREE.BufferGeometry | undefined;
-  const fence = (name: string, runs: (inset: number) => Run[]) => {
+  const fence = (name: string, kind: SoregKind) => {
     let court: THREE.Group | undefined;
     return (visible: boolean): void => {
       if (!court && visible) {
@@ -1095,16 +1069,16 @@ export function buildShittahVisuals(
         latticeShadow ??= new THREE.BoxGeometry(pane[0] * AMAH, pane[1] * AMAH, 0.15 * AMAH)
           .translate(0, (pane[1] * AMAH) / 2, 0);
         const bays: THREE.Matrix4[] = [];
-        court = buildArea(refs.architecture, name, 'outer_court_ritzpah', (kit) => soregAndChel(kit, bays, runs));
+        court = buildArea(refs.architecture, name, 'outer_court_ritzpah', (kit) => soregAndChel(kit, bays, kind));
         court.add(inCells('Soreg trellis', 'outer_court_ritzpah', materials.avneiShish, lattice, [0, 0.03], bays, latticeShadow));
         group.add(court);
       }
       if (court) court.visible = visible;
     };
   };
-  const showFence = fence('soreg_chel', fenceRuns);
-  const showExtendedFence = fence('soreg_chel_nashim', fenceRunsNashim);
-  const showRear = fence('soreg_chel_rear', rearRun);
+  const showFence = fence('soreg_chel', 'ring');
+  const showExtendedFence = fence('soreg_chel_nashim', 'nashim');
+  const showRear = fence('soreg_chel_rear', 'rear');
 
   const showNashim = lazyArea('ezras_nashim_third', 'sheni_ezras_nashim', ezrasNashimThird);
   const showRitzpahColumns = lazyArea('ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns);

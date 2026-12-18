@@ -792,8 +792,10 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         },
         {
           spawnAmos: [-118, 0],
-          stationAmos: [-34, 6],
-          autoWalkVia: [[-116.5, -7.6], [-113.5, -7.6], [-113.5, 7.6], [-111.5, 7.6], [-70, 0], [-45, 0], [-34, 6]],
+          // Off the Kiyor (x = -36.6 to -32.4, z = 4.9 to 9.1 in the Second Temple), east of the foot of the Ulam flight (x = -32,
+          // |z| < 3.5) and 1.5 amos west of the altar's base (x = -29). The old place (-34, 6) was inside the Kiyor.
+          stationAmos: [-30.5, 4.5],
+          autoWalkVia: [[-116.5, -7.6], [-113.5, -7.6], [-113.5, 7.6], [-111.5, 7.6], [-70, 0], [-45, 0], [-30.5, 4.5]],
           interactRadius: 10,
           storyCamera: { pos: [-26, 16 + PILGRIM_EYE, 14], target: [-50, 34, 6], fov: 60 },
         },

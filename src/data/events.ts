@@ -346,7 +346,8 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     scale: 1,
     gathering,
     lampstands: { height: 50, at: square(gathering, 20, 20) },
-    music: [S.nashim.x0, secondFloor.nashim, 0],
+    // Heading target only: the middle of the fifteen round steps (x = 28 to 41.5), not the centre of their circle.
+    music: [41.5, secondFloor.nashim, 0],
     eastGate: [S.nashim.x1 - 10, secondFloor.nashim, 0],
     altar,
     barrel: barrelBeside(altar, false),
@@ -364,7 +365,8 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     hearth: [-93, secondFloor.court, -60.5],
     officer: [-90, secondFloor.court, -50.5],
     meeting: [17.6, secondFloor.yisrael, 0],
-    blessing: [-42.5, 18, 0],
+    // The top landing of the Ulam flight (x = -51 to -47, top at 22). Later rows stand on the treads below it.
+    blessing: [-48.5, S.levels.ulam + 0.04, 0],
     pyre: MOUNTAIN_PYRE,
     doorway: [-70, 27, 0],
     causeway: { x0: eastWallX, y0: eastWallY, ...CAUSEWAY_END, z: 0 },
@@ -454,7 +456,8 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       scale: 1,
       gathering,
       lampstands: { height: 50, at: square(gathering, 22, 24) },
-      music: [100, 0, 0],
+      // Heading target only: the top step of the inner east gate is at x = 108.5.
+      music: [108.5, 0, 0],
       eastGate: [194, 0, -1],
       altar,
       barrel: barrelBeside(altar, false),
@@ -462,7 +465,8 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       duchan: [35, 5.5, 0],
       staves: [ax, floor, -42.5],
       ox: [146, 0, -1.6],
-      basket: [ax - 19.6, floor, 14.4],
+      // At least 4.5 amos from the Kiyor's wash stations (-20.4, 11.5) and (-23.5, 14.6), and clear of the altar's foot.
+      basket: [ax - 18, floor, 17],
       loaves: [ax + 23, floor, -3.6],
       // North of the paved way, because the stream runs along its south side.
       bimah: { center: [154, 0, -12], width: 10, height: 3.5 },
@@ -472,7 +476,8 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       hearth: [-33, floor, -35],
       officer: [-30, floor, -25],
       meeting: [28, floor, 0],
-      blessing: [-42.5, 5.5, 0],
+      // The top landing of the twelve Ulam steps (x = -50 to -46, top at 10). Later rows stand on the treads below it.
+      blessing: [-48.95, 10, 0],
       pyre: MOUNTAIN_PYRE,
       doorway: [-70, 20, 0],
       // Aligned axially with the Third Temple's Outer East Gate (z = 0) and seated flush into the Eastern Wall (x = 270).

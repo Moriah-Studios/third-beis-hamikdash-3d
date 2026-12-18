@@ -1823,7 +1823,8 @@ const THIRD: Plan = {
   circuit: { x0: 122, x1: 190, z0: -56, z1: 24, y: 0 },
   bridges: [[112.6, 127.4], [184.6, 197]],
   sanhedrin: anchorOf('har_sanhedrin_71', SOUTH),
-  courts: [anchorOf('har_courts_23', EAST), { x: 112.5, y: 0, z: -31, turn: WEST }],
+  // West of the twelve steps of the Chel (x = 111 to 121, Middos 2:3), so that it holds under the Soreg and Chel Shittah.
+  courts: [anchorOf('har_courts_23', EAST), { x: 108, y: 0, z: -31, turn: WEST }],
   chests: anchorOf('har_thirteen_shofaros', SOUTH),
   wood: {
     ...anchorOf('har_wood_chamber', SOUTH),
@@ -1860,7 +1861,7 @@ const THIRD: Plan = {
   ],
   // Past the eastern gate, the two eastern corners of the inner court, and its gate.
   round: [
-    ...[[195, 62], [195, 7.2]], ...[[195, -1.2], [195, -62], [62, -62], [62, -17], [114.6, -17], [114.6, -1.2]], ...[[114.6, 7.2], [114.6, 17], [62, 17], [62, 62]],
+    ...[[195, 62], [195, 7.2]], ...[[195, -1.2], [195, -62], [62, -62], [62, -17], [109, -17], [109, -1.2]], ...[[109, 7.2], [109, 17], [62, 17], [62, 62]],
   ].map(([x, z]) => thirdCourt(x!, z!)),
 };
 
@@ -1933,14 +1934,14 @@ const EZRA: Plan = {
   wood: {
     x: 144, y: 6.04, z: -48, turn: SOUTH,
     way: [
-      SHENI_NASHIM(137.2, -45, { stay: 5, face: NORTH }), SHENI_NASHIM(126, -20), SHENI_NASHIM(112, -6), SHENI_NASHIM(60, -4.4), SHENI_NASHIM(38.6, -4.4, { stay: 4, face: WEST }),
+      SHENI_NASHIM(137.2, -45, { stay: 5, face: NORTH }), SHENI_NASHIM(126, -20), SHENI_NASHIM(112, -6), SHENI_NASHIM(60, -4.4), SHENI_NASHIM(43.4, -4.4, { stay: 4, face: WEST }),
       SHENI_NASHIM(60, -8), SHENI_NASHIM(116, -11), SHENI_NASHIM(131, -24),
     ],
   },
   nazir: { x: 144, y: 6.04, z: 48, turn: SOUTH },
   threshold: { x: 26.4, y: 13.54, z: -2.9, turn: WEST, inside: 2.3 },
   sotah: { x: 41, y: 6.04, z: -11, turn: WEST },
-  offerings: { way: nikanorWay(35.5, 13.54), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
+  offerings: { way: nikanorWay(41, 13.54), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
   circles: [{ x: 140, y: 6.04, z: 18, turn: WEST }, { x: 140, y: 6.04, z: -20, turn: WEST }],
   posts: [
     [240.2, 0.05, 7.4, WEST], [-240.2, 0.04, 7.4, EAST], [7.4, 0.04, -240.2, SOUTH], [-29, 0.04, 240.2, NORTH], [29, 0.04, 240.2, NORTH],

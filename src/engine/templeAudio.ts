@@ -1,6 +1,8 @@
-import { AMAH, DUCHAN, HEICHAL, KIYOR, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, WATER_PATH, type Vec3 } from '../data/dimensions'
+import { AMAH, DUCHAN, HEICHAL, INSTRUMENTS, KIYOR, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, WATER_PATH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
-import type { FestivalAudioCue } from '../data/events'
+import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount'
+import { terrainHeightAt } from './scene'
+import { FESTIVAL_SITES, type FestivalAudioCue } from '../data/events'
 import type { AudioBusName, AudioEngine, ReverbPreset } from './audioEngine'
 
 export type CameraPosition = { x: number; y: number; z: number }
@@ -72,10 +74,9 @@ const BIGDEI_LAVAN_STAGES = new Set([
   'retrieve_vessels',
 ])
 
-/** Extended Ezekiel 47 spring path starting from the Devir threshold (x = -124) through WATER_PATH. */
+/** Extended Ezekiel 47 spring path starting from the House threshold (x = -72) through WATER_PATH. */
 const EZEKIEL_SPRING_PATH: readonly Vec3[] = [
-  [-124, 9.95, 0.5],
-  [-112, 9.95, 1.5],
+  [-72, 9.95, 3],
   ...WATER_PATH,
 ]
 
@@ -95,7 +96,43 @@ const DUCHAN_Z = (wing.z[0] + wing.z[1]) / 2
 const isTentEra = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh'
 const isSecondTemple = (era: TempleEraId): boolean => era === 'bayis_sheni_ezra' || era === 'bayis_sheni'
 
-function closestPointOnSpring(x: number, y: number, z: number): { point: Vec3; distance: number; progress: number } {
+// Match presentDayMount.prayerLevel, converting the local metre slope to world amos.
+const KOTEL_X = -346
+const KOTEL_Y = (-2 - 16.8 - 2.4 * clamp01((HERODIAN_AMOS.bend[0] - KOTEL_X) * AMAH / 84)) / AMAH
+
+// Match templeEras.buildMikveh: the terrace sits above the highest sampled grade.
+function ophelBasin(anchor: readonly [number, number], u: number, d: number, width: number, length: number): Vec3 {
+  const c = Math.cos(HERODIAN_WALLS_AMOS.southYaw)
+  const s = Math.sin(HERODIAN_WALLS_AMOS.southYaw)
+  const x = anchor[0] + u * c + d * s
+  const z = anchor[1] - u * s + d * c
+  let high = -Infinity
+  for (let row = 0; row <= 12; row++) {
+    for (let col = 0; col <= 10; col++) {
+      const du = (col / 5 - 1) * (width / 2 + 1.75)
+      const dd = (row / 6 - 1) * (length / 2 + 1.75)
+      high = Math.max(high, terrainHeightAt((x + du * c + dd * s) * AMAH, (z - du * s + dd * c) * AMAH))
+    }
+  }
+  return [x, high / AMAH + 3.4 + 0.15 - 1.65, z]
+}
+
+let ophelBasins: Vec3[] | undefined
+function mikvaos(): Vec3[] {
+  const { doubleGate, tripleGate } = HERODIAN_AMOS
+  return ophelBasins ??= [
+    ophelBasin(doubleGate, -34, 48, 6.2, 9.2),
+    ophelBasin(doubleGate, -10, 49, 6.6, 9.6),
+    ophelBasin(doubleGate, 18, 48, 6.2, 9.2),
+    ophelBasin(doubleGate, 84, 49, 7.2, 10.4),
+    ophelBasin(tripleGate, -16, 48, 6, 8.8),
+    ophelBasin(tripleGate, 15, 49, 6.2, 9.2),
+  ]
+}
+
+type SpringSample = { point: [number, number, number]; distance: number; progress: number }
+
+function closestPointOnSpring(x: number, y: number, z: number, out: SpringSample): SpringSample {
   let nearest = Infinity
   let bestX = EZEKIEL_SPRING_PATH[0]![0]
   let bestY = EZEKIEL_SPRING_PATH[0]![1]
@@ -119,9 +156,13 @@ function closestPointOnSpring(x: number, y: number, z: number): { point: Vec3; d
       bestZ = pz
     }
   }
-  // Progress 0 at Devir threshold (x = -124) -> 1 past East Gate into the healing river (x >= 240).
-  const progress = clamp01((bestX - -124) / (240 - -124))
-  return { point: [bestX, bestY, bestZ], distance: nearest, progress }
+  // Progress 0 at House threshold (x = -72) -> 1 past East Gate into the healing river (x >= 240).
+  out.progress = clamp01((bestX + 72) / (240 + 72))
+  out.distance = nearest
+  out.point[0] = bestX
+  out.point[1] = bestY
+  out.point[2] = bestZ
+  return out
 }
 
 function inSanctuaryBounds(era: TempleEraId, x: number, y: number, z: number): boolean {
@@ -209,6 +250,7 @@ interface AmbientGraph {
   readonly waterPanner: PannerNode
   readonly waterRevSend: GainNode
   readonly musicGain: GainNode
+  readonly signalPanner: PannerNode
   readonly musicPanner: PannerNode
   readonly musicRevSend: GainNode
   readonly crowdGain: GainNode
@@ -284,7 +326,7 @@ function createAmbientGraph(engine: AudioEngine): AmbientGraph {
   loopOsc(1.65, 'sine', clothLfoDepth)
 
   // 3. Mizbeach HaOlah 3D spatial fire emitter -> ambient bus + courtyard reverb
-  const firePanner = track(engine.createPanner({ refDistance: 9, maxDistance: 130, rolloffFactor: 0.75 }))
+  const firePanner = track(engine.createPanner({ refDistance: 9, rolloffFactor: 0.75 }))
   firePanner.connect(engine.buses.ambient)
   const fireRevSend = track(makeGain(ctx, engine.reverbs.courtyard, 0.22))
   firePanner.connect(fireRevSend)
@@ -293,7 +335,7 @@ function createAmbientGraph(engine: AudioEngine): AmbientGraph {
   loopNoise(engine.pinkNoise, fireFilter, 0.0)
 
   // 4. Water (Kiyor / Molten Sea / Ezekiel 47 Living Spring / Southern Mikva'os) 3D spatial emitter
-  const waterPanner = track(engine.createPanner({ refDistance: 7.5, maxDistance: 120, rolloffFactor: 0.8 }))
+  const waterPanner = track(engine.createPanner({ refDistance: 7.5, rolloffFactor: 0.8 }))
   waterPanner.connect(engine.buses.ambient)
   const waterRevSend = track(makeGain(ctx, engine.reverbs.courtyard, 0.26))
   waterPanner.connect(waterRevSend)
@@ -311,14 +353,16 @@ function createAmbientGraph(engine: AudioEngine): AmbientGraph {
   loopNoise(engine.pinkNoise, waterRiverFilter, 1.9)
 
   // 5. Levi'im Duchan / Nikanor 15-steps 3D spatial music emitter -> music bus + courtyard reverb
-  const musicPanner = track(engine.createPanner({ refDistance: 11, maxDistance: 145, rolloffFactor: 0.65 }))
+  const musicPanner = track(engine.createPanner({ refDistance: 11, rolloffFactor: 0.65 }))
   musicPanner.connect(engine.buses.music)
+  const signalPanner = track(engine.createPanner({ refDistance: 11, rolloffFactor: 0.65 }))
+  signalPanner.connect(engine.buses.music)
   const musicRevSend = track(makeGain(ctx, engine.reverbs.courtyard, 0.36))
   musicPanner.connect(musicRevSend)
   const musicGain = track(makeGain(ctx, musicPanner, 0))
 
   // 6. Har HaBayis Courtyard Crowd & Kotel Prayer Murmur 3D spatial emitter -> ambient bus + courtyard reverb
-  const crowdPanner = track(engine.createPanner({ refDistance: 14, maxDistance: 170, rolloffFactor: 0.65 }))
+  const crowdPanner = track(engine.createPanner({ refDistance: 14, rolloffFactor: 0.65 }))
   crowdPanner.connect(engine.buses.ambient)
   const crowdRevSend = track(makeGain(ctx, engine.reverbs.courtyard, 0.24))
   crowdPanner.connect(crowdRevSend)
@@ -400,6 +444,7 @@ function createAmbientGraph(engine: AudioEngine): AmbientGraph {
     waterPanner,
     waterRevSend,
     musicGain,
+    signalPanner,
     musicPanner,
     musicRevSend,
     crowdGain,
@@ -962,6 +1007,9 @@ export class TempleAudio {
   private readonly engine: AudioEngine
   private readonly unsubscribeEngine: () => void
   private graph?: AmbientGraph
+  private readonly spring: SpringSample = { point: [0, 0, 0], distance: Infinity, progress: 0 }
+  private era: TempleEraId = 'bayis_shlishi'
+  private exteriorOpen = 1
   private festival?: FestivalScene
   private disposed = false
 
@@ -1075,18 +1123,8 @@ export class TempleAudio {
       this.cue = cue
     }
 
-    if (stage !== this.stage) {
-      this.stage = stage
-      this.festivalId = festivalId
-      if (stage && !cue && !wantStudioDuck) {
-        this.triggerAvodahStageEntry(stage, era, options.dayOfWeek)
-        this.nextStageAccent = now + 4.4 + Math.random() * 2.4
-      }
-    } else {
-      this.festivalId = festivalId
-    }
-
-    if (now < this.nextMix) return
+    const stageChanged = stage !== this.stage
+    if (!stageChanged && now < this.nextMix) return
     this.nextMix = now + 1 / 30
 
     if (!wantStudioDuck) {
@@ -1119,10 +1157,9 @@ export class TempleAudio {
     const onHerodianEsplanade = herodianPlatformActive && x >= -310 && x <= 260 && z >= 245 && z <= 520 && y >= -25
 
     const kotelActive = Boolean(options.todayOverlay || options.existingPlatformOn) && !inTunnel && !inside
-    const kotelFactor = kotelActive
-      ? falloff(Math.hypot(Math.max(0, x - -280), Math.max(0, 100 - z), Math.max(0, Math.abs(y + 18) - 24)), 75)
-      : 0
-    const inKotelPlaza = kotelActive && x < -280 && z > 100
+    const inKotelPlaza = kotelActive && x < -338 && z > 100
+    const kotelZ = clamp(z, 105, 270)
+    const kotelFactor = inKotelPlaza ? falloff(Math.hypot(x - KOTEL_X, y - KOTEL_Y, z - kotelZ), 75) : 0
 
     const inValley = !inside
       && !inTunnel
@@ -1146,6 +1183,15 @@ export class TempleAudio {
     // Exterior attenuation by zone: Devir is near-silent sacred awe (0.004), Heichal muffled (0.04), Tunnel muffled (0.08).
     const exteriorOpen = zone === 'devir' ? 0.004 : zone === 'heichal' ? 0.04 : zone === 'tunnel' ? 0.08 : 1
 
+    this.exteriorOpen = exteriorOpen
+    this.era = era
+    this.stage = stage
+    this.festivalId = festivalId
+    if (stageChanged && stage && !cue && !wantStudioDuck) {
+      this.triggerAvodahStageEntry(stage, era, options.dayOfWeek)
+      this.nextStageAccent = now + 4.4 + Math.random() * 2.4
+    }
+
     // 2. Position 3D Spatial Emitters (in world meters)
     // 2a. Mizbeach HaOlah fire
     const [ax, ay, az] = ERA_LAYOUT[era].altar
@@ -1167,13 +1213,13 @@ export class TempleAudio {
     let waterRiverLevel = 0
 
     if (era === 'bayis_shlishi') {
-      const spring = closestPointOnSpring(x, y, z)
+      const spring = closestPointOnSpring(x, y, z, this.spring)
       if (spring.distance < waterDist + 6) {
         waterPos = spring.point
         waterDist = spring.distance
       }
       springProgress = spring.progress
-      // Graduate Ezekiel 47 spring from delicate high trickle at Devir (x ~ -124) to rushing healing river past East Gate (x > 100).
+      // Graduate Ezekiel 47 spring from delicate high trickle at the House threshold to rushing healing river past East Gate (x > 100).
       waterTargetFreq = 2400 - springProgress * 1250
       waterTargetQ = 2.2 - springProgress * 1.55
       waterRiverLevel = Math.max(0, (springProgress - 0.3) / 0.7) * 0.42
@@ -1188,12 +1234,11 @@ export class TempleAudio {
       waterTargetQ = 1.15
     } else if (era === 'bayis_sheni') {
       // Southern Steps mikva'os water proximity when south of the Hulda Gates.
-      const mikvehX = clamp(x, -110, 110)
-      const mikvehPos: Vec3 = [mikvehX, -14, 305]
-      const mikvehDist = Math.hypot(x - mikvehPos[0], y - mikvehPos[1], z - mikvehPos[2])
-      if (mikvehDist < waterDist) {
-        waterPos = mikvehPos
-        waterDist = mikvehDist
+      for (const basin of mikvaos()) {
+        const distance = Math.hypot(x - basin[0], y - basin[1], z - basin[2])
+        if (distance >= waterDist) continue
+        waterPos = basin
+        waterDist = distance
         waterTargetFreq = 1320
         waterTargetQ = 1.1
         waterRiverLevel = 0.1
@@ -1208,7 +1253,7 @@ export class TempleAudio {
     const musicPos: Vec3 = era === 'bayis_shlishi'
       ? [DUCHAN_X, 5.8, z >= 0 ? DUCHAN_Z : -DUCHAN_Z]
       : isSecondTemple(era)
-        ? (x > 18 ? [34, 9.5, 0] : [12, 16.5, z >= 0 ? 12 : -12])
+        ? (x > 18 ? [37, 12, 0] : [12, 16.5, z >= 0 ? 12 : -12])
         : era === 'bayis_rishon'
           ? [12, 1.5, z >= 0 ? 12 : -12]
           : [-48, 1.5, 0]
@@ -1218,7 +1263,7 @@ export class TempleAudio {
       ? 0
       : falloff(Math.hypot(x - musicPos[0], y - musicPos[1], z - musicPos[2]), 34)
     const stepsMusic = isSecondTemple(era)
-      ? falloff(Math.hypot(x - 34, y - 9.5, z), 32) * 0.88
+      ? falloff(Math.hypot(x - 37, y - 12, z), 32) * 0.88
       : 0
     const eraMusicScale = era === 'bayis_sheni_ezra' ? 0.65 : 1
     const musicProximity = Math.max(duchanMusic, stepsMusic) * eraMusicScale
@@ -1226,7 +1271,7 @@ export class TempleAudio {
     // 2d. Courtyard crowd & Kotel prayer murmur emitter
     let crowdPos: Vec3 = [95, 6, 0]
     if (kotelFactor > 0.16) {
-      crowdPos = [-310, -18, clamp(z, 105, 270)]
+      crowdPos = [KOTEL_X, KOTEL_Y, kotelZ]
     } else if (isTentEra(era)) {
       crowdPos = [-32, 1.5, 0]
     } else if (era === 'bayis_rishon') {
@@ -1355,21 +1400,35 @@ export class TempleAudio {
   // Public & Ceremonial Avodah Sound Synthesizers
   // -------------------------------------------------------------------------
 
+  private positionSignal([x, y, z]: Vec3, at: number): PannerNode {
+    const panner = this.ensureGraph()!.signalPanner
+    // A delayed cymbal must not move the preceding trumpet before its onset.
+    if (panner.positionX) {
+      panner.positionX.setValueAtTime(x * AMAH, at)
+      panner.positionY.setValueAtTime(y * AMAH, at)
+      panner.positionZ.setValueAtTime(z * AMAH, at)
+    } else {
+      this.engine.setPannerPosition(panner, x * AMAH, y * AMAH, z * AMAH)
+    }
+    return panner
+  }
+
   /** Two silver Chatzotzros sounding a clear ceremonial fifth over the Azarah. */
   triggerTrumpetSignal(delaySec = 0): void {
     if (this.disposed || !this.engine.enabled || this.engine.ctx.state !== 'running') return
     const ctx = this.engine.ctx
     const at = ctx.currentTime + Math.max(0, delaySec)
+    const signal = this.positionSignal(FESTIVAL_SITES[this.era].eastGate, at)
     for (const [hz, level] of [
       [ROOT_HZ * 2, 0.075],
       [ROOT_HZ * 2 * FIFTH, 0.058],
     ] as const) {
-      const env = makeGain(ctx, this.engine.buses.music, 0)
+      const env = makeGain(ctx, signal, 0)
       const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.42)
       env.connect(wet)
       env.gain.setValueAtTime(0.0001, at)
-      env.gain.linearRampToValueAtTime(level, at + 0.14)
-      env.gain.linearRampToValueAtTime(level * 0.78, at + 0.9)
+      env.gain.linearRampToValueAtTime(level * this.exteriorOpen, at + 0.14)
+      env.gain.linearRampToValueAtTime(level * 0.78 * this.exteriorOpen, at + 0.9)
       env.gain.exponentialRampToValueAtTime(0.0001, at + 1.95)
       const osc = ctx.createOscillator()
       osc.type = 'triangle'
@@ -1970,8 +2029,8 @@ export class TempleAudio {
     const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.65)
     env.connect(wet)
     env.gain.setValueAtTime(0.0001, now)
-    env.gain.linearRampToValueAtTime(0.16, now + 0.28)
-    env.gain.linearRampToValueAtTime(0.12, now + 1.1)
+    env.gain.linearRampToValueAtTime(0.16 * this.exteriorOpen, now + 0.28)
+    env.gain.linearRampToValueAtTime(0.12 * this.exteriorOpen, now + 1.1)
     env.gain.exponentialRampToValueAtTime(0.0001, now + 1.95)
     const bp = makeFilter(ctx, env, 'lowpass', 310, 2.2)
     bp.frequency.exponentialRampToValueAtTime(135, now + 1.8)
@@ -2013,15 +2072,16 @@ export class TempleAudio {
   private triggerMagrefah(): void {
     const ctx = this.engine.ctx
     const now = ctx.currentTime
+    const signal = this.positionSignal(this.era === 'bayis_shlishi' ? INSTRUMENTS.magrefah.position : ERA_LAYOUT[this.era].altar, now)
     // Resonant multi-pipe bronze chord boom echoing across courtyard & Heichal
     for (const [hz, level] of [[98, 0.14], [147, 0.11], [220, 0.08], [330, 0.055]] as const) {
-      const env = makeGain(ctx, this.engine.buses.sfx, 0)
+      const env = makeGain(ctx, signal, 0)
       const wetC = makeGain(ctx, this.engine.reverbs.courtyard, 0.6)
       const wetH = makeGain(ctx, this.engine.reverbs.heichal, 0.45)
       env.connect(wetC)
       env.connect(wetH)
       env.gain.setValueAtTime(0.0001, now)
-      env.gain.linearRampToValueAtTime(level, now + 0.045)
+      env.gain.linearRampToValueAtTime(level * this.exteriorOpen, now + 0.045)
       env.gain.exponentialRampToValueAtTime(0.0001, now + 2.4)
       const lp = makeFilter(ctx, env, 'lowpass', 780)
       const osc = ctx.createOscillator()
@@ -2042,11 +2102,12 @@ export class TempleAudio {
   private triggerBenArzaCymbal(delaySec = 0): void {
     const ctx = this.engine.ctx
     const at = ctx.currentTime + delaySec
-    const env = makeGain(ctx, this.engine.buses.music, 0)
+    const signal = this.positionSignal(FESTIVAL_SITES[this.era].duchan, at)
+    const env = makeGain(ctx, signal, 0)
     const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.55)
     env.connect(wet)
     env.gain.setValueAtTime(0.0001, at)
-    env.gain.linearRampToValueAtTime(0.11, at + 0.008)
+    env.gain.linearRampToValueAtTime(0.11 * this.exteriorOpen, at + 0.008)
     env.gain.exponentialRampToValueAtTime(0.0001, at + 1.85)
     const hp = makeFilter(ctx, env, 'highpass', 3800, 0.9)
     const src = ctx.createBufferSource()
@@ -2058,9 +2119,9 @@ export class TempleAudio {
       safeDisconnect([src, hp, env, wet])
     }
     // Metallic shimmer ring
-    const rEnv = makeGain(ctx, this.engine.buses.music, 0)
+    const rEnv = makeGain(ctx, signal, 0)
     rEnv.gain.setValueAtTime(0.0001, at)
-    rEnv.gain.linearRampToValueAtTime(0.042, at + 0.008)
+    rEnv.gain.linearRampToValueAtTime(0.042 * this.exteriorOpen, at + 0.008)
     rEnv.gain.exponentialRampToValueAtTime(0.0001, at + 1.6)
     const osc = ctx.createOscillator()
     osc.type = 'triangle'

@@ -1,4 +1,4 @@
-import { KOHANIM_STATIONS, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
+import { KIYOR, KOHANIM_STATIONS, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from './eras'
 import type { DailyAvodahSlotId } from './liveSchedule'
 import type { TorahCitation } from './sources'
@@ -399,15 +399,16 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   laver: standing(second.kiyor[0] + 0.4, kohanim + 0.04, 14.4, east),
   logs: standing(second.altar[0] - 10.4, second.altarTopY, 7, 0.3),
   payis: standing(-16, kohanim + 0.04, -54, 1.8),
-  // On the twelve steps, half an amah each. Middos 3:6.
-  blessing: standing(-46.5, kohanim + 4, 0, east),
+  // On the top landing of the twelve steps, half an amah each, with the later rows below it. Middos 3:6.
+  // The flight stands at x = -51 and its top tread (22) is four amos deep (`secondTempleUlamTopAt`).
+  blessing: standing(-48.5, ulam + 0.04, 0, east),
   signals: standing(-37.6, kohanim + 0.04, -4.6, east),
   midday: standing(-8, kohanim + 0.04, -46, 1.9),
   kindling: standing(-99.6, ulam + 0.08, 3.4, 0),
   // Inside the gate of Nikanor, below the court of the Kohanim.
   gate: standing(19.4, second.levels.yisrael + 0.04, 0, east),
 }
-const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
+export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   mishkan: tentPlaces,
   shiloh: {
     ...tentPlaces,
@@ -445,7 +446,8 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   bayis_shlishi: {
     immersion: standing(-32.5, 4, -15.5, bearing.southEast),
     lots: standing(24.3, 4, -26),
-    goat: standing(-37.6, 4, 1.8, east),
+    // East of the foot of the Ulam stair (x = -31), clear of the stair and of the bend of the stream.
+    goat: standing(-28.5, 4, 1.8, east),
     pan: standing(sacredPoint[0] + 1.75, 10.0),
     blood: standing(-106.8, 10, 2.4, 0),
     // Ten amos from the foot of the ramp and three tefachim from its side. Tamid 1:4.
@@ -458,12 +460,13 @@ const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     watch: standing(-25, 4, -28, bearing.northWest),
     // Before the chamber of the Kohanim who keep the watch of the House. Yechezkel 40:44-45.
     hearth: standing(-24, 4, -37, 0),
-    laver: standing(-25.6, 4, 9.4, east),
+    // At the west side of the Kiyor, clear of its footprint.
+    laver: standing(KIYOR.position[0] - 4.2, 4, KIYOR.position[2], east),
     logs: standing(-9.2, MIZBEACH_HAOLAH.topY, 9.6, 0.3),
     payis: standing(22, 4, -42, 1.8),
     // On the twelve Ulam steps, north and south of the channel of the stream.
     blessing: standing(-48.95, 10, 0, east),
-    signals: standing(-37.6, 4, -4.6, east),
+    signals: standing(-28.5, 4, -4.6, east),
     midday: standing(5, 4, -43, 1.9),
     kindling: standing(-99.6, 10, 3.4, 0),
     // Between the bronze leaves of the inner eastern gate. The altar is seen through its passage.
