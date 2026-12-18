@@ -48,7 +48,7 @@ function zone(id: string, level: Level, en: string, he: string, sourceId = id, r
   return { id, level, en, he, sourceId, rule }
 }
 
-export const OUTSIDE = zone('outside', 0, 'Outside Har HaBayis', 'מחוץ להר הבית', 'har_habayis')
+export const OUTSIDE = zone('outside', 0, 'Outside Jerusalem', 'מחוץ לירושלים', 'har_habayis')
 const mount = zone('har_habayis', 3, 'Har HaBayis', 'הר הבית')
 const cheil = zone('cheil', 4, 'Cheil', 'החיל', 'sheni_soreg_chel')
 const nashim = zone('ezras_nashim', 5, 'Ezras Nashim', 'עזרת נשים', 'sheni_ezras_nashim')
@@ -224,6 +224,144 @@ export function areaAt(areas: readonly KedushahArea[], x: number, z: number): Ke
 /** Pass a fifth argument for the selected role. Overview imposes no role filter. */
 export function resolveKedushahZone(xAmos: number, zAmos: number, era: TempleEraId,
   shittah: ShittahOptions = DEFAULT_SHITTAH, role: KedushahRoleId = 'all') {
-  const zone = areaAt(kedushahAreas(era, shittah), xAmos, zAmos)?.zone ?? OUTSIDE
+  const zone = zoneAt(kedushahAreas(era, shittah), xAmos, zAmos)
   return { zone, access: kedushahAccess(zone, role) }
+}
+
+// The city builder draws disconnected wall runs in metres. Join their endpoints
+// for orientation only. This is not a surveyed boundary of consecrated land.
+const cityOutline = [
+  [-210, 520], [-490, 440], [-680, 140], [-620, -210], [-340, -430], [115, -490],
+  [134, 245], [138, 305], [126, 480], [82, 680], [-88, 725],
+]
+const jerusalem = zone('jerusalem', 2, 'Jerusalem · approximate city limits', 'ירושלים · גבול העיר המשוער', 'har_habayis', {
+  en: 'Machaneh Yisrael lies within the consecrated walls. The model uses an approximate outline.',
+  he: 'מחנה ישראל לפנים מן החומה המקודשת. גבול העיר בדגם משוער.',
+})
+
+export function zoneAt(areas: readonly KedushahArea[], x: number, z: number): KedushahZone {
+  const area = areaAt(areas, x, z)
+  if (area) return area.zone
+  const east = x * AMAH, south = z * AMAH
+  let inside = false
+  let [a, b] = cityOutline[cityOutline.length - 1]
+  for (const [c, d] of cityOutline) {
+    if ((b > south) !== (d > south) && east < a + (south - b) * (c - a) / (d - b)) inside = !inside
+    a = c
+    b = d
+  }
+  return inside ? jerusalem : OUTSIDE
+}
+
+export interface KorbanosZoneLaw {
+  badge: Text
+  slaughter: Text
+  eating: Text
+  source: Text
+  tzafon?: boolean
+}
+
+const kalim = { en: 'Kodashim Kalim', he: 'קדשים קלים' }
+const outsideLaw: KorbanosZoneLaw = {
+  badge: { en: 'Outside Camp', he: 'מחוץ למחנה' },
+  slaughter: {
+    en: 'No altar offerings are slaughtered here. Outside the camps the Parah Adumah is slaughtered and burned. The bulls and goats designated for burning are brought out after slaughter.',
+    he: 'אין שוחטים כאן קרבנות מזבח. מחוץ למחנות שוחטים ושורפים את הפרה האדומה. את הפרים והשעירים הנשרפים מוציאים לכאן לאחר שחיטתם.',
+  },
+  eating: { en: 'No Kodashim may be eaten here.', he: 'אין אוכלים כאן קדשים.' },
+  source: { en: 'Bamidbar 19:3 · Parah 3:6 · Vayikra 4:12 · Zevachim 5:1–2', he: 'במדבר יט, ג · פרה ג, ו · ויקרא ד, יב · זבחים ה, א–ב' },
+}
+const cityLaw: KorbanosZoneLaw = {
+  badge: kalim,
+  slaughter: { en: 'Slaughter takes place in the Azarah.', he: 'השחיטה בעזרה.' },
+  eating: {
+    en: 'Within Jerusalem’s walls, those who are tahor may eat Ma’aser Sheni and Kodashim Kalim. Shelamim, Ma’aser and Bechor last two days and one night. Bechor is for Kohanim. Todah is eaten that day and night until midnight. Pesach is eaten roasted by its registered group only at night until midnight.',
+    he: 'לפנים מחומת ירושלים אוכלים בטהרה מעשר שני וקדשים קלים. שלמים, מעשר בהמה ובכור נאכלים לשני ימים ולילה אחד. הבכור לכהנים בלבד. תודה ליום ולילה עד חצות. הפסח נאכל צלי למנוייו בלבד בלילה עד חצות.',
+  },
+  source: { en: 'Keilim 1:8 · Zevachim 5:6–8, 14:8', he: 'כלים א, ח · זבחים ה, ו–ח, יד, ח' },
+}
+const mountLaw: KorbanosZoneLaw = {
+  ...cityLaw,
+  badge: { en: 'Kodashim Kalim · Leviyah', he: 'קדשים קלים · מחנה לויה' },
+  slaughter: { en: 'Machaneh Leviyah. Slaughter is inside the Azarah only.', he: 'מחנה לויה. השחיטה בעזרה בלבד.' },
+}
+const campLaw: KorbanosZoneLaw = {
+  badge: kalim,
+  slaughter: { en: 'Slaughter is inside the courtyard curtains.', he: 'השחיטה לפנים מן הקלעים.' },
+  eating: { en: 'Kodashim Kalim may be eaten in purity throughout the camp of Israel, including the Levi’im’s camp.', he: 'קדשים קלים נאכלים בטהרה בכל מחנה ישראל ובמחנה לויה.' },
+  source: { en: 'Zevachim 14:4 · Beis HaBechirah 7:11', he: 'זבחים יד, ד · בית הבחירה ז, יא' },
+}
+const shilohLaw: KorbanosZoneLaw = {
+  ...campLaw,
+  eating: { en: 'Kodashim Kalim and Ma’aser Sheni may be eaten in purity wherever Shiloh is visible.', he: 'קדשים קלים ומעשר שני נאכלים בטהרה בכל הרואה את שילה.' },
+  source: { en: 'Zevachim 14:6, 118a', he: 'זבחים יד, ו · קיח ע״א' },
+}
+const courtLaw: KorbanosZoneLaw = {
+  badge: { en: 'Kodshei Kodashim · eating', he: 'קדשי קדשים · אכילה' },
+  slaughter: {
+    en: 'Kodashim Kalim may be slaughtered anywhere in the Azarah. Olah, Chatas, Asham and Zivchei Shalmei Tzibbur require Tzafon, north of the altar.',
+    he: 'קדשים קלים נשחטים בכל העזרה. עולה, חטאת, אשם וזבחי שלמי ציבור טעונים שחיטה בצפון המזבח.',
+  },
+  eating: {
+    en: 'Male Kohanim eat the edible portions of Kodshei Kodashim within the courtyard walls or curtains on the day of slaughter and that night until midnight. The Olah is entirely burned.',
+    he: 'זכרי כהונה אוכלים את חלקי קדשי הקדשים המותרים באכילה לפנים מחומת העזרה או מן הקלעים ביום השחיטה ובלילה עד חצות. העולה כולה כליל.',
+  },
+  source: { en: 'Vayikra 1:11 · Zevachim 5:3–8 · Keilim 1:8–9', he: 'ויקרא א, יא · זבחים ה, ג–ח · כלים א, ח–ט' },
+}
+const northLaw: KorbanosZoneLaw = {
+  ...courtLaw,
+  tzafon: true,
+  badge: { en: 'Tzafon · Kodshei Kodashim', he: 'צפון · קדשי קדשים' },
+  slaughter: {
+    en: 'North of the Altar (Tzafon) — Kodshei Kodashim Slaughter Zone (Zevachim 5:3–5). ' + courtLaw.slaughter.en,
+    he: 'צפון המזבח — מקום שחיטת קדשי קדשים (זבחים ה, ג–ה). ' + courtLaw.slaughter.he,
+  },
+}
+const hallLaw: KorbanosZoneLaw = {
+  badge: { en: 'Inner service', he: 'עבודת פנים' },
+  slaughter: {
+    en: 'After washing hands and feet at the Kiyor, Kohanim tend the Menorah, Shulchan and Ketores. For the anointed Kohen’s Chatas, blood is sprinkled seven times toward the Paroches and applied to the four horns of the golden altar.',
+    he: 'לאחר קידוש ידיים ורגליים בכיור עובדים הכהנים במנורה, בשולחן ובקטורת. מדם פר כהן משיח מזים שבע פעמים כנגד הפרוכת ונותנים על ארבע קרנות מזבח הזהב.',
+  },
+  eating: { en: 'The usual place for slaughter and eating is the courtyard.', he: 'מקום השחיטה והאכילה לכתחילה בחצר.' },
+  source: { en: 'Keilim 1:9 · Vayikra 4:6–7 · Zevachim 5:2', he: 'כלים א, ט · ויקרא ד, ו–ז · זבחים ה, ב' },
+}
+const devirLaw: KorbanosZoneLaw = {
+  badge: { en: 'Yom Kippur', he: 'יום הכיפורים' },
+  slaughter: { en: 'Only the Kohen Gadol enters on Yom Kippur for Ketores and sprinkling the blood of the bull and goat slaughtered in the courtyard.', he: 'רק הכהן הגדול נכנס ביום הכיפורים להקטרת הקטורת ולהזאת דם הפר והשעיר שנשחטו בעזרה.' },
+  eating: { en: 'Neither offering is eaten.', he: 'הפר והשעיר אינם נאכלים.' },
+  source: { en: 'Keilim 1:9 · Yoma 5:1–4 · Zevachim 5:1', he: 'כלים א, ט · יומא ה, א–ד · זבחים ה, א' },
+}
+
+/** Highlight the strip directly opposite the north face, excluding the altar itself. */
+function northOfAltar(x: number, z: number, era: TempleEraId) {
+  const layout = ERA_LAYOUT[era]
+  const camp = era === 'mishkan' || era === 'shiloh'
+  const half = camp ? 2.5 : era === 'bayis_rishon' ? 10 : MIZBEACH_HAOLAH.widths[0] / 2
+  const limit = 'courtyard' in layout ? layout.courtyard.z0
+    : 'innerCourt' in layout ? layout.innerCourt.z0
+    : 'azarah' in layout ? -layout.azarah.halfWidth : AZARAH.floor.z[0]
+  return Math.abs(x - layout.altar[0]) <= half && z < layout.altar[2] - half && z >= limit
+}
+
+export function korbanosLawForZone(zone: KedushahZone, xAmos?: number, zAmos?: number,
+  era: TempleEraId = 'bayis_shlishi'): KorbanosZoneLaw {
+  switch (zone.id) {
+    case 'outside': return outsideLaw
+    case 'jerusalem':
+    case 'walled_city': return cityLaw
+    case 'machaneh_yisrael':
+    case 'machaneh_leviyah': return era === 'shiloh' ? shilohLaw : campLaw
+    case 'chatzer':
+    case 'ezras_kohanim':
+      return xAmos !== undefined && zAmos !== undefined && northOfAltar(xAmos, zAmos, era) ? northLaw : courtLaw
+    case 'ezras_yisrael':
+    case 'bein_haulam':
+    case 'bein_haulam_lamizbeach':
+    case 'ulam': return courtLaw
+    case 'ohel_moed':
+    case 'heichal': return hallLaw
+    case 'kodesh_hakodashim': return devirLaw
+    default: return mountLaw
+  }
 }

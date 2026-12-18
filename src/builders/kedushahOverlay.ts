@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { AMAH, HAR_HABAYIS, type Vec3 } from '../data/dimensions'
 import type { TempleEraId } from '../data/eras'
 import {
-  areaAt, kedushahAccess, kedushahAreas, kedushahRule, KEDUSHAH_ROLES, OUTSIDE,
+  areaAt, zoneAt, korbanosLawForZone, kedushahAccess, kedushahAreas, kedushahRule, KEDUSHAH_ROLES, OUTSIDE,
   type KedushahArea, type KedushahRoleId, type KedushahZone,
 } from '../data/kedushahZones'
 import { DEFAULT_SHITTAH, type ShittahOptions } from '../data/shittos'
@@ -100,12 +100,12 @@ function buildRibbons(areas: readonly KedushahArea[], role: KedushahRoleId) {
 
 const labels = {
   en: {
-    title: 'Levels of Kedushah', level: 'Level', camp: 'Three camps', close: 'Close role lens', role: 'Step in as…',
+    korbanos: 'Korbanos & Eating Zone', title: 'Levels of Kedushah', level: 'Level', camp: 'Three camps', close: 'Close role lens', role: 'Step in as…',
     permitted: 'Permitted', conditional: 'Conditional', restricted: 'Restricted', source: 'View source',
     citation: 'Mishnah Keilim 1:6–9', camps: 'Beis HaBechirah 7:11', temple: 'Beis HaBechirah 7:15–23',
   },
   he: {
-    title: 'מעלות הקדושה', level: 'דרגה', camp: 'שלושה מחנות', close: 'סגירת תצוגת הקדושה', role: 'בחירת דמות',
+    korbanos: 'קרבנות ומקום אכילתם', title: 'מעלות הקדושה', level: 'דרגה', camp: 'שלושה מחנות', close: 'סגירת תצוגת הקדושה', role: 'בחירת דמות',
     permitted: 'מותר', conditional: 'בתנאי', restricted: 'אסור', source: 'עיון במקור',
     citation: 'משנה כלים א, ו–ט', camps: 'בית הבחירה ז, יא', temple: 'בית הבחירה ז, טו–כג',
   },
@@ -136,6 +136,7 @@ export function createKedushahController(container: HTMLElement, callbacks: {
   let role: KedushahRoleId = 'all'
   let lang: Language = 'en'
   let active = OUTSIDE
+  let law = korbanosLawForZone(active)
   let x = Infinity, z = Infinity
   let disposed = false
 
@@ -149,8 +150,18 @@ export function createKedushahController(container: HTMLElement, callbacks: {
       <h2><bdi></bdi> <small></small></h2>
       <p></p>
     </div>
+    <details style="margin-block: 0 8px">
+      <summary style="cursor:pointer; padding-block:4px; color:var(--hud-gold)">
+        <span></span>
+        <b aria-live="polite" style="display:inline-block; padding:2px 7px; border-radius:6px; font-size:.92em"></b>
+      </summary>
+      <div class="kd-slaughter"></div>
+      <div class="kd-eating" style="margin-block:5px"></div>
+      <cite style="font-size:.92em"></cite>
+    </details>
     <label><span></span><select></select></label>
     <footer><cite></cite><button type="button" class="kd-source"></button></footer>`
+  const badge = panel.querySelector('summary b') as HTMLElement
   const close = panel.querySelector<HTMLButtonElement>('.kd-close')!
   const source = panel.querySelector<HTMLButtonElement>('.kd-source')!
   const pick = panel.querySelector('select')!
@@ -173,6 +184,14 @@ export function createKedushahController(container: HTMLElement, callbacks: {
 
   function showZone() {
     const t = labels[lang]
+    law = korbanosLawForZone(active, x, z, era)
+    panel.querySelector('summary span')!.textContent = t.korbanos
+    badge.textContent = law.badge[lang]
+    badge.style.background = law.tzafon ? spectrum[3] : '#ffffff14'
+    badge.style.color = law.tzafon ? '#21180c' : spectrum[active.level]
+    panel.querySelector('.kd-slaughter')!.textContent = law.slaughter[lang]
+    panel.querySelector('.kd-eating')!.textContent = law.eating[lang]
+    panel.querySelector('details cite')!.textContent = law.source[lang]
     const camps = active.camp
     const access = kedushahAccess(active, role)
     panel.dataset.access = role === 'all' ? 'all' : access
@@ -181,11 +200,11 @@ export function createKedushahController(container: HTMLElement, callbacks: {
     panel.querySelector('strong')!.textContent = role === 'all' || !active.level ? '' : t[access]
     panel.querySelector('bdi')!.textContent = active[lang]
     const small = panel.querySelector('small')!
-    small.lang = lang === 'he' ? 'en' : 'he'
-    small.dir = lang === 'he' ? 'ltr' : 'rtl'
-    small.textContent = active[small.lang as Language]
+    small.lang = 'he'
+    small.dir = 'rtl'
+    small.textContent = lang === 'he' ? '' : active.he
     panel.querySelector('p')!.textContent = kedushahRule(active, role)[lang]
-    panel.querySelector('cite')!.textContent = t.citation + '\n' + (camps ? t.camps : t.temple)
+    panel.querySelector('footer cite')!.textContent = t.citation + '\n' + (camps ? t.camps : t.temple)
   }
 
   function localize() {
@@ -211,7 +230,7 @@ export function createKedushahController(container: HTMLElement, callbacks: {
     if (!group.visible) return
     mesh = buildRibbons(areas, role)
     group.add(mesh)
-    active = areaAt(areas, x, z)?.zone ?? OUTSIDE
+    active = zoneAt(areas, x, z)
     showZone()
   }
 
@@ -249,8 +268,8 @@ export function createKedushahController(container: HTMLElement, callbacks: {
       const point = walkerAmos ?? cameraAmos
       x = point[0]
       z = point[2]
-      const zone = areaAt(areas, x, z)?.zone ?? OUTSIDE
-      if (active === zone) return
+      const zone = zoneAt(areas, x, z)
+      if (active === zone && law === korbanosLawForZone(zone, x, z, era)) return
       active = zone
       showZone()
     },
