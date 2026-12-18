@@ -73,21 +73,21 @@ function paintRoom(): THREE.DataTexture {
   const h = 128;
   const data = new Uint16Array(w * h * 4);
   const lamps: [u: number, v: number, size: number, power: number][] = [
-    [0.02, 0.72, 0.05, 5], [0.25, 0.70, 0.035, 6], [0.36, 0.71, 0.035, 5], [0.5, 0.58, 0.07, 3.5],
-    [0.64, 0.71, 0.035, 5], [0.75, 0.70, 0.035, 6], [0.86, 0.72, 0.035, 5], [0.14, 0.71, 0.035, 5],
-    [0.25, 0.47, 0.03, 4], [0.75, 0.47, 0.03, 2.5],
+    [0.02, 0.72, 0.044, 5.5], [0.25, 0.70, 0.028, 7.5], [0.36, 0.71, 0.028, 6.2], [0.5, 0.58, 0.06, 4.0],
+    [0.64, 0.71, 0.028, 6.2], [0.75, 0.70, 0.028, 7.5], [0.86, 0.72, 0.028, 6.0], [0.14, 0.71, 0.028, 6.0],
+    [0.25, 0.47, 0.024, 5.0], [0.75, 0.47, 0.024, 3.0],
   ];
   for (let y = 0, o = 0; y < h; y++) {
     const v = (y + 0.5) / h; // 0 = floor, 1 = ceiling
     for (let x = 0; x < w; x++, o += 4) {
       const u = (x + 0.5) / w;
-      // Panels and pilasters give the gold something to mirror.
-      const panel = 0.72 + 0.28 * Math.cos(u * Math.PI * 2 * 12) * Math.cos((v - 0.5) * Math.PI * 9);
+      // Panels and pilasters give the gold something to mirror: stronger dark bronze-amber recesses sharpen relief depth.
+      const panel = 0.56 + 0.44 * Math.cos(u * Math.PI * 2 * 12) * Math.cos((v - 0.5) * Math.PI * 9);
       const wall = THREE.MathUtils.smoothstep(v, 0.22, 0.42) * (1 - THREE.MathUtils.smoothstep(v, 0.74, 0.9));
-      // Warm sunlit floor bounce below and slightly deeper upper-corner ceiling contrast keep gilded reflections rich.
-      const floorBounce = lerp(0.32, 0.16, THREE.MathUtils.smoothstep(v, 0.0, 0.28));
-      const ceilingShade = lerp(1.0, 0.78, THREE.MathUtils.smoothstep(v, 0.78, 1.0));
-      let k = lerp(floorBounce, 0.78 * panel, wall) * ceilingShade;
+      // Warm sunlit floor bounce below and deeper upper-corner ceiling contrast keep gilded reflections dramatic.
+      const floorBounce = lerp(0.24, 0.11, THREE.MathUtils.smoothstep(v, 0.0, 0.28));
+      const ceilingShade = lerp(1.0, 0.62, THREE.MathUtils.smoothstep(v, 0.74, 1.0));
+      let k = lerp(floorBounce, 0.74 * panel, wall) * ceilingShade;
       for (const [lu, lv, size, power] of lamps) {
         let du = Math.abs(u - lu);
         du = Math.min(du, 1 - du) * 2;
@@ -128,13 +128,13 @@ const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; tint?: P3 }>
   relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.8, rough: 1.3 },
   // Every surface of the Heichal and the Devir is gold (I Melachim 6:22), told apart by how it was worked.
   // Bright burnished gold on mouldings, stiles, rosettes and pillars.
-  inGold: { rough: 0.85 },
+  inGold: { rough: 0.46 },
   // Brushed, warmer old gold on the grounds of the walls and the hollows of the ceilings.
-  inSatin: { shade: 0.9, rough: 1.8, tint: [1, 0.92, 0.78] },
+  inSatin: { shade: 0.9, rough: 0.85, tint: [1, 0.92, 0.78] },
   // A quiet floor, so the vessels on it stand out.
   inFloor: { shade: 0.78, rough: 1.7, tint: [1, 0.95, 0.86] },
   // The carved figures and the plaques have the highest polish.
-  inCarved: { rough: 1.05 },
+  inCarved: { rough: 0.37 },
 };
 /**
  * The three courses of Sukkah 51b, told apart in strong light. They are cut from one marble, so they
@@ -284,6 +284,8 @@ interface Section { source: string; roof: boolean; variant: readonly string[]; p
 
 /** A crowd of ornaments or a shadow with more triangles than this is cut in two, so that a view needs only the near half in full. */
 const SECTOR = 60000;
+/** Slightly larger sector threshold for static single-material instanced ornaments (reduces splits on columns & palms). */
+const INSTANCED_SECTOR = 120000;
 /** Parts with a smaller radius than this, in metres, throw no shadow: studs, sills and small mouldings. */
 const TINY = 0.35;
 /** Nor do parts thinner than this, in metres. Their shadow would be finer than the shadow map. */
@@ -292,6 +294,30 @@ const THIN = 0.15;
 const NO_SHADOW = 1e-6;
 /** The earlier Temples copy these parts. A stand-in would stay behind, so they throw their own shadows. */
 const LENT: ReadonlySet<string> = new Set(['heichal_doors', 'golden_vine', 'even_hashtiyah']);
+/** Sources that must stay in their own Mesh/group (copied by earlier Temples or toggled independently by Shittah). */
+const UNMERGED: ReadonlySet<string> = new Set(['heichal_doors', 'golden_vine', 'even_hashtiyah', 'paroches']);
+
+interface Span { end: number; source: string }
+interface SourceParts { source: string; parts: Part[] }
+
+/** Multiple source entries sharing one material in a single draw call; raycast picks the exact sourceId by faceIndex. */
+class Merged extends THREE.Mesh {
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly spans: readonly Span[]) {
+    super(geometry, material);
+  }
+
+  override raycast(raycaster: THREE.Raycaster, hits: THREE.Intersection[]): void {
+    const first = hits.length;
+    super.raycast(raycaster, hits);
+    let nearest: THREE.Intersection | null = null;
+    for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+    if (!nearest) return;
+    const face = nearest.faceIndex ?? 0;
+    const source = this.spans.find(({ end }) => face < end)?.source;
+    if (source) tagSource(this, source);
+    else delete this.userData.sourceId;
+  }
+}
 /** Two faces closer than this, in metres, touch. */
 const FLUSH = 5e-4;
 /** Side of a cell in the table of solid blocks, in metres. */
@@ -413,6 +439,7 @@ export class Kit {
     private readonly palette: Palette,
     private readonly ornaments: (name: string) => OrnamentPart[],
     private readonly distant = false,
+    private readonly outerPool?: Map<Mat, SourceParts[]>,
   ) {
     this.group.name = name;
     tagSource(this.group, source);
@@ -836,13 +863,20 @@ export class Kit {
       }
       return found;
     };
+    // Collect coalesced parts by (roof, variant) across sections in this Kit (keeps LENT, UNMERGED, roof & variant intact).
+    const coalescedParts = new Map<string, { parent: THREE.Group; isRoof: boolean; byMat: Map<Mat, SourceParts[]> }>();
     for (const { source, roof: isRoof, variant, parts, placed } of this.sections.values()) {
       let parent = this.group;
       let path = '';
-      if (isRoof || source !== this.source) {
+      const separate = UNMERGED.has(source);
+      if (isRoof || (separate && source !== this.source)) {
         path = isRoof ? `roof|${source}` : source;
-        parent = child(parent, path, isRoof ? `${this.group.name}: sanctuary-roof (${source})` : `${this.group.name}: ${source}`);
+        parent = child(parent, isRoof ? 'roof' : path, isRoof ? `${this.group.name}: sanctuary-roof` : `${this.group.name}: ${source}`);
         if (isRoof) parent.userData.sanctuaryRoof = true;
+        if (separate) tagSource(parent, source);
+      } else if (source !== this.source && placed.size > 0) {
+        path = source;
+        parent = child(parent, path, `${this.group.name}: ${source}`);
         tagSource(parent, source);
       }
       for (const name of variant) parent = child(parent, (path += `|${name}`), name);
@@ -862,15 +896,50 @@ export class Kit {
         for (const part of dark) stone.push({ ...part, tint: SHADE });
         parts.delete('dark');
       }
-      for (const [mat, list] of parts) {
-        const levels = range(Math.max(...list.map((part) => part.shapes.length)));
-        const versions = levels.map((k) => dress(
-          new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k, mat), this.palette.get(mat, this.distant)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
-        // A batch strays from its full shape by as much as the part that strays most.
-        const errors = levels.map((k) => Math.max(...list.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
-        parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+      if (separate) {
+        // Keep LENT & individually-toggled sources in their own Mesh for exact copying/toggling.
+        for (const [mat, list] of parts) {
+          const levels = range(Math.max(...list.map((part) => part.shapes.length)));
+          const versions = levels.map((k) => dress(
+            new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k, mat), this.palette.get(mat, this.distant)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
+          const errors = levels.map((k) => Math.max(...list.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
+          parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+        }
+      } else if (this.outerPool && !isRoof && variant.length === 0) {
+        // Fixed outer-mount areas coalesce across areas into a single outer pool per material.
+        for (const [mat, list] of parts) {
+          let entries = this.outerPool.get(mat);
+          if (!entries) this.outerPool.set(mat, (entries = []));
+          entries.push({ source, parts: list });
+        }
+      } else {
+        const groupKey = `${isRoof ? 'roof' : 'body'}|${variant.join('|')}`;
+        const groupParent = isRoof
+          ? (() => {
+            const g = child(this.group, 'roof', `${this.group.name}: sanctuary-roof`);
+            g.userData.sanctuaryRoof = true;
+            let p = g;
+            let vPath = 'roof';
+            for (const name of variant) p = child(p, (vPath += `|${name}`), name);
+            return p;
+          })()
+          : variant.length === 0
+            ? this.group
+            : (() => {
+              let p = this.group;
+              let vPath = '';
+              for (const name of variant) p = child(p, (vPath += `|${name}`), name);
+              return p;
+            })();
+        let bucket = coalescedParts.get(groupKey);
+        if (!bucket) coalescedParts.set(groupKey, (bucket = { parent: groupParent, isRoof, byMat: new Map() }));
+        for (const [mat, list] of parts) {
+          let entries = bucket.byMat.get(mat);
+          if (!entries) bucket.byMat.set(mat, (entries = []));
+          entries.push({ source, parts: list });
+        }
       }
-      // Coalesce placed ornaments across all wings inside this section (preserves source, roof, variant & SECTOR cap).
+      // Coalesce placed ornaments across all wings inside this section (preserves source, roof, variant & sector cap).
       const coalesced = new Map<string, THREE.Matrix4[]>();
       for (const [key, matrices] of placed) {
         const name = key.slice(0, key.indexOf('|'));
@@ -881,7 +950,7 @@ export class Kit {
       for (const [name, matrices] of coalesced) {
         const ornament = this.ornaments(name);
         const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
-        for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m))) {
+        for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m), INSTANCED_SECTOR)) {
           const size = Math.max(...crowd.map((m) => m.getMaxScaleOnAxis()));
           for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
             const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
@@ -913,8 +982,23 @@ export class Kit {
         }
       }
     }
+    for (const { parent, byMat } of coalescedParts.values()) {
+      for (const [mat, entries] of byMat) {
+        const allParts = entries.flatMap((e) => e.parts);
+        const levels = range(Math.max(...allParts.map((part) => part.shapes.length)));
+        const material = this.palette.get(mat, this.distant);
+        const versions = levels.map((k) => {
+          const { geometry, spans } = joinWithSpans(entries, k, mat);
+          const mesh = spans.length > 1 ? new Merged(geometry, material, spans) : new THREE.Mesh(geometry, material);
+          if (spans.length === 1 && spans[0]!.source !== this.source) tagSource(mesh, spans[0]!.source);
+          return dress(mesh, mat, NO_SHADOW);
+        });
+        const errors = levels.map((k) => Math.max(...allParts.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
+        parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+      }
+    }
     this.sections.clear();
-    if (made.length === 1) {
+    if (!this.outerPool && made.length === 1) {
       // One mesh is its own stand-in.
       const [mesh] = made as [THREE.Mesh];
       mesh.castShadow = true;
@@ -1034,6 +1118,37 @@ function bakeInteriorWarmth(
   }
 }
 
+function joinWithSpans(
+  entries: readonly SourceParts[],
+  level: number,
+  mat: Mat,
+): { geometry: THREE.BufferGeometry; spans: Span[] } {
+  const tinted = TINTED.has(mat);
+  const chunks: THREE.BufferGeometry[] = [];
+  const spans: Span[] = [];
+  let end = 0;
+  for (const { source, parts } of entries) {
+    const g = tinted ? joinTinted(parts, level, mat) : join(parts, level);
+    const triCount = (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+    if (triCount > 0) {
+      chunks.push(g);
+      end += triCount;
+      spans.push({ end, source });
+    } else {
+      g.dispose();
+    }
+  }
+  if (chunks.length === 1) return { geometry: chunks[0]!, spans };
+  const allIndexed = chunks.every((c) => c.index !== null);
+  const prepared = allIndexed ? chunks : chunks.map((c) => (c.index ? c.toNonIndexed() : c));
+  const merged = mergeGeometries(prepared, false)!;
+  for (let i = 0; i < chunks.length; i++) {
+    if (prepared[i] !== chunks[i]) prepared[i]!.dispose();
+    chunks[i]!.dispose();
+  }
+  return { geometry: merged, spans };
+}
+
 function joinTinted(parts: readonly Part[], level: number, mat?: Mat): THREE.BufferGeometry {
   const applyAO = mat === 'limestone' || mat === 'wave';
   const applyWarmth = mat === 'inRelief' || mat === 'inSatin';
@@ -1109,11 +1224,11 @@ function throwsShadow(position: Float32Array): boolean {
 }
 
 /** Cut a crowd across its longest side until no part is heavier than a sector. */
-function sectors<T>(items: T[], weigh: (item: T) => number, locate: (item: T) => THREE.Vector3): T[][] {
+function sectors<T>(items: T[], weigh: (item: T) => number, locate: (item: T) => THREE.Vector3, limit = SECTOR): T[][] {
   const all = items.map((item) => ({ item, weight: weigh(item), at: locate(item) }));
   const cut = (list: typeof all): T[][] => {
     const total = list.reduce((n, { weight }) => n + weight, 0);
-    if (total <= SECTOR || list.length < 2) return [list.map(({ item }) => item)];
+    if (total <= limit || list.length < 2) return [list.map(({ item }) => item)];
     const { x, y, z } = new THREE.Box3().setFromPoints(list.map(({ at }) => at)).getSize(new THREE.Vector3());
     const axis = x >= y && x >= z ? 'x' : z >= y ? 'z' : 'y';
     const sorted = [...list].sort((a, b) => a.at[axis] - b.at[axis]);
@@ -4032,17 +4147,48 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   areaBuilders.set(group, make);
   const area: (...args: Parameters<AreaBuilder>) => void = (...args) => group.add(make(...args));
 
-  // Outer-mount areas (60–120 m from any PointLight) use TB_NO_POINT_LIGHTS materials.
-  area('Har HaBayis', 'outer_wall', buildMount, true);
+  // Outer-mount areas (60–120 m from any PointLight) share one outerPool for cross-area material coalescing.
+  const outerPool = new Map<Mat, SourceParts[]>();
+  const outerArea = (name: string, source: string, build: (kit: Kit) => void): void => {
+    const kit = new Kit(name, source, palette, ornaments, true, outerPool);
+    build(kit);
+    group.add(kit.finish());
+  };
+  outerArea('Har HaBayis', 'outer_wall', buildMount);
   // The outer gates stand a quarter of a kilometre apart, so each one is an area. The inner gates are always in view together.
-  for (const gate of GATES) if (!gate.inner) area(`${gate.id} gate`, 'outer_gates', (kit) => buildGate(kit, gate), true);
+  for (const gate of GATES) if (!gate.inner) outerArea(`${gate.id} gate`, 'outer_gates', (kit) => buildGate(kit, gate));
   area('inner gates', 'inner_gates', (kit) => {
     for (const gate of GATES) if (gate.inner) kit.wing(gate.id, () => buildGate(kit, gate));
     kit.about('north_inner_gate_porch', () => buildWashRoom(kit));
   });
-  area('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt, true);
+  outerArea('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt);
   area('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(STAIR_FOOT, 50, (_, y) => y)));
-  for (const row of LISHKOS_HAKODESH) area(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row), true);
+  for (const row of LISHKOS_HAKODESH) outerArea(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
+  if (outerPool.size) {
+    const outerBatch = new THREE.Group();
+    outerBatch.name = 'Har HaBayis: outer-coalesced';
+    for (const [mat, entries] of outerPool) {
+      const allParts = entries.flatMap((e) => e.parts);
+      const levels = range(Math.max(...allParts.map((part) => part.shapes.length)));
+      const material = palette.get(mat, true);
+      const versions = levels.map((k) => {
+        const { geometry, spans } = joinWithSpans(entries, k, mat);
+        const mesh = spans.length > 1 ? new Merged(geometry, material, spans) : new THREE.Mesh(geometry, material);
+        if (spans.length === 1) tagSource(mesh, spans[0]!.source);
+        mesh.name = `Har HaBayis: ${mat}`;
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        mesh.userData.shadowWidth = NO_SHADOW;
+        return mesh;
+      });
+      const errors = levels.map((k) => Math.max(...allParts.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
+      outerBatch.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+    }
+    group.add(outerBatch);
+  }
+  // Kept separate so `westernBuilding: 'open_yard'` can toggle it cleanly.
   area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
   area('ulam_steps_12', 'ulam_steps', buildUlamSteps);
   area('the House', 'taim_side_chambers', (kit) => {
@@ -4054,15 +4200,15 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   const beams = createSunbeamShafts();
   area('Heichal', 'heichal', (kit) => buildHeichal(kit, beams));
   area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
-  // These area outlines are already in metres, with identity local transforms.
-  // Leave the animated stream and later shittah additions independent.
+  const updaters: Updater[] = [];
+  area('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)));
+  // These area outlines are already in metres, with identity local transforms (including spring outlets).
+  // `batchShadowOutlines` checks `standing(part)` so toggling `ulam_steps_12`, `open_yard`, or spring outlets updates shadows cleanly.
   const outlines: THREE.Mesh[] = [];
   group.traverse(part => {
     if (part instanceof THREE.Mesh && part.material === CASTER) outlines.push(part);
   });
   batchShadowOutlines(group, outlines);
-  const updaters: Updater[] = [];
-  area('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)));
   updaters.push(...buildLight(group, beams));
 
   return {

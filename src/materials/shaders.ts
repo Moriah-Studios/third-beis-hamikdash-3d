@@ -596,9 +596,23 @@ const SLICE_EXTENT = 0.80;
 export function setFireSlices(mesh: THREE.Mesh, low: boolean): void {
   const geometry = mesh.geometry as THREE.InstancedBufferGeometry;
   const slice = geometry.getAttribute('aSlice');
+  const isSpark = geometry.getAttribute('aIsSpark');
   const depth = (mesh.material as THREE.ShaderMaterial).uniforms?.uSliceDepth;
   const count = low ? 16 : FULL_SLICES;
-  if (!slice || !depth || geometry.instanceCount === count) return;
+  if (!slice || !depth) return;
+  if (isSpark) {
+    // Combined flame + spark instanced buffer: slices occupy [0..FULL_SLICES-1], sparks follow.
+    const current = mesh.userData.fireSliceCount as number | undefined;
+    if (current === count) return;
+    mesh.userData.fireSliceCount = count;
+    for (let i = 0; i < FULL_SLICES; i++) {
+      slice.setX(i, i < count ? ((i + 0.5) / count * 2 - 1) * SLICE_EXTENT : 1e6);
+    }
+    slice.needsUpdate = true;
+    depth.value = 2 * SLICE_EXTENT * FLAME_REACH / count;
+    return;
+  }
+  if (geometry.instanceCount === count) return;
   for (let i = 0; i < count; i++) slice.setX(i, ((i + 0.5) / count * 2 - 1) * SLICE_EXTENT);
   slice.needsUpdate = true;
   geometry.instanceCount = count;
@@ -609,13 +623,56 @@ export function setFireSlices(mesh: THREE.Mesh, low: boolean): void {
  * The flames are one volume, cut into slices that always face the camera. Every
  * slice reads the same fire at its own depth, so no plane shows, and logs hide
  * the slices behind them. Slices are drawn from the back to the front.
+ * Sparks share the same instanced draw call (`aIsSpark = 1.0`).
  */
 const FLAME_VERTEX = /* glsl */ `
 attribute float aSlice;
+attribute float aIsSpark;
+attribute vec4 aSeed;
+uniform float uTime;
 uniform float uSliceDepth;
+uniform float uRadius;
+uniform float uRise;
+uniform float uSize;
 varying vec3 vFire;
 varying vec3 vAway;
+varying vec2 vSparkUv;
+varying float vLife;
+varying float vIsSpark;
 void main() {
+  vIsSpark = aIsSpark;
+  if (aIsSpark > 0.5) {
+    float period = mix(1.5, 3.4, aSeed.x);
+    float cycle = uTime / period + aSeed.y;
+    float life = fract(cycle);
+    float k = floor(cycle);
+    float ang = 6.2831853 * fract(aSeed.z + k * 0.618034);
+    float rad = uRadius * 0.75 * sqrt(fract(aSeed.w + k * 0.754878));
+    float h = uRise * mix(0.45, 1.0, aSeed.w) * (1.0 - pow(1.0 - life, 1.7));
+    float curl = uRadius * 0.32 * life;
+    vec3 local = vec3(
+      cos(ang) * rad * (1.0 - 0.4 * life) + sin(life * 9.0 + aSeed.x * 40.0) * curl,
+      0.25 * uRadius + h,
+      sin(ang) * rad * (1.0 - 0.4 * life) + cos(life * 7.0 + aSeed.y * 40.0) * curl);
+    vec4 mv = modelViewMatrix * vec4(local, 1.0);
+    float s = uSize * length(modelMatrix[1].xyz) * mix(0.35, 1.25, aSeed.y * aSeed.y) * (1.0 - 0.6 * life);
+    vec2 sp = position.xy * 0.5;
+    mv.xy += sp * vec2(s, s * 1.9);
+    vSparkUv = sp;
+    vLife = life;
+    vFire = vec3(0.0);
+    vAway = vec3(0.0, 0.0, 1.0);
+    gl_Position = projectionMatrix * mv;
+    return;
+  }
+  if (aSlice > 999.0) {
+    vFire = vec3(0.0);
+    vAway = vec3(0.0, 0.0, 1.0);
+    vSparkUv = vec2(0.0);
+    vLife = 0.0;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   vec3 eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
   vec3 centre = vec3(0.0, ${FLAME_CENTRE.toFixed(2)}, 0.0);
   vec3 toEye = normalize(eye - centre);
@@ -624,6 +681,8 @@ void main() {
   vFire = centre + (toEye * aSlice + right * position.x + up * position.y) * ${FLAME_REACH.toFixed(2)};
   // One step from this slice towards the next, along the line of sight.
   vAway = normalize(vFire - eye) * uSliceDepth;
+  vSparkUv = vec2(0.0);
+  vLife = 0.0;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vFire, 1.0);
 }
 `;
@@ -631,12 +690,23 @@ void main() {
 const FLAME_FRAGMENT = /* glsl */ `
 varying vec3 vFire;
 varying vec3 vAway;
+varying vec2 vSparkUv;
+varying float vLife;
+varying float vIsSpark;
 uniform float uTime;
 uniform float uIntensity;
 uniform float uSeed;
 uniform float uSliceDepth;
 ${GLSL_SAMPLE_NOISE_2D}
 void main() {
+  if (vIsSpark > 0.5) {
+    float sd = 1.0 - smoothstep(0.1, 0.5, length(vSparkUv));
+    float sfade = smoothstep(0.0, 0.08, vLife) * (1.0 - smoothstep(0.55, 1.0, vLife));
+    vec3 scol = mix(vec3(1.0, 0.42, 0.10), vec3(1.0, 0.12, 0.015), vLife);
+    gl_FragColor = vec4(scol * sd * sfade * 4.0 * uIntensity, 0.0);
+    ${FRAGMENT_OUTPUT}
+    return;
+  }
   vec3 p = vFire;
   if (p.y < 0.0 || p.y > 2.95 || dot(p.xz, p.xz) > 1.45) discard;
   float t = uTime;
@@ -694,7 +764,7 @@ void main() {
 // Burning wood, ash and coals
 // ---------------------------------------------------------------------------
 
-type HearthKind = 'log' | 'ash' | 'coal';
+type HearthKind = 'log' | 'ash' | 'coal' | 'hearth';
 
 /** Triplanar lookup into the pre-baked 8×8 tiled 2D Voronoi crackle texture. x: border distance, y: cell tone. */
 const GLSL_CRACKLE_TEX = /* glsl */ `
@@ -734,9 +804,9 @@ function createHearthMaterial(
   const { frequency = 1, heat = 1 } = options;
   const tone = (hex: string) => ({ value: new THREE.Color(hex) });
   const material = new THREE.MeshStandardMaterial({
-    name: { log: 'burning wood', ash: 'hearth ash', coal: 'live coals' }[kind],
+    name: { log: 'burning wood', ash: 'hearth ash', coal: 'live coals', hearth: 'altar hearth' }[kind],
     // The colour for exports. The patch below replaces it.
-    color: { log: '#2a1f17', ash: '#4d4640', coal: '#1c1412' }[kind],
+    color: { log: '#2a1f17', ash: '#4d4640', coal: '#1c1412', hearth: '#2a1f17' }[kind],
     roughness: 0.92, metalness: 0,
   });
   material.envMapIntensity = 0.7;
@@ -751,13 +821,22 @@ function createHearthMaterial(
       uChar: tone('#14100d'), uBark: tone('#231912'), uDryBark: tone('#54443a'), uWood: tone('#7a5636'),
       uAshDark: tone('#1d1815'), uAshPale: tone('#7a736c'), uCoal: tone('#1c1412'),
     });
-    const own = { log: 'attribute vec3 aGrain;\nattribute vec3 aLog;', ash: '', coal: 'attribute vec3 aLog;' }[kind];
-    const pass = { log: 'vGrain = aGrain;\nvLog = aLog;', ash: 'vGrain = vec3(0.0);\nvLog = vec3(0.0);', coal: 'vGrain = vec3(0.0);\nvLog = aLog;' }[kind];
+    const own = {
+      log: 'attribute vec3 aGrain;\nattribute vec3 aLog;',
+      ash: '',
+      coal: 'attribute vec3 aLog;',
+      hearth: 'attribute vec3 aGrain;\nattribute vec3 aLog;\nattribute float aKind;',
+    }[kind];
+    const pass = {
+      log: 'vGrain = aGrain;\nvLog = aLog;\nvKind = 2.0;',
+      ash: 'vGrain = vec3(0.0);\nvLog = vec3(0.0);\nvKind = 0.0;',
+      coal: 'vGrain = vec3(0.0);\nvLog = aLog;\nvKind = 1.0;',
+      hearth: 'vGrain = aGrain;\nvLog = aLog;\nvKind = aKind;',
+    }[kind];
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${own}\nvarying vec3 vHearth;\nvarying vec3 vHearthN;\nvarying vec3 vGrain;\nvarying vec3 vLog;`)
+      .replace('#include <common>', `#include <common>\n${own}\nvarying vec3 vHearth;\nvarying vec3 vHearthN;\nvarying vec3 vGrain;\nvarying vec3 vLog;\nvarying float vKind;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHearth = position;\nvHearthN = normal;\n${pass}`);
-    const surface = {
-      log: /* glsl */ `
+    const logSurface = /* glsl */ `
         // x: own seed, y: kind of wood, z: 0 bark, 1 split face, 2 sawn end.
         float tbSeed = vLog.x * 37.0;
         float tbR = length(tbP.xz);
@@ -792,8 +871,8 @@ function createHearthMaterial(
         float tbBreath = 0.70 + 0.30 * sin(uHTime * 1.7 + tbSeed + tbP.y * 5.0) * sin(uHTime * 0.71 + tbP.x * 4.0 + tbSeed * 2.0);
         float tbLive = smoothstep(0.30, 0.95, tbBurn * (0.35 + 0.85 * tbIn) + (tbTexNoise3(tbP * 6.5 + 13.0 + tbSeed) - 0.5) * 0.55);
         float tbGlow = tbFissure * tbLive * tbBreath + pow(tbLive, 3.0) * 0.16 * tbBreath * (0.5 + tbFibre);
-        float tbHeight = tbFibre * 0.0035 - tbCrack * 0.005 + tbPlates * 0.011;`,
-      ash: /* glsl */ `
+        float tbHeight = tbFibre * 0.0035 - tbCrack * 0.005 + tbPlates * 0.011;`;
+    const ashSurface = /* glsl */ `
         float tbR = length(tbP.xz);
         float tbLump = tbTexFbm3(tbP * 5.2);
         float tbGrit = tbTexNoise3(tbP * 47.0) * 0.6 + tbTexNoise3(tbP * 110.0) * 0.4;
@@ -815,8 +894,8 @@ function createHearthMaterial(
         float tbGlow = tbLive * (smoothstep(0.50, 0.80, tbGrit) * 0.75 + tbVein * 0.40 * smoothstep(0.35, 0.65, tbGrit)) * tbBreath;
         tbGlow += tbHot * (0.10 + 0.34 * smoothstep(0.30, 0.75, tbPatch) + 0.30 * tbGrit * tbLump) * tbBreath * (1.0 - smoothstep(0.55, 1.0, tbR));
         tbGlow *= 1.0 - tbRimFade;
-        float tbHeight = (tbLump * 0.055 + tbTexNoise3(tbP * 15.0) * 0.022 + tbGrit * 0.009) * (1.0 - tbRimFade * 0.6);`,
-      coal: /* glsl */ `
+        float tbHeight = (tbLump * 0.055 + tbTexNoise3(tbP * 15.0) * 0.022 + tbGrit * 0.009) * (1.0 - tbRimFade * 0.6);`;
+    const coalSurface = /* glsl */ `
         // x: own seed, y: how hot this piece is, z: 0 at the heart of the piece, 1 on its corners.
         float tbSeed = vLog.x * 53.0;
         float tbGrit = tbTexNoise3(tbP * 70.0 + tbSeed) * 0.55 + tbTexNoise3(tbP * 160.0) * 0.45;
@@ -835,11 +914,14 @@ function createHearthMaterial(
         tbGlow += tbUnder * (0.30 + 0.55 * vLog.y) * (0.55 + 0.7 * tbGrit);
         tbGlow += smoothstep(0.72, 1.0, vLog.y) * smoothstep(0.45, 0.75, tbTexNoise3(tbP * 11.0 + tbSeed)) * 0.5;
         tbGlow *= tbBreath * (1.0 - tbDust * 0.6);
-        float tbHeight = tbGrit * 0.0022 - tbCrack * 0.006;`,
-    }[kind];
+        float tbHeight = tbGrit * 0.0022 - tbCrack * 0.006;`;
+    const surface = kind === 'hearth'
+      ? `vec3 tbCol = vec3(0.0); float tbGlow = 0.0; float tbHeight = 0.0;\n        if (vKind < 0.5) {\n${ashSurface.replace('vec3 tbCol =', 'tbCol =').replace('float tbGlow =', 'tbGlow =').replace('float tbHeight =', 'tbHeight =')}\n        } else if (vKind < 1.5) {\n${coalSurface.replace('vec3 tbCol =', 'tbCol =').replace('float tbGlow =', 'tbGlow =').replace('float tbHeight =', 'tbHeight =')}\n        } else {\n${logSurface.replace('vec3 tbCol =', 'tbCol =').replace('float tbGlow =', 'tbGlow =').replace('float tbHeight =', 'tbHeight =')}\n        }`
+      : { log: logSurface, ash: ashSurface, coal: coalSurface }[kind];
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
         varying vec3 vHearth, vHearthN, vGrain, vLog;
+        varying float vKind;
         uniform float uHTime, uHIntensity, uHFrequency, uHHeat;
         uniform vec3 uChar, uBark, uDryBark, uWood, uAshDark, uAshPale, uCoal;
         ${GLSL_SAMPLE_NOISE_2D}
@@ -1311,7 +1393,16 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       mesh.castShadow = mesh.receiveShadow = true;
       fire.add(mesh);
     };
-    solid('ash bed', lean ? ashGeometry(0.21, seed, 24, 72) : ashGeometry(0.21, seed, 40, 128), createHearthMaterial('ash', shared));
+    const tagHearth = (g: THREE.BufferGeometry, kindId: number): THREE.BufferGeometry => {
+      const count = g.getAttribute('position').count;
+      if (!g.getAttribute('aGrain')) g.setAttribute('aGrain', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+      if (!g.getAttribute('aLog')) g.setAttribute('aLog', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+      const kinds = new Float32Array(count);
+      if (kindId !== 0) kinds.fill(kindId);
+      g.setAttribute('aKind', new THREE.BufferAttribute(kinds, 1));
+      return g;
+    };
+    const ash = tagHearth(lean ? ashGeometry(0.21, seed, 24, 72) : ashGeometry(0.21, seed, 40, 128), 0);
 
     const matrix = new THREE.Matrix4();
     const turn = new THREE.Quaternion();
@@ -1329,7 +1420,8 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       const ground = 0.21 * Math.max(0, 1 - r * r) ** 1.15;
       return place(coalGeometry(rand, lean ? 1 : 2), new THREE.Vector3(Math.cos(a) * r, ground + size * 0.22, Math.sin(a) * r), size);
     });
-    solid('coals', mergeGeometries(coals)!, createHearthMaterial('coal', shared));
+    const coalMeshGeo = tagHearth(mergeGeometries(coals)!, 1);
+    for (const c of coals) c.dispose();
 
     // The ordered pile (Tamid 2:4): each layer lies across the one below, with room between
     // the logs for the kindling. Fig, nut and pine (Tamid 2:3). A hand laid them, not a machine.
@@ -1362,14 +1454,36 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
         new THREE.Vector3((rand() - 0.5) * 1.0, level, (rand() - 0.5) * 1.0)));
     }
     euler.order = 'XYZ';
-    solid('logs', mergeGeometries(wood)!, createHearthMaterial('log', shared));
+    const logMeshGeo = tagHearth(mergeGeometries(wood)!, 2);
+    for (const w of wood) w.dispose();
+    // Merge ash bed + coals + logs into a single draw call (keeps name 'logs' for lighten() caster matching).
+    const hearthGeo = mergeGeometries([ash, coalMeshGeo, logMeshGeo], false)!;
+    ash.dispose();
+    coalMeshGeo.dispose();
+    logMeshGeo.dispose();
+    solid('logs', hearthGeo, createHearthMaterial('hearth', shared));
   }
 
+  const sparkCount = 110;
+  const totalInstances = FULL_SLICES + sparkCount;
+  const slicesArr = new Float32Array(totalInstances);
+  const isSparkArr = new Float32Array(totalInstances);
+  const seedArr = new Float32Array(totalInstances * 4);
+  for (let i = FULL_SLICES; i < totalInstances; i++) {
+    isSparkArr[i] = 1;
+    seedArr[i * 4] = rand();
+    seedArr[i * 4 + 1] = rand();
+    seedArr[i * 4 + 2] = rand();
+    seedArr[i * 4 + 3] = rand();
+  }
   const flameGeometry = new THREE.InstancedBufferGeometry();
   flameGeometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   flameGeometry.setIndex([0, 1, 2, 0, 2, 3]);
-  flameGeometry.setAttribute('aSlice', new THREE.InstancedBufferAttribute(new Float32Array(FULL_SLICES), 1));
-  flameGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, FLAME_CENTRE, 0), FLAME_REACH * 1.2);
+  flameGeometry.setAttribute('aSlice', new THREE.InstancedBufferAttribute(slicesArr, 1));
+  flameGeometry.setAttribute('aIsSpark', new THREE.InstancedBufferAttribute(isSparkArr, 1));
+  flameGeometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seedArr, 4));
+  flameGeometry.instanceCount = totalInstances;
+  flameGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.2, 0), 3.4);
   const flames = new THREE.Mesh(flameGeometry, new THREE.ShaderMaterial({
     ...PREMULTIPLIED,
     defines: { TB_OWN_COVER: '' },
@@ -1380,6 +1494,9 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       uTime, uIntensity,
       uSeed: { value: (seed * 3.71) % 50 },
       uSliceDepth: { value: 0 },
+      uRadius: { value: 1 },
+      uRise: { value: 4.2 },
+      uSize: { value: 0.012 },
       uNoise2D: { value: getSharedNoise2D() },
     },
   }));
@@ -1387,27 +1504,6 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
   flames.name = 'flames';
   flames.renderOrder = 20;
   fire.add(flames);
-
-  const sparkCount = 110;
-  const sparkGeometry = new THREE.InstancedBufferGeometry();
-  sparkGeometry.setAttribute('position', new THREE.Float32BufferAttribute(
-    [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
-  sparkGeometry.setIndex([0, 1, 2, 0, 2, 3]);
-  sparkGeometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(
-    Float32Array.from({ length: sparkCount * 4 }, () => rand()), 4));
-  sparkGeometry.instanceCount = sparkCount;
-  sparkGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.2, 0), 3.2);
-  const sparks = new THREE.Mesh(sparkGeometry, new THREE.ShaderMaterial({
-    ...PREMULTIPLIED,
-    vertexShader: SPARK_VERTEX,
-    fragmentShader: SPARK_FRAGMENT,
-    uniforms: {
-      uTime, uIntensity,
-      uRadius: { value: 1 }, uRise: { value: 4.2 }, uSize: { value: 0.012 },
-    },
-  }));
-  sparks.renderOrder = 21;
-  fire.add(sparks);
 
   if (smoke) {
     const r0 = 0.62 * scale;

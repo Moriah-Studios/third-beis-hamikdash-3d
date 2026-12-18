@@ -3341,8 +3341,18 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
   // --- The shared parts -------------------------------------------------------------------------
   const own = makeMaterials();
+  // Batched distant pedestrian cloth material: bakes `mix(1, instanceColor, aDye)` directly into vertex RGB
+  // so WebGL2 and WebGPU both draw every distant cloth part in ONE native call with zero custom attributes.
+  const farClothMat = new THREE.MeshStandardMaterial({
+    name: 'har-habayis-far-cloth',
+    vertexColors: true,
+    roughness: 0.9,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+  farClothMat.defines = { ...farClothMat.defines, TB_NO_POINT_LIGHTS: '' };
   const ball = REACH.getBoundingSphere(new THREE.Sphere());
-  const configureLayerMesh = (mesh: THREE.InstancedMesh, name: LayerName): void => {
+  const configureLayerMesh = (mesh: THREE.InstancedMesh, name: LayerName, addToGroup = true): void => {
     mesh.boundingBox = REACH.clone();
     mesh.boundingSphere = ball.clone();
     mesh.castShadow = false;
@@ -3350,7 +3360,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     mesh.renderOrder = name === 'patch' || name === 'glow' ? 1 : name === 'flame' || name === 'steam' ? 6 : 0;
     // The pointer finds people by the blocks below. One mesh holds the people of all stations.
     mesh.raycast = () => undefined;
-    group.add(mesh);
+    if (addToGroup) group.add(mesh);
   };
 
   for (const name of LAYERS) {
@@ -3407,7 +3417,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       : new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
     farMesh.count = 0;
     farMesh.visible = false;
-    configureLayerMesh(farMesh, name);
+    // Cloth & matte far parts are coalesced into `farClothBatch` / `farMatteBatch` (2 draws total instead of ~24).
+    configureLayerMesh(farMesh, name, MATERIAL_OF[name] !== 'cloth' && MATERIAL_OF[name] !== 'matte');
     farMeshes.set(name, farMesh);
     return {
       name,
@@ -3445,10 +3456,203 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     farFollower.instanceMatrix = farLeader.instanceMatrix;
     farFollower.count = 0;
     farFollower.visible = false;
-    configureLayerMesh(farFollower, name);
+    configureLayerMesh(farFollower, name, MATERIAL_OF[name] !== 'cloth' && MATERIAL_OF[name] !== 'matte');
     farMeshes.set(name, farFollower);
     followers.push({ name, leaderName, mesh: farFollower, leader: farLeader, isFar: true });
   }
+
+  // Zero-GC growable geometry batcher merging all far cloth layers (1 draw) and all far matte layers (1 draw).
+  class FarBatch {
+    readonly mesh: THREE.Mesh;
+    private pos = new Float32Array(0);
+    private nrm = new Float32Array(0);
+    private col = new Float32Array(0);
+    private idx = new Uint32Array(0);
+    private posAttr = new THREE.BufferAttribute(this.pos, 3);
+    private nrmAttr = new THREE.BufferAttribute(this.nrm, 3);
+    private colAttr = new THREE.BufferAttribute(this.col, 3);
+    private idxAttr = new THREE.BufferAttribute(this.idx, 1);
+    private vCap = 0;
+    private iCap = 0;
+    private readonly posRange = { start: 0, count: 0 };
+    private readonly colRange = { start: 0, count: 0 };
+    private readonly idxRange = { start: 0, count: 0 };
+
+    constructor(name: string, material: THREE.Material, private readonly useDye: boolean) {
+      this.posAttr.setUsage(THREE.DynamicDrawUsage);
+      this.nrmAttr.setUsage(THREE.DynamicDrawUsage);
+      this.colAttr.setUsage(THREE.DynamicDrawUsage);
+      this.idxAttr.setUsage(THREE.DynamicDrawUsage);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', this.posAttr);
+      geo.setAttribute('normal', this.nrmAttr);
+      geo.setAttribute('color', this.colAttr);
+      geo.setIndex(this.idxAttr);
+      geo.setDrawRange(0, 0);
+      this.mesh = new THREE.Mesh(geo, material);
+      this.mesh.name = name;
+      this.mesh.castShadow = false;
+      this.mesh.receiveShadow = true;
+      this.mesh.frustumCulled = false;
+      this.mesh.raycast = () => undefined;
+      this.mesh.visible = false;
+      group.add(this.mesh);
+    }
+
+    private ensure(needV: number, needI: number): void {
+      if (needV > this.vCap) {
+        this.vCap = max(needV, Math.ceil(this.vCap * 1.5), 1024);
+        this.pos = new Float32Array(this.vCap * 3);
+        this.nrm = new Float32Array(this.vCap * 3);
+        this.col = new Float32Array(this.vCap * 3);
+        this.posAttr = new THREE.BufferAttribute(this.pos, 3);
+        this.nrmAttr = new THREE.BufferAttribute(this.nrm, 3);
+        this.colAttr = new THREE.BufferAttribute(this.col, 3);
+        this.posAttr.setUsage(THREE.DynamicDrawUsage);
+        this.nrmAttr.setUsage(THREE.DynamicDrawUsage);
+        this.colAttr.setUsage(THREE.DynamicDrawUsage);
+        this.mesh.geometry.setAttribute('position', this.posAttr);
+        this.mesh.geometry.setAttribute('normal', this.nrmAttr);
+        this.mesh.geometry.setAttribute('color', this.colAttr);
+      }
+      if (needI > this.iCap) {
+        this.iCap = max(needI, Math.ceil(this.iCap * 1.5), 2048);
+        this.idx = new Uint32Array(this.iCap);
+        this.idxAttr = new THREE.BufferAttribute(this.idx, 1);
+        this.idxAttr.setUsage(THREE.DynamicDrawUsage);
+        this.mesh.geometry.setIndex(this.idxAttr);
+      }
+    }
+
+    update(sources: readonly THREE.InstancedMesh[]): void {
+      let needV = 0;
+      let needI = 0;
+      for (let s = 0; s < sources.length; s++) {
+        const inst = sources[s]!;
+        if (!inst.count) continue;
+        const g = inst.geometry;
+        const pv = g.getAttribute('position');
+        if (!pv) continue;
+        needV += pv.count * inst.count;
+        needI += (g.index ? g.index.count : pv.count) * inst.count;
+      }
+      if (!needV || !needI) {
+        this.mesh.visible = false;
+        this.mesh.geometry.setDrawRange(0, 0);
+        return;
+      }
+      this.ensure(needV, needI);
+      const outP = this.pos;
+      const outN = this.nrm;
+      const outC = this.col;
+      const outI = this.idx;
+      let vOff = 0;
+      let iOff = 0;
+      for (let s = 0; s < sources.length; s++) {
+        const inst = sources[s]!;
+        const count = inst.count;
+        if (!count) continue;
+        const g = inst.geometry;
+        const pAttr = g.getAttribute('position');
+        const nAttr = g.getAttribute('normal');
+        const cAttr = g.getAttribute('color');
+        const dyeAttr = this.useDye ? g.getAttribute('aDye') : undefined;
+        const gIdx = g.index;
+        if (!pAttr || !nAttr) continue;
+        const gV = pAttr.count;
+        const gI = gIdx ? gIdx.count : gV;
+        const pArr = pAttr.array as Float32Array;
+        const nArr = nAttr.array as Float32Array;
+        const cArr = cAttr ? (cAttr.array as Float32Array) : null;
+        const cItemSize = cAttr ? cAttr.itemSize : 0;
+        const dArr = dyeAttr ? (dyeAttr.array as Float32Array) : null;
+        const mats = inst.instanceMatrix.array as Float32Array;
+        const ic = inst.instanceColor ? (inst.instanceColor.array as Float32Array) : null;
+        for (let k = 0; k < count; k++) {
+          const mo = k * 16;
+          const m0 = mats[mo]!, m1 = mats[mo + 1]!, m2 = mats[mo + 2]!;
+          const m4 = mats[mo + 4]!, m5 = mats[mo + 5]!, m6 = mats[mo + 6]!;
+          const m8 = mats[mo + 8]!, m9 = mats[mo + 9]!, m10 = mats[mo + 10]!;
+          const m12 = mats[mo + 12]!, m13 = mats[mo + 13]!, m14 = mats[mo + 14]!;
+          const ir = ic ? ic[k * 3]! : 1;
+          const ig = ic ? ic[k * 3 + 1]! : 1;
+          const ib = ic ? ic[k * 3 + 2]! : 1;
+          const vo = vOff * 3;
+          for (let j = 0; j < gV; j++) {
+            const j3 = j * 3;
+            const px = pArr[j3]!, py = pArr[j3 + 1]!, pz = pArr[j3 + 2]!;
+            const o3 = vo + j3;
+            outP[o3] = m0 * px + m4 * py + m8 * pz + m12;
+            outP[o3 + 1] = m1 * px + m5 * py + m9 * pz + m13;
+            outP[o3 + 2] = m2 * px + m6 * py + m10 * pz + m14;
+            const nx = nArr[j3]!, ny = nArr[j3 + 1]!, nz = nArr[j3 + 2]!;
+            const tnx = m0 * nx + m4 * ny + m8 * nz;
+            const tny = m1 * nx + m5 * ny + m9 * nz;
+            const tnz = m2 * nx + m6 * ny + m10 * nz;
+            const inv = 1 / (sqrt(tnx * tnx + tny * tny + tnz * tnz) || 1);
+            outN[o3] = tnx * inv;
+            outN[o3 + 1] = tny * inv;
+            outN[o3 + 2] = tnz * inv;
+            let br = 1, bg = 1, bb = 1;
+            if (cArr) {
+              const cj = j * cItemSize;
+              br = cArr[cj]!;
+              bg = cArr[cj + 1]!;
+              bb = cArr[cj + 2]!;
+            }
+            if (dArr) {
+              const d = dArr[j]!;
+              outC[o3] = br * (1 + (ir - 1) * d);
+              outC[o3 + 1] = bg * (1 + (ig - 1) * d);
+              outC[o3 + 2] = bb * (1 + (ib - 1) * d);
+            } else {
+              outC[o3] = br * ir;
+              outC[o3 + 1] = bg * ig;
+              outC[o3 + 2] = bb * ib;
+            }
+          }
+          if (gIdx) {
+            const idxArr = gIdx.array;
+            for (let j = 0; j < gI; j++) outI[iOff + j] = (idxArr[j] as number) + vOff;
+          } else {
+            for (let j = 0; j < gI; j++) outI[iOff + j] = vOff + j;
+          }
+          vOff += gV;
+          iOff += gI;
+        }
+      }
+      this.posAttr.clearUpdateRanges();
+      this.nrmAttr.clearUpdateRanges();
+      this.colAttr.clearUpdateRanges();
+      this.idxAttr.clearUpdateRanges();
+      this.posRange.count = vOff * 3;
+      this.colRange.count = vOff * 3;
+      this.idxRange.count = iOff;
+      this.posAttr.updateRanges.push(this.posRange);
+      this.nrmAttr.updateRanges.push(this.posRange);
+      this.colAttr.updateRanges.push(this.colRange);
+      this.idxAttr.updateRanges.push(this.idxRange);
+      this.posAttr.needsUpdate = true;
+      this.nrmAttr.needsUpdate = true;
+      this.colAttr.needsUpdate = true;
+      this.idxAttr.needsUpdate = true;
+      this.mesh.geometry.setDrawRange(0, iOff);
+      this.mesh.visible = iOff > 0;
+    }
+
+    dispose(): void {
+      this.mesh.geometry.dispose();
+    }
+  }
+
+  const farClothSources: THREE.InstancedMesh[] = [];
+  const farMatteSources: THREE.InstancedMesh[] = [];
+  for (const [name, farMesh] of farMeshes) {
+    if (MATERIAL_OF[name] === 'cloth') farClothSources.push(farMesh);
+    else if (MATERIAL_OF[name] === 'matte') farMatteSources.push(farMesh);
+  }
+  const farClothBatch = new FarBatch('har-habayis-far: cloth', farClothMat, true);
+  const farMatteBatch = new FarBatch('har-habayis-far: props', own.matte, false);
 
   const furniture = [materials[STONE], materials[BRONZE], own.matte].map((material, i) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
@@ -3806,10 +4010,12 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       commitBucket(pair.near);
       commitBucket(pair.far);
     }
-    for (const { mesh, leader } of followers) {
+    for (const { mesh, leader, isFar, name } of followers) {
       mesh.count = leader.count;
-      mesh.visible = mesh.count > 0;
+      mesh.visible = mesh.count > 0 && !(isFar && (MATERIAL_OF[name] === 'cloth' || MATERIAL_OF[name] === 'matte'));
     }
+    farClothBatch.update(farClothSources);
+    farMatteBatch.update(farMatteSources);
     // Upload prop matrices that are in use.
     for (let i = 0; i < movingProps.length; i++) {
       const { mesh, range } = movingProps[i]!;
@@ -3854,6 +4060,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     clothMat.bumpScale = clothBump ? (next === 'ultra' ? 0.008 : 0.006) : 0;
     clothMat.roughness = next === 'ultra' ? 0.86 : next === 'high' ? 0.88 : 0.90;
+    farClothMat.roughness = clothMat.roughness;
     matteMat.roughness = next === 'ultra' ? 0.74 : next === 'high' ? 0.78 : 0.84;
     (own.patch as THREE.MeshBasicMaterial).opacity = castBodyHead ? 0.78 : 1.0;
     if (group.visible) draw(time);
@@ -3929,7 +4136,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       for (const { mesh } of targets) mesh.dispose();
       for (const g of nothing) g.dispose();
       for (const one of stages.values()) one.dispose();
-      for (const material of [...Object.values(own), unseen]) material.dispose();
+      farClothBatch.dispose();
+      farMatteBatch.dispose();
+      for (const material of [...Object.values(own), farClothMat, unseen]) material.dispose();
       cube.dispose();
       group.clear();
     },

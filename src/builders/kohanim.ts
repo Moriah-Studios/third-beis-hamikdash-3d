@@ -6379,6 +6379,162 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   // The culling needs a box that holds each figure in every pose.
   group.updateMatrixWorld(true);
   for (const figure of group.children) updateFigureBounds(figure);
+
+  // Indoor Sanctuary stations (inside windowless Heichal/Devir) never receive sunlight shadows.
+  const INDOOR_ACTIVITIES: ReadonlySet<Pose> = new Set(['incense_offering', 'menorah_tending', 'shulchan_service']);
+  const isIndoorStation = (station: StationFigure): boolean => INDOOR_ACTIVITIES.has(station.role.activity);
+  const disableIndoorShadows = (station: StationFigure): void => {
+    if (!isIndoorStation(station)) return;
+    station.lod.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = false;
+    });
+  };
+  for (const station of figures) disableIndoorShadows(station);
+
+  // Batch stationary outdoor FAR figures into a single draw call (saves ~28 screen + ~28 shadow draws on mount view).
+  interface StaticFarEntry {
+    station: StationFigure;
+    source: string;
+    farMesh: THREE.Mesh;
+    pos: Float32Array;
+    nrm: Float32Array;
+    col: Float32Array;
+    idx: Uint32Array | Uint16Array;
+    triCount: number;
+  }
+  const distantMaterial = workshop['distant'];
+  const batchEntries: StaticFarEntry[] = [];
+  for (const station of figures) {
+    if (isIndoorStation(station) || station.role.activity === 'ascending_ramp') continue;
+    const farSlot = station.lod.levels[FAR.tier]?.object;
+    const farMesh = farSlot?.children.find((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh && o.name === 'Figure');
+    if (!farMesh) continue;
+    const srcGeo = farMesh.geometry;
+    const srcPos = srcGeo.getAttribute('position');
+    const srcNrm = srcGeo.getAttribute('normal');
+    const srcCol = srcGeo.getAttribute('color');
+    const srcIdx = srcGeo.index;
+    if (!srcPos || !srcNrm || !srcCol || !srcIdx) continue;
+    station.figure.updateMatrix();
+    const m = station.figure.matrix;
+    const normalMat = new THREE.Matrix3().getNormalMatrix(m);
+    const vCount = srcPos.count;
+    const pos = new Float32Array(vCount * 3);
+    const nrm = new Float32Array(vCount * 3);
+    const col = new Float32Array(vCount * 4);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < vCount; i++) {
+      v.fromBufferAttribute(srcPos, i).applyMatrix4(m);
+      pos[i * 3] = v.x;
+      pos[i * 3 + 1] = v.y;
+      pos[i * 3 + 2] = v.z;
+      v.fromBufferAttribute(srcNrm, i).applyMatrix3(normalMat).normalize();
+      nrm[i * 3] = v.x;
+      nrm[i * 3 + 1] = v.y;
+      nrm[i * 3 + 2] = v.z;
+      col[i * 4] = srcCol.getX(i);
+      col[i * 4 + 1] = srcCol.getY(i);
+      col[i * 4 + 2] = srcCol.getZ(i);
+      col[i * 4 + 3] = srcCol.getW(i);
+    }
+    const idx = srcIdx.array instanceof Uint32Array ? srcIdx.array.slice() : new Uint16Array(srcIdx.array);
+    batchEntries.push({
+      station,
+      source: (station.figure.userData.sourceId as string | undefined) ?? 'kohen_hedyot',
+      farMesh,
+      pos,
+      nrm,
+      col,
+      idx,
+      triCount: idx.length / 3,
+    });
+  }
+
+  let batchSpans: { end: number; source: string }[] = [];
+  const distantBatchMesh = new THREE.Mesh(new THREE.BufferGeometry(), distantMaterial);
+  distantBatchMesh.name = 'distant-figures-batch';
+  distantBatchMesh.castShadow = true;
+  distantBatchMesh.receiveShadow = true;
+  distantBatchMesh.visible = false;
+  distantBatchMesh.raycast = (raycaster, hits) => {
+    const first = hits.length;
+    THREE.Mesh.prototype.raycast.call(distantBatchMesh, raycaster, hits);
+    let nearest: THREE.Intersection | null = null;
+    for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+    if (!nearest) return;
+    const face = nearest.faceIndex ?? 0;
+    const source = batchSpans.find(({ end }) => face < end)?.source;
+    if (source) tagSource(distantBatchMesh, source);
+    else delete distantBatchMesh.userData.sourceId;
+  };
+  group.add(distantBatchMesh);
+
+  let lastBatchSignature = '';
+  const rebuildDistantBatch = (force = false): void => {
+    if (!batchEntries.length) return;
+    let sig = '';
+    const active: StaticFarEntry[] = [];
+    for (let i = 0; i < batchEntries.length; i++) {
+      const entry = batchEntries[i]!;
+      const farSlot = entry.station.lod.levels[FAR.tier]?.object;
+      const inFar = entry.station.figure.visible && !!farSlot?.visible && entry.station.lod.visible;
+      sig += inFar ? '1' : '0';
+      if (inFar) active.push(entry);
+    }
+    if (!force && sig === lastBatchSignature) return;
+    lastBatchSignature = sig;
+    // Update individual FAR mesh visibility so batched figures are never double-drawn.
+    for (let i = 0; i < batchEntries.length; i++) {
+      const entry = batchEntries[i]!;
+      entry.farMesh.visible = sig[i] !== '1';
+    }
+    if (!active.length) {
+      distantBatchMesh.visible = false;
+      distantBatchMesh.geometry.dispose();
+      distantBatchMesh.geometry = new THREE.BufferGeometry();
+      batchSpans = [];
+      return;
+    }
+    let totalVerts = 0;
+    let totalIndices = 0;
+    for (const e of active) {
+      totalVerts += e.pos.length / 3;
+      totalIndices += e.idx.length;
+    }
+    const pos = new Float32Array(totalVerts * 3);
+    const nrm = new Float32Array(totalVerts * 3);
+    const col = new Float32Array(totalVerts * 4);
+    const idx = new Uint32Array(totalIndices);
+    const nextSpans: { end: number; source: string }[] = [];
+    let vOff = 0;
+    let iOff = 0;
+    let endTri = 0;
+    for (const e of active) {
+      pos.set(e.pos, vOff * 3);
+      nrm.set(e.nrm, vOff * 3);
+      col.set(e.col, vOff * 4);
+      const srcIdx = e.idx;
+      for (let k = 0; k < srcIdx.length; k++) idx[iOff + k] = srcIdx[k]! + vOff;
+      vOff += e.pos.length / 3;
+      iOff += srcIdx.length;
+      endTri += e.triCount;
+      nextSpans.push({ end: endTri, source: e.source });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    geo.setIndex(new THREE.BufferAttribute(totalVerts < 65536 ? new Uint16Array(idx) : idx, 1));
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    distantBatchMesh.geometry.dispose();
+    distantBatchMesh.geometry = geo;
+    distantBatchMesh.userData.worldBounds = geo.boundingBox!.clone().expandByScalar(0.3);
+    distantBatchMesh.visible = true;
+    batchSpans = nextSpans;
+  };
+  rebuildDistantBatch(true);
+
   const eye = new THREE.Vector3();
   const position = new THREE.Vector3();
   let currentQuality: QualityPreset = 'medium';
@@ -6386,6 +6542,10 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   let richShadows = false;
 
   const applyShadowQuality = (station: StationFigure): void => {
+    if (isIndoorStation(station)) {
+      disableIndoorShadows(station);
+      return;
+    }
     // Update near/hero LOD slots (0 = HERO, 1 = NEAR) once hydrated beyond FAR.
     for (let k = 0; k <= NEAR.tier; k++) {
       const slot = station.lod.levels[k]?.object;
@@ -6419,6 +6579,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     if (target >= station.finest) return;
     hydrate(workshop, station, target, pieces);
     applyShadowQuality(station);
+    rebuildDistantBatch();
     cast.onHydrated?.(station.figure, target);
     station.figure.dispatchEvent({ type: 'visibility-refresh' } as never);
   };
@@ -6459,6 +6620,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         figure.userData.avodahActive = active;
         if (!active) dormant.add(figure.name);
       }
+      rebuildDistantBatch();
     },
     hydrateAll() {
       stop();
@@ -6491,8 +6653,10 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       }
       if (immediate) {
         if (active) stop();
+        rebuildDistantBatch();
         return;
       }
+      rebuildDistantBatch();
       if (active && completed) {
         if (nearest) install(active, active.finest - 1, completed.map(unpackPiece));
         active = completed = undefined;

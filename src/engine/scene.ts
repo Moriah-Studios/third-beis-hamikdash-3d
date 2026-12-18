@@ -1155,6 +1155,31 @@ uniform vec4 uAerialWideRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
             tbNearMask
           );
           diffuseColor.rgb = mix(diffuseColor.rgb, tbAerial, uAerialBlend * tbWideMask * (1.0 - 0.12 * tbBare));
+        }
+        // Close-up tri-planar limestone/earth micro-detail (0 extra draws, 0 extra VRAM, fades cleanly past 180 m).
+        float tbDetailDist = length(vTbWorld - cameraPosition);
+        float tbClose = (1.0 - smoothstep(45.0, 180.0, tbDetailDist)) * (1.0 - smoothstep(0.18, 0.90, tbPixel));
+        float tbSteep = smoothstep(0.12, 0.42, tbSlope);
+        vec3 tbA = abs(tbN);
+        vec3 tbW = tbA * tbA;
+        tbW *= tbW;
+        tbW /= max(tbW.x + tbW.y + tbW.z, 1e-4);
+        float tbStrataBand = 0.5;
+        if (tbClose > 0.001) {
+          float tbMicro1 = tbTexNoise2(vTbWorld.yz * 1.75) * tbW.x
+                         + tbTexNoise2(vTbWorld.xz * 1.75) * tbW.y
+                         + tbTexNoise2(vTbWorld.xy * 1.75) * tbW.z;
+          float tbMicro2 = tbTexNoise2(vTbWorld.yz * 4.8 + 19.3) * tbW.x
+                         + tbTexNoise2(vTbWorld.xz * 4.8 + 19.3) * tbW.y
+                         + tbTexNoise2(vTbWorld.xy * 4.8 + 19.3) * tbW.z;
+          float tbMicro = tbMicro1 * 0.62 + tbMicro2 * 0.38;
+          float tbStrata = tbTexNoise2(vec2((vTbWorld.x + vTbWorld.z) * 0.45, vTbWorld.y * 2.1 + tbBroad * 0.6));
+          tbStrataBand = 0.5 + 0.5 * sin((vTbWorld.y * 2.1 + tbBroad * 0.6 + tbStrata * 0.35) * 6.2831853);
+          vec3 tbBedrock = mix(vec3(0.46, 0.39, 0.29), vec3(0.70, 0.63, 0.50), tbMicro) * (0.86 + 0.14 * tbStrataBand);
+          diffuseColor.rgb = mix(diffuseColor.rgb, tbBedrock, tbSteep * tbClose * uAerialBlend * 0.22);
+          float tbGrit = 1.0 + (tbMicro - 0.5) * mix(0.22, 0.30, tbSteep) * tbClose;
+          float tbLedge = 1.0 - (1.0 - tbStrataBand) * 0.16 * tbSteep * tbClose;
+          diffuseColor.rgb *= tbGrit * tbLedge;
         }`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         vec3 tbNw = tbN;
@@ -1164,10 +1189,25 @@ uniform vec4 uAerialWideRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
           vec2 tbG = vec2(tbFbm2Fast((tbP + tbE.xy) * 0.5) - tbG0, tbFbm2Fast((tbP + tbE.yx) * 0.5) - tbG0);
           tbNw = normalize(tbN - vec3(tbG.x, 0.0, tbG.y) * 1.15 * tbNear);
         }
+        if (tbClose > 0.001) {
+          vec2 tbEm = vec2(0.14, 0.0);
+          vec2 tbUyz = vTbWorld.yz * 2.6;
+          vec2 tbUxz = vTbWorld.xz * 2.6;
+          vec2 tbUxy = vTbWorld.xy * 2.6;
+          float tbNyz = tbTexNoise2(tbUyz);
+          float tbNxz = tbTexNoise2(tbUxz);
+          float tbNxy = tbTexNoise2(tbUxy);
+          float tbDx = (tbTexNoise2(tbUxz + tbEm.xy) - tbNxz) * tbW.y + (tbTexNoise2(tbUxy + tbEm.xy) - tbNxy) * tbW.z;
+          float tbDy = (tbTexNoise2(tbUyz + tbEm.xy) - tbNyz) * tbW.x + (tbTexNoise2(tbUxy + tbEm.yx) - tbNxy) * tbW.z;
+          float tbDz = (tbTexNoise2(tbUyz + tbEm.yx) - tbNyz) * tbW.x + (tbTexNoise2(tbUxz + tbEm.yx) - tbNxz) * tbW.y;
+          vec3 tbMicroGrad = vec3(tbDx, tbDy + (tbStrataBand - 0.5) * 0.22 * tbSteep, tbDz);
+          tbNw = normalize(tbNw - tbMicroGrad * 0.85 * tbClose);
+        }
         // A terrace wall faces downhill.
         vec3 tbDown = normalize(vec3(tbN.x, 0.16, tbN.z) + 1e-5);
         tbNw = normalize(mix(tbNw, tbDown, tbWall * 0.48));
-        tbNw = normalize(mix(tbN, tbNw, 1.0 - uAerialBlend * 0.82));
+        float tbReliefKeep = max(1.0 - uAerialBlend * 0.82, 0.52 * tbClose * (0.45 + 0.55 * tbSteep));
+        tbNw = normalize(mix(tbN, tbNw, tbReliefKeep));
         normal = normalize((viewMatrix * vec4(tbNw, 0.0)).xyz);`);
     useAerialHaze(shader, sky);
   };
