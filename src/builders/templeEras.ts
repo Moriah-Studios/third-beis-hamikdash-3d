@@ -2740,27 +2740,33 @@ function ariRavutz(w: Workshop, at: V3): void {
   const lionGroup = new THREE.Group();
   lionGroup.name = 'ari-ravutz';
 
-  const coreMat = new THREE.MeshBasicMaterial({
+  // Tone-mapped, lit golden-amber body: the sculpted head, mane, chest and paws keep their 3D
+  // shading instead of blowing out to flat white against the midday sky.
+  const coreMat = new THREE.MeshStandardMaterial({
     name: 'ari-ravutz-core',
-    color: new THREE.Color(1.22, 0.96, 0.42),
+    color: 0xffa824,
+    emissive: 0xff8c1a,
+    emissiveIntensity: 1.35,
+    roughness: 0.55,
+    metalness: 0,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.78,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    toneMapped: false,
     fog: false,
   });
+  coreMat.defines = { ...coreMat.defines, TB_NO_POINT_LIGHTS: '' };
+  // Translucent fiery orange-red aura around the golden body.
   const mantleMat = new THREE.MeshBasicMaterial({
     name: 'ari-ravutz-mantle',
-    color: new THREE.Color(1.24, 0.36, 0.04),
+    color: 0xff4808,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.28,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     // Additive fragments commute, and neither layer writes depth. Render both faces together.
     side: THREE.DoubleSide,
     forceSinglePass: true,
-    toneMapped: false,
+    toneMapped: true,
     fog: false,
   });
 
@@ -2785,8 +2791,9 @@ function ariRavutz(w: Workshop, at: V3): void {
     const ripple = Math.sin(elapsed * 7.6 + 1.1);
     coreMesh.scale.set(1 + 0.014 * pulse, 1 + 0.024 * ripple, 1 + 0.014 * pulse);
     mantleMesh.scale.set(1 + 0.032 * ripple, 1 + 0.058 * pulse, 1 + 0.028 * Math.cos(elapsed * 6.4));
-    coreMat.opacity = 0.56 + 0.09 * pulse;
-    mantleMat.opacity = 0.42 + 0.11 * ripple;
+    coreMat.opacity = 0.76 + 0.05 * pulse;
+    coreMat.emissiveIntensity = 1.35 + 0.18 * ripple;
+    mantleMat.opacity = 0.26 + 0.07 * ripple;
     lionGroup.rotation.z = Math.sin(elapsed * 2.1) * 0.012;
   });
 }
@@ -5560,8 +5567,8 @@ function buildRishon(store: Store): BuiltEra {
     horns(w, m.bronze, ax - 9.2, ax + 9.2, 10, -9.2, 9.2, 1.7, 0.6);
     k.prismZY(m.limestone, ax - 4, ax + 4, [[10, 0], [10, 10], [40, 0]]);
     for (const s of signs) k.prismZY(m.limestone, ax + s * 4.25 - 0.25, ax + s * 4.25 + 0.25, [[10, 0], [10, 10.35], [10.6, 10.35], [41.6, 0]]);
-    w.fire([ax, 10.1, 2.2], 5, { smokeHeight: 55, seed: 31, range: 40 });
-    ariRavutz(w, [ax, 10.1, 2.2]);
+    w.fire([ax, 10.1, 2.2], 3.9, { smokeHeight: 55, seed: 31, range: 40 });
+    ariRavutz(w, [ax, 10.0, 2.2]);
     ashMound(w, [ax, 10.1, -6.6], 0.62);
   });
   w.person('wood', [ax + 6.4, 10.1, 2.2], WEST);
