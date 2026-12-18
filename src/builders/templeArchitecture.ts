@@ -84,7 +84,10 @@ function paintRoom(): THREE.DataTexture {
       // Panels and pilasters give the gold something to mirror.
       const panel = 0.72 + 0.28 * Math.cos(u * Math.PI * 2 * 12) * Math.cos((v - 0.5) * Math.PI * 9);
       const wall = THREE.MathUtils.smoothstep(v, 0.22, 0.42) * (1 - THREE.MathUtils.smoothstep(v, 0.74, 0.9));
-      let k = lerp(0.2, 0.78 * panel, wall);
+      // Warm sunlit floor bounce below and slightly deeper upper-corner ceiling contrast keep gilded reflections rich.
+      const floorBounce = lerp(0.32, 0.16, THREE.MathUtils.smoothstep(v, 0.0, 0.28));
+      const ceilingShade = lerp(1.0, 0.78, THREE.MathUtils.smoothstep(v, 0.78, 1.0));
+      let k = lerp(floorBounce, 0.78 * panel, wall) * ceilingShade;
       for (const [lu, lv, size, power] of lamps) {
         let du = Math.abs(u - lu);
         du = Math.min(du, 1 - du) * 2;
@@ -121,7 +124,7 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
  */
 const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; tint?: P3 }>> = {
   limestone: { shade: 0.82 }, wave: { shade: 0.8, rough: 0.5 },
-  shish: { shade: 0.72, rough: 2 }, marmora: { shade: 0.85, rough: 1.8 }, kachal: { rough: 1.7 }, gold: { rough: 1.6 },
+  shish: { shade: 0.74, rough: 1.35 }, marmora: { shade: 0.85, rough: 1.25 }, kachal: { rough: 1.2 }, gold: { rough: 1.15 },
   relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.8, rough: 1.3 },
   // Every surface of the Heichal and the Devir is gold (I Melachim 6:22), told apart by how it was worked.
   // Bright burnished gold on mouldings, stiles, rosettes and pillars.
@@ -166,11 +169,17 @@ function createPalette(library: MaterialLibrary): Palette {
     copy.needsUpdate = true;
   };
   const make = (mat: Mat): THREE.Material => {
-    if (mat === 'dark') return new THREE.MeshStandardMaterial({ name: 'deep shade', color: '#15110c', roughness: 1 });
+    if (mat === 'dark') {
+      const dark = new THREE.MeshStandardMaterial({ name: 'deep shade', color: '#15110c', roughness: 1 });
+      dark.defines = { ...dark.defines, TB_NO_POINT_LIGHTS: '' };
+      return dark;
+    }
     if (mat === 'ember') {
-      return new THREE.MeshStandardMaterial({
+      const ember = new THREE.MeshStandardMaterial({
         name: 'hearth embers', color: '#3a1408', roughness: 1, emissive: '#ff5a14', emissiveIntensity: 1.6,
       });
+      ember.defines = { ...ember.defines, TB_NO_POINT_LIGHTS: '' };
+      return ember;
     }
     if (mat === 'iron') {
       const iron = new THREE.MeshStandardMaterial({ name: 'forged iron', color: '#6b696a', metalness: 0.55, roughness: 0.5 });
@@ -698,7 +707,19 @@ export class Kit {
     for (let i = 0; i <= n; i++) {
       const c = lerp(a[0] + w, a[1] - w, i / n);
       this.slab(mat, axis, [c - w, c + w], [y, y + height - cap], [centre - thickness / 2, centre + thickness / 2]);
-      this.slab(mat, axis, [c - w - lip, c + w + lip], [y + height - cap, y + height], [centre - thickness / 2 - lip, centre + thickness / 2 + lip]);
+      // Chamfered/peaked weathered coping profile (+2 quads per merlon, merged in existing batch).
+      const halfT = thickness / 2 + lip;
+      const peak = cap * 0.34;
+      const profile: P2[] = [
+        [-halfT, y + height - cap],
+        [halfT, y + height - cap],
+        [halfT, y + height - peak],
+        [halfT * 0.55, y + height],
+        [-halfT * 0.55, y + height],
+        [-halfT, y + height - peak],
+      ];
+      this.prism(mat, profile, c - w - lip, c + w + lip,
+        axis === 'x' ? (t, h, u) => [u, h, centre + t] : (t, h, u) => [centre + t, h, u]);
     }
   }
 
@@ -799,6 +820,8 @@ export class Kit {
       mesh.name = `${this.group.name}: ${name}`;
       mesh.castShadow = width > NO_SHADOW;
       mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
       if (width !== Infinity) mesh.userData.shadowWidth = width;
       made.push(mesh);
       return mesh;
@@ -842,7 +865,7 @@ export class Kit {
       for (const [mat, list] of parts) {
         const levels = range(Math.max(...list.map((part) => part.shapes.length)));
         const versions = levels.map((k) => dress(
-          new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k), this.palette.get(mat, this.distant)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
+          new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k, mat), this.palette.get(mat, this.distant)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
         // A batch strays from its full shape by as much as the part that strays most.
         const errors = levels.map((k) => Math.max(...list.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
         parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
@@ -942,8 +965,40 @@ function join(parts: readonly Part[], level: number): THREE.BufferGeometry {
   return indexed;
 }
 
-/** The same, with the tint of each part in its corners. */
-function joinTinted(parts: readonly Part[], level: number): THREE.BufferGeometry {
+/** Known horizontal court/terrace planes (metres) used for zero-cost baked vertex-color contact AO. */
+const CONTACT_FLOORS = [LEVELS.approach, LEVELS.outer, LEVELS.inner, LEVELS.rear, LEVELS.sanctuary].map((y) => y * AMAH);
+const CONTACT_AO_HEIGHT = 1.4; // metres (~3 amos)
+const CONTACT_AO_MIN = 0.72;
+const CONTACT_AO_WARM: P3 = [1.0, 0.96, 0.9];
+
+/**
+ * Bake subtle grounded contact AO onto vertical stone/marble faces meeting a court/terrace floor.
+ * Warm-shifted darkening avoids grey mud and adds zero extra GPU cost on every quality tier.
+ */
+function bakeGroundContactAO(color: Uint8Array, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, nrm: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, tint: P3, baseMinY: number, baseMaxY: number): void {
+  // Identify only the floor(s) this part actually rests on so stacked courses never get striped.
+  let activeFloor = NaN;
+  for (const fy of CONTACT_FLOORS) {
+    if (baseMinY <= fy + 0.08 && baseMaxY > fy + 0.25) { activeFloor = fy; break; }
+  }
+  if (Number.isNaN(activeFloor)) return;
+  for (let i = 0; i < pos.count; i++) {
+    const ny = Math.abs(nrm.getY(i));
+    if (ny >= 0.35) continue;
+    const dy = pos.getY(i) - activeFloor;
+    if (dy < -0.05 || dy >= CONTACT_AO_HEIGHT) continue;
+    const s = THREE.MathUtils.smoothstep(Math.max(0, dy), 0, CONTACT_AO_HEIGHT);
+    const k = lerp(CONTACT_AO_MIN, 1.0, s);
+    const o = i * 4;
+    color[o] = Math.min(255, Math.round(tint[0] * lerp(CONTACT_AO_WARM[0], 1, s) * k * 255));
+    color[o + 1] = Math.min(255, Math.round(tint[1] * lerp(CONTACT_AO_WARM[1], 1, s) * k * 255));
+    color[o + 2] = Math.min(255, Math.round(tint[2] * lerp(CONTACT_AO_WARM[2], 1, s) * k * 255));
+  }
+}
+
+/** The same, with the tint of each part and optional baked contact AO in its corners. */
+function joinTinted(parts: readonly Part[], level: number, mat?: Mat): THREE.BufferGeometry {
+  const applyAO = mat === 'limestone' || mat === 'wave';
   const alike = new Map<P3 | undefined, Part[]>();
   for (const part of parts) {
     const list = alike.get(part.tint);
@@ -952,8 +1007,20 @@ function joinTinted(parts: readonly Part[], level: number): THREE.BufferGeometry
   }
   const pieces = [...alike].map(([tint = [1, 1, 1], list]) => {
     const g = join(list, level);
+    const pos = g.getAttribute('position');
+    const nrm = g.getAttribute('normal');
     const corner = [...tint.map((v) => Math.round(v * 255)), 255];
-    const color = new Uint8Array(g.getAttribute('position').count * 4).map((_, i) => corner[i % 4]!);
+    const color = new Uint8Array(pos.count * 4);
+    for (let i = 0; i < color.length; i += 4) {
+      color[i] = corner[0]!;
+      color[i + 1] = corner[1]!;
+      color[i + 2] = corner[2]!;
+      color[i + 3] = 255;
+    }
+    if (applyAO && tint !== SHADE) {
+      const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute);
+      bakeGroundContactAO(color, pos, nrm, tint, box.min.y, box.max.y);
+    }
     return g.setAttribute('color', new THREE.BufferAttribute(color, 4, true));
   });
   const merged = mergeGeometries(pieces)!;
@@ -1201,16 +1268,26 @@ function columnShape(gilded: boolean, detail: 0 | 1 | 2): THREE.BufferGeometry[]
       const c = Math.cos(a);
       const s = Math.sin(a);
       leaves.push(...blade((t) => {
-        const r = 0.88 + reach * t * t;
-        const y = 8.74 + high * Math.sin(Math.min(1, t * 1.12) * Math.PI * 0.56);
+        // Gentle outward scroll-curl at the tips for detail === 0 palm/blossom capitals.
+        const curl = detail === 0 && t > 0.78 ? (t - 0.78) * 0.28 : 0;
+        const r = 0.88 + reach * t * t + curl * 0.45;
+        const y = 8.74 + high * Math.sin(Math.min(1, t * 1.12) * Math.PI * 0.56) - curl * 0.22;
         return [c * r, y, s * r];
       }, (t) => 0.27 * Math.sin(Math.PI * (0.22 + t * 0.74)), () => [-s, 0, c], [c, 0.25, s], 0.09, detail || !turn ? 2 : 3));
+    }
+  }
+  // 12-petal astragal blossom collar bead on primary Sanctuary/gate columns (detail === 0 tier only).
+  const collar: THREE.BufferGeometry[] = [];
+  if (detail === 0) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      collar.push(boxed(bead([Math.cos(a) * 0.96, 8.64, Math.sin(a) * 0.96], [0.09, 0.065, 0.09], false, 0)));
     }
   }
   const foliage = leaves.length ? [boxed(fromTriangles(leaves, false))] : [];
   const shaft = detail < 2 ? flutedShaft(1, 0.95, 8.55, 16, 0.1, 0.84, detail ? 2 : 4, detail ? 1 : 2) : flutedShaft(0.95, 0.95, 8.55, 10, 0, 0.84, 1, 1);
   const foot = [block(1.4, 0, 0.28), base];
-  const head = [bell, ...foliage, block(1.3, 9.68, 9.8), block(1.42, 9.8, 10)];
+  const head = [bell, ...collar, ...foliage, block(1.3, 9.68, 9.8), block(1.42, 9.8, 10)];
   return gilded ? [merge([...foot, shaft]), merge(head)] : [merge([...foot, shaft, ...head])];
 }
 function columnParts(gilded: boolean): OrnamentPart[] {
@@ -1730,11 +1807,19 @@ function channelFloor(kit: Kit, mat: Mat, [x0, x1, z0, z1]: readonly [number, nu
 
 type Rect = readonly [x0: number, x1: number, z0: number, z1: number];
 
-/** One step with a nosing. It faces +X and is split where `slots` leave a gap. */
+/** One step with a beveled projecting bullnose nosing. It faces +X and is split where `slots` leave a gap. */
 function step(kit: Kit, mat: Mat, x0: number, x1: number, bottom: number, top: number, widths: readonly P2[]): void {
+  const noseProfile: P2[] = [
+    [x0, top - 0.17],
+    [x1, top - 0.17],
+    [x1 + 0.04, top - 0.12],
+    [x1 + 0.04, top - 0.04],
+    [x1, top],
+    [x0, top],
+  ];
   for (const [z0, z1] of widths) {
     kit.box(mat, x0, x1 - 0.12, bottom, top - 0.17, z0, z1);
-    kit.box(mat, x0, x1, top - 0.17, top, z0, z1);
+    kit.prism(mat, noseProfile, z0, z1, (a, b, t) => [a, b, t]);
   }
 }
 
@@ -2038,11 +2123,25 @@ function buildMount(kit: Kit): void {
     }
   }
 
-  // Corner towers.
+  // Corner towers with drafted Herodian long-and-short corner quoins (merged into limestone batch, zero extra draw calls).
   for (const sx of signs) {
     for (const sz of signs) {
       const rect: Rect = [...side(sx, 244.2, 251.6), ...side(sz, 244.2, 251.6)];
       kit.box('limestone', rect[0], rect[1], -5, 9.2, rect[2], rect[3], { tile: LARGE_COURSES });
+      for (let q = 0; q < 7; q++) {
+        const y0 = -0.5 + q * 1.25;
+        const longX = q % 2 === 0;
+        const qx = longX ? 1.55 : 0.95;
+        const qz = longX ? 0.95 : 1.55;
+        const ox = sx > 0 ? rect[1] : rect[0];
+        const oz = sz > 0 ? rect[3] : rect[2];
+        kit.box('limestone',
+          sx > 0 ? ox - qx : ox - 0.12,
+          sx > 0 ? ox + 0.12 : ox + qx,
+          y0, y0 + 1.05,
+          sz > 0 ? oz - qz : oz - 0.12,
+          sz > 0 ? oz + 0.12 : oz + qz);
+      }
       kit.ring('limestone', rect, -3.5, plinth(2.4, 0.9));
       kit.ring('shish', rect, 5.05, fillet(0.95, 0.3));
       roof(kit, rect, 8.4, { cornice: 1.3, out: 0.6, wall: 0.8, merlon: 1.1 });
@@ -2175,9 +2274,19 @@ function buildGate(kit: Kit, gate: Gate): void {
       }
     }
 
-    // Entablature, roof and battlements.
+    // Entablature, cornice dentils, roof and battlements (merged into existing shish/limestone batches).
     kit.box('limestone', -50, 0, 21, 22.2, -W, W);
     kit.ring('shish', [-50, 0, -W, W], 20.5, cornice(1.7, 0.9));
+    for (const [x, out] of [[0, 1], [-50, -1]] as const) {
+      for (let z = -W + 0.6; z <= W - 0.6; z += 1.35) {
+        kit.slab('shish', 'z', [z - 0.34, z + 0.34], [20.92, 21.38], [x, x + out * 0.42]);
+      }
+    }
+    for (const s of signs) {
+      for (let x = -49.1; x <= -0.9; x += 1.55) {
+        kit.slab('shish', 'x', [x - 0.36, x + 0.36], [20.92, 21.38], [s * W, s * (W + 0.42)]);
+      }
+    }
     kit.ring(metal, [-50, 0, -W, W], 22.2, [[-0.1, 0], [0.12, 0.02], [0.12, 0.2], [-0.1, 0.22]]);
     kit.box('pave', -49.5, -0.5, 22.2, 22.5, -W + 0.5, W - 0.5);
     kit.parapet('limestone', [-50, 0, -W, W], 22.2, 1.3, 1.5);
@@ -3697,9 +3806,9 @@ function raisedChannel(kit: Kit, points: readonly Reach[], floor: number): void 
 }
 
 function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updater[] {
-  const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.1, clarity: 0.5 });
-  const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.75, clarity: 0.62, shallowColor: '#b5ece8' });
-  const river = createPropheticWaterMaterial({ scale: [1.1, 0.6], flow: [0, 1.5], ripple: 0.34, foam: 0.35, clarity: 0.74 });
+  const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.1, clarity: 0.5, doubleSide: false, noPointLights: true, floorColor: '#2a332f' });
+  const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.75, clarity: 0.62, shallowColor: '#b5ece8', doubleSide: true, noPointLights: true, floorColor: '#2a332f' });
+  const river = createPropheticWaterMaterial({ scale: [1.1, 0.6], flow: [0, 1.5], ripple: 0.34, foam: 0.35, clarity: 0.74, doubleSide: false, noPointLights: true, floorColor: '#2a332f' });
   // Reaches that flow alike are one sheet. The eye meets the water once, so one pass shows both of its sides.
   const sheets = [['still', calm], ['falling', rapid], ['river', river]] as const;
   const laid = new Map<THREE.Material, THREE.BufferGeometry[]>(sheets.map(([, material]) => [material, []]));

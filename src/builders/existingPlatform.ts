@@ -49,6 +49,46 @@ function mergeAndDispose(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return merged;
 }
 
+/**
+ * Bake subtle grounded warm-bounced contact AO (0.72–1.0) into vertex colors on static
+ * Herodian retaining walls, parapets, Kotel Plaza footings, and Huldah stair risers.
+ * Zero extra draw calls or GPU passes on every quality tier.
+ */
+function bakePlatformContactAO(geo: THREE.BufferGeometry, floors: readonly number[], height = 1.6, minShade = 0.72): boolean {
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  if (!pos || !nrm) return false;
+  const color = new Uint8Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    let k = 1.0;
+    const ny = Math.abs(nrm.getY(i));
+    if (ny < 0.35) {
+      const y = pos.getY(i);
+      for (const fy of floors) {
+        const dy = y - fy;
+        if (dy >= -0.08 && dy < height) {
+          const s = THREE.MathUtils.smoothstep(Math.max(0, dy), 0, height);
+          const shade = minShade + (1.0 - minShade) * s;
+          if (shade < k) k = shade;
+        }
+      }
+      // Subtle corner-edge darkening on short stair risers (vertical faces sitting cleanly below ESPLANADE_Y).
+      if (k === 1.0 && y > -32 && y < -0.5) {
+        const frac = ((y % 0.6) + 0.6) % 0.6;
+        if (frac < 0.25) k = Math.min(k, 0.88 + 0.12 * (frac / 0.25));
+      }
+    }
+    const o = i * 4;
+    const warm = 1.0 - (1.0 - k) / (1.0 - minShade); // 0 at base -> 1 open
+    color[o] = Math.min(255, Math.round(k * 255));
+    color[o + 1] = Math.min(255, Math.round(k * (0.96 + 0.04 * warm) * 255));
+    color[o + 2] = Math.min(255, Math.round(k * (0.9 + 0.1 * warm) * 255));
+    color[o + 3] = 255;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(color, 4, true));
+  return true;
+}
+
 function cloneNoPointLights(src: THREE.MeshStandardMaterial, name: string): THREE.MeshStandardMaterial {
   const m = src.clone();
   m.name = name;
@@ -320,9 +360,34 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     // Open-centered stone archway hood spanning the parapet gap
     addSegmentExtrusion(stoneParts, sw, bend, vaultArchShape(mgHW, mgOuter, ESPLANADE_Y, mgSpring, mgRise, mgTop, 12), uBarclay, -0.48, 1.95, [4.8, 4.8]);
     addSegmentBox(stoneParts, sw, bend, uBarclay - mgOuter - 0.18, uBarclay + mgOuter + 0.18, mgTop, mgTop + 0.34, -0.62, 2.12, 4.8);
-    // Short exterior landing balcony projecting west with flanking side parapets (zero plaza obstruction)
+    // Short exterior landing balcony projecting west with flanking side parapets & solid corbelled stone brackets.
     addSegmentBox(stoneParts, sw, bend, uBarclay - 2.6, uBarclay + 2.6, ESPLANADE_Y - 0.95, ESPLANADE_Y, -3.6, 0.05, 4.8);
     addSegmentBox(paveParts, sw, bend, uBarclay - 2.4, uBarclay + 2.4, ESPLANADE_Y - 0.02, ESPLANADE_Y + 0.04, -3.45, 0.05, 3.6);
+    // Stepped Herodian/Mamluk cantilevered corbel brackets anchoring balcony slab firmly into the Western Wall.
+    for (const offset of [-2.05, 0, 2.05] as const) {
+      const cu0 = uBarclay + offset - 0.34;
+      const cu1 = uBarclay + offset + 0.34;
+      const corbelShape = new THREE.Shape()
+        .moveTo(-0.08, ESPLANADE_Y - 0.95)
+        .lineTo(3.48, ESPLANADE_Y - 0.95)
+        .lineTo(3.48, ESPLANADE_Y - 1.38)
+        .lineTo(2.45, ESPLANADE_Y - 1.98)
+        .lineTo(1.38, ESPLANADE_Y - 2.68)
+        .lineTo(0.45, ESPLANADE_Y - 3.35)
+        .lineTo(-0.08, ESPLANADE_Y - 3.55)
+        .closePath();
+      const corbelYaw = segmentBearing(sw, bend);
+      const ux = Math.cos(corbelYaw), uz = -Math.sin(corbelYaw);
+      const nx = Math.sin(corbelYaw), nz = Math.cos(corbelYaw);
+      const uMid = (cu0 + cu1) * 0.5;
+      const cGeo = new THREE.ExtrudeGeometry(corbelShape, { depth: cu1 - cu0, bevelEnabled: false, curveSegments: 1 })
+        .translate(0, 0, -(cu1 - cu0) * 0.5)
+        .rotateY(Math.PI * 0.5 + corbelYaw)
+        .translate(sw[0] + ux * uMid + nx * 0.05, 0, sw[1] + uz * uMid + nz * 0.05);
+      stoneParts.push(toNonIndexedBoxUV(cGeo, [4.8, 4.8]));
+    }
+    // Molded fascia beam connecting corbel heads beneath the balcony lip.
+    addSegmentBox(stoneParts, sw, bend, uBarclay - 2.68, uBarclay + 2.68, ESPLANADE_Y - 1.08, ESPLANADE_Y - 0.88, -3.72, -3.28, 4.8);
     for (const s of [-1, 1] as const) {
       addSegmentBox(stoneParts, sw, bend, uBarclay + s * 2.4 - 0.25, uBarclay + s * 2.4 + 0.25, ESPLANADE_Y, ESPLANADE_Y + 1.05, -3.6, -0.4, 4.8);
     }
@@ -646,19 +711,24 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     ));
   }
 
-  // Finalize into 4 clean merged draw calls (zero shadow-map overhead; crisp Herodian stone & pavement).
+  // Finalize into 4 clean merged draw calls (zero shadow-map overhead; crisp Herodian stone & pavement with baked contact AO).
+  const aoFloors = [ESPLANADE_Y, kotelPlazaY, gateBotY, -0.02, -30.4];
+  const stoneGeo = own(mergeAndDispose(stoneParts));
   const stoneMat = own(cloneNoPointLights(materials.jerusalemLimestone, 'existing-platform-stone'));
+  stoneMat.vertexColors = bakePlatformContactAO(stoneGeo, aoFloors, 1.8, 0.72);
 
-  const stoneMesh = new THREE.Mesh(own(mergeAndDispose(stoneParts)), stoneMat);
+  const stoneMesh = new THREE.Mesh(stoneGeo, stoneMat);
   stoneMesh.name = 'existing-herodian-walls';
   stoneMesh.castShadow = false;
   stoneMesh.receiveShadow = true;
   tagSource(stoneMesh, 'herodian_retaining_enclosure');
   group.add(stoneMesh);
 
+  const paveGeo = own(mergeAndDispose(paveParts));
   const paveMat = own(cloneNoPointLights(materials.courtyardPavement, 'existing-platform-pavement'));
+  paveMat.vertexColors = bakePlatformContactAO(paveGeo, aoFloors, 1.1, 0.78);
 
-  const paveMesh = new THREE.Mesh(own(mergeAndDispose(paveParts)), paveMat);
+  const paveMesh = new THREE.Mesh(paveGeo, paveMat);
   paveMesh.name = 'existing-herodian-esplanade';
   paveMesh.castShadow = false;
   paveMesh.receiveShadow = true;

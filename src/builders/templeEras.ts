@@ -2098,6 +2098,11 @@ class Workshop {
   /** Link everything that `build` adds to one entry of `data/sources.ts`. */
   about(source: string, build: () => void): void { this.kit.about(source, build); }
 
+  /** Register a per-frame updater (e.g. animated shader water material). */
+  addUpdate(item: { update(elapsed: number): void }): void {
+    this.updates.push(item);
+  }
+
   /** Place an animated sculptural group at `p` in amos and register its per-frame updater. */
   animate(object: THREE.Object3D, p: V3, tick: (elapsed: number) => void): void {
     object.position.set(p[0] * AMAH, p[1] * AMAH, p[2] * AMAH);
@@ -2210,7 +2215,7 @@ class Workshop {
   /** One shared water surface for every basin of the era. */
   get water(): THREE.Material {
     if (!this.pool) {
-      this.pool = createPropheticWaterMaterial({ mapping: 'world', scale: [3.2, 3.2], flow: [0.04, 0.06], clarity: 0.78 });
+      this.pool = createPropheticWaterMaterial({ mapping: 'world', scale: [3.2, 3.2], flow: [0.04, 0.06], clarity: 0.78, doubleSide: false, noPointLights: true, floorColor: '#262217' });
       this.updates.push(this.pool);
     }
     return this.pool;
@@ -8859,21 +8864,51 @@ function azarahAmahChannel(
     }
     pushQuad(blendEnd, ew[1], ew[2], ew[3], cWater, cWater);
 
-    const waterGeo = new THREE.BufferGeometry();
-    waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    waterGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    waterGeo.computeVertexNormals();
-    const waterMat = w.ownMaterial(eraSurface({
-      name: 'azarah-amah-water',
+    // Crimson-to-turquoise bed tint at waterY - 0.06 beneath the translucent animated shader water surface.
+    const bedTintY = Math.max(bedY + 0.015, waterY - 0.08);
+    const bedPos = new Float32Array(pos);
+    for (let i = 1; i < bedPos.length; i += 3) bedPos[i] = bedTintY;
+    const bedGeo = new THREE.BufferGeometry();
+    bedGeo.setAttribute('position', new THREE.BufferAttribute(bedPos, 3));
+    bedGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    bedGeo.computeVertexNormals();
+    const bedMat = w.ownMaterial(eraSurface({
+      name: 'azarah-amah-water-bed',
       vertexColors: true,
-      roughness: 0.15,
-      metalness: 0.1,
+      roughness: 0.75,
+      metalness: 0.04,
       side: THREE.FrontSide,
     }));
+    const bedMesh = new THREE.Mesh(bedGeo, bedMat);
+    bedMesh.name = 'azarah-amah-channel-bed';
+    bedMesh.receiveShadow = true;
+    bedMesh.castShadow = false;
+    tagSource(bedMesh, 'azarah_amah_channel');
+    w.solids.add(bedMesh);
+
+    const waterGeo = new THREE.BufferGeometry();
+    waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    waterGeo.computeVertexNormals();
+    const waterMat = createPropheticWaterMaterial({
+      mapping: 'world',
+      scale: [4.5, 4.5],
+      flow: [0.35, 0],
+      ripple: 0.18,
+      foam: 0.06,
+      clarity: 0.56,
+      deepColor: '#2a6c7a',
+      shallowColor: '#76bac4',
+      doubleSide: false,
+      noPointLights: true,
+      floorColor: '#2c3436',
+    });
+    w.ownMaterial(waterMat);
+    w.addUpdate(waterMat);
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.name = 'azarah-amah-channel-water';
     waterMesh.receiveShadow = true;
     waterMesh.castShadow = false;
+    waterMesh.renderOrder = 4;
     tagSource(waterMesh, 'azarah_amah_channel');
     w.solids.add(waterMesh);
 
@@ -9047,17 +9082,26 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
         const sy = -8.55 - (i + 1) * 0.48;
         k.slab(m.shish, sx0, sx1, -10.55, sy, -100.5, -97.5);
       }
-      // Mikveh water surface at y = -8.75 (FrontSide upward quad, TB_NO_POINT_LIGHTS).
-      const mikvehMat = w.ownMaterial(eraSurface({
-        name: 'moked-mikveh-water',
-        color: '#3f7e8e',
-        roughness: 0.14,
-        metalness: 0.08,
-        side: THREE.FrontSide,
-      }));
+      // Animated Mikveh water surface at y = -8.75 (FrontSide upward quad, TB_NO_POINT_LIGHTS).
+      const mikvehMat = createPropheticWaterMaterial({
+        mapping: 'world',
+        scale: [5.0, 5.0],
+        flow: [0.01, 0.02],
+        ripple: 0.1,
+        foam: 0,
+        clarity: 0.8,
+        deepColor: '#1a5a6a',
+        shallowColor: '#6abed0',
+        doubleSide: false,
+        noPointLights: true,
+        floorColor: '#273539',
+      });
+      w.ownMaterial(mikvehMat);
+      w.addUpdate(mikvehMat);
       const mikvehWater = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 5.0).rotateX(-Math.PI / 2).translate(-104.0, -8.75, -99.0), mikvehMat);
       mikvehWater.name = 'moked-mikveh-water';
       mikvehWater.castShadow = false;
+      mikvehWater.renderOrder = 4;
       tagSource(mikvehWater, 'sheni_beis_hatevilah');
       w.solids.add(mikvehWater);
 

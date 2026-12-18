@@ -71,6 +71,7 @@ function finish(color: THREE.ColorRepresentation, roughness = 0.7, doubleSide = 
       roughness,
       side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
     });
+    mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
     finishes.set(key, mat);
   }
   return mat;
@@ -2539,6 +2540,7 @@ function exteriorAltar(w: Workshop) {
   // Crumbs and flakes share the vertex-colored heap material so Tapuach batches into 1 draw call (3 -> 1).
   const mound = section('Tapuach', 'mizbeach_haolah', a.tapuach.position);
   const heap = new THREE.MeshStandardMaterial({ name: 'Tapuach ash', roughness: 0.97, vertexColors: true });
+  heap.defines = { ...heap.defines, TB_NO_POINT_LIGHTS: '' };
   mesh(mound, heap, ashHeapGeometry(a.tapuach.size[0] / 2, a.tapuach.size[1], 340));
   const rng = seededRandom(340);
   const [crumbCol, flakeCol] = [new THREE.Color(0x211b18), new THREE.Color(0x8b837b)];
@@ -2674,6 +2676,9 @@ function basin({ m, section, animate }: Workshop) {
     scale: [3.2, 3.2],
     flow: [0.04, 0.06],
     clarity: 0.78,
+    doubleSide: false,
+    noPointLights: true,
+    floorColor: '#262217',
   });
   const streams = createPropheticWaterMaterial({
     scale: [13, 2],
@@ -2681,6 +2686,9 @@ function basin({ m, section, animate }: Workshop) {
     ripple: 0.23,
     foam: 0.22,
     clarity: 0.58,
+    doubleSide: false,
+    noPointLights: true,
+    floorColor: '#262217',
   });
   animate(pool);
   animate(streams);
@@ -2759,6 +2767,7 @@ function serviceAreas({ m, section }: Workshop) {
   const bronze = m.corinthianBronze;
   const marble = m.avneiShish;
   const iron = new THREE.MeshStandardMaterial({ name: 'Wrought iron', color: 0x504c4a, metalness: 0.82, roughness: 0.48 });
+  iron.defines = { ...iron.defines, TB_NO_POINT_LIGHTS: '' };
   const rings = section('Taba’os', 'beis_hamitbachayim');
   crowd(rings, BEIS_HAMITBACHAYIM.rings.map(({ position }) => place(position)), (socket) => {
     const { size } = BEIS_HAMITBACHAYIM.rings[0]!;

@@ -42,6 +42,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       'Exact 5-tefach altar setbacks (32 → 30⅓ → 28⅔ → 24⅔ amos), the Azarah Amah blood drainage channel, the hollow Beis HaMoked dome with a walkable underground tunnel to Beis HaTevilah, walkable Levi’im instrument vaults, and Rambam’s nested thirty-eight Ta’im and Yetzi’im in Bayis Sheni.',
       'Two new Shittah controls bring the total to 26 across Web, Unity, and Unreal: Even HaShtiyah western placement (Rambam) and the nested Bayis Sheni Ta’im plan, plus automatic clearing of Mishneh cypress trees under the Broad Wall in Bayis Rishon.',
       'The Unity and Unreal Engine apps gain matching study and navigation tools, with moving fire and water.',
+      'Higher-tier visual polish unlocks 512 normal and ORM maps, WebGPU water caustics parity, animated Shiloach Pool, Azarah Amah channel, and Beis HaMoked Mikveh water, zero-cost baked contact AO, architectural micro-LOD (quoins, dentils, step nosings, chamfered merlons, Mughrabi Gate corbels), and a faster ContactShadePass.',
     ],
     he: [
       'הבית נבנה ביתר דיוק לפי משנה תורה ופירוש המשנה לרמב״ם: דלתות מתקפלות כמין איצטרמיטה כדעת רבי יהודה, צורת הארי לפי הרמב״ם והרובדים שבכותלי האולם.',
@@ -57,6 +58,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       'נוספו נסיגות מדויקות של חמישה טפחים במזבח (32 עד 24⅔ אמות), אמת המים בעזרה, כיפה חלולה בבית המוקד עם מסיבה תת־קרקעית לבית הטבילה, לשכות כלי השיר הפתוחות לסיור, ומבנה שלושים ושמונה התאים המקבילים והיציעים לרמב״ם בבית שני.',
       'נוספו שתי שיטות חדשות (סה״כ 26) ברשת, ביוניטי ובאנריאל: הצבת אבן השתייה במערב קודש הקודשים לרמב״ם ותוכנית התאים המקבילים בבית שני, וכן פינוי הברושים והזיתים מתחת לחומה הרחבה ובמשנה בבית ראשון.',
       'ביישומים במנועי יוניטי ואנריאל נוספו כלי לימוד וניווט תואמים, עם אש ומים בתנועה.',
+      'שדרוג חזותי ברמות האיכות הגבוהות פותח מפות עומק וחומר ברזולוציה של 512 פיקסלים, תאימות שובלי אור במים במנוע החדש, מים נעים בבריכת השילוח, באמת המים שבעזרה ובמקווה שבבית המוקד, הצללת מגע אפויה ללא עלות עיבוד נוספת, פרטי אבן ועיטור מדויקים (אבני פינה, שיני כרכוב, שפות מדרגות מעוגלות, שיני חומה קטומות ותומכות שער המוגרבים), ומעבר הצללה מהיר יותר.',
     ],
   },
   {

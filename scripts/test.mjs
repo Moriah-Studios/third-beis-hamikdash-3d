@@ -2384,6 +2384,108 @@ async function checkPass19(vite) {
   console.log('  PASS  Zero thin (< 0.25 amah) paving-over-subslab z-fighting pairs in buildSheni');
 }
 
+async function checkPass20(vite) {
+  console.log('\nPass #20 PBR 512 Maps, WebGPU Water Caustics Parity, ContactShadePass & Architectural Micro-LOD');
+  const THREE = await import('three');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. photoTextures.ts: 512 derived size unlocked on high/ultra & goldCheruvimRelief albedo tint <= 1.25
+  const photoSrc = read('src/materials/photoTextures.ts');
+  assert.ok(photoSrc.includes('const DERIVED_SIZE = 256;'), 'DERIVED_SIZE must stay 256 for low/medium tiers');
+  assert.ok(photoSrc.includes('const DERIVED_SIZE_HIGH = 512;'), 'DERIVED_SIZE_HIGH must unlock 512 for high/ultra tiers');
+  assert.ok(
+    photoSrc.includes("if (quality === 'low' || quality === 'medium') return DERIVED_SIZE;")
+      && photoSrc.includes('if (deviceMem !== undefined && deviceMem < 4) return DERIVED_SIZE;')
+      && photoSrc.includes('return DERIVED_SIZE_HIGH;'),
+    'derivedSizeFor must gate 512 derived maps on high/ultra and >= 4GB deviceMemory',
+  );
+  assert.ok(photoSrc.includes('upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy });'),
+    'apply() must pass derivedSize into upgrade()');
+  const goldMatch = photoSrc.match(/apply\('goldCheruvimRelief',\s*'goldRelief',\s*\{[\s\S]*?tint:\s*\[\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)\s*\]/);
+  assert.ok(goldMatch, 'Missing goldCheruvimRelief tint definition');
+  for (let i = 1; i <= 3; i++) {
+    const ch = Number(goldMatch[i]);
+    assert.ok(ch <= 1.25, `goldCheruvimRelief tint channel ${i} (${ch}) must not exceed 1.25`);
+  }
+  console.log(`  PASS  photoTextures.ts 512 derived tier + goldCheruvimRelief tint=[${goldMatch[1]}, ${goldMatch[2]}, ${goldMatch[3]}]`);
+
+  // 2. tslShaders.ts & shaders.ts: WebGPU water parity (5-wave normals + tbNet caustics) & TB_NO_POINT_LIGHTS
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const shadersSrc = read('src/materials/shaders.ts');
+  const waveBlock = tslSrc.match(/const WATER_WAVES = \[([\s\S]*?)\] as const;/);
+  assert.ok(waveBlock, 'tslShaders.ts must define WATER_WAVES');
+  const waveCount = (waveBlock[1].match(/\[[\d.,\s]+\]/g) ?? []).length;
+  assert.equal(waveCount, 5, `tslShaders.ts WATER_WAVES must contain 5 wave trains, got ${waveCount}`);
+  assert.ok(tslSrc.includes('const tbNetDisp = vec3(') && tslSrc.includes('const tbNet = select('),
+    'tslShaders.ts must compute chromatic tbNet caustics');
+  assert.ok(tslSrc.includes('mat.emissiveNode = floorCol.mul(tbLine)'),
+    'tslShaders.ts water must emit refractive floor caustics');
+  assert.ok(shadersSrc.includes('noPointLights = true') && shadersSrc.includes("noPointLights ? { TB_NO_POINT_LIGHTS: '' } : {}"),
+    'shaders.ts createPropheticWaterMaterial must define TB_NO_POINT_LIGHTS when noPointLights is true');
+  assert.ok(shadersSrc.includes('vec3 tbDisp = vec3(') && shadersSrc.includes('uTbFloor'),
+    'shaders.ts water must include chromatic tbNet dispersion and uTbFloor');
+
+  const { createPropheticWaterMaterial } = await vite.ssrLoadModule('/src/materials/shaders.ts');
+  const testWater = createPropheticWaterMaterial({ mapping: 'world', doubleSide: false, noPointLights: true });
+  try {
+    assert.equal(testWater.side, THREE.FrontSide, 'doubleSide: false must set THREE.FrontSide');
+    assert.ok('TB_NO_POINT_LIGHTS' in (testWater.defines ?? {}), 'noPointLights: true must set TB_NO_POINT_LIGHTS define');
+  } finally {
+    testWater.dispose();
+  }
+  console.log('  PASS  tslShaders.ts & shaders.ts WebGPU 5-wave/tbNet caustics parity + TB_NO_POINT_LIGHTS');
+
+  // 3. scene.ts: ContactShadePass FrontSide, 8-tap Poisson, incremental trackObject, setMountShadowMode, 6.0 s skyBaker
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('this.normalMaterial.side = THREE.FrontSide;'),
+    'ContactShadePass normalMaterial must use THREE.FrontSide');
+  assert.ok(sceneSrc.includes('rings: 2, samples: 8 });'),
+    'ContactShadePass PD denoiser must use 8-tap Poisson');
+  assert.ok(sceneSrc.includes('trackObject(object: THREE.Object3D): void') && sceneSrc.includes('this.contactPass?.trackObject(part);'),
+    'ContactShadePass must use incremental trackObject registration');
+  assert.ok(sceneSrc.includes('setMountShadowMode(mode: MountTerrainMode): void'),
+    'TempleEngine must expose setMountShadowMode');
+  assert.ok(sceneSrc.includes('Math.abs(elapsed - this.lastSkyBakeTime) >= 6.0'),
+    'Live skyBaker refresh cadence must be 6.0 s');
+  console.log('  PASS  scene.ts ContactShadePass FrontSide/8-tap/trackObject, setMountShadowMode & 6.0 s skyBaker');
+
+  // 4. jerusalemCity.ts & templeEras.ts: Shiloach Pool, Azarah Amah & Beis HaMoked Mikveh use createPropheticWaterMaterial
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  const erasSrc = read('src/builders/templeEras.ts');
+  const cityWaterBlock = citySrc.match(/const waterMat = createPropheticWaterMaterial\(\{([\s\S]*?)\}\);/);
+  assert.ok(cityWaterBlock, 'jerusalemCity.ts Shiloach waterMat must use createPropheticWaterMaterial');
+  assert.ok(/doubleSide:\s*false/.test(cityWaterBlock[1]) && /noPointLights:\s*true/.test(cityWaterBlock[1]),
+    'jerusalemCity.ts Shiloach waterMat must set doubleSide: false and noPointLights: true');
+  assert.ok(citySrc.includes('waterMat.update(elapsed);'), 'jerusalemCity.ts update() must animate waterMat');
+  const amahFn = erasSrc.match(/function azarahAmahChannel\([\s\S]*?\n\}/);
+  assert.ok(amahFn, 'Missing azarahAmahChannel in templeEras.ts');
+  const amahWater = amahFn[0].match(/const waterMat = createPropheticWaterMaterial\(\{([\s\S]*?)\}\);/);
+  assert.ok(amahWater && /doubleSide:\s*false/.test(amahWater[1]) && /noPointLights:\s*true/.test(amahWater[1]),
+    'azarahAmahChannel water must use createPropheticWaterMaterial with doubleSide: false & noPointLights: true');
+  const mokedFn = erasSrc.match(/function mokedUndergroundPassage\([\s\S]*?\n\}/);
+  assert.ok(mokedFn, 'Missing mokedUndergroundPassage in templeEras.ts');
+  const mokedWater = mokedFn[0].match(/const mikvehMat = createPropheticWaterMaterial\(\{([\s\S]*?)\}\);/);
+  assert.ok(mokedWater && /doubleSide:\s*false/.test(mokedWater[1]) && /noPointLights:\s*true/.test(mokedWater[1]),
+    'mokedUndergroundPassage Mikveh water must use createPropheticWaterMaterial with doubleSide: false & noPointLights: true');
+  console.log('  PASS  Shiloach Pool, Azarah Amah & Beis HaMoked Mikveh use FrontSide noPointLights animated water');
+
+  // 5. templeArchitecture.ts & existingPlatform.ts: baked contact AO & architectural micro-LOD
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  const platSrc = read('src/builders/existingPlatform.ts');
+  assert.ok(archSrc.includes('function bakeGroundContactAO('), 'templeArchitecture.ts must define bakeGroundContactAO');
+  assert.ok(archSrc.includes('const longX = q % 2 === 0;') && archSrc.includes('drafted Herodian long-and-short corner quoins'),
+    'templeArchitecture.ts must include drafted corner quoins');
+  assert.ok(archSrc.includes('cornice dentils') && archSrc.includes('kit.slab(\'shish\', \'z\''),
+    'templeArchitecture.ts must include cornice dentils');
+  assert.ok(archSrc.includes('const noseProfile: P2[] = ['), 'templeArchitecture.ts must include beveled step nosings');
+  assert.ok(archSrc.includes('Chamfered/peaked weathered coping profile'), 'templeArchitecture.ts must include chamfered merlons');
+  assert.ok(archSrc.includes('collar.push(boxed(bead('), 'column capital collar beads must apply box UVs before merge()');
+  assert.ok(platSrc.includes('function bakePlatformContactAO('), 'existingPlatform.ts must define bakePlatformContactAO');
+  assert.ok(platSrc.includes('const corbelShape = new THREE.Shape()') && platSrc.includes('cantilevered corbel brackets'),
+    'existingPlatform.ts must include Mughrabi Gate corbel brackets');
+  console.log('  PASS  Baked contact AO, drafted quoins, cornice dentils, beveled step nosings, chamfered merlons & Mughrabi corbels');
+}
+
 async function checkPass16(vite) {
   console.log('\nPass #16 Ramchal (Mishkanei Elyon), Era-Relevant Shittos & Changelog Guardrails');
   const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
@@ -2775,6 +2877,7 @@ async function main() {
     await checkPass17(vite);
     await checkPass18(vite);
     await checkPass19(vite);
+    await checkPass20(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

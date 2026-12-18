@@ -39,7 +39,7 @@ import {
 } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { clearExternalTileFailure, detectFilteredOrOfflineNetwork, recordExternalTileFailure } from '../engine/offlineCache';
-import { seededRandom } from '../materials/shaders';
+import { createPropheticWaterMaterial, seededRandom } from '../materials/shaders';
 import { TILE_METERS, anisotropyFor, applyBoxUV, textureQuality, type MaterialLibrary } from '../materials/textures';
 import { loadCappedPhoto } from '../materials/photoTextures';
 
@@ -290,6 +290,22 @@ function addWallSegment(
       target.push(applyBoxUV(tw, tile));
     }
   }
+}
+
+function addWaterPlanePart(
+  target: THREE.BufferGeometry[],
+  x0: number, x1: number,
+  y: number,
+  z0: number, z1: number,
+  tile: readonly [number, number],
+): void {
+  const sx = Math.abs(x1 - x0);
+  const sz = Math.abs(z1 - z0);
+  if (sx < 0.02 || sz < 0.02) return;
+  const g = new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2).translate((x0 + x1) * 0.5, y, (z0 + z1) * 0.5);
+  const ni = g.toNonIndexed();
+  g.dispose();
+  target.push(applyBoxUV(ni, tile));
 }
 
 function makeMergedMesh(
@@ -1070,9 +1086,11 @@ function buildArchaeologicalLandmarks(
       addBoxMeshPart(stone, x0 - 2.4, x1 + 2.4, botY, rimY, s < 0 ? z0 - 2.4 : z1, s < 0 ? z0 : z1 + 2.4, stoneTile);
       addBoxMeshPart(stone, s < 0 ? x0 - 2.4 : x1, s < 0 ? x0 : x1 + 2.4, botY, rimY, z0, z1, stoneTile);
     }
-    addBoxMeshPart(water, x0 + 0.1, x1 - 0.1, rimY - 1.15, rimY - 0.65, z0 + 0.1, z1 - 0.1, paveTile);
+    addWaterPlanePart(water, x0 + 0.1, x1 - 0.1, rimY - 0.65, z0 + 0.1, z1 - 0.1, paveTile);
     register(shiloachFirst, makeMergedMesh('ir-david-shiloach-first-stone', stone, mats.limestone, 'ir_david'));
-    register(shiloachFirst, makeMergedMesh('ir-david-shiloach-first-water', water, mats.water, 'ir_david'));
+    const ezraWaterMesh = makeMergedMesh('ir-david-shiloach-first-water', water, mats.water, 'ir_david', true);
+    if (ezraWaterMesh) ezraWaterMesh.renderOrder = 4;
+    register(shiloachFirst, ezraWaterMesh);
   });
 
   // 5. Second-Temple / Modern Archaeological Monumental Stepped Shiloach Pool, Stepped Pilgrimage Road & Ophel Mikva'os
@@ -1100,7 +1118,7 @@ function buildArchaeologicalLandmarks(
       ring(inset, run, y, shish, shishTile);
       inset += run;
     }
-    addBoxMeshPart(water, px0 + inset, px1 - inset, floorY, waterY, pz0 + inset, pz1 - inset, paveTile);
+    addWaterPlanePart(water, px0 + inset, px1 - inset, waterY, pz0 + inset, pz1 - inset, paveTile);
     // Stepped Pilgrimage Road climbing ~530 m from Shiloach north landing up the western slope to Tyropoeon Street.
     // Lower Plaza terrace (s=5, z=596..622) sits gently sloped ~210 m north of the pool, computed strictly
     // above sampled terrain across its entire ±8 m width and 26 m length (+0.55 m minimum clearance).
@@ -1138,21 +1156,43 @@ function buildArchaeologicalLandmarks(
     lids.computeBoundingBox();
     lids.computeBoundingSphere();
     shiloachHerodian.add(tagSource(lids, 'pilgrimage_road_measures'));
-    // Side street enters from the northwest at the north end of the Lower Plaza.
+    // Stepped limestone side lane entering from the northwest at the north end of the Lower Plaza,
+    // ascending gently up the western slope between flanking low stepped cheek walls with full terrain clearance.
     const [px, pz] = PILGRIMAGE_PATH[6]!;
-    const turn = Math.atan(0.5);
-    const skew = 0.93;
-    // Preserve 3.5 m perpendicular to the street after shearing.
-    const stub = new THREE.BoxGeometry(14, 15, 3.5 * Math.hypot(1, skew));
-    const pos = stub.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const dx = pos.getX(i) - 7;
-      pos.setXYZ(i, dx - 7.5, pos.getY(i), pos.getZ(i) + 3.5 + dx * skew);
+    const laneSteps = 5;
+    const stepRun = 2.8;
+    const laneHalfW = 2.4;
+    const cheekW = 0.55;
+    const laneStartX = px - 7.4;
+    const laneCenterZ = pz + 3.2;
+    let prevStepY = plazaNorthY;
+    for (let i = 0; i < laneSteps; i++) {
+      const sx1 = laneStartX - i * stepRun;
+      const sx0 = sx1 - stepRun;
+      const sMidX = (sx0 + sx1) * 0.5;
+      const gMin = Math.min(
+        terrainHeightAt(sx0, laneCenterZ - laneHalfW - cheekW),
+        terrainHeightAt(sx0, laneCenterZ + laneHalfW + cheekW),
+        terrainHeightAt(sx1, laneCenterZ - laneHalfW - cheekW),
+        terrainHeightAt(sx1, laneCenterZ + laneHalfW + cheekW),
+      );
+      const gMax = Math.max(
+        terrainHeightAt(sx0, laneCenterZ - laneHalfW - cheekW),
+        terrainHeightAt(sx0, laneCenterZ + laneHalfW + cheekW),
+        terrainHeightAt(sx1, laneCenterZ - laneHalfW - cheekW),
+        terrainHeightAt(sx1, laneCenterZ + laneHalfW + cheekW),
+        terrainHeightAt(sMidX, laneCenterZ),
+      );
+      const treadY = Math.max(prevStepY + 0.14, gMax + 0.35);
+      const footingY = gMin - 3.2;
+      addBoxMeshPart(plazaParts, sx0, sx1, footingY, treadY, laneCenterZ - laneHalfW, laneCenterZ + laneHalfW, paveTile);
+      for (const s of [-1, 1] as const) {
+        const cz0 = s < 0 ? laneCenterZ - laneHalfW - cheekW : laneCenterZ + laneHalfW;
+        const cz1 = s < 0 ? laneCenterZ - laneHalfW : laneCenterZ + laneHalfW + cheekW;
+        addBoxMeshPart(stone, sx0, sx1, footingY, treadY + 0.72, cz0, cz1, stoneTile);
+      }
+      prevStepY = treadY;
     }
-    stub.computeVertexNormals();
-    stub.rotateY(turn).translate(px, plazaNorthY - 7.5, pz);
-    plazaParts.push(applyBoxUV(stub, paveTile));
-    stub.dispose();
     register(shiloachHerodian, makeMergedMesh('lower-plaza-and-side-street', plazaParts, mats.pave, 'pilgrimage_road_measures'));
     for (let i = 1; i < roads.herodian.length; i++) {
       const a = roads.herodian[i - 1], b = roads.herodian[i];
@@ -1183,7 +1223,9 @@ function buildArchaeologicalLandmarks(
     register(shiloachHerodian, makeMergedMesh('ir-david-herodian-stone', stone, mats.limestone, 'shiloach_pilgrimage'));
     register(shiloachHerodian, makeMergedMesh('ir-david-herodian-pave', pave, mats.pave, 'shiloach_pilgrimage', true));
     register(shiloachHerodian, makeMergedMesh('ir-david-herodian-shish', shish, mats.shish, 'shiloach_pilgrimage'));
-    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-water', water, mats.water, 'shiloach_pilgrimage'));
+    const shiloachWaterMesh = makeMergedMesh('ir-david-herodian-water', water, mats.water, 'shiloach_pilgrimage', true);
+    if (shiloachWaterMesh) shiloachWaterMesh.renderOrder = 4;
+    register(shiloachHerodian, shiloachWaterMesh);
   });
 
   // 5b. Excavated City of David Archaeological Park Ophel Mikva'os (Bayis Shlishi ONLY).
@@ -1943,9 +1985,21 @@ export function buildJerusalemCity(
   const domeMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-plaster-dome', color: 0xf4efe4, roughness: 0.88, metalness: 0,
   })));
-  const waterMat = own(noPtLights(new THREE.MeshStandardMaterial({
-    name: 'city-spring-water', color: 0x2a7686, roughness: 0.12, metalness: 0.18,
-  })));
+  const waterMat = createPropheticWaterMaterial({
+    mapping: 'world',
+    scale: [2.2, 2.2],
+    flow: [0.03, 0.01],
+    ripple: 0.16,
+    foam: 0.02,
+    clarity: 0.76,
+    deepColor: '#125a6a',
+    shallowColor: '#76cfd4',
+    doubleSide: false,
+    noPointLights: true,
+    floorColor: '#263336',
+  });
+  waterMat.name = 'city-spring-water';
+  own(waterMat);
   const steelWhiteMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-modern-steel', color: 0xf4f1ea, roughness: 0.45, metalness: 0.25,
   })));
@@ -3182,6 +3236,7 @@ export function buildJerusalemCity(
       applyPilgrimQuality(ridgePilgrims);
     },
     update(elapsed: number) {
+      waterMat.update(elapsed);
       pilgrims.update(elapsed);
       if (doves.mesh.visible) doves.timeUniform.value = elapsed;
     },
