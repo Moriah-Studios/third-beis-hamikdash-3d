@@ -3897,27 +3897,29 @@ function buildMishkan(store: Store): BuiltEra {
     for (const y of ringY) for (const s of signs) bar('z', s * 0.16, s * 5.9, y, tentW - 1.2);
     bar('z', -5.5, 5.5, hidden, tentW - 0.5, [false, false]);
 
-    w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1));
+    w.roof((rk) => {
+      w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1));
 
-    // The ten Yeri'os, each 4 amos wide, sewn in two sets of five. Fifty loops of Techeiles on each
-    // set meet in fifty golden clasps (Kersim) above the Paroches. Shemos 26:1–6, 26:33.
-    const ceiling = by1 - 0.02;
-    // Within, each Yeri'ah shows its row of Cheruvim, upright for those who come in and look up to the west.
-    const woven = new THREE.PlaneGeometry(10, tentE - tentW).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(mid(tentW, tentE), ceiling - 0.005, 0);
-    const [at, uv] = [woven.getAttribute('position'), woven.getAttribute('uv')];
-    for (let i = 0; i < at.count; i++) uv.setXY(i, -at.getZ(i) / YERIAH, (at.getX(i) - tentE) / YERIAH);
-    k.add(m.yerios, woven, false);
-    for (let i = 1; i < 8; i++) {
-      const x = tentE - 4 * i;
-      if (Math.abs(x - L.parochesX) > 0.5) k.slab(m.wool, x - 0.035, x + 0.035, ceiling - 0.02, ceiling, -5, 5, false);
-    }
-    const clasps = range(50).map((i): V3 => [L.parochesX, ceiling - 0.06, -4.8 + (9.6 * i) / 49]);
-    repeated(w, 'kersim', clasps.map((p) => mx(p)), (add) => {
-      const clasp = new Sculpt();
-      clasp.tube(spline([v3(-0.2, 0.02, 0), v3(-0.14, -0.06, 0), v3(0, -0.02, 0), v3(0.14, -0.06, 0), v3(0.2, 0.02, 0)], 14), () => 0.028, 7, { domeStart: true, domeEnd: true });
-      clasp.blob(place(0, -0.03, 0, 0.05, 0.035, 0.045), 8);
-      add(m.gold, clasp.build());
-      for (const s of signs) add(m.wool, new THREE.TorusGeometry(0.085, 0.018, 5, 12).rotateX(Math.PI / 2).translate(s * 0.24, 0.02, 0));
+      // The ten Yeri'os, each 4 amos wide, sewn in two sets of five. Fifty loops of Techeiles on each
+      // set meet in fifty golden clasps (Kersim) above the Paroches. Shemos 26:1–6, 26:33.
+      const ceiling = by1 - 0.02;
+      // Within, each Yeri'ah shows its row of Cheruvim, upright for those who come in and look up to the west.
+      const woven = new THREE.PlaneGeometry(10, tentE - tentW).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(mid(tentW, tentE), ceiling - 0.005, 0);
+      const [at, uv] = [woven.getAttribute('position'), woven.getAttribute('uv')];
+      for (let i = 0; i < at.count; i++) uv.setXY(i, -at.getZ(i) / YERIAH, (at.getX(i) - tentE) / YERIAH);
+      rk.add(m.yerios, woven, false);
+      for (let i = 1; i < 8; i++) {
+        const x = tentE - 4 * i;
+        if (Math.abs(x - L.parochesX) > 0.5) rk.slab(m.wool, x - 0.035, x + 0.035, ceiling - 0.02, ceiling, -5, 5, false);
+      }
+      const clasps = range(50).map((i): V3 => [L.parochesX, ceiling - 0.06, -4.8 + (9.6 * i) / 49]);
+      repeated(w, 'kersim', clasps.map((p) => mx(p)), (add) => {
+        const clasp = new Sculpt();
+        clasp.tube(spline([v3(-0.2, 0.02, 0), v3(-0.14, -0.06, 0), v3(0, -0.02, 0), v3(0.14, -0.06, 0), v3(0.2, 0.02, 0)], 14), () => 0.028, 7, { domeStart: true, domeEnd: true });
+        clasp.blob(place(0, -0.03, 0, 0.05, 0.035, 0.045), 8);
+        add(m.gold, clasp.build());
+        for (const s of signs) add(m.wool, new THREE.TorusGeometry(0.085, 0.018, 5, 12).rotateX(Math.PI / 2).translate(s * 0.24, 0.02, 0));
+      });
     });
 
     // Pillars of the entrance: five, cased in gold, with golden hooks, in copper sockets. Shemos 26:36–37 (ma'aseh rokem).
@@ -4648,47 +4650,49 @@ function buildShiloh(store: Store): BuiltEra {
     // Inside, a moulding where the wall meets the cloth.
     for (const s of signs) k.slab(m.ashlar, tx0, east, H - 0.45, H, s < 0 ? -half : half - 0.2, s < 0 ? -half + 0.2 : half);
 
-    // The Yeri'os with their Cheruvim are the only roof. No wood or stone is above the walls. Rambam, Beis HaBechirah 1:2.
-    // Their golden clasps stand over the Paroches, as in the Mishkan (Shemos 26:33), and the seams go on from there every 4 amos.
-    const seam = L.parochesX;
-    const yerios: Spread = { x0: wx0 - 0.5, x1: wx1 + 0.35, top: H + 0.55, out: wz + 0.5, drop: 5, sag: 0.5 };
-    canopy(w, m.yerios, yerios, seam, 2);
-    hanging(w, m.yerios, wx1 + 0.45, H - 1.1, yerios.top, wz + 0.5, 1, 3);
-    const clasp = new THREE.TorusGeometry(0.11, 0.04, 5, 10).rotateY(Math.PI / 2).scale(1, 0.5, 1);
-    const across = overWall(yerios).filter((p) => p.z < yerios.out - 0.3);
-    const heightAt = (z: number): number => across.reduce((best, p) => (Math.abs(p.z - Math.abs(z)) < Math.abs(best.z - Math.abs(z)) ? p : best)).y;
-    batch(w, m.gold, clasp, range(50).map((i) => mx([seam, heightAt(-7.1 + (i * 14.2) / 49) + 0.03, -7.1 + (i * 14.2) / 49])), 'shiloh-clasps', { shadow: null });
+    w.roof((rk) => {
+      // The Yeri'os with their Cheruvim are the only roof. No wood or stone is above the walls. Rambam, Beis HaBechirah 1:2.
+      // Their golden clasps stand over the Paroches, as in the Mishkan (Shemos 26:33), and the seams go on from there every 4 amos.
+      const seam = L.parochesX;
+      const yerios: Spread = { x0: wx0 - 0.5, x1: wx1 + 0.35, top: H + 0.55, out: wz + 0.5, drop: 5, sag: 0.5 };
+      canopy(w, m.yerios, yerios, seam, 2);
+      hanging(w, m.yerios, wx1 + 0.45, H - 1.1, yerios.top, wz + 0.5, 1, 3);
+      const clasp = new THREE.TorusGeometry(0.11, 0.04, 5, 10).rotateY(Math.PI / 2).scale(1, 0.5, 1);
+      const across = overWall(yerios).filter((p) => p.z < yerios.out - 0.3);
+      const heightAt = (z: number): number => across.reduce((best, p) => (Math.abs(p.z - Math.abs(z)) < Math.abs(best.z - Math.abs(z)) ? p : best)).y;
+      batch(w, m.gold, clasp, range(50).map((i) => mx([seam, heightAt(-7.1 + (i * 14.2) / 49) + 0.03, -7.1 + (i * 14.2) / 49])), 'shiloh-clasps', { shadow: null });
 
-    // The curtains of goat hair cover all of it in the rain. Here they are drawn back to the west, so that the weave shows,
-    // and they hang one amah lower than the Yeri'os, as the Torah says of them. Shemos 26:13.
-    const edge = seam - 1.5;
-    const hair: Spread = { x0: wx0 - 0.62, x1: edge, top: H + 0.7, out: wz + 0.7, drop: 6, sag: 0.46 };
-    canopy(w, m.goat, hair, seam, 5, 40);
-    hanging(w, m.goat, wx0 - 0.74, H - 5.3, hair.top, wz + 0.72, -1, 4);
-    // Their loose end is rolled up and tied.
-    const roll = acrossHouse(overWall(hair)).map((p) => v3(edge + 0.1, p.y + 0.16, p.z + Math.sign(p.z) * (Math.abs(p.z) > hair.out - 0.01 ? 0.18 : 0)));
-    k.add(m.goat, new Sculpt().tube(roll, (t, a) => 0.3 * (1 + 0.07 * Math.sin(a * 3 + t * 60)), 12, { uv: (t, a) => [(t * 27) / YERIAH, a / TAU / 4] }).build(), false);
-    for (const p of roll.filter((_, i) => i % 5 === 2)) k.add(m.rope, new THREE.TorusGeometry(0.31, 0.035, 5, 14).translate(p.x, p.y, p.z), false);
+      // The curtains of goat hair cover all of it in the rain. Here they are drawn back to the west, so that the weave shows,
+      // and they hang one amah lower than the Yeri'os, as the Torah says of them. Shemos 26:13.
+      const edge = seam - 1.5;
+      const hair: Spread = { x0: wx0 - 0.62, x1: edge, top: H + 0.7, out: wz + 0.7, drop: 6, sag: 0.46 };
+      canopy(w, m.goat, hair, seam, 5, 40);
+      hanging(w, m.goat, wx0 - 0.74, H - 5.3, hair.top, wz + 0.72, -1, 4);
+      // Their loose end is rolled up and tied.
+      const roll = acrossHouse(overWall(hair)).map((p) => v3(edge + 0.1, p.y + 0.16, p.z + Math.sign(p.z) * (Math.abs(p.z) > hair.out - 0.01 ? 0.18 : 0)));
+      rk.add(m.goat, new Sculpt().tube(roll, (t, a) => 0.3 * (1 + 0.07 * Math.sin(a * 3 + t * 60)), 12, { uv: (t, a) => [(t * 27) / YERIAH, a / TAU / 4] }).build(), false);
+      for (const p of roll.filter((_, i) => i % 5 === 2)) rk.add(m.rope, new THREE.TorusGeometry(0.31, 0.035, 5, 14).translate(p.x, p.y, p.z), false);
 
-    // Cords of linen go under each seam from wall to wall and carry the cloth. Others hold it down from above, and are tied
-    // to copper rings in the wall.
-    const cords = new Sculpt();
-    const [ties, rings]: [THREE.Matrix4[], THREE.Matrix4[]] = [[], []];
-    for (const x of range(9).map((i) => seam - 12 + i * 4)) {
-      const wool = x > edge + 0.5;
-      const line = acrossHouse(overWall(wool ? yerios : hair));
-      if (x > tx0 && x < east) cords.tube(line.filter((p) => Math.abs(p.z) < half + 0.4).map((p) => v3(x, p.y - 0.06, p.z)), () => 0.05, 5);
-      cords.tube(line.map((p) => v3(x + 0.12, p.y + 0.05, p.z + Math.sign(p.z) * (Math.abs(p.z) > wz + 0.4 ? 0.2 : 0))), () => 0.045, 5);
-      for (const s of signs) {
-        const hem = line.at(-1)!;
-        ties.push(link([x + 0.12, hem.y + 0.06, s * (hem.z + 0.2)], [x + 0.12, 2.5, s * (wz + 0.16)], 0.04));
-        rings.push(mx([x + 0.12, 2.4, s * (wz + 0.12)]));
+      // Cords of linen go under each seam from wall to wall and carry the cloth. Others hold it down from above, and are tied
+      // to copper rings in the wall.
+      const cords = new Sculpt();
+      const [ties, rings]: [THREE.Matrix4[], THREE.Matrix4[]] = [[], []];
+      for (const x of range(9).map((i) => seam - 12 + i * 4)) {
+        const wool = x > edge + 0.5;
+        const line = acrossHouse(overWall(wool ? yerios : hair));
+        if (x > tx0 && x < east) cords.tube(line.filter((p) => Math.abs(p.z) < half + 0.4).map((p) => v3(x, p.y - 0.06, p.z)), () => 0.05, 5);
+        cords.tube(line.map((p) => v3(x + 0.12, p.y + 0.05, p.z + Math.sign(p.z) * (Math.abs(p.z) > wz + 0.4 ? 0.2 : 0))), () => 0.045, 5);
+        for (const s of signs) {
+          const hem = line.at(-1)!;
+          ties.push(link([x + 0.12, hem.y + 0.06, s * (hem.z + 0.2)], [x + 0.12, 2.5, s * (wz + 0.16)], 0.04));
+          rings.push(mx([x + 0.12, 2.4, s * (wz + 0.12)]));
+        }
       }
-    }
-    const strings = cords.build();
-    k.add(m.rope, strings, false);
-    batch(w, m.rope, ropeGeometry(8, 4, 3), ties, 'shiloh-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
-    batch(w, m.bronze, new THREE.TorusGeometry(0.16, 0.04, 6, 14), rings, 'shiloh-rings');
+      const strings = cords.build();
+      rk.add(m.rope, strings, false);
+      batch(w, m.rope, ropeGeometry(8, 4, 3), ties, 'shiloh-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
+      batch(w, m.bronze, new THREE.TorusGeometry(0.16, 0.04, 6, 14), rings, 'shiloh-rings');
+    });
   });
 
     // --- The doorway, and the seat of Eli beside its post. Shmuel I 1:9 --------------------------

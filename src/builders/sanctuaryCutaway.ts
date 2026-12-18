@@ -70,7 +70,14 @@ const TUBE_RADIUS = 0.055;
 /** Height of the route above the floor, in amos. */
 const ROUTE_LIFT = 0.55;
 
-const STONE_HOUSE_CAM = { pos: [-98, 34, 24], target: [-116, 2.5, 0], fov: 48 } as const;
+/** The Mishkan and Shiloh share a closer overhead view with the coverings lifted. */
+const TENT_CAM = { pos: [-100, 40, 22], target: [-112, 3, 0], fov: 50 } as const;
+
+/**
+ * Seen from high above the roof-less Heichal, the guide route lies on the floor. A pose at 34 amos or lower sits inside
+ * the side rooms and the Ulam tower of the Third model, and inside the Aliyah storey of the Second (Pass #14 renders).
+ */
+const STONE_HOUSE_CAM = { pos: [-85, 95, 12], target: [-112, 2, 0], fov: 55 } as const;
 
 function eraGeom(era: TempleEraId): EraCutawayGeom {
   const tent = ERA_LAYOUT.mishkan.tent;
@@ -84,7 +91,7 @@ function eraGeom(era: TempleEraId): EraCutawayGeom {
       curtainX: ERA_LAYOUT.mishkan.parochesX + 0.36,
       endX: ERA_LAYOUT.mishkan.aron[0] + ARK_STOP,
       traksin: null,
-      cam: { pos: [-99, 18, 18], target: [-115, 1.2, 0], fov: 46 },
+      cam: TENT_CAM,
     };
   }
   if (era === 'shiloh') {
@@ -97,7 +104,7 @@ function eraGeom(era: TempleEraId): EraCutawayGeom {
       curtainX: ERA_LAYOUT.shiloh.parochesX + 0.36,
       endX: ERA_LAYOUT.shiloh.aron[0] + ARK_STOP,
       traksin: null,
-      cam: { pos: [-99, 18, 18], target: [-115, 1.2, 0], fov: 46 },
+      cam: TENT_CAM,
     };
   }
   if (era === 'bayis_rishon') {
