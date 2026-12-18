@@ -62,7 +62,9 @@ import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flyth
 import type { LightingChoice, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, MOUNTAIN_PYRE, WATER_PATH, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
-import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_METERS, type AmahStandardId } from './data/units';
+import {
+  AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_METERS, templeAmosToWorldMeters, worldMetersToTempleAmos, type AmahStandardId,
+} from './data/units';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone } from './data/eras';
 import type { EraCamera, TempleEraId } from './data/eras';
 import { AWE_MOMENTS, STORY_MENU } from './data/grandeur';
@@ -91,6 +93,7 @@ import { prepareMarbles } from './materials/textures';
 import MarbleWorker from './materials/textures?worker&inline';
 import { loadPhotorealisticTextures } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
+import { setMinimapAmahScale } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
 import { SceneInspector } from './ui/sceneInspector';
 import { readingShownIn, t } from './ui/sourcesView';
@@ -1007,6 +1010,8 @@ async function boot(): Promise<Temple> {
   const temples = new THREE.Group();
   engine.scene.add(temples);
   temples.matrixAutoUpdate = false;
+  // Portal culling keeps Temple boxes in canonical metres and draws them at the scale of the amah standard.
+  engine.visibility.setAmahScale(1, temples);
   // What explains the Temple from outside of the model: the Kedushah lens, the cutaways, and the casts of stories and
   // playthroughs. Each takes the scale of the Temple, so that it stays on the same floors at every length of the amah.
   // They stay children of the scene itself, where the shadow plan looks for what comes and goes.
@@ -1084,6 +1089,7 @@ async function boot(): Promise<Temple> {
         if (!eng) return null;
         audioEngine = eng;
         if (!audio) audio = new TempleAudioCtor(eng);
+        audio.setAmahScale(temples.scale.x);
         eng.onChange((st) => {
           playthroughCtrl?.syncSound(st.enabled);
           storyTheater?.syncSound(st.enabled);
@@ -1183,6 +1189,8 @@ async function boot(): Promise<Temple> {
   let shiurStudio: ShiurStudio | undefined;
   let era: TempleEraId = 'bayis_shlishi';
   let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
+  let keilimStudioSetShittah: ((options: Partial<ShittahOptions> | null) => void) | undefined;
+  let reloadKeilimStudioForShittah: ((lechemChanged: boolean, bellsChanged: boolean) => void) | undefined;
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
   let sequence: { id: GuideId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice; hour: number | null } | null = null;
   // One place holds the sequence or the festival that is open, so starting either always ends the other.
@@ -1740,14 +1748,10 @@ async function boot(): Promise<Temple> {
     syncAddress();
   };
 
-  const templeMeters = ([x, y, z]: Vec3): Vec3 => {
-    const unit = AMAH * temples.scale.x;
-    return [temples.position.x + x * unit, y * unit, z * unit];
-  };
-  const templeAmos = ({ x, y, z }: THREE.Vector3): [number, number, number] => {
-    const unit = AMAH * temples.scale.x;
-    return [(x - temples.position.x) / unit, y / unit, z / unit];
-  };
+  // One transform for the whole app: units.ts, the same as `temples.position` and `temples.scale` below.
+  const templeMeters = ([x, y, z]: Vec3): Vec3 => templeAmosToWorldMeters(x, y, z, temples.scale.x);
+  const templeAmos = ({ x, y, z }: THREE.Vector3): [number, number, number] =>
+    worldMetersToTempleAmos(x, y, z, temples.scale.x);
 
   /** Give the Temple the length of this amah, with the Even HaShtiyah in its place and without new geometry. */
   const scaleTo = (id: AmahStandardId): void => {
@@ -1759,16 +1763,20 @@ async function boot(): Promise<Temple> {
     temples.updateMatrix();
     temples.updateMatrixWorld(true);
     for (const group of overlays.keys()) placeOverlay(group);
-    // The room portal planes and cached visibility boxes use canonical metres.
-    // At another scale use Three's transformed frustum bounds instead.
-    engine.visibility.enabled = scale === 1;
-    // Parts that came into view at the other scale were measured there.
+    // Portal culling, spatial audio and the minimap read the camera in canonical Temple amos at every scale.
+    engine.visibility.setAmahScale(scale, temples);
+    audio?.setAmahScale(scale);
+    setMinimapAmahScale(scale);
+    // Parts that came into view at the other scale were measured there; the culling now canonicalises them,
+    // and measuring again at the base scale keeps their room bits exact.
     if (scale === 1) remeasure();
     film.setAmahStandard(id);
     engine.visibility.invalidateShadows();
   };
 
   const applyShittah = (options: Partial<ShittahOptions>): void => {
+    const prevLechem = shittah.lechemShape;
+    const prevBells = shittah.meilBells;
     shittah = { ...shittah, ...options };
     scaleTo(shittah.amahStandard);
     setCheruvimFacing(vessels.group, shittah.cheruvimFacing);
@@ -1782,6 +1790,10 @@ async function boot(): Promise<Temple> {
     avodah?.setKeveshDirection?.(shittah.keveshDirection);
     syncFestivalShittah();
     film.setShittah(shittah);
+    keilimStudioSetShittah?.(shittah);
+    if (shittah.lechemShape !== prevLechem || shittah.meilBells !== prevBells) {
+      reloadKeilimStudioForShittah?.(shittah.lechemShape !== prevLechem, shittah.meilBells !== prevBells);
+    }
   };
   const setShittah = (options: Partial<ShittahOptions>): void => {
     const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
@@ -2432,6 +2444,21 @@ async function boot(): Promise<Temple> {
 
   const studioAspect = (): number => engine.camera.aspect || (engine.renderer.domElement.clientWidth / Math.max(1, engine.renderer.domElement.clientHeight));
 
+  reloadKeilimStudioForShittah = (lechemChanged, bellsChanged) => {
+    if (!keilimUi?.active || !keilimStage) return;
+    const currentKli = keilimStage.currentId;
+    if ((currentKli === 'shulchan' && lechemChanged) || (currentKli === 'bigdei_kehunah' && bellsChanged)) {
+      const prevExplode = keilimUi.explode;
+      const st = keilimStage.load(currentKli, studioAspect());
+      keilimUi.open(st, prevExplode);
+      if (prevExplode > 0) {
+        keilimStage.setExplode(prevExplode);
+        if (deterministic) keilimStage.update(10, 0);
+      }
+      if (deterministic) draw(true);
+    }
+  };
+
   const focusStudioPart = (partId: string | null): void => {
     if (!keilimStage) return;
     const focus = keilimStage.selectPart(partId);
@@ -2493,12 +2520,14 @@ async function boot(): Promise<Temple> {
     storyTheater?.close();
     playthroughCtrl?.close();
     const run = async (): Promise<void> => {
-      const [{ createKeilimInspector }, { createKeilimInspectorUi }, { OrbitControls: OrbitControlsCtor }] = await Promise.all([
+      const [{ createKeilimInspector, setKeilimStudioShittah }, { createKeilimInspectorUi }, { OrbitControls: OrbitControlsCtor }] = await Promise.all([
         import('./builders/keilimInspector'),
         import('./ui/keilimInspectorUi'),
         import('three/examples/jsm/controls/OrbitControls.js'),
       ]);
       if (!isCurrent()) return;
+      keilimStudioSetShittah = setKeilimStudioShittah;
+      setKeilimStudioShittah(shittah);
       if (!studioSaved) {
         const wasMode = film.mode;
         const wasWalking = film.walking;
@@ -3921,7 +3950,9 @@ async function boot(): Promise<Temple> {
       return done;
     },
     exportKeilimGLB: (id, opts) => capture(async () => {
-      const { createKeilimInspector } = await import('./builders/keilimInspector');
+      const { createKeilimInspector, setKeilimStudioShittah } = await import('./builders/keilimInspector');
+      keilimStudioSetShittah = setKeilimStudioShittah;
+      setKeilimStudioShittah(shittah);
       const stage = createKeilimInspector(materials, engine.renderer);
       try {
         stage.load(id);

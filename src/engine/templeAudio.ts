@@ -4,6 +4,7 @@ import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount'
 import { terrainHeightAt } from './scene'
 import { FESTIVAL_SITES, type FestivalAudioCue } from '../data/events'
 import type { AudioBusName, AudioEngine, ReverbPreset } from './audioEngine'
+import { templeAmosToWorldMeters, worldMetersToTempleAmos } from '../data/units'
 
 export type CameraPosition = { x: number; y: number; z: number }
 
@@ -21,6 +22,25 @@ export interface TempleAudioUpdateOptions {
 }
 
 type AcousticZone = 'devir' | 'heichal' | 'tunnel' | 'kotel' | 'valley' | 'courtyard'
+
+/**
+ * Two frames meet in the sound scene.
+ * - `temple`: canonical Temple amos. Everything drawn under `temples` (the House, altar, spring, duchan, the
+ *   earlier eras and their Herodian Mount) is scaled by the amah standard about the Even HaShtiyah line.
+ * - `survey`: world metres / AMAH. Scene siblings placed by the survey (Kotel plaza, the present-day platform)
+ *   keep their place at every amah standard.
+ */
+type AudioFrame = 'temple' | 'survey'
+
+/** The listener in canonical Temple amos, for a world camera and the drawn Temple's scale (`temples.scale`). */
+export function templeAudioListenerAmos(cameraMeters: CameraPosition, amahScale = 1): Vec3 {
+  return worldMetersToTempleAmos(cameraMeters.x, cameraMeters.y, cameraMeters.z, amahScale)
+}
+
+/** World metres of an emitter given in amos of `frame`, so that it and the listener share one frame. */
+export function templeAudioEmitterMeters([x, y, z]: Vec3, amahScale = 1, frame: AudioFrame = 'temple'): Vec3 {
+  return frame === 'survey' ? [x * AMAH, y * AMAH, z * AMAH] : templeAmosToWorldMeters(x, y, z, amahScale)
+}
 
 const ROOT_HZ = 146.83 // D3
 const FIFTH = 3 / 2
@@ -1010,6 +1030,8 @@ export class TempleAudio {
   private readonly spring: SpringSample = { point: [0, 0, 0], distance: Infinity, progress: 0 }
   private era: TempleEraId = 'bayis_shlishi'
   private exteriorOpen = 1
+  /** `temples.scale`: 1 at 48 cm, 1.2 at 57.6 cm. */
+  private amahScale = 1
   private festival?: FestivalScene
   private disposed = false
 
@@ -1091,6 +1113,16 @@ export class TempleAudio {
     return this.graph
   }
 
+  /** The scale of the drawn Temple (`temples.scale`), so that zones and emitters follow the amah standard. */
+  setAmahScale(scale: number): void {
+    if (scale > 0 && Number.isFinite(scale)) this.amahScale = scale
+  }
+
+  private place(panner: PannerNode, at: Vec3, ramp?: number, frame: AudioFrame = 'temple'): void {
+    const [wx, wy, wz] = templeAudioEmitterMeters(at, this.amahScale, frame)
+    this.engine.setPannerPosition(panner, wx, wy, wz, ramp)
+  }
+
   update(cameraMeters: CameraPosition, options: TempleAudioUpdateOptions = {}): void {
     if (this.disposed) return
 
@@ -1131,9 +1163,11 @@ export class TempleAudio {
       this.festival?.update(now)
     }
 
-    const x = cameraMeters.x / AMAH
-    const y = cameraMeters.y / AMAH
-    const z = cameraMeters.z / AMAH
+    // The listener in canonical Temple amos (zones, altar, spring, duchan) and in survey amos (Kotel plaza).
+    const [x, y, z] = templeAudioListenerAmos(cameraMeters, this.amahScale)
+    const sx = cameraMeters.x / AMAH
+    const sy = cameraMeters.y / AMAH
+    const sz = cameraMeters.z / AMAH
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return
 
     // 1. Acoustic Zone Classification (6 distinct zones, honoring Sanctuary Cutaway & Huldah Tunnels)
@@ -1153,13 +1187,17 @@ export class TempleAudio {
     const inside = inDevir || inHeichal
 
     const herodianPlatformActive = era === 'bayis_sheni' || (era === 'bayis_shlishi' && Boolean(options.existingPlatformOn))
+    // Bayis Sheni's Herodian Mount is drawn with the Temple; the present-day platform is a survey layer.
+    const platformFrame: AudioFrame = era === 'bayis_sheni' ? 'temple' : 'survey'
+    const [ex, ey, ez] = platformFrame === 'temple' ? [x, y, z] : [sx, sy, sz]
     // Prevent Herodian southern esplanade (z in [245, 520]) from falsely triggering open-valley wind.
-    const onHerodianEsplanade = herodianPlatformActive && x >= -310 && x <= 260 && z >= 245 && z <= 520 && y >= -25
+    const onHerodianEsplanade = herodianPlatformActive && ex >= -310 && ex <= 260 && ez >= 245 && ez <= 520 && ey >= -25
 
+    // The Kotel plaza is surveyed: it does not move with the amah standard.
     const kotelActive = Boolean(options.todayOverlay || options.existingPlatformOn) && !inTunnel && !inside
-    const inKotelPlaza = kotelActive && x < -338 && z > 100
-    const kotelZ = clamp(z, 105, 270)
-    const kotelFactor = inKotelPlaza ? falloff(Math.hypot(x - KOTEL_X, y - KOTEL_Y, z - kotelZ), 75) : 0
+    const inKotelPlaza = kotelActive && sx < -338 && sz > 100
+    const kotelZ = clamp(sz, 105, 270)
+    const kotelFactor = inKotelPlaza ? falloff(Math.hypot(sx - KOTEL_X, sy - KOTEL_Y, sz - kotelZ), 75) : 0
 
     const inValley = !inside
       && !inTunnel
@@ -1200,7 +1238,7 @@ export class TempleAudio {
       : era === 'bayis_rishon'
         ? 10
         : MIZBEACH_HAOLAH.topY - MIZBEACH_HAOLAH.position[1]
-    this.engine.setPannerPosition(graph.firePanner, ax * AMAH, (ay + fireHeight) * AMAH, az * AMAH, 0.08)
+    this.place(graph.firePanner, [ax, ay + fireHeight, az], 0.08)
     const fireDist = Math.hypot(x - ax, y - (ay + fireHeight), z - az)
     const fireLevel = falloff(fireDist, isTentEra(era) ? 14 : 34)
 
@@ -1245,7 +1283,7 @@ export class TempleAudio {
       }
     }
 
-    this.engine.setPannerPosition(graph.waterPanner, waterPos[0] * AMAH, (waterPos[1] + 1) * AMAH, waterPos[2] * AMAH, 0.08)
+    this.place(graph.waterPanner, [waterPos[0], waterPos[1] + 1, waterPos[2]], 0.08)
     const springVolumeScale = era === 'bayis_shlishi' ? 0.22 + springProgress * 0.85 : 1
     const waterProximity = falloff(waterDist, era === 'bayis_shlishi' ? 16 + springProgress * 18 : 16)
 
@@ -1257,7 +1295,7 @@ export class TempleAudio {
         : era === 'bayis_rishon'
           ? [12, 1.5, z >= 0 ? 12 : -12]
           : [-48, 1.5, 0]
-    this.engine.setPannerPosition(graph.musicPanner, musicPos[0] * AMAH, musicPos[1] * AMAH, musicPos[2] * AMAH, 0.08)
+    this.place(graph.musicPanner, musicPos, 0.08)
 
     const duchanMusic = isTentEra(era)
       ? 0
@@ -1270,18 +1308,22 @@ export class TempleAudio {
 
     // 2d. Courtyard crowd & Kotel prayer murmur emitter
     let crowdPos: Vec3 = [95, 6, 0]
+    let crowdFrame: AudioFrame = 'temple'
     if (kotelFactor > 0.16) {
       crowdPos = [KOTEL_X, KOTEL_Y, kotelZ]
+      crowdFrame = 'survey'
     } else if (isTentEra(era)) {
       crowdPos = [-32, 1.5, 0]
     } else if (era === 'bayis_rishon') {
       crowdPos = [55, 1.5, 0]
-    } else if (herodianPlatformActive && z > 150) {
-      crowdPos = [clamp(x, -120, 120), -12, 290]
+    } else if (herodianPlatformActive && ez > 150) {
+      crowdPos = [clamp(ex, -120, 120), -12, 290]
+      crowdFrame = platformFrame
     }
-    this.engine.setPannerPosition(graph.crowdPanner, crowdPos[0] * AMAH, crowdPos[1] * AMAH, crowdPos[2] * AMAH, 0.12)
+    this.place(graph.crowdPanner, crowdPos, 0.12, crowdFrame)
 
-    const crowdDist = Math.hypot(x - crowdPos[0], y - crowdPos[1], z - crowdPos[2])
+    const [lx, ly, lz] = crowdFrame === 'temple' ? [x, y, z] : [sx, sy, sz]
+    const crowdDist = Math.hypot(lx - crowdPos[0], ly - crowdPos[1], lz - crowdPos[2])
     const eraCrowdBase = era === 'bayis_sheni'
       ? 0.14
       : era === 'bayis_shlishi'
@@ -1403,12 +1445,14 @@ export class TempleAudio {
   private positionSignal([x, y, z]: Vec3, at: number): PannerNode {
     const panner = this.ensureGraph()!.signalPanner
     // A delayed cymbal must not move the preceding trumpet before its onset.
+    // Festival sites and instruments are Temple places, drawn at the scale of the amah standard.
+    const [wx, wy, wz] = templeAudioEmitterMeters([x, y, z], this.amahScale)
     if (panner.positionX) {
-      panner.positionX.setValueAtTime(x * AMAH, at)
-      panner.positionY.setValueAtTime(y * AMAH, at)
-      panner.positionZ.setValueAtTime(z * AMAH, at)
+      panner.positionX.setValueAtTime(wx, at)
+      panner.positionY.setValueAtTime(wy, at)
+      panner.positionZ.setValueAtTime(wz, at)
     } else {
-      this.engine.setPannerPosition(panner, x * AMAH, y * AMAH, z * AMAH)
+      this.engine.setPannerPosition(panner, wx, wy, wz)
     }
     return panner
   }

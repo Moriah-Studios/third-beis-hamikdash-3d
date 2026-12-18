@@ -23,6 +23,7 @@ import { bindAnimation, unbindAnimation } from '../materials/shaders';
 import { HEICHAL, KODESH_HAKODASHIM, PARTITION, ULAM, amah } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import type { Bounds } from '../data/dimensions';
+import { SCALE_PIVOT_METERS } from '../data/units';
 
 // ---------------------------------------------------------------------------
 // Geometry tools
@@ -390,6 +391,39 @@ const MOUNT = new THREE.Box3(new THREE.Vector3(-124, -2, -124), new THREE.Vector
 /** Light and sight reach a little past the edge of an opening. */
 const OPENING_SLACK = amah(0.6);
 
+// ---------------------------------------------------------------------------
+// The amah standard. The Temple is drawn at `scale` about the Even HaShtiyah
+// line (main.ts: temples.position = P(1 - s), temples.scale = s). Rooms, portals
+// and the boxes of Temple parts are kept in canonical metres (scale 1) and
+// mapped into world metres here, so that the cull runs in one frame at any scale.
+// ---------------------------------------------------------------------------
+
+/** A canonical box (Temple metres at 48 cm) as drawn at `scale`, in world metres. */
+export function templeBoxToWorld(box: THREE.Box3, scale: number, out = new THREE.Box3()): THREE.Box3 {
+  if (box.isEmpty()) return out.copy(box);
+  const shift = SCALE_PIVOT_METERS[0] * (1 - scale);
+  out.min.set(shift + box.min.x * scale, box.min.y * scale, box.min.z * scale);
+  out.max.set(shift + box.max.x * scale, box.max.y * scale, box.max.z * scale);
+  return out;
+}
+
+function houseToWorld(house: House, scale: number): House {
+  if (scale === 1) return house;
+  const map = (box: THREE.Box3) => templeBoxToWorld(box, scale);
+  return {
+    rooms: house.rooms.map(map),
+    portals: house.portals.map(map),
+    outside: map(house.outside),
+    inside: map(house.inside),
+    windows: house.windows.map(({ inner, outer }) => ({ inner: map(inner), outer: map(outer) })),
+  };
+}
+
+function isUnder(object: THREE.Object3D, root: THREE.Object3D): boolean {
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) if (at === root) return true;
+  return false;
+}
+
 /** One part of the world in sight. It is bounded by the frustum and by some planes of the pool. */
 interface View {
   box: THREE.Box3;
@@ -439,6 +473,10 @@ interface Item {
   readonly drawnAt: THREE.Vector3;
   /** Which of its parts were switched on in the last map. */
   drawnParts: number;
+  /** A static Temple part: its box in canonical metres. `box` is this box drawn at the current amah scale. */
+  canonical?: THREE.Box3;
+  /** A moving Temple figure: the live box it keeps itself. `box` is then a copy that covers it at the current scale. */
+  live?: THREE.Box3;
 }
 
 const ON = 1;
@@ -525,6 +563,8 @@ interface RootGroup {
   items: Item[];
   patches: Map<THREE.Object3D, PatchBatch>;
   unlisten?: () => void;
+  /** Below the Temple root, so drawn at the scale of the amah standard. */
+  templed?: boolean;
 }
 
 export class VisibilitySet {
@@ -536,6 +576,16 @@ export class VisibilitySet {
   private readonly stripped = new WeakSet<THREE.Mesh>();
   private readonly mixed: { mesh: THREE.InstancedMesh; proxy: THREE.InstancedMesh }[] = [];
   private house = third;
+  /** The active house in world metres at the current amah scale. At scale 1 it is the house itself. */
+  private frame: House = third;
+  /** `temples.scale`: 1 at 48 cm, 1.2 at 57.6 cm. */
+  private amahScale = 1;
+  private templeRoot?: THREE.Object3D;
+  /** While a Temple root is measured: world metres at that moment to canonical metres. */
+  private measuring: THREE.Matrix4 | null = null;
+  private slack = OPENING_SLACK;
+  private mount = MOUNT;
+  private readonly scratch = new THREE.Box3();
   private readonly region = new THREE.Box3();
   private readonly shell = new THREE.Box3();
   private enclosed = false;
@@ -642,7 +692,52 @@ export class VisibilitySet {
   setEra(era: TempleEraId): void {
     if (this.house === HOUSES[era]) return;
     this.house = HOUSES[era];
+    this.frame = houseToWorld(this.house, this.amahScale);
     this.invalidateShadows();
+  }
+
+  /**
+   * The amah standard: `scale` is `temples.scale` and `templeRoot` the group that it scales. Portal culling keeps
+   * working at every scale. Rooms and portals, and the boxes of everything below `templeRoot`, are kept in canonical
+   * metres and drawn into world metres here. Call it after `templeRoot.updateMatrixWorld()`.
+   */
+  setAmahScale(scale: number, templeRoot?: THREE.Object3D): void {
+    if (!(scale > 0) || !Number.isFinite(scale)) return;
+    if (templeRoot && templeRoot !== this.templeRoot) {
+      this.templeRoot = templeRoot;
+      // Roots taken in before the Temple root was known were measured at the scale of that moment.
+      for (const group of this.groups) {
+        group.templed = isUnder(group.root, templeRoot);
+        if (!group.templed) continue;
+        for (const item of group.items) this.adopt(item);
+      }
+    }
+    if (scale === this.amahScale) return;
+    this.amahScale = scale;
+    this.frame = houseToWorld(this.house, scale);
+    this.slack = OPENING_SLACK * scale;
+    this.mount = scale === 1 ? MOUNT : templeBoxToWorld(MOUNT, scale);
+    for (const group of this.groups) {
+      if (!group.templed) continue;
+      for (const item of group.items) if (item.canonical) templeBoxToWorld(item.canonical, scale, item.box);
+    }
+    this.lastPatchPixel = -1;
+    this.invalidateShadows();
+  }
+
+  /** Bring an item of a Temple root, measured at the current scale, into the canonical frame. */
+  private adopt(item: Item): void {
+    if (item.canonical || item.live) return;
+    if (item.moving) {
+      // Keep the figure's own live box and cull by a copy that update() refreshes.
+      item.live = item.box;
+      (item as { box: THREE.Box3 }).box = item.box.clone();
+      return;
+    }
+    const s = this.amahScale;
+    const shift = SCALE_PIVOT_METERS[0] * (1 - s);
+    const inverse = new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s).multiply(new THREE.Matrix4().makeTranslation(-shift, 0, 0));
+    item.canonical = item.box.clone().applyMatrix4(inverse);
   }
 
   setCutaway(open: boolean): void {
@@ -762,9 +857,16 @@ export class VisibilitySet {
   private register(root: THREE.Object3D, earlier: boolean): void {
     root.updateWorldMatrix(true, true);
     this.roots.add(root);
-    const group: RootGroup = { root, items: [], patches: new Map() };
+    const templed = !!this.templeRoot && isUnder(root, this.templeRoot);
+    const group: RootGroup = { root, items: [], patches: new Map(), templed };
     this.groups.push(group);
     this.stale = true;
+    /** Measure in canonical metres, whatever scale the Temple root has at this moment. */
+    const measured = (run: () => void): void => {
+      const before = this.measuring;
+      this.measuring = templed ? this.templeRoot!.matrixWorld.clone().invert() : null;
+      try { run(); } finally { this.measuring = before; }
+    };
     const collect = (object: THREE.Object3D): void => {
       const { detailErrors, worldBounds, shadowWidth } = marksOf(object);
       const compact = shadowBatches.get(object as THREE.Mesh);
@@ -810,11 +912,11 @@ export class VisibilitySet {
         for (const child of object.children) collect(child);
       }
     };
-    collect(root);
+    measured(() => collect(root));
     if (earlier) {
       const added = ({ child }: { child: THREE.Object3D }): void => {
         child.updateWorldMatrix(true, true);
-        collect(child);
+        measured(() => collect(child));
         this.invalidateShadows();
       };
       const removed = ({ child }: { child: THREE.Object3D }): void => this.release(group, child);
@@ -889,13 +991,19 @@ export class VisibilitySet {
     const alone = (o: THREE.Object3D): boolean => marksOf(o).shadowOnly === true;
     let casts = false;
     for (const level of levels) for (const mesh of level) if (this.eligible(mesh as THREE.Mesh)) casts = true;
+    const toCanonical = this.measuring;
+    // A static Temple part is classified in canonical metres, then drawn at the current scale.
+    const canonical = toCanonical && !moving ? box.clone().applyMatrix4(toCanonical) : undefined;
+    const measure = canonical ?? box;
     const insideBox = earlier ? this.house.inside : INSIDE;
     const inside = moving
-      ? !box.isEmpty() && insideBox.containsPoint(box.getCenter(movingCenter))
-      : insideBox.containsBox(box);
+      ? !box.isEmpty() && (toCanonical ? this.frame.inside : insideBox).containsPoint(box.getCenter(movingCenter))
+      : insideBox.containsBox(measure);
     return {
-      casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors, box,
-      inside, rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, box), shadowWidth: shadowWidth || Infinity, moving, anchor,
+      casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors,
+      box: canonical ? templeBoxToWorld(canonical, this.amahScale) : toCanonical && moving ? box.clone() : box,
+      canonical, live: toCanonical && moving ? box : undefined,
+      inside, rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, measure, toCanonical), shadowWidth: shadowWidth || Infinity, moving, anchor,
       seen: NONE, needed: NONE, planned: NONE, drawn: NONE, drawnAt: new THREE.Vector3(), drawnParts: 0,
     };
   }
@@ -920,7 +1028,7 @@ export class VisibilitySet {
     // Looking out through a door, the indoor focus box ends well before
     // the court. Receivers beyond it can still project onto the same texels.
     const lookingOut = room === 0 && !open;
-    const zone = view.receivers.copy(box).intersect(lookingOut ? MOUNT : this.shadowBounds);
+    const zone = view.receivers.copy(box).intersect(lookingOut ? this.mount : this.shadowBounds);
     for (let pass = 0; pass < 3 && !zone.isEmpty(); pass++) {
       for (const plane of this.frustum.planes) {
         clip(zone, plane);
@@ -956,13 +1064,13 @@ export class VisibilitySet {
   /** Follow the doorways from `room` towards the west (1) or the east (-1). */
   private follow(room: number, step: 1 | -1): void {
     const { eye } = this;
-    const { rooms, portals, outside } = this.house;
+    const { rooms, portals, outside } = this.frame;
     const from = this.planeCount;
     for (let next = room + step; next >= 0 && next < rooms.length; next += step) {
       const portal = portals[step > 0 ? next - 1 : next]!;
       // Rooms lie to the west, so looking in from the east must come from the east.
       if (step > 0 && eye.x < portal.min.x) return;
-      const clear = amah(0.4);
+      const clear = amah(0.4) * this.amahScale;
       if ((step > 0 ? eye.x - portal.min.x : portal.min.x - eye.x) > clear) this.through(portal, 'x', portal.min.x);
       if ((step > 0 ? eye.x - portal.max.x : portal.max.x - eye.x) > clear) this.through(portal, 'x', portal.max.x);
       if (!this.within(portal, from, this.planeCount, 0)) return;
@@ -975,14 +1083,14 @@ export class VisibilitySet {
     const { eye } = this;
     this.viewCount = this.planeCount = 0;
     this.region.makeEmpty();
-    const { rooms, portals, windows, inside } = this.house;
+    const { rooms, portals, windows, inside } = this.frame;
     let room = 0;
     if (eye.x > inside.min.x && eye.y > inside.min.y && eye.y < inside.max.y) {
       for (const portal of portals) {
         if (eye.x >= (portal.min.x + portal.max.x) / 2) break;
         room++;
       }
-      if (room && Math.abs(eye.z) > rooms[room]!.max.z - amah(this.house === third ? 2.9 : 1.0)) room = 0;
+      if (room && Math.abs(eye.z) > rooms[room]!.max.z - amah(this.house === third ? 2.9 : 1.0) * this.amahScale) room = 0;
     }
     this.view(rooms[room]!, room, 0, room === 0);
     this.follow(room, 1);
@@ -1057,15 +1165,15 @@ export class VisibilitySet {
     const { min, max } = box;
     const a = (Math.sign(sun.z) * z - min.z) / sun.z;
     const b = (Math.sign(sun.z) * z - max.z) / sun.z;
-    return max.y + sun.y * Math.max(a, b) >= face.min.y - OPENING_SLACK
-      && min.y + sun.y * Math.min(a, b) <= face.max.y + OPENING_SLACK
-      && max.x + Math.max(a * sun.x, b * sun.x) >= face.min.x - OPENING_SLACK
-      && min.x + Math.min(a * sun.x, b * sun.x) <= face.max.x + OPENING_SLACK;
+    return max.y + sun.y * Math.max(a, b) >= face.min.y - this.slack
+      && min.y + sun.y * Math.min(a, b) <= face.max.y + this.slack
+      && max.x + Math.max(a * sun.x, b * sun.x) >= face.min.x - this.slack
+      && min.x + Math.min(a * sun.x, b * sun.x) <= face.max.x + this.slack;
   }
 
   private throughWindow(box: THREE.Box3, sun: THREE.Vector3): boolean {
     if (!this.windowLight) return false;
-    for (const { inner, outer } of this.house.windows) {
+    for (const { inner, outer } of this.frame.windows) {
       if (this.clears(box, sun, inner, -inner.max.z) && this.clears(box, sun, outer, -outer.min.z)) return true;
     }
     return false;
@@ -1075,16 +1183,16 @@ export class VisibilitySet {
    * Test both jambs, including the depth of the reveal. */
   private throughEntry(box: THREE.Box3, sun: THREE.Vector3): boolean {
     if (sun.x <= 0) return false;
-    const door = this.house.portals[0]!;
+    const door = this.frame.portals[0]!;
     if (box.max.x < door.min.x) return false;
     for (let i = 0; i < 2; i++) {
       const x = i === 0 ? door.min.x : door.max.x;
       const near = Math.max(0, (box.min.x - x) / sun.x);
       const far = Math.max(0, (box.max.x - x) / sun.x);
-      if (box.min.y - far * sun.y > door.max.y + OPENING_SLACK) return false;
-      if (box.max.y - near * sun.y < door.min.y - OPENING_SLACK) return false;
-      if (box.min.z - Math.max(near * sun.z, far * sun.z) > door.max.z + OPENING_SLACK
-        || box.max.z - Math.min(near * sun.z, far * sun.z) < door.min.z - OPENING_SLACK) return false;
+      if (box.min.y - far * sun.y > door.max.y + this.slack) return false;
+      if (box.max.y - near * sun.y < door.min.y - this.slack) return false;
+      if (box.min.z - Math.max(near * sun.z, far * sun.z) > door.max.z + this.slack
+        || box.max.z - Math.min(near * sun.z, far * sun.z) < door.min.z - this.slack) return false;
     }
     return true;
   }
@@ -1094,14 +1202,14 @@ export class VisibilitySet {
     const { min, max } = box;
     // From the east, through every doorway on the way.
     if (sun.x < 1e-4) return false;
-    for (const portal of this.house.portals) {
+    for (const portal of this.frame.portals) {
       const near = (portal.min.x - max.x) / sun.x;
       const far = (portal.max.x - min.x) / sun.x;
       if (near <= 0) continue;
-      if (max.y + sun.y * far < portal.min.y - OPENING_SLACK || min.y + sun.y * near > portal.max.y + OPENING_SLACK) return false;
+      if (max.y + sun.y * far < portal.min.y - this.slack || min.y + sun.y * near > portal.max.y + this.slack) return false;
       const z0 = Math.min(min.z + sun.z * near, min.z + sun.z * far);
       const z1 = Math.max(max.z + sun.z * near, max.z + sun.z * far);
-      if (z1 < portal.min.z - OPENING_SLACK || z0 > portal.max.z + OPENING_SLACK) return false;
+      if (z1 < portal.min.z - this.slack || z0 > portal.max.z + this.slack) return false;
     }
     return true;
   }
@@ -1155,20 +1263,20 @@ export class VisibilitySet {
     this.syncRoots();
     // All clerestory openings of a house have the same section. A grazing
     // ray displaced beyond the splay cannot enter even a very large batch.
-    const window = this.house.windows[0];
+    const window = this.frame.windows[0];
     this.windowLight = false;
     if (window && Math.abs(sun.z) > 1e-4) {
       const { inner, outer } = window;
       const depth = (inner.max.z - outer.min.z) / Math.abs(sun.z);
-      this.windowLight = Math.abs(sun.x) * depth <= outer.max.x - inner.min.x + 2 * OPENING_SLACK
-        && sun.y * depth <= outer.max.y - inner.min.y + 2 * OPENING_SLACK;
+      this.windowLight = Math.abs(sun.x) * depth <= outer.max.x - inner.min.x + 2 * this.slack
+        && sun.y * depth <= outer.max.y - inner.min.y + 2 * this.slack;
     }
     if (this.enclosed) {
       // Use one stable projection across connected rooms. Crossing a curtain
       // should not evict an otherwise reusable map or shift its texel grid.
       this.region.makeEmpty();
-      for (let i = 1; i < this.house.rooms.length; i++) this.region.union(this.house.rooms[i]!);
-      this.shell.copy(this.region).expandByScalar(amah(6));
+      for (let i = 1; i < this.frame.rooms.length; i++) this.region.union(this.frame.rooms[i]!);
+      this.shell.copy(this.region).expandByScalar(amah(6) * this.amahScale);
       this.region.intersect(this.shadowBounds);
     }
     if (this.fitShadow && !this.region.isEmpty()) shadowTexel = this.fitShadow(this.region);
@@ -1209,7 +1317,28 @@ export class VisibilitySet {
       const item = items[i]!;
       const { box } = item;
       const visible = !item.casts || standing(item.anchor);
-      if (item.moving) item.inside = !box.isEmpty() && this.house.inside.containsPoint(box.getCenter(movingCenter));
+      if (item.live) {
+        // Figures keep their own boxes, some in world and some in canonical metres. At another scale cover both,
+        // and call a figure inside only when both readings put it inside: never cull a figure that may be in view.
+        const { live } = item;
+        box.copy(live);
+        let inside = !live.isEmpty() && this.frame.inside.containsPoint(live.getCenter(movingCenter));
+        if (this.amahScale !== 1 && !live.isEmpty()) {
+          const drawn = templeBoxToWorld(live, this.amahScale, this.scratch);
+          // The reading that holds the figure where it stands decides. Only when neither or both do, cover both.
+          movingCenter.setFromMatrixPosition(item.anchor.matrixWorld);
+          const asWorld = live.containsPoint(movingCenter);
+          const asCanonical = drawn.containsPoint(movingCenter);
+          if (asCanonical && !asWorld) {
+            box.copy(drawn);
+            inside = this.frame.inside.containsPoint(drawn.getCenter(movingCenter));
+          } else if (asCanonical === asWorld) {
+            box.union(drawn);
+            inside &&= this.frame.inside.containsPoint(drawn.getCenter(movingCenter));
+          }
+        }
+        item.inside = inside;
+      } else if (item.moving) item.inside = !box.isEmpty() && this.frame.inside.containsPoint(box.getCenter(movingCenter));
       // A non-casting effect can be switched on by its controller after this
       // pass (e.g. daylight returning). Its mask records spatial demand only.
       item.seen = visible && item.levels[0]!.length && this.seesBox(box, item.inside, item.rooms)
@@ -1324,7 +1453,7 @@ function standing(object: THREE.Object3D): boolean {
 const ALL_ROOMS = (1 << ROOMS.length) - 1;
 
 /** The rooms that the triangles of a static thing enter, as bits. The open air always counts. */
-function roomsOf(levels: Item['levels'], box: THREE.Box3): number {
+function roomsOf(levels: Item['levels'], box: THREE.Box3, toCanonical: THREE.Matrix4 | null = null): number {
   let met = 1;
   let open = 0;
   for (let k = 1; k < ROOMS.length; k++) if (ROOMS[k]!.intersectsBox(box)) open |= 1 << k;
@@ -1342,7 +1471,10 @@ function roomsOf(levels: Item['levels'], box: THREE.Box3): number {
     const count = index?.count ?? position.count;
     for (let i = 0; i < count && open; i += 3) {
       part.makeEmpty();
-      for (let k = i; k < i + 3; k++) part.expandByPoint(point.fromBufferAttribute(position, index ? index.getX(k) : k).applyMatrix4(mesh.matrixWorld));
+      for (let k = i; k < i + 3; k++) {
+        point.fromBufferAttribute(position, index ? index.getX(k) : k).applyMatrix4(mesh.matrixWorld);
+        part.expandByPoint(toCanonical ? point.applyMatrix4(toCanonical) : point);
+      }
       for (let k = 1; k < ROOMS.length; k++) {
         if (!(open & (1 << k)) || !ROOMS[k]!.intersectsBox(part)) continue;
         met |= 1 << k;

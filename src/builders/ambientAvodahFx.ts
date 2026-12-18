@@ -33,9 +33,14 @@ export function createSunbeamShafts() {
   const geometry = mergeGeometries(shafts)!;
   for (const shaft of shafts) shaft.dispose();
   const material = new THREE.ShaderMaterial({
+    name: 'avodah-sunbeams',
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     side: THREE.DoubleSide, forceSinglePass: true,
-    uniforms: { uStrength: { value: 0.075 }, uDay: { value: 1 }, uSoftness: { value: 2.4 }, uTime: { value: 0 } },
+    // Warm golden dust, softly visible at midday without washing out the gilded walls.
+    uniforms: {
+      uStrength: { value: 0.105 }, uDay: { value: 1 }, uSoftness: { value: 2.4 }, uTime: { value: 0 },
+      uColor: { value: new THREE.Color(1, 0.76, 0.41) },
+    },
     vertexShader: `
       varying vec3 vNormalView, vEye;
       varying float vHeight;
@@ -50,16 +55,23 @@ export function createSunbeamShafts() {
       varying vec3 vNormalView, vEye;
       varying float vHeight;
       uniform float uStrength, uDay, uSoftness, uTime;
+      uniform vec3 uColor;
       void main() {
         float facing = abs(dot(normalize(vNormalView), normalize(vEye)));
         float radial = pow(facing, uSoftness);
         float along = smoothstep(0., .84, vHeight) * (1. - smoothstep(.88, 1., vHeight));
         float dust = .94 + .06 * sin(vHeight * 37. + uTime * .38);
         float fade = smoothstep(.1, 1.2, length(vEye));
-        gl_FragColor = vec4(1., .76, .41, .5 * uStrength * uDay * radial * along * dust * fade);
+        gl_FragColor = vec4(uColor, .5 * uStrength * uDay * radial * along * dust * fade);
         ${output}
       }`,
   });
+  // WebGPU translates by this tag (tslShaders.ts), sharing these very uniform objects.
+  material.userData.tsl = {
+    kind: 'avodah-sunbeams',
+    uTime: material.uniforms.uTime, uStrength: material.uniforms.uStrength, uColor: material.uniforms.uColor,
+    uDay: material.uniforms.uDay, uSoftness: material.uniforms.uSoftness,
+  };
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'sunbeams';
   mesh.position.x = center * AMAH;
@@ -71,9 +83,10 @@ export function createSunbeamShafts() {
 /** Camera-facing, texture-free wisps or glows. Instance centers and sizes are in amos. */
 function motes(name: string, count: number, color: number, opacity: number, smoke = false) {
   const material = new THREE.ShaderMaterial({
+    name: 'avodah-motes',
     transparent: true, depthWrite: false,
     blending: smoke ? THREE.NormalBlending : THREE.AdditiveBlending,
-    uniforms: { tint: { value: new THREE.Color(color) }, strength: { value: opacity } },
+    uniforms: { tint: { value: new THREE.Color(color) }, strength: { value: opacity }, uTime: { value: 0 } },
     vertexShader: `
       varying vec2 vOffset;
       varying float vAlpha;
@@ -96,6 +109,11 @@ function motes(name: string, count: number, color: number, opacity: number, smok
         ${output}
       }`,
   });
+  // WebGPU translates by this tag (tslShaders.ts). `uColor`/`uOpacity` are the same objects as `tint`/`strength`.
+  material.userData.tsl = {
+    kind: 'avodah-motes',
+    uTime: material.uniforms.uTime, uColor: material.uniforms.tint, uOpacity: material.uniforms.strength, smoke,
+  };
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(), material, count);
   mesh.name = name;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -107,6 +125,7 @@ function motes(name: string, count: number, color: number, opacity: number, smok
   }
   return (animate: (time: number, put: typeof place) => void) => {
     function update(time: number) {
+      material.uniforms.uTime!.value = time;
       animate(time, place);
       mesh.instanceMatrix.needsUpdate = true;
       mesh.boundingSphere = null;

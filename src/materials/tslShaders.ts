@@ -1383,6 +1383,71 @@ export function createTslSceneBridge(options: {
   };
 
   // -------------------------------------------------------------------------
+  // 8b. Heichal window shafts and camera-facing motes from ambientAvodahFx.ts.
+  // Dispatched by `material.userData.tsl.kind`, never by name or uniform guesses.
+  // -------------------------------------------------------------------------
+  type AvodahTsl = Record<string, THREE.IUniform | string | boolean | undefined>;
+  const avodahMeta = (src: THREE.ShaderMaterial): AvodahTsl => (src.userData?.tsl ?? {}) as AvodahTsl;
+  const avodahUniform = (src: THREE.ShaderMaterial, key: string, fallbackKey: string): THREE.IUniform | undefined => {
+    const value = avodahMeta(src)[key];
+    return (typeof value === 'object' ? value : undefined) ?? src.uniforms?.[fallbackKey];
+  };
+
+  /** Additive, depth-test-only shafts; the alpha falls off softly by facing, height and distance (as the GLSL). */
+  const createAvodahSunbeamMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
+    const mat = new MeshBasicNodeMaterial();
+    mat.name = 'avodah-sunbeams [TSL]';
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.side = src.side;
+    mat.blending = THREE.AdditiveBlending;
+    mat.forceSinglePass = true;
+    mat.fog = false;
+    const uTime = bindUniform(avodahUniform(src, 'uTime', 'uTime'), 0);
+    const uStrength = bindUniform(avodahUniform(src, 'uStrength', 'uStrength'), 0.105);
+    const uDay = bindUniform(avodahUniform(src, 'uDay', 'uDay'), 1);
+    const uSoftness = bindUniform(avodahUniform(src, 'uSoftness', 'uSoftness'), 2.4);
+    const uColor = bindUniform(avodahUniform(src, 'uColor', 'uColor'), new THREE.Color(1, 0.76, 0.41));
+    const height = uv().y;
+    const facing = abs(dot(normalize(normalView), normalize(positionView.negate())));
+    const radial = pow(facing, uSoftness);
+    const along = smoothstep(float(0), float(0.84), height).mul(float(1).sub(smoothstep(float(0.88), float(1), height)));
+    const dust = float(0.94).add(float(0.06).mul(sin(height.mul(37).add(uTime.mul(0.38)))));
+    const fade = smoothstep(float(0.1), float(1.2), length(positionView));
+    mat.colorNode = uColor;
+    mat.opacityNode = float(0.5).mul(uStrength).mul(uDay).mul(radial).mul(along).mul(dust).mul(fade);
+    bridgeShaderHandle(src, mat);
+    return mat;
+  };
+
+  /** Camera-facing quads per instance: centre, width, height and alpha come from the instance matrix (as the GLSL). */
+  const createAvodahMotesMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
+    const mat = new MeshBasicNodeMaterial();
+    mat.name = 'avodah-motes [TSL]';
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.side = src.side;
+    // Glows add light; Ketores smoke keeps the normal blending of its GLSL source.
+    mat.blending = src.blending;
+    mat.fog = false;
+    const uColor = bindUniform(avodahUniform(src, 'uColor', 'tint'), new THREE.Color(1, 1, 1));
+    const uOpacity = bindUniform(avodahUniform(src, 'uOpacity', 'strength'), 0.5);
+    const matrix = instanceMatrix();
+    const center = modelViewMatrix.mul(vec4(matrix.mul(vec4(0, 0, 0, 1)).xyz, 1));
+    const size = vec2(matrix.mul(vec4(1, 0, 0, 0)).x, matrix.mul(vec4(0, 1, 0, 0)).y);
+    const seen = vec4(center.xy.add(positionGeometry.xy.mul(size)), center.z, center.w);
+    mat.vertexNode = cameraProjectionMatrix.mul(seen);
+    const alpha = varying(matrix.mul(vec4(0, 0, 1, 0)).z.mul(smoothstep(float(0.04), float(0.32), center.z.negate())));
+    const offset = uv().mul(2).sub(1);
+    const r2 = dot(offset, offset);
+    const falloff = exp(r2.mul(-4)).mul(float(1).sub(smoothstep(float(0.6), float(1), r2)));
+    mat.colorNode = uColor;
+    mat.opacityNode = uOpacity.mul(alpha).mul(falloff);
+    bridgeShaderHandle(src, mat);
+    return mat;
+  };
+
+  // -------------------------------------------------------------------------
   // 9. Altar Fire Soot, Flames, Sparks & Smoke Pillar
   // -------------------------------------------------------------------------
   const createSootMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
@@ -2350,8 +2415,13 @@ export function createTslSceneBridge(options: {
       const sm = src;
       const u = sm.uniforms ?? {};
       const name = sm.name || mesh.name;
+      const kind = (sm.userData?.tsl as { kind?: unknown } | undefined)?.kind;
 
-      if (name === 'sky-dome' || 'uSkyMap' in u) {
+      if (kind === 'avodah-sunbeams') {
+        nodeMat = createAvodahSunbeamMaterial(sm);
+      } else if (kind === 'avodah-motes' && mesh instanceof THREE.InstancedMesh) {
+        nodeMat = createAvodahMotesMaterial(sm);
+      } else if (name === 'sky-dome' || 'uSkyMap' in u) {
         mesh.renderOrder = 1000;
         mesh.frustumCulled = false;
         nodeMat = createSkyDomeMaterial(options.skyUniforms, true);

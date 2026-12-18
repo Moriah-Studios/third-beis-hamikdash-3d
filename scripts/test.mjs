@@ -866,6 +866,223 @@ async function checkFestivalSurfacesPass5(vite) {
  * Par Kohen Gadol and its Kohen stand between the foot of the flight and the west face of the altar, and the builder stages the
  * Kaf and Machtah of "Retrieving the Kaf and Machtah" (Yoma 7:4).
  */
+/**
+ * Pass #8 systemic guardrails (CONSTITUTION.md Article V: a rule not checked by code is a request).
+ * 1. One Temple frame at both amah standards: units.ts transform pair, spatial audio, minimap and portal culling.
+ * 2. WebGPU translates the Avodah sunbeams and motes by explicit `userData.tsl.kind`, never by the 55 % cream fallback.
+ * 3. Golden altar: two rings (Shemos 30:4), and no PointLight in sacredVessels.ts. These read files that a sibling
+ *    worker (vessels and garments) changes; a failure there is labelled so.
+ */
+async function checkSystemicPass8(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const THREE = await import('three');
+  const units = await vite.ssrLoadModule('/src/data/units.ts');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const EPS = 1e-9;
+  const near = (a, b, label) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= EPS, `${label}: ${a} vs ${b}`));
+  const checks = [];
+  const check = (label, fn) => checks.push([label, fn]);
+  const STANDARDS = [1, units.AMAH_STANDARDS.chazon_ish.meters / units.BASE_AMAH_METERS];
+
+  check('1. templeAmosToWorldMeters and worldMetersToTempleAmos are exact inverses at 48 cm and 57.6 cm', () => {
+    assert.equal(units.SACRED_POINT_X, -124);
+    assert.ok(Math.abs(STANDARDS[1] - 1.2) <= EPS, 'Chazon Ish scale must be 1.2');
+    for (const scale of STANDARDS) {
+      for (const p of [[-124, 0, 0], [0, 10, 0], [120, 4, 30]]) {
+        const w = units.templeAmosToWorldMeters(...p, scale);
+        near(units.worldMetersToTempleAmos(...w, scale), p, `round trip ${p} at ${scale}`);
+        // The same transform main.ts gives the temples group: position P(1 - s), scale s.
+        near(w, [units.SCALE_PIVOT_METERS[0] * (1 - scale) + p[0] * AMAH * scale, p[1] * AMAH * scale, p[2] * AMAH * scale], `temples matrix ${p} at ${scale}`);
+      }
+      near(units.templeAmosToWorldMeters(-124, 0, 0, scale), [-124 * AMAH, 0, 0], `Even HaShtiyah line stays put at ${scale}`);
+    }
+  });
+
+  check('2. Spatial audio: listener and Temple emitters share one frame at 57.6 cm (altar fire heard where it is drawn)', async () => {
+    const audio = await vite.ssrLoadModule('/src/engine/templeAudio.ts');
+    for (const scale of STANDARDS) {
+      const altar = [0, 6, 0];
+      const [wx, wy, wz] = units.templeAmosToWorldMeters(...altar, scale);
+      near(audio.templeAudioListenerAmos({ x: wx, y: wy, z: wz }, scale), altar, `listener at drawn altar, scale ${scale}`);
+      near(audio.templeAudioEmitterMeters(altar, scale), [wx, wy, wz], `fire emitter at drawn altar, scale ${scale}`);
+      // Surveyed anchors (Kotel plaza) keep their world place at every standard.
+      near(audio.templeAudioEmitterMeters([-346, -20, 150], scale, 'survey'), [-346 * AMAH, -20 * AMAH, 150 * AMAH], `Kotel anchor at ${scale}`);
+    }
+    // The east gate (250 amos) must stay inside the 500-amah square: before the fix it read 324.8.
+    const [gx] = audio.templeAudioListenerAmos({ x: units.templeAmosToWorldMeters(250, 0, 0, 1.2)[0], y: 0, z: 0 }, 1.2);
+    assert.ok(Math.abs(gx - 250) <= EPS, `east gate reads ${gx} amos at 57.6 cm`);
+    const src = read('src/engine/templeAudio.ts');
+    assert.ok(/setAmahScale\(scale: number\)/.test(src), 'TempleAudio.setAmahScale is missing');
+    // Only the survey-frame listener (Kotel plaza) may divide the camera by AMAH alone.
+    const raw = (src.match(/cameraMeters\.[xyz] \/ AMAH/g) ?? []).length;
+    const survey = (src.match(/const s[xyz] = cameraMeters\.[xyz] \/ AMAH/g) ?? []).length;
+    assert.equal(raw, survey, 'templeAudio reads the camera as canonical amos without the amah scale');
+  });
+
+  check('3. Minimap and main.ts follow the amah standard (no raw /AMAH on the viewer)', () => {
+    const minimap = read('src/ui/minimap.ts');
+    assert.ok(/setAmahScale\(scale: number\)/.test(minimap) && /worldMetersToTempleAmos/.test(minimap), 'minimap must convert through worldMetersToTempleAmos');
+    assert.ok(!/cameraMeters\.[xz] \/ AMAH/.test(minimap), 'minimap still divides world metres by AMAH');
+    const main = read('src/main.ts');
+    const scaleTo = main.slice(main.indexOf('const scaleTo = '), main.indexOf('const applyShittah = '));
+    for (const call of ['engine.visibility.setAmahScale(scale, temples)', 'audio?.setAmahScale(scale)', 'setMinimapAmahScale(scale)']) {
+      assert.ok(scaleTo.includes(call), `scaleTo must call ${call}`);
+    }
+    assert.ok(!/visibility\.enabled = scale === 1/.test(main), 'portal culling must not be switched off at 57.6 cm');
+  });
+
+  check('4. Portal culling gives the same result at 48 cm and 57.6 cm, whatever scale a part was measured at', async () => {
+    const { VisibilitySet } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+    const sun = new THREE.Vector3(0.4, 0.8, 0.4).normalize();
+    const stub = { shadowMap: { render: () => {}, autoUpdate: true, needsUpdate: true } };
+    const THIRD = {
+      era: 'bayis_shlishi', parts: [[-100, 16, 0], [0, 5, 30], [-125, 16, 0], [-58, 30, 0]], figure: [-95, 15, 2],
+      views: [[[-98, 17, 40], [-98, 15, 0]], [[-90, 16, 0], [-120, 16, 0]], [[30, 12, 0], [-100, 16, 0]], [[20, 10, 60], [0, 5, 30]]],
+    };
+    const SHENI = {
+      era: 'bayis_sheni', parts: [[-100, 28, 0], [0, 5, 30], [-125, 28, 0], [-60, 40, 0]], figure: [-95, 23, 2],
+      views: [[[-98, 30, 40], [-98, 26, 0]], [[-90, 27, 0], [-120, 27, 0]], [[30, 20, 0], [-100, 27, 0]], [[20, 10, 60], [0, 5, 30]]],
+    };
+    const run = (scale, measuredAt, spec = THIRD) => {
+      const scene = new THREE.Scene();
+      const temples = new THREE.Group();
+      temples.matrixAutoUpdate = false;
+      scene.add(temples);
+      const place = (s) => {
+        temples.position.set(...units.SCALE_PIVOT_METERS).multiplyScalar(1 - s);
+        temples.scale.setScalar(s);
+        temples.updateMatrix();
+        temples.updateMatrixWorld(true);
+      };
+      const vis = new VisibilitySet(scene, stub);
+      vis.setAmahScale(1, temples);
+      vis.setEra(spec.era);
+      const root = new THREE.Group();
+      temples.add(root);
+      const geometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+      const material = new THREE.MeshBasicMaterial();
+      const mk = (x, y, z) => {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x * AMAH, y * AMAH, z * AMAH);
+        root.add(mesh);
+        return mesh;
+      };
+      const parts = spec.parts.map((p) => mk(...p));
+      // A figure whose own box is given in canonical metres (as avodahSequences.ts does).
+      const figure = new THREE.Group();
+      const body = new THREE.Mesh(geometry, material);
+      figure.add(body);
+      const [fx, fy, fz] = spec.figure;
+      figure.position.set(fx * AMAH, fy * AMAH, fz * AMAH);
+      figure.userData.worldBounds = new THREE.Box3(
+        new THREE.Vector3((fx - 1) * AMAH, (fy - 1) * AMAH, (fz - 1) * AMAH), new THREE.Vector3((fx + 1) * AMAH, (fy + 3) * AMAH, (fz + 1) * AMAH));
+      root.add(figure);
+      place(measuredAt);
+      vis.setAmahScale(measuredAt, temples);
+      vis.add(root);
+      place(scale);
+      vis.setAmahScale(scale, temples);
+      const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 2000);
+      const seen = [];
+      for (const [pos, look] of spec.views) {
+        cam.position.set(...units.templeAmosToWorldMeters(...pos, scale));
+        cam.lookAt(...units.templeAmosToWorldMeters(...look, scale));
+        cam.updateMatrixWorld();
+        vis.update(cam, sun, 0.1, 720);
+        seen.push([...parts, body].map((m) => m.layers.mask).join('') + (vis.exteriorVisible ? 'E' : 'e'));
+      }
+      geometry.dispose();
+      material.dispose();
+      return seen.join(' ');
+    };
+    const base = run(1, 1);
+    const [outside, inHeichal, fromEast, court] = base.split(' ');
+    assert.equal(outside[0], '0', 'Heichal part must be culled from the side view outside');
+    assert.equal(inHeichal[0] + inHeichal[4], '11', 'Heichal part and figure must be seen from inside the Heichal');
+    assert.equal(inHeichal.at(-1), 'e', 'the court is out of sight inside the Heichal');
+    assert.equal(court[1], '1', 'court part must be seen from the court');
+    assert.equal(fromEast.length, 6, 'five masks and the exterior flag');
+    for (const [scale, measuredAt] of [[1.2, 1], [1.2, 1.2], [1, 1.2]]) {
+      assert.equal(run(scale, measuredAt), base, `culling at scale ${scale} (measured at ${measuredAt}) differs from 48 cm`);
+    }
+    // Bayis Sheni (House floor 22): the figure is inside, so the side view culls it at both standards.
+    const sheni = run(1, 1, SHENI);
+    assert.equal(sheni.split(' ')[0][4], '0', `Bayis Sheni figure inside the Heichal must be culled from outside: ${sheni}`);
+    assert.equal(sheni.split(' ')[1][4], '1', `Bayis Sheni figure must be seen from inside the Heichal: ${sheni}`);
+    for (const [scale, measuredAt] of [[1.2, 1], [1.2, 1.2]]) {
+      assert.equal(run(scale, measuredAt, SHENI), sheni, `Bayis Sheni culling at scale ${scale} (measured at ${measuredAt}) differs from 48 cm`);
+    }
+  });
+
+  check('5. WebGPU translates the Avodah sunbeams and motes by explicit userData.tsl kind (no generic fallback)', async () => {
+    const fxSrc = read('src/builders/ambientAvodahFx.ts');
+    const tslSrc = read('src/materials/tslShaders.ts');
+    for (const kind of ['avodah-sunbeams', 'avodah-motes']) {
+      assert.ok(fxSrc.includes(`kind: '${kind}'`), `ambientAvodahFx.ts must tag ${kind}`);
+      assert.ok(tslSrc.includes(`kind === '${kind}'`), `tslShaders.ts must handle ${kind}`);
+    }
+    const fx = await vite.ssrLoadModule('/src/builders/ambientAvodahFx.ts');
+    const { createTslSceneBridge } = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
+    const v3 = () => ({ value: new THREE.Vector3() });
+    const color = () => ({ value: new THREE.Color() });
+    const bridge = createTslSceneBridge({ skyUniforms: {
+      uTime: { value: 0 }, uSunDirection: v3(), uGlowDirection: v3(), uSunRadiance: color(), uZenith: color(), uMiddle: color(),
+      uHorizonSun: color(), uHorizonAnti: color(), uGlow: color(), uCloudLit: color(), uCloudShade: color(), uDisc: v3(),
+      uClouds: { value: 0 }, uStars: { value: 0 }, uMist: { value: new THREE.Vector4() },
+    } });
+    const beams = fx.createSunbeamShafts();
+    const strength = beams.material.uniforms.uStrength.value;
+    assert.ok(strength >= 0.09 && strength <= 0.12, `Heichal sunbeam strength ${strength} must be 0.09–0.12`);
+    assert.equal(beams.material.userData.tsl.uStrength, beams.material.uniforms.uStrength, 'sunbeam descriptor must share the GLSL uniforms');
+    const effects = [fx.createKetoresPlume([0, 0, 0], 5), fx.createLampGlows([0, 0, 0]), fx.createHearthGlow([[0, 0, 0]])];
+    for (const effect of effects) {
+      const tsl = effect.mesh.material.userData.tsl;
+      assert.equal(tsl.uColor, effect.mesh.material.uniforms.tint, 'motes uColor must be the GLSL tint uniform');
+      assert.equal(tsl.uOpacity, effect.mesh.material.uniforms.strength, 'motes uOpacity must be the GLSL strength uniform');
+    }
+    const group = new THREE.Group();
+    const sources = [beams, ...effects.map((e) => e.mesh)].map((mesh) => [mesh, mesh.material]);
+    group.add(...sources.map(([mesh]) => mesh));
+    bridge.upgradeObject(group);
+    for (const [mesh, src] of sources) {
+      const kind = src.userData.tsl.kind;
+      assert.equal(mesh.material.name, `${kind} [TSL]`, `${mesh.name} must use the ${kind} node material`);
+      assert.ok(!mesh.material.userData.tslFallback, `${mesh.name} fell back to the generic material`);
+      assert.equal(mesh.material.depthWrite, false, `${mesh.name} must not write depth`);
+      assert.equal(mesh.material.blending, src.blending, `${mesh.name} must keep its GLSL blending`);
+    }
+    for (const effect of effects) effect.dispose();
+    beams.geometry.dispose();
+    beams.material.dispose();
+    bridge.dispose();
+  });
+
+  check('6. Golden altar carries two rings (Shemos 30:4) and sacredVessels.ts adds no PointLight [sibling: vessels & garments]', () => {
+    const vessels = read('src/builders/sacredVessels.ts');
+    const start = vessels.indexOf('export function altarRings(');
+    assert.ok(start >= 0, 'altarRings() is missing from sacredVessels.ts');
+    const rings = vessels.slice(start, vessels.indexOf('\n}\n', start) + 2);
+    assert.ok(/^const sides = \[-1, 1\];$/m.test(vessels), 'sides must be the two corners [-1, 1]');
+    assert.equal((rings.match(/for \(const \w+ of sides\)/g) ?? []).length, 2, 'altarRings: one loop of two corner rings, each with its two pole ends');
+    assert.ok(!/corners|for \(const \w+ of \[\s*-?1\s*,\s*-?1\s*,/.test(rings), 'altarRings must not place four corner rings');
+    assert.ok(/altarRings\(/.test(read('src/builders/keilimInspector.ts')), 'keilimInspector must draw the same two-ring altar');
+    assert.ok(!/new\s+(?:THREE\.)?PointLight\b/.test(vessels), 'sacredVessels.ts must not allocate a PointLight');
+  });
+
+  const failures = [];
+  console.log('\nPass #8 Systemic Guardrails (amah-scale parity, WebGPU coverage, Article V)');
+  for (const [label, fn] of checks) {
+    try {
+      await fn();
+      console.log(`  PASS  ${label}`);
+    } catch (err) {
+      console.log(`  FAIL  ${label}\n        ${String(err?.message ?? err).split('\n')[0]}`);
+      failures.push(`${label}: ${err?.message ?? err}`);
+    }
+  }
+  assert.equal(failures.length, 0, `Pass #8 Systemic Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
+}
+
 async function checkYomKippurPass7(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const eras = await vite.ssrLoadModule('/src/data/eras.ts');
@@ -1163,6 +1380,7 @@ async function main() {
     await checkShittahChelSpecParity(vite);
     await checkFestivalSurfacesPass5(vite);
     await checkYomKippurPass7(vite);
+    await checkSystemicPass8(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

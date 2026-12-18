@@ -7,6 +7,24 @@ export type AmahStandardId = 'rav_chaim_naeh' | 'chazon_ish';
 export const BASE_AMAH_METERS = 0.48;
 export const SCALE_PIVOT_AMOS = [-124, 0, 0] as const;
 export const SCALE_PIVOT_METERS = [-59.52, 0, 0] as const;
+/** The Even HaShtiyah line: the one Temple x (in amos) that stays in place at every length of the amah. */
+export const SACRED_POINT_X = SCALE_PIVOT_AMOS[0];
+
+/**
+ * Where a Temple point, in canonical amos, is drawn in the world, in metres.
+ * `scale` is `temples.scale` (amah length / 48 cm); `main.ts` sets `temples.position.x = SACRED_POINT_X · AMAH · (1 − scale)`.
+ * Exact inverse: `worldMetersToTempleAmos`.
+ */
+export function templeAmosToWorldMeters(x: number, y: number, z: number, scale = 1): [number, number, number] {
+  const unit = BASE_AMAH_METERS * scale;
+  return [BASE_AMAH_METERS * SACRED_POINT_X * (1 - scale) + x * unit, y * unit, z * unit];
+}
+
+/** A world point, in metres, in the canonical amos of the Temple drawn at `scale`. Inverse of `templeAmosToWorldMeters`. */
+export function worldMetersToTempleAmos(wx: number, wy: number, wz: number, scale = 1): [number, number, number] {
+  const unit = BASE_AMAH_METERS * scale;
+  return [(wx - BASE_AMAH_METERS * SACRED_POINT_X * (1 - scale)) / unit, wy / unit, wz / unit];
+}
 
 export const AMAH_STANDARDS = {
   rav_chaim_naeh: { meters: BASE_AMAH_METERS, label: { en: 'Rav Chaim Naeh (48 cm)', he: 'שיעור רבי חיים נאה (48 ס״מ)' } },

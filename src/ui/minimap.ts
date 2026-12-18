@@ -1,11 +1,22 @@
 import {
-  AMAH, AZARAH, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, HAR_HABAYIS, HEICHAL,
+  AZARAH, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, HAR_HABAYIS, HEICHAL,
   KEVESH, KIYOR, KODESH_HAKODASHIM, LISHKOS_HAKODESH, MIZBEACH_HAOLAH, RITZPAH, SANCTUARY, ULAM, WATER_PATH,
   type Bounds,
 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { HERODIAN_AMOS, pointInPolygon } from '../data/herodianMount'
 import type { Lang } from '../data/i18n'
+import { worldMetersToTempleAmos } from '../data/units'
+
+/** Live maps, so that the owner of the amah standard can reach a map that another UI part holds. */
+const liveMaps = new Set<TempleMinimap>()
+let sharedAmahScale = 1
+
+/** Set the length of the amah (as `temples.scale`) for every map now open and every map made later. */
+export function setMinimapAmahScale(scale: number): void {
+  sharedAmahScale = scale
+  for (const map of liveMaps) map.setAmahScale(scale)
+}
 
 export interface KedushahZone {
   id: string
@@ -470,8 +481,14 @@ export class TempleMinimap {
   private x = 0
   private z = 0
   private yaw = 0
+  /** The viewer in world metres, kept so that a new amah standard moves the dot of a viewer who stands still. */
+  private worldX = 0
+  private worldZ = 0
+  /** `temples.scale`: 1 at 48 cm, 1.2 at 57.6 cm. */
+  private amahScale = sharedAmahScale
 
   constructor(private readonly onTeleport: (xAmos: number, zAmos: number) => void) {
+    liveMaps.add(this)
     const style = document.createElement('style')
     style.textContent = `
       .temple-minimap { position:absolute; left:var(--hud-edge,12px); bottom:112px; width:170px;
@@ -654,10 +671,25 @@ export class TempleMinimap {
 
   /** Three.js camera yaw about +Y, with zero facing north (−Z). */
   update(cameraMeters: { x: number; y: number; z: number }, yawRad: number) {
-    this.x = cameraMeters.x / AMAH
-    this.z = cameraMeters.z / AMAH
+    this.worldX = cameraMeters.x
+    this.worldZ = cameraMeters.z
     this.yaw = yawRad
+    this.place()
     this.paint()
+  }
+
+  /** The scale of the drawn Temple (`temples.scale`). The dot reads the viewer in canonical Temple amos. */
+  setAmahScale(scale: number) {
+    if (!(scale > 0) || scale === this.amahScale) return
+    this.amahScale = scale
+    this.place()
+    this.paint()
+  }
+
+  private place() {
+    const [x, , z] = worldMetersToTempleAmos(this.worldX, 0, this.worldZ, this.amahScale)
+    this.x = x
+    this.z = z
   }
 
   private paint() {
@@ -736,6 +768,7 @@ export class TempleMinimap {
   }
 
   dispose() {
+    liveMaps.delete(this)
     this.toggle.removeEventListener('click', this.collapse)
     this.zoom.removeEventListener('click', this.magnify)
     this.canvas.removeEventListener('click', this.teleport)
