@@ -1,6 +1,6 @@
 import { KIYOR, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from './eras'
-import { gregorianToHebrew, type DailyAvodahSlotId } from './liveSchedule'
+import { gregorianToHebrew, isHolyDay, type DailyAvodahSlotId } from './liveSchedule'
 import { getKorbanosSequenceForEra, KORBANOS_SEQUENCE } from './korbanos'
 import { evenHashtiyahDxFor, ORDINARY_SCENE_STATE as ordinary, east, gadol, mishkanSpots, priestSpots, secondTempleSpots, standing } from './sequencesMeta'
 import type { PriestSpot, SequenceId, SequenceSceneState } from './sequencesMeta'
@@ -14,12 +14,17 @@ export type { KorbanStageKind } from './korbanos'
 export { getKorbanNote, KORBAN_STAGE_INFO } from './korbanos'
 
 
-// Honour the same local clock and optional liveDate preview as the live schedule in main.ts.
-const preview = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('liveDate')
-const previewStart = preview && /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d)?$/.test(preview)
+// Honour the same Jerusalem clock and optional liveDate/now preview as the live schedule in main.ts.
+const previewParam = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+const preview = previewParam ? (previewParam.get('liveDate') ?? previewParam.get('now')) : null;
+const previewStart = preview && /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?$/.test(preview)
   ? Date.parse(preview.includes('T') ? preview : preview + 'T00:00') : NaN
-export function inspectionOnShabbos(date = new Date(Number.isFinite(previewStart) ? previewStart + performance.now() : Date.now())): boolean {
+const previewNow = (): Date => new Date(Number.isFinite(previewStart) ? previewStart + performance.now() : Date.now());
+export function inspectionOnShabbos(date = previewNow()): boolean {
   return gregorianToHebrew(date).isShabbos
+}
+export function isHolyDayNow(date = previewNow()): boolean {
+  return isHolyDay(gregorianToHebrew(date))
 }
 
 interface StageText {

@@ -125,6 +125,7 @@ interface StageMats {
   bronze: THREE.MeshStandardMaterial;
   silver: THREE.MeshStandardMaterial;
   wood: THREE.MeshStandardMaterial;
+  charredWood: THREE.MeshStandardMaterial;
   esrog: THREE.MeshStandardMaterial;
   saltCrystal: THREE.MeshStandardMaterial;
   woolRibbon: THREE.MeshStandardMaterial; // dynamically transitions crimson -> snow white!
@@ -159,12 +160,13 @@ function createStageMats(): StageMats {
     bronze: std(0x9f713a, 0.34, 0.76),
     silver: std(0xd8dde4, 0.22, 0.86),
     wood: std(0x6e4729, 0.86),
+    charredWood: std(0x1f140d, 0.96),
     esrog: std(0xf4cf24, 0.36, 0.04),
     saltCrystal: std(0xf4faff, 0.16, 0.08),
     woolRibbon,
     cloudGlow: track(new THREE.MeshBasicMaterial({ color: 0xfff8e2, transparent: true, opacity: 0.34, depthWrite: false })),
-    fireCore: track(new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.88, depthWrite: false })),
-    fireOuter: track(new THREE.MeshBasicMaterial({ color: 0xff7c1f, transparent: true, opacity: 0.56, depthWrite: false })),
+    fireCore: track(new THREE.MeshBasicMaterial({ color: 0xffcf6e, transparent: true, opacity: 0.86, depthWrite: false })),
+    fireOuter: track(new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.54, depthWrite: false })),
     waterSpark: track(new THREE.MeshBasicMaterial({ color: 0x8beeff, transparent: true, opacity: 0.85, depthWrite: false })),
     dawnGlow: track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending })),
     contactShadow: track(new THREE.MeshBasicMaterial({ color: 0x0a0806, transparent: true, opacity: 0.32, depthWrite: false })),
@@ -744,21 +746,49 @@ function buildGoldenLampstandProp(mats: StageMats, geo: GeoPool, heightAmos = 16
   return { group: g, flames };
 }
 
-/** Hand-held flaming torch for Simchas Beis HaSho'evah dancers. */
+/** Hand-held flaming torch for Simchas Beis HaSho'evah dancers (layered teardrop flame, brass collar, charred head, zero PointLights). */
 function buildFlamingTorchProp(mats: StageMats, geo: GeoPool): { group: THREE.Group; flame: THREE.Object3D } {
   const g = new THREE.Group();
   const handle = new THREE.Mesh(geo.cyl(0.022, 0.016, 0.56, 7), mats.wood);
   handle.position.y = 0.16;
-  const cup = new THREE.Mesh(geo.cyl(0.055, 0.026, 0.09, 8), mats.bronze);
-  cup.position.y = 0.46;
+  const cup = new THREE.Mesh(geo.cyl(0.056, 0.026, 0.09, 9), mats.bronze);
+  cup.position.y = 0.45;
+  const charredHead = new THREE.Mesh(
+    geo.get('lathe:torch-charred-head', () => new THREE.LatheGeometry([
+      new THREE.Vector2(0.022, 0.0),
+      new THREE.Vector2(0.044, 0.025),
+      new THREE.Vector2(0.046, 0.055),
+      new THREE.Vector2(0.032, 0.085),
+      new THREE.Vector2(0.0, 0.095),
+    ], 10)),
+    mats.charredWood,
+  );
+  charredHead.position.y = 0.47;
   const flame = new THREE.Group();
-  flame.position.y = 0.52;
-  const outer = new THREE.Mesh(geo.cone(0.075, 0.26, 7), mats.fireOuter);
-  outer.position.y = 0.12;
-  const core = new THREE.Mesh(geo.cone(0.042, 0.16, 7), mats.fireCore);
-  core.position.y = 0.08;
+  flame.position.y = 0.51;
+  const outer = new THREE.Mesh(
+    geo.get('lathe:torch-flame-outer', () => new THREE.LatheGeometry([
+      new THREE.Vector2(0.004, 0.0),
+      new THREE.Vector2(0.052, 0.03),
+      new THREE.Vector2(0.072, 0.085),
+      new THREE.Vector2(0.058, 0.155),
+      new THREE.Vector2(0.028, 0.23),
+      new THREE.Vector2(0.002, 0.29),
+    ], 10)),
+    mats.fireOuter,
+  );
+  const core = new THREE.Mesh(
+    geo.get('lathe:torch-flame-core', () => new THREE.LatheGeometry([
+      new THREE.Vector2(0.003, 0.005),
+      new THREE.Vector2(0.032, 0.025),
+      new THREE.Vector2(0.04, 0.065),
+      new THREE.Vector2(0.028, 0.115),
+      new THREE.Vector2(0.002, 0.175),
+    ], 10)),
+    mats.fireCore,
+  );
   flame.add(outer, core);
-  g.add(handle, cup, flame);
+  g.add(handle, cup, charredHead, flame);
   return { group: g, flame };
 }
 

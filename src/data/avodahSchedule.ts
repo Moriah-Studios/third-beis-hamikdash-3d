@@ -73,8 +73,11 @@ export function normalizeSolarHour(hour: number): number {
   return wrapped >= 24 ? 0 : wrapped;
 }
 
-export function avodahWindowForHour(hour: number): AvodahWindowMeta {
+export function avodahWindowForHour(hour: number, sunsetHour?: number): AvodahWindowMeta {
   const h = normalizeSolarHour(hour);
+  if (sunsetHour !== undefined && Number.isFinite(sunsetHour) && h >= sunsetHour) {
+    return AVODAH_WINDOWS[AVODAH_WINDOWS.length - 1]!;
+  }
   for (const window of AVODAH_WINDOWS) {
     if (window.id === 'night_watch') continue;
     if (h >= window.startHour && h < window.endHour) return window;
@@ -147,11 +150,18 @@ export const AMBIENT_AVODAH_SLOTS: readonly AmbientAvodahSlotMeta[] = [
   { id: 'daily_night_watch', startHour: 19, endHour: 5.5 },
 ];
 
-/** The living cast of free roam at this hour. */
-export function dailyAvodahSlotForHour(hour: number): AmbientAvodahSlotId {
+/** The living cast of free roam at this hour (respecting seasonal sunset and Shabbos/Yom Tov guardrails). */
+export function dailyAvodahSlotForHour(hour: number, sunsetHour?: number, holyDay = false): AmbientAvodahSlotId {
   const h = normalizeSolarHour(hour);
+  if (sunsetHour !== undefined && Number.isFinite(sunsetHour) && h >= sunsetHour) {
+    return 'daily_night_watch';
+  }
   for (const slot of AMBIENT_AVODAH_SLOTS) {
-    if (slot.startHour < slot.endHour && h >= slot.startHour && h < slot.endHour) return slot.id;
+    if (slot.startHour < slot.endHour && h >= slot.startHour && h < slot.endHour) {
+      // Beitzah 19a / Shabbos 132b: no private Korban Yachid or Semichah on Shabbos or Yom Tov.
+      if (holyDay && slot.id === 'daily_midday_korbanos') return 'daily_birkas_kohanim_shir';
+      return slot.id;
+    }
   }
   return 'daily_night_watch';
 }

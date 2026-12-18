@@ -19,7 +19,7 @@ import { markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import { GLSL_NOISE } from '../materials/shaders';
 import { AMAH, MENORAH, MIZBEACH_HAZAHAV, MIZBEACH_HAOLAH, KEVESH, KIYOR } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
-import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos, inspectionOnShabbos } from '../data/sequences';
+import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos, isHolyDayNow } from '../data/sequences';
 import { Course, MAN, Sculpt, place, plainFoot, plainHand, plainHead, plainSheet, plainSleeve, play, randomFrom, spline, toeLift, treadAt } from './kohanim';
 import type { PlainHand, Track } from './kohanim';
 import type { TempleEraId } from '../data/eras';
@@ -478,10 +478,14 @@ const tool = (head: (s: Sculpt) => void): Thing => ({
 const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 'cymbal', Thing>> = {
   torch: {
     stuff: (s) => {
-      s.tube([v3(0, -0.2, 0), v3(0, 0.2, 0), v3(0, 0.46, 0)], (t) => 0.0125 + 0.004 * t, 8, { color: barkOf(WOOD, 1) });
-      s.turned([[0.016, 0.4], [0.03, 0.42], [0.036, 0.5], [0.028, 0.56], [0.0001, 0.575]], 9, UP, { color: (i) => (i > 2 ? [0.9, 0.16, 0.02] : [0.06, 0.035, 0.02]) });
+      // Carved wood shaft, dark bronze collar cup, and rounded charred tar-soaked rag head (no pointy cone tip).
+      s.tube([v3(0, -0.22, 0), v3(0, 0.16, 0), v3(0, 0.42, 0)], (t) => 0.012 + 0.0045 * t, 8, { color: barkOf(WOOD, 1) });
+      s.turned([[0.016, 0.39], [0.029, 0.405], [0.042, 0.44], [0.044, 0.455], [0.038, 0.458]], 10, UP, { color: () => [0.22, 0.14, 0.06] });
+      s.turned([[0.026, 0.44], [0.036, 0.465], [0.039, 0.5], [0.031, 0.535], [0.016, 0.55], [0.0001, 0.555]], 10, UP, {
+        color: (i) => (i >= 3 ? [0.78, 0.28, 0.03] : i === 2 ? [0.26, 0.09, 0.02] : [0.06, 0.04, 0.028]),
+      });
     },
-    right: grip(v3(0, 0, 0), v3(0.25, 0, 0.97), v3(0, 1, 0)), hands: ['grip', 'relaxed'], fire: v3(0, 0.5, 0),
+    right: grip(v3(0, 0, 0), v3(0.25, 0, 0.97), v3(0, 1, 0)), hands: ['grip', 'relaxed'], fire: v3(0, 0.515, 0),
   },
   taper: {
     stuff: (s) => { s.tube([v3(0, -0.06, 0), v3(0, 0.1, 0), v3(0, 0.24, 0)], () => 0.0045, 6, { color: () => linear(0xc9a44a) }); },
@@ -973,22 +977,25 @@ function flameMaterial(): THREE.ShaderMaterial {
         float beat = 0.88 + 0.24 * tbNoise2(vec2(t * 1.9, seed + 3.0));
         if (vFlame.w > 0.5) {
           float fall = 1.0 - smoothstep(0.0, 1.0, length(vPlace));
-          gl_FragColor = vec4(vec3(1.0, 0.42, 0.13) * fall * fall * beat * vFlame.z, 0.0);
+          gl_FragColor = vec4(vec3(0.95, 0.44, 0.11) * fall * fall * beat * vFlame.z * 0.72, 0.0);
         } else {
           float y = max(vPlace.y, 0.0);
           float x = vPlace.x;
-          x += (tbNoise2(vec2(t * 0.6, seed)) - 0.5) * 0.5 * y * y;
-          x += (tbNoise2(vec2(x * 2.1 + seed, y * 2.3 - t * 1.35)) - 0.5) * 0.46 * smoothstep(0.05, 0.85, y);
-          float v = y / (0.78 + 0.34 * tbNoise2(vec2(seed + 9.0, t * 1.1)));
-          float wide = vFlame.y * 0.25 * sin(3.1416 * sqrt(clamp(v, 0.0, 1.0))) * (1.0 - 0.35 * v) + 1e-4;
+          x += (tbNoise2(vec2(t * 0.6, seed)) - 0.5) * 0.45 * y * y;
+          x += (tbNoise2(vec2(x * 2.1 + seed, y * 2.3 - t * 1.35)) - 0.5) * 0.36 * smoothstep(0.05, 0.85, y);
+          float v = y / (0.82 + 0.24 * tbNoise2(vec2(seed + 9.0, t * 1.1)));
+          // Warm organic teardrop envelope (amber-gold outer + orange-amber core, no flat white diamond).
+          float profile = pow(sin(3.1416 * clamp(v, 0.0, 1.0)), 0.85) * (1.0 - 0.42 * v);
+          float wide = vFlame.y * 0.26 * profile + 1e-4;
           float inside = 1.0 - abs(x) / wide;
-          float body = smoothstep(0.0, 0.5, inside) * step(v, 1.0) * smoothstep(-0.01, 0.05, vPlace.y);
-          float heat = clamp(inside * 1.15, 0.0, 1.0) * (1.0 - 0.6 * v);
-          vec3 light = mix(vec3(1.0, 0.10, 0.005), vec3(1.0, 0.25, 0.02), smoothstep(0.02, 0.45, heat));
-          light = mix(light, vec3(1.0, 0.50, 0.11), smoothstep(0.40, 0.95, heat)) * body * mix(0.85, 1.9, heat);
-          float r = length(vec2(vPlace.x, vPlace.y - 0.45));
-          float halo = (exp(-3.1 * r * r) * 0.30 + exp(-2.6 * r) * 0.16) * (1.0 - smoothstep(1.1, 2.0, r));
-          gl_FragColor = vec4(light + vec3(1.0, 0.50, 0.15) * halo * beat * vFlame.z, body * 0.82);
+          float tipFade = 1.0 - smoothstep(0.68, 1.02, v);
+          float body = smoothstep(0.0, 0.55, inside) * tipFade * smoothstep(-0.02, 0.08, vPlace.y);
+          float heat = clamp(inside * 1.05, 0.0, 1.0) * (1.0 - 0.65 * v);
+          vec3 light = mix(vec3(0.95, 0.14, 0.01), vec3(1.0, 0.34, 0.03), smoothstep(0.04, 0.48, heat));
+          light = mix(light, vec3(1.0, 0.64, 0.18), smoothstep(0.45, 0.96, heat)) * body * mix(0.80, 1.25, heat);
+          float r = length(vec2(vPlace.x, vPlace.y - 0.42));
+          float halo = (exp(-3.4 * r * r) * 0.22 + exp(-2.8 * r) * 0.10) * (1.0 - smoothstep(0.95, 1.85, r));
+          gl_FragColor = vec4(light + vec3(1.0, 0.48, 0.12) * halo * beat * vFlame.z, body * 0.78);
         }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -2662,16 +2669,16 @@ function tamid(a: AvodahAnchors, place: AvodahAnchor, seed: number, { way: line 
   return [{ role: 'kohen', action: 'slaughter_dash', path, closed: true, speed: 0.9, phase: period * 0, ...metal, seed: seed + 6, source: 'avodah_mizbeach' }];
 }
 
-/** A round with an officer who has a staff, and men with torches before and behind him. Middos 1:2, Tamid 1:3. */
-function patrol(place: AvodahAnchor, corners: readonly (readonly [number, number])[], posts: readonly number[], seed: number): LivingActorSpec[] {
+/** A round with an officer who has a staff, and men with torches (weekdays only) before and behind him. Middos 1:2, Tamid 1:3. */
+function patrol(place: AvodahAnchor, corners: readonly (readonly [number, number])[], posts: readonly number[], seed: number, shabbos = false): LivingActorSpec[] {
   // At a post he turns to the man who stands behind the line.
   const path = corners.map(([a, c], i) => point(beside(place, a, c), posts.includes(i) ? 4.2 : undefined, posts.includes(i) ? place.yaw + Math.PI : undefined));
   // When the stage opens they have just greeted the second man, and come towards the viewer.
   const walk = { action: 'patrol_torch', path, closed: true, speed: 0.75, phase: 15.5, source: 'avodah_guards' } as const;
   return [
     { ...walk, role: 'levi', prop: 'staff', seed },
-    { ...walk, role: 'levi', prop: 'torch', behind: -1.05, seed: seed + 1 },
-    { ...walk, role: 'levi', prop: 'torch', behind: 1.05, seed: seed + 2 },
+    { ...walk, role: 'levi', prop: shabbos ? 'none' : 'torch', behind: -1.05, seed: seed + 1 },
+    { ...walk, role: 'levi', prop: shabbos ? 'none' : 'torch', behind: 1.05, seed: seed + 2 },
   ];
 }
 
@@ -2818,7 +2825,9 @@ const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: bo
   ],
 
   // The offerings of the people: one Kohen tends the vessels at the table, and another brings the blood straight to the altar in his Mizrak; the bowls are not passed down a row, as they were only for the Korban Pesach. Pesachim 5:5-6, Rambam, Korban Pesach 1:13-14. A Yisrael enters Ezras Kohanim only for his Semichah, Shechitah and Tenufah, so the one who leans on his lamb is drawn with the set. Every other actor here is a Kohen: the Minchah is brought near, and the loaves of a Todah are held and waved, by Kohanim. Keilim 1:8, Menachos 5:5-6.
-  daily_midday_korbanos: (anchors) => {
+  daily_midday_korbanos: (anchors, shabbos) => {
+    // Shabbos 132b / Beitzah 19a: no private Korban Yachid, Todah loaves, or Minchah on Shabbos or Yom Tov.
+    if (shabbos) return [];
     const { midday, tent } = anchors;
     const metal = ofTheAltar(anchors);
     const walk = (points: readonly (readonly [number, number])[], pause: number): LivingWaypoint[] => points.map(([a, c], i) => point(beside(midday, a, c), i === 0 ? 3.5 : i === points.length - 1 ? pause : undefined));
@@ -2853,7 +2862,7 @@ const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: bo
   },
 
   // The gates are shut and the limbs of the day go up for the night. Tamid 1:1, Middos 1:8-9, Berachos 1:1.
-  daily_evening_neilah: (a) => {
+  daily_evening_neilah: (a, shabbos) => {
     const { gate } = a;
     const shift = gate.leaves ? 1.1 : 0;
     const men: LivingActorSpec[] = [
@@ -2864,8 +2873,8 @@ const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: bo
     if (gate.leaves) {
       const { position, yaw } = standing(gate, 0, -3.5);
       for (const index of [0, 1]) men.push({ role: 'kohen', action: 'lock_gates', index, count: 2, gap: gate.leaves * AMAH, position, yaw, seed: 115 + index, source: 'avodah_guards' });
-      men.push({ role: 'levi', action: 'patrol_torch', ...standing(gate, -1.9, shift + 0.3, 0.4), seed: 118, source: 'avodah_guards' });
-    } else men.push(...patrol(gate, [[-4.4, -2], [-0.3, -2], [4, -2], [4, -4.5], [-4.4, -4.5]], [1], 116));
+      men.push({ role: 'levi', action: 'patrol_torch', prop: shabbos ? 'none' : 'torch', ...standing(gate, -1.9, shift + 0.3, 0.4), seed: 118, source: 'avodah_guards' });
+    } else men.push(...patrol(gate, [[-4.4, -2], [-0.3, -2], [4, -2], [4, -4.5], [-4.4, -4.5]], [1], 116, shabbos));
     return men;
   },
 };
@@ -2908,7 +2917,14 @@ function gather(name: string, specs: readonly LivingActorSpec[], materials: Mate
  * The people of one part of the day. The group stays at the origin of the world, in metres. Show it only at its own
  * stage, and call `update` with the running time.
  */
-export function buildDailyAvodahCast(stageId: AmbientAvodahSlotId, anchors: AvodahAnchors, materials: MaterialLibrary, shabbos = stageId === 'daily_night_watch' && inspectionOnShabbos()): LivingCast {
+const HOLY_DAY_GUARDED_SLOTS = new Set<AmbientAvodahSlotId>(['daily_night_watch', 'daily_evening_neilah', 'daily_midday_korbanos']);
+
+export function buildDailyAvodahCast(
+  stageId: AmbientAvodahSlotId,
+  anchors: AvodahAnchors,
+  materials: MaterialLibrary,
+  shabbos = HOLY_DAY_GUARDED_SLOTS.has(stageId) && isHolyDayNow(),
+): LivingCast {
   const cast = gather(`living: ${stageId}`, CASTS[stageId](anchors, shabbos), materials);
   const fx = dailyEffect(stageId, anchors);
   if (!fx) return cast;

@@ -1,12 +1,12 @@
 /**
- * The Hebrew date and the service of the Beis HaMikdash for the visitor's own clock.
+ * The Hebrew date and the service of the Beis HaMikdash on Jerusalem time (`Asia/Jerusalem`).
  *
- * This file imports nothing. It reads the local date and hour of the `Date` it is given, so a
- * visitor in any timezone sees the service of their own hour. Build dates with
- * `new Date(year, month - 1, day, hour)`: `new Date('2026-12-15')` is midnight UTC, which is still
- * the day before in America.
+ * This file imports nothing. By default it evaluates wall-clock date/time in `Asia/Jerusalem`
+ * and rolls the Hebrew day over at Jerusalem's real seasonal astronomical sunset
+ * (31.778°N, 35.235°E), accounting for IST (UTC+2) and IDT (UTC+3) transitions.
  *
- * - The Hebrew day changes at 18:00 local time, a fixed hour that stands in for sunset.
+ * - Pass `{ timeZone: 'local' }` (or `'local'` to helper functions) only when a caller
+ *   explicitly wants synthetic browser-local wall time.
  * - The hours of the schedule are a choice of this model. The sources give the order of the service,
  *   and only a few of its times.
  * - Festivals last the days that they are kept in the Mikdash: one day of Shavuos, and two of Rosh HaShanah.
@@ -15,6 +15,31 @@
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
+
+export type LiveTimeZone = 'Asia/Jerusalem' | 'local'
+
+export interface JerusalemWallParts {
+  readonly year: number
+  /** 1..12 */
+  readonly month: number
+  /** 1..31 */
+  readonly day: number
+  /** 0..23 */
+  readonly hour: number
+  /** 0..59 */
+  readonly minute: number
+  /** 0..1439 */
+  readonly minuteOfDay: number
+}
+
+export interface JerusalemSunMinutes {
+  /** Minutes since local Jerusalem midnight (`0..1439`). */
+  readonly sunrise: number
+  /** Minutes since local Jerusalem midnight (`0..1439`). */
+  readonly sunset: number
+  /** Real `Asia/Jerusalem` UTC offset in minutes on that date (`120` IST, `180` IDT). */
+  readonly offsetMinutes: number
+}
 
 export type LiveLightingPreset = 'tamid_morning' | 'midday' | 'tamid_afternoon' | 'twilight'
 
@@ -279,23 +304,155 @@ export function formatHebrewDate(
     : `${hd.day} ${month.en} ${hd.year}`
 }
 
-const minuteOfDay = (date: Date): number => date.getHours() * 60 + date.getMinutes()
+/** Jerusalem coordinates (Har HaBayis) and IANA timezone. */
+export const JERUSALEM_TZ = 'Asia/Jerusalem'
+export const JERUSALEM_LAT = 31.778
+export const JERUSALEM_LON = 35.235
 
-/** The hour at which this schedule begins the next Hebrew day. */
+/** Fallback sunset minute used only when `timeZone: 'local'` is explicitly requested. */
 const SUNSET_MINUTE = 18 * 60
+
+const formatMinute = (minute: number): string => {
+  const clamped = ((Math.round(minute) % 1440) + 1440) % 1440
+  return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`
+}
+
+let jerusalemFormatter: Intl.DateTimeFormat | null | undefined
+
+function getJerusalemFormatter(): Intl.DateTimeFormat | null {
+  if (jerusalemFormatter !== undefined) return jerusalemFormatter
+  try {
+    jerusalemFormatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: JERUSALEM_TZ,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+  } catch {
+    jerusalemFormatter = null
+  }
+  return jerusalemFormatter
+}
+
+/** Wall-clock date and time components in `Asia/Jerusalem` for any instant `Date`. */
+export function jerusalemWallParts(date: Date): JerusalemWallParts {
+  if (Number.isNaN(date.getTime())) throw new RangeError('jerusalemWallParts needs a valid date')
+  const fmt = getJerusalemFormatter()
+  if (fmt) {
+    const parts = fmt.formatToParts(date)
+    const get = (type: Intl.DateTimeFormatPartTypes): number =>
+      Number(parts.find(p => p.type === type)?.value ?? 0)
+    const year = get('year')
+    const month = get('month')
+    const day = get('day')
+    const rawHour = get('hour')
+    const hour = rawHour === 24 ? 0 : rawHour
+    const minute = get('minute')
+    return { year, month, day, hour, minute, minuteOfDay: hour * 60 + minute }
+  }
+  // Safe UTC+2 fallback if Intl timezone data is unavailable.
+  const shifted = new Date(date.getTime() + 120 * 60_000)
+  const hour = shifted.getUTCHours()
+  const minute = shifted.getUTCMinutes()
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    hour,
+    minute,
+    minuteOfDay: hour * 60 + minute,
+  }
+}
+
+function wallPartsFor(date: Date, timeZone: LiveTimeZone = JERUSALEM_TZ): JerusalemWallParts {
+  if (timeZone === 'local') {
+    const hour = date.getHours()
+    const minute = date.getMinutes()
+    return {
+      year: date.getFullYear(),
+      month: date.getMonth() + 1,
+      day: date.getDate(),
+      hour,
+      minute,
+      minuteOfDay: hour * 60 + minute,
+    }
+  }
+  return jerusalemWallParts(date)
+}
+
+/** Real UTC offset (in minutes) of `Asia/Jerusalem` on a given Gregorian date (120 IST / 180 IDT). */
+export function jerusalemOffsetMinutes(year: number, month: number, day: number): number {
+  const utcNoon = new Date(Date.UTC(year, month - 1, day, 12, 0, 0))
+  const w = jerusalemWallParts(utcNoon)
+  const wallAsUtcMs = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, 0)
+  return Math.round((wallAsUtcMs - utcNoon.getTime()) / 60_000)
+}
+
+/**
+ * Astronomical sunrise (Netz) and sunset (Shkiah) in `Asia/Jerusalem` local minutes (`0..1439`)
+ * for Har HaBayis (31.778°N, 35.235°E), using NOAA solar position equations.
+ */
+export function jerusalemSunMinutes(year: number, month: number, day: number): JerusalemSunMinutes {
+  const isGregorianLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+  const daysInYear = isGregorianLeap ? 366 : 365
+  const startOfYear = Date.UTC(year, 0, 1)
+  const current = Date.UTC(year, month - 1, day)
+  const doy = Math.floor((current - startOfYear) / MILLISECONDS_PER_DAY) + 1
+
+  // Fractional year in radians at solar noon.
+  const gamma = ((2 * Math.PI) / daysInYear) * (doy - 1)
+  const eqtime = 229.18 * (
+    0.000075
+    + 0.001868 * Math.cos(gamma)
+    - 0.032077 * Math.sin(gamma)
+    - 0.014615 * Math.cos(2 * gamma)
+    - 0.040849 * Math.sin(2 * gamma)
+  )
+  const decl = 0.006918
+    - 0.399912 * Math.cos(gamma)
+    + 0.070257 * Math.sin(gamma)
+    - 0.006758 * Math.cos(2 * gamma)
+    + 0.000907 * Math.sin(2 * gamma)
+    - 0.002697 * Math.cos(3 * gamma)
+    + 0.00148 * Math.sin(3 * gamma)
+
+  const latRad = (JERUSALEM_LAT * Math.PI) / 180
+  const zenithRad = (90.833 * Math.PI) / 180
+  const cosHa = Math.max(-1, Math.min(1, Math.cos(zenithRad) / (Math.cos(latRad) * Math.cos(decl)) - Math.tan(latRad) * Math.tan(decl)))
+  const haDeg = (Math.acos(cosHa) * 180) / Math.PI
+
+  const sunriseUtc = 720 - 4 * (JERUSALEM_LON + haDeg) - eqtime
+  const sunsetUtc = 720 - 4 * (JERUSALEM_LON - haDeg) - eqtime
+  const offsetMinutes = jerusalemOffsetMinutes(year, month, day)
+
+  return {
+    sunrise: Math.round(sunriseUtc + offsetMinutes),
+    sunset: Math.round(sunsetUtc + offsetMinutes),
+    offsetMinutes,
+  }
+}
 
 /**
  * The integer Hebrew day number of a moment (1 = 1 Tishrei of year 1; `day % 7` is weekday, 0 = Sunday .. 6 = Shabbos).
- * From 18:00 local time it advances to the next Hebrew day, unless `rollOverAtSunset` is false.
+ * Defaults to `Asia/Jerusalem` wall time and rolls over at real seasonal Jerusalem sunset, unless `rollOverAtSunset` is false.
  */
-export function dateToHebrewDay(date: Date, rollOverAtSunset = true): number {
+export function dateToHebrewDay(
+  date: Date,
+  rollOverAtSunset = true,
+  timeZone: LiveTimeZone = JERUSALEM_TZ,
+): number {
   if (Number.isNaN(date.getTime())) throw new RangeError('gregorianToHebrew needs a valid date')
 
-  // The local date is counted as if it were UTC, so a change of the clock cannot move the day.
-  const localDay = new Date(0)
-  localDay.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate())
-  let hebrewDay = localDay.getTime() / MILLISECONDS_PER_DAY - HEBREW_TO_UNIX_DAY
-  if (rollOverAtSunset && minuteOfDay(date) >= SUNSET_MINUTE) hebrewDay += 1
+  const wall = wallPartsFor(date, timeZone)
+  const calendarDay = Date.UTC(wall.year, wall.month - 1, wall.day)
+  let hebrewDay = calendarDay / MILLISECONDS_PER_DAY - HEBREW_TO_UNIX_DAY
+  const sunsetMinute = timeZone === 'local'
+    ? SUNSET_MINUTE
+    : jerusalemSunMinutes(wall.year, wall.month, wall.day).sunset
+  if (rollOverAtSunset && wall.minuteOfDay >= sunsetMinute) hebrewDay += 1
   if (hebrewDay < 1) throw new RangeError('The date is before the first Hebrew year')
   return hebrewDay
 }
@@ -345,11 +502,14 @@ export function hebrewDayToDate(hebrewDay: number): HebrewDate {
 }
 
 /**
- * The Hebrew date of a moment, by its local date and hour.
- * From 18:00 it is the next Hebrew day, unless `rollOverAtSunset` is false.
+ * The Hebrew date of a moment, defaulting to `Asia/Jerusalem` wall time and real seasonal sunset rollover.
  */
-export function gregorianToHebrew(date: Date, rollOverAtSunset = true): HebrewDate {
-  return hebrewDayToDate(dateToHebrewDay(date, rollOverAtSunset))
+export function gregorianToHebrew(
+  date: Date,
+  rollOverAtSunset = true,
+  timeZone: LiveTimeZone = JERUSALEM_TZ,
+): HebrewDate {
+  return hebrewDayToDate(dateToHebrewDay(date, rollOverAtSunset, timeZone))
 }
 
 /** Shemittah falls in 5782 and 5789, so the year after it leaves 1 when divided by 7. */
@@ -379,14 +539,20 @@ const contains = ({ startMinute, endMinute }: LiveWindow, minute: number): boole
     ? minute >= startMinute && minute <= endMinute
     : minute >= startMinute || minute <= endMinute
 
-function lightingAt(minute: number): LiveLightingPreset {
-  if (minute < toMinute('04:30') || minute >= SUNSET_MINUTE) return 'twilight'
+function lightingAt(minute: number, sun?: Pick<JerusalemSunMinutes, 'sunrise' | 'sunset'>): LiveLightingPreset {
+  const sunset = sun?.sunset ?? SUNSET_MINUTE
+  const alos = sun ? Math.min(toMinute('04:30'), sun.sunrise - 72) : toMinute('04:30')
+  if (minute < alos || minute >= sunset) return 'twilight'
   if (minute < toMinute('09:30')) return 'tamid_morning'
   return minute < toMinute('14:30') ? 'midday' : 'tamid_afternoon'
 }
 
-/** The light for the local hour of a date. */
-export const getLiveLighting = (date: Date = new Date()): LiveLightingPreset => lightingAt(minuteOfDay(date))
+/** The light for the Jerusalem hour of a date (with real seasonal sunrise/sunset). */
+export function getLiveLighting(date: Date = new Date(), timeZone: LiveTimeZone = JERUSALEM_TZ): LiveLightingPreset {
+  const wall = wallPartsFor(date, timeZone)
+  const sun = timeZone === 'local' ? undefined : jerusalemSunMinutes(wall.year, wall.month, wall.day)
+  return lightingAt(wall.minuteOfDay, sun)
+}
 
 const text = (en: string, he: string): LiveText => ({ en, he })
 
@@ -1014,16 +1180,51 @@ function sukkosNote(hd: HebrewDate, stageId: string): LiveText | null {
 // What is happening now
 // ---------------------------------------------------------------------------
 
-/** The Hebrew date, the light and the service of the Mikdash for the local time of `date`. */
-export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment {
-  const hebrewDate = gregorianToHebrew(date)
-  const minute = minuteOfDay(date)
+const NIGHT_EVENT_STAGE_IDS = new Set([
+  'omer_night_reaping',
+  'sukkos_lampstands',
+  'sukkos_torch_dance',
+  'sukkos_trumpets',
+  'chanukah_menorah_miracle',
+  'rc_night_watch',
+])
+
+const HOLY_DAY_NO_PRIVATE_OFFERING_NOTE = text(
+  'No private vows or Semichah are brought on Shabbos or Yom Tov (Beitzah 19a; Shabbos 132b); the public sanctuary service is shown instead.',
+  'אין מקריבין נדרים ונדבות ואין סומכין בשבת וביום טוב (ביצה יט ע״א; שבת קלב ע״ב); מוצגת כאן עבודת הציבור במקדש.',
+)
+
+const isNightEventStage = (stage: TimedStage): boolean =>
+  stage.startMinute >= 18 * 60 || stage.startMinute > stage.endMinute || NIGHT_EVENT_STAGE_IDS.has(stage.stageId)
+
+/**
+ * The Hebrew date, the light and the service of the Mikdash for `date`.
+ * Defaults to `Asia/Jerusalem` wall-clock time and real seasonal Jerusalem sunset rollover.
+ */
+export function getLiveMikdashMoment(
+  date: Date = new Date(),
+  options?: { timeZone?: LiveTimeZone },
+): LiveMikdashMoment {
+  const timeZone = options?.timeZone ?? JERUSALEM_TZ
+  const wall = wallPartsFor(date, timeZone)
+  const sun = jerusalemSunMinutes(wall.year, wall.month, wall.day)
+  const sunsetMinute = timeZone === 'local' ? SUNSET_MINUTE : sun.sunset
+  const hebrewDate = gregorianToHebrew(date, true, timeZone)
+  const minute = wall.minuteOfDay
+  const isAfterSunset = minute >= sunsetMinute
+  const alosMinute = timeZone === 'local' ? toMinute('04:30') : Math.min(toMinute('04:30'), sun.sunrise - 72)
+  const isNight = minute < alosMinute || isAfterSunset
+  const holyDay = isHolyDay(hebrewDate)
+  const lighting = lightingAt(minute, timeZone === 'local' ? undefined : sun)
+
   const today = EVENT_RULES.filter(rule => rule.falls(hebrewDate))
   const fast = fastDayForDate(hebrewDate)
   const notes: LiveText[] = fast ? [fast.note] : []
   const current = today.flatMap(rule => {
     const stage = rule.stages.find(candidate => contains(candidate, minute))
     if (!stage) return []
+    // After seasonal sunset, never display daytime festival stages (which end at 17:59).
+    if (isAfterSunset && !isNightEventStage(stage)) return []
     // Filter before choosing both the main scene and the secondary links.
     if (rule.eventId === 'sukkos') {
       const restriction = sukkosNote(hebrewDate, stage.stageId)
@@ -1043,14 +1244,14 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
   const yomKippur = isYomKippur(hebrewDate)
   const erevPesach = isErevPesach(hebrewDate)
   const pesachTamid = erevPesachTamid(hebrewDate)
-  const earlyTamid = erevPesach && contains(pesachTamid, minute)
+  const earlyTamid = erevPesach && !isAfterSunset && contains(pesachTamid, minute)
   const yovelYear = isYovelYear(hebrewDate.year)
   const shown = yomKippur || earlyTamid ? undefined : current[0]
   const also: LiveRelatedEvent[] = current
     .filter(candidate => candidate !== shown)
     .map(({ rule, stage }) => ({ eventId: rule.eventId, stageId: stage.stageId, title: rule.heading }))
 
-  if (hebrewDate.isRoshChodesh && lightingAt(minute) === 'twilight') also.push(KIDDUSH_HACHODESH)
+  if (hebrewDate.isRoshChodesh && lighting === 'twilight') also.push(KIDDUSH_HACHODESH)
   if (yomKippur && yovelYear) {
     also.push(YOVEL)
     notes.push(YOVEL_NOTE)
@@ -1058,7 +1259,7 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
 
   const base = {
     hebrewDate,
-    lighting: lightingAt(minute),
+    lighting,
     shirShelYom: SHIR_SHEL_YOM[hebrewDate.dayOfWeek]!,
     observances: [
       ...OTHER_FESTIVALS.filter(festival => festival.falls(hebrewDate)).map(festival => festival.name),
@@ -1073,11 +1274,13 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
     const cut = erevPesach && startMinute < pesachTamid.startMinute && endMinute >= pesachTamid.startMinute
     if (!cut) return { start, end, startMinute, endMinute }
     const last = pesachTamid.startMinute - 1
-    return span(start, `${String(Math.floor(last / 60)).padStart(2, '0')}:${String(last % 60).padStart(2, '0')}`)
+    return span(start, formatMinute(last))
   }
 
   if (yomKippur) {
-    const night = YOM_KIPPUR_NIGHT.find(candidate => contains(candidate, minute))
+    const night = isAfterSunset
+      ? YOM_KIPPUR_NIGHT[0]
+      : YOM_KIPPUR_NIGHT.find(candidate => contains(candidate, minute))
     if (night) return {
       ...base, kind: 'sequence', sequenceId: 'tamid', dailySlotId: night.id, stageId: night.id,
       stageIndex: DAILY_AVODAH_SLOTS.findIndex(slot => slot.id === night.id),
@@ -1099,13 +1302,32 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
     }
   }
 
-  const slotIndex = DAILY_AVODAH_SLOTS.findIndex(candidate =>
+  let slotIndex = DAILY_AVODAH_SLOTS.findIndex(candidate =>
     earlyTamid ? candidate.id === 'daily_afternoon_tamid_menorah' : contains(candidate, minute))
+  if (isAfterSunset) {
+    // On Shabbos/Yom Tov after sunset: ALWAYS torchless night watch (never daytime offerings or torch-lit neilah).
+    // On weekdays after sunset: keep evening Eivarim & gate-locking only during 17:30–19:59; otherwise night watch.
+    const wantNeilah = !holyDay && minute >= toMinute('17:30') && minute < toMinute('20:00')
+    const targetId: DailyAvodahSlotId = wantNeilah ? 'daily_evening_neilah' : 'daily_night_watch'
+    slotIndex = DAILY_AVODAH_SLOTS.findIndex(candidate => candidate.id === targetId)
+  } else if (holyDay && DAILY_AVODAH_SLOTS[slotIndex]?.id === 'daily_midday_korbanos') {
+    // Beitzah 19a / Shabbos 132b: no private Korban Yachid or Semichah on Shabbos or Yom Tov (e.g. 15/21 Nissan, 22 Tishrei).
+    slotIndex = DAILY_AVODAH_SLOTS.findIndex(candidate => candidate.id === 'daily_birkas_kohanim_shir')
+    notes.push(HOLY_DAY_NO_PRIVATE_OFFERING_NOTE)
+  }
+
   const slot = DAILY_AVODAH_SLOTS[slotIndex >= 0 ? slotIndex : 0]!
+  let rawWindow: LiveWindow = earlyTamid ? pesachTamid : slot
+  if (slot.id === 'daily_night_watch' && isAfterSunset && sunsetMinute < rawWindow.startMinute) {
+    rawWindow = span(formatMinute(sunsetMinute), rawWindow.end)
+  } else if (slot.id === 'daily_afternoon_tamid_menorah' && sunsetMinute <= rawWindow.endMinute) {
+    rawWindow = span(rawWindow.start, formatMinute(sunsetMinute - 1))
+  }
+
   return {
     ...base, kind: 'sequence', sequenceId: 'tamid', dailySlotId: slot.id, description: earlyTamid ? pesachTamid.description : slot.description,
-    lighting: slot.lighting,
+    lighting: isNight ? 'twilight' : slot.lighting,
     stageId: slot.id, stageIndex: slotIndex >= 0 ? slotIndex : 0,
-    window: windowOf(earlyTamid ? pesachTamid : slot), heading: text('The daily Avodah', 'עבודת היום במקדש'), title: slot.title, source: slot.source,
+    window: windowOf(rawWindow), heading: text('The daily Avodah', 'עבודת היום במקדש'), title: slot.title, source: slot.source,
   }
 }

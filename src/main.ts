@@ -251,11 +251,22 @@ const jerusalemHour = (date: Date): number => {
   }
 };
 const liveNow = (() => {
-  const given = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d))?/.exec(params.get('liveDate') ?? '');
+  const raw = (params.get('liveDate') ?? params.get('now') ?? '').trim();
+  const given = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d)(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/.exec(raw);
   if (!given) return () => new Date();
-  // The parts one by one, because the text alone could be read as a time in UTC.
-  const [year, month, day, hour, minute] = given.slice(1).map((part) => Number(part ?? 0));
-  const start = new Date(year!, month! - 1, day, hour, minute).getTime();
+  // Explicit UTC/offset strings (e.g. `2026-12-18T18:39:00Z`) preserve their exact instant;
+  // bare local strings keep backwards-compatible local wall-time parsing.
+  const start = given[7]
+    ? Date.parse(raw)
+    : new Date(
+      Number(given[1]),
+      Number(given[2]) - 1,
+      Number(given[3]),
+      Number(given[4] ?? 0),
+      Number(given[5] ?? 0),
+      Number(given[6] ?? 0),
+    ).getTime();
+  if (!Number.isFinite(start)) return () => new Date();
   const opened = Date.now();
   return () => new Date(start + Date.now() - opened);
 })();
@@ -953,6 +964,7 @@ async function boot(): Promise<Temple> {
   let sequenceLib: SequenceLibrary | null = null;
   const loadSequences = async (): Promise<SequenceLibrary> => (sequenceLib ??= await import('./data/sequences'));
   const isFestival = (id: GuideId): id is FestivalEventId => (FESTIVAL_IDS as readonly string[]).includes(id);
+  let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
   /** The stages of a sequence or a festival in an era. Each needs its library, which `startSequence` waits for. */
   const stagesIn = (id: GuideId, inEra: TempleEraId): readonly (SequenceStage | FestivalStage)[] =>
     (isFestival(id) ? library!.getEventForEra(id, inEra) : sequenceLib!.getSequenceForEra(id, inEra, shittah.evenHashtiyah)).stages;
@@ -1236,7 +1248,6 @@ async function boot(): Promise<Temple> {
   let passportModal: PassportModalController | undefined;
   let shiurStudio: ShiurStudio | undefined;
   let era: TempleEraId = 'bayis_shlishi';
-  let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
   let keilimStudioSetShittah: ((options: Partial<ShittahOptions> | null) => void) | undefined;
   let reloadKeilimStudioForShittah: ((lechemChanged: boolean, bellsChanged: boolean) => void) | undefined;
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
@@ -1395,10 +1406,22 @@ async function boot(): Promise<Temple> {
     },
   );
   let life: HarHabayisLifeController | undefined;
+  const liveSunsetHour = (): number | undefined => {
+    if (!schedule) return undefined;
+    const wall = schedule.jerusalemWallParts(liveNow());
+    return schedule.jerusalemSunMinutes(wall.year, wall.month, wall.day).sunset / 60;
+  };
+  const liveHolyDay = (): boolean => {
+    if (!schedule) return false;
+    const active = following || liveHourOn || params.has('liveDate') || params.has('now');
+    if (!active) return false;
+    const hd = moment ? moment.hebrewDate : schedule.gregorianToHebrew(liveNow());
+    return Boolean(schedule.isHolyDay(hd));
+  };
   const lifeAllowed = (): boolean => !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
   const syncLifeVisibility = (): void => {
     if (!life) return;
-    const holyDay = following && moment !== null && Boolean(schedule?.isHolyDay?.(moment.hebrewDate));
+    const holyDay = liveHolyDay();
     life.setHolyDay(holyDay);
     life.setVisible(lifeAllowed() && engine.visibility.exteriorVisible);
   };
@@ -2833,6 +2856,7 @@ async function boot(): Promise<Temple> {
     else if (untouched) { if (!liveHourOn) film.setLighting(next.lighting); }
     else if (moved) following = false;
     syncLifeVisibility();
+    syncAvodahClock();
   };
 
   /** A reload opens the festival in view again. The address of any other view stays as it was opened. */
@@ -3073,7 +3097,8 @@ async function boot(): Promise<Temple> {
   );
   /** The crowd of Har HaBayis keeps the watch of the night when the sky is dark in a tale, and at the hour of the watch in free roam. */
   const syncLifeNight = (): void => {
-    life?.setTimeOfDay(avodahBypass() ? engine.timeOfDay : avodahWindowForHour(film.solarHour).isNight ? 'twilight' : 'midday');
+    const isNight = avodahWindowForHour(film.solarHour, liveHourOn || following ? liveSunsetHour() : undefined).isNight;
+    life?.setTimeOfDay(avodahBypass() ? engine.timeOfDay : isNight ? 'twilight' : 'midday');
   };
   /**
    * The living Avodah of the hour in free roam, in every era: one cast of ./builders/livingAvodah.ts at a time. It is
@@ -3091,11 +3116,13 @@ async function boot(): Promise<Temple> {
   let livingLoading = false;
   /** A key whose module or cast failed to load, so that it is not tried again in every frame. The next part of the day tries again. */
   let ambientFailedKey = '';
-  const ambientWanted = (): { key: string; slot: AmbientAvodahSlotId; eastKevesh: boolean } | null => {
+  const ambientWanted = (): { key: string; slot: AmbientAvodahSlotId; eastKevesh: boolean; holyDay: boolean } | null => {
     if (avodahBypass() || cutawayOn || keilimUi?.active || storyHidingTemple || !temples.visible) return null;
-    const slot = dailyAvodahSlotForHour(film.solarHour);
+    const holyDay = liveHolyDay();
+    const sunset = liveHourOn || following ? liveSunsetHour() : undefined;
+    const slot = dailyAvodahSlotForHour(film.solarHour, sunset, holyDay);
     const eastKevesh = era === 'bayis_shlishi' && shittah.keveshDirection === 'east';
-    return { key: `${era}|${slot}|${eastKevesh ? 'east' : 'south'}`, slot, eastKevesh };
+    return { key: `${era}|${slot}|${eastKevesh ? 'east' : 'south'}|${holyDay ? 'holy' : 'week'}`, slot, eastKevesh, holyDay };
   };
   const dropAmbientAvodah = (): void => {
     if (!ambientAvodah) return;
@@ -3124,7 +3151,7 @@ async function boot(): Promise<Temple> {
       return;
     }
     try {
-      const cast = livingAvodah.buildDailyAvodahCast(wanted.slot, livingAvodah.avodahAnchorsFor(era, wanted.eastKevesh), materials);
+      const cast = livingAvodah.buildDailyAvodahCast(wanted.slot, livingAvodah.avodahAnchorsFor(era, wanted.eastKevesh), materials, wanted.holyDay);
       ambientRoot.add(cast.group);
       cast.update(film.elapsed);
       cast.group.updateMatrixWorld(true);
@@ -3149,7 +3176,8 @@ async function boot(): Promise<Temple> {
   };
   const syncAvodahClock = (): void => {
     const hour = film.solarHour;
-    const window = avodahWindowForHour(hour);
+    const sunset = liveHourOn || following ? liveSunsetHour() : undefined;
+    const window = avodahWindowForHour(hour, sunset);
     const bypassGating = avodahBypass();
     syncLifeNight();
     syncAmbientAvodah();
@@ -3848,8 +3876,10 @@ async function boot(): Promise<Temple> {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
   }
   following = startMoment !== null;
+  liveHourOn = following;
   if (startGuide) startSequence(startGuide, startStage, false, startMoment ? 'auto' : startLighting ?? 'auto');
   else syncLife(lifeAllowed());
+  if (startMoment) tickLiveHour();
   if (startHour !== null && !startLighting && !startMoment) film.setSolarHour(startHour);
   await waitForScene();
   film.land();

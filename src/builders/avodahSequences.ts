@@ -23,7 +23,7 @@ import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import type { DailyAvodahSlotId } from '../data/liveSchedule';
 import type { ShittahOptions } from '../data/shittos';
-import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
+import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra, isHolyDayNow } from '../data/sequences';
 import type { AvodahRealismMode, KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
@@ -1026,18 +1026,21 @@ function flameMaterial({ uTime }: Clock): THREE.ShaderMaterial {
           x += (tbNoise2(vec2(t * 0.6, seed)) - 0.5) * 0.5 * y * y;
           x += (tbNoise2(vec2(x * 2.1 + seed, y * 2.3 - t * 1.35)) - 0.5) * 0.46 * smoothstep(0.05, 0.85, y);
           x += (tbNoise2(vec2(x * 5.3 - seed, y * 5.1 - t * 2.6)) - 0.5) * 0.13 * smoothstep(0.15, 0.9, y);
-          float tall = 0.78 + 0.34 * tbNoise2(vec2(seed + 9.0, t * 1.1));
+          float tall = 0.80 + 0.24 * tbNoise2(vec2(seed + 9.0, t * 1.1));
           float v = y / tall;
-          float wide = vFlame.y * 0.25 * sin(3.1416 * sqrt(clamp(v, 0.0, 1.0))) * (1.0 - 0.35 * v) + 1e-4;
+          // Smooth teardrop silhouette with soft tip taper (no hard flat cutoff or diamond peak).
+          float profile = pow(sin(3.1416 * clamp(v, 0.0, 1.0)), 0.85) * (1.0 - 0.42 * v);
+          float wide = vFlame.y * 0.26 * profile + 1e-4;
           float inside = 1.0 - abs(x) / wide;
-          float body = smoothstep(0.0, 0.5, inside) * step(v, 1.0) * smoothstep(-0.01, 0.05, vPlace.y);
-          float heat = clamp(inside * 1.15, 0.0, 1.0) * (1.0 - 0.6 * v);
-          vec3 light = mix(vec3(1.0, 0.10, 0.005), vec3(1.0, 0.25, 0.02), smoothstep(0.02, 0.45, heat));
-          light = mix(light, vec3(1.0, 0.50, 0.11), smoothstep(0.40, 0.95, heat));
-          light *= body * mix(0.85, 1.9, heat);
-          float r = length(vec2(vPlace.x, vPlace.y - 0.45));
-          float halo = (exp(-3.1 * r * r) * 0.30 + exp(-2.6 * r) * 0.16) * (1.0 - smoothstep(1.1, 2.0, r));
-          light += vec3(1.0, 0.50, 0.15) * halo * beat * vFlame.z;
+          float tipFade = 1.0 - smoothstep(0.68, 1.02, v);
+          float body = smoothstep(0.0, 0.55, inside) * tipFade * smoothstep(-0.02, 0.08, vPlace.y);
+          float heat = clamp(inside * 1.05, 0.0, 1.0) * (1.0 - 0.65 * v);
+          vec3 light = mix(vec3(0.95, 0.14, 0.01), vec3(1.0, 0.34, 0.03), smoothstep(0.04, 0.48, heat));
+          light = mix(light, vec3(1.0, 0.64, 0.18), smoothstep(0.45, 0.96, heat));
+          light *= body * mix(0.80, 1.25, heat);
+          float r = length(vec2(vPlace.x, vPlace.y - 0.42));
+          float halo = (exp(-3.4 * r * r) * 0.22 + exp(-2.8 * r) * 0.10) * (1.0 - smoothstep(0.95, 1.85, r));
+          light += vec3(1.0, 0.48, 0.12) * halo * beat * vFlame.z;
           gl_FragColor = vec4(light, body * 0.82);
         }
         #include <tonemapping_fragment>
@@ -1261,17 +1264,27 @@ class Troupe {
           this.tube(tassel, (t) => lerp(0.024, 0.016, t), 6, GARTEL, {});
         }
       }
-      // Dangling pure white wool tzitzis strings at both sides (extra-long & prominent for Brisk & Chazon Ish!).
+      // Dangling soft ivory wool tzitzis tassel at each side corner (compact gathered knot + slender splayed cords,
+      // angled slightly away from the trouser leg so they never read as vertical trouser stripes).
       if (!isKapote || isYerushalmi) {
-        const extraLong = isFrock;
-        const tzTop = isShirtOnly ? 1.85 : isFrock ? (modern === 'brisk' ? 1.04 : 1.14) : isYerushalmi ? 0.92 : 1.52;
-        const tzBot = tzTop - (extraLong ? 0.54 : 0.38);
-        const tzOffsets = extraLong ? [-0.045, 0.0, 0.048] : [-0.035, 0.04];
+        const WOOL_IVORY = linear(0xe4ddce);
+        const tzTop = isShirtOnly ? 1.84 : isFrock ? (modern === 'brisk' ? 1.02 : 1.12) : isYerushalmi ? 0.92 : 1.50;
+        const tzLen = isFrock ? 0.27 : 0.22;
+        const tzX = isFrock ? 0.38 : 0.35;
+        const splay = isFrock ? [-0.026, -0.009, 0.009, 0.028] : [-0.02, 0.0, 0.02];
         for (const s of signs) {
-          for (const dz of tzOffsets) {
-            const strand = [v3(s * (extraLong ? 0.37 : 0.34), tzTop, dz), v3(s * (extraLong ? 0.39 : 0.36), lerp(tzTop, tzBot, 0.5), dz + 0.01), v3(s * (extraLong ? 0.40 : 0.37), tzBot, dz + 0.02)]
-              .map((q) => onBody(q.x, q.y, q.z).clone());
-            this.tube(strand, () => (extraLong ? 0.0135 : 0.012), 6, SHIRT_WHITE, { domeEnd: true });
+          // Small tallis-katan corner fabric peeking cleanly below the jacket/frock edge.
+          this.ball(s * tzX, tzTop + 0.015, 0.03, [0.028, 0.032, 0.042], tone(WOOL_IVORY, 0.94), 8);
+          // Wrapped knot neck gathering the four cords at the corner.
+          this.ball(s * (tzX + 0.012), tzTop - 0.03, 0.035, [0.011, 0.026, 0.011], WOOL_IVORY, 6);
+          for (const [k, dz] of splay.entries()) {
+            const outBow = 0.018 + 0.01 * (k % 2);
+            const strand = [
+              v3(s * (tzX + 0.012), tzTop - 0.035, 0.035 + dz * 0.25),
+              v3(s * (tzX + 0.012 + outBow), tzTop - tzLen * 0.55, 0.042 + dz * 0.7),
+              v3(s * (tzX + 0.01 + outBow * 1.4), tzTop - tzLen - 0.012 * (k % 2), 0.048 + dz),
+            ].map((q) => onBody(q.x, q.y, q.z).clone());
+            this.tube(strand, () => 0.0042, 5, tone(WOOL_IVORY, 0.92 + 0.06 * (k % 2)), { domeEnd: true });
           }
         }
       }
@@ -2367,6 +2380,8 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       return stand('wine', p.finish('nisuch_hayayin', early ? 'service_vessels_93' : 'mizbeach_haolah'));
     }
     case 'daily_midday_korbanos': {
+      // Shabbos 132b / Beitzah 19a: never render private Semichah, Yisrael, lamb, or weekday offerings on Shabbos/Yom Tov.
+      if (isHolyDayNow()) return null;
       people((t) => atTheTables(p, stock, t, vessel, tent));
       const tables = stand('midday', p.finish('korbanos_hayachid', 'beis_hamitbachayim'));
       // The one Yisrael who has come in for his Semichah has a place of his own, so that a click on him or on his lamb says why he is here.
@@ -3012,10 +3027,12 @@ export function buildAvodahSequences(
     return {
       ritesFor: (state) => {
         const stage = stageOf(state, era);
-        let rite = built.get(stage);
+        const holyKey = stage === 'daily_midday_korbanos' ? `|${isHolyDayNow() ? 'holy' : 'week'}` : '';
+        const cacheKey = `${stage}${holyKey}`;
+        let rite = built.get(cacheKey);
         if (rite === undefined) {
           rite = buildRite(stage, era, stock, beasts, era === 'bayis_shlishi' && eastKevesh);
-          built.set(stage, rite);
+          built.set(cacheKey, rite);
           if (rite) {
             placeDevirPanForShift(rite, era);
             applyQualityToSubtree(rite);
@@ -3047,10 +3064,12 @@ export function buildAvodahSequences(
       castFor: (state) => {
         const stage = stageOf(state, era);
         if (!stage.startsWith('daily_')) return null;
-        let cast = built.get(stage);
+        const holyDay = (stage === 'daily_night_watch' || stage === 'daily_evening_neilah' || stage === 'daily_midday_korbanos') && isHolyDayNow();
+        const cacheKey = `${stage}|${holyDay ? 'holy' : 'week'}`;
+        let cast = built.get(cacheKey);
         if (!cast) {
-          cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, avodahAnchorsFor(era, era === 'bayis_shlishi' && eastKevesh), materials);
-          built.set(stage, cast);
+          cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, avodahAnchorsFor(era, era === 'bayis_shlishi' && eastKevesh), materials, holyDay);
+          built.set(cacheKey, cast);
           applyQualityToSubtree(cast.group);
           root.add(cast.group);
           cast.group.updateMatrixWorld(true);

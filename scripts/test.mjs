@@ -227,8 +227,10 @@ async function checkRambamPass(vite) {
     const [x, y, z] = stage.cameraAmos.pos;
     assert.ok(!walk.blocked(x, z, y), id);
   }
-  assert.equal(inspectionOnShabbos(new Date(2026, 11, 18, 17, 59)), false);
-  assert.equal(inspectionOnShabbos(new Date(2026, 11, 18, 18)), true);
+  // Real Jerusalem seasonal sunset on Friday Dec 18, 2026 is ~16:38 IST (14:38Z).
+  assert.equal(inspectionOnShabbos(new Date('2026-12-18T14:30:00Z')), false);
+  assert.equal(inspectionOnShabbos(new Date('2026-12-18T14:45:00Z')), true);
+  assert.equal(inspectionOnShabbos(new Date('2026-12-18T18:39:00Z')), true);
   const { avodahAnchorsFor, buildDailyAvodahCast } = await load('builders/livingAvodah');
   const anchors = avodahAnchorsFor(era);
   assert.deepEqual(anchors.watch.pos, FESTIVAL_SITES[era].meeting);
@@ -239,6 +241,20 @@ async function checkRambamPass(vite) {
       assert.equal(cast.actors.filter(actor => actor.spec.prop === 'torch').length, shabbos ? 0 : 2);
     } finally {
       cast.dispose();
+    }
+    const neilah = buildDailyAvodahCast('daily_evening_neilah', anchors, {}, shabbos);
+    try {
+      neilah.update(0);
+      if (shabbos) assert.equal(neilah.actors.filter(actor => actor.spec.prop === 'torch').length, 0, 'no torches on Shabbos neilah');
+    } finally {
+      neilah.dispose();
+    }
+    const midday = buildDailyAvodahCast('daily_midday_korbanos', anchors, {}, shabbos);
+    try {
+      midday.update(0);
+      assert.equal(midday.actors.length, shabbos ? 0 : 5, 'no private offerings on Shabbos/Yom Tov');
+    } finally {
+      midday.dispose();
     }
   }
   assert.deepEqual(SHENI_WATCH.kohanim.map(p => p.slice(0, 3)), [[-80, 16.04, -72], [-50, 37.34, -67.5], [-20, 37.34, 67.5]]);
@@ -1768,8 +1784,107 @@ async function checkArbaTzomos(vite, sources, hebrew, stories) {
     }
   }
 
-  const { fastDayForDate, getLiveMikdashMoment } = await vite.ssrLoadModule('/src/data/liveSchedule.ts');
-  const ordinary = getLiveMikdashMoment(new Date(2025, 0, 8, 9));
+  const {
+    fastDayForDate,
+    getLiveMikdashMoment,
+    gregorianToHebrew,
+    isHolyDay,
+    isYovelYear,
+    jerusalemOffsetMinutes,
+    jerusalemSunMinutes,
+  } = await vite.ssrLoadModule('/src/data/liveSchedule.ts');
+  const { avodahWindowForHour, dailyAvodahSlotForHour } = await vite.ssrLoadModule('/src/data/avodahSchedule.ts');
+
+  // Regression: 12:39 PM CST Friday Dec 18, 2026 = 20:39 IST Leil Shabbos 9 Teves 5787 in Jerusalem.
+  const friNight = getLiveMikdashMoment(new Date('2026-12-18T18:39:00Z'));
+  assert.equal(friNight.hebrewDate.year, 5787);
+  assert.equal(friNight.hebrewDate.month, 10);
+  assert.equal(friNight.hebrewDate.day, 9);
+  assert.equal(friNight.hebrewDate.dayOfWeek, 6);
+  assert.equal(friNight.hebrewDate.isShabbos, true);
+  assert.equal(isHolyDay(friNight.hebrewDate), true);
+  assert.equal(friNight.lighting, 'twilight');
+  assert.equal(friNight.stageId, 'daily_night_watch');
+  assert.equal(friNight.shirShelYom.psalm, 92);
+
+  // Seasonal Jerusalem sunset rollover (Dec ~16:38 IST vs Jun ~19:47 IDT).
+  const decSun = jerusalemSunMinutes(2026, 12, 18);
+  const junSun = jerusalemSunMinutes(2026, 6, 19);
+  assert.ok(decSun.sunset >= 16 * 60 + 30 && decSun.sunset <= 16 * 60 + 50, `dec sunset ${decSun.sunset}`);
+  assert.ok(junSun.sunset >= 19 * 60 + 40 && junSun.sunset <= 19 * 60 + 55, `jun sunset ${junSun.sunset}`);
+  assert.equal(decSun.offsetMinutes, 120);
+  assert.equal(junSun.offsetMinutes, 180);
+  assert.equal(getLiveMikdashMoment(new Date('2026-12-18T14:30:00Z')).hebrewDate.isShabbos, false); // 16:30 IST
+  const decAfterSunset = getLiveMikdashMoment(new Date('2026-12-18T14:45:00Z')); // 16:45 IST
+  assert.equal(decAfterSunset.hebrewDate.isShabbos, true);
+  assert.equal(decAfterSunset.lighting, 'twilight');
+  assert.equal(decAfterSunset.stageId, 'daily_night_watch');
+  assert.equal(getLiveMikdashMoment(new Date('2026-06-19T15:30:00Z')).hebrewDate.isShabbos, false); // 18:30 IDT
+  assert.equal(getLiveMikdashMoment(new Date('2026-06-19T17:00:00Z')).hebrewDate.isShabbos, true); // 20:00 IDT
+  assert.equal(avodahWindowForHour(16.75, decSun.sunset / 60).isNight, true);
+  assert.equal(dailyAvodahSlotForHour(16.75, decSun.sunset / 60, true), 'daily_night_watch');
+  assert.equal(dailyAvodahSlotForHour(11, undefined, true), 'daily_birkas_kohanim_shir');
+
+  // Day-of-week Shir Shel Yom (0..6).
+  for (let d = 0; d < 7; d++) {
+    const dt = new Date(Date.UTC(2025, 0, 5 + d, 8, 0, 0)); // Sun Jan 5 .. Sat Jan 11 2025, 10:00 IST
+    const m = getLiveMikdashMoment(dt);
+    assert.equal(m.hebrewDate.dayOfWeek, d);
+    assert.equal(m.shirShelYom.dayOfWeek, d);
+  }
+
+  // Rosh Chodesh (30 & 1), leap year Adar I & II, Yom Kippur, Pesach (no midday private offerings),
+  // Shavuos, Sukkos (Shabbos golden barrel), Hakhel (post-Shemittah 5783), and Yovel projection (5783).
+  const rc30 = getLiveMikdashMoment(new Date('2026-11-10T08:00:00Z')); // 30 Cheshvan 5787 (non-Chanukah RC)
+  assert.equal(rc30.hebrewDate.day, 30);
+  assert.equal(rc30.hebrewDate.isRoshChodesh, true);
+  assert.equal(rc30.stageId, 'rc_musaf');
+  const rc1 = getLiveMikdashMoment(new Date('2026-11-11T08:00:00Z')); // 1 Kislev 5787 (non-Chanukah RC)
+  assert.equal(rc1.hebrewDate.day, 1);
+  assert.equal(rc1.hebrewDate.isRoshChodesh, true);
+  assert.equal(rc1.stageId, 'rc_musaf');
+  const rcChanukah = getLiveMikdashMoment(new Date('2026-12-10T08:00:00Z')); // 30 Kislev 5787 (Chanukah + RC)
+  assert.equal(rcChanukah.hebrewDate.isRoshChodesh, true);
+  assert.equal(rcChanukah.eventId, 'chanukah_kislev');
+  assert.ok(rcChanukah.also.some(a => a.eventId === 'rosh_chodesh' && a.stageId === 'rc_musaf'));
+
+  const adarI = gregorianToHebrew(new Date('2027-02-15T08:00:00Z')); // leap year 5787
+  const adarII = gregorianToHebrew(new Date('2027-03-15T08:00:00Z'));
+  assert.equal(adarI.isLeapYear, true);
+  assert.equal(adarI.month, 12);
+  assert.equal(adarII.month, 13);
+
+  const ykYovel = getLiveMikdashMoment(new Date('2022-10-05T08:00:00Z')); // 10 Tishrei 5783
+  assert.equal(ykYovel.sequenceId, 'yom_kippur');
+  assert.equal(isYovelYear(5783), true);
+  assert.equal(ykYovel.isYovelYear, true);
+  assert.ok(ykYovel.also.some(a => a.eventId === 'yovel'));
+
+  const hakhel = getLiveMikdashMoment(new Date('2022-10-11T10:00:00Z')); // 16 Tishrei 5783, 13:00 IDT
+  assert.equal(hakhel.eventId, 'hakhel');
+  assert.equal(hakhel.stageId, 'hakhel_king_reads');
+
+  const pesach1 = getLiveMikdashMoment(new Date('2025-04-13T08:00:00Z')); // 15 Nissan 5785, 11:00 IDT
+  assert.equal(pesach1.hebrewDate.month, 1);
+  assert.equal(pesach1.hebrewDate.day, 15);
+  assert.equal(isHolyDay(pesach1.hebrewDate), true);
+  assert.notEqual(pesach1.stageId, 'daily_midday_korbanos');
+
+  const shavuos = getLiveMikdashMoment(new Date('2025-06-02T09:30:00Z')); // 6 Sivan 5785, 12:30 IDT
+  assert.equal(shavuos.eventId, 'shavuos');
+  assert.equal(shavuos.stageId, 'shavuos_shtei_halechem');
+
+  const sukkosShabbos = getLiveMikdashMoment(new Date('2025-10-11T04:00:00Z')); // Shabbos Sukkos 19 Tishrei 5786, 07:00 IDT
+  assert.equal(sukkosShabbos.hebrewDate.isShabbos, true);
+  assert.equal(sukkosShabbos.stageId, 'sukkos_shabbos_barrel');
+
+  // Explicit 09:00 Jerusalem morning (IST UTC+2 in winter, IDT UTC+3 in summer).
+  const jerusalemMorning = (isoDate) => {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const off = jerusalemOffsetMinutes(y, m, d) / 60;
+    return new Date(`${isoDate}T09:00:00+0${off}:00`);
+  };
+  const ordinary = getLiveMikdashMoment(jerusalemMorning('2025-01-08'));
   for (const [date, month, day, id, postponed = false] of [
     ['2023-01-03', 10, 10, 'asarah_beteves'],
     ['2025-01-10', 10, 10, 'asarah_beteves'], // Friday
@@ -1780,7 +1895,7 @@ async function checkArbaTzomos(vite, sources, hebrew, stories) {
     ['2025-09-25', 7, 3, 'tzom_gedalyah'],
     ['2024-10-06', 7, 4, 'tzom_gedalyah', true],
   ]) {
-    const morning = new Date(date + 'T09:00:00');
+    const morning = jerusalemMorning(date);
     const moment = getLiveMikdashMoment(morning);
     const hd = moment.hebrewDate;
     assert.deepEqual([hd.month, hd.day], [month, day], date);
@@ -1792,10 +1907,9 @@ async function checkArbaTzomos(vite, sources, hebrew, stories) {
     assert.equal(moment.sequenceId, 'tamid', date);
     assert.equal(moment.stageId, ordinary.stageId, date);
     for (const offset of [-1, 1]) {
-      const neighbor = new Date(morning);
-      neighbor.setDate(neighbor.getDate() + offset);
+      const neighbor = new Date(morning.getTime() + offset * 86_400_000);
       const other = getLiveMikdashMoment(neighbor);
-      assert.equal(fastDayForDate(other.hebrewDate), null, neighbor.toDateString());
+      assert.equal(fastDayForDate(other.hebrewDate), null, neighbor.toISOString());
       if (postponed && offset === -1) assert.ok(other.hebrewDate.isShabbos);
     }
   }
