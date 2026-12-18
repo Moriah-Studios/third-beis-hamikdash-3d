@@ -1895,13 +1895,6 @@ const THIRD_EZRAS_NASHIM: Plan = {
 
 const SHENI_NASHIM = level(6.04);
 
-/** Posts round the Chel, in the two phases of Bayis Sheni: five at the gates, four at the corners, and three more. Middos 1:1. */
-const chelPosts = (z: number, west: number, east: number): readonly Post[] => [
-  [-20, 0.05, -z, NORTH], [-50, 0.05, -z, NORTH], [-20, 0.05, z, SOUTH], [-50, 0.05, z, SOUTH], [-80, 0.05, z, SOUTH],
-  [west, 0.05, -z, -2.35], [west, 0.05, z, -0.8], [east, 0.05, -z, 2.35], [east, 0.05, z, 0.8],
-  [-140, 0.05, -z, NORTH], [-110, 0.05, -z, NORTH], [west, 0.05, 0, WEST],
-];
-
 const nikanorWay = (foot: number, landing: number): readonly Stop[] => {
   const top = level(landing);
   const [low, high] = [foot + 0.5, foot - 7];
@@ -1981,12 +1974,18 @@ const EZRA: Plan = {
   offerings: { way: nikanorWay(41, 13.54), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
   circles: [{ x: 140, y: 6.04, z: 18, turn: WEST }, { x: 140, y: 6.04, z: -20, turn: WEST }],
   posts: [
-    [240.2, 0.05, 7.4, WEST], [-240.2, 0.04, 7.4, EAST], [7.4, 0.04, -240.2, SOUTH], [-29, 0.04, 240.2, NORTH], [29, 0.04, 240.2, NORTH],
-    [226, 0.04, -214, -0.8], [222, 0.04, 206, -2.35], [-224, 0.04, -190, 0.8], [-222, 0.04, 222, 2.35],
-    ...chelPosts(75.5, -170, 174),
-    [-64, 16.04, -60, SOUTH], [-35, 16.04, -60, SOUTH], [-35, 16.04, 60, NORTH],
+    // 5 gate posts on the paved gate ways inside oldMount's perimeter walls (±246).
+    [240.2, 0.05, 5.2, WEST], [-240.2, 0.05, 4.2, EAST], [4.2, 0.05, -240.2, SOUTH], [-22, 0.05, 240.2, NORTH], [22, 0.05, 240.2, NORTH],
+    // 4 outer terrace corner posts grounded on the flat paved court apron (x ∈ [-177, 192], z ∈ [-82.5, 82.5]).
+    [177, 0.05, -76.5, -0.8], [177, 0.05, 76.5, -2.35], [-171, 0.05, -76.5, 0.8], [-171, 0.05, 76.5, 2.35],
+    // 12 Chel corridor posts between the Azarah/Nashim walls (±70.5) and the wooden Soreg (±79.5).
+    [-20, 0.05, -75.0, NORTH], [-50, 0.05, -75.0, NORTH], [-90, 0.05, -75.0, NORTH], [-130, 0.05, -75.0, NORTH],
+    [-20, 0.05, 75.0, SOUTH], [-50, 0.05, 75.0, SOUTH], [-80, 0.05, 75.0, SOUTH], [-120, 0.05, 75.0, SOUTH],
+    [60, 0.05, -75.0, NORTH], [120, 0.05, -75.0, NORTH], [60, 0.05, 75.0, SOUTH], [-169.5, 0.05, 0, WEST],
+    // 3 Kohanim posts on the Azarah floor clear of the inner walls (±67.5), corner chambers, and Heichal.
+    [-64, 16.04, -56, SOUTH], [-35, 16.04, -56, SOUTH], [-35, 16.04, 56, NORTH],
   ],
-  round: loopOf(-181, 185, 85, 0.05),
+  round: loopOf(-176, 184, 81.5, 0.05),
 };
 
 const rishonCourt = level(0.05);

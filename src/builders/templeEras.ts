@@ -1798,7 +1798,6 @@ class Crowd {
     }
     into.updateMatrixWorld(true);
     const invInto = new THREE.Matrix4().copy(into.matrixWorld).invert();
-    const worldToLocal = new THREE.Matrix4();
     const boneMat = new THREE.Matrix4();
     const skinMat = new THREE.Matrix4();
     const nrmMat = new THREE.Matrix3();
@@ -1814,7 +1813,8 @@ class Crowd {
       const srcSw = e.geo.getAttribute('skinWeight');
       const srcIdx = e.geo.index;
       if (!bm || !srcPos || !srcNrm || !srcCol || !srcSi || !srcSw || !srcIdx) continue;
-      worldToLocal.multiplyMatrices(invInto, e.mesh.matrixWorld);
+      // skel.boneMatrices already contains bone.matrixWorld * boneInverses (world space),
+      // so transform directly by invInto without premultiplying e.mesh.matrixWorld a second time.
       const count = srcPos.count;
       const pos = new Float32Array(count * 3);
       const nrm = new Float32Array(count * 3);
@@ -1831,7 +1831,7 @@ class Crowd {
           const bArr = boneMat.elements;
           for (let j = 0; j < 16; j++) sArr[j] = sArr[j]! + bArr[j]! * w;
         }
-        skinMat.premultiply(worldToLocal);
+        skinMat.premultiply(invInto);
         v.fromBufferAttribute(srcPos, i).applyMatrix4(skinMat);
         pos[i * 3] = v.x;
         pos[i * 3 + 1] = v.y;
@@ -3896,21 +3896,21 @@ function pegGeometry(): THREE.BufferGeometry {
 
 /** A tent of goat hair on poles, 9 amos long and 6 deep, with its long open side to +Z. */
 function campTent(rows: number, cols: number): THREE.BufferGeometry {
-  // From the eave in front over the ridge to the ground behind: depth, height at a pole, height between two poles.
-  const line = [[2.9, 2.5, 2.15], [1.5, 3.2, 2.8], [0.1, 3.95, 3.35], [-1.7, 2.75, 2.35], [-2.8, 1.5, 1.3], [-3.3, 0.02, 0.02]] as const;
+  // From the eave in front over the rounded ridge to the ground behind: depth, height at a pole, height between two poles.
+  const line = [[2.95, 2.35, 2.05], [1.75, 3.05, 2.68], [0.25, 3.72, 3.22], [-0.45, 3.55, 3.08], [-1.75, 2.55, 2.18], [-2.85, 1.32, 1.12], [-3.4, 0.02, 0.02]] as const;
   return sheetOf(rows, cols, v3(0, 1, 0), (s, t, o) => {
     const f = s * (line.length - 1);
     const i = Math.min(line.length - 2, Math.floor(f));
     const [a, b] = [line[i]!, line[i + 1]!];
     const u = t * 2 - 1;
     const along = Math.min(1, Math.abs(u) / 0.8);
-    // Poles at the middle and where the ends begin. Beyond them the cloth falls to the ground.
+    // Poles at the middle and where the ends begin. Beyond them the cloth slopes softly to the sand.
     const sag = Math.sin(along * Math.PI) ** 2;
-    const fall = smoothstep(Math.abs(u), 0.78, 1) ** 0.8;
+    const fall = smoothstep(Math.abs(u), 0.7, 1) ** 1.15;
     const tall = lerp(lerp(a[1], b[1], f - i), lerp(a[2], b[2], f - i), sag);
-    o.x = u * 4.6 + Math.sign(u) * 0.35 * fall;
+    o.x = u * 4.7 + Math.sign(u) * 0.45 * fall;
     o.y = Math.max(0.02, tall * (1 - fall));
-    o.z = lerp(a[0], b[0], f - i) * (1 + 0.06 * fall);
+    o.z = lerp(a[0], b[0], f - i) * (1 + 0.08 * fall);
     o.u = o.x / YERIAH;
     o.v = s * 0.85;
   });
@@ -3926,8 +3926,8 @@ function campOfLevi(w: Workshop): void {
     // Each looks to the Mishkan from afar, Bamidbar 2:2.
     const face = Math.atan2(clamp(x, -125, -60) - x, clamp(z, -10, 10) - z);
     tents.push(mx([x, 0.03, z], [0, face + (rand() - 0.5) * 0.5, 0], [size * (0.85 + rand() * 0.4), size * (0.9 + rand() * 0.2), size * (0.9 + rand() * 0.2)]));
-    const tone = 0.72 + rand() * 0.75;
-    shades.push(tone * (1 + 0.12 * rand()), tone, tone * (1 - 0.1 * rand()));
+    const tone = 1.05 + rand() * 0.65;
+    shades.push(tone * (1.1 + 0.14 * rand()), tone * (0.98 + 0.08 * rand()), tone * (0.84 + 0.08 * rand()));
   };
   const field = (xs: readonly [number, number, number], zs: readonly [number, number, number]): void => {
     for (let x = xs[0]; x <= xs[1]; x += xs[2]) for (let z = zs[0]; z <= zs[1]; z += zs[2]) {
@@ -3965,6 +3965,14 @@ function buildMishkan(store: Store): BuiltEra {
   socketSilver.metalness = 0.92;
   socketSilver.envMapIntensity = 1.45;
   socketSilver.emissive.set('#343332');
+  // Burnished warm silver for courtyard pillar caps so upward normals do not mirror bright blue sky.
+  const pillarSilver = w.ownMaterial((m.silver as THREE.MeshStandardMaterial).clone());
+  pillarSilver.defines = { ...pillarSilver.defines, TB_NO_POINT_LIGHTS: '' };
+  pillarSilver.color.set('#e8e2d5');
+  pillarSilver.metalness = 0.68;
+  pillarSilver.roughness = 0.36;
+  pillarSilver.envMapIntensity = 0.55;
+  pillarSilver.emissive.set('#221f1a');
   const L = ERA_LAYOUT.mishkan;
   const { x0: cx0, x1: cx1, z0: cz0, z1: cz1 } = L.courtyard;
   const tentW = L.tent.x0;
@@ -3997,12 +4005,12 @@ function buildMishkan(store: Store): BuiltEra {
       add(m.bronze, block(1.0, 0.22, 1.0, 0, 0.11));
       add(m.bronze, turned([[0.46, 0.22], [0.44, 0.34], [0.36, 0.42], [0.36, 0.5], [0.3, 0.54]]));
       // Silver: the overlaid capital, and the bands (Chishukim) round the shaft. Shemos 27:17, 38:17.
-      add(m.silver, turned([[0.25, 4.5], [0.32, 4.53], [0.32, 4.6], [0.27, 4.64], [0.3, 4.84], [0.37, 4.9], [0.37, 4.99], [0.001, 5.06]]));
-      for (const h of [1.2, 2.45, 3.7]) add(m.silver, turned([[0.262, h], [0.3, h + 0.02], [0.3, h + 0.11], [0.262, h + 0.13]]));
+      add(pillarSilver, turned([[0.25, 4.5], [0.32, 4.53], [0.32, 4.6], [0.27, 4.64], [0.3, 4.84], [0.37, 4.9], [0.37, 4.98], [0.22, 5.06], [0.001, 5.1]]));
+      for (const h of [1.2, 2.45, 3.7]) add(pillarSilver, turned([[0.262, h], [0.3, h + 0.02], [0.3, h + 0.11], [0.262, h + 0.13]]));
       // The hook (Vav) that carries the hangings.
       const hook = new Sculpt();
       hook.tube(spline([v3(0, 4.74, -0.26), v3(0, 4.76, -0.42), v3(0, 4.68, -0.5), v3(0, 4.58, -0.46)], 10), () => 0.035, 6, { domeEnd: true });
-      add(m.silver, hook.build());
+      add(pillarSilver, hook.build());
     }, {
       from: 20,
       build: (add) => {
@@ -4010,8 +4018,8 @@ function buildMishkan(store: Store): BuiltEra {
         add(m.cedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 8, 1, true).translate(0, 2.6, 0));
         add(m.bronze, block(1.0, 0.22, 1.0, 0, 0.11));
         add(m.bronze, turned([[0.46, 0.22], [0.36, 0.42], [0.3, 0.54]]));
-        add(m.silver, turned([[0.25, 4.5], [0.32, 4.57], [0.27, 4.64], [0.37, 4.94], [0.001, 5.06]]));
-        for (const h of [1.2, 2.45, 3.7]) add(m.silver, new THREE.CylinderGeometry(0.3, 0.3, 0.13, 8, 1, true).translate(0, h + 0.065, 0));
+        add(pillarSilver, turned([[0.25, 4.5], [0.32, 4.57], [0.27, 4.64], [0.37, 4.94], [0.22, 5.05], [0.001, 5.1]]));
+        for (const h of [1.2, 2.45, 3.7]) add(pillarSilver, new THREE.CylinderGeometry(0.3, 0.3, 0.13, 8, 1, true).translate(0, h + 0.065, 0));
       },
     });
     // Two cords for each pillar, inside and outside, to copper pegs in the ground.
@@ -4601,8 +4609,8 @@ function hillsOfEfrayim(w: Workshop): void {
   const fallow = tileNoise(97, 29);
   const inTown = ({ x, z }: THREE.Vector3): boolean => x < -118 && x > -262 && z > -62 && z < 124;
   const inVineyard = ({ x, z }: THREE.Vector3): boolean => z < -104 && z > -290 && x > -230 && x < -34;
-  const feet = contours(rise, rings.filter((r) => r <= 590), around, 4.4)
-    .filter(([{ at }]) => inTown(at) || fallow(at.x / 1300 + 0.5, at.z / 1300 + 0.5) > 0.27);
+  const feet = contours(rise, rings.filter((r) => r <= 590), around, 6.8)
+    .filter(([{ at }]) => inTown(at) || fallow(at.x / 1300 + 0.5 + 0.04 * tuft(at.z / 700 + 0.5, at.x / 700 + 0.5), at.z / 1300 + 0.5) > 0.42);
   const [walls, beds] = [new Sculpt(), new Sculpt()];
   for (const pair of feet) {
     const [{ up }] = pair;
@@ -4930,11 +4938,11 @@ function buildShiloh(store: Store): BuiltEra {
       // The curtains of goat hair cover all of it in the rain. Here they are drawn back to the west, so that the weave shows,
       // and they hang one amah lower than the Yeri'os, as the Torah says of them. Shemos 26:13.
       const edge = seam - 1.5;
-      const hair: Spread = { x0: wx0 - 0.62, x1: edge, top: H + 0.7, out: wz + 0.7, drop: 6, sag: 0.46 };
+      const hair: Spread = { x0: wx0 - 0.38, x1: edge, top: H + 0.62, out: wz + 0.48, drop: 5.8, sag: 0.48 };
       canopy(w, m.goat, hair, seam, 5, 40);
-      hanging(w, m.goat, wx0 - 0.74, H - 5.3, hair.top, wz + 0.72, -1, 4);
-      // Their loose end is rolled up and tied.
-      const roll = acrossHouse(overWall(hair)).map((p) => v3(edge + 0.1, p.y + 0.16, p.z + Math.sign(p.z) * (Math.abs(p.z) > hair.out - 0.01 ? 0.18 : 0)));
+      hanging(w, m.goat, wx0 - 0.28, H - 5.2, hair.top, wz + 0.44, -1, 4);
+      // Their loose end is rolled up and tied snugly on top of the cloth.
+      const roll = acrossHouse(overWall(hair)).map((p) => v3(edge + 0.06, p.y + 0.11, p.z + Math.sign(p.z) * (Math.abs(p.z) > hair.out - 0.01 ? 0.14 : 0)));
       rk.add(m.goat, new Sculpt().tube(roll, (t, a) => 0.3 * (1 + 0.07 * Math.sin(a * 3 + t * 60)), 12, { uv: (t, a) => [(t * 27) / YERIAH, a / TAU / 4] }).build(), false);
       for (const p of roll.filter((_, i) => i % 5 === 2)) rk.add(m.rope, new THREE.TorusGeometry(0.31, 0.035, 5, 14).translate(p.x, p.y, p.z), false);
 
@@ -5665,6 +5673,8 @@ function buildRishon(store: Store): BuiltEra {
     // --- Ulam, 20 wide and 10 deep.
     k.wall(m.limestone, 'x', -68, -58, 10, 16, 0, H);
     k.wall(m.limestone, 'x', -68, -58, -16, -10, 0, H);
+    for (const s of signs) k.slab(m.ashlar, -68.2, -57.6, H - 0.7, H, s < 0 ? -16.45 : 15.85, s < 0 ? -15.85 : 16.45);
+    k.slab(m.ashlar, -58.2, -57.5, H - 0.7, H, -16.45, 16.45);
     k.slab(m.limestone, -68, -57, court, 0.12, -10, 10);
   });
   w.about('lebanon_cedar', () => {
@@ -5843,7 +5853,7 @@ function buildRishon(store: Store): BuiltEra {
   // --- Yam Shel Shlomo and the ten Mechonos --------------------------------------------------
   const [sx, , sz] = L.sea;
   w.about('rishon_yam_shel_shlomo', () => yamShelShlomo(w, sx, court, sz));
-  const reach = 6.78 * Math.SQRT1_2;
+  const reach = 7.55 * Math.SQRT1_2;
   w.person('wash-east', [sx + reach, court, sz + reach], Math.atan2(-1, -1));
   w.person('wash-south', [sx + reach, court, sz - reach], Math.atan2(-1, 1));
   w.person('wash-south', [sx - reach, court, sz + reach], Math.atan2(1, -1));
@@ -6194,7 +6204,7 @@ function buildEzra(store: Store): BuiltEra {
   w.person('embers', [ax - 4.4, top, 6.6], EAST);
   w.person('watch-fire', [ax - 7, top, -10.2], SOUTH);
   // Up on the east side of the ramp, facing north, and down on the west, facing south. Zevachim 62b.
-  for (const [i, z] of [21, 32, 41].entries()) w.person(`ramp-${i}`, [ax + (i % 2 ? 3 : -3), ay + rampY(z) - MIZBEACH_HAOLAH.position[1], z], i % 2 ? NORTH : SOUTH);
+  for (const [i, z] of [21, 32, 41].entries()) w.person(`ramp-${i}`, [ax + (i % 2 ? 3 : -3), ay + rampY(z) - MIZBEACH_HAOLAH.position[1] + 0.14, z], i % 2 ? NORTH : SOUTH);
 
   // --- The Kiyor, and the places of slaughter in the north -------------------------------------
   const [kx, , kz] = L.kiyor;
@@ -6345,7 +6355,7 @@ function buildEzra(store: Store): BuiltEra {
   };
   w.menorahs([{ at: [-100, floor, 7.5] }], 'ezra_hasmonean_menorah', [0]);
   // The stone with three steps stands on the west, so that the Menorah is clear to see from the door.
-  w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5], yaw: Math.PI });
+  w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5], yaw: Math.PI }, 1, 'ezra_hasmonean_menorah');
   shulchan(w, [-100, floor, -7.5]);
   incenseAltar(w, [-95, floor, 0], 25);
   w.fill('Ulam', [-61, U + 18], 17, 12);
@@ -6428,11 +6438,13 @@ function wallPiers(w: Workshop): void {
   runEdge(ne, se, 1.2, 6.2, [[uShu, 8]]);
 
   // Dressed pale stone, as on the piers of the Azarah and the gates. Blocks like those of the wall behind would hide the piers, and only their sunlit edges would show.
-  repeated(w, 'wall-piers', places, (add) => {
-    add(m.shish, boss(2.2, 10, 0.5));
-    add(m.shish, boss(2.7, 0.7, 0.72));
-    add(m.shish, boss(2.7, 0.5, 0.75).translate(0, 9.5, 0));
-  }, undefined, { shadow: null });
+  const wallPierGeo = mergeGeometries([
+    boss(2.2, 10, 0.5),
+    boss(2.7, 0.7, 0.72),
+    boss(2.7, 0.5, 0.75).translate(0, 9.5, 0),
+  ], false)!;
+  for (const mat4 of places) w.kit.add(m.shish, wallPierGeo.clone().applyMatrix4(mat4));
+  wallPierGeo.dispose();
 }
 
 /**
@@ -6616,7 +6628,9 @@ function stoas(w: Workshop): void {
     far: [{ shape: marble(plainColumn(high, 0.85)), from: 30 }, { shape: marble(plainColumn(high, 0.85, 8)), from: 60 }, { shape: marble(plainColumn(high, 0.85, 6)), from: 105 }],
     shadow: new THREE.CylinderGeometry(0.6, 0.7, high, 6, 1, true).translate(0, high / 2, 0).toNonIndexed(),
   });
-  batch(w, m.shish, dressed(w, block(1.5, 4.8, 1.5, 0, 9.6), m.shish), eastPiers, 'stoa-piers');
+  const eastPierGeo = dressed(w, block(1.5, 4.8, 1.5, 0, 9.6), m.shish);
+  for (const mat4 of eastPiers) w.kit.add(m.shish, eastPierGeo.clone().applyMatrix4(mat4), false);
+  eastPierGeo.dispose();
   nearby(w, 'stoa-beams', 60, beams, (add) => add(m.cedar, block(0.9, 0.8, 1)));
 }
 
@@ -6842,37 +6856,33 @@ function royalStoa(w: Workshop): void {
   const bays = [18, 28].flatMap((d) => range(bayCount).map((i) =>
     frame.clone().multiply(mx([-uMax + 4 + stepX * i, 0, d], [0, d === 18 ? Math.PI : 0, 0])),
   ));
-  repeated(w, 'royal-stoa-windows', bays, (add) => {
-    const bay: Bay = { c: 0, r: 2.1, spring: 33.8 };
-    add(m.limestone, new THREE.ExtrudeGeometry(archedOutline(-4, 4, sill, head, [bay]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75));
-    add(m.shish, new THREE.ExtrudeGeometry(archRing(0, bay.spring, 2.1, 2.65), { depth: 2, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -1));
-    for (const e of signs) add(m.shish, block(0.5, bay.spring - sill, 2, e * 2.35, mid(sill, bay.spring)));
-    add(m.shish, block(5.6, 0.5, 2.3, 0, sill + 0.1));
-  }, {
-    from: 62,
-    build: (add) => {
-      for (const e of signs) add(m.limestone, boss(2.05, head - sill, 1.5, [0, 1, 4, 5]).translate(e * 2.975, sill, -0.75));
-      add(m.limestone, boss(4, 1.8, 1.5, [3, 4, 5]).translate(0, head - 1.8, -0.75));
-    },
-  }, { shadow: block(4, head - sill, 1.4, 4, mid(sill, head)) });
+  const bay: Bay = { c: 0, r: 2.1, spring: 33.8 };
+  const stoaWinLime = new THREE.ExtrudeGeometry(archedOutline(-4, 4, sill, head, [bay]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75).toNonIndexed();
+  const stoaWinTrim = mergeGeometries([
+    new THREE.ExtrudeGeometry(archRing(0, bay.spring, 2.1, 2.65), { depth: 2, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -1).toNonIndexed(),
+    ...signs.map((e) => block(0.5, bay.spring - sill, 2, e * 2.35, mid(sill, bay.spring)).toNonIndexed()),
+    block(5.6, 0.5, 2.3, 0, sill + 0.1).toNonIndexed(),
+  ], false)!;
+  for (const mat4 of bays) {
+    k.add(m.limestone, stoaWinLime.clone().applyMatrix4(mat4));
+    k.add(m.shish, stoaWinTrim.clone().applyMatrix4(mat4));
+  }
+  stoaWinLime.dispose();
+  stoaWinTrim.dispose();
 
   const piers = [18, 28].flatMap((d) => range(bayCount + 1).map((i) =>
     frame.clone().multiply(mx([-uMax + stepX * i, 0, d], [0, d === 18 ? Math.PI : 0, 0])),
   ));
-  repeated(w, 'royal-stoa-piers', piers, (add) => {
-    add(m.shish, boss(1.5, eaves - 1.1 - sill + 0.5, 0.4).translate(0, sill - 0.5, 0.72));
-    add(m.shish, boss(1.9, 0.8, 0.62).translate(0, eaves - 1.9, 0.72));
-    add(m.shish, boss(1.8, 0.6, 0.55).translate(0, sill - 0.5, 0.72));
-    add(m.shish, new THREE.CylinderGeometry(0.62, 0.7, 17.2, 10, 1, true, Math.PI / 2, Math.PI).translate(0, top + 1.1 + 8.6, -0.72));
-    add(m.shish, block(1.8, 1, 1.6, 0, top + 0.6, -0.8));
-    add(m.shish, block(2, 1.1, 1.8, 0, 38.45, -0.85));
-  }, {
-    from: 62,
-    build: (add) => {
-      add(m.shish, boss(1.5, eaves - 1.1 - sill + 0.5, 0.4).translate(0, sill - 0.5, 0.72));
-      add(m.shish, boss(1.4, 19.4, 0.6, [0, 1, 5]).translate(0, top, -1.35));
-    },
-  }, { shadow: null });
+  const stoaPierGeo = mergeGeometries([
+    boss(1.5, eaves - 1.1 - sill + 0.5, 0.4).translate(0, sill - 0.5, 0.72),
+    boss(1.9, 0.8, 0.62).translate(0, eaves - 1.9, 0.72),
+    boss(1.8, 0.6, 0.55).translate(0, sill - 0.5, 0.72),
+    new THREE.CylinderGeometry(0.62, 0.7, 17.2, 8, 1, true, Math.PI / 2, Math.PI).translate(0, top + 1.1 + 8.6, -0.72).toNonIndexed(),
+    block(1.8, 1, 1.6, 0, top + 0.6, -0.8).toNonIndexed(),
+    block(2, 1.1, 1.8, 0, 38.45, -0.85).toNonIndexed(),
+  ], false)!;
+  for (const mat4 of piers) k.add(m.shish, stoaPierGeo.clone().applyMatrix4(mat4));
+  stoaPierGeo.dispose();
 
   nearby(w, 'royal-stoa-beams', 60, range(bayCount + 1).flatMap((i) => {
     const u = -uMax + stepX * i;
@@ -7049,15 +7059,22 @@ function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number, { ma
     new THREE.ConeGeometry(post * 0.82, 0.2, 4).rotateY(Math.PI / 4).translate(0, tall + 0.24, 0),
   ], false)!, mat), posts, 'soreg-posts', { far: [{ shape: dressed(w, boss(post, tall + 0.2, post, [0, 1, 4, 5]).translate(0, 0, -post / 2), mat), from: 30 }] });
   if (!markers.length) return;
-  batch(w, m.shish, block(2.5, 0.06, 1.5), markers, 'soreg-repairs', { shadow: null });
+  for (const mat4 of markers) w.kit.add(m.shish, block(2.5, 0.06, 1.5).applyMatrix4(mat4));
   // As wide, as high and as thick as the stone that was found in Yerushalayim: 86 by 57 by 37 cm.
-  repeated(w, 'warning-stones', stones, (add) => {
-    add(mat, block(2.1, 0.3, 1.1, 0, 0.15));
-    add(mat, block(1.8, 0.9, 0.8, 0, 0.75));
-    add(m.shish, block(1.84, 1.2, 0.77, 0, 1.8));
-    add(m.shish, new THREE.CylinderGeometry(0.385, 0.385, 1.84, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 2.4, 0));
-    add(m.warning, new THREE.PlaneGeometry(1.78, 1.16).translate(0, 1.8, 0.39));
-  }, { from: 45, build: (add) => { add(m.shish, boss(1.84, 2.6, 0.77, [0, 1, 2, 4, 5]).translate(0, 0, -0.385)); } }, { shadow: boss(1.84, 2.6, 0.77, [0, 1, 2, 4, 5]).translate(0, 0, -0.385) });
+  const warnBase = mergeGeometries([block(2.1, 0.3, 1.1, 0, 0.15).toNonIndexed(), block(1.8, 0.9, 0.8, 0, 0.75).toNonIndexed()], false)!;
+  const warnTop = mergeGeometries([
+    block(1.84, 1.2, 0.77, 0, 1.8).toNonIndexed(),
+    new THREE.CylinderGeometry(0.385, 0.385, 1.84, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 2.4, 0).toNonIndexed(),
+  ], false)!;
+  const warnSign = new THREE.PlaneGeometry(1.78, 1.16).translate(0, 1.8, 0.39).toNonIndexed();
+  for (const mat4 of stones) {
+    w.kit.add(mat, warnBase.clone().applyMatrix4(mat4));
+    w.kit.add(m.shish, warnTop.clone().applyMatrix4(mat4));
+    w.kit.add(m.warning, warnSign.clone().applyMatrix4(mat4), false);
+  }
+  warnBase.dispose();
+  warnTop.dispose();
+  warnSign.dispose();
 }
 
 /** A stone column with an Attic base and a plain moulded capital. Height `h`, radius `r` at the foot. */
@@ -7184,7 +7201,9 @@ function openLeaves(w: Workshop, mat: THREE.Material, x: number, y: number, half
     }
     k.add(mat, new THREE.TorusGeometry(0.36, 0.06, 8, 24).translate(x - half + 0.9, y + 5, inner - s * 0.2), false);
   }
-  batch(w, mat, new THREE.SphereGeometry(0.1, 8, 6), studs, 'gate-studs');
+  const studGeo = new THREE.SphereGeometry(0.1, 6, 4);
+  for (const mat4 of studs) k.add(mat, studGeo.clone().applyMatrix4(mat4), false);
+  studGeo.dispose();
 }
 
 /** The women's gallery of the Tikun Gadol, round three sides of the court. Sukkah 51b, Middos 2:5. */
@@ -7235,7 +7254,9 @@ function galleries(w: Workshop, x0: number, x1: number, half: number, floor: num
   const baluster = new THREE.LatheGeometry([[0.05, 0], [0.085, 0.12], [0.05, 0.3], [0.095, 0.62], [0.05, 1.0], [0.08, 1.25], [0.05, 1.38]].map(([r, h]) => new THREE.Vector2(r, h)), 7);
   batch(w, m.cedar, baluster, balusters, 'gallery-balusters', { far: [{ shape: new THREE.CylinderGeometry(0.07, 0.07, 1.38, 3, 1, true).translate(0, 0.69, 0).toNonIndexed(), from: 18 }], cluster: 12, shadow: null });
   // The floor above them shades them already.
-  batch(w, m.cedar, block(0.36, 0.36, deep + 0.7), joists, 'gallery-joists', { shadow: null });
+  const joistGeo = block(0.36, 0.36, deep + 0.7);
+  for (const mat4 of joists) k.add(m.cedar, joistGeo.clone().applyMatrix4(mat4));
+  joistGeo.dispose();
 }
 
 /**
@@ -7253,23 +7274,24 @@ function lishkos(w: Workshop, x0: number, x1: number, half: number, y: number): 
 
   // --- Lishkas HaNezirim: a hearth under each pot ------------------------------------------------
   const pots = [[-9, -6], [-1, -9], [7, -5], [-6, 4], [4, 4]].map(([x, z], i) => mx([east + x!, floor, south + z!], [0, i * 1.3, 0]));
-  repeated(w, 'nazir-pots', pots, (add) => {
+  for (const mat4 of pots) {
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * TAU;
-      add(m.old, block(0.9, 0.95, 0.8, 0, 0.45, 1.25).rotateY(a));
-      add(m.cedar, new THREE.CylinderGeometry(0.13, 0.15, 2.4, 6).rotateX(Math.PI / 2 - 0.16).translate(0, 0.22, 0.5).rotateY(a + 0.6));
+      k.add(m.old, block(0.9, 0.95, 0.8, 0, 0.45, 1.25).rotateY(a).applyMatrix4(mat4));
+      k.add(m.cedar, new THREE.CylinderGeometry(0.13, 0.15, 2.4, 6).rotateX(Math.PI / 2 - 0.16).translate(0, 0.22, 0.5).rotateY(a + 0.6).applyMatrix4(mat4));
     }
-    add(EMBERS, new THREE.SphereGeometry(0.8, 9, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.3, 1));
-    add(m.bronze, new THREE.LatheGeometry([[0, 0.85], [0.7, 0.92], [1.15, 1.3], [1.28, 1.8], [1.1, 2.35], [1.02, 2.5], [1.2, 2.62], [1.2, 2.7], [0.98, 2.62], [0.95, 2.3], [0, 2.28]].map(([r, h]) => new THREE.Vector2(r, h)), 18));
-    for (const s of signs) add(m.bronze, new THREE.TorusGeometry(0.26, 0.05, 5, 10).translate(s * 1.36, 2.2, 0));
-  });
+    k.add(EMBERS, new THREE.SphereGeometry(0.8, 9, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.3, 1).applyMatrix4(mat4), false);
+    k.add(m.bronze, new THREE.LatheGeometry([[0, 0.85], [0.7, 0.92], [1.15, 1.3], [1.28, 1.8], [1.1, 2.35], [1.02, 2.5], [1.2, 2.62], [1.2, 2.7], [0.98, 2.62], [0.95, 2.3], [0, 2.28]].map(([r, h]) => new THREE.Vector2(r, h)), 16).applyMatrix4(mat4), false);
+    for (const s of signs) k.add(m.bronze, new THREE.TorusGeometry(0.26, 0.05, 5, 10).translate(s * 1.36, 2.2, 0).applyMatrix4(mat4), false);
+  }
   // --- Lishkas HaEtzim: tables to look the wood over ----------------------------------------------
   const tables = [[east - 10, north - 2, 0], [east - 2, north - 2, 0.06], [east + 6, north - 2, -0.05]] as const;
-  repeated(w, 'etzim-tables', tables.map(([x, z, yaw]) => mx([x, floor, z], [0, yaw, 0])), (add) => {
-    add(m.cedar, block(5.4, 0.2, 2, 0, 1.8));
-    for (const s of signs) for (const t of signs) add(m.cedar, block(0.24, 1.7, 0.24, s * 2.3, 0.85, t * 0.75));
-    for (const [i, z] of [-0.6, -0.1, 0.45].entries()) add(m.cedar, new THREE.CylinderGeometry(0.2, 0.22, 3.4, 7).rotateZ(Math.PI / 2).rotateY(0.05 * i).translate(0.3 - i * 0.4, 2.1, z));
-  });
+  for (const [x, z, yaw] of tables) {
+    const mat4 = mx([x, floor, z], [0, yaw, 0]);
+    k.add(m.cedar, block(5.4, 0.2, 2, 0, 1.8).applyMatrix4(mat4));
+    for (const s of signs) for (const t of signs) k.add(m.cedar, block(0.24, 1.7, 0.24, s * 2.3, 0.85, t * 0.75).applyMatrix4(mat4));
+    for (const [i, tz] of [-0.6, -0.1, 0.45].entries()) k.add(m.cedar, new THREE.CylinderGeometry(0.2, 0.22, 3.4, 7).rotateZ(Math.PI / 2).rotateY(0.05 * i).translate(0.3 - i * 0.4, 2.1, tz).applyMatrix4(mat4));
+  }
   // --- Lishkas HaMetzora'im: the mikveh, with steps into the water --------------------------------
   const [a, b, c, d] = [west - 7, west + 7, north - 4.5, north + 4.5];
   k.ring(m.shish, a, b, c, d, 0.9, floor, floor + 1.2);
@@ -7282,10 +7304,12 @@ function lishkos(w: Workshop, x0: number, x1: number, half: number, y: number): 
   for (const z of [-half + 3.4, -half + side - 3]) k.slab(m.limestone, west - 14, west + 12, floor, floor + 0.95, z - 0.8, z + 0.8);
   // --- Beis Shemaniya: jars of wine and oil in racks, and the marble table with the measures -------
   const jars = range(3).flatMap((row) => range(11).map((i) => mx([west - 14 + i * 2.5, floor + 0.35, south - 6 + row * 6.5], [0, i * 2.1 + row, 0], [1, 0.94 + ((i * 7 + row * 3) % 5) * 0.03, 1])));
-  repeated(w, 'jars of wine and oil', jars, (add) => {
-    add(m.clay, new THREE.LatheGeometry([[0, 0], [0.22, 0.04], [0.62, 0.7], [0.92, 1.7], [0.86, 2.5], [0.42, 3.1], [0.36, 3.5], [0.52, 3.66], [0.5, 3.74], [0.28, 3.6], [0, 3.3]].map(([r, h]) => new THREE.Vector2(r, h)), 14));
-    for (const s of signs) add(m.clay, new THREE.TorusGeometry(0.42, 0.09, 5, 9, Math.PI).rotateZ(-s * Math.PI / 2).translate(s * 0.5, 2.9, 0));
-  }, { from: 40, build: (add) => add(m.clay, new THREE.LatheGeometry([[0.2, 0], [0.92, 1.7], [0.4, 3.1], [0.5, 3.7]].map(([r, h]) => new THREE.Vector2(r, h)), 7)) });
+  const jarGeo = mergeGeometries([
+    new THREE.LatheGeometry([[0, 0], [0.22, 0.04], [0.62, 0.7], [0.92, 1.7], [0.86, 2.5], [0.42, 3.1], [0.36, 3.5], [0.52, 3.66], [0.5, 3.74], [0.28, 3.6], [0, 3.3]].map(([r, h]) => new THREE.Vector2(r, h)), 10).toNonIndexed(),
+    ...signs.map((s) => new THREE.TorusGeometry(0.42, 0.09, 4, 7, Math.PI).rotateZ(-s * Math.PI / 2).translate(s * 0.5, 2.9, 0).toNonIndexed()),
+  ], false)!;
+  for (const mat4 of jars) k.add(m.clay, jarGeo.clone().applyMatrix4(mat4), false);
+  jarGeo.dispose();
   for (let row = 0; row < 3; row++) {
     const z = south - 6 + row * 6.5;
     for (const s of signs) k.slab(m.cedar, west - 15.4, west + 12.4, floor + 1.3, floor + 1.55, z + s * 1.02 - 0.1, z + s * 1.02 + 0.1);
@@ -7299,11 +7323,14 @@ function lishkos(w: Workshop, x0: number, x1: number, half: number, y: number): 
 
   // --- The thirteen chests of the Mikdash, with a horn that is narrow at its mouth. Shekalim 6:5 ---
   const chests = [71, 75.5, 80, 84.5, 106.5, 111, 115.5].flatMap((x) => signs.map((s) => [x, s] as const)).slice(1);
-  repeated(w, 'shofar chests', chests.map(([x, s]) => mx([x, y + 0.04, s * (half - 9.4)], [0, s > 0 ? Math.PI : 0, 0])), (add) => {
-    add(m.cedar, block(1.5, 1.7, 1.3, 0, 0.95));
-    for (const h of [0.2, 1.7]) add(m.bronze, block(1.6, 0.12, 1.4, 0, h));
-    add(m.bronze, new THREE.LatheGeometry([[0.5, 1.76], [0.34, 2.2], [0.17, 2.9], [0.13, 3.2], [0.18, 3.28], [0.1, 3.2]].map(([r, h]) => new THREE.Vector2(r, h)), 12));
-  });
+  const hornGeo = new THREE.LatheGeometry([[0.5, 1.76], [0.34, 2.2], [0.17, 2.9], [0.13, 3.2], [0.18, 3.28], [0.1, 3.2]].map(([r, h]) => new THREE.Vector2(r, h)), 10);
+  for (const [x, s] of chests) {
+    const mat4 = mx([x, y + 0.04, s * (half - 9.4)], [0, s > 0 ? Math.PI : 0, 0]);
+    k.add(m.cedar, block(1.5, 1.7, 1.3, 0, 0.95).applyMatrix4(mat4));
+    for (const h of [0.2, 1.7]) k.add(m.bronze, block(1.6, 0.12, 1.4, 0, h).applyMatrix4(mat4));
+    k.add(m.bronze, hornGeo.clone().applyMatrix4(mat4), false);
+  }
+  hornGeo.dispose();
 }
 
 /** Where Lishkas HaGazis stands in each reading, and the middle of its two doors. */
@@ -9656,7 +9683,7 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
     } else {
       // SE Osei Lechem HaPanim: marble kneading slab, open oven hearth, and the 3 metal baking molds
       // (Menachos 94a-96a; Rambam Temidin U'Musafin 5:9): dough-shaping, iron oven, and gold cooling molds.
-      const ironMat = w.ownMaterial(eraSurface({ name: 'era-garmu-iron-mold', color: '#4d4c52', metalness: 0.72, roughness: 0.46 }));
+      const ironMat = m.dark;
       k.slab(m.shish, east - 1.6, east - 0.1, y, y + 1.95, d - 4.7, d - 2);
       k.lathe(m.limestone, west + 1.65, y, d - 1.2, [[1, 0], [1, 1], [0.65, 1.8], [0.46, 1.8], [0.75, 1], [0.75, 0.3], [0, 0.3]], 16);
       const slabTop = y + 1.95;
@@ -9801,11 +9828,13 @@ function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: numb
   }
   for (const [top, places] of piers) {
     const high = top - 1.2 - foot;
-    repeated(w, 'court-piers', places, (add) => {
-      add(m.shish, boss(2.6, high, 0.45));
-      add(m.shish, boss(3, 0.8, 0.7));
-      add(m.shish, boss(3, 0.6, 0.7).translate(0, high - 0.6, 0));
-    }, { from: 130, build: (add) => add(m.shish, boss(2.8, high, 0.5)) }, { shadow: null });
+    const courtPierGeo = mergeGeometries([
+      boss(2.6, high, 0.45),
+      boss(3, 0.8, 0.7),
+      boss(3, 0.6, 0.7).translate(0, high - 0.6, 0),
+    ], false)!;
+    for (const mat4 of places) k.add(m.shish, courtPierGeo.clone().applyMatrix4(mat4));
+    courtPierGeo.dispose();
   }
 
   /** Two posts and a lintel with a cornice round an opening of 10 by 20. */
@@ -10357,7 +10386,9 @@ function buildSheni(store: Store): BuiltEra {
         out(m.gold, x - 5.7, x + 5.7, 20, 20.5, 0.9);
       }
     }
-    batch(w, m.gold, new THREE.SphereGeometry(0.14, 8, 6), studs, 'azarah-gate-studs', { far: [{ shape: farKnop(0.14), from: 16 }] });
+    const azStudGeo = new THREE.SphereGeometry(0.14, 6, 4);
+    for (const mat4 of studs) k.add(m.gold, azStudGeo.clone().applyMatrix4(mat4), false);
+    azStudGeo.dispose();
   });
   // --- The gate of Nikanor, whose doors stayed of Corinthian bronze. Middos 2:3, Yoma 38a ------
   w.about('sheni_nikanor_doors', () => {
@@ -10408,30 +10439,26 @@ function buildSheni(store: Store): BuiltEra {
     // Bronze Machteshes (mortar) + leaning pestle
     k.lathe(m.bronze, gate + 2.45, table, z, [[0.45, 0], [0.36, 0.25], [0.72, 0.92], [0.6, 0.92], [0.28, 0.3], [0, 0.3]], 18);
     k.rod(m.bronze, [gate + 2.45, table + 0.35, z], [gate + 3.15, table + 1.6, z], 0.13, 10);
-    // Supporting ingredient 1: Borit Karshinah (pale chalk-white lye pitcher, 9 kav) on west table deck
-    const chalkMat = w.ownMaterial(eraSurface({ name: 'era-avtinas-borit-chalk', color: '#ebe6d8', roughness: 0.88 }));
-    k.lathe(chalkMat, gate - 3.9, table, z - 0.55,
+    // Supporting ingredient 1: Borit Karshinah (pale chalk-white lye pitcher, 9 kav) on west table deck (reuse m.shish to save draw calls)
+    k.lathe(m.shish, gate - 3.9, table, z - 0.55,
       [[0.16, 0], [0.24, 0.26], [0.22, 0.52], [0.10, 0.72], [0.13, 0.86], [0.09, 0.86], [0.07, 0.66], [0, 0.66]], 12);
     // Supporting ingredient 2: Melach Sedomis (Sodom salt bowl heaped with white crystals, 1/4 kav)
-    const saltMat = w.ownMaterial(eraSurface({ name: 'era-avtinas-sodom-salt', color: '#f3f1ea', roughness: 0.62 }));
     k.lathe(m.limestone, gate - 3.85, table, z + 0.52,
       [[0.14, 0], [0.26, 0.14], [0.24, 0.20], [0.18, 0.11], [0, 0.11]], 12);
-    k.add(saltMat, new THREE.ConeGeometry(0.18, 0.18, 10).translate(gate - 3.85, table + 0.20, z + 0.52), false);
+    k.add(m.shish, new THREE.ConeGeometry(0.18, 0.18, 10).translate(gate - 3.85, table + 0.20, z + 0.52), false);
     // Supporting ingredient 3: Ma'aleh Ashan (bound smoke-raising herb sprig, kol shehu)
-    const herbMat = w.ownMaterial(eraSurface({ name: 'era-avtinas-maaleh-ashan', color: '#6b6f42', roughness: 0.92 }));
-    k.rod(herbMat, [gate - 4.18, table + 0.05, z + 0.94], [gate - 3.52, table + 0.09, z + 0.94], 0.032, 6);
+    k.rod(m.earth, [gate - 4.18, table + 0.05, z + 0.94], [gate - 3.52, table + 0.09, z + 0.94], 0.032, 6);
     for (const off of [-0.08, 0, 0.08]) {
-      k.rod(herbMat, [gate - 3.72, table + 0.07, z + 0.94], [gate - 3.45, table + 0.14, z + 0.94 + off], 0.022, 5);
+      k.rod(m.earth, [gate - 3.72, table + 0.07, z + 0.94], [gate - 3.45, table + 0.14, z + 0.94 + off], 0.022, 5);
     }
-    // Supporting ingredient 4: 2 terracotta amphorae of Yein Kafrisin (Cyprus wine, 3 se'ah + 3 kav) on floor west of table
-    const wineClay = w.ownMaterial(eraSurface({ name: 'era-avtinas-yein-kafrisin', color: '#a85d3c', roughness: 0.85 }));
+    // Supporting ingredient 4: 2 terracotta amphorae of Yein Kafrisin (Cyprus wine, 3 se'ah + 3 kav) on floor west of table (reuse m.clay to save draw calls)
     for (const axOff of [-3.9, -2.85]) {
       const [wx, wz] = [gate + axOff, z - 2.05];
-      k.lathe(wineClay, wx, level, wz,
+      k.lathe(m.clay, wx, level, wz,
         [[0.18, 0], [0.36, 0.42], [0.38, 0.78], [0.14, 1.12], [0.14, 1.38], [0.19, 1.46], [0.11, 1.46], [0.09, 1.12], [0, 1.12]], 12);
       for (const s of signs) {
-        k.rod(wineClay, [wx + s * 0.14, level + 1.28, wz], [wx + s * 0.34, level + 1.10, wz], 0.036, 6);
-        k.rod(wineClay, [wx + s * 0.34, level + 1.10, wz], [wx + s * 0.32, level + 0.78, wz], 0.036, 6);
+        k.rod(m.clay, [wx + s * 0.14, level + 1.28, wz], [wx + s * 0.34, level + 1.10, wz], 0.036, 6);
+        k.rod(m.clay, [wx + s * 0.34, level + 1.10, wz], [wx + s * 0.32, level + 0.78, wz], 0.036, 6);
       }
     }
     // Beis HaNitzotz, raised watch ledge overlooking the court.
@@ -10603,7 +10630,9 @@ function buildSheni(store: Store): BuiltEra {
         if (i < 4) rk.slab(m.shish, E - 0.8, face, y0 + 1, y0 + 1.5, -half - 1, half + 1);
       }
       const bosses = range(5).flatMap((i) => range(9 + i).map((j) => mx([beamFace(i), lowerTop + 1.5 * i + 0.5, ((j + 0.5) / (9 + i) - 0.5) * 2 * (10.6 + i)], [0, Math.PI / 2, 0], [1, 1, 0.45])));
-      batch(w, m.gold, new THREE.SphereGeometry(0.22, 12, 8), bosses, 'lintel-bosses');
+      const bossGeo = new THREE.SphereGeometry(0.22, 8, 6);
+      for (const mat4 of bosses) rk.add(m.gold, bossGeo.clone().applyMatrix4(mat4), false);
+      bossGeo.dispose();
     });
     for (const s of signs) {
       k.slab(m.gold, E - 0.2, E + 0.5, U, lowerTop, s < 0 ? -10.8 : 10, s < 0 ? -10 : 10.8);
@@ -10649,18 +10678,18 @@ function buildSheni(store: Store): BuiltEra {
   }));
   // Beis HaChalifos in the projecting wings (Middos 4:7). Rack layout is illustrative.
   w.about('sheni_lion_sanctuary', () => {
-    const knives: THREE.Matrix4[] = [];
+    const beisHaChalifos: THREE.Matrix4[] = [];
     for (const s of signs) {
       const z = s * 35;
       k.wall(m.shish, 'x', -67, -56, z - 0.25, z + 0.25, U + 0.05, U + 4,
         [{ a: -63.5, b: -59.5, y0: U, y1: U + 4 }]);
       for (const y of [2.4, 3.1]) k.slab(m.cedar, -65, -58, U + y, U + y + 0.16, s * 44.7 - 0.3, s * 44.7 + 0.3);
-      for (let i = 0; i < 10; i++) knives.push(mx([-64.65 + i * 0.7, U + 3.26, s * 44.39]));
+      for (let i = 0; i < 10; i++) beisHaChalifos.push(mx([-64.65 + i * 0.7, U + 3.26, s * 44.39]));
     }
-    repeated(w, 'beis_hachalifos', knives, (add) => {
-      add(m.silver, block(0.18, 1.1, 0.05, 0, -0.55));
-      add(m.cedar, block(0.13, 0.55, 0.14, 0, 0.275));
-    });
+    for (const mat4 of beisHaChalifos) {
+      k.add(m.silver, block(0.18, 1.1, 0.05, 0, -0.55).applyMatrix4(mat4));
+      k.add(m.cedar, block(0.13, 0.55, 0.14, 0, 0.275).applyMatrix4(mat4));
+    }
   });
   // Klonsaos brace the facade. Gold chains hang from the ceiling and crowns sit in the windows (Middos 3:8).
   w.about('amaltraos_klonsaos', () => {
@@ -10678,7 +10707,9 @@ function buildSheni(store: Store): BuiltEra {
         k.add(m.gold, new THREE.ConeGeometry(0.29, 1.35, 6).translate(-53.5 + Math.cos(a) * 1.25, U + 24.75, z + Math.sin(a) * 1.25));
       }
     }
-    batch(w, m.gold, new THREE.TorusGeometry(0.24, 0.055, 5, 12).scale(1, 1.6, 1), links, 'ulam-chains', { shadow: null });
+    const linkGeo = new THREE.TorusGeometry(0.24, 0.055, 4, 10).scale(1, 1.6, 1);
+    for (const mat4 of links) k.add(m.gold, linkGeo.clone().applyMatrix4(mat4), false);
+    linkGeo.dispose();
   });
   // Gold within: floor, walls and ceiling of the Heichal and the Kodesh HaKodashim.
   const gilded = (x0: number, x1: number): void => {
@@ -10737,7 +10768,7 @@ function buildSheni(store: Store): BuiltEra {
     ],
   };
   w.menorahs([{ at: [-100, floor, 7.5] }], 'menorah', [0]);
-  w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5] });
+  w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5] }, 1, 'menorah');
   shulchan(w, [-100, floor, -7.5]);
   incenseAltar(w, [-95, floor, 0], 5);
   w.fill('Ulam', [-61, U + 20], 22, 13);

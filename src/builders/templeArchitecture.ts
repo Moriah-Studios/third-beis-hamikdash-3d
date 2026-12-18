@@ -1473,12 +1473,12 @@ function columnParts(gilded: boolean): OrnamentPart[] {
  */
 function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const around = [6, 4, 2][detail]!;
+  const around = [5, 4, 2][detail]!;
   parts.push(halfTurned(detail < 2 ? [[1, 0], [0.96, 0.24], [0.72, 0.42], [0.5, 0.8]] : [[0.95, 0], [0.5, 0.8]], around, 0.36));
   if (detail) parts.push(halfTurned([[0.5, 0.7], [0.36, 6.9]], around, 0.6));
   else {
     // Each ring of old frond bases swells gently and tucks under the next, with no hard step between them.
-    const rings = 10;
+    const rings = 6;
     const radius = (i: number) => lerp(0.5, 0.36, i / rings);
     for (const i of range(rings)) {
       const [y0, y1] = [lerp(0.7, 6.7, i / rings), lerp(0.7, 6.7, (i + 1) / rings)];
@@ -1507,7 +1507,7 @@ function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
       return [at[0] + ((q[1] - p[1]) / l) * reach, at[1] - ((q[0] - p[0]) / l) * reach, at[2] - 0.13];
     };
     const width = (t: number) => 0.44 * Math.pow(Math.sin(Math.PI * (0.14 + 0.82 * t)), 0.75);
-    const steps = [14, 3, 2][detail]!;
+    const steps = [8, 3, 2][detail]!;
     for (const k of range(steps)) {
       const t0 = 0.1 + (0.9 * k) / steps;
       const t1 = 0.1 + (0.9 * (k + 1)) / steps;
@@ -1677,9 +1677,8 @@ function rosetteGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
     for (const s of signs) {
       const root = at(a + s * 0.36, 0.24, 0.06);
       const broad = at(a + s * 0.34, 0.7, 0.1);
-      const shoulder = at(a + s * 0.2, 0.93, 0.05);
       if (detail) petals.push([heart, broad, crest], [crest, broad, tip]);
-      else petals.push([heart, root, crest], [root, broad, crest], [crest, broad, shoulder], [crest, shoulder, tip]);
+      else petals.push([heart, root, crest], [root, broad, crest], [crest, broad, tip]);
     }
     if (detail === 0) {
       // A pointed sepal shows between two petals.
@@ -1688,7 +1687,7 @@ function rosetteGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
     }
   }
   const parts = [facets(petals)];
-  if (detail < 2) parts.push(bead([0, 0, 0.14], [0.25, 0.25, 0.2], true));
+  if (detail < 2) parts.push(bead([0, 0, 0.14], [0.25, 0.25, 0.2], true, detail === 0 ? 1 : 0));
   return merge(parts.map((g) => applyBoxUV(g, 1.2)));
 }
 
@@ -1774,7 +1773,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     palmIn: () => carved(0.35, applyBoxUV(palms[0]!.clone(), GOLD_TILE), [palms[1]!.clone(), 0.1], [palms[2]!.clone(), 0.17]),
     baluster: () => [{
       mat: 'shish',
-      geometry: lathe([[0.26, 0], [0.26, 0.08], [0.15, 0.12], [0.17, 0.2], [0.27, 0.36], [0.24, 0.5], [0.13, 0.72], [0.12, 0.84], [0.2, 0.9], [0.24, 0.94], [0.24, 1]], 9, 0.4, 0.3),
+      geometry: lathe([[0.26, 0], [0.26, 0.08], [0.15, 0.12], [0.17, 0.2], [0.27, 0.36], [0.24, 0.5], [0.13, 0.72], [0.12, 0.84], [0.2, 0.9], [0.24, 0.94], [0.24, 1]], 7, 0.4, 0.3),
       coarse: [
         { geometry: lathe([[0.26, 0.04], [0.15, 0.12], [0.27, 0.38], [0.125, 0.78], [0.24, 0.95]], 6, 0.4, 0.3), error: 0.035 },
         { geometry: lathe([[0.2, 0], [0.24, 0.38], [0.14, 0.8], [0.2, 1]], 4, 0.4, 0.3), error: 0.085 },
@@ -1795,12 +1794,12 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     grapes: () => carved(0.17, grapesGeometry(), [grapesGeometry(1), 0.045], [grapesGeometry(2), 0.13]),
     pomegranate: () => [{
       mat: 'inBronze',
-      geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 10),
+      geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 8),
       coarse: [{ geometry: lathe([[0, -1], [0.98, -0.2], [0.6, 0.75], [0.22, 1.0], [0.4, 1.4]], 6), error: 0.16 }],
     }],
     curtainRing: () => {
-      const fine = new THREE.TorusGeometry(1, 0.17, 6, 18);
-      const coarse = new THREE.TorusGeometry(1, 0.16, 4, 10);
+      const fine = new THREE.TorusGeometry(1, 0.17, 5, 12);
+      const coarse = new THREE.TorusGeometry(1, 0.16, 4, 9);
       const out: OrnamentPart[] = [{ mat: 'inGold', geometry: fine.toNonIndexed(), coarse: [{ geometry: coarse.toNonIndexed(), error: 0.07 }] }];
       fine.dispose();
       coarse.dispose();
@@ -1808,7 +1807,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     },
     cauldron: () => [{
       mat: 'bronze',
-      geometry: lathe([[0, 0.05], [0.6, 0.1], [0.95, 0.45], [1, 0.85], [0.86, 1.15], [1.02, 1.3], [0.94, 1.32], [0.78, 1.15], [0.9, 0.85], [0, 0.5]], 18),
+      geometry: lathe([[0, 0.05], [0.6, 0.1], [0.95, 0.45], [1, 0.85], [0.86, 1.15], [1.02, 1.3], [0.94, 1.32], [0.78, 1.15], [0.9, 0.85], [0, 0.5]], 14),
       coarse: [{ geometry: lathe([[0, 0.05], [0.85, 0.3], [1, 0.85], [0.86, 1.15], [1.0, 1.31], [0.8, 1.1], [0, 0.5]], 9), error: 0.08 }],
       shadow: 0.6,
     }],
@@ -1836,12 +1835,12 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
 }
 
 function bossGeometry(): THREE.BufferGeometry {
-  const g = lathe([[1, 0], [1, 0.14], [0.78, 0.2], [0.66, 0.42], [0.34, 0.62], [0, 0.7]], 14);
+  const g = lathe([[1, 0], [1, 0.14], [0.78, 0.2], [0.66, 0.42], [0.34, 0.62], [0, 0.7]], 10);
   return g.rotateX(Math.PI / 2);
 }
 /** Ring handle, radius 1, hanging from a lion-sized boss. */
 function doorRing(): THREE.BufferGeometry {
-  const ring = new THREE.TorusGeometry(0.8, 0.13, 8, 24).toNonIndexed();
+  const ring = new THREE.TorusGeometry(0.8, 0.13, 5, 12).toNonIndexed();
   ring.rotateX(-0.12);
   ring.translate(0, -0.72, 0.28);
   const plate = bossGeometry();
@@ -2691,6 +2690,20 @@ export const LISHKOS_AREAS = LISHKOS_HAKODESH.map(({ side: name }) => `Lishkos H
 
 /** Ramchal, Mishkanei Elyon 1:8–10: a block on pillars on each side of the House, and the cooking place in the north only. */
 export function buildLishkosRamchal(kit: Kit): void {
+  /** Warm cedar-shuttered backing + bronze/cedar lattice mullions inside every window reveal (no pitch-black voids). */
+  const dressWindow = (axis: Axis, c: number, y0: number, y1: number, face: number, out: number, w = 2): void => {
+    const l = c - w / 2 + 0.18;
+    const r = c + w / 2 - 0.18;
+    const back = face - out * 0.56;
+    const barD = face - out * 0.42;
+    kit.slab('cedar', axis, [l, r], [y0 + 0.08, y1 - 0.22], [Math.min(back, back - out * 0.12), Math.max(back, back - out * 0.12)]);
+    // Vertical center mullion + two horizontal transom bars.
+    kit.slab('shish', axis, [c - 0.07, c + 0.07], [y0 + 0.06, y1 - 0.16], [Math.min(barD, barD - out * 0.12), Math.max(barD, barD - out * 0.12)]);
+    for (const f of [0.36, 0.68]) {
+      const hy = lerp(y0, y1, f);
+      kit.slab('shish', axis, [l, r], [hy - 0.06, hy + 0.06], [Math.min(barD, barD - out * 0.12), Math.max(barD, barD - out * 0.12)]);
+    }
+  };
   for (const { side: name, lower, upper, pillars, lane } of LISHKOS_RAMCHAL) {
     const s = name === 'north' ? -1 : 1;
     const inner = s > 0 ? ('north' as const) : ('south' as const);
@@ -2698,9 +2711,13 @@ export function buildLishkosRamchal(kit: Kit): void {
     kit.wing(name, () => {
       kit.bounds('pave', lane);
       const [x0, x1] = lower.x;
+      const lowerEndBays: number[] = [];
       // Two storeys of full width. Each half has its own door: one to the space beside the House and one to the court.
       for (const [from, to, face] of [[56, 80, inner], [80, 104, outer]] as const) {
         const rect: Rect = [x0, x1, ...side(s, from, to)];
+        const isInner = face === inner;
+        const zSpan: P2 = [rect[2] + (isInner && s > 0 ? 1 : 0) + (!isInner && s < 0 ? 1 : 0), rect[3] - (isInner && s < 0 ? 1 : 0) - (!isInner && s > 0 ? 1 : 0)];
+        for (const c of bays(zSpan[0], zSpan[1], 2)) lowerEndBays.push(c);
         for (const [y0, y1] of [[0, 8], [8, 16]] as const) {
           block(kit, rect, y0, y1, {
             sides: { [face]: 10, east: 2, west: 2 },
@@ -2709,6 +2726,18 @@ export function buildLishkosRamchal(kit: Kit): void {
             mat: y0 ? 'wave' : 'limestone',
             base: false,
           });
+          // Dress long-face windows (skip the ground-floor doorway bay 2).
+          const longFace = face === 'north' ? rect[2] : rect[3];
+          const longOut = face === 'north' ? -1 : 1;
+          bays(x0, x1, 10).forEach((c, idx) => {
+            if (!y0 && idx === 2) return;
+            dressWindow('x', c, y0 + 2.4, y0 + 5.8, longFace, longOut, 2);
+          });
+          // Dress east/west end windows.
+          for (const c of bays(zSpan[0], zSpan[1], 2)) {
+            dressWindow('z', c, y0 + 2.4, y0 + 5.8, x1, 1, 2);
+            dressWindow('z', c, y0 + 2.4, y0 + 5.8, x0, -1, 2);
+          }
         }
       }
       const low: Rect = [x0, x1, ...lower.z];
@@ -2717,7 +2746,32 @@ export function buildLishkosRamchal(kit: Kit): void {
       kit.ring('shish', low, 15, cornice(1, 0.5));
       kit.box('pave', x0 + 0.1, x1 - 0.1, 16, 16.06, lower.z[0] + 0.1, lower.z[1] - 0.1);
       // The narrower top storey, whose long walls rest on the pillars.
-      block(kit, high, 16, 24, { sides: { [inner]: 10, [outer]: 10, east: 4, west: 4 }, window: { w: 2, h: 3.4, sill: 2.4, arch: true }, base: false });
+      // East and west arched windows are placed directly above the lower-storey bays for clean vertical alignment.
+      block(kit, high, 16, 24, { sides: { [inner]: 10, [outer]: 10 }, window: { w: 2, h: 3.4, sill: 2.4, arch: true }, base: false });
+      for (const faceName of [inner, outer] as const) {
+        const longFace = faceName === 'north' ? high[2] : high[3];
+        const longOut = faceName === 'north' ? -1 : 1;
+        for (const c of bays(x0, x1, 10)) dressWindow('x', c, 18.4, 21.8, longFace, longOut, 2);
+      }
+      const endZ: P2 = [high[2] + 1, high[3] - 1];
+      const sortedEndBays = [...lowerEndBays].sort((a, b) => a - b);
+      for (const [fx, out] of [[x0, -1], [x1, 1]] as const) {
+        const back = fx - out;
+        const proud: P2 = out > 0 ? [fx - 0.05, fx + 0.16] : [fx - 0.16, fx + 0.05];
+        const holes: Opening[] = sortedEndBays.map((c) => ({ a: [c - 1, c + 1], y: [18.4, 21.8], arch: true }));
+        kit.wall('limestone', 'z', endZ, [16, 24], [Math.min(back, fx), Math.max(back, fx)], holes);
+        for (const hole of holes) {
+          const c = (hole.a[0] + hole.a[1]) / 2;
+          kit.splay('limestone', 'z', hole.a, hole.y, fx, back + out * 0.1, [0.44, 0.4], 'dark');
+          kit.slab('shish', 'z', [hole.a[0] - 0.4, hole.a[1] + 0.4], [18.06, 18.4], [Math.min(fx - out * 0.05, fx + out * 0.32), Math.max(fx - out * 0.05, fx + out * 0.32)]);
+          kit.archivolt('shish', 'z', c, 20.74, 1, 0.4, proud);
+          for (const e of signs) {
+            const u = side(e, 1, 1.4);
+            kit.slab('shish', 'z', [c + u[0], c + u[1]], [18.4, 20.74], proud);
+          }
+          dressWindow('z', c, 18.4, 21.3, fx, out, 2);
+        }
+      }
       kit.ring('shish', high, 22.9, cornice(1.1, 0.5));
       kit.box('pave', x0 + 0.6, x1 - 0.6, 23.9, 24.1, upper.z[0] + 0.6, upper.z[1] - 0.6);
       kit.parapet('limestone', high, 24, 0.9, 1.1);
@@ -2741,18 +2795,33 @@ export function buildGateEilim(kit: Kit): void {
     kit.wing(gate.id, () => {
       const foot: Rect = [...x, ...z];
       const [cx, cz] = [(x[0] + x[1]) / 2, (z[0] + z[1]) / 2];
-      kit.box('limestone', ...x, y0, y1 - 0.2, ...z);
-      kit.box('shish', ...x, y1 - 0.2, y1, ...z);
+      const roofTop = gate.roof.y[1];
+      kit.box('limestone', ...x, y0, y1 - 1.2, ...z);
       kit.ring('shish', foot, y0, plinth(1.6, 0.3));
-      kit.ring('shish', foot, y1 - 2.2, cornice(2.2, 0.75));
-      for (const y of [15, 29.6, 44.2]) kit.ring('shish', foot, y, fillet(0.7, 0.22));
+      // Dedicated masonry pier collar enclosing the gatehouse parapet/merlon line (y = 22.2..25.0)
+      // so zero crenellations slice through bare pillar shafts.
+      const collar: Rect = [x[0] - 0.58, x[1] + 0.58, z[0] - 0.58, z[1] + 0.58];
+      kit.box('limestone', collar[0], collar[1], roofTop - 0.35, roofTop + 3.05, collar[2], collar[3]);
+      kit.ring('shish', collar, roofTop - 0.55, fillet(0.75, 0.25));
+      kit.ring('shish', collar, roofTop + 2.65, cornice(0.95, 0.42));
+      kit.box('shish', collar[0] - 0.14, collar[1] + 0.14, roofTop + 3.55, roofTop + 3.85, collar[2] - 0.14, collar[3] + 0.14);
+      // Horizontal shaft fillets clear of the roofline collar.
+      for (const y of [15, 31.0, 45.2]) kit.ring('shish', foot, y, fillet(0.7, 0.22));
+      // Monumental tapered lotus/palmette crowning capital flare & abacus slab (y = 55.2..60.0).
+      kit.ring('shish', foot, y1 - 4.8, fillet(0.65, 0.24));
+      kit.ring('gold', foot, y1 - 4.15, fillet(0.28, 0.14));
+      kit.ring('shish', foot, y1 - 3.85, [
+        [0, 0], [0.22, 0.45], [0.58, 1.25], [1.05, 2.05], [1.38, 2.55], [1.45, 2.95], [0, 2.95],
+      ]);
+      kit.ring('gold', [x[0] - 1.45, x[1] + 1.45, z[0] - 1.45, z[1] + 1.45], y1 - 0.9, fillet(0.32, 0.12));
+      kit.box('shish', x[0] - 1.55, x[1] + 1.55, y1 - 0.62, y1, z[0] - 1.55, z[1] + 1.55);
       // Four palms on each face that is clear of the gatehouse.
       for (const [axis, out] of [['x', -1], ['x', 1], ['z', -1], ['z', 1]] as const) {
         const front = (gate.side === 'east') === (axis === 'z') && out === (gate.inner ? 1 : -1) * (gate.side === 'north' ? -1 : 1);
-        for (const base of [2, 16.2, 30.8, 45.4]) {
-          if (!front && base < gate.roof.y[1] + 2) continue;
+        for (const base of [2, 16.2, 32.0, 46.2]) {
+          if (!front && base < roofTop + 4.0) continue;
           const at: P3 = axis === 'x' ? [cx, base, (out < 0 ? z[0] : z[1]) - out * 0.02] : [(out < 0 ? x[0] : x[1]) - out * 0.02, base, cz];
-          kit.put('palm', at, { ry: look(axis, out), s: [0.36, 1.1, 0.8] });
+          kit.put('palm', at, { ry: look(axis, out), s: [0.36, base > 45 ? 0.86 : 1.0, 0.8] });
         }
       }
     });

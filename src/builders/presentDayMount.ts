@@ -812,9 +812,9 @@ function westernWall(stone: Masonry) {
       stone.use(DRESSED, 0x4b4032).box(0, base + height - 0.16, zBack - 0.16, halfW * 2 - 0.48, 0.14, 0.22);
       return;
     }
-    // Deep recessed shadow tympanum backing the arched head.
+    // Recessed warm-shadowed limestone tympanum + iron/timber transom grille backing the arched head.
     if (arched) {
-      stone.use(DRESSED, SHADE).panel(0, base + 0.1, zBack + 0.14, halfW * 2 - 0.32, height - 0.1, Math.PI);
+      stone.use(DRESSED, 0x6c5e4c).panel(0, base + 0.1, zBack + 0.14, halfW * 2 - 0.32, height - 0.1, Math.PI);
     }
     const leafSpan = halfW * 2 - 0.58;
     const leafH = arched ? springH + Math.min(0.45, halfW * 0.18) : height - 0.2;
@@ -839,23 +839,86 @@ function westernWall(stone: Masonry) {
     if (leaves >= 2) {
       stone.use(DRESSED, 0x211912).box(0, base + 0.14, leafZ - 0.08, 0.08, leafH, 0.04);
     }
-    // Upper transom lintel beam under the arch.
+    // Upper transom lintel beam + vertical/horizontal fanlight grille under the arch.
     if (arched) {
-      stone.use(DRESSED, 0x3b2c1e).box(0, base + 0.14 + leafH, leafZ - 0.02, leafSpan + 0.12, 0.22, 0.22);
+      const transY = base + 0.14 + leafH;
+      const archCrownY = base + height - 0.18;
+      const tympH = Math.max(0.2, archCrownY - transY);
+      stone.use(DRESSED, 0x3b2c1e).box(0, transY, leafZ - 0.02, leafSpan + 0.12, 0.24, 0.22);
+      // Vertical iron/timber fanlight bars clipped neatly beneath the semicircular arch profile.
+      const barCount = Math.max(5, Math.round(leafSpan / 0.85));
+      for (let b = 1; b < barCount; b++) {
+        const bx = -leafSpan * 0.5 + (b / barCount) * leafSpan;
+        const frac = Math.min(0.98, Math.abs(bx) / (halfW - 0.2));
+        const maxBarH = Math.sqrt(Math.max(0, 1 - frac * frac)) * tympH - 0.06;
+        if (maxBarH > 0.25) {
+          stone.use(DRESSED, 0x2c2621).box(bx, transY + 0.22, leafZ + 0.04, 0.09, maxBarH, 0.08);
+        }
+      }
+      // Mid-tympanum horizontal transom tie rail.
+      if (tympH > 1.2) {
+        const railY = transY + tympH * 0.48;
+        const railHalf = Math.sqrt(Math.max(0, 1 - 0.48 * 0.48)) * (halfW - 0.24);
+        stone.use(DRESSED, 0x3b2c1e).box(0, railY, leafZ + 0.02, railHalf * 2, 0.16, 0.12);
+      }
+      // Subtle recessed pale inner arch reveal molding.
+      stone.use(DRESSED, 0xb8a686).arch(0, base + springH, zBack - 0.26, halfW - 0.22, 0.34, 0, height - springH - 0.12, 10);
     }
   };
 
-  // Deep recessed shaded gate passage & bronze-studded twin cedar/iron doors inside Chain Gate.
-  stone.use(DRESSED, SHADE).box(0, plaza + 11.7, -0.15, 9.8, esplanade + 4.7 - (plaza + 11.7), 0.4);
+  // Deep recessed warm-stone gate passage & bronze-studded twin cedar/iron doors inside Chain Gate.
+  stone.use(DRESSED, 0x6a5c4a).box(0, plaza + 11.7, -0.15, 9.8, esplanade + 4.7 - (plaza + 11.7), 0.4);
   recessedDoor(esplanade - 0.1, 4.4, 4.85, -1.05, 2, true, false);
-  // A low arcade closes the court on the north.
+  // A low arcade closes the court on the north (recessed reveals, doors & fanlights facing plaza +Z).
   stone.orient(...photo(304, 1451), bearing(photo(304, 1451), photo(607, 1451))).use(ASHLAR, LIMESTONE)
   for (let i = 0; i < 7; i++) {
     const u = 5.5 + i * 9
-    stone.box(u - 4.5, plaza - 9, -1.2, 1.6, 15, 2.4).arch(u, plaza + 1.4, -1.2, 3.7, 2.4, 0, 4.6)
+    stone.use(ASHLAR, LIMESTONE).box(u - 4.5, plaza - 9, -1.2, 1.6, 15, 2.4).arch(u, plaza + 1.4, -1.2, 3.7, 2.4, 0, 4.6)
+    // Pale dressed inner soffit/voussoir depth ring + jamb reveals + raised threshold sill.
+    stone.use(DRESSED, 0xcab99c).arch(u, plaza + 1.4, -1.95, 3.62, 0.72, 0, 4.28, 10)
+    for (const s of [-1, 1]) {
+      stone.use(DRESSED, 0xb6a484).box(u + s * 3.55, plaza - 0.15, -1.85, 0.34, 1.65, 1.25)
+    }
+    stone.use(DRESSED, 0xd4c4a8).box(u, plaza - 0.2, -1.7, 7.2, 0.32, 1.55)
+    // Recessed weathered cedar twin service doors with iron strap hinges facing the plaza (+Z).
+    const doorZ = -2.42
+    const doorH = 2.65
+    for (const s of [-1, 1]) {
+      const lx = u + s * 1.62
+      stone.use(DRESSED, s < 0 ? 0x523c2a : 0x493525).box(lx, plaza + 0.12, doorZ, 3.16, doorH, 0.16)
+      stone.use(DRESSED, 0x2f251d).box(lx, plaza + 0.12, doorZ + 0.085, 0.05, doorH, 0.02)
+      for (const f of [0.22, 0.56, 0.85]) {
+        const sy = plaza + 0.12 + doorH * f
+        stone.use(DRESSED, 0x352e28).box(lx, sy - 0.07, doorZ + 0.095, 3.04, 0.14, 0.035)
+        for (const sf of [-0.34, 0, 0.34]) {
+          stone.use(DRESSED, 0x947544).box(lx + sf * 3.0, sy - 0.035, doorZ + 0.115, 0.07, 0.07, 0.035)
+        }
+      }
+    }
+    stone.use(DRESSED, 0x241c15).box(u, plaza + 0.12, doorZ + 0.085, 0.1, doorH, 0.04)
+    // Timber transom lintel + arched fanlight grille bars over the recessed door.
+    const transY = plaza + 0.12 + doorH
+    stone.use(DRESSED, 0x433223).box(u, transY, doorZ + 0.04, 6.8, 0.24, 0.24)
+    for (let b = -3; b <= 3; b++) {
+      const bx = u + b * 0.85
+      const frac = Math.min(0.96, Math.abs(b * 0.85) / 3.5)
+      const maxH = Math.sqrt(Math.max(0, 1 - frac * frac)) * 2.15
+      if (maxH > 0.25) {
+        stone.use(DRESSED, 0x342c26).box(bx, transY + 0.22, doorZ + 0.08, 0.09, maxH, 0.08)
+      }
+    }
+    // Recessed carved stone tympanum backing each arch (warm limestone shade, never pitch black).
+    stone.use(DRESSED, 0x7b6b57).panel(u, plaza + 0.12, -2.62, 7.1, 4.95, 0)
   }
-  stone.box(64, plaza - 9, -1.2, 2.5, 15, 2.4)
-  stone.use(DRESSED, SHADE).box(33, plaza - 5, -3.2, 64, 11, 0.4)
+  stone.use(ASHLAR, LIMESTONE).box(64, plaza - 9, -1.2, 2.5, 15, 2.4)
+  // Continuous recessed warm-masonry gallery wall behind the arcade + stepped Old City retaining parapet skirt
+  // masking the low-res eye-level aerial terrain band behind the arcade.
+  stone.use(ASHLAR, 0x8f7f68).box(33, plaza - 5, -3.1, 66, 11.2, 0.5)
+  stone.use(ASHLAR, 0xc3b293).box(33, plaza + 5.8, -5.0, 82, 4.0, 1.8)
+  stone.use(DRESSED, PALE).box(33, plaza + 9.8, -5.0, 82.6, 0.42, 2.2)
+  for (let p = 0; p < 8; p++) {
+    stone.use(ASHLAR, 0xb8a686).box(1 + p * 9, plaza + 5.8, -4.0, 1.15, 4.0, 0.45)
+  }
   stone.use(DRESSED, PALE).box(32.5, plaza + 6, -1.3, 66, 0.4, 3.2)
   // Barclay's Gate (82 m N of SW corner, southern Kotel Plaza): blocked Herodian portal & 7.2 × 2.1 m lintel.
   const [bx, bz] = alongLowM(82.0)
