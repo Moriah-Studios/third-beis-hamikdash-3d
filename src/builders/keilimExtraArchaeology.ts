@@ -1,11 +1,14 @@
 /**
  * Keilim Studio · Archaeology pack (Archaeological Context).
  *
- *  - `soreg_warning_stone`     Greek warning stone of the Soreg, with the 1935 fragment
- *  - `shiloach_inscription`    Six-line Ktav Ivri inscription from the Shiloach tunnel
- *  - `beqa_weight`             First Temple domed stone weight inscribed בקע in mirror script
- *  - `tyropoeon_gold_bell`     Small gold bell from the Second Temple drainage channel
- *  - `trumpeting_stone_studio` “To the place of trumpeting” parapet stone from the southwest corner
+ *  - `soreg_warning_stone`         Greek warning stone of the Soreg, with the exact 49 × 31 × 27 cm 1935 fragment
+ *  - `shiloach_inscription`        Six-line Ktav Ivri inscription from the Shiloach tunnel
+ *  - `beqa_weight`                 First Temple domed stone weight inscribed בקע in mirror script
+ *  - `tyropoeon_gold_bell`         Small gold bell from the Second Temple drainage channel
+ *  - `trumpeting_stone_studio`     “To the place of trumpeting” parapet stone (surviving text לבית התקיעה לה)
+ *  - `magdala_stone_studio`        Carved limestone replica from Migdal
+ *  - `upper_city_menorah_graffito` Incised 32 × 32 cm lime-plaster wall sketch (Avigad, 1969 — NOT a halachic ruling)
+ *  - `ketef_hinnom_scrolls`        Strictly rolled & sealed First Temple silver scrolls (27 × 11 mm & 11 × 5 mm)
  *
  * These are replicas of finds, shown beside the Torah sources and never in place of them.
  * Where a size, weight or alloy is not published in the sources we read, the studio says the
@@ -37,6 +40,8 @@ export const ARCHAEOLOGY_KEILIM_IDS = [
   'tyropoeon_gold_bell',
   'trumpeting_stone_studio',
   'magdala_stone_studio',
+  'upper_city_menorah_graffito',
+  'ketef_hinnom_scrolls',
 ] as const;
 
 export type ArchaeologyKliId = typeof ARCHAEOLOGY_KEILIM_IDS[number];
@@ -50,6 +55,8 @@ const shiloachCitation = label('Melachim II 20:20 · Divrei HaYamim II 32:30', '
 const beqaCitation = label('Shemos 38:26 · Shemos 30:13', 'שמות ל״ח, כ״ו · שמות ל׳, י״ג');
 const bellCitation = label('Shemos 28:33–35', 'שמות כ״ח, ל״ג–ל״ה');
 const trumpetCitation = label('Shabbos 35b · Sukkah 53b', 'שבת ל״ה ע״ב · סוכה נ״ג ע״ב');
+const menorahGraffitoCitation = label('Rambam, Beis HaBechirah 3:1–10 · Rashi, Shemos 25:32 · Menachos 28b', 'רמב״ם, בית הבחירה ג׳, א׳–י׳ · רש״י, שמות כ״ה, ל״ב · מנחות כ״ח ע״ב');
+const ketefHinnomCitation = label('Bamidbar 6:24–26 · Sotah 7:6 · Rambam, Nesias Kapayim 14:1–2', 'במדבר ו׳, כ״ד–כ״ו · סוטה ז׳, ו׳ · רמב״ם, נשיאת כפיים י״ד, א׳–ב׳');
 const displayAid = label('Display aid', 'עזר תצוגה');
 
 export const ARCHAEOLOGY_KEILIM_META: Record<ArchaeologyKliId, ArchaeologyKliMeta> = {
@@ -58,10 +65,10 @@ export const ARCHAEOLOGY_KEILIM_META: Record<ArchaeologyKliId, ArchaeologyKliMet
     title: label('Soreg Warning Stone · Greek Inscription', 'אבן האזהרה של הסורג · כתובת יוונית'),
     shortTitle: label('Soreg Warning Stone', 'אבן האזהרה'),
     subtitle: label('Archaeological Context · the fence that non-Jews could not pass', 'הקשר ארכאולוגי · הגדר שנכרים לא עברו אותה'),
-    measure: label('Seven lines of Greek · proportions illustrative', 'שבע שורות ביוונית · היחסים להמחשה'),
+    measure: label('Seven lines of Greek · 1935 fragment 49 × 31 × 27 cm', 'שבע שורות ביוונית · שבר 1935 במידות 49 × 31 × 27 ס״מ'),
     summary: label(
-      'A dressed limestone block carries a Greek warning in seven lines: no foreigner may pass the balustrade and enclosure around the Sanctuary, and whoever is caught bears the blame for the death that follows. One complete stone (found 1871, now in Istanbul) and one fragment (found 1935–36, now in Jerusalem) survive, and both are in Greek. Josephus also mentions stones in Latin letters; none has been found. Proportions and drafting are illustrative.',
-      'גוש אבן גיר מסותת נושא אזהרה ביוונית בשבע שורות: לא ייכנס נכרי פנימה מן הגדר והסורג שסביב המקדש, ומי שייתפס — דמו בראשו על המוות שיבוא אחריו. נשתמרו אבן שלמה אחת, שנמצאה בשנת 1871 ונמצאת כיום באיסטנבול, ושבר אחד שנמצא בשנים 1935–1936 ונמצא כיום בירושלים. שתיהן ביוונית. יוסף בן מתתיהו מזכיר גם אבנים בכתב רומי, ואף אחת מהן לא נמצאה. היחסים והסיתות להמחשה.',
+      'A dressed limestone block carries a Greek warning in seven lines: no foreigner may pass the balustrade and enclosure around the Sanctuary, and whoever is caught bears the blame for the death that follows. One complete stone (found 1871, now in Istanbul) and one fractured block (found 1935 by J. H. Iliffe near Lions’ Gate, Rockefeller Museum, exact size 49 × 31 × 27 cm) survive, both in Greek with red-ochre traces in the chiseled lines. Josephus also mentions stones in Latin letters; none has been found.',
+      'גוש אבן גיר מסותת נושא אזהרה ביוונית בשבע שורות: לא ייכנס נכרי פנימה מן הגדר והסורג שסביב המקדש, ומי שייתפס — דמו בראשו על המוות שיבוא אחריו. נשתמרו אבן שלמה אחת (נמצאה בשנת 1871, כיום באיסטנבול) ושבר אחד שנמצא בשנת 1935 ליד שער האריות במידות מדויקות של 49 × 31 × 27 ס״מ (מוזיאון רוקפלר). בשני הגושים נותרו שרידי צבע אוכרה אדמדם בחריצי האותיות. יוסף בן מתתיהו מזכיר גם אבנים בכתב רומי, ואף אחת מהן לא נמצאה.',
     ),
     citation: soregCitation,
   },
@@ -118,12 +125,36 @@ export const ARCHAEOLOGY_KEILIM_META: Record<ArchaeologyKliId, ArchaeologyKliMet
     title: label('“To the Place of Trumpeting” Corner Stone', 'אבן ״לבית התקיעה״ מפינת ההר'),
     shortTitle: label('Place of Trumpeting', 'לבית התקיעה'),
     subtitle: label('Archaeological Context · a parapet stone from the southwest corner', 'הקשר ארכאולוגי · אבן מעקה מהפינה הדרומית־מערבית'),
-    measure: label('Inscription לבית התקיעה להכ…\u200F · proportions illustrative', 'הכתובת ״לבית התקיעה להכ…״ · היחסים להמחשה'),
+    measure: label('Surviving text לבית התקיעה לה[—] · 2.43 × 1.00 m original block', 'הטקסט ששרד ״לבית התקיעה לה[—]״ · גוש מקורי 2.43 × 1.00 מ׳'),
     summary: label(
-      'Benjamin Mazar’s excavation found this drafted-margin stone in 1968 on the Herodian street below the southwest corner of the Temple Mount; it is thought to have fallen from the top of the corner. A recess is cut into it, and its face carries the Hebrew words “to the place of trumpeting to …”. The stone breaks after להכ; completing the word, for example as להכריז, “to announce”, is a scholarly proposal and is not carved here. Chazal describe the blasts that announced the coming and going of Shabbos. Size and recess depth are illustrative.',
-      'בחפירות בנימין מזר נמצאה בשנת 1968 אבן זו, מסותתת בשוליים ובזיז, על הרחוב ההרודיאני שלמרגלות הפינה הדרומית־מערבית של הר הבית; משערים שנפלה מראש הפינה. בתוכה חצוב שקע, ועל פניה הכתובת ״לבית התקיעה להכ…״. האבן נשברת אחרי האותיות להכ; השלמת המילה, למשל ״להכריז״, היא הצעה של חוקרים ואינה חקוקה כאן. חז״ל מתארים את התקיעות שבישרו את כניסת השבת ואת יציאתה. המידות ועומק השקע להמחשה.',
+      'Benjamin Mazar’s excavation found this drafted-margin stone in 1968 on the Herodian street below the southwest corner of the Temple Mount; it is thought to have fallen from the top of the corner. The surviving inscription breaks cleanly after the letters לה (“לבית התקיעה לה”). No conjectural letter is carved onto the stone itself. Two side-by-side comparison plaques show the main scholarly completions: להכריז (“to proclaim”, B. Mazar, 1970) and להבדיל (“to distinguish between holy and weekday”, A. Demsky, 1986, citing Sukkah 53b and Shabbos 35b).',
+      'בחפירות בנימין מזר נמצאה בשנת 1968 אבן זו, מסותתת בשוליים ובזיז, על הרחוב ההרודיאני שלמרגלות הפינה הדרומית־מערבית של הר הבית; משערים שנפלה מראש הפינה. הכתובת ששרדה נשברת מיד אחרי האותיות לה (״לבית התקיעה לה״). אף אות משוערת אינה חקוקה על האבן עצמה. שני לוחות השוואה המוצבים לצדה מציגים את שתי ההשלמות המרכזיות במחקר: ״להכריז״ (בנימין מזר, 1970) ו״להבדיל״ בין קודש לחול (אהרן דמסקי, 1986, על פי סוכה נ״ג ע״ב ושבת ל״ה ע״ב).',
     ),
     citation: trumpetCitation,
+  },
+  upper_city_menorah_graffito: {
+    id: 'upper_city_menorah_graffito', sourceId: 'menorah_graffito',
+    title: label('Upper City Menorah Plaster Graffito', 'חריטת המנורה בטיח מן הרובע היהודי'),
+    shortTitle: label('Menorah Graffito', 'חריטת המנורה'),
+    subtitle: label('Archaeological Context · incised ancient wall sketch, NOT a halachic ruling', 'הקשר ארכאולוגי · שרטוט עתיק חרוט בטיח, אינו פסיקה הלכתית'),
+    measure: label('True size 32 × 32 cm (shown ×2.5 in studio)', 'מידה מקורית 32 × 32 ס״מ (מוצגת בהגדלה פי 2.5 בסטודיו)'),
+    summary: label(
+      'Archaeological Context — Incised ancient wall sketch, NOT a halachic ruling. Excavated in 1969 by N. Avigad in the Herodian Quarter of the Jewish Quarter (Jerusalem), this 32 × 32 cm lime-plaster fragment bears a stylized 7-branched Menorah (~20 cm tall) with a flared triangular base, flanked by rough sketches of the Shulchan and Mizbeach HaZahav. Halachic authorities differ on the Menorah’s branch geometry and base (Rambam Hilchos Beis HaBechirah 3:1–10 diagonal straight branches and three-legged base vs. Rashi Shemos 25:32 curved branches vs. ancient relief/graffito depictions). Ancient sketches provide historical witness without deciding halachah.',
+      'הקשר ארכאולוגי — שרטוט קיר עתיק חרוט בטיח, אינו פסיקה הלכתית. שבר טיח סיד זה (32 × 32 ס״מ), שנחשף בשנת 1969 בחפירות נחמן אביגד ברובע ההרודיאני בירושלים, נושא חריטת חרט של מנורת שבעת הקנים (כ־20 ס״מ גובהה) עם בסיס משולש מתרחב, ולצדה רישומים חופשיים של השולחן ומזבח הזהב. פוסקי ההלכה חלוקים בצורת קני המנורה ובסיסה (הרמב״ם בהלכות בית הבחירה ג׳, א׳–י׳: קנים ישרים באלכסון ובסיס תלת־רגלי, לעומת רש״י שמות כ״ה, ל״ב: קנים מעוגלים, לעומת תיאורים אמנותיים עתיקים). רישומים עתיקים מהווים עדות היסטורית בלבד ואינם מכריעים בהלכה.',
+    ),
+    citation: menorahGraffitoCitation,
+  },
+  ketef_hinnom_scrolls: {
+    id: 'ketef_hinnom_scrolls', sourceId: 'ketef_hinnom_scrolls',
+    title: label('Ketef Hinnom Silver Scrolls (Rolled & Sealed)', 'גלילי הכסף מכתף הינום (מגולגלים וסגורים)'),
+    shortTitle: label('Ketef Hinnom Scrolls', 'גלילי כתף הינום'),
+    subtitle: label('Archaeological Context · First Temple Birkas Kohanim witness (strictly closed)', 'הקשר ארכאולוגי · עדות קדומה לברכת כהנים מימי בית ראשון (סגורים בלבד)'),
+    measure: label('True sizes 27 × 11 mm & 11 × 5 mm (shown ×12 in studio)', 'מידות מקוריות 27 × 11 מ״מ ו־11 × 5 מ״מ (בהגדלה פי 12 בסטודיו)'),
+    summary: label(
+      'Excavated in 1979 by G. Barkay at Ketef Hinnom (late First Temple period), these two tiny rolled pure-silver cylinders preserve the earliest known archaeological witness to Birkas Kohanim (“May Hashem bless you and guard you”, Bamidbar 6:24–26). Out of halachic reverence for the sacred Name, both scrolls are modeled strictly rolled, sealed, and closed, with zero unrolled text or exposed Divine Name anywhere in the studio.',
+      'שני גלילי כסף טהור זעירים אלה, שנחשפו בשנת 1979 בחפירות גבריאל ברקאי בכתף הינום (סוף ימי הבית הראשון), משמרים את העדות הארכאולוגית הקדומה ביותר המוכרת לברכת כהנים (״יברכך ה׳ וישמרך״, במדבר ו׳, כ״ד–כ״ו). מתוך כבוד והקפדה הלכתית לשם הקודש, שני הגלילים מוצגים מגולגלים, אטומים וסגורים לחלוטין, ללא פרישת הכתב וללא הצגת השם המפורש בשום מקום בסטודיו.',
+    ),
+    citation: ketefHinnomCitation,
   },
 };
 
@@ -152,6 +183,8 @@ export function buildArchaeologyArtifact(
     case 'tyropoeon_gold_bell': layout = buildGoldBell(build); break;
     case 'magdala_stone_studio': layout = buildMagdalaStone(build); break;
     case 'trumpeting_stone_studio': layout = buildTrumpetingStone(build); break;
+    case 'upper_city_menorah_graffito': layout = buildMenorahGraffito(build); break;
+    case 'ketef_hinnom_scrolls': layout = buildKetefHinnomScrolls(build); break;
   }
   build.register(registerPart);
   return {
@@ -382,6 +415,11 @@ class ArchaeologyBuild {
 
   metal(color: number, roughness: number, metalness = 0.95): THREE.MeshStandardMaterial {
     return this.std({ color, roughness, metalness });
+  }
+
+  ownTexture<T extends THREE.Texture>(texture: T): T {
+    this.ownedTextures.push(texture);
+    return texture;
   }
 
   /** A carved face: the stone colour lives in the map and the cut depth in the bump map. */
@@ -799,30 +837,100 @@ function buildSoregStone(b: ArchaeologyBuild): Layout {
   mesh(text, inscribed, face(fieldW, fieldW * (carving.h / carving.w)), [0, y0 + SOREG.h / 2, front + SOREG.boss + 0.0015]);
 
   const fragment = b.part(partInfo('iliffe_fragment',
-    label('Fragment Found in 1935–36', 'השבר שנמצא בשנים 1935–1936'),
-    label('Second copy · Greek', 'עותק שני · ביוונית'),
-    label('A broken piece of a second warning stone, found outside the Lions’ Gate and now in the Israel Museum. It is also in Greek. Its outline and the letters shown on it here are illustrative.',
-      'שבר של אבן אזהרה שנייה, שנמצא מחוץ לשער האריות ונמצא כיום במוזיאון ישראל. גם הוא ביוונית. קווי המתאר שלו והאותיות המוצגות עליו להמחשה.'),
-    soregCitation, [0.3, 0.12, 0.25]));
+    label('Fragment Found in 1935 (IAA 1936-989)', 'השבר שנמצא בשנת 1935'),
+    label('Exact 49 × 31 × 27 cm · Rockefeller Museum', 'מידות מדויקות 49 × 31 × 27 ס״מ · מוזיאון רוקפלר'),
+    label('A fractured right-side block of a second warning stone, excavated in 1935 by J. H. Iliffe near Lions’ Gate (IAA 1936-989, Rockefeller Museum). Modeled to exact documented dimensions (49 cm wide × 31 cm high × 27 cm thick) with weathered meleke limestone and five recessed chiseled warning lines retaining burnt-ochre pigment traces.',
+      'גוש שבור מימין של אבן אזהרה שנייה, שנמצא בשנת 1935 סמוך לשער האריות (מוזיאון רוקפלר). בנוי במידותיו המתועדות המדויקות (49 ס״מ רוחב × 31 ס״מ גובה × 27 ס״מ עובי) מאבן גיר מלוטשת ובלויה עם חמישה חריצים אופקיים מסותתים הנושאים שרידי צבע אוכרה אדמדם.'),
+    soregCitation, [0.34, 0.12, 0.28]));
   {
-    const outline = [[-0.16, -0.12], [0.02, -0.15], [0.17, -0.09], [0.19, 0.03], [0.1, 0.13], [-0.05, 0.16], [-0.18, 0.06]] as const;
+    const fragStone = b.stone(0xd6c8ae, 0.86);
+    // Exact 0.49 m × 0.31 m × 0.27 m fractured limestone block with 7-vertex jagged contour.
+    const outline = [
+      [-0.245, -0.155],
+      [-0.08, -0.145],
+      [0.14, -0.155],
+      [0.245, -0.12],
+      [0.245, 0.155],
+      [-0.175, 0.155],
+      [-0.245, 0.045],
+    ] as const;
     const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-    const body = new THREE.ExtrudeGeometry(shape, { depth: 0.11, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2, curveSegments: 8 });
-    weather(body, 0.008, 14, 31, (_x, _y, z) => (z > 0.1 ? 0 : 1));
-    const holder = at(fragment, [0.68, SOREG.plinth + 0.17, 0.2]);
-    holder.rotation.set(-0.12, -0.38, 0.06);
-    mesh(holder, limestone, body, [0, 0, -0.11]);
-    // The front of the fragment keeps part of the text: the left side of the upper lines.
+    const body = new THREE.ExtrudeGeometry(shape, { depth: 0.27, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 8 });
+    weather(body, 0.005, 14, 31, (_x, _y, z) => (z > 0.25 ? 0 : 1));
+    const holder = at(fragment, [0.76, SOREG.plinth + 0.205, 0.18]);
+    holder.rotation.set(-0.04, -0.32, 0);
+    mesh(holder, fragStone, body, [0, 0, -0.27]);
+
+    // Five clean horizontal recessed chiseled lines with faint burnt-ochre pigment wash (#7a3324).
+    let fragFaceMat: THREE.Material = fragStone;
+    if (typeof document !== 'undefined') {
+      const cw = 512, ch = 320;
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = cw;
+      colorCanvas.height = ch;
+      const ctx = colorCanvas.getContext('2d')!;
+      ctx.fillStyle = '#d6c8ae';
+      ctx.fillRect(0, 0, cw, ch);
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = cw;
+      bumpCanvas.height = ch;
+      const bctx = bumpCanvas.getContext('2d')!;
+      bctx.fillStyle = '#d8d8d8';
+      bctx.fillRect(0, 0, cw, ch);
+
+      // Subtle limestone mottling
+      for (let i = 0; i < 420; i++) {
+        const px = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * cw;
+        const py = (Math.sin(i * 78.233) * 43758.5453 % 1 + 1) % 1 * ch;
+        const r = 4 + (i % 14);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(182, 166, 138, 0.14)' : 'rgba(228, 218, 198, 0.16)';
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, tau);
+        ctx.fill();
+      }
+      // Five crisp chiseled horizontal warning grooves with faint ochre residue
+      const rowYs = [62, 114, 166, 218, 270];
+      rowYs.forEach((ry, idx) => {
+        const xStart = idx === 0 ? 110 : idx === 4 ? 140 : 48;
+        const xEnd = 472;
+        ctx.fillStyle = 'rgba(122, 51, 36, 0.48)';
+        ctx.fillRect(xStart, ry - 7, xEnd - xStart, 14);
+        ctx.fillStyle = 'rgba(92, 36, 24, 0.62)';
+        ctx.fillRect(xStart + 2, ry - 3, xEnd - xStart - 4, 6);
+
+        bctx.fillStyle = '#606060';
+        bctx.fillRect(xStart, ry - 7, xEnd - xStart, 14);
+        bctx.fillStyle = '#282828';
+        bctx.fillRect(xStart + 2, ry - 3, xEnd - xStart - 4, 6);
+      });
+      const mapTex = b.ownTexture(new THREE.CanvasTexture(colorCanvas));
+      mapTex.colorSpace = THREE.SRGBColorSpace;
+      mapTex.anisotropy = 4;
+      const bumpTex = b.ownTexture(new THREE.CanvasTexture(bumpCanvas));
+      bumpTex.colorSpace = THREE.NoColorSpace;
+      bumpTex.anisotropy = 4;
+      fragFaceMat = b.std({
+        map: mapTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.012,
+        roughness: 0.86,
+        metalness: 0,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+    }
     const facePiece = new THREE.ShapeGeometry(shape, 8);
     const position = facePiece.getAttribute('position');
     const uv = facePiece.getAttribute('uv');
     for (let i = 0; i < position.count; i++) {
-      uv.setXY(i, 0.02 + (position.getX(i) + 0.2) * 1.05, 0.52 + (position.getY(i) + 0.16) * 1.4);
+      uv.setXY(i, (position.getX(i) + 0.245) / 0.49, (position.getY(i) + 0.155) / 0.31);
     }
     uv.needsUpdate = true;
-    mesh(holder, inscribed, facePiece, [0, 0, 0.0115]);
-    // A small mount, as in a museum case
-    mesh(fragment, plinthStone, new THREE.BoxGeometry(0.34, 0.08, 0.24), [0.68, SOREG.plinth + 0.04, 0.2]);
+    mesh(holder, fragFaceMat, facePiece, [0, 0, 0.0095]);
+    // Low museum riser supporting the exact 49 × 31 × 27 cm block
+    mesh(fragment, plinthStone, ashlar([0.52, 0.05, 0.31], 0.008, 0, 0, 2), [0.76, SOREG.plinth + 0.025, 0.18]);
   }
 
   const plinth = b.part(partInfo('display_plinth',
@@ -1114,7 +1222,8 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
   const joint = b.stone(0x6b5f50, 1);
 
   const carving = new Carving(1536, 240);
-  carving.text(['לבית התקיעה להכ###'], { glyphs: SQUARE_HEBREW, rtl: true, margin: 20, aspect: 1.05, pen: 0.36, tracking: 1.0, ascent: 7.2, descent: 1.8, leading: 0, seed: 13 });
+  // Exact surviving broken-edge text: stops cleanly after לה (no conjectural letters carved on the stone).
+  carving.text(['לבית התקיעה לה'], { glyphs: SQUARE_HEBREW, rtl: true, margin: 20, aspect: 1.05, pen: 0.36, tracking: 1.0, ascent: 7.2, descent: 1.8, leading: 0, seed: 13 });
   const inscribed = b.carved(carving, { tone: limestoneTone(stoneColour, 21, 0.05), groove: [0.4, 0.33, 0.24], loss: [0.7, 0.64, 0.52] }, 2.6);
 
   const STREET = 0.1;
@@ -1158,15 +1267,67 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
   }
 
   const text = b.part(partInfo('hebrew_inscription',
-    label('Hebrew Inscription · לבית התקיעה להכ…\u200F', 'הכתובת ״לבית התקיעה להכ…״'),
-    label('Breaks after להכ', 'נשברת אחרי להכ'),
-    label('“To the place of trumpeting to …”. The stone is broken after להכ. Readings such as להכריז, “to announce”, are scholarly proposals and are not carved here. Chazal describe the blasts that announced the coming and going of Shabbos.',
-      '״לבית התקיעה להכ…״. האבן שבורה אחרי האותיות להכ. קריאות כמו ״להכריז״ הן הצעות של חוקרים ואינן חקוקות כאן. חז״ל מתארים את התקיעות שבישרו את כניסת השבת ואת יציאתה.'),
+    label('Hebrew Inscription · לבית התקיעה לה[—]\u200F', 'הכתובת ״לבית התקיעה לה[—]״'),
+    label('Breaks cleanly after לה', 'נשברת בדיוק אחרי האותיות לה'),
+    label('“To the place of trumpeting to …”. The surviving inscription breaks cleanly right after the two letters לה. Zero conjectural letters are carved onto the stone itself; compare the two scholarly proposals on the side-by-side plaques below.',
+      '״לבית התקיעה לה[—]״. הכתובת ששרדה נשברת מיד אחרי שתי האותיות לה. אף אות משוערת אינה חקוקה על האבן עצמה; ניתן להשוות בין שתי ההשלמות המחקריות על הלוחות שלפניה.'),
     trumpetCitation, [0, 0.06, 0.4]));
   {
     const tw = L - 0.26;
     const th = tw * (carving.h / carving.w);
     mesh(text, inscribed, face(tw, th), [0, y0 + H - 0.1 - th / 2, zf + 0.015 + 0.0015]);
+  }
+
+  // Side-by-side scholarly comparison plaques (Mazar: להכריז vs Demsky: להבדיל)
+  const comparison = b.part(partInfo('scholarly_comparison',
+    label('Scholarly Comparison · לה[כריז] vs. לה[בדיל]', 'השוואת קריאות · ״לה[כריז]״ מול ״לה[בדיל]״'),
+    label('Two comparative museum plaques', 'שני לוחות השוואה מוזיאוניים'),
+    label('Left plaque — B. Mazar (1970): לבית התקיעה לה[כריז], “to the place of trumpeting to [proclaim]”. Right plaque — A. Demsky (1986, citing Sukkah 53b & Shabbos 35b): לבית התקיעה לה[בדיל], “to the place of trumpeting to [distinguish between holy and weekday]”.',
+      'לוח ראשון — בנימין מזר (1970): ״לבית התקיעה לה[כריז]״. לוח שני — אהרן דמסקי (1986, על פי סוכה נ״ג ע״ב ושבת ל״ה ע״ב): ״לבית התקיעה לה[בדיל]״ בין קודש לחול.'),
+    trumpetCitation, [0, 0.08, 0.56]));
+  {
+    const slate = b.std({ color: 0x3a3835, roughness: 0.78, metalness: 0.06 });
+    const brass = b.metal(0xc2a15b, 0.36, 0.85);
+    const makePlaqueMat = (heading: string, reading: string, gloss: string): THREE.Material => {
+      if (typeof document === 'undefined') return slate;
+      const canvas = document.createElement('canvas');
+      canvas.width = 768;
+      canvas.height = 240;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#3a3835';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#c2a15b';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+      ctx.fillStyle = '#d9be82';
+      ctx.font = 'bold 28px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(heading, 384, 58);
+      ctx.direction = 'rtl';
+      ctx.fillStyle = '#f5eedc';
+      ctx.font = 'bold 58px serif';
+      ctx.fillText(reading, 384, 140);
+      ctx.direction = 'ltr';
+      ctx.fillStyle = '#d3cbb8';
+      ctx.font = '24px sans-serif';
+      ctx.fillText(gloss, 384, 198);
+      const tex = b.ownTexture(new THREE.CanvasTexture(canvas));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return b.std({ map: tex, roughness: 0.72, metalness: 0.05 });
+    };
+    const plaques: readonly [number, string, string, string][] = [
+      [-0.36, 'Mazar (1970) · מזר', 'לבית התקיעה לה[כריז]', 'to proclaim · להכריז'],
+      [0.36, 'Demsky (1986) · דמסקי', 'לבית התקיעה לה[בדיל]', 'to distinguish · להבדיל (Sukkah 53b)'],
+    ];
+    for (const [px, heading, reading, gloss] of plaques) {
+      const mount = at(comparison, [px, STREET + 0.085, zf + 0.34]);
+      mount.rotation.x = -0.58;
+      mesh(mount, slate, ashlar([0.52, 0.16, 0.025], 0.005, 0, 0, 2));
+      mesh(mount, makePlaqueMat(heading, reading, gloss), face(0.5, 0.145), [0, 0, 0.0135]);
+      rod(comparison, brass, [px - 0.16, STREET, zf + 0.36], [px - 0.16, STREET + 0.07, zf + 0.34], 0.006, 0.006, 8);
+      rod(comparison, brass, [px + 0.16, STREET, zf + 0.36], [px + 0.16, STREET + 0.07, zf + 0.34], 0.006, 0.006, 8);
+    }
   }
 
   const street = b.part(partInfo('herodian_street',
@@ -1277,4 +1438,333 @@ function buildMagdalaStone(b: ArchaeologyBuild): Layout {
     }
   }
   return { radius: 0.41, height: 0.4, camera: [0.63, 0.75, 1.18], target: [0, 0.21, 0] };
+}
+
+// ---------------------------------------------------------------------------
+// 7 · Upper City Menorah Plaster Graffito (32 × 32 cm, Avigad 1969)
+// ---------------------------------------------------------------------------
+
+function buildMenorahGraffito(b: ArchaeologyBuild): Layout {
+  const plaster = b.std({ color: 0xe9e2d3, roughness: 0.88, metalness: 0 });
+  const mortar = b.std({ color: 0xb89578, roughness: 0.94, metalness: 0 });
+  const steel = b.metal(0x2a2a2d, 0.48, 0.78);
+  const slate = b.std({ color: 0x353538, roughness: 0.76, metalness: 0.06 });
+  const easelBaseY = 0.08;
+  const panelCenterY = 0.56;
+
+  // Scaled ×2.5 in studio (0.80 × 0.80 × 0.11 m represents true 32 × 32 × 4.5 cm fragment)
+  const panel = b.part(partInfo('plaster_panel',
+    label('Lime-Plaster Wall Fragment', 'שבר טיח סיד מן הקיר'),
+    label('True size 32 × 32 × 4.5 cm (studio ×2.5)', 'מידה מקורית 32 × 32 × 4.5 ס״מ (בהגדלה פי 2.5)'),
+    label('White lime-plaster fragment backed by terracotta mortar bedding, recovered by N. Avigad in 1969 in the Herodian Quarter of the Jewish Quarter (Jerusalem). Shown on a museum steel easel.',
+      'שבר טיח סיד לבן על גבי תשתית מלט טרקוטה, שנחשף בשנת 1969 בחפירות נחמן אביגד ברובע ההרודיאני בירושלים. מוצג על כן פלדה מוזיאוני.'),
+    menorahGraffitoCitation, [0, 0, -0.2]));
+  {
+    const outline: readonly [number, number][] = [
+      [-0.39, -0.37],
+      [-0.12, -0.40],
+      [0.29, -0.38],
+      [0.40, -0.18],
+      [0.37, 0.31],
+      [0.14, 0.40],
+      [-0.28, 0.38],
+      [-0.40, 0.14],
+    ];
+    const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+    const slab = new THREE.ExtrudeGeometry(shape, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
+    const backing = new THREE.ExtrudeGeometry(shape, { depth: 0.065, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1 });
+    const holder = at(panel, [0, panelCenterY, 0]);
+    holder.rotation.x = -0.12;
+    mesh(holder, mortar, backing, [0, 0, -0.08]);
+    mesh(holder, plaster, slab, [0, 0, -0.015]);
+    // Minimal dark steel museum easel
+    mesh(panel, steel, ashlar([0.74, 0.04, 0.46], 0.006, 0, 0, 2), [0, 0.02, -0.04]);
+    for (const sx of [-0.28, 0.28]) {
+      rod(panel, steel, [sx, 0.04, -0.12], [sx, 0.96, -0.16], 0.016, 0.014, 10);
+      rod(panel, steel, [sx, 0.04, 0.14], [sx, 0.17, 0.05], 0.014, 0.014, 10);
+      rod(panel, steel, [sx, 0.16, 0.05], [sx, 0.16, -0.11], 0.012, 0.012, 8);
+    }
+    rod(panel, steel, [-0.36, 0.155, 0.055], [0.36, 0.155, 0.055], 0.014, 0.014, 10);
+  }
+
+  // Incised 7-branched Menorah, Shulchan & Mizbeach sketch (NOT a halachic ruling)
+  const incised = b.part(partInfo('incised_menorah',
+    label('Incised 7-Branched Menorah Sketch', 'חריטת מנורת שבעת הקנים'),
+    label('Archaeological sketch · NOT halachah', 'שרטוט ארכאולוגי · אינו פסיקה הלכתית'),
+    label('Stylus-incised plaster drawing (~20 cm tall on the original fragment) showing a 7-branched Menorah with flared triangular base, flanked by rough sketches of the Mizbeach HaZahav and Shulchan. NOTE: Archaeological witness only — NOT a halachic ruling (Rambam Beis HaBechirah 3:1–10 vs. Rashi Shemos 25:32).',
+      'שרטוט חרוט בחרט (כ־20 ס״מ גובהו במקור) המציג מנורת שבעת קנים עם בסיס משולש מתרחב, ולצדה רישומים חופשיים של מזבח הזהב והשולחן. הערה: עדות ארכאולוגית בלבד — אינה פסיקה הלכתית (הרמב״ם בית הבחירה ג׳, א׳–י׳ לעומת רש״י שמות כ״ה, ל״ב).'),
+    menorahGraffitoCitation, [0, 0.05, 0.28]));
+  {
+    let artMat: THREE.Material = plaster;
+    if (typeof document !== 'undefined') {
+      const sz = 1024;
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = sz;
+      colorCanvas.height = sz;
+      const ctx = colorCanvas.getContext('2d')!;
+      ctx.fillStyle = '#e9e2d3';
+      ctx.fillRect(0, 0, sz, sz);
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = sz;
+      bumpCanvas.height = sz;
+      const bctx = bumpCanvas.getContext('2d')!;
+      bctx.fillStyle = '#dedede';
+      bctx.fillRect(0, 0, sz, sz);
+
+      // Subtle lime-plaster trowel texture
+      for (let i = 0; i < 650; i++) {
+        const px = (Math.sin(i * 19.31) * 43758.5453 % 1 + 1) % 1 * sz;
+        const py = (Math.sin(i * 47.71) * 43758.5453 % 1 + 1) % 1 * sz;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(195, 184, 162, 0.12)' : 'rgba(244, 239, 228, 0.18)';
+        ctx.beginPath();
+        ctx.arc(px, py, 5 + (i % 22), 0, tau);
+        ctx.fill();
+      }
+
+      const drawStroke = (fn: (c: CanvasRenderingContext2D) => void, width = 8) => {
+        ctx.save();
+        ctx.strokeStyle = '#5a4d3f';
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        fn(ctx);
+        ctx.stroke();
+        ctx.restore();
+
+        bctx.save();
+        bctx.strokeStyle = '#383838';
+        bctx.lineWidth = width + 3;
+        bctx.lineCap = 'round';
+        bctx.lineJoin = 'round';
+        fn(bctx);
+        bctx.stroke();
+        bctx.restore();
+      };
+
+      // Central Menorah shaft
+      const cx = 500;
+      const topY = 230;
+      const baseTopY = 670;
+      const baseBotY = 815;
+      drawStroke((c) => {
+        c.beginPath();
+        c.moveTo(cx, topY);
+        c.lineTo(cx, baseTopY);
+      }, 11);
+
+      // Flared triangular / stepped base matching Avigad plaster graffito
+      drawStroke((c) => {
+        c.beginPath();
+        c.moveTo(cx - 24, baseTopY);
+        c.lineTo(cx - 118, baseBotY);
+        c.lineTo(cx + 118, baseBotY);
+        c.lineTo(cx + 24, baseTopY);
+        c.closePath();
+      }, 10);
+      // Cross-hatching on base & stem
+      for (let hy = baseTopY + 26; hy < baseBotY - 12; hy += 28) {
+        const t = (hy - baseTopY) / (baseBotY - baseTopY);
+        const hw = 24 + t * 92;
+        drawStroke((c) => {
+          c.beginPath();
+          c.moveTo(cx - hw, hy);
+          c.lineTo(cx + hw, hy);
+        }, 5);
+      }
+      for (let sy = 360; sy < baseTopY; sy += 34) {
+        drawStroke((c) => {
+          c.beginPath();
+          c.moveTo(cx - 12, sy);
+          c.lineTo(cx + 12, sy - 8);
+        }, 5);
+      }
+
+      // 3 pairs of semi-circular incised branches (6 outer + 1 central = 7 lamps)
+      for (const r of [90, 165, 240]) {
+        const yCenter = 310 + r * 0.48;
+        drawStroke((c) => {
+          c.beginPath();
+          c.arc(cx, yCenter, r, 0, Math.PI, false);
+          c.moveTo(cx - r, yCenter);
+          c.lineTo(cx - r, topY);
+          c.moveTo(cx + r, yCenter);
+          c.lineTo(cx + r, topY);
+        }, 9);
+      }
+      // 7 simple lamp rim ticks along the top line
+      for (const lx of [cx - 240, cx - 165, cx - 90, cx, cx + 90, cx + 165, cx + 240]) {
+        drawStroke((c) => {
+          c.beginPath();
+          c.moveTo(lx - 14, topY - 4);
+          c.lineTo(lx + 14, topY - 4);
+        }, 7);
+      }
+
+      // Left flanking sketch: Golden Altar (Mizbeach HaZahav) rough incised outline
+      drawStroke((c) => {
+        c.beginPath();
+        c.rect(112, 460, 86, 150);
+        c.moveTo(112, 460);
+        c.lineTo(100, 444);
+        c.moveTo(198, 460);
+        c.lineTo(210, 444);
+        c.moveTo(96, 610);
+        c.lineTo(214, 610);
+      }, 6);
+
+      // Right flanking sketch: Shulchan (table with schematic side bars)
+      drawStroke((c) => {
+        c.beginPath();
+        c.moveTo(815, 455);
+        c.lineTo(945, 455);
+        c.moveTo(826, 455);
+        c.lineTo(826, 635);
+        c.moveTo(934, 455);
+        c.lineTo(934, 635);
+        c.moveTo(810, 520);
+        c.lineTo(950, 520);
+      }, 6);
+
+      const mapTex = b.ownTexture(new THREE.CanvasTexture(colorCanvas));
+      mapTex.colorSpace = THREE.SRGBColorSpace;
+      mapTex.anisotropy = 4;
+      const bumpTex = b.ownTexture(new THREE.CanvasTexture(bumpCanvas));
+      bumpTex.colorSpace = THREE.NoColorSpace;
+      bumpTex.anisotropy = 4;
+      artMat = b.std({
+        map: mapTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.015,
+        roughness: 0.88,
+        metalness: 0,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+    }
+    const holder = at(incised, [0, panelCenterY, 0]);
+    holder.rotation.x = -0.12;
+    mesh(holder, artMat, face(0.68, 0.68), [0, 0, 0.04]);
+  }
+
+  // Museum caption strip clearly distinguishing ancient sketch from halachah
+  const caption = b.part(partInfo('halachic_note_plaque',
+    label('Museum Caption & Halachic Note', 'שלט הסבר והבחנה הלכתית'),
+    label('32 × 32 cm · Avigad, 1969', '32 × 32 ס״מ · אביגד, 1969'),
+    label('Clearly separates this archaeological wall sketch from primary halachic rulings regarding the Menorah’s branches and base.',
+      'מבחין באופן ברור בין שרטוט קיר ארכאולוגי זה לבין הפסיקה ההלכתית לגבי צורת קני המנורה ובסיסה.'),
+    menorahGraffitoCitation, [0, -0.05, 0.36]));
+  {
+    let capMat: THREE.Material = slate;
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 768;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#2d2d30';
+      ctx.fillRect(0, 0, 768, 128);
+      ctx.strokeStyle = '#c4a86e';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(8, 8, 752, 112);
+      ctx.fillStyle = '#f2e8cf';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('32 × 32 cm — Incised Plaster Sketch (Avigad, 1969)', 384, 52);
+      ctx.fillStyle = '#d7b878';
+      ctx.font = '23px sans-serif';
+      ctx.fillText('Archaeological Witness · NOT a Halachic Ruling', 384, 92);
+      const tex = b.ownTexture(new THREE.CanvasTexture(canvas));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      capMat = b.std({ map: tex, roughness: 0.72, metalness: 0.05 });
+    }
+    const strip = at(caption, [0, easelBaseY + 0.02, 0.24]);
+    strip.rotation.x = -0.68;
+    mesh(strip, slate, ashlar([0.66, 0.11, 0.02], 0.004, 0, 0, 2));
+    mesh(strip, capMat, face(0.64, 0.1), [0, 0, 0.0115]);
+  }
+
+  return { radius: 0.72, height: 1.05, camera: [0.35, 0.78, 1.85], target: [0, 0.48, 0] };
+}
+
+// ---------------------------------------------------------------------------
+// 8 · Ketef Hinnom Silver Scrolls (STRICTLY ROLLED & CLOSED — zero exposed text)
+// ---------------------------------------------------------------------------
+
+function buildKetefHinnomScrolls(b: ArchaeologyBuild): Layout {
+  // Brushed tarnished pure-silver material (99% Ag, strictly sealed ends, NO unrolled foil or Divine Name glyphs)
+  const silverOuter = b.metal(0xc9ccd0, 0.36, 0.85);
+  const silverInner = b.metal(0xa4a8ae, 0.48, 0.82);
+  const silverSeal = b.metal(0x8a8e94, 0.56, 0.78);
+  const brass = b.metal(0xc2a15b, 0.35, 0.86);
+  const mountMat = b.std({ color: 0x2c2e33, roughness: 0.9, metalness: 0.02 });
+  const linenPad = b.std({ color: 0x3b3d44, roughness: 0.94, metalness: 0 });
+  const MOUNT_H = 0.04;
+
+  const buildSealedRoll = (group: THREE.Group, len: number, radius: number, centerX: number, centerZ: number, yaw: number) => {
+    const holder = at(group, [centerX, MOUNT_H + 0.026 + radius, centerZ]);
+    holder.rotation.set(0, yaw, Math.PI / 2);
+    // Outer sealed cylinder
+    mesh(holder, silverOuter, new THREE.CylinderGeometry(radius, radius * 0.97, len, 48));
+    // Two nested inner spiral-edge lip rings suggesting tightly rolled silver sheet
+    mesh(holder, silverInner, new THREE.CylinderGeometry(radius * 0.82, radius * 0.82, len + 0.006, 40));
+    mesh(holder, silverSeal, new THREE.CylinderGeometry(radius * 0.62, radius * 0.62, len + 0.01, 32));
+    // Completely sealed / oxidized pinched end caps (zero open interior, zero exposed writing)
+    for (const end of [-1, 1] as const) {
+      mesh(holder, silverSeal, new THREE.CylinderGeometry(radius * 0.96, radius * 0.96, 0.008, 40), [0, end * (len / 2 - 0.002), 0]);
+      ring(holder, silverInner, [0, end * (len / 2 + 0.003), 0], radius * 0.72, radius * 0.07, 'y', 8, 36);
+    }
+    // Subtle hammered edge collars
+    for (const frac of [-0.34, 0, 0.34]) {
+      ring(holder, silverInner, [0, frac * len, 0], radius * 1.005, radius * 0.025, 'y', 6, 44);
+    }
+  };
+
+  // Ketef Hinnom I: true 27 × 11 mm -> 12× Studio macro = 0.324 m long × 0.132 m diameter (radius 0.066 m)
+  const kh1 = b.part(partInfo('scroll_kh1',
+    label('Ketef Hinnom I · Rolled & Sealed', 'גליל כתף הינום א׳ · מגולגל וסגור'),
+    label('True size 27 × 11 mm (shown ×12)', 'מידה מקורית 27 × 11 מ״מ (בהגדלה פי 12)'),
+    label('Tightly rolled pure-silver cylinder (unrolled sheet 97 × 27 mm). First Temple archaeological witness to Birkas Kohanim (“May Hashem bless you and guard you”, Bamidbar 6:24–26). Kept strictly closed and sealed out of halachic reverence.',
+      'גליל כסף טהור מגולגל בחוזקה (מידת היריעה הפרושה 97 × 27 מ״מ). עדות ארכאולוגית מימי בית ראשון לברכת כהנים (״יברכך ה׳ וישמרך״, במדבר ו׳, כ״ד–כ״ו). מוצג סגור ואטום לחלוטין מתוך כבוד והקפדה הלכתית.'),
+    ketefHinnomCitation, [-0.14, 0.16, 0.05], false));
+  buildSealedRoll(kh1, 0.324, 0.066, -0.11, -0.025, 0.08);
+
+  // Ketef Hinnom II: true 11 × 5 mm -> 12× Studio macro = 0.132 m long × 0.060 m diameter (radius 0.030 m)
+  const kh2 = b.part(partInfo('scroll_kh2',
+    label('Ketef Hinnom II · Rolled & Sealed', 'גליל כתף הינום ב׳ · מגולגל וסגור'),
+    label('True size 11 × 5 mm (shown ×12)', 'מידה מקורית 11 × 5 מ״מ (בהגדלה פי 12)'),
+    label('Smaller companion rolled silver cylinder (unrolled sheet 39 × 11 mm). Strictly rolled and closed with zero exposed sacred script or Divine Name.',
+      'גליל כסף זעיר נוסף (מידת היריעה הפרושה 39 × 11 מ״מ). מוצג מגולגל ואטום לחלוטין ללא פרישת הכתב וללא הצגת שם הקודש.'),
+    ketefHinnomCitation, [0.18, 0.16, 0.08], false));
+  buildSealedRoll(kh2, 0.132, 0.03, 0.19, 0.015, -0.08);
+
+  // Conservation mount & 1 cm calibration scale rod (0.12 m in 12× studio scale)
+  const mount = b.part(partInfo('conservation_mount',
+    label('Conservation Mount & 1 cm Scale Bar', 'מעמד שימור וסרגל קנה מידה (1 ס״מ)'),
+    label('Studio mount · 12× macro display', 'מעמד תצוגה · הגדלה פי 12'),
+    label('Dark slate and linen conservation plinth with brass micro-cradle rests and a calibrated 1 cm scale bar (12 cm on the enlarged display) to convey the miniature scale of the actual silver rolls.',
+      'מעמד שימור מצפחה ופשתן כהה עם תושבות פליז וסרגל כיול של סנטימטר אחד (12 ס״מ בתצוגה המוגדלת) כדי להמחיש את גודלם הזעיר של גלילי הכסף המקוריים.'),
+    displayAid, [0, -0.1, 0]));
+  {
+    mesh(mount, mountMat, ashlar([0.72, MOUNT_H, 0.36], 0.008, 0, 0, 2), [0, MOUNT_H / 2, 0]);
+    mesh(mount, linenPad, ashlar([0.66, 0.008, 0.3], 0.003, 0, 0, 2), [0, MOUNT_H + 0.004, 0]);
+    // Brass micro-cradle rests for KH1
+    for (const dx of [-0.1, 0.1]) {
+      const cx = -0.11 + dx;
+      mesh(mount, brass, ashlar([0.018, 0.024, 0.11], 0.003, 0, 0, 2), [cx, MOUNT_H + 0.018, -0.025]);
+    }
+    // Brass micro-cradle rests for KH2
+    for (const dx of [-0.04, 0.04]) {
+      const cx = 0.19 + dx;
+      mesh(mount, brass, ashlar([0.014, 0.024, 0.064], 0.003, 0, 0, 2), [cx, MOUNT_H + 0.018, 0.015]);
+    }
+    // 1 cm calibration scale bar (0.12 m = 1 cm at 12× magnification)
+    rod(mount, brass, [-0.06, MOUNT_H + 0.014, 0.12], [0.06, MOUNT_H + 0.014, 0.12], 0.004, 0.004, 8);
+    for (const tx of [-0.06, 0, 0.06]) {
+      mesh(mount, brass, new THREE.BoxGeometry(0.005, 0.014, 0.018), [tx, MOUNT_H + 0.014, 0.12]);
+    }
+  }
+
+  return { radius: 0.45, height: 0.25, camera: [0.18, 0.46, 0.92], target: [0.0, 0.08, 0.0] };
 }

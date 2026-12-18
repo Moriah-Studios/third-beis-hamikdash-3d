@@ -125,6 +125,8 @@ const KEILIM_ID_ORDER: Record<InspectableKliId, true> = {
   tyropoeon_gold_bell: true,
   trumpeting_stone_studio: true,
   magdala_stone_studio: true,
+  upper_city_menorah_graffito: true,
+  ketef_hinnom_scrolls: true,
 };
 
 export const PASSPORT_ERA_IDS: readonly TempleEraId[] = TEMPLE_ERAS.map((e) => e.id);
@@ -174,6 +176,8 @@ const KEILIM_FALLBACK_LABELS: Readonly<Record<InspectableKliId, { readonly en: s
   tyropoeon_gold_bell: { en: 'Gold Bell', he: 'פעמון הזהב' },
   magdala_stone_studio: { en: 'Magdala Stone Replica', he: 'העתק אבן מגדל' },
   trumpeting_stone_studio: { en: 'Place of Trumpeting Stone', he: 'אבן בית התקיעה' },
+  upper_city_menorah_graffito: { en: 'Upper City Menorah Graffito', he: 'חריטת המנורה מן הרובע היהודי' },
+  ketef_hinnom_scrolls: { en: 'Ketef Hinnom Silver Scrolls', he: 'גלילי הכסף מכתף הינום' },
 };
 
 export const PASSPORT_CATALOG = {

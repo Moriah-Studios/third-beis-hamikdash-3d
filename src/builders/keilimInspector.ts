@@ -130,7 +130,7 @@ export const KLI_CATEGORIES = [
   {
     // Finds from excavations, shown as Archaeological Context beside the Torah sources, never in their place.
     id: 'archaeology', title: { en: 'Archaeological Context', he: 'הקשר ארכאולוגי' },
-    vessels: ['soreg_warning_stone', 'shiloach_inscription', 'beqa_weight', 'tyropoeon_gold_bell', 'trumpeting_stone_studio', 'magdala_stone_studio'],
+    vessels: ['soreg_warning_stone', 'shiloach_inscription', 'beqa_weight', 'tyropoeon_gold_bell', 'trumpeting_stone_studio', 'magdala_stone_studio', 'upper_city_menorah_graffito', 'ketef_hinnom_scrolls'],
   },
 ] as const satisfies readonly { id: string; title: BilingualText; vessels: readonly InspectableKliId[] }[];
 
@@ -385,31 +385,31 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
       en: 'The Kohen Gadol adds the Me’il, Ephod, Choshen and Tzitz to the four basic garments. Use X-Ray to look between the folds of the Choshen.',
       he: 'על ארבעת הבגדים מוסיף הכהן הגדול מעיל, אפוד, חושן וציץ. פתחו את מצב השקיפות כדי להביט בין כפלי החושן.',
     },
-    citation: { en: 'Shemos 28 · Yoma 7:5', he: 'שמות כ״ח · יומא ז׳, ה׳' },
+    citation: { en: 'Shemos 28 · Yoma 7:5 · Yoma 71b–72a · Klei HaMikdash 8–9', he: 'שמות כ״ח · יומא ז׳, ה׳ · יומא ע״א ע״ב–ע״ב ע״א · כלי המקדש ח׳–ט׳' },
   },
   {
     id: 'chatzotzros_instruments', sourceId: 'musical_instruments',
     title: { en: 'Chatzotzros & Instruments', he: 'חצוצרות וכלי שיר' },
     shortTitle: { en: 'Instruments', he: 'כלי שיר' },
-    subtitle: { en: 'Silver trumpets, the song of the Levi’im and the shofar', he: 'חצוצרות הכסף, שירת הלויים והשופר' },
-    measure: { en: 'Two trumpets · strings · horn · cymbal', he: 'שתי חצוצרות · כלי מיתר · שופר · צלצל' },
+    subtitle: { en: 'Silver trumpets, Levi’im orchestra (Kinnor, Nevel, Chalil, Tziltzal) and shofar', he: 'חצוצרות הכסף, תזמורת הלויים (כינור, נבל, חליל, צלצל) והשופר' },
+    measure: { en: 'Chatzotzros 2–120 · Kinnor 9+ · Nevel 2–6 · Chalil 2–12 · Tziltzal 1', he: 'חצוצרות 2–120 · כינור 9+ · נבל 2–6 · חליל 2–12 · צלצל 1' },
     summary: {
-      en: 'Two Kohanim sounded the trumpets. Ben Arza struck the cymbal and the Levi’im began to sing. This display samples instruments used on different occasions.',
-      he: 'שני כהנים תקעו בחצוצרות. הקיש בן ארזא בצלצל והלויים פתחו בשיר. בתצוגה מבחר כלים ממעמדים שונים.',
+      en: 'Exact Mishnah and Rambam orchestra counts (Arachin 2:3–5, Sukkah 51a, Klei HaMikdash 3:3–6): 2–120 silver Chatzotzros, 9 to unlimited 7-string Kinnoros, 2–6 12-string Nevalim, 1 copper Tziltzal, and 2–12 reed Chalilim on the 12 festive days each year, alongside the ibex-horn Shofar.',
+      he: 'מניין כלי השיר לפי המשנה והרמב״ם (ערכין ב׳, ג׳–ה׳; סוכה נ״א ע״א; כלי המקדש ג׳, ג׳–ו׳): 2–120 חצוצרות כסף, 9 ומעלה כינורות בני 7 נימים, 2–6 נבלים בני 12 מיתרים, צלצל נחושת יחיד ו־2–12 חלילי קנה ב־12 ימי חג בשנה, לצד שופר היעל.',
     },
-    citation: { en: 'Bamidbar 10:2, 8 · Arachin 2:3–6 · Tamid 7:3', he: 'במדבר י׳, ב׳ וח׳ · ערכין ב׳, ג׳–ו׳ · תמיד ז׳, ג׳' },
+    citation: { en: 'Bamidbar 10:2, 8 · Arachin 2:3–6 · Sukkah 51a · Klei HaMikdash 3:3–6', he: 'במדבר י׳, ב׳ וח׳ · ערכין ב׳, ג׳–ו׳ · סוכה נ״א ע״א · כלי המקדש ג׳, ג׳–ו׳' },
   },
   {
     id: 'ketores_machtah', sourceId: 'avodah_ketores',
-    title: { en: 'Machtah, Kaf & Mezarek', he: 'מחתה, כף ומזרק' },
-    shortTitle: { en: 'Ketores & Kaf', he: 'כלי הקטורת' },
-    subtitle: { en: 'Utensils of the daily service and Yom Kippur', he: 'כלי עבודת התמיד ויום הכיפורים' },
-    measure: { en: 'Coals · spices · blood · ashes', he: 'גחלים · סממנים · דם · דשן' },
+    title: { en: 'Machtah, Kaf, Mezarek & Machavas', he: 'מחתה, כף, מזרק ומחבת' },
+    shortTitle: { en: 'Ketores & Service', he: 'כלי הקטורת והשרת' },
+    subtitle: { en: 'Gold vs. copper/silver Machtah, pointed-bottom Mizrak, Kaf & Machavas cross-link', he: 'מחתת זהב מול נחושת וכסף, מזרק חד־תחתית, כף והקשר למחבת' },
+    measure: { en: 'Gold 3 kav · copper/silver 4 kav · pointed Mizrak', he: 'זהב 3 קבין · נחושת וכסף 4 קבין · מזרק מחודד' },
     summary: {
-      en: 'Compare the pan for coals with the spoon for incense. The blood basin and ash basket served separate tasks. The tray and cradle belong to the display.',
-      he: 'במחתה נשאו גחלים ובכף קטורת. המזרק נועד לקבלת דם והטני לדשן. המגש והמעמד נועדו לתצוגה בלבד.',
+      en: 'Compare the thin-walled Yom Kippur golden Machtah (3 kav, zahav parvayim) with the daily copper/silver coal pan (4 kav), the pointed-bottom Mizrak resting upright only in its display cradle (so blood never congeals, Pesachim 64a–b), the incense Kaf and Bezech, and the reference Machavas griddle linked to the Chavitin Pans exhibit.',
+      he: 'השוו בין מחתת הזהב הדקה של יום הכיפורים (3 קבין, זהב פרוויים) למחתת הנחושת והכסף היומית (4 קבין), המזרק מחודד־התחתית הניצב רק במעמד התצוגה (שלא ייקרש הדם, פסחים ס״ד ע״א–ע״ב), כף הקטורת והבזך, ומחבת ההתייחסות המקשרת לתצוגת חביתי כהן גדול.',
     },
-    citation: { en: 'Yoma 4:4, 5:1 · Tamid 5:4–6:3 · Zevachim 5:1', he: 'יומא ד׳, ד׳ וה׳, א׳ · תמיד ה׳, ד׳ עד ו׳, ג׳ · זבחים ה׳, א׳' },
+    citation: { en: 'Pesachim 64a–b · Yoma 43b–47a · Menachos 50b · Beis HaBechirah 1:18–19', he: 'פסחים ס״ד ע״א–ע״ב · יומא מ״ג ע״ב–מ״ז ע״א · מנחות נ׳ ע״ב · בית הבחירה א׳, י״ח–י״ט' },
   },
   ...EXTRA_ARCH_KEILIM_IDS.map((id) => EXTRA_ARCH_KEILIM_META[id]),
   ...EXTRA_SERVICE_KEILIM_IDS.map((id) => EXTRA_SERVICE_KEILIM_META[id]),
@@ -925,10 +925,13 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       explodeOffset: [0, 0.28, 0],
     },
     {
-      id: 'choshen', name: { en: 'Choshen HaMishpat', he: 'חושן המשפט' },
-      measure: { en: 'One span square · four rows of three', he: 'זרת על זרת · ארבעה טורים של שלוש אבנים' },
-      detail: { en: 'Gold settings hold twelve stones, one for each tribe. Gold chains suspend the doubled square and blue cords secure it to the Ephod. Stone colors are illustrative.', he: 'במשבצות הזהב שתים עשרה אבנים כנגד השבטים. שרשרות זהב נושאות את החושן הכפול ופתילי תכלת קושרים אותו לאפוד. הצבעים להמחשה.' },
-      citation: { en: 'Shemos 28:15–29', he: 'שמות כ״ח, ט״ו–כ״ט' },
+      id: 'choshen', name: { en: 'Choshen HaMishpat (12 Tribal Stones)', he: 'חושן המשפט (שתים עשרה אבני החושן)' },
+      measure: { en: 'One span square · 4 rows × 3 stones', he: 'זרת על זרת · ארבעה טורים × שלוש אבנים' },
+      detail: {
+        en: 'Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi). Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun). Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad). Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin).',
+        he: 'טור א׳: אדם (ראובן), פטדה (שמעון), ברקת (לוי). טור ב׳: נפך (יהודה), ספיר (יששכר), יהלום (זבולון). טור ג׳: לשם (דן), שבו (נפתלי), אחלמה (גד). טור ד׳: תרשיש (אשר), שהם (יוסף), ישפה (בנימין).',
+      },
+      citation: { en: 'Shemos 28:17–20 · Klei HaMikdash 9:6–7', he: 'שמות כ״ח, י״ז–כ׳ · כלי המקדש ט׳, ו׳–ז׳' },
       explodeOffset: [-0.91, 0.04, 0.38], xrayShell: true,
     },
     {
@@ -966,27 +969,37 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       citation: { en: 'Shemos 28:42 · 39:28', he: 'שמות כ״ח, מ״ב · ל״ט, כ״ח' },
       explodeOffset: [0.54, -0.44, 0.15],
     },
+    {
+      id: 'thread_ply_board', name: { en: 'Thread-Ply & Natural Dye Board', he: 'לוח שזירת החוטים והצבעים הטבעיים' },
+      measure: { en: '6 / 12 / 24 / 28-ply · 4 natural dyes + gold wire', he: 'שזירת 6 / 12 / 24 / 28 חוטים · ארבעה צבעים ופתיל זהב' },
+      detail: {
+        en: 'Exact twisted thread counts (Yoma 71b–72a; Rambam Klei HaMikdash 8–9): 6-ply Shesh linen (Kesones, Michnasayim, Mitznefes, Bigdei Lavan); 12-ply Techeiles (Me’il); 24-ply four-color without gold wire (Avnet & Paroches); 28-ply four yarns each twisted with gold wire (Choshen & Ephod). Bowls below display Chilazon, Argaman, Tola’as Shani, Shesh flax, and beaten gold foil.',
+        he: 'מניין החוטים השזורים (יומא ע״א ע״ב–ע״ב ע״א; רמב״ם כלי המקדש ח׳–ט׳): שש כפול ששה (כתונת, מכנסיים, מצנפת ובגדי לבן); תכלת כפול שנים עשר (מעיל); עשרים וארבעה חוטים מארבעת המינים ללא זהב (אבנט ופרוכת); עשרים ושמונה חוטים עם פתיל זהב בכל מין (חושן ואפוד). בקעריות שמתחת: חילזון, ארגמן, תולעת שני, פשתן וריקוע זהב.',
+      },
+      citation: { en: 'Shemos 28:6–39 · Yoma 71b–72a · Klei HaMikdash 8:15–19, 9:3–5', he: 'שמות כ״ח, ו׳–ל״ט · יומא ע״א ע״ב–ע״ב ע״א · כלי המקדש ח׳, ט״ו–י״ט וט׳, ג׳–ה׳' },
+      explodeOffset: [0.85, 0.08, 0.25],
+    },
   ],
   chatzotzros_instruments: [
     {
       id: 'chatzotzros', name: { en: 'Silver Chatzotzros', he: 'חצוצרות כסף' },
-      measure: { en: 'Two · hammered silver', he: 'שתיים · מקשה כסף' },
-      detail: { en: 'Each trumpet is hammered from silver. Two Kohanim sounded them beside the table of fats.', he: 'כל חצוצרה עשויה מקשה כסף. שני כהנים תקעו בהן על שולחן החלבים.' },
-      citation: { en: 'Bamidbar 10:2, 8 · Tamid 7:3', he: 'במדבר י׳, ב׳ וח׳ · תמיד ז׳, ג׳' },
+      measure: { en: '2 to 120 · hammered silver · ~1 amah (48 cm)', he: '2 עד 120 · מקשה כסף · כאמה (48 ס״מ)' },
+      detail: { en: 'Each trumpet is hammered from silver (mikshah). The Mishnah records between 2 and 120 trumpets sounded by Kohanim.', he: 'כל חצוצרה עשויה מקשה כסף. המשנה מונה בין שתיים למאה ועשרים חצוצרות שתקעו בהן הכהנים.' },
+      citation: { en: 'Bamidbar 10:2, 8 · Arachin 2:3 · Klei HaMikdash 3:5', he: 'במדבר י׳, ב׳ וח׳ · ערכין ב׳, ג׳ · כלי המקדש ג׳, ה׳' },
       explodeOffset: [0, 0.47, -0.08],
     },
     {
       id: 'kinnor', name: { en: 'Kinnor', he: 'כינור' },
-      measure: { en: 'Seven strings', he: 'שבעה נימים' },
-      detail: { en: 'The Gemara describes seven strings on the Temple Kinnor. At least nine Kinnoros accompanied the song.', he: 'הגמרא מתארת שבעה נימים בכינור של מקדש. את השירה ליוו לפחות תשעה כינורות.' },
-      citation: { en: 'Arachin 2:5 · Arachin 13b', he: 'ערכין ב׳, ה׳ · ערכין י״ג ע״ב' },
+      measure: { en: '9 to unlimited · 7 strings · wood soundbox', he: '9 ומעלה ללא הגבלה · שבעה נימים' },
+      detail: { en: 'The Temple Kinnor carried seven strings over a wooden soundbox. At least nine Kinnoros accompanied the daily song, with no upper limit.', he: 'לכינור המקדש היו שבעה נימים על גבי תיבת עץ. לפחות תשעה כינורות ליוו את השיר ללא גבול עליון.' },
+      citation: { en: 'Arachin 2:5 · Arachin 13b · Klei HaMikdash 3:4', he: 'ערכין ב׳, ה׳ · ערכין י״ג ע״ב · כלי המקדש ג׳, ד׳' },
       explodeOffset: [-0.31, 0.18, 0.12],
     },
     {
       id: 'nevel', name: { en: 'Nevel', he: 'נבל' },
-      measure: { en: 'Skin soundboard · twelve strings shown', he: 'לוח תהודה מעור · בדגם שנים עשר מיתרים' },
-      detail: { en: 'The Mishnah counts between two and six Nevalim. The skin belly and string arrangement are a reconstruction.', he: 'המשנה מונה בין שני נבלים לשישה. תיבת התהודה המצופה עור וסידור המיתרים הם שחזור להמחשה.' },
-      citation: { en: 'Arachin 2:3, 5–6', he: 'ערכין ב׳, ג׳ וה׳–ו׳' },
+      measure: { en: '2 to 6 · 12 strings · taut skin resonator', he: '2 עד 6 · שנים עשר מיתרים · עור מתוח' },
+      detail: { en: 'Between two and six Nevalim played in the orchestra, using a taut skin soundboard for a deeper resonant timbre than the Kinnor.', he: 'בין שני נבלים לשישה ניגנו בתזמורת המקדש, עם תיבת תהודה מצופה עור שהפיקה צליל עמוק יותר מן הכינור.' },
+      citation: { en: 'Arachin 2:3, 5–6 · Klei HaMikdash 3:4', he: 'ערכין ב׳, ג׳ וה׳–ו׳ · כלי המקדש ג׳, ד׳' },
       explodeOffset: [0.31, 0.18, 0.12],
     },
     {
@@ -997,20 +1010,34 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       explodeOffset: [-0.35, 0.02, 0.35],
     },
     {
-      id: 'tziltzal', name: { en: 'Tziltzal · cymbals', he: 'צלצל' },
-      measure: { en: 'One instrument · paired bronze discs', he: 'כלי אחד · שתי מצילות נחושת' },
-      detail: { en: 'A single Tziltzal gave the cue. At the sound of Ben Arza’s stroke the Levi’im began the song.', he: 'צלצל אחד נתן את האות. כשהקיש בן ארזא בצלצל פתחו הלויים בשיר.' },
-      citation: { en: 'Arachin 2:5 · Tamid 7:3', he: 'ערכין ב׳, ה׳ · תמיד ז׳, ג׳' },
+      id: 'tziltzal', name: { en: 'Copper Tziltzal · Cymbals', he: 'צלצל נחושת' },
+      measure: { en: '1 only · single resonant copper cymbal', he: '1 בלבד · מצילה אחת של נחושת' },
+      detail: { en: 'Strictly one Tziltzal signaled the start of the Levitical song (Ben Arza struck it to cue the choir).', he: 'צלצל אחד בלבד שימש לאות הפתיחה של שירת הלויים; בן ארזא הקיש בו להנחות את המקהלה.' },
+      citation: { en: 'Arachin 2:5 · Tamid 7:3 · Klei HaMikdash 3:4', he: 'ערכין ב׳, ה׳ · תמיד ז׳, ג׳ · כלי המקדש ג׳, ד׳' },
       explodeOffset: [0.41, 0.08, 0.38],
+    },
+    {
+      id: 'chalil', name: { en: 'Chalil · Reed Flutes', he: 'חליל של קנה' },
+      measure: { en: '2 to 12 · 12 festive days each year', he: '2 עד 12 · שנים עשר ימים בשנה' },
+      detail: { en: 'Pair of smooth natural reed flutes (abuv). Preferred over copper because reed yields a sweeter tone (Arachin 10a–b). Sounded on 12 festive days: 1st & 2nd Pesach slaughter, 1st day of Pesach, Shavuos, and all 8 days of Sukkos and Shemini Atzeres.', he: 'זוג חלילי קנה חלקים (אבוב). קנה המדבר עדיף על נחושת משום שקולו ערב יותר (ערכין י׳ ע״א–ע״ב). תקעו בהם שנים עשר ימים בשנה: שחיטת פסח ראשון ושני, יום טוב ראשון של פסח, שבועות ושמונת ימי סוכות ושמיני עצרת.' },
+      citation: { en: 'Arachin 2:3 · Arachin 10a–b · Sukkah 51a · Klei HaMikdash 3:4', he: 'ערכין ב׳, ג׳ · ערכין י׳ ע״א–ע״ב · סוכה נ״א ע״א · כלי המקדש ג׳, ד׳' },
+      explodeOffset: [0.22, 0.24, 0.42],
     },
   ],
   ketores_machtah: [
     {
-      id: 'machtah', name: { en: 'Machtah shel Zahav', he: 'מחתה של זהב' },
-      measure: { en: 'Three kav · long handle', he: 'שלושה קבים · יד ארוכה' },
-      detail: { en: 'On Yom Kippur the Kohen Gadol carried the same gold pan used to scoop the coals. On ordinary days the coals were transferred from silver to gold.', he: 'ביום הכיפורים הכניס הכהן הגדול את הגחלים במחתת הזהב שבה חתה. בכל יום חתו בשל כסף ועירו לשל זהב.' },
-      citation: { en: 'Yoma 4:4, 5:1 · Tamid 5:5', he: 'יומא ד׳, ד׳ וה׳, א׳ · תמיד ה׳, ה׳' },
+      id: 'machtah', name: { en: 'Machtah shel Zahav (Yom Kippur)', he: 'מחתה של זהב (יום הכיפורים)' },
+      measure: { en: '3 kav · thin zahav parvayim · long handle', he: 'שלושה קבים · זהב פרוויים דק · יד ארוכה' },
+      detail: { en: 'On Yom Kippur the Kohen Gadol carried this thin-walled, long-handled 3-kav pan of zahav parvayim directly into Kodesh HaKodashim without transferring the coals.', he: 'ביום הכיפורים הכניס הכהן הגדול את הגחלים במחתה דקת־דופן זו מזהב פרוויים (שלושה קבים, יד ארוכה) ישירות לקודש הקודשים ללא עירוי.' },
+      citation: { en: 'Yoma 43b–47a · Yoma 4:4, 5:1 · Beis HaBechirah 1:18–19', he: 'יומא מ״ג ע״ב–מ״ז ע״א · יומא ד׳, ד׳ וה׳, א׳ · בית הבחירה א׳, י״ח–י״ט' },
       explodeOffset: [-0.23, 0.29, 0],
+    },
+    {
+      id: 'copper_machtah', name: { en: 'Daily Copper/Silver Machtah (Comparison)', he: 'מחתת נחושת וכסף יומית (להשוואה)' },
+      measure: { en: '4 kav · daily Tamid coal scoop', he: 'ארבעה קבים · מחתת הגחלים היומית' },
+      detail: { en: 'On ordinary days the Kohen scooped glowing coals in a heavier 4-kav silver/copper pan and poured them into the 3-kav golden pan (Yoma 43b–44b). No iron klei shareis were permitted (Rambam Beis HaBechirah 1:18–19).', he: 'בכל יום חתה הכהן גחלים במחתה כבדה בת ארבעה קבים ועירה אותן למחתת הזהב בת שלושה קבים (יומא מ״ג ע״ב–מ״ד ע״ב). אסור לעשות כלי שרת מברזל (רמב״ם בית הבחירה א׳, י״ח–י״ט).' },
+      citation: { en: 'Yoma 43b–44b · Tamid 5:5 · Beis HaBechirah 1:18–19', he: 'יומא מ״ג ע״ב–מ״ד ע״ב · תמיד ה׳, ה׳ · בית הבחירה א׳, י״ח–י״ט' },
+      explodeOffset: [-0.46, 0.24, 0.26],
     },
     {
       id: 'kaf', name: { en: 'Kaf · incense spoon', he: 'כף הקטורת' },
@@ -1027,11 +1054,18 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       explodeOffset: [0.22, 0.25, 0.32],
     },
     {
-      id: 'mezarek', name: { en: 'Mezarek · blood basin', he: 'מזרק לקבלת הדם' },
-      measure: { en: 'Rounded base · no flat foot', he: 'תחתית מעוגלת ללא שוליים' },
-      detail: { en: 'The basin cannot be set down on a flat surface lest the blood congeal. Only the empty exhibit rests in this ring.', he: 'למזרק אין שוליים כדי שלא יניחוהו ויקרש הדם. רק הכלי הריק בתצוגה נשען על הטבעת.' },
-      citation: { en: 'Zevachim 5:1 · Pesachim 5:5, 64b', he: 'זבחים ה׳, א׳ · פסחים ה׳, ה׳ וס״ד ע״ב' },
+      id: 'mezarek', name: { en: 'Pointed-Bottom Mezarek (Blood Basin)', he: 'מזרק חד־תחתית לקבלת הדם' },
+      measure: { en: 'Conical tip · no flat foot (ein lahem shulayim)', he: 'חוד קוני · אין להם שוליים' },
+      detail: { en: 'Its conical pointed bottom prevents the basin from ever standing upright on the floor lest the blood congeal (Pesachim 64a–b). It rests here only inside a demonstration ring-cradle.', he: 'תחתיתו הקונית המחודדת מונעת העמדה על הרצפה כדי שלא ייקרש הדם (פסחים ס״ד ע״א–ע״ב). כאן הוא נשען רק בתוך טבעת הדגמה.' },
+      citation: { en: 'Zevachim 5:1 · Pesachim 64a–b', he: 'זבחים ה׳, א׳ · פסחים ס״ד ע״א–ע״ב' },
       explodeOffset: [0.3, 0.48, -0.04],
+    },
+    {
+      id: 'machavas_ref', name: { en: 'Machavas Griddle (Service Set Cross-Link)', he: 'מחבת (הפניה למערכת כלי השרת)' },
+      measure: { en: 'Reference plate · see Chavitin Pans exhibit', he: 'צלחת השוואה · ראו תצוגת מחבת ומרחשת' },
+      detail: { en: 'Flat bronze/silver griddle completing the unified Klei Shareis service trio (Mizrak, Machtah, Machavas). Open the Machavat & Marcheshet exhibit in Vestments & Service for the full hearth cutaway.', he: 'מחבת שטוחה מארד וכסף המשלימה את שלישיית כלי השרת (מזרק, מחתה, מחבת). לתצוגת חתך מלאה על אח גחלים פתחו את תצוגת ״מחבת ומרחשת״.' },
+      citation: { en: 'Menachos 50b · Tamid 1:3 · Beis HaBechirah 1:18–19', he: 'מנחות נ׳ ע״ב · תמיד א׳, ג׳ · בית הבחירה א׳, י״ח–י״ט' },
+      explodeOffset: [0.46, 0.14, 0.3],
     },
     {
       id: 'teni', name: { en: 'Teni · ash basket', he: 'טני לדישון' },
@@ -2821,7 +2855,13 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   for (const s of sides) rod(inner, parchment, [-0.19, 2.55 + s * 0.16, 0.398], [0.19, 2.55 + s * 0.16, 0.398], 0.015);
   box(face, brocade, [0, 2.55, 0.436], [0.5, 0.5, 0.032], 0.015);
   const gems = ctx.finish({ vertexColors: true, roughness: 0.19, metalness: 0.16, flatShading: true });
-  const colors = [0xc82435, 0xffbf13, 0x069b71, 0x33c8da, 0x2454ce, 0xebf4ff, 0xf66116, 0x61abcc, 0x993cd4, 0xa8d765, 0x282542, 0xdc7188];
+  // 12 Avnei HaChoshen mineral hues (Shemos 28:17–20; Rambam Klei HaMikdash 9:6–7)
+  const colors = [
+    0xa82028, 0x8da838, 0x247a4c, // Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi)
+    0x287c82, 0x1e3c8c, 0xdce3eb, // Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun)
+    0xc97828, 0x8c7d6e, 0x6c3b8c, // Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad)
+    0x429ca8, 0x3c4045, 0x9c563a, // Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin)
+  ];
   for (const [i, color] of colors.entries()) {
     const x = (1 - i % 3) * 0.149, y = 2.55 + (1.5 - Math.floor(i / 3)) * 0.11;
     box(face, gold, [x, y, 0.46], [0.133, 0.097, 0.028], 0.013);
@@ -2875,7 +2915,73 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     tube(plate, blue, [[s * 0.207, 3.4, 0.061], [s * 0.195, 3.406, -0.108], [0, 3.389, -0.22]], 0.016);
   }
   tube(plate, blue, [[0, 3.44, 0.216], [0, 3.57, 0.297], [0, 3.786, 0.159], [0, 3.815, 0], [0, 3.71, -0.249], [0, 3.389, -0.22]], 0.014, 40);
-  return { pos: new THREE.Vector3(0.87, 1.44, 3.75), target: new THREE.Vector3(0, 0.99, 0), radius: 1.04 };
+
+  // Thread-Ply & Natural Dye Swatch Board (6 / 12 / 24 / 28-ply, Yoma 71b–72a; Klei HaMikdash 8–9)
+  const board = at(part('thread_ply_board'), [1.3, 0, 0.26]);
+  board.rotation.y = -0.32;
+  const cedarBoard = ctx.finish({ color: 0x7a5436, roughness: 0.78, metalness: 0 });
+  const flaxWhite = ctx.finish({ color: 0xefeae0, roughness: 0.88, metalness: 0 });
+  const techeilesWool = ctx.finish({ color: 0x1e4d8c, roughness: 0.86, metalness: 0 });
+  const argamanWool = ctx.finish({ color: 0x6e244c, roughness: 0.86, metalness: 0 });
+  const shaniWool = ctx.finish({ color: 0xa82424, roughness: 0.86, metalness: 0 });
+  const goldWire = ctx.finish({ color: 0xe6be4c, roughness: 0.24, metalness: 0.96 });
+  // Plinth & angled weaver's board (0.56 × 0.28 × 0.04 m ≈ 1.17 × 0.58 × 0.08 amos)
+  box(board, cedarBoard, [0, 0.04, 0], [1.18, 0.08, 0.42], 0.015);
+  const rack = at(board, [0, 0.37, -0.05]);
+  rack.rotation.x = -0.18;
+  box(rack, cedarBoard, [0, 0, 0], [1.17, 0.58, 0.08], 0.012);
+  box(rack, bronze, [0, -0.295, 0.02], [1.19, 0.018, 0.1], 0.005);
+  box(rack, bronze, [0, 0.295, 0.02], [1.19, 0.018, 0.1], 0.005);
+  const makeHelix = (x: number, y0: number, y1: number, z: number, phase: number, radius: number, turns: number): Vec3[] =>
+    Array.from({ length: 24 }, (_, k) => {
+      const t = k / 23;
+      const a = phase + t * turns * tau;
+      return [x + Math.cos(a) * radius, y0 + (y1 - y0) * t, z + Math.sin(a) * radius];
+    });
+  // Specimen 1: 6-ply Shesh white linen (x = -0.39)
+  tube(rack, flaxWhite, makeHelix(-0.39, -0.21, 0.21, 0.068, 0, 0.018, 3.5), 0.013, 24);
+  tube(rack, flaxWhite, makeHelix(-0.39, -0.21, 0.21, 0.068, Math.PI, 0.018, 3.5), 0.013, 24);
+  // Specimen 2: 12-ply Techeiles wool (x = -0.13)
+  tube(rack, techeilesWool, makeHelix(-0.13, -0.21, 0.21, 0.068, 0, 0.02, 3.5), 0.015, 24);
+  tube(rack, techeilesWool, makeHelix(-0.13, -0.21, 0.21, 0.068, Math.PI, 0.02, 3.5), 0.015, 24);
+  // Specimen 3: 24-ply 4-color braid (Avnet & Paroches — NO gold wire!) (x = +0.13)
+  ([
+    [techeilesWool, 0],
+    [argamanWool, Math.PI / 2],
+    [shaniWool, Math.PI],
+    [flaxWhite, (3 * Math.PI) / 2],
+  ] as const).forEach(([mat, phase]) => {
+    tube(rack, mat, makeHelix(0.13, -0.21, 0.21, 0.068, phase, 0.024, 3.0), 0.012, 24);
+  });
+  // Specimen 4: 28-ply royal gold-twined (Choshen & Ephod — 4 yarns + gold wire) (x = +0.39)
+  ([
+    [techeilesWool, 0],
+    [argamanWool, Math.PI / 2],
+    [shaniWool, Math.PI],
+    [flaxWhite, (3 * Math.PI) / 2],
+  ] as const).forEach(([mat, phase]) => {
+    tube(rack, mat, makeHelix(0.39, -0.21, 0.21, 0.068, phase, 0.026, 3.0), 0.011, 24);
+  });
+  tube(rack, goldWire, makeHelix(0.39, -0.21, 0.21, 0.068, 0.35, 0.031, 4.0), 0.006, 28);
+  // Small peg bars clamping top & bottom of each braided cord specimen
+  for (const sy of [-0.21, 0.21]) {
+    for (const sx of [-0.39, -0.13, 0.13, 0.39]) {
+      box(rack, bronze, [sx, sy, 0.068], [0.09, 0.028, 0.07], 0.006);
+    }
+  }
+  // 5 tiny natural dye / material bowls along front shelf (Chilazon, Argaman, Tola'as Shani, Shesh, Zahav)
+  ([
+    [-0.42, techeilesWool],
+    [-0.21, argamanWool],
+    [0.0, shaniWool],
+    [0.21, flaxWhite],
+    [0.42, goldWire],
+  ] as const).forEach(([dx, swatchMat]) => {
+    turned(board, bronze, [dx, 0.08, 0.135], [[0, 0], [0.045, 0], [0.065, 0.038], [0.06, 0.044], [0.04, 0.012], [0, 0.01]], 20);
+    oval(board, swatchMat, [dx, 0.112, 0.135], [0.048, 0.018, 0.048], 14);
+  });
+
+  return { pos: new THREE.Vector3(1.12, 1.48, 4.02), target: new THREE.Vector3(0.22, 0.92, 0), radius: 1.24 };
 }
 
 
@@ -2886,6 +2992,9 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
   const ebony = ctx.finish({ color: 0x271714, roughness: 0.47 });
   const vellum = ctx.finish({ color: 0xe5be83, roughness: 0.77 });
   const horn = ctx.finish({ color: 0xc7894d, roughness: 0.38 });
+  const reed = ctx.finish({ color: 0xc9a968, roughness: 0.68, metalness: 0 });
+  const ferrule = ctx.finish({ color: 0xb88c42, roughness: 0.36, metalness: 0.84 });
+  const holeDark = ctx.finish({ color: 0x241910, roughness: 0.95, metalness: 0 });
   box(stand, cedar, [0, 0.123, 0], [4.08, 0.22, 1.75], 0.059);
   for (const y of [0.06, 0.197]) frame(stand, gold, y, 4.1, 1.77, 0.017, 0.019);
   for (let i = -10; i <= 10; i++) {
@@ -2964,7 +3073,29 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
     for (const radius of [0.285, 0.311, 0.338]) ring(cymbal, bronze, [0, 0.071 - 0.16 * radius, 0], radius, 0.005, 'y', 6, 48);
     tube(cymbal, ebony, [[-0.057, 0.14, 0], [-0.059, 0.24, 0], [0, 0.265, 0], [0.059, 0.24, 0], [0.057, 0.14, 0]], 0.018);
   }
-  return { pos: new THREE.Vector3(0.68, 1.56, 3.57), target: new THREE.Vector3(0, 0.6, 0), radius: 1.21 };
+  // Chalil (pair of natural reed flutes on ebony cradle, 2–12 on 12 festive days; Arachin 2:3, Sukkah 51a)
+  const chalilGroup = at(part('chalil'), [0.08, 0.258, 0.56]);
+  for (const dx of [-0.09, 0.09]) {
+    box(stand, ebony, [0.08 + dx, 0.248, 0.38], [0.05, 0.056, 0.05], 0.01);
+    box(stand, ebony, [0.08 + dx, 0.248, 0.74], [0.05, 0.056, 0.05], 0.01);
+    const flute = at(chalilGroup, [dx, 0.036, 0]);
+    flute.rotation.x = Math.PI / 2;
+    // 0.42 m ≈ 0.875 amos long, tapering 0.011 m (0.023 amos) -> 0.008 m (0.017 amos) at mouthpiece
+    mesh(flute, reed, new THREE.CylinderGeometry(0.017, 0.023, 0.875, 24));
+    // Pinched double-reed mouthpiece lip (0.032 m ≈ 0.067 amos long)
+    mesh(flute, reed, new THREE.CylinderGeometry(0.009, 0.016, 0.067, 16), [0, 0.471, 0]);
+    // 2 thin bronze binding ferrules
+    for (const fy of [-0.36, 0.26]) {
+      ring(flute, ferrule, [0, fy, 0], fy < 0 ? 0.023 : 0.019, 0.005, 'y', 8, 24);
+    }
+    // 6 dark recessed finger holes along the upper barrel
+    for (let h = 0; h < 6; h++) {
+      const hy = -0.24 + h * 0.072;
+      const rBarrel = 0.023 - ((hy + 0.4375) / 0.875) * 0.006;
+      mesh(flute, holeDark, new THREE.CylinderGeometry(0.0065, 0.0065, 0.006, 12).rotateX(Math.PI / 2), [0, hy, rBarrel - 0.001]);
+    }
+  }
+  return { pos: new THREE.Vector3(0.68, 1.56, 3.68), target: new THREE.Vector3(0, 0.58, 0.08), radius: 1.24 };
 }
 
 function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
@@ -3029,18 +3160,38 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
       top + 0.28 + 0.093 * Math.sqrt(1 - (r / 0.231) ** 2), bezech.position.z + r * Math.sin(a));
   });
 
+  // Copper/Silver daily 4-kav Machtah comparison pan (Yoma 43b–44b; Beis HaBechirah 1:18–19)
+  const copperPanMat = ctx.finish({ color: 0xb86d3c, metalness: 0.86, roughness: 0.32 });
+  const cpan = at(part('copper_machtah'), [-1.25, top, 0.86]);
+  cpan.rotation.y = 0.24;
+  box(cpan, copperPanMat, [0, 0.02, 0], [0.46, 0.036, 0.36], 0.012);
+  for (const s of sides) {
+    box(cpan, copperPanMat, [s * 0.225, 0.072, 0], [0.024, 0.12, 0.36], 0.009);
+  }
+  box(cpan, copperPanMat, [0, 0.072, -0.175], [0.46, 0.12, 0.024], 0.009);
+  box(cpan, copperPanMat, [0, 0.056, 0.175], [0.44, 0.072, 0.02], 0.008).rotation.x = 0.18;
+  const cgrip = at(cpan, [0.22, 0.09, -0.02]);
+  cgrip.rotation.z = -Math.PI / 2 + 0.08;
+  turned(cgrip, copperPanMat, origin, [[0.02, 0], [0.05, 0], [0.04, 0.06], [0.035, 0.72], [0.048, 0.75], [0.02, 0.75]], 28);
+
+  // Pointed-bottom Mizrak: unmistakably conical tip (radius 0.017 amos ≈ 0.008 m) that cannot stand flat (Pesachim 64a–b)
   const mezarek = at(part('mezarek'), [1.227, top, -0.226]);
-  turned(mezarek, silver, origin, [[0, 0.123], [0.052, 0.148], [0.162, 0.24], [0.336, 0.442],
-    [0.433, 0.608], [0.463, 0.751], [0.477, 0.802], [0.445, 0.811], [0.421, 0.743],
-    [0.399, 0.615], [0.303, 0.461], [0.142, 0.272], [0, 0.174]], 80, 16);
-  for (const [r, y] of [[0.462, 0.808], [0.459, 0.737], [0.454, 0.713]]) ring(mezarek, silver, [0, y, 0], r, 0.013, 'y', 8, 64);
+  turned(mezarek, silver, origin, [[0.017, 0.078], [0.032, 0.125], [0.11, 0.26], [0.225, 0.44],
+    [0.3, 0.6], [0.318, 0.74], [0.326, 0.8], [0.302, 0.808], [0.286, 0.74],
+    [0.27, 0.605], [0.2, 0.455], [0.096, 0.285], [0.017, 0.135], [0, 0.12]], 80, 16);
+  for (const [r, y] of [[0.318, 0.804], [0.314, 0.735], [0.308, 0.708]]) ring(mezarek, silver, [0, y, 0], r, 0.011, 'y', 8, 64);
   const cradle = at(tray, [mezarek.position.x, top, mezarek.position.z]);
-  for (const y of [0.027, 0.418]) ring(cradle, bronze, [0, y, 0], y < 0.1 ? 0.389 : 0.344, 0.029);
+  const woodCradle = ctx.finish({ color: 0x3b2a1d, roughness: 0.72, metalness: 0 });
+  for (const y of [0.027, 0.418]) ring(cradle, woodCradle, [0, y, 0], y < 0.1 ? 0.305 : 0.265, 0.028);
   for (let i = 0; i < 3; i++) {
     const leg = at(cradle, origin);
     leg.rotation.y = tau * i / 3;
-    tube(leg, bronze, [[0, 0.027, 0.389], [0, 0.181, 0.302], [0, 0.418, 0.344]], 0.022);
+    tube(leg, woodCradle, [[0, 0.027, 0.305], [0, 0.181, 0.225], [0, 0.418, 0.265]], 0.022);
   }
+  // Miniature Machavas flat griddle plate cross-linking the Chavitin Pans exhibit (Menachos 50b, Tamid 1:3)
+  const machavas = at(part('machavas_ref'), [1.24, top, 0.76]);
+  turned(machavas, bronze, origin, [[0, 0], [0.24, 0], [0.265, 0.012], [0.275, 0.042], [0.258, 0.046], [0.248, 0.018], [0, 0.014]], 48, 12);
+  ring(machavas, silver, [0, 0.044, 0], 0.266, 0.008, 'y', 8, 48);
   const basket = at(part('teni'), [-0.219, top, -0.756]);
   turned(basket, gold, origin, [[0, 0], [0.261, 0], [0.282, 0.031], [0.338, 0.425],
     [0.354, 0.568], [0.327, 0.581], [0.309, 0.414], [0.249, 0.041], [0, 0.041]], 96, 24);
@@ -3682,7 +3833,7 @@ export function createKeilimInspector(
           : inPack(EXTRA_SERVICE_KEILIM_IDS, id)
             ? buildExtraServiceVessel(id, materials, registerPart, addEffect)
             : inPack(EXTRA_SPECIALIST_KEILIM_IDS, id)
-              ? buildExtraSpecialistVessel(id, materials, registerPart, addEffect)
+              ? buildExtraSpecialistVessel(id, materials, registerPart, addEffect, { lechemShape: studioShittah().lechemShape })
               : buildArchaeologyArtifact(id, materials, registerPart, addEffect);
         vesselPivot.add(vessel.root);
         disposeVesselExtras = vessel.disposeExtras;

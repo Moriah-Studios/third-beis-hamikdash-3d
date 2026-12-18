@@ -37,16 +37,16 @@ export type ExtraSpecialistKliMeta = Omit<InspectableKliMeta, 'id'> & {
 const label = (en: string, he: string): BilingualText => ({ en, he });
 
 const defusimCitation = label(
-  'Menachos 11:1, 4–5 · Menachos 94a–b · Rambam, Temidin uMusafin 5:8',
-  'מנחות י״א, א׳ וד׳–ה׳ · מנחות צ״ד ע״א–ע״ב · רמב״ם, תמידין ומוספין ה׳, ח׳',
+  'Menachos 11:1, 4–5 · Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9',
+  'מנחות י״א, א׳ וד׳–ה׳ · מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳',
 );
 const avtinasCitation = label(
-  'Middos 1:1 · Shekalim 5:1 · Yoma 38a · Kerisos 6a–b · Rambam, Klei HaMikdash 2:5',
-  'מידות א׳, א׳ · שקלים ה׳, א׳ · יומא ל״ח ע״א · כריתות ו׳ ע״א–ע״ב · רמב״ם, כלי המקדש ב׳, ה׳',
+  'Shemos 30:34–38 · Arachin 10b · Yoma 38a · Kerisos 6a–b · Rambam, Klei HaMikdash 2:1–9',
+  'שמות ל׳, ל״ד–ל״ח · ערכין י׳ ע״ב · יומא ל״ח ע״א · כריתות ו׳ ע״א–ע״ב · רמב״ם, כלי המקדש ב׳, א׳–ט׳',
 );
 const chavitinCitation = label(
-  'Vayikra 2:5–7 · Menachos 5:8, 11:3 · Rambam, Ma’aseh HaKorbanos 13:6',
-  'ויקרא ב׳, ה׳–ז׳ · מנחות ה׳, ח׳ וי״א, ג׳ · רמב״ם, מעשה הקרבנות י״ג, ו׳',
+  'Vayikra 2:5–7 · Menachos 5:8, 11:3, 50b · Tamid 1:3 · Rambam, Ma’aseh HaKorbanos 13:6',
+  'ויקרא ב׳, ה׳–ז׳ · מנחות ה׳, ח׳, י״א, ג׳ ונ׳ ע״ב · תמיד א׳, ג׳ · רמב״ם, מעשה הקרבנות י״ג, ו׳',
 );
 const displayAid = label('Display aid', 'עזר תצוגה');
 
@@ -61,8 +61,8 @@ export const EXTRA_SPECIALIST_KEILIM_META: Record<ExtraSpecialistKliId, ExtraSpe
       'הלחם עשרה על חמישה טפחים · קרנותיו שבע אצבעות · שתי הלחם שבעה על ארבעה טפחים',
     ),
     summary: label(
-      'Three molds keep the open-box loaf from collapsing: one shapes the dough, an iron mold bakes it and a gold mold holds it as it cools. The Shavuos mold stands beside them. The iron and gold molds follow Menachos 94b; the shaping mold and all ornament are illustrative.',
-      'שלושה דפוסים שומרים על צורת הלחם הפתוח כתיבה פרוצה: דפוס מעצב את הבצק, דפוס ברזל לאפייה ודפוס זהב להנחה עד שיצטנן. לצדם דפוס שתי הלחם. דפוסי הברזל והזהב לפי מנחות צ״ד ע״ב; דפוס העיצוב וכל העיטורים להמחשה.',
+      'Beis Garmu used three molds to keep the Lechem HaPanim from collapsing: a dough-shaping mold, an iron oven baking mold, and a gold cooling mold (Menachos 94a–96a; Rambam Temidin uMusafin 5:8–9). A side-by-side comparison plaque shows the open box (teivah perutzah) vs. horned boat (sefinah rokedet) loaf profiles. The Shtei HaLechem mold stands beside them.',
+      'בית גרמו השתמשו בשלושה דפוסים כדי לשמור על צורת לחם הפנים: דפוס עיצוב לבצק, דפוס ברזל לאפייה בתנור ודפוס זהב להנחה עד שיצטנן (מנחות צ״ד ע״א–צ״ו ע״א; רמב״ם תמידין ומוספין ה׳, ח׳–ט׳). בחזית מוצגת השוואה בין צורת תיבה פרוצה לצורת ספינה רוקדת. לצדם עומד דפוס שתי הלחם.',
     ),
     citation: defusimCitation,
   },
@@ -72,10 +72,10 @@ export const EXTRA_SPECIALIST_KEILIM_META: Record<ExtraSpecialistKliId, ExtraSpe
     title: label('Beis HaAvtinas Copper Incense Mortar (HaMachtesh)', 'מכתשת בית אבטינס'),
     shortTitle: label('Avtinas Mortar', 'מכתשת בית אבטינס'),
     subtitle: label('Grinding the eleven spices of the Ketores', 'כתישת אחד עשר סממני הקטורת'),
-    measure: label('11 spices · 368 maneh a year', 'אחד עשר סממנים · שלוש מאות שישים ושמונה מנה'),
+    measure: label('11 Sammanim (368 maneh) + 4 supporting ingredients', 'אחד עשר סממנים (368 מנה) + ארבעה חומרי עזר'),
     summary: label(
-      'A heavy cast-copper mortar and pestle stand among eleven bowls of spices with the Ma’aleh Ashan herb. Cutaway or X-Ray shows the fine powder inside. Proportions and casting are illustrative.',
-      'מכתשת נחושת יצוקה ועלי כבד עומדים בין אחת עשרה קערות סממנים, ועמם מעלה עשן. בחתך או במבט שקוף נראית האבקה הדקה שבפנים. היחסים והיציקה להמחשה.',
+      'A heavy cast-bronze Machteshes (mortar and pestle, Arachin 10b) stands among eleven spice bowls totaling exactly 368 maneh (70, 70, 70, 70, 16, 16, 16, 16, 12, 3, 9), together with all four supporting ingredients: Borit Karshinah (9 kav), Yein Kafrisin (3 se’ah + 3 kav), Melach Sedomis (¼ kav), and Ma’aleh Ashan (kol shehu). Cutaway or X-Ray shows the fine powder inside.',
+      'מכתשת נחושת יצוקה ועלי כבד (ערכין י׳ ע״ב) עומדים בין אחת עשרה קערות סממנים שמשקלן המצטבר הוא 368 מנה בדיוק (70, 70, 70, 70, 16, 16, 16, 16, 12, 3, 9), יחד עם ארבעת חומרי העזר: בורית כרשינה (9 קבין), יין קפריסין (3 סאין ו־3 קבין), מלח סדומית (רובע הקב) ומעלה עשן (כל שהוא). בחתך או במבט שקוף נראית האבקה הדקה שבפנים.',
     ),
     citation: avtinasCitation,
   },
@@ -86,8 +86,8 @@ export const EXTRA_SPECIALIST_KEILIM_META: Record<ExtraSpecialistKliId, ExtraSpe
     subtitle: label('A flat griddle beside a deep cauldron', 'מחבת שטוחה לצד מרחשת עמוקה'),
     measure: label('Chavitin · 6 cakes in the morning, 6 in the evening', 'חביתין · שש חלות בבוקר ושש בערב'),
     summary: label(
-      'A shallow Machavat and a deep Marcheshet stand side by side on a hearth. Slice across both to compare the rim and the depth of oil. Shapes, hammering and hearth are illustrative.',
-      'מחבת שטוחה ומרחשת עמוקה עומדות זו לצד זו על אח. חתך לרוחב שתיהן משווה את תבנית השפה ואת עומק השמן. הצורות, סימני הפטיש והאח להמחשה.',
+      'A shallow Machavat and a deep Marcheshet stand side by side on a hearth. Slice across both to compare the rim and the depth of oil. Cross-linked with the Klei Shareis service set (Machtah, Kaf & Mizrak) to complete the daily Minchah and incense utensils.',
+      'מחבת שטוחה ומרחשת עמוקה עומדות זו לצד זו על אח. חתך לרוחב שתיהן משווה את תבנית השפה ואת עומק השמן. משלימות את מערכת כלי השרת (מחתה, כף ומזרק) בעבודת המנחה והקטורת היומית.',
     ),
     citation: chavitinCitation,
   },
@@ -104,11 +104,16 @@ export interface ExtraSpecialistVessel {
 
 type RegisterPart = (info: KliPartInfo, object: THREE.Object3D) => void;
 
+export interface SpecialistVesselOptions {
+  readonly lechemShape?: 'rambam_box' | 'rashi_boat';
+}
+
 export function buildExtraSpecialistVessel(
   id: ExtraSpecialistKliId,
   materials: MaterialLibrary,
   registerPart: (info: KliPartInfo, object: THREE.Object3D) => void,
   _addEffect: (eff: AnimatedEffect) => void,
+  options?: SpecialistVesselOptions,
 ): {
   root: THREE.Group;
   radius: number;
@@ -121,7 +126,7 @@ export function buildExtraSpecialistVessel(
   studio.root.name = `keilim-extra-${id}`;
   let layout: Layout;
   switch (id) {
-    case 'lechem_defusim': layout = buildDefusim(studio); break;
+    case 'lechem_defusim': layout = buildDefusim(studio, options?.lechemShape ?? 'rambam_box'); break;
     case 'avtinas_machtesh': layout = buildAvtinas(studio); break;
     case 'chavitin_pans': layout = buildChavitin(studio); break;
   }
@@ -354,7 +359,7 @@ function channel(group: THREE.Group, wallMat: Mat, floorMat: Mat, c: Channel): v
   }
 }
 
-function buildDefusim(b: SpecialistBuild): Layout {
+function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boat' = 'rambam_box'): Layout {
   const { lib } = b;
   const marble = lib.avneiShish;
   const cedar = lib.lebanonCedar;
@@ -390,7 +395,7 @@ function buildDefusim(b: SpecialistBuild): Layout {
     label('Open box · 10 × 5 tefachim before folding', 'תיבה פרוצה · עשרה על חמישה טפחים לפני הקיפול'),
     label('The kneaded dough is pressed here, before it meets the heat, into an open box with its ends folded up. The cedar body and iron bands are illustrative.',
       'את הבצק הלש מהדקים כאן, בטרם יגיע לחום, לצורת תיבה פרוצה שקרנותיה מקופלות. גוף הארז ורצועות הברזל להמחשה.'),
-    label('Menachos 94b', 'מנחות צ״ד ע״ב'), [-0.55, 0.6, -0.5]));
+    label('Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [-0.55, 0.6, -0.5]));
   {
     const c: Channel = { x: -1.15, y: TABLE_TOP, z: -0.8, length, inner: 0.62, height: 0.3, wall: 0.075, floor: 0.08 };
     channel(cold, cedar, cedar, c);
@@ -419,7 +424,7 @@ function buildDefusim(b: SpecialistBuild): Layout {
     label('Fire-proof frame · raised wall flanges', 'מסגרת עמידה באש · אוגנים בולטים בדפנות'),
     label('In the oven the iron holds the walls upright while the dough sets, so the open box keeps its shape. Flanges and gussets are illustrative.',
       'בתנור הברזל מחזיק את הדפנות זקופות עד שהבצק מתייצב, וכך התיבה הפרוצה שומרת על צורתה. האוגנים והכתפיים להמחשה.'),
-    label('Menachos 94b · Rambam, Temidin uMusafin 5:8', 'מנחות צ״ד ע״ב · רמב״ם, תמידין ומוספין ה׳, ח׳'), [0.55, 0.6, -0.5]));
+    label('Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [0.55, 0.6, -0.5]));
   {
     const c: Channel = { x: 1.15, y: TABLE_TOP, z: -0.8, length, inner: 0.6, height: 0.32, wall: 0.03, floor: 0.035 };
     channel(oven, iron, iron, c);
@@ -446,7 +451,7 @@ function buildDefusim(b: SpecialistBuild): Layout {
     label('Pure gold · slotted cradle', 'זהב טהור · עריסה פרוצה'),
     label('After baking, the loaf is set in a gold mold so it keeps its shape while it cools. The slotted walls and beaded rim are illustrative.',
       'לאחר האפייה מניחים את הלחם בדפוס זהב כדי שישמור על צורתו עד שיצטנן. הדפנות הפרוצות והשפה המעוטרת להמחשה.'),
-    label('Menachos 94b · Rambam, Temidin uMusafin 5:8', 'מנחות צ״ד ע״ב · רמב״ם, תמידין ומוספין ה׳, ח׳'), [-0.55, 0.5, 0.5], true));
+    label('Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [-0.55, 0.5, 0.5], true));
   const goldMold: Channel = { x: -1.15, y: TABLE_TOP + 0.045, z: 0.8, length, inner: 0.66, height: 0.34, wall: 0.035, floor: 0.04 };
   {
     const c = goldMold;
@@ -472,14 +477,38 @@ function buildDefusim(b: SpecialistBuild): Layout {
     }
   }
 
-  // 4. Baked loaf resting in the gold mold
+  // 4. Baked loaf resting in the gold mold (follows active Shittah: rambam_box vs rashi_boat)
+  const isBoat = lechemShape === 'rashi_boat';
   const loaf = b.part(partInfo('baked_loaf',
-    label('Baked Lechem HaPanim Loaf', 'חלת לחם הפנים האפויה'),
+    label(isBoat ? 'Baked Lechem HaPanim Loaf (Sefinah Rokedet)' : 'Baked Lechem HaPanim Loaf (Teivah Perutzah)',
+      isBoat ? 'חלת לחם הפנים האפויה (ספינה רוקדת)' : 'חלת לחם הפנים האפויה (תיבה פרוצה)'),
     label('Folded envelope · ends turned up 7 etzbaos', 'מעטפת מקופלת · קרנותיה שבע אצבעות'),
-    label('The loaf is golden outside and pale inside, with both ends turned up like the sides of an open box. The Gemara discusses a box-like and a boat-like form; the model chooses the open box. Blisters are illustrative.',
-      'הלחם זהוב מבחוץ וחיוור מבפנים, ושני קצותיו מקופלים כדפנות תיבה פרוצה. הגמרא דנה בצורת תיבה ובצורת ספינה; בדגם נבחרה תיבה פתוחה. הבועות להמחשה.'),
-    label('Menachos 11:4–5 · Menachos 94a–b', 'מנחות י״א, ד׳–ה׳ · מנחות צ״ד ע״א–ע״ב'), [-0.55, 1.05, 0.5]));
-  mesh(loaf, crust, loafGeometry([1.667, 0.292, 0.6], 3.1), [goldMold.x, goldMold.y + goldMold.floor + 0.002, goldMold.z]);
+    label(isBoat
+      ? 'Currently showing the horned-boat profile (Sefinah Rokedet, R. Chanina / Rashi). Switch the Shittah setting to compare the open box, or inspect both side by side on the front comparison plinth.'
+      : 'Currently showing the open rectangular box profile (Teivah Perutzah, R. Yochanan / Rambam). Switch the Shittah setting to compare the horned boat, or inspect both side by side on the front comparison plinth.',
+      isBoat
+        ? 'כעת מוצגת צורת ספינה רוקדת (ר׳ חנינא / רש״י). ניתן להחליף את השיטה לצורת תיבה פרוצה, או להשוות בין שתי הצורות זו לצד זו על כן ההשוואה שבחזית.'
+        : 'כעת מוצגת צורת תיבה פרוצה (ר׳ יוחנן / רמב״ם). ניתן להחליף את השיטה לצורת ספינה רוקדת, או להשוות בין שתי הצורות זו לצד זו על כן ההשוואה שבחזית.'),
+    label('Menachos 11:4–5 · Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות י״א, ד׳–ה׳ · מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [-0.55, 1.05, 0.5]));
+  mesh(loaf, crust, loafGeometry([1.667, 0.292, 0.6], 3.1, isBoat), [goldMold.x, goldMold.y + goldMold.floor + 0.002, goldMold.z]);
+
+  // 4b. Side-by-side loaf profile comparison (Teivah Perutzah vs. Sefinah Rokedet)
+  const cmp = b.part(partInfo('loaf_profile_comparison',
+    label('Loaf Profile Comparison · Box vs. Horned Boat', 'השוואת צורות הלחם · תיבה פרוצה מול ספינה רוקדת'),
+    label('Rambam / R. Yochanan vs. Rashi / R. Chanina', 'רמב״ם ור׳ יוחנן מול רש״י ור׳ חנינא'),
+    label('Left: Open Rectangular Box (Teivah Perutzah, R. Yochanan / Rambam) with flat 10 × 5 tefachim base and upright walls. Right: Horned Boat (Sefinah Rokedet, R. Chanina / Rashi) tapering upward to peaked corner horns.',
+      'משמאל: תיבה פרוצה (ר׳ יוחנן ורמב״ם) — בסיס שטוח עשרה על חמישה טפחים ודפנות זקופות. מימין: ספינה רוקדת (ר׳ חנינא ורש״י) — קצוותיה עולים ומתחדדים לקרנות.'),
+    label('Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [0, 0.35, 1.05]));
+  {
+    const plinthY = 0.14;
+    const plinthZ = 2.38;
+    plank(cmp, marble, [0, plinthY / 2, plinthZ], [3.55, plinthY, 1.08], 0.025);
+    plank(cmp, gold, [0, plinthY + 0.004, plinthZ], [3.38, 0.008, 0.94], 0.003);
+    // Left: Open Rectangular Box (Teivah Perutzah, false)
+    mesh(cmp, crust, loafGeometry([1.28, 0.25, 0.52], 3.1, false), [-0.88, plinthY + 0.01, plinthZ]);
+    // Right: Horned Boat (Sefinah Rokedet, true)
+    mesh(cmp, crust, loafGeometry([1.28, 0.25, 0.52], 5.7, true), [0.88, plinthY + 0.01, plinthZ]);
+  }
 
   // 5. Shtei HaLechem mold: twin bays with horned corners
   const shtei = b.part(partInfo('shtei_mold',
@@ -511,7 +540,7 @@ function buildDefusim(b: SpecialistBuild): Layout {
     }
   }
 
-  return { radius: 1.4, height: 0.46, camera: [1.0, 2.1, 3.3], target: [0, 0.3, 0.1] };
+  return { radius: 1.55, height: 0.48, camera: [1.0, 2.25, 3.85], target: [0, 0.26, 0.35] };
 }
 
 // ---------------------------------------------------------------------------
@@ -520,20 +549,21 @@ function buildDefusim(b: SpecialistBuild): Layout {
 
 const TRAY_TOP = 0.1;
 
-/** Weights in maneh (Kerisos 6a) with a plausible colour for each spice. */
-const KETORES_SPICES: readonly { weight: number; color: number }[] = [
-  { weight: 70, color: 0x9a7a2a }, // tzori
-  { weight: 70, color: 0x5a3a24 }, // tziporen
-  { weight: 70, color: 0x7f8a3a }, // chelbenah
-  { weight: 70, color: 0xf1e6c0 }, // levonah
-  { weight: 16, color: 0x6e2d1c }, // mor
-  { weight: 16, color: 0x7a3b22 }, // ketziah
-  { weight: 16, color: 0x8b7a4c }, // shiboles nerd
-  { weight: 16, color: 0xd9531a }, // karkom
-  { weight: 12, color: 0xb9a27a }, // kosht
-  { weight: 3, color: 0xa5622f }, // kilufah
-  { weight: 9, color: 0xc07a38 }, // kinamon
+/** Exact 11 Ketores Sammanim weights in maneh (Kerisos 6a; Rambam Klei HaMikdash 2:1–9): total = 368 maneh. */
+const KETORES_SPICES: readonly { name: string; weight: number; color: number }[] = [
+  { name: 'tzori', weight: 70, color: 0xc4862d },         // צרי — golden amber resin
+  { name: 'tziporen', weight: 70, color: 0xc9b89e },      // צפורן — pale ivory-brown shell flakes
+  { name: 'chelbenah', weight: 70, color: 0x8f8548 },     // חלבנה — olive-ochre gum nodules
+  { name: 'levonah', weight: 70, color: 0xece2c8 },       // לבונה — translucent creamy tears
+  { name: 'mor', weight: 16, color: 0x7c3e26 },           // מור — reddish-brown resin pearls
+  { name: 'ketziah', weight: 16, color: 0x8f5232 },       // קציעה — warm cinnamon-brown quills
+  { name: 'shibboles_nerd', weight: 16, color: 0x5c4738 },// שבולת נרד — earthy dark-umber tufts
+  { name: 'karkom', weight: 16, color: 0xb83a1d },        // כרכום — deep crimson-gold threads
+  { name: 'kosht', weight: 12, color: 0xb89d76 },         // קושט — pale tan sliced root chips
+  { name: 'kilufah', weight: 3, color: 0x6e3a25 },        // קלופה — dark russet bark strips
+  { name: 'kinamon', weight: 9, color: 0xa6673d },        // קנמון — light golden-brown bark
 ];
+const KETORES_TOTAL_MANEH = KETORES_SPICES.reduce((sum, s) => sum + s.weight, 0);
 
 function buildAvtinas(b: SpecialistBuild): Layout {
   const { lib } = b;
@@ -546,13 +576,13 @@ function buildAvtinas(b: SpecialistBuild): Layout {
   const green = b.std({ color: 0x5c7a3a, roughness: 0.8, metalness: 0 });
   const cord = b.std({ color: 0x8a6a3a, roughness: 0.9, metalness: 0 });
 
-  // Spice tray: marble dish, copper inlay, eleven silver bowls, Ma'aleh Ashan
+  // Spice tray: marble dish, copper inlay, eleven silver bowls
   const tray = b.part(partInfo('spice_tray',
-    label('Eleven-Spice Presentation Tray', 'מגש אחד עשר הסממנים'),
-    label('Eleven bowls · weights in maneh', 'אחת עשרה קערות · משקלים במנים'),
-    label('Tzori, Tziporen, Chelbenah and Levonah, 70 maneh each; Mor, Ketziah, Shiboles Nerd and Karkom, 16 each; Kosht 12, Kilufah 3, Kinamon 9. Ma’aleh Ashan lies at the front. The height of each heap follows its weight.',
-      'צרי, צפורן, חלבנה ולבונה — שבעים מנה כל אחד; מור, קציעה, שיבולת נרד וכרכום — שישה עשר כל אחד; קושט שנים עשר, קילופה שלושה וקנמון תשעה. מעלה עשן מונח בחזית. גובה כל ערמה לפי משקלה.'),
-    label('Kerisos 6a · Yoma 38a · Rambam, Temidin uMusafin 3:1', 'כריתות ו׳ ע״א · יומא ל״ח ע״א · רמב״ם, תמידין ומוספין ג׳, א׳'), [0, -0.2, 0]));
+    label('Eleven-Spice Presentation Tray (368 Maneh)', 'מגש אחד עשר הסממנים (368 מנה)'),
+    label(`11 bowls · ${KETORES_TOTAL_MANEH} maneh total (365 + 3)`, `אחת עשרה קערות · סך הכול ${KETORES_TOTAL_MANEH} מנה`),
+    label('Tzori 70, Tziporen 70, Chelbenah 70, Levonah 70 (280); Mor 16, Ketziah 16, Shibboles Nerd 16, Karkom 16 (64); Kosht 12, Kilufah 3, Kinamon 9 (24) — totaling 368 maneh (365 solar days + 3 extra maneh for Yom Kippur Chofnayim). Heap heights reflect weight.',
+      'צרי 70, צפורן 70, חלבנה 70 ולבונה 70 (280); מור 16, קציעה 16, שיבולת נרד 16 וכרכום 16 (64); קושט 12, קילופה 3 וקנמון 9 (24) — סך הכול 368 מנה (365 לימות החמה ועוד 3 מנה ליום הכיפורים). גובה כל ערמה לפי משקלה.'),
+    label('Shemos 30:34–38 · Kerisos 6a · Yoma 38a · Rambam, Klei HaMikdash 2:1–9', 'שמות ל׳, ל״ד–ל״ח · כריתות ו׳ ע״א · יומא ל״ח ע״א · רמב״ם, כלי המקדש ב׳, א׳–ט׳'), [0, -0.2, 0]));
   {
     const dish: Profile = [[0, 0], [2.1, 0], [2.17, 0.03], [2.17, 0.12], [2.1, 0.15], [2.0, 0.15], [1.96, TRAY_TOP], [0, TRAY_TOP]];
     mesh(tray, marble, mapped(new THREE.LatheGeometry(dish.map(([r, y]) => new THREE.Vector2(r, y)), 96), marble, origin));
@@ -574,18 +604,65 @@ function buildAvtinas(b: SpecialistBuild): Layout {
     const mounds = instanced(tray, spiceMat, new THREE.SphereGeometry(1, 16, 8, 0, tau, 0, Math.PI / 2), moundTransforms);
     KETORES_SPICES.forEach(({ color }, index) => mounds.setColorAt(index, new THREE.Color(color)));
     if (mounds.instanceColor) mounds.instanceColor.needsUpdate = true;
+  }
 
-    // Ma'aleh Ashan: a tied sprig lying across the front of the tray
-    const sprigY = TRAY_TOP + 0.02;
+  // 4 Supporting Ingredients (Kerisos 6a; Rambam Klei HaMikdash 2:4–5)
+  const support = b.part(partInfo('supporting_ingredients',
+    label('Four Supporting Ingredients', 'ארבעת חומרי העזר לקטורת'),
+    label('Borit 9 kav · Yein Kafrisin 3 se’ah + 3 kav · Salt ¼ kav · Ma’aleh Ashan', 'בורית 9 קבין · יין קפריסין 3 סאין ו־3 קבין · מלח רובע הקב · מעלה עשן'),
+    label('1) Borit Karshinah (9 kav, chalk-white pitcher): cleanses/bleaches the Tziporen. 2) Yein Kafrisin (3 se’ah + 3 kav, terracotta amphora): soaks the Tziporen to sharpen its aroma. 3) Melach Sedomis (¼ kav, stone dish of coarse salt). 4) Ma’aleh Ashan (kol shehu, bound herb sprig raising the smoke column straight upward).',
+      '1) בורית כרשינה (9 קבין, קנקן לבן): לשפשף בו את הצפורן כדי שתהא נאה. 2) יין קפריסין (3 סאין ו־3 קבין, קנקן חרס): לשרות בו את הצפורן כדי שתהא עזה. 3) מלח סדומית (רובע הקב, קערת אבן עם גבישי מלח גס). 4) מעלה עשן (כל שהוא, אגודת עשב המעלה את העשן כמקל).'),
+    label('Kerisos 6a · Rambam, Klei HaMikdash 2:4–5', 'כריתות ו׳ ע״א · רמב״ם, כלי המקדש ב׳, ד׳–ה׳'), [0, 0.25, 0.72]));
+  {
+    const shelfY = 0.08;
+    const shelfZ = 2.42;
+    const lyePitcher = b.std({ color: 0xe6e2d8, roughness: 0.82, metalness: 0 });
+    const terracotta = b.std({ color: 0xa85d3c, roughness: 0.84, metalness: 0 });
+    const dishStone = b.std({ color: 0xbcb6aa, roughness: 0.88, metalness: 0 });
+    const saltCrystal = b.std({ color: 0xf2f0ea, roughness: 0.35, metalness: 0.04 });
+
+    // Low crescent/rectangular marble presentation ledge at front of main tray
+    plank(support, marble, [0, shelfY / 2, shelfZ], [2.65, shelfY, 0.78], 0.02);
+
+    // 1. Borit Karshinah (pale chalk-white ceramic pitcher, ~0.29 amos Ø × 0.54 amos H)
+    const boritProfile: Profile = [
+      [0, 0], [0.1, 0], [0.145, 0.14], [0.14, 0.28], [0.095, 0.38], [0.072, 0.45], [0.095, 0.52], [0.08, 0.54], [0.064, 0.46], [0, 0.04],
+    ];
+    turned(support, lyePitcher, [-0.92, shelfY, shelfZ], boritProfile, 32);
+    tube(support, lyePitcher, [[-0.84, shelfY + 0.46, shelfZ], [-0.71, shelfY + 0.4, shelfZ], [-0.73, shelfY + 0.22, shelfZ], [-0.78, shelfY + 0.18, shelfZ]], 0.018, 12);
+
+    // 2. Yein Kafrisin (twin-handled terracotta amphora, ~0.38 amos Ø × 0.79 amos H)
+    const wineProfile: Profile = [
+      [0, 0], [0.09, 0], [0.12, 0.05], [0.19, 0.24], [0.19, 0.44], [0.115, 0.58], [0.075, 0.67], [0.105, 0.77], [0.09, 0.79], [0.065, 0.67], [0, 0.06],
+    ];
+    const ax = -0.32;
+    turned(support, terracotta, [ax, shelfY, shelfZ], wineProfile, 36);
+    for (const side of signs) {
+      tube(support, terracotta, [[ax + side * 0.08, shelfY + 0.7, shelfZ], [ax + side * 0.21, shelfY + 0.62, shelfZ], [ax + side * 0.21, shelfY + 0.45, shelfZ], [ax + side * 0.17, shelfY + 0.4, shelfZ]], 0.02, 12);
+    }
+
+    // 3. Melach Sedomis (shallow stone dish heaped with coarse white salt crystals)
+    const sx = 0.34;
+    const saltDish: Profile = [
+      [0, 0], [0.12, 0], [0.18, 0.04], [0.22, 0.095], [0.2, 0.1], [0.16, 0.055], [0, 0.035],
+    ];
+    turned(support, dishStone, [sx, shelfY, shelfZ], saltDish, 28);
+    const saltHeap = new THREE.SphereGeometry(0.155, 16, 10, 0, tau, 0, Math.PI / 2).scale(1, 0.48, 1);
+    roughen(saltHeap, 0.012, 55, 9.1);
+    mesh(support, saltCrystal, saltHeap, [sx, shelfY + 0.04, shelfZ]);
+
+    // 4. Ma'aleh Ashan: tied botanical sprig resting on the right side of the supporting ledge
+    const sprigX = 0.92;
+    const sprigY = shelfY + 0.022;
     for (const [index, dz] of [-0.03, -0.01, 0.01, 0.03].entries()) {
-      tube(tray, green, [[-0.3, sprigY, 1.95 + dz], [-0.1, sprigY + 0.018 * index, 1.95 + dz * 1.8],
-        [0.12, sprigY + 0.01, 1.95 + dz], [0.31, sprigY + 0.022, 1.95 + dz * 2]], 0.011, 10);
+      tube(support, green, [[sprigX - 0.26, sprigY, shelfZ + dz], [sprigX - 0.08, sprigY + 0.018 * index, shelfZ + dz * 1.8],
+        [sprigX + 0.1, sprigY + 0.01, shelfZ + dz], [sprigX + 0.27, sprigY + 0.022, shelfZ + dz * 2]], 0.011, 10);
     }
     for (const i of range(10)) {
       const t = (i - 4.5) / 4.5;
-      oval(tray, green, [t * 0.28, sprigY + 0.03, 1.95 + (i % 2 ? 0.045 : -0.045)], [0.05, 0.011, 0.024], 8).rotation.y = (i % 2 ? 0.5 : -0.5);
+      oval(support, green, [sprigX + t * 0.24, sprigY + 0.03, shelfZ + (i % 2 ? 0.045 : -0.045)], [0.05, 0.011, 0.024], 8).rotation.y = (i % 2 ? 0.5 : -0.5);
     }
-    ring(tray, cord, [0, sprigY + 0.012, 1.95], 0.034, 0.008, 'x', 6, 14);
+    ring(support, cord, [sprigX, sprigY + 0.012, shelfZ], 0.034, 0.008, 'x', 6, 14);
   }
 
   // Mortar
@@ -594,7 +671,7 @@ function buildAvtinas(b: SpecialistBuild): Layout {
     label('Flared bell body · heavy rim · solid foot', 'גוף פעמון מתרחב · שפה כבדה · בסיס מלא'),
     label('The mortar is cast thick so the spices can be ground fine. Its form, handles and casting rings are illustrative; no source gives its size.',
       'המכתשת יצוקה עבה כדי לשחוק בה את הסממנים דק. צורתה, אוזניה וטבעות היציקה להמחשה; אין במקורות מידות לכלי.'),
-    label('Middos 1:1 · Yoma 38a', 'מידות א׳, א׳ · יומא ל״ח ע״א'), [0, 0.2, 0], true));
+    label('Middos 1:1 · Arachin 10b · Yoma 38a · Rambam, Klei HaMikdash 2:1–9', 'מידות א׳, א׳ · ערכין י׳ ע״ב · יומא ל״ח ע״א · רמב״ם, כלי המקדש ב׳, א׳–ט׳'), [0, 0.2, 0], true));
   const base = at(mortar, [0, TRAY_TOP, 0]);
   {
     const body: Profile = [
@@ -651,7 +728,7 @@ function buildAvtinas(b: SpecialistBuild): Layout {
     mesh(at(powder, [0, TRAY_TOP, 0]), amber, geometry);
   }
 
-  return { radius: 1.05, height: 0.98, camera: [1.0, 1.7, 3.1], target: [0, 0.38, 0] };
+  return { radius: 1.25, height: 0.98, camera: [1.0, 1.85, 3.65], target: [0, 0.35, 0.25] };
 }
 
 // ---------------------------------------------------------------------------

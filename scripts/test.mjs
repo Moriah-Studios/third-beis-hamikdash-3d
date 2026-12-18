@@ -1835,6 +1835,101 @@ function checkEntryAndWalkthrough(he) {
   assert.ok(!fs.existsSync(path.join(ROOT, '.github/workflows/deploy-pages.yml')), 'Cloudflare Workers serves the site');
 }
 
+async function checkPass17(vite) {
+  console.log('\nPass #17 1-to-1 Pilgrimage Road, Western Wall Entrances, Struthion Dedup & Keilim Studio');
+  const { terrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { HERODIAN_WORLD_METERS } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
+  const { SOURCE_ENTRIES, SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const { ARCHAEOLOGY_KEILIM_IDS, ARCHAEOLOGY_KEILIM_META } = await vite.ssrLoadModule('/src/builders/keilimExtraArchaeology.ts');
+  const { KELI_TABLE } = await vite.ssrLoadModule('/src/data/lessonSchema.ts');
+
+  // 1. Zero-drift terrain at Mount anchors & smooth downhill grade to 1-to-1 Shiloach Pool
+  const mountChecks = [
+    ['sw', HERODIAN_WORLD_METERS.sw],
+    ['robinson', HERODIAN_WORLD_METERS.robinson],
+    ['doubleGate', HERODIAN_WORLD_METERS.doubleGate],
+    ['tripleGate', HERODIAN_WORLD_METERS.tripleGate],
+  ];
+  for (const [name, pt] of mountChecks) {
+    const h = terrainHeightAt(pt[0], pt[1]);
+    assert.ok(Number.isFinite(h), `terrainHeightAt(${name}) must be finite`);
+    assert.ok(h <= 0.5 && h >= -45, `Mount anchor ${name} (${pt[0].toFixed(1)}, ${pt[1].toFixed(1)}) height ${h.toFixed(2)} m drifted unexpectedly`);
+  }
+  const roadStartY = terrainHeightAt(HERODIAN_WORLD_METERS.robinson[0], HERODIAN_WORLD_METERS.robinson[1]);
+  const poolY = terrainHeightAt(-85.1, 841.5);
+  assert.ok(poolY < roadStartY - 25, `1-to-1 Shiloach Pool (${poolY.toFixed(1)} m) must sit substantially downhill from Robinson's Arch (${roadStartY.toFixed(1)} m)`);
+  const samples = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+    const x = HERODIAN_WORLD_METERS.robinson[0] + t * (-85.1 - HERODIAN_WORLD_METERS.robinson[0]);
+    const z = HERODIAN_WORLD_METERS.robinson[1] + t * (841.5 - HERODIAN_WORLD_METERS.robinson[1]);
+    return terrainHeightAt(x, z);
+  });
+  for (let i = 1; i < samples.length; i++) {
+    assert.ok(samples[i] <= samples[i - 1] + 2.5, `Downhill grade spiked upward from ${samples[i - 1].toFixed(1)} to ${samples[i].toFixed(1)} m`);
+  }
+  console.log(`  PASS  Mount terrain grounded & smooth downhill grade to 1-to-1 Shiloach Pool (${roadStartY.toFixed(1)} m → ${poolY.toFixed(1)} m)`);
+
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  // 2. Removed conjectural 4-sided Shiloach colonnade & single Open-Sky Struthion Pool (deduped)
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(!citySrc.includes('shiloach-stoa-and-spring'), 'Conjectural 4-sided shiloach-stoa-and-spring must be removed');
+  assert.ok(!erasSrc.includes('shiloach-stoa-and-spring'), 'Conjectural 4-sided shiloach-stoa-and-spring must not appear in templeEras.ts');
+  assert.ok(citySrc.includes("flush('struthion-pool-basin', 'struthion_pool'"), 'Single Struthion Pool must live in jerusalemCity.ts');
+  assert.ok(!erasSrc.includes('function struthionPool('), 'Duplicate struthionPool must be removed from templeEras.ts');
+  assert.ok(!erasSrc.includes('struthionPool(w)'), 'Duplicate struthionPool(w) call must be removed from templeEras.ts');
+  assert.ok(erasSrc.includes("w.about('barclays_gate', () => barclaysGate(w))"), 'barclaysGate must be tagged with barclays_gate');
+  assert.ok(erasSrc.includes("w.about('warrens_gate', () => warrensGate(w))"), 'warrensGate must be tagged with warrens_gate');
+  console.log('  PASS  No conjectural Shiloach colonnade & single Open-Sky Struthion Pool in jerusalemCity.ts');
+
+  // 3. Five new bilingual archaeology source cards + updated shiloach_pilgrimage & ir_david
+  const newIds = ['barclays_gate', 'warrens_gate', 'struthion_pool', 'menorah_graffito', 'ketef_hinnom_scrolls'];
+  for (const id of newIds) {
+    const entry = SOURCE_ENTRIES.find((e) => e.id === id);
+    assert.ok(entry, `SOURCE_ENTRIES missing ${id}`);
+    assert.equal(entry.category, 'archaeology', `${id} must have category 'archaeology'`);
+    const he = SOURCE_ENTRIES_HE[id];
+    assert.ok(he, `SOURCE_ENTRIES_HE missing ${id}`);
+    assertPureHebrewValue(he, id);
+  }
+  assert.equal(SOURCE_MAP.barclays_gate.era, 'bayis_sheni');
+  assert.equal(SOURCE_MAP.warrens_gate.era, 'bayis_sheni');
+  assert.equal(SOURCE_MAP.struthion_pool.era, 'bayis_sheni');
+  assert.equal(SOURCE_MAP.menorah_graffito.era, 'bayis_sheni');
+  assert.equal(SOURCE_MAP.ketef_hinnom_scrolls.era, 'bayis_rishon');
+  assert.match(SOURCE_MAP.barclays_gate.summary, /scholarly proposal/i);
+  assert.match(SOURCE_MAP.menorah_graffito.summary, /NOT a halachic ruling/i);
+  assert.doesNotMatch(JSON.stringify(SOURCE_MAP.ketef_hinnom_scrolls), /יהוה|YHVH|YHWH/i, 'ketef_hinnom_scrolls card must never expose Shem Hashem');
+  assert.doesNotMatch(JSON.stringify(SOURCE_ENTRIES_HE.ketef_hinnom_scrolls), /יהוה|YHVH|YHWH/i, 'ketef_hinnom_scrolls Hebrew card must never expose Shem Hashem');
+  assert.deepEqual([...SOURCE_MAP.shiloach_pilgrimage.focusAmos.target], [-177, -184, 1753]);
+  assert.deepEqual([...SOURCE_MAP.ir_david.focusAmos.target], [-250, -135, 1260]);
+  assert.doesNotMatch(SOURCE_MAP.shiloach_pilgrimage.reconciliation ?? '', /shortens the southern city|conjectural/i);
+  assert.doesNotMatch(SOURCE_MAP.shiloach_pilgrimage.hebrew?.reconciliation ?? '', /קוצר בדגם|משוערת/);
+  console.log('  PASS  5 new bilingual archaeology cards + updated shiloach_pilgrimage & ir_david verified');
+
+  // 4. Keilim Studio Tier 2 archaeological replicas & Avodah exhibits
+  assert.ok(ARCHAEOLOGY_KEILIM_IDS.includes('upper_city_menorah_graffito'));
+  assert.ok(ARCHAEOLOGY_KEILIM_IDS.includes('ketef_hinnom_scrolls'));
+  assert.equal(ARCHAEOLOGY_KEILIM_META.upper_city_menorah_graffito.sourceId, 'menorah_graffito');
+  assert.equal(ARCHAEOLOGY_KEILIM_META.ketef_hinnom_scrolls.sourceId, 'ketef_hinnom_scrolls');
+  assert.equal(KELI_TABLE.find((k) => k.id === 'upper_city_menorah_graffito')?.sourceId, 'menorah_graffito');
+  assert.equal(KELI_TABLE.find((k) => k.id === 'ketef_hinnom_scrolls')?.sourceId, 'ketef_hinnom_scrolls');
+  assert.doesNotMatch(JSON.stringify(ARCHAEOLOGY_KEILIM_META.ketef_hinnom_scrolls), /יהוה|YHVH|YHWH/i, 'Ketef Hinnom studio metadata must never expose Shem Hashem');
+  const keilimArchSrc = read('src/builders/keilimExtraArchaeology.ts');
+  assert.match(keilimArchSrc, /carving\.text\(\['לבית התקיעה לה'\]/, 'Trumpeting Stone studio inscription must stop strictly at לבית התקיעה לה');
+  assert.match(keilimArchSrc, /strictly rolled/i, 'Ketef Hinnom scrolls must remain strictly rolled');
+  assert.doesNotMatch(keilimArchSrc, /יהוה|YHVH|YHWH/i, 'keilimExtraArchaeology.ts must never expose Shem Hashem');
+  const specSrc = read('src/builders/keilimExtraSpecialist.ts');
+  const weights = [...specSrc.matchAll(/\{\s*name:\s*'[^']+',\s*weight:\s*(\d+)/g)].map((m) => Number(m[1]));
+  assert.equal(weights.length, 11, 'Expected 11 Ketores Sammanim');
+  assert.equal(weights.reduce((a, b) => a + b, 0), 368, '11 Ketores Sammanim must total exactly 368 maneh');
+  assert.match(specSrc, /Four Supporting Ingredients/);
+  const inspSrc = read('src/builders/keilimInspector.ts');
+  assert.match(inspSrc, /id:\s*'chalil'/);
+  assert.match(inspSrc, /id:\s*'thread_ply_board'/);
+  console.log('  PASS  Keilim Studio Tier 2 replicas, 11 spices = 368 maneh + 4 supporting, chalil & thread_ply_board verified');
+}
+
 async function checkPass16(vite) {
   console.log('\nPass #16 Ramchal (Mishkanei Elyon), Era-Relevant Shittos & Changelog Guardrails');
   const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
@@ -2213,6 +2308,7 @@ async function main() {
     await checkPass13(vite);
     await checkParochesWalk(vite);
     await checkPass16(vite);
+    await checkPass17(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

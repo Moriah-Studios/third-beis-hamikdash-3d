@@ -1214,14 +1214,15 @@ async function boot(): Promise<Temple> {
   };
 
   const kliFoleyKind = (id: InspectableKliId): StudioFoleyKind =>
-    id === 'kiyor'
+    id === 'kiyor' || id === 'ketef_hinnom_scrolls'
       ? 'bronze'
       : id === 'mizbeach_haolah' ||
           id === 'soreg_warning_stone' ||
           id === 'shiloach_inscription' ||
           id === 'beqa_weight' ||
           id === 'trumpeting_stone_studio' ||
-          id === 'magdala_stone_studio'
+          id === 'magdala_stone_studio' ||
+          id === 'upper_city_menorah_graffito'
         ? 'stone'
         : 'gold';
 

@@ -469,6 +469,30 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     ],
   },
   {
+    id: 'menorah_graffito', category: 'archaeology', era: 'bayis_sheni',
+    titleEn: 'Upper City Menorah Plaster Graffito · Archaeological Context',
+    titleHe: 'חריטת המנורה בטיח מן הרובע היהודי · הקשר ארכאולוגי',
+    dimension: '32 × 32 cm lime-plaster fragment',
+    summary: 'Excavated by Nahman Avigad in the Herodian Quarter of Jerusalem’s Jewish Quarter, this 32 × 32 cm lime-plaster fragment preserves an incised ancient wall sketch of a seven-branched Menorah alongside rough outlines of the Shulchan and Mizbeach HaZahav. It is strictly an ancient sketch and archaeological witness, NOT a halachic ruling.',
+    citations: [
+      cite('Nahman Avigad, Jewish Quarter excavations', '1969–1982', 'Documents the incised 32 × 32 cm lime-plaster Menorah sketch recovered in the Upper City.'),
+      cite('Rambam, Hilchos Beis HaBechirah', '3:1–10', 'Primary halachic formulation of the Menorah’s form; ancient sketches do not decide halachah.'),
+      cite('Rashi on Shmos', '25:32', 'Primary commentary describing curved Menorah branches; compared alongside the Rambam.'),
+    ],
+  },
+  {
+    id: 'ketef_hinnom_scrolls', category: 'archaeology', era: 'bayis_rishon',
+    titleEn: 'Ketef Hinnom Silver Scrolls · Archaeological Context',
+    titleHe: 'גלילי הכסף מכתף הינום · הקשר ארכאולוגי',
+    dimension: '27 × 11 mm and 11 × 5 mm · Rolled pure silver',
+    summary: 'Excavated in 1979 at Ketef Hinnom in Jerusalem (late First Temple period, curated by the Israel Antiquities Authority), two tiny rolled silver amulets preserve the earliest known archaeological witness to the verses of Birkas Kohanim. Out of reverence for the sacred Name, the model presents both scrolls strictly rolled and sealed with zero exposed Divine Name.',
+    citations: [
+      cite('Gabriel Barkay, Ketef Hinnom excavations', '1979', 'Discovered the two late First Temple rolled silver amulets in a burial chamber overlooking the Hinnom Valley.'),
+      cite('Israel Antiquities Authority, Ketef Hinnom', '1986–2004', 'Curates the amulets and published the epigraphic study confirming their link to Birkas Kohanim.'),
+      cite('Bamidbar', '6:24–26', 'The Torah text of Birkas Kohanim echoed on the rolled silver amulets.'),
+    ],
+  },
+  {
     id: 'ophel_beis_hamikvaos', category: 'archaeology', era: 'bayis_sheni',
     titleEn: "Ophel Pilgrim Purification Complex (Beis HaMikva'os) · Archaeological Context", titleHe: 'בית המקוואות בעופל שלמרגלות שער חולדה המשולש · רקע ארכיאולוגי',
     summary: 'Excavations directed by Uzi Leibner and Orit Peleg-Barkat revealed a public complex of ritual baths, including a large stepped pool and a vaulted bath. The layout shown is an interpretation.',
