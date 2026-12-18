@@ -1398,7 +1398,7 @@ function layerShape(name: LayerName, detail: MeshDetail = 'near', modern = false
     case 'coin': return new Shape().loft([{ y: -0.5, w: 0.62 }, { y: 0, w: 1 }, { y: 0.5, w: 0.8 }], 6, { top: 0.42, base: true }).build();
     // Use the same RGBA vertex layout as steam, so these share a shader program.
     case 'flame': return new Shape().loft([{ y: 0, w: 0.05, c: [2.4, 0.75, 0.12] }, { y: 0.17, w: 0.15, c: [3.2, 1.45, 0.34] }, { y: 0.44, w: 0.095, c: [2.6, 0.8, 0.1] }], 6, { top: 0.86, color: [1.1, 0.2, 0.02] }).build(() => 1);
-    case 'glow': return softDisc(1, 12, [0.34, 0.15, 0.045], [0, 0, 0]).build(() => 1);
+    case 'glow': return softDisc(1, 12, [0.55, 0.25, 0.075], [0, 0, 0]).build(() => 1);
     case 'steam': {
       // Three upright discs through one axis. Those that one sees from the edge become a thin wisp.
       const puff = new Shape();
@@ -3138,8 +3138,9 @@ function torahCircles(stage: Stage, { circles }: Plan): void {
 const captain = { x: 1e6, z: 1e6 };
 
 /** 10. The watch of twenty-four posts, and the round of the Ish Har HaBayis at night. Middos 1:1–2. */
-function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolean, m: Matrix): void {
+function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolean, holyDay: boolean, m: Matrix): void {
   const id = 'har_watch_24_posts';
+  const torches = night && !holyDay;
   if (night) {
     const points = round.flatMap((p, i): Point[] => {
       // The slab over the stream, where the round crosses it.
@@ -3152,10 +3153,11 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
     const course = new Course(points, true, 4);
     const PACE = 1.75;
     stage.acts.push((t) => { course.at(t * PACE); captain.x = trip.x; captain.z = trip.z; });
-    // Two go before him with torches, and he follows with the staff with which he strikes a guard who sleeps. Middos 1:2.
+    // Two go before him with torches on weekdays only, and he follows with the staff with which he strikes a guard who sleeps. Middos 1:2.
     for (const [i, [ahead, off]] of ([[0, 0], [2.3, 0.8], [2.3, -0.8]] as const).entries()) {
-      const pole = stage.slot('rod', i ? shade(CEDAR, 1.4) : shade(NUT, 1.2));
-      const light = i ? torch(stage, m) : null;
+      const hasTorch = Boolean(i) && torches;
+      const pole = !i || hasTorch ? stage.slot('rod', i ? shade(CEDAR, 1.4) : shade(NUT, 1.2)) : -1;
+      const light = hasTorch ? torch(stage, m) : null;
       stage.person(id, { x: 0, y: 0, z: 0, turn: 0 }, {
         walks: true, face: i ? 'man' : 'elder', dye: i ? LEVI : linear(0x39507a), sacred: true, size: i ? 0.98 : 1.05,
         act: (t) => {
@@ -3167,15 +3169,15 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
           pose.x += cos(trip.yaw) * off; pose.z -= sin(trip.yaw) * off;
           // He looks from post to post.
           if (!i) pose.twist += 0.55 * sin(t * 0.6);
-          if (i) right(-0.5, 2.36, 0.6); else right(-0.52, 2.0, 0.42 + 0.12 * sin(trip.steps * TAU));
+          if (hasTorch) right(-0.5, 2.36, 0.6); else if (!i) right(-0.52, 2.0, 0.42 + 0.12 * sin(trip.steps * TAU));
         },
-        then: (t) => {
+        then: !i || hasTorch ? (t) => {
           if (light) holdTorch(m, pole, light, t, i * 5);
           else {
             ends(pose.rx - 0.04, 0.04, pose.rz + 0.12, pose.rx, 3.1, pose.rz + 0.02);
             rod(m('rod'), pole, 0.05);
           }
-        },
+        } : undefined,
       });
     }
     if (bridges.length) stage.draws.push(({ stone }) => bridges.forEach(([a, b]) => slab(stone, a, b, 0)));
@@ -3183,15 +3185,16 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
   posts.forEach(([x, y, z, turn], i) => {
     const kohen = i >= 21;
     const seed = chance(i * 11 + 5) * 10;
-    const pole = night ? stage.slot('rod', shade(CEDAR, 1.4)) : -1;
-    const light = night ? torch(stage, m) : null;
+    const pole = torches ? stage.slot('rod', shade(CEDAR, 1.4)) : -1;
+    const light = torches ? torch(stage, m) : null;
     stage.person(id, { x, y, z, turn }, {
       dye: kohen ? LINEN : shade(LEVI, 0.94 + 0.1 * chance(i)), sacred: true, face: (kohen ? i === 21 : i % 8 === 3) ? 'elder' : 'man',
       act: (t) => {
         idle(t, seed);
         pose.side += 0.02 * sin(t * 0.23 + seed);
         if (night) {
-          hands(-0.5, 2.34, 0.56, 0.3, 1.9, 0.36);
+          if (torches) hands(-0.5, 2.34, 0.56, 0.3, 1.9, 0.36);
+          else hands(-0.34, 1.96, 0.34, 0.12, 1.98, 0.4);
           // "Ish Har HaBayis, peace be upon you." A guard who did not say this was taken to be asleep.
           const far = long(captain.x - x, 0, captain.z - z);
           const k = 1 - smoothstep(far, 9, 15);
@@ -3225,7 +3228,7 @@ function holdTorch(m: Matrix, pole: number, { flame, glow }: Torch, t: number, s
   toMount(rx - 0.05, ry + 0.84, rz + 0.15);
   flicker(m('flame'), flame, out, t, seed, 1.15);
   toMount(rx * 0.6, 0, rz);
-  const size = 3.6 * (1 + 0.05 * sin(t * 7.9 + seed) + 0.04 * sin(t * 12.1 + seed * 2));
+  const size = 4.4 * (1 + 0.05 * sin(t * 7.9 + seed) + 0.04 * sin(t * 12.1 + seed * 2));
   out[1] = pose.y + 0.075;
   upright(m('glow'), glow, out, 0, size, 1);
 }
@@ -3246,7 +3249,7 @@ function makeStage(era: TempleEraId, night: boolean, holyDay: boolean, ezrasNash
   if (here('har_metzora_nikanor')) metzora(stage, plan);
   if (here('har_sotah_kinnim')) offerings(stage, plan, m);
   if (here('har_torah_porticoes')) torahCircles(stage, plan);
-  if (here('har_watch_24_posts')) watch(stage, plan, night, m);
+  if (here('har_watch_24_posts')) watch(stage, plan, night, holyDay, m);
   return stage;
 }
 

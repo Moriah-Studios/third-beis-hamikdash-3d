@@ -986,6 +986,7 @@ function flameMaterial({ uTime }: Clock): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     name: 'flames of the service', uniforms: { uTime }, side: THREE.DoubleSide,
     transparent: true, depthWrite: false, premultipliedAlpha: true,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */ `
       attribute vec4 aSpot;
@@ -1018,7 +1019,10 @@ function flameMaterial({ uTime }: Clock): THREE.ShaderMaterial {
         if (vFlame.w > 0.5) {
           float far = length(vPlace);
           float fall = 1.0 - smoothstep(0.0, 1.0, far);
-          gl_FragColor = vec4(vec3(1.0, 0.42, 0.13) * fall * fall * beat * vFlame.z, 0.0);
+          float core = pow(fall, 1.35);
+          float inner = pow(fall, 3.0);
+          vec3 poolCol = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.62, 0.22), inner) * core * beat * vFlame.z;
+          gl_FragColor = vec4(poolCol, 0.0);
         } else {
           float y = max(vPlace.y, 0.0);
           float x = vPlace.x;
@@ -1658,9 +1662,9 @@ class Prop {
         const [x, y, z] = [at.x - position.getX(i), at.y + size * 0.4 - position.getY(i), at.z - position.getZ(i)];
         const far = Math.hypot(x, y, z) + 1e-4;
         const face = (x * normal.getX(i) + y * normal.getY(i) + z * normal.getZ(i)) / far;
-        light += glow * Math.min(1, size * 2.6) * Math.max(0, (face + 0.25) / 1.25) / (0.22 + far * far);
+        light += glow * Math.min(1, size * 2.6) * Math.max(0, (face + 0.45) / 1.45) / (0.22 + far * far);
       }
-      uv.setY(i, Math.min(1.5, light * 0.85));
+      uv.setY(i, Math.min(1.8, light * 1.45));
     }
   }
 
@@ -2129,7 +2133,7 @@ function hearth(p: Prop, stock: RiteMaterials, flames: number, glow: number): vo
     const [x, z] = spread(i, flames);
     p.flame(x * 0.2, 0.15, z * 0.2, 0.26 + 0.16 * rand(), 1.15, i ? glow * 0.25 : glow);
   }
-  p.pool(0, 0.02, 0, 2.6, glow * 0.22);
+  p.pool(0, 0.03, 0, 2.8, glow * 0.55);
 }
 
 /** A round log with rough bark, pale at the ends. Along +X, from its middle. In amos. */
@@ -2147,17 +2151,23 @@ function log(t: Troupe, at: Vec3, length: number, thick: number, turn: number, s
 
 /** Two torches in bronze feet, where the two groups of Kohanim meet on their round before dawn. Tamid 1:3. */
 function nightWatch(p: Prop, t: Troupe): void {
+  const standBronze = tone(BRONZE, 1.35);
   const post = (x: number, z: number, size: number): void => {
-    // A torch in a bronze foot.
+    // A sturdy ceremonial bronze avukah torch stand.
     t.as(1, () => p.within(x, 0, z, () => {
-      t.turned([[0.001, 0.05], [0.28, 0.05], [0.33, 0], [0.36, 0.02], [0.33, 0.09], [0.16, 0.15], [0.07, 0.24], [0.052, 0.5], [0.05, 1.4], [0.085, 1.45], [0.05, 1.5], [0.048, 2.6], [0.09, 2.68], [0.2, 2.86], [0.24, 3.02], [0.255, 3.03], [0.23, 3.0], [0.001, 2.86]], 28, BRONZE, (i, a) => (i > 3 && i < 6 ? 1 + 0.06 * Math.cos(a * 6) : 1));
+      t.turned([
+        [0.001, 0.05], [0.40, 0.05], [0.44, 0], [0.46, 0.03], [0.42, 0.12],
+        [0.24, 0.22], [0.11, 0.36], [0.09, 0.65], [0.085, 1.42], [0.14, 1.48],
+        [0.14, 1.54], [0.085, 1.60], [0.085, 2.55], [0.135, 2.65], [0.24, 2.78],
+        [0.32, 3.00], [0.33, 3.05], [0.29, 3.02], [0.22, 2.86], [0.001, 2.80],
+      ], 28, standBronze, (i, a) => (i > 3 && i < 6 ? 1 + 0.06 * Math.cos(a * 6) : 1));
     }));
     for (let k = 0; k < 6; k++) {
       const a = k * 1.047;
-      t.tube([v3(x + Math.cos(a) * 0.05, 2.85, z + Math.sin(a) * 0.05), v3(x + Math.cos(a) * 0.13, 3.14 + 0.04 * (k % 2), z + Math.sin(a) * 0.13)], () => 0.05, 8, [0.03, 0.018, 0.01]);
+      t.tube([v3(x + Math.cos(a) * 0.09, 2.84, z + Math.sin(a) * 0.09), v3(x + Math.cos(a) * 0.2, 3.16 + 0.04 * (k % 2), z + Math.sin(a) * 0.2)], () => 0.065, 8, [0.03, 0.018, 0.01]);
     }
     p.flame(x, 3.05, z, size, 1.1, 0.85);
-    p.pool(x, 0.03, z, 5.5, 0.16);
+    p.pool(x, 0.06, z, 6.8, 0.72);
   };
   post(4.2, -1.3, 1.15);
   post(-6.2, -3.4, 1.15);
@@ -2167,7 +2177,7 @@ function nightWatch(p: Prop, t: Troupe): void {
 function glowOnTheAshes(p: Prop): void {
   p.flame(0.04, 0.42, 0, 0.36, 1.3, 1);
   p.flame(-0.2, 0.35, 0.12, 0.24, 1.2, 0.2);
-  p.pool(0, 0.03, 0, 3.4, 0.22);
+  p.pool(0, 0.06, 0, 3.8, 0.55);
 }
 
 /** A bronze bowl of water at the Kiyor, and the drops on the floor around it. */
@@ -2232,7 +2242,7 @@ function semichahOfTheOwner(t: Troupe, era: TempleEraId): void {
 /** The fire at the gate of the evening. Tamid 1:1. */
 function fireAtTheGate(p: Prop, stock: RiteMaterials, vessel: Vessel): void {
   vessel(2.75, 0, 1.15, () => hearth(p, stock, 3, 0.75), 0, 0.72);
-  p.pool(-0.9, 0.03, 0.6, 5.5, 0.26);
+  p.pool(-0.9, 0.06, 0.6, 6.2, 0.55);
 }
 
 /** Limbs of the afternoon lie on the glowing bed until morning. Vayikra 6:2. */

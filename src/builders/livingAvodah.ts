@@ -951,6 +951,7 @@ function flameMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     name: 'flames of the living Avodah', uniforms: { uTime: { value: 0 } }, side: THREE.DoubleSide,
     transparent: true, depthWrite: false, premultipliedAlpha: true,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */ `
       attribute vec4 aSpot;
@@ -980,7 +981,10 @@ function flameMaterial(): THREE.ShaderMaterial {
         float beat = 0.88 + 0.24 * tbNoise2(vec2(t * 1.9, seed + 3.0));
         if (vFlame.w > 0.5) {
           float fall = 1.0 - smoothstep(0.0, 1.0, length(vPlace));
-          gl_FragColor = vec4(vec3(0.95, 0.44, 0.11) * fall * fall * beat * vFlame.z * 0.72, 0.0);
+          float core = pow(fall, 1.35);
+          float inner = pow(fall, 3.0);
+          vec3 poolCol = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.62, 0.22), inner) * core * beat * vFlame.z;
+          gl_FragColor = vec4(poolCol, 0.0);
         } else {
           float y = max(vPlace.y, 0.0);
           float x = vPlace.x;
@@ -1342,9 +1346,9 @@ class Person implements LivingActor {
       this.spots = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
       this.spots.setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('aSpot', this.spots);
-      geometry.setAttribute('aFlame', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: count }, (_, i) => [(i * 0.618 + seed * 0.37 + 0.17) % 1, 1, i < flames ? (small ? 0.4 : 0.7) : 0.2, i < flames ? 0 : 1]).flat()), 4));
+      geometry.setAttribute('aFlame', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: count }, (_, i) => [(i * 0.618 + seed * 0.37 + 0.17) % 1, 1, i < flames ? (small ? 0.4 : 0.7) : 0.78, i < flames ? 0 : 1]).flat()), 4));
       geometry.instanceCount = count;
-      geometry.boundingSphere = new THREE.Sphere(v3(0, 1.4, 0), bare ? 4.5 : 2.6);
+      geometry.boundingSphere = new THREE.Sphere(v3(0, 1.4, 0), bare ? 5.2 : 3.5);
       this.fire = new THREE.Mesh(geometry, stock.flame(owner));
       this.fire.name = 'flames';
       this.fire.renderOrder = 4;
@@ -1470,7 +1474,7 @@ class Person implements LivingActor {
         const small = spec.action === 'tend_menorah';
         va.copy(held.thing.fire).applyQuaternion(held.group.quaternion).add(held.group.position).multiplyScalar(this.scale).applyAxisAngle(UPWARDS, mover.rotation.y).add(mover.position);
         this.flame(0, va, small ? 0.075 : 0.3);
-        if (!small) { va.copy(mover.position).y += 0.03; this.flame(1, va, 2.1); }
+        if (!small) { va.copy(mover.position).y += 0.07; this.flame(1, va, 3.0); }
         this.fire.geometry.boundingSphere!.center.copy(mover.position).y += 1.4;
       }
       spots.needsUpdate = true;
@@ -2213,7 +2217,7 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
           man.flame(i, va.add(vb.set(0, 0.5, 0).applyQuaternion(turned)), 0.3);
         }
       }
-      man.flame(count, va.set(p.x, 0.03, 0.1).applyAxisAngle(UPWARDS, course).add(ground), 3);
+      man.flame(count, va.set(p.x, 0.07, 0.1).applyAxisAngle(UPWARDS, course).add(ground), 3.8);
       torches!.instanceMatrix.needsUpdate = true;
       torches!.boundingSphere!.center.copy(ground).y += 2.4;
     },
