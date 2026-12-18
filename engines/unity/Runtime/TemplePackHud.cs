@@ -112,6 +112,11 @@ namespace ThirdBeisHaMikdash.EnginePack
         private bool _detailFromTap;
         private readonly List<string> _alsoHere = new List<string>();
         private float _listScroll;
+        private bool _archaeology, _showStages;
+        private int _roleIndex;
+        private HudText _zoneLabel;
+        private KedushahZoneData _zone;
+        private KorbanosLawData _law;
         private bool _filterSourcesByEra = true;
         private bool _hudHidden;
         private bool _sceneShown;
@@ -277,6 +282,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (_toast.gameObject.activeSelf && Time.unscaledTime > _toastUntil) _toast.gameObject.SetActive(false);
 
             if (appController == null) return;
+            UpdateZone();
             EventSystem es = EventSystem.current;
             bool overUi = es != null && es.IsPointerOverGameObject();
 #if ENABLE_LEGACY_INPUT_MANAGER
@@ -1297,6 +1303,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (!HasDetail && _content != null) _listScroll = _content.anchoredPosition.y;
             _detailSourceId = sourceId ?? "";
+            _archaeology = appController.Loader.GetSource(_detailSourceId)?.category == "archaeology";
             _detailPartId = "";
             RefreshUi();
         }
@@ -1537,7 +1544,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             TemplePackXrRig rig = Rig;
             string key = string.Join("|", _tab, _detailSourceId, _detailPartId, Lang, appController.ActiveViewMode,
                 appController.Loader.CurrentEraId, appController.CurrentKliId, appController.SelectedPartId,
-                appController.IsXRayEnabled, _filterSourcesByEra, string.Join(",", _alsoHere),
+                appController.IsXRayEnabled, _filterSourcesByEra, _archaeology, _showStages, _roleIndex, string.Join(",", _alsoHere),
                 rig != null ? rig.SettingsKey : "", appController.IsBusy, appController.Loader.CurrentAmahStandard,
                 _tab == Tab.Settings && appController.Loader.IsModular
                     ? string.Join(",", appController.Loader.CurrentShittah) : "");
@@ -1551,6 +1558,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             _explodeSlider = null;
             _solarLabel = null;
             _solarSlider = null;
+            _zoneLabel = null;
             ClearChildren(_content);
             if (_detailSourceId.Length > 0) BuildSourceDetail();
             else if (_detailPartId.Length > 0) BuildPartDetail();
@@ -1892,9 +1900,80 @@ namespace ThirdBeisHaMikdash.EnginePack
             AddParagraph(part.citation?.Get(Lang), _m.Small, Dim);
         }
 
+        private string SourceSection(bool archaeology) => archaeology
+            ? T("Archaeological Context", "הקשר ארכאולוגי") : T("Torah Sources", "מקורות התורה");
+
+        private void AddSectionButton(Transform parent, bool archaeology)
+        {
+            GameObject button = CreateButton(archaeology ? "Archaeology" : "Torah", parent, SourceSection(archaeology), () =>
+            {
+                _archaeology = archaeology;
+                _scrollTopPending = true;
+                RefreshUi();
+            }, _archaeology == archaeology ? ButtonStyle.Active : ButtonStyle.Plain, out _, out _);
+            SetWidth(button, 0f, 1f);
+        }
+
+        private void UpdateZone()
+        {
+            if (_zoneLabel == null || !_panelOpen || appController.ControlledCamera == null) return;
+            var loader = appController.Loader;
+            var zone = loader.ZoneAt(appController.ControlledCamera.transform.position, out var law);
+            if (zone == _zone && law == _law) return;
+            _zone = zone;
+            _law = law;
+            if (zone == null) { _zoneLabel.Set("", IsHebrew); return; }
+            var role = loader.Kedushah.roles[_roleIndex];
+            var access = Array.Find(zone.access, a => a.role == role.id);
+            string status = access.access == "conditional" ? T("Conditional", "בתנאי")
+                : access.access == "restricted" ? T("Restricted", "אסור") : T("Permitted", "מותר");
+            _zoneLabel.Set($"{zone.level} · {zone.Get(Lang)} · {law.badge.Get(Lang)}\n" +
+                (_roleIndex == 0 ? "" : status + " · ") + access.rule.Get(Lang) + "\n" +
+                law.slaughter.Get(Lang) + "\n" + law.eating.Get(Lang) + "\n" + law.source.Get(Lang), IsHebrew);
+        }
+
+        private void BuildStudy()
+        {
+            var loader = appController.Loader;
+            if (loader.Kedushah != null && loader.CurrentEraRoot != null)
+            {
+                var roles = loader.Kedushah.roles;
+                AddListButton("ZoneRole", T("Kedushah", "קדושה") + " · " + roles[_roleIndex].Get(Lang),
+                    T("Change role", "החלפת תפקיד"), false, () =>
+                    {
+                        _roleIndex = (_roleIndex + 1) % roles.Length;
+                        RefreshUi();
+                    });
+                _zoneLabel = AddParagraph("…", _m.Small, Ivory);
+                _zone = null;
+                UpdateZone();
+            }
+            var stages = loader.Sequences?.ForEra(loader.CurrentEraId)?.korbanos?.stages;
+            if (stages == null || stages.Length == 0) return;
+            AddListButton("Korbanos", T("Seder HaKorbanos", "סדר הקרבנות"), null, _showStages, () =>
+            {
+                _showStages = !_showStages;
+                RefreshUi();
+            });
+            if (!_showStages) return;
+            foreach (var stage in stages)
+            {
+                var prose = IsHebrew ? stage.he : stage.en;
+                AddParagraph(prose.title, _m.Body, Gold);
+                AddParagraph(prose.narration, _m.Body, Ivory);
+                foreach (var citation in prose.citations)
+                    AddParagraph($"{citation.work} {citation.@ref} · {citation.note}", _m.Small, Dim);
+            }
+        }
+
         private void BuildSources()
         {
             string currentEra = appController.Loader.CurrentEraId ?? "";
+            RectTransform sections = CreateRect("SourceSections", _content);
+            AddRow(sections.gameObject, 8f, 0).reverseArrangement = IsHebrew;
+            AddSectionButton(sections, false);
+            AddSectionButton(sections, true);
+            if (!_archaeology) BuildStudy();
             RectTransform filter = CreateRect("Filter", _content);
             AddRow(filter.gameObject, 8f, 0).reverseArrangement = IsHebrew;
             AddFilterButton(filter, T("This era", "תקופה זו"), true);
@@ -1905,7 +1984,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             {
                 string id = sourceId;
                 LocalizedSourceView view = appController.Loader.GetSource(id);
-                if (view == null) continue;
+                if (view == null || (view.category == "archaeology") != _archaeology) continue;
                 // Match the web viewer: entries without an explicit era belong to Bayis Shlishi.
                 string era = string.IsNullOrEmpty(view.era) ? "bayis_shlishi" : view.era;
                 if (_filterSourcesByEra && currentEra.Length > 0
@@ -1945,6 +2024,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 return;
             }
 
+            AddParagraph(SourceSection(view.category == "archaeology"), _m.Small, Gold);
             AddParagraph(view.title, _m.Head + 2, Gold);
             if (!IsHebrew) AddParagraph(view.titleHe, _m.Head, Gold, true);
             AddParagraph(view.dimension, _m.Body, Dim);
@@ -1957,7 +2037,9 @@ namespace ThirdBeisHaMikdash.EnginePack
                 {
                     string id = otherId;
                     if (id == _detailSourceId) continue;
-                    AddListButton($"Also_{id}", appController.Loader.GetSource(id)?.title ?? id, null, false, () => OpenSource(id));
+                    var other = appController.Loader.GetSource(id);
+                    if (other != null) AddListButton($"Also_{id}", other.title,
+                        SourceSection(other.category == "archaeology"), false, () => OpenSource(id));
                 }
             }
 

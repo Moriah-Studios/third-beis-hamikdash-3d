@@ -15,6 +15,10 @@ FText UTemplePackHudWidget::Heading(FString Group) const
         return FText::FromString(bHebrew ? TEXT("שיעור האמה") : TEXT("Shiur HaAmah"));
     if (Group == "kli")
         return FText::FromString(bHebrew ? TEXT("עיון בכלים") : TEXT("Inspect Keilim"));
+    if (Group == "torah")
+        return FText::FromString(bHebrew ? TEXT("מקורות התורה") : TEXT("Torah Sources"));
+    if (Group == "archaeology")
+        return FText::FromString(bHebrew ? TEXT("הקשר ארכאולוגי") : TEXT("Archaeological Context"));
     if (Group == "source")
         return FText::FromString(bHebrew ? TEXT("עיון במקורות") : TEXT("Source Inspector"));
     return FText::GetEmpty();
@@ -74,7 +78,39 @@ TArray<FTempleSourceEntry> UTemplePackHudWidget::Sources(FString EraId) const
     TArray<FTempleSourceEntry> Out;
     if (IsValid(Loader))
         for (auto &S : Loader->GetPack().Sources)
-            if (EraId.IsEmpty() || S.Era == EraId)
+            if (S.MatchesEra(EraId))
+                Out.Add(S);
+    return Out;
+}
+
+TArray<FTempleSourceEntry> UTemplePackHudWidget::SourceSection(FString EraId, bool bArchaeology) const
+{
+    return Sources(EraId).FilterByPredicate([bArchaeology](const auto &S) {
+        return (S.Category == "archaeology") == bArchaeology;
+    });
+}
+
+TArray<FTempleKedushahZone> UTemplePackHudWidget::KedushahZones(FString EraId) const
+{
+    TArray<FTempleKedushahZone> Out;
+    if (IsValid(Loader))
+        for (const auto &Z : Loader->GetPack().Zones)
+            if (EraId.IsEmpty() || Z.Eras.IsEmpty() || Z.Eras.Contains(EraId))
+                Out.Add(Z);
+    return Out;
+}
+
+TArray<FTempleTzafonStrip> UTemplePackHudWidget::TzafonStrips() const
+{
+    return IsValid(Loader) ? Loader->GetPack().Strips : TArray<FTempleTzafonStrip>();
+}
+
+TArray<FTempleSequenceStage> UTemplePackHudWidget::SequenceStages(FString EraId, FString SequenceId) const
+{
+    TArray<FTempleSequenceStage> Out;
+    if (IsValid(Loader))
+        for (const auto &S : Loader->GetPack().Stages)
+            if ((S.Era == EraId || S.Era == "all") && S.SequenceId == SequenceId)
                 Out.Add(S);
     return Out;
 }

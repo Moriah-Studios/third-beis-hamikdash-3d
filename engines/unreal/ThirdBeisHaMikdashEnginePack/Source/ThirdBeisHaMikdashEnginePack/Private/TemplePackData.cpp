@@ -176,6 +176,84 @@ static FString Cite(J V)
 {
     return V.Get("work") + TEXT(" ") + V.Get("ref") + TEXT(" ") + V.Get("note");
 }
+static FTempleKorbanosLaw Law(J V)
+{
+    FTempleKorbanosLaw L;
+    L.Badge = Pair(V["badge"]);
+    L.Slaughter = Pair(V["slaughter"]);
+    L.Eating = Pair(V["eating"]);
+    L.Source = Pair(V["source"]);
+    L.bTzafon = V["tzafon"].Flag();
+    return L;
+}
+
+static void ReadKedushah(FTempleData &D, J K)
+{
+    for (J V : K["zones"].List())
+    {
+        auto &Z = D.Zones.AddDefaulted_GetRef();
+        Z.Id = V["id"].Str();
+        Z.Level = V["level"].Int();
+        Z.Title = Pair(V);
+        Z.Rule = Pair(V["rule"]);
+        Z.SourceId = V["sourceId"].Str();
+        Z.Law = Law(V["korbanosLaw"]);
+        for (J A : V["access"].List())
+        {
+            Z.Access.Add(A["role"].Str(), A["access"].Str());
+            Z.Rules.Add(A["role"].Str(), Pair(A["rule"]));
+        }
+    }
+    for (J P : K["plans"].List())
+    {
+        const FString Era = P["era"].Str();
+        for (J A : P["areas"].List())
+        {
+            const int32 Index = A["zone"].Int();
+            Require(D.Zones.IsValidIndex(Index));
+            D.Zones[Index].Eras.AddUnique(Era);
+        }
+    }
+    for (J V : K["strips"].List())
+    {
+        auto &S = D.Strips.AddDefaulted_GetRef();
+        S.Era = V["era"].Str();
+        S.ZoneId = V["zoneId"].Str();
+        S.XMin = V["xMin"].Num();
+        S.XMax = V["xMax"].Num();
+        S.ZMin = V["zMin"].Num();
+        S.ZMaxExclusive = V["zMaxExclusive"].Num();
+        S.Law = Law(V["korbanosLaw"]);
+    }
+}
+
+static void ReadSequences(FTempleData &D, J Catalog, const FString &Era)
+{
+    for (const auto &Item : Catalog.Obj()->Values)
+    {
+        J Sequence{Item.Value};
+        for (J V : Sequence["stages"].List())
+        {
+            auto &S = D.Stages.AddDefaulted_GetRef();
+            S.Era = Era;
+            S.SequenceId = Item.Key;
+            S.Id = V["id"].Str();
+            S.DurationSec = V["durationSec"].Num();
+            J Camera = V["cameraAmos"];
+            S.PositionAmos = Camera["pos"].Vec();
+            S.TargetAmos = Camera["target"].Vec();
+            S.Fov = Camera["fov"].Num();
+            J En = V["en"], He = V["he"];
+            S.Title = Label(En.Get("title"), He.Get("title"));
+            S.Subtitle = Label(En.Get("subtitle"), He.Get("subtitle"));
+            S.Narration = Label(En.Get("narration"), He.Get("narration"));
+            auto E = En["citations"].List(true), H = He["citations"].List(true);
+            for (int32 I = 0; I < FMath::Max(E.Num(), H.Num()); ++I)
+                S.Citations.Add(Label(E.IsValidIndex(I) ? Cite(E[I]) : FString(),
+                                      H.IsValidIndex(I) ? Cite(H[I]) : FString()));
+        }
+    }
+}
 } // namespace Temple
 bool FTempleData::Read(const FString &Root, FString &Error)
 {
@@ -275,6 +353,17 @@ bool FTempleData::Read(const FString &Root, FString &Error)
                 S.Z0 = z[0].Num();
                 S.Z1 = z[1].Num();
             }
+        }
+        if (F.Data.Contains(TEXT("kedushah")))
+            ReadKedushah(*this, Data(TEXT("kedushah")));
+        if (F.Data.Contains(TEXT("sequences")))
+        {
+            J Catalog = Data(TEXT("sequences"));
+            if (Catalog["byEra"].Has())
+                for (const auto &P : Catalog["byEra"].Obj()->Values)
+                    ReadSequences(*this, J{P.Value}, P.Key);
+            else if (Catalog["AVODAH_SEQUENCES"].Has())
+                ReadSequences(*this, Catalog["AVODAH_SEQUENCES"], TEXT("all"));
         }
         for (J V : Records(Data(TEXT("sources")), {"entries", "sources", "items"}))
         {

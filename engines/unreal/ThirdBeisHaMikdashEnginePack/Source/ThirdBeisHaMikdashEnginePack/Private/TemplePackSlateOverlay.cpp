@@ -59,6 +59,21 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
     if (!Host.IsValid() || !IsValid(Host->Loader))
         return;
     auto Loader = Host->Loader.Get();
+    if (Group == "study" || Group == "detail")
+    {
+        if (Group == "detail")
+            Detail = Detail == Id ? FString() : Id;
+        else
+        {
+            Detail.Reset();
+            if (Id == "filter")
+                bAllEras = !bAllEras;
+            else
+                Study = Study == Id ? FString() : Id;
+        }
+        Rebuild();
+        return;
+    }
     if (Group == "era")
         Loader->LoadEra(Id);
     else if (Group == "amahStandard")
@@ -104,6 +119,76 @@ void STemplePackOverlay::Rebuild()
     for (const auto& C : Pack.Choices)
         if (C.ControlId == "era" && Pack.Manifest.Eras.ContainsByPredicate([&](const auto& E){ return E.Id == C.Id; }))
             Button(C.ControlId, C.Id, bHebrew ? C.Label.He : C.Label.En);
+    auto Local = [this](const FTempleText& Value) { return bHebrew ? Value.He : Value.En; };
+    Button(TEXT("study"), TEXT("torah"), bHebrew ? TEXT("מקורות התורה") : TEXT("Torah Sources"));
+    Button(TEXT("study"), TEXT("archaeology"), bHebrew ? TEXT("הקשר ארכאולוגי") : TEXT("Archaeological Context"));
+    if (!Pack.Zones.IsEmpty())
+        Button(TEXT("study"), TEXT("zones"), bHebrew ? TEXT("דרגות הקדושה") : TEXT("Levels of Kedushah"));
+    auto IsGuideStage = [&](const FTempleSequenceStage& S) {
+        return S.SequenceId == "korbanos" && (S.Era == Loader->ActiveEra || S.Era == "all");
+    };
+    if (Pack.Stages.ContainsByPredicate(IsGuideStage))
+        Button(TEXT("study"), TEXT("korbanos"), bHebrew ? TEXT("סדר הקרבנות") : TEXT("Seder HaKorbanos"));
+    if (Study == "torah" || Study == "archaeology")
+    {
+        const bool Archaeology = Study == "archaeology";
+        Heading(Archaeology ? (bHebrew ? TEXT("הקשר ארכאולוגי") : TEXT("Archaeological Context"))
+                            : (bHebrew ? TEXT("מקורות התורה") : TEXT("Torah Sources")));
+        Button(TEXT("study"), TEXT("filter"), bAllEras ? (bHebrew ? TEXT("תקופה זו") : TEXT("This era"))
+                                                      : (bHebrew ? TEXT("כל התקופות") : TEXT("All eras")));
+        for (const auto& Source : Pack.Sources)
+        {
+            if ((!bAllEras && !Source.MatchesEra(Loader->ActiveEra)) || (Source.Category == "archaeology") != Archaeology)
+                continue;
+            Button(TEXT("detail"), Source.Id, Local(Source.Title));
+            if (Detail == Source.Id)
+            {
+                Heading(Local(Source.Dimension));
+                Heading(Local(Source.Summary));
+                for (const auto& Citation : Source.Citations)
+                    Heading(Local(Citation));
+            }
+        }
+    }
+    else if (Study == "zones")
+    {
+        auto ShowLaw = [&](const FTempleKorbanosLaw& Law) {
+            Heading(Local(Law.Badge));
+            Heading(Local(Law.Slaughter));
+            Heading(Local(Law.Eating));
+            Heading(Local(Law.Source));
+        };
+        for (const auto& Zone : Pack.Zones)
+        {
+            if (!Zone.Eras.IsEmpty() && !Zone.Eras.Contains(Loader->ActiveEra))
+                continue;
+            const FString Key = Zone.Id + TEXT("/") + Zone.SourceId;
+            Button(TEXT("detail"), Key, FString::FromInt(Zone.Level) + TEXT(" · ") + Local(Zone.Title));
+            if (Detail == Key)
+            {
+                Heading(Local(Zone.Rule));
+                ShowLaw(Zone.Law);
+                for (const auto& Strip : Pack.Strips)
+                    if (Strip.Era == Loader->ActiveEra && Strip.ZoneId == Zone.Id)
+                        ShowLaw(Strip.Law);
+            }
+        }
+    }
+    else if (Study == "korbanos")
+    {
+        for (const auto& Stage : Pack.Stages)
+            if (IsGuideStage(Stage))
+            {
+                Button(TEXT("detail"), Stage.Id, Local(Stage.Title));
+                if (Detail == Stage.Id)
+                {
+                    Heading(Local(Stage.Subtitle));
+                    Heading(Local(Stage.Narration));
+                    for (const auto& Citation : Stage.Citations)
+                        Heading(Local(Citation));
+                }
+            }
+    }
     if (Pack.Assembly.AmahStandards.Num())
     {
         Heading(bHebrew ? TEXT("שיעור האמה") : TEXT("Shiur HaAmah"));

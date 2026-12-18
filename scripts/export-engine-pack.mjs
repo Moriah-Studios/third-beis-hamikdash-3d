@@ -16,6 +16,7 @@
  *   │   ├── eras.json
  *   │   ├── sources.json
  *   │   ├── shittos.json
+ *   │   ├── kedushah.json
  *   │   ├── sequences.json
  *   │   ├── events.json
  *   │   ├── stories.json
@@ -257,6 +258,66 @@ async function writeJsonFile(outDir, relPath, payload, counts) {
   };
 }
 
+// Area bounds and cameras are in amos. Keep distinct records for zones whose
+// citations, role rules or laws vary by era (notably the two camps).
+function exportKedushah(k, dims, layouts, shittos) {
+  const roles = Object.entries(k.KEDUSHAH_ROLES).map(([id, label]) => ({ id, ...label }));
+  const zones = [];
+  const indices = new Map();
+  function register(zone, era) {
+    const record = {
+      ...zone,
+      access: roles.map(({ id }) => ({
+        role: id, access: k.kedushahAccess(zone, id), rule: k.kedushahRule(zone, id),
+      })),
+      korbanosLaw: k.korbanosLawForZone(zone, undefined, undefined, era),
+    };
+    const key = JSON.stringify(record);
+    if (!indices.has(key)) indices.set(key, zones.push(record) - 1);
+    return indices.get(key);
+  }
+  const outside = register(k.OUTSIDE);
+  const jerusalem = register(k.jerusalem);
+  // The viewer has no measured rectangle or separate entry rule for level 1.
+  register({ id: 'walled_city', level: 1, en: 'Walled city', he: 'עיר מוקפת חומה',
+    rule: { en: 'Outside the measured plan', he: 'מחוץ לתחום המדוד' }, sourceId: 'har_habayis' });
+  const keys = ['harHaBayisScale', 'ezrasNashim', 'outerCourt', 'westernBuilding', 'keveshDirection'];
+  let variants = [{}];
+  for (const key of keys) {
+    const { values } = shittos.SHITTAH_CONTROLS.find(c => c.key === key);
+    variants = variants.flatMap(v => values.map(value => ({ ...v, [key]: value })));
+  }
+  const plans = [];
+  const strips = [];
+  for (const era of ALL_ERAS) {
+    const layout = layouts[era];
+    const half = layout.courtyard ? 2.5 : layout.innerCourt ? 10 : dims.MIZBEACH_HAOLAH.widths[0] / 2;
+    const x = layout.altar[0];
+    const zMin = layout.courtyard?.z0 ?? layout.innerCourt?.z0 ?? (layout.azarah ? -layout.azarah.halfWidth : dims.AZARAH.floor.z[0]);
+    const zMaxExclusive = layout.altar[2] - half;
+    const zoneId = layout.courtyard ? 'chatzer' : 'ezras_kohanim';
+    const lawAt = (a, b) => k.korbanosLawForZone({ id: zoneId }, a, b, era);
+    const korbanosLaw = lawAt(x, zMin);
+    if (!korbanosLaw.tzafon || !lawAt(x - half, zMin).tzafon || !lawAt(x + half, zMin).tzafon ||
+        lawAt(x, zMaxExclusive).tzafon || lawAt(x, zMin - 0.001).tzafon || lawAt(x + half + 0.001, zMin).tzafon)
+      throw new Error('Tzafon boundary mismatch in ' + era);
+    strips.push({ era, zoneId, xMin: x - half, xMax: x + half, zMin, zMaxExclusive, korbanosLaw });
+    for (const choices of era === 'bayis_shlishi' ? variants : [{}]) {
+      const options = { ...shittos.DEFAULT_SHITTAH, ...choices };
+      const areas = k.kedushahAreas(era, options).map(({ zone, ...bounds }) =>
+        Number.isFinite(bounds.x0) ? { ...bounds, zone: register(zone, era) }
+          : { unbounded: true, floor: bounds.floor, inset: bounds.inset, zone: register(zone, era) });
+      const when = Object.entries(choices).map(([key, value]) => ({ key, value }));
+      plans.push({ era, when, areas });
+    }
+  }
+  return {
+    roles, levels: Array.from({ length: 11 }, (_, i) => i), zones, plans, strips, outside, jerusalem,
+    defaults: keys.map(key => ({ key, value: shittos.DEFAULT_SHITTAH[key] })),
+    cityOutline: k.cityOutline.map(([x, z]) => ({ x: x / dims.AMAH, z: z / dims.AMAH })),
+  };
+}
+
 /**
  * Extract full Keilim catalog (metadata, dimensions, camera preset, and named
  * Halachic sub-parts with explode offsets) directly from keilimInspector.ts
@@ -482,7 +543,15 @@ async function exportDataPack(outDir, opts) {
   console.log('[stage 1/3] Compiling engine-agnostic Torah & geometry JSON data via Vite SSR...');
   const vite = await createServer({
     root: ROOT,
-    server: { middlewareMode: true },
+    // Expose the viewer's private city boundary to this SSR build only.
+    plugins: [{
+      name: 'pack-city-outline',
+      enforce: 'pre',
+      transform(code, id) {
+        if (id.endsWith('/src/data/kedushahZones.ts')) return code + '\nexport { cityOutline, jerusalem }';
+      },
+    }],
+    server: { middlewareMode: true, watch: null },
     appType: 'custom',
     optimizeDeps: { noDiscovery: true },
     logLevel: 'silent',
@@ -593,6 +662,8 @@ async function exportDataPack(outDir, opts) {
     };
     manifestData.sources = await writeJsonFile(outDir, 'data/sources.json', sourcesPayload, {
       entries: mergedSources.length,
+      archaeology: mergedSources.filter(s => s.category === 'archaeology').length,
+      torah: mergedSources.filter(s => s.category !== 'archaeology').length,
       coreEntries: sourcesMod.SOURCE_ENTRIES.length,
       hebrewLocalized: mergedSources.filter((s) => Boolean(s.he)).length,
     });
@@ -608,9 +679,18 @@ async function exportDataPack(outDir, opts) {
       presets: shittosMod.SHITTAH_PRESETS.length,
     });
 
+    const kedushah = exportKedushah(await vite.ssrLoadModule('/src/data/kedushahZones.ts'),
+      dimsMod, erasMod.ERA_LAYOUT, shittosMod);
+    manifestData.kedushah = await writeJsonFile(outDir, 'data/kedushah.json', kedushah, {
+      zones: kedushah.zones.length, roles: kedushah.roles.length, levels: kedushah.levels.length, plans: kedushah.plans.length,
+    });
+
     // 6. sequences.json
     const sequencesPayload = {
       AVODAH_SEQUENCES: sequencesMod.AVODAH_SEQUENCES,
+      byEra: Object.fromEntries(ALL_ERAS.map(era => [era, Object.fromEntries(
+        Object.keys(sequencesMod.AVODAH_SEQUENCES).map(id => [id, sequencesMod.getSequenceForEra(id, era)]),
+      )])),
     };
     const totalAvodahStages = Object.values(sequencesMod.AVODAH_SEQUENCES).reduce(
       (sum, seq) => sum + (seq.stages?.length ?? 0),
@@ -618,7 +698,7 @@ async function exportDataPack(outDir, opts) {
     );
     manifestData.sequences = await writeJsonFile(outDir, 'data/sequences.json', sequencesPayload, {
       sequences: Object.keys(sequencesMod.AVODAH_SEQUENCES).length,
-      stages: totalAvodahStages,
+      stages: totalAvodahStages, eras: ALL_ERAS.length,
     });
 
     // 7. events.json

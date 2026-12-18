@@ -488,6 +488,112 @@ function packFile(root, kind, name) {
   return file;
 }
 
+function validateStudyData(data, manifest, check) {
+  function hebrew(value, path, localized = false) {
+    if (localized && typeof value === 'string') check(!/[A-Za-z]/.test(value), path + ': Latin in Hebrew');
+    if (value && typeof value === 'object')
+      for (const [key, child] of Object.entries(value))
+        hebrew(child, path + '.' + key, localized || ['he', 'titleHe', 'hebrew'].includes(key));
+  }
+  const text = value => typeof value === 'string' && value.trim().length > 0;
+  const bilingual = v => text(v?.en) && text(v?.he);
+  const vector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+  const { sources, sequences, kedushah: k } = data;
+  const ids = new Set(sources.entries.map(s => s.id));
+  const counts = manifest.data.sources.counts;
+  if (counts?.archaeology !== undefined || k || sequences.byEra) {
+    hebrew(sources, 'sources');
+    const archaeology = sources.entries.filter(s => s.category === 'archaeology').length;
+    check(archaeology > 0 && archaeology === counts.archaeology && counts.torah > 0 &&
+      counts.torah + archaeology === counts.entries && counts.entries === ids.size &&
+      sources.entries.length === ids.size, 'sources: category totals or IDs inconsistent');
+    for (const s of sources.entries)
+      check(sources.categories.some(c => c.id === s.category), 'sources: unknown category for ' + s.id);
+  }
+  if (manifest.data.sequences.counts?.eras !== undefined)
+    check('byEra' in sequences, 'sequences: missing declared era catalogs');
+  if ('byEra' in sequences) {
+    hebrew(sequences, 'sequences');
+    const base = sequences.AVODAH_SEQUENCES;
+    const festivals = new Map(data.events.FESTIVAL_EVENTS.map(e => [e.id, e]));
+    for (const play of Object.values(data.playthroughs.PLAYTHROUGHS)) {
+      for (const { sequence } of play.steps) {
+        if (!sequence) continue;
+        const guide = base[sequence.id] ?? festivals.get(sequence.id);
+        check(Number.isInteger(sequence.stage) && Boolean(guide?.stages?.[sequence.stage]),
+          play.id + ': unknown sequence stage ' + sequence.id + '/' + sequence.stage);
+      }
+    }
+    const totals = manifest.data.sequences.counts;
+    check(totals.sequences === 3 && totals.stages === 31 && totals.eras === ALL_ERAS.length &&
+      Object.keys(sequences.byEra).length === ALL_ERAS.length,
+      'sequences: incorrect totals');
+    for (const era of ['base', ...ALL_ERAS]) {
+      const catalog = era === 'base' ? base : sequences.byEra[era];
+      check(Object.keys(catalog).length === 3, era + ': unexpected sequence count');
+      for (const [id, length] of Object.entries({ yom_kippur: 12, tamid: 11, korbanos: 8 })) {
+        const seq = catalog[id];
+        check(seq.id === id && seq.stages.length === length && new Set(seq.stages.map(s => s.id)).size === length,
+          era + ': invalid stages in ' + id);
+        for (const [i, s] of seq.stages.entries()) {
+          const camera = s.cameraAmos;
+          check(text(s.id) && s.id === base[id].stages[i]?.id && s.durationSec > 0 &&
+            (id !== 'korbanos' || s.sceneState.korbanStage === s.id) &&
+            vector(camera.pos) && vector(camera.target) && camera.fov > 0 && camera.fov < 180 &&
+            [s.en, s.he].every(t => text(t.title) && text(t.narration) && t.citations.length &&
+              t.citations.every(c => text(c.work) && text(c.ref))), era + ': invalid stage ' + s.id);
+        }
+      }
+    }
+  }
+  if (!('kedushah' in manifest.data)) return;
+  hebrew(k, 'kedushah');
+  for (const key of ['roles', 'levels', 'zones', 'plans'])
+    check(k[key].length === manifest.data.kedushah.counts[key], 'kedushah: wrong count ' + key);
+  check(k.levels.length === 11 && k.levels.every((n, i) => n === i && k.zones.some(z => z.level === i)) &&
+    k.zones[k.outside].id === 'outside' && k.zones[k.jerusalem].id === 'jerusalem' &&
+    k.cityOutline.length >= 3 && k.cityOutline.every(p => Number.isFinite(p.x) && Number.isFinite(p.z)),
+    'kedushah: invalid levels or city limits');
+  const law = l => ['badge', 'slaughter', 'eating', 'source'].every(key => bilingual(l[key]));
+  check(k.roles.length === 9 && new Set(k.roles.map(r => r.id)).size === 9 && k.roles.every(bilingual),
+    'kedushah: invalid roles');
+  for (const zone of k.zones) {
+    check(text(zone.id) && bilingual(zone) && bilingual(zone.rule) && ids.has(zone.sourceId) &&
+      k.levels.includes(zone.level) && law(zone.korbanosLaw) && zone.access.length === k.roles.length &&
+      k.roles.every(r => zone.access.some(a => a.role === r.id && bilingual(a.rule) &&
+        ['permitted', 'conditional', 'restricted'].includes(a.access))), 'kedushah: invalid zone ' + zone.id);
+  }
+  const keys = k.defaults.map(d => d.key);
+  check(new Set(keys).size === 5 && k.defaults.every(d => d.value === data.shittos.DEFAULT_SHITTAH[d.key]),
+    'kedushah: inconsistent Shittah defaults');
+  check(keys.length === 5 && k.plans.length === 37 && k.strips.length === 6, 'kedushah: incomplete plans');
+  for (const era of ALL_ERAS) {
+    const strip = k.strips.find(s => s.era === era);
+    const camp = ['mishkan', 'shiloh'].includes(era);
+    const layout = data.eras.ERA_LAYOUT[era];
+    const half = camp ? 2.5 : era === 'bayis_rishon' ? 10 : data.dimensions.MIZBEACH_HAOLAH.widths[0] / 2;
+    const limit = layout.courtyard?.z0 ?? layout.innerCourt?.z0 ??
+      (layout.azarah ? -layout.azarah.halfWidth : data.dimensions.AZARAH.floor.z[0]);
+    check(strip.zoneId === (camp ? 'chatzer' : 'ezras_kohanim') && strip.xMin === layout.altar[0] - half &&
+      strip.xMax === layout.altar[0] + half && strip.zMin === limit && strip.zMaxExclusive === layout.altar[2] - half &&
+      strip.korbanosLaw.tzafon === true && law(strip.korbanosLaw), 'kedushah: invalid Tzafon strip ' + era);
+    const plans = k.plans.filter(p => p.era === era);
+    const variants = new Set();
+    for (const p of plans) {
+      const answers = Object.fromEntries(p.when.map(a => [a.key, a.value]));
+      variants.add(JSON.stringify(keys.map(key => answers[key])));
+      check(new Set(p.when.map(a => a.key)).size === p.when.length && p.when.length === (era === 'bayis_shlishi' ? keys.length : 0) && p.when.every(a =>
+        keys.includes(a.key) && data.shittos.SHITTAH_CONTROLS.some(c => c.key === a.key && c.values.includes(a.value))),
+      'kedushah: invalid Shittah ' + era);
+      check(p.areas.length && p.areas.every((a, i) => Number.isInteger(a.zone) && k.zones[a.zone] &&
+        Number.isFinite(a.floor) && (camp && i === 0 ? a.unbounded === true : !a.unbounded &&
+          [a.x0, a.x1, a.z0, a.z1].every(Number.isFinite) && a.x0 <= a.x1 && a.z0 <= a.z1)) &&
+        p.areas.some(a => k.zones[a.zone].id === strip.zoneId), 'kedushah: invalid areas ' + era);
+    }
+    check(plans.length === variants.size && variants.size === (era === 'bayis_shlishi' ? 32 : 1), 'kedushah: missing variants ' + era);
+  }
+}
+
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   const errors = [];
@@ -573,7 +679,8 @@ async function main() {
   // 3. Core data plus modular assembly and collider records
   let keilimJsonData = null;
   let totalDataBytes = 0;
-  const domains = modular ? [...REQUIRED_DATA_DOMAINS, 'assemblies', 'colliders'] : REQUIRED_DATA_DOMAINS;
+  const domains = modular ? [...REQUIRED_DATA_DOMAINS, 'assemblies', 'colliders'] : [...REQUIRED_DATA_DOMAINS];
+  if (Object.hasOwn(manifest.data ?? {}, 'kedushah')) domains.push('kedushah');
   const data = {};
   for (const domain of domains) {
     const entry = manifest.data?.[domain];
@@ -595,10 +702,16 @@ async function main() {
     try {
       const parsed = JSON.parse(buf.toString('utf8'));
       if (domain === 'keilim') keilimJsonData = parsed;
-      if (domain === 'assemblies' || domain === 'colliders') data[domain] = parsed;
+      data[domain] = parsed;
     } catch (err) {
       errors.push(`${entry.path}: invalid JSON (${err instanceof Error ? err.message : err})`);
     }
+  }
+
+  try {
+    validateStudyData(data, manifest, check);
+  } catch (err) {
+    errors.push('Invalid study data: ' + err.message);
   }
 
   const keilimExpectedParts = new Map();

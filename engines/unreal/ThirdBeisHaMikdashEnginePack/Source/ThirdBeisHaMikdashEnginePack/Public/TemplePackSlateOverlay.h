@@ -17,6 +17,9 @@ private:
     TWeakObjectPtr<ATempleExperienceBootstrap> Host;
     TSharedPtr<SVerticalBox> Menu;
     bool bHebrew = false;
+    bool bAllEras = false;
+    FString Study;
+    FString Detail;
     FText ClockLabel() const;
     void Choose(FString Group, FString Id);
 };

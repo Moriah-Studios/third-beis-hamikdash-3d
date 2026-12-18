@@ -235,6 +235,11 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleSourceEntry
     TArray<FTempleText> Citations;
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
     FString Json;
+    bool MatchesEra(const FString &Filter) const
+    {
+        return Filter.IsEmpty() || Filter == "all" || Era == "all" ||
+               (Era.IsEmpty() ? Filter == "bayis_shlishi" : Era == Filter);
+    }
 };
 
 USTRUCT(BlueprintType)
@@ -261,6 +266,94 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleVfxAnchor
     TObjectPtr<USceneComponent> Component;
 };
 
+USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleKorbanosLaw
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Badge;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Slaughter;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Eating;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Source;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    bool bTzafon = false;
+};
+
+USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleKedushahZone
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Id;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    int32 Level = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString SourceId;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    TArray<FString> Eras;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Title;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Rule;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    TMap<FString, FString> Access;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    TMap<FString, FTempleText> Rules;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleKorbanosLaw Law;
+};
+
+USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleTzafonStrip
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Era;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString ZoneId;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double XMin = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double XMax = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double ZMin = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double ZMaxExclusive = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleKorbanosLaw Law;
+};
+
+USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleSequenceStage
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Era;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString SequenceId;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Id;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double DurationSec = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FVector PositionAmos = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FVector TargetAmos = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double Fov = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Title;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Subtitle;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Narration;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    TArray<FTempleText> Citations;
+};
+
 struct FTempleDelta
 {
     TArray<int32> Remove;
@@ -277,6 +370,9 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleData
     FTempleAssemblies Assembly;
     TMap<FString, FTemplePhysics> Physics;
     TArray<FTempleSourceEntry> Sources;
+    TArray<FTempleKedushahZone> Zones;
+    TArray<FTempleTzafonStrip> Strips;
+    TArray<FTempleSequenceStage> Stages;
     TArray<FTempleChoice> Choices;
     bool Read(const FString &Root, FString &Error);
 };

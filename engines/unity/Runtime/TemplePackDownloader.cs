@@ -226,7 +226,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 // Modular packs list more files. JsonUtility may give an empty entry for one that is missing.
                 if (manifest.modular && (string.IsNullOrEmpty(data.assemblies?.path) || string.IsNullOrEmpty(data.colliders?.path)))
                     return false;
-                foreach (var item in new[] { data.assemblies, data.colliders })
+                foreach (var item in new[] { data.assemblies, data.colliders, data.kedushah })
                 {
                     if (!string.IsNullOrEmpty(item?.path) && !ValidFile(item.path, "data/", item.bytes, item.sha256)) return false;
                 }

@@ -67,6 +67,17 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         public TemplePackManifest Manifest { get; private set; }
         public DimensionsData Dimensions { get; private set; }
+        public KedushahData Kedushah { get; private set; }
+        public SequencesData Sequences { get; private set; }
+
+        public KedushahZoneData ZoneAt(Vector3 worldPosition, out KorbanosLawData law)
+        {
+            law = null;
+            if (Kedushah == null || CurrentEraRoot == null) return null;
+            Vector3 local = TempleRoot.InverseTransformPoint(worldPosition) / AmahMeters;
+            return Kedushah.Resolve(CurrentEraId, CurrentShittah, -local.x, local.z, out law);
+        }
+
         public string CurrentEraId { get; private set; }
         public GameObject CurrentEraRoot { get; private set; }
         public GameObject ColliderRoot { get; private set; }
@@ -274,6 +285,8 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             _erasById.Clear();
             _sourcesById.Clear();
+            Kedushah = null;
+            Sequences = null;
             _keilimById.Clear();
             ReleaseModularAssets();
 
@@ -296,6 +309,13 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             ManifestDataSection dataSection = Manifest?.data;
             ManifestDataPaths legacyPaths = Manifest?.files;
+
+            if (!string.IsNullOrEmpty(dataSection?.kedushah?.path))
+                Kedushah = JsonUtility.FromJson<KedushahData>(await ReadTextFileAsync(
+                    ResolveDataPath(dataSection.kedushah.path, "data/kedushah.json"), cancellationToken));
+            if (!string.IsNullOrEmpty(dataSection?.sequences?.path))
+                Sequences = JsonUtility.FromJson<SequencesData>(await ReadTextFileAsync(
+                    ResolveDataPath(dataSection.sequences.path, "data/sequences.json"), cancellationToken));
 
             string erasJson = await ReadTextFileAsync(ResolveDataPath(dataSection?.eras?.path ?? legacyPaths?.eras, "data/eras.json"), cancellationToken);
             if (!string.IsNullOrEmpty(erasJson))

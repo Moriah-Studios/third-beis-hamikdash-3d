@@ -77,6 +77,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         public ManifestDataEntry sources;
         public ManifestDataEntry shittos;
         public ManifestDataEntry sequences;
+        public ManifestDataEntry kedushah;
         public ManifestDataEntry events;
         public ManifestDataEntry stories;
         public ManifestDataEntry playthroughs;
@@ -348,6 +349,170 @@ namespace ThirdBeisHaMikdash.EnginePack
         public string id;
         public float meters;
         public BilingualTextData label;
+    }
+
+    [Serializable]
+    public class KorbanosLawData
+    {
+        public BilingualTextData badge, slaughter, eating, source;
+        public bool tzafon;
+    }
+
+    [Serializable]
+    public class KedushahAccessData
+    {
+        public string role, access;
+        public BilingualTextData rule;
+    }
+
+    [Serializable]
+    public class KedushahLabelData : BilingualTextData
+    {
+        public string id;
+    }
+
+    [Serializable]
+    public class KedushahZoneData : KedushahLabelData
+    {
+        public int level;
+        public string sourceId;
+        public bool camp;
+        public BilingualTextData rule;
+        public KedushahAccessData[] access;
+        public KorbanosLawData korbanosLaw;
+    }
+
+    [Serializable]
+    public class KedushahData
+    {
+        [Serializable] public class Point { public float x, z; }
+        [Serializable] public class Area
+        {
+            public int zone;
+            public bool unbounded;
+            public float x0, x1, z0, z1, floor, inset, slope;
+        }
+        [Serializable] public class Plan
+        {
+            public string era;
+            public ShittahChoiceData[] when;
+            public Area[] areas;
+        }
+        [Serializable] public class Strip
+        {
+            public string era, zoneId;
+            public float xMin, xMax, zMin, zMaxExclusive;
+            public KorbanosLawData korbanosLaw;
+        }
+
+        public KedushahLabelData[] roles;
+        public int[] levels;
+        public KedushahZoneData[] zones;
+        public Plan[] plans;
+        public Strip[] strips;
+        public Point[] cityOutline;
+        public ShittahChoiceData[] defaults;
+        public int outside, jerusalem;
+
+        private bool Matches(Plan plan, IReadOnlyDictionary<string, string> options)
+        {
+            foreach (var choice in plan.when)
+            {
+                if (!options.TryGetValue(choice.key, out string value))
+                    foreach (var fallback in defaults)
+                        if (fallback.key == choice.key) value = fallback.value;
+                if (choice.value != value) return false;
+            }
+            return true;
+        }
+
+        public KedushahZoneData Resolve(string era, IReadOnlyDictionary<string, string> options,
+            float x, float z, out KorbanosLawData law)
+        {
+            law = null;
+            foreach (var plan in plans)
+            {
+                if (plan.era != era || !Matches(plan, options)) continue;
+                for (int i = plan.areas.Length - 1; i >= 0; --i)
+                {
+                    var a = plan.areas[i];
+                    if (!a.unbounded && (x < a.x0 || x > a.x1 || z < a.z0 || z > a.z1)) continue;
+                    var zone = zones[a.zone];
+                    law = zone.korbanosLaw;
+                    foreach (var strip in strips)
+                        if (strip.era == era && strip.zoneId == zone.id && x >= strip.xMin && x <= strip.xMax
+                            && z >= strip.zMin && z < strip.zMaxExclusive) law = strip.korbanosLaw;
+                    return zone;
+                }
+
+                bool inside = false;
+                Point b = cityOutline[cityOutline.Length - 1];
+                foreach (Point c in cityOutline)
+                {
+                    if ((b.z > z) != (c.z > z) && x < b.x + (z - b.z) * (c.x - b.x) / (c.z - b.z))
+                        inside = !inside;
+                    b = c;
+                }
+                var fallback = zones[inside ? jerusalem : outside];
+                law = fallback.korbanosLaw;
+                return fallback;
+            }
+            return null;
+        }
+    }
+
+    [Serializable]
+    public class SequenceStageData
+    {
+        [Serializable] public class Prose
+        {
+            public string title, subtitle, narration;
+            public TorahCitationData[] citations;
+        }
+        public string id;
+        public float durationSec;
+        public EraCameraData cameraAmos;
+        public Prose en, he;
+    }
+
+    [Serializable]
+    public class AvodahSequenceData
+    {
+        public string id;
+        public SequenceStageData[] stages;
+    }
+
+    // Fixed schema keys allow JsonUtility to read both legacy and era-specific guides.
+    [Serializable]
+    public class SequenceCatalogData
+    {
+        public AvodahSequenceData yom_kippur, tamid, korbanos;
+    }
+
+    [Serializable]
+    public class SequencesData
+    {
+        [Serializable] public class EraCatalogs
+        {
+            public SequenceCatalogData mishkan, shiloh, bayis_rishon, bayis_sheni_ezra, bayis_sheni, bayis_shlishi;
+        }
+        public SequenceCatalogData AVODAH_SEQUENCES;
+        public EraCatalogs byEra;
+
+        public SequenceCatalogData ForEra(string era)
+        {
+            SequenceCatalogData catalog = null;
+            switch (era)
+            {
+                case "mishkan": catalog = byEra?.mishkan; break;
+                case "shiloh": catalog = byEra?.shiloh; break;
+                case "bayis_rishon": catalog = byEra?.bayis_rishon; break;
+                case "bayis_sheni_ezra": catalog = byEra?.bayis_sheni_ezra; break;
+                case "bayis_sheni": catalog = byEra?.bayis_sheni; break;
+                case "bayis_shlishi": catalog = byEra?.bayis_shlishi; break;
+            }
+            return string.IsNullOrEmpty(catalog?.tamid?.id) ? AVODAH_SEQUENCES : catalog;
+        }
     }
 
     /// <summary>One answer to one Shittah question, for example menorahBranches = curved.</summary>

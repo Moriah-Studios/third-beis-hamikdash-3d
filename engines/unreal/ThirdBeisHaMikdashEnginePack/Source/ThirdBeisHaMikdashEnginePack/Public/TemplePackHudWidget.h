@@ -25,6 +25,14 @@ class THIRDBEISHAMIKDASHENGINEPACK_API UTemplePackHudWidget : public UUserWidget
     bool SelectChoice(FString Group, FString Id);
     UFUNCTION(BlueprintPure, Category = "Temple")
     TArray<FTempleSourceEntry> Sources(FString EraId) const;
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    TArray<FTempleSourceEntry> SourceSection(FString EraId, bool bArchaeology) const;
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    TArray<FTempleKedushahZone> KedushahZones(FString EraId) const;
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    TArray<FTempleTzafonStrip> TzafonStrips() const;
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    TArray<FTempleSequenceStage> SequenceStages(FString EraId, FString SequenceId) const;
     UFUNCTION(BlueprintImplementableEvent, Category = "Temple")
     void ShowSource(const FTempleSourceEntry &Entry);
 };

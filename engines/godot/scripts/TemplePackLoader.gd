@@ -44,6 +44,8 @@ class InstancingSupport extends GLTFDocumentExtension:
 	func _get_supported_extensions() -> PackedStringArray:
 		return PackedStringArray([INSTANCING])
 
+signal zone_changed(result: Dictionary)
+signal stage_changed(sequence_id: String, index: int, stage: Dictionary)
 signal pack_loaded(manifest: Dictionary)
 signal era_loaded(era_id: String, era_root: Node3D)
 ## The requested time of day changed. The hour is in [0, 24).
@@ -81,6 +83,10 @@ var manifest: Dictionary = {}
 var dimensions: Dictionary = {}
 var eras_by_id: Dictionary = {}
 var sources_by_id: Dictionary = {}
+var kedushah: Dictionary = {}
+var sequences: Dictionary = {}
+var _zone_defaults: Dictionary = {}
+var _last_zone: Dictionary = {}
 
 ## Requested Jerusalem solar hour in [0, 24). 6.5 is the Morning Tamid.
 var solar_hour: float = TempleSolarClock.DEFAULT_SOLAR_HOUR
@@ -187,6 +193,19 @@ func load_pack_data() -> bool:
 
 	var sources_raw: Variant = _read_json(_resolve_data_path("sources", "data/sources.json"))
 	sources_by_id = _index_records_by_id(sources_raw, ["sources", "entries", "items"])
+
+	for source in sources_by_id.values():
+		if not source.get("era"):
+			source["era"] = "bayis_shlishi"
+
+	var zones: Variant = _read_listed_json("kedushah", "data/kedushah.json")
+	var guides: Variant = _read_listed_json("sequences", "data/sequences.json")
+	kedushah = zones if zones is Dictionary else {}
+	sequences = guides if guides is Dictionary else {}
+	_zone_defaults.clear()
+	_last_zone = {}
+	for choice in kedushah.get("defaults", []):
+		_zone_defaults[choice.key] = choice.value
 
 	dimensions = _read_json_dict(_resolve_data_path("dimensions", "data/dimensions.json"))
 
@@ -324,6 +343,84 @@ func build_wall_colliders(parent: Node3D = null) -> StaticBody3D:
 	return body
 
 
+## Empty or "all" selects every era. Each result includes a localized section badge.
+func source_sections(era: String = "", lang: String = "") -> Dictionary:
+	var sections := {"torah": [], "archaeology": []}
+	for source_id in sources_by_id:
+		var source := get_source(source_id, lang)
+		if era != "" and era != "all" and source.era != "all" and source.era != era:
+			continue
+		var key := "archaeology" if source.category == "archaeology" else "torah"
+		sections[key].append(source)
+	return sections
+
+
+func get_sequence(sequence_id: String, era: String = "") -> Dictionary:
+	var selected := current_era_id if era.is_empty() else era
+	var catalog: Dictionary = sequences.get("byEra", {}).get(selected, sequences.get("AVODAH_SEQUENCES", {}))
+	return catalog.get(sequence_id, {})
+
+
+## Stage indices are zero-based. Includes cameraAmos and both language blocks.
+func select_stage(sequence_id: String, index: int) -> Dictionary:
+	var stages: Array = get_sequence(sequence_id).get("stages", [])
+	if index < 0 or index >= stages.size():
+		return {}
+	var stage: Dictionary = stages[index]
+	stage_changed.emit(sequence_id, index, stage)
+	return stage
+
+
+func _zone_index(areas: Array, x: float, z: float) -> int:
+	for i in range(areas.size() - 1, -1, -1):
+		var area: Dictionary = areas[i]
+		if area.get("unbounded", false) or (x >= area.x0 and x <= area.x1 and z >= area.z0 and z <= area.z1):
+			return int(area.zone)
+	var inside := false
+	var previous: Dictionary = kedushah.cityOutline.back()
+	for point in kedushah.cityOutline:
+		if (previous.z > z) != (point.z > z) and x < previous.x + (z - previous.z) * (point.x - previous.x) / (point.z - previous.z):
+			inside = not inside
+		previous = point
+	return int(kedushah.jerusalem if inside else kedushah.outside)
+
+
+## Plan coordinates in amos. The last matching area wins, including shared edges.
+func get_kedushah_zone(x: float, z: float, role: String = "all", era: String = "") -> Dictionary:
+	var selected := current_era_id if era.is_empty() else era
+	for plan in kedushah.get("plans", []):
+		if plan.era != selected:
+			continue
+		var matches := true
+		for choice in plan.when:
+			if current_shittah.get(choice.key, _zone_defaults.get(choice.key)) != choice.value:
+				matches = false
+				break
+		if not matches:
+			continue
+		var zone: Dictionary = kedushah.zones[_zone_index(plan.areas, x, z)]
+		var law: Dictionary = zone.korbanosLaw
+		for strip in kedushah.strips:
+			if strip.era == selected and strip.zoneId == zone.id and x >= strip.xMin and x <= strip.xMax \
+					and z >= strip.zMin and z < strip.zMaxExclusive:
+				law = strip.korbanosLaw
+				break
+		for entry in zone.access:
+			if entry.role == role:
+				return {"era": selected, "zone": zone, "role": role, "access": entry.access,
+					"rule": entry.rule, "korbanosLaw": law}
+	return {}
+
+
+## Call on movement or role changes. Crossing into Tzafon changes the law within a zone.
+func update_kedushah_zone(x: float, z: float, role: String = "all") -> Dictionary:
+	var result := get_kedushah_zone(x, z, role)
+	if result != _last_zone:
+		_last_zone = result
+		zone_changed.emit(result)
+	return result
+
+
 ## Returns bilingual English or Hebrew title, summary, dimension, and citations for source_id.
 func get_source(source_id: String, lang: String = "") -> Dictionary:
 	if not sources_by_id.has(source_id):
@@ -361,7 +458,9 @@ func get_source(source_id: String, lang: String = "") -> Dictionary:
 
 	return {
 		"id": str(entry.get("id", source_id)),
-		"era": str(entry.get("era", "")),
+		"era": entry.get("era", "bayis_shlishi"),
+		"section": ("הקשר ארכאולוגי" if use_hebrew else "Archaeological Context") \
+				if entry.get("category") == "archaeology" else ("מקורות התורה" if use_hebrew else "Torah Sources"),
 		"category": str(entry.get("category", "")),
 		"lang": "he" if use_hebrew else "en",
 		"title": title_he if use_hebrew else title_en,
