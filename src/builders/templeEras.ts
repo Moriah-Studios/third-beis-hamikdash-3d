@@ -1601,6 +1601,8 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
   }
   to.name = from.name;
   if (sourceId) to.userData.sourceId = sourceId;
+  // The middle lamp (Ner HaMa'aravi) keeps its tag, so that `shittahVisuals.ts` can turn it back against the stand.
+  if (from.userData.nerMaaravi) to.userData.nerMaaravi = true;
   return to;
 }
 
@@ -1780,6 +1782,9 @@ function copyFigure(from: THREE.Object3D, crowd: Crowd): Double {
   return { group, body: man, joints: [...twin] };
 }
 
+/** The only shape of Lechem HaPanim that an earlier era shows (`sacredVessels.ts` builds `rambam_box` and `rashi_boat`). */
+const DEFAULT_LECHEM_SHAPE = 'rambam_box';
+
 /** What the eras borrow: materials, the parts of the Third model, and its people. */
 class Store {
   private bent: THREE.Object3D[] | null = null;
@@ -1802,7 +1807,14 @@ class Store {
       for (const root of this.roots) {
         // Never borrow alternate Shittah variants (e.g. kevesh_east or menorah_curved) into earlier eras.
         if (root.name === 'Shittah variants') continue;
-        root.traverse((o) => { if (o.name === name && marksOf(o).sourceId) found.push(o); });
+        root.traverse((o) => {
+          if (o.name !== name || !marksOf(o).sourceId) return;
+          // The Third model builds two groups of loaves, box and boat, one of them hidden. A copy ignores visibility, so
+          // take the default shape alone, whatever the last Shittah choice left shown. Twelve loaves a table, not twenty-four.
+          const shape = o.userData.lechemShape as string | undefined;
+          if (shape !== undefined && shape !== DEFAULT_LECHEM_SHAPE) return;
+          found.push(o);
+        });
       }
       if (found.length === before) throw new Error(`The Third model has no part named "${name}"`);
     }
@@ -1864,7 +1876,7 @@ interface BuiltEra {
 /** Scale of the flames on the lampstands. */
 const FLAME = 0.86;
 /** The wick of a lamp in amos, with the seed and the lean of its flame. */
-interface Flame { p: V3; seed: number; lean: readonly [number, number] }
+interface Flame { p: V3; seed: number; lean: readonly [number, number]; /** The middle lamp (Ner HaMa'aravi) of its stand. */ middle?: boolean }
 
 /** All flames of an era in two draws, one for the flames and one for their glow. Each still has its own flicker and lean. */
 function flameBatch(flames: readonly Flame[]): AnimatedEffect {
@@ -1904,6 +1916,14 @@ function flameBatch(flames: readonly Flame[]): AnimatedEffect {
     return mesh;
   };
   const near = many(body, 'lamp flames');
+  // The middle lamp of each stand keeps its home, so a turned stand can put its flame and halo back to the west of the bowl.
+  const middles = flames.flatMap(({ middle }, i) => (middle ? [i] : []));
+  const homeMatrices = Float32Array.from(near.instanceMatrix.array);
+  const homeTilts = Float32Array.from(tilts.array);
+  const remember = (mesh: THREE.Object3D, kind: 'flames' | 'halos'): void => {
+    Object.assign(mesh.userData, { nerMaaraviInstances: middles, homeMatrices, homeTilts, flameBatch: kind });
+  };
+  remember(near, 'flames');
   // Fewer rings and sides of the flame, over the same corners.
   const { heightSegments, sides } = { heightSegments: 22, sides: 20 };
   const ring = heightSegments + 1;
@@ -1920,11 +1940,17 @@ function flameBatch(flames: readonly Flame[]): AnimatedEffect {
   const lod = new Detail();
   lod.name = 'lamp flames';
   lod.addLevel(near, 0);
-  lod.addLevel(reshaped(near, through(2, [0, 2, 4, 7, 10, 14, 18, heightSegments])), 3.5);
-  lod.addLevel(reshaped(near, through(4, [0, 3, 6, 10, 14, 18, heightSegments])), 13);
+  // These levels share the instance buffer of `near`, and so the tags are theirs too.
+  for (const [shape, from] of [[through(2, [0, 2, 4, 7, 10, 14, 18, heightSegments]), 3.5], [through(4, [0, 3, 6, 10, 14, 18, heightSegments]), 13]] as const) {
+    const level = reshaped(near, shape);
+    remember(level, 'flames');
+    lod.addLevel(level, from);
+  }
+  const glow = many(halo, 'glow of the lamps');
+  remember(glow, 'halos');
   const object = new THREE.Group();
   object.name = 'lamps';
-  object.add(lod, many(halo, 'glow of the lamps'));
+  object.add(lod, glow);
   return { ...effect, object, light: null };
 }
 
@@ -2233,7 +2259,7 @@ class Workshop {
           at[2] + lamp[2] - MENORAH.position[2] + dz * 0.18,
         ];
         const seed = 3 + n * 7 + i;
-        this.flames.push({ p, seed, lean: [dx * 0.12, dz * 0.12] });
+        this.flames.push({ p, seed, lean: [dx * 0.12, dz * 0.12], middle: i === 3 });
         if (i !== 3 || !lit.includes(n)) return;
         // Only the light of this one. Its flame is drawn with all others, see `flameBatch`.
         const effect = createMenorahFlame(FLAME, { seed, light: true });
@@ -2390,8 +2416,15 @@ class Workshop {
         this.pool = null;
         const geos = new Set<THREE.BufferGeometry>();
         const mats = new Set<THREE.Material>();
+        // Each copied man owns his skeleton (and its bone texture); one skeleton serves all his LOD levels.
+        const skeletons = new Set<THREE.Skeleton>();
+        const noteSkeleton = (o: THREE.Object3D): void => {
+          const skinned = o as THREE.SkinnedMesh;
+          if (skinned.isSkinnedMesh && skinned.skeleton) skeletons.add(skinned.skeleton);
+        };
         const walk = (o: THREE.Object3D, inEffect: boolean): void => {
           if (o.userData?.__eraShared) return;
+          noteSkeleton(o);
           if ((o as THREE.InstancedMesh).isInstancedMesh) {
             (o as THREE.InstancedMesh).dispose();
           }
@@ -2413,6 +2446,7 @@ class Workshop {
             walk(o, true);
             return;
           }
+          noteSkeleton(o);
           if ((o as THREE.InstancedMesh).isInstancedMesh) {
             (o as THREE.InstancedMesh).dispose();
           }
@@ -2424,7 +2458,13 @@ class Workshop {
           for (const child of o.children) visit(child);
         };
         visit(this.group);
+        // The men copied from the Third model, and the Kohen Gadol of the era, are shared in shape and cloth, but each has joints
+        // of his own (`copyFigure`, `createKohenGadolFigure`), and a skeleton owns its bone texture.
+        for (const { group } of this.doubles) group.traverse(noteSkeleton);
+        this.kohenGadol?.traverse(noteSkeleton);
         for (const g of geos) g.dispose();
+        for (const skeleton of skeletons) skeleton.dispose();
+        skeletons.clear();
         for (const mat of mats) mat.dispose();
         for (const mat of this.ownedMaterials) mat.dispose();
         this.ownedMaterials.length = 0;
@@ -2480,9 +2520,39 @@ const v3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3
 /** Directions for people: `yaw` as three.js turns a figure that looks along +Z. */
 const [SOUTH, EAST, NORTH, WEST] = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 
+/**
+ * Run `copy` with the Cheruvim of the Kapores in their built pose. The Third model may have turned the heads (`facing_house`),
+ * and a copy takes the transforms that it finds. The live pose comes back when `copy` has run, or has thrown.
+ */
+function withDefaultCheruvPose(parts: readonly THREE.Object3D[], copy: () => void): void {
+  const turned: { part: THREE.Object3D; y: number }[] = [];
+  for (const root of parts) {
+    root.traverse((o) => {
+      if (o.userData.cheruvTurn === undefined || o.rotation.y === 0) return;
+      turned.push({ part: o, y: o.rotation.y });
+    });
+  }
+  try {
+    for (const { part } of turned) {
+      part.rotation.y = 0;
+      part.updateMatrix();
+      part.updateWorldMatrix(true, false);
+    }
+    copy();
+  } finally {
+    for (const { part, y } of turned) {
+      part.rotation.y = y;
+      part.updateMatrix();
+      part.updateWorldMatrix(true, false);
+    }
+  }
+}
+
 /** The Aron with the Luchos, the Kapores and its two winged Cheruvim. The poles run east to west. */
 function aron(w: Workshop, at: V3, inTent = false): void {
-  w.exhibit(w.store.parts('Aron HaBris', 'Kapores', 'Kapores cheruv'), ARON.position, { at });
+  // The Luchos and the Sefer Torah are one part with the Aron, from the same anchor, so every Ark that stands has them.
+  const parts = w.store.parts('Aron HaBris', 'Kapores', 'Kapores cheruv', 'Luchos and Sefer Torah');
+  withDefaultCheruvPose(parts, () => w.exhibit(parts, ARON.position, { at }));
   const poles = w.store.parts('Aron poles');
   // Keep the western ends fixed. In Shlomo's House the eastern ends press the Paroches (Yoma 54a).
   const [pole] = ARON.poles;
@@ -3420,6 +3490,51 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
     o.v = o.z / YERIAH;
   }), false);
 
+  // --- The fifty copper clasps (Karsei Nechoshes) that join the two sets of the goat hair. Shemos 26:11 -------------------
+  // Five Yeri'os make one set and six the other, and the sixth of those is doubled over the front, where it hangs two amos. So the
+  // seam lies 24 - 2 = 22 amos from the front. The clasps follow it over the roof and down both sides, at equal steps, each on the
+  // cloth with its hook across the seam. The skins above hide them where they lie, and the drops below the skins show them.
+  {
+    const seam = x1 - 22;
+    const drops = [[-1, roof - hemOfHair], [1, roof - 9.0]] as const;
+    /** A point of the seam, with the way the cloth faces there: (y, z) and its normal. */
+    const line: { y: number; z: number; ny: number; nz: number }[] = [];
+    const down = (s: -1 | 1, reach: number, upward: boolean): void => {
+      const n = 24;
+      for (let i = 0; i <= n; i++) {
+        const dropped = upward ? reach * (1 - i / n) : reach * (i / n);
+        const share = dropped / reach;
+        // The cloth stands out from the wall by `out`, and its folds by up to this much.
+        const bulge = out(dropped) + (0.05 + 0.16 * share) * share + 0.05;
+        line.push({ y: roof - dropped, z: s * (half + bulge), ny: 0, nz: s });
+      }
+    };
+    down(drops[0][0], drops[0][1], true);
+    for (let i = 1; i < 24; i++) {
+      const z = lerp(-half, half, i / 24);
+      line.push({ y: roof + wrinkle(seam, z) + 0.05, z, ny: 1, nz: 0 });
+    }
+    down(drops[1][0], drops[1][1], false);
+    const lengths = [0];
+    for (let i = 1; i < line.length; i++) lengths.push(lengths[i - 1]! + Math.hypot(line[i]!.y - line[i - 1]!.y, line[i]!.z - line[i - 1]!.z));
+    const total = lengths.at(-1)!;
+    const places = range(50).map((i) => {
+      const at = ((i + 0.5) / 50) * total;
+      let k2 = 1;
+      while (k2 < line.length - 1 && lengths[k2]! < at) k2++;
+      const [p, q] = [line[k2 - 1]!, line[k2]!];
+      const t = clamp((at - lengths[k2 - 1]!) / Math.max(1e-6, lengths[k2]! - lengths[k2 - 1]!), 0, 1);
+      const [y, z] = [lerp(p.y, q.y, t), lerp(p.z, q.z, t)];
+      const [ny, nz] = [lerp(p.ny, q.ny, t), lerp(p.nz, q.nz, t)];
+      return mx([seam, y, z], [Math.atan2(nz, ny), 0, 0]);
+    });
+    // A hook of copper through the loops of both sets. Its arch stands out from the cloth.
+    const clasp = new Sculpt();
+    clasp.tube(spline([v3(-0.2, -0.01, 0), v3(-0.14, 0.03, 0), v3(0, 0.0, 0), v3(0.14, 0.03, 0), v3(0.2, -0.01, 0)], 12), () => 0.026, 6, { domeStart: true, domeEnd: true });
+    clasp.blob(place(0, 0.015, 0, 0.045, 0.03, 0.04), 8);
+    batch(w, m.bronze, clasp.build(), places, 'mishkan-copper-clasps', { shadow: null });
+  }
+
   // --- The rolls along the south, with their ties -------------------------------------------
   const roll = (mat: THREE.Material, y: number, z: number, r: number, [a, b]: readonly [number, number], turn: number): void => {
     const bays = 8;
@@ -3687,9 +3802,11 @@ function buildMishkan(store: Store): BuiltEra {
       for (const d of signs) sockets.push(mx([tentW - 0.5, 0, bz + d * 0.375], [0, Math.PI / 2, 0]));
       for (const ry of ringY) rings.push(mx([tentW - 1.2, ry, bz], [0, -Math.PI / 2, 0]));
     }
+    // The corner boards are whole boards of 1.5 amos. They stand at +-5.25 and cover 4.5..6, so that no seam is left at either corner.
     for (const s of signs) {
-      boards.push(mx([tentW - 0.5, mid(by0, by1), s * 5.0], [0, -Math.PI / 2, 0], [0.5, 1, 1]));
-      for (const d of signs) sockets.push(mx([tentW - 0.5, 0, s * 5.0 + d * 0.2], [0, Math.PI / 2, 0], [0.4, 1, 1]));
+      boards.push(mx([tentW - 0.5, mid(by0, by1), s * 5.25], [0, -Math.PI / 2, 0]));
+      for (const d of signs) sockets.push(mx([tentW - 0.5, 0, s * 5.25 + d * 0.375], [0, Math.PI / 2, 0]));
+      for (const ry of ringY) rings.push(mx([tentW - 1.2, ry, s * 5.25], [0, -Math.PI / 2, 0]));
     }
     repeated(w, 'kerashim', boards, (add) => {
       // Planed boards with bevelled edges and a slight crown, so each mirrors the light on its own. The tenons are out of sight in the sockets.
@@ -3708,7 +3825,7 @@ function buildMishkan(store: Store): BuiltEra {
       for (const e of signs) add(m.gold, new THREE.PlaneGeometry(0.83, by1 - by0).rotateY((e * Math.PI) / 2).translate(e * 0.75, 0, 0));
     });
     // Recess the silver backing behind the rounded lips, closing the seams between sockets.
-    k.slab(socketSilver, tentW - 0.6, tentW - 0.4, 0, by0, -5.55, 5.55);
+    k.slab(socketSilver, tentW - 0.6, tentW - 0.4, 0, by0, -6, 6);
     for (const s of signs) k.slab(socketSilver, tentW - 0.5, tentE, 0, by0, s * 5.5 - 0.1, s * 5.5 + 0.1);
     repeated(w, 'adonim', sockets, (add) => {
       // Cast in one piece: a foot, a hollow body and a lip that the board covers.
@@ -3729,22 +3846,23 @@ function buildMishkan(store: Store): BuiltEra {
       add(m.gold, new THREE.TorusGeometry(0.165, 0.042, 7, 16).rotateY(Math.PI / 2));
       add(m.gold, block(0.34, 0.5, 0.05, 0, 0, -0.145));
     });
-    const bar = (axis: 'x' | 'z', a0: number, a1: number, y: number, c: number): void => {
+    const bar = (axis: 'x' | 'z', a0: number, a1: number, y: number, c: number, caps: readonly [boolean, boolean] = [true, true]): void => {
       const [from, to]: [V3, V3] = axis === 'x' ? [[a0, y, c], [a1, y, c]] : [[c, y, a0], [c, y, a1]];
       k.rod(m.gold, from, to, 0.12, 10);
-      for (const e of [from, to]) k.sph(m.gold, e[0], e[1], e[2], 0.15, 10);
+      [from, to].forEach((e, i) => { if (caps[i]) k.sph(m.gold, e[0], e[1], e[2], 0.15, 10); });
     };
-    // Five bars on each side. Above and below there are two, which meet in the middle. The fifth runs from end to end
-    // inside the boards (Shemos 26:28), and only its tips show.
+    // Five bars on each side. Above and below there are two, which meet in the middle. The fifth, the Beriach HaTichon, runs
+    // from end to end inside the boards (Shemos 26:28), along the south, round the back and along the north, and only its
+    // eastern tips show. The middle bar of the back turns the corners with those of the sides: one cap at a corner, not two.
     for (const s of signs) {
       for (const y of ringY) {
         bar('x', tentW - 0.1, mid(tentW, tentE) - 0.16, y, s * 6.18);
         bar('x', mid(tentW, tentE) + 0.16, tentE + 0.1, y, s * 6.18);
       }
-      bar('x', tentE - 0.3, tentE + 0.32, hidden, s * 5.5);
+      bar('x', tentW - 0.5, tentE + 0.32, hidden, s * 5.5, [false, true]);
     }
-    for (const y of ringY) for (const s of signs) bar('z', s * 0.16, s * 5.5, y, tentW - 1.2);
-    for (const s of signs) bar('z', s * 5.2, s * 6.3, hidden, tentW - 0.5);
+    for (const y of ringY) for (const s of signs) bar('z', s * 0.16, s * 5.9, y, tentW - 1.2);
+    bar('z', -5.5, 5.5, hidden, tentW - 0.5, [false, false]);
 
     w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1));
 
@@ -4431,6 +4549,8 @@ function buildShiloh(store: Store): BuiltEra {
   const east = L.doorpostX;
   const T = 2; // thickness of the House walls, outside the 30 × 10 amos
   const floor = 0.04;
+  /** The top of the slab inside the House: the vessels, the men and the folded doors stand on it. The court keeps `floor`. */
+  const inside = floor + 0.02;
   const [wx0, wx1, wz] = [tx0 - T, east + T, half + T];
   const door = { half: 2.7, top: 7.5 };
 
@@ -4482,7 +4602,7 @@ function buildShiloh(store: Store): BuiltEra {
 
   // --- The House: walls of dressed stone and no roof but the curtains ------------------------
   w.about('shiloh_stone_walls_curtains', () => {
-    k.slab(m.judean, tx0, wx1, 0, floor + 0.02, -half, half);
+    k.slab(m.judean, tx0, wx1, 0, inside, -half, half);
     const stones = new Masonry(w, m.judeanBlock, [2.5, 1.25, T], 118);
     ashlarRing(stones, k, m.judean, wx0, wx1, -wz, wz, T, courses(0, H, 8), { e: [{ a: -door.half, b: door.half, y0: 0, y1: door.top }] });
     stones.finish('shiloh-house-stones', 0.07);
@@ -4568,17 +4688,32 @@ function buildShiloh(store: Store): BuiltEra {
       // The doors that Shmuel opened in the morning, folded back inside. Shmuel I 3:15.
       const [za, zb] = s < 0 ? [-d - 0.02, -d + 0.18] : [d - 0.18, d + 0.02];
       const face = s * (d - 0.18);
-      k.slab(m.cedar, east - d, east, floor, top - 0.1, za, zb);
-      for (const [lo, hi] of [[0.3, 2.4], [2.7, 4.8], [5.1, 7.1]] as const) {
-        k.slab(m.cedar, east - d + 0.3, east - 0.3, lo, hi, Math.min(face, face - s * 0.07), Math.max(face, face - s * 0.07));
+      // The leaves are cedar, as in the Mishkan, but nothing of wood shows inside the House (Constitution III.1). Open, a leaf
+      // stands in the room with a face to the doorway and a face to the wall: both, its edges and its panels are faced with gold.
+      k.slab(m.cedar, east - d, east, inside, top - 0.1, za, zb);
+      const sheet = 0.04;
+      const [lo, hi] = [Math.min(za, zb), Math.max(za, zb)];
+      // The face to the doorway (toward z = 0) and the face to the wall of the House, each a sheet of gold on the cedar.
+      k.slab(m.gold, east - d, east, inside, top - 0.1, lo - sheet, lo);
+      k.slab(m.gold, east - d, east, inside, top - 0.1, hi, hi + sheet);
+      // The free end and the head of the leaf, wrapped over both sheets.
+      k.slab(m.gold, east - d - sheet, east - d, inside, top - 0.1 + sheet, lo - sheet, hi + sheet);
+      k.slab(m.gold, east - d - sheet, east, top - 0.1, top - 0.1 + sheet, lo - sheet, hi + sheet);
+      // Raised panels on both faces.
+      const toDoor = s > 0 ? [lo - sheet - 0.07, lo - sheet] as const : [hi + sheet, hi + sheet + 0.07] as const;
+      const toWall = s > 0 ? [hi + sheet, hi + sheet + 0.07] as const : [lo - sheet - 0.07, lo - sheet] as const;
+      for (const [y0, y1] of [[0.3, 2.4], [2.7, 4.8], [5.1, 7.1]] as const) {
+        for (const [c0, c1] of [toDoor, toWall]) k.slab(m.gold, east - d + 0.3, east - 0.3, y0, y1, c0, c1);
       }
       for (const y of [2.55, 4.95]) k.slab(m.bronze, east - d + 0.08, east - 0.04, y - 0.09, y + 0.09, Math.min(face, face - s * 0.09), Math.max(face, face - s * 0.09));
     }
     k.slab(m.cedar, wx1 - 1.9, wx1 + 0.6, top, top + 0.75, -d - 1.6, d + 1.6);
+    // Its soffit is the head of the doorway into the House, so it is faced with gold (Constitution III.1).
+    k.slab(m.gold, east, wx1 + 0.6, top - 0.04, top, -d, d);
     k.slab(m.ashlar, wx1 - 0.3, wx1 + 0.8, top + 0.75, top + 1.05, -d - 1.8, d + 1.8);
     // Bands of bronze round the beam of cedar.
     for (const z of [-d - 1.2, -1.3, 1.3, d + 1.2]) k.slab(m.bronze, wx1 - 0.3, wx1 + 0.64, top - 0.03, top + 0.74, z - 0.13, z + 0.13);
-    k.slab(m.ashlar, east, wx1 + 0.5, floor, floor + 0.06, -d, d);
+    k.slab(m.ashlar, east, wx1 + 0.5, floor, inside + 0.04, -d, d);
 
     // The seat: a plain chair with a high back, of stone below and cedar above, facing the court.
     const [sx, sz] = [wx1 + 1.75, d + 2.45];
@@ -4612,7 +4747,6 @@ function buildShiloh(store: Store): BuiltEra {
   w.screens = { x0: tx0, x1: wx1, half, top: H, gaps: [{ x: L.parochesX + 0.36, open: 1.75 }, { x: east + 0.55, open: 1.9 }] };
 
   // --- The vessels that Moshe made -------------------------------------------------------------
-  const inside = floor + 0.02;
   aron(w, [L.aron[0], inside, L.aron[2]], true);
   w.menorahs([{ at: [L.vesselsX, inside, L.vesselsZ] }], 'menorah', [0]);
   shulchan(w, [L.vesselsX, inside, -L.vesselsZ]);
@@ -5126,11 +5260,23 @@ function buildRishon(store: Store): BuiltEra {
   for (const s of signs) w.person(`usher-${s}`, [30, 0.03, s * 4], EAST);
 
   // --- The House: 60 × 20 × 30, windows, and gold within -------------------------------------
+  /** The Devir ends at its partition wall. Its side walls are faced with 0.18 of relief, and the stone behind starts at 10.18. */
+  const DEVIR_WALL_X = -114.5;
+  const DEVIR_BACKING = 10.18;
+  const DEVIR_RELIEF_TOP = 20;
   const windows: Hole[] = range(5).map((i) => ({ a: -111.5 + 8 * i, b: -108.5 + 8 * i, y0: 20, y1: 26 }));
   const outerWindows = windows.map(h => ({ ...h, a: h.a - 1, b: h.b + 1 }));
   w.about('rishon_sanctuary_yatzia', () => {
-    k.wall(m.limestone, 'x', hx0, hx1, 10, 16, 0, H, outerWindows);
-    k.wall(m.limestone, 'x', hx0, hx1, -16, -10, 0, H, outerWindows);
+    // Within the Devir the gold relief is 0.18 thick and its face is at 10 amos, so that the two Keruvim of Shlomo, five amos
+    // from the middle and ten across the wings, touch it with their tips. The stone behind it begins where the relief ends.
+    k.wall(m.limestone, 'x', hx0, -134, 10, 16, 0, H);
+    k.wall(m.limestone, 'x', hx0, -134, -16, -10, 0, H);
+    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X, DEVIR_BACKING, 16, 0, DEVIR_RELIEF_TOP);
+    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X, -16, -DEVIR_BACKING, 0, DEVIR_RELIEF_TOP);
+    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X, 10, 16, DEVIR_RELIEF_TOP, H);
+    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X, -16, -10, DEVIR_RELIEF_TOP, H);
+    k.wall(m.limestone, 'x', DEVIR_WALL_X, hx1, 10, 16, 0, H, outerWindows);
+    k.wall(m.limestone, 'x', DEVIR_WALL_X, hx1, -16, -10, 0, H, outerWindows);
     k.wall(m.limestone, 'z', -10, 10, hx0, -134, 0, H);
     k.wall(m.limestone, 'z', -10, 10, -74, hx1, 0, H, [{ a: -5, b: 5, y0: 0, y1: 20 }]);
     for (const s of signs) {
@@ -5201,10 +5347,10 @@ function buildRishon(store: Store): BuiltEra {
     });
   });
   // Gilded cedar coffers (I Melachim 6:9,22). Keep the carved figures on upright surfaces.
-  const coffers = (west: number, east: number, top: number): void => w.roof(rk => {
+  const coffers = (west: number, east: number, top: number, reach = 9.82): void => w.roof(rk => {
     rk.slab(room.gold, west, east, top, top + 0.2, -10, 10);
     for (let x = west + 4; x < east - 1; x += 4)
-      rk.slab(room.floor, x - 0.22, x + 0.22, top - 0.5, top, -9.82, 9.82);
+      rk.slab(room.floor, x - 0.22, x + 0.22, top - 0.5, top, -reach, reach);
     for (let z = -6; z <= 6; z += 4)
       rk.slab(room.gold, west, east, top - 0.38, top, z - 0.18, z + 0.18);
   });
@@ -5246,10 +5392,11 @@ function buildRishon(store: Store): BuiltEra {
     w.goldFloor(-134, -113.5, 0, floor, 10);
     // Two registers per tile, four complete five-amah registers. Put vertical seams on palms.
     for (const side of signs) {
-      k.add(room.relief, onRelief(block(19.5, 20, 0.18, -124.25, 10, side * 9.91), 10, [-124.25 + side * 1.25, 0, 0]), false);
+      // The face of the relief is at 10 amos, not 9.82: the wall is 20 amos across, and the Keruvim span all of it.
+      k.add(room.relief, onRelief(block(19.5, 20, 0.18, -124.25, 10, side * (DEVIR_BACKING - 0.09)), 10, [-124.25 + side * 1.25, 0, 0]), false);
     }
     k.add(room.relief, onRelief(block(0.18, 20, 20, -133.91, 10), 10, [0, 0, 1.25]), false);
-    coffers(-134, -114.5, 20);
+    coffers(-134, -114.5, 20, 10);
     k.wall(room.gold, 'z', -10, 10, -114.5, -113.5, 0, 20, [{ a: -3, b: 3, y0: 0, y1: 10 }]);
     // Olivewood leaves folded flat under the parted veil. The two jambs, sloping shoulders
     // and lintel form the five-sided surround (I Melachim 6:31–32).
@@ -5294,8 +5441,10 @@ function buildRishon(store: Store): BuiltEra {
   // --- Devir: the Aron on the Even HaShtiyah, under the Cheruvim of Shlomo --------------------
   w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 10, 0], { at: [-124, floor, 0] });
   aron(w, [-124, floor + 0.125, 0]);
-  w.exhibit(store.parts('Luchos and Sefer Torah', 'Tzintzenes HaMan', 'Mateh Aharon'), [-124, 10, 0], { at: [-124, floor, 0] });
-  w.exhibit(store.parts('Olivewood cheruv'), [-126, 10, 0], { at: [-126, floor, 0] }, [1, 1, 9.82 / 10]);
+  // The Luchos and the Sefer Torah are in the Aron (above). Only the other relics stand beside it.
+  w.exhibit(store.parts('Tzintzenes HaMan', 'Mateh Aharon'), [-124, 10, 0], { at: [-124, floor, 0] });
+  // Each Cheruv is ten amos from wing tip to wing tip and five from the middle. Together they span the 20 amos of the Devir, and the tips meet at z = 0.
+  w.exhibit(store.parts('Olivewood cheruv'), [-126, 10, 0], { at: [-126, floor, 0] });
 
   // --- Heichal: ten Menoros and that of Moshe between them, and so the tables ---------------
   // All lamps stand in the south and all tables in the north, with those of Moshe in the middle
@@ -8877,7 +9026,19 @@ export function buildTempleEras(
   const NONE: ReadonlySet<string> = new Set();
   const dormantNow = (): ReadonlySet<string> => (options.kohanimGroup?.userData.dormantStations as Set<string> | undefined) ?? NONE;
 
-  const MAX_RESIDENT_ERAS = 2;
+  /**
+   * How many earlier eras stay built. Desktop keeps all five, so a switch is a visibility toggle (13-32 ms)
+   * instead of a rebuild (300-1,300 ms). Low-memory or coarse-pointer touch devices keep two.
+   */
+  const lowMemory = (): boolean => {
+    if (typeof navigator === 'undefined') return false;
+    const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+    const touch = (navigator.maxTouchPoints ?? 0) > 0
+      && typeof matchMedia === 'function'
+      && matchMedia('(pointer: coarse)').matches;
+    return memory <= 4 || touch;
+  };
+  const MAX_RESIDENT_ERAS = lowMemory() ? 2 : 5;
   /** Whether an era shows its own country now. The hills of Yerushalayim are not drawn then. */
   let abroad = false;
   let cachedWorld: THREE.Object3D | null = null;

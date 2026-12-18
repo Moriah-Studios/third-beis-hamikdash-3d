@@ -6105,7 +6105,7 @@ export function createKohenGadolFigure(
   skinMaps: PhotorealisticSkinMaps,
   mode: 'bigdei_zahav' | 'bigdei_lavan',
   pose: Pose = 'incense_offering',
-  options?: { immediate?: boolean; onHydrated?: (figure: THREE.Group) => void },
+  options?: { immediate?: boolean; onHydrated?: (figure: THREE.Group, tier?: number) => void },
 ): BuiltKohanim {
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
   const garment: Garb = mode === 'bigdei_zahav' ? 'kohen_gadol' : 'kohen_gadol_lavan';
@@ -6137,7 +6137,7 @@ export function createKohenGadolFigure(
       const nextDetail = LEVELS[station.finest - 1]![0];
       if (workshop.has(workshop.key(role, variant, look, nextDetail))) {
         hydrate(workshop, station, nextDetail.tier);
-        options?.onHydrated?.(figure);
+        options?.onHydrated?.(figure, nextDetail.tier);
         figure.dispatchEvent({ type: 'visibility-refresh' } as never);
         launchNext();
         return;
@@ -6149,14 +6149,14 @@ export function createKohenGadolFigure(
           asyncWorker = undefined;
           if (!disposed) {
             hydrate(workshop, station, HERO.tier);
-            options?.onHydrated?.(figure);
+            options?.onHydrated?.(figure, HERO.tier);
             figure.dispatchEvent({ type: 'visibility-refresh' } as never);
           }
         };
         asyncWorker.onmessage = ({ data }: MessageEvent<PackedPiece[]>) => {
           if (disposed) return;
           hydrate(workshop, station, nextDetail.tier, data.map(unpackPiece));
-          options?.onHydrated?.(figure);
+          options?.onHydrated?.(figure, nextDetail.tier);
           figure.dispatchEvent({ type: 'visibility-refresh' } as never);
           launchNext();
         };
@@ -6166,7 +6166,7 @@ export function createKohenGadolFigure(
         asyncWorker = undefined;
         if (!disposed) {
           hydrate(workshop, station, HERO.tier);
-          options?.onHydrated?.(figure);
+          options?.onHydrated?.(figure, HERO.tier);
           figure.dispatchEvent({ type: 'visibility-refresh' } as never);
         }
       }
@@ -6184,7 +6184,8 @@ export function createKohenGadolFigure(
 }
 
 interface StationCast extends BuiltKohanim {
-  onHydrated?: (figure: THREE.Group) => void;
+  /** `tier` is the detail level just installed (0 = HERO, 1 = NEAR, ...). One-argument callers stay valid. */
+  onHydrated?: (figure: THREE.Group, tier?: number) => void;
   createWorker?: () => Worker;
   setQuality(quality: QualityPreset): void;
   updateSubset(elapsed: number, needed?: ReadonlySet<string>): void;
@@ -6350,7 +6351,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     if (target >= station.finest) return;
     hydrate(workshop, station, target, pieces);
     applyShadowQuality(station);
-    cast.onHydrated?.(station.figure);
+    cast.onHydrated?.(station.figure, target);
     station.figure.dispatchEvent({ type: 'visibility-refresh' } as never);
   };
 
