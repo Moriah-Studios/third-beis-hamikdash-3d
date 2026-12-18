@@ -39,6 +39,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
+import { assertChelParity } from './lib/shittahParity.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -389,7 +390,7 @@ function colliderDelta(base, current) {
 }
 
 async function modularData(vite, { eras, dataOnly }, { rampY }, { DEFAULT_SHITTAH }) {
-  const [units, { WalkGround }, { SHITTAH_SPECS }, { compileToSolids }, { MEIL_HEMS }] = await Promise.all([
+  const [units, { WalkGround }, { SHITTAH_SPECS }, { compileToSolids, solidTop }, { MEIL_HEMS }] = await Promise.all([
     vite.ssrLoadModule('/src/data/units.ts'),
     vite.ssrLoadModule('/src/cinematic/flythrough.ts'),
     vite.ssrLoadModule('/src/specs/shittos.ts'),
@@ -455,13 +456,16 @@ async function modularData(vite, { eras, dataOnly }, { rampY }, { DEFAULT_SHITTA
       }),
       incense_altar_yechezkel: [{ node: 'gadol', position: [-92.4, 10, 0] }],
     };
+    assertChelParity({ walk, defaults: DEFAULT_SHITTAH, specs: SHITTAH_SPECS, compileToSolids, solidTop });
     for (const [id, [when, hide]] of Object.entries(VARIANTS)) {
       rule(id, when, hide, [`models/shittos/${id}.glb`], moves[id]);
       // Composite fence conditions must not apply the yard or women's court delta twice.
       const delta = colliderDelta(base, snapshot(id.startsWith('soreg_chel') ? { outerCourt: when.outerCourt } : when));
       if (SHITTAH_SPECS[id]) {
         const compiled = compileToSolids(SHITTAH_SPECS[id], when);
-        assert.equal(compiled.length, delta.add.length, id + ': spec and WalkGround disagree');
+        // The Chel is twelve treads per strip in the spec but one stepped solid per strip in WalkGround, so it is
+        // compared by what a walker can stand on (below) instead of by count.
+        if (!id.startsWith('soreg_chel')) assert.equal(compiled.length, delta.add.length, id + ': spec and WalkGround disagree');
         delta.add = compiled;
       }
       deltas[id] = delta;

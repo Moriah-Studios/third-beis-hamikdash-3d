@@ -1,4 +1,5 @@
-import { AMAH, GIZRAH, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, PARTITION, RITZPAH, TEFACH } from '../data/dimensions';
+import { AMAH, CHEL, GIZRAH, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, PARTITION, RITZPAH, TEFACH, chelStrips, soregRuns } from '../data/dimensions';
+import type { SoregKind } from '../data/dimensions';
 import { SCALE_PIVOT_AMOS } from '../data/units';
 import type { ArchitecturalSpec, MeasureBounds, MeasureSpan, Slab, SpecPrimitive, Wall } from './schema';
 
@@ -154,31 +155,25 @@ const nashim = spec('ezras_nashim_third', [
 
 const fenceSource = 'outer_court_ritzpah';
 const fenceHeight = (10 * TEFACH) / AMAH;
-type Run = { axis: 'x' | 'z'; from: number; to: number; at: number; out: number };
-function fenceRuns(inset: number, eastEdge: number): Run[] {
-  const east = eastEdge - inset, west = -202 + inset, sideoff = 121 - inset;
-  return signs.flatMap((s) => [
-    { axis: 'x', from: west, to: -12.5, at: s * sideoff, out: s },
-    { axis: 'x', from: 12.5, to: east, at: s * sideoff, out: s },
-    { axis: 'z', from: s < 0 ? -sideoff : 12.5, to: s < 0 ? -12.5 : sideoff, at: east, out: 1 },
-    { axis: 'z', from: s < 0 ? -sideoff : 51.5, to: s < 0 ? -51.5 : sideoff, at: west, out: -1 },
-  ]);
-}
-function fence(id: string, runs: (inset: number) => Run[]): ArchitecturalSpec {
-  const inset = 0.25 + 0.09;
+/**
+ * The Soreg fence and the twelve steps of the Chel behind it. Both come from `soregRuns` and `chelStrips` in
+ * dimensions.ts, the same data as the picture and WalkGround (flythrough.ts `chelGround`), so they cannot drift apart.
+ * Each strip is a flight of CHEL.steps treads from the Soreg inward; the Soreg fence itself is a visual only.
+ */
+function fence(id: string, kind: SoregKind): ArchitecturalSpec {
+  const treadTops = Array.from({ length: CHEL.steps }, (_, j) => (j + 1) * CHEL.rise);
   return spec(id, [
-    ...runs(0).flatMap(({ axis, from, to, at }, i) => [
+    ...soregRuns(kind, 0).flatMap(({ axis, from, to, at }, i) => [
       slab(`soreg-plinth-${i}`, fenceSource, 'jerusalemLimestone',
         along(axis, [from, to], [-0.02, 0.3 - 0.07], [at - 0.25 - 0.07, at + 0.25 + 0.07])),
       wall(`soreg-${i}`, fenceSource, 'avneiShish', axis,
         along(axis, [from, to], [0.3 - 0.07, fenceHeight], [at - 0.25, at + 0.25])),
     ]),
-    ...runs(inset).map(({ axis, from, to, at, out }, i) => {
-      const corner = (v: number) => axis === 'z' && Math.abs(Math.abs(v) - (121 - 0.25 - 0.09)) < 0.01 ? v - Math.sign(v) * 10 : v;
-      const innerEdge = at - out * 10;
-      return slab(`chel-${i}`, fenceSource, 'avneiShish',
-        along(axis, [corner(from), corner(to)], [-0.02, 0.25], [Math.min(innerEdge, at), Math.max(innerEdge, at)]));
-    }),
+    ...chelStrips(kind).map(({ axis, a, b, inner, out }, i): SpecPrimitive => ({
+      kind: 'stairs', id: `chel-${i}`, sourceId: fenceSource, material: 'avneiShish', collider: 'walkable',
+      layout: { shape: 'straight', axis: axis === 'x' ? 'z' : 'x', from: inner + out * CHEL.width, to: inner,
+        across: [Math.min(a, b), Math.max(a, b)], base: 0, tops: treadTops },
+    })),
   ]);
 }
 
@@ -189,7 +184,7 @@ export const SHITTAH_SPECS = {
   devir_40: devir,
   open_yard: yard,
   ezras_nashim_third: nashim,
-  soreg_chel: fence('soreg_chel', (inset) => fenceRuns(inset, 121)),
-  soreg_chel_nashim: fence('soreg_chel_nashim', (inset) => fenceRuns(inset, 197)),
-  soreg_chel_rear: fence('soreg_chel_rear', (inset) => [{ axis: 'z', from: -51.5, to: 51.5, at: -202 + inset, out: -1 }]),
+  soreg_chel: fence('soreg_chel', 'ring'),
+  soreg_chel_nashim: fence('soreg_chel_nashim', 'nashim'),
+  soreg_chel_rear: fence('soreg_chel_rear', 'rear'),
 } as const;

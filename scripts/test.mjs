@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { assertChelParity } from './lib/shittahParity.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HAS_LATIN = /[A-Za-z]/;
@@ -107,6 +108,19 @@ async function checkSceneBatches(vite) {
   vault.dispose();
   assert.equal(scene.children.length, 0);
   base.dispose();
+}
+
+/** The Soreg/Chel Shittah specs must give a walker the same twelve steps as WalkGround; the engine-pack export asserts the same. */
+async function checkShittahChelSpecParity(vite) {
+  const [{ WalkGround }, { SHITTAH_SPECS }, { compileToSolids, solidTop }, { DEFAULT_SHITTAH }] = await Promise.all([
+    vite.ssrLoadModule('/src/cinematic/flythrough.ts'),
+    vite.ssrLoadModule('/src/specs/shittos.ts'),
+    vite.ssrLoadModule('/src/builders/specCompiler.ts'),
+    vite.ssrLoadModule('/src/data/shittos.ts'),
+  ]);
+  const walk = new WalkGround();
+  walk.setEra('bayis_shlishi');
+  assertChelParity({ walk, defaults: DEFAULT_SHITTAH, specs: SHITTAH_SPECS, compileToSolids, solidTop });
 }
 
 async function checkVisibilityAndWallClamping(vite) {
@@ -1093,6 +1107,7 @@ async function main() {
     await checkEraSpecsPass3(vite);
     await checkEraSpecsPass4(vite);
     await checkEraSpecsPass5(vite);
+    await checkShittahChelSpecParity(vite);
     await checkFestivalSurfacesPass5(vite);
 
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
