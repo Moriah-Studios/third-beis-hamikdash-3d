@@ -2459,6 +2459,8 @@ interface TamidLines { readonly row: number; readonly way: number }
 
 /** All that a cast needs to know about a Beis HaMikdash. `avodahAnchorsFor` fills it in for the six eras. Numbers are in amos, and every height is that of the floor where a man stands. */
 export interface AvodahAnchors {
+  /** Which era these anchors belong to (used for era-specific Azarah patrol clearances). */
+  readonly era?: TempleEraId;
   /** The court of the Mishkan and of Shiloh: a small altar, and a narrow Kodesh with room for one man more. */
   readonly tent: boolean;
   /** The Third House, where the view of the night watch also takes in the hearth of Beis HaMoked. */
@@ -2545,7 +2547,7 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
     : rishon ? way([lampsX - 2, lampsZ], [firstLayout.rowsX[0] - 1, lampsZ])
       : third ? way([-97.6, 4.4], [-86, 4.4]) : way([-101.6, 4.4], [-110, 4.4]);
   return {
-    tent, third, floorY,
+    era, tent, third, floorY,
     altar: { center: [altarX, floorY, altarZ], topY, half },
     ramp: eastRamp
       ? {
@@ -2691,11 +2693,44 @@ function patrol(place: AvodahAnchor, corners: readonly (readonly [number, number
   ];
 }
 
+/**
+ * Broad, obstacle-checked Azarah perimeter inspection circuits matching Tamid 1:3.
+ * Each group patrols out along open courtyard paving, turns along the outer lane,
+ * and meets the opposite group face-to-face at index 1 (`4.6 s` "Shalom, hakol shalom!" pause).
+ * Coordinates verified clear of the Altar, Ulam steps, Beis HaMitbachayim rings/tables/Nanasim,
+ * Solomon's bronze lavers (Meichonos), Nikanor leaves, and flanking chambers.
+ */
+const AZARAH_INSPECTION_LOOPS: Readonly<Partial<Record<TempleEraId, Readonly<Record<'1' | '-1', { readonly corners: readonly (readonly [number, number])[]; readonly face: number }>>>>> = {
+  // Open NW Azarah x ∈ [-48.5, -17.5], z ∈ [-39.5, -13.5] (clear of Nanasim x=-15.95, Chambers z=-41, Ulam z=-12, House x=-50).
+  bayis_shlishi: {
+    '1': { corners: [[-25, -17.5], [-25, -26.8], [-40.5, -26.8], [-40.5, -17.5]], face: Math.PI },
+    '-1': { corners: [[-25, -38.5], [-25, -29.2], [-40.5, -29.2], [-40.5, -38.5]], face: 0 },
+  },
+  // Open north court clear of Solomon's Meichonos (x=-40±2.4, -55±2.4 at z∈[-30.5,-25.5]) and Altar (x∈[-23.3,-2.7]).
+  bayis_rishon: {
+    '1': { corners: [[-26, -34], [-34.8, -34], [-34.8, -46], [-26, -46]], face: -EAST },
+    '-1': { corners: [[-50.5, -34], [-37.2, -34], [-37.2, -46], [-50.5, -46]], face: EAST },
+  },
+  // Open NW court east of Heichal (x=-51, |z|≤30.6) and west of Altar (x=-29, |z|≤16).
+  bayis_sheni_ezra: {
+    '1': { corners: [[-38, -19], [-38, -29.8], [-48, -29.8], [-48, -19]], face: Math.PI },
+    '-1': { corners: [[-38, -44.2], [-38, -32.6], [-52, -32.6], [-52, -44.2]], face: 0 },
+  },
+  // Ezras Yisrael narrows between Duchan step (x=14.8), Nikanor leaves (x=19.6, z=±4.8), and chambers (x≥17, |z|≥13).
+  bayis_sheni: {
+    '1': { corners: [[23.2, 8.4], [17.8, 8.4], [17.8, 11.8], [23.2, 11.8]], face: Math.PI },
+    '-1': { corners: [[17.8, -10.8], [17.8, 5.8], [16.2, 5.8], [16.2, -10.8]], face: 0 },
+  },
+};
+
 /** One of the two groups of Kohanim who go round the Azarah before dawn, with a torch on weekdays. They meet the others, greet them, and go on. `side`: 1 = the group on the left of the place. Tamid 1:3. */
-function inspection(place: AvodahAnchor, side: 1 | -1, followers: number, seed: number, shabbos: boolean): LivingActorSpec[] {
-  const corners: readonly (readonly [number, number])[] = [[4, 0.6], [1.1, 0.6], [1.1, 2.8], [4, 2.8]];
-  const path = corners.map(([a, c], i) => point(beside(place, side * a, c), i === 1 ? 4.6 : undefined, i === 1 ? place.yaw - side * EAST : undefined));
-  // When the stage opens they come towards each other.
+function inspection(place: AvodahAnchor, side: 1 | -1, followers: number, seed: number, shabbos: boolean, era?: TempleEraId): LivingActorSpec[] {
+  const custom = era ? AZARAH_INSPECTION_LOOPS[era]?.[side === 1 ? '1' : '-1'] : undefined;
+  const path = custom
+    ? custom.corners.map(([x, z], i) => point([x, place.pos[1], z], i === 1 ? 4.6 : undefined, i === 1 ? custom.face : undefined))
+    : ([[6.5, 0.6], [1.1, 0.6], [1.1, 4.1], [6.5, 4.1]] as const)
+        .map(([a, c], i) => point(beside(place, side * a, c), i === 1 ? 4.6 : undefined, i === 1 ? place.yaw - side * EAST : undefined));
+  // When the stage opens they come towards each other across the courtyard.
   const walk = { role: 'kohen', action: 'patrol_torch', path, closed: true, speed: 0.75, phase: -4, source: 'avodah_guards' } as const;
   return [
     { ...walk, prop: shabbos ? 'none' : 'torch', seed },
@@ -2712,8 +2747,8 @@ const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: bo
   // Tamid 1:3: shortly before dawn (03:45–04:29 Jerusalem time, or guided Tamid Stage 1), two groups of Kohanim inspect the Azarah
   // with handheld torches on weekdays (torchless on Shabbos), saying: "Shalom, hakol shalom".
   // During the main night (20:00–03:44 in Live Now), the Azarah remains tranquil under the 24 watch posts, perpetual Altar fire & Menorah.
-  daily_night_watch: ({ watch, firePit, tent }, shabbos, preDawn = true) => [
-    ...(preDawn ? [...inspection(watch, 1, tent ? 1 : 2, 2, shabbos), ...inspection(watch, -1, tent ? 1 : 2, 5, shabbos)] : []),
+  daily_night_watch: ({ watch, firePit, tent, era }, shabbos, preDawn = true) => [
+    ...(preDawn ? [...inspection(watch, 1, tent ? 1 : 2, 2, shabbos, era), ...inspection(watch, -1, tent ? 1 : 2, 5, shabbos, era)] : []),
     // Only the wilderness tent stages a hearth here; in Bayis Shlishi the Medurah burns inside Beis HaMoked, never on the open Azarah floor.
     ...(tent ? [0.9, 2.1, -1.4] : []).map((angle, i): LivingActorSpec => ({ role: 'kohen', action: 'warm_hands', ...around(firePit.pos, firePit.yaw + angle, firePit.reach), seed: 9 + i, detail: 0.02, source: 'avodah_guards' })),
   ],

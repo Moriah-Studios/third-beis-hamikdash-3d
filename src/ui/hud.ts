@@ -95,6 +95,10 @@ export interface SceneState {
   /** How the rites of the Avodah are drawn: clean classroom marks, or the halachic mechanics as they were done. */
   readonly realism: AvodahRealismMode;
   readonly studyModalOpen: boolean;
+  /** Whether the scene is currently showing night lighting (live Jerusalem night or dark solar hour). */
+  readonly isNight?: boolean;
+  /** Whether the sky is actively following live Jerusalem night hours. */
+  readonly liveNight?: boolean;
 }
 
 export interface HudActions {
@@ -410,6 +414,11 @@ function template(lang: Lang): string {
     </button>
     <button type="button" class="hud-live-promo-dismiss" data-ref="livePromoDismiss" title="${w('featuredPromoDismiss')}" aria-label="${w('featuredPromoDismiss')}">${ICONS.close}</button>
   </div>
+  <button type="button" class="hud-live-day" data-ref="liveDay" hidden>
+    <span class="live-day-icon" aria-hidden="true">☀</span>
+    <span class="live-day-full">${w('nightHintDesktop')}</span>
+    <span class="live-day-short">${w('nightHintShort')}</span>
+  </button>
 </div>
 
 <section class="hud-card" data-ref="card" aria-live="polite">
@@ -1250,6 +1259,7 @@ export class TempleHUD {
     this.syncStage(sequence, listed);
     const momentChanged = this.changed('live', live?.moment ?? null);
     if (this.changed('following', live?.following ?? false) || momentChanged) this.syncLive(live);
+    this.syncNightHint(state);
     this.syncCard(chapter, sequence);
   }
 
@@ -1506,6 +1516,22 @@ export class TempleHUD {
     this.syncFeaturedPlay();
   }
 
+  private syncNightHint(state: SceneState): void {
+    const button = this.ref('liveDay');
+    const isNight = Boolean(state.isNight);
+    const liveNight = Boolean(state.liveNight);
+    const show = isNight && this.film.mode === 'explore' && state.today === 'off' && !state.sanctuaryCutaway && !state.studyModalOpen;
+    if (!this.changed('nightHint', `${show ? 1 : 0}|${liveNight ? 1 : 0}|${this.lang}`)) return;
+    button.hidden = !show;
+    this.element.classList.toggle('has-night-hint', show);
+    if (show) {
+      button.dataset.liveNight = liveNight ? '1' : '0';
+      const tip = t(this.lang, liveNight ? 'nightHintTooltip' : 'nightHintManualTooltip');
+      button.title = tip;
+      button.setAttribute('aria-label', tip);
+    }
+  }
+
   private syncFestivals(): void {
     const { era, events, sequences } = this.actions.state;
     const list = this.ref('festivals');
@@ -1720,6 +1746,11 @@ export class TempleHUD {
       }
       this.ref('livePromo').hidden = true;
       this.element.classList.remove('has-live-promo');
+    });
+    click(this.ref('liveDay'), () => {
+      // Switch to warm sunlit late morning (10:30) and leave live-night follow cleanly.
+      this.actions.setSolarHour(10.5);
+      this.actions.refresh();
     });
     click(this.ref('modeFilm'), () => this.film.setMode('cinematic'));
     click(this.ref('modeExplore'), () => this.film.setMode('explore'));

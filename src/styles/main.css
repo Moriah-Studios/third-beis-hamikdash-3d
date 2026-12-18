@@ -54,7 +54,7 @@ html[lang='he'] {
   transition: opacity 150ms ease, border-color 150ms ease;
 }
 .hud[data-mode='hidden'] > .hud-restore:hover { opacity: 1; border-color: var(--hud-gold); color: var(--hud-gold); }
-.hud[data-mode='cinema'] :is(.hud-top, .hud-timeline, .hud-drawer, .hud-toast, .hud-help, .hud-tip, .hud-live-row, .hud-live, .hud-live-more, .hud-live-promo, .hud-stage, .hud-pad, .fb-modal, .apps-modal, .measure-pill, .onb) { display: none; }
+.hud[data-mode='cinema'] :is(.hud-top, .hud-timeline, .hud-drawer, .hud-toast, .hud-help, .hud-tip, .hud-live-row, .hud-live, .hud-live-more, .hud-live-promo, .hud-live-day, .hud-stage, .hud-pad, .fb-modal, .apps-modal, .measure-pill, .onb) { display: none; }
 .hud [hidden] { display: none !important; }
 .hud[data-mode='full'] :is(.hud-vignette, .hud-bar) { display: none; }
 
@@ -321,9 +321,9 @@ html[lang='he'] {
   top: 68px;
   inset-inline-start: var(--hud-edge);
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   max-width: calc(100vw - 2 * var(--hud-edge) - 240px);
   pointer-events: none;
 }
@@ -413,6 +413,31 @@ html[lang='he'] {
 }
 .hud-live-promo-dismiss svg { width: 12px; height: 12px; }
 .hud-live-promo-dismiss:hover { color: var(--hud-ink); background: rgba(230, 184, 76, 0.14); }
+.hud-live-day {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding-inline: 11px 12px;
+  border: 1px solid rgba(246, 206, 102, 0.7);
+  border-radius: 999px;
+  background: rgba(24, 19, 10, 0.9);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  color: #fde39a;
+  font: 600 0.74rem/1.2 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+.hud-live-day[hidden] { display: none !important; }
+.hud-live-day:hover { border-color: #ffe28c; background: rgba(44, 32, 12, 0.96); color: #fff0be; }
+.hud:lang(he) .hud-live-day { font-family: var(--font-hebrew); font-size: 0.9rem; font-weight: 500; }
+.live-day-icon { font-size: 0.85em; line-height: 1; color: #ffd45e; }
+.live-day-short { display: none; }
 [dir='rtl'] .hud-live { padding: 0 11px 0 14px; }
 .hud-live:hover, .hud-live.is-following { border-color: var(--hud-gold); }
 .live-text { overflow: hidden; font-size: 0.75rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
@@ -1351,6 +1376,16 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .hud-live-promo-cta { padding-inline: 10px 8px; font-size: 0.71rem; }
   .hud:lang(he) .hud-live-promo-cta { font-size: 0.86rem; }
   .hud .hud-live-promo-dismiss { width: 32px; }
+  .hud .hud-live-day {
+    max-width: 100%;
+    height: 34px;
+    padding-inline: 11px 12px;
+    border-radius: 10px;
+    font-size: 0.72rem;
+  }
+  .hud:lang(he) .hud-live-day { font-size: 0.88rem; }
+  .hud .live-day-full { display: none; }
+  .hud .live-day-short { display: inline; }
   .hud:has(.temple-minimap button[aria-expanded='true']) .hud-live-row { opacity: 0; pointer-events: none; }
   .hud .live-text { font-size: 0.72rem; line-height: 1.35; }
   .hud .live-sub {
@@ -2225,7 +2260,8 @@ body.pt-active .hud-card,
 body.pt-active .hud-live-row,
 body.pt-active .hud-live,
 body.pt-active .hud-live-more,
-body.pt-active .hud-live-promo {
+body.pt-active .hud-live-promo,
+body.pt-active .hud-live-day {
   display: none !important;
 }
 .pt-layer {
@@ -2571,6 +2607,7 @@ body.story-active .hud-live-row,
 body.story-active .hud-live,
 body.story-active .hud-live-more,
 body.story-active .hud-live-promo,
+body.story-active .hud-live-day,
 body.has-story-theater .hud-timeline,
 body.has-story-theater .hud-help,
 body.has-story-theater .hud-stage,
@@ -2578,7 +2615,8 @@ body.has-story-theater .hud-card,
 body.has-story-theater .hud-live-row,
 body.has-story-theater .hud-live,
 body.has-story-theater .hud-live-more,
-body.has-story-theater .hud-live-promo {
+body.has-story-theater .hud-live-promo,
+body.has-story-theater .hud-live-day {
   display: none !important;
 }
 .story-theater {
@@ -3230,6 +3268,7 @@ body.keilim-studio-active .hud-live-row,
 body.keilim-studio-active .hud-live,
 body.keilim-studio-active .hud-live-more,
 body.keilim-studio-active .hud-live-promo,
+body.keilim-studio-active .hud-live-day,
 body.keilim-studio-active .hud-help,
 body.keilim-studio-active .hud-stage,
 body.keilim-studio-active .hud-card,

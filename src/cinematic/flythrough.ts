@@ -2876,6 +2876,8 @@ export class CinematicFlythrough {
     this.hasExplorePrevCam = false;
     this.setUndergroundVaultMode(false);
     const prevEra = this.era;
+    const prevHour = this.manualHour ?? this.litHour;
+    const prevPreset = this.manualLighting ?? this.litPreset;
     const prevFeet: Vec3 = [this.feet[0], this.feet[1], this.feet[2]];
     const prevLook: Vec3 = [
       this.feet[0] - Math.sin(this.yaw) * 10,
@@ -2893,7 +2895,10 @@ export class CinematicFlythrough {
       this.applyFilm();
       return;
     }
-    this.applyBaseLight(lightingAt(0, era));
+    if (this.manualHour !== null) this.useHour(this.manualHour);
+    else if (prevHour !== null) this.useHour(prevHour);
+    else if (prevPreset !== null) this.useLighting(prevPreset);
+    else this.applyBaseLight(lightingAt(0, era));
     if (this.isWalking) {
       // Preserve the walker's current sanctuary room (Heichal, Devir, Ulam, Kiyor, Azarah) across eras!
       const zone = classifyEraZone(prevEra, [prevFeet[0], prevFeet[1] + this.ground.eyeHeightAmos, prevFeet[2]], prevLook);

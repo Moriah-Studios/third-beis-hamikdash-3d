@@ -2497,6 +2497,107 @@ async function checkPass20(vite) {
   console.log('  PASS  Baked contact AO, drafted quoins, cornice dentils, beveled step nosings, chamfered merlons & Mughrabi corbels');
 }
 
+async function checkPass29(vite) {
+  console.log('\nPass #29 Night-to-Daylight Hint, Era Time Preservation & Broad Tamid 1:3 Inspection Circuit');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Night-start Switch to Day button & pure-Hebrew i18n strings
+  const i18nSrc = read('src/data/i18n.ts');
+  for (const key of ['nightHintDesktop', 'nightHintShort', 'nightHintTooltip', 'nightHintManualTooltip']) {
+    const match = i18nSrc.match(new RegExp(`${key}:\\s*\\[([^\\]]+)\\]`));
+    assert.ok(match, `i18n.ts must define ${key}`);
+    const pair = match[1];
+    assert.match(pair, /'[^']+',\s*'([^']+)'/, `${key} must have EN & HE tuple`);
+    const he = pair.match(/'[^']+',\s*'([^']+)'/)[1];
+    assert.ok(!/[A-Za-z]/.test(he), `${key} Hebrew string must contain 0 Latin chars, got: ${he}`);
+  }
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('data-ref="liveDay"'), 'hud.ts must render liveDay button inside .hud-live-row');
+  assert.ok(hudSrc.includes('this.syncNightHint(state)'), 'hud.ts must call syncNightHint(state)');
+  assert.ok(hudSrc.includes('this.actions.setSolarHour(10.5)'), 'liveDay click must switch to warm morning solar hour 10.5');
+
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(cssSrc.includes('.hud-live-day'), 'main.css must style .hud-live-day');
+  assert.ok(cssSrc.includes('flex-wrap: wrap'), '.hud-live-row must wrap cleanly on narrow viewports');
+
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('get liveNight()'), 'main.ts must expose liveNight state getter');
+  assert.ok(mainSrc.includes('get isNight()'), 'main.ts must expose isNight state getter');
+
+  // 2. Era switching preserves active solar hour / live night / lighting preset
+  const flySrc = read('src/cinematic/flythrough.ts');
+  const setEraBlock = flySrc.match(/setEra\(era: TempleEraId\): void \{\s*if \(era === this\.era\) return;([\s\S]*?)if \(this\.isWalking\)/);
+  assert.ok(setEraBlock, 'FlythroughController.setEra block not found');
+  assert.ok(setEraBlock[1].includes('const prevHour = this.manualHour ?? this.litHour;'), 'setEra must save prevHour');
+  assert.ok(setEraBlock[1].includes('const prevPreset = this.manualLighting ?? this.litPreset;'), 'setEra must save prevPreset');
+  assert.ok(!setEraBlock[1].includes('\n    this.applyBaseLight(lightingAt(0, era));'), 'setEra must not unconditionally reset lighting to lightingAt(0, era)');
+  assert.ok(mainSrc.includes('preserveTime = false'), 'startSequence must accept preserveTime flag');
+  assert.ok(mainSrc.includes('startSequence(sequence.id, sequence.stage, sequence.playing, undefined, false, true)'), 'setEra must pass preserveTime=true to startSequence');
+
+  // 3. Broad, obstacle-checked Azarah perimeter circuits for Tamid 1:3 inspection()
+  const avodahSrc = read('src/builders/livingAvodah.ts');
+  assert.ok(!avodahSrc.includes('[[4, 0.6], [1.1, 0.6], [1.1, 2.8], [4, 2.8]]'), 'tiny 2.9x2.2 inspection loop must be replaced');
+  assert.ok(avodahSrc.includes('AZARAH_INSPECTION_LOOPS'), 'livingAvodah.ts must define AZARAH_INSPECTION_LOOPS');
+  assert.ok(avodahSrc.includes("prop: shabbos ? 'none' : 'torch'"), 'Shabbos torchless guard must remain intact');
+
+  // Parse and verify loop spans + obstacle clearances across all full-Temple eras
+  const loopBlock = avodahSrc.match(/const AZARAH_INSPECTION_LOOPS[\s\S]*?\n\};/);
+  assert.ok(loopBlock, 'AZARAH_INSPECTION_LOOPS block not found');
+  const dims = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const spanOf = (pts) => {
+    const xs = pts.map(([x]) => x);
+    const zs = pts.map(([, z]) => z);
+    return { w: Math.max(...xs) - Math.min(...xs), d: Math.max(...zs) - Math.min(...zs), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+  };
+  const extractCorners = (era, side) => {
+    const re = new RegExp(`${era}:[\\s\\S]*?'${side}':\\s*\\{\\s*corners:\\s*(\\[\\[[^;]+?\\]\\])`);
+    const m = loopBlock[0].match(re);
+    assert.ok(m, `Missing AZARAH_INSPECTION_LOOPS.${era}['${side}']`);
+    return JSON.parse(m[1]);
+  };
+  for (const era of ['bayis_shlishi', 'bayis_rishon', 'bayis_sheni_ezra']) {
+    const s1 = spanOf(extractCorners(era, '1'));
+    const s2 = spanOf(extractCorners(era, '-1'));
+    const maxSpan1 = Math.max(s1.w, s1.d);
+    const maxSpan2 = Math.max(s2.w, s2.d);
+    assert.ok(maxSpan1 >= 10 && maxSpan2 >= 10, `${era} inspection loops must span >= 10 amos (got ${maxSpan1.toFixed(1)}, ${maxSpan2.toFixed(1)})`);
+    assert.ok(Math.min(s1.w, s1.d) >= 6 && Math.min(s2.w, s2.d) >= 6, `${era} inspection loops must have >= 6 amah depth`);
+  }
+  // Verify bayis_shlishi stays strictly clear of Altar, Beis HaMitbachayim Nanasim, North chambers & Ulam
+  const nanasimMinX = Math.min(...dims.BEIS_HAMITBACHAYIM.nanasim.map((n) => n.position[0] - n.size[0] / 2));
+  for (const side of ['1', '-1']) {
+    const pts = extractCorners('bayis_shlishi', side);
+    for (const [x, z] of pts) {
+      assert.ok(x < nanasimMinX - 1.0, `bayis_shlishi side ${side} corner (${x},${z}) too close to Nanasim x=${nanasimMinX}`);
+      assert.ok(x > -49.0, `bayis_shlishi side ${side} corner (${x},${z}) too close to House x=-50`);
+      assert.ok(z > -40.5, `bayis_shlishi side ${side} corner (${x},${z}) too close to north chambers z=-41`);
+      assert.ok(z < -13.0, `bayis_shlishi side ${side} corner (${x},${z}) too close to Ulam z=-12 / Altar z=-16`);
+    }
+  }
+  // Verify bayis_rishon stays clear of Solomon's Meichonos at z ∈ [-30.5, -25.5]
+  for (const side of ['1', '-1']) {
+    for (const [x, z] of extractCorners('bayis_rishon', side)) {
+      assert.ok(z <= -33.0, `bayis_rishon side ${side} corner (${x},${z}) must stay north of Meichonos`);
+    }
+  }
+  // Verify bayis_sheni stays cleanly on Ezras Yisrael x ∈ [15.5, 24.5], clear of Duchan (14.8) & flanking chambers (x≥17, |z|≥13)
+  const sheni1 = spanOf(extractCorners('bayis_sheni', '1'));
+  const sheni2 = spanOf(extractCorners('bayis_sheni', '-1'));
+  assert.ok(sheni2.d >= 12, `bayis_sheni north Nikanor patrol must span >= 12 amos (got ${sheni2.d.toFixed(1)})`);
+  for (const side of ['1', '-1']) {
+    for (const [x, z] of extractCorners('bayis_sheni', side)) {
+      assert.ok(x >= 15.6 && x <= 24.2 && Math.abs(z) <= 12.2, `bayis_sheni side ${side} corner (${x},${z}) leaves open Ezras Yisrael`);
+    }
+  }
+  assert.ok(sheni1.maxZ <= 12.2 && sheni1.minZ >= 5.5, 'bayis_sheni south vestibule loop must clear Nikanor leaf & chamber');
+
+  // Verify changelog contains Pass #29 bilingual entry
+  const changelogSrc = read('src/data/changelog.ts');
+  assert.ok(changelogSrc.includes('Pass #29'), 'changelog.ts must document Pass #29');
+
+  console.log('  PASS  night-to-daylight button, pure-Hebrew strings, era time preservation & obstacle-checked Tamid 1:3 circuits');
+}
+
 async function checkSafariMemoryFixes() {
   console.log('\nSafari Memory & GPU Retention Regression Checks');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -3702,6 +3803,7 @@ async function main() {
     await checkPass26(vite);
     await checkPass27(vite);
     await checkPass28(vite);
+    await checkPass29(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

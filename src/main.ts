@@ -1886,7 +1886,7 @@ async function boot(): Promise<Temple> {
       labelPage(next, today === 'present_only');
     }
     if (sequence && changed) {
-      startSequence(sequence.id, sequence.stage, sequence.playing);
+      startSequence(sequence.id, sequence.stage, sequence.playing, undefined, false, true);
     } else if (fly && !wasWalking) {
       playSequence(false);
       // Preserve the current sanctuary room/zone (Heichal, Devir, Ulam, Kiyor, Azarah, Outer Court) when changing eras!
@@ -2000,7 +2000,7 @@ async function boot(): Promise<Temple> {
   };
 
   const startSequence = (
-    id: GuideId, index: number | string, playing: boolean, given?: LightingChoice, fromStory = false,
+    id: GuideId, index: number | string, playing: boolean, given?: LightingChoice, fromStory = false, preserveTime = false,
   ): void => {
     if (!fromStory && storyTheater?.active) storyTheater.close();
     // What to go back to when the sequence closes: the choice that was asked for, else the light as it stood. A free hour too.
@@ -2013,7 +2013,7 @@ async function boot(): Promise<Temple> {
       film.pause();
       const task: Promise<void> = (isFestival(id) ? loadEvents() : loadSequences()).then(() => {
         // In the era that is in view by now. Whoever started the film in the meantime wants to see that.
-        if (asked === request && !film.playing) startSequence(id, index, playing, given, fromStory);
+        if (asked === request && !film.playing) startSequence(id, index, playing, given, fromStory, preserveTime);
       }, (error: unknown) => {
         console.error(error);
         if (asked !== request) return;
@@ -2030,14 +2030,16 @@ async function boot(): Promise<Temple> {
       : cameraAmos;
     const before = openAvodah();
     // Another stage is the viewer's own choice. From then on the clock moves nothing.
-    following = following && moment !== null && guideOf(moment) === id && moment.stageId === stageId;
-    if (!following) liveHourOn = false;
+    following = preserveTime ? following : (following && moment !== null && guideOf(moment) === id && moment.stageId === stageId);
+    if (!preserveTime && !following) liveHourOn = false;
     film.pause();
     if (!vr?.isPresenting) film.flyTo(templeMeters(pos), templeMeters(target), fov);
     else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false);
-    film.setLighting(following ? moment!.lighting : sceneState.lighting);
-    // While the present hour is followed, its hour in Jerusalem is the light, not the preset of the stage.
-    if (following && liveHourOn) tickLiveHour();
+    if (!preserveTime) {
+      film.setLighting(following ? moment!.lighting : sceneState.lighting);
+      // While the present hour is followed, its hour in Jerusalem is the light, not the preset of the stage.
+      if (following && liveHourOn) tickLiveHour();
+    }
     sequence = { id, stage, playing, seconds: 0, lighting, hour };
     syncSequence(openAvodah() !== null);
     syncFestival(openFestival() !== null);
@@ -3739,6 +3741,15 @@ async function boot(): Promise<Temple> {
       get rishonBroadWall() { return rishonBroadWall; },
       get realism() { return realismMode; },
       get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen); },
+      get liveNight() {
+        if (!liveHourOn && !following) return false;
+        const sunset = liveSunsetHour();
+        return avodahWindowForHour(film.solarHour, sunset).isNight;
+      },
+      get isNight() {
+        const sunset = liveHourOn || following ? liveSunsetHour() : undefined;
+        return film.solarHour < 5.5 || film.solarHour >= (sunset ?? 19) || engine.timeOfDay === 'twilight';
+      },
     },
     loadEvents() {
       if (library && sequenceLib) return;
