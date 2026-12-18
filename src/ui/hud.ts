@@ -135,6 +135,10 @@ export interface HudActions {
   setAudioHrtf?(on: boolean): void;
   /** A link that opens the present view again. */
   shareUrl(): string;
+  /** A link that reopens exactly this view: era, hour, language, amah standard and the exact camera. */
+  viewUrl(): string;
+  /** Turn the two-point measuring ruler on or off. The scene reports back through `setMeasuring`. */
+  setMeasure(on: boolean): void;
 }
 
 export interface HudOptions {
@@ -228,6 +232,8 @@ const ICONS = {
   feedback: icon('<path d="M4 4.5h12v8H9.2L6 15.8v-3.3H4z"/><path d="M7.2 7.6h5.6M7.2 9.9h3.4"/>'),
   share: icon('<path d="M8.4 11.6a3 3 0 0 0 4.3 0l3-3a3 3 0 0 0-4.3-4.3l-1 1M11.6 8.4a3 3 0 0 0-4.3 0l-3 3a3 3 0 0 0 4.3 4.3l1-1"/>'),
   export: icon('<path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M3.5 13v3.5h13V13"/>'),
+  apps: icon('<rect x="3" y="3.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3.5" width="5.5" height="5.5" rx="1"/><rect x="3" y="11" width="5.5" height="5.5" rx="1"/><path d="M14.2 11v5.5M11.5 13.8H17"/>'),
+  ruler: icon('<path d="m3 13.5 10.5-10 3.5 3.5-10.5 10z"/><path d="m6.2 10.4 1.7 1.7M8.8 7.9l1.2 1.2M11.4 5.4l1.7 1.7"/>'),
   hud: icon('<path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/>'),
   eye: icon('<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.2"/>'),
   more: icon('<path d="M4 6h12M4 10h12M4 14h12"/>'),
@@ -303,7 +309,9 @@ function template(lang: Lang): string {
     <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
     <button type="button" class="hud-button" data-ref="shiurExtras">${w('shiurBuilder')}</button>
     ${iconButton('vr', 'vr', 'vrHint')}
-    ${iconButton('share', 'share')}
+    <button type="button" class="hud-button hud-text-button" data-ref="copyView" title="${w('copyViewLinkHint')}">${ICONS.share}<span>${w('copyViewLink')}</span></button>
+    <button type="button" class="hud-button hud-text-button" data-ref="measure" aria-pressed="false" title="${w('measureHint')}">${ICONS.ruler}<span>${w('measureTool')}</span></button>
+    <button type="button" class="hud-button hud-text-button" data-ref="appsOpen" aria-haspopup="dialog" title="${w('appsVrHint')}">${ICONS.apps}<span>${w('appsVr')}</span></button>
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
     ${iconButton('export', 'export', 'exportHint')}
     ${iconButton('hud', 'hud', 'hudHint')}
@@ -435,6 +443,7 @@ function template(lang: Lang): string {
     <div data-ref="festivals"></div>
   </div>
   <footer class="hud-drawer-footer">
+    <button type="button" class="hud-button hud-text-button hud-apps-footer" data-ref="appsFooter" aria-haspopup="dialog" title="${w('appsVrHint')}">${ICONS.apps}<span>${w('appsVr')}</span></button>
     <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicense')}</a>
   </footer>
 </aside>
@@ -538,6 +547,180 @@ const TAP_WINDOW_MS = 1500;
 type SheetSize = 'peek' | 'normal' | 'tall';
 type SheetDock = 'bottom' | 'top';
 
+// ---------------------------------------------------------------------------
+// Apps & VR: where the native apps and the engine packs are found
+// ---------------------------------------------------------------------------
+
+const REPOSITORY = 'https://github.com/shliachtx/third-beis-hamikdash-3d';
+/** The permanent page of the newest release. It never changes, and each release lists every build. */
+const RELEASES_URL = `${REPOSITORY}/releases/latest`;
+
+interface AppCard {
+  id: string;
+  title: string;
+  body: string;
+  tip?: string;
+  /** Technical names that cannot be translated. Shown on the English page only. */
+  tags: readonly string[];
+  guide: string;
+}
+
+const APP_CARDS: readonly AppCard[] = [
+  { id: 'quest', title: 'appsQuestTitle', body: 'appsQuestBody', tip: 'appsQuestTip', tags: ['app.mikdash', 'APK', 'OpenXR'], guide: `${REPOSITORY}/blob/main/engines/unity/README.md` },
+  { id: 'android', title: 'appsAndroidTitle', body: 'appsAndroidBody', tags: ['app.mikdash', 'APK'], guide: `${REPOSITORY}/blob/main/engines/unity/README.md` },
+  { id: 'desktop', title: 'appsDesktopTitle', body: 'appsDesktopBody', tags: ['Unity', 'Unreal Engine 5.4 / 5.5', 'desktop-hd'], guide: `${REPOSITORY}/blob/main/engines/unreal/README.md` },
+  { id: 'godot', title: 'appsGodotTitle', body: 'appsGodotBody', tags: ['Godot 4.3+', 'godot'], guide: `${REPOSITORY}/blob/main/docs/ENGINE_PIPELINE.md` },
+];
+
+const DIALOG_FOCUSABLE = 'a[href], button:not([disabled])';
+
+/** The window of the native apps. It lives in the root of the HUD, over the scene, and is inert while it is closed. */
+class AppsModal {
+  readonly element = document.createElement('div');
+  private readonly listeners = new AbortController();
+  private lang: Lang;
+  private opened = false;
+  private frame = 0;
+  private returnFocus: HTMLElement | null = null;
+
+  constructor(lang: Lang) {
+    this.lang = lang;
+    this.element.className = 'apps-modal';
+    this.element.hidden = true;
+    this.element.inert = true;
+    const { signal } = this.listeners;
+    this.element.addEventListener('click', (event) => {
+      // The backdrop is the element itself, outside of the dialog.
+      if (event.target === this.element || (event.target as Element).closest('[data-apps="close"]')) this.close();
+    }, { signal });
+    // While the window is open it holds the keyboard: the film, the walker and the shortcuts stay out.
+    window.addEventListener('keydown', (event) => {
+      if (!this.opened) return;
+      event.stopPropagation();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.close();
+      } else if (event.key === 'Tab') {
+        this.trap(event);
+      }
+    }, { signal, capture: true });
+    this.render();
+  }
+
+  get isOpen(): boolean { return this.opened; }
+
+  setLanguage(lang: Lang): void {
+    if (lang === this.lang) return;
+    this.lang = lang;
+    this.render();
+  }
+
+  open(): void {
+    if (this.opened) return;
+    const active = document.activeElement;
+    this.returnFocus = active instanceof HTMLElement && active !== document.body && active.matches(':focus-visible') ? active : null;
+    this.opened = true;
+    this.element.hidden = false;
+    this.element.inert = false;
+    window.cancelAnimationFrame(this.frame);
+    this.frame = window.requestAnimationFrame(() => this.element.classList.add('is-open'));
+    this.element.querySelector<HTMLElement>('.apps-dialog')?.focus({ preventScroll: true });
+  }
+
+  close(): void {
+    if (!this.opened) return;
+    this.opened = false;
+    window.cancelAnimationFrame(this.frame);
+    this.element.classList.remove('is-open');
+    this.element.hidden = true;
+    this.element.inert = true;
+    const back = this.returnFocus;
+    this.returnFocus = null;
+    if (back?.isConnected) back.focus({ preventScroll: true });
+  }
+
+  dispose(): void {
+    this.listeners.abort();
+    window.cancelAnimationFrame(this.frame);
+    this.element.remove();
+  }
+
+  private trap(event: KeyboardEvent): void {
+    const items = [...this.element.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE)];
+    if (!items.length) return;
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !this.element.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !this.element.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  private render(): void {
+    const { lang } = this;
+    const w = (key: string): string => escapeHtml(t(lang, key));
+    const link = (href: string): string => `href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"`;
+    const cards = APP_CARDS.map((card) => `
+      <li class="apps-card" data-app="${card.id}">
+        <h3>${w(card.title)}</h3>
+        <p>${w(card.body)}</p>
+        ${card.tip ? `<p class="apps-tip">${w(card.tip)}</p>` : ''}
+        ${lang === 'en' ? `<p class="apps-tags" dir="ltr">${card.tags.map((tag) => `<code>${escapeHtml(tag)}</code>`).join('')}</p>` : ''}
+        <p class="apps-links">
+          <a class="hud-button hud-button-gold" ${link(RELEASES_URL)}>${w('appsDownload')}</a>
+          <a class="hud-button" ${link(card.guide)}>${w('appsGuide')}</a>
+        </p>
+      </li>`).join('');
+    this.element.lang = lang;
+    this.element.dir = lang === 'he' ? 'rtl' : 'ltr';
+    this.element.innerHTML = `
+<section class="apps-dialog" role="dialog" aria-modal="true" aria-labelledby="apps-title" aria-describedby="apps-lede" tabindex="-1">
+  <header class="apps-head">
+    <h2 id="apps-title">${w('appsVr')}</h2>
+    <button type="button" class="hud-button hud-icon" data-apps="close" title="${w('close')}" aria-label="${w('close')}">${ICONS.close}</button>
+  </header>
+  <div class="apps-body">
+    <p class="apps-lede" id="apps-lede">${w('appsLede')}</p>
+    <ul class="apps-list">${cards}</ul>
+    <p class="apps-foot"><a class="hud-button" ${link(RELEASES_URL)}>${w('appsReleases')}</a></p>
+  </div>
+</section>`;
+    if (this.opened) this.element.querySelector<HTMLElement>('.apps-dialog')?.focus({ preventScroll: true });
+  }
+}
+
+/** Copy text to the clipboard. Without the right to use it, try the old way with a hidden field. */
+async function writeClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to the older way.
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.setAttribute('aria-hidden', 'true');
+  area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  const active = document.activeElement as HTMLElement | null;
+  document.body.appendChild(area);
+  try {
+    area.select();
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+    active?.focus?.({ preventScroll: true });
+  }
+}
+
 export class TempleHUD {
   private readonly element: HTMLDivElement;
   private readonly refs = new Map<string, HTMLElement>();
@@ -545,6 +728,10 @@ export class TempleHUD {
   private readonly actions: HudActions;
   private readonly minimap: TempleMinimap;
   private feedback?: FeedbackModal;
+  private apps?: AppsModal;
+  private measuring = false;
+  /** Nodes of other modules that live in the root, and come back after the interface is written anew. */
+  private readonly attached = new Set<HTMLElement>();
   private listeners = new AbortController();
   private readonly written = new Map<string, unknown>();
   private viewerX = NaN;
@@ -644,6 +831,22 @@ export class TempleHUD {
     this.syncTabs();
     this.feedback?.setLanguage(lang);
     this.sync();
+  }
+
+  /** Put a node of another module in the root, over the scene. It stays there when the language changes. */
+  attach(node: HTMLElement): void {
+    this.attached.add(node);
+    this.element.appendChild(node);
+  }
+
+  /** The ruler turned itself on or off, by Escape or by its own button. */
+  setMeasuring(on: boolean): void {
+    this.measuring = on;
+    this.syncMeasuring();
+  }
+
+  private syncMeasuring(): void {
+    this.refs.get('measure')?.setAttribute('aria-pressed', String(this.measuring));
   }
 
   /** Where the viewer is, in world metres, and where they face: radians about +Y with zero to the north. */
@@ -844,6 +1047,8 @@ export class TempleHUD {
     window.clearTimeout(this.toastTimer);
     this.minimap.dispose();
     this.feedback?.dispose();
+    this.apps?.dispose();
+    this.attached.clear();
     this.element.remove();
   }
 
@@ -861,6 +1066,12 @@ export class TempleHUD {
     this.element.insertBefore(this.minimap.element, this.ref('drawer'));
     // The window of the reporter lives in the root, so that the cinema and hidden modes cover it too.
     if (this.feedback) this.element.appendChild(this.feedback.element);
+    if (this.apps) {
+      this.apps.setLanguage(this.lang);
+      this.element.appendChild(this.apps.element);
+    }
+    for (const node of this.attached) this.element.appendChild(node);
+    this.syncMeasuring();
     this.bind();
     this.observeStageHeight();
     this.showGuideList(this.guideList);
@@ -1144,7 +1355,13 @@ export class TempleHUD {
     }, { signal });
     this.bindSheet(signal);
     click(this.ref('export'), () => void this.download());
-    click(this.ref('share'), () => void this.share());
+    click(this.ref('copyView'), () => void this.copyViewLink());
+    click(this.ref('measure'), () => {
+      this.setMore(false);
+      this.actions.setMeasure(!this.measuring);
+    });
+    click(this.ref('appsOpen'), () => this.openApps());
+    click(this.ref('appsFooter'), () => this.openApps());
     click(this.ref('feedback'), () => this.openFeedback());
     click(this.ref('feedbackQuick'), () => this.openFeedback());
     click(this.ref('sound'), () => void this.sound());
@@ -1889,16 +2106,27 @@ export class TempleHUD {
     this.actions.refresh();
   }
 
-  private async share(): Promise<void> {
-    const url = this.actions.shareUrl();
-    try {
-      await navigator.clipboard.writeText(url);
-      this.toast(t(this.lang, 'copied'), 2400);
-    } catch {
-      // Without the right to use the clipboard, the address bar holds the link.
-      window.history.replaceState(null, '', url);
-      this.toast(t(this.lang, 'copyFailed'), 6000);
+  /** One click copies a link that reopens this exact view: era, hour, language, amah standard and camera. */
+  private async copyViewLink(): Promise<void> {
+    const url = this.actions.viewUrl();
+    if (await writeClipboard(url)) {
+      this.toast(t(this.lang, 'viewLinkCopied'), 2400);
+      return;
     }
+    // Without the right to use the clipboard, the address bar holds the link.
+    window.history.replaceState(null, '', url);
+    this.toast(t(this.lang, 'viewLinkFailed'), 6000);
+  }
+
+  private openApps(): void {
+    this.setMore(false);
+    this.showTip(null, 0, 0);
+    // The ruler and the window both take the Escape key. Only one of them holds it.
+    if (this.measuring) this.actions.setMeasure(false);
+    this.apps ??= new AppsModal(this.lang);
+    this.apps.setLanguage(this.lang);
+    if (!this.apps.element.isConnected) this.element.appendChild(this.apps.element);
+    this.apps.open();
   }
 
   /** What the reporter knows of the scene. Read when the window opens, and again when the language changes. */

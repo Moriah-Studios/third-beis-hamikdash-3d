@@ -37,6 +37,7 @@ import type { MatmoniyosController } from './builders/matmoniyosCutaway';
 import type { SanctuaryCutawayController } from './builders/sanctuaryCutaway';
 import type { InspectableKliId, KeilimInspectorStage } from './builders/keilimInspector';
 import type { KeilimInspectorUi } from './ui/keilimInspectorUi';
+import type { MeasureRuler } from './ui/measureRuler';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { PresentDayMode, PresentDayMountController } from './builders/presentDayMount';
 import type { JerusalemCityController } from './builders/jerusalemCity';
@@ -1661,13 +1662,6 @@ async function boot(): Promise<Temple> {
         mount.setMode(today, era);
         trackAssets(mount.ready);
         syncMountMode();
-        // The dome and the sanctuary occupy the same space. Keep the dome
-        // legible through the roof without drawing every wall through it.
-        const dome = mount.group.children.find((part) => part.userData.sourceId === 'even_hashtiyah');
-        if (dome instanceof THREE.Mesh) {
-          dome.material.depthTest = today !== 'overlay';
-          dome.renderOrder = 1;
-        }
       }
       if (mount.getOpacity() !== todayOpacity) mount.setOpacity(todayOpacity);
       if (jump && jump.serial === film.viewSerial && today !== 'off') {
@@ -1711,6 +1705,8 @@ async function boot(): Promise<Temple> {
     const prevTargetAmos: Vec3 = [(prevView.target.x - temples.position.x) / unit, prevView.target.y / unit, prevView.target.z / unit];
     if (changed) {
       era = next;
+      // The stone under the markers is gone.
+      ruler?.clear();
       try {
         syncEra(inEarlierEra());
       } catch (error) {
@@ -2281,7 +2277,7 @@ async function boot(): Promise<Temple> {
     };
 
     ptCanvas.addEventListener('pointerdown', (ev) => {
-      if (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story' || ev.button !== 0) {
+      if (ruler?.active || !playthroughCtrl?.active || playthroughCtrl.currentMode === 'story' || ev.button !== 0) {
         ptDown = null;
         return;
       }
@@ -2766,6 +2762,7 @@ async function boot(): Promise<Temple> {
     playthroughCtrl?.setLanguage(next);
     storyTheater?.setLanguage(next);
     guidedTour?.setLanguage(next);
+    ruler?.setLanguage(next);
     classroom?.setLanguage(next);
     lens?.setLanguage(next);
     passportModal?.setLanguage(next);
@@ -2828,6 +2825,62 @@ async function boot(): Promise<Temple> {
     // Commas and colons are allowed in a query, and the link stays readable with them.
     const text = query.toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
     return `${window.location.origin}${window.location.pathname}?${text}`;
+  };
+
+  /**
+   * A link that reopens exactly this view: the era, the hour, the language, the amah standard and the exact camera
+   * (`at`, `look`, `fov`). `shareUrl` leaves the camera out in a film or at the view of a stage, and the amah standard
+   * out when it is the usual one, where the reader's own stored choice would then decide. This one names them all.
+   */
+  const viewUrl = (): string => {
+    const url = new URL(shareUrl());
+    const query = url.searchParams;
+    const numbers = (v: THREE.Vector3): string => v.toArray().map((n) => String(Math.round(n * 100) / 100)).join(',');
+    const { position, target: look } = film.view;
+    query.set('era', era);
+    query.set('shittah', writeShittah(shittah));
+    query.set('at', numbers(position));
+    query.set('look', numbers(look));
+    query.set('fov', String(Math.round(engine.camera.fov * 10) / 10));
+    if (film.walking) query.set('walk', '1');
+    else query.delete('walk');
+    // Commas and colons are allowed in a query, and the link stays readable with them.
+    const text = query.toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
+    return `${window.location.origin}${window.location.pathname}?${text}`;
+  };
+
+  /** The measuring ruler loads on first use. */
+  let ruler: MeasureRuler | null = null;
+  let rulerLoading: Promise<void> | null = null;
+  const setMeasure = (on: boolean): void => {
+    if (!on) {
+      ruler?.setActive(false);
+      return;
+    }
+    if (ruler) {
+      ruler.setActive(true);
+      return;
+    }
+    rulerLoading ??= import('./ui/measureRuler').then(({ MeasureRuler }) => {
+      ruler = new MeasureRuler({
+        scene: engine.scene,
+        camera: engine.camera,
+        canvas: engine.renderer.domElement,
+        roots: () => pickRoots,
+        scaled: temples,
+        amahMeters: () => AMAH_STANDARDS[shittah.amahStandard].meters,
+        lang,
+        allowed: () => !vr?.isPresenting,
+        onActive: (active) => hud.setMeasuring(active),
+      });
+      hud.attach(ruler.element);
+      ruler.setActive(true);
+    }).catch((error: unknown) => {
+      console.error(error);
+      hud.notify('loadingFailed');
+    }).finally(() => {
+      rulerLoading = null;
+    });
   };
 
   const cueOf = (stage: SequenceStage | FestivalStage | null): FestivalAudioCue | null =>
@@ -2964,6 +3017,7 @@ async function boot(): Promise<Temple> {
   const draw = (immediate = deterministic) => {
     // The exporter borrows materials and hides effects; keep the last frame up.
     if (exporting || pending.size) return;
+    ruler?.update();
     // In frame capture the time may jump, and with it the fires and hands of the earlier eras.
     if (deterministic && inEarlierEra()) engine.visibility.invalidateShadows();
     if (temples.visible) kohanim.updateForCamera(engine.camera, immediate ? exactDetail : liveDetail);
@@ -3452,7 +3506,7 @@ async function boot(): Promise<Temple> {
       setShittah(options);
       persistShittah(shittah);
     },
-    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl, templeMeters,
+    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl, viewUrl, setMeasure, templeMeters,
     setRenderer(mode) {
       try {
         if (mode === 'webgpu') window.localStorage.setItem('mikdash-renderer', 'webgpu');
@@ -3519,7 +3573,7 @@ async function boot(): Promise<Temple> {
   const inspector = new SceneInspector({
     canvas: engine.renderer.domElement,
     picker,
-    active: () => !actions.state.studyModalOpen && !vr?.isPresenting && !keilimUi?.active && hud.mode === 'full' && !film.flying && exporting === null && (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story'),
+    active: () => !ruler?.active && !actions.state.studyModalOpen && !vr?.isPresenting && !keilimUi?.active && hud.mode === 'full' && !film.flying && exporting === null && (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story'),
     hover: (id, x, y) => hud.showTip(id ? SOURCE_MAP[id]! : null, x, y),
     open: (id) => {
       if (shiurStudio?.active && shiurStudio.handleSourcePick(id)) return;
