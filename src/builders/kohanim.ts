@@ -4348,10 +4348,18 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   };
 
   const linenNormal = maps.normalFromAlbedo(maps.tashbetzLinen, 1.4);
-  const linen = (name: string, color: number): THREE.Material => physical({
-    name, color, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
-    roughness: 0.84, sheen: 0.34, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff),
-  });
+  const linen = (name: string, color: number, noPointLights = false): THREE.Material => {
+    const m = physical({
+      name, color, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
+      roughness: 0.84, sheen: 0.34, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff),
+    });
+    if (noPointLights) m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
+    return m;
+  };
+  const noPointLights = <T extends THREE.MeshStandardMaterial>(m: T): T => {
+    m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
+    return m;
+  };
   // Linen of Pelusium and India, washed to a pure white (Yoma 3:7). The photograph is cream, so a slightly cool tint clears it.
   const lavan = (): THREE.Material => {
     const m = linen('bigdei-lavan', 0xffffff) as THREE.MeshPhysicalMaterial;
@@ -4381,15 +4389,15 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     },
     linen: linen('kesones', 0xfffcf4),
     lavan: lavan(),
-    leviLinen: linen('levi-robe', 0xf7ead0),
+    leviLinen: linen('levi-robe', 0xf7ead0, true),
     avnet: physical({
       name: 'avnet', color: 0xe6e2ea, map: maps.avnetEmbroidery, normalMap: maps.normalFromAlbedo(maps.avnetEmbroidery, 1.8), side: THREE.DoubleSide,
       roughness: 0.78, sheen: 0.55, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a7a88),
     }),
-    leviSash: physical({
+    leviSash: noPointLights(physical({
       name: 'levi-sash', color: 0x2f5f95, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
       roughness: 0.82, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9cc0e8),
-    }),
+    })),
     techeiles: physical({
       name: 'meil', color: 0x1a4b8c, normalMap: weave.normalMap, side: THREE.DoubleSide,
       roughness: 0.8, sheen: 0.75, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x3d74c4),
@@ -4407,7 +4415,7 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       wood: materials.lebanonCedar,
       bronze: materials.corinthianBronze,
       matte: standard({ name: 'grains', roughness: 0.9 }),
-      ember: standard({ name: 'live-coals', roughness: 0.9, emissive: 0xff4a12, emissiveIntensity: 1.5 }),
+      ember: noPointLights(standard({ name: 'live-coals', roughness: 0.9, emissive: 0xff4a12, emissiveIntensity: 1.5 })),
     },
   };
 }
@@ -4625,6 +4633,7 @@ function createDistantMaterial(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     name: 'distant-figure', vertexColors: true, metalness: 1, roughness: 1, side: THREE.FrontSide,
   });
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <metalnessmap_fragment>', /* glsl */ `#include <metalnessmap_fragment>
@@ -4999,13 +5008,21 @@ class Sculptor {
       add('body', levi ? 'Sash' : 'Avnet', this.make(`sash|${id}`, () => {
         const sculpt = new Sculpt(targets);
         const bent = activity === 'kiyor_washing';
-        const sashEnvelope = (theta: number, y: number): number => (
-          tier >= 2
-            ? pleats(theta, y, seed).out + puff(y) + 0.011 + (bent ? 0.004 : 0)
-            : y <= 1.13
-              ? pleats(theta, y, seed).out + 0.0025 + (bent ? 0.0025 : 0)
-              : 0
-        );
+        const sashEnvelope = (theta: number, y: number): number => {
+          // On coarse MID/FAR tiers (incl. era copies built from station.lod), long vertical robe
+          // chords span the waist/lumbar concavity (~20 mm dip near y=1.10-1.13), bowing outside the
+          // pointwise vertex envelope unless cleared explicitly.
+          const chordPad = tier >= 3 ? 0.022 : tier === 2 ? 0.007 : 0;
+          const base = pleats(theta, y, seed).out + puff(y) + 0.011 + (bent ? 0.004 : 0) + chordPad;
+          // On tier < 2, the upper bloused Kesones hangs to BLOUSE_HEM (with rolled hem sag down to ~1.172).
+          // Ramp smoothly to clear the blouse hem so white triangles never pierce the top Avnet windings.
+          if (tier < 2 && !gadol && y >= BLOUSE_HEM - 0.028) {
+            const blouseClear = blouse(theta, Math.max(y, BLOUSE_HEM), seed).out
+              * smoothstep(y, BLOUSE_HEM - 0.028, BLOUSE_HEM - 0.015) + 0.004 + (bent ? 0.002 : 0);
+            return Math.max(base, blouseClear);
+          }
+          return base;
+        };
         wrapAvnet(sculpt, {
           posture, detail, seed, walking, under: gadol, out: bent ? 0.0025 : 0,
           envelope: sashEnvelope,

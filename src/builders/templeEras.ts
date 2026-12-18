@@ -5131,11 +5131,12 @@ function oxGeometry(): THREE.BufferGeometry {
     ox.blob(place(-1.06, 1.9, s * 0.36, 0.5, 0.64, 0.31), 12);
     ox.blob(place(0.8, 1.86, s * 0.36, 0.4, 0.7, 0.32), 12);
     // Hind legs bend at the hock, front legs are straight. Each ends in a hoof.
-    ox.tube(spline([v3(-1.1, 1.7, s * 0.43), v3(-1.0, 1.3, s * 0.45), v3(-1.32, 0.86, s * 0.43), v3(-1.2, 0.42, s * 0.42), v3(-1.16, 0.14, s * 0.42)], 10),
-      (t) => 0.27 * Math.exp(-t * 3) + 0.105 + (t > 0.45 && t < 0.65 ? 0.025 : 0), 8, { domeStart: true });
-    ox.tube(spline([v3(0.84, 1.6, s * 0.42), v3(0.92, 1.15, s * 0.42), v3(0.91, 0.7, s * 0.41), v3(0.95, 0.14, s * 0.41)], 9),
-      (t) => 0.2 * Math.exp(-t * 3) + 0.11 + (t > 0.5 && t < 0.7 ? 0.03 : 0), 8, { domeStart: true });
-    for (const x of [-1.14, 0.97]) ox.turned([[0.18, 0], [0.165, 0.1], [0.12, 0.22], [0.001, 0.24]], 8, place(x, 0, s * (x < 0 ? 0.42 : 0.41)));
+    // Origins tuck higher into the shoulder/haunch masses; 12 radial segments smooth close-up facets.
+    ox.tube(spline([v3(-1.1, 1.82, s * 0.43), v3(-1.0, 1.3, s * 0.45), v3(-1.32, 0.86, s * 0.43), v3(-1.2, 0.42, s * 0.42), v3(-1.16, 0.14, s * 0.42)], 10),
+      (t) => 0.27 * Math.exp(-t * 3) + 0.105 + (t > 0.45 && t < 0.65 ? 0.025 : 0), 12, { domeStart: true });
+    ox.tube(spline([v3(0.84, 1.76, s * 0.42), v3(0.92, 1.15, s * 0.42), v3(0.91, 0.7, s * 0.41), v3(0.95, 0.14, s * 0.41)], 9),
+      (t) => 0.2 * Math.exp(-t * 3) + 0.11 + (t > 0.5 && t < 0.7 ? 0.03 : 0), 12, { domeStart: true });
+    for (const x of [-1.14, 0.97]) ox.turned([[0.18, 0], [0.165, 0.1], [0.12, 0.22], [0.001, 0.24]], 12, place(x, 0, s * (x < 0 ? 0.42 : 0.41)));
     // Horns: out from the poll, then forward and up — swept cleanly inward so adjacent oxen never clip.
     ox.tube(spline([v3(1.72, 2.98, s * 0.14), v3(1.74, 3.07, s * 0.40), v3(1.88, 3.24, s * 0.56), v3(2.04, 3.55, s * 0.52)], 9), (t) => 0.105 * (1 - t) ** 0.8 + 0.012, 8, { domeEnd: true });
     const [ex, ey] = onFace(0.14, -0.14);
@@ -5147,7 +5148,12 @@ function oxGeometry(): THREE.BufferGeometry {
     const [nx, ny] = onFace(1.02, -0.04);
     ox.blob(place(nx, ny, s * 0.11, 0.05, 0.05, 0.045), 6); // nostril
   }
-  ox.tube(spline([v3(-1.58, 2.36, 0), v3(-1.8, 2.1, 0.03), v3(-1.78, 1.5, 0.06), v3(-1.76, 1.0, 0.04)], 10), (t) => (t < 0.72 ? 0.055 : 0.055 + 0.1 * Math.sin(((t - 0.72) / 0.28) * Math.PI)), 6, { domeEnd: true });
+  ox.tube(
+    spline([v3(-1.58, 2.36, 0), v3(-1.8, 2.1, 0.03), v3(-1.78, 1.5, 0.06), v3(-1.76, 1.0, 0.04)], 10),
+    (t) => (t < 0.72 ? 0.055 : 0.055 * (1 - 0.28 * ((t - 0.72) / 0.28) ** 2) + 0.095 * Math.sin(((t - 0.72) / 0.28) * Math.PI) ** 0.85),
+    10,
+    { domeEnd: true },
+  );
   const geo = ox.build();
   // Unify UV scale across torso/skull grids, blob masses, turned hooves, and tubed limbs/neck/dewlap
   // using smooth box projection so the cast bronze reads as one seamless sculpture.
@@ -5222,13 +5228,31 @@ function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
   batch(w, m.brightBronze, new THREE.SphereGeometry(0.055, 6, 5).scale(1, 1.25, 1), [...around(300, radius, 3.92), ...around(300, radius, 3.68, 0.5)], 'yam-knops', { far: [{ shape: farKnop(0.055), from: 9 }] });
   for (const y of [3.56, 4.04]) k.add(m.brightBronze, new THREE.TorusGeometry(radius, 0.045, 6, 96).rotateX(Math.PI / 2).translate(cx, bottom + y, cz), false);
   w.basin(cx, bottom + 4.47, cz, inner);
-  // Four spouts, between the groups of oxen.
+  // Four spouts, between the groups of oxen, with molded bronze flange collar and base-exit rosette.
+  const spoutPts = spline([v3(3.5, 3.25, 0), v3(4.5, 2.95, 0), v3(5.4, 2.6, 0), v3(5.82, 2.2, 0), v3(5.9, 1.74, 0)], 20);
+  const spoutRad = (t: number): number => 0.17 - 0.07 * t + (t > 0.94 ? 0.02 : 0);
+  const spout = new Sculpt();
+  spout.tube(spoutPts, spoutRad, 14);
+  const spoutGeo = spout.build();
+  const collarAt = (frac: number, pad: number, tubeR: number): THREE.BufferGeometry => {
+    const last = spoutPts.length - 1;
+    const idx = Math.round(frac * last);
+    const p = spoutPts[idx]!;
+    const tan = spoutPts[Math.min(last, idx + 1)]!.clone().sub(spoutPts[Math.max(0, idx - 1)]!).normalize();
+    const qAlign = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), tan);
+    return new THREE.TorusGeometry(spoutRad(idx / last) + pad, tubeR, 8, 16).applyQuaternion(qAlign).translate(p.x, p.y, p.z);
+  };
+  const exitCollar = collarAt(0.22, 0.04, 0.07);
+  const valveCollar = collarAt(0.46, 0.036, 0.048);
   for (let q = 0; q < 4; q++) {
-    const spout = new Sculpt();
-    spout.tube(spline([v3(3.5, 3.25, 0), v3(4.5, 2.95, 0), v3(5.4, 2.6, 0), v3(5.82, 2.2, 0), v3(5.9, 1.74, 0)], 20), (t) => 0.17 - 0.07 * t + (t > 0.94 ? 0.02 : 0), 12);
-    spout.blob(place(5.3, 2.8, 0, 0.1, 0.16, 0.06), 10);
-    k.add(m.brightBronze, spout.build().rotateY(Math.PI / 4 + (q * Math.PI) / 2).translate(cx, y0 + 0.4, cz), false);
+    const yaw = Math.PI / 4 + (q * Math.PI) / 2;
+    k.add(m.brightBronze, spoutGeo.clone().rotateY(yaw).translate(cx, y0 + 0.4, cz), false);
+    k.add(m.brightBronze, exitCollar.clone().rotateY(yaw).translate(cx, y0 + 0.4, cz), false);
+    k.add(m.brightBronze, valveCollar.clone().rotateY(yaw).translate(cx, y0 + 0.4, cz), false);
   }
+  spoutGeo.dispose();
+  exitCollar.dispose();
+  valveCollar.dispose();
   // Two steps of stone under the hooves.
   k.lathe(m.limestone, cx, y0, cz, [[6.7, 0], [6.7, 0.2], [6.25, 0.2]], 64, true);
   k.lathe(m.shish, cx, y0, cz, [[6.25, 0.18], [6.25, 0.4], [0.001, 0.4]], 64, true);
@@ -7326,9 +7350,7 @@ function lishkos(w: Workshop, x0: number, x1: number, half: number, y: number): 
   }
   k.slab(m.shish, west - 6, west + 4, floor + 1.9, floor + 2.2, south - 12.6, south - 10.4);
   for (const s of signs) k.slab(m.marmora, west - 1 + s * 4 - 0.4, west - 1 + s * 4 + 0.4, floor, floor + 1.9, south - 12.2, south - 10.8);
-  fine(w, 'measures', 45, (kit) => {
-    [0.34, 0.42, 0.5, 0.58, 0.66, 0.76].forEach((r, i) => kit.lathe(i % 2 ? m.silver : m.bronze, west - 5 + i * 1.6, floor + 2.2, south - 11.5, [[r * 0.8, 0], [r, r * 0.3], [r * 0.9, r * 1.5], [r * 1.05, r * 1.8], [r * 0.9, r * 1.7], [r * 0.8, r * 0.3], [0, r * 0.2]], 14));
-  });
+  [0.34, 0.42, 0.5, 0.58, 0.66, 0.76].forEach((r, i) => k.lathe(i % 2 ? m.silver : m.bronze, west - 5 + i * 1.6, floor + 2.2, south - 11.5, [[r * 0.8, 0], [r, r * 0.3], [r * 0.9, r * 1.5], [r * 1.05, r * 1.8], [r * 0.9, r * 1.7], [r * 0.8, r * 0.3], [0, r * 0.2]], 14));
 
   // --- The thirteen chests of the Mikdash, with a horn that is narrow at its mouth. Shekalim 6:5 ---
   const chests = [71, 75.5, 80, 84.5, 106.5, 111, 115.5].flatMap((x) => signs.map((s) => [x, s] as const)).slice(1);
@@ -8916,9 +8938,15 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
     const round = new THREE.Shape().moveTo(u - r, h - r);
     round.absarc(u, h - r, r, Math.PI, 0, true);
     high.cut(m.bronze, round.closePath(), 1.1, 1.35, 6);
-    // A landing on corbels leads from the top step of the fifteen to the small door.
+    // A landing on stepped marble corbels leads from the top step of the fifteen to the small door.
     high.box(m.shish, Math.min(s * 5, s * 12.4), Math.max(s * 5, s * 12.4), -0.6, 0.02, thick, thick + 1.25);
-    for (const z of [8, 10, 12]) high.box(m.limestone, s * z - 0.25, s * z + 0.25, -1.4, -0.6, thick, thick + 0.9);
+    high.box(m.marmora, Math.min(s * 5, s * 12.4), Math.max(s * 5, s * 12.4), -0.68, -0.58, thick, thick + 1.32);
+    for (const z of [8, 10, 12]) {
+      const z0 = s * z - 0.28, z1 = s * z + 0.28;
+      high.box(m.shish, z0, z1, -1.0, -0.6, thick, thick + 1.08);
+      high.box(m.shish, z0 + 0.03, z1 - 0.03, -1.35, -1.0, thick, thick + 0.72);
+      high.box(m.shish, z0 + 0.06, z1 - 0.06, -1.62, -1.35, thick, thick + 0.36);
+    }
     // The stores under Ezras Yisrael open into Ezras Nashim (Middos 2:6).
     // Interior marble paving spans the full chamber depth x ∈ [16, 25], z ∈ ±[15, 26].
     w.about('sheni_levite_vaults', () => {
@@ -8967,7 +8995,9 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
     lampGlow.name = 'levite-vault-lamp-glows';
     w.solids.add(lampGlow);
   }
-  fine(w, 'nikanor-doors', 55, (kit) => {
+  // Merge static Nikanor door trim and Levite vault fittings into the main Kit to cut close-range draw calls.
+  {
+    const kit = w.kit;
     const [g, under] = [new Face(kit, [x0, yisrael, 0], EAST), new Face(kit, [x0, nashim, 0], EAST)];
     for (const s of signs) {
       const u = s * c;
@@ -8992,7 +9022,7 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
         under.cut(m.shish, archRing(v, vaultHeight - vh, vh + 0.2, vh + 0.45), thick + 0.4, thick + 0.52, 8);
       });
     }
-  });
+  }
 }
 
 /** A kinor of cedar with golden strings, `size` amos high, that stands at (u, y). */
@@ -9008,7 +9038,9 @@ function nikanorChambers(w: Workshop, x0: number, x1: number, y: number): void {
   const { m } = w;
   chamber(w, x0, x1, -25, -13, y, 11, 's');
   chamber(w, x0, x1, 13, 25, y, 11, 'n');
-  fine(w, 'nikanor-chambers', 45, (kit) => {
+  // Merge static Nikanor chamber interiors into the main Kit so they share existing material batches.
+  {
+    const kit = w.kit;
     const c = mid(x0, x1);
     // Pinchas: a wardrobe with folded garments, and tunics on a rail.
     kit.slab(m.cedar, c - 2.6, c + 2.6, y, y + 6.4, -24.2, -22.8);
@@ -9034,7 +9066,7 @@ function nikanorChambers(w: Workshop, x0: number, x1: number, y: number): void {
     for (const z of [16, 20]) kit.slab(m.shish, c - 2.6, c - 1.7, y, y + 1.7, z - 0.25, z + 0.25);
     for (let i = 0; i < 12; i++) kit.cyl(m.bread, c - 2.5 + (i % 2) * 0.7, y + 1.95, 16.1 + Math.floor(i / 2) * 0.76, 0.29, 0.12, 10);
     kit.lathe(m.bronze, c + 2.2, y, 17, [[0.001, 0], [0.4, 0], [0.62, 0.7], [0.35, 1.3], [0.42, 1.5]], 14);
-  });
+  }
 }
 
 /** A dome on a drum, with a ring of small windows below it and a stone knob on top. */

@@ -3197,6 +3197,94 @@ async function checkPass26(vite) {
   console.log('  PASS  wrapAvnet clearance, fromStory dismissal, seamless goldFloor & Chuldah teardrop sconces');
 }
 
+async function checkPass27(vite) {
+  console.log('\nPass #27 Pilgrimage Road Walkability, Shiloach NW Basin, Keilim Batching, Zero-Clip Avnet & Nikanor Corbels');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. OUTER_WALK_SOUTH (>= 1900) & JQ stairs / Dung Gate orientedSlope colliders in flythrough.ts
+  const flySrc = read('src/cinematic/flythrough.ts');
+  const southMatch = flySrc.match(/const OUTER_WALK_SOUTH\s*=\s*(\d+)/);
+  assert.ok(southMatch && Number(southMatch[1]) >= 1900, `OUTER_WALK_SOUTH must be >= 1900 (got ${southMatch?.[1]})`);
+  assert.ok(
+    flySrc.includes('const jqStairBays')
+    && flySrc.includes('orientedSlope(sw, westLowYaw, s0, s1, jqWestC, jqEastC + 0.1 / AMAH')
+    && flySrc.includes('orientedSlope(sw, westLowYaw, s0 - 0.85 / AMAH, s0, jqWestC, jqEastC')
+    && flySrc.includes('Dung Gate opening'),
+    'flythrough.ts must define JQ stair bay orientedSlope colliders and Dung Gate opening'
+  );
+  console.log(`  PASS  OUTER_WALK_SOUTH=${southMatch[1]}, JQ stairs orientedSlope & Dung Gate opening`);
+
+  // 2. Shiloach -96.5 basin excavation in scene.ts (Safari 3e8c280 guards intact)
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('rectDepressionWeight(x, z, -114.6, -55.6, 810.6, 870.6, 4.5)')
+    && sceneSrc.includes('lerp(h, -96.5, w)'),
+    'scene.ts must excavate Shiloach Pool basin to -96.5 m across widened NW-safe footprint'
+  );
+  const { terrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  assert.ok(terrainHeightAt(-112.6, 812.6) < -92.5, `Shiloach NW corner must be excavated < -92.5 m (got ${terrainHeightAt(-112.6, 812.6).toFixed(2)})`);
+  assert.ok(sceneSrc.includes('MAX_CACHED_ENVIRONMENTS = 4') && /safari|webkit/i.test(sceneSrc), 'Safari memory guards must remain intact in scene.ts');
+  console.log(`  PASS  Shiloach NW basin (-96.5 m, NW corner=${terrainHeightAt(-112.6, 812.6).toFixed(2)} m) & Safari guards intact`);
+
+  // 3. Keilim Studio: ketef_hinnom_scrolls [0,0,0], trumpeting_stone_studio pure EN/HE, lechem_defusim iron, batching & activeEffectObjects
+  const archSrc = read('src/builders/keilimExtraArchaeology.ts');
+  const specSrc = read('src/builders/keilimExtraSpecialist.ts');
+  const inspSrc = read('src/builders/keilimInspector.ts');
+  assert.ok(
+    archSrc.includes("partInfo('conservation_mount'") && archSrc.includes('displayAid, [0, 0, 0]))'),
+    'ketef_hinnom_scrolls conservation_mount must stay seated at explodeOffset [0, 0, 0]'
+  );
+  const { ARCHAEOLOGY_KEILIM_META } = await vite.ssrLoadModule('/src/builders/keilimExtraArchaeology.ts');
+  const trump = ARCHAEOLOGY_KEILIM_META.trumpeting_stone_studio;
+  assert.ok(trump, 'Missing trumpeting_stone_studio metadata');
+  assert.ok(!/[\u0590-\u05FF]/.test(trump.measure.en), `trumpeting_stone_studio measure.en must be pure English (got: ${trump.measure.en})`);
+  assert.ok(!/[A-Za-z]/.test(trump.measure.he), `trumpeting_stone_studio measure.he must be pure Hebrew (got: ${trump.measure.he})`);
+  assert.ok(specSrc.includes('const iron = b.metal(0x565a62, 0.42, 0.78);'), 'lechem_defusim must use lifted metallic iron 0x565a62');
+  assert.ok(
+    inspSrc.includes("addStaticPart(ctx, infoOf('kiyor_basin'))")
+    && inspSrc.includes("addStaticPart(ctx, infoOf('tapuach'))")
+    && inspSrc.includes('let activeEffectObjects = new WeakSet<THREE.Object3D>()')
+    && inspSrc.includes('if (effectObjs.has(node)) return;'),
+    'keilimInspector.ts must batch kiyor_basin & tapuach via addStaticPart and track activeEffectObjects disposal'
+  );
+  console.log('  PASS  ketef_hinnom mount [0,0,0], trumpeting_stone pure EN/HE, lechem_defusim iron, static batching & activeEffectObjects disposal');
+
+  // 4. kohanim.ts sashEnvelope BLOUSE_HEM continuity + TB_NO_POINT_LIGHTS on distant-figure / levi-robe / levi-sash
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(
+    kohanimSrc.includes('if (tier < 2 && !gadol && y >= BLOUSE_HEM - 0.028)')
+    && kohanimSrc.includes('blouse(theta, Math.max(y, BLOUSE_HEM), seed).out')
+    && kohanimSrc.includes('const chordPad = tier >= 3 ? 0.022 : tier === 2 ? 0.007 : 0;'),
+    'kohanim.ts sashEnvelope must enforce BLOUSE_HEM continuity for tier < 2 and waist chord clearance on MID/FAR'
+  );
+  assert.ok(
+    kohanimSrc.includes("leviLinen: linen('levi-robe', 0xf7ead0, true)")
+    && kohanimSrc.includes("leviSash: noPointLights(physical({")
+    && kohanimSrc.includes("name: 'levi-sash'")
+    && kohanimSrc.includes("name: 'distant-figure', vertexColors: true, metalness: 1, roughness: 1, side: THREE.FrontSide")
+    && kohanimSrc.includes("material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };"),
+    'kohanim.ts must define TB_NO_POINT_LIGHTS on distant-figure, levi-robe, and levi-sash'
+  );
+  console.log('  PASS  sashEnvelope BLOUSE_HEM continuity & TB_NO_POINT_LIGHTS on distant-figure / levi-robe / levi-sash');
+
+  // 5. templeEras.ts exitCollar/valveCollar & 3-step m.shish Nikanor corbels + events.ts sukkos_lampstands camera
+  const erasSrc = read('src/builders/templeEras.ts');
+  const eventsSrc = read('src/data/events.ts');
+  assert.ok(
+    erasSrc.includes('const exitCollar = collarAt(')
+    && erasSrc.includes('const valveCollar = collarAt(')
+    && erasSrc.includes('high.box(m.shish, z0, z1, -1.0, -0.6, thick, thick + 1.08);')
+    && erasSrc.includes('high.box(m.shish, z0 + 0.03, z1 - 0.03, -1.35, -1.0, thick, thick + 0.72);')
+    && erasSrc.includes('high.box(m.shish, z0 + 0.06, z1 - 0.06, -1.62, -1.35, thick, thick + 0.36);'),
+    'templeEras.ts must include Yam exitCollar/valveCollar and 3-step m.shish Nikanor corbels'
+  );
+  assert.ok(
+    eventsSrc.includes('shot: [[68, 16, 8], [-4, 32, 0], 66],'),
+    'events.ts sukkos_lampstands camera must frame full 50-amah lampstands'
+  );
+  console.log('  PASS  Yam spout collars, 3-step m.shish Nikanor corbels & sukkos_lampstands camera framing');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -3469,6 +3557,7 @@ async function main() {
     await checkPass24(vite);
     await checkPass25(vite);
     await checkPass26(vite);
+    await checkPass27(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
