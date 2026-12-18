@@ -80,6 +80,20 @@ export const PRESENT_DAY_LANDMARKS: readonly PresentDayLandmark[] = [
     cameraAmos: view(photo(anchorU, anchorV), terrace + 13, [52, 62, 84], 46),
   },
   {
+    id: 'davidson',
+    en: {
+      label: 'Davidson Park · Robinson’s Arch',
+      detail: 'Fallen blocks lie across the paved street between the Western Wall and the four shops in the arch pier. Stepped ritual baths flank the ruins.',
+      distanceNote: 'The surviving springer is about 15 metres wide.',
+    },
+    he: {
+      label: 'גן דוידסון וקשת רובינסון',
+      detail: 'אבני המפולת מונחות על הרחוב המרוצף בין הכותל המערבי לארבע החנויות שבבסיס הקשת. לצד השרידים נראים מקוואות מדורגים.',
+      distanceNote: 'רוחב שרידי הקשת כחמישה עשר מטרים.',
+    },
+    cameraAmos: view(photo(572, 1885), -30, [-24, 24, 22], 52),
+  },
+  {
     id: 'huldah',
     en: {
       label: 'Huldah Steps and Robinson’s Arch',
@@ -640,6 +654,74 @@ function retainingWalls(stone: Masonry) {
   stone.orient()
 }
 
+/** Exposed plaster beds in the excavation terraces. Sample the full footprint
+ * above the draped aerial and extend the outer limestone down into the slope. */
+function excavatedBath(stone: Masonry, [x, z]: Point, yaw: number) {
+  let bed = -Infinity, footing = Infinity
+  for (const u of [-3, 0, 3]) for (const d of [-4, 0, 4]) {
+    const y = groundAt(x + u * Math.cos(yaw) + d * Math.sin(yaw), z - u * Math.sin(yaw) + d * Math.cos(yaw))
+    bed = Math.max(bed, y + 0.22)
+    footing = Math.min(footing, y - 2)
+  }
+  stone.orient(x, z, yaw).use(ASHLAR, LIMESTONE).box(0, footing, 0, 6, bed - footing, 8)
+  for (const side of [-1, 1]) {
+    stone.box(side * 2.5, bed, 0, 1, 1.65, 8).box(0, bed, side * 3.5, 4, 1.65, 1)
+  }
+  stone.use(DRESSED, 0xafa998).box(0, bed, 0, 4, 0.08, 6)
+  for (let i = 0; i < 7; i++) {
+    const h = 1.45 - i * 0.2, d = 2.75 - i * 0.5
+    stone.box(0, bed + 0.08, d, 4, h, 0.5).box(0, bed + 0.08 + h, d, 0.19, 0.16, 0.49)
+  }
+}
+
+/** Davidson Park. Local x runs north and negative z runs west.
+ * All pieces, including the 70 CE fall, share the retaining-wall batch. */
+function davidsonPark(stone: Masonry, x: number, z: number, yaw: number) {
+  const point = (u: number, d: number): Point =>
+    [x + u * Math.cos(yaw) - d * Math.sin(yaw), z - u * Math.sin(yaw) - d * Math.cos(yaw)]
+  const grade = (u: number) => -30.4 + Math.sign(u) * Math.max(0, Math.floor((Math.abs(u) - 7) / 2)) * 0.28
+  stone.orient(x, z, yaw)
+  for (let u = -19; u < 39; u++) {
+    const y = grade(u)
+    stone.use(ASHLAR, 0xb4a081).box(u + 0.5, y - 9, -7.55, 1, 8.73, 15.1)
+    for (let j = 0; j < 6; j++) {
+      const dent = Math.abs(u) < 6 && j > 0 && j < 5 ? 0.09 * (1 + Math.sin(13 * u + j)) : 0
+      stone.use(DRESSED, (u + j) % 3 ? 0xd2c4aa : 0xc0b295)
+        .box(u + 0.5, y - 0.27, -3.8 - j * 1.5, 0.976, 0.27 - dent, 1.48)
+    }
+    for (const d of [1.525, 13.575]) {
+      stone.use(ASHLAR, LIMESTONE).box(u + 0.5, y - 0.27, -d, 1, 0.46, 3.05)
+      stone.use(DRESSED, PALE).box(u + 0.5, y + 0.19, d < 2 ? -2.9 : -12.2, 0.98, 0.13, 0.3)
+    }
+  }
+  const base = grade(0) + 0.19
+  stone.use(ASHLAR, LIMESTONE).box(0, base - 10, -19.1, 15.2, 10, 8)
+    .box(0, base, -22.5, 15.2, 2.8, 1.2)
+  for (let i = -2; i <= 2; i++) {
+    stone.box(i * 3.55, base, -18.5, 1, 2.1 + (i % 2) * 0.35, 6.8)
+  }
+  // Irregular courses of fallen ashlars and tapered arch stones, settled
+  // into the broken paving. Upper stones straddle the lower course.
+  for (let i = -4; i <= 4; i++) {
+    const rows = 4 - Math.floor(Math.abs(i) * 0.75)
+    for (let j = 0; j < rows; j++) {
+      const seed = i * 17 + j * 31
+      const h = 1.23 + 0.21 * Math.cos(seed)
+      const block = new THREE.BoxGeometry(2.1 + 0.36 * Math.sin(seed), h, 1.65)
+      const vertices = block.getAttribute('position')
+      if (j % 2 === 0) for (let k = 0; k < vertices.count; k++) {
+        if (vertices.getY(k) < 0) vertices.setX(k, vertices.getX(k) * 0.76)
+      }
+      stone.use(ASHLAR, j % 2 ? 0xb79c78 : 0xcab493)
+        .add(block.rotateX(0.32 * Math.cos(seed)).rotateZ(0.37 * Math.sin(seed)),
+          i * 2 + 0.28 * Math.cos(seed), grade(i * 2) + h / 2 - 0.19, -5 - j * 1.68 + 0.35 * Math.sin(seed), seed)
+    }
+    if (rows >= 3) stone.use(ASHLAR, 0xe0c9a4).add(new THREE.BoxGeometry(2.55, 1.34, 1.7)
+      .rotateZ(0.26 * Math.cos(i)), i * 2, base + 1.15, -6.8 + Math.sin(i), i * 0.91)
+  }
+  for (const u of [-13, 14, 23]) excavatedBath(stone, point(u, 20), yaw)
+}
+
 function westernWall(stone: Masonry) {
   const yaw = bearing(sw, bend)
   const along = (v: number): Point => between(sw, bend, (1956 - v) / (1956 - 1440))
@@ -664,6 +746,7 @@ function westernWall(stone: Masonry) {
   const [rx, rz] = along(1885)
   stone.orient(rx, rz, yaw).use(DRESSED, 0xdccba6)
   for (let i = 0; i < 4; i++) stone.box(0, esplanade - 12.5 + i * 1.1, -(0.5 + i * 0.75), 15.2, 1.1, 1 + i * 1.5)
+  davidsonPark(stone, rx, rz, yaw)
   // The divider of the prayer area.
   const [mx, mz] = along(1561)
   stone.orient(mx, mz, yaw).use(DRESSED, 0xe9dfc8).box(0, plaza - 1, -17, 0.22, 2.7, 33)
@@ -694,6 +777,10 @@ function southernSteps(stone: Masonry) {
   }
   gate(12, 2, 62)
   gate(86, 3, 24)
+  for (const u of [68, 77, 156]) {
+    const [x, z] = between(sw, se, u / length)
+    excavatedBath(stone, [x + 11 * Math.sin(yaw), z + 11 * Math.cos(yaw)], yaw)
+  }
   stone.orient()
 }
 

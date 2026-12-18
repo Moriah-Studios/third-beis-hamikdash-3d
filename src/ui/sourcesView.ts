@@ -17,7 +17,7 @@ import { AVODAH_SEQUENCES, getEraKohenGadolSpotAmos, getSequenceForEra } from '.
 import type { SequenceId, SequenceStage } from '../data/sequences';
 import { SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoices } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import { SOURCE_ADDENDA, SOURCE_CATEGORIES, SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
+import { SOURCE_ADDENDA, SOURCE_LIBRARY, SOURCE_MAP, TORAH_SOURCE_CATEGORIES, isArchaeologySource } from '../data/sources';
 import type { SourceCategory, SourceEntry, TorahCitation } from '../data/sources';
 
 export type CategoryFilter = SourceCategory | 'all';
@@ -400,25 +400,43 @@ function getSearchIndex(): readonly { entry: SourceEntry; text: string }[] {
 }
 
 /**
+ * Whether the entry belongs in the list of that filter. Torah and Chazal sources and archaeological context never share
+ * a list, except in a search through everything: a reader who types "Magdala" still finds it, in a group of its own.
+ */
+const inTab = (entry: SourceEntry, category: CategoryFilter, searching: boolean): boolean =>
+  category === 'all' ? searching || !isArchaeologySource(entry) : entry.category === category;
+
+/**
  * Entries that hold every word of the query, in the order of the catalog. Those of the earlier era in view come first,
  * and before them matches in a title.
  */
 export function findSources(query: string, category: CategoryFilter, scope: EraScope, era: TempleEraId): SourceEntry[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const matches = getSearchIndex().filter(({ entry, text }) =>
-    (category === 'all' || entry.category === category) && inScope(scope, era)(entry) && words.every((w) => text.includes(w))).map(({ entry }) => entry);
+    inTab(entry, category, words.length > 0) && inScope(scope, era)(entry) && words.every((w) => text.includes(w))).map(({ entry }) => entry);
   const first = scope === 'current' || scope === 'all' ? era : scope;
   const found = [...matches.filter((e) => e.era === first), ...matches.filter((e) => e.era !== first)];
-  if (!words.length) return found;
   const inTitle = (e: SourceEntry): boolean => words.every((w) => fold(`${e.titleEn} ${e.titleHe}`).includes(w));
-  return [...found.filter(inTitle), ...found.filter((e) => !inTitle(e))];
+  const ranked = words.length ? [...found.filter(inTitle), ...found.filter((e) => !inTitle(e))] : found;
+  // A search through everything lists the Torah sources first. The archaeological context follows, in a group of its own.
+  return category === 'all' && words.length ? [...ranked.filter((e) => !isArchaeologySource(e)), ...ranked.filter(isArchaeologySource)] : ranked;
+}
+
+/** How many entries the drawer offers for that tab and scope, with those that a search through everything adds. */
+export function sourceTotal(query: string, category: CategoryFilter, scope: EraScope, era: TempleEraId): number {
+  const searching = fold(query).split(/\s+/).some(Boolean);
+  const total = (e: SourceEntry): boolean => inScope(scope, era)(e) && (category === 'archaeology' ? isArchaeologySource(e) : searching && category === 'all' || !isArchaeologySource(e));
+  return SOURCE_LIBRARY.filter(total).length;
 }
 
 // ---------------------------------------------------------------------------
 // Torah sources
 // ---------------------------------------------------------------------------
 
-const scopeSize = (scope: EraScope, era: TempleEraId): number => SOURCE_LIBRARY.filter(inScope(scope, era)).length;
+/** The pills count the Torah sources, or the archaeological context when that tab is chosen. */
+const inTabFamily = (category: CategoryFilter) => (e: SourceEntry): boolean => isArchaeologySource(e) === (category === 'archaeology');
+const scopeSize = (scope: EraScope, era: TempleEraId, category: CategoryFilter): number =>
+  SOURCE_LIBRARY.filter(inTabFamily(category)).filter(inScope(scope, era)).length;
 
 /** Short names for the pills of the six eras, in order of time. */
 const ERA_PILLS: readonly (readonly [era: TempleEraId, word: string])[] = [
@@ -427,10 +445,10 @@ const ERA_PILLS: readonly (readonly [era: TempleEraId, word: string])[] = [
 ];
 
 /** The quick filter by era: the era in view, all of them, or one that the reader names. */
-export const scopePills = (lang: Lang, chosen: EraScope, era: TempleEraId): string => `
-  <button type="button" data-scope="current" aria-pressed="${chosen === 'current'}" title="${escapeHtml(TEMPLE_ERA_MAP[era][lang].name)}">${t(lang, 'scopeCurrent')} <span>${scopeSize('current', era)}</span></button>
-  <button type="button" data-scope="all" aria-pressed="${chosen === 'all'}">${t(lang, 'scopeAll', SOURCE_LIBRARY.length)}</button>${ERA_PILLS.map(([id, word]) => `
-  <button type="button" data-scope="${id}" aria-pressed="${chosen === id}" title="${escapeHtml(TEMPLE_ERA_MAP[id][lang].name)}">${t(lang, word)} <span>${scopeSize(id, era)}</span></button>`).join('')}`;
+export const scopePills = (lang: Lang, chosen: EraScope, era: TempleEraId, category: CategoryFilter = 'all'): string => `
+  <button type="button" data-scope="current" aria-pressed="${chosen === 'current'}" title="${escapeHtml(TEMPLE_ERA_MAP[era][lang].name)}">${t(lang, 'scopeCurrent')} <span>${scopeSize('current', era, category)}</span></button>
+  <button type="button" data-scope="all" aria-pressed="${chosen === 'all'}">${t(lang, 'scopeAll', SOURCE_LIBRARY.filter(inTabFamily(category)).length)}</button>${ERA_PILLS.map(([id, word]) => `
+  <button type="button" data-scope="${id}" aria-pressed="${chosen === id}" title="${escapeHtml(TEMPLE_ERA_MAP[id][lang].name)}">${t(lang, word)} <span>${scopeSize(id, era, category)}</span></button>`).join('')}`;
 
 /** The name of the era, beside a source that belongs to an earlier one. */
 const eraBadge = (e: SourceEntry, lang: Lang): string => (e.era
@@ -439,10 +457,14 @@ const eraBadge = (e: SourceEntry, lang: Lang): string => (e.era
 
 export const categoryPills = (lang: Lang, chosen: CategoryFilter, scope: EraScope, era: TempleEraId): string => {
   const entries = SOURCE_LIBRARY.filter(inScope(scope, era));
-  const pill = (id: CategoryFilter, count: number): string =>
-    `<button type="button" data-category="${id}" aria-pressed="${id === chosen}">${escapeHtml(t(lang, id))} <span>${count}</span></button>`;
-  return pill('all', entries.length)
-    + SOURCE_CATEGORIES.map(({ id }) => pill(id, entries.filter((e) => e.category === id).length)).join('');
+  const torah = entries.filter((e) => !isArchaeologySource(e));
+  const pill = (id: CategoryFilter, count: number, word: string = id, extra = ''): string =>
+    `<button type="button" data-category="${id}"${extra} aria-pressed="${id === chosen}">${escapeHtml(t(lang, word))} <span>${count}</span></button>`;
+  // The Torah and Chazal pills come first. A divider and a pill of its own set the archaeological context apart.
+  return pill('all', torah.length, 'allTorah')
+    + TORAH_SOURCE_CATEGORIES.map(({ id }) => pill(id, torah.filter((e) => e.category === id).length)).join('')
+    + '<span class="src-pill-divider" aria-hidden="true"></span>'
+    + pill('archaeology', entries.length - torah.length, 'archaeology', ' class="src-pill-arch"');
 };
 
 const dot = (level: CertaintyLevel): string => `<i class="src-dot" style="--certainty:${CERTAINTY_META[level].color}"></i>`;
@@ -453,13 +475,24 @@ export const certaintyKey = (lang: Lang): string => (Object.keys(CERTAINTY_META)
   return `<li title="${escapeHtml(description)}">${dot(level)}${escapeHtml(label)}</li>`;
 }).join('');
 
+/** The heading and the note above the archaeological context, in a list or after the Torah sources of a search. */
+const archaeologyHeading = (lang: Lang): string => `
+    <li class="src-group-heading" data-kind="archaeology">
+      <h4>${escapeHtml(t(lang, 'archaeology'))}${lang === 'en' ? ` <span lang="he" dir="rtl">${t('he', 'archaeology')}</span>` : ''}</h4>
+      <p>${escapeHtml(t(lang, 'archaeologyNote'))}</p>
+    </li>`;
+
 export function sourceRows(entries: readonly SourceEntry[], lang: Lang): string {
+  let grouped = false;
   return entries.map((e) => {
     const { level, [lang]: certainty } = certaintyOf(e);
     const details = getTexts(lang).get(e.id)!.subDetails?.length ?? 0;
-    return `
-    <li>
-      <button type="button" class="src-row" data-source="${e.id}">
+    const archaeology = isArchaeologySource(e);
+    const heading = archaeology && !grouped ? archaeologyHeading(lang) : '';
+    grouped ||= archaeology;
+    return `${heading}
+    <li${archaeology ? ' data-kind="archaeology"' : ''}>
+      <button type="button" class="src-row" data-source="${e.id}"${archaeology ? ' data-kind="archaeology"' : ''}>
         ${lang === 'en' ? `<span class="src-row-en">${mixed(e.titleEn)}</span>` : ''}
         <span class="src-row-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
         <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}<span class="src-row-certainty" title="${escapeHtml(certainty.reason)}">${dot(level)}${escapeHtml(certainty.label)}</span>
@@ -509,8 +542,9 @@ export function sourceDetail(e: SourceEntry, lang: Lang): string {
     ${citations(d.citations, lang)}
   </details>`;
   };
+  const kind = isArchaeologySource(e) ? ' data-kind="archaeology"' : '';
   return `
-    <p class="src-badge">${escapeHtml(t(lang, e.category))}${lang === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}${e.era ? ` ${eraBadge(e, lang)}` : ''}</p>
+    <p class="src-badge"${kind}>${escapeHtml(t(lang, e.category))}${lang === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}${e.era ? ` ${eraBadge(e, lang)}` : ''}</p>
     <h3 class="src-title" tabindex="-1">
       <span class="src-title-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
       ${lang === 'en' ? `<span class="src-title-en">${mixed(e.titleEn)}</span>` : ''}
@@ -524,8 +558,8 @@ export function sourceDetail(e: SourceEntry, lang: Lang): string {
       ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
       ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
     </div>` : ''}
-    <section>
-      <h4>${t(lang, 'primarySources')}</h4>
+    <section${kind}>
+      <h4>${t(lang, kind ? 'archaeologySources' : 'primarySources')}</h4>
       ${citations(text.citations, lang)}
     </section>
     ${details.length ? `

@@ -27,7 +27,7 @@ export interface LocalizedSourceEntry {
 
 export const SOURCE_CATEGORY_HE: Record<SourceCategory, string> = {
   architecture: 'מבנה הבית', materials: 'חומרים וגוונים', vessels: 'כלי המקדש',
-  garments: 'כהנים ובגדי כהונה', avodah: 'עבודת המקדש',
+  garments: 'כהנים ובגדי כהונה', avodah: 'עבודת המקדש', archaeology: 'הקשר ארכאולוגי',
 }
 
 /**
@@ -112,6 +112,9 @@ const messages: Record<string, readonly [string, string]> = {
   amos: ['amos', 'אמות'], metres: ['m', 'מ׳'], seconds: ['seconds', 'שניות'],
   lighting: ['Lighting preset', 'תאורה'],
   auto: ['Film light (auto)', 'תאורה לפי הסרט'],
+  timeOfDay: ['Time of day in Jerusalem', 'שעה ביום בירושלים'],
+  timeLive: ['Live', 'חי'],
+  timeLiveHint: ['Follow the present hour in Jerusalem', 'מעקב אחר השעה בירושלים עכשיו'],
   tamid_morning: ['Morning Tamid', 'תמיד של שחר'],
   midday: ['Midday', 'צהריים'],
   tamid_afternoon: ['Afternoon Tamid', 'תמיד של בין הערביים'],
@@ -149,6 +152,12 @@ const messages: Record<string, readonly [string, string]> = {
   noResults: ['Nothing matches. Try another spelling, or choose All.', 'לא נמצאו תוצאות. נסו כתיב אחר או בחרו ״הכול״.'],
   dimensions: ['Dimensions', 'מידות'], flyToDetail: ['Fly Camera to Detail', 'התמקדות בפרט'],
   primarySources: ['Primary Torah Sources', 'מקורות עיקריים'],
+  archaeology: ['Archaeological Context', SOURCE_CATEGORY_HE.archaeology],
+  allTorah: ['All Torah', 'כל מקורות התורה'],
+  archaeologySources: ['Archaeological & Primary Context', 'מקורות ארכאולוגיים והקשר תורני'],
+  archaeologyNote: ['Archaeological Context — Excavated finds shown as historical context alongside the model. Primary Torah and Chazal measurements always govern the architecture.',
+    'הקשר ארכאולוגי — ממצאים ארכאולוגיים המוצגים כרקע היסטורי לצד הדגם. מידות התורה וחז״ל הן הקובעות תמיד את המבנה.'],
+  torahCategories: ['Torah and Chazal sources', 'מקורות התורה וחז״ל'],
   granularDetails: ['Granular Details', 'פרטי המבנה והכלים'],
   detailsSources: ['Details & Their Sources', 'פרטים ומקורותיהם'],
   reconciliation: ['Halachic Reconciliation & Reconstruction Note', 'יישוב המקורות והערות לשחזור'],

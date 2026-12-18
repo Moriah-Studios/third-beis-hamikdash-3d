@@ -262,6 +262,8 @@ ${THREE.ShaderChunk.opaque_fragment}`;
 // Time-of-day presets
 // ---------------------------------------------------------------------------
 
+import { hourForTimeOfDay, normalizeSolarHour } from '../data/avodahSchedule';
+
 export type TimeOfDay = 'tamid_morning' | 'midday' | 'tamid_afternoon' | 'twilight';
 export const TIMES_OF_DAY: readonly TimeOfDay[] = ['tamid_morning', 'midday', 'tamid_afternoon', 'twilight'];
 
@@ -360,6 +362,15 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     bloom: 0.24, bloomThreshold: 2.0, beams: 0.0, lampGlow: 1.0, rooms: 0.6,
   },
 };
+
+/**
+ * The sky across 24 solar hours, anchored to the four presets. Deep night holds `twilight` (moon and stars) from
+ * dusk until just before dawn. At an anchor hour the preset applies exactly, so the four canonical views are unchanged.
+ */
+const SOLAR_KEYFRAMES: readonly (readonly [number, TimeOfDay])[] = [
+  [0, 'twilight'], [5, 'twilight'], [6.5, 'tamid_morning'], [12, 'midday'],
+  [15.5, 'tamid_afternoon'], [18.25, 'twilight'], [24, 'twilight'],
+];
 
 const SKY_COLORS = ['zenith', 'middle', 'horizonSun', 'horizonAnti', 'glow', 'cloudLit', 'cloudShade', 'mistColor'] as const;
 const LIGHT_LEVELS = ['glowBearing', 'glowElevation', 'clouds', 'stars', 'fogDensity', 'mist', 'hemisphere', 'environment', 'bloom', 'bloomThreshold', 'lampGlow', 'rooms'] as const;
@@ -2303,6 +2314,7 @@ export class TempleEngine {
     new THREE.Vector3(-PLATFORM_HALF - 4, APPROACH_LEVEL, -PLATFORM_HALF - 4),
     new THREE.Vector3(PLATFORM_HALF + 4, 109 * AMAH + 1, PLATFORM_HALF + 4));
   private preset: TimeOfDay = 'tamid_morning';
+  private solarHour = hourForTimeOfDay('tamid_morning');
   /** The light in use: a preset, or a mix of two. */
   private light: Preset = PRESETS.tamid_morning;
   private readonly mixedLight = structuredClone(PRESETS.tamid_morning);
@@ -2564,7 +2576,28 @@ export class TempleEngine {
 
   setTimeOfDay(name: TimeOfDay): void {
     this.preset = name;
+    this.solarHour = hourForTimeOfDay(name);
     this.applyPreset(PRESETS[name], name);
+  }
+
+  /** The hour of the solar clock, `[0, 24)`, as last set. */
+  getSolarHour(): number { return this.solarHour; }
+
+  /**
+   * Set the sky for any hour of the day. Sun or moon, colours, fog, exposure, lamp glow and reflections move
+   * smoothly between the presets. At the hour of a preset, that preset applies exactly.
+   */
+  setSolarHour(hour: number): void {
+    const h = normalizeSolarHour(hour);
+    let i = 1;
+    while (i < SOLAR_KEYFRAMES.length - 1 && h >= SOLAR_KEYFRAMES[i]![0]) i++;
+    const [h0, from] = SOLAR_KEYFRAMES[i - 1]!;
+    const [h1, to] = SOLAR_KEYFRAMES[i]!;
+    const t = (h - h0) / (h1 - h0);
+    if (from === to || t < 1e-6) this.setTimeOfDay(from);
+    else if (t > 1 - 1e-6) this.setTimeOfDay(to);
+    else this.blendTimeOfDay(from, to, THREE.MathUtils.smoothstep(t, 0, 1));
+    this.solarHour = h;
   }
 
   /** The light between two presets, 0..1. Reflections follow in fine steps. */

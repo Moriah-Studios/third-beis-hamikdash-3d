@@ -122,6 +122,28 @@ html[lang='he'] {
 .hud:lang(he) :is(.hud-button, .hud-select, .hud-segment button) { font-size: 0.9rem; }
 .hud .hud-select { width: 112px; padding: 0 6px; background: #17130d; text-overflow: ellipsis; }
 .hud .hud-quality { width: 78px; }
+/* Time of day: one slider over the 24 hours of Jerusalem, always left to right like a clock. */
+.hud .hud-extras .hud-time {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; padding: 5px 8px;
+  border: 1px solid var(--hud-hair); border-radius: 2px; background: #17130d; direction: ltr;
+}
+.hud .hud-time-clock { min-width: 2.9em; font-size: 0.78rem; font-variant-numeric: tabular-nums; color: var(--hud-gold); text-align: center; }
+.hud .hud-time-track { position: relative; display: block; flex: 1 1 80px; min-width: 0; height: 42px; }
+.hud .hud-time-range { display: block; width: 100%; min-width: 0; height: 36px; margin: 0; padding: 0; background: transparent; accent-color: var(--hud-gold); cursor: pointer; touch-action: none; }
+.hud .hud-time-stops { position: absolute; inset: 34px 0 0 0; height: 7px; pointer-events: none; }
+.hud .hud-time-stop {
+  position: absolute; bottom: 0; left: calc(8px + (100% - 16px) * var(--f)); width: 14px; height: 14px; padding: 0;
+  transform: translateX(-50%); border: 0; background: transparent; cursor: pointer; pointer-events: auto;
+}
+.hud .hud-time-stop::after {
+  content: ''; position: absolute; left: 50%; bottom: 0; width: 2px; height: 5px; transform: translateX(-50%);
+  border-radius: 1px; background: var(--hud-dim);
+}
+.hud .hud-time-stop:hover::after, .hud .hud-time-stop:focus-visible::after { background: var(--hud-gold); }
+.hud .hud-time-label { order: 5; flex: 1 1 100%; min-width: 0; font-size: 0.78rem; color: var(--hud-dim); white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.hud:lang(he) .hud-time-label { font-size: 0.82rem; }
+.hud .hud-time-live { min-height: 36px; padding: 0 7px; font-size: 0.68rem; flex: 0 0 auto; }
+.hud .hud-time-live[aria-pressed='true'] { border-color: var(--hud-gold); background: rgba(212, 175, 55, 0.2); color: var(--hud-gold); }
 .hud .hud-button:hover, .hud .hud-segment button:hover { background: rgba(212, 175, 55, 0.14); }
 .hud :is(.hud-button[aria-expanded='true'], .hud-button[aria-pressed='true']) { border-color: var(--hud-gold); background: rgba(212, 175, 55, 0.18); }
 .hud .hud-button-gold { border-color: var(--hud-gold); color: var(--hud-gold); }
@@ -389,6 +411,10 @@ html[lang='he'] {
 
 /* ----------------------------------------------------------------- drawer */
 
+.hud-drawer, .src-catalog, .src-catalog > ul, .src-detail, .src-panel, .src-tour, .src-list, .hud-menu {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
 .hud-drawer {
   position: absolute;
   z-index: var(--z-drawer);
@@ -495,6 +521,17 @@ html[lang='he'] {
 }
 .src-pills button:hover { background: rgba(212, 175, 55, 0.14); }
 .hud .src-pills button[aria-pressed='true'] { border-color: var(--hud-gold); background: var(--hud-gold); color: #1a1409; }
+/* Archaeological context is set apart from the Torah sources: a divider, then a limestone pill, never the Torah gold. */
+.src-pills .src-pill-divider { flex: none; align-self: stretch; width: 1px; margin: 3px 4px; padding: 0; background: rgba(176, 166, 146, 0.5); opacity: 1; }
+.src-pills button.src-pill-arch { border-color: rgba(176, 166, 146, 0.55); color: #cfc6b0; }
+.src-pills button.src-pill-arch:hover { background: rgba(176, 166, 146, 0.16); }
+.hud .src-pills button.src-pill-arch[aria-pressed='true'] { border-color: #b9ad94; background: #b9ad94; color: #1a1a1a; }
+.src-catalog .src-group-heading { padding: 12px 14px 10px; border-top: 2px solid rgba(176, 166, 146, 0.5); background: rgba(176, 166, 146, 0.1); }
+.src-catalog .src-group-heading h4 { margin: 0; font: 500 0.8rem/1.35 var(--font-display); letter-spacing: 0.06em; color: #cfc6b0; }
+.src-catalog .src-group-heading h4 span { margin-inline-start: 6px; font: 500 0.95rem/1.3 var(--font-hebrew); letter-spacing: 0; }
+.src-catalog .src-group-heading p { margin: 4px 0 0; font-size: 0.74rem; line-height: 1.5; color: var(--hud-dim); }
+.hud:lang(he) .src-catalog .src-group-heading p { font-size: 0.88rem; }
+.src-catalog li[data-kind='archaeology'] .src-row-he { color: #cfc6b0; }
 .src-count { margin: 9px 0 0; font-size: 0.71rem; color: var(--hud-dim); }
 
 .src-row {
@@ -570,6 +607,8 @@ html[lang='he'] {
   color: var(--hud-dim);
 }
 .src-badge span { font-size: 0.82rem; }
+.src-detail .src-badge[data-kind='archaeology'] { border-color: rgba(176, 166, 146, 0.6); background: rgba(176, 166, 146, 0.12); color: #cfc6b0; }
+.src-detail section[data-kind='archaeology'] > h4 { color: #cfc6b0; }
 .src-detail .src-title { display: grid; gap: 3px; margin-top: 12px; outline: none; }
 .src-title-he { justify-self: start; font: 500 2rem/1.2 var(--font-hebrew); color: var(--hud-gold); }
 .src-title-en { font: 500 1.12rem/1.35 var(--font-display); letter-spacing: 0.04em; text-wrap: balance; }
@@ -1245,6 +1284,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .hud-menu .hud-mix-row input[type='range'] { height: 36px; }
   .hud .hud-menu .hud-mix-hrtf { min-height: 40px !important; font-size: 0.8rem; }
   .hud .hud-menu .hud-extras .hud-select { padding: 0 8px; font-size: 0.84rem; }
+  .hud .hud-menu .hud-extras .hud-time { grid-column: 1 / -1; padding: 6px 10px; }
   .hud .hud-menu .hud-extras .hud-walk, .hud .hud-menu [data-ref='hud'] { display: none; }
   .hud .hud-menu .hud-lang { order: 4; }
   .hud .hud-menu .hud-lang button[aria-pressed='true'] { display: inline-block; }
@@ -1343,25 +1383,34 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     bottom: 0;
     inset-inline: 0;
     width: auto;
-    height: auto;
-    max-height: 54vh;
-    max-height: 54dvh;
+    --sheet-height: 54vh;
+    --sheet-height: 54dvh;
+    --sheet-motion: 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    height: var(--sheet-height);
+    max-height: var(--sheet-height);
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     border-width: 1px 0 0;
     border-radius: 16px 16px 0 0;
     background: rgba(13, 11, 8, 0.92);
     backdrop-filter: blur(14px) saturate(1.15);
     -webkit-backdrop-filter: blur(14px) saturate(1.15);
-    /* Slides with `translate`, so the Hebrew page needs no rule of its own. */
-    transform: none !important;
-    translate: 0 calc(100% + 24px);
-    transition: translate 280ms ease, visibility 0s linear 280ms;
+    transform: translate3d(0, calc(100% + 24px), 0);
+    transition: transform var(--sheet-motion), visibility 0s linear 240ms;
   }
-  .hud.has-drawer .hud-drawer { translate: 0 0; transition: translate 280ms ease; }
+  .hud.has-drawer .hud-drawer {
+    transform: none;
+    transition: transform var(--sheet-motion), height var(--sheet-motion), max-height var(--sheet-motion);
+  }
+  .hud .hud-drawer.is-dragging {
+    transition: none !important;
+    will-change: transform, max-height, height;
+    user-select: none;
+    cursor: grabbing;
+  }
   .hud .hud-drawer.is-wide { width: auto; }
   .hud .hud-drawer-footer { display: none; }
-  .hud[data-sheet='tall'] .hud-drawer { max-height: 78vh; max-height: 78dvh; }
-  .hud[data-sheet='peek'] .hud-drawer { max-height: 34vh; max-height: 34dvh; }
+  .hud[data-sheet='tall'] .hud-drawer { --sheet-height: 82vh; --sheet-height: 82dvh; }
+  .hud[data-sheet='peek'] .hud-drawer { --sheet-height: 34vh; --sheet-height: 34dvh; }
   /* A tap low in the scene puts the card up under the bar, so that the vessel stays in view. */
   .hud.sheet-top .hud-drawer {
     top: calc(var(--hud-top-y) + var(--hud-bar-h) + 6px);
@@ -1370,9 +1419,9 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     padding: 0;
     border-width: 1px;
     border-radius: 12px;
-    translate: 0 calc(-100% - 70px);
+    transform: translate3d(0, calc(-100% - 70px), 0);
   }
-  .hud.sheet-top.has-drawer .hud-drawer { translate: 0 0; }
+  .hud.sheet-top.has-drawer .hud-drawer { transform: none; }
   .hud .hud-sheet-handle {
     display: block;
     flex: none;
@@ -1398,7 +1447,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud.sheet-top .hud-sheet-handle { order: 2; }
   .hud.sheet-top .hud-drawer > header { order: 1; }
   .hud.sheet-top .hud-drawer > :not(.hud-sheet-handle, header) { order: 3; }
-  .hud-drawer > header { padding-inline-end: 4px; }
+  .hud-drawer > header { padding-inline-end: 4px; touch-action: pan-x; user-select: none; }
   .src-tabs {
     overflow-x: auto;
     scrollbar-width: none;
@@ -1518,9 +1567,6 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .hud-menu .hud-extras { grid-column: 2; grid-row: 2 / span 2; }
   .hud .hud-menu .hud-lang { order: 5; }
   .hud .hud-drawer, .hud.sheet-top .hud-drawer { inset-inline: auto var(--hud-edge); width: min(560px, 64vw); padding-inline: 0; }
-  .hud .hud-drawer { max-height: 46vh; }
-  .hud[data-sheet='tall'] .hud-drawer { max-height: 80vh; }
-  .hud[data-sheet='peek'] .hud-drawer { max-height: 38vh; }
   .hud .hud-stage { inset-inline: var(--hud-edge) auto; width: min(420px, 56vw); max-height: calc(100vh - var(--hud-top-y) - var(--hud-bar-h) - var(--hud-base) - 14px); }
   .hud-time[data-ref='end'] { display: block; }
 }

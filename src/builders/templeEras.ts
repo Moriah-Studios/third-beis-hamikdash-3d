@@ -69,6 +69,11 @@ export interface TempleErasController {
   applyShittah: (options: ShittahOptions) => void;
   /** While a guided sequence shows its own Kohen Gadol, the one who stands in the Heichal is hidden. */
   setSequenceActive: (active: boolean) => void;
+  /**
+   * Follow the stations that the Third model keeps dormant at this hour (`kohanimGroup.userData.dormantStations`):
+   * the men copied into the earlier eras, and the Kohen Gadol of the era, stand only at the hour of their Avodah.
+   */
+  syncAvodahVisibility: () => void;
 }
 
 export interface TempleErasOptions {
@@ -1653,7 +1658,7 @@ class Crowd {
     return this.places.push(man.matrix.clone()) - 1;
   }
 
-  /** Whether the man with this number throws his own shadow. */
+  /** Whether the man with this number throws his own shadow. A man who is not there throws none. */
   release(i: number, own: boolean): void {
     if (!this.caster) return;
     this.caster.setMatrixAt(i, own ? NOWHERE : this.places[i]!);
@@ -1673,6 +1678,11 @@ class Crowd {
 class Man extends THREE.LOD {
   private own = false;
   place = -1;
+
+  /** A man whose Avodah is not at this hour leaves the crowd shadow too. */
+  park(away: boolean): void {
+    if (this.place >= 0) this.crowd.release(this.place, away || this.own);
+  }
 
   constructor(private readonly crowd: Crowd) { super(); }
 
@@ -1843,6 +1853,10 @@ interface BuiltEra {
   kohenGadol: THREE.Group | null;
   /** Station IDs borrowed from the Third Temple kohanim cast (so only those need animation while this era is active). */
   borrowedStations: ReadonlySet<string>;
+  /** While a guided sequence shows its own Kohen Gadol, the one of the era stands aside. */
+  setHoldGadol: (hold: boolean) => void;
+  /** Hide the copies of the stations in `dormant`, and the Kohen Gadol when his Avodah is not at this hour. */
+  syncAvodah: (dormant: ReadonlySet<string>) => void;
   /** Thoroughly dispose all era-owned geometries, InstancedMeshes, lights, and era-specific materials. */
   dispose: () => void;
 }
@@ -1952,6 +1966,8 @@ class Workshop {
   private kohenGadolBuilt: { dispose?: () => void } | null = null;
   private lastShittah: ShittahOptions = DEFAULT_SHITTAH;
   private readonly borrowedStations = new Set<string>();
+  /** Every copy of a station, so that one at the wrong hour of the day can be taken away from all its places. */
+  private readonly doubles: { station: string; group: THREE.Group; body: Man | null }[] = [];
   private readonly ownedEffects: THREE.Object3D[] = [];
   readonly ownedTextures: THREE.Texture[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
@@ -2245,7 +2261,22 @@ class Workshop {
     this.group.add(group);
     updateFigureBounds(group);
     this.joints.push(...joints);
+    this.doubles.push({ station, group, body });
   }
+
+  /** Show only the stations whose Avodah is at this hour. Stations in `dormant` are taken away, with their shadows. */
+  syncAvodah(dormant: ReadonlySet<string>): void {
+    for (const { station, group, body } of this.doubles) {
+      const away = dormant.has(station);
+      if (group.visible === !away) continue;
+      group.visible = !away;
+      body?.park(away);
+    }
+    if (this.kohenGadol) this.kohenGadol.visible = !this.holdGadol && !dormant.has('gadol');
+  }
+
+  /** Another man, in a guided sequence, takes the place of the Kohen Gadol of the era. */
+  holdGadol = false;
 
   /** The Kohen Gadol in his golden garments, before the golden altar. */
   kohenGadolAt(era: AlternateEra): void {
@@ -2350,6 +2381,8 @@ class Workshop {
       applyShittah: (options) => this.applyShittah(options),
       kohenGadol: this.kohenGadol,
       borrowedStations: this.borrowedStations,
+      syncAvodah: (dormant) => this.syncAvodah(dormant),
+      setHoldGadol: (hold) => { this.holdGadol = hold; },
       dispose: () => {
         this.kohenGadolBuilt?.dispose?.();
         this.kohenGadolBuilt = null;
@@ -7218,16 +7251,17 @@ function herodianChuldahGates(w: Workshop): void {
   ophelStone.side = THREE.FrontSide;
   ophelStone.defines = { ...ophelStone.defines, TB_NO_POINT_LIGHTS: '' };
   const plaster = w.ownMaterial(new THREE.MeshStandardMaterial({
-    color: 0xd7cbb5, roughness: 0.86, side: THREE.FrontSide,
+    color: 0xb4b6b0, roughness: 0.86, side: THREE.FrontSide,
   }));
   const water = w.ownMaterial(new THREE.MeshPhysicalMaterial({
-    color: 0x647d74, roughness: 0.29, transparent: true, opacity: 0.58, depthWrite: false,
+    color: 0x248f91, roughness: 0.29, transparent: true, opacity: 0.58, depthWrite: false,
     side: THREE.FrontSide,
   }));
   plaster.defines = { ...plaster.defines, TB_NO_POINT_LIGHTS: '' };
   water.defines = { ...water.defines, TB_NO_POINT_LIGHTS: '' };
-  const cosS = Math.cos(yaw), sinS = Math.sin(yaw);
-  const buildMikveh = (anchor: Point2, uOff: number, dOff: number, wide: number, long: number): void => {
+  const buildMikveh = (anchor: Point2, uOff: number, dOff: number, wide: number, long: number,
+    kind: 'open' | 'pool' | 'vault' = 'open', angle = yaw): void => {
+    const cosS = Math.cos(angle), sinS = Math.sin(angle);
     const wx = anchor[0] + uOff * cosS + dOff * sinS;
     const wz = anchor[1] - uOff * sinS + dOff * cosS;
     const hw = wide / 2;
@@ -7248,7 +7282,7 @@ function herodianChuldahGates(w: Workshop): void {
     }
     const gy = high + depth + 0.15;
     const skirt = gy - low + 0.6;
-    const mf = new Face(mk, [wx, gy, wz], yaw);
+    const mf = new Face(mk, [wx, gy, wz], angle);
     // Paved rock-cut limestone terrace surround & deep foundation skirt into the Ophel slope
     mf.box(ophelStone, -hw - rim - 1.1, hw + rim + 1.1, -skirt, -depth, -hl - rim - 1.1, hl + rim + 1.1);
     mf.box(ophelStone, -hw - rim - 1.1, -hw, -depth, 0.05, -hl - rim - 1.1, hl + rim + 1.1);
@@ -7263,15 +7297,37 @@ function herodianChuldahGates(w: Workshop): void {
     mf.box(ophelStone, -hw - rim, -hw, 0.05, 0.52, -hl - rim, hl + rim);
     mf.box(ophelStone, hw, hw + rim, 0.05, 0.52, -hl - rim, hl + rim);
     mf.box(ophelStone, -hw - rim, hw + rim, 0.05, 0.52, -hl - rim, -hl);
-    // Six broad carved steps descending northward from the entry (+hl) into the immersion basin (-hl)
+    // Ophel excavation, Hebrew University 2026. The adjacent vaulted bath
+    // survives to 4.2 m overall, measured from the bed to the vault crown.
+    if (kind === 'vault') {
+      const spring = 4.2 / AMAH - depth - hw - rim;
+      for (const side of signs) {
+        const x = side * (hw + rim / 2);
+        mf.box(ophelStone, x - rim / 2, x + rim / 2, 0.52, spring, -hl, hl);
+      }
+      mf.cut(ophelStone, archRing(0, spring, hw, hw + rim), -hl, hl, 12);
+    }
+    const pool = kind === 'pool';
+    // Six broad steps descend from the entry into the immersion basin.
     const stepCount = 6;
-    const stairRun = long * 0.66;
+    const stairRun = long * (pool ? 0.3 : 0.66);
     const tread = stairRun / stepCount;
     for (let i = 0; i < stepCount; i++) {
       const z0 = hl - (i + 1) * tread;
       const z1 = hl - i * tread;
       const topY = -((i + 1) * (depth - 0.45)) / stepCount;
-      mf.box(ophelStone, -hw, hw, -depth, topY, z0, z1);
+      if (pool) {
+        // Nested terraces, leaving the middle open down to the plaster bed.
+        const x = hw - i * tread;
+        for (const side of signs) {
+          const z = side * (z1 - tread / 2);
+          mf.box(plaster, -x, x, -depth, topY, z - tread / 2, z + tread / 2);
+          const edge = side * (x - tread / 2);
+          mf.box(plaster, edge - tread / 2, edge + tread / 2, -depth, topY, -z0, z0);
+        }
+        continue;
+      }
+      mf.box(plaster, -hw, hw, -depth, topY, z0, z1);
       // Central low stone stair divider separating descending (tamei) from ascending (tahor) pilgrims
       mf.box(ophelStone, -0.18, 0.18, topY, topY + 0.56, z0 + 0.02, z1);
     }
@@ -7289,8 +7345,8 @@ function herodianChuldahGates(w: Workshop): void {
     }
     // Clear ritual immersion water surface filling the lower rock-cut basin
     const waterEnd = hl - 3 * tread;
-    const waterStart = -hl + 0.09;
-    const waterGeo = new THREE.PlaneGeometry(wide - 0.18, waterEnd - waterStart)
+    const waterStart = pool ? -waterEnd : -hl + 0.09;
+    const waterGeo = new THREE.PlaneGeometry(wide - (pool ? 6 * tread : 0.18), waterEnd - waterStart)
       .rotateX(-Math.PI / 2).translate(0, -1.65, (waterStart + waterEnd) / 2);
     mf.add(water, waterGeo, false);
   };
@@ -7299,10 +7355,18 @@ function herodianChuldahGates(w: Workshop): void {
     buildMikveh(doubleGate, -34, 48, 6.2, 9.2);
     buildMikveh(doubleGate, -10, 49, 6.6, 9.6);
     buildMikveh(doubleGate, 18, 48, 6.2, 9.2);
-    buildMikveh(doubleGate, 84, 49, 7.2, 10.4); // Grand twin-laned Ophel terrace mikveh between Double & Triple Gates
+    buildMikveh(doubleGate, 88, 30, 25, 20, 'pool');
+    buildMikveh(doubleGate, 111, 30, 6.2, 10.4, 'vault');
     // Cluster B: 2 pilgrim mikva'os at the Triple Gate Ophel approach
     buildMikveh(tripleGate, -16, 48, 6.0, 8.8);
     buildMikveh(tripleGate, 15, 49, 6.2, 9.2);
+  });
+  // Western Wall baths. The stair arcade ends at d=48, the street at
+  // d=31.5. These illustrative terrace positions leave both corridors clear.
+  mk.about('western_wall_mikvaos', () => {
+    for (const [u, d] of [[24, 57], [42, 57], [-44, 41], [-89, 41], [-158, 41]] as const) {
+      buildMikveh(HERODIAN_AMOS.robinson, u, d, 8, 11, 'open', HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI);
+    }
   });
   mk.flush(null, null);
   mikvaosGroup.traverse((o) => { if (isMesh(o)) o.castShadow = false; });
@@ -7348,9 +7412,20 @@ function robinsonsArch(w: Workshop): void {
     f.add(m.shish, ring);
   }
 
-  // Hollow Herodian landing pier at d = 31.5..48 amos, rooted below Tyropoeon street (-80 amos)
+  // Four shop vaults hollow out the landing pier at d = 31.5..48 amos.
   const pierD0 = span, pierD1 = span + 16.5;
-  f.box(m.limestone, -archHalfW, archHalfW, -82, -0.6, pierD0, pierD1);
+  const upperStreetY = -63;
+  const shopFloor = upperStreetY + 0.4;
+  const shops = [-11.7, -3.9, 3.9, 11.7].map(c => ({ c, r: 3, spring: shopFloor + 4 }));
+  f.box(m.limestone, -archHalfW, archHalfW, -82, shopFloor, pierD0, pierD1);
+  f.cut(m.limestone, archedOutline(-archHalfW, archHalfW, shopFloor, -0.6, shops), pierD0, pierD1 - 2);
+  f.box(m.limestone, -archHalfW, archHalfW, shopFloor, -0.6, pierD1 - 2, pierD1);
+  for (const { c, spring, r } of shops) {
+    f.cut(m.shish, archRing(c, spring, r, r + 0.52), pierD0 - 0.24, pierD0);
+    f.box(m.ashlar, c - 2.9, c + 0.7, shopFloor, shopFloor + 1.7, 33, 34.6);
+    f.box(m.shish, c - 2.95, c + 0.85, shopFloor + 1.7, shopFloor + 1.95, 32.8, 34.8);
+    f.box(m.ashlar, c - 2.9, c + 2.9, shopFloor, shopFloor + 0.9, 43, 46);
+  }
   // Bridge roadway deck & flanking stone parapets from portal to pier
   f.box(m.pave, -archHalfW, archHalfW, -0.6, 0, 0, pierD1);
   // North parapet across whole bridge; west parapet across pier; south parapet only over arch (staircase descends south from pier!)
@@ -7399,28 +7474,69 @@ function robinsonsArch(w: Workshop): void {
   }
 
   // Terraced Tyropoeon Flagstone Street & Vaulted Commercial Shops beneath Robinson's Arch (B. Mazar / Reich & Shukron excavations)
-  // Upper street terrace (u = -44..+46, y = -65.5) sits cleanly above the northern slope, stepping down to the lower street (u = +74..+126, y = -81.0)
-  // flush with Robinson's southern staircase foot and the Stepped Pilgrimage Road!
-  const upperStreetY = -65.5;
-  const lowerStreetY = -81.0;
-  f.box(m.limestone, -44, 46, -90, upperStreetY - 0.3, 0.2, pierD0);
-  f.box(m.pave, -44, 46, upperStreetY - 0.3, upperStreetY, 0.2, pierD0);
-  f.box(m.shish, -44, 46, upperStreetY - 0.3, upperStreetY + 0.35, 0.2, 8.8);
-  f.box(m.shish, -44, 46, upperStreetY - 0.3, upperStreetY + 0.35, 29.8, pierD0);
-  // Broad stepped Tyropoeon street descent connecting upper (-65.5) to lower (-81.0) terrace across u = 46..74
-  const streetSteps = 16;
-  for (let i = 0; i < streetSteps; i++) {
-    const su0 = 46 + (i * 28) / streetSteps;
-    const su1 = 46 + ((i + 1) * 28) / streetSteps + 0.08;
-    const sy = lerp(upperStreetY, lowerStreetY, (i + 1) / streetSteps);
-    f.box(m.limestone, su0, su1, -90, sy - 0.25, 0.2, pierD0);
-    f.box(m.pave, su0, su1, sy - 0.25, sy, 0.2, pierD0);
+  // jerusalemCity.ts ends PILGRIMAGE_PATH exactly at u=60.48 m,
+  // d=8.5 m. Keep its 8.6 m carriageway centred through the last tread.
+  const centre = 8.5 / AMAH;
+  const east = centre - 4.3 / AMAH, west = centre + 4.3 / AMAH;
+  const lowerStreetY = -81;
+  for (let u = -244; u < 126; u += 2) {
+    const y = u < -38 ? upperStreetY + Math.ceil((-38 - u) / 4) * 0.54
+      : u < 46 ? upperStreetY : lerp(upperStreetY, lowerStreetY, Math.min(1, (u - 44) / 64));
+    const channel = u >= -8 && u < 42;
+    const floor = channel ? y - 3.8 : y - 0.42;
+    // The cistern mouths occupy a single paving course apiece. Continue
+    // their openings through the sidewalk and its bedding to the lower bed.
+    const mouth = u === -6 ? 4.4 : u === 32 ? 29.2 : undefined;
+    const end = u >= 110 ? 50 : pierD0;
+    f.box(m.limestone, u, u + 2, -94, floor, 0.2, end);
+    if (channel) {
+      for (const side of signs) {
+        const a = side < 0 ? 0.2 : centre + 1.6;
+        const b = side < 0 ? centre - 1.6 : end;
+        if (mouth !== undefined && mouth > a && mouth < b) {
+          f.box(m.ashlar, u, u + 2, floor, y - 0.42, a, mouth - 1);
+          f.box(m.ashlar, u, u + 2, floor, y - 0.42, mouth + 1, b);
+        } else {
+          f.box(m.ashlar, u, u + 2, floor, y - 0.42, a, b);
+        }
+      }
+    }
+    for (const [a, b] of [[0.2, east], [west, end]] as const) {
+      if (mouth !== undefined && mouth > a && mouth < b) {
+        f.box(m.shish, u, u + 2, y - 0.42, y + 0.4, a, mouth - 1);
+        f.box(m.shish, u, u + 2, y - 0.42, y + 0.4, mouth + 1, b);
+        for (const side of signs) {
+          const d = mouth + side * 1.17, x = u + 1 + side * 1.17;
+          f.box(m.ashlar, u - 0.34, u + 2.34, y + 0.4, y + 1.6, d - 0.17, d + 0.17);
+          f.box(m.ashlar, x - 0.17, x + 0.17, y + 0.4, y + 1.6, mouth - 1, mouth + 1);
+        }
+      } else {
+        f.box(m.shish, u, u + 2, y - 0.42, y + 0.4, a, b);
+      }
+      const edge = a === west ? west + 0.26 : east - 0.26;
+      f.box(m.ashlar, u + 0.02, u + 1.98, y + 0.4, y + 0.54, edge - 0.26, edge + 0.26);
+    }
+    for (let col = -2; col <= 2; col++) {
+      const d = centre + col * 3.58;
+      if (col === 0 && channel) {
+        if (u >= 16 && u < 28) {
+          // Removed covers rest beside the exposed stone-lined channel.
+          f.box(m.ashlar, u + 0.04, u + 1.96, y, y + 0.42, d + 2.3, d + 5.9);
+          continue;
+        }
+        if (u % 8 === 0) {
+          for (let bar = 0; bar < 5; bar++) {
+            const x = u + bar * 0.4;
+            f.box(m.ashlar, x, x + 0.22, y - 0.42, y, d - 1.78, d + 1.78);
+          }
+          continue;
+        }
+      }
+      f.box(m.pave, u + 0.015, u + 1.985, y - 0.42, y, d - 1.775, d + 1.775);
+    }
   }
-  f.box(m.limestone, 74, 126, -92, lowerStreetY - 0.3, 0.2, pierD1 + 2);
-  f.box(m.pave, 74, 126, lowerStreetY - 0.3, lowerStreetY, 0.2, pierD1 + 2);
-  f.box(m.shish, 74, 126, lowerStreetY - 0.3, lowerStreetY + 0.35, 0.2, 8.8);
   // Vaulted stone pilgrim shop bays along the base of the Kotel on both upper and lower street terraces
-  for (const [shopU0, count, shopY] of [[-38, 2, upperStreetY], [18, 2, upperStreetY], [78, 3, lowerStreetY]] as const) {
+  for (const [shopU0, count, shopY] of [[-38, 2, shopFloor], [18, 2, shopFloor]] as const) {
     const shopPitch = 14;
     const shopLen = count * shopPitch;
     const shopBays: Bay[] = range(count).map((i) => ({
@@ -7435,7 +7551,11 @@ function robinsonsArch(w: Workshop): void {
     f.add(m.limestone, facade);
     f.box(m.pave, shopU0 - 0.3, shopU0 + shopLen + 0.3, shopY + 10.2, shopY + 10.7, 0.2, 7.9);
     for (const bay of shopBays) {
-      f.box(m.dark, shopU0 + shopLen / 2 + bay.c - 3.4, shopU0 + shopLen / 2 + bay.c + 3.4, shopY + 0.2, shopY + 4.4, 0.4, 1.2);
+      const c = shopU0 + shopLen / 2 + bay.c;
+      f.box(m.ashlar, c - 3.5, c + 1, shopY, shopY + 1.7, 5.4, 7.2);
+      f.box(m.shish, c - 3.55, c + 1.2, shopY + 1.7, shopY + 1.95, 5.2, 7.4);
+      f.box(m.ashlar, c - 3.5, c + 3.5, shopY, shopY + 0.95, 0.4, 2);
+      f.cut(m.shish, archRing(c, bay.spring, bay.r, bay.r + 0.6), 7.6, 7.95);
     }
   }
 }
@@ -7502,44 +7622,46 @@ function kiponusGate(w: Workshop): void {
   f.course(m.shish, 10.5, 18.2, 19.1, back, front, 0.8);
   f.course(m.shish, 10.5, top, top + 0.5, back, front, 0.25);
 
-  // --- Wilson's Arch (first monumental span over the Kotel prayer plaza) + Great Western Viaduct ---
-  const half = 14.2; // 28.4 amos = 13.6 m wide, matching Wilson's Arch (~14 m) in presentDayMount.ts:653!
-  const firstSpan = 32; // 15.4 m span right over today's Wilson's Arch
-  const wilsonVault = new THREE.ExtrudeGeometry(
-    archedOutline(-firstSpan / 2, firstSpan / 2, -66, -0.5, [{ c: 0, r: 13.6, spring: -16.5 }]),
-    { depth: half * 2, bevelEnabled: false, curveSegments: 12 },
-  ).translate(0, 0, -half).rotateY(Math.PI / 2).translate(0, 0, firstSpan / 2);
-  f.add(m.limestone, wilsonVault);
+  w.about('wilsons_arch_excavations', () => {
+    // --- Wilson's Arch (first monumental span over the Kotel prayer plaza) + Great Western Viaduct ---
+    const half = 14.2; // 28.4 amos = 13.6 m wide, matching Wilson's Arch (~14 m) in presentDayMount.ts:653!
+    const firstSpan = 32; // 15.4 m span right over today's Wilson's Arch
+    const wilsonVault = new THREE.ExtrudeGeometry(
+      archedOutline(-firstSpan / 2, firstSpan / 2, -66, -0.5, [{ c: 0, r: 13.6, spring: -16.5 }]),
+      { depth: half * 2, bevelEnabled: false, curveSegments: 12 },
+    ).translate(0, 0, -half).rotateY(Math.PI / 2).translate(0, 0, firstSpan / 2);
+    f.add(m.limestone, wilsonVault);
 
-  const [pitch, span, start, count] = [25.5, 9.5, firstSpan, 20];
-  const deckEnd = start + pitch * count;
-  f.box(m.pave, -half, half, -0.5, 0, -6.2, deckEnd + 14);
-  for (const s of signs) {
-    f.box(m.limestone, s * (half - 0.6) - 0.6, s * (half - 0.6) + 0.6, 0, 2.2, front, deckEnd + 14);
-    f.box(m.shish, s * (half - 0.6) - 0.75, s * (half - 0.6) + 0.75, 2.2, 2.55, front, deckEnd + 14);
-  }
-  // Twenty arched viaduct bays spanning straight west to the Upper City ridge.
-  const arch = new THREE.ExtrudeGeometry(archedOutline(-pitch / 2, pitch / 2, -66, -0.5, [{ c: 0, r: span, spring: -14 }]), { depth: half * 2, bevelEnabled: false, curveSegments: 7 })
-    .translate(0, 0, -half)
-    .rotateY(Math.PI / 2);
-  batch(
-    w,
-    m.limestone,
-    applyBoxUV(arch, [m.limestone.userData.tileMeters[0] / AMAH, m.limestone.userData.tileMeters[1] / AMAH]),
-    range(count).map((i) => frame.clone().multiply(mx([0, 0, start + pitch * (i + 0.5)]))),
-    'kiponus-bridge',
-  );
-  fine(w, 'kiponus-carving', 85, (kit) => {
-    const g = new Face(kit, at, yaw);
-    carvedArch(g, m.shish, bay, front + 0.28, 1);
-    carvedFrieze(g, m.shish, 10.2, 16.3, 18.2, front);
-    for (let i = 0; i < 5; i++) for (const s of signs) {
-      const ring = new THREE.ExtrudeGeometry(archRing(0, -14, span, span + 1.1), { depth: 0.3, bevelEnabled: false, curveSegments: 12 })
-        .rotateY(Math.PI / 2)
-        .translate(s > 0 ? half : -half - 0.3, 0, start + pitch * (i + 0.5));
-      g.add(m.shish, ring);
+    const [pitch, span, start, count] = [25.5, 9.5, firstSpan, 20];
+    const deckEnd = start + pitch * count;
+    f.box(m.pave, -half, half, -0.5, 0, -6.2, deckEnd + 14);
+    for (const s of signs) {
+      f.box(m.limestone, s * (half - 0.6) - 0.6, s * (half - 0.6) + 0.6, 0, 2.2, front, deckEnd + 14);
+      f.box(m.shish, s * (half - 0.6) - 0.75, s * (half - 0.6) + 0.75, 2.2, 2.55, front, deckEnd + 14);
     }
-    for (let d = start; d < start + 5 * pitch; d += 5.1) for (const s of signs) g.box(m.shish, s * half - 0.35, s * half + 0.35, -1.2, -0.5, d, d + 0.8);
+    // Twenty arched viaduct bays spanning straight west to the Upper City ridge.
+    const arch = new THREE.ExtrudeGeometry(archedOutline(-pitch / 2, pitch / 2, -66, -0.5, [{ c: 0, r: span, spring: -14 }]), { depth: half * 2, bevelEnabled: false, curveSegments: 7 })
+      .translate(0, 0, -half)
+      .rotateY(Math.PI / 2);
+    batch(
+      w,
+      m.limestone,
+      applyBoxUV(arch, [m.limestone.userData.tileMeters[0] / AMAH, m.limestone.userData.tileMeters[1] / AMAH]),
+      range(count).map((i) => frame.clone().multiply(mx([0, 0, start + pitch * (i + 0.5)]))),
+      'kiponus-bridge',
+    );
+    fine(w, 'kiponus-carving', 85, (kit) => {
+      const g = new Face(kit, at, yaw);
+      carvedArch(g, m.shish, bay, front + 0.28, 1);
+      carvedFrieze(g, m.shish, 10.2, 16.3, 18.2, front);
+      for (let i = 0; i < 5; i++) for (const s of signs) {
+        const ring = new THREE.ExtrudeGeometry(archRing(0, -14, span, span + 1.1), { depth: 0.3, bevelEnabled: false, curveSegments: 12 })
+          .rotateY(Math.PI / 2)
+          .translate(s > 0 ? half : -half - 0.3, 0, start + pitch * (i + 0.5));
+        g.add(m.shish, ring);
+      }
+      for (let d = start; d < start + 5 * pitch; d += 5.1) for (const s of signs) g.box(m.shish, s * half - 0.35, s * half + 0.35, -1.2, -0.5, d, d + 0.8);
+    });
   });
 }
 
@@ -8201,8 +8323,8 @@ function buildSheni(store: Store): BuiltEra {
     w.about('sheni_chuldah_gates', () => {
       herodianChuldahGates(w);
     });
+    w.about('robinsons_arch_excavations', () => robinsonsArch(w));
     w.about('sheni_kiponus_gate', () => {
-      robinsonsArch(w);
       kiponusGate(w);
     });
     w.about('trumpeting_place_stone', () => beisHaTekiah(w));
@@ -8676,6 +8798,8 @@ export function buildTempleEras(
   let atmosphere: AtmosphereState | null = null;
   let shittah: ShittahOptions = DEFAULT_SHITTAH;
   let sequenceActive = false;
+  const NONE: ReadonlySet<string> = new Set();
+  const dormantNow = (): ReadonlySet<string> => (options.kohanimGroup?.userData.dormantStations as Set<string> | undefined) ?? NONE;
 
   const MAX_RESIDENT_ERAS = 2;
   /** Whether an era shows its own country now. The hills of Yerushalayim are not drawn then. */
@@ -8749,7 +8873,8 @@ export function buildTempleEras(
       next.group.visible = false;
       if (atmosphere) next.setAtmosphere(atmosphere);
       next.applyShittah(shittah);
-      if (next.kohenGadol) next.kohenGadol.visible = !sequenceActive;
+      next.setHoldGadol(sequenceActive);
+      next.syncAvodah(dormantNow());
       group.add(next.group);
       next.group.updateMatrixWorld(true);
     } catch (error) {
@@ -8794,7 +8919,14 @@ export function buildTempleEras(
     },
     setSequenceActive(active) {
       sequenceActive = active;
-      for (const { kohenGadol } of built.values()) if (kohenGadol) kohenGadol.visible = !active;
+      for (const b of built.values()) {
+        b.setHoldGadol(active);
+        b.syncAvodah(dormantNow());
+      }
+    },
+    syncAvodahVisibility() {
+      const dormant = dormantNow();
+      for (const b of built.values()) b.syncAvodah(dormant);
     },
   };
 }

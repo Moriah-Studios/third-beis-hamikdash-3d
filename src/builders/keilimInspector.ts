@@ -127,7 +127,7 @@ export const KLI_CATEGORIES = [
   {
     // Finds from excavations, shown as Archaeological Context beside the Torah sources, never in their place.
     id: 'archaeology', title: { en: 'Archaeological Context', he: 'הקשר ארכאולוגי' },
-    vessels: ['soreg_warning_stone', 'shiloach_inscription', 'beqa_weight', 'tyropoeon_gold_bell', 'trumpeting_stone_studio'],
+    vessels: ['soreg_warning_stone', 'shiloach_inscription', 'beqa_weight', 'tyropoeon_gold_bell', 'trumpeting_stone_studio', 'magdala_stone_studio'],
   },
 ] as const satisfies readonly { id: string; title: BilingualText; vessels: readonly InspectableKliId[] }[];
 

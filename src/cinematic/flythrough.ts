@@ -17,11 +17,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { compileToSolids, solidTop } from '../builders/specCompiler';
 import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInteriors';
 import {
-  AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS,
+  AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_TABLES,
-  WALL_COLLIDERS, meters, rampY,
+  WALL_COLLIDERS, chelHeightAt, chelStrips, meters, rampY,
 } from '../data/dimensions';
-import type { Bounds, FlythroughChapter, Item, Span, Vec3 } from '../data/dimensions';
+import type { Bounds, FlythroughChapter, Item, SoregKind, Span, Vec3 } from '../data/dimensions';
 import { ERA_FILMS, ERA_LAYOUT, SECOND_TEMPLE_TREADS, classifyEraZone, walkSpotForEraZone } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
 import {
@@ -41,6 +41,7 @@ import type { AmahStandardId } from '../data/units';
 import { SHITTAH_SPECS } from '../specs/shittos';
 import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
 import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
+import { normalizeSolarHour, timeOfDayForHour } from '../data/avodahSchedule';
 
 export type CameraMode = 'cinematic' | 'explore';
 export type WalkPerspective = 'first_person' | 'overhead';
@@ -137,6 +138,17 @@ function lensAt(t: number): number {
     }
   }
   return LENS[LENS.length - 1]![1];
+}
+
+/** 0 by day, 1 at night, smooth through dawn (05:00–06:30) and dusk (15:30–18:15), as the sky keyframes blend. */
+export function nightAmountAt(hour: number): number {
+  const h = normalizeSolarHour(hour);
+  const step = (a: number, b: number, x: number): number => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+  if (h < 5) return 1;
+  if (h < 6.5) return 1 - step(5, 6.5, h);
+  if (h < 15.5) return 0;
+  if (h < 18.25) return step(15.5, 18.25, h);
+  return 1;
 }
 
 export function lightingAt(seconds: number, era: TempleEraId = 'bayis_shlishi'): TimeOfDay {
@@ -1540,17 +1552,40 @@ const YESOD_ALL_ROUND = shittahGround('yesod_all_round');
 const PAROCHES_OFFSET = shittahGround('paroches_offset');
 const RITZPAH_ON_COLUMNS = shittahGround('ritzpah_on_columns');
 
+/** The twelve steps of the Chel behind the Soreg (Middos 2:3), by reading. Compiled once, as `chelStrips` and `chelHeightAt` are the same as for the picture. */
+const CHEL_GROUND = new Map<SoregKind, readonly Solid[]>();
+function chelGround(kind: SoregKind): readonly Solid[] {
+  let solids = CHEL_GROUND.get(kind);
+  if (!solids) {
+    CHEL_GROUND.set(kind, solids = chelStrips(kind).map(({ axis, a, b, inner, out }): Solid => {
+      const along: Span = [Math.min(a, b), Math.max(a, b)];
+      const across: Span = [Math.min(inner, inner + out * CHEL.width), Math.max(inner, inner + out * CHEL.width)];
+      return {
+        x: axis === 'x' ? along : across, z: axis === 'x' ? across : along, base: 0,
+        top: (x, z) => chelHeightAt(out * ((axis === 'x' ? z : x) - inner)),
+      };
+    }));
+  }
+  return solids;
+}
+/** Which lengths of the Chel stand with this reading: round the Inner Court, wider to the east for Ezras Nashim, and behind the House with no building there. */
+const chelOf = ({ outerCourt, ezrasNashim, westernBuilding }: ShittahOptions): readonly Solid[] => outerCourt !== 'soreg_chel' ? [] : [
+  ...chelGround(ezrasNashim === 'included' ? 'nashim' : 'ring'),
+  ...(westernBuilding === 'open_yard' ? chelGround('rear') : []),
+];
+
 const thirdGround = (
-  { keveshDirection, westernBuilding, altarYesod, paroches, ritzpah }: ShittahOptions,
+  reading: ShittahOptions,
   existingPlatformOn = true,
 ): readonly Solid[] => [
+  ...chelOf(reading),
   ...(existingPlatformOn ? existingPlatformGround() : SHARED_APPROACHES),
   ...FIXED_TEMPLE,
-  ...kevesh(keveshDirection),
-  ...(westernBuilding === 'binyan' ? [wallBlock(BINYAN_ACHORAI.bounds), flat(BINYAN_ACHORAI.plinth)] : []),
-  ...(altarYesod === 'all_round' ? YESOD_ALL_ROUND : []),
-  ...(paroches === 'offset' ? PAROCHES_OFFSET : PARTITION.paroches.map(wallBlock)),
-  ...(ritzpah === 'on_columns' ? RITZPAH_ON_COLUMNS : []),
+  ...kevesh(reading.keveshDirection),
+  ...(reading.westernBuilding === 'binyan' ? [wallBlock(BINYAN_ACHORAI.bounds), flat(BINYAN_ACHORAI.plinth)] : []),
+  ...(reading.altarYesod === 'all_round' ? YESOD_ALL_ROUND : []),
+  ...(reading.paroches === 'offset' ? PAROCHES_OFFSET : PARTITION.paroches.map(wallBlock)),
+  ...(reading.ritzpah === 'on_columns' ? RITZPAH_ON_COLUMNS : []),
 ];
 
 /** Everything that carries or stops a walker in an era. */
@@ -1978,6 +2013,10 @@ export class CinematicFlythrough {
   private isPlaying = false;
   private currentMode: CameraMode = 'cinematic';
   private manualLighting: TimeOfDay | null;
+  /** A free hour of the solar clock chosen by the viewer. Null when the light is a preset or follows the film. */
+  private manualHour: number | null = null;
+  /** The hour that `useHour` applied last, so scrubbing in place costs nothing. */
+  private litHour: number | null = null;
   private flight: Flight | null = null;
   private glide: {
     readonly waypoints: readonly { t: number; pos: THREE.Vector3; target: THREE.Vector3; fov: number }[];
@@ -2202,6 +2241,13 @@ export class CinematicFlythrough {
   /** The lens that a view asked for, or null when it follows the place. */
   get heldFov(): number | null { return this.flight ? (this.flight.autoFov ? null : this.flight.toFov) : this.fixedFov; }
   get lighting(): LightingChoice { return this.manualLighting ?? 'auto'; }
+  /** The hour of the solar clock that the sky shows now, `[0, 24)`, whether chosen or following a preset or the film. */
+  get solarHour(): number { return this.engine.getSolarHour(); }
+  /** The hour the viewer chose with the slider, or null. */
+  get manualSolarHour(): number | null { return this.manualHour; }
+  getSolarHour(): number { return this.engine.getSolarHour(); }
+  /** True while a film plays or waits in cinematic mode: every Avodah may be shown then, whatever the hour. */
+  isTourActive(): boolean { return this.currentMode === 'cinematic'; }
   /** Time to give to `engine.update`, so flames and water follow the film. */
   get elapsed(): number { return this.currentTime + this.idle; }
 
@@ -2248,12 +2294,28 @@ export class CinematicFlythrough {
     this.applyExplore(1);
   }
 
+  /** Set the sky for any hour of the solar clock. Moves sun, light and shadows only; no geometry is rebuilt. */
+  setSolarHour(hour: number): void {
+    const h = normalizeSolarHour(hour);
+    this.manualHour = h;
+    // The nearest preset keeps every check of manual versus film light working.
+    const nearest = timeOfDayForHour(h);
+    this.manualLighting = nearest;
+    if (this.currentMode === 'cinematic') {
+      this.applyFilm();
+    } else {
+      this.applyBaseLight(nearest);
+      this.applyExplore(1);
+    }
+  }
+
   setLighting(choice: LightingChoice): void {
+    this.manualHour = null;
     this.manualLighting = choice === 'auto' ? null : choice;
     if (this.currentMode === 'cinematic') {
       this.applyFilm();
     } else {
-      this.useLighting(this.manualLighting ?? lightingAt(this.currentTime, this.era));
+      this.applyBaseLight(lightingAt(this.currentTime, this.era));
       this.applyExplore(1);
     }
   }
@@ -2349,7 +2411,7 @@ export class CinematicFlythrough {
       this.applyFilm();
       return;
     }
-    this.useLighting(this.manualLighting ?? lightingAt(0, era));
+    this.applyBaseLight(lightingAt(0, era));
     if (this.isWalking) {
       // Preserve the walker's current sanctuary room (Heichal, Devir, Ulam, Kiyor, Azarah) across eras!
       const zone = classifyEraZone(prevEra, [prevFeet[0], prevFeet[1] + this.ground.eyeHeightAmos, prevFeet[2]], prevLook);
@@ -2967,7 +3029,7 @@ export class CinematicFlythrough {
     this.setFov(pose.fov);
     const dusk = this.manualLighting || this.era !== 'bayis_shlishi' ? 0 : duskAt(this.currentTime);
     if (dusk > 0 && dusk < 1) this.useDusk(dusk);
-    else this.useLighting(this.manualLighting ?? lightingAt(this.currentTime, this.era));
+    else this.applyBaseLight(lightingAt(this.currentTime, this.era));
     this.applySurroundings(this.manualLighting ? 1 : dipAt(this.currentTime, this.era));
   }
 
@@ -2996,8 +3058,26 @@ export class CinematicFlythrough {
     }
   }
 
+  /** The viewer's hour if there is one, else their preset, else `fallback` from the film. */
+  private applyBaseLight(fallback: TimeOfDay): void {
+    if (this.manualHour !== null) this.useHour(this.manualHour);
+    else this.useLighting(this.manualLighting ?? fallback);
+  }
+
+  /** The sky at a free hour. Colours, sun and shadow glide between the presets, as at dusk. */
+  private useHour(hour: number): void {
+    if (this.litHour === hour && this.litPreset === null && this.engine.getSolarHour() === hour) return;
+    this.engine.setSolarHour(hour);
+    this.litPreset = null;
+    this.litHour = hour;
+    this.night = nightAmountAt(hour);
+    this.bloomBase.strength = this.engine.bloom.strength;
+    this.bloomBase.threshold = this.engine.bloom.threshold;
+  }
+
   private useLighting(preset: TimeOfDay): void {
     if (preset === this.litPreset && preset === this.engine.timeOfDay) return;
+    this.litHour = null;
     this.engine.setTimeOfDay(preset);
     this.litPreset = preset;
     this.night = preset === 'twilight' ? 1 : 0;
@@ -3008,6 +3088,7 @@ export class CinematicFlythrough {
   private useDusk(amount: number): void {
     this.engine.blendTimeOfDay(DUSK.from, DUSK.to, amount);
     this.litPreset = null;
+    this.litHour = null;
     this.night = amount;
     this.bloomBase.strength = this.engine.bloom.strength;
     this.bloomBase.threshold = this.engine.bloom.threshold;

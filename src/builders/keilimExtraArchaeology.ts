@@ -24,7 +24,7 @@ import type { Vec3 } from '../data/dimensions';
 import type { AnimatedEffect } from '../materials/shaders';
 import type { MaterialLibrary } from '../materials/textures';
 import type { BilingualText, InspectableKliMeta, KliPartInfo } from './keilimInspector';
-import { at, mesh, ring, rod } from './sacredVessels';
+import { at, mesh, ring, rod, tube } from './sacredVessels';
 
 // ---------------------------------------------------------------------------
 // Public contract
@@ -36,6 +36,7 @@ export const ARCHAEOLOGY_KEILIM_IDS = [
   'beqa_weight',
   'tyropoeon_gold_bell',
   'trumpeting_stone_studio',
+  'magdala_stone_studio',
 ] as const;
 
 export type ArchaeologyKliId = typeof ARCHAEOLOGY_KEILIM_IDS[number];
@@ -100,6 +101,18 @@ export const ARCHAEOLOGY_KEILIM_META: Record<ArchaeologyKliId, ArchaeologyKliMet
     ),
     citation: bellCitation,
   },
+  magdala_stone_studio: {
+    id: 'magdala_stone_studio', sourceId: 'magdala_stone',
+    title: label('Magdala Stone Replica', 'העתק אבן מגדל'),
+    shortTitle: label('Magdala Stone', 'אבן מגדל'),
+    subtitle: label('Archaeological Context · Migdal, Galilee', 'הקשר ארכאולוגי · מגדל שבגליל'),
+    measure: label('About 0.6 × 0.5 × 0.4 m', 'כ־0.6 × 0.5 × 0.4 מטרים'),
+    summary: label(
+      'Found in 2009, this carved limestone predates 70 CE. The reliefs are illustrative. Whether the artist saw the Temple remains uncertain, and the carving cannot settle the debate over the shape of the Menorah branches.',
+      'אבן הגיר המגולפת נמצאה בשנת 2009 וזמנה קודם לשנת 70 לספירה. התבליטים להמחשה. אין ודאות שהאומן ראה את המקדש ואין בתבליט הכרעה במחלוקת על צורת קני המנורה.',
+    ),
+    citation: label('Shemos 25:31–40 · Menachos 28b', 'שמות כ״ה, ל״א–מ׳ · מנחות כ״ח ע״ב'),
+  },
   trumpeting_stone_studio: {
     id: 'trumpeting_stone_studio', sourceId: 'trumpeting_place_stone',
     title: label('“To the Place of Trumpeting” Corner Stone', 'אבן ״לבית התקיעה״ מפינת ההר'),
@@ -137,6 +150,7 @@ export function buildArchaeologyArtifact(
     case 'shiloach_inscription': layout = buildShiloach(build); break;
     case 'beqa_weight': layout = buildBeqa(build); break;
     case 'tyropoeon_gold_bell': layout = buildGoldBell(build); break;
+    case 'magdala_stone_studio': layout = buildMagdalaStone(build); break;
     case 'trumpeting_stone_studio': layout = buildTrumpetingStone(build); break;
   }
   build.register(registerPart);
@@ -1173,4 +1187,94 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
   }
 
   return { radius: 1.6, height: 1.1, camera: [1.2, 1.9, 3.7], target: [0, 0.5, 0] };
+}
+
+// Relief depths and the profiles of individual carvings are illustrative.
+// Keep each decorated surface together when the visitor separates the parts.
+function buildMagdalaStone(b: ArchaeologyBuild): Layout {
+  const stone = b.stone(0xc3ad8d);
+  const raised = b.stone(0xe5d1ac);
+  const field = b.stone(0x9c8569);
+  const find = label('Migdal · 2009', 'מגדל · 2009');
+  const body = b.part(partInfo('block', label('Limestone block', 'גוש אבן גיר'),
+    ARCHAEOLOGY_KEILIM_META.magdala_stone_studio.measure,
+    label('The excavators date the carved stone to before 70 CE.', 'החופרים מתארכים את האבן המגולפת לתקופה שלפני שנת 70 לספירה.'),
+    find, [0, 0.075, 0], true));
+  mesh(body, stone, ashlar([0.574, 0.33, 0.476], 0.014, 0.002, 17, 8), [0, 0.22, 0]);
+
+  const feet = b.part(partInfo('feet', label('Corner feet', 'רגליים פינתיות'),
+    label('Four feet', 'ארבע רגליים'),
+    label('Short feet lift the block above the floor. Their profiles are illustrative.', 'רגליים קצרות מגביהות את האבן מעל הרצפה. צורתן להמחשה.'),
+    find, [0, 0, 0]));
+  for (const x of [-0.216, 0.216]) for (const z of [-0.17, 0.17]) {
+    mesh(feet, stone, ashlar([0.112, 0.065, 0.105], 0.009, 0.002, 8), [x, 0.0325, z]);
+  }
+
+  // Work in the local XY plane of each face, with positive Z towards the viewer.
+  const bar = (g: THREE.Group, x: number, y: number, w: number, h: number) =>
+    mesh(g, raised, new RoundedBoxGeometry(w, h, 0.014, 2, 0.002), [x, y, 0.006]);
+  const arch = (g: THREE.Group, x: number, y: number, r: number, wire: number) =>
+    mesh(g, raised, new THREE.TorusGeometry(r, wire, 10, 36, Math.PI), [x, y, 0.006]);
+  const column = (g: THREE.Group, x: number, spring: number) => {
+    bar(g, x, (spring + 0.105) / 2, 0.017, spring - 0.105);
+    for (const y of [0.106, spring]) bar(g, x, y, 0.029, 0.014);
+  };
+  const front = b.part(partInfo('menorah_relief', label('Menorah and amphorae', 'מנורה וכדים'),
+    label('Seven branches · two jars', 'שבעה קנים · שני כדים'),
+    label('Two handled jars flank the Menorah. Mordechai Aviam interprets the motif below it as the Golden Altar.',
+      'שני כדים בעלי ידיות ניצבים משני צדי המנורה. מרדכי אביעם מפרש את העיטור שתחתיה כמזבח הזהב.'),
+    ARCHAEOLOGY_KEILIM_META.magdala_stone_studio.citation, [0, 0.075, 0.16]));
+  const panel = at(front, [0, 0, 0.238]);
+  mesh(panel, field, ashlar([0.532, 0.283, 0.008], 0.003, 0.0004, 5), [0, 0.22, 0]);
+  bar(panel, 0, 0.094, 0.515, 0.014);
+  arch(panel, 0, 0.219, 0.126, 0.009);
+  bar(panel, 0, 0.207, 0.011, 0.132);
+  bar(panel, 0, 0.129, 0.064, 0.024);
+  bar(panel, 0, 0.144, 0.079, 0.009);
+  for (let i = -3; i <= 3; i++) {
+    const x = i * 0.03;
+    rod(panel, raised, [x, 0.268, 0.007], [x, 0.281, 0.007], 0.005, 0.011);
+    if (i) tube(panel, raised, [[0, 0.242 - Math.abs(i) * 0.024, 0.007],
+      [x * 0.7, 0.25 - Math.abs(i) * 0.016, 0.007], [x, 0.242, 0.007], [x, 0.27, 0.007]], 0.005);
+  }
+  for (const sign of [-1, 1]) {
+    column(panel, sign * 0.126, 0.219);
+    const x = sign * 0.199;
+    const profile = [[0, 0.103], [0.021, 0.103], [0.011, 0.117], [0.033, 0.179],
+      [0.034, 0.207], [0.016, 0.23], [0.013, 0.269], [0.022, 0.277], [0, 0.277]];
+    mesh(panel, raised, new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 24),
+      [x, 0, 0.005]).scale.z = 0.35;
+    for (const d of [-1, 1]) tube(panel, raised, [[x + d * 0.012, 0.26, 0.006],
+      [x + d * 0.04, 0.254, 0.006], [x + d * 0.043, 0.229, 0.006], [x + d * 0.029, 0.205, 0.006]], 0.004);
+  }
+
+  const top = b.part(partInfo('rosette', label('Rosette', 'שושנה'),
+    label('Six petals', 'שישה עלי כותרת'),
+    label('A ring encloses the flower on the upper surface.', 'טבעת מקיפה את הפרח שעל פני האבן העליונים.'),
+    find, [0, 0.22, 0]));
+  rod(top, field, [0, 0.382, 0], [0, 0.388, 0], 0.197, 0.197, 80);
+  for (const r of [0.175, 0.192]) ring(top, raised, [0, 0.39, 0], r, 0.005);
+  for (const i of range(6)) {
+    const petal = at(top, [0, 0.388, 0]);
+    petal.rotation.y = i * tau / 6;
+    mesh(petal, raised, new THREE.SphereGeometry(1, 32, 16), [0, 0, 0.089]).scale.set(0.034, 0.012, 0.077);
+  }
+  rod(top, raised, [0, 0.388, 0], [0, 0.4, 0], 0.022, 0.017, 24);
+
+  for (const sign of [-1, 1]) {
+    const side = b.part(partInfo(sign > 0 ? 'right_arcade' : 'left_arcade',
+      sign > 0 ? label('Right arcade', 'קשתות מימין') : label('Left arcade', 'קשתות משמאל'),
+      label('Carved colonnade', 'שדרת עמודים מגולפת'),
+      label('A row of arches rests on short pillars along the side.', 'שורת קשתות נשענת על עמודים קצרים לאורך הדופן.'),
+      find, [sign * 0.14, 0.075, 0]));
+    const wall = at(side, [sign * 0.287, 0, 0]);
+    wall.rotation.y = sign * Math.PI / 2;
+    mesh(wall, field, ashlar([0.438, 0.283, 0.008], 0.003, 0.0004, 6), [0, 0.22, 0]);
+    for (const y of [0.094, 0.343]) bar(wall, 0, y, 0.426, 0.014);
+    for (let i = -2; i <= 2; i++) {
+      column(wall, i * 0.098, 0.272);
+      if (i < 2) arch(wall, (i + 0.5) * 0.098, 0.272, 0.049, 0.008);
+    }
+  }
+  return { radius: 0.41, height: 0.4, camera: [0.63, 0.75, 1.18], target: [0, 0.21, 0] };
 }

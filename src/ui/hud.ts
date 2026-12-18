@@ -25,6 +25,7 @@ import type { WeeklyParshaSpotlight } from '../data/parshaLinks';
 import { recordShittahExplored, recordSourceRead } from '../data/progressStore';
 import type { InspectableKliId } from '../builders/keilimInspector';
 import { CHAPTER_HE, FESTIVAL_IDS, POI_HE } from '../data/i18n';
+import { avodahWindowForHour, formatSolarHour } from '../data/avodahSchedule';
 import type { Lang } from '../data/i18n';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
 import { getSequenceForEra } from '../data/sequences';
@@ -35,13 +36,13 @@ import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, BASE_AMAH_METERS } from '../data/units';
 import { CHAPTER_SOURCES, SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
-import type { CinematicFlythrough, FilmChapter, LightingChoice } from '../cinematic/flythrough';
+import type { CinematicFlythrough, FilmChapter } from '../cinematic/flythrough';
 import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
 import { TempleMinimap } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
   bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
-  readingShownIn, sharedReadingView, shittosPanel, sourceDetail, sourceRows, sourceView, stageBody, t, tourRows,
+  readingShownIn, sharedReadingView, shittosPanel, sourceDetail, sourceRows, sourceTotal, sourceView, stageBody, t, tourRows,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
 
@@ -91,6 +92,8 @@ export interface HudActions {
   readonly state: SceneState;
   /** Redraw after the user changed something. */
   refresh(): void;
+  /** The viewer chose an hour of the solar clock, `[0, 24)`. This ends the follow of the present hour. */
+  setSolarHour(hour: number): void;
   exportGLB(): Promise<ArrayBuffer>;
   setLanguage(lang: Lang): void;
   /** Show an era. With `fly`, go to its overview. A sequence that is open goes on there. */
@@ -177,7 +180,9 @@ const DIMENSIONS: Record<string, string> = {
   skyline: `Precinct ${size(HAR_HABAYIS.size, HAR_HABAYIS.size)}`,
 };
 
-const LIGHTING: readonly LightingChoice[] = ['auto', 'tamid_morning', 'midday', 'tamid_afternoon', 'twilight'];
+/** Quick stops of the time slider: the middle of each window of the Avodah, in hours. */
+const TIME_STOPS: readonly number[] = [6.5, 12, 15.5, 18, 21.5];
+const TIME_MAX = 23.75;
 
 const clock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -273,7 +278,16 @@ function template(lang: Lang): string {
   <button type="button" class="hud-button hud-guide" data-ref="guide" aria-expanded="false">${w('guide')}</button>
   <div class="hud-extras" data-ref="extras">
     <button type="button" class="hud-button hud-walk" data-walk title="${w('walkHint')}">${w('walk')}</button>
-    <select class="hud-select" data-ref="lighting" aria-label="${w('lighting')}" title="${w('lighting')}">${options(LIGHTING)}</select>
+    <div class="hud-time" data-ref="timeBox" dir="ltr" role="group" aria-label="${w('timeOfDay')}">
+      <output class="hud-time-clock" data-ref="timeClock" dir="ltr">06:30</output>
+      <span class="hud-time-track">
+        <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" list="hud-time-ticks" />
+        <datalist id="hud-time-ticks">${TIME_STOPS.map((h) => `<option value="${h}"></option>`).join('')}</datalist>
+        <span class="hud-time-stops" aria-hidden="true">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[lang].label)}"></button>`).join('')}</span>
+      </span>
+      <span class="hud-time-label" data-ref="timeLabel" dir="${lang === 'he' ? 'rtl' : 'ltr'}"></span>
+      <button type="button" class="hud-button hud-time-live" data-ref="timeLive" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
+    </div>
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
     <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
     ${iconButton('sound', 'soundOff')}
@@ -536,6 +550,8 @@ export class TempleHUD {
   private viewerX = NaN;
   private viewerZ = NaN;
   private viewerYaw = NaN;
+  /** The time slider is being dragged. */
+  private scrubbing = false;
   private lang: Lang;
   private currentMode: HudMode = 'full';
   private drawerOpen = false;
@@ -741,7 +757,10 @@ export class TempleHUD {
       }
       this.write('help', t(lang, film.walking ? 'walkHelp' : 'help'));
     }
-    if (this.changed('lighting', film.lighting)) this.ref<HTMLSelectElement>('lighting').value = film.lighting;
+    this.syncTime(film.solarHour);
+    if (this.changed('timeLive', state.live?.following ?? false)) {
+      this.ref('timeLive').setAttribute('aria-pressed', String(state.live?.following ?? false));
+    }
     if (this.changed('chapter', chapter) || modeChanged || walkingChanged || eraChanged) {
       this.write('chapterLabel', film.mode === 'cinematic'
         ? ('en' in chapter ? chapterWords(chapter, lang).title : t(lang, chapter.id))
@@ -893,6 +912,23 @@ export class TempleHUD {
     for (const card of this.element.querySelectorAll<HTMLElement>('[data-era].choice')) card.setAttribute('aria-pressed', String(card.dataset.era === era));
     for (const cell of this.element.querySelectorAll<HTMLElement>('[data-column]')) cell.classList.toggle('is-current', cell.dataset.column === era);
     this.minimap.setEra(era);
+  }
+
+  /** The clock, the window of the Avodah and the slider follow the sky. The slider is left alone while it is being dragged. */
+  private syncTime(hour: number): void {
+    const { lang } = this;
+    const win = avodahWindowForHour(hour);
+    const clock = formatSolarHour(hour);
+    const slider = this.ref<HTMLInputElement>('timeSlider');
+    if (this.changed('timeHour', clock) && this.element.querySelector(':focus') !== slider && !this.scrubbing) {
+      slider.value = String(Math.min(TIME_MAX, Math.round(hour * 4) / 4));
+    }
+    this.write('timeClock', clock);
+    if (this.changed('timeWindow', `${win.id}|${lang}`)) {
+      this.write('timeLabel', win[lang].label);
+      this.ref('timeBox').title = lang === 'he' ? win.he.active : `${win.en.active} · ${win.source}`;
+      slider.setAttribute('aria-valuetext', `${clock} · ${win[lang].label}`);
+    }
   }
 
   private syncLive(live: SceneState['live']): void {
@@ -1106,36 +1142,7 @@ export class TempleHUD {
       if (btn.dataset.ref === 'sound' || btn.dataset.ref === 'audioHrtf') return;
       this.setMore(false);
     }, { signal });
-    // Swipeable mobile bottom sheet: tap toggles normal/tall; vertical swipe up expands, down shrinks/closes.
-    const handle = this.ref('sheetHandle');
-    let sheetDrag: { id: number; y0: number; moved: boolean } | null = null;
-    handle.addEventListener('pointerdown', (ev) => {
-      sheetDrag = { id: ev.pointerId, y0: ev.clientY, moved: false };
-      handle.setPointerCapture(ev.pointerId);
-    }, { signal });
-    handle.addEventListener('pointermove', (ev) => {
-      if (!sheetDrag || ev.pointerId !== sheetDrag.id) return;
-      if (Math.abs(ev.clientY - sheetDrag.y0) > 10) sheetDrag.moved = true;
-    }, { signal });
-    handle.addEventListener('pointerup', (ev) => {
-      if (!sheetDrag || ev.pointerId !== sheetDrag.id) return;
-      const dy = ev.clientY - sheetDrag.y0;
-      const moved = sheetDrag.moved;
-      sheetDrag = null;
-      if (!moved || Math.abs(dy) < 28) {
-        this.sheet = this.sheet === 'tall' ? 'normal' : 'tall';
-        this.syncSheet();
-      } else if (dy < -28) {
-        this.sheet = 'tall';
-        this.syncSheet();
-      } else if (this.sheet === 'tall') {
-        this.sheet = 'normal';
-        this.syncSheet();
-      } else {
-        this.setDrawer(false);
-      }
-    }, { signal });
-    handle.addEventListener('pointercancel', () => { sheetDrag = null; }, { signal });
+    this.bindSheet(signal);
     click(this.ref('export'), () => void this.download());
     click(this.ref('share'), () => void this.share());
     click(this.ref('feedback'), () => this.openFeedback());
@@ -1160,7 +1167,30 @@ export class TempleHUD {
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-lang]')) {
       click(button, () => this.actions.setLanguage(button.dataset.lang as Lang));
     }
-    choose('lighting', (value) => this.film.setLighting(value as LightingChoice));
+    const slider = this.ref<HTMLInputElement>('timeSlider');
+    // Scrubbing moves the sky at once and rebuilds nothing. The loop idles, so each step asks for a frame.
+    slider.addEventListener('input', () => {
+      this.scrubbing = true;
+      this.actions.setSolarHour(Number(slider.value));
+      this.actions.refresh();
+    }, { signal });
+    slider.addEventListener('change', () => {
+      this.scrubbing = false;
+      slider.blur();
+      this.actions.refresh();
+    }, { signal });
+    for (const stop of this.element.querySelectorAll<HTMLElement>('[data-hour]')) {
+      click(stop, () => {
+        const hour = Number(stop.dataset.hour);
+        slider.value = String(hour);
+        this.actions.setSolarHour(hour);
+        this.actions.refresh();
+      });
+    }
+    click(this.ref('timeLive'), () => {
+      this.actions.goLive();
+      this.makeRoom();
+    });
     choose('quality', (value) => this.actions.setQuality(value as Quality));
     choose('renderer', (value) => {
       const next = value === 'webgpu' ? 'webgpu' : 'webgl';
@@ -1526,11 +1556,11 @@ export class TempleHUD {
       ? sourceRows(found, this.lang)
       : `<li class="src-empty"><p>${escapeHtml(t(this.lang, 'noResults'))}</p><button type="button" class="hud-button src-empty-reset" data-reset-sources>${escapeHtml(t(this.lang, 'resetFilters'))}</button></li>`;
     list.scrollTop = 0;
-    const scopeTotal = findSources('', 'all', this.scope, era).length;
+    const scopeTotal = sourceTotal(query, this.category, this.scope, era);
     this.write('sourceCount', found.length
       ? t(this.lang, 'sourceCount', found.length, scopeTotal)
       : t(this.lang, 'noResults'));
-    this.ref('sourceScope').innerHTML = scopePills(this.lang, this.scope, era);
+    this.ref('sourceScope').innerHTML = scopePills(this.lang, this.scope, era, this.category);
     this.ref('sourcePills').innerHTML = categoryPills(this.lang, this.category, this.scope, era);
   }
 
@@ -1603,7 +1633,137 @@ export class TempleHUD {
     this.ref('drawer').querySelector('[data-widen]')!.textContent = t(this.lang, wide ? 'narrow' : 'widen');
   }
 
+  private bindSheet(signal: AbortSignal): void {
+    const drawer = this.ref('drawer');
+    const handle = this.ref('sheetHandle');
+    const stops = ['peek', 'normal', 'tall'] as const;
+    let drag: {
+      id: number; x: number; y: number; h0: number; vh: number; sign: number;
+      body: boolean; grip: boolean; moved: boolean;
+      samples: { time: number; y: number }[];
+    } | undefined;
+    let suppressClick = false;
+
+    const reset = () => {
+      const active = drag;
+      drag = undefined;
+      if (!active) return;
+      if (drawer.hasPointerCapture(active.id)) drawer.releasePointerCapture(active.id);
+      drawer.classList.remove('is-dragging');
+      drawer.style.height = drawer.style.maxHeight = drawer.style.transform = '';
+    };
+    signal.addEventListener('abort', reset, { once: true });
+    this.compact.addEventListener('change', reset, { signal });
+    this.cancelSheetDrag = reset;
+
+    drawer.addEventListener('pointerdown', (ev) => {
+      if (!this.compact.matches || !this.drawerOpen || ev.button !== 0 || !ev.isPrimary) return;
+      ev.stopPropagation();
+      reset();
+      suppressClick = false;
+      const target = ev.target as Element;
+      const grip = handle.contains(target);
+      const body = !grip && !target.closest('.hud-drawer > header');
+      if (body) {
+        if (this.dock === 'top' || target.closest('input, select, textarea')) return;
+        for (let node: Element | null = target; node && node !== drawer; node = node.parentElement) {
+          if (node.scrollTop > 0) return;
+        }
+      }
+      drag = {
+        id: ev.pointerId, x: ev.clientX, y: ev.clientY, h0: drawer.getBoundingClientRect().height,
+        vh: window.visualViewport?.height ?? window.innerHeight, sign: this.dock === 'top' ? -1 : 1,
+        body, grip, moved: false, samples: [{ time: ev.timeStamp, y: ev.clientY }],
+      };
+      if (grip) {
+        drawer.classList.add('is-dragging');
+        handle.setPointerCapture(ev.pointerId);
+      }
+    }, { signal });
+
+    // Claim only a downward pull at the scroll boundary before native panning cancels pointer events.
+    drawer.addEventListener('touchmove', (ev) => {
+      if (!drag || ev.touches.length !== 1) return;
+      ev.stopPropagation();
+      const touch = ev.touches[0];
+      const dy = touch.clientY - drag.y;
+      if (ev.cancelable && (drag.moved || (drag.body && dy >= 8 && dy >= Math.abs(touch.clientX - drag.x)))) {
+        ev.preventDefault();
+      }
+    }, { signal, passive: false });
+    for (const name of ['touchstart', 'touchend', 'touchcancel']) {
+      drawer.addEventListener(name, (ev) => { if (this.compact.matches) ev.stopPropagation(); }, { signal, passive: true });
+    }
+
+    drawer.addEventListener('pointermove', (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      ev.stopPropagation();
+      const dy = (ev.clientY - drag.y) * drag.sign;
+      if (!drag.moved) {
+        const dx = Math.abs(ev.clientX - drag.x);
+        if (!drag.grip && dx >= 8 && dx > Math.abs(dy)) return reset();
+        if (!drag.grip && Math.abs(dy) < 8) return;
+        if (drag.body && dy < 0) return reset();
+        if (Math.abs(dy) >= 8) {
+          drag.moved = true;
+          drawer.classList.add('is-dragging');
+          drawer.setPointerCapture(ev.pointerId);
+        }
+      }
+      const { samples, h0, vh, sign } = drag;
+      samples.push({ time: ev.timeStamp, y: ev.clientY });
+      while (samples.length > 1 && samples[0].time < ev.timeStamp - 80) samples.shift();
+      const raw = h0 - dy;
+      const peek = vh * 0.34;
+      const max = vh * 0.84;
+      const height = Math.max(peek, raw > max ? max + (raw - max) * 0.22 : raw);
+      drawer.style.height = drawer.style.maxHeight = height + 'px';
+      drawer.style.transform = 'translate3d(0,' + sign * Math.max(0, peek - raw) + 'px,0)';
+    }, { signal });
+
+    drawer.addEventListener('pointerup', (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      ev.stopPropagation();
+      const { moved, h0, vh, sign, samples, y: dragStart } = drag;
+      reset();
+      if (!moved) return;
+      suppressClick = true;
+      const first = samples.find(sample => ev.timeStamp - sample.time <= 80);
+      const vy = first ? sign * (ev.clientY - first.y) / Math.max(1, ev.timeStamp - first.time) : 0;
+      const position = h0 - sign * (ev.clientY - dragStart);
+      let index = stops.indexOf(this.sheet);
+      if (vy < -0.45) index = Math.min(2, index + 1);
+      else if (vy > 0.45) index = vy > 1.1 && index === 1 ? -1 : index - 1;
+      else if (position < Math.max(vh * 0.17, vh * 0.34 - 72)) index = -1;
+      else index = position < vh * 0.44 ? 0 : position < vh * 0.68 ? 1 : 2;
+      if (index < 0) return this.setDrawer(false);
+      this.sheet = stops[index];
+      this.syncSheet();
+    }, { signal });
+    const cancel = (ev: PointerEvent) => {
+      if (drag?.id !== ev.pointerId) return;
+      if (ev.type === 'lostpointercapture' && drawer.hasPointerCapture(ev.pointerId)) return;
+      ev.stopPropagation();
+      reset();
+    };
+    drawer.addEventListener('pointercancel', cancel, { signal });
+    drawer.addEventListener('lostpointercapture', cancel, { signal });
+    drawer.addEventListener('click', (ev) => {
+      if (!suppressClick || !ev.detail) return;
+      suppressClick = false;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+    }, { signal, capture: true });
+    handle.addEventListener('click', () => {
+      this.sheet = this.sheet === 'normal' ? 'tall' : 'normal';
+      this.syncSheet();
+    }, { signal });
+  }
+
+  private cancelSheetDrag?: () => void;
+
   private setDrawer(open: boolean): void {
+    this.cancelSheetDrag?.();
     const wasOpen = this.drawerOpen;
     // A sheet opens at its usual size (tall in landscape), unless a tap on a vessel chose a place that leaves the vessel in view.
     if (open && (!this.drawerOpen || this.placement)) {

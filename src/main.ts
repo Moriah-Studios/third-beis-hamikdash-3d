@@ -70,6 +70,7 @@ import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/ev
 import { FESTIVAL_IDS, areHebrewSourcesLoaded, ensureHebrewSources, getLocalizedSource } from './data/i18n';
 import type { Lang } from './data/i18n';
 import type { LiveMikdashMoment } from './data/liveSchedule';
+import { avodahWindowForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
 import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
 import type { SequenceId, SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
@@ -120,6 +121,10 @@ export interface TempleAppApi {
   /** Hold an exact camera. World metres (1 amah = 0.48 m), +X east, -Z north, +Y up. */
   setCamera(pos: [number, number, number], target: [number, number, number], fov?: number): void;
   setLighting(preset: TimeOfDay): void;
+  /** Set the sky and the Avodah that stands at its post to any hour of the solar clock of Jerusalem, `[0, 24)`. */
+  setSolarHour(hour: number): void;
+  /** The hour, its window of the Avodah, whether a tale shows every station, and which stations stand now (Third model and the era in view). */
+  getAvodahState(): { hour: number; window: string; bypass: boolean; shown: string[]; hidden: string[]; earlierShown: string[]; earlierHidden: string[] };
   setHudMode(mode: HudMode): void;
   /** Draw synchronously unless a requested scene module is still loading. */
   renderFrame(): void | Promise<void>;
@@ -206,13 +211,26 @@ const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?
 const autoplay = params.has('autoplay') ? params.get('autoplay') !== '0' : !prefersReducedMotion;
 const startTime = Number(params.get('t') ?? 0) || 0;
 const startLighting = TIMES_OF_DAY.find((name) => name === params.get('lighting')) ?? null;
+/** `?hour=15.5`: any hour of the solar clock. A canonical preset hour is written as `?lighting=` instead. */
+const startHour = params.has('hour') && params.get('hour') !== '' && Number.isFinite(Number(params.get('hour')))
+  ? normalizeSolarHour(Number(params.get('hour'))) : null;
 const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?? 'full';
 
 /** The app opens the present hour, unless the address asks for a view of its own. */
 const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay && !startClassroom && !startShiur
-  && params.get('walk') !== '1' && !['t', 'event', 'seq', 'lighting', 'today', 'at'].some((name) => params.has(name)));
+  && params.get('walk') !== '1' && !['t', 'event', 'seq', 'lighting', 'hour', 'today', 'at'].some((name) => params.has(name)));
 
 /** The time that counts as the present. With `liveDate` the clock starts there when the page opens. */
+/** The hour of the clock in Jerusalem, `[0, 24)`, at that moment. */
+const jerusalemHour = (date: Date): number => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
+    const [h, m] = ['hour', 'minute'].map((type) => Number(parts.find((part) => part.type === type)?.value ?? 0));
+    return normalizeSolarHour(h! + m! / 60);
+  } catch {
+    return normalizeSolarHour(date.getHours() + date.getMinutes() / 60);
+  }
+};
 const liveNow = (() => {
   const given = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d))?/.exec(params.get('liveDate') ?? '');
   if (!given) return () => new Date();
@@ -564,21 +582,22 @@ function status(message: string, progressPct?: number): void {
 function inHillClearing(x: number, z: number): boolean {
   // Keep olive crowns outside the 26 × 30 amah terrace and its approach.
   if (Math.abs(x - MOUNTAIN_PYRE[0] * AMAH) <= 26 * AMAH && Math.abs(z - MOUNTAIN_PYRE[2] * AMAH) <= 28 * AMAH) return true;
-  if (inStream(x, z)) return true;
+  if (nearWaterPath(x / AMAH, z / AMAH, 3.5 / AMAH)) return true;
   if (x >= -95 && x <= 148 && z >= 134 && z <= 675) return true;
   if (x >= -245 && x <= 125 && z >= 105 && z <= 315) return true;
   return false;
 }
-function inStream(x: number, z: number): boolean {
+function nearWaterPath(x: number, z: number, radius: number, feetY?: number): boolean {
   for (let i = 1; i < WATER_PATH.length; i++) {
     const a = WATER_PATH[i - 1]!;
     const b = WATER_PATH[i]!;
-    const dx = (b[0] - a[0]) * AMAH;
-    const dz = (b[2] - a[2]) * AMAH;
-    const px = x - a[0] * AMAH;
-    const pz = z - a[2] * AMAH;
-    const u = THREE.MathUtils.clamp((px * dx + pz * dz) / (dx * dx + dz * dz || 1), 0, 1);
-    if (Math.hypot(px - u * dx, pz - u * dz) < 3.5) return true;
+    const dx = b[0] - a[0];
+    const dz = b[2] - a[2];
+    const px = x - a[0];
+    const pz = z - a[2];
+    const u = Math.max(0, Math.min(1, (px * dx + pz * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(px - u * dx, pz - u * dz) >= radius) continue;
+    if (feetY === undefined || Math.abs(feetY - (a[1] + u * (b[1] - a[1]))) < 1.2) return true;
   }
   return false;
 }
@@ -954,7 +973,7 @@ async function boot(): Promise<Temple> {
   const startGuide: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
   const startStage = startGuide ? stageIndex(startGuide, startMoment?.stageId ?? params.get('stage') ?? 0, startEra) : 0;
   const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
-    : startLighting ?? lightingAt(startTime, startEra));
+    : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
   engine.setTimeOfDay(firstLight);
   const skinMaps = await photos;
 
@@ -1103,7 +1122,8 @@ async function boot(): Promise<Temple> {
   const footstepSurfaceAt = (feetAmos: readonly [number, number, number], inTunnel: boolean): FootstepSurface => {
     if (inTunnel) return 'tunnel_stone';
     const [fx, fy, fz] = feetAmos;
-    if (era === 'bayis_shlishi' && fx >= -125 && fx <= 265 && Math.abs(fz - 3) < 2.3) return 'water_shallow';
+    if (era === 'bayis_shlishi' && fx >= -69 && nearWaterPath(fx, fz, 1.1, fy)) return 'water_shallow';
+    if (era === 'bayis_rishon' && fx < -68 && fx > -140 && Math.abs(fz) < 16) return 'marble_sanctuary';
     if (era !== 'mishkan' && era !== 'shiloh' && fx < -64 && fx > -145 && Math.abs(fz) < 14 && fy >= 3.5) {
       return 'marble_sanctuary';
     }
@@ -1140,7 +1160,8 @@ async function boot(): Promise<Temple> {
           id === 'soreg_warning_stone' ||
           id === 'shiloach_inscription' ||
           id === 'beqa_weight' ||
-          id === 'trumpeting_stone_studio'
+          id === 'trumpeting_stone_studio' ||
+          id === 'magdala_stone_studio'
         ? 'stone'
         : 'gold';
 
@@ -1156,7 +1177,7 @@ async function boot(): Promise<Temple> {
   let era: TempleEraId = 'bayis_shlishi';
   let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
-  let sequence: { id: GuideId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice } | null = null;
+  let sequence: { id: GuideId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice; hour: number | null } | null = null;
   // One place holds the sequence or the festival that is open, so starting either always ends the other.
   /** The stages as they were in the era in view. */
   const stagesOf = (id: GuideId) => stagesIn(id, era);
@@ -1165,6 +1186,8 @@ async function boot(): Promise<Temple> {
   const openAvodah = (): SequenceId | null => (sequence && !isFestival(sequence.id) ? sequence.id : null);
   /** True from the moment the viewer is shown the present hour until they choose anything else. */
   let following = false;
+  /** While the present hour is followed, the slider shows the hour in Jerusalem and the sky goes with it. */
+  let liveHourOn = false;
 
   // Camera, HUD and share links change synchronously. A first import applies
   // the *current* state, even if the viewer switched away while it loaded.
@@ -1316,7 +1339,7 @@ async function boot(): Promise<Temple> {
     async () => {
       const outdoors = attach((await import('./builders/harHabayisLife')).buildHarHabayisLife(materials), false);
       outdoors.setQuality(engine.quality);
-      engine.onAtmosphere(() => outdoors.setTimeOfDay(engine.timeOfDay));
+      engine.onAtmosphere(() => syncLifeNight());
       return outdoors;
     },
     (outdoors) => {
@@ -1367,7 +1390,14 @@ async function boot(): Promise<Temple> {
       controller.apply({ ...sceneState, active: true, sequenceId: id, stageIndex: sequence.stage }, era);
     },
   );
-  let festival: FestivalStagingController | undefined;
+  type FestivalController = FestivalStagingController & {
+    setShittah?(options: { soregChel: boolean; ezrasNashim: boolean }): void;
+  };
+  let festival: FestivalController | undefined;
+  const syncFestivalShittah = (): void => festival?.setShittah?.({
+    soregChel: shittah.outerCourt === 'soreg_chel',
+    ezrasNashim: shittah.ezrasNashim === 'included',
+  });
   /**
    * A festival may hold a vessel out of sight that a reading or an era is about to exchange. So it gives it back
    * first, and `syncFestival` then takes the new one.
@@ -1384,6 +1414,7 @@ async function boot(): Promise<Temple> {
         hud.notify('eventFailed');
         return null;
       }
+      syncFestivalShittah();
       festival.setQuality(engine.quality);
       festival.setExistingPlatform?.(existingPlatformOn);
       // Inside `temples`, where the source picker already looks. The set pieces belong to every era, so the
@@ -1747,6 +1778,7 @@ async function boot(): Promise<Temple> {
     syncEra(inEarlierEra());
     life?.setEzrasNashim(shittah.ezrasNashim === 'included');
     avodah?.setKeveshDirection?.(shittah.keveshDirection);
+    syncFestivalShittah();
     film.setShittah(shittah);
   };
   const setShittah = (options: Partial<ShittahOptions>): void => {
@@ -1786,8 +1818,11 @@ async function boot(): Promise<Temple> {
   };
 
   const startSequence = (
-    id: GuideId, index: number | string, playing: boolean, lighting: LightingChoice = sequence?.lighting ?? film.lighting,
+    id: GuideId, index: number | string, playing: boolean, given?: LightingChoice,
   ): void => {
+    // What to go back to when the sequence closes: the choice that was asked for, else the light as it stood. A free hour too.
+    const lighting: LightingChoice = given ?? sequence?.lighting ?? film.lighting;
+    const hour: number | null = given !== undefined ? null : sequence ? sequence.hour : film.manualSolarHour;
     const asked = ++request;
     // A festival is shown in its own era: no present-day dome or "Today only" view may stay over it.
     if (isFestival(id) && today !== 'off') setPresentDay('off');
@@ -1813,11 +1848,14 @@ async function boot(): Promise<Temple> {
     const before = openAvodah();
     // Another stage is the viewer's own choice. From then on the clock moves nothing.
     following = following && moment !== null && guideOf(moment) === id && moment.stageId === stageId;
+    if (!following) liveHourOn = false;
     film.pause();
     if (!vr?.isPresenting) film.flyTo(templeMeters(pos), templeMeters(target), fov);
     else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false);
     film.setLighting(following ? moment!.lighting : sceneState.lighting);
-    sequence = { id, stage, playing, seconds: 0, lighting };
+    // While the present hour is followed, its hour in Jerusalem is the light, not the preset of the stage.
+    if (following && liveHourOn) tickLiveHour();
+    sequence = { id, stage, playing, seconds: 0, lighting, hour };
     syncSequence(openAvodah() !== null);
     syncFestival(openFestival() !== null);
     syncLife(lifeAllowed());
@@ -1827,14 +1865,16 @@ async function boot(): Promise<Temple> {
 
   const exitSequence = (): void => {
     if (!sequence) return;
-    const { lighting } = sequence;
+    const { lighting, hour } = sequence;
     sequence = null;
     following = false;
+    liveHourOn = false;
     syncSequence(false);
     syncFestival(false);
     syncLife(lifeAllowed());
     syncEra(inEarlierEra());
-    film.setLighting(lighting);
+    if (hour !== null) film.setSolarHour(hour);
+    else film.setLighting(lighting);
     syncAddress();
   };
 
@@ -2602,7 +2642,19 @@ async function boot(): Promise<Temple> {
     moment = schedule.getLiveMikdashMoment(liveNow());
     following = true;
     startSequence(guideOf(moment), moment.stageId, false);
+    if (following) {
+      liveHourOn = true;
+      tickLiveHour();
+    }
   };
+
+  /** The sky shows the hour in Jerusalem while the present hour is followed. */
+  function tickLiveHour(): void {
+    if (!following || !liveHourOn) return;
+    const hour = jerusalemHour(liveNow());
+    const chosen = film.manualSolarHour;
+    if (chosen === null || Math.abs(chosen - hour) > 1e-3) film.setSolarHour(hour);
+  }
 
   /**
    * The clock moves on. The calendar always shows the present hour, but the scene goes along only when the
@@ -2610,15 +2662,17 @@ async function boot(): Promise<Temple> {
    */
   const followClock = (): void => {
     if (!schedule || !moment || film.flying || pending.size) return;
+    tickLiveHour();
     const next = schedule.getLiveMikdashMoment(liveNow());
     const moved = guideOf(next) !== guideOf(moment) || next.stageId !== moment.stageId;
     const lighter = next.lighting !== moment.lighting;
     const renamed = next.title.en !== moment.title.en || next.hebrewDate.formatted.en !== moment.hebrewDate.formatted.en;
     if (!moved && !lighter && !renamed) return;
-    const untouched = following && sequence !== null && !sequence.playing && film.lighting === moment.lighting && !strayed();
+    const sameLight = film.lighting === moment.lighting || (liveHourOn && film.manualSolarHour !== null);
+    const untouched = following && sequence !== null && !sequence.playing && sameLight && !strayed();
     moment = next;
     if (untouched && moved) goLive();
-    else if (untouched) film.setLighting(next.lighting);
+    else if (untouched) { if (!liveHourOn) film.setLighting(next.lighting); }
     else if (moved) following = false;
     syncLifeVisibility();
   };
@@ -2743,6 +2797,12 @@ async function boot(): Promise<Temple> {
         query.set('seq', sequence.id);
         query.set('stage', String(sequence.stage));
       }
+    } else if (film.manualSolarHour !== null) {
+      const hour = film.manualSolarHour;
+      // A preset hour keeps its old address. Any other hour is `hour=`, in quarters of an hour or finer.
+      const preset = TIMES_OF_DAY.find((name) => Math.abs(hourForTimeOfDay(name) - hour) < 1e-6);
+      if (preset) query.set('lighting', preset);
+      else query.set('hour', String(Math.round(hour * 100) / 100));
     } else if (film.lighting !== 'auto') {
       query.set('lighting', film.lighting);
     }
@@ -2778,9 +2838,34 @@ async function boot(): Promise<Temple> {
     lensCamera[2] = pos.z / unit;
     lens.update(lensCamera, !vr?.isPresenting && film.walking ? film.getWalkerState(walkerFrame).feetAmos : undefined);
   };
+  /**
+   * Who stands at his post follows the hour. In free roam only the Avodah of the present window is shown. A tour, a
+   * film, a sequence, a festival, a Story or a Playthrough tells its own tale and shows every actor it needs.
+   * Cheap: it returns early while window, mode and era stay as they were, so scrubbing in one window costs nothing.
+   */
+  let avodahKey = '';
+  const avodahBypass = (): boolean => Boolean(
+    openAvodah() || openFestival() || storyTheater?.active || playthroughCtrl?.active || film.isTourActive() || guidedTour?.active,
+  );
+  /** The crowd of Har HaBayis keeps the watch of the night when the sky is dark in a tale, and at the hour of the watch in free roam. */
+  const syncLifeNight = (): void => {
+    life?.setTimeOfDay(avodahBypass() ? engine.timeOfDay : avodahWindowForHour(film.solarHour).isNight ? 'twilight' : 'midday');
+  };
+  const syncAvodahClock = (): void => {
+    const hour = film.solarHour;
+    const window = avodahWindowForHour(hour);
+    const bypassGating = avodahBypass();
+    syncLifeNight();
+    const key = `${window.id}|${bypassGating}|${era}|${earlier ? 1 : 0}`;
+    if (key === avodahKey) return;
+    avodahKey = key;
+    kohanim.setAvodahSchedule(hour, bypassGating);
+    earlier?.syncAvodahVisibility();
+  };
   const ahead = new THREE.Vector3();
   /** Bring animation and interface in step with the film, without drawing. */
   const settle = (dt = 0) => {
+    syncAvodahClock();
     // Every film shows an ordinary day, whichever way it was started.
     if (film.mode === 'cinematic') exitSequence();
     engine.update(0, film.elapsed);
@@ -3255,6 +3340,14 @@ async function boot(): Promise<Temple> {
       });
     },
     refresh, exportGLB, setEra,
+    setSolarHour(hour) {
+      // The viewer's own hour ends the follow of the present hour. Only sky, light and who stands where change.
+      following = false;
+      liveHourOn = false;
+      film.setSolarHour(hour);
+      syncAvodahClock();
+      syncLifeVisibility();
+    },
     setClassroom(on) { void setClassroom(on).catch(studyError); },
     setKedushah,
     printSheet() { void printSheet().catch(studyError); },
@@ -3376,7 +3469,8 @@ async function boot(): Promise<Temple> {
   engine.terrain?.setWestBridgeVisible(startEra !== 'bayis_sheni');
   setEra(startEra, false);
   film.seek(startTime);
-  if (!startGuide && !startLighting) film.setLighting('auto');
+  if (startHour !== null && !startGuide && !startLighting) film.setSolarHour(startHour);
+  else if (!startGuide && !startLighting) film.setLighting('auto');
   const initialShittah = params.has('shittah')
     ? (params.get('shittah') ?? '')
     : (deterministic ? '' : (storedShittah() ?? ''));
@@ -3394,6 +3488,7 @@ async function boot(): Promise<Temple> {
   following = startMoment !== null;
   if (startGuide) startSequence(startGuide, startStage, false, startMoment ? 'auto' : startLighting ?? 'auto');
   else syncLife(lifeAllowed());
+  if (startHour !== null && !startLighting && !startMoment) film.setSolarHour(startHour);
   await waitForScene();
   film.land();
   const [at, look] = [point('at'), point('look')];
@@ -3707,6 +3802,24 @@ async function boot(): Promise<Temple> {
       });
     },
     getShareUrl: shareUrl,
+    setSolarHour(hour) {
+      actions.setSolarHour(hour);
+      settle();
+    },
+    getAvodahState() {
+      syncAvodahClock();
+      const hour = film.solarHour;
+      const [shown, hidden, earlierShown, earlierHidden]: string[][] = [[], [], [], []];
+      for (const figure of kohanim.group.children) {
+        if (figure.userData.activity === undefined) continue;
+        (figure.visible ? shown : hidden).push(`${figure.name}:${String(figure.userData.activity)}`);
+      }
+      earlier?.group.traverse((o) => {
+        if (!o.userData.__eraShared || o.userData.activity === undefined) return;
+        (o.visible ? earlierShown : earlierHidden).push(`${o.name}:${String(o.userData.activity)}`);
+      });
+      return { hour, window: avodahWindowForHour(hour).id, bypass: avodahBypass(), shown, hidden, earlierShown, earlierHidden };
+    },
   };
 }
 
@@ -3749,6 +3862,8 @@ window.__TEMPLE_APP__ = {
   seek: (seconds) => built().seek(seconds),
   setCamera: (pos, target, fov) => built().setCamera(pos, target, fov),
   setLighting: (preset) => built().setLighting(preset),
+  setSolarHour: (hour) => built().setSolarHour(hour),
+  getAvodahState: () => built().getAvodahState(),
   setHudMode: (mode) => built().setHudMode(mode),
   renderFrame: () => built().renderFrame(),
   getStats: () => built().getStats(),

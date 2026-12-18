@@ -28,6 +28,7 @@ import type { Activity, Garment } from '../data/dimensions';
 import type { MaterialLibrary } from '../materials/textures';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import type { QualityPreset } from '../engine/scene';
+import { isActivityActiveAtHour } from '../data/avodahSchedule';
 
 export interface BuiltKohanim {
   group: THREE.Group;
@@ -6190,6 +6191,11 @@ interface StationCast extends BuiltKohanim {
   updateForCamera(camera: THREE.Camera, options?: { immediate?: boolean }): void;
   hydrateAtCamera(camera: THREE.Camera): void;
   hydrateAll(): void;
+  /**
+   * Show only the stations whose Avodah is performed at `hour` (24-hour solar clock), or every station when
+   * `bypassGating` is true (guided tours, chapters, sequences, festivals). Never called: every station stays shown.
+   */
+  setAvodahSchedule(hour: number, bypassGating: boolean): void;
 }
 
 const KOHANIM_LOD_SCALE: Record<QualityPreset, number> = {
@@ -6261,19 +6267,28 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     return true;
   };
 
+  /** Stations whose Avodah is not performed at the hour of the schedule. Empty when the schedule is bypassed. */
+  const dormant = new Set<string>();
+  group.userData.dormantStations = dormant;
+
   const updateSubset = (elapsed: number, needed?: ReadonlySet<string>): void => {
     if (needed) {
       if (needed.size === 0) return;
       for (const figure of figures) {
-        if (needed.has(figure.figure.name)) animate(figure.motion, elapsed);
+        const id = figure.figure.name;
+        if (needed.has(id) && !dormant.has(id)) animate(figure.motion, elapsed);
       }
       for (const climber of climbers) {
-        if (needed.has(climber.id)) climber.walker.update(elapsed);
+        if (needed.has(climber.id) && !dormant.has(climber.id)) climber.walker.update(elapsed);
       }
       return;
     }
-    for (const figure of figures) animate(figure.motion, elapsed);
-    for (const climber of climbers) climber.walker.update(elapsed);
+    for (const figure of figures) {
+      if (figure.figure.visible) animate(figure.motion, elapsed);
+    }
+    for (const climber of climbers) {
+      if (!dormant.has(climber.id)) climber.walker.update(elapsed);
+    }
   };
 
   const update = (elapsed: number, onlyStations?: ReadonlySet<string>): void => {
@@ -6364,6 +6379,16 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       for (const station of figures) {
         applyLodDistances(station);
         applyShadowQuality(station);
+      }
+    },
+    setAvodahSchedule(hour: number, bypassGating: boolean) {
+      dormant.clear();
+      for (const station of figures) {
+        const { figure } = station;
+        const active = bypassGating || isActivityActiveAtHour(figure.userData.activity as Activity, hour);
+        figure.visible = active;
+        figure.userData.avodahActive = active;
+        if (!active) dormant.add(figure.name);
       }
     },
     hydrateAll() {

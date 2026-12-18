@@ -124,6 +124,7 @@ const KEILIM_ID_ORDER: Record<InspectableKliId, true> = {
   beqa_weight: true,
   tyropoeon_gold_bell: true,
   trumpeting_stone_studio: true,
+  magdala_stone_studio: true,
 };
 
 export const PASSPORT_ERA_IDS: readonly TempleEraId[] = TEMPLE_ERAS.map((e) => e.id);
@@ -171,6 +172,7 @@ const KEILIM_FALLBACK_LABELS: Readonly<Record<InspectableKliId, { readonly en: s
   shiloach_inscription: { en: 'Shiloach Inscription', he: 'כתובת השילוח' },
   beqa_weight: { en: 'Beqa Weight', he: 'משקולת בקע' },
   tyropoeon_gold_bell: { en: 'Gold Bell', he: 'פעמון הזהב' },
+  magdala_stone_studio: { en: 'Magdala Stone Replica', he: 'העתק אבן מגדל' },
   trumpeting_stone_studio: { en: 'Place of Trumpeting Stone', he: 'אבן בית התקיעה' },
 };
 
