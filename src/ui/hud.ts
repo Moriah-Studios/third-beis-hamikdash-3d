@@ -28,8 +28,9 @@ import { CHAPTER_HE, FESTIVAL_IDS, POI_HE } from '../data/i18n';
 import { avodahWindowForHour, formatSolarHour } from '../data/avodahSchedule';
 import type { Lang } from '../data/i18n';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
-import { getSequenceForEra } from '../data/sequences';
-import type { AvodahSequence, SequenceId } from '../data/sequences';
+import { AVODAH_REALISM_MODES, getSequenceForEra } from '../data/sequences';
+import type { AvodahRealismMode, AvodahSequence, SequenceId, SequenceStage } from '../data/sequences';
+import { getKorbanNote, KORBAN_STAGE_INFO } from '../data/korbanos';
 import type { LiveMikdashMoment } from '../data/liveSchedule';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoice } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
@@ -85,6 +86,8 @@ export interface SceneState {
   readonly sanctuaryCutaway: boolean;
   readonly classroom: boolean;
   readonly kedushah: boolean;
+  /** How the rites of the Avodah are drawn: clean classroom marks, or the halachic mechanics as they were done. */
+  readonly realism: AvodahRealismMode;
   readonly studyModalOpen: boolean;
 }
 
@@ -111,6 +114,8 @@ export interface HudActions {
   printSheet(): void;
   setClassroom(on: boolean): void;
   setKedushah(on: boolean): void;
+  /** Choose the classroom or the realistic view of the rites. Both toggles of the HUD show the choice. */
+  setRealismMode(mode: AvodahRealismMode): void;
   openKeilimStudio(id?: InspectableKliId): void;
   playAweMoment(id: AweMomentId): void;
   startPlaythrough(id: PlaythroughMenuId): void;
@@ -209,6 +214,43 @@ const TABS: readonly { id: DrawerTab; label: string; hint: string }[] = [
 type GuideList = 'daily' | 'festivals';
 
 const isFestival = (id: GuideId): id is FestivalEventId => (FESTIVAL_IDS as readonly string[]).includes(id);
+/** The sequences of the daily list. The Order of the Offerings stands beside the Tamid, not among the festivals. */
+const DAILY_GUIDES: readonly GuideId[] = ['tamid', 'korbanos'];
+/** The sequences whose rites have a classroom and a realistic view. */
+const REALISM_GUIDES: readonly GuideId[] = ['korbanos', 'tamid', 'yom_kippur'];
+const REALISM_KEYS: Readonly<Record<AvodahRealismMode, { label: string; hint: string }>> = {
+  classroom: { label: 'realismClassroom', hint: 'realismClassroomHint' },
+  realistic: { label: 'realismRealistic', hint: 'realismRealisticHint' },
+};
+
+/**
+ * The segmented Classroom | Realistic toggle. The settings menu shows it with its label and a line of help; the stage
+ * player shows the pill alone. Every button carries `data-realism`, so one pass keeps both in step.
+ */
+const realismToggle = (lang: Lang, place: 'settings' | 'stage'): string => {
+  const w = (key: string): string => escapeHtml(t(lang, key));
+  const buttons = AVODAH_REALISM_MODES.map((mode) => `<button type="button" data-realism="${mode}" aria-pressed="${mode === 'classroom'}" title="${w(REALISM_KEYS[mode].hint)}">${
+    mode === 'realistic' ? '<i class="hud-realism-dot" aria-hidden="true"></i>' : ''}${w(REALISM_KEYS[mode].label)}</button>`).join('');
+  return place === 'settings'
+    ? `<div class="hud-realism hud-realism-settings" role="group" aria-label="${w('realismLabel')}">
+      <span class="hud-realism-label">${w('realismLabel')}</span>
+      <span class="hud-segment hud-realism-pill">${buttons}</span>
+      <span class="hud-realism-hint" data-realism-hint>${w(REALISM_KEYS.classroom.hint)}</span>
+    </div>`
+    : `<div class="hud-segment hud-realism-pill hud-realism-stage" data-ref="stageRealism" role="group" aria-label="${w('realismLabel')}" hidden>${buttons}</div>`;
+};
+
+/** The halachic class of a stage of the Order of the Offerings, and what the chosen view shows of it. */
+const korbanContext = (stage: SequenceStage, realism: AvodahRealismMode, lang: Lang): string => {
+  const kind = stage.sceneState.korbanStage;
+  if (!kind) return '';
+  const { classification } = KORBAN_STAGE_INFO[kind];
+  return `<div class="korban-context" data-classification="${classification}" data-realism-mode="${realism}">
+      <span class="korban-class-pill" title="${escapeHtml(t(lang, 'korbanClassLabel'))}">${escapeHtml(t(lang, classification))}</span>
+      <span class="korban-mode-pill">${escapeHtml(t(lang, REALISM_KEYS[realism].label))}</span>
+      <p class="korban-note">${escapeHtml(getKorbanNote(kind, realism, lang))}</p>
+    </div>`;
+};
 /** The second list. Yom Kippur is a sequence of the Avodah, and stands in its place in the year. */
 const GATHERINGS: readonly GuideId[] = FESTIVAL_IDS.flatMap((id): GuideId[] => (id === 'rosh_hashanah' ? [id, 'yom_kippur'] : [id]));
 
@@ -305,6 +347,7 @@ function template(lang: Lang): string {
       <button type="button" class="hud-button hud-mix-hrtf" data-ref="audioHrtf" aria-pressed="false">${w('audioHrtf')}</button>
     </div>
     <button type="button" class="hud-button" data-ref="classroom" aria-pressed="false">${w('classroomMode')}</button>
+    ${realismToggle(lang, 'settings')}
     <button type="button" class="hud-button" data-ref="kedushah" aria-pressed="false">${w('kedushahZones')}</button>
     <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
     <button type="button" class="hud-button" data-ref="shiurExtras">${w('shiurBuilder')}</button>
@@ -349,6 +392,7 @@ function template(lang: Lang): string {
       <p class="stage-compact-title" data-ref="stageTitle"></p>
     </div>
     <div class="stage-head-actions">
+      ${realismToggle(lang, 'stage')}
       <button type="button" class="hud-button" data-ref="stageToggle" aria-expanded="false">${w('stageShowDetails')}</button>
       <button type="button" class="hud-button" data-ref="stageExit">${w('exitSequence')}</button>
     </div>
@@ -482,10 +526,12 @@ const stageList = (guide: AvodahSequence | FestivalEventSpec, lang: Lang): strin
         <li><button type="button" data-sequence="${guide.id}" data-stage="${i}"><span>${i + 1}</span>${escapeHtml(stage[lang].title)}</button></li>`).join('')}
       </ol>`;
 
-/** The order of an ordinary day in the era in view. */
+/** The order of an ordinary day in the era in view, and beside it the Order of the Offerings. */
 const dailyPanel = (lang: Lang, era: TempleEraId): string => {
   const tamid = getSequenceForEra('tamid', era);
   const text = tamid[lang];
+  const korbanos = getSequenceForEra('korbanos', era);
+  const order = korbanos[lang];
   return `${panelHead(lang, 'listDaily', 'dailyNote')}
   <section class="sequence">
     <h4>${escapeHtml(text.title)}</h4>
@@ -493,6 +539,16 @@ const dailyPanel = (lang: Lang, era: TempleEraId): string => {
     <p class="src-summary">${escapeHtml(text.overview)}</p>
     <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="tamid">${escapeHtml(t(lang, 'startSequence'))}</button>
     ${stageList(tamid, lang)}
+  </section>
+  <section class="sequence sequence-korbanos">
+    <h4>${escapeHtml(t(lang, 'korbanos'))}</h4>
+    <p class="sequence-sub">${escapeHtml(order.subtitle)}</p>
+    <p class="src-summary">${escapeHtml(t(lang, 'korbanosListNote'))}</p>
+    <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="korbanos">${escapeHtml(t(lang, 'startSequence'))}</button>
+    <details data-sequence-list="korbanos">
+      <summary>${escapeHtml(t(lang, 'eventStages', korbanos.stages.length))}</summary>
+      <p class="src-summary">${escapeHtml(order.overview)}</p>${stageList(korbanos, lang)}
+    </details>
   </section>`;
 };
 
@@ -1030,6 +1086,14 @@ export class TempleHUD {
     }
     if (this.changed('classroom', state.classroom)) this.ref('classroom').setAttribute('aria-pressed', String(state.classroom));
     if (this.changed('kedushah', state.kedushah)) this.ref('kedushah').setAttribute('aria-pressed', String(state.kedushah));
+    if (this.changed('realism', state.realism)) {
+      for (const button of this.element.querySelectorAll<HTMLElement>('[data-realism]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.realism === state.realism));
+      }
+      for (const hint of this.element.querySelectorAll<HTMLElement>('[data-realism-hint]')) {
+        hint.textContent = t(this.lang, REALISM_KEYS[state.realism].hint);
+      }
+    }
     if (this.changed('shittah', state.shittah)) this.syncShittah();
     const listed = this.changed('events', state.events) || eraChanged;
     if (listed) this.syncFestivals();
@@ -1197,10 +1261,13 @@ export class TempleHUD {
       panel.setAttribute('aria-label', t(this.lang, festival ? 'festivalsTitle' : 'avodahTitle'));
       this.write('stageExit', t(this.lang, festival ? 'exitEvent' : 'exitSequence'));
       // The drawer lists what is open, whichever way it was opened.
-      this.showGuideList(sequence.id === 'tamid' ? 'daily' : 'festivals');
+      this.showGuideList(DAILY_GUIDES.includes(sequence.id) ? 'daily' : 'festivals');
     }
-    if (this.changed('stage', sequence?.stage ?? null) || listed || idChanged) {
+    const { realism } = this.actions.state;
+    const realismChanged = this.changed('stageRealism', realism);
+    if (this.changed('stage', sequence?.stage ?? null) || listed || idChanged || (realismChanged && sequence?.id === 'korbanos')) {
       panel.hidden = !sequence;
+      this.ref('stageRealism').hidden = !sequence || !REALISM_GUIDES.includes(sequence.id);
       this.element.classList.toggle('has-stage', sequence !== null);
       this.syncStageExpanded();
       for (const row of this.element.querySelectorAll<HTMLElement>('[data-stage]')) {
@@ -1219,6 +1286,7 @@ export class TempleHUD {
         this.ref('stageTitle').title = title;
         const body = this.ref('stageBody');
         body.innerHTML = stageBody(currentStage, this.lang);
+        if (sequence.id === 'korbanos') body.querySelector('.stage-sub')!.insertAdjacentHTML('afterend', korbanContext(currentStage as SequenceStage, realism, this.lang));
         if ('practice' in guide) {
           body.querySelector('.stage-sub')!.insertAdjacentHTML('beforeend', practiceBadge(guide, this.actions.state.events!, this.lang));
           body.querySelector('.stage-narration')!.insertAdjacentHTML('afterend', eraNote(guide, this.lang));
@@ -1438,6 +1506,14 @@ export class TempleHUD {
     study('printSheet', this.actions.printSheet);
     study('classroom', () => this.actions.setClassroom(!this.actions.state.classroom));
     study('kedushah', () => this.actions.setKedushah(!this.actions.state.kedushah));
+    // The menu stays open, so the viewer sees the choice take hold.
+    this.ref('extras').addEventListener('click', (event) => {
+      const button = (event.target as Element).closest<HTMLElement>('[data-realism]');
+      const mode = button?.dataset.realism as AvodahRealismMode | undefined;
+      if (!button || !mode) return;
+      this.actions.setRealismMode(mode);
+      this.actions.refresh();
+    }, { signal });
     this.bindDrawer(signal);
     this.bindStage(signal);
     this.bindPad(signal);
@@ -1623,6 +1699,7 @@ export class TempleHUD {
       else if (ref === 'stagePrev') this.goToStage(-1);
       else if (ref === 'stageNext') this.goToStage(1);
       else if (ref === 'stagePlay') actions.playSequence(!sequence.playing);
+      else if (button.dataset.realism) actions.setRealismMode(button.dataset.realism as AvodahRealismMode);
       else if (ref === 'stageToggle') {
         this.stageExpanded = !this.stageExpanded;
         this.syncStageExpanded();

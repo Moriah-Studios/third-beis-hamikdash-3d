@@ -1,9 +1,20 @@
 import { KIYOR, KOHANIM_STATIONS, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from './eras'
 import type { DailyAvodahSlotId } from './liveSchedule'
+import { getKorbanosSequenceForEra, KORBANOS_SEQUENCE, type KorbanStageKind } from './korbanos'
 import type { TorahCitation } from './sources'
 
-export type SequenceId = 'yom_kippur' | 'tamid'
+export type { KorbanStageKind } from './korbanos'
+
+export type SequenceId = 'yom_kippur' | 'tamid' | 'korbanos'
+
+/**
+ * How the rites are drawn. `classroom` shows clean, schematic motions and marks; `realistic` shows the halachic mechanics as they
+ * were done (see `getKorbanNote` in `korbanos.ts`). It is orthogonal to the stage: seeking a stage never changes it.
+ */
+export type AvodahRealismMode = 'classroom' | 'realistic'
+export const AVODAH_REALISM_MODES: readonly AvodahRealismMode[] = ['classroom', 'realistic']
+export const DEFAULT_AVODAH_REALISM: AvodahRealismMode = 'classroom'
 export type KohenGadolGarmentMode = 'bigdei_zahav' | 'bigdei_lavan'
 export type KohenGadolPoseSpot =
   | 'default_heichal'
@@ -25,6 +36,10 @@ export interface SequenceSceneState {
   crimsonThread: 'none' | 'red' | 'white'
   holyOfHoliesIncense: boolean
   showBullOfferings: boolean
+  /** Which rite of Seder HaKorbanos is shown. Set on every stage of `KORBANOS_SEQUENCE` and absent elsewhere. */
+  korbanStage?: KorbanStageKind
+  /** The chosen view. Absent means `DEFAULT_AVODAH_REALISM`. */
+  realism?: AvodahRealismMode
 }
 
 interface StageText {
@@ -779,6 +794,7 @@ export const TAMID_SEQUENCE: AvodahSequence = {
 export const AVODAH_SEQUENCES: Readonly<Record<SequenceId, AvodahSequence>> = {
   yom_kippur: YOM_KIPPUR_SEQUENCE,
   tamid: TAMID_SEQUENCE,
+  korbanos: KORBANOS_SEQUENCE,
 }
 
 type StageChange = {
@@ -1322,7 +1338,7 @@ const dailyChangesByEra: Record<EarlierEra, DailyChanges> = {
   bayis_sheni: {},
 }
 
-function adaptSequence(sequenceId: SequenceId, era: EarlierEra): AvodahSequence {
+function adaptSequence(sequenceId: Exclude<SequenceId, 'korbanos'>, era: EarlierEra): AvodahSequence {
   const sequence = AVODAH_SEQUENCES[sequenceId]
   const temple = TEMPLE_ERA_MAP[era]
   const yomKippur = sequenceId === 'yom_kippur'
@@ -1354,6 +1370,8 @@ function adaptSequence(sequenceId: SequenceId, era: EarlierEra): AvodahSequence 
 const eraSequences = new Map<string, AvodahSequence>()
 
 export function getSequenceForEra(sequenceId: SequenceId, era: TempleEraId): AvodahSequence {
+  // Seder HaKorbanos carries its own views and era text for all six eras.
+  if (sequenceId === 'korbanos') return getKorbanosSequenceForEra(era)
   if (era === 'bayis_shlishi') return AVODAH_SEQUENCES[sequenceId]
   const key = era + ':' + sequenceId
   const cached = eraSequences.get(key)

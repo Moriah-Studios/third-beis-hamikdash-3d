@@ -22,8 +22,8 @@ import { AMAH, MIZBEACH_HAOLAH, ULAM, amah, meters } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import type { DailyAvodahSlotId } from '../data/liveSchedule';
-import { DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
-import type { KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
+import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
+import type { AvodahRealismMode, KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, markShadowOnly, onlyFullDetail, simplifyGeometry } from '../engine/visibility';
@@ -34,6 +34,8 @@ import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
+import { buildKorbanosStage } from './korbanosStage';
+import type { KorbanosStage } from './korbanosStage';
 import { avodahAnchorsFor, buildDailyAvodahCast } from './livingAvodah';
 import type { LivingCast } from './livingAvodah';
 import { box, createWorkshop, oval } from './sacredVessels';
@@ -54,6 +56,12 @@ export interface AvodahSequenceController {
   setKeveshDirection?: (dir: 'south' | 'east') => void;
   /** Light of the hour for the cloud of Ketores. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
+  /**
+   * Choose the classroom view or the realistic view of the rites. It takes effect at once on the stage in view, and it stays while
+   * stages are stepped: `apply` keeps it whenever `state.realism` is undefined.
+   */
+  setRealismMode(mode: AvodahRealismMode): void;
+  getRealismMode(): AvodahRealismMode;
   /** Hide the scene and give back the buffers of its living people, its vessels and the earlier era in view. */
   dispose: () => void;
 }
@@ -2553,7 +2561,7 @@ function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly): Rows 
       for (let j = Math.ceil((z - dz) / pitch); j * pitch <= z + dz; j++) occupied.add(key(i, j));
     }
   };
-  for (const id of ['yom_kippur', 'tamid'] as const) {
+  for (const id of ['yom_kippur', 'tamid', 'korbanos'] as const) {
     for (const { cameraAmos: { pos: [x, , z] } } of getSequenceForEra(id, era).stages) {
       // 3½ amos plus the reach of the figure and the stagger of the row, even below a high camera.
       reserve(x, z, bowing ? 5.5 : 4.4, bowing ? 4.8 : 4.5);
@@ -3033,6 +3041,11 @@ export function buildAvodahSequences(
     }
     return cloudMaster;
   };
+  /** The animals of Seder HaKorbanos: new ones each time, which the stage frees with its rite. */
+  const korbanBeasts = {
+    bull: () => sculptBeast('korban_olah_bull', YOUNG_BULL, beastMaterials, 17),
+    lamb: () => sculptBeast('korban_lamb', LAMB, beastMaterials, 33),
+  };
   const thirdRites = ritesOf('bayis_shlishi', group);
   // The engine watches `eraGroup` for moving people, and so it keeps their shadows up to date.
   const thirdCasts = castsOf('bayis_shlishi', eraGroup);
@@ -3222,6 +3235,10 @@ export function buildAvodahSequences(
 
   let current: SequenceSceneState = DEFAULT_SEQUENCE_STATE;
   let present: TempleEraId = 'bayis_shlishi';
+  /** The view of the rites that the viewer chose. A snapshot without `realism` never changes it. */
+  let realismMode: AvodahRealismMode = DEFAULT_AVODAH_REALISM;
+  /** The offerings, the blood and the realistic work of the Korbanos. Built when first shown. */
+  let korban: KorbanosStage | null = null;
   let scene = third;
   let shown: BuiltKohanim | null = null;
   let last = 0;
@@ -3277,6 +3294,7 @@ export function buildAvodahSequences(
     const goats = scene.goats;
     if (thread?.group.visible) thread.update(elapsed);
     if (cloud?.group.visible) cloud.update(elapsed);
+    if (korban?.group.visible) korban.update(elapsed);
     // A calm breath, at most a few millimetres.
     if (bull?.visible) bull.scale.x = 1 + 0.008 * Math.sin(elapsed * 1.5);
     if (goats?.visible) for (let i = 0; i < goats.children.length; i++) goats.children[i]!.scale.x = 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2);
@@ -3293,8 +3311,23 @@ export function buildAvodahSequences(
     if (current.active) pose(elapsed);
   };
 
+  /** Show the stage of the Korbanos, or the realistic blood that the Tamid and Yom Kippur add, in the view that is chosen. */
+  const syncKorban = (state: SequenceSceneState, era: TempleEraId): void => {
+    const wanted = state.active && (state.sequenceId === 'korbanos'
+      || (realismMode === 'realistic' && (state.sequenceId === 'tamid' || state.sequenceId === 'yom_kippur')));
+    if (!korban && !wanted) return;
+    korban ??= buildKorbanosStage(materials, korbanBeasts);
+    const host = era === 'bayis_shlishi' ? group : eraGroup;
+    if (korban.group.parent !== host) host.add(korban.group);
+    korban.apply(state, era, realismMode);
+    korban.update(last);
+    korban.group.updateMatrixWorld(true);
+  };
+
   const apply = (state: SequenceSceneState, era: TempleEraId = present): void => {
     const before = current.active && era === present ? current.crimsonThread : 'none';
+    // The choice of the viewer stays through the stages: a snapshot that has no `realism` does not reset it.
+    if (state.realism) realismMode = state.realism;
     current = { ...state };
     const { active, kohenGadolSpot: spot } = state;
     if (shown) shown.group.visible = false;
@@ -3359,6 +3392,7 @@ export function buildAvodahSequences(
         thread.whiten(thread_ === 'white' && turning === null ? 1 : 0);
       }
     }
+    syncKorban(state, era);
     if (active) {
       applyQualityToSubtree(group);
       applyQualityToSubtree(eraGroup);
@@ -3383,6 +3417,14 @@ export function buildAvodahSequences(
   return {
     group, eraGroup, apply, update,
     setEra: (era) => { if (era !== present) apply(current, era); },
+    setRealismMode(mode) {
+      if (mode === realismMode) return;
+      realismMode = mode;
+      // Redraw the stage in view in place: nothing else about the scene changes. `current` is what `setEra` and `setKeveshDirection` apply again.
+      current = { ...current, realism: mode };
+      if (current.active) syncKorban(current, present);
+    },
+    getRealismMode: () => realismMode,
     setQuality(next: QualityPreset) {
       quality = next;
       applyStockQuality();
@@ -3405,6 +3447,8 @@ export function buildAvodahSequences(
     },
     dispose() {
       apply(DEFAULT_SEQUENCE_STATE);
+      korban?.dispose();
+      korban = null;
       leave(present);
       // Dispose cached Third Temple Kohen Gadol figures (workers & skeletons; shared workshop geometries stay cached in kohanim.ts).
       for (const fig of figures.values()) {

@@ -1746,6 +1746,83 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       he: 'הקנייה, המזבח והמקום מפורשים בכתובים. מראה הגורן בסיפור משוחזר.',
     },
   },
+  // Seder HaKorbanos (src/data/korbanos.ts). The Hebrew is in sourcesHe.ts.
+  {
+    id: 'korbanos_seder', category: 'avodah', titleEn: 'Seder HaKorbanos · the order of the offerings', titleHe: 'סדר הקרבנות',
+    focusAmos: view([30, 22, 40], [0, 8, 0], 55),
+    summary: 'The Torah sets out the offerings in the first chapters of Vayikra: Olah, Minchah, Shelamim, Chatas and Asham. The Mishnah in Zevachim gives the place of each: Kodshei Kodashim are slaughtered north of the altar and eaten by male Kohanim within the Azarah, while Kodashim Kalim are slaughtered anywhere in the Azarah and eaten in all of Yerushalayim. It also gives how the blood of each is given on the altar.',
+    citations: [
+      cite('Vayikra', '1:1–7:38', 'The laws of the Olah, Minchah, Shelamim, Chatas and Asham.'),
+      cite('Mishnah Zevachim', '5:1–8', 'The place of slaughter, the giving of the blood and the eating of every offering.'),
+      middos('3:1–5', 'The altar, its red line, the drain holes at its corner, the rings and Beis HaMitbachayim.'),
+    ],
+    reconciliation: 'The eight scenes show one example of each kind of rite. The animals, the Kohanim and the order of the camera views are a choice of this model.',
+    certainty: {
+      level: 'explicit',
+      en: 'The places and the order of the rites are stated in the Torah and the Mishnah. The figures and their poses are reconstructed.',
+      he: 'מקומות העבודות וסדרן מפורשים בתורה ובמשנה. הדמויות ותנוחותיהן משוחזרות.',
+    },
+  },
+  {
+    id: 'korban_chatas_karnos', category: 'avodah', titleEn: 'The Chatas on the four horns', titleHe: 'מתן דם החטאת על ארבע הקרנות',
+    focusAmos: view([25, 18.5, 25], [13.5, 12.4, 13.5], 50),
+    summary: 'The blood of an outer Chatas is put with the finger on the four horns of the altar, above the red line. The Kohen goes up the Kevesh, turns onto the Sovev and gives at the south-eastern, north-eastern, north-western and south-western horns, turning always to his right. The remnant is poured on the southern Yesod. Inner offerings are sprinkled toward the Paroches and on the golden altar instead.',
+    citations: [
+      cite('Vayikra', '4:27–31', 'The Chatas of an individual: blood on the horns with the finger, and the rest at the base.'),
+      cite('Mishnah Zevachim', '5:1–3', 'The inner offerings, and the order of the four horns for the outer Chatas.'),
+    ],
+    certainty: {
+      level: 'explicit',
+      en: 'The Mishnah gives the path and the order of the horns. The marking of the blood in the model is schematic.',
+      he: 'המשנה מפרשת את הדרך ואת סדר הקרנות. סימון הדם בדגם הוא סכמטי.',
+    },
+  },
+  {
+    id: 'korban_shelamim_todah', category: 'avodah', titleEn: 'Shelamim and Todah', titleHe: 'שלמים ותודה',
+    focusAmos: view([17.13, 8.6, -44.61], [4.9, 5.7, -43.28], 48),
+    summary: 'Shelamim and Todah are Kodashim Kalim. They are slaughtered anywhere in the Azarah and their blood is given as two gifts that are four. The fats, the breast and the right thigh are waved by the owner with the Kohen’s hands beneath his. The fats are burned, the breast and thigh go to the Kohanim, and the owner eats the rest in Yerushalayim. A Todah comes with forty loaves, ten of each of four kinds, and the Kohen takes one of each.',
+    citations: [
+      cite('Vayikra', '7:11–34', 'The Todah and its loaves, the waving of the breast, and the right thigh for the Kohen.'),
+      cite('Mishnah Zevachim', '5:6–7', 'Where they are slaughtered, how the blood is given, and when and where they are eaten.'),
+      cite('Mishnah Menachos', '5:6, 7:1', 'The waving of the parts of Shelamim, and the forty loaves of the Todah.'),
+    ],
+    certainty: {
+      level: 'explicit',
+      en: 'The laws of the waving and the loaves are stated in the Torah and the Mishnah. The figures are reconstructed.',
+      he: 'דיני התנופה והחלות מפורשים בתורה ובמשנה. הדמויות משוחזרות.',
+    },
+  },
+  {
+    id: 'korban_menachos_haof', category: 'avodah', titleEn: 'Menachos and bird offerings', titleHe: 'מנחות וקרבנות העוף',
+    focusAmos: view([-22, 9.4, 23.5], [-15.4, 5.2, 15.4], 48),
+    summary: 'A Minchah of fine flour, oil and frankincense is brought near to the south-western corner of the altar. The Kohen takes a handful with his three middle fingers and burns it with all the frankincense, and the Kohanim eat the rest. Bird offerings are nipped with the thumbnail. The Olas HaOf is done above the red line at the south-eastern corner and the Chatas HaOf below it at the south-western corner.',
+    citations: [
+      cite('Vayikra', '1:14–17', 'The Olah of a bird.'),
+      cite('Vayikra', '2:1–13', 'The Minchah of fine flour, its handful, and salt on every offering.'),
+      cite('Mishnah Menachos', '1:2', 'The Kometz.'),
+      cite('Mishnah Zevachim', '6:2, 6:4–5', 'The south-western corner for the Chatas HaOf and the Hagashos, and the Melikah of each bird.'),
+    ],
+    certainty: {
+      level: 'explicit',
+      en: 'The corners and the order of the rites are stated in the Mishnah. The vessels and figures are reconstructed.',
+      he: 'הקרנות וסדר העבודות מפורשים במשנה. הכלים והדמויות משוחזרים.',
+    },
+  },
+  {
+    id: 'adar_shulchanim', category: 'avodah', titleEn: 'The tables of Adar · the half-shekel', titleHe: 'השולחנות של אדר · מחצית השקל',
+    summary: 'On the first of Adar the call goes out for the half-shekel, which pays for the offerings of the community. On the fifteenth the money changers set up their tables in the towns, and on the twenty-fifth in the Mikdash. In the Mikdash one who needs libations pays the officer of the tokens (Chosamos) and receives his drink-offering for the token.',
+    citations: [
+      cite('Shmos', '30:11–16', 'The half-shekel for the service of the Ohel Moed.'),
+      cite('Mishnah Shekalim', '1:1, 1:3', 'The call on the first of Adar, and the tables in the towns and in the Mikdash.'),
+      cite('Mishnah Shekalim', '5:3–4', 'The four tokens and the officer who sells the libations for them.'),
+    ],
+    reconciliation: 'The Mishnah does not say where in the Mikdash the tables stood, so the model does not place them.',
+    certainty: {
+      level: 'explicit',
+      en: 'The dates and the tables are stated in the Mishnah. Their place in the Mikdash is not recorded.',
+      he: 'הזמנים והשולחנות מפורשים במשנה. מקומם במקדש אינו מפורש.',
+    },
+  },
 ]
 
 // ---------------------------------------------------------------------------

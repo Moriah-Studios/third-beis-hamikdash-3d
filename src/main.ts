@@ -76,8 +76,8 @@ import type { LiveMikdashMoment } from './data/liveSchedule';
 import { ambientSupersededStations, avodahWindowForHour, dailyAvodahSlotForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
 import type { AmbientAvodahSlotId } from './data/avodahSchedule';
 import type { LivingCast } from './builders/livingAvodah';
-import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
-import type { SequenceId, SequenceStage } from './data/sequences';
+import { AVODAH_REALISM_MODES, AVODAH_SEQUENCES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
+import type { AvodahRealismMode, SequenceId, SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_MAP } from './data/sources';
@@ -334,6 +334,27 @@ function persistShittah(options: ShittahOptions): void {
     const next = here.href.replace(/%2C/g, ',').replace(/%3A/g, ':');
     if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
   }
+}
+
+const REALISM_KEY = 'beis-hamikdash:realism';
+const asRealism = (value: string | null): AvodahRealismMode | null =>
+  AVODAH_REALISM_MODES.find((mode) => mode === value) ?? null;
+/** The view of the rites: `?realism=` first, then the stored choice, then the classroom view. */
+const startRealism: AvodahRealismMode = asRealism(params.get('realism')) ?? asRealism(storedValue(REALISM_KEY)) ?? DEFAULT_AVODAH_REALISM;
+
+/** Remember the view of the rites, and keep `?realism=` in the address in step, so that a reload never undoes the choice. */
+function persistRealism(mode: AvodahRealismMode): void {
+  try {
+    if (mode === DEFAULT_AVODAH_REALISM) window.localStorage.removeItem(REALISM_KEY);
+    else window.localStorage.setItem(REALISM_KEY, mode);
+  } catch {
+    // Without storage the choice lasts until the page is closed.
+  }
+  const here = new URL(window.location.href);
+  if (mode === DEFAULT_AVODAH_REALISM) here.searchParams.delete('realism');
+  else here.searchParams.set('realism', mode);
+  const next = here.href.replace(/%2C/g, ',').replace(/%3A/g, ':');
+  if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
 }
 
 type Temple = Required<Omit<TempleAppApi, 'ready'>>;
@@ -1385,12 +1406,14 @@ async function boot(): Promise<Temple> {
     },
   );
   let avodah: AvodahSequenceController | undefined;
+  let realismMode: AvodahRealismMode = startRealism;
   const syncSequence = onDemand(
     async () => {
       void skinMaps.loadCharacterPhotos();
       const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, skinMaps, bases), true);
       avodah = service;
       service.setQuality(engine.quality);
+      service.setRealismMode(realismMode);
       service.setKeveshDirection?.(shittah.keveshDirection);
       // The scenes of the earlier eras stand outside the rooms of the Third House, so the engine must not cull them by those.
       temples.add(service.eraGroup);
@@ -1402,7 +1425,7 @@ async function boot(): Promise<Temple> {
       const id = openAvodah();
       if (!sequence || !id) return controller.apply(DEFAULT_SEQUENCE_STATE, era);
       const { sceneState } = stageOf(sequence);
-      controller.apply({ ...sceneState, active: true, sequenceId: id, stageIndex: sequence.stage }, era);
+      controller.apply({ ...sceneState, realism: realismMode, active: true, sequenceId: id, stageIndex: sequence.stage }, era);
     },
   );
   type FestivalController = FestivalStagingController & {
@@ -2851,6 +2874,7 @@ async function boot(): Promise<Temple> {
       if (film.lighting === 'auto' && film.time > 0) query.set('t', String(Math.round(film.time * 10) / 10));
     }
     query.set('q', engine.quality);
+    if (realismMode !== DEFAULT_AVODAH_REALISM) query.set('realism', realismMode);
     // Commas and colons are allowed in a query, and the link stays readable with them.
     const text = query.toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
     return `${window.location.origin}${window.location.pathname}?${text}`;
@@ -3494,6 +3518,7 @@ async function boot(): Promise<Temple> {
       get sanctuaryCutaway() { return cutawayOn; },
       get classroom() { return classroom?.enabled ?? false; },
       get kedushah() { return kedushahOn; },
+      get realism() { return realismMode; },
       get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen); },
     },
     loadEvents() {
@@ -3514,6 +3539,16 @@ async function boot(): Promise<Temple> {
     },
     setClassroom(on) { void setClassroom(on).catch(studyError); },
     setKedushah,
+    setRealismMode(mode) {
+      if (mode === realismMode || !asRealism(mode)) return;
+      realismMode = mode;
+      persistRealism(mode);
+      avodah?.setRealismMode(mode);
+      // The stage in view is drawn again in the chosen view.
+      syncSequence(openAvodah() !== null);
+      hud.sync();
+      refresh();
+    },
     printSheet() { void printSheet().catch(studyError); },
     openPassport() { void openPassport().catch(studyError); },
     openGuidedTour() { void openGuidedTour().catch(studyError); },

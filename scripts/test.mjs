@@ -1083,6 +1083,206 @@ async function checkSystemicPass8(vite) {
   assert.equal(failures.length, 0, `Pass #8 Systemic Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
 }
 
+/**
+ * Pass #9: Seder HaKorbanos (8 stages in all six eras), the Classroom | Realistic view, the laws of the zones for the
+ * offerings with Tzafon, the pilgrims and the korbanos stage without PointLights, and the HUD wiring of the toggle.
+ */
+async function checkKorbanosPass9(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const seqMod = await vite.ssrLoadModule('/src/data/sequences.ts');
+  const korbanos = await vite.ssrLoadModule('/src/data/korbanos.ts');
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { TEMPLE_ERAS, ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const dims = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const zones = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
+  const { UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const eras = TEMPLE_ERAS.map(({ id }) => id);
+  const checks = [];
+  const check = (label, fn) => checks.push([label, fn]);
+
+  check('1a. KORBANOS_SEQUENCE: 8 stages in all 6 eras, one per KorbanStageKind, bilingual citations, pure Hebrew', () => {
+    assert.equal(eras.length, 6, 'six eras expected');
+    assert.equal(seqMod.AVODAH_SEQUENCES.korbanos, korbanos.KORBANOS_SEQUENCE, "AVODAH_SEQUENCES.korbanos must be KORBANOS_SEQUENCE");
+    assert.equal(korbanos.KORBAN_STAGE_KINDS.length, 8);
+    for (const era of eras) {
+      const seq = seqMod.getSequenceForEra('korbanos', era);
+      assert.equal(seq.id, 'korbanos');
+      assert.equal(seq.stages.length, 8, `${era}: korbanos must have 8 stages`);
+      seq.stages.forEach((stage, i) => {
+        const kind = korbanos.KORBAN_STAGE_KINDS[i];
+        assert.equal(stage.id, kind, `${era} stage ${i} id`);
+        assert.equal(stage.sceneState.korbanStage, kind, `${era}/${kind}: sceneState.korbanStage`);
+        assert.ok(stage.durationSec > 0, `${era}/${kind}: duration`);
+        for (const lang of ['en', 'he']) {
+          const text = stage[lang];
+          assert.ok(text.title.trim() && text.narration.trim(), `${era}/${kind}/${lang}: empty title or narration`);
+          assert.ok(text.citations.length > 0, `${era}/${kind}/${lang}: no citations`);
+          for (const c of text.citations) assert.ok(c.work.trim() && c.ref.trim() && c.note.trim(), `${era}/${kind}/${lang}: incomplete citation`);
+        }
+        assert.equal(stage.he.citations.length, stage.en.citations.length, `${era}/${kind}: en/he citation counts differ`);
+      });
+      checkAllHeFields(seq, `korbanos[${era}]`);
+    }
+    checkAllHeFields(korbanos.KORBAN_STAGE_INFO, 'KORBAN_STAGE_INFO');
+    for (const kind of korbanos.KORBAN_STAGE_KINDS) {
+      const info = korbanos.KORBAN_STAGE_INFO[kind];
+      assert.ok(['kodshei_kodashim', 'kodashim_kalim'].includes(info.classification), `${kind}: classification`);
+      for (const mode of seqMod.AVODAH_REALISM_MODES) {
+        for (const lang of ['en', 'he']) assert.ok(korbanos.getKorbanNote(kind, mode, lang).trim(), `${kind}/${mode}/${lang}: empty note`);
+      }
+      assert.notEqual(korbanos.getKorbanNote(kind, 'classroom', 'en'), korbanos.getKorbanNote(kind, 'realistic', 'en'), `${kind}: the two views must say different things`);
+    }
+    assert.equal(korbanos.KORBAN_STAGE_INFO.korban_shelamim_todah.classification, 'kodashim_kalim', 'Shelamim are Kodashim Kalim (Zevachim 5:7)');
+    assert.equal(korbanos.KORBAN_STAGE_INFO.korban_olah_semichah.slaughterZone, 'north', 'the Olah is slaughtered in Tzafon (Vayikra 1:11)');
+    for (const id of ['korbanos_seder', 'korban_chatas_karnos', 'korban_shelamim_todah', 'korban_menachos_haof']) {
+      assert.ok(SOURCE_MAP[id], `SOURCE_ENTRIES is missing ${id}`);
+    }
+  });
+
+  check('1b. Every korbanos stage camera clears the floor, the altar, the Kevesh/ramp, the Ulam steps and the Kiyor in all 6 eras', () => {
+    const third = ERA_LAYOUT.bayis_shlishi;
+    const sheni = (era) => ({
+      floor: ERA_LAYOUT[era].levels.kohanim,
+      // Ezra's returnees added four amos on the south and the west (Middos 3:1, Zevachim 61b).
+      altar: { c: ERA_LAYOUT[era].altar, x: [-20, 16], z: [-16, 20], top: ERA_LAYOUT[era].altarTopY },
+      kiyor: { c: ERA_LAYOUT[era].kiyor, r: 3, top: ERA_LAYOUT[era].kiyor[1] + 5 },
+      blocks: [
+        { name: 'Kevesh', x: [ERA_LAYOUT[era].altar[0] - 8, ERA_LAYOUT[era].altar[0] + 8], z: [16, 52], top: ERA_LAYOUT[era].altarTopY },
+        { name: 'Ulam steps', x: [-51, -32], z: [-25, 25], top: ERA_LAYOUT[era].levels.ulam },
+      ],
+    });
+    const tent = {
+      floor: 0,
+      altar: { c: ERA_LAYOUT.mishkan.altar, x: [-2.5, 2.5], z: [-2.5, 2.5], top: 3.05 },
+      kiyor: { c: ERA_LAYOUT.mishkan.kiyor, r: 2, top: 4 },
+      blocks: [{ name: 'ramp', x: [-63, -55], z: [2, 14], top: 3.2 }],
+    };
+    const GEOMETRY = {
+      mishkan: tent,
+      shiloh: tent,
+      bayis_rishon: {
+        floor: 0,
+        altar: { c: ERA_LAYOUT.bayis_rishon.altar, x: [-10, 10], z: [-10, 10], top: 10.1 },
+        // The Yam of Shlomo stands in place of the Kiyor.
+        kiyor: { c: ERA_LAYOUT.bayis_rishon.sea, r: 6, top: 6 },
+        blocks: [],
+      },
+      bayis_sheni_ezra: sheni('bayis_sheni_ezra'),
+      bayis_sheni: sheni('bayis_sheni'),
+      bayis_shlishi: {
+        floor: third.azarahLevel,
+        altar: { c: third.altar, x: [-16, 16], z: [-16, 16], top: dims.MIZBEACH_HAOLAH.topY },
+        kiyor: { c: dims.KIYOR.position, r: 3, top: dims.KIYOR.position[1] + 4 },
+        blocks: [
+          { name: 'Kevesh', x: [-8, 8], z: [dims.KEVESH.foot[2] - 32, dims.KEVESH.foot[2]], top: dims.MIZBEACH_HAOLAH.topY },
+          { name: 'Ulam steps', x: [-50, -31], z: [-12, 12], top: third.azarahLevel + 6 },
+        ],
+      },
+    };
+    let views = 0;
+    for (const era of eras) {
+      const g = GEOMETRY[era];
+      const cams = korbanos.getKorbanosCameras(era);
+      for (const kind of korbanos.KORBAN_STAGE_KINDS) {
+        const { pos: [x, y, z], target, fov } = cams[kind];
+        const at = `${era}/${kind} camera [${x}, ${y}, ${z}]`;
+        assert.ok([x, y, z, ...target].every(Number.isFinite), `${at}: not finite`);
+        assert.ok(y >= g.floor + 1.5, `${at}: below the floor (${g.floor}) plus eye height`);
+        assert.ok(Math.hypot(x - target[0], y - target[1], z - target[2]) > 2, `${at}: target too close`);
+        assert.ok(fov === undefined || (fov >= 30 && fov <= 75), `${at}: fov ${fov}`);
+        const { c, x: ax, z: az, top } = g.altar;
+        const inAltar = x >= c[0] + ax[0] - 0.5 && x <= c[0] + ax[1] + 0.5 && z >= c[2] + az[0] - 0.5 && z <= c[2] + az[1] + 0.5;
+        assert.ok(!inAltar || y > top + 1, `${at}: inside the altar (top ${top})`);
+        const k = g.kiyor;
+        assert.ok(Math.hypot(x - k.c[0], z - k.c[2]) > k.r || y > k.top + 1, `${at}: inside the Kiyor`);
+        for (const b of g.blocks) {
+          const inside = x >= b.x[0] && x <= b.x[1] && z >= b.z[0] && z <= b.z[1];
+          assert.ok(!inside || y > b.top + 1, `${at}: inside the ${b.name}`);
+        }
+        views++;
+      }
+    }
+    assert.equal(views, 48);
+  });
+
+  check("2. AVODAH_REALISM_MODES defaults to 'classroom' and includes 'realistic'; HUD, main.ts and i18n wire the toggle", () => {
+    assert.deepEqual([...seqMod.AVODAH_REALISM_MODES], ['classroom', 'realistic']);
+    assert.equal(seqMod.DEFAULT_AVODAH_REALISM, 'classroom');
+    const keys = ['realismLabel', 'realismClassroom', 'realismClassroomHint', 'realismRealistic', 'realismRealisticHint', 'korbanos',
+      'korbanosListNote', 'korbanClassLabel', 'kodshei_kodashim', 'kodashim_kalim'];
+    for (const key of keys) {
+      assert.ok(UI_STRINGS.en[key]?.trim(), `i18n: missing English ${key}`);
+      assertPureHebrewValue(UI_STRINGS.he[key], `i18n.he.${key}`);
+    }
+    assert.equal(UI_STRINGS.en.korbanos, 'Order of the Offerings');
+    assert.equal(UI_STRINGS.he.korbanos, 'סדר הקרבנות');
+    const hud = read('src/ui/hud.ts');
+    assert.ok(/const DAILY_GUIDES: readonly GuideId\[\] = \['tamid', 'korbanos'\]/.test(hud), "hud.ts: 'korbanos' must be listed beside the Tamid");
+    assert.ok(/showGuideList\(DAILY_GUIDES\.includes\(sequence\.id\)/.test(hud), "hud.ts: an open 'korbanos' must show the daily list, not the festivals");
+    assert.ok(!/GATHERINGS[^\n]*korbanos/.test(hud), "hud.ts: 'korbanos' must not join the festivals");
+    assert.ok(/REALISM_GUIDES: readonly GuideId\[\] = \['korbanos', 'tamid', 'yom_kippur'\]/.test(hud), 'hud.ts: the stage-player toggle shows for korbanos, tamid and yom_kippur');
+    assert.equal((hud.match(/realismToggle\(lang, '(settings|stage)'\)/g) ?? []).length, 2, 'hud.ts: the toggle must stand in the settings menu and in the stage player');
+    const main = read('src/main.ts');
+    for (const needle of ["params.get('realism')", 'storedValue(REALISM_KEY)', "'beis-hamikdash:realism'", 'service.setRealismMode(realismMode)',
+      'avodah?.setRealismMode(mode)', "if (realismMode !== DEFAULT_AVODAH_REALISM) query.set('realism', realismMode)", 'realism: realismMode']) {
+      assert.ok(main.includes(needle), `main.ts must contain ${needle}`);
+    }
+    for (const rel of ['src/ui/hud.ts', 'src/data/i18n.ts', 'src/data/korbanos.ts']) checkInlineHeLiterals(path.join(ROOT, rel));
+  });
+
+  check('3. korbanosLawForZone: pure Hebrew in every zone of every era, and Tzafon north of the altar only', () => {
+    let laws = 0;
+    for (const era of eras) {
+      const areas = zones.kedushahAreas(era, DEFAULT_SHITTAH);
+      const seen = new Map(areas.map((a) => [a.zone.id, a.zone]));
+      seen.set('outside', zones.OUTSIDE);
+      for (const zone of seen.values()) {
+        for (const law of [zones.korbanosLawForZone(zone, undefined, undefined, era), zones.korbanosLawForZone(zone, 0, 0, era)]) {
+          for (const field of ['badge', 'slaughter', 'eating', 'source']) {
+            assert.ok(law[field]?.en?.trim(), `${era}/${zone.id}: empty ${field}.en`);
+            assertPureHebrewValue(law[field].he, `${era}/${zone.id}.${field}.he`);
+          }
+          laws++;
+        }
+      }
+      const [ax, , az] = ERA_LAYOUT[era].altar;
+      const half = era === 'mishkan' || era === 'shiloh' ? 2.5 : era === 'bayis_rishon' ? 10 : dims.MIZBEACH_HAOLAH.widths[0] / 2;
+      const north = [ax, az - half - 2];
+      const south = [ax, az + half + 2];
+      const at = ([x, z]) => zones.korbanosLawForZone(zones.resolveKedushahZone(x, z, era).zone, x, z, era);
+      const n = at(north);
+      assert.equal(n.tzafon, true, `${era}: north of the altar (${north}) must be Tzafon, got ${zones.resolveKedushahZone(...north, era).zone.id}`);
+      assert.ok(/צפון/.test(n.badge.he) && /Tzafon/.test(n.badge.en), `${era}: Tzafon badge`);
+      assert.ok(!at(south).tzafon, `${era}: south of the altar must not be Tzafon`);
+    }
+    assert.ok(laws > 0);
+  });
+
+  check('4. korbanosStage.ts and jerusalemPilgrims.ts allocate no PointLight and define TB_NO_POINT_LIGHTS', () => {
+    for (const rel of ['src/builders/korbanosStage.ts', 'src/builders/jerusalemPilgrims.ts']) {
+      assert.ok(fs.existsSync(path.join(ROOT, rel)), `${rel} is missing`);
+      const src = read(rel);
+      assert.ok(!/new\s+(?:THREE\.)?PointLight\b/.test(src), `${rel} must not allocate a PointLight`);
+      assert.ok(/TB_NO_POINT_LIGHTS/.test(src), `${rel} must define TB_NO_POINT_LIGHTS on its materials`);
+      checkInlineHeLiterals(path.join(ROOT, rel));
+    }
+  });
+
+  const failures = [];
+  console.log('\nPass #9 Seder HaKorbanos, Classroom | Realistic & Kedushah laws');
+  for (const [label, fn] of checks) {
+    try {
+      await fn();
+      console.log(`  PASS  ${label}`);
+    } catch (err) {
+      console.log(`  FAIL  ${label}\n        ${String(err?.message ?? err).split('\n')[0]}`);
+      failures.push(`${label}: ${err?.message ?? err}`);
+    }
+  }
+  assert.equal(failures.length, 0, `Pass #9 Korbanos Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
+}
+
 async function checkYomKippurPass7(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const eras = await vite.ssrLoadModule('/src/data/eras.ts');
@@ -1381,6 +1581,7 @@ async function main() {
     await checkFestivalSurfacesPass5(vite);
     await checkYomKippurPass7(vite);
     await checkSystemicPass8(vite);
+    await checkKorbanosPass9(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
