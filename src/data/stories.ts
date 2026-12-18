@@ -63,7 +63,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Shmuel I 1:3, 1:9 · Zevachim 118b', he: 'שמואל א׳ א׳, ג׳, ט׳ · זבחים קי״ח ע״ב' },
         glide: [
           { t: 0, pos: [-14, 6.2, 17], target: [-32, 2.2, 5], fov: 50 },
-          { t: 10, pos: [-32, 6.0, 15], target: [-54, 3.0, 3], fov: 50 },
+          { t: 10, pos: [-32, 6.0, 4], target: [-54, 3.0, 3], fov: 50 },
         ],
       },
       {
@@ -434,7 +434,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         glide: [
           { t: 0, pos: [372, 16, 58], target: [292, -24, 6], fov: 54 },
           { t: 7, pos: [334, 20, 42], target: [282, -20, 8], fov: 56 },
-          { t: 14, pos: [296, 8, 18], target: [196, 14, 2], fov: 56 },
+          { t: 14, pos: [296, 8, 4], target: [196, 14, 2], fov: 56 },
         ],
       },
     ],

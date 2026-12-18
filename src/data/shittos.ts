@@ -106,7 +106,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'rambam_rebbe',
-    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', evenHashtiyah: 'rambam_west', taimPlan: 'rambam_nested' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', evenHashtiyah: 'rambam_west', taimPlan: 'rambam_nested', lionFootprint: 'rambam_taper' },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
       summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Ezras Nashim with 4 unroofed corner chambers and 15 semicircular steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion. The Ezras Nashim is a schematic adaptation, 86 × 135 amos, fitted into the court of Yechezkel’s vision.',

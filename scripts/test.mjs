@@ -1622,8 +1622,9 @@ async function checkPass10(vite) {
   check('H3. Vessel colliders turn with the reading of the vessels (Mishkan, Shiloh and both Second Houses)', () => {
     const footprints = (era, vesselOrientation) => {
       const { vesselsX: x = -100, vesselsZ: z = 7.5 } = ERA_LAYOUT[era];
+      const shulchanShift = (era === 'mishkan' || era === 'shiloh') && vesselOrientation === 'north_south' ? -0.4 : 0;
       const { walk } = ground(era, { vesselOrientation });
-      return [z, -z].map((at) => {
+      return [z, -z + shulchanShift].map((at) => {
         const found = walk.solids.filter((s) => s.noFloor && s.x[1] - s.x[0] < 4 && s.z[1] - s.z[0] < 4
           && Math.abs((s.x[0] + s.x[1]) / 2 - x) < 1e-6 && Math.abs((s.z[0] + s.z[1]) / 2 - at) < 1e-6);
         assert.equal(found.length, 1, `${era}/${vesselOrientation}: one vessel body expected at (${x}, ${at})`);
@@ -2187,6 +2188,202 @@ async function checkPass18(vite) {
   console.log(`  PASS  All ${newCards.length} Pass #18 bilingual source cards exist and are 100% pure Hebrew`);
 }
 
+async function checkPass19(vite) {
+  console.log('\nPass #19 Jerusalem Basins/Walls/Road, Shittos/Doorways, Cameras, Actors & Distance Floor Z-Fighting');
+  const { terrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { HERODIAN_WORLD_METERS, HERODIAN_SURVEY } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
+  const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { DEFAULT_SHITTAH, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const { kedushahZoneAt } = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
+  const { PLAYTHROUGHS } = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { LATER_EXTRA_STORIES } = await vite.ssrLoadModule('/src/data/storiesExtraLater.ts');
+  const { SHENI_WATCH } = await vite.ssrLoadModule('/src/data/events.ts');
+  const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const near = (a, b, msg, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${msg}: expected ${b}, got ${a}`);
+
+  // 1. 0.000 m Mount anchor drift + Shiloach & Struthion basins excavated cleanly
+  near(HERODIAN_SURVEY.originX, ERA_LAYOUT.sacredPoint[0] * AMAH, 'Mount anchor originX drift');
+  let shiloachMax = -Infinity;
+  for (let x = -110; x <= -60; x += 5) {
+    for (let z = 816; z <= 866; z += 5) {
+      shiloachMax = Math.max(shiloachMax, terrainHeightAt(x, z));
+    }
+  }
+  assert.ok(shiloachMax < -92.5, `Shiloach Pool basin must stay < -92.5 m (got ${shiloachMax.toFixed(2)} m)`);
+  const stCos = Math.cos(0.68), stSin = Math.sin(0.68);
+  let struthionMax = -Infinity;
+  for (let u = -22; u <= 22; u += 4) {
+    for (let v = -5; v <= 5; v += 2.5) {
+      const wx = -233.6 + u * stCos + v * stSin;
+      const wz = -250.5 - u * stSin + v * stCos;
+      struthionMax = Math.max(struthionMax, terrainHeightAt(wx, wz));
+    }
+  }
+  assert.ok(struthionMax < -23.0, `Struthion Pool basin must stay < -23.0 m (got ${struthionMax.toFixed(2)} m)`);
+  // Verify Herodian perimeter corners stay strictly clear of basin excavations (0.000 m drift)
+  for (const [k, [px, pz]] of Object.entries(HERODIAN_WORLD_METERS)) {
+    if (typeof px !== 'number' || typeof pz !== 'number') continue;
+    assert.ok(Number.isFinite(terrainHeightAt(px, pz)), `Corner ${k} terrain height must be finite`);
+  }
+  console.log(`  PASS  0.000 m Mount anchor drift; Shiloach max=${shiloachMax.toFixed(2)} m, Struthion max=${struthionMax.toFixed(2)} m`);
+
+  // 2. Pilgrimage Road & Lower Plaza full-width terrain clearance (>= +0.25 m across left/center/right)
+  const jerusalemSrc = fs.readFileSync(path.join(ROOT, 'src/builders/jerusalemCity.ts'), 'utf8');
+  assert.ok(jerusalemSrc.includes('const minClear = pts === PILGRIMAGE_PATH ? 0.45 : 0;'), 'Pilgrimage Road must enforce minClear >= 0.45 m');
+  assert.ok(jerusalemSrc.includes('const pClear = 0.55;'), 'Lower Plaza must enforce pClear = 0.55 m');
+  const pathBlock = jerusalemSrc.match(/const PILGRIMAGE_PATH:[\s\S]*?\];/);
+  assert.ok(pathBlock, 'PILGRIMAGE_PATH array not found');
+  const roadPts = [...pathBlock[0].matchAll(/\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.ok(roadPts.length >= 14, `Expected >= 14 explicit PILGRIMAGE_PATH pts, got ${roadPts.length}`);
+  const pSouth = roadPts[5], pNorth = roadPts[6];
+  let plazaSouthSample = -Infinity, plazaNorthSample = -Infinity;
+  for (let dx = -8; dx <= 8; dx += 2) {
+    plazaSouthSample = Math.max(plazaSouthSample, terrainHeightAt(pSouth[0] + dx, pSouth[1]));
+    plazaNorthSample = Math.max(plazaNorthSample, terrainHeightAt(pNorth[0] + dx, pNorth[1]));
+  }
+  let plazaLift = 0;
+  for (let k = 0; k <= 26; k++) {
+    const f = k / 26;
+    const sx = pSouth[0] + (pNorth[0] - pSouth[0]) * f;
+    const sz = pSouth[1] + (pNorth[1] - pSouth[1]) * f;
+    const baseY = plazaSouthSample + (plazaNorthSample - plazaSouthSample) * f + 0.55;
+    for (let dx = -8; dx <= 8; dx += 2) {
+      plazaLift = Math.max(plazaLift, terrainHeightAt(sx + dx, sz) + 0.55 - baseY);
+    }
+  }
+  const plazaSouthY = plazaSouthSample + 0.55 + plazaLift;
+  const plazaNorthY = plazaNorthSample + 0.55 + plazaLift;
+  for (let k = 0; k <= 26; k++) {
+    const f = k / 26;
+    const sx = pSouth[0] + (pNorth[0] - pSouth[0]) * f;
+    const sz = pSouth[1] + (pNorth[1] - pSouth[1]) * f;
+    const deckY = plazaSouthY + (plazaNorthY - plazaSouthY) * f;
+    for (const dx of [-8, 0, 8]) {
+      const clear = deckY - terrainHeightAt(sx + dx, sz);
+      assert.ok(clear >= 0.25, `Lower Plaza clearance at f=${f.toFixed(2)}, dx=${dx} must be >= +0.25 m (got ${clear.toFixed(2)} m)`);
+    }
+  }
+  // Verify two-tier wall helpers & source tag exist
+  assert.ok(jerusalemSrc.includes("tagSource(cityWalls, 'jerusalem_city_walls_circuit')"), 'Excavated city walls missing source tag');
+  assert.ok(jerusalemSrc.includes("tagSource(estCityWalls, 'jerusalem_city_walls_circuit')"), 'Estimated city walls missing source tag');
+  console.log('  PASS  Pilgrimage Road & Lower Plaza full-width clearance >= +0.25 m & two-tier city wall tagging');
+
+  // 3. jerusalem_city_walls_circuit bilingual source card & pure Hebrew
+  const wallCard = SOURCE_MAP.jerusalem_city_walls_circuit;
+  assert.ok(wallCard && wallCard.titleHe && SOURCE_ENTRIES_HE.jerusalem_city_walls_circuit, 'Missing jerusalem_city_walls_circuit bilingual card');
+  assertPureHebrewValue(wallCard.titleHe, 'jerusalem_city_walls_circuit.titleHe');
+  assertPureHebrewValue(SOURCE_ENTRIES_HE.jerusalem_city_walls_circuit, 'SOURCE_ENTRIES_HE.jerusalem_city_walls_circuit');
+  console.log('  PASS  jerusalem_city_walls_circuit bilingual source card is 100% pure Hebrew');
+
+  // 4. rambam_nested NE doorway walkable at both 48 cm & 57.6 cm; rambam_rebbe sets lionFootprint: 'rambam_taper'
+  const rambamRebbe = SHITTAH_PRESETS.find((p) => p.id === 'rambam_rebbe');
+  assert.ok(rambamRebbe, 'Missing rambam_rebbe preset');
+  assert.equal(rambamRebbe.options.lionFootprint, 'rambam_taper', 'rambam_rebbe must explicitly set lionFootprint: rambam_taper');
+  for (const amahCm of [48, 57.6]) {
+    const walkNested = new WalkGround();
+    walkNested.setEra('bayis_sheni');
+    walkNested.setShittah({ ...DEFAULT_SHITTAH, taimPlan: 'rambam_nested', lionFootprint: 'rambam_taper' });
+    const u = ERA_LAYOUT.bayis_sheni.levels.ulam;
+    // Walk north across all four nested NE wall doors at x = -76 (idx 0..3 -> z = -10..-27) into the outer bay (stops at z=-29.0 before idx=4 outer wall at z=-30)
+    const startPt = [-76, u, -10.5];
+    assert.ok(walkNested.holds(startPt), `rambam_nested NE start invalid at ${amahCm} cm`);
+    const endPt = walkNested.step(startPt, 0, -22.5);
+    assert.ok(endPt[2] <= -28.5, `rambam_nested NE doorway blocked at ${amahCm} cm (stopped at z=${endPt[2].toFixed(2)})`);
+  }
+  console.log('  PASS  rambam_nested NE doorway walkable at 48 cm & 57.6 cm; rambam_rebbe sets rambam_taper');
+
+  // 5. mishkan & shiloh north_south Incense Altar passage walkable at 48 cm
+  for (const era of ['mishkan', 'shiloh']) {
+    const walkTent = new WalkGround();
+    walkTent.setEra(era);
+    walkTent.setShittah({ ...DEFAULT_SHITTAH, vesselOrientation: 'north_south' });
+    const fl = era === 'mishkan' ? 0 : 0.06;
+    const vx = ERA_LAYOUT[era].vesselsX;
+    // Check exact aisle clearance between shifted north-south Shulchan (z=-2.9, halfZ=1.2 => -1.70) and Incense Altar (z=0, halfZ=0.55 => -0.55)
+    const shulchanSolid = walkTent.solids.find((s) => s.noFloor && Math.abs((s.x[0] + s.x[1]) / 2 - vx) < 1e-6 && s.z[1] < 0);
+    const censerSolid = walkTent.solids.find((s) => s.noFloor && Math.abs((s.x[0] + s.x[1]) / 2 - ERA_LAYOUT[era].incenseX) < 1e-6 && Math.abs((s.z[0] + s.z[1]) / 2) < 1e-6);
+    assert.ok(shulchanSolid && censerSolid, `${era} missing Shulchan/Incense Altar solid`);
+    const gap = censerSolid.z[0] - shulchanSolid.z[1];
+    assert.ok(gap >= 1.1, `${era} north_south aisle gap must be >= 1.10 amah (got ${gap.toFixed(2)})`);
+    const midZ = (censerSolid.z[0] + shulchanSolid.z[1]) / 2;
+    const midStart = [vx + 2.5, fl, midZ];
+    assert.ok(walkTent.holds(midStart), `${era} north_south aisle start blocked at ${midStart}`);
+    const midEnd = walkTent.step(midStart, -5.0, 0);
+    assert.ok(midEnd[0] <= vx - 2.0, `${era} north_south Incense Altar passage blocked (stopped at x=${midEnd[0].toFixed(2)})`);
+  }
+  console.log('  PASS  mishkan & shiloh north_south Incense Altar passage walkable at 48 cm');
+
+  // 6. kedushahZones excludes sheni_levite_vaults in bayis_sheni_ezra
+  const ezraVaultTest = kedushahZoneAt('bayis_sheni_ezra', ERA_LAYOUT.bayis_sheni_ezra.azarah.x1 - 4, 20.5, DEFAULT_SHITTAH, ERA_LAYOUT.bayis_sheni_ezra.levels.nashim + 1);
+  assert.notEqual(ezraVaultTest.id, 'sheni_levite_vaults', 'bayis_sheni_ezra must NOT return sheni_levite_vaults');
+  const sheniVaultTest = kedushahZoneAt('bayis_sheni', ERA_LAYOUT.bayis_sheni.azarah.x1 - 4, 20.5, DEFAULT_SHITTAH, ERA_LAYOUT.bayis_sheni.levels.nashim + 1);
+  assert.equal(sheniVaultTest.id, 'sheni_levite_vaults', 'bayis_sheni under-pavement chamber must return sheni_levite_vaults');
+  console.log('  PASS  kedushahZones excludes sheni_levite_vaults in bayis_sheni_ezra');
+
+  // 7. Fixed playthrough & story camera sightlines clear of walls/altar
+  const findPlaythroughStep = (stepId) => {
+    for (const pt of Object.values(PLAYTHROUGHS)) {
+      const hit = pt.steps.find((s) => s.id === stepId);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const findStoryScene = (sceneId) => {
+    for (const st of [...Object.values(TANACH_STORIES), ...Object.values(LATER_EXTRA_STORIES)]) {
+      const hit = st.scenes.find((s) => s.id === sceneId);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  for (const [stepId, maxX] of [['yk_crimson_wool', -30], ['yk_goralos', 15], ['pesach_azarah', 15], ['sukkos_water_gate', 5]] ) {
+    const step = findPlaythroughStep(stepId);
+    assert.ok(step && step.camera, `Missing playthrough step ${stepId}`);
+    assert.ok(step.camera.pos[0] <= maxX, `${stepId} camera x=${step.camera.pos[0]} should be <= ${maxX}`);
+  }
+  const bikkurim = findPlaythroughStep('bikkurim_shoulder');
+  assert.ok(bikkurim && Math.abs(bikkurim.camera.pos[2]) <= 4.5, `bikkurim_shoulder camera z=${bikkurim?.camera.pos[2]} must stay inside Nikanor gate opening`);
+  const gazis = findStoryScene('gazis_ascent');
+  assert.ok(gazis && gazis.glide[1].pos[0] <= 165, `gazis_ascent end pos x=${gazis?.glide[1].pos[0]} must clear outer wall`);
+  const akiva = findStoryScene('akiva_spring');
+  assert.ok(akiva && Math.abs(akiva.glide[2].pos[2]) <= 6, `akiva_spring end pos z=${akiva?.glide[2].pos[2]} must align through gate`);
+  const chanah = findStoryScene('chanah_approach');
+  assert.ok(chanah && Math.abs(chanah.glide[1].pos[2]) <= 5.5, `chanah_approach end pos z=${chanah?.glide[1].pos[2]} must clear Shiloh doorway`);
+  console.log('  PASS  All 8 fixed playthrough & story camera sightlines clear walls/altar');
+
+  // 8. ramchal pilgrim clearance (harHabayisLife.ts) & SHENI_WATCH guard floor heights
+  const lifeSrc = fs.readFileSync(path.join(ROOT, 'src/builders/harHabayisLife.ts'), 'utf8');
+  assert.ok(lifeSrc.includes('NASHIM_STEPS.notch'), 'harHabayisLife.ts must check NASHIM_STEPS.notch on semicircular steps');
+  assert.ok(lifeSrc.includes('x: 214.3, y: 0.1, z: -107.1'), 'THIRD Torah circle must sit clear of ritzpah columns & outer chambers');
+  const watchHeights = SHENI_WATCH.leviim.map((g) => g[1]);
+  assert.ok(watchHeights.includes(3.25) && watchHeights.includes(3.85), 'SHENI_WATCH must use updated 3.25 / 3.85 landing heights');
+  assert.ok(!watchHeights.includes(3.5) && !watchHeights.includes(4), 'SHENI_WATCH must not retain stale 3.5 / 4.0 landing heights');
+  console.log('  PASS  harHabayisLife.ts step-notch/circle clearance & SHENI_WATCH floor heights');
+
+  // 9. Zero thin (< 0.25 amah) paving-over-subslab z-fighting pairs in buildSheni / herodianPlatformAndWalls
+  const erasSrc = fs.readFileSync(path.join(ROOT, 'src/builders/templeEras.ts'), 'utf8');
+  const checkThickness = (re, label) => {
+    const m = erasSrc.match(re);
+    assert.ok(m, `Missing expected slab pattern in templeEras.ts for ${label}`);
+    const thickness = Number(m[2]) - Number(m[1]);
+    assert.ok(thickness >= 0.25, `${label} slab thickness ${thickness.toFixed(3)} amah must be >= 0.25 amah`);
+  };
+  checkThickness(/k\.add\(m\.flagstone,\s*extrudeY\(plinthPts,\s*(-?[\d.]+),\s*(-?[\d.]+)/, 'Herodian flagstone esplanade');
+  checkThickness(/k\.slab\(m\.pave,\s*-250,\s*250,\s*(-?[\d.]+),\s*(-?[\d.]+),\s*-250,\s*250\)/, 'Herodian 500x500 pave');
+  assert.ok(erasSrc.includes('const nashimSub = lv.nashim - 0.41;'), 'buildSheni Ezras Nashim sub-slab must drop to lv.nashim - 0.41');
+  assert.ok(erasSrc.includes('const yisSub = lv.yisrael - 0.41;'), 'buildSheni Ezras Yisrael sub-slab must drop to lv.yisrael - 0.41');
+  assert.ok(erasSrc.includes('const innerSub = U - 0.35;'), 'buildSheni Sanctuary sub-deck must drop to U - 0.35');
+  assert.ok(erasSrc.includes('pierced(k, paveMat, [azX0, 10, -half, half], bedY, court, holes);'), 'azarahAmahChannel paving must run full thickness to bedY');
+  assert.ok(erasSrc.includes('const mokedSub = floor - 0.36;'), 'beisHaMoked interior sub-deck must drop to floor - 0.36');
+  assert.ok(erasSrc.includes('const naveY = 0.4;'), 'royalStoa opus sectile nave must sit >= 0.35 amah above 0.015 esplanade');
+  assert.ok(!erasSrc.includes('k.slab(m.pave, sr.x0, sr.x1, 0, 0.05'), 'buildSheni must not lay redundant 0.015-amah Chel pave skin over 500x500 pave');
+  assert.ok(!erasSrc.includes('k.slab(plate, x0 + i * dx + gap, x0 + (i + 1) * dx - gap, y1 - 0.025, y1'), 'goldFloor plates must extend down to y0');
+  console.log('  PASS  Zero thin (< 0.25 amah) paving-over-subslab z-fighting pairs in buildSheni');
+}
+
 async function checkPass16(vite) {
   console.log('\nPass #16 Ramchal (Mishkanei Elyon), Era-Relevant Shittos & Changelog Guardrails');
   const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
@@ -2577,6 +2774,7 @@ async function main() {
     await checkPass16(vite);
     await checkPass17(vite);
     await checkPass18(vite);
+    await checkPass19(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

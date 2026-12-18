@@ -152,7 +152,7 @@ export const LATER_EXTRA_STORIES = {
         sourceId: 'har_courts_23',
         glide: [
           { t: 0, pos: [196, 9.2, -38], target: [211, 2.2, -22], fov: 50 },
-          { t: 10, pos: [184, 12.0, -24], target: [158, 10.5, -6], fov: 52 },
+          { t: 10, pos: [160, 12.0, -24], target: [132, 10.5, -6], fov: 52 },
         ],
       },
       {
@@ -814,7 +814,7 @@ export const LATER_EXTRA_STORIES = {
         sourceId: 'arba_tzomos_zechariah',
         glide: [
           { t: 0, pos: [182, 30, 52], target: [134, 4, 6], fov: 54 },
-          { t: 11, pos: [184, 40, 34], target: [60, 20, 0], fov: 54 },
+          { t: 11, pos: [184, 44, 34], target: [60, 31, 0], fov: 54 },
         ],
       },
     ],

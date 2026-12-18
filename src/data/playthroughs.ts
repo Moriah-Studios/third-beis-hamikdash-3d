@@ -286,7 +286,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'Why do the Kohanim’s mizrakim (blood basins) have pointed bottoms?', he: 'מדוע למזרקי הכהנים אין תחתית שטוחה (אין להם שוליים)?' },
         lighting: 'tamid_afternoon',
-        camera: { pos: [46, 16 + PILGRIM_EYE, 24], target: [-38, 36, 0], fov: 58 },
+        camera: { pos: [14, 16 + PILGRIM_EYE, 24], target: [-38, 36, 0], fov: 58 },
         sequence: { id: 'pesach', stage: 0 },
         choices: [
           {
@@ -647,7 +647,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'Who carries the Bikkurim basket across Har HaBayis?', he: 'מי נושא את סל הביכורים מרגע ההגעה להר הבית?' },
         lighting: 'midday',
-        camera: { pos: [70, 6 + PILGRIM_EYE, 16], target: [-51, 56, 0], fov: 58 },
+        camera: { pos: [70, 6 + PILGRIM_EYE, 3], target: [-51, 56, 0], fov: 58 },
         sequence: { id: 'shavuos', stage: 1 },
         choices: [
           {
@@ -738,7 +738,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'When the lot "LaHashem" comes up in your right hand, what does the Segan announce?', he: 'כשעולה הגורל ״לה׳״ בימינך, מה אומר הסגן?' },
         lighting: 'tamid_morning',
-        camera: { pos: [19, 16 + PILGRIM_EYE, -14], target: [-2, 16 + 3.2, -18], fov: 56 },
+        camera: { pos: [14.5, 16 + PILGRIM_EYE, -14], target: [-2, 16 + 3.2, -18], fov: 56 },
         sequence: { id: 'yom_kippur', stage: 3 },
         choices: [
           {
@@ -848,7 +848,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'Which verse of Yeshayahu is fulfilled before the nation’s eyes?', he: 'איזה פסוק מישעיהו מתקיים לעיני כל העם?' },
         lighting: 'tamid_afternoon',
-        camera: { pos: [-26, 16 + PILGRIM_EYE, 14], target: [-50, 34, 6], fov: 60 },
+        camera: { pos: [-36, 16 + PILGRIM_EYE, 16], target: [-50, 34, 4], fov: 60 },
         sequence: { id: 'yom_kippur', stage: 8 },
         choices: [
           {
@@ -940,7 +940,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'Which verse gives Simchas Beis HaShoevah its name?', he: 'איזה פסוק מקנה לשמחת בית השואבה את שמה?' },
         lighting: 'tamid_morning',
-        camera: { pos: [-10, 16 + PILGRIM_EYE, 62], target: [-10, 22, 18], fov: 58 },
+        camera: { pos: [0, 16 + PILGRIM_EYE, 52], target: [-10, 22, 18], fov: 58 },
         sequence: { id: 'sukkos', stage: 0 },
         choices: [
           {

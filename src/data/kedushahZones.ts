@@ -277,8 +277,8 @@ export function kedushahZoneAt(era: TempleEraId, xAmos: number, zAmos: number,
   if (yAmos !== undefined && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra')) {
     const { levels, azarah } = ERA_LAYOUT[era]
     const { halfWidth } = azarah
-    // The two instrument rooms span nine amos behind the east wall, on either side of Nikanor.
-    if (yAmos < levels.yisrael && xAmos >= azarah.x1 - 9 && xAmos <= azarah.x1 &&
+    // The two instrument rooms span nine amos behind the east wall, on either side of Nikanor (Bayis Sheni only).
+    if (era === 'bayis_sheni' && yAmos < levels.yisrael && xAmos >= azarah.x1 - 9 && xAmos <= azarah.x1 &&
         Math.abs(zAmos) >= 15 && Math.abs(zAmos) <= 26) return leviteVaults
     if (yAmos >= levels.kohanim + 12) {
       // HaParvah stands in the eastern Azarah, north by the Mishnah and south by the Rambam (Middos 5:3). Ezra's court has no such chamber.

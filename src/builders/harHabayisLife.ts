@@ -23,6 +23,7 @@ import { HAR_HABAYIS_STATIONS, sheniWatchPost } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
 import type { ShittahOptions } from '../data/shittos';
 import { SOURCE_MAP } from '../data/sources';
+import { NASHIM_STEPS } from '../specs/shittos';
 import type { QualityPreset, TimeOfDay } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV } from '../materials/textures';
@@ -1852,7 +1853,8 @@ const THIRD: Plan = {
     ],
     kohen: { x: 49.3, y: 4, z: -0.4, turn: EAST },
   },
-  circles: [anchorOf('har_torah_porticoes', WEST), { x: 211, y: 0.1, z: -128, turn: WEST }],
+  // Place the Torah circle centered in the open colonnade promenade (x=214.3, z=-107.1) clear of both the ritzpah column rows (x<=210.55, z=-104.09/-110.11) and outer chambers (x>=218).
+  circles: [{ x: 214.3, y: 0.1, z: -107.1, turn: WEST }, { x: 211, y: 0.1, z: -128, turn: WEST }],
   posts: [
     // Five at the gates of Har HaBayis. The Third has three gates, so the wider approaches have two.
     [198.2, 0, -8.8, WEST], [198.2, 0, 8.8, WEST], [8.8, 0, -198.2, SOUTH], [-8.8, 0, 198.2, NORTH], [8.8, 0, 198.2, NORTH],
@@ -1876,12 +1878,14 @@ const THIRD_EZRAS_NASHIM: Plan = {
   ...THIRD,
   // Stay strictly inside the open central plaza of Ezras Nashim (x ∈ [102.5, 183.5], clearing the 15 steps r=20.5,
   // the 4 corner Lishkos |z|>=43, and the East Balcony columns x=179.6).
-  circuit: { x0: 128, x1: 174, z0: -38, z1: 38, y: 0.08 },
+  circuit: { x0: 128, x1: 174, z0: -38, z1: 38, y: 0.07 },
   bridges: [[124, 132], [170, 178]],
   // Clear of West Wall (x=102.5), NW Lishkah (z=-43), and 15 semicircular steps (r=20.5 at x=100).
-  courts: [anchorOf('har_courts_23', EAST), { x: 112.5, y: 0.08, z: -31, turn: WEST }],
+  courts: [anchorOf('har_courts_23', EAST), { x: 112.5, y: 0.07, z: -31, turn: WEST }],
   // Centered in the open northern bay between NW Lishkah (x=124.5) and NE Lishkah (x=161.5), south of North Balcony (-61).
-  chests: { x: 143, y: 0.08, z: -55, turn: SOUTH },
+  chests: { x: 143, y: 0.07, z: -55, turn: SOUTH },
+  // Seat the two inner-gate Levi watch posts east of the 15 semicircular steps (r > 20.5) on flat Ezras Nashim pavement.
+  posts: THIRD.posts.map((p) => (p[0] === 110.6 && Math.abs(p[2]) === 8.8 ? [121.5, 0.07, p[2], p[3]] as const : p)),
   // Patrol outside the Ezras Nashim perimeter walls (z=±67.5) without clipping any wall.
   round: [
     [195, 74], [195, 7.2], [195, -1.2], [195, -74], [62, -74], [62, -17], [96, -17],
@@ -3624,7 +3628,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const bounds = new THREE.Sphere();
   /** Set the parts of one person from `pose`. */
   const place = (p: Person, frustum: THREE.Frustum | undefined, detailDepth: number, alreadyTestedVisible: boolean): void => {
-    if (ezrasNashim && era === 'bayis_shlishi' && pose.x >= 100 && pose.x <= 121.2 && abs(pose.z) <= 21.2 && pose.y < 4.02) {
+    // Only lift figures standing on the 15 semicircular steps (outside the straight gate-stair notch |z| >= NASHIM_STEPS.notch).
+    if (ezrasNashim && era === 'bayis_shlishi' && pose.x >= 100 && pose.x <= 121.2 && abs(pose.z) >= NASHIM_STEPS.notch && abs(pose.z) <= 21.2 && pose.y < 4.02) {
       const r = hypot(pose.x - 100, pose.z);
       if (r <= 11.2) pose.y = max(pose.y, 4.02);
       else if (r <= 20.5) {

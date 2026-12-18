@@ -1099,7 +1099,8 @@ function vesselsOfMoshe(floor: number, turns: VesselTurns): Solid[] {
   return [
     ...[-1, 1].map((s) => body(parochesX - 0.4, parochesX + 0.6, Math.min(s * 1.45, s * 5), Math.max(s * 1.45, s * 5), floor, 9)),
     // The Menorah in the south and the Shulchan in the north stand at `vesselsX`, the golden altar at `incenseX` (`buildMishkan`).
-    menorahBody(vesselsX, vesselsZ, floor, turns.menorah), shulchanBody(vesselsX, -vesselsZ, floor, turns.shulchan), censerBody(incenseX, floor),
+    // When the Shulchan turns north–south, slide it 0.40 amos north (matching `shittahVisuals.ts`) so the aisle past the golden altar stays 1.15 amos wide.
+    menorahBody(vesselsX, vesselsZ, floor, turns.menorah), shulchanBody(vesselsX, -vesselsZ - (turns.shulchan ? 0.4 : 0), floor, turns.shulchan), censerBody(incenseX, floor),
     body(aron[0] - 0.9, aron[0] + 0.9, -1.4, 1.4, floor, 3),
     slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 3.05), drum(ax, 0, 1.4, 3.05, 5), slope('z', 11.5, 2.5, 0.04, 3.05, ax - 1.4, ax + 1.4),
     drum(kiyor[0], kiyor[2], 1.95, floor, 2.4), drum(ax + 4.9, -1.6, 1.1, floor, 0.9),
@@ -1364,7 +1365,10 @@ function ezraGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
  * in the north, south and west, the Mesibah that climbs the north and the west to the Aliyah, and the Aliyah itself.
  * Ground-floor walls stand to the underside of the ceiling. The Aliyah has its own walls, so a walker on its floor passes over the rooms.
  */
-function herodianHouse(taimPlan: ShittahOptions['taimPlan'] = 'row_cells'): Solid[] {
+function herodianHouse(
+  taimPlan: ShittahOptions['taimPlan'] = 'row_cells',
+  lionFootprint: ShittahOptions['lionFootprint'] = 'stepped',
+): Solid[] {
   const { levels: { ulam: u }, mesibah: { startX, endX, z0, z1, aliyahY } } = ERA_LAYOUT.bayis_sheni;
   const ceiling = aliyahY - 5; // the ceiling is five amos thick
   const high = aliyahY + 40; // the Aliyah is forty amos high
@@ -1373,7 +1377,7 @@ function herodianHouse(taimPlan: ShittahOptions['taimPlan'] = 'row_cells'): Soli
   const deck = (x0: number, x1: number, z0_: number, z1_: number, y: number, hole?: (x: number, z: number) => boolean): Solid =>
     ({ x: [x0, x1], z: [z0_, z1_], base: ceiling, top: (x, z) => (hole?.(x, z) ? -Infinity : y) });
   const solids: Solid[] = [];
-  if (taimPlan === 'rambam_nested') {
+  if (taimPlan === 'rambam_nested' && lionFootprint === 'rambam_taper') {
     // Rambam nested Ta'im (BHB 4:5/10, PM 4:3 fol. 293r): 0.8-amah thin hollow wall skins,
     // walkable pishpesh passage inside |z| ∈ [16, 22] west to x = -100 into the Heichal, and link at x = -76.
     const wt = 0.8;
@@ -1386,7 +1390,7 @@ function herodianHouse(taimPlan: ShittahOptions['taimPlan'] = 'row_cells'): Soli
         const xStart = idx <= 1 ? -140 : idx <= 3 ? -146 : -151;
         const gaps: Opening[] = [];
         if (north && (idx === 0 || idx === 1)) gaps.push(doorAt(-100, u), doorAt(-76, u));
-        else if (north && idx === 2) gaps.push(doorAt(-76, u));
+        else if (north && (idx === 2 || idx === 3)) gaps.push(doorAt(-76, u));
         solids.push(...wall('x', xStart, -73, ...along(side, wallLo, wallHi), u, ceiling, gaps));
       }
       solids.push(body(-146, -73, ...along(side, 30, 35), aliyahY, high));
@@ -1854,7 +1858,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       body(-65, -58, s * 44.7 - 0.3, s * 44.7 + 0.3, lv.ulam + 2.16, lv.ulam + 3.81),
     ]),
     // The thirty-eight Ta'im round the Heichal, the Mesibah and the Aliyah (with the wall of the Ulam, whose wicket opens into the north-east room).
-    ...herodianHouse(reading.taimPlan), ...lionFlanks(reading, lv.kohanim),
+    ...herodianHouse(reading.taimPlan, reading.lionFootprint), ...lionFlanks(reading, lv.kohanim),
     // Opposite-folded Double Parochos (Amah Traksin, Yoma 5:1):
     // The outer curtain is open on the SOUTH (+Z), the inner one on the NORTH (-Z), each beyond `AMAH_TRAKSIN.clearEdge`.
     body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 62),
@@ -3085,6 +3089,7 @@ export class CinematicFlythrough {
   /** Walk on the ground that the scene shows. Options that are left out stay as they are. */
   setShittah(options: Partial<ShittahOptions>): void {
     this.ground.setShittah(options);
+    this.lastClampEra = null;
     // Something new stands in his place, or the floor under him is gone.
     if (this.isWalking && !this.ground.holds(this.feet)) this.setWalking(true);
   }

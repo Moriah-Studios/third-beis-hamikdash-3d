@@ -232,12 +232,15 @@ function shiftX(object: THREE.Object3D, dx: number, scaleXFactor = 1): void {
 }
 
 /** Turn `object` by `angle` about the upright line through `pivot`, counted from where it was built. The pivot is in the units of its parent. */
-function turnAbout(object: THREE.Object3D, pivot: THREE.Vector3, angle: number): void {
+function turnAbout(object: THREE.Object3D, pivot: THREE.Vector3, angle: number, shiftZ = 0): void {
   const home = getHome(object);
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const [x, z] = [home.position.x - pivot.x, home.position.z - pivot.z];
-  if (angle) object.position.set(pivot.x + x * cos + z * sin, home.position.y, pivot.z - x * sin + z * cos);
-  else object.position.copy(home.position);
+  if (angle) object.position.set(pivot.x + x * cos + z * sin, home.position.y, pivot.z - x * sin + z * cos + shiftZ);
+  else {
+    object.position.copy(home.position);
+    if (shiftZ) object.position.z += shiftZ;
+  }
   object.rotation.y = home.turn + angle;
   // Fixed vessels do not renew their own matrices.
   object.updateMatrix();
@@ -1467,7 +1470,7 @@ export function buildShittahVisuals(
       const wants = vesselTurns(vesselOrientation);
       let moved = false;
       /** Turn these about the middle of a vessel, with whoever tends it. He stays in his place if the turned vessel leaves him room. */
-      const turn = (vessel: string, on: boolean, others: readonly string[], station: string, alongX: boolean): number => {
+      const turn = (vessel: string, on: boolean, others: readonly string[], station: string, alongX: boolean, shiftZ = 0): number => {
         const stands = all(vessel);
         const pivot = stands[0]?.position;
         if (!pivot) throw new Error(`No vessel is named "${vessel}" in ${era}`);
@@ -1481,10 +1484,12 @@ export function buildShittahVisuals(
           if (from.length() > amah(4)) continue;
           if (alongX === Math.abs(from.x) >= Math.abs(from.z)) objects.push(figure);
         }
+        const zShift = on ? shiftZ : 0;
         for (const o of objects) {
-          if (!angle && !homesOf.has(o)) continue;
-          if (homesOf.has(o) && o.rotation.y === homesOf.get(o)!.turn + angle) continue;
-          turnAbout(o, pivot, angle);
+          if (!angle && !zShift && !homesOf.has(o)) continue;
+          const base = homesOf.get(o);
+          if (base && o.rotation.y === base.turn + angle && (!shiftZ || Math.abs(o.position.z - (base.position.z + zShift)) < 1e-6)) continue;
+          turnAbout(o, pivot, angle, zShift);
           if (figures.includes(o)) updateFigureBounds(o);
           moved = true;
         }
@@ -1508,7 +1513,9 @@ export function buildShittahVisuals(
           if (middles && turnFlamesBack(o, middles, middle, angle)) moved = true;
         });
       }
-      turn('copy: Shulchan', wants.shulchan, [], 'bread', false);
+      // In the narrow Mishkan and Shiloh tents, slide the north–south Shulchan 0.40 amos north (matching `vesselsOfMoshe`) to keep the aisle clear.
+      const tentShulchanShiftZ = era === 'mishkan' || era === 'shiloh' ? -amah(0.4) : 0;
+      turn('copy: Shulchan', wants.shulchan, [], 'bread', false, tentShulchanShiftZ);
       if (moved) controller.onMoved?.();
     }
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
