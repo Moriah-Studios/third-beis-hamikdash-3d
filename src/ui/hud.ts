@@ -301,8 +301,15 @@ function template(lang: Lang): string {
   const w = (key: string): string => escapeHtml(t(lang, key));
   const [unit, precinct] = t(lang, 'scale').split(' · ');
   const options = (values: readonly string[]): string => values.map((v) => `<option value="${v}">${w(v)}</option>`).join('');
+  // A trailing parenthetical, such as the licence in "Export .glb (GPL v3)", stays on one line, so a narrow
+  // button never leaves its last word and bracket alone on the second line.
+  const labelText = (key: string): string => {
+    const text = t(lang, key);
+    const note = /^(.*\S)\s+(\([^()]+\))$/u.exec(text);
+    return note ? `${escapeHtml(note[1]!)} <span class="hud-nowrap">${escapeHtml(note[2]!)}</span>` : escapeHtml(text);
+  };
   const iconButton = (ref: keyof typeof ICONS, label: string, hint = label): string =>
-    `<button type="button" class="hud-button hud-icon" data-ref="${ref}" title="${w(hint)}" aria-label="${w(label)}">${ICONS[ref]}<span class="hud-icon-label">${w(label)}</span></button>`;
+    `<button type="button" class="hud-button hud-icon" data-ref="${ref}" title="${w(hint)}" aria-label="${w(label)}">${ICONS[ref]}<span class="hud-icon-label">${labelText(label)}</span></button>`;
   return `
 <div class="hud-vignette" aria-hidden="true"></div>
 <div class="hud-bar hud-bar-top" aria-hidden="true"></div>
@@ -933,6 +940,24 @@ export class TempleHUD {
     return true;
   }
 
+  /**
+   * Keep keyboard focus on something the viewer can see after the menu that held `launcher` has closed. Order: the
+   * element that already has focus (the drawer button that opened the drawer), the launcher itself, the More button
+   * on a phone, then the Guide toggle. Without this the focus falls to the body and a closing modal returns there.
+   */
+  private focusVisibleOpener(launcher: HTMLElement): void {
+    const visible = (el: HTMLElement | null): el is HTMLElement =>
+      !!el && el.isConnected && el !== document.body && el.getClientRects().length > 0
+      && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
+    const here = document.activeElement;
+    if (here instanceof HTMLElement && visible(here)) return;
+    for (const candidate of [launcher, this.ref('more'), this.ref('guide')]) {
+      if (!visible(candidate)) continue;
+      candidate.focus({ preventScroll: true });
+      return;
+    }
+  }
+
   /** Close any open HUD drawer, More popover, or hover tooltip (e.g. when entering Studio/Story/Playthrough). */
   closeOverlays(): void {
     this.setDrawer(false);
@@ -1508,7 +1533,11 @@ export class TempleHUD {
       this.actions.refresh();
     }, { signal });
     const study = (name: string, launch: () => void) => click(this.ref(name), () => {
+      const launcher = this.ref(name);
       this.closeOverlays();
+      // The launcher sits in the drawer or the More menu, and both are hidden now. The study tool saves
+      // document.activeElement as its opener, so give it one that is on screen.
+      this.focusVisibleOpener(launcher);
       launch();
     });
     study('guidedTour', this.actions.openGuidedTour);

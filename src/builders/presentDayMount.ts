@@ -572,6 +572,14 @@ function glassMaterial(hidden: boolean) {
 const overview = (camera: THREE.Camera) =>
   0.3 + 0.7 * THREE.MathUtils.smoothstep(camera.matrixWorld.elements[13]!, esplanade + 3, esplanade + 26)
 
+/**
+ * The visible glass fill. At eye level the flat interior faces read as yellow slabs cutting through the Ulam,
+ * so the fill, in front of and behind the Temple walls, thins to 55% there while the rim and the outline (its own
+ * material) stay crisp.
+ */
+const glassFill = (camera: THREE.Camera) =>
+  0.55 + 0.45 * THREE.MathUtils.smoothstep(camera.matrixWorld.elements[13]!, esplanade + 3, esplanade + 26)
+
 // ---------------------------------------------------------------------------
 // The courts
 // ---------------------------------------------------------------------------
@@ -1335,8 +1343,9 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     group.add(ghost, ribbon)
 
     // What a Temple wall hides stays faintly visible from above, never from the plaza.
-    const base = { veiled: 1, faint: 1, ghost: 1 }
-    veiled.onBeforeRender = (_renderer, _scene, camera) => { behind.strength.value = base.veiled * overview(camera) }
+    const base = { front: 1, veiled: 1, faint: 1, ghost: 1 }
+    clear.onBeforeRender = (_renderer, _scene, camera) => { front.strength.value = base.front * glassFill(camera) }
+    veiled.onBeforeRender = (_renderer, _scene, camera) => { behind.strength.value = base.veiled * overview(camera) * glassFill(camera) }
     faint.onBeforeRender = (_renderer, _scene, camera) => { faint.material.opacity = base.faint * overview(camera) }
     ghost.onBeforeRender = (_renderer, _scene, camera) => { ghost.material.opacity = base.ghost * overview(camera) }
 
@@ -1370,7 +1379,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
 
   function style() {
     if (!model) return
-    const { today, overlay, walls, stone, court, front, line, ribbon, base } = model
+    const { today, overlay, walls, stone, court, line, ribbon, base } = model
     const solid = mode === 'present_only'
     today.visible = solid
     overlay.visible = !solid
@@ -1393,10 +1402,10 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     stone.opacity = court.opacity = strength
     // At zero they would still write depth, so leave them out of the frame.
     stone.visible = court.visible = strength > 0.01
-    // The glass fill is only 0.2 of its strength face-on, so the upper half of the slider lifts the
-    // glass well past 1. Without that, 100% looked the same as 35%.
-    const glass = alpha < 0.35 ? (alpha / 0.35) * 0.95 : 0.95 + ((alpha - 0.35) / 0.65) * 2.2
-    front.strength.value = glass
+    // The glass fill is only 0.2 of its strength face-on. 50% stays a delicate silhouette (fill about 0.25) and
+    // 100% a strong crystal (fill about 0.45, rim already saturated), never the opaque 0.63 slab of a 3.15 strength.
+    const glass = alpha < 0.35 ? (alpha / 0.35) * 0.95 : 0.95 + ((alpha - 0.35) / 0.65) * 1.25
+    base.front = glass
     base.veiled = glass * 0.9
     line.material.opacity = strength
     base.faint = strength * 0.7

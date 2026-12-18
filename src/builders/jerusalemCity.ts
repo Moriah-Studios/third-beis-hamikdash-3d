@@ -98,8 +98,11 @@ const tyropoeonLanding: [number, number] = [
 ];
 const [huldahX, huldahZ] = HERODIAN_WORLD_METERS.doubleGate;
 
+// The first two points are one flat landing, 3.5 m long, on the line from the old head (-22, 602) to (-36, 576). It
+// starts at the outer face of the Shiloach pool coping (z = 599) so no tread or curb sits on top of the coping.
 const PILGRIMAGE_PATH: readonly [number, number][] = [
-  [-22, 602],
+  [-23.62, 599],
+  [-25.23, 596],
   [-36, 576],
   [-54, 530],
   [-72, 480],
@@ -868,7 +871,7 @@ function buildArchaeologicalLandmarks(
     const innerIn = 1.5 + flights * 1.45;
     addBoxMeshPart(water, px0 + innerIn - 0.4, px1 - innerIn + 0.4, waterY - 0.2, waterY + 0.05, pz0 + innerIn - 0.4, pz1 - innerIn + 0.4, paveTile);
     // Stepped Pilgrimage Road climbing from Shiloach north landing up the western slope to Tyropoeon Street & Ophel Spur
-    addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 3, 0.42, 0.78, 15, { 0: rimY, 9: -81 * 0.48 }, roads.herodian);
+    addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 3, 0.42, 0.78, 15, { 0: rimY, 1: rimY, 10: -81 * 0.48 }, roads.herodian);
     const [plazaX, plazaZ] = HULDAH_APPROACH[0]!;
     const plazaY = terrainHeightAt(plazaX, plazaZ) + 0.7;
     addRoadStrip(pave, stone, OPHEL_SPUR_PATH, 7.2, paveTile, stoneTile, 2.8, 0.42, 0.5, 8,
