@@ -654,10 +654,10 @@ export const DAILY_AVODAH_SLOTS: readonly DailyAvodahSlot[] = [
     id: 'daily_night_watch', ...span('20:00', '04:29'), lighting: 'twilight',
     title: text('The night watch', 'שמירת המקדש'),
     description: text(
-      'Kohanim keep watch at three posts and Levi’im at twenty-one. The Kohanim who will serve in the morning sleep in the Beis HaMoked, where a fire burns.',
-      'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. הכהנים שיעבדו בבוקר ישנים בבית המוקד, ושם דולקת מדורה.',
+      'Kohanim keep watch at three posts and Levi’im at twenty-one all night, while the Kohanim of the morning watch sleep in Beis HaMoked. Shortly before dawn, two groups of Kohanim inspect the Azarah (with torches on weekdays) before Terumas HaDeshen.',
+      'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד כל הלילה, והכהנים שיעבדו בבוקר ישנים בבית המוקד. מעט לפני עלות השחר יוצאות שתי כתות של כהנים לבדוק את העזרה (באבוקות בימי החול) קודם תרומת הדשן.',
     ),
-    source: text('Mishnah Middos 1:1; Mishnah Tamid 1:1', 'משנה מדות א, א; משנה תמיד א, א'),
+    source: text('Mishnah Middos 1:1; Rambam, Hilchos Beis HaBechirah 8:1–4; Mishnah Tamid 1:1–3', 'משנה מדות א, א; רמב״ם הלכות בית הבחירה ח, א–ד; משנה תמיד א, א–ג'),
     fallbackStageIndex: 0, fallbackStageId: 'terumas_hadeshen',
   },
   {

@@ -20,6 +20,7 @@ import { GLSL_NOISE } from '../materials/shaders';
 import { AMAH, MENORAH, MIZBEACH_HAZAHAV, MIZBEACH_HAOLAH, KEVESH, KIYOR } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos, isHolyDayNow } from '../data/sequences';
+import { jerusalemWallParts } from '../data/liveSchedule';
 import { Course, MAN, Sculpt, place, plainFoot, plainHand, plainHead, plainSheet, plainSleeve, play, randomFrom, spline, toeLift, treadAt } from './kohanim';
 import type { PlainHand, Track } from './kohanim';
 import type { TempleEraId } from '../data/eras';
@@ -1346,7 +1347,8 @@ class Person implements LivingActor {
       this.spots = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
       this.spots.setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('aSpot', this.spots);
-      geometry.setAttribute('aFlame', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: count }, (_, i) => [(i * 0.618 + seed * 0.37 + 0.17) % 1, 1, i < flames ? (small ? 0.4 : 0.7) : 0.78, i < flames ? 0 : 1]).flat()), 4));
+      const floorGlow = bare ? (this.throws >= 8 ? 0.62 : 0.42) : 0.78;
+      geometry.setAttribute('aFlame', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: count }, (_, i) => [(i * 0.618 + seed * 0.37 + 0.17) % 1, 1, i < flames ? (small ? 0.4 : 0.7) : floorGlow, i < flames ? 0 : 1]).flat()), 4));
       geometry.instanceCount = count;
       geometry.boundingSphere = new THREE.Sphere(v3(0, 1.4, 0), bare ? 5.2 : 3.5);
       this.fire = new THREE.Mesh(geometry, stock.flame(owner));
@@ -2706,14 +2708,14 @@ const around = (fire: Amos, angle: number, reach = 1.85): { position: [number, n
   return { position: metres(pos), yaw: towards(pos, fire) };
 };
 
-const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: boolean) => LivingActorSpec[]>> = {
-  // Tamid 1:3: the Kohanim go round in two groups with two torches, and where they meet they say: "Shalom, hakol shalom". Tamid 1:1: others warm themselves at the fire of Beis HaMoked.
-  // On Shabbos only the fixed bronze lamp stands of nightWatch() in avodahSequences.ts burn.
-  daily_night_watch: ({ watch, firePit, tent, third }, shabbos) => [
-    ...inspection(watch, 1, tent ? 1 : 2, 2, shabbos), ...inspection(watch, -1, tent ? 1 : 2, 5, shabbos),
-    // The men at the fire are staged only where the view takes them in: in the court of the tent, and in the Third House.
-    // Elsewhere the hearth of Beis HaMoked is far out of the picture, and men there would only cost frames.
-    ...(tent || third ? [0.9, 2.1, -1.4] : []).map((angle, i): LivingActorSpec => ({ role: 'kohen', action: 'warm_hands', ...around(firePit.pos, firePit.yaw + angle, firePit.reach), seed: 9 + i, detail: 0.02, source: 'avodah_guards' })),
+const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: boolean, preDawn?: boolean) => LivingActorSpec[]>> = {
+  // Tamid 1:3: shortly before dawn (03:45–04:29 Jerusalem time, or guided Tamid Stage 1), two groups of Kohanim inspect the Azarah
+  // with handheld torches on weekdays (torchless on Shabbos), saying: "Shalom, hakol shalom".
+  // During the main night (20:00–03:44 in Live Now), the Azarah remains tranquil under the 24 watch posts, perpetual Altar fire & Menorah.
+  daily_night_watch: ({ watch, firePit, tent }, shabbos, preDawn = true) => [
+    ...(preDawn ? [...inspection(watch, 1, tent ? 1 : 2, 2, shabbos), ...inspection(watch, -1, tent ? 1 : 2, 5, shabbos)] : []),
+    // Only the wilderness tent stages a hearth here; in Bayis Shlishi the Medurah burns inside Beis HaMoked, never on the open Azarah floor.
+    ...(tent ? [0.9, 2.1, -1.4] : []).map((angle, i): LivingActorSpec => ({ role: 'kohen', action: 'warm_hands', ...around(firePit.pos, firePit.yaw + angle, firePit.reach), seed: 9 + i, detail: 0.02, source: 'avodah_guards' })),
   ],
 
   // Tamid 1:4: no man goes in with him, and he has no lamp. When his brothers see that he has come down they run, and go up with shovels and forks. Tamid 2:1.
@@ -3002,13 +3004,19 @@ function gather(name: string, specs: readonly LivingActorSpec[], materials: Mate
  */
 const HOLY_DAY_GUARDED_SLOTS = new Set<AmbientAvodahSlotId>(['daily_night_watch', 'daily_evening_neilah', 'daily_midday_korbanos']);
 
+export function isPreDawnNow(now: Date = new Date()): boolean {
+  const { minuteOfDay } = jerusalemWallParts(now);
+  return minuteOfDay >= 225 && minuteOfDay <= 269; // 03:45–04:29 Asia/Jerusalem
+}
+
 export function buildDailyAvodahCast(
   stageId: AmbientAvodahSlotId,
   anchors: AvodahAnchors,
   materials: MaterialLibrary,
   shabbos = HOLY_DAY_GUARDED_SLOTS.has(stageId) && isHolyDayNow(),
+  preDawn = stageId === 'daily_night_watch' ? isPreDawnNow() : true,
 ): LivingCast {
-  const cast = gather(`living: ${stageId}`, CASTS[stageId](anchors, shabbos), materials);
+  const cast = gather(`living: ${stageId}`, CASTS[stageId](anchors, shabbos, preDawn), materials);
   const fx = dailyEffect(stageId, anchors);
   if (!fx) return cast;
   cast.group.add(fx.mesh);
@@ -3027,8 +3035,8 @@ function dailyEffect(stage: AmbientAvodahSlotId, a: AvodahAnchors) {
     case 'daily_evening_lamps':
       return createLampGlows(a.menorah.base);
     case 'daily_night_watch':
-      // In these views the warming party stands at a separate hearth.
-      return createHearthGlow(a.tent || a.third ? [a.gate.fire, a.firePit.pos] : [a.gate.fire]);
+      // Only the wilderness tent stages a separate warming hearth; in Bayis Shlishi the Medurah stays inside Beis HaMoked.
+      return createHearthGlow(a.tent ? [a.gate.fire, a.firePit.pos] : [a.gate.fire]);
     default:
       return null;
   }

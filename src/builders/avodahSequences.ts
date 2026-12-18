@@ -919,7 +919,6 @@ const BLACK_HAIR = linear(0x2e2018);
 const BROWN_HAIR = linear(0x5f4029);
 const GREY_HAIR = linear(0xaaa59c);
 const BARK = linear(0x5a3d28);
-const BRONZE: RGB = [0.74, 0.43, 0.18];
 const SHIRT_WHITE = linear(0xf3f1ea);
 const HAT_DARK = linear(0x16171d);
 const HAT_BAND = linear(0x0b0c10);
@@ -2149,28 +2148,10 @@ function log(t: Troupe, at: Vec3, length: number, thick: number, turn: number, s
   t.tube([knot, knot.clone().add(v3(0, thick * 1.25, thick * 0.4))], (u) => thick * lerp(0.36, 0.28, u), 10, (u) => (u > 0.98 ? linear(0xc79a63) : BARK), {});
 }
 
-/** Two torches in bronze feet, where the two groups of Kohanim meet on their round before dawn. Tamid 1:3. */
-function nightWatch(p: Prop, t: Troupe): void {
-  const standBronze = tone(BRONZE, 1.35);
-  const post = (x: number, z: number, size: number): void => {
-    // A sturdy ceremonial bronze avukah torch stand.
-    t.as(1, () => p.within(x, 0, z, () => {
-      t.turned([
-        [0.001, 0.05], [0.40, 0.05], [0.44, 0], [0.46, 0.03], [0.42, 0.12],
-        [0.24, 0.22], [0.11, 0.36], [0.09, 0.65], [0.085, 1.42], [0.14, 1.48],
-        [0.14, 1.54], [0.085, 1.60], [0.085, 2.55], [0.135, 2.65], [0.24, 2.78],
-        [0.32, 3.00], [0.33, 3.05], [0.29, 3.02], [0.22, 2.86], [0.001, 2.80],
-      ], 28, standBronze, (i, a) => (i > 3 && i < 6 ? 1 + 0.06 * Math.cos(a * 6) : 1));
-    }));
-    for (let k = 0; k < 6; k++) {
-      const a = k * 1.047;
-      t.tube([v3(x + Math.cos(a) * 0.09, 2.84, z + Math.sin(a) * 0.09), v3(x + Math.cos(a) * 0.2, 3.16 + 0.04 * (k % 2), z + Math.sin(a) * 0.2)], () => 0.065, 8, [0.03, 0.018, 0.01]);
-    }
-    p.flame(x, 3.05, z, size, 1.1, 0.85);
-    p.pool(x, 0.06, z, 6.8, 0.72);
-  };
-  post(4.2, -1.3, 1.15);
-  post(-6.2, -3.4, 1.15);
+/** Tamid 1:3: night inspection uses handheld torches on weekdays (never freestanding floor pedestals in the Azarah). */
+function nightWatch(_p: Prop, _t: Troupe): void {
+  // Intentionally empty: weekday inspection torches are carried by hand in livingAvodah.ts;
+  // on Shabbos no handheld torches are carried.
 }
 
 /** The coals that were poured on the heap still burn. Tamid 1:4. */
@@ -2356,8 +2337,8 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     case 'daily_night_watch': {
       people((t) => nightWatch(p, t));
       const watch = stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards'));
-      // Only the casts that gather by a fire have a hearth here.
-      if (!tent && era !== 'bayis_shlishi') return watch;
+      // In Bayis Shlishi the Medurah burns inside Beis HaMoked, never as an open campfire on the Azarah marble floor.
+      if (!tent) return watch;
       return together(watch, another('hearth', 'medurah', 'avodah_guards', (_, q) => {
         vesselOf(q)(0, 0, 0, () => hearth(q, stock, 5, 0.9));
       }));
@@ -3078,7 +3059,7 @@ export function buildAvodahSequences(
         const cacheKey = `${stage}|${holyDay ? 'holy' : 'week'}`;
         let cast = built.get(cacheKey);
         if (!cast) {
-          cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, avodahAnchorsFor(era, era === 'bayis_shlishi' && eastKevesh), materials, holyDay);
+          cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, avodahAnchorsFor(era, era === 'bayis_shlishi' && eastKevesh), materials, holyDay, true);
           built.set(cacheKey, cast);
           applyQualityToSubtree(cast.group);
           root.add(cast.group);

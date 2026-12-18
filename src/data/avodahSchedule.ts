@@ -85,8 +85,8 @@ export function avodahWindowForHour(hour: number, sunsetHour?: number): AvodahWi
   return AVODAH_WINDOWS[AVODAH_WINDOWS.length - 1]!;
 }
 
-export function isActivityActiveAtHour(activity: Activity, hour: number): boolean {
-  return avodahWindowForHour(hour).activities.includes(activity);
+export function isActivityActiveAtHour(activity: Activity, hour: number, sunsetHour?: number): boolean {
+  return avodahWindowForHour(hour, sunsetHour).activities.includes(activity);
 }
 
 const PRESET_HOURS: Record<TimeOfDay, number> = {

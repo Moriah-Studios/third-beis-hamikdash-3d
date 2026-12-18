@@ -2402,6 +2402,18 @@ export function createTslSceneBridge(options: {
         });
         break;
       }
+      case 'festival-pool': {
+        const pool = attribute('aPool', 'vec3');
+        const place = uv().mul(2).sub(1);
+        const fall = float(1).sub(smoothstep(0, 1, length(place)));
+        const core = pow(fall, 1.35);
+        const inner = pow(fall, 2.8);
+        const beat = float(0.90).add(grain2(vec2(uTime.mul(1.45).add(pool.x.mul(11.7)), pool.y.mul(7.3).add(2.1))).mul(0.10));
+        const col = mix(vec3(1.0, 0.40, 0.08), vec3(1.0, 0.76, 0.30), inner)
+          .mul(core).mul(beat).mul(bindUniform(u.uGlow, 1)).mul(pool.z);
+        mat.fragmentNode = vec4(col, 0);
+        break;
+      }
       case 'festival-contact':
         mat.fragmentNode = vec4(0, 0, 0, float(1).sub(smoothstep(0.15, 1, length(uv().mul(2).sub(1)))).mul(0.46));
         break;
@@ -2790,6 +2802,12 @@ export function createTslSceneBridge(options: {
           if (cast) {
             const flicker = grain2(vec2(time.mul(2.3), place.x.mul(0.4))).mul(0.4).add(0.8);
             mat.emissiveNode = diffuseColor.rgb.mul(vec3(1, 0.42, 0.13)).mul(coords.y).mul(flicker);
+          } else if (paint) {
+            const simchah = bindUniform(meta?.uSimchah, 0);
+            const n = normalize(normalView);
+            const rim = pow(float(1).sub(clamp(abs(dot(n, normalize(positionView.negate()))), 0, 1)), 1.8);
+            const upFill = clamp(n.y.mul(0.5).add(0.5), 0, 1);
+            mat.emissiveNode = vec3(1.0, 0.62, 0.20).mul(simchah).mul(float(0.28).add(upFill.mul(0.42)).add(rim.mul(0.55)));
           }
         }
         break;

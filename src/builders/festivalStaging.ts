@@ -406,6 +406,8 @@ interface Clock {
   readonly uTime: { value: number };
   /** Strength of the glow round a flame: small by day, full at night. */
   readonly uGlow: { value: number };
+  /** Warm golden Simchas Beis HaShoevah fill (0 normally, >0 when sukkos_lampstands is active). */
+  readonly uSimchah: { value: number };
 }
 
 /** A part of a three.js shader chunk is replaced. If a new version has changed it, say so at once. */
@@ -425,27 +427,35 @@ const SWAY_VERTEX = /* glsl */ `
 `;
 
 /** Cloth, skin, wood and metal in one material. See `Model`. */
-function createPaint({ uTime }: Clock): THREE.MeshStandardMaterial {
+function createPaint({ uTime, uSimchah }: Clock): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ name: 'festival-paint', vertexColors: true, roughness: 0.86, metalness: 0 });
   // No real light shines on the set (Constitution VI.2). Lamps glow with `LampGlow`, which is not a light.
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uTime;
+    shader.uniforms.uSimchah = uSimchah;
     shader.vertexShader = swap(swap(swap(shader.vertexShader,
       '#include <common>', '#include <common>\nattribute vec2 aSway;\nuniform float uTime;\nvarying float vTbMetal;\nvarying vec3 vTbPlace;'),
       '#include <color_vertex>', swap(THREE.ShaderChunk.color_vertex, 'instanceColor.rgb', 'mix(vec3(1.0), instanceColor.rgb, uv.x)')),
       '#include <begin_vertex>', `${SWAY_VERTEX}\nvTbMetal = uv.y;\nvTbPlace = position;`);
-    shader.fragmentShader = swap(swap(swap(shader.fragmentShader,
-      '#include <common>', `#include <common>\nvarying float vTbMetal;\nvarying vec3 vTbPlace;\n${GLSL_NOISE}`),
+    shader.fragmentShader = swap(swap(swap(swap(shader.fragmentShader,
+      '#include <common>', `#include <common>\nuniform float uSimchah;\nvarying float vTbMetal;\nvarying vec3 vTbPlace;\n${GLSL_NOISE}`),
       '#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
         // Fine unevenness of thread, grain and hammer marks.
         float tbGrain = tbNoise3(vTbPlace * vec3(13.0, 9.0, 13.0)) - 0.5;
         diffuseColor.rgb *= 1.0 + tbGrain * mix(0.20, 0.10, vTbMetal);
         roughnessFactor = mix(roughnessFactor, 0.27 + tbGrain * 0.16, vTbMetal);`),
-      '#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, vTbMetal);');
+      '#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, vTbMetal);'),
+      '#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+        if (uSimchah > 0.001) {
+          vec3 tbN = normalize(vNormal);
+          float tbRim = pow(1.0 - clamp(abs(dot(tbN, normalize(vViewPosition))), 0.0, 1.0), 1.8);
+          float tbUp = clamp(tbN.y * 0.5 + 0.5, 0.0, 1.0);
+          totalEmissiveRadiance += vec3(1.0, 0.62, 0.20) * uSimchah * (0.28 + 0.42 * tbUp + 0.55 * tbRim);
+        }`);
   };
   material.customProgramCacheKey = () => 'festival-paint';
-  material.userData.tsl = { uTime };
+  material.userData.tsl = { uTime, uSimchah };
   return material;
 }
 
@@ -527,6 +537,43 @@ function createFlameMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
         float halo = (exp(-3.1 * r * r) * 0.30 + exp(-2.6 * r) * 0.16) * (1.0 - smoothstep(1.1, 2.0, r));
         light += vec3(1.0, 0.50, 0.15) * halo * beat * uGlow * vFlame.z;
         gl_FragColor = vec4(light, body * 0.82);
+        ${LIGHT_OUTPUT}
+      }`,
+  });
+}
+
+/** Additive warm golden floor-light pools beneath the 4 towering Simchas Beis HaShoevah lampstands. Zero dynamic PointLights. */
+function createPoolMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    ...PREMULTIPLIED,
+    name: 'festival-pool',
+    side: THREE.FrontSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    uniforms: { uTime, uGlow },
+    vertexShader: /* glsl */ `
+      attribute vec3 aPool;
+      varying vec2 vPlace;
+      varying vec3 vPool;
+      void main() {
+        vPlace = uv * 2.0 - 1.0;
+        vPool = aPool;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uGlow;
+      varying vec2 vPlace;
+      varying vec3 vPool;
+      ${GLSL_NOISE}
+      void main() {
+        float fall = 1.0 - smoothstep(0.0, 1.0, length(vPlace));
+        float core = pow(fall, 1.35);
+        float inner = pow(fall, 2.8);
+        float beat = 0.90 + 0.10 * tbNoise2(vec2(uTime * 1.45 + vPool.x * 11.7, vPool.y * 7.3 + 2.1));
+        vec3 poolCol = mix(vec3(1.0, 0.40, 0.08), vec3(1.0, 0.76, 0.30), inner)
+                       * core * beat * uGlow * vPool.z;
+        gl_FragColor = vec4(poolCol, 0.0);
         ${LIGHT_OUTPUT}
       }`,
   });
@@ -1830,7 +1877,7 @@ interface Holding {
 
 /** Materials, shared shapes and the ways to put them in a scene. */
 class Kit {
-  readonly clock: Clock = { uTime: { value: 0 }, uGlow: { value: 1 } };
+  readonly clock: Clock = { uTime: { value: 0 }, uGlow: { value: 1 }, uSimchah: { value: 0 } };
   /** The light of the hour, for what does not use the lights of the scene. */
   readonly sky = {
     uSunDirection: { value: new THREE.Vector3(1, 0.3, 0).normalize() },
@@ -1839,16 +1886,25 @@ class Kit {
   };
   readonly paint = createPaint(this.clock);
   readonly card = createCardMaterial(this.clock);
+  readonly pool = createPoolMaterial(this.clock);
+  readonly sukkosLampGold: THREE.MeshStandardMaterial;
   private readonly flame = createFlameMaterial(this.clock);
   private readonly contact = createContactMaterial();
   private readonly shapes = new Map<string, { readonly geometry: THREE.BufferGeometry; users: number }>();
   private readonly waters = new Set<ReturnType<typeof createPropheticWaterMaterial>>();
   private readonly fires = new Set<AnimatedEffect>();
   private air: AtmosphereState | null = null;
+  private simchah = false;
   /** Takes in what is built now. Null while nothing is being built. */
   private holding: Holding | null = null;
 
-  constructor(readonly library: MaterialLibrary) {}
+  constructor(readonly library: MaterialLibrary) {
+    this.sukkosLampGold = library.pureGold.clone();
+    this.sukkosLampGold.name = 'sukkos-lamp-gold';
+    this.sukkosLampGold.emissive.setHex(0xffa030);
+    this.sukkosLampGold.emissiveIntensity = 0;
+    this.sukkosLampGold.defines = { ...this.sukkosLampGold.defines, TB_NO_POINT_LIGHTS: '' };
+  }
 
   // Keep the lens and the low part of the sightline clear, even when several stages share one crowd.
   shots: readonly { pos: Vec3; target: Vec3 }[] = [];
@@ -2083,10 +2139,23 @@ class Kit {
     return fire;
   }
 
+  private syncSimchah(): void {
+    const g = this.simchah ? this.clock.uGlow.value : 0;
+    this.clock.uSimchah.value = 0.22 * g;
+    this.sukkosLampGold.emissiveIntensity = 0.38 * g;
+  }
+
+  /** Toggle warm golden Simchas Beis HaShoevah shaft emissive & crowd rim glow. */
+  setSimchah(active: boolean): void {
+    this.simchah = active;
+    this.syncSimchah();
+  }
+
   /** Flames glow little by day and fully at night, and smoke takes the light of the sun. */
   setAtmosphere(state: AtmosphereState): void {
     this.air = state;
     this.clock.uGlow.value = 0.2 + 0.8 * state.lampGlow;
+    this.syncSimchah();
     this.sky.uSunDirection.value.copy(state.sunDirection);
     this.sky.uSunRadiance.value.copy(state.sunRadiance);
     this.sky.uAmbient.value.copy(state.ambientRadiance);
@@ -2115,7 +2184,7 @@ class Kit {
 
   dispose(): void {
     this.rest();
-    for (const material of [this.paint, this.card, this.flame, this.contact]) material.dispose();
+    for (const material of [this.paint, this.card, this.pool, this.sukkosLampGold, this.flame, this.contact]) material.dispose();
   }
 }
 
@@ -2352,7 +2421,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   // --- The lampstands -------------------------------------------------------
   {
     const shape = kit.shape('lampstand', () => kit.dress('pureGold', [lampstandShape()]));
-    const stands = kit.many('lampstands', 'sheni_ezras_nashim', shape, lampstands.at.map((at) => ({ at, size: scale })), { material: kit.library.pureGold });
+    const stands = kit.many('lampstands', 'sheni_ezras_nashim', shape, lampstands.at.map((at) => ({ at, size: scale })), { material: kit.sukkosLampGold });
 
     const foot = LAMPSTAND.ladderFoot * scale;
     const head = (LAMPSTAND.armReach + LAMPSTAND.bowl + 0.2) * scale;
@@ -2390,8 +2459,37 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       m.within(frame(right.x, right.y + 0.1, right.z + 0.05, 0, 1.15), () => drawJug(m, cut, linear(0x9a5a38), 0.8));
     });
     const glow = kit.flames(fires, 3);
+    // 1-call InstancedMesh (5 golden radial floor-light pools: 4 beneath lampstands + 1 broad Ezras Nashim bridge pool).
+    const poolSpecs: readonly { at: Vec3; radius: number; strength: number; seed: number }[] = [
+      ...lampstands.at.map((at, i) => ({
+        at: [at[0], at[1] + 0.06, at[2]] as const,
+        radius: 46 * scale,
+        strength: 0.62,
+        seed: i + 1,
+      })),
+      { at: [gathering[0], gathering[1] + 0.05, gathering[2]] as const, radius: 64 * scale, strength: 0.36, seed: 7 },
+    ];
+    const poolGeo = kit.own(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
+    poolGeo.setAttribute('aPool', new THREE.InstancedBufferAttribute(
+      new Float32Array(poolSpecs.flatMap(({ seed, strength }) => [seed * 0.17, seed * 0.29, strength])),
+      3,
+    ));
+    const pools = kit.own(new THREE.InstancedMesh(poolGeo, kit.pool, poolSpecs.length));
+    pools.name = 'festival-lampstand-pools';
+    pools.castShadow = false;
+    pools.receiveShadow = false;
+    pools.renderOrder = 3;
+    pools.frustumCulled = false;
+    const poolMat = new THREE.Matrix4();
+    for (let i = 0; i < poolSpecs.length; i++) {
+      const { at, radius } = poolSpecs[i]!;
+      poolMat.makeScale(radius, 1, radius).setPosition(at[0], at[1], at[2]);
+      pools.setMatrixAt(i, poolMat);
+    }
+    pools.instanceMatrix.needsUpdate = true;
+    tagSource(pools, 'sheni_ezras_nashim');
     pieces.push(piece(['sukkos_lampstands'], [
-      stands, kit.many('ladders', 'sheni_ezras_nashim', ladder, ladders), kit.many('young Kohanim', 'sheni_ezras_nashim', boy, boys, { shadow: false }), glow.mesh,
+      stands, kit.many('ladders', 'sheni_ezras_nashim', ladder, ladders), kit.many('young Kohanim', 'sheni_ezras_nashim', boy, boys, { shadow: false }), glow.mesh, pools,
     ], {
       lamps: lampstands.at.map((at, i) => ({ at: v3(at[0], at[1] + 51 * scale, at[2]), color: 0xffa14a, power: 46 * scale ** 1.25, seed: i + 1 })),
     }));
@@ -8426,6 +8524,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
         began = null;
       }
       takeOver();
+      kit?.setSimchah(shown.some((part) => part.keys.includes('sukkos_lampstands')));
       light();
       pose();
     },
