@@ -111,7 +111,7 @@ async function checkSceneBatches(vite) {
 
 async function checkVisibilityAndWallClamping(vite) {
   const THREE = await import('three');
-  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { AMAH, ULAM } = await vite.ssrLoadModule('/src/data/dimensions.ts');
   const { VisibilitySet, HOUSES } = await vite.ssrLoadModule('/src/engine/visibility.ts');
   const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
 
@@ -201,7 +201,9 @@ async function checkVisibilityAndWallClamping(vite) {
   assert.equal(ground.hitsTallWall(-95, 10.5, 0, 0.75), false, 'Mizbeach HaZahav must not be flagged as tall wall');
 
   assert.ok(ground.holds([-48.95, 10, -6]), 'Blessing station rests on the top landing');
-  assert.equal(ground.step([-39, 4, 0], -12, 0)[1], 10, 'Shlishi Ulam ascent');
+  // From the Azarah just east of the foot of the steps to the top landing, wherever dimensions.ts puts the run.
+  const [ulamFoot, ulamHead] = [ULAM.stairs[0].x[1], ULAM.stairs[ULAM.stairs.length - 1].x[0]];
+  assert.equal(ground.step([ulamFoot + 1, 4, 0], ulamHead - 1 - (ulamFoot + 1), 0)[1], 10, 'Shlishi Ulam ascent');
   for (const era of ['bayis_sheni_ezra', 'bayis_sheni']) {
     ground.setEra(era);
     assert.equal(ground.step([-31, 16.04, 0], -22, 0)[1], 22.05, era + ' Ulam ascent');
@@ -593,7 +595,7 @@ async function checkEraSpecsPass4(vite) {
   const { MISHKAN_SPEC, SHILOH_SPEC, BAYIS_RISHON_SPEC: rishon, BAYIS_SHENI_EZRA_SPEC: ezra, BAYIS_SHENI_SPEC: sheni } = specs;
   console.log('\nArchitectural Pass #4 Era Specs (all five eras)');
   const all = [['Mishkan', MISHKAN_SPEC], ['Shiloh', SHILOH_SPEC], ['Bayis Rishon', rishon], ['Bayis Sheni (Ezra)', ezra], ['Bayis Sheni', sheni]];
-  assert.deepEqual(Object.keys(specs.ERA_SPECS).sort(), ['bayis_rishon', 'bayis_sheni', 'bayis_sheni_ezra', 'mishkan', 'shiloh']);
+  for (const era of ['bayis_rishon', 'bayis_sheni', 'bayis_sheni_ezra', 'mishkan', 'shiloh']) assert.ok(era in specs.ERA_SPECS, `ERA_SPECS lacks ${era}`);
   for (const [label, spec] of all) {
     const issues = validateEraSpec(spec);
     assert.equal(issues.length, 0, `${label} era spec has issues:\n - ${issues.join('\n - ')}`);
@@ -683,6 +685,166 @@ async function checkEraSpecsPass4(vite) {
     assert.ok(issues.some((issue) => expected.test(issue)), `${label}: expected an issue matching ${expected}, got:\n - ${issues.join('\n - ')}`);
   }
   console.log(`  PASS  validator rejects ${mutations.length} broken specs (breaches, pishpesh, Devir, Parochos, Ta’im, Aliyah, gates, Menoros, doors, Yam)`);
+}
+
+/**
+ * Pass #5: Bayis Shlishi joins the declarative specs, so that all six eras are specified. Its coordinates come from
+ * `dimensions.ts`; the checks below compare with that module rather than with fixed numbers.
+ */
+async function checkEraSpecsPass5(vite) {
+  const specs = await vite.ssrLoadModule('/src/specs/eras.ts');
+  const { validateEraSpec, compileEraSpec } = await vite.ssrLoadModule('/src/builders/specCompiler.ts');
+  const dims = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const THREE = await import('three');
+  const stub = new THREE.MeshStandardMaterial();
+  const materials = new Proxy({}, { get: () => stub });
+  console.log('\nArchitectural Pass #5 Era Specs (all six eras)');
+  const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  assert.deepEqual(Object.keys(specs.ERA_SPECS), eras);
+  for (const era of eras) {
+    const spec = specs.ERA_SPECS[era];
+    assert.equal(spec.id, era);
+    const issues = validateEraSpec(spec);
+    assert.equal(issues.length, 0, `${era} era spec has issues:\n - ${issues.join('\n - ')}`);
+    const { solids, group } = compileEraSpec(spec, { materials });
+    assert.ok(solids.length > 0 && solids.every((s) => [s.x0, s.x1, s.y0, s.y1, s.z0, s.z1].every(Number.isFinite)), `${era}: invalid compiled solids`);
+    let triangles = 0;
+    group.traverse((o) => {
+      if (!o.isMesh) return;
+      const positions = o.geometry.getAttribute('position');
+      assert.ok(positions.array.every(Number.isFinite), `${era}: non-finite preview geometry in ${o.name}`);
+      triangles += (o.geometry.index?.count ?? positions.count) / 3;
+    });
+    assert.ok(triangles > 0, `${era}: empty preview`);
+    group.dispose();
+  }
+  console.log(`  PASS  ERA_SPECS covers all six eras; each validates with 0 issues and compiles a finite preview`);
+
+  const third = specs.BAYIS_SHLISHI_SPEC;
+  const byId = new Map(third.primitives.map((p) => [p.id, p]));
+  assert.deepEqual(third.courts.map((c) => [c.key, c.bounds.x[1] - c.bounds.x[0], c.bounds.z[1] - c.bounds.z[0], c.level]),
+    [['outer', 500, 500, dims.LEVELS.outer], ['inner', 100, 100, dims.LEVELS.inner]]);
+  assert.deepEqual(third.outerGates.map((g) => [g.side, byId.get(g.steps.primitiveIds[0]).layout.tops.length]), [['east', 7], ['north', 7], ['south', 7]]);
+  assert.deepEqual(third.innerGates.map((g) => [g.side, byId.get(g.steps.primitiveIds[0]).layout.tops.length]), [['east', 8], ['north', 8], ['south', 8]]);
+  assert.equal(third.outerChambers.primitiveIds.length, 30);
+  assert.equal(third.cornerCourts.rooms.length, 4);
+  assert.equal(third.house.floor - dims.LEVELS.inner, 6);
+  // The Ulam steps are those of dimensions.ts, tread for tread, whatever their run.
+  const ulam = byId.get(third.ulamSteps.primitiveIds[0]);
+  assert.deepEqual(ulam.layout.tops, dims.ULAM.stairs.map((b) => b.y[1]));
+  assert.deepEqual(ulam.layout.tops.map((top, i) => top - (i ? ulam.layout.tops[i - 1] : dims.LEVELS.inner)), Array(12).fill(0.5));
+  assert.deepEqual([ulam.layout.from, ulam.layout.to], [dims.ULAM.stairs[0].x[1], dims.ULAM.stairs[11].x[0]]);
+  // The Kiyor and the altar stand where dimensions.ts puts them.
+  assert.deepEqual([...third.kiyor.at], [...dims.KIYOR.position]);
+  assert.deepEqual([...third.altar.at], [...dims.MIZBEACH_HAOLAH.position]);
+  assert.equal(third.altar.topY, dims.MIZBEACH_HAOLAH.topY);
+  assert.deepEqual([third.beisHaMitbachayim.tables.primitiveIds.length, third.beisHaMitbachayim.nanasin.primitiveIds.length,
+    third.beisHaMitbachayim.rings.primitiveIds.length], [8, 8, 24]);
+  assert.deepEqual([third.partition.doors.count, third.partition.doors.leavesPerDoor, third.partition.doors.primitiveIds.length], [2, 2, 4]);
+  assert.ok(third.partition.doors.primitiveIds.every((id) => byId.get(id).collider === 'none'));
+  assert.equal(third.beisHaChalifos.sides.length, 2);
+  assert.deepEqual(third.taim.stories.map((s) => s.primitiveIds.length), [11, 11, 11]);
+  console.log('  PASS  Bayis Shlishi: 500² Mount, 100² Azarah, 3×7 and 3×8 gate steps, 30 Lishkos, 4 corner courts, House +6 by 12 half-amah steps, 8 tables & 8 Nanasin, 4 Devir door leaves, Beis HaChalifos');
+
+  // The validator must reject a Bayis Shlishi that breaks these rules.
+  const mutate = (change) => {
+    const copy = structuredClone(third);
+    change(copy);
+    return validateEraSpec(copy);
+  };
+  const find = (s, id) => s.primitives.find((p) => p.id === id);
+  const mutations = [
+    ['a House floor five amos up', (s) => { s.house.floor = dims.LEVELS.inner + 5; }, /six amos above the Azarah/],
+    ['a Devir with one door', (s) => {
+      const drop = s.partition.doors.primitiveIds.filter((id) => id.includes('south'));
+      s.primitives = s.primitives.filter((p) => !drop.includes(p.id));
+      s.partition.doors.primitiveIds = s.partition.doors.primitiveIds.filter((id) => !drop.includes(id));
+    }, /two doors, each of two folding leaves/],
+    ['a solid Devir door', (s) => { find(s, s.partition.doors.primitiveIds[0]).collider = 'noFloor'; }, /two doors, each of two folding leaves/],
+    ['no Aron', (s) => { s.primitives = s.primitives.filter((p) => !s.vessels.aron.primitiveIds.includes(p.id)); s.vessels.aron.primitiveIds = []; }, /Aron HaBris must stand in the Devir/],
+    ['an outer gate of six steps', (s) => { const st = find(s, s.outerGates[0].steps.primitiveIds[0]); st.layout.tops = st.layout.tops.slice(1); st.layout.from = st.layout.from - 1; }, /outer gates must be three/],
+    ['an inner gate of seven steps', (s) => { const st = find(s, s.innerGates[1].steps.primitiveIds[0]); st.layout.tops = st.layout.tops.slice(1); }, /inner gates must be three/],
+    ['an outer gate missing', (s) => { s.outerGates = s.outerGates.slice(1); }, /outer gates must be three/],
+    ['a Mount of 400 amos', (s) => { s.courts[0].bounds.x = [-200, 200]; }, /500 × 500/],
+    ['a corner court missing', (s) => { s.cornerCourts.rooms = s.cornerCourts.rooms.slice(1); }, /four small courts/],
+    ['seven marble tables', (s) => { s.beisHaMitbachayim.tables.primitiveIds = s.beisHaMitbachayim.tables.primitiveIds.slice(1); }, /8 marble tables/],
+    ['seven Nanasin', (s) => { s.beisHaMitbachayim.nanasin.primitiveIds = s.beisHaMitbachayim.nanasin.primitiveIds.slice(1); }, /8 Nanasin/],
+    ['eleven Ulam steps', (s) => { const st = find(s, s.ulamSteps.primitiveIds[0]); st.layout.tops = st.layout.tops.slice(0, 11); st.layout.depths = st.layout.depths.slice(0, 11); }, /Twelve steps of half an amah/],
+    ['Ulam steps of even treads', (s) => { const st = find(s, s.ulamSteps.primitiveIds[0]); const d = st.layout.depths.reduce((a, b) => a + b, 0) / 12; st.layout.depths = Array(12).fill(d); s.ulamSteps.depths = st.layout.depths; }, /landings of 3, 3 and 4/],
+    ['no Beis HaChalifos', (s) => { s.beisHaChalifos.sides = []; }, /Beis HaChalifos/],
+    ['a blocked Beis HaChalifos', (s) => { s.primitives.push({ kind: 'slab', id: 'chalifos-block', sourceId: 'ulam', material: 'judean', collider: 'noFloor', bounds: s.beisHaChalifos.sides[0].room }); }, /Beis HaChalifos/],
+    ['a Devir of 20 × 30', (s) => { s.house.devir.bounds.z = [-15, 15]; }, /Devir must measure 20 × 20/],
+  ];
+  for (const [label, change, expected] of mutations) {
+    const issues = mutate(change);
+    assert.ok(issues.some((issue) => expected.test(issue)), `Bayis Shlishi with ${label}: expected an issue matching ${expected}, got:\n - ${issues.join('\n - ')}`);
+  }
+  console.log(`  PASS  validator rejects ${mutations.length} broken Bayis Shlishi specs (House floor, Devir doors, Aron, gate steps, Mount, corner courts, tables, Nanasin, Ulam steps, Beis HaChalifos, Devir)`);
+}
+
+/**
+ * Pass #5 festival and rite-place guardrails. No staged Kohen stands buried in the Ulam stair or in the Kiyor, the Sheni/Ezra
+ * blessing stands on the real flight, and the festival kit adds no extra dynamic light (Constitution VI.2). Both the data and
+ * the builder source are read, because the builder takes the height of each row from the stair helpers.
+ */
+async function checkFestivalSurfacesPass5(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const dims = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const eras = await vite.ssrLoadModule('/src/data/eras.ts');
+  const seq = await vite.ssrLoadModule('/src/data/sequences.ts');
+  const events = await vite.ssrLoadModule('/src/data/events.ts');
+  console.log('\nPass #5 Festival, Stair & Kiyor Surface Guardrails');
+
+  const [kx, , kz] = dims.KIYOR.position;
+  const [kw, , kd] = dims.KIYOR.size;
+  const inKiyor = (x, z) => Math.abs(x - kx) <= kw / 2 && Math.abs(z - kz) <= kd / 2;
+
+  // 1. Bayis Shlishi: no rite place lies in the Ulam stair (y < top - 0.05) or in the Kiyor footprint.
+  for (const [place, spot] of Object.entries(seq.ritePlaces.bayis_shlishi)) {
+    const [x, y, z] = spot.pos;
+    const top = dims.ulamTopAt(x, z);
+    assert.ok(top === null || y >= top - 0.05, `Bayis Shlishi rite place '${place}' (${x}, ${y}, ${z}) is buried in the Ulam stair (top ${top})`);
+    assert.ok(!inKiyor(x, z), `Bayis Shlishi rite place '${place}' (${x}, ${z}) stands inside the Kiyor`);
+  }
+  const third = events.FESTIVAL_SITES.bayis_shlishi.blessing;
+  const thirdTop = dims.ulamTopAt(third[0], third[2]);
+  assert.ok(thirdTop !== null && third[1] >= thirdTop - 0.05, `Bayis Shlishi festival blessing ${third} is not on the Ulam stair (top ${thirdTop})`);
+  const landing = dims.ULAM.stairs[11];
+  assert.ok(third[0] >= landing.x[0] && third[0] <= landing.x[1] && Math.abs(third[1] - landing.y[1]) < 0.05, 'Bayis Shlishi blessing belongs on the top landing');
+  for (const place of ['goat', 'signals', 'laver']) {
+    const [x, , z] = seq.ritePlaces.bayis_shlishi[place].pos;
+    assert.ok(x > -31 + 1.5 || dims.ulamTopAt(x, z) === null, `Bayis Shlishi '${place}' must stand clear of the foot of the Ulam stair`);
+  }
+  console.log('  PASS  Bayis Shlishi: no rite place or festival blessing point buried in ULAM.stairs or inside the Kiyor');
+
+  // 2. Bayis Sheni and Ezra: the blessing stands on the Second Temple Ulam flight (ulamFlights, front -51, base 16).
+  assert.equal(eras.secondTempleUlamTopAt(-48.5), 22, 'the top landing of the flight is 22');
+  assert.equal(eras.secondTempleUlamTopAt(-45.5), 21, 'secondTempleUlamTopAt follows SECOND_TEMPLE_TREADS');
+  assert.equal(eras.secondTempleUlamTopAt(-60), null);
+  assert.deepEqual({ ...eras.SECOND_TEMPLE_GALLERY }, { corner: 40, deep: 7, rise: 12 });
+  for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
+    for (const [label, spot] of [['rite place', seq.ritePlaces[era].blessing.pos], ['festival site', events.FESTIVAL_SITES[era].blessing]]) {
+      const [x, y] = spot;
+      const top = eras.secondTempleUlamTopAt(x);
+      assert.ok(top !== null && y >= top - 0.05, `${era} blessing (${label}) ${spot} is buried in the Ulam flight (top ${top})`);
+    }
+  }
+  console.log('  PASS  Bayis Sheni and Ezra: blessing stands on the top landing of the real Ulam flight');
+
+  // 3. The festival builder derives every row of Kohanim and every gallery woman from the shared geometry.
+  const staging = read('src/builders/festivalStaging.ts');
+  assert.match(staging, /ulamTopAt\(px, pz\)/, 'festival blessing rows must take their height from ulamTopAt');
+  assert.match(staging, /secondTempleUlamTopAt\(px\)/, 'festival blessing rows must take their height from secondTempleUlamTopAt');
+  assert.match(staging, /SECOND_TEMPLE_GALLERY/, 'the women of the gallery must keep clear of the four unroofed corner chambers');
+  assert.match(staging, /era === 'bayis_sheni' \|\| era === 'bayis_sheni_ezra'/, 'both Second Temples have the fifteen round steps of Nikanor');
+  console.log('  PASS  festivalStaging: blessing rows follow the real stairs; gallery avoids the corner chambers; both Second Temples use the round steps');
+
+  // 4. No extra dynamic light (Constitution VI.2): no PointLight is allocated, and both MeshStandardMaterials define TB_NO_POINT_LIGHTS.
+  const code = staging.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(code, /new\s+(?:THREE\.)?PointLight\b/, 'festivalStaging.ts must not allocate a PointLight');
+  assert.doesNotMatch(code, /new\s+(?:THREE\.)?(?:SpotLight|RectAreaLight|DirectionalLight)\b/, 'festivalStaging.ts must not allocate any light');
+  assert.equal((code.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 2, "'festival-paint' and 'festival-card' must define TB_NO_POINT_LIGHTS");
+  console.log('  PASS  festivalStaging.ts: zero PointLight allocations and TB_NO_POINT_LIGHTS on festival-paint and festival-card');
 }
 
 async function main() {
@@ -930,6 +1092,8 @@ async function main() {
     await checkArchitecturalPass2Guardrails(vite);
     await checkEraSpecsPass3(vite);
     await checkEraSpecsPass4(vite);
+    await checkEraSpecsPass5(vite);
+    await checkFestivalSurfacesPass5(vite);
 
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {

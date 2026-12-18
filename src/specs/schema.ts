@@ -227,4 +227,69 @@ export interface HouseEraArchitecturalSpec extends ArchitecturalSpec {
   readonly places?: Readonly<Record<string, Built & { readonly sourceId: string }>>;
 }
 
-export type EraArchitecturalSpec = EarlyEraArchitecturalSpec | HouseEraArchitecturalSpec;
+/** A gate of Yechezkel's courts with its flight of steps up from the court outside it (Yechezkel 40:22, 26, 31, 34, 37). */
+export type ThirdEraGate = Built & {
+  readonly sourceId: string;
+  readonly side: 'east' | 'north' | 'south';
+  /** The floor at the foot of the steps and at the gate's threshold. */
+  readonly from: Measure;
+  readonly to: Measure;
+  /** The steps, a `stairs` primitive, one top per step. */
+  readonly steps: Built;
+};
+
+/**
+ * Bayis Shlishi as Yechezkel 40–48 describes it, read through Middos and the Rambam. Coordinates follow `dimensions.ts`.
+ * The House floor is its own level (`LEVELS.sanctuary`), six amos above the Azarah.
+ */
+export interface ThirdEraArchitecturalSpec extends ArchitecturalSpec {
+  readonly id: 'bayis_shlishi';
+  /** The outer court (500 × 500) and the inner court (100 × 100). */
+  readonly courts: readonly EraCourt[];
+  readonly outerGates: readonly ThirdEraGate[];
+  readonly innerGates: readonly ThirdEraGate[];
+  /** The thirty chambers on the pavement of the outer court (Yechezkel 40:17). */
+  readonly outerChambers: Built & { readonly sourceId: string };
+  /** The four small courts in the corners of the outer court, 40 × 30 amos each (Yechezkel 46:21–22). */
+  readonly cornerCourts: { readonly sourceId: string; readonly length: Measure; readonly width: Measure; readonly rooms: readonly Built[] };
+  readonly house: EraZone & {
+    /** The floor of the Ulam, Heichal and Devir. */
+    readonly floor: Measure;
+    readonly ulam: EraZone;
+    readonly heichal: EraZone;
+    readonly devir: EraZone;
+  };
+  readonly ulamSteps: Built & { readonly sourceId: string; readonly from: Measure; readonly to: Measure;
+    /** Treads from the foot up, in the proportions of Middos 3:6. */
+    readonly depths: readonly Measure[] };
+  /** The rooms for the knives in the wings of the Ulam, and the passages to them (Middos 4:7). */
+  readonly beisHaChalifos: { readonly sourceId: string;
+    readonly sides: readonly (Built & { readonly passage: MeasureBounds; readonly room: MeasureBounds })[] };
+  /** The partition of two amos (Yechezkel 41:3) with its Paroches, and the doors of the Devir. */
+  readonly partition: EraZone & {
+    readonly paroches: Built;
+    /** Two doors, each of two leaves that fold (Yechezkel 41:23–24). Visual only: folded back, they leave the doorway open. */
+    readonly doors: Built & { readonly sourceId: string; readonly count: number; readonly leavesPerDoor: number };
+  };
+  readonly altar: EraFixture & Built & {
+    /** Extents in world axis order: X, Y, Z. */
+    readonly size: MeasurePoint;
+    readonly topY: Measure;
+    readonly construction: 'stone';
+    readonly kevesh: Built & { readonly sourceId: string };
+  };
+  /** North of the altar: the rings, and the marble tables between the Nanasin (Middos 3:5). */
+  readonly beisHaMitbachayim: { readonly sourceId: string; readonly rings: Built; readonly tables: Built; readonly nanasin: Built };
+  readonly kiyor: EraFixture & Built & { readonly muchni: Built; readonly magrefah: Built & EraFixture };
+  readonly vessels: Readonly<{ menoros: Built & EraFixture; shulchanos: Built & EraFixture; mizbeachHaZahav: Built & EraFixture;
+    aron: Built & EraFixture }>;
+  /** The side chambers on three floors (Yechezkel 41:5–11): the cells of each floor, from the ground up. */
+  readonly taim: { readonly sourceId: string; readonly stories: readonly Built[] };
+  /** The yard behind the House and the building beyond it (Yechezkel 41:12–15). */
+  readonly gizrah: Built & EraZone;
+  readonly binyanAchorai: Built & EraZone;
+  /** Other named places, each a set of built primitives. */
+  readonly places?: Readonly<Record<string, Built & { readonly sourceId: string }>>;
+}
+
+export type EraArchitecturalSpec = EarlyEraArchitecturalSpec | HouseEraArchitecturalSpec | ThirdEraArchitecturalSpec;

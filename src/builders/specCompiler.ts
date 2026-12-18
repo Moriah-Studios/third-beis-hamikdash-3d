@@ -6,7 +6,7 @@ import type { Measure } from '../data/units';
 import type { MaterialLibrary } from '../materials/textures';
 import type {
   ArchitecturalSpec, BranchRamp, Colonnade, Drape, EarlyEraArchitecturalSpec, EraArchitecturalSpec, HouseEraArchitecturalSpec,
-  MeasureBounds, MeasureSpan, PlanRect, Slab, SpecPrimitive, SpecState, Wall,
+  MeasureBounds, MeasureSpan, PlanRect, Slab, SpecPrimitive, SpecState, ThirdEraArchitecturalSpec, ThirdEraGate, Wall,
 } from '../specs/schema';
 
 interface Box {
@@ -697,6 +697,7 @@ const isEarlyEra = (spec: EraArchitecturalSpec): spec is EarlyEraArchitecturalSp
 
 /** Check an era spec: its primitives, and the measures and structure that its sources fix. */
 export function validateEraSpec(spec: EraArchitecturalSpec): string[] {
+  if (spec.id === 'bayis_shlishi') return validateThirdEra(spec);
   return isEarlyEra(spec) ? validateEarlyEra(spec) : validateHouseEra(spec);
 }
 
@@ -1120,6 +1121,259 @@ function validateHouseEra(spec: HouseEraArchitecturalSpec): string[] {
   for (const [name, place] of Object.entries(spec.places ?? {})) {
     sourced.push(place);
     if (!built(`Place ${name}`, place.primitiveIds).length) issues.push(`Place ${name} has no primitives`);
+  }
+  for (const element of sourced) {
+    if (!sourceIds.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);
+  }
+  return issues;
+}
+
+/** The treads of the twelve Ulam steps from the foot, in parts of the run: three landings of 3, 3 and 4 (Middos 3:6). */
+const ULAM_TREAD_PARTS = [1, 1, 1, 3, 1, 1, 1, 3, 1, 1, 1, 4] as const;
+
+/** Bayis Shlishi: Yechezkel 40–48, read through Middos and the Rambam's Hilchos Beis HaBechirah. */
+function validateThirdEra(spec: ThirdEraArchitecturalSpec): string[] {
+  const issues = validateSpec(spec);
+  const resolve = resolveFor(spec);
+  const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
+  const byId = new Map(spec.primitives.map((primitive) => [primitive.id, primitive] as const));
+  const zoneBox = ({ bounds }: { bounds: MeasureBounds }) => box(bounds, resolve);
+  const collides = (p: SpecPrimitive) => !!p.collider && p.collider !== 'none';
+  const extent = (p: SpecPrimitive): Box | undefined => {
+    if (p.kind === 'anchor') {
+      const [x, y, z] = p.at.map(resolve) as [number, number, number];
+      return { x0: x, x1: x, y0: y, y1: y, z0: z, z1: z };
+    }
+    return p.kind === 'vfx' ? box(p.bounds, resolve) : hull(piecesOf(p, resolve, !!p.collisionOnly));
+  };
+  const centre = (b: Box) => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2] as const;
+  const inPlan = ([x, , z]: readonly number[], b: Box) => x! >= b.x0 - 1e-6 && x! <= b.x1 + 1e-6 && z! >= b.z0 - 1e-6 && z! <= b.z1 + 1e-6;
+  const built = (label: string, ids: readonly string[]): SpecPrimitive[] => {
+    if (new Set(ids).size !== ids.length) issues.push(`${label}: repeated primitive ids`);
+    return ids.flatMap((id) => {
+      const primitive = byId.get(id);
+      if (!primitive) issues.push(`${label}: unknown primitive "${id}"`);
+      return primitive ? [primitive] : [];
+    });
+  };
+  const centres = (label: string, ids: readonly string[]) => built(label, ids).flatMap((p) => {
+    const b = extent(p);
+    return b ? [centre(b)] : [];
+  });
+  const sourced: { sourceId: string }[] = [...spec.courts, spec.house, spec.house.ulam, spec.house.heichal, spec.house.devir,
+    spec.partition, spec.partition.doors, spec.altar, spec.altar.kevesh, spec.beisHaMitbachayim, spec.kiyor, spec.kiyor.magrefah,
+    spec.ulamSteps, spec.beisHaChalifos, spec.taim, spec.gizrah, spec.binyanAchorai, spec.cornerCourts, spec.outerChambers,
+    ...spec.outerGates, ...spec.innerGates, ...Object.values(spec.vessels), ...Object.values(spec.places ?? {})];
+
+  // The two courts: 500 × 500 at the level of the Mount and 100 × 100 four amos above it.
+  const [outer, inner] = (['outer', 'inner'] as const).map((key) => spec.courts.find((c) => c.key === key));
+  const outerBox = outer && zoneBox(outer);
+  const innerBox = inner && zoneBox(inner);
+  if (spec.courts.length !== 2 || !outerBox || !near(outerBox.x1 - outerBox.x0, 500) || !near(outerBox.z1 - outerBox.z0, 500) ||
+      !near(resolve(outer!.level), 0) || !near(outerBox.x0 + outerBox.x1, 0) || !near(outerBox.z0 + outerBox.z1, 0)) {
+    issues.push('The outer court must be a square of 500 × 500 amos at the level of the Mount (Yechezkel 42:20, Middos 2:1)');
+  }
+  if (!innerBox || !near(innerBox.x1 - innerBox.x0, 100) || !near(innerBox.z1 - innerBox.z0, 100) || !outerBox || !contains({ ...outerBox, y0: -Infinity, y1: Infinity }, innerBox)) {
+    issues.push('The inner court must be a square of 100 × 100 amos within the outer court (Yechezkel 40:47)');
+  }
+  const mount = spec.primitives.find((p) => p.id === 'mount');
+  const mountTop = mount && collides(mount) && mount.collider === 'walkable' ? hull(piecesOf(mount, resolve, true)) : undefined;
+  if (!mountTop || !outerBox || !near(mountTop.y1, resolve(outer!.level)) || !near(mountTop.x0, outerBox.x0) || !near(mountTop.x1, outerBox.x1) ||
+      !near(mountTop.z0, outerBox.z0) || !near(mountTop.z1, outerBox.z1)) {
+    issues.push('The whole outer court must be walkable ground at its level');
+  }
+
+  // The gates and their steps: seven to each outer gate, eight to each inner gate, half an amah each.
+  const gates = (label: string, list: readonly ThirdEraGate[], count: number, from: number | undefined, to: number | undefined,
+    court: Box | undefined, where: string) => {
+    const sides = list.map((g) => g.side).sort().join();
+    let ok = list.length === 3 && sides === 'east,north,south' && from !== undefined && to !== undefined && !!court;
+    for (const g of list) {
+      const [steps] = built(`${label} steps`, g.steps.primitiveIds);
+      const layout = steps?.kind === 'stairs' && steps.layout.shape === 'straight' ? steps.layout : undefined;
+      const tops = layout ? layout.tops.map(resolve) : [];
+      const flight = built(label, g.primitiveIds).find((p) => p.kind === 'ramp');
+      const b = layout && hull(piecesOf(steps!, resolve, false));
+      const facing = b && court && (g.side === 'east' ? b.x0 >= court.x1 - 1e-6 : g.side === 'north' ? b.z1 <= court.z0 + 1e-6 : b.z0 >= court.z1 - 1e-6);
+      if (!layout || g.steps.primitiveIds.length !== 1 || tops.length !== count || !near(resolve(g.from), from ?? NaN) || !near(resolve(g.to), to ?? NaN) ||
+          !tops.every((top, i) => near(top, resolve(g.from) + (i + 1) / 2)) || !near(resolve(layout.base), resolve(g.from)) ||
+          flight?.kind !== 'ramp' || !flight.collider || flight.collider === 'none' ||
+          !near(Math.min(resolve(flight.fromY), resolve(flight.toY)), resolve(g.from)) ||
+          !near(Math.max(resolve(flight.fromY), resolve(flight.toY)), resolve(g.to)) || !facing) {
+        ok = false;
+      }
+    }
+    if (!ok) issues.push(`The ${label} must be three, east, north and south, each up ${count} steps of half an amah ${where}`);
+  };
+  const outerLevel = outer && resolve(outer.level), innerLevel = inner && resolve(inner.level);
+  gates('outer gates', spec.outerGates, 7, outerLevel === undefined ? undefined : outerLevel - 3.5, outerLevel,
+    outerBox, 'from outside the Mount (Yechezkel 40:22, 26)');
+  // The steps of an inner gate stand in the outer court before the gate house, fifty amos out from the inner court.
+  gates('inner gates', spec.innerGates, 8, outerLevel, innerLevel, innerBox && { ...innerBox, x0: innerBox.x0 - 50, x1: innerBox.x1 + 50,
+    z0: innerBox.z0 - 50, z1: innerBox.z1 + 50 }, 'from the outer court (Yechezkel 40:31, 34, 37)');
+  if (innerLevel !== undefined && outerLevel !== undefined && !near(innerLevel - outerLevel, 4)) {
+    issues.push('The inner court must stand eight half-amah steps, four amos, above the outer court');
+  }
+
+  // The thirty chambers and the four corner courts of the outer court.
+  const chambers = built('Outer chambers', spec.outerChambers.primitiveIds);
+  if (chambers.length !== 30 || !outerBox || !innerBox || !chambers.every((p) => {
+    const b = extent(p);
+    return !!b && collides(p) && inPlan(centre(b), outerBox) && !overlaps({ ...innerBox, x0: innerBox.x0 - 50, x1: innerBox.x1 + 50,
+      z0: innerBox.z0 - 50, z1: innerBox.z1 + 50, y0: -1e9, y1: 1e9 }, b);
+  })) {
+    issues.push('The outer court must have thirty chambers on its pavement (Yechezkel 40:17)');
+  }
+  const [length, width] = [resolve(spec.cornerCourts.length), resolve(spec.cornerCourts.width)];
+  const corners = spec.cornerCourts.rooms.map(({ primitiveIds }) => hull(built('Corner court', primitiveIds).flatMap((p) => piecesOf(p, resolve, true))));
+  const inside = outerBox && { x0: outerBox.x0 + 6, x1: outerBox.x1 - 6, z0: outerBox.z0 + 6, z1: outerBox.z1 - 6 };
+  if (corners.length !== 4 || length !== 40 || width !== 30 || !inside ||
+      new Set(corners.map((b) => b && `${Math.sign(b.x0 + b.x1)},${Math.sign(b.z0 + b.z1)}`)).size !== 4 || !corners.every((b) =>
+        !!b && near(b.x1 - b.x0, width) && near(b.z1 - b.z0, length) && (near(b.x0, inside.x0) || near(b.x1, inside.x1)) &&
+        (near(b.z0, inside.z0) || near(b.z1, inside.z1)))) {
+    issues.push('The outer court must have four small courts of 40 × 30 amos in its corners (Yechezkel 46:21–22)');
+  }
+
+  // The House, six amos above the Azarah, up twelve steps of half an amah.
+  const house = zoneBox(spec.house);
+  const [ulam, heichal, devir] = [spec.house.ulam, spec.house.heichal, spec.house.devir].map(zoneBox) as [Box, Box, Box];
+  const floor = resolve(spec.house.floor);
+  for (const [label, room] of [['Ulam', ulam], ['Heichal', heichal], ['Devir', devir]] as const) {
+    if (!validBox(room) || !contains({ ...house, y0: -Infinity, y1: Infinity }, room) || !near(room.y0, floor)) {
+      issues.push(`The ${label} must lie within the House, on its floor`);
+    }
+  }
+  if (innerLevel === undefined || !near(floor - innerLevel, 6)) issues.push('The House floor must stand six amos above the Azarah (Yechezkel 41:8, Middos 3:6)');
+  if (!near(house.x1 - house.x0, 100) || !near(house.z1 - house.z0, 100) || !innerBox || !near(house.x1, innerBox.x0)) {
+    issues.push('The House must measure 100 × 100 amos and stand west of the inner court (Yechezkel 41:13–14)');
+  }
+  if (!near(heichal.x1 - heichal.x0, 40) || !near(heichal.z1 - heichal.z0, 20)) issues.push('The Heichal must measure 40 × 20 amos (Yechezkel 41:2)');
+  if (!near(devir.x1 - devir.x0, 20) || !near(devir.z1 - devir.z0, 20)) issues.push('The Devir must measure 20 × 20 amos (Yechezkel 41:4)');
+  if (!(ulam.x0 >= heichal.x1 && heichal.x0 > devir.x1)) issues.push('Ulam, Heichal and Devir must follow from east to west');
+  const partition = zoneBox(spec.partition);
+  if (!near(partition.x0, devir.x1) || !near(partition.x1, heichal.x0) || !near(partition.x1 - partition.x0, 2)) {
+    issues.push('A partition of two amos must stand between the Heichal and the Devir (Yechezkel 41:3)');
+  }
+  const ulamSteps = spec.ulamSteps;
+  const flights = built('Ulam steps', ulamSteps.primitiveIds).flatMap((p) =>
+    p.kind === 'stairs' && p.layout.shape === 'straight' && p.collider === 'walkable' ? [p.layout] : []);
+  const depths = flights.flatMap((f) => (f.depths ?? []).map(resolve));
+  const tops = flights.flatMap((f) => f.tops.map(resolve));
+  const run = depths.reduce((a, b) => a + b, 0);
+  const part = run / ULAM_TREAD_PARTS.reduce<number>((a, b) => a + b, 0);
+  const declared = ulamSteps.depths.map(resolve);
+  const [from, to] = [resolve(ulamSteps.from), resolve(ulamSteps.to)];
+  const stairs = flights.length === 1 ? hull(piecesOf(built('Ulam steps', ulamSteps.primitiveIds)[0]!, resolve, true)) : undefined;
+  if (flights.length !== 1 || depths.length !== 12 || tops.length !== 12 || innerLevel === undefined || !near(from, innerLevel) || !near(to, floor) ||
+      !tops.every((top, i) => near(top, from + (i + 1) / 2)) || !depths.every((d, i) => near(d, part * ULAM_TREAD_PARTS[i]!) && near(d, declared[i]!)) ||
+      !stairs || !near(stairs.x0, house.x1) || !near(stairs.y0, innerLevel)) {
+    issues.push('Twelve steps of half an amah must climb from the Azarah to the Ulam, with landings of 3, 3 and 4 parts (Middos 3:6)');
+  }
+
+  // Beis HaChalifos: a room in each wing of the Ulam, open from the Ulam through its passage (Middos 4:7).
+  const colliders = spec.primitives.filter(collides);
+  const clear = (b: MeasureBounds) => {
+    const v = box(b, resolve);
+    const room = { x0: v.x0 + 0.05, x1: v.x1 - 0.05, y0: v.y0 + 0.2, y1: v.y1 - 0.05, z0: v.z0 + 0.05, z1: v.z1 - 0.05 };
+    return colliders.every((p) => !piecesOf(p, resolve, true).some((piece) => intersects(room, piece)));
+  };
+  const chalifos = spec.beisHaChalifos.sides;
+  if (chalifos.length !== 2 || new Set(chalifos.map(({ room }) => Math.sign(centre(box(room, resolve))[2]))).size !== 2 ||
+      !chalifos.every(({ passage, room, primitiveIds }) => {
+        const [p, r] = [box(passage, resolve), box(room, resolve)];
+        return built('Beis HaChalifos', primitiveIds).length > 0 && clear(passage) && clear(room) && near(p.y0, floor) &&
+          (near(p.z0, ulam.z1) || near(p.z1, ulam.z0)) && overlaps({ ...p, z0: p.z0 - 1e-3, z1: p.z1 + 1e-3 }, r);
+      })) {
+    issues.push('Beis HaChalifos must have a room in each wing of the Ulam, reached from the Ulam (Middos 4:7)');
+  }
+
+  // The Paroches and the doors of the Devir: two doors of two folding leaves each, folded back against the jambs.
+  const paroches = built('Paroches', spec.partition.paroches.primitiveIds);
+  if (!paroches.length || !paroches.every((p) => { const b = extent(p); return !!b && contains({ ...partition, y0: -Infinity, y1: Infinity }, b); })) {
+    issues.push('The Paroches must hang within the partition of the Devir');
+  }
+  const { doors } = spec.partition;
+  const leaves = built('Devir doors', doors.primitiveIds);
+  const doorway = spec.clearances?.find(({ id }) => id === 'devir-doorway');
+  const way = doorway && box(doorway.bounds, resolve);
+  if (doors.count !== 2 || doors.leavesPerDoor !== 2 || leaves.length !== 4 || !way || !leaves.every((leaf) => {
+    const b = extent(leaf);
+    return !!b && !collides(leaf) && b.x0 >= partition.x0 - 1e-6 && b.x1 <= partition.x1 + 1e-6 && b.y1 - b.y0 > 15 &&
+      (b.z0 >= way.z1 || b.z1 <= way.z0);
+  }) || new Set(leaves.map((leaf) => Math.sign(centre(extent(leaf)!)[2]))).size !== 2) {
+    issues.push('The Devir must have two doors, each of two folding leaves, folded back to leave its doorway open (Yechezkel 41:23–24)');
+  }
+
+  // The altar and the Kevesh from the south.
+  const altarParts = built('Altar', spec.altar.primitiveIds);
+  const topY = resolve(spec.altar.topY);
+  const walkTops = altarParts.filter((p) => p.collider === 'walkable').flatMap((p) => piecesOf(p, resolve, true));
+  const base = hull(walkTops);
+  const [sx, , sz] = spec.altar.size.map(resolve) as [number, number, number];
+  if (innerLevel === undefined || !near(topY, innerLevel + 53 / 6) || sx !== 32 || sz !== 32 || !base || !near(base.x1 - base.x0, 32) ||
+      !near(base.z1 - base.z0, 32) || !near(base.y1, topY) || !innerBox || !inPlan(centre(base), innerBox)) {
+    issues.push('The altar must be 32 × 32 amos at its base, its hearth 53 tefachim above the Azarah (Middos 3:1)');
+  }
+  const [ramp] = built('Kevesh', spec.altar.kevesh.primitiveIds);
+  if (ramp?.kind !== 'ramp' || ramp.axis !== 'z' || !base || innerLevel === undefined ||
+      !near(Math.min(resolve(ramp.from), resolve(ramp.to)), base.z1 - 2, 0.1) || !near(Math.abs(resolve(ramp.to) - resolve(ramp.from)), 32) ||
+      !near(Math.max(resolve(ramp.fromY), resolve(ramp.toY)), topY) || !near(Math.min(resolve(ramp.fromY), resolve(ramp.toY)), innerLevel)) {
+    issues.push('The Kevesh must rise thirty-two amos from the south to the top of the altar (Middos 3:3)');
+  }
+
+  // Beis HaMitbachayim: twenty-four rings, and eight marble tables between eight Nanasin, north of the altar (Middos 3:5).
+  const { rings, tables, nanasin } = spec.beisHaMitbachayim;
+  const ringAt = centres('Rings', rings.primitiveIds);
+  const tableAt = centres('Tables', tables.primitiveIds);
+  const postAt = centres('Nanasin', nanasin.primitiveIds);
+  const north = (c: readonly number[]) => !!innerBox && inPlan(c, innerBox) && c[2]! < (base?.z0 ?? 0) + 1e-6;
+  if (ringAt.length !== 24 || tableAt.length !== 8 || postAt.length !== 8 || ![...ringAt, ...tableAt, ...postAt].every(north) ||
+      !tableAt.every(([x, , z]) => postAt.some(([px, , pz]) => px < x && near(pz, z)) && postAt.some(([px, , pz]) => px > x && near(pz, z)))) {
+    issues.push('Beis HaMitbachayim must have 24 rings, and 8 marble tables between 8 Nanasin, north of the altar (Middos 3:5)');
+  }
+
+  // The Kiyor between the Ulam and the altar, drawn to the south, with its Muchni (Middos 3:6, Yoma 37a); the Magrefah by it.
+  const kiyor = centres('Kiyor', spec.kiyor.primitiveIds);
+  const muchni = centres('Muchni', spec.kiyor.muchni.primitiveIds);
+  const magrefah = centres('Magrefah', spec.kiyor.magrefah.primitiveIds);
+  if (!kiyor.length || muchni.length !== 1 || magrefah.length !== 1 || !innerBox || !base || !stairs ||
+      ![...kiyor, ...muchni].every((c) => c[2] > 0 && inPlan(c, innerBox) && c[0] < base.x0 && c[0] > stairs.x1) ||
+      !(magrefah[0]![0] > stairs.x1 && magrefah[0]![0] < base.x0 && inPlan(magrefah[0]!, innerBox))) {
+    issues.push('The Kiyor and its Muchni must stand between the Ulam and the altar, to the south, with the Magrefah between them (Middos 3:6)');
+  }
+
+  // The vessels: the Menorah south, the Shulchan north, the golden altar east of them, and the Aron in the Devir.
+  const { menoros, shulchanos, mizbeachHaZahav, aron } = spec.vessels;
+  const lamps = centres('Menorah', menoros.primitiveIds);
+  const table = centres('Shulchan', shulchanos.primitiveIds);
+  const censer = centres('Golden altar', mizbeachHaZahav.primitiveIds);
+  if (lamps.length !== 1 || table.length !== 1 || censer.length !== 1 || !(lamps[0]![2] > 0) || !(table[0]![2] < 0) ||
+      ![...lamps, ...table, ...censer].every((c) => inPlan(c, heichal)) || !(censer[0]![0] > lamps[0]![0])) {
+    issues.push('The Heichal must hold the Menorah in the south, the Shulchan in the north and the golden altar east of them');
+  }
+  const ark = built('Aron', aron.primitiveIds);
+  if (!ark.some(collides) || !ark.every((p) => { const b = extent(p); return !!b && inPlan(centre(b), devir); })) {
+    issues.push('The Aron HaBris must stand in the Devir');
+  }
+
+  // The side chambers on three floors (Yechezkel 41:5–6), the Gizrah and the Binyan Achorai (Yechezkel 41:12–15).
+  const cells = spec.taim.stories.map(({ primitiveIds }) => built('Ta’im', primitiveIds));
+  if (cells.length !== 3 || cells.flat().length !== 33 || !cells.every((story) => story.every((p) => {
+    const b = extent(p);
+    return !!b && !collides(p) && inPlan(centre(b), house) && !inPlan(centre(b), heichal) && !inPlan(centre(b), devir);
+  }))) {
+    issues.push('The House must have thirty-three side chambers on three floors round the Heichal and Devir (Yechezkel 41:6)');
+  }
+  const gizrah = zoneBox(spec.gizrah);
+  const binyan = zoneBox(spec.binyanAchorai);
+  if (!built('Gizrah', spec.gizrah.primitiveIds).length || !near(gizrah.x1, house.x0) || !near(gizrah.x1 - gizrah.x0, 20) ||
+      !near(binyan.x1, gizrah.x0) || !near(binyan.x1 - binyan.x0, 80) || !near(binyan.z1 - binyan.z0, 100) ||
+      !built('Binyan Achorai', spec.binyanAchorai.primitiveIds).some(collides)) {
+    issues.push('The Gizrah of twenty amos and the Binyan Achorai of 80 × 100 amos must stand west of the House (Yechezkel 41:12–15)');
+  }
+
+  for (const [label, place] of Object.entries(spec.places ?? {})) {
+    if (!built(`Place ${label}`, place.primitiveIds).length) issues.push(`Place ${label} has no primitives`);
   }
   for (const element of sourced) {
     if (!sourceIds.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);

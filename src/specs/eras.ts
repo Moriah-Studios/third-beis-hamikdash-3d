@@ -1,10 +1,15 @@
-import { BEIS_HAMITBACHAYIM, KEVESH, LEVELS, MIZBEACH_HAOLAH, rampY } from '../data/dimensions';
-import type { Item, Vec3 } from '../data/dimensions';
+import {
+  ARON, AZARAH, BEIS_HACHALIFOS, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, GATE_FOUNDATIONS, GIZRAH,
+  HAR_HABAYIS, HEICHAL, INNER_GATES, INNER_WALLS, INSTRUMENTS, KEVESH, KIYOR, KODESH_HAKODASHIM, KOHANIM_CHAMBERS, LEVELS,
+  LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_CHAMBERS, OUTER_FOUNDATIONS, OUTER_GATES,
+  OUTER_WALLS, PARTITION, RITZPAH, SANCTUARY, SHULCHAN, TAIM, ULAM, ULAM_TABLES, WALL_COLLIDERS, rampY,
+} from '../data/dimensions';
+import type { Bounds, Item, Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, SECOND_TEMPLE_TREADS } from '../data/eras';
 import { toCanonicalAmos, type Measure } from '../data/units';
 import type {
   Colonnade, EarlyEraArchitecturalSpec, EraCourt, HouseEraArchitecturalSpec, MeasureBounds, MeasureSpan, Slab, SpecPrimitive,
-  Stairs, Wall,
+  Stairs, ThirdEraArchitecturalSpec, ThirdEraGate, Wall,
 } from './schema';
 
 const floor = 0.04;
@@ -858,8 +863,253 @@ export const MISHKAN_SPEC = earlyEra('mishkan');
 export const SHILOH_SPEC = earlyEra('shiloh');
 export const BAYIS_RISHON_SPEC = rishonSpec();
 export const BAYIS_SHENI_EZRA_SPEC = ezraSpec();
+
+// Bayis Shlishi. Every collider below has its twin, in the same order, in `FIXED_TEMPLE`, `kevesh('south')`, the Binyan
+// Achorai and the drawn Paroches of `thirdGround` (cinematic/flythrough.ts) under the default Shittah. All coordinates come
+// from `dimensions.ts`, so the spec follows it when it changes. The approaches round the Mount, the existing platform, and
+// the colliders of the other Shittos are not part of this spec.
+
+const bounds = ({ x, y, z }: Bounds): MeasureBounds => ({ x: [x[0], x[1]], y: [y[0], y[1]], z: [z[0], z[1]] });
+const itemBox = ({ position: [x, y, z], size: [w, h, d] }: Item): Bounds =>
+  ({ x: [x - w / 2, x + w / 2], y: [y, y + h], z: [z - d / 2, z + d / 2] });
+const centreOf = ({ x, y, z }: Bounds): Vec3 => [(x[0] + x[1]) / 2, y[0], (z[0] + z[1]) / 2];
+
+/** A flight of steps from its outermost, lowest tread to its highest. Its run is along the axis on which the treads differ. */
+function flightOf(steps: readonly Bounds[]) {
+  const [first, last] = [steps[0]!, steps[steps.length - 1]!];
+  const axis = first.x[0] === last.x[0] ? 'z' as const : 'x' as const;
+  const up = last[axis][0] > first[axis][0];
+  return {
+    axis, foot: first[axis][up ? 0 : 1], head: last[axis][up ? 1 : 0], low: first.y[0], high: last.y[1],
+    across: (axis === 'x' ? first.z : first.x) as MeasureSpan,
+  };
+}
+
+function shlishiSpec(): ThirdEraArchitecturalSpec {
+  const F = SANCTUARY.plinth.y[1];
+  const plan = new Plan();
+  const add = (id: string, sourceId: string, material: string, b: Bounds, collider: Slab['collider']) =>
+    plan.add(slab(id, sourceId, material, b.x, b.z, b.y, collider)).id;
+
+  // Names of the WALL_COLLIDERS that carry one. The rest are the masses of the House round its rooms and doorways.
+  type Named = { id: string; sourceId: string; material: string; group?: string };
+  const names = new Map<Bounds, Named>();
+  const name = (list: readonly Bounds[], make: (i: number) => Named) => list.forEach((b, i) => names.set(b, make(i)));
+  name(GATE_FOUNDATIONS, (i) => ({ id: `gate-foundation-${OUTER_GATES[i]!.side}`, sourceId: 'outer_gates', material: 'judean', group: OUTER_GATES[i]!.id }));
+  name(OUTER_FOUNDATIONS, (i) => ({ id: `outer-foundation-${i + 1}`, sourceId: 'outer_wall', material: 'judean' }));
+  name(OUTER_WALLS, (i) => ({ id: `outer-wall-${i + 1}`, sourceId: 'outer_wall', material: 'judean' }));
+  name(INNER_WALLS, (i) => ({ id: `inner-wall-${i + 1}`, sourceId: 'azarah', material: 'judean' }));
+  name(OUTER_CHAMBERS, (i) => ({ id: `outer-lishkah-${i + 1}`, sourceId: 'outer_lishkos', material: 'judean', group: 'outerChambers' }));
+  name(CORNER_KITCHENS, (i) => ({ id: `corner-court-${i + 1}`, sourceId: 'corner_kitchens', material: 'judean', group: `corner-${i}` }));
+  name(KOHANIM_CHAMBERS, (i) => ({ id: `kohanim-lishkah-${i + 1}`, sourceId: 'kohanim_chambers', material: 'judean' }));
+  for (const g of GATES) {
+    const sourceId = g.inner ? 'inner_gates' : 'outer_gates';
+    names.set(g.roof, { id: `${g.id}-roof`, sourceId, material: 'judean', group: g.id });
+    g.cheeks.forEach((b, i) => names.set(b, { id: `${g.id}-cheek-${i ? 'right' : 'left'}`, sourceId, material: 'judean', group: g.id }));
+    if (g.plinth) names.set(g.plinth, { id: `${g.id}-plinth`, sourceId, material: 'judean', group: g.id });
+  }
+  for (const l of LISHKOS_HAKODESH) {
+    names.set(l.plot, { id: `lishkos-hakodesh-${l.side}`, sourceId: 'lishkos_hakodesh', material: 'judean' });
+    names.set(l.kitchen, { id: `kohanim-kitchen-${l.side}`, sourceId: 'priestly_kitchens', material: 'judean' });
+  }
+  names.set(NORTH_GATE_SERVICE.washRoom, { id: 'north-gate-wash-room', sourceId: 'north_inner_gate_porch', material: 'judean' });
+  names.set(AZARAH.floor, { id: 'azarah-floor', sourceId: 'azarah', material: 'ashlar' });
+  names.set(SANCTUARY.plinth, { id: 'house-plinth', sourceId: 'ulam_steps', material: 'judean' });
+  HEICHAL.doors.forEach((b, i) => names.set(b, { id: `heichal-door-${i + 1}`, sourceId: 'heichal_doors', material: 'gold' }));
+  const walkable = new Set<Bounds>([...GATE_FOUNDATIONS, ...OUTER_FOUNDATIONS, AZARAH.floor, SANCTUARY.plinth, BINYAN_ACHORAI.plinth,
+    ...GATES.flatMap((g) => (g.plinth ? [g.plinth] : []))]);
+  const steps = new Set<Bounds>([...GATES.flatMap((g) => g.steps), ...ULAM.stairs]);
+  const disputed = new Set<Bounds>([BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches]);
+  const groups = new Map<string, string[]>();
+  const into = (group: string | undefined, id: string) => { if (group) groups.set(group, [...(groups.get(group) ?? []), id]); };
+
+  // The platform of 500 × 500 amos above the approach terrace (Middos 2:1, Yechezkel 42:20).
+  plan.add({ ...slab('mount', 'har_habayis', 'judean', [-HAR_HABAYIS.half, HAR_HABAYIS.half], [-HAR_HABAYIS.half, HAR_HABAYIS.half],
+    [LEVELS.approach, LEVELS.outer], 'walkable'), collisionOnly: true });
+  let mass = 0;
+  for (const b of WALL_COLLIDERS) {
+    if (steps.has(b) || disputed.has(b)) continue;
+    const named = names.get(b) ?? {
+      id: `house-mass-${++mass}`, material: 'judean',
+      sourceId: b.y[1] - b.y[0] === 23 ? 'yachin_boaz' : b.x[0] >= HEICHAL.doorway.x[1] ? 'ulam' : b.x[1] <= PARTITION.bounds.x[1] ? 'kodesh_hakodashim' : 'heichal',
+    };
+    into(named.group, add(named.id, named.sourceId, named.material, b, walkable.has(b) ? 'walkable' : 'noFloor'));
+  }
+
+  // The steps of the gates: seven up to each outer gate, eight up to each inner gate (Yechezkel 40:22, 26, 31, 34, 37).
+  // They are drawn tread by tread and walked as one even slope.
+  const gateSteps = new Map<string, string>();
+  for (const g of GATES) {
+    const sourceId = g.inner ? 'inner_gates' : 'outer_gates';
+    const f = flightOf(g.steps);
+    gateSteps.set(g.id, plan.add<Stairs>({
+      kind: 'stairs', id: `${g.id}-steps`, sourceId, material: 'judean', collider: 'none',
+      layout: { shape: 'straight', axis: f.axis, from: f.foot, to: f.head, across: f.across, base: f.low, tops: g.steps.map((b) => b.y[1]) },
+    }).id);
+    into(g.id, plan.add({ kind: 'ramp', id: `${g.id}-flight`, sourceId, material: 'judean', collisionOnly: true, collider: 'walkable',
+      axis: f.axis, from: f.foot, to: f.head, fromY: f.low, toY: f.high, across: f.across, base: f.low }).id);
+  }
+  // Twelve steps of half an amah up to the Ulam, from the foot (Middos 3:6). Each is walked as its own tread.
+  const ulam = flightOf(ULAM.stairs);
+  const ulamSteps = plan.add<Stairs>({
+    kind: 'stairs', id: 'ulam-steps', sourceId: 'ulam_steps', material: 'judean', collider: 'walkable',
+    layout: { shape: 'straight', axis: ulam.axis, from: ulam.foot, to: ulam.head, across: ulam.across, base: ulam.low,
+      tops: ULAM.stairs.map((b) => b.y[1]), depths: ULAM.stairs.map((b) => b[ulam.axis][1] - b[ulam.axis][0]) },
+  }).id;
+
+  // The floors of the altar, the Duchan, and the step before the Menorah.
+  const altar = plan.ids(() => {
+    MIZBEACH_HAOLAH.yesod.forEach((b, i) => add(`altar-yesod-${i + 1}`, 'mizbeach_haolah', 'altar', b, 'walkable'));
+    add('altar-sovev', 'mizbeach_haolah', 'altar', MIZBEACH_HAOLAH.sovev, 'walkable');
+    add('altar-top', 'mizbeach_haolah', 'altar', MIZBEACH_HAOLAH.top, 'walkable');
+  });
+  const duchan = plan.ids(() => {
+    DUCHAN.wings.forEach((b, i) => add(`duchan-wing-${i + 1}`, 'duchan', 'judean', b, 'walkable'));
+    DUCHAN.steps.forEach((b, i) => add(`duchan-step-${i + 1}`, 'duchan', 'judean', b, 'walkable'));
+  });
+  MENORAH.evenHamaalos.forEach((b, i) => add(`even-hamaalos-${i + 1}`, 'menorah', 'judean', b, 'walkable'));
+  // The fires and the ash, so that nobody walks into them.
+  const fires = plan.ids(() => MIZBEACH_HAOLAH.maarachos.forEach(({ position: [x, y, z], radius: r }, i) =>
+    add(`maarachah-${i + 1}`, 'mizbeach_haolah', 'altar', { x: [x - r, x + r], y: [y, y + 3], z: [z - r, z + r] }, 'noFloor')));
+  const item = (id: string, sourceId: string, material: string, it: Item) => add(id, sourceId, material, itemBox(it), 'noFloor');
+  const karnos = MIZBEACH_HAOLAH.karnos.map((it, i) => item(`keren-${i + 1}`, 'mizbeach_haolah', 'altar', it));
+  const tapuach = item('tapuach', 'mizbeach_haolah', 'altar', MIZBEACH_HAOLAH.tapuach);
+  const keveshTables = KEVESH.tables.map((it, i) => item(`kevesh-table-${i + 1}`, 'kevesh', 'judean', it));
+  const tables = BEIS_HAMITBACHAYIM.tables.map((it, i) => item(`mitbach-table-${i + 1}`, 'beis_hamitbachayim', 'judean', it));
+  const nanasin = BEIS_HAMITBACHAYIM.nanasim.map((it, i) => item(`nanas-${i + 1}`, 'beis_hamitbachayim', 'judean', it));
+  const gateTables = NORTH_GATE_SERVICE.tables.map((it, i) => item(`north-gate-table-${i + 1}`, 'north_inner_gate_porch', 'judean', it));
+  const kiyor = item('kiyor', 'kiyor', 'bronze', KIYOR);
+  const kano = item('kiyor-kano', 'kiyor', 'bronze', KIYOR.kano);
+  const muchni = item('kiyor-muchni', 'kiyor', 'bronze', KIYOR.muchni);
+  const ulamTables = ULAM_TABLES.map((it, i) => item(`ulam-table-${i + 1}`, 'ulam_tables', 'gold', it));
+  const menorah = item('menorah', 'menorah', 'gold', MENORAH);
+  const shulchan = item('shulchan', 'shulchan', 'gold', SHULCHAN);
+  const censer = item('mizbeach-hazahav', 'mizbeach_hazahav', 'gold', MIZBEACH_HAZAHAV);
+  const aron = item('aron', 'aron_habris', 'gold', ARON);
+
+  // The Kevesh from the south, clamped level a little past each end, and the two Keveshim Ketanim.
+  const [head, foot] = [KEVESH.head[2], KEVESH.foot[2]];
+  const kevesh = plan.ids(() => {
+    plan.add({
+      kind: 'ramp', id: 'kevesh', sourceId: 'kevesh', material: 'altar', axis: 'z', from: head, to: foot, fromY: rampY(head),
+      toY: rampY(foot), across: [-KEVESH.width / 2 - 0.15, KEVESH.width / 2 + 0.15], base: LEVELS.inner, collisionEndPadding: 0.12,
+      collider: 'walkable',
+    });
+    for (const r of KEVESH.sideRamps) {
+      plan.add({ kind: 'branchRamp', id: `kevesh-katan-${r.to}`, sourceId: 'keveshim_ktanim', material: 'altar', collider: 'walkable',
+        foot: r.foot, head: r.head, width: r.width, base: LEVELS.inner, junctionPad: 0.45, mainFootZ: foot });
+    }
+  });
+  // The Binyan Achorai behind the Gizrah (Yechezkel 41:12–15), and the Paroches drawn in the doorway of the Devir.
+  const binyan = [add('binyan-achorai', 'binyan_achorai', 'judean', BINYAN_ACHORAI.bounds, 'noFloor'),
+    add('binyan-achorai-plinth', 'binyan_achorai', 'judean', BINYAN_ACHORAI.plinth, 'walkable')];
+  const paroches = PARTITION.paroches.map((b, i) =>
+    plan.add({ kind: 'drape', id: `paroches-${i ? 'south' : 'north'}`, sourceId: 'paroches', material: 'tapestry', collider: 'noFloor', bounds: bounds(b) }).id);
+
+  // What is drawn but not walked against: the rings, the Magrefah, the Even HaShtiyah, the Kapores, the yard and pavement.
+  const rings = BEIS_HAMITBACHAYIM.rings.map((it, i) => add(`ring-${i + 1}`, 'beis_hamitbachayim', 'bronze', itemBox(it), 'none'));
+  const magrefah = add('magrefah', 'magrefah', 'bronze', itemBox(INSTRUMENTS.magrefah), 'none');
+  const stone = add('even-hashtiyah', 'even_hashtiyah', 'stone', KODESH_HAKODASHIM.evenHashtiyah, 'none');
+  const kapores = [add('kapores', 'aron_habris', 'gold', itemBox(ARON.kapores), 'none'),
+    ...ARON.cheruvim.map((it, i) => add(`kapores-keruv-${i ? 'south' : 'north'}`, 'aron_habris', 'gold', itemBox(it), 'none'))];
+  const gizrah = add('gizrah', 'gizrah', 'fieldstone', GIZRAH, 'none');
+  RITZPAH.forEach((b, i) => add(`ritzpah-${i + 1}`, 'outer_court_ritzpah', 'fieldstone', b, 'none'));
+  // The doors of the Devir: two, each of two leaves of 1.5 amos, folded back against the jambs inside the partition
+  // (Yechezkel 41:23–24). They leave the doorway open.
+  const [, p1] = PARTITION.bounds.x;
+  const lining = PARTITION.opening.z[1] - 0.04;
+  const [leaf, thick] = [1.5, 0.11];
+  const doors = plan.ids(() => {
+    for (const s of sides) {
+      for (const [k, [a, b]] of [[lining - thick, lining], [lining - 2 * thick, lining - thick]].entries()) {
+        add(`devir-door-${sideName(s)}-${k ? 'outer' : 'inner'}`, 'kodesh_hakodashim', 'gold',
+          { x: [p1 - 0.02 - leaf, p1 - 0.02], y: [F + 0.02, F + 19.92], z: s < 0 ? [-b!, -a!] : [a!, b!] }, 'none');
+      }
+    }
+  });
+  // Beis HaChalifos and the side chambers are rooms within the walls. Each is marked at its centre.
+  const chalifos = BEIS_HACHALIFOS.map((c) => ({
+    passage: bounds(c.passage), room: bounds(c.room),
+    primitiveIds: [plan.add({ kind: 'anchor', id: `beis-hachalifos-${c.side}`, sourceId: 'ulam', material: 'cedar', at: centreOf(c.room) }).id],
+  }));
+  const taim = TAIM.map((story) => ({
+    primitiveIds: story.rooms.map((b, i) =>
+      plan.add({ kind: 'anchor', id: `tah-${story.story}-${i + 1}`, sourceId: 'taim_side_chambers', material: 'judean', at: centreOf(b) }).id),
+  }));
+
+  const gate = (g: (typeof GATES)[number]): ThirdEraGate => ({
+    sourceId: g.inner ? 'inner_gates' : 'outer_gates', side: g.side, from: g.floor - g.steps.length / 2, to: g.floor,
+    steps: { primitiveIds: [gateSteps.get(g.id)!] }, primitiveIds: groups.get(g.id) ?? [],
+  });
+  const zone3 = (sourceId: string, b: Bounds) => ({ sourceId, bounds: bounds(b) });
+  const opening = (id: string, b: Bounds, inset = 0.1) => ({
+    id, bounds: { x: [b.x[0] + inset, b.x[1] - inset], y: [b.y[0] + 0.2, b.y[1] - 0.2], z: [b.z[0] + inset, b.z[1] - inset] } as MeasureBounds,
+  });
+  return {
+    id: 'bayis_shlishi', datum: ERA_LAYOUT.sacredPoint, primitives: plan.primitives,
+    courts: [
+      { key: 'outer', ...zone('har_habayis', [-HAR_HABAYIS.half, HAR_HABAYIS.half], [-HAR_HABAYIS.half, HAR_HABAYIS.half],
+        [LEVELS.outer, LEVELS.outer + HAR_HABAYIS.wallHeight]), level: LEVELS.outer },
+      { key: 'inner', ...zone('azarah', AZARAH.floor.x, AZARAH.floor.z, [LEVELS.inner, INNER_WALLS[0]!.y[1]]), level: LEVELS.inner },
+    ],
+    outerGates: OUTER_GATES.map(gate),
+    innerGates: INNER_GATES.map(gate),
+    outerChambers: { sourceId: 'outer_lishkos', primitiveIds: groups.get('outerChambers') ?? [] },
+    cornerCourts: { sourceId: 'corner_kitchens', length: 40, width: 30,
+      rooms: CORNER_KITCHENS.map((_, i) => ({ primitiveIds: groups.get(`corner-${i}`) ?? [] })) },
+    house: {
+      ...zone3('sanctuary_facade', SANCTUARY.bounds), floor: F,
+      ulam: zone3('ulam', ULAM.interior), heichal: zone3('heichal', HEICHAL.interior), devir: zone3('kodesh_hakodashim', KODESH_HAKODASHIM.interior),
+    },
+    ulamSteps: { sourceId: 'ulam_steps', from: LEVELS.inner, to: F, primitiveIds: [ulamSteps],
+      depths: ULAM.stairs.map((b) => b[ulam.axis][1] - b[ulam.axis][0]) },
+    beisHaChalifos: { sourceId: 'ulam', sides: chalifos },
+    partition: {
+      ...zone3('paroches', PARTITION.bounds), paroches: { primitiveIds: paroches },
+      doors: { sourceId: 'kodesh_hakodashim', count: 2, leavesPerDoor: 2, primitiveIds: doors },
+    },
+    altar: {
+      sourceId: 'mizbeach_haolah', at: MIZBEACH_HAOLAH.position, construction: 'stone', topY: MIZBEACH_HAOLAH.topY,
+      size: [MIZBEACH_HAOLAH.widths[0], MIZBEACH_HAOLAH.topY - MIZBEACH_HAOLAH.position[1], MIZBEACH_HAOLAH.widths[0]],
+      primitiveIds: [...altar, ...fires, ...karnos, tapuach], kevesh: { sourceId: 'kevesh', primitiveIds: kevesh },
+    },
+    beisHaMitbachayim: { sourceId: 'beis_hamitbachayim', rings: { primitiveIds: rings }, tables: { primitiveIds: tables },
+      nanasin: { primitiveIds: nanasin } },
+    kiyor: {
+      sourceId: 'kiyor', at: KIYOR.position, primitiveIds: [kiyor, kano], muchni: { primitiveIds: [muchni] },
+      magrefah: { sourceId: 'magrefah', at: INSTRUMENTS.magrefah.position, primitiveIds: [magrefah] },
+    },
+    vessels: {
+      menoros: { sourceId: 'menorah', at: MENORAH.position, primitiveIds: [menorah] },
+      shulchanos: { sourceId: 'shulchan', at: SHULCHAN.position, primitiveIds: [shulchan] },
+      mizbeachHaZahav: { sourceId: 'mizbeach_hazahav', at: MIZBEACH_HAZAHAV.position, primitiveIds: [censer] },
+      aron: { sourceId: 'aron_habris', at: ARON.position, primitiveIds: [aron, ...kapores] },
+    },
+    taim: { sourceId: 'taim_side_chambers', stories: taim },
+    gizrah: { ...zone3('gizrah', GIZRAH), primitiveIds: [gizrah] },
+    binyanAchorai: { ...zone3('binyan_achorai', BINYAN_ACHORAI.bounds), primitiveIds: binyan },
+    places: {
+      duchan: { sourceId: 'duchan', primitiveIds: duchan },
+      keveshTables: { sourceId: 'kevesh', primitiveIds: keveshTables },
+      northGateTables: { sourceId: 'north_inner_gate_porch', primitiveIds: gateTables },
+      ulamTables: { sourceId: 'ulam_tables', primitiveIds: ulamTables },
+      evenHaShtiyah: { sourceId: 'even_hashtiyah', primitiveIds: [stone] },
+    },
+    clearances: [
+      // The middle of each gate passage. The tables of the northern inner gate stand at its sides (Yechezkel 40:39–42).
+      ...GATES.map((g) => opening(`${g.id}-passage`, g.side === 'east' ? { ...g.passage, z: [-3, 3] } : { ...g.passage, x: [-3, 3] })),
+      opening('ulam-opening', ULAM.opening),
+      opening('heichal-doorway', HEICHAL.doorway, 0.3),
+      opening('devir-doorway', { ...PARTITION.opening, z: [-PARTITION.paroches[1]!.z[0], PARTITION.paroches[1]!.z[0]] }),
+      ...BEIS_HACHALIFOS.flatMap((c) => [opening(`beis-hachalifos-${c.side}-passage`, c.passage), opening(`beis-hachalifos-${c.side}`, c.room)]),
+    ],
+  };
+}
+
 export const BAYIS_SHENI_SPEC = sheniSpec();
+export const BAYIS_SHLISHI_SPEC = shlishiSpec();
 export const ERA_SPECS = {
   mishkan: MISHKAN_SPEC, shiloh: SHILOH_SPEC,
   bayis_rishon: BAYIS_RISHON_SPEC, bayis_sheni_ezra: BAYIS_SHENI_EZRA_SPEC, bayis_sheni: BAYIS_SHENI_SPEC,
+  bayis_shlishi: BAYIS_SHLISHI_SPEC,
 } as const;
