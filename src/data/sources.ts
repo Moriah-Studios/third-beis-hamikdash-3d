@@ -2095,12 +2095,16 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'asarah_beteves_siege', category: 'avodah', titleEn: 'Tenth of Teves: The Siege of Jerusalem', titleHe: 'עשרה בטבת · המצור על ירושלים',
-    summary: 'On the tenth of Teves, Nevuchadnetzar encamped against Jerusalem and built siegeworks around her. In exile, Yechezkel was told to record that very day.',
+    summary: 'On the tenth of Teves, Nevuchadnetzar encamped against Jerusalem and built siegeworks around her. At the gate of the House of Hashem, Yirmiyahu called the people to teshuvah, while in exile Yechezkel was told to record “this very day.” The fast awakens our hearts toward teshuvah until it transforms into joy.',
     citations: [
-      cite('Melachim II', '25:1', 'The army surrounds Jerusalem in Tzidkiyahu’s ninth year.'),
-      cite('Yechezkel', '24:1–2', 'The prophet records the date of the siege.'),
+      cite('Melachim II', '25:1–3', 'The army surrounds Jerusalem in Tzidkiyahu’s ninth year, and famine tightens.'),
+      cite('Yirmiyahu', '7:2–4; 21:1–2', 'Yirmiyahu calls to teshuvah at the gate and answers Tzidkiyahu’s emissaries.'),
+      cite('Yechezkel', '24:1–2', 'The prophet records the exact date of the siege.'),
+      cite('Divrei HaYamim II', '32:5, 30', 'King Chizkiyahu fortifies Jerusalem’s wall and directs the waters of Gichon inside the city.'),
+      cite('Melachim II', '20:20', 'The pool and conduit built to bring water into the city.'),
       cite('Bavli Rosh Hashanah', '18b', 'Rabbi Akiva identifies the tenth fast with the siege.'),
-      cite('Rambam, Hilchos Ta’aniyos', '5:2', 'The fast is fixed on the tenth of Teves.'),
+      cite('Rambam, Hilchos Ta’aniyos', '5:1–2, 19', 'Purpose of fasting, fixing 10 Teves, and future transformation to joy.'),
+      cite('Avudraham', 'Laws of the Fasts', 'Parallel phrase “b’etzem hayom hazeh” to Yom Kippur.'),
     ],
     certainty: {
       level: 'explicit',

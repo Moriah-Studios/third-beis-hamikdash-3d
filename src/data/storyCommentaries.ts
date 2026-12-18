@@ -317,17 +317,33 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     }),
   ],
   asarah_beteves: [
-    commentary(rambam, { en: 'Mishneh Torah, Taaniyos 5:1', he: 'משנה תורה, הלכות תעניות ה׳, א׳' }, {
-      en: 'Rambam explains why Israel fasts on these days. The fast is meant to awaken the heart and open the way to teshuvah, by recalling our own deeds and the deeds of our ancestors that brought these troubles.',
-      he: 'הרמב״ם מסביר מדוע ישראל מתענים בימים אלו: כדי לעורר את הלבבות ולפתוח דרכי התשובה, בזיכרון מעשינו ומעשי אבותינו שגרמו לצרות.',
+    commentary(rambam, { en: 'Mishneh Torah, Taaniyos 5:1–2', he: 'משנה תורה, הלכות תעניות ה׳, א׳–ב׳' }, {
+      en: 'Rambam explains why Israel fasts on these days. The fast is meant to awaken the heart and open the way to teshuvah, by recalling our own deeds and the deeds of our ancestors that brought these troubles. He fixes the tenth of Teves as the day the king of Bavel began the siege of Jerusalem.',
+      he: 'הרמב״ם מסביר מדוע ישראל מתענים בימים אלו: כדי לעורר את הלבבות ולפתוח דרכי התשובה, בזיכרון מעשינו ומעשי אבותינו שגרמו לצרות. והוא קובע את עשרה בטבת ליום שבו סמך מלך בבל אל ירושלים.',
     }),
+    commentary(radak, { en: 'Yirmiyahu 7:2–4 · Stand in the gate of the House of Hashem', he: 'ירמיהו ז׳, ב׳–ד׳ · עמוד בשער בית ה׳' }, {
+      en: 'Yirmiyahu warned the people not to rely upon the slogan “the Temple of Hashem” while neglecting justice and mitzvos. Radak explains that the House endures only as a dwelling for Hashem when the people mend their ways and deeds.',
+      he: 'ירמיהו הזהיר את העם שלא לבטוח בקריאה ״היכל ה׳ המה״ בעודם מתרשלים במשפט ובמצוות. הרד״ק מבאר שהבית מתקיים כמשכן לה׳ רק כאשר העם מיטיבים את דרכיהם ומעלליהם.',
+    }),
+    commentary({ en: 'Avudraham', he: 'אבודרהם' }, { en: 'Laws of the fasts', he: 'הלכות תעניות' }, {
+      en: 'Yechezkel calls the tenth of Teves “this very day” (b’etzem hayom hazeh), the same words the Torah uses for Yom Kippur. From this Avudraham reasons that the fast would be kept even if it fell on Shabbos. In our fixed calendar it never does, though it can fall on a Friday.',
+      he: 'יחזקאל קורא לעשרה בטבת ״עצם היום הזה״, כלשון התורה ביום הכיפורים. מכאן לומד האבודרהם שאילו חל בשבת היו מתענים בו. בלוח הקבוע שבידינו אינו חל בשבת, אך הוא יכול לחול ביום שישי.',
+    }),
+    commentary(
+      { en: 'Archaeological Context · Broad Wall & Gichon', he: 'הקשר ארכאולוגי · החומה הרחבה והגיחון' },
+      { en: 'Yeshayahu 22:10 · Divrei HaYamim II 32:5, 30 · Melachim II 20:20', he: 'ישעיהו כ״ב, י׳ · דברי הימים ב׳ ל״ב, ה׳, ל׳ · מלכים ב׳ כ׳, כ׳' },
+      {
+        en: 'Before the Babylonian siege, King Chizkiyahu fortified Jerusalem against Assyria, building the seven-meter-thick Broad Wall across the Western Hill to shield the Mishneh quarter and channeling the waters of Gichon inside the city. Excavations in the Jewish Quarter exposed a 65-meter stretch of that wall still standing to preserve those fortifications.',
+        he: 'קודם המצור הבבלי חיזק חזקיהו המלך את ירושלים מפני אשור, בנה את החומה הרחבה בעובי שבעה מטרים בגבעה המערבית להגנת שכונת המשנה, והטה את מי הגיחון אל תוך העיר. בחפירות הרובע היהודי נחשף קטע של ששים וחמישה מטרים מחומה זו.',
+      },
+    ),
     commentary(rashi, { en: 'Rosh Hashanah 18b · When there is peace', he: 'ראש השנה י״ח ע״ב · בזמן שיש שלום' }, {
       en: 'The Gemara asks how one day can be called both a fast and a joy. When there is peace, it is a day of joy. Rashi explains peace here as a time when the nations do not hold power over Israel.',
       he: 'הגמרא שואלת כיצד נקרא יום אחד גם צום וגם שמחה, ומשיבה שבזמן שיש שלום הוא יום של שמחה. רש״י מפרש ששלום הוא זמן שאין יד האומות תקיפה על ישראל.',
     }),
-    commentary({ en: 'Avudraham', he: 'אבודרהם' }, { en: 'Laws of the fasts', he: 'הלכות תעניות' }, {
-      en: 'Yechezkel calls the tenth of Teves “this very day,” the same words that the Torah uses for Yom Kippur. From this Avudraham reasons that the fast would be kept even if it fell on Shabbos. In our fixed calendar it never does, though it can fall on a Friday.',
-      he: 'יחזקאל קורא לעשרה בטבת ״עצם היום הזה״, כלשון התורה ביום הכיפורים. מכאן לומד האבודרהם שאילו חל בשבת היו מתענים בו. בלוח הקבוע שבידינו אינו חל בשבת, אך הוא יכול לחול ביום שישי.',
+    commentary(rambam, { en: 'Mishneh Torah, Taaniyos 5:19', he: 'משנה תורה, הלכות תעניות ה׳, י״ט' }, {
+      en: 'All four fasts will be annulled in the days of Mashiach and transformed into festivals of joy and gladness. Rambam seals the laws of fasts with Zecharyah’s prophecy (8:19), ending with the charge: “and love truth and peace.”',
+      he: 'כל ארבעת הצומות עתידים ליבטל לימות המשיח וליהפך לימים טובים וימי ששון ושמחה. הרמב״ם חותם את הלכות תעניות בנבואת זכריה (ח׳, י״ט), ומסיים בצו: ״והאמת והשלום אהבו״.',
     }),
   ],
   shivah_asar_betammuz: [

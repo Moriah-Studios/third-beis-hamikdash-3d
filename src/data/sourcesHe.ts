@@ -79,6 +79,11 @@ const works: Record<string, string> = {
   'Shmuel II': 'שמואל ב׳', 'Rashi on Bamidbar': 'רש״י על במדבר',
   'Mishnah Parah': 'משנה פרה', 'Bavli Pesachim': 'בבלי פסחים', 'Rambam, Hilchos Korban Pesach': 'רמב״ם הלכות קרבן פסח', 'Mishnah Sotah': 'משנה סוטה',
   'Rambam, Hilchos Parah Adumah': 'רמב״ם הלכות פרה אדומה', 'Rambam, Hilchos Chagigah': 'רמב״ם הלכות חגיגה',
+  Avudraham: 'אבודרהם',
+}
+
+const refsHe: Record<string, string> = {
+  'Laws of the Fasts': 'הלכות תעניות',
 }
 
 interface DetailText {
@@ -1275,12 +1280,16 @@ const texts: Record<string, SourceText> = {
     ],
   },
   asarah_beteves_siege: {
-    summary: 'בעשרה בטבת חנה נבוכדנאצר על ירושלים ובנה עליה דייק סביב. באותו יום ממש נצטווה יחזקאל בגולה לכתוב את שם היום.',
+    summary: 'בעשרה בטבת חנה נבוכדנאצר על ירושלים ובנה עליה דייק סביב. בשער בית ה׳ קרא ירמיהו לעם לשוב בתשובה, ובאותו יום ממש נצטווה יחזקאל בגולה לכתוב את ״עצם היום הזה״. הצום נועד לעורר את הלבבות לתשובה עד שיהפך לששון ולשמחה.',
     notes: [
-      'הצבא מקיף את ירושלים בשנה התשיעית למלכות צדקיהו.',
-      'הנביא מצטווה לרשום את יום המצור.',
+      'הצבא מקיף את ירושלים בשנה התשיעית למלכות צדקיהו, והרעב גובר.',
+      'ירמיהו קורא לתשובה בשער בית ה׳ ומשיב לשלוחי המלך צדקיהו.',
+      'הנביא מצטווה לרשום את תאריך תחילת המצור.',
+      'חזקיהו המלך מחזק את חומת ירושלים ומטה את מי הגיחון לתוך העיר.',
+      'הבריכה והתעלה שהביא חזקיהו כדי להכניס מים העירה.',
       'רבי עקיבא מזהה את צום העשירי עם תחילת המצור.',
-      'התענית נקבעה לעשרה בטבת.',
+      'תכלית התענית, קביעת עשרה בטבת והפיכת הצום בעתיד לשמחה.',
+      'הקבלה בין ״עצם היום הזה״ בעשרה בטבת ליום הכיפורים.',
     ],
   },
   shivah_asar_betammuz_breach: {
@@ -1328,7 +1337,7 @@ function citationsHe(id: string, citations: readonly TorahCitation[], notes: str
   if (citations.length !== notes.length) throw new Error('Citation count mismatch for ' + id)
   return citations.map(({ work, ref }, i) => {
     if (!Object.hasOwn(works, work)) throw new Error('Missing Hebrew work name for ' + work)
-    return { work: works[work]!, ref: ref.replaceAll('a', ' ע״א').replaceAll('b', ' ע״ב'), note: notes[i]! }
+    return { work: works[work]!, ref: refsHe[ref] ?? ref.replaceAll('a', ' ע״א').replaceAll('b', ' ע״ב'), note: notes[i]! }
   })
 }
 

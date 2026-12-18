@@ -73,7 +73,12 @@ const finishes = {
   rubble: [0xb8a280, 0.95, 0],
   char: [0x2d251f, 0.97, 0],
   campcloth: [0x55493c, 0.96, 0],
+  darkleather: [0x3d3026, 0.94, 0],
   banner: [0x6b2d24, 0.94, 0],
+  ochre: [0xb4843d, 0.92, 0],
+  linen: [0xe6dac2, 0.94, 0],
+  techeiles: [0x244f82, 0.88, 0],
+  water: [0x2a6988, 0.22, 0.08],
   wicker: [0xb98d50, 0.95, 0],
   clay: [0xa9643f, 0.9, 0],
   flour: [0xf1e6cd, 0.97, 0],
@@ -405,9 +410,9 @@ class Staging {
   }
 
   walk(role: Role, from: Vec3, to: Vec3, seconds: number, floor: (x: number, z: number) => number = () => from[1],
-    label?: BilingualText): DetailedHumanRig {
+    label?: BilingualText, labelYOffsetM?: number): DetailedHumanRig {
     const a = this.host.place(role, from[0], from[2], to[0], to[2], 'walk', {
-      label, fixedY: from[1], walkTo: [to[0], to[2]], walkDur: seconds,
+      label, labelYOffsetM, fixedY: from[1], walkTo: [to[0], to[2]], walkDur: seconds,
     });
     this.animate(() => { a.root.position.y = AMAH * floor(a.root.position.x / AMAH, a.root.position.z / AMAH); });
     return a;
@@ -1505,64 +1510,283 @@ function soundShofar(stage: Staging, rig: DetailedHumanRig): void {
   });
 }
 
+interface SiegeOptions {
+  smokeColor?: number;
+  smokeOpacity?: number;
+  smokeHeight?: number;
+  smokeRadius?: number;
+  fireRadius?: number;
+  tentScale?: number;
+}
+
+/** Rough-stone pedestal brazier filled with dark char embers. Glow is added separately via `embers()`. */
+function watchBrazier(metal = false): THREE.Group {
+  const p = new PropModel();
+  const body: Finish = metal ? 'bronze' : 'stone';
+  p.add(body, new THREE.CylinderGeometry(0.32, 0.42, 0.72, 8).translate(0, 0.36, 0));
+  p.add(metal ? 'relief' : 'stone', new THREE.CylinderGeometry(0.50, 0.34, 0.32, 8).translate(0, 0.86, 0));
+  p.add('char', new THREE.CylinderGeometry(0.40, 0.30, 0.14, 8).translate(0, 0.98, 0));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    p.oval('char', [0.09, 0.06, 0.08], [Math.cos(a) * 0.18, 1.06 + (i % 2) * 0.03, Math.sin(a) * 0.18]);
+  }
+  return p.finish(metal ? 'Bronze festival brazier' : 'Stone watch-brazier');
+}
+
+/** First Temple rough-stone rampart merlons seated cleanly on top of a wall face. */
+function rampartMerlons(
+  p: PropModel,
+  from: number,
+  to: number,
+  fixed: number,
+  topY: number,
+  alongX: boolean,
+  step = 3.6,
+  topFn?: (coord: number) => number,
+): void {
+  const count = Math.max(1, Math.floor((to - from) / step));
+  for (let i = 0; i <= count; i++) {
+    const c = lerp(from, to, i / count);
+    const y = topFn ? topFn(c) : topY;
+    const w = 1.65 * AMAH, h = 1.05 * AMAH, d = 0.85 * AMAH;
+    const size: Vec3 = alongX ? [w, h, d] : [d, h, w];
+    const at: Vec3 = alongX ? [c * AMAH, y * AMAH + h / 2 - 0.04, fixed * AMAH] : [fixed * AMAH, y * AMAH + h / 2 - 0.04, c * AMAH];
+    p.box('stone', size, at);
+    const cap: Vec3 = alongX ? [w * 1.08, h * 0.22, d * 1.1] : [d * 1.1, h * 0.22, w * 1.08];
+    p.box('rubble', cap, [at[0], at[1] + h * 0.45, at[2]]);
+  }
+}
+
+/** Sculpted pitched/ridge Babylonian siege pavilion (plain cloth & leather, zero emblems). */
+function addRidgeTent(p: PropModel, tx: number, ty: number, tz: number, yaw: number, scale: number, cloth: Finish): void {
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const place = (lx: number, ly: number, lz: number): Vec3 => [
+    tx + (lx * cos + lz * sin) * scale,
+    ty + ly * scale,
+    tz + (-lx * sin + lz * cos) * scale,
+  ];
+  const halfL = 2.15, halfW = 1.65, ridgeH = 2.35, eaveH = 0.55;
+  // Two angled roof planes via extruded triangular prism shell
+  const tentShape = new THREE.Shape();
+  tentShape.moveTo(-halfW * scale, 0);
+  tentShape.lineTo(-halfW * scale, eaveH * scale);
+  tentShape.lineTo(0, ridgeH * scale);
+  tentShape.lineTo(halfW * scale, eaveH * scale);
+  tentShape.lineTo(halfW * scale, 0);
+  tentShape.closePath();
+  p.add(cloth, new THREE.ExtrudeGeometry(tentShape, { depth: halfL * 2 * scale, bevelEnabled: false })
+    .translate(0, 0, -halfL * scale).rotateY(yaw).translate(tx, ty - 0.15, tz));
+  // Darkened recessed front opening
+  p.add('char', new THREE.BoxGeometry(0.95 * scale, 1.35 * scale, 0.18 * scale)
+    .rotateY(yaw).translate(...place(0, 0.65, halfL - 0.02)));
+  // Ridge pole, corner stakes, and guy-ropes
+  p.rod('cedar', place(0, ridgeH + 0.08, -halfL - 0.15), place(0, ridgeH + 0.08, halfL + 0.15), 0.08 * scale);
+  for (const s of SIGNS) {
+    p.rod('cedar', place(0, -0.1, s * (halfL + 0.06)), place(0, ridgeH + 0.25, s * (halfL + 0.06)), 0.075 * scale);
+    for (const side of SIGNS) {
+      p.rod('cord', place(side * halfW, eaveH, s * halfL), place(side * (halfW + 1.05), -0.1, s * (halfL + 0.45)), 0.026 * scale);
+    }
+  }
+}
+
 /** Camps and an earth bank on the ridges. `ring` gives plan positions; everything follows the real terrain. */
-function siegeLines(stage: Staging, ring: readonly (readonly [number, number])[], ground: (x: number, z: number) => number = terrainY): void {
+function siegeLines(
+  stage: Staging,
+  ring: readonly (readonly [number, number])[],
+  ground: (x: number, z: number) => number = terrainY,
+  opts: SiegeOptions = {},
+): void {
+  const {
+    smokeColor = 0x564b42,
+    smokeOpacity = 0.44,
+    smokeHeight = 76,
+    smokeRadius = 10,
+    fireRadius = 8.5,
+    tentScale = 1.25,
+  } = opts;
   const p = new PropModel();
   const fires: { at: Vec3; radius: number }[] = [];
   const haze: Plume[] = [];
   ring.forEach(([x, z], i) => {
-    const [nx, nz] = ring[i + 1] ?? [x, z];
-    // The dayek: a continuous bank with stakes (Melachim II 25:1).
-    const steps = Math.ceil(Math.hypot(nx - x, nz - z) / 7);
+    const [nx, nz] = ring[i + 1] ?? ring[i - 1] ?? [x + 1, z];
+    const segLen = Math.hypot(nx - x, nz - z) || 1;
+    const txDir = (nx - x) / segLen;
+    const tzDir = (nz - z) / segLen;
+    const yaw = Math.atan2(nx - x, nz - z);
+    // Outward normal pointing roughly away from Jerusalem center (0, 0).
+    let outX = -tzDir, outZ = txDir;
+    if (outX * x + outZ * z < 0) { outX = -outX; outZ = -outZ; }
+
+    // The dayek: continuous beveled earthwork embankment with slanted sharpened timber stakes (Melachim II 25:1).
+    const steps = i < ring.length - 1 ? Math.max(2, Math.ceil(segLen / 6.5)) : 0;
     for (let j = 0; j < steps; j++) {
       const u = (j + 0.5) / steps;
       const bx = lerp(x, nx, u), bz = lerp(z, nz, u), by = ground(bx, bz);
-      p.add('earth', new THREE.CylinderGeometry(0.9, 2.5, 2.2, 6).scale(1.15, 1, 1.15)
-        .translate(bx * AMAH, by * AMAH + 0.8, bz * AMAH));
-      p.rod('cedar', [bx * AMAH, by * AMAH + 1.4, bz * AMAH], [bx * AMAH, by * AMAH + 3.9, bz * AMAH], 0.14, 0.05);
-    }
-    for (let t = 0; t < 3; t++) {
-      const out = 1.035 + t * 0.028;
-      const tx = x * out + 5 * Math.sin(i * 2.1 + t), tz = z * out + 9 * Math.cos(i * 1.3 + t * 2);
-      const ty = ground(tx, tz) * AMAH;
-      p.add('campcloth', new THREE.ConeGeometry(3.2, 3.6, 4).rotateY(i + t * 0.4).translate(tx * AMAH, ty + 1.6, tz * AMAH));
-      if (t === 1) {
-        // Plain cloth: no device or emblem on any banner.
-        p.rod('cedar', [tx * AMAH, ty + 2, tz * AMAH], [tx * AMAH, ty + 8.4, tz * AMAH], 0.09, 0.05);
-        p.box('banner', [0.07, 1.7, 2.6], [tx * AMAH, ty + 7.4, tz * AMAH + 1.35]);
+      const bankLen = (segLen / steps) * AMAH * 1.18;
+      const berm = new THREE.Shape();
+      berm.moveTo(-2.7, -0.9);
+      berm.lineTo(2.7, -0.9);
+      berm.lineTo(1.15, 1.9);
+      berm.lineTo(-1.15, 1.9);
+      berm.closePath();
+      p.add('earth', new THREE.ExtrudeGeometry(berm, { depth: bankLen, bevelEnabled: false })
+        .translate(0, 0, -bankLen / 2).rotateY(yaw).translate(bx * AMAH, by * AMAH, bz * AMAH));
+      for (const offset of [-0.3, 0.3]) {
+        const sx = bx + txDir * offset * 5.2, sz = bz + tzDir * offset * 5.2;
+        const sy = ground(sx, sz);
+        p.rod('cedar',
+          [(sx + outX * 0.4) * AMAH, sy * AMAH + 1.0, (sz + outZ * 0.4) * AMAH],
+          [(sx - outX * 2.1) * AMAH, sy * AMAH + 4.3, (sz - outZ * 2.1) * AMAH],
+          0.16, 0.04);
       }
     }
-    const fx = x * 1.018, fz = z * 1.018, fy = ground(fx, fz);
-    fires.push({ at: [fx, fy + 1.4, fz], radius: 7 });
-    if (i % 2 === 0) haze.push({ at: [fx, fy + 4, fz], height: 62, radius: 8 });
+
+    // Sculpted pitched siege pavilions behind the embankment (zero emblems/iconography).
+    for (let t = 0; t < 3; t++) {
+      const out = 1.032 + t * 0.028;
+      const tpx = x * out + 5.5 * Math.sin(i * 2.1 + t);
+      const tpz = z * out + 8.5 * Math.cos(i * 1.3 + t * 2);
+      const tpy = ground(tpx, tpz) * AMAH;
+      addRidgeTent(p, tpx * AMAH, tpy, tpz * AMAH, i * 0.8 + t * 0.45, tentScale * (t === 1 ? 1.18 : 0.92), t % 2 ? 'darkleather' : 'campcloth');
+      if (t === 1) {
+        // Plain woven cloth standard: zero device or emblem on any banner.
+        const poleX = tpx * AMAH, poleZ = tpz * AMAH;
+        p.rod('cedar', [poleX, tpy + 1.2, poleZ], [poleX, tpy + 11.0 * tentScale * 0.82, poleZ], 0.11, 0.06);
+        const topH = tpy + 10.6 * tentScale * 0.82;
+        p.box(i % 2 ? 'banner' : 'ochre', [0.09, 2.2, 3.6], [poleX, topH - 1.2, poleZ + 1.85]);
+      }
+    }
+
+    // Ringed firepit stones and glowing campfire embers.
+    const fx = x * 1.016, fz = z * 1.016, fy = ground(fx, fz);
+    for (let s = 0; s < 6; s++) {
+      const a = (s / 6) * TAU;
+      p.oval('stone', [0.42, 0.25, 0.36], [fx * AMAH + Math.cos(a) * 1.15, fy * AMAH + 0.12, fz * AMAH + Math.sin(a) * 1.15]);
+    }
+    p.add('char', new THREE.CylinderGeometry(0.95, 1.1, 0.28, 7).translate(fx * AMAH, fy * AMAH + 0.12, fz * AMAH));
+    fires.push({ at: [fx, fy + 1.4, fz], radius: fireRadius });
+    if (i % 2 === 0) haze.push({ at: [fx, fy + 3.2, fz], height: smokeHeight, radius: smokeRadius });
   });
-  stage.put(p.finish('Siege bank, tents and plain banners'), [0, 0, 0]);
+  stage.put(p.finish('Siege bank, ridge tents and plain banners'), [0, 0, 0]);
   embers(stage, fires);
-  smoke(stage, haze, 9, 0x6d6259, 0.34);
+  smoke(stage, haze, 10, smokeColor, smokeOpacity);
 }
 
 const RISHON_RAMPART = 4.2; // Top of the dry-stone wall round Har HaBayis in `hillOfMoriah()`.
+const BROAD_WALL_CX_M = -390.8;
+const BROAD_WALL_CZ_M = 222.3;
+const BROAD_WALL_WEST_M = BROAD_WALL_CX_M - 32.5;
+const BROAD_WALL_Z = BROAD_WALL_CZ_M / AMAH;
+
+/** Exact top elevation (in amos) of the 2.5 m stepped Broad Wall courses in `buildRishonBroadWall()`. */
+function broadWallTopY(xAmos: number): number {
+  const xm = xAmos * AMAH;
+  const i = THREE.MathUtils.clamp(Math.floor((xm - BROAD_WALL_WEST_M) / 2.5), 0, 25);
+  const segX = BROAD_WALL_WEST_M + i * 2.5 + 1.25;
+  return (terrainHeightAt(segX, BROAD_WALL_CZ_M) + 4.0) / AMAH;
+}
 
 function tevesSiegeRings(stage: Staging): void {
-  // The wall stands at x 246.5 to 249.5. The watchers look east over Nachal Kidron.
-  const posts = [-17.5, 13.5, 21, 34, 47] as const;
+  // East Har HaBayis wall stands at x 246.5 to 249.5. Add stone merlons and watch-braziers framing the East Gate.
+  const wallDress = new PropModel();
+  rampartMerlons(wallDress, -26, -9.5, 248.8, RISHON_RAMPART, false, 3.3);
+  rampartMerlons(wallDress, 9.5, 52, 248.8, RISHON_RAMPART, false, 3.4);
+  stage.put(wallDress.finish('East rampart merlons'), [0, 0, 0]);
+
+  const brazierSpots: { at: Vec3; radius: number }[] = [];
+  for (const bz of [-9.4, 9.4, 28]) {
+    stage.put(watchBrazier(false), [248.0, RISHON_RAMPART, bz]);
+    brazierSpots.push({ at: [248.0, RISHON_RAMPART + 2.35, bz], radius: 3.1 });
+  }
+  embers(stage, brazierSpots);
+  smoke(stage, brazierSpots.map(({ at }) => ({ at: [at[0], at[1] + 0.6, at[2]] as Vec3, height: 14, radius: 1.9 })), 5, 0x3f3630, 0.32);
+
+  // Watchers look east over Nachal Kidron, sounding shofars.
+  const posts = [-15, 12.5, 20, 32, 44] as const;
   posts.forEach((z, i) => {
     const alarm = i !== 2;
-    const watcher = stage.actor('pilgrim_biblical', [248, RISHON_RAMPART, z], [560, z * 2], alarm ? 'blow_trumpet' : 'idle',
+    const watcher = stage.actor('pilgrim_biblical', [247.8, RISHON_RAMPART, z], [560, z * 2], alarm ? 'blow_trumpet' : 'idle',
       i === 1 ? { en: 'Watchers sound the shofar', he: 'הצופים תוקעים בשופר' } : undefined);
     if (alarm) soundShofar(stage, watcher);
     else stage.animate(() => { watcher.rightArm.rotation.x = -1.5; watcher.rightForearm.rotation.x = -0.1; });
   });
-  for (const [x, z] of [[238, 20], [236, 27], [239, 36], [235, 42]] as const) {
-    stage.actor(z === 27 ? 'woman_shiloh' : 'pilgrim_biblical', [x, 0, z], [600, z], z === 36 ? 'pray_arms_up' : 'daven');
+  // Ground-level praying citizens kept clearly north/inward above the Story Theater card.
+  for (const [x, z] of [[237, 10], [239, 15], [236, 19], [238, 24]] as const) {
+    stage.actor(z === 19 ? 'woman_shiloh' : 'pilgrim_biblical', [x, 0, z], [600, z], z === 15 ? 'pray_arms_up' : 'daven');
   }
   const ring: [number, number][] = [];
   for (let i = 0; i <= 13; i++) {
     const a = -0.72 + i * 0.125;
-    const r = 690 + 34 * Math.sin(i * 1.7);
+    const r = 655 + 34 * Math.sin(i * 1.7);
     ring.push([r * Math.cos(a), r * Math.sin(a)]);
   }
-  siegeLines(stage, ring);
+  siegeLines(stage, ring, terrainY, {
+    smokeColor: 0x3b322c,
+    smokeOpacity: 0.54,
+    smokeHeight: 92,
+    smokeRadius: 12,
+    fireRadius: 10.5,
+    tentScale: 1.45,
+  });
+}
+
+function propheticScroll(): THREE.Group {
+  const p = new PropModel();
+  p.rod('parchment', [0, -0.18, 0], [0, 0.18, 0], 0.036);
+  for (const end of SIGNS) {
+    p.rod('cedar', [0, end * 0.18, 0], [0, end * 0.24, 0], 0.014);
+    p.oval('endgrain', [0.028, 0.018, 0.028], [0, end * 0.24, 0]);
+  }
+  p.rod('cord', [0, -0.012, 0], [0, 0.012, 0], 0.041);
+  return p.finish('Prophetic parchment scroll');
+}
+
+function tevesYirmiyahuTeshuvah(stage: Staging): void {
+  // Right outside the eastern outer gate of Bayis Rishon (oc.x1 = 85, piers to x = 89.5, doorway z ∈ [-8, +8]).
+  const threshold = new PropModel();
+  threshold.box('stone', [4.2 * AMAH, 0.35 * AMAH, 10.5 * AMAH], [0, 0.175 * AMAH, 0]);
+  threshold.box('marble', [2.6 * AMAH, 0.35 * AMAH, 9.0 * AMAH], [1.6 * AMAH, 0.175 * AMAH, 0]);
+  stage.put(threshold.finish('Eastern gate threshold steps'), [92.5, 0, 0]);
+
+  const gateBraziers: { at: Vec3; radius: number }[] = [];
+  for (const bz of [-9.8, 9.8]) {
+    stage.put(watchBrazier(true), [90.2, 0.03, bz]);
+    gateBraziers.push({ at: [90.2, 2.35, bz], radius: 2.8 });
+  }
+  embers(stage, gateBraziers);
+
+  // Yirmiyahu HaNavi standing in the gate of the House of Hashem, holding a rolled scroll.
+  const yirmiyahu = stage.actor('pilgrim_biblical', [92.5, 0.35, 0], [116, 0], 'speak_joy',
+    { en: 'Yirmiyahu HaNavi at the Gate', he: 'ירמיהו הנביא בשער בית ה׳' }, 0.22);
+  stage.grip(propheticScroll(), yirmiyahu.handHold).rotation.z = 0.25;
+  stage.animate((elapsed) => {
+    yirmiyahu.leftArm.rotation.set(-0.92 + 0.09 * Math.sin(elapsed * 2.0), 0, -0.25);
+    yirmiyahu.leftForearm.rotation.x = -0.58 + 0.06 * Math.sin(elapsed * 2.4);
+  });
+
+  // King Tzidkiyahu's emissaries (Pashchur & Tzefanyah, Yirmiyahu 21:1) listening just before the threshold.
+  stage.actor('pilgrim_biblical', [98.5, 0.03, -2.6], [92.5, 0], 'idle',
+    { en: 'Emissaries of King Tzidkiyahu', he: 'שלוחי המלך צדקיהו' }, 0.2);
+  stage.actor('pilgrim_biblical', [98.5, 0.03, 2.6], [92.5, 0], 'idle');
+
+  // Citizens of Yehudah gathered in an attentive semicircle east of the gate, turning hearts in teshuvah.
+  const listeners: readonly (readonly [Role, number, number, Action])[] = [
+    ['pilgrim_biblical', 103.5, -7.8, 'daven'],
+    ['woman_shiloh', 105.0, -11.5, 'pray_arms_up'],
+    ['pilgrim_biblical', 107.2, -4.6, 'pray_arms_up'],
+    ['pilgrim_biblical', 108.5, 0.5, 'daven'],
+    ['pilgrim_biblical', 106.8, 5.4, 'idle'],
+    ['woman_shiloh', 104.2, 8.8, 'daven'],
+    ['woman_shiloh', 109.6, 9.6, 'pray_arms_up'],
+    ['pilgrim_biblical', 111.8, -6.2, 'idle'],
+    ['pilgrim_biblical', 112.6, 3.2, 'daven'],
+    ['woman_shiloh', 113.8, -2.4, 'daven'],
+    ['pilgrim_biblical', 115.2, 6.8, 'pray_arms_up'],
+    ['woman_shiloh', 114.4, -10.2, 'idle'],
+  ];
+  for (const [role, x, z, action] of listeners) {
+    stage.actor(role, [x, 0.03, z], [92.5, 0], action);
+  }
 }
 
 function woodBundle(): THREE.Group {
@@ -1600,10 +1824,11 @@ function basin(finish: Finish, filled?: Finish): THREE.Group {
 }
 
 function tevesTamidEndures(stage: Staging): void {
-  // Kevesh of the bronze altar: z 40 at the paving to z 10 at the top, 10.1 amos high.
+  // Kevesh of the bronze altar: z 40 at the paving to z 10 at the top, 10.1 amos high, x ∈ [ax - 4, ax + 4].
+  // Permanent `bayis_rishon` ramp Kohanim stand at ax ± 1.7 (z = 16, 24, 33); offset laterally to ±3.0 and stay higher on the slope.
   const [ax] = ERA_LAYOUT.bayis_rishon.altar;
   const ramp = (_: number, z: number) => THREE.MathUtils.clamp((40 - z) / 3, 0.06, 10.1);
-  [[-1.7, 35, 14.5], [1.7, 39, 18.5]].forEach(([dx, from, to], i) => {
+  [[-3.0, 29, 14.5], [3.0, 31, 17.5]].forEach(([dx, from, to], i) => {
     const kohen = stage.walk('kohen_white', [ax + dx!, ramp(0, from!), from!], [ax + dx!, ramp(0, to!), to!], 12, ramp,
       i ? undefined : { en: 'Kohanim keep the altar fire', he: 'הכהנים שומרים על אש המזבח' });
     carryWood(stage, kohen);
@@ -1611,13 +1836,22 @@ function tevesTamidEndures(stage: Staging): void {
   for (const [x, z, action] of [[ax + 7.2, 7.4, 'tenufah'], [ax - 7, 7.6, 'idle']] as const) {
     stage.actor('kohen_white', [x, 10.1, z], [ax, 2], action);
   }
-  for (const [x, z] of [[6, 20], [8.5, 23.5], [11, 18]] as const) {
+  // Silver-bowl Kohanim positioned cleanly in the midground, clear of the permanent silver Kohanim at [13, ±7] and Story card.
+  for (const [x, z] of [[5.5, 11], [8.5, 13.5], [11.5, 10]] as const) {
     const kohen = stage.actor('kohen_white', [x, 0.06, z], [ax, 4], 'idle');
     const bowl = stage.grip(basin('silver'), kohen.torso);
     bowl.position.set(0, 0.17, 0.43);
     offerBeforeHim(stage, kohen);
   }
   for (const z of [-19, -22.5, -26]) stage.actor('levi_choir', [12, 0.06, z], [ax, 0], 'daven');
+
+  // Distant dark eastern siege smoke rising beyond the Eastern Wall — uniting Bavel's siege with the enduring Tamid.
+  smoke(stage, [
+    { at: [295, 12, -32], height: 158, radius: 17 },
+    { at: [322, 10, -4], height: 178, radius: 19 },
+    { at: [308, 11, 28], height: 162, radius: 16 },
+    { at: [345, 8, 52], height: 152, radius: 18 },
+  ], 10, 0x423831, 0.48);
 }
 
 function waterJar(): THREE.Group {
@@ -1628,41 +1862,183 @@ function waterJar(): THREE.Group {
   return p.finish('Clay water jar');
 }
 
+/** Cut-stone water cistern fed from the Gichon spring, with blue water plane, pulley frame & clay pithoi. */
+function chizkiyahuCistern(): THREE.Group {
+  const p = new PropModel();
+  // Stepped circular cut-stone base and thick cistern rim (sized ~3.2 m across to fit courtyard & carriers cleanly).
+  p.add('stone', new THREE.CylinderGeometry(1.52, 1.68, 0.24, 16).translate(0, 0.12, 0));
+  const rimShape = new THREE.Shape();
+  rimShape.absarc(0, 0, 1.32, 0, TAU, false);
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, 0.98, 0, TAU, true);
+  rimShape.holes.push(hole);
+  p.add('stone', new THREE.ExtrudeGeometry(rimShape, { depth: 0.72, bevelEnabled: false, curveSegments: 16 })
+    .rotateX(-Math.PI / 2).translate(0, 0.22, 0));
+  // Recessed dark lining & reflective blue water surface.
+  p.add('char', new THREE.CylinderGeometry(0.97, 0.97, 0.34, 16).translate(0, 0.38, 0));
+  p.add('water', new THREE.CylinderGeometry(0.96, 0.96, 0.05, 16).translate(0, 0.70, 0));
+  // Carved limestone inlet channel feeding from the east.
+  p.box('stone', [1.45, 0.32, 0.56], [1.82, 0.16, 0]);
+  p.box('water', [1.22, 0.06, 0.26], [1.78, 0.31, 0]);
+  // Timber pulley posts, crossbeam, rope, and suspended ceramic bucket.
+  for (const s of SIGNS) {
+    p.rod('cedar', [s * 1.18, 0.22, 0], [s * 1.18, 2.25, 0], 0.08, 0.068);
+  }
+  p.rod('cedar', [-1.32, 2.18, 0], [1.32, 2.18, 0], 0.075);
+  p.add('cord', new THREE.TorusGeometry(0.12, 0.022, 6, 14).rotateX(Math.PI / 2).translate(0, 2.18, 0));
+  p.rod('cord', [0, 2.15, 0], [0, 1.18, 0], 0.017);
+  p.add('clay', new THREE.CylinderGeometry(0.16, 0.11, 0.26, 12).translate(0, 1.05, 0));
+  p.add('water', new THREE.CylinderGeometry(0.14, 0.14, 0.03, 12).translate(0, 1.16, 0));
+  // Flanking stone-seated clay pithoi (kadei mayim).
+  for (const [px, pz, scale] of [[-1.65, 0.75, 1.08], [-1.52, -0.82, 0.94], [1.22, 1.38, 0.98]] as const) {
+    p.add('stone', new THREE.CylinderGeometry(0.26 * scale, 0.30 * scale, 0.13, 10).translate(px, 0.065, pz));
+    p.add('clay', new THREE.LatheGeometry([
+      [0, 0], [0.10, 0.02], [0.20, 0.18], [0.22, 0.36], [0.13, 0.52], [0.08, 0.60], [0.12, 0.66], [0.09, 0.66], [0.06, 0.58], [0, 0.53],
+    ].map(([r, y]) => new THREE.Vector2(r! * scale, y! * scale)), 14).translate(px, 0.12, pz));
+  }
+  return p.finish('Chizkiyahu cistern and kadei mayim');
+}
+
+/** Cedar-post plain woven linen shade awning over the rationing table with wicker grain baskets & loaves. */
+function rationCanopy(): THREE.Group {
+  const p = new PropModel();
+  // Rationing table
+  p.box('cedar', [3.0, 0.08, 0.96], [0, 0.72, 0]);
+  for (const x of SIGNS) for (const z of SIGNS) p.box('cedar', [0.09, 0.7, 0.09], [x * 1.35, 0.35, z * 0.36]);
+  // Short row of barley loaves: bread is dwindling.
+  for (let i = 0; i < 4; i++) p.oval('bread', [0.16, 0.065, 0.125], [-1.14 + i * 0.38, 0.82, 0.04]);
+  // Measuring cup & clay bowls
+  p.add('clay', new THREE.CylinderGeometry(0.21, 0.13, 0.16, 14, 1).translate(0.95, 0.83, 0.05));
+  p.add('clay', new THREE.CylinderGeometry(0.11, 0.08, 0.18, 12).translate(0.54, 0.84, -0.18));
+  // Woven wicker grain baskets under and beside the table
+  for (const [bx, bz, r] of [[-0.95, -0.82, 0.32], [0.15, -0.88, 0.28], [1.95, 0.25, 0.34]] as const) {
+    p.add('wicker', new THREE.CylinderGeometry(r, r * 0.78, 0.36, 12).translate(bx, 0.18, bz));
+    p.oval('flour', [r * 0.88, 0.10, r * 0.88], [bx, 0.35, bz]);
+  }
+  // Cedar-post plain woven linen awning (zero symbols)
+  for (const x of SIGNS) for (const z of SIGNS) {
+    p.rod('cedar', [x * 1.85, 0, z * 1.32], [x * 1.85, 2.35 + (z < 0 ? 0.22 : 0), z * 1.32], 0.065);
+  }
+  p.rod('cedar', [-1.95, 2.55, -1.32], [1.95, 2.55, -1.32], 0.055);
+  p.rod('cedar', [-1.95, 2.34, 1.32], [1.95, 2.34, 1.32], 0.055);
+  p.add('linen', new THREE.BoxGeometry(4.1, 0.05, 3.05).rotateX(0.08).translate(0, 2.47, 0));
+  return p.finish('Shaded rationing table and wicker grain baskets');
+}
+
 function tevesWaterRation(stage: Staging): void {
-  // The south way of Har HaBayis, its paving at 0.03, inside the open south gate.
+  // Cistern fed from Gichon clearly separated from both carriers (x ≤ 0.2) and rationing canopy (x ≥ 10.7).
+  stage.put(chizkiyahuCistern(), [6.8, 0.03, 219.8], 0.32);
+  stage.put(rationCanopy(), [13.8, 0.03, 226.2], Math.PI / 2);
+  stage.put(watchBrazier(false), [12.0, 0.03, 229.6]);
+  const rationGlow: { at: Vec3; radius: number }[] = [{ at: [12.0, 2.42, 229.6], radius: 2.3 }];
+
+  // Carriers cradle their clay water jars cleanly against the right hip/shoulder (no floating beside ear).
   const carriers: readonly (readonly [Role, number, number, number])[] = [
-    ['woman_shiloh', -3.8, 238, 219], ['woman_shiloh', -1.4, 243, 224], ['pilgrim_biblical', 1.4, 234, 215],
+    ['woman_shiloh', -4.8, 236, 218], ['woman_shiloh', -2.0, 241, 222.5], ['pilgrim_biblical', 0.4, 232, 214],
   ];
   carriers.forEach(([role, x, from, to], i) => {
     const rig = stage.walk(role, [x, 0.03, from], [x, 0.03, to], 13, undefined,
-      i === 0 ? { en: 'Water for the besieged city', he: 'מים לעיר הנצורה' } : undefined);
+      i === 0 ? { en: 'Water for the besieged city', he: 'מים לעיר הנצורה' } : undefined,
+      i === 0 ? 0.72 : undefined);
     const jar = stage.grip(waterJar(), rig.torso);
-    jar.position.set(-0.29, 0.5, 0.02);
-    stage.animate(() => { rig.rightArm.rotation.set(-2.5, 0, 0.28); rig.rightForearm.rotation.x = -0.72; });
+    jar.position.set(0.24, 0.16, 0.16);
+    jar.rotation.set(0.18, 0, -0.14);
+    stage.animate(() => {
+      rig.rightArm.rotation.set(-0.92, 0, 0.24);
+      rig.rightForearm.rotation.set(-1.32, 0, 0.18);
+    });
   });
-  const store = new PropModel();
-  store.box('cedar', [2.9, 0.08, 0.9], [0, 0.72, 0]);
-  for (const x of SIGNS) for (const z of SIGNS) store.box('cedar', [0.09, 0.7, 0.09], [x * 1.3, 0.35, z * 0.34]);
-  // A short row of loaves on a long table: the bread is nearly gone.
-  for (let i = 0; i < 4; i++) store.oval('bread', [0.15, 0.06, 0.12], [-1.12 + i * 0.36, 0.82, 0.05]);
-  store.add('clay', new THREE.CylinderGeometry(0.2, 0.13, 0.15, 14, 1).translate(1.0, 0.83, 0));
-  stage.put(store.finish('Rationing table'), [13.5, 0, 226], Math.PI / 2);
-  for (let i = 0; i < 5; i++) stage.put(waterJar(), [17.5 + (i % 2) * 0.9, 0, 222.5 + i * 1.5]);
-  stage.actor('pilgrim_biblical', [15.5, 0, 226], [8, 226], 'tenufah', { en: 'Sharing out the bread', he: 'חלוקת הלחם במידה' });
-  for (const [role, x, z] of [['woman_shiloh', 10.4, 224.5], ['pilgrim_biblical', 9.6, 227.4], ['woman_shiloh', 8.4, 230.2]] as const) {
-    stage.actor(role, [x, 0, z], [15.5, 226], 'idle');
+
+  // Extra kadei mayim jars beside the rationing station
+  for (let i = 0; i < 4; i++) stage.put(waterJar(), [17.4 + (i % 2) * 0.9, 0.03, 222.8 + i * 1.45]);
+  stage.actor('pilgrim_biblical', [15.5, 0.03, 226.2], [8, 226], 'tenufah', { en: 'Sharing out the bread', he: 'חלוקת הלחם במידה' });
+  for (const [role, x, z] of [['woman_shiloh', 10.6, 224.2], ['pilgrim_biblical', 9.9, 227.6], ['woman_shiloh', 8.9, 230.6]] as const) {
+    stage.actor(role, [x, 0.03, z], [15.5, 226], 'idle');
   }
-  for (const x of [-27, -18, 19, 29]) {
-    stage.actor('pilgrim_biblical', [x, RISHON_RAMPART, 248], [x * 1.4, 700], x === 19 ? 'daven' : 'idle',
-      x === -18 ? { en: 'Defenders on the wall', he: 'המגינים על החומה' } : undefined);
+
+  // Rough-stone rampart merlons and flanking watch-braziers along the South Wall (leaving South Gate [-8, +8] clear).
+  const southDress = new PropModel();
+  rampartMerlons(southDress, -34, -9.5, 248.8, RISHON_RAMPART, true, 3.4);
+  rampartMerlons(southDress, 9.5, 34, 248.8, RISHON_RAMPART, true, 3.4);
+  stage.put(southDress.finish('South rampart merlons'), [0, 0, 0]);
+  for (const bx of [-9.5, 9.5]) {
+    stage.put(watchBrazier(false), [bx, RISHON_RAMPART, 248.0]);
+    rationGlow.push({ at: [bx, RISHON_RAMPART + 2.35, 248.0], radius: 2.9 });
   }
+  embers(stage, rationGlow);
+
+  // Pull defenders inward so all 4 stand clearly visible against the distant southern siege ridge.
+  for (const x of [-25, -15, 15, 25]) {
+    stage.actor('pilgrim_biblical', [x, RISHON_RAMPART, 247.6], [x * 1.2, 650], x === 15 ? 'daven' : 'idle',
+      x === -15 ? { en: 'Defenders on the wall', he: 'המגינים על החומה' } : undefined);
+  }
+  // Closer southern dayek siege ring (r ≈ 510–560 amos) with tall dark smoke visible over the South Wall.
   const ring: [number, number][] = [];
   for (let i = 0; i <= 11; i++) {
     const a = 0.92 + i * 0.125;
-    const r = 1120 + 45 * Math.sin(i * 2.1);
+    const r = 525 + 30 * Math.sin(i * 2.1);
     ring.push([r * Math.cos(a), r * Math.sin(a)]);
   }
-  siegeLines(stage, ring);
+  siegeLines(stage, ring, terrainY, {
+    smokeColor: 0x3e3530,
+    smokeOpacity: 0.50,
+    smokeHeight: 132,
+    smokeRadius: 13,
+    fireRadius: 10.5,
+    tentScale: 1.45,
+  });
+}
+
+function tevesBroadWallWatch(stage: Staging): void {
+  // Exact world coordinates matching `buildRishonBroadWall()` in `src/builders/jerusalemCity.ts`.
+  // Broad Wall spans x ∈ [-423.3, -358.3] m ([-881.88, -746.46] amos), z = 222.3 m (463.13 amos), thickness 6.8–7.0 m.
+  const wallDress = new PropModel();
+  rampartMerlons(wallDress, -877, -752, BROAD_WALL_Z - 5.9, 0, true, 4.4, (x) => broadWallTopY(x));
+  stage.put(wallDress.finish('Broad Wall rampart merlons'), [0, 0, 0]);
+
+  const braziers: { at: Vec3; radius: number }[] = [];
+  for (const bx of [-864, -817, -770]) {
+    const by = broadWallTopY(bx);
+    stage.put(watchBrazier(false), [bx, by, BROAD_WALL_Z - 3.6]);
+    braziers.push({ at: [bx, by + 2.35, BROAD_WALL_Z - 3.6], radius: 3.4 });
+  }
+  embers(stage, braziers);
+  smoke(stage, braziers.map(({ at }) => ({ at: [at[0], at[1] + 0.7, at[2]] as Vec3, height: 15, radius: 2.1 })), 5, 0x3d342d, 0.30);
+
+  // Defenders and shofar watchmen standing flush on the exact stepped courses of the Broad Wall.
+  const watchPosts: readonly (readonly [number, boolean, Action])[] = [
+    [-868, false, 'daven'],
+    [-850, true, 'blow_trumpet'],
+    [-830, false, 'idle'],
+    [-810, false, 'pray_arms_up'],
+    [-790, true, 'blow_trumpet'],
+    [-768, false, 'idle'],
+  ];
+  watchPosts.forEach(([x, horn, action]) => {
+    const y = broadWallTopY(x);
+    const label = x === -810 ? { en: 'Defenders on the Broad Wall', he: 'המגינים על החומה הרחבה' } : undefined;
+    const defender = stage.actor('pilgrim_biblical', [x, y, BROAD_WALL_Z - 1.2], [x - 80, 220], action, label, 0.2);
+    if (horn) soundShofar(stage, defender);
+    else if (x === -830) stage.animate(() => { defender.rightArm.rotation.x = -1.45; defender.rightForearm.rotation.x = -0.1; });
+  });
+
+  // Distant Babylonian siege line across the rising western/northern hillside ridges beyond the valley.
+  const ridgeArc: [number, number][] = [
+    [-1125, 438],
+    [-1063, 323],
+    [-979, 240],
+    [-875, 198],
+    [-760, 198],
+    [-656, 240],
+  ];
+  siegeLines(stage, ridgeArc, terrainY, {
+    smokeColor: 0x3b322c,
+    smokeOpacity: 0.54,
+    smokeHeight: 96,
+    smokeRadius: 13,
+    fireRadius: 11,
+    tentScale: 1.55,
+  });
 }
 
 /** Yom Tov families in the outer court of Bayis Shlishi, in rows on both sides of a clear aisle. `at` maps row and place to the paving. */
@@ -1694,11 +2070,52 @@ function lyrePlayers(stage: Staging, at: readonly Vec3[], look: readonly [number
   });
 }
 
+/** Plain woven festive standard (gold, white linen, or techeiles — zero emblems/iconography). */
+function festiveBanner(cloth: 'gold' | 'linen' | 'techeiles'): THREE.Group {
+  const p = new PropModel();
+  p.add('stone', new THREE.CylinderGeometry(0.28, 0.34, 0.22, 8).translate(0, 0.11, 0));
+  p.rod('cedar', [0, 0.2, 0], [0, 4.35, 0], 0.055, 0.04);
+  p.oval('bronze', [0.09, 0.11, 0.09], [0, 4.42, 0]);
+  p.rod('bronze', [0, 4.05, 0], [0.98, 4.05, 0], 0.026);
+  p.box(cloth, [0.92, 1.85, 0.035], [0.49, 3.08, 0]);
+  return p.finish('Plain festive woven standard');
+}
+
 function tevesJoy(stage: Staging): void {
-  festiveFamilies(stage, 4, 9, (s, row, i) => [131 + i * 5 + Math.sin(i * 1.5 + row) * 1.1, 0, s * (9.5 + row * 4.4 + Math.cos(i * 2.8 + row) * 0.6)],
-    [INNER_EAST.face, 0], true);
-  trumpetPair(stage, [[119, 0, 11], [119, 0, -11]], [200, 0],
+  // Organic semicircular clusters of contemporary Yom Tov families clearing ezrasNashimThird steps (ending x=120.5),
+  // corner Lishkos (|z| ∈ [43, 65]), and east wall (x = 183.5).
+  festiveFamilies(stage, 4, 9, (s, row, i) => {
+    const arc = Math.sin((i / 8) * Math.PI) * 3.8;
+    const x = 133 + i * 4.75 + Math.sin(i * 1.7 + row * 1.3) * 1.25;
+    const z = s * (8.6 + row * 4.35 + arc + Math.cos(i * 2.4 + row) * 0.7);
+    return [x, 0, z];
+  }, [INNER_EAST.face, 0], true);
+
+  // Silver trumpeters clearly east of the 15 semicircular steps (safe against ezrasNashimThird).
+  trumpetPair(stage, [[127, 0, 8.5], [127, 0, -8.5]], [195, 0],
     { en: 'Silver trumpets greet the dawn', he: 'חצוצרות הכסף מקדמות את השחר' });
+
+  // Levi'im orchestra arc flanking the trumpeters with gleaming cedar & gold lyres.
+  lyrePlayers(stage, [
+    [124.5, 0, 14], [126.5, 0, 18], [128.5, 0, 22],
+    [124.5, 0, -14], [126.5, 0, -18], [128.5, 0, -22],
+  ], [190, 0], { en: 'Levi’im play in rejoicing', he: 'שירת הלוויים בשמחה' });
+
+  // Plain gold, white linen & techeiles festive standards + warm festival bronze braziers (zero PointLights).
+  const palette = ['gold', 'linen', 'techeiles', 'gold'] as const;
+  [135, 144, 153, 162].forEach((bx, idx) => {
+    for (const s of SIGNS) {
+      stage.put(festiveBanner(palette[idx]!), [bx, 0, s * 6.2], s > 0 ? Math.PI : 0);
+    }
+  });
+  const festGlow: { at: Vec3; radius: number }[] = [];
+  for (const bx of [130.5, 148.5, 166.5]) {
+    for (const s of SIGNS) {
+      stage.put(watchBrazier(true), [bx, 0, s * 6.2]);
+      festGlow.push({ at: [bx, 2.38, s * 6.2], radius: 2.5 });
+    }
+  }
+  embers(stage, festGlow);
 }
 
 /** Square sapphire Luchos, a cubic pair as in Bava Basra 14a: six tefachim high and wide, three thick. */
@@ -2135,8 +2552,10 @@ const scenes = {
   shechinah_sealed: shechinahSealed,
   shechinah_nasi: shechinahNasi,
   teves_siege_rings: tevesSiegeRings,
+  teves_yirmiyahu_teshuvah: tevesYirmiyahuTeshuvah,
   teves_yechezkel_day: tevesTamidEndures,
   teves_water_ration: tevesWaterRation,
+  teves_broad_wall_watch: tevesBroadWallWatch,
   teves_zechariah_joy: tevesJoy,
   tammuz_luchos: tammuzLuchos,
   tammuz_wall_breach: tammuzWallBreach,

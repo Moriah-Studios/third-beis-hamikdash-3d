@@ -417,13 +417,13 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     group: 'arba_tzomos',
     en: {
       title: 'Tenth of Teves: The Siege of Jerusalem',
-      subtitle: 'Watchers sound the shofar as the siege closes, the Tamid goes on inside & the fast becomes joy',
-      badge: 'Melachim II 25 · 4 Scenes',
+      subtitle: 'Shofar alarm, Yirmiyahu’s call to teshuvah, the enduring Tamid, the Broad Wall & Zecharyah’s joy',
+      badge: 'Melachim II 25 · 6 Scenes',
     },
     he: {
       title: 'עשרה בטבת — המצור על ירושלים',
-      subtitle: 'הצופים תוקעים בשופר כשהמצור נסגר, התמיד נמשך בעזרה והצום נהפך לשמחה',
-      badge: 'מלכים ב׳ כ״ה · 4 סצנות',
+      subtitle: 'תקיעת הצופים, קריאת ירמיהו לתשובה, התמיד הנמשך, החומה הרחבה ושמחת זכריה',
+      badge: 'מלכים ב׳ כ״ה · 6 סצנות',
     },
   },
   {
