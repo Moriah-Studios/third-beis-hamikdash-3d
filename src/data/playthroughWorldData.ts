@@ -655,8 +655,9 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-25, 17], stationAmos: [-32, 11], autoWalkVia: [[-32, 11]], interactRadius: 12, storyCamera: camAt(-24, 17, -34.5, 7, 16) },
-        { spawnAmos: [-32, 11], stationAmos: [6, 34], autoWalkVia: [[-20, 24], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 36, -13, 0, 16) },
+        // The Kiyor stands at (-35, 16.5), south of the full-width Ulam flight (|z| ≤ 12). The station is south-east of it, off its footprint.
+        { spawnAmos: [-25, 24], stationAmos: [-31.5, 19.5], autoWalkVia: [[-31.5, 19.5]], interactRadius: 12, storyCamera: camAt(-26, 23, -35, 16.5, 16) },
+        { spawnAmos: [-31.5, 19.5], stationAmos: [6, 34], autoWalkVia: [[-20, 24], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 36, -13, 0, 16) },
         { spawnAmos: [6, 34], stationAmos: [-36, 0], autoWalkVia: [[-28, 12], [-36, 0]], interactRadius: 10, storyCamera: camAt(-28, 4, -52, 0, 16) },
         { spawnAmos: [-36, 0], stationAmos: [-88, 0], autoWalkVia: [[-45, 0], [-68, 0], [-88, 0]], interactRadius: 8, storyCamera: camAt(-80, 2, -95, 0, 22) },
         { spawnAmos: [-88, 0], stationAmos: [-46, 0], autoWalkVia: [[-68, 0], [-46, 0]], interactRadius: 10, storyCamera: camAt(-48, 0, 10, 0, 20) },
@@ -777,8 +778,9 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         },
         {
           spawnAmos: [8, -18],
-          stationAmos: [-32, 6],
-          autoWalkVia: [[-22, -10], [-32, 6]],
+          // East of the foot of the full-width Ulam flight (x = -31), so that the Kohen Gadol does not stand on a tread.
+          stationAmos: [-30.5, 6],
+          autoWalkVia: [[-22, -10], [-30.5, 6]],
           interactRadius: 10,
           storyCamera: { pos: [-29, 16 + PILGRIM_EYE, 6], target: [-51, 56, 0], fov: 62 },
         },
@@ -792,12 +794,13 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         },
         {
           spawnAmos: [-118, 0],
-          // Off the Kiyor (x = -36.6 to -32.4, z = 4.9 to 9.1 in the Second Temple), east of the foot of the Ulam flight (x = -32,
-          // |z| < 3.5) and 1.5 amos west of the altar's base (x = -29). The old place (-34, 6) was inside the Kiyor.
-          stationAmos: [-30.5, 4.5],
-          autoWalkVia: [[-116.5, -7.6], [-113.5, -7.6], [-113.5, 7.6], [-111.5, 7.6], [-70, 0], [-45, 0], [-30.5, 4.5]],
+          // South-east of the Kiyor (centre (-35, 16.5), x = -37.3 to -32.7, z = 14.2 to 18.8 in the Second Temple), beside it and
+          // south of the full-width Ulam flight (x = -51 to -31, |z| ≤ 12) and 2.5 amos west of the altar's base (x = -29).
+          // The walk leaves the flight at its east foot and goes south, so it never crosses the Kiyor.
+          stationAmos: [-31.5, 19.5],
+          autoWalkVia: [[-116.5, -7.6], [-113.5, -7.6], [-113.5, 7.6], [-111.5, 7.6], [-70, 0], [-45, 0], [-31, 8], [-31.5, 19.5]],
           interactRadius: 10,
-          storyCamera: { pos: [-26, 16 + PILGRIM_EYE, 14], target: [-50, 34, 6], fov: 60 },
+          storyCamera: { pos: [-30.5, 16 + PILGRIM_EYE, 22.5], target: [-38, 19, 12], fov: 60 },
         },
       ];
       return steps[stepIdx] ?? steps[0]!;

@@ -140,7 +140,7 @@ const secondTemplePlan = {
   altar: [-13, secondTempleLevels.kohanim, 0],
   // Keep the Rambam's 53-tefach hearth and five-tefach horns at their original scale.
   altarTopY: secondTempleLevels.kohanim + (MIZBEACH_HAOLAH.topY - MIZBEACH_HAOLAH.position[1]),
-  kiyor: [-34.5, 16, 7],
+  kiyor: [-35, 16, 16.5],
   heichalEast: -51,
 } as const
 
@@ -1440,7 +1440,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(15, [45, 20, 0], [ezra.azarah.x1, 18, 0], 61),
       shot(16, [14, 49, 42], ezra.altar, 60, 'midday', true),
       shot(20, [-8, 40, 35], [-15, 21, 4], 62, 'midday'),
-      shot(23, [-27, 29, 24], ezra.kiyor, 55, 'midday'),
+      shot(23, [-27, 29, 30], ezra.kiyor, 55, 'midday'),
       shot(24, [33, 55, -15], [ezra.heichalEast, 49, 0], 51, 'midday', true),
       shot(28, [5, 58, 24], [ezra.heichalEast, 48, 0], 65, 'midday'),
       shot(31, [-16, 44, 45], [ezra.heichalEast, 47, 19], 57, 'midday'),
@@ -1494,7 +1494,7 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(27, [-36, 127, 99], [-91, 25, 48], 58, 'midday', true),
       shot(30, [-53, 95, 87], [-110, 23, 60], 54, 'midday'),
       shot(31, [10, 54, 45], [-13, 23, 0], 54, 'midday', true),
-      shot(35, [-26, 24, 19], [-34.5, kohanim + 2, 7], 51, 'midday'),
+      shot(35, [-25, 24, 28], [-35, kohanim + 2, 16.5], 51, 'midday'),
       shot(36, [8, 104, -96], [-84, 65, 0], 56, 'midday', true),
       shot(39, [4, 64, -36], [second.heichalEast, 59, 0], 69, 'midday'),
       shot(40, [-32, 21, 0], [-47, 22, 0], 62, 'midday', true),

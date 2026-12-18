@@ -355,7 +355,8 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     duchan: [11.6, S.levels.kohanim - 0.5, 0],
     staves: [ax, secondFloor.court, -42.5],
     ox: [S.nashim.x1 + 24, 0.04, 0],
-    basket: [ax - 19.5, secondFloor.court, 15],
+    // South of the Kiyor at (-35, 16.5) and its washing place at (-35, 19.6).
+    basket: [ax - 19.5, secondFloor.court, 25],
     loaves: [ax + 19.6, secondFloor.court, 0],
     bimah: { center: gathering, width: 10, height: 3.5 },
     // The outer half of Lishkas HaGazis, which was not holy ground.
@@ -458,15 +459,17 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       lampstands: { height: 50, at: square(gathering, 22, 24) },
       // Heading target only: the top step of the inner east gate is at x = 108.5.
       music: [108.5, 0, 0],
-      eastGate: [194, 0, -1],
+      // East apron beyond even the wider Ezras Nashim Soreg, inside the gate at x = 200.
+      eastGate: [198.5, 0, -1],
       altar,
       barrel: barrelBeside(altar, false),
       bowlRow: { from: [ax + 18.6, floor, -46], to: [ax + 18.6, floor, -18], places: 10, rows: 2, gap: 2.9 },
       duchan: [35, 5.5, 0],
       staves: [ax, floor, -42.5],
       ox: [146, 0, -1.6],
-      // At least 4.5 amos from the Kiyor's wash stations (-20.4, 11.5) and (-23.5, 14.6), and clear of the altar's foot.
-      basket: [ax - 18, floor, 17],
+      // At least 4.5 amos from the Kiyor's wash stations (-20.9, 16) and (-24, 19.1), from the stream south of them
+      // (z = 22 to 22.5), and clear of the altar's foot.
+      basket: [ax - 18, floor, 28],
       loaves: [ax + 23, floor, -3.6],
       // North of the paved way, because the stream runs along its south side.
       bimah: { center: [154, 0, -12], width: 10, height: 3.5 },

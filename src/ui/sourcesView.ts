@@ -176,7 +176,7 @@ const VESSEL_VIEWS: Readonly<Partial<Record<EarlierEra, Readonly<Record<string, 
     [['paroches', 'four_sacred_dyes'], [-107.6, 5.2, 0.5], [-119, 4.8, 0]],
   ]),
   bayis_sheni_ezra: viewsOf([
-    [['kiyor', 'avodah_kiyor'], [-28, 21.6, 13], [-34.5, 18, 7]],
+    [['kiyor', 'avodah_kiyor'], [-28, 21.6, 13], [-35, 18, 16.5]],
     [['shulchan', 'avodah_shulchan'], [-95.6, 26, -3.2], [-100, 23.9, -7.5]],
     [['mizbeach_hazahav'], [-90.6, 25.8, 3.6], [-95, 23.6, 0]],
     [['paroches'], [-91, 29, 3], [-113, 33, 0]],

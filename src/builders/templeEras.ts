@@ -5554,8 +5554,8 @@ function ulamFlights(k: Kit, stone: THREE.Material, landing: THREE.Material, fro
   for (const [i, depth] of SECOND_TEMPLE_TREADS.entries()) {
     const top = base + (12 - i) * 0.5;
     const east = west + depth;
-    // Narrow the foot of the stair beside the Kiyor and its attendants.
-    const half = east > front + 13 ? 3.5 : 12;
+    // The full 24-amah width on all twelve rises. The Kiyor stands south of the flight (Zevachim 58b–59a).
+    const half = 12;
     k.slab(stone, west, east, base, top - 0.1, -half, half);
     k.slab(depth > 1 ? landing : stone, west, east + 0.05, top - 0.1, top, -half, half);
     west = east;

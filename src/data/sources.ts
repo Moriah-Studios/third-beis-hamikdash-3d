@@ -1029,7 +1029,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'kiyor', category: 'vessels', titleEn: 'Kiyor and Kano · laver and stand', titleHe: 'כיור וכנו',
-    poiId: 'basin', focusAmos: view([-22, 10, 14], [-29, 5.7, 7], 46),
+    poiId: 'basin', focusAmos: view([-16, 10, 23], [-24, 5.7, 16], 46),
     dimension: 'Basin diameter 4, height 2 amos · 1.92 × 0.96 m',
     summary: 'A copper basin stands south of the line from the altar to the porch. Twelve spouts surround its bowl.',
     citations: [

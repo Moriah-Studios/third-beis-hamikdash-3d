@@ -410,18 +410,16 @@ function nikanorSteps(plan: Plan, east: number, floor: number): string {
   }).id;
 }
 
-/** Twelve half-amah steps east of the Ulam with their landings (Middos 3:6). The lowest flight is narrower. */
+/** Twelve half-amah steps east of the Ulam with their landings (Middos 3:6), all 24 amos wide. The Kiyor stands south of them. */
 function ulamFlights(plan: Plan, front: number, base: number): string[] {
   const ends = SECOND_TEMPLE_TREADS.reduce<number[]>((at, depth) => [...at, at[at.length - 1]! + depth], [front]);
-  const narrow = ends.findIndex((east, i) => i > 0 && east > front + 13) - 1;
-  const flight = (id: string, from: number, to: number, half: number) => plan.add<Stairs>({
-    kind: 'stairs', id, sourceId: 'ulam_steps', material: 'judean', collider: 'walkable',
+  return [plan.add<Stairs>({
+    kind: 'stairs', id: 'ulam-steps', sourceId: 'ulam_steps', material: 'judean', collider: 'walkable',
     layout: {
-      shape: 'straight', axis: 'x', from: ends[from]!, to: ends[to]!, across: [-half, half], base: -10,
-      depths: SECOND_TEMPLE_TREADS.slice(from, to), tops: Array.from({ length: to - from }, (_, i) => base + (12 - from - i) / 2),
+      shape: 'straight', axis: 'x', from: ends[0]!, to: ends[SECOND_TEMPLE_TREADS.length]!, across: [-12, 12], base: -10,
+      depths: SECOND_TEMPLE_TREADS, tops: Array.from({ length: SECOND_TEMPLE_TREADS.length }, (_, i) => base + (12 - i) / 2),
     },
-  }).id;
-  return [flight('ulam-steps-upper', 0, narrow, 12), flight('ulam-steps-lower', narrow, SECOND_TEMPLE_TREADS.length, 3.5)];
+  }).id];
 }
 
 /** The columns of the G'zuztra in three runs, leaving the gates and corner chambers clear. */

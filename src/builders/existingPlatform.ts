@@ -250,7 +250,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     .translate(0, -0.02, 0);
   paveParts.push(toNonIndexedBoxUV(sacredDeck, 4.8));
 
-  // 4. Perimeter Parapet & Battlement Coping along all 5 existing Herodian walls (with openings at Wilson's Arch, Robinson's Arch, and the Yechezkel 47 East Stream!)
+  // 4. Perimeter Parapet & Battlement Coping along all 5 existing Herodian walls (with openings at Wilson's Arch and the Yechezkel 47 East Stream!)
   const addParapetWall = (a: Point2, b: Point2, gaps: readonly [number, number][] = []): void => {
     const len = pointDist(a, b);
     const sorted = [...gaps].sort((p, q) => p[0] - q[0]);
@@ -278,7 +278,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   addParapetWall(nw, ne);
   addParapetWall(ne, se, [[uEastGate - 3.1, uEastGate + 3.1], [uStream - 1.25, uStream + 1.25]]);
   addParapetWall(se, sw);
-  addParapetWall(sw, bend, [[uRobinson - 6.5, uRobinson + 6.5], [uWilson - 7.5, uWilson + 7.5]]);
+  addParapetWall(sw, bend, [[uWilson - 7.5, uWilson + 7.5]]);
   addParapetWall(bend, nw, [[0, uWilsonUp + 7.5]]);
 
   // 5. Excavated Kotel Prayer Plaza along the Western Wall (OUTWARD WEST = -c, between Robinson's Arch and Wilson's Arch, y = -13.2 m)
@@ -357,53 +357,80 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     stoneParts.push(toNonIndexedBoxUV(arch, [7.2, 7.2]));
   }
 
-  // 7. Robinson's Arch Monumental Southwestern Arch & Stairway (OUTWARD WEST = -c, aligned with HERODIAN_WORLD_METERS.robinson)
-  const robLandY = ESPLANADE_Y - 0.08;
-  const robBotY = Math.min(-24, terrainHeightAt(robinson[0] - 16, robinson[1] + 34) - 2);
-  // Genuine vaulted Robinson's Arch spanning west across the Tyropoeon street (c = -10.5..+0.4, open street underneath!)
-  {
-    const archC0 = -10.6;
-    const archC1 = 0.5;
-    const archMidC = (archC0 + archC1) * 0.5;
-    const rArch = 4.4;
-    const springY = robLandY - 1.2 - rArch;
-    const sh = new THREE.Shape();
-    sh.moveTo(archC0, robBotY - 6);
-    sh.lineTo(archMidC - rArch, robBotY - 6);
-    sh.lineTo(archMidC - rArch, springY);
-    sh.absarc(archMidC, springY, rArch, Math.PI, 0, true);
-    sh.lineTo(archMidC + rArch, robBotY - 6);
-    sh.lineTo(archC1, robBotY - 6);
-    sh.lineTo(archC1, robLandY - 0.12);
-    sh.lineTo(archC0, robLandY - 0.12);
-    sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 14, bevelEnabled: false, curveSegments: 10 })
-      .rotateY(-Math.PI / 2)
-      .translate(uRobinson + 7, 0, 0)
-      .rotateY(segmentBearing(sw, bend))
-      .translate(sw[0], 0, sw[1]);
-    stoneParts.push(toNonIndexedBoxUV(g, [7.2, 7.2]));
+  // 7. Davidson Park, in the same wall frame and metres as presentDayMount.
+  // u runs north from the springer, d west. The prayer terrace starts at u = 14.
+  const stone = (u: number, d: number, y: number, width: number, depth: number, height: number) =>
+    addSegmentBox(stoneParts, sw, bend, uRobinson + u - width / 2, uRobinson + u + width / 2,
+      y, y + height, -d - depth / 2, -d + depth / 2);
+  for (let i = 0; i < 4; i++) {
+    const projection = 1 + 1.5 * i;
+    stone(0, projection / 2, ESPLANADE_Y - 12.5 + i * 1.1, 15.2, projection, 1.1);
   }
-  // Monumental western landing pier supporting Robinson's Arch & top of the southern staircase (c = -17.0..-10.5)
-  addSegmentBox(stoneParts, sw, bend, uRobinson - 7, uRobinson + 7, robBotY - 6, robLandY - 0.12, -17.0, -10.4);
-  // Flush stone roadway pavement across the arch and western pier landing
-  addSegmentBox(paveParts, sw, bend, uRobinson - 7, uRobinson + 7, robLandY - 0.12, robLandY, -17.0, 0.5, 3.6);
-  // Landing parapets on the north, west, and south-over-arch edges (leaving the southern staircase mouth c = -16.2..-11.2 open)
-  addSegmentBox(stoneParts, sw, bend, uRobinson + 6.2, uRobinson + 7.0, robLandY, robLandY + 1.15, -17.0, 0.4);
-  addSegmentBox(stoneParts, sw, bend, uRobinson - 7.0, uRobinson + 7.0, robLandY, robLandY + 1.15, -17.0, -16.2);
-  addSegmentBox(stoneParts, sw, bend, uRobinson - 7.0, uRobinson - 6.2, robLandY, robLandY + 1.15, -10.5, 0.4);
-  // Monumental stepped flight descending southward from the western pier (clear of the open Tyropoeon street beneath the arch)
-  const robSteps = 26;
-  const robRun = 32;
-  for (let i = 0; i < robSteps; i++) {
-    const t0 = i / robSteps, t1 = (i + 1) / robSteps;
-    const sy = robLandY - t1 * (robLandY - robBotY);
-    const su0 = uRobinson - 7 - t1 * robRun;
-    const su1 = uRobinson - 7 - t0 * robRun + 0.1;
-    addSegmentBox(stoneParts, sw, bend, su0, su1, robBotY - 6, sy, -16.4, -11.1, 4.8);
-    // Stepped cheek parapets following the stair slope on both flanks
-    addSegmentBox(stoneParts, sw, bend, su0, su1, robBotY - 6, sy + 1.1, -17.0, -16.2, 4.8);
-    addSegmentBox(stoneParts, sw, bend, su0, su1, robBotY - 6, sy + 1.1, -11.3, -10.5, 4.8);
+
+  // Great Herodian Street. Broken paving between raised walks, on a stepped foundation.
+  const grade = (u: number) => -30.4 + Math.sign(u) * Math.max(0, Math.floor((Math.abs(u) - 7) / 2)) * 0.28;
+  for (let u = -19; u < 14; u++) {
+    const y = grade(u);
+    stone(u + 0.5, 7.55, y - 9, 1, 15.1, 8.73);
+    for (let j = 0; j < 6; j++) {
+      const dent = Math.abs(u) < 6 && j > 0 && j < 5 ? 0.09 * (1 + Math.sin(13 * u + j)) : 0;
+      stone(u + 0.5, 3.8 + j * 1.5, y - 0.27, 0.976, 1.48, 0.27 - dent);
+    }
+    for (const d of [1.525, 13.575]) {
+      stone(u + 0.5, d, y - 0.27, 1, 3.05, 0.46);
+      stone(u + 0.5, d < 2 ? 2.9 : 12.2, y + 0.19, 0.98, 0.3, 0.13);
+    }
+  }
+  const base = grade(0) + 0.19;
+  stone(0, 19.1, base - 10, 15.2, 8, 10);
+  stone(0, 22.5, base, 15.2, 1.2, 2.8);
+  for (let i = -2; i <= 2; i++) stone(i * 3.55, 18.5, base, 1, 6.8, 2.1 + (i % 2) * 0.35);
+
+  // 70 CE collapse. Taper alternate blocks into voussoirs before tumbling
+  // them into the paving. The second layer rests across the central rows.
+  const yaw = segmentBearing(sw, bend);
+  for (let i = -4; i <= 4; i++) {
+    const rows = 4 - Math.floor(Math.abs(i) * 0.75);
+    for (let j = 0; j < rows; j++) {
+      const seed = 17 * i + 31 * j;
+      const h = 1.23 + 0.21 * Math.cos(seed);
+      const block = new THREE.BoxGeometry(2.1 + 0.36 * Math.sin(seed), h, 1.65);
+      if (j % 2 === 0) {
+        const v = block.getAttribute('position');
+        for (let k = 0; k < v.count; k++) if (v.getY(k) < 0) v.setX(k, v.getX(k) * 0.76);
+        block.computeVertexNormals();
+      }
+      block.rotateX(0.32 * Math.cos(seed)).rotateZ(0.37 * Math.sin(seed)).rotateY(seed)
+        .translate(2 * i + 0.28 * Math.cos(seed), grade(2 * i) + h / 2 - 0.19, -5 - j * 1.68 + 0.35 * Math.sin(seed));
+      stoneParts.push(toNonIndexedBoxUV(block.rotateY(yaw).translate(robinson[0], 0, robinson[1]), 4.8));
+    }
+    if (rows >= 3) {
+      const cap = new THREE.BoxGeometry(2.55, 1.34, 1.7).rotateZ(0.26 * Math.cos(i)).rotateY(i * 0.91)
+        .translate(i * 2, base + 1.15, -6.8 + Math.sin(i)).rotateY(yaw).translate(robinson[0], 0, robinson[1]);
+      stoneParts.push(toNonIndexedBoxUV(cap, 4.8));
+    }
+  }
+
+  // Rock-cut mikva’os flanking the pier. Sink each bed below the low corner
+  // of the slope and keep the divided descent above the highest terrain.
+  for (const u of [-13, 10.8]) {
+    let bed = -Infinity, footing = Infinity;
+    for (const x of [u - 3, u, u + 3]) for (const d of [16, 20, 24]) {
+      const y = terrainHeightAt(robinson[0] + x * Math.cos(yaw) - d * Math.sin(yaw),
+        robinson[1] - x * Math.sin(yaw) - d * Math.cos(yaw));
+      bed = Math.max(bed, y + 1.32);
+      footing = Math.min(footing, y - 2);
+    }
+    stone(u, 20, footing, 6, 8, bed - footing);
+    for (const sign of [-1, 1]) {
+      stone(u + sign * 2.5, 20, bed, 1, 8, 1.65);
+      stone(u, 20 + sign * 3.5, bed, 4, 1, 1.65);
+    }
+    for (let i = 0; i < 7; i++) {
+      const h = 1.53 - i * 0.2, d = 17.25 + i * 0.5;
+      stone(u, d, bed, 4, 0.5, h);
+      stone(u, d, bed + h, 0.19, 0.49, 0.16);
+    }
   }
 
   // 8. Existing Double & Triple Sha'arei Chuldah + Monumental Southern Steps + Continuous Navigable Vaulted Tunnels!

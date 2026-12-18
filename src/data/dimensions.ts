@@ -544,15 +544,15 @@ export const MIZBEACH_HAOLAH = {
   kevesh: KEVESH,
 } as const
 export const KIYOR = {
-  // Between the Ulam and the altar, leaning to the south (Middos 3:6, Zevachim 58b). It stands clear of the Ulam steps
-  // (x = -31 to -50, |z| ≤ 12) and of the altar (x ≥ -16).
-  ...item(pt(-23.5, 5, 11.5), pt(4, 2, 4), 'bronze', 'Shemos 30:18–21 • Yoma 3:10, 37a • Middos 3:6'),
-  kano: item(pt(-23.5, 4, 11.5), pt(3, 1, 3), 'bronze', 'Shemos 38:8'),
+  // Between the Ulam and the altar, drawn south (Middos 3:6, Zevachim 58b–59a). It stands clear of the Ulam steps
+  // (x = -31 to -50, |z| ≤ 12) and of the altar (x ≥ -16), south of both, beside the south-west corner of the altar.
+  ...item(pt(-24, 5, 16), pt(4, 2, 4), 'bronze', 'Shemos 30:18–21 • Yoma 3:10, 37a • Middos 3:6'),
+  kano: item(pt(-24, 4, 16), pt(3, 1, 3), 'bronze', 'Shemos 38:8'),
   // Outlets sit 1.25 amos above the court, with the fittings on the lower bowl.
   spigots: series(12, (i) =>
-    pt(-23.5 + 2.08 * Math.cos((i * Math.PI) / 6), LEVELS.inner + 1.25, 11.5 + 2.08 * Math.sin((i * Math.PI) / 6)),
+    pt(-24 + 2.08 * Math.cos((i * Math.PI) / 6), LEVELS.inner + 1.25, 16 + 2.08 * Math.sin((i * Math.PI) / 6)),
   ),
-  muchni: item(pt(-26.5, 4, 11.5), pt(0.5, 3.5, 3.5), 'bronze', 'Yoma 37a • Tamid 1:4'),
+  muchni: item(pt(-27, 4, 16), pt(0.5, 3.5, 3.5), 'bronze', 'Yoma 37a • Tamid 1:4'),
 } as const
 const serviceSource = 'Middos 3:5 • Tamid 3:5 • Shekalim 6:4'
 /** The line of the Nanasin and the tables, and the middle of each of their four bays. */
@@ -630,8 +630,11 @@ export const WATER_PATH: readonly Vec3[] = [
   pt(-50, F - 0.2, 3),
   pt(-31, 3.98, 3),
   pt(-30, 3.97, 12),
-  pt(-24, 3.96, 18),
-  pt(-17, 3.95, 20),
+  // Round the south-west of the Kiyor, its Muchni (-27, 16) and the washing place at (-24, 19.1), then on to the culvert under the Kevesh.
+  pt(-28.5, 3.96, 19),
+  pt(-25.5, 3.955, 22),
+  pt(-19, 3.95, 22.5),
+  pt(-12, 3.9, 20.5),
   pt(-9, 3.8, 20),
   pt(9, 3.8, 20),
   pt(18, 3.8, 20),
@@ -713,8 +716,8 @@ export const KOHANIM_STATIONS: readonly Station[] = [
   station('gadol', pt(-93.5, F, 0), west, 'incense_offering', 'kohen_gadol'),
   station('lights', pt(-98, F, 7.5), west, 'menorah_tending'),
   station('bread', pt(-99, F, -5.8), north, 'shulchan_service'),
-  station('wash-east', pt(-20.4, 4, 11.5), west, 'kiyor_washing'),
-  station('wash-south', pt(-23.5, 4, 14.6), north, 'kiyor_washing'),
+  station('wash-east', pt(-20.9, 4, 16), west, 'kiyor_washing'),
+  station('wash-south', pt(-24, 4, 19.1), north, 'kiyor_washing'),
   station('wood', pt(7, altarTop, 5.5), north, 'altar_fire'),
   station('embers', pt(-5, altarTop, 8), west, 'altar_fire'),
   station('watch-fire', pt(-7, altarTop, -10), south, 'altar_fire'),
@@ -812,7 +815,7 @@ export const POI_LIST: readonly PointOfInterest[] = [
     'basin',
     'The copper basin',
     'הכיור',
-    pt(-23.5, 6, 11.5),
+    pt(-24, 6, 16),
     'Twelve spouts serve the priests between the porch and the altar.',
     KIYOR.source,
   ),
@@ -933,7 +936,7 @@ export const CAMERA_KEYS: readonly CameraKey[] = [
   key(30, -33, 30, 43, -11, 5, 9),
   key(31.4, -43, 25, 33, -17, 5, 7),
   // Down to the Kiyor, then over the rings and tables to the north.
-  key(33.4, -38, 12.5, 24, -23.5, 6.2, 11.5),
+  key(33.4, -38, 12.5, 26, -24, 6.2, 16),
   key(35.2, -39.5, 13.5, 2, -17, 5.5, -13),
   key(36.6, -38, 14.5, -6, -15, 6, -31),
   key(37.8, -37.5, 14.2, -8.5, -38, 10.5, -31),

@@ -1110,6 +1110,29 @@ async function main() {
     await checkShittahChelSpecParity(vite);
     await checkFestivalSurfacesPass5(vite);
 
+    console.log('\nPass #6 Playthrough Camera & East Gate');
+    const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
+    const { CHEL, SOREG_LINE, chelStrips, chelHeightAt } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
+      const { storyCamera } = worldDataMod.resolveStepLayout('yom_kippur_kohen_gadol', 3, era);
+      const [x, , z] = storyCamera.pos;
+      const { center: [ax, , az], foot } = FESTIVAL_SITES[era].altar;
+      assert.ok(Math.abs(x - ax) > foot || Math.abs(z - az) > foot, era + ' return camera inside altar base');
+    }
+    const [gx, gy, gz] = FESTIVAL_SITES.bayis_shlishi.eastGate;
+    assert.ok(gx > SOREG_LINE.nashimEast + SOREG_LINE.thickness / 2 && gx < 200 && Math.abs(gz) < SOREG_LINE.opening,
+      'trumpeters must stand on the apron between the widest Soreg and the east gate');
+    for (const kind of ['ring', 'nashim']) {
+      let top = 0;
+      for (const { axis, a, b, inner, out } of chelStrips(kind)) {
+        const [along, across] = axis === 'x' ? [gx, gz] : [gz, gx];
+        const t = out * (across - inner);
+        if (along >= a && along <= b && t >= 0 && t <= CHEL.width) top = Math.max(top, chelHeightAt(t));
+      }
+      assert.ok(gy >= top - 0.05, kind + ' Chel buries the east gate trumpeters');
+      console.log('  PASS  ' + kind + ' Chel height at east gate = ' + top);
+    }
+
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {
     await vite.close();

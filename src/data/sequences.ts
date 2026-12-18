@@ -396,7 +396,8 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   watch: standing(-38, kohanim + 0.04, -31, bearing.northWest),
   // In the north-west, where Beis HaMoked stood. Its place in the House of Ezra is not recorded. Middos 1:5-8, Tamid 1:1.
   hearth: standing(-93, kohanim + 0.04, -60.5, 0),
-  laver: standing(second.kiyor[0] + 0.4, kohanim + 0.04, 14.4, east),
+  // South-east of the Kiyor, off its footprint and its washing places, facing it.
+  laver: standing(second.kiyor[0] + 2.6, kohanim + 0.04, second.kiyor[2] + 2.9, bearing.northWest),
   logs: standing(second.altar[0] - 10.4, second.altarTopY, 7, 0.3),
   payis: standing(-16, kohanim + 0.04, -54, 1.8),
   // On the top landing of the twelve steps, half an amah each, with the later rows below it. Middos 3:6.

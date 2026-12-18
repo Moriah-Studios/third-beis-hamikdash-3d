@@ -1185,8 +1185,7 @@ function ulamFlights(front: number, base: number): Solid[] {
   let west = front;
   return SECOND_TEMPLE_TREADS.map((depth, i) => {
     const east = west + depth;
-    const half = east > front + 13 ? 3.5 : 12;
-    const tread = slab(west, east, -half, half, base + (12 - i) / 2);
+    const tread = slab(west, east, -12, 12, base + (12 - i) / 2);
     west = east;
     return tread;
   });
