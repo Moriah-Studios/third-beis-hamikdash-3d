@@ -2561,11 +2561,10 @@ async function boot(): Promise<Temple> {
     studioCamGoal = null;
     keilimUi?.close();
     if (keilimStage) {
-      // Park the stage instead of tearing it down: its buffers and programs are reused on the next open.
-      // It is hidden and out of the scene, and the frame loop only updates it while the Studio is open.
+      // Dispose the studio vessel & stage completely on close so cloned materials, geometries,
+      // buffers and compiled shader programs do not remain pinned in GPU memory (especially on Safari/Metal).
       keilimStage.reset();
-      keilimStage.group.visible = false;
-      engine.scene.remove(keilimStage.group);
+      dropKeilimStage();
     }
     if (keilimControls) {
       keilimControls.dispose();
@@ -3865,6 +3864,7 @@ async function boot(): Promise<Temple> {
   });
   const lastView = new THREE.Matrix4();
 
+  let resizeTimer: number | undefined;
   const resize = () => {
     if (engine.renderer.xr.isPresenting) return;
     engine.resize();
@@ -3875,7 +3875,15 @@ async function boot(): Promise<Temple> {
     film.refresh();
     if (started) refresh();
   };
-  window.addEventListener('resize', resize);
+  const scheduleResize = () => {
+    if (engine.renderer.xr.isPresenting) return;
+    if (resizeTimer !== undefined) window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      resizeTimer = undefined;
+      resize();
+    }, 150);
+  };
+  window.addEventListener('resize', scheduleResize);
   engine.resize();
 
   status(t(lang, 'loadingLight'), 96);
@@ -3996,7 +4004,7 @@ async function boot(): Promise<Temple> {
       }
     }
     const sound: NonNullable<Parameters<TempleAudio['update']>[1]> = {};
-    engine.renderer.setAnimationLoop((now: number) => {
+    const loopFrame = (now: number): void => {
       if ((document.hidden || !document.body.classList.contains('is-ready')) && !vr?.isPresenting) {
         last = now;
         return;
@@ -4100,7 +4108,35 @@ async function boot(): Promise<Temple> {
         lastView.copy(engine.camera.matrixWorld);
         inspector.viewMoved();
       }
-    });
+    };
+    let hiddenShedTimer: number | undefined;
+    const syncVisibility = (): void => {
+      if (vr?.isPresenting) return;
+      if (document.hidden) {
+        engine.renderer.setAnimationLoop(null);
+        last = null;
+        if (hiddenShedTimer === undefined) {
+          hiddenShedTimer = window.setTimeout(() => {
+            hiddenShedTimer = undefined;
+            if (document.hidden && !vr?.isPresenting) engine.pauseGpu();
+          }, 10_000);
+        }
+      } else {
+        if (hiddenShedTimer !== undefined) {
+          window.clearTimeout(hiddenShedTimer);
+          hiddenShedTimer = undefined;
+        }
+        engine.resumeGpu();
+        last = null;
+        engine.renderer.setAnimationLoop(loopFrame);
+      }
+    };
+    document.addEventListener('visibilitychange', syncVisibility);
+    if (!document.hidden || vr?.isPresenting) {
+      engine.renderer.setAnimationLoop(loopFrame);
+    } else {
+      syncVisibility();
+    }
   }
 
   return {

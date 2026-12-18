@@ -2486,6 +2486,83 @@ async function checkPass20(vite) {
   console.log('  PASS  Baked contact AO, drafted quoins, cornice dentils, beveled step nosings, chamfered merlons & Mughrabi corbels');
 }
 
+async function checkSafariMemoryFixes() {
+  console.log('\nSafari Memory & GPU Retention Regression Checks');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const sceneSrc = read('src/engine/scene.ts');
+  const mainSrc = read('src/main.ts');
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+
+  // 1. Safari/WebKit MSAA guard on HalfFloatType EffectComposer & Retina DPR cap
+  assert.ok(sceneSrc.includes('const isWebKit = typeof navigator !== \'undefined\'')
+    && sceneSrc.includes('!/Chrome|Chromium|Edg|Android/.test(navigator.userAgent)'),
+    'scene.ts must detect Safari/WebKit excluding Chromium');
+  assert.ok(sceneSrc.includes('if (!isWebKit) {')
+    && sceneSrc.includes('gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)'),
+    'targetOptions must keep samples = 0 on Safari/WebKit');
+  assert.ok(sceneSrc.includes('SAFARI_PIXEL_RATIO_CAP')
+    && sceneSrc.includes('ultra: 1.5')
+    && sceneSrc.includes('medium: 1.25')
+    && sceneSrc.includes('low: 1.0'),
+    'scene.ts must cap Safari pixel ratio per quality preset');
+  console.log('  PASS  Safari/WebKit samples=0 & DPR cap');
+
+  // 2. Reusable environment rig, envSize <= 256 & capped LRU environments Map + coarse live solar bakes
+  assert.ok(sceneSrc.includes('function createEnvironmentRig(envSkyBaker: SkyBaker): EnvironmentRig'),
+    'scene.ts must define persistent createEnvironmentRig');
+  const bakeFn = sceneSrc.match(/function bakeEnvironment\([\s\S]*?\n\}/);
+  assert.ok(bakeFn && !bakeFn[0].includes('new THREE.Scene') && !bakeFn[0].includes('new THREE.BoxGeometry')
+    && !bakeFn[0].includes('new THREE.ShaderMaterial'),
+    'bakeEnvironment must reuse the persistent rig without per-call Scene/Geometry/ShaderMaterial allocation');
+  assert.ok(sceneSrc.includes('const envSize = this.qualityPreset === \'low\' ? 128 : 256;'),
+    'envSize must stay capped at 256 (128 on low)');
+  assert.ok(!/envSize\s*=.*\?\s*512/.test(sceneSrc), 'envSize must not jump to 512');
+  assert.ok(sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;')
+    && sceneSrc.includes('while (this.environments.size >= MAX_CACHED_ENVIRONMENTS)'),
+    'TempleEngine must LRU-cap environments Map in both live and exact modes');
+  assert.ok(sceneSrc.includes('if (!this.visibility.exact) {')
+    && sceneSrc.includes('const key = amount < 0.5 ? from : to;'),
+    'blendTimeOfDay must coarsen live solar environment bakes to canonical TimeOfDay presets');
+  assert.ok(sceneSrc.includes('this.envRig?.dispose();'), 'TempleEngine.dispose must dispose envRig');
+  console.log('  PASS  Reusable EnvironmentRig, envSize<=256, LRU cap & coarse live solar bakes');
+
+  // 3. Debounced resize & visibilitychange rAF pause + GPU shedding
+  assert.ok(mainSrc.includes('const scheduleResize = () => {')
+    && mainSrc.includes('}, 150);')
+    && mainSrc.includes("window.addEventListener('resize', scheduleResize);"),
+    'main.ts must debounce window resize by 150 ms');
+  assert.ok(mainSrc.includes("document.addEventListener('visibilitychange', syncVisibility);")
+    && mainSrc.includes('engine.renderer.setAnimationLoop(null);')
+    && mainSrc.includes('engine.pauseGpu();')
+    && mainSrc.includes('engine.resumeGpu();'),
+    'main.ts must pause rAF immediately on hidden tab and shed/restore GPU targets');
+  assert.ok(sceneSrc.includes('pauseGpu(): void {') && sceneSrc.includes('resumeGpu(): void {')
+    && sceneSrc.includes('if (this.disposed || this.contextLost || this.gpuPaused) return;'),
+    'TempleEngine must implement pauseGpu/resumeGpu and guard render() while paused');
+  console.log('  PASS  150 ms resize debounce & visibilitychange rAF pause / GPU shedding');
+
+  // 4. ContactShadePass untrack/prune & roomLights cleanup (no dead PointLight 'dispose' listener)
+  assert.ok(sceneSrc.includes('untrackObject(root: THREE.Object3D): void')
+    && sceneSrc.includes('this.isConnected(object)'),
+    'ContactShadePass must untrack removed subtrees and prune disconnected entries');
+  assert.ok(sceneSrc.includes("part.addEventListener('childremoved', this.onPartRemoved);")
+    && sceneSrc.includes('private release(part: THREE.Object3D): void')
+    && sceneSrc.includes('private pruneRoomLights(): void'),
+    'TempleEngine must clean up listeners, contactPass, and roomLights on subtree removal');
+  assert.ok(!sceneSrc.includes("light.addEventListener('dispose'"),
+    'roomLights must not rely on non-existent Three.js r187 PointLight dispose events');
+  console.log('  PASS  ContactShadePass untrack/prune & roomLights removal cleanup');
+
+  // 5. Keilim Studio clean disposal on close (no parked vessel/buffers/programs)
+  const closeFn = mainSrc.match(/const closeKeilimStudio = \(\): void => \{[\s\S]*?\n  \};/);
+  assert.ok(closeFn && closeFn[0].includes('dropKeilimStage();') && !closeFn[0].includes('Park the stage'),
+    'closeKeilimStudio must dispose keilimStage via dropKeilimStage instead of parking');
+  assert.ok(keilimSrc.includes('const displayMatMap = new Map<THREE.Material, THREE.Material>();')
+    && keilimSrc.includes('const disposedMats = new Set<THREE.Material>();'),
+    'keilimInspector must deduplicate display clones and safely dispose owned sets');
+  console.log('  PASS  Keilim Studio clean disposal on close & deduped material cloning');
+}
+
 async function checkPass21(vite) {
   console.log('\nPass #21 Era-Switching UX (Shittos Presets Stay in Era + Exit present_only on Era Click)');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
@@ -2972,6 +3049,7 @@ async function main() {
     await checkPass19(vite);
     await checkPass20(vite);
     await checkPass21(vite);
+    await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

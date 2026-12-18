@@ -3459,11 +3459,29 @@ export function createKeilimInspector(
     for (const fx of effects) fx.dispose();
     effects = [];
     animatedMats = [];
-    for (const g of ownedGeometries) g.dispose();
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    for (const g of ownedGeometries) {
+      if (!disposedGeos.has(g)) {
+        disposedGeos.add(g);
+        g.dispose();
+      }
+    }
     ownedGeometries = [];
-    for (const mat of ownedMaterials) mat.dispose();
+    const disposedMats = new Set<THREE.Material>();
+    for (const mat of ownedMaterials) {
+      if (!disposedMats.has(mat)) {
+        disposedMats.add(mat);
+        mat.dispose();
+      }
+    }
     ownedMaterials = [];
-    for (const tex of ownedTextures) tex.dispose();
+    const disposedTex = new Set<THREE.Texture>();
+    for (const tex of ownedTextures) {
+      if (!disposedTex.has(tex)) {
+        disposedTex.add(tex);
+        tex.dispose();
+      }
+    }
     ownedTextures = [];
     parts = [];
     // The service pack owns its instance buffers along with its source materials.
@@ -3848,14 +3866,19 @@ export function createKeilimInspector(
     // Display furniture stays on the turntable when the individual tools lift away.
     if (display.children.length) {
       batchStudioGroup(display);
+      const displayMatMap = new Map<THREE.Material, THREE.Material>();
       display.traverse((node) => {
         if (node instanceof THREE.Mesh) {
           ownedGeometries.push(node.geometry);
           node.castShadow = false;
-          if (!ownedMaterials.includes(node.material)) {
-            node.material = cloneIsolatedMaterial(node.material, false, true, true).material;
-            ownedMaterials.push(node.material);
+          const hasVC = Boolean(node.geometry?.getAttribute('color'));
+          let cloned = displayMatMap.get(node.material);
+          if (!cloned) {
+            cloned = cloneIsolatedMaterial(node.material, false, hasVC, true).material;
+            displayMatMap.set(node.material, cloned);
+            if (!isShaderDriven(cloned)) ownedMaterials.push(cloned);
           }
+          node.material = cloned;
         }
       });
       vesselPivot.add(display);

@@ -704,24 +704,32 @@ function createSkyDome(uniforms: SkyUniforms, radius: number): THREE.Mesh<THREE.
 }
 
 /**
- * Bake image-based light for one preset: the cached equirectangular sky above, and a sunlit
- * limestone court below, so metal reflects warm stone and not a black floor.
+ * Reusable environment-baking rig (mirrors `createEnvironmentRig` in webgpuRuntime.ts):
+ * keeps one Scene, sky dome, stone floor, 10 walls on a shared unit BoxGeometry, and two
+ * ShaderMaterials alive for the engine's lifetime instead of allocating/compiling per bake.
  */
-function bakeEnvironment(
-  renderer: THREE.WebGLRenderer, pmrem: THREE.PMREMGenerator, envSkyBaker: SkyBaker, sky: SkyUniforms, size: number,
-): THREE.WebGLRenderTarget {
-  const uniforms: SkyUniforms = {
-    ...sky,
-    uDisc: { value: new THREE.Vector3(0, 1, 0) },
-    uTime: { value: 0 },
-    uSkyMap: { value: envSkyBaker.target.texture },
-    uSkyDecode: { value: envSkyBaker.decode },
+interface EnvironmentRig {
+  readonly scene: THREE.Scene;
+  readonly uniforms: SkyUniforms;
+  dispose(): void;
+}
+
+function createEnvironmentRig(envSkyBaker: SkyBaker): EnvironmentRig {
+  const uniforms = createSkyUniforms();
+  uniforms.uSkyMap.value = envSkyBaker.target.texture;
+  uniforms.uSkyDecode.value = envSkyBaker.decode;
+  const disposables: { dispose(): void }[] = [];
+  const own = <T extends { dispose(): void }>(item: T): T => {
+    disposables.push(item);
+    return item;
   };
-  envSkyBaker.bake(renderer, uniforms);
   const scene = new THREE.Scene();
   const dome = createSkyDome(uniforms, 400);
+  own(dome.geometry);
+  own(dome.material);
   scene.add(dome);
-  const stone = new THREE.ShaderMaterial({
+  const stone = own(new THREE.ShaderMaterial({
+    name: 'env-stone',
     side: THREE.FrontSide,
     uniforms,
     vertexShader: /* glsl */ `
@@ -746,24 +754,63 @@ function bakeEnvironment(
         vec3 light = uSunRadiance * max(dot(n, uSunDirection), 0.0) * 0.3183 + ambient;
         gl_FragColor = vec4(albedo * light, 1.0);
       }`,
-  });
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(380, 48), stone);
+  }));
+  const floorGeo = own(new THREE.CircleGeometry(380, 48));
+  const floor = new THREE.Mesh(floorGeo, stone);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -3;
   scene.add(floor);
-  // Court walls: low enough to keep the sky open, with gaps that add contrast.
+  // Court walls: low enough to keep the sky open, with gaps that add contrast. All share one unit box.
+  const wallBox = own(new THREE.BoxGeometry());
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2 + 0.2;
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(17, i % 3 === 0 ? 17 : 10, 2), stone);
-    wall.position.set(Math.cos(a) * 36, i % 3 === 0 ? 5.5 : 2, Math.sin(a) * 36);
+    const h = i % 3 === 0 ? 17 : 10;
+    const wall = new THREE.Mesh(wallBox, stone);
+    wall.scale.set(17, h, 2);
+    wall.position.set(Math.cos(a) * 36, h / 2 - 3, Math.sin(a) * 36);
     wall.rotation.y = -a + Math.PI / 2;
     scene.add(wall);
   }
-  const target = pmrem.fromScene(scene, 0.015, 0.1, 1000, { size });
-  scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
-  stone.dispose();
-  dome.material.dispose();
-  return target;
+  return {
+    scene,
+    uniforms,
+    dispose() {
+      for (const item of disposables) item.dispose();
+    },
+  };
+}
+
+/**
+ * Bake image-based light for one preset into a PMREM target using the persistent rig.
+ */
+function bakeEnvironment(
+  renderer: THREE.WebGLRenderer,
+  pmrem: THREE.PMREMGenerator,
+  envSkyBaker: SkyBaker,
+  rig: EnvironmentRig,
+  sky: SkyUniforms,
+  size: number,
+): THREE.WebGLRenderTarget {
+  const u = rig.uniforms;
+  u.uSunDirection.value.copy(sky.uSunDirection.value);
+  u.uGlowDirection.value.copy(sky.uGlowDirection.value);
+  u.uSunRadiance.value.copy(sky.uSunRadiance.value);
+  u.uZenith.value.copy(sky.uZenith.value);
+  u.uMiddle.value.copy(sky.uMiddle.value);
+  u.uHorizonSun.value.copy(sky.uHorizonSun.value);
+  u.uHorizonAnti.value.copy(sky.uHorizonAnti.value);
+  u.uGlow.value.copy(sky.uGlow.value);
+  u.uCloudLit.value.copy(sky.uCloudLit.value);
+  u.uCloudShade.value.copy(sky.uCloudShade.value);
+  u.uDisc.value.set(0, 1, 0);
+  u.uClouds.value = sky.uClouds.value;
+  u.uStars.value = sky.uStars.value;
+  u.uMist.value.copy(sky.uMist.value);
+  u.uTime.value = 0;
+  u.uSkyMap.value = envSkyBaker.target.texture;
+  u.uSkyDecode.value = envSkyBaker.decode;
+  envSkyBaker.bake(renderer, u);
+  return pmrem.fromScene(rig.scene, 0.015, 0.1, 1000, { size });
 }
 
 // ---------------------------------------------------------------------------
@@ -2080,6 +2127,32 @@ class ContactShadePass extends GTAOPass {
     }
   }
 
+  /** Remove an object subtree from the transparent-object cache so detached meshes can be GC'd. */
+  untrackObject(root: THREE.Object3D): void {
+    if (this.transparentSet.size === 0) return;
+    let removed = false;
+    root.traverse((object) => {
+      if (this.transparentSet.delete(object)) removed = true;
+    });
+    if (removed) {
+      let write = 0;
+      for (let i = 0; i < this.cachedTransparents.length; i++) {
+        const obj = this.cachedTransparents[i]!;
+        if (this.transparentSet.has(obj)) this.cachedTransparents[write++] = obj;
+      }
+      this.cachedTransparents.length = write;
+    }
+  }
+
+  private isConnected(object: THREE.Object3D): boolean {
+    let cur: THREE.Object3D | null = object;
+    while (cur) {
+      if (cur === this.scene) return true;
+      cur = cur.parent;
+    }
+    return false;
+  }
+
   override setSize(width: number, height: number): void {
     const w = Math.max(1, Math.floor(width * this.resolutionScale));
     const h = Math.max(1, Math.floor(height * this.resolutionScale));
@@ -2115,13 +2188,20 @@ class ContactShadePass extends GTAOPass {
       this.scene.traverse((object) => { this.trackObject(object); });
       this.transparentsDirty = false;
     }
+    let write = 0;
     for (let i = 0; i < cachedTransparents.length; i++) {
       const object = cachedTransparents[i]!;
+      if (!this.isConnected(object)) {
+        transparentSet.delete(object);
+        continue;
+      }
+      cachedTransparents[write++] = object;
       if (object.visible && object.parent) {
         object.visible = false;
         hidden.push(object);
       }
     }
+    cachedTransparents.length = write;
     // The sun's shadow map of this frame is ready. Do not draw it again for the depth picture.
     const { autoUpdate, needsUpdate } = renderer.shadowMap;
     renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
@@ -2140,6 +2220,9 @@ class ContactShadePass extends GTAOPass {
   }
 
   override dispose(): void {
+    this.cachedTransparents.length = 0;
+    this.transparentSet.clear();
+    this.hidden.length = 0;
     super.dispose();
     this.gtaoMaterial.dispose();
     this.shade.dispose();
@@ -2215,6 +2298,22 @@ const QUALITY: Record<QualityPreset, Quality> = {
   ultra: { pixelRatio: 2, shadowMap: 4096, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false },
 };
 
+/** Detect Safari / WebKit (excludes Chromium browsers) to guard ANGLE Metal MSAA/IOSurface retention. */
+const isWebKit = typeof navigator !== 'undefined'
+  && /AppleWebKit/.test(navigator.userAgent)
+  && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
+
+/** Tighter DPR ceiling on Safari/WebKit Retina to cut RGBA16F composer & shadow VRAM ~50–70%. */
+const SAFARI_PIXEL_RATIO_CAP: Record<QualityPreset, number> = {
+  low: 1.0,
+  medium: 1.25,
+  high: 1.5,
+  ultra: 1.5,
+};
+
+/** Hard cap on cached PMREM environment cubemaps (fits all 4 TimeOfDay presets, LRU-evicts extras). */
+const MAX_CACHED_ENVIRONMENTS = 4;
+
 /** Default preset when no `?q=` query parameter or explicit option is provided. */
 const DEFAULT_QUALITY: QualityPreset = 'low';
 
@@ -2267,12 +2366,16 @@ function targetOptions(renderer: THREE.WebGLRenderer, requested: number) {
   if (renderer.capabilities.isWebGL2) {
     try {
       if (canRenderHalfFloat(gl)) type = THREE.HalfFloatType;
-      // Color and depth must agree. MAX_SAMPLES alone can exceed RGBA16F support.
-      const supported = (format: number): Int32Array =>
-        gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? [];
-      const depth = supported(gl.DEPTH_COMPONENT24);
-      for (const n of supported(type === THREE.HalfFloatType ? gl.RGBA16F : gl.RGBA8)) {
-        if (n > samples && n <= requested && depth.includes(n)) samples = n;
+      // On Safari/WebKit ANGLE Metal, multisampled HalfFloatType renderbuffers leak IOSurface heaps across
+      // resize/pause. Disable MSAA on the composer target (FXAAPass runs after OutputPass).
+      if (!isWebKit) {
+        // Color and depth must agree. MAX_SAMPLES alone can exceed RGBA16F support.
+        const supported = (format: number): Int32Array =>
+          gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? [];
+        const depth = supported(gl.DEPTH_COMPONENT24);
+        for (const n of supported(type === THREE.HalfFloatType ? gl.RGBA16F : gl.RGBA8)) {
+          if (n > samples && n <= requested && depth.includes(n)) samples = n;
+        }
       }
     } catch {
       // Some drivers reject the query. A single-sample target still works.
@@ -2402,6 +2505,7 @@ export class TempleEngine {
   private readonly sunTint = new THREE.Color();
   private readonly skyBaker: SkyBaker | null;
   private readonly envSkyBaker: SkyBaker | null;
+  private readonly envRig: EnvironmentRig | null;
   private skyDirty = true;
   private lastSkyBakeTime = -1e9;
   private readonly sky: ReturnType<typeof createSkyDome>;
@@ -2426,6 +2530,7 @@ export class TempleEngine {
   private readonly beams = new Set<Beam>();
   private readonly checked = new WeakSet<THREE.BufferGeometry>();
   private readonly onPart = ({ child }: { child: THREE.Object3D }): void => this.receive(child);
+  private readonly onPartRemoved = ({ child }: { child: THREE.Object3D }): void => this.release(child);
   /** The fill lights of the rooms, with the strength and the reach that their builders gave them. */
   private readonly roomLights = new Map<THREE.PointLight, { power: number; reach: number }>();
   private readonly output: OutputPass | null;
@@ -2546,11 +2651,13 @@ export class TempleEngine {
     if (this.webgpu) {
       this.skyBaker = null;
       this.envSkyBaker = null;
+      this.envRig = null;
       this.pmrem = null;
     } else {
       const formatType = targetFormat!.type!;
       this.skyBaker = createSkyBaker(formatType, initialQuality === 'low' ? 1024 : 2048, initialQuality === 'low' ? 512 : 1024);
       this.envSkyBaker = createSkyBaker(formatType, 512, 256);
+      this.envRig = createEnvironmentRig(this.envSkyBaker);
       this.skyUniforms.uSkyMap.value = this.skyBaker.target.texture;
       this.skyUniforms.uSkyDecode.value = this.skyBaker.decode;
       this.pmrem = environmentGenerator(this.renderer, formatType);
@@ -2734,12 +2841,19 @@ export class TempleEngine {
     this.solarHour = h;
   }
 
-  /** The light between two presets, 0..1. Reflections follow in fine steps. */
+  /** The light between two presets, 0..1. Reflections follow in fine steps only in exact capture mode. */
   blendTimeOfDay(from: TimeOfDay, to: TimeOfDay, amount: number): void {
+    this.preset = amount < 0.5 ? from : to;
+    if (!this.visibility.exact) {
+      // Live scrubbing smoothly blends sky/sun/fog every frame while snapping the PMREM cubemap to the nearest
+      // canonical TimeOfDay preset so live 24h sweeps never churn GPU framebuffers or shader pipelines.
+      const key = amount < 0.5 ? from : to;
+      this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], amount, this.mixedLight), key, PRESETS[key]);
+      return;
+    }
     const steps = 16;
     const step = Math.round(amount * steps);
     const key = step === 0 ? from : step === steps ? to : (TIMES_OF_DAY.indexOf(from) * TIMES_OF_DAY.length + TIMES_OF_DAY.indexOf(to)) * steps + step;
-    this.preset = amount < 0.5 ? from : to;
     // Bake from the exact step, so that frames drawn in any order match.
     const light = typeof key === 'number'
       ? mixPresets(PRESETS[from], PRESETS[to], step / steps, this.stepLight) : PRESETS[key];
@@ -2757,24 +2871,32 @@ export class TempleEngine {
     if (this.contextLost) return;
     const key = this.environmentKey;
     let env = this.environments.get(key);
-    if (this.scene.environment && env?.texture === this.scene.environment) return;
-    if (!this.visibility.exact) {
-      for (const [other, target] of this.environments) {
-        if (typeof other !== 'number' || (typeof key === 'number' && Math.abs(other - key) <= 1)) continue;
-        this.environments.delete(other);
-        target.dispose();
+    if (env) {
+      // Refresh LRU insertion order.
+      this.environments.delete(key);
+      this.environments.set(key, env);
+      if (this.scene.environment === env.texture) return;
+    } else {
+      // Cap cached PMREM cubemaps (LRU eviction + dispose) in both live and exact modes.
+      while (this.environments.size >= MAX_CACHED_ENVIRONMENTS) {
+        const oldestKey = this.environments.keys().next().value;
+        if (oldestKey === undefined) break;
+        const oldest = this.environments.get(oldestKey);
+        this.environments.delete(oldestKey);
+        if (oldest && oldest.texture !== this.scene.environment) {
+          oldest.dispose();
+        } else if (oldest) {
+          this.scene.environment = null;
+          oldest.dispose();
+        }
       }
-    }
-    if (!env) {
-      // Bake the rounded step independently using the shared scratch uniforms.
+      // Bake using the shared scratch uniforms and persistent rig. Cap envSize at 256 (128 on low).
       const sky = this.envSkyUniforms;
       this.setSky(sky, this.environmentLight);
-      const desktopMem = typeof navigator === 'undefined'
-        || ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) >= 4;
-      const envSize = this.qualityPreset === 'low' ? 128 : this.qualityPreset === 'ultra' && desktopMem ? 512 : 256;
+      const envSize = this.qualityPreset === 'low' ? 128 : 256;
       env = this.webgpu && this.tslBridge
         ? this.webgpu.bakeEnvironment(sky, this.tslBridge, envSize)
-        : bakeEnvironment(this.renderer, this.pmrem!, this.envSkyBaker!, sky, envSize);
+        : bakeEnvironment(this.renderer, this.pmrem!, this.envSkyBaker!, this.envRig!, sky, envSize);
       this.environments.set(key, env);
     }
     this.scene.environment = env.texture;
@@ -2835,6 +2957,7 @@ export class TempleEngine {
     for (const effect of this.effects) effect.setAtmosphere(a);
     for (const listener of this.lightListeners) listener(a);
     for (const beam of this.beams) this.applyBeam(beam);
+    this.pruneRoomLights();
     for (const light of this.roomLights.keys()) this.lightRoom(light);
     this.setInterior(this.interior);
   }
@@ -2869,6 +2992,7 @@ export class TempleEngine {
 
   removeEffect(effect: AnimatedEffect): void {
     this.effects.delete(effect);
+    this.release(effect.object);
     effect.dispose();
   }
 
@@ -2890,6 +3014,7 @@ export class TempleEngine {
   private receive(part: THREE.Object3D): void {
     if (part.hasEventListener('childadded', this.onPart)) return;
     part.addEventListener('childadded', this.onPart);
+    part.addEventListener('childremoved', this.onPartRemoved);
     const { geometry, material } = part as THREE.Mesh;
     if (material && !Array.isArray(material)) markLightLayer(material);
     this.contactPass?.trackObject(part);
@@ -2907,11 +3032,39 @@ export class TempleEngine {
     const light = part as THREE.PointLight;
     if (light.isPointLight && light.decay === ROOM_DECAY) {
       this.roomLights.set(light, { power: light.intensity, reach: light.distance });
-      light.addEventListener('dispose', () => this.roomLights.delete(light));
       this.lightRoom(light);
     }
     const { children } = part;
     for (let i = 0; i < children.length; i++) this.receive(children[i]!);
+  }
+
+  /** Detach listeners and drop cached references when an object subtree leaves the scene graph. */
+  private release(part: THREE.Object3D): void {
+    this.contactPass?.untrackObject(part);
+    part.traverse((node) => {
+      node.removeEventListener('childadded', this.onPart);
+      node.removeEventListener('childremoved', this.onPartRemoved);
+      if ((node as THREE.PointLight).isPointLight) {
+        this.roomLights.delete(node as THREE.PointLight);
+      }
+    });
+  }
+
+  /** Drop any room lights whose ancestor chain no longer connects to this scene. */
+  private pruneRoomLights(): void {
+    if (this.roomLights.size === 0) return;
+    for (const light of this.roomLights.keys()) {
+      let cur: THREE.Object3D | null = light;
+      let connected = false;
+      while (cur) {
+        if (cur === this.scene) {
+          connected = true;
+          break;
+        }
+        cur = cur.parent;
+      }
+      if (!connected) this.roomLights.delete(light);
+    }
   }
 
   /** After dark the light of the Ulam reaches out through its high doorway and over the steps. */
@@ -3132,7 +3285,7 @@ export class TempleEngine {
   }
 
   render(): void {
-    if (this.disposed || this.contextLost) return;
+    if (this.disposed || this.contextLost || this.gpuPaused) return;
     const cam = this.camera;
     const stereo = this.renderer.xr.isPresenting;
     if (stereo) {
@@ -3181,6 +3334,33 @@ export class TempleEngine {
   }
 
   private composerActive = false;
+  private gpuPaused = false;
+
+  /** Shrink transient offscreen composer targets and flush pending GL work while the tab is hidden. */
+  pauseGpu(): void {
+    if (this.disposed || this.gpuPaused || this.renderer.xr.isPresenting) return;
+    this.gpuPaused = true;
+    if (this.composer && this.composerActive) {
+      this.composer.setPixelRatio(1);
+      this.composer.setSize(16, 16);
+      this.composerActive = false;
+    }
+    if (!this.webgpu && !this.contextLost) {
+      const gl = this.renderer.getContext();
+      this.renderer.setRenderTarget(null);
+      gl.flush();
+    }
+  }
+
+  /** Restore composer targets when a hidden tab becomes visible again. */
+  resumeGpu(): void {
+    if (this.disposed || !this.gpuPaused) return;
+    this.gpuPaused = false;
+    if (this.drawWidth > 0 && !this.renderer.xr.isPresenting) {
+      this.applyDrawSize();
+      this.visibility.invalidateShadows();
+    }
+  }
 
   /** Fit the container, or set an exact size such as 1920 × 1080 for capture. */
   resize(width?: number, height?: number): void {
@@ -3196,9 +3376,15 @@ export class TempleEngine {
     this.visibility.invalidateShadows();
   }
 
+  /** Pixel ratio ceiling for the active preset (tighter on Safari/WebKit Retina). */
+  private presetPixelRatio(): number {
+    const cap = isWebKit ? SAFARI_PIXEL_RATIO_CAP[this.qualityPreset] : QUALITY[this.qualityPreset].pixelRatio;
+    return Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), cap);
+  }
+
   /** The pixel ratio in use: the device's, within the preset's cap and the governor's. */
   private effectiveRatio(): number {
-    const ratio = Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), QUALITY[this.qualityPreset].pixelRatio);
+    const ratio = this.presetPixelRatio();
     return this.governedRatio === null ? ratio : Math.min(ratio, this.governedRatio);
   }
 
@@ -3208,14 +3394,14 @@ export class TempleEngine {
     const ratio = this.effectiveRatio();
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
-    // On 'low' quality we render straight to the canvas — keep composer render targets dormant (16x16) to save ~40-60 MB VRAM.
+    // On 'low' quality or while paused we keep composer render targets dormant (16x16) to save VRAM.
     if (this.composer) {
-      if (this.qualityPreset !== 'low') {
+      if (this.qualityPreset !== 'low' && !this.gpuPaused) {
         this.composer.setPixelRatio(ratio);
         this.composer.setSize(w, h);
         this.composerActive = true;
       } else if (this.composerActive) {
-        // Reclaim ~40-60 MB VRAM when downgrading back from medium/high/ultra to low.
+        // Reclaim offscreen VRAM when downgrading back to low or pausing a hidden tab.
         this.composer.setPixelRatio(1);
         this.composer.setSize(16, 16);
         this.composerActive = false;
@@ -3253,7 +3439,7 @@ export class TempleEngine {
     this.govEma = this.govSamples === 0 ? dt : this.govEma + (dt - this.govEma) * 0.0435;
     this.govSamples++;
     if (this.govSamples < 45) return;
-    const base = Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), QUALITY[this.qualityPreset].pixelRatio);
+    const base = this.presetPixelRatio();
     const current = this.governedRatio ?? base;
     if (this.govEma > 28) {
       this.govFastSince = 0;
@@ -3297,11 +3483,13 @@ export class TempleEngine {
     this.effects.clear();
     this.animated.clear();
     this.beams.clear();
+    this.roomLights.clear();
     this.terrain?.dispose();
     this.materials.dispose();
     for (const env of this.environments.values()) env.dispose();
     this.environments.clear();
     this.pmrem?.dispose();
+    this.envRig?.dispose();
     this.skyBaker?.dispose();
     this.envSkyBaker?.dispose();
     this.sky.geometry.dispose();
