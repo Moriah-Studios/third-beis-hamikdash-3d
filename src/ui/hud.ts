@@ -89,6 +89,8 @@ export interface SceneState {
   readonly sanctuaryCutaway: boolean;
   readonly classroom: boolean;
   readonly kedushah: boolean;
+  /** The city of Chizkiyahu’s time around Bayis Rishon: the Broad Wall and the houses on the Western Hill. */
+  readonly rishonBroadWall: boolean;
   /** How the rites of the Avodah are drawn: clean classroom marks, or the halachic mechanics as they were done. */
   readonly realism: AvodahRealismMode;
   readonly studyModalOpen: boolean;
@@ -117,6 +119,9 @@ export interface HudActions {
   printSheet(): void;
   setClassroom(on: boolean): void;
   setKedushah(on: boolean): void;
+  setRishonBroadWall(on: boolean): void;
+  /** Show the cards of the first visit again. */
+  replayWalkthrough(): void;
   /** Choose the classroom or the realistic view of the rites. Both toggles of the HUD show the choice. */
   setRealismMode(mode: AvodahRealismMode): void;
   openKeilimStudio(id?: InspectableKliId): void;
@@ -243,6 +248,12 @@ const realismToggle = (lang: Lang, place: 'settings' | 'stage'): string => {
     : `<div class="hud-segment hud-realism-pill hud-realism-stage" data-ref="stageRealism" role="group" aria-label="${w('realismLabel')}" hidden>${buttons}</div>`;
 };
 
+/** The late-monarchy city around Bayis Rishon. `syncEra` shows it in that era only, in the settings and over the eras. */
+const broadWallToggle = (lang: Lang): string => `<div class="hud-broad-wall" data-broad-wall-row hidden>
+      <button type="button" class="hud-button" data-broad-wall aria-pressed="false">${escapeHtml(t(lang, 'broadWallToggle'))}</button>
+      <span class="hud-realism-hint">${escapeHtml(t(lang, 'broadWallHint'))}</span>
+    </div>`;
+
 /** The halachic class of a stage of the Order of the Offerings, and what the chosen view shows of it. */
 const korbanContext = (stage: SequenceStage, realism: AvodahRealismMode, lang: Lang, { getKorbanNote, KORBAN_STAGE_INFO }: SequenceLibrary): string => {
   const kind = stage.sceneState.korbanStage;
@@ -358,6 +369,7 @@ function template(lang: Lang): string {
     </div>
     <button type="button" class="hud-button" data-ref="classroom" aria-pressed="false">${w('classroomMode')}</button>
     ${realismToggle(lang, 'settings')}
+    ${broadWallToggle(lang)}
     <button type="button" class="hud-button" data-ref="kedushah" aria-pressed="false">${w('kedushahZones')}</button>
     <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
     <button type="button" class="hud-button" data-ref="shiurExtras">${w('shiurBuilder')}</button>
@@ -365,6 +377,7 @@ function template(lang: Lang): string {
     <button type="button" class="hud-button hud-text-button" data-ref="copyView" title="${w('copyViewLinkHint')}">${ICONS.share}<span>${w('copyViewLink')}</span></button>
     <button type="button" class="hud-button hud-text-button" data-ref="measure" aria-pressed="false" title="${w('measureHint')}">${ICONS.ruler}<span>${w('measureTool')}</span></button>
     <button type="button" class="hud-button hud-text-button" data-ref="appsOpen" aria-haspopup="dialog" title="${w('appsVrHint')}">${ICONS.apps}<span>${w('appsVr')}</span></button>
+    <button type="button" class="hud-button" data-ref="replayWalkthrough">${w('walkthroughReplay')}</button>
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
     ${iconButton('export', 'export', 'exportHint')}
     ${iconButton('hud', 'hud', 'hudHint')}
@@ -486,6 +499,7 @@ function template(lang: Lang): string {
           `<button class="hud-button" type="button" data-landmark="${id}">${w(id)}</button>`).join('')}
       </div>
     </section>
+    ${broadWallToggle(lang)}
     ${erasPanel(lang)}
   </div>
   <div class="src-panel" data-panel="avodah" data-ref="guided">
@@ -965,6 +979,12 @@ export class TempleHUD {
     }
   }
 
+  /** True while a drawer, the menu, a window or the ruler of the HUD is open over the scene. */
+  get overlayOpen(): boolean {
+    return this.drawerOpen || this.measuring || this.element.classList.contains('has-more')
+      || Boolean(this.apps?.isOpen || this.feedback?.isOpen());
+  }
+
   /** Close any open HUD drawer, More popover, or hover tooltip (e.g. when entering Studio/Story/Playthrough). */
   closeOverlays(): void {
     this.setDrawer(false);
@@ -1128,6 +1148,11 @@ export class TempleHUD {
     }
     if (this.changed('classroom', state.classroom)) this.ref('classroom').setAttribute('aria-pressed', String(state.classroom));
     if (this.changed('kedushah', state.kedushah)) this.ref('kedushah').setAttribute('aria-pressed', String(state.kedushah));
+    if (this.changed('broadWall', state.rishonBroadWall)) {
+      for (const button of this.element.querySelectorAll<HTMLElement>('[data-broad-wall]')) {
+        button.setAttribute('aria-pressed', String(state.rishonBroadWall));
+      }
+    }
     if (this.changed('realism', state.realism)) {
       for (const button of this.element.querySelectorAll<HTMLElement>('[data-realism]')) {
         button.setAttribute('aria-pressed', String(button.dataset.realism === state.realism));
@@ -1212,6 +1237,7 @@ export class TempleHUD {
     if (lang === 'en') this.write('brandTitle', third ? t(lang, 'title') : TEMPLE_ERA_MAP[era].en.name.split(' (')[0]!);
     // The mount of 500 amos is that of Bayis Sheni and Bayis Shlishi.
     this.ref('precinct').hidden = !['bayis_sheni', 'bayis_shlishi'].includes(era);
+    for (const row of this.element.querySelectorAll<HTMLElement>('[data-broad-wall-row]')) row.hidden = era !== 'bayis_rishon';
 
     const { chapters, duration } = film;
     this.ref<HTMLInputElement>('scrub').max = String(duration);
@@ -1592,6 +1618,8 @@ export class TempleHUD {
     study('printSheet', this.actions.printSheet);
     study('classroom', () => this.actions.setClassroom(!this.actions.state.classroom));
     study('kedushah', () => this.actions.setKedushah(!this.actions.state.kedushah));
+    study('replayWalkthrough', this.actions.replayWalkthrough);
+    click(this.ref('extras').querySelector('[data-broad-wall]')!, () => this.actions.setRishonBroadWall(!this.actions.state.rishonBroadWall));
     // The menu stays open, so the viewer sees the choice take hold.
     this.ref('extras').addEventListener('click', (event) => {
       const button = (event.target as Element).closest<HTMLElement>('[data-realism]');
@@ -1653,6 +1681,8 @@ export class TempleHUD {
       actions.setScaleReference(!actions.state.scaleRef);
     } else if ('existingPlatform' in button.dataset) {
       actions.setExistingPlatform(!actions.state.existingPlatform);
+    } else if ('broadWall' in button.dataset) {
+      actions.setRishonBroadWall(!actions.state.rishonBroadWall);
     } else if ('matmoniyos' in button.dataset) {
       const next = !actions.state.matmoniyos;
       actions.setMatmoniyos(next);

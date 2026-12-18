@@ -76,7 +76,7 @@ Kohanim, Levi’im and Israelites move in all 11 stages and in every era. They w
 
 The sources give the order of the service and only a few of its times. The hours in this table are a choice of the model. The Hebrew day changes at 18:00 local time, a fixed hour that stands in for sunset. Do not use the site to set the times of prayer or of Shabbos.
 
-A link to a certain view opens that view instead. Add `?live=0` to open the film, or `?liveDate=2026-12-08T17:00` to see another date and hour.
+A link to a certain view opens that view instead. Add `?live=0` to open in **Explore** mode, `?play=1` to start the film, or `?liveDate=2026-12-08T17:00` to see another date and hour.
 
 ### Everyday life on Har HaBayis
 
@@ -526,7 +526,7 @@ Failed renders leave their frames in place. An ordinary successful run removes i
 
 ### Publish
 
-The site runs on **Cloudflare Workers** at **[mikdash.app](https://mikdash.app)**. [wrangler.jsonc](wrangler.jsonc) serves the static files in `dist/`, and [worker/index.ts](worker/index.ts) answers `POST /api/feedback`. Each push to `main` starts a Cloudflare build with `npm run build`. The workflow in [deploy-pages.yml](.github/workflows/deploy-pages.yml) also publishes a mirror.
+The site runs on **Cloudflare Workers** at **[mikdash.app](https://mikdash.app)**. [wrangler.jsonc](wrangler.jsonc) serves the static files in `dist/`, and [worker/index.ts](worker/index.ts) answers `POST /api/feedback`. Each push to `main` starts a Cloudflare build with `npm run build`.
 
 The feedback endpoint needs a token that may write issues in the repository named by `GITHUB_REPO` in `wrangler.jsonc`. Set it once as a secret. Never commit it.
 

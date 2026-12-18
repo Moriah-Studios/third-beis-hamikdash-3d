@@ -3,7 +3,8 @@
  *
  * URL parameters:
  *   ?classroom=1 (projection controls)   #shiur=<encoded lesson>
- *   ?hud=full|cinema|hidden   ?autoplay=0|1 (default 1)   ?t=<seconds in the film of the era>
+ *   ?hud=full|cinema|hidden   ?t=<seconds in the film of the era>
+ *   ?play=1 or ?mode=cinematic (opens the film, as `t` does)   ?autoplay=0|1 (default 1; 0 opens the film paused)
  *   ?lighting=tamid_morning|midday|tamid_afternoon|twilight
  *   ?deterministic=1 (no animation loop; drive with seek() and renderFrame())
  *   ?letterbox=scope (2.35:1 bars in cinema mode)
@@ -13,11 +14,13 @@
  *   ?shittah=<preset id>, or <option>:<value> pairs with commas, or both (see src/data/shittos.ts)
  *   ?seq=yom_kippur|tamid   ?stage=<0-based stage> (in the era of the address)
  *   ?event=<id of a festival, see FESTIVAL_IDS in src/data/i18n.ts>   ?stage=<stage id, or 0-based stage>
- *   ?live=1 (opens what the sources place at this hour, also with the parameters below)   ?live=0 (opens the film)
+ *   ?live=1 (opens what the sources place at this hour, also with the parameters below)   ?live=0 (opens free explore)
+ *   ?broadWall=1 (Chizkiyahu's Broad Wall and the Western Hill around Bayis Rishon)
  *   ?liveDate=YYYY-MM-DDTHH:MM (takes that local time for the present)
  *   ?at=x,y,z&look=x,y,z (camera and what it looks at, in world metres like setCamera)   ?fov=<degrees>
  *
- * Without `live` the app opens the present hour by itself, unless the address has t, event, seq, lighting, today,
+ * The app opens free to explore. Only an address with t, play=1 or mode=cinematic opens in the film; Play starts it at
+ * any time. Without `live` the app opens the present hour by itself, unless the address has t, play, mode, event, seq, lighting, today,
  * at, walk=1, deterministic=1 or autoplay=0.
  *
  * The button "Share Link" writes these for the present view. This file owns the
@@ -96,6 +99,7 @@ import { loadPhotorealisticTextures } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
 import { setMinimapAmahScale } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
+import { Walkthrough, offersWalkthrough } from './ui/onboarding';
 import { SceneInspector } from './ui/sceneInspector';
 import { readingShownIn, t } from './ui/sourcesView';
 
@@ -221,6 +225,8 @@ const deterministic = params.get('deterministic') === '1';
 const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 const autoplay = params.has('autoplay') ? params.get('autoplay') !== '0' : !prefersReducedMotion;
 const startTime = Number(params.get('t') ?? 0) || 0;
+/** Only an address that asks for the film opens in it. Any other view opens free to explore. */
+const filmRequested = params.has('t') || params.get('play') === '1' || params.get('mode') === 'cinematic';
 const startLighting = TIMES_OF_DAY.find((name) => name === params.get('lighting')) ?? null;
 /** `?hour=15.5`: any hour of the solar clock. A canonical preset hour is written as `?lighting=` instead. */
 const startHour = params.has('hour') && params.get('hour') !== '' && Number.isFinite(Number(params.get('hour')))
@@ -228,8 +234,8 @@ const startHour = params.has('hour') && params.get('hour') !== '' && Number.isFi
 const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?? 'full';
 
 /** The app opens the present hour, unless the address asks for a view of its own. */
-const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay && !startClassroom && !startShiur
-  && params.get('walk') !== '1' && !['t', 'event', 'seq', 'lighting', 'hour', 'today', 'at'].some((name) => params.has(name)));
+const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay && !filmRequested && !startClassroom && !startShiur
+  && params.get('walk') !== '1' && !['event', 'seq', 'lighting', 'hour', 'today', 'at'].some((name) => params.has(name)));
 
 /** The time that counts as the present. With `liveDate` the clock starts there when the page opens. */
 /** The hour of the clock in Jerusalem, `[0, 24)`, at that moment. */
@@ -363,6 +369,8 @@ type Temple = Required<Omit<TempleAppApi, 'ready'>>;
 type LoaderOptionId = 'live' | 'oleh_regel' | 'existing_platform' | 'pilgrims_ascent' | 'kohen_payis' | 'explore' | 'keilim_studio';
 type LoaderChoice = LoaderOptionId | 'default';
 type LoaderMenuId = 'play' | 'more';
+/** These load an activity that takes the screen. */
+const LOADER_ACTIVITIES: ReadonlySet<LoaderChoice> = new Set(['oleh_regel', 'kohen_payis', 'keilim_studio']);
 
 interface LoaderText {
   readonly en: string;
@@ -431,6 +439,7 @@ const LOADER_DEPTH: readonly (readonly LoaderText[])[] = [
 
 const LOADER_TEXT = {
   enter: { en: 'Enter the Beis HaMikdash', he: 'כניסה לבית המקדש' },
+  enterSub: { en: 'Free to explore from the first moment', he: 'סיור חופשי מן הרגע הראשון' },
   ready: { en: 'Ready when you are', he: 'הכול מוכן' },
   chosen: { en: 'Selected — launching as soon as ready…', he: 'נבחר — ייפתח מיד עם סיום הטעינה…' },
   opensSoon: { en: 'Opens as soon as it is ready', he: 'ייפתח מיד עם סיום הטעינה' },
@@ -444,13 +453,13 @@ let syncLoaderLanguage: ((next: Lang) => void) | null = null;
 
 const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || startHud === 'hidden'
+  || filmRequested
   || params.has('event')
   || params.has('seq')
   || params.has('at')
   || params.has('today')
   || params.has('existingPlatform')
   || params.has('era')
-  || params.has('t')
   || params.has('walk')
   || params.has('inspect');
 
@@ -477,7 +486,7 @@ function renderLoaderOptions(): void {
       .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[lang]}</span>`).join('<i> · </i>')}</span>`)
       .join('<i class="loader-depth-break"> · </i>');
   }
-  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false">${LOADER_TEXT.enter[lang]}</button>`;
+  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${LOADER_TEXT.enter[lang]}</span><small class="loader-enter-sub">${LOADER_TEXT.enterSub[lang]}</small></button>`;
   // On a narrow screen, what is-wide marks moves into the second menu, where is-narrow marks it.
   box.innerHTML = `
     <div class="loader-quick">
@@ -519,7 +528,7 @@ function syncLoaderOptions(): void {
   if (enter) {
     const chosen = pendingStartOption === 'default';
     enter.setAttribute('aria-pressed', String(chosen));
-    enter.textContent = LOADER_TEXT[chosen ? 'opensSoon' : 'enter'][lang];
+    enter.querySelector('[data-loader-enter-title]')!.textContent = LOADER_TEXT[chosen ? 'opensSoon' : 'enter'][lang];
   }
   for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-opt]')) {
     const id = button.dataset.loaderOpt as LoaderOptionId;
@@ -1503,6 +1512,7 @@ async function boot(): Promise<Temple> {
   /** The view from which the vault was opened, in amos. Closing the vault returns to it. */
   let beforeMatmoniyos: { pos: Vec3; target: Vec3; fov: number | undefined } | undefined;
   let cutawayOn = params.get('cutaway') === '1';
+  let rishonBroadWall = params.get('broadWall') === '1';
   let cutaway: SanctuaryCutawayController | undefined;
   let playthroughCtrl: PlaythroughController | undefined;
   let playthroughWorld: PlaythroughWorld | undefined;
@@ -1556,6 +1566,7 @@ async function boot(): Promise<Temple> {
     },
     (city) => {
       city.setQuality(engine.quality);
+      city.setRishonBroadWall(rishonBroadWall);
       city.setEra(era);
       city.setExistingPlatform(existingPlatformOn);
       city.setPresentOnly(today === 'present_only');
@@ -1564,6 +1575,12 @@ async function boot(): Promise<Temple> {
     },
   );
   if (deterministic) syncCity(true);
+  /** The late-monarchy city around Bayis Rishon. A city that still loads takes the choice when it arrives. */
+  const setRishonBroadWall = (on: boolean): void => {
+    rishonBroadWall = on;
+    jerusalemCity?.setRishonBroadWall(on);
+    engine.visibility.invalidateShadows();
+  };
 
   // Real-world Scale Reference overlay (lazy-loaded strictly on demand when toggled ON).
   const syncScaleRef = onDemand(
@@ -2876,6 +2893,7 @@ async function boot(): Promise<Temple> {
     ruler?.setLanguage(next);
     classroom?.setLanguage(next);
     lens?.setLanguage(next);
+    walkthrough?.setLanguage(next);
     passportModal?.setLanguage(next);
     shiurStudio?.setLanguage(next);
     syncStoryFrame();
@@ -2897,6 +2915,7 @@ async function boot(): Promise<Temple> {
     const numbers = (v: THREE.Vector3): string => v.toArray().map((n) => String(Math.round(n * 100) / 100)).join(',');
     if (era !== 'bayis_shlishi') query.set('era', era);
     if (!existingPlatformOn) query.set('existingPlatform', '0');
+    if (rishonBroadWall) query.set('broadWall', '1');
     if (today !== 'off') {
       query.set('today', today);
       query.set('todayOpacity', String(todayOpacity));
@@ -3593,6 +3612,7 @@ async function boot(): Promise<Temple> {
       get sanctuaryCutaway() { return cutawayOn; },
       get classroom() { return classroom?.enabled ?? false; },
       get kedushah() { return kedushahOn; },
+      get rishonBroadWall() { return rishonBroadWall; },
       get realism() { return realismMode; },
       get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen); },
     },
@@ -3614,6 +3634,20 @@ async function boot(): Promise<Temple> {
     },
     setClassroom(on) { void setClassroom(on).catch(studyError); },
     setKedushah,
+    setRishonBroadWall(on) {
+      setRishonBroadWall(on);
+      hud.sync();
+      refresh();
+    },
+    replayWalkthrough() {
+      // The cards speak of the open scene, so the scene comes first.
+      guidedTour?.stop();
+      if (cutawayOn) setSanctuaryCutaway(false);
+      if (classroom?.enabled) void setClassroom(false).catch(studyError);
+      playSequence(false);
+      openExplore();
+      openWalkthrough().replay();
+    },
     setRealismMode(mode) {
       if (mode === realismMode || !asRealism(mode)) return;
       realismMode = mode;
@@ -3707,6 +3741,32 @@ async function boot(): Promise<Temple> {
     scope: params.get('letterbox') === 'scope',
   });
 
+  /** Free orbit, with the film stopped where it stands. */
+  const openExplore = (): void => {
+    film.pause();
+    film.setMode('explore');
+    hud.sync();
+  };
+
+  let walkthrough: Walkthrough | undefined;
+  const openWalkthrough = (): Walkthrough => (walkthrough ??= new Walkthrough({
+    lang,
+    counts: { eras: TEMPLE_ERAS.length, shittos: SHITTAH_CONTROLS.length, stories: STORY_MENU.length },
+    root: ui,
+    mount: (node) => hud.attach(node),
+    clear: () => document.body.classList.contains('is-ready') && hud.mode === 'full' && !hud.overlayOpen
+      && film.mode === 'explore' && !sequence?.playing && !cutawayOn && !vr?.isPresenting && exporting === null
+      && !actions.state.studyModalOpen && !classroom?.enabled && !shiurStudio?.active && !guidedTour?.active
+      && !storyTheater?.active && !playthroughCtrl?.active && !keilimUi?.active,
+    settled: () => !film.flying,
+    walking: () => film.walking,
+  }));
+  window.addEventListener('pagehide', (event) => {
+    if (event.persisted) return;
+    walkthrough?.dispose();
+    walkthrough = undefined;
+  });
+
   // The hills are in the list so that they hide what stands behind them.
   const picker = new SourcePicker(pickRoots, engine.camera);
   const inspector = new SceneInspector({
@@ -3750,7 +3810,7 @@ async function boot(): Promise<Temple> {
     : (deterministic ? '' : (storedShittah() ?? ''));
   applyShittah(readShittah(initialShittah));
   // An earlier era opens at its overview, unless the address names a moment of its film.
-  if (!startGuide && startEra !== 'bayis_shlishi' && !params.has('t')) setEra(startEra, true);
+  if (!startGuide && startEra !== 'bayis_shlishi' && !filmRequested) setEra(startEra, true);
   // Resolve both exclusions before the first request for the people on the Mount.
   if (existingPlatformOn) syncExistingPlatform(true);
   if (matmoniyosOn) syncMatmoniyos(true);
@@ -3765,6 +3825,7 @@ async function boot(): Promise<Temple> {
   if (startHour !== null && !startLighting && !startMoment) film.setSolarHour(startHour);
   await waitForScene();
   film.land();
+  if (!deterministic && !filmRequested) openExplore();
   const [at, look] = [point('at'), point('look')];
   if (at) {
     const held = params.has('fov') ? THREE.MathUtils.clamp(Number(params.get('fov')) || 46, 15, 100) : undefined;
@@ -3793,9 +3854,15 @@ async function boot(): Promise<Temple> {
   settle();
   draw(deterministic);
   syncLoaderLanguage = (next) => setLanguage(next);
+  /** Once, for a first visit. A choice that opens an activity of its own leaves it for the next visit. */
+  const offerWalkthrough = (): void => {
+    if (!startShiur && offersWalkthrough(params)) openWalkthrough().arm();
+  };
   const enterExperience = (choice: LoaderChoice): void => {
     document.body.classList.add('is-ready');
-    if (choice === 'live') {
+    if (choice === 'default') {
+      openExplore();
+    } else if (choice === 'live') {
       goLive();
     } else if (choice === 'oleh_regel') {
       startPlaythrough('oleh_regel_pesach');
@@ -3807,15 +3874,16 @@ async function boot(): Promise<Temple> {
       startPlaythrough('kohen_morning_payis');
     } else if (choice === 'explore') {
       leaveSequence();
-      film.pause();
-      hud.sync();
+      openExplore();
     } else if (choice === 'keilim_studio') {
       openKeilimStudio('aron_habris', 0);
     }
+    if (!LOADER_ACTIVITIES.has(choice)) offerWalkthrough();
   };
   launchStartOption = enterExperience;
   if (bypassLoaderPicker) {
     document.body.classList.add('is-ready');
+    offerWalkthrough();
   } else if (pendingStartOption) {
     enterExperience(pendingStartOption);
   } else {
@@ -3826,7 +3894,7 @@ async function boot(): Promise<Temple> {
   if (!deterministic) requestAnimationFrame(() => syncCity(true));
 
   if (!deterministic) {
-    if (autoplay && !startClassroom && !startShiur && !keilimUi?.active && film.mode === 'cinematic') film.play();
+    if (filmRequested && autoplay && !startClassroom && !startShiur && !keilimUi?.active && film.mode === 'cinematic') film.play();
     // Any other view offers the present hour too, once the app has opened.
     if (!moment) loadSchedule().catch((error: unknown) => console.error(error));
     let checked = 0;

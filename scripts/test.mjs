@@ -1814,6 +1814,27 @@ async function checkArbaTzomos(vite, sources, hebrew, stories) {
   }
 }
 
+function checkEntryAndWalkthrough(he) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const file = 'src/ui/onboarding.ts';
+  const onboarding = read(file);
+  checkInlineHeLiterals(path.join(ROOT, file));
+  assert.match(onboarding, /WALKTHROUGH_KEY\s*=\s*['"]mikdash_walkthrough_v1['"]/);
+  assert.match(onboarding, /localStorage\.getItem\(WALKTHROUGH_KEY\)/);
+  assert.match(onboarding, /localStorage\.setItem\(WALKTHROUGH_KEY,/);
+  const steps = onboarding.match(/const STEPS\b[^=]*=\s*\[([\s\S]*?)\];/)?.[1] ?? '';
+  assert.equal(steps.match(/\btitle\s*:/g)?.length, 4, 'Expected four walkthrough steps');
+  for (const [, key] of steps.matchAll(/\b(?:title|body):\s*['"](\w+)['"]/g)) {
+    assert.equal(typeof he[key], 'string', 'Missing Hebrew for ' + key);
+    assertPureHebrewValue(he[key], 'UI_STRINGS.he.' + key);
+  }
+  assert.match(read('src/builders/jerusalemCity.ts'), /setRishonBroadWall\(enabled: boolean\): void/);
+  const main = read('src/main.ts');
+  assert.match(main, /city\.setRishonBroadWall\(rishonBroadWall\)/);
+  assert.match(main, /jerusalemCity\?\.setRishonBroadWall\(on\)/);
+  assert.ok(!fs.existsSync(path.join(ROOT, '.github/workflows/deploy-pages.yml')), 'Cloudflare Workers serves the site');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -1878,6 +1899,7 @@ async function main() {
     }
 
     assertPureHebrewValue(i18nMod.UI_STRINGS.he, 'UI_STRINGS.he');
+    checkEntryAndWalkthrough(i18nMod.UI_STRINGS.he);
     assertPureHebrewValue(i18nMod.CHAPTER_HE, 'CHAPTER_HE');
     assertPureHebrewValue(i18nMod.POI_HE, 'POI_HE');
     assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE, 'SOURCE_ENTRIES_HE');
