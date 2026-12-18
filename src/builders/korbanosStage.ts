@@ -309,9 +309,205 @@ function makeSplatTexture(): { texture: THREE.Texture } {
 // Materials and shapes
 // ---------------------------------------------------------------------------
 
+/** Soft radial contact shadow texture (Canvas in browser, DataTexture fallback in Node). */
+function makeContactShadowTexture(): THREE.Texture {
+  const S = 64
+  const px = new Uint8Array(S * S * 4)
+  for (let y = 0; y < S; y++) {
+    const ny = (y + 0.5) / S * 2 - 1
+    for (let x = 0; x < S; x++) {
+      const nx = (x + 0.5) / S * 2 - 1
+      const d = Math.min(1, Math.hypot(nx, ny))
+      const falloff = 1 - d * d
+      const a = Math.max(0, falloff * falloff)
+      const o = (y * S + x) * 4
+      px[o] = 18; px[o + 1] = 14; px[o + 2] = 10
+      px[o + 3] = Math.round(a * 255)
+    }
+  }
+  let tex: THREE.Texture
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = S
+    canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), S, S), 0, 0)
+    tex = new THREE.CanvasTexture(canvas)
+  } else {
+    tex = new THREE.DataTexture(px, S, S, THREE.RGBAFormat)
+  }
+  tex.name = 'korban contact shadow'
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.needsUpdate = true
+  return tex
+}
+
+/** Woven 4-strand avnet texture for Kohen Hediyot (Techeiles, Argaman, Tola'as Shani, Shesh — zero gold thread). */
+function makeAvnetTexture(): THREE.Texture {
+  const S = 64
+  const px = new Uint8Array(S * S * 4)
+  const palette: readonly (readonly [number, number, number])[] = [
+    [240, 235, 221], // Shesh
+    [26, 75, 140],   // Techeiles
+    [240, 235, 221], // Shesh
+    [107, 31, 92],   // Argaman
+    [240, 235, 221], // Shesh
+    [168, 28, 44],   // Tola'as Shani
+  ]
+  for (let y = 0; y < S; y++) {
+    const band = Math.floor((y / S) * palette.length * 2) % palette.length
+    const [br, bg, bb] = palette[band]!
+    for (let x = 0; x < S; x++) {
+      const weave = 0.88 + 0.12 * (((x + y) % 2) ? 1 : -1) * Math.sin((x / S) * Math.PI * 16)
+      const edge = ((y % Math.floor(S / palette.length)) === 0) ? 0.85 : 1.0
+      const k = weave * edge
+      const o = (y * S + x) * 4
+      px[o] = Math.round(br * k)
+      px[o + 1] = Math.round(bg * k)
+      px[o + 2] = Math.round(bb * k)
+      px[o + 3] = 255
+    }
+  }
+  let tex: THREE.Texture
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = S
+    canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), S, S), 0, 0)
+    tex = new THREE.CanvasTexture(canvas)
+  } else {
+    tex = new THREE.DataTexture(px, S, S, THREE.RGBAFormat)
+  }
+  tex.name = 'korban avnet weave'
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.needsUpdate = true
+  return tex
+}
+
+/** Continuous tapered lofted sleeve blending smoothly from inside the shoulder through elbow to wrist. */
+function sculptedSleeveGeo(shoulder: THREE.Vector3, elbow: THREE.Vector3, wrist: THREE.Vector3, sx: number): THREE.BufferGeometry {
+  const start = shoulder.clone().add(new THREE.Vector3(-sx * 0.032, 0.008, 0))
+  const curve = new THREE.QuadraticBezierCurve3(start, elbow, wrist)
+  const rings = 12
+  const segs = 10
+  const pos: number[] = []
+  const uv: number[] = []
+  const idx: number[] = []
+  const ref = new THREE.Vector3(0, 0, 1)
+  const tVec = new THREE.Vector3()
+  const right = new THREE.Vector3()
+  const fwd = new THREE.Vector3()
+  const p = new THREE.Vector3()
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings
+    curve.getPoint(t, p)
+    curve.getTangent(t, tVec).normalize()
+    right.crossVectors(tVec, ref)
+    if (right.lengthSq() < 1e-4) right.set(1, 0, 0)
+    else right.normalize()
+    fwd.crossVectors(right, tVec).normalize()
+    // Rounded deltoid cap at shoulder, gentle taper to forearm cuff
+    const r = t < 0.14
+      ? 0.056 + 0.022 * Math.sin((t / 0.14) * Math.PI * 0.5)
+      : 0.078 - 0.036 * Math.pow((t - 0.14) / 0.86, 0.85)
+    for (let j = 0; j <= segs; j++) {
+      const a = (j / segs) * TAU
+      const fold = 1 + 0.04 * Math.sin(a * 3 + t * 10 + sx) * Math.sin(t * Math.PI)
+      const rx = Math.cos(a) * r * fold
+      const rz = Math.sin(a) * r * fold * 0.94
+      pos.push(p.x + right.x * rx + fwd.x * rz, p.y + right.y * rx + fwd.y * rz, p.z + right.z * rx + fwd.z * rz)
+      uv.push(j / segs, t)
+    }
+  }
+  const stride = segs + 1
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < segs; j++) {
+      const a = i * stride + j
+      const b = a + 1
+      const c = a + stride
+      const d = c + 1
+      idx.push(a, c, b, b, c, d)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+
+/** Closed FrontSide draped Judean mantle wrap sweeping cleanly over both shoulders and down the back with soft pleats. */
+function sculptedMantleGeo(): THREE.BufferGeometry {
+  const cols = 16
+  const rows = 9
+  const thick = 0.018
+  const pos: number[] = []
+  const uv: number[] = []
+  const idx: number[] = []
+  const sample = (u: number, v: number, outer: boolean): [number, number, number] => {
+    // u in [-1, 1] left-to-right across shoulders; v in [0, 1] from front collar lip -> shoulder crest -> back hem
+    const ang = u * Math.PI * 0.48
+    const widthAtV = 0.255 * (0.94 + 0.14 * Math.sin(v * Math.PI * 0.85))
+    const x = Math.sin(ang) * widthAtV
+    const pleat = 0.011 * Math.sin(u * Math.PI * 4.5) * Math.max(0, v - 0.28)
+    let y: number
+    let z: number
+    if (v < 0.35) {
+      // Sweeps gracefully over the shoulder collar from chest front up to the crest
+      const k = v / 0.35
+      y = 1.335 + 0.115 * Math.sin(k * Math.PI * 0.5) - 0.045 * u * u
+      z = 0.115 * (1 - k) - 0.025 * k + Math.cos(ang) * 0.032
+    } else {
+      // Drapes cleanly down the back in gentle folds
+      const k = (v - 0.35) / 0.65
+      y = 1.45 - 0.58 * k - 0.04 * u * u * (1 - k)
+      z = -0.025 - 0.125 * Math.pow(k, 0.55) - 0.02 * Math.cos(ang) + pleat
+    }
+    const off = outer ? thick : 0
+    return [x * (outer ? 1.03 : 0.99), y + off * (v < 0.35 ? 0.8 : 0.15), z - off * (v < 0.35 ? 0.15 : 0.9)]
+  }
+  const stride = cols + 1
+  const addSheet = (outer: boolean) => {
+    const base = pos.length / 3
+    for (let r = 0; r <= rows; r++) {
+      const v = r / rows
+      for (let c = 0; c <= cols; c++) {
+        const u = (c / cols) * 2 - 1
+        const [x, y, z] = sample(u, v, outer)
+        pos.push(x, y, z)
+        uv.push(c / cols, v)
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = base + r * stride + c
+        const b = a + 1
+        const d = a + stride
+        const e = d + 1
+        if (outer) idx.push(a, b, d, b, e, d)
+        else idx.push(a, d, b, b, d, e)
+      }
+    }
+  }
+  addSheet(true)
+  addSheet(false)
+  // Close perimeter rim between outer and inner shells so mantle stays watertight FrontSide.
+  const n = (rows + 1) * stride
+  const stitch = (a: number, b: number) => idx.push(a, n + a, b, b, n + a, n + b)
+  for (let c = 0; c < cols; c++) { stitch(c, c + 1); stitch(rows * stride + c + 1, rows * stride + c) }
+  for (let r = 0; r < rows; r++) { stitch((r + 1) * stride, r * stride); stitch(r * stride + cols, (r + 1) * stride + cols) }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+
 function makeMats(lib: MaterialLibrary) {
   const owned: THREE.Material[] = []
   const splatTexture = makeSplatTexture()
+  const shadowTexture = makeContactShadowTexture()
+  const avnetTexture = makeAvnetTexture()
   const std = (p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => {
     const m = new THREE.MeshStandardMaterial(p)
     m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' }
@@ -323,8 +519,9 @@ function makeMats(lib: MaterialLibrary) {
   const glow = { transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide, ...decal } as const
   return {
     owned,
-    textures: [splatTexture.texture] as THREE.Texture[],
+    textures: [splatTexture.texture, shadowTexture, avnetTexture] as THREE.Texture[],
     gold: lib.pureGold, silver: lib.silverVessel, bronze: lib.corinthianBronze, cedar: lib.lebanonCedar, marble: lib.avneiShish,
+    contactShadow: basic({ name: 'korban-contact-shadow', map: shadowTexture, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.FrontSide, ...decal }),
     blood: std({ name: 'korban blood', color: 0x8a0710, roughness: 0.3, ...decal }),
     bloodDeep: std({ name: 'korban blood, dried', color: 0x4b0309, roughness: 0.55, ...decal }),
     /** Blood in flight: vivid crimson with a faint emissive floor, so that the arcs stay legible in shade and in the midday sun. */
@@ -337,11 +534,11 @@ function makeMats(lib: MaterialLibrary) {
     skin: std({ name: 'korban skin', color: 0xc48c62, roughness: 0.72 }),
     hair: std({ name: 'korban hair', color: 0x2b1e16, roughness: 0.9 }),
     beard: std({ name: 'korban beard', color: 0x3a2a1e, roughness: 0.95 }),
-    turban: std({ name: 'mitznefes', color: 0xf7f3e8, roughness: 0.88 }),
-    robe: std({ name: 'korban linen', color: 0xf0ebdd, roughness: 0.86 }),
-    sash: std({ name: 'korban sash', color: 0x2d5b86, roughness: 0.7 }),
-    tunic: std({ name: 'korban tunic', color: 0xb69057, roughness: 0.88 }),
-    mantle: std({ name: 'korban mantle', color: 0x6f5237, roughness: 0.92 }),
+    turban: std({ name: 'mitznefes', color: 0xf7f3e8, map: lib.tashbetzLinen.map, normalMap: lib.tashbetzLinen.normalMap, normalScale: new THREE.Vector2(0.32, 0.32), roughness: 0.88 }),
+    robe: std({ name: 'korban linen', color: 0xf4efe3, map: lib.tashbetzLinen.map, normalMap: lib.tashbetzLinen.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.88 }),
+    sash: std({ name: 'korban sash', color: 0xffffff, map: avnetTexture, roughness: 0.78 }),
+    tunic: std({ name: 'korban tunic', color: 0xb69057, map: lib.tashbetzLinen.map, normalMap: lib.tashbetzLinen.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.9 }),
+    mantle: std({ name: 'korban mantle', color: 0x76573b, roughness: 0.93 }),
     steel: std({ name: 'korban chalaf', color: 0xc9ced4, roughness: 0.2, metalness: 0.9 }),
     flesh: std({ name: 'eivarim', color: 0x8f3b2f, roughness: 0.5 }),
     fat: std({ name: 'emurim', color: 0xeadfc2, roughness: 0.45 }),
@@ -387,6 +584,8 @@ function makeGeos() {
     robe: lathe([[0.2, 0.07], [0.235, 0.07], [0.225, 0.4], [0.2, 0.78], [0.165, 1.0], [0.152, 1.06], [0.17, 1.2], [0.19, 1.33], [0.17, 1.42], [0.09, 1.47], [0.065, 1.48]], 18),
     /** The tunic of the Israelite: shorter at the foot, wider at the chest. */
     tunic: lathe([[0.19, 0.2], [0.215, 0.2], [0.21, 0.55], [0.185, 0.85], [0.155, 1.03], [0.17, 1.2], [0.2, 1.33], [0.17, 1.42], [0.09, 1.47], [0.065, 1.48]], 18),
+    /** Sculpted draped mantle wrap for the Israelite owner (continuous shoulders + pleated back). */
+    mantle: sculptedMantleGeo(),
     /** Four equal tiles of the blood atlas, as quads that show one tile each. */
     splat: [0, 1, 2, 3].map((k) => {
       const g = new THREE.PlaneGeometry(1, 1)
@@ -719,6 +918,8 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
   const robe = o.kohen ? M.robe : M.tunic
   const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z)
   const put = (mat: THREE.Material, g: THREE.BufferGeometry, p: P3, s: number | P3 = 1, rot: P3 = [0, 0, 0]): void => { b.put(mat, g, xf(v(...p), s, rot)) }
+  // Soft radial ground contact shadow disc beneath feet.
+  put(M.contactShadow, G.disc, [0, 0.008, 0.02], [0.34, 1, 0.28])
   // Feet on the floor, with the toes.
   for (const sx of [-1, 1]) {
     put(M.skin, G.sphere, [sx * 0.095, 0.03, 0.055], [0.04, 0.03, 0.11])
@@ -733,9 +934,8 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
     put(M.sash, G.box, [0.05, 0.8, 0.152], [0.065, 0.46, 0.014], [0, 0, 0.04])
   } else {
     put(M.mantle, G.ring, [0, 1.03, 0], [0.185, 0.3, 0.14])
-    // The mantle lies over both shoulders and hangs a little down the back.
-    put(M.mantle, G.sphere, [0, 1.36, -0.02], [0.27, 0.095, 0.17])
-    put(M.mantle, G.box, [0, 1.1, -0.145], [0.3, 0.55, 0.02], [0.06, 0, 0])
+    // Sculpted draped mantle sweeping cleanly over both shoulders and down the back.
+    put(M.mantle, G.mantle, [0, 0, 0], 1)
   }
   // The neck and the head, with the face of a bearded man.
   put(M.skin, G.cyl, [0, 1.5, 0.01], [0.042, 0.1, 0.042])
@@ -767,16 +967,15 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
   }
   for (const side of o.noArms ? [] : (['r', 'l'] as const)) {
     const sx = side === 'r' ? -1 : 1
-    const shoulder = v(sx * 0.2, 1.37, 0)
+    const shoulder = v(sx * 0.178, 1.365, 0)
     const hand = hands[side]
     const elbow = elbowOf(shoulder, hand, sx)
-    // The sleeve runs to the wrist; the hand is bare.
+    // Continuous sculpted sleeve blending seamlessly from inside the shoulder down to the wrist.
     const dir = hand.clone().sub(elbow).normalize()
     const wrist = hand.clone().addScaledVector(dir, -0.12)
-    b.put(robe, G.sphere, xf(shoulder, 0.07))
-    b.put(robe, G.cyl, between(shoulder, elbow, 0.052))
-    b.put(robe, G.sphere, xf(elbow, 0.05))
-    b.put(robe, G.cyl, between(elbow, wrist, 0.044))
+    const sleeveGeo = sculptedSleeveGeo(shoulder, elbow, wrist, sx)
+    b.put(robe, sleeveGeo, new THREE.Matrix4())
+    c.f.extra.push(() => sleeveGeo.dispose())
     b.put(M.skin, G.cyl, between(wrist.clone().addScaledVector(dir, -0.012), wrist.clone().addScaledVector(dir, 0.02), 0.028))
     handAt(b, M, G, wrist, hand, sx)
   }
@@ -813,6 +1012,14 @@ function beast(c: Ctx, kind: 'bull' | 'lamb', at: P3, yaw: number, into: THREE.G
   animal.rotation.y = yaw
   animal.visible = true
   into.add(animal)
+  // Soft radial contact shadow disc grounded beneath hooves/belly (shared geometry & material, zero double-dispose).
+  const shadowDisc = new THREE.Mesh(c.G.disc, c.M.contactShadow)
+  shadowDisc.name = `korban-beast-shadow:${kind}`
+  shadowDisc.position.set(at[0] * A, at[1] * A + 0.008, at[2] * A)
+  shadowDisc.rotation.y = yaw
+  shadowDisc.scale.set(kind === 'bull' ? 0.58 : 0.34, 1, kind === 'bull' ? 0.98 : 0.56)
+  shadowDisc.renderOrder = 1
+  into.add(shadowDisc)
   if (c.beasts) c.f.extra.push(() => disposeGeometries(animal))
   return animal
 }

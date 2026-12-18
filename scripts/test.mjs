@@ -2656,6 +2656,93 @@ async function checkPass21(vite) {
   console.log('  PASS  Pass #21C visual/UI regression checks (Mughrabi ramp, olive trunks, NormalBlending rings, What\'s New modal, mobile Hebrew tabs, presentOnlyTitle, west bridge gating)');
 }
 
+function checkPass22() {
+  console.log('\nPass #22 Render Perf, Culling, Crisp Masonry, Actor Contact Shadows & Safari Hygiene');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Batched Azarah sunbeams (1 merged BufferGeometry rather than 8 separate meshes).
+  const sceneSrc = read('src/engine/scene.ts');
+  const beamsMatch = sceneSrc.match(/private addAzarahBeams\(\): void \{([\s\S]*?)\n  \}/);
+  assert.ok(beamsMatch, 'Could not locate addAzarahBeams() in src/engine/scene.ts');
+  const beamsBody = beamsMatch[1];
+  assert.ok(beamsBody.includes('mergeGeometries(parts, false)'), 'addAzarahBeams() must merge sunbeam parts into 1 BufferGeometry');
+  const registerCalls = (beamsBody.match(/this\.registerBeam\(/g) || []).length;
+  assert.equal(registerCalls, 1, `addAzarahBeams() must register 1 merged sunbeam mesh, got ${registerCalls}`);
+  console.log('  PASS  addAzarahBeams() merges all 8 shafts into 1 BufferGeometry');
+
+  // 2. Subterranean & closed-interior culling wired in visibility.ts.
+  const visSrc = read('src/engine/visibility.ts');
+  for (const sym of ['classifySubterranean', 'subterraneanHidden', 'devirOnly', 'devirHidden']) {
+    assert.ok(visSrc.includes(sym), `src/engine/visibility.ts must include ${sym}`);
+  }
+  assert.ok(visSrc.includes('!this.subterraneanHidden(item) && !this.devirHidden(item)'),
+    'visibility.ts must gate item visibility on subterraneanHidden and devirHidden');
+  console.log('  PASS  Subterranean & Devir closed-interior culling wired');
+
+  // 3. Lamp glow merging in templeEras.ts.
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes("'levite-vault-lamp-glows'"), 'templeEras.ts must merge levite-vault-lamp-glows');
+  assert.ok(erasSrc.includes("'moked-tunnel-lamp-glows'"), 'templeEras.ts must merge moked-tunnel-lamp-glows');
+  assert.ok(!erasSrc.includes("'levite-vault-lamp-glow'"), 'templeEras.ts must not revert to unmerged levite-vault-lamp-glow meshes');
+  console.log('  PASS  Levite vault and Moked tunnel lamp glows merged');
+
+  // 4. City variety & coalesced Herodian landmark batches in jerusalemCity.ts.
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(citySrc.includes('0xdfd1b1') && citySrc.includes('0xebe3d2') && citySrc.includes('0xd4bc92') && citySrc.includes('0xc4ad88') && citySrc.includes('0xd2b18d'),
+    'jerusalemCity.ts must preserve the 5-stop Judean limestone palette');
+  assert.ok(citySrc.includes('function terraceUnitGeometry()'), 'jerusalemCity.ts must define terraceUnitGeometry()');
+  for (const batchName of ['herodian-south-stone', 'herodian-city-water', 'herodian-recesses']) {
+    assert.ok(citySrc.includes(`'${batchName}'`), `jerusalemCity.ts must coalesce ${batchName}`);
+  }
+  console.log('  PASS  Jerusalem 5-stop limestone palette, terraceUnitGeometry & coalesced Herodian batches');
+
+  // 5. Crisp Kotel Plaza ground (no 5.5 blur regression) in WebGL2 & WebGPU TSL.
+  const pdSrc = read('src/builders/presentDayMount.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(pdSrc.includes('textureLod(map, vMapUv, 3.5)'), 'presentDayMount.ts must sample textureLod(..., 3.5)');
+  assert.ok(!pdSrc.includes('textureLod(map, vMapUv, 5.5)'), 'presentDayMount.ts must not regress to mip 5.5 blur');
+  assert.ok(tslSrc.includes('.level(float(3.5))'), 'tslShaders.ts must sample level(float(3.5))');
+  assert.ok(!tslSrc.includes('.level(float(5.5))'), 'tslShaders.ts must not regress to mip 5.5 blur');
+  console.log('  PASS  Crisp Kotel Plaza ground textureLod/level 3.5 in WebGL2 & WebGPU TSL');
+
+  // 6. Sculpted Yisrael mantle, soft NormalBlending actor contact shadows, zero gold thread on Kohen Hediyot.
+  const korbanSrc = stripComments(read('src/builders/korbanosStage.ts'));
+  assert.ok(korbanSrc.includes('function sculptedMantleGeo()'), 'korbanosStage.ts must define sculptedMantleGeo()');
+  assert.ok(korbanSrc.includes('function makeAvnetTexture()'), 'korbanosStage.ts must define makeAvnetTexture()');
+  assert.ok(korbanSrc.includes("name: 'korban-contact-shadow'") && korbanSrc.includes('depthWrite: false') && !korbanSrc.includes('AdditiveBlending'),
+    'korbanosStage.ts contact shadow must use NormalBlending (no AdditiveBlending) and depthWrite: false');
+  const avnetMatch = korbanSrc.match(/function makeAvnetTexture\(\)[\s\S]*?const palette[\s\S]*?=\s*\[([\s\S]*?)\]/);
+  assert.ok(avnetMatch && !/gold|212,\s*175|218,\s*165|255,\s*215/i.test(avnetMatch[1]),
+    'Kohen Hediyot avnet palette must contain 4 yarns only (zero gold thread)');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(kohanimSrc.includes("'kohanim-contact-shadows'") && kohanimSrc.includes('depthWrite: false') && !kohanimSrc.includes('AdditiveBlending'),
+    'kohanim.ts contact shadows must use NormalBlending and depthWrite: false');
+  const livingSrc = read('src/builders/livingAvodah.ts');
+  assert.ok(livingSrc.includes("'living-contact-shadows'") && livingSrc.includes('depthWrite: false') && livingSrc.includes('readonly mover: THREE.Group;'),
+    'livingAvodah.ts must expose mover on LivingActor and render depthWrite: false contact shadows');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(lifeSrc.includes("(next === 'ultra' || next === 'high')"), 'harHabayisLife.ts must enable cloth bump on high and ultra');
+  console.log('  PASS  Sculpted Yisrael mantle, 4-strand Kohen Hediyot avnet & soft NormalBlending contact shadows');
+
+  // 7. Deterministic cutaway immediate redraw wiring.
+  const cutSrc = read('src/builders/sanctuaryCutaway.ts');
+  const mainSrc = read('src/main.ts');
+  assert.ok(cutSrc.includes('onRedraw?(): void;') && cutSrc.includes('callbacks.onRedraw?.();'),
+    'sanctuaryCutaway.ts must declare and invoke onRedraw callback');
+  assert.ok(mainSrc.includes('if (deterministic) draw(true);'),
+    'src/main.ts must redraw immediately in deterministic mode when cutaway updates');
+  console.log('  PASS  deterministic=1 cutaway redraw wired');
+
+  // 8. Safari 3e8c280 memory hygiene preserved.
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari fix ${sym} must remain present in src/engine/scene.ts`);
+  }
+  for (const sym of ['scheduleResize', 'dropKeilimStage']) {
+    assert.ok(mainSrc.includes(sym), `Safari fix ${sym} must remain present in src/main.ts`);
+  }
+  console.log('  PASS  Safari 3e8c280 memory hygiene symbols preserved');
+}
+
 async function checkPass16(vite) {
   console.log('\nPass #16 Ramchal (Mishkanei Elyon), Era-Relevant Shittos & Changelog Guardrails');
   const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
@@ -3049,6 +3136,7 @@ async function main() {
     await checkPass19(vite);
     await checkPass20(vite);
     await checkPass21(vite);
+    checkPass22();
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

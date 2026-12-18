@@ -419,31 +419,51 @@ function stoneMaterial(map: THREE.Texture) {
   return material
 }
 
-/** The photograph, with stone slabs where the eye comes closer than its pixels. */
+/** The photograph, with crisp stone slabs, limestone micro-grain, and beveled edges up close. */
 function courtMaterial(map: THREE.Texture) {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 })
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' }
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        ${GLSL_NOISE}`)
+      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
       // Open the deep shade of the photograph and hold back its sunlit paving.
       diffuseColor.rgb = pow(sampledDiffuseColor.rgb, vec3(0.80, 0.82, 0.86)) * vec3(0.80, 0.765, 0.70);
       vec2 pdP = vMapUv * ${span.toFixed(1)};
-      float pdPixel = max(length(dFdx(pdP)), length(dFdy(pdP)));
-      // Judge closeness by the finer axis, because a low eye stretches the other one.
-      float pdNear = 1.0 - smoothstep(0.10, 0.28, min(length(dFdx(pdP)), length(dFdy(pdP))));
+      float pdDx = length(dFdx(pdP));
+      float pdDy = length(dFdy(pdP));
+      // Balance grazing-angle anisotropy so low eye views retain crisp foreground pavers.
+      float pdMetric = mix(min(pdDx, pdDy), max(pdDx, pdDy), 0.30);
+      float pdNear = 1.0 - smoothstep(0.10, 0.32, min(pdDx, pdDy));
+      vec2 pdTilt = vec2(0.0);
       if (pdNear > 0.0) {
-        // Visitors and stains blur into smudges at this range, so let the paving's own tone lead.
-        vec3 pdCalm = pow(textureLod(map, vMapUv, 5.5).rgb, vec3(0.80, 0.82, 0.86)) * vec3(0.80, 0.765, 0.70);
-        float pdPaved = pdNear * smoothstep(0.26, 0.42, dot(pdCalm, vec3(0.333)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, pdCalm, pdPaved * 0.9);
+        // Drop MIP blur from 5.5 -> 3.5 to preserve macro tonal variation without smudge patches.
+        vec3 pdCalm = pow(textureLod(map, vMapUv, 3.5).rgb, vec3(0.80, 0.82, 0.86)) * vec3(0.80, 0.765, 0.70);
+        // Keep shaded Kotel Plaza & Mughrabi Ramp flagstones crisp (still masking dark trees/asphalt).
+        float pdPaved = pdNear * smoothstep(0.10, 0.28, dot(pdCalm, vec3(0.333)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, pdCalm, pdPaved * 0.82);
         float row = floor(pdP.y / 0.62);
         vec2 cell = vec2(pdP.x / 1.05 + 0.37 * row, pdP.y / 0.62);
         vec2 inCell = fract(cell);
         vec2 gap = min(inCell, 1.0 - inCell) * vec2(1.05, 0.62);
         float tone = fract(sin(dot(floor(cell), vec2(12.9898, 78.233))) * 43758.5453);
-        float seam = (1.0 - smoothstep(0.012, 0.03 + pdPixel, min(gap.x, gap.y))) * (1.0 - smoothstep(0.12, 0.45, pdPixel));
-        diffuseColor.rgb *= 1.0 + pdPaved * ((tone - 0.5) * 0.16 - seam * 0.26);
+        float micro = (tbNoise2(pdP * 7.5) - 0.5) * 0.10 + (tbNoise2(pdP * 23.0) - 0.5) * 0.06;
+        float seamFade = 1.0 - smoothstep(0.18, 0.65, pdMetric);
+        float seam = (1.0 - smoothstep(0.012, 0.032 + pdMetric, min(gap.x, gap.y))) * seamFade;
+        diffuseColor.rgb *= 1.0 + pdPaved * ((tone - 0.5) * 0.16 + micro - seam * 0.28);
+        vec2 outward = gap.x < gap.y
+          ? vec2(inCell.x < 0.5 ? -1.0 : 1.0, 0.0)
+          : vec2(0.0, inCell.y < 0.5 ? -1.0 : 1.0);
+        float bevel = smoothstep(0.012, 0.028, min(gap.x, gap.y)) * (1.0 - smoothstep(0.032, 0.075, min(gap.x, gap.y)));
+        pdTilt = outward * bevel * pdPaved * seamFade * 0.26;
       }`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        if (pdTilt != vec2(0.0)) {
+          vec3 pdTx = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+          vec3 pdTz = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+          normal = normalize(normal + pdTx * pdTilt.x + pdTz * pdTilt.y);
+        }`)
   }
   material.customProgramCacheKey = () => 'present-day-court'
   return material
@@ -816,8 +836,9 @@ function westernWall(stone: Masonry) {
     // Concrete footing plinth anchoring the bent solidly into the plaza.
     stone.use(ASHLAR, 0xb0a38e).box(0, plaza - 1.0, bz, 2.4, 1.35, 0.95)
   }
-  // Solid lower stone landing abutment & stair return grounding the western end of the ramp into the plaza.
+  // Solid lower stone landing abutment & dressed curb apron grounding the western end of the ramp into the plaza.
   stone.use(ASHLAR, 0xb8a88c).box(0, plaza - 1.0, rampEndZ - 1.1, 3.0, rampEndY - (plaza - 1.0), 2.6)
+  stone.use(DRESSED, 0xd8cbb2).box(0, plaza - 0.06, rampEndZ - 1.1, 4.4, 0.11, 4.0)
   stone.use(DRESSED, 0x8a6d48)
   for (const edge of [-1.17, 1.17]) stone.box(edge, rampEndY, rampEndZ - 1.1, 0.18, 1.15, 2.5)
   stone.box(0, rampEndY, rampEndZ - 2.3, 2.5, 1.15, 0.18)

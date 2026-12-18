@@ -413,7 +413,7 @@ function windowedStoryBox(uRepeat = 1, skirtDepth = 8, skirtTiles = 1): THREE.Bu
 
 function flatHouseGeometry(): THREE.BufferGeometry {
   const body = windowedStoryBox(1, 8);
-  const t = 0.08, h = 0.15;
+  const t = 0.08, h = 0.14;
   const plain = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
     const ni = g.toNonIndexed();
     g.dispose();
@@ -423,10 +423,21 @@ function flatHouseGeometry(): THREE.BufferGeometry {
   };
   const parts = [
     body,
-    plain(new THREE.BoxGeometry(1, h, t).translate(0, 1 + h / 2, -0.5 + t / 2)),
+    // Stepped rooftop parapet (ma'akeh) with slightly taller front/east coping and low rear return
+    plain(new THREE.BoxGeometry(1, h + 0.03, t).translate(0, 1 + (h + 0.03) / 2, -0.5 + t / 2)),
     plain(new THREE.BoxGeometry(1, h, t).translate(0, 1 + h / 2, 0.5 - t / 2)),
-    plain(new THREE.BoxGeometry(t, h, 1 - t * 2).translate(0.5 - t / 2, 1 + h / 2, 0)),
-    plain(new THREE.BoxGeometry(t, h, 1 - t * 2).translate(-0.5 + t / 2, 1 + h / 2, 0)),
+    plain(new THREE.BoxGeometry(t, h + 0.04, 1 - t * 2).translate(0.5 - t / 2, 1 + (h + 0.04) / 2, 0)),
+    plain(new THREE.BoxGeometry(t, h - 0.02, 1 - t * 2).translate(-0.5 + t / 2, 1 + (h - 0.02) / 2, 0)),
+    // Corner parapet piers / merlons for skyline relief
+    plain(new THREE.BoxGeometry(0.14, 0.22, 0.14).translate(0.43, 1.11, -0.43)),
+    plain(new THREE.BoxGeometry(0.14, 0.20, 0.14).translate(-0.43, 1.10, -0.43)),
+    plain(new THREE.BoxGeometry(0.13, 0.19, 0.13).translate(0.435, 1.095, 0.435)),
+    plain(new THREE.BoxGeometry(0.13, 0.17, 0.13).translate(-0.435, 1.085, 0.435)),
+    // Offset rooftop stair bulkhead / stone shelter hood on one corner
+    plain(new THREE.BoxGeometry(0.28, 0.24, 0.30).translate(-0.27, 1.12, -0.25)),
+    plain(new THREE.BoxGeometry(0.32, 0.04, 0.34).translate(-0.27, 1.26, -0.25)),
+    // Projecting upper-story limestone string-course cornice band
+    plain(new THREE.BoxGeometry(1.03, 0.045, 1.03).translate(0, 0.99, 0)),
   ];
   const merged = mergeGeometries(parts, false)!;
   for (const p of parts) p.dispose();
@@ -434,10 +445,44 @@ function flatHouseGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
+function terraceUnitGeometry(): THREE.BufferGeometry {
+  // Battered dry-stone rubble lower course (wider base, sloped outer face) + slightly overhanging cap coping
+  const wall = new THREE.BoxGeometry(1, 0.86, 1).translate(0, -0.07, 0);
+  const wPos = wall.getAttribute('position');
+  for (let i = 0; i < wPos.count; i++) {
+    const isTop = wPos.getY(i) > 0;
+    wPos.setX(i, wPos.getX(i) * (isTop ? 0.86 : 1.08));
+  }
+  const wallNI = wall.toNonIndexed();
+  wall.dispose();
+  const cap = new THREE.BoxGeometry(0.98, 0.15, 1.01).translate(0, 0.425, 0);
+  const capNI = cap.toNonIndexed();
+  cap.dispose();
+  const merged = mergeGeometries([wallNI, capNI], false)!;
+  wallNI.dispose();
+  capNI.dispose();
+  merged.computeVertexNormals();
+  return merged;
+}
+
 function villaBodyGeometry(): THREE.BufferGeometry {
   const body = windowedStoryBox(1.5, 8);
-  body.computeVertexNormals();
-  return body;
+  const corniceRaw = new THREE.BoxGeometry(1.04, 0.055, 1.04).translate(0, 0.98, 0);
+  const cornice = corniceRaw.toNonIndexed();
+  corniceRaw.dispose();
+  const cu = cornice.getAttribute('uv');
+  for (let i = 0; i < cu.count; i++) cu.setXY(i, cu.getX(i), 0.15);
+  const midRaw = new THREE.BoxGeometry(1.025, 0.035, 1.025).translate(0, 0.52, 0);
+  const mid = midRaw.toNonIndexed();
+  midRaw.dispose();
+  const mu = mid.getAttribute('uv');
+  for (let i = 0; i < mu.count; i++) mu.setXY(i, mu.getX(i), 0.15);
+  const merged = mergeGeometries([body, cornice, mid], false)!;
+  body.dispose();
+  cornice.dispose();
+  mid.dispose();
+  merged.computeVertexNormals();
+  return merged;
 }
 
 function hipRoofGeometry(): THREE.BufferGeometry {
@@ -2058,6 +2103,7 @@ export function buildJerusalemCity(
   // contour from its seed, skipping gullies rather than bridging them.
   const fieldStones: THREE.Matrix4[] = [], tones: THREE.Color[] = [];
   const fieldRand = seededRandom(748);
+  const terracePalette = [0xc9bca1, 0xb4a68b, 0xd4c8af, 0x9e9078];
   for (const [x0, z0, rows] of [[335, -175, 5], [394, -20, 6], [353, 140, 4], [468, 225, 5]]) {
     for (let row = 0; row < rows; row++) {
       const seed = x0 + row * 15;
@@ -2070,17 +2116,24 @@ export function buildJerusalemCity(
         const y = terrainHeightAt(x + dx / 2, z + 1.5);
         if (Math.abs(y - level) < 1.2 && fieldRand() > 0.045) {
           dummy.position.set(x + dx / 2, y - 0.38, z + 1.5);
-          dummy.rotation.set(0, Math.atan2(dx, 3), 0);
-          dummy.scale.set(0.85, 2.45 + fieldRand() * 0.35, Math.hypot(dx, 3) + 0.18);
+          dummy.rotation.set(
+            (fieldRand() - 0.5) * 0.05,
+            Math.atan2(dx, 3),
+            (fieldRand() - 0.5) * 0.05,
+          );
+          dummy.scale.set(0.85, 2.1 + fieldRand() * 0.7, Math.hypot(dx, 3) + 0.18);
           dummy.updateMatrix();
           fieldStones.push(dummy.matrix.clone());
-          tones.push(new THREE.Color().setScalar(0.72 + fieldRand() * 0.21));
+          const hex = terracePalette[Math.floor(fieldRand() * terracePalette.length)]!;
+          const c = new THREE.Color(hex);
+          c.multiplyScalar(0.9 + fieldRand() * 0.18);
+          tones.push(c);
         }
         x += dx;
       }
     }
   }
-  const terraces = makeBatch(quarters, 'kidron-dry-stone-terraces', own(new THREE.BoxGeometry()),
+  const terraces = makeBatch(quarters, 'kidron-dry-stone-terraces', own(terraceUnitGeometry()),
     landmarkMats.limestone, fieldStones, tones);
 
   // Lazy Ancient Jerusalem Groups (Bayis Rishon, Ezra, and Herodian Bayis Sheni)
@@ -2158,9 +2211,13 @@ export function buildJerusalemCity(
     dummy.updateMatrix();
     const mat = dummy.matrix.clone();
 
-    const tone = 0.78 + ancientRand() * 0.22;
-    const warm = ancientRand() * 0.06;
-    const c = new THREE.Color().setRGB((0.84 + warm) * tone, (0.76 + warm * 0.6) * tone, (0.62 - warm * 0.3) * tone);
+    // 5-stop authentic Judean limestone palette (Meleke honey, cream, pale ochre, weathered tan, soft sandstone)
+    const r = ancientRand();
+    const hex = r < 0.25 ? 0xdfd1b1 : r < 0.50 ? 0xebe3d2 : r < 0.70 ? 0xd4bc92 : r < 0.88 ? 0xc4ad88 : 0xd2b18d;
+    const tone = 0.88 + ancientRand() * 0.18;
+    const tintShift = (ancientRand() - 0.5) * 0.06;
+    const c = new THREE.Color(hex);
+    c.setRGB(c.r * tone * (1 + tintShift), c.g * tone, c.b * tone * (1 - tintShift));
     return { mat, c, tone };
   };
 
@@ -2306,6 +2363,11 @@ export function buildJerusalemCity(
   function buildHerodianDetails() {
     const stone: THREE.BufferGeometry[] = [];
     const water: THREE.BufferGeometry[] = [];
+    const southStone: THREE.BufferGeometry[] = [];
+    const westStone: THREE.BufferGeometry[] = [];
+    const eastNorthStone: THREE.BufferGeometry[] = [];
+    const allWater: THREE.BufferGeometry[] = [];
+    const allOpenings: THREE.BufferGeometry[] = [];
     const tile = TILE_METERS.jerusalemLimestone;
     const block = (x: number, z: number, w: number, d: number, bottom: number, top: number,
       target = stone, yaw = 0) =>
@@ -2321,6 +2383,11 @@ export function buildJerusalemCity(
       if (!mesh) return;
       own(mesh.geometry);
       herodianDetails.add(mesh);
+    };
+    const stash = (src: THREE.BufferGeometry[], dst: THREE.BufferGeometry[]) => {
+      if (!src.length) return;
+      dst.push(...src);
+      src.length = 0;
     };
     // A level court must clear the uphill rock as well as meet the downhill
     // slope. Sample the interior too, especially across the wide reservoir.
@@ -2387,8 +2454,8 @@ export function buildJerusalemCity(
           .translate(x + 0.68 * Math.cos(t.yaw), y + 0.31, z - 0.68 * Math.sin(t.yaw)));
       }
     });
-    flush('herodian-curb-drains', 'pilgrimage_road_measures', slots, darkSlateMat);
-    flush('herodian-market-terraces', 'pilgrimage_road_measures');
+    stash(slots, allOpenings);
+    stash(stone, southStone);
 
     // IAA 25046: Stepped pink-limestone (mizzi ahmar) announcement podium on the east edge
     // of the 1-to-1 Pilgrimage Road immediately north of the Lower Plaza ([-115.0, 588.0] m).
@@ -2439,8 +2506,8 @@ export function buildJerusalemCity(
       for (const s of [-1, 1]) block(springX + s * 0.82, start + run / 2, 0.24, run, y - 0.22, y + 0.24);
       start = end;
     }
-    flush('shiloach-spring-outlet', 'shiloach_pilgrimage');
-    flush('shiloach-spring-water', 'shiloach_pilgrimage', water, waterMat);
+    stash(stone, southStone);
+    stash(water, allWater);
 
     // Open-Sky Struthion Pool (Josephus, Wars 5.11.4): NW of Antonia Fortress ([-233.6, -250.5] m).
     // STRICTLY OPEN TO THE SKY in Bayis Sheni — Hadrianic twin barrel vaults were only added in 135 CE.
@@ -2476,7 +2543,7 @@ export function buildJerusalemCity(
     stBox(0, 0, stHalfL * 2 - 0.1, stHalfW * 2 - 0.1, stBot + 0.05, stWaterY, water);
     stBox(-stHalfL - 3.8, 0, 7.6, 1.2, stY - 0.22, stY - 0.08, water);
     flush('struthion-pool-basin', 'struthion_pool', stone, landmarkMats.shish);
-    flush('struthion-pool-water', 'struthion_pool', water, waterMat);
+    stash(water, allWater);
 
     // Upper City. Open stone peristyles with four separately hipped wings
     // (the Jewish Quarter excavations, Herodian Quarter). Leave the east
@@ -2556,10 +2623,10 @@ export function buildJerusalemCity(
       for (const x of [-439.25, -428.75]) block(x, z, 0.5, 0.5, bed, y + 0.56);
     }
     block(-435.25, 49, 8.5, 12, terrainHeightAt(-435.25, 49) - 6, plaza);
-    flush('upper-city-peristyles-and-xystus', 'upper_city_houses');
-    flush('upper-city-recesses', 'upper_city_houses', openings, darkSlateMat);
+    stash(stone, westStone);
+    stash(openings, allOpenings);
     flushColumns('upper_city_houses');
-    batch('upper-city-hipped-wings', 'upper_city_houses', hipRoofGeo!, roofMat!, roofs, [0xb77150, 0xaa6042, 0xc8825d]);
+    batch('upper-city-hipped-wings', 'upper_city_houses', hipRoofGeo!, roofMat!, roofs, [0xa95838, 0xb87642, 0xcbb696]);
 
     // Avigad's Palatial Mansion. Leave the west vestibule, reception
     // room and one representative immersion pool open to view from above.
@@ -2622,9 +2689,9 @@ export function buildJerusalemCity(
         for (let i = 0; i < 8; i++) dressed(new THREE.ShapeGeometry(petal).scale(r, r, 1)
           .rotateZ(i * Math.PI / 4).rotateX(-Math.PI / 2).translate(x + cx, floor + 0.015, z + cz), inlay);
       }
-      flush('palatial-mansion-court', 'palatial_mansion');
-      flush('palatial-mansion-rosettes', 'palatial_mansion', inlay, darkSlateMat);
-      flush('palatial-mansion-mikveh', 'palatial_mansion', water, waterMat);
+      stash(stone, westStone);
+      stash(inlay, allOpenings);
+      stash(water, allWater);
     }
 
     // Ein Eitam (Yoma 31a). Use the exact north coping of kiponusGate,
@@ -2642,8 +2709,8 @@ export function buildJerusalemCity(
     channel(0, 0.84, -0.31, 0.08);
     for (const s of [-1, 1]) channel(s * 0.35, 0.14, 0.08, 0.41);
     channel(0, 0.56, 0.08, 0.32, water);
-    flush('ein-eitam-conduit', 'eitam_lower_aqueduct');
-    flush('ein-eitam-water', 'eitam_lower_aqueduct', water, waterMat);
+    stash(stone, westStone);
+    stash(water, allWater);
 
     // Josephus, War 5.4.3 — Hippicus, Phasael and Mariamne. Width and
     // overall height in cubits. Distinguish the solid podium, inhabited
@@ -2667,8 +2734,8 @@ export function buildJerusalemCity(
         }
       }
     }
-    flush('citadel-hippicus-phasael-mariamne', 'jerusalem_citadel_reservoirs');
-    flush('citadel-recesses', 'jerusalem_citadel_reservoirs', openings, darkSlateMat);
+    stash(stone, westStone);
+    stash(openings, allOpenings);
 
     // Kidron, west-facing facades. Traditional monument names identify
     // the sites, without assigning an occupant or adding sculpted figures.
@@ -2706,8 +2773,8 @@ export function buildJerusalemCity(
     block(284, 146, 6, 14, porch + 3, porch + 3.95);
     block(286, 146, 10, 14, porch + 3.95, rock + 15);
     block(281, 146, 0.6, 14.2, porch + 3.64, porch + 3.95);
-    flush('kidron-yad-avshalom-bnei-chezir-zechariah', 'kidron_tombs');
-    flush('kidron-recesses', 'kidron_tombs', openings, darkSlateMat);
+    stash(stone, eastNorthStone);
+    stash(openings, allOpenings);
     flushColumns('kidron_tombs');
     if (typeof document !== 'undefined') {
       const canvas = document.createElement('canvas');
@@ -2752,8 +2819,8 @@ export function buildJerusalemCity(
       block(66 + side * 40.75, -297, 2.9, 36.6, bed + 1.65, bed + 1.96);
     }
     for (let i = 0; i < 8; i++) block(66, -278.8 - i * 0.6, 12, 0.6, bed, bed + 1.8 - 0.2 * i);
-    flush('breichas-yisrael', 'jerusalem_citadel_reservoirs');
-    flush('breichas-yisrael-water', 'jerusalem_citadel_reservoirs', water, waterMat);
+    stash(stone, eastNorthStone);
+    stash(water, allWater);
 
     // Aliyah laregel camps below the olive terraces. One linen prototype
     // and a single masonry batch for stepped pads, press beds and rollers.
@@ -2782,7 +2849,13 @@ export function buildJerusalemCity(
     section.closePath();
     const linen = own(new THREE.ExtrudeGeometry(section, { depth: 5.4, bevelEnabled: false }).translate(0, 0, -2.7));
     batch('pilgrim-linen-tents', 'jerusalem_citadel_reservoirs', linen, roofMat!, tents, [0xf2d6a6, 0xf7e9cc, 0xd3a775, 0xe6ba89]);
-    flush('har-hazeisim-olive-presses', 'jerusalem_citadel_reservoirs');
+    stash(stone, eastNorthStone);
+    // Coalesce static Herodian landmark geometry into 3 limestone zones + 1 water + 1 openings batch
+    flush('herodian-south-stone', 'shiloach_pilgrimage', southStone, landmarkMats.limestone);
+    flush('herodian-west-stone', 'upper_city_houses', westStone, landmarkMats.limestone);
+    flush('herodian-east-north-stone', 'kidron_tombs', eastNorthStone, landmarkMats.limestone);
+    flush('herodian-city-water', 'jerusalem_citadel_reservoirs', allWater, waterMat);
+    flush('herodian-recesses', 'jerusalem_citadel_reservoirs', allOpenings, darkSlateMat);
   }
 
   const ensureHerodianBuilt = (): void => {
@@ -2840,8 +2913,11 @@ export function buildJerusalemCity(
       villaMatrices.push(placed.mat);
       villaColors.push(placed.c);
       roofMatrices.push(placed.mat);
-      const rt = 0.78 + ancientRand() * 0.24;
-      roofColors.push(new THREE.Color().setRGB(0.68 * rt, 0.34 * rt, 0.21 * rt));
+      const rp = ancientRand();
+      const roofHex = rp < 0.45 ? 0xa95838 : rp < 0.78 ? 0xb87642 : 0xcbb696;
+      const rt = 0.88 + ancientRand() * 0.20;
+      const rc = new THREE.Color(roofHex);
+      roofColors.push(rc.multiplyScalar(rt));
     }
 
     // D. Bezetha Northern Quarter

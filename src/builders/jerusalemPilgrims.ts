@@ -62,9 +62,9 @@ export function buildJerusalemPilgrims(
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   const shapes = [
     new THREE.BoxGeometry(),
-    new THREE.CylinderGeometry(0.5, 0.5, 1, 10),
-    new THREE.SphereGeometry(0.5, 8, 6),
-    new THREE.CylinderGeometry(0.34, 0.5, 1, 10),
+    new THREE.CylinderGeometry(0.5, 0.5, 1, 6),
+    new THREE.SphereGeometry(0.5, 5, 4),
+    new THREE.CylinderGeometry(0.34, 0.5, 1, 6),
   ];
   const batches: Batch[] = [];
   const walkers: ReturnType<typeof walker>[] = [];

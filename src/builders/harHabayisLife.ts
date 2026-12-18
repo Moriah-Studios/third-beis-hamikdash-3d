@@ -3847,15 +3847,15 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const clothMat = own.cloth as THREE.MeshStandardMaterial;
     const matteMat = own.matte as THREE.MeshStandardMaterial;
     const lib = materials as ({ linen?: THREE.MeshStandardMaterial } & Partial<MaterialLibrary>) | undefined;
-    const clothBump = next === 'ultra' ? (lib?.linen?.bumpMap ?? lib?.tashbetzLinen?.map ?? null) : null;
+    const clothBump = (next === 'ultra' || next === 'high') ? (lib?.linen?.bumpMap ?? lib?.tashbetzLinen?.map ?? null) : null;
     if (clothMat.bumpMap !== clothBump) {
       clothMat.bumpMap = clothBump;
       clothMat.needsUpdate = true;
     }
-    clothMat.bumpScale = clothBump ? 0.008 : 0;
+    clothMat.bumpScale = clothBump ? (next === 'ultra' ? 0.008 : 0.006) : 0;
     clothMat.roughness = next === 'ultra' ? 0.86 : next === 'high' ? 0.88 : 0.90;
     matteMat.roughness = next === 'ultra' ? 0.74 : next === 'high' ? 0.78 : 0.84;
-    (own.patch as THREE.MeshBasicMaterial).opacity = castBodyHead ? 0.65 : 1.0;
+    (own.patch as THREE.MeshBasicMaterial).opacity = castBodyHead ? 0.78 : 1.0;
     if (group.visible) draw(time);
   };
 

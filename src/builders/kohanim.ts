@@ -392,7 +392,7 @@ export class Sculpt {
     const p = new THREE.Vector3();
     this.follow = [];
     for (let k = 0; k < pos.length; k += 3) {
-      const own = smoothstep(p.set(pos[k]!, pos[k + 1]!, pos[k + 2]!).distanceTo(shoulder), 0.09, 0.2);
+      const own = smoothstep(p.set(pos[k]!, pos[k + 1]!, pos[k + 2]!).distanceTo(shoulder), 0.075, 0.19);
       this.follow.push(own);
       if (own === 1) continue;
       const { x, y, z } = uprightAt(p, trunk);
@@ -6262,6 +6262,71 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     group.add(figure);
   });
 
+  // Single instanced soft radial ground contact shadow layer covering all Kohanim & Leviim in 1 draw call.
+  const shadowGeo = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);
+  const shadowSize = 64;
+  const shadowPx = new Uint8Array(shadowSize * shadowSize * 4);
+  for (let y = 0; y < shadowSize; y++) {
+    const ny = (y + 0.5) / shadowSize * 2 - 1;
+    for (let x = 0; x < shadowSize; x++) {
+      const nx = (x + 0.5) / shadowSize * 2 - 1;
+      const d = Math.min(1, Math.hypot(nx, ny));
+      const f = 1 - d * d;
+      const o = (y * shadowSize + x) * 4;
+      shadowPx[o] = 16; shadowPx[o + 1] = 12; shadowPx[o + 2] = 8;
+      shadowPx[o + 3] = Math.round(Math.max(0, f * f) * 255);
+    }
+  }
+  const shadowTex = typeof document !== 'undefined'
+    ? (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = shadowSize;
+      c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(shadowPx), shadowSize, shadowSize), 0, 0);
+      return new THREE.CanvasTexture(c);
+    })()
+    : new THREE.DataTexture(shadowPx, shadowSize, shadowSize, THREE.RGBAFormat);
+  shadowTex.wrapS = shadowTex.wrapT = THREE.ClampToEdgeWrapping;
+  shadowTex.needsUpdate = true;
+  const shadowMat = new THREE.MeshBasicMaterial({
+    name: 'kohanim-contact-shadow',
+    map: shadowTex,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    side: THREE.FrontSide,
+  });
+  const contactShadows = new THREE.InstancedMesh(shadowGeo, shadowMat, figures.length);
+  contactShadows.name = 'kohanim-contact-shadows';
+  contactShadows.castShadow = false;
+  contactShadows.receiveShadow = false;
+  contactShadows.frustumCulled = false;
+  contactShadows.renderOrder = 1;
+  const shadowMat4 = new THREE.Matrix4();
+  const shadowPos = new THREE.Vector3();
+  const shadowQuat = new THREE.Quaternion();
+  const shadowScale = new THREE.Vector3();
+  const shadowUp = new THREE.Vector3(0, 1, 0);
+  const syncContactShadows = (): void => {
+    for (let i = 0; i < figures.length; i++) {
+      const fig = figures[i]!.figure;
+      if (!fig.visible) {
+        shadowMat4.makeScale(0, 0, 0);
+      } else {
+        shadowPos.set(fig.position.x, fig.position.y + 0.008, fig.position.z);
+        shadowQuat.setFromAxisAngle(shadowUp, fig.rotation.y);
+        shadowScale.set(0.32, 1, 0.26);
+        shadowMat4.compose(shadowPos, shadowQuat, shadowScale);
+      }
+      contactShadows.setMatrixAt(i, shadowMat4);
+    }
+    contactShadows.instanceMatrix.needsUpdate = true;
+  };
+  syncContactShadows();
+  group.add(contactShadows);
+
   const isGroupHierarchyVisible = (): boolean => {
     for (let o: THREE.Object3D | null = group; o; o = o.parent) {
       if (!o.visible) return false;
@@ -6283,6 +6348,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       for (const climber of climbers) {
         if (needed.has(climber.id) && !dormant.has(climber.id)) climber.walker.update(elapsed);
       }
+      syncContactShadows();
       return;
     }
     for (const figure of figures) {
@@ -6291,6 +6357,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     for (const climber of climbers) {
       if (!dormant.has(climber.id)) climber.walker.update(elapsed);
     }
+    syncContactShadows();
   };
 
   const update = (elapsed: number, onlyStations?: ReadonlySet<string>): void => {

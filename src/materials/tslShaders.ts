@@ -2338,16 +2338,32 @@ export function createTslSceneBridge(options: {
         if (!src.map) break;
         const p = coords.mul(HERODIAN_SURVEY.span);
         const dx = length(dFdx(p)), dy = length(dFdy(p));
-        const pixel = max(dx, dy), near = float(1).sub(smoothstep(0.1, 0.28, min(dx, dy)));
+        const metric = mix(min(dx, dy), max(dx, dy), float(0.3));
+        const near = float(1).sub(smoothstep(0.1, 0.32, min(dx, dy)));
         const tone = (c: Node<'vec3'>) => pow(c, vec3(0.8, 0.82, 0.86)).mul(vec3(0.8, 0.765, 0.7));
-        const calm = tone(texture(src.map, coords).level(float(5.5)).rgb);
-        const paved = near.mul(smoothstep(0.26, 0.42, dot(calm, vec3(0.333))));
+        const calm = tone(texture(src.map, coords).level(float(3.5)).rgb);
+        const paved = near.mul(smoothstep(0.1, 0.28, dot(calm, vec3(0.333))));
         const cell = vec2(p.x.div(1.05).add(floor(p.y.div(0.62)).mul(0.37)), p.y.div(0.62));
-        const gap = min(fract(cell), vec2(1).sub(fract(cell))).mul(vec2(1.05, 0.62));
+        const inCell = fract(cell);
+        const gap = min(inCell, vec2(1).sub(inCell)).mul(vec2(1.05, 0.62));
+        const edgeDist = min(gap.x, gap.y);
         const shade = fract(sin(dot(floor(cell), vec2(12.9898, 78.233))).mul(43758.5453));
-        const seam = float(1).sub(smoothstep(0.012, pixel.add(0.03), min(gap.x, gap.y))).mul(float(1).sub(smoothstep(0.12, 0.45, pixel)));
-        mat.colorNode = mix(tone(texture(src.map, coords).rgb), calm, paved.mul(0.9))
-          .mul(paved.mul(shade.sub(0.5).mul(0.16).sub(seam.mul(0.26))).add(1));
+        const micro = grain2(p.mul(7.5)).sub(0.5).mul(0.1).add(grain2(p.mul(23)).sub(0.5).mul(0.06));
+        const seamFade = float(1).sub(smoothstep(0.18, 0.65, metric));
+        const seam = float(1).sub(smoothstep(0.012, metric.add(0.032), edgeDist)).mul(seamFade);
+        mat.colorNode = mix(tone(texture(src.map, coords).rgb), calm, paved.mul(0.82))
+          .mul(paved.mul(shade.sub(0.5).mul(0.16).add(micro).sub(seam.mul(0.28))).add(1));
+        const bevel = smoothstep(0.012, 0.028, edgeDist).mul(float(1).sub(smoothstep(0.032, 0.075, edgeDist)))
+          .mul(paved).mul(seamFade).mul(0.26);
+        const outward = select(
+          gap.x.lessThan(gap.y),
+          vec2(select(inCell.x.lessThan(0.5), float(-1), float(1)), float(0)),
+          vec2(float(0), select(inCell.y.lessThan(0.5), float(-1), float(1))),
+        );
+        const tilt = outward.mul(bevel);
+        const tx = normalize(cameraViewMatrix.mul(vec4(1, 0, 0, 0)).xyz);
+        const tz = normalize(cameraViewMatrix.mul(vec4(0, 0, 1, 0)).xyz);
+        mat.normalNode = normalize(normalViewGeometry.add(tx.mul(tilt.x)).add(tz.mul(tilt.y)));
         break;
       }
       case 'kohanim-distant-std': {

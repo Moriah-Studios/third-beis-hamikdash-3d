@@ -154,6 +154,7 @@ export interface LivingActorSpec {
 
 export interface LivingActor {
   readonly group: THREE.Group;
+  readonly mover: THREE.Group;
   /** Seconds until he has gone his whole way, stops included. 0 if he has no way. */
   readonly period: number;
   /** Set him for one moment. The same time always gives the same picture. */
@@ -849,11 +850,13 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     parts.push(bind(plainer(part.translate(0, MAN.skull, 0)), (_x, y, _z, set) => { const k = smoothstep(y, from, to); set(HEAD, k); set(SPINE, 1 - k); }));
   });
 
-  const robe = (y: number): RGB => {
-    if (role === 'levi') return (y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125) ? TECHEILES : cloth;
+  const robe = (y: number, theta: number): RGB => {
+    // Subtle woven tashbetz linen shading micro-variation so close cloth never reads flat.
+    const weave = 0.96 + 0.04 * Math.sin(y * 190) * Math.cos(theta * 36);
+    if (role === 'levi') return (y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125) ? TECHEILES : shade(cloth, weave);
     // The people wear a coat over a tunic, in its own colour.
-    if (role === 'israelite') return y < 0.3 ? cloth : y < 0.34 ? shade(belt, 0.9) : coat;
-    return cloth;
+    if (role === 'israelite') return y < 0.3 ? shade(cloth, weave) : y < 0.34 ? shade(belt, 0.9) : shade(coat, weave);
+    return shade(cloth, weave);
   };
   parts.push(bind(plainSheet({ ...cut, from: 1.476, to: 0.06, seed: seed % 5, tint: robe, edges: role === 'levi' ? [0.185, 0.15, 0.125, 0.11] : role === 'israelite' ? [0.3, 0.34] : [] }), robed));
   if (role === 'kohen_gadol') {
@@ -2897,17 +2900,93 @@ function inTheKodesh({ tent }: AvodahAnchors, [inner, outer]: readonly [Amos, Am
   });
 }
 
-/** One group of men, moved as one. */
+/** One group of men, moved as one, with 1 shared instanced contact shadow layer. */
 function gather(name: string, specs: readonly LivingActorSpec[], materials: MaterialLibrary): LivingCast {
   const group = new THREE.Group();
   group.name = name;
   const actors = specs.map((spec) => createLivingActor(spec, materials));
   for (const actor of actors) group.add(actor.group);
+  let shadows: THREE.InstancedMesh | undefined;
+  let shadowGeo: THREE.BufferGeometry | undefined;
+  let shadowMat: THREE.MeshBasicMaterial | undefined;
+  let shadowTex: THREE.Texture | undefined;
+  const m = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const sc = new THREE.Vector3();
+  if (actors.length > 0) {
+    shadowGeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
+    const sz = 48;
+    const px = new Uint8Array(sz * sz * 4);
+    for (let y = 0; y < sz; y++) {
+      const ny = (y + 0.5) / sz * 2 - 1;
+      for (let x = 0; x < sz; x++) {
+        const nx = (x + 0.5) / sz * 2 - 1;
+        const d = Math.min(1, Math.hypot(nx, ny));
+        const f = 1 - d * d;
+        const o = (y * sz + x) * 4;
+        px[o] = 16; px[o + 1] = 12; px[o + 2] = 8;
+        px[o + 3] = Math.round(Math.max(0, f * f) * 255);
+      }
+    }
+    shadowTex = typeof document !== 'undefined'
+      ? (() => {
+        const c = document.createElement('canvas');
+        c.width = c.height = sz;
+        c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), sz, sz), 0, 0);
+        return new THREE.CanvasTexture(c);
+      })()
+      : new THREE.DataTexture(px, sz, sz, THREE.RGBAFormat);
+    shadowTex.wrapS = shadowTex.wrapT = THREE.ClampToEdgeWrapping;
+    shadowTex.needsUpdate = true;
+    shadowMat = new THREE.MeshBasicMaterial({
+      name: 'living-contact-shadow',
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.FrontSide,
+    });
+    shadows = new THREE.InstancedMesh(shadowGeo, shadowMat, actors.length);
+    shadows.name = 'living-contact-shadows';
+    shadows.castShadow = false;
+    shadows.receiveShadow = false;
+    shadows.frustumCulled = false;
+    shadows.renderOrder = 1;
+    group.add(shadows);
+  }
+  const syncShadows = (): void => {
+    if (!shadows) return;
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i]!;
+      if (!a.group.visible) m.makeScale(0, 0, 0);
+      else {
+        a.group.updateMatrix();
+        p.copy(a.mover.position).applyMatrix4(a.group.matrix);
+        p.y += 0.008;
+        sc.set(0.32, 1, 0.26);
+        m.compose(p, q, sc);
+      }
+      shadows.setMatrixAt(i, m);
+    }
+    shadows.instanceMatrix.needsUpdate = true;
+  };
+  syncShadows();
   return {
     group, actors,
-    update(elapsed) { for (let i = 0; i < actors.length; i++) actors[i]!.update(elapsed); },
+    update(elapsed) {
+      for (let i = 0; i < actors.length; i++) actors[i]!.update(elapsed);
+      syncShadows();
+    },
     dispose() {
       for (const actor of actors) actor.dispose();
+      shadows?.dispose();
+      shadowGeo?.dispose();
+      shadowMat?.dispose();
+      shadowTex?.dispose();
       group.removeFromParent();
     },
   };
