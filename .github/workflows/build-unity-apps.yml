@@ -18,12 +18,17 @@ on:
           - iOS
           - VisionOS
       release_tag:
-        description: 'Engine Pack GitHub Release tag to bundle (only used when bundle_pack=true)'
+        description: 'GitHub Release tag for bundling the Engine Pack or attaching the APK'
         required: false
         default: 'v1.4.0'
         type: string
       bundle_pack:
         description: 'Bundle full -meshopt.zip into StreamingAssets for 100% offline builds (false = thin app that downloads on first launch)'
+        required: false
+        default: false
+        type: boolean
+      attach_to_release:
+        description: 'Upload the Android or Quest APK and checksum to release_tag, replacing existing files (enable bundle_pack for offline use)'
         required: false
         default: false
         type: boolean
@@ -34,7 +39,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: unity-apps-${{ inputs.target }}-${{ github.ref }}
@@ -100,7 +105,7 @@ jobs:
           const { unity: unityTarget, xr: xrTarget } = TARGET_MAP[target];
 
           const tag = (process.env.INPUT_TAG || 'v1.4.0').trim();
-          if (!/^[A-Za-z0-9._-]+$/.test(tag)) {
+          if (!/^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(tag)) {
             throw new Error(`Invalid release_tag: ${JSON.stringify(tag)}`);
           }
 
@@ -396,3 +401,25 @@ jobs:
             out/unity-release/${{ steps.cfg.outputs.artifact_name }}.zip.sha256
           retention-days: 30
           if-no-files-found: error
+
+      - name: Attach APK and SHA-256 checksum to GitHub Release
+        if: inputs.attach_to_release == true && (inputs.target == 'Android' || inputs.target == 'Quest')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.cfg.outputs.release_tag }}
+          TARGET: ${{ steps.cfg.outputs.target }}
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          apks=(build/Android/**/*.apk)
+          if (( ${#apks[@]} != 1 )); then
+            echo "::error::Expected one verified APK in build/Android, found ${#apks[@]}"
+            exit 1
+          fi
+          asset=ThirdBeisHaMikdash-Android.apk
+          if [[ "$TARGET" == Quest ]]; then
+            asset=ThirdBeisHaMikdash-MetaQuest.apk
+          fi
+          cp "${apks[0]}" "$asset"
+          sha256sum "$asset" > "$asset.sha256"
+          gh release upload "${RELEASE_TAG}" "$asset" "$asset.sha256" --clobber

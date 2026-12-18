@@ -621,8 +621,8 @@ type SheetDock = 'bottom' | 'top';
 // ---------------------------------------------------------------------------
 
 const REPOSITORY = 'https://github.com/shliachtx/third-beis-hamikdash-3d';
-/** The permanent page of the newest release. It never changes, and each release lists every build. */
-const RELEASES_URL = `${REPOSITORY}/releases/latest`;
+const RELEASES_URL = `${REPOSITORY}/releases`;
+const LATEST_RELEASE = `${RELEASES_URL}/latest`;
 
 interface AppCard {
   id: string;
@@ -631,14 +631,15 @@ interface AppCard {
   tip?: string;
   /** Technical names that cannot be translated. Shown on the English page only. */
   tags: readonly string[];
+  downloadUrl: string;
   guide: string;
 }
 
 const APP_CARDS: readonly AppCard[] = [
-  { id: 'quest', title: 'appsQuestTitle', body: 'appsQuestBody', tip: 'appsQuestTip', tags: ['app.mikdash', 'APK', 'OpenXR'], guide: `${REPOSITORY}/blob/main/engines/unity/README.md` },
-  { id: 'android', title: 'appsAndroidTitle', body: 'appsAndroidBody', tags: ['app.mikdash', 'APK'], guide: `${REPOSITORY}/blob/main/engines/unity/README.md` },
-  { id: 'desktop', title: 'appsDesktopTitle', body: 'appsDesktopBody', tags: ['Unity', 'Unreal Engine 5.4 / 5.5', 'desktop-hd'], guide: `${REPOSITORY}/blob/main/engines/unreal/README.md` },
-  { id: 'godot', title: 'appsGodotTitle', body: 'appsGodotBody', tags: ['Godot 4.3+', 'godot'], guide: `${REPOSITORY}/blob/main/docs/ENGINE_PIPELINE.md` },
+  { id: 'quest', title: 'appsQuestTitle', body: 'appsQuestBody', tip: 'appsQuestTip', tags: ['app.mikdash', 'APK', 'OpenXR'], downloadUrl: `${LATEST_RELEASE}/download/ThirdBeisHaMikdash-MetaQuest.apk`, guide: `${REPOSITORY}/blob/main/engines/unity/README.md` },
+  { id: 'android', title: 'appsAndroidTitle', body: 'appsAndroidBody', tags: ['app.mikdash', 'APK'], downloadUrl: `${LATEST_RELEASE}/download/ThirdBeisHaMikdash-Android.apk`, guide: `${REPOSITORY}/blob/main/engines/unity/README.md` },
+  { id: 'desktop', title: 'appsDesktopTitle', body: 'appsDesktopBody', tags: ['Unity', 'Unreal Engine 5.4 / 5.5', 'desktop-hd'], downloadUrl: LATEST_RELEASE, guide: `${REPOSITORY}/blob/main/engines/unreal/README.md` },
+  { id: 'godot', title: 'appsGodotTitle', body: 'appsGodotBody', tags: ['Godot 4.3+', 'godot'], downloadUrl: LATEST_RELEASE, guide: `${REPOSITORY}/blob/main/docs/ENGINE_PIPELINE.md` },
 ];
 
 const DIALOG_FOCUSABLE = 'a[href], button:not([disabled])';
@@ -740,7 +741,7 @@ class AppsModal {
         ${card.tip ? `<p class="apps-tip">${w(card.tip)}</p>` : ''}
         ${lang === 'en' ? `<p class="apps-tags" dir="ltr">${card.tags.map((tag) => `<code>${escapeHtml(tag)}</code>`).join('')}</p>` : ''}
         <p class="apps-links">
-          <a class="hud-button hud-button-gold" ${link(RELEASES_URL)}>${w('appsDownload')}</a>
+          <a class="hud-button hud-button-gold" ${link(card.downloadUrl)}>${w('appsDownload')}</a>
           <a class="hud-button" ${link(card.guide)}>${w('appsGuide')}</a>
         </p>
       </li>`).join('');
@@ -1981,7 +1982,7 @@ export class TempleHUD {
   private syncTabs(): void {
     const view = this.ref('drawer').dataset.view;
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-tab]')) {
-      const current = button.dataset.tab === view;
+      const current = button.dataset.tab === (view === 'detail' ? 'sources' : view);
       button.setAttribute('aria-pressed', String(current));
       // The row scrolls on a narrow phone. Keep the open tab in view, in either writing direction.
       const row = button.parentElement!;

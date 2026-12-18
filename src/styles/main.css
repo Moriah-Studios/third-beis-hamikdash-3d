@@ -1449,6 +1449,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .hud-drawer-footer { display: none; }
   .hud[data-sheet='tall'] .hud-drawer { --sheet-height: 82vh; --sheet-height: 82dvh; }
   .hud[data-sheet='peek'] .hud-drawer { --sheet-height: 34vh; --sheet-height: 34dvh; }
+  .hud.sheet-top[data-sheet='peek'] .hud-drawer { --sheet-height: 42vh; --sheet-height: 42dvh; }
   /* A tap low in the scene puts the card up under the bar, so that the vessel stays in view. */
   .hud.sheet-top .hud-drawer {
     top: calc(var(--hud-top-y) + var(--hud-bar-h) + 6px);
@@ -1482,20 +1483,26 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     background: rgba(243, 234, 214, 0.44);
   }
   .hud-sheet-handle:hover::before, .hud-sheet-handle[aria-expanded='true']::before { background: var(--hud-gold); }
-  .hud.sheet-top .hud-sheet-handle { order: 2; }
-  .hud.sheet-top .hud-drawer > header { order: 1; }
-  .hud.sheet-top .hud-drawer > :not(.hud-sheet-handle, header) { order: 3; }
+  .hud.sheet-top .hud-sheet-handle {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    width: auto;
+    height: 22px;
+    z-index: 2;
+  }
+  .hud.sheet-top .hud-sheet-handle::before { top: 9px; }
   .hud-drawer > header { padding-inline-end: 4px; touch-action: pan-x; user-select: none; }
   .src-tabs {
     overflow-x: auto;
     scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
-    mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
-    padding-inline-end: 18px;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+    padding-inline-end: 32px;
   }
   [dir='rtl'] .src-tabs {
-    -webkit-mask-image: linear-gradient(270deg, #000 0%, #000 88%, transparent 100%);
-    mask-image: linear-gradient(270deg, #000 0%, #000 88%, transparent 100%);
+    -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(270deg, #000 calc(100% - 32px), transparent);
   }
   .src-tabs::-webkit-scrollbar { display: none; }
   .src-tabs button { min-height: 42px; padding: 8px 9px 7px; font-size: 0.82rem; }
@@ -1504,7 +1511,12 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .hud-button-gold { min-height: 40px; padding: 6px 12px; }
   .hud .era-widen { display: none; }
 
-  /* Lists and cards use the room that a sheet has. */
+  /* Fade the scrolling edge and leave the last line clear of the handle. */
+  .hud .hud-drawer :is(.src-detail, .src-tour, .src-catalog, .src-panel) {
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent calc(100% - 10px));
+    mask-image: linear-gradient(#000 calc(100% - 30px), transparent calc(100% - 10px));
+    padding-bottom: 32px;
+  }
   .src-tour [data-poi] { padding: 10px 14px; }
   .src-catalog { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.45) transparent; }
   .src-catalog > * { flex: none; }
@@ -1515,9 +1527,9 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .src-pills button { flex: none; min-height: 38px; padding: 6px 12px; }
   .src-key { display: none; }
   .src-count { margin-top: 6px; }
-  .src-detail article { padding: 10px 14px 20px; }
+  .src-detail article { padding: 10px 14px 0; }
   .src-title-he { font-size: 1.6rem; }
-  .src-panel { padding: 8px 14px 20px; }
+  .src-panel { padding: 8px 14px 32px; }
   .today-card { gap: 6px; }
   .hud .today-card button { min-height: 42px; }
   .era-cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
