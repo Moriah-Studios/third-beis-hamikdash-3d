@@ -137,6 +137,7 @@ export function createStoryTheater(
     document.body.classList.toggle('has-story-theater', on);
   };
 
+  let compact = false;
   const render = (): void => {
     if (!spec) {
       bar.hidden = true;
@@ -148,6 +149,10 @@ export function createStoryTheater(
       return;
     }
     bar.hidden = false;
+    bar.classList.toggle('is-compact', compact);
+    const scrollTop = bar.querySelector('.st-reading')?.scrollTop ?? 0;
+    const sameScene = bar.dataset.scene === `${spec.id}-${sceneIdx}`;
+    bar.dataset.scene = `${spec.id}-${sceneIdx}`;
     labelLayer.hidden = false;
     syncBodyClasses(true);
     const isHe = lang === 'he';
@@ -164,28 +169,32 @@ export function createStoryTheater(
           <span class="st-story-title">${esc(spec.title[lang])}</span>
           <span class="st-count" dir="ltr">${sceneIdx + 1}/${total}</span>
         </div>
-        <div class="st-controls">
-          <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}>${esc(isHe ? 'הקודם' : 'Prev')}</button>
+        <div class="st-controls" dir="ltr">
+          <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">◀</span><span class="st-label">${esc(isHe ? 'הקודם' : 'Prev')}</span></button>
           <button type="button" class="pt-mini-btn pt-auto-btn" data-st-play>${esc(playing ? (isHe ? 'השהה' : 'Pause') : (isHe ? 'נגן' : 'Play'))}</button>
-          <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(isHe ? 'צלילים ואווירה' : 'Toggle story soundscape')}">${esc(soundOn ? (isHe ? 'צליל' : 'Sound On') : (isHe ? 'מושתק' : 'Muted'))}</button>
-          <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}>${esc(isHe ? 'הבא' : 'Next')}</button>
-          <button type="button" class="pt-mini-btn" data-st-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
+          <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(isHe ? 'צלילים ואווירה' : 'Toggle story soundscape')}"><span class="st-symbol" aria-hidden="true">${soundOn ? '🔊' : '🔇'}</span><span class="st-label">${esc(soundOn ? (isHe ? 'צליל' : 'Sound On') : (isHe ? 'מושתק' : 'Muted'))}</span></button>
+          <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">▶</span><span class="st-label">${esc(isHe ? 'הבא' : 'Next')}</span></button>
+          <button type="button" class="pt-mini-btn" data-st-toggle aria-expanded="${!compact}">${compact ? (isHe ? 'קרא' : 'Read') : (isHe ? 'מזער' : 'Hide')}</button>
+          <button type="button" class="pt-mini-btn" data-st-close><span class="st-symbol" aria-hidden="true">✕</span><span class="st-label">${esc(isHe ? 'סיום' : 'Exit')}</span></button>
         </div>
       </div>
-      <div class="st-commentary-controls">
-        <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(isHe ? 'התקדמות הסצנה' : 'Scene progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
-        <button type="button" class="st-commentary-toggle" lang="${lang}" data-st-commentary aria-controls="${commentary.id}" aria-expanded="${!commentary.hidden}">${commentaryTitle()} <bdi dir="ltr">(${STORY_COMMENTARIES[spec.id].length})</bdi></button>
-      </div>
+      <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(isHe ? 'התקדמות הסצנה' : 'Scene progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
       <h3 class="st-scene-title">${esc(scene.title[lang])}</h3>
-      <p class="st-narration">${esc(scene.narration[lang])}</p>
-      <div class="st-foot">
+      <div class="st-reading" data-st-reading tabindex="0">
+        <p class="st-narration">${esc(scene.narration[lang])}</p>
         <span class="pt-cite">${esc(scene.citation[lang])}</span>
+      </div>
+      <div class="st-foot">
+        <button type="button" class="st-commentary-toggle" lang="${lang}" data-st-commentary aria-controls="${commentary.id}" aria-expanded="${!commentary.hidden}">${commentaryTitle()} <bdi dir="ltr">(${STORY_COMMENTARIES[spec.id].length})</bdi></button>
         <div class="st-dots">
           ${spec.scenes.map((_, i) => `<button type="button" class="st-dot${i === sceneIdx ? ' is-on' : ''}" data-st-jump="${i}" aria-label="${i + 1}"></button>`).join('')}
         </div>
         ${scene.sourceId ? `<button type="button" class="pt-src-link" data-st-src="${scene.sourceId}">${esc(isHe ? 'למקורות' : 'Sources')}</button>` : '<span></span>'}
       </div>
     `;
+    if (sameScene && scrollTop) {
+      bar.querySelector<HTMLElement>('.st-reading')?.scrollTo({ top: scrollTop, behavior: 'instant' });
+    }
     progFill = bar.querySelector('[data-st-fill]');
     if (control) {
       const selector = jump != null ? `[data-st-jump="${jump}"]` : `[${control}]:not(:disabled)`;
@@ -332,6 +341,12 @@ export function createStoryTheater(
     }
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn || !spec) return;
+    if ('stToggle' in btn.dataset) {
+      compact = !compact;
+      if (compact) closeCommentary(true);
+      render();
+      return;
+    }
     if ('stClose' in btn.dataset) { close(); return; }
     if ('stSound' in btn.dataset) { toggleSound(); return; }
     if ('stPlay' in btn.dataset) { togglePlay(); return; }

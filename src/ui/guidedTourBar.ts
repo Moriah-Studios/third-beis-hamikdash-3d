@@ -162,10 +162,11 @@ const BAR_HTML = `
       <button type="button" class="gt-btn gt-link" data-gt="source"></button>
       <button type="button" class="gt-btn gt-link" data-gt="vessel"></button>
       <button type="button" class="gt-btn" data-gt="tours"></button>
+      <button type="button" class="gt-btn" data-gt="toggle"></button>
       <button type="button" class="gt-btn" data-gt="exit"></button>
     </div>
   </div>
-  <p class="gt-caption" data-gt="caption"></p>
+  <p class="gt-caption" tabindex="0" data-gt="caption"></p>
   <div class="gt-controls">
     <div class="gt-transport" dir="ltr">
       <button type="button" class="gt-icon" data-gt="prev">${ICONS.prev}</button>
@@ -294,7 +295,11 @@ export function createGuidedTourController(
   }
 
   function syncProgress(): void {
-    setText(ui('caption'), caption);
+    const text = ui('caption');
+    if (text.textContent !== caption) {
+      text.textContent = caption;
+      text.scrollTo({ top: 0, behavior: 'instant' });
+    }
     const current = dots.children[stopIdx] as HTMLElement | undefined;
     current?.style.setProperty('--gt-progress', `${Math.round((read ? 1 : progress) * 100)}%`);
   }
@@ -329,7 +334,11 @@ export function createGuidedTourController(
     setText(ui('vessel'), t.vessel);
     setShown(ui('vessel'), Boolean(stop.vesselId && callbacks.onInspectVessel));
     setText(ui('tours'), t.tours);
-    setText(ui('exit'), t.exit);
+    const compact = bar.classList.contains('is-compact');
+    setText(ui('toggle'), compact ? (lang === 'he' ? 'קרא' : 'Read') : (lang === 'he' ? 'מזער' : 'Hide'));
+    ui('toggle').setAttribute('aria-expanded', String(!compact));
+    setText(ui('exit'), compact ? '✕' : t.exit);
+    setName(ui('exit'), t.exit);
 
     const playButton = ui('play');
     const icon = playing ? 'pause' : 'play';
@@ -569,7 +578,10 @@ export function createGuidedTourController(
     const { gt, gtStop, gtLevel } = button.dataset;
     if (gtStop !== undefined) goTo(Number(gtStop));
     else if (gtLevel) setLevel(gtLevel as TourTextLevel);
-    else if (gt === 'play') (playing ? pause : play)();
+    else if (gt === 'toggle') {
+      bar.classList.toggle('is-compact');
+      sync();
+    } else if (gt === 'play') (playing ? pause : play)();
     else if (gt === 'prev') goTo(stopIdx - 1);
     else if (gt === 'next') goTo(stopIdx + 1);
     else if (gt === 'read') setReadAloud(!readAloud);

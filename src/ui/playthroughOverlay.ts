@@ -612,6 +612,10 @@ export function createPlaythroughOverlay(
 
   const focusAction = (): void => {
     if (card.hidden || sceneKeysBlocked()) return;
+    if (collapsed) {
+      card.querySelector<HTMLElement>('[data-pt-toggle]')?.focus();
+      return;
+    }
     const action = card.querySelector<HTMLElement>('[data-pt-advance], [data-pt-next-journey]')
       ?? card.querySelector<HTMLElement>('button:enabled:not(.pt-mini-btn):not([data-pt-topic])')
       ?? card.querySelector<HTMLElement>('button:enabled');
@@ -637,10 +641,12 @@ export function createPlaythroughOverlay(
     }
     const isHe = lang === 'he';
 
+    card.classList.toggle('is-collapsed', collapsed);
+    const toggle = `<button type="button" class="pt-mini-btn" data-pt-toggle aria-expanded="${!collapsed}">${collapsed ? (isHe ? 'הרחב' : 'Expand') : (isHe ? 'מזער' : 'Hide')}</button>`;
+
     // Completion card
     if (completed) {
       card.hidden = false;
-      card.classList.remove('is-collapsed');
       const nextIdx = (PLAYTHROUGH_SUMMARIES.findIndex((s) => s.id === spec!.id) + 1) % PLAYTHROUGH_SUMMARIES.length;
       const nextSummary = PLAYTHROUGH_SUMMARIES[nextIdx]!;
       card.innerHTML = `
@@ -650,6 +656,7 @@ export function createPlaythroughOverlay(
             <span class="pt-progress">${isHe ? 'הושלם' : 'Complete'}</span>
           </div>
           <div class="pt-head-btns">
+            ${toggle}
             <button type="button" class="pt-mini-btn" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
           </div>
         </div>
@@ -671,13 +678,13 @@ export function createPlaythroughOverlay(
       const entry = inspectedLandmark;
       const loc = getLocalizedSource(entry.id, lang);
       card.hidden = false;
-      card.classList.remove('is-collapsed');
       card.innerHTML = `
         <div class="pt-head">
           <div class="pt-head-meta">
             <span class="pt-role">${esc(isHe ? 'סביבת המקדש' : 'Temple Surroundings')}</span>
           </div>
           <div class="pt-head-btns">
+            ${toggle}
             <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'סגור' : 'Close')}</button>
           </div>
         </div>
@@ -696,13 +703,13 @@ export function createPlaythroughOverlay(
       const b = openBystander;
       const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos, current().interaction);
       card.hidden = false;
-      card.classList.remove('is-collapsed');
       card.innerHTML = `
         <div class="pt-head">
           <div class="pt-head-meta">
             <span class="pt-role">${esc(b.role[lang])}</span>
           </div>
           <div class="pt-head-btns">
+            ${toggle}
             <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'חזור להליכה' : 'Keep Walking')}</button>
           </div>
         </div>
@@ -732,7 +739,6 @@ export function createPlaythroughOverlay(
     }
 
     card.hidden = false;
-    card.classList.toggle('is-collapsed', collapsed);
     const { step, interaction: interact } = current();
     const eraNote = step.note;
     const topics = interact.topics;
@@ -756,13 +762,12 @@ export function createPlaythroughOverlay(
           <span class="pt-progress">${isHe ? `שלב ${stepIdx + 1} מתוך ${total}` : `Step ${stepIdx + 1} / ${total}`}</span>
         </div>
         <div class="pt-head-btns">
-          ${mode === 'story'
-            ? `<button type="button" class="pt-mini-btn" data-pt-toggle>${esc(collapsed ? (isHe ? 'הרחב' : 'Expand') : (isHe ? 'מזער' : 'Hide'))}</button>`
-            : `<button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'חזור להליכה' : 'Keep Walking')}</button>`}
+          ${toggle}
+          ${mode === 'story' ? '' : `<button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'חזור להליכה' : 'Keep Walking')}</button>`}
         </div>
       </div>
       <div class="pt-bar"><i style="width:${((stepIdx + (canAdvance ? 1 : 0.2)) / total) * 100}%"></i></div>
-      ${collapsed && mode === 'story' ? `<div class="pt-collapsed-title">${esc(step.title[lang])}</div>` : `
+      ${collapsed ? `<div class="pt-collapsed-title">${esc(step.title[lang])}</div>` : `
         <div class="pt-loc">${esc(`${step.location[lang]} · ${ERA_SHORT_LABELS[era][lang]}`)}</div>
         <h3 class="pt-title">${esc(step.title[lang])}</h3>
         <p class="pt-body">${esc(mode === 'story' ? step.narrative[lang] : interact.greeting[lang])}</p>
@@ -907,6 +912,7 @@ export function createPlaythroughOverlay(
     }
     if (next === 'story') {
       host.cancelAutoWalk();
+      collapsed = false;
       stationOpen = true;
       openBystander = null;
       inspectedLandmark = null;
@@ -969,6 +975,7 @@ export function createPlaythroughOverlay(
     inspectedLandmark = null;
     host.startAutoWalk(layout.autoWalkVia, Math.min(4.2, layout.interactRadius * 0.6), () => {
       host.playSfx('interact');
+      collapsed = false;
       stationOpen = true;
       renderAll();
       focusAction();
@@ -982,6 +989,7 @@ export function createPlaythroughOverlay(
     const chosen = target ?? nearestTarget?.info ?? null;
     if (!chosen) return;
     rememberTrigger();
+    collapsed = false;
     host.playSfx('interact');
     inspectedLandmark = null;
     if (chosen.kind === 'station') {
@@ -1007,6 +1015,7 @@ export function createPlaythroughOverlay(
     host.playSfx('interact');
     openBystander = null;
     rememberTrigger();
+    collapsed = false;
     inspectedLandmark = entry;
     renderAll();
     focusAction();
@@ -1256,6 +1265,7 @@ export function createPlaythroughOverlay(
     } else {
       completed = true;
       recordPlaythroughCompleted(spec.id, badges);
+      collapsed = false;
       stationOpen = true;
       applyCurrentScene(false);
       renderAll();
@@ -1616,6 +1626,7 @@ export function createPlaythroughOverlay(
     if (action === 'open_station') {
       host.playSfx('interact');
       openBystander = null;
+      collapsed = false;
       stationOpen = true;
       renderAll();
       return;
