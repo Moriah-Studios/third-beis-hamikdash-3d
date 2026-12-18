@@ -3277,20 +3277,42 @@ export function createKeilimInspector(
     `,
     fragmentShader: `
       varying vec2 vXZ;
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
       void main() {
         float r = length(vXZ);
         float fade = 1.0 - smoothstep(5.5, 34.0, r);
         if (fade <= 0.002) discard;
-        // Polished dark Jerusalem stone tiles with subtle warm golden inlay rings & mortar lines
+        // Polished dark Jerusalem marble tiles with subtle procedural veining, warm brass-bounce pool & inlay rings
         vec2 grid = abs(fract(vXZ * 0.65 - 0.5) - 0.5) / max(fwidth(vXZ * 0.65), vec2(0.015));
         float line = 1.0 - min(min(grid.x, grid.y), 1.0);
+        float n1 = vnoise(vXZ * 0.55);
+        float n2 = vnoise(vXZ * 1.45 + vec2(7.3, 3.1));
+        float vein = pow(abs(sin(vXZ.x * 0.62 + vXZ.y * 0.41 + n1 * 3.4 + n2 * 1.2)), 14.0);
+        float slabTone = (hash21(floor(vXZ * 0.65)) - 0.5) * 0.032;
         float ring1 = smoothstep(0.06, 0.0, abs(r - 4.8));
         float ring2 = smoothstep(0.08, 0.0, abs(r - 11.2));
-        float pool = exp(-r * r * 0.045);
-        vec3 baseStone = mix(vec3(0.10, 0.085, 0.072), vec3(0.24, 0.19, 0.135), pool);
-        vec3 col = mix(baseStone, vec3(0.45, 0.35, 0.21), line * 0.22 * (0.4 + 0.6 * pool));
-        col += vec3(0.76, 0.60, 0.30) * (ring1 * 0.34 + ring2 * 0.18);
-        gl_FragColor = vec4(col, fade * 0.94);
+        float pool = exp(-r * r * 0.042);
+        vec3 baseStone = mix(vec3(0.09, 0.076, 0.064), vec3(0.27, 0.21, 0.145), pool) + slabTone;
+        baseStone = mix(baseStone, baseStone * vec3(1.28, 1.18, 0.96), vein * 0.38 * (0.35 + 0.65 * pool));
+        vec3 col = mix(baseStone, vec3(0.48, 0.37, 0.22), line * 0.24 * (0.4 + 0.6 * pool));
+        // Subtle warm overhead brass-bounce rim glow near the plinth edge
+        float plinthBounce = exp(-pow((r - 1.45) * 1.2, 2.0)) * 0.11;
+        col += vec3(0.86, 0.68, 0.36) * (ring1 * 0.34 + ring2 * 0.18 + plinthBounce);
+        gl_FragColor = vec4(col, fade * 0.95);
       }
     `,
   });
@@ -3307,10 +3329,10 @@ export function createKeilimInspector(
   const colCapGeo = new THREE.BoxGeometry(1.36, 0.56, 1.36);
   const colStoneMat = makeNoPointLightStd({
     color: 0x73614d,
-    roughness: 0.78,
-    metalness: 0.04,
+    roughness: 0.72,
+    metalness: 0.05,
     emissive: 0x261d14,
-    emissiveIntensity: 0.42,
+    emissiveIntensity: 0.44,
   });
   const colInst = new THREE.InstancedMesh(colShaftGeo, colStoneMat, 12);
   const colEndsInst = new THREE.InstancedMesh(colCapGeo, colStoneMat, 24);
@@ -3361,11 +3383,11 @@ export function createKeilimInspector(
   group.add(plinthGroup);
 
   const plinthMat = makeNoPointLightStd({
-    color: 0x332b23,
-    roughness: 0.68,
-    metalness: 0.08,
-    emissive: 0x120d08,
-    emissiveIntensity: 0.25,
+    color: 0x352c23,
+    roughness: 0.54,
+    metalness: 0.12,
+    emissive: 0x160f09,
+    emissiveIntensity: 0.30,
   });
   const plinthGridMat = new THREE.MeshBasicMaterial({
     color: 0xe3c274,

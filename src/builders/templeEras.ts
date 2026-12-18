@@ -873,7 +873,7 @@ class Merged extends THREE.Mesh {
 }
 
 /** A mesh or a batch with this many triangles has plainer copies for a distance. */
-const RICH = 2400;
+const RICH = 20000;
 
 class Kit {
   /** Geometry by source entry and material. */
@@ -1668,18 +1668,54 @@ function distantMan(geometry: THREE.BufferGeometry, cell: number): THREE.BufferG
 
 /** Nearer than this, in metres, a man throws the shadow of his own body and his own gesture. */
 const OWN_SHADOW = 9;
+/** From here on, stationary copied men render from one merged `distant-era-figures-batch` mesh instead of one SkinnedMesh each. */
+const BATCH_FROM = DISTANT_MEN[0].from;
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
-/** The shadows of all men who are further away than that, in one draw. */
+interface EraFarEntry {
+  group: THREE.Object3D;
+  man: Man;
+  source: string;
+  mesh: THREE.SkinnedMesh;
+  geo: THREE.BufferGeometry;
+  pos: Float32Array;
+  nrm: Float32Array;
+  col: Float32Array;
+  idx: Uint32Array | Uint16Array;
+  triCount: number;
+}
+
+/** The shadows and batched distant bodies of all borrowed men. */
 class Crowd {
   private readonly places: THREE.Matrix4[] = [];
   private caster: THREE.InstancedMesh | null = null;
+  private readonly entries: EraFarEntry[] = [];
+  private batchMesh: THREE.Mesh | null = null;
+  private batchMat: THREE.Material | null = null;
+  private batchSpans: { end: number; source: string }[] = [];
+  private lastSig = '';
+  private dirty = false;
 
   /** He stands in his place now. Returns his number. */
   join(man: THREE.Object3D): number {
     man.updateMatrix();
     return this.places.push(man.matrix.clone()) - 1;
   }
+
+  /** Register a copied man's simplified distant SkinnedMesh to be merged into one draw call at >= BATCH_FROM m. */
+  registerBatch(group: THREE.Object3D, man: Man, mesh: THREE.SkinnedMesh, geo: THREE.BufferGeometry): void {
+    const src = (group.userData.sourceId as string | undefined) ?? 'kohen_hedyot';
+    if (!this.batchMat) this.batchMat = Array.isArray(mesh.material) ? (mesh.material[0] ?? null) : mesh.material;
+    this.entries.push({
+      group, man, source: src, mesh, geo,
+      pos: new Float32Array(0), nrm: new Float32Array(0), col: new Float32Array(0),
+      idx: new Uint16Array(0), triCount: 0,
+    });
+    man.hasBatch = true;
+    man.batched = true;
+  }
+
+  get sharedBatchMaterial(): THREE.Material | null { return this.batchMat; }
 
   /** Whether the man with this number throws his own shadow. A man who is not there throws none. */
   release(i: number, own: boolean): void {
@@ -1688,12 +1724,155 @@ class Crowd {
     this.caster.instanceMatrix.needsUpdate = true;
   }
 
-  finish(into: THREE.Object3D): void {
+  markBatchDirty(): void {
+    this.dirty = true;
+  }
+
+  rebuildBatch(force = false): void {
+    if (!this.batchMesh) return;
+    if (!force && !this.dirty) return;
+    this.dirty = false;
+    let sig = '';
+    const active: EraFarEntry[] = [];
+    for (let i = 0; i < this.entries.length; i++) {
+      const e = this.entries[i]!;
+      if (e.triCount > 0 && e.group.visible && e.man.visible && e.man.batched) {
+        active.push(e);
+        sig += `${i},`;
+      }
+    }
+    if (!force && sig === this.lastSig) return;
+    this.lastSig = sig;
+    if (!active.length) {
+      this.batchMesh.visible = false;
+      this.batchSpans = [];
+      return;
+    }
+    let totalVerts = 0;
+    let totalIdx = 0;
+    for (const e of active) {
+      totalVerts += e.pos.length / 3;
+      totalIdx += e.idx.length;
+    }
+    const pos = new Float32Array(totalVerts * 3);
+    const nrm = new Float32Array(totalVerts * 3);
+    const col = new Float32Array(totalVerts * 4);
+    const idx = new Uint32Array(totalIdx);
+    const spans: { end: number; source: string }[] = [];
+    let vOff = 0;
+    let iOff = 0;
+    for (const e of active) {
+      pos.set(e.pos, vOff * 3);
+      nrm.set(e.nrm, vOff * 3);
+      col.set(e.col, vOff * 4);
+      for (let k = 0; k < e.idx.length; k++) idx[iOff + k] = e.idx[k]! + vOff;
+      vOff += e.pos.length / 3;
+      iOff += e.idx.length;
+      spans.push({ end: iOff / 3, source: e.source });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    this.batchMesh.geometry.dispose();
+    this.batchMesh.geometry = geo;
+    this.batchSpans = spans;
+    this.batchMesh.visible = true;
+  }
+
+  finish(into: THREE.Object3D, joints: readonly (readonly [from: THREE.Object3D, to: THREE.Object3D])[]): void {
     if (this.places.length) {
       this.caster = shadowOf(MAN_SHADOW, this.places);
       this.caster.userData.__eraSharedGeo = true;
       into.add(this.caster);
     }
+    if (!this.entries.length || !this.batchMat) return;
+    // Sync initial joint poses once so baked distant bodies match the exact standing gesture.
+    for (const [from, to] of joints) {
+      to.position.copy(from.position);
+      to.quaternion.copy(from.quaternion);
+      to.scale.copy(from.scale);
+    }
+    into.updateMatrixWorld(true);
+    const invInto = new THREE.Matrix4().copy(into.matrixWorld).invert();
+    const worldToLocal = new THREE.Matrix4();
+    const boneMat = new THREE.Matrix4();
+    const skinMat = new THREE.Matrix4();
+    const nrmMat = new THREE.Matrix3();
+    const v = new THREE.Vector3();
+    for (const e of this.entries) {
+      const skel = e.mesh.skeleton;
+      skel.update();
+      const bm = skel.boneMatrices;
+      const srcPos = e.geo.getAttribute('position');
+      const srcNrm = e.geo.getAttribute('normal');
+      const srcCol = e.geo.getAttribute('color');
+      const srcSi = e.geo.getAttribute('skinIndex');
+      const srcSw = e.geo.getAttribute('skinWeight');
+      const srcIdx = e.geo.index;
+      if (!bm || !srcPos || !srcNrm || !srcCol || !srcSi || !srcSw || !srcIdx) continue;
+      worldToLocal.multiplyMatrices(invInto, e.mesh.matrixWorld);
+      const count = srcPos.count;
+      const pos = new Float32Array(count * 3);
+      const nrm = new Float32Array(count * 3);
+      const col = new Float32Array(count * 4);
+      const hasAlpha = srcCol.itemSize >= 4;
+      for (let i = 0; i < count; i++) {
+        const sArr = skinMat.elements;
+        sArr.fill(0);
+        for (let k = 0; k < 4; k++) {
+          const w = srcSw.getComponent(i, k);
+          if (w <= 0) continue;
+          const b = srcSi.getComponent(i, k);
+          boneMat.fromArray(bm, b * 16);
+          const bArr = boneMat.elements;
+          for (let j = 0; j < 16; j++) sArr[j] = sArr[j]! + bArr[j]! * w;
+        }
+        skinMat.premultiply(worldToLocal);
+        v.fromBufferAttribute(srcPos, i).applyMatrix4(skinMat);
+        pos[i * 3] = v.x;
+        pos[i * 3 + 1] = v.y;
+        pos[i * 3 + 2] = v.z;
+        nrmMat.getNormalMatrix(skinMat);
+        v.fromBufferAttribute(srcNrm, i).applyMatrix3(nrmMat).normalize();
+        nrm[i * 3] = v.x;
+        nrm[i * 3 + 1] = v.y;
+        nrm[i * 3 + 2] = v.z;
+        col[i * 4] = srcCol.getX(i);
+        col[i * 4 + 1] = srcCol.getY(i);
+        col[i * 4 + 2] = srcCol.getZ(i);
+        col[i * 4 + 3] = hasAlpha ? srcCol.getW(i) : 0;
+      }
+      e.pos = pos;
+      e.nrm = nrm;
+      e.col = col;
+      e.idx = srcIdx.array instanceof Uint32Array ? srcIdx.array.slice() : new Uint16Array(srcIdx.array);
+      e.triCount = e.idx.length / 3;
+      // Hide individual SkinnedMesh levels while initially batched.
+      for (const lvl of e.man.levels) lvl.object.visible = false;
+    }
+    const batch = new THREE.Mesh(new THREE.BufferGeometry(), this.batchMat);
+    batch.name = 'distant-era-figures-batch';
+    batch.castShadow = false;
+    batch.receiveShadow = true;
+    batch.visible = false;
+    batch.raycast = (raycaster, hits) => {
+      const first = hits.length;
+      THREE.Mesh.prototype.raycast.call(batch, raycaster, hits);
+      let nearest: THREE.Intersection | null = null;
+      for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+      if (!nearest) return;
+      const face = nearest.faceIndex ?? 0;
+      const source = this.batchSpans.find(({ end }) => face < end)?.source;
+      if (source) tagSource(batch, source);
+      else delete batch.userData.sourceId;
+    };
+    this.batchMesh = batch;
+    into.add(batch);
+    this.rebuildBatch(true);
   }
 }
 
@@ -1701,20 +1880,34 @@ class Crowd {
 class Man extends THREE.LOD {
   private own = false;
   place = -1;
+  hasBatch = false;
+  batched = false;
 
-  /** A man whose Avodah is not at this hour leaves the crowd shadow too. */
+  /** A man whose Avodah is not at this hour leaves the crowd shadow and distant batch too. */
   park(away: boolean): void {
     if (this.place >= 0) this.crowd.release(this.place, away || this.own);
+    if (this.hasBatch) this.crowd.markBatchDirty();
   }
 
   constructor(private readonly crowd: Crowd) { super(); }
 
   override update(camera: THREE.Camera): void {
     super.update(camera);
-    const own = this.levels[this.getCurrentLevel()]!.distance < OWN_SHADOW;
-    if (own === this.own || this.place < 0) return;
-    this.own = own;
-    this.crowd.release(this.place, own);
+    const dist = this.levels[this.getCurrentLevel()]!.distance;
+    const own = dist < OWN_SHADOW;
+    if (own !== this.own && this.place >= 0) {
+      this.own = own;
+      this.crowd.release(this.place, own);
+    }
+    if (!this.hasBatch) return;
+    const isFar = dist >= BATCH_FROM;
+    if (isFar !== this.batched) {
+      this.batched = isFar;
+      this.crowd.markBatchDirty();
+    }
+    if (this.batched) {
+      for (let i = 0; i < this.levels.length; i++) this.levels[i]!.object.visible = false;
+    }
   }
 }
 
@@ -1789,14 +1982,22 @@ function copyFigure(from: THREE.Object3D, crowd: Crowd): Double {
       lod.addLevel(level, distance);
     }
     // The Third model has no people as far from the eye as these.
+    let batchCandidate: { mesh: THREE.SkinnedMesh; geo: THREE.BufferGeometry } | null = null;
     for (const { from: distance, cell } of DISTANT_MEN) {
       const far = copyLevel(body.levels.at(-1)!.object);
       far.traverse((o) => {
         if (!isMesh(o)) return;
         o.geometry = distantMan(o.geometry, cell);
         o.castShadow = false;
+        if (!batchCandidate && cell === 0.05 && (o as THREE.SkinnedMesh).isSkinnedMesh) {
+          batchCandidate = { mesh: o as THREE.SkinnedMesh, geo: o.geometry };
+        }
       });
       lod.addLevel(far, distance);
+    }
+    if (batchCandidate) {
+      const { mesh, geo } = batchCandidate as { mesh: THREE.SkinnedMesh; geo: THREE.BufferGeometry };
+      crowd.registerBatch(group, lod, mesh, geo);
     }
     group.add(lod);
   }
@@ -2369,12 +2570,15 @@ class Workshop {
 
   /** Show only the stations whose Avodah is at this hour. Stations in `dormant` are taken away, with their shadows. */
   syncAvodah(dormant: ReadonlySet<string>): void {
+    let changed = false;
     for (const { station, group, body } of this.doubles) {
       const away = dormant.has(station);
       if (group.visible === !away) continue;
       group.visible = !away;
       body?.park(away);
+      changed = true;
     }
+    if (changed) this.crowd.rebuildBatch();
     if (this.kohenGadol) this.kohenGadol.visible = !this.holdGadol && !dormant.has('gadol');
   }
 
@@ -2444,7 +2648,7 @@ class Workshop {
         this.screens = { ...this.screens, roofOpen: () => !roofGroup.visible };
       }
     }
-    this.crowd.finish(this.group);
+    this.crowd.finish(this.group, this.joints);
     if (this.flames.length) {
       const lamps = flameBatch(this.flames);
       this.group.add(lamps.object);
@@ -2470,6 +2674,7 @@ class Workshop {
       PROXY,
       PROXY_SHEET,
       GLOW,
+      ...(this.crowd.sharedBatchMaterial ? [this.crowd.sharedBatchMaterial] : []),
       ...Object.values(this.store.library),
       ...this.store.m.shared,
     ]);
@@ -2483,6 +2688,7 @@ class Workshop {
           to.quaternion.copy(from.quaternion);
           to.scale.copy(from.scale);
         }
+        this.crowd.rebuildBatch();
       },
       setAtmosphere: (state) => { for (const e of this.effects) e.setAtmosphere(state); },
       applyShittah: (options) => this.applyShittah(options),
@@ -3954,9 +4160,18 @@ function buildMishkan(store: Store): BuiltEra {
       // set meet in fifty golden clasps (Kersim) above the Paroches. Shemos 26:1–6, 26:33.
       const ceiling = by1 - 0.02;
       // Within, each Yeri'ah shows its row of Cheruvim, upright for those who come in and look up to the west.
-      const woven = new THREE.PlaneGeometry(10, tentE - tentW).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(mid(tentW, tentE), ceiling - 0.005, 0);
+      // Subtle catenary cloth sag (0.045 amah) between the 4-amah seam lines while pinned at wall rails & seams.
+      const woven = new THREE.PlaneGeometry(10, tentE - tentW, 10, 48).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(mid(tentW, tentE), ceiling - 0.005, 0);
       const [at, uv] = [woven.getAttribute('position'), woven.getAttribute('uv')];
-      for (let i = 0; i < at.count; i++) uv.setXY(i, -at.getZ(i) / YERIAH, (at.getX(i) - tentE) / YERIAH);
+      for (let i = 0; i < at.count; i++) {
+        const px = at.getX(i), pz = at.getZ(i);
+        const span = (((tentE - px) % YERIAH) + YERIAH) % YERIAH;
+        const seamSag = Math.sin((span / YERIAH) * Math.PI);
+        const crossArch = Math.max(0, Math.cos((pz / 5) * Math.PI * 0.5));
+        at.setY(i, at.getY(i) - 0.045 * seamSag * crossArch);
+        uv.setXY(i, -pz / YERIAH, (px - tentE) / YERIAH);
+      }
+      woven.computeVertexNormals();
       rk.add(m.yerios, woven, false);
       for (let i = 1; i < 8; i++) {
         const x = tentE - 4 * i;
@@ -4987,7 +5202,7 @@ function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
   });
   batch(w, m.brightBronze, sepal.build(), around(petals, radius, 4.18), 'yam-sepals', { shadow: null });
   // Two rows of knops (Peka'im), ten in each amah of the circumference of 30. I Melachim 7:24.
-  batch(w, m.brightBronze, new THREE.SphereGeometry(0.055, 5, 4).scale(1, 1.25, 1), [...around(300, radius, 3.92), ...around(300, radius, 3.68, 0.5)], 'yam-knops', { far: [{ shape: farKnop(0.055), from: 9 }] });
+  batch(w, m.brightBronze, new THREE.SphereGeometry(0.055, 6, 5).scale(1, 1.25, 1), [...around(300, radius, 3.92), ...around(300, radius, 3.68, 0.5)], 'yam-knops', { far: [{ shape: farKnop(0.055), from: 9 }] });
   for (const y of [3.56, 4.04]) k.add(m.brightBronze, new THREE.TorusGeometry(radius, 0.045, 6, 96).rotateX(Math.PI / 2).translate(cx, bottom + y, cz), false);
   w.basin(cx, bottom + 4.47, cz, inner);
   // Four spouts, between the groups of oxen.
@@ -5202,7 +5417,7 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
   };
   const turned = (sides: number, line: Profile) => (drop: number): THREE.BufferGeometry =>
     new THREE.LatheGeometry([...line, [0.02, drop + 0.03] as const].map(([x, y]) => new THREE.Vector2(x, y - drop)), sides);
-  const fruit = pair(turned(6, [[0.001, -0.36], [0.055, -0.3], [0.03, -0.25], [body, -0.17], [body, -0.07], [0.04, 0]]));
+  const fruit = pair(turned(8, [[0.001, -0.36], [0.055, -0.3], [0.03, -0.25], [body, -0.17], [body, -0.07], [0.04, 0]]));
   const farFruit = pair(turned(4, [[0.001, -0.36], [0.12, -0.13], [0.03, 0]]));
   const hung = places.flatMap(([x, y, z]) => FRUIT_CORDS.flatMap((h, row) => {
     const r = cordRadius(h) + grip;
@@ -9195,23 +9410,67 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
       tagSource(mikvehWater, 'sheni_beis_hatevilah');
       w.solids.add(mikvehWater);
 
-      // Warming hearth (Medurah, Tamid 1:1) at (-98.5, -8.55, -103.2), r = 1.4, top -7.65 (zero PointLights).
-      const hearthGeo = new THREE.LatheGeometry(
-        [[1.4, 0], [1.4, 0.72], [1.26, 0.9], [0.92, 0.9], [0.85, 0.55], [0.001, 0.55]].map(([r, h]) => new THREE.Vector2(r, h)),
-        18,
-      ).translate(-98.5, -8.55, -103.2);
-      k.add(wallMat, bakeMoked(hearthGeo), true);
-      const medurahEmbers = new THREE.Mesh(new THREE.SphereGeometry(0.88, 12, 4, 0, TAU, 0, Math.PI / 2).scale(1, 0.34, 1).translate(-98.5, -7.95, -103.2), EMBERS);
-      tagSource(medurahEmbers, 'sheni_beis_hatevilah');
-      const medurahGlow = new THREE.Mesh(glowDisc(3.8, 0.52).rotateX(-Math.PI / 2).translate(-98.5, -8.48, -103.2), GLOW);
-      medurahGlow.raycast = () => undefined;
+      // Warming hearth (Medurah, Tamid 1:1) at (-98.5, -8.55, -103.2): 2 coursed wedge-stone rings, ash pit, angular coals & charred logs (-1 draw call, zero PointLights).
+      const hx = -98.5, hy = -8.55, hz = -103.2;
+      k.add(wallMat, bakeMoked(new THREE.CylinderGeometry(1.06, 1.06, 0.47, 14).translate(hx, hy + 0.235, hz)), true);
+      for (let course = 0; course < 2; course++) {
+        const count = course === 0 ? 12 : 11;
+        const ch = course === 0 ? 0.46 : 0.44;
+        const cy = hy + (course === 0 ? 0.23 : 0.68);
+        const phase = course * 0.27;
+        for (let i = 0; i < count; i++) {
+          const ang = (i / count) * TAU + phase;
+          const jitterR = 1.18 + Math.sin(i * 5.7 + course * 3.1) * 0.04;
+          const jitterH = ch + Math.cos(i * 4.3 + course * 2.3) * 0.03;
+          const stoneW = 0.56 + Math.sin(i * 2.9 + course) * 0.04;
+          const block = new THREE.BoxGeometry(0.42, jitterH, stoneW)
+            .rotateY(-ang)
+            .translate(hx + Math.cos(ang) * jitterR, cy + Math.sin(i * 3.7) * 0.015, hz + Math.sin(ang) * jitterR);
+          k.add(wallMat, bakeMoked(block), true);
+        }
+      }
+      // Merged angular glowing coal bed + 4 crossed charred olive/cedar logs radiating inward.
+      const coalGeos: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 14; i++) {
+        const r = i === 0 ? 0.04 : 0.16 + ((i * 0.19) % 0.62);
+        const a = i * 2.39996; // golden angle scatter
+        const s = i < 4 ? 0.22 : 0.13 + ((i * 0.07) % 0.1);
+        const g = new THREE.IcosahedronGeometry(s, 0)
+          .scale(1.15, 0.55 + (i % 3) * 0.12, 0.9)
+          .rotateX(i * 0.7)
+          .rotateY(a)
+          .translate(hx + Math.cos(a) * r, hy + 0.54 + (1 - r) * 0.1, hz + Math.sin(a) * r)
+          .toNonIndexed();
+        coalGeos.push(g);
+      }
+      const medurahEmbers = new THREE.Mesh(mergeGeometries(coalGeos, false)!, EMBERS);
+      for (const g of coalGeos) g.dispose();
       medurahEmbers.name = 'moked-medurah-embers';
-      medurahGlow.name = 'moked-medurah-glow';
-      w.solids.add(medurahEmbers, medurahGlow);
+      medurahEmbers.castShadow = false;
+      tagSource(medurahEmbers, 'sheni_beis_hatevilah');
+      w.solids.add(medurahEmbers);
+      for (let i = 0; i < 4; i++) {
+        const a = i * (Math.PI / 2) + 0.35 + (i % 2) * 0.18;
+        const log = new THREE.CylinderGeometry(0.068, 0.088, 1.48, 7)
+          .rotateZ(Math.PI / 2 - 0.18)
+          .rotateY(a)
+          .translate(hx + Math.cos(a) * 0.18, hy + 0.68 + (i % 2) * 0.05, hz + Math.sin(a) * 0.18);
+        k.add(m.dark, log, false);
+      }
+      // Soft rising ember/heat halo merged into moked-tunnel-lamp-glows (-1 draw call).
+      lampGlows.push(glowDisc(3.6, 0.46).rotateX(-Math.PI / 2).translate(hx, hy + 0.08, hz));
+      lampGlows.push(glowDisc(1.85, 0.52).translate(hx, hy + 1.02, hz));
+      lampGlows.push(glowDisc(1.85, 0.52).rotateY(Math.PI / 2).translate(hx, hy + 1.02, hz));
 
-      // Respectful private facility alcove (Middos 1:9): closed cedar door with bronze lock-indicator latch.
+      // Respectful private facility alcove (Middos 1:9): dressed stone jambs, sill, lintel & closed cedar door with bronze hinges/latch.
+      k.slab(m.shish, -106.4, -106.0, -8.55, -3.9, -106.0, -105.2);
+      k.slab(m.shish, -103.0, -102.6, -8.55, -3.9, -106.0, -105.2);
+      k.slab(m.shish, -106.4, -102.6, -8.55, -8.38, -106.0, -105.1);
       k.slab(m.shish, -106.4, -102.6, -3.9, -3.55, -106.0, -105.2);
       k.slab(m.cedar, -106.0, -103.0, -8.55, -3.9, -105.5, -105.35);
+      k.slab(m.dark, -104.53, -104.47, -8.38, -3.9, -105.35, -105.32);
+      k.slab(m.bronze, -105.95, -105.35, -4.65, -4.51, -105.35, -105.28);
+      k.slab(m.bronze, -105.95, -105.35, -7.75, -7.61, -105.35, -105.28);
       k.slab(m.bronze, -103.55, -103.32, -6.15, -5.92, -105.35, -105.25);
 
       // Chamber sconces.

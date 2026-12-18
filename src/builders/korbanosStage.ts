@@ -319,9 +319,9 @@ function makeContactShadowTexture(): THREE.Texture {
       const nx = (x + 0.5) / S * 2 - 1
       const d = Math.min(1, Math.hypot(nx, ny))
       const falloff = 1 - d * d
-      const a = Math.max(0, falloff * falloff)
+      const a = Math.max(0, Math.pow(falloff, 1.5))
       const o = (y * S + x) * 4
-      px[o] = 18; px[o + 1] = 14; px[o + 2] = 10
+      px[o] = 12; px[o + 1] = 9; px[o + 2] = 6
       px[o + 3] = Math.round(a * 255)
     }
   }
@@ -435,35 +435,34 @@ function sculptedSleeveGeo(shoulder: THREE.Vector3, elbow: THREE.Vector3, wrist:
   return g
 }
 
-/** Closed FrontSide draped Judean mantle wrap sweeping cleanly over both shoulders and down the back with soft pleats. */
+/** Closed FrontSide draped Judean mantle wrap with a smooth C² shoulder-to-hem arc and soft back pleats. */
 function sculptedMantleGeo(): THREE.BufferGeometry {
-  const cols = 16
-  const rows = 9
+  const cols = 20
+  const rows = 14
   const thick = 0.018
   const pos: number[] = []
   const uv: number[] = []
   const idx: number[] = []
+  // Cubic Bezier C²-continuous spine over v ∈ [0, 1]: front chest lip -> rounded shoulder crest -> draped back hem.
+  const bezier = (t: number, p0: number, p1: number, p2: number, p3: number) => {
+    const s = 1 - t
+    return s * s * s * p0 + 3 * s * s * t * p1 + 3 * s * t * t * p2 + t * t * t * p3
+  }
   const sample = (u: number, v: number, outer: boolean): [number, number, number] => {
-    // u in [-1, 1] left-to-right across shoulders; v in [0, 1] from front collar lip -> shoulder crest -> back hem
     const ang = u * Math.PI * 0.48
     const widthAtV = 0.255 * (0.94 + 0.14 * Math.sin(v * Math.PI * 0.85))
     const x = Math.sin(ang) * widthAtV
-    const pleat = 0.011 * Math.sin(u * Math.PI * 4.5) * Math.max(0, v - 0.28)
-    let y: number
-    let z: number
-    if (v < 0.35) {
-      // Sweeps gracefully over the shoulder collar from chest front up to the crest
-      const k = v / 0.35
-      y = 1.335 + 0.115 * Math.sin(k * Math.PI * 0.5) - 0.045 * u * u
-      z = 0.115 * (1 - k) - 0.025 * k + Math.cos(ang) * 0.032
-    } else {
-      // Drapes cleanly down the back in gentle folds
-      const k = (v - 0.35) / 0.65
-      y = 1.45 - 0.58 * k - 0.04 * u * u * (1 - k)
-      z = -0.025 - 0.125 * Math.pow(k, 0.55) - 0.02 * Math.cos(ang) + pleat
-    }
+    // Smoothstep ramp avoids any pleat-onset kink over the shoulders.
+    const pt = Math.max(0, Math.min(1, (v - 0.24) / 0.42))
+    const pleatEnv = pt * pt * (3 - 2 * pt)
+    const pleat = 0.011 * Math.sin(u * Math.PI * 4.5) * pleatEnv
+    const shoulderDrop = 0.044 * u * u * (1 - 0.65 * v * v)
+    const y = bezier(v, 1.335, 1.565, 1.36, 0.87) - shoulderDrop
+    const z = bezier(v, 0.115, 0.055, -0.145, -0.15) + Math.cos(ang) * (0.032 - 0.052 * v) + pleat
+    // Smooth angular blend from upward shoulder normal to backward drape normal.
+    const normAng = Math.PI * 0.5 * v
     const off = outer ? thick : 0
-    return [x * (outer ? 1.03 : 0.99), y + off * (v < 0.35 ? 0.8 : 0.15), z - off * (v < 0.35 ? 0.15 : 0.9)]
+    return [x * (outer ? 1.03 : 0.99), y + off * Math.cos(normAng) * 0.92, z - off * Math.sin(normAng) * 0.92]
   }
   const stride = cols + 1
   const addSheet = (outer: boolean) => {
@@ -521,7 +520,7 @@ function makeMats(lib: MaterialLibrary) {
     owned,
     textures: [splatTexture.texture, shadowTexture, avnetTexture] as THREE.Texture[],
     gold: lib.pureGold, silver: lib.silverVessel, bronze: lib.corinthianBronze, cedar: lib.lebanonCedar, marble: lib.avneiShish,
-    contactShadow: basic({ name: 'korban-contact-shadow', map: shadowTexture, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.FrontSide, ...decal }),
+    contactShadow: basic({ name: 'korban-contact-shadow', map: shadowTexture, transparent: true, opacity: 0.48, depthWrite: false, side: THREE.FrontSide, ...decal }),
     blood: std({ name: 'korban blood', color: 0x8a0710, roughness: 0.3, ...decal }),
     bloodDeep: std({ name: 'korban blood, dried', color: 0x4b0309, roughness: 0.55, ...decal }),
     /** Blood in flight: vivid crimson with a faint emissive floor, so that the arcs stay legible in shade and in the midday sun. */

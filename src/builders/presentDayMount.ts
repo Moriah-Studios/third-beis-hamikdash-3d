@@ -775,9 +775,79 @@ function westernWall(stone: Masonry) {
   }
   stone.use(DRESSED, PALE).arch(0, esplanade - 0.3, -2.1, 4.8, 4.4, 0, 5.1, 10)
   stone.box(0, esplanade + 4.8, -2.1, 14.2, 0.45, 4.9)
-  // Deep recessed shaded gate passage backing the arch so empty sky never shows straight through.
-  stone.use(DRESSED, SHADE).box(0, plaza + 11.7, -0.55, 9.8, esplanade + 4.7 - (plaza + 11.7), 0.7)
-  stone.use(ASHLAR, 0x9b8a6e).box(0, esplanade - 0.3, -0.25, 9.6, 5.0, 0.35)
+  // Helper: recessed stone portal reveal + twin cedar/iron doors with strap hinges & bronze studs (or blocked Herodian infill).
+  // Local frame: +X north along wall, -Z outward toward plaza, +Z inward into Mount. Zero extra draw calls.
+  const recessedDoor = (
+    base: number,
+    halfW: number,
+    height: number,
+    recessZ: number,
+    leaves = 2,
+    arched = true,
+    blocked = false,
+  ) => {
+    const revealD = 0.72;
+    const zBack = recessZ + 0.42;
+    const springH = arched ? Math.max(0.8, height - halfW) : height;
+    // Recessed inner stone reveal jambs + stone threshold sill.
+    stone.use(DRESSED, 0xb8a686);
+    for (const side of [-1, 1]) {
+      stone.box(side * (halfW - 0.14), base, recessZ + revealD * 0.25, 0.28, springH + 0.1, revealD);
+    }
+    stone.use(DRESSED, 0xcebca0).box(0, base - 0.08, recessZ + 0.08, halfW * 2 + 0.3, 0.22, 0.85);
+    if (blocked) {
+      // Stepped coursed Herodian blocking masonry (no flat void).
+      const courses = Math.max(3, Math.round(height / 1.18));
+      const ch = height / courses;
+      for (let r = 0; r < courses; r++) {
+        const y0 = base + 0.14 + r * ch;
+        const cols = r % 2 === 0 ? 3 : 2;
+        const bw = (halfW * 2 - 0.56) / cols;
+        for (let c = 0; c < cols; c++) {
+          const bx = -halfW + 0.28 + (c + 0.5) * bw;
+          stone.use(ASHLAR, (r + c) % 2 ? 0xa99677 : 0xbca887)
+            .box(bx, y0, zBack - 0.12 - ((r + c) % 3) * 0.025, bw - 0.04, ch - 0.05, 0.28);
+        }
+      }
+      stone.use(DRESSED, 0x4b4032).box(0, base + height - 0.16, zBack - 0.16, halfW * 2 - 0.48, 0.14, 0.22);
+      return;
+    }
+    // Deep recessed shadow tympanum backing the arched head.
+    if (arched) {
+      stone.use(DRESSED, SHADE).panel(0, base + 0.1, zBack + 0.14, halfW * 2 - 0.32, height - 0.1, Math.PI);
+    }
+    const leafSpan = halfW * 2 - 0.58;
+    const leafH = arched ? springH + Math.min(0.45, halfW * 0.18) : height - 0.2;
+    const leafW = leafSpan / leaves;
+    const leafZ = zBack - 0.04;
+    // Weathered cedar door leaves.
+    for (let i = 0; i < leaves; i++) {
+      const lx = -leafSpan * 0.5 + (i + 0.5) * leafW;
+      stone.use(DRESSED, i % 2 === 0 ? 0x4a3626 : 0x433022).box(lx, base + 0.14, leafZ, leafW - 0.06, leafH, 0.14);
+      // Recessed vertical center/plank seams.
+      stone.use(DRESSED, 0x2a1f16).box(lx, base + 0.14, leafZ - 0.075, 0.04, leafH, 0.02);
+      // Three iron strap hinges / lock rails per leaf + bronze dome studs.
+      for (const f of [0.16, 0.5, 0.84]) {
+        const sy = base + 0.14 + leafH * f;
+        stone.use(DRESSED, 0x2f2a26).box(lx, sy - 0.08, leafZ - 0.085, leafW - 0.08, 0.16, 0.035);
+        for (const sf of [-0.34, 0, 0.34]) {
+          stone.use(DRESSED, 0x8c6d3f).box(lx + sf * leafW, sy - 0.035, leafZ - 0.11, 0.07, 0.07, 0.035);
+        }
+      }
+    }
+    // Center meeting stile shadow seam for double leaves.
+    if (leaves >= 2) {
+      stone.use(DRESSED, 0x211912).box(0, base + 0.14, leafZ - 0.08, 0.08, leafH, 0.04);
+    }
+    // Upper transom lintel beam under the arch.
+    if (arched) {
+      stone.use(DRESSED, 0x3b2c1e).box(0, base + 0.14 + leafH, leafZ - 0.02, leafSpan + 0.12, 0.22, 0.22);
+    }
+  };
+
+  // Deep recessed shaded gate passage & bronze-studded twin cedar/iron doors inside Chain Gate.
+  stone.use(DRESSED, SHADE).box(0, plaza + 11.7, -0.15, 9.8, esplanade + 4.7 - (plaza + 11.7), 0.4);
+  recessedDoor(esplanade - 0.1, 4.4, 4.85, -1.05, 2, true, false);
   // A low arcade closes the court on the north.
   stone.orient(...photo(304, 1451), bearing(photo(304, 1451), photo(607, 1451))).use(ASHLAR, LIMESTONE)
   for (let i = 0; i < 7; i++) {
@@ -790,7 +860,7 @@ function westernWall(stone: Masonry) {
   // Barclay's Gate (82 m N of SW corner, southern Kotel Plaza): blocked Herodian portal & 7.2 × 2.1 m lintel.
   const [bx, bz] = alongLowM(82.0)
   stone.orient(bx, bz, yaw)
-  stone.use(ASHLAR, 0xb6a381).box(0, plaza - 1.5, -0.18, 5.06, 6.7, 0.36)
+  recessedDoor(plaza - 1.5, 2.53, 6.7, -0.52, 2, false, true)
   stone.use(ASHLAR, LIMESTONE)
   for (const side of [-2.95, 2.95]) stone.box(side, plaza - 1.5, -0.28, 0.84, 6.7, 0.56)
   stone.use(DRESSED, 0xdccba6).box(0, plaza + 5.2, -0.38, 7.2, 2.1, 0.76)
@@ -800,7 +870,7 @@ function westernWall(stone: Masonry) {
   for (const side of [-3.1, 3.1]) stone.box(side, esplanade, -0.5, 1.4, 5.3, 2.2)
   stone.use(DRESSED, PALE).arch(0, esplanade + 2.2, -0.5, 2.4, 2.2, 0, 3.1, 10)
   stone.box(0, esplanade + 5.3, -0.5, 7.9, 0.36, 2.6)
-  stone.use(DRESSED, SHADE).panel(0, esplanade, -0.16, 4.7, 4.3, Math.PI)
+  recessedDoor(esplanade, 2.35, 4.3, -0.62, 2, true, false)
   // Continuous sloped timber Mughrabi Ramp descending cleanly from the gate portal to a grounded plaza landing.
   const rampStartZ = -0.5
   const rampRun = 23.0
@@ -864,12 +934,12 @@ function westernWall(stone: Masonry) {
     stone.use(ASHLAR, LIMESTONE).box(0, courseY0, -0.14, lenM - 0.06, courseH, 0.28)
     stone.use(DRESSED, 0xdccba6).box(0, courseY0 + 0.14, -0.34, lenM - 0.34, courseH - 0.28, 0.22)
   }
-  // Warren's Gate (46.0 m north of Wilson's Arch, directly west of Kodesh HaKodashim axis).
+  // Warren's Gate (46.0 m north of Wilson's Arch, directly west of Kodesh HaKodashim axis — subterranean/blocked).
   const [wgx, wgz] = alongUpM(wilsonFromBend + 46.0)
   stone.orient(wgx, wgz, yawUp)
   stone.use(ASHLAR, LIMESTONE)
   for (const side of [-3.42, 3.42]) stone.box(side, -14.8, -0.32, 0.85, 7.5, 0.64)
-  stone.use(DRESSED, SHADE).panel(0, -14.8, -0.16, 6.0, 7.5, Math.PI)
+  recessedDoor(-14.8, 3.0, 7.5, -0.52, 2, false, true)
   stone.use(DRESSED, 0xdccba6).box(0, -7.3, -0.42, 7.4, 1.6, 0.84)
   stone.use(DRESSED, PALE).box(0, -5.7, -0.48, 7.7, 0.28, 0.96)
   // Northern Western Wall gate portals (Cotton Merchants', Iron, Inspector's) along bend -> nw.
@@ -882,7 +952,7 @@ function westernWall(stone: Masonry) {
     for (const side of [-halfW - 0.7, halfW + 0.7]) stone.box(side, esplanade, -0.5, 1.4, totalH, 2.2)
     stone.use(DRESSED, PALE).arch(0, esplanade + springH, -0.5, halfW, 2.2, 0, halfW + 0.65, 10)
     stone.box(0, esplanade + totalH, -0.5, (halfW + 1.5) * 2, 0.36, 2.6)
-    stone.use(DRESSED, SHADE).panel(0, esplanade, -0.16, halfW * 2 - 0.1, springH + halfW - 0.1, Math.PI)
+    recessedDoor(esplanade, halfW - 0.05, springH + halfW - 0.1, -0.62, 2, true, false)
   }
   stone.orient()
 }
