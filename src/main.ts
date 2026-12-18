@@ -1722,6 +1722,9 @@ async function boot(): Promise<Temple> {
           setSanctuaryCutaway(false);
           hud.sync();
         },
+        onRedraw() {
+          if (deterministic) draw(true);
+        },
       });
       cutaway.setLanguage(lang);
       addOverlay(cutaway.group);
@@ -1739,6 +1742,7 @@ async function boot(): Promise<Temple> {
         if (deterministic) film.setCamera(templeMeters(pos), templeMeters(target), fov);
         else film.flyTo(templeMeters(pos), templeMeters(target), fov);
       }
+      if (deterministic) draw(true);
     },
   );
   const setSanctuaryCutaway = (on: boolean): void => {

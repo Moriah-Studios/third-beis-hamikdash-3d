@@ -148,7 +148,7 @@ const TINT: Partial<Record<Mat, { of: Mat; tint: P3 }>> = {
 /** 'dark' beside limestone is this tint of it: the deep shade in a window or a hearth. */
 const SHADE: P3 = [0.016, 0.012, 0.008];
 /** The materials that read a tint. Every mesh of theirs must carry one. */
-const TINTED: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'inCarved']);
+const TINTED: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'inCarved', 'inRelief', 'inSatin']);
 /** One relief register is half of its tile (gold-cheruvim-relief-v3.webp has two rows). At this size it is 6 amos high. */
 const RELIEF_TILE = 12 * AMAH;
 
@@ -870,8 +870,15 @@ export class Kit {
         const errors = levels.map((k) => Math.max(...list.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
         parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
       }
+      // Coalesce placed ornaments across all wings inside this section (preserves source, roof, variant & SECTOR cap).
+      const coalesced = new Map<string, THREE.Matrix4[]>();
       for (const [key, matrices] of placed) {
         const name = key.slice(0, key.indexOf('|'));
+        const list = coalesced.get(name);
+        if (list) list.push(...matrices);
+        else coalesced.set(name, [...matrices]);
+      }
+      for (const [name, matrices] of coalesced) {
         const ornament = this.ornaments(name);
         const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
         for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m))) {
@@ -997,8 +1004,39 @@ function bakeGroundContactAO(color: Uint8Array, pos: THREE.BufferAttribute | THR
 }
 
 /** The same, with the tint of each part and optional baked contact AO in its corners. */
+function bakeInteriorWarmth(
+  color: Uint8Array,
+  pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  tint: P3,
+): void {
+  const floorY = FLOOR * AMAH;
+  const count = pos.count;
+  for (let i = 0; i < count; i++) {
+    const x = pos.getX(i) / AMAH;
+    const y = (pos.getY(i) - floorY) / AMAH;
+    const z = pos.getZ(i) / AMAH;
+    // Warm amber lamp/vessel band (FLOOR + 3..9 amos), transitioning to deeper bronze-umber upper corners.
+    const band = Math.exp(-(((y - 6.0) / 10.5) ** 2));
+    const upper = THREE.MathUtils.clamp((y - 11) / 24, 0, 1);
+    const menorah = Math.exp(-(((x + 100) / 20) ** 2 + ((z - 7.5) / 14) ** 2));
+    const shulchan = Math.exp(-(((x + 100) / 18) ** 2 + ((z + 7.5) / 14) ** 2));
+    const incense = Math.exp(-(((x + 95) / 14) ** 2 + (z / 12) ** 2));
+    const devir = x < -114 ? Math.exp(-(((x + 124) / 12) ** 2 + (z / 10) ** 2)) : 0;
+    const warmth = Math.min(1, band * (0.45 + 0.55 * Math.max(menorah, shulchan * 0.65, incense * 0.85, devir * 0.55)));
+    const corner = Math.min(1, upper * 0.65 + (Math.abs(z) > 8.2 ? 0.14 : 0));
+    const r = THREE.MathUtils.clamp(tint[0] * (0.86 + 0.18 * warmth - 0.14 * corner), 0.58, 1.0);
+    const g = THREE.MathUtils.clamp(tint[1] * (0.78 + 0.16 * warmth - 0.18 * corner), 0.48, 1.0);
+    const b = THREE.MathUtils.clamp(tint[2] * (0.66 + 0.10 * warmth - 0.22 * corner), 0.36, 1.0);
+    const o = i * 4;
+    color[o] = Math.round(r * 255);
+    color[o + 1] = Math.round(g * 255);
+    color[o + 2] = Math.round(b * 255);
+  }
+}
+
 function joinTinted(parts: readonly Part[], level: number, mat?: Mat): THREE.BufferGeometry {
   const applyAO = mat === 'limestone' || mat === 'wave';
+  const applyWarmth = mat === 'inRelief' || mat === 'inSatin';
   const alike = new Map<P3 | undefined, Part[]>();
   for (const part of parts) {
     const list = alike.get(part.tint);
@@ -1020,6 +1058,8 @@ function joinTinted(parts: readonly Part[], level: number, mat?: Mat): THREE.Buf
     if (applyAO && tint !== SHADE) {
       const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute);
       bakeGroundContactAO(color, pos, nrm, tint, box.min.y, box.max.y);
+    } else if (applyWarmth) {
+      bakeInteriorWarmth(color, pos, tint);
     }
     return g.setAttribute('color', new THREE.BufferAttribute(color, 4, true));
   });

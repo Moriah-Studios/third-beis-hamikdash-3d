@@ -3103,44 +3103,69 @@ export class TempleEngine {
 
   private addAzarahBeams(): void {
     const rand = seededRandom(310);
-    const fall = new THREE.Vector3();
+    const specs: { foot: THREE.Vector3; length: number; r0: number; r1: number; strength: number }[] = [];
     for (let i = 0; i < 6; i++) {
       const length = 105 + rand() * 40;
       const radius = 3.2 + rand() * 4;
-      const mesh = new THREE.Mesh(
-        createSunbeamGeometry(length, radius * 0.6, radius * 1.5),
-        createVolumetricSunbeamMaterial({ softness: 3.4, dust: 0.6 }));
-      mesh.material.uniforms.uSeed!.value = i * 1.7;
       const foot = new THREE.Vector3(lerp(-26, 30, rand()), 2, lerp(-24, 24, (i + rand() * 0.7) / 6));
-      this.registerBeam({
-        mesh, strength: 0.015 + rand() * 0.011,
-        aim: (sun) => {
-          mesh.position.copy(foot).addScaledVector(sun, length);
-          mesh.quaternion.setFromUnitVectors(DOWN, fall.copy(sun).negate());
-          return 1;
-        },
-      });
+      specs.push({ foot, length, r0: radius * 0.6, r1: radius * 1.5, strength: 0.015 + rand() * 0.011 });
     }
     // Two grand ceremonial shafts slanting across the 40-amah Ulam portal & eastern axial steps at dawn/afternoon.
-    for (const [fx, fy, fz, rad, strength, seed] of [
-      [-23, 12, 0, 6.2, 0.026, 11.4],
-      [16, 4, 0, 5.4, 0.02, 19.2],
+    for (const [fx, fy, fz, rad, strength] of [
+      [-23, 12, 0, 6.2, 0.026],
+      [16, 4, 0, 5.4, 0.02],
     ] as const) {
-      const length = 118;
-      const mesh = new THREE.Mesh(
-        createSunbeamGeometry(length, rad * 0.55, rad * 1.65),
-        createVolumetricSunbeamMaterial({ softness: 3.0, dust: 0.72 }));
-      mesh.material.uniforms.uSeed!.value = seed;
-      const foot = new THREE.Vector3(fx, fy, fz);
-      this.registerBeam({
-        mesh, strength,
-        aim: (sun) => {
-          mesh.position.copy(foot).addScaledVector(sun, length);
-          mesh.quaternion.setFromUnitVectors(DOWN, fall.copy(sun).negate());
-          return 1;
-        },
-      });
+      specs.push({ foot: new THREE.Vector3(fx, fy, fz), length: 118, r0: rad * 0.55, r1: rad * 1.65, strength });
     }
+    // Batch all 8 shafts into 1 BufferGeometry + 1 ShaderMaterial (cuts 7 draw calls & 7 shader switches).
+    const parts: THREE.BufferGeometry[] = [];
+    const offsets: { start: number; count: number; foot: THREE.Vector3; length: number }[] = [];
+    let cursor = 0;
+    let avgStrength = 0;
+    for (const s of specs) {
+      const g = createSunbeamGeometry(s.length, s.r0, s.r1);
+      const count = g.getAttribute('position').count;
+      offsets.push({ start: cursor, count, foot: s.foot, length: s.length });
+      cursor += count;
+      avgStrength += s.strength;
+      parts.push(g);
+    }
+    avgStrength /= specs.length;
+    const merged = mergeGeometries(parts, false)!;
+    for (const g of parts) g.dispose();
+    const posAttr = merged.getAttribute('position') as THREE.BufferAttribute;
+    const basePos = new Float32Array(posAttr.array);
+    const mat = createVolumetricSunbeamMaterial({ softness: 3.3, dust: 0.63 });
+    mat.uniforms.uSeed!.value = 1.7;
+    const mesh = new THREE.Mesh(merged, mat);
+    const fall = new THREE.Vector3();
+    const invQ = new THREE.Quaternion();
+    const localFoot = new THREE.Vector3();
+    this.registerBeam({
+      mesh,
+      strength: avgStrength,
+      aim: (sun) => {
+        mesh.position.set(0, 0, 0);
+        mesh.quaternion.setFromUnitVectors(DOWN, fall.copy(sun).negate());
+        invQ.copy(mesh.quaternion).invert();
+        const dst = posAttr.array as Float32Array;
+        for (const o of offsets) {
+          localFoot.copy(o.foot).applyQuaternion(invQ);
+          const ox = localFoot.x;
+          const oy = localFoot.y + o.length;
+          const oz = localFoot.z;
+          const end = (o.start + o.count) * 3;
+          for (let k = o.start * 3; k < end; k += 3) {
+            dst[k] = basePos[k]! + ox;
+            dst[k + 1] = basePos[k + 1]! + oy;
+            dst[k + 2] = basePos[k + 2]! + oz;
+          }
+        }
+        posAttr.needsUpdate = true;
+        merged.computeBoundingSphere();
+        return 1;
+      },
+    });
   }
 
   private registerBeam(beam: Beam): SunbeamHandle {

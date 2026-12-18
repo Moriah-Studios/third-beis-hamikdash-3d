@@ -687,7 +687,7 @@ export function buildHuldahInterior(
   glow.fillRect(0, 0, 128, 128);
   const texture = new THREE.CanvasTexture(glow.canvas);
   const spill = material(Object.assign(new THREE.MeshBasicMaterial({
-    map: texture, color: 0xffc17d, transparent: true, opacity: 0.27, depthWrite: false,
+    map: texture, color: 0xffb96c, transparent: true, opacity: 0.34, depthWrite: false,
   }), { defines: { TB_NO_POINT_LIGHTS: '' } }));
   spill.addEventListener('dispose', () => texture.dispose());
   instances(new THREE.PlaneGeometry(), spill, glowPoses);
@@ -704,6 +704,42 @@ export function buildHuldahInterior(
     const uv = g.getAttribute('uv'), p = g.getAttribute('position');
     for (let i = 0; i < uv.count; i++) uv.setY(i, 0.52 + (p.getZ(i) - exit) / 12);
     add(g, spill);
+  }
+
+  // Bake per-vertex warm radial lamp-bounce falloff and subtle niche-lip soot darkening onto ashlar & vaults (0 extra PointLights / draws).
+  const stoneGeos = parts.get(limestone);
+  if (stoneGeos?.length && flames.length) {
+    const amber = new THREE.Color(0xffcb85);
+    const coolVault = new THREE.Color(0x8b857b);
+    const tmp = new THREE.Color();
+    for (const g of stoneGeos) {
+      const pos = g.getAttribute('position');
+      const col = g.getAttribute('color');
+      if (!pos || !col) continue;
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+        let warm = 0;
+        let soot = 0;
+        for (const [fx, fy, fz] of flames) {
+          const dx = px - fx, dy = py - fy, dz = pz - fz;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          warm = Math.max(warm, Math.exp(-d2 / 8.5));
+          // Darkened soot plume just above each niche lip.
+          if (Math.abs(dx) < 0.58 && dy > 0.36 && dy < 1.05 && Math.abs(dz) < 0.34) {
+            const sAmt = (1 - Math.abs(dx) / 0.58) * (1 - Math.abs(dy - 0.66) / 0.42) * (1 - Math.abs(dz) / 0.34);
+            soot = Math.max(soot, Math.max(0, sAmt) * 0.42);
+          }
+        }
+        const localFloor = floor(pz);
+        const crownFade = THREE.MathUtils.clamp((py - (localFloor + 3.0)) / 2.2, 0, 1);
+        tmp.fromBufferAttribute(col, i);
+        tmp.lerp(coolVault, crownFade * (1 - warm) * 0.38);
+        tmp.lerp(amber, warm * 0.36);
+        tmp.multiplyScalar(1 + warm * 0.18 - soot);
+        col.setXYZ(i, Math.min(1, tmp.r), Math.min(1, tmp.g), Math.min(1, tmp.b));
+      }
+      col.needsUpdate = true;
+    }
   }
 
   for (const [mat, geometries] of parts) {

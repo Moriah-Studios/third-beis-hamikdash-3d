@@ -899,8 +899,16 @@ class Kit {
     const geo = uv && tile
       ? applyBoxUV(source, [tile[0] / AMAH, tile[1] / AMAH])
       : source.index ? source.toNonIndexed() : source;
+    const keepColor = (mat as THREE.MeshStandardMaterial).vertexColors === true;
     for (const name of Object.keys(geo.attributes)) {
-      if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+      if (name !== 'position' && name !== 'normal' && name !== 'uv' && !(keepColor && name === 'color')) {
+        geo.deleteAttribute(name);
+      }
+    }
+    if (keepColor && !geo.getAttribute('color')) {
+      const count = geo.getAttribute('position').count;
+      const white = new Float32Array(count * 3).fill(1);
+      geo.setAttribute('color', new THREE.BufferAttribute(white, 3));
     }
     let byMaterial = this.parts.get(this.entry);
     if (!byMaterial) this.parts.set(this.entry, byMaterial = new Map());
@@ -8635,6 +8643,17 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
   const c = mid(a, b);
   const r = (b - a) / 2;
   nikanorWall(new Face(k, [x0, 0, 0], EAST), m.limestone, half, top, thick, nashim, yisrael);
+  const leviteLampGlows: THREE.BufferGeometry[] = [];
+  const leviteWallMat = (m.limestone as THREE.MeshStandardMaterial).clone();
+  leviteWallMat.name = 'levite-vault-warm-stone';
+  leviteWallMat.onBeforeCompile = (m.limestone as THREE.MeshStandardMaterial).onBeforeCompile;
+  leviteWallMat.customProgramCacheKey = (m.limestone as THREE.MeshStandardMaterial).customProgramCacheKey;
+  leviteWallMat.vertexColors = true;
+  leviteWallMat.emissive = new THREE.Color('#6c4422');
+  leviteWallMat.emissiveIntensity = 0.36;
+  leviteWallMat.defines = { ...leviteWallMat.defines, TB_NO_POINT_LIGHTS: '' };
+  leviteWallMat.side = THREE.FrontSide;
+  w.ownMaterial(leviteWallMat);
   for (const s of signs) {
     const u = s * c;
     for (const [d0, d1] of [[thick, thick + 0.35], [-0.35, 0]] as const) {
@@ -8653,17 +8672,15 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
     // Interior marble paving spans the full chamber depth x ∈ [16, 25], z ∈ ±[15, 26].
     w.about('sheni_levite_vaults', () => {
       low.box(m.pave, s * 20.5 - 5.5, s * 20.5 + 5.5, 0, 0.04, -9, 0);
-      // Paired warm wall oil-lamp sconces on the western chamber wall (zero dynamic PointLights).
+      // Paired pinched oil-lamp sconces on bronze brackets with soot-darkened arch backing (zero PointLights).
       for (const lz of [17.5, 23.5]) {
         const lu = s * lz;
-        low.box(m.bronze, lu - 0.14, lu + 0.14, 3.3, 3.55, -8.98, -8.62);
-        low.add(EMBERS, new THREE.SphereGeometry(0.11, 8, 6).translate(lu, 3.65, -8.72), false);
-        const lampGlow = new THREE.Mesh(glowDisc(1.5, 0.42), GLOW);
-        lampGlow.position.set(x0 - 8.66, nashim + 3.65, lu);
-        lampGlow.rotation.y = Math.PI / 2;
-        lampGlow.raycast = () => undefined;
-        lampGlow.name = 'levite-vault-lamp-glow';
-        w.solids.add(lampGlow);
+        low.box(m.dark, lu - 0.28, lu + 0.28, 3.62, 4.42, -9.0, -8.94);
+        low.box(m.bronze, lu - 0.08, lu + 0.08, 3.18, 3.48, -8.98, -8.62);
+        low.box(m.bronze, lu - 0.2, lu + 0.2, 3.44, 3.53, -8.9, -8.52);
+        low.add(m.bronze, new THREE.CylinderGeometry(0.18, 0.11, 0.13, 10).scale(1.0, 1.0, 1.25).translate(lu, 3.58, -8.7), false);
+        low.add(EMBERS, new THREE.ConeGeometry(0.055, 0.19, 8).translate(lu, 3.72, -8.62), false);
+        leviteLampGlows.push(glowDisc(1.55, 0.44).rotateY(Math.PI / 2).translate(x0 - 8.66, nashim + 3.68, lu));
       }
     });
     for (const z of vaults) w.about('sheni_levite_vaults', () => {
@@ -8671,10 +8688,33 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
       for (const e of signs) low.box(m.shish, v + e * (vh + 0.35) - 0.35, v + e * (vh + 0.35) + 0.35, 0, vaultHeight - vh, thick, thick + 0.4);
       low.cut(m.shish, archRing(v, vaultHeight - vh, vh, vh + 0.7), thick, thick + 0.4, 8);
       low.box(m.pave, v - vh, v + vh, 0, 0.04, 0, thick);
-      low.cut(m.limestone, archRing(v, vaultHeight - vh, vh, vh + 0.45), -9, 0, 8);
+      const archGeo = new THREE.ExtrudeGeometry(archRing(v, vaultHeight - vh, vh, vh + 0.45), { depth: 9, bevelEnabled: false, curveSegments: 8 });
+      archGeo.translate(0, 0, -9);
+      const pos = archGeo.getAttribute('position');
+      const cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+        const lampD = Math.min(Math.hypot(px - s * 17.5, py - 3.68, pz + 8.7), Math.hypot(px - s * 23.5, py - 3.68, pz + 8.7));
+        const warm = Math.exp(-(lampD * lampD) / 36);
+        const back = smoothstep(-pz, 2, 9);
+        const base = 0.78 - 0.16 * back;
+        cols[i * 3] = Math.min(1.22, base + warm * 0.44);
+        cols[i * 3 + 1] = Math.min(1.06, base * 0.96 + warm * 0.28);
+        cols[i * 3 + 2] = Math.max(0.54, base * 0.88 + warm * 0.06);
+      }
+      archGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      low.add(leviteWallMat, archGeo, true);
       // One leaf of cedar stands open against the side of the doorway.
       low.box(m.cedar, v + s * vh - (s > 0 ? 0.2 : 0), v + s * vh + (s > 0 ? 0 : 0.2), 0.03, vaultHeight - vh, 0.5, thick - 0.2);
     });
+  }
+  if (leviteLampGlows.length) {
+    const mergedGlow = mergeGeometries(leviteLampGlows, false)!;
+    for (const g of leviteLampGlows) g.dispose();
+    const lampGlow = new THREE.Mesh(mergedGlow, GLOW);
+    lampGlow.raycast = () => undefined;
+    lampGlow.name = 'levite-vault-lamp-glows';
+    w.solids.add(lampGlow);
   }
   fine(w, 'nikanor-doors', 55, (kit) => {
     const [g, under] = [new Face(kit, [x0, yisrael, 0], EAST), new Face(kit, [x0, nashim, 0], EAST)];
@@ -8950,62 +8990,93 @@ function azarahAmahChannel(
 /** Where Beis HaMoked stands: half within the Azarah and half outside, at the westernmost of the northern gates. */
 const MOKED = { x: -80, x0: -92, x1: -68, outer: 79.4, inner: 57 } as const;
 
-/** Build an inward-facing FrontSide barrel vault along Z or X spanning [lo, hi] across [a0, a1] with springY -> crownY. */
-function barrelVaultShell(
-  kit: Kit,
-  mat: THREE.Material,
-  axis: 'z' | 'x',
-  u0: number,
-  u1: number,
-  c0: number,
-  c1: number,
-  springY: number,
-  crownY: number,
-  seg = 16,
-): void {
-  const half = (c1 - c0) / 2;
-  const center = (c0 + c1) / 2;
-  const rise = crownY - springY;
-  const thick = 0.5;
-  const outer = new THREE.Shape();
-  outer.moveTo(-(half + thick), 0);
-  outer.lineTo(-(half + thick), rise + thick);
-  outer.lineTo(half + thick, rise + thick);
-  outer.lineTo(half + thick, 0);
-  outer.lineTo(half, 0);
-  for (let i = 0; i <= seg; i++) {
-    const ang = (i / seg) * Math.PI;
-    outer.lineTo(Math.cos(ang) * half, Math.sin(ang) * rise);
-  }
-  outer.closePath();
-  const depth = u1 - u0;
-  const geo = new THREE.ExtrudeGeometry(outer, { depth, bevelEnabled: false, curveSegments: seg });
-  if (axis === 'z') {
-    geo.translate(center, springY, u0);
-  } else {
-    geo.rotateY(Math.PI / 2);
-    geo.translate(u0, springY, center);
-  }
-  kit.add(mat, geo, true);
-}
-
 /** Build the navigable 3-flight Mesibah and underground Beis HaTevilah chamber beneath Beis HaMoked (Middos 1:9, Tamid 1:1). */
 function mokedUndergroundPassage(w: Workshop, floor: number): void {
   const { kit: k, m } = w;
   w.about('moked_mikveh_tunnel', () => {
-    const wallMat = m.limestone;
     const stepMat = m.shish;
     const lampMat = EMBERS;
+    const lampPos: [number, number, number][] = [
+      [-90.8, -5.2, -79], [-87.6, -5.2, -79],
+      [-90.8, -5.2, -83.5], [-87.6, -5.2, -83.5],
+      [-90.8, -5.2, -88], [-87.6, -5.2, -88],
+      [-90.8, -5.2, -92.5], [-87.6, -5.2, -92.5],
+      [-107.7, -5.3, -99.0], [-96.3, -5.3, -94.0],
+    ];
+    const bakeMoked = (geo: THREE.BufferGeometry): THREE.BufferGeometry => {
+      const pos = geo.getAttribute('position');
+      const cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+        let warm = 0;
+        for (const [lx, ly, lz] of lampPos) {
+          const d2 = (px - lx) ** 2 + (py - ly) ** 2 + (pz - lz) ** 2;
+          warm = Math.max(warm, Math.exp(-d2 / 26));
+        }
+        const hearthD2 = (px + 98.5) ** 2 + (py + 8.0) ** 2 + (pz + 103.2) ** 2;
+        const hearth = Math.exp(-hearthD2 / 30);
+        const mikvehDist = Math.hypot(px + 104.0, pz + 99.0);
+        const aqua = py < -6.2 ? Math.exp(-(Math.max(0, mikvehDist - 2.6) ** 2) / 9) * smoothstep(-py, 6.2, 8.6) : 0;
+        const crownCool = smoothstep(py, -5.0, -2.1) * 0.14;
+        const base = 0.72 - crownCool;
+        cols[i * 3] = Math.min(1.28, base + warm * 0.48 + hearth * 0.52 - aqua * 0.14);
+        cols[i * 3 + 1] = Math.min(1.10, base * 0.96 + warm * 0.31 + hearth * 0.28 + aqua * 0.18);
+        cols[i * 3 + 2] = Math.min(1.08, Math.max(0.46, base * 0.90 + warm * 0.08 + hearth * 0.04 + aqua * 0.32));
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      return geo;
+    };
+    const wallMat = (m.limestone as THREE.MeshStandardMaterial).clone();
+    wallMat.name = 'moked-tunnel-warm-stone';
+    wallMat.onBeforeCompile = (m.limestone as THREE.MeshStandardMaterial).onBeforeCompile;
+    wallMat.customProgramCacheKey = (m.limestone as THREE.MeshStandardMaterial).customProgramCacheKey;
+    wallMat.vertexColors = true;
+    wallMat.emissive = new THREE.Color('#784b26');
+    wallMat.emissiveIntensity = 0.42;
+    wallMat.defines = { ...wallMat.defines, TB_NO_POINT_LIGHTS: '' };
+    wallMat.side = THREE.FrontSide;
+    w.ownMaterial(wallMat);
+    const warmSlab = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => {
+      if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6 || z1 - z0 < 1e-6) return;
+      const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate(mid(x0, x1), mid(y0, y1), mid(z0, z1));
+      k.add(wallMat, bakeMoked(g), true);
+    };
+    const warmVault = (axis: 'z' | 'x', u0: number, u1: number, c0: number, c1: number, springY: number, crownY: number, seg = 16): void => {
+      const half = (c1 - c0) / 2;
+      const center = (c0 + c1) / 2;
+      const rise = crownY - springY;
+      const thick = 0.5;
+      const outer = new THREE.Shape();
+      outer.moveTo(-(half + thick), 0);
+      outer.lineTo(-(half + thick), rise + thick);
+      outer.lineTo(half + thick, rise + thick);
+      outer.lineTo(half + thick, 0);
+      outer.lineTo(half, 0);
+      for (let i = 0; i <= seg; i++) {
+        const ang = (i / seg) * Math.PI;
+        outer.lineTo(Math.cos(ang) * half, Math.sin(ang) * rise);
+      }
+      outer.closePath();
+      const geo = new THREE.ExtrudeGeometry(outer, { depth: u1 - u0, bevelEnabled: false, curveSegments: seg });
+      if (axis === 'z') geo.translate(center, springY, u0);
+      else {
+        geo.rotateY(Math.PI / 2);
+        geo.translate(u0, springY, center);
+      }
+      k.add(wallMat, bakeMoked(geo), true);
+    };
+    const lampGlows: THREE.BufferGeometry[] = [];
     const addLamp = (lx: number, ly: number, lz: number, yaw = 0): void => {
-      k.slab(m.bronze, lx - 0.14, lx + 0.14, ly - 0.25, ly, lz - 0.14, lz + 0.14);
-      k.add(lampMat, new THREE.SphereGeometry(0.11, 8, 6).translate(lx, ly + 0.08, lz), false);
-      const disc = glowDisc(2.2, 0.48);
-      const mesh = new THREE.Mesh(disc, GLOW);
-      mesh.position.set(lx, ly + 0.1, lz);
-      mesh.rotation.y = yaw;
-      mesh.raycast = () => undefined;
-      mesh.name = 'moked-tunnel-lamp-glow';
-      w.solids.add(mesh);
+      // Bronze wall bracket + shallow pinched oil bowl + upright glowing wick + soot halo (zero PointLights).
+      const ox = Math.sin(yaw) * 0.14;
+      const oz = Math.cos(yaw) * 0.14;
+      k.slab(m.dark, lx - ox * 1.15 - Math.abs(oz) * 0.24 - 0.04, lx - ox * 1.15 + Math.abs(oz) * 0.24 + 0.04,
+        ly + 0.18, ly + 0.92, lz - oz * 1.15 - Math.abs(ox) * 0.24 - 0.04, lz - oz * 1.15 + Math.abs(ox) * 0.24 + 0.04);
+      k.slab(m.bronze, lx - 0.09, lx + 0.09, ly - 0.28, ly, lz - 0.09, lz + 0.09);
+      k.slab(m.bronze, lx - 0.2, lx + 0.2, ly - 0.04, ly + 0.05, lz - 0.2, lz + 0.2);
+      k.add(m.bronze, new THREE.CylinderGeometry(0.18, 0.11, 0.12, 10).scale(1, 1, 1.28).rotateY(yaw).translate(lx + ox * 0.45, ly + 0.09, lz + oz * 0.45), false);
+      k.add(lampMat, new THREE.ConeGeometry(0.052, 0.19, 8).translate(lx + ox * 0.95, ly + 0.22, lz + oz * 0.95), false);
+      lampGlows.push(glowDisc(2.25, 0.5).rotateY(yaw).translate(lx, ly + 0.14, lz));
     };
 
     // Flight 1 (S -> N): x ∈ [-88.8, -86.2], z ∈ [-76.7, -71.75], y: 16.05 -> 12.45 (9 treads, 0.55 x 0.40).
@@ -9016,15 +9087,15 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
       k.slab(stepMat, -88.8, -86.2, yTop - 0.45, yTop, z0, z1);
     }
     // Shaft walls framing Flight 1 below deck.
-    k.slab(wallMat, -89.2, -88.8, 11.8, floor, -76.8, -71.75);
-    k.slab(wallMat, -86.2, -85.8, 11.8, floor, -76.8, -71.75);
-    k.slab(wallMat, -88.8, -86.2, 11.8, floor, -71.75, -71.35);
+    warmSlab(-89.2, -88.8, 11.8, floor, -76.8, -71.75);
+    warmSlab(-86.2, -85.8, 11.8, floor, -76.8, -71.75);
+    warmSlab(-88.8, -86.2, 11.8, floor, -71.75, -71.35);
 
     // Landing 1: x ∈ [-88.8, -86.2], z ∈ [-79.0, -76.7], floor 12.45, ceiling 17.8.
     k.slab(stepMat, -88.8, -86.2, 11.9, 12.45, -79.0, -76.7);
-    k.slab(wallMat, -89.2, -86.2, 17.6, 18.2, -79.2, -76.7);
-    k.slab(wallMat, -89.2, -88.8, 11.9, 17.8, -79.2, -76.7);
-    k.slab(wallMat, -88.8, -70.0, 11.9, 18.2, -79.4, -79.0); // north perimeter backing
+    warmSlab(-89.2, -86.2, 17.6, 18.2, -79.2, -76.7);
+    warmSlab(-89.2, -88.8, 11.9, 17.8, -79.2, -76.7);
+    warmSlab(-88.8, -70.0, 11.9, 18.2, -79.4, -79.0); // north perimeter backing
 
     // Flight 2 (W -> E): x ∈ [-86.2, -73.0], z ∈ [-79.0, -76.4], y: 12.45 -> 2.85 (24 treads, 0.55 x 0.40).
     for (let i = 0; i < 24; i++) {
@@ -9033,14 +9104,14 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
       const yTop = 12.45 - (i + 1) * 0.4;
       k.slab(stepMat, x0, x1, yTop - 0.5, yTop, -79.0, -76.4);
       const ceilLo = 17.8 - (i / 24) * 8.8;
-      k.slab(wallMat, x0, x1, ceilLo, Math.min(ceilLo + 0.6, floor - 0.4), -79.0, -76.4);
+      warmSlab(x0, x1, ceilLo, Math.min(ceilLo + 0.6, floor - 0.4), -79.0, -76.4);
     }
-    k.slab(wallMat, -86.2, -73.0, 2.2, 15.2, -76.4, -76.2); // south wall separating Flight 2 from Flight 3 (open east of -73.0 for Landing 2!)
+    warmSlab(-86.2, -73.0, 2.2, 15.2, -76.4, -76.2); // south wall separating Flight 2 from Flight 3 (open east of -73.0 for Landing 2!)
 
     // Landing 2: x ∈ [-73.0, -70.4], z ∈ [-79.0, -73.6] (full turn to Flight 3), floor 2.85, ceiling 9.0.
     k.slab(stepMat, -73.0, -70.4, 2.2, 2.85, -79.0, -73.6);
-    k.slab(wallMat, -70.4, -70.0, -9.0, 9.6, -79.2, -73.4);
-    k.slab(wallMat, -73.0, -70.4, 8.8, 9.4, -79.2, -73.4);
+    warmSlab(-70.4, -70.0, -9.0, 9.6, -79.2, -73.4);
+    warmSlab(-73.0, -70.4, 8.8, 9.4, -79.2, -73.4);
 
     // Flight 3 (E -> W): x ∈ [-88.4, -73.0], z ∈ [-76.2, -73.6], y: 2.85 -> -8.55 (28 treads, 0.55 x 0.407).
     for (let i = 0; i < 28; i++) {
@@ -9049,20 +9120,20 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
       const yTop = 2.85 - (i + 1) * (11.4 / 28);
       k.slab(stepMat, x0, x1, yTop - 0.55, yTop, -76.2, -73.6);
       const ceilLo = 9.0 - (i / 28) * 11.2;
-      k.slab(wallMat, x0, x1, ceilLo, ceilLo + 0.55, -76.2, -73.6);
+      warmSlab(x0, x1, ceilLo, ceilLo + 0.55, -76.2, -73.6);
     }
-    k.slab(wallMat, -91.2, -70.4, -9.2, 9.0, -73.6, -73.2); // south backing wall for Flight 3
+    warmSlab(-91.2, -70.4, -9.2, 9.0, -73.6, -73.2); // south backing wall for Flight 3
 
     // Landing 3: x ∈ [-91.0, -88.4], z ∈ [-76.2, -73.6], floor -8.55, ceiling -2.2.
     k.slab(stepMat, -91.0, -88.4, -9.15, -8.55, -76.2, -73.6);
-    k.slab(wallMat, -91.5, -91.0, -9.15, -2.0, -76.5, -73.4);
-    k.slab(wallMat, -91.2, -87.4, -2.4, -1.8, -76.5, -73.4);
+    warmSlab(-91.5, -91.0, -9.15, -2.0, -76.5, -73.4);
+    warmSlab(-91.2, -87.4, -2.4, -1.8, -76.5, -73.4);
 
     // Winding Mesibah Corridor N: x ∈ [-91.0, -87.4], z ∈ [-96.0, -76.2], floor -8.55, crown -2.2 (strictly below -2.0 esplanade).
     k.slab(stepMat, -91.0, -87.4, -9.15, -8.55, -96.0, -76.2);
-    k.slab(wallMat, -91.5, -91.0, -9.15, -4.0, -96.0, -76.2);
-    k.slab(wallMat, -87.4, -86.9, -9.15, -4.0, -99.6, -76.2);
-    barrelVaultShell(k, wallMat, 'z', -96.0, -76.2, -91.0, -87.4, -4.2, -2.2, 14);
+    warmSlab(-91.5, -91.0, -9.15, -4.0, -96.0, -76.2);
+    warmSlab(-87.4, -86.9, -9.15, -4.0, -99.6, -76.2);
+    warmVault('z', -96.0, -76.2, -91.0, -87.4, -4.2, -2.2, 14);
     // 4 pairs of bronze wall oil-lamps ("ve-haneiros dolkim mi-kan u-mi-kan").
     for (const lz of [-79, -83.5, -88, -92.5]) {
       addLamp(-90.8, -5.2, lz, Math.PI / 2);
@@ -9071,21 +9142,21 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
 
     // Winding Mesibah L-Turn W: x ∈ [-98.0, -87.4], z ∈ [-99.6, -96.0], floor -8.55, crown -2.2.
     k.slab(stepMat, -98.0, -87.4, -9.15, -8.55, -99.6, -96.0);
-    k.slab(wallMat, -96.0, -86.9, -9.15, -4.0, -100.1, -99.6);
-    k.slab(wallMat, -96.0, -91.0, -9.15, -4.0, -96.0, -95.5);
-    barrelVaultShell(k, wallMat, 'x', -96.0, -87.4, -99.6, -96.0, -4.2, -2.2, 14);
+    warmSlab(-96.0, -86.9, -9.15, -4.0, -100.1, -99.6);
+    warmSlab(-96.0, -91.0, -9.15, -4.0, -96.0, -95.5);
+    warmVault('x', -96.0, -87.4, -99.6, -96.0, -4.2, -2.2, 14);
     // Flat corner vault cap over the N/W bend junction so zero gap appears overhead.
-    k.slab(wallMat, -91.2, -87.2, -2.4, -1.9, -99.8, -95.8);
+    warmSlab(-91.2, -87.2, -2.4, -1.9, -99.8, -95.8);
 
     // Beis HaTevilah Chamber: x ∈ [-108.0, -96.0], z ∈ [-106.0, -92.0], floor -8.55, vault crown -2.1.
     w.about('sheni_beis_hatevilah', () => {
       // Chamber perimeter walls (east wall leaves L-turn opening at z ∈ [-99.6, -96.0]).
-      k.slab(wallMat, -108.5, -108.0, -11.2, -2.0, -106.5, -91.5);
-      k.slab(wallMat, -108.5, -95.5, -11.2, -2.0, -106.5, -106.0);
-      k.slab(wallMat, -108.5, -95.5, -11.2, -2.0, -92.0, -91.5);
-      k.slab(wallMat, -96.0, -95.5, -11.2, -2.0, -106.0, -99.6);
-      k.slab(wallMat, -96.0, -95.5, -11.2, -2.0, -96.0, -92.0);
-      barrelVaultShell(k, wallMat, 'z', -106.0, -92.0, -108.0, -96.0, -4.8, -2.1, 18);
+      warmSlab(-108.5, -108.0, -11.2, -2.0, -106.5, -91.5);
+      warmSlab(-108.5, -95.5, -11.2, -2.0, -106.5, -106.0);
+      warmSlab(-108.5, -95.5, -11.2, -2.0, -92.0, -91.5);
+      warmSlab(-96.0, -95.5, -11.2, -2.0, -106.0, -99.6);
+      warmSlab(-96.0, -95.5, -11.2, -2.0, -96.0, -92.0);
+      warmVault('z', -106.0, -92.0, -108.0, -96.0, -4.8, -2.1, 18);
 
       // Floor pierced around sunken Mikveh basin [-106.5, -101.5] × [-101.5, -96.5].
       pierced(k, stepMat, [-108.0, -96.0, -106.0, -92.0], -9.15, -8.55, [[-106.5, -101.5, -101.5, -96.5]]);
@@ -9125,7 +9196,11 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
       w.solids.add(mikvehWater);
 
       // Warming hearth (Medurah, Tamid 1:1) at (-98.5, -8.55, -103.2), r = 1.4, top -7.65 (zero PointLights).
-      k.lathe(m.limestone, -98.5, -8.55, -103.2, [[1.4, 0], [1.4, 0.72], [1.26, 0.9], [0.92, 0.9], [0.85, 0.55], [0.001, 0.55]], 18, true);
+      const hearthGeo = new THREE.LatheGeometry(
+        [[1.4, 0], [1.4, 0.72], [1.26, 0.9], [0.92, 0.9], [0.85, 0.55], [0.001, 0.55]].map(([r, h]) => new THREE.Vector2(r, h)),
+        18,
+      ).translate(-98.5, -8.55, -103.2);
+      k.add(wallMat, bakeMoked(hearthGeo), true);
       const medurahEmbers = new THREE.Mesh(new THREE.SphereGeometry(0.88, 12, 4, 0, TAU, 0, Math.PI / 2).scale(1, 0.34, 1).translate(-98.5, -7.95, -103.2), EMBERS);
       tagSource(medurahEmbers, 'sheni_beis_hatevilah');
       const medurahGlow = new THREE.Mesh(glowDisc(3.8, 0.52).rotateX(-Math.PI / 2).translate(-98.5, -8.48, -103.2), GLOW);
@@ -9143,6 +9218,14 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
       addLamp(-107.7, -5.3, -99.0, Math.PI / 2);
       addLamp(-96.3, -5.3, -94.0, -Math.PI / 2);
     });
+    if (lampGlows.length) {
+      const mergedGlow = mergeGeometries(lampGlows, false)!;
+      for (const g of lampGlows) g.dispose();
+      const glowMesh = new THREE.Mesh(mergedGlow, GLOW);
+      glowMesh.raycast = () => undefined;
+      glowMesh.name = 'moked-tunnel-lamp-glows';
+      w.solids.add(glowMesh);
+    }
   });
 }
 

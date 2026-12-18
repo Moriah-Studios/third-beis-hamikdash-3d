@@ -29,6 +29,7 @@ export type CutawayTab = 'traksin' | 'entries' | 'huldah' | 'stack';
 export interface SanctuaryCutawayCallbacks {
   onJumpYomKippurStage(stageId: string): void;
   onClose(): void;
+  onRedraw?(): void;
 }
 
 export interface SanctuaryCutawayController {
@@ -706,6 +707,7 @@ export function createSanctuaryCutaway(
       renderCard();
       // Reuse the host's cutaway flight (including amah scaling, VR and deterministic modes).
       if (changeView) void window.__TEMPLE_APP__?.setSanctuaryCutaway(true);
+      callbacks.onRedraw?.();
       card.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
       return;
     }

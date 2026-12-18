@@ -1335,11 +1335,10 @@ function cheruvim({ m, section, versions }: Workshop) {
   });
   const large = beatenGold(m.pureGold, 0.10);
   ARON.solomonCheruvim.forEach((c, i) => {
-    const olivewood = () => section('Olivewood cheruv', 'solomon_cheruvim', c.position);
-    dualVersions(olivewood(), [0, 0.0024], (close, room) => solomonCheruvFigure(close, room, large, i));
-    // A wing spans half of the room. On its own, it does not bring the figure with it into every view.
-    c.wingTips.forEach((_, j) => {
-      dualVersions(olivewood(), [0, 0.0024], (close, room) => solomonCheruvWing(close, room, large, i, j));
+    const olivewood = section('Olivewood cheruv', 'solomon_cheruvim', c.position);
+    dualVersions(olivewood, [0, 0.0024], (close, room) => {
+      solomonCheruvFigure(close, room, large, i);
+      c.wingTips.forEach((_, j) => solomonCheruvWing(close, room, large, i, j));
     });
   });
 }
@@ -2569,7 +2568,7 @@ function exteriorAltar(w: Workshop) {
     // A halo in place of the light of the fire: wider than the fire itself, and brighter after dark.
     effect(glowHalo({ color: 0xff6a00, size: amah(radius * 4.4), lift: amah(radius * 0.9), opacity: 0.38, flicker: 0.16, seed: 81 + i }), position, 0);
     // The logs, ash and coals are part of the effect, so that they burn together.
-    lighten(fire, amah(radius), [0.006, 0.012, 0.025, 0.05, 0.1], ['logs']);
+    lighten(fire, amah(radius), [0.015, 0.06], i === 0 ? ['logs'] : []);
     tagSolids(fire, 'mizbeach_haolah');
   });
   w.named('kevesh_south', () =>

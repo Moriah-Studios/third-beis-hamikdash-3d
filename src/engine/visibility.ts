@@ -477,6 +477,10 @@ interface Item {
   canonical?: THREE.Box3;
   /** A moving Temple figure: the live box it keeps itself. `box` is then a copy that covers it at the current scale. */
   live?: THREE.Box3;
+  /** Subterranean interior group culled cleanly when camera is far above ground outside stairwell cones. */
+  subterranean?: 'huldah' | 'moked';
+  /** Closed Devir interior item strictly behind the innermost partition portal. */
+  devirOnly?: boolean;
 }
 
 const ON = 1;
@@ -999,10 +1003,14 @@ export class VisibilitySet {
     const inside = moving
       ? !box.isEmpty() && (toCanonical ? this.frame.inside : insideBox).containsPoint(box.getCenter(movingCenter))
       : insideBox.containsBox(measure);
+    const subterranean = classifySubterranean(anchor);
+    const lastPortal = (earlier ? this.house : third).portals.at(-1);
+    const devirOnly = !moving && inside && !!lastPortal && measure.max.x <= (toCanonical ? this.house.portals.at(-1)!.max.x : lastPortal.max.x) + amah(0.1);
     return {
       casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors,
       box: canonical ? templeBoxToWorld(canonical, this.amahScale) : toCanonical && moving ? box.clone() : box,
       canonical, live: toCanonical && moving ? box : undefined,
+      subterranean, devirOnly,
       inside, rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, measure, toCanonical), shadowWidth: shadowWidth || Infinity, moving, anchor,
       seen: NONE, needed: NONE, planned: NONE, drawn: NONE, drawnAt: new THREE.Vector3(), drawnParts: 0,
     };
@@ -1223,8 +1231,30 @@ export class VisibilitySet {
     return level;
   }
 
+  private subterraneanHidden(item: Item): boolean {
+    if (this.cutaway || !item.subterranean) return false;
+    const { eye } = this;
+    if (item.subterranean === 'huldah') {
+      return eye.y > item.box.max.y + 3.0 && distXZToBox(eye, item.box) > 12;
+    }
+    const stairX = SCALE_PIVOT_METERS[0] * (1 - this.amahScale) + amah(-87.5) * this.amahScale;
+    const stairZ = amah(-74.5) * this.amahScale;
+    return eye.y > amah(14) * this.amahScale && Math.hypot(eye.x - stairX, eye.z - stairZ) > 12 * this.amahScale;
+  }
+
+  private devirHidden(item: Item): boolean {
+    if (this.cutaway || !item.devirOnly || !this.viewCount || this.views[0]!.room !== 0) return false;
+    const portal = this.frame.portals.at(-1);
+    if (!portal) return false;
+    const { eye } = this;
+    return Math.abs(eye.z) > amah(22) * this.amahScale
+      || eye.y > portal.max.y + amah(8) * this.amahScale
+      || eye.x < portal.min.x;
+  }
+
   /** The detail level of an item in the shadow map, or NONE if its shadow stays out of sight. */
   private casterLevel(item: Item, sun: THREE.Vector3, pixel: number, texel: number, margin: number): number {
+    if (this.subterraneanHidden(item) || this.devirHidden(item)) return NONE;
     const { box } = item;
     const blur = Math.max(0, box.distanceToPoint(this.eye) - margin) * pixel;
     const minWidth = this.detailScale > 1 ? Math.max(blur, texel * 0.75) : blur;
@@ -1341,7 +1371,8 @@ export class VisibilitySet {
       } else if (item.moving) item.inside = !box.isEmpty() && this.frame.inside.containsPoint(box.getCenter(movingCenter));
       // A non-casting effect can be switched on by its controller after this
       // pass (e.g. daylight returning). Its mask records spatial demand only.
-      item.seen = visible && item.levels[0]!.length && this.seesBox(box, item.inside, item.rooms)
+      item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item)
+        && this.seesBox(box, item.inside, item.rooms)
         ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel)) : NONE;
       item.needed = visible && item.casts ? this.casterLevel(item, sun, pixel, shadowTexel, 0) : NONE;
       if (item.drawn !== NONE && !visible) due = true;
@@ -1448,6 +1479,22 @@ function partsOf({ children }: THREE.Object3D): number {
 function standing(object: THREE.Object3D): boolean {
   for (let at: THREE.Object3D | null = object; at; at = at.parent) if (!at.visible) return false;
   return true;
+}
+
+function distXZToBox(p: THREE.Vector3, b: THREE.Box3): number {
+  const dx = Math.max(b.min.x - p.x, 0, p.x - b.max.x);
+  const dz = Math.max(b.min.z - p.z, 0, p.z - b.max.z);
+  return Math.hypot(dx, dz);
+}
+
+function classifySubterranean(object: THREE.Object3D): 'huldah' | 'moked' | undefined {
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+    if (at.name === 'Huldah Double Gate interior' || at.name === 'Huldah Triple Gate interior') return 'huldah';
+    const sid = at.userData?.sourceId;
+    if (sid === 'moked_mikveh_tunnel' || sid === 'sheni_beis_hatevilah') return 'moked';
+    if (at.name.startsWith('moked-tunnel-') || at.name.startsWith('moked-mikveh-') || at.name.startsWith('moked-medurah-')) return 'moked';
+  }
+  return undefined;
 }
 
 const ALL_ROOMS = (1 << ROOMS.length) - 1;
