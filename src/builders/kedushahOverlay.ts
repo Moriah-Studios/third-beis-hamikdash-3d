@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { AMAH, HAR_HABAYIS, type Vec3 } from '../data/dimensions'
 import type { TempleEraId } from '../data/eras'
 import {
-  areaAt, zoneAt, korbanosLawForZone, kedushahAccess, kedushahAreas, kedushahRule, KEDUSHAH_ROLES, OUTSIDE,
+  areaAt, kedushahZoneAt, korbanosLawForZone, kedushahAccess, kedushahAreas, kedushahRule, KEDUSHAH_ROLES, OUTSIDE,
   type KedushahArea, type KedushahRoleId, type KedushahZone,
 } from '../data/kedushahZones'
 import { DEFAULT_SHITTAH, type ShittahOptions } from '../data/shittos'
@@ -132,12 +132,13 @@ export function createKedushahController(container: HTMLElement, callbacks: {
   group.visible = false
   let mesh: ReturnType<typeof buildRibbons> | undefined
   let era: TempleEraId = 'bayis_shlishi'
-  let areas = kedushahAreas(era, DEFAULT_SHITTAH)
+  let reading = DEFAULT_SHITTAH
+  let areas = kedushahAreas(era, reading)
   let role: KedushahRoleId = 'all'
   let lang: Language = 'en'
   let active = OUTSIDE
   let law = korbanosLawForZone(active)
-  let x = Infinity, z = Infinity
+  let x = Infinity, y = Infinity, z = Infinity
   let disposed = false
 
   const panel = document.createElement('section')
@@ -230,7 +231,7 @@ export function createKedushahController(container: HTMLElement, callbacks: {
     if (!group.visible) return
     mesh = buildRibbons(areas, role)
     group.add(mesh)
-    active = zoneAt(areas, x, z)
+    active = kedushahZoneAt(era, x, z, reading, y)
     showZone()
   }
 
@@ -255,7 +256,8 @@ export function createKedushahController(container: HTMLElement, callbacks: {
     setRole,
     setEra(next, shittah) {
       era = next
-      areas = kedushahAreas(era, shittah)
+      reading = shittah
+      areas = kedushahAreas(era, reading)
       rebuild()
     },
     setLanguage(next) {
@@ -266,9 +268,11 @@ export function createKedushahController(container: HTMLElement, callbacks: {
     update(cameraAmos, walkerAmos) {
       if (!group.visible) return
       const point = walkerAmos ?? cameraAmos
+      if (x === point[0] && y === point[1] && z === point[2]) return
       x = point[0]
+      y = point[1]
       z = point[2]
-      const zone = zoneAt(areas, x, z)
+      const zone = kedushahZoneAt(era, x, z, reading, y)
       if (active === zone && law === korbanosLawForZone(zone, x, z, era)) return
       active = zone
       showZone()

@@ -352,7 +352,7 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     altar,
     barrel: barrelBeside(altar, false),
     bowlRow: { from: [ax + 18.6, secondFloor.court, -50], to: [ax + 18.6, secondFloor.court, -18], places: 10, rows: 2, gap: 2.9 },
-    duchan: [11.6, S.levels.kohanim - 0.5, 0],
+    duchan: [12.35, S.levels.kohanim - 0.5, 0],
     staves: [ax, secondFloor.court, -42.5],
     ox: [S.nashim.x1 + 24, 0.04, 0],
     // South of the Kiyor at (-35, 16.5) and its washing place at (-35, 19.6).
@@ -360,8 +360,8 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     loaves: [ax + 19.6, secondFloor.court, 0],
     bimah: { center: gathering, width: 10, height: 3.5 },
     // The outer half of Lishkas HaGazis, which was not holy ground.
-    sanhedrin: [-110, S.levels.kohanim + 0.05, S.azarah.halfWidth],
-    shofar: [-110, S.levels.kohanim + 0.05, S.azarah.halfWidth - 6.5],
+    sanhedrin: [13, S.levels.kohanim + 0.05, S.azarah.halfWidth],
+    shofar: [13, S.levels.kohanim + 0.05, S.azarah.halfWidth - 6.5],
     freedom: gathering,
     hearth: [-93, secondFloor.court, -60.5],
     officer: [-90, secondFloor.court, -50.5],
@@ -447,7 +447,7 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
     // Joins flush with Sha'ar Shushan's eastern stone terrace (d = 12 amos -> x ≈ 282.2, y = 0) through its axial opening.
     const site = secondTemple(281.8, 0)
     const [, court] = site.altar.center
-    return { ...site, hearth: [-80, court + 0.05, -68.2], officer: [-84, court, -50.5], meeting: [15.6, site.meeting[1], 0] }
+    return { ...site, hearth: [-80, court, -68.2], officer: [-84, court, -50.5], meeting: [20, site.meeting[1], 9] }
   })(),
   bayis_shlishi: (() => {
     const [ax, floor, az] = T.altar
@@ -1669,7 +1669,7 @@ const YOVEL: EventDraft = {
       id: 'yovel_sanhedrin', durationSec: 17, lighting: 'tamid_morning', audioCue: 'crowd',
       props: ['yovel_sanhedrin'],
       look: (site) => site.sanhedrin, shot: [[2.5, 8.5, -9.5], [0, 1, 4], 62],
-      shots: { tent: [[-9, 9, -15], [0, 1.5, 3], 50] },
+      shots: { tent: [[-9, 9, -15], [0, 1.5, 3], 50], bayis_sheni: [[2.5, 8.5, -7], [0, 1, 4], 68] },
       title: ['The Sanhedrin sanctifies the year', 'הסנהדרין מקדשת את השנה'],
       subtitle: ['Seventy-one in half a circle', 'שבעים ואחד, כחצי גורן עגולה'],
       badge: ['Tishrei, the fiftieth year', 'תשרי, שנת החמישים'],
@@ -1739,7 +1739,7 @@ const YOVEL: EventDraft = {
       id: 'yovel_shofar', durationSec: 19, lighting: 'midday', audioCue: 'shofar',
       props: ['yovel_shofar', 'yovel_sanhedrin'],
       look: (site) => site.shofar, shot: [[-5.6, 4.2, -4.4], [0.6, 3.5, 1.5], 58],
-      shots: { tent: [[-5, 3.4, -5.4], [0.6, 2.9, 1.2], 48] },
+      shots: { tent: [[-5, 3.4, -5.4], [0.6, 2.9, 1.2], 48], bayis_sheni: [[-5.6, 4.2, -0.6], [0.6, 3.5, 1.5], 58] },
       title: ['The shofar of Yovel', 'שופר של יובל'],
       subtitle: ['Beis Din sounds it first', 'בית דין תוקעים תחילה'],
       badge: ['Yom Kippur', 'יום הכיפורים'],
@@ -1792,6 +1792,24 @@ const YOVEL: EventDraft = {
 
 // ---------------------------------------------------------------------------
 // Rosh Chodesh, the night watch and Birkas Kohanim
+
+/** Middos 1:1. Shared by the festival and the officer's round. The last coordinate is facing in radians.
+ * The last three Levi'im mark the two chamber watches (locations conjectural) and the rear of the House. */
+export const SHENI_WATCH = {
+  kohanim: [
+    [-80, 16.04, -72, 0], [-50, 37.34, -67.5, 0], [-20, 37.34, 67.5, Math.PI],
+  ],
+  leviim: [
+    [258, 0.035, 8.5, -Math.PI / 2], [-324, 0.035, 224, Math.PI / 2], [8.5, 0.035, -472, 0],
+    [-99, 0.035, 408, Math.PI], [55, 0.035, 405, Math.PI],
+    [256, 0.035, -445, -0.8], [225, 0.035, 452, -2.35], [-330, 0.035, -470, 0.8], [-306, 0.035, 456, 2.35],
+    // Nikanor, Korban, then the three southern gates. The side landings are level with the Azarah.
+    [27, 13.52, 0, Math.PI / 2], [-20, 16, -72.5, Math.PI], [-20, 16, 72.5, 0], [-50, 16, 72.5, 0], [-80, 16, 72.5, 0],
+    [-167.75, 3.5, -73.25, -2.35], [-167.75, 3.5, 73.25, -0.8], [26, 4, -72.75, 2.35], [26, 4, 72.75, 0.8],
+    [-140, 0.05, -78.5, Math.PI], [-110, 0.05, -78.5, Math.PI], [-173, 0.05, 0, -Math.PI / 2],
+  ],
+} as const
+
 // ---------------------------------------------------------------------------
 
 const trumpetsOverMusaf = src('bamidbar', '10:10', 'י, י',
@@ -1816,8 +1834,8 @@ const ROSH_CHODESH: EventDraft = {
   subtitle: ['From the fire of the night to the morning blessing', 'ממדורת הלילה ועד ברכת הבוקר'],
   badge: ['Rosh Chodesh', 'ראש חודש'],
   overview: [
-    'Kohanim and Levi’im guard the Mikdash through the night. Before dawn two groups walk through the Azarah with torches. In the morning trumpets sound over the Musaf of Rosh Chodesh, and the Kohanim bless the people.',
-    'כהנים ולויים שומרים על המקדש כל הלילה. לפני עלות השחר עוברות שתי כיתות בעזרה לאור אבוקות. בבוקר תוקעים בחצוצרות על קרבן המוסף של ראש חודש, והכהנים מברכים את העם.',
+    'Kohanim and Levi’im guard the Mikdash through the night. Before dawn two groups inspect the Azarah, using pre-lit lamps when the inspection falls on Shabbos. In the morning trumpets sound over the Musaf of Rosh Chodesh, and the Kohanim bless the people.',
+    'כהנים ולויים שומרים על המקדש כל הלילה. לפני עלות השחר שתי כיתות בודקות את העזרה, ובשבת לאור נרות שהדליקו מערב שבת. בבוקר תוקעים בחצוצרות על קרבן המוסף של ראש חודש, והכהנים מברכים את העם.',
   ],
   notes: {
     mishkan: note('recorded', [
@@ -1915,38 +1933,38 @@ const ROSH_CHODESH: EventDraft = {
       id: 'rc_inspection', durationSec: 16, lighting: 'twilight', audioCue: 'night_fire',
       props: ['night_torches', 'night_inspection', 'night_hearth'],
       look: (site) => site.meeting, shot: [[7.4, 5, 1.6], [-10, 1.6, -0.6], 62],
-      shots: { tent: [[5.4, 4.6, 0.8], [-10, 1.8, -0.4], 64] },
+      shots: { tent: [[5.4, 4.6, 0.8], [-10, 1.8, -0.4], 64], bayis_sheni: [[-8, 6, -6], [0, 1.6, 0], 64] },
       title: ['The round before dawn', 'הבדיקה לפני עלות השחר'],
       subtitle: ['“Peace! All is at peace.”', '״שלום, הכל שלום״'],
       badge: ['Before dawn', 'לפני עלות השחר'],
       narration: [
-        'The officer opens the small door of Beis HaMoked and enters the Azarah. The Kohanim follow with two torches and divide into two groups. One goes east along the colonnade and one goes west, and they check as they go. They meet at the chamber of the chavitin and say: “Peace! All is at peace.”',
-        'הממונה פותח את הפשפש ונכנס מבית המוקד לעזרה. הכהנים נכנסים אחריו ושתי אבוקות של אור בידם, ונחלקים לשתי כיתות. אלו הולכים באכסדרה דרך המזרח, ואלו הולכים באכסדרה דרך המערב, ובודקים והולכים. הגיעו לבית עושי חביתים, אמרו: ״שלום, הכל שלום״.',
+        'The officer opens the small door of Beis HaMoked and enters the Azarah. The Kohanim divide into two groups. On weekdays they carry two torches. On Shabbos they inspect by the light of lamps lit in place before Shabbos. One goes east along the colonnade and one goes west, and they check as they go. They meet at the chamber of the chavitin and say: “Peace! All is at peace.”',
+        'הממונה פותח את הפשפש ונכנס מבית המוקד לעזרה. הכהנים נכנסים אחריו ונחלקים לשתי כיתות. בחול שתי אבוקות בידם ובשבת בודקים לאור נרות שהדליקו מערב שבת. אלו הולכים באכסדרה דרך המזרח, ואלו הולכים באכסדרה דרך המערב, ובודקים והולכים. הגיעו לבית עושי חביתים, אמרו: ״שלום, הכל שלום״.',
       ],
       sources: [
         roundBeforeDawn,
-        src('habechirah', '8:11', 'ח, יא', 'The round before dawn.', 'סדר הבדיקה לפני עלות השחר.'),
+        src('habechirah', '8:10–12', 'ח, י–יב', 'The inspection before dawn and the lamps prepared for Shabbos.', 'הבדיקה לפני עלות השחר והנרות שהכינו לשבת.'),
         src('mMiddos', '1:4', 'א, ד', 'The chamber of the chavitin is beside the east gate of the Azarah.', 'לשכת עושי חביתים ליד השער המזרחי של העזרה.'),
       ],
       eras: {
         ...tents(([here, hereHe]) => ({
           narration: [
-            `The Mishnah describes this round in the Second Temple. Kohanim enter before dawn with two torches and divide into two groups, one to the east and one to the west. When they meet they say: “Peace! All is at peace.” No source describes such a round ${here}.`,
-            `המשנה מתארת את הבדיקה הזאת בבית השני. הכהנים נכנסים לפני עלות השחר ושתי אבוקות בידם, ונחלקים לשתי כיתות, אחת למזרח ואחת למערב. כשהם נפגשים הם אומרים: ״שלום, הכל שלום״. אין מקור לבדיקה כזאת ${hereHe}.`,
+            `The Mishnah describes this round in the Second Temple. Before dawn the Kohanim divide into two groups, one to the east and one to the west. When they meet they say: “Peace! All is at peace.” No source describes such a round ${here}.`,
+            `המשנה מתארת את הבדיקה הזאת בבית השני. לפני עלות השחר נחלקים הכהנים לשתי כיתות, אחת למזרח ואחת למערב. כשהם נפגשים הם אומרים: ״שלום, הכל שלום״. אין מקור לבדיקה כזאת ${hereHe}.`,
           ],
           sources: [roundBeforeDawn],
         })),
         bayis_rishon: {
           narration: [
-            'The Mishnah describes this round in the Second Temple. Kohanim enter before dawn with two torches and divide into two groups, one to the east and one to the west, and they check the court as they go. When they meet they say: “Peace! All is at peace.” The same round is shown here.',
-            'המשנה מתארת את הבדיקה הזאת בבית השני. הכהנים נכנסים לפני עלות השחר ושתי אבוקות בידם, ונחלקים לשתי כיתות, אחת למזרח ואחת למערב, ובודקים והולכים. כשהם נפגשים הם אומרים: ״שלום, הכל שלום״. אותה בדיקה מוצגת כאן.',
+            'The Mishnah describes this round in the Second Temple. Before dawn the Kohanim divide into two groups, one to the east and one to the west, and they check the court as they go. When they meet they say: “Peace! All is at peace.” The same round is shown here.',
+            'המשנה מתארת את הבדיקה הזאת בבית השני. לפני עלות השחר נחלקים הכהנים לשתי כיתות, אחת למזרח ואחת למערב, ובודקים והולכים. כשהם נפגשים הם אומרים: ״שלום, הכל שלום״. אותה בדיקה מוצגת כאן.',
           ],
           sources: [roundBeforeDawn],
         },
         bayis_shlishi: {
           narration: [
-            'As in the Second Temple, Kohanim enter the court before dawn with two torches and divide into two groups. One goes round by the east and one by the west, and they check as they go. When they meet they say: “Peace! All is at peace.”',
-            'כבבית השני, נכנסים הכהנים לחצר לפני עלות השחר ושתי אבוקות בידם, ונחלקים לשתי כיתות. אלו הולכים דרך המזרח ואלו דרך המערב, ובודקים והולכים. כשהם נפגשים הם אומרים: ״שלום, הכל שלום״.',
+            'As in the Second Temple, the Kohanim divide into two groups before dawn. On Shabbos they use lamps lit in advance. On other days they carry two torches. One goes round by the east and one by the west, and they check as they go. When they meet they say: “Peace! All is at peace.”',
+            'כבבית השני, לפני עלות השחר נחלקים הכהנים לשתי כיתות. בחול שתי אבוקות בידם ובשבת בודקים לאור נרות שהדליקו מערב שבת. אלו הולכים דרך המזרח ואלו דרך המערב, ובודקים והולכים. כשהם נפגשים הם אומרים: ״שלום, הכל שלום״.',
           ],
           sources: [roundBeforeDawn],
         },

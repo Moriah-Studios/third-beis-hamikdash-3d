@@ -186,26 +186,34 @@ export function buildTimberHoistProp(height = 24, span = 9.6): THREE.Group {
   return p.finish('Cedar timber hoist');
 }
 
+/** `wing` elders sit on each side of the way to the outer door. With the Nasi in his chair there are seventy-one. */
 const GAZIS_ROWS = [
-  { inner: 5.1, rise: 0.9, count: 19 },
-  { inner: 6.3, rise: 1.65, count: 23 },
-  { inner: 7.5, rise: 2.4, count: 29 },
+  { inner: 5.1, rise: 0.9, wing: 9 },
+  { inner: 6.3, rise: 1.65, wing: 12 },
+  { inner: 7.5, rise: 2.4, wing: 14 },
 ] as const;
+/** Half the width of the way that the benches leave open. */
+const GAZIS_AISLE = 2;
 
-function halfRing(r0: number, r1: number, y: number, height: number): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, r1 * AMAH, Math.PI, TAU, false);
-  shape.absarc(0, 0, r0 * AMAH, TAU, Math.PI, true);
-  return new THREE.ExtrudeGeometry(shape, { depth: height * AMAH, bevelEnabled: false, curveSegments: 32 })
-    .rotateX(-Math.PI / 2).translate(0, y * AMAH, 0);
+/** The two parts of a half ring, on each side of the way. */
+function halfRing(r0: number, r1: number, y: number, height: number): THREE.BufferGeometry[] {
+  const [far, near] = [r1, r0].map((r) => Math.acos(GAZIS_AISLE / r)) as [number, number];
+  return SIGNS.map((s) => {
+    const shape = new THREE.Shape();
+    const [a, b, c, d] = s < 0 ? [Math.PI, Math.PI + far, Math.PI + near, Math.PI] : [TAU - far, TAU, TAU, TAU - near];
+    shape.absarc(0, 0, r1 * AMAH, a!, b!, false);
+    shape.absarc(0, 0, r0 * AMAH, c!, d!, true);
+    return new THREE.ExtrudeGeometry(shape, { depth: height * AMAH, bevelEnabled: false, curveSegments: 16 })
+      .rotateX(-Math.PI / 2).translate(0, y * AMAH, 0);
+  });
 }
 
 /** Origin is the dividing line of Lishkas HaGazis. Seat caps can dress the existing three tiers. */
 export function buildSanhedrinAmphitheaterProp(existingBenches = false): THREE.Group {
   const p = new PropModel();
   for (const { inner, rise } of GAZIS_ROWS) {
-    if (!existingBenches) p.add('stone', halfRing(inner, inner + 1.2, 0, rise));
-    p.add('marble', halfRing(inner + 0.43, inner + 1.19, rise + 0.002, 0.21));
+    if (!existingBenches) for (const part of halfRing(inner, inner + 1.2, 0, rise)) p.add('stone', part);
+    for (const part of halfRing(inner + 0.43, inner + 1.19, rise + 0.002, 0.21)) p.add('marble', part);
   }
   if (!existingBenches) {
     for (const side of SIGNS) {
@@ -776,7 +784,8 @@ function gazisAscent(stage: Staging): void {
   const routes: readonly (readonly [Vec3, Vec3])[] = [
     [[220, PAVEMENT, -22], [201, PAVEMENT, -22]],
     [[21.8, SHENI.levels.yisrael + 0.04, -3], [15.5, SHENI.levels.yisrael + 0.04, -3]],
-    [[-90, AZARAH_FLOOR, 51], [-110, AZARAH_FLOOR, 53.8]],
+    // South through Ezras Yisrael, to the foot of the steps before the door of HaGazis.
+    [[15.2, SHENI.levels.yisrael + 0.04, 34], [15.2, SHENI.levels.yisrael + 0.04, GAZIS_Z - 13.7]],
   ];
   stage.animate((elapsed, time) => {
     const segment = Math.min(routes.length - 1, Math.floor(time / 4.8));
@@ -812,17 +821,20 @@ function writingTableDress(): THREE.Group {
 function gazisCourt(stage: Staging, approval: boolean): void {
   stage.put(buildSanhedrinAmphitheaterProp(true), [GAZIS_X, SHENI.levels.kohanim, GAZIS_Z]);
   const elders: CrowdSpot[] = [];
-  for (const { inner, rise, count } of GAZIS_ROWS) {
-    for (let i = 0; i < count; i++) {
-      const angle = lerp(0.10, Math.PI - 0.10, i / (count - 1));
-      const centerSeat = inner === GAZIS_ROWS[0].inner && i === (count - 1) / 2;
-      const radius = centerSeat ? 5.34 : inner + 0.59;
-      const x = GAZIS_X + Math.cos(angle) * radius;
-      const z = GAZIS_Z + Math.sin(angle) * radius;
-      elders.push({
-        at: [x, SHENI.levels.kohanim + (centerSeat ? 1.04 : rise), z],
-        yaw: facing(x, z, GAZIS_X, GAZIS_Z - 2), width: 0.73,
-      });
+  const seat = (angle: number, radius: number, rise: number): void => {
+    const x = GAZIS_X + Math.cos(angle) * radius;
+    const z = GAZIS_Z + Math.sin(angle) * radius;
+    elders.push({ at: [x, SHENI.levels.kohanim + rise, z], yaw: facing(x, z, GAZIS_X, GAZIS_Z - 2), width: 0.7 });
+  };
+  // The Nasi has the chair in the middle of the way.
+  seat(Math.PI / 2, 5.34, 1.04);
+  for (const { inner, rise, wing } of GAZIS_ROWS) {
+    const radius = inner + 0.59;
+    const edge = Math.acos((GAZIS_AISLE + 0.42) / radius);
+    for (let i = 0; i < wing; i++) {
+      const angle = lerp(0.10, edge, i / (wing - 1));
+      seat(angle, radius, rise);
+      seat(Math.PI - angle, radius, rise);
     }
   }
   crowd(stage, 'elder', elders, true, approval);
@@ -864,25 +876,45 @@ function gazisCourt(stage: Staging, approval: boolean): void {
   }
 }
 
+/** The stair outside Lishkas HaGazis, as `gazisStairs` in templeEras.ts builds it: a landing 4 amos wide, and 20 steps on each side along the wall. */
+const gazisStairTop = (x: number): number =>
+  SHENI.levels.kohanim - 0.5 * THREE.MathUtils.clamp(Math.ceil((Math.abs(x - GAZIS_X) - 2) * 2), 0, 20);
+
 function gazisTorah(stage: Staging): void {
-  const foot = SHENI.azarah.halfWidth + 3;
-  const stairs = (z: number): number => {
-    const tread = Math.floor((foot + 6 - z) / 0.5) + 1;
-    return z > foot + 6 ? 0.05 : Math.min(12, tread) * 0.5;
-  };
-  for (const [x, delay] of [[-83, 0], [-86.1, 1.1], [-89.3, 2.2]]) {
-    const courier = stage.walk('pilgrim_herodian', [x, 6, foot + 0.18], [x, 0.05, 79.1], 9 + delay, (_, z) => stairs(z));
+  gazisCourt(stage, false);
+  // The messengers pass beside the chair of the Nasi, go out by the door to the Chel, and then down the stair on either side.
+  const landing = GAZIS_Z + 10.4;
+  for (const [side, delay] of [[1, 0], [-1, 1.2], [1, 2.6]] as const) {
+    const x = GAZIS_X + side * 1.4;
+    const way = [[x, GAZIS_Z + 1.4], [x, landing], [GAZIS_X + side * 12.6, landing]] as const;
+    const legs = way.slice(1).map(([bx, bz], i) => Math.hypot(bx - way[i]![0], bz - way[i]![1]));
+    const courier = stage.actor('pilgrim_herodian', [x, GAZIS_FLOOR, way[0][1]], [x, landing], 'walk');
     stage.grip(documentProp(), courier.handHold);
-    stage.animate(() => {
+    stage.animate((elapsed, time) => {
+      let gone = Math.min(legs[0]! + legs[1]!, Math.max(0, time - delay) * 2.4);
+      const leg = gone > legs[0]! ? 1 : 0;
+      if (leg) gone -= legs[0]!;
+      const [a, b] = [way[leg]!, way[leg + 1]!];
+      const k = gone / legs[leg]!;
+      const px = lerp(a[0], b[0], k), pz = lerp(a[1], b[1], k);
+      const out = pz > GAZIS_Z + 9;
+      courier.root.position.set(px * AMAH, (out ? gazisStairTop(px) : GAZIS_FLOOR) * AMAH, pz * AMAH);
+      courier.root.rotation.y = facing(a[0], a[1], b[0], b[1]);
+      const walking = time > delay && !(leg && k >= 1);
+      const swing = walking ? Math.sin(elapsed * 6.2 + delay) * 0.38 : 0;
+      courier.leftLeg.rotation.x = swing;
+      courier.rightLeg.rotation.x = -swing;
+      courier.leftArm.rotation.x = -swing * 0.7;
       courier.rightArm.rotation.set(-0.55, 0, -0.18);
       courier.rightForearm.rotation.x = -1.45;
     });
   }
+  // Those who wait for the ruling stand outside the Soreg, opposite the stair.
   const people: CrowdSpot[] = [];
   for (let row = 0; row < 3; row++) for (let i = 0; i < 10; i++) {
-    const x = -107 + i * 4.5 + row * 0.6;
+    const x = GAZIS_X - 20 + i * 4.5 + row * 0.6;
     const z = 85 + row * 4.6 + Math.sin(i) * 0.7;
-    people.push({ at: [x, PAVEMENT, z], yaw: facing(x, z, -86, 76) });
+    people.push({ at: [x, PAVEMENT, z], yaw: facing(x, z, GAZIS_X, 76) });
   }
   crowd(stage, 'herodian', people);
 }

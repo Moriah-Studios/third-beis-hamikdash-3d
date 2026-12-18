@@ -19,7 +19,7 @@ import { markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import { GLSL_NOISE } from '../materials/shaders';
 import { AMAH, MENORAH, MIZBEACH_HAZAHAV, MIZBEACH_HAOLAH, KEVESH, KIYOR } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
-import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos } from '../data/sequences';
+import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos, inspectionOnShabbos } from '../data/sequences';
 import { Course, MAN, Sculpt, place, plainFoot, plainHand, plainHead, plainSheet, plainSleeve, play, randomFrom, spline, toeLift, treadAt } from './kohanim';
 import type { PlainHand, Track } from './kohanim';
 import type { TempleEraId } from '../data/eras';
@@ -2675,14 +2675,14 @@ function patrol(place: AvodahAnchor, corners: readonly (readonly [number, number
   ];
 }
 
-/** One of the two groups of Kohanim who go round the Azarah before dawn, with one torch before them. They meet the others, greet them, and go on. `side`: 1 = the group on the left of the place. Tamid 1:3. */
-function inspection(place: AvodahAnchor, side: 1 | -1, followers: number, seed: number): LivingActorSpec[] {
-  const corners: readonly (readonly [number, number])[] = [[5.3, 0.6], [1.1, 0.6], [1.1, 2.8], [5.3, 2.8]];
+/** One of the two groups of Kohanim who go round the Azarah before dawn, with a torch on weekdays. They meet the others, greet them, and go on. `side`: 1 = the group on the left of the place. Tamid 1:3. */
+function inspection(place: AvodahAnchor, side: 1 | -1, followers: number, seed: number, shabbos: boolean): LivingActorSpec[] {
+  const corners: readonly (readonly [number, number])[] = [[4, 0.6], [1.1, 0.6], [1.1, 2.8], [4, 2.8]];
   const path = corners.map(([a, c], i) => point(beside(place, side * a, c), i === 1 ? 4.6 : undefined, i === 1 ? place.yaw - side * EAST : undefined));
   // When the stage opens they come towards each other.
   const walk = { role: 'kohen', action: 'patrol_torch', path, closed: true, speed: 0.75, phase: -4, source: 'avodah_guards' } as const;
   return [
-    { ...walk, prop: 'torch', seed },
+    { ...walk, prop: shabbos ? 'none' : 'torch', seed },
     ...[1.05, 2.1].slice(0, followers).map((behind, i): LivingActorSpec => ({ ...walk, prop: 'none', behind, seed: seed + 1 + i })),
   ];
 }
@@ -2692,10 +2692,11 @@ const around = (fire: Amos, angle: number, reach = 1.85): { position: [number, n
   return { position: metres(pos), yaw: towards(pos, fire) };
 };
 
-const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors) => LivingActorSpec[]>> = {
+const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: boolean) => LivingActorSpec[]>> = {
   // Tamid 1:3: the Kohanim go round in two groups with two torches, and where they meet they say: "Shalom, hakol shalom". Tamid 1:1: others warm themselves at the fire of Beis HaMoked.
-  daily_night_watch: ({ watch, firePit, tent, third }) => [
-    ...inspection(watch, 1, tent ? 1 : 2, 2), ...inspection(watch, -1, tent ? 1 : 2, 5),
+  // On Shabbos only the fixed bronze lamp stands of nightWatch() in avodahSequences.ts burn.
+  daily_night_watch: ({ watch, firePit, tent, third }, shabbos) => [
+    ...inspection(watch, 1, tent ? 1 : 2, 2, shabbos), ...inspection(watch, -1, tent ? 1 : 2, 5, shabbos),
     // The men at the fire are staged only where the view takes them in: in the court of the tent, and in the Third House.
     // Elsewhere the hearth of Beis HaMoked is far out of the picture, and men there would only cost frames.
     ...(tent || third ? [0.9, 2.1, -1.4] : []).map((angle, i): LivingActorSpec => ({ role: 'kohen', action: 'warm_hands', ...around(firePit.pos, firePit.yaw + angle, firePit.reach), seed: 9 + i, detail: 0.02, source: 'avodah_guards' })),
@@ -2907,8 +2908,8 @@ function gather(name: string, specs: readonly LivingActorSpec[], materials: Mate
  * The people of one part of the day. The group stays at the origin of the world, in metres. Show it only at its own
  * stage, and call `update` with the running time.
  */
-export function buildDailyAvodahCast(stageId: AmbientAvodahSlotId, anchors: AvodahAnchors, materials: MaterialLibrary): LivingCast {
-  const cast = gather(`living: ${stageId}`, CASTS[stageId](anchors), materials);
+export function buildDailyAvodahCast(stageId: AmbientAvodahSlotId, anchors: AvodahAnchors, materials: MaterialLibrary, shabbos = stageId === 'daily_night_watch' && inspectionOnShabbos()): LivingCast {
+  const cast = gather(`living: ${stageId}`, CASTS[stageId](anchors, shabbos), materials);
   const fx = dailyEffect(stageId, anchors);
   if (!fx) return cast;
   cast.group.add(fx.mesh);

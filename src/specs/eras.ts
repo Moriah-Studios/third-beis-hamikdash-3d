@@ -489,8 +489,14 @@ function secondTempleSanctum(plan: Plan, floor: number, top: number, menorahStep
     bounds: { x: [-113.05, -112.88], y: [ulam, top], z: [-10, 6.2] } }).id;
   const inner = plan.add({ kind: 'drape', id: 'paroches-inner', sourceId: 'paroches', material: 'tapestry', collider: 'noFloor',
     bounds: { x: [-114.12, -113.95], y: [ulam, top], z: [-6.2, 10] } }).id;
-  const menorah = plan.body('menorah', 'ezra_hasmonean_menorah', 'gold', -101, -99, 5.9, 9.1, floor, 26).id;
-  plan.body('menorah-step', 'menorah', 'judean', menorahStep[0], menorahStep[1], 6.4, 8.6, floor, 23);
+  const menorah = plan.body('menorah', 'ezra_hasmonean_menorah', 'gold', -100.5, -99.5, 5.9, 9.1, floor, 26).id;
+  // The stone with three steps, as wide as the walk from the first lamp to the last. The Kohen stands on its top (Beis HaBechirah 3:11).
+  plan.body('menorah-step', 'menorah', 'judean', menorahStep[0], menorahStep[1], 5.85, 9.15, floor, floor + 0.9);
+  // Two tables in the Ulam, of marble on the way in and of gold on the way out (Menachos 11:7, Beis HaBechirah 3:16).
+  const tables = plan.ids(() => {
+    plan.body('ulam-table-marble', 'ulam_tables', 'ashlar', -65, -63, -7.5, -6.5, ulam, ulam + 1.5);
+    plan.body('ulam-table-gold', 'ulam_tables', 'gold', -63, -61, 6.5, 7.5, ulam, ulam + 1.5);
+  });
   const shulchan = plan.body('shulchan', 'shulchan', 'gold', -101.2, -98.8, -8.3, -6.7, floor, 25).id;
   const censer = plan.body('mizbeach-hazahav', 'mizbeach_hazahav', 'gold', -95.55, -94.45, -0.55, 0.55, floor, 24.3).id;
   // The Devir is empty but for the Even HaShtiyah, three fingerbreadths high (Yoma 5:2). Its 3 × 3 footprint is illustrative.
@@ -510,6 +516,7 @@ function secondTempleSanctum(plan: Plan, floor: number, top: number, menorahStep
       mizbeachHaZahav: { sourceId: 'mizbeach_hazahav', at: [-95, floor, 0] as const, primitiveIds: [censer] },
     },
     evenHaShtiyah: { sourceId: 'even_hashtiyah', at: ERA_LAYOUT.bayis_sheni.stone, height, primitiveIds: [stone] },
+    ulamTables: { sourceId: 'ulam_tables', primitiveIds: tables },
   };
 }
 
@@ -569,8 +576,9 @@ function ezraSpec(): HouseEraArchitecturalSpec {
   const fifteen = nikanorSteps(plan, nz.x0, lv.nashim);
   const nikanor = plan.wall('shaar-nikanor', 'sheni_nikanor_doors', 'judean', 'z', -out, out, az.x1, nz.x0, 0, 29.5, [{ a: -5, b: 5, to: 25.5 }]).id;
   plan.ground('ezras-yisrael-floor', 'azarah', 'ashlar', 14, nz.x0, -out, out, yisrael);
-  plan.slope('duchan', 'duchan', 'judean', 'x', 14, 10, yisrael, court, -half, half);
-  plan.ground('ezras-kohanim-floor', 'azarah', 'ashlar', w0, 10, -out, out, court);
+  // A rise of an amah, and three of half an amah with treads of half an amah (Beis HaBechirah 6:3). The top one joins the court at x = 12.
+  plan.slope('duchan', 'duchan', 'judean', 'x', 14, 12, yisrael, court, -half, half);
+  plan.ground('ezras-kohanim-floor', 'azarah', 'ashlar', w0, 12, -out, out, court);
   plan.wall('azarah-west', 'azarah', 'judean', 'z', -half, half, w0, az.x0, 0, 30);
   plan.wall('azarah-north', 'azarah', 'judean', 'x', w0, az.x1, -out, -half, 0, 30);
   plan.wall('azarah-south', 'azarah', 'judean', 'x', w0, az.x1, half, out, 0, 30);
@@ -602,7 +610,7 @@ function ezraSpec(): HouseEraArchitecturalSpec {
   }
   plan.wall('heichal-gate', 'heichal_doors', 'judean', 'z', -22, 22, -73, -67, lv.ulam, 76, [{ a: -5, b: 5, to: 42 }]);
   plan.body('heichal-west', 'ezra_sixty_sanctuary', 'judean', h.x0 - 0.6, -133.8, -10, 10, lv.kohanim, 76);
-  const sanctum = secondTempleSanctum(plan, floor, 52, [-103, -101.5]);
+  const sanctum = secondTempleSanctum(plan, floor, 52, [-102.5, -100.5]);
 
   return {
     id: 'bayis_sheni_ezra', datum: ERA_LAYOUT.sacredPoint, primitives: plan.primitives, courts: secondTempleCourts(false),
@@ -621,7 +629,7 @@ function ezraSpec(): HouseEraArchitecturalSpec {
     duchan: { sourceId: 'duchan', from: lv.yisrael, to: lv.kohanim, primitiveIds: ['duchan'] },
     ulamSteps: { sourceId: 'ulam_steps', from: lv.kohanim, to: lv.ulam, depths: SECOND_TEMPLE_TREADS, primitiveIds: ulamSteps },
     sideGates,
-    places: { shaarNikanor: { sourceId: 'sheni_nikanor_doors', primitiveIds: [nikanor] } },
+    places: { shaarNikanor: { sourceId: 'sheni_nikanor_doors', primitiveIds: [nikanor] }, ulamTables: sanctum.ulamTables },
     clearances: [
       { id: 'paroches-outer-passage', bounds: { x: [-113.1, -112.8], y: [floor + 0.2, floor + 6], z: [6.3, 9.6] } },
       { id: 'paroches-inner-passage', bounds: { x: [-114.2, -113.9], y: [floor + 0.2, floor + 6], z: [-9.6, -6.3] } },
@@ -775,30 +783,58 @@ function sheniSpec(): HouseEraArchitecturalSpec {
     plan.body('nikanor-leaf-north', 'sheni_nikanor_doors', 'bronze', 19.6, 24.6, -5, -4.6, yisrael, 33);
   });
   plan.ground('ezras-yisrael-floor', 'azarah', 'ashlar', 14, nz.x0, -out, out, yisrael);
-  plan.slope('duchan', 'duchan', 'judean', 'x', 14, 10, yisrael, court, -half, half);
-  plan.ground('ezras-kohanim-floor', 'azarah', 'ashlar', w0, 10, -out, out, court);
+  // A rise of an amah, and three of half an amah with treads of half an amah (Beis HaBechirah 6:3). The top one joins the court at x = 12.
+  plan.slope('duchan', 'duchan', 'judean', 'x', 14, 12, yisrael, court, -half, half);
+  plan.ground('ezras-kohanim-floor', 'azarah', 'ashlar', w0, 12, -out, out, court);
   plan.wall('azarah-west', 'azarah', 'judean', 'z', -half, half, w0, az.x0, 0, 46);
   plan.wall('azarah-north', 'azarah', 'judean', 'x', w0, az.x1, -out, -half, 0, 46);
-  plan.wall('azarah-south', 'azarah', 'judean', 'x', w0, az.x1, half, out, 0, 46, [{ a: -119.2, b: -100.8 }]);
+  plan.wall('azarah-south', 'azarah', 'judean', 'x', w0, az.x1, half, out, 0, 46, [{ a: 3.8, b: 22.2, to: 28.3 }]);
   // The chambers of Pinchas HaMalbish and Osei Chavitin open towards the central passage.
   const malbish = plan.ids(() => {
     plan.room('pinchas-hamalbish', 'kohanim_chambers', az.x1 - 8, az.x1, -25, -13, lv.yisrael, 11, 's');
     plan.room('osei-chavitin', 'kohanim_chambers', az.x1 - 8, az.x1, 13, 25, lv.yisrael, 11, 'n');
   });
-  // The six chambers, with Lishkas HaGazis half within the Azarah: its benches "like half a round threshing floor" and the well.
+  // The six chambers in the eastern Azarah, as the Mishnah orders them: HaMelach, HaParvah and HaMedichin in the north, HaGazis,
+  // HaGolah and HaEtz in the south, each from east to west (Middos 5:3-4). The Rambam's order is a Shittah of the model.
+  const [gazisIn, gazisOut] = [half - 9, half + 9];
+  const sixth = 'sheni_azarah_six_chambers';
   const chambers = plan.ids(() => {
-    for (const x of [-160, -140, -120]) plan.room(`lishkah-north-${-x}`, 'sheni_azarah_six_chambers', x, x + 20, -half, -half + 12, lv.kohanim, 12, 's');
-    for (const x of [-160, -140]) plan.room(`lishkah-south-${-x}`, 'sheni_azarah_six_chambers', x, x + 20, half - 12, half, lv.kohanim, 12, 'n');
+    plan.room('lishkas-hamelach', sixth, 3, 23, -half, -half + 12, lv.kohanim, 12, 's');
+    plan.ground('lishkas-hamelach-floor', sixth, 'ashlar', 3, 23, -half, -half + 12, court);
+    plan.slope('lishkas-hamelach-steps', sixth, 'judean', 'z', -half + 16, -half + 12, yisrael, court, 11, 15);
+    plan.room('lishkas-haparvah', sixth, -13, 3, -half, -half + 12, lv.kohanim, 12, 's');
+    plan.room('lishkas-hamedichin', sixth, -42, -26, -half, -half + 12, lv.kohanim, 12, 's');
+    plan.room('lishkas-hagolah', sixth, -13, 3, half - 12, half, lv.kohanim, 12, 'n');
+    plan.room('lishkas-haetz', sixth, -42, -26, half - 12, half, lv.kohanim, 12, 'n');
   });
+  // Lishkas HaGazis, half within the Azarah and half outside, with a door to each (Yoma 25a). Its benches stand "like half a round
+  // threshing floor", with a way between them to the outer door.
   const gazis = plan.ids(() => {
-    plan.room('lishkas-hagazis', 'sheni_azarah_six_chambers', -120, -100, half - 12, half + 9, lv.kohanim, 12, 'n');
-    plan.ground('lishkas-hagazis-floor', 'sheni_azarah_six_chambers', 'ashlar', -120, -100, half, half + 9, court);
-    plan.add({
-      ...slab('sanhedrin-benches', 'sheni_azarah_six_chambers', 'judean', [-118.7, -101.3], [half, half + 8.7], [court, court + 2]),
-      cutout: { center: [-110, half], radius: 5.1 },
-    });
+    const door = [{ a: 11, b: 15, to: lv.kohanim + 9 }];
+    plan.ring('lishkas-hagazis', sixth, 'ashlar', 3.8, 22.2, gazisIn + 0.8, gazisOut - 0.8, 0.8, lv.kohanim, lv.kohanim + 12, { n: door, s: door });
+    plan.ground('lishkas-hagazis-floor', sixth, 'ashlar', 3, 23, gazisIn, gazisOut, lv.kohanim + 0.05);
+    plan.slope('lishkas-hagazis-inner-steps', sixth, 'judean', 'z', gazisIn - 4, gazisIn, yisrael, lv.kohanim + 0.05, 11, 15);
+    for (const [name, x0, x1] of [['west', 4.3, 11], ['east', 15, 21.7]] as const) {
+      plan.add({
+        ...slab(`sanhedrin-benches-${name}`, sixth, 'judean', [x0, x1], [half, half + 8.2], [court, court + 2.6]),
+        cutout: { center: [13, half], radius: 5.1 },
+      });
+    }
+    // Outside: a landing level with the floor, and a flight on each side down to a terrace at the top of the Cheil.
+    const across = [gazisOut, gazisOut + 3.2] as const;
+    plan.ground('gazis-cheil-landing', sixth, 'judean', 11, 15, ...across, lv.kohanim);
+    for (const [name, e] of [['west', -1], ['east', 1]] as const) {
+      plan.add<Stairs>({
+        kind: 'stairs', id: `gazis-cheil-stairs-${name}`, sourceId: sixth, material: 'judean', collider: 'walkable',
+        layout: {
+          shape: 'straight', axis: 'x', from: 13 + e * 12, to: 13 + e * 2, across, base: -10,
+          tops: Array.from({ length: 20 }, (_, i) => lv.nashim + i / 2),
+        },
+      });
+      plan.ground(`gazis-cheil-terrace-${name}`, sixth, 'judean', ...sorted(13 + e * 12, 13 + e * 14), out, across[1], lv.nashim);
+    }
   });
-  plan.drum('bor-hagolah', 'sheni_azarah_six_chambers', 'judean', -130, half - 6, 1.8, court, 21);
+  plan.drum('bor-hagolah', sixth, 'judean', -5, half - 6, 1.8, court, 21);
   const altarIds = secondTempleAltar(plan, altar, altarTopY, [[2, 6.6, 4], [-8, 8, 2], [-7, -7.4, 1.6], [-1, -1.5, 2.2]]);
   const kiyor = plan.ids(() => {
     plan.drum('kiyor', 'kiyor', 'bronze', kx, kz, 2.3, ky, 19);
@@ -819,7 +855,7 @@ function sheniSpec(): HouseEraArchitecturalSpec {
     }
   });
   const house = herodianHouse(plan);
-  const sanctum = secondTempleSanctum(plan, floor, 62, [-98.5, -97]);
+  const sanctum = secondTempleSanctum(plan, floor, 62, [-99.5, -97.5]);
   // Beis HaMoked, half within the Azarah, at the westernmost of the northern gates (Middos 1:6). Not a collider here.
   const moked = plan.add({ kind: 'anchor', id: 'beis-hamoked', sourceId: 'sheni_beis_hamoked', material: 'judean', at: [-80, lv.kohanim, -68.2] }).id;
 
@@ -850,6 +886,7 @@ function sheniSpec(): HouseEraArchitecturalSpec {
       sixChambers: { sourceId: 'sheni_azarah_six_chambers', primitiveIds: chambers },
       pinchasHaMalbish: { sourceId: 'kohanim_chambers', primitiveIds: malbish },
       beisHaMoked: { sourceId: 'sheni_beis_hamoked', primitiveIds: [moked] },
+      ulamTables: sanctum.ulamTables,
     },
     clearances: [
       ...house.clearances,

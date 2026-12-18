@@ -10,17 +10,19 @@
  *  3. Mounts a compact bilingual (EN / pure Hebrew RTL) architectural schematic card with:
  *     - Plan view comparing Single Veil (Josephus) vs. Two Offset Curtains (Yoma 5:1)
  *     - Interactive 4 Yom Kippur Entries tracker (click any entry to jump directly to its stage)
+ *     - The 100-amah elevation, with a freestanding section beside the Second Temple
  *     - Huldah Gates subterranean tunnel schematic beneath the Royal Stoa, labelled with the modeled vertical rise
  *       (18.8 m at the existing entrances, about 34 m at the reconstructed Double and Triple Gates).
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, LEVELS, MIZBEACH_HAZAHAV } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import { AMAH_TRAKSIN } from '../cinematic/flythrough';
 import type { Lang } from '../data/i18n';
 
-export type CutawayTab = 'traksin' | 'entries' | 'huldah';
+export type CutawayTab = 'traksin' | 'entries' | 'huldah' | 'stack';
 
 export interface SanctuaryCutawayCallbacks {
   onJumpYomKippurStage(stageId: string): void;
@@ -339,6 +341,157 @@ function svgHuldahSection(lang: Lang): string {
   </svg>`;
 }
 
+// Middos 4:6, Rambam's Peirush HaMishnah (fol. 294r) and Hilchos Beis HaBechirah 4:3.
+// Read downwards from the blade. The schematic and the section share the same heights.
+const DILFA = { kind: 'void', height: 2, en: 'Beis Dilfa · hollow drainage space', he: 'בית דלפה · חלל לניקוז מים' } as const;
+const TIKRAH = { kind: 'beams', height: 1, en: 'Tikrah · cedar beams', he: 'תקרה · קורות ארז' } as const;
+const STACK = [
+  { kind: 'blade', height: 1, en: 'Koleh Orev · iron blade sharp as a sword', he: 'כלה עורב · להב ברזל חד כחרב' },
+  { kind: 'parapet', height: 3, en: 'Ma’akeh · parapet', he: 'מעקה · גדר הגג' },
+  { kind: 'lime', height: 1, en: 'Ma’azivah · plaster and stone roof', he: 'מעזיבה · גג של טיח ואבן' },
+  TIKRAH,
+  DILFA,
+  { kind: 'cornice', height: 1, en: 'Kiyor · carved cornice', he: 'כיור · כרכוב מגולף' },
+  { kind: 'upper', height: 40, en: 'Aliyah · upper chamber', he: 'עלייה · החדר העליון' },
+  { kind: 'lime', height: 1, en: 'Ma’azivah · upper floor plaster', he: 'מעזיבה · טיח רצפת העלייה' },
+  TIKRAH,
+  DILFA,
+  { kind: 'cornice', height: 1, en: 'Kiyor · frieze above the gilded ceiling', he: 'כיור · עיטור מגולף מעל תקרת הזהב' },
+  { kind: 'hall', height: 40, en: 'Heichal · Sanctuary hall', he: 'היכל · הקודש' },
+  { kind: 'base', height: 6, en: 'Otem · solid stone podium', he: 'אוטם · מסד אבן מלא' },
+] as const;
+const STACK_BASE = ERA_LAYOUT.bayis_sheni.levels.kohanim;
+const STACK_HEIGHT = STACK.reduce((total, layer) => total + layer.height, 0);
+
+function stackPanel(lang: Lang, era: TempleEraId | null): string {
+  const he = lang === 'he';
+  // A true-scale elevation beside expanded rows keeps the one-amah details legible.
+  const colors = {
+    blade: '#aab4c1', parapet: '#dbc9a8', lime: '#fff3d8', beams: '#bc7855', void: '#72d9fa',
+    cornice: '#eeb957', upper: '#927f68', hall: '#b48939', base: '#d1be9a',
+  };
+  let top = 0;
+  const rows = STACK.map((layer, i) => {
+    const y = i * 18;
+    const gap = layer.kind === 'void';
+    const color = gap ? colors.void : '#f0e4cc';
+    const band = top;
+    top += layer.height;
+    return `<g>
+      <rect x="${he ? 361 : 1}" y="${band * 2.34}" width="28" height="${layer.height * 2.34}" fill="${colors[layer.kind]}" stroke="#231e19" stroke-width=".5"/>
+      <rect x="${he ? 0 : 35}" y="${y}" width="355" height="17" rx="2" fill="${gap ? '#153e4e' : '#241f19'}"/>
+      <text x="${he ? 348 : 42}" y="${y + 13}" fill="${color}" font-weight="${gap ? 700 : 500}">${layer[lang]}</text>
+      <text x="${he ? 17 : 373}" y="${y + 13}" fill="${gap ? color : '#f3c96b'}" text-anchor="middle" font-weight="700">${layer.height}</text>
+    </g>`;
+  }).join('');
+  const source = he
+    ? 'מידות ד, ו · פירוש המשנה לרמב״ם שם · הלכות בית הבחירה ד, ג'
+    : 'Middos 4:6 · Rambam, Peirush HaMishnah (294r) · Hilchos Beis HaBechirah 4:3';
+  const explanation = he
+    ? 'בכל קומה הותירו בין שתי התקרות חלל בגובה שתי אמות. מי גשמים שחדרו מלמעלה נאספו בבית דלפה כדי שלא יטפטפו להיכל.'
+    : 'Each two-amah gap between ceilings caught rainwater seeping through from above, keeping it from dripping into the Sanctuary.';
+  const third = he
+    ? 'יחזקאל אינו מפרט את גובה ההיכל. מאה האמות כאן הן לפי מידות ד, ו והלכות בית הבחירה ד, ג (ראו שם א, ד).'
+    : 'Yechezkel does not specify the Sanctuary’s height. The 100 amos here follow Middos 4:6 and Hilchos Beis HaBechirah 4:3 (see 1:4).';
+  return `<svg class="cutaway-svg" viewBox="0 0 390 234" role="img" font-size="12.5" direction="${he ? 'rtl' : 'ltr'}"
+    aria-label="${STACK.map(l => l[lang] + ' · ' + l.height).join(', ')}">${rows}</svg>
+    <p class="cutaway-note">${explanation}</p>
+    ${era === 'bayis_shlishi' ? `<p class="cutaway-note">${third}</p>` : ''}
+    <p class="cutaway-note">${source}</p>`;
+}
+
+// Pull the section just beyond the south wall (z = 35) so the intact lower
+// rooms cannot mask it. The elevated sightline clears the Azarah wall at z = 67.5.
+const SECTION_X = -100;
+const SECTION_Z = 38;
+function buildStackSection(): THREE.Group {
+  const section = new THREE.Group();
+  section.name = 'bayis-sheni-100-amos';
+  section.position.set(SECTION_X * AMAH, 0, SECTION_Z * AMAH);
+  section.scale.setScalar(AMAH);
+  type Finish = 'limestone' | 'gold' | 'cedar' | 'lime' | 'iron' | 'water';
+  const parts: Record<Finish, THREE.BufferGeometry[]> = {
+    limestone: [], gold: [], cedar: [], lime: [], iron: [], water: [],
+  };
+  const block = (finish: Finish, x0: number, x1: number, y0: number, y1: number, z0 = -1, z1 = 1): void => {
+    const box = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+    parts[finish].push(box.toNonIndexed().translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
+    box.dispose();
+  };
+  let y = STACK_BASE + STACK_HEIGHT;
+  for (const { kind, height } of STACK) {
+    const top = y;
+    y -= height;
+    switch (kind) {
+      case 'blade': {
+        // Continuous wrought-iron strip with a triangular, sword-sharp edge.
+        const edge = new THREE.Shape().moveTo(-0.14, y).lineTo(0.14, y).lineTo(0, top).closePath();
+        parts.iron.push(new THREE.ExtrudeGeometry(edge, { depth: 24, bevelEnabled: false })
+          .rotateY(Math.PI / 2).translate(-12, 0, 0));
+        break;
+      }
+      case 'parapet':
+        block('limestone', -12, 12, y, top - 0.4, -0.65, 0.65);
+        block('limestone', -12, 12, top - 0.4, top);
+        break;
+      case 'lime':
+        block('lime', -12, 12, y, top);
+        break;
+      case 'beams':
+        for (let x = -12; x < 12; x += 2) block('cedar', x, x + 1.94, y, top);
+        break;
+      case 'void':
+        // Only the end bearers carry the joists. Leave the centre open right through.
+        block('limestone', -12, -10, y, top);
+        block('limestone', 10, 12, y, top);
+        block('water', -10, 10, y, y + 0.055);
+        break;
+      case 'cornice':
+        block('gold', -12, 12, y, y + 0.22);
+        block('limestone', -12, 12, y + 0.22, top, -1, 0.68);
+        for (let x = -12; x < 12; x++) block('gold', x + 0.15, x + 0.85, y + 0.22, top - 0.12, 0.68, 1);
+        break;
+      case 'hall':
+      case 'upper': {
+        // The section cuts across the full 20-amah opening. Turn the gold
+        // lining round the exposed edges of the lower hall.
+        for (const side of [-1, 1]) {
+          const mid = side * 11;
+          block('limestone', mid - 1, mid + 1, y, top, -1, 0.82);
+          for (let course = y; course < top; course += 2) {
+            block(kind === 'hall' ? 'gold' : 'limestone', mid - 1, mid + 1, course, course + 1.96, 0.82, 1);
+          }
+          if (kind === 'hall') block('gold', side * 9.94 - 0.06, side * 9.94 + 0.06, y, top);
+        }
+        break;
+      }
+      case 'base':
+        block('limestone', -12, 12, y, top, -1, 0.8);
+        for (let row = 0; row < 3; row++) {
+          for (let x = -12 - 3 * (row % 2); x < 12; x += 6) {
+            block('limestone', Math.max(x, -12), Math.min(x + 5.94, 12), y + row * 2, y + row * 2 + 1.94, 0.8, 1);
+          }
+        }
+        break;
+    }
+  }
+  const batch = (finish: Finish, color: number, roughness: number, metalness = 0): void => {
+    const material = new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.FrontSide });
+    material.name = 'section-' + finish;
+    material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+    const mesh = new THREE.Mesh(mergeGeometries(parts[finish], false)!, material);
+    for (const part of parts[finish]) part.dispose();
+    section.add(mesh);
+  };
+  batch('limestone', 0xd1b990, 0.86);
+  batch('gold', 0xf3b538, 0.33, 0.72);
+  batch('cedar', 0x8c4827, 0.8);
+  batch('lime', 0xfff6df, 0.94);
+  batch('iron', 0x444952, 0.32, 0.75);
+  batch('water', 0x69b8ce, 0.12, 0.12);
+  return section;
+}
+
 export function createSanctuaryCutaway(
   uiContainer: HTMLElement,
   callbacks: SanctuaryCutawayCallbacks,
@@ -392,6 +545,19 @@ export function createSanctuaryCutaway(
   let currentLang: Lang = 'en';
   let currentTab: CutawayTab = 'traksin';
   let disposed = false;
+  let section: THREE.Group | undefined;
+
+  const syncSection = (): void => {
+    const show = active && builtEra === 'bayis_sheni' && currentTab === 'stack';
+    if (show && !section) {
+      section = buildStackSection();
+      group.add(section);
+    }
+    if (section) section.visible = show;
+    pulseMesh.visible = !show;
+    if (tubeMesh) tubeMesh.visible = !show;
+    if (nodesMesh) nodesMesh.visible = !show;
+  };
 
   const restoreRoofs = (): void => {
     for (const entry of hiddenRoofs) entry.object.visible = entry.prev;
@@ -452,11 +618,14 @@ export function createSanctuaryCutaway(
 
   const renderCard = (): void => {
     const isHe = currentLang === 'he';
+    const stack = currentTab === 'stack';
+    card.style.maxHeight = stack && builtEra === 'bayis_sheni' && window.innerWidth < 960
+      ? 'min(36dvh, 430px)' : '';
     card.dir = isHe ? 'rtl' : 'ltr';
     card.classList.toggle('is-minimized', minimized);
     document.body.classList.toggle('has-cutaway-expanded', active && !minimized);
     const tabBtn = (id: CutawayTab, en: string, he: string) =>
-      `<button type="button" class="cutaway-tab" data-cutaway-tab="${id}" aria-selected="${currentTab === id}">${isHe ? he : en}</button>`;
+      `<button type="button" class="cutaway-tab" role="tab" data-cutaway-tab="${id}" aria-selected="${currentTab === id}">${isHe ? he : en}</button>`;
     let body = '';
     if (currentTab === 'traksin') {
       body = `
@@ -475,6 +644,8 @@ export function createSanctuaryCutaway(
             </span>
           </button>`).join('')}
       </div>`;
+    } else if (stack) {
+      body = stackPanel(currentLang, builtEra);
     } else {
       body = `
         ${svgHuldahSection(currentLang)}
@@ -486,7 +657,9 @@ export function createSanctuaryCutaway(
       <div class="cutaway-head">
         <div>
           <span class="cutaway-kicker">${isHe ? 'חתך אדריכלי · בית המקדש' : 'Architectural Cutaway & Schematic'}</span>
-          <h4>${isHe ? 'אמה טרקסין · 4 כניסות · שערי חולדה' : 'Amah Traksin · 4 Entries · Huldah Section'}</h4>
+          <h4>${stack
+            ? (isHe ? 'גובה ההיכל בבית שני · מאה אמה' : `Bayis Sheni · ${STACK_HEIGHT} amos in height`)
+            : (isHe ? 'אמה טרקסין · 4 כניסות · שערי חולדה' : 'Amah Traksin · 4 Entries · Huldah Section')}</h4>
         </div>
         <div class="cutaway-head-actions">
           <button type="button" class="cutaway-min" data-cutaway-min aria-expanded="${!minimized}" aria-label="${isHe ? (minimized ? 'הרחב' : 'מזער') : (minimized ? 'Expand' : 'Minimize')}">${minimized ? '+' : '−'}</button>
@@ -498,6 +671,7 @@ export function createSanctuaryCutaway(
         ${tabBtn('traksin', 'Amah Traksin', 'אמה טרקסין')}
         ${tabBtn('entries', '4 Entries', '4 כניסות')}
         ${tabBtn('huldah', 'Huldah Rise', 'שערי חולדה')}
+        ${tabBtn('stack', '100 Amos', 'מאה אמה')}
       </div>
       <div class="cutaway-body">${body}</div>`}
     `;
@@ -516,9 +690,14 @@ export function createSanctuaryCutaway(
       return;
     }
     const tab = target.dataset.cutawayTab as CutawayTab | undefined;
-    if (tab && tab !== currentTab) {
+    if (tab && (tab !== currentTab || tab === 'stack')) {
+      const changeView = builtEra === 'bayis_sheni' && (tab === 'stack' || currentTab === 'stack');
       currentTab = tab;
+      syncSection();
       renderCard();
+      // Reuse the host's cutaway flight (including amah scaling, VR and deterministic modes).
+      if (changeView) void window.__TEMPLE_APP__?.setSanctuaryCutaway(true);
+      card.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
       return;
     }
     const stageId = target.dataset.ykStage;
@@ -534,11 +713,11 @@ export function createSanctuaryCutaway(
     group,
     setActive(on, era, roots) {
       if (disposed) return;
+      if (on && !active) minimized = window.matchMedia('(max-height: 500px)').matches;
       active = on;
       group.visible = on;
       card.hidden = !on;
       if (on) {
-        minimized = window.matchMedia('(max-height: 500px)').matches;
         rebuildPath(era);
         hideRoofs(roots);
         renderCard();
@@ -546,12 +725,14 @@ export function createSanctuaryCutaway(
         document.body.classList.remove('has-cutaway-expanded');
         restoreRoofs();
       }
+      syncSection();
     },
     setEra(era, roots) {
       if (disposed) return;
       if (!active) return;
       rebuildPath(era);
       hideRoofs(roots);
+      syncSection();
       renderCard();
     },
     setLanguage(lang) {
@@ -560,6 +741,15 @@ export function createSanctuaryCutaway(
       if (active) renderCard();
     },
     getCutawayCamera(era) {
+      if (currentTab === 'stack' && era === 'bayis_sheni') {
+        // On narrow screens frame the section above the card.
+        if (window.innerWidth < 960) {
+          // The cinematic camera already widens its vertical lens in portrait.
+          const fov = window.innerWidth < window.innerHeight ? 51 : 74;
+          return { pos: [SECTION_X, 146, 152], target: [SECTION_X, 26, SECTION_Z], fov };
+        }
+        return { pos: [SECTION_X, 122, 113], target: [SECTION_X, 79, SECTION_Z], fov: 62 };
+      }
       const { floorAmos, cam } = eraGeom(era);
       return {
         pos: [cam.pos[0], floorAmos + cam.pos[1], cam.pos[2]],
@@ -568,7 +758,7 @@ export function createSanctuaryCutaway(
       };
     },
     update(elapsed) {
-      if (disposed || !active || !curve) return;
+      if (disposed || !active || !curve || section?.visible) return;
       const u = (elapsed * 0.14) % 1;
       curve.getPointAt(u, pulsePos);
       pulseMesh.position.copy(pulsePos);
@@ -582,6 +772,14 @@ export function createSanctuaryCutaway(
       restoreRoofs();
       card.removeEventListener('click', onClick);
       card.remove();
+      if (section) {
+        for (const mesh of section.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[]) {
+          mesh.geometry.dispose();
+          mesh.material.dispose();
+        }
+        section.removeFromParent();
+        section = undefined;
+      }
       if (tubeMesh) tubeMesh.geometry.dispose();
       if (nodesMesh) nodesMesh.dispose();
       nodeGeo.dispose();

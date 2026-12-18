@@ -54,7 +54,7 @@ const DEG = THREE.MathUtils.DEG2RAD;
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
 export type Mat =
   | 'limestone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
-  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember';
+  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron';
 
 interface Palette {
   get(mat: Mat, distant?: boolean): THREE.Material;
@@ -172,6 +172,11 @@ function createPalette(library: MaterialLibrary): Palette {
         name: 'hearth embers', color: '#3a1408', roughness: 1, emissive: '#ff5a14', emissiveIntensity: 1.6,
       });
     }
+    if (mat === 'iron') {
+      const iron = new THREE.MeshStandardMaterial({ name: 'forged iron', color: '#6b696a', metalness: 0.55, roughness: 0.5 });
+      iron.defines = { ...iron.defines, TB_NO_POINT_LIGHTS: '' };
+      return iron;
+    }
     const source = library[LIBRARY[mat]!];
     const indoors = mat.startsWith('in');
     if (!indoors && !FINISH[mat]) return source;
@@ -266,7 +271,7 @@ interface Shape { position: Float32Array; normal: Float32Array; uv: Float32Array
 /** One part of a batch: its full shape and then any coarser ones, with their errors in metres. */
 interface Part { shapes: Shape[]; errors: number[]; tint?: P3; casts: boolean }
 /** The parts of a kit that share one entry in the Torah sources (kept separate when part of the cutaway sanctuary roof). */
-interface Section { source: string; roof: boolean; parts: Map<Mat, Part[]>; placed: Map<string, THREE.Matrix4[]> }
+interface Section { source: string; roof: boolean; variant: readonly string[]; parts: Map<Mat, Part[]>; placed: Map<string, THREE.Matrix4[]> }
 
 /** A crowd of ornaments or a shadow with more triangles than this is cut in two, so that a view needs only the near half in full. */
 const SECTOR = 60000;
@@ -390,6 +395,7 @@ export class Kit {
   private part = '';
   private silent = false;
   private inRoof = false;
+  private inVariant: readonly string[] = [];
 
   constructor(
     name: string,
@@ -412,9 +418,9 @@ export class Kit {
   }
 
   private section(): Section {
-    const key = this.inRoof ? `roof|${this.source}` : this.source;
+    const key = [this.inRoof ? `roof|${this.source}` : this.source, ...this.inVariant].join('|');
     let section = this.sections.get(key);
-    if (!section) this.sections.set(key, (section = { source: this.source, roof: this.inRoof, parts: new Map(), placed: new Map() }));
+    if (!section) this.sections.set(key, (section = { source: this.source, roof: this.inRoof, variant: this.inVariant, parts: new Map(), placed: new Map() }));
     return section;
   }
 
@@ -424,6 +430,14 @@ export class Kit {
     this.inRoof = true;
     fn();
     this.inRoof = before;
+  }
+
+  /** What `fn` builds goes into a group of this name inside the group of its source entry, so that another reading can take its place. They nest. */
+  variant(name: string, fn: () => void): void {
+    const before = this.inVariant;
+    this.inVariant = [...before, name];
+    fn();
+    this.inVariant = before;
   }
 
   /** Ornaments placed in `fn` are drawn apart from others of their kind. A view beside one wing then keeps the other wings plain. */
@@ -789,14 +803,26 @@ export class Kit {
       made.push(mesh);
       return mesh;
     };
-    for (const { source, roof: isRoof, parts, placed } of this.sections.values()) {
-      let parent = this.group;
-      if (isRoof || source !== this.source) {
-        parent = new THREE.Group();
-        parent.name = isRoof ? `${this.group.name}: sanctuary-roof (${source})` : `${this.group.name}: ${source}`;
-        if (isRoof) parent.userData.sanctuaryRoof = true;
-        this.group.add(tagSource(parent, source));
+    const parents = new Map<string, THREE.Group>();
+    const child = (of: THREE.Group, key: string, name: string): THREE.Group => {
+      let found = parents.get(key);
+      if (!found) {
+        parents.set(key, (found = new THREE.Group()));
+        found.name = name;
+        of.add(found);
       }
+      return found;
+    };
+    for (const { source, roof: isRoof, variant, parts, placed } of this.sections.values()) {
+      let parent = this.group;
+      let path = '';
+      if (isRoof || source !== this.source) {
+        path = isRoof ? `roof|${source}` : source;
+        parent = child(parent, path, isRoof ? `${this.group.name}: sanctuary-roof (${source})` : `${this.group.name}: ${source}`);
+        if (isRoof) parent.userData.sanctuaryRoof = true;
+        tagSource(parent, source);
+      }
+      for (const name of variant) parent = child(parent, (path += `|${name}`), name);
       for (const [mat, list] of parts) {
         // The shadow keeps its buried faces too. They close the seams that its coarse map would leave open.
         for (const { casts, shapes } of list) if (casts) this.shadows.push(shapes.at(-1)!.position);
@@ -865,6 +891,8 @@ export class Kit {
       delete mesh.userData.shadowWidth;
       return this.group;
     }
+    // Parts that throw their own shadows leave nothing for a stand-in.
+    if (!this.shadows.length) return this.group;
     for (const outlines of sectors(this.shadows, (p) => p.length / 9, (p) => boundsOf(p).getCenter(new THREE.Vector3()))) {
       const caster = new THREE.Mesh(outline(outlines), CASTER);
       caster.name = `${this.group.name}: shadow`;
@@ -1523,13 +1551,6 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     }],
     // The metal bar between two door leaves, 1 × 1 × 1. Its height sets its scale.
     strip: () => [{ mat: 'bronze', geometry: applyBoxUV(new THREE.BoxGeometry(1, 1, 1), 6), gone: 0.02 }],
-    // Kal'ei orev: a foot, a short stem and a sharp blade, 1 amah high.
-    spike: () => [{
-      mat: 'gold',
-      geometry: lathe([[0.2, 0], [0.2, 0.07], [0.08, 0.12], [0.07, 0.3], [0.13, 0.36], [0.1, 0.44], [0, 1]], 7),
-      coarse: [{ geometry: lathe([[0.14, 0], [0.08, 0.2], [0.12, 0.4], [0, 1]], 4), error: 0.06 }],
-      gone: 0.4,
-    }],
     rosette: () => [rosette('gold')],
     rosetteIn: () => [rosette('inGold')],
     boss: () => [merging('bronze', bossGeometry(), 0.4)],
@@ -2532,7 +2553,7 @@ function buildFront(kit: Kit): void {
   const half = f.z[1];
   const door = opening.z[1];
   const head = opening.y[1];
-  // Underside of the top cornice. Above it: the roof, the ma'akeh and the kal'ei orev, 100 amos in all (Middos 4:6).
+  // Underside of the top cornice. Above it: the roof, the ma'akeh and the koleh orev, 100 amos in all (Middos 4:6).
   const crown = FLOOR + 100 - ROOF_STACK;
 
   kit.about('marble_wave_wall', () => {
@@ -2642,10 +2663,13 @@ function frontWindow(kit: Kit, z: number, y0: number, y1: number, w: number): vo
 
 /** Depth of the roof slab under the parapet. */
 const ROOF_SLAB = 1.6;
-/** From the underside of the top cornice to the tips of the spikes. */
+/** From the underside of the top cornice to the edge of the koleh orev (`ROOF.spikes` is its height). */
 const ROOF_STACK = ROOF_SLAB + ROOF.parapet + ROOF.spikes;
 
-/** Main cornice, gilded parapet (ma'akeh) of 3 amos and rows of golden spikes of 1 amah (kal'ei orev, Middos 4:6). */
+/**
+ * Main cornice, parapet (ma'akeh) of 3 amos with a gilded coping, and the koleh orev: one strip of iron like a sword, 1 amah high,
+ * on the ma'akeh all around (Middos 4:6 with the Rambam's commentary; Rambam, Beis HaBechirah 4:3).
+ */
 function topOfHouse(kit: Kit, rect: Rect, y: number): void {
   const [x0, x1, z0, z1] = rect;
   const roof = y + ROOF_SLAB;
@@ -2657,16 +2681,9 @@ function topOfHouse(kit: Kit, rect: Rect, y: number): void {
   kit.ring('shish', rect, roof, [[0.6, 0], [0.6, maakeh - 0.2], [-0.5, maakeh - 0.2], [-0.5, 0]]);
   kit.ring('shish', rect, roof, [[0.78, 0], [0.78, 0.35], [0.6, 0.5], [-0.5, 0.5], [-0.5, 0]]);
   kit.ring('gold', rect, roof + maakeh - 0.2, [[0.75, 0], [0.75, 0.2], [-0.65, 0.2], [-0.65, 0]]);
-  const foot = roof + maakeh - 0.01;
-  const row = (axis: Axis, a0: number, a1: number, t: number) => {
-    for (const a of bays(a0, a1, Math.round(a1 - a0))) kit.put('spike', axis === 'x' ? [a, foot, t] : [t, foot, a]);
-  };
-  for (const d of [0.4, -0.3]) {
-    row('x', x0 - d, x1 + d, z0 - d);
-    row('x', x0 - d, x1 + d, z1 + d);
-    row('z', z0 - d, z1 + d, x0 - d);
-    row('z', z0 - d, z1 + d, x1 + d);
-  }
+  // The blade stands on the middle of the coping: 0.28 thick at its foot, which is let into the coping, and sharp above.
+  const [middle, half, edge] = [0.05, 0.14, ROOF.spikes];
+  kit.ring('iron', rect, roof + maakeh, [[middle + half, -0.02], [middle + half, 0.06], [middle, edge], [middle - half, 0.06], [middle - half, -0.02]]);
 }
 
 /** The House behind the front: side chambers, clerestory and upper storey. */
@@ -2873,6 +2890,53 @@ function klonsa(kit: Kit, [x0, x1]: P2, y: number, z: number): void {
   for (const x of [x0 + 2.2, (x0 + x1) / 2, x1 - 2.2]) kit.box('inGold', x - 0.17, x + 0.17, y - h - 0.05, y + h + 0.05, z - w - 0.05, z + w + 0.05);
 }
 
+/** Names of the groups that hold each reading of the doors of the Heichal. shittahVisuals.ts switches them. */
+export const HEICHAL_DOOR_GROUPS = {
+  tanna_kamma: 'heichal-doors-tanna-kamma', rabbi_yehudah: 'heichal-doors-rabbi-yehudah', bareWall: 'heichal-wall-behind-doors',
+} as const;
+
+/** The middle of the threshold of the Heichal on its outer side. Copies of the doors for an earlier Temple are placed by it. */
+export const HEICHAL_DOOR_ANCHOR: P3 = [HEICHAL.doorway.x[1], FLOOR, 0];
+
+/**
+ * R' Yehudah's doors, which fold in two like an artzmita and all stand within the six amos of the wall (Middos 4:1 with the Rambam's
+ * commentary; Yechezkel 41:24). On each jamb from the outside: a post of half an amah, the outer door of two leaves of 2½ amos
+ * folded together, the inner door likewise, and another post of half an amah. ½ + 2½ + 2½ + ½ = 6.
+ */
+export function buildArtzmitaDoors(kit: Kit): void {
+  const { x: [jamb0, jamb1], z: [, half] } = HEICHAL.doorway;
+  const [post, leaf, thick] = [0.5, 2.5, 0.125];
+  const fold = jamb1 - post - leaf;
+  const y: P2 = [FLOOR + 0.08, FLOOR + 19.92];
+  for (const s of signs) {
+    for (const x of [jamb0, jamb1 - post]) {
+      // Nothing reaches past |z| = 4.75 (`HEICHAL.doorsArtzmita`), so 9.5 amos stay open. The gilding lies 0.02 in front of the post.
+      kit.box('inBronze', x, x + post, FLOOR, FLOOR + 20, ...side(s, 4.77, half));
+      // Gilded foot, head and bands.
+      for (const [y0, y1] of [[0, 0.7], [6.5, 6.8], [13.2, 13.5], [19.4, 20]] as const) kit.box('inGold', x - 0.03, x + post + 0.03, FLOOR + y0, FLOOR + y1, ...side(s, 4.75, half));
+    }
+    // Each door: where it hangs on its post, and which way it runs from there to the fold.
+    for (const [hinge, shift] of [[jamb1 - post, 0.6], [jamb0 + post, -0.6]] as const) {
+      const outer = hinge > fold;
+      const a: P2 = outer ? [fold + 0.02, hinge - 0.02] : [hinge + 0.02, fold - 0.02];
+      // The leaf that hangs on the post lies against the jamb and shows its edges. The one folded over it shows its carved face.
+      kit.slab('inGold', 'x', a, y, [s * half, s * (half - thick + 0.012)]);
+      doorLeaf(kit, 'x', a, y, s * (half - thick), -s, thick, {
+        frame: 'inGold', panel: 'inSatin', boss: 'bossIn', ring: 'ringIn', free: outer ? 1 : 0, carved: { palm: 'palmIn', flower: 'rosetteIn' },
+      });
+      // Hinge knuckles: plates from leaf to post, and round barrels from leaf to leaf at the fold. Those of the two doors stand at different heights.
+      for (const k of bays(y[0], y[1], 4)) {
+        const middle = k + shift;
+        kit.box('inGold', hinge - 0.07, hinge + 0.07, middle - 0.5, middle + 0.5, ...side(s, half - thick - 0.02, half));
+        const [x, z] = [fold + (outer ? 0.08 : -0.08), s * (half - thick * 2)];
+        for (const [r, y0, y1] of [[0.075, -0.5, 0.5], [0.095, -0.5, -0.42], [0.095, -0.18, -0.14], [0.095, 0.14, 0.18], [0.095, 0.42, 0.5]] as const) {
+          kit.add('inBronze', new THREE.CylinderGeometry(r, r, y1 - y0, 12).translate(x, middle + (y0 + y1) / 2, z));
+        }
+      }
+    }
+  }
+}
+
 function buildUlam(kit: Kit): void {
   const [x0, x1] = ULAM.interior.x;
   // Marble floor with the open stream. The water comes out from under the threshold (Yechezkel 47:1).
@@ -2913,7 +2977,24 @@ function buildUlam(kit: Kit): void {
   kit.mould('inGold', 'z', [-10, 10], jamb1, 1, FLOOR + 36.9, cornice(2, 1));
   kit.box('inShish', jamb0, jamb1, FLOOR - 0.6, FLOOR, -5, 5);
 
-  kit.about('heichal_doors', () => {
+  // The Tanna Kamma's four leaves. R' Yehudah's eight are a Shittah variant: see `buildArtzmitaDoors`.
+  kit.about('heichal_doors', () => kit.variant(HEICHAL_DOOR_GROUPS.tanna_kamma, () => {
+    // "The whole House was overlaid with gold, except behind the doors" (Middos 4:1): plain dressed stone behind the inner pair.
+    const bare = 0.05;
+    kit.variant(HEICHAL_DOOR_GROUPS.bareWall, () => {
+      const joint = 0.04;
+      const courses = 8;
+      const rise = 20 / courses;
+      for (const s of signs) {
+        kit.slab('limestone', 'z', side(s, 5, 10), [FLOOR, FLOOR + 20], [jamb0, jamb0 - bare * 0.5]);
+        for (const i of range(courses)) {
+          const y: P2 = [FLOOR + i * rise + joint / 2, FLOOR + (i + 1) * rise - joint / 2];
+          // Whole stones and half stones by turns, with a fine drafted joint.
+          const cuts = i % 2 ? [5, 7.5, 10] : [5, 6.25, 8.75, 10];
+          for (let k = 0; k + 1 < cuts.length; k++) kit.slab('limestone', 'z', side(s, cuts[k]! + joint / 2, cuts[k + 1]! - joint / 2), y, [jamb0, jamb0 - bare]);
+        }
+      }
+    });
     // Double doors: the outer pair stands in the thickness of the wall, the inner pair lies against it (Middos 4:1).
     HEICHAL.doors.forEach(({ x, y, z }, i) => {
       const s = Math.sign(z[0]);
@@ -2921,9 +3002,9 @@ function buildUlam(kit: Kit): void {
       const look0 = { frame: 'inGold', panel: 'inSatin', boss: 'bossIn', ring: 'ringIn', carved: { palm: 'palmIn', flower: 'rosetteIn' } } as const;
       const height: P2 = [y[0] + 0.08, y[1] - 0.08];
       if (i % 2 === 0) doorLeaf(kit, 'x', [x[0] + 0.03, x[1] - 0.03], height, s * 5, -s, 0.25, { ...look0, free: 1 });
-      else doorLeaf(kit, 'z', [z[0] + (s > 0 ? 0.95 : 0.1), z[1] - (s > 0 ? 0.1 : 0.95)], height, x[1], -1, 0.25, { ...look0, free: s > 0 ? 1 : 0 });
+      else doorLeaf(kit, 'z', [z[0] + (s > 0 ? 0.95 : 0.1), z[1] - (s > 0 ? 0.1 : 0.95)], height, x[1] - bare, -1, 0.25 - bare, { ...look0, free: s > 0 ? 1 : 0 });
     });
-  });
+  }));
 
   kit.roof(() => kit.about('lebanon_cedar', () => {
     kit.coffers('inCedar', 'inGold', [x0, x1, -10, 10], FLOOR + 38.9, FLOOR + 39.98, 4, 7, 0.7);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PresentDayMode } from '../builders/presentDayMount';
 import type { LightingChoice } from '../cinematic/flythrough';
+import { AMAH_STANDARDS, BASE_AMAH_METERS, templeAmosToWorldMeters } from '../data/units';
 import { TEMPLE_ERAS } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_MENU, type AweMomentId, type PlaythroughMenuId, type StoryId } from '../data/grandeur';
@@ -196,7 +197,7 @@ const VR_VIEWPOINTS: readonly ViewpointSpec[] = [
   { id: 'heichal', en: 'Heichal', he: 'פנים ההיכל', pos: [-41, 4.3, 0], target: [-56, 4.3, 0], fly: false },
   { id: 'devir', en: 'Kodesh HaKodashim', he: 'קודש הקדשים', pos: [-56.5, 4.3, 0], target: [-62, 4.3, 0], fly: false },
   { id: 'ir_david', en: 'Ir David & Ophel', he: 'עיר דוד והעופל', pos: [145, 42, 310], target: [10, -45, 420], fly: true },
-  { id: 'gazis', en: 'Lishkas HaGazis', he: 'לשכת הגזית', pos: [-42, 18, 22], target: [-54, 8, 30], fly: true, era: 'bayis_sheni' },
+  { id: 'gazis', en: 'Lishkas HaGazis', he: 'לשכת הגזית', pos: [13, 20.5, 61], target: [13, 17.8, 70.5], fly: true, era: 'bayis_sheni' },
   { id: 'matmoniyos', en: 'Matmoniyos Vault', he: 'מערת המטמוניות', pos: [-53, -4.5, 5.5], target: [-59.5, -5.2, 0], fly: true, era: 'bayis_shlishi', matmoniyos: true },
 ];
 
@@ -720,16 +721,28 @@ export function createVRController(options: VRControllerOptions): VRController {
   function jumpToViewpoint(spec: ViewpointSpec): void {
     if (spec.era && host && currentSnapshot().era !== spec.era) host.setEra(spec.era);
     if (spec.matmoniyos && host) host.setMatmoniyos(true);
-    const yaw = yawFacing(spec.pos[0], spec.pos[2], spec.target[0], spec.target[2]);
+    // The chamber coordinates are in Temple amos. The other presets are fixed world views in metres.
+    let { pos, target } = spec;
+    if (spec.id === 'gazis') {
+      const { amahStandard, sheniChambersOrder } = currentSnapshot().shittah;
+      const scale = AMAH_STANDARDS[amahStandard].meters / BASE_AMAH_METERS;
+      if (sheniChambersOrder === 'rambam') {
+        pos = [18, 20.5, -67.5];
+        target = [9, 17.8, -67.5];
+      }
+      pos = templeAmosToWorldMeters(...pos, scale);
+      target = templeAmosToWorldMeters(...target, scale);
+    }
+    const yaw = yawFacing(pos[0], pos[2], target[0], target[2]);
     lastViewId = spec.id;
     movementMode = spec.fly ? 'fly' : 'walk';
-    let targetY = spec.pos[1];
+    let targetY = pos[1];
     if (!spec.fly) {
-      targetY = floor(spec.pos[0], spec.pos[2], spec.pos[1]) ?? spec.pos[1];
+      targetY = floor(pos[0], pos[2], pos[1]) ?? pos[1];
     } else {
-      targetY = spec.pos[1] - EYE_HEIGHT;
+      targetY = pos[1] - EYE_HEIGHT;
     }
-    teleportTo(spec.pos[0], targetY, spec.pos[2], yaw);
+    teleportTo(pos[0], targetY, pos[2], yaw);
     placePanelInFront();
     dirty = true;
   }

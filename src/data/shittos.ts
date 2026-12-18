@@ -31,6 +31,10 @@ export interface ShittahOptions {
   vesselOrientation: 'rambam_mixed' | 'east_west' | 'north_south'
   seferTorahPosition: 'inside_rmeir' | 'outside_ryehudah'
   thirdTempleCheruvim: 'included' | 'omitted'
+  heichalDoors: 'tanna_kamma' | 'rabbi_yehudah'
+  lionFootprint: 'stepped' | 'rambam_taper'
+  sheniChambersOrder: 'middos' | 'rambam'
+  ulamRovadin: 'stair_landings' | 'rambam_wall_bands'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -53,6 +57,11 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   vesselOrientation: 'rambam_mixed',
   seferTorahPosition: 'inside_rmeir',
   thirdTempleCheruvim: 'included',
+  heichalDoors: 'tanna_kamma',
+  // The next three are about the plan of the Second House.
+  lionFootprint: 'stepped',
+  sheniChambersOrder: 'middos',
+  ulamRovadin: 'stair_landings',
 }
 
 interface PresetText {
@@ -77,13 +86,13 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     options: { ...DEFAULT_SHITTAH },
     en: {
       name: 'Rambam and Yechezkel',
-      summary: 'The prophetic court with Rambam’s straight Menorah branches, 72 Me’il bells, south ramp, partial Yesod, and twelve Ulam steps per Rashi and Hilchos Beis HaBechirah.',
-      citations: ['Yechezkel 40:47–49', 'Rambam, Commentary to Menachos 3:7', 'Rambam, Hilchos Beis HaBechirah 4:10, 6:3', 'Rambam, Hilchos Klei HaMikdash 9:4'],
+      summary: 'The prophetic court with Rambam’s straight Menorah branches, 72 Me’il bells, south ramp, partial Yesod, and twelve Ulam steps per Rashi and Hilchos Beis HaBechirah. For the Second House it keeps the plain reading of Middos. The Rambam’s own drawings of it are separate choices.',
+      citations: ['Yechezkel 40:47–49', 'Rambam, Commentary to Menachos 3:7', 'Rambam, Hilchos Beis HaBechirah 6:4', 'Rambam, Hilchos Klei HaMikdash 9:4'],
     },
     he: {
       name: 'הרמב״ם ויחזקאל',
-      summary: 'חצר המקדש שבחזון יחזקאל, קני מנורה ישרים ושבעים ושנים פעמונים כדברי הרמב״ם, ושתים עשרה מעלות לאולם כדברי רש״י והלכות בית הבחירה.',
-      citations: ['יחזקאל מ, מז–מט', 'רמב״ם פירוש המשנה למנחות ג, ז', 'רמב״ם הלכות בית הבחירה ד, י; ו, ג', 'רמב״ם הלכות כלי המקדש ט, ד'],
+      summary: 'חצר המקדש שבחזון יחזקאל, קני מנורה ישרים ושבעים ושנים פעמונים כדברי הרמב״ם, ושתים עשרה מעלות לאולם כדברי רש״י והלכות בית הבחירה. בבית שני נשמר פשט משנת מדות, וציורי הרמב״ם לבית שני הם בחירות נפרדות.',
+      citations: ['יחזקאל מ, מז–מט', 'רמב״ם פירוש המשנה למנחות ג, ז', 'רמב״ם הלכות בית הבחירה ו, ד', 'רמב״ם הלכות כלי המקדש ט, ד'],
     },
   },
   {
@@ -91,9 +100,9 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included' },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
-      summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Ezras Nashim with 4 unroofed corner chambers and 15 semicircular steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion.',
+      summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Ezras Nashim with 4 unroofed corner chambers and 15 semicircular steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion. The Ezras Nashim is a schematic adaptation, 86 × 135 amos, fitted into the court of Yechezkel’s vision.',
       citations: [
-        'Rambam, Hilchos Beis HaBechirah 1:4, 3:1–12, 4:1, 4:10, 5:1–9',
+        'Rambam, Hilchos Beis HaBechirah 1:4, 3:1–12, 4:1, 5:1–9, 6:4',
         'Mishnah Middos 2:5–6 · Sukkah 51b',
         'Rambam, Hilchos Melachim 11:1 · Sukkah 41a',
         'Likkutei Sichos Vol. 11 p. 181; Vol. 18; Vol. 21 Terumah pp. 164–171; Vol. 29 Re’eh; Vol. 39',
@@ -102,9 +111,9 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     he: {
       name: 'הרמב״ם והרבי · הלכות בית הבחירה',
-      summary: 'תבנית הלכות בית הבחירה לרמב״ם על פי ביאורי הרבי מליובאוויטש בליקוטי שיחות: מנורה בקנים ישרים, גביעים הפוכים מחודדים ושלוש רגליים, שתים עשרה מעלות לאולם, עזרת נשים ובה ארבע לשכות וט״ו מעלות עגולות, סורג וחיל, כבש בדרום, יסוד חלקי ושבעים ושנים פעמונים — בשילוב ירידת בית המקדש של מעלה עם בנייתו והשלמתו בידי מלך המשיח.',
+      summary: 'תבנית הלכות בית הבחירה לרמב״ם על פי ביאורי הרבי מליובאוויטש בליקוטי שיחות: מנורה בקנים ישרים, גביעים הפוכים מחודדים ושלוש רגליים, שתים עשרה מעלות לאולם, עזרת נשים ובה ארבע לשכות וט״ו מעלות עגולות, סורג וחיל, כבש בדרום, יסוד חלקי ושבעים ושנים פעמונים — בשילוב ירידת בית המקדש של מעלה עם בנייתו והשלמתו בידי מלך המשיח. עזרת הנשים היא התאמה סכמטית, 86 על 135 אמה, בתוך החצר שבחזון יחזקאל.',
       citations: [
-        'רמב״ם הלכות בית הבחירה א, ד; ג, א–יב; ד, א; ד, י; ה, א–ט',
+        'רמב״ם הלכות בית הבחירה א, ד; ג, א–יב; ד, א; ה, א–ט; ו, ד',
         'משנה מדות ב, ה–ו · בבלי סוכה נא ע״ב',
         'רמב״ם הלכות מלכים יא, א · בבלי סוכה מא ע״א',
         'ליקוטי שיחות חלק יא עמ׳ 181; חלק יח; חלק כא תרומה עמ׳ 164–171; חלק כט ראה; חלק לט',
@@ -449,7 +458,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       ),
       optionB: choice(
         'Ezras Nashim · 4 Chambers & 15 Steps',
-        'Enclosed eastern court with four unroofed corner Lishkos (Nazirites, Wood, Metzora’im, Oils), elevated balcony, and fifteen semicircular Levitical steps ascending to Nikanor Gate.',
+        'Enclosed eastern court with four unroofed corner Lishkos (Nazirites, Wood, Metzora’im, Oils), elevated balcony, and fifteen semicircular Levitical steps ascending to Nikanor Gate. This is a schematic adaptation to fit the court of Yechezkel’s vision: 86 × 135 amos with chambers of 22 × 22, where Middos gives 135 × 135 and 40 × 40.',
         'Mishnah Middos 2:5–6 · Rambam, Hilchos Beis HaBechirah 5:7–9 · Likkutei Sichos Vol. 18',
       ),
     },
@@ -462,7 +471,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       ),
       optionB: choice(
         'עזרת נשים · ד׳ לשכות וט״ו מעלות',
-        'חצר מוקפת חומה במזרח העזרה ובה ארבע לשכות בלא תקרה, גזוזטרה וחמש עשרה מעלות עגולות כחצי גורן העולות לשער המזרחי.',
+        'חצר מוקפת חומה במזרח העזרה ובה ארבע לשכות בלא תקרה, גזוזטרה וחמש עשרה מעלות עגולות כחצי גורן העולות לשער המזרחי. זו התאמה סכמטית לחצר שבחזון יחזקאל: 86 על 135 אמה ולשכות של 22 על 22, ואילו במשנה 135 על 135 ולשכות של 40 על 40.',
         'משנה מדות ב, ה–ו · רמב״ם הלכות בית הבחירה ה, ז–ט · ליקוטי שיחות חלק יח',
       ),
     },
@@ -523,6 +532,62 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'הכרובים העומדים בקודש הקודשים',
       optionA: choice('כלולים (כבית ראשון)', 'שני כרובי עצי שמן מצופים זהב, גובהם עשר אמות, עומדים מעל הארון כמעשה שלמה. יחזקאל אינו מזכיר אותם בבית העתיד.', 'מלכים א׳ ו, כג–כח'),
       optionB: choice('ללא כרובים עומדים (כיחזקאל מ״א)', 'יחזקאל מתאר רק את הכרובים והתמרים החקוקים בכתלים. הכרובים שעל הכפורת נשארים במקומם.', 'יחזקאל מא, יח–כ'),
+    },
+  },
+  {
+    key: 'heichalDoors', values: ['tanna_kamma', 'rabbi_yehudah'],
+    focusAmos: { pos: [-61, 15, -2.4], target: [-69.5, 14, 5], fov: 62 },
+    en: {
+      title: 'Doors of the Heichal',
+      optionA: choice('Tanna Kamma · four leaves', 'Four leaves of five amos. The outer pair opens into the doorway and covers five of the six amos of the wall’s thickness. The inner pair opens into the House and covers the wall behind it, which was left without gold. The Rambam rules this way.', 'Mishnah Middos 4:1 · Rambam, Commentary to Middos 4:1 · Rambam, Hilchos Beis HaBechirah 4:7'),
+      optionB: choice('R’ Yehudah · folding Artzmita', 'All the doors stand within the doorway, and each folds in two: eight half-leaves of two and a half amos. Two folded doors of 2½ amos and a post of half an amah at each end fill the six amos of the wall. The Rambam explains that this view rests on Yechezkel’s “two turning leaves” for each door.', 'Mishnah Middos 4:1 · Rambam, Commentary to Middos 4:1 · Yechezkel 41:24'),
+    },
+    he: {
+      title: 'דלתות ההיכל',
+      optionA: choice('תנא קמא · ארבע דלתות', 'ארבע דלתות בנות חמש אמות. החיצונות נפתחות לתוך הפתח ומכסות חמש משש אמות עוביו של הכותל, והפנימיות נפתחות לתוך הבית ומכסות את הכותל שאחריהן, שלא היה טוח בזהב. כן פסק הרמב״ם.', 'משנה מדות ד, א · רמב״ם פירוש המשנה למדות ד, א · רמב״ם הלכות בית הבחירה ד, ז'),
+      optionB: choice('רבי יהודה · כמין איצטרמיטה', 'כל הדלתות עומדות בתוך הפתח, וכל אחת נקפלת לשתיים: שמונה חצאי דלתות בני שתי אמות ומחצה. שתי דלתות מקופלות בנות שתי אמות ומחצה וחצי אמה מזוזה מכאן ומכאן ממלאות את שש אמות הכותל. לפי פירוש הרמב״ם הדברים נסמכים על ״שתים מוסבות דלתות״ שבנבואת יחזקאל.', 'משנה מדות ד, א · רמב״ם פירוש המשנה למדות ד, א · יחזקאל מא, כד'),
+    },
+  },
+  {
+    key: 'lionFootprint', values: ['stepped', 'rambam_taper'],
+    focusAmos: { pos: [-1, 147, 144], target: [-96, 60, 0], fov: 55 },
+    en: {
+      title: 'Lion-shaped plan of the Second House',
+      optionA: choice('Stepped · 100 and 70 amos', 'The Ulam is 100 amos wide and projects fifteen amos on each side beyond a House of 70 amos, as the Rosh and Tiferes Yisrael read it.', 'Mishnah Middos 4:7 · Rosh and Tiferes Yisrael there'),
+      optionB: choice('Rambam · gradual taper', 'The long walls lean in little by little toward the west, so the House is 100 amos wide in the east and narrower behind. The Rambam gives no number for the western width. The 94 amos in the model are a reconstruction: the narrowest width that still holds the rooms and walls he counts.', 'Rambam, Commentary to Middos 4:7 · Rambam, Hilchos Beis HaBechirah 4:5, 4:9'),
+    },
+    he: {
+      title: 'צורת הארי של בית שני',
+      optionA: choice('מדורג · מאה ושבעים אמה', 'רוחב האולם מאה אמה, והוא עודף חמש עשרה אמה מכל צד על ההיכל שרוחבו שבעים אמה, כפירוש הרא״ש ותפארת ישראל.', 'משנה מדות ד, ז · הרא״ש ותפארת ישראל שם'),
+      optionB: choice('רמב״ם · היצרות הדרגתית', 'הכתלים הארוכים נוטים מעט מעט פנימה לצד מערב, והבית רחב מאה אמה במזרח וצר מאחוריו. הרמב״ם אינו נותן מספר לרוחב המערבי. 94 האמות שבדגם הן שחזור: הרוחב הקטן ביותר שמכיל את החדרים והכתלים שמנה.', 'רמב״ם פירוש המשנה למדות ד, ז · רמב״ם הלכות בית הבחירה ד, ה; ד, ט'),
+    },
+  },
+  {
+    key: 'sheniChambersOrder', values: ['middos', 'rambam'],
+    focusAmos: { pos: [60, 150, 0], target: [-60, 20, 0], fov: 60 },
+    en: {
+      title: 'Six chambers of the Azarah in the Second House',
+      optionA: choice('Middos · HaGazis in the south', 'HaMelach, HaParvah and HaMedichin stand in the north. HaEtz, HaGolah and HaGazis stand in the south.', 'Mishnah Middos 5:3–4'),
+      optionB: choice('Rambam · HaGazis in the north', 'The Rambam reverses the sides: HaGazis, HaGolah and HaEtz stand in the north toward the east, and HaMelach, HaParvah and HaMedichin in the south. The Sanhedrin sits in the western half of HaGazis, which is unconsecrated.', 'Rambam, Hilchos Beis HaBechirah 5:17 · Rambam, Commentary to Middos 5:3'),
+    },
+    he: {
+      title: 'שש לשכות העזרה בבית שני',
+      optionA: choice('משנת מדות · לשכת הגזית בדרום', 'לשכת המלח, לשכת הפרווה ולשכת המדיחין בצפון. לשכת העץ, לשכת הגולה ולשכת הגזית בדרום.', 'משנה מדות ה, ג–ד'),
+      optionB: choice('רמב״ם · לשכת הגזית בצפון', 'הרמב״ם מחליף את הצדדים: לשכת הגזית, לשכת הגולה ולשכת העץ בצפון לצד מזרח, ולשכת המלח, לשכת הפרווה ולשכת המדיחין בדרום. הסנהדרין יושבת בחציה המערבי של לשכת הגזית, שהוא חול.', 'רמב״ם הלכות בית הבחירה ה, יז · רמב״ם פירוש המשנה למדות ה, ג'),
+    },
+  },
+  {
+    key: 'ulamRovadin', values: ['stair_landings', 'rambam_wall_bands'],
+    focusAmos: { pos: [-24, 46, 34], target: [-51, 34, 0], fov: 66 },
+    en: {
+      title: 'The Rovadin of the Ulam in the Second House',
+      optionA: choice('Landings in the stair', 'The twelve steps have three broad landings of three, three and four amos, and the whole flight runs nineteen amos.', 'Mishnah Middos 3:6'),
+      optionB: choice('Rambam · bands on the walls', 'The twelve steps are all alike, half an amah high with a tread of one amah. The Rovadin are bands that project from the walls of the Ulam: one plain amah and a band of three, by turns to the top, where the last band is four. How far they project is reconstructed.', 'Rambam, Commentary to Middos 3:6 · Rambam, Hilchos Beis HaBechirah 4:9, 6:4'),
+    },
+    he: {
+      title: 'הרובדים של האולם בבית שני',
+      optionA: choice('רובדים במעלות', 'בשתים עשרה המעלות שלושה רובדים רחבים של שלוש, שלוש וארבע אמות, ואורך המעלות כולן תשע עשרה אמה.', 'משנה מדות ג, ו'),
+      optionB: choice('רמב״ם · רובדים בכותלי האולם', 'שתים עשרה המעלות שוות, רום כל אחת חצי אמה ושלחה אמה. הרובדים הם פסים הבולטים מכותלי האולם: אמה חלקה ורובד של שלוש אמות, וחוזר חלילה עד למעלה, והרובד העליון ארבע אמות. שיעור הבליטה הוא שחזור.', 'רמב״ם פירוש המשנה למדות ג, ו · רמב״ם הלכות בית הבחירה ד, ט; ו, ד'),
     },
   },
 ]

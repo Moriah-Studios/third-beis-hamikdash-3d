@@ -24,10 +24,22 @@ export type KedushahRoleId = keyof typeof KEDUSHAH_ROLES
 const rules = {
   0: { en: 'Approach the Mount to explore its entry rules.', he: 'התקרבו להר הבית כדי ללמוד את דיני הכניסה.' },
   2: { en: 'The tribes camp beyond the Levi’im.', he: 'השבטים חונים מסביב למחנה הלויים.' },
-  3: { en: 'A tamei meis may enter. A zav, zavah, niddah or yoledes may not.', he: 'טמא מת רשאי להיכנס. זבים, זבות, נידות ויולדות אינם נכנסים.' },
-  4: { en: 'Non-Jews and those impure through contact with the dead stop at the Soreg.', he: 'גויים וטמאי מת אינם עוברים את הסורג.' },
-  5: { en: 'A tevul yom must wait until sunset to enter.', he: 'טבול יום ממתין עד הערב שמש לפני הכניסה.' },
-  6: { en: 'Anyone who still owes a purification offering must bring it before entering.', he: 'מחוסר כיפורים אינו נכנס עד שיביא את קרבנותיו.' },
+  3: {
+    en: 'Enter for a mitzvah in reverence for the One who commanded it. No staff, shoes, money belt, coins tied in clothing, dusty feet, spitting or shortcuts (kapandarya). A tamei meis may enter. A zav, zavah, niddah or yoledes may not (Beis HaBechirah 7:1–2, 15).',
+    he: 'נכנסים לדבר מצווה ביראת מי שציווה על מורא המקדש. אין נכנסים במקל, במנעלים, באפונדה, במעות צרורות בבגד או באבק שעל הרגליים. אין יורקים ואין עושים את ההר קפנדריא. טמא מת רשאי להיכנס, אך זב, זבה, נידה ויולדת אסורים בכניסה (בית הבחירה ז, א–ב, טו).',
+  },
+  4: {
+    en: 'Non-Jews, a tamei meis and a boel niddah may not enter the Cheil (Beis HaBechirah 7:16).',
+    he: 'גויים, טמא מת ובועל נידה אינם נכנסים לחיל (בית הבחירה ז, טז).',
+  },
+  5: {
+    en: 'By rabbinic law a tevul yom waits until sunset. Impure entry here carries no liability for a Chatas (Beis HaBechirah 7:17).',
+    he: 'מדברי חכמים טבול יום ממתין עד הערב שמש. טמא שנכנס לכאן אינו חייב חטאת (בית הבחירה ז, יז).',
+  },
+  6: {
+    en: 'A mechusar kippurim must first bring the purification offerings. Liability for a Chatas for inadvertent impure entry begins here (Beis HaBechirah 7:18).',
+    he: 'מחוסר כיפורים אינו נכנס עד שיביא את קרבנותיו. מכאן ואילך הנכנס בטומאה בשוגג חייב חטאת (בית הבחירה ז, יח).',
+  },
   7: { en: 'A Yisrael enters when needed for an offering, such as semichah, shechitah or tenufah.', he: 'ישראל נכנס לצורך קרבנו, כגון לסמיכה, לשחיטה או לתנופה.' },
   8: { en: 'Kohanim with a blemish, overgrown hair or torn garments may not enter.', he: 'כהנים בעלי מום, פרועי ראש או קרועי בגדים אינם נכנסים.' },
   9: { en: 'Kohanim enter for the avodah after sanctifying their hands and feet.', he: 'כהנים נכנסים לעבודה לאחר קידוש ידיים ורגליים.' },
@@ -59,12 +71,39 @@ const porch = zone('ulam', 8, 'Ulam', 'האולם')
 const hall = zone('heichal', 9, 'Heichal', 'היכל')
 const devir = zone('kodesh_hakodashim', 10, 'Kodesh HaKodashim', 'קודש הקדשים')
 
+const eastWall = zone('azarah_east_wall', 6, 'Eastern wall of the Azarah', 'כותל העזרה המזרחי', 'sheni_nikanor_fifteen_steps', {
+  en: 'Windows and wall thickness count as inside the Azarah for eating Kodshei Kodashim and for impurity (Beis HaBechirah 6:9).',
+  he: 'החלונות ועובי החומה כלפנים לאכילת קדשי קדשים ולטומאה (בית הבחירה ו, ט).',
+})
+const nikanor = zone('ezras_nashim', 5, 'Sha’ar Nikanor · threshold', 'סף שער ניקנור', 'sheni_nikanor_fifteen_steps', {
+  en: 'The passage remains outside Azarah sanctity so a metzora can stand here for purification (Beis HaBechirah 7:11, 18 · Pesachim 85b).',
+  he: 'מעבר השער לא נתקדש בקדושת העזרה כדי שהמצורע יוכל לעמוד כאן לטהרתו (בית הבחירה ז, יא, יח · פסחים פה ע״ב).',
+})
+const leviteVaults = zone('sheni_levite_vaults', 5, 'Levi’im’s instrument chambers', 'לשכות כלי השיר', 'sheni_levite_vaults', {
+  en: 'Built in Kodesh but opening to Ezras Nashim, these chambers are Chol. Their level roofs are Kodesh. In a chamber built in Chol opening to Kodesh, one may eat Kodshei Kodashim but may not slaughter Kodashim Kalim. Impure entry remains forbidden even though it carries no liability. Its roof is Chol. Passages follow their openings (Middos 2:6 · Beis HaBechirah 6:6–9).',
+  he: 'הלשכות בנויות בקודש ופתוחות לעזרת נשים, לכן תוכן חול. גגותיהן שווים לקרקע העזרה והם קודש. בלשכה הבנויה בחול ופתוחה לקודש אוכלים קדשי קדשים אך אין שוחטים קדשים קלים. הנכנס בטומאה פטור אף שהכניסה אסורה. גגה חול. דין המחילות לפי פתחיהן (מדות ב, ו · בית הבחירה ו, ו–ט).',
+})
+const roofRule = {
+  en: 'A roof above the level of the Azarah is Chol. No eating Kodshei Kodashim or slaughtering Kodashim Kalim here (Beis HaBechirah 6:7).',
+  he: 'גג הגבוה מקרקע העזרה הוא חול. אין אוכלים בו קדשי קדשים ואין שוחטים בו קדשים קלים (בית הבחירה ו, ז).',
+}
+const parvahRoof = zone('parvah_roof', 5, 'Lishkas HaParvah · rooftop mikveh', 'מקווה שעל גג לשכת הפרווה', 'sheni_beis_hatevilah', {
+  en: 'The model applies the non-level roof rule (Chol) to this raised roof (Beis HaBechirah 6:7). Yoma 3:3 places the four later immersions at HaParvah in Kodesh.',
+  he: 'בדגם הגג מוגבה וחל עליו דין גג שאינו שווה לקרקע העזרה, שהוא חול (בית הבחירה ו, ז). במשנה ארבע הטבילות האחרונות בבית הפרווה היו בקודש (יומא ג, ג).',
+})
+const waterGateRoof = zone('water_gate_roof', 5, 'Above Sha’ar HaMayim', 'על גבי שער המים', 'sheni_beis_hatevilah', roofRule)
+const aliyah = zone('aliyah_above_devir', 10, 'Aliyah above the Devir', 'העלייה שמעל הדביר', 'sheni_lion_sanctuary', {
+  en: 'Inspectors enter above the Devir once in seven years to check for needed repairs. Where possible, workmen descend in crates through openings in the floor (Beis HaBechirah 7:23 · Middos 4:5).',
+  he: 'נכנסים לעלייה שמעל הדביר פעם אחת בשבע שנים לבדוק מה טעון תיקון. ככל האפשר משלשלים את האומנים בתיבות דרך הלולין שברצפה (בית הבחירה ז, כג · מדות ד, ה).',
+})
+
 const lastLevel: Record<KedushahRoleId, Level> = {
   all: 10, yisrael: 7, levi: 7, tamei_meis: 3, tevul_yom: 4, mechusar_kippurim: 5,
   kohen_baal_mum: 7, kohen: 9, kohen_gadol_yk: 10,
 }
 
-export function kedushahAccess({ level }: KedushahZone, role: KedushahRoleId): KedushahAccess {
+export function kedushahAccess({ level, id }: KedushahZone, role: KedushahRoleId): KedushahAccess {
+  if (id === aliyah.id && role !== 'all') return 'restricted'
   if (level > lastLevel[role]) return 'restricted'
   if (level === 7 && (role === 'yisrael' || role === 'levi')) return 'conditional'
   if (level === 9 && (role === 'kohen' || role === 'kohen_gadol_yk')) return 'conditional'
@@ -83,6 +122,7 @@ export function kedushahRule(zone: KedushahZone, role: KedushahRoleId): Text {
 
 /** Explain the first applicable restriction even when the viewer has moved far beyond it. */
 function entryRule(zone: KedushahZone, role: KedushahRoleId): Text {
+  if (zone.id === aliyah.id) return zone.rule
   if (role === 'levi' && zone.level >= 7) return zone.camp ? {
     en: 'A Levi serves at his assigned post. His duties do not permit entry into the Kodesh.',
     he: 'הלוי עובד במקום שנקבע לו. תפקידו אינו מתיר לו להיכנס לקודש.',
@@ -205,10 +245,11 @@ export function kedushahAreas(era: TempleEraId, shittah: ShittahOptions): Kedush
     // buildEzra's wood lattice is 9 amos beyond the 3-amah wall (14 east).
     areas.push(ezra ? rect(cheil, a.x0 - 12, n.x1 + 17, a.halfWidth + 12, 0.05)
       : rect(cheil, s.x0, s.x1, s.halfWidth, 0.05),
+      // Wall thickness counts inward, except for the passage including its west edge (Pesachim 85b).
+      rect(eastWall, a.x1, n.x0, a.halfWidth, lv.yisrael + 0.04),
       rect(nashim, n.x0, n.x1, n.halfWidth, lv.nashim + 0.04),
-      // The threshold of Nikanor remains outside the Azarah (Pesachim 85b).
-      rect({ ...nashim, sourceId: 'sheni_nikanor_fifteen_steps' }, a.x1, n.x0, 5, lv.yisrael + (ezra ? 0.04 : 0.02)),
       rect({ ...yisrael, sourceId: 'sheni_nikanor_fifteen_steps' }, a.x1 - 11, a.x1, a.halfWidth, lv.yisrael + 0.04),
+      rect(nikanor, a.x1, n.x0, 5, lv.yisrael + (ezra ? 0.04 : 0.02)),
       rect(kohanim, a.x0, 10, a.halfWidth, lv.kohanim + 0.04))
     for (let i = 0; i < 4; i++) areas.push(rect(kohanim, 10 + i, 11 + i, a.halfWidth, lv.kohanim - i * 0.5))
     areas.push(rect(between, heichalEast, altar[0] - altarHalf, ezra ? ERA_LAYOUT.bayis_sheni_ezra.house.halfWidth : 50, lv.kohanim + 0.04),
@@ -230,10 +271,33 @@ export function areaAt(areas: readonly KedushahArea[], x: number, z: number): Ke
   }
 }
 
+/** Omitting height gives the paving plan. Height is measured from the Mount in amos. */
+export function kedushahZoneAt(era: TempleEraId, xAmos: number, zAmos: number,
+  options: ShittahOptions = DEFAULT_SHITTAH, yAmos?: number): KedushahZone {
+  if (yAmos !== undefined && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra')) {
+    const { levels, azarah } = ERA_LAYOUT[era]
+    const { halfWidth } = azarah
+    // The two instrument rooms span nine amos behind the east wall, on either side of Nikanor.
+    if (yAmos < levels.yisrael && xAmos >= azarah.x1 - 9 && xAmos <= azarah.x1 &&
+        Math.abs(zAmos) >= 15 && Math.abs(zAmos) <= 26) return leviteVaults
+    if (yAmos >= levels.kohanim + 12) {
+      // HaParvah stands in the eastern Azarah, north by the Mishnah and south by the Rambam (Middos 5:3). Ezra's court has no such chamber.
+      const inward = halfWidth - zAmos * (options.sheniChambersOrder === 'rambam' ? 1 : -1)
+      if (era === 'bayis_sheni' && xAmos >= -13 && xAmos <= 3 && inward >= 0 && inward <= 12) return parvahRoof
+      // beisHaTevilah is centered above the three-amah southern wall.
+      if (Math.abs(xAmos + 20) <= 5.4 && Math.abs(zAmos - (halfWidth + 1.5)) <= 4.8) return waterGateRoof
+    }
+    const { x, z } = KODESH_HAKODASHIM.interior
+    if (yAmos >= ERA_LAYOUT.bayis_sheni.mesibah.aliyahY &&
+        xAmos >= x[0] && xAmos <= x[1] && zAmos >= z[0] && zAmos <= z[1]) return aliyah
+  }
+  return zoneAt(kedushahAreas(era, options), xAmos, zAmos)
+}
+
 /** Pass a fifth argument for the selected role. Overview imposes no role filter. */
 export function resolveKedushahZone(xAmos: number, zAmos: number, era: TempleEraId,
-  shittah: ShittahOptions = DEFAULT_SHITTAH, role: KedushahRoleId = 'all') {
-  const zone = zoneAt(kedushahAreas(era, shittah), xAmos, zAmos)
+  shittah: ShittahOptions = DEFAULT_SHITTAH, role: KedushahRoleId = 'all', yAmos?: number) {
+  const zone = kedushahZoneAt(era, xAmos, zAmos, shittah, yAmos)
   return { zone, access: kedushahAccess(zone, role) }
 }
 
@@ -244,8 +308,8 @@ const cityOutline = [
   [134, 245], [138, 305], [126, 480], [82, 680], [-88, 725],
 ]
 const jerusalem = zone('jerusalem', 2, 'Jerusalem · approximate city limits', 'ירושלים · גבול העיר המשוער', 'har_habayis', {
-  en: 'Machaneh Yisrael lies within the consecrated walls. The model uses an approximate outline.',
-  he: 'מחנה ישראל לפנים מן החומה המקודשת. גבול העיר בדגם משוער.',
+  en: 'Walled cities exclude a metzora. In Jerusalem, Machaneh Yisrael, one may also eat Kodashim Kalim and Ma’aser Sheni (Beis HaBechirah 7:13–14). Jerusalem and the Azarah retain their sanctity even in ruin because the Shechinah never departed (6:14–16).',
+  he: 'מעיירות מוקפות חומה משלחים מצורעים. בירושלים, מחנה ישראל, אוכלים גם קדשים קלים ומעשר שני (בית הבחירה ז, יג–יד). קדושת ירושלים והעזרה עומדת גם בחורבנן כי השכינה אינה בטלה (ו, יד–טז).',
 })
 
 export function zoneAt(areas: readonly KedushahArea[], x: number, z: number): KedushahZone {
@@ -289,6 +353,12 @@ const cityLaw: KorbanosZoneLaw = {
   },
   source: { en: 'Keilim 1:8 · Zevachim 5:6–8, 14:8', he: 'כלים א, ח · זבחים ה, ו–ח, יד, ח' },
 }
+const cholLaw: KorbanosZoneLaw = {
+  badge: { en: 'Chol · outside Azarah sanctity', he: 'חול · מחוץ לקדושת העזרה' },
+  slaughter: { en: 'No offerings may be slaughtered here.', he: 'אין שוחטים כאן קרבנות.' },
+  eating: { en: 'Kodshei Kodashim may not be eaten here.', he: 'אין אוכלים כאן קדשי קדשים.' },
+  source: { en: 'Beis HaBechirah 6:6–9', he: 'בית הבחירה ו, ו–ט' },
+}
 const mountLaw: KorbanosZoneLaw = {
   ...cityLaw,
   badge: { en: 'Kodashim Kalim · Leviyah', he: 'קדשים קלים · מחנה לויה' },
@@ -317,6 +387,11 @@ const courtLaw: KorbanosZoneLaw = {
   },
   source: { en: 'Vayikra 1:11 · Zevachim 5:3–8 · Keilim 1:8–9', he: 'ויקרא א, יא · זבחים ה, ג–ח · כלים א, ח–ט' },
 }
+const wallLaw: KorbanosZoneLaw = {
+  ...courtLaw,
+  slaughter: cholLaw.slaughter,
+  source: { en: 'Beis HaBechirah 6:9', he: 'בית הבחירה ו, ט' },
+}
 const northLaw: KorbanosZoneLaw = {
   ...courtLaw,
   tzafon: true,
@@ -325,6 +400,19 @@ const northLaw: KorbanosZoneLaw = {
     en: 'North of the Altar (Tzafon) — Kodshei Kodashim Slaughter Zone (Zevachim 5:3–5). ' + courtLaw.slaughter.en,
     he: 'צפון המזבח — מקום שחיטת קדשי קדשים (זבחים ה, ג–ה). ' + courtLaw.slaughter.he,
   },
+}
+const secondTempleNorthLaw: KorbanosZoneLaw = {
+  ...northLaw,
+  slaughter: {
+    en: 'Tzafon extends 76 amos from the Ulam wall to the east gate and 60½ amos from the north wall to the altar. ' + courtLaw.slaughter.en,
+    he: 'הצפון משתרע מכותל האולם עד שער המזרח לאורך שבעים ושש אמות ומכותל הצפון עד המזבח לרוחב שישים אמה ומחצה. ' + courtLaw.slaughter.he,
+  },
+  source: { en: 'Beis HaBechirah 5:15–16 · Peirush HaMishnayos, Middos 5:1–2', he: 'בית הבחירה ה, טו–טז · פירוש המשנה למדות ה, א–ב' },
+}
+const aliyahLaw: KorbanosZoneLaw = {
+  ...cholLaw,
+  badge: { en: 'Inspection and repairs', he: 'בדיקה ותיקון' },
+  source: { en: 'Beis HaBechirah 7:23 · Middos 4:5', he: 'בית הבחירה ז, כג · מדות ד, ה' },
 }
 const hallLaw: KorbanosZoneLaw = {
   badge: { en: 'Inner service', he: 'עבודת פנים' },
@@ -342,14 +430,19 @@ const devirLaw: KorbanosZoneLaw = {
   source: { en: 'Keilim 1:9 · Yoma 5:1–4 · Zevachim 5:1', he: 'כלים א, ט · יומא ה, א–ד · זבחים ה, א' },
 }
 
-/** Highlight the strip directly opposite the north face, excluding the altar itself. */
-function northOfAltar(x: number, z: number, era: TempleEraId) {
+function isTzafon(x: number, z: number, era: TempleEraId) {
+  if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+    // Beis HaBechirah 5:15–16 measures 76 × 60½ from the north wall.
+    // The halachic line is independent of the displayed altar's center.
+    const { heichalEast, azarah } = ERA_LAYOUT[era]
+    return x >= heichalEast && x <= azarah.x1 && z >= -azarah.halfWidth && z <= -azarah.halfWidth + 60.5
+  }
   const layout = ERA_LAYOUT[era]
   const camp = era === 'mishkan' || era === 'shiloh'
   const half = camp ? 2.5 : era === 'bayis_rishon' ? 10 : MIZBEACH_HAOLAH.widths[0] / 2
   const limit = 'courtyard' in layout ? layout.courtyard.z0
     : 'innerCourt' in layout ? layout.innerCourt.z0
-    : 'azarah' in layout ? -layout.azarah.halfWidth : AZARAH.floor.z[0]
+    : AZARAH.floor.z[0]
   return Math.abs(x - layout.altar[0]) <= half && z < layout.altar[2] - half && z >= limit
 }
 
@@ -357,17 +450,26 @@ export function korbanosLawForZone(zone: KedushahZone, xAmos?: number, zAmos?: n
   era: TempleEraId = 'bayis_shlishi'): KorbanosZoneLaw {
   switch (zone.id) {
     case 'outside': return outsideLaw
-    case 'jerusalem':
-    case 'walled_city': return cityLaw
+    case 'jerusalem': return cityLaw
+    case 'walled_city': return outsideLaw
+    case 'azarah_east_wall': return wallLaw
+    case 'sheni_levite_vaults':
+    case 'parvah_roof':
+    case 'water_gate_roof': return cholLaw
+    case 'aliyah_above_devir': return aliyahLaw
     case 'machaneh_yisrael':
     case 'machaneh_leviyah': return era === 'shiloh' ? shilohLaw : campLaw
-    case 'chatzer':
-    case 'ezras_kohanim':
-      return xAmos !== undefined && zAmos !== undefined && northOfAltar(xAmos, zAmos, era) ? northLaw : courtLaw
     case 'ezras_yisrael':
     case 'bein_haulam':
     case 'bein_haulam_lamizbeach':
-    case 'ulam': return courtLaw
+    case 'ulam':
+    case 'chatzer':
+    case 'ezras_kohanim': {
+      const second = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
+      if (!second && zone.id !== 'chatzer' && zone.id !== 'ezras_kohanim') return courtLaw
+      if (xAmos === undefined || zAmos === undefined || !isTzafon(xAmos, zAmos, era)) return courtLaw
+      return second ? secondTempleNorthLaw : northLaw
+    }
     case 'ohel_moed':
     case 'heichal': return hallLaw
     case 'kodesh_hakodashim': return devirLaw

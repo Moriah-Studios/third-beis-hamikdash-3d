@@ -110,6 +110,156 @@ async function checkSceneBatches(vite) {
   base.dispose();
 }
 
+async function checkRambamPass(vite) {
+  const load = (name) => vite.ssrLoadModule('/src/' + name + '.ts');
+  const { HEICHAL, SHULCHAN } = await load('data/dimensions');
+  const { SHITTAH_CONTROLS, SHITTAH_PRESETS } = await load('data/shittos');
+  const { readingShownIn, sharedReadingView } = await load('ui/sourcesView');
+  const { SOURCE_MAP } = await load('data/sources');
+  const { SOURCE_CERTAINTY } = await load('data/certainty');
+  const { HAR_HABAYIS_STATIONS } = await load('data/harHabayisLife');
+  const { kedushahZoneAt, korbanosLawForZone } = await load('data/kedushahZones');
+  const { WalkGround, groundElevationAt } = await load('cinematic/flythrough');
+  const { SHENI_WATCH, FESTIVAL_SITES, getEventForEra } = await load('data/events');
+  const { SHENI_WATCH_ROUND } = await load('builders/harHabayisLife');
+  const { LATER_EXTRA_STORIES } = await load('data/storiesExtraLater');
+  const { inspectionOnShabbos } = await load('data/sequences');
+  const era = 'bayis_sheni';
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
+
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 22);
+  for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
+  for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
+    assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
+  }
+  for (const entry of [SOURCE_MAP.ulam_steps, SOURCE_CERTAINTY.ulam_steps, ...SHITTAH_PRESETS, ...SHITTAH_CONTROLS]) {
+    const text = JSON.stringify(entry);
+    if (/ulam|twelve steps/i.test(text)) assert.doesNotMatch(text, /\b4:10\b/);
+  }
+  assert.match(HAR_HABAYIS_STATIONS.find(s => s.id === 'har_hakafah_pilgrims').source.hebrew.summary, /יתן בלבך ותשמע לדברי חבריך/);
+  for (const x of [-40, 20]) assert.ok(korbanosLawForZone(kedushahZoneAt(era, x, -35), x, -35, era).tzafon);
+
+  for (const side of [-1, 1]) {
+    const parts = HEICHAL.doorsArtzmita.filter(p => p.side === side);
+    const leaves = parts.filter(p => p.kind === 'leaf');
+    const posts = parts.filter(p => p.kind === 'mezuzah');
+    assert.equal(leaves.length, 4);
+    assert.equal(posts.length, 2);
+    for (const { x, z, kind } of parts) {
+      near(x[1] - x[0], kind === 'leaf' ? 2.5 : 0.5);
+      assert.ok(Math.min(...z.map(Math.abs)) >= 4.75 && Math.max(...z.map(Math.abs)) <= 5);
+    }
+    const spans = [...new Map(parts.map(p => [p.x[0], p.x])).values()].sort((a, b) => a[0] - b[0]);
+    near(spans[0][0], HEICHAL.doorway.x[0]);
+    for (let i = 1; i < spans.length; i++) near(spans[i - 1][1], spans[i][0]);
+    near(spans.at(-1)[1] - spans[0][0], 6);
+    near(2 * Math.min(...parts.flatMap(p => p.z.map(Math.abs))), 9.5);
+  }
+  const [tx, ty, tz] = SHULCHAN.position;
+  assert.equal(SHULCHAN.loaves.length, 12);
+  for (const loaf of SHULCHAN.loaves) {
+    near(loaf.size[0], 5 / 6);
+    near(Math.abs(loaf.position[0] - tx) - loaf.size[0] / 2, 1 / 6);
+  }
+  assert.equal(SHULCHAN.bazichim.length, 2);
+  for (const { position: [x, y, z], size } of SHULCHAN.bazichim) {
+    near(y, ty + SHULCHAN.size[1]);
+    assert.ok(Math.abs(x - tx) + size[0] / 2 <= 1 / 6 && Math.abs(z - tz) + size[2] / 2 <= 0.5);
+  }
+
+  const walk = new WalkGround();
+  for (const house of [era, 'bayis_sheni_ezra']) {
+    walk.setEra(house);
+    for (const [x, y] of [[12.75, 15], [12.25, 15.5], [11.75, 16]]) near(groundElevationAt(x, 0, house), y);
+    for (const [x, z] of [[-64, -7], [-62, 7]]) assert.ok(walk.blocked(x, z, 22.05));
+    for (const heichalDoors of ['tanna_kamma', 'rabbi_yehudah']) {
+      walk.setShittah({ heichalDoors });
+      assert.equal(walk.blocked(-73.5, 7, 22.08), heichalDoors === 'tanna_kamma');
+    }
+    for (const [ulamRovadin, run] of [['stair_landings', 19], ['rambam_wall_bands', 12]]) {
+      walk.setShittah({ ulamRovadin });
+      near(groundElevationAt(-51 + run - 0.2, 0, house, true, walk.activeReading), 16.5);
+      near(groundElevationAt(-51 + run + 0.2, 0, house, true, walk.activeReading), 16.04);
+    }
+  }
+  walk.setEra(era);
+  for (const [lionFootprint, blocked] of [['stepped', false], ['rambam_taper', true]]) {
+    walk.setShittah({ lionFootprint });
+    assert.equal(walk.blocked(-110, 44, 16.04), blocked);
+  }
+  near(FESTIVAL_SITES[era].sanhedrin[0], 13);
+  for (const [sheniChambersOrder, side, inner, outer] of [['middos', 1, 13, 13], ['rambam', -1, 18, 8]]) {
+    walk.setShittah({ sheniChambersOrder });
+    for (const x of [3.4, 22.6]) assert.ok(walk.blocked(x, side * 63, 16.05));
+    for (const direction of [-1, 1]) {
+      const start = [inner, walk.floor(inner, side * 53, 16), side * 53];
+      let at = start;
+      const move = (x, z) => {
+        at = [...walk.step(at, x - at[0], side * z - at[2])];
+        near(at[0], x);
+        near(at[2], side * z);
+        assert.ok(walk.holds(at), `${sheniChambersOrder} invalid landing at ${at}`);
+      };
+      move(inner, 67.5); move(outer, 67.5); move(outer, 78);
+      near(at[1], 16);
+      move(outer + direction * 13, 78);
+      near(at[1], 6);
+      // Walk off the landing, down the regular Chel steps to the Soreg, and back.
+      const foot = direction > 0 ? Math.max(24, outer + 13) : outer - 13;
+      const chel = foot + direction * 2;
+      move(foot, 78); move(foot, 71.1); move(chel, 71.1); move(chel, 79);
+      near(at[1], 0.05);
+      move(chel, 71.1); move(foot, 71.1); move(foot, 78);
+      move(outer, 78); move(outer, 67.5); move(inner, 67.5); move(inner, 53);
+      near(at[1], start[1]);
+    }
+  }
+  walk.setShittah({ sheniChambersOrder: 'middos' });
+  for (const scene of LATER_EXTRA_STORIES.sanhedrin_gazis.scenes.slice(1)) {
+    const [from, to] = scene.glide;
+    for (let i = 0; i <= 32; i++) {
+      const [x, y, z] = from.pos.map((v, j) => v + (to.pos[j] - v) * i / 32);
+      assert.ok(x > 3 && x < 23 && !walk.blocked(x, z, y), scene.id);
+    }
+  }
+  for (const id of ['yovel_sanhedrin', 'yovel_shofar', 'rc_inspection']) {
+    const stage = getEventForEra(id.startsWith('rc') ? 'rosh_chodesh' : 'yovel', era).stages.find(s => s.id === id);
+    const [x, y, z] = stage.cameraAmos.pos;
+    assert.ok(!walk.blocked(x, z, y), id);
+  }
+  assert.equal(inspectionOnShabbos(new Date(2026, 11, 18, 17, 59)), false);
+  assert.equal(inspectionOnShabbos(new Date(2026, 11, 18, 18)), true);
+  const { avodahAnchorsFor, buildDailyAvodahCast } = await load('builders/livingAvodah');
+  const anchors = avodahAnchorsFor(era);
+  assert.deepEqual(anchors.watch.pos, FESTIVAL_SITES[era].meeting);
+  for (const shabbos of [true, false]) {
+    const cast = buildDailyAvodahCast('daily_night_watch', anchors, {}, shabbos);
+    try {
+      cast.update(0);
+      assert.equal(cast.actors.filter(actor => actor.spec.prop === 'torch').length, shabbos ? 0 : 2);
+    } finally {
+      cast.dispose();
+    }
+  }
+  assert.deepEqual(SHENI_WATCH.kohanim.map(p => p.slice(0, 3)), [[-80, 16.04, -72], [-50, 37.34, -67.5], [-20, 37.34, 67.5]]);
+  assert.equal(SHENI_WATCH.leviim.length, 21);
+  assert.ok(SHENI_WATCH.leviim.some(([x, , z]) => x === 27 && z === 0));
+  const posts = [...SHENI_WATCH.kohanim, ...SHENI_WATCH.leviim];
+  const nearest = posts.map(() => Infinity);
+  SHENI_WATCH_ROUND.forEach((a, i, points) => {
+    const b = points[(i + 1) % points.length];
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2);
+    for (let j = 0; j < n; j++) {
+      const x = a.x + (b.x - a.x) * j / n, z = a.z + (b.z - a.z) * j / n;
+      const feet = a.y + (b.y - a.y) * j / n;
+      assert.ok(!walk.blocked(x, z, walk.floor(x, z, feet)), `Patrol blocked at ${x},${z}`);
+      posts.forEach(([px, , pz], k) => { nearest[k] = Math.min(nearest[k], Math.hypot(px - x, pz - z)); });
+    }
+  });
+  nearest.forEach((d, i) => assert.ok(d < 15, `Post ${posts[i]} out of greeting range (${d})`));
+  console.log('  PASS  Rambam readings, vessels, Azarah traversal, cameras, inspection and watch');
+}
+
 // Yoma 5:1 — enter at the south end, walk between the curtains and leave at the north end.
 async function checkParochesWalk(vite) {
   const { AMAH_TRAKSIN, parochesEdgeAt, WalkGround, groundElevationAt } =
@@ -599,6 +749,10 @@ async function checkArchitecturalPass2Guardrails(vite) {
     cited(gazis.e, 'Bavli Yoma', '25a'); say(gazis, /half[^|]*kodesh[^|]*half[^|]*chol/i, 'half kodesh and half chol'); sayHe(gazis, /חציה בקודש וחציה בחול/, 'half kodesh and half chol');
     const roof = entry('roof_kalai_orev');
     cited(roof.e, 'Mishnah Middos', '4:6'); say(roof, /three amos|3 amos/, 'a parapet of three amos'); sayHe(roof, /שלוש אמות/, 'a parapet of three amos');
+    say(roof, /\biron\b/i, 'an iron Koleh Orev'); sayHe(roof, /ברזל/, 'an iron Koleh Orev');
+    for (const id of ['roof_kalai_orev', 'sheni_lion_sanctuary', 'heichal']) {
+      assert.doesNotMatch(entry(id).en, /golden spikes/i, id);
+    }
     const yatzia = entry('rishon_sanctuary_yatzia');
     cited(yatzia.e, 'Divrei HaYamim II', '3:4'); say(yatzia, /120|one hundred and twenty/, 'Ulam height 120 amos'); sayHe(yatzia, /מאה ועשרים/, 'Ulam height 120 amos');
     const rishonAltar = entry('rishon_bronze_altar');
@@ -1586,7 +1740,7 @@ async function checkYomKippurPass7(vite) {
 
   // 4. Herodian Bayis Sheni immerses on the roof of Lishkas HaParvah (Middos 5:3), cited in both languages. Ezra has no such chamber.
   const roof = seq.getEraRitePlaceAmos('immersion', 'bayis_sheni');
-  assert.ok(roof.pos[1] > 28.5 && roof.pos[0] < -120 && roof.pos[2] < -55, `Herodian immersion must stand on the roof of HaParvah, not at ${roof.pos}`);
+  assert.ok(roof.pos[1] > 28.5 && roof.pos[0] > -13 && roof.pos[0] < 3 && roof.pos[2] > -67.5 && roof.pos[2] < -55.5, `Herodian immersion must stand on the roof of HaParvah, not at ${roof.pos}`);
   const stage = seq.getSequenceForEra('yom_kippur', 'bayis_sheni').stages.find((s) => s.id === 'white_linen');
   assert.ok(stage.en.citations.some((c) => c.work === 'Mishnah Middos' && c.ref === '5:3'), 'white_linen must cite Mishnah Middos 5:3 in English');
   assert.ok(stage.he.citations.some((c) => c.work === 'משנה מדות' && c.ref === 'ה, ג'), 'white_linen must cite Middos 5:3 in Hebrew');
@@ -1734,11 +1888,12 @@ async function main() {
     assert.match(ulam.en.detail, /twelve steps rise six amos/i);
     assert.match(ulam.he.detail, /שתים עשרה מעלות עולות שש אמות/);
 
+    await checkRambamPass(vite);
     await checkSceneBatches(vite);
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 18, 'Expected 18 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 22, 'Expected 22 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');

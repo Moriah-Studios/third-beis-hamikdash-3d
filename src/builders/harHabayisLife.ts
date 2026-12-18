@@ -16,10 +16,12 @@
  * Everything is in amos, in a group that has the scale of an amah. A person looks along +Z, so the right hand is at -X.
  */
 import * as THREE from 'three';
+import { SHENI_WATCH } from '../data/events';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { HAR_HABAYIS_STATIONS } from '../data/harHabayisLife';
+import { HAR_HABAYIS_STATIONS, sheniWatchPost } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
+import type { ShittahOptions } from '../data/shittos';
 import { SOURCE_MAP } from '../data/sources';
 import type { QualityPreset, TimeOfDay } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
@@ -39,6 +41,8 @@ export interface HarHabayisLifeController {
   setHolyDay(holyDay: boolean): void;
   /** Lift crowds at the Inner East Gate cleanly onto the 15 semicircular steps when Ezras Nashim is shown. */
   setEzrasNashim(included: boolean): void;
+  /** The place of Lishkas HaGazis in Herod's Azarah: in the south by the Mishnah, or in the north by the Rambam (Middos 5:4, Beis HaBechirah 5:17). */
+  setSheniChambersOrder(order: ShittahOptions['sheniChambersOrder']): void;
   setVisible(visible: boolean): void;
   setQuality(quality: QualityPreset): void;
   /** Set everyone for one moment, in seconds. The same time always gives the same picture. */
@@ -1788,8 +1792,11 @@ interface Plan {
   readonly circuit?: { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number; readonly y: number };
   /** Slabs over the stream, [west, east]. The stream runs along z = 3. */
   readonly bridges?: readonly P2[];
-  /** `built`: the model has the chamber with its benches. There the seats are closer, and nobody sits in the half that belongs to the Azarah. */
-  readonly sanhedrin?: Place & { readonly built?: boolean };
+  /**
+   * `built`: the model has the chamber with its benches. There the seats are closer, and nobody sits in the half that belongs to
+   * the Azarah. The border is the wall of the Azarah (`wall`), or the middle of the room (`across`). See `gazis` in templeEras.ts.
+   */
+  readonly sanhedrin?: Place & { readonly built?: 'wall' | 'across' };
   readonly courts?: readonly Place[];
   /** A row of chests that faces the tables. `built`: the places of the chests that the model has, along the row. */
   readonly chests?: Place & { readonly built?: readonly number[] };
@@ -1900,9 +1907,33 @@ const nikanorWay = (foot: number, landing: number): readonly Stop[] => {
   ];
 };
 
+const SHENI_ROUND_OUTER = [
+  // Stay inside the two rows of pillars (14 and 24 amos from the retaining wall).
+  // Approach the Shushan, Tadi and Kiponus posts through gaps in the colonnades.
+  [182, 0], [253, 0], [241, 0], [250, -437], [0, -454], [0, -468], [0, -454],
+  [-322, -462], [-306, 216], [-318, 216], [-306, 216], [-298, 448], [-145, 448],
+  [-145, 399], [-99, 399], [55, 397], [100, 397], [100, 444], [217, 444], [240, 0],
+].map(([x, z]) => level(0.035)(x, z));
+const SHENI_NIKANOR_APPROACH = [
+  level(0.035)(182, 0), level(0.05)(172, 0), SHENI_NASHIM(166, 0, { steps: 12 }),
+  SHENI_NASHIM(41.05, 0), level(13.5)(33.55, 0, { steps: 15 }),
+];
+
+// Outside the Soreg for the side watches, through its eastern opening to greet Nikanor.
+// The southern leg passes north of the two Chuldah tunnel hoods.
+export const SHENI_WATCH_ROUND: readonly Point[] = [
+  ...SHENI_ROUND_OUTER,
+  ...SHENI_NIKANOR_APPROACH,
+  SHENI_NASHIM(41.05, 0, { steps: 15 }), SHENI_NASHIM(166, 0),
+  level(0.05)(172, 0, { steps: 12 }), level(0.035)(182, 0),
+  ...[[182, -81.9], [-177, -81.9], [-177, 81.9], [182, 81.9]].map(([x, z]) => level(0.035)(x, z)),
+];
+
+const SHENI_POSTS: readonly Post[] = [...SHENI_WATCH.leviim, ...SHENI_WATCH.kohanim];
+
 const SHENI: Plan = {
   circuit: { x0: 183, x1: 204, z0: -66, z1: 66, y: 0.035 },
-  sanhedrin: { x: -110, y: 16.05, z: 67.5, turn: SOUTH, built: true },
+  sanhedrin: { x: 13, y: 16.05, z: 67.5, turn: SOUTH, built: 'wall' },
   courts: [{ x: 211.6, y: 0.035, z: -22, turn: EAST }, { x: 58, y: 6.04, z: 16, turn: WEST }],
   chests: { x: 95.5, y: 6.04, z: -58.1, turn: SOUTH, built: [-20, -15.5, -11, 11, 15.5, 20] },
   wood: {
@@ -1917,13 +1948,15 @@ const SHENI: Plan = {
   sotah: { x: 30.6, y: 13.5, z: -2.6, turn: NORTH },
   offerings: { way: nikanorWay(41, 13.52), kohen: { x: 23.8, y: 13.54, z: -0.2, turn: EAST } },
   circles: [{ x: 229.4, y: 0.035, z: -40, turn: EAST }, { x: 229.4, y: 0.035, z: -56, turn: EAST }],
-  posts: [
-    [258, 0.015, 8.5, WEST], [-324, 0.015, 224, EAST], [8.5, 0.015, -472, SOUTH], [-99, 0.015, 408, NORTH], [55, 0.015, 405, NORTH],
-    [256, 0.015, -445, -0.8], [225, 0.015, 452, -2.35], [-330, 0.015, -470, 0.8], [-306, 0.015, 456, 2.35],
-    ...chelPosts(78.5, -173, 174),
-    [-64, 16.04, -61, SOUTH], [-35, 16.04, -62, SOUTH], [-35, 16.04, 62, NORTH],
-  ],
-  round: loopOf(-180, 182, 85, 0.035),
+  posts: SHENI_POSTS.map((post) => sheniWatchPost(post)),
+  round: SHENI_WATCH_ROUND,
+};
+
+/** By the Rambam HaGazis is in the north, and its western half is not holy. The Sanhedrin sits there and looks to the east. */
+const SHENI_RAMBAM: Plan = {
+  ...SHENI,
+  sanhedrin: { x: 13, y: 16.05, z: -67.5, turn: WEST, built: 'across' },
+  posts: SHENI_POSTS.map((post) => sheniWatchPost(post, false)),
 };
 
 const EZRA: Plan = {
@@ -2471,24 +2504,44 @@ function bench(stage: Stage, id: HarHabayisStationId, seats: readonly Place[], s
   });
 }
 
+/**
+ * The seats of the elders beside the Nasi, as [radius, angle, height]. The benches of the model are cut by a way of 4 amos to the
+ * outer door, and nobody sits there but the Nasi, who has a chair in its middle.
+ *
+ * By the Mishnah the way goes through the middle, and 35 elders sit on each side of it. By the Rambam it goes along the benches,
+ * 3 to 7 amos from the middle of the room, so 34 of the court are in their seats. They need not all sit there at one time, so
+ * long as twenty-three remain (Rambam, Sanhedrin 3:2).
+ */
+function builtSeats(across: boolean): readonly (readonly [r: number, angle: number, y: number])[] {
+  /** From the edge of the way to the middle of an elder. */
+  const room = 0.42;
+  const rows = [[5.55, 9, 0.09, 0.01], [7, 12, 0.07, 1.02], [8.05, 14, 0.06, 1.76]] as const;
+  const arc = (r: number, y: number, n: number, from: number, to: number) => range(n).map((i) => [r, lerp(from, to, i / (n - 1)), y] as const);
+  const wings = rows.flatMap(([r, n, from, y]) => signs.flatMap((s) =>
+    arc(r, y, across ? 4 : n, from, across ? Math.asin((3 - room) / r) : Math.acos((2 + room) / r))
+      .map(([, angle]) => [r, s < 0 ? PI - angle : angle, y] as const)));
+  if (!across) return wings;
+  // Only the third bench goes on beyond the way.
+  const [r, , , y] = rows[2];
+  const beyond = Math.asin((7 + room) / r);
+  return [...wings, ...arc(r, y, 9, beyond, PI - beyond)];
+}
+
 /** 2. The Great Sanhedrin, like half of a round threshing floor, with two scribes and three rows of disciples. Sanhedrin 4:3–4. */
 function sanhedrin(stage: Stage, { sanhedrin: at }: Plan): void {
   if (!at) return;
   const id = 'har_sanhedrin_71';
   const scribes = signs.map((s) => within(at, s * (at.built ? 2.6 : 3.2), -2.05));
-  const size = at.built ? 0.86 : 0.98;
-  // The Nasi sits in the middle of the first row. In Bayis Sheni the model has his chair, and the three steps of the
-  // bench, whose third one touches the wall in the middle.
+  const size = at.built ? 0.8 : 0.98;
+  // The Nasi sits in the middle of the first row. In Bayis Sheni the model has his chair, and the three steps of the bench.
   const nasi = at.built ? seatAt(at, 5.25, PI / 2, 0.27) : seatAt(at, 7.4, PI / 2);
-  const wings = at.built
-    ? [[5.4, 9, 0.1, 1.317, -0.05], [6.85, 12, 0.075, 1.411, 0.96], [7.95, 14, 0.065, 1.345, 1.7]] as const
-    : [[7.4, 9, 0.084, 1.406, 0], [9.3, 12, 0.067, 1.503, 0.6], [11.2, 14, 0.055, 1.515, 1.2]] as const;
-  const seats = [nasi, ...wings.flatMap(([r, n, from, to, y]) => signs.flatMap((s) => range(n).map((i) => {
+  const wings = [[7.4, 9, 0.084, 1.406, 0], [9.3, 12, 0.067, 1.503, 0.6], [11.2, 14, 0.055, 1.515, 1.2]] as const;
+  const seats = [nasi, ...(at.built ? builtSeats(at.built === 'across').map(([r, angle, y]) => seatAt(at, r, angle, y)) : wings.flatMap(([r, n, from, to, y]) => signs.flatMap((s) => range(n).map((i) => {
     const angle = lerp(from, to, i / (n - 1));
     return seatAt(at, r, s < 0 ? PI - angle : angle, y);
-  })))];
+  }))))];
   // He has the word, then an elder of each wing, and then one of the scribes, who reads out what he wrote.
-  const speakers = [nasi, seats[4]!, seats[19 + 15]!, scribes[0]!];
+  const speakers = [nasi, seats[4]!, seats[at.built === 'across' ? 22 : 34]!, scribes[0]!];
   bench(stage, id, seats, speakers, 11, size);
   scribes.forEach((home, i) => {
     const looks = looksAt(home, speakers);
@@ -2509,7 +2562,7 @@ function sanhedrin(stage: Stage, { sanhedrin: at }: Plan): void {
   });
   // Three rows, each with the number of a small court. In Bayis Sheni this is the half of the chamber that belongs to
   // the Azarah, where nobody sits but a king of the house of David, so there they stand. Yoma 25a.
-  const [apart, deep] = at.built ? [0.78, 1.55] : [1.17, 1.65];
+  const [apart, deep] = at.built ? [at.built === 'across' ? 0.7 : 0.78, 1.55] : [1.17, 1.65];
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < 23; i++) {
       const seed = chance(row * 31 + i * 7);
@@ -3130,7 +3183,7 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
     const pole = night ? stage.slot('rod', shade(CEDAR, 1.4)) : -1;
     const light = night ? torch(stage, m) : null;
     stage.person(id, { x, y, z, turn }, {
-      dye: kohen ? LINEN : shade(LEVI, 0.94 + 0.1 * chance(i)), sacred: true, face: i % 8 === 3 ? 'elder' : 'man',
+      dye: kohen ? LINEN : shade(LEVI, 0.94 + 0.1 * chance(i)), sacred: true, face: (kohen ? i === 21 : i % 8 === 3) ? 'elder' : 'man',
       act: (t) => {
         idle(t, seed);
         pose.side += 0.02 * sin(t * 0.23 + seed);
@@ -3174,9 +3227,9 @@ function holdTorch(m: Matrix, pole: number, { flame, glow }: Torch, t: number, s
   upright(m('glow'), glow, out, 0, size, 1);
 }
 
-function makeStage(era: TempleEraId, night: boolean, holyDay: boolean, ezrasNashim: boolean, m: Matrix): Stage {
+function makeStage(era: TempleEraId, night: boolean, holyDay: boolean, ezrasNashim: boolean, gazisInNorth: boolean, m: Matrix): Stage {
   const stage = new Stage(era);
-  const plan = era === 'bayis_shlishi' && ezrasNashim ? THIRD_EZRAS_NASHIM : PLANS[era];
+  const plan = era === 'bayis_shlishi' && ezrasNashim ? THIRD_EZRAS_NASHIM : era === 'bayis_sheni' && gazisInNorth ? SHENI_RAMBAM : PLANS[era];
   const here = (id: HarHabayisStationId): boolean => {
     const { eras, schedule, weekdayOnly } = HAR_HABAYIS_STATIONS.find((s) => s.id === id)!;
     return eras.includes(era) && (!night || schedule === 'always') && !(holyDay && weekdayOnly);
@@ -3224,15 +3277,16 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const matrices = new Map<LayerName, Matrices>();
   const capacities = new Map<LayerName, number>();
   const m: Matrix = (name) => matrices.get(name)!;
-  // Build stages lazily per (era, night, holyDay, ezrasNashim) instead of eagerly constructing all upfront.
+  let gazisInNorth = false;
+  // Build stages lazily per (era, night, holyDay, reading of the plan) instead of eagerly constructing all upfront.
   const stageKey = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): string =>
-    `${id}:${dark}:${holy}:${id === 'bayis_shlishi' && nashim}`;
+    `${id}:${dark}:${holy}:${(id === 'bayis_shlishi' && nashim) || (id === 'bayis_sheni' && gazisInNorth)}`;
   const stages = new Map<string, Stage>();
   const getStage = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): Stage => {
     const key = stageKey(id, dark, holy, nashim);
     let built = stages.get(key);
     if (!built) {
-      built = makeStage(id, dark, holy, nashim, m);
+      built = makeStage(id, dark, holy, nashim, gazisInNorth, m);
       stages.set(key, built);
     }
     return built;
@@ -3823,6 +3877,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       ezrasNashim = included;
       if (era === 'bayis_shlishi') show();
       else if (group.visible) draw(time);
+    },
+    setSheniChambersOrder(order) {
+      if ((order === 'rambam') === gazisInNorth || disposed) return;
+      gazisInNorth = order === 'rambam';
+      if (era === 'bayis_sheni') show();
     },
     setVisible(visible) {
       if (visible === group.visible || disposed) return;

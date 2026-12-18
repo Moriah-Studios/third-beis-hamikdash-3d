@@ -1,6 +1,6 @@
 import { KIYOR, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from './eras'
-import type { DailyAvodahSlotId } from './liveSchedule'
+import { gregorianToHebrew, type DailyAvodahSlotId } from './liveSchedule'
 import { getKorbanosSequenceForEra, KORBANOS_SEQUENCE } from './korbanos'
 import { ORDINARY_SCENE_STATE as ordinary, east, gadol, mishkanSpots, priestSpots, secondTempleSpots, standing } from './sequencesMeta'
 import type { PriestSpot, SequenceId, SequenceSceneState } from './sequencesMeta'
@@ -12,6 +12,14 @@ export type { KorbanStageKind } from './korbanos'
 // The sequence of the Order of the Offerings is the only reader of these in the interface, and has this module loaded already.
 export { getKorbanNote, KORBAN_STAGE_INFO } from './korbanos'
 
+
+// Honour the same local clock and optional liveDate preview as the live schedule in main.ts.
+const preview = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('liveDate')
+const previewStart = preview && /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d)?$/.test(preview)
+  ? Date.parse(preview.includes('T') ? preview : preview + 'T00:00') : NaN
+export function inspectionOnShabbos(date = new Date(Number.isFinite(previewStart) ? previewStart + performance.now() : Date.now())): boolean {
+  return gregorianToHebrew(date).isShabbos
+}
 
 interface StageText {
   title: string
@@ -352,12 +360,12 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   },
   bayis_sheni_ezra: secondTemplePlaces,
   // The round hearth in the middle of the great hall, and the bath of the Kohen Gadol on the roof of Lishkas HaParvah (Middos 5:3).
-  // The roof of the chamber (x -140 to -120, z -67.5 to -55.5) tops at `kohanim + 12.8` and the bath (x -132 to -128, z -64.5 to -60.5)
-  // stands in it. He stands south-west of the bath on the roof, with the screen of linen before him.
+  // He stands southwest of the bath at (-5, -61.5), behind the linen screen.
   bayis_sheni: {
     ...secondTemplePlaces,
     hearth: standing(-80, kohanim + 0.05, -68.2, 0),
-    immersion: standing(-134, kohanim + 12.84, -58.3, bearing.southEast),
+    watch: standing(20, second.levels.yisrael + 0.04, 9, 0),
+    immersion: standing(-9, kohanim + 12.84, -58.3, bearing.southEast),
   },
   bayis_shlishi: {
     immersion: standing(-32.5, 4, -15.5, bearing.southEast),
@@ -429,7 +437,7 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
   const innerTarget: Vec3 = sheni ? foundationStone : [sacredPoint[0], dy + 1.8, 0]
   return {
     morning_tamid: camera([tx + reach, ty + 5, tz + 5], [tx, ty + 1.7, tz], 54),
-    white_linen: immersionView(era),
+    white_linen: era === 'bayis_sheni' ? camera([-1, 35, -52], [-6, 30, -61.5], 52) : immersionView(era),
     // In the Second Temple the bull stands 3 amos from the altar's west face, so the view comes from above the foot of the flight.
     first_viduy: sheni
       ? camera([bx - 3.6, by + 4.8, bz + 8], [bx - 1.2, by + 1.5, bz - 0.5], 55)
@@ -475,6 +483,7 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
   return {
     // In the Third House the view takes in both the meeting of the watch and the hearth of Beis HaMoked with the men warming themselves at it.
     daily_night_watch: third ? camera([-14.5, 10.5, -31.4], [-24.5, 6, -32.5], 50)
+      : era === 'bayis_sheni' ? camera([13, 19.5, 3], [20, 15.5, 9], 62)
       : viewOf('watch', era, [-2, 4, 11.4], [-0.2, 2, 0], 46),
     // From low down, so that he stays in the picture from his feet to his head while he is on the ramp.
     daily_terumas_hadeshen: tent
@@ -524,12 +533,12 @@ const DAILY_STAGES: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'camera
     durationSec: 12, sceneState: { ...ordinary, lighting: 'twilight' },
     en: {
       title: 'The night watch', subtitle: 'Shemiras HaMikdash at twenty-four posts',
-      narration: 'Kohanim keep watch at three posts and Levi’im at twenty-one. A fire warms the Beis HaMoked, where the elders of the Beis Av sleep with the keys of the Azarah in their charge. Before dawn the Kohanim go round the Azarah with two torches, in two groups. Where the groups meet they say: “Shalom, hakol shalom.” All is at peace.',
+      narration: 'Kohanim keep watch at three posts and Levi’im at twenty-one. A fire warms the Beis HaMoked, where the elders of the Beis Av sleep with the keys of the Azarah in their charge. Before dawn two groups inspect the Azarah. On weekdays they carry two torches. On Shabbos they use lamps lit in place before Shabbos. At the chamber of the Chavitin they say: “Shalom, hakol shalom.” All is at peace.',
       citations: [cite('Mishnah Middos', '1:1–2', 'The twenty-four posts and the officer’s round.'), tamid('1:1', 'The three posts of the Kohanim, the fire and the keys.'), tamid('1:3', 'The two groups with torches, and their greeting.'), cite('Rambam, Hilchos Beis HaBechirah', '8:1–10', 'The laws of the watch.')],
     },
     he: {
       title: 'שמירת המקדש בלילה', subtitle: 'עשרים וארבעה מקומות שמירה',
-      narration: 'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. בבית המוקד דולקת מדורה, וזקני בית אב ישנים שם ומפתחות העזרה בידם. לפני עלות השחר מקיפים הכהנים את העזרה בשתי כתות, ושתי אבוקות של אור בידם. כשהכתות נפגשות הן אומרות: ״שלום, הכל שלום״.',
+      narration: 'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. בבית המוקד דולקת מדורה, וזקני בית אב ישנים שם ומפתחות העזרה בידם. לפני עלות השחר בודקים הכהנים את העזרה בשתי כתות. בחול שתי אבוקות בידם ובשבת בודקים לאור נרות שהדליקו מערב שבת. כשהכתות נפגשות בלשכת עושי חביתין הן אומרות: ״שלום, הכל שלום״.',
       citations: [cite('משנה מדות', 'א, א–ב', 'עשרים וארבע המשמרות וסיבובו של איש הר הבית.'), tamidHe('א, א', 'שלושת משמרות הכהנים, המדורה והמפתחות.'), tamidHe('א, ג', 'שתי הכתות באבוקות וברכת השלום.'), cite('רמב״ם הלכות בית הבחירה', 'ח, א–י', 'הלכות שמירת המקדש.')],
     },
   },
@@ -852,12 +861,12 @@ const changesByEra: Record<EarlierEra, Changes> = {
     white_linen: {
       en: {
         subtitle: 'Second immersion · On the roof of Lishkas HaParvah',
-        narration: 'On the roof of Lishkas HaParvah, in the north of the Azarah, a sheet of linen is spread between him and the people. He sanctifies his hands and feet, removes the gold garments and immerses in the bath of the Kohen Gadol. Now dressed in a linen tunic, breeches, sash and turban, he sanctifies again.',
+        narration: 'For the second through fifth immersions the Kohen Gadol returns to the roof of Lishkas HaParvah in the northeastern Azarah. A sheet of linen is spread between him and the people. He sanctifies his hands and feet, removes the gold garments and immerses in the bath of the Kohen Gadol. Now dressed in a linen tunic, breeches, sash and turban, he sanctifies again.',
         citations: [cite('Vayikra', '16:4', 'The four linen garments.'), yoma('3:3, 3:6–7', 'The four later immersions are in the Kodesh, over the chamber of HaParvah.'), cite('Mishnah Middos', '5:3', 'The bath of the Kohen Gadol was on the roof of Lishkas HaParvah.')],
       },
       he: {
         subtitle: 'טבילה שנייה · על גג לשכת הפרווה',
-        narration: 'על גג לשכת הפרווה שבצפון העזרה פורשים סדין של בוץ בינו לבין העם. הכהן הגדול מקדש ידיים ורגליים, פושט בגדי זהב וטובל בבית הטבילה שלו. הוא לובש כתונת, מכנסיים, אבנט ומצנפת של בד ושב ומקדש ידיים ורגליים.',
+        narration: 'מן הטבילה השנייה ועד החמישית טובל הכהן הגדול על גג לשכת הפרווה שבצפון מזרח העזרה. פורשים סדין של בוץ בינו לבין העם. הכהן הגדול מקדש ידיים ורגליים, פושט בגדי זהב וטובל בבית הטבילה שלו. הוא לובש כתונת, מכנסיים, אבנט ומצנפת של בד ושב ומקדש ידיים ורגליים.',
         citations: [cite('ויקרא', 'טז, ד', 'ארבעת בגדי הבד.'), yomaHe('ג, ג וכן ג, ו–ז', 'ארבע הטבילות האחרונות בקודש, על גבי בית הפרווה.'), cite('משנה מדות', 'ה, ג', 'בית הטבילה של הכהן הגדול היה על גג לשכת הפרווה.')],
       },
     },

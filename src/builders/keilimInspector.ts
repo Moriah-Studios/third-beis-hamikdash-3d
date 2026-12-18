@@ -44,6 +44,7 @@ import {
   around,
   ashHeapGeometry,
   at,
+  bazich,
   beatenGold,
   box,
   chased,
@@ -288,8 +289,8 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
       he: '2 × 1 × 1.5 אמות · 96 × 48 × 72 ס״מ (קנה מידה מלא)',
     },
     summary: {
-      en: 'Stands on the north side of the Heichal bearing two six-loaf stacks of folded Lechem HaPanim separated by 28 split golden reeds for air circulation and crowned with two bowls of frankincense.',
-      he: 'עומד בצפון ההיכל ועליו שתי מערכות של שש חלות לחם הפנים, מופרדות ב־28 קנים חלולים לאוורור ועליהן שני בזיכי לבונה זכה.',
+      en: 'Stands on the north side of the Heichal bearing two six-loaf stacks of folded Lechem HaPanim separated by 28 split golden reeds for air circulation, with two bowls of frankincense standing on the table beside the stacks.',
+      he: 'עומד בצפון ההיכל ועליו שתי מערכות של שש חלות לחם הפנים, מופרדות ב־28 קנים חלולים לאוורור, ובצד המערכות עומדים על השולחן שני בזיכי לבונה זכה.',
     },
     citation: {
       en: 'Shemos 25:23–30 · Vayikra 24:5–9 · Menachos 94b–97a · Beis HaBechirah 3:12–16',
@@ -324,7 +325,7 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
     title: { en: 'Kiyor, Kano & Ben Katin’s Muchni', he: 'הכיור, כנו והמוכני' },
     shortTitle: { en: 'Kiyor', he: 'הכיור' },
     subtitle: {
-      en: 'Copper laver forged from the mirrors of the Tzov’os with 12 spouts & immersion pulley',
+      en: 'Copper laver forged from the mirrors of the Tzov’os with 12 spouts & Ben Katin’s Muchni',
       he: 'כיור נחושת ממראות הצובאות עם 12 דדים וגלגל המוכני של בן קטין',
     },
     measure: {
@@ -332,8 +333,8 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
       he: 'אגן 4 × 2 אמות · 192 × 96 ס״מ · גלגל 3.5 אמות (קנה מידה מלא)',
     },
     summary: {
-      en: 'Between the Ulam and Outer Altar, twelve bronze spouts allowed twelve Kohanim to sanctify hands and feet simultaneously, while Ben Katin’s Muchni pulley lowered the laver nightly into its well.',
-      he: 'בין האולם ולמזבח, שנים עשר דדי נחושת איפשרו לשנים עשר כהנים לקדש ידיהם ורגליהם כאחד, וגלגל המוכני של בן קטין השקיע את הכיור בלילה לבל ייפסלו מימיו בלינה.',
+      en: 'Between the Ulam and Outer Altar, twelve bronze spouts allowed twelve Kohanim to sanctify hands and feet simultaneously, while the Muchni, a mechanism that was not itself holy, kept its water fit overnight (Beis HaBechirah 3:18). It is shown here as Ben Katin’s wheel and well.',
+      he: 'בין האולם ולמזבח, שנים עשר דדי נחושת איפשרו לשנים עשר כהנים לקדש ידיהם ורגליהם כאחד, והמוכני, שלא היה קודש, שמר שלא ייפסלו מימיו בלינה (בית הבחירה ג׳, י״ח). כאן הוא מוצג כגלגל ובור של בן קטין.',
     },
     citation: {
       en: 'Shemos 30:18–21, 38:8 · Yoma 3:10, 37a · Beis HaBechirah 3:18',
@@ -527,10 +528,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Aharon’s Blossoming Staff (Mateh Aharon)', he: 'מטה אהרן הפורח' },
       measure: { en: 'Almond wood with blossoms & ripe almonds', he: 'עץ שקד עם פרחים ושקדים בשלים' },
       detail: {
-        en: 'Aharon HaKohen’s staff that miraculously sprouted buds, pink-white blossoms, and ripe almonds overnight to affirm the eternal Kehunah, preserved beside the Ark.',
+        en: 'Aharon HaKohen’s staff that miraculously sprouted buds, pink-white blossoms, and ripe almonds overnight to affirm the eternal Kehunah, preserved before the Ark.',
         he: 'מטה אהרן הכהן שפרח בן לילה והוציא פרח וציץ ויגמול שקדים לאות על כהונת עולם, ונשמר לפני העדות.',
       },
-      citation: { en: 'Bamidbar 17:23–25 · Yoma 52b', he: 'במדבר י״ז, כ״ג–כ״ה · יומא נ״ב ע״ב' },
+      citation: { en: 'Bamidbar 17:23–25 · Yoma 52b · Beis HaBechirah 4:1', he: 'במדבר י״ז, כ״ג–כ״ה · יומא נ״ב ע״ב · בית הבחירה ד׳, א׳' },
       explodeOffset: [-0.85, 0.0, 0.55],
     },
   ],
@@ -602,8 +603,8 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Even HaMa’alos · Three-Step Stone & Tools', he: 'אבן המעלות וכלי ההטבה' },
       measure: { en: '3 marble steps · tongs, scoop & oil jug', he: '3 מדרגות שיש · מלקחיים, מחתה וכוד שמן' },
       detail: {
-        en: 'A three-stepped stone stood before the Menorah so the Kohen could ascend to trim the wicks and pour fresh olive oil, placing his gold tongs (Melkachayim), scoop (Machtah) and oil jug (Kuz) on the steps.',
-        he: 'אבן בת שלוש מעלות עמדה לפני המנורה ועליה עלה הכהן להטיב את הנרות ולהניח את המלקחיים, המחתה והכוד של שמן.',
+        en: 'A three-stepped stone stood before the Menorah. The Kohen stood on it to trim the wicks and pour fresh olive oil, and set his gold tongs (Melkachayim), scoop (Machtah) and oil jug (Kuz) on its second step.',
+        he: 'אבן בת שלוש מעלות עמדה לפני המנורה ועליה עמד הכהן להטיב את הנרות, ועל המדרגה השנייה הניח את המלקחיים, המחתה וכוד השמן.',
       },
       citation: { en: 'Shemos 25:38 · Tamid 3:9 · Beis HaBechirah 3:11', he: 'שמות כ״ה, ל״ח · תמיד ג׳, ט׳ · בית הבחירה ג׳, י״א' },
       explodeOffset: [0.58, -0.22, 0],
@@ -703,13 +704,13 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'bazichim',
       name: { en: 'Two Frankincense Bowls (Bazichei Levonah)', he: 'שני בזיכי הלבונה' },
-      measure: { en: '2 gold cups · 1 kometz frankincense each', he: '2 גביעי זהב · קומץ לבונה זכה בכל אחד' },
+      measure: { en: '2 flat-based gold bowls · 1 kometz frankincense each', he: '2 בזיכי זהב שטוחי שוליים · קומץ לבונה זכה בכל אחד' },
       detail: {
-        en: 'Paired pure gold cups heaped with fragrant white frankincense resin (Levonah Zakah). One bowl is set on top of each of the two stacks of six loaves — “and you shall put pure frankincense upon the row” — and both are burned on the Outer Altar each Shabbos as the Azkarah. (Abba Shaul places them between the stacks.)',
-        he: 'שני בזיכי זהב טהור מלאים לבונה זכה. בזיך אחד מונח על כל אחת משתי המערכות, שש חלות בכל מערכה — «וְנָתַתָּ עַל הַמַּעֲרֶכֶת לְבֹנָה זַכָּה» — ושניהם מוקטרים על מזבח העולה בכל שבת לאזכרה. (אבא שאול: בין שתי המערכות.)',
+        en: 'Two pure gold bowls of white frankincense (Levonah Zakah). Their flat bases let them stand on the table itself, beside the two stacks, in the two tefachim that stay free between them (Rambam). Both are burned on the Outer Altar each Shabbos as the Azkarah. (Menachos 11:5 discusses another reading, with the bowls on top of the stacks: “and you shall put pure frankincense upon the row.”)',
+        he: 'שני בזיכי זהב טהור מלאים לבונה זכה. שוליהם שטוחים, ולכן הם עומדים על השולחן עצמו בצד שתי המערכות, בשני הטפחים הפנויים ביניהן (רמב״ם). שניהם מוקטרים על מזבח העולה בכל שבת לאזכרה. (במנחות י״א, ה׳ נידונה גם הדעה שהבזיכים מונחים על גבי המערכות: «וְנָתַתָּ עַל הַמַּעֲרֶכֶת לְבֹנָה זַכָּה».)',
       },
-      citation: { en: 'Vayikra 24:7 · Menachos 11:5 · Temidin UMusafin 5:2–3', he: 'ויקרא כ״ד, ז׳ · מנחות י״א, ה׳ · הלכות תמידין ומוספין ה׳, ב׳–ג׳' },
-      explodeOffset: [0, 1.42, 0],
+      citation: { en: 'Vayikra 24:7 · Menachos 11:5 · Beis HaBechirah 3:14 · Temidin UMusafin 5:2', he: 'ויקרא כ״ד, ז׳ · מנחות י״א, ה׳ · הלכות בית הבחירה ג׳, י״ד · הלכות תמידין ומוספין ה׳, ב׳' },
+      explodeOffset: [0, 0.3, 0],
     },
   ],
 
@@ -799,12 +800,12 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'muchni',
       name: { en: 'Ben Katin’s Pulley Wheel (Muchni)', he: 'גלגל המוכני של בן קטין' },
-      measure: { en: 'Wheel Ø 3½ amos · 168 cm · immersion well', he: 'קוטר גלגל 3.5 אמות · 168 ס״מ · בור השקעה' },
+      measure: { en: 'Wheel Ø 3½ amos · 168 cm · stone water well', he: 'קוטר גלגל 3.5 אמות · 168 ס״מ · בור מים' },
       detail: {
-        en: 'An ingenious bronze windlass and chain-wheel mechanism built by Ben Katin to lower the Kiyor into its stone water-well every evening, preventing the water from becoming invalidated overnight (linah).',
-        he: 'מנגנון גלגל ושרשראות נחושת שהתקין בן קטין כדי להשקיע את הכיור בבור המים בערב, שלא ייפסלו מימיו בלינה.',
+        en: 'Ben Katin made a Muchni for the Kiyor. The Rambam writes that it always held water and was not holy, so that its water would not become unfit overnight (linah). This model shows a wheel and chain over a well. In his Mishnah commentary the Rambam describes it in Yoma as a vessel around the Kiyor that kept it supplied with water, and in Tamid as a cover lowered by a wheel.',
+        he: 'בן קטין עשה מוכני לכיור. הרמב״ם כותב שהיו בו המים תמיד והוא חול, כדי שלא ייפסלו המים בלינה. כאן מוצגים גלגל ושרשראות מעל בור מים. בפירוש המשנה מתאר הרמב״ם ביומא כלי סביב הכיור שהמים מצויים בו תמיד, ובתמיד מכסה שמורידים אותו בגלגל.',
       },
-      citation: { en: 'Yoma 37a · Tamid 1:4 · Bi’as HaMikdash 5:14', he: 'יומא ל״ז ע״א · תמיד א׳, ד׳ · הלכות ביאת המקדש ה׳, י״ד' },
+      citation: { en: 'Yoma 37a · Tamid 1:4 · Beis HaBechirah 3:18 · Peirush HaMishnayos Yoma 3, Tamid 3 · Bi’as HaMikdash 5:14', he: 'יומא ל״ז ע״א · תמיד א׳, ד׳ · הלכות בית הבחירה ג׳, י״ח · פירוש המשניות יומא ג׳, תמיד ג׳ · הלכות ביאת המקדש ה׳, י״ד' },
       explodeOffset: [-0.95, 0.12, 0],
     },
   ],
@@ -1374,10 +1375,12 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     disposeScratchGroup(scratch);
   }
 
+  // The jar and the staff lie on the floor before the Aron (Beis HaBechirah 4:1), where the great model has them. The studio shows no Even HaShtiyah.
+  const beforeAron = ([px, , pz]: Vec3): Vec3 => [px - ARON.position[0], 0, pz - ARON.position[2]];
   // 9. Tzintzenes HaMan (Golden Jar of Manna)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('tzintzenes_haman'));
-    const jar = at(g, [0, 0, 1.88]);
+    const jar = at(g, beforeAron(ARON.tzintzenesHaMan.position));
     turned(
       jar,
       gold,
@@ -1419,7 +1422,8 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
   // 10. Mateh Aharon (Almond-Blossoming Staff)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('mateh_aharon'));
-    const staff = at(g, [0, 0, -1.88]);
+    const staff = at(g, beforeAron(ARON.matehAharon.position));
+    staff.rotation.y = -Math.PI / 2;
     tube(
       staff,
       olivewood,
@@ -1453,9 +1457,10 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
   beaten.dispose();
 
   return {
-    pos: new THREE.Vector3(3.75, 2.38, 3.65),
-    target: new THREE.Vector3(0, 1.18, 0),
-    radius: 2.35,
+    // From the south-east, so that the jar and the staff before it are both in view.
+    pos: new THREE.Vector3(5.1, 2.9, 2.9),
+    target: new THREE.Vector3(0.45, 0.95, -0.45),
+    radius: 2.75,
   };
 }
 
@@ -1589,7 +1594,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
     }
     rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
     scoop(at(g, rel(MENORAH.scoop.position)), gold, 0.55, 0.22);
-    const kuz = at(g, rel([-96.75, 10.6, 6.69]));
+    const kuz = at(g, rel(MENORAH.kuz));
     turned(
       kuz,
       gold,
@@ -1851,7 +1856,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
       const stand = at(g, rel(position));
       const [r, high] = [size[0] / 2, size[1]];
       const top = h;
-      const courses = Array.from({ length: 5 }, (_, i) => top + 1 / 3 + i * 0.4);
+      const courses = SHULCHAN.courses.map((y) => top + y);
       mesh(
         stand,
         gold,
@@ -1914,7 +1919,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('kanim'));
     for (const { position, size } of SHULCHAN.kanim) {
       const [rx, ry, rz] = rel(position);
-      const across = Math.abs(Math.abs(rx) - 0.55);
+      const across = Math.abs(Math.abs(rx) - SHULCHAN.stackOffset);
       const length = across > 0.1 ? 1.22 : size[2] + 0.03;
       const shape = new THREE.Shape();
       shape.absarc(0, 0, size[0] / 2, Math.PI, tau, false);
@@ -1942,46 +1947,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   const resin = makeNoPointLightStd({ color: 0xfff6e4, roughness: 0.42, flatShading: true });
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('bazichim'));
-    for (const { position } of SHULCHAN.bazichim) {
-      const cup = at(g, rel(position));
-      mesh(
-        cup,
-        gold,
-        chased(
-          [
-            [0, 0, 0.5],
-            [0.07, 0, 0.7],
-            [0.077, 0.01],
-            [0.07, 0.023],
-            [0.034, 0.042, 0.5],
-            [0.03, 0.066, 0.7],
-            [0.043, 0.074],
-            [0.034, 0.084, 0.4],
-            [0.066, 0.11],
-            [0.086, 0.152],
-            [0.085, 0.19, 0.7],
-            [0.092, 0.197],
-            [0.092, 0.208],
-            [0.083, 0.212],
-            [0.076, 0.19, 0.5],
-            [0, 0.18, 0.3],
-          ],
-          24,
-        ),
-      );
-      const heap = (r: number) => 0.2 + 0.088 * (1 - (r / 0.08) ** 1.6);
-      mesh(cup, resin, new THREE.ConeGeometry(0.076, 0.07, 12, 1, true), [0, 0.228, 0]);
-      for (let i = 0; i < 36; i++) {
-        const r = 0.074 * Math.sqrt(i / 36);
-        const a = 2.4 * i;
-        const grain = 0.0145 + 0.008 * rng();
-        mesh(cup, resin, new THREE.IcosahedronGeometry(grain, 0).scale(1, 1.25, 0.9), [
-          r * Math.cos(a),
-          heap(r) - 0.006 * rng(),
-          r * Math.sin(a),
-        ]).rotation.set(rng() * 6, rng() * 6, rng() * 6);
-      }
-    }
+    for (const { position } of SHULCHAN.bazichim) bazich(at(g, rel(position)), gold, resin, rng);
   }
 
   acacia.dispose();
@@ -2265,7 +2231,7 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 4. Muchni (Ben Katin's bronze pulley wheel, struts, immersion well & chains)
+  // 4. Muchni (Ben Katin's bronze pulley wheel, struts, water well & chains)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('muchni'));
     const wheel = at(g, rel(KIYOR.muchni.position));

@@ -1427,7 +1427,9 @@ function ark(w: Workshop) {
     28,
   );
   for (const s of sides) ring(jar, gold, [s * 0.241, 0.59, 0], 0.089, 0.014, 'z');
-  const staff = section('Mateh Aharon', 'aron_habris', ARON.matehAharon.position);
+  // Drawn along +X and turned, so that it lies from north to south before the Aron with its blossoms towards the middle.
+  const staff = at(section('Mateh Aharon', 'aron_habris', ARON.matehAharon.position), origin);
+  staff.rotation.y = -Math.PI / 2;
   const wood = finish(COLORS.olivewood),
     pink = finish(0xffd9d4);
   tube(
@@ -1890,14 +1892,13 @@ function menorahSteps({ m, section }: Workshop) {
   rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
   scoop(at(stairs, MENORAH.scoop.position), gold, 0.55, 0.22);
   // Half-log oil measure and teni for the spent wicks, beside the kuz, on the top of the second step.
-  const secondStep = MENORAH.evenHamaalos[1]!.y[1];
-  const measure = at(stairs, [-96.75, secondStep, 7.15]);
+  const measure = at(stairs, MENORAH.oilMeasure);
   turned(measure, gold, origin, [[0, 0], [0.09, 0], [0.11, 0.17], [0.105, 0.19], [0.08, 0.19], [0.075, 0.035], [0, 0.035]], 20);
-  const teni = at(stairs, [-96.75, secondStep, 7.62]);
+  const teni = at(stairs, MENORAH.teni);
   turned(teni, gold, origin, [[0, 0], [0.16, 0], [0.21, 0.23], [0.2, 0.25], [0.18, 0.25], [0.14, 0.035], [0, 0.035]], 20);
   tube(teni, gold, [[-0.18, 0.2, 0], [-0.17, 0.38, 0], [0, 0.44, 0], [0.17, 0.38, 0], [0.18, 0.2, 0]], 0.015);
   // The jug of oil is set down on the second step. Tamid 3:9.
-  const kuz = at(stairs, [-96.75, secondStep, 6.69]);
+  const kuz = at(stairs, MENORAH.kuz);
   turned(
     kuz,
     gold,
@@ -2099,7 +2100,7 @@ function showbread({ m, section }: Workshop) {
     const stand = at(stands, position);
     const [r, high] = [size[0] / 2, size[1]];
     const top = SHULCHAN.position[1] + h - position[1];
-    const courses = Array.from({ length: 5 }, (_, i) => top + 1 / 3 + i * 0.4);
+    const courses = SHULCHAN.courses.map((y) => top + y);
     mesh(
       stand,
       gold,
@@ -2152,7 +2153,7 @@ function showbread({ m, section }: Workshop) {
   const tubes = section('Kanim', 'shulchan');
   for (const { position, size } of SHULCHAN.kanim) {
     const [x, y, z] = position;
-    const across = Math.abs(Math.abs(x - SHULCHAN.position[0]) - 0.55);
+    const across = Math.abs(Math.abs(x - SHULCHAN.position[0]) - SHULCHAN.stackOffset);
     // The outer ones reach past the loaves and lie in the forks. The one in the middle ends at the uprights.
     const length = across > 0.1 ? 1.22 : size[2] + 0.03;
     const shape = new THREE.Shape();
@@ -2177,45 +2178,46 @@ function showbread({ m, section }: Workshop) {
     roughness: 0.42, flatShading: true,
   });
   const bowls = section('Bazichei Levonah', 'shulchan');
-  for (const { position } of SHULCHAN.bazichim) {
-    const cup = at(bowls, position);
-    mesh(
-      cup,
-      gold,
-      chased(
-        [
-          [0, 0, 0.5],
-          [0.07, 0, 0.7],
-          [0.077, 0.01],
-          [0.07, 0.023],
-          [0.034, 0.042, 0.5],
-          [0.03, 0.066, 0.7],
-          [0.043, 0.074],
-          [0.034, 0.084, 0.4],
-          [0.066, 0.11],
-          [0.086, 0.152],
-          [0.085, 0.19, 0.7],
-          [0.092, 0.197],
-          [0.092, 0.208],
-          [0.083, 0.212],
-          [0.076, 0.19, 0.5],
-          [0, 0.18, 0.3],
-        ],
-        22,
-      ),
+  for (const { position } of SHULCHAN.bazichim) bazich(at(bowls, position), gold, resin, rng);
+}
+
+/** A bazich of frankincense. Its broad flat base stands on the table beside the stacks (Beis HaBechirah 3:14, Temidin UMusafin 5:2). */
+export function bazich(cup: Group, gold: Mat, resin: Mat, rng: () => number): void {
+  mesh(
+    cup,
+    gold,
+    chased(
+      [
+        [0, 0, 0.5],
+        [0.086, 0, 0.7],
+        [0.09, 0.008],
+        [0.088, 0.022],
+        [0.064, 0.034, 0.5],
+        [0.06, 0.046, 0.6],
+        [0.07, 0.072],
+        [0.082, 0.11],
+        [0.089, 0.152],
+        [0.087, 0.19, 0.7],
+        [0.092, 0.197],
+        [0.092, 0.208],
+        [0.083, 0.212],
+        [0.076, 0.19, 0.5],
+        [0, 0.18, 0.3],
+      ],
+      24,
+    ),
+  );
+  const heap = (r: number) => 0.2 + 0.088 * (1 - (r / 0.08) ** 1.6);
+  mesh(cup, resin, new THREE.ConeGeometry(0.076, 0.07, 10, 1, true), [0, 0.228, 0]);
+  for (let i = 0; i < 36; i++) {
+    const r = 0.074 * Math.sqrt(i / 36),
+      a = 2.4 * i;
+    const grain = 0.0145 + 0.008 * rng();
+    mesh(cup, resin, new THREE.IcosahedronGeometry(grain, 0).scale(1, 1.25, 0.9), [r * Math.cos(a), heap(r) - 0.006 * rng(), r * Math.sin(a)]).rotation.set(
+      rng() * 6,
+      rng() * 6,
+      rng() * 6,
     );
-    const heap = (r: number) => 0.2 + 0.088 * (1 - (r / 0.08) ** 1.6);
-    mesh(cup, resin, new THREE.ConeGeometry(0.076, 0.07, 10, 1, true), [0, 0.228, 0]);
-    for (let i = 0; i < 36; i++) {
-      const r = 0.074 * Math.sqrt(i / 36),
-        a = 2.4 * i;
-      const grain = 0.0145 + 0.008 * rng();
-      mesh(cup, resin, new THREE.IcosahedronGeometry(grain, 0).scale(1, 1.25, 0.9), [r * Math.cos(a), heap(r) - 0.006 * rng(), r * Math.sin(a)]).rotation.set(
-        rng() * 6,
-        rng() * 6,
-        rng() * 6,
-      );
-    }
   }
 }
 

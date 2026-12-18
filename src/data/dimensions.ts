@@ -295,6 +295,25 @@ export const HEICHAL = {
     box(-71, -66, F, F + 20, ...reflected(s, 4.75, 5)),
     box(-72.25, -72, F, F + 20, ...reflected(s, 5, 10)),
   ]),
+  /**
+   * The same four doors as Rabbi Yehudah reads them: each folds in two like an Artzmita, and all of them lie within the
+   * 6 amos of the wall (Middos 4:1; Beis HaBechirah 4:7 rules like the Tanna Kamma, whose doors are `doors`). On each jamb from
+   * the east: half an amah of post, the outer door (two leaves of 2½, one on the other), the inner door, and half an amah of post.
+   * All of it keeps to |z| = 4.75 to 5, so that the way between the doors stays 9.5 amos wide.
+   */
+  doorsArtzmita: signs.flatMap((s) => {
+    const part = (kind: 'mezuzah' | 'leaf', door: 'outer' | 'inner', x0: number, x1: number, z0: number, z1: number) => ({
+      ...box(x0, x1, F, F + 20, ...reflected(s, z0, z1)), kind, door, side: s,
+    })
+    return [
+      part('mezuzah', 'outer', -66.5, -66, 4.75, 5),
+      part('leaf', 'outer', -69, -66.5, 4.75, 4.875),
+      part('leaf', 'outer', -69, -66.5, 4.875, 5),
+      part('leaf', 'inner', -71.5, -69, 4.75, 4.875),
+      part('leaf', 'inner', -71.5, -69, 4.875, 5),
+      part('mezuzah', 'inner', -72, -71.5, 4.75, 5),
+    ]
+  }),
   doorFinish: 'gold over cedar • cheruvim and palms',
   windows: signs.flatMap((s) =>
     series(5, (i) => box(-110 + 8 * i, -107 + 8 * i, F + 28, F + 36, ...reflected(s, 10, 14))),
@@ -404,8 +423,11 @@ export const ARON = {
   poles: signs.map((s) => item(pt(-119.75, shtiyahTop + 0.5, s * 1.32), pt(10.5, 0.1, 0.1), 'gold', 'Shemos 25:13–15 • Yoma 54a • Beis HaBechirah 4:1')),
   luchos: signs.map((s) => item(pt(-124.12, shtiyahTop + 0.12, s * 0.5), pt(1, 0.5, 1), 'limestone', 'Bava Basra 14a')),
   seferTorah: item(pt(-123.45, shtiyahTop + 0.12, 0), pt(0.3, 0.3, 1.15), 'linen', 'Devarim 31:26 • Bava Basra 14a'),
-  tzintzenesHaMan: item(pt(-124, F, 2.6), pt(0.6, 0.95, 0.6), 'gold', 'Shemos 16:33 • Yoma 52b'),
-  matehAharon: item(pt(-124, F, -2.6), pt(3.4, 0.1, 0.1), 'olivewood', 'Bamidbar 17:25 • Yoma 52b'),
+  // "And before it the jar of the manna and the staff of Aharon" (Beis HaBechirah 4:1): both on the floor east of the Aron. They lie
+  // outside the two poles (|z| = 1.32), so that the way between the poles stays free for the Kohen Gadol and his fire-pan (Yoma 5:1).
+  // The staff lies north to south.
+  tzintzenesHaMan: item(pt(-121.6, F, 2), pt(0.6, 0.95, 0.6), 'gold', 'Shemos 16:33 • Yoma 52b • Beis HaBechirah 4:1'),
+  matehAharon: item(pt(-121.6, F, -3.2), pt(0.1, 0.1, 3.4), 'olivewood', 'Bamidbar 17:25 • Yoma 52b • Beis HaBechirah 4:1'),
   solomonCheruvim: signs.map((s) => ({
     ...item(pt(-126, F, s * 5), pt(1.75, 10, 10), 'gold', 'I Melachim 6:23–28 • 8:6–7'),
     core: 'olivewood',
@@ -426,6 +448,14 @@ const onBranches = (f: number) =>
   branches.map(({ start, end }) =>
     pt(start[0], start[1] + (end[1] - start[1]) * f, start[2] + (end[2] - start[2]) * f),
   )
+/**
+ * The stone with three steps before the Menorah, on which the Kohen stands to tend the lamps (Beis HaBechirah 3:11), from the top
+ * step down. The top step is one amah deep and its middle is one amah east of the lamps, within reach of his hands. The stone is as
+ * wide as his walk from the first lamp to the last. Its measures are the choice of this model, as no source gives them.
+ */
+const lampStone = [[-98.5, -97.5], [-97.5, -97], [-97, -96.5]].map(([x0, x1], i) => box(x0!, x1!, F, F + (3 - i) * 0.3, 5.85, 9.15))
+const [lampStep, toolStep] = [lampStone[0]!, lampStone[1]!]
+const onToolStep = (z: number) => pt((toolStep.x[0] + toolStep.x[1]) / 2, toolStep.y[1], z)
 export const MENORAH = {
   ...item(lampPos, pt(0.8, 3, 3.9), 'gold', lampSource),
   height: 3,
@@ -435,25 +465,43 @@ export const MENORAH = {
   goblets: [...[5.2, 15.2, 15.8, 16.4].map((h) => onLamp(h)), ...[0.46, 0.58, 0.7].flatMap(onBranches)],
   knops: [...[5.5, 8.5, 10.5, 12.5, 17].map((h) => onLamp(h)), ...onBranches(0.81)],
   flowers: [...[2.75, 5.8, 17.65].map((h) => onLamp(h)), ...onBranches(0.92)],
-  evenHamaalos: series(3, (i) => box(-97.5 + 0.5 * i, -97 + 0.5 * i, F, F + (3 - i) * 0.3, 6.4, 8.6)),
-  tongs: item(pt(-97.25, F + 0.9, 8), pt(0.15, 0.08, 0.65), 'gold', 'Shemos 25:38 • Tamid 3:9'),
-  scoop: item(pt(-97.25, F + 0.9, 7.25), pt(0.22, 0.09, 0.55), 'gold', 'Shemos 25:38 • Tamid 3:9'),
+  evenHamaalos: lampStone,
+  // On the second step he sets down the vessel of oil, the tongs and the pans (Beis HaBechirah 3:11). From north to south:
+  kuz: onToolStep(6.25),
+  oilMeasure: onToolStep(6.8),
+  teni: onToolStep(7.3),
+  scoop: item(onToolStep(7.95), pt(0.22, 0.09, 0.55), 'gold', 'Shemos 25:38 • Tamid 3:9 • Beis HaBechirah 3:11'),
+  tongs: item(onToolStep(8.65), pt(0.15, 0.08, 0.65), 'gold', 'Shemos 25:38 • Tamid 3:9 • Beis HaBechirah 3:11'),
 } as const
 const tableSource = 'Shemos 25:23–30 • Vayikra 24:5–9 • Menachos 11 • Beis HaBechirah 3:12–16'
 /** The floor of the Heichal under the Shulchan, and the height of its top above it. */
 const [shulchanFloor, shulchanHeight] = [F, 1.5]
+const shulchanTop = shulchanFloor + shulchanHeight
+/**
+ * The stacks on the table. Each loaf takes 5 tefachim of its length of 12 and stands 7 fingers high (Temidin UMusafin 5:9). The outer
+ * edges of the two stacks are flush with the ends of the table, and 2 tefachim stay free between them. The reeds between the
+ * loaves are drawn 1/15 of an amah high.
+ */
+const loaf = pt(t(5), 7 / 24, 1)
+const reed = 1 / 15
+const coursePitch = loaf[1] + reed
+/** From the middle of the table to the middle of each stack: 1 - 5/12 = 7/12 of an amah. */
+const stackAt = 1 - loaf[0] / 2
 export const SHULCHAN = {
   ...item(pt(-99, shulchanFloor, -7.5), pt(2, shulchanHeight, 1), 'gold', tableSource),
   core: 'acacia',
+  stackOffset: stackAt,
+  /** Height above the table top at which each of the five courses of reeds lies. */
+  courses: series(5, (i) => loaf[1] + i * coursePitch),
   // The Senifim stand on the floor beside the long sides of the table and rise past its top to hold the stacks (Menachos 94b, 97a).
   senifim: signs.flatMap((i) =>
     signs.map((j) =>
-      item(pt(-99 + i * 0.55, shulchanFloor, -7.5 + j * 0.55), pt(0.08, shulchanHeight + 2.36, 0.08), 'gold', 'Menachos 94b, 97a • Beis HaBechirah 3:13'),
+      item(pt(-99 + i * stackAt, shulchanFloor, -7.5 + j * 0.55), pt(0.08, shulchanHeight + 5 * coursePitch + loaf[1] + 0.03, 0.08), 'gold', 'Menachos 94b, 97a • Beis HaBechirah 3:13'),
     ),
   ),
   loaves: signs.flatMap((s) =>
     series(6, (i) => ({
-      ...item(pt(-99 + s * 0.55, shulchanFloor + shulchanHeight + i * 0.4, -7.5), pt(0.9, 1 / 3, 1), 'bread', tableSource),
+      ...item(pt(-99 + s * stackAt, shulchanTop + i * coursePitch, -7.5), loaf, 'bread', tableSource + ' • Temidin UMusafin 5:9'),
       profile: 'U',
     })),
   ),
@@ -461,17 +509,17 @@ export const SHULCHAN = {
     series(5, (i) =>
       series(i === 4 ? 2 : 3, (j) =>
         item(
-          pt(-99 + s * 0.55 + (j - (i === 4 ? 0.5 : 1)) * 0.28, shulchanFloor + shulchanHeight + 1 / 3 + i * 0.4, -7.5),
-          pt(0.06, 1 / 15, 1),
+          pt(-99 + s * stackAt + (j - (i === 4 ? 0.5 : 1)) * 0.28, shulchanTop + loaf[1] + i * coursePitch, -7.5),
+          pt(0.06, reed, 1),
           'gold',
           tableSource,
         ),
       ),
     ).flat(),
   ),
-  // One bowl of frankincense on each stack of six (Vayikra 24:7 «וְנָתַתָּ עַל הַמַּעֲרֶכֶת לְבֹנָה זַכָּה», Menachos 11:5: the Sages;
-  // Beis HaBechirah 3:12). It sits in the hollow of the top loaf, whose floor is 0.07 above the loaf's foot, so that it stays below the Senifim.
-  bazichim: signs.map((s) => item(pt(-99 + s * 0.55, shulchanFloor + shulchanHeight + 5 * 0.4 + 0.07, -7.5), pt(0.18, 0.25, 0.18), 'gold', tableSource)),
+  // Two bowls of frankincense, beside the stacks (Beis HaBechirah 3:14, Temidin UMusafin 5:2): they stand on the table on flat bases, in
+  // the 2 tefachim between the stacks. Menachos 11:5 also discusses the reading that puts them on top of the loaves.
+  bazichim: signs.map((s) => item(pt(-99, shulchanTop, -7.5 + s * 0.25), pt(0.18, 0.25, 0.18), 'gold', 'Vayikra 24:7 • Menachos 11:5 • Beis HaBechirah 3:14 • Temidin UMusafin 5:2, 5:9')),
 } as const
 export const MIZBEACH_HAZAHAV = {
   ...item(pt(-95, F, 0), pt(1, 2, 1), 'gold', 'Shemos 30:1–10 • Yoma 33b • Beis HaBechirah 3:17'),
@@ -494,12 +542,15 @@ export const KEVESH = {
   gap: rampGap,
   material: 'limestone',
   source: altarSource,
-  // Side profile (z,y), including underside relief over the projecting sovev.
+  // Side profile (z,y). The ramp meets the pavement for 30 amos, from z = 46 to 16. From there it reaches one amah over the line of the
+  // Yesod and one more over the Sovev, to its length of 32 (Beis HaBechirah 2:13, Peirush HaMishnayos Middos 3:3).
   profile: [
     [46 + rampGap, 4],
     [14 + rampGap, altarTop],
     [15 + rampGap, 4 + t(35)],
-    [15 + rampGap, 4],
+    [15 + rampGap, 4 + t(5)],
+    [16 + rampGap, 4 + t(5)],
+    [16 + rampGap, 4],
   ],
   sideRamps: [
     // Two 1-amah-wide auxiliary masonry ramps (Zevachim 62b; Rambam Beis HaBechirah 2:14):
@@ -542,7 +593,7 @@ export const MIZBEACH_HAOLAH = {
     { position: pt(-7, altarTop, -7), radius: 1.6 },
   ],
   smoke: { origin: pt(7, altarTop + 2, 0), direction: pt(0, 1, 0), source: 'Avos 5:5 • Yoma 21b' },
-  tapuach: item(pt(0, altarTop, 0), pt(5, 1.8, 5), 'ash', 'Tamid 2:2–5 • Beis HaBechirah 2:13'),
+  tapuach: item(pt(0, altarTop, 0), pt(5, 1.8, 5), 'ash', 'Tamid 2:2'),
   shitin: [pt(-15.5, 4 + t(5), 15.25), pt(-15.5, 4 + t(5), 15.75)],
   kevesh: KEVESH,
 } as const
@@ -555,7 +606,7 @@ export const KIYOR = {
   spigots: series(12, (i) =>
     pt(-24 + 2.08 * Math.cos((i * Math.PI) / 6), LEVELS.inner + 1.25, 16 + 2.08 * Math.sin((i * Math.PI) / 6)),
   ),
-  muchni: item(pt(-27, 4, 16), pt(0.5, 3.5, 3.5), 'bronze', 'Yoma 37a • Tamid 1:4'),
+  muchni: item(pt(-27, 4, 16), pt(0.5, 3.5, 3.5), 'bronze', 'Yoma 37a • Tamid 1:4 • Beis HaBechirah 3:18'),
 } as const
 const serviceSource = 'Middos 3:5 • Tamid 3:5 • Shekalim 6:4'
 /** The line of the Nanasin and the tables, and the middle of each of their four bays. */
@@ -565,10 +616,11 @@ export const BEIS_HAMITBACHAYIM = {
   rings: series(24, (i) =>
     item(pt(-12.5 + 5 * (i % 6), 4, -19 - 3 * Math.floor(i / 6)), pt(1, 0.15, 1), 'bronze', serviceSource),
   ),
-  // One row north of the rings: four bays, each a pair of marble tables between two Nanasin (Middos 3:5).
+  // One row north of the rings: four bays, each a pair of marble tables between two Nanasin (Middos 3:5: "marble tables between
+  // the Nanasin"). Half an amah stays open between a table and the base of its Nanas, and about 1½ amos between one bay and the next.
   tables: series(8, (i) => item(pt(slaughterBay(i >> 1) + (i % 2 ? 1.1 : -1.1), 4, SLAUGHTER_ROW), pt(2, 1.5, 1.5), 'marmora', serviceSource)),
   nanasim: series(8, (i) => {
-    const x = slaughterBay(i >> 1) + (i % 2 ? 2.6 : -2.6)
+    const x = slaughterBay(i >> 1) + (i % 2 ? 3 : -3)
     return {
       ...item(pt(x, 4, SLAUGHTER_ROW), pt(0.7, 4, 0.7), 'limestone', serviceSource),
       cap: 'cedar',
@@ -589,8 +641,8 @@ export const NORTH_GATE_SERVICE = {
   hookLength: t(1),
 } as const
 export const ULAM_TABLES = [
-  item(pt(-63, F, -7), pt(2, 1.5, 1), 'marmora', 'Menachos 11:7 • Shekalim 6:4'),
-  item(pt(-61, F, 7), pt(2, 1.5, 1), 'gold', 'Menachos 11:7 • Shekalim 6:4'),
+  item(pt(-63, F, -7), pt(2, 1.5, 1), 'marmora', 'Menachos 11:7 • Shekalim 6:4 • Beis HaBechirah 3:16'),
+  item(pt(-61, F, 7), pt(2, 1.5, 1), 'gold', 'Menachos 11:7 • Shekalim 6:4 • Beis HaBechirah 3:16'),
 ]
 export const GOLDEN_VINE = item(pt(-65.6, F + 20.25, 0), pt(0.8, 3, 13), 'gold', 'Middos 3:8')
 export const DUCHAN = {
@@ -717,7 +769,8 @@ function station(
 }
 export const KOHANIM_STATIONS: readonly Station[] = [
   station('gadol', pt(-93.5, F, 0), west, 'incense_offering', 'kohen_gadol'),
-  station('lights', pt(-98, F, 7.5), west, 'menorah_tending'),
+  // On the top step of the stone, as he tends the lamps (Beis HaBechirah 3:11).
+  station('lights', pt((lampStep.x[0] + lampStep.x[1]) / 2, lampStep.y[1], lampPos[2]), west, 'menorah_tending'),
   station('bread', pt(-99, F, -5.8), north, 'shulchan_service'),
   station('wash-east', pt(-20.9, 4, 16), west, 'kiyor_washing'),
   station('wash-south', pt(-24, 4, 19.1), north, 'kiyor_washing'),
@@ -1045,8 +1098,8 @@ const chapterLabels: Record<string, readonly [string, string, string, string]> =
   doors: [
     'Through the doors',
     'דלתות ההיכל',
-    'Each door folds in two leaves. The way leads back east, towards the court.',
-    'Yechezkel 41:23–25 • Middos 4:1',
+    'The four leaves are five amos each. Two lie open in the six-amah thickness of the wall and two against the wall inside. Rabbi Yehudah reads that each door folded in two, like an Artzmita.',
+    'Yechezkel 41:23–25 • Middos 4:1 • Beis HaBechirah 4:7',
   ],
   skyline: [
     'The House at twilight',

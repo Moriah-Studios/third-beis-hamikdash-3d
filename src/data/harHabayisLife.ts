@@ -71,7 +71,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       titleEn: 'Circumambulation of Har HaBayis & Comforting Mourners',
       dimension: 'Outer Court walkway · Counterclockwise (to the right)',
       summary:
-        'All who entered Har HaBayis walked counterclockwise to the right and exited to the left — except a mourner or one under a ban (Menudeh), who walked to the left so that passing visitors would stop and ask what befell him. They blessed the mourner: "May He Who dwells in this House comfort you." They blessed the Menudeh: "May He Who dwells in this House put it into their hearts to bring you near."',
+        'All who entered Har HaBayis walked counterclockwise to the right and exited to the left — except a mourner or one under a ban (Menudeh), who walked to the left so that passing visitors would stop and ask what befell him. They blessed the mourner: "May He Who dwells in this House comfort you." They blessed the Menudeh: "May He Who dwells in this House put it in your heart to heed the words of your colleagues, so they will draw you near."',
       citations: [
         {
           work: 'Mishnah Middos',
@@ -88,7 +88,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       hebrew: {
         dimension: 'שביל החצר החיצונה · הקפה לימין',
         summary:
-          'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, חוץ ממי שאירעו דבר — אבל או מנודה — שמקיף לשמאל כדי שהעוברים ישאלו לשלומו ויברכוהו. לאבל אומרים: השוכן בבית הזה ינחמך. ולמנודה אומרים: השוכן בבית הזה יתן בלבם ויקרבוך.',
+          'כל הנכנסים להר הבית נכנסים דרך ימין ומקיפים ויוצאים דרך שמאל, חוץ ממי שאירעו דבר — אבל או מנודה — שמקיף לשמאל כדי שהעוברים ישאלו לשלומו ויברכוהו. לאבל אומרים: השוכן בבית הזה ינחמך. ולמנודה אומרים: השוכן בבית הזה יתן בלבך ותשמע לדברי חבריך ויקרבוך.',
         citations: [
           {
             work: 'משנה מדות',
@@ -126,7 +126,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
         {
           work: 'Mishnah Middos',
           ref: '5:4',
-          note: 'Lishkas HaGazis: there the Great Sanhedrin of Israel sat and judged the priesthood.',
+          note: 'The Great Sanhedrin examined priestly lineage in Lishkas HaGazis. A man found disqualified dressed in black and left. One accepted dressed in white and served with his fellow Kohanim. They made a festival and blessed God that no flaw was found in the lineage of Aharon’s descendants and that He chose them to serve in His holy House.',
         },
         {
           work: 'Bavli Sanhedrin',
@@ -148,7 +148,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
           {
             work: 'משנה מדות',
             ref: 'ה:ד',
-            note: 'לשכת הגזית ששם הייתה סנהדרין גדולה של ישראל יושבת ודנה את הכהונה.',
+            note: 'בלשכת הגזית בדקה הסנהדרין הגדולה את ייחוס הכהנים. מי שנמצא בו פסול לבש שחורים ויצא. מי שלא נמצא בו פסול לבש לבנים ושימש עם אחיו הכהנים. עשו יום טוב ובירכו על שלא נמצא פסול בזרעו של אהרן ועל שבחר בהם לעבוד בבית קודשו.',
           },
           {
             work: 'בבלי סנהדרין',
@@ -578,6 +578,20 @@ const CAMP_VIEWS = {
 };
 
 /**
+ * Where a guard of `SHENI_WATCH` stands in Herod's court, as [x, y, z, facing]. The list gives two upstairs posts of the
+ * Kohanim on the line of the outer wall, and one post of the Levi'im below the terrace that the stairs of Lishkas HaGazis
+ * need. So Beis HaNitzotz is watched from the floor behind its ledge, and Beis Avtinas from the clear strip behind the table
+ * of the Sammanim (x = -23.5 to -16.5, z = 62.3 to 64.7). The southern terrace is there only when HaGazis is in the south.
+ */
+export function sheniWatchPost(
+  [x, y, z, turn]: readonly [number, number, number, number], gazisInSouth = true,
+): readonly [x: number, y: number, z: number, turn: number] {
+  if (y > 30) return [x, y, z < 0 ? -64 : 65.7, turn];
+  if (gazisInSouth && x === 26 && z > 0) return [x, 6, z, turn];
+  return [x, y, z, turn];
+}
+
+/**
  * Where to look at each station in the earlier eras. The `focusAmos` of a source belongs to Bayis Shlishi, so without
  * these the app would leave the era in view.
  */
@@ -610,7 +624,7 @@ export const HAR_HABAYIS_VIEWS: Readonly<Partial<Record<TempleEraId, Partial<Rec
   },
   bayis_sheni: {
     har_hakafah_pilgrims: view([212, 11, 46], [192, 1, 14], 50),
-    har_sanhedrin_71: view([-110, 22.6, 58], [-110, 17.8, 70], 70),
+    har_sanhedrin_71: view([13, 22.6, 58], [13, 17.8, 70], 70),
     har_courts_23: view([202, 9, -37], [211.6, 1.5, -22], 52),
     har_thirteen_shofaros: view([121, 14, -37], [108, 7, -54], 56),
     har_wood_chamber: view([150, 12.5, -36], [141, 7, -48], 52),

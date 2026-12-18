@@ -3878,9 +3878,10 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       };
     }
     case 'menorah_tending': {
-      // The seven lamps stand 0.48 m ahead at 1.44 m. He trims the lamp on his right.
-      const tip = v3(-0.262, 1.492, 0.462);
-      const grip = v3(-0.212, 1.392, 0.3);
+      // Tongs are local to his feet, now on the top tread of the three-step stone.
+      const rise = 0.9 * AMAH;
+      const tip = v3(-0.262, 1.492 - rise, 0.462);
+      const grip = v3(-0.212, 1.392 - rise, 0.3);
       const dir = tip.clone().sub(grip).normalize();
       const jug = v3(0.17, 1.265, 0.365);
       const right: Hold = { at: grip, forward: v3(0.5, 0.62, 0.45), thumb: dir, hand: 'grip', pole: v3(-0.8, -0.55, -0.1), shaft: 0.0034, span: 0.019 };

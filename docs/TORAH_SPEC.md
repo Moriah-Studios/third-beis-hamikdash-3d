@@ -58,7 +58,7 @@ Yechezkel 45:2 and Middos 2:1 inform the 500 a / 240 m square. The reed readings
 | Inner court and gate | 4 / 1.92 | 8 × 0.5 / 1.92 total | 40:31,34,37 |
 | House floor | 10 / 4.80 | 12 × ½ / 2.88 total | Rashi on Yechezkel 40:49 and Middos 3:6 |
 
-[Yechezkel 40:49](https://www.chabad.org/library/bible_cdo/aid/16138/showrashi/true) gives the porch depth as 11 amos (5.28 m) and mentions the steps. Rashi counts twelve, as do Middos 3:6 and Rambam in Hilchos Beis HaBechirah 4:10 and 6:3. The House rises six amos above the Azarah (Yechezkel 41:8). In Bayis Shlishi the model keeps the whole run of Middos 3:6: nine treads of one amah and three landings (*rovadim*) of 3, 3 and 4 amos, 19 amos in all (`ULAM_STEP_TREADS`). The foot of the steps is at x = −31 and the front of the Ulam at x = −50. All twelve rises measure ½ amah each, taking the flight from y = 4 to y = 10, 6 amos in all. The cheek walls break at the landings. Between the Mizbeach HaOlah (west edge x = −16) and the foot of the steps there are 15 amos.
+[Yechezkel 40:49](https://www.chabad.org/library/bible_cdo/aid/16138/showrashi/true) gives the porch depth as 11 amos (5.28 m) and mentions the steps. Rashi counts twelve, as do Middos 3:6 and Rambam in Hilchos Beis HaBechirah 6:4. The House rises six amos above the Azarah (Yechezkel 41:8). In Bayis Shlishi the model keeps the whole run of Middos 3:6: nine treads of one amah and three landings (*rovadim*) of 3, 3 and 4 amos, 19 amos in all (`ULAM_STEP_TREADS`). The foot of the steps is at x = −31 and the front of the Ulam at x = −50. All twelve rises measure ½ amah each, taking the flight from y = 4 to y = 10, 6 amos in all. The cheek walls break at the landings. Between the Mizbeach HaOlah (west edge x = −16) and the foot of the steps there are 15 amos.
 
 The Kiyor stands between the Ulam and the Mizbeach, drawn south of the line between them (Middos 3:6, Zevachim 58b–59a, Rambam Beis HaBechirah 3:18), beside the south-west corner of the altar. It is clear of the steps (x = −31 to −50, |z| ≤ 12), of the altar (x ≥ −16) and of the Kevesh (x = −8 to 8). Its centre is (−24, 5, 16), and it occupies x = −26 to −22, z = 14 to 18. Its Kano and twelve spouts have the same centre, and the Muchni stands west of it at (−27, 4, 16). The washing places are at (−20.9, 4, 16) and (−24, 4, 19.1). The Magrefah (Tamid 5:6) lies north of the steps at (−24, 4, −10). The stream runs down the slot in the steps at z = 3, then runs south along the east foot of the steps and round the south-west of the Muchni and the washing place, at z = 22 to 22.5, on its way under the Kevesh to the court.
 
@@ -112,6 +112,32 @@ The wall recedes from 6 to 5 to 4 a / 2.88 to 2.40 to 1.92 m. Clear widths grow 
 * **Bayis Rishon.** The two gold-clad olivewood *Keruvim* span exactly 20 amos together, wingtip to wingtip (I Melachim 6:23–28). The model derives the radius of the *Yam Shel Shlomo* from its 30-amah circumference, giving exactly `15 / π` amos (I Melachim 7:23–26).
 * **Bayis Sheni.** The three priestly watch posts are *Beis Avtinas*, *Beis HaNitzotz* and *Beis HaMoked* (Middos 1:1). Four separate chambers occupy the corners of *Beis HaMoked*. The southwest holds lambs, the southeast is for making the showbread, the northeast houses the hidden altar stones and the northwest leads down to the bath (Middos 1:6).
 
+#### Bayis Sheni: the six chambers of the Azarah and *Lishkas HaGazis*
+
+The six chambers stand in the eastern Azarah, between the gates and the east wall (Middos 5:3–4). Positions in the table are the default reading, `middos`. Widths along x, and the 12-amah depth of five of the rooms, are **Model** choices.
+
+| Chamber | X a | Side | Notes |
+|---|---:|---|---|
+| *Lishkas HaMelach* | +3 → +23 | north | Five steps rise from *Ezras Yisrael* (y = 13.5) to its door at x = 13 (floor y = 16) |
+| *Lishkas HaParvah* | −13 → +3 | north | The bath of the *Kohen Gadol* is on its roof, centred at x = −5 |
+| *Lishkas HaMedichin* | −42 → −26 | north | |
+| *Lishkas HaGazis* | +3 → +23 | south | Passes through the wall of the Azarah |
+| *Lishkas HaGolah* | −13 → +3 | south | The well and its wheel |
+| *Lishkas HaEtz* | −42 → −26 | south | |
+
+* **Half *Kodesh*, half *Chol*.** *Lishkas HaGazis* reaches 9 amos into the Azarah and 9 amos outside the line of its wall (z = 67.5). It has a door to each side, because half of it was holy and half was not (Yoma 25a, Beis HaBechirah 5:17). A red line on the floor marks the border. Nobody sits in the holy half.
+* **The Sanhedrin.** The benches form half a ring of three tiers, “like half of a round threshing floor” (Sanhedrin 4:3). A way 4 amos wide leads through them to the outer door. Thirty-five elders sit on each side of it, and the *Nasi* has a chair in the middle.
+* **The way from the *Chel*.** Outside the outer door a landing at y = 16 leads to a flight of twenty half-amah steps on each side, along the wall. Each flight ends on a terrace at y = 6, the top of the twelve steps of the *Chel*. A parapet runs along the open side. The sources do not describe these stairs (**Model**).
+
+Four toggles show other readings of the Second House. `heichalDoors` also applies to Bayis Shlishi, and `ulamRovadin` also applies to Ezra’s House.
+
+| Toggle | Default | Other reading |
+|---|---|---|
+| `heichalDoors` | `tanna_kamma`: four leaves of five amos (Middos 4:1, Beis HaBechirah 4:7) | `rabbi_yehudah`: eight folding half-leaves of 2½ amos, all within the doorway (Middos 4:1, Yechezkel 41:24) |
+| `lionFootprint` | `stepped`: the Ulam is 100 amos wide and the House behind it is 70 (Middos 4:7) | `rambam_taper`: the long walls lean in evenly from 100 amos wide at x = −73 to 94 at x = −151, which is 3 amos in 78 on each side (Rambam, Commentary to Middos 4:7). The 94 is a **Model** choice |
+| `sheniChambersOrder` | `middos`: the order in the table above | `rambam`: the two sides change places (Beis HaBechirah 5:17). *HaGazis* is in the north, its inner door is at x = 18 and its outer door at x = 8, and its western half (x = 3 to 13) is the *Chol* half |
+| `ulamRovadin` | `stair_landings`: the *Rovadin* are landings of 3, 3 and 4 amos in the stair (Middos 3:6) | `rambam_wall_bands`: twelve equal steps, with the *Rovadin* as bands on the walls of the Ulam (Rambam, Commentary to Middos 3:6, Beis HaBechirah 4:9) |
+
 ## Keilim and service areas
 
 Positions below are base centres unless otherwise specified. The exported children of `KEILIM` carry the individual positions and component sizes. Array entries representing ornament points or fire centres have no implied solid volume.
@@ -121,7 +147,7 @@ Positions below are base centres unless otherwise specified. The exported childr
 | Aron HaBris | (−124,10.125,0) | (−59.52,4.86,0) | 2.5 N–S × 1.5 E–W × 1.5 high a / 1.2 × 0.72 × 0.72 m. Gold over acacia. One-tefach Kapores, two integral Cheruvim and poles. Shemos 25:10–22, 37:1–9, Sukkah 5a |
 | Solomon’s Cheruvim | (−126,10,±5) | (−60.48,4.80,±2.4) | Two olivewood figures clad in gold. Each stands 10 a / 4.8 m high, with two 5 a / 2.4 m wings. Inner tips meet, outer tips reach walls. I Melachim 6:23–28 |
 | Menorah | (−99,10,7.5) | (−47.52,4.80,3.6) | Hammered gold, 18 tefachim = 3 a / 1.44 m to lamp seats. Seven lamps, 22 goblets, 11 knops, nine flowers. Three-step stone, tongs and scoop. Shemos 25:31–40, 37:17–24, Menachos 28b–29a, Tamid 3:9 |
-| Shulchan | (−99,10,−7.5) | (−47.52,4.80,−3.6) | Gold over acacia, 2 × 1 × 1.5 a / 0.96 × 0.48 × 0.72 m. Long axis east–west. Four forked supports and two stacks of six loaves of *Lechem HaPanim*. The model seats the two *Bazichei Levonah* on top, one per stack. Shemos 25:23–30, Vayikra 24:7, Menachos 11:5–7 |
+| Shulchan | (−99,10,−7.5) | (−47.52,4.80,−3.6) | Gold over acacia, 2 × 1 × 1.5 a / 0.96 × 0.48 × 0.72 m. Long axis east–west. Four forked supports and two stacks of six loaves of *Lechem HaPanim*. The two *Bazichei Levonah* stand on the tabletop beside the stacks, in the two-tefach gap between them (Beis HaBechirah 3:14, Temidin UMusafin 5:2). Shemos 25:23–30, Vayikra 24:7, Menachos 11:5–7 |
 | Incense altar | (−95,10,0) | (−45.6,4.80,0) | Gold over acacia, 1 × 1 × 2 a / 0.48 × 0.48 × 0.96 m, four horns, two carrying rings (Shemos 30:4), gold rim, coals and aromatic smoke. Shemos 30:1–10, Yoma 33b |
 | Outer altar | (0,4,0) | (0,1.92,0) | Whole stones with a lime finish. See the separate altar section below. |
 | Kiyor and Kano | (−24,5,16) basin | (−11.52,2.4,7.68) | Bronze stand from Y 4 a / 1.92 m. Twelve taps and a Muchni represented by a wheel. Shemos 30:18–21, 38:8, Yoma 3:10, 37a |

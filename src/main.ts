@@ -1397,6 +1397,7 @@ async function boot(): Promise<Temple> {
       outdoors.setQuality(engine.quality);
       outdoors.setEra(era);
       outdoors.setEzrasNashim(shittah.ezrasNashim === 'included');
+      outdoors.setSheniChambersOrder(shittah.sheniChambersOrder);
       syncLifeVisibility();
     },
   );
@@ -1848,6 +1849,7 @@ async function boot(): Promise<Temple> {
     syncShittah(SHITTAH_CONTROLS.some(({ key }) => key !== 'amahStandard' && shittah[key] !== DEFAULT_SHITTAH[key]));
     syncEra(inEarlierEra());
     life?.setEzrasNashim(shittah.ezrasNashim === 'included');
+    life?.setSheniChambersOrder(shittah.sheniChambersOrder);
     avodah?.setKeveshDirection?.(shittah.keveshDirection);
     syncFestivalShittah();
     film.setShittah(shittah);

@@ -84,6 +84,7 @@ const yoma = book('Mishnah Yoma')
 const middos = book('Mishnah Middos')
 const tamid = book('Mishnah Tamid')
 const house = book('Rambam, Hilchos Beis HaBechirah')
+const peirushMiddos = book('Rambam, Peirush HaMishnayos, Middos')
 const vessels = book('Rambam, Hilchos Klei HaMikdash')
 const daily = book('Rambam, Hilchos Temidin UMusafin')
 const bavli = (tractate: string, ref: string, note: string) => cite('Bavli ' + tractate, ref, note)
@@ -573,7 +574,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       vision('40:49', 'The Hebrew verse mentions steps without giving their number.'),
       vision('41:8', 'Gives the foundation of the House as a full reed, six amos, above the court.'),
       middos('3:6', 'Counts twelve steps with half-amah risers in the Second Temple approach, with landings of three, three and four amos between the flights.'),
-      house('4:10, 6:3', 'Codifies twelve steps leading up to the Ulam as part of the 22-amah ascent.'),
+      house('6:4', 'Gives twelve steps up to the Ulam, each half an amah high and one amah deep.'),
       cite('Rashi on Yechezkel', '40:49', 'Supplies twelve steps in his explanation of the ascent.'),
       cite('Likkutei Sichos', '29', 'Explains the ascending levels of Mount Moriah in Hilchos Beis HaBechirah (Parshas Re’eh) as rising concentric degrees of holiness.'),
     ],
@@ -621,16 +622,17 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     reconciliation: 'The earlier vine supplies the motif. The trellis, winding pattern and cluster count belong to the model.',
   },
   {
-    id: 'roof_kalai_orev', category: 'architecture', titleEn: 'Ma’akeh and Kal’ei Orev', titleHe: 'מעקה וכלה עורב',
+    id: 'roof_kalai_orev', category: 'architecture', titleEn: 'Ma’akeh and Koleh Orev', titleHe: 'מעקה וכלה עורב',
     focusAmos: view([-37, 117, 32], [-51, 108, 27], 38),
-    dimension: 'Parapet 3 amos · 1.44 m. Blades 1 amah · 0.48 m',
-    summary: 'A capped parapet three amos high and two rows of iron blades, one amah high and drawn with gold plating, trace the roofline.',
+    dimension: 'Parapet 3 amos · 1.44 m. Iron strip 1 amah · 0.48 m',
+    summary: 'A continuous strip of wrought iron, one amah high and sharp as a sword, runs around the top of the parapet on all four sides. The parapet itself rises three amos.',
     citations: [
-      middos('4:6', 'Counts a parapet of three amos and a Kal’ei Orev of one amah in the height of the House, and records a different reckoning by R. Yehudah.'),
-      house('4:3', 'Describes an iron blade one amah high that keeps birds from settling.'),
+      middos('4:6', 'R. Yehudah counts a parapet of four amos and excludes the Koleh Orev from the height of the House.'),
+      house('4:3', 'The iron strip keeps birds from settling on the roof.'),
+      peirushMiddos('4:6', 'The sword edge runs around all four sides of the parapet.'),
       bavli('Menachos', '107a', 'Connects the roof fitting with donations of iron.'),
     ],
-    reconciliation: 'The sources describe the fitting in iron. The gold plating over the iron core and the double row are the artist’s treatment, in both Herod’s House and the Third.',
+    reconciliation: 'The model follows the first opinion in Middos, counting three amos for the parapet and one for the Koleh Orev.',
   },
   {
     id: 'ulam', category: 'architecture', titleEn: 'Ulam · entrance hall', titleHe: 'האולם',
@@ -653,8 +655,9 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     citations: [
       vision('41:1–2, 23–25', 'Gives the entrance width, folding leaves and motifs shared with the walls.'),
       kings('6:31–35', 'Describes earlier olivewood and cypress doors with gilded relief.'),
-      middos('4:1', 'Describes the four leaves, their open positions and an alternative folding arrangement.'),
-      house('4:7', 'Gives the ten-by-twenty portal with inner and outer pairs.'),
+      middos('4:1', 'R. Yehudah says all four doors fold back on themselves like an Artzmita within the opening.'),
+      peirushMiddos('4:1', 'In his reading of R. Yehudah, each five-amah door folds in half. The outer and inner doors each take up 2½ amos, leaving a half-amah jamb at either end.'),
+      house('4:7', 'The Rambam rules like the first opinion. The outer doors cover the thickness of the opening and the inner doors open against the walls of the hall.'),
     ],
     reconciliation: 'Cedar frames, the embossed surface, pulls and the open viewing position are choices. Bayis Rishon (I Melachim 6:31–32: gilded olivewood folding doors, with the Paroches and the golden chains of 6:21) and Bayis Shlishi (Yechezkel 41:23–25: two doors of two folding leaves each) both model folding Devir doors alongside the Paroches. The parted curtains in Shlishi and Rishon are a viewing convention. The paroches_offset Shittah shows the opposite-folded arrangement of Yoma 5:1.',
   },
@@ -668,7 +671,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       kings('6:17, 29–30', 'Gives an earlier forty-amah hall, carved walls and gold-covered flooring.'),
       house('4:3', 'Supplies forty amos of lower wall height in the earlier House.'),
       house('1:7', 'Locates the three sanctuary vessels in relation to one another.'),
-      middos('4:2', 'Records two small wickets (pishpeshin) in the Heichal doors, one on the north and one on the south. The Mishnah cites Yechezkel 44:2 for the south wicket, which no one entered.'),
+      middos('4:2', 'Records two small wickets (pishpeshin) flanking the sides of the Great Gate, one on the north and one on the south. The Mishnah cites Yechezkel 44:2 for the south wicket, which no one entered.'),
+      house('4:6', 'Places the wickets on either side of the Great Gate.'),
     ],
     reconciliation: 'The gilded cornices and coffered ceiling divide the surfaces for the film. Yoma 33b and Menachos 98b place the Shulchan and the Menorah 2½ amos from the north and south walls; the model measures to the centerline of each vessel. I Melachim 6:18 names peka’im (gourds) and p’turi tzitzim (open flowers) in the carved walls. They accompany the dual-profile Keruvim and palms of Yechezkel 41:18–19 in the wall motif.',
   },
@@ -850,6 +854,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       middos('3:4', 'Describes whole stones for altar and ramp and whitening before Pesach and Sukkos.'),
       house('1:14–16', 'Details disqualifying damage, iron contact and the twice-yearly whitening.'),
       house('2:16', 'Includes lime in the bonded masonry.'),
+      house('4:13', 'The Heichal was whitened once a year, from Pesach to Pesach.'),
     ],
     reconciliation: 'The plaster texture and its brightness under changing light are model choices.',
   },
@@ -1583,6 +1588,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       bavli('Rosh Hashanah', '24b', 'The Sages describe tin over iron, then silver and gold.'),
       bavli('Avodah Zarah', '43a', 'A parallel account in the discussion of copying sacred vessels.'),
       ex('25:31, 25:37', 'The Torah specifies pure gold and seven lamps.'),
+      house('1:18–19', 'Service vessels must be metal. A poor community may use iron or even tin. When it prospers, it makes them of gold.'),
     ],
     reconciliation: 'This restoration belongs to the Hasmoneans, generations after Zerubavel. Tin was a coating on the iron.',
   },
@@ -1592,7 +1598,9 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     dimension: 'Height and breadth · 60 × 60 to 100 × 100 amos', focusAmos: view([35, 79, -69], [-51, 62, 0], 62),
     summary: 'Herod’s builders replaced the earlier stone and timber facade. Projecting and recessed bands of Shish, Kachal and Marmora resembled waves. The Royal Stoa lined the southern edge of the enlarged precinct.',
     citations: [
-      cite('Ezra', '6:3–4', 'The earlier decree gives sixty amos in both height and breadth.'),
+      cite('Ezra', '6:3–4', 'The earlier decree gives sixty amos in both height and breadth. The Ezra model follows these dimensions.'),
+      house('1:4', 'In Ezra’s day the builders followed Shlomo’s plan and incorporated features from Yechezkel’s vision.'),
+      house('4:3', 'The Rambam describes the House built by the returnees from exile as 100 amos long, 100 wide and 100 high.'),
       middos('4:6–7', 'The later House rises one hundred amos and spans one hundred across its front.'),
       bavli('Bava Basra', '3b–4a', 'Herod’s rebuilding and the advice of Bava ben Buta.'),
       bavli('Sukkah', '51b', 'One account names three stones and compares the courses to waves.'),
@@ -1633,6 +1641,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       bavli('Yoma', '38a', 'The doors survived a storm on their voyage from Alexandria. One account praises their gleaming bronze.'),
       bavli('Sukkah', '51b', 'The Levi’im stood with their instruments on the fifteen steps.'),
       house('5:5', 'The gate measured ten by twenty amos and its bronze resembled gold.'),
+      house('6:9', 'The thickness of the wall counts inward for eating Kodshei Kodashim and for impurity.'),
+      bavli('Pesachim', '85b', 'The Nikanor passage remained outside Azarah sanctity so a metzora could stand there for purification.'),
     ],
   },
   {
@@ -1654,9 +1664,22 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     summary: 'The Ulam extends fifteen amos beyond the body of the House on either side, north and south. This extension is called Beis HaChalifos, where the knives were kept. Seen from above, the broad front and narrower rear suggest the shoulders and flanks of a lion.',
     citations: [
       middos('4:6–7', 'The Mishnah totals the height and compares the plan to a lion. It says the Ulam extended fifteen amos north and fifteen south, and names that space Beis HaChalifos, where the knives were stored.'),
-      house('4:5–7', 'The measurements distinguish the main body from the wider Ulam.'),
+      house('4:5, 4:9', 'The House spans 100 amos across the front and narrows toward the rear like a lion.'),
+      peirushMiddos('4:7', 'The Rambam describes a gradual taper toward the west. He gives no number for the rear width.'),
       bavli('Sukkah', '51b', 'The projecting and recessed courses of marble gave the appearance of waves.'),
     ],
+    subDetails: [
+      detail('The 100-amah height and the hollow Beis Dilfa', [
+        middos('4:6', 'Above the six-amah foundation stand two forty-amah storeys, each with a five-amah ceiling assembly. The parapet and Koleh Orev complete the hundred.'),
+        house('4:3', 'Each assembly has one amah of carving, two of open space, one of beams and one of roof plaster.'),
+        peirushMiddos('4:6', 'The hollow Beis Dilfa between the ceilings catches water leaking through the upper one.'),
+      ]),
+      detail('Beis Horadas HaMayim', [
+        middos('4:7', 'The three-amah space for draining water on the south corresponds to the Mesibah on the north.'),
+        peirushMiddos('4:3', 'Identifies the southern space as Beis Horadas HaMayim.'),
+      ]),
+    ],
+    reconciliation: 'The 70-amah rear width belongs to the stepped plan, where the Ulam projects on both sides. The Rambam’s plan narrows gradually.',
   },
   {
     id: 'sheni_empty_devir', era: 'bayis_sheni', category: 'architecture',
@@ -2145,8 +2168,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       sefer('Zecharyah', 'זכריה')('6:14', 'The crowns are kept as a memorial in the House.', 'העטרות נשמרות לזיכרון בהיכל.'),
     ],
     reconciliation: [
-      'The Mishnah names the wood of the lintels “milas”. The model shows cedar. In both Bayis Sheni and Bayis Shlishi the model draws the cedar ties between the Heichal and the Ulam, the gold chains and the crowns of Middos 3:8.',
-      'במשנה הקורות הן של מילת, ובדגם הן נראות כארז. בדגמי הבית השני והבית השלישי מוצגים כלונסות הארז שבין ההיכל לאולם, שרשרות הזהב והעטרות שבמשנה מדות ג, ח.',
+      'The Mishnah names the wood of the lintels “milas”. The model shows cedar. The Mishnah’s beams measure 22 to 30 amos (Beis HaBechirah 4:8) and are scaled to 16 to 24 amos for Yechezkel’s 14-amah opening in Bayis Shlishi. In both Bayis Sheni and Bayis Shlishi the model draws the cedar ties between the Heichal and the Ulam, the gold chains and the crowns of Middos 3:8.',
+      'במשנה הקורות הן של מילת, ובדגם הן נראות כארז. אורך הקורות במשנה מ־22 עד 30 אמה (בית הבחירה ד, ח), ובדגם הבית השלישי הותאם אורכן ל־16 עד 24 אמה לפי הפתח של 14 אמה ביחזקאל. בדגמי הבית השני והבית השלישי מוצגים כלונסות הארז שבין ההיכל לאולם, שרשרות הזהב והעטרות שבמשנה מדות ג, ח.',
     ],
     certainty: ['explicit', 'The Mishnah gives the number of the beams and their overhang, and the purpose of the ties.',
       'במשנה מפורשים מניין הקורות ומידת העודף, וגם תפקיד הכלונסות.'],
@@ -2522,7 +2545,7 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       'ביום הכיפורים טבל הכהן הגדול חמש טבילות. הראשונה על גבי שער המים, בצד לשכתו. ארבע האחרות היו על גג בית הפרווה. לכהני המשמר היה בית טבילה שהגיעו אליו במסיבה תחת הבירה.',
     ],
     passages: [
-      mYoma('3:3–4', 'Counts five immersions. A linen sheet was spread between him and the people.', 'חמש טבילות ועשרה קידושין, ופרסו סדין של בוץ בינו לבין העם.'),
+      mYoma('3:3–4', 'Of the five immersions, the last four took place in Kodesh at Beis HaParvah. A linen sheet screened him from the people.', 'מתוך חמש הטבילות היו ארבע האחרונות בקודש בבית הפרווה. פרסו סדין של בוץ בינו לבין העם.'),
       gYoma('31a', 'Places the first immersion in the unsanctified area above Sha’ar HaMayim.', 'הראשונה הייתה בחול על גבי שער המים ובצד לשכתו.'),
       mMiddos('5:3', 'Places the bath of the Kohen Gadol on the roof of Lishkas HaParvah.', 'על גג לשכת הפרווה היה בית הטבילה לכהן גדול ביום הכיפורים.'),
       mMiddos('1:9', 'A Kohen who became impure at night went through a lit passage below the Birah to Beis HaTevilah.', 'כהן שאירע בו קרי הולך במסיבה תחת הבירה, והנרות דולקים מכאן ומכאן, עד בית הטבילה.'),
@@ -2534,8 +2557,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       point(['Below the Birah', 'תחת הבירה'], [mMiddos('1:6', 'The way down began in the northwest chamber of Beis HaMoked.', 'הירידה מן הלשכה הצפונית מערבית שבבית המוקד.')]),
     ],
     reconciliation: [
-      'The model shows the baths above Sha’ar HaMayim and on the roof of HaParvah. The passage below the Birah is not modelled.',
-      'בדגם נראים הטבילה שעל גבי שער המים והטבילה שעל גג הפרווה. המסיבה שתחת הבירה אינה מוצגת.',
+      'The model raises the roof of HaParvah above the Azarah. The general rule for such roofs (Beis HaBechirah 6:7) does not establish the status of the immersion site described in Yoma. The passage below the Birah is not modelled.',
+      'בדגם גג הפרווה גבוה מקרקע העזרה. מהדין הכללי של גגות אלו (בית הבחירה ו, ז) אין ללמוד על קדושת מקום הטבילה המתואר ביומא. המסיבה שתחת הבירה אינה מוצגת.',
     ],
     certainty: ['explicit', 'The Mishnah and the Gemara place all three baths. The small domed building over the gate is a reconstruction.',
       'מקום שלוש הטבילות מפורש במשנה ובגמרא. הבניין הקטן שעל השער משוחזר.'],

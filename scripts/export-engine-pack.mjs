@@ -294,14 +294,20 @@ function exportKedushah(k, dims, layouts, shittos) {
     const half = layout.courtyard ? 2.5 : layout.innerCourt ? 10 : dims.MIZBEACH_HAOLAH.widths[0] / 2;
     const x = layout.altar[0];
     const zMin = layout.courtyard?.z0 ?? layout.innerCourt?.z0 ?? (layout.azarah ? -layout.azarah.halfWidth : dims.AZARAH.floor.z[0]);
-    const zMaxExclusive = layout.altar[2] - half;
+    const second = era === 'bayis_sheni' || era === 'bayis_sheni_ezra';
+    const xMin = second ? layout.heichalEast : x - half;
+    const xMax = second ? layout.azarah.x1 : x + half;
+    // Both Second Temple plans include the 60½-amah line. Native clients use
+    // a half-open interval, so advance one float32 step toward zero at -7.
+    const zMaxExclusive = second ? zMin + 60.5 + 2 ** -21 : layout.altar[2] - half;
     const zoneId = layout.courtyard ? 'chatzer' : 'ezras_kohanim';
     const lawAt = (a, b) => k.korbanosLawForZone({ id: zoneId }, a, b, era);
     const korbanosLaw = lawAt(x, zMin);
-    if (!korbanosLaw.tzafon || !lawAt(x - half, zMin).tzafon || !lawAt(x + half, zMin).tzafon ||
-        lawAt(x, zMaxExclusive).tzafon || lawAt(x, zMin - 0.001).tzafon || lawAt(x + half + 0.001, zMin).tzafon)
+    if (!korbanosLaw.tzafon || !lawAt(xMin, zMin).tzafon || !lawAt(xMax, zMin).tzafon ||
+        lawAt(x, zMaxExclusive).tzafon || lawAt(x, zMin - 0.001).tzafon || lawAt(xMax + 0.001, zMin).tzafon ||
+        lawAt(xMin - 0.001, zMin).tzafon || (second && !lawAt(x, zMin + 60.5).tzafon))
       throw new Error('Tzafon boundary mismatch in ' + era);
-    strips.push({ era, zoneId, xMin: x - half, xMax: x + half, zMin, zMaxExclusive, korbanosLaw });
+    strips.push({ era, zoneId, xMin, xMax, zMin, zMaxExclusive, korbanosLaw });
     for (const choices of era === 'bayis_shlishi' ? variants : [{}]) {
       const options = { ...shittos.DEFAULT_SHITTAH, ...choices };
       const areas = k.kedushahAreas(era, options).map(({ zone, ...bounds }) =>

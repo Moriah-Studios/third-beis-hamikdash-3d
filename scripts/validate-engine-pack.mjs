@@ -574,8 +574,11 @@ function validateStudyData(data, manifest, check) {
     const half = camp ? 2.5 : era === 'bayis_rishon' ? 10 : data.dimensions.MIZBEACH_HAOLAH.widths[0] / 2;
     const limit = layout.courtyard?.z0 ?? layout.innerCourt?.z0 ??
       (layout.azarah ? -layout.azarah.halfWidth : data.dimensions.AZARAH.floor.z[0]);
-    check(strip.zoneId === (camp ? 'chatzer' : 'ezras_kohanim') && strip.xMin === layout.altar[0] - half &&
-      strip.xMax === layout.altar[0] + half && strip.zMin === limit && strip.zMaxExclusive === layout.altar[2] - half &&
+    const second = era === 'bayis_sheni' || era === 'bayis_sheni_ezra';
+    check(strip.zoneId === (camp ? 'chatzer' : 'ezras_kohanim') &&
+      strip.xMin === (second ? layout.heichalEast : layout.altar[0] - half) &&
+      strip.xMax === (second ? layout.azarah.x1 : layout.altar[0] + half) && strip.zMin === limit &&
+      strip.zMaxExclusive === (second ? limit + 60.5 + 2 ** -21 : layout.altar[2] - half) &&
       strip.korbanosLaw.tzafon === true && law(strip.korbanosLaw), 'kedushah: invalid Tzafon strip ' + era);
     const plans = k.plans.filter(p => p.era === era);
     const variants = new Set();

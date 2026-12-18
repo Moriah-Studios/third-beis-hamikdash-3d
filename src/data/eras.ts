@@ -778,13 +778,13 @@ const SHENI: TempleEraSpec = {
       id: 'sheni-azarah',
       en: {
         label: 'The Azarah and altar',
-        detail: 'The Azarah is 187 × 135 amos. The whitewashed altar stands in the Court of the Priests, with its 32-amah ramp on the south. Six chambers line the north and south walls.',
-        citation: 'Middos 3:1–4, 5:1–4',
+        detail: 'The Azarah is 187 × 135 amos. The whitewashed altar stands in the Court of the Priests, with its 32-amah ramp on the south. Six chambers line its north and south walls toward the east. Lishkas HaGazis stands half within the wall and half outside, with a door to the Azarah and a door to the Cheil.',
+        citation: 'Middos 3:1–4, 5:1–4 • Yoma 25a',
       },
       he: {
         label: 'העזרה והמזבח',
-        detail: 'העזרה 187 על 135 אמה. המזבח המסוייד עומד בעזרת כהנים וכבשו, 32 אמה, בדרום. שש לשכות לאורך הכותל הצפוני והדרומי.',
-        citation: `משנה מידות ${mm(3, 1)}–${mm(3, 4)}, ${mm(5, 1)}–${mm(5, 4)}`,
+        detail: 'העזרה 187 על 135 אמה. המזבח המסוייד עומד בעזרת כהנים וכבשו, 32 אמה, בדרום. שש לשכות לאורך הכותל הצפוני והדרומי לצד מזרח. לשכת הגזית עומדת חציה בתוך הכותל וחציה מחוצה לו, ולה פתח לעזרה ופתח לחיל.',
+        citation: `משנה מידות ${mm(3, 1)}–${mm(3, 4)}, ${mm(5, 1)}–${mm(5, 4)} • יומא ${daf(25, 'a')}`,
       },
       cameraAmos: { pos: [18, 38, 52], target: [-13, second.altarTopY, 0], fov: 55 },
     },
@@ -820,12 +820,12 @@ const SHENI: TempleEraSpec = {
       id: 'sheni-lion',
       en: {
         label: 'The lion-shaped Heichal',
-        detail: 'The Heichal is 100 amos wide at the front and 70 at the back, and 100 high. Marble courses in three colours clothe it, and golden spikes crown the roof.',
+        detail: 'The Heichal is 100 amos wide at the front and 70 at the back, and 100 high. Marble courses in three colours clothe it. Around its parapet runs a strip of iron one amah high, sharp as a sword.',
         citation: 'Middos 4:6–7 • Sukkah 51b',
       },
       he: {
         label: 'ההיכל כמין ארי',
-        detail: 'ההיכל רחב 100 אמה מלפנים, 70 מאחור וגבוה 100. נדבכי שיש בשלושה גוונים מכסים אותו, וכלה עורב של זהב מכתיר את הגג.',
+        detail: 'ההיכל רחב 100 אמה מלפנים, 70 מאחור וגבוה 100. נדבכי שיש בשלושה גוונים מכסים אותו, וכלה עורב, טס של ברזל חד כסיף, גובהו אמה, סביב המעקה.',
         citation: `משנה מידות ${mm(4, 6)}–${mm(4, 7)} • סוכה ${daf(51, 'b')}`,
       },
       cameraAmos: { pos: [-1, 147, 144], target: [-96, 60, 0], fov: 55 },
@@ -834,12 +834,12 @@ const SHENI: TempleEraSpec = {
       id: 'sheni-taim',
       en: {
         label: 'The 38 Ta’im',
-        detail: 'Each side has five chambers on each of three levels. The west has three below, three in the middle and two above. The Mesibah rises westward along the north, turns south, then east to the Aliyah. The spacing of the steps and the sizes of the openings are reconstructed.',
+        detail: 'Each side has five chambers on each of three levels. The west has three below, three in the middle and two above. The Mesibah rises westward along the north, turns south, then east to the Aliyah. In the south, Beis Horadas HaMayim, 3 amos wide, carried down the water of the roof. The spacing of the steps, the sizes of the openings, and the gutter and pipe are reconstructed.',
         citation: 'Middos 4:3–7',
       },
       he: {
         label: 'שלושים ושמונה התאים',
-        detail: 'בצפון ובדרום חמישה תאים בכל אחת משלוש הקומות. במערב שלושה למטה, שלושה באמצע ושניים למעלה. המסיבה עולה לאורך הצפון מערבה, פונה דרומה ואחר כך מזרחה אל פתח העלייה. מרווחי המדרגות ומידות הפתחים משוחזרים.',
+        detail: 'בצפון ובדרום חמישה תאים בכל אחת משלוש הקומות. במערב שלושה למטה, שלושה באמצע ושניים למעלה. המסיבה עולה לאורך הצפון מערבה, פונה דרומה ואחר כך מזרחה אל פתח העלייה. בדרום בית הורדת המים, ברוחב שלוש אמות, מוריד את מי הגג. מרווחי המדרגות, מידות הפתחים, התעלה והצינור משוחזרים.',
         citation: `משנה מידות ${mm(4, 3)}–${mm(4, 7)}`,
       },
       cameraAmos: { pos: [-74.5, 25.5, -19.4], target: [-95, 24.8, -19.5], fov: 67 },
@@ -1274,8 +1274,8 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(25, [24, 22, 0], [-18, second.altarTopY, 0], 60),
       // The folded bronze doors leave a narrow slit along the centre line.
       shot(26, [18, 26, 0], [-13, 24, 0], 62, 'midday'),
-      shot(27, [-36, 127, 99], [-91, 25, 48], 58, 'midday', true),
-      shot(30, [-53, 95, 87], [-110, 23, 60], 54, 'midday'),
+      shot(27, [62, 92, 112], [8, 18, 58], 56, 'midday', true),
+      shot(30, [38, 66, 96], [8, 18, 62], 54, 'midday'),
       shot(31, [10, 54, 45], [-13, 23, 0], 54, 'midday', true),
       shot(35, [-25, 24, 28], [-35, kohanim + 2, 16.5], 51, 'midday'),
       shot(36, [8, 104, -96], [-84, 65, 0], 56, 'midday', true),

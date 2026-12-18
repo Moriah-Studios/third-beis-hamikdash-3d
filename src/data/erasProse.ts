@@ -192,12 +192,12 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
       { en: 'Woven Yeri’os and goat hair over stone walls, without a rigid ceiling', he: 'יריעות המשכן ויריעות עזים מעל כתלי אבן ללא תקרה' },
       { en: 'Cedar beams and boards over the House', he: 'קורות ולוחות ארז על הבית' },
       { en: 'Roof details uncertain. The walls have three courses of stone to one of timber', he: 'פרטי הגג אינם ידועים. בכתלים שלושה נדבכי אבן ונדבך עץ' },
-      { en: 'Parapet of 3 amos and golden Kalei Orev spikes of 1 amah', he: 'מעקה של 3 אמות וכלה עורב של זהב בגובה אמה' },
-      { en: 'Roof drawn as in the Middos plan, with parapet and spikes', he: 'גג לפי תכנית המשנה, עם מעקה וכלה עורב' },
+      { en: 'The Koleh Orev crowns the 3-amah parapet with a continuous strip of wrought iron, one amah high and sharp as a sword', he: 'מעקה של שלוש אמות וסביבו כלה עורב, טס רצוף של ברזל חד כסיף בגובה אמה' },
+      { en: 'The parapet and continuous iron Koleh Orev follow the Second Temple model', he: 'מעקה וכלה עורב מטס ברזל רצוף כדגם הבית השני' },
     ],
     {
-      en: 'Shemos 26:1–14 • I Melachim 6:9 • Middos 4:6 • Zevachim 118a • Ezra 6:4',
-      he: `שמות ${hv(26, 1, 14)} • מלכים א ${hv(6, 9)} • משנה מידות ${mm(4, 6)} • זבחים קי״ח ע״א • עזרא ו׳:ד׳`,
+      en: 'Shemos 26:1–14 • I Melachim 6:9 • Middos 4:6 • Beis HaBechirah 4:3 • Zevachim 118a • Ezra 6:4',
+      he: `שמות ${hv(26, 1, 14)} • מלכים א ${hv(6, 9)} • משנה מידות ${mm(4, 6)} • בית הבחירה ד׳:ג׳ • זבחים קי״ח ע״א • עזרא ו׳:ד׳`,
     },
   ),
   row(

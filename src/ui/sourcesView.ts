@@ -65,6 +65,10 @@ function certaintyOf(e: SourceEntry): CertaintyInfo {
 const EVERY_ERA: readonly TempleEraId[] = TEMPLE_ERAS.map(({ id }) => id);
 /** Readings about what other eras have too: a vessel, a garment or the amah itself. The rest are about the plan of Bayis Shlishi. */
 const READING_ERAS: { readonly [K in keyof ShittahOptions]?: readonly TempleEraId[] } = {
+  heichalDoors: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  lionFootprint: ['bayis_sheni'],
+  sheniChambersOrder: ['bayis_sheni'],
+  ulamRovadin: ['bayis_sheni_ezra', 'bayis_sheni'],
   menorahBranches: EVERY_ERA,
   meilBells: EVERY_ERA,
   amahStandard: EVERY_ERA,
@@ -114,6 +118,10 @@ const aronFaceView = (floor: number): EraCamera => ({ pos: [-119.9, floor + 2.6,
 export function sharedReadingView(key: string, era: TempleEraId): EraCamera | null {
   if (era === 'bayis_shlishi' || !readingShownIn(key, era)) return null;
   switch (key) {
+    case 'heichalDoors': return { pos: [-61, 27, -2.4], target: [-70.5, 26, 5], fov: 62 };
+    case 'lionFootprint': return { pos: [-6, 168, 144], target: [-96, 65, 0], fov: 55 };
+    case 'sheniChambersOrder': return { pos: [48, 112, 0], target: [-9, 20, 0], fov: 65 };
+    case 'ulamRovadin': return { pos: [-24, 46, 34], target: [-51, 28, 0], fov: 66 };
     case 'menorahBranches': return LAMP_VIEWS[era];
     case 'meilBells': return hemView(era);
     case 'amahStandard': return TEMPLE_ERA_MAP[era].overviewCameraAmos;

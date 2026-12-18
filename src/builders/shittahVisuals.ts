@@ -29,7 +29,7 @@ import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
 import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setCheruvimFacing, setLechemShape, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
-import { buildArea } from './templeArchitecture';
+import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, buildArea, buildArtzmitaDoors } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
 
 export interface ShittahController {
@@ -300,7 +300,13 @@ function finestCopy(source: THREE.Object3D): THREE.Group {
   const inverse = source.matrixWorld.clone().invert();
   const take = (o: THREE.Object3D): void => {
     if (o instanceof THREE.Mesh) {
-      const mesh = new THREE.Mesh(o.geometry, o.material);
+      let mesh = new THREE.Mesh(o.geometry, o.material);
+      if (o instanceof THREE.InstancedMesh) {
+        const many = new THREE.InstancedMesh(o.geometry, o.material, 0);
+        many.instanceMatrix = o.instanceMatrix;
+        many.count = o.instanceMatrix.count;
+        mesh = many;
+      }
       mesh.name = o.name;
       mesh.receiveShadow = true;
       mesh.applyMatrix4(inverse.clone().multiply(o.matrixWorld));
@@ -871,6 +877,25 @@ function show(roots: readonly THREE.Object3D[], name: string, visible: boolean):
   if (!found) throw new Error(`No group is named "${name}"`);
 }
 
+/** What templeEras.ts names its copy of the doors of the Heichal of the Third House. */
+const DOOR_STAND = 'copy: Ulam: heichal_doors';
+
+/**
+ * Groups that an earlier Second Temple era may hold for each reading, and when each is shown. An era that has none of a
+ * name is left as it is.
+ */
+const SECOND_TEMPLE_GROUPS: Readonly<Record<string, (options: ShittahOptions) => boolean>> = {
+  [HEICHAL_DOOR_GROUPS.tanna_kamma]: ({ heichalDoors }) => heichalDoors === 'tanna_kamma',
+  // R' Yehudah walked within the wall until he stood between the two gates. Middos 4:2.
+  'sheni-pishpesh-wall-walk': ({ heichalDoors }) => heichalDoors === 'rabbi_yehudah',
+  'sheni-lion-stepped': ({ lionFootprint }) => lionFootprint === 'stepped',
+  'sheni-lion-rambam-taper': ({ lionFootprint }) => lionFootprint === 'rambam_taper',
+  'sheni-chambers-middos': ({ sheniChambersOrder }) => sheniChambersOrder === 'middos',
+  'sheni-chambers-rambam': ({ sheniChambersOrder }) => sheniChambersOrder === 'rambam',
+  'sheni-ulam-landings': ({ ulamRovadin }) => ulamRovadin === 'stair_landings',
+  'sheni-ulam-wall-bands': ({ ulamRovadin }) => ulamRovadin === 'rambam_wall_bands',
+};
+
 /** Where a figure goes in a variant: position in amos, and a turn added to his own. */
 interface Move { readonly to: Vec3; readonly turn?: number }
 
@@ -1065,7 +1090,8 @@ function ezrasNashimThird(kit: Kit): void {
  * `meil_hem_rambam_72`, `Kodesh HaKodashim: paroches`, `Gizrah and Binyan Achorai`. Variants:
  * `menorah_curved`, `kevesh_east`, `incense_altar_yechezkel`, `soreg_chel`, `soreg_chel_nashim`,
  * `ezras_nashim_third`, `meil_hem_rashi_36`, `har_habayis_kanim_500`, `yesod_all_round`,
- * `ritzpah_on_columns`, `paroches_offset`, `devir_40`, `open_yard`, `soreg_chel_rear` and `sefer_torah_outside`.
+ * `ritzpah_on_columns`, `paroches_offset`, `devir_40`, `open_yard`, `soreg_chel_rear`, `sefer_torah_outside` and
+ * `heichal-doors-rabbi-yehudah`, which takes the place of the default `heichal-doors-tanna-kamma`.
  */
 export function buildShittahVisuals(
   materials: MaterialLibrary,
@@ -1101,14 +1127,15 @@ export function buildShittahVisuals(
   const showScrollOutside = lazyVessel('sefer_torah_outside', scrollLedge);
 
   // Lazy area builder helper so unused shittah variants cost zero startup CPU / GPU memory.
-  const lazyArea = (name: string, source: string, build: (kit: Kit) => void): ((visible: boolean) => void) => {
+  const lazyArea = (name: string, source: string, build: (kit: Kit) => void): ((visible: boolean) => THREE.Group | undefined) => {
     let area: THREE.Group | undefined;
-    return (visible: boolean): void => {
+    return (visible: boolean): THREE.Group | undefined => {
       if (!area && visible) {
         area = buildArea(refs.architecture, name, source, build);
         group.add(area);
       }
       if (area) area.visible = visible;
+      return area;
     };
   };
 
@@ -1139,6 +1166,8 @@ export function buildShittahVisuals(
   const showRitzpahColumns = lazyArea('ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns);
   const showOpenYard = lazyArea('open_yard', 'gizrah', openYard);
   const showDevir40 = lazyArea('devir_40', 'kodesh_hakodashim', upperDevir);
+  // Not a part of the Ulam that starts hidden: the earlier Temples copy its doors whatever is hidden there, and would get both readings.
+  const showArtzmita = lazyArea(HEICHAL_DOOR_GROUPS.rabbi_yehudah, 'heichal_doors', buildArtzmitaDoors);
   const showParochesOffset = lazyArea('paroches_offset', 'paroches', (kit) => {
     const [inner, outer] = PARTITION.bounds.x;
     foldedCurtain(kit, outer + 0.42, 1, 1);
@@ -1259,9 +1288,9 @@ export function buildShittahVisuals(
       move(back, on);
     },
     outerCourt: () => {},
-    ezrasNashim: (v) => showNashim(v === 'included'),
-    altarYesod: (v) => showYesodAllRound(v === 'all_round'),
-    ritzpah: (v) => showRitzpahColumns(v === 'on_columns'),
+    ezrasNashim: (v) => { showNashim(v === 'included'); },
+    altarYesod: (v) => { showYesodAllRound(v === 'all_round'); },
+    ritzpah: (v) => { showRitzpahColumns(v === 'on_columns'); },
     lechemShape: (v) => setLechemShape(refs.vessels, v),
     cheruvimFacing: (v) => setCheruvimFacing(refs.vessels, v),
     paroches: (v) => {
@@ -1298,6 +1327,16 @@ export function buildShittahVisuals(
       showInnerScroll(refs.vessels, materials, !outside);
     },
     thirdTempleCheruvim: (v) => show([refs.vessels], 'Olivewood cheruv', v === 'included'),
+    heichalDoors: (v) => {
+      const on = v === 'rabbi_yehudah';
+      show([refs.architecture], HEICHAL_DOOR_GROUPS.tanna_kamma, !on);
+      showArtzmita(on);
+    },
+    // Readings about the plan of the Second House. `applyToEra` shows them. The steps of the Ulam of Bayis Shlishi keep
+    // their landings, since the ground that visitors walk on there follows ULAM.stairs.
+    lionFootprint: () => {},
+    sheniChambersOrder: () => {},
+    ulamRovadin: () => {},
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -1322,7 +1361,40 @@ export function buildShittahVisuals(
     update(last);
   };
 
-  const applyToEra = (root: THREE.Object3D, era: TempleEraId, { vesselOrientation, seferTorahPosition }: ShittahOptions): void => {
+  /** The doors of the Heichal, and whatever groups the era has for the other readings about the Second House. */
+  const structuresOfEra = (root: THREE.Object3D, options: ShittahOptions): void => {
+    const folding = options.heichalDoors === 'rabbi_yehudah';
+    const stands: THREE.Object3D[] = [];
+    let changed = false;
+    const turnOn = (o: THREE.Object3D, visible: boolean): void => {
+      if (o.visible === visible) return;
+      o.visible = visible;
+      changed = true;
+    };
+    root.traverse((o) => {
+      if (o.name === DOOR_STAND) stands.push(o);
+      const wanted = Object.hasOwn(SECOND_TEMPLE_GROUPS, o.name) ? SECOND_TEMPLE_GROUPS[o.name] : undefined;
+      if (wanted) turnOn(o, wanted(options));
+    });
+    for (const stand of stands) {
+      const { rabbi_yehudah: name } = HEICHAL_DOOR_GROUPS;
+      const doors = stand.children.find((o) => o.name === name);
+      if (doors) turnOn(doors, folding);
+      else if (folding) {
+        // The same shapes as in the Third House. The stand is in metres, from the threshold, and its first part has the source entry.
+        const copy = finestCopy(showArtzmita(true)!);
+        copy.name = name;
+        copy.userData.sourceId = (stand.children[0]?.userData.sourceId as string | undefined) ?? 'heichal_doors';
+        copy.position.set(...meters(HEICHAL_DOOR_ANCHOR)).negate();
+        stand.add(copy);
+        changed = true;
+      }
+    }
+    if (changed) controller.onMoved?.();
+  };
+
+  const applyToEra = (root: THREE.Object3D, era: TempleEraId, options: ShittahOptions): void => {
+    const { vesselOrientation, seferTorahPosition } = options;
     const all = (name: string): THREE.Object3D[] => {
       const found: THREE.Object3D[] = [];
       root.traverse((o) => { if (o.name === name) found.push(o); });
@@ -1377,6 +1449,9 @@ export function buildShittahVisuals(
       turn('copy: Shulchan', wants.shulchan, [], 'bread', false);
       if (moved) controller.onMoved?.();
     }
+    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') structuresOfEra(root, options);
+    // Shlomo's House was gold throughout (I Melachim 6:22). The bare stone behind the doors is told of the Second House.
+    if (era === 'bayis_rishon') for (const wall of all(HEICHAL_DOOR_GROUPS.bareWall)) wall.visible = false;
     const outside = seferTorahPosition === 'outside_ryehudah';
     showInnerScroll(root, materials, !outside);
     for (const stand of all('copy: Aron HaBris')) {

@@ -198,6 +198,8 @@ const gateNames: Readonly<Record<string, readonly [string, string]>> = {
 const mechonos = [-1, 1].flatMap((side) => [-100, -85, -70, -55, -40].map((x) => [x, side * 28] as const))
 const moked = { x0: -92, x1: -68, z0: -79.4, z1: -57 }
 
+const gazisSouth = place('Lishkas HaGazis', 'לשכת הגזית', 13, second.azarah.halfWidth)
+const gazisNorth = { ...gazisSouth, z: -gazisSouth.z }
 export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
   mishkan: [
     gate('Gate of the courtyard', 'שער החצר', 'x', mishkan.courtyard.x1, 0, 20),
@@ -240,7 +242,7 @@ export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
     gate('Sha’ar HaMayim', 'שער המים', 'z', -20, courtWall), gate('Sha’ar HaBechoros', 'שער הבכורות', 'z', -50, courtWall),
     gate('Sha’ar HaDelek', 'שער הדלק', 'z', -80, courtWall),
     place('Beis HaMoked', 'בית המוקד', (moked.x0 + moked.x1) / 2, (moked.z0 + moked.z1) / 2),
-    place('Lishkas HaGazis', 'לשכת הגזית', -110, 66),
+    gazisSouth,
     place('Lishkas Pinchas HaMalbish', 'לשכת פנחס המלביש', 21, -19), place('Lishkas Osei Chavitin', 'לשכת עושי חביתין', 21, 19),
     ...vessels('bayis_sheni'),
   ],
@@ -261,7 +263,7 @@ const gold = '#e7bf75'
 const water = '#74c6cb'
 
 // Cache the static plan separately so the animation loop only paints the camera.
-function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, close: boolean) {
+function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, close: boolean, gazis: Place) {
   const frame = frameOf(era, close)
   // Anything of an amah or two is thinner than a pixel on the map of the whole mount.
   const detailed = frame !== mountFrame && frame !== herodianFrame
@@ -378,9 +380,13 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
     rect(moked.x0, moked.x1, moked.z0, moked.z1, '#8a6a3c')
     if (detailed) {
       disc((moked.x0 + moked.x1) / 2, (moked.z0 + moked.z1) / 2, 9, '#b08a4c')
-      for (const x of [-160, -140, -120]) {
-        rect(x, x + 20, -67.5, -55.5, '#54452d')
-        rect(x, x + 20, 55.5, x === -120 ? 76.5 : 67.5, '#54452d')
+      for (const z of [-second.azarah.halfWidth, second.azarah.halfWidth]) {
+        const inner = z - Math.sign(z) * 12
+        const room = (west: number, east: number) => rect(west, east, Math.min(z, inner), Math.max(z, inner), '#54452d')
+        room(-42, -26)
+        room(-13, 3)
+        if (z === gazis.z) rect(3, 23, z - 9, z + 9, '#54452d')
+        else room(3, 23)
       }
       // Ezras Yisrael ends at the Duchan. Beside the gate of Nikanor are the two chambers and the two Pishpeshin.
       line([[second.azarah.x1 - 11, -67.5], [second.azarah.x1 - 11, 67.5]], '#8d7850', 0.8)
@@ -473,6 +479,8 @@ export class TempleMinimap {
   private readonly source = document.createElement('small')
   private lang: Lang = 'en'
   private era: TempleEraId = 'bayis_shlishi'
+  private gazis = gazisSouth
+  private rambamChoice?: Element | null
   private collapsed = false
   private close = false
   /** The place under the pointer, or the gate that was just chosen. */
@@ -590,7 +598,8 @@ export class TempleMinimap {
     const z = middleZ + (event.offsetY * size / height - center) / scale
     let near: Place | undefined
     let least = snapPixels / scale
-    for (const at of MAP_PLACES[this.era]) {
+    for (const point of MAP_PLACES[this.era]) {
+      const at = point === gazisSouth ? this.gazis : point
       const away = Math.hypot(at.x - x, at.z - z)
       if (away <= least) [near, least] = [at, away]
     }
@@ -708,6 +717,18 @@ export class TempleMinimap {
       this.caption()
     }
     if (this.collapsed) return
+    if (this.era === 'bayis_sheni') {
+      // The HUD replaces its choice buttons when the language changes.
+      if (!this.rambamChoice?.isConnected) {
+        this.rambamChoice = this.element.parentElement?.querySelector('[data-shittah="sheniChambersOrder"][data-option="1"]')
+      }
+      const gazis = this.rambamChoice?.getAttribute('aria-pressed') === 'true' ? gazisNorth : gazisSouth
+      if (gazis !== this.gazis) {
+        this.gazis = gazis
+        this.named = undefined
+        this.plan.width = 0
+      }
+    }
     const pixels = Math.round(size * (window.devicePixelRatio || 1))
     const ctx = this.canvas.getContext('2d')
     if (!ctx) return
@@ -716,7 +737,7 @@ export class TempleMinimap {
       const plan = this.plan.getContext('2d')
       if (!plan) return
       plan.scale(pixels / size, pixels / size)
-      drawPlan(plan, this.era, this.lang, this.close)
+      drawPlan(plan, this.era, this.lang, this.close, this.gazis)
       ctx.scale(pixels / size, pixels / size)
     }
     ctx.clearRect(0, 0, size, size)
