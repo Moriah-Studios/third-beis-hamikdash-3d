@@ -25,6 +25,11 @@ extends Node3D
 const DEFAULT_AMAH: float = 0.48
 const DEFAULT_CAMERA_FOV: float = 50.0
 
+# Release that this template matches. A pack from an older release, such as v1.1.0, still loads.
+const DEFAULT_RELEASE_TAG: String = "v1.3.0"
+const DEFAULT_RELEASE_REPOSITORY: String = "shliachtx/third-beis-hamikdash-3d"
+const GODOT_PACK_VARIANT: String = "godot"
+
 # Triangles of a prism, clockwise from outside, which is the front in Godot. The corners are 0-3
 # around the bottom and 4-7 above them.
 const PRISM_FACES: Array[int] = [
@@ -41,6 +46,8 @@ class InstancingSupport extends GLTFDocumentExtension:
 
 signal pack_loaded(manifest: Dictionary)
 signal era_loaded(era_id: String, era_root: Node3D)
+## The requested time of day changed. The hour is in [0, 24).
+signal solar_hour_changed(hour: float)
 
 ## Path to the exported engine-pack folder (contains manifest.json, data/, and models/).
 @export var pack_dir: String = "res://engine-pack"
@@ -61,10 +68,24 @@ signal era_loaded(era_id: String, era_root: Node3D)
 ## Automatically frame the viewport's active Camera3D after loading an era.
 @export var auto_frame_camera: bool = true
 
+## Create a TempleSolarClock that drives the DirectionalLight3D and WorldEnvironment of the scene.
+@export var auto_solar_clock: bool = true
+
+## Add the time-of-day panel (slider, HH:MM label, five window presets) to the scene.
+@export var show_solar_hud: bool = true
+
+## Release tag of the engine-pack that this loader is meant for.
+@export var release_tag: String = DEFAULT_RELEASE_TAG
+
 var manifest: Dictionary = {}
 var dimensions: Dictionary = {}
 var eras_by_id: Dictionary = {}
 var sources_by_id: Dictionary = {}
+
+## Requested Jerusalem solar hour in [0, 24). 6.5 is the Morning Tamid.
+var solar_hour: float = TempleSolarClock.DEFAULT_SOLAR_HOUR
+var solar_clock: TempleSolarClock = null
+var solar_hud: TempleSolarHud = null
 
 var current_era_id: String = ""
 var current_era_root: Node3D = null
@@ -98,6 +119,8 @@ var _shittah_colliders: Array[CollisionShape3D] = []
 
 
 func _ready() -> void:
+	if auto_solar_clock:
+		_setup_solar_clock()
 	if not auto_load_on_ready:
 		return
 	if not load_pack_data():
@@ -106,6 +129,51 @@ func _ready() -> void:
 		build_wall_colliders()
 	if not initial_era.is_empty():
 		load_era(initial_era)
+
+
+## Sets the time of day in hours on the Jerusalem solar clock (0.0 = midnight, 12.0 = noon). The value
+## wraps into [0, 24), and the light, sky, ambient light and fog ease to it. Set immediate to true to
+## skip the easing.
+func set_solar_hour(hour: float, immediate: bool = false) -> void:
+	if solar_clock == null:
+		_setup_solar_clock()
+	solar_hour = TempleSolarClock.wrap_hour(hour) if is_finite(hour) else TempleSolarClock.DEFAULT_SOLAR_HOUR
+	if solar_clock != null:
+		solar_clock.set_solar_hour(solar_hour, immediate)
+
+
+## Moves the clock to the canonical hour of a halachic window (TempleSolarClock.Window value).
+func set_lighting_preset(window: int) -> void:
+	set_solar_hour(TempleSolarClock.preset_hour(window))
+
+
+## "HH:MM · window name" for the requested hour, in "en" or "he" (the active language when empty).
+func describe_solar_hour(lang: String = "") -> String:
+	return TempleSolarClock.describe_hour(solar_hour, lang if not lang.is_empty() else language)
+
+
+## Switches the active language ("en" or "he") of the loader and of its time-of-day panel.
+func set_language(lang: String) -> void:
+	language = "he" if lang == "he" else "en"
+	if solar_hud != null:
+		solar_hud.set_language(language)
+
+
+## Name of the release ZIP of a pack variant, such as
+## "third-beis-hamikdash-engine-pack-v1.3.0-godot.zip". Godot reads the "godot" variant directly.
+static func release_zip_name(tag: String = DEFAULT_RELEASE_TAG, variant: String = GODOT_PACK_VARIANT) -> String:
+	return "third-beis-hamikdash-engine-pack-%s-%s.zip" % [tag, variant]
+
+
+## Download URL of the release ZIP of a pack variant. The matching ".sha256" file sits beside it.
+static func release_zip_url(tag: String = DEFAULT_RELEASE_TAG, variant: String = GODOT_PACK_VARIANT) -> String:
+	var safe := RegEx.new()
+	safe.compile("\\A[A-Za-z0-9._-]+\\z")
+	for segment in [tag, variant]:
+		if segment == "." or segment == ".." or safe.search(segment) == null:
+			push_error("TemplePackLoader: invalid release tag or variant.")
+			return ""
+	return "https://github.com/%s/releases/download/%s/%s" % [DEFAULT_RELEASE_REPOSITORY, tag, release_zip_name(tag, variant)]
 
 
 ## Loads manifest.json, data/eras.json, data/sources.json, and data/dimensions.json.
@@ -541,6 +609,28 @@ static func _read_floats(gltf_state: GLTFState, accessor_index: int) -> PackedFl
 		return PackedFloat32Array()
 	var start: int = int(accessor.get("byteOffset", 0))
 	return view.load_buffer_view_data(gltf_state).slice(start, start + int(accessor["count"]) * channels * 4).to_float32_array()
+
+
+func _setup_solar_clock() -> void:
+	if solar_clock == null:
+		solar_clock = TempleSolarClock.new()
+		solar_clock.name = "TempleSolarClock"
+		solar_clock.solar_hour = TempleSolarClock.wrap_hour(solar_hour)
+		solar_clock.solar_hour_changed.connect(_on_solar_hour_changed)
+		add_child(solar_clock)
+	if show_solar_hud and solar_hud == null:
+		var layer := CanvasLayer.new()
+		layer.name = "TempleSolarHudLayer"
+		add_child(layer)
+		solar_hud = TempleSolarHud.new()
+		layer.add_child(solar_hud)
+		solar_hud.set_language(language)
+		solar_hud.bind(solar_clock)
+
+
+func _on_solar_hour_changed(hour: float) -> void:
+	solar_hour = hour
+	solar_hour_changed.emit(hour)
 
 
 func _clear_current_era() -> void:
