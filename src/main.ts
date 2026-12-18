@@ -3752,7 +3752,7 @@ async function boot(): Promise<Temple> {
   // Resolve both exclusions before the first request for the people on the Mount.
   if (existingPlatformOn) syncExistingPlatform(true);
   if (matmoniyosOn) syncMatmoniyos(true);
-  if (cutawayOn) syncCutaway(true);
+  if (cutawayOn) setSanctuaryCutaway(true);
   const initialToday = params.get('today');
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
