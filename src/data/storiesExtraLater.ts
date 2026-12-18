@@ -175,7 +175,7 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'har_sanhedrin_71',
         glide: [
-          { t: 0, pos: [-115, 23.2, 56], target: [-110, 17.8, 70.5], fov: 62 },
+          { t: 0, pos: [-115, 23.2, 58], target: [-110, 17.8, 70.5], fov: 62 },
           { t: 11, pos: [-105, 22.8, 57], target: [-110, 17.8, 71.0], fov: 60 },
         ],
       },
@@ -200,7 +200,7 @@ export const LATER_EXTRA_STORIES = {
         sourceId: 'sheni_azarah_six_chambers',
         glide: [
           { t: 0, pos: [-104, 21.8, 59], target: [-110, 18.2, 69.5], fov: 54 },
-          { t: 10, pos: [-102, 22.4, 51], target: [-109, 18.0, 64.0], fov: 54 },
+          { t: 10, pos: [-102, 22.4, 58], target: [-109, 18.0, 64.0], fov: 54 },
         ],
       },
       {
@@ -224,7 +224,7 @@ export const LATER_EXTRA_STORIES = {
         sourceId: 'har_sanhedrin_71',
         glide: [
           { t: 0, pos: [-108, 25.0, 50], target: [-110, 18.5, 68], fov: 56 },
-          { t: 10, pos: [-86, 35.0, 34], target: [-108, 24.0, 62], fov: 54 },
+          { t: 10, pos: [-86, 35.0, 39], target: [-108, 24.0, 62], fov: 54 },
         ],
       },
     ],

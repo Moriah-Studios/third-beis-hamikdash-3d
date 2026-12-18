@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KEVESH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
-import { ERA_LAYOUT } from '../data/eras';
+import { ERA_LAYOUT, secondTempleUlamTopAt } from '../data/eras';
 import { terrainHeightAt } from '../engine/scene';
 import type { BilingualText } from '../data/playthroughs';
 import {
@@ -100,7 +100,9 @@ interface StoryActorRig {
   action: ActorAction;
   phase: number;
   /** Optional smooth world-space walk path in amos `(x0, z0) -> (x1, z1)` over `dur` sec. */
-  walkPath?: { from: Vec3; to: Vec3; dur: number };
+  walkPath?: { from: Vec3; to: Vec3; dur: number; /** Ground heights (amos) sampled evenly along the path, so a walker follows slopes and steps. */ heights?: readonly number[];
+    /** Optional corner points (amos x,z) the walker follows in order, e.g. through a gate lane. */
+    route?: { readonly xz: readonly (readonly [number, number])[]; readonly cum: readonly number[] } };
   /** Fixed facing yaw (radians) when stationary. */
   baseYaw: number;
 }
@@ -1087,6 +1089,28 @@ function buildChurbanRuins(mats: StageMats, geo: GeoPool): THREE.Group {
 // Story Stage Controller
 // ---------------------------------------------------------------------------
 
+const WALK_GROUND_SAMPLES = 32;
+/** Point and heading at fraction `u` (0..1) of the polyline `xz` whose running lengths are `cum`. */
+function pointAlongRoute(
+  xz: readonly (readonly [number, number])[], cum: readonly number[], u: number,
+): [number, number, number] {
+  const total = cum[cum.length - 1]!;
+  const d = THREE.MathUtils.clamp(u, 0, 1) * total;
+  let i = 1;
+  while (i < xz.length - 1 && cum[i]! < d) i++;
+  const [x0, z0] = xz[i - 1]!;
+  const [x1, z1] = xz[i]!;
+  const seg = cum[i]! - cum[i - 1]!;
+  const f = seg > 1e-9 ? (d - cum[i - 1]!) / seg : 1;
+  return [x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, Math.atan2(x1 - x0, z1 - z0)];
+}
+/** Linear read of evenly spaced ground heights at path fraction `u` (0..1). */
+function sampleHeights(heights: readonly number[], u: number): number {
+  const f = THREE.MathUtils.clamp(u, 0, 1) * (heights.length - 1);
+  const i = Math.min(heights.length - 2, Math.floor(f));
+  return THREE.MathUtils.lerp(heights[i]!, heights[i + 1]!, f - i);
+}
+
 export function createStoryStage(): StoryStageController {
   const mats = createStageMats();
   const geo = new GeoPool();
@@ -1118,10 +1142,16 @@ export function createStoryStage(): StoryStageController {
   const projVec = new THREE.Vector3();
   const projected: StoryLabelProjection[] = [];
 
-  let disposeExtra: (() => void) | undefined;
+  // Every scene may register several disposers (restored exhibits, extra resources, listeners).
+  // They are kept in an array so a later registration can never overwrite and leak an earlier one.
+  const cleanups: (() => void)[] = [];
+  const addCleanup = (fn: () => void): void => { cleanups.push(fn); };
   const clear = (): void => {
-    disposeExtra?.();
-    disposeExtra = undefined;
+    // Run in reverse registration order; one failing disposer must not leak the rest.
+    while (cleanups.length) {
+      const fn = cleanups.pop()!;
+      try { fn(); } catch (err) { console.error('[storyStage] cleanup failed', err); }
+    }
     for (const sk of sceneSkeletons) sk.dispose();
     sceneSkeletons.length = 0;
     for (const a of actors) a.skeleton?.dispose();
@@ -1155,6 +1185,8 @@ export function createStoryStage(): StoryStageController {
         label?: BilingualText;
         labelId?: string;
         walkTo?: readonly [number, number];
+        /** Corner points (amos x,z) between the start and `walkTo`, so a walker passes gates and avoids walls. */
+        via?: readonly (readonly [number, number])[];
         walkDur?: number;
         phase?: number;
         fixedY?: number;
@@ -1171,8 +1203,22 @@ export function createStoryStage(): StoryStageController {
         const p1: Vec3 = opts.fixedY !== undefined
           ? [opts.walkTo[0], opts.fixedY, opts.walkTo[1]]
           : standAt(opts.walkTo[0], opts.walkTo[1]);
-        rig.walkPath = { from: p0, to: p1, dur: opts.walkDur ?? 10 };
-        rig.baseYaw = Math.atan2(p1[0] - p0[0], p1[2] - p0[2]);
+        // With no fixed height the walker follows the real ground along the whole path, not a straight
+        // line between the two end heights (which floats or buries him over slopes and steps).
+        const xz: (readonly [number, number])[] = [[xA, zA], ...(opts.via ?? []), [opts.walkTo[0], opts.walkTo[1]]];
+        const cum: number[] = [0];
+        for (let i = 1; i < xz.length; i++) cum.push(cum[i - 1]! + Math.hypot(xz[i]![0] - xz[i - 1]![0], xz[i]![1] - xz[i - 1]![1]));
+        const route = opts.via?.length ? { xz, cum } : undefined;
+        let heights: number[] | undefined;
+        if (opts.fixedY === undefined) {
+          heights = [];
+          for (let i = 0; i <= WALK_GROUND_SAMPLES; i++) {
+            const [sx, sz] = pointAlongRoute(xz, cum, i / WALK_GROUND_SAMPLES);
+            heights.push(standAt(sx, sz)[1]);
+          }
+        }
+        rig.walkPath = { from: p0, to: p1, dur: opts.walkDur ?? 10, heights, route };
+        rig.baseYaw = Math.atan2(xz[1]![0] - xA, xz[1]![1] - zA);
         rig.root.rotation.y = rig.baseYaw;
       }
       group.add(rig.root);
@@ -1196,11 +1242,23 @@ export function createStoryStage(): StoryStageController {
       return p;
     };
 
+    // King Shlomo's bronze platform: five amos long, five wide and three high (Divrei HaYamim II 6:13). The mesh sits in a
+    // group so that putObj's position keeps the half-height lift. Returns the height the king stands at.
+    const placeKingDais = (xA: number): number => {
+      const floorY = 0.06;
+      const daisGroup = new THREE.Group();
+      const dais = new THREE.Mesh(geo.box(5 * AMAH, 3 * AMAH, 5 * AMAH), mats.bronze);
+      dais.position.y = (3 * AMAH) / 2;
+      daisGroup.add(dais);
+      putObj(daisGroup, xA, 0, 0, floorY);
+      return floorY + 3;
+    };
+
     // The fixed exhibits belong to the era. Restore only those visible on entry, even on an early exit.
     const replaceExhibits = (era: string, ...names: string[]) => {
       const hidden = group.parent?.getObjectByName(era)?.children.filter(o => o.visible && names.includes(o.name)) ?? [];
       for (const o of hidden) o.visible = false;
-      disposeExtra = () => { for (const o of hidden) o.visible = true; };
+      addCleanup(() => { for (const o of hidden) o.visible = true; });
     };
 
     const onFrame = (update: NonNullable<typeof fxUpdate>) => { fxUpdate = update; };
@@ -1209,29 +1267,33 @@ export function createStoryStage(): StoryStageController {
       buildStoryOx: () => buildStoryOx(mats, geo),
       buildStoryAron: () => buildStoryAron(mats, geo),
       addFx: onFrame,
-      trackDisposable(resource) { disposeExtra = () => resource.dispose(); },
+      trackDisposable(resource) { addCleanup(() => resource.dispose()); },
     })) return;
     if (setupLaterExtraScene(sceneId, {
       place, putObj, onFrame,
-      onDispose(dispose) { disposeExtra = dispose; },
+      onDispose(dispose) { addCleanup(dispose); },
     })) return;
 
     // =========================================================================
     // STORY 1: CHANAH'S SILENT PRAYER AT SHILOH
     // =========================================================================
     if (sceneId === 'chanah_approach') {
+      // The Shiloh east wall and its gateposts close x -39.8..-36.7 at |z| 4.8..8.2, so the whole party goes through the
+      // gate opening in separate lanes (|z| <= 3.5 from x = -35 to -41) and fans out only inside the court.
       place('woman_shiloh', -26, 6, -75, 0, 'walk', {
         label: { en: 'Chanah', he: 'חנה' },
+        via: [[-34, 2.4], [-41.5, 2.4]],
         walkTo: [-46, 2],
         walkDur: 10,
       });
       place('pilgrim_biblical', -24, 9, -75, 0, 'walk', {
         label: { en: 'Elkanah', he: 'אלקנה' },
-        walkTo: [-44, 5],
+        via: [[-34, 3.3], [-41.5, 3.3]],
+        walkTo: [-44.5, 6],
         walkDur: 10,
       });
-      place('pilgrim_biblical', -19, 12, -75, 0, 'walk', { walkTo: [-39, 8], walkDur: 10 });
-      place('woman_shiloh', -21, 14, -75, 0, 'walk', { walkTo: [-41, 10], walkDur: 10 });
+      place('pilgrim_biblical', -19, 12, -75, 0, 'walk', { via: [[-34, 0.8], [-41.5, 0.8]], walkTo: [-44.5, 9], walkDur: 10 });
+      place('woman_shiloh', -21, 14, -75, 0, 'walk', { via: [[-34, -0.8], [-41.5, -0.8]], walkTo: [-44.5, 12], walkDur: 10 });
       place('kohen_white', -56, -4, -30, 0, 'idle');
       return;
     }
@@ -1291,18 +1353,16 @@ export function createStoryStage(): StoryStageController {
     // STORY 2: KING SHLOMO'S DEDICATION OF THE FIRST TEMPLE
     // =========================================================================
     if (sceneId === 'shlomo_assemble') {
-      // King Shlomo on his royal bronze platform inside the First Temple Court (Divrei HaYamim II 6:13)
-      const dais = new THREE.Mesh(geo.box(3.4, 1.1, 3.4), mats.bronze);
-      dais.position.y = 0.55;
-      putObj(dais, 11, 0, 0, 0.06);
+      // King Shlomo on his royal bronze platform inside the First Temple Court (Divrei HaYamim II 6:13).
+      const kingY = placeKingDais(11);
       place('king_shlomo', 11, 0, -40, 0, 'speak_joy', {
         label: { en: 'King Shlomo', he: 'שלמה המלך' },
-        fixedY: 2.35,
+        fixedY: kingY,
       });
-      // Elders of Israel & Levitical musicians inside the court facing Shlomo & the Altar
-      for (let i = 0; i < 6; i++) {
-        const z = -12 + i * 4.8;
-        place('pilgrim_biblical', 17 + (i % 2) * 2.5, z, 11, 0, 'cheer', { fixedY: 0.06 });
+      // Elders of Israel & Levitical musicians inside the court facing Shlomo & the Altar. The elders stand on the
+      // open flat court (their heights come from the real ground), clear of the stepped solids (tops 0.6–1.5) near x 17–20.
+      for (const [ex, ez] of [[16, -11], [18, -7], [17, -3.5], [19.5, 0.5], [17, 4], [16, 12]] as const) {
+        place('pilgrim_biblical', ex, ez, 11, 0, 'cheer');
       }
       for (let i = 0; i < 4; i++) {
         const lev = place('levi_choir', 6, -11 + i * 7.2, -40, 0, i % 2 === 0 ? 'play_harp' : 'blow_trumpet', { fixedY: 0.06 });
@@ -1376,16 +1436,15 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shlomo_prayer') {
-      const dais = new THREE.Mesh(geo.box(3.2, 1.1, 3.2), mats.bronze);
-      dais.position.y = 0.55;
-      putObj(dais, 8, 0, 0, 0.06);
+      const kingY = placeKingDais(8);
       // King Shlomo spreading his palms heavenward before the Bronze Altar & Molten Sea!
       place('king_shlomo', 8, 0, -40, 0, 'pray_arms_up', {
         label: { en: 'King Shlomo’s Prayer', he: 'תפילת שלמה המלך' },
-        fixedY: 2.35,
+        fixedY: kingY,
       });
-      for (let i = 0; i < 6; i++) {
-        place('pilgrim_biblical', 20 + (i % 2) * 4, -14 + i * 5.6, -40, 0, 'daven', { fixedY: 0.06 });
+      // The pilgrims stand on the flat court, clear of the stepped solids (tops 1.4–1.5) near x 18–20.
+      for (const [ex, ez] of [[24, -13], [24, -8.4], [20, -2.8], [24, 2.8], [20, 6], [24, 12]] as const) {
+        place('pilgrim_biblical', ex, ez, -40, 0, 'daven');
       }
       place('kohen_white', -2, 12, -40, 0, 'idle', { fixedY: 0.06 });
       place('kohen_white', -2, -12, -40, 0, 'idle', { fixedY: 0.06 });
@@ -1473,7 +1532,10 @@ export function createStoryStage(): StoryStageController {
       const ribbon = new THREE.Mesh(geo.box(0.18, 1.35, 0.06), mats.woolRibbon);
       ribbon.position.set(0, 2.8, 0.12);
       stripGroup.add(ribbon);
-      putObj(stripGroup, -44, 0, Math.PI / 2, 16);
+      // The Ezra Ulam flight is twelve treads rising westward (`secondTempleUlamTopAt`); every root stands on the
+      // middle of a real tread, never on the shared edge between two, so none is buried in the steps.
+      const ulamTread = (x: number): number => secondTempleUlamTopAt(x) ?? 16;
+      putObj(stripGroup, -43, 0, Math.PI / 2, ulamTread(-43));
       labels.push({
         id: 'crimson-wool',
         text: { en: 'Leshon Shel Zehoris Turning White!', he: 'לשון של זהורית מלבינה!' },
@@ -1481,12 +1543,12 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 3.9,
       });
 
-      place('kohen_gadol_zahav', -37, -2.2, -43, 0, 'bless', {
+      place('kohen_gadol_zahav', -36.5, -2.2, -43, 0, 'bless', {
         label: { en: 'Shimon HaTzaddik', he: 'שמעון הצדיק' },
-        fixedY: 16,
+        fixedY: ulamTread(-36.5),
       });
-      for (const [kx, kz] of [[-35.5, 3.0], [-35.0, -5.5], [-38.5, -4.8]] as const) {
-        place('kohen_white', kx, kz, -43, 0, 'cheer', { fixedY: 16 });
+      for (const [kx, kz] of [[-35.6, 3.0], [-36.2, -5.5], [-38.6, -4.8]] as const) {
+        place('kohen_white', kx, kz, -43, 0, 'cheer', { fixedY: ulamTread(kx) });
       }
 
       const crimsonCol = new THREE.Color(0xb82222);
@@ -1632,21 +1694,22 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'agrippas_hallel') {
       // Entering Sha'ar Nikanor as the Levitical choir sings "Aromimcha Hashem"!
+      // Ezras Yisrael is 13.5 up to x = 14 and then rises to the Kohanim floor (16) by x = 10, so every height here
+      // comes from the real ground (`standAt`), sampled along Agrippas's whole walk, never a fixed 16.
       const agrippas = place('king_agrippas', 28, 2, -13, 0, 'carry_shoulder', {
         label: { en: 'King Agrippas Entering Azarah', he: 'אגריפס המלך נכנס לעזרה' },
         walkTo: [12, 2],
         walkDur: 10,
-        fixedY: 16,
       });
       agrippas.shoulderHold.add(buildBikkurimBasketProp(mats, geo, true));
 
-      // Levitical choir with harps & silver trumpets flanking the entry
-      const choirSpots: readonly [number, number][] = [[20, -10], [18, -14], [16, -18], [20, 10], [18, 14], [16, 18]];
+      // Levitical choir with harps & silver trumpets flanking the entry. The side chambers of Pinchas HaMalbish and
+      // Osei Chavitin fill x 17–25 at |z| 13–25 (`templeEras.ts`), so the singers stand in the open court, |z| <= 11.5.
+      const choirSpots: readonly [number, number][] = [[19, -6.5], [17, -9], [15.5, -11.5], [19, 6.5], [17, 9], [15.5, 11.5]];
       for (let i = 0; i < choirSpots.length; i++) {
         const [lx, lz] = choirSpots[i]!;
         const lev = place('levi_choir', lx, lz, 20, 2, i % 2 === 0 ? 'play_harp' : 'blow_trumpet', {
           label: i === 0 ? { en: 'Levitical Choir (Psalm 30)', he: 'מקהלת הלוויים (תהילים ל׳)' } : undefined,
-          fixedY: 16,
         });
         lev.handHold.add(i % 2 === 0 ? buildHarpProp(mats, geo) : buildTrumpetProp(mats, geo));
       }
@@ -1854,10 +1917,13 @@ export function createStoryStage(): StoryStageController {
       // Contemporary Yom Tov families ascending barefoot toward the Temple (south of the benches, and north of the stream)
       const ascend: readonly (readonly [ActorRole, number, number, number, number])[] = [
         ['modern_frum', 204, 38, 150, 36], ['woman_modern', 207, 41, 153, 39], ['child_modern', 202, 40, 148, 38],
-        ['modern_frum', 214, -12, 150, -9], ['woman_modern', 217, -15.5, 153, -12.5], ['child_modern', 212, -14, 148, -11.5],
+        ['modern_frum', 214, -17.5, 150, -9], ['woman_modern', 217, -19.5, 153, -12.5], ['child_modern', 212, -18.5, 148, -11.5],
       ];
       ascend.forEach(([role, x0, z0, x1, z1], i) => {
+        // The northern family starts clear of the east-side chambers (x 200..250, z -12.5..-5) and keeps at z <= -15 until it is west of x = 198.
+        const north = z0 < -15;
         place(role, x0, z0, x1, z1, 'walk', {
+          via: north ? [[196, z0]] : undefined,
           walkTo: [x1, z1], walkDur: 15, fixedY: 0, phase: i * 0.7,
           label: i === 0 ? { en: 'Families Ascending Barefoot', he: 'משפחות עולות יחפות להר ה׳' } : undefined,
         });
@@ -2109,16 +2175,17 @@ export function createStoryStage(): StoryStageController {
       });
 
       // 18 pilgrims in the open Azarah SW of the Mizbeach hurling golden esrogim upward!
+      // The Kevesh side ramp lifts the surface to about 16.8 near x -28..-25 at z 20–27, so the pilgrims keep to the flat court beside it
+      // (probed with WalkGround) and each takes his height from the real surface instead of a fixed 16.04.
       const throwSpots: readonly [number, number][] = [
-        [-36.5, 19.5], [-33.5, 20.0], [-30.5, 20.5], [-27.5, 20.5], [-24.5, 20.5], [-22.8, 22.0],
-        [-37.5, 23.5], [-34.5, 24.0], [-31.5, 24.5], [-28.5, 24.5], [-25.5, 24.5], [-23.2, 26.0],
+        [-36.5, 19.5], [-33.5, 20.0], [-30.5, 20.5], [-39.5, 21.5], [-24.5, 20.5], [-22.8, 22.0],
+        [-37.5, 23.5], [-34.5, 24.0], [-31.5, 25.5], [-28.5, 24.5], [-40.5, 25.5], [-23.2, 26.0],
         [-36.5, 28.0], [-33.0, 28.5], [-29.5, 29.0], [-26.5, 29.0], [-34.5, 32.5], [-29.0, 33.0],
       ];
       const throwers = throwSpots.map(([px, pz], i) =>
         place('pilgrim_herodian', px, pz, -25.0, 12.0, 'hurl_esrog', {
           label: i === 2 ? { en: 'Pilgrims Hurling Esrogim', he: 'עולי הרגל רוגמים באתרוגים' } : undefined,
           phase: i * 0.43,
-          fixedY: 16.04,
         }),
       );
       // 1 InstancedMesh for all 18 green lulavim held in their left hands
@@ -2148,6 +2215,10 @@ export function createStoryStage(): StoryStageController {
         [-32.2, 16.12, 22.4, 0.6], [-26.2, 16.12, 22.6, 1.5], [-30.0, 16.12, 26.2, 2.8],
         [-33.8, 16.12, 25.8, 1.1], [-27.4, 16.12, 27.0, 0.3], [-31.5, 16.12, 17.2, 2.0],
       ];
+      // Esrogim lying on the pavement rest on the real surface (the side ramp lifts it to 16.8 near x -28..-24).
+      const PAVEMENT_Y = 16.12;
+      const fallenOnGround: readonly [number, number, number, number][] = fallenSpots.map(([fx, fy, fz, r]) =>
+        fy === PAVEMENT_Y ? [fx, standAt(fx, fz)[1] + 0.08, fz, r] as const : [fx, fy, fz, r] as const);
       const totalEsrogim = flyingCount + fallenSpots.length;
       const esrogSwarm = new THREE.InstancedMesh(getEsrogGeo(geo), mats.esrog, totalEsrogim);
       esrogSwarm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -2201,7 +2272,7 @@ export function createStoryStage(): StoryStageController {
 
       // Set static matrices for the 28 fallen esrogim once
       for (let j = 0; j < fallenSpots.length; j++) {
-        const [fx, fy, fz, rotY] = fallenSpots[j]!;
+        const [fx, fy, fz, rotY] = fallenOnGround[j]!;
         _partQuat.setFromEuler(_partEuler.set(Math.PI * 0.48, rotY, 0.2));
         _partMat.compose(_partPos.set(fx * AMAH, fy * AMAH, fz * AMAH), _partQuat, _partScale.set(1.05, 1.05, 1.05));
         esrogSwarm.setMatrixAt(flyingCount + j, _partMat);
@@ -2295,11 +2366,13 @@ export function createStoryStage(): StoryStageController {
 
       // 10 united pilgrims below in the Azarah raising lulavim & esrogim in harmony!
       const crowdSpots: readonly [number, number][] = [
-        [-35.5, 20.5], [-32.5, 21.0], [-29.5, 21.5], [-26.5, 21.5], [-24.0, 22.0],
-        [-35.0, 25.5], [-31.5, 26.0], [-28.5, 26.5], [-25.5, 26.5], [-33.0, 29.5],
+        [-35.5, 20.5], [-32.5, 21.0], [-29.5, 21.5], [-38.5, 22.5], [-24.0, 22.0],
+        [-35.0, 25.5], [-31.5, 26.0], [-28.5, 26.5], [-38.5, 27.5], [-33.0, 29.5],
       ];
+      // The side ramp lifts the surface to about 16.8 near x -28..-25 (z 20–27): two pilgrims moved west of x = -31,
+      // and every pilgrim takes his height from the real ground instead of a fixed 16.04.
       const pilgrims = crowdSpots.map(([px, pz]) =>
-        place('pilgrim_herodian', px, pz, -25.0, 12.5, 'cheer', { fixedY: 16.04 }),
+        place('pilgrim_herodian', px, pz, -25.0, 12.5, 'cheer'),
       );
       const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
       group.add(lulavInst);
@@ -2581,19 +2654,24 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'shohevah_steps') {
       // Levitical orchestra on the 15 semicircular steps (Shir HaMa'alos) descending from Nikanor Gate
-      const stepRows: readonly { r: number; y: number; angles: readonly number[] }[] = [
-        { r: 12.2, y: 8.6, angles: [-0.95, -0.52, -0.15, 0.22, 0.60, 0.98] },
-        { r: 9.2, y: 11.2, angles: [-0.82, -0.34, 0.16, 0.68] },
+      // The half-circle is centred on the Nikanor gate sill (x = 28, ezrasNashim floor 6) with its outer step at radius
+      // 13.05; each half-amah step rises toward the gate (`nikanorSteps` in flythrough.ts, Middos 2:5).
+      const NIKANOR_X = 28;
+      const NIKANOR_R = 13.05;
+      const stepTop = (r: number): number => 6 + 0.5 * THREE.MathUtils.clamp(1 + Math.floor((NIKANOR_R - r) * 2), 0, 15);
+      const stepRows: readonly { r: number; angles: readonly number[] }[] = [
+        { r: 12.2, angles: [-0.95, -0.52, -0.15, 0.22, 0.60, 0.98] },
+        { r: 9.2, angles: [-0.82, -0.34, 0.16, 0.68] },
       ];
       let firstLabeled = false;
       for (const row of stepRows) {
         row.angles.forEach((a, idx) => {
-          const lx = 38 + Math.cos(a) * row.r;
+          const lx = NIKANOR_X + Math.cos(a) * row.r;
           const lz = Math.sin(a) * row.r;
           const playsTrumpet = idx % 3 === 2;
           const levi = place('levi_choir', lx, lz, 70, 0, playsTrumpet ? 'blow_trumpet' : 'play_harp', {
             label: !firstLabeled ? { en: 'Levi’im Singing 15 Shir HaMa’alos', he: 'לוויים על חמש עשרה המעלות' } : undefined,
-            fixedY: row.y,
+            fixedY: stepTop(row.r),
           });
           firstLabeled = true;
           if (playsTrumpet) {
@@ -2707,15 +2785,15 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'chanukah_hallel') {
-      // Joyful Hallel & Thanksgiving in the purified Azarah (Shabbos 21b)
-      place('elder_kohen_gadol', -12.0, 0, 2.0, 0, 'pray_arms_up', {
+      // Joyful Hallel & Thanksgiving in the purified Azarah (Shabbos 21b). The Kohen and the Levi'im stand east of the
+      // Mizbeach base (x -29..3) on the Kohanim's floor; the celebrating Yisraelim stand in Ezras Yisrael (x >= 14,
+      // Keilim 1:8). Every actor takes his height from the real surface (`standAt`).
+      place('elder_kohen_gadol', 6.0, 0, 14.0, 0, 'pray_arms_up', {
         label: { en: 'Hallel & Thanksgiving in the Purified Azarah', he: 'הלל והודאה בעזרה המטוהרת' },
-        fixedY: 16.04,
       });
       for (const lz of [-7.0, -3.5, 3.5, 7.0] as const) {
-        const levi = place('levi_choir', -18.5, lz, 4.0, lz, lz < 0 ? 'play_harp' : 'blow_trumpet', {
+        const levi = place('levi_choir', 8.0, lz, 14.0, lz, lz < 0 ? 'play_harp' : 'blow_trumpet', {
           label: lz === -7.0 ? { en: 'Levitical Orchestra & Hallel Choir', he: 'הלוויים בשירת ההלל' } : undefined,
-          fixedY: 16.04,
         });
         if (lz < 0) levi.handHold.add(buildHarpProp(mats, geo));
         else {
@@ -2725,10 +2803,10 @@ export function createStoryStage(): StoryStageController {
         }
       }
       const celebrants: readonly [number, number][] = [
-        [-4.0, -9.5], [1.0, -8.5], [4.5, -4.5], [5.0, 0.5], [4.0, 5.0], [0.5, 9.0], [-4.5, 9.5],
+        [14.8, -9.0], [16.2, -6.0], [15.0, -3.0], [16.4, 0.5], [15.0, 3.5], [16.2, 6.5], [14.8, 9.5],
       ];
       for (const [cx, cz] of celebrants) {
-        place('pilgrim_herodian', cx, cz, -14.0, 0, 'cheer', { fixedY: 16.04 });
+        place('pilgrim_herodian', cx, cz, 6.0, 0, 'cheer');
       }
     }
   };
@@ -2741,12 +2819,23 @@ export function createStoryStage(): StoryStageController {
       if (a.walkPath) {
         const u = Math.min(1, sceneElapsed / a.walkPath.dur);
         walking = u < 1;
+        const wp = a.walkPath;
+        let wx = THREE.MathUtils.lerp(wp.from[0], wp.to[0], u);
+        let wz = THREE.MathUtils.lerp(wp.from[2], wp.to[2], u);
+        if (wp.route) {
+          const [rx, rz, yaw] = pointAlongRoute(wp.route.xz, wp.route.cum, u);
+          wx = rx;
+          wz = rz;
+          a.root.rotation.y = yaw;
+        }
         a.root.position.set(
-          THREE.MathUtils.lerp(a.walkPath.from[0], a.walkPath.to[0], u) * AMAH,
+          wx * AMAH,
           (currentScene === 'shimon_fire'
-            ? sheniRampY(THREE.MathUtils.lerp(a.walkPath.from[2], a.walkPath.to[2], u))
-            : THREE.MathUtils.lerp(a.walkPath.from[1], a.walkPath.to[1], u)) * AMAH,
-          THREE.MathUtils.lerp(a.walkPath.from[2], a.walkPath.to[2], u) * AMAH,
+            ? sheniRampY(wz)
+            : wp.heights
+              ? sampleHeights(wp.heights, u)
+              : THREE.MathUtils.lerp(wp.from[1], wp.to[1], u)) * AMAH,
+          wz * AMAH,
         );
       }
 

@@ -234,8 +234,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yoma 39a · Yeshayahu 1:18', he: 'יומא ל״ט ע״א · ישעיהו א׳, י״ח' },
         sourceId: 'ulam',
         glide: [
-          { t: 0, pos: [-30.5, 20.5, -13], target: [-42, 18.8, 0], fov: 54 },
-          { t: 10, pos: [-32.0, 20.0, -9], target: [-43, 19.2, 0], fov: 52 },
+          { t: 0, pos: [-30.5, 20.5, -13], target: [-43, 25.8, 0], fov: 54 },
+          { t: 10, pos: [-32.0, 20.0, -9], target: [-43, 25.8, 0], fov: 52 },
         ],
       },
       {
@@ -662,8 +662,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Mishnah Sukkah 5:4 · Middos 2:5', he: 'משנה סוכה ה׳, ד׳ · מדות ב׳, ה׳' },
         sourceId: 'musical_instruments',
         glide: [
-          { t: 0, pos: [66, 13.8, 16], target: [44, 10.5, 0], fov: 50 },
-          { t: 10, pos: [60, 14.5, -14], target: [44, 10.8, 0], fov: 48 },
+          { t: 0, pos: [66, 13.8, 16], target: [37, 9.0, 0], fov: 50 },
+          { t: 10, pos: [60, 14.5, -14], target: [37, 9.2, 0], fov: 48 },
         ],
       },
       {
@@ -760,8 +760,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Shabbos 21b · Rambam Hilchos Chanukah 3:3', he: 'שבת כ״א ע״ב · רמב״ם הלכות חנוכה ג׳, ג׳' },
         sourceId: 'avodah_mizbeach',
         glide: [
-          { t: 0, pos: [14, 22.8, 18], target: [-16, 18.8, 0], fov: 52 },
-          { t: 10, pos: [10, 23.5, -14], target: [-20, 19.5, 0], fov: 52 },
+          { t: 0, pos: [22, 22.8, 18], target: [11, 19.0, 0], fov: 52 },
+          { t: 10, pos: [22, 23.5, -14], target: [11, 19.2, 0], fov: 52 },
         ],
       },
     ],

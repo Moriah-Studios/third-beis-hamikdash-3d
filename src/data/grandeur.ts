@@ -567,10 +567,14 @@ const pilgrimsAscentWaypoints = (era: TempleEraId, existingPlatformOn = true): r
       { t: 10.46, pos: [112.5, 9.48, 2.5], target: [55, 16, 3], fov: 56 },
       { t: 11.38, pos: [85.6, 9.48, 3.7], target: [28, 23, 0], fov: 56 },
       { t: 12.23, pos: [58.8, 9.48, 3], target: [7, 26, -13], fov: 57 },
-      { t: 12.98, pos: [34.8, 10.28, 3], target: [-16, 26, -18], fov: 58 },
-      { t: 13.07, pos: [32.8, 12.28, 3], target: [-18, 26, -18], fov: 58 },
-      { t: 13.15, pos: [31.2, 13.93, 2.2], target: [-20, 26, -18], fov: 58 },
-      { t: 13.22, pos: [29.7, 15.34, 0.7], target: [-22, 26, -18], fov: 58 },
+      { t: 12.66, pos: [45, 9.48, 3], target: [-5, 26, -18], fov: 58 },
+      { t: 12.79, pos: [41, 9.48, 3], target: [-9, 26, -18], fov: 58 },
+      { t: 12.88, pos: [38, 12.44, 3], target: [-12, 26, -18], fov: 58 },
+      { t: 12.94, pos: [36, 14.44, 3], target: [-14, 26, -18], fov: 58 },
+      { t: 12.98, pos: [34.8, 15.44, 3], target: [-16, 26, -18], fov: 58 },
+      { t: 13.07, pos: [32.8, 16.94, 3], target: [-18, 26, -18], fov: 58 },
+      { t: 13.15, pos: [31.2, 16.94, 2.2], target: [-20, 26, -18], fov: 58 },
+      { t: 13.22, pos: [29.7, 16.94, 0.7], target: [-22, 26, -18], fov: 58 },
       { t: 13.29, pos: [28, 16.98, 0], target: [-24, 27, -18], fov: 58 },
       { t: 13.35, pos: [26, 16.98, 0], target: [-28, 26, -18], fov: 58 },
       { t: 13.79, pos: [15.8, 17.01, -9], target: [-31, 26, -5], fov: 58 },
@@ -791,7 +795,7 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
       if (era === 'bayis_rishon') {
         return { pos: [118, 10, 5], target: [-68, 18, 0], fov: 52 };
       }
-      return { pos: [228, 14, 5], target: [-52, 44, 0], fov: 50 };
+      return { pos: [228, 14, 0], target: [-52, 44, 0], fov: 50 };
     },
   },
   {
