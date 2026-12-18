@@ -297,23 +297,44 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const t0 = i / kotelSteps;
     const t1 = (i + 1) / kotelSteps;
     const su0 = kotelStartU + t0 * (kotelTopU - kotelStartU);
-    const su1 = kotelStartU + t1 * (kotelTopU - kotelStartU) + 0.08;
+    const su1 = kotelStartU + t1 * (kotelTopU - kotelStartU);
     const sy = kotelPlazaY + t1 * (ESPLANADE_Y - kotelPlazaY);
-    addSegmentBox(stoneParts, sw, bend, su0, su1, kotelPlazaY - 1, sy, -14.0, -0.1, 4.8);
+    // Carry the upper treads on a stepped slab so the arch opens back onto
+    // the plaza under the flight, with a clear exit west past the cheek.
+    const soffit = i < 7 ? kotelPlazaY - 1 : sy - 1.3;
+    addSegmentBox(stoneParts, sw, bend, su0, su1, soffit, sy, -14.0, 0, 4.8);
     // Stepped west cheek parapet flanking the Kotel stairs
-    addSegmentBox(stoneParts, sw, bend, su0, su1, kotelPlazaY - 1, sy + 1.15, -14.85, -14.0, 4.8);
+    addSegmentBox(stoneParts, sw, bend, su0, su1, soffit, sy + 1.15, -14.85, -14.0, 4.8);
   }
-  // Flush upper stone landing joining the Kotel staircase smoothly into the south side of Wilson's Bridge
-  addSegmentBox(stoneParts, sw, bend, kotelTopU, uWilson - 6.0, kotelPlazaY - 1, ESPLANADE_Y - 0.12, -14.0, 0.2, 4.8);
-  addSegmentBox(paveParts, sw, bend, kotelTopU, uWilson - 6.0, ESPLANADE_Y - 0.12, ESPLANADE_Y, -14.0, 0.2, 3.6);
-  addSegmentBox(stoneParts, sw, bend, kotelTopU, uWilson - 6.0, ESPLANADE_Y, ESPLANADE_Y + 1.15, -14.85, -14.0, 4.8);
 
-  // 6. Existing Wilson's Arch / Great Western Viaduct (connecting Upper City directly onto the existing platform)
+  // 6. Only the exposed Wilson’s Arch at the north end of today's plaza.
   const bridgeStartX = wilson[0] + 0.8;
-  const bridgeEndX = -415;
+  const bridgeEndX = wilson[0] - 20.5;
   const bridgeZ = wilson[1];
   const bridgeHalfW = 6.2;
   const bridgeDeckY = ESPLANADE_Y;
+  // Join the slightly skewed stair head to the straight south edge of the deck.
+  // A thin landing leaves the mouth of the vault open below the parapet gap.
+  const westYaw = segmentBearing(sw, bend);
+  const stairHead = (c: number): Point2 => [
+    sw[0] + kotelTopU * Math.cos(westYaw) + c * Math.sin(westYaw),
+    sw[1] - kotelTopU * Math.sin(westYaw) + c * Math.cos(westYaw),
+  ];
+  const deckSouth = bridgeZ + bridgeHalfW + 0.8;
+  const landing: Point2[] = [stairHead(-14), stairHead(0), [wilson[0], deckSouth], [wilson[0] - 14, deckSouth]];
+  stoneParts.push(extrudePolygonXZ(landing, bridgeDeckY - 1.3, bridgeDeckY - 0.12));
+  paveParts.push(extrudePolygonXZ(landing, bridgeDeckY - 0.12, bridgeDeckY));
+  stoneParts.push(extrudePolygonXZ([
+    stairHead(-14.85), stairHead(-14), [wilson[0] - 14, deckSouth], [wilson[0] - 14.85, deckSouth],
+  ], bridgeDeckY - 1.3, bridgeDeckY + 1.15));
+
+  // Carry the plaza floor north through the vault, between its two piers.
+  const underpass: Point2[] = [
+    stairHead(-20.5), stairHead(0), [wilson[0], bridgeZ - 6.9], [bridgeEndX, bridgeZ - 6.9],
+  ];
+  stoneParts.push(extrudePolygonXZ(underpass, FOOTING_Y + 18, kotelPlazaY - 0.15));
+  paveParts.push(extrudePolygonXZ(underpass, kotelPlazaY - 0.15, kotelPlazaY));
+
   // Road deck + parapets (with a clean 12.8 m opening on the south parapet where the Kotel stairs landing joins!)
   stoneParts.push(toNonIndexedBoxUV(
     new THREE.BoxGeometry(bridgeStartX - bridgeEndX, 1.3, bridgeHalfW * 2 + 1.6)
@@ -331,31 +352,13 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   addBridgeParapet(bridgeEndX, bridgeStartX, -1);
   addBridgeParapet(bridgeEndX, wilson[0] - 14.0, 1);
   addBridgeParapet(wilson[0] - 1.2, bridgeStartX, 1);
-  // 11 vaulted masonry arches spanning the Tyropoeon Valley
-  const spans = 11;
-  const bayLen = (bridgeStartX - bridgeEndX) / spans;
-  const archR = Math.min(bayLen * 0.36, 7.6);
-  for (let i = 0; i < spans; i++) {
-    const mx = bridgeStartX - (i + 0.5) * bayLen;
-    const bot = Math.min(bridgeDeckY - 6, terrainHeightAt(mx, bridgeZ) - 5);
-    const spring = bridgeDeckY - 1.3 - archR - 0.9;
-    const sh = new THREE.Shape();
-    const hb = bayLen * 0.5 + 0.04;
-    sh.moveTo(-hb, bot);
-    if (spring > bot + 0.5) {
-      sh.lineTo(-archR, bot);
-      sh.lineTo(-archR, spring);
-      sh.absarc(0, spring, archR, Math.PI, 0, true);
-      sh.lineTo(archR, bot);
-    }
-    sh.lineTo(hb, bot);
-    sh.lineTo(hb, bridgeDeckY - 1.2);
-    sh.lineTo(-hb, bridgeDeckY - 1.2);
-    sh.closePath();
-    const arch = new THREE.ExtrudeGeometry(sh, { depth: bridgeHalfW * 2 + 1.4, bevelEnabled: false, curveSegments: 8 });
-    arch.translate(mx, 0, bridgeZ - (bridgeHalfW + 0.7));
-    stoneParts.push(toNonIndexedBoxUV(arch, [7.2, 7.2]));
-  }
+  // One continuous vault, including the two-metre west abutment down to the
+  // terrace footing. Its east jamb ends at the east end of the stair opening.
+  const halfSpan = (bridgeStartX - bridgeEndX) / 2;
+  const vault = vaultArchShape(halfSpan - 2, halfSpan, FOOTING_Y + 18,
+    bridgeDeckY - 9, 6.8, bridgeDeckY - 1.3, 32);
+  addSegmentExtrusion(stoneParts, [bridgeEndX, bridgeZ], [bridgeStartX, bridgeZ],
+    vault, halfSpan, -bridgeHalfW - 0.7, bridgeHalfW + 0.7);
 
   // 7. Davidson Park, in the same wall frame and metres as presentDayMount.
   // u runs north from the springer, d west. The prayer terrace starts at u = 14.

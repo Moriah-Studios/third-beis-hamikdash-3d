@@ -4,72 +4,6 @@ import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV, TILE_METERS, type MaterialLibrary as Materials } from '../materials/textures';
 
-export function opusSectileTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  const size = 256;
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#403d39';
-  ctx.fillRect(0, 0, size, size);
-
-  const stone = (color: string, points: readonly (readonly [number, number])[]): void => {
-    ctx.beginPath();
-    for (const [x, y] of points) ctx.lineTo(x, y);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = '#514339';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  };
-
-  stone('#d9c6a3', [[64, 0], [192, 0], [256, 64], [256, 192],
-    [192, 256], [64, 256], [0, 192], [0, 64]]);
-  stone('#60394a', [[128, 23], [233, 128], [128, 233], [23, 128]]);
-  stone('#cca25d', [[128, 60], [196, 128], [128, 196], [60, 128]]);
-  stone('#8e5149', [[128, 89], [167, 128], [128, 167], [89, 128]]);
-  for (const x of [0, size]) {
-    for (const y of [0, size]) {
-      const dx = x === 0 ? 1 : -1;
-      const dy = y === 0 ? 1 : -1;
-      stone('#3e4247', [[x, y], [x + 64 * dx, y], [x, y + 64 * dy]]);
-      stone('#b89154', [[x, y], [x + 29 * dx, y], [x, y + 29 * dy]]);
-    }
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-export function trumpetingInscriptionTextures(): {
-  map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
-} {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 256;
-  const relief = canvas.cloneNode() as HTMLCanvasElement;
-  const draw = (target: HTMLCanvasElement, stone: string, incision: string): void => {
-    const ctx = target.getContext('2d')!;
-    ctx.fillStyle = stone;
-    ctx.fillRect(0, 0, target.width, target.height);
-    ctx.fillStyle = incision;
-    ctx.direction = 'rtl';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '126px serif';
-    ctx.fillText('לבית התקיעה להכ...', target.width / 2, target.height / 2, target.width - 100);
-  };
-  draw(canvas, '#d2bf9e', '#7b6a52');
-  draw(relief, '#dedede', '#252525');
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return { map, bumpMap: new THREE.CanvasTexture(relief) };
-}
-
 /** The straight stretch of the Pilgrimage Road beside the exhibit, in world metres (`PILGRIMAGE_PATH` in jerusalemCity.ts), and the outer face of its curb. */
 const ROAD = { from: [-72, 480], to: [-90, 432], curb: 8.6 / 2 + 0.9 } as const;
 
@@ -189,18 +123,27 @@ export function buildSecondTempleArchaeology(
     const hole = new THREE.Path();
     hole.absarc(offset, 0, r, 0, Math.PI * 2, true);
     slab.holes.push(hole);
-    const bowl: THREE.Vector2[] = [];
+    // From lip to outlet, so the front faces point into the cone. A full
+    // extrusion would put a cylindrical wall across the sloping surface.
     const drain = 0.028;
-    const limit = Math.acos(drain / r);
-    for (let ring = 0; ring <= 10; ring++) {
-      const angle = limit * ring / 10;
-      bowl.push(new THREE.Vector2(r * Math.cos(angle), -r * Math.sin(angle)));
-    }
-    bowl.push(new THREE.Vector2(drain, -0.32));
-    parts.push(new THREE.LatheGeometry(bowl, 48).translate(x + offset, tableTop, tableZ));
+    const profile = [new THREE.Vector2(r, 0), new THREE.Vector2(drain, -0.26),
+      new THREE.Vector2(drain, -0.32)];
+    parts.push(new THREE.LatheGeometry(profile, 48).translate(x + offset, tableTop, tableZ));
   }
-  parts.push(new THREE.ExtrudeGeometry(slab, { depth: 0.32, bevelEnabled: false, curveSegments: 24 })
-    .rotateX(-Math.PI / 2).translate(x, tableTop - 0.32, tableZ));
+  const underside = new THREE.Shape(slab.getPoints());
+  for (const offset of [-0.35, 0.34]) {
+    const outlet = new THREE.Path();
+    outlet.absarc(offset, 0, 0.028, 0, Math.PI * 2, true);
+    underside.holes.push(outlet);
+  }
+  parts.push(new THREE.ShapeGeometry(slab, 24).rotateX(-Math.PI / 2).translate(x, tableTop, tableZ));
+  parts.push(new THREE.ShapeGeometry(underside, 24).rotateX(Math.PI / 2).translate(x, tableTop - 0.32, tableZ));
+  for (const side of [-1, 1]) {
+    parts.push(new THREE.PlaneGeometry(1.6, 0.32).rotateY(side < 0 ? Math.PI : 0)
+      .translate(x, tableTop - 0.16, tableZ + side * 0.36));
+    parts.push(new THREE.PlaneGeometry(0.72, 0.32).rotateY(side * Math.PI / 2)
+      .translate(x + side * 0.8, tableTop - 0.16, tableZ));
+  }
   for (const side of [-1, 1]) {
     box(0.21, 0.66, 0.57, x + side * 0.64, deck + 0.33, tableZ);
   }
@@ -224,4 +167,78 @@ export function buildSecondTempleArchaeology(
     disposables.push(geometry, stone);
   }
   return { group, disposables };
+}
+
+// IAA stepped street report 25046. Origin at the upper face of the cover.
+export function drainCoverGeometry(): THREE.BufferGeometry {
+  const cover = new THREE.Shape();
+  cover.moveTo(-0.265, -0.30);
+  cover.lineTo(0.265, -0.30);
+  cover.lineTo(0.265, 0.30);
+  cover.lineTo(-0.265, 0.30);
+  cover.closePath();
+  for (const x of [-0.14, 0.14]) {
+    const hole = new THREE.Path();
+    hole.absarc(x, 0, 0.048, 0, 2 * Math.PI, true);
+    cover.holes.push(hole);
+  }
+  return new THREE.ExtrudeGeometry(cover, { depth: 0.15, bevelEnabled: false, curveSegments: 8 })
+    .rotateX(-Math.PI / 2).translate(0, -0.15, 0);
+}
+
+export interface MarketBay {
+  frame: THREE.Matrix4;
+  pitch: number;
+}
+
+/**
+ * Archaeological context — stepped street (IAA, Hadashot Arkheologiyot 134,
+ * Jerusalem, City of David, the Stepped Street). The repeated vaults, like
+ * the stalls' contents, are illustrative. Local +Z faces out to the road.
+ * One prototype for all bays, with the counter at the local origin.
+ */
+export function marketBayGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const block = (w: number, h: number, d: number, x: number, y: number, z: number) =>
+    parts.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
+  const arch = new THREE.Shape();
+  arch.moveTo(-2.38, 0);
+  arch.lineTo(-1.66, 0);
+  arch.lineTo(-1.66, 2.14);
+  arch.absarc(0, 2.14, 1.66, Math.PI, 0, true);
+  arch.lineTo(1.66, 0);
+  arch.lineTo(2.38, 0);
+  arch.lineTo(2.38, 4.32);
+  arch.lineTo(-2.38, 4.32);
+  arch.closePath();
+  parts.push(new THREE.ExtrudeGeometry(arch, { depth: 3.1, bevelEnabled: false, curveSegments: 8 })
+    .translate(0, 0, -3.6));
+  block(4.76, 4.32, 0.32, 0, 2.16, -3.76);
+  block(4.8, 0.21, 3.72, 0, 4.425, -2.18);
+  block(4.76, 0.25, 0.22, 0, 4.655, -0.51);
+  for (let i = 0; i < 13; i++) {
+    const a = (i + 0.5) * Math.PI / 13;
+    const r = i === 6 ? 1.88 : 1.81;
+    const vertex = (radius: number, angle: number) =>
+      new THREE.Vector2(radius * Math.cos(angle), radius * Math.sin(angle));
+    const outer = r * 2 - 1.66;
+    const wedge = new THREE.Shape([
+      vertex(1.66, a - 0.115), vertex(outer, a - 0.115),
+      vertex(outer, a + 0.115), vertex(1.66, a + 0.115),
+    ]);
+    wedge.closePath();
+    parts.push(new THREE.ExtrudeGeometry(wedge, { depth: 0.17, bevelEnabled: false }).translate(0, 2.14, -0.51));
+  }
+  for (const s of [-1, 1]) {
+    const x = s * 1.93;
+    block(0.59, 0.24, 0.59, x, 0.12, -0.32);
+    parts.push(new THREE.CylinderGeometry(0.18, 0.24, 1.72, 10).translate(x, 1.1, -0.32));
+    block(0.6, 0.18, 0.6, x, 2.05, -0.32);
+    block(0.25, 0.77, 0.72, s * 1.19, 0.385, 0);
+  }
+  block(3.08, 0.12, 0.84, 0, 0.83, 0);
+  const faced = parts.map(g => applyBoxUV(g, TILE_METERS.jerusalemLimestone));
+  const geometry = mergeGeometries(faced)!;
+  for (const g of new Set([...parts, ...faced])) g.dispose();
+  return geometry;
 }

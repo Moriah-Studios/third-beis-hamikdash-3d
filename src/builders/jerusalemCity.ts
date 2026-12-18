@@ -24,6 +24,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildJerusalemPilgrims, type PilgrimTread } from './jerusalemPilgrims';
+import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
+import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_WORLD_METERS, pointDist } from '../data/herodianMount';
 import {
@@ -55,6 +57,8 @@ export interface JerusalemCityController {
   readonly ready: Promise<void> | null;
   refreshNetwork(): void;
   setEra(era: TempleEraId): void;
+  setRishonBroadWall(enabled: boolean): void;
+  getRishonBroadWall(): boolean;
   setExistingPlatform(on: boolean): void;
   setPresentOnly(presentOnly: boolean): void;
   setShowPresentDayReligiousLandmarks(show: boolean): void;
@@ -103,9 +107,10 @@ const [huldahX, huldahZ] = HERODIAN_WORLD_METERS.doubleGate;
 const PILGRIMAGE_PATH: readonly [number, number][] = [
   [-23.62, 599],
   [-25.23, 596],
-  [-36, 576],
+  [-38.96, 568.54], // 30.7 m Lower Plaza, running northwest from the landing
   [-54, 530],
   [-72, 480],
+  [-81, 456], // Measuring-table landing (deck at -65.33 m)
   [-90, 432],
   [-110, 388],
   [-130, 348],
@@ -136,6 +141,10 @@ const LANDMARK_BOUNDS = [
   [-72, 48, 272, 320], // Ophel Mikva'os Plaza
   [-48, 24, 590, 668], // Stepped and Ezra Shiloach pools
   [-56, 3, 572, 612], // First Temple Siloam Dam and Reservoir
+  [-380, -354, 308, 336], // Palatial Mansion and cutaway courtyard
+  [-61, -42, 556, 579], // Northwest side street at the Lower Plaza
+  [-478, -403, -40, 114], // Hasmonean court, Xystus and viaduct landing
+  [23, 109, -319, -275], // Breichas Yisrael, east of the northern approach
   [-80, -64, 446, 466], // Volume-standards table and drainage cutaway
   // Givati channel and courtyard, rounded outward after scaling amos by 0.48
   // and applying the 15 m southward offset in templeEras.ts.
@@ -144,7 +153,7 @@ const LANDMARK_BOUNDS = [
 ] as const;
 
 const LANDMARK_ROADS = [
-  [PILGRIMAGE_PATH, 4.3 + 4.0],
+  [PILGRIMAGE_PATH, 12.5],
   [OPHEL_SPUR_PATH, 3.6 + 3.5],
   [HULDAH_APPROACH, 5],
   [PROMENADE_PATH, 3.75 + 4.0],
@@ -428,8 +437,11 @@ function ancientOuterWallGeometry(): THREE.BufferGeometry {
   const tile = TILE_METERS.jerusalemLimestone;
   // First Wall crest wrapping the Upper City (Har Tzion) on the west
   addWallSegment(parts, -210, 520, -490, 440, 2.8, 8.5, tile);
-  addWallSegment(parts, -490, 440, -680, 140, 2.8, 9, tile);
-  addWallSegment(parts, -680, 140, -620, -210, 2.8, 9, tile);
+  // Run the crest through the three citadel towers, without smaller watchtowers inside them.
+  addWallSegment(parts, -490, 440, -710, 210, 2.8, 9, tile);
+  addWallSegment(parts, -710, 210, -735, 166, 2.8, 9, tile, 0);
+  addWallSegment(parts, -735, 166, -721, 120, 2.8, 9, tile, 0);
+  addWallSegment(parts, -721, 120, -620, -210, 2.8, 9, tile);
   // Second Wall closing the northern Bezetha ridge
   addWallSegment(parts, -620, -210, -340, -430, 2.6, 8, tile);
   addWallSegment(parts, -340, -430, 115, -490, 2.6, 8, tile);
@@ -573,6 +585,34 @@ interface LandmarkMaterials {
   water: THREE.Material;
 }
 
+interface CityRoads {
+  ezra: PilgrimTread[];
+  herodian: PilgrimTread[];
+  spur: PilgrimTread[];
+  markets: MarketBay[];
+}
+
+// West stalls alternate with east stalls. Leave the entire eastern exhibit
+// frontage and both junctions free. Return the side of the lowered curb.
+function marketSide(z: number): number {
+  if (z > 535 && z < 556) return -1;
+  if (z > 485 && z < 525) return 1;
+  if (z > 438 && z < 474) return -1;
+  return 0;
+}
+
+const SHILOACH_RIM = -60.5;
+const SHILOACH_COPING = 1.5;
+const SHILOACH_STEPS = Array.from({ length: 15 }, (_, i) => ({
+  y: SHILOACH_RIM - (i + 1) * 0.20,
+  run: i === 4 || i === 9 ? 1.4 : 0.48,
+}));
+
+function openCurb(z: number, side: number): boolean {
+  return side === marketSide(z) || (side === 1 && (Math.abs(z - 456) < 5 || Math.abs(z - 481.6) < 2.6))
+    || (side === -1 && z > 568 && z < 576);
+}
+
 function addRoadStrip(
   parts: THREE.BufferGeometry[],
   curbParts: THREE.BufferGeometry[],
@@ -586,13 +626,18 @@ function addRoadStrip(
   skirtDepth = 8,
   fixedGrades: Readonly<Record<number, number>> = {},
   route?: PilgrimTread[],
+  exhibits?: { plaza: THREE.BufferGeometry[]; covers: THREE.Matrix4[] },
 ): void {
-  const half = width * 0.5;
+  let sinceCover = 12;
   for (let s = 0; s < pts.length - 1; s++) {
+    const plaza = pts === PILGRIMAGE_PATH && s === 1;
+    const span = plaza ? 15 : width;
+    const half = span / 2;
     const [ax, az] = pts[s]!;
     const [bx, bz] = pts[s + 1]!;
     const dist = Math.hypot(bx - ax, bz - az);
-    const n = Math.max(1, Math.round(dist / stepMeters));
+    const rise = Math.abs(fixedGrades[s + 1] - fixedGrades[s]);
+    const n = Math.max(1, Math.round(dist / stepMeters), Number.isFinite(rise) ? Math.ceil(rise / 0.19) : 0);
     const yaw = Math.atan2(az - bz, bx - ax);
     const len = dist / n;
     const junctionShear = (before: number, after: number): number => {
@@ -602,8 +647,12 @@ function addRoadStrip(
       const adjacentYaw = Math.atan2(a[1] - b[1], b[0] - a[0]);
       return Math.tan((adjacentYaw - yaw) / 2);
     };
-    const startShear = junctionShear(s - 1, s);
-    const endShear = junctionShear(s + 1, s + 2);
+    // Give both sides of the landing/plaza seam the same bearing. A
+    // shallower cut keeps the flared west curb north of the coping at z=599.
+    const plazaShear = Math.tan(Math.PI / 2 + Math.atan(1 / 3) - yaw);
+    const startShear = pts === PILGRIMAGE_PATH && s === 0
+      ? Math.cos(yaw) / Math.sin(yaw) : plaza ? plazaShear : junctionShear(s - 1, s);
+    const endShear = pts === PILGRIMAGE_PATH && s === 0 ? plazaShear : junctionShear(s + 1, s + 2);
     for (let i = 0; i < n; i++) {
       const mx = ax + ((bx - ax) * (i + 0.5)) / n;
       const mz = az + ((bz - az) * (i + 0.5)) / n;
@@ -636,19 +685,45 @@ function addRoadStrip(
         return box.rotateY(yaw);
       };
       const surfaceDepth = 0.22;
-      const bedRaw = treadBox(surfaceDepth, width, 0)
-        .translate(mx, gy - surfaceDepth * 0.5, mz);
-      const bed = bedRaw.toNonIndexed();
-      bedRaw.dispose();
-      parts.push(applyBoxUV(bed, tile));
-      const footing = treadBox(skirtDepth - surfaceDepth, width, 0)
+      const paving = plaza && exhibits ? exhibits.plaza : parts;
+      sinceCover += len;
+      // A cover replaces a patch of pavement. Stay clear of mitred end
+      // treads so the rectangular cut fits even on the steep sections.
+      if (exhibits && i > 0 && i < n - 1 && len > 0.8 && mz > 350
+          && sinceCover >= 12 && Math.abs(mz - 481.6) > 3) {
+        const slab = new THREE.Shape();
+        slab.moveTo(-len / 2, -half);
+        slab.lineTo(len / 2, -half);
+        slab.lineTo(len / 2, half);
+        slab.lineTo(-len / 2, half);
+        slab.closePath();
+        const socket = new THREE.Path();
+        socket.moveTo(-0.265, -0.30);
+        socket.lineTo(-0.265, 0.30);
+        socket.lineTo(0.265, 0.30);
+        socket.lineTo(0.265, -0.30);
+        socket.closePath();
+        slab.holes.push(socket);
+        const bed = new THREE.ExtrudeGeometry(slab, { depth: surfaceDepth, bevelEnabled: false })
+          .rotateX(-Math.PI / 2).rotateY(yaw).translate(mx, gy - surfaceDepth, mz);
+        paving.push(applyBoxUV(bed, tile));
+        exhibits.covers.push(new THREE.Matrix4().makeRotationY(yaw).setPosition(mx, gy, mz));
+        sinceCover = 0;
+      } else {
+        const bedRaw = treadBox(surfaceDepth, span, 0).translate(mx, gy - surfaceDepth * 0.5, mz);
+        paving.push(applyBoxUV(bedRaw, tile));
+        bedRaw.dispose();
+      }
+      const footing = treadBox(skirtDepth - surfaceDepth, span, 0)
         .translate(mx, gy - (skirtDepth + surfaceDepth) * 0.5, mz);
       curbParts.push(applyBoxUV(footing, TILE_METERS.jerusalemLimestone));
       footing.dispose();
       if (curbHeight > 0) {
         for (const side of [-1, 1] as const) {
-          const curbRaw = treadBox(curbHeight + 2.5, 0.9, side * (half + 0.45))
-            .translate(mx, gy + curbHeight * 0.5 - 1.25, mz);
+          const opening = pts === PILGRIMAGE_PATH && openCurb(mz, side);
+          const lip = opening ? 0.08 : curbHeight;
+          const curbRaw = treadBox(lip + 2.5, 0.9, side * (half + 0.45))
+            .translate(mx, gy + lip * 0.5 - 1.25, mz);
           const curb = curbRaw.toNonIndexed();
           curbRaw.dispose();
           curbParts.push(applyBoxUV(curb, curbTile));
@@ -661,7 +736,8 @@ function addRoadStrip(
 function buildArchaeologicalLandmarks(
   pickable: THREE.Group,
   mats: LandmarkMaterials,
-  roads: { ezra: PilgrimTread[]; herodian: PilgrimTread[]; spur: PilgrimTread[] },
+  roads: CityRoads,
+  own: <T extends { dispose(): void }>(resource: T) => T,
 ): LandmarkGroups {
   const ownedGeos: THREE.BufferGeometry[] = [];
   const register = (group: THREE.Group, mesh: THREE.Mesh | null): void => {
@@ -921,30 +997,76 @@ function buildArchaeologicalLandmarks(
     const shish: THREE.BufferGeometry[] = [];
     const water: THREE.BufferGeometry[] = [];
 
-    // Monumental Stepped Shiloach Pool (~52 × 56 m at south tip of Ir David; rim = -60.5 m, water = -62.4 m, bedrock skirt = -76 m)
+    // Three flights of five. The fifth tread of each upper flight is a landing.
     const px0 = -38, px1 = 14, pz0 = 602, pz1 = 658;
-    const rimY = -60.5, waterY = -62.4, skirtY = -76;
-    // Solid water-tight retaining terrace base
-    addBoxMeshPart(stone, px0 - 3, px1 + 3, skirtY, waterY - 0.3, pz0 - 3, pz1 + 3, stoneTile);
-    // Surrounding ashlar esplanade coping walls on all 4 sides
-    addBoxMeshPart(pave, px0 - 3, px1 + 3, waterY - 0.3, rimY, pz0 - 3, pz0 + 1.5, paveTile);
-    addBoxMeshPart(pave, px0 - 3, px1 + 3, waterY - 0.3, rimY, pz1 - 1.5, pz1 + 3, paveTile);
-    addBoxMeshPart(pave, px0 - 3, px0 + 1.5, waterY - 0.3, rimY, pz0 + 1.5, pz1 - 1.5, paveTile);
-    addBoxMeshPart(pave, px1 - 1.5, px1 + 3, waterY - 0.3, rimY, pz0 + 1.5, pz1 - 1.5, paveTile);
-    // Four concentric Flights of 6 broad descending steps ringing the pool (Reich & Shukron 2004 excavation)
-    const flights = 6;
-    for (let f = 0; f < flights; f++) {
-      const inset = 1.5 + f * 1.45;
-      const sy = rimY - ((f + 1) / flights) * 1.9;
-      addBoxMeshPart(shish, px0 + inset, px1 - inset, waterY - 0.25, sy, pz0 + inset, pz0 + inset + 1.55, shishTile);
-      addBoxMeshPart(shish, px0 + inset, px1 - inset, waterY - 0.25, sy, pz1 - inset - 1.55, pz1 - inset, shishTile);
-      addBoxMeshPart(shish, px0 + inset, px0 + inset + 1.55, waterY - 0.25, sy, pz0 + inset + 1.5, pz1 - inset - 1.5, shishTile);
-      addBoxMeshPart(shish, px1 - inset - 1.55, px1 - inset, waterY - 0.25, sy, pz0 + inset + 1.5, pz1 - inset - 1.5, shishTile);
+    const rimY = SHILOACH_RIM, waterY = rimY - 3, floorY = waterY - 0.35;
+    addBoxMeshPart(stone, px0 - 3, px1 + 3, -76, floorY, pz0 - 3, pz1 + 3, stoneTile);
+    const ring = (inset: number, run: number, y: number, parts: THREE.BufferGeometry[], tile: readonly [number, number]) => {
+      const left = px0 + inset, right = px1 - inset, north = pz0 + inset, south = pz1 - inset;
+      addBoxMeshPart(parts, left, right, floorY, y, north, north + run, tile);
+      addBoxMeshPart(parts, left, right, floorY, y, south - run, south, tile);
+      addBoxMeshPart(parts, left, left + run, floorY, y, north + run, south - run, tile);
+      addBoxMeshPart(parts, right - run, right, floorY, y, north + run, south - run, tile);
+    };
+    ring(-3, 3 + SHILOACH_COPING, rimY, pave, paveTile);
+    let inset = SHILOACH_COPING;
+    for (const { y, run } of SHILOACH_STEPS) {
+      ring(inset, run, y, shish, shishTile);
+      inset += run;
     }
-    const innerIn = 1.5 + flights * 1.45;
-    addBoxMeshPart(water, px0 + innerIn - 0.4, px1 - innerIn + 0.4, waterY - 0.2, waterY + 0.05, pz0 + innerIn - 0.4, pz1 - innerIn + 0.4, paveTile);
+    addBoxMeshPart(water, px0 + inset, px1 - inset, floorY, waterY, pz0 + inset, pz1 - inset, paveTile);
     // Stepped Pilgrimage Road climbing from Shiloach north landing up the western slope to Tyropoeon Street & Ophel Spur
-    addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 3, 0.42, 0.78, 15, { 0: rimY, 1: rimY, 10: -81 * 0.48 }, roads.herodian);
+    // Keep the Lower Plaza level with the landing. Shorten courses on the steeper stretches.
+    const plazaParts: THREE.BufferGeometry[] = [];
+    const covers: THREE.Matrix4[] = [];
+    addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 2.5, 0.42, 0.78, 15,
+      { 0: rimY, 1: rimY, 2: rimY, 3: -63.4, 4: -65.65, 5: -65.42, 6: -63.54,
+        7: -55.35, 8: -49, 9: -43.55, 10: -41.65, 11: -81 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
+    const lids = own(new THREE.InstancedMesh(own(drainCoverGeometry()), mats.shish, covers.length));
+    lids.name = 'pilgrimage-two-hole-covers';
+    covers.forEach((matrix, i) => {
+      lids.setMatrixAt(i, matrix);
+      lids.setColorAt(i, new THREE.Color(0xc3b9a9));
+    });
+    lids.computeBoundingBox();
+    lids.computeBoundingSphere();
+    shiloachHerodian.add(tagSource(lids, 'pilgrimage_road_measures'));
+    // Side street enters from the northwest. Shear the end to match the
+    // western plaza edge instead of running a second pavement through it.
+    const [px, pz] = PILGRIMAGE_PATH[2];
+    const turn = Math.atan(0.5);
+    const skew = 0.93;
+    // Preserve 3.5 m perpendicular to the street after shearing.
+    const stub = new THREE.BoxGeometry(14, 15, 3.5 * Math.hypot(1, skew));
+    const pos = stub.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const dx = pos.getX(i) - 7;
+      pos.setXYZ(i, dx - 7.5, pos.getY(i), pos.getZ(i) + 3.5 + dx * skew);
+    }
+    stub.computeVertexNormals();
+    stub.rotateY(turn).translate(px, rimY - 7.5, pz);
+    plazaParts.push(applyBoxUV(stub, paveTile));
+    stub.dispose();
+    register(shiloachHerodian, makeMergedMesh('lower-plaza-and-side-street', plazaParts, mats.pave, 'pilgrimage_road_measures'));
+    for (let i = 1; i < roads.herodian.length; i++) {
+      const a = roads.herodian[i - 1], b = roads.herodian[i];
+      const side = marketSide(a.mz);
+      if (!side || side !== marketSide(b.mz)) continue;
+      const yaw = a.yaw + (side > 0 ? Math.PI : 0);
+      const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(
+        (a.mx + b.mx) / 2 - 7.55 * Math.sin(yaw), Math.max(a.y, b.y) + 0.11,
+        (a.mz + b.mz) / 2 - 7.55 * Math.cos(yaw));
+      roads.markets.push({ frame, pitch: a.len + b.len });
+      i++;
+    }
+    // Under Robinson's stair, the street is flat south of u=108 amos.
+    // Use its eastern sidewalk, clear of the stair foot and cistern mouths.
+    for (const u of [100, 110.25, 120.5]) {
+      const height = THREE.MathUtils.lerp(-63, -81, Math.min(1, (Math.floor((u - 5) / 2) * 2 - 44) / 64));
+      const frame = new THREE.Matrix4().makeRotationY(westStreetYaw).setPosition(robinsonX, 0, robinsonZ)
+        .multiply(new THREE.Matrix4().makeTranslation(u * AMAH, (height + 0.5) * AMAH, 1));
+      roads.markets.push({ frame, pitch: 10.25 * AMAH });
+    }
     const [plazaX, plazaZ] = HULDAH_APPROACH[0]!;
     const plazaY = terrainHeightAt(plazaX, plazaZ) + 0.7;
     addRoadStrip(pave, stone, OPHEL_SPUR_PATH, 7.2, paveTile, stoneTile, 2.8, 0.42, 0.5, 8,
@@ -1729,8 +1851,8 @@ export function buildJerusalemCity(
     cedar: distantMat(materials.lebanonCedar),
     water: waterMat,
   };
-  const roads = { ezra: [], herodian: [], spur: [] };
-  const landmarks = buildArchaeologicalLandmarks(pickable, landmarkMats, roads);
+  const roads: CityRoads = { ezra: [], herodian: [], spur: [], markets: [] };
+  const landmarks = buildArchaeologicalLandmarks(pickable, landmarkMats, roads, own);
   const pilgrims = buildJerusalemPilgrims(materials, terrainHeightAt, roads);
   quarters.add(pilgrims.group);
 
@@ -1795,6 +1917,9 @@ export function buildJerusalemCity(
   const irDavidRidgeGroup = new THREE.Group();
   irDavidRidgeGroup.name = 'ir-david-ridge-houses';
   const herodianCityGroup = new THREE.Group();
+  const herodianDetails = new THREE.Group();
+  herodianDetails.name = 'herodian-city-landmarks';
+  pickable.add(herodianDetails);
   herodianCityGroup.name = 'herodian-outer-city';
   quarters.add(irDavidRidgeGroup, herodianCityGroup);
 
@@ -1824,7 +1949,7 @@ export function buildJerusalemCity(
   };
 
   // Spatial hash grid for O(1) collision checks during ancient house placement (cell >= 2 * maxRadius).
-  const HASH_CELL = 36;
+  const HASH_CELL = 56;
   const ancientGrid = new Map<number, Array<[number, number, number]>>();
   const hashKey = (cx: number, cz: number): number => (cx + 4096) * 8192 + (cz + 4096);
   const ancientRand = seededRandom(2026);
@@ -1907,11 +2032,572 @@ export function buildJerusalemCity(
     registerLazySubtree(irDavidRidgeGroup);
   };
 
+  // Late-monarchy alternative. Keep its layout and random sequence independent
+  // of the Herodian districts, regardless of the order visitors change eras.
+  let broadWallEnabled = false;
+  let rishonBroadWallGroup: THREE.Group | undefined;
+  function buildRishonBroadWall(): THREE.Group {
+    const district = new THREE.Group();
+    district.name = 'rishon-broad-wall-and-mishneh';
+    const tile = TILE_METERS.jerusalemLimestone;
+    const wall: THREE.BufferGeometry[] = [];
+    const rand = seededRandom(701);
+    const cx = -390.8, cz = 222.3;
+    const west = cx - 65 / 2, east = cx + 65 / 2;
+    // The exposed 65 m section. Seat short courses separately on the slope.
+    // Recess the rubble core behind staggered fieldstone faces.
+    for (let i = 0; i < 26; i++) {
+      const x = west + i * 2.5;
+      const y = terrainHeightAt(x + 1.25, cz);
+      const foot = footprintTerrainMin(x, x + 2.5, cz - 3.5, cz + 3.5) - 1;
+      addBoxMeshPart(wall, x, x + 2.5, foot, y + 4, cz - 3.4, cz + 3.4, tile);
+      for (const side of [-1, 1]) for (let course = -2; course < 8; course++) {
+        const level = y + course * 0.5;
+        const joint = 1.25 + (course % 2 ? 0.38 : -0.38) + (rand() - 0.5) * 0.4;
+        for (const [a, b] of [[0, joint], [joint, 2.5]]) {
+          const face = cz + side * (3.45 + rand() * 0.05);
+          addBoxMeshPart(wall, x + a + 0.012, x + b - 0.012, level, level + 0.48,
+            cz + side * 3.3, face, tile);
+        }
+      }
+    }
+    // Illustrative returns meet the existing western ridge wall at both ends.
+    const returns = [
+      [[east, cz], [-268, 211], [-153, 222], [-54, 222]],
+      [[west, cz], [-480, 230], [-519, 257], [-532, 320], [-519, 383],
+        [-481, 424], [-401, 452], [-278, 466], [-160, 481], [-64, 480]],
+    ];
+    for (const path of returns) for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1], [tx, tz] = path[i];
+      addWallSegment(wall, x, z, tx, tz, 4.2, 4, tile, 0, 2, 3);
+    }
+    const masonry = makeMergedMesh('broad-wall-and-western-defences', wall, landmarkMats.limestone, 'broad_wall', true)!;
+    own(masonry.geometry);
+    district.add(masonry);
+
+    // One four-room prototype. Two long side rooms flank an open court
+    // with stone piers. A transverse room closes the uphill end.
+    const parts: THREE.BufferGeometry[] = [];
+    addBoxMeshPart(parts, -5, 5, -7, 0, -6, 6, tile);
+    addBoxMeshPart(parts, -5, 5, 0, 3.8, -6, -2.7, tile);
+    addBoxMeshPart(parts, -5, 5, 3.8, 4.24, -6, -5.7, tile);
+    for (const s of [-1, 1]) {
+      addBoxMeshPart(parts, s * 2, s * 5, 0, 3.25, -2.7, 6, tile);
+      addBoxMeshPart(parts, s * 4.7, s * 5, 3.25, 3.68, -2.7, 6, tile);
+      addBoxMeshPart(parts, s * 1.5, s * 2.1, 2.93, 3.25, -2.7, 6, tile);
+      for (const v of [-1.7, 1.7, 5.5]) addBoxMeshPart(parts, s * 1.54, s * 1.96, 0, 2.93, v - 0.22, v + 0.22, tile);
+      addBoxMeshPart(parts, s * 0.84, s * 2, 0, 1.75, 5.6, 6, tile);
+    }
+    const house = own(mergeGeometries(parts, false)!);
+    for (const part of parts) part.dispose();
+    const houses: THREE.Matrix4[] = [], colors: THREE.Color[] = [];
+    // Local lanes bend with the hillside. Pairs of rows face one another
+    // across a shared lane. Vary the end houses to face the cross streets.
+    const blocks = [
+      [-451, 272, 0.15], [-370, 266, -0.08], [-289, 263, -0.18],
+      [-462, 354, -0.13], [-377, 355, 0.19], [-291, 349, -0.08],
+    ];
+    for (const [bx, bz, bearing] of blocks) {
+      for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+        const dx = (col - 1.5) * 15.8 + rand() - 0.5;
+        const dz = (row - 1.5) * 16 + (row % 2 ? 0.4 : -0.4) + rand() - 0.5;
+        const x = bx + dx * Math.cos(bearing) + dz * Math.sin(bearing);
+        const z = bz - dx * Math.sin(bearing) + dz * Math.cos(bearing);
+        const entry = (col === 0 || col === 3) && rand() < 0.55
+          ? (col === 0 ? -1 : 1) * Math.PI / 2 : (row % 2 ? Math.PI : 0);
+        const yaw = bearing + entry + (rand() - 0.5) * 0.1;
+        const w = 0.9 + rand() * 0.25, d = 0.9 + rand() * 0.22;
+        let y = terrainHeightAt(x, z);
+        for (const u of [-5 * w, 5 * w]) for (const v of [-6 * d, 6 * d]) {
+          y = Math.max(y, terrainHeightAt(x + u * Math.cos(yaw) + v * Math.sin(yaw),
+            z - u * Math.sin(yaw) + v * Math.cos(yaw)));
+        }
+        houses.push(new THREE.Matrix4().makeRotationY(yaw)
+          .scale(new THREE.Vector3(w, 0.9 + rand() * 0.4, d)).setPosition(x, y + 0.18, z));
+        colors.push(new THREE.Color().setHSL(0.095 + rand() * 0.025, 0.26, 0.76 + rand() * 0.2));
+      }
+    }
+    const homes = makeBatch(district, 'mishneh-four-room-houses', house, landmarkMats.limestone, houses, colors)!;
+    tagSource(homes, 'broad_wall');
+    pickable.add(district);
+    registerLazySubtree(district);
+    return district;
+  }
+
+  // Archaeological context, in world metres. These are illustrative elevations
+  // and footprints, not surveyed plans. Keep all of them on the Sheni subtree.
+  function buildHerodianDetails() {
+    const stone: THREE.BufferGeometry[] = [];
+    const water: THREE.BufferGeometry[] = [];
+    const tile = TILE_METERS.jerusalemLimestone;
+    const block = (x: number, z: number, w: number, d: number, bottom: number, top: number,
+      target = stone, yaw = 0) =>
+      addBoxMeshPart(target, x - w / 2, x + w / 2, bottom, top, z - d / 2, z + d / 2, tile, yaw);
+    const dressed = (g: THREE.BufferGeometry, into = stone) => {
+      const mapped = applyBoxUV(g, tile);
+      if (mapped !== g) g.dispose();
+      into.push(mapped);
+    };
+    const flush = (name: string, source: string, parts = stone, material = landmarkMats.limestone) => {
+      const mesh = makeMergedMesh(name, parts, material, source, true);
+      parts.length = 0;
+      if (!mesh) return;
+      own(mesh.geometry);
+      herodianDetails.add(mesh);
+    };
+    // A level court must clear the uphill rock as well as meet the downhill
+    // slope. Sample the interior too, especially across the wide reservoir.
+    const platform = (x: number, z: number, w: number, d: number, lift = 0.4) => {
+      let high = -Infinity, low = Infinity;
+      for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+        const y = terrainHeightAt(x + w * (i / 8 - 0.5), z + d * (j / 8 - 0.5));
+        high = Math.max(high, y);
+        low = Math.min(low, y);
+      }
+      block(x, z, w, d, low - 3, high + lift);
+      return high + lift;
+    };
+    const shafts: THREE.Matrix4[] = [];
+    const column = (x: number, z: number, y: number, h: number, r = 0.3) => {
+      const foot = r * 2.6;
+      block(x, z, foot, foot, y, y + r * 0.72);
+      shafts.push(new THREE.Matrix4().makeScale(r, h - r * 1.5, r).setPosition(x, y + h / 2, z));
+      block(x, z, foot, foot, y + h - r * 0.8, y + h);
+    };
+    const row = (x: number, z: number, y: number, h: number, dx: number, dz: number, count: number) => {
+      for (let i = 0; i <= count; i++) column(x + dx * i / count, z + dz * i / count, y, h);
+      block(x + dx / 2, z + dz / 2, Math.abs(dx) + 0.9, Math.abs(dz) + 0.9, y + h, y + h + 0.54);
+    };
+    const batch = (name: string, source: string, geometry: THREE.BufferGeometry, material: THREE.Material,
+      matrices: THREE.Matrix4[], colors = [0xffffff]) => {
+      const mesh = makeBatch(herodianDetails, name, geometry, material, matrices,
+        matrices.map((_, i) => new THREE.Color(colors[i % colors.length])));
+      if (mesh) tagSource(mesh, source);
+    };
+    const shaft = own(new THREE.CylinderGeometry(0.79, 1, 1, 12));
+    const flushColumns = (source: string) => {
+      batch(source + '-columns', source, shaft, landmarkMats.shish, shafts, [0xf6ead7, 0xfff9ef]);
+      shafts.length = 0;
+    };
+
+    // Paved market landings. The offset to the outside of the curb is
+    // 7.55 - 5.20 = 2.35 m from the counters; all props stay behind it.
+    batch('herodian-tabernae', 'pilgrimage_road_measures', own(marketBayGeometry()), landmarkMats.limestone, roads.markets.map(b => b.frame),
+      [0xfff8e9, 0xf2e6ce, 0xfffdf8]);
+    const point = new THREE.Vector3();
+    for (const { frame: bay, pitch } of roads.markets) {
+      point.set(0, 0, -0.84).applyMatrix4(bay);
+      const yaw = Math.atan2(bay.elements[8], bay.elements[10]);
+      const { x, y, z } = point;
+      const bed = footprintTerrainMin(x - pitch / 2, x + pitch / 2, z - 3.19, z + 3.19, yaw);
+      block(x, z, pitch, 6.38, Math.min(bed, y) - 2, y, stone, yaw);
+    }
+    // Inlet grilles between bollards, on the curb itself. No post in a
+    // lowered market entrance, the measuring terrace, or the Ophel fork.
+    const slots: THREE.BufferGeometry[] = [];
+    roads.herodian.forEach((t, i) => {
+      if (i % 5 || t.mz < 365 || t.mz > 568) return;
+      for (const side of [-1, 1]) {
+        if (openCurb(t.mz, side)) continue;
+        const x = t.mx + side * 4.75 * Math.sin(t.yaw), z = t.mz + side * 4.75 * Math.cos(t.yaw);
+        const y = t.y + 0.78;
+        block(x, z, 0.72, 0.54, y - 0.02, y + 0.035, slots, t.yaw);
+        for (let k = -2; k <= 2; k++) {
+          block(x + k * 0.15 * Math.cos(t.yaw), z - k * 0.15 * Math.sin(t.yaw),
+            0.075, 0.61, y, y + 0.065, stone, t.yaw);
+        }
+        if (i % 10 === 0) dressed(new THREE.CylinderGeometry(0.15, 0.21, 0.62, 8)
+          .translate(x + 0.68 * Math.cos(t.yaw), y + 0.31, z - 0.68 * Math.sin(t.yaw)));
+      }
+    });
+    flush('herodian-curb-drains', 'pilgrimage_road_measures', slots, darkSlateMat);
+    flush('herodian-market-terraces', 'pilgrimage_road_measures');
+
+    // IAA 25046. The eastern edge backs onto the retaining wall. The
+    // unequal flights terminate at different levels against the plinth.
+    const podiumX = -67.9, podiumZ = 481.6, turn = Math.atan2(18, 50);
+    // Sample both treads under the footprint. The south flight ends on
+    // the higher tread, so its lowest step must clear that surface.
+    const levels = roads.herodian.filter(t => Math.abs(t.mz - podiumZ) < 3).map(t => t.y);
+    const base = Math.min(...levels) - 0.3;
+    const top = Math.max(...levels) + 5 * 0.25;
+    const podium = (u: number, v: number, w: number, d: number, bottom: number, y: number) =>
+      block(podiumX + u * Math.cos(turn) + v * Math.sin(turn),
+        podiumZ - u * Math.sin(turn) + v * Math.cos(turn), w, d, bottom, y, stone, turn);
+    podium(0, 0, 0.90, 1.35, top - 0.25, top);
+    podium(0, 0, 0.87, 1.32, base, top - 0.25);
+    const run = 0.34;
+    for (let i = 1; i <= 4; i++) {
+      const offset = (i - 0.5) * run, y = top - i * 0.25;
+      if (i <= 2) podium(0, -0.675 - offset, 0.9, run, base, y);
+      if (i <= 3) podium(-0.45 - offset, 0, run, 1.35, base, y);
+      podium(0, 0.675 + offset, 0.9, run, base, y);
+    }
+    // A short backing course replaces the open curb alongside the steps.
+    podium(0.62, 0.34, 0.34, 3.39, base, top + 0.16);
+    const pink = own(noPtLights(materials.jerusalemLimestone.clone()));
+    pink.color.multiply(new THREE.Color(0xeaa69a));
+    pink.side = THREE.FrontSide;
+    flush('mizzi-ahmar-stepped-podium', 'pilgrimage_road_podium', stone, pink);
+
+    // Shiloach (Sukkah 4:9). Reconstruct a four-sided stoa on the dry
+    // coping, leaving a broad opening at the head of the stepped street.
+    const rim = SHILOACH_RIM;
+    row(-39, 601, rim, 4.1, 9, 0, 2);
+    row(-17, 601, rim, 4.1, 32, 0, 8);
+    row(-39, 659, rim, 4.1, 54, 0, 12);
+    for (const x of [-39, 15]) {
+      for (let i = 1; i < 13; i++) column(x, 601 + i * 58 / 13, rim, 4.1);
+      block(x, 630, 0.9, 57.1, rim + 4.1, rim + 4.64);
+      block(x, 630, 3.6, 61.6, rim + 4.64, rim + 4.88);
+    }
+    for (const [x, width, z] of [[-33.35, 7.7, 601], [-2.15, 30.7, 601], [-12, 50.4, 659]])
+      block(x, z, width, 3.6, rim + 4.64, rim + 4.88);
+
+    // Gihon outlet in the north margin. A real open masonry barrel with
+    // stepped water following all fifteen stair noses down into the basin.
+    const springX = 5;
+    for (const s of [-1, 1]) block(springX + s * 1.35, 601, 0.52, 4, rim, rim + 1.38);
+    const vault = new THREE.Shape();
+    vault.absarc(0, 0, 1.61, 0, Math.PI, false);
+    vault.absarc(0, 0, 1.09, Math.PI, 0, true);
+    vault.closePath();
+    dressed(new THREE.ExtrudeGeometry(vault, { depth: 4, bevelEnabled: false, curveSegments: 12 })
+      .translate(springX, rim + 1.38, 599));
+    // Turn the feeder east behind the opening so it reads as a spring,
+    // with an open channel all the way around the bend.
+    block(9, 597, 12, 4, terrainHeightAt(9, 597) - 4, rim);
+    block(9, 595.45, 12, 0.9, rim, rim + 3);
+    block(3.45, 597.45, 0.9, 3.1, rim, rim + 3);
+    block(10.55, 598.6, 8.9, 0.8, rim, rim + 3);
+    block(9, 597, 12, 4, rim + 3, rim + 3.45);
+    block(9.65, 597, 10.7, 1.4, rim, rim + 0.11, water);
+    block(springX, 598.35, 1.4, 1.3, rim, rim + 0.11, water);
+    let start = 599;
+    for (const { y, run } of [{ y: rim, run: 3 + SHILOACH_COPING }, ...SHILOACH_STEPS]) {
+      const end = start + run;
+      block(springX, start + run / 2, 1.4, run, y - 0.22, y + 0.11, water);
+      for (const s of [-1, 1]) block(springX + s * 0.82, start + run / 2, 0.24, run, y - 0.22, y + 0.24);
+      start = end;
+    }
+    flush('shiloach-stoa-and-spring', 'shiloach_pilgrimage');
+    flush('shiloach-spring-water', 'shiloach_pilgrimage', water, waterMat);
+    flushColumns('shiloach_pilgrimage');
+
+    // Upper City. Open stone peristyles with four separately hipped wings
+    // (the Jewish Quarter excavations, Herodian Quarter). Leave the east
+    // wing open below the gallery facing Har HaBayis.
+    const roofs: THREE.Matrix4[] = [];
+    const openings: THREE.BufferGeometry[] = [];
+    const court = (x: number, z: number, y: number, span: number, h: number) => {
+      const a = span / 2, b = span * 0.28, width = a - b;
+      const wing = (cx: number, cz: number, w: number, d: number, gallery = false) => {
+        if (!gallery) block(cx, cz, w, d, y, y + h);
+        else {
+          for (const level of [0, h / 2]) {
+            row(cx + w / 2 - 0.7, cz - b + 0.6, y + level, h / 2 - 0.72, 0, 2 * b - 1.2, 5);
+            block(cx, cz, w, d, y + level + h / 2 - 0.18, y + level + h / 2);
+          }
+          block(cx + w / 2 - 0.72, cz, 0.37, d, y + h / 2, y + h / 2 + 0.89);
+        }
+        block(cx, cz, w + 0.3, d + 0.3, y + h, y + h + 0.38);
+        const scaleY = 0.19 * h / 0.18;
+        roofs.push(new THREE.Matrix4().makeScale(w * 0.96, scaleY, d * 0.96)
+          .setPosition(cx, y + h + 0.38 - scaleY, cz));
+      };
+      for (const s of [-1, 1]) {
+        wing(x, z + s * (a + b) / 2, span, width);
+        wing(x + s * (a + b) / 2, z, width, 2 * b, s > 0);
+        for (const level of [0, h / 2]) for (const side of [-1, 1]) {
+          const windowZ = z + s * (a + b) / 2 + side * width * 0.2;
+          block(x + a, windowZ, 0.1, 0.86, y + level + 2.7, y + level + 4.75, openings);
+          block(x + a + 0.08, windowZ, 0.27, 1.24, y + level + 2.5, y + level + 2.7);
+        }
+        for (let i = -3; i <= 3; i++) {
+          const u = x + i * span / 8;
+          block(u, z + s * a, 0.87, 0.09, y + h - 3.2, y + h - 1.42, openings);
+          block(u, z + s * (a + 0.08), 1.25, 0.27, y + h - 3.4, y + h - 3.2);
+        }
+        const edge = b - 1.6;
+        row(x - edge, z + s * edge, y, 4.2, 2 * edge, 0, 4);
+        row(x + s * edge, z - edge / 2, y, 4.2, 0, edge, 2);
+        block(x, z + s * (b - 1), 2 * b, 2.5, y + 4.74, y + 5);
+        block(x + s * (b - 1), z, 2.5, 2 * b - 2, y + 4.74, y + 5);
+      }
+      block(x, z, b, b, y, y + 0.14);
+    };
+    for (const [x, z, span] of [[-371, 149, 35], [-301, 154, 33], [-355, 217, 37], [-282, 222, 32]]) {
+      if (tryPlaceAncient(x, z, span + 2, 14, span + 2, 0))
+        court(x, z, platform(x, z, span + 3, span + 3), span, 12.5);
+    }
+
+    // Xystus and Hasmonean court (Josephus, War 2.16.3). The surveyed
+    // Wilson line comes ashore south of the square, near z=101, not z=0.
+    const palace = platform(-454, -5, 46, 50);
+    court(-454, -5, palace, 42, 14);
+    const plaza = platform(-424, 10, 14, 90, 2);
+    for (const [start, length] of [[-34, 26], [8, 46]]) {
+      row(-418, start, plaza, 6.2, 0, length, Math.round(length / 5));
+      block(-420, start + length / 2, 5.4, length + 1, plaza + 6.74, plaza + 7.05);
+    }
+    for (let i = 0; i < 32; i++) {
+      const x = -430.78 + i * 0.44;
+      block(x, 0, 0.44, 13, plaza, THREE.MathUtils.lerp(palace, plaza, (i + 1) / 32));
+    }
+    // Rise over the uphill end of the bridge, then turn north west of
+    // the aqueduct. Keep each cheek course level with its own tread.
+    const landing = platform(-434, 101, 11, 11);
+    const steps = Math.ceil(landing / 0.18);
+    for (let i = 0; i < steps; i++) {
+      const x = -428.5 + 16 * (1 - (i + 0.5) / steps);
+      const y = landing * (i + 1) / steps;
+      block(x, 101, 16 / steps, 10, Math.min(-1, terrainHeightAt(x, 101) - 3), y);
+      for (const z of [95.75, 106.25]) block(x, z, 16 / steps, 0.5, -1, y + 0.52);
+    }
+    for (let i = 0; i < 81; i++) {
+      const z = 95.25 - i * 0.5;
+      const y = THREE.MathUtils.lerp(landing, plaza, i / 80);
+      const bed = footprintTerrainMin(-439.5, -428.5, z - 0.25, z + 0.25) - 3;
+      block(-434, z, 10, 0.5, bed, y);
+      for (const x of [-439.25, -428.75]) block(x, z, 0.5, 0.5, bed, y + 0.56);
+    }
+    block(-435.25, 49, 8.5, 12, terrainHeightAt(-435.25, 49) - 6, plaza);
+    flush('upper-city-peristyles-and-xystus', 'upper_city_houses');
+    flush('upper-city-recesses', 'upper_city_houses', openings, darkSlateMat);
+    flushColumns('upper_city_houses');
+    batch('upper-city-hipped-wings', 'upper_city_houses', hipRoofGeo!, roofMat!, roofs, [0xb77150, 0xaa6042, 0xc8825d]);
+
+    // Avigad's Palatial Mansion. Leave the west vestibule, reception
+    // room and one representative immersion pool open to view from above.
+    {
+      const x = -367, z = 322;
+      const bed = platform(x, z, 24, 25);
+      const floor = bed + 1.8;
+      const wall = (u: number, v: number, w: number, d: number, h: number, base = 0) =>
+        block(x + u, z + v, w, d, floor + base, floor + h);
+      // Four floor sections frame a real 4 × 6 m void in the southeast.
+      wall(0, -3.75, 24, 17.5, 0, -1.8);
+      wall(-3, 8.75, 18, 7.5, 0, -1.8);
+      wall(11, 8.75, 2, 7.5, 0, -1.8);
+      wall(8, 11.75, 4, 1.5, 0, -1.8);
+      for (let i = 0; i < 8; i++) wall(8, 5.2 + 0.4 * i, 4, 0.4, -0.2 * (i + 1), -1.8);
+      block(x + 8, z + 9, 4, 4, bed, bed + 0.75, water);
+      wall(5.7, 8.5, 0.6, 7, 2.7);
+      wall(10.3, 8.5, 0.6, 7, 2.7);
+
+      // West entry and lintel, plastered reception room, east and south wings.
+      for (const s of [-1, 1]) {
+        wall(0, s * 12.2, 24, 0.6, 4.6);
+        wall(-11.7, s * 6.6, 0.6, 10.6, 4.6);
+        wall(-8.4, s * 3, 6, 0.48, 3.8);
+      }
+      wall(-11.7, 0, 0.6, 2.6, 4.6, 3);
+      wall(11.7, 0, 0.6, 23.8, 4.6);
+      wall(8.6, -3.75, 5.6, 16.3, 4.3);
+      wall(8.6, -3.75, 6, 16.7, 4.65, 4.3);
+      wall(-3.3, 9.1, 16.2, 5.6, 4.3);
+      wall(-3.3, 9.1, 16.6, 6, 4.65, 4.3);
+      wall(-5.1, 4.65, 0.6, 3.3, 4.3);
+      wall(-7.3, -6.4, 8.2, 0.5, 4.3);
+      wall(3, -6.4, 5.6, 0.5, 4.3);
+      wall(-1.5, -6.4, 3.4, 0.5, 4.3, 3);
+      for (const h of [0.42, 3.5]) wall(-2.8, -11.8, 17.2, 0.2, h + 0.15, h);
+      for (let i = 0; i <= 6; i++) wall(-11.2 + 2.8 * i, -11.8, 0.16, 0.2, 3.5, 0.57);
+
+      // Merge the peristyle into the masonry batch. No cap over the court.
+      for (const s of [-1, 1]) {
+        for (let i = -1; i <= 1; i++) for (const [u, v] of [[i * 3.6, s * 4.4], [s * 3.6, i * 2.2]]) {
+          wall(u, v, 0.7, 0.7, 0.22);
+          dressed(new THREE.CylinderGeometry(0.21, 0.28, 3.2, 12).translate(x + u, floor + 1.82, z + v));
+          wall(u, v, 0.7, 0.7, 3.65, 3.42);
+        }
+        wall(0, s * 4.4, 7.9, 0.68, 4, 3.65);
+        wall(s * 3.6, 0, 0.68, 8.12, 4, 3.65);
+      }
+      // Geometric inlay in the reception suite, inspired by the vestibule mosaic.
+      const inlay: THREE.BufferGeometry[] = [];
+      for (const [cx, cz, r] of [[-8.4, 0, 1.75], [-2.8, -9.2, 2.15]]) {
+        dressed(new THREE.RingGeometry(r - 0.10, r, 48).rotateX(-Math.PI / 2)
+          .translate(x + cx, floor + 0.015, z + cz), inlay);
+        const petal = new THREE.Shape();
+        petal.moveTo(0, 0.08);
+        petal.lineTo(0.15, 0.46);
+        petal.lineTo(0, 0.85);
+        petal.lineTo(-0.15, 0.46);
+        petal.closePath();
+        for (let i = 0; i < 8; i++) dressed(new THREE.ShapeGeometry(petal).scale(r, r, 1)
+          .rotateZ(i * Math.PI / 4).rotateX(-Math.PI / 2).translate(x + cx, floor + 0.015, z + cz), inlay);
+      }
+      flush('palatial-mansion-court', 'palatial_mansion');
+      flush('palatial-mansion-rosettes', 'palatial_mansion', inlay, darkSlateMat);
+      flush('palatial-mansion-mikveh', 'palatial_mansion', water, waterMat);
+    }
+
+    // Ein Eitam (Yoma 31a). Use the exact north coping of kiponusGate,
+    // including its bearing and 2.55-amah cap. The final run enters the
+    // uphill ground. A slight fall carries the water east to the gate.
+    const [wx, wz] = HERODIAN_WORLD_METERS.wilson;
+    const channel = (offset: number, width: number, base: number, top: number, into = stone) => {
+      const run = (556 - 1.5) * AMAH;
+      const conduit = new THREE.BoxGeometry(width, top - base, run);
+      const p = conduit.getAttribute('position');
+      for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + (p.getZ(i) + run / 2) * 0.001);
+      dressed(conduit.translate(-13.6 * AMAH + offset, (base + top) / 2 + 2.55 * AMAH, run / 2 + 1.5 * AMAH)
+        .rotateY(westStreetYaw).translate(wx, 0, wz), into);
+    };
+    channel(0, 0.84, -0.31, 0.08);
+    for (const s of [-1, 1]) channel(s * 0.35, 0.14, 0.08, 0.41);
+    channel(0, 0.56, 0.08, 0.32, water);
+    flush('ein-eitam-conduit', 'eitam_lower_aqueduct');
+    flush('ein-eitam-water', 'eitam_lower_aqueduct', water, waterMat);
+
+    // Josephus, War 5.4.3 — Hippicus, Phasael and Mariamne. Width and
+    // overall height in cubits. Distinguish the solid podium, inhabited
+    // upper storeys, projecting cornice and stepped parapets.
+    for (const [x, z, cubits, podium, height] of [[-721, 120, 25, 30, 80], [-735, 166, 40, 40, 90], [-710, 210, 20, 20, 50]]) {
+      const w = cubits * AMAH, h = height * AMAH;
+      const base = terrainHeightAt(x, z);
+      const mid = base + podium * AMAH, top = base + h - 2;
+      block(x, z, w, w, footprintTerrainMin(x - w / 2, x + w / 2, z - w / 2, z + w / 2) - 6, mid);
+      block(x, z, w + 1, w + 1, mid - 0.9, mid);
+      block(x, z, w - 1, w - 1, mid, top);
+      block(x, z, w, w, top - 1.5, top - 0.8);
+      block(x, z, w + 0.8, w + 0.8, top - 0.8, top);
+      const n = Math.round(w / 2.1);
+      for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+        const u = w * ((i + 0.5) / n - 0.5);
+        for (const [dx, dz] of [[u, s * (w / 2 - 0.35)], [s * (w / 2 - 0.35), u]]) {
+          block(x + dx, z + dz, 1.18, 1.18, top, top + 1.45);
+          block(x + dx, z + dz, 0.86, 0.86, top + 1.45, top + 2);
+          if (i > 0 && i < n - 1) block(x + dx, z + dz, 0.44, 0.44, top - 6, top - 3.2, openings);
+        }
+      }
+    }
+    flush('citadel-hippicus-phasael-mariamne', 'jerusalem_citadel_reservoirs');
+    flush('citadel-recesses', 'jerusalem_citadel_reservoirs', openings, darkSlateMat);
+
+    // Kidron, west-facing facades. Traditional monument names identify
+    // the sites, without assigning an occupant or adding sculpted figures.
+    const monument = (x: number, z: number, pyramid: boolean) => {
+      const y = platform(x, z, 8.4, 8.4);
+      block(x, z, 7.2, 7.2, y, y + 7.2);
+      block(x, z, 7.8, 7.8, y, y + 0.74);
+      for (const s of [-1, 1]) for (const u of [-2.96, -1, 1, 2.96]) {
+        column(x + u, z + s * 3.54, y + 0.74, 5.55, 0.36);
+        column(x + s * 3.54, z + u, y + 0.74, 5.55, 0.36);
+      }
+      block(x, z, 7.94, 7.94, y + 6.29, y + 6.68);
+      block(x, z, 8.2, 8.2, y + 7.2, y + 7.76);
+      if (pyramid) {
+        dressed(new THREE.ConeGeometry(5.67, 5.3, 4).rotateY(Math.PI / 4).translate(x, y + 10.41, z));
+      } else {
+        dressed(new THREE.CylinderGeometry(2.9, 3.2, 3.4, 16).translate(x, y + 9.46, z));
+        const profile = [[3.2, 0], [3.2, 0.42], [2.9, 0.55], [1.9, 3], [0.95, 6], [0.4, 8.2], [0, 9.2]];
+        dressed(new THREE.LatheGeometry(profile.map(([r, v]) => new THREE.Vector2(r, v)), 16)
+          .translate(x, y + 11.16, z));
+      }
+    };
+    monument(277.4, 106.7, false); // Yad Avshalom
+    monument(290, 162, true); // Zechariah
+    // Bnei Chezir: two free-standing columns between the rock returns.
+    const rock = platform(286, 146, 10, 14);
+    const porch = rock + 6;
+    block(286, 146, 10, 14, rock, porch);
+    block(289, 146, 4, 14, porch, rock + 9.95);
+    for (const s of [-1, 1]) {
+      block(284, 146 + s * 5.55, 6, 2.9, porch, porch + 3);
+      column(282, 146 + s * 1.45, porch, 3, 0.46);
+      block(286.95, 146 + s * 1.8, 0.15, 1.25, porch, porch + 2.38, openings);
+    }
+    block(284, 146, 6, 14, porch + 3, porch + 3.95);
+    block(286, 146, 10, 14, porch + 3.95, rock + 15);
+    block(281, 146, 0.6, 14.2, porch + 3.64, porch + 3.95);
+    flush('kidron-yad-avshalom-bnei-chezir-zechariah', 'kidron_tombs');
+    flush('kidron-recesses', 'kidron_tombs', openings, darkSlateMat);
+    flushColumns('kidron_tombs');
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#d3be9c';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.font = 'bold 47px serif';
+      ctx.textAlign = 'center';
+      ctx.direction = 'rtl';
+      ctx.textBaseline = 'middle';
+      // Transcription with illustrative line breaks, not a facsimile.
+      const lines = ['זה הקבר והנפש שלאלעזר חניה יועזר יהודה שמעון יוחנן',
+        'בני יוסף בן עובד יוסף ואלעזר בני חניה', 'כהנים מבני חזיר'];
+      lines.forEach((line, i) => {
+        const y = 34 + i * 61;
+        ctx.fillStyle = '#f1dfbf';
+        ctx.fillText(line, 512, y + 2, 984);
+        ctx.fillStyle = '#493528';
+        ctx.fillText(line, 512, y, 984);
+      });
+      const map = own(new THREE.CanvasTexture(canvas));
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+      const inscription = own(noPtLights(new THREE.MeshStandardMaterial({ map, roughness: 0.92 })));
+      const plane = own(new THREE.PlaneGeometry(1.09, 0.19).rotateY(-Math.PI / 2)
+        .translate(280.992, porch + 3.33, 146));
+      const panel = tagSource(new THREE.Mesh(plane, inscription), 'kidron_tombs');
+      panel.name = 'bnei-chezir-priestly-inscription';
+      herodianDetails.add(panel);
+    }
+
+    // Breichas Yisrael, clear of the axial north bridge. The rim and
+    // surface share a single datum even where the ridge rises to the north.
+    const bed = platform(66, -297, 84, 42);
+    block(66, -297, 79, 37, bed, bed + 0.3, water);
+    for (const side of [-1, 1]) {
+      block(66, -297 + side * 19.75, 84, 2.5, bed, bed + 1.65);
+      block(66 + side * 40.75, -297, 2.5, 37, bed, bed + 1.65);
+      block(66, -297 + side * 19.75, 84.4, 2.9, bed + 1.65, bed + 1.96);
+      block(66 + side * 40.75, -297, 2.9, 36.6, bed + 1.65, bed + 1.96);
+    }
+    for (let i = 0; i < 8; i++) block(66, -278.8 - i * 0.6, 12, 0.6, bed, bed + 1.8 - 0.2 * i);
+    flush('breichas-yisrael', 'jerusalem_citadel_reservoirs');
+    flush('breichas-yisrael-water', 'jerusalem_citadel_reservoirs', water, waterMat);
+
+    // Aliyah laregel camps below the olive terraces. One linen prototype
+    // and a single masonry batch for stepped pads, press beds and rollers.
+    const tents: THREE.Matrix4[] = [];
+    for (const [cx, cz] of [[309, -111], [331, 24], [304, 205], [365, 274]]) {
+      for (const [dx, dz] of [[0, -9], [2, 0], [0, 9], [-11, -5], [-11, 5]]) {
+        const x = cx + dx, z = cz + dz;
+        const y = platform(x, z, 6.4, 6.8, 0.09);
+        tents.push(new THREE.Matrix4().makeRotationY(dx < 0 ? 1.57 : -1.57).setPosition(x, y, z));
+      }
+      const x = cx - 6;
+      const y = platform(x, cz, 3.3, 3.3);
+      const rimProfile = [[0, 0], [1.42, 0], [1.42, 0.65], [1.18, 0.65], [1.18, 0.24], [0, 0.24]];
+      dressed(new THREE.LatheGeometry(rimProfile.map(([r, v]) => new THREE.Vector2(r, v)), 16).translate(x, y, cz));
+      dressed(new THREE.CylinderGeometry(0.84, 0.84, 0.37, 14).rotateZ(Math.PI / 2).translate(x, y + 1.08, cz));
+    }
+    const section = new THREE.Shape();
+    section.moveTo(-2.62, 0);
+    section.lineTo(-0.32, 2.92);
+    section.lineTo(0.32, 2.92);
+    section.lineTo(2.62, 0);
+    section.lineTo(2.41, 0);
+    section.lineTo(0.25, 2.75);
+    section.lineTo(-0.25, 2.75);
+    section.lineTo(-2.41, 0);
+    section.closePath();
+    const linen = own(new THREE.ExtrudeGeometry(section, { depth: 5.4, bevelEnabled: false }).translate(0, 0, -2.7));
+    batch('pilgrim-linen-tents', 'jerusalem_citadel_reservoirs', linen, roofMat!, tents, [0xf2d6a6, 0xf7e9cc, 0xd3a775, 0xe6ba89]);
+    flush('har-hazeisim-olive-presses', 'jerusalem_citadel_reservoirs');
+  }
+
   const ensureHerodianBuilt = (): void => {
     if (herodianBuilt) return;
     ensureRidgeBuilt();
     herodianBuilt = true;
     ensureAncientAssets();
+
+    buildHerodianDetails();
 
     const lowerMatrices: THREE.Matrix4[] = [];
     const lowerColors: THREE.Color[] = [];
@@ -1996,6 +2682,7 @@ export function buildJerusalemCity(
     cityWalls.receiveShadow = false;
     herodianCityGroup.add(cityWalls);
     registerLazySubtree(herodianCityGroup);
+    registerLazySubtree(herodianDetails);
   };
 
   // -------------------------------------------------------------------------
@@ -2280,10 +2967,13 @@ export function buildJerusalemCity(
     const showRidge = show && !isShlishi;
     if (showRidge) ensureRidgeBuilt();
     irDavidRidgeGroup.visible = showRidge;
+    const showBroadWall = show && isRishon && broadWallEnabled;
+    if (showBroadWall) rishonBroadWallGroup ??= buildRishonBroadWall();
+    if (rishonBroadWallGroup) rishonBroadWallGroup.visible = showBroadWall;
 
     const showHerodian = show && isSheni;
     if (showHerodian) ensureHerodianBuilt();
-    herodianCityGroup.visible = showHerodian;
+    herodianCityGroup.visible = herodianDetails.visible = showHerodian;
 
     const showRidgePilgrims = show && isRishon;
     if (showRidgePilgrims && !ridgePilgrims) {
@@ -2319,6 +3009,12 @@ export function buildJerusalemCity(
       era = next;
       syncVisibility();
     },
+    setRishonBroadWall(enabled: boolean) {
+      if (broadWallEnabled === enabled || disposed) return;
+      broadWallEnabled = enabled;
+      syncVisibility();
+    },
+    getRishonBroadWall: () => broadWallEnabled,
     setExistingPlatform(on: boolean) {
       existingPlatformOn = on;
       syncVisibility();

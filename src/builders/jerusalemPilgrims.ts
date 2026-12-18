@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
+import type { MarketBay } from './secondTempleArchaeology';
 import type { MaterialLibrary } from '../materials/textures';
 
 /** Exact top and mitred ends of one addRoadStrip paving course, in metres. */
@@ -52,7 +53,7 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
 export function buildJerusalemPilgrims(
   _materials: MaterialLibrary,
   terrain: (x: number, z: number) => number,
-  roads: { ezra: PilgrimTread[]; herodian: PilgrimTread[]; spur: PilgrimTread[] },
+  roads: { ezra: PilgrimTread[]; herodian: PilgrimTread[]; spur: PilgrimTread[]; markets: MarketBay[] },
 ) {
   const group = new THREE.Group();
   group.name = 'jerusalem-pilgrims';
@@ -275,13 +276,26 @@ export function buildJerusalemPilgrims(
       }
       frame = face(robinson, west, u - 1.17, -62.6 + 1.95, 6.3);
       basket(-0.81, 0, 0);
+      stock(i);
+    });
+
+    function stock(i: number) {
       for (const x of [0.53, 0.89]) {
         oval(0xb65e39, x, 0.207, 0, 0.31, 0.414, 0.31);
         drum(0xad5531, x, 0.42, 0, 0.114, 0.18, 0.114);
         drum(0xcf895e, x, 0.507, 0, 0.162, 0.045, 0.162);
         for (const s of [-1, 1]) oval(0xb96438, x + s * 0.095, 0.379, 0, 0.076, 0.172, 0.06);
       }
-      if (i % 2) {
+      if (i % 3 === 0) {
+        // Turned chalkstone cups and bowls (Kelim 10:1). Recessed lips
+        // distinguish these from the red clay amphorae.
+        for (const x of [-0.39, -0.12, 0.17]) {
+          const h = x < 0 ? 0.19 : 0.115;
+          drum(0xfdf8e9, x, h / 2, 0, 0.225, h, 0.225);
+          drum(0xfffdf3, x, h, 0, 0.25, 0.036, 0.25);
+          drum(0xb5a792, x, h + 0.019, 0, 0.196, 0.005, 0.196);
+        }
+      } else if (i % 3 === 1) {
         box(cedar, -0.105, 0.035, 0, 0.74, 0.07, 0.38);
         for (let j = 0; j < 4; j++) drum(0xc37648, -0.365 + j * 0.17, 0.107, 0, 0.125, 0.074, 0.125);
       } else {
@@ -293,7 +307,46 @@ export function buildJerusalemPilgrims(
           oval(wool, -0.08 + s * 0.17, 0.247, 0.087, 0.119, 0.126, 0.119);
         }
       }
+    }
+
+    // Keep static vendors in the counter batches. Local +Z faces the
+    // customer and the nearest edge of the linen stays behind the curb.
+    roads.markets.forEach(({ frame: bay }, i) => {
+      frame = bay;
+      const band = [0x9d5238, 0xc49856, 0x557983, 0x917444][i % 4];
+      for (const side of [-1, 1]) box(cedar, side * 1.8, 1.23, 1.51, 0.085, 2.46, 0.085);
+      box(cedar, 0, 2.43, 1.51, 3.86, 0.105, 0.105);
+      box(cedar, 0, 2.85, -0.61, 3.86, 0.105, 0.105);
+      const tilt = bay.clone().multiply(place(0, 2.7, 0.49)).multiply(new THREE.Matrix4().makeRotationX(0.18));
+      for (let j = -5; j <= 5; j++) {
+        const cloth = Math.abs(j) % 4 === 0 ? band : linen;
+        box(cloth, j * 0.36, 2.4, 1.61, 0.36, 0.21, 0.055);
+        frame = tilt;
+        box(cloth, j * 0.36, 0, 0, 0.36, 0.045, 2.3);
+        frame = bay;
+      }
+      frame = bay.clone().multiply(place(0, 0.89, 0));
+      stock(i);
+      for (const side of [-1, 1]) {
+        const x = side * 1.24;
+        drum(reed, x, 0.14, 0, 0.43, 0.28, 0.43);
+        for (const y of [0.04, 0.14, 0.26]) drum(cedar, x, y, 0, 0.45, 0.025, 0.45);
+        oval(side === 1 ? 0xf4dfbb : 0xe1b354, x, 0.27, 0, 0.415, 0.145, 0.415);
+      }
+      frame = bay.clone().multiply(place(i % 2 ? -0.64 : 0.65, 0, -0.93, i % 2 ? 0.24 : -0.32));
+      person(i);
+      if (i % 3 !== 1) {
+        frame = bay.clone().multiply(place(-0.23, 0, 1.13, Math.PI + (i % 2 ? 0.28 : -0.46)));
+        person(i + 3);
+      }
     });
+    // Between columns on the dry coping, outside the north landing.
+    for (const [i, [x, z, yaw]] of [[-34, 602, 0.2], [-32.8, 602, -0.7], [-11, 602, 0],
+      [13.6, 624, -1.4], [13.5, 625.2, -2.1], [-37.7, 641, 1.5]].entries()) {
+      frame = place(x, -60.5, z, yaw);
+      person(i);
+      if (i % 2) basket(0.4, 0, 0.14);
+    }
 
     // Shekalim 1:3. Illustrative Adar tables on the opus sectile centre aisle,
     // midway between column axes (u multiples of eight, d=18 and 28).

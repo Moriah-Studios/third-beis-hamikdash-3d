@@ -39,7 +39,7 @@ import { indexGeometry, simplifyGeometry } from '../engine/visibility';
 import { loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
 import { addMacroVariation, applyBoxUV } from '../materials/textures';
 import { buildFirstTempleArchaeology } from './firstTempleArchaeology';
-import { buildSecondTempleArchaeology, opusSectileTexture, trumpetingInscriptionTextures } from './secondTempleArchaeology';
+import { buildSecondTempleArchaeology } from './secondTempleArchaeology';
 import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import {
@@ -6378,6 +6378,88 @@ function stoas(w: Workshop): void {
   nearby(w, 'stoa-beams', 60, beams, (add) => add(m.cedar, block(0.9, 0.8, 1)));
 }
 
+/** One module of the Herodian floors: a Roman foot square, 29.6 cm (Temple Mount Sifting Project), in amos. */
+const ROMAN_FOOT = 0.296 / AMAH;
+
+/**
+ * Opus sectile for the roofed walks: 4 × 4 modules of a Roman foot, so one repeat is 1.184 m. There are four designs of plain
+ * geometry, after the tiles that the Sifting Project put together again. Which design lies beside which is illustrative.
+ */
+function opusSectileFloor(): THREE.CanvasTexture {
+  const tile = 256, half = tile / 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 4 * tile;
+  const ctx = canvas.getContext('2d')!;
+  const [cream, red, slate, ochre, grey, plum] = ['#e4d6ba', '#97493d', '#3b4046', '#c99a52', '#8d949a', '#60394a'] as const;
+  const stone = (color: string, points: readonly (readonly [number, number])[]): void => {
+    ctx.beginPath();
+    for (const [x, y] of points) ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#574a3e';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  };
+  // Each design is drawn round the middle of its module.
+  const square = (color: string, a: number): void => stone(color, [[-a, -a], [a, -a], [a, a], [-a, a]]);
+  const diamond = (color: string, a: number): void => stone(color, [[0, -a], [a, 0], [0, a], [-a, 0]]);
+  const ray = (turn: number, radius: number): readonly [number, number] => [Math.cos(turn * TAU / 16) * radius, Math.sin(turn * TAU / 16) * radius];
+  const designs: readonly (() => void)[] = [
+    // Squares within diamonds.
+    () => {
+      square(slate, half);
+      diamond(cream, half);
+      square(red, half / 2);
+      diamond(ochre, half / 2);
+      square(slate, half / 4);
+    },
+    // A star of eight points: eight triangles round an octagon.
+    () => {
+      square(cream, half);
+      square(plum, half - 14);
+      for (let i = 0; i < 16; i += 2) stone(i % 4 ? cream : ochre, [ray(i - 1, 62), ray(i, 111), ray(i + 1, 62)]);
+      stone(red, range(8).map((i) => ray(2 * i + 1, 62)));
+      stone(cream, range(8).map((i) => ray(2 * i + 1, 26)));
+    },
+    // Bands of marble in turn.
+    () => {
+      for (const [i, color] of [slate, cream, red, cream, ochre, cream, slate, cream].entries()) {
+        const x = -half + i * tile / 8;
+        stone(color, [[x, -half], [x + tile / 8, -half], [x + tile / 8, half], [x, half]]);
+      }
+    },
+    // A square in four quarters, each cut in two from corner to corner.
+    () => {
+      square(grey, half);
+      for (const x of [-half, 0]) for (const y of [-half, 0]) {
+        const rising = (x < 0) === (y < 0);
+        stone(rising ? red : slate, rising
+          ? [[x, y + half], [x + half, y + half], [x + half, y]]
+          : [[x, y], [x, y + half], [x + half, y + half]]);
+        stone(cream, rising
+          ? [[x, y], [x, y + half], [x + half, y]]
+          : [[x, y], [x + half, y], [x + half, y + half]]);
+      }
+      diamond(ochre, half / 2);
+    },
+  ];
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+    ctx.save();
+    ctx.translate((col + 0.5) * tile, (row + 0.5) * tile);
+    if (row % 2) ctx.rotate(Math.PI / 2);
+    designs[(col + row * 2 + (row >> 1)) % 4]!();
+    ctx.restore();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.anisotropy = 16;
+  return texture;
+}
+
 /**
  * Stav HaMalchus, the Royal Stoa along Herod's true southern retaining wall (~280 m span from the
  * southwest Robinson's Arch corner to the southeast Kidron corner). Four rows of Corinthian columns,
@@ -6418,16 +6500,16 @@ function royalStoa(w: Workshop): void {
 
   f.box(m.shish, -end, end, 0, 0.05, 19.4, 26.6);
   w.about('royal_stoa_opus_sectile', () => {
-    const map = opusSectileTexture();
+    const map = opusSectileFloor();
     w.ownedTextures.push(map);
     const marble = w.ownMaterial(new THREE.MeshStandardMaterial({
       map, roughness: 0.54, side: THREE.FrontSide,
     }));
-    const width = 2 * end;
-    const depth = 26.6 - 19.4;
-    map.repeat.set(Math.round(width / 2.4), 3);
+    // Whole modules only, with a border of plain marble round them. The texture holds four modules each way.
+    const [along, across] = [2 * end, 26.6 - 19.4].map((length) => Math.floor(length / ROMAN_FOOT)) as [number, number];
+    map.repeat.set(along / 4, across / 4);
     marble.defines = { ...marble.defines, TB_NO_POINT_LIGHTS: '' };
-    f.add(marble, new THREE.PlaneGeometry(width, depth)
+    f.add(marble, new THREE.PlaneGeometry(along * ROMAN_FOOT, across * ROMAN_FOOT)
       .rotateX(-Math.PI / 2).translate(0, 0.05 + 0.015 / AMAH, 23), false);
   });
   for (const d of colRows) f.box(m.shish, -end, end, 0, 0.06, d - 1.5, d + 1.5);
@@ -7987,6 +8069,59 @@ function robinsonsArch(w: Workshop): void {
   }
 }
 
+/** The width and the height of the inscribed face, in amos. */
+const TRUMPETING_FACE = [2.14, 0.54] as const;
+/** The broken left end of the stone, from top to bottom: [along the face in amos, height from -1 to 1]. */
+const TRUMPETING_BREAK: readonly UV[] = [[-0.78, 1], [-0.87, 0.66], [-0.76, 0.34], [-0.84, 0.02], [-0.73, -0.36], [-0.81, -0.7], [-0.75, -1]];
+
+/**
+ * The inscription of the Trumpeting Place as it was found: it breaks off after the first two letters of the last word. What
+ * followed is a matter of scholarly proposals, so nothing is carved there.
+ */
+function trumpetingStoneTextures(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+  const [width, height] = [1024, 256];
+  const draw = (stone: string, incision: string, fracture: string, chip: string): THREE.CanvasTexture => {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [width, height];
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = stone;
+    ctx.fillRect(0, 0, width, height);
+    const edge = TRUMPETING_BREAK.map(([u, y]) => [(u / TRUMPETING_FACE[0] + 0.5) * width, (0.5 - y / 2) * height] as const);
+    // The fresh surface of the break slopes back from the face, with flakes off its edge.
+    const rand = seededRandom(1968);
+    ctx.fillStyle = fracture;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (const [x, y] of edge) ctx.lineTo(x + 26 + rand() * 12, y);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = chip;
+    for (let i = 0; i < 26; i++) {
+      const [x, y] = edge[Math.floor(rand() * edge.length)]!;
+      const [cx, cy, r] = [x + 14 + rand() * 24, y + (rand() - 0.5) * 44, 2 + rand() * 5];
+      ctx.beginPath();
+      ctx.moveTo(cx - r, cy);
+      ctx.lineTo(cx, cy - r * 0.6);
+      ctx.lineTo(cx + r * 0.8, cy + r * 0.7);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = incision;
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.font = '132px serif';
+    ctx.fillText('לבית התקיעה לה', width - 46, height / 2, width - 46 - 196);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.anisotropy = 8;
+    return texture;
+  };
+  const map = draw('#d2bf9e', '#7b6a52', '#e2d3b6', '#b7a384');
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, bumpMap: draw('#dedede', '#252525', '#b4b4b4', '#8a8a8a') };
+}
+
 /**
  * The "Place of Trumpeting" niche (L'Beis HaTekiah) crowning the southwest Herodian pinnacle
  * above Robinson's Arch, where the Kohen blew the chatzotzros to herald Shabbos (Sukkah 53b; Shabbos 35b;
@@ -8008,14 +8143,21 @@ function beisHaTekiah(w: Workshop): void {
         y + 0.023, y + 0.927, -1.19, -1.1);
     }
   }
-  const textures = trumpetingInscriptionTextures();
+  const textures = trumpetingStoneTextures();
   w.ownedTextures.push(textures.map, textures.bumpMap);
   const inscription = w.ownMaterial(new THREE.MeshStandardMaterial({
     ...textures, bumpScale: 0.012, roughness: 0.91, side: THREE.FrontSide,
   }));
   inscription.defines = { ...inscription.defines, TB_NO_POINT_LIGHTS: '' };
-  f.box(m.limestone, -1.11, 1.11, 15.17, 15.79, -1.1, -0.95);
-  f.add(inscription, new THREE.PlaneGeometry(2.14, 0.54).translate(0, 15.48, -0.946), false);
+  // The left end of the stone is broken off, straight after the letters that remain.
+  const outline = (inset: number): THREE.Shape => polygon([
+    [1.11 - inset, 0.31 - inset], ...TRUMPETING_BREAK.map(([u, y]): UV => [u + inset, y * (0.31 - inset)]), [1.11 - inset, -0.31 + inset],
+  ]);
+  f.add(m.limestone, new THREE.ExtrudeGeometry(outline(0), { depth: 0.15, bevelEnabled: false }).translate(0, 15.48, -1.1));
+  const face = new THREE.ShapeGeometry(outline(0.035));
+  const [spot, uv] = [face.getAttribute('position'), face.getAttribute('uv')];
+  for (let i = 0; i < spot.count; i++) uv.setXY(i, spot.getX(i) / TRUMPETING_FACE[0] + 0.5, spot.getY(i) / TRUMPETING_FACE[1] + 0.5);
+  f.add(inscription, face.translate(0, 15.48, -0.946), false);
   for (const s of signs) {
     f.box(m.limestone, s * 2.1 - 0.85, s * 2.1 + 0.85, 13.45, 18.2, -2.4, 2.2);
     f.pilaster(m.shish, s * 2.35, 0.9, 13.45, 18.2, 2.2, 0.32);

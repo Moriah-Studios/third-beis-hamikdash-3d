@@ -143,7 +143,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'siloam_first_temple_dam', era: 'bayis_rishon', category: 'archaeology',
     titleEn: 'First Temple Siloam Dam · Archaeological Context',
-    titleHe: 'סכר השילוח מימי הבית הראשון · הקשר ארכאולוגי',
+    titleHe: 'סכר השילוח מימי הבית הראשון · רקע ארכיאולוגי',
     dimension: 'About 12 m high, over 8 m thick, at least 21 m exposed',
     summary: 'A monumental masonry dam impounded water at the southern end of the Tyropoeon Valley. Radiocarbon analysis places construction around 805–795 BCE, in the time of Yoash or Amatzyah. The dam collected runoff and redirected spring water. The Givati channel may have fed this reservoir.',
     citations: [
@@ -159,12 +159,13 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'pilgrimage_road_measures', era: 'bayis_sheni', category: 'archaeology',
     titleEn: 'Pilgrimage Road Measuring Table and Drain · Archaeological Context',
-    titleHe: 'שולחן המידות ותעלת הניקוז בדרך עולי הרגל · הקשר ארכאולוגי',
-    summary: 'A fragment of a limestone volume-standard table had two cavities with bottom outlets. Nearby weights and paving suggest market activity. Ronny Reich’s proposal that a market inspector’s office stood here is a scholarly hypothesis. A drainage channel ran beneath the stepped street.',
+    titleHe: 'שולחן המידות ותעלת הניקוז בדרך עולי הרגל · רקע ארכיאולוגי',
+    summary: 'Two deep conical cavities in a limestone table drained through small holes to check liquid volume. These measures are distinct from First Temple beka weights. Ronny Reich suggested a market inspector worked nearby. The Lower Plaza measured about 15 × 30.7 m, with a 3.5 m side street from the northwest. Stone covers with two lifting holes gave access to the drain beneath the street.',
     citations: [
       cite('Israel Antiquities Authority measuring-table announcement', '2020', 'Plugging a cavity outlet allowed it to be filled, then drained into a vessel to check its volume.'),
       cite('Israel Antiquities Authority drainage excavations', '2011', 'The excavators suggested that the gold bell belonged to a high official’s garment. Its association with a Kohen Gadol remains unverified.'),
-      cite('City of David wet-sifting report', '2024', 'The First Temple stone weight came from wet-sifted excavation fill from beneath Robinson’s Arch.'),
+      cite('IAA, Stepped Street', '25046, 26183', 'The excavators recorded a 0.53 × 0.60 m cover, the Lower Plaza and its side street.'),
+      cite('City of David wet-sifting report', '2018', 'The First Temple stone weight came from wet-sifted excavation fill from beneath Robinson’s Arch.'),
       cite('Vayikra', '19:35–36', 'Torah requires honest weights and measures.'),
     ],
     certainty: {
@@ -174,9 +175,81 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     },
   },
   {
+    id: 'pilgrimage_road_podium', era: 'bayis_sheni', category: 'archaeology',
+    certainty: archaeologicalContext,
+    titleEn: 'Stepped Podium on the Pilgrimage Road · Archaeological Context', titleHe: 'הבימה המדורגת בדרך עולי הרגל · רקע ארכיאולוגי',
+    summary: 'Against the eastern retaining wall stood a podium of hard pink limestone (mizzi ahmar). Its top slab measured 0.25 × 0.90 × 1.35 m. Two steps descended north, three west and four south. Its function is unknown.',
+    citations: [
+      cite('IAA, Stepped Street', '25046', 'The steps rise 0.25–0.30 m and run 0.31–0.38 m. The model shifts the podium along the shortened street to clear the stalls.'),
+    ],
+  },
+  {
+    id: 'palatial_mansion', era: 'bayis_sheni', category: 'archaeology',
+    certainty: archaeologicalContext,
+    titleEn: 'Palatial Mansion and the Burnt House · Archaeological Context', titleHe: 'בית המידות והבית השרוף · רקע ארכיאולוגי',
+    summary: 'Nahman Avigad uncovered a mansion of about 600 m² in the Herodian Quarter. A rosette mosaic adorned the vestibule beside a stuccoed reception room. The cutaway shows a reconstructed courtyard and one of four mikva’os. The owner is unknown.',
+    citations: [
+      cite('Nahman Avigad, Jewish Quarter excavations', '1969–1983', 'A weight reading “Bar Kathros” came from the separate Burnt House. A movable weight alone cannot establish who lived there.'),
+      bavli('Pesachim', '57a', 'Background on the priestly house of Kathros. The passage identifies neither building.'),
+    ],
+  },
+  {
+    id: 'upper_city_houses', era: 'bayis_sheni', category: 'archaeology',
+    certainty: archaeologicalContext,
+    titleEn: 'Upper City Mansions and Xystus Terrace · Archaeological Context', titleHe: 'בתי העיר העליונה ורחבת הקסיסטוס · רקע ארכיאולוגי',
+    summary: 'On the Western Hill, rooms opened onto courtyards in large stone houses. The model reconstructs colonnaded courts and the Xystus terrace near the crossing to Har HaBayis. The roofs and street plan are illustrative.',
+    citations: [
+      cite('Nahman Avigad, Jewish Quarter excavations', '1969–1983', 'Excavated residences inform the courtyard plans.'),
+      cite('Josephus, Wars', '2.16.3', 'Describes the Xystus and the Hasmonean palace.'),
+    ],
+  },
+  {
+    id: 'kidron_tombs', era: 'bayis_sheni', category: 'archaeology',
+    certainty: archaeologicalContext,
+    titleEn: 'Kidron Monuments and Bnei Chezir · Archaeological Context', titleHe: 'מצבות הקדרון וקבר בני חזיר · רקע ארכיאולוגי',
+    summary: 'Yad Avshalom and the Tomb of Zechariah bear traditional names that do not establish who was buried there. Between them, a three-line Hebrew inscription identifies the Bnei Chezir family as כהנים מבני חזיר, priests of the sons of Chezir.',
+    citations: [
+      cite('Nahman Avigad, Kidron monuments', '1954', 'Two 3 m columns stand about 6 m above the cliff base. The lettering and line breaks are reconstructed for legibility.'),
+      cite('Divrei HaYamim I', '24:15', 'Chezir is the seventeenth priestly division. The verse gives background to the family name.'),
+    ],
+  },
+  {
+    id: 'jerusalem_citadel_reservoirs', era: 'bayis_sheni', category: 'archaeology',
+    certainty: archaeologicalContext,
+    titleEn: 'Western Citadel, Breichas Yisrael and Har HaZeisim · Archaeological Context', titleHe: 'המצודה המערבית, בריכת ישראל והר הזיתים · רקע ארכיאולוגי',
+    summary: 'Hippicus, Phasael and Mariamne guarded Herod’s western citadel. Breichas Yisrael was a large reservoir north of Har HaBayis. The olive presses and pilgrim tents on Har HaZeisim illustrate hillside activity. Their sites are conjectural.',
+    citations: [
+      cite('Josephus, Wars', '5.4.3', 'Describes the three towers and their massive bases. The model reconstructs their upper storeys.'),
+    ],
+  },
+  {
+    id: 'eitam_lower_aqueduct', era: 'bayis_sheni', category: 'archaeology',
+    certainty: archaeologicalContext,
+    titleEn: 'Ein Eitam and the Lower Aqueduct · Archaeological Context', titleHe: 'עין עיטם ואמת המים התחתונה · רקע ארכיאולוגי',
+    summary: 'The Lower Aqueduct brought water from the region of Ein Eitam towards Har HaBayis. Its excavated channel was 0.40–0.58 m wide. The final approach across the bridge is reconstructed.',
+    citations: [
+      cite('IAA, Lower Aqueduct', '8547', 'The excavated channel descended gradually towards Jerusalem.'),
+      bavli('Yoma', '31a', 'The discussion of the elevation of Ein Eitam gives background to the water supply.'),
+    ],
+  },
+  {
+    id: 'broad_wall', era: 'bayis_rishon', category: 'archaeology',
+    certainty: archaeologicalContext,
+    titleEn: 'Chizkiyahu’s Broad Wall and the Mishneh · Archaeological Context', titleHe: 'החומה הרחבה של חזקיהו ורובע המשנה · רקע ארכיאולוגי',
+    summary: 'Nahman Avigad exposed 65 m of a 7 m thick Iron Age wall on the Western Hill, preserved up to 3.3 m high. Traditionally attributed to Chizkiyahu, it is shown with a reconstructed circuit and a late-monarchy quarter identified here with the Mishneh.',
+    citations: [
+      cite('Nahman Avigad, Jewish Quarter excavations', '1969–1983', 'The excavated stretch anchors the model. Its original height, the connecting walls and the houses are illustrative.'),
+      cite('Regev and colleagues, Jerusalem radiocarbon study', '2024', 'Evidence for earlier expansion westward, possibly under Uziyahu, leaves the date of this wall open.'),
+      cite('Yeshayahu', '22:10', 'Houses in Jerusalem are dismantled to fortify the wall.'),
+      chronicles('32:5', 'Chizkiyahu strengthens the fortifications and builds another wall outside.'),
+      cite('Nechemyah', '3:8', 'The account of repairs names the broad wall. These verses do not date the excavated section.'),
+      cite('Melachim II', '22:14', 'Chuldah lived in the Mishneh in Jerusalem. The verse gives no boundaries.'),
+    ],
+  },
+  {
     id: 'soreg_warning_stone', era: 'bayis_sheni', category: 'archaeology',
     titleEn: 'Soreg Warning Inscription in Greek · Archaeological Context',
-    titleHe: 'כתובת האזהרה של הסורג ביוונית · הקשר ארכאולוגי',
+    titleHe: 'כתובת האזהרה של הסורג ביוונית · רקע ארכיאולוגי',
     summary: 'Stones set along the balustrade warned in Greek that no foreigner may pass the fence and enclosure around the Sanctuary, and that whoever is caught bears the blame for the death that follows. One complete stone and one fragment survive, both in Greek. Josephus also mentions stones in Latin letters; none has been found.',
     citations: [
       middos('2:3', 'The Soreg, ten tefachim high, stood inside the Temple Mount. The Greek kings breached it in thirteen places.'),
@@ -194,7 +267,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'shiloach_inscription', era: 'bayis_rishon', category: 'archaeology',
     titleEn: 'Shiloach Tunnel Inscription · Archaeological Context',
-    titleHe: 'כתובת נקבת השילוח · הקשר ארכאולוגי',
+    titleHe: 'כתובת נקבת השילוח · רקע ארכיאולוגי',
     summary: 'Six lines in Ktav Ivri on the wall of the tunnel that brings the Gichon spring to the Shiloach pool tell how two teams of hewers cut toward each other, heard each other’s voices through the rock and met axe upon axe. The water then flowed 1,200 amos from the spring to the pool, under 100 amos of rock. The verses tell that Chizkiyahu brought the water into the city.',
     citations: [
       cite('Melachim II', '20:20', 'Chizkiyahu made the pool and the conduit and brought the water into the city.'),
@@ -210,7 +283,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'beqa_weight', era: 'bayis_rishon', category: 'archaeology',
     titleEn: 'Beqa Stone Weight · Archaeological Context',
-    titleHe: 'משקולת בקע · הקשר ארכאולוגי',
+    titleHe: 'משקולת בקע · רקע ארכיאולוגי',
     summary: 'A small domed First Temple weight is inscribed בקע in mirror-image Ktav Ivri. It was found in wet-sifted fill from the drainage channel beneath Robinson’s Arch, so it has no stratigraphic context. Its measured weight is not given here. Half of a shekel of 11.33 g is about 5.7 g, which is arithmetic, not a measurement.',
     citations: [
       ex('38:26', 'A beqa a head, half a shekel by the holy shekel, for everyone who was counted.'),
@@ -226,7 +299,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'tyropoeon_gold_bell', era: 'bayis_sheni', category: 'archaeology',
     titleEn: 'Gold Bell from the Drainage Channel · Archaeological Context',
-    titleHe: 'פעמון הזהב מתעלת הניקוז · הקשר ארכאולוגי',
+    titleHe: 'פעמון הזהב מתעלת הניקוז · רקע ארכיאולוגי',
     summary: 'A small gold bell with a loop, announced in 2011, was found in the drainage channel beneath the main street at the foot of the Temple Mount. The excavators suggest it was sewn on the garment of a high Jerusalem official. They state that it cannot be known whether it belonged to a Kohen Gadol, though the possibility is not ruled out.',
     citations: [
       ex('28:33–35', 'Gold bells between the pomegranates on the hem of the Me’il, so that its sound is heard when Aharon enters the Sanctuary.'),
@@ -241,7 +314,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'shiloh_archaeology', era: 'shiloh', category: 'archaeology',
     certainty: archaeologicalContext,
-    titleEn: 'Tel Shiloh · Archaeological Context', titleHe: 'תל שילה · הקשר ארכאולוגי',
+    titleEn: 'Tel Shiloh · Archaeological Context', titleHe: 'תל שילה · רקע ארכיאולוגי',
     summary: 'The Danish expedition led by Hans Kjær (1926–32) and Israel Finkelstein’s team (1981–84) explored Tel Shiloh. A Middle Bronze Age wall with a sloping glacis survived to a height of about 7.3 m and a width of up to 5.5 m. Later finds include an Iron Age I pillared building, collar-rim storage jars, more than twenty rock-cut silos and an eleventh-century BCE destruction layer.',
     citations: [
       cite('Finkelstein, Bunimovitz and Lederman, Shiloh', '1993', 'Storage jars and silos help us picture how the settlement kept its provisions.'),
@@ -253,7 +326,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'house_of_bullae', era: 'bayis_rishon', category: 'archaeology',
     certainty: archaeologicalContext,
-    titleEn: 'House of Bullae · Archaeological Context', titleHe: 'בית הבולות · הקשר ארכאולוגי',
+    titleEn: 'House of Bullae · Archaeological Context', titleHe: 'בית הבולות · רקע ארכיאולוגי',
     summary: 'The fire that destroyed Jerusalem in 586 BCE hardened 51 clay sealings in the House of Bullae, excavated by Yigal Shiloh in Area G of the City of David. One names Gemaryahu ben Shafan, most probably the official mentioned by Yirmiyahu.',
     citations: [
       cite('Yigal Shiloh, City of David', '1978–1985', 'Clay impressions once secured documents that have since perished.'),
@@ -266,7 +339,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'jerusalem_stone_vessels', era: 'bayis_sheni', category: 'archaeology',
     certainty: archaeologicalContext,
-    titleEn: 'Chalk Vessels of Jerusalem · Archaeological Context', titleHe: 'כלי אבן הקירטון בירושלים · הקשר ארכאולוגי',
+    titleEn: 'Chalk Vessels of Jerusalem · Archaeological Context', titleHe: 'כלי אבן הקירטון בירושלים · רקע ארכיאולוגי',
     summary: 'From the first century BCE through 70 CE, workshops around Jerusalem, including Mount Scopus and Hizma, produced chalk vessels. The abundance of these kelei even in homes suggests widespread observance of the laws of taharah.',
     citations: [
       cite('Yitzhak Magen, The Stone Vessel Industry', '2002', 'Workshops near Jerusalem supplied locally worked chalk vessels.'),
@@ -277,8 +350,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'western_stone_tunnel', era: 'bayis_sheni', category: 'archaeology',
     certainty: archaeologicalContext,
-    titleEn: 'Western Stone · Archaeological Context', titleHe: 'האבן המערבית · הקשר ארכאולוגי',
-    summary: 'In the Master Course of the Western Wall Tunnel, a single dressed stone about 13.6 m long and 3.3 m high illustrates the scale of Herod’s retaining wall. Estimates of its weight range from about 250 to 570 metric tons because the depth of the stone is difficult to measure.',
+    titleEn: 'Western Stone · Archaeological Context', titleHe: 'האבן המערבית · רקע ארכיאולוגי',
+    summary: 'The Western Stone in the great course of the Western Wall Tunnel has an exposed face of 13.55 × 3.3 m. Radar measurements in 2006 suggested a mass of 250–300 tonnes. Earlier estimates of about 550–600 tonnes assumed a deeper block.',
     citations: [
       cite('Dan Bahat, The Jerusalem Western Wall Tunnel', '2013', 'Bahat excavated and documented the masonry exposed along the tunnel.'),
       bavli('Bava Basra', '4a', 'The account of Herod’s rebuilding describes courses of fine stone.'),
@@ -288,7 +361,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'magdala_stone', era: 'bayis_sheni', category: 'archaeology',
     certainty: archaeologicalContext,
-    titleEn: 'Magdala Stone · Archaeological Context', titleHe: 'אבן מגדל · הקשר ארכאולוגי',
+    titleEn: 'Magdala Stone · Archaeological Context', titleHe: 'אבן מגדל · רקע ארכיאולוגי',
     dimension: 'About 0.6 × 0.5 × 0.4 m',
     summary: 'In 2009 an Israel Antiquities Authority team including Dina Avshalom-Gorni uncovered this limestone block at Migdal in the Galilee. Dated before 70 CE, it bears a seven-branched Menorah beneath an arch between two amphorae. A six-petal rosette crowns the top and arcades line the sides.',
     citations: [
@@ -302,7 +375,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'givati_first_temple_channel', era: 'bayis_rishon', category: 'archaeology',
     titleEn: 'Givati Royal Water Channel · Archaeological Context',
-    titleHe: 'תעלת המים המלכותית בחניון גבעתי · הקשר ארכאולוגי',
+    titleHe: 'תעלת המים המלכותית בחניון גבעתי · רקע ארכיאולוגי',
     dimension: 'About 1.1 m high × 1.2 m wide · 156 m documented',
     summary: 'Excavations at Givati Parking Lot traced a covered stone rainwater channel down the Tyropoeon Valley. Plastered side drains served buildings in a wealthy quarter. The channel dates to the early eighth century BCE or earlier, around the reigns of Yoash and Amatzyah. A reservoir near Shiloach, whose dam was dated to 805–795 BCE, is a proposed destination.',
     citations: [
@@ -318,8 +391,54 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     focusAmos: view([-55, -38, 353], [-77, -49, 333]),
   },
   {
+    id: 'givati_babylonian_destruction', category: 'archaeology', era: 'bayis_rishon',
+    titleEn: 'Givati Parking Lot · Babylonian Destruction · Archaeological Context',
+    titleHe: 'חורבן ירושלים בחניון גבעתי · רקע ארכיאולוגי',
+    summary: 'Charred sycamore beams mark the Babylonian destruction of Jerusalem in 586 BCE. In a public building, excavators found a seal impression naming Nathan-Melech, servant of the king, and a stone seal naming Ikar son of Matanyahu.',
+    citations: [
+      cite('City of David', '2019, 2026', 'Seals and burnt timbers from the end of the First Temple period.'),
+    ],
+  },
+  {
+    id: 'area_g_house_of_bullae', category: 'archaeology', era: 'bayis_rishon',
+    titleEn: 'City of David · House of Bullae · Archaeological Context',
+    titleHe: 'בית הבולות בעיר דוד · רקע ארכיאולוגי',
+    summary: 'Area G includes the House of Ahiel, the Burnt Room and the House of Bullae. Among 51 clay seal impressions, one bears the name Gemaryahu son of Shaphan.',
+    citations: [
+      cite('Yirmiyahu', '36:10', 'Baruch read the scroll in the chamber of Gemaryahu son of Shaphan.'),
+      cite('City of David', '51', 'The seal impressions shed light on royal administration.'),
+    ],
+  },
+  {
+    id: 'warrens_shaft_gihon', category: 'archaeology', era: 'bayis_rishon',
+    titleEn: 'Warren’s Shaft and the Gihon Spring · Archaeological Context',
+    titleHe: 'פיר וורן ומעיין הגיחון · רקע ארכיאולוגי',
+    summary: 'Rock-cut passages descend from the City of David toward the Gihon Spring. Warren’s Shaft is a natural vertical opening within this water system.',
+    citations: [
+      cite('City of David', '1867', 'Charles Warren explored the passages from the spring.'),
+    ],
+  },
+  {
+    id: 'wilsons_arch_public_building', category: 'archaeology', era: 'bayis_sheni',
+    titleEn: 'Public Building West of Wilson’s Arch · Archaeological Context',
+    titleHe: 'מבנה הציבור ממערב לקשת וילסון · רקע ארכיאולוגי',
+    summary: 'Around 20–30 CE, builders set two ashlar reception halls on either side of a fountain. Water flowed through Corinthian capitals. A later renovation added a mikveh before 70 CE.',
+    citations: [
+      cite('Israel Antiquities Authority, Western Wall excavations', '2021', 'Excavations revealed successive uses of the reception complex.'),
+    ],
+  },
+  {
+    id: 'western_wall_tunnels_gates', category: 'archaeology', era: 'bayis_sheni',
+    titleEn: 'Western Wall Tunnels · Gates and Waterworks · Archaeological Context',
+    titleHe: 'שערים ומפעלי מים במנהרות הכותל · רקע ארכיאולוגי',
+    summary: 'Barclay’s Gate lies about 82 m north of the southwest corner. Warren’s Gate is about 46 m into the tunnels. Farther north, a Hasmonean rock-cut conduit leads toward the Struthion Pool, an open-air reservoir beside Antonia measuring roughly 52 × 14 m.',
+    citations: [
+      cite('Western Wall Heritage Foundation', '10812', 'The tunnel route follows the western wall north to the waterworks.'),
+    ],
+  },
+  {
     id: 'ophel_beis_hamikvaos', category: 'archaeology', era: 'bayis_sheni',
-    titleEn: "Ophel Pilgrim Purification Complex (Beis HaMikva'os)", titleHe: 'בית המקוואות בעופל שלמרגלות שער חולדה המשולש',
+    titleEn: "Ophel Pilgrim Purification Complex (Beis HaMikva'os) · Archaeological Context", titleHe: 'בית המקוואות בעופל שלמרגלות שער חולדה המשולש · רקע ארכיאולוגי',
     summary: 'Excavations directed by Uzi Leibner and Orit Peleg-Barkat revealed a public complex of ritual baths, including a large stepped pool and a vaulted bath. The layout shown is an interpretation.',
     citations: [
       cite('Mishnah Keilim', '1:8', 'The sanctity of the Temple Mount excludes those with certain impurities.'),
@@ -329,17 +448,17 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'royal_stoa_opus_sectile', category: 'archaeology', era: 'bayis_sheni',
-    titleEn: 'Royal Stoa Polychrome Opus Sectile Floors', titleHe: 'רצפות האבנים הצבעוניות בסטיו המלכותי',
-    summary: 'Geometric reconstructions from stone fragments recovered by the Temple Mount Sifting Project suggest the richness of Herodian paving. The displayed arrangement is conjectural.',
+    titleEn: 'Royal Stoa Polychrome Opus Sectile Floors · Archaeological Context', titleHe: 'רצפות האבנים הצבעוניות בסטיו המלכותי · רקע ארכיאולוגי',
+    summary: 'The Temple Mount Sifting Project reconstructed geometric paving patterns from coloured stone fragments using a 29.6 cm square module. Their arrangement in the Royal Stoa is conjectural.',
     citations: [
       bavli('Sukkah', '51b', 'Herod’s building is praised for its beauty.'),
       cite('Josephus, Wars', '5.5.2', 'Describes the Temple courts and their stone paving.'),
-      cite('Temple Mount Sifting Project', '2016', 'Geometric reconstructions based on recovered stone fragments.'),
+      cite('Temple Mount Sifting Project', '2016, 2026', 'Geometric reconstructions based on recovered stone fragments.'),
     ],
   },
   {
     id: 'robinsons_arch_excavations', category: 'archaeology', era: 'bayis_sheni',
-    titleEn: 'Robinson’s Arch, Great Herodian Street & 70 CE Destruction Heap', titleHe: 'קשת רובינסון, הרחוב ההרודיאני הגדול ומפולת החורבן',
+    titleEn: 'Robinson’s Arch, Great Herodian Street & 70 CE Destruction Heap · Archaeological Context', titleHe: 'קשת רובינסון, הרחוב ההרודיאני הגדול ומפולת החורבן · רקע ארכיאולוגי',
     focusAmos: view([-389, -8, 409], [-354, -32, 480], 58),
     summary: 'Near the southwest corner, a pedestrian bridge sprang from the Western Wall to a massive stone pier. A broad stairway descended south into the Tyropoeon Valley. Below, raised kerbs and vaulted shops (tabernae) lined the Great Herodian Street. Fallen wall blocks and arch stones (voussoirs) crushed the paving during the Roman destruction in 70 CE.',
     citations: [
@@ -355,7 +474,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'western_wall_mikvaos', category: 'archaeology', era: 'bayis_sheni',
-    titleEn: 'Western Wall & Davidson Park Pilgrim Mikva’os', titleHe: 'מקוואות הטהרה למרגלות הכותל המערבי',
+    titleEn: 'Western Wall & Davidson Park Pilgrim Mikva’os · Archaeological Context', titleHe: 'מקוואות הטהרה למרגלות הכותל המערבי · רקע ארכיאולוגי',
     focusAmos: view([-412, -17, 406], [-375, -57, 433], 52),
     summary: 'Pilgrims preparing to enter Har HaBayis could immerse in rock-cut baths lined with gray plaster. In some baths a low ridge divides the steps. Excavators suggest that those descending while tamei used one side and those returning tahor used the other. The placement of individual baths is illustrative.',
     citations: [
@@ -369,7 +488,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'wilsons_arch_excavations', category: 'archaeology', era: 'bayis_sheni',
-    titleEn: 'Wilson’s Arch, Great Causeway & Western Wall Tunnels', titleHe: 'קשת וילסון, הגשר הגדול ומנהרות הכותל',
+    titleEn: 'Wilson’s Arch, Great Causeway & Western Wall Tunnels · Archaeological Context', titleHe: 'קשת וילסון, הגשר הגדול ומנהרות הכותל · רקע ארכיאולוגי',
     focusAmos: view([-388, 6, 158], [-354, -12, 217], 54),
     summary: 'The Great Causeway crossed the Tyropoeon Valley from the Upper City to a western entrance of Har HaBayis. Its easternmost stone arch, about 13 metres across, was built in stages beginning in Herod’s time. Excavators date the small unfinished theater-like structure beneath it to the Roman period after the destruction.',
     citations: [
@@ -382,11 +501,12 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'trumpeting_place_stone', category: 'archaeology', era: 'bayis_sheni',
-    titleEn: '“To the Place of Trumpeting” SW Pinnacle Stone', titleHe: 'אבן ״לבית התקיעה להכריז״ בפינה הדרומית־מערבית',
-    summary: 'A stone found in Benjamin Mazar’s excavation bears a partial inscription identifying a place of trumpeting. The final word is a proposed reconstruction.',
+    titleEn: '“To the Place of Trumpeting” SW Pinnacle Stone · Archaeological Context', titleHe: 'אבן ״לבית התקיעה לה[…]״ בפינה הדרומית־מערבית · רקע ארכיאולוגי',
+    summary: 'The inscription breaks off after לבית התקיעה לה[…] and a disputed letter. Reading it as kaf suggests להכריז, “to announce”. Prof. Aaron Demsky reads a beth and proposes להבדיל, “to distinguish” between sacred and ordinary time.',
     citations: [
       bavli('Shabbos', '35b', 'Blasts announce the approach of Shabbos.'),
       bavli('Sukkah', '53b', 'Blasts announce the beginning and end of Shabbos.'),
+      cite('Aaron Demsky, Biblical Archaeology Review', '12:6, 1986', 'Demsky discusses the damaged letter and the two readings.'),
       cite('Benjamin Mazar excavation', '1968', 'The inscribed stone was found below the southwestern corner of the Temple Mount.'),
     ],
   },
@@ -2566,11 +2686,11 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
   },
   {
     id: 'ir_david', era: 'bayis_rishon', category: 'archaeology',
-    title: ['City of David & Ha’Ophel', 'עיר דוד והעופל'],
-    dimension: ['Stepped Stone Structure (HaMillo) · Solomonic Ophel Wall & Gate · Gihon Spring', 'המבנה המדורג · חומת העופל ושער שלמה · מעיין הגיחון'],
+    title: ['City of David & Ha’Ophel · Archaeological Context', 'עיר דוד והעופל · רקע ארכיאולוגי'],
+    dimension: ['Stepped Stone Structure · Ophel wall and gate · Gihon Spring', 'המבנה המדורג · חומת העופל והשער · מעיין הגיחון'],
     summary: [
-      'South of Har HaBayis runs the narrow eastern spur of the City of David (Ir David) and the Ophel. Excavations uncovered the monumental Stepped Stone Structure (HaMillo) anchoring the eastern slope, King Shlomo’s Ophel fortification wall with its four-chambered gatehouse connecting toward the Mount, the fortified Gihon Spring Tower, and Nechemyah’s rebuilt ridge wall.',
-      'מדרום להר הבית משתרעת שלוחת עיר דוד והעופל. בחפירות נחשפו המבנה המדורג הגדול שבמורד הקדרון (המלוא), חומת העופל ובית השער בן ארבעת התאים מימי שלמה המלך, מגדל מעיין הגיחון הבצור, וחומת נחמיה המשוקמת בראש הרכס — המשתמרים כגן לאומי ארכיאולוגי גם בירושלים המודרנית שסביב המקדש השלישי.',
+      'South of Har HaBayis, Eilat Mazar dated the Ophel wall and gate to Shlomo’s time. Scholars debate that dating, the phases of the Stepped Stone Structure and its identification with the Millo. Ronny Reich and Eli Shukron excavated the fortifications around the Gihon Spring.',
+      'מדרום להר הבית תיארכה אילת מזר את חומת העופל ושערה לימי שלמה. החוקרים חלוקים על תיארוך זה, על שלבי הבנייה של המבנה המדורג ועל זיהויו עם המלוא. רוני רייך ואלי שוקרון חפרו את הביצורים סביב מעיין הגיחון.',
     ],
     passages: [
       sefer('Shmuel II', 'שמואל ב׳')('5:7–9', 'David captured the stronghold of Tzion (the City of David) and built round about from the Millo inward.', 'וילכד דוד את מצודת ציון היא עיר דוד, ויבן דוד סביב מן המלוא וביתה.'),
@@ -2580,48 +2700,42 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       sefer('Nechemyah', 'נחמיה')('3:15–27', 'Traces the rebuilt Second Temple eastern ridge wall from the Shiloach Pool past the steps of the City of David and the Water Gate along the Ophel.', 'תיאור תיקון החומה מן השילוח ומעלות עיר דוד ועד שער המים והעופל.'),
     ],
     details: [
-      point(['Stepped Stone Structure & Gihon Tower', 'המבנה המדורג ומגדל הגיחון'], [
-        sefer('Shmuel II', 'שמואל ב׳')('5:9', 'Terraced stone retaining glacis supporting the royal quarter above the Gihon Spring.', 'חפירות קניון, שילה ואילת מזר חשפו מדרגות אבן אדירות במורד הקדרון מעל מגדל הגיחון.'),
-      ]),
-      point(['Solomonic Ophel Wall & Four-Chambered Gate', 'חומת העופל ושער שלמה'], [
-        melachim('3:1', 'Four-chambered Israelite gatehouse and wall uncovered just south of the Temple Mount.', 'שרידי חומה ובית שער בן ארבעה תאים שנחשפו מדרום להר הבית.'),
+      point(['Excavations on the eastern ridge', 'חפירות בשלוחה המזרחית'], [
+        sefer('Yigal Shiloh, City of David', 'יגאל שילה, עיר דוד')('1978–1985', 'The Stepped Stone Structure supports the slope above the Gihon.', 'המבנה המדורג תומך במדרון מעל הגיחון.'),
+        sefer('Eilat Mazar, Ophel', 'אילת מזר, העופל')('2010', 'The fortifications include a four-chambered gatehouse.', 'הביצורים כוללים בית שער בן ארבעה תאים.'),
       ]),
     ],
     reconciliation: [
-      'In First Temple and Ezra eras the city stays focused on Ir David and the Ophel along the eastern crest; in Second Temple (Herod) the Herodian Upper and Northern quarters join; in Bayis Shlishi the excavated City of David Archaeological Park stands amidst modern-day Jerusalem.',
-      'בימי בית ראשון ועזרא העיר מרוכזת בשלוחת עיר דוד והעופל; בבית שני מתווספות העיר העליונה וביזתא; ובבית שלישי נשמר גן הארכיאולוגיה של עיר דוד בלב ירושלים של ימינו.',
+      'The Solomonic view centres on the eastern ridge. The later First Temple view adds the Western Hill.',
+      'המראה מימי שלמה מתמקד בשלוחה המזרחית. במראה משלהי בית ראשון מתווספת הגבעה המערבית.',
     ],
-    certainty: ['reconstruction', 'Torah and prophetic texts place Ir David, Ha’Ophel, the Millo and the Gihon Spring south of Har HaBayis; the architectural silhouettes follow the E. Mazar, Shiloh and Reich–Shukron excavations.',
-      'כתבי הקודש מציבים את עיר דוד, העופל, המלוא והגיחון מדרום להר הבית; הצורות משוחזרות על פי החפירות הארכיאולוגיות במקום.'],
+    certainty: ['reconstruction', 'The buildings reconstruct several phases of occupation.', 'המבנים משחזרים כמה שלבים בתולדות היישוב.'],
     focusAmos: view([420, 145, 780], [60, -85, 640], 50),
   },
   {
     id: 'shiloach_pilgrimage', era: 'bayis_sheni', category: 'archaeology',
-    title: ['Shiloach Pool, Stepped Pilgrimage Road & Ophel Mikva’os', 'בריכת השילוח, דרך עולי הרגל ומקוואות העופל'],
+    title: ['Shiloach Pool, Stepped Pilgrimage Road & Ophel Mikva’os · Archaeological Context', 'בריכת השילוח, דרך עולי הרגל ומקוואות העופל · רקע ארכיאולוגי'],
     dimension: ['Monumental stepped reservoir · ~600 m stepped ascent · public immersion pools', 'בריכה מדורגת · רחוב עולי הרגל המדורג · מקוואות טהרה בעופל'],
     summary: [
-      'At the southern tip of Ir David lies the monumental Second Temple stepped Shiloach Pool fed by the Gihon waters. Pilgrims purified there and in the rock-cut Ophel public Mikva’os before climbing the broad stepped limestone Pilgrimage Road straight to Robinson’s Arch and the Southern Chuldah Steps.',
-      'בקצה הדרומי של עיר דוד נחשפה בריכת השילוח המדורגת מימי בית שני, הניזונה ממי מעיין הגיחון. עולי הרגל טהרו בה ובמקוואות הרבים שבעופל לפני שעלו ברחוב עולי הרגל המדורג אל קשת רובינסון ומעלות חולדה הדרומיות.',
+      'Mishnah Sukkah describes drawing water from Shiloach for Nisuch HaMayim. Excavations revealed the stepped pool, the street leading north and immersion pools on the Ophel. The model shows three flights of five steps with estimated 1.4 m landings.',
+      'משנה סוכה מתארת את שאיבת מי השילוח לניסוך המים. בחפירות נחשפו הבריכה המדורגת, הרחוב העולה צפונה ומקוואות בעופל. בדגם שלושה גרמי מדרגות ובהם חמש מדרגות בכל גרם. רוחב משטחי הביניים המשוער הוא 1.4 מטרים.',
     ],
     passages: [
-      sefer('Mishnah Sukkah', 'משנה סוכה')('4:9', 'Records the golden flask filled with water from the Shiloach Pool and carried up through the Water Gate for Nisuch HaMayim.', 'מעשה ניסוך המים בצלוחית זהב ממי השילוח אל שער המים והמזבח.'),
-      mShekalim('8:2', 'Explains vessels and entry/exit separation on steps leading to ritual immersion baths in Jerusalem.', 'גדרי הטומאה והטהרה ומדרגות הירידה והעלייה במקוואות ירושלים.'),
+      sefer('Mishnah Sukkah', 'משנה סוכה')('4:9', 'A golden flask was filled at Shiloach and brought through the Water Gate.', 'מילאו צלוחית זהב מן השילוח והביאוה דרך שער המים.'),
+      mShekalim('8:2', 'Discusses vessels found on the descent to a mikveh and on the ascent.', 'דין כלים שנמצאו בדרך הירידה למקווה ובדרך העלייה ממנו.'),
       sefer('Yeshayahu', 'ישעיהו')('8:6', 'Recalls the gently flowing waters of the Shiloach.', 'מי השילוח ההולכים לאט.'),
     ],
     details: [
-      point(['Stepped Shiloach Pool & Pilgrimage Road', 'בריכת השילוח ודרך עולי הרגל'], [
-        sefer('Mishnah Sukkah', 'משנה סוכה')('4:9', 'Excavated stone steps of the grand pool and ~8 m wide stepped boulevard leading north to the Temple Mount.', 'מעלות האבן הרחבות של הבריכה והרחוב המדורג העולה ממנה אל הר הבית.'),
-      ]),
-      point(['Ophel Public Mikva’os', 'מקוואות הטהרה בעופל'], [
-        mShekalim('8:2', 'Rock-cut plastered immersion pools uncovered across the Ophel terrace directly below the Southern Steps.', 'עשרות מקוואות חצובים ומטויחים שנתגלו למרגלות שערי חולדה.'),
+      point(['Excavation evidence', 'ממצאי החפירות'], [
+        sefer('Ronny Reich and Eli Shukron', 'רוני רייך ואלי שוקרון')('2004', 'Excavations exposed steps descending to the pool and sections of the street.', 'בחפירות נחשפו מדרגות היורדות לבריכה וקטעים מן הרחוב.'),
+        sefer('IAA, Joe Uziel and Nahshon Szanton', 'רשות העתיקות, ג׳ו עוזיאל ונחשון זנטון')('25046, 26183', 'Later excavations documented the paved street and Lower Plaza.', 'בחפירות מאוחרות תועדו הרחוב המרוצף והרחבה התחתונה.'),
       ]),
     ],
     reconciliation: [
-      'Earlier First Temple / Ezra eras show a modest rock-cut Shiloach basin; Second Temple (Herod) and Bayis Shlishi present the monumental excavated Herodian stepped pool, stepped Pilgrimage Road, and Ophel Mikva’os.',
-      'בימי בית ראשון ועזרא נראית בריכה חצובה צנועה; בבית שני שלאחר הורדוס ובבית שלישי נחשפים הבריכה המדורגת המפוארת, רחוב עולי הרגל ומקוואות העופל.',
+      'The model shortens the southern city by about 200 m. Positions along the Pilgrimage Road are proportional. The four-sided pool colonnade is conjectural.',
+      'דרום העיר קוצר בדגם בכ־200 מטרים. האתרים לאורך דרך עולי הרגל מוצבים לפי המרחקים היחסיים. שדרת העמודים המקיפה את הבריכה מארבעת צדדיה משוערת.',
     ],
-    certainty: ['explicit', 'The Shiloach water drawing and immersion halachos appear in Mishnah Sukkah and Shekalim; the stepped pool, street and Ophel Mikva’os follow the Reich–Shukron and Mazar excavations.',
-      'ניסוך מי השילוח והלכות המקוואות מפורשים במשנה; מבנה הבריכה, הרחוב והמקוואות מבוססים על החפירות במקום.'],
+    certainty: ['reconstruction', archaeologicalContext.en, archaeologicalContext.he],
     focusAmos: view([-260, 35, 1180], [-30, -135, 1260], 50),
   },
   {
